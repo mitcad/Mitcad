@@ -1,0 +1,710 @@
+// SPDX-License-Identifier: MIT
+//! Trace: the lines its picks give (docs/cam.md, "Trace"), open or closed,
+//! each at its own height: sketch curves, edges, faces' and profiles'
+//! outlines, whole sketches with their open curves, whole sketch texts and
+//! texts typed in the operation. A text of a single-line font, whose
+//! letters a font file draws out and back, is read as its strokes, each
+//! once; one of an outline font is cut round both sides of its strokes,
+//! which a note tells. And how deep the tip goes from each line: Bottom,
+//! else Line Width or Axial Offset, else the Auto depth of a line that
+//! lies on the stock's or the part's top.
+
+#[allow(unused_imports)]
+use crate::ops::*;
+
+use super::typed_text::TEXT;
+use super::{Outlines, SetupFrame};
+use crate::SketchFrame;
+use crate::cam::engine::ops::{line_depth, single_strokes, specks_on_strokes};
+use crate::cam::engine::playback::Meant;
+use crate::cam::engine::tool::{Tool, ToolShape};
+use crate::cam::outline::{self, Chain, Seg};
+use crate::cam::{CamInput, CamOperation, CamSetup, CamText, OperationKind, ValueKind};
+use crate::document::Document;
+use crate::features::OccurrencePath;
+use crate::features::geom_ref::GeomRef;
+use crate::ids::FeatureUid;
+use crate::kernel::Kernel;
+use crate::sketch::def::SketchDef;
+use crate::sketch::text::{PlacedContour, TextOutline};
+use crate::transform::Transform;
+use mitcad_cam::geom::{Contour, Vertex};
+use serde_json::{Map, Value, json};
+
+/// How deep a line on the top is cut when nothing says how deep: by an end
+/// mill, below the line (mm).
+pub(super) const AUTO_DEPTH: f64 = 0.2;
+/// And by a V-bit: the line's width (mm), more for a wider flat tip.
+const AUTO_LINE_WIDTH: f64 = 0.3;
+/// How much wider than its flat tip a V-bit's Auto line is.
+const WIDER_THAN_TIP: f64 = 0.1;
+/// How far apart, as a share of the letters' height, a font file's way out
+/// along a stroke and its way back may lie: a unit or two of its grid.
+const STROKE_TOLERANCE: f64 = 0.002;
+/// A text's lines wider than this share of its height run together.
+const CLOSE_LETTERS: f64 = 1.0 / 6.0;
+
+/// Bottoms this near each other are one (mm).
+const SAME_DEPTH: f64 = 1e-6;
+
+const NOT_LEVEL_EDGES: &str = "Edges of the operation are not level with the work plane.";
+const NOT_LEVEL_SKETCH: &str = "A sketch of the operation is not level with the work plane.";
+const NOT_LEVEL_CURVES: &str = "Sketch curves of the operation are not level with the work plane.";
+const NOT_LEVEL_TEXT: &str = "A text of the operation is not level with the work plane.";
+pub(super) const NO_LINES: &str =
+    "The trace has no lines: pick sketch curves, edges, faces, profiles, a sketch or a text.";
+
+/// Millimetres in words, to the thousandth.
+fn mm(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
+
+/// A text among a Trace's lines.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct TracedText {
+    /// Its lines, by their index in the operation's outlines.
+    pub lines: std::ops::Range<usize>,
+    /// Its letters' height (mm).
+    pub height: f64,
+}
+
+/// How deep a Trace goes from a line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum TraceDepth {
+    /// Every line down to the operation's Bottom.
+    Bottom(f64),
+    /// So far below each line (a V-bit's Line Width and the Axial Offset).
+    Below(f64),
+    /// Nothing given: this far below a line on the top or of a text, the
+    /// tip on any other line.
+    Auto(f64),
+}
+
+/// A Trace's values as worked out for its tool.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TraceValues {
+    pub depth: TraceDepth,
+    /// A V-bit's Line Width: given, or Auto's.
+    pub line_width: Option<f64>,
+}
+
+impl TraceValues {
+    /// How deep the tip goes on a line at `z`; `on_top` when it lies on
+    /// the stock's or the part's top or is a text's.
+    pub fn bottom(&self, z: f64, on_top: bool) -> f64 {
+        match self.depth {
+            TraceDepth::Bottom(b) => b,
+            TraceDepth::Below(d) => z - d,
+            TraceDepth::Auto(d) if on_top => z - d,
+            TraceDepth::Auto(_) => z,
+        }
+    }
+}
+
+/// Whether a line at `z` lies on the stock's or the machined bodies' top.
+fn lies_on_top(sf: &SetupFrame, z: f64) -> bool {
+    z >= sf.stock_max[2].min(sf.bodies_top) - 1e-6
+}
+
+/// The segments of an outline in their own order as an outline, closed
+/// when it comes back to its start.
+fn in_order(segs: &[Seg]) -> Option<Chain> {
+    let (first, last) = (segs.first()?, segs.last()?);
+    let apart = (first.a[0] - last.b[0]).hypot(first.a[1] - last.b[1]);
+    let mut vertices: Vec<Vertex> = segs
+        .iter()
+        .map(|s| Vertex::new(s.a[0], s.a[1], s.bulge))
+        .collect();
+    let closed = apart <= outline::JOIN;
+    if !closed {
+        vertices.push(Vertex::line(last.b[0], last.b[1]));
+    }
+    let z = first.a[2];
+    let level = segs
+        .iter()
+        .all(|s| (s.a[2] - z).abs() <= outline::JOIN && (s.b[2] - z).abs() <= outline::JOIN);
+    Some(Chain {
+        contour: Contour { closed, vertices },
+        z,
+        level,
+        heights: Vec::new(),
+    })
+}
+
+impl Outlines {
+    /// A line of a Trace.
+    fn add_line(&mut self, line: Contour, z: f64) {
+        self.widen(&line);
+        self.contours.push((line.clone(), z));
+        self.all.push((line, z));
+    }
+
+    fn add_level(&mut self, chains: Vec<Chain>, not_level: &str) -> Result<(), String> {
+        for chain in chains {
+            if !chain.level {
+                return Err(not_level.to_owned());
+            }
+            self.add_line(chain.contour, chain.z);
+        }
+        Ok(())
+    }
+
+    fn note_once(&mut self, note: String) {
+        if !self.left_out.contains(&note) {
+            self.left_out.push(note);
+        }
+    }
+}
+
+/// What this crate alone calls of this file, on a document.
+pub(crate) trait CamTraceOps<K: Kernel> {
+    /// The lines of a Trace's picks, in the order picked, in the work
+    /// coordinates: its outlines, each a line with its height.
+    fn cam_trace_outlines(&self, op: &CamOperation, sf: &SetupFrame) -> Result<Outlines, String>;
+
+    fn cam_trace_input(
+        &self,
+        input: &CamInput,
+        placement: &Transform,
+        moved: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String>;
+
+    /// Every curve of `sketch` that is not construction, open or closed,
+    /// then its texts.
+    fn cam_trace_sketch(
+        &self,
+        sketch: FeatureUid,
+        placement: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String>;
+
+    /// A text typed in the operation, laid out as a V-Carve's is.
+    #[allow(clippy::too_many_arguments)]
+    fn cam_trace_typed_text(
+        &self,
+        text: &CamText,
+        at: &GeomRef,
+        occurrence: &OccurrencePath,
+        placement: &Transform,
+        moved: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String>;
+
+    /// The lines of a text laid out in the sketch frame `frame`, letter by
+    /// letter: each stroke of a single-line font once, an outline font's
+    /// outlines round, with a note.
+    fn cam_trace_text(
+        text: &TextOutline,
+        frame: &SketchFrame,
+        placement: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String>;
+
+    /// How deep a Trace cuts with `tool` (its Line Width, Axial Offset or
+    /// Bottom, or Auto).
+    fn cam_trace_values(&self, op: &CamOperation, tool: &Tool) -> Result<TraceValues, String>;
+
+    /// A Trace's Axial Offset and Line Width (`trace_axial_offset`,
+    /// `trace_line_width`) and how deep below its line that is
+    /// (`trace_depth`): set, or by default (`default`: a line on the top).
+    fn cam_trace_auto(
+        &self,
+        op: &CamOperation,
+        tool: &crate::cam::CamTool,
+        values: &mut Map<String, Value>,
+    );
+
+    /// The Bottom a Trace has with none given: its lines' (`lines`), the
+    /// lowest and the highest when they differ (`lines_by_line`).
+    fn cam_trace_bottom_entry(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        sf: &SetupFrame,
+    ) -> Option<Value>;
+
+    /// The bottom of each of a Trace's lines (work Z), in their order.
+    fn cam_trace_bottoms(values: &TraceValues, outlines: &Outlines, sf: &SetupFrame) -> Vec<f64>;
+
+    /// How deep into the part a Trace cuts on purpose, line by line: from
+    /// it, or from the part's top where it lies over it, down to its bottom;
+    /// from its Top to a Bottom given over the lines (a sketch at the part's
+    /// foot whose lines are engraved in its top). Beside the lines nothing:
+    /// on the wrong side of an outline the tool cuts into the part. Nor
+    /// through the stock, but to a Bottom given.
+    fn cam_trace_meant(
+        &self,
+        op: &CamOperation,
+        sf: &SetupFrame,
+        tool: &Tool,
+        tolerance: f64,
+    ) -> Vec<Meant>;
+
+    /// What to tell about a Trace's lines: letters its line is too wide
+    /// for, and a cut deeper than its tool's flutes.
+    fn cam_trace_notes(
+        op: &CamOperation,
+        outlines: &Outlines,
+        bottoms: &[f64],
+        top: f64,
+        tool: &Tool,
+    ) -> Vec<String>;
+}
+
+impl<K: Kernel> CamTraceOps<K> for Document<K> {
+    fn cam_trace_outlines(&self, op: &CamOperation, sf: &SetupFrame) -> Result<Outlines, String> {
+        let mut out = Outlines::default();
+        for input in &op.inputs {
+            let picked = self.cam_input_placement(input)?;
+            for moved in self.cam_nest_moves(sf, input)? {
+                let placement = moved.after(&picked);
+                self.cam_trace_input(input, &placement, &moved, sf, &mut out)?;
+            }
+        }
+        Ok(out)
+    }
+
+    fn cam_trace_input(
+        &self,
+        input: &CamInput,
+        placement: &Transform,
+        moved: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String> {
+        match input {
+            CamInput::Stock => out.add_line(
+                Contour::rectangle(
+                    [sf.stock_min[0], sf.stock_min[1]],
+                    [sf.stock_max[0], sf.stock_max[1]],
+                ),
+                sf.stock_max[2],
+            ),
+            CamInput::Face { body, face, .. } => {
+                let (loops, z) = self.cam_face_loops(*body, face, placement, sf)?;
+                for c in loops {
+                    out.add_line(c, z);
+                }
+            }
+            CamInput::Region { sketch, region, .. } => {
+                let gone = || "A sketch profile of the operation is gone.".to_owned();
+                if let Some(text) = region.text() {
+                    let output = self.sketch_output(*sketch).ok_or_else(gone)?;
+                    let text = output
+                        .texts
+                        .iter()
+                        .find(|t| t.id == text)
+                        .ok_or_else(gone)?;
+                    return Self::cam_trace_text(text, &output.frame, placement, sf, out);
+                }
+                let (frame, profile) = self.profile_region(*sketch, region).ok_or_else(gone)?;
+                let (loops, z) = Self::cam_profile_loops(
+                    profile,
+                    &frame,
+                    placement,
+                    sf,
+                    "A sketch profile of the operation is not level with the work plane.",
+                )?;
+                for c in loops {
+                    out.add_line(c, z);
+                }
+            }
+            CamInput::Sketch { sketch, .. } => {
+                self.cam_trace_sketch(*sketch, placement, sf, out)?;
+            }
+            CamInput::Text {
+                text,
+                at,
+                occurrence,
+                ..
+            } => {
+                self.cam_trace_typed_text(text, at, occurrence, placement, moved, sf, out)?;
+            }
+            CamInput::Edges { body, edges, .. } => {
+                let segs = self.cam_edge_segments(*body, edges, placement, &sf.frame)?;
+                out.add_level(outline::chains(segs), NOT_LEVEL_EDGES)?;
+            }
+            CamInput::Curves { sketch, curves, .. } => {
+                let output = self
+                    .sketch_output(*sketch)
+                    .ok_or_else(|| "A sketch of the operation is gone or failed.".to_owned())?;
+                let mut segs = Vec::new();
+                for name in curves {
+                    let uid = crate::cam::curve_input_uid(name)?;
+                    let curve = output
+                        .solved
+                        .curves
+                        .get(&uid)
+                        .ok_or_else(|| "A sketch curve of the operation is gone.".to_owned())?;
+                    let piece =
+                        outline::piece_of_sketch_curve(curve, &output.frame).placed(placement);
+                    segs.extend(outline::work_segments(&piece, &sf.frame));
+                }
+                out.add_level(outline::chains(segs), NOT_LEVEL_CURVES)?;
+            }
+            CamInput::Point { .. } | CamInput::Body { .. } => {}
+        }
+        Ok(())
+    }
+
+    fn cam_trace_sketch(
+        &self,
+        sketch: FeatureUid,
+        placement: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String> {
+        let output = self
+            .sketch_output(sketch)
+            .ok_or_else(|| "A sketch of the operation is gone or failed.".to_owned())?;
+        let drawn = match self.feature(sketch).map(|e| &e.def) {
+            Some(crate::features::FeatureDef::Sketch(def)) => def,
+            _ => return Err("A sketch of the operation is gone or failed.".to_owned()),
+        };
+        let mut segs = Vec::new();
+        for curve in drawn.profile_curves() {
+            let Some(curve) = output.solved.curves.get(&curve.id) else {
+                continue;
+            };
+            let piece = outline::piece_of_sketch_curve(curve, &output.frame).placed(placement);
+            segs.extend(outline::work_segments(&piece, &sf.frame));
+        }
+        if segs.is_empty() && output.texts.is_empty() {
+            return Err("A sketch of the operation has no curves to trace.".to_owned());
+        }
+        out.add_level(outline::chains(segs), NOT_LEVEL_SKETCH)?;
+        for text in output.texts.iter() {
+            Self::cam_trace_text(text, &output.frame, placement, sf, out)?;
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn cam_trace_typed_text(
+        &self,
+        text: &CamText,
+        at: &GeomRef,
+        occurrence: &OccurrencePath,
+        placement: &Transform,
+        moved: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String> {
+        let anchor = self.cam_text_anchor(at, occurrence, placement, moved, sf)?;
+        let (sketch_text, solved) = self.cam_sketch_text(text, &anchor)?;
+        let def = SketchDef {
+            texts: vec![sketch_text],
+            ..SketchDef::default()
+        };
+        let frame = SketchFrame {
+            origin: sf.frame.to_model([0.0, 0.0, anchor.z()]),
+            x_axis: sf.frame.x,
+            y_axis: sf.frame.y,
+        };
+        let texts = def.text_outlines(&solved, self.kernel())?;
+        for text in texts.iter().filter(|t| t.id == TEXT) {
+            Self::cam_trace_text(text, &frame, &Transform::IDENTITY, sf, out)?;
+        }
+        Ok(())
+    }
+
+    fn cam_trace_text(
+        text: &TextOutline,
+        frame: &SketchFrame,
+        placement: &Transform,
+        sf: &SetupFrame,
+        out: &mut Outlines,
+    ) -> Result<(), String> {
+        let height = text.laid_height();
+        // As far off as the font's own grid puts the way back.
+        let tolerance = (height * STROKE_TOLERANCE).clamp(0.01, 0.2);
+        let read = |contours: &[PlacedContour]| -> Result<(Vec<(Contour, f64)>, bool), String> {
+            let mut lines = Vec::new();
+            // One stroke tells a single-line font: its rings, an o, are
+            // drawn round once as well.
+            let mut single = false;
+            for c in contours {
+                let segs: Vec<Seg> = c
+                    .parts
+                    .iter()
+                    .flat_map(|part| {
+                        let piece = outline::piece_of_sketch_curve(part, frame).placed(placement);
+                        outline::work_segments(&piece, &sf.frame)
+                    })
+                    .collect();
+                let Some(chain) = in_order(&segs) else {
+                    continue;
+                };
+                if !chain.level {
+                    return Err(NOT_LEVEL_TEXT.to_owned());
+                }
+                match single_strokes(&chain.contour, tolerance) {
+                    Some(strokes) => {
+                        // (A speck alone tells nothing: any font may have one.)
+                        single |= strokes.iter().any(|s| s.length() > 2.0 * tolerance);
+                        lines.extend(strokes.into_iter().map(|s| (s, chain.z)));
+                    }
+                    None => lines.push((chain.contour, chain.z)),
+                }
+            }
+            Ok((lines, single))
+        };
+        // Strokes that cross are as the font has them: merging is for
+        // outlines.
+        let (lines, single) = match text.unmerged.as_deref().map(read).transpose()? {
+            Some((lines, true)) => (lines, true),
+            _ => read(&text.contours)?,
+        };
+        let strokes: Vec<Contour> = lines.iter().map(|(line, _)| line.clone()).collect();
+        let lines: Vec<(Contour, f64)> = lines
+            .into_iter()
+            .zip(specks_on_strokes(&strokes, tolerance))
+            .filter_map(|(line, left_out)| (!left_out).then_some(line))
+            .collect();
+        if lines.is_empty() {
+            return Err("A text of the operation has no letters to trace.".to_owned());
+        }
+        if !single {
+            out.note_once(format!(
+                "{} is an outline font: the trace cuts round both sides of each stroke. For one cut a stroke choose a single-line font, for letters as wide as they are drawn a V-Carve.",
+                if text.family.is_empty() {
+                    "The text's font"
+                } else {
+                    &text.family
+                }
+            ));
+        }
+        let first = out.contours.len();
+        for (line, z) in lines {
+            out.add_line(line, z);
+        }
+        out.traced_texts.push(TracedText {
+            lines: first..out.contours.len(),
+            height,
+        });
+        Ok(())
+    }
+
+    fn cam_trace_values(&self, op: &CamOperation, tool: &Tool) -> Result<TraceValues, String> {
+        let OperationKind::Trace {
+            axial_offset,
+            line_width,
+            ..
+        } = &op.kind
+        else {
+            return Err("The operation is not a Trace.".to_owned());
+        };
+        let length = |v| self.cam_value(v, ValueKind::Length);
+        let offset = length(axial_offset)?;
+        if offset.is_some_and(|o| !o.is_finite()) {
+            return Err("The Axial Offset must be a number.".to_owned());
+        }
+        if let Some(width) = length(line_width)? {
+            let depth = line_depth(tool, width).map_err(|e| e.message)?;
+            return Ok(TraceValues {
+                depth: TraceDepth::Below(depth - offset.unwrap_or(0.0)),
+                line_width: Some(width),
+            });
+        }
+        if let Some(bottom) = length(&op.depths.bottom)? {
+            return Ok(TraceValues {
+                depth: TraceDepth::Bottom(bottom),
+                line_width: None,
+            });
+        }
+        if let Some(offset) = offset {
+            return Ok(TraceValues {
+                depth: TraceDepth::Below(-offset),
+                line_width: None,
+            });
+        }
+        if let ToolShape::VBit { tip_diameter, .. } = tool.shape {
+            let width = AUTO_LINE_WIDTH
+                .max(tip_diameter + WIDER_THAN_TIP)
+                .min(tool.diameter);
+            if let Ok(depth) = line_depth(tool, width) {
+                return Ok(TraceValues {
+                    depth: TraceDepth::Auto(depth),
+                    line_width: Some(width),
+                });
+            }
+        }
+        Ok(TraceValues {
+            depth: TraceDepth::Auto(AUTO_DEPTH),
+            line_width: None,
+        })
+    }
+
+    fn cam_trace_auto(
+        &self,
+        op: &CamOperation,
+        tool: &crate::cam::CamTool,
+        values: &mut Map<String, Value>,
+    ) {
+        let OperationKind::Trace {
+            axial_offset,
+            line_width,
+            ..
+        } = &op.kind
+        else {
+            return;
+        };
+        let Ok(engine_tool) = tool.engine() else {
+            return;
+        };
+        let Ok(found) = self.cam_trace_values(op, &engine_tool) else {
+            return;
+        };
+        let source = |given: bool| if given { "set" } else { "default" };
+        if let Some(width) = found.line_width {
+            values.insert(
+                "trace_line_width".into(),
+                json!({"value": width, "source": source(line_width.is_some())}),
+            );
+        }
+        let (depth, given) = match found.depth {
+            TraceDepth::Bottom(_) => return,
+            TraceDepth::Below(d) => (d, true),
+            TraceDepth::Auto(d) => (d, false),
+        };
+        values.insert(
+            "trace_depth".into(),
+            json!({"value": depth, "source": source(given)}),
+        );
+        let offset = match self.cam_value(axial_offset, ValueKind::Length) {
+            Ok(Some(o)) => json!({"value": o, "source": "set"}),
+            Ok(None) if found.line_width.is_some() => json!({"value": 0.0, "source": "default"}),
+            Ok(None) => json!({"value": -depth, "source": "default"}),
+            Err(_) => return,
+        };
+        values.insert("trace_axial_offset".into(), offset);
+    }
+
+    fn cam_trace_bottom_entry(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        sf: &SetupFrame,
+    ) -> Option<Value> {
+        let machine = self.state().cam.machine(setup.machine.as_deref()?)?;
+        let tool = machine.tools.get(op.tool)?.engine().ok()?;
+        let values = self.cam_trace_values(op, &tool).ok()?;
+        let outlines = self.cam_trace_outlines(op, sf).ok()?;
+        let bottoms = Self::cam_trace_bottoms(&values, &outlines, sf);
+        let low = bottoms.iter().copied().reduce(f64::min)?;
+        let high = bottoms.iter().copied().reduce(f64::max)?;
+        Some(if high - low <= SAME_DEPTH {
+            json!({"value": low, "source": "lines"})
+        } else {
+            json!({"min": low, "max": high, "source": "lines_by_line"})
+        })
+    }
+
+    fn cam_trace_bottoms(values: &TraceValues, outlines: &Outlines, sf: &SetupFrame) -> Vec<f64> {
+        outlines
+            .contours
+            .iter()
+            .enumerate()
+            .map(|(k, (_, z))| {
+                let text = outlines.traced_texts.iter().any(|t| t.lines.contains(&k));
+                values.bottom(*z, text || lies_on_top(sf, *z))
+            })
+            .collect()
+    }
+
+    fn cam_trace_meant(
+        &self,
+        op: &CamOperation,
+        sf: &SetupFrame,
+        tool: &Tool,
+        tolerance: f64,
+    ) -> Vec<Meant> {
+        if !matches!(op.kind, OperationKind::Trace { sideways, .. }
+            if sideways == crate::cam::Sideways::Off)
+        {
+            return Vec::new();
+        }
+        let (Ok(values), Ok(outlines), Ok(levels)) = (
+            self.cam_trace_values(op, tool),
+            self.cam_trace_outlines(op, sf),
+            self.cam_op_levels(op, sf),
+        ) else {
+            return Vec::new();
+        };
+        let bottoms = Self::cam_trace_bottoms(&values, &outlines, sf);
+        let lines = bottoms.iter().zip(&outlines.contours);
+        let meant = lines.map(|(bottom, (_, z))| {
+            let over = matches!(values.depth, TraceDepth::Bottom(b) if b >= *z);
+            let top = if over { levels.top } else { *z };
+            let bottom = match values.depth {
+                TraceDepth::Bottom(_) => *bottom,
+                _ => bottom.max(sf.over_the_bottom(tolerance)),
+            };
+            Meant {
+                depth: top.min(sf.bodies_top) - bottom,
+                top,
+            }
+        });
+        Meant::widest(meant.collect())
+    }
+
+    fn cam_trace_notes(
+        op: &CamOperation,
+        outlines: &Outlines,
+        bottoms: &[f64],
+        top: f64,
+        tool: &Tool,
+    ) -> Vec<String> {
+        let mut notes = Vec::new();
+        let beside = matches!(op.kind, OperationKind::Trace { sideways, .. }
+            if sideways != crate::cam::Sideways::Off);
+        // As wide as the tool cuts at the line's height.
+        let width = |k: usize| -> f64 {
+            let below = outlines.contours[k].1 - bottoms[k];
+            match tool.shape {
+                ToolShape::VBit {
+                    angle,
+                    tip_diameter,
+                } => (tip_diameter + 2.0 * below.max(0.0) * (angle / 2.0).to_radians().tan())
+                    .min(tool.diameter),
+                _ => tool.diameter,
+            }
+        };
+        let mut close: Option<(f64, f64)> = None;
+        for text in outlines.traced_texts.iter().filter(|_| !beside) {
+            let wide = text.lines.clone().map(width).fold(0.0, f64::max);
+            if wide > text.height * CLOSE_LETTERS && close.is_none_or(|(h, _)| text.height < h) {
+                close = Some((text.height, wide));
+            }
+        }
+        if let Some((height, wide)) = close {
+            notes.push(format!(
+                "Letters {} mm high run together with lines {} mm wide: use a finer tool, less depth or larger letters.",
+                mm(height),
+                mm(wide)
+            ));
+        }
+        let over = bottoms.iter().filter(|b| **b >= top - 1e-9).count();
+        if over > 0 {
+            notes.push(format!(
+                "{over} of the trace's lines {} at its Top or over it and {} not cut.",
+                if over == 1 { "lies" } else { "lie" },
+                if over == 1 { "is" } else { "are" }
+            ));
+        }
+        let deepest = bottoms.iter().copied().fold(top, f64::min);
+        if top - deepest > tool.flute_length + 1e-6 {
+            notes.push(format!(
+                "The trace goes {} mm deep below its Top, but the tool's flutes are {} mm long: its shank can rub.",
+                mm(top - deepest),
+                mm(tool.flute_length)
+            ));
+        }
+        notes
+    }
+}

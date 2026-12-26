@@ -195,7 +195,10 @@ fn a_closed_spline_saves_and_loads_and_open_ones_are_saved_as_before() {
 fn a_closed_spline_offsets_and_trims() {
     let mut d = with_sketch();
     let c = spline(&mut d, json!(SECTION), true);
-    // An offset out of it: a closed curve around it.
+    let area = |region: &Value| region["area"].as_f64().unwrap().abs();
+    let inside = area(&sketch(&d)["regions"][0]);
+    // An offset out of it: a closed curve around it, so one of the two
+    // regions is still the whole inside of the spline.
     command(
         &mut d,
         json!({"cmd": "sketch.offset", "sketch": "F1", "curves": [c], "distance": 2}),
@@ -206,6 +209,14 @@ fn a_closed_spline_offsets_and_trims() {
         s["regions"].as_array().unwrap().len(),
         2,
         "inside and the ring: {s}"
+    );
+    assert!(
+        s["regions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| (area(r) - inside).abs() <= 1e-6 * inside),
+        "no region of {inside} mm2, the offset is not outside: {s}"
     );
     // Trim: a line across the right end cuts it twice; the piece right of
     // the line goes, the rest is a spline from crossing to crossing.
@@ -229,6 +240,11 @@ fn a_closed_spline_offsets_and_trims() {
         let x = end[0].as_f64().unwrap();
         assert!((x - 60.0).abs() < 1e-6, "ends on the line: {e}");
     }
+    // The piece left of the line passes the first fit point, (0, 0).
+    assert!(
+        control.iter().any(|p| p[0].as_f64().unwrap() < 1.0),
+        "the piece left of the line stays: {e}"
+    );
     assert_eq!(s["regions"].as_array().unwrap().len(), 1, "{s}");
 }
 

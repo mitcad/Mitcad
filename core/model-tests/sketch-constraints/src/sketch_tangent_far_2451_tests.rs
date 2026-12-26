@@ -4,8 +4,8 @@
 //! side, the centre's distance plus the radius (the top of an arc above a
 //! line), a `tangent_point_distance` from the point to the far side, and a
 //! `tangent_circle_distance` between the outer tangents (`near_far`: from
-//! `a`'s near side to `b`'s far side). Without a side, the near side as
-//! before.
+//! `a`'s near side to `b`'s far side). `outside`, the near side, is the
+//! default.
 
 use serde_json::{Value, json};
 
@@ -151,30 +151,8 @@ fn a_far_tangent_distance_drives_the_top_of_an_arc_from_a_line() {
 }
 
 #[test]
-fn a_near_tangent_distance_stays_the_gap_to_the_near_side() {
-    // As before mitcad#2451: the centre's distance minus the radius, and no
-    // side written.
-    let (mut d, line, arc) = arc_above_a_line();
-    let dim = command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "tangent_distance", "circle": arc, "line": line},
-               "value": 30}),
-    );
-    let k = dim["dimensions"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    assert_close(
-        centre(&s, &arc)[1],
-        40.0,
-        "the centre 30 + 10 above the line",
-    );
-    assert_close(
-        dimension(&s, &k)["measured"].as_f64().unwrap(),
-        30.0,
-        "measured",
-    );
-    assert!(dimension(&s, &k).get("side").is_none(), "{s}");
-    // "outside", the near side, is the default and not written either.
+fn the_outside_side_is_the_default_and_not_written() {
+    // "outside", the near side, is the default: measured, and not written.
     let (mut d, line, arc) = arc_above_a_line();
     let dim = command(
         &mut d,

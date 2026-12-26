@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet tools/cli
+# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model-leaves/src/sheet tools/cli
 # A double bend edited from the timeline through the real UI (mitcad#288):
 # the Bend panel loads a double bend (`port_mode: "double"`, as the `.ipt`
 # import makes them) with its type and whole side, and an edit keeps it.

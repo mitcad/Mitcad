@@ -251,7 +251,6 @@ Corner corner_faces(const TopoDS_Shape& shape) {
 // The top's edge rounded with 3 past the cut-out's rim rounded with 2: the
 // corner's own ball closes it.
 void test_top_rounded_past_a_cut_out_rim_whose_axis_lies_in_the_top() {
-  const TopoDS_Shape first = rounded_twice(kRk); // (the boundary below)
   const TopoDS_Shape result = rounded_twice(kR);
   CHECK(!result.IsNull());
   if (result.IsNull()) {
@@ -278,10 +277,9 @@ void test_top_rounded_past_a_cut_out_rim_whose_axis_lies_in_the_top() {
   // acute corner's torus lay up to 0.03 off K's ball, by its geometry.
   CHECK(corner.worst_surface < 5e-4);
   CHECK(corner.worst < 1e-3 * kRk);
-  // Less material than with the smaller rounding of the top.
-  if (!first.IsNull()) {
-    CHECK(port::volume_of(result) < port::volume_of(first));
-  }
+  // The OCCT lab's volume (its case 2291-cut-out-rim-corner); without the
+  // patch 4383.637326.
+  CHECK_NEAR_TOL(port::volume_of(result), 4355.522879, 1e-5);
 }
 
 // The boundary: the top's edge rounded with the rim's own radius, the ball

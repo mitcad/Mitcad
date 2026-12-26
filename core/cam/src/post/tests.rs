@@ -306,7 +306,7 @@ M0
 }
 
 /// Up in machine coordinates before every tool change and at the end;
-/// after a change across first, then down (2026-12-13).
+/// after a change across first, then down.
 fn mach_like(header: &str, footer: &str) -> String {
     format!(
         "\
@@ -995,6 +995,7 @@ fn drill_tool() -> Tool {
         length: 40.0,
         flutes: 2,
         cutting: None,
+        shank: None,
     }
 }
 
@@ -1817,7 +1818,7 @@ fn the_failed_checks_notice_is_short_and_safe() {
     }
 }
 
-/// The machine's Tool Change Height (2026-12-13): LinuxCNC and Mach go
+/// The machine's Tool Change Height: LinuxCNC and Mach go
 /// straight up to it in machine coordinates before every tool change and
 /// at the end; after a change the tool moves across at that height first,
 /// then down to the operation's clearance, never down at the change's

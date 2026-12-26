@@ -28,6 +28,7 @@ mkdir -p "$WORK"
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/simulate-thermal-over-time.mitcad-ui
 printf 'Time (min),Factor\n0,1\n10,1\n10,0\n' > "$WORK/heater.csv"
+printf 'Heater on at noon\nOff after ten minutes\n' > "$WORK/notes.csv"
 "$CLI" run "$here/ui-scripts/simulate-thermal-over-time.json" --save "$WORK/simulate-thermal-over-time.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; exit 1; }
 ui_start_display

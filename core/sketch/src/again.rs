@@ -419,21 +419,17 @@ impl SketchEdit<'_> {
             }
         }
         // Those that now say nothing (two arcs Equal that became one circle).
-        let idle = |refs: Vec<Ref>| {
-            let ids: BTreeSet<EntityUid> = refs.iter().map(|r| r.uid()).collect();
-            ids.len() < refs.len()
-        };
         let silent: BTreeSet<ConstraintUid> = self
             .def
             .constraints
             .iter()
-            .filter(|c| carried_constraints.contains(&c.id) && idle(c.kind.refs()))
+            .filter(|c| carried_constraints.contains(&c.id) && c.kind.names_twice())
             .map(|c| c.id)
             .chain(
                 self.def
                     .dimensions
                     .iter()
-                    .filter(|d| carried_dimensions.contains(&d.id) && idle(d.kind.refs()))
+                    .filter(|d| carried_dimensions.contains(&d.id) && d.kind.names_twice())
                     .map(|d| d.id),
             )
             .collect();

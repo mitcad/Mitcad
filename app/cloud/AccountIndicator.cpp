@@ -11,6 +11,7 @@
 #include <QtLogging>
 
 #include "../framework/CompactCaret.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
@@ -169,6 +170,9 @@ void AccountIndicator::resizeEvent(QResizeEvent* event) {
 }
 
 void AccountIndicator::logPlace() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_placePending) {
     return;
   }

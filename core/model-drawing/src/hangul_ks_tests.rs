@@ -103,7 +103,7 @@ fn the_iso_template_filled_in_hangul_in_third_angle_is_a_ks_sheet() {
     };
     // A3 (KS A 0005 takes the A series of ISO 5457), landscape.
     let (width, height) = SheetSize::A3.landscape();
-    let groups = draw(&filled, width, height);
+    let groups = draw(&filled, SheetSize::A3, width, height);
     let block = groups
         .iter()
         .find(|g| g.class == "title-block")

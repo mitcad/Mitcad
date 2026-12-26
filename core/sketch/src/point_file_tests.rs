@@ -295,6 +295,7 @@ fn a_rounded_naca_2412_of_200_points_is_fitted_smoothly_within_the_tolerance() {
         fit.control[fit.control.len() - 1],
         planned.points[planned.points.len() - 1]
     );
+    assert_eq!(fit.knots.len(), fit.control.len() + 4);
     assert!(!planned.shared_ends && planned.closing_line);
     assert!(!planned.closed);
 }
@@ -449,17 +450,8 @@ fn the_cap_of_control_points_warns_with_the_deviation_reached() {
 }
 
 #[test]
-fn a_fit_puts_its_ends_on_the_first_and_last_point() {
-    let points: Vec<P2> = (0..50)
-        .map(|k| {
-            let x = k as f64;
-            [x, (x * 0.2).sin() * 5.0]
-        })
-        .collect();
-    let fit = point_fit::fit(&points, 0.01, MAX_CONTROL, Ends::Open).unwrap();
-    assert_eq!(fit.control[0], points[0]);
-    assert_eq!(fit.control[fit.control.len() - 1], points[49]);
-    assert_eq!(fit.knots.len(), fit.control.len() + 4);
-    assert!(fit.within && fit.deviation <= 0.01);
-    assert!(point_fit::fit(&points[..3], 0.01, MAX_CONTROL, Ends::Open).is_err());
+fn a_fit_of_three_points_is_refused() {
+    let points: [P2; 3] = [[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]];
+    let error = point_fit::fit(&points, 0.01, MAX_CONTROL, Ends::Open).unwrap_err();
+    assert!(error.contains("at least four points"), "{error}");
 }

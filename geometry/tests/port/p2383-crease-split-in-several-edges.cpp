@@ -200,12 +200,9 @@ void test_box_notch_floor_in_the_ring_top() {
   }
   CHECK(port::max_tolerance(wall) <= 1e-3);
   check_wall_behind_notch(wall, 0.0);
-  // The notch adds its walls to the wall of the body without it.
-  const TopoDS_Shape wall_plain = shelled(plain, "no notch");
-  CHECK(!wall_plain.IsNull());
-  if (!wall_plain.IsNull()) {
-    CHECK(port::volume_of(wall) > port::volume_of(wall_plain));
-  }
+  // The wall without the notch (49807.6 mm3) and the notch's own walls,
+  // integrated by hand.
+  CHECK_NEAR_TOL(port::volume_of(wall), 50882.6257, 1e-5);
 }
 
 void test_round_notches_one_and_five() {

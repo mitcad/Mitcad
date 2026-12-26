@@ -21,7 +21,8 @@ use super::pattern::{
     is_adjust, is_center_of_mass, map_scales, none, quantity, repeat, scale_elements,
 };
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -130,6 +131,14 @@ impl FeatureInfo for ScalePatternDef {
 
     fn creates_bodies(&self) -> bool {
         self.objects.creates_bodies()
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::repeating(&self.objects, self.combine)
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

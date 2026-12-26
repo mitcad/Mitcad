@@ -78,6 +78,18 @@
 //! Version 15 adds to the printed part, after the elements' relative
 //! factors, each one's strength across the layers beside the solid's (0 for
 //! one wholly in a top or bottom skin).
+//! Version 16 (mitcad#6433) adds a section after the printed part's: a
+//! vibration analysis (a byte 0 when there is none, else 1, what shakes the
+//! bodies, the range, the modes and the terms of those left out with their
+//! nodes' displacements, the mass, the bodies' elastic constants, the largest
+//! amplitudes by frequency and by node, and a random vibration's root mean
+//! squares by node).
+//! Version 17 (mitcad#6432) ends with an impact's section: a byte 0 when
+//! there is none, else 1, its times, steps, elements and masses, what
+//! happened to each body, the highest stress and forces, each node's moment
+//! of its highest stress, the permanent change of shape, the pieces that
+//! broke, the kept moments (each one's time, displacements, stresses and
+//! plastic strains, as `f32`) and the curves over time.
 
 use crate::analysis::{Reaction, StaticResult, StaticSolution};
 use crate::applied::Applied;
@@ -88,6 +100,11 @@ use crate::contact_analysis::{
 use crate::error::FeaError;
 use crate::mesh::{BoundaryEdge, BoundaryFace, Mesh, TaggedVertex, Tet10};
 use crate::modal::{EigenKind, EigenSummary, ModeInfo};
+// A vibration analysis (mitcad#6433).
+use crate::modal::vibration::{
+    BaseMotion, Complex, Envelope, Excitation, FrequencyPoint, Largest, RandomFields, RestTerm,
+    VibrationMode, VibrationResults,
+};
 use crate::nonlinear::{Increment, NonlinearResults, NonlinearSummary};
 use crate::printed::{PrintedResults, PrintedStrength};
 use crate::solver::Method;
@@ -96,6 +113,8 @@ use crate::structural_results::{
 };
 use crate::tensor::SymTensor;
 use crate::thermal::{ConditionHeat, ThermalSolution};
+// Impacts (mitcad#6432).
+use crate::impact::{BodyImpact, BrokenElement, Energies, Frame, History, ImpactResults, Peak};
 // A heat conduction over time (mitcad#6152).
 use crate::transient::{Extreme, TransientResults};
 // A printed part's infill optimisation (mitcad#6068).
@@ -126,7 +145,10 @@ const MAGIC: &[u8; 9] = b"MITCADFEA";
 /// of each load case's loads after its reactions. Version 14 (mitcad#6152):
 /// the temperatures over time at the end of the heat conduction's section.
 /// Version 15: the printed part's strength across the layers by element.
-pub const VERSION: u32 = 15;
+/// Version 16 (mitcad#6433): a vibration analysis' section after the printed
+/// part's.
+/// Version 17 (mitcad#6432): an impact's section at the end.
+pub const VERSION: u32 = 17;
 
 /// What a results file holds.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,6 +193,12 @@ pub struct StoredResults {
     /// relative factors, the build direction and the bodies' strengths,
     /// for its two safety factors.
     pub printed: Option<PrintedResults>,
+    /// A vibration analysis' modes and response (mitcad#6433), whose
+    /// `solution` has no cases.
+    pub vibration: Option<VibrationResults>,
+    /// An impact's moments, curves and what it left (mitcad#6432); its
+    /// `solution` has the highest stresses of the whole time and the end.
+    pub impact: Option<ImpactResults>,
 }
 
 fn method_byte(method: Method) -> u8 {
@@ -285,7 +313,228 @@ pub fn encode(results: &StoredResults) -> Vec<u8> {
     encode_structural(&mut out, results.structural.as_ref());
     encode_topology(&mut out, results.topology.as_ref());
     encode_printed(&mut out, results.printed.as_ref());
+    encode_vibration(&mut out, results.vibration.as_ref());
+    encode_impact(&mut out, results.impact.as_ref());
     out.0
+}
+
+fn encode_places(out: &mut Writer, places: &[[f64; 3]]) {
+    for place in places {
+        out.f64s(place);
+    }
+}
+
+/// The vibration section (version 16, mitcad#6433).
+fn encode_vibration(out: &mut Writer, vibration: Option<&VibrationResults>) {
+    let Some(vibration) = vibration else {
+        out.0.push(0);
+        return;
+    };
+    out.0.push(1);
+    match &vibration.excitation {
+        Excitation::Loads { phases } => {
+            out.0.push(0);
+            out.count(phases.len());
+            out.f64s(phases);
+        }
+        Excitation::Base {
+            direction,
+            motion,
+            size,
+        } => {
+            out.0.push(match motion {
+                BaseMotion::Displacement => 1,
+                BaseMotion::Speed => 2,
+                BaseMotion::Acceleration => 3,
+            });
+            out.f64s(direction);
+            out.f64s(&[*size]);
+        }
+        Excitation::Random {
+            direction,
+            spectrum,
+        } => {
+            out.0.push(4);
+            out.f64s(direction);
+            out.count(spectrum.len());
+            for point in spectrum {
+                out.f64s(point);
+            }
+        }
+    }
+    out.f64s(&[vibration.from, vibration.to]);
+    out.count(vibration.modes.len());
+    for mode in &vibration.modes {
+        out.f64s(&[mode.eigenvalue, mode.damping]);
+        out.f64s(&mode.effective_mass);
+        out.f64s(&[mode.force.re, mode.force.im]);
+        encode_places(out, &mode.shape);
+    }
+    out.count(vibration.rest.len());
+    for term in &vibration.rest {
+        out.0.push(u8::from(term.ahead));
+        out.u32(term.order);
+        encode_places(out, &term.shape);
+    }
+    out.f64s(&vibration.total_mass);
+    out.count(vibration.elastic.len());
+    for constants in &vibration.elastic {
+        out.f64s(constants);
+    }
+    out.count(vibration.points.len());
+    for point in &vibration.points {
+        out.f64s(&[point.frequency]);
+        for largest in [point.stress, point.displacement, point.acceleration] {
+            out.f64s(&[largest.value]);
+            out.count(largest.node);
+        }
+    }
+    let envelope = &vibration.envelope;
+    out.count(envelope.stress.len());
+    out.f64s(&envelope.stress);
+    out.f64s(&envelope.stress_frequency);
+    out.f64s(&envelope.displacement);
+    out.f64s(&envelope.acceleration);
+    match &vibration.random {
+        None => out.0.push(0),
+        Some(random) => {
+            out.0.push(1);
+            out.f64s(&random.stress);
+            encode_places(out, &random.displacement);
+            encode_places(out, &random.acceleration);
+        }
+    }
+}
+
+/// The vibration section (version 16, mitcad#6433) on a mesh of `nodes`
+/// nodes and `bodies` bodies.
+fn decode_vibration(
+    input: &mut Reader<'_>,
+    nodes: usize,
+    bodies: usize,
+) -> Result<Option<VibrationResults>, FeaError> {
+    match input.take(1)?[0] {
+        0 => return Ok(None),
+        1 => {}
+        _ => return Err(damaged("an unknown part after the printed part's")),
+    }
+    let excitation = match input.take(1)?[0] {
+        0 => {
+            let count = input.count(8)?;
+            Excitation::Loads {
+                phases: input.f64s(count)?,
+            }
+        }
+        kind @ 1..=3 => Excitation::Base {
+            direction: input.vec3()?,
+            motion: match kind {
+                1 => BaseMotion::Displacement,
+                2 => BaseMotion::Speed,
+                _ => BaseMotion::Acceleration,
+            },
+            size: input.f64()?,
+        },
+        4 => {
+            let direction = input.vec3()?;
+            let count = input.count(16)?;
+            let mut spectrum = Vec::with_capacity(count);
+            for _ in 0..count {
+                spectrum.push([input.f64()?, input.f64()?]);
+            }
+            Excitation::Random {
+                direction,
+                spectrum,
+            }
+        }
+        _ => return Err(damaged("a vibration of an unknown kind")),
+    };
+    let (from, to) = (input.f64()?, input.f64()?);
+    let six = |input: &mut Reader<'_>| -> Result<[f64; 6], FeaError> {
+        let mut values = [0.0; 6];
+        for value in &mut values {
+            *value = input.f64()?;
+        }
+        Ok(values)
+    };
+    let count = input.count(80)?;
+    let mut modes = Vec::with_capacity(count);
+    for _ in 0..count {
+        modes.push(VibrationMode {
+            eigenvalue: input.f64()?,
+            damping: input.f64()?,
+            effective_mass: six(input)?,
+            force: Complex::new(input.f64()?, input.f64()?),
+            shape: input.vec3s(nodes)?,
+        });
+    }
+    let count = input.count(5)?;
+    let mut rest = Vec::with_capacity(count);
+    for _ in 0..count {
+        rest.push(RestTerm {
+            ahead: input.take(1)?[0] != 0,
+            order: input.u32()?,
+            shape: input.vec3s(nodes)?,
+        });
+    }
+    let total_mass = six(input)?;
+    let count = input.count(16)?;
+    if count != bodies {
+        return Err(damaged("the elastic constants of other bodies"));
+    }
+    let mut elastic = Vec::with_capacity(count);
+    for _ in 0..count {
+        elastic.push([input.f64()?, input.f64()?]);
+    }
+    let count = input.count(56)?;
+    let mut points = Vec::with_capacity(count);
+    for _ in 0..count {
+        let frequency = input.f64()?;
+        let mut largest = [Largest::default(); 3];
+        for own in &mut largest {
+            *own = Largest {
+                value: input.f64()?,
+                node: input.index(nodes)?,
+            };
+        }
+        let [stress, displacement, acceleration] = largest;
+        points.push(FrequencyPoint {
+            frequency,
+            stress,
+            displacement,
+            acceleration,
+        });
+    }
+    let count = input.count(32)?;
+    if count != 0 && count != nodes {
+        return Err(damaged("a vibration of another mesh"));
+    }
+    let envelope = Envelope {
+        stress: input.f64s(count)?,
+        stress_frequency: input.f64s(count)?,
+        displacement: input.f64s(count)?,
+        acceleration: input.f64s(count)?,
+    };
+    let random = match input.take(1)?[0] {
+        0 => None,
+        1 => Some(RandomFields {
+            stress: input.f64s(nodes)?,
+            displacement: input.vec3s(nodes)?,
+            acceleration: input.vec3s(nodes)?,
+        }),
+        _ => return Err(damaged("a random vibration neither there nor not")),
+    };
+    Ok(Some(VibrationResults {
+        excitation,
+        from,
+        to,
+        modes,
+        rest,
+        total_mass,
+        elastic,
+        points,
+        envelope,
+        random,
+    }))
 }
 
 /// The printed part's section (version 11, mitcad#5986).
@@ -1396,6 +1645,232 @@ fn decode_transient(
     }))
 }
 
+/// An impact's section (version 17, mitcad#6432).
+fn encode_impact(out: &mut Writer, impact: Option<&ImpactResults>) {
+    let Some(impact) = impact else {
+        out.mark(false);
+        return;
+    };
+    out.mark(true);
+    out.f64s(&[impact.end, impact.planned]);
+    out.mark(impact.automatic);
+    out.mark(impact.touching);
+    out.mark(impact.touched.is_some());
+    out.f64s(&impact.touched.unwrap_or_default());
+    out.count(impact.steps);
+    out.f64s(&[impact.shortest_step]);
+    out.count(impact.elements);
+    out.count(impact.straightened);
+    out.f64s(&[
+        impact.added_mass,
+        impact.mass,
+        impact.estimated_seconds,
+        impact.seconds,
+    ]);
+    let peak = |out: &mut Writer, peak: &Peak| out.f64s(&[peak.value, peak.time]);
+    out.count(impact.bodies.len());
+    for body in &impact.bodies {
+        out.f64s(&[body.mass]);
+        out.mark(body.yields);
+        out.mark(body.breaks);
+        out.mark(body.follows_speed);
+        out.f64s(&body.elastic);
+        out.f64s(&[body.plastic]);
+        out.count(body.plastic_node);
+        peak(out, &body.acceleration);
+        out.f64s(&[body.permanent]);
+        out.count(body.permanent_node);
+        out.count(body.broken);
+    }
+    out.count(impact.highest_node);
+    peak(out, &impact.highest);
+    peak(out, &impact.floor_force);
+    peak(out, &impact.ball_force);
+    out.f32s(&impact.highest_times);
+    out.mark(!impact.permanent.is_empty());
+    for change in &impact.permanent {
+        out.f32s(change);
+    }
+    out.count(impact.broken.len());
+    for broken in &impact.broken {
+        out.u32(broken.number);
+        out.f64s(&[broken.time]);
+    }
+    out.count(impact.frames.len());
+    for frame in &impact.frames {
+        out.f64s(&[frame.time]);
+        out.mark(!frame.plastic.is_empty());
+        for u in &frame.displacement {
+            out.f32s(u);
+        }
+        for stress in &frame.stress {
+            out.f32s(stress);
+        }
+        out.f32s(&frame.plastic);
+    }
+    let history = &impact.history;
+    out.count(history.times.len());
+    for curve in [
+        &history.times,
+        &history.floor,
+        &history.ball,
+        &history.supports,
+        &history.accelerations,
+    ] {
+        out.f64s(curve);
+    }
+    for energies in &history.energies {
+        out.f64s(&energies.values());
+    }
+}
+
+fn decode_impact(
+    input: &mut Reader<'_>,
+    node_count: usize,
+    element_count: usize,
+    body_count: usize,
+) -> Result<Option<ImpactResults>, FeaError> {
+    if !input.mark()? {
+        return Ok(None);
+    }
+    let peak = |input: &mut Reader<'_>| -> Result<Peak, FeaError> {
+        Ok(Peak {
+            value: input.f64()?,
+            time: input.f64()?,
+        })
+    };
+    let (end, planned) = (input.f64()?, input.f64()?);
+    let (automatic, touching, met) = (input.mark()?, input.mark()?, input.mark()?);
+    let touched = [input.f64()?, input.f64()?];
+    let steps = input.u64()? as usize;
+    let shortest_step = input.f64()?;
+    let elements = input.u64()? as usize;
+    let straightened = input.u64()? as usize;
+    let [added_mass, mass, estimated_seconds, seconds] =
+        [input.f64()?, input.f64()?, input.f64()?, input.f64()?];
+    if input.count(1)? != body_count {
+        return Err(damaged("an impact of other bodies"));
+    }
+    let mut bodies = Vec::with_capacity(body_count);
+    for _ in 0..body_count {
+        bodies.push(BodyImpact {
+            mass: input.f64()?,
+            yields: input.mark()?,
+            breaks: input.mark()?,
+            follows_speed: input.mark()?,
+            elastic: [input.f64()?, input.f64()?],
+            plastic: input.f64()?,
+            plastic_node: input.index(node_count)?,
+            acceleration: peak(input)?,
+            permanent: input.f64()?,
+            permanent_node: input.index(node_count)?,
+            broken: input.u64()? as usize,
+        });
+    }
+    let highest_node = input.index(node_count)?;
+    let (highest, floor_force, ball_force) = (peak(input)?, peak(input)?, peak(input)?);
+    // The nodes are counted: their mesh was read.
+    let mut highest_times = Vec::with_capacity(node_count);
+    for _ in 0..node_count {
+        let [time] = input.f32s()?;
+        highest_times.push(time);
+    }
+    let mut permanent = Vec::new();
+    if input.mark()? {
+        for _ in 0..node_count {
+            permanent.push(input.f32s()?);
+        }
+    }
+    let broken_count = input.count(12)?;
+    let mut broken = Vec::with_capacity(broken_count);
+    for _ in 0..broken_count {
+        let number = input.u32()?;
+        if number as usize / 8 >= element_count {
+            return Err(damaged("a broken element that is not there"));
+        }
+        broken.push(BrokenElement {
+            number,
+            time: input.f64()?,
+        });
+    }
+    let frame_count = input.count(9 + 36 * node_count)?;
+    let mut frames = Vec::with_capacity(frame_count);
+    for _ in 0..frame_count {
+        let time = input.f64()?;
+        let plastic_kept = input.mark()?;
+        let mut displacement = Vec::with_capacity(node_count);
+        for _ in 0..node_count {
+            displacement.push(input.f32s()?);
+        }
+        let mut stress = Vec::with_capacity(node_count);
+        for _ in 0..node_count {
+            stress.push(input.f32s()?);
+        }
+        let mut plastic = Vec::new();
+        if plastic_kept {
+            for _ in 0..node_count {
+                let [strain] = input.f32s()?;
+                plastic.push(strain);
+            }
+        }
+        frames.push(Frame {
+            time,
+            displacement,
+            stress,
+            plastic,
+        });
+    }
+    let samples = input.count(8 * (4 + body_count + 9))?;
+    let curve = |input: &mut Reader<'_>, count: usize| -> Result<Vec<f64>, FeaError> {
+        (0..count).map(|_| input.f64()).collect()
+    };
+    let times = curve(input, samples)?;
+    let floor = curve(input, samples)?;
+    let ball = curve(input, samples)?;
+    let supports = curve(input, samples)?;
+    let accelerations = curve(input, samples * body_count)?;
+    let mut energies = Vec::with_capacity(samples);
+    for _ in 0..samples {
+        let mut values = [0.0; 9];
+        for value in &mut values {
+            *value = input.f64()?;
+        }
+        energies.push(Energies::of(values));
+    }
+    Ok(Some(ImpactResults {
+        end,
+        planned,
+        automatic,
+        touching,
+        touched: met.then_some(touched),
+        steps,
+        shortest_step,
+        elements,
+        straightened,
+        added_mass,
+        mass,
+        estimated_seconds,
+        seconds,
+        bodies,
+        highest_node,
+        highest,
+        highest_times,
+        floor_force,
+        ball_force,
+        permanent,
+        broken,
+        frames,
+        history: History {
+            times,
+            floor,
+            ball,
+            supports,
+            accelerations,
+            energies,
+        },
+    }))
+}
+
 fn decode_method(input: &mut Reader<'_>) -> Result<Method, FeaError> {
     match input.take(1)?[0] {
         0 => Ok(Method::Direct),
@@ -1588,6 +2063,8 @@ pub fn decode(bytes: &[u8]) -> Result<StoredResults, FeaError> {
     }
     let topology = decode_topology(&mut input)?;
     let printed = decode_printed(&mut input, elements.len())?;
+    let vibration = decode_vibration(&mut input, node_count, bodies.len())?;
+    let impact = decode_impact(&mut input, nodes.len(), elements.len(), bodies.len())?;
     if input.left() != 0 {
         return Err(damaged("bytes after the last part"));
     }
@@ -1616,6 +2093,8 @@ pub fn decode(bytes: &[u8]) -> Result<StoredResults, FeaError> {
         structural,
         topology,
         printed,
+        vibration,
+        impact,
     })
 }
 
@@ -1642,6 +2121,16 @@ impl Writer {
         for value in values {
             self.0.extend_from_slice(&value.to_le_bytes());
         }
+    }
+
+    fn f32s(&mut self, values: &[f32]) {
+        for value in values {
+            self.0.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+
+    fn mark(&mut self, yes: bool) {
+        self.0.push(u8::from(yes));
     }
 
     fn text(&mut self, text: &str) {
@@ -1684,8 +2173,45 @@ impl<'a> Reader<'a> {
         Ok(f64::from_bits(self.u64()?))
     }
 
+    fn f32s<const N: usize>(&mut self) -> Result<[f32; N], FeaError> {
+        let mut out = [0.0; N];
+        for value in &mut out {
+            *value = f32::from_bits(self.u32()?);
+        }
+        Ok(out)
+    }
+
+    fn mark(&mut self) -> Result<bool, FeaError> {
+        match self.take(1)?[0] {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(damaged("a mark that is neither yes nor no")),
+        }
+    }
+
     fn vec3(&mut self) -> Result<[f64; 3], FeaError> {
         Ok([self.f64()?, self.f64()?, self.f64()?])
+    }
+
+    /// `count` numbers.
+    fn f64s(&mut self, count: usize) -> Result<Vec<f64>, FeaError> {
+        let bytes = self.take(
+            count
+                .checked_mul(8)
+                .ok_or_else(|| damaged("too many numbers"))?,
+        )?;
+        let numbers = bytes.as_chunks::<8>().0.iter();
+        Ok(numbers.map(|own| f64::from_le_bytes(*own)).collect())
+    }
+
+    /// `count` vectors.
+    fn vec3s(&mut self, count: usize) -> Result<Vec<[f64; 3]>, FeaError> {
+        let values = self.f64s(
+            count
+                .checked_mul(3)
+                .ok_or_else(|| damaged("too many numbers"))?,
+        )?;
+        Ok(values.as_chunks::<3>().0.to_vec())
     }
 
     /// A count of items of at least `size` bytes each, no more than the

@@ -14,10 +14,13 @@
 // (mitcad#5228); the command history's lines each response adds are kept
 // (the last 1 000), and what U, Undo or Redo typed asks of the undo stack
 // is handed on (undoAsked, redoAsked). A button at the field's end opens
-// the history (DraftCommandHistory, mitcad#5239).
+// the history (DraftCommandHistory, mitcad#5239). With nothing typed, Undo
+// and Redo by their keys are the window's, and Delete with no command
+// running asks for the selection to be erased (eraseAsked, mitcad#6791).
 #pragma once
 
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QList>
 #include <QPair>
 #include <QPointF>
@@ -28,6 +31,7 @@
 #include <optional>
 
 class QCompleter;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QStringListModel;
@@ -49,6 +53,14 @@ public:
   // `give` is then called later, once, and sends it. Not set: none does.
   using Waits = std::function<bool(std::function<void()> give)>;
   void setWaits(Waits waits);
+  // The window's own keys of Undo (`undo`) or Redo as configured now
+  // (mitcad#6791): with nothing typed they are left to the window, with
+  // text in the field they edit it. Not set: the platform's standard keys.
+  using HistoryKeys = std::function<QList<QKeySequence>(bool undo)>;
+  void setHistoryKeys(HistoryKeys keys);
+  // Whether a key is one of these or the platform's own of Undo or Redo; a
+  // typed character, Delete and Backspace never are.
+  bool isHistoryStep(const QKeyEvent* key) const { return historyKey(key) != HistoryKey::None; }
   // The drafting commands' names and aliases a typed name completes to
   // while no command runs.
   void setCommandNames(const QStringList& names);
@@ -69,6 +81,11 @@ public:
   // Esc in the drawing area: ends the running command, keeping what it
   // has done.
   void cancel();
+
+  // Delete, in the field or in the drawing area (mitcad#6791): with no
+  // command running and nothing typed, eraseAsked and true; false when the
+  // key is the running command's or the typed text's.
+  bool askErase();
 
   // Shows a response: the prompt and its options, the default, a refusal.
   void showResponse(const QJsonObject& response);
@@ -115,6 +132,9 @@ signals:
   void undoAsked(int steps);
   // Redo typed (mitcad#5228): as the Drawing workspace's Redo.
   void redoAsked();
+  // Delete or Backspace with no command running and nothing typed
+  // (mitcad#6791): the drafting selection is to be erased.
+  void eraseAsked();
   // Lines a response added to the command history (mitcad#5239).
   void historyAdded(const QStringList& lines);
   // The strip is about to change its height (mitcad#5381): its prompt's
@@ -127,6 +147,9 @@ protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+  // What a key asks of an undo stack: the window's, or the typed text's.
+  enum class HistoryKey { None, Undo, Redo };
+  HistoryKey historyKey(const QKeyEvent* key) const;
   void send(const QJsonObject& input);
   void answer(const QJsonObject& input);
   void submit();
@@ -150,6 +173,7 @@ private:
   QStringListModel* completions_ = nullptr;
   Backend backend_;
   Waits waits_;
+  HistoryKeys historyKeys_;
   std::optional<QPointF> pointer_;
   QStringList commandNames_;
   QString command_;

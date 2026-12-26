@@ -673,6 +673,7 @@ fn plan_shaft<K: Kernel>(
         position: BTreeMap::new(),
         start: BTreeMap::new(),
         offset_from: Default::default(),
+        gap: None,
     });
     let host_of = |p: [f64; 3]| b_place.apply_point(p);
     plan.mouth = Some(host_of(hole.mouth));

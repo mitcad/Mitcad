@@ -288,7 +288,7 @@ impl Renderer<'_> {
             if let Some(first) = closed.first().copied() {
                 closed.push(first);
             }
-            stroke_into(closed, None, group);
+            stroke_into(closed, None, 0.0, group);
             if i.clip_inverted
                 && let Some(r) = &clip_ring
             {
@@ -296,7 +296,7 @@ impl Renderer<'_> {
                 if let Some(first) = closed.first().copied() {
                     closed.push(first);
                 }
-                stroke_into(closed, None, group);
+                stroke_into(closed, None, 0.0, group);
             }
         }
         let Some(def) = def else {
@@ -383,7 +383,7 @@ impl Renderer<'_> {
                 let group = self.group_of(pen, out);
                 let mut ring: Vec<P2> = corners.iter().map(|p| map.apply(*p)).collect();
                 ring.push(ring[0]);
-                stroke_into(ring, None, group);
+                stroke_into(ring, None, 0.0, group);
             }
             return;
         };
@@ -488,10 +488,10 @@ impl Renderer<'_> {
                     match &clip {
                         Some(c) => {
                             for piece in clip_polyline(part, c, inverted) {
-                                stroke_into(piece, None, group);
+                                stroke_into(piece, None, 0.0, group);
                             }
                         }
-                        None => stroke_into(part.clone(), None, group),
+                        None => stroke_into(part.clone(), None, 0.0, group),
                     }
                 }
             }

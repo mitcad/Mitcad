@@ -9,6 +9,7 @@
 //! to be changed by hand. The Thread panel's `add_feature` with
 //! `fit_faces` does the same with the thread, in one undo step.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;

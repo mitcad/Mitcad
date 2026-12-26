@@ -6,6 +6,7 @@
 //! (mitcad#1661, `mitcad_model::sketch::spatial_clipboard`), which
 //! `sketch3d.paste` takes.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -207,52 +208,48 @@ impl<K: Kernel> SketchClipboardOps<K> for Document<K> {
         // another design's copy brings added (renamed where a block of the
         // name differs); one of a block neither has pastes as geometry.
         let depth = self.undo_depth();
-        let mut added_blocks = false;
-        if !fragment.instances.is_empty() {
-            let (numbers, added) = super::sketch_blocks::resolve_fragment_blocks(self, &fragment);
-            let known = |b: u32| -> Option<u32> {
-                numbers.get(&b).copied().or_else(|| {
-                    self.sketch_blocks()
-                        .iter()
-                        .any(|o| o.id == b && fragment.blocks.is_empty())
-                        .then_some(b)
-                })
-            };
-            let renumbered: Vec<_> = fragment
-                .instances
-                .iter()
-                .filter_map(|i| {
-                    let mut i = i.clone();
-                    i.block = known(i.block)?;
-                    Some(i)
-                })
-                .collect();
-            fragment.instances = renumbered;
-            if !added.is_empty() {
-                self.add_pasted_sketch_blocks(added)
-                    .map_err(|e| ApiError(e.to_string()))?;
-                added_blocks = true;
-            }
-        }
-        let pasted = self.edit_sketch(sketch, "Paste into {sketch}", |edit| {
-            edit.paste(&fragment, by)
-        });
-        let (pasted, report) = match pasted {
-            Ok(done) => done,
-            Err(error) => {
-                if added_blocks {
-                    self.undo();
+        // A paste that fails takes the blocks it added back (mitcad#6778).
+        let (pasted, report) = self.taken_back_if_failed(|doc| {
+            let mut added_blocks = false;
+            if !fragment.instances.is_empty() {
+                let (numbers, added) =
+                    super::sketch_blocks::resolve_fragment_blocks(doc, &fragment);
+                let known = |b: u32| -> Option<u32> {
+                    numbers.get(&b).copied().or_else(|| {
+                        doc.sketch_blocks()
+                            .iter()
+                            .any(|o| o.id == b && fragment.blocks.is_empty())
+                            .then_some(b)
+                    })
+                };
+                let renumbered: Vec<_> = fragment
+                    .instances
+                    .iter()
+                    .filter_map(|i| {
+                        let mut i = i.clone();
+                        i.block = known(i.block)?;
+                        Some(i)
+                    })
+                    .collect();
+                fragment.instances = renumbered;
+                if !added.is_empty() {
+                    doc.add_pasted_sketch_blocks(added)
+                        .map_err(|e| ApiError(e.to_string()))?;
+                    added_blocks = true;
                 }
-                return Err(error.into());
             }
-        };
-        if added_blocks {
-            let name = self
-                .feature(sketch)
-                .map(|f| f.name.clone())
-                .unwrap_or_default();
-            self.merge_undo(depth, &format!("Paste into {name}"));
-        }
+            let done = doc.edit_sketch(sketch, "Paste into {sketch}", |edit| {
+                edit.paste(&fragment, by)
+            })?;
+            if added_blocks {
+                let name = doc
+                    .feature(sketch)
+                    .map(|f| f.name.clone())
+                    .unwrap_or_default();
+                doc.merge_undo(depth, &format!("Paste into {name}"));
+            }
+            Ok::<_, ApiError>(done)
+        })?;
         let def = match self.feature(sketch).map(|f| &f.def) {
             Some(FeatureDef::Sketch(def)) => Some(def),
             _ => None,

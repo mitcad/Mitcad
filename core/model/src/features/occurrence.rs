@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 use super::mapping::map_params;
 use super::moves::{MoveSpec, Moving, check_bodies};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
-    PlacementChange, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    OccurrencePath, PlacementChange, RecomputeRole, References,
 };
 use crate::assembly::{from_rows, matrix_rows};
 use crate::ids::{BodyUid, OccurrenceUid};
@@ -72,6 +72,18 @@ impl FeatureInfo for ComponentFromBodiesDef {
 
     fn new_component(&self) -> bool {
         true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 
@@ -165,6 +177,19 @@ impl FeatureInfo for MoveOccurrenceDef {
         check_occurrences(&self.occurrences)?;
         self.transform.check(ctx)
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: it moves occurrences.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for MoveOccurrenceDef {
@@ -256,6 +281,19 @@ impl FeatureInfo for CapturePositionDef {
             from_rows(&rows).map_err(|e| format!("{}: {e}", p.occurrence))?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: it moves occurrences.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 

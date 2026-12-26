@@ -91,6 +91,12 @@ class SlicerImportBar;
 // shows under its field, others on the message line. Read only is
 // disabled, never hidden.
 //
+// The material new designs start with (mitcad#6570): Use for New Designs
+// beside Copy to and in a row's context menu, for a built-in material or
+// one of My library; the one that is it has a star in the list and "Used
+// for new designs" in the button's place ("Material used for new designs:
+// <name> (<place>)", rows ending ", used for new designs" unless Steel).
+//
 // Hidden built-ins (mitcad#1270): a material of the base library (not
 // MitCad's own built-in materials) has Hide beside Delete and in its
 // row's context menu (Duplicate, Hide; others Duplicate, Delete); a
@@ -192,6 +198,10 @@ private:
   void duplicate(QPushButton* anchor);
   void remove();
   void copyTo();
+  // Use for New Designs (mitcad#6570): the selected built-in or My library
+  // material is the one new designs start with (Preferences › Design ›
+  // Default material, files/NewDesignMaterial.hpp).
+  void useForNewDesigns();
   // Hide or Unhide of the selected base material (mitcad#1270).
   void toggleHidden();
   // A row's context menu (itemContextMenu): Duplicate, Hide or Delete.
@@ -276,6 +286,8 @@ private:
   QLabel* m_usedState = nullptr; // "● Used in this design"
   QStringList m_usedIds;         // the design's materials its bodies use
   QPushButton* m_copyTo = nullptr;
+  QPushButton* m_forNewDesigns = nullptr; // Use for New Designs (mitcad#6570)
+  QLabel* m_newDesignsState = nullptr;    // "★ Used for new designs" in its place
   QLineEdit* m_density = nullptr;
   QLabel* m_densityUnit = nullptr; // the design's density unit (mitcad#1213)
   MaterialUnits m_units;           // the design's units of materials' values

@@ -3,7 +3,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/framework/ModelWorker.hpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp app/commands/ExtrudeCommands.cpp
 # check-all sources: app/MainWindow.cpp app/report/ReportCenter.cpp app/files/Autosave.cpp
-# check-all sources: core/ffi/src/kernel/abandon.rs core/ffi/src/kernel/mod.rs core/ffi/src/kernel/profile_feature.rs
+# check-all sources: core/ffi-kernel/src/kernel/abandon.rs core/ffi-kernel/src/kernel/mod.rs core/ffi-kernel/src/kernel/profile_feature.rs
 # check-all sources: tools/ui-scripts/extrude-cut-taper-hang.mitcad-ui tools/ui-scripts/extrude-cut-taper-hang.json
 # check-all sources: tools/cli
 # A tapered Extrude Cut whose preview does not end (mitcad#4673, GitHub

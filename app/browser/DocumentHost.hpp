@@ -53,6 +53,12 @@ public:
   virtual bool runNamedModelCommands(const QJsonArray& commands, const QString& label) {
     return runModelCommands(commands, label);
   }
+  // Called by who runs several commands and counts their undo steps itself
+  // (`undo_depth`, to merge them or take them back), before the depth is
+  // read: what the window finishes before another edit (an open drawing
+  // sketch, mitcad#6820) is finished now, not by the first command, which
+  // would move the steps counted from.
+  virtual void beforeCountedSteps() {}
   // As runModelCommands, but a command the model refuses is left out (it
   // changes nothing) and the others still run, as one undo step `label`
   // (mitcad#5471: a value set on several selected drawing items, an item
@@ -138,6 +144,11 @@ public:
   virtual bool chooseInCommand(const QString& /*command*/, const QString& /*input*/, const QString& /*value*/) {
     return false;
   }
+  // A "Choose File…" button of the running command's panel (mitcad#6186:
+  // an airfoil's file): asks for a file in a dialog named `title`, with the
+  // file types of `filter`, and writes its path into the command's text
+  // input `input` as if typed. Nothing changes when none is chosen.
+  virtual void chooseFileInCommand(const QString& /*input*/, const QString& /*title*/, const QString& /*filter*/) {}
   // A window beside the running command's panel changed the model
   // (mitcad#655: the profile editor and Materials beside 3D Print): the
   // panel's inputs follow it (CommandSession::refreshInputs).
@@ -439,6 +450,11 @@ public:
   // Whether a drawing is open over the 3D view: the Delete key then
   // deletes its views, never the model's selection behind it.
   virtual bool isDrawingOpen() const { return false; }
+  // Before the Browser runs a Delete's `commands` (mitcad#6420): a title
+  // block being edited on a drawing they take away is kept in the drawing
+  // first, as with Done, so that Undo brings the drawing back with it.
+  // False when it cannot be kept, the reason shown: nothing is deleted.
+  virtual bool keepBeforeDelete(const QJsonArray& /*commands*/) { return true; }
   // A query that may take long as a job off the UI thread named `label`
   // (DocumentSession::queryAsync; mitcad#1997: a drawing's sheet whose
   // views the kernel has to project): it gives way (cancelled) to what the
@@ -450,6 +466,17 @@ public:
   virtual bool queryInJob(const QString& /*label*/, const QJsonObject& /*query*/, QObject* /*context*/,
                           QueryDone /*done*/) {
     return false;
+  }
+  // A query that may take long and that the caller waits for (mitcad#6561:
+  // Recognize Threads tries each conversion): on the model's worker thread
+  // as the job `label`, with a progress dialog that says `stage` after a
+  // moment and whose Cancel stops it. False, `answer` left alone, when the
+  // user cancelled it; throws as CommandContext::queryObject does when the
+  // model refuses it. The default asks in place.
+  virtual bool queryWithProgress(const QString& /*label*/, const QString& /*stage*/, const QJsonObject& query,
+                                 QJsonObject& answer) {
+    answer = model().queryObject(query);
+    return true;
   }
   // The bodies selected in the model (mitcad#853: a cut sheet's parts),
   // as a cut sheet's commands take them: a body's uid, or `{"body",

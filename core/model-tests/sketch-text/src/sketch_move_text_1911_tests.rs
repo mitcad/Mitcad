@@ -292,11 +292,24 @@ fn a_text_on_a_path_is_refused() {
         "{error}"
     );
     // The curve moves it.
+    let lowest = |s: &Value| {
+        text(s, &t)["outline"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|contour| contour["curves"].as_array().unwrap())
+            .filter_map(|curve| curve["start"][1].as_f64())
+            .fold(f64::INFINITY, f64::min)
+    };
+    let before = lowest(&sketch(&d));
     command(
         &mut d,
         json!({"cmd": "sketch.move", "sketch": "F1", "entities": [line], "by": [0, 10]}),
     );
-    assert_eq!(text(&sketch(&d), &t)["path"]["curve"], line);
+    let s = sketch(&d);
+    assert_eq!(text(&s, &t)["path"]["curve"], line);
+    let up = lowest(&s) - before;
+    assert!((up - 10.0).abs() <= 1e-6, "the letters went up {up}: {s}");
     // Nothing to move.
     let error = rejected(
         &mut d,

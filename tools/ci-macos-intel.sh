@@ -187,6 +187,10 @@ configure() {
 build() {
   toolchain_env
   cmake --build --preset "$preset"
+  # The build signs the bundle ad hoc after linking; every helper in it has
+  # to be signed too (mitcad#6949, cmake/MacLinkerSignature.cmake).
+  echo "== Verifying the build bundle's signature"
+  codesign --verify --deep --strict --verbose=2 "$build_dir/app/mitcad.app"
 }
 
 tests() {

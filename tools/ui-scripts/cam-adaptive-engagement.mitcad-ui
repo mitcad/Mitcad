@@ -32,6 +32,8 @@ click-pick 'face F1[.]b0/F2:bottom at '
 wait-log '^Adaptive Clearing Areas: 1 '
 wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
 wait-log '^Panel Adaptive Clearing placeholder max_engagement: Auto [(]45°[)]$' 30
+# Stock Offset without Stock Contours: open pockets keep to it.
+wait-log '^Panel Adaptive Clearing input stock_offset at ' 10
 # Out of its range: refused in words, at the field.
 mark
 type-in '^Panel Adaptive Clearing input max_engagement at ' '180 deg'

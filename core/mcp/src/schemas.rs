@@ -246,6 +246,8 @@ pub(crate) const COMMANDS: &[&str] = &[
     "delete_print_plate",
     "place_on_plate",
     "remove_from_plates",
+    // A bent board switched between flat and bent.
+    "switch_board",
 ];
 
 /// What every command of a `model_command` array may carry besides its own
@@ -591,14 +593,27 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "add_print_plate", "name": "Vase"}]
         }),
         "edit_print_plate" => json!({
-            "description": "Renames a print plate and sets or takes away its own print process values.",
+            "description": "Renames a print plate, sets or takes away its own print process values, and assigns its filaments to nozzles by hand.",
             "properties": {
-                "plate": plate(),
+                "plate": {"type": "string", "minLength": 1, "description": "A print plate by id (plate1) or name; left out only with nozzles alone, for the build of a design that has no print plates"},
                 "name": {"type": "string", "minLength": 1, "description": "Its new name"},
-                "values": {"type": "object", "additionalProperties": true, "description": "Print Process values by their keys in the key map's JSON form (spiral_vase, layer_height, perimeter_generator; model_reference {\"query\": \"print_keys\"}); a key's null takes its value away"}
+                "values": {"type": "object", "additionalProperties": true, "description": "Print Process values by their keys in the key map's JSON form (spiral_vase, layer_height, perimeter_generator; model_reference {\"query\": \"print_keys\"}); a key's null takes its value away"},
+                "nozzles": {"type": ["array", "null"], "description": "The whole list of the plate's nozzle assignments, for a printer of several nozzles and a Bambu Studio project; null or [] takes them away, and the project's own mode decides again", "items": {
+                    "type": "object",
+                    "properties": {
+                        "material": {"type": "string", "minLength": 1, "description": "The filament: a material by id or name"},
+                        "appearance": {"type": "string", "description": "Only the material in this appearance (an id); left out: in every one without an assignment of its own"},
+                        "nozzle": {"type": "integer", "minimum": 1, "maximum": 16, "description": "The nozzle, from 1"},
+                        "volume": {"type": "integer", "minimum": 0, "maximum": 15, "description": "The nozzle's volume type: 0 standard (default), 1 high flow, 2 hybrid, 3 TPU high flow"}
+                    },
+                    "required": ["material", "nozzle"]
+                }}
             },
-            "required": ["plate"],
-            "examples": [{"cmd": "edit_print_plate", "plate": "Vase", "name": "Vases", "values": {"spiral_vase": true, "layer_height": null}}]
+            "required": [],
+            "examples": [
+                {"cmd": "edit_print_plate", "plate": "Vase", "name": "Vases", "values": {"spiral_vase": true, "layer_height": null}},
+                {"cmd": "edit_print_plate", "plate": "Vase", "nozzles": [{"material": "pla", "nozzle": 1}]}
+            ]
         }),
         "move_print_plate" => json!({
             "description": "Moves a print plate in the order.",
@@ -631,6 +646,15 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["items"],
             "examples": [{"cmd": "remove_from_plates", "items": [{"occurrence": "O1"}]}]
+        }),
+        "switch_board" => json!({
+            "description": "Switches a board that a Bend Board bent to flat or bent at the timeline marker, in one undo step: it adds a Flatten Board or a Bend Again, or takes the last one back when nothing has used the board since. Result: added (the feature's uid), status and its warnings, or removed (the uid of the switch taken back). A switch that would fail is refused and changes nothing.",
+            "properties": {
+                "body": {"type": "string", "minLength": 1, "description": "The board's body uid (F1.b0; a name is refused), as board_states lists it"},
+                "to": {"type": "string", "enum": ["flat", "bent"], "description": "The shape to give it"}
+            },
+            "required": ["body", "to"],
+            "examples": [{"cmd": "switch_board", "body": "F1.b0", "to": "flat"}, {"cmd": "switch_board", "body": "F1.b0", "to": "bent"}]
         }),
         _ => return FAMILIES.iter().find_map(|(_, spec)| spec(name)),
     };

@@ -54,7 +54,11 @@ fn basic_file_info_strings_declaring_more_than_the_stream_are_left_out() {
     let mut data = testfile::basic_file_info(2024, "20240101_1515(x64)");
     // The release string's count of UTF-16 units, at offset 14.
     data[14..18].copy_from_slice(&u32::MAX.to_le_bytes());
-    assert!(BasicFileInfo::parse(&data).is_ok());
+    let info = BasicFileInfo::parse(&data).unwrap();
+    // The build, a string after the broken one, is not made of other bytes;
+    // the release is the text block's.
+    assert_eq!(info.build, None);
+    assert_eq!(info.release, Some(2024));
     for cut in 0..data.len() {
         let _ = BasicFileInfo::parse(&data[..cut]);
     }

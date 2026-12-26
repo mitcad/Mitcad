@@ -68,6 +68,7 @@
 #include "check.hpp"
 #include "mitcad/geometry/intersection_curve.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/sketch_ref.hpp"
 #include "bundled_test.hpp"
 
@@ -206,7 +207,10 @@ Path chained(std::vector<ModelCurve> pieces, const gp_Pnt& from) {
 
 // The sine wave z = 15 sin(2 pi x / 100) on XZ, x from 0 to 100, as
 // `pieces` sketch splines end to end, each through 21 of its points and
-// tangent to it at its ends; with `kink` (degrees) each piece after the
+// tangent to it at its ends (the splines' parameters are chord lengths, so
+// the tangents are unit ones, not scaled: the kernel's scaling measures the
+// last one on the parabola through the first three points, and the piece
+// bulged off the wave there, mitcad#6812); with `kink` (degrees) each piece after the
 // first starts turned from the wave's slope by that much about Y, so that
 // the pieces meet at that angle.
 Path sine_wave(int pieces, double kink = 0.0) {
@@ -214,7 +218,7 @@ Path sine_wave(int pieces, double kink = 0.0) {
   constexpr int count = 20;
   const auto z = [](double x) { return 15.0 * std::sin(2.0 * kPi * x / 100.0); };
   const auto slope = [](double x) {
-    return gp_Vec(1.0, 0.0, 15.0 * 2.0 * kPi / 100.0 * std::cos(2.0 * kPi * x / 100.0));
+    return gp_Vec(gp_Dir(1.0, 0.0, 15.0 * 2.0 * kPi / 100.0 * std::cos(2.0 * kPi * x / 100.0)));
   };
   for (int piece = 0; piece < pieces; ++piece) {
     const double from = 100.0 * piece / pieces;
@@ -229,7 +233,7 @@ Path sine_wave(int pieces, double kink = 0.0) {
     if (piece > 0) {
       start.Rotate(gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 1.0, 0.0)), kink * kPi / 180.0);
     }
-    interpolate.Load(start, slope(to));
+    interpolate.Load(start, slope(to), false);
     interpolate.Perform();
     CHECK(interpolate.IsDone());
     const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(occ::handle<Geom_Curve>(interpolate.Curve())).Edge();

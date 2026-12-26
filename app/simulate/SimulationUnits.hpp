@@ -58,6 +58,15 @@ inline double toModel(double shown, const QuantityUnit& unit) { return (shown - 
 // without a minus before a zero.
 QString localNumber(double value, int decimals);
 
+// A number and its unit as a person reads them, kept on one line by a
+// no-break space: "12.3 g", "20 %"; none before a degree sign standing
+// alone ("5°"), the number alone without a unit.
+QString withUnit(const QString& number, const QString& unit);
+// A translated size whose unit each language writes its own way, "12 s" or
+// "1 h 20 min", kept on one line the same way: every space of it becomes a
+// no-break space.
+QString keptTogether(QString size);
+
 // The results mesh's values, lowest and highest and unit (mm, MPa, °C or
 // W/m², as the simulation_field query gives them) in the units; its points
 // stay in the model's millimetres (they are drawn, not read).

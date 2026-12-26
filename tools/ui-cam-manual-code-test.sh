@@ -3,7 +3,7 @@
 # check-all sources: app/cam/CamManualCode.cpp app/cam/CamManualCode.hpp app/cam/MainWindowCam.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
-# check-all sources: core/cam/src/turning core/model/src/cam tools/cli
+# check-all sources: core/cam/src/turning core/model/src/cam core/model-cam/src/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-manual-code.mitcad-ui tools/ui-scripts/cam-turning.json
 # A lathe setup's manual G-code in the setup panel and the Browser
 # (mitcad#2506, mitcad#2532, app/COMMANDS.md "Turning in the CNC group"),

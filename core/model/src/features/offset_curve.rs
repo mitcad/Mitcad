@@ -22,7 +22,7 @@
 //! into a hole) at that distance, one that folds over itself, and runs
 //! whose offsets meet nowhere at a corner.
 //!
-//! The curve is the feature's [`FeatureOutput::curve`], its pieces named
+//! The curve is the feature's [`Extras::curve`], its pieces named
 //! `F5:curve1`, `F5:curve2`, ... in order (one for a smooth source): a path
 //! for the features after it, as a Curve on Face's.
 //! It follows the source, the face and the distance whenever they change.
@@ -32,7 +32,10 @@ use serde::{Deserialize, Serialize};
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::mapping::map_params;
 use super::path::CurvePath;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References,
+};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::sweeps::PathCurve;
@@ -106,6 +109,15 @@ impl FeatureInfo for OffsetCurveDef {
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         distance(value(self.distance)).map(|_| ())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for OffsetCurveDef {
@@ -135,7 +147,7 @@ impl<K: Kernel> Evaluate<K> for OffsetCurveDef {
         }
         let uid = ctx.uid;
         Ok(FeatureOutput {
-            curve: Some(
+            extras: Extras::of_curve(
                 pieces
                     .into_iter()
                     .enumerate()

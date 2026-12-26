@@ -32,7 +32,9 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/Theme.hpp"
+#include "CamLengthBox.hpp"
 
 namespace mitcad {
 namespace {
@@ -244,9 +246,9 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   } detailChoices[] = {
       {"camPlayerStockCoarse", tr("Coarse"), tr("An eighth of the smallest tool apart: quickest, walls lean"),
        StockDetail::Coarse},
-      {"camPlayerStockNormal", tr("Normal"), tr("Down to 0.05 mm apart, at most a million points"), StockDetail::Normal},
-      {"camPlayerStockFine", tr("Fine"), tr("Down to 0.02 mm apart, at most four million points: needs more memory"),
-       StockDetail::Fine},
+      // Their tips have a length: setLengthUnit.
+      {"camPlayerStockNormal", tr("Normal"), QString(), StockDetail::Normal},
+      {"camPlayerStockFine", tr("Fine"), QString(), StockDetail::Fine},
   };
   for (const auto& c : detailChoices) {
     QAction* action = detail->addAction(c.text);
@@ -255,6 +257,11 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
     action->setCheckable(true);
     action->setChecked(c.detail == current);
     details->addAction(action);
+    if (c.detail == StockDetail::Normal) {
+      m_stockNormal = action;
+    } else if (c.detail == StockDetail::Fine) {
+      m_stockFine = action;
+    }
     const StockDetail chosen = c.detail;
     connect(action, &QAction::triggered, this, [this, chosen] {
       QSettings().setValue(QStringLiteral("camPlayer/stockDetail"), static_cast<int>(chosen));
@@ -307,8 +314,9 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   // The readouts.
   auto* readouts = new QHBoxLayout;
   readouts->setSpacing(14);
-  m_work = readoutLabel("camPlayerWork", tr("The tool tip in the work coordinates (mm)"));
-  m_machine = readoutLabel("camPlayerMachine", tr("The tool tip in the machine's coordinates (mm)"));
+  m_work = readoutLabel("camPlayerWork", tr("The tool tip in the work coordinates (%1)").arg(QStringLiteral("mm")));
+  m_machine =
+      readoutLabel("camPlayerMachine", tr("The tool tip in the machine's coordinates (%1)").arg(QStringLiteral("mm")));
   m_feed = readoutLabel("camPlayerFeed", tr("The feed of the move"));
   m_spindle = readoutLabel("camPlayerSpindle", tr("The spindle's speed"));
   m_tool = readoutLabel("camPlayerTool", tr("The tool in the spindle"));
@@ -340,13 +348,9 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   auto* compareRow = new QHBoxLayout(m_compare);
   compareRow->setContentsMargins(0, 0, 0, 0);
   const auto lengthBox = [this](const char* name, double low, double value, const QString& tip) {
-    auto* box = new QDoubleSpinBox;
+    auto* box = new cam::CamLengthBox(low, 100.0, 3, 0.05);
     box->setObjectName(QString::fromLatin1(name));
-    box->setDecimals(3);
-    box->setRange(low, 100.0);
-    box->setSingleStep(0.05);
-    box->setValue(value);
-    box->setSuffix(tr(" mm"));
+    box->setMillimetres(value);
     box->setToolTip(tip);
     box->setKeyboardTracking(false);
     connect(box, &QDoubleSpinBox::valueChanged, this, [this] { emit compareChanged(); });
@@ -413,11 +417,8 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
     m_sectionAxis->addItem(axis, axis);
   }
   m_sectionAxis->setCurrentIndex(1);
-  m_sectionAt = new QDoubleSpinBox;
+  m_sectionAt = new cam::CamLengthBox(0.0, 100.0, 3, 0.5); // its range: setSectionRange
   m_sectionAt->setObjectName(QStringLiteral("camPlayerSectionAt"));
-  m_sectionAt->setDecimals(3);
-  m_sectionAt->setSingleStep(0.5);
-  m_sectionAt->setSuffix(tr(" mm"));
   m_sectionAt->setToolTip(tr("Where the plane is, in the setup's work coordinates"));
   m_sectionAt->setKeyboardTracking(false);
   m_sectionSlider = new QSlider(Qt::Horizontal);
@@ -454,8 +455,8 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
     placeSection((m_sectionLow[k] + m_sectionHigh[k]) / 2.0);
     emit sectionChanged();
   });
-  connect(m_sectionAt, &QDoubleSpinBox::valueChanged, this, [this](double at) {
-    placeSection(at);
+  connect(m_sectionAt, &QDoubleSpinBox::valueChanged, this, [this] {
+    placeSection(m_sectionAt->millimetres());
     emit sectionChanged();
   });
   connect(m_sectionSlider, &QSlider::valueChanged, this, [this](int value) {
@@ -466,6 +467,7 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   connect(m_sectionFlip, &QToolButton::toggled, this, [this] { emit sectionChanged(); });
   m_section->hide();
   layout->addWidget(m_section);
+  setLengthUnit(m_lengthUnit);
 
   m_remaining = new QLabel;
   m_remaining->setObjectName(QStringLiteral("camPlayerRemaining"));
@@ -566,6 +568,7 @@ void CamPlayerDock::clear() {
   m_problems.clear();
   m_problemsChecked = false;
   m_fixturesChecked = false;
+  m_changerSaid.clear();
   showProblems();
   // No timeChanged: there is nothing to draw.
   m_time = 0.0;
@@ -577,10 +580,12 @@ void CamPlayerDock::clear() {
   showCompare(false);
 }
 
-void CamPlayerDock::setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked, bool fixtures) {
+void CamPlayerDock::setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked, bool fixtures,
+                                const QString& changer) {
   m_problems = problems;
   m_problemsChecked = checked;
   m_fixturesChecked = fixtures;
+  m_changerSaid = changer;
   std::stable_sort(m_problems.begin(), m_problems.end(),
                    [](const cam::PlayerProblem& a, const cam::PlayerProblem& b) { return a.time < b.time; });
   showProblems();
@@ -623,6 +628,9 @@ void CamPlayerDock::showProblemLine() {
                        "of it, within the machine's limits.");
     if (m_fixturesChecked) {
       clear += QLatin1Char(' ') + tr("The whole tool is clear of the fixtures.");
+    }
+    if (!m_changerSaid.isEmpty()) {
+      clear += QLatin1Char(' ') + m_changerSaid;
     }
     m_problem->setText(clear);
     m_problem->setVisible(true);
@@ -676,9 +684,12 @@ void CamPlayerDock::setReadout(const cam::PlayerReadout& readout) {
   m_timeLabel->setText(readout.time);
   m_work->setText(readout.work);
   m_machine->setText(readout.machine);
+  if (!readout.work.isEmpty()) { // not when cleared: no program, no unit
+    m_work->setToolTip(tr("The tool tip in the work coordinates (%1)").arg(readout.unit));
+  }
   m_machine->setToolTip(m_timeline.turning ? tr("Not shown yet for lathe setups")
                         : m_timeline.machineOrigin
-                            ? tr("The tool tip in the machine's coordinates (mm)")
+                            ? tr("The tool tip in the machine's coordinates (%1)").arg(readout.unit)
                             : tr("Not known: the setup does not say where its work zero is on the machine"));
   m_feed->setText(readout.feed);
   m_spindle->setText(readout.spindle);
@@ -718,13 +729,18 @@ void CamPlayerDock::setComparison(const QString& text, const QList<std::pair<QCo
   m_legend->show();
 }
 
+void CamPlayerDock::setStockWords(const QString& text) {
+  m_remaining->setText(text);
+  m_remaining->setVisible(!text.isEmpty());
+}
+
 void CamPlayerDock::showCompare(bool shown) { m_compare->setVisible(shown); }
 
 CamPlayerDock::Section CamPlayerDock::section() const {
   Section section;
   section.on = m_sectionOn->isChecked() && m_section->isVisible();
   section.axis = std::clamp(m_sectionAxis->currentIndex(), 0, 2);
-  section.at = m_sectionAt->value();
+  section.at = m_sectionAt->millimetres();
   section.flipped = m_sectionFlip->isChecked();
   return section;
 }
@@ -746,24 +762,34 @@ void CamPlayerDock::placeSection(double at) {
   const double high = std::max(m_sectionLow[k], m_sectionHigh[k]);
   const QSignalBlocker boxQuiet(m_sectionAt);
   const QSignalBlocker sliderQuiet(m_sectionSlider);
-  m_sectionAt->setRange(low, high);
-  m_sectionAt->setValue(std::clamp(at, low, high));
-  m_sectionSlider->setValue(high > low ? static_cast<int>(std::lround((m_sectionAt->value() - low) / (high - low) * 1000.0))
-                                       : 0);
+  const double placed = std::clamp(at, low, high);
+  m_sectionAt->setMillimetreRange(low, high);
+  m_sectionAt->setMillimetres(placed);
+  m_sectionSlider->setValue(high > low ? static_cast<int>(std::lround((placed - low) / (high - low) * 1000.0)) : 0);
 }
 
 void CamPlayerDock::setSectionReading(const QString& text) { m_sectionValue->setText(text); }
 
+void CamPlayerDock::setLengthUnit(const QString& unit) {
+  m_lengthUnit = unit;
+  for (cam::CamLengthBox* box : {m_leftover, m_tolerance, m_sectionAt}) {
+    box->setUnit(unit);
+  }
+  m_stockNormal->setToolTip(tr("Down to %1 apart, at most a million points").arg(lengthToRead(0.05, unit)));
+  m_stockFine->setToolTip(
+      tr("Down to %1 apart, at most four million points: needs more memory").arg(lengthToRead(0.02, unit)));
+}
+
 void CamPlayerDock::setLeftover(double leftover, bool agreed) {
   {
     const QSignalBlocker blocker(m_leftover);
-    m_leftover->setValue(leftover);
+    m_leftover->setMillimetres(leftover);
   }
   m_leftoverNote->setText(agreed ? tr("(the operations' Stock to Leave)")
                                  : tr("(the operations leave different stock: type what you expect)"));
 }
 
-double CamPlayerDock::leftover() const { return m_leftover->value(); }
+double CamPlayerDock::leftover() const { return m_leftover->millimetres(); }
 
 bool CamPlayerDock::stockToModel() const { return m_stockToModel->isChecked() && m_compare->isVisible(); }
 
@@ -774,7 +800,7 @@ void CamPlayerDock::setWorst(bool left, bool gouge) {
   m_frameGouge->setEnabled(gouge);
 }
 
-double CamPlayerDock::tolerance() const { return m_tolerance->value(); }
+double CamPlayerDock::tolerance() const { return m_tolerance->millimetres(); }
 
 CamPlayerDock::StockColour CamPlayerDock::stockColour() {
   const int value =
@@ -832,7 +858,7 @@ void CamPlayerDock::step() {
     if (p != nullptr && (direction > 0.0 ? p->time <= next : p->time >= next)) {
       setTime(p->time);
       stop();
-      qInfo().noquote() << QStringLiteral("CAM player stopped at a problem: %1").arg(p->message);
+      qInfo().noquote() << QStringLiteral("CAM player stopped at a problem: %1").arg(withPlainSpaces(p->message));
       return;
     }
   }

@@ -34,7 +34,7 @@ MARKER = re.compile(PATTERN)
 def grep(root, options, revisions):
     """`git grep -nIE` of the markers with these options and revisions: its
     file:line: lines. git grep exits 1 when nothing matches."""
-    result = subprocess.run(["git", "-C", root, "grep", "-nIE", *options, "-e", PATTERN, *revisions, "--"],
+    result = subprocess.run(["git", "-c", "grep.threads=2", "-C", root, "grep", "-nIE", *options, "-e", PATTERN, *revisions, "--"],
                             capture_output=True, text=True)
     if result.returncode not in (0, 1):
         raise lclib.SetupError(f"git grep: {result.stderr.strip()}")

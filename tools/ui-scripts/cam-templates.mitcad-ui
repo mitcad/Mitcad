@@ -11,7 +11,8 @@
 #      the insert back in one step, Redo puts it again;
 #   4. the machine's T1 made a 12 mm end mill: the template's tool is
 #      made as T2 (the choice moved to T1 and back), and inserted;
-#   5. the setup template made a new setup, opened in its panel.
+#   5. the setup template made a new setup, opened in its panel; its manual
+#      G-code shown before the insert.
 wait-idle
 command view.fit
 wait-idle
@@ -37,7 +38,10 @@ key Return
 wait-log '^CAM operation added: Facing 1 to Setup 1$'
 wait-log '^CAM states: Setup 1: Facing 1 up_to_date$' 30
 
-# 2. Saved as templates.
+# 2. Saved as templates, the setup with a block of manual G-code.
+mark
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"manual_code":[{"name":"Air on","text":"M8"}]}}'
+wait-idle
 mark
 context-menu-logged '^Browser Root/CAM/Setup 1/Facing 1 at ' 'Save as Template…'
 focus-dialog '^Save as Template$'
@@ -96,7 +100,9 @@ wait-idle
 mark
 context-menu-logged '^Browser Root/CAM at ' 'Insert Setup Template…'
 focus-dialog '^Insert Setup Template$'
+wait-log '^CAM Insert Template G-code: Air on, at the start [|]   M8$'
 wait-log '^CAM Insert Template plan: Block job; tools: T1 same T2; operations: Facing 1 [(]stock[)]$'
+screenshot-dialog ${MITCAD_TEST_WORK}/templates-code.png
 button '.*' camTemplateInsert
 wait-log '^CAM template inserted: m-[0-9a-f]{12}, 1 operation[(]s[)] into setup [0-9]+; $'
 wait-log '^Editing CAM setup '

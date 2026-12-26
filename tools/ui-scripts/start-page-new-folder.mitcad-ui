@@ -34,7 +34,7 @@ sleep 300
 mark
 context-menu-logged '^Start page folder Shop/parts/ at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop/parts/$' 10
-wait-log '^Context menu: New Folder…$' 10
+wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
 wait-log '^Start page chosen: new folder in Shop/parts/$' 10
 focus-dialog '^New Folder$'
 wait-log '^Start page new folder dialog: Shop/parts/$' 10
@@ -86,7 +86,7 @@ sleep 300
 mark
 context-menu-logged '^Start page tree folder Shop/parts/ at ' 'New Folder…'
 wait-log '^Start page folder menu: Shop/parts/$' 10
-wait-log '^Context menu: New Folder…$' 10
+wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
 wait-log '^Start page chosen: new folder in Shop/parts/$' 10
 focus-dialog '^New Folder$'
 wait-log '^Start page new folder dialog: Shop/parts/$' 10

@@ -305,31 +305,27 @@ impl<K: Kernel> Document<K> {
 
         let label = format!("Import {source}");
         let depth = self.undo_depth();
-        let made = self.apply_3mf(path, name, wrap, top, components, &materials, &mut warnings);
-        match made {
-            Ok((file, wrapper)) => {
-                self.merge_undo(depth, &label);
-                let file = match file {
-                    ImportedFile::Base(mut imported) => {
-                        warnings.append(&mut imported.warnings);
-                        imported.warnings = warnings;
-                        ImportedFile::Base(imported)
-                    }
-                    ImportedFile::Components {
-                        components, loose, ..
-                    } => ImportedFile::Components {
-                        components,
-                        warnings,
-                        loose,
-                    },
-                };
-                Ok((file, wrapper))
+        let (file, wrapper) = self.taken_back_if_failed(|doc| {
+            let made =
+                doc.apply_3mf(path, name, wrap, top, components, &materials, &mut warnings)?;
+            doc.merge_undo(depth, &label);
+            Ok::<_, ModelError>(made)
+        })?;
+        let file = match file {
+            ImportedFile::Base(mut imported) => {
+                warnings.append(&mut imported.warnings);
+                imported.warnings = warnings;
+                ImportedFile::Base(imported)
             }
-            Err(e) => {
-                self.undo_back_to(depth);
-                Err(e)
-            }
-        }
+            ImportedFile::Components {
+                components, loose, ..
+            } => ImportedFile::Components {
+                components,
+                warnings,
+                loose,
+            },
+        };
+        Ok((file, wrapper))
     }
 
     /// Makes the components and their occurrences, a base feature per

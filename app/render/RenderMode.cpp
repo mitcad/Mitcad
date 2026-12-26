@@ -916,6 +916,9 @@ void RenderMode::placeMessage() {
   m_message->adjustSize();
   m_message->move(qRound(room.left()), qRound(room.top()));
   m_message->raise();
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Where it is in the window, for UI tests: below the cards over the
   // view's top.
   const QRect rect = m_message->geometry();

@@ -81,7 +81,8 @@ void addAutoConstrain(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 0, 0)
           .withAccepts([&c](const SelectionItem& item) {
-            return item.owner == c.uid() && c.model().text(item.name) == nullptr;
+            const SketchController& edited = c.commandTarget();
+            return item.owner == edited.uid() && edited.model().text(item.name) == nullptr;
           })
           .withTooltip(QObject::tr("The curves and points to constrain; none: the whole sketch")),
       checkInput(QStringLiteral("relations"), QObject::tr("Relations"), true)
@@ -104,10 +105,9 @@ void addAutoConstrain(CommandRegistry& registry, SketchController& c) {
     if (!relations && !dimensions) {
       return Built::failure(QObject::tr("Check Relations, Dimensions or both."), QStringLiteral("relations"));
     }
-    QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("sketch.auto_constrain")},
-                    {QStringLiteral("sketch"), c.uid()},
-                    {QStringLiteral("relations"), relations},
-                    {QStringLiteral("dimensions"), dimensions}};
+    QJsonObject cmd = c.commandTarget().sketchCommand("sketch.auto_constrain");
+    cmd.insert(QStringLiteral("relations"), relations);
+    cmd.insert(QStringLiteral("dimensions"), dimensions);
     QStringList objects;
     for (const SelectionItem& item : s.items(QStringLiteral("objects"))) {
       objects << item.name;

@@ -36,6 +36,7 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/AlignedValues.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -404,6 +405,9 @@ void PurgeVolumesDialog::scheduleLogPlaces() {
 }
 
 void PurgeVolumesDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QMessageBox>
 #include <QPalette>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSettings>
 #include <QString>
@@ -43,8 +44,11 @@
 #include "OcctViewer.hpp"
 #include "agent/ChatReferences.hpp"
 #include "files/BoardModelFolders.hpp"
+#include "files/Libraries.hpp"
+#include "files/NewDesignMaterial.hpp"
 #include "files/OwnDesignPresets.hpp"
 #include "files/RecoveryFiles.hpp"
+#include "files/RemoteTask.hpp"
 #include "files/F3dImport.hpp"
 #include "files/FileWorker.hpp"
 #include "files/FileOpenFilter.hpp"
@@ -91,6 +95,7 @@
 #include "mitcad_bridge/lib.h"
 #include "mcp/AgentFolders.hpp"
 #include "mcp/LiveServer.hpp"
+#include "mcp/LogNames.hpp"
 #include "mcp/LogRing.hpp"
 #include "platform/GpuPreference.hpp"
 #include "platform/MacChrome.hpp"
@@ -234,7 +239,8 @@ int runApplication(int argc, char* argv[]) {
   // is a model command and runs under it too: a STEP or IGES transfer
   // stops inside, with an error that says the file needs more memory than
   // the system has left (mitcad#2032). The bridge's own imports (.f3d,
-  // .ipt, IFC, ...) keep their own guard.
+  // .ipt, IFC, ...) and Locate Missing File have a guard of their own in
+  // every process, the import process above too (mitcad#6464).
   mitcad::guard_command_memory(0.0);
 
 #ifdef __linux__
@@ -562,6 +568,12 @@ int runApplication(int argc, char* argv[]) {
   // The user's own design presets (mitcad#4973); one renamed as it was
   // read (mitcad#5953) is said once the window shows.
   const QStringList ownPresetNotices = mitcad::applyOwnDesignPresets();
+  // The first window's untitled design starts with Default material
+  // (mitcad#6570): one of a library is found once the libraries are set
+  // up, which the window does only after that design is made.
+  if (mitcad::savedNewDesignMaterial() != mitcad::GeneralSettings::steelMaterial()) {
+    mitcad::configureLibraries();
+  }
 
   // UI tests: MITCAD_TEST_INPUT=<script> runs the script in this process with
   // synthesised events (framework/TestDriver.hpp); inert without it. Before
@@ -621,6 +633,7 @@ int runApplication(int argc, char* argv[]) {
                      "a FreeCAD document (.FCStd), an .ipt part, an .iam assembly, an IFC file (.ifc, .ifczip), an "
                      ".rvt project or .rfa family, a SolidCraft design (.sc, .solidcraft), a .dwg drawing's 3D content, "
                      "a .3dm model, a .sldprt part or .sldasm assembly, an XT file (.x_t, .x_b), "
+                     "a .par or .psm component, an .asm assembly, "
                      "STEP, IGES, BRep, STL, OBJ, glTF (.glb, .gltf) or DXF as a new document."),
       QStringLiteral("file"));
   const QCommandLineOption qtDialogsOption(
@@ -1067,7 +1080,9 @@ int runApplication(int argc, char* argv[]) {
         {"view.quick_snapshot", "Ctrl+Alt+E"},
         // The drawing's Dimension (mitcad#5674): D in the 3D View context,
         // Sketch Dimension's D in sketches.
-        {"drawing.dimension", "D"},                           {"sketch.dimension", "D"}};
+        {"drawing.dimension", "D"},                           {"sketch.dimension", "D"},
+        // Open Linked Design (mitcad#6574): no key; the user binds it.
+        {"assemble.open_linked_design", ""}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);
@@ -1141,10 +1156,11 @@ int runApplication(int argc, char* argv[]) {
     QFile file(parser.value(writeLayoutOption));
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
         file.write(QJsonDocument(written.toJson()).toJson(QJsonDocument::Indented)) < 0) {
-      qCritical().noquote() << QStringLiteral("Could not write the layout to %1").arg(file.fileName());
+      qCritical().noquote() << QStringLiteral("Could not write the layout to %1")
+                                   .arg(mitcad::logname::file(file.fileName()));
       return 2;
     }
-    qInfo().noquote() << QStringLiteral("Layout written to %1").arg(file.fileName());
+    qInfo().noquote() << QStringLiteral("Layout written to %1").arg(mitcad::logname::file(file.fileName()));
     return 0;
   }
   // The window's size and place are set as it was made: where it was when
@@ -1291,6 +1307,9 @@ int runApplication(int argc, char* argv[]) {
     });
   }
 
+  // The default material for new designs was not found (mitcad#6570).
+  QTimer::singleShot(0, &window, [&window] { window.showNewDesignMaterialNotice(); });
+
   // The library sources with Auto-update are fetched in the background a
   // moment after the window shows (mitcad#576): no dialog, nothing waits
   // for it. Not in a run of a UI test script (MITCAD_TEST_INPUT) nor a
@@ -1320,6 +1339,11 @@ int runApplication(int argc, char* argv[]) {
     }
   });
 
+  // While a design opens, what comes from outside waits for it, in its
+  // order (mitcad#6763: a second file opened inside the first one's open);
+  // a file also for the link that came before it.
+  linkReceiver.setBusy([&manager] { return manager.openMustWait(); });
+  fileOpenFilter.setBusy([&manager, &linkReceiver] { return linkReceiver.waiting() || manager.openMustWait(); });
   // After the recovery question (queued above): a file the system opens
   // waits for it, like for any other dialog; a link goes to the links'.
   fileOpenFilter.setHandler([&manager, &linkReceiver](const QString& path) {
@@ -1328,6 +1352,13 @@ int runApplication(int argc, char* argv[]) {
       return;
     }
     if (auto* current = manager.activeWindow()) current->openExternalFile(path);
+  });
+  // The links' receiver goes before the windows, whose end may still turn
+  // the event loop (RemoteTask::finishOwn, mitcad#6839): a file the system
+  // sends then opens nothing.
+  const auto fileOpensEnd = qScopeGuard([&fileOpenFilter] {
+    fileOpenFilter.setHandler({});
+    fileOpenFilter.setBusy({});
   });
 
   // Whether MitCad Cloud links reach this MitCad (mitcad#2450,
@@ -1422,7 +1453,9 @@ int main(int argc, char* argv[]) {
   // The window, the document session and the autosave are gone here, and
   // QApplication's post routines have run (a staged restart or update was
   // started); a face of a cancelled display meshing that never ended, or
-  // an import call the watchdog gave up, must not see the static
+  // an import call the watchdog gave up, or a lock's release the service
+  // did not answer (mitcad#6469), must not see the static
   // destructors (mitcad#936).
-  return mitcad::endProcess(runApplication(argc, argv));
+  const int status = runApplication(argc, argv);
+  return mitcad::endProcess(status, mitcad::RemoteTask::abandonedAny());
 }

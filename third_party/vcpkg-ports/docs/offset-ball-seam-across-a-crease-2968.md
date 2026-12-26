@@ -92,9 +92,12 @@ beside four roundings.
 - **The patch (`BOPAlgo_RemoveFeatures`):**
   - a face beside several features on a surface other than an elementary
     one is extended once, by the longest extension any of its features asks
-    for, and every feature fills its gap from a copy of that face;
+    for, and every feature fills its gap from a copy of that face (since
+    patch 6436 from the part of it the feature asks for, on the same
+    surface, and from the whole where that closes no gap);
   - before the merge (`JoinPieces`), the pieces on that extension that lie
-    within the face's own surface are put back on it (the extension keeps
+    within the face's own surface are put back on it (since patch 6436 only
+    where no piece lies beyond it; the extension keeps
     the surface's parameters, so the pieces' curves on the surface stay as
     they are); a face on a trimmed surface whose basis surface a piece lies
     on, and a face beside another on the same sphere or cylinder held by a

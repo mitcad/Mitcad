@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverWalk.cpp
+# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverWalk.cpp app/framework/WalkSettle.hpp
 # check-all sources: app/commands app/files/FileCommands.cpp tools/ui-scripts/command-walk.mitcad-ui
 # check-all sources: app/framework/Language.cpp tools/translations/check-lookups.py tools/ui-command-walk-lib.sh
 # check-all time limit: 215 (mitcad#4802: its share of the walk's known-good 530 s (the most of 5.-8.12.2026) by its walked items (an enabled command 1, a disabled one or a menu 0.2, a row 0.5), about 124 s with its start; a quarter more and 60 s)

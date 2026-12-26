@@ -33,8 +33,9 @@ public:
   // the way that is up in it ("z", "y", "x"); empty with why in `problem`.
   using FromFile = std::function<QJsonObject(const QString& path, const QString& up, QString* problem)>;
 
-  // `table` as the machine keeps it (empty: none).
-  CamMachineTablePage(const QJsonObject& table, FromFile fromFile);
+  // `table` as the machine keeps it (empty: none), its lengths shown in
+  // `unit`, the design's length unit (mitcad#6456).
+  CamMachineTablePage(const QJsonObject& table, const QString& unit, FromFile fromFile);
 
   // The table as entered into `table` (empty: none); false with what is
   // wrong in `problem`.
@@ -58,6 +59,7 @@ private:
   QLineEdit* m_hole = nullptr;
   QCheckBox* m_counterbored = nullptr;
   QLineEdit* m_counterbore[2] = {};
+  QString m_unit; // the design's length unit
   FromFile m_fromFile;
   QJsonObject m_part;  // the table its file made, or the machine's
   QString m_partPath;  // the file chosen here; empty: the machine's kept one

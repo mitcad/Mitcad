@@ -11,7 +11,10 @@
 //! from the command's folder; a component placed twice inside refuses
 //! Replace; annotations on the replaced bodies follow the base feature.
 //! A linked design shown by its envelope keeps its joints' kept frames in
-//! the saved design (mitcad#1319).
+//! the saved design (mitcad#1319). A sketch at the center of another
+//! component's face stays in its place in the saved design (mitcad#6661). A
+//! later sketch's projections follow the faces' new names, of a frozen body
+//! and of the link (mitcad#6460).
 
 use serde_json::{Value, json};
 
@@ -20,6 +23,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{Curve3, Kernel};
 use mitcad_model::test_support::{allow_attachments, def, num};
 use mitcad_model::testing::MockKernel;
+use mitcad_model::topo::{EdgeName, FaceName};
 use mitcad_model::transform::Transform;
 use mitcad_model::{Annotation, Document, InsertOptions, MeasureKind, MeasurePick};
 use mitcad_model_api::DocumentApi;
@@ -1077,5 +1081,202 @@ fn a_linked_design_shown_by_its_envelope_keeps_its_joint_frames() {
         opened.placement(occurrence).unwrap(),
         joined
     ));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A sketch at the center of A:1's top face, moved 2 along the face
+/// (mitcad#6661): the fixed frame of the saved design lies at the center
+/// already, so the origin goes with the link and the move is made once.
+#[test]
+fn a_sketch_at_the_center_of_another_components_face_stays_in_its_place() {
+    use mitcad_model::FeatureStatus;
+
+    let dir = mitcad_model::testing::unique_temp_dir("6661-save");
+    let Design {
+        mut doc,
+        component,
+        on_face,
+        ..
+    } = design();
+    let plane = query(&doc, json!({"query": "feature", "uid": on_face}))["def"]["plane"].clone();
+    let (face, body) = (plane["face"].as_str().unwrap(), &plane["body"]);
+    // The outline of A's top face, in A's coordinates.
+    let top: FaceName = face.parse().unwrap();
+    let extrude = face.split(':').next().unwrap();
+    let sides = ["c1[c4,c2]", "c2[c1,c3]", "c3[c2,c4]", "c4[c3,c1]"];
+    let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    let outline = (0..4)
+        .map(|i| {
+            let side: FaceName = format!("{extrude}:side({})", sides[i]).parse().unwrap();
+            let ([x0, y0], [x1, y1]) = (corners[i], corners[(i + 1) % 4]);
+            let curve = Curve3::Line {
+                start: [x0, y0, 10.0],
+                end: [x1, y1, 10.0],
+            };
+            (EdgeName::new(top.clone(), side), curve)
+        })
+        .collect();
+    doc.kernel()
+        .face_boundaries
+        .borrow_mut()
+        .insert(face.to_owned(), outline);
+    let sketch = command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": face, "body": body},
+               "occurrence": "O1", "origin": "face_center"}),
+    )["uid"]
+        .clone();
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [0, 0],
+               "width": 3, "height": 2}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.redefine_plane", "sketch": sketch, "x": 2}),
+    );
+    let sketch: FeatureUid = sketch.as_str().unwrap().parse().unwrap();
+    let stored = query(&doc, json!({"query": "feature", "uid": sketch}));
+    assert_eq!(stored["def"]["origin"], "face_center", "{stored}");
+    assert!(stored["def"]["plane_link"].is_object(), "{stored}");
+    let frame = |doc: &Document<MockKernel>, uid: FeatureUid| -> Vec<f64> {
+        let shown = query(doc, json!({"query": "sketch", "uid": uid}));
+        ["origin", "x_axis", "y_axis"]
+            .into_iter()
+            .flat_map(|key| shown["frame"][key].as_array().unwrap().clone())
+            .map(|v| v.as_f64().unwrap())
+            .collect()
+    };
+    let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6);
+    // The center (5, 5, 10) of A's face in Box's coordinates, moved by 2.
+    let before = frame(&doc, sketch);
+    assert!(same(&before[..3], &[107.0, -45.0, 23.0]), "{before:?}");
+    let name = doc.feature(sketch).unwrap().name.clone();
+
+    let path = dir.join("Box.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component,
+               "path": path, "base": dir}),
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    opened.recompute();
+    let saved = named(&opened, &name);
+    assert_eq!(opened.status(saved), Some(&FeatureStatus::Ok));
+    let stored = query(&opened, json!({"query": "feature", "uid": saved}));
+    for gone in ["origin", "plane_link"] {
+        assert_eq!(stored["def"][gone], Value::Null, "{stored}");
+    }
+    let now = frame(&opened, saved);
+    assert!(same(&now, &before), "{now:?}, was {before:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The source and the body of a sketch's only projection.
+fn projection_of(doc: &Document<MockKernel>, sketch: FeatureUid) -> (String, String) {
+    let feature = query(doc, json!({"query": "feature", "uid": sketch.to_string()}));
+    let projection = &feature["def"]["projections"][0];
+    let text = |key: &str| {
+        projection[key]
+            .as_str()
+            .unwrap_or_else(|| panic!("no {key}: {feature}"))
+            .to_owned()
+    };
+    (text("source"), text("body"))
+}
+
+/// A linked projection of `face` of `body` in a new sketch of the active
+/// component, seen through `occurrence` when given.
+fn project(
+    doc: &mut Document<MockKernel>,
+    body: BodyUid,
+    face: &str,
+    occurrence: Option<&str>,
+) -> FeatureUid {
+    let sketch = command(doc, json!({"cmd": "sketch.create"}))["uid"].clone();
+    let mut projected = json!({"cmd": "sketch.project", "sketch": sketch, "source": face,
+                               "body": body, "linked": true});
+    if let Some(occurrence) = occurrence {
+        projected["occurrence"] = json!(occurrence);
+    }
+    command(doc, projected);
+    sketch.as_str().unwrap().parse().unwrap()
+}
+
+/// A sketch of the root projects Box's top face: Replace with a Link gives
+/// the face a new name, which the projection takes (mitcad#6460).
+#[test]
+fn a_projection_of_a_replaced_component_s_face_follows_its_new_name() {
+    let dir = mitcad_model::testing::unique_temp_dir("6460-replace");
+    let Design {
+        mut doc,
+        component,
+        box_block: (body, face),
+        ..
+    } = design();
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let sketch = project(&mut doc, body, &face, Some("O2"));
+    all_ok(&doc);
+    assert_eq!(projection_of(&doc, sketch), (face, body.to_string()));
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": "Box",
+               "path": dir.join("Box.mitcad"), "base": dir, "replace": true}),
+    );
+    let base = features_of(&doc, component, "base")[0];
+    let (source, on) = projection_of(&doc, sketch);
+    assert!(source.starts_with(&format!("{base}:import(")), "{source}");
+    assert_eq!(on, BodyUid::new(base, 0).to_string());
+    all_ok(&doc);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Box's block is cut with A's, and a later sketch of Box projects the face
+/// the cut left, named by A's block. In the saved design that block is a
+/// frozen body, and the projection names its face (mitcad#6460).
+#[test]
+fn a_projection_of_a_frozen_body_s_face_follows_its_new_name() {
+    let dir = mitcad_model::testing::unique_temp_dir("6460-frozen");
+    let mut doc = Document::new(MockKernel::default());
+    doc.add_parameter("height", 10.0, "").unwrap();
+    doc.create_component(Some("A"), shift(100.0, 0.0, 10.0), true)
+        .unwrap();
+    let (tool, face) = block(&mut doc);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let (component, _) = doc
+        .create_component(Some("Box"), shift(0.0, 50.0, -3.0), true)
+        .unwrap();
+    let (target, _) = block(&mut doc);
+    let link = json!({tool.to_string(): {"source": "O1"}});
+    doc.add_feature(
+        &def(json!({"type": "combine", "target": target, "tools": [tool],
+            "operation": "cut", "keep_tools": true, "tool_links": link})),
+        None,
+    )
+    .unwrap();
+    *doc.kernel().curves.borrow_mut() = vec![Curve3::Line {
+        start: [0.0, 0.0, 0.0],
+        end: [10.0, 0.0, 0.0],
+    }];
+    let sketch = project(&mut doc, target, &face, None);
+    let name = doc.feature(sketch).unwrap().name.clone();
+
+    let path = dir.join("Box.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": component,
+               "path": path, "base": dir}),
+    );
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut opened = Document::from_json(&text, MockKernel::default()).unwrap();
+    opened.recompute();
+    let frozen = features_of(&opened, ComponentUid::ROOT, "base");
+    assert_eq!(frozen.len(), 1, "the frozen copy of A's block");
+    let (source, _) = projection_of(&opened, named(&opened, &name));
+    assert!(
+        source.starts_with(&format!("{}:import(", frozen[0])),
+        "{source}"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -105,11 +105,19 @@ command insert.library_component
 focus-dialog '^Insert from Library$'
 expect-native-tiles count libraryResults 2
 
-# The screw's suppliers' articles behind a button, in a table with the
-# columns they fill (mitcad#979).
+# Its suppliers' articles behind a button on Place Component (mitcad#6923),
+# in a table with the columns they fill (mitcad#979). A fastener has a mount
+# frame (mitcad#1197): Return without a pick drops it in at the origin,
+# Escape closes the card.
 native-tiles click libraryResults iso4762
 expect-native-tiles current libraryResults iso4762
 mark
+native-tiles dblclick libraryResults iso4762
+expect-log 'Part picker chose mitcad-parts/iso4762'
+expect-native-dialog-gone '^Insert from Library$'
+expect-log 'Command Place Component started'
+focus-main
+expect-log 'Placing options row M5x16: '
 button '^Supplier Articles \('
 focus-dialog '^Supplier Articles - '
 expect-log 'Supplier parts of M5x16: [0-9]+ articles, columns Supplier, Supplier Part Number, Material, Finish, Checked'
@@ -118,14 +126,6 @@ button '^Copy as TSV$'
 expect-log 'Supplier articles copied: [0-9]+ rows'
 button '^Close$'
 expect-native-dialog-gone '^Supplier Articles - '
-focus-dialog '^Insert from Library$'
-mark
-native-tiles dblclick libraryResults iso4762
-expect-log 'Part picker chose mitcad-parts/iso4762'
-expect-native-dialog-gone '^Insert from Library$'
-# A fastener has a mount frame (mitcad#1197): Place Component starts,
-# Return without a pick drops it in at the origin, Escape closes it.
-expect-log 'Command Place Component started'
 focus-main
 key Return
 expect-log 'Inserted component .* from mitcad-parts'

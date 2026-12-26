@@ -83,12 +83,12 @@
 # (--no-native-dialogs), so that paths can be typed.
 # Usage: tools/ui-import-test.sh
 # check-all sources: core/import core/f3d core/freecad core/ipt core/zip core/dxf core/tests tools/cli core/usdz
-# check-all sources: core/ffi/src/brep_import.rs core/ffi/src/f3d_import.rs core/ffi/src/fcstd_import.rs
-# check-all sources: core/ffi/src/ipt_import.rs core/ffi/src/ipt_history.rs core/ffi/src/iam_import.rs
+# check-all sources: core/ffi-kernel/src/brep_import.rs core/ffi-imports/src/f3d_import.rs core/ffi-imports/src/fcstd_import.rs
+# check-all sources: core/ffi-imports/src/ipt_import.rs core/ffi-imports/src/ipt_history.rs core/ffi-imports/src/iam_import.rs
 # check-all sources: app/files/MissingFilesDialog.cpp app/files/IamMissingFiles.cpp
-# check-all sources: core/ifc core/ffi/src/ifc_import.rs
-# check-all sources: core/solidcraft core/ffi/src/solidcraft_import.rs
-# check-all sources: core/dwg core/ffi/src/dwg_import.rs
+# check-all sources: core/ifc core/ffi-imports/src/ifc_import.rs
+# check-all sources: core/solidcraft core/ffi-imports/src/solidcraft_import.rs
+# check-all sources: core/dwg core/ffi-imports/src/dwg_import.rs
 # check-all sources: core/dump core/asm core/f3d-names core/f3d-file core/f3d-design core/f3d-decode
 # check-all sources: core/import-base core/import-ifc core/import-fcstd
 # check-all sources: core/import-solidcraft core/import-replay core/import-joints core/import-sheet core/import-primitives core/import-appearances

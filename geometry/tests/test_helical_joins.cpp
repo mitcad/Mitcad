@@ -31,7 +31,8 @@
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
-#include "mitcad/geometry/geometry.hpp"
+#include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/pattern.hpp"
 #include "bundled_test.hpp"
 
 namespace {

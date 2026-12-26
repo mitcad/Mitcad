@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowPrint.cpp app/files/Print3d.cpp app/browser/DocumentSnapshot.cpp
-# check-all sources: app/framework/TestDriverModel.cpp core/model/src/exchange
+# check-all sources: app/framework/TestDriverModel.cpp core/model/src/exchange core/model-leaves/src/exchange
 # check-all sources: app/commands/InspectCommands.cpp app/framework/Command.hpp
 # Send to Slicer with Isolate (mitcad#2475) on tools/ui-scripts/print-isolate.json:
 # Pin placed twice (Pin:1, and Pin:2 turned a quarter), Cube in the design

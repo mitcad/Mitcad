@@ -198,8 +198,15 @@ void test_fin_root_rounded_over_the_crease() {
   if (root.IsNull()) {
     return;
   }
-  double added_small = 0.0;
-  for (const double r : {0.3, 1.5875, 3.0}) {
+  // What each radius adds: the OCCT lab's (its case 2768-fin-root-rounding),
+  // which the bundle checks' logs agree with. A concave rounding adds the
+  // root's corner, its section between 0.097 r^2 (the faces at 108 degrees
+  // at the crease) and 0.215 r^2 (at right angles at the front), along about
+  // 123.
+  const struct {
+    double r, added;
+  } cases[] = {{0.3, 1.3814}, {1.5875, 37.5619}, {3.0, 130.0544}};
+  for (const auto& [r, expected] : cases) {
     const Rounding rounding = rounded_stopping_at_turns(body, root, r);
     std::printf("radius %g: contour of %d edges\n", r, rounding.contour_edges);
     // (The wall's root and the tip's root in two pieces.)
@@ -213,22 +220,12 @@ void test_fin_root_rounded_over_the_crease() {
     const double added = port::volume_of(rounding.shape) - whole;
     std::printf("radius %g: %.6f added, smallest face %.6f, largest tolerance %.6f\n", r, added,
                 smallest_face(rounding.shape), port::max_tolerance(rounding.shape));
-    // A concave rounding adds material: the root's corner, its section
-    // between 0.097 r^2 (the faces at 108 degrees at the crease) and
-    // 0.215 r^2 (at right angles at the front), along about 123.
-    CHECK(added > 0.05 * r * r * 110.0 && added < 0.2146 * r * r * 124.0);
+    CHECK_NEAR_TOL(added, expected, 1e-2);
     CHECK(smallest_face(rounding.shape) > 1e-3);
     CHECK(!has_vertex_at(rounding.shape, inner));
     // (The gap where the ball passes over the crease, about r times its
     // angle, closed by tolerance.)
     CHECK(port::max_tolerance(rounding.shape) < 0.04 * r);
-    if (r == 0.3) {
-      added_small = added;
-    } else if (r == 1.5875 && added_small > 0.0) {
-      // The added volume goes with the square of the radius (the ends'
-      // share aside).
-      CHECK(std::abs(added / added_small / (r * r / 0.09) - 1.0) < 0.05);
-    }
   }
 }
 

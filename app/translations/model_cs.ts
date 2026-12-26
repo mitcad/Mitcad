@@ -2136,6 +2136,10 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
         <translation>Aktualizované větve: %1</translation>
     </message>
     <message>
+        <source>%1 breaks at a plastic strain, so it must yield first</source>
+        <translation>%1 praskne při plastické deformaci, takže musí nejprve překročit mez kluzu</translation>
+    </message>
+    <message>
         <source>%1 brings in the file&apos;s surface bodies as they are stored</source>
         <translation>%1 přebírá plošná tělesa v podobě uložené v souboru</translation>
     </message>
@@ -2330,6 +2334,10 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1 cannot be replaced by a link while %2 is placed in it more than once</source>
         <translation>%1 nelze nahradit propojením, dokud je %2 uvnitř něj umístěno vícekrát</translation>
+    </message>
+    <message>
+        <source>%1 cannot be replaced by a link while %2 mates with %3 in it: a linked component keeps no keyways to mate with; give %4 its own size and angle first</source>
+        <translation>%1 nelze nahradit odkazem, dokud %2 lícuje s %3 uvnitř této komponenty: odkazovaná komponenta nezachovává drážky pro pero, se kterými by šlo lícovat. Nejprve zadejte vlastní velikost a úhel pro %4</translation>
     </message>
     <message>
         <source>%1 cannot be replaced in all its places while %2 use its geometry; edit them to use other geometry first</source>
@@ -3800,8 +3808,16 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
         <translation>%1 nemá žádný díl k obrábění</translation>
     </message>
     <message>
+        <source>%1 has no permanent displacement: it is not a drop study</source>
+        <translation>%1 nemá trvalé posunutí: není to pádová studie</translation>
+    </message>
+    <message>
         <source>%1 has no planar face to lie on</source>
         <translation>%1 nemá žádnou rovinnou stěnu, na níž by mohl ležet</translation>
+    </message>
+    <message>
+        <source>%1 has no plastic strain: it is not a nonlinear or drop study with a plastic body</source>
+        <translation>%1 nemá plastickou deformaci: není to nelineární ani pádová studie s plastickým tělesem</translation>
     </message>
     <message>
         <source>%1 has no point</source>
@@ -4014,6 +4030,10 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1 has no thickness to hang with</source>
         <translation>%1 nemá tloušťku potřebnou k zavěšení</translation>
+    </message>
+    <message>
+        <source>%1 has no times to choose: it is neither a thermal study over time nor a drop study</source>
+        <translation>%1 nemá časy k výběru: není to tepelná studie v čase ani pádová studie</translation>
     </message>
     <message>
         <source>%1 has no tool</source>
@@ -4698,10 +4718,6 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1 is a text parameter; parameter_range tries numbers</source>
         <translation>%1 je textový parametr. Příkaz parameter_range zkouší čísla</translation>
-    </message>
-    <message>
-        <source>%1 is a unit, function or constant and cannot name a parameter</source>
-        <translation>%1 označuje jednotku, funkci nebo konstantu a nelze ji použít jako název parametru</translation>
     </message>
     <message>
         <source>%1 is a unit, function or constant and cannot name a table</source>
@@ -6178,10 +6194,6 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1 is not a valid column name: use letters, digits and &apos;_&apos;, starting with a letter</source>
         <translation>%1 není platný název sloupce. Použijte písmena, číslice a &apos;_&apos;. Začněte písmenem</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid parameter name: use letters, digits and &apos;_&apos;, starting with a letter</source>
-        <translation>%1 není platný název parametru. Použijte písmena, číslice a &apos;_&apos;. Název musí začínat písmenem</translation>
     </message>
     <message>
         <source>%1 is not a valid table name: use letters, digits and &apos;_&apos;, starting with a letter</source>
@@ -7720,6 +7732,10 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
         <translation>%1 zachovává obsah pohledů z okamžiku otevření modelu (%2). Skrytí, zobrazení ani přidání komponent ho už nezmění</translation>
     </message>
     <message>
+        <source>%1 occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>Počet výskytů, které měly stejná čísla jako dřívější výskyty svých komponent a dostaly další volná čísla: %1</translation>
+    </message>
+    <message>
         <source>%1 occurrences placed where the file saved them: their moves typed as expressions are not kept</source>
         <translation>výskyty byly umístěny podle souboru (počet: %1). Přesuny zadané jako výrazy se nepřenášejí</translation>
     </message>
@@ -8450,6 +8466,10 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1 takes the body names of %2</source>
         <translation>%1 přebírá názvy těles prvku %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the design policy of %2</source>
+        <translation>%1 přebírá pravidla modelu z %2</translation>
     </message>
     <message>
         <source>%1 takes the edits made in place</source>
@@ -9874,10 +9894,6 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1: %2 lists the choice %3 twice</source>
         <translation>%1: %2 uvádí možnost %3 dvakrát</translation>
-    </message>
-    <message>
-        <source>%1: %2 lost its parameter</source>
-        <translation>%1: %2 ztratil svůj parametr</translation>
     </message>
     <message>
         <source>%1: %2 names no body drawn</source>
@@ -12138,6 +12154,10 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
     <message>
         <source>%1: run on its own from uncut stock, a rapid move takes the cutter into the stock.</source>
         <translation>%1: při samostatném spuštění z neobrobeného polotovaru zajede fréza rychloposuvem do polotovaru.</translation>
+    </message>
+    <message>
+        <source>%1: several files in the folders searched have this name; the one whose folders are most like the saved path was taken</source>
+        <translation>%1: tento název má v prohledaných složkách více souborů; použit byl ten, jehož složky se nejvíce podobají uložené cestě</translation>
     </message>
     <message>
         <source>%1: sketches are exported to .iges or .dxf files</source>
@@ -17290,10 +17310,6 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
         <translation>Odstranit komentář %1</translation>
     </message>
     <message>
-        <source>Delete Construction Set %1</source>
-        <translation>Odstranit konstrukční sadu %1</translation>
-    </message>
-    <message>
         <source>Delete Edge Loop</source>
         <translation>Odstranit smyčku hran</translation>
     </message>
@@ -21030,10 +21046,6 @@ Knihovna komponent MitCad (%2). V MitCadu ji stáhnete přes Knihovny &gt; Přid
         <translation>Umístit %1 místo %2</translation>
     </message>
     <message>
-        <source>Place along sketch lines</source>
-        <translation>Umístit podél čar náčrtu</translation>
-    </message>
-    <message>
         <source>Place connectors by the current rule</source>
         <translation>Umístit spojovací prvky podle aktuálního pravidla</translation>
     </message>
@@ -23842,10 +23854,6 @@ Text licence: %2
         <translation>Tento postprocesor nemá příkaz pro chladicí mlhu.</translation>
     </message>
     <message>
-        <source>Use it in your designs, also in paid work, and share the designs that contain it; do not pass on the library or its components on their own.</source>
-        <translation>Používejte ji ve svých modelech, i v placené práci, a sdílejte modely, které ji obsahují; nepředávejte dál samotnou knihovnu ani její komponenty.</translation>
-    </message>
-    <message>
         <source>Wood Joint Dado</source>
         <translation>Spoj dřeva: příčná drážka</translation>
     </message>
@@ -24812,6 +24820,26 @@ Text licence: %2
         <translation>obě stěny řezu plechu leží v jedné rovině: jedna z nich řeže obě</translation>
     </message>
     <message>
+        <source>the sheet has no lofted flange&apos;s, contour roll&apos;s or swept flange&apos;s chart</source>
+        <translation>plech nemá zobrazení přechodového lemu, zakružení podle obrysu ani taženého lemu v rozvinutí</translation>
+    </message>
+    <message>
+        <source>the sheet has no swept flange</source>
+        <translation>plech nemá tažený lem</translation>
+    </message>
+    <message>
+        <source>the sheet was changed while its swept flange lay flat (cut, given a flange or moved): Refold forms a swept flange again only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>plech byl změněn, když byl jeho tažený lem rozvinutý (oříznut, dostal lem nebo byl přesunut): Znovu ohnout vytvaruje tažený lem jen tak, jak ho Rozvinout rozvinulo; proveďte změnu před Rozvinout nebo po Znovu ohnout</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s other bends open with its swept flange, which is formed after them: pick a bend of the swept flange too, or unfold before the swept flange</source>
+        <translation>ostatní ohyby plechu se rozvíjejí spolu s jeho taženým lemem, který se tvaruje až po nich: vyberte i ohyb taženého lemu, nebo rozviňte před taženým lemem</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s rules give no K-factor (their bends develop by a table, an equation or measured allowances): give the swept flange its own K-factors</source>
+        <translation>pravidla plechu nedávají žádný faktor K (jejich ohyby se rozvíjejí podle tabulky, rovnice nebo naměřených přídavků): zadejte taženému lemu vlastní faktory K</translation>
+    </message>
+    <message>
         <source>the side gap must be positive</source>
         <translation>boční mezera musí být kladná</translation>
     </message>
@@ -25084,6 +25112,34 @@ Text licence: %2
         <translation>přesíťování povrchu bylo vynecháno (nově síťovaný povrch křížil sám sebe): velikosti povrchu byly upraveny jen dělením a překlápěním hran</translation>
     </message>
     <message>
+        <source>the swept flange as it was before the Unfold is not there any more</source>
+        <translation>tažený lem ve stavu před Rozvinout už neexistuje</translation>
+    </message>
+    <message>
+        <source>the swept flange as the Unfold laid it flat is not there any more</source>
+        <translation>tažený lem ve stavu, v jakém ho Rozvinout rozvinulo, už neexistuje</translation>
+    </message>
+    <message>
+        <source>the swept flange could not be joined to the sheet: %1</source>
+        <translation>tažený lem se nepodařilo spojit s plechem: %1</translation>
+    </message>
+    <message>
+        <source>the swept flange does not meet the sheet along its edge path</source>
+        <translation>tažený lem se podél své dráhy hran nestýká s plechem</translation>
+    </message>
+    <message>
+        <source>the swept flange runs into the sheet it is formed from: turn its profile the other way, or make it smaller</source>
+        <translation>tažený lem naráží do plechu, ze kterého je vytvarovaný: otočte jeho profil na druhou stranu, nebo ho zmenšete</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s bends need positive bend radii</source>
+        <translation>ohyby taženého lemu potřebují kladné poloměry ohybu</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s body could not be built: %1</source>
+        <translation>těleso taženého lemu se nepodařilo vytvořit: %1</translation>
+    </message>
+    <message>
         <source>the symmetry plane across %1 does not cut the design space</source>
         <translation>rovina souměrnosti napříč %1 neprotíná návrhový prostor</translation>
     </message>
@@ -25210,6 +25266,14 @@ Text licence: %2
     <message>
         <source>the transparency of %1 left out: a %2 file of %3 has none</source>
         <translation>průhlednost vynechána (%1): soubor %2 verze %3 ji nepodporuje</translation>
+    </message>
+    <message>
+        <source>the transverse K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>příčný faktor K musí být od 0 (vnitřní strana ohybu) do 1 (vnější strana)</translation>
+    </message>
+    <message>
+        <source>the transverse bend radius must be positive</source>
+        <translation>příčný poloměr ohybu musí být kladný</translation>
     </message>
     <message>
         <source>the upload form %1 is not written: the packs to order are not given for every article</source>
@@ -25344,12 +25408,72 @@ Text licence: %2
         <translation>vzájemný vliv pásů křídla neodpovídá pásům</translation>
     </message>
     <message>
+        <source>the wing&apos;s dihedral must be less than 90 degrees either way</source>
+        <translation>úhel vzepětí křídla musí být v obou směrech menší než 90 stupňů</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root chord must be greater than zero</source>
+        <translation>kořenová tětiva křídla musí být větší než nula</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root incidence must be less than 90 degrees either way: beyond that the section is the wrong way round</source>
+        <translation>úhel nastavení křídla u kořene musí být v obou směrech menší než 90 stupňů: za touto mezí je průřez obrácený</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s section has no outline</source>
+        <translation>průřez křídla nemá obrys</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s sections could not be made</source>
+        <translation>průřezy křídla se nepodařilo vytvořit</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>těleso křídla neodpovídá svým průřezům: změňte zkroucení, tětivy nebo profily</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s span is zero or too short to model: a negative span runs to the other side</source>
+        <translation>rozpětí křídla je nulové nebo příliš malé na vymodelování: záporné rozpětí vede na opačnou stranu</translation>
+    </message>
+    <message>
         <source>the wing&apos;s strips cannot be flown: check its shape</source>
         <translation>s pásy křídla nelze letět: zkontrolujte jeho tvar</translation>
     </message>
     <message>
+        <source>the wing&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>úhel šípu křídla musí být v obou směrech menší než 90 stupňů</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip chord must be greater than zero</source>
+        <translation>koncová tětiva křídla musí být větší než nula</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip is twisted too far against its root for so short a panel: use less twist or a longer span</source>
+        <translation>konec křídla je na tak krátký díl příliš zkroucený vůči kořeni: použijte menší zkroucení nebo větší rozpětí</translation>
+    </message>
+    <message>
         <source>the wings lift at no angle: check the direction of flight</source>
         <translation>křídla nevytvářejí vztlak při žádném úhlu: zkontrolujte směr letu</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is bent</source>
+        <translation>dřevo přidané operací %1 se po ohnutí překrývá s deskou</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is flat</source>
+        <translation>dřevo přidané operací %1 se po narovnání překrývá s deskou</translation>
+    </message>
+    <message>
+        <source>the wood of %1</source>
+        <translation>dřevo %1</translation>
+    </message>
+    <message>
+        <source>the wood two parts of the board have in common cannot be told apart</source>
+        <translation>dřevo společné dvěma částem desky nelze rozlišit</translation>
+    </message>
+    <message>
+        <source>the wood under %1&apos;s kerfs cannot be turned: %2</source>
+        <translation>dřevo pod zářezy %1 nelze otočit: %2</translation>
     </message>
     <message>
         <source>the worst element&apos;s radius ratio is %1, the reference&apos;s %2</source>
@@ -25364,8 +25488,44 @@ Text licence: %2
         <translation>součet podílů zón na výplni je větší než celek</translation>
     </message>
     <message>
+        <source>their axis</source>
+        <translation>jejich osa</translation>
+    </message>
+    <message>
+        <source>their diameters or width leave no teeth</source>
+        <translation>při jejich průměrech nebo šířce nezbývají žádné zuby</translation>
+    </message>
+    <message>
+        <source>their number</source>
+        <translation>jejich počet</translation>
+    </message>
+    <message>
+        <source>their number is not a whole number of at least three</source>
+        <translation>jejich počet není celé číslo nejméně tři</translation>
+    </message>
+    <message>
+        <source>their root diameter</source>
+        <translation>jejich patní průměr</translation>
+    </message>
+    <message>
+        <source>their tip diameter</source>
+        <translation>jejich hlavový průměr</translation>
+    </message>
+    <message>
+        <source>their width</source>
+        <translation>jejich šířka</translation>
+    </message>
+    <message>
         <source>there are no bodies to hold in the box</source>
         <translation>nejsou žádná tělesa, která by kvádr obsáhl</translation>
+    </message>
+    <message>
+        <source>there is no body to solve</source>
+        <translation>není žádné těleso k řešení</translation>
+    </message>
+    <message>
+        <source>there is no box of cells</source>
+        <translation>chybí oblast buněk</translation>
     </message>
     <message>
         <source>there is no display state %1</source>
@@ -25374,6 +25534,10 @@ Text licence: %2
     <message>
         <source>there is no load case %1</source>
         <translation>zatěžovací stav %1 neexistuje</translation>
+    </message>
+    <message>
+        <source>there is no nozzle assignment</source>
+        <translation>není tu žádné přiřazení trysky</translation>
     </message>
     <message>
         <source>there is no simulation study %1</source>
@@ -25402,6 +25566,10 @@ Text licence: %2
     <message>
         <source>there is no thermal study %1 to take the temperatures from</source>
         <translation>tepelná studie %1, ze které se mají převzít teploty, neexistuje</translation>
+    </message>
+    <message>
+        <source>there is nothing left of the board</source>
+        <translation>z desky nic nezbývá</translation>
     </message>
     <message>
         <source>thermal conductivity not given for %1</source>
@@ -25468,12 +25636,44 @@ Text licence: %2
         <translation>tato stěna je zakřivená, ale ne jako válec nebo kužel, a proto ji nelze rozvinout do roviny: vyberte rovinnou, válcovou nebo kuželovou stěnu tělesa</translation>
     </message>
     <message>
+        <source>this flow carries no heat</source>
+        <translation>toto proudění nepřenáší teplo</translation>
+    </message>
+    <message>
+        <source>three times the RMS</source>
+        <translation>trojnásobek RMS</translation>
+    </message>
+    <message>
         <source>timeline item %1</source>
         <translation>položka časové osy %1</translation>
     </message>
     <message>
+        <source>timeline_entries[%1]: it is before the entry listed before it</source>
+        <translation>timeline_entries[%1]: je před položkou uvedenou před ní</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: occurrence %2 is listed more than once</source>
+        <translation>timeline_entries[%1]: výskyt %2 je uveden vícekrát</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature</source>
+        <translation>timeline_entries[%1]: operace neexistuje</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature %2</source>
+        <translation>timeline_entries[%1]: operace %2 neexistuje</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no occurrence %2</source>
+        <translation>timeline_entries[%1]: výskyt %2 neexistuje</translation>
+    </message>
+    <message>
         <source>times that do not rise</source>
         <translation>časy, které nerostou</translation>
+    </message>
+    <message>
+        <source>tip profile: %1</source>
+        <translation>koncový profil: %1</translation>
     </message>
     <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
@@ -25486,6 +25686,10 @@ Text licence: %2
     <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>tolerance %1: konečné číslo větší než 0</translation>
+    </message>
+    <message>
+        <source>too few turns to give a height: give a rise or a kerf angle instead</source>
+        <translation>příliš málo závitů pro určení výšky: zadejte místo ní stoupání nebo úhel zářezů</translation>
     </message>
     <message>
         <source>top layers</source>
@@ -25514,6 +25718,14 @@ Text licence: %2
     <message>
         <source>tube outer diameter</source>
         <translation>vnější průměr trubice</translation>
+    </message>
+    <message>
+        <source>turn gap</source>
+        <translation>mezera mezi závity</translation>
+    </message>
+    <message>
+        <source>turns are not offered for End to End: the board&apos;s length gives them</source>
+        <translation>v režimu Konec ke konci nelze zadat počet závitů: určuje ho délka desky</translation>
     </message>
     <message>
         <source>two chains of the contour flange meet: pick the curves of one chain one after another, in the order they run</source>
@@ -25576,8 +25788,8 @@ Text licence: %2
         <translation>neznámá jednotka hmotnosti „%1“ (kg nebo g)</translation>
     </message>
     <message>
-        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
-        <translation>neznámá veličina „%1“ (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 nebo bending_moment_2)</translation>
+        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
+        <translation>neznámá veličina „%1“ (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 nebo bending_moment_2)</translation>
     </message>
     <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
@@ -25664,6 +25876,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>to, co pohled skrývá, je těleso nebo výskyt</translation>
     </message>
     <message>
+        <source>what hits first</source>
+        <translation>to, co narazí první</translation>
+    </message>
+    <message>
+        <source>what hits first is at the bodies&apos; center of mass: %1</source>
+        <translation>to, co narazí první, leží v těžišti těles: %1</translation>
+    </message>
+    <message>
+        <source>what hits the floor first</source>
+        <translation>to, co první narazí na podlahu</translation>
+    </message>
+    <message>
         <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
         <translation>vybrané položky neobsahují žádná zobrazená tělesa ke zkopírování: nejprve zobrazte tělesa ke zkopírování</translation>
     </message>
@@ -25672,8 +25896,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>to, co je nakresleno na listu, se vybírá kliknutím: bez výběru pohledu a bez tečné strany</translation>
     </message>
     <message>
+        <source>what it belongs to is not in the file</source>
+        <translation>to, k čemu patří, v souboru není</translation>
+    </message>
+    <message>
         <source>what it was picked on is not found on its view: %1</source>
         <translation>to, na čem byl bod vybrán, se na pohledu nenašlo: %1</translation>
+    </message>
+    <message>
+        <source>what was picked cannot hit first: another part of the bodies is lower when it points down; %1</source>
+        <translation>vybrané místo nemůže narazit první: jiná část těles je níže, když toto místo směřuje dolů; %1</translation>
     </message>
     <message>
         <source>where a detail&apos;s circle cuts an edge is picked by the edge alone</source>
@@ -25698,6 +25930,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
         <translation>tam, kde se stěny plechu setkávají bez ohybu, by rozříznutí zabralo celý tvarovaný ohyb; zmenšete Mezeru v rohu</translation>
+    </message>
+    <message>
+        <source>whether changes were made after the bodies were stored could not be read: check that they are as last saved</source>
+        <translation>nepodařilo se zjistit, zda byly po uložení těles provedeny změny: zkontrolujte, že tělesa odpovídají poslednímu uložení</translation>
+    </message>
+    <message>
+        <source>which components are hidden could not be read: all of them are shown</source>
+        <translation>nepodařilo se zjistit, které komponenty jsou skryté: zobrazují se všechny</translation>
+    </message>
+    <message>
+        <source>which components are suppressed could not be read: all of them came in</source>
+        <translation>nepodařilo se zjistit, které komponenty jsou potlačené: převzaty byly všechny</translation>
     </message>
     <message>
         <source>which way the aircraft flies cannot be told from its bodies; give the direction forward</source>
@@ -25760,6 +26004,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Pevnost v tahu</translation>
     </message>
     <message>
+        <source>  boxes: %1 of %2 components within their stored boxes
+</source>
+        <translation>  kvádry: %1 z %2 komponent leží v uložených kvádrech
+</translation>
+    </message>
+    <message>
+        <source>  occurrence of %1 at %2 mm, x axis %3, z axis %4%5
+</source>
+        <translation>  výskyt %1 v %2 mm, osa x %3, osa z %4%5
+</translation>
+    </message>
+    <message>
         <source> This design does not match the policy yet, so only changes toward it are accepted.</source>
         <translation> Tento model zatím neodpovídá pravidlům, proto se přijímají jen změny směrem k nim.</translation>
     </message>
@@ -25800,6 +26056,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>&quot;enforced&quot; v pravidlech modelu musí být true nebo false</translation>
     </message>
     <message>
+        <source>&quot;profile&quot; is an object with the profile&apos;s type and values</source>
+        <translation>„profile“ je objekt s typem profilu a jeho hodnotami</translation>
+    </message>
+    <message>
         <source>%1 % in %2 % of the infill</source>
         <translation>%1 % ve %2 % výplně</translation>
     </message>
@@ -25828,6 +26088,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 (spojeno s: %2)</translation>
     </message>
     <message>
+        <source>%1 (the file is of version %2; this import has been tested with version %3)</source>
+        <translation>%1 (soubor má verzi %2; tento import byl vyzkoušen s verzí %3)</translation>
+    </message>
+    <message>
         <source>%1 (the sketch was edited after the item was made, so no region of the sketch is its profile); %2</source>
         <translation>%1 (skica byla upravena po vytvoření položky, takže žádná oblast skici není jejím profilem); %2</translation>
     </message>
@@ -25838,6 +26102,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 and %2 hold the same place at different temperatures</source>
         <translation>%1 a %2 drží stejné místo na různých teplotách</translation>
+    </message>
+    <message>
+        <source>%1 belongs to airfoil %2: change it with sketch.edit_airfoil</source>
+        <translation>%1 patří k profilu křídla %2: změňte jej pomocí sketch.edit_airfoil</translation>
     </message>
     <message>
         <source>%1 by a history%2 of %3 turning points</source>
@@ -26024,10 +26292,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 nemá optimalizovaný tvar</translation>
     </message>
     <message>
-        <source>%1 has no plastic strain: it is not a nonlinear study with a plastic body</source>
-        <translation>%1 nemá plastickou deformaci: není to nelineární studie s plastickým tělesem</translation>
-    </message>
-    <message>
         <source>%1 has no printed part</source>
         <translation>%1 nemá tištěnou součást</translation>
     </message>
@@ -26076,10 +26340,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 nemá teploty: není to tepelná studie ani nepřebírá teploty tepelné studie</translation>
     </message>
     <message>
-        <source>%1 has no times to choose: it is not a thermal study over time</source>
-        <translation>%1 nemá časy k výběru: není to tepelná studie v čase</translation>
-    </message>
-    <message>
         <source>%1 has nothing to probe: a propeller study does not solve its bodies&apos; inside</source>
         <translation>v %1 není kde měřit: studie vrtule nepočítá vnitřek těles</translation>
     </message>
@@ -26114,6 +26374,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 is a circular pattern; it stays a circular pattern</source>
         <translation>%1 je kruhové pole; zůstane kruhovým polem</translation>
+    </message>
+    <message>
+        <source>%1 is a drop study</source>
+        <translation>%1 je pádová studie</translation>
     </message>
     <message>
         <source>%1 is a face, not a curve: put a point on it</source>
@@ -26244,6 +26508,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 není křivka: nový zdroj referenční křivky je křivka (Nahradit odkaz zachová druh)</translation>
     </message>
     <message>
+        <source>%1 is not a drop study</source>
+        <translation>%1 není pádová studie</translation>
+    </message>
+    <message>
         <source>%1 is not a face: an On Face relation&apos;s new source is a face (Replace Reference keeps the kind)</source>
         <translation>%1 není stěna: nový zdroj vztahu Na stěně je stěna (Nahradit odkaz zachová druh)</translation>
     </message>
@@ -26292,10 +26560,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 není studie čerpadla</translation>
     </message>
     <message>
-        <source>%1 is not a static study</source>
-        <translation>%1 není statická studie</translation>
-    </message>
-    <message>
         <source>%1 is not a thermal study</source>
         <translation>%1 není tepelná studie</translation>
     </message>
@@ -26342,6 +26606,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 is the name of a built-in preset; choose another name</source>
         <translation>%1 je název vestavěné předvolby; zvolte jiný název</translation>
+    </message>
+    <message>
+        <source>%1 is what %2 finds: %3 itself cannot use it; only features after %4 can</source>
+        <translation>%1 je to, co zjišťuje %2: samotné %3 to nemůže použít; mohou to jen operace za %4</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
@@ -26404,6 +26672,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 uvádí %2 tělesa %3, které má studie v %4 umístěních: platí v každém z nich%5</translation>
     </message>
     <message>
+        <source>%1 names %2, an inner control point of an airfoil</source>
+        <translation>%1 jmenuje %2, vnitřní řídicí bod profilu křídla</translation>
+    </message>
+    <message>
         <source>%1 names a body that is not in the study</source>
         <translation>%1 uvádí těleso, které není ve studii</translation>
     </message>
@@ -26428,12 +26700,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 vyžaduje konečné číslo</translation>
     </message>
     <message>
+        <source>%1 of %2 components&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>tělesa %1 z %2 komponent neleží v kvádrech, které pro ně sestava ukládá</translation>
+    </message>
+    <message>
         <source>%1 of %2 designs do not match it</source>
         <translation>pravidlům neodpovídá %1 z %2 modelů</translation>
     </message>
     <message>
+        <source>%1 of %2: its parts lead through %3, which would leave %4</source>
+        <translation>%1 položky %2: její díly vedou přes %3, který by opustil %4</translation>
+    </message>
+    <message>
         <source>%1 of the %2 curves its profile names are no longer in its sketch</source>
         <translation>%1 z %2 křivek, které její profil pojmenovává, už ve skice není</translation>
+    </message>
+    <message>
+        <source>%1 of the assembly&apos;s components could not be read: left out</source>
+        <translation>komponenty sestavy, které nebylo možné načíst (%1), byly vynechány</translation>
     </message>
     <message>
         <source>%1 selects nothing in the mesh</source>
@@ -26490,6 +26774,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 written as the nearest index color: a %2 file of %3 has none</source>
         <translation>Zapsáno nejbližší indexovou barvou (%1): soubor %2 verze %3 to nepodporuje</translation>
+    </message>
+    <message>
+        <source>%1 yields and does not take its shape back.</source>
+        <translation>%1 překročí mez kluzu a nevrátí se do původního tvaru.</translation>
     </message>
     <message>
         <source>%1 zones of the body print with their own infill densities</source>
@@ -26600,12 +26888,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: těleso nelze umístit tam, kde je jeho komponenta: %2</translation>
     </message>
     <message>
+        <source>%1: a body has a law but is not in the study</source>
+        <translation>%1: těleso má materiálový zákon, ale není ve studii</translation>
+    </message>
+    <message>
         <source>%1: a body has a local mesh size but is not in the study</source>
         <translation>%1: těleso má místní velikost sítě, ale není ve studii</translation>
     </message>
     <message>
         <source>%1: a body has a material but is not in the study</source>
         <translation>%1: těleso má materiál, ale není ve studii</translation>
+    </message>
+    <message>
+        <source>%1: a body has two laws</source>
+        <translation>%1: těleso má dva materiálové zákony</translation>
     </message>
     <message>
         <source>%1: a body has two materials</source>
@@ -26658,6 +26954,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: a detail has one letter</source>
         <translation>%1: pohled detailu má jedno písmeno</translation>
+    </message>
+    <message>
+        <source>%1: a drop study keeps 1 to %2 moments</source>
+        <translation>%1: pádová studie uchovává 1 až %2 okamžiků</translation>
     </message>
     <message>
         <source>%1: a face is on none of the study&apos;s bodies</source>
@@ -26868,12 +27168,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: těleso %2 nelze umístit tam, kde je jeho komponenta: %3</translation>
     </message>
     <message>
+        <source>%1: body %2 has a law but is not in the study</source>
+        <translation>%1: těleso %2 má materiálový zákon, ale není ve studii</translation>
+    </message>
+    <message>
         <source>%1: body %2 has a local mesh size but is not in the study</source>
         <translation>%1: těleso %2 má místní velikost sítě, ale není ve studii</translation>
     </message>
     <message>
         <source>%1: body %2 has a material but is not in the study</source>
         <translation>%1: těleso %2 má materiál, ale není ve studii</translation>
+    </message>
+    <message>
+        <source>%1: body %2 has two laws</source>
+        <translation>%1: těleso %2 má dva materiálové zákony</translation>
     </message>
     <message>
         <source>%1: body %2 has two materials</source>
@@ -27124,6 +27432,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: konvergence sítě potřebuje geometrii tělesa %2, aby ho mohla znovu síťovat</translation>
     </message>
     <message>
+        <source>%1: mount frame %2: thread %3</source>
+        <translation>%1: souřadný systém uchycení %2: závit %3</translation>
+    </message>
+    <message>
         <source>%1: no body&apos;s material gives a yield strength for the safety factor</source>
         <translation>%1: materiál žádného tělesa neuvádí mez kluzu pro součinitel bezpečnosti</translation>
     </message>
@@ -27212,6 +27524,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: vítr přijímá pouze studie proudění vzduchu</translation>
     </message>
     <message>
+        <source>%1: only an assembly links other files</source>
+        <translation>%1: na jiné soubory odkazuje jen sestava</translation>
+    </message>
+    <message>
+        <source>%1: only curves, not brought in</source>
+        <translation>%1: jen křivky, neimportováno</translation>
+    </message>
+    <message>
         <source>%1: parameter %2 is listed more than once</source>
         <translation>%1: parametr %2 je uveden vícekrát</translation>
     </message>
@@ -27252,6 +27572,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: sonda %2 je uvedena vícekrát</translation>
     </message>
     <message>
+        <source>%1: see-through in the file, came in opaque</source>
+        <translation>%1: v souboru průhledné, převzato jako neprůhledné</translation>
+    </message>
+    <message>
         <source>%1: simulation report</source>
         <translation>%1: zpráva o simulaci</translation>
     </message>
@@ -27274,6 +27598,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: the S-N curve is estimated from the tensile strength of %2, not measured. Give the material its own curve for a surer life.</source>
         <translation>%1: S-N křivka je odhadnuta z pevnosti v tahu materiálu %2, není naměřená. Pro spolehlivější životnost přidejte materiálu vlastní křivku.</translation>
+    </message>
+    <message>
+        <source>%1: the assembly names no file for it: left out</source>
+        <translation>%1: sestava pro tuto komponentu neuvádí žádný soubor: vynechána</translation>
     </message>
     <message>
         <source>%1: the blades must begin at a distance above 0</source>
@@ -27696,6 +28024,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Změněno 5 nastavení</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (deltas) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (deltas) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: the closest one is %1 of the chord away from a point</source>
+        <translation>: nejbližší z nich je od některého bodu vzdálena %1 tětivy</translation>
+    </message>
+    <message>
         <source>A Fold of %1</source>
         <translation>Přehnutí dílu %1</translation>
     </message>
@@ -27784,8 +28120,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Vzor potřebuje název.</translation>
     </message>
     <message>
+        <source>A point belongs to airfoil %1</source>
+        <translation>Bod patří k profilu křídla %1</translation>
+    </message>
+    <message>
         <source>A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy.</source>
         <translation>Vlastní postprocesory vytvářejí výstupní vzory dráhy nástroje pouze pomocí převedených souřadnic. Zakázat samostatný pracovní posun pro každou kopii.</translation>
+    </message>
+    <message>
+        <source>A press brake folds along straight lines only: a curved bend line is for creased board. Choose the Process Board in the sheet rules, or draw the line straight.</source>
+        <translation>Ohraňovací lis ohýbá jen podél přímých čar: zakřivená čára ohybu je určena pro rýhovaný karton. V pravidlech plechu zvolte postup Deska, nebo nakreslete čáru rovnou.</translation>
     </message>
     <message>
         <source>A profile is chosen twice.</source>
@@ -27814,6 +28158,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Activate button&apos;s place</source>
         <translation>Umístění tlačítka Aktivovat</translation>
+    </message>
+    <message>
+        <source>Add Airfoil to %1</source>
+        <translation>Přidat profil křídla do %1</translation>
     </message>
     <message>
         <source>Add Display State %1</source>
@@ -27860,8 +28208,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Úhel se měří mezi dvěma úsečkami: vyberte úsečku.</translation>
     </message>
     <message>
+        <source>An area of the V-Carve is too large to carve: at most %1 mm across.</source>
+        <translation>Oblast V-gravírování je pro gravírování příliš velká: šířka nejvýše %1 mm.</translation>
+    </message>
+    <message>
         <source>An earlier clearance tool of the V-Carve fails, so the material it leaves is not known.</source>
         <translation>Dřívější vybírací nástroj V-gravírování selhal, takže není znám materiál, který po něm zůstane.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet is too uneven to be folded exactly: simplify it.</source>
+        <translation>Hrana plechu je příliš nerovná, než aby ji bylo možné přesně přehnout: zjednodušte ji.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole crosses the bend line at a slant right where one of the line&apos;s arcs ends: move the edge or the end of the arc a little.</source>
+        <translation>Hrana plechu nebo otvoru kříží čáru ohybu šikmo přesně tam, kde končí jeden z oblouků čáry: hranu nebo konec oblouku trochu posuňte.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole runs along the bend line within the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: move the edge away from the line, or let it cross the line at a steeper angle.</source>
+        <translation>Hrana plechu nebo otvoru vede podél čáry ohybu v zóně ohybu, která při této tloušťce a úhlu sahá %1 od čáry: posuňte hranu dál od čáry, nebo ji nechte čáru křížit pod strmějším úhlem.</translation>
     </message>
     <message>
         <source>An estimate for fixed-wing models in air up to the first stall, below 0.3 times the speed of sound, with rigid wings.</source>
@@ -28000,6 +28364,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Jas v tmavém motivu</translation>
     </message>
     <message>
+        <source>Broken elements</source>
+        <translation>Prasklé prvky</translation>
+    </message>
+    <message>
         <source>Browser background</source>
         <translation>Pozadí stromu modelu</translation>
     </message>
@@ -28088,6 +28456,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Klikněte na místo pro kótu.</translation>
     </message>
     <message>
+        <source>Coefficient of friction</source>
+        <translation>Součinitel tření</translation>
+    </message>
+    <message>
         <source>Command panel width</source>
         <translation>Šířka panelu příkazů</translation>
     </message>
@@ -28148,6 +28520,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Omezené otáčení</translation>
     </message>
     <message>
+        <source>Constraints Collection Object</source>
+        <translation>Constraints Collection Object</translation>
+    </message>
+    <message>
         <source>Construction curve color</source>
         <translation>Barva konstrukčních křivek</translation>
     </message>
@@ -28204,6 +28580,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Tmavá pole hodnot</translation>
     </message>
     <message>
+        <source>Deceleration of %1</source>
+        <translation>Zpomalení: %1</translation>
+    </message>
+    <message>
         <source>Decimals of sketch angles</source>
         <translation>Desetinná místa úhlů náčrtu</translation>
     </message>
@@ -28238,6 +28618,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Diameter Range needs a smallest or a largest diameter.</source>
         <translation>Rozsah průměru vyžaduje nejmenší nebo největší průměr.</translation>
+    </message>
+    <message>
+        <source>Diameter of the ball</source>
+        <translation>Průměr koule</translation>
     </message>
     <message>
         <source>Dihedral angles</source>
@@ -28288,6 +28672,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Rozbalovací seznamy ve Vysunutí</translation>
     </message>
     <message>
+        <source>Drop: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
+        <translation>Pád: tělesa padají na tvrdou podlahu nebo do nich udeří tvrdá koule, řešeno v čase</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil in %1</source>
+        <translation>Upravit profil křídla v %1</translation>
+    </message>
+    <message>
         <source>Edit in Place from a linked component&apos;s row</source>
         <translation>Upravit na místě z řádku propojené komponenty</translation>
     </message>
@@ -28314,6 +28706,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Endurance limit, smooth specimen</source>
         <translation>Mez únavy, hladký vzorek</translation>
+    </message>
+    <message>
+        <source>Energy held in the bodies at the end</source>
+        <translation>Energie uložená v tělesech na konci</translation>
+    </message>
+    <message>
+        <source>Energy missing</source>
+        <translation>Chybějící energie</translation>
+    </message>
+    <message>
+        <source>Energy of motion at the end</source>
+        <translation>Pohybová energie na konci</translation>
+    </message>
+    <message>
+        <source>Energy taken by friction</source>
+        <translation>Energie spotřebovaná třením</translation>
+    </message>
+    <message>
+        <source>Energy taken by yielding</source>
+        <translation>Energie spotřebovaná plastickou deformací</translation>
     </message>
     <message>
         <source>Equivalent alternating stress</source>
@@ -28392,6 +28804,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Ohnisková vzdálenost</translation>
     </message>
     <message>
+        <source>Folded by this angle the sheet would turn %1 degrees round and run into itself; it can turn just under 360 degrees. Make the sheet&apos;s arc shorter or the angle smaller.</source>
+        <translation>Při přehnutí o tento úhel by se plech otočil o %1 stupňů a narazil sám do sebe; otočit se může o něco méně než 360 stupňů. Zkraťte oblouk plechu, nebo zmenšete úhel.</translation>
+    </message>
+    <message>
+        <source>Folded by this angle the sheet&apos;s sides would run into each other: make the angle smaller, the sides narrower or the bend line less curved.</source>
+        <translation>Při přehnutí o tento úhel by do sebe strany plechu narazily: zmenšete úhel, zužte strany nebo zmenšete zakřivení čáry ohybu.</translation>
+    </message>
+    <message>
         <source>For a stability margin of %1 % move %2 %3 mm toward the nose. No fuselage is picked: check that it fits there.</source>
         <translation>Pro zásobu stability %1 % posuňte %2 o %3 mm k přídi. Není vybrán trup: zkontrolujte, zda se tam vejde.</translation>
     </message>
@@ -28424,12 +28844,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Pro zásobu stability %1 % se těžiště musí posunout o %2 mm k ocasu. Žádné jednotlivé přidané závaží k tomu v rámci trupu nestačí: posuňte jich několik, nebo přidejte závaží do ocasu.</translation>
     </message>
     <message>
+        <source>Force on the ball</source>
+        <translation>Síla na kouli</translation>
+    </message>
+    <message>
+        <source>Force on the floor</source>
+        <translation>Síla na podlahu</translation>
+    </message>
+    <message>
         <source>Friction in the impeller</source>
         <translation>Tření v oběžném kole</translation>
     </message>
     <message>
         <source>Frontal area</source>
         <translation>Čelní plocha</translation>
+    </message>
+    <message>
+        <source>Gap must be 0 or more: at 0 the shoulder stands against the rim.</source>
+        <translation>Mezera musí být nejméně 0: při 0 dosedá osazení na okraj.</translation>
     </message>
     <message>
         <source>Ghost inactive components</source>
@@ -28518,6 +28950,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Nejvyšší klouzavost</translation>
     </message>
     <message>
+        <source>Highest stress</source>
+        <translation>Největší napětí</translation>
+    </message>
+    <message>
         <source>Highest temperature</source>
         <translation>Nejvyšší teplota</translation>
     </message>
@@ -28548,10 +28984,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Hole Selection finds holes in a mill setup&apos;s bodies: on a lathe pick the points.</source>
         <translation>Automatický výběr otvorů vyhledá otvory v nastavení frézování. U soustruhu vyberte vrtací body.</translation>
-    </message>
-    <message>
-        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
-        <translation>Vybraný otvor na X%2 Y%3 je hluboký %1, ale vrtání by se rozšířilo pod jeho dno. Vyberte pouze odpovídající hloubky otvorů nebo změňte hloubku dna.</translation>
     </message>
     <message>
         <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
@@ -28607,6 +29039,12 @@ var j = vec3&lt;f32&gt;(0.0);
         <source>Imported %1 (%2, modeler version %3): an assembly of %4 parts, %5 sub-assemblies, %6 occurrences placed
 </source>
         <translation>Importováno %1 (%2, verze modeláře %3): sestava; díly: %4, podsestavy: %5, umístěné výskyty: %6
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (version %2): %3 component files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed (%9 hidden), %10 suppressed
+</source>
+        <translation>Importováno %1 (verze %2): soubory komponent %3 (importováno %4, chybí %5, selhalo %6), podsestavy %7, umístěné výskyty %8 (skryté %9), potlačené %10
 </translation>
     </message>
     <message>
@@ -28714,6 +29152,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Druh zatížení</translation>
     </message>
     <message>
+        <source>Largest deceleration</source>
+        <translation>Největší zpomalení</translation>
+    </message>
+    <message>
         <source>Largest displacement</source>
         <translation>Největší posunutí</translation>
     </message>
@@ -28722,12 +29164,28 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Největší prvek</translation>
     </message>
     <message>
+        <source>Largest force on the ball</source>
+        <translation>Největší síla na kouli</translation>
+    </message>
+    <message>
+        <source>Largest force on the floor</source>
+        <translation>Největší síla na podlahu</translation>
+    </message>
+    <message>
         <source>Largest heat flux</source>
         <translation>Největší tepelný tok</translation>
     </message>
     <message>
         <source>Largest node distance</source>
         <translation>Největší vzdálenost uzlů</translation>
+    </message>
+    <message>
+        <source>Largest permanent displacement</source>
+        <translation>Největší trvalé posunutí</translation>
+    </message>
+    <message>
+        <source>Largest plastic strain</source>
+        <translation>Největší plastická deformace</translation>
     </message>
     <message>
         <source>Largest von Mises stress</source>
@@ -28898,8 +29356,32 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Vytvořit těleso ze studie %1</translation>
     </message>
     <message>
+        <source>Mass added by mass scaling</source>
+        <translation>Hmotnost přidaná škálováním hmotnosti</translation>
+    </message>
+    <message>
         <source>Mass as printed</source>
         <translation>Hmotnost po vytištění</translation>
+    </message>
+    <message>
+        <source>Mass of the ball</source>
+        <translation>Hmotnost koule</translation>
+    </message>
+    <message>
+        <source>Mass of the bodies</source>
+        <translation>Hmotnost těles</translation>
+    </message>
+    <message>
+        <source>Mass overrides</source>
+        <translation>Přepsání hmotnosti</translation>
+    </message>
+    <message>
+        <source>Mass scaling</source>
+        <translation>Škálování hmotnosti</translation>
+    </message>
+    <message>
+        <source>Mass scaling added %1 % to the bodies&apos; mass.</source>
+        <translation>Škálování hmotnosti přidalo k hmotnosti těles %1 %.</translation>
     </message>
     <message>
         <source>Material safety factor</source>
@@ -28954,6 +29436,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Momenty setrvačnosti: %1</translation>
     </message>
     <message>
+        <source>More than two of the bend line&apos;s curves meet at one point: pick one chain of lines and arcs.</source>
+        <translation>V jednom bodě se stýkají více než dvě křivky čáry ohybu: vyberte jeden řetězec úseček a oblouků.</translation>
+    </message>
+    <message>
         <source>Motion link names by type</source>
         <translation>Názvy vazeb pohybu podle typu</translation>
     </message>
@@ -28968,6 +29454,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Move inserted meshes to the origin</source>
         <translation>Přesunout vložené sítě do počátku</translation>
+    </message>
+    <message>
+        <source>NACA five-digit</source>
+        <translation>NACA pětimístný</translation>
+    </message>
+    <message>
+        <source>NACA four-digit</source>
+        <translation>NACA čtyřmístný</translation>
+    </message>
+    <message>
+        <source>NACA modified four-digit</source>
+        <translation>NACA čtyřmístný upravený</translation>
     </message>
     <message>
         <source>NPSH is the suction head at which the head has dropped by 3 %. Bubbles form at a higher one.</source>
@@ -29056,6 +29554,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Nothing stands behind or in front of the propeller: no fuselage, wing or mount.</source>
         <translation>Za vrtulí ani před ní nic není: žádný trup, křídlo ani držák.</translation>
+    </message>
+    <message>
+        <source>Nothing touched the bodies in the time solved.</source>
+        <translation>V řešeném čase se těles nic nedotklo.</translation>
     </message>
     <message>
         <source>Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole&apos;s wall.</source>
@@ -29162,8 +29664,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Rozložení panelů bez pozic oken</translation>
     </message>
     <message>
+        <source>Past its end the bend line would run on as the same arc and meet the sheet again: cut the sheet back there, or end the line with a straight part.</source>
+        <translation>Za svým koncem by čára ohybu pokračovala jako stejný oblouk a znovu narazila na plech: plech tam zkraťte, nebo čáru zakončete rovným úsekem.</translation>
+    </message>
+    <message>
         <source>Perspective camera</source>
         <translation>Perspektivní kamera</translation>
+    </message>
+    <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Vyberte stěnu drážky pro pero na hřídeli.</translation>
     </message>
     <message>
         <source>Pick a line, a circle or an arc.</source>
@@ -29312,6 +29822,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Reference steel</source>
         <translation>Referenční ocel</translation>
+    </message>
+    <message>
+        <source>References Collection Object</source>
+        <translation>References Collection Object</translation>
     </message>
     <message>
         <source>Refinement round</source>
@@ -29574,6 +30088,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Měrné otáčky</translation>
     </message>
     <message>
+        <source>Speed at the impact</source>
+        <translation>Rychlost při nárazu</translation>
+    </message>
+    <message>
         <source>Speed of the best glide</source>
         <translation>Rychlost nejlepší klouzavosti</translation>
     </message>
@@ -29608,10 +30126,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Starting temperature</source>
         <translation>Počáteční teplota</translation>
-    </message>
-    <message>
-        <source>Static study</source>
-        <translation>Statická studie</translation>
     </message>
     <message>
         <source>Steady-state thermal analysis</source>
@@ -29902,6 +30416,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>V-gravírování, pro které je vybrání určeno, bylo odstraněno: vyberte jiné.</translation>
     </message>
     <message>
+        <source>The V-Carve&apos;s tolerance must be from %1 to %2 mm.</source>
+        <translation>Tolerance V-gravírování musí být od %1 do %2 mm.</translation>
+    </message>
+    <message>
         <source>The V-Carve&apos;s tool is not in the machine&apos;s tool library.</source>
         <translation>Nástroj V-gravírování není v knihovně nástrojů stroje.</translation>
     </message>
@@ -29954,6 +30472,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Úhel musí být číslo.</translation>
     </message>
     <message>
+        <source>The angle of a fold along a curved line must be more than 0 and less than 180 degrees.</source>
+        <translation>Úhel přehnutí podél zakřivené čáry musí být větší než 0 a menší než 180 stupňů.</translation>
+    </message>
+    <message>
         <source>The arc tolerance must be more than zero.</source>
         <translation>Tolerance oblouku musí být větší než nula.</translation>
     </message>
@@ -29984,6 +30506,50 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The bar must be longer than the stock in front of its face: make Bar Length longer than Top Margin.</source>
         <translation>Tyč musí být delší než přídavek před čelem dílu. Nastavte Délku tyče na větší hodnotu než Horní přídavek.</translation>
+    </message>
+    <message>
+        <source>The bend line crosses itself: draw it as one line from edge to edge of the sheet.</source>
+        <translation>Čára ohybu kříží sama sebe: nakreslete ji jako jednu čáru od okraje k okraji plechu.</translation>
+    </message>
+    <message>
+        <source>The bend line does not cross the face: draw it from edge to edge of the sheet.</source>
+        <translation>Čára ohybu nepřechází přes celou stěnu: nakreslete ji od okraje k okraji plechu.</translation>
+    </message>
+    <message>
+        <source>The bend line ends inside the sheet: draw it from edge to edge.</source>
+        <translation>Čára ohybu končí uvnitř plechu: nakreslete ji od okraje k okraji.</translation>
+    </message>
+    <message>
+        <source>The bend line has a corner: a curved fold needs lines and arcs that run smoothly into each other. Make them tangent where they meet.</source>
+        <translation>Čára ohybu má roh: zakřivené přehnutí vyžaduje úsečky a oblouky, které na sebe plynule navazují. V místech styku je nastavte jako tečné.</translation>
+    </message>
+    <message>
+        <source>The bend line has a spline or an ellipse in it: draw it of straight lines and arcs that run smoothly into each other.</source>
+        <translation>Čára ohybu obsahuje spline nebo elipsu: nakreslete ji z úseček a oblouků, které na sebe plynule navazují.</translation>
+    </message>
+    <message>
+        <source>The bend line is closed: a fold needs a line from edge to edge of the sheet, open at both ends.</source>
+        <translation>Čára ohybu je uzavřená: přehnutí vyžaduje čáru od okraje k okraji plechu, na obou koncích otevřenou.</translation>
+    </message>
+    <message>
+        <source>The bend line is not drawn on a surface of the face it folds: draw it in a sketch on that face.</source>
+        <translation>Čára ohybu není nakreslena na ploše stěny, kterou přehýbá: nakreslete ji v náčrtu na této stěně.</translation>
+    </message>
+    <message>
+        <source>The bend line is not in its sketch any more: pick the Bend Line again.</source>
+        <translation>Čára ohybu už není ve svém náčrtu: vyberte Čáru ohybu znovu.</translation>
+    </message>
+    <message>
+        <source>The bend line leaves the sheet and comes back: it can cross the sheet&apos;s outline only at its two ends.</source>
+        <translation>Čára ohybu opouští plech a vrací se: obrys plechu smí křížit jen na svých dvou koncích.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curve is too tight for the sheet&apos;s thickness at this angle: make the arc larger or the angle smaller.</source>
+        <translation>Křivka čáry ohybu je při tomto úhlu pro tloušťku plechu příliš těsná: zvětšete oblouk, nebo zmenšete úhel.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curves do not join end to end: pick one chain of lines and arcs.</source>
+        <translation>Křivky čáry ohybu na sebe nenavazují konec na konec: vyberte jeden řetězec úseček a oblouků.</translation>
     </message>
     <message>
         <source>The best flow is the least sure number: in ordinary casings it came out between half and 1.3 times the measured one.</source>
@@ -30044,6 +30610,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The bodies weigh %1 kg by their materials. They are counted %2 times as heavy, so that the aircraft weighs %3 kg.</source>
         <translation>Tělesa mají podle materiálů hmotnost %1 kg. Započítávají se %2krát těžší, aby letadlo mělo hmotnost %3 kg.</translation>
+    </message>
+    <message>
+        <source>The bodies were still touched when the time ended. Solve a longer time to see the whole impact.</source>
+        <translation>Když čas skončil, tělesa byla stále v kontaktu. Chcete-li vidět celý náraz, vyřešte delší čas.</translation>
     </message>
     <message>
         <source>The bodies&apos; section about the spindle axis is empty.</source>
@@ -30232,6 +30802,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The controller is a post of your own that this design does not keep: put the post into the design again (Save as My Post, or from the library) or choose another controller.</source>
         <translation>Řídicí systém používá vlastní postprocesor, který není v modelu uložen. Přidejte ho do modelu znovu pomocí příkazu Uložit jako vlastní postprocesor nebo z knihovny, případně zvolte jiný řídicí systém.</translation>
+    </message>
+    <message>
+        <source>The copied operation cannot be read: %1</source>
+        <translation>Zkopírovanou operaci nelze načíst: %1</translation>
+    </message>
+    <message>
+        <source>The copied setup cannot be read: %1</source>
+        <translation>Zkopírované seřízení nelze načíst: %1</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
@@ -30474,6 +31052,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Největší výchylka výškového kormidla omezí pomalý let dříve, než se proudění na křídle odtrhne.</translation>
     </message>
     <message>
+        <source>The energies do not add up: %1 % is missing. Do not trust the results, and make the elements smaller.</source>
+        <translation>Energie nesouhlasí: chybí %1 %. Nedůvěřujte výsledkům a zmenšete prvky.</translation>
+    </message>
+    <message>
         <source>The entry angle must be from 0 to 90 degrees.</source>
         <translation>Úhel nájezdu musí být od 0 do 90 stupňů.</translation>
     </message>
@@ -30668,6 +31250,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The flat floor is left with ridges up to %1 mm high between the V-bit&apos;s passes: clear it with an end mill (a V-Carve Clearance before the V-Carve), or use a V-bit with a flat tip as wide as the Flat Stepover.</source>
         <translation>Na plochém dně zůstávají mezi průchody V-frézy hřebínky vysoké až %1 mm: vyberte ho válcovou frézou (Vybrání pro V-gravírování před V-gravírováním) nebo použijte V-frézu s plochou špičkou širokou jako Boční krok plochého dna.</translation>
+    </message>
+    <message>
+        <source>The folded sheet could not be built along this bend line.</source>
+        <translation>Přehnutý plech se podél této čáry ohybu nepodařilo vytvořit.</translation>
     </message>
     <message>
         <source>The folder does not exist, or you cannot see it.</source>
@@ -31270,6 +31856,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Hodnoty operace nelze načíst.</translation>
     </message>
     <message>
+        <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
+        <translation>Operace obrábějí Frézování hrany v modelu, ve kterém byly zkopírovány: zde není co vložit.</translation>
+    </message>
+    <message>
         <source>The organization&apos;s profile locks a setting of it.</source>
         <translation>Profil organizace zamyká některé jeho nastavení.</translation>
     </message>
@@ -31774,6 +32364,30 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Strojem seřízení není soustruh.</translation>
     </message>
     <message>
+        <source>The sheet cannot be folded along this line: two of its edges, holes or the ends of the line&apos;s arcs lie too near each other at the line. Move them a little apart.</source>
+        <translation>Plech nelze podél této čáry přehnout: dvě jeho hrany, otvory nebo konce oblouků čáry leží u čáry příliš blízko sebe. Trochu je od sebe oddalte.</translation>
+    </message>
+    <message>
+        <source>The sheet has an edge drawn as one closed spline, which a curved fold does not take: draw it as two or more pieces.</source>
+        <translation>Plech má okraj nakreslený jako jednu uzavřenou spline, což zakřivené přehnutí nepřijímá: nakreslete jej ze dvou nebo více částí.</translation>
+    </message>
+    <message>
+        <source>The sheet has beads or punched forms, which a fold along a curved line does not take: leave them out.</source>
+        <translation>Plech má prolisy nebo lisované tvary, které přehnutí podél zakřivené čáry nepřijímá: vynechejte je.</translation>
+    </message>
+    <message>
+        <source>The sheet has bends or more faces already: a fold along a curved line is made on one flat face, before any other bend.</source>
+        <translation>Plech už má ohyby nebo více stěn: přehnutí podél zakřivené čáry se provádí na jedné rovinné stěně, před jakýmkoli jiným ohybem.</translation>
+    </message>
+    <message>
+        <source>The sheet is in several pieces: a fold along a curved line takes one.</source>
+        <translation>Plech je v několika kusech: přehnutí podél zakřivené čáry přijímá jen jeden.</translation>
+    </message>
+    <message>
+        <source>The sheet is too wide for the bend line&apos;s curve: on its hollow side the sheet would have to pass through itself. At the line&apos;s tightest arc that side can be up to %1 wide: make it narrower, or the arc larger.</source>
+        <translation>Plech je pro křivku čáry ohybu příliš široký: na duté straně by musel projít sám sebou. U nejtěsnějšího oblouku čáry může být tato strana široká nejvýše %1: zužte ji, nebo zvětšete oblouk.</translation>
+    </message>
+    <message>
         <source>The sheet&apos;s rules are not available where the flange is made.</source>
         <translation>V místě vytváření příruby nejsou k dispozici pravidla plechu.</translation>
     </message>
@@ -31936,6 +32550,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The strains of the stress–strain curve must grow from each point to the next</source>
         <translation>Poměrná deformace na křivce napětí–poměrné deformace musí růst od bodu k bodu</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s tensile strength. It may break there.</source>
+        <translation>Napětí v %1 překračuje pevnost materiálu v tahu. Může tam dojít k prasknutí.</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s yield strength, but the body was calculated as elastic. The true stress is lower, and the body does not take its shape back.</source>
+        <translation>Napětí v %1 překračuje mez kluzu materiálu, ale těleso bylo počítáno jako elastické. Skutečné napětí je nižší a těleso se nevrátí do původního tvaru.</translation>
     </message>
     <message>
         <source>The stress of the stress–strain curve falls from one point to the next: a curve that softens is not taken</source>
@@ -32574,8 +33196,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Údržba repozitáře</translation>
     </message>
     <message>
+        <source>Time solved</source>
+        <translation>Řešený čas</translation>
+    </message>
+    <message>
         <source>Time step</source>
         <translation>Časový krok</translation>
+    </message>
+    <message>
+        <source>Time steps</source>
+        <translation>Časové kroky</translation>
     </message>
     <message>
         <source>Timeline groups</source>
@@ -32814,10 +33444,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. %6</source>
         <translation>Nástroj %1 by v místě X%2 Y%3 řezal do nevyvrtaného materiálu: polotovar je tam na Z%4, nástroj jde na Z%5. %6</translation>
-    </message>
-    <message>
-        <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. Drill Ø%6 below Z%7 first, in an earlier operation of this setup.</source>
-        <translation>Nástroj %1 by v místě X%2 Y%3 řezal do nevyvrtaného materiálu: polotovar je tam na Z%4, nástroj jde na Z%5. Nejprve v dřívější operaci tohoto seřízení vyvrtejte Ø%6 pod Z%7.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s angle must be between 0 and 180 degrees.</source>
@@ -33726,6 +34352,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Dokončování po vrstevnicích</translation>
     </message>
     <message>
+        <source>Way down</source>
+        <translation>Směr dolů</translation>
+    </message>
+    <message>
         <source>Wear ring</source>
         <translation>Těsnicí kruh</translation>
     </message>
@@ -33748,6 +34378,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Welds, plastics, printed parts, corrosion, heat and the growth of a crack are not in it.</source>
         <translation>Svary, plasty, tištěné součásti, koroze, teplo a růst trhliny nejsou zahrnuty.</translation>
+    </message>
+    <message>
+        <source>What moves</source>
+        <translation>Co se pohybuje</translation>
     </message>
     <message>
         <source>Wheel Joint</source>
@@ -34488,16 +35122,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>soubor 3D pohledu s animacemi nebo vazbami na kostru se nepřipojuje</translation>
     </message>
     <message>
+        <source>a 6-series or 6A-series NACA code ends in three digits, the design lift in tenths and the thickness in percent, such as 63-212 or 63A409</source>
+        <translation>kód NACA řady 6 nebo 6A končí třemi číslicemi, návrhovým vztlakem v desetinách a tloušťkou v procentech, například 63-212 nebo 63A409</translation>
+    </message>
+    <message>
+        <source>a 6A-series airfoil has one mean line and no choice of the uniform load: leave out a= and its number</source>
+        <translation>profil křídla řady 6A má jedinou střední čáru a rovnoměrné zatížení u něj nelze volit: vynechte a= a jeho číslo</translation>
+    </message>
+    <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>soubor B-rep z MitCad Cloudu neobsahuje úplná data zlib</translation>
-    </message>
-    <message>
-        <source>a B-rep file of %1 was damaged in the download</source>
-        <translation>soubor B-rep objektu %1 se při stahování poškodil</translation>
-    </message>
-    <message>
-        <source>a B-rep file of the version was damaged in the download</source>
-        <translation>soubor B-rep této verze se při stahování poškodil</translation>
     </message>
     <message>
         <source>a B-rep has its &quot;data&quot; or a &quot;sha256&quot;, not both</source>
@@ -34598,6 +35232,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a MultiTransform without transformations</source>
         <translation>MultiTransform bez transformací</translation>
+    </message>
+    <message>
+        <source>a NACA %1 airfoil is not supported: use a four-digit, five-digit, 6-series or 6A-series code, such as 2412, 23012, 63-212 or 63A409</source>
+        <translation>profil křídla NACA %1 není podporován: použijte čtyřmístný nebo pětimístný kód nebo kód řady 6 či 6A, například 2412, 23012, 63-212 nebo 63A409</translation>
+    </message>
+    <message>
+        <source>a NACA airfoil is written by its code: four digits with the leading zeros, such as 2412 or 0012, five digits, such as 23012, or 0012-63, 63-212 or 63A409</source>
+        <translation>profil křídla NACA se zapisuje svým kódem: čtyři číslice s úvodními nulami, například 2412 nebo 0012, pět číslic, například 23012, nebo 0012-63, 63-212 či 63A409</translation>
     </message>
     <message>
         <source>a NURBS curve</source>
@@ -35002,6 +35644,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a bend of 180 degrees or more has no %1 virtual sharp; measure it from the tangent or the outer tangent</source>
         <translation>ohyb s úhlem 180 stupňů nebo více nemá pomyslný ostrý roh (%1). Měřte od tečny nebo vnější tečny</translation>
+    </message>
+    <message>
+        <source>a bend of the sheet could not be moved</source>
+        <translation>ohyb plechu se nepodařilo přesunout</translation>
     </message>
     <message>
         <source>a bend table has no levels or grouping</source>
@@ -35496,6 +36142,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>těleso je nahrazeno vícekrát</translation>
     </message>
     <message>
+        <source>a body is see-through in the file: it came in opaque</source>
+        <translation>těleso je v souboru průhledné: bylo převzato jako neprůhledné</translation>
+    </message>
+    <message>
         <source>a body is thickened; it cannot also be a participant</source>
         <translation>u tělesa se zvětšuje tloušťka. Zároveň nemůže být zúčastněným tělesem</translation>
     </message>
@@ -35516,6 +36166,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>těleso jiné komponenty</translation>
     </message>
     <message>
+        <source>a body of curves only was not brought in</source>
+        <translation>těleso tvořené jen křivkami se neimportovalo</translation>
+    </message>
+    <message>
         <source>a body of the assembly it reads</source>
         <translation>těleso sestavy, kterou načítá</translation>
     </message>
@@ -35534,6 +36188,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a body stays solid: its mid-surface cannot be found: %1</source>
         <translation>těleso zůstává objemové: jeho střední plochu nelze najít: %1</translation>
+    </message>
+    <message>
+        <source>a body that stays elastic neither yields nor breaks</source>
+        <translation>těleso, které zůstává elastické, nepřekročí mez kluzu ani nepraskne</translation>
     </message>
     <message>
         <source>a body that the drawing does not show could not be hidden</source>
@@ -35788,6 +36446,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>přemostěný otvor nemá úkos ani tiskový tvar. Vynechte `print_bridging`</translation>
     </message>
     <message>
+        <source>a broken element that is not there</source>
+        <translation>prasklý prvek, který neexistuje</translation>
+    </message>
+    <message>
         <source>a brush needs its radius</source>
         <translation>štětec vyžaduje poloměr</translation>
     </message>
@@ -36020,8 +36682,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Zaškrtávací pole je určeno pro logickou hodnotu. Zadáno: %1</translation>
     </message>
     <message>
+        <source>a chosen bend is not a bend of the swept flange</source>
+        <translation>vybraný ohyb není ohybem taženého lemu</translation>
+    </message>
+    <message>
         <source>a chosen bend is not an arc of this contour roll: pick a face of an arc of its section, or a face where the roll turns</source>
         <translation>vybraný ohyb není obloukem tohoto zakružení podle obrysu: vyberte stěnu na oblouku jeho průřezu nebo stěnu tam, kde se zakružení stáčí</translation>
+    </message>
+    <message>
+        <source>a chosen bend is open already: leave it out, or refold it first</source>
+        <translation>vybraný ohyb už je rozvinutý: vynechte ho, nebo ho nejprve znovu ohněte</translation>
     </message>
     <message>
         <source>a chunk %1 where its name was expected</source>
@@ -36164,10 +36834,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>uzavřený přechod nemá obrácené párování hran</translation>
     </message>
     <message>
-        <source>a closed loop through %1</source>
-        <translation>uzavřená smyčka přes %1</translation>
-    </message>
-    <message>
         <source>a closed spline</source>
         <translation>uzavřená spline</translation>
     </message>
@@ -36294,6 +36960,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a component that joints or constraints hold is not posed: drag it to move it along them</source>
         <translation>komponenta držená sestavovými či jinými vazbami nemá samostatnou polohu sestavy. Tažením ji přesunete podél vazeb</translation>
+    </message>
+    <message>
+        <source>a component the assembly names no file for was left out</source>
+        <translation>komponenta, pro kterou sestava neuvádí žádný soubor, byla vynechána</translation>
     </message>
     <message>
         <source>a component the pattern repeats is no longer in the design</source>
@@ -36676,6 +37346,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>kopie pole nemůže být jedním z jeho originálů</translation>
     </message>
     <message>
+        <source>a copy of the pattern stands at a point it does not have</source>
+        <translation>kopie pole stojí v bodě, který pole nemá</translation>
+    </message>
+    <message>
         <source>a copy of the sketch keeps no distance to a face or plane</source>
         <translation>kopie náčrtu nezachovává vzdálenost od stěny ani roviny</translation>
     </message>
@@ -36968,6 +37642,22 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>jedna z křivek průřezu není přímka: křivka náčrtu %1</translation>
     </message>
     <message>
+        <source>a curve of the flange profile has no length</source>
+        <translation>křivka profilu lemu má nulovou délku</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is no longer in its sketch</source>
+        <translation>křivka profilu lemu už není ve svém náčrtu</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is not a line or an arc: a swept flange&apos;s profile is made of lines and arcs joined end to end</source>
+        <translation>křivka profilu lemu není úsečka ani oblouk: profil taženého lemu se skládá z úseček a oblouků spojených konci</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is picked more than once</source>
+        <translation>křivka profilu lemu je vybraná více než jednou</translation>
+    </message>
+    <message>
         <source>a curve of the path is tighter than the router bit&apos;s radius</source>
         <translation>poloměr zakřivení části dráhy je menší než poloměr frézy</translation>
     </message>
@@ -37178,6 +37868,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a cut in a lofted flange&apos;s sheet runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
         <translation>řez v plechu přechodové příruby musí procházet celou jeho tloušťkou kolmo. Tento řez je šikmý nebo neprochází celou tloušťkou</translation>
+    </message>
+    <message>
+        <source>a cut in a sheet with a swept flange runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>řez v plechu s taženým lemem prochází jeho tloušťkou kolmo: tento je šikmý, nebo neprochází skrz</translation>
     </message>
     <message>
         <source>a cut line&apos;s piece is picked by a point on it</source>
@@ -37820,6 +38514,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>výkres uložený s heslem (data jsou šifrovaná)</translation>
     </message>
     <message>
+        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, scale, offset, mirror, trim, extend, break, fillet, chamfer, repair and delete</source>
+        <translation>náčrt na výkresu nepřijímá „%1“: přijímá příkazy náčrtu, které kreslí body, úsečky, kružnice a oblouky, vazbí, kótují, táhnou, přesouvají, mění měřítko, odsazují, zrcadlí, ořezávají, prodlužují, přerušují, zaoblují, zkosují, opravují a odstraňují</translation>
+    </message>
+    <message>
+        <source>a drawing sketch keeps an offset&apos;s curves as plain curves, not linked to their source: give “constrained” as false</source>
+        <translation>náčrt na výkresu uchovává křivky odsazení jako obyčejné křivky bez propojení se zdrojem: zadejte „constrained“ jako false</translation>
+    </message>
+    <message>
         <source>a drawing: not mapped</source>
         <translation>výkres: bez přiřazení</translation>
     </message>
@@ -37830,6 +38532,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a driving dimension uses a driven dimension of the sketch that it moves itself (a circular dependency)</source>
         <translation>řídicí kóta používá řízenou kótu náčrtu, jejíž hodnotu sama mění (cyklická závislost)</translation>
+    </message>
+    <message>
+        <source>a drop study does not use the study&apos;s loads</source>
+        <translation>pádová studie nepoužívá zatížení studie</translation>
+    </message>
+    <message>
+        <source>a drop study solves in time</source>
+        <translation>pádová studie se řeší v čase</translation>
     </message>
     <message>
         <source>a face (%1) a vertex is %2 mm off</source>
@@ -38552,6 +39262,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>filament je přiřazen extruderu, který tiskárna nemá</translation>
     </message>
     <message>
+        <source>a file %1 refers to was damaged in the download</source>
+        <translation>soubor, na který odkazuje %1, byl při stahování poškozen</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>jeden soubor je</translation>
     </message>
@@ -38578,6 +39292,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a file of the settings profile arrived damaged</source>
         <translation>soubor profilu nastavení dorazil poškozený</translation>
+    </message>
+    <message>
+        <source>a file of the version was damaged in the download</source>
+        <translation>soubor této verze byl při stahování poškozen</translation>
+    </message>
+    <message>
+        <source>a file of this kind in an assembly is not read</source>
+        <translation>soubor tohoto druhu v sestavě se nečte</translation>
     </message>
     <message>
         <source>a file of your library changed while it was uploaded</source>
@@ -38976,6 +39698,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>vzorec je text nebo číslo. Zadáno %1</translation>
     </message>
     <message>
+        <source>a four-digit NACA code is four digits, such as 0012 or 2412, with its leading zeros</source>
+        <translation>čtyřmístný kód NACA tvoří čtyři číslice, například 0012 nebo 2412, s úvodními nulami</translation>
+    </message>
+    <message>
         <source>a fraction of the path must be between 0 and 1, got %1</source>
         <translation>Podíl trajektorie musí být mezi 0 a 1. Zadáno: %1</translation>
     </message>
@@ -39244,6 +39970,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>drážka korpusu</translation>
     </message>
     <message>
+        <source>a groove sets the parameter of its %1 itself: leave out %2</source>
+        <translation>drážka si nastavuje parametr %1 sama: vynechte %2</translation>
+    </message>
+    <message>
+        <source>a groove weld has either one root gap or a root gap on each side</source>
+        <translation>drážkový svar má buď jednu kořenovou mezeru, nebo kořenovou mezeru na každé straně</translation>
+    </message>
+    <message>
         <source>a grounded component is not posed: unground it to pose it</source>
         <translation>ukotvenou komponentu nelze polohovat. Nejprve zrušte její ukotvení</translation>
     </message>
@@ -39326,6 +40060,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a handle of a fit point whose tangent is free, on a side the spline has</source>
         <translation>úchyt interpolačního bodu s volnou tečnou na straně, kam spline vede</translation>
+    </message>
+    <message>
+        <source>a hard ball strikes the bodies</source>
+        <translation>tvrdá koule udeří do těles</translation>
     </message>
     <message>
         <source>a hatch choice names a body or an occurrence</source>
@@ -39514,6 +40252,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a hole of the faces has no area laid flat</source>
         <translation>otvor mezi stěnami nemá po rozvinutí žádnou plochu</translation>
+    </message>
+    <message>
+        <source>a hole of the folded sheet lies on no face</source>
+        <translation>otvor přehnutého plechu neleží na žádné stěně</translation>
     </message>
     <message>
         <source>a hole of the section encloses no area</source>
@@ -39742,6 +40484,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a keep point is not finite</source>
         <translation>Bod části k zachování nemá konečné souřadnice</translation>
+    </message>
+    <message>
+        <source>a kept curve cannot hold it</source>
+        <translation>uchovaná křivka ji nemůže obsahovat</translation>
     </message>
     <message>
         <source>a kept drawing is exported as it is: &quot;%1&quot; is its own, edit the drawing</source>
@@ -40804,6 +41550,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>modelovaný závit otvoru na kružnicích stěny se nepřevádí</translation>
     </message>
     <message>
+        <source>a modified five-digit NACA airfoil is not supported: use a five-digit code, such as 23012, or a modified four-digit one, such as 0012-63</source>
+        <translation>upravený pětimístný profil křídla NACA není podporován: použijte pětimístný kód, například 23012, nebo upravený čtyřmístný, například 0012-63</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA airfoil with the leading edge index 0 has a sharp leading edge, which is not supported: use an index from 1 to 8</source>
+        <translation>upravený čtyřmístný profil křídla NACA s indexem náběžné hrany 0 má ostrou náběžnou hranu, která není podporována: použijte index od 1 do 8</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA code has two digits after the hyphen, such as 0012-63: the leading edge index and the place of the greatest thickness</source>
+        <translation>upravený čtyřmístný kód NACA má za spojovníkem dvě číslice, například 0012-63: index náběžné hrany a místo největší tloušťky</translation>
+    </message>
+    <message>
         <source>a modular char ends early</source>
         <translation>modulárně kódovaný znak končí předčasně</translation>
     </message>
@@ -41252,6 +42010,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>skupina parametrů %1 už existuje</translation>
     </message>
     <message>
+        <source>a parameter of the airfoil no longer exists</source>
+        <translation>parametr profilu křídla už neexistuje</translation>
+    </message>
+    <message>
         <source>a parameter of the file could not be read: the dimensions and parameters that use it keep their stored values</source>
         <translation>parametr souboru se nepodařilo načíst. Kóty a parametry, které jej používají, si ponechávají uložené hodnoty</translation>
     </message>
@@ -41370,6 +42132,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a part of the outline narrower than twice the inset vanishes</source>
         <translation>část obrysu užší než dvojnásobek vnitřního odsazení zaniká</translation>
+    </message>
+    <message>
+        <source>a part of the solver stopped unexpectedly</source>
+        <translation>část řešiče se neočekávaně zastavila</translation>
     </message>
     <message>
         <source>a part of the wing does not move through the air</source>
@@ -41548,10 +42314,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>pole %1 umisťuje %2</translation>
     </message>
     <message>
-        <source>a pattern of components is spaced by Spacing or Extent</source>
-        <translation>rozložení pole komponent nastavte volbou Rozteč nebo Rozsah</translation>
-    </message>
-    <message>
         <source>a pattern on a path is spaced or spread over an extent, not patterned to an object</source>
         <translation>pole po dráze nastavte roztečí nebo rozsahem. Rozložení k cílovému objektu není dostupné</translation>
     </message>
@@ -41640,6 +42402,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>V obsahu zprávy jsou chybějící nebo nesprávná pole</translation>
     </message>
     <message>
+        <source>a percent sign follows a plain number, such as 12 %: write a formula as a fraction, such as Width / 100</source>
+        <translation>znak procenta následuje za samotným číslem, například 12 %: vzorec zapište jako zlomek, například Width / 100</translation>
+    </message>
+    <message>
         <source>a perforation needs a positive diameter, a pitch larger than it and a margin not below zero (diameter %1, pitch %2, margin %3)</source>
         <translation>perforace vyžaduje kladný průměr, rozteč větší než průměr a nezáporný okraj (průměr %1, rozteč %2, okraj %3)</translation>
     </message>
@@ -41676,6 +42442,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>vybraný ohyb nemá v rozvinutí čáru ohybu. Vyberte ohyby patřící k tomuto plechu</translation>
     </message>
     <message>
+        <source>a picked corner first</source>
+        <translation>napřed vybraný roh</translation>
+    </message>
+    <message>
+        <source>a picked edge first</source>
+        <translation>napřed vybraná hrana</translation>
+    </message>
+    <message>
         <source>a picked edge is not an edge of the cage</source>
         <translation>Vybraná hrana nepatří řídicí kleci</translation>
     </message>
@@ -41686,6 +42460,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a picked edge is not the end of its wall that faces the other wall; pick the ends of the two walls at the corner</source>
         <translation>vybraná hrana není na konci stěny směrem k druhé stěně. Vyberte konce obou stěn v rohu</translation>
+    </message>
+    <message>
+        <source>a picked face first</source>
+        <translation>napřed vybraná stěna</translation>
     </message>
     <message>
         <source>a picked face is not of the body</source>
@@ -43028,6 +43806,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>reference prostorového náčrtu sleduje hranu mezi stejnými stěnami, která nahradila původní hranu při sloučení nebo rozdělení hran</translation>
     </message>
     <message>
+        <source>a reference point is gone</source>
+        <translation>referenční bod už neexistuje</translation>
+    </message>
+    <message>
         <source>a reference spline needs degree + 1 poles, one positive weight per pole and poles + degree + 1 non-decreasing knots</source>
         <translation>referenční spline vyžaduje stupeň + 1 řídicích bodů, jednu kladnou váhu na bod a neklesající posloupnost uzlů o délce počet řídicích bodů + stupeň + 1</translation>
     </message>
@@ -43046,6 +43828,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a refinement: a preset (low, medium, high) or an object with deviation, angle or both</source>
         <translation>zpřesnění: předvolba (low, medium, high) nebo objekt s odchylkou, úhlem či oběma údaji</translation>
+    </message>
+    <message>
+        <source>a reflexed five-digit NACA airfoil has its camber position from 10 % to 25 % of the chord: its second digit is from 2 to 5</source>
+        <translation>samostabilní pětimístný profil křídla NACA má polohu prohnutí od 10 % do 25 % tětivy: jeho druhá číslice je od 2 do 5</translation>
     </message>
     <message>
         <source>a refold that names faces (bends of its own): not seen</source>
@@ -43828,8 +44614,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>plechové těleso bez identifikátoru</translation>
     </message>
     <message>
+        <source>a sheet cut does not cross the bends of a sheet with a formed swept flange: draw the cut within one flat part of the flange or on a flat face, or make it before the swept flange</source>
+        <translation>řez plechu nepřechází přes ohyby plechu s vytvarovaným taženým lemem: nakreslete řez v jedné rovné části lemu nebo na rovinné stěně, nebo ho proveďte před taženým lemem</translation>
+    </message>
+    <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts its transition, which stays fixed: cuts in its flanges are not taken yet</source>
         <translation>vyříznutí plechu u přechodové příruby řeže její přechod, který zůstává pevný. Výřezy v jejích přírubách zatím nejsou podporovány</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts one face: a second face is not taken</source>
+        <translation>řez plechu na plechu s taženým lemem řeže jednu stěnu: druhou stěnu nepřijímá</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts the flange or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>řez plechu na plechu s taženým lemem řeže lem nebo rovinné stěny plechu: vyberte některou z jejich stěn</translation>
     </message>
     <message>
         <source>a sheet cut to a plane needs its plane</source>
@@ -43876,6 +44674,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>šířka příruby plechu může přesáhnout její hranici pouze při jediném ohybu se stěnou</translation>
     </message>
     <message>
+        <source>a sheet folded along a curved line is not rebuilt by the sheet construction</source>
+        <translation>konstrukce plechu nepřepočítá plech přehnutý podél zakřivené čáry</translation>
+    </message>
+    <message>
+        <source>a sheet folded along a curved line takes no other sheet metal feature or cut while it is folded: make them before the fold, or between an Unfold and a Refold of the sheet</source>
+        <translation>plech přehnutý podél zakřivené čáry nepřijímá v přehnutém stavu žádnou jinou plechovou operaci ani řez: proveďte je před přehnutím, nebo mezi operacemi Rozvinout a Znovu ohnout tohoto plechu</translation>
+    </message>
+    <message>
         <source>a sheet metal flange: not translated (MitCad has no sheet metal)</source>
         <translation>příruba plechu: nepřevedeno (MitCad nepodporuje plechové operace)</translation>
     </message>
@@ -43902,6 +44708,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a sheet size is A4, A3, A2, A1, A0, ANSI_A to ANSI_E, or {&quot;width&quot;, &quot;height&quot;} in mm</source>
         <translation>formát listu je A4, A3, A2, A1, A0, ANSI_A až ANSI_E nebo {&quot;width&quot;, &quot;height&quot;} v mm</translation>
+    </message>
+    <message>
+        <source>a sheet with a swept flange takes Sheet Cut, Corner Round, Corner Chamfer, Unfold, and holes and cuts through its thickness made by other features; other sheet metal features do not take it while the flange is formed: use them before the swept flange, or on the sheet unfolded</source>
+        <translation>plech s taženým lemem přijímá Řez plechu, Zaoblení rohu, Zkosení rohu, Rozvinout a otvory a řezy skrz tloušťku vytvořené jinými operacemi; jiné operace plechu ho nepřijímají, dokud je lem vytvarovaný: použijte je před taženým lemem, nebo na rozvinutém plechu</translation>
     </message>
     <message>
         <source>a sheet-metal %1: not translated yet</source>
@@ -44508,6 +45318,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>pro rovnou nebo rybinovou frézu zadejte hloubku řezu</translation>
     </message>
     <message>
+        <source>a straight part of the edge path is too short for the bends at its ends: make the transverse bend radius or the flange profile smaller, or the step longer</source>
+        <translation>rovná část dráhy hran je pro ohyby na svých koncích příliš krátká: zmenšete příčný poloměr ohybu nebo profil lemu, nebo prodlužte stupeň</translation>
+    </message>
+    <message>
         <source>a straight sheet cut needs an extent</source>
         <translation>přímý řez plechu potřebuje určený dosah</translation>
     </message>
@@ -44644,6 +45458,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>šroubovicová plocha z křivek vytvořených jinou metodou než v MitCadu</translation>
     </message>
     <message>
+        <source>a surface is not a cubic spline by control points</source>
+        <translation>strana profilu není kubická spline s řídicími body</translation>
+    </message>
+    <message>
         <source>a surface loft along guide rails is not mapped</source>
         <translation>plošný přechod podél vodicích křivek nemá odpovídající převod</translation>
     </message>
@@ -44706,6 +45524,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a surface of revolution without its curve</source>
         <translation>rotační plocha bez výchozí křivky</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file ends before the trailing edge: points are missing</source>
+        <translation>strana profilu v souboru profilu křídla končí před odtokovou hranou: chybějí body</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file has fewer than %1 points, its two edges counted: too few for its shape</source>
+        <translation>strana profilu v souboru profilu křídla má méně než %1 bodů včetně obou jejích hran: pro její tvar je to málo</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file turns back on its way from the leading edge to the trailing edge: its points must be in order</source>
+        <translation>strana profilu v souboru profilu křídla se na cestě od náběžné k odtokové hraně vrací zpět: její body musí jít za sebou</translation>
     </message>
     <message>
         <source>a surface revolution cuts nothing, so it takes no cut_scope</source>
@@ -44822,6 +45652,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>tažený kruhový profil s různým měřítkem podle osy</translation>
+    </message>
+    <message>
+        <source>a swept flange</source>
+        <translation>tažený lem</translation>
+    </message>
+    <message>
+        <source>a swept flange folds back whole, with every bend its Unfold opened: leave the bends empty</source>
+        <translation>tažený lem se ohýbá zpět celý, se všemi ohyby, které jeho Rozvinout rozvinulo: nechte ohyby prázdné</translation>
+    </message>
+    <message>
+        <source>a swept flange is not rebuilt by the sheet construction</source>
+        <translation>konstrukce plechu tažený lem nevytváří znovu</translation>
+    </message>
+    <message>
+        <source>a swept flange needs a flange profile of at least one sketch line or arc</source>
+        <translation>tažený lem potřebuje profil lemu alespoň z jedné čáry nebo jednoho oblouku náčrtu</translation>
+    </message>
+    <message>
+        <source>a swept flange needs an edge path of at least one edge</source>
+        <translation>tažený lem potřebuje dráhu hran alespoň z jedné hrany</translation>
     </message>
     <message>
         <source>a swinging follower needs its tip (the knife&apos;s point or the roller&apos;s center)</source>
@@ -45528,6 +46378,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Hodnota bez jednotky</translation>
     </message>
     <message>
+        <source>a use of an element that holds the use itself is left out</source>
+        <translation>použití prvku, který obsahuje samo toto použití, je vynecháno</translation>
+    </message>
+    <message>
         <source>a use of an element that is not in the drawing</source>
         <translation>odkaz na prvek, který ve výkresu chybí</translation>
     </message>
@@ -45674,6 +46528,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a wall cannot run on towards the other wall</source>
         <translation>Stěna nemůže pokračovat směrem ke druhé stěně</translation>
+    </message>
+    <message>
+        <source>a wall ends on the joint away from its crossings</source>
+        <translation>stěna plechu končí na zóně ohybu mimo svá křížení</translation>
     </message>
     <message>
         <source>a wall ends short of the seam, so the corner is wider than the gap; turn on Extend Corner to run the walls on to the seam</source>
@@ -45840,6 +46698,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>ovinuté vysunutí vyžaduje profily místo tenkých stěn nebo ploch</translation>
     </message>
     <message>
+        <source>a yield strength of its own goes with a tangent modulus; without one it follows a stress–strain curve</source>
+        <translation>vlastní mez kluzu patří k tečnému modulu; bez něj se použije křivka napětí–poměrné deformace</translation>
+    </message>
+    <message>
         <source>a zero axis</source>
         <translation>Nulová osa</translation>
     </message>
@@ -45978,6 +46840,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>against[%1] is the moving body itself</source>
         <translation>against[%1] označuje samotné pohyblivé těleso</translation>
+    </message>
+    <message>
+        <source>airfoil %1 does not exist</source>
+        <translation>profil křídla %1 neexistuje</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is not scaled</source>
+        <translation>měřítko profilu křídla %1 se nemění</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is unlinked</source>
+        <translation>profil křídla %1 už není propojený</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is used more than once or is k0</source>
+        <translation>profil křídla %1 se používá vícekrát nebo má identifikátor k0</translation>
+    </message>
+    <message>
+        <source>airfoils became ordinary curves of the shape they have now, without their values</source>
+        <translation>profily křídla se změnily na běžné křivky se současným tvarem, bez svých hodnot</translation>
     </message>
     <message>
         <source>airsoft balls</source>
@@ -46220,8 +47102,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>studie proudění vzduchu se počítá bez sítě</translation>
     </message>
     <message>
+        <source>an airfoil from a file is either the file&apos;s text or a stored section with its points, deviation, upper and lower curve</source>
+        <translation>profil křídla ze souboru je buď text souboru, nebo uložený průřez s jeho body, odchylkou a horní a dolní křivkou</translation>
+    </message>
+    <message>
+        <source>an airfoil has lost some of its curves or points</source>
+        <translation>profil křídla ztratil některé ze svých křivek nebo bodů</translation>
+    </message>
+    <message>
         <source>an airfoil is one open spline from the trailing edge round the leading edge: leave closed out, or read the file with airfoil false</source>
         <translation>aerodynamický profil tvoří jedna otevřená spline z odtokové hrany kolem náběžné hrany. Vynechte pole closed nebo soubor načtěte s nastavením airfoil false</translation>
+    </message>
+    <message>
+        <source>an airfoil written with a comma or parentheses, such as 65,3-218, has its own thickness distribution, which is not supported: use a 6-series code, such as 65-218</source>
+        <translation>profil křídla zapsaný s čárkou nebo závorkami, například 65,3-218, má vlastní rozložení tloušťky, které není podporováno: použijte kód řady 6, například 65-218</translation>
     </message>
     <message>
         <source>an aligned body was not found</source>
@@ -46494,6 +47388,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an arc of the contour roll&apos;s section is tighter than the sheet&apos;s thickness</source>
         <translation>oblouk průřezu zakružení má menší poloměr, než je tloušťka plechu</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness</source>
+        <translation>oblouk profilu lemu má menší poloměr, než je tloušťka plechu</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness: where the material lies inside an arc, its radius must be more than the thickness</source>
+        <translation>oblouk profilu lemu má menší poloměr, než je tloušťka plechu: kde materiál leží uvnitř oblouku, musí být jeho poloměr větší než tloušťka</translation>
     </message>
     <message>
         <source>an arc of the profile is tighter than the sheet&apos;s thickness</source>
@@ -46976,6 +47878,30 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Hrana trajektorie</translation>
     </message>
     <message>
+        <source>an edge of the path has no direction at one of its ends</source>
+        <translation>hrana dráhy nemá na jednom ze svých konců směr</translation>
+    </message>
+    <message>
+        <source>an edge of the path is joined to a bend or another face: a swept flange runs along free edges</source>
+        <translation>hrana dráhy je spojená s ohybem nebo s jinou stěnou: tažený lem vede podél volných hran</translation>
+    </message>
+    <message>
+        <source>an edge of the path is no longer on its face</source>
+        <translation>hrana dráhy už neleží na své stěně</translation>
+    </message>
+    <message>
+        <source>an edge of the path is picked more than once</source>
+        <translation>hrana dráhy je vybraná více než jednou</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet comes back to the line</source>
+        <translation>hrana plechu se vrací k čáře</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet has no name</source>
+        <translation>hrana plechu nemá název</translation>
+    </message>
+    <message>
         <source>an edge or a face</source>
         <translation>hrana nebo stěna</translation>
     </message>
@@ -47126,6 +48052,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an electronics board: not translated</source>
         <translation>desku plošných spojů nelze převést</translation>
+    </message>
+    <message>
+        <source>an element is inverted or flat; try another element size</source>
+        <translation>prvek je převrácený nebo plochý; zkuste jinou velikost prvků</translation>
+    </message>
+    <message>
+        <source>an element is squashed flat where the body is crushed: make the elements larger there, or give the material the strain it breaks at</source>
+        <translation>prvek se zploští tam, kde se těleso drtí: zvětšete tam prvky nebo zadejte materiálu deformaci, při které praskne</translation>
+    </message>
+    <message>
+        <source>an element is turned inside out where the body is crushed: make the elements smaller there, or give the material the strain it breaks at</source>
+        <translation>prvek se převrátí naruby tam, kde se těleso drtí: zmenšete tam prvky nebo zadejte materiálu deformaci, při které praskne</translation>
     </message>
     <message>
         <source>an element names a body the file does not list</source>
@@ -47648,6 +48586,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Odkaz na obrázek %1 už existuje</translation>
     </message>
     <message>
+        <source>an impact keeps 1 to %1 moments</source>
+        <translation>náraz uchovává 1 až %1 okamžiků</translation>
+    </message>
+    <message>
+        <source>an impact of other bodies</source>
+        <translation>náraz jiných těles</translation>
+    </message>
+    <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
         <translation>import nahradil toto těleso tělesem uloženým v souboru a adaptér oblastí plechu nedokázal znovu odvodit jeho materiál</translation>
     </message>
@@ -47824,6 +48770,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>výskyt</translation>
     </message>
     <message>
+        <source>an occurrence had the same number as an earlier one of its component and has been given the next free number</source>
+        <translation>výskyt měl stejné číslo jako dřívější výskyt téže komponenty a dostal další volné číslo</translation>
+    </message>
+    <message>
         <source>an occurrence id like &quot;O3&quot;</source>
         <translation>identifikátor výskytu, například „O3“</translation>
     </message>
@@ -47834,6 +48784,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an occurrence moves only by a rotation and a translation</source>
         <translation>výskyt lze přesunout pouze otočením a posunutím</translation>
+    </message>
+    <message>
+        <source>an occurrence of %1 is not placed by a move and a turn alone: left out</source>
+        <translation>výskyt %1 není umístěn pouze posunutím a otočením: vynechán</translation>
     </message>
     <message>
         <source>an occurrence placed where the file saved it: its moves typed as expressions are not kept</source>
@@ -49886,6 +50840,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>break_constraints: `command` je změna, na kterou se ptáte, nikoli další break_constraints</translation>
     </message>
     <message>
+        <source>breaks at its material&apos;s elongation at break: %1</source>
+        <translation>praskne při tažnosti svého materiálu: %1</translation>
+    </message>
+    <message>
         <source>brep reference</source>
         <translation>odkaz B-rep</translation>
     </message>
@@ -50148,6 +51106,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>c&lt;number&gt;:p&lt;number&gt;:before or after</source>
         <translation>c&lt;number&gt;:p&lt;number&gt;:before nebo after</translation>
+    </message>
+    <message>
+        <source>calculated as elastic, however high the stress: %1. The material gives no stress–strain curve; the results show where its strength was passed</source>
+        <translation>počítáno jako elastické bez ohledu na velikost napětí: %1. Materiál neudává křivku napětí–poměrné deformace; výsledky ukazují, kde byla jeho pevnost překročena</translation>
+    </message>
+    <message>
+        <source>calculated without breaking: %1. No strain at break is given</source>
+        <translation>počítáno bez praskání: %1. Deformace při přetržení není zadána</translation>
     </message>
     <message>
         <source>came in as a component</source>
@@ -50434,6 +51400,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>složku pro archiv ZIP nelze vytvořit: %1</translation>
     </message>
     <message>
+        <source>cannot meet</source>
+        <translation>nemůže se setkat s</translation>
+    </message>
+    <message>
         <source>cannot mesh a body of the spindle design: %1</source>
         <translation>pro těleso modelu vřetena nelze vytvořit síť: %1</translation>
     </message>
@@ -50464,10 +51434,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>cannot read %1: it is no file</source>
         <translation>%1 nelze načíst, protože nejde o soubor</translation>
-    </message>
-    <message>
-        <source>cannot read a B-rep file</source>
-        <translation>soubor B-rep nelze načíst</translation>
     </message>
     <message>
         <source>cannot read a file of your library</source>
@@ -50594,10 +51560,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Nelze zapsat %1: %2</translation>
     </message>
     <message>
-        <source>cannot write a B-rep file</source>
-        <translation>soubor B-rep nelze zapsat</translation>
-    </message>
-    <message>
         <source>cannot write a file of the course</source>
         <translation>soubor kurzu nelze zapsat</translation>
     </message>
@@ -50624,10 +51586,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>cannot write the course&apos;s record</source>
         <translation>Nelze zapsat záznam kurzu</translation>
-    </message>
-    <message>
-        <source>cannot write the design&apos;s B-rep data</source>
-        <translation>Nelze zapsat data B-rep návrhu</translation>
     </message>
     <message>
         <source>cannot write the design&apos;s copy</source>
@@ -51420,8 +52378,8 @@ ament_package()
         <translation>kontakt %1 se rozevírá a klouže: model s nosníky nebo skořepinami přijímá pouze spojené kontakty</translation>
     </message>
     <message>
-        <source>contact %1: a contact that opens and slides belongs to a static or thermal stress study; make it bonded or suppress it</source>
-        <translation>kontakt %1: kontakt, který se rozevírá a klouže, patří do statické studie nebo studie teplotního napětí. Nastavte ho jako spojený, nebo ho potlačte</translation>
+        <source>contact %1: a contact that opens and slides belongs to a static, thermal stress, nonlinear or drop study; make it bonded or suppress it</source>
+        <translation>kontakt %1: kontakt, který se rozevírá a klouže, patří do statické, teplotně napěťové, nelineární nebo pádové studie; změňte ho na spojený nebo jej potlačte</translation>
     </message>
     <message>
         <source>contact %1: a side selects nothing in the mesh</source>
@@ -51578,10 +52536,6 @@ ament_package()
     <message>
         <source>copy projection: %1 is not the name of a face</source>
         <translation>kopírovat průmět: %1 není název stěny</translation>
-    </message>
-    <message>
-        <source>copy: %1 lost its parameter</source>
-        <translation>kopírování: %1 ztratil svůj parametr</translation>
     </message>
     <message>
         <source>copying a publication needs a MitCad Cloud account</source>
@@ -53544,6 +54498,14 @@ ament_package()
         <translation>při každém vyzkoušeném počtu obvodů stěny je výtisk těžší, než dovoluje limit, i s nejnižší hustotou výplně: zkuste méně obvodů stěny nebo vyšší cílovou výplň</translation>
     </message>
     <message>
+        <source>exact body: a face names an edge that is not there</source>
+        <translation>přesné těleso: stěna uvádí hranu, která neexistuje</translation>
+    </message>
+    <message>
+        <source>exact body: too many pieces</source>
+        <translation>přesné těleso: příliš mnoho částí</translation>
+    </message>
+    <message>
         <source>exact_spl_sur without a B-spline</source>
         <translation>exact_spl_sur bez B-spline</translation>
     </message>
@@ -53622,14 +54584,6 @@ ament_package()
     <message>
         <source>explode text: %1</source>
         <translation>Rozložit text: %1</translation>
-    </message>
-    <message>
-        <source>explode text: %1 lost its parameter</source>
-        <translation>rozložení textu: %1 ztratil svůj parametr</translation>
-    </message>
-    <message>
-        <source>explode text: a definition has no JSON form</source>
-        <translation>Rozložit text: definice nemá podobu ve formátu JSON</translation>
     </message>
     <message>
         <source>explode_views[%1] (%2): there is no component %3</source>
@@ -54724,14 +55678,6 @@ ament_package()
         <translation>form: komponenta knihovny ještě není vložena. Parametry component, occurrence, parameters a config slouží pro vloženou komponentu</translation>
     </message>
     <message>
-        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own values are set with configure</source>
-        <translation>form: parameters a config se zkoušejí na vložené komponentě (component). Vlastní hodnoty modelu se nastavují příkazem configure</translation>
-    </message>
-    <message>
-        <source>form: values are tried on a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
-        <translation>form: values se zkoušejí na komponentě knihovny (library). Pro vloženou komponentu použijte parameters</translation>
-    </message>
-    <message>
         <source>form_limit takes either a Form&apos;s uid or a cage</source>
         <translation>form_limit přijímá buď uid tvaru, nebo řídicí klec</translation>
     </message>
@@ -54772,6 +55718,14 @@ ament_package()
         <translation>podpora bez tření %1 přijímá pouze stěny</translation>
     </message>
     <message>
+        <source>give %1 or the text of an airfoil file, not both</source>
+        <translation>zadejte buď %1, nebo text souboru profilu křídla</translation>
+    </message>
+    <message>
+        <source>give a designation or the family of an airfoil file, not both</source>
+        <translation>zadejte buď označení, nebo rodinu souboru profilu křídla</translation>
+    </message>
+    <message>
         <source>give either the kept result or the step of the range whose values are used</source>
         <translation>zadejte buď uchovaný výsledek, nebo krok rozsahu, jehož hodnoty se použijí</translation>
     </message>
@@ -54788,8 +55742,20 @@ ament_package()
         <translation>zadejte cíl nebo paprsek, ne obojí</translation>
     </message>
     <message>
+        <source>give the airfoil&apos;s designation (NACA 2412), its profile or the text of its file</source>
+        <translation>zadejte označení profilu křídla (NACA 2412), jeho profil nebo text jeho souboru</translation>
+    </message>
+    <message>
         <source>give the distance from one mount to the next</source>
         <translation>zadejte vzdálenost od jedné montáže k další</translation>
+    </message>
+    <message>
+        <source>give the profile that the airfoil file replaces, or the file&apos;s text</source>
+        <translation>zadejte profil, který soubor profilu křídla nahrazuje, nebo text souboru</translation>
+    </message>
+    <message>
+        <source>give the profile, its family, a designation or the text of an airfoil file</source>
+        <translation>zadejte profil, jeho rodinu, označení nebo text souboru profilu křídla</translation>
     </message>
     <message>
         <source>give the temperature to reach</source>
@@ -54834,6 +55800,10 @@ ament_package()
     <message>
         <source>how an assembly comes in is chosen only for a STEP or IGES file</source>
         <translation>způsob, jakým sestava přichází, se volí jen pro soubor STEP nebo IGES</translation>
+    </message>
+    <message>
+        <source>import_par needs a &quot;path&quot;</source>
+        <translation>import_par potřebuje &quot;path&quot;</translation>
     </message>
     <message>
         <source>infill density</source>
@@ -54934,6 +55904,22 @@ ament_package()
     <message>
         <source>it has no two faces %1 mm apart</source>
         <translation>nemá dvě stěny vzdálené %1 mm</translation>
+    </message>
+    <message>
+        <source>it holds a component&apos;s bodies, not an assembly</source>
+        <translation>obsahuje tělesa komponenty, nikoli sestavu</translation>
+    </message>
+    <message>
+        <source>it holds an assembly, not a component&apos;s bodies</source>
+        <translation>obsahuje sestavu, nikoli tělesa komponenty</translation>
+    </message>
+    <message>
+        <source>it holds another kind of document, which this import does not read</source>
+        <translation>obsahuje jiný druh dokumentu, který tento import nečte</translation>
+    </message>
+    <message>
+        <source>it is another kind of file with the same name ending, which this import does not read</source>
+        <translation>je to jiný druh souboru se stejnou příponou, který tento import nečte</translation>
     </message>
     <message>
         <source>it is empty</source>
@@ -55080,6 +56066,10 @@ ament_package()
         <translation>jeho osa potřebuje konečný bod a směr</translation>
     </message>
     <message>
+        <source>its bodies could not be added: %1</source>
+        <translation>tělesa souboru se nepodařilo přidat: %1</translation>
+    </message>
+    <message>
         <source>its body is in the study in more than one placement; pick it in the placement meant</source>
         <translation>jeho těleso je ve studii ve více než jednom umístění. Vyberte ho v zamýšleném umístění</translation>
     </message>
@@ -55214,6 +56204,10 @@ ament_package()
     <message>
         <source>its mass must be positive</source>
         <translation>jeho hmotnost musí být kladná</translation>
+    </message>
+    <message>
+        <source>its material %1 is not one of MitCad&apos;s: the bodies came in without a material</source>
+        <translation>materiál %1 nepatří mezi materiály programu MitCad: tělesa byla převzata bez materiálu</translation>
     </message>
     <message>
         <source>its material has no id</source>
@@ -55475,20 +56469,6 @@ let ac = keep * ac0 - shift * (uu * du - ww * dw);
 let trace = drho - 1.5 * (rho * (uu * du + vv * dv + ww * dw));
 let third = 1.0 / 3.0; let ninth = 1.0 / 9.0;
 let a = third * (trace + ab + ac); let b = a - ab; let c = a - ac;
-</translation>
-    </message>
-    <message>
-        <source>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
-</source>
-        <translation>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
 </translation>
     </message>
     <message>
@@ -55886,6 +56866,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nezbývá žádný vnitřek</translation>
     </message>
     <message>
+        <source>no longer following their values: %1</source>
+        <translation>už se neřídí svými hodnotami: %1</translation>
+    </message>
+    <message>
         <source>no names</source>
         <translation>žádné názvy</translation>
     </message>
@@ -55908,6 +56892,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no slot nut of the profile&apos;s system in %1 is in the component libraries on this computer: the hole %2 gets no slot nut; name the profile&apos;s slot nut</source>
         <translation>v %1 není v knihovnách komponent v tomto počítači žádná drážková matice systému profilu: otvor %2 nedostane drážkovou matici; zadejte drážkovou matici profilu</translation>
+    </message>
+    <message>
+        <source>no smooth curve follows the points of the airfoil file%1. Look for a mistyped coordinate, or smooth the points</source>
+        <translation>body souboru profilu křídla neprochází žádná hladká křivka%1. Vyhledejte chybně zapsanou souřadnici nebo body vyhlaďte</translation>
     </message>
     <message>
         <source>no spruce set: a light softwood</source>
@@ -55978,8 +56966,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>není zadáno</translation>
     </message>
     <message>
+        <source>not the changes of a partition</source>
+        <translation>nejde o změny oddílu</translation>
+    </message>
+    <message>
         <source>not told by the blades</source>
         <translation>z lopatek to není poznat</translation>
+    </message>
+    <message>
+        <source>nothing to convert: none of the selected entities is projected geometry, an offset&apos;s curve or an airfoil</source>
+        <translation>není co převést: žádná z vybraných entit není promítnutá geometrie, odsazená křivka ani profil křídla</translation>
     </message>
     <message>
         <source>obstacle %1 cannot be placed where its component is: %2</source>
@@ -55998,8 +56994,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>v rovině náčrtu, na jehož profil je nakreslen</translation>
     </message>
     <message>
+        <source>one end of the wing has a sharp trailing edge and the other does not: choose a sharp or a custom trailing edge for the wing</source>
+        <translation>jeden konec křídla má ostrou odtokovou hranu a druhý ne: zvolte pro křídlo ostrou odtokovou hranu nebo hranu s vlastní tloušťkou</translation>
+    </message>
+    <message>
         <source>only 3MF files take the occurrences sent whole</source>
         <translation>jen soubory 3MF přijímají výskyty poslané celé</translation>
+    </message>
+    <message>
+        <source>only a 6-series airfoil, such as 63-212, has a uniform load a=</source>
+        <translation>rovnoměrné zatížení a= má jen profil křídla řady 6, například 63-212</translation>
     </message>
     <message>
         <source>only a displacement support has directions to give in a coordinate system</source>
@@ -56040,10 +57044,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a thermal or thermal stress study solves heat</source>
         <translation>teplo počítá pouze tepelná studie nebo studie teplotního napětí</translation>
-    </message>
-    <message>
-        <source>only a thermal study&apos;s temperatures and heat flux have times to show</source>
-        <translation>časy k zobrazení mají pouze teploty a tepelný tok tepelné studie</translation>
     </message>
     <message>
         <source>only an airflow study has a moment to show</source>
@@ -56104,6 +57104,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>own presets must be a list</source>
         <translation>vlastní předvolby musí být seznam</translation>
+    </message>
+    <message>
+        <source>p%1 belongs to airfoil %2</source>
+        <translation>p%1 patří k profilu křídla %2</translation>
     </message>
     <message>
         <source>pick the liquid&apos;s surface, a flat face or a plane, or give its height</source>
@@ -56172,6 +57176,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rigid body mode</source>
         <translation>pohyb tuhého tělesa</translation>
+    </message>
+    <message>
+        <source>root profile: %1</source>
+        <translation>kořenový profil: %1</translation>
     </message>
     <message>
         <source>rotate about %1</source>
@@ -56250,6 +57258,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nejmenší dihedrální úhel</translation>
     </message>
     <message>
+        <source>solids of given faces</source>
+        <translation>tělesa z daných stěn</translation>
+    </message>
+    <message>
         <source>solve it first</source>
         <translation>nejprve ji vypočítejte</translation>
     </message>
@@ -56260,6 +57272,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>some curves of the projected sketch match no curve of the new sketch for sure: they are taken out; project them on their own where they are needed</source>
         <translation>některé křivky promítnutého náčrtu se s jistotou neshodují s žádnou křivkou nového náčrtu: odeberou se; promítněte je samostatně tam, kde je potřeba</translation>
+    </message>
+    <message>
+        <source>some of its bodies were not read: %1</source>
+        <translation>některá tělesa nebyla načtena: %1</translation>
     </message>
     <message>
         <source>specific heat not given for %1</source>
@@ -56288,6 +57304,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>stopped at the time limit</source>
         <translation>zastaveno na časovém limitu</translation>
+    </message>
+    <message>
+        <source>sub-assemblies nest too deep: its components are left out</source>
+        <translation>podsestavy jsou vnořeny příliš hluboko: jejich komponenty se vynechávají</translation>
     </message>
     <message>
         <source>support %1 holds a direction that is not a number</source>
@@ -56394,6 +57414,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>2D rýsování jeho výkresů nelze načíst%1</translation>
     </message>
     <message>
+        <source>the 3D sketch has no result to freeze</source>
+        <translation>3D náčrt nemá žádný výsledek k zmrazení</translation>
+    </message>
+    <message>
+        <source>the 6-series airfoils are the families 63, 64, 65 and 66, such as 63-212</source>
+        <translation>profily křídla řady 6 tvoří rodiny 63, 64, 65 a 66, například 63-212</translation>
+    </message>
+    <message>
+        <source>the 6A-series airfoils are the families 63A, 64A and 65A, such as 63A409</source>
+        <translation>profily křídla řady 6A tvoří rodiny 63A, 64A a 65A, například 63A409</translation>
+    </message>
+    <message>
         <source>the GPU stopped while solving: turn off the GPU for simulation in Preferences to solve on the CPU</source>
         <translation>GPU se během výpočtu zastavilo: chcete-li počítat na CPU, vypněte GPU pro simulaci v Nastavení</translation>
     </message>
@@ -56478,6 +57510,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>proudění vzduchu potřebuje %1 MiB paměti a použít lze %2 MiB: zvolte menší detail</translation>
     </message>
     <message>
+        <source>the airfoil</source>
+        <translation>profil křídla</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold</source>
+        <translation>profil křídla nelze zachovat</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with fixed geometry</source>
+        <translation>profil křídla nelze zachovat s pevnou geometrií</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with other constraints of the sketch (in conflict: %1)</source>
+        <translation>profil křídla nelze zachovat současně s jinými vazbami náčrtu (v konfliktu: %1)</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with projected geometry</source>
+        <translation>profil křídla nelze zachovat s promítnutou geometrií</translation>
+    </message>
+    <message>
+        <source>the airfoil file has more than %1 points: leave some out</source>
+        <translation>soubor profilu křídla má více než %1 bodů: některé vynechte</translation>
+    </message>
+    <message>
+        <source>the airfoil is no longer in the sketch</source>
+        <translation>profil křídla už v náčrtu není</translation>
+    </message>
+    <message>
+        <source>the airfoil is ordinary sketch geometry now and no longer follows its values</source>
+        <translation>profil křídla je nyní běžná geometrie náčrtu a už se neřídí svými hodnotami</translation>
+    </message>
+    <message>
+        <source>the airfoil section bends too sharply to be drawn within its tolerance: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>průřez profilu křídla se ohýbá příliš ostře, než aby ho šlo nakreslit v jeho toleranci: zmenšete prohnutí či tloušťku, nebo posuňte největší prohnutí dál od hran</translation>
+    </message>
+    <message>
+        <source>the airfoil section crosses itself: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>průřez profilu křídla kříží sám sebe: zmenšete prohnutí či tloušťku, nebo posuňte největší prohnutí dál od hran</translation>
+    </message>
+    <message>
+        <source>the airfoil would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
+        <translation>profil křídla by přeurčil náčrt: neodebírá žádný stupeň volnosti, protože ostatní vazby už určují vše, co omezuje</translation>
+    </message>
+    <message>
         <source>the ambient temperature of %1 must not be below absolute zero</source>
         <translation>teplota okolí položky %1 nesmí být pod absolutní nulou</translation>
     </message>
@@ -56520,6 +57596,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the arcs follow each other in the contour&apos;s chain: each arc lies between two lines</source>
         <translation>oblouky v řetězci obrysu následují přímo za sebou: každý oblouk leží mezi dvěma čarami</translation>
+    </message>
+    <message>
+        <source>the assembly contains itself: left out inside itself</source>
+        <translation>sestava obsahuje sama sebe: uvnitř sebe byla vynechána</translation>
+    </message>
+    <message>
+        <source>the assembly holds no components: nothing to import</source>
+        <translation>sestava neobsahuje žádné komponenty: není co importovat</translation>
+    </message>
+    <message>
+        <source>the assembly&apos;s own features, which change its components&apos; shapes, were not brought in: the components came in as their own files have them</source>
+        <translation>vlastní operace sestavy, které mění tvary jejích komponent, se neimportovaly: komponenty byly převzaty tak, jak jsou ve vlastních souborech</translation>
     </message>
     <message>
         <source>the axes of support %1 are not orthonormal</source>
@@ -56646,6 +57734,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tělesa nejsou %1 mm od osy uzavřená</translation>
     </message>
     <message>
+        <source>the bodies are of modeler version %1, which this import does not read</source>
+        <translation>tělesa jsou z modeláře verze %1, kterou tento import nečte</translation>
+    </message>
+    <message>
         <source>the bodies have no size</source>
         <translation>tělesa nemají velikost</translation>
     </message>
@@ -56666,12 +57758,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>opsaný kvádr tělesa je %1 mm od kvádru referenční sítě: není to stejné těleso, nebo není na stejném místě</translation>
     </message>
     <message>
+        <source>the boundary of a side does not close</source>
+        <translation>hranice jedné strany se neuzavírá</translation>
+    </message>
+    <message>
         <source>the build direction must not be zero</source>
         <translation>směr tisku nesmí být nulový</translation>
     </message>
     <message>
         <source>the build has only modifier volumes</source>
         <translation>sestava tisku obsahuje pouze modifikační objemy</translation>
+    </message>
+    <message>
+        <source>the camber of an airfoil must be from 0 % to 50 % of the chord: write 2 % or 0.02 for two percent</source>
+        <translation>prohnutí profilu křídla musí být od 0 % do 50 % tětivy: pro dvě procenta zadejte 2 % nebo 0.02</translation>
+    </message>
+    <message>
+        <source>the camber position of a cambered airfoil must be from 1 % to 99 % of the chord: write 40 % or 0.4 for forty percent</source>
+        <translation>poloha prohnutí prohnutého profilu křídla musí být od 1 % do 99 % tětivy: pro čtyřicet procent zadejte 40 % nebo 0.4</translation>
+    </message>
+    <message>
+        <source>the camber position of a five-digit airfoil must be from 5 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>poloha prohnutí pětimístného profilu křídla musí být od 5 % do 25 % tětivy: pro patnáct procent zadejte 15 % nebo 0.15</translation>
+    </message>
+    <message>
+        <source>the camber position of a reflexed five-digit airfoil must be from 10 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>poloha prohnutí samostabilního pětimístného profilu křídla musí být od 10 % do 25 % tětivy: pro patnáct procent zadejte 15 % nebo 0.15</translation>
+    </message>
+    <message>
+        <source>the camber position of an airfoil must be a finite number</source>
+        <translation>poloha prohnutí profilu křídla musí být konečné číslo</translation>
     </message>
     <message>
         <source>the casing does not fit around the impeller</source>
@@ -56698,6 +57814,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>těžiště musí být konečný bod</translation>
     </message>
     <message>
+        <source>the changes do not begin with the current mark</source>
+        <translation>změny nezačínají aktuální značkou</translation>
+    </message>
+    <message>
+        <source>the changes do not begin with their marks</source>
+        <translation>změny nezačínají svými značkami</translation>
+    </message>
+    <message>
         <source>the channels leave the impeller %1° out of the plane of rotation; the calculation holds for radial impellers</source>
         <translation>kanály opouštějí oběžné kolo %1° mimo rovinu otáčení. Výpočet platí pro radiální oběžná kola</translation>
     </message>
@@ -56708,6 +57832,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the check that no mode was missed met an exact natural frequency: ask for another number of modes</source>
         <translation>kontrola, zda nechybí žádný vlastní tvar, narazila přesně na vlastní frekvenci: zadejte jiný počet vlastních tvarů</translation>
+    </message>
+    <message>
+        <source>the chord is not a construction line</source>
+        <translation>tětiva není konstrukční čára</translation>
+    </message>
+    <message>
+        <source>the chord length of an airfoil must be greater than zero</source>
+        <translation>délka tětivy profilu křídla musí být větší než nula</translation>
     </message>
     <message>
         <source>the coefficient of thermal expansion of %1 is not a number</source>
@@ -56738,6 +57870,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivky obrysu na sebe v %1 nenavazují koncovými body</translation>
     </message>
     <message>
+        <source>the control points inside an airfoil&apos;s curves come and go with its shape: use the curves, their ends, the chord, the pivot or the quarter chord</source>
+        <translation>řídicí body uvnitř křivek profilu křídla se podle jeho tvaru objevují a mizí: použijte křivky, jejich konce, tětivu, střed otáčení nebo čtvrtinu tětivy</translation>
+    </message>
+    <message>
         <source>the controls&apos; times must grow from 0 on</source>
         <translation>časy řízení musí růst od 0</translation>
     </message>
@@ -56762,8 +57898,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tolerance konvergence musí být mezi 0 a 100 %</translation>
     </message>
     <message>
+        <source>the coordinates of the airfoil file have fewer than %1 decimals, too few for its shape</source>
+        <translation>souřadnice v souboru profilu křídla mají méně než %1 desetinných míst, což je pro jeho tvar málo</translation>
+    </message>
+    <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>kopie operace, která vytváří nové těleso, neobsahují žádný materiál, z něhož by se tělesa vytvořila</translation>
+    </message>
+    <message>
+        <source>the crease has a curve that is no line or arc</source>
+        <translation>rýha obsahuje křivku, která není úsečka ani oblouk</translation>
     </message>
     <message>
         <source>the curve on a face links %1, which none of its ends meets</source>
@@ -56776,6 +57920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
         <translation>%1 křivky na ploše je volný: nepřijímá křivku, konec, bod ani obrácení</translation>
+    </message>
+    <message>
+        <source>the curve or point belongs to an airfoil, which follows its values: edit the airfoil, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>křivka nebo bod patří k profilu křídla, který se řídí svými hodnotami: upravte profil křídla nebo jej nejprve převeďte na běžnou geometrii (Převést na nepropojenou geometrii náčrtu)</translation>
     </message>
     <message>
         <source>the curve the %1 meets has no pieces</source>
@@ -56848,6 +57996,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the density and the specific heat of %1 must be positive</source>
         <translation>hustota a měrná tepelná kapacita materiálu %1 musí být kladné</translation>
+    </message>
+    <message>
+        <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
+        <translation>návrhový součinitel vztlaku profilu křídla musí být od 0 do 2, například 0.3</translation>
     </message>
     <message>
         <source>the design space has no body</source>
@@ -56934,6 +58086,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pohyb stěn se nepodařilo načíst</translation>
     </message>
     <message>
+        <source>the feature history was not brought in: the bodies came in as they were last saved</source>
+        <translation>historie operací se neimportovala: tělesa byla převzata tak, jak byla naposledy uložena</translation>
+    </message>
+    <message>
         <source>the file has no values</source>
         <translation>soubor neobsahuje žádné hodnoty</translation>
     </message>
@@ -56942,12 +58098,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>soubor má několik sloupců: uveďte ten, který obsahuje součinitele (%1)</translation>
     </message>
     <message>
+        <source>the file holds a family of assemblies, which this import does not read: save the member you need as an assembly of its own and import that</source>
+        <translation>soubor obsahuje rodinu sestav, kterou tento import nečte: uložte potřebného člena jako samostatnou sestavu a tu importujte</translation>
+    </message>
+    <message>
+        <source>the file is damaged or cut short</source>
+        <translation>soubor je poškozený nebo neúplný</translation>
+    </message>
+    <message>
+        <source>the file keeps the last changes to its bodies apart from them, which this import does not read: open the file in the program that made it, save it again and import it</source>
+        <translation>soubor uchovává poslední změny těles odděleně od nich, což tento import nečte: otevřete soubor v programu, ve kterém vznikl, znovu jej uložte a importujte</translation>
+    </message>
+    <message>
         <source>the filter radius must be positive</source>
         <translation>poloměr filtru musí být kladný</translation>
     </message>
     <message>
         <source>the first and the last value of %1 must be two different numbers</source>
         <translation>první a poslední hodnota parametru %1 musí být dvě různá čísla</translation>
+    </message>
+    <message>
+        <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
+        <translation>první číslice pětimístného kódu NACA je návrhový vztlak a nesmí být 0: symetrický profil křídla má čtyřmístný kód, například 0012</translation>
+    </message>
+    <message>
+        <source>the first two digits of a four-digit NACA code are the camber and its place: both zero for a symmetric airfoil (0012) or neither (2412)</source>
+        <translation>první dvě číslice čtyřmístného kódu NACA jsou prohnutí a jeho místo: u symetrického profilu křídla jsou nulové obě (0012), jinak žádná (2412)</translation>
+    </message>
+    <message>
+        <source>the flat pattern was not brought in: the sheet metal came in as it is folded</source>
+        <translation>rozvinutí se neimportovalo: plech byl převzat v ohnutém stavu</translation>
+    </message>
+    <message>
+        <source>the flat sheet&apos;s faces could not be divided at its crease: %1</source>
+        <translation>stěny rovinného plechu se nepodařilo rozdělit v místě rýhy: %1</translation>
     </message>
     <message>
         <source>the flight speed must not be negative</source>
@@ -56980,6 +58164,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the fluid&apos;s density and viscosity must be positive</source>
         <translation>hustota a viskozita tekutiny musí být kladné</translation>
+    </message>
+    <message>
+        <source>the folded sheet&apos;s faces do not close (closed %1, an edge %2 mm off)</source>
+        <translation>stěny přehnutého plechu se neuzavírají (uzavřeno %1, hrana je mimo o %2 mm)</translation>
     </message>
     <message>
         <source>the forces or the start of a voxel solve do not match its grid</source>
@@ -57024,6 +58212,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the grid would have %1 voxels, more than %2: take larger voxels</source>
         <translation>mřížka by měla %1 voxelů, více než %2: použijte větší voxely</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s root gap must be at most %1 mm, got %2</source>
+        <translation>kořenová mezera drážky smí být nejvýše %1 mm, zadáno %2</translation>
     </message>
     <message>
         <source>the ground lies along X and Y: give the wind a direction along it</source>
@@ -57078,6 +58270,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>importu došla paměť (%1 při posledním měření)</translation>
     </message>
     <message>
+        <source>the incidence, pivot and place of an airfoil must be finite numbers</source>
+        <translation>úhel nastavení, střed otáčení a poloha profilu křídla musí být konečná čísla</translation>
+    </message>
+    <message>
         <source>the infill density must be from 0 to 100 %</source>
         <translation>hustota výplně musí být od 0 do 100 %</translation>
     </message>
@@ -57104,6 +58300,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the iterative solver did not converge in %1 iterations (relative residual %2)</source>
         <translation>iterační řešič nekonvergoval po %1 iteracích (relativní reziduum %2)</translation>
+    </message>
+    <message>
+        <source>the joint&apos;s strip has material on both sides</source>
+        <translation>pás zóny ohybu má materiál na obou stranách</translation>
     </message>
     <message>
         <source>the keep-out profiles cover the whole field</source>
@@ -57134,8 +58334,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>největší posunutí %1 mm se od referenčních %3 mm liší o %2 % (povoleno 1 %)</translation>
     </message>
     <message>
+        <source>the last digit of a modified four-digit NACA code is the place of the greatest thickness, from 2 for 20 % to 6 for 60 % of the chord</source>
+        <translation>poslední číslice upraveného čtyřmístného kódu NACA je místo největší tloušťky, od 2 pro 20 % do 6 pro 60 % tětivy</translation>
+    </message>
+    <message>
+        <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>poslední dvě číslice pětimístného kódu NACA jsou tloušťka v procentech a nesmí být 00</translation>
+    </message>
+    <message>
+        <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>poslední dvě číslice čtyřmístného kódu NACA jsou tloušťka v procentech a nesmí být 00</translation>
+    </message>
+    <message>
         <source>the layer height must be positive</source>
         <translation>výška vrstvy musí být kladná</translation>
+    </message>
+    <message>
+        <source>the leading edge index 9 of a modified four-digit NACA code means three times the usual radius or more, not one shape: enter the profile by its values with an index up to 10, or use an index from 1 to 8</source>
+        <translation>index náběžné hrany 9 v upraveném čtyřmístném kódu NACA znamená alespoň trojnásobek obvyklého poloměru, ne jeden určitý tvar: zadejte profil jeho hodnotami s indexem do 10 nebo použijte index od 1 do 8</translation>
+    </message>
+    <message>
+        <source>the leading edge index of an airfoil must be from 0.1 to 10: 6 is the leading edge of a four-digit airfoil, less is sharper</source>
+        <translation>index náběžné hrany profilu křídla musí být od 0.1 do 10: 6 je náběžná hrana čtyřmístného profilu křídla, menší hodnota je ostřejší</translation>
+    </message>
+    <message>
+        <source>the leading edge of the airfoil file is sharp: a section needs a round one</source>
+        <translation>náběžná hrana v souboru profilu křídla je ostrá: průřez potřebuje zaoblenou</translation>
     </message>
     <message>
         <source>the leakage and the head did not settle on common values</source>
@@ -57204,6 +58428,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the liquid&apos;s viscosity must be positive</source>
         <translation>viskozita kapaliny musí být kladná</translation>
+    </message>
+    <message>
+        <source>the list of the assembly&apos;s components cannot be read</source>
+        <translation>seznam komponent sestavy nelze přečíst</translation>
     </message>
     <message>
         <source>the load</source>
@@ -57366,6 +58594,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>minimální součinitel bezpečnosti musí být kladný</translation>
     </message>
     <message>
+        <source>the missing file is a component, but the chosen file is not one</source>
+        <translation>chybějící soubor je komponenta, ale zvolený soubor ne</translation>
+    </message>
+    <message>
         <source>the model does not fit in the GPU&apos;s memory</source>
         <translation>model se nevejde do paměti GPU</translation>
     </message>
@@ -57454,6 +58686,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>optimalizace potřebuje nejméně jednu iteraci</translation>
     </message>
     <message>
+        <source>the option %1 is a text, not a length</source>
+        <translation>volba %1 je text, ne délka</translation>
+    </message>
+    <message>
         <source>the out-of-balance forces did not fall below the tolerance in %1 iterations</source>
         <translation>nevyvážené síly neklesly pod toleranci po %1 iteracích</translation>
     </message>
@@ -57494,8 +58730,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>čep nic nedrží</translation>
     </message>
     <message>
+        <source>the place of the greatest thickness must be from 20 % to 60 % of the chord: write 30 % or 0.3 for thirty percent</source>
+        <translation>místo největší tloušťky musí být od 20 % do 60 % tětivy: pro třicet procent zadejte 30 % nebo 0.3</translation>
+    </message>
+    <message>
         <source>the plastic materials are of %1 bodies, the analysis has %2</source>
         <translation>plastické materiály jsou zadány pro %1 těles, analýza jich má %2</translation>
+    </message>
+    <message>
+        <source>the point belongs to an airfoil: delete one of its curves to delete the airfoil</source>
+        <translation>bod patří k profilu křídla: profil křídla smažete smazáním jedné z jeho křivek</translation>
     </message>
     <message>
         <source>the point picked on the cut of the round face lies on no piece of it</source>
@@ -57660,6 +58904,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the reference mesh&apos;s tet %1 names no node</source>
         <translation>čtyřstěn %1 referenční sítě neuvádí žádný uzel</translation>
+    </message>
+    <message>
+        <source>the relationships between the assembly&apos;s components were not brought in: the components came in where the file has them</source>
+        <translation>vztahy mezi komponentami sestavy se neimportovaly: komponenty jsou tam, kde je má soubor</translation>
     </message>
     <message>
         <source>the reliability is 50, 90, 95, 99, 99.9 or 99.99 %</source>
@@ -71534,6 +72782,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
 </translation>
     </message>
     <message>
+        <source> (on the opposite face, parallel kerfs need the other hand)</source>
+        <translation> (na protější stěně potřebují rovnoběžné zářezy opačný smysl vinutí)</translation>
+    </message>
+    <message>
         <source> and %1 more places</source>
         <translation> a na %1 dalších místech</translation>
     </message>
@@ -71560,6 +72812,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>&quot;instructions&quot; must be text</source>
         <translation>&quot;instructions&quot; musí být text</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is a material&apos;s place and id</source>
+        <translation>„material“ je umístění a ID materiálu</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is for an empty design, not with &quot;text&quot;</source>
+        <translation>„material“ patří k prázdnému modelu. Nelze jej použít společně s „text“</translation>
+    </message>
+    <message>
+        <source>&quot;next_component&quot; must be a number from 1</source>
+        <translation>„next_component“ musí být číslo od 1</translation>
     </message>
     <message>
         <source>&quot;rotate.axis&quot; is not a reference: %1</source>
@@ -71598,6 +72862,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 (%2) není náčrt</translation>
     </message>
     <message>
+        <source>%1 (%2) is not a Flatten Board feature</source>
+        <translation>%1 (%2) není operace Narovnat desku</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not a Kerf Cuts feature</source>
+        <translation>%1 (%2) není operace Zářezy pro ohyb</translation>
+    </message>
+    <message>
         <source>%1 (and %2 more edges)</source>
         <translation>%1 (a další hrany: %2)</translation>
     </message>
@@ -71634,6 +72906,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 (drží %2: %3; chybí: %4)</translation>
     </message>
     <message>
+        <source>%1 Pa at %2</source>
+        <translation>%1 Pa při %2</translation>
+    </message>
+    <message>
+        <source>%1 and %2 lie on either side of a bend %3 made: bend them with a Bend Board each</source>
+        <translation>%1 a %2 leží na opačných stranách ohybu, který vytvořila operace %3: ohněte každé vlastní operací Ohnout desku</translation>
+    </message>
+    <message>
         <source>%1 binary STL</source>
         <translation>%1 binární STL</translation>
     </message>
@@ -71650,12 +72930,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 nedokáže zastavit program pro ruční výměnu nástroje: zpracujte operace každého nástroje jako samostatný program.</translation>
     </message>
     <message>
+        <source>%1 constraints or dimensions on tangent handles of the cut spline were removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>Počet odebraných vazeb nebo kót na tečných úchytech rozdělené spline: %1. Její části jsou spline přes řídicí body, které tečné úchyty nemají</translation>
+    </message>
+    <message>
         <source>%1 could not be read: %2</source>
         <translation>Nepodařilo se načíst %1: %2</translation>
     </message>
     <message>
         <source>%1 could not be saved: %2</source>
         <translation>%1 se nepodařilo uložit: %2</translation>
+    </message>
+    <message>
+        <source>%1 cuts another body than %2: a Bend Board bends one board</source>
+        <translation>%1 řeže jiné těleso než %2: Ohnout desku ohýbá jednu desku</translation>
+    </message>
+    <message>
+        <source>%1 cuts only the wood stretched by the bend of %2: there is nothing of it on the flat board</source>
+        <translation>%1 řeže jen dřevo natažené ohybem %2: na rovné desce z toho nic není</translation>
     </message>
     <message>
         <source>%1 does not give its diameter, so By Diameter cannot choose its size: choose the size</source>
@@ -71674,6 +72966,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 závisí na změně, která je na časové ose až za profily: vyberte řez, který ji nepotřebuje</translation>
     </message>
     <message>
+        <source>%1 gives no rubber law</source>
+        <translation>%1 neuvádí zákon pro pryž</translation>
+    </message>
+    <message>
         <source>%1 goes into a hole: the mount frame picked is no hole&apos;s</source>
         <translation>%1 patří do otvoru: vybraný souřadný systém uchycení nepatří otvoru</translation>
     </message>
@@ -71690,16 +72986,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 má roh, který by toto odsazení muselo obejít; odsaďte místo toho křivku, ze které vznikla</translation>
     </message>
     <message>
+        <source>%1 has a kerf where %2 has one</source>
+        <translation>%1 má zářez tam, kde ho má %2</translation>
+    </message>
+    <message>
         <source>%1 has a size for this hole, but not with the other options chosen: change them or choose the size</source>
         <translation>%1 má velikost pro tento otvor, ne však s ostatními zvolenými možnostmi: změňte je, nebo zvolte velikost</translation>
+    </message>
+    <message>
+        <source>%1 has no %2 (%3)</source>
+        <translation>%1 nemá %2 (%3)</translation>
     </message>
     <message>
         <source>%1 has no %2: pick a vertex, a construction point or the origin</source>
         <translation>%1 nemá měření (%2): vyberte vrchol, konstrukční bod nebo počátek</translation>
     </message>
     <message>
+        <source>%1 has no cosmetic thread to model</source>
+        <translation>%1 nemá žádný kosmetický závit k modelování</translation>
+    </message>
+    <message>
         <source>%1 has no form in the turned plane</source>
         <translation>%1 nemá v otočené rovině žádný tvar</translation>
+    </message>
+    <message>
+        <source>%1 has no heat transfer coefficient for %2: none of its faces with one is on the thermal study&apos;s bodies</source>
+        <translation>%1 nemá součinitel přestupu tepla pro %2: žádná z jeho stěn s tímto součinitelem není na tělesech tepelné studie</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm bore. Its keys are for bores over %3 mm up to %4 mm: change the bore or select a Size.</source>
+        <translation>%1 nemá pero pro vývrt %2 mm. Jeho pera jsou pro vývrty nad %3 mm do %4 mm: změňte vývrt nebo vyberte Velikost.</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm shaft. Its keys are for shafts over %3 mm up to %4 mm: change the shaft or select a Size.</source>
+        <translation>%1 nemá pero pro hřídel %2 mm. Jeho pera jsou pro hřídele nad %3 mm do %4 mm: změňte hřídel nebo vyberte Velikost.</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: choose a frequency</source>
+        <translation>%1 nemá zatěžovací stavy: zvolte frekvenci</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: its results are over its frequencies</source>
+        <translation>%1 nemá zatěžovací stavy: výsledky jsou v závislosti na frekvencích</translation>
     </message>
     <message>
         <source>%1 has no mount frame %2</source>
@@ -71708,6 +73036,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 has no part numbers of this supplier</source>
         <translation>%1: žádná čísla dílů tohoto dodavatele</translation>
+    </message>
+    <message>
+        <source>%1 has no result, so it places nothing; fix it first</source>
+        <translation>%1 nemá výsledek, takže nic neumísťuje; nejprve operaci opravte</translation>
+    </message>
+    <message>
+        <source>%1 has no results: solve it first</source>
+        <translation>%1 nemá výsledky: nejprve studii vypočítejte</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest size is %3 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 nemá kroužek pro vývrt %2 mm. Nejbližší velikost je %3 mm: změňte vývrt, vyberte Velikost nebo použijte volbu Vlastní drážka pro kroužek.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest sizes are %3 mm and %4 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 nemá kroužek pro vývrt %2 mm. Nejbližší velikosti jsou %3 mm a %4 mm: změňte vývrt, vyberte Velikost nebo použijte volbu Vlastní drážka pro kroužek.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. Its rings are for shafts of %3 mm to %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 nemá kroužek pro hřídel %2 mm. Jeho kroužky jsou pro hřídele od %3 mm do %4 mm: změňte hřídel, vyberte Velikost nebo použijte volbu Vlastní drážka pro kroužek.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest size is %3 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 nemá kroužek pro hřídel %2 mm. Nejbližší velikost je %3 mm: změňte hřídel, vyberte Velikost nebo použijte volbu Vlastní drážka pro kroužek.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 nemá kroužek pro hřídel %2 mm. Nejbližší velikosti jsou %3 mm a %4 mm: změňte hřídel, vyberte Velikost nebo použijte volbu Vlastní drážka pro kroužek.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest size is %3.</source>
+        <translation>%1 nemá velikost %2. Nejbližší velikost je %3.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest sizes are %3 and %4.</source>
+        <translation>%1 nemá velikost %2. Nejbližší velikosti jsou %3 a %4.</translation>
+    </message>
+    <message>
+        <source>%1 has no stretch: only a nonlinear study with large displacements has one</source>
+        <translation>%1 nemá protažení: má je pouze nelineární studie s velkými posunutími</translation>
+    </message>
+    <message>
+        <source>%1 has none of the wood of the board %2 bent</source>
+        <translation>%1 neobsahuje žádné dřevo desky, kterou ohnula operace %2</translation>
     </message>
     <message>
         <source>%1 holes too small to fill at the weld tolerance were left open</source>
@@ -71722,12 +73094,92 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 v pohledu na modelový prostor %2 výkresu %3</translation>
     </message>
     <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1 je konstanta, ne název parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study</source>
+        <translation>%1 je studie chlazení</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study, which has no finite element results</source>
+        <translation>%1 je studie chlazení, která nemá výsledky metody konečných prvků</translation>
+    </message>
+    <message>
         <source>%1 is a cut sheet: its parts take no sketches</source>
         <translation>%1 je řezný plán: jeho díly nepřijímají náčrty</translation>
     </message>
     <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1 je funkce, ne název parametru</translation>
+    </message>
+    <message>
         <source>%1 is a point, not a line or a curve</source>
         <translation>%1 je bod, ne úsečka ani křivka</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1 je vyhrazené slovo, ne název parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a static study and has no frequency to choose</source>
+        <translation>%1 je statická studie a nemá frekvenci, kterou by šlo zvolit</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1 je jednotka, ne název parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a vibration study</source>
+        <translation>%1 je studie kmitání</translation>
+    </message>
+    <message>
+        <source>%1 is already bent</source>
+        <translation>%1 už je ohnuto</translation>
+    </message>
+    <message>
+        <source>%1 is already bent by %2: change its Amount there</source>
+        <translation>%1 už ohýbá %2: změňte tam hodnotu Míra</translation>
+    </message>
+    <message>
+        <source>%1 is already flat</source>
+        <translation>%1 už je rovné</translation>
+    </message>
+    <message>
+        <source>%1 is flattened by %2: bend it again first</source>
+        <translation>%1 narovnala operace %2: nejprve desku znovu ohněte</translation>
+    </message>
+    <message>
+        <source>%1 is for bores, and this face is a shaft: use DIN 471.</source>
+        <translation>%1 je pro vývrty a tato stěna patří hřídeli: použijte DIN 471.</translation>
+    </message>
+    <message>
+        <source>%1 is for keys: select a retaining ring&apos;s standard</source>
+        <translation>%1 je pro pera: vyberte normu pro pojistné kroužky</translation>
+    </message>
+    <message>
+        <source>%1 is for retaining rings: select a key&apos;s standard</source>
+        <translation>%1 je pro pojistné kroužky: vyberte normu pro pera</translation>
+    </message>
+    <message>
+        <source>%1 is for shafts, and this face is a bore: use DIN 472.</source>
+        <translation>%1 je pro hřídele a tato stěna patří vývrtu: použijte DIN 472.</translation>
+    </message>
+    <message>
+        <source>%1 is made for a groove of %2, and this groove is of %3: select a groove of its standard</source>
+        <translation>%1 je určeno pro drážku podle %2, ale tato drážka je podle %3: vyberte drážku podle odpovídající normy</translation>
+    </message>
+    <message>
+        <source>%1 is neither a static nor a vibration study</source>
+        <translation>%1 není statická studie ani studie kmitání</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the board %2 bent</source>
+        <translation>%1 už není deska, kterou ohnula operace %2</translation>
+    </message>
+    <message>
+        <source>%1 is no slicer id</source>
+        <translation>%1 není identifikátor sliceru</translation>
     </message>
     <message>
         <source>%1 is no solid body: only solid bodies have a print appearance</source>
@@ -71738,16 +73190,56 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 není knihovna symbolů: design, my nebo mitcad</translation>
     </message>
     <message>
+        <source>%1 is not a Bend Board feature</source>
+        <translation>%1 není operace Ohnout desku</translation>
+    </message>
+    <message>
+        <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
+        <translation>%1 není přesunutí komponent; jako umístění lze ponechat jen operaci Přesunout s komponentami</translation>
+    </message>
+    <message>
+        <source>%1 is not a cooling study</source>
+        <translation>%1 není studie chlazení</translation>
+    </message>
+    <message>
+        <source>%1 is not a library component: its threads are changed in its own design</source>
+        <translation>%1 není knihovní komponenta: její závity se mění v jejím vlastním modelu</translation>
+    </message>
+    <message>
         <source>%1 is not a line, an arc, a circle or a spline</source>
         <translation>%1 není úsečka, oblouk, kružnice ani spline</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1 není název parametru: název neobsahuje mezery, použijte písmena, číslice a _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1 není název parametru: název neobsahuje „%2“, použijte písmena, číslice a _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1 není název parametru: název začíná písmenem nebo _</translation>
     </message>
     <message>
         <source>%1 is not a repairable profile curve</source>
         <translation>%1 není opravitelná křivka profilu</translation>
     </message>
     <message>
+        <source>%1 is not bent by a Bend Board</source>
+        <translation>%1 není ohnuto operací Ohnout desku</translation>
+    </message>
+    <message>
+        <source>%1 is not flattened by %2</source>
+        <translation>%1 není narovnáno operací %2</translation>
+    </message>
+    <message>
         <source>%1 is not in the sketch</source>
         <translation>%1 není v náčrtu</translation>
+    </message>
+    <message>
+        <source>%1 is not on the board&apos;s straight stretch that %2 is on: bend them with a Bend Board each</source>
+        <translation>%1 neleží na stejném rovném úseku desky jako %2: ohněte každé vlastní operací Ohnout desku</translation>
     </message>
     <message>
         <source>%1 is not solved here</source>
@@ -71758,12 +73250,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 je jediná úsečka</translation>
     </message>
     <message>
+        <source>%1 is placed by %2 too; a Move is kept as a placement only while no other feature places its components</source>
+        <translation>%1 umísťuje také %2; operaci Přesunout lze ponechat jako umístění, jen pokud její komponenty neumísťuje žádná jiná operace</translation>
+    </message>
+    <message>
+        <source>%1 is posed; reset its pose first</source>
+        <translation>%1 má nastavenou polohu; nejprve ji obnovte</translation>
+    </message>
+    <message>
+        <source>%1 is solved from %2 to %3 Hz: choose a frequency between them</source>
+        <translation>%1 je vypočítáno od %2 do %3 Hz: zvolte frekvenci mezi nimi</translation>
+    </message>
+    <message>
+        <source>%1 is suppressed, so it places nothing; unsuppress it first</source>
+        <translation>%1 je potlačeno, takže nic neumísťuje; nejprve zrušte potlačení</translation>
+    </message>
+    <message>
+        <source>%1 is thinner than two cells in places, so the heat spreads through it more or less easily than in the real one. Smaller cells help.</source>
+        <translation>%1 má místy menší tloušťku než dvě buňky, takže se v něm teplo šíří o něco snáze nebo hůře než ve skutečnosti. Pomohou menší buňky.</translation>
+    </message>
+    <message>
         <source>%1 is too detailed for a quick symmetry check, so its copy is turned, not mirrored</source>
         <translation>%1 je na rychlou kontrolu symetrie příliš podrobné, proto se kopie otočí a nezrcadlí</translation>
     </message>
     <message>
         <source>%1 is too detailed for a quick symmetry check, so its mirror image is the component %2, which mirrors its bodies</source>
         <translation>%1 je na rychlou kontrolu symetrie příliš podrobné, a proto je jeho zrcadlový obraz komponenta %2, která zrcadlí jeho tělesa</translation>
+    </message>
+    <message>
+        <source>%1 joins wood across the bend of %2: join it to one side of the bend</source>
+        <translation>%1 spojuje dřevo přes ohyb %2: připojte ho jen na jedné straně ohybu</translation>
+    </message>
+    <message>
+        <source>%1 names no material of a library</source>
+        <translation>%1 neuvádí materiál z knihovny</translation>
     </message>
     <message>
         <source>%1 needs %2, which comes after the profiles in the timeline: pick a section that does not need it</source>
@@ -71774,12 +73294,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nové: %1, změněné: %2, stejné: %3, nepřiřazené: %4%5</translation>
     </message>
     <message>
+        <source>%1 no longer follows a linked design: it is a user parameter of this design now, with its last value</source>
+        <translation>%1 už nesleduje propojený model: nyní je uživatelským parametrem tohoto modelu se svou poslední hodnotou</translation>
+    </message>
+    <message>
         <source>%1 numbers its tools from 1; give %2 another number.</source>
         <translation>%1 čísluje nástroje od 1. Přiřaďte %2 jiné číslo.</translation>
     </message>
     <message>
         <source>%1 of %2 was deleted</source>
         <translation>prvek %1 náčrtu %2 byl odstraněn</translation>
+    </message>
+    <message>
+        <source>%1 of edge is broken less than half as wide as asked: the part holds the tool up there. %2</source>
+        <translation>%1 hrany je sraženo na méně než polovinu požadované šířky: díl tam drží nástroj výše. %2</translation>
+    </message>
+    <message>
+        <source>%1 of edge is left: the tool&apos;s shank would touch the part beside it. A tool with a longer neck or a thinner shank gets there.</source>
+        <translation>Zbývá %1 hrany: stopka nástroje by se dotkla dílu vedle ní. Nástroj s delším krčkem nebo tenčí stopkou se tam dostane.</translation>
     </message>
     <message>
         <source>%1 on view %2: %3</source>
@@ -71798,6 +73330,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>oblasti znovu nalezené po změně v %2: %1. MitCad místo nich vycházel z nalezených profilů; Opravit automaticky v místní nabídce operace je zapíše do operace a odstraní toto upozornění</translation>
     </message>
     <message>
+        <source>%1 removed: a curve has no tangent handles any more</source>
+        <translation>Odebráno: %1. Křivka už nemá tečné úchyty</translation>
+    </message>
+    <message>
+        <source>%1 removed: c%2 has no tangent handles any more</source>
+        <translation>Odebráno: %1. c%2 už nemá tečné úchyty</translation>
+    </message>
+    <message>
+        <source>%1 rounds edges only where the body has them</source>
+        <translation>%1 zaobluje hrany jen tam, kde je těleso má</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: it has no frequency, phase or motion to show</source>
+        <translation>%1 kmitá náhodně: nemá frekvenci, fázi ani pohyb k zobrazení</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: only the stress of a shaking at one frequency at a time can be counted</source>
+        <translation>%1 kmitá náhodně: započítat lze jen napětí od kmitání o jedné frekvenci najednou</translation>
+    </message>
+    <message>
+        <source>%1 sits in its groove one way: turn off Flip</source>
+        <translation>%1 sedí v drážce jen jedním způsobem: vypněte volbu Převrátit</translation>
+    </message>
+    <message>
+        <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
+        <translation>%1 se protáhne na %2násobek své délky a údaje jeho materiálu sahají do %3. Co zákon říká za touto mezí, je odhad: síly a tlaky se mohou výrazně lišit.</translation>
+    </message>
+    <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
         <translation>%1 přijímá pouze programy v milimetrech: jako jednotky programu zvolte Milimetry.</translation>
     </message>
@@ -71806,20 +73366,76 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vynecháno %1, protože se nepodařilo načíst: soubor %2 z %3 uchovává tvar oblasti v jiné podobě</translation>
     </message>
     <message>
+        <source>%1 threads of this component cannot be modeled in this size, so they stay cosmetic</source>
+        <translation>Závity této komponenty, které v této velikosti nelze modelovat, a zůstávají proto kosmetické: %1</translation>
+    </message>
+    <message>
         <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>vrcholy znovu nalezené po změně v %2: %1. MitCad místo nich použil nalezené vrcholy; Opravit automaticky v místní nabídce operace je zapíše do operace a odstraní toto upozornění</translation>
+    </message>
+    <message>
+        <source>%1 was split off a bent board and cannot be switched: copy the board with Move/Copy and cut each copy instead</source>
+        <translation>%1 vzniklo oddělením od ohnuté desky a nelze přepnout: zkopírujte desku příkazem Přesunout nebo kopírovat a rozřízněte každou kopii zvlášť</translation>
     </message>
     <message>
         <source>%1 was written by a newer MitCad</source>
         <translation>Soubor %1 zapsala novější verze MitCadu</translation>
     </message>
     <message>
+        <source>%1 would fall apart once it is bent: %2 is joined to nothing there</source>
+        <translation>%1 by se po ohnutí rozpadlo: %2 tam není k ničemu připojeno</translation>
+    </message>
+    <message>
+        <source>%1 would move without %2, so it stays in the timeline</source>
+        <translation>%1 by se bez %2 posunul, proto operace zůstává na časové ose</translation>
+    </message>
+    <message>
         <source>%1 would not be closed with its print appearance: leave out the faces where its surface is open, or send it without Print Textures</source>
         <translation>%1 by se vzhledem pro tisk nebylo uzavřené: vynechte stěny, u kterých je jeho plocha otevřená, nebo je odešlete bez volby „Textury pro tisk“</translation>
     </message>
     <message>
+        <source>%1 writes no VTK file: its results are over its frequencies</source>
+        <translation>%1 nezapisuje soubor VTK: jeho výsledky jsou v závislosti na frekvencích</translation>
+    </message>
+    <message>
         <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
         <translation>%1%2 po %3°%4; vytvarovaný vnitřní profil leží do %5 mm od požadovaného</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not found on the board as it was before %2 bent it</source>
+        <translation>zářezy %1 se nenašly na desce ve stavu před ohnutím operací %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not parallel to %2&apos;s: bend them with a Bend Board each</source>
+        <translation>zářezy %1 nejsou rovnoběžné se zářezy %2: ohněte každé vlastní operací Ohnout desku</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not where it cut them: the board was changed after it</source>
+        <translation>zářezy %1 nejsou tam, kde je operace vyřízla: deska se potom změnila</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cannot be followed through %2: the leg it bends is not found on the flat board</source>
+        <translation>zářezy %1 nelze sledovat přes %2: rameno, které ohýbá, se na rovné desce nenašlo</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 already made</source>
+        <translation>zářezy %1 kříží ohyb, který už vytvořila operace %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 made</source>
+        <translation>zářezy %1 kříží ohyb, který vytvořila operace %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs lie between %2&apos;s</source>
+        <translation>zářezy %1 leží mezi zářezy %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s results are out of date: solve it again first</source>
+        <translation>výsledky studie %1 jsou zastaralé: nejprve ji znovu vypočítejte</translation>
+    </message>
+    <message>
+        <source>%1, %2 m above the sea</source>
+        <translation>%1, %2 m nad mořem</translation>
     </message>
     <message>
         <source>%1. %2. %3. Check the result.</source>
@@ -71842,6 +73458,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1. Zobrazte jen 1 řádek revizí.</translation>
     </message>
     <message>
+        <source>%1: %2 % of the yield strength</source>
+        <translation>%1: %2 % meze kluzu</translation>
+    </message>
+    <message>
         <source>%1: %2 follows a parameter of this design, so the row %3 cannot be chosen: give %4 a value of its own, or change that parameter</source>
         <translation>%1: %2 sleduje parametr tohoto návrhu, takže řádek %3 nelze zvolit: zadejte pro %4 vlastní hodnotu nebo změňte tento parametr</translation>
     </message>
@@ -71854,12 +73474,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: %2 je ostrý roh odsazení %3, kde jeho křivky pokračují přímo za konec eliptického oblouku, aby se protnuly: bod tam nelze uchytit. Použijte bod na některé z křivek odsazení nebo na jejím konci</translation>
     </message>
     <message>
+        <source>%1: %2: its face has a fan or a vent already</source>
+        <translation>%1: %2: jeho stěna už má ventilátor nebo větrací otvor</translation>
+    </message>
+    <message>
+        <source>%1: %2: the mount frame %3: groove: %4</source>
+        <translation>%1: %2: souřadný systém uchycení %3: drážka: %4</translation>
+    </message>
+    <message>
+        <source>%1: a cooling has no load cases</source>
+        <translation>%1: chlazení nemá zatěžovací stavy</translation>
+    </message>
+    <message>
         <source>%1: a curve of it runs to a point it does not have</source>
         <translation>%1: jedna z jeho křivek vede k bodu, který v něm není</translation>
     </message>
     <message>
+        <source>%1: a handle&apos;s tip cannot be at the handle&apos;s own fit point</source>
+        <translation>%1: konec úchytu nemůže ležet ve vlastním interpolačním bodě úchytu</translation>
+    </message>
+    <message>
+        <source>%1: a handle&apos;s tip cannot be held on its own spline</source>
+        <translation>%1: konec úchytu nelze držet na jeho vlastní spline</translation>
+    </message>
+    <message>
         <source>%1: a line&apos;s pattern scale is more than 0 and at most %2</source>
         <translation>%1: měřítko vzoru čáry je větší než 0 a nejvýše %2</translation>
+    </message>
+    <message>
+        <source>%1: a notch where they end has to be cut before the board is bent, as it cannot be laid flat now: %2</source>
+        <translation>%1: vrub v místě jejich konce se musí vyříznout před ohnutím desky, protože teď ho nelze narovnat: %2</translation>
     </message>
     <message>
         <source>%1: a point cannot be held at this place of an offset: it follows a corner where the offset it is made from is trimmed; put the point elsewhere on the offset&apos;s curves</source>
@@ -71874,6 +73518,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: promítnutí, styl čáry nebo označení skrytí neodkazuje na žádnou jeho křivku</translation>
     </message>
     <message>
+        <source>%1: a study takes at most %2 fans and vents together</source>
+        <translation>%1: studie může mít dohromady nejvýše %2 ventilátorů a větracích otvorů</translation>
+    </message>
+    <message>
         <source>%1: an appearance whose height image is flat prints smooth</source>
         <translation>%1: vzhled s plochým obrázkem výšky se vytiskne hladce</translation>
     </message>
@@ -71882,20 +73530,84 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: vzhled bez obrázku výšky se vytiskne hladce</translation>
     </message>
     <message>
+        <source>%1: as soft as rubber, but the material gives no rubber law, so it is calculated as linear elastic. MitCad brings no rubber values, as no public source of them with a license was found: give the material the supplier&apos;s constants, a curve of stretch and stress, or its Shore A hardness</source>
+        <translation>%1: měkké jako pryž, ale materiál neuvádí zákon pro pryž, takže se počítá jako lineárně pružné. MitCad nepřináší hodnoty pro pryž, protože se nenašel žádný veřejný zdroj s licencí: zadejte materiálu konstanty dodavatele, křivku protažení a napětí nebo jeho tvrdost Shore A</translation>
+    </message>
+    <message>
         <source>%1: its body could not be added: %2</source>
         <translation>%1: jeho těleso nelze přidat: %2</translation>
+    </message>
+    <message>
+        <source>%1: its design could not be read, so its parameters keep their last values</source>
+        <translation>%1: jeho model se nepodařilo načíst, proto si jeho parametry ponechají poslední hodnoty</translation>
+    </message>
+    <message>
+        <source>%1: its design no longer has the parameter %2, which this design uses; it keeps its last value until nothing uses it</source>
+        <translation>%1: jeho model už nemá parametr %2, který tento model používá; ponechá si poslední hodnotu, dokud jej něco používá</translation>
+    </message>
+    <message>
+        <source>%1: its face is on none of the study&apos;s bodies</source>
+        <translation>%1: jeho stěna není na žádném z těles studie</translation>
     </message>
     <message>
         <source>%1: its library is not on this computer; it keeps the bodies saved with the design</source>
         <translation>%1: knihovna není v tomto počítači, zachovají se tělesa uložená s modelem</translation>
     </message>
     <message>
+        <source>%1: its mate in %2, %3</source>
+        <translation>%1: jeho protikus v komponentě %2, %3</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 cannot become %3: %4</source>
+        <translation>%1: jeho parametr %2 nemůže být %3: %4</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 has a new value that this design cannot use; it keeps its last value until what uses it here allows the new one</source>
+        <translation>%1: jeho parametr %2 má novou hodnotu, kterou tento model nemůže použít; ponechá si poslední hodnotu, dokud to, co jej zde používá, novou nedovolí</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 is named %3 in this design, which has another %4</source>
+        <translation>%1: jeho parametr %2 se v tomto modelu jmenuje %3, protože model má jiný %4</translation>
+    </message>
+    <message>
+        <source>%1: its parameters could not be taken: %2</source>
+        <translation>%1: jeho parametry nebylo možné převzít: %2</translation>
+    </message>
+    <message>
+        <source>%1: its parameters have values that this design cannot use; they keep their last values until this design allows the new ones</source>
+        <translation>%1: jeho parametry mají hodnoty, které tento model nemůže použít; ponechají si poslední hodnoty, dokud tento model nové nedovolí</translation>
+    </message>
+    <message>
+        <source>%1: its zones need margins of at least %2&#xa0;mm for their letters and numbers</source>
+        <translation>%1: jeho zóny potřebují pro písmena a čísla okraje alespoň %2 mm</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: groove: %3</source>
+        <translation>%1: souřadný systém uchycení %2: drážka: %3</translation>
+    </message>
+    <message>
+        <source>%1: only a cooling study takes heat in moving air</source>
+        <translation>%1: teplo v proudícím vzduchu přijímá pouze studie chlazení</translation>
+    </message>
+    <message>
+        <source>%1: only a vibration study takes a shaking</source>
+        <translation>%1: buzení přijímá jen studie kmitání</translation>
+    </message>
+    <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: %2 na %3 není kolmá k ose %4 sestavové vazby</translation>
     </message>
     <message>
+        <source>%1: the frequency must be above 0</source>
+        <translation>%1: frekvence musí být větší než 0</translation>
+    </message>
+    <message>
         <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
         <translation>%1: geometrie, od které se měří odsazení, už neexistuje. Její komponenta byla nahrazena nebo se její soubor změnil a odpovídající geometrie v něm není. Vyberte ji znovu v příkazu Upravit vazbu</translation>
+    </message>
+    <message>
+        <source>%1: the hole drilled before it ends at Z %2 mm, the tap goes to Z %3 mm.</source>
+        <translation>%1: předtím vyvrtaný otvor končí na Z %2 mm, závitník jde na Z %3 mm.</translation>
     </message>
     <message>
         <source>%1: the reference on side %2 is no face, plane, point, circle or axis</source>
@@ -71910,6 +73622,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: reference na straně %2 nepřijímá směr ani přepsaný souřadnicový systém</translation>
     </message>
     <message>
+        <source>%1: the stress passes the yield strength at %2 Hz. The part bends for good or breaks there, and the numbers above the yield strength are not real.</source>
+        <translation>%1: napětí překračuje mez kluzu při %2 Hz. Díl se tam trvale ohne nebo praskne a hodnoty nad mezí kluzu nejsou skutečné.</translation>
+    </message>
+    <message>
+        <source>%1: three times the RMS stress passes the yield strength. The part can bend for good or break.</source>
+        <translation>%1: trojnásobek RMS napětí překračuje mez kluzu. Díl se může trvale ohnout nebo prasknout.</translation>
+    </message>
+    <message>
         <source>%1: two of its items are numbered %2</source>
         <translation>%1: dva jeho prvky mají číslo %2</translation>
     </message>
@@ -71918,8 +73638,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: dva jeho náčrty mají stejné číslo</translation>
     </message>
     <message>
+        <source>%1; a round part between frictionless contacts is free to roll: give the contacts a friction</source>
+        <translation>%1; kulatá součást mezi kontakty bez tření se může volně odvalovat: zadejte kontaktům tření</translation>
+    </message>
+    <message>
         <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
         <translation>%1; s méně ohyby by se vytvarovaný vnitřní profil odchýlil od křivky víc než o maximální odchylku %2 mm</translation>
+    </message>
+    <message>
+        <source>%1; to compare, use &apos;==&apos;</source>
+        <translation>%1; k porovnání použijte &apos;==&apos;</translation>
     </message>
     <message>
         <source>%1tangency at inner sections of a loft along a center line</source>
@@ -71944,6 +73672,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>, flats of %1 to %2 mm between them</source>
         <translation>, mezi nimi rovné úseky od %1 do %2 mm</translation>
+    </message>
+    <message>
+        <source>, its length %1</source>
+        <translation>, její délka %1</translation>
+    </message>
+    <message>
+        <source>, its size %1</source>
+        <translation>, její velikost %1</translation>
     </message>
     <message>
         <source>1 hole too small to fill at the weld tolerance was left open</source>
@@ -71972,6 +73708,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>; nothing saved</source>
         <translation>; nic nebylo uloženo</translation>
+    </message>
+    <message>
+        <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
+        <translation>; paměti bylo stále málo, takže časová osa nebyla od %1 dál přehrána: tamní náčrty, roviny a spoje jsou vynechány</translation>
     </message>
     <message>
         <source>A Helical Bore cuts round holes: pick holes&apos; walls, whole circular edges or sketch circles.</source>
@@ -72050,6 +73790,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Stěna zaoblení vyčnívá %1 mm z tělesa, ačkoli zaoblení vypouklých hran materiál pouze odebírá: překládá se tam samo přes sebe nebo končí hrotem</translation>
     </message>
     <message>
+        <source>A fan pushes the air evenly and straight through its face: no swirl, no hub. A vent is an evenly open plate.</source>
+        <translation>Ventilátor žene vzduch svou stěnou rovnoměrně a přímo: bez víření a bez náboje. Větrací otvor je rovnoměrně děrovaná deska.</translation>
+    </message>
+    <message>
         <source>A file of My Library&apos;s symbols holds no symbol MitCad can read.</source>
         <translation>Soubor symbolů knihovny Moje knihovna neobsahuje žádný symbol, který by MitCad dokázal přečíst.</translation>
     </message>
@@ -72086,8 +73830,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Předvrtaná poloha je bod: vyberte hranu otvoru, vrchol nebo bod náčrtu.</translation>
     </message>
     <message>
+        <source>A predrill position is not used: %1.</source>
+        <translation>Jedna předvrtaná poloha se nepoužije: %1.</translation>
+    </message>
+    <message>
         <source>A sketch circle does not tell how deep its hole is: set Bottom for this selection.</source>
         <translation>Kružnice náčrtu neurčuje hloubku svého otvoru: pro tento výběr nastavte Dno.</translation>
+    </message>
+    <message>
+        <source>A stress peak at a sharp inner corner or at the edge of a support is not real. It grows with a finer mesh.</source>
+        <translation>Špička napětí v ostrém vnitřním rohu nebo na okraji podpory není skutečná. S jemnější sítí roste.</translation>
     </message>
     <message>
         <source>A supplier&apos;s name cannot have a vertical bar</source>
@@ -72126,6 +73878,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Pozice můstku není bod.</translation>
     </message>
     <message>
+        <source>A thread of this component cannot be modeled in this size, so it stays cosmetic</source>
+        <translation>Jeden závit této komponenty nelze v této velikosti modelovat, a zůstává proto kosmetický</translation>
+    </message>
+    <message>
+        <source>A. N. Gent, Rubber Chemistry and Technology 31 (1958), pages 896 to 906</source>
+        <translation>A. N. Gent, Rubber Chemistry and Technology 31 (1958), strany 896 až 906</translation>
+    </message>
+    <message>
+        <source>Acceleration density</source>
+        <translation>Hustota zrychlení</translation>
+    </message>
+    <message>
         <source>Accept the trial terms first.</source>
         <translation>Nejprve přijměte podmínky zkušebních verzí.</translation>
     </message>
@@ -72158,8 +73922,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Přidat symbol %1</translation>
     </message>
     <message>
-        <source>An area of the V-Carve is too large to carve: at most 2000 mm across.</source>
-        <translation>Oblast V-Carve je na gravírování příliš velká: nejvýš 2000 mm napříč.</translation>
+        <source>Ahead by</source>
+        <translation>Předstih</translation>
+    </message>
+    <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.</source>
+        <translation>Oblast je příliš velká na to, aby se dal změřit záběr tohoto nástroje: plánuje se pro nastavený záběr, ale nekontroluje se, a místa, kde nástroj sjíždí přímo dolů nebo nechává materiál, se nehlásí. Použijte větší nástroj nebo oblast obrobte po částech.</translation>
     </message>
     <message>
         <source>An earlier row gives this supplier another part number for the size</source>
@@ -72206,8 +73974,60 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Axiální přídavek na dně je určen pro obrábění kontur, kapes, adaptivní hrubování, obrábění zbytkového materiálu, 3D hrubování, dokončování vodorovných ploch a frézování po šroubovici.</translation>
     </message>
     <message>
+        <source>Bend Again</source>
+        <translation>Znovu ohnout</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which failed</source>
+        <translation>Znovu ohnout vyžaduje operaci %1, která selhala</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which has no result</source>
+        <translation>Znovu ohnout vyžaduje operaci %1, která nemá výsledek</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which is suppressed</source>
+        <translation>Znovu ohnout vyžaduje operaci %1, která je potlačená</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which failed</source>
+        <translation>Ohnout desku vyžaduje operaci %1, která selhala</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which has no result</source>
+        <translation>Ohnout desku vyžaduje operaci %1, která nemá výsledek</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which is suppressed</source>
+        <translation>Ohnout desku vyžaduje operaci %1, která je potlačená</translation>
+    </message>
+    <message>
+        <source>Bend Board needs at least one Kerf Cuts to bend</source>
+        <translation>Ohnout desku vyžaduje alespoň jedny Zářezy pro ohyb, které se mají ohnout</translation>
+    </message>
+    <message>
         <source>Block name in the file</source>
         <translation>Název bloku v souboru</translation>
+    </message>
+    <message>
+        <source>Blows into its face</source>
+        <translation>Fouká do své stěny</translation>
+    </message>
+    <message>
+        <source>Blows out of its face</source>
+        <translation>Fouká ze své stěny</translation>
+    </message>
+    <message>
+        <source>Bodies that touch pass their heat on as if they were one piece. A real joint without paste or a pad is worse.</source>
+        <translation>Tělesa, která se dotýkají, si předávají teplo, jako by byla z jednoho kusu. Skutečný spoj bez pasty nebo podložky je horší.</translation>
+    </message>
+    <message>
+        <source>Browser card folded</source>
+        <translation>Karta stromu modelu sbalená</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Objemový modul</translation>
     </message>
     <message>
         <source>Bump Bending</source>
@@ -72216,6 +74036,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>By Diameter sizes a component that goes into a hole, and %1 does not go into one by this mount frame</source>
         <translation>Volba Podle průměru určuje velikost komponenty vkládané do otvoru, ale %1 se tímto souřadným systémem uchycení do otvoru nevkládá</translation>
+    </message>
+    <message>
+        <source>By its material</source>
+        <translation>Podle materiálu</translation>
     </message>
     <message>
         <source>Change the layers of Model Space View %1 of %2</source>
@@ -72230,6 +74054,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Zvolte jinou knihovnu, do které se má kopírovat.</translation>
     </message>
     <message>
+        <source>Choose the operations to paste.</source>
+        <translation>Vyberte operace, které se mají vložit.</translation>
+    </message>
+    <message>
+        <source>Clamp Height: %1 move%2 across lifted to Z%3 mm.</source>
+        <translation>Výška upínek: příčné přejezdy zvednuté na Z%3 mm: %1%2.</translation>
+    </message>
+    <message>
         <source>Clean Up in %1</source>
         <translation>Vyčistit %1</translation>
     </message>
@@ -72238,8 +74070,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Vymazat pokyny modelu</translation>
     </message>
     <message>
+        <source>Clear Nozzle Assignments</source>
+        <translation>Vymazat přiřazení trysek</translation>
+    </message>
+    <message>
+        <source>Clear Nozzle Assignments of %1</source>
+        <translation>Vymazat přiřazení trysek: %1</translation>
+    </message>
+    <message>
         <source>Clear Print Appearance of</source>
         <translation>Zrušit vzhled pro tisk u</translation>
+    </message>
+    <message>
+        <source>Clear the stock round the boss down to Z%1 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>Nejprve v dřívější operaci tohoto seřízení odeberte polotovar kolem nálitku až na Z%1 mm, nebo zaškrtněte Již vyvrtáno.</translation>
     </message>
     <message>
         <source>Cleared from outside the stock on its open side: keep jaws and clamps clear of it.</source>
@@ -72262,8 +74106,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Potvrďte, že se v dobré víře domníváte, že hlášení je přesné a úplné.</translation>
     </message>
     <message>
+        <source>Constants from</source>
+        <translation>Zdroj konstant</translation>
+    </message>
+    <message>
         <source>Convert Threads</source>
         <translation>Převést závity</translation>
+    </message>
+    <message>
+        <source>Cooling: the temperatures of the bodies in still or moving air</source>
+        <translation>Chlazení: teploty těles v klidném nebo proudícím vzduchu</translation>
     </message>
     <message>
         <source>Copy Symbols</source>
@@ -72278,8 +74130,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Řez ve vlastní definici: zahrňte komponentu ve výskytu, ve kterém se řez provádí.</translation>
     </message>
     <message>
+        <source>Damping of mode %1</source>
+        <translation>Tlumení vlastního tvaru %1</translation>
+    </message>
+    <message>
+        <source>Damping, share of critical</source>
+        <translation>Tlumení, podíl kritického</translation>
+    </message>
+    <message>
         <source>Dash dotted __ . __ . __ .</source>
         <translation>Čerchovaná __ . __ . __ .</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>Výchozí materiál nových modelů</translation>
     </message>
     <message>
         <source>Delete %1 from Model Space View %2 of %3</source>
@@ -72306,12 +74170,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Pokyny modelu</translation>
     </message>
     <message>
+        <source>Dissolve Construction Set %1</source>
+        <translation>Rozpustit konstrukční sadu %1</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Vytáhnout časovou osu za okraj</translation>
+    </message>
+    <message>
         <source>Drawing of the design</source>
         <translation>Výkres modelu</translation>
     </message>
     <message>
         <source>Drawn at the scale of the view beside it.</source>
         <translation>Nakresleno v měřítku sousedního pohledu.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 first, in an earlier operation of this setup.</source>
+        <translation>Nejprve v dřívější operaci tohoto seřízení vyvrtejte Ø%1 pod Z%2.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>Nejprve v dřívější operaci tohoto seřízení vyvrtejte Ø%1 pod Z%2 mm, nebo zaškrtněte Již vyvrtáno.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup.</source>
+        <translation>Nejprve v dřívější operaci tohoto seřízení vyvrtejte Ø%1 pod Z%2 mm.</translation>
     </message>
     <message>
         <source>Each turn of the helix goes deeper than the tool&apos;s flutes are long: make the pitch smaller.</source>
@@ -72350,8 +74234,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Upravit, co skrývá pohled %1 výkresu %2</translation>
     </message>
     <message>
+        <source>Every support moves together and in the same direction.</source>
+        <translation>Všechny podpory se pohybují společně a stejným směrem.</translation>
+    </message>
+    <message>
         <source>Export %1 as Symbol</source>
         <translation>Exportovat %1 jako symbol</translation>
+    </message>
+    <message>
+        <source>Fan or vent</source>
+        <translation>Ventilátor nebo větrací otvor</translation>
     </message>
     <message>
         <source>File name</source>
@@ -72362,12 +74254,44 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Nahradit úsečkami a oblouky v %1</translation>
     </message>
     <message>
+        <source>Flatten Board</source>
+        <translation>Narovnat desku</translation>
+    </message>
+    <message>
         <source>Folded sheet parts are on the cut sheet as their blanks and not in a nest: a router cuts flat sheet parts.</source>
         <translation>Ohnuté plechové díly jsou v řezném plánu jako přířezy a nejsou v rozložení: frézka řeže rovinné deskové díly.</translation>
     </message>
     <message>
+        <source>Friction force</source>
+        <translation>Třecí síla</translation>
+    </message>
+    <message>
         <source>G54, with AbsCntr Off, before running this program.</source>
         <translation>G54, s AbsCntr Off, než spustíte tento program.</translation>
+    </message>
+    <message>
+        <source>Heat given less heat made</source>
+        <translation>Odevzdané teplo minus vyvinuté teplo</translation>
+    </message>
+    <message>
+        <source>Heat made</source>
+        <translation>Vyvinuté teplo</translation>
+    </message>
+    <message>
+        <source>Heat radiated</source>
+        <translation>Vysálané teplo</translation>
+    </message>
+    <message>
+        <source>Heat to the air</source>
+        <translation>Teplo do vzduchu</translation>
+    </message>
+    <message>
+        <source>Heat transfer coefficient</source>
+        <translation>Součinitel přestupu tepla</translation>
+    </message>
+    <message>
+        <source>Held at %1</source>
+        <translation>Udržováno na %1</translation>
     </message>
     <message>
         <source>Helical Bore</source>
@@ -72398,6 +74322,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Přidržovací můstky umístěné na pozicích potřebují alespoň jednu pozici.</translation>
     </message>
     <message>
+        <source>Holds to a stretch of</source>
+        <translation>Platí do protažení</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Výběr otvorů našel otvor hluboký %1 mm na X%2 Y%3: Dno vrtání jde hlouběji. Zaškrtněte Pouze stejná hloubka otvoru, nebo nastavte Dno.</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Výběr otvorů našel otvor hluboký %1 mm: Dno vrtání jde hlouběji. Zaškrtněte Pouze stejná hloubka otvoru, nebo nastavte Dno.</translation>
+    </message>
+    <message>
         <source>Hole Selection found a hole less deep than the Bottom: leave the Bottom empty, so that each hole is cut to its own.</source>
         <translation>Výběr otvorů našel otvor mělčí než Dno: ponechte Dno prázdné, aby se každý otvor obrobil ke svému dnu.</translation>
     </message>
@@ -72414,12 +74350,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Importovat symboly</translation>
     </message>
     <message>
+        <source>In Longer Board, a helix needs its turns</source>
+        <translation>v režimu V delším prkně je pro šroubovici nutný počet závitů</translation>
+    </message>
+    <message>
         <source>In a tight place the cut goes up to %1 % over the load set.</source>
         <translation>V těsném místě řez překračuje nastavený záběr až o %1 %.</translation>
     </message>
     <message>
+        <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
+        <translation>Její Nájezdová výška Z%1 mm je pod hodnotou Výška upínek ze seřízení: zvýšena na Z%2 mm.</translation>
+    </message>
+    <message>
         <source>Join Open Ends in %1</source>
         <translation>Spojit otevřené konce v %1</translation>
+    </message>
+    <message>
+        <source>Keep as Placement: %1</source>
+        <translation>Ponechat jako umístění: %1</translation>
     </message>
     <message>
         <source>Keep messages in the band</source>
@@ -72442,8 +74390,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Zachovat desku rovnou.</translation>
     </message>
     <message>
+        <source>Largest pressure</source>
+        <translation>Největší tlak</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Největší protažení</translation>
+    </message>
+    <message>
         <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide at X%4 Y%5. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
         <translation>Ponecháno pro menší nástroj: %1, příliš těsné pro tento, celkem %2 mm² dna, největší o šířce až %3 mm na X%4 Y%5. K obrobení přidejte Adaptivní hrubování s menším nástrojem a zaškrtněte Obrábění zbytkového materiálu.</translation>
+    </message>
+    <message>
+        <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
+        <translation>Ponecháno pro menší nástroj: %1, příliš těsné pro tento, celkem %2 mm² dna, největší o šířce až %3 mm. K obrobení přidejte Adaptivní hrubování s menším nástrojem a zaškrtněte Obrábění zbytkového materiálu.</translation>
+    </message>
+    <message>
+        <source>Left uncut: %1 so tight that the cut would go over the load. Clear them with a smaller tool.</source>
+        <translation>Neobrobeno: %1, tak těsné, že by řez překročil záběr. Obrobte je menším nástrojem.</translation>
     </message>
     <message>
         <source>Left uncut: %1 too narrow for this tool to go down into and clear within its load. Clear them with a smaller tool.</source>
@@ -72454,8 +74418,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Neobrobeno: %1. %2</translation>
     </message>
     <message>
+        <source>Load case or step</source>
+        <translation>Zatěžovací stav nebo krok</translation>
+    </message>
+    <message>
         <source>Machine guards</source>
         <translation>Kryty strojů</translation>
+    </message>
+    <message>
+        <source>Mate With is for a hub&apos;s keyway: pick the wall of its bore.</source>
+        <translation>Pole Spárovat s je určeno pro drážku pro pero v náboji: vyberte stěnu jeho vývrtu.</translation>
     </message>
     <message>
         <source>Material of the part is in the way inside a picked hole.</source>
@@ -72546,8 +74518,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Žádná knihovna v tomto počítači nemá velikost s tímto označením</translation>
     </message>
     <message>
+        <source>No standard key fits this keyway: the shortest key %1 wide is %2 mm long.</source>
+        <translation>Do této drážky se nehodí žádné normalizované pero: nejkratší pero o šířce %1 má délku %2 mm.</translation>
+    </message>
+    <message>
+        <source>Nominal stress, %1</source>
+        <translation>Smluvní napětí, %1</translation>
+    </message>
+    <message>
+        <source>None: still air</source>
+        <translation>Žádný: klidný vzduch</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle goes in a home move, a probing move, a tool change command or a subprogram is not known.</source>
+        <translation>Nebyly zkontrolovány všechny pohyby měniče nástrojů před %1: není známo, kam jede vřeteno při nájezdu do referenční polohy, při měřicím pohybu sondy, při příkazu k výměně nástroje nebo v podprogramu.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is after manual G-code is not known.</source>
+        <translation>Nebyly zkontrolovány všechny pohyby měniče nástrojů před %1: není známo, kde je vřeteno po ručně vloženém G-kódu.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is at the start of the program is not known.</source>
+        <translation>Nebyly zkontrolovány všechny pohyby měniče nástrojů před %1: není známo, kde je vřeteno na začátku programu.</translation>
+    </message>
+    <message>
+        <source>Not checked against measured heat sinks of this size and warmth. The real temperatures can be different: leave room, and measure the real thing.</source>
+        <translation>Neověřeno měřením chladičů této velikosti a teploty. Skutečné teploty mohou být jiné: ponechte rezervu a změřte skutečný výrobek.</translation>
+    </message>
+    <message>
         <source>On Sketch Plane keeps the geometry in the sketch plane: use Release from Plane before turning it out of the plane</source>
         <translation>V rovině náčrtu drží geometrii v rovině náčrtu: před otočením mimo rovinu použijte Uvolnit z roviny</translation>
+    </message>
+    <message>
+        <source>One side of the bend line is narrower than the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: make that side wider or the angle smaller.</source>
+        <translation>Jedna strana čáry ohybu je užší než zóna ohybu, která při této tloušťce a úhlu sahá %1 od čáry: rozšiřte tuto stranu, nebo zmenšete úhel.</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad) can be saved in a MitCad Cloud project.</source>
+        <translation>Do projektu MitCad Cloud lze uložit pouze modely MitCadu (.mitcad).</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad), their pictures (.png), the library&apos;s files (.json) and its licence (LICENSE) can be saved in a library&apos;s project.</source>
+        <translation>Do projektu knihovny lze uložit pouze modely MitCadu (.mitcad), jejich obrázky (.png), soubory knihovny (.json) a její licenci (LICENSE).</translation>
     </message>
     <message>
         <source>Only an adaptive pocket takes what earlier operations left.</source>
@@ -72582,6 +74594,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Části obrysů jsou širší, než V-fréza vyřízne: obrábí se rovně v hloubce %1 mm, kam až sahá její kužel a břity. Nastavte hloubku plochého dna, nebo použijte větší V-frézu.</translation>
     </message>
     <message>
+        <source>Paste CAM Operations</source>
+        <translation>Vložit operace CAM</translation>
+    </message>
+    <message>
+        <source>Paste CAM Setup</source>
+        <translation>Vložit seřízení CAM</translation>
+    </message>
+    <message>
         <source>Pieces in Pack</source>
         <translation>Kusů v balení</translation>
     </message>
@@ -72598,12 +74618,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Předvrtané polohy jsou pro Adaptivní hrubování v seřízení na frézce.</translation>
     </message>
     <message>
+        <source>Pressing force</source>
+        <translation>Přítlačná síla</translation>
+    </message>
+    <message>
         <source>Product Page</source>
         <translation>Stránka produktu</translation>
     </message>
     <message>
         <source>Project body references as construction</source>
         <translation>Promítat odkazy na tělesa jako konstrukční geometrii</translation>
+    </message>
+    <message>
+        <source>RMS acceleration</source>
+        <translation>RMS zrychlení</translation>
+    </message>
+    <message>
+        <source>Rayleigh number</source>
+        <translation>Rayleighovo číslo</translation>
     </message>
     <message>
         <source>Remove Duplicates in %1</source>
@@ -72634,6 +74666,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Přejmenovávejte vždy jen jeden symbol.</translation>
     </message>
     <message>
+        <source>Replace Value has a placeholder these holes have no value for: a pitch circle needs three or more holes on one circle, an angle even spacing on it</source>
+        <translation>Nahradit hodnotu obsahuje zástupný symbol, pro který tyto otvory nemají hodnotu: roztečná kružnice vyžaduje tři nebo více otvorů na jedné kružnici, úhel jejich rovnoměrné rozmístění na ní</translation>
+    </message>
+    <message>
         <source>Replace the symbol %1</source>
         <translation>Nahradit symbol %1</translation>
     </message>
@@ -72658,6 +74694,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Kruhové dokončování</translation>
     </message>
     <message>
+        <source>Safety factor</source>
+        <translation>Součinitel bezpečnosti</translation>
+    </message>
+    <message>
         <source>Select a symbol placed from a library.</source>
         <translation>Vyberte symbol umístěný z knihovny.</translation>
     </message>
@@ -72678,12 +74718,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Vyberte symboly k úpravě.</translation>
     </message>
     <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Nastavit přiřazení trysek</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments of %1</source>
+        <translation>Nastavit přiřazení trysek: %1</translation>
+    </message>
+    <message>
         <source>Set Print Appearance of</source>
         <translation>Nastavit vzhled pro tisk u</translation>
     </message>
     <message>
         <source>Set the controller&apos;s G Code Setup to read F, S, T and</source>
         <translation>Nastavte G Code Setup řídicího systému tak, aby četl F, S, T a</translation>
+    </message>
+    <message>
+        <source>Shaken at random, without a yield strength to compare with</source>
+        <translation>Náhodné kmitání bez meze kluzu k porovnání</translation>
+    </message>
+    <message>
+        <source>Shaken by</source>
+        <translation>Buzeno</translation>
+    </message>
+    <message>
+        <source>Share of the mass along X, Y, Z</source>
+        <translation>Podíl hmotnosti podél X, Y, Z</translation>
     </message>
     <message>
         <source>Show Model Space View %1 of %2</source>
@@ -72702,6 +74762,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Zobrazené volné konce náčrtu</translation>
     </message>
     <message>
+        <source>Some gaps, such as those between fins, are narrower than four cells, so the air in them comes out slower or faster than it is. Smaller cells help.</source>
+        <translation>Některé mezery, například mezi žebry, jsou užší než čtyři buňky, takže vzduch v nich vychází pomalejší nebo rychlejší než ve skutečnosti. Pomohou menší buňky.</translation>
+    </message>
+    <message>
         <source>Some strokes are narrower than the V-bit&apos;s flat tip: they are not cut there. Use a V-bit with a smaller tip.</source>
         <translation>Některé tahy jsou užší než plochá špička V-frézy: tam se neobrábějí. Použijte V-frézu s menší špičkou.</translation>
     </message>
@@ -72718,6 +74782,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Jihoafrická republika</translation>
     </message>
     <message>
+        <source>Starts at Z%1 mm, where the earlier operations cut the stock down to (Auto Top).</source>
+        <translation>Začíná na Z%1 mm, kam polotovar odebraly předchozí operace (Horní mez: Automaticky).</translation>
+    </message>
+    <message>
         <source>Stepped (counterbore Ø%1): the narrow hole only, the counterbore later.</source>
         <translation>Stupňovitý (válcové zahloubení Ø%1): jen úzký otvor, válcové zahloubení později.</translation>
     </message>
@@ -72730,8 +74798,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Obrysy polotovaru u 3D hrubování vyžadují Adaptivní hrubování.</translation>
     </message>
     <message>
+        <source>Stock that no operation of this setup has cut before it stands over %1 of its path, higher than the break is deep: the tool goes into it at the full feed. Clear the faces beside the edges first, or choose the part as it is now as the setup&apos;s stock.</source>
+        <translation>Nad %1 dráhy stojí polotovar, který předtím neobrobila žádná operace tohoto seřízení, vyšší, než je hloubka sražení: nástroj do něj vjíždí plným posuvem. Nejprve obrobte plochy vedle hran, nebo jako polotovar seřízení vyberte díl v jeho nynějším stavu.</translation>
+    </message>
+    <message>
+        <source>Surfaces radiate to the surroundings as far as they see them. Warm bodies do not radiate to each other, nor to the inside of a case.</source>
+        <translation>Povrchy sálají do okolí v té míře, v jaké je vidí. Teplá tělesa nesálají na sebe navzájem ani na vnitřek skříně.</translation>
+    </message>
+    <message>
+        <source>Surrounding air</source>
+        <translation>Okolní vzduch</translation>
+    </message>
+    <message>
+        <source>T%1 Ø%2 %3, %4 flutes, %5 mm flutes, %6 mm out, %7</source>
+        <translation>T%1 Ø%2 %3, počet břitů %4, délka břitů %5 mm, vysunutí %6 mm, %7</translation>
+    </message>
+    <message>
         <source>Tabs cannot be placed at positions round the spindle axis: lay them out by count or by spacing.</source>
         <translation>Kolem osy vřetena nelze můstky umístit na pozice: rozmístěte je podle počtu nebo podle rozteče.</translation>
+    </message>
+    <message>
+        <source>Taper Edges on a surface extrusion of curves</source>
+        <translation>Hrany pro úkos při plošném vysunutí křivek</translation>
+    </message>
+    <message>
+        <source>Tapping needs a spindle speed of at least one turn a minute.</source>
+        <translation>Řezání závitů závitníkem vyžaduje otáčky vřetena alespoň jednu otáčku za minutu.</translation>
     </message>
     <message>
         <source>The Center of a Round Finishing is a point: pick a vertex, a round edge or a sketch point.</source>
@@ -72834,12 +74926,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>V-Carve se zvedá tam, kde by jeho kužel zasáhl za obrys.</translation>
     </message>
     <message>
-        <source>The V-Carve&apos;s tolerance must be from 0.0001 to 1 mm.</source>
-        <translation>Tolerance operace V-Carve musí být od 0,0001 do 1 mm.</translation>
-    </message>
-    <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>Úhel V-frézy musí být větší než 0 a menší než 180 stupňů.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s density, viscosity and conductivity are those of the surrounding air. Its lift follows its temperature.</source>
+        <translation>Hustota, viskozita a vodivost vzduchu odpovídají okolnímu vzduchu. Jeho vztlak se řídí jeho teplotou.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s small eddies are followed only as far as the cells show them. In a fast wind or behind a fan the real cooling is often better.</source>
+        <translation>Malé víry ve vzduchu se sledují jen do té míry, v jaké je buňky zachytí. V silném větru nebo za ventilátorem je skutečné chlazení často lepší.</translation>
     </message>
     <message>
         <source>The area is too narrow for this tool to clear within the maximum engagement: use a smaller tool.</source>
@@ -72856,6 +74952,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The block was not placed from a symbol library.</source>
         <translation>Blok nebyl umístěn z knihovny symbolů.</translation>
+    </message>
+    <message>
+        <source>The bodies are more than 120 °C warmer than the air. The air&apos;s own changes with its temperature are left out, so the temperatures are rough.</source>
+        <translation>Tělesa jsou o více než 120 °C teplejší než vzduch. Změny vlastností vzduchu s teplotou jsou zanedbány, takže teploty jsou jen přibližné.</translation>
+    </message>
+    <message>
+        <source>The bodies behave linearly: twice the shaking gives twice the movement and the stress. Contacts are bonded, and nothing yields, rattles or slides.</source>
+        <translation>Tělesa se chovají lineárně: dvojnásobné buzení dá dvojnásobný pohyb i napětí. Kontakty jsou spojené a nic neteče, nedrnčí ani neklouže.</translation>
+    </message>
+    <message>
+        <source>The bodies give off more than 1 % more or less heat than is made in them: the temperatures had not settled.</source>
+        <translation>Tělesa odevzdávají o více než 1 % více nebo méně tepla, než se v nich vyvine: teploty se neustálily.</translation>
     </message>
     <message>
         <source>The build was withdrawn.</source>
@@ -72914,8 +75022,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Nejmenší rozestup radiálních průchodů musí být větší než nula a nejvýše polovina bočního kroku.</translation>
     </message>
     <message>
+        <source>The computation was canceled.</source>
+        <translation>Výpočet byl zrušen.</translation>
+    </message>
+    <message>
         <source>The cut&apos;s own component is cut in its own definition: include it in the Affected components at the occurrence the cut is made in.</source>
         <translation>Vlastní komponenta řezu je řezána ve své vlastní definici: zahrňte ji do Dotčených komponent u výskytu, ve kterém je řez vytvořen.</translation>
+    </message>
+    <message>
+        <source>The damping is what you give. At a natural frequency the result follows it directly: half the damping doubles the movement and the stress. Measure it, or take the low end of what is usual.</source>
+        <translation>Tlumení je takové, jaké zadáte. Na vlastní frekvenci na něm výsledek přímo závisí: poloviční tlumení zdvojnásobí pohyb i napětí. Změřte je, nebo vezměte spodní mez obvyklých hodnot.</translation>
     </message>
     <message>
         <source>The design has no drawing of that name with blocks.</source>
@@ -72928,6 +75044,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The drawing has nothing drawn in it.</source>
         <translation>Výkres neobsahuje nic nakresleného.</translation>
+    </message>
+    <message>
+        <source>The drilled hole is not deep enough for the boring bar: its full diameter ends at Z %1 mm. Drill deeper, or stop the boring there.</source>
+        <translation>Vyvrtaný otvor není pro vyvrtávací tyč dost hluboký: jeho plný průměr končí na Z %1 mm. Vrtejte hlouběji, nebo tam vyvrtávání ukončete.</translation>
+    </message>
+    <message>
+        <source>The earlier operations already cut the stock down to Z%1 mm here, below this drilling&apos;s Bottom: it only drills air.</source>
+        <translation>Předchozí operace zde už polotovar odebraly na Z%1 mm, pod Dno tohoto vrtání: vrtá se jen naprázdno.</translation>
     </message>
     <message>
         <source>The file could not be read: %1</source>
@@ -73034,6 +75158,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Soubor písma napsaného textu nelze načíst: vyberte jiné písmo nebo soubor písma.</translation>
     </message>
     <message>
+        <source>The groove is %1 mm from the bore&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>Drážka je %1 mm od konce vývrtu: %2 vyžaduje alespoň %3 mm.</translation>
+    </message>
+    <message>
+        <source>The groove is %1 mm from the shaft&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>Drážka je %1 mm od konce hřídele: %2 vyžaduje alespoň %3 mm.</translation>
+    </message>
+    <message>
+        <source>The groove runs past the end of the face: the face is %1 mm long, the groove ends at %2 mm.</source>
+        <translation>Drážka přesahuje konec stěny: stěna je dlouhá %1 mm, drážka končí na %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove starts before the end of the face: it is %1 mm wide and its far side is %2 mm from the end.</source>
+        <translation>Drážka začíná před okrajem stěny: je široká %1 mm a její vzdálenější strana je %2 mm od konce.</translation>
+    </message>
+    <message>
+        <source>The groove starts past the end of the face: the face is %1 mm long, the groove starts at %2 mm.</source>
+        <translation>Drážka začíná až za koncem stěny: stěna je dlouhá %1 mm, drážka začíná na %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not below the shaft&apos;s surface of %2 mm.</source>
+        <translation>Dno drážky o průměru %1 mm neleží pod povrchem hřídele o průměru %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not outside the bore&apos;s surface of %2 mm.</source>
+        <translation>Dno drážky o průměru %1 mm neleží vně povrchu vývrtu o průměru %2 mm.</translation>
+    </message>
+    <message>
         <source>The helical bore has no holes.</source>
         <translation>Frézování po šroubovici nemá žádné otvory.</translation>
     </message>
@@ -73048,6 +75200,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The helix would need too many turns in a hole: make the ramping angle or the pitch larger, or choose a narrower tool.</source>
         <translation>Šroubovice by v otvoru potřebovala příliš mnoho otáček: zvětšete úhel šikmého zanoření nebo stoupání, nebo zvolte užší nástroj.</translation>
+    </message>
+    <message>
+        <source>The hole&apos;s diameter is not known, so the size stays: click the hole&apos;s rim or choose the size.</source>
+        <translation>Průměr otvoru není znám, takže velikost zůstává: klikněte na okraj otvoru, nebo zvolte velikost.</translation>
+    </message>
+    <message>
+        <source>The holes go %1 mm deep from Z%2 mm, past the tool&apos;s %3 mm flutes: check the chips clear and the holder keeps off the part.</source>
+        <translation>Otvory jdou %1 mm hluboko od Z%2 mm, za břity nástroje dlouhé %3 mm: zkontrolujte, zda se odvádějí třísky a držák se nedotýká dílu.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for bores over %2 mm up to %3 mm: this bore is %4 mm.</source>
+        <translation>Pero o šířce %1 je pro vývrty nad %2 mm do %3 mm: tento vývrt má %4 mm.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for shafts over %2 mm up to %3 mm: this shaft is %4 mm.</source>
+        <translation>Pero o šířce %1 je pro hřídele nad %2 mm do %3 mm: tato hřídel má %4 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway is too short for its round ends: it is %1 mm long and %2 mm wide.</source>
+        <translation>Drážka pro pero je na zaoblené konce příliš krátká: je dlouhá %1 mm a široká %2 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm deep, reaches the middle of the shaft.</source>
+        <translation>Drážka pro pero o hloubce %1 mm dosahuje až do středu hřídele.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the bore of %2 mm.</source>
+        <translation>Drážka pro pero o šířce %1 mm je širší než vývrt %2 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the shaft of %2 mm.</source>
+        <translation>Drážka pro pero o šířce %1 mm je širší než hřídel %2 mm.</translation>
+    </message>
+    <message>
+        <source>The largest stress of %1 may read too high and the safety factor too low: an element there is nearly flat. Give that place a local size.</source>
+        <translation>Největší napětí u %1 může vyjít příliš vysoké a součinitel bezpečnosti příliš nízký: jeden prvek je tam téměř plochý. Zadejte tomuto místu místní velikost.</translation>
     </message>
     <message>
         <source>The letters of the typed text are not stored with the design in its font file: choose the font file again.</source>
@@ -73102,8 +75290,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Maximální záběr je menší než 1 stupeň: nastavte větší Maximální záběr nebo Optimální záběr.</translation>
     </message>
     <message>
+        <source>The modeled thread&apos;s own diameters leave more material than its size has, so its overlap is not excused.</source>
+        <translation>Vlastní průměry modelovaného závitu ponechávají více materiálu, než odpovídá jeho velikosti, proto jeho přesah není vyloučen z kolizí.</translation>
+    </message>
+    <message>
         <source>The operation is not a Helical Bore.</source>
         <translation>Operace není Frézování po šroubovici.</translation>
+    </message>
+    <message>
+        <source>The outside end reaches the bottom of the inside thread. Give a larger Gap or use a shorter thread.</source>
+        <translation>Vnější konec dosahuje na dno vnitřního závitu. Zadejte větší Mezeru, nebo použijte kratší závit.</translation>
+    </message>
+    <message>
+        <source>The overlap at the countersink or chamfer of a thread is listed: how far the thread runs into it could not be measured.</source>
+        <translation>Přesah v kuželovém zahloubení nebo zkosení závitu je uveden: nepodařilo se změřit, jak daleko do něj závit zasahuje.</translation>
     </message>
     <message>
         <source>The overlap of %1 could not be computed: they are not known to be clear of each other.</source>
@@ -73138,6 +75338,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Stránka produktu není adresa https</translation>
     </message>
     <message>
+        <source>The profile of one of these threads is not known.</source>
+        <translation>Profil jednoho z těchto závitů není známý.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm bore: this bore is %3 mm.</source>
+        <translation>Kroužek velikosti %1 je pro vývrt %2 mm: tento vývrt má %3 mm.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm shaft: this shaft is %3 mm.</source>
+        <translation>Kroužek velikosti %1 je pro hřídel %2 mm: tato hřídel má %3 mm.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for shafts of %2 mm to %3 mm: this shaft is %4 mm.</source>
+        <translation>Kroužek velikosti %1 je pro hřídele od %2 mm do %3 mm: tato hřídel má %4 mm.</translation>
+    </message>
+    <message>
         <source>The round finishing has nothing to cut within its boundary.</source>
         <translation>Kruhové dokončování nemá uvnitř hranice co obrábět.</translation>
     </message>
@@ -73158,6 +75374,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Řádek nemá dodavatele</translation>
     </message>
     <message>
+        <source>The rubber&apos;s values cannot be used: %1</source>
+        <translation>Hodnoty pryže nelze použít: %1</translation>
+    </message>
+    <message>
         <source>The selection cannot be a symbol.</source>
         <translation>Z výběru nelze vytvořit symbol.</translation>
     </message>
@@ -73174,6 +75394,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Tělesa seřízení nelze uvnitř vybraného otvoru načíst.</translation>
     </message>
     <message>
+        <source>The shaking is steady: each frequency lasts until the movement no longer grows. A quick run through the range, a start or a single shock gives less or something else.</source>
+        <translation>Buzení je ustálené: každá frekvence trvá, dokud pohyb roste. Rychlý průběh rozsahem, rozběh nebo jednotlivý ráz dá méně nebo něco jiného.</translation>
+    </message>
+    <message>
         <source>The stepover is too small for the hole: make it larger.</source>
         <translation>Boční krok je pro otvor příliš malý: zvětšete jej.</translation>
     </message>
@@ -73188,6 +75412,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The stock to leave takes all the room beside the tool in a hole: make it smaller or choose a narrower tool.</source>
         <translation>Přídavek na obrábění zabírá v otvoru všechno místo vedle nástroje: zmenšete jej nebo zvolte užší nástroj.</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, a natural frequency (mode %2)</source>
+        <translation>Napětí je největší při %1 Hz, na vlastní frekvenci (vlastní tvar %2)</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, away from a natural frequency</source>
+        <translation>Napětí je největší při %1 Hz, mimo vlastní frekvenci</translation>
+    </message>
+    <message>
+        <source>The stress is the swinging part only. Add the stress of the steady loads, such as weight and bolts, from a static study.</source>
+        <translation>Napětí je jen kmitavá složka. Přičtěte napětí od ustálených zatížení, například tíhy a šroubů, ze statické studie.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends. Raise the highest frequency to see how large it gets.</source>
+        <translation>Napětí na konci rozsahu stále roste. Zvyšte nejvyšší frekvenci a uvidíte, jak velké bude.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends: mode %1 is above it, at %2 Hz. Raise the highest frequency to see how large it gets.</source>
+        <translation>Napětí na konci rozsahu stále roste: vlastní tvar %1 leží nad ním, při %2 Hz. Zvyšte nejvyšší frekvenci a uvidíte, jak velké bude.</translation>
+    </message>
+    <message>
+        <source>The surroundings, such as walls and a table, have the air&apos;s temperature, and nothing stands near the bodies but what the study has.</source>
+        <translation>Okolí, například stěny a stůl, má teplotu vzduchu a blízko těles nestojí nic než to, co je ve studii.</translation>
     </message>
     <message>
         <source>The symbol cannot be kept in My Library.</source>
@@ -73218,6 +75466,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Symboly se nepodařilo zapsat.</translation>
     </message>
     <message>
+        <source>The tap starts %1 mm above the hole. A rigid tap needs about %2 mm, three of its pitches, to get in step with the spindle: raise the Retract Height.</source>
+        <translation>Závitník začíná %1 mm nad otvorem. Pevné závitování potřebuje asi %2 mm, tři stoupání závitu, aby se sladilo s vřetenem: zvyšte Výšku odjezdu.</translation>
+    </message>
+    <message>
+        <source>The temperatures are those that settle in the end. How long the warming takes is not told.</source>
+        <translation>Uvedené teploty jsou ty, které se nakonec ustálí. Jak dlouho zahřívání trvá, se neuvádí.</translation>
+    </message>
+    <message>
+        <source>The thread does not fit here: it is made for another diameter. Choose a size that fits.</source>
+        <translation>Závit se sem nehodí: je určen pro jiný průměr. Zvolte velikost, která sedí.</translation>
+    </message>
+    <message>
+        <source>The thread mill goes into the hole with only %1 mm to spare across: a hole drilled a little too small or out of its place would hold it. Check the hole first, or choose a narrower thread mill.</source>
+        <translation>Závitová fréza vjíždí do otvoru s vůlí pouhých %1 mm v průměru: v otvoru vyvrtaném o něco menším nebo mimo své místo by uvázla. Nejprve zkontrolujte otvor, nebo vyberte užší závitovou frézu.</translation>
+    </message>
+    <message>
+        <source>The threaded end no longer goes in: the gap is larger than its length. Give a smaller Gap.</source>
+        <translation>Konec se závitem už nezasahuje dovnitř: mezera je větší než jeho délka. Zadejte menší Mezeru.</translation>
+    </message>
+    <message>
+        <source>The threaded end reaches the bottom of the hole. Give a larger Gap or choose a deeper hole.</source>
+        <translation>Konec se závitem dosahuje na dno otvoru. Zadejte větší Mezeru, nebo zvolte hlubší otvor.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the outside thread begins past the end of the inside thread. Give a larger Gap.</source>
+        <translation>Závity se nesetkají: vnější závit začíná až za koncem vnitřního závitu. Zadejte větší Mezeru.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the two ends point the same way. Turn Flip on or off.</source>
+        <translation>Závity se nesetkají: oba konce směřují stejným směrem. Zapněte nebo vypněte Převrátit.</translation>
+    </message>
+    <message>
+        <source>The threads no longer meet: the gap is larger than the length they share. Give a smaller Gap.</source>
+        <translation>Závity se už nesetkají: mezera je větší než jejich společná délka. Zadejte menší Mezeru.</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: %1</source>
+        <translation>Pohyby měniče nástrojů nebyly zkontrolovány: %1</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: set the work zero&apos;s machine position in the setup to check them.</source>
+        <translation>Pohyby měniče nástrojů nebyly zkontrolovány: chcete-li je zkontrolovat, zadejte v seřízení strojní souřadnice nulového bodu obrobku.</translation>
+    </message>
+    <message>
         <source>The tool does not run along the outline where a tab is placed; move the tab.</source>
         <translation>V místě umístěného můstku se nástroj nepohybuje podél obrysu; přesuňte můstek.</translation>
     </message>
@@ -73226,8 +75518,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Nástroj sjíždí přímo dolů na X%1 Y%2: nejprve tam vyvrtejte otvor široký alespoň %3 mm a hluboký až na Z%4.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
+        <translation>Nástroj sjíždí přímo dolů v předvrtané poloze: nejprve tam vyvrtejte otvor široký alespoň %1 mm a hluboký až na Z%2 mm.</translation>
+    </message>
+    <message>
         <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
         <translation>Nástroj sjíždí přímo dolů do materiálu na X%1 Y%2%3: šroubovice se tam nevejde. Nastavte Nejmenší průměr šikmého zanoření, aby taková oblast zůstala pro menší nástroj.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Nástroj sjíždí přímo dolů do materiálu (%1): šroubovice se tam nevejde. Nastavte Nejmenší průměr šikmého zanoření, aby taková oblast zůstala pro menší nástroj.</translation>
     </message>
     <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
@@ -73238,12 +75538,44 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Konec nástroje nemá rovnou část, kterou by obrobil dno otvoru: zvolte stopkovou frézu s rovným čelem nebo menší poloměr rohu.</translation>
     </message>
     <message>
+        <source>The tool&apos;s shank is wider than its cutter: along %1 mm of the cut it would touch the part, so the tool keeps off and leaves material there. A tool with a longer neck or a thinner shank gets closer.</source>
+        <translation>Stopka nástroje je širší než jeho břit: v délce %1 mm řezu by se dotkla dílu, proto se nástroj drží dál a nechává tam materiál. Nástroj s delším krčkem nebo tenčí stopkou se dostane blíž.</translation>
+    </message>
+    <message>
+        <source>The trace cuts through the stock. To cut into the stock&apos;s top from lines at its foot, give a Bottom.</source>
+        <translation>Trasování prořezává polotovar skrz. Chcete-li řezat do horní plochy polotovaru podle čar u jeho spodku, zadejte Dno.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: one is right-handed and the other left-handed.</source>
+        <translation>Tyto dva závity k sobě nepasují: jeden je pravotočivý a druhý levotočivý.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their numbers of starts differ.</source>
+        <translation>Tyto dva závity k sobě nepasují: mají různý počet chodů.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their pitches differ. Choose parts of the same pitch.</source>
+        <translation>Tyto dva závity k sobě nepasují: mají různé stoupání. Vyberte díly se stejným stoupáním.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their sizes or profiles differ. Choose parts of the same thread size.</source>
+        <translation>Tyto dva závity k sobě nepasují: mají různé velikosti nebo profily. Vyberte díly se stejnou velikostí závitu.</translation>
+    </message>
+    <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
         <translation>Nejširší otvor, který zůstal otevřený, má napříč %1 mm: vyplní ho Největší otvor alespoň této velikosti</translation>
     </message>
     <message>
+        <source>The Ø%1 shank is wider than the Ø%2 thread mill, and the thread&apos;s bottom is %3 mm deep, past the tool&apos;s %4 mm of teeth and neck: the shank would cut into the thread. Choose a thread mill with a longer neck or a thinner shank.</source>
+        <translation>Stopka Ø%1 je širší než závitová fréza Ø%2 a dno závitu je v hloubce %3 mm, dál než %4 mm zubů a krčku nástroje: stopka by se zařízla do závitu. Vyberte závitovou frézu s delším krčkem nebo tenčí stopkou.</translation>
+    </message>
+    <message>
         <source>There is no library folder to keep %1 in</source>
         <translation>Není k dispozici složka knihovny, do které by se %1 uložila</translation>
+    </message>
+    <message>
+        <source>Thermal resistance</source>
+        <translation>Tepelný odpor</translation>
     </message>
     <message>
         <source>This Design</source>
@@ -73266,6 +75598,74 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Tento obrys se neuzavírá: poblíž tohoto konce nekončí žádná jiná křivka.</translation>
     </message>
     <message>
+        <source>Thread mismatch: %1 in %2: %3</source>
+        <translation>Neshoda závitů: %1 v %2: %3</translation>
+    </message>
+    <message>
+        <source>Threaded joints: %1</source>
+        <translation>Závitové spoje: %1</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a body with a thread is placed scaled.</source>
+        <translation>Závity nebyly porovnány: těleso se závitem je umístěno se změněným měřítkem.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a modeled thread of these bodies could not be measured.</source>
+        <translation>Závity nebyly porovnány: modelovaný závit těchto těles se nepodařilo změřit.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a pattern made a modeled thread of these bodies at another size.</source>
+        <translation>Závity nebyly porovnány: pole vytvořilo modelovaný závit těchto těles v jiné velikosti.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a thread of these bodies could not be built. Repair it in the timeline.</source>
+        <translation>Závity nebyly porovnány: některý závit těchto těles se nepodařilo vytvořit. Opravte ho na časové ose.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the face of a thread of these bodies cannot be found. Choose the thread&apos;s face again.</source>
+        <translation>Závity nebyly porovnány: stěnu některého závitu těchto těles nelze najít. Vyberte stěnu závitu znovu.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a linked design are not known yet. Use Update Link.</source>
+        <translation>Závity nebyly porovnány: závity propojeného modelu ještě nejsou známy. Použijte Aktualizovat propojení.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a part made with options could not be read.</source>
+        <translation>Závity nebyly porovnány: závity dílu vytvořeného s volbami se nepodařilo načíst.</translation>
+    </message>
+    <message>
+        <source>Threads were not taken off the overlap: it could not be split reliably. The whole overlap is listed.</source>
+        <translation>Závity nebyly od překryvu odečteny: překryv se nepodařilo spolehlivě rozdělit. Uvádí se celý překryv.</translation>
+    </message>
+    <message>
+        <source>Three times the RMS</source>
+        <translation>Trojnásobek RMS</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress</source>
+        <translation>Trojnásobek RMS napětí</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress is %1 % of the yield strength</source>
+        <translation>Trojnásobek RMS napětí je %1 % meze kluzu</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Karta časové osy sbalená</translation>
+    </message>
+    <message>
+        <source>To other bodies</source>
+        <translation>Do jiných těles</translation>
+    </message>
+    <message>
+        <source>To the air</source>
+        <translation>Do vzduchu</translation>
+    </message>
+    <message>
+        <source>Tool %1 would cut into undrilled material: the stock there is at Z%2 mm, it goes to Z%3 mm. %4</source>
+        <translation>Nástroj %1 by řezal do nevyvrtaného materiálu: polotovar je tam na Z%2 mm, nástroj jde na Z%3 mm. %4</translation>
+    </message>
+    <message>
         <source>Two placed tabs overlap; move them apart or make the tabs narrower.</source>
         <translation>Dva umístěné můstky se překrývají; oddalte je od sebe nebo můstky zužte.</translation>
     </message>
@@ -73286,8 +75686,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Spojené státy</translation>
     </message>
     <message>
+        <source>Up to %1 mm of metal stays on %2 too small for a level of its own. Tick Fine Stepdown to take it down in steps, or clear it before the finishing.</source>
+        <translation>Až %1 mm materiálu zůstává na dnech příliš malých pro vlastní úroveň (%2). Zaškrtněte Jemný krok do hloubky, aby se odebral po krocích, nebo jej odstraňte před dokončováním.</translation>
+    </message>
+    <message>
         <source>Update Model Space View %1 of %2</source>
         <translation>Aktualizovat pohled na modelový prostor %1 výkresu %2</translation>
+    </message>
+    <message>
+        <source>Use the components in your designs with no conditions; do not pass on the library, or its components on their own.</source>
+        <translation>Komponenty používejte ve svých modelech bez jakýchkoli podmínek; nepředávejte dál samotnou knihovnu ani její komponenty.</translation>
     </message>
     <message>
         <source>Use the shop&apos;s hole table.</source>
@@ -73302,8 +75710,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Chcete-li hlasovat, ověřte svou e-mailovou adresu: otevřete odkaz, který jsme vám poslali, nebo si vyžádejte nový v části Účet.</translation>
     </message>
     <message>
+        <source>Vibration: how strongly the bodies shake over a range of frequencies, by their modes</source>
+        <translation>Kmitání: jak silně tělesa kmitají v rozsahu frekvencí, podle vlastních tvarů</translation>
+    </message>
+    <message>
         <source>Vote up (1), down (-1) or take the vote back (0).</source>
         <translation>Hlasujte pro (1), proti (-1), nebo vezměte hlas zpět (0).</translation>
+    </message>
+    <message>
+        <source>Walls and gaps thinner than the cells are not seen as they are.</source>
+        <translation>Stěny a mezery tenčí než buňky se nezachytí ve skutečné podobě.</translation>
     </message>
     <message>
         <source>Weld from the outside.</source>
@@ -73314,6 +75730,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Svařovací přípravky</translation>
     </message>
     <message>
+        <source>What it does</source>
+        <translation>Funkce</translation>
+    </message>
+    <message>
+        <source>Width and Height describe a flat bend: set the kerf angle to 0 or describe the helix</source>
+        <translation>šířka a výška popisují rovinný ohyb: nastavte úhel zářezů na 0, nebo zadejte šroubovici</translation>
+    </message>
+    <message>
         <source>With fixed places, each copy of each part has one place.</source>
         <translation>S pevnými místy má každá kopie každého dílu jedno místo.</translation>
     </message>
@@ -73322,12 +75746,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>S pevnými místy je prvním polotovarem obdélníková tabule, na které díly leží.</translation>
     </message>
     <message>
+        <source>Would delete %1</source>
+        <translation>Odstranilo by se %1</translation>
+    </message>
+    <message>
         <source>You cannot vote on your own library; others&apos; votes rank it.</source>
         <translation>Pro vlastní knihovnu nelze hlasovat; její pořadí určují hlasy ostatních.</translation>
     </message>
     <message>
+        <source>Your daily download allowance is used up. It starts again at midnight UTC.</source>
+        <translation>Denní objem stahování je vyčerpán. Znovu začne o půlnoci UTC.</translation>
+    </message>
+    <message>
+        <source>`bodies` goes with `linked` in the threads query</source>
+        <translation>`bodies` patří k `linked` v dotazu threads</translation>
+    </message>
+    <message>
         <source>`command` is an add_drawing_view command, an object</source>
         <translation>`command` je příkaz add_drawing_view, objekt</translation>
+    </message>
+    <message>
+        <source>`entries` places the marker for good: leave out `temporary`, `hold_results` and `hold_placements`</source>
+        <translation>`entries` umístí ukazatel natrvalo: vynechejte `temporary`, `hold_results` a `hold_placements`</translation>
     </message>
     <message>
         <source>`filament_material` goes with `appearance`, not with `expression`</source>
@@ -73336,6 +75776,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>`filament_material` must be a material id or null</source>
         <translation>`filament_material` musí být ID materiálu nebo null</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: it goes with `library`</source>
+        <translation>`modeled_threads` je volba knihovních komponent: patří k `library`</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: the threads of a design file are changed in the file</source>
+        <translation>`modeled_threads` je volba knihovních komponent: závity souboru modelu se mění v tomto souboru</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no %2 thread (a shaft&apos;s is outside, a hole&apos;s inside)</source>
+        <translation>souřadný systém %1 nemá závit %2 (závit hřídele je vnější, závit otvoru vnitřní)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no groove (a face&apos;s, a hole&apos;s or a shaft&apos;s)</source>
+        <translation>souřadný systém %1 nemá drážku (drážku má systém stěny, otvoru nebo hřídele)</translation>
+    </message>
+    <message>
+        <source>a 2D drafting file from MitCad Cloud cannot be read</source>
+        <translation>soubor 2D kresby z MitCad Cloud nelze přečíst</translation>
     </message>
     <message>
         <source>a CMYK JPEG image cannot be read</source>
@@ -73350,6 +75810,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>obrázek JPEG s tímto kódováním nelze přečíst</translation>
     </message>
     <message>
+        <source>a Shore A hardness gives only one constant: take the neo-Hookean law</source>
+        <translation>tvrdost Shore A dává pouze jednu konstantu: použijte neo-Hookeův zákon</translation>
+    </message>
+    <message>
         <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
         <translation>ohyb uvedený v poli Napříč ohyby není přehybem přechodové příruby: její přehyby jsou číslovány jako ohyby jejího rozvinutí</translation>
     </message>
@@ -73362,12 +75826,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>těleso (z %1) není v propojené komponentě s jejími nynějšími volbami</translation>
     </message>
     <message>
+        <source>a body does not enclose a volume: only solid bodies are cooled</source>
+        <translation>těleso neuzavírá objem: chladí se pouze objemová tělesa</translation>
+    </message>
+    <message>
+        <source>a body has two emissivities</source>
+        <translation>těleso má dvě emisivity</translation>
+    </message>
+    <message>
+        <source>a body is heated in an unknown way</source>
+        <translation>těleso je ohříváno neznámým způsobem</translation>
+    </message>
+    <message>
+        <source>a body is heated twice</source>
+        <translation>těleso je ohříváno dvakrát</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too</source>
+        <translation>těleso je z pryže a nemůže být zároveň plastické</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>těleso je z pryže a nemůže být zároveň plastické: odeberte je z plastických těles</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements</source>
+        <translation>těleso je z pryže, která vyžaduje velká posunutí</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements: turn them on</source>
+        <translation>těleso je z pryže, která vyžaduje velká posunutí: zapněte je</translation>
+    </message>
+    <message>
         <source>a body it uses is not in the linked component with the options it has now</source>
         <translation>těleso, které používá, není v propojené komponentě s jejími nynějšími volbami</translation>
     </message>
     <message>
         <source>a body of the part is placed by a move: not translated yet</source>
         <translation>těleso dílu je umístěno posunutím: zatím se nepřevádí</translation>
+    </message>
+    <message>
+        <source>a body takes either its heat or a held temperature</source>
+        <translation>těleso může mít buď své teplo, nebo udržovanou teplotu</translation>
     </message>
     <message>
         <source>a body to send is a mesh, and the service makes solids: convert it to a solid first</source>
@@ -73390,6 +75890,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>odesílané těleso není plech, a proto nemá Rozvinutí: nejprve ho převeďte na plech, nebo ho odešlete k obrábění</translation>
     </message>
     <message>
+        <source>a body&apos;s heat is not a number</source>
+        <translation>teplo tělesa není číslo</translation>
+    </message>
+    <message>
+        <source>a body&apos;s heat must be a number</source>
+        <translation>teplo tělesa musí být číslo</translation>
+    </message>
+    <message>
+        <source>a body&apos;s thermal conductivity must be positive</source>
+        <translation>tepelná vodivost tělesa musí být kladná</translation>
+    </message>
+    <message>
+        <source>a body: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>těleso: poměrné deformace křivky napětí–poměrné deformace vypadají jako procenta, protože první daleko přesahuje to, co odpovídá jejímu napětí; zadejte je jako zlomky (0.002 pro 0.2 %)</translation>
+    </message>
+    <message>
+        <source>a bore&apos;s keyway runs open to its ends: only a shaft&apos;s keyway has round or square ends</source>
+        <translation>drážka pro pero ve vývrtu je na koncích otevřená: zaoblené nebo rovné konce má jen drážka pro pero na hřídeli</translation>
+    </message>
+    <message>
         <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
         <translation>krokové ohýbání potřebuje existující ohyb plechu, nebo načrtnutý profil s pravidly plechu a vzdáleností</translation>
     </message>
@@ -73410,12 +75930,52 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kružnice musí mít velikost: její bod leží v jejím středu</translation>
     </message>
     <message>
+        <source>a circle or an arc drawn in the view is a reference of a radius, a diameter, a linear or an ordinate dimension only</source>
+        <translation>kružnice nebo oblouk nakreslený v pohledu může být referencí jen pro kótu poloměru, průměru, lineární nebo souřadnicovou kótu</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole or by its center</source>
+        <translation>kružnice nebo oblouk nakreslený v pohledu se vybírá celý nebo podle středu</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole, by its center or by a tangent point</source>
+        <translation>kružnice nebo oblouk nakreslený v pohledu se vybírá celý, podle středu nebo podle tečného bodu</translation>
+    </message>
+    <message>
         <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
         <translation>uzavřená křivka nemůže být součástí profilu krokového ohýbání: profil tvoří čáry s křivkami mezi nimi</translation>
     </message>
     <message>
+        <source>a coincident constraint holds a handle&apos;s tip of a curve at a point</source>
+        <translation>vazba totožnosti drží konec úchytu křivky v bodě</translation>
+    </message>
+    <message>
+        <source>a coincident constraint holds a handle&apos;s tip of c%1 at p%2</source>
+        <translation>vazba totožnosti drží konec úchytu křivky c%1 v bodě p%2</translation>
+    </message>
+    <message>
+        <source>a constraint or dimension on a tangent handle of the cut spline was removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>vazba nebo kóta na tečném úchytu rozdělené spline byla odebrána: její části jsou spline přes řídicí body, které tečné úchyty nemají</translation>
+    </message>
+    <message>
         <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
         <translation>zakružení podle obrysu připojené k hraně plechu přijímá Řez plechu, Zaoblení rohu a Zkosení rohu a otvory a řezy skrz tloušťku vytvořené jinými operacemi, na zakružení i na rovinných stěnách plechu; jiné operace plechu jej zatím nepřijímají: upravte samotné zakružení podle obrysu</translation>
+    </message>
+    <message>
+        <source>a cooling has no iso-surfaces</source>
+        <translation>chlazení nemá izoplochy</translation>
+    </message>
+    <message>
+        <source>a cooling has no quantity “%1” (temperature, air_speed or pressure)</source>
+        <translation>chlazení nemá veličinu „%1“ (temperature, air_speed nebo pressure)</translation>
+    </message>
+    <message>
+        <source>a cooling shows the mean of its last temperatures: only an airflow has its last moment</source>
+        <translation>chlazení ukazuje průměr posledních teplot: poslední okamžik má jen proudění vzduchu</translation>
+    </message>
+    <message>
+        <source>a cooling study solves without a mesh</source>
+        <translation>studie chlazení se počítá bez sítě</translation>
     </message>
     <message>
         <source>a copy of %1 from before this trial version could not be made, so the design was not saved: %2</source>
@@ -73442,6 +76002,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivka náčrtu je osou jen tehdy, když je to přímá úsečka</translation>
     </message>
     <message>
+        <source>a curve runs along the extrusion&apos;s direction, where a taper has no side to lean its wall to; choose another direction or set the taper to 0</source>
+        <translation>křivka vede ve směru vysunutí, kde úkos nemá stranu, na kterou by stěnu naklonil; zvolte jiný směr, nebo nastavte úkos na 0</translation>
+    </message>
+    <message>
+        <source>a custom ring groove needs its width and its bottom diameter</source>
+        <translation>vlastní drážka pro kroužek vyžaduje šířku a průměr dna</translation>
+    </message>
+    <message>
+        <source>a custom ring groove takes no %1</source>
+        <translation>vlastní drážka pro kroužek nepřijímá %1</translation>
+    </message>
+    <message>
         <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
         <translation>řez v plechu, ke kterému se zakružení podle obrysu připojuje, vede skrz jeho tloušťku kolmo k ní: tento je šikmý nebo neprochází</translation>
     </message>
@@ -73452,6 +76024,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a dimension of the sketch lost its value</source>
         <translation>kóta náčrtu ztratila hodnotu</translation>
+    </message>
+    <message>
+        <source>a dimensional constraint of the drawing %1</source>
+        <translation>kótovací vazba výkresu %1</translation>
+    </message>
+    <message>
+        <source>a dimensional constraint of the drawing %1 in %2</source>
+        <translation>kótovací vazba výkresu %1 v %2</translation>
     </message>
     <message>
         <source>a direct edit of a kind that is not decoded</source>
@@ -73466,12 +76046,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>úkos kolem pevných hran otáčí své stěny kolem těchto hran a nemůže posunout dělicí čáru</translation>
     </message>
     <message>
+        <source>a draft analysis&apos; refinement has a surface deviation and a normal deviation only</source>
+        <translation>zjemnění analýzy úkosu má pouze odchylku plochy a odchylku normály</translation>
+    </message>
+    <message>
         <source>a draft from a parting line cannot move the parting line; draft about a plane to move it</source>
         <translation>úkos od dělicí čáry nemůže posunout dělicí čáru; chcete-li ji posunout, použijte úkos kolem roviny</translation>
     </message>
     <message>
-        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, trim, extend, break, fillet, chamfer and delete</source>
-        <translation>náčrt výkresu nepřijímá „%1“: přijímá příkazy náčrtu, které kreslí body, úsečky, kružnice a oblouky, přidávají vazby, kótují, táhnou, přesouvají, ořezávají, prodlužují, rozdělují, zaoblují, zkosují a odstraňují</translation>
+        <source>a drafted line to project is given by a click or by what names it, not both</source>
+        <translation>nakreslená čára k promítnutí se zadává klepnutím, nebo tím, co ji pojmenovává, ne obojím</translation>
     </message>
     <message>
         <source>a drawing sketch keeps points, lines, circles and arcs with their constraints and dimensions, and this would make something else</source>
@@ -73514,6 +76098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jedna z jeho stěn nemá název</translation>
     </message>
     <message>
+        <source>a face of its section has no name of its own</source>
+        <translation>stěna jeho řezu nemá vlastní název</translation>
+    </message>
+    <message>
         <source>a face of the thread has no usable name</source>
         <translation>stěna závitu nemá použitelný název</translation>
     </message>
@@ -73534,12 +76122,80 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>název stěny se nepodařilo načíst</translation>
     </message>
     <message>
+        <source>a fan or a vent is smaller than the cells, so they do not see it: choose more detail</source>
+        <translation>ventilátor nebo větrací otvor je menší než buňky, takže ho nezachytí: zvolte větší detail</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a face with an area</source>
+        <translation>ventilátor nebo větrací otvor potřebuje stěnu s nenulovou plochou</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a flat face</source>
+        <translation>ventilátor nebo větrací otvor potřebuje rovinnou stěnu</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a name</source>
+        <translation>ventilátor nebo větrací otvor potřebuje název</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
+        <translation>podle své křivky žene ventilátor vzduch stěnou rychleji, než studie dokáže sledovat</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve must begin with a pressure above 0</source>
+        <translation>křivka ventilátoru musí začínat tlakem větším než 0</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve needs at least two points of a flow and a pressure</source>
+        <translation>křivka ventilátoru potřebuje alespoň dva body s průtokem a tlakem</translation>
+    </message>
+    <message>
+        <source>a feature a threaded end takes its size from has no thread</source>
+        <translation>operace, ze které závitový konec přebírá velikost, nemá závit</translation>
+    </message>
+    <message>
+        <source>a feature after %1</source>
+        <translation>operace po %1</translation>
+    </message>
+    <message>
         <source>a feature of the sheet parts was not made</source>
         <translation>operace plošných dílů nebyla vytvořena</translation>
     </message>
     <message>
+        <source>a filament has more than one nozzle on the plate</source>
+        <translation>filament má na tiskové desce více než jednu trysku</translation>
+    </message>
+    <message>
+        <source>a filament has no nozzle assigned while the others of its plate have: it is sent to nozzle 1; choose its nozzle in Plate Settings</source>
+        <translation>filament nemá přiřazenou trysku, zatímco ostatní filamenty jeho desky ji mají: odesílá se na trysku 1. Vyberte jeho trysku v Nastavení tiskové desky</translation>
+    </message>
+    <message>
+        <source>a filament is assigned to a nozzle the printer does not have: choose another nozzle in Plate Settings</source>
+        <translation>filament je přiřazen trysce, kterou tiskárna nemá: vyberte jinou trysku v Nastavení tiskové desky</translation>
+    </message>
+    <message>
         <source>a fill has three or four corners: %1</source>
         <translation>výplň má tři nebo čtyři rohy: %1</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: %1 was not decoded</source>
+        <translation>zuby ozubeného kola: nepodařilo se dekódovat: %1</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap is not one region</source>
+        <translation>zuby ozubeného kola: náčrt zubní mezery netvoří jedinou oblast</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap: %1</source>
+        <translation>zuby ozubeného kola: náčrt zubní mezery: %1</translation>
+    </message>
+    <message>
+        <source>a groove weld has either its angle or its two bevel angles</source>
+        <translation>drážkový svar má buď svůj úhel, nebo své dva úhly úkosu</translation>
+    </message>
+    <message>
+        <source>a groove weld needs both its bevel angles</source>
+        <translation>drážkový svar vyžaduje oba úhly úkosu</translation>
     </message>
     <message>
         <source>a hatch of it: %1</source>
@@ -73550,8 +76206,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>rozteč šrafování je od %1 do %2 mm na papíře</translation>
     </message>
     <message>
+        <source>a heat names a body that is not in the study</source>
+        <translation>teplo uvádí těleso, které není ve studii</translation>
+    </message>
+    <message>
+        <source>a heated body is thinner than the cells, so they do not see it: choose more detail</source>
+        <translation>ohřívané těleso je tenčí než buňky, takže ho nezachytí: zvolte větší detail</translation>
+    </message>
+    <message>
+        <source>a held temperature must be above absolute zero</source>
+        <translation>udržovaná teplota musí být nad absolutní nulou</translation>
+    </message>
+    <message>
+        <source>a helix is at least as high as the board is wide (%1 mm)</source>
+        <translation>šroubovice je nejméně tak vysoká, jak je deska široká (%1 mm)</translation>
+    </message>
+    <message>
+        <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
+        <translation>drážka pro pero v náboji přebírá normu, velikost a úhel ze svého protikusu: vynechte %1</translation>
+    </message>
+    <message>
         <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
         <translation>ohyb se zářezy je proříznutý, ne ohnutý: nelze jej nahradit krokovými ohyby</translation>
+    </message>
+    <message>
+        <source>a keyway takes no %1</source>
+        <translation>drážka pro pero nepřijímá %1</translation>
+    </message>
+    <message>
+        <source>a leaning wall folds: its curve bends too tightly or is too short for the taper; make the angle or the distance smaller, or lean the wall the other way</source>
+        <translation>šikmá stěna se překládá: její křivka je pro tento úkos příliš zakřivená nebo krátká; zmenšete úhel nebo vzdálenost, nebo stěnu nakloňte opačně</translation>
     </message>
     <message>
         <source>a line it projected is no longer in the view: it stays where it was, and what holds to it holds to it there</source>
@@ -73560,6 +76244,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a line of one point: %1</source>
         <translation>čára s jediným bodem: %1</translation>
+    </message>
+    <message>
+        <source>a line projected from the 2D drafting is drawn as the drafting draws it: change its line type in the model space</source>
+        <translation>čára promítnutá z 2D výkresu se kreslí tak, jak ji kreslí 2D výkres: změňte její typ čáry v modelovém prostoru</translation>
     </message>
     <message>
         <source>a line runs between two points</source>
@@ -73594,12 +76282,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>záporná délka textu modeláře</translation>
     </message>
     <message>
+        <source>a nonlinear analysis with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>nelineární analýza s pryží nebo s kontakty, které se rozevírají a kloužou, potřebuje přímý řešič: zvolte Automaticky nebo Přímý</translation>
+    </message>
+    <message>
+        <source>a nonlinear study with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>nelineární studie s pryží nebo s kontakty, které se rozevírají a kloužou, potřebuje přímý řešič: zvolte Automaticky nebo Přímý</translation>
+    </message>
+    <message>
         <source>a normal arc starts at an end point of a curve, given as a point id (p&lt;n&gt;)</source>
         <translation>oblouk ve směru normály začíná v koncovém bodě křivky, zadaném jako ID bodu (p&lt;n&gt;)</translation>
     </message>
     <message>
         <source>a note on a sketch&apos;s curve keeps its place along the curve, not a point</source>
         <translation>poznámka na křivce náčrtu si uchovává své místo podél křivky, ne bod</translation>
+    </message>
+    <message>
+        <source>a nozzle assignment names no material</source>
+        <translation>přiřazení trysky neuvádí materiál</translation>
+    </message>
+    <message>
+        <source>a nozzle is a number from 1 to %1</source>
+        <translation>tryska je číslo od 1 do %1</translation>
+    </message>
+    <message>
+        <source>a nozzle&apos;s volume type is a number from 0 to %1</source>
+        <translation>typ průtoku trysky je číslo od 0 do %1</translation>
     </message>
     <message>
         <source>a number out of range</source>
@@ -73610,12 +76318,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>číslo, které nelze přečíst</translation>
     </message>
     <message>
+        <source>a parameter needs a name</source>
+        <translation>parametr potřebuje název</translation>
+    </message>
+    <message>
+        <source>a part of it</source>
+        <translation>jeho část</translation>
+    </message>
+    <message>
+        <source>a part of the board is empty</source>
+        <translation>část desky je prázdná</translation>
+    </message>
+    <message>
+        <source>a phase is given for load %1, which is gone</source>
+        <translation>je zadaná fáze pro zatížení %1, které už neexistuje</translation>
+    </message>
+    <message>
         <source>a piece of no length is here</source>
         <translation>zde je kus nulové délky</translation>
     </message>
     <message>
         <source>a place along a sketch&apos;s curve is from 0 to 1</source>
         <translation>místo podél křivky náčrtu je od 0 do 1</translation>
+    </message>
+    <message>
+        <source>a placed body is listed more than once</source>
+        <translation>umístěné těleso je uvedeno vícekrát</translation>
+    </message>
+    <message>
+        <source>a placed body needs the occurrence that places it; the component&apos;s own bodies go in bodies</source>
+        <translation>umístěné těleso potřebuje výskyt, který ho umísťuje; vlastní tělesa komponenty patří do bodies</translation>
     </message>
     <message>
         <source>a placement goes on picked geometry or on a mount frame named by `frame`: give one of them</source>
@@ -73652,6 +76384,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a profile&apos;s projection does not meet the sheet within the cut&apos;s extent: change Extent or Flip, or move the sketch</source>
         <translation>průmět profilu se v rozsahu řezu nesetkává s plechem: změňte Rozsah nebo Převrátit, případně posuňte náčrt</translation>
+    </message>
+    <message>
+        <source>a projected curve follows either an edge of the model or a drafted item</source>
+        <translation>promítnutá křivka sleduje buď hranu modelu, nebo nakreslený prvek</translation>
     </message>
     <message>
         <source>a projected line follows its edge in the view: it cannot be moved by hand</source>
@@ -73702,6 +76438,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vodicí křivka protíná sama sebe nebo se sama sebe dotýká, takže by se přechod v daném místě protínal; upravte vodicí křivku tak, aby se to nedělo</translation>
     </message>
     <message>
+        <source>a random vibration neither there nor not</source>
+        <translation>náhodné kmitání, které ani je, ani není přítomné</translation>
+    </message>
+    <message>
         <source>a rectangle has a width and a height</source>
         <translation>obdélník musí mít šířku a výšku</translation>
     </message>
@@ -73714,6 +76454,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>oblast nalezena po změně v %2 jako oblasti v počtu %1. MitCad vycházel ze všech; Opravit automaticky v místní nabídce operace je zapíše do operace a odstraní toto upozornění</translation>
     </message>
     <message>
+        <source>a region of %1 mm2 it does not list holds a wall of this cut in the stored bodies, and a region it lists is not found in the sketch</source>
+        <translation>oblast o ploše %1 mm2, kterou řez neuvádí, obsahuje v uložených tělesech jeho stěnu, a oblast, kterou uvádí, se v náčrtu nenašla</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list is emptied in the stored bodies at %2 of its %3 points with material before it, and a region it lists is not found in the sketch</source>
+        <translation>oblast o ploše %1 mm2, kterou řez neuvádí, je v uložených tělesech vyprázdněna v %2 z jejích %3 bodů, kde byl předtím materiál, a oblast, kterou uvádí, se v náčrtu nenašla</translation>
+    </message>
+    <message>
         <source>a relation holds the plane of an arc or circle, so it does not turn with the rest</source>
         <translation>vazba drží rovinu oblouku nebo kružnice, takže se neotočí se zbytkem</translation>
     </message>
@@ -73722,12 +76470,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vazba nebo kóta geometrie se měří v rovině náčrtu a nemůže se z ní otočit: před otočením ji odstraňte</translation>
     </message>
     <message>
+        <source>a retaining ring&apos;s groove has no length (a key&apos;s)</source>
+        <translation>drážka pro pojistný kroužek nemá délku (tu má drážka pro pero)</translation>
+    </message>
+    <message>
+        <source>a retaining ring&apos;s groove takes no %1</source>
+        <translation>drážka pro pojistný kroužek nepřijímá %1</translation>
+    </message>
+    <message>
+        <source>a rough estimate from Shore A %1 (%2)</source>
+        <translation>hrubý odhad z tvrdosti Shore A %1 (%2)</translation>
+    </message>
+    <message>
         <source>a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there</source>
         <translation>oblé místo se při této tloušťce stěny uzavírá, protože tloušťka není menší než jeho poloměr; vnitřek stěny se tam sbíhá do hrany</translation>
     </message>
     <message>
         <source>a rounding over %1 faces closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there</source>
         <translation>oblé místo přes stěny (%1) se při této tloušťce stěny uzavírá, protože tloušťka není menší než jeho poloměr; vnitřek stěny se tam sbíhá do hrany</translation>
+    </message>
+    <message>
+        <source>a second leg goes with a fillet weld&apos;s size that measures its leg</source>
+        <translation>druhá odvěsna patří k rozměru koutového svaru, který měří jeho odvěsnu</translation>
     </message>
     <message>
         <source>a section is a closed region of a sketch</source>
@@ -73744,6 +76508,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a selection names one face, edge, open edge or vertex</source>
         <translation>výběr označuje jednu stěnu, hranu, otevřenou hranu nebo vrchol</translation>
+    </message>
+    <message>
+        <source>a shaft groove has one mount frame, %1</source>
+        <translation>drážka hřídele má jeden souřadný systém uchycení, %1</translation>
     </message>
     <message>
         <source>a shape&apos;s first line is *number,bytes,name</source>
@@ -73778,6 +76546,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jedinou úsečku nelze uzavřít další úsečkou</translation>
     </message>
     <message>
+        <source>a size of them was not read</source>
+        <translation>některý jejich rozměr se nepodařilo načíst</translation>
+    </message>
+    <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
         <translation>vícechodou velikost závitu nelze duplikovat do knihovny závitů</translation>
     </message>
@@ -73792,6 +76564,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a sketch curve or a feature&apos;s curve of a network meets a face with its continuity: pick the face it meets</source>
         <translation>křivka náčrtu nebo křivka operace sítě křivek navazuje na stěnu se svou spojitostí: vyberte stěnu, na kterou navazuje</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1</source>
+        <translation>kóta náčrtu výkresu %1</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1 in %2</source>
+        <translation>kóta náčrtu výkresu %1 v %2</translation>
     </message>
     <message>
         <source>a sketch of the roll lies on a curved face: a contour roll&apos;s profile and path lie in sketch planes</source>
@@ -73822,8 +76602,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 pro těleso vyžaduje profily náčrtu: křivka operace křivky se převádí pouze na plochu; vytvořte plochu, nebo nakreslete profil v náčrtu</translation>
     </message>
     <message>
+        <source>a solid fillet weld with penetration cuts into the part it welds, so that part must be one of the weld&apos;s own component</source>
+        <translation>objemový koutový svar s průvarem zasahuje do dílu, který svařuje, proto tento díl musí patřit do stejné komponenty jako svar</translation>
+    </message>
+    <message>
+        <source>a spectrum has at most %1 points</source>
+        <translation>spektrum má nejvýše %1 bodů</translation>
+    </message>
+    <message>
         <source>a spline edge&apos;s degree outside 1 to 25</source>
         <translation>stupeň hrany spline mimo rozsah 1 až 25</translation>
+    </message>
+    <message>
+        <source>a spline handle</source>
+        <translation>úchyt spline</translation>
     </message>
     <message>
         <source>a spline made by Convert to Curve no longer follows its original pieces: %1</source>
@@ -73852,6 +76644,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a stream is compressed as %1</source>
         <translation>datový proud je komprimován jako %1</translation>
+    </message>
+    <message>
+        <source>a study takes at most %1 fans and vents together</source>
+        <translation>studie může mít dohromady nejvýše %1 ventilátorů a větracích otvorů</translation>
+    </message>
+    <message>
+        <source>a surface&apos;s emissivity must be from 0 to 1</source>
+        <translation>emisivita povrchu musí být od 0 do 1</translation>
     </message>
     <message>
         <source>a symbol is made of a sketch&apos;s items or of a drawing&apos;s handles</source>
@@ -73922,6 +76722,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tabulka o %1 řádcích a %2 sloupcích</translation>
     </message>
     <message>
+        <source>a table pattern&apos;s mount frames are row1, row2 and so on, one for each row of its table</source>
+        <translation>montážní souřadné systémy pole podle tabulky jsou row1, row2 atd., jeden pro každý řádek jeho tabulky</translation>
+    </message>
+    <message>
         <source>a table row of %1 cells in %2 columns</source>
         <translation>řádek tabulky s %1 buňkami ve %2 sloupcích</translation>
     </message>
@@ -73954,6 +76758,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tečný oblouk začíná uvnitř úsečky, oblouku, kružnice nebo elipsy; u jiné křivky začíná na některém jejím konci</translation>
     </message>
     <message>
+        <source>a tangent point of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>tečný bod kružnice nebo oblouku nakresleného v pohledu je bod, od kterého měří lineární nebo souřadnicová kóta</translation>
+    </message>
+    <message>
         <source>a taper thread cannot be duplicated into a thread library</source>
         <translation>kuželový závit nelze duplikovat do knihovny závitů</translation>
     </message>
@@ -73982,6 +76790,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>formát tabulky v šabloně: %1</translation>
     </message>
     <message>
+        <source>a tensile test&apos;s curve, within %1 %</source>
+        <translation>křivka tahové zkoušky, v mezích %1 %</translation>
+    </message>
+    <message>
         <source>a text along a path whose path is not decoded</source>
         <translation>text podél cesty, jejíž cesta není dekódována</translation>
     </message>
@@ -74008,6 +76820,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a text&apos;s font is not one MitCad reads</source>
         <translation>písmo textu není takové, které MitCad čte</translation>
+    </message>
+    <message>
+        <source>a thread has at least one start</source>
+        <translation>závit má alespoň jeden chod</translation>
     </message>
     <message>
         <source>a thread is picked more than once</source>
@@ -74040,6 +76856,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a thread size of a library needs a designation</source>
         <translation>velikost závitu v knihovně potřebuje označení</translation>
+    </message>
+    <message>
+        <source>a thread size of its own gives its major diameter and its pitch</source>
+        <translation>vlastní velikost závitu udává svůj velký průměr a stoupání</translation>
     </message>
     <message>
         <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
@@ -74080,6 +76900,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a thread&apos;s lines are picked by its threaded face alone</source>
         <translation>čáry závitu se vybírají jen přes jeho závitovou plochu</translation>
+    </message>
+    <message>
+        <source>a threaded end takes its size from its thread features or gives it, not both</source>
+        <translation>závitový konec přebírá velikost ze svých závitových operací, nebo ji udává, ne obojí</translation>
     </message>
     <message>
         <source>a threaded face was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
@@ -74126,6 +76950,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>typovaná hodnota typu %1</translation>
     </message>
     <message>
+        <source>a user field size that does not read</source>
+        <translation>velikost uživatelského pole, kterou nelze načíst</translation>
+    </message>
+    <message>
         <source>a value is a text or a number</source>
         <translation>hodnota je text nebo číslo</translation>
     </message>
@@ -74134,12 +76962,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>hodnota textu není konečné číslo</translation>
     </message>
     <message>
+        <source>a vent&apos;s open share must be above 0 and at most 100 %</source>
+        <translation>volný podíl větracího otvoru musí být větší než 0 a nejvýše 100 %</translation>
+    </message>
+    <message>
         <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
         <translation>vrchol znovu nalezen po změně v %1. MitCad místo něj použil nalezený vrchol; Opravit automaticky v místní nabídce operace zapíše tento vrchol do operace a odstraní toto upozornění</translation>
     </message>
     <message>
         <source>a vertex found as %1 vertices after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>vrchol nalezen po změně v %2 jako vrcholy v počtu %1. MitCad použil všechny; Opravit automaticky v místní nabídce operace je zapíše do operace a odstraní toto upozornění</translation>
+    </message>
+    <message>
+        <source>a vibration of an unknown kind</source>
+        <translation>kmitání neznámého druhu</translation>
+    </message>
+    <message>
+        <source>a vibration of another mesh</source>
+        <translation>kmitání jiné sítě</translation>
+    </message>
+    <message>
+        <source>a vibration study has a frequency and a phase to show, not a time</source>
+        <translation>studie kmitání zobrazuje frekvenci a fázi, ne čas</translation>
     </message>
     <message>
         <source>a view by its middle needs center and height</source>
@@ -74156,6 +77000,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a view of a Flat Pattern or of the model space hides no bodies of its own</source>
         <translation>pohled na rozvinutí nebo na modelový prostor neskrývá žádná vlastní tělesa</translation>
+    </message>
+    <message>
+        <source>a view of the 2D drafting shows no edges of the model: project a drafted line, arc or circle by a click on it</source>
+        <translation>pohled 2D výkresu nezobrazuje hrany modelu: promítněte nakreslenou čáru, oblouk nebo kružnici klepnutím na ni</translation>
     </message>
     <message>
         <source>a view with Inherit Break on takes its breaks across this direction from its parent, not breaks of its own</source>
@@ -74194,8 +77042,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>limit adresního prostoru</translation>
     </message>
     <message>
+        <source>airfoil %1 was made while the block was open</source>
+        <translation>profil křídla %1 byl vytvořen při otevřených úpravách bloku</translation>
+    </message>
+    <message>
         <source>all its copies left out as not fitting</source>
         <translation>všechny jeho kopie vynechány, protože se nevejdou</translation>
+    </message>
+    <message>
+        <source>along a fan&apos;s curve the flow must rise and the pressure must not: give the points in the order of their flow</source>
+        <translation>podél křivky ventilátoru musí průtok růst a tlak nesmí: zadejte body v pořadí jejich průtoku</translation>
     </message>
     <message>
         <source>along: %1 is measured without the points of a distance; only Δx, Δy and Δz follow the axis distance or the maximum distance</source>
@@ -74208,6 +77064,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an %1: not translated yet</source>
         <translation>%1: dosud nepřeloženo</translation>
+    </message>
+    <message>
+        <source>an Equation Curve of %1</source>
+        <translation>křivka podle rovnice z náčrtu %1</translation>
+    </message>
+    <message>
+        <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>profil křídla nemůže být součástí bloku: odstraňte jej nebo jej nejprve převeďte na běžnou geometrii (Převést na nepropojenou geometrii náčrtu)</translation>
     </message>
     <message>
         <source>an alignment keeps a control polygon segment along the sketch&apos;s normal</source>
@@ -74354,6 +77218,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>eliptická hrana bez os</translation>
     </message>
     <message>
+        <source>an emissivity must be from 0 to 1</source>
+        <translation>emisivita musí být od 0 do 1</translation>
+    </message>
+    <message>
+        <source>an emissivity names a body that is not in the study</source>
+        <translation>emisivita uvádí těleso, které není ve studii</translation>
+    </message>
+    <message>
         <source>an end of the web&apos;s curves has no bodies to be continued to; it stays where it is drawn</source>
         <translation>konec křivek stojiny nemá tělesa, ke kterým by se prodloužil; zůstává tam, kde je nakreslen</translation>
     </message>
@@ -74482,6 +77354,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vnitřní křivka sítě křivek nemá spojitost: povrch jí prochází na obou stranách; na stěnu navazuje jen první a poslední křivka každého směru</translation>
     </message>
     <message>
+        <source>an inside thread has no shoulder: give its rim</source>
+        <translation>vnitřní závit nemá osazení: zadejte jeho okraj</translation>
+    </message>
+    <message>
         <source>an instance places no part</source>
         <translation>instance neumisťuje žádný díl</translation>
     </message>
@@ -74540,6 +77416,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an outline ends here without meeting another curve</source>
         <translation>zde obrys končí, aniž by se setkal s jinou křivkou</translation>
+    </message>
+    <message>
+        <source>an outside thread has no rim: give its shoulder</source>
+        <translation>vnější závit nemá okraj: zadejte jeho osazení</translation>
+    </message>
+    <message>
+        <source>an unknown part after the printed part&apos;s</source>
+        <translation>neznámá část za částí tištěného dílu</translation>
     </message>
     <message>
         <source>an update names a drawing&apos;s reference or a sketch&apos;s block instance</source>
@@ -74638,6 +77522,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>definice bloků</translation>
     </message>
     <message>
+        <source>block instances became plain geometry: a 3D sketch does not hold a block together</source>
+        <translation>instance bloků se změnily na běžnou geometrii: 3D náčrt nedrží blok pohromadě</translation>
+    </message>
+    <message>
         <source>block reference</source>
         <translation>odkaz na blok</translation>
     </message>
@@ -74714,6 +77602,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>těleso %1 není objemové. Kontrola souměrnosti vyžaduje objemová tělesa</translation>
     </message>
     <message>
+        <source>body %1 is of rubber and cannot be plastic too</source>
+        <translation>těleso %1 je z pryže a nemůže být zároveň plastické</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>těleso %1 je z pryže a nemůže být zároveň plastické: odeberte je z plastických těles</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements</source>
+        <translation>těleso %1 je z pryže, která vyžaduje velká posunutí</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements: turn them on</source>
+        <translation>těleso %1 je z pryže, která vyžaduje velká posunutí: zapněte je</translation>
+    </message>
+    <message>
+        <source>body %1: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>těleso %1: poměrné deformace křivky napětí–poměrné deformace vypadají jako procenta, protože první daleko přesahuje to, co odpovídá jejímu napětí; zadejte je jako zlomky (0.002 pro 0.2 %)</translation>
+    </message>
+    <message>
         <source>body of another part</source>
         <translation>těleso jiného dílu</translation>
     </message>
@@ -74724,6 +77632,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>body stream</source>
         <translation>datový proud tělesa</translation>
+    </message>
+    <message>
+        <source>bolted or riveted metal</source>
+        <translation>šroubovaný nebo nýtovaný kov</translation>
     </message>
     <message>
         <source>both its sides are on one component</source>
@@ -74818,8 +77730,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nelze vytvořit složku pro publikaci</translation>
     </message>
     <message>
+        <source>cannot read a design of the publication</source>
+        <translation>nelze přečíst model publikace</translation>
+    </message>
+    <message>
         <source>cannot read a file for the Zip: %1</source>
         <translation>nelze načíst soubor pro Zip: %1</translation>
+    </message>
+    <message>
+        <source>cannot write a 2D drafting file</source>
+        <translation>nelze zapsat soubor 2D kresby</translation>
+    </message>
+    <message>
+        <source>cannot write a file of the design</source>
+        <translation>nelze zapsat soubor modelu</translation>
     </message>
     <message>
         <source>cannot write a file of the publication</source>
@@ -74828,6 +77752,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>cannot write the Zip file: %1</source>
         <translation>nelze zapsat soubor Zip: %1</translation>
+    </message>
+    <message>
+        <source>cannot write the design&apos;s stored data</source>
+        <translation>nelze zapsat uložená data modelu</translation>
     </message>
     <message>
         <source>cannot write the project&apos;s instructions</source>
@@ -74914,8 +77842,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>složený soubor</translation>
     </message>
     <message>
+        <source>cones at a cylinder&apos;s ends</source>
+        <translation>kužele na koncích válce</translation>
+    </message>
+    <message>
         <source>confirm that you believe in good faith that the report is accurate and complete</source>
         <translation>potvrďte, že se v dobré víře domníváte, že hlášení je přesné a úplné</translation>
+    </message>
+    <message>
+        <source>conics whose Rho followed a parameter became splines of the shape they have now</source>
+        <translation>kuželosečky, jejichž ρ se řídilo parametrem, se změnily na spline se současným tvarem</translation>
     </message>
     <message>
         <source>connector %1 finds no material in front of the plane, so it is left out: move its point within the cut face</source>
@@ -74952,6 +77888,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>contact %1 opens and slides: a modal or buckling analysis takes bonded contacts only</source>
         <translation>kontakt %1 se rozevírá a klouže: modální analýza nebo analýza vzpěru přijímá pouze spojené kontakty</translation>
+    </message>
+    <message>
+        <source>contact %1: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it</source>
+        <translation>kontakt %1: kontakt, který se rozevírá a klouže, vyžaduje v nelineární studii velká posunutí; zapněte je, změňte kontakt na spojený nebo jej potlačte</translation>
+    </message>
+    <message>
+        <source>contact %1: a face is on both sides; for a body that touches itself give both sides the same faces</source>
+        <translation>kontakt %1: stěna je na obou stranách; pro těleso, které se dotýká samo sebe, zadejte oběma stranám stejné stěny</translation>
+    </message>
+    <message>
+        <source>contact %1: its sides are farther apart than its tolerance, so nothing is bonded</source>
+        <translation>kontakt %1: jeho strany jsou od sebe dál než jeho tolerance, takže se nic nespojí</translation>
+    </message>
+    <message>
+        <source>contacts that open and slide need large displacements in a nonlinear analysis</source>
+        <translation>kontakty, které se rozevírají a kloužou, vyžadují v nelineární analýze velká posunutí</translation>
     </message>
     <message>
         <source>contour %1 has %2 counters, the file&apos;s outline %3 has %4 (%5)</source>
@@ -75108,6 +78060,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>curves on several faces</source>
         <translation>křivky na několika stěnách</translation>
+    </message>
+    <message>
+        <source>curves that rise or fall along the extrusion&apos;s direction meet at a corner, where their leaning walls end at different points; round the corner, or extrude each curve by itself</source>
+        <translation>křivky, které ve směru vysunutí stoupají nebo klesají, se stýkají v rohu, kde jejich šikmé stěny končí v různých bodech; zaoblete roh, nebo vysuňte každou křivku zvlášť</translation>
     </message>
     <message>
         <source>cut short by the file&apos;s end left out</source>
@@ -75382,6 +78338,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>číslo výkresu</translation>
     </message>
     <message>
+        <source>each bevel angle of the groove must be from 0 to 85 degrees, got %1</source>
+        <translation>každý úhel úkosu drážky musí být od 0 do 85 stupňů, zadáno %1</translation>
+    </message>
+    <message>
         <source>each body&apos;s box holds its own geometry</source>
         <translation>kvádr každého tělesa obsahuje jeho geometrii</translation>
     </message>
@@ -75392,6 +78352,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>each row of a table has one cell per column</source>
         <translation>každý řádek tabulky má jednu buňku na sloupec</translation>
+    </message>
+    <message>
+        <source>each stretch of the curve must be above 0 and each stress a number</source>
+        <translation>každé protažení křivky musí být větší než 0 a každé napětí musí být číslo</translation>
     </message>
     <message>
         <source>edge %1 does not bound face %2</source>
@@ -75408,6 +78372,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>edges are</source>
         <translation>hran</translation>
+    </message>
+    <message>
+        <source>edges left unrounded apply to a pattern of features only</source>
+        <translation>nezaoblené hrany lze zadat jen u pole operací</translation>
+    </message>
+    <message>
+        <source>edges left unrounded need the Adjust or Identical compute option</source>
+        <translation>nezaoblené hrany vyžadují způsob výpočtu Přizpůsobit nebo Shodné</translation>
+    </message>
+    <message>
+        <source>edit_print_plate needs the plate: only nozzles alone are set without one, for a design that has no print plates</source>
+        <translation>edit_print_plate potřebuje tiskovou desku: bez ní lze nastavit pouze samotné trysky, a to v modelu bez tiskových desek</translation>
+    </message>
+    <message>
+        <source>element 0 is the original: its fillet names its edges</source>
+        <translation>element 0 je originál: jeho hrany určuje jeho zaoblení</translation>
+    </message>
+    <message>
+        <source>elements heavier up to a time step of %1 s</source>
+        <translation>prvky těžší až do časového kroku %1 s</translation>
     </message>
     <message>
         <source>endpoint_conditions: %1 for %2: position or tangent</source>
@@ -75434,8 +78418,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>položka mapy objektů</translation>
     </message>
     <message>
+        <source>equation curves became splines of the shape they have now, without their formulas</source>
+        <translation>křivky podle rovnice se změnily na spline se současným tvarem, bez svých vzorců</translation>
+    </message>
+    <message>
         <source>every copy of the faces lands where the faces are, so the body does not change</source>
         <translation>každá kopie stěn leží tam, kde jsou stěny, takže se těleso nemění</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces</source>
+        <translation>každá stěna %1 s vlastními názvy, nalezeny dvě stěny</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces %2</source>
+        <translation>každá stěna %1 s vlastními názvy, nalezeny dvě stěny %2</translation>
     </message>
     <message>
         <source>every instance placed</source>
@@ -75444,6 +78440,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>každý spoj dráhy je ostrý roh: není žádný úsek dvou nebo více částí k převodu</translation>
+    </message>
+    <message>
+        <source>every load needs a phase</source>
+        <translation>každé zatížení potřebuje fázi</translation>
     </message>
     <message>
         <source>every pair&apos;s overlap computed, got %1 without one in the answer to %2</source>
@@ -75528,6 +78528,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>samotné názvy stěn</translation>
     </message>
     <message>
+        <source>faces along an axis</source>
+        <translation>stěny podél osy</translation>
+    </message>
+    <message>
         <source>faces at the edges of the sheet lean up to %1 degrees off square to it: the sheet is cut square to its faces there, along the edges of the picked face&apos;s side</source>
         <translation>plochy na hranách plechu se od kolmice odklánějí až o %1 stupňů. Řez se tam provede kolmo k plochám plechu podél hran na straně vybrané plochy</translation>
     </message>
@@ -75574,6 +78578,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>feature_appearances: there is no feature %1</source>
         <translation>feature_appearances: operace %1 neexistuje</translation>
+    </message>
+    <message>
+        <source>features before %1 use where %2 is: %3. They would change without %4, so it stays in the timeline</source>
+        <translation>operace před %1 používají polohu %2: %3. Bez %4 by se změnily, proto operace zůstává na časové ose</translation>
     </message>
     <message>
         <source>features of the history could not be replayed: the stored bodies come in</source>
@@ -75646,6 +78654,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>form “%1”: the query answers in its own form, or with &quot;sketch&quot; in the sketch query&apos;s</source>
         <translation>tvar „%1“: dotaz odpovídá ve vlastním tvaru, nebo se &quot;sketch&quot; ve tvaru dotazu na náčrt</translation>
+    </message>
+    <message>
+        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own form takes values</source>
+        <translation>form: parameters a config se zkoušejí na vložené komponentě (component); vlastní formulář modelu přijímá values</translation>
+    </message>
+    <message>
+        <source>form: values are tried on the design&apos;s own form or a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
+        <translation>form: values se zkoušejí na vlastním formuláři modelu nebo na komponentě knihovny (library); pro vloženou komponentu se zkoušejí pomocí parameters</translation>
     </message>
     <message>
         <source>format %1 is not known</source>
@@ -75728,6 +78744,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nalezeno a přehráno, ale tělesa, která neodpovídala, nahradila uložená tělesa</translation>
     </message>
     <message>
+        <source>found from the size, the speed and the materials</source>
+        <translation>určeno z velikosti, rychlosti a materiálů</translation>
+    </message>
+    <message>
         <source>found no closed cavity below the cap to fill</source>
         <translation>Pod uzávěrem nebyla nalezena žádná uzavřená dutina k vyplnění</translation>
     </message>
@@ -75802,6 +78822,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>from and to must be finite times in seconds</source>
         <translation>from a to musí být konečné časy v sekundách</translation>
+    </message>
+    <message>
+        <source>from tells what one file was: give one path with it</source>
+        <translation>from říká, čím byl jeden soubor: zadejte s ním jednu cestu</translation>
     </message>
     <message>
         <source>front flap</source>
@@ -75932,12 +78956,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>zadejte buď název uložené kontroly kolizí, nebo tělesa</translation>
     </message>
     <message>
+        <source>give a material or a rubber&apos;s values, one of the two</source>
+        <translation>zadejte materiál, nebo hodnoty pryže, jedno z obojího</translation>
+    </message>
+    <message>
         <source>give a plot style table&apos;s path to load, one to remove, one to create, or a table to edit or save</source>
         <translation>zadejte cestu k tabulce stylů tisku k načtení, k odebrání nebo k vytvoření, případně tabulku k úpravě či uložení</translation>
     </message>
     <message>
         <source>give a second distance or an angle, not both</source>
         <translation>Zadejte druhou vzdálenost nebo úhel. Použijte pouze jednu možnost</translation>
+    </message>
+    <message>
+        <source>give a setup of this design, or a copied one of another</source>
+        <translation>zadejte seřízení tohoto modelu, nebo zkopírované z jiného</translation>
     </message>
     <message>
         <source>give a setup or operations, not both</source>
@@ -76012,6 +79044,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Zadejte jednu z možností steps, step, add_step, remove_step a move_step. Jedním příkazem lze provést jednu změnu kroků</translation>
     </message>
     <message>
+        <source>give operations of this design, or copied ones of another</source>
+        <translation>zadejte operace tohoto modelu, nebo zkopírované z jiného</translation>
+    </message>
+    <message>
         <source>give set: what of the step changes</source>
         <translation>Zadejte set: co se má v kroku změnit</translation>
     </message>
@@ -76060,12 +79096,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Zadejte obrázek obtisku: jeho `path` nebo `data`</translation>
     </message>
     <message>
+        <source>give the drafted line to project: a click on it</source>
+        <translation>zadejte nakreslenou čáru k promítnutí: klepněte na ni</translation>
+    </message>
+    <message>
         <source>give the edge to project: a click on it or its pick</source>
         <translation>zadejte hranu k promítnutí: kliknutím na ni, nebo jejím výběrem</translation>
     </message>
     <message>
+        <source>give the face of a shaft or a bore, or a diameter</source>
+        <translation>zadejte stěnu hřídele nebo vývrtu, nebo průměr</translation>
+    </message>
+    <message>
+        <source>give the face or the diameter, not both</source>
+        <translation>zadejte stěnu nebo průměr, ne obojí</translation>
+    </message>
+    <message>
         <source>give the hatching&apos;s angle, spacing or sectioned, or reset it</source>
         <translation>zadejte úhel, rozteč nebo stav řezu pro šrafování, nebo obnovte původní nastavení</translation>
+    </message>
+    <message>
+        <source>give the height or the speed of the impact, not both</source>
+        <translation>zadejte výšku nebo rychlost nárazu, ne obojí</translation>
+    </message>
+    <message>
+        <source>give the height the bodies fall from, or their speed</source>
+        <translation>zadejte výšku, ze které tělesa padají, nebo jejich rychlost</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -76082,6 +79138,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>give the image&apos;s `scale` or its `width`, not both</source>
         <translation>u obrázku zadejte pouze jednu z možností `scale` a `width`</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness</source>
+        <translation>zadejte konstanty zákona, křivku protažení a napětí nebo tvrdost Shore A</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness, only one of them</source>
+        <translation>zadejte konstanty zákona, křivku protažení a napětí nebo tvrdost Shore A, pouze jedno z nich</translation>
     </message>
     <message>
         <source>give the members whose joints are welded, or leave `members` out for all</source>
@@ -76148,6 +79212,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>zadejte měřítko pohledu nebo fit, ne obojí</translation>
     </message>
     <message>
+        <source>give the way down as a direction instead</source>
+        <translation>zadejte místo toho cestu dolů jako směr</translation>
+    </message>
+    <message>
+        <source>give the way down or what hits first, not both</source>
+        <translation>zadejte směr dolů nebo to, co narazí první, ne obojí</translation>
+    </message>
+    <message>
         <source>give to: where the step goes</source>
         <translation>Zadejte to: cílovou polohu kroku</translation>
     </message>
@@ -76170,6 +79242,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>give what the cloud is aligned to: a `body` or a `target_cloud`, one of them</source>
         <translation>zadejte cíl zarovnání mračna, buď `body`, nebo `target_cloud`</translation>
+    </message>
+    <message>
+        <source>given constants</source>
+        <translation>zadané konstanty</translation>
     </message>
     <message>
         <source>gives %1 a size of %2 bytes</source>
@@ -76516,6 +79592,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>šroubovicová křivka: %1</translation>
     </message>
     <message>
+        <source>helix height</source>
+        <translation>výška šroubovice</translation>
+    </message>
+    <message>
         <source>helix_spl_circ of %1 turns: too long for its B-spline</source>
         <translation>helix_spl_circ s počtem otáček %1: je příliš dlouhá pro svou B-spline</translation>
     </message>
@@ -76674,6 +79754,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>how a face&apos;s walls continue</source>
         <translation>způsob pokračování stěn plochy</translation>
+    </message>
+    <message>
+        <source>how the filaments are mapped to the extruders (the project gives several modes, and it has one)</source>
+        <translation>jak se filamenty přiřazují k extrudérům (projekt uvádí několik režimů, ale má jen jeden)</translation>
     </message>
     <message>
         <source>http basic: access denied</source>
@@ -76934,6 +80018,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>in the group %1</source>
         <translation>Ve skupině %1</translation>
+    </message>
+    <message>
+        <source>in time, step by step</source>
+        <translation>v čase, krok za krokem</translation>
     </message>
     <message>
         <source>in version %1</source>
@@ -77416,6 +80504,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Už není v %1</translation>
     </message>
     <message>
+        <source>is no object</source>
+        <translation>není objekt</translation>
+    </message>
+    <message>
         <source>is no pair of counts</source>
         <translation>Nejde o dvojici počtů</translation>
     </message>
@@ -77466,6 +80558,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it adds material to the sheet: a lofted flange&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>přidává materiál do plechu. Plech přechodové příruby přijímá otvory a řezy skrz tloušťku</translation>
+    </message>
+    <message>
+        <source>it adds material to the sheet: a sheet with a swept flange takes holes and cuts through its thickness</source>
+        <translation>přidává materiál do plechu: plech s taženým lemem přijímá otvory a řezy skrz tloušťku</translation>
     </message>
     <message>
         <source>it adds material where it crosses a bend</source>
@@ -77686,6 +80782,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it has a query or a fragment</source>
         <translation>Obsahuje dotaz nebo fragment</translation>
+    </message>
+    <message>
+        <source>it has a strain it breaks at and is set never to break</source>
+        <translation>má deformaci, při které praskne, a je nastaveno, že nikdy nepraskne</translation>
     </message>
     <message>
         <source>it has extra bytes after its zlib data</source>
@@ -77968,6 +81068,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>neodpovídá žádnému načtenému výskytu rodiny</translation>
     </message>
     <message>
+        <source>it is not a cooling&apos;s results file</source>
+        <translation>není to soubor výsledků chlazení</translation>
+    </message>
+    <message>
         <source>it is not a curve</source>
         <translation>nejde o křivku</translation>
     </message>
@@ -78160,6 +81264,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Musí začínat mqtts:// nebo mqtt://</translation>
     </message>
     <message>
+        <source>it must yield before it breaks or grows stronger with speed: give it a tangent modulus or a stress–strain curve</source>
+        <translation>musí překročit mez kluzu, než praskne nebo se s rychlostí zpevní: zadejte tečný modul nebo křivku napětí–poměrné deformace</translation>
+    </message>
+    <message>
         <source>it names no curve</source>
         <translation>neuvádí žádnou křivku</translation>
     </message>
@@ -78180,12 +81288,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>rozděluje rovinnou stěnu plechu, ke kterému se zakružení podle obrysu připojuje, na kusy: plech zůstává jedním kusem</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet with the swept flange in pieces: the face stays one piece</source>
+        <translation>rozděluje rovinnou stěnu plechu s taženým lemem na kusy: stěna musí zůstat vcelku</translation>
+    </message>
+    <message>
         <source>it parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>rozděluje plech zakružení podle obrysu na kusy: plech musí zůstat vcelku</translation>
     </message>
     <message>
         <source>it parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>rozděluje plech přechodové příruby na kusy. Plech musí zůstat vcelku</translation>
+    </message>
+    <message>
+        <source>it parts the swept flange in pieces: the flange stays one piece</source>
+        <translation>rozděluje tažený lem na kusy: lem musí zůstat vcelku</translation>
     </message>
     <message>
         <source>it patches loops of a sketch&apos;s 3D curves, which this import does not bring in</source>
@@ -78232,12 +81348,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>odstraňuje celou rovinnou stěnu plechu, ke kterému se zakružení podle obrysu připojuje</translation>
     </message>
     <message>
+        <source>it removes all of a flat face of the sheet with the swept flange</source>
+        <translation>odebírá celou rovinnou stěnu plechu s taženým lemem</translation>
+    </message>
+    <message>
         <source>it removes all of the contour roll&apos;s sheet</source>
         <translation>odstraňuje celý plech zakružení podle obrysu</translation>
     </message>
     <message>
         <source>it removes all of the lofted flange&apos;s sheet</source>
         <translation>odstraňuje celý plech přechodové příruby</translation>
+    </message>
+    <message>
+        <source>it removes all of the swept flange</source>
+        <translation>odebírá celý tažený lem</translation>
     </message>
     <message>
         <source>it rounded</source>
@@ -78282,6 +81406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it takes a line from the axis of a face, whose sense the component&apos;s axes set</source>
         <translation>odvozuje přímku z osy stěny, jejíž orientaci určují osy komponenty</translation>
+    </message>
+    <message>
+        <source>it takes a tangent modulus or a stress–strain curve, not both</source>
+        <translation>přijímá tečný modul nebo křivku napětí–poměrné deformace, ne obojí</translation>
     </message>
     <message>
         <source>it tapers along its axis</source>
@@ -78448,8 +81576,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jeho %1 leží na tělese odvozeném z nahrazené komponenty a použije %2 s týmž názvem na odvozené náhradě</translation>
     </message>
     <message>
+        <source>its %1 is on another component of the replacement than the geometry it goes with; it stays, marked as broken, until it is given new geometry</source>
+        <translation>jeho %1 je na jiné komponentě náhrady než geometrie, ke které patří. Zůstane označeno jako porušené, dokud mu nepřiřadíte novou geometrii</translation>
+    </message>
+    <message>
         <source>its %1 is the replacement&apos;s %2 at the same place</source>
         <translation>Jeho %1 je %2 náhrady ve stejném místě</translation>
+    </message>
+    <message>
+        <source>its %1 is the replacement&apos;s %2 matched by order: check that it is the right one</source>
+        <translation>jeho %1 je %2 náhrady, přiřazeno podle pořadí: zkontrolujte, zda je správné</translation>
     </message>
     <message>
         <source>its %1 is the replacement&apos;s %2 of the same name</source>
@@ -78488,6 +81624,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Jeho otvory (počet: %1) jsou v %2</translation>
     </message>
     <message>
+        <source>its %1 refers back to itself, directly or through other lines; it is drawn where it was placed</source>
+        <translation>jeho odkaz (%1) vede zpět na něj samotný, přímo nebo přes jiné čáry; je nakreslen tam, kam byl umístěn</translation>
+    </message>
+    <message>
         <source>its %1 refers to a point of the model: an edge&apos;s end, a straight edge&apos;s middle or a circle&apos;s center</source>
         <translation>jeho %1 odkazuje na bod modelu: konec hrany, střed přímé hrany nebo střed kružnice</translation>
     </message>
@@ -78522,6 +81662,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
         <translation>jeho %1 leželo na komponentě uvnitř nahrazené komponenty. Zůstane označeno jako neplatné, dokud nedostane novou geometrii</translation>
+    </message>
+    <message>
+        <source>its %1 would refer back to itself, directly or through other lines: refer it to a point of the model</source>
+        <translation>jeho odkaz (%1) by vedl zpět na něj samotný, přímo nebo přes jiné čáry: odkažte ho na bod modelu</translation>
     </message>
     <message>
         <source>its %1&apos;s attachment to %2 is not applied: %3</source>
@@ -78624,8 +81768,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>úhly pro plech %1 mm s vnitřním poloměrem %2 mm jsou v rozsahu %3° až %4°</translation>
     </message>
     <message>
+        <source>its area is a sketch&apos;s or an outline of its own, not both</source>
+        <translation>jeho oblast je z náčrtu, nebo je to vlastní obrys, ne obojí</translation>
+    </message>
+    <message>
         <source>its area is left uncut</source>
         <translation>její oblast zůstává neobrobená</translation>
+    </message>
+    <message>
+        <source>its area names no sketch</source>
+        <translation>jeho oblast neuvádí náčrt</translation>
+    </message>
+    <message>
+        <source>its area names profiles without their sketch</source>
+        <translation>jeho oblast uvádí profily bez jejich náčrtu</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has a curve that cannot be drawn</source>
+        <translation>obrys jeho oblasti obsahuje křivku, kterou nelze nakreslit</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has no curves</source>
+        <translation>obrys jeho oblasti nemá žádné křivky</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane has no two axes</source>
+        <translation>rovina jeho oblasti nemá dvě osy</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane is not finite</source>
+        <translation>rovina jeho oblasti není konečná</translation>
     </message>
     <message>
         <source>its attachment offset&apos;s expression is left out: %1</source>
@@ -79020,6 +82192,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>komponenty nelze rozlišit (sdílejí umístění)</translation>
     </message>
     <message>
+        <source>its components follow the replacement&apos;s matching pattern</source>
+        <translation>její komponenty se řídí odpovídajícím polem náhradní komponenty</translation>
+    </message>
+    <message>
         <source>its compressed data is cut short</source>
         <translation>komprimovaná data jsou zkrácená</translation>
     </message>
@@ -79320,8 +82496,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jeho směr napříč stěnou vychází z os komponenty nebo z reference, jejíž orientaci tyto osy určují</translation>
     </message>
     <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s at the same place</source>
+        <translation>jeho směr vede podél souřadného systému uchycení %1, který má náhrada na stejném místě</translation>
+    </message>
+    <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s of the same name</source>
+        <translation>jeho směr vede podél souřadného systému uchycení %1, který má v náhradě stejný název</translation>
+    </message>
+    <message>
         <source>its direction is along the replacement&apos;s %1 at the same place</source>
         <translation>Jeho směr vede podél %1 náhrady ve stejném místě</translation>
+    </message>
+    <message>
+        <source>its direction is along the replacement&apos;s %1 matched by order: check that it is the right one</source>
+        <translation>jeho směr vede podél %1 náhrady, přiřazeno podle pořadí: zkontrolujte, zda je správné</translation>
     </message>
     <message>
         <source>its direction is along the replacement&apos;s %1 of the same name</source>
@@ -79334,6 +82522,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its direction is not normal to its sketch</source>
         <translation>směr není kolmý k náčrtu</translation>
+    </message>
+    <message>
+        <source>its direction is on another component of the replacement than its origin; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>jeho směr je na jiné komponentě náhrady než jeho počátek. Směr je ztracen a vazba nebude fungovat, dokud jí nepřiřadíte nový</translation>
     </message>
     <message>
         <source>its direction was not decoded</source>
@@ -79864,6 +83056,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jeho záhlaví</translation>
     </message>
     <message>
+        <source>its heat does not belong to its flow</source>
+        <translation>jeho teplo nepatří k jeho proudění</translation>
+    </message>
+    <message>
         <source>its height of %1 mm does not cover the %2 mm of the faces</source>
         <translation>Jeho výška %1 mm nepokrývá výšku ploch %2 mm</translation>
     </message>
@@ -80068,6 +83264,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jeho okraj byl vynechán. Soubor zachovává okraj pouze u celých buněk a nepřijímá %1</translation>
     </message>
     <message>
+        <source>its mate in the assembly</source>
+        <translation>jeho protikus v sestavě</translation>
+    </message>
+    <message>
         <source>its material direction is not normal to its sketch</source>
         <translation>směr materiálu není kolmý k rovině náčrtu</translation>
     </message>
@@ -80150,6 +83350,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its motion was not decoded</source>
         <translation>jeho pohyb nebyl načten</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame at the same place</source>
+        <translation>jeho souřadný systém uchycení %1 je souřadný systém uchycení náhrady na stejném místě</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame of the same name</source>
+        <translation>jeho souřadný systém uchycení %1 je stejnojmenný souřadný systém uchycení náhrady</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
+        <translation>jeho souřadný systém uchycení %1 byl na komponentě uvnitř nahrazené. Zůstane označen jako porušený, dokud mu nepřiřadíte novou geometrii</translation>
     </message>
     <message>
         <source>its move of %1 is taken back by the joints that place it, as in the file</source>
@@ -80300,6 +83512,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Jeho počátek je mimo rozsah</translation>
     </message>
     <message>
+        <source>its origin on the plane</source>
+        <translation>jeho počátek na rovině</translation>
+    </message>
+    <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>závity na ostatních stěnách začínají na koncích nejblíže vybraným místům</translation>
     </message>
@@ -80390,6 +83606,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its path is not the file of its ref</source>
         <translation>jeho cesta není cestou odkazovaného souboru</translation>
+    </message>
+    <message>
+        <source>its path is on a sketch of a replaced component that the replacement does not have; give it another path</source>
+        <translation>jeho trajektorie je v náčrtu nahrazené komponenty, který v náhradní komponentě chybí. Přiřaďte jinou trajektorii</translation>
     </message>
     <message>
         <source>its path joins curves of several sketches, where MitCad&apos;s sweep path is curves of one sketch</source>
@@ -80530,6 +83750,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its points are not whole x, y, z triples</source>
         <translation>Jeho body netvoří úplné trojice x, y, z</translation>
+    </message>
+    <message>
+        <source>its points refer to points of the model, not of a circle or an arc drawn in the view</source>
+        <translation>jeho body odkazují na body modelu, ne na body kružnice nebo oblouku nakresleného v pohledu</translation>
     </message>
     <message>
         <source>its points were not decoded</source>
@@ -81152,6 +84376,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>uložený tvar se nepodařilo načíst: %1</translation>
     </message>
     <message>
+        <source>its strengthening with speed needs a coefficient of 0 or more and a strain rate above 0</source>
+        <translation>jeho zpevnění s rychlostí vyžaduje součinitel 0 nebo více a rychlost deformace větší než 0</translation>
+    </message>
+    <message>
         <source>its successor %1 is not one of its candidates</source>
         <translation>Jeho následník %1 není mezi kandidáty</translation>
     </message>
@@ -81214,6 +84442,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its tangent line lies %1 mm from its edge: no single position (outside %2, inside %3, bend line %4)</source>
         <translation>tečná přímka je %1 mm od hrany. Neexistuje jednoznačná poloha (vnější %2, vnitřní %3, čára ohybu %4)</translation>
+    </message>
+    <message>
+        <source>its tangent modulus must be 0 or more</source>
+        <translation>jeho tečný modul musí být 0 nebo více</translation>
     </message>
     <message>
         <source>its taper thread was not read: the bore is straight</source>
@@ -81568,6 +84800,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Jeho hodnoty x jsou od %1 do %2 místo přibližně od 0 do 1</translation>
     </message>
     <message>
+        <source>its yield strength must be positive</source>
+        <translation>jeho mez kluzu musí být kladná</translation>
+    </message>
+    <message>
         <source>joined by no bend (its bend part lists no edge), its regions apart from the sheet: new sheet bodies</source>
         <translation>oblasti nejsou spojeny žádným ohybem (část ohybu neuvádí žádnou hranu) a jsou od plechu oddělené. Vzniknou nová plechová tělesa</translation>
     </message>
@@ -81648,6 +84884,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>uchovávají je materiály jen některých pozic filamentu; projekt má jeden seznam pro každý filament, takže je pro všechny určí vlastní předvolby sliceru</translation>
     </message>
     <message>
+        <source>kerf angle</source>
+        <translation>úhel zářezů</translation>
+    </message>
+    <message>
         <source>kerf width</source>
         <translation>šířka řezu</translation>
     </message>
@@ -81680,6 +84920,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>přibližně rozvinuto pomocí trojúhelníků (počet: %1). Délky podél hran se od délek na ploše liší až o %2 mm, napříč až o %3 mm</translation>
     </message>
     <message>
+        <source>laid flat, the flange would run over itself between two turns of the edge path: make the flange lower or the turns farther apart</source>
+        <translation>rozvinutý lem by se mezi dvěma zatáčkami dráhy hran překrýval sám se sebou: snižte lem, nebo oddalte zatáčky od sebe</translation>
+    </message>
+    <message>
+        <source>laid flat, the flange would run over the face it is formed from: make the flange lower, or leave out the edges that face each other</source>
+        <translation>rozvinutý lem by překrýval stěnu, ze které je vytvarovaný: snižte lem, nebo vynechte hrany, které leží proti sobě</translation>
+    </message>
+    <message>
         <source>laid out from the file&apos;s outlines the text lies %1 mm from them</source>
         <translation>po rozmístění podle obrysů ze souboru je od nich text vzdálen %1 mm</translation>
     </message>
@@ -81698,6 +84946,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>largest thickness</source>
         <translation>Největší tloušťka</translation>
+    </message>
+    <message>
+        <source>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement or acceleration</source>
+        <translation>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement nebo acceleration</translation>
     </message>
     <message>
         <source>laser-cut sheet (plywood, MDF, acrylic)</source>
@@ -81816,8 +85068,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Méně než 0,001 mm</translation>
     </message>
     <message>
+        <source>less than a second</source>
+        <translation>méně než sekunda</translation>
+    </message>
+    <message>
         <source>less than one full turn of it is modeled</source>
         <translation>je vymodelována méně než jedna celá otáčka</translation>
+    </message>
+    <message>
+        <source>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</source>
+        <translation>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</translation>
+    </message>
+    <message>
+        <source>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</source>
+        <translation>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</translation>
+    </message>
+    <message>
+        <source>let speeds = j * over;
+</source>
+        <translation>let speeds = j * over;
+</translation>
     </message>
     <message>
         <source>letters are more than 0 and at most %1 mm high</source>
@@ -82184,12 +85462,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>režim živých aktualizací je project, off nebo broker. Hodnota “%1” není platná</translation>
     </message>
     <message>
+        <source>load %1 does not swing: a vibration takes forces, pressures and moments</source>
+        <translation>zatížení %1 nekmitá: kmitání přijímá síly, tlaky a momenty</translation>
+    </message>
+    <message>
+        <source>load %1 has two phases</source>
+        <translation>zatížení %1 má dvě fáze</translation>
+    </message>
+    <message>
+        <source>load %1: gravity, rotation, a liquid and a propeller&apos;s load are steady and do not swing; delete it here and calculate it in a static study</source>
+        <translation>zatížení %1: gravitace, rotace, kapalina a zatížení vrtulí jsou ustálené a nekmitají; zde je odstraňte a vypočítejte ve statické studii</translation>
+    </message>
+    <message>
         <source>load %1: its axis is a fixed line and does not follow the bodies when they move; edit it and pick the axis again</source>
         <translation>zatížení %1: jeho osa je pevná přímka a nesleduje tělesa, když se pohnou; upravte ho a vyberte osu znovu</translation>
     </message>
     <message>
         <source>load %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>zatížení %1: jeho osa není osou jeho stěn; upravte ho a vyberte osu znovu</translation>
+    </message>
+    <message>
+        <source>load %1: its phase must be a number</source>
+        <translation>zatížení %1: jeho fáze musí být číslo</translation>
     </message>
     <message>
         <source>load %1: the liquid presses by the first gravity load alone, at its full size; other gravity loads and the load cases&apos; factors for gravity do not change it</source>
@@ -82348,8 +85642,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Poloha značky %1 je za koncem časové osy (%2)</translation>
     </message>
     <message>
+        <source>marker_before_entry: no entry of %1 is at the marker</source>
+        <translation>marker_before_entry: u ukazatele není žádná položka %1</translation>
+    </message>
+    <message>
         <source>mass (the solids&apos; volume times the density)</source>
         <translation>Hmotnost (objem těles vynásobený hustotou)</translation>
+    </message>
+    <message>
+        <source>mass is added to the smallest elements; the results tell how much</source>
+        <translation>k nejmenším prvkům se přidává hmotnost; výsledky ukazují, kolik</translation>
     </message>
     <message>
         <source>mass properties</source>
@@ -82724,6 +86026,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>chybějící oddíly</translation>
     </message>
     <message>
+        <source>mode %1 has two dampings</source>
+        <translation>vlastní tvar %1 má dvě tlumení</translation>
+    </message>
+    <message>
         <source>model space</source>
         <translation>modelový prostor</translation>
     </message>
@@ -83096,6 +86402,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Dvojice názvů a hodnot, za nimi výsledek</translation>
     </message>
     <message>
+        <source>names features: the manifest gives the size itself</source>
+        <translation>uvádí operace: velikost udává sám manifest</translation>
+    </message>
+    <message>
         <source>names no body, body at an occurrence, placed component or occurrence</source>
         <translation>neuvádí žádné těleso, těleso ve výskytu, umístěnou komponentu ani výskyt</translation>
     </message>
@@ -83146,6 +86456,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>neutral radius</source>
         <translation>neutrální poloměr</translation>
+    </message>
+    <message>
+        <source>new designs start with a built-in material or one of My library, not %1</source>
+        <translation>nové modely začínají s vestavěným materiálem nebo s materiálem z knihovny Moje knihovna, ne s %1</translation>
     </message>
     <message>
         <source>new faces</source>
@@ -83210,6 +86524,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no BMP file</source>
         <translation>žádný soubor BMP</translation>
+    </message>
+    <message>
+        <source>no Bend Board feature is being previewed</source>
+        <translation>náhled operace Ohnout desku není aktivní</translation>
     </message>
     <message>
         <source>no Document.xml: not a FreeCAD document</source>
@@ -83848,6 +87166,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Chybí soubor document.json</translation>
     </message>
     <message>
+        <source>no drafted line, arc or circle is there: a text, a hatch, a dimension, an ellipse or a spline is not projected</source>
+        <translation>není tam nakreslená čára, oblouk ani kružnice: text, šrafování, kóta, elipsa ani spline se nepromítají</translation>
+    </message>
+    <message>
         <source>no drafting command has the id “%1”</source>
         <translation>žádný příkaz rýsování nemá id „%1“</translation>
     </message>
@@ -84034,6 +87356,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no face of the history state has the name %1 of feature %2</source>
         <translation>Žádná plocha v daném stavu historie nemá název %1 odvozený od prvku %2</translation>
+    </message>
+    <message>
+        <source>no face of the part faces the edge across a seam</source>
+        <translation>žádná stěna dílu neleží naproti hraně na druhé straně spáry</translation>
     </message>
     <message>
         <source>no face of the stored design carries its GUID</source>
@@ -84288,6 +87614,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Chybí výška nebo počet otáček</translation>
     </message>
     <message>
+        <source>no helix of this radius and turns is %1 mm high</source>
+        <translation>žádná šroubovice s tímto poloměrem a počtem závitů nemá výšku %1 mm</translation>
+    </message>
+    <message>
+        <source>no helix of this radius has that gap: the board is too wide for it</source>
+        <translation>žádná šroubovice s tímto poloměrem nemá takovou mezeru: deska je na ni příliš široká</translation>
+    </message>
+    <message>
+        <source>no helix on this board is %1 mm high</source>
+        <translation>žádná šroubovice na této desce nemá výšku %1 mm</translation>
+    </message>
+    <message>
         <source>no history</source>
         <translation>Chybí historie</translation>
     </message>
@@ -84476,8 +87814,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>chybí řídicí prvek polohové křivky</translation>
     </message>
     <message>
+        <source>no longer following their Rho parameters: %1</source>
+        <translation>už se neřídí svými parametry ρ: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their formulas: %1</source>
+        <translation>už se neřídí svými vzorci: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their original pieces: %1</source>
+        <translation>už nesledují své původní části: %1</translation>
+    </message>
+    <message>
         <source>no longer grounded</source>
         <translation>ukotvení zrušeno</translation>
+    </message>
+    <message>
+        <source>no longer linked to the assembly: %1</source>
+        <translation>už nejsou propojeny se sestavou: %1</translation>
     </message>
     <message>
         <source>no longer published on the form</source>
@@ -84788,6 +88142,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>žádný bod náčrtu umístění neleží na otvoru uložených těles</translation>
     </message>
     <message>
+        <source>no point of the circle or arc drawn in the view refers to the model any more</source>
+        <translation>žádný bod kružnice nebo oblouku nakresleného v pohledu už neodkazuje na model</translation>
+    </message>
+    <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
         <translation>Uvnitř hranice posuzované oblasti neleží žádný bod mračna</translation>
     </message>
@@ -84980,6 +88338,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>žádná velikost šroubu nepasuje k otvoru %1 o průměru %2 mm: nedostane šroub</translation>
     </message>
     <message>
+        <source>no seam of the part fits this groove%1</source>
+        <translation>žádná spára dílu neodpovídá této drážce%1</translation>
+    </message>
+    <message>
         <source>no second direction</source>
         <translation>Chybí druhý směr</translation>
     </message>
@@ -85030,6 +88392,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no size</source>
         <translation>Chybí rozměr</translation>
+    </message>
+    <message>
+        <source>no size of %1 fits the hole&apos;s thread %2</source>
+        <translation>žádná velikost %1 nepasuje k závitu otvoru %2</translation>
     </message>
     <message>
         <source>no size of %1 fits the hole, which is %2 mm in diameter</source>
@@ -85362,6 +88728,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no thread size of the libraries has that designation</source>
         <translation>žádná velikost závitu z knihoven nemá toto označení</translation>
+    </message>
+    <message>
+        <source>no thread standard has the size %1</source>
+        <translation>žádná norma závitů nemá velikost %1</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -86260,6 +89630,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nezachováno</translation>
     </message>
     <message>
+        <source>not kept as block instances: %1</source>
+        <translation>nezachováno jako instance bloků: %1</translation>
+    </message>
+    <message>
+        <source>not known</source>
+        <translation>neznámé</translation>
+    </message>
+    <message>
         <source>not known: %1</source>
         <translation>neznámé: %1</translation>
     </message>
@@ -86416,6 +89794,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>na listu tam nic není nakresleno: klikněte na úsečku, kružnici nebo roh nakreslený na listu</translation>
     </message>
     <message>
+        <source>nothing heats the bodies: give one its heat or a held temperature</source>
+        <translation>tělesa nic neohřívá: zadejte některému teplo nebo udržovanou teplotu</translation>
+    </message>
+    <message>
         <source>nothing is given to delete</source>
         <translation>není zadáno nic k odstranění</translation>
     </message>
@@ -86458,6 +89840,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>nothing is selected: select bodies, faces or edges</source>
         <translation>Nic není vybráno. Vyberte tělesa, plochy nebo hrany</translation>
+    </message>
+    <message>
+        <source>nothing moves at the start, so the time to solve must be given</source>
+        <translation>na začátku se nic nepohybuje, takže je nutné zadat čas k řešení</translation>
     </message>
     <message>
         <source>nothing named %1 exists before the sketch</source>
@@ -86512,6 +89898,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Jeho průměr není ničím určen</translation>
     </message>
     <message>
+        <source>nothing shakes the bodies: every force is on a supported place</source>
+        <translation>tělesy nic nekmitá: všechny síly působí na podepřená místa</translation>
+    </message>
+    <message>
         <source>nothing to align: pick point pairs, start by the shape, or use the best fit</source>
         <translation>Není co zarovnat. Vyberte dvojice bodů, začněte podle tvaru nebo použijte nejlepší shodu</translation>
     </message>
@@ -86542,10 +89932,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>nothing to convert: a selected profile has neither projected curves nor edges of the sketch&apos;s face on its boundary</source>
         <translation>není co převést. Hranice vybraného profilu nemá promítnuté křivky ani hrany stěny náčrtu</translation>
-    </message>
-    <message>
-        <source>nothing to convert: none of the selected entities is projected geometry or an offset&apos;s curve</source>
-        <translation>není co převést. Žádná z vybraných entit není promítnutá geometrie ani křivka odsazení</translation>
     </message>
     <message>
         <source>nothing to convert: projected curves that stay use %1; convert them too</source>
@@ -86638,6 +90024,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>now a user parameter</source>
         <translation>nyní uživatelský parametr</translation>
+    </message>
+    <message>
+        <source>nozzle assignments</source>
+        <translation>přiřazení trysek</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: a plate is listed more than once</source>
+        <translation>nozzle_assignments[%1]: tisková deska je uvedena vícekrát</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: there is no print plate %2</source>
+        <translation>nozzle_assignments[%1]: tisková deska %2 neexistuje</translation>
     </message>
     <message>
         <source>number out of range</source>
@@ -86754,10 +90152,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>occurrence %1 no longer places component %2</source>
         <translation>výskyt %1 už neurčuje umístění komponenty %2</translation>
-    </message>
-    <message>
-        <source>occurrence %1: %2 is used more than once</source>
-        <translation>výskyt %1: %2 se používá víckrát</translation>
     </message>
     <message>
         <source>occurrence %1: %2 would contain itself</source>
@@ -87092,6 +90486,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jeden konec jeho stěny je posunut od vybrané plochy, bodu nebo roviny a druhý od konce jeho hrany: nepřevedeno</translation>
     </message>
     <message>
+        <source>one face, edge or corner hits the floor first; pick only one</source>
+        <translation>na podlahu narazí první jedna stěna, hrana nebo roh; vyberte jen jedno</translation>
+    </message>
+    <message>
         <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
         <translation>jedna příruba na všech jejích hranách, každá stěna končí u ohybu té druhé, kde se stýkají; odlehčení rohu: %1</translation>
     </message>
@@ -87152,6 +90550,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jediný vybraný prvek zachová svůj poloměr nebo průměr. Vyberte kruhovou hranu či stěnu, případně dva prvky</translation>
     </message>
     <message>
+        <source>one piece of metal</source>
+        <translation>jeden kus kovu</translation>
+    </message>
+    <message>
         <source>one positive weight per control point</source>
         <translation>jedna kladná váha na každý řídicí bod</translation>
     </message>
@@ -87170,6 +90572,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>one-sided: its second angle not used</source>
         <translation>Jednostranné: druhý úhel se nepoužije</translation>
+    </message>
+    <message>
+        <source>only %1 timeline entries are at position %2, not %3</source>
+        <translation>na pozici %2 je jen %1 položek časové osy, ne %3</translation>
     </message>
     <message>
         <source>only 3MF and STL files take the bodies as one part</source>
@@ -87300,8 +90706,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>jen úkos od dělicí čáry dává úkos plochám na druhé straně</translation>
     </message>
     <message>
+        <source>only a drop study and a thermal study&apos;s temperatures and heat flux have times to show</source>
+        <translation>časy k zobrazení mají pouze pádová studie a teploty a tepelný tok tepelné studie</translation>
+    </message>
+    <message>
         <source>only a feature control frame has a geometric tolerance</source>
         <translation>geometrickou toleranci má pouze rámeček geometrické tolerance</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a penetration</source>
+        <translation>průvar má pouze koutový svar</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a second leg</source>
+        <translation>druhou odvěsnu má pouze koutový svar</translation>
     </message>
     <message>
         <source>only a fillet weld&apos;s size measures its throat or its leg</source>
@@ -87328,8 +90746,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>úhel má pouze drážkový svar</translation>
     </message>
     <message>
+        <source>only a groove weld has bevel angles</source>
+        <translation>úhly úkosu má pouze drážkový svar</translation>
+    </message>
+    <message>
         <source>only a helix is a helix curve</source>
         <translation>šroubovicovou křivkou může být pouze šroubovice</translation>
+    </message>
+    <message>
+        <source>only a hole callout writes the pitch circle and the angular spacing of its holes</source>
+        <translation>roztečnou kružnici a úhlovou rozteč svých otvorů zapisuje jen popis otvoru</translation>
     </message>
     <message>
         <source>only a horizontal or vertical dimension turns with its view</source>
@@ -87508,6 +90934,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ke zdrojům lze propojit pouze referenci stěn nebo hran</translation>
     </message>
     <message>
+        <source>only a section or a detail view shows its zone in its label</source>
+        <translation>svou zónu v označení zobrazuje jen pohled řezu nebo detailní pohled</translation>
+    </message>
+    <message>
         <source>only a section view has arrows on a cutting line</source>
         <translation>šipky na čáře řezu může mít pouze pohled v řezu</translation>
     </message>
@@ -87574,6 +91004,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a taper pipe thread (NPT, ISO 7-1) is tapered: leave out `taper`</source>
         <translation>kuželový může být pouze kuželový trubkový závit (NPT, ISO 7-1). Vynechte pole `taper`</translation>
+    </message>
+    <message>
+        <source>only a vibration study has a frequency, a phase or a motion to show</source>
+        <translation>frekvenci, fázi nebo pohyb k zobrazení má jen studie kmitání</translation>
     </message>
     <message>
         <source>only a wall on both sides has thickness2</source>
@@ -87664,6 +91098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>k ohraničení profilů lze vybrat jen křivky obrysu stěny, které náčrt získal při vytvoření</translation>
     </message>
     <message>
+        <source>only designs are saved in a MitCad Cloud project: another file stays on this computer</source>
+        <translation>do projektu MitCad Cloud se ukládají pouze modely: jiný soubor zůstává v tomto počítači</translation>
+    </message>
+    <message>
         <source>only edges, faces and vertices of the assembly&apos;s bodies can be linked to the assembly; project this geometry with Link to Assembly off</source>
         <translation>se sestavou lze propojit pouze hrany, stěny a vrcholy jejích těles. Promítněte tuto geometrii s vypnutou volbou Propojit se sestavou</translation>
     </message>
@@ -87730,6 +91168,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only straight edges, circles and arcs are measured to where they cross</source>
         <translation>jen přímé hrany, kružnice a oblouky se měří k místu, kde se kříží</translation>
+    </message>
+    <message>
+        <source>only straight teeth are read</source>
+        <translation>načítají se jen přímé zuby</translation>
     </message>
     <message>
         <source>only the body the tool divides</source>
@@ -88012,6 +91454,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Přeurčeno: %1 nelze splnit současně</translation>
     </message>
     <message>
+        <source>overlaps without thread rings</source>
+        <translation>překryvy bez závitových prstenců</translation>
+    </message>
+    <message>
         <source>overlay %1 has no field %2 (it takes %3)</source>
         <translation>overlay %1 nemá pole %2 (přijímá %3)</translation>
     </message>
@@ -88176,6 +91622,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>p%1: souřadnice nemá konečnou hodnotu</translation>
     </message>
     <message>
+        <source>p&lt;number&gt;, c&lt;number&gt;:mid or a handle</source>
+        <translation>p&lt;number&gt;, c&lt;number&gt;:mid nebo úchyt</translation>
+    </message>
+    <message>
         <source>pack size</source>
         <translation>velikost balení</translation>
     </message>
@@ -88290,6 +91740,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>parameter %1 is %2, in the design %3</source>
         <translation>parametr %1 má hodnotu %2, v modelu má %3</translation>
+    </message>
+    <message>
+        <source>parameter %1 is a linked design&apos;s: change it in that design, then update the link</source>
+        <translation>parametr %1 patří propojenému modelu: změňte jej v onom modelu a pak aktualizujte propojení</translation>
     </message>
     <message>
         <source>parameter %1 is in the table twice</source>
@@ -88664,16 +92118,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>skupiny měřítka pole</translation>
     </message>
     <message>
-        <source>pattern source ownership is inconsistent</source>
-        <translation>nesrovnalost ve vlastnictví zdroje pole</translation>
-    </message>
-    <message>
         <source>pattern spacing</source>
         <translation>rozteč pole</translation>
-    </message>
-    <message>
-        <source>pattern target ownership is inconsistent</source>
-        <translation>nesrovnalost ve vlastnictví cíle pole</translation>
     </message>
     <message>
         <source>patterns among the features</source>
@@ -88830,6 +92276,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pick the parts whose welds get symbols, or leave `picks` out for all</source>
         <translation>vyberte díly, jejichž svary mají dostat značky, nebo parametr `picks` vynechte pro všechny díly</translation>
+    </message>
+    <message>
+        <source>pick the place the ball hits</source>
+        <translation>vyberte místo, do kterého koule narazí</translation>
     </message>
     <message>
         <source>pick the sketch lines the members go along</source>
@@ -89316,6 +92766,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>print_textures je pro soubory 3MF a STL</translation>
     </message>
     <message>
+        <source>printed or molded plastic</source>
+        <translation>tištěný nebo vstřikovaný plast</translation>
+    </message>
+    <message>
+        <source>printed rubber (%1) is calculated as solid: its infill, walls and layers are not in this study</source>
+        <translation>tištěná pryž (%1) se počítá jako plná: její výplň, stěny a vrstvy v této studii nejsou</translation>
+    </message>
+    <message>
         <source>printer picas</source>
         <translation>typografická pica</translation>
     </message>
@@ -89444,10 +92902,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>promítnuté jedním směrem se křivky nesetkají se stěnami ani tělesy: promítněte opačným směrem nebo oběma</translation>
     </message>
     <message>
-        <source>projected onto the faces or bodies, the curves fall in %1 separate pieces: it must be one curve; project one way only where the direction meets the faces twice, or pick only the faces the curve should lie on</source>
-        <translation>promítnuté na stěny nebo tělesa se křivky rozpadají na %1 samostatných částí: musí to být jedna křivka; promítejte jen jedním směrem tam, kde směr protíná stěny dvakrát, nebo vyberte jen stěny, na kterých má křivka ležet</translation>
-    </message>
-    <message>
         <source>projected onto the faces or bodies, the curves give a curve that branches: it must be one curve without forks; pick fewer curves or faces</source>
         <translation>promítnuté na stěny nebo tělesa dávají větvící se křivku: musí to být jedna křivka bez větvení; vyberte méně křivek nebo stěn</translation>
     </message>
@@ -89458,6 +92912,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>projected where it is shown, without Projection Link: a later feature, such as a joint, moves the geometry relative to the sketch&apos;s component, so the projection does not follow later changes</source>
         <translation>promítnuto tam, kde je zobrazeno, bez volby Propojení promítnutí: pozdější prvek, například spoj, posouvá geometrii vůči komponentě náčrtu, takže promítnutí nesleduje pozdější změny</translation>
+    </message>
+    <message>
+        <source>projected with the link off, their sources not kept: %1</source>
+        <translation>promítnuto s vypnutým propojením, zdroje nezachovány: %1</translation>
     </message>
     <message>
         <source>projection must be perspective or orthographic</source>
@@ -89514,6 +92972,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>projection: an index, an entity of the projection (&quot;c4&quot;) or its source&apos;s name</source>
         <translation>promítnutí: zadejte index, entitu promítnutí (&quot;c4&quot;) nebo název jejího zdroje</translation>
+    </message>
+    <message>
+        <source>projections linked to the assembly stay where they are and no longer update from it</source>
+        <translation>projekce propojené se sestavou zůstávají na místě a už se podle ní neaktualizují</translation>
+    </message>
+    <message>
+        <source>projections with Projection Link off no longer remember their sources</source>
+        <translation>projekce s vypnutou volbou Propojení projekce si už nepamatují své zdroje</translation>
     </message>
     <message>
         <source>projections[%1]: no entities</source>
@@ -89974,10 +93440,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Odstraněním smyčky hran by ploše zůstaly méně než tři rohy</translation>
     </message>
     <message>
-        <source>rename: %1 lost its parameter</source>
-        <translation>přejmenování: %1 ztratil svůj parametr</translation>
-    </message>
-    <message>
         <source>rename_body takes a name or a formula, not both</source>
         <translation>rename_body přijímá buď název, nebo vzorec</translation>
     </message>
@@ -90126,10 +93588,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Uchovávané zprávy</translation>
     </message>
     <message>
-        <source>retarget: %1 lost its parameter</source>
-        <translation>změna cíle: %1 ztratil svůj parametr</translation>
-    </message>
-    <message>
         <source>retry on state %1 (%2): kept %3; replaced %4; %5</source>
         <translation>Opakovaný pokus ve stavu %1 (%2): zachováno %3, nahrazeno %4, %5</translation>
     </message>
@@ -90254,6 +93712,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Hrana řezu %1: plocha %2 z ní nevychází</translation>
     </message>
     <message>
+        <source>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration or three_sigma_acceleration</source>
+        <translation>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration nebo three_sigma_acceleration</translation>
+    </message>
+    <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
         <translation>vrácení změn se nepodařilo dokončit: %1. Soubory pro obnovu zůstávají v %2</translation>
     </message>
@@ -90344,6 +93806,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rows %1 have the same %2 %3: lookups find the first</source>
         <translation>Řádky %1 mají stejné %2 %3. Vyhledávání najde první</translation>
+    </message>
+    <message>
+        <source>rubber (%1) is calculated by its stiffness at a small stretch: the results hold only where it stretches by a few percent; a nonlinear study follows its law</source>
+        <translation>pryž (%1) se počítá podle tuhosti při malém protažení: výsledky platí jen tam, kde se protáhne o několik procent; nelineární studie sleduje její zákon</translation>
+    </message>
+    <message>
+        <source>rubber_law: %1 is no law: neo_hookean, mooney_rivlin or yeoh</source>
+        <translation>rubber_law: %1 není zákon: neo_hookean, mooney_rivlin nebo yeoh</translation>
     </message>
     <message>
         <source>rule %1 has no name</source>
@@ -90496,6 +93966,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>second guide rail: %1</source>
         <translation>druhá vodicí křivka: %1</translation>
+    </message>
+    <message>
+        <source>second leg</source>
+        <translation>druhá odvěsna</translation>
     </message>
     <message>
         <source>second moments</source>
@@ -90742,8 +94216,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pro každou kombinaci materiálu, tiskárny a trysky vyberte jednu předvolbu</translation>
     </message>
     <message>
+        <source>select the curves of the flange profile</source>
+        <translation>vyberte křivky profilu lemu</translation>
+    </message>
+    <message>
         <source>select the edges of the profile</source>
         <translation>vyberte hrany profilu</translation>
+    </message>
+    <message>
+        <source>select the edges the flange runs along</source>
+        <translation>vyberte hrany, podél kterých lem vede</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -90886,6 +94368,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>úhel hřídelí</translation>
     </message>
     <message>
+        <source>shaft keyway</source>
+        <translation>drážka pro pero na hřídeli</translation>
+    </message>
+    <message>
+        <source>shaft spline</source>
+        <translation>drážkování hřídele</translation>
+    </message>
+    <message>
         <source>shape %1 is null</source>
         <translation>Tvar %1 má hodnotu null</translation>
     </message>
@@ -90936,10 +94426,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>sheet Fold</source>
         <translation>Přehnout plech</translation>
-    </message>
-    <message>
-        <source>sheet Fold requires a straight sketch line</source>
-        <translation>Přehnout plech vyžaduje přímou čáru náčrtu</translation>
     </message>
     <message>
         <source>sheet Refold</source>
@@ -91822,12 +95308,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tečnost na konci splinu vyžaduje uzly sevřené na koncích</translation>
     </message>
     <message>
+        <source>spline handles</source>
+        <translation>úchyty spline</translation>
+    </message>
+    <message>
         <source>spline has neither a valid control polygon nor fit points</source>
         <translation>spline nemá platný řídicí polygon ani interpolační body</translation>
     </message>
     <message>
         <source>spline weights do not match its control points</source>
         <translation>váhy splinu neodpovídají jeho řídicím bodům</translation>
+    </message>
+    <message>
+        <source>splines made by Convert to Curve no longer follow their original curves</source>
+        <translation>spline vytvořené příkazem Převést na křivku už nesledují své původní křivky</translation>
     </message>
     <message>
         <source>split body</source>
@@ -92146,8 +95640,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>suppliers[%1]: hodnota url %2 není adresa https://</translation>
     </message>
     <message>
+        <source>support %1 gives; an impact takes supports that hold</source>
+        <translation>podpora %1 je poddajná; náraz přijímá podpory, které drží</translation>
+    </message>
+    <message>
+        <source>support %1 moves the bodies; an impact takes supports that hold them where they are</source>
+        <translation>podpora %1 posouvá tělesa; náraz přijímá podpory, které je drží na místě</translation>
+    </message>
+    <message>
+        <source>support %1: a body that is held does not fall; delete the support, or strike the bodies with a ball</source>
+        <translation>podpora %1: držené těleso nepadá; odstraňte podporu nebo do těles udeřte koulí</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that gives; hold the faces instead</source>
+        <translation>podpora %1: pádová studie nepřijímá poddajnou podporu. Držte místo toho stěny</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that moves the bodies; set its displacements to 0</source>
+        <translation>podpora %1: pádová studie nepřijímá podporu, která posouvá tělesa; nastavte její posunutí na 0</translation>
+    </message>
+    <message>
         <source>support %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>podpora %1: její osa není osou jejích stěn; upravte ji a vyberte osu znovu</translation>
+    </message>
+    <message>
+        <source>support %1: its displacement is steady and is taken as zero</source>
+        <translation>podpora %1: její posunutí je ustálené a bere se jako nula</translation>
     </message>
     <message>
         <source>suppress when: %1</source>
@@ -92994,6 +96512,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>spoj %1 mezi %2 a %3: prvky se nedotýkají podél žádné hrany, proto nelze umístit svar</translation>
     </message>
     <message>
+        <source>the %1 law takes the constants %2</source>
+        <translation>zákon %1 přijímá konstanty %2</translation>
+    </message>
+    <message>
         <source>the %1 library has a %2 %3</source>
         <translation>knihovna %1 obsahuje položku typu %2 s názvem %3</translation>
     </message>
@@ -93012,6 +96534,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the %1 library has no %2 %3</source>
         <translation>knihovna %1 neobsahuje položku typu %2 s názvem %3</translation>
+    </message>
+    <message>
+        <source>the %1 library has no material %2</source>
+        <translation>knihovna %1 neobsahuje materiál %2</translation>
     </message>
     <message>
         <source>the %1 library has no profile</source>
@@ -93264,6 +96790,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the .ifczip archive: %1</source>
         <translation>archiv .ifczip: %1</translation>
+    </message>
+    <message>
+        <source>the 2D drafting %1 refers to is missing from the project&apos;s store or damaged</source>
+        <translation>2D kresba, na kterou %1 odkazuje, chybí v úložišti projektu nebo je poškozená</translation>
+    </message>
+    <message>
+        <source>the 2D drafting a saved version of %1 refers to is missing from its history or damaged</source>
+        <translation>2D kresba, na kterou odkazuje uložená verze %1, chybí v historii nebo je poškozená</translation>
+    </message>
+    <message>
+        <source>the 2D drafting the design refers to is missing or damaged</source>
+        <translation>2D kresba, na kterou model odkazuje, chybí nebo je poškozená</translation>
     </message>
     <message>
         <source>the 3D curve %1 came in as several curves</source>
@@ -93902,6 +97440,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>hodnotu Rho kuželosečky dráhy určuje parametr. Nejprve zadejte přímo hodnotu</translation>
     </message>
     <message>
+        <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
+        <translation>prvky use výkresu SVG se opakují příliš mnohokrát, než aby šel přečíst</translation>
+    </message>
+    <message>
+        <source>the Shore A hardness must be from %1 to %2 for the estimate</source>
+        <translation>tvrdost Shore A musí být pro odhad od %1 do %2</translation>
+    </message>
+    <message>
         <source>the SubD has no faces</source>
         <translation>SubD nemá žádné plochy</translation>
     </message>
@@ -94148,6 +97694,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the addendum rolling circle is too small to reach the tips: its diameter must be more than %1 mm, got %2</source>
         <translation>valivá kružnice hlavy nedosahuje ke špičkám zubů, protože je příliš malá. Průměr musí být větší než %1 mm, zadáno %2</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be above absolute zero</source>
+        <translation>teplota vzduchu musí být nad absolutní nulou</translation>
     </message>
     <message>
         <source>the align&apos;s motion was not decoded</source>
@@ -94590,6 +98140,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>boční vůle ozubení nesmí být záporná</translation>
     </message>
     <message>
+        <source>the ball</source>
+        <translation>koule</translation>
+    </message>
+    <message>
+        <source>the ball does not move</source>
+        <translation>koule se nepohybuje</translation>
+    </message>
+    <message>
+        <source>the ball flies past the bodies, or between the mesh&apos;s nodes: point it at a body, or make the elements smaller where it hits</source>
+        <translation>koule proletí kolem těles nebo mezi uzly sítě: namiřte ji na těleso nebo zmenšete prvky tam, kde narazí</translation>
+    </message>
+    <message>
+        <source>the ball has no direction to fly in</source>
+        <translation>koule nemá směr letu</translation>
+    </message>
+    <message>
+        <source>the ball has no speed: give it one, or the height it falls from</source>
+        <translation>koule nemá rychlost: zadejte ji, nebo výšku, ze které padá</translation>
+    </message>
+    <message>
+        <source>the ball hits one face, edge or corner; pick only one</source>
+        <translation>koule narazí do jedné stěny, hrany nebo rohu; vyberte jen jedno</translation>
+    </message>
+    <message>
+        <source>the ball needs a mass and a diameter above 0</source>
+        <translation>koule potřebuje hmotnost a průměr větší než 0</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s diameter must be above 0</source>
+        <translation>průměr koule musí být větší než 0</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s mass must be above 0</source>
+        <translation>hmotnost koule musí být větší než 0</translation>
+    </message>
+    <message>
         <source>the ball&apos;s radius</source>
         <translation>Poloměr koule</translation>
     </message>
@@ -94746,6 +98332,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ohyb mezi nimi</translation>
     </message>
     <message>
+        <source>the bend board&apos;s amount must be from 0 to 100, got %1</source>
+        <translation>míra operace Ohnout desku musí být od 0 do 100, zadáno %1</translation>
+    </message>
+    <message>
         <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
         <translation>ohyb neleží mezi dvěma rovnými stěnami (hned navazuje na jiný ohyb): nelze jej nahradit krokovými ohyby</translation>
     </message>
@@ -94886,6 +98476,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>šířka ohybu</translation>
     </message>
     <message>
+        <source>the bend_board query needs the feature&apos;s uid</source>
+        <translation>dotaz bend_board vyžaduje uid operace</translation>
+    </message>
+    <message>
         <source>the bending of faces</source>
         <translation>ohýbání stěn</translation>
     </message>
@@ -94916,6 +98510,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the bends turn over different angles about their axis</source>
         <translation>ohyby se kolem své osy stáčejí o různé úhly</translation>
+    </message>
+    <message>
+        <source>the bent board does not come out as one solid</source>
+        <translation>ohnutá deska nevychází jako jedno objemové těleso</translation>
     </message>
     <message>
         <source>the best fit stopped after %1 iterations before it settled; the mesh may lie a little off</source>
@@ -95126,6 +98724,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>blok by zůstal bez geometrie. Místo toho odstraňte výskyt</translation>
     </message>
     <message>
+        <source>the board</source>
+        <translation>deska</translation>
+    </message>
+    <message>
+        <source>the board before it was flattened is not known</source>
+        <translation>stav desky před narovnáním není znám</translation>
+    </message>
+    <message>
+        <source>the board before its bend is not known</source>
+        <translation>stav desky před ohnutím není znám</translation>
+    </message>
+    <message>
         <source>the board can rise at most %1 mm</source>
         <translation>deska může stoupat nejvýše o %1 mm</translation>
     </message>
@@ -95154,12 +98764,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>deska je o %1 mm delší, než vyžaduje zadaná šířka a výška</translation>
     </message>
     <message>
+        <source>the board is %1 mm thick %2 mm from the end, more than before it was bent: Kerf Cuts needs a straight stretch of it</source>
+        <translation>deska má ve vzdálenosti %2 mm od konce tloušťku %1 mm, více než před ohnutím: Zářezy pro ohyb potřebují její rovný úsek</translation>
+    </message>
+    <message>
         <source>the board is %1 mm thick under the kerf %2 mm from the end, not %3 mm: Kerf Cuts needs a board of one thickness</source>
         <translation>deska má pod zářezem ve vzdálenosti %2 mm od konce tloušťku %1 mm místo %3 mm. Operace Zářezy pro ohyb potřebuje desku se stejnou tloušťkou po celé délce</translation>
     </message>
     <message>
+        <source>the board is cut through under a kerf of %1: flat, it would fall apart</source>
+        <translation>deska je pod zářezem %1 proříznutá skrz: po narovnání by se rozpadla</translation>
+    </message>
+    <message>
         <source>the board is too short for this width and height: it must be at least %1 mm long</source>
         <translation>deska je pro zadanou šířku a výšku příliš krátká. Musí mít délku nejméně %1 mm</translation>
+    </message>
+    <message>
+        <source>the board is too short to wind %1 mm high</source>
+        <translation>deska je příliš krátká na vinutí do výšky %1 mm</translation>
+    </message>
+    <message>
+        <source>the board is wider than the helix&apos;s circumference (%1 mm): a helix this tight cannot pass one turn</source>
+        <translation>deska je širší než obvod šroubovice (%1 mm): takto těsná šroubovice nemůže mít více než jeden závit</translation>
+    </message>
+    <message>
+        <source>the board was changed after %1: the kerfs no longer divide it</source>
+        <translation>deska se po operaci %1 změnila: zářezy ji už nerozdělují</translation>
     </message>
     <message>
         <source>the board&apos;s %1: %2</source>
@@ -95170,12 +98800,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>soubor projektu desky nelze načíst, takže se textové proměnné z projektu nedoplní</translation>
     </message>
     <message>
+        <source>the board&apos;s split at a kerf could not be made</source>
+        <translation>desku se nepodařilo rozdělit v zářezu</translation>
+    </message>
+    <message>
         <source>the board&apos;s thickness</source>
         <translation>tloušťka desky</translation>
     </message>
     <message>
         <source>the board&apos;s thickness cannot be measured from the face</source>
         <translation>tloušťku desky nelze změřit od vybrané stěny</translation>
+    </message>
+    <message>
+        <source>the board&apos;s width</source>
+        <translation>šířka desky</translation>
     </message>
     <message>
         <source>the bodies</source>
@@ -95232,6 +98870,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the bodies changed</source>
         <translation>Tělesa se změnila</translation>
+    </message>
+    <message>
+        <source>the bodies fall on a hard floor</source>
+        <translation>tělesa padají na tvrdou podlahu</translation>
     </message>
     <message>
         <source>the bodies have %1 faces, more than the %2 the trace cuts</source>
@@ -95308,6 +98950,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the bodies&apos; occurrence</source>
         <translation>Výskyt těles</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; speeds must be numbers</source>
+        <translation>rychlosti těles musí být čísla</translation>
     </message>
     <message>
         <source>the bodies&apos; triangles: %1</source>
@@ -95794,6 +99440,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Kontrolu proti robotům se nepodařilo vyřešit</translation>
     </message>
     <message>
+        <source>the bottom diameter must be greater than zero</source>
+        <translation>průměr dna musí být větší než nula</translation>
+    </message>
+    <message>
         <source>the bottom&apos;s groove must be above the bottom edge</source>
         <translation>drážka pro dno musí být nad spodní hranou</translation>
     </message>
@@ -96090,6 +99740,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vestavěné typy patří MitCadu a nelze je změnit. Uložte kopii do uživatelské knihovny nebo do knihovny projektu</translation>
     </message>
     <message>
+        <source>the bulk modulus must be greater than zero</source>
+        <translation>objemový modul musí být větší než nula</translation>
+    </message>
+    <message>
+        <source>the bulk modulus of %1 must be larger than its shear modulus: a rubber keeps its volume</source>
+        <translation>objemový modul %1 musí být větší než jeho modul pružnosti ve smyku: pryž zachovává svůj objem</translation>
+    </message>
+    <message>
         <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
         <translation>krokové ohyby se nestýkají se stěnou za ohybem tam, kde leží: stěny ohybu nestojí tak, jak je umisťuje jeho úhel a poloměr</translation>
     </message>
@@ -96298,6 +99956,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Střed musí mít konečné souřadnice. Zadáno: %1</translation>
     </message>
     <message>
+        <source>the center of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>střed kružnice nebo oblouku nakresleného v pohledu je bod, od kterého měří lineární nebo souřadnicová kóta</translation>
+    </message>
+    <message>
         <source>the center of a pattern cannot be patterned</source>
         <translation>střed pole nelze použít jako prvek dalšího pole</translation>
     </message>
@@ -96490,6 +100152,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>upravený převod vynechává díl, který používají jiné operace: %1</translation>
     </message>
     <message>
+        <source>the changes made to %1 since %2 cannot be told apart</source>
+        <translation>změny provedené v %1 od %2 nelze rozlišit</translation>
+    </message>
+    <message>
         <source>the channel&apos;s name is not valid</source>
         <translation>název kanálu není platný</translation>
     </message>
@@ -96618,6 +100284,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kružnice leží ve středu pole značek středu</translation>
     </message>
     <message>
+        <source>the circle or arc drawn in the view is gone</source>
+        <translation>kružnice nebo oblouk nakreslený v pohledu už neexistuje</translation>
+    </message>
+    <message>
         <source>the circle&apos;s geometry is missing</source>
         <translation>geometrie kružnice chybí</translation>
     </message>
@@ -96704,6 +100374,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the code&apos;s content is empty</source>
         <translation>Obsah kódu je prázdný</translation>
+    </message>
+    <message>
+        <source>the coefficient of friction must not be negative</source>
+        <translation>součinitel tření nesmí být záporný</translation>
     </message>
     <message>
         <source>the coil&apos;s %1 must be an angle of zero or more</source>
@@ -96978,6 +100652,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>komponenta, ve které leží, je v pohledu skrytá: zobrazte komponentu</translation>
     </message>
     <message>
+        <source>the component it mates with has no such keyway: pick the shaft&apos;s keyway</source>
+        <translation>komponenta, se kterou lícuje, takovou drážku pro pero nemá: vyberte drážku pro pero na hřídeli</translation>
+    </message>
+    <message>
+        <source>the component it mates with has no such spline: pick the shaft&apos;s spline</source>
+        <translation>komponenta, se kterou lícuje, takové drážkování nemá: vyberte drážkování hřídele</translation>
+    </message>
+    <message>
+        <source>the component its area was drawn in is gone; pick the area again</source>
+        <translation>komponenta, ve které byla nakreslena jeho oblast, už neexistuje; vyberte oblast znovu</translation>
+    </message>
+    <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>samotná komponenta není výskyt, který by bylo možné přesunout</translation>
     </message>
@@ -97012,6 +100698,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>stěna komponenty u otvoru %1 nebyla nalezena: zadejte délku šroubu</translation>
+    </message>
+    <message>
+        <source>the components follow a pattern of a replaced component that the replacement does not have; give them another pattern to follow</source>
+        <translation>komponenty se řídí polem nahrazené komponenty, které v náhradní komponentě chybí. Přiřaďte jim jiné pole</translation>
     </message>
     <message>
         <source>the components of a SubD are not in order</source>
@@ -97202,6 +100892,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>zadejte název kontaktní sady</translation>
     </message>
     <message>
+        <source>the contacts did not settle in %1 rounds</source>
+        <translation>kontakty se neustálily, počet iterací: %1</translation>
+    </message>
+    <message>
         <source>the contour does not run one way in X</source>
         <translation>Kontura nevede v ose X jednotným směrem</translation>
     </message>
@@ -97324,6 +101018,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the converted sheet has no shape</source>
         <translation>převedený plech nemá žádný tvar</translation>
+    </message>
+    <message>
+        <source>the cooling values cannot be read: %1</source>
+        <translation>hodnoty chlazení nelze načíst: %1</translation>
     </message>
     <message>
         <source>the coordinate system of the export does not exist</source>
@@ -97568,6 +101266,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the corner seam</source>
         <translation>Rohový šev</translation>
+    </message>
+    <message>
+        <source>the corner that hits first is not in the mesh</source>
+        <translation>roh, který narazí první, není v síti</translation>
     </message>
     <message>
         <source>the corner where the router bit turns within its reach</source>
@@ -97850,6 +101552,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivka má roh, který by toto odsazení muselo obejít; odsaďte místo toho křivku, ze které vznikla</translation>
     </message>
     <message>
+        <source>the curve has more than %1 points</source>
+        <translation>křivka má více než %1 bodů</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>na konci křivky není určený směr pro napojení</translation>
     </message>
@@ -97938,6 +101644,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivka je eliptický oblouk, ne úsečka</translation>
     </message>
     <message>
+        <source>the curve is in %1 separate runs, and one continuous curve is needed here: pick a curve in one run, or keep one run of an Intersection Curve or a Projected Curve with its Keep Point</source>
+        <translation>křivka má %1 samostatné úseky a zde je potřeba jedna spojitá křivka: vyberte křivku s jedním úsekem, nebo zachovejte jeden úsek průnikové či promítnuté křivky pomocí volby Bod k zachování</translation>
+    </message>
+    <message>
         <source>the curve is no longer an equation curve</source>
         <translation>křivka už není křivkou z rovnice</translation>
     </message>
@@ -97986,6 +101696,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivka, kterou její profil pojmenovává, už ve skice není</translation>
     </message>
     <message>
+        <source>the curve needs at least %1 points away from the undeformed rubber for this law</source>
+        <translation>křivka potřebuje pro tento zákon alespoň %1 bodů mimo nedeformovanou pryž</translation>
+    </message>
+    <message>
         <source>the curve needs its %1</source>
         <translation>křivka vyžaduje vlastní %1</translation>
     </message>
@@ -98022,12 +101736,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivka %1 nemá žádné části</translation>
     </message>
     <message>
+        <source>the curve of %1 is in %2 separate runs, not one continuous curve: a &quot;keep&quot; point on an intersection_curve keeps one of its runs</source>
+        <translation>křivka %1 má %2 samostatné úseky, není to jedna spojitá křivka: bod &quot;keep&quot; na intersection_curve zachová jeden z jejích úseků</translation>
+    </message>
+    <message>
         <source>the curve of %1 is not available here</source>
         <translation>křivka položky %1 zde není dostupná</translation>
     </message>
     <message>
-        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
-        <translation>křivka %1 není jedna souvislá křivka: %2 a %3 na sebe nenavazují konci</translation>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end (separate runs: %4)</source>
+        <translation>křivka %1 není jedna spojitá křivka: %2 a %3 na sebe nenavazují konec na konec (samostatné úseky: %4)</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -98142,10 +101860,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>křivky se v místě vzájemného průniku uzavírají do smyčky více způsoby. Vyberte úsek každé rozdělené křivky, který se má zachovat</translation>
     </message>
     <message>
-        <source>the curves cross in %1 separate stretches (%2): it must be one curve</source>
-        <translation>křivky se protínají v oddělených úsecích (počet: %1, %2). Vyžaduje se jediná křivka</translation>
-    </message>
-    <message>
         <source>the curves do not cross: swept along their sketches&apos; normals, their surfaces have no curve in common</source>
         <translation>křivky se neprotínají. Plochy tažené podél normál jejich náčrtů nemají společnou křivku</translation>
     </message>
@@ -98200,6 +101914,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the curves of its boundary: %1</source>
         <translation>hraniční křivky: %1</translation>
+    </message>
+    <message>
+        <source>the curves turn back on themselves at a corner, where leaning walls do not meet; set the taper to 0 or change the curves</source>
+        <translation>křivky se v rohu obracejí zpět, kde se šikmé stěny nestýkají; nastavte úkos na 0, nebo křivky změňte</translation>
     </message>
     <message>
         <source>the curves: %1</source>
@@ -98298,6 +102016,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>řez rozděluje plech přechodové příruby na kusy. Plech musí zůstat vcelku</translation>
     </message>
     <message>
+        <source>the cut parts the sheet with the swept flange in pieces: the sheet stays one piece</source>
+        <translation>řez rozděluje plech s taženým lemem na kusy: plech musí zůstat vcelku</translation>
+    </message>
+    <message>
         <source>the cut profiles do not reach the material of one of its two faces</source>
         <translation>profily řezu nedosahují k materiálu jedné z jeho dvou stěn</translation>
     </message>
@@ -98350,6 +102072,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>náčrt řezu neleží na přední ani zadní straně rovinné plošky přechodové příruby</translation>
     </message>
     <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of a flat part of the swept flange or of a flat face of its sheet</source>
+        <translation>náčrt řezu neleží na přední ani zadní straně rovné části taženého lemu nebo rovinné stěny jeho plechu</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
         <translation>náčrt řezu neleží na přední ani zadní straně zakružení podle obrysu ani rovinné stěny plechu, ke kterému se připojuje: nakreslete jej na rovinnou stěnu plechu, na rovinnou oblast zakružení, na rovinu dotýkající se zakřivené oblasti zakružení podél jedné z jejích přímek, nebo na tuto zakřivenou stěnu</translation>
     </message>
@@ -98398,6 +102124,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Bloky cyklu nejsou v místě, kde se provádějí</translation>
     </message>
     <message>
+        <source>the cylinder they are cut in was not read</source>
+        <translation>válec, do kterého jsou vyříznuty, se nepodařilo načíst</translation>
+    </message>
+    <message>
         <source>the cylindrical face has no axis</source>
         <translation>Válcová plocha nemá osu</translation>
     </message>
@@ -98408,6 +102138,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
         <translation>Tlumení musí být od 0 do 1. Zadáno: %1</translation>
+    </message>
+    <message>
+        <source>the damping must be from 0.01 % to 50 % of critical damping</source>
+        <translation>tlumení musí být od 0.01 % do 50 % kritického tlumení</translation>
     </message>
     <message>
         <source>the data ends early</source>
@@ -98522,6 +102256,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Hustota musí být větší než nula. Zadáno: %1</translation>
     </message>
     <message>
+        <source>the density of %1 must be above 0: an impact is about its mass</source>
+        <translation>hustota %1 musí být větší než 0: při nárazu jde o hmotnost</translation>
+    </message>
+    <message>
         <source>the density of %1 must be greater than zero, got %2</source>
         <translation>Hustota %1 musí být větší než nula. Zadáno: %2</translation>
     </message>
@@ -98626,6 +102364,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>model nemá výkresy</translation>
     </message>
     <message>
+        <source>the design has no option %1</source>
+        <translation>model nemá volbu %1</translation>
+    </message>
+    <message>
         <source>the design has no panels or parts joined by wood joints to draw</source>
         <translation>model neobsahuje žádné desky ani díly spojené truhlářskými spoji, které by bylo možné zakreslit</translation>
     </message>
@@ -98664,6 +102406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the design has no table %1 (its tables: %2)</source>
         <translation>Návrh nemá tabulku %1 (obsahuje tabulky: %2)</translation>
+    </message>
+    <message>
+        <source>the design has print plates: give the plate the nozzle assignments are for</source>
+        <translation>model má tiskové desky: zadejte desku, pro kterou jsou přiřazení trysek určena</translation>
     </message>
     <message>
         <source>the design has sketch blocks, which a script cannot make again</source>
@@ -98916,6 +102662,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the diameter is a length above 0</source>
         <translation>průměr je délka větší než 0</translation>
+    </message>
+    <message>
+        <source>the diameter must be greater than zero</source>
+        <translation>průměr musí být větší než nula</translation>
     </message>
     <message>
         <source>the diameter must be more than 0 mm, got %1 mm</source>
@@ -99262,6 +103012,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Úkos musí být mezi -85 a 85 stupni. Zadáno: %1 stupňů</translation>
     </message>
     <message>
+        <source>the drafted item is gone</source>
+        <translation>nakreslený prvek už neexistuje</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line there</source>
+        <translation>nakreslený prvek tam není čára</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line, arc or circle there</source>
+        <translation>nakreslený prvek tam není čára, oblouk ani kružnice</translation>
+    </message>
+    <message>
         <source>the drafted item it was picked on is flattened</source>
         <translation>nakreslený prvek, na kterém byl bod vybrán, je zploštěný</translation>
     </message>
@@ -99272,6 +103034,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the drafted item it was picked on takes no place</source>
         <translation>nakreslený prvek, na kterém byl bod vybrán, nemá žádné místo</translation>
+    </message>
+    <message>
+        <source>the drafted item lies outside what the view shows</source>
+        <translation>nakreslený prvek leží mimo to, co pohled zobrazuje</translation>
+    </message>
+    <message>
+        <source>the drafted item&apos;s layer is not shown in the view</source>
+        <translation>hladina nakresleného prvku se v pohledu nezobrazuje</translation>
     </message>
     <message>
         <source>the drafting file %1 does not hold the data it is named after</source>
@@ -99718,6 +103488,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>hrana nebo osa, na níž byla vybrána hloubka místního řezu, již nevede napříč pohledem. Použije se číselná hodnota hloubky</translation>
     </message>
     <message>
+        <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
+        <translation>dráha hran se uzavírá sama do sebe: vynechte jednu z jejích hran, aby měl lem dva konce</translation>
+    </message>
+    <message>
+        <source>the edge path is not on a flat face: a swept flange runs along edges of a flat face</source>
+        <translation>dráha hran neleží na rovinné stěně: tažený lem vede podél hran rovinné stěny</translation>
+    </message>
+    <message>
+        <source>the edge path runs along edges of several faces: a swept flange runs along edges of one flat face</source>
+        <translation>dráha hran vede po hranách několika stěn: tažený lem vede podél hran jedné rovinné stěny</translation>
+    </message>
+    <message>
+        <source>the edge path turns a sharp corner beside an arc or a curve: the transverse bend radius rounds corners between two straight edges; round this one in the face</source>
+        <translation>dráha hran má ostrý roh vedle oblouku nebo křivky: příčný poloměr ohybu zaobluje rohy mezi dvěma přímými hranami; tento zaoblete ve stěně</translation>
+    </message>
+    <message>
+        <source>the edge path turns back on itself where two of its edges meet</source>
+        <translation>dráha hran se v místě styku dvou svých hran obrací zpět</translation>
+    </message>
+    <message>
         <source>the edge picked for the depth is not on its body</source>
         <translation>hrana vybraná pro hloubku neleží na příslušném tělese</translation>
     </message>
@@ -99736,6 +103526,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the edge sensitivity must be from 0 to 1</source>
         <translation>Citlivost na hrany musí být od 0 do 1</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is closed: pick a corner or a face, or %1</source>
+        <translation>hrana, která narazí první, je uzavřená: vyberte roh nebo stěnu, nebo %1</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is not in the mesh</source>
+        <translation>hrana, která narazí první, není v síti</translation>
     </message>
     <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
@@ -99794,8 +103592,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>hrany zachované klece nemají stejné intervaly uzlů, což klec operace Tvar nepodporuje</translation>
     </message>
     <message>
+        <source>the edges of the path do not follow each other along the face&apos;s outline</source>
+        <translation>hrany dráhy na sebe podél obrysu stěny nenavazují</translation>
+    </message>
+    <message>
         <source>the edit of %1 changes its operation: edit it on its own</source>
         <translation>Úprava %1 mění jeho operaci. Upravte jej samostatně</translation>
+    </message>
+    <message>
+        <source>the elastic constants of other bodies</source>
+        <translation>elastické konstanty jiných těles</translation>
     </message>
     <message>
         <source>the elbow could not be cut into its segments at its mitre joints: the plane of a joint also crosses another part of the body; split the body into its segments first and convert each</source>
@@ -100112,6 +103918,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the exit face must open away from the seated part</source>
         <translation>Výstupní plocha musí ústit směrem od osazeného dílu</translation>
+    </message>
+    <message>
+        <source>the explode view %1</source>
+        <translation>rozložený pohled %1</translation>
     </message>
     <message>
         <source>the explode view %1 is gone: the view shows the design assembled</source>
@@ -100534,6 +104344,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>stěna profilu po dekódování</translation>
     </message>
     <message>
+        <source>the face of the edge path is not there any more</source>
+        <translation>stěna dráhy hran už neexistuje</translation>
+    </message>
+    <message>
         <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
         <translation>stěna na %1 je zakřivená: vyberte rovinnou stěnu, bod, hranu kružnice nebo osu</translation>
     </message>
@@ -100568,6 +104382,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the face still does not fit after the change</source>
         <translation>Plocha nevyhovuje ani po změně</translation>
+    </message>
+    <message>
+        <source>the face that hits first goes around the body: pick an edge or a corner, or %1</source>
+        <translation>stěna, která narazí první, obíhá kolem tělesa: vyberte hranu nebo roh, nebo %1</translation>
     </message>
     <message>
         <source>the face the router sits on has no normal</source>
@@ -101232,6 +105050,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the file could not be written: %1</source>
         <translation>soubor se nepodařilo zapsat: %1</translation>
+    </message>
+    <message>
+        <source>the file does not say which way it cuts. It is read as a right-hand cutter: tick Left Hand in Edit Tool if it is a left-hand one</source>
+        <translation>soubor neuvádí, kterým směrem řeže. Načte se jako pravořezný nástroj: je-li levořezný, zaškrtněte Levý v okně Upravit nástroj</translation>
     </message>
     <message>
         <source>the file ends before byte %1</source>
@@ -101990,6 +105812,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>První vstup: %1</translation>
     </message>
     <message>
+        <source>the first kerf runs %1 mm out through the end of the board: trim the end or move the bend in</source>
+        <translation>první zářez přesahuje konec desky o %1 mm: zkraťte konec, nebo posuňte ohyb dovnitř</translation>
+    </message>
+    <message>
         <source>the first line has no outline</source>
         <translation>První čára nemá obrys</translation>
     </message>
@@ -102178,6 +106004,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pevná stěna není stěnou zakružení, jehož oblouky se otevírají</translation>
     </message>
     <message>
+        <source>the fixed face is not a face of the swept flange</source>
+        <translation>pevná stěna není stěnou taženého lemu</translation>
+    </message>
+    <message>
         <source>the fixed face is on another body</source>
         <translation>Pevná plocha leží na jiném tělese</translation>
     </message>
@@ -102206,8 +106036,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Pevný bod</translation>
     </message>
     <message>
+        <source>the fixture %1</source>
+        <translation>přípravek %1</translation>
+    </message>
+    <message>
         <source>the flange adds no material to the lofted flange&apos;s sheet</source>
         <translation>příruba nepřidává k plechu přechodové příruby žádný materiál</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns away from it: it has too much material to gather there; make the transverse bend radius larger or the flange lower</source>
+        <translation>lem nelze rozvinout v místě, kde se dráha hran od něj odklání: je tam příliš mnoho materiálu ke stažení; zvětšete příčný poloměr ohybu, nebo snižte lem</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns towards it: its material would fold over itself; make the transverse bend radius larger, the flange lower or the straight parts beside the turn longer</source>
+        <translation>lem nelze rozvinout v místě, kde se dráha hran stáčí k němu: jeho materiál by se přehnul přes sebe; zvětšete příčný poloměr ohybu, snižte lem, nebo prodlužte rovné části vedle zatáčky</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat</source>
+        <translation>rozvinutý lem má šířku %1 mm</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat beside straight edges; where the path turns, its Flat Pattern is an estimate that keeps the area: the free edge is stretched by up to %2 % and shrunk by up to %3 %</source>
+        <translation>rozvinutý lem má podél přímých hran šířku %1 mm; v zatáčkách dráhy je jeho rozvinutí odhad, který zachovává plochu: volná hrana se natáhne až o %2 % a zkrátí až o %3 %</translation>
     </message>
     <message>
         <source>the flange meets other walls of the sheet: on a lofted flange&apos;s sheet a flange stands on its own edge</source>
@@ -102220,6 +106070,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the flange must be thinner than the bearing&apos;s width (%1 mm), got %2</source>
         <translation>tloušťka příruby musí být menší než šířka ložiska (%1 mm). Zadáno %2</translation>
+    </message>
+    <message>
+        <source>the flange profile does not start on the edge path: one of its ends lies on the edge&apos;s corner at the end of the path, on the front or the back of the face</source>
+        <translation>profil lemu nezačíná na dráze hran: jeden z jeho konců musí ležet na rohu hrany na konci dráhy, na přední nebo zadní straně stěny</translation>
+    </message>
+    <message>
+        <source>the flange profile has no length</source>
+        <translation>profil lemu má nulovou délku</translation>
+    </message>
+    <message>
+        <source>the flange profile stays in the plane of the face: draw a line or an arc that leaves it, or use Extend to widen the face</source>
+        <translation>profil lemu zůstává v rovině stěny: nakreslete čáru nebo oblouk, který z ní vychází, nebo stěnu rozšiřte příkazem Prodloužit</translation>
+    </message>
+    <message>
+        <source>the flange profile turns back over the face it starts on: it runs outwards from the edge</source>
+        <translation>profil lemu se vrací nad stěnu, na které začíná: musí vést od hrany ven</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s curves are not joined end to end in the order they are picked</source>
+        <translation>křivky profilu lemu nejsou v pořadí výběru spojené konci</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch does not stand square to the edge path at one of its ends: draw the profile in a plane through an end of the path, at right angles to the edge there</source>
+        <translation>náčrt profilu lemu není kolmý k dráze hran na žádném z jejích konců: nakreslete profil v rovině procházející koncem dráhy, kolmo k tamní hraně</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch lies on a curved face: a swept flange&apos;s profile lies in a sketch plane</source>
+        <translation>náčrt profilu lemu leží na zakřivené stěně: profil taženého lemu musí ležet v rovině náčrtu</translation>
+    </message>
+    <message>
+        <source>the flange reaches the center of a curved part of the edge path: the path&apos;s radius there must be more than the flange reaches towards its center</source>
+        <translation>lem dosahuje do středu zakřivené části dráhy hran: poloměr dráhy tam musí být větší než dosah lemu směrem ke středu</translation>
     </message>
     <message>
         <source>the flange takes all of the lofted flange&apos;s sheet</source>
@@ -102264,6 +106146,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the flange&apos;s edge is not whole on its facet</source>
         <translation>hrana příruby neleží celá na své fazetě</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s free edge is stretched by more than 40 % where the edge path turns towards it: most sheet metal tears before that; make the flange lower or the transverse bend radius larger</source>
+        <translation>volná hrana lemu se v místě, kde se dráha hran stáčí k němu, natáhne o více než 40 %: většina plechů se roztrhne dříve; snižte lem, nebo zvětšete příčný poloměr ohybu</translation>
     </message>
     <message>
         <source>the flange&apos;s setback line leaves no material along its boundary</source>
@@ -102312,6 +106198,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>Dotaz flex vyžaduje uid položky</translation>
+    </message>
+    <message>
+        <source>the floor has no direction</source>
+        <translation>podlaha nemá směr</translation>
     </message>
     <message>
         <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
@@ -102630,6 +106520,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vybrané volné hrany %1 nejsou jeden bod na jednom otvoru</translation>
     </message>
     <message>
+        <source>the frequency is outside the range of %1</source>
+        <translation>frekvence je mimo rozsah studie %1</translation>
+    </message>
+    <message>
+        <source>the frequency range needs a lowest frequency above 0 and below its highest</source>
+        <translation>rozsah frekvencí potřebuje nejnižší frekvenci větší než 0 a menší než nejvyšší</translation>
+    </message>
+    <message>
         <source>the front&apos;s overlay must not be negative</source>
         <translation>Přesah čela nesmí být záporný</translation>
     </message>
@@ -102638,8 +106536,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Tloušťka přední strany musí být větší než nula</translation>
     </message>
     <message>
+        <source>the gap at the edge is too wide for this groove; to weld across it, make the root gap as wide as the gap</source>
+        <translation>mezera u hrany je pro tuto drážku příliš široká; chcete-li ji převařit, nastavte kořenovou mezeru stejně širokou jako tuto mezeru</translation>
+    </message>
+    <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>mezera mezi stupni musí být větší než nula</translation>
+    </message>
+    <message>
+        <source>the gap between them</source>
+        <translation>mezera mezi nimi</translation>
     </message>
     <message>
         <source>the gap is the rule&apos;s (%1: `%2`)</source>
@@ -102660,6 +106566,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the gap must not be negative, got %1</source>
         <translation>mezera nesmí být záporná, zadáno %1</translation>
+    </message>
+    <message>
+        <source>the gap of a threaded end is 0 or more</source>
+        <translation>mezera závitového konce je nejméně 0</translation>
     </message>
     <message>
         <source>the gap of its rip (%1 mm) is no value the file keeps</source>
@@ -102814,6 +106724,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Geometrické jádro: %1</translation>
     </message>
     <message>
+        <source>the geometry of its axis is not in the explode view&apos;s component</source>
+        <translation>geometrie jeho osy není v komponentě rozloženého pohledu</translation>
+    </message>
+    <message>
+        <source>the geometry of its direction is not in the explode view&apos;s component</source>
+        <translation>geometrie jeho směru není v komponentě rozloženého pohledu</translation>
+    </message>
+    <message>
         <source>the geometry the file keeps</source>
         <translation>geometrie uložená v souboru</translation>
     </message>
@@ -102846,6 +106764,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mezera pro lepidlo nesmí být záporná</translation>
     </message>
     <message>
+        <source>the glyphs are drawn with either a support or a load, not both</source>
+        <translation>značky se kreslí buď s podpěrou, nebo se zatížením, ne s obojím</translation>
+    </message>
+    <message>
         <source>the grain direction must have a length</source>
         <translation>směr vláken musí mít délku</translation>
     </message>
@@ -102860,6 +106782,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the grid of an intersection&apos;s axes is not found</source>
         <translation>mřížka pro osy průsečíku nebyla nalezena</translation>
+    </message>
+    <message>
+        <source>the grid size is too small for these bodies: give a larger one</source>
+        <translation>velikost mřížky je pro tato tělesa příliš malá: zadejte větší</translation>
+    </message>
+    <message>
+        <source>the grid size must be above zero</source>
+        <translation>velikost mřížky musí být větší než nula</translation>
     </message>
     <message>
         <source>the grid would have about %1 cells, more than the %2 one Cell Grid cuts: use larger cells or a smaller field</source>
@@ -102888,6 +106818,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the groove&apos;s face has no normal</source>
         <translation>stěna drážky nemá normálu</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s options are names of the part&apos;s parameters</source>
+        <translation>volby drážky jsou názvy parametrů dílu</translation>
     </message>
     <message>
         <source>the groove&apos;s root gap must not be negative, got %1</source>
@@ -102986,6 +106920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Poloha úchytu musí mít konečné souřadnice. Zadáno: %1</translation>
     </message>
     <message>
+        <source>the handle&apos;s tip is held on a point; move the point or delete the constraint to change the tangent</source>
+        <translation>konec úchytu je držen v bodě; chcete-li změnit tečnu, přesuňte bod nebo odstraňte vazbu</translation>
+    </message>
+    <message>
         <source>the hardware of the hole %1 is left out: %2</source>
         <translation>spojovací materiál otvoru %1 je vynechán: %2</translation>
     </message>
@@ -103034,12 +106972,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sloupec %1 v záhlaví nepatří do formátu souboru materiálů: %2</translation>
     </message>
     <message>
+        <source>the height above the sea must be finite</source>
+        <translation>nadmořská výška musí být konečná</translation>
+    </message>
+    <message>
         <source>the height image of %1 cannot be read: %2</source>
         <translation>obrázek výšky vzhledu %1 nelze přečíst: %2</translation>
     </message>
     <message>
         <source>the height is a length above 0</source>
         <translation>Výška je délka větší než 0</translation>
+    </message>
+    <message>
+        <source>the height must be above 0</source>
+        <translation>výška musí být větší než 0</translation>
     </message>
     <message>
         <source>the height must be greater than zero</source>
@@ -103118,8 +107064,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Osa šroubovice nemá délku</translation>
     </message>
     <message>
+        <source>the helix&apos;s gap between turns must not be negative</source>
+        <translation>mezera mezi závity šroubovice nesmí být záporná</translation>
+    </message>
+    <message>
         <source>the helix&apos;s growth must be a finite length, got %1</source>
         <translation>Změna velikosti šroubovice musí být konečná délka. Zadáno: %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s height</source>
+        <translation>výška šroubovice</translation>
     </message>
     <message>
         <source>the helix&apos;s piece shift must be at least 0 and less than a third of a turn, got %1</source>
@@ -103134,8 +107088,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>poloměr šroubovice musí být kladný</translation>
     </message>
     <message>
+        <source>the helix&apos;s rise per turn</source>
+        <translation>stoupání šroubovice na otáčku</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns</source>
+        <translation>počet závitů šroubovice</translation>
+    </message>
+    <message>
         <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
         <translation>Závity šroubovice jsou od sebe %1 mm. S průřezem %2 mm by se závity trubky protínaly. Zmenšete průřez pod %3 mm nebo zvětšete stoupání šroubovice</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns overlap by %1 mm: at this radius it needs a rise of at least %2 mm per turn (a kerf angle of at least %3°)</source>
+        <translation>závity šroubovice se překrývají o %1 mm: při tomto poloměru potřebuje stoupání nejméně %2 mm na otáčku (úhel zářezů nejméně %3°)</translation>
     </message>
     <message>
         <source>the helix&apos;s x axis runs along its axis</source>
@@ -103254,6 +107220,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>otvor nebo kružnice, na kterou ukazuje popis otvoru, v modelu chybí</translation>
     </message>
     <message>
+        <source>the hole picked has no axis</source>
+        <translation>vybraný otvor nemá osu</translation>
+    </message>
+    <message>
         <source>the hole positions must be finite points</source>
         <translation>polohy otvorů musí být body s konečnými souřadnicemi</translation>
     </message>
@@ -103356,6 +107326,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the holes are not bridged</source>
         <translation>otvory nejsou překlenuté</translation>
+    </message>
+    <message>
+        <source>the holes are not evenly spaced on one circle, so the callout has no angular spacing</source>
+        <translation>otvory nejsou rovnoměrně rozmístěny na jedné kružnici, takže popis nemá úhlovou rozteč</translation>
+    </message>
+    <message>
+        <source>the holes are on no one circle, so the callout has no pitch circle line</source>
+        <translation>otvory neleží na jedné kružnici, takže popis nemá řádek roztečné kružnice</translation>
     </message>
     <message>
         <source>the holes are round</source>
@@ -103510,8 +107488,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>obrázky nešlo zapsat: %1</translation>
     </message>
     <message>
+        <source>the impact is faster than 1000 m/s</source>
+        <translation>náraz je rychlejší než 1000 m/s</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>import před jeho první položkou; spustí se znovu s vypršeným časovým limitem a každá modelovací položka převezme tělesa ze souboru</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and %1 occurrences do not stand where the file has them</source>
+        <translation>import skončil před koncem časové osy a výskyty (počet: %1) nestojí tam, kde je má soubor</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and an occurrence does not stand where the file has it</source>
+        <translation>import skončil před koncem časové osy a jeden výskyt nestojí tam, kde ho má soubor</translation>
     </message>
     <message>
         <source>the import made no bodies</source>
@@ -104086,6 +108076,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Díly spoje už neexistují</translation>
     </message>
     <message>
+        <source>the keep point is not finite</source>
+        <translation>bod k zachování nemá konečné souřadnice</translation>
+    </message>
+    <message>
         <source>the kept cage has control points beside its vertices&apos; own, which a Form&apos;s cage does not have</source>
         <translation>zachovaná klec má řídicí body i mimo své vrcholy, což klec operace Tvar nepodporuje</translation>
     </message>
@@ -104146,8 +108140,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pro zářezy k ohybu zadejte %1</translation>
     </message>
     <message>
+        <source>the kerf cuts need their turns</source>
+        <translation>pro zářezy k ohybu zadejte počet závitů</translation>
+    </message>
+    <message>
         <source>the kerf cuts&apos; %1 must be from 0° to less than 180°</source>
         <translation>hodnota %1 zářezů pro ohyb musí být od 0° do méně než 180°</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; %1 must be from 0° to less than 90°</source>
+        <translation>hodnota %1 zářezů pro ohyb musí být od 0° do méně než 90°</translation>
     </message>
     <message>
         <source>the kerf cuts&apos; %1 must be greater than zero, got %2</source>
@@ -104160,6 +108162,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the kerf cuts&apos; %1 must not be negative, got %2</source>
         <translation>hodnota %1 zářezů pro ohyb nesmí být záporná. Zadáno %2</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; kerf angle must be from 0° to less than 90°</source>
+        <translation>úhel zářezů pro ohyb musí být od 0° do méně než 90°</translation>
     </message>
     <message>
         <source>the kerf has no width: give the bit a tip or a taper</source>
@@ -104306,8 +108312,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>největší otvor k vyplnění</translation>
     </message>
     <message>
+        <source>the largest stretch goes with typed constants: a curve gives its own</source>
+        <translation>největší protažení patří k zadaným konstantám: křivka uvádí své vlastní</translation>
+    </message>
+    <message>
+        <source>the largest stretch must be above 1, the undeformed length</source>
+        <translation>největší protažení musí být větší než 1, tedy nedeformovaná délka</translation>
+    </message>
+    <message>
         <source>the lasso&apos;s view direction has no length</source>
         <translation>Vektor směru pohledu lasa má nulovou délku</translation>
+    </message>
+    <message>
+        <source>the last kerf runs %1 mm out through the far end of the board: trim the end or move the bend in</source>
+        <translation>poslední zářez přesahuje vzdálený konec desky o %1 mm: zkraťte konec, nebo posuňte ohyb dovnitř</translation>
     </message>
     <message>
         <source>the last row of a 4x4 transform must be [0, 0, 0, 1]</source>
@@ -104324,6 +108342,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the leaned walls of the selected taper edges cross the walls beside them before the end of the extrusion; make the angles or the distance smaller</source>
         <translation>stěny zkosené u vybraných hran pro úkos protínají sousední stěny před koncem vysunutí. Zmenšete úhly nebo vzdálenost</translation>
+    </message>
+    <message>
+        <source>the leaning walls could not be built from the curves; make the angle smaller</source>
+        <translation>z křivek se nepodařilo vytvořit šikmé stěny; zmenšete úhel</translation>
+    </message>
+    <message>
+        <source>the leaning walls cross each other before the end of the extrusion; make the angle or the distance smaller</source>
+        <translation>šikmé stěny se kříží ještě před koncem vysunutí; zmenšete úhel nebo vzdálenost</translation>
     </message>
     <message>
         <source>the learning dump %1: %2</source>
@@ -104360,6 +108386,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the length must be a length</source>
         <translation>Hodnota musí mít rozměr délky</translation>
+    </message>
+    <message>
+        <source>the length must be greater than zero</source>
+        <translation>délka musí být větší než nula</translation>
     </message>
     <message>
         <source>the length must be greater than zero, got %1</source>
@@ -104666,8 +108696,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>propojení nemá žádný propojený objekt</translation>
     </message>
     <message>
+        <source>the link of the mount frame leads to another component than the one with the frame: pick the frame again</source>
+        <translation>odkaz souřadného systému uchycení vede k jiné komponentě než k té, která jej má: vyberte jej znovu</translation>
+    </message>
+    <message>
         <source>the link of the origin %1 names nothing the plane uses</source>
         <translation>odkaz počátku %1 neuvádí nic, co rovina používá</translation>
+    </message>
+    <message>
+        <source>the link of the picked geometry leads to another component than the one it is in: pick it again</source>
+        <translation>odkaz vybrané geometrie vede k jiné komponentě než k té, ve které geometrie je: vyberte ji znovu</translation>
     </message>
     <message>
         <source>the link of the selected geometry is not switched here: section curves, a sketch&apos;s face outline and geometry seen in a saved Position keep theirs</source>
@@ -104734,6 +108772,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Přenos živých událostí skončil: %1</translation>
     </message>
     <message>
+        <source>the load cases are not used: every load swings at the same time</source>
+        <translation>zatěžovací stavy se nepoužívají: všechna zatížení kmitají současně</translation>
+    </message>
+    <message>
+        <source>the loads, all at the same time</source>
+        <translation>zatíženími, všemi současně</translation>
+    </message>
+    <message>
         <source>the lobes reach past the pins: a pin ring would hold less than half of each pin; give the pins more than %1 mm across, or make the eccentricity smaller</source>
         <translation>Laloky přesahují za čepy. Věnec čepů by držel méně než polovinu každého čepu. Zvětšete průměr čepů nad %1 mm nebo zmenšete výstřednost</translation>
     </message>
@@ -104768,6 +108814,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the longest %1 mm %2 is %3 mm: %4 mm would embed 8 diameters</source>
         <translation>Nejdelší %2 o rozměru %1 mm má délku %3 mm. Hloubka %4 mm by odpovídala osmi průměrům</translation>
+    </message>
+    <message>
+        <source>the longitudinal K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>podélný faktor K musí být od 0 (vnitřní strana ohybu) do 1 (vnější strana)</translation>
+    </message>
+    <message>
+        <source>the longitudinal bend radius must be positive</source>
+        <translation>podélný poloměr ohybu musí být kladný</translation>
     </message>
     <message>
         <source>the loop&apos;s curves, cut near an end</source>
@@ -104866,6 +108920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>vazba není splněna tam, kde soubor umisťuje komponenty</translation>
     </message>
     <message>
+        <source>the mate is in another component: pick the shaft&apos;s keyway in its occurrence</source>
+        <translation>protikus je v jiné komponentě: vyberte drážku pro pero na hřídeli v jejím výskytu</translation>
+    </message>
+    <message>
         <source>the mate is in another component: pick the shaft&apos;s spline in its occurrence</source>
         <translation>protikus je v jiné komponentě. Vyberte drážkování hřídele v jeho výskytu</translation>
     </message>
@@ -104878,8 +108936,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>protikus není drážkování hřídele</translation>
     </message>
     <message>
+        <source>the mate is not in the component its occurrence places: pick the shaft&apos;s keyway again</source>
+        <translation>protikus neleží v komponentě, kterou jeho výskyt umísťuje: vyberte drážku pro pero na hřídeli znovu</translation>
+    </message>
+    <message>
         <source>the mate is not in the component its occurrence places: pick the shaft&apos;s spline again</source>
         <translation>protikus neleží v komponentě, kterou jeho výskyt umísťuje. Vyberte znovu drážkování hřídele</translation>
+    </message>
+    <message>
+        <source>the mate&apos;s keyway has no direction</source>
+        <translation>protilehlá drážka pro pero nemá směr</translation>
     </message>
     <message>
         <source>the mate&apos;s number of teeth must be whole and at least %1, got %2</source>
@@ -104892,6 +108958,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the mate&apos;s occurrence: %1</source>
         <translation>Výskyt protějšku: %1</translation>
+    </message>
+    <message>
+        <source>the material %1 names the appearance %2, which it does not have</source>
+        <translation>materiál %1 uvádí vzhled %2, který v něm chybí</translation>
     </message>
     <message>
         <source>the material %1 names the appearance %2, which neither it nor the design has</source>
@@ -104924,6 +108994,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the material of %1</source>
         <translation>materiál prvku %1</translation>
+    </message>
+    <message>
+        <source>the material of the rubber (%1) does not say to what stretch its constants hold, so the results do not warn of a larger one</source>
+        <translation>materiál pryže (%1) neuvádí, do jakého protažení jeho konstanty platí, takže výsledky na větší protažení neupozorní</translation>
+    </message>
+    <message>
+        <source>the materials or the print settings keep different values, and the project has one for all its filaments: left out, so the slicer uses its default; choose it in the slicer</source>
+        <translation>materiály nebo nastavení tisku mají různé hodnoty a projekt má pro všechny své filamenty jen jednu: vynecháno, slicer tedy použije výchozí; zvolte ji ve sliceru</translation>
     </message>
     <message>
         <source>the mates leave %1 free motions of a kind no joint has</source>
@@ -105466,6 +109544,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>model takovou poznámku nemá</translation>
     </message>
     <message>
+        <source>the model is too large for the iterative solver: it has too many unknowns</source>
+        <translation>model je pro iterační řešič příliš velký: má příliš mnoho neznámých</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Element Size in Mesh Settings needs less</source>
+        <translation>model je příliš velký: %1 stupňů volnosti potřebuje %2 MiB, povoleno je %3 MiB; větší hodnota Velikost prvku v části Nastavení sítě potřebuje méně</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Optimize Infill needs less</source>
+        <translation>model je příliš velký: %1 stupňů volnosti potřebuje %2 MiB, povoleno je %3 MiB; větší hodnota Velikost voxelu v části Optimalizovat výplň potřebuje méně</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Topology Settings needs less</source>
+        <translation>model je příliš velký: %1 stupňů volnosti potřebuje %2 MiB, povoleno je %3 MiB; větší hodnota Velikost voxelu v části Nastavení topologie potřebuje méně</translation>
+    </message>
+    <message>
         <source>the model part&apos;s root is not a 3MF core &lt;model&gt; (%1)</source>
         <translation>kořenový prvek části modelu není základní prvek &lt;model&gt; formátu 3MF (%1)</translation>
     </message>
@@ -105500,6 +109594,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the modeled thread&apos;s profile is ISO 68-1&apos;s at the size&apos;s basic diameters</source>
         <translation>profil modelovaného závitu odpovídá ISO 68-1 v základních průměrech dané velikosti</translation>
+    </message>
+    <message>
+        <source>the modes are counted from 1</source>
+        <translation>vlastní tvary se počítají od 1</translation>
     </message>
     <message>
         <source>the module is too large for the reference diameter</source>
@@ -105546,6 +109644,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pohyb %1 je uveden dvakrát</translation>
     </message>
     <message>
+        <source>the motion is not given with a section: ask for the phases one by one</source>
+        <translation>pohyb se nezadává spolu s řezem: vyžádejte si fáze jednu po druhé</translation>
+    </message>
+    <message>
+        <source>the motion is not given with results beside: ask for the phases one by one</source>
+        <translation>pohyb se nezadává spolu s výsledky vedle: vyžádejte si fáze jednu po druhé</translation>
+    </message>
+    <message>
         <source>the motion study needs a name</source>
         <translation>zadejte název studie pohybu</translation>
     </message>
@@ -105576,6 +109682,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the mount frame</source>
         <translation>Montážní souřadnicový systém</translation>
+    </message>
+    <message>
+        <source>the mount frame is in another component and has no link to where the design shows it: pick the frame again</source>
+        <translation>souřadný systém uchycení je v jiné komponentě a nemá odkaz na místo, kde jej model zobrazuje: vyberte jej znovu</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2, not in %3, where the link %4 leads</source>
+        <translation>souřadný systém uchycení %1 je v %2, ne v %3, kam vede odkaz %4</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2; a feature of %3 cannot use it without a link in datum_links</source>
+        <translation>souřadný systém uchycení %1 je v %2; operace %3 jej nemůže použít bez odkazu v datum_links</translation>
     </message>
     <message>
         <source>the mount&apos;s fields: %1</source>
@@ -105714,12 +109832,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Název nesmí obsahovat lomítko</translation>
     </message>
     <message>
+        <source>the name of a body</source>
+        <translation>název tělesa</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>název stěny s úkosem se nepodařilo načíst</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>Název pevné hrany se nepodařilo načíst</translation>
+    </message>
+    <message>
+        <source>the name of the body</source>
+        <translation>název daného tělesa</translation>
+    </message>
+    <message>
+        <source>the name of the body %1</source>
+        <translation>název tělesa %1</translation>
+    </message>
+    <message>
+        <source>the name of the component %1</source>
+        <translation>název komponenty %1</translation>
     </message>
     <message>
         <source>the name&apos;s formula cannot be evaluated: %1</source>
@@ -105744,6 +109878,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the nearest edge of the replay, an edge of %1, is %2 mm from it and %3 mm long</source>
         <translation>nejbližší hrana po přehrání, hrana prvku %1, je vzdálená %2 mm a dlouhá %3 mm</translation>
+    </message>
+    <message>
+        <source>the nearest point</source>
+        <translation>nejbližší bod</translation>
+    </message>
+    <message>
+        <source>the nearest point of a selection</source>
+        <translation>nejbližší bod výběru</translation>
     </message>
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
@@ -105886,6 +110028,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Počet průchodů vyhlazení šumu musí být od 1 do 20. Zadáno: %1</translation>
     </message>
     <message>
+        <source>the normal deviation must be from %1 to %2 degrees, got %3</source>
+        <translation>odchylka normály musí být od %1 do %2 stupňů, zadáno %3</translation>
+    </message>
+    <message>
         <source>the normal is along the radius to the start: it has no plane</source>
         <translation>normála leží ve směru poloměru k počátku, takže neurčuje rovinu</translation>
     </message>
@@ -105900,6 +110046,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>Výběr poznámky neurčuje bod, k němuž má směřovat. Vyberte jej v místě, kam má mířit šipka</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: only a Bambu Studio project keeps the nozzles chosen for a plate&apos;s filaments</source>
+        <translation>přiřazení trysek se neodesílají: trysky vybrané pro filamenty desky uchovává pouze projekt Bambu Studio</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: the bodies are on plates that assign nozzles differently; send the plates, or one plate at a time, to keep them</source>
+        <translation>přiřazení trysek se neodesílají: tělesa jsou na tiskových deskách, které přiřazují trysky různě; chcete-li je zachovat, odešlete tiskové desky, nebo jednu desku po druhé</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: they are for other filaments than the bodies print with; assign the nozzles again in Plate Settings</source>
+        <translation>přiřazení trysek se neodesílají: jsou pro jiné filamenty, než kterými se tělesa tisknou; přiřaďte trysky znovu v Nastavení tiskové desky</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of some plates (they give no nozzle for the filaments)</source>
+        <translation>přiřazení trysek některých tiskových desek (neuvádějí trysku pro filamenty)</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
+        <translation>přiřazení trysek tiskových desek (knihovna tiskové desky neuchovává: chcete-li je použít, importujte do modelu)</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -105932,6 +110098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the numbering of the comments&apos; images is damaged</source>
         <translation>Číslování obrázků komentářů je poškozené</translation>
+    </message>
+    <message>
+        <source>the numbering of the parameters is damaged</source>
+        <translation>číslování parametrů je poškozené</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -106078,6 +110248,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>výchozí objekt měření už leží ve stejné úrovni jako cílový objekt pole</translation>
     </message>
     <message>
+        <source>the object to measure from or to pattern to is not geometry of the component it is picked on</source>
+        <translation>výchozí objekt měření nebo cílový objekt pole není geometrií komponenty, na které je vybrán</translation>
+    </message>
+    <message>
         <source>the object to pattern to</source>
         <translation>cílový objekt pole</translation>
     </message>
@@ -106114,6 +110288,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>výskyt zdroje promítnutí nebo výskyt tohoto náčrtu už není v modelu</translation>
     </message>
     <message>
+        <source>the occurrence of the shaft&apos;s keyway it mates with is no longer in the design</source>
+        <translation>výskyt párové drážky pro pero na hřídeli už v modelu není</translation>
+    </message>
+    <message>
         <source>the occurrence of the shaft&apos;s spline it mates with is no longer in the design</source>
         <translation>výskyt párového drážkování hřídele už v modelu není</translation>
     </message>
@@ -106144,6 +110322,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the occurrence the plane is picked on is no longer in the design</source>
         <translation>výskyt, na kterém byla vybraná rovina, už v modelu není</translation>
+    </message>
+    <message>
+        <source>the occurrence the point is picked on is no longer in the design</source>
+        <translation>výskyt, na kterém byl vybrán bod, už v modelu není</translation>
     </message>
     <message>
         <source>the occurrence the profiles were picked at is no longer in the design</source>
@@ -106300,6 +110482,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the offset must be finite</source>
         <translation>odsazení musí mít konečnou hodnotu</translation>
+    </message>
+    <message>
+        <source>the offset must not be negative</source>
+        <translation>odsazení nesmí být záporné</translation>
     </message>
     <message>
         <source>the offset must not be negative, got %1</source>
@@ -106512,6 +110698,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the operation was cancelled</source>
         <translation>Operace byla zrušena</translation>
+    </message>
+    <message>
+        <source>the option %1 of %2</source>
+        <translation>volba %1 komponenty %2</translation>
     </message>
     <message>
         <source>the order of a split face&apos;s pieces</source>
@@ -106950,6 +111140,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>díl nemá konec B, od kterého by šlo měřit</translation>
     </message>
     <message>
+        <source>the part has no flat ends across the surface&apos;s direction</source>
+        <translation>díl nemá ploché konce napříč směrem plochy</translation>
+    </message>
+    <message>
         <source>the part has no length to find its middle</source>
         <translation>Díl nemá délku potřebnou k určení středu</translation>
     </message>
@@ -107374,6 +111568,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>zdrojové pole má počet prvků %1. Prvek %2 neexistuje</translation>
     </message>
     <message>
+        <source>the pattern its components follow was on a component inside the replaced one; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>pole, kterým se řídí její komponenty, leželo na komponentě uvnitř nahrazené komponenty. Zůstane označeno jako neplatné, dokud nedostane jiné pole</translation>
+    </message>
+    <message>
         <source>the pattern laid flat overlaps itself: develop fewer faces at once, or open the strip at another face</source>
         <translation>rozvinutí se překrývá. Rozviňte najednou méně stěn nebo otevřete pás u jiné stěny</translation>
     </message>
@@ -107572,6 +111770,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the person needs an e-mail address</source>
         <translation>Osoba vyžaduje e-mailovou adresu</translation>
+    </message>
+    <message>
+        <source>the phase must be a number</source>
+        <translation>fáze musí být číslo</translation>
     </message>
     <message>
         <source>the pick</source>
@@ -107834,8 +112036,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>místo %1 není výskytem komponenty náčrtu</translation>
     </message>
     <message>
+        <source>the place of the shoulder or the rim is a length</source>
+        <translation>poloha osazení nebo okraje je délka</translation>
+    </message>
+    <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
         <translation>Poloha na hraně musí být od 0 na začátku do 1 na konci. Zadáno: %1</translation>
+    </message>
+    <message>
+        <source>the place the ball hits is not in the mesh</source>
+        <translation>místo, do kterého koule narazí, není v síti</translation>
     </message>
     <message>
         <source>the place to paste at is not a point</source>
@@ -108014,6 +112224,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Rovina určující konec délky vede podél dílu</translation>
     </message>
     <message>
+        <source>the plane they start on</source>
+        <translation>rovina, na které začínají</translation>
+    </message>
+    <message>
+        <source>the plane they start on is not square to the gear&apos;s axis</source>
+        <translation>rovina, na které začínají, není kolmá k ose ozubeného kola</translation>
+    </message>
+    <message>
+        <source>the plane they start on was not read</source>
+        <translation>rovinu, na které začínají, se nepodařilo načíst</translation>
+    </message>
+    <message>
         <source>the plane was not made</source>
         <translation>Rovina nebyla vytvořena</translation>
     </message>
@@ -108124,6 +112346,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the plastic rule&apos;s thickness must be greater than zero, got %1</source>
         <translation>Tloušťka pravidla pro plasty musí být větší než nula. Zadáno: %1</translation>
+    </message>
+    <message>
+        <source>the plastic strain at which %1 breaks must be positive</source>
+        <translation>plastická deformace, při které %1 praskne, musí být kladná</translation>
     </message>
     <message>
         <source>the plate %1 has no planar face</source>
@@ -108294,6 +112520,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>bod neleží na materiálu plechu</translation>
     </message>
     <message>
+        <source>the point is not on the swept flange laid flat</source>
+        <translation>bod neleží na rozvinutém taženém lemu</translation>
+    </message>
+    <message>
         <source>the point is on a reference curve or a face; detach it first</source>
         <translation>bod leží na referenční křivce nebo stěně. Nejdříve ho odpojte</translation>
     </message>
@@ -108384,6 +112614,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the point that picks an open edge is not finite</source>
         <translation>bod, který vybírá otevřenou hranu, není konečný</translation>
+    </message>
+    <message>
+        <source>the point the ball hits is not finite</source>
+        <translation>bod, do kterého koule narazí, není konečný</translation>
     </message>
     <message>
         <source>the point was left out</source>
@@ -108498,6 +112732,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Body buněk musí mít konečné souřadnice</translation>
     </message>
     <message>
+        <source>the points of the curve lie too close together for this law: measure further or take a law with fewer constants</source>
+        <translation>body křivky leží pro tento zákon příliš blízko u sebe: měřte dál nebo použijte zákon s méně konstantami</translation>
+    </message>
+    <message>
         <source>the points picked on the cloud lie on one line, so they do not fix a turn about it: pick a point off that line</source>
         <translation>Vybrané body mračna leží na jedné přímce, takže neurčují otočení kolem ní. Vyberte bod mimo tuto přímku</translation>
     </message>
@@ -108512,6 +112750,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the points shown of a point cloud must be from 1 to %1, got %2</source>
         <translation>počet zobrazených bodů mračna musí být od 1 do %1, zadáno %2</translation>
+    </message>
+    <message>
+        <source>the points the circle or arc drawn in the view refers to are no longer in the view</source>
+        <translation>body, na které kružnice nebo oblouk nakreslený v pohledu odkazuje, už nejsou v pohledu</translation>
     </message>
     <message>
         <source>the points the line drawn in the view refers to are no longer in the view</source>
@@ -109056,6 +113298,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the project&apos;s instructions go only with a published design</source>
         <translation>pokyny projektu se přikládají pouze k publikovanému modelu</translation>
+    </message>
+    <message>
+        <source>the project&apos;s nozzle assignments are not in the design yet: choose the plate each of them is for and set its nozzles with edit_print_plate (without plate in a design that has no print plates)</source>
+        <translation>přiřazení trysek z projektu ještě nejsou v modelu: vyberte tiskovou desku, pro kterou jsou jednotlivá přiřazení určena, a nastavte její trysky příkazem edit_print_plate (v modelu bez tiskových desek bez parametru plate)</translation>
     </message>
     <message>
         <source>the project&apos;s repository has no remote %1</source>
@@ -109734,6 +113980,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Paprsek vede podél %1 a nic neprotíná</translation>
     </message>
     <message>
+        <source>the reach is a positive length</source>
+        <translation>dosah musí být kladná délka</translation>
+    </message>
+    <message>
         <source>the rebuilt solid is not valid (%1); no geometry was converted</source>
         <translation>Znovu vytvořené objemové těleso je neplatné (%1). Žádná geometrie se nepřevedla</translation>
     </message>
@@ -110126,6 +114376,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>náhrada neobsahuje %1, který by názvem nebo polohou odpovídal jeho směru. Směr je ztracen a vazba se nevyřeší, dokud nezadáte nový</translation>
     </message>
     <message>
+        <source>the replacement has no mount frame %1; its direction is along the mount frame %2, matched by order: check that it is the right one</source>
+        <translation>náhrada nemá souřadný systém uchycení %1; jeho směr vede podél souřadného systému uchycení %2, přiřazeného podle pořadí: zkontrolujte, zda je správný</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame %1; the mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>náhrada nemá souřadný systém uchycení %1; jeho místo zaujímá souřadný systém uchycení %2, přiřazený podle pořadí: zkontrolujte, zda je správný</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>náhrada nemá souřadný systém uchycení pro %1. Odkaz zůstane označený jako porušený, dokud mu nepřiřadíte novou geometrii</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for its direction along %1; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>náhrada nemá souřadný systém uchycení pro jeho směr podél %1. Směr je ztracen a vazba nebude fungovat, dokud jí nepřiřadíte nový</translation>
+    </message>
+    <message>
+        <source>the replacement has no pattern that matches the one its components follow; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>náhradní komponenta nemá pole odpovídající tomu, kterým se řídí její komponenty. Zůstane označeno jako neplatné, dokud nedostane jiné pole</translation>
+    </message>
+    <message>
+        <source>the replacement&apos;s frame for the mount frame %1 is a joint origin, which gives a plane but no axis and no point; it stays, marked as broken, until it is given new geometry</source>
+        <translation>souřadný systém náhrady pro souřadný systém uchycení %1 je počátek vazby, který dává rovinu, ale ne osu ani bod. Odkaz zůstane označený jako porušený, dokud mu nepřiřadíte novou geometrii</translation>
+    </message>
+    <message>
         <source>the replay</source>
         <translation>přehrání historie</translation>
     </message>
@@ -110244,6 +114518,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the result&apos;s face has no usable name</source>
         <translation>Plocha výsledku nemá použitelný název</translation>
+    </message>
+    <message>
+        <source>the results are not of a vibration study</source>
+        <translation>výsledky nejsou ze studie kmitání</translation>
     </message>
     <message>
         <source>the revolve angle must be greater than zero, got %1</source>
@@ -110414,6 +114692,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Prostor pro výsuvy nesmí být záporný</translation>
     </message>
     <message>
+        <source>the root and the tip profile are too different: the wing&apos;s surfaces cross between them</source>
+        <translation>kořenový a koncový profil se příliš liší: plochy křídla se mezi nimi kříží</translation>
+    </message>
+    <message>
         <source>the root component</source>
         <translation>kořenová komponenta</translation>
     </message>
@@ -110464,6 +114746,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the root fillets take the whole flank</source>
         <translation>zaoblení u paty zabírají celý bok</translation>
+    </message>
+    <message>
+        <source>the root incidence and the twist together must be less than 90 degrees either way: beyond that the tip is the wrong way round</source>
+        <translation>úhel nastavení u kořene a zkroucení musí být dohromady v obou směrech menší než 90 stupňů: za touto mezí je konec obrácený</translation>
     </message>
     <message>
         <source>the root storage&apos;s class is {%1}, not a part&apos;s</source>
@@ -110636,6 +114922,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the rows set only options while Only these rows is off (closed), not %1</source>
         <translation>Pokud je volba Pouze tyto řádky vypnutá (uzavřeno), řádky nastavují jen volby, nepřijímají %1</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 give no stiffness: C10 (with C01) must be positive</source>
+        <translation>konstanty pryže %1 nedávají žádnou tuhost: C10 (s C01) musí být kladné</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 must be numbers</source>
+        <translation>konstanty pryže %1 musí být čísla</translation>
+    </message>
+    <message>
+        <source>the rubber materials are of %1 bodies, the analysis has %2</source>
+        <translation>materiály pryže jsou zadány pro %1 těles, analýza jich má %2</translation>
     </message>
     <message>
         <source>the rule %1</source>
@@ -110910,6 +115208,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>druhé křivky: %1</translation>
     </message>
     <message>
+        <source>the second digit of a five-digit NACA code is the camber position, from 1 for 5 % to 5 for 25 % of the chord</source>
+        <translation>druhá číslice pětimístného kódu NACA je poloha prohnutí, od 1 pro 5 % do 5 pro 25 % tětivy</translation>
+    </message>
+    <message>
         <source>the second direction is not a direction</source>
         <translation>Druhý údaj není směr</translation>
     </message>
@@ -110932,6 +115234,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the second input: %1</source>
         <translation>Druhý vstup: %1</translation>
+    </message>
+    <message>
+        <source>the second nozzle of a filament the project has twice (one material here, it keeps the first one&apos;s nozzle)</source>
+        <translation>druhá tryska filamentu, který je v projektu dvakrát (zde jde o jeden materiál, ponechá si trysku prvního)</translation>
     </message>
     <message>
         <source>the second picked curve is projected and keeps the shape of its source; convert it with Convert to Unlinked Sketch Geometry first</source>
@@ -111012,6 +115318,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the section of family %1 is none of the known (rectangular, round, I, L, U, hollow)</source>
         <translation>Průřez rodiny %1 není žádný ze známých typů (obdélníkový, kruhový, I, L, U, dutý)</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file crosses itself with this trailing edge: choose the file&apos;s own or another thickness</source>
+        <translation>průřez ze souboru profilu křídla s touto odtokovou hranou kříží sám sebe: zvolte hranu ze souboru nebo jinou tloušťku</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file has no thickness</source>
+        <translation>průřez ze souboru profilu křídla nemá žádnou tloušťku</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file touches or crosses itself: its points must run along one surface and back along the other</source>
+        <translation>průřez ze souboru profilu křídla se dotýká sám sebe nebo se kříží: jeho body musí vést po jedné straně tam a po druhé zpět</translation>
     </message>
     <message>
         <source>the section offset must be finite</source>
@@ -111314,8 +115632,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>těleso hřídele není v komponentě</translation>
     </message>
     <message>
+        <source>the shaft&apos;s keyway has no result to freeze</source>
+        <translation>drážka pro pero na hřídeli nemá výsledek, který by šlo zmrazit</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with is not made at this point of the timeline</source>
+        <translation>párová drážka pro pero na hřídeli v tomto bodě časové osy ještě není vytvořena</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with no longer exists</source>
+        <translation>párová drážka pro pero na hřídeli už neexistuje</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway lies across the bore where the two are assembled: place the hub on the shaft</source>
+        <translation>drážka pro pero na hřídeli leží v místě sestavení napříč vývrtem: umístěte náboj na hřídel</translation>
+    </message>
+    <message>
         <source>the shaft&apos;s round face has no axis</source>
         <translation>kruhová stěna hřídele nemá osu</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s spline has no result to freeze</source>
+        <translation>drážkování hřídele nemá výsledek, který by šlo zmrazit</translation>
     </message>
     <message>
         <source>the shaft&apos;s spline it mates with is not made at this point of the timeline</source>
@@ -111328,6 +115666,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the shaft&apos;s spline lies across the bore where the two are assembled: place the hub on the shaft</source>
         <translation>drážkování hřídele v místě sestavení leží napříč vývrtem. Umístěte náboj na hřídel</translation>
+    </message>
+    <message>
+        <source>the shaking needs a direction</source>
+        <translation>buzení potřebuje směr</translation>
+    </message>
+    <message>
+        <source>the shaking needs a size above 0</source>
+        <translation>buzení potřebuje velikost větší než 0</translation>
     </message>
     <message>
         <source>the shape says it has %1 bytes but has %2</source>
@@ -111346,6 +115692,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Data tvaru jsou prázdná</translation>
     </message>
     <message>
+        <source>the share of the longest step must be above 0 and at most 1</source>
+        <translation>podíl nejdelšího kroku musí být větší než 0 a nejvýše 1</translation>
+    </message>
+    <message>
         <source>the share of the triangles to keep</source>
         <translation>podíl trojúhelníků, které se mají zachovat</translation>
     </message>
@@ -111362,12 +115712,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>plech nemůže sloužit jako vlastní nástroj ani řezné těleso tvářecí operace</translation>
     </message>
     <message>
+        <source>the sheet comes apart where the steps of the edge path are rounded: make the transverse bend radius smaller</source>
+        <translation>plech se rozpadá v místech, kde se zaoblují stupně dráhy hran: zmenšete příčný poloměr ohybu</translation>
+    </message>
+    <message>
         <source>the sheet does not match the body&apos;s geometry</source>
         <translation>plech neodpovídá geometrii tělesa</translation>
     </message>
     <message>
         <source>the sheet flange&apos;s boundary lies in no loop of its panel</source>
         <translation>hranice příruby plechu neleží v žádné smyčce svého panelu</translation>
+    </message>
+    <message>
+        <source>the sheet has a swept flange already: a sheet takes one; put the edges of both into one edge path, or edit that flange</source>
+        <translation>plech už tažený lem má: plech přijímá jen jeden; dejte hrany obou do jedné dráhy hran, nebo upravte stávající lem</translation>
     </message>
     <message>
         <source>the sheet has no bends to unfold</source>
@@ -111386,12 +115744,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>plech nemá žádný rozsah</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s chart</source>
-        <translation>plech nemá zobrazení přechodové příruby v rozvinutí</translation>
+        <source>the sheet has no fold along a curved line</source>
+        <translation>plech nemá žádné přehnutí podél zakřivené čáry</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s or contour roll&apos;s chart</source>
-        <translation>plech nemá zobrazení přechodového lemu ani zakružení podle obrysu v rozvinutí</translation>
+        <source>the sheet has no lofted flange&apos;s chart</source>
+        <translation>plech nemá zobrazení přechodové příruby v rozvinutí</translation>
     </message>
     <message>
         <source>the sheet has no panel</source>
@@ -111616,12 +115974,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Velikost musí být nejméně 1 pixel</translation>
     </message>
     <message>
+        <source>the size must be greater than zero</source>
+        <translation>velikost musí být větší než nula</translation>
+    </message>
+    <message>
         <source>the size must be greater than zero, got %1</source>
         <translation>Velikost musí být větší než nula. Zadáno: %1</translation>
     </message>
     <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>Velikost pixelu musí být větší než nula. Zadáno: %1</translation>
+    </message>
+    <message>
+        <source>the size of the shaking must be above 0</source>
+        <translation>velikost buzení musí být větší než 0</translation>
     </message>
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
@@ -111702,6 +116068,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the sketch has a reference curve of that source already</source>
         <translation>náčrt už má referenční křivku z tohoto zdroje</translation>
+    </message>
+    <message>
+        <source>the sketch has an airfoil, which follows its values: change its chord length and place instead, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>v náčrtu je profil křídla, který se řídí svými hodnotami: změňte místo toho délku jeho tětivy a polohu nebo jej nejprve převeďte na běžnou geometrii (Převést na nepropojenou geometrii náčrtu)</translation>
     </message>
     <message>
         <source>the sketch has an open block instance</source>
@@ -111912,6 +116282,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>bod náčrtu</translation>
     </message>
     <message>
+        <source>the sketch takes faces of that body in two places</source>
+        <translation>náčrt přebírá stěny tohoto tělesa na dvou místech</translation>
+    </message>
+    <message>
         <source>the sketch the note points at is gone</source>
         <translation>náčrt, na který poznámka ukazuje, již neexistuje</translation>
     </message>
@@ -112080,6 +116454,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Koncová plocha drážky musí být rovinná</translation>
     </message>
     <message>
+        <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
+        <translation>hladká křivka procházející body souboru profilu křídla kříží sama sebe: soubor potřebuje více bodů tam, kde se průřez ohýbá</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s catch (%1 mm) must be shorter than its arm (%2 mm)</source>
         <translation>západka zaklapávacího spoje (%1 mm) musí být kratší než jeho rameno (%2 mm)</translation>
     </message>
@@ -112220,6 +116598,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Rozpětí %1 mm je menší než šířka jednoho konstrukčního prvku (%2 mm)</translation>
     </message>
     <message>
+        <source>the spectrum needs two points or more</source>
+        <translation>spektrum potřebuje dva nebo více bodů</translation>
+    </message>
+    <message>
+        <source>the spectrum needs two points or more with rising frequencies and densities above 0</source>
+        <translation>spektrum potřebuje dva nebo více bodů s rostoucími frekvencemi a hustotami většími než 0</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies and densities must be above 0</source>
+        <translation>frekvence a hustoty spektra musí být větší než 0</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies must rise from point to point</source>
+        <translation>frekvence spektra musí od bodu k bodu růst</translation>
+    </message>
+    <message>
+        <source>the speed of straining, which makes most materials stronger, is left out: %1</source>
+        <translation>rychlost deformace, která většinu materiálů zpevňuje, se nezapočítává: %1</translation>
+    </message>
+    <message>
         <source>the spindle</source>
         <translation>vřeteno</translation>
     </message>
@@ -112306,6 +116704,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the split</source>
         <translation>Rozdělení</translation>
+    </message>
+    <message>
+        <source>the split at a hinge could not be made</source>
+        <translation>rozdělení v závěsu se nepodařilo provést</translation>
     </message>
     <message>
         <source>the split can&apos;t hold</source>
@@ -112484,6 +116886,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Krok musí být kladný. Zadáno: %1</translation>
     </message>
     <message>
+        <source>the stiffness of the rubber (%1) is a rough estimate from its Shore A hardness (%2): give measured values for results to rely on</source>
+        <translation>tuhost pryže (%1) je hrubý odhad z její tvrdosti Shore A (%2): pro spolehlivé výsledky zadejte naměřené hodnoty</translation>
+    </message>
+    <message>
         <source>the stitch tolerance must not be negative, got %1</source>
         <translation>tolerance sešití nesmí být záporná, zadáno %1</translation>
     </message>
@@ -112498,6 +116904,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the store path %1 is not a regular file or folder</source>
         <translation>cesta úložiště %1 nevede k běžnému souboru ani složce</translation>
+    </message>
+    <message>
+        <source>the stored bodies are damaged or cut short</source>
+        <translation>uložená tělesa jsou poškozená nebo neúplná</translation>
     </message>
     <message>
         <source>the stored bodies chosen</source>
@@ -112524,6 +116934,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Uložená hrana</translation>
     </message>
     <message>
+        <source>the stored section of the airfoil file is damaged: choose the file again</source>
+        <translation>uložený průřez ze souboru profilu křídla je poškozený: vyberte soubor znovu</translation>
+    </message>
+    <message>
         <source>the stored state it ran on was cleaned of %1 faces narrower than the import tolerance</source>
         <translation>uložený stav, na kterém operace proběhla, byl očištěn od %1 stěn užších než tolerance importu</translation>
     </message>
@@ -112538,6 +116952,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the straight lines of faces</source>
         <translation>přímky stěn</translation>
+    </message>
+    <message>
+        <source>the strain it breaks at must be above 0</source>
+        <translation>deformace, při které praskne, musí být větší než 0</translation>
     </message>
     <message>
         <source>the stream ends after chain %1</source>
@@ -112556,8 +116974,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>datový proud je kratší než jeho uvedená délka</translation>
     </message>
     <message>
+        <source>the strengthening of %1 with speed needs a coefficient of 0 or more and a positive reference strain rate</source>
+        <translation>zpevnění %1 s rychlostí vyžaduje součinitel 0 nebo více a kladnou referenční rychlost deformace</translation>
+    </message>
+    <message>
         <source>the strengths and the stiffness are those of a short load at room temperature: under a steady load a plastic part bends about twice as much in time and breaks at a lower load, and a warm one softens, PLA from about 55 °C</source>
         <translation>pevnosti a tuhost platí pro krátkodobé zatížení při pokojové teplotě: při trvalém zatížení se plastová součást časem prohne asi dvakrát tolik a praskne při nižším zatížení a zahřátá měkne, PLA asi od 55 °C</translation>
+    </message>
+    <message>
+        <source>the stress of %1 swings both ways: its load cycles must be fully reversed</source>
+        <translation>napětí %1 kmitá oběma směry: jeho zatěžovací cykly musí být souměrně střídavé</translation>
+    </message>
+    <message>
+        <source>the stress of the curve must be above 0 where the rubber is pulled and below 0 where it is pressed</source>
+        <translation>napětí křivky musí být větší než 0 tam, kde se pryž táhne, a menší než 0 tam, kde se stlačuje</translation>
     </message>
     <message>
         <source>the string does not end</source>
@@ -112598,6 +117028,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the structural analysis model is not imported</source>
         <translation>model pro statickou analýzu se neimportuje</translation>
+    </message>
+    <message>
+        <source>the study does not shake at random</source>
+        <translation>studie nekmitá náhodně</translation>
+    </message>
+    <message>
+        <source>the study has neither a height nor a speed</source>
+        <translation>studie nemá výšku ani rychlost</translation>
+    </message>
+    <message>
+        <source>the study has no body to cool</source>
+        <translation>studie nemá žádné těleso k chlazení</translation>
+    </message>
+    <message>
+        <source>the study has no load that swings; add a force, a pressure or a moment, or let the supports shake</source>
+        <translation>studie nemá žádné kmitající zatížení; přidejte sílu, tlak nebo moment, nebo nechte kmitat podpory</translation>
+    </message>
+    <message>
+        <source>the study needs a direction things fall to</source>
+        <translation>studie potřebuje směr, kterým věci padají</translation>
     </message>
     <message>
         <source>the sub-assembly contains itself: it was left out</source>
@@ -112648,6 +117098,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>podklad: %1</translation>
     </message>
     <message>
+        <source>the supports shake the bodies, so these loads are not used: %1</source>
+        <translation>tělesy kmitají podpory, proto se tato zatížení nepoužívají: %1</translation>
+    </message>
+    <message>
+        <source>the supports, all together</source>
+        <translation>podporami, všemi společně</translation>
+    </message>
+    <message>
+        <source>the supports, at random</source>
+        <translation>podporami, náhodně</translation>
+    </message>
+    <message>
         <source>the suppression of %1</source>
         <translation>Potlačení %1</translation>
     </message>
@@ -112658,6 +117120,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the surface analysis: %1</source>
         <translation>analýza povrchu: %1</translation>
+    </message>
+    <message>
+        <source>the surface deviation must be from %1 to %2 mm, got %3</source>
+        <translation>odchylka plochy musí být od %1 do %2 mm, zadáno %3</translation>
     </message>
     <message>
         <source>the surface extrusion of the curve of %1 has no direction: a curve feature&apos;s curve is extruded along a direction of its own</source>
@@ -112682,6 +117148,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the surface type analysis: %1</source>
         <translation>analýza typů ploch: %1</translation>
+    </message>
+    <message>
+        <source>the surfaces and the chord do not start at one point</source>
+        <translation>strany profilu a tětiva nezačínají v jednom bodě</translation>
+    </message>
+    <message>
+        <source>the surfaces do not meet at the trailing edge</source>
+        <translation>strany profilu se na odtokové hraně nesetkávají</translation>
     </message>
     <message>
         <source>the surfaces it knits were not decoded</source>
@@ -113228,6 +117702,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Tloušťka nesmí být nulová. Zadáno: %1</translation>
     </message>
     <message>
+        <source>the thickness of a 6-series or 6A-series airfoil must be from 1 % to 30 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>tloušťka profilu křídla řady 6 nebo 6A musí být od 1 % do 30 % tětivy: pro dvanáct procent zadejte 12 % nebo 0.12</translation>
+    </message>
+    <message>
+        <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>tloušťka profilu křídla musí být od 0.1 % do méně než 100 % tětivy: pro dvanáct procent zadejte 12 % nebo 0.12</translation>
+    </message>
+    <message>
+        <source>the thickness of the trailing edge must be greater than zero: choose a sharp trailing edge for none</source>
+        <translation>tloušťka odtokové hrany musí být větší než nula: pro nulovou tloušťku zvolte ostrou odtokovou hranu</translation>
+    </message>
+    <message>
         <source>the thin extrude has no curves</source>
         <translation>tenkostěnné vysunutí nemá křivky</translation>
     </message>
@@ -113238,6 +117724,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the third chain: %1</source>
         <translation>Třetí řetězec: %1</translation>
+    </message>
+    <message>
+        <source>the third digit of a five-digit NACA code is 0 for a simple mean line (23012) or 1 for a reflexed one (23112)</source>
+        <translation>třetí číslice pětimístného kódu NACA je 0 pro jednoduchou střední čáru (23012) nebo 1 pro střední čáru samostabilního profilu (23112)</translation>
     </message>
     <message>
         <source>the thread came from no thread library</source>
@@ -113332,6 +117822,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>délka závitu musí být větší než nula</translation>
     </message>
     <message>
+        <source>the thread&apos;s major diameter and pitch are lengths above 0</source>
+        <translation>velký průměr a stoupání závitu jsou délky větší než 0</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>velikost závitu %1 se do otvoru nevejde. Otvor má Ø%2 a není užší než velký průměr závitu Ø%3. Velikost se průměru otvoru nepřizpůsobuje, proto zvolte jinou</translation>
     </message>
@@ -113358,6 +117852,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the thread&apos;s values could not be read</source>
         <translation>hodnoty závitu se nepodařilo přečíst</translation>
+    </message>
+    <message>
+        <source>the threads of %1 are not modeled</source>
+        <translation>závity %1 nejsou modelované</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -113412,8 +117910,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>čas je počet sekund</translation>
     </message>
     <message>
+        <source>the time is too long for the smallest element: solve a shorter time, or make the elements larger</source>
+        <translation>čas je pro nejmenší prvek příliš dlouhý: vyřešte kratší čas nebo zvětšete prvky</translation>
+    </message>
+    <message>
         <source>the time must be finite</source>
         <translation>Čas musí mít konečnou hodnotu</translation>
+    </message>
+    <message>
+        <source>the time must be from 0 to the end of %1</source>
+        <translation>čas musí být od 0 do konce studie %1</translation>
+    </message>
+    <message>
+        <source>the time step of mass scaling must be above 0</source>
+        <translation>časový krok škálování hmotnosti musí být větší než 0</translation>
+    </message>
+    <message>
+        <source>the time to solve must be above 0</source>
+        <translation>čas k řešení musí být větší než 0</translation>
     </message>
     <message>
         <source>the timeline group %1: its features are not all in the script</source>
@@ -113422,6 +117936,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the timeline marker could not be moved: %1</source>
         <translation>Značku časové osy se nepodařilo přesunout: %1</translation>
+    </message>
+    <message>
+        <source>the timeline&apos;s entries of made and copied components do not fit the design</source>
+        <translation>položky časové osy vytvořených a zkopírovaných komponent neodpovídají modelu</translation>
     </message>
     <message>
         <source>the times of time samples %1 do not increase</source>
@@ -113588,6 +118106,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>obkreslené křivky se nepodařilo vyřešit s vodorovnými, svislými a tečnými vazbami, proto byly přidány bez těchto vazeb</translation>
     </message>
     <message>
+        <source>the trailing edge does not close the surfaces</source>
+        <translation>odtoková hrana neuzavírá strany profilu</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model on a wing of this size: use a thicker or a sharp trailing edge</source>
+        <translation>odtoková hrana je na vymodelování na křídle této velikosti příliš tenká: použijte tlustší nebo ostrou odtokovou hranu</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model: use a longer chord or a sharp trailing edge</source>
+        <translation>odtoková hrana je na vymodelování příliš tenká: použijte delší tětivu nebo ostrou odtokovou hranu</translation>
+    </message>
+    <message>
+        <source>the trailing edge must be thinner than the airfoil section</source>
+        <translation>odtoková hrana musí být tenčí než průřez profilu křídla</translation>
+    </message>
+    <message>
+        <source>the trailing edge of an airfoil has become sharp or is no longer sharp: edit the airfoil to draw it again</source>
+        <translation>odtoková hrana profilu křídla se změnila na ostrou nebo už ostrá není: upravte profil křídla, aby se vykreslil znovu</translation>
+    </message>
+    <message>
+        <source>the trailing edge of the airfoil file&apos;s section has no direction</source>
+        <translation>odtoková hrana průřezu ze souboru profilu křídla nemá směr</translation>
+    </message>
+    <message>
         <source>the trailing zeros of sketch numbers are damaged: true or false</source>
         <translation>Nastavení koncových nul u čísel v náčrtu je neplatné. Povoleno je true nebo false</translation>
     </message>
@@ -113732,8 +118274,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>úhel zkroucení musí být číslo</translation>
     </message>
     <message>
+        <source>the twist axis must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>osa zkroucení musí ležet na tětivě, od 0 % na náběžné hraně do 100 % na odtokové hraně</translation>
+    </message>
+    <message>
         <source>the twist limit</source>
         <translation>mez zkroucení</translation>
+    </message>
+    <message>
+        <source>the two airfoil sections are not matched</source>
+        <translation>dva průřezy profilu křídla si navzájem neodpovídají</translation>
     </message>
     <message>
         <source>the two arcs have the same centre and never meet</source>
@@ -113948,6 +118498,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>rovnice rozvinutí používá „%1“. Povolené proměnné jsou pouze thickness, radius a angle</translation>
     </message>
     <message>
+        <source>the uniform load of a 6-series airfoil must be from 0 % to 99 % of the chord, or exactly 100 %: write 50 % or 0.5 for a = 0.5</source>
+        <translation>rovnoměrné zatížení profilu křídla řady 6 musí být od 0 % do 99 % tětivy nebo přesně 100 %: pro a = 0.5 zadejte 50 % nebo 0.5</translation>
+    </message>
+    <message>
+        <source>the uniform load of a 6-series airfoil, such as a=0.5, is a number from 0 to 1</source>
+        <translation>rovnoměrné zatížení profilu křídla řady 6, například a=0.5, je číslo od 0 do 1</translation>
+    </message>
+    <message>
+        <source>the uniform load of an airfoil must be a finite number</source>
+        <translation>rovnoměrné zatížení profilu křídla musí být konečné číslo</translation>
+    </message>
+    <message>
         <source>the union of target %1 and tools %2 lost %3: %4</source>
         <translation>sjednocení cíle %1 a nástrojů %2 ztratilo %3: %4</translation>
     </message>
@@ -113986,6 +118548,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the upper deviation is more than the lower</source>
         <translation>horní odchylka je větší než dolní</translation>
+    </message>
+    <message>
+        <source>the usable length of the thread is a length above 0</source>
+        <translation>použitelná délka závitu je délka větší než 0</translation>
     </message>
     <message>
         <source>the user name is too long or has U+0000</source>
@@ -114120,6 +118686,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pohled nezobrazuje těleso čar závitu</translation>
     </message>
     <message>
+        <source>the view does not show the body the circle or arc drawn in the view refers to</source>
+        <translation>pohled nezobrazuje těleso, na které kružnice nebo oblouk nakreslený v pohledu odkazuje</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>Pohled nezobrazuje těleso, na kterém byl vybrán obrys</translation>
     </message>
@@ -114146,6 +118716,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the view has no such local section</source>
         <translation>Pohled takový místní řez nemá</translation>
+    </message>
+    <message>
+        <source>the view is gone from the sheet</source>
+        <translation>pohled už na listu není</translation>
     </message>
     <message>
         <source>the view is hidden: show it first</source>
@@ -114180,8 +118754,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>pohled zůstává na své promítací přímce: posouvá se jen podél ní</translation>
     </message>
     <message>
+        <source>the view leaves this part out: give a point beside the gap where it is broken</source>
+        <translation>pohled tuto část vynechává: zadejte bod vedle mezery, kde je přerušen</translation>
+    </message>
+    <message>
         <source>the view looks at the model from an angle: its lengths along x and y, ordinates and angles would be foreshortened; an aligned dimension measures the true length</source>
         <translation>pohled zobrazuje model šikmo, takže délky ve směru x a y, souřadnice a úhly jsou zkreslené. Kóta ve směru prvku měří skutečnou délku</translation>
+    </message>
+    <message>
+        <source>the view looks at the model from an angle: the size of a circle or an arc drawn in it would be foreshortened</source>
+        <translation>pohled zobrazuje model šikmo: velikost kružnice nebo oblouku v něm nakresleného by byla zkreslená</translation>
     </message>
     <message>
         <source>the view needs a name</source>
@@ -114226,6 +118808,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the view shows none of the joint edges of %1</source>
         <translation>pohled nezobrazuje žádnou hranu spojů položky %1</translation>
+    </message>
+    <message>
+        <source>the view shows the model, not the 2D drafting: project an edge of it</source>
+        <translation>pohled zobrazuje model, ne 2D výkres: promítněte jeho hranu</translation>
     </message>
     <message>
         <source>the view takes its parent&apos;s style: choose its hidden and tangent edges in the parent view</source>
@@ -114388,6 +118974,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Upozornění zůstane u nalezených názvů</translation>
     </message>
     <message>
+        <source>the way down has no direction</source>
+        <translation>cesta dolů nemá směr</translation>
+    </message>
+    <message>
+        <source>the way down needs a direction</source>
+        <translation>cesta dolů potřebuje směr</translation>
+    </message>
+    <message>
+        <source>the way some plates choose their nozzles (another one than the project&apos;s)</source>
+        <translation>způsob, jakým některé tiskové desky vybírají své trysky (jiný než v projektu)</translation>
+    </message>
+    <message>
+        <source>the way the ball flies needs a direction</source>
+        <translation>let koule potřebuje směr</translation>
+    </message>
+    <message>
         <source>the web between cells must be at least %1 mm, got %2</source>
         <translation>Stěna mezi buňkami musí mít nejméně %1 mm. Zadáno: %2</translation>
     </message>
@@ -114422,6 +119024,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the weld would lie inside a part</source>
         <translation>svar by ležel uvnitř dílu</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration must be from 0 to %1 mm, got %2</source>
+        <translation>průvar svaru musí být od 0 do %1 mm, zadáno %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration reaches out of the part</source>
+        <translation>průvar svaru vystupuje z dílu ven</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s second leg must be greater than zero and at most %1 mm, got %2</source>
+        <translation>druhá odvěsna svaru musí být větší než nula a nejvýše %1 mm, zadáno %2</translation>
     </message>
     <message>
         <source>the weld&apos;s size must be greater than zero and at most %1 mm, got %2</source>
@@ -114470,6 +119084,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the width runs past an end of the edge: from %1 to %2 mm along an edge %3 mm long</source>
         <translation>Šířka přesahuje konec hrany: od %1 do %2 mm podél hrany dlouhé %3 mm</translation>
+    </message>
+    <message>
+        <source>the wind is %1 times as fast as sound: the cooling study holds the air at one density, which is right up to %2 times</source>
+        <translation>vítr má %1násobek rychlosti zvuku: studie chlazení počítá s jednou hustotou vzduchu, což platí do %2násobku</translation>
     </message>
     <message>
         <source>the window does not fit the frame at any scale</source>
@@ -117028,6 +121646,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>S tělesy, která k nim prvek váže</translation>
     </message>
     <message>
+        <source>with the constants that follow the curve the rubber would give way by itself: take another law</source>
+        <translation>s konstantami, které odpovídají křivce, by se pryž sama zhroutila: použijte jiný zákon</translation>
+    </message>
+    <message>
         <source>with the faces tangent to the drafted ones</source>
         <translation>spolu se stěnami tečně navazujícími na stěny s úkosem</translation>
     </message>
@@ -117038,6 +121660,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>with the items suppressed in the file before it built again, a feature that builds without them took far longer than it did then, so it was not tried there</source>
         <translation>s položkami potlačenými v souboru před jeho opětovným sestavením trvalo sestavení prvku, který se sestaví bez nich, mnohem déle než tehdy, proto se tam nezkoušel</translation>
+    </message>
+    <message>
+        <source>with these constants the rubber would give way by itself: check them, or give a smaller largest stretch</source>
+        <translation>s těmito konstantami by se pryž sama zhroutila: zkontrolujte je nebo zadejte menší největší protažení</translation>
     </message>
     <message>
         <source>without %1 of its edges (%2); %3</source>
@@ -117743,6 +122369,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
             <numerusform>%n otvor s více než 4096 hranami zůstal otevřený</numerusform>
             <numerusform>%n otvory s více než 4096 hranami zůstaly otevřené</numerusform>
             <numerusform>%n otvorů s více než 4096 hranami zůstalo otevřených</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>
+            <numerusform>%n výskyt měl stejné číslo jako dřívější výskyty své komponenty a dostal další volné číslo</numerusform>
+            <numerusform>%n výskyty měly stejná čísla jako dřívější výskyty svých komponent a dostaly další volná čísla</numerusform>
+            <numerusform>%n výskytů mělo stejná čísla jako dřívější výskyty svých komponent a dostalo další volná čísla</numerusform>
         </translation>
     </message>
     <message numerus="yes">

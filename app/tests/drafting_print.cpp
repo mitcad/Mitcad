@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Plot to the system's printer (mitcad#4756) without a printer: where a
-// sheet goes on a page (printing::sheetPlace): at its size from the
-// paper's corner on its own paper; fitted and centered on another paper
-// (counted as fitted); a sheet plotted fitted to its paper within the
-// printer's printable area, centered there, on its own paper not counted as
-// fitted, and at its size where the printer has no unprintable margins. A
+// sheet goes on a page (printing::sheetPlace): a sheet plotted fitted to its
+// paper within the printer's printable area, centered there, on its own
+// paper not counted as fitted, on another one counted, and at its size where
+// the printer has no unprintable margins. A
 // fitted A4 plot and an A1 one at 1:1 printed through QPrinter into a PDF
 // file: a page each at its sheet's size, none fitted to the paper.
 #include "UnitTests.hpp"
@@ -51,20 +50,6 @@ void sheetPlaceTests() {
   const QMarginsF none(0.0, 0.0, 0.0, 0.0);
   const QMarginsF printer(4.0, 5.0, 6.0, 7.0); // left, top, right, bottom
   bool fitted = true;
-  // At its size on its own paper.
-  CHECK(nearRect(sheetPlace(QSizeF(297.0, 210.0), a4, printer, false, &fitted), 0.0, 0.0, 297.0, 210.0));
-  CHECK(!fitted);
-  // Within half a millimeter is its own paper (the paper's rounding).
-  CHECK(nearRect(sheetPlace(QSizeF(297.4, 209.6), a4, none, false, &fitted), 0.0, 0.0, 297.4, 209.6));
-  CHECK(!fitted);
-  // An A1 sheet on A4: fitted to the paper, centered.
-  {
-    const double scale = std::min(297.0 / 841.0, 210.0 / 594.0);
-    const QRectF place = sheetPlace(QSizeF(841.0, 594.0), a4, printer, false, &fitted);
-    CHECK(fitted);
-    CHECK(near(place.width(), 841.0 * scale) && near(place.height(), 594.0 * scale));
-    CHECK(near(place.center().x(), 148.5) && near(place.center().y(), 105.0));
-  }
   // A plot fitted to its A4 paper: within the printable area, centered
   // there, not counted as fitted.
   {

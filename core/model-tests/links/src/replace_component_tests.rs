@@ -1230,3 +1230,26 @@ fn a_library_part_offers_its_rows_name_and_none_named_as_the_old_one() {
     assert_eq!(reply["name"], "New");
     assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
 }
+
+/// All occurrences replaced by a component already placed (mitcad#6486): an
+/// occurrence whose number the replacement's own has takes the next free
+/// one, so that the design opens again; the others keep theirs.
+#[test]
+fn all_occurrences_replaced_by_a_placed_component_have_numbers_of_their_own() {
+    let (mut doc, first, _) = two_components(true);
+    let copied = run(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": first.to_string(),
+               "transform": {"translation": [0.0, 50.0, 0.0]}}),
+    );
+    let second: OccurrenceUid = copied["occurrence"].as_str().unwrap().parse().unwrap();
+    assert_eq!(names(&doc, [first, second]), ["Old:1", "Old:2"]);
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": first.to_string(),
+               "with": "New"}),
+    );
+    assert_eq!(names(&doc, [first, second]), ["New:3", "New:2"], "{reply}");
+    let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    assert_eq!(names(&opened, [first, second]), ["New:3", "New:2"]);
+}

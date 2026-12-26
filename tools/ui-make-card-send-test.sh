@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print/MakeBodyCard.cpp app/MainWindowMake.cpp app/files/MainWindowPrint.cpp
-# check-all sources: app/files/Print3d.cpp app/framework/TestDriver.cpp core/model/src/exchange tools/cli
+# check-all sources: app/files/Print3d.cpp app/framework/TestDriver.cpp core/model/src/exchange core/model-leaves/src/exchange tools/cli
 # The Make card's Send to Slicer (mitcad#1377), the shared input script
 # tools/ui-scripts/make-card-send.mitcad-ui (also run by
 # tools/ui-windows-make-card-send-test.ps1) on two shown boxes: a face of

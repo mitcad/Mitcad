@@ -57,11 +57,6 @@ int projectedCurveWidthTests() {
   settings.setValue(QStringLiteral("sketch/projectedLineWidth"), 4);
   CHECK(mitcad::loadProjectedLineWidth(settings) == ProjectedLineWidth::Thin);
 
-  // The ids round trip.
-  for (const ProjectedLineWidth width :
-       {ProjectedLineWidth::Thin, ProjectedLineWidth::Normal, ProjectedLineWidth::Thick}) {
-    CHECK(mitcad::projectedLineWidthFromId(mitcad::projectedLineWidthId(width)) == width);
-  }
   CHECK(!mitcad::projectedLineWidthFromId(QStringLiteral("medium")).has_value());
 
   // The widths: Thin as wide as the other curves (2 logical pixels), each

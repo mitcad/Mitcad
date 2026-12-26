@@ -6,13 +6,15 @@
 //! The CSV is the text itself: the application reads and writes the file.
 //! See `reference/parameters.md`, "Filling a closed table".
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, RowsCsvImport};
+use mitcad_model_commands::RowsCsvImport;
 
 named_enum! {
     #[derive(Debug, Deserialize)]

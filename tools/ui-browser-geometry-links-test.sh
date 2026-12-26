@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserPanel.cpp app/browser/BrowserPanel.hpp app/browser/DocumentSnapshot.cpp
 # check-all sources: app/browser/DocumentSnapshot.hpp app/browser/BrowserController.cpp app/icons/component-link.svg
-# check-all sources: app/framework/TestDriver.cpp tools/cli core/model/src/geometry_links.rs core/model/src/policy.rs
+# check-all sources: app/framework/TestDriver.cpp tools/cli core/model-commands/src/geometry_links.rs core/model/src/policy.rs
 # check-all sources: tools/ui-scripts/browser-geometry-links.mitcad-ui tools/ui-scripts/browser-geometry-links.json
 # Geometry links between components in the Browser (mitcad#3288, GitHub
 # mitcad/Mitcad#969) through the real UI, the input script

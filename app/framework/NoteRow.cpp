@@ -4,7 +4,10 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <numeric>
+#include <optional>
 #include <utility>
+#include <vector>
 
 #include <QAbstractItemView>
 #include <QCursor>
@@ -28,10 +31,12 @@
 #include <QSize>
 #include <QSizePolicy>
 #include <QStyle>
+#include <QStyleOptionViewItem>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
 
+#include "../browser/DecimalAlignDelegate.hpp"
 #include "Command.hpp"
 #include "Icons.hpp"
 #include "Theme.hpp"
@@ -258,8 +263,12 @@ protected:
       }
       const double y = height() - legendHeight() + (named + 0.5) * line + 2.0;
       const double sample = 28.0;
-      painter.setPen(pen);
-      painter.drawLine(QPointF(plot.left(), y), QPointF(plot.left() + sample, y));
+      if (series.points.empty() && !series.marks.empty()) {
+        painter.drawEllipse(QPointF(plot.left() + sample / 2.0, y), 4.0, 4.0);
+      } else {
+        painter.setPen(pen);
+        painter.drawLine(QPointF(plot.left(), y), QPointF(plot.left() + sample, y));
+      }
       painter.setPen(curveColor);
       const double from = plot.left() + sample + 6.0;
       const double room = std::max(0.0, width() - from);
@@ -290,6 +299,64 @@ private:
   NoteChart m_chart;
 };
 
+// A dimensioned figure (mitcad#6571, NoteFigure.hpp; app/COMMANDS.md,
+// "Figures in panels"): the parts in the buttons' surface, what the command
+// makes in the preview's color of added material, outlines and the fields'
+// sizes in the text's color, the reference sizes in the quiet text's. As
+// wide as the row, its height that of the figure at the panel's width.
+class FigureView : public QWidget {
+public:
+  FigureView() {
+    setObjectName(QStringLiteral("note_figure"));
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  }
+
+  void setFigure(const NoteFigure& figure) {
+    m_figure = figure;
+    setAccessibleName(figure.title);
+    updateGeometry();
+    update();
+  }
+
+  QSize sizeHint() const override { return QSize(uiRoomSize(240), wantedHeight()); }
+  QSize minimumSizeHint() const override { return QSize(uiRoomSize(140), wantedHeight()); }
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    painter.setFont(font());
+    const NoteFigureColors colors{themeColor(ColorRole::Raised, palette()), themeColor(ColorRole::PreviewAdd, palette()),
+                                  themeColor(ColorRole::Text, palette()), themeColor(quietTextRole(), palette())};
+    paintFigure(painter, QRectF(rect()).adjusted(1, 1, -1, -1), m_figure, colors);
+  }
+
+private:
+  int wantedHeight() const {
+    const QRectF& bounds = m_figure.bounds;
+    if (bounds.width() <= 0.0) {
+      return 0;
+    }
+    return static_cast<int>(std::lround(uiRoomSize(260) * bounds.height() / bounds.width())) + 2;
+  }
+
+  NoteFigure m_figure;
+};
+
+// The numbers of a table's columns on their decimal axes (mitcad#6998,
+// NoteTable::decimalAxis). A column fits its contents, so each cell asks for
+// the width of the column's whole block: the widest integer part and the
+// longest fraction may stand on different lines.
+class TableNumbers : public DecimalAlignDelegate {
+public:
+  explicit TableNumbers(QAbstractItemView* view) : DecimalAlignDelegate(view, {}) {}
+
+  QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    QSize size = DecimalAlignDelegate::sizeHint(option, index);
+    size.setWidth(std::max(size.width(), blockWidth(index.column(), option.font)));
+    return size;
+  }
+};
+
 // A table (mitcad#6123, NoteTable.hpp; app/simulate/README.md, "Tables in
 // panels"): the lines' names stay at the left while the columns scroll
 // sideways; as high as its lines, at most kMostLines of them in sight.
@@ -297,6 +364,8 @@ class TableView : public QTableWidget {
 public:
   TableView() {
     setObjectName(QStringLiteral("note_table"));
+    m_numbers = new TableNumbers(this);
+    setItemDelegate(m_numbers);
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     setSelectionMode(QAbstractItemView::NoSelection);
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -333,7 +402,27 @@ public:
     return cell.isValid() && viewport()->rect().contains(at) ? viewport()->mapTo(this, at) : QPoint();
   }
 
+  // The points of tableDecimalAxis in the table's coordinates, as the cells
+  // are painted.
+  std::vector<QPoint> decimalAxis(int column) const {
+    std::vector<QPoint> points;
+    for (int row = 0; row < rowCount(); ++row) {
+      const QTableWidgetItem* cell = item(row, column);
+      const QRect area = visualRect(model()->index(row, column));
+      if (cell == nullptr || !area.isValid()) {
+        continue;
+      }
+      const std::optional<DecimalAlignDelegate::Placement> place = m_numbers->placement(
+          cell->text(), column, font(), area.width(), Qt::Alignment::fromInt(cell->textAlignment()));
+      if (place) {
+        points.push_back(viewport()->mapTo(this, QPoint(area.left() + place->axisX, area.center().y())));
+      }
+    }
+    return points;
+  }
+
   void setTable(const NoteTable& table) {
+    m_numbers->setColumns({});
     clear();
     int columns = static_cast<int>(table.columns.size());
     for (const NoteTable::Line& line : table.lines) {
@@ -364,6 +453,13 @@ public:
         cell->setToolTip(line.tooltip);
         setItem(row, column, cell);
       }
+    }
+    if (table.decimalAxis) {
+      std::vector<int> numbers(static_cast<std::size_t>(columns));
+      std::iota(numbers.begin(), numbers.end(), 0);
+      m_numbers->setColumns(std::move(numbers));
+      // As wide as the blocks now measured.
+      horizontalHeader()->resizeSections(QHeaderView::ResizeToContents);
     }
     setAccessibleName(tableLog(table));
     updateGeometry();
@@ -402,6 +498,7 @@ private:
     }
   }
 
+  TableNumbers* m_numbers = nullptr;
   int m_line = -1;
   static constexpr int kMostLines = 14;
   int wantedHeight() const {
@@ -449,6 +546,10 @@ NoteRow::NoteRow(QWidget* parent) : QWidget(parent) {
   m_chartView = new ChartView;
   m_chartView->hide();
   column->addWidget(m_chartView);
+  // A figure under the chart (mitcad#6571), hidden without one.
+  m_figureView = new FigureView;
+  m_figureView->hide();
+  column->addWidget(m_figureView);
   // The text buttons in a row of their own, hidden without any: no gap
   // under a note that has none (mitcad#655).
   m_buttonsWidget = new QWidget;
@@ -563,6 +664,16 @@ bool NoteRow::setChart(const NoteChart& chart) {
   return true;
 }
 
+bool NoteRow::setFigure(const NoteFigure& figure) {
+  if (figure == m_figure) {
+    return false;
+  }
+  m_figure = figure;
+  static_cast<FigureView*>(m_figureView)->setFigure(figure);
+  m_figureView->setVisible(!figure.isEmpty());
+  return true;
+}
+
 bool NoteRow::setTable(const NoteTable& table) {
   if (table == m_table) {
     return false;
@@ -571,6 +682,14 @@ bool NoteRow::setTable(const NoteTable& table) {
   static_cast<TableView*>(m_tableView)->setTable(table);
   m_tableView->setVisible(!table.isEmpty());
   return true;
+}
+
+std::vector<QPoint> NoteRow::tableDecimalAxis(int column) const {
+  std::vector<QPoint> points = static_cast<const TableView*>(m_tableView)->decimalAxis(column);
+  for (QPoint& point : points) {
+    point = m_tableView->mapTo(this, point);
+  }
+  return points;
 }
 
 NoteRow::~NoteRow() {

@@ -208,3 +208,18 @@ fn recompute_all_releases_the_held_results() {
     assert!(!doc.holds_results());
     assert_eq!(doc.marker(), 1);
 }
+
+#[test]
+fn a_feature_removed_during_the_edit_does_not_keep_the_results_held() {
+    // A block's own sketch goes when its edit ends (mitcad#6911), before the
+    // marker rolls forward: the timeline's end is then before the marker
+    // the results were held at.
+    let (mut doc, _, _, _, boss) = design();
+    doc.set_memory_budget(Some(1));
+    edit_first_sketch(&mut doc);
+    doc.delete_feature(boss, false).unwrap();
+    assert!(doc.holds_results());
+    doc.set_marker(3).unwrap();
+    assert_eq!(doc.features().count(), 3);
+    assert!(!doc.holds_results());
+}

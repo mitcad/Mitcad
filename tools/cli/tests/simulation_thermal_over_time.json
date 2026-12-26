@@ -67,7 +67,7 @@
   {"expect": {"query": {"query": "simulation_results", "study": "Settled"}, "tolerance": 1e-6,
     "result": {"thermal": {"min_temperature": {"value": 20}, "max_temperature": {"value": 20}}}}},
   {"expect": {"command": {"cmd": "solve_simulation_study", "name": "Settled", "time": 10},
-    "error_contains": "it is not a thermal study over time"}},
+    "error_contains": "it is neither a thermal study over time nor a drop study"}},
 
   {"comment": "The air switched off half way: the cube keeps its 68.5225 °C. Starting from the steady study it stays at 20 °C."},
   {"cmd": "edit_simulation_study", "name": "Cooling",

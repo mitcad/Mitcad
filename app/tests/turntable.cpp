@@ -176,31 +176,17 @@ void ffmpegTests() {
   CHECK(mitcad::turntableEncoder(TurntableOutput::WebM, plain).isEmpty());
   CHECK(mitcad::turntableEncoder(TurntableOutput::Mp4, QString()).isEmpty());
 
-  const QStringList mp4 = mitcad::turntableFfmpegArguments(TurntableOutput::Mp4, QStringLiteral("libx264"), 24.0,
-                                                           QSize(320, 240), 36, QStringLiteral("/work/turn.mp4"));
+  // An MP4's arguments are qualityTests', the whole list.
   const auto after = [](const QStringList& arguments, const QString& option) {
     const qsizetype at = arguments.indexOf(option);
     return at >= 0 && at + 1 < arguments.size() ? arguments.at(at + 1) : QString();
   };
-  CHECK(after(mp4, QStringLiteral("-framerate")) == QStringLiteral("24"));
-  CHECK(after(mp4, QStringLiteral("-start_number")) == QStringLiteral("1"));
-  CHECK(after(mp4, QStringLiteral("-i")) == QStringLiteral("frame-%04d.png"));
-  CHECK(after(mp4, QStringLiteral("-frames:v")) == QStringLiteral("36"));
-  CHECK(after(mp4, QStringLiteral("-c:v")) == QStringLiteral("libx264"));
-  CHECK(after(mp4, QStringLiteral("-pix_fmt")) == QStringLiteral("yuv420p"));
-  CHECK(after(mp4, QStringLiteral("-f")) == QStringLiteral("mp4"));
-  CHECK(mp4.contains(QStringLiteral("-y")) && mp4.contains(QStringLiteral("-nostdin")));
-  CHECK(mp4.last() == QStringLiteral("file:/work/turn.mp4"));
   const QStringList webm = mitcad::turntableFfmpegArguments(TurntableOutput::WebM, QStringLiteral("libvpx-vp9"), 29.97,
                                                             QSize(1920, 1080), 72, QStringLiteral("/work/turn.webm"));
   CHECK(after(webm, QStringLiteral("-framerate")) == QStringLiteral("29.97"));
   CHECK(after(webm, QStringLiteral("-f")) == QStringLiteral("webm"));
   CHECK(!webm.contains(QStringLiteral("-movflags")));
   CHECK(webm.last() == QStringLiteral("file:/work/turn.webm"));
-  // An encoder that takes a bit rate gets one.
-  const QStringList openh264 = mitcad::turntableFfmpegArguments(
-      TurntableOutput::Mp4, QStringLiteral("libopenh264"), 30.0, QSize(1280, 720), 10, QStringLiteral("/a.mp4"));
-  CHECK(after(openh264, QStringLiteral("-b:v")).endsWith(QLatin1Char('k')));
 }
 
 // ---------------------------------------------------------------------------

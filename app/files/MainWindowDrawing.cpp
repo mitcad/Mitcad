@@ -100,6 +100,7 @@ void MainWindow::exportDrawing() {
     drawing = choice->drawing;
     qDebug().noquote() << QStringLiteral("Drawing exported as it is: %1").arg(drawing);
   } else if (canChangeModel()) {
+    beforeCountedSteps();
     QJsonObject begun;
     if (runCommand({{QStringLiteral("cmd"), QStringLiteral("begin_command")}}, &begun)) {
       token = begun.value(QStringLiteral("token")).toString();
@@ -159,14 +160,14 @@ void MainWindow::exportDrawing() {
     const bool cancelled = m_lastCancelled;
     qWarning().noquote() << QStringLiteral("Export of %1 failed: %2").arg(choice->path, error);
     // No file, no new drawing: the one kept for it goes again, to the
-    // checkpoint (no redo step left), else by Undo.
+    // checkpoint, else by Undo; no redo step left either way.
     if (added) {
       bool restored = false;
       if (!token.isEmpty()) {
         restored = runModelCommand({{QStringLiteral("cmd"), QStringLiteral("restore_command")},
                                     {QStringLiteral("token"), token}});
       } else if (depthBefore >= 0 && undoDepth() > depthBefore) {
-        restored = runModelCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
+        restored = runModelCommand(UndoSteps::dropCommand());
       }
       if (restored) {
         qDebug().noquote() << QStringLiteral("Drawing not kept: %1 was not written").arg(choice->path);

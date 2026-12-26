@@ -535,7 +535,7 @@ took no less memory, and the volume changed by 0.5 %.
 - Most top-level `.smbh` bodies are identical to an `.smb` body, or equal
   one after rolling their history back: the `.smb` keeps bodies at earlier
   timeline steps (e.g. a nut before its threaded hole).
-  `core/ffi/src/f3d_import.rs` relies on this to assign history blobs to
+  `core/ffi-imports/src/f3d_import.rs` relies on this to assign history blobs to
   components.
 - Each design names its blobs in UTF-16 (`BREP.<guid>.smb`) in the design
   segment's `BulkStream.dat`. In multi-component designs every component

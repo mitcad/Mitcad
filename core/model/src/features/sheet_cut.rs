@@ -11,7 +11,9 @@
 
 use super::extrude::ProfileRef;
 use super::geom_ref::{GeomRef, Want};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -272,6 +274,14 @@ impl FeatureInfo for SheetCutDef {
     }
     fn profiles(&self) -> &[ProfileRef] {
         &self.profiles
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

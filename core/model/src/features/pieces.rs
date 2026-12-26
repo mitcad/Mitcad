@@ -118,7 +118,8 @@ const SHIFT: f64 = 0.25;
 /// The pieces of an evaluating feature: what it remembers and what it
 /// makes.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct PieceState {
+#[doc(hidden)]
+pub struct PieceState {
     remembered: Option<Arc<Vec<PieceGroup>>>,
     /// Indices of the feature's own bodies remembered: new bodies skip them.
     pub(crate) reserved: BTreeSet<u32>,

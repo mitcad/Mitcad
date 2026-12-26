@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MoveCommands.cpp app/framework/Command.hpp app/framework/Command.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSessionScript.cpp
-# check-all sources: app/framework/TestDriver.cpp core/model/src/exchange tools/cli
+# check-all sources: app/framework/TestDriver.cpp core/model/src/exchange core/model-leaves/src/exchange tools/cli
 # check-all sources: tools/ui-scripts/move-imported-assembly.mitcad-ui tools/ui-scripts/move-imported-assembly.json
 # check-all sources: tools/ui-scripts/move-imported-assembly-source.json
 # Move/Copy, Move Object Components, on an imported STEP assembly

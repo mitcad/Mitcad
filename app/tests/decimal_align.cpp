@@ -261,6 +261,14 @@ void modelTests() {
     CHECK(left.has_value() && left->axisX < places.front().axisX);
   }
   CHECK(!delegate.placement(s("n/a"), 1, table.font(), wide).has_value());
+  // A cell as wide as the column's block shows every number on the axis, a
+  // narrower one none (mitcad#6998: a note's table sizes its columns by it).
+  const int block = delegate.blockWidth(1, table.font());
+  CHECK(block > 0 && delegate.blockWidth(0, table.font()) == 0);
+  for (const QString& text : numbers) {
+    CHECK(delegate.placement(text, 1, table.font(), block, Qt::AlignRight).has_value());
+    CHECK(!delegate.placement(text, 1, table.font(), block - 1, Qt::AlignRight).has_value());
+  }
 
   // A wider number added to the model moves the axis (of a block at the
   // cell's left edge) once measured again.

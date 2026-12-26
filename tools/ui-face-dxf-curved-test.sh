@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowMake.cpp app/MainWindowContextMenu.cpp core/model-api/src/cut_sheets.rs
-# check-all sources: core/model/src/sheet/developed_face.rs core/model-drawing/src/developed_face.rs
-# check-all sources: core/ffi/src/kernel/sheet.rs core/cpp/bridge/sheet.cpp geometry/src/sheet_develop.cpp tools/cli
+# check-all sources: core/model-commands/src/sheet/developed_face.rs core/model-drawing/src/developed_face.rs
+# check-all sources: core/ffi-kernel/src/kernel/sheet.rs core/cpp/bridge/sheet.cpp geometry/src/sheet_develop.cpp tools/cli
 # Export Face as DXF… of a cylinder's round face (mitcad#4131) through the
 # real UI, on a design mitcad-cli makes: a cylinder 40 mm across and 30
 # high (Body1, F1.b0, its round face F1:side0).

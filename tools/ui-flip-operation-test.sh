@@ -3,7 +3,7 @@
 # check-all sources: app/commands/ExtrudeCommands.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSessionAuto.cpp
 # check-all sources: app/framework/AutoOperationPolicy.hpp app/framework/Command.hpp
-# check-all sources: core/model/src/document/auto_operation.rs core/model-api/src/lib.rs
+# check-all sources: core/model-commands/src/document/auto_operation.rs core/model-api/src/lib.rs
 # check-all sources: geometry/src/contact.cpp geometry/src/boolean.cpp tools/cli
 # A new extrusion's direction flip whose preview fails tries the model's
 # other operation (mitcad#2216), through the real UI, on a design

@@ -35,19 +35,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::timeline_entries::TimelineEntryKind;
 use super::{DocState, Document, Follow, ModelError, invalid};
 use crate::features::extrude_scope::{ComponentMove, MovedFeature};
-use crate::features::{FeatureDef, JointOrigin, OccurrencePath, References, SketchPlane};
+use crate::features::feature_links::FeatureLinkMut;
+use crate::features::{FeatureDef, JointOrigin, OccurrencePath, References};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::joints::path_component;
 use crate::kernel::Kernel;
-use crate::links::OccurrenceLink;
 use crate::recompute::{ChangeHead, FeatureStatus, Read};
 use crate::transform::Transform;
-
-#[path = "move_destination.rs"]
-mod destination;
-pub use destination::{MoveDestination, MovedDestination};
 
 /// What one new component is to get: bodies of the source component at
 /// the timeline marker, and features besides those that made them.
@@ -116,7 +113,8 @@ pub(super) fn stays(def: &FeatureDef) -> bool {
 }
 
 /// Features whose occurrence paths name geometry: they follow it.
-fn has_origins(def: &FeatureDef) -> bool {
+#[doc(hidden)]
+pub fn has_origins(def: &FeatureDef) -> bool {
     matches!(
         def,
         FeatureDef::Joint(_)
@@ -129,16 +127,17 @@ fn has_origins(def: &FeatureDef) -> bool {
 }
 
 /// The source component's features with what they refer to and work on.
-struct Usage {
-    source: ComponentUid,
+#[doc(hidden)]
+pub struct Usage {
+    pub source: ComponentUid,
     /// The features that can go, in timeline order.
     movable: Vec<FeatureUid>,
     /// The features that stay whatever goes (they place occurrences).
-    fixed: Vec<FeatureUid>,
-    refs: BTreeMap<FeatureUid, BTreeSet<FeatureUid>>,
-    touched: BTreeMap<FeatureUid, BTreeSet<BodyUid>>,
+    pub fixed: Vec<FeatureUid>,
+    pub refs: BTreeMap<FeatureUid, BTreeSet<FeatureUid>>,
+    pub touched: BTreeMap<FeatureUid, BTreeSet<BodyUid>>,
     /// The source component's bodies at the marker.
-    owned: BTreeSet<BodyUid>,
+    pub owned: BTreeSet<BodyUid>,
     /// Features that make components.
     makers: BTreeSet<FeatureUid>,
 }
@@ -197,8 +196,8 @@ impl Usage {
 
 /// One group's bodies and the features that go with them.
 struct Closure {
-    bodies: Vec<BodyUid>,
-    features: BTreeSet<FeatureUid>,
+    pub bodies: Vec<BodyUid>,
+    pub features: BTreeSet<FeatureUid>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -223,13 +222,7 @@ impl<K: Kernel> Document<K> {
             fixed: Vec::new(),
             refs: BTreeMap::new(),
             touched: BTreeMap::new(),
-            owned: self
-                .result
-                .owners
-                .iter()
-                .filter(|(_, c)| **c == source)
-                .map(|(b, _)| *b)
-                .collect(),
+            owned: self.result.bodies_of(source).into_iter().collect(),
             makers: BTreeSet::new(),
         };
         for entry in &state.features {
@@ -240,7 +233,7 @@ impl<K: Kernel> Document<K> {
                 usage.fixed.push(entry.uid);
                 continue;
             }
-            let refs = entry.def.references().features;
+            let refs = entry.def.info().references().features;
             let mut touched = BTreeSet::new();
             match self.feature_result(entry.uid) {
                 Some(r) if r.status == FeatureStatus::Ok && r.output.is_some() => {
@@ -597,7 +590,8 @@ impl<K: Kernel> Document<K> {
 
     /// Features that stay and use geometry that would go, which no
     /// occurrence path can follow (a move of occurrences about an edge).
-    fn problems(&self, usage: &Usage, going: &BTreeSet<FeatureUid>) -> Vec<String> {
+    #[doc(hidden)]
+    pub fn problems(&self, usage: &Usage, going: &BTreeSet<FeatureUid>) -> Vec<String> {
         let source = self.state.assembly.name(usage.source);
         usage
             .fixed
@@ -607,6 +601,7 @@ impl<K: Kernel> Document<K> {
             .filter(|entry| {
                 entry
                     .def
+                    .info()
                     .references()
                     .features
                     .iter()
@@ -666,13 +661,7 @@ impl<K: Kernel> Document<K> {
         let everything = plan.everything;
         let label_source = self.state.assembly.name(source);
         // Whether the source still has bodies after each group went.
-        let mut staying: BTreeSet<BodyUid> = self
-            .result
-            .owners
-            .iter()
-            .filter(|(_, c)| **c == source)
-            .map(|(b, _)| *b)
-            .collect();
+        let mut staying: BTreeSet<BodyUid> = self.result.bodies_of(source).into_iter().collect();
         let keeps: Vec<bool> = groups
             .iter()
             .map(|g| {
@@ -704,6 +693,11 @@ impl<K: Kernel> Document<K> {
                     .occurrence_mut(occurrence)
                     .expect("placed")
                     .grounded = everything;
+                state.record_timeline_entry(
+                    state.marker,
+                    TimelineEntryKind::MoveFeatures,
+                    occurrence,
+                );
                 set_component(state, &group.features, made);
                 follow_cut_scopes(
                     state,
@@ -790,7 +784,7 @@ impl<K: Kernel> Document<K> {
             .state
             .features
             .iter()
-            .filter(|f| f.def.references().features.contains(&feature))
+            .filter(|f| f.def.info().references().features.contains(&feature))
             .map(|f| f.name.clone())
             .collect();
         if !dependents.is_empty() {
@@ -860,6 +854,11 @@ impl<K: Kernel> Document<K> {
                 },
             );
             follow_references(state, source, occurrence, &going, &moved_bodies, false);
+            // The feature that stood for the component in the timeline goes:
+            // an entry takes its place (mitcad#6671).
+            if let Some(position) = state.position(feature) {
+                state.record_timeline_entry(position, TimelineEntryKind::MoveFeatures, occurrence);
+            }
             state.remove_features(&BTreeSet::from([feature]));
             Ok((label, (made, features.clone())))
         })
@@ -867,7 +866,8 @@ impl<K: Kernel> Document<K> {
 
     /// The results of the definition: features the last recompute did not
     /// see (a loaded design) are evaluated first.
-    fn ensure_results(&mut self) -> Result<(), ModelError> {
+    #[doc(hidden)]
+    pub fn ensure_results(&mut self) -> Result<(), ModelError> {
         let same = self.result.results.len() == self.state.features.len()
             && self
                 .result
@@ -892,27 +892,34 @@ impl<K: Kernel> Document<K> {
 
     /// [`Document::apply_move`] with `verify` asked about the result before
     /// the move is kept (mitcad#3413: the moved planes' place).
-    fn apply_move_checked<T>(
+    #[doc(hidden)]
+    pub fn apply_move_checked<T>(
         &mut self,
         verify: impl FnOnce(&crate::recompute::Recomputed<K::Shape>) -> Result<(), ModelError>,
         edit: impl FnOnce(&mut DocState) -> Result<(String, T), ModelError>,
     ) -> Result<T, ModelError> {
+        // With the mount frames, as when a feature is made (mitcad#6939).
+        let holds = |state: &DocState, i: usize, entry: &crate::features::FeatureEntry| {
+            state
+                .check_feature(i, entry)
+                .and_then(|()| state.check_frames(entry))
+        };
         let checked: BTreeSet<FeatureUid> = self
             .state
             .features
             .iter()
             .enumerate()
-            .filter(|(i, entry)| self.state.check_feature(*i, entry).is_ok())
+            .filter(|(i, entry)| holds(&self.state, *i, entry).is_ok())
             .map(|(_, entry)| entry.uid)
             .collect();
-        let mut next = self.state.clone();
+        let mut next = self.state_to_edit();
         let (label, value) = edit(&mut next)?;
         // The destination's policy, and no new cross-component links it or
         // the other side refuses (mitcad#220), before anything changes.
         self.check_policy(&next)?;
         for (i, entry) in next.features.iter().enumerate() {
             if checked.contains(&entry.uid) {
-                next.check_feature(i, entry)
+                holds(&next, i, entry)
                     .map_err(|e| invalid(format!("{} would no longer work: {e}", entry.name)))?;
             }
         }
@@ -932,9 +939,14 @@ impl<K: Kernel> Document<K> {
             }
         }
         verify(&result)?;
+        // An explode view's step that turns what it moves about its middle
+        // goes on turning it about the same line (mitcad#6660): what it
+        // moves may have another middle where the bodies are now.
+        let turning = self.turning(&|_| true);
         self.commit(label, next);
         self.set_result(result);
         self.name_new_bodies();
+        self.hold_turns(&turning);
         Ok(value)
     }
 
@@ -961,7 +973,8 @@ impl<K: Kernel> Document<K> {
     }
 }
 
-fn set_component(state: &mut DocState, features: &[FeatureUid], component: ComponentUid) {
+#[doc(hidden)]
+pub fn set_component(state: &mut DocState, features: &[FeatureUid], component: ComponentUid) {
     for f in &mut state.features {
         if features.contains(&f.uid) {
             Arc::make_mut(f).component = component;
@@ -974,7 +987,8 @@ fn set_component(state: &mut DocState, features: &[FeatureUid], component: Compo
 /// targets in `m.from`, and every scope's body targets of the bodies that
 /// went. Saved scopes of extrusions that do not cut follow too, so that
 /// the extrusion can be made a cut again. See `CutScope::follow_move`.
-fn follow_cut_scopes(state: &mut DocState, moved: &[FeatureUid], m: &ComponentMove<'_>) {
+#[doc(hidden)]
+pub fn follow_cut_scopes(state: &mut DocState, moved: &[FeatureUid], m: &ComponentMove<'_>) {
     for entry in &mut state.features {
         // An Extrude's, a Revolve's or a Hole's (mitcad#2131).
         let Some(scope) = entry.def.stored_cut_scope() else {
@@ -1049,171 +1063,30 @@ fn follow_references(
     let ends_in_source = |from: ComponentUid, path: &[OccurrenceUid]| {
         path_component(&assembly, from, path) == Ok(source)
     };
-    let follow = |link: &mut OccurrenceLink, names: &BTreeSet<FeatureUid>, own: bool| {
-        if names.iter().any(|f| moved.contains(f))
-            && ends_in_source(ComponentUid::ROOT, &link.source.0)
-        {
-            link.source.0.push(occurrence);
-        }
-        if own && ends_in_source(ComponentUid::ROOT, &link.target.0) {
-            link.target.0.push(occurrence);
-        }
-    };
     for f in &mut state.features {
         let own = moved.contains(&f.uid);
         let component = f.component;
-        let changes = match &f.def {
-            FeatureDef::Sketch(s) => {
-                s.plane_link.is_some() || s.projections.iter().any(|p| p.link.is_some())
-            }
-            FeatureDef::Combine(c) => c.has_links(),
-            FeatureDef::Sweep(s) => !s.body_links.is_empty(),
-            FeatureDef::IsoparametricCurve(i) => !i.links.is_empty(),
-            FeatureDef::BlendCurve(b) => !b.links.is_empty(),
-            FeatureDef::CurveOnFace(c) => !c.links.is_empty() || !c.datum_links.is_empty(),
-            FeatureDef::ShaftSpline(s) => s.mate_link.is_some(),
-            FeatureDef::SplitBody(s) => !s.tool_links.is_empty(),
-            FeatureDef::Extrude(x) => !x.object_links.is_empty(),
-            FeatureDef::Revolve(r) => !r.object_links.is_empty(),
-            FeatureDef::ConstructionPlane(p) => !p.links.is_empty() || !p.datum_links.is_empty(),
-            FeatureDef::ConstructionAxis(a) => !a.links.is_empty() || !a.datum_links.is_empty(),
-            FeatureDef::ConstructionPoint(p) => !p.links.is_empty() || !p.datum_links.is_empty(),
-            FeatureDef::Flex(f) => !f.links.is_empty() || !f.datum_links.is_empty(),
-            FeatureDef::Derive(d) => !d.links.is_empty(),
-            FeatureDef::BodyTransfer(_) => true,
-            // A seat on another component's shaft (mitcad#578).
-            FeatureDef::Pulley(_) | FeatureDef::Gear(_) | FeatureDef::PrintableBearing(_) => {
-                f.def.seat_link().is_some()
-            }
-            // An Envelope of chosen bodies (mitcad#1276).
-            FeatureDef::Envelope(e) => !e.bodies.is_empty(),
-            // A primitive on another component's face (mitcad#4306).
-            def if def.primitive_links().is_some() => {
-                def.primitive_links().is_some_and(|l| !l.is_empty())
-            }
-            def => has_origins(def),
-        };
-        // Sketch profiles of other components (mitcad#3553, mitcad#3585).
-        let changes = changes || !f.def.profile_links().is_empty();
-        // Curves of other components a path runs along (mitcad#5438).
-        let changes = changes || f.def.path_links().is_some_and(|l| !l.is_empty());
-        if !changes {
+        if f.def.links().is_empty()
+            && !has_origins(&f.def)
+            && !matches!(f.def, FeatureDef::Envelope(_))
+        {
             continue;
         }
         let mut def = f.def.clone();
+        // Every link of every feature alike (mitcad#6459): one to what
+        // moved is seen through the new occurrence, and what moved sees the
+        // others from it.
+        for FeatureLinkMut { key, link } in def.links_mut() {
+            if key.features().iter().any(|f| moved.contains(f))
+                && ends_in_source(ComponentUid::ROOT, &link.source.0)
+            {
+                link.source.0.push(occurrence);
+            }
+            if own && ends_in_source(ComponentUid::ROOT, &link.target.0) {
+                link.target.0.push(occurrence);
+            }
+        }
         match &mut def {
-            FeatureDef::Sketch(sketch) => {
-                let plane = plane_features(&sketch.plane);
-                if let Some(link) = sketch.plane_link.as_mut() {
-                    follow(link, &plane, own);
-                }
-                for projection in &mut sketch.projections {
-                    let mut names = crate::features::sketch::topo_features(&projection.source);
-                    if let Some(body) = projection.body {
-                        names.insert(body.feature);
-                    }
-                    if let Some(link) = projection.link.as_mut() {
-                        follow(link, &names, own);
-                    }
-                }
-            }
-            FeatureDef::Combine(combine) => {
-                for (tool, link) in combine.links_mut() {
-                    follow(link, &BTreeSet::from([tool.feature]), own);
-                }
-            }
-            FeatureDef::Sweep(sweep) => {
-                for (body, link) in &mut sweep.body_links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            // An Isoparametric Curve on another component's face
-            // (mitcad#2554), as a sweep's.
-            FeatureDef::IsoparametricCurve(iso) => {
-                for (body, link) in &mut iso.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            // A Blend Curve from another component's edge (mitcad#3118).
-            FeatureDef::BlendCurve(blend) => {
-                for (body, link) in &mut blend.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            // A Curve on Face on another component's face (mitcad#3532).
-            FeatureDef::CurveOnFace(curve) => {
-                for (body, link) in &mut curve.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-                // Its ends at what other components hold (mitcad#4183).
-                for (datum, link) in &mut curve.datum_links {
-                    follow(link, &BTreeSet::from([*datum]), own);
-                }
-            }
-            // A Shaft Spline mating another component's spline
-            // (mitcad#2708): the link follows its mate.
-            FeatureDef::ShaftSpline(spline) => {
-                if let (Some(mate), Some(link)) = (spline.mate, spline.mate_link.as_mut()) {
-                    follow(link, &BTreeSet::from([mate]), own);
-                }
-            }
-            FeatureDef::SplitBody(split) => {
-                for (body, link) in &mut split.tool_links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            FeatureDef::Extrude(extrude) => {
-                for (body, link) in &mut extrude.object_links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            FeatureDef::Revolve(revolve) => {
-                for (body, link) in &mut revolve.object_links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            FeatureDef::ConstructionPlane(plane) => {
-                for (body, link) in &mut plane.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-                for (datum, link) in &mut plane.datum_links {
-                    follow(link, &BTreeSet::from([*datum]), own);
-                }
-            }
-            FeatureDef::ConstructionAxis(axis) => {
-                for (body, link) in &mut axis.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-                for (datum, link) in &mut axis.datum_links {
-                    follow(link, &BTreeSet::from([*datum]), own);
-                }
-            }
-            FeatureDef::ConstructionPoint(point) => {
-                for (body, link) in &mut point.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-                for (datum, link) in &mut point.datum_links {
-                    follow(link, &BTreeSet::from([*datum]), own);
-                }
-            }
-            FeatureDef::Derive(derive) => {
-                for (body, link) in &mut derive.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
-            // A body transfer's source and destination (mitcad#465).
-            FeatureDef::BodyTransfer(transfer) => {
-                let names = transfer.bodies.iter().map(|b| b.feature).collect();
-                follow(&mut transfer.link, &names, own);
-            }
-            // A seat on another component's shaft (mitcad#578).
-            seated @ (FeatureDef::Pulley(_)
-            | FeatureDef::Gear(_)
-            | FeatureDef::PrintableBearing(_)) => {
-                if let Some((body, link)) = seated.seat_link_mut() {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-            }
             // With its offsets' references (mitcad#5789).
             FeatureDef::Joint(joint) => {
                 for origin in joint.origins_mut() {
@@ -1296,70 +1169,25 @@ fn follow_references(
             {
                 envelope.occurrence.0.push(occurrence);
             }
-            // A Flex item's nodes on other components' geometry
-            // (mitcad#1713).
-            FeatureDef::Flex(flex) => {
-                for (body, link) in &mut flex.links {
-                    follow(link, &BTreeSet::from([body.feature]), own);
-                }
-                for (datum, link) in &mut flex.datum_links {
-                    follow(link, &BTreeSet::from([*datum]), own);
-                }
-            }
-            // A primitive on another component's face (mitcad#4306).
-            def => {
-                if let Some(links) = def.primitive_links_mut() {
-                    for (body, link) in links {
-                        follow(link, &BTreeSet::from([body.feature]), own);
-                    }
-                }
-            }
-        }
-        // Sketch profiles of other components (mitcad#3553, mitcad#3585):
-        // a moved sketch is seen through the new occurrence, and a moved
-        // feature sees them from it, as a construction plane's datums.
-        for slot in def.profile_slots_mut() {
-            if let Some(link) = slot.link {
-                follow(link, &BTreeSet::from([*slot.sketch]), own);
-            }
-        }
-        // The curves of other components a path runs along (mitcad#5438),
-        // as a construction plane's datums.
-        if let Some(links) = def.path_links_mut() {
-            for (feature, link) in links {
-                follow(link, &BTreeSet::from([*feature]), own);
-            }
+            _ => {}
         }
         if def != f.def {
             Arc::make_mut(f).def = def;
         }
     }
-    // Isolate names bodies where an occurrence shows them.
-    let isolated: Vec<_> = state
-        .display
-        .isolated
-        .iter()
-        .map(|item| {
-            let mut item = item.clone();
-            if let Some(body) = item.body
-                && bodies.contains(&body)
-            {
-                let path: Option<Vec<OccurrenceUid>> = if item.occurrence.is_empty() {
-                    Some(Vec::new())
-                } else {
-                    item.occurrence.split('/').map(|p| p.parse().ok()).collect()
-                };
-                if let Some(mut path) = path
-                    && ends_in_source(ComponentUid::ROOT, &path)
-                {
-                    path.push(occurrence);
-                    item.occurrence = OccurrencePath(path).to_string();
-                }
-            }
-            item
-        })
-        .collect();
-    state.display.isolated = isolated;
+    // Isolate names bodies where an occurrence shows them, also in the
+    // Display States (mitcad#6508).
+    state.follow_isolated(&|item| {
+        if item.body.is_some_and(|body| bodies.contains(&body))
+            && let Some(mut path) = item.path()
+            && ends_in_source(ComponentUid::ROOT, &path)
+        {
+            path.push(occurrence);
+            item.occurrence = OccurrencePath(path).to_string();
+            return true;
+        }
+        false
+    });
     // Explode views' steps of the moved bodies and their directions'
     // geometry (mitcad#2328).
     state.follow_explode_into(source, occurrence, moved, bodies);
@@ -1371,13 +1199,18 @@ fn follow_references(
     });
     // Selection set members of the moved features and bodies (mitcad#2219):
     // placed in `source`, now through the new occurrence.
-    state.follow_set_members(moved, bodies, &|path: &OccurrencePath| {
+    let through = |path: &OccurrencePath| {
         ends_in_source(ComponentUid::ROOT, &path.0).then(|| {
             let mut path = path.clone();
             path.0.push(occurrence);
             path
         })
-    });
+    };
+    state.follow_set_members(moved, bodies, &through);
+    // Image references, gravity, the CAM and mass overrides at one
+    // placement (mitcad#6507), analyses and unselectable items
+    // (mitcad#6520), annotations and where sketches were made (mitcad#6523).
+    state.follow_placed_moved(moved, bodies, &through);
 }
 
 fn follow_origin(
@@ -1395,22 +1228,4 @@ fn follow_origin(
     {
         origin.occurrence.0.push(occurrence);
     }
-}
-
-/// The features a sketch plane names.
-fn plane_features(plane: &SketchPlane) -> BTreeSet<FeatureUid> {
-    let mut references = References::default();
-    match plane {
-        SketchPlane::Face { face, body, .. } | SketchPlane::Developed { face, body, .. } => {
-            references.features.extend(face.features());
-            if let Some(body) = body {
-                references.body(*body);
-            }
-        }
-        SketchPlane::Construction(uid) => {
-            references.features.insert(*uid);
-        }
-        SketchPlane::Xy | SketchPlane::Xz | SketchPlane::Yz => {}
-    }
-    references.features
 }

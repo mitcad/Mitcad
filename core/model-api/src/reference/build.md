@@ -1574,7 +1574,7 @@ hole's `length` (docs/libraries.md, "Connectors").
 
 Code: `core/model-build/src/connect.rs` (`host_slots`, `over_slot`,
 `fastener_holes`, `fastener_pieces`, `centred_on_side`, `unholed`,
-`fill_holes`), `core/model/src/build/hole_frames.rs` (`hole_fit`,
+`fill_holes`), `core/model-commands/src/build/hole_frames.rs` (`hole_fit`,
 `hole_frame_problems`), `core/ffi/src/libraries.rs`
 (`hole_frame_errors`), `core/vcs/src/library/build.rs`
 (`check_connector`), `tools/libraries/connector_holes.py`. Tests:
@@ -4146,12 +4146,12 @@ after Hole ([app/COMMANDS.md](../../../../app/COMMANDS-3.md#cell-grid)).
 
 Values are parameters: `size`, `web`, `depth`, `angle`, `margin` and
 `sides` (unitless). The planning is a pure function in Rust without the
-kernel (`core/model/src/features/cell_grid/plan.rs`, `plan`, unit-tested
+kernel (`core/model-leaves/src/features/cell_grid/plan.rs`, `plan`, unit-tested
 on its own in `plan_tests.rs`); the feature is
 `core/model/src/features/cell_grid.rs`. The `.solidcraft` import maps the
 file's cell grids to it (`core/import-solidcraft/docs/solidcraft.md`).
 
-Tests: `core/model/src/features/cell_grid/plan_tests.rs` (a 100 x 60
+Tests: `core/model-leaves/src/features/cell_grid/plan_tests.rs` (a 100 x 60
 rectangle of hexagons of size 8 and web 2: 61 whole, 81 snapped and 85
 trimmed cells; a circle keep-out with a margin; two fields on one
 lattice; each shape's area by its formula; the refusals),
@@ -4463,6 +4463,9 @@ Each moves them as below and answers `clashes` for those no move clears.
 A new size works the places of all the connector's fasteners out anew from
 their holes' centres, so they stand as if placed in that size (back in the
 middle when a smaller head needs no move), in the command's own undo step.
+When a later step of `build_edit` or `build_swap_fasteners` fails or is
+cancelled (these moves, or the joints of a member along a sketch line kept
+anew), the design, Undo and Redo are as before the command.
 
 - **What is compared.** A screw's head and a washer as cylinders, a nut in
   its slot as a box, each from its part's box and the frame it is held by;

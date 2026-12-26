@@ -250,10 +250,10 @@ ShapePtr plate(bool other = false, bool reversed = false) {
       double x0, y0, z0, x1, y1, z1;
       box.Get(x0, y0, z0, x1, y1, z1);
       const bool side = std::abs(x0 + 20.0) < 1.0e-3 && std::abs(x1 + 20.0) < 1.0e-3;
-      const bool other = (std::abs(x0 - 20.0) < 1.0e-3 && std::abs(x1 - 20.0) < 1.0e-3) ||
+      const bool other_side = (std::abs(x0 - 20.0) < 1.0e-3 && std::abs(x1 - 20.0) < 1.0e-3) ||
                          (std::abs(y0 + 20.0) < 1.0e-3 && std::abs(y1 + 20.0) < 1.0e-3) ||
                          (std::abs(y0 - 35.0) < 1.0e-3 && std::abs(y1 - 35.0) < 1.0e-3);
-      name = side || other ? "side_" + std::to_string(++sides) : "wall_" + std::to_string(++walls);
+      name = side || other_side ? "side_" + std::to_string(++sides) : "wall_" + std::to_string(++walls);
     }
     faces.push_back({one, {name}});
   }

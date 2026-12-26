@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QSet>
 
 namespace mitcad::moving {
@@ -34,9 +35,53 @@ bool leftOut(const QString& path) {
   return std::any_of(parts.begin(), parts.end(), [](const QString& part) { return part == QLatin1String(".git"); });
 }
 
-QString designsText(int n) { return n == 1 ? tr("1 design") : tr("%1 designs").arg(n); }
+// The folder of the project's releases (mitcad#3548, core/vcs's
+// RELEASES_DIR), each marked in a file of its own.
+constexpr QLatin1String kReleases(".mitcad/releases/");
 
-QString foldersText(int n) { return n == 1 ? tr("1 folder") : tr("%1 folders").arg(n); }
+bool isRelease(const QString& path) {
+  return path.startsWith(kReleases) && path.endsWith(QLatin1String(".json")) &&
+         path.indexOf(QLatin1Char('/'), kReleases.size()) < 0;
+}
+
+QString designsText(int n) { return QCoreApplication::translate("mitcad::moving", "%n designs", nullptr, n); }
+
+// Only the second value of "%1 in %2": a catalogue gives it in the case that
+// text needs.
+QString foldersText(int n) { return QCoreApplication::translate("mitcad::moving", "%n folders", nullptr, n); }
+
+// At most five of `names`, then how many more.
+QString listedText(const QStringList& names) {
+  constexpr qsizetype kNamed = 5;
+  const QString listed = names.mid(0, kNamed).join(QStringLiteral(", "));
+  if (names.size() <= kNamed) {
+    return listed;
+  }
+  return QCoreApplication::translate("mitcad::moving", "%1 and %n more", nullptr,
+                                     static_cast<int>(names.size() - kNamed))
+      .arg(listed);
+}
+
+// Where an answer lists the designs whose saved versions wait, and those
+// whose older ones could not go (mitcad#6491).
+struct VersionList {
+  QLatin1String object;
+  QLatin1String list;
+};
+constexpr VersionList kWaiting{QLatin1String("status"), QLatin1String("history_waiting")};
+constexpr VersionList kLeftOut{QLatin1String("uploaded"), QLatin1String("history_left_out")};
+
+QJsonArray versionsOf(const QJsonObject& answer, const VersionList& where) {
+  return answer.value(where.object).toObject().value(where.list).toArray();
+}
+
+QStringList designNames(const QJsonArray& paths) {
+  QStringList names;
+  for (const QJsonValue& path : paths) {
+    names << designName(path.toString());
+  }
+  return names;
+}
 
 } // namespace
 
@@ -64,6 +109,9 @@ Listing listingOf(const QStringList& paths) {
   Listing listing;
   for (const QString& raw : paths) {
     const QString path = QDir::fromNativeSeparators(raw);
+    if (isRelease(path)) {
+      ++listing.releases;
+    }
     if (leftOut(path)) {
       continue;
     }
@@ -96,6 +144,12 @@ Listing listProject(const QString& root) {
       }
     }
   }
+  // Its releases, the one part of `.mitcad/` the form names.
+  const QStringList releases =
+      QDir(QDir(root).filePath(QString(kReleases))).entryList(QDir::Files | QDir::Hidden | QDir::NoSymLinks);
+  for (const QString& name : releases) {
+    paths << QString(kReleases + name);
+  }
   return listingOf(paths);
 }
 
@@ -120,12 +174,21 @@ QString designLine(const QString& path) {
 }
 
 QString othersText(const Listing& listing) {
-  const qsizetype n = listing.others.size();
-  if (n == 0) {
+  if (listing.others.isEmpty()) {
     return {};
   }
-  return n == 1 ? tr("1 other file stays on this computer: only designs are uploaded.")
-                : tr("%1 other files stay on this computer: only designs are uploaded.").arg(n);
+  return QCoreApplication::translate("mitcad::moving",
+                                     "%n other files stay on this computer: only designs are uploaded.", nullptr,
+                                     static_cast<int>(listing.others.size()));
+}
+
+QString releasesText(const Listing& listing) {
+  if (listing.releases == 0) {
+    return {};
+  }
+  return QCoreApplication::translate(
+      "mitcad::moving", "%n releases stay marked only in the local project: MitCad Cloud keeps no releases.", nullptr,
+      listing.releases);
 }
 
 QString noDesignsText(const QString& name) {
@@ -154,6 +217,43 @@ QString whereText(const QString& where, bool publicCopy, int projects) {
 
 QString movedText(const QString& name, const QString& where, bool publicCopy) {
   return tr("“%1” moved to MitCad Cloud.").arg(name) + QLatin1Char(' ') + whereText(where, publicCopy);
+}
+
+QString versionsWaitText(const QJsonObject& answer) {
+  const QStringList names = designNames(versionsOf(answer, kWaiting));
+  return names.isEmpty() ? QString()
+                         : tr("The saved versions of %1 are not all in MitCad Cloud yet. The project's next upload "
+                              "goes on with them.")
+                               .arg(listedText(names));
+}
+
+QString versionsLeftOutText(const QJsonObject& answer) {
+  const QStringList names = designNames(versionsOf(answer, kLeftOut));
+  return names.isEmpty() ? QString()
+                         : tr("MitCad Cloud gets only the newest version of %1: the earlier saved versions could not "
+                              "all be uploaded.")
+                               .arg(listedText(names));
+}
+
+QString savedVersionsText(const QJsonObject& answer) {
+  QStringList texts{versionsWaitText(answer), versionsLeftOutText(answer)};
+  texts.removeAll(QString());
+  return texts.join(QLatin1Char(' '));
+}
+
+QJsonObject withSavedVersions(const QJsonObject& sum, const QJsonObject& answer) {
+  QJsonObject out = sum;
+  for (const VersionList& where : {kWaiting, kLeftOut}) {
+    QJsonArray paths = versionsOf(sum, where);
+    const QJsonArray more = versionsOf(answer, where);
+    for (const QJsonValue& path : more) {
+      paths.append(path);
+    }
+    if (!paths.isEmpty()) {
+      out.insert(where.object, QJsonObject{{where.list, paths}});
+    }
+  }
+  return out;
 }
 
 QString projectPage(const QString& projectId) {
@@ -223,25 +323,6 @@ QString publishCopyText() {
 QString publishReviewText() {
   return tr("The project is made at once, with no review; Submit to Community Library sends a library to review "
             "first.");
-}
-
-QString licensedPartsText(const QStringList& names) {
-  constexpr qsizetype kNamed = 5;
-  if (names.isEmpty()) {
-    return {};
-  }
-  QString listed = names.mid(0, kNamed).join(QStringLiteral(", "));
-  if (names.size() > kNamed) {
-    listed = QCoreApplication::translate("mitcad::moving", "%1 and %n more", nullptr,
-                                         static_cast<int>(names.size() - kNamed))
-                 .arg(listed);
-  }
-  return names.size() == 1 ? tr("This part keeps its own license, the MitCad Part Library Licence: %1. The project's "
-                                "license does not cover it.")
-                                 .arg(listed)
-                           : tr("These parts keep their own license, the MitCad Part Library Licence: %1. The "
-                                "project's license does not cover them.")
-                                 .arg(listed);
 }
 
 QString placeText(const QString& group, const QString& folder) {

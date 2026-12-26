@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCamNest.cpp app/cam/MainWindowCamNestView.cpp app/MainWindowJoints.cpp app/MainWindowMotion.cpp app/MainWindowExplode.cpp app/cam/NestPartsDialog.cpp app/OcctViewer.cpp core/model/src/document/cam/nest.rs core/model-api/src/cut_sheets/nest.rs core/model-drawing/src/nesting.rs app/framework/TestDriver.cpp tools/cli tools/ui-scripts/nest-parts.mitcad-ui tools/ui-scripts/nest-parts.json
+# check-all sources: app/cam/MainWindowCamNest.cpp app/cam/MainWindowCamNestView.cpp app/MainWindowJoints.cpp app/MainWindowMotion.cpp app/MainWindowExplode.cpp app/cam/NestPartsDialog.cpp app/OcctViewer.cpp core/model-cam/src/document/cam/nest.rs core/model-api/src/cut_sheets/nest.rs core/model-drawing/src/nesting.rs app/framework/TestDriver.cpp tools/cli tools/ui-scripts/nest-parts.mitcad-ui tools/ui-scripts/nest-parts.json
 # Nest Parts (mitcad#3698) in the build VM, as tools/ui-nest-parts-test.sh on Linux: the
 # shared steps tools/ui-scripts/nest-parts.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/nest-parts.json). The Nest Parts dialog lays two

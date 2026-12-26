@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/print app/files/MainWindowPrint.cpp app/framework/TestDriver.cpp core/model/src/material.rs core/model/src/print_files app/browser/LibraryPicker.cpp app/framework/CommandPanel.cpp
+# check-all sources: app/print app/files/MainWindowPrint.cpp app/framework/TestDriver.cpp core/model-leaves/src/material.rs core/model/src/print_files core/model-leaves/src/print_files app/browser/LibraryPicker.cpp app/framework/CommandPanel.cpp
 # One filament, its variants per printer and nozzle (mitcad#1054): the
 # shared driver script tools/ui-scripts/filament-variants.mitcad-ui (3D
 # Print's Materials row, Import Presets grouped by filament with the

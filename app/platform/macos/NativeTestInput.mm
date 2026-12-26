@@ -1296,11 +1296,29 @@ bool historyLayout(const QJsonObject& timeline, const QSet<QString>& filtered, c
     error = QStringLiteral("native history is oversized or draws an opaque inset surface");
     return false;
   }
-  const QJsonArray features = timeline.value(QStringLiteral("features")).toArray();
-  const int position = timeline.value(QStringLiteral("marker")).toInt(-1);
-  if (position < 0 || position > features.size()) {
+  // The row's items: the features and, between them, the entries of made
+  // and copied components (mitcad#6671) as the shared timeline orders them
+  // (DocumentSnapshot::timelineItems), and the marker among them.
+  const QJsonArray modelFeatures = timeline.value(QStringLiteral("features")).toArray();
+  const QJsonArray entries = timeline.value(QStringLiteral("entries")).toArray();
+  const int modelMarker = timeline.value(QStringLiteral("marker")).toInt(-1);
+  if (modelMarker < 0 || modelMarker > modelFeatures.size()) {
     error = QStringLiteral("the model has an invalid timeline marker");
     return false;
+  }
+  QJsonArray features;
+  int position = modelMarker;
+  int nextEntry = 0;
+  for (int at = 0; at <= modelFeatures.size(); ++at) {
+    for (; nextEntry < entries.size(); ++nextEntry) {
+      const QJsonObject entry = entries[nextEntry].toObject();
+      if (entry.value(QStringLiteral("position")).toInt() > at) break;
+      if (entry.value(QStringLiteral("before_marker")).toBool(true)) ++position;
+      features.append(QJsonObject{
+          {QStringLiteral("uid"), QStringLiteral("entry:") + entry.value(QStringLiteral("occurrence")).toString()},
+          {QStringLiteral("type"), QStringLiteral("entry_") + entry.value(QStringLiteral("kind")).toString()}});
+    }
+    if (at < modelFeatures.size()) features.append(modelFeatures[at]);
   }
   int nativeCount = 0;
   for (NSView* child in strip.subviews) {

@@ -4,12 +4,15 @@
 use super::*;
 use mitcad_model_api::DocumentApi;
 
-/// Imports one primitive or coil item and returns its definition and the
-/// provenance of its inputs (mitcad#25).
-fn primitive_item(object_type: &str, detail: Value) -> (Value, Option<InputProvenance>) {
+/// Imports one primitive or coil item and returns its definition, the
+/// provenance of its inputs (mitcad#25) and the document.
+fn primitive_item(
+    object_type: &str,
+    detail: Value,
+) -> (Value, Option<InputProvenance>, Document<MockKernel>) {
     let item = json!({"index": 0, "name": "Primitive1", "objectType": object_type,
                       "detail": detail});
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(vec![item]),
@@ -24,7 +27,28 @@ fn primitive_item(object_type: &str, detail: Value) -> (Value, Option<InputProve
     );
     let def: Value =
         serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F1"}"#).unwrap()).unwrap();
-    (def["def"].clone(), report.items[0].input_provenance)
+    (def["def"].clone(), report.items[0].input_provenance, doc)
+}
+
+/// The size `key` of the definition `def`, a parameter of `doc`, in mm.
+fn size(doc: &Document<MockKernel>, def: &Value, key: &str) -> f64 {
+    let name = def[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key}: no parameter in {def}"));
+    let p = doc.parameters();
+    p.value(
+        p.find(name)
+            .unwrap_or_else(|| panic!("{key}: no parameter {name}")),
+    )
+    .expect("a value")
+}
+
+/// Asserts the sizes of a definition by their parameters' values (mm).
+fn assert_sizes(doc: &Document<MockKernel>, def: &Value, sizes: &[(&str, f64)]) {
+    for (key, mm) in sizes {
+        let is = size(doc, def, key);
+        assert!((is - mm).abs() < 1e-6, "{key}: {is}, not {mm}: {def}");
+    }
 }
 
 fn xy_plane() -> Value {
@@ -36,7 +60,7 @@ fn primitives_come_in_from_their_matrices() {
     // A box on the XY plane whose own frame is turned a quarter and moved to
     // x = 2 cm: its width (the own x) runs along the plane's y and its
     // length along the plane's -x, so it spans x 0..20 and y 0..10.
-    let (def, provenance) = primitive_item(
+    let (def, provenance, doc) = primitive_item(
         "BoxFeature",
         json!({"operation": "NewBodyFeatureOperation", "plane": xy_plane(),
                "placement": [[0.0, -1.0, 0.0, 2.0], [1.0, 0.0, 0.0, 0.0],
@@ -49,14 +73,17 @@ fn primitives_come_in_from_their_matrices() {
     assert_eq!(def["plane"], "xy");
     assert_eq!(def["corner"], json!([0.0, 0.0]));
     // The sizes are the file's parameters (the length is `DistanceY`, the
-    // width `DistanceX`: created in the order the import reads them).
-    assert!(def["length"].is_string() && def["width"].is_string() && def["height"].is_string());
-    assert_ne!(def["length"], def["width"]);
+    // width `DistanceX`).
+    assert_sizes(
+        &doc,
+        &def,
+        &[("length", 20.0), ("width", 10.0), ("height", 15.0)],
+    );
     assert_eq!(def["operation"], "new_body");
 
     // A cylinder on a face-like frame turned half round, centred at (1, 1)
     // cm of it, against the plane's normal (a negative height).
-    let (def, provenance) = primitive_item(
+    let (def, provenance, doc) = primitive_item(
         "CylinderFeature",
         json!({"operation": "NewBodyFeatureOperation", "plane": xy_plane(),
                "frame": [[-1.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, 0.0],
@@ -69,11 +96,11 @@ fn primitives_come_in_from_their_matrices() {
     assert_eq!(provenance, Some(InputProvenance::Read));
     assert_eq!(def["center"], json!([10.0, 20.0]));
     // The height is a parameter of its own: the file's, negated.
-    assert!(def["height"].is_string() && def["height"] != def["diameter"]);
+    assert_sizes(&doc, &def, &[("height", -15.0), ("diameter", 10.0)]);
     assert_eq!(def["operation"], "new_body");
 
     // A sphere and a torus inside the diameter at the plane's origin.
-    let (def, _) = primitive_item(
+    let (def, _, doc) = primitive_item(
         "SphereFeature",
         json!({"operation": "NewBodyFeatureOperation", "plane": xy_plane(),
                "diameter": param("d7", "20 mm", 2.0, "mm")}),
@@ -82,7 +109,8 @@ fn primitives_come_in_from_their_matrices() {
         (def["type"].clone(), def["center"].clone()),
         (json!("sphere"), json!([0.0, 0.0]))
     );
-    let (def, _) = primitive_item(
+    assert_sizes(&doc, &def, &[("diameter", 20.0)]);
+    let (def, _, doc) = primitive_item(
         "TorusFeature",
         json!({"operation": "NewBodyFeatureOperation", "plane": xy_plane(),
                "majorDiameter": param("d8", "40 mm", 4.0, "mm"),
@@ -90,11 +118,12 @@ fn primitives_come_in_from_their_matrices() {
                "torusPosition": "InsideTorusPosition"}),
     );
     assert_eq!(def["position"], "inside");
+    assert_sizes(&doc, &def, &[("diameter", 40.0), ("section_diameter", 6.0)]);
 }
 
 #[test]
 fn coils_come_in_with_their_choices() {
-    let (def, provenance) = primitive_item(
+    let (def, provenance, _) = primitive_item(
         "CoilFeature",
         json!({"operation": "NewBodyFeatureOperation", "plane": xy_plane(),
                "coilType": "PitchAndRevolutionCoilType",

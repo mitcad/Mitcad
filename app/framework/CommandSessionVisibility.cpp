@@ -196,11 +196,7 @@ void CommandSession::settleVisibility() {
     return;
   }
   // The roll-back and the changes after it, back to before the roll-back.
-  for (int guard = 0; guard < 256 && undoDepth() > m_startDepth; ++guard) {
-    if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-      break;
-    }
-  }
+  undoSteps(m_startDepth).rollBack();
   if (undoDepth() <= m_startDepth) {
     m_markerMoved = false;
   }

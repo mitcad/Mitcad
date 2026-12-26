@@ -21,8 +21,9 @@ use mitcad_fea::thermal::{
 };
 use mitcad_fea::vtk::thermal_vtu;
 use mitcad_fea::{
-    BodySetup, Control, FeaError, Mesh, Selection, SolverChoice, SolverSettings, StaticSolution,
-    ThermalCondition, ThermalKind, ThermalMaterial, ThermalProblem, ThermalSolution, solve_thermal,
+    BodySetup, Control, FeaError, LoopProgress, Mesh, Selection, SolverChoice, SolverSettings,
+    Stage, StaticSolution, ThermalCondition, ThermalKind, ThermalMaterial, ThermalProblem,
+    ThermalSolution, solve_thermal,
 };
 
 use super::mesh::{block, tube};
@@ -262,8 +263,27 @@ fn wall_radiating() {
             },
         ],
     );
-    let solution = solved(&problem, SolverChoice::Direct);
+    // Each iteration is told (mitcad#6789), not the linear solver's stages.
+    let told = std::cell::RefCell::new(Vec::new());
+    let on_loop = |progress: LoopProgress| told.borrow_mut().push(progress);
+    let on_stage = |stage: Stage, _: f64| {
+        assert!(!matches!(stage, Stage::Assembly | Stage::Factorisation));
+    };
+    let control = Control::none()
+        .with_progress(&on_stage)
+        .with_loops(&on_loop);
+    let solution =
+        solve_thermal(&problem, &settings(SolverChoice::Direct), &control).expect("solves");
     assert!(solution.iterations > 1, "{}", solution.iterations);
+    let mut told = told.into_inner();
+    assert_eq!(told.pop(), Some(LoopProgress::Done));
+    let iterations: Vec<LoopProgress> = (1..=solution.iterations)
+        .map(|iteration| LoopProgress::Radiation {
+            iteration,
+            max_iterations: 50,
+        })
+        .collect();
+    assert_eq!(told, iterations);
     let error = worst(&problem.mesh, &solution, |x| {
         hot - (hot - surface) * x[0] / length
     });
@@ -355,6 +375,8 @@ fn thermal_results_file_field_probe_and_vtk() {
         structural: None,
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     };
     let bytes = encode(&results);
     assert_eq!(decode(&bytes).expect("reads"), results);

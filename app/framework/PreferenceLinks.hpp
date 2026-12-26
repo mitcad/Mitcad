@@ -78,6 +78,7 @@ inline constexpr char kProjectSettingsLink[] = "project_settings";
 // itself (MainWindow::createSelectionCardSettingsButton).
 inline constexpr char kSelectionCardSettingsLink[] = "selection_card_settings";
 
+class CommandState;
 struct CommandDef;
 struct InputDef;
 
@@ -93,8 +94,11 @@ QString cardLinkOf(const QString& fieldLink);
 // InputDef::preferenceLink, Default distance for a `defaultDistance`
 // length (CommandSession::setDefaults), in that order. Empty for a command
 // with none: its card has no settings button. The same for a new feature
-// and an edit.
-QString settingsLinkOf(const CommandDef& def);
+// and an edit. With the card's `state`, a `preferenceLink` counts only
+// while the card shows its input's row (InputDef::visible): Project on a
+// drawing sketch does not show its box for the next sketch on a face
+// (mitcad#6815).
+QString settingsLinkOf(const CommandDef& def, const CommandState* state = nullptr);
 
 class PreferenceLinks {
   Q_DECLARE_TR_FUNCTIONS(mitcad::PreferenceLinks)

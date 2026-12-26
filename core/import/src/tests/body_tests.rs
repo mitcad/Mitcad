@@ -6,7 +6,7 @@ use mitcad_model_api::DocumentApi;
 
 /// The body fingerprint of an external dump for a replayed body (its volume in
 /// cm³, as the test kernel measures it).
-fn body_fingerprint(doc: &Document<TestKernel>, uid: &str) -> Value {
+fn body_fingerprint(doc: &Document<MockKernel>, uid: &str) -> Value {
     let shape = doc.body_shape(uid.parse().unwrap()).unwrap();
     let volume = doc.kernel().mass_properties(shape).unwrap().volume / 1000.0;
     json!({"kind": "body", "objectType": "BRepBody", "name": doc.body_name(uid.parse().unwrap()),
@@ -22,7 +22,7 @@ fn add_in_body_operations_map_to_mitcad_features() {
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
         extrude(2, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(first.clone()),
@@ -66,7 +66,7 @@ fn add_in_body_operations_map_to_mitcad_features() {
                 .unwrap(),
             );
     }
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
     let def = |uid: &str| -> Value {
         serde_json::from_str::<Value>(
@@ -109,9 +109,9 @@ fn bodies_the_decoder_named_are_found_by_points_on_their_edges() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel {
+    let mut reference = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     import_design(
         &mut reference,
@@ -146,9 +146,9 @@ fn bodies_the_decoder_named_are_found_by_points_on_their_edges() {
         let item = json!({"index": 2, "name": "Move1", "objectType": "MoveFeature",
                           "detail": detail});
         items.push(item);
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -224,9 +224,9 @@ fn a_removal_and_a_copy_of_bodies_are_features() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel {
+    let mut reference = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     import_design(
         &mut reference,
@@ -249,9 +249,9 @@ fn a_removal_and_a_copy_of_bodies_are_features() {
         items.push(json!({"index": 2, "name": name, "objectType": object_type,
                           "detail": detail,
                           "_f3d": {"base_name": name.trim_end_matches(char::is_numeric)}}));
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -319,7 +319,7 @@ fn a_removal_and_a_copy_of_bodies_are_features() {
 /// on, and the combine comes in with its tool consumed.
 #[test]
 fn a_combine_finds_its_bodies_by_their_producers_and_consumes_its_tool() {
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -365,7 +365,7 @@ fn a_combine_finds_its_bodies_by_their_producers_and_consumes_its_tool() {
         ids: true,
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -425,10 +425,11 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         lineages: vec![vec![1], vec![2, 1], vec![2, 1, 3]],
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let dump = timeline_dump(items);
     let options = Options::default();
     let mut importer = Importer {
+        lost_edges: Default::default(),
         body_scope: body_scope::Scope::capture(&doc).enter(&doc),
         families: &crate::ReplayFamilies,
         oracle: Oracle::new(&mut geometry),
@@ -450,6 +451,9 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         cleaning: false,
         finishing: false,
         undo_floor: 0,
+        file_ends: Vec::new(),
+        items_low: 0,
+        low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -522,7 +526,7 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
 #[test]
 fn named_participants_alone_when_the_history_changed_only_them() {
     wall_clock();
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -566,10 +570,11 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             ids: true,
             ..TestGeometry::default()
         };
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let dump = timeline_dump(items.clone());
         let options = Options::default();
         let mut importer = Importer {
+            lost_edges: Default::default(),
             body_scope: body_scope::Scope::capture(&doc).enter(&doc),
             families: &crate::ReplayFamilies,
             oracle: Oracle::new(&mut geometry),
@@ -591,6 +596,9 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             cleaning: false,
             finishing: false,
             undo_floor: 0,
+            file_ends: Vec::new(),
+            items_low: 0,
+            low_from: None,
             unchanged: Default::default(),
             defined: Default::default(),
             at_final: false,
@@ -750,7 +758,7 @@ fn a_combine_takes_a_tool_of_another_component_by_its_link() {
 /// guessed (mitcad#60: a guessed cut of a coil's body took gigabytes).
 #[test]
 fn a_combine_operation_read_from_its_record_is_not_guessed() {
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -797,7 +805,7 @@ fn a_combine_operation_read_from_its_record_is_not_guessed() {
             ids: true,
             ..TestGeometry::default()
         };
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &timeline_dump(items),
@@ -861,8 +869,8 @@ fn a_removal_by_a_cuts_record_takes_a_new_piece_not_the_target() {
         json!({"index": 4, "name": "RemoveBody-Body3", "objectType": "RemoveFeature",
                "detail": {"itemToRemove": produced(3, 0)}}),
     ];
-    let mut doc = Document::new(TestKernel::default());
-    doc.kernel().mock.split.set(Some(2));
+    let mut doc = Document::new(replay_kernel());
+    doc.kernel().split.set(Some(2));
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -904,7 +912,7 @@ fn combine_lost_body(found: &str) -> Value {
                     "entities": [[{"tag": "deleted-tool", "kind": 0, "ops": [99]}]]}})
 }
 
-fn combine_with_tools(tools: Vec<Value>, keep: bool) -> (Document<TestKernel>, DesignReport) {
+fn combine_with_tools(tools: Vec<Value>, keep: bool) -> (Document<MockKernel>, DesignReport) {
     combine_with_tools_and_documents(tools, keep, Vec::new(), None)
 }
 
@@ -913,7 +921,7 @@ fn combine_with_tools_and_documents(
     keep: bool,
     external: Vec<Value>,
     target: Option<Value>,
-) -> (Document<TestKernel>, DesignReport) {
+) -> (Document<MockKernel>, DesignReport) {
     let items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
@@ -925,7 +933,7 @@ fn combine_with_tools_and_documents(
     ];
     let mut value = serde_json::to_value(timeline_dump(items)).unwrap();
     value["_f3d"] = json!({"external_documents": external});
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(&mut doc, &dump(value), &mut NoGeometry, &Options::default());
     (doc, report)
 }
@@ -1080,12 +1088,14 @@ fn a_combine_does_not_omit_unknown_or_ambiguous_tools() {
     }
 }
 
-/// The history can keep a consumed tool unchanged as cached B-rep data.
-/// Omitting a genuinely lost reference must not prevent the remaining,
+/// The history can keep a consumed tool unchanged as cached B-rep data
+/// (mitcad#96: a combine named only by the items that made its bodies, the
+/// decoder's `_f3d.producer`, finds and consumes its tool). Omitting a
+/// genuinely lost reference must not prevent the remaining,
 /// producer-resolved tool from being retired from the checked states.
 #[test]
 fn a_combine_with_lost_references_retires_its_consumed_history_tools() {
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -1130,7 +1140,7 @@ fn a_combine_with_lost_references_retires_its_consumed_history_tools() {
         ids: true,
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -1151,6 +1161,8 @@ fn a_combine_with_lost_references_retires_its_consumed_history_tools() {
         def["def"]["tools"],
         json!([format!("{}.b0", report.items[2].features[0])])
     );
+    // The file's join keeps its pieces in one body (mitcad#2986).
+    assert_eq!(def["def"]["one_body"], true, "{def}");
     assert_eq!(doc.bodies().len(), 1);
     assert_eq!(shapes(&doc), combined);
     assert_eq!(report.bodies.len(), 1, "{}", report.text());
@@ -1166,7 +1178,7 @@ fn a_combine_with_lost_references_retires_its_consumed_history_tools() {
 /// out.
 #[test]
 fn a_combine_found_with_the_history_follows_the_decoded_keep_flag() {
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -1217,7 +1229,7 @@ fn a_combine_found_with_the_history_follows_the_decoded_keep_flag() {
             ids: true,
             ..TestGeometry::default()
         };
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &timeline_dump(items),
@@ -1283,7 +1295,7 @@ fn a_combine_keeps_a_resolved_tool_even_when_its_stream_recipe_looks_lost() {
 /// declared producer or its document context exists in the replay.
 #[test]
 fn a_combine_does_not_prove_local_document_from_a_missing_target_producer() {
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -1388,7 +1400,7 @@ fn a_reference_after_a_siblings_removal_finds_its_body_by_its_record() {
             json!({"id": id, "type": "SketchLine", "startSketchPoint": a, "endSketchPoint": b}),
         );
     }
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![sketch.clone()]),
@@ -1461,7 +1473,7 @@ fn a_reference_after_a_siblings_removal_finds_its_body_by_its_record() {
         {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": 1},
         {"entity": 302, "name": "Body3", "blob": "BREP.test.smbh", "record": 2}
     ]}});
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &dump(source),
@@ -1541,7 +1553,7 @@ fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut plate = Document::new(TestKernel::default());
+    let mut plate = Document::new(replay_kernel());
     import_design(
         &mut plate,
         &timeline_dump(first.clone()),
@@ -1552,8 +1564,8 @@ fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
     assert_eq!(s_plate.len(), 1);
     let mut items = first;
     items.push(cut);
-    let mut reference = Document::new(TestKernel::default());
-    reference.kernel().mock.piece_boxes.replace(Some(boxes()));
+    let mut reference = Document::new(replay_kernel());
+    reference.kernel().piece_boxes.replace(Some(boxes()));
     import_design(
         &mut reference,
         &timeline_dump(items.clone()),
@@ -1562,7 +1574,7 @@ fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
     );
     // The plate keeps its id on the first piece, the cut's own body is the
     // second.
-    let piece = |doc: &Document<TestKernel>, uid: &str| {
+    let piece = |doc: &Document<MockKernel>, uid: &str| {
         doc.body_shape(uid.parse().unwrap()).unwrap().clone()
     };
     let kept = piece(&reference, "F2.b0");
@@ -1607,8 +1619,8 @@ fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
         {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": plate_record},
         {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": new_record}
     ]}});
-    let mut doc = Document::new(TestKernel::default());
-    doc.kernel().mock.piece_boxes.replace(Some(boxes()));
+    let mut doc = Document::new(replay_kernel());
+    doc.kernel().piece_boxes.replace(Some(boxes()));
     let report = import_design(
         &mut doc,
         &dump(source),
@@ -1633,6 +1645,136 @@ fn a_reference_to_a_split_piece_takes_the_piece_its_record_names() {
     assert_eq!(def["def"]["bodies"], json!(["F2.b0"]), "{text}");
 }
 
+/// A cut and paste of a piece of a split (mitcad#6282): the pieces as in
+/// `a_reference_to_a_split_piece_takes_the_piece_its_record_names`, and the
+/// item cuts the piece the replay keeps the plate's id on and pastes it into
+/// its own component, which the history keeps as the piece and its copy. The
+/// item moves the body, so its record is not trusted by itself; the cut's
+/// own body, which the index names, is the other piece of the same split, so
+/// the record tells which one is copied, and the item's state is the file's.
+#[test]
+fn a_cut_and_paste_of_a_split_piece_takes_the_piece_its_record_names() {
+    let boxes = || {
+        vec![
+            BoundingBox {
+                min: [0.0, 0.0, 0.0],
+                max: [20.0, 20.0, 10.0],
+            },
+            BoundingBox {
+                min: [20.0, 0.0, 0.0],
+                max: [40.0, 20.0, 10.0],
+            },
+        ]
+    };
+    let body = |producer: i64, entity: Option<u64>| {
+        let mut b = json!({"kind": "body", "objectType": "BRepBody",
+                           "_f3d": {"producer": producer, "body_index": 0}});
+        if let Some(entity) = entity {
+            b["_f3d"]["body_entity"] = json!(entity);
+        }
+        b
+    };
+    let mut cut = extrude(2, 0, "CutFeatureOperation", "d4");
+    cut["_f3d"]["extrude"]["operation_code"] = json!(2);
+    cut["detail"]["participantBodies"] = json!([body(1, None)]);
+    let first = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut plate = Document::new(replay_kernel());
+    import_design(
+        &mut plate,
+        &timeline_dump(first.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let s_plate = shapes(&plate);
+    assert_eq!(s_plate.len(), 1);
+    let mut items = first;
+    items.push(cut);
+    let mut reference = Document::new(replay_kernel());
+    reference.kernel().piece_boxes.replace(Some(boxes()));
+    import_design(
+        &mut reference,
+        &timeline_dump(items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    // The plate keeps its id on the first piece, the cut's own body is the
+    // second.
+    let piece = |doc: &Document<MockKernel>, uid: &str| {
+        doc.body_shape(uid.parse().unwrap()).unwrap().clone()
+    };
+    let kept = piece(&reference, "F2.b0");
+    let other = piece(&reference, "F3.b0");
+    assert_eq!(kept.bounds, Some(boxes()[0]));
+    let s_cut = shapes(&reference);
+    assert_eq!(s_cut.len(), 2);
+    add(
+        &mut reference,
+        json!({"type": "move", "bodies": ["F2.b0"], "copy": true,
+               "transform": {"type": "free", "matrix": [[1.0, 0.0, 0.0, 0.0],
+                                                        [0.0, 1.0, 0.0, 0.0],
+                                                        [0.0, 0.0, 1.0, 0.0]]}}),
+    );
+    let s_paste = shapes(&reference);
+    assert_eq!(s_paste.len(), 3);
+    // Stored bodies by their ids: the plate #0, the kept piece #1 (the
+    // file's new body of the cut), the other piece #2 (the file's plate).
+    let geometry = TestGeometry {
+        states: vec![Vec::new(), s_plate, s_cut, s_paste],
+        items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+        ids: true,
+        ..TestGeometry::default()
+    };
+    let id_of = |shape: &MockShape| {
+        geometry
+            .states
+            .iter()
+            .flatten()
+            .position(|s| s == shape)
+            .unwrap()
+    };
+    let (new_record, plate_record) = (id_of(&kept), id_of(&other));
+    items.push(
+        json!({"index": 3, "name": "CutPasteBodies1", "objectType": "CopyPasteBodies",
+               "detail": {"sourceBody": [body(2, Some(301))]},
+               "_f3d": {"base_name": "CutPasteBodies"}}),
+    );
+    let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
+    source["_f3d"] = json!({"appearance": {"bodies": [
+        {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": plate_record},
+        {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": new_record}
+    ]}});
+    let mut doc = Document::new(replay_kernel());
+    doc.kernel().piece_boxes.replace(Some(boxes()));
+    let report = import_design(
+        &mut doc,
+        &dump(source),
+        &mut RecordGeometry(geometry),
+        &Options::default(),
+    );
+    let text = report.text();
+    assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
+    let paste = &report.items[3];
+    assert_eq!(paste.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(paste.verified, Some(true), "{text}");
+    assert_eq!(
+        paste.input_provenance,
+        Some(InputProvenance::Read),
+        "{text}"
+    );
+    let def: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature", "uid": paste.features[0]}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(def["def"]["type"], json!("move"), "{text}");
+    assert_eq!(def["def"]["copy"], json!(true), "{text}");
+    assert_eq!(def["def"]["bodies"], json!(["F2.b0"]), "{text}");
+    assert_eq!(doc.bodies().len(), 3, "{text}");
+}
+
 /// A cut pasted into the component it was cut from, whose body the file's
 /// design no longer holds (mitcad#3318): the history keeps the block and
 /// adds its copy in the item's state, but the stored design holds the copy
@@ -1646,7 +1788,7 @@ fn a_cut_whose_body_the_design_no_longer_holds_takes_the_body_out() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(first.clone()),
@@ -1685,7 +1827,7 @@ fn a_cut_whose_body_the_design_no_longer_holds_takes_the_body_out() {
         {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
         {"entity": 301, "name": "Body1 (1)", "blob": "BREP.test.smbh", "record": 2}
     ]}});
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &dump(value),
@@ -1723,7 +1865,7 @@ fn a_scale_of_bodies_is_a_scale_feature() {
         json!({"index": 2, "name": "WorkPoint1", "objectType": "ConstructionPoint",
                "detail": {"geometry": [4.0, 2.0, 1.0]}}),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(first.clone()),
@@ -1738,7 +1880,7 @@ fn a_scale_of_bodies_is_a_scale_feature() {
             json!({"index": 3, "name": "Scale1", "objectType": "ScaleFeature",
                           "detail": detail}),
         );
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &dump(json!({
@@ -1853,7 +1995,7 @@ fn a_cut_from_another_design_is_the_body_pasted_as_stored() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(first.clone()),
@@ -1902,7 +2044,7 @@ fn a_cut_from_another_design_is_the_body_pasted_as_stored() {
             {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
             {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": 3}
         ]}});
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &dump(value),
@@ -1978,7 +2120,7 @@ fn a_body_cut_from_another_design_is_pasted_where_the_design_keeps_it_elsewhere(
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(first.clone()),
@@ -2033,7 +2175,7 @@ fn a_body_cut_from_another_design_is_pasted_where_the_design_keeps_it_elsewhere(
             {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
             {"entity": 302, "name": "Body2", "blob": "BREP.other.smbh", "record": 1}
         ]}});
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &dump(value),
@@ -2107,7 +2249,7 @@ fn a_combine_cuts_with_the_stored_copy_of_a_tool_the_design_lost() {
         }
     }
     // The tool: the block moved 2 mm along X, half of it in the target.
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -2135,7 +2277,7 @@ fn a_combine_cuts_with_the_stored_copy_of_a_tool_the_design_lost() {
                    "detail": {"targetBody": combine_body_from(1), "toolBodies": [lost],
                               "operation": "CutFeatureOperation", "isKeepToolBodies": true}}),
         ];
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &timeline_dump(items),

@@ -29,6 +29,24 @@ namespace mitcad::geometry::detail {
 int lone_narrow_group(const Shape& body, const std::vector<int>& owner, const std::vector<std::vector<int>>& groups,
                       double contact, const OverflowReachAt* reach_at = nullptr);
 
+// Each of `groups` that has such a face beside its edges on `body`, in
+// their order (mitcad#6216): the groups whose way past the narrow faces is
+// left out where edges whose roundings only touch are in groups of their
+// own. Never throws but for cancelling.
+std::vector<bool> narrow_groups(const Shape& body, const std::vector<int>& owner,
+                                const std::vector<std::vector<int>>& groups, double contact,
+                                const OverflowReachAt* reach_at = nullptr);
+
+// What becomes of a group's way past the narrow faces beside it, where the
+// geometry kernel cannot round the group as it is (groups_apart).
+enum class NarrowWay {
+  Run,
+  // Left out where the group's rounding reaches as far as the farthest
+  // reaching one of all the edges: with those it ran at that reach.
+  LeftOutAtWholeReach,
+  LeftOut,
+};
+
 // What the geometry kernel's rounding of one edge costs in a try, in faces'
 // worth of the work every try does on the whole body (alone_first_pays).
 // Measured on a reported design's edit (mitcad#5617): on a body of 800

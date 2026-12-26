@@ -704,15 +704,31 @@ fn solve_with(
             continue;
         }
         to_node_bases(&mut k, &tet.nodes.map(|node| &bases[node]));
-        for a in 0..30 {
-            let Some(row) = equations[tet.nodes[a / 3]][a % 3] else {
+        let numbers = tet.nodes.map(|node| equations[node]);
+        let first = numbers.map(|numbers| numbers.into_iter().flatten().next());
+        for a in 0..10 {
+            let Some(first_row) = first[a] else {
                 continue;
             };
-            for b in 0..30 {
-                let node_b = tet.nodes[b / 3];
-                match equations[node_b][b % 3] {
-                    Some(col) => matrix.add(row, col, k[a][b]),
-                    None => prescribed[row] -= k[a][b] * bases[node_b].values[b % 3],
+            // A node's equations are numbered one after another and have one
+            // pattern: where another node's begin in the first one's row is
+            // looked up once for all nine entries of the two (mitcad#6544).
+            let places = first.map(|col| col.map(|col| (matrix.place(first_row, col), col)));
+            for i in 0..3 {
+                let Some(row) = numbers[a][i] else {
+                    continue;
+                };
+                let start = matrix.row_start[row];
+                for b in 0..10 {
+                    for j in 0..3 {
+                        let value = k[3 * a + i][3 * b + j];
+                        match (numbers[b][j], places[b]) {
+                            (Some(col), Some((place, first_col))) => {
+                                matrix.vals[start + place + (col - first_col)] += value;
+                            }
+                            _ => prescribed[row] -= value * bases[tet.nodes[b]].values[j],
+                        }
+                    }
                 }
             }
         }
@@ -955,17 +971,16 @@ fn recover_with(
         let expanded = thermal.map_or([0.0; 10], |thermal| thermal.element_strain(tet));
         for (case, (displacement, _)) in solutions.iter().enumerate() {
             let u = tet.nodes.map(|node| displacement[node]);
-            let mut element_strain = [SymTensor::default(); 10];
+            let element_strain = element::nodal_strain(&points, &u)
+                .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is flat")))?
+                .map(SymTensor);
             let mut element_stress = [SymTensor::default(); 10];
-            for (corner, xi) in element::NODE_NATURAL.iter().enumerate() {
-                let strain = element::strain_at(&points, &u, *xi)
-                    .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is flat")))?;
-                element_strain[corner] = SymTensor(strain);
-                let mut elastic_strain = strain;
+            for (node, stress) in element_stress.iter_mut().enumerate() {
+                let mut elastic_strain = element_strain[node].0;
                 for value in &mut elastic_strain[..3] {
-                    *value -= expanded[corner];
+                    *value -= expanded[node];
                 }
-                element_stress[corner] = SymTensor(match own {
+                *stress = SymTensor(match own {
                     Some(d) => element::stress_general(elastic_strain, d),
                     None => element::stress_of(elastic_strain, material),
                 });

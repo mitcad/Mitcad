@@ -72,3 +72,11 @@ mod merge_one_part_5564_tests;
 mod print_appearance_6169_tests;
 // A print strength study of bodies printed otherwise (mitcad#5986).
 mod print_strength_bodies_tests;
+// The filaments' mapping mode as the project's one text (mitcad#6656).
+mod filament_map_mode_6656_tests;
+// Nozzles assigned to a plate's filaments by hand: read, kept, edited and
+// written for Bambu Studio (mitcad#6676).
+mod nozzle_assignments_6676_tests;
+// A user preset's system preset and own keys in the written project
+// (mitcad#6767).
+mod user_preset_parent_6767_tests;

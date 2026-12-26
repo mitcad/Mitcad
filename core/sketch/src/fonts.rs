@@ -82,6 +82,20 @@ pub struct ShapedText {
     pub glyphs: FontGlyphs,
 }
 
+/// The letters a single-line font is known by: of straight strokes.
+const PLAINEST: &str = "TILl1-";
+
+/// Whether two of the letters there are lines; the only one, in a font that
+/// has no other of them (a few letters embedded in a file).
+fn two_of(lines: impl Iterator<Item = bool>) -> bool {
+    let (mut there, mut line) = (0, 0);
+    for is_line in lines {
+        there += 1;
+        line += usize::from(is_line);
+    }
+    line >= 2 || (line == 1 && there == 1)
+}
+
 impl FontData {
     /// Reads a font file. `index` is the face in a collection.
     pub fn read(path: &Path, index: u32) -> Result<Self, String> {
@@ -162,9 +176,9 @@ impl FontData {
         self.font().attributes().weight >= Weight::SEMI_BOLD
     }
 
-    /// Whether the font is a single-line one: one of its plainest letters
-    /// has a contour that is one straight line. An outline font's strokes
-    /// all have a width.
+    /// Whether the font is a single-line one: two of its plainest letters
+    /// have a contour that is one straight line. An outline font's strokes
+    /// all have a width, and one letter alone may have a line left in it.
     pub fn has_open_strokes(&self) -> bool {
         let font = self.font();
         let em = f64::from(
@@ -173,18 +187,17 @@ impl FontData {
                 .max(1),
         );
         let outlines = font.outline_glyphs();
-        "TILl1-".chars().any(|c| {
-            let Some(drawn) = font.charmap().map(c).and_then(|id| outlines.get(id)) else {
-                return false;
-            };
+        two_of(PLAINEST.chars().filter_map(|c| {
+            let drawn = font.charmap().map(c).and_then(|id| outlines.get(id))?;
             let mut outline = Outline::new(em, [0.0; 2], 0.0, false);
             let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
-            drawn.draw(settings, &mut outline).is_ok()
+            let line = drawn.draw(settings, &mut outline).is_ok()
                 && outline
                     .finish()
                     .iter()
-                    .any(|c| c.len() == 2 && c.iter().all(|piece| piece.len() == 2))
-        })
+                    .any(|c| c.len() == 2 && c.iter().all(|piece| piece.len() == 2));
+            Some(line)
+        }))
     }
 
     /// The text shaped in the font (see the module's notes), in em units.

@@ -30,6 +30,7 @@
 #include "framework/SettingsTransfer.hpp"
 #include "framework/TestSync.hpp"
 #include "render/RenderWorkspace.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -479,7 +480,7 @@ void MainWindow::showDocksAgain(const QStringList& names) {
         m_coveredDocks << name;
       }
       qInfo().noquote() << QStringLiteral("Floating panel kept covered by the active design's: %1 (%2)")
-                               .arg(name, designCueName());
+                               .arg(name, logname::design(designCueName()));
       keptCovered = true;
       continue;
     }
@@ -492,7 +493,7 @@ void MainWindow::showDocksAgain(const QStringList& names) {
         m_pageHiddenFrames.insert(name, dock->geometry());
       }
       qInfo().noquote() << QStringLiteral("Floating panel kept hidden with its design: %1 (%2)")
-                               .arg(name, designCueName());
+                               .arg(name, logname::design(designCueName()));
       continue;
     }
     dock->show();

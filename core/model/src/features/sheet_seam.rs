@@ -9,7 +9,9 @@
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::sheet_folded::FoldLine;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -185,6 +187,14 @@ impl FeatureInfo for SheetCornerSeamDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for SheetCornerSeamDef {
@@ -285,6 +295,14 @@ impl FeatureInfo for SheetRipDef {
         Ok(())
     }
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

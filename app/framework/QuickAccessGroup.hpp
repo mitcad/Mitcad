@@ -26,10 +26,9 @@ class CommandRegistry;
 // The quick-access group (mitcad#1090, app/COMMANDS.md "The quick-access
 // group"): a capsule of buttons for the commands the user checked in its
 // menu or with a command's Add to Quick Access (QuickAccessSettings; by
-// default New, Open, Save, Print, Design Properties and Preferences), in the
-// menus' order, then the commands no menu has in the order they were added,
-// and a ⋮ button. The top bar of Windows and Linux, in the Floating and the
-// Docked layout, has it as its one left group (setTopBar, mitcad#2129): ☰
+// default New, Open, Save, Design Properties, Print and Preferences), in the
+// order the settings keep, and a ⋮ button. The top bar of Windows and Linux,
+// in the Floating and the Docked layout, has it as its one left group (setTopBar, mitcad#2129): ☰
 // and Home, then its ordered items (the File menu, New Design, Open, Save,
 // Design Properties, Print, Undo and Redo by default) and the commands the
 // user added, flat on the bar, without the commands the bar shows itself
@@ -115,8 +114,9 @@ public:
   // as a File ˅ text button, "titleFileMenu", then New Design, Open, Save,
   // Design Properties, Print, Undo and Redo), in that order, then the
   // commands the user added in the order added; the leading widgets (☰ and
-  // Home) are fixed. An item's right-click offers Remove from Quick Access;
-  // the ⋮ (the add button) lists the File menu and the menus' commands as
+  // Home) are fixed. An item's right-click offers Move Button Left and Move
+  // Button Right, each only while an item in sight is on that side
+  // (mitcad#6694), and Remove from Quick Access; the ⋮ (the add button) lists the File menu and the menus' commands as
   // checks. Hide Quick-Access Toolbar hides only the added commands. An
   // item a hook says is not shown now (Hooks::hiddenReason: Print without
   // anything to print) has no button in sight. The group shows while
@@ -175,7 +175,11 @@ private:
   // The group's width with its leading widgets, the first `count` present
   // items and its ⋮.
   int widthWith(int count) const;
-  // setTopBar: an item's right-click menu (Remove from Quick Access).
+  // setTopBar: the items with a button in sight, in order: neither folded
+  // nor hidden (isPresent).
+  QStringList inSightIds() const;
+  // setTopBar: an item's right-click menu (Move Button Left, Move Button
+  // Right, Remove from Quick Access).
   void openItemMenu(const QString& id, const QPoint& global);
   // Its own buttons, hairlines and ⋮ shown or hidden as m_ownShown and
   // m_folded say.

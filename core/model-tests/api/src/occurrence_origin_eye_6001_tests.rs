@@ -92,8 +92,11 @@ fn an_occurrence_s_origin_eye_is_off_until_turned_on() {
 #[test]
 fn each_eye_is_one_undo_step_that_recomputes_nothing() {
     let (mut doc, a1, _, _) = design();
+    assert!(shown(&doc).is_null(), "no eye is on in a new design");
     let before = document(&doc)["undo"].clone();
+    let recomputes = doc.recompute_count();
     command(&mut doc, eye(&a1, true));
+    assert_eq!(doc.recompute_count(), recomputes, "nothing is recomputed");
     assert_eq!(shown(&doc), json!([a1]));
     assert_eq!(document(&doc)["undo"], "Show Origin of A:1");
     // Taken again: no step of its own (one undo goes back to before).
@@ -104,7 +107,9 @@ fn each_eye_is_one_undo_step_that_recomputes_nothing() {
     command(&mut doc, json!({"cmd": "redo"}));
     assert_eq!(shown(&doc), json!([a1]));
     // By name too, the same occurrence.
+    let recomputes = doc.recompute_count();
     command(&mut doc, eye("A:1", false));
+    assert_eq!(doc.recompute_count(), recomputes, "nothing is recomputed");
     assert!(shown(&doc).is_null());
     assert_eq!(document(&doc)["undo"], "Hide Origin of A:1");
     command(&mut doc, json!({"cmd": "undo"}));

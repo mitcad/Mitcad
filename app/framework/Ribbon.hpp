@@ -11,6 +11,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QRect>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QToolButton>
@@ -39,7 +40,7 @@ class CommandRegistry;
 
 // The toolbar: workspace tabs (START (mitcad#1258, a page without groups:
 // the window shows the Start page), SOLID, BUILD, MAKE (mitcad#1049), and
-// SKETCH while sketching; DRAWING alone while a drawing is open, mitcad#1008),
+// SKETCH while sketching; a drawing's alone while it is open, mitcad#1008),
 // each with groups (CREATE, MODIFY, ...) of command buttons; the group's
 // name opens a menu of all its commands, a submenu's whose first command
 // with a button is a split button (mitcad#222), with separators between its
@@ -97,17 +98,20 @@ public:
   void rebuild();
   // Shows the SKETCH tab and switches to it, or hides it.
   void setSketchMode(bool sketching);
-  // While a drawing is open (mitcad#1008): its DRAWING tab alone (CUT
-  // SHEET for a cut sheet, mitcad#853), the model's tabs hidden, so that
-  // the toolbar is one row; closed, they come back with the tab the
-  // drawing was opened from shown. Logs "Ribbon tabs: DRAWING (shown
-  // DRAWING)", "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET PARTS, ASSEMBLY, BUILD,
-  // MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)". While the
-  // drawing's Model tab shows its model space (`modelSpace`, mitcad#5348)
-  // its DRAFTING tab takes the DRAWING tab's place, "Ribbon tabs: DRAFTING
-  // (shown DRAFTING)", and the sheet's comes back with a sheet's tab. Its
-  // Sketch Mode (`sketchMode`, mitcad#5926) shows the SKETCH MODE tab in
-  // DRAFTING's place, "Ribbon tabs: SKETCH MODE (shown SKETCH MODE)".
+  // While a drawing is open (mitcad#1008): its tabs alone, the model's
+  // hidden, so that the toolbar is one row; closed, they come back with
+  // the tab the drawing was opened from shown. A sheet has DRAWING, shown
+  // when the drawing opens, and DRAFTING (mitcad#6208) without what works
+  // on the Model tab only; the one chosen stays from sheet to sheet and
+  // shows again after the Model tab. A cut sheet has CUT SHEET alone
+  // (mitcad#853). While the drawing's Model tab shows its model space
+  // (`modelSpace`, mitcad#5348) DRAFTING is alone, with all its commands;
+  // its Sketch Mode (`sketchMode`, mitcad#5926) shows the SKETCH MODE tab
+  // in its place. Logs "Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)",
+  // "Ribbon tabs: DRAFTING (shown DRAFTING)", "Ribbon tabs: SKETCH MODE
+  // (shown SKETCH MODE)", "Ribbon tabs: START, SOLID, SURFACE, MESH, SHEET
+  // PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown
+  // BUILD)".
   void setDrawingMode(bool open, bool cutSheet = false, bool modelSpace = false, bool sketchMode = false);
   // The Render workspace (the selector's, mitcad#1990, mitcad#2082): its RENDER tab alone
   // in the bar while on, as a drawing's is; off, Design's tabs come back
@@ -124,6 +128,16 @@ public:
   // group menu, as the row's ⋮ opens it; false when `menu` is no open
   // group menu or has no row of `id` (UI tests' row-menu step, mitcad#1951).
   bool openRowMenu(QMenu* menu, const QString& id);
+  // Something that lasts began or ended: the layout's entries that show
+  // only meanwhile (LayoutEntry::during, mitcad#6569: "block", Finish Block
+  // and Cancel Block in SKETCH/FINISH SKETCH; mitcad#6869: "sheet_sketch",
+  // a drawing sketch's Line Type, Hide, Hatch Fill and Delete Sketch Item
+  // in SKETCH/MODIFY) come into their group's menu and row, or go, the
+  // user's pins of them too. While buttons of theirs show, their group
+  // keeps its buttons in sight in a narrow window. Logged as "Ribbon group
+  // SKETCH/FINISH SKETCH while block: sketch.finish_block,
+  // sketch.cancel_block" ("...: none").
+  void setDuring(const QString& what, bool on);
   // Logs where the group menus are, for UI tests.
   void logLayout() const;
   // As logLayout, only when the places changed since they were logged
@@ -560,6 +574,14 @@ private:
     QPointer<QToolButton> collapsedButton;
     bool overflowed = false;    // setPanel: in the page's » menu
     bool keep = false;          // never collapsed nor in the » (LayoutGroup::keep)
+    // The entries shown only while something lasts (setDuring), in order;
+    // `button` null for one without a button.
+    struct Lasting {
+      QAction* action = nullptr;
+      QPointer<QToolButton> button;
+      QString during;
+    };
+    QList<Lasting> lasting;
     // The collapsed button's label as last logged (mitcad#5503), empty
     // while the group is whole or the labels are off.
     QString collapsedLabel;
@@ -572,9 +594,17 @@ private:
   QWidget* createPage(const QString& tab);
   // Every tab's page, in the pages' order (kSolidPage ... kStartPage).
   void createPages();
-  // m_layout from the application's layout and this window's commands.
+  // m_fullLayout from the application's layout and this window's commands,
+  // and m_layout, what of it shows in the drawing's space.
   void resolveLayout();
-  // A command's id and home for the pins (its first group in m_layout).
+  // The space a drawing shows (LayoutEntry::space, mitcad#6208): the
+  // DRAFTING tab's page made again with the entries it has there.
+  void setSpace(const QString& space);
+  // One tab's page made again from m_layout, the page shown kept, as
+  // rebuild() makes them all (for a tab without content or a row of the
+  // window's own).
+  void remakePage(int page, const QString& tab);
+  // A command's id and home for the pins (its first group in m_fullLayout).
   ToolbarPins::Command pinCommand(const QString& id) const;
   // Where a row's or a button's Pin to Toolbar pins the command
   // (mitcad#2996): the group of `place` ("SKETCH/CREATE" or a submenu of
@@ -808,7 +838,7 @@ private:
   void stylePanelPages();
   // Whether a drawing's (or a cut sheet's) tab is there.
   bool drawingTabShown() const;
-  // A workspace's tabs in the bar, in order (DRAWING: the drawing's tab).
+  // A workspace's tabs in the bar, in order (DRAWING: the drawing's tabs).
   QStringList tabsOfWorkspace(const QString& workspace) const;
   // setPanel or setWorkspaceSelector: the tab rows of the window's own
   // (setTabRow) put into the panel's tab row (the Classic tab row after the
@@ -830,9 +860,12 @@ private:
   QWidget* m_sketchPage = nullptr;
   int m_pageBeforeSketch = 0; // the page Finish Sketch goes back to
   int m_pageBeforeDrawing = 0; // the page Close Drawing goes back to
+  int m_sheetPage = 0; // the page chosen last on the open drawing's sheets
   mutable QStringList m_loggedLayout; // the places logged last
   QHash<QString, Extras> m_extras;   // by the extra's key
-  CommandLayout m_layout;            // resolved against m_registry
+  CommandLayout m_fullLayout;        // resolved against m_registry
+  CommandLayout m_layout;            // m_fullLayout as it shows in m_space
+  QString m_space = LayoutEntry::kModelSpace; // the drawing's (setSpace)
   QHash<QString, QWidget*> m_groupButtons; // by "tab/group", for logLayout
   // The subgroups' split buttons (mitcad#222), by "tab/group/subgroup".
   QHash<QString, QToolButton*> m_splitButtons;
@@ -873,6 +906,7 @@ private:
   QRect m_panelCutout; // setPanelCutout (mitcad#2872)
   int m_panelTabRowShift = 0; // the tab row's extra right margin beside the cut-out (mitcad#3093)
   ToolbarPins m_pins;         // mitcad#1001
+  QSet<QString> m_during;     // what lasts now (setDuring, mitcad#6569)
   std::function<bool(const QString&)> m_navigationBarPinned; // mitcad#1589
   bool m_quickAccessEntries = false;                         // setQuickAccessEntries
   std::function<QMenu*()> m_panelMenu;                       // setPanelMenu (mitcad#5007)

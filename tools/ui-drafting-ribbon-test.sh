@@ -9,8 +9,8 @@
 # tools/ui-macos-drafting-ribbon-test.sh) on the design that mitcad-cli
 # makes (tools/ui-scripts/drafting-ribbon.json: Drawing1, its model space
 # empty): the Model tab shows the Drafting tab with its groups, Line and
-# Rectangle draw from their buttons by picks, and a sheet's tab brings the
-# Drawing tab back.
+# Rectangle draw from their buttons by picks, and a sheet's tab brings its
+# two tabs back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-ribbon-test.sh

@@ -2,7 +2,7 @@
 
 The values MitCad keeps beside the bundled material dataset (mitcad#3333,
 mitcad#5713), property by property, each with the public source it was
-read from: the files `core/model/data/<property>.json` (MIT), as
+read from: the files `core/model-leaves/data/<property>.json` (MIT), as
 [Materials as JSON and CSV files](material-files.md#mitcads-own-values)
 describes them. An entry is a dataset entry's id (`aluminum/6061/t6`) or,
 for the five built-in materials the dataset has no entry for, the built-in

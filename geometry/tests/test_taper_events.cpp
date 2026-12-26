@@ -34,6 +34,8 @@
 
 #include "check.hpp"
 #include "mitcad/geometry/emboss.hpp"
+#include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/user_error.hpp"
 
 namespace test {

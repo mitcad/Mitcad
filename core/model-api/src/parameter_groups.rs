@@ -8,6 +8,7 @@
 //! `add_parameter` and `set_parameter` take a `group` too, and the
 //! `parameters` query gives each parameter's.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

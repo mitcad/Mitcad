@@ -42,8 +42,8 @@ use super::pulley_profile::{self, BeltProfile};
 use super::seat::Seat;
 use super::thread::ThreadSize;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
-    ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
+    References, ToolUse, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BooleanOp, GearStep, GearSweepSpec, Kernel};
@@ -1147,6 +1147,14 @@ impl FeatureInfo for PulleyDef {
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for PulleyDef {
@@ -1161,9 +1169,7 @@ impl<K: Kernel> Evaluate<K> for PulleyDef {
         let mut output =
             apply_operation(ctx, self.operation, participants, tool, pulley.kind.name())?;
         // The frame on the axis, as a library pulley's mount `bore`.
-        output
-            .mounts
-            .insert(MOUNT.to_owned(), frame_transform(&at.frame));
+        output.extras.mount(MOUNT, frame_transform(&at.frame));
         Ok(output)
     }
 }

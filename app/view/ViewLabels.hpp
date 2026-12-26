@@ -56,6 +56,12 @@ public:
   void setShown(Group group, bool shown);
   // Where the legend lies: the labels keep off it where they can.
   void setLegend(const QRectF& legend);
+  // The labels drawn, but the results' (a report's picture draws its own,
+  // mitcad#6974); every card taken out of the view while such a picture is
+  // rendered, and put back after it.
+  std::vector<ViewLabel> shownBesideResults() const;
+  void takeOut();
+  void putBack();
 
 private:
   struct Entry {

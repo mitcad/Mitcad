@@ -467,11 +467,7 @@ impl SketchEdit<'_> {
                 .dimensions
                 .iter()
                 .any(|d| refers(d.kind.refs().as_slice()))
-            || self
-                .def
-                .patterns
-                .iter()
-                .any(|p| refers(p.entities.as_slice()))
+            || self.pattern_names(point)
             || self.def.texts.iter().any(|t| t.frame.contains(&point));
         let shared_by_stale_lines = self
             .def

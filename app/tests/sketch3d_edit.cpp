@@ -311,6 +311,7 @@ void sampleAndTextTests() {
   const Sketch3dCurve* line = m.curve(QStringLiteral("c4"));
   const Sketch3dCurve* arc = m.curve(QStringLiteral("c8"));
   CHECK(line != nullptr && curveSamples(*line, QJsonObject(), pointAt).size() == 2);
+  CHECK(arc != nullptr);
   if (arc != nullptr) {
     const std::vector<Xyz> samples =
         curveSamples(*arc, arc->json.value(QStringLiteral("geometry")).toObject(), pointAt);

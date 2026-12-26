@@ -249,6 +249,22 @@ parameter beside the options, and runs the cascade after them: one undo
 step, with its `moves` for a notice. `null` resets a driven default (the
 `configure` query, which only tries values, refuses it).
 
+The design's own form in other values (mitcad#6708), without changing the
+design or computing any geometry:
+
+```json
+{"query": "form", "values": {"Width": 3, "Finish": "Gloss", "Hole_D": null}}
+```
+
+`values` are as the `configure` command takes them, `null` a formula back.
+The answer is the form as that command would leave it: the conditions,
+the allowed values, the driven defaults, the warnings and the row in those
+values, with the cascade's `moves` and `refused` (the rule that refuses
+them, or null; both as `configure` answers them, and only in an answer to
+`values`). Refused values are shown as given, without moves, and the
+refusal is not repeated in `problems`. What `configure` cannot take (a name
+that is not on the form, a formula) is an error here too.
+
 ## The form panel in the app
 
 One widget builds the form from the `form` query: a section per group
@@ -261,6 +277,47 @@ the fields they are about; one label column for the whole form, and one
 width for every control, at most 560 px at the left. An edit
 writes `configure` (a slider on release, a field on Enter or leaving it).
 It follows [ui-conventions.md](ui-conventions.md).
+
+**Several edits applied together** (mitcad#6708, GitHub
+mitcad/Mitcad#1934). In a design that takes long to compute, ten changed
+parameters were ten waits. On Edit Parameters' Form tab, the check box
+**Update at once** in the bottom row is on by default and keeps each edit a
+command of its own; the choice is remembered. Off, an edit is *held*
+(`forms/HeldEdits`):
+
+- The form is asked again with every value held (`form` with `values`
+  above), so that hidden fields, allowed values, driven defaults, the
+  cascade's moves and the rules' warnings and refusals follow at once,
+  while the design is not computed. A text that is no value is refused
+  and not held; values a rule refuses stay held, the refusal in the form's
+  notice.
+- Every field that shows another value than the design has (an edited one,
+  one a rule moved, a default that follows) has a dot of the accent color
+  at the end of its label and *Not applied: the design has …* in its
+  tooltip; the bottom row names the edited ones (*Not applied: Width,
+  Finish*). A value typed back to the design's own is no change any more.
+- **Apply Changes** sends one `configure` with all of them: one cascade, one
+  computation, one undo step, so one Undo takes them all back. When a rule
+  or the design refuses them, they stay held and the notice says why.
+  **Revert Changes** drops them all.
+- Another tab, closing Edit Parameters, turning **Update at once** on, a
+  preset (its values are one update already), Form Properties…, and a
+  command that needs the design, saves it or closes it ask first: *Apply
+  the changes to N parameters?* with **Apply**, **Discard** and **Cancel**.
+  Cancel stays with the edits held, and so does Apply when they are
+  refused; the command then does not run. Undo and Redo after Apply do not
+  run either: they would take back what was just applied. View commands,
+  Preferences and opening another design beside this one ask nothing, nor
+  does Search, which keeps the Form tab meanwhile. While a sketch or a
+  command is open, nothing can be applied, so its commands ask nothing and
+  the edits stay held.
+- A change of the design made elsewhere (the Published Parameters card, a
+  rename in the Browser, an agent) keeps the edits held, tried on the
+  design as it is then; one whose parameter left the form is dropped.
+
+The Published Parameters card, the Configuration bar, Edit Options, Place
+Component and Insert from Library keep their own ways, and the parameter
+tables commit each cell.
 
 The compact form (the Published Parameters card, Edit Options and Place
 Component's cards) keeps its label column to 120 px on a narrow card; at
@@ -290,7 +347,7 @@ room).
   of none.
 
 The same holds in the Configuration bar and its panel (the configure
-query's `rows_by_options`), in Edit Options… and Insert from Library (the
+query's `rows_by_options`), in Edit Options… and Place Component (the
 form), and Derived Component labels its chooser Preset or Row (its panel
 offers a closed table's open options only, so the row is chosen there).
 Decided to keep it simple: a design without rows shows no chooser, and
@@ -310,8 +367,11 @@ Its places:
    (`tools/ui-configuration-form-test.sh`, both layouts).
 2. **An inserted configurable component's options** (Edit Options, a tool
    card from the Browser row's gear or Edit Options…, mitcad#2778).
-3. **Insert from Library** for a configurable design: the rows as above,
-   the choosers filtered by the rules, a preview.
+3. **Place Component** for a configurable library design, where Insert
+   from Library leads (mitcad#6923; the form was in Insert from Library's
+   window before): the rows as above, the choosers filtered by the rules, a
+   preview in the view. Insert from Library shows the form only when Replace
+   Component opens it, as no card follows there.
 4. **MCP and the CLI**: the `form` query is the same form as data.
 
 Places 2 and 3 read the source design's form with the component's values
@@ -455,8 +515,8 @@ app/COMMANDS.md "Forms of inserted components"):
 
 - **One panel, its edits tried.** Both places show the same form panel as
   the Form tab, but an edit there is tried first: the owner keeps the
-  values and asks the form again with them. Insert from Library changes
-  nothing in the design until Insert. Edit Options is a tool card since
+  values and asks the form again with them. Place Component changes
+  nothing in the design until Place. Edit Options is a tool card since
   mitcad#2778: what a try gives is applied as the card's preview, so that
   the view shows it, and OK keeps it as one undo step (as before
   mitcad#2691) while Cancel takes it back; the form's queries read the
@@ -490,16 +550,15 @@ app/COMMANDS.md "Forms of inserted components"):
   in the same undo step; the form shows those fields under a heading of
   their own at its end that names that occurrence, **This occurrence
   (Cable box:1)**, whatever the scope chosen.
-- **Insert from Library** asks `{"query": "form", "library": {"id",
+- **Place Component** asks `{"query": "form", "library": {"id",
   "rev", "component", "config"?}, "values": {…}}` on the open design's
   model; the Preset or Row drop-down sets `library.config` and clears the
   values.
-  Insert sends `insert_component` with the values as `parameters`
+  Place sends `insert_component` with the values as `parameters`
   (constants of their fields) and `library.config` the row they match,
   else the row chosen. When the answer says `reused`, the status line says
-  that another occurrence of the existing component was placed. The
-  browser has no preview of the configured design; the grid's tiles stay
-  as they are.
+  that another occurrence of the existing component was placed. The view
+  previews the configured design (`mount_preview`).
 
 ## Not in scope here
 
@@ -556,7 +615,9 @@ this note has the whole design and the `form` query's JSON.
   option's as `configure` allows it), `restricted_by`, `visible`,
   `warnings` (the messages of the rule warnings whose `when` names it),
   `per_occurrence`. Hidden fields and sections are listed with `visible`
-  false. With `component` (or `occurrence`), or `library` and `values`:
+  false. With `values` alone (mitcad#6708): the design's own form in those
+  values, with `moves` and `refused`; nothing changes. With `component` (or
+  `occurrence`), or `library` and `values`:
   the source's form in those values ([Inserted configurable
   components](#inserted-configurable-components)).
 - **Inserted components**: `insert_component` answers `reused`;
@@ -570,9 +631,10 @@ this note has the whole design and the `form` query's JSON.
   set, the form fields, and `parameter_group_properties` by path.
   `export_script` writes them all.
 
-Code: `core/model/src/parameter_forms.rs`,
+Code: `core/model-leaves/src/parameter_forms.rs`,
 `core/model/src/document/parameter_forms.rs`,
 `core/model/src/document/component_reuse.rs` (inserted components),
+`core/model/src/document/configurations.rs` (`form_trying`),
 `core/model-api/src/parameter_forms.rs`. Tests:
 `core/model-tests/api/src/parameter_forms_tests.rs`,
 `core/model-tests/links/src/component_reuse_tests.rs`.

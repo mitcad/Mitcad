@@ -147,6 +147,38 @@ pub fn imported_part(kind: ContainerKind, body: &[u8]) -> Vec<u8> {
     )
 }
 
+/// A layout part (mitcad#6674): it keeps no body, and its history is one
+/// sketch, a 40 × 100 mm rectangle on the top plane.
+pub fn layout_part(kind: ContainerKind) -> Vec<u8> {
+    use crate::history::testdata::{Segment, Stream, TOP};
+    let mut history = Stream::new(true);
+    history.declare("moCommentsFolder_c");
+    history.name("Comments", 0x4000_0000);
+    history.declare("moProfileFeature_c");
+    history.name("Sketch1", 0x4000_0000);
+    history.sketch(
+        &[(0.0, 0.0), (0.04, -0.1), (0.0, -0.1), (0.04, 0.0)],
+        &[
+            Segment::Line(0, 3),
+            Segment::Line(0, 2),
+            Segment::Line(2, 1),
+            Segment::Line(3, 1),
+        ],
+        Some(TOP),
+        [0.0, 0.0, 0.0],
+    );
+    container(
+        kind,
+        &[
+            ("Contents/Config-0-ResolvedFeatures", history.bytes),
+            (
+                "swXmlContents/Features",
+                features_xml(&[("Default", 0, true)]),
+            ),
+        ],
+    )
+}
+
 /// An assembly with its instance tree (`swXmlContents/COMPINSTANCETREE`).
 pub fn assembly(kind: ContainerKind, tree: &str) -> Vec<u8> {
     container(

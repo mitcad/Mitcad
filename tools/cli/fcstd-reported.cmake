@@ -6,7 +6,9 @@ cmake_minimum_required(VERSION 3.24)
 # `reported` folder next to each of them, imported with mitcad-cli
 # import-fcstd, and the outcome of the objects its fault was about checked
 # in the import report (a sketch or a feature: `parametric`, `partial`, …).
-# Skipped when none of the files is there.
+# The objects of a document that fcstd-designs.cmake imports are checked
+# there, on that import. Skipped when none of the files is there; one that
+# is not is named (`not found <id>`).
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P fcstd-reported.cmake
 
@@ -37,18 +39,6 @@ set(expected
   # geometry): the join left out, and the pocket of it replayed.
   "f4ce0333 Sketch028 partial"
   "f4ce0333 Pocket parametric"
-  # mitcad#1195 (FreeCAD 26.3): a hole at chosen circles of its sketch,
-  # one at chosen points, pockets of chosen faces of a sketch
-  # (InternalFace), a hole at a pad's far circles (fixed places), a tapered
-  # tap hole without its cosmetic thread, and a sketch whose external
-  # geometry's link FreeCAD lost (kept fixed in place).
-  "bb41188f Hole parametric"
-  "bb41188f Hole001 parametric"
-  "bb41188f Pocket006 parametric"
-  "bb41188f Pocket007 parametric"
-  "bb41188f Hole002 partial"
-  "bb41188f Hole003 partial"
-  "bb41188f Sketch011 partial"
 )
 
 set(ids)
@@ -88,6 +78,11 @@ if(NOT chosen)
   message("reported FreeCAD files: skipped (none of ${ids} under MITCAD_FCSTD_CORPUS or its reported folders)")
   return()
 endif()
+foreach(id IN LISTS ids)
+  if(NOT id IN_LIST seen)
+    message("not found ${id}")
+  endif()
+endforeach()
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")

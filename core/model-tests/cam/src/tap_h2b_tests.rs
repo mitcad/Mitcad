@@ -6,6 +6,7 @@
 //! it, or where the controller can't tap.
 
 use super::*;
+use mitcad_model::notice::{FeatureError, NoticePlace};
 
 /// The block's machine with a slow spindle and an M6 x 1 tap (tool 3,
 /// tap drill 5 mm: tool 2).
@@ -135,6 +136,79 @@ fn an_undrilled_hole_is_refused_with_where_and_what_to_drill() {
     let e = post_text(&doc).unwrap_err();
     assert!(e.contains("undrilled material at X20 Y15"), "{e}");
     assert!(e.contains("Drill Ø5 below Z-8 first"), "{e}");
+    // The person reads the heights with their unit and no coordinates; the
+    // hole is the refusal's place, where the stock stands (mitcad#6648).
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    let tap = op_id(&doc, 3);
+    let refused = paths["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == tap)
+        .unwrap()["error"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let refused = FeatureError::from_text(&refused);
+    let stands: f64 = refused
+        .message
+        .strip_prefix("Tool 3 would cut into undrilled material: the stock there is at Z")
+        .and_then(|rest| {
+            rest.strip_suffix(
+                " mm, it goes to Z-8 mm. Drill Ø5 below Z-8 mm first, in an earlier operation of this setup.",
+            )
+        })
+        .and_then(|z| z.parse().ok())
+        .unwrap_or_else(|| panic!("{refused:?}"));
+    // The work zero is 11 up in the design.
+    let [NoticePlace::Point { at }] = refused.places.as_slice() else {
+        panic!("{:?}", refused.places);
+    };
+    assert!(
+        (at[0] - 20.0).abs() < 1e-6
+            && (at[1] - 15.0).abs() < 1e-6
+            && (at[2] - (11.0 + stands)).abs() < 2e-3,
+        "{refused:?}"
+    );
+}
+
+/// A drill shorter in its flutes than the hole: told in the same words for
+/// agents, with a unit after the height for the person (mitcad#6648).
+#[test]
+fn a_hole_deeper_than_the_flutes_is_told_with_its_height() {
+    let mut doc = tapped("linuxcnc", json!({"type": "drill"}));
+    let mut m = tapping_machine("linuxcnc");
+    m["tools"]["tools"][1]["flute_length"] = json!(3);
+    command(&mut doc, json!({"cmd": "cam_machine_put", "machine": m}));
+    let id = op_id(&doc, 2);
+    let made = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let drilling = made["setups"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(drilling["state"], json!("up_to_date"), "{drilling}");
+    let told: Vec<FeatureError> = drilling["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| FeatureError::from_text(n.as_str().unwrap()))
+        .filter(|n| n.message.starts_with("The holes go "))
+        .collect();
+    let [note] = told.as_slice() else {
+        panic!("{drilling}");
+    };
+    assert!(
+        note.message.contains(" mm, past the tool's 3 mm flutes: "),
+        "{note:?}"
+    );
+    assert_eq!(
+        note.agent_text(),
+        note.message
+            .replace(" mm, past the tool's", ", past the tool's")
+    );
 }
 
 #[test]
@@ -232,4 +306,59 @@ fn a_rigid_tap_on_linuxcnc_says_that_it_runs_on() {
     }
     let through = tap_notes(through);
     assert!(!through.contains(words), "{through}");
+}
+
+/// A rigid tap starts three pitches above the hole by itself, as on a
+/// lathe: its feed is in step with the spindle before it cuts. A typed
+/// Retract Height nearer than that is told of; a floating holder gives.
+#[test]
+fn a_rigid_tap_starts_three_pitches_above_the_hole() {
+    let edited = |kind: Value, changes: Value| {
+        let mut doc = tapped("linuxcnc", kind);
+        let tap = op_id(&doc, 3);
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": tap, "changes": changes}),
+        );
+        doc
+    };
+    let auto = |doc: &Document<MockKernel>| {
+        let auto = query(
+            doc,
+            json!({"query": "cam_operation_auto", "setup": 1, "operation": op_id(doc, 3)}),
+        );
+        auto["values"]["retract"]["value"].as_f64().unwrap()
+    };
+    let rigid = json!({"type": "drill"});
+    // (An edit's depths replace them all: the Bottom with them.)
+    let top = json!({"depths": {"top": 0, "bottom": -8}});
+    let doc = edited(rigid.clone(), top.clone());
+    let text = post_text(&doc).unwrap();
+    assert!(text.contains("Z3\nG33.1 Z-8 K1"), "{text}");
+    assert_eq!(auto(&doc), 3.0);
+    let told = tap_notes(doc);
+    assert!(!told.contains("The tap starts"), "{told}");
+
+    // Auto Top, where the facing left the stock: three pitches over that.
+    let doc = tapped("linuxcnc", rigid.clone());
+    let text = post_text(&doc).unwrap();
+    let told = tap_notes(doc);
+    let (_, from) = told
+        .split_once("Starts at Z")
+        .unwrap_or_else(|| panic!("{told}"));
+    let from: f64 = from.split_once(" mm,").unwrap().0.parse().unwrap();
+    let start = format!("Z{}\nG33.1 Z-8 K1", from + 3.0);
+    assert!(text.contains(&start), "{start}: {text}");
+
+    let near = json!({"depths": {"top": 0, "bottom": -8}, "heights": {"retract": 2}});
+    let doc = edited(rigid, near);
+    assert!(post_text(&doc).unwrap().contains("Z2\nG33.1 Z-8 K1"));
+    let told = tap_notes(doc);
+    assert!(
+        told.contains("The tap starts 2 mm above the hole"),
+        "{told}"
+    );
+
+    let floating = json!({"type": "drill", "rigid_tapping": false});
+    assert_eq!(auto(&edited(floating, top)), 2.0);
 }

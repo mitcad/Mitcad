@@ -71,6 +71,60 @@ fn text_and_binary_files_read_the_same_nodes() {
     );
 }
 
+/// The text form of version 13, which embeds no schema, has no user field
+/// size in its header (mitcad#6693): the first node follows the schema's
+/// name, and read as the size its type left no nodes. It reads to the nodes
+/// of the binary form, whose header has the size, without the block of
+/// `**`-lines, with one that gives no size, and with one that gives it on a
+/// line of its own; the user fields a block's size tells of are passed over.
+#[test]
+fn a_version_13_text_file_has_no_user_field_size_in_its_header() {
+    let binary = XtFile::parse(&testdata::version_13_cube(0.01)).unwrap();
+    let text = String::from_utf8(testdata::version_13_cube_file(0.01, 0)).unwrap();
+    // (A BODY, index 1; the record ends there, at 80 characters.)
+    assert!(text.contains("SCH_1300000_13006 12 1\n "), "{text}");
+    assert!(text.contains("**PART2;USFLD_SIZE=0;\n"));
+    let with_block = |part: &str| text.replace("**PART2;USFLD_SIZE=0;\n", part);
+    let cases = [
+        ("the block's size", text.clone(), 0),
+        ("no size in the block", with_block("**PART2;\n"), 0),
+        ("no second part", with_block(""), 0),
+        (
+            "a line for each field",
+            with_block("**PART2;\r\nSCH=SCH_2300156_20000;\r\nUSFLD_SIZE=0;\r\n"),
+            0,
+        ),
+        ("no block", text[text.find("T51 ").unwrap()..].to_owned(), 0),
+        (
+            "two user fields",
+            String::from_utf8(testdata::version_13_cube_file(0.01, 2)).unwrap(),
+            2,
+        ),
+    ];
+    for (case, data, user_field_size) in &cases {
+        let file = XtFile::read(data.as_bytes()).unwrap_or_else(|e| panic!("{case}: {e}"));
+        assert_eq!(file.header.form, Form::Text, "{case}");
+        assert_eq!(file.header.schema, "SCH_1300000_13006", "{case}");
+        assert_eq!(file.header.base_schema, None, "{case}");
+        assert_eq!(file.header.version, Some(1_300_243), "{case}");
+        assert_eq!(file.header.user_field_size, *user_field_size, "{case}");
+        assert_eq!(file_header(data.as_bytes()).unwrap(), file.header, "{case}");
+        assert!(!file.nodes.is_empty(), "{case}");
+        assert_eq!(file.nodes, binary.nodes, "{case}");
+        assert_eq!(file.schemas, binary.schemas, "{case}");
+        let read = bodies(&file, &Options::default());
+        assert_eq!(read.len(), 1, "{case}");
+        assert!(read[0].issues.is_empty(), "{case}: {:?}", read[0].issues);
+        assert_eq!(read[0].body.faces.len(), 6, "{case}");
+    }
+    // A size that is no number is damage, not a size of 0.
+    let damaged = with_block("**PART2;USFLD_SIZE=two;\n");
+    assert!(matches!(
+        XtFile::read(damaged.as_bytes()),
+        Err(XtError::Invalid(_))
+    ));
+}
+
 /// The text form as the format reference and real files write it: a
 /// number followed by one space, a character field and a logical without
 /// one (a region's `S` against the next node's type), `?` for an unset
@@ -248,7 +302,7 @@ fn a_face_on_foreign_geometry_is_an_issue() {
         read[0]
             .issues
             .iter()
-            .any(|i| i.contains("foreign geometry")),
+            .any(|i| i == "a face's surface: foreign geometry"),
         "{:?}",
         read[0].issues
     );

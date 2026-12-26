@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/framework/TestDriver.cpp core/model/src/document/occurrence_folders.rs tools/cli tools/ui-scripts/browser-folders.mitcad-ui
+# check-all sources: app/browser app/framework/TestDriver.cpp core/model-commands/src/document/occurrence_folders.rs core/model/src/document/construction_sets.rs core/model/src/document/groups.rs tools/cli tools/ui-scripts/browser-folders.mitcad-ui
 # Folders in the Browser (mitcad#2103) in the build VM, as
 # tools/ui-browser-folders-test.sh on Linux: the shared steps
 # tools/ui-scripts/browser-folders.mitcad-ui on the design that mitcad-cli
 # makes (tools/ui-scripts/browser-folders.json): components and bodies into
 # folders from the row menu and by dragging, the folder's eye, Rename,
-# Ungroup and Undo; the saved design checked with
+# Dissolve Folder and Undo; a construction set dissolved and a timeline
+# group ungrouped (mitcad#6606); the saved design checked with
 # browser-folders-check.json.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-browser-folders-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
@@ -36,4 +37,4 @@ Ui-ExpectLog 'TestDriver: done' "${name}: the shared steps"
 Ui-StopApp
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/browser-folders-check.json') --open $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail "${name}: the saved design does not pass browser-folders-check.json" }
-Write-Host 'PASS: components and bodies into folders and out, the folder eye, Rename, Ungroup and Undo, kept with the design'
+Write-Host 'PASS: components and bodies into folders and out, the folder eye, Rename, Dissolve Folder and Undo, kept with the design; a construction set dissolved, a timeline group ungrouped'

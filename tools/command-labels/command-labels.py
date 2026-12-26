@@ -216,7 +216,9 @@ class Source:
         self.namespace = "mitcad" if "mitcad" in names else ""
         self.members = [(m.start(), m.group(1)) for m in MEMBER.finditer(self.code)]
         self.constants = {}
+        self.literals = set()
         for literal in ID_LITERAL.finditer(self.code):
+            self.literals.add(literal.group(1))
             before = self.code[max(0, literal.start() - 120):literal.start()]
             for pattern in (CONSTANT, FUNCTION):
                 m = pattern.search(before)
@@ -367,6 +369,11 @@ def scan(folders, excludes, ids):
     for source in sources:
         for name, values in source.constants.items():
             constants.setdefault(name, set()).update(values)
+    # A file that writes none of the commands' ids, neither as a literal nor
+    # by a constant's name, names none of them: it is not looked through.
+    naming = {name for name, values in constants.items() if not values.isdisjoint(ids)}
+    sources = [source for source in sources
+               if not source.literals.isdisjoint(ids) or not naming.isdisjoint(re.findall(r"\w+", source.code))]
     # Each command's names found, with their weight: 3 a definition's
     # `.name =`, 2 a text right after the id as the first argument or field
     # (a definition's call or a table of the actions' texts), 1 a text after

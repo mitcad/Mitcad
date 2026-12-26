@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
-# check-all sources: core/model-api/src/drafting_line.rs core/drafting/src/command core/model/src/drawing
+# check-all sources: core/model-api/src/drafting_line.rs core/drafting/src/command core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-command-line.mitcad-ui tools/ui-scripts/drafting-command-line.json
 # The 2D drafting command line under a drawing's sheet (mitcad#4735) in the
 # build VM: the steps tools/ui-scripts/drafting-command-line.mitcad-ui on

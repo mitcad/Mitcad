@@ -124,6 +124,14 @@ struct MeasurementDisplay {
   gp_Vec textDirection;
   gp_Vec textUp;
   double lineOffset = 0.0;                 // in use: a length's line, an angle's arc radius
+  // How a length's line and its extension lines go on from a dragged line
+  // (the model's `line_reach`, mitcad#6677), mm along planeY from the
+  // line's zero in use: where line_offset is measured from for a line
+  // against planeY and along it (two planes picked: their edges on each
+  // side), and how far each pick's outline reaches both ways (none: the
+  // extension line leaves the zero, as an edge's or a vertex's does).
+  std::array<double, 2> lineSides{0, 0};
+  std::array<std::optional<std::array<double, 2>>, 2> lineOutlines;
   std::array<double, 2> textOffset{0, 0}; // in use, along planeX and planeY
   // The label in parts (ISO 129): the value with its prefix and own text
   // before it; deviations stacked after it (a fit's in brackets); the own
@@ -401,13 +409,48 @@ void paintMeasurements(QPainter& painter, const std::vector<MeasurementShape>& s
                        const QFont& font, double scale = 1.0, const MeasurementBackdrop* backdrop = nullptr,
                        bool outlineOnDark = false);
 
+// A length (distance, offset, axis_distance, center_distance) as the model
+// lays it out once its text is dragged (mitcad#6677): `alongX` slides the
+// text along the dimension line, which runs on under it past an end;
+// `alongY` takes the line, its arrows and the extension lines' ends across
+// with the text, whose own distance from the line stays. With the
+// `line_offset` and `text_offset` edit_annotation then takes, so that the
+// picture during the drag and the edit after it are the same.
+struct MovedLength {
+  MeasurementDisplay display;
+  double lineOffset = 0.0;
+  std::array<double, 2> textOffset{0, 0};
+};
+// None for an annotation of another kind (an angle, a circle's, a leader's:
+// their text moves alone) or one without the model's drawing. Between two
+// planes the line keeps outside them: dragged in between, it stays at the
+// nearer edge.
+std::optional<MovedLength> movedLength(const MeasurementDisplay& measurement, double alongX, double alongY);
+// The same for its dimension line dragged (mitcad#6683), which moves across
+// alone: only `line_offset` changes. None for a length without a planar pick
+// too (no `line_reach`): its offset has one zero, so that the drag adds to
+// it and draggedMeasurement shows it.
+std::optional<MovedLength> movedLengthLine(const MeasurementDisplay& measurement, double alongY);
+// The annotations while the text of `name` is dragged by `delta` pixels
+// from where `project` has it: a length moved as movedLength has it, a
+// frame under it with its text; the others as they are (another kind's
+// text is moved by draggedMeasurement).
+std::vector<MeasurementDisplay> withTextDragged(std::vector<MeasurementDisplay> measurements, const QString& name,
+                                                const MeasurementProjection& project, const QPointF& delta);
+// The annotations while the dimension line of `name` is dragged: a length
+// moved as movedLengthLine has it, a frame under it with its text; the
+// others as they are (another's line is moved by draggedMeasurement).
+std::vector<MeasurementDisplay> withLineDragged(std::vector<MeasurementDisplay> measurements, const QString& name,
+                                                const MeasurementProjection& project, const QPointF& delta);
+
 // A drag of an annotation's text (`line` false) or dimension line by
 // `delta` pixels on the picture, in millimetres along the plane's axes
 // (planeX, planeY); none where the plane is seen edge on.
 std::optional<std::array<double, 2>> measurementDragMillimetres(const MeasurementShape& shape, const QPointF& delta);
 // The shape as it shows while its text or its line is dragged by `delta`
-// pixels: the text moved, or the dimension line, its arrows and the text
-// moved across it.
+// pixels: the text moved (not a length's, withTextDragged), or the
+// dimension line, its arrows and the text moved across it (not a length's
+// with a planar pick, withLineDragged).
 MeasurementShape draggedMeasurement(const MeasurementShape& shape, bool line, const QPointF& delta);
 // What of the annotation is at a point of the picture: 1 its text, 2 its
 // dimension line, 0 nothing (within `reach` pixels of a line).

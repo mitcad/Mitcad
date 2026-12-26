@@ -31,6 +31,7 @@
 #include "BrowserBackground.hpp"
 #include "BrowserController.hpp"
 #include "BrowserPreferences.hpp"
+#include "DesignFolds.hpp"
 #include "TimelineWidget.hpp"
 
 namespace mitcad {
@@ -108,6 +109,7 @@ void MainWindow::applyTimelinePresentation() {
       card->setTitle(tr("Timeline"));
       card->setCollapsible(true);
       card->setContentMargins(QMargins(6, 0, 6, 8));
+      restoreCardCollapsed(card, kTimelineListCardCollapsedKey, QStringLiteral("Timeline")); // mitcad#6572
       FloatingLayout::Sizing sizing;
       const int remembered = savedBrowserCardWidth();
       sizing.width = remembered > 0 ? remembered : kBrowserCardWidth;
@@ -121,8 +123,8 @@ void MainWindow::applyTimelinePresentation() {
       }
       m_floating->setCardAnchor(card, FloatingLayout::Anchor::TopLeft, sizing);
     } else if (moved) {
-      // The bottom bar again.
-      card->setCollapsed(false);
+      // The bottom bar again, opened; the list's card stays remembered as
+      // it was (keepCardCollapsed).
       card->setCollapsible(false);
       card->setTitle(QString());
       card->setCapsule(true);

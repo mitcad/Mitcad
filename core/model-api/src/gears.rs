@@ -378,7 +378,7 @@ impl<K: Kernel> GearsLocal<K> for Document<K> {
             .last_result()
             .result(gear)
             .and_then(|r| r.output.as_ref())
-            .and_then(|o| o.mounts.as_ref())
+            .and_then(|o| o.extras.mounts.as_ref())
             .and_then(|m| m.get(gear::MOUNT).copied())
             .ok_or_else(|| ApiError(format!("{gear} has no result")))?;
         let result = self

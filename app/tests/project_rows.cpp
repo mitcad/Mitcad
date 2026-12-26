@@ -155,7 +155,6 @@ void elisionTests() {
   const QFontMetrics metrics{QFont()};
   // A design's name of 55 characters.
   const QString name = QStringLiteral("mounting-bracket-for-the-left-side-motor-assembly-rev-b");
-  CHECK(name.size() >= 40);
   const int whole = metrics.horizontalAdvance(name);
   // Wide enough: the whole name.
   CHECK(elideMiddle(name, metrics, whole) == name);

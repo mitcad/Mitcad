@@ -1,0 +1,472 @@
+# SPDX-License-Identifier: MIT
+# What single parts of the .sldprt corpus must come in as (mitcad#2930), by
+# their contents' ids (no file names, the corpus is private). Read by
+# sldprt-corpus.cmake through sldprt-corpus-expected.cmake: the
+# sldprt.corpus.* test that imports a listed part checks it, and a miss
+# fails that test, naming the id. sldprt.corpus.1 prints a listed part that
+# is not in the corpus as `not found <id>`.
+#
+# A part: a line `<id> <bytes>` (the first 8 hex digits of the file's
+# SHA-256, and its size), then its checks, a line each, two spaces in:
+#
+#   counts <features>  the import's line of its features by kind, translated
+#                      of read, is exactly this
+#   replayed           the history gives the stored bodies: a full replay
+#                      (the report's `replay_result` matching: no stored
+#                      body stands in for a replayed one, mitcad#3429), its
+#                      items listed
+#   row <regex>        a line of the import's output matches
+#   none <regex>       no line of it does
+#   seconds <n>        the import takes at most n seconds (times
+#                      MITCAD_TEST_TIME_SCALE)
+#   derived <uid>      the saved design's sketch <uid> (as `-> F10` in the
+#                      output), or with `any` one of its sketches, holds an
+#                      offset MitCad computes; the part is imported with
+#                      --save for it, and the test prints how many it holds
+#
+# Every listed import must also end with exit 0 (its --check passes). In the
+# output's lines `;` reads as `,`, `[ ]` as `( )` and a backslash as `/`:
+# none of these characters is in this file's checks. A part whose import
+# gets better gets its new outcome here.
+
+# A ring with a fillet on a circular edge (where a cylinder meets a flat
+# face).
+c7c42359 218112
+  counts extrude 1/1, fillet 1/1, sketch 1/1
+  replayed
+  row FilletFeature +parametric
+
+# A part with a chamfer on a circular edge.
+ba3672f5 171008
+  counts chamfer 1/1, extrude 1/1, sketch 2/2
+  replayed
+  row ChamferFeature +parametric
+
+# A part with a mirror of a tapped hole about an origin plane.
+d97cfbe5 76519
+  counts extrude 1/1, hole 1/1, mirror 1/1, sketch 1/1
+  replayed
+  row MirrorFeature +parametric
+
+# A bar's tip whose through cut of two holes, one of them split by the tip's
+# outline, takes the holes alone (not the outline's region the loop selects,
+# which the stored bodies keep whole, and both halves of the split hole).
+31532138 552960
+  counts extrude 7/7, fillet 4/4, hole 1/1, sketch 5/5
+  replayed
+  row Cut-Extrude6 +ExtrudeFeature +parametric
+
+# A plate whose first extrusion's loop takes a hole for material and leaves
+# two lobes out takes the lobes the stored bodies fill too (no later item adds
+# material: its circular patterns copy a cut and a hole).
+4051bb4a 1164800
+  counts circular pattern 2/2, extrude 2/2, hole 1/1, sketch 2/2
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+
+# A sprocket whose square bore has round reliefs drilled at its corners (the
+# side lines cross the relief circles), chamfered round its rim: the chamfer's
+# edges where the sides cross the reliefs, read from the stored bodies, are
+# the replay's.
+2afb21aa 3287040
+  counts chamfer 1/1, circular pattern 1/1, extrude 4/4, fillet 4/4, sketch 5/5
+  replayed
+  row Chamfer2 +ChamferFeature +parametric
+
+# A bar whose history starts from a stored body (its only state) and whose two
+# later cuts share a sketch of slots: each cut takes the slot its walls lie
+# in, chosen by the stored bodies as in a part without a history.
+02ec4862 249856
+  counts extrude 2/2, imported body 1/1, sketch 2/2
+  replayed
+  row Cut-Extrude2 +ExtrudeFeature +parametric
+
+# A soft jaw whose countersunk screw holes have a head clearance (each
+# countersink 10 mm below the face under a bore of its diameter) comes in with
+# counterdrilled holes.
+9efd896b 291328
+  counts extrude 4/4, hole 1/1, sketch 5/5
+  replayed
+  row HoleFeature +parametric
+
+# A bar whose first slot pocket is a cut named `1` (all digits, as a parameter
+# may be named) keeps that cut, so its four slots' floor chamfers all find
+# their edges.
+3afd2200 1089536
+  counts chamfer 4/4, extrude 5/5, imported body 1/1, sketch 6/6
+  replayed
+  row Chamfer1 +ChamferFeature +parametric
+
+# A tool holder turned from a sketch whose ring is drawn as a rectangle on the
+# outline's edge (a region of its own) turns that ring too, the regions the
+# stored bodies fill.
+e0e4c15b 253440
+  counts circular pattern 1/1, hole 1/1, revolve 1/1, sketch 1/1
+  replayed
+  row Revolve1 +RevolveFeature +parametric
+
+# A block whose tapped hole is drilled from a plane (its centre on no stored
+# planar face), its direction not read: the other way, the one that cuts the
+# block, is taken.
+98013100 909824
+  counts extrude 3/3, hole 1/1, linear pattern 3/3, sketch 4/4
+  replayed
+  row Tapped Hole1 +HoleFeature +parametric
+
+# A turned tool holder whose cuts across it keep one distance but the stored
+# bodies show them emptied alike on both sides of their sketch: they cut both
+# ways.
+f435b7a4 292864
+  counts extrude 3/3, linear pattern 1/1, revolve 1/1, sketch 3/3
+  replayed
+  row Cut-Extrude2 +ExtrudeFeature +parametric
+
+# A threaded ring whose 2 mm, 70 degree chamfer runs across its whole 5 mm
+# top: the side its distance lies on read from the stored cone's slope.
+77207ee3 211968
+  counts chamfer 2/2, extrude 1/1, sketch 1/1
+  replayed
+  row Chamfer1 +ChamferFeature +parametric
+
+# A sprocket end whose square boss's corners are rounded through the earlier
+# chamfer's mitre (port 3686): the later chamfer of the roundings' ends, whose
+# cones the rounding already made, is skipped as already made.
+2979c693 1801728
+  counts chamfer 2/2, circular pattern 1/1, extrude 5/5, fillet 4/4, sketch 8/8
+  replayed
+  row Chamfer3 +ChamferFeature +skipped
+
+# A bar whose slot is cut up to an earlier rebate's floor: the
+# regions it takes are those the stored bodies show emptied down to that
+# floor.
+faf382ca 1328640
+  counts extrude 7/7, fillet 4/5, sketch 9/9
+  replayed
+  row Cut-Extrude5 +ExtrudeFeature +parametric
+
+# A subplate whose countersunk holes (with a head clearance) share their
+# diameter with a plain hole of another feature: the countersinks' centres are
+# on the cylinders their own feature names.
+940f37e5 1138176
+  counts extrude 7/7, hole 1/1, sketch 12/12
+  replayed
+  row HoleFeature +parametric
+
+# A block whose long cut of two concentric circles takes the inner disc only
+# (the ring a counterbore 3.5 to 14.5 mm deep, seen with the depths sampled
+# densely).
+002b8c53 561664
+  counts extrude 5/5, fillet 1/1, sketch 5/5
+  replayed
+  row Cut-Extrude4 +ExtrudeFeature +parametric
+
+# A bar whose slot cut leaves the slot's other half, where no wall
+# of it lies and its next cut reaches.
+10106e46 823808
+  counts extrude 5/5, fillet 4/4, sketch 6/6
+  replayed
+  row Cut-Extrude5 +ExtrudeFeature +parametric
+
+# A bar whose three slots of one sketch are cut one each by three cuts at
+# their own depths (2, 2.1 and 2.1 mm), a pattern of holes after them: each
+# cut takes its own slot (the last no longer deepens the first).
+99548ff5 1428480
+  counts extrude 7/7, fillet 2/2, hole 1/1, linear pattern 1/1, sketch 7/7
+  replayed
+  row Cut-Extrude6 +ExtrudeFeature +parametric
+
+# A hammer whose first extrusion's sketch draws its head's block partly on the
+# outline (curves along one another) extrudes the block too, chosen among all
+# the sketch's regions by the stored bodies.
+a51607d3 257024
+  counts chamfer 1/1, extrude 2/2, sketch 2/2
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+
+# A bar whose pocket cut's wall runs along its round end's seam: the cut, made
+# again with the seam turned away from it, takes the pockets the stored bodies
+# show (not two others).
+10bc4d53 673280
+  counts extrude 3/3, fillet 1/1, sketch 3/3
+  replayed
+  row Cut-Extrude2 +ExtrudeFeature +parametric
+
+# A plate whose sketch draws a circle beside the outline, which its extrusion
+# leaves out (no point of the circle's disc in the stored bodies, nothing
+# after it but fillets): no disc of its own.
+ed89b4ea 156672
+  counts extrude 1/1, fillet 2/2, sketch 1/1
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+
+# A small part whose extrusion's loop takes two slivers beside its outline
+# that the stored bodies hold no point of.
+522c69fa 169472
+  counts extrude 1/1, fillet 2/2, sketch 2/2
+  replayed
+  row Boss-Extrude2 +ExtrudeFeature +parametric
+
+# A bar from a stored body whose last extrusion's loop takes a region the
+# stored bodies hold no point of.
+b6b9bc17 218112
+  counts extrude 2/2, imported body 1/1, sketch 2/2
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+
+# A block whose two cuts follow two sketches, the first cut's walls over the
+# second sketch: the second cut takes the first sketch (not the taken one
+# again, which cut nothing).
+79a9026b 389632
+  counts extrude 6/6, sketch 5/5
+  replayed
+  row Cut-Extrude2 +ExtrudeFeature +parametric
+
+# A part whose second extrusion's loop holds an area the sketch's other edges
+# split into pieces, one of them left empty by the stored bodies: the
+# extrusion takes the area's filled pieces, not the whole area.
+1d4be1b3 312320
+  counts extrude 2/2, fillet 1/1, sketch 2/2
+  replayed
+  row Boss-Extrude2 +ExtrudeFeature +parametric
+
+# A part from a stored body whose extrusion's area has such an empty piece.
+487c0e03 176640
+  counts extrude 1/1, imported body 1/1, sketch 1/1
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+
+# A part whose first extrusion is copied round an axis, the copies merged into
+# its body: the pattern's copies join the body (one body, not one per copy).
+4fd98900 307712
+  counts circular pattern 1/1, extrude 2/2, sketch 3/3
+  replayed
+  row CirPattern1 +CircularPatternFeature +parametric
+
+# A disk whose tapped hole and its circular pattern failed in the file (no
+# hole in the stored body): the hole's centre is its placement sketch's own
+# point, and both come in suppressed with their definitions.
+eef7dda3 176640
+  counts circular pattern 1/1, extrude 1/1, hole 1/1, sketch 1/1
+  replayed
+  row CirPattern1 +CircularPatternFeature +parametric
+
+# A part whose last fillet failed in the file: its edges are those between the
+# faces its records name, and it comes in suppressed with its definition.
+5708f04e 701440
+  counts extrude 3/3, fillet 3/3, sketch 7/7
+  replayed
+  row Fillet4 +FilletFeature +parametric
+
+# Parts whose plain hole failed in the file, as the disk's tapped hole.
+d8bf8265 1022976
+  counts extrude 3/3, hole 1/1, sketch 6/6
+  replayed
+  row Diameter Hole1 +HoleFeature +parametric
+d899b9d8 899584
+  counts extrude 5/5, fillet 1/1, hole 1/1, sketch 7/7
+  replayed
+  row Diameter Hole1 +HoleFeature +parametric
+
+# Parts with hole-wizard slots whose sketch points also centre a longer pair
+# of stored ends (a slot's end and its neighbour's): each slot takes its own,
+# shortest pair, and the cut is the slot alone, without an island between two
+# slots.
+f49dfa7d 103287
+  counts extrude 2/2, hole 1/1, linear pattern 1/1, sketch 2/2
+  replayed
+  row Diameter Slo~ +ExtrudeFeature +parametric
+0e757089 139207
+  counts circular pattern 1/1, extrude 1/1, hole 2/2, mirror 1/1, sketch 1/1
+  replayed
+  row Diameter Slo~ +ExtrudeFeature +parametric
+96576483 99949
+  counts extrude 1/1, hole 2/2, mirror 1/1, sketch 1/1
+  replayed
+  row CBORE SLOT for M6 Hex H~ +ExtrudeFeature +parametric
+
+# A disc whose sketch has a circle inside another, the inner disc left empty
+# by the stored body where only a later pattern of holes has walls: the holes'
+# walls lie in the ring, not in the inner disc, so the disc is left out of the
+# extrusion.
+0a617be3 499200
+  counts circular pattern 1/1, extrude 1/1, hole 1/1, sketch 1/1
+  replayed
+  row CirPattern1 +CircularPatternFeature +parametric
+
+# Parts with holes drilled into a round bar from the plane on its top, where
+# the bodies have no planar face: the plane comes in tangent to the bar's
+# cylindrical face, not as a fixed plane.
+9a30ae73 338944
+  counts chamfer 1/1, extrude 4/4, hole 1/1, sketch 6/6
+  replayed
+  row CBORE for M6 Hex Socket~ +ConstructionPlane +parametric
+13f76f4b 300544
+  counts chamfer 1/1, extrude 3/3, hole 1/1, sketch 4/4
+  replayed
+  row CBORE for M6 Hex Socket~ +ConstructionPlane +parametric
+8f8ea1bd 1749504
+  counts chamfer 1/1, circular pattern 1/1, extrude 3/3, fillet 1/1, hole 1/1, revolve 1/1, sketch 13/13
+  replayed
+  row CBORE for M8 Hex Socket~ +ConstructionPlane +parametric
+33eb752d 365568
+  counts extrude 1/1, hole 1/1, sketch 1/1
+  replayed
+  row Diameter Hole1~ +ConstructionPlane +parametric
+
+# A part with a tapped hole suppressed in the file: placed by its sketch's own
+# points, it comes in suppressed with its definition.
+99d030f1 266560
+  counts extrude 2/2, hole 3/3, linear pattern 1/1, sketch 2/2
+  replayed
+  row M6 Tapped Hole2 +HoleFeature +parametric
+
+# Parts whose patterns are suppressed in the file (no stored face ties them to
+# the features they copy): each takes the features its list of object
+# references names, and comes in suppressed with its definition; the first
+# part's class references are tied all at once, so a fillet after a pattern is
+# read too.
+366c0464 514048
+  counts circular pattern 2/2, extrude 2/2, fillet 2/2, revolve 1/1, sketch 6/6
+  replayed
+  row CirPattern2 +CircularPatternFeature +parametric
+08fdb75a 140402
+  counts extrude 4/4, hole 4/4, linear pattern 5/5, sketch 5/5
+  replayed
+  row LPattern5 +RectangularPatternFeature +parametric
+8e2936f1 351232
+  counts circular pattern 1/1, extrude 1/1, hole 1/1, revolve 1/1, sketch 2/2
+  replayed
+  row CirPattern1 +CircularPatternFeature +parametric
+
+# Three contents of one design, a sign of 1044 faces (mitcad#5499): a plate
+# and three cuts of one shared sketch, which outlines a border band, a logo
+# and lettering. The plate takes the one outline its file lists (the stored
+# bodies agree: the regions it holds no material in are those the later cuts
+# list), so the four extrusions replay parametric. The letters cut
+# (Cut-Extrude4) takes its 23 regions and the three its contours bound as
+# the file lists them, none by the stored bodies (mitcad#5769); the band and
+# logo cuts, whose contours bound regions the stored bodies keep full, take
+# their regions alone, without a note on the list.
+035b1bcc 4594688
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+  row Cut-Extrude1 +ExtrudeFeature +parametric
+  row Cut-Extrude3 +ExtrudeFeature +parametric
+  row Cut-Extrude4 +ExtrudeFeature +parametric
+  row Cut-Extrude4 +ExtrudeFeature.*the regions the file lists
+  none Cut-Extrude4 +ExtrudeFeature.*the regions the file lists are not taken
+  none Cut-Extrude4 +ExtrudeFeature.*the stored bodies show it emptied
+  none Cut-Extrude1 +ExtrudeFeature.*the regions the file lists
+  none Cut-Extrude3 +ExtrudeFeature.*the regions the file lists
+  seconds 120
+72d9e9bd 5444608
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+  row Cut-Extrude1 +ExtrudeFeature +parametric
+  row Cut-Extrude3 +ExtrudeFeature +parametric
+  row Cut-Extrude4 +ExtrudeFeature +parametric
+  row Cut-Extrude4 +ExtrudeFeature.*the regions the file lists
+  none Cut-Extrude4 +ExtrudeFeature.*the regions the file lists are not taken
+  none Cut-Extrude4 +ExtrudeFeature.*the stored bodies show it emptied
+  none Cut-Extrude1 +ExtrudeFeature.*the regions the file lists
+  none Cut-Extrude3 +ExtrudeFeature.*the regions the file lists
+  seconds 120
+e7a60b47 5925376
+  replayed
+  row Boss-Extrude1 +ExtrudeFeature +parametric
+  row Cut-Extrude1 +ExtrudeFeature +parametric
+  row Cut-Extrude3 +ExtrudeFeature +parametric
+  row Cut-Extrude4 +ExtrudeFeature +parametric
+  row Cut-Extrude4 +ExtrudeFeature.*the regions the file lists
+  none Cut-Extrude4 +ExtrudeFeature.*the regions the file lists are not taken
+  none Cut-Extrude4 +ExtrudeFeature.*the stored bodies show it emptied
+  none Cut-Extrude1 +ExtrudeFeature.*the regions the file lists
+  none Cut-Extrude3 +ExtrudeFeature.*the regions the file lists
+  seconds 120
+
+# The insert bends of a curved wall (mitcad#5444): cones revolved from a
+# sketch, then made sheet metal by insert bends (a Flatten-Bends, its round
+# bend, its Process-Bends and their sketches of the sharp and flat states,
+# then a flat pattern's bend lines and bounding box). Every feature is read,
+# the insert bends' sketches and the flat pattern's no feature of an unknown
+# type, and the insert bends come in as MitCad's Convert to Sheet Metal of
+# the cone's outer face.
+a6c9811f 84785
+  counts revolve 1/1, sheet metal 1/1, sketch 1/1
+  replayed
+  row Flatten-Bends2 +SheetMetalConvertFeature +parametric
+dbf0888f 99175
+  counts revolve 1/1, sheet metal 1/1, sketch 1/1
+  replayed
+  row Flatten-Bends2 +SheetMetalConvertFeature +parametric
+
+# Base flanges of an open profile (mitcad#5489). A plate made as a base
+# flange of one line, 2 mm thick, then shaped by three cuts: its sketch keeps
+# a leftover arc record whose centre and end are points the sketch does not
+# keep (left out, rightly: the stored plate is flat). The cuts took the
+# flange's faces at both ends of its width: the width is the stored body's
+# extent across the sketch plane (32 mm, symmetric), which the flange's own
+# span keeps. The base flange is a parametric Contour Flange.
+c95301ff 322560
+  counts extrude 3/3, sheet metal 1/1, sketch 4/4
+  replayed
+  row Base-Flange1 +SheetMetalFaceFeature +parametric
+# A base flange of a line, a tangent arc of 100 mm and a line, then cuts on
+# its flat state between an unfold and a fold. Its chain with the arc is
+# read; its width is not: the cuts took the faces at its ends, and the
+# body's extent across the sketch plane (84 mm) is not the width the file
+# keeps. So the flange is not translated, and its note is the width's.
+5b3974eb 632832
+  counts extrude 5/5, other feature 0/3, sheet metal 0/1, sketch 6/6
+  row ^ *Base-Flange1: its width was not seen on the stored bodies
+  none Base-Flange1: .*its walls' lines are not one chain
+
+# Derived offsets of sketches on the parts' faces (mitcad#5533). A sketch on
+# a face holds an offset by 14 mm of an arc and a spline that run on
+# smoothly; the reader names it by its stored points with the curves
+# converted from the model's edges read, and the replay makes it an offset
+# MitCad computes from the source chain. The file's offset spline lies
+# within 0.01 mm of the exact offset, so its results meet where it crosses
+# the arc's offset, about 0.09 mm along the curves from where MitCad's
+# offset joins them; the replay measures that joint by how far the file's
+# point lies from the solved curves (`features::offset_joints`). The sketch
+# holds the offset (`derived`: a sketch's bodies replay without it too), and
+# no offset is left out, whichever note says so.
+223ced11 619520
+  counts extrude 4/4, fillet 3/3, sketch 4/4
+  replayed
+  none  Sketch +(partial|fallback|skipped)
+  none left out: an offset whose corners
+  none left out: .*patterns and offsets the file's own positions do not keep
+  derived F10
+  seconds 60
+# The same in a sketch where a point of the sketch is held at a trimmed
+# inner corner of the offset; the model refused it before (`k6: p9`, then
+# `k2: p11`).
+1a1226f2 704512
+  counts extrude 5/5, fillet 3/3, sketch 5/5
+  replayed
+  none  Sketch +(partial|fallback|skipped)
+  none left out: an offset whose corners
+  none left out: .*patterns and offsets the file's own positions do not keep
+  derived F10
+  seconds 60
+# Two more, whose relations or dimensions name a point the offset computes
+# (refused before: `k1: p2` and `k2: p6`); they now name points of the
+# sketch held there (`sketch::derived_points`).
+99b0fbb3 756224
+  counts extrude 5/5, fillet 3/3, sketch 9/9
+  replayed
+  none  Sketch +(partial|fallback|skipped)
+  none left out: an offset whose corners
+  none left out: .*patterns and offsets the file's own positions do not keep
+  derived any
+  seconds 60
+2884828b 638464
+  counts extrude 4/4, fillet 3/3, sketch 7/7
+  replayed
+  none  Sketch +(partial|fallback|skipped)
+  none left out: an offset whose corners
+  none left out: .*patterns and offsets the file's own positions do not keep
+  derived any
+  seconds 60

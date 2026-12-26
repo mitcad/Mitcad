@@ -30,12 +30,15 @@ use mitcad_fea::convergence::{
 use mitcad_fea::estimate::element_sizes;
 use mitcad_fea::store::StoredResults;
 use mitcad_fea::{Control, FeaError, Material, StaticProblem, ThermalSolution};
-use mitcad_tetmesh::{LocalRegion, LocalSize as TetLocalSize, MeshControl, MeshError, MeshInfo};
+use mitcad_tetmesh::{LocalRegion, LocalSize as TetLocalSize, MeshError, MeshInfo};
 use mitcad_vec3::{self as v3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use super::mesher::{AnalysisBody, mesh_analysis_body};
-use super::problem::{BodyInput, build_problem, join_bodies, solver_settings, static_problem};
+use super::meshing::Meshing;
+use super::problem::{
+    BodyInput, SizedBy, build_problem, join_bodies, solve_error, solver_settings, static_problem,
+};
 use super::thermal::{ThermalInputs, coarse_for_heat, thermal_strain, with_coarse_for_heat};
 use super::{SimulationStudy, StudyKind, mesh_info_json};
 
@@ -302,7 +305,7 @@ pub fn solve_converging(
     mut bodies: Vec<ConvergingBody>,
     thermal: Option<&ThermalInputs>,
     control: &Control,
-    meshing: &MeshControl,
+    meshing: &Meshing,
 ) -> Result<StoredResults, String> {
     let names: Vec<String> = first.iter().map(|body| body.name.clone()).collect();
     let (model, heat) = problem_on(study, thermal, first, control)?;
@@ -319,6 +322,7 @@ pub fn solve_converging(
         let count = bodies.len();
         let mut inputs = Vec::with_capacity(count);
         let mut infos = Vec::with_capacity(count);
+        meshing.begin(count);
         for (index, converging) in bodies.iter_mut().enumerate() {
             match settings.refinement {
                 Refinement::Global => {
@@ -332,8 +336,10 @@ pub fn solve_converging(
             }
             control.report(mitcad_fea::Stage::Mesh, index as f64 / count as f64);
             let start = std::time::Instant::now();
-            let (mesh, mut info) = mesh_analysis_body(&converging.body, meshing)
-                .map_err(|e| mesh_error(&converging.name, e))?;
+            let body = meshing.start(index, &converging.name);
+            let meshed = mesh_analysis_body(&converging.body, &body);
+            meshing.finish(index);
+            let (mesh, mut info) = meshed.map_err(|e| mesh_error(&converging.name, e))?;
             // Its meshing time (mitcad#5178).
             info.seconds = start.elapsed().as_secs_f64();
             infos.push((converging.name.clone(), info));
@@ -356,7 +362,7 @@ pub fn solve_converging(
         Ok(model)
     };
     let found = converge_model(model, &mut remesh, &solver, &settings, control)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| solve_error(e, SizedBy::Elements))?;
     made.truncate(found.steps.len());
     let Made { infos, heat } = made.pop().unwrap_or(Made {
         infos: Vec::new(),
@@ -386,5 +392,7 @@ pub fn solve_converging(
         structural: None,
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     })
 }

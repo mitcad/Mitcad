@@ -7,11 +7,11 @@ the Materials window's **Export…** and **Import…**, the commands
 The bundled material dataset is kept in the same JSON format
 ([third_party/material-properties](../third_party/material-properties/README.md)),
 and so are MitCad's own woods and panels beside it
-(`core/model/data/wood_materials.json`, [below](#the-woods-and-panels));
+(`core/model-leaves/data/wood_materials.json`, [below](#the-woods-and-panels));
 the entries' thermal conductivities, specific heats and the other values
 the dataset lacks are MitCad's own, kept beside them
 ([below](#thermal-conductivities), [below](#mitcads-own-values)).
-The model reads and writes them in `core/model/src/material_exchange.rs`;
+The model reads and writes them in `core/model-leaves/src/material_exchange.rs`;
 [examples/materials.json](examples/materials.json) and
 [examples/materials.csv](examples/materials.csv) are example files (the
 model's tests read them).
@@ -50,6 +50,12 @@ temperatures in the unit the user prefers.
 | `extruder_temperature_min`, `extruder_temperature_max` | temperature | The recommended nozzle temperature range (`nozzle_temperature_range_low`, `_high`), whole degrees. |
 | `bed_temperature` | temperature | The print settings' bed temperature. |
 | `source`, `material`, `grade`, `revision` | | Where the values came from: a dataset or a supplier's data sheet, its material, grade and the data's revision (the material's `reference`). A file that names a material, grade or revision names its source too. |
+| `rubber_law` | | A rubber's law (mitcad#6434): `neo_hookean`, `mooney_rivlin` or `yeoh`. [Below](#rubber). |
+| `rubber_c10`, `rubber_c01`, `rubber_c20`, `rubber_c30` | stress | The law's constants. |
+| `rubber_curve` | stress | A rubber's tensile test: `[stretch, nominal stress]` points. |
+| `rubber_shore_a` | | The Shore A hardness, 20 to 95, for a rough estimate. |
+| `rubber_bulk_modulus` | stress | The bulk modulus, above the shear modulus. |
+| `rubber_max_stretch` | | The largest stretch the constants hold for, above 1. |
 
 A value that is not given is left out (JSON) or empty (CSV), never 0.
 The printing values are the material's print settings, the same values as
@@ -123,6 +129,35 @@ name,density [lb/in3],youngs_modulus [psi],yield_strength [psi],max_service_temp
 Shop steel,0.283599242201,30457924.9233,34083.8683666,752,6.66666666667
 ```
 
+## Rubber
+
+A material with one of the `rubber_…` fields is a rubber or a TPU
+(mitcad#6434), which a nonlinear study calculates by its law: neo-Hookean
+(`rubber_c10`), Mooney–Rivlin (`rubber_c10`, `rubber_c01`) or Yeoh
+(`rubber_c10`, `rubber_c20`, `rubber_c30`); without `rubber_law` it is
+neo-Hookean. It gives one of three: the law's constants (with
+`rubber_max_stretch` when it is known how far they hold); `rubber_curve`,
+to which the constants are fitted; or `rubber_shore_a`, from which a rough
+neo-Hookean stiffness follows (A. N. Gent, Rubber Chemistry and Technology
+31 (1958)). A curve's points are the stretch (the length over the
+undeformed length: 1 undeformed, 2 twice as long, below 1 pressed) and the
+nominal stress (the force over the undeformed section), a list of pairs in
+a JSON file and `1 0; 1.2 0.5; 2 1.5` in a CSV file's cell. A material whose
+values give no usable law is not valid, and the message says why. The
+export writes these columns to a CSV file only when a material in it is a
+rubber.
+
+```csv
+name,density [g/cm3],rubber_law,rubber_c10 [MPa],rubber_c01 [MPa],rubber_curve [MPa],rubber_shore_a,rubber_max_stretch
+Seal by its constants,1.2,mooney_rivlin,0.35,0.15,,,2
+Seal by its test,1.2,mooney_rivlin,,,"1 0; 1.2 0.5; 1.6 1.1; 2 1.5",,
+Foot by its hardness,1.2,neo_hookean,,,,70,
+```
+
+MitCad brings no rubber values: no public source of them with a license
+that lets them be passed on was found, neither for a TPU 95A nor for a
+common sealing rubber.
+
 ## Stress–strain curves
 
 A material's stress–strain curve (mitcad#3353) is a list of points of a
@@ -175,9 +210,9 @@ material of the design in its place) or keep both (the file's numbered,
 
 MitCad's own part of the bundled dataset (mitcad#1552, GitHub
 mitcad/Mitcad#211): 10 solid woods and 7 wood-based panels in the class
-Wood, `core/model/data/wood_materials.json`, MIT like MitCad's code,
+Wood, `core/model-leaves/data/wood_materials.json`, MIT like MitCad's code,
 compiled into the model beside the third-party dataset
-(`core/model/src/material_dataset.rs`). The entries came from a user's
+(`core/model-leaves/src/material_dataset.rs`). The entries came from a user's
 contribution; each value was checked against the public source its
 `reference` names (9.11.2026) before it went in, and a value the source
 does not give is left out (no Young's modulus for the panels, no other
@@ -234,10 +269,10 @@ pictures or arrangement.
 ## Thermal conductivities
 
 The third-party dataset gives no thermal conductivity. MitCad keeps its
-own (mitcad#3333) in `core/model/data/thermal_conductivity.json`, MIT
+own (mitcad#3333) in `core/model-leaves/data/thermal_conductivity.json`, MIT
 like MitCad's code: one value in W/(m·K) per dataset entry id, which the
 model adds to the entry when it reads the dataset
-(`core/model/src/material_dataset.rs`); the dataset's own file is not
+(`core/model-leaves/src/material_dataset.rs`); the dataset's own file is not
 changed. The values are typical published figures of public sources
 (handbook values as material data sites reproduce them, mills' and alloy
 makers' data sheets, polymer reference tables), near room temperature or,
@@ -292,7 +327,7 @@ from the source files of the same commit
 ([its README](../third_party/material-properties/README.md), which also
 lists the values of the dataset corrected here). No value
 is guessed or taken from a similar alloy; the entries without one are
-listed in `core/model/src/material_dataset.rs`
+listed in `core/model-leaves/src/material_dataset.rs`
 (`TENSILE_STRENGTH_MISSING`), and a test checks that every entry is given
 or listed and that no tensile strength is below its entry's yield
 strength.
@@ -309,7 +344,7 @@ the entry.
 
 Beside the thermal conductivities, MitCad keeps its own values of every
 property the dataset's files leave out where a public source gives one
-(mitcad#5713), one file per property in `core/model/data/`, MIT like
+(mitcad#5713), one file per property in `core/model-leaves/data/`, MIT like
 MitCad's code: `thermal_expansion.json`, `specific_heat.json`,
 `max_service_temperature.json`, `youngs_modulus.json`,
 `poissons_ratio.json`, `yield_strength.json`, `elongation.json`,
@@ -320,7 +355,7 @@ its property and unit, lists its sources (the publisher, the document and
 its address) and gives each value by entry id with the key of its source
 and, when the source writes it in another unit (µin/(in·°F),
 BTU/(lb·°F), ksi), that unit, as the source writes it; the model converts
-it when it reads the file (`core/model/src/material_dataset.rs`,
+it when it reads the file (`core/model-leaves/src/material_dataset.rs`,
 `SUPPLEMENTS`) and adds it to an entry that does not give the property
 itself. An entry no public source was found to give a value for is listed
 under `missing` and has none: no value is guessed, computed from others
@@ -330,7 +365,7 @@ every entry has each property or is listed as missing, that each value
 names a listed source and reads in its unit, how many entries have
 each property, and that every value of the metals, printing materials and
 woods is one its family of materials can have
-(`core/model/src/material_values_tests.rs`), so that a slip of a decimal
+(`core/model-leaves/src/material_values_tests.rs`), so that a slip of a decimal
 place fails.
 
 | Property | Unit | What it is | Entries with one (of 136) |
@@ -358,7 +393,7 @@ up.
 ## The built-in materials' values
 
 Each built-in material takes the properties and the source of an entry
-(mitcad#5713, `core/model/src/material.rs`, `BUILT_IN_DATASET`), as the
+(mitcad#5713, `core/model-leaves/src/material.rs`, `BUILT_IN_DATASET`), as the
 built-in woods and panels do; it keeps its id, name, look and density:
 
 | Built-in | Entry |
@@ -369,7 +404,7 @@ built-in woods and panels do; it keeps its id, name, look and density:
 | Aluminum | `aluminum/6061/t6` |
 | Titanium | `titanium/ti-6al-4v/grade_5` |
 | ABS Plastic, PLA Plastic, Nylon, Polycarbonate | `3dprinting/abs/default`, `pla`, `nylon`, `polycarbonate` |
-| Copper, Brass, Glass, Water, Resin - Standard | MitCad's own entries of their ids (`core/model/data/built_in_materials.json`): C11000 copper, C26000 brass, soda-lime float glass, water at 20 °C, a standard photopolymer resin |
+| Copper, Brass, Glass, Water, Resin - Standard | MitCad's own entries of their ids (`core/model-leaves/data/built_in_materials.json`): C11000 copper, C26000 brass, soda-lime float glass, water at 20 °C, a standard photopolymer resin |
 
 The densities stay the built-ins' where the entry's differs only by its
 rounding (the dataset gives lb/in³ to three decimals). Titanium's changed

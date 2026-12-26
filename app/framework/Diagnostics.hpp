@@ -29,6 +29,15 @@ namespace mitcad {
 //   edge F1.b0/<edge> visible at x,y" (mitcad#217,
 //   tools/ui-sketch-select-test.sh); every edge is tried in the view.
 //
+// And where things are in the window (mitcad#6626):
+//
+// - MITCAD_LOG_PLACES=1: the "X at x,y" lines the UI tests click by, for a
+//   person who debugs. The UI tests need not set it: the lines are also made
+//   with MITCAD_TEST_SYNC=1 or a MITCAD_TEST_INPUT script. For a user none
+//   is worked out: they pushed what the user did out of a problem report's
+//   newest log lines. A function that only makes places returns early
+//   without uiPlacesLogged(), after any layout it settles for the user.
+//
 // And for background computation (P7, MainWindow::runJob):
 //
 // - MITCAD_TEST_RECOMPUTE_DELAY_MS=n[,<label>=m...]: for tests, every
@@ -85,6 +94,14 @@ inline bool headlessUiTest() {
          !qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT") &&
          qEnvironmentVariable("QT_QPA_PLATFORM").section(QLatin1Char(':'), 0, 0) == QStringLiteral("offscreen");
 }
+// Whether the places the UI tests click by are logged (above). Read each time
+// and not kept, so that a unit test can switch it.
+inline bool uiPlacesLogged() {
+  return qEnvironmentVariableIntValue("MITCAD_TEST_SYNC") != 0 ||
+         !qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT") ||
+         qEnvironmentVariableIntValue("MITCAD_LOG_PLACES") != 0;
+}
+
 inline bool volumesLogged() {
   static const bool logged = qEnvironmentVariableIntValue("MITCAD_LOG_VOLUMES") != 0;
   return logged;

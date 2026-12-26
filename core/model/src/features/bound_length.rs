@@ -21,7 +21,10 @@ use serde::{Deserialize, Serialize};
 use super::geom_ref::{GeomRef, Resolver};
 use super::joint::{JointOrigin, OccurrencePath};
 use super::pattern::none;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    RecomputeRole, References,
+};
 use crate::datum::{Datum, SurfaceGeometry};
 use crate::expr::ParamKind;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
@@ -279,6 +282,19 @@ impl FeatureInfo for BoundLengthDef {
             return Err("the direction is zero".to_owned());
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: it measures a length.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 
@@ -609,7 +625,7 @@ impl<K: Kernel> Evaluate<K> for BoundLengthDef {
             add,
         )?;
         Ok(FeatureOutput {
-            measured: vec![(self.parameter, value)],
+            extras: Extras::of_measured(vec![(self.parameter, value)]),
             ..FeatureOutput::default()
         })
     }

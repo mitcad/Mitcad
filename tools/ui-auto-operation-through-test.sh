@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: core/model/src/document/auto_operation.rs app/framework/CommandSessionAuto.cpp
+# check-all sources: core/model-commands/src/document/auto_operation.rs app/framework/CommandSessionAuto.cpp
 # check-all sources: app/commands/ExtrudeCommands.cpp app/framework/ManipulatorOverlay.cpp tools/cli
 # check-all sources: tools/ui-scripts/auto-operation-through.mitcad-ui tools/ui-scripts/auto-operation-through.json
 # Extrude's automatic operation decided at the tool's start (mitcad#4284,

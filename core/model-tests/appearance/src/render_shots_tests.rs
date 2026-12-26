@@ -309,30 +309,27 @@ fn reorient_turns_the_shots_with_the_design() {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
-        json!({"cmd": "add_render_shot", "eye": [0, -500, 0], "target": [0, 0, 0], "up": [0, 0, 1]}),
+        json!({"cmd": "add_render_shot", "eye": [0, -500, 0], "target": [0, 0, 10], "up": [0, 0, 1]}),
     );
     command(
         &mut doc,
         json!({"cmd": "reorient_design", "axis": "x", "degrees": 90}),
     );
     let shot = &shots(&doc)[0];
-    let eye: Vec<f64> = shot["eye"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_f64().unwrap())
-        .collect();
-    let up: Vec<f64> = shot["up"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_f64().unwrap())
-        .collect();
-    // A quarter turn about X takes -Y onto a Z axis and +Z onto a Y axis.
-    assert!(eye[0].abs() < 1e-9 && eye[1].abs() < 1e-9, "{eye:?}");
-    assert!((eye[2].abs() - 500.0).abs() < 1e-6, "{eye:?}");
-    assert!(
-        up[2].abs() < 1e-9 && (up[1].abs() - 1.0).abs() < 1e-9,
-        "{up:?}"
-    );
+    // 90 degrees about X take +Y to +Z and +Z to -Y: the eye from -Y to -Z,
+    // the target and the up direction from +Z to -Y.
+    for (key, wanted) in [
+        ("eye", [0.0, 0.0, -500.0]),
+        ("target", [0.0, -10.0, 0.0]),
+        ("up", [0.0, -1.0, 0.0]),
+    ] {
+        let found = shot[key].as_array().unwrap();
+        assert_eq!(found.len(), 3, "{key}: {shot}");
+        for (value, wanted) in found.iter().zip(wanted) {
+            assert!(
+                (value.as_f64().unwrap() - wanted).abs() < 1e-6,
+                "{key}: {shot}"
+            );
+        }
+    }
 }

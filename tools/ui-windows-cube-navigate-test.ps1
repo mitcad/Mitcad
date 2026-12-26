@@ -36,8 +36,6 @@ foreach ($chrome in @('floating', 'docked')) {
   Ui-Init $App $Out $QtBin @{}
   $env:MITCAD_TEST_STEP_MS = '100'
   $env:MITCAD_LOG_ORIENTATION_CUBE = '1'
-  $env:MITCAD_TEST_WORK = Join-Path $script:UiOut $chrome
-  New-Item -ItemType Directory -Force $env:MITCAD_TEST_WORK | Out-Null
   if ($chrome -eq 'floating') {
     $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/cube-navigate.mitcad-ui'
   } else {

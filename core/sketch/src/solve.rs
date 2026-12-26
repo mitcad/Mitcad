@@ -30,7 +30,7 @@ use super::{LineSide, TangentSide};
 use crate::offset_hold::{DerivedOffset, Holds, Ids};
 // Tangent handles of fit point splines (mitcad#3619).
 use crate::spline_handles::{
-    FitHandle, HandleRef, HandleTo, fit_handles, handle_angle, handle_vector,
+    FitHandle, HandleRef, HandleTo, fit_handles, handle_angle, handle_tip, handle_vector,
 };
 use crate::spline_tangents::HandleSide;
 // Control polygon segments of control point splines (mitcad#4706).
@@ -347,6 +347,13 @@ struct Built {
     /// (mitcad#4706): between the segments' two control points, no curve
     /// of the sketch's and with no unknowns of their own.
     segments: BTreeMap<SegmentRef, EntityId>,
+    /// The points of the system held at the tips of the tangent handles
+    /// the constraints and driving dimensions take as points or lines
+    /// (mitcad#6707).
+    tips: BTreeMap<HandleRef, PointId>,
+    /// The lines of the system from a handle's fit point to its tip, for
+    /// the constraints that take the handle as a line (mitcad#6707).
+    handle_lines: BTreeMap<HandleRef, EntityId>,
 }
 
 impl Built {
@@ -581,6 +588,54 @@ impl Built {
                 .map_err(|error| format!("{s}: {error}"))?;
             segments.insert(s, line);
         }
+        // The tangent handles whose tip the constraints and driving
+        // dimensions take as a point, and those they take as a line
+        // (mitcad#6707): a point of the system held at the tip, its two
+        // unknowns and two equations leaving the freedom as it is, and for
+        // a line one from the fit point to it.
+        let mut tips: BTreeMap<HandleRef, PointId> = BTreeMap::new();
+        let mut handle_lines: BTreeMap<HandleRef, EntityId> = BTreeMap::new();
+        for (h, as_line) in constraints
+            .iter()
+            .filter(|c| !extra.left_out.contains(&c.id))
+            .flat_map(|c| {
+                let lines = c.kind.handle_lines().into_iter().map(|h| (h, true));
+                lines.chain(c.kind.tips().into_iter().map(|h| (h, false)))
+            })
+            .chain(
+                dimensions
+                    .iter()
+                    .filter(|d| d.value.is_some() && !extra.left_out.contains(&d.id))
+                    .flat_map(|d| d.kind.tips())
+                    .map(|h| (h, false)),
+            )
+        {
+            // One the spline does not have is refused where the constraint
+            // asks for its stand-in.
+            let Some(handle) = solver_handle(&fits, &curves, h) else {
+                continue;
+            };
+            let tip = match tips.get(&h) {
+                Some(tip) => *tip,
+                None => {
+                    let Some(at) = system.handle_tip(handle) else {
+                        continue;
+                    };
+                    let tip = system.add_point(at[0], at[1]);
+                    system
+                        .add_constraint(S::HandleTip(handle, tip))
+                        .map_err(|error| format!("{h}: {error}"))?;
+                    tips.insert(h, tip);
+                    tip
+                }
+            };
+            if as_line && !handle_lines.contains_key(&h) {
+                let line = system
+                    .add_line(p(h.point)?, tip)
+                    .map_err(|error| format!("{h}: {error}"))?;
+                handle_lines.insert(h, line);
+            }
+        }
         let spacings = constraints
             .iter()
             .filter_map(|c| match &c.kind {
@@ -605,6 +660,8 @@ impl Built {
             fits,
             freed,
             segments,
+            tips,
+            handle_lines,
         };
         // A fixed line whose both end points are fixed (the sketch's axis
         // lines, mitcad#500) is held by its points' fixes; fixing the line
@@ -810,6 +867,16 @@ impl Built {
                         .set_point(mid, place)
                         .map_err(|error| format!("{}: {error}", e.as_ref()))?;
                 }
+            }
+        }
+        // The handle tips' stand-ins at the tips there (mitcad#6707).
+        for (h, tip) in &self.tips {
+            let place =
+                solver_handle(&self.fits, &self.curves, *h).and_then(|h| self.system.handle_tip(h));
+            if let Some(place) = place {
+                self.system
+                    .set_point(*tip, place)
+                    .map_err(|error| format!("{h}: {error}"))?;
             }
         }
         // An elliptical arc's end parameters where its moved ends are on
@@ -1180,6 +1247,16 @@ pub(crate) trait PlanarIds {
     fn handle_id(&self, h: HandleRef) -> Result<mitcad_solver::Handle, String> {
         Err(format!("{h} is not a handle of a planar sketch"))
     }
+    /// The point that stands at a handle's tip (mitcad#6707); none in a 3D
+    /// sketch.
+    fn tip_id(&self, h: HandleRef) -> Result<PointId, String> {
+        Err(format!("{h} is not a handle of a planar sketch"))
+    }
+    /// The line that stands for a handle (mitcad#6707); none in a 3D
+    /// sketch.
+    fn handle_line_id(&self, h: HandleRef) -> Result<EntityId, String> {
+        Err(format!("{h} is not a handle of a planar sketch"))
+    }
     /// The line that stands for a control polygon segment (mitcad#4706);
     /// none in a 3D sketch's in-plane relations.
     fn segment_id(&self, s: SegmentRef) -> Result<EntityId, String> {
@@ -1195,11 +1272,13 @@ pub(crate) trait PlanarIds {
 pub(crate) type SpacingDef<'a> = (&'a [Ref], SpacingMode, Option<EntityUid>);
 
 /// The solver point of a constraint's point slot: a point, or the one that
-/// stands in for a curve's midpoint (mitcad#3356).
+/// stands in for a curve's midpoint (mitcad#3356) or a handle's tip
+/// (mitcad#6707).
 fn position_id(ids: &dyn PlanarIds, r: Ref) -> Result<PointId, String> {
     match r {
         Ref::Point(u) => ids.point_id(u),
         Ref::Mid(u) => ids.mid_id(u),
+        Ref::Tip(h) => ids.tip_id(h),
         Ref::Curve(_) => Err(format!("{r} is not a point")),
     }
 }
@@ -1253,14 +1332,22 @@ impl PlanarIds for Built {
     }
 
     fn handle_id(&self, h: HandleRef) -> Result<mitcad_solver::Handle, String> {
-        let not = || format!("{h} is not a handle of a fit point spline");
-        let (fit, _) = self.fits.get(&h.curve).ok_or_else(not)?;
-        let fit_index = fit.iter().position(|u| *u == h.point).ok_or_else(not)?;
-        Ok(mitcad_solver::Handle {
-            spline: self.curve(h.curve)?,
-            fit: fit_index,
-            after: h.side == HandleSide::After,
-        })
+        solver_handle(&self.fits, &self.curves, h)
+            .ok_or_else(|| format!("{h} is not a handle of a fit point spline"))
+    }
+
+    fn tip_id(&self, h: HandleRef) -> Result<PointId, String> {
+        self.tips
+            .get(&h)
+            .copied()
+            .ok_or_else(|| format!("{h} is not a handle of a fit point spline"))
+    }
+
+    fn handle_line_id(&self, h: HandleRef) -> Result<EntityId, String> {
+        self.handle_lines
+            .get(&h)
+            .copied()
+            .ok_or_else(|| format!("{h} is not a handle of a fit point spline"))
     }
 
     fn segment_id(&self, s: SegmentRef) -> Result<EntityId, String> {
@@ -1268,6 +1355,31 @@ impl PlanarIds for Built {
             .get(&s)
             .copied()
             .ok_or_else(|| format!("{s} is not a control polygon segment"))
+    }
+}
+
+/// The solver's handle for `h` (mitcad#3619): of the splines through `fits`
+/// (their fit points in order) among `curves`; none when it names no fit
+/// point of one.
+fn solver_handle(
+    fits: &BTreeMap<EntityUid, (Vec<EntityUid>, bool)>,
+    curves: &BTreeMap<EntityUid, EntityId>,
+    h: HandleRef,
+) -> Option<mitcad_solver::Handle> {
+    let (fit, _) = fits.get(&h.curve)?;
+    Some(mitcad_solver::Handle {
+        spline: *curves.get(&h.curve)?,
+        fit: fit.iter().position(|u| *u == h.point)?,
+        after: h.side == HandleSide::After,
+    })
+}
+
+/// The solver line a handle's Collinear refers to (mitcad#6707): a line of
+/// the sketch or another handle's stand-in.
+fn handle_to_line(ids: &dyn PlanarIds, to: HandleTo) -> Result<EntityId, String> {
+    match to {
+        HandleTo::Line(line) => ids.curve_id(line),
+        HandleTo::Handle(h) => ids.handle_line_id(h),
     }
 }
 
@@ -1564,7 +1676,18 @@ pub(crate) fn planar_constraint(
             ids.handle_id(*handle)?,
             handle_dir(ids, *to)?,
         )],
-        K::HandleEqual { a, b } => vec![S::HandleEqual(ids.handle_id(*a)?, ids.handle_id(*b)?)],
+        K::HandleEqual { a, b } => {
+            vec![S::HandleEqual(ids.handle_id(*a)?, handle_dir(ids, *b)?)]
+        }
+        // As a line's, by the handle's stand-in (mitcad#6707); the line
+        // first, whose own ends the shared points are taken from.
+        K::HandleCollinear { handle, to } => vec![S::Collinear(
+            handle_to_line(ids, *to)?,
+            ids.handle_line_id(*handle)?,
+        )],
+        K::HandleTangent { handle, curve } => {
+            vec![S::Tangent(ids.handle_line_id(*handle)?, c(*curve)?)]
+        }
         // Control polygon segments (mitcad#4706): their stand-in lines.
         K::SegmentHorizontal { segment } => vec![S::Horizontal(ids.segment_id(*segment)?)],
         K::SegmentVertical { segment } => vec![S::Vertical(ids.segment_id(*segment)?)],
@@ -1577,6 +1700,18 @@ pub(crate) fn planar_constraint(
             segment_to_id(ids, *to)?,
         )],
         K::SegmentEqual { segment, to } => vec![S::Equal(
+            ids.segment_id(*segment)?,
+            segment_to_id(ids, *to)?,
+        )],
+        // As on a line (mitcad#6573).
+        K::SegmentCoincident { point, segment } => vec![S::PointOnCurve(
+            position_id(ids, *point)?,
+            ids.segment_id(*segment)?,
+        )],
+        K::SegmentMidpoint { point, segment } => {
+            vec![S::Midpoint(p(*point)?, ids.segment_id(*segment)?)]
+        }
+        K::SegmentCollinear { segment, to } => vec![S::Collinear(
             ids.segment_id(*segment)?,
             segment_to_id(ids, *to)?,
         )],
@@ -1716,7 +1851,7 @@ pub(crate) fn planar_dimension(
                 b: c(*line)?,
                 value: value / 2.0,
             },
-            Ref::Mid(_) => return Err(format!("{entity} is not a point")),
+            Ref::Mid(_) | Ref::Tip(_) => return Err(format!("{entity} is not a point")),
         },
         // The first interval; the equal spacing passes it on.
         D::Spacing { constraint } => {
@@ -1822,10 +1957,12 @@ pub fn circle_cap(
 pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
     use DimensionKind as D;
     let p = |u: &EntityUid| solved.points.get(u).copied();
-    // A point, or the midpoint of a line or an arc (mitcad#4587).
+    // A point, the midpoint of a line or an arc (mitcad#4587), or a
+    // handle's tip (mitcad#6707).
     let at = |r: &Ref| match r {
         Ref::Point(u) => p(u),
         Ref::Mid(u) => solved.curves.get(u)?.middle(),
+        Ref::Tip(h) => handle_tip(&solved.fit_handles, *h),
         Ref::Curve(_) => None,
     };
     let line = |u: &EntityUid| match solved.curves.get(u)? {
@@ -1936,7 +2073,7 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
                     let (b0, b1) = line(l)?;
                     point_line([(b0[0] + b1[0]) / 2.0, (b0[1] + b1[1]) / 2.0], axis)
                 }
-                Ref::Mid(_) => return None,
+                Ref::Mid(_) | Ref::Tip(_) => return None,
             }
         }
         // Measured on its constraint: see `measure_in`.
@@ -2052,6 +2189,22 @@ fn words<'a>(
     }
 }
 
+std::thread_local! {
+    /// The solves made on this thread ([`solves_made`]).
+    static SOLVES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread solved a planar sketch, a drag counted as
+/// one: the tests count an edit's solves with it (mitcad#6627).
+#[doc(hidden)]
+pub fn solves_made() -> u64 {
+    SOLVES.with(std::cell::Cell::get)
+}
+
+fn count_solve() {
+    SOLVES.with(|n| n.set(n.get() + 1));
+}
+
 /// Solves the sketch from its stored positions.
 pub fn solve(
     entities: &[Entity],
@@ -2068,6 +2221,7 @@ pub fn solve_extra(
     dimensions: &[DimensionInput<'_>],
     extra: &Extra<'_>,
 ) -> Result<Solved, SolveError> {
+    count_solve();
     let mut built =
         Built::new(entities, constraints, dimensions, extra).map_err(SolveError::new)?;
     let violated = built.violated();
@@ -2161,6 +2315,7 @@ pub fn drag_extra(
     extra: &Extra<'_>,
     goals: &[Goal],
 ) -> Result<Solved, SolveError> {
+    count_solve();
     let mut built =
         Built::new(entities, constraints, dimensions, extra).map_err(SolveError::new)?;
     let told = words(entities, constraints, dimensions, extra);

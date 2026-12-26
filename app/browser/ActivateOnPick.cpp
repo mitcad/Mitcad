@@ -44,6 +44,7 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.hole"), {QStringLiteral("at")}},
       {QStringLiteral("solid.dogbone"), {QStringLiteral("picks")}},
       {QStringLiteral("solid.kerf_cuts"), {QStringLiteral("face"), QStringLiteral("from")}},
+      {QStringLiteral("solid.bend_board"), {QStringLiteral("board")}},
       {QStringLiteral("solid.combine"), {QStringLiteral("target")}},
       // Parts placed by a pick, by Place On (mitcad#1752): a shaft of
       // another component goes in linked instead (linksShafts).
@@ -57,6 +58,7 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.torus"), {QStringLiteral("at")}},
       {QStringLiteral("solid.cone"), {QStringLiteral("at")}}, // mitcad#2239
       {QStringLiteral("solid.tube"), {QStringLiteral("at")}}, // mitcad#5761
+      {QStringLiteral("solid.wing"), {QStringLiteral("at")}}, // mitcad#6185
       // Fill Cavity (mitcad#1818): the body it fills and its seed face.
       {QStringLiteral("solid.fill_cavity"), {QStringLiteral("body"), QStringLiteral("seed")}},
       // Panelize (mitcad#2005): the faces it splits off.
@@ -150,7 +152,7 @@ bool linksShafts(const QString& command) {
       QStringLiteral("solid.gear"),     QStringLiteral("solid.pulley"),   QStringLiteral("solid.bearing"),
       QStringLiteral("solid.coil"),     QStringLiteral("solid.box"),      QStringLiteral("solid.cylinder"),
       QStringLiteral("solid.sphere"),   QStringLiteral("solid.torus"),    QStringLiteral("solid.cone"),
-      QStringLiteral("solid.tube"),
+      QStringLiteral("solid.tube"),     QStringLiteral("solid.wing"),
   };
   return parts.contains(command);
 }

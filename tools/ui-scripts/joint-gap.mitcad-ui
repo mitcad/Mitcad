@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# The Joint panel's Gap between two threaded parts (mitcad#6756), on
+# joint-gap.json: Plug:1 (O1, body F1.b0) with an outside M10x1.5 of 13 mm
+# from its shoulder at its z = 0, default gap 1 mm, and Socket:1 (O2,
+# grounded) with an inside one of 15 mm from its rim at z = 25.
+#   1. Joint on the parts' connection points, picked in the Browser: no Gap
+#      before both are picked, then Gap, empty, showing the plug's default.
+#      The two point the same way, which the panel tells, until Flip turns
+#      the plug over about its shoulder, 1 mm off the rim.
+#   2. 3 mm typed: the plug follows while the panel is open. 20 mm: the
+#      panel says that the threads no longer meet. 3 mm again and OK.
+#   3. Undone, the joint and its Gap are gone and the plug is where it was;
+#      redone, they are back. The joint's card names the Gap. Saved for
+#      joint-gap-reopen.mitcad-ui.
+# Run by tools/ui-joint-gap-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Plug:1/Joints/mount:end at ' 30
+expect-ever '^Browser Root/Socket:1/Joints/mount:port at ' 30
+capture-undo-depth start
+
+# 1. The two connection points.
+mark
+command assemble.joint
+wait-log '^Command Joint started' 30
+wait-idle
+expect-no-widget input_gap
+click-logged '^Browser Root/Plug:1/Joints/mount:end at '
+wait-log '^Joint Origin A: 1 plane' 30
+wait-idle
+expect-no-widget input_gap
+click-logged '^Browser Root/Socket:1/Joints/mount:port at '
+wait-log '^Joint Origin B: 1 plane' 30
+wait-log '^Joint Gap: threaded ends, origin A outside, default 1 mm$' 30
+wait-log '^Preview bodies: .*F1[.]b0 in O1 at 0,0,26(;| |$)' 60
+wait-log '^Preview Joint: ok, warning: .*the two ends point the same way[.]' 60
+wait-idle
+expect-widget-property label_gap text 'Gap'
+expect-widgets-in-order label_offset label_gap
+expect-widget-property input_gap placeholderText 'Auto (1 mm)'
+mark
+click-logged '^Panel Joint input flip at '
+# (Turned over about its shoulder, the plug's own origin: where it is stays,
+# so the log has no new line of the preview's bodies.)
+wait-log '^Preview Joint: ok$' 60
+wait-idle
+expect-no-log '^Preview Joint: ok, warning: '
+
+# 2. The parts follow the typed Gap; one too large is told.
+mark
+type-in '^Panel Joint input gap at ' '3 mm'
+wait-log '^Preview bodies: .*F1[.]b0 in O1 at 0,0,28(;| |$)' 60
+wait-idle
+expect-no-log '^Preview Joint: ok, warning: '
+mark
+type-in '^Panel Joint input gap at ' '20 mm'
+wait-log '^Preview Joint: ok, warning: .*The threads no longer meet: the gap is larger than the length they share[.]' 60
+wait-idle
+mark
+type-in '^Panel Joint input gap at ' '3 mm'
+wait-log '^Preview bodies: .*F1[.]b0 in O1 at 0,0,28(;| |$)' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added joint Joint1 [(]rigid[)]' 60
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query": "joints"}' joints.0.threads.gap '^3$'
+expect-model-text '{"query": "joints"}' joints.0.threads.open '^3([.]0*)?$'
+
+# 3. Undone and redone.
+mark
+command edit.undo
+expect-log '^Undo: '
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query": "components"}' 'occurrences.name=Plug:1.world.2.3' '^(40([.]0000[0-9]*)?|39[.]9999[0-9]*)$'
+mark
+command edit.redo
+wait-idle
+expect-model-text '{"query": "joints"}' joints.0.threads.gap '^3$'
+mark
+click-logged '^Browser Root/Joints/Joint1 at '
+wait-log '^Joint card: Joint1: rigid, .*, Gap = 3 mm$' 30
+wait-idle
+command file.save
+wait-log '^Saved ' 60
+expect-never 'TestDriver: FAIL'

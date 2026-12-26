@@ -6,8 +6,10 @@
 #include <cmath>
 #include <cstring>
 #include <cstddef>
+#include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -500,6 +502,7 @@ public:
     if (mode != 0) {
       return;
     }
+    followHover();
     if (myToDisplayAxes) {
       computeAxes(prs);
     }
@@ -529,37 +532,86 @@ public:
 
   // A face's hover a little above the face, AIS_ViewCube's (the part's
   // triangles) for the bevels, both in the cube's own perspective if any.
+  // The context asks for it only when it picks again, not while the camera
+  // is navigated: the cube drawn anew takes its hover along (followHover).
   void HilightOwnerWithColor(const occ::handle<PrsMgr_PresentationManager>& manager,
                              const occ::handle<Prs3d_Drawer>& style,
                              const occ::handle<SelectMgr_EntityOwner>& owner) override {
     const auto* cubeOwner = dynamic_cast<const AIS_ViewCubeOwner*>(owner.get());
-    if (cubeOwner == nullptr || (!m_body && !IsBoxSide(cubeOwner->MainOrientation()) && !m_perspective)) {
+    if (cubeOwner == nullptr) {
       AIS_ViewCube::HilightOwnerWithColor(manager, style, owner);
       return;
     }
     if (!manager->IsImmediateModeOn()) {
       return;
     }
-    const Graphic3d_ZLayerId layer =
-        style->ZLayer() != Graphic3d_ZLayerId_UNKNOWN ? style->ZLayer() : myDrawer->ZLayer();
-    occ::handle<Prs3d_Presentation> prs = GetHilightPresentation(manager);
-    prs->Clear();
-    prs->CStructure()->ViewAffinity = myViewAffinity;
-    prs->SetTransformPersistence(TransformPersistence());
-    prs->SetZLayer(layer);
-    occ::handle<Graphic3d_Group> group = prs->NewGroup();
-    group->SetGroupPrimitivesAspect(style->ShadingAspect()->Aspect());
-    const V3d_TypeOfOrientation part = cubeOwner->MainOrientation();
-    // A body's part (mitcad#5825) a little above the body, as a face's.
-    const occ::handle<Graphic3d_ArrayOfTriangles> triangles =
-        m_body ? bodyTriangles(part, 0.6) : (IsBoxSide(part) ? face(part, 0.6, false) : partTriangles(part));
-    if (!triangles.IsNull()) {
-      group->AddPrimitiveArray(triangles);
-    }
+    m_hoverPart = cubeOwner->MainOrientation();
+    m_hoverAspect = style->ShadingAspect()->Aspect();
+    m_hoverLayer = style->ZLayer() != Graphic3d_ZLayerId_UNKNOWN ? style->ZLayer() : myDrawer->ZLayer();
+    const occ::handle<Prs3d_Presentation> prs = GetHilightPresentation(manager);
+    fillHover(prs);
     manager->AddToImmediateList(prs);
   }
 
+  // The hover as drawn (viewCubeHover, mitcad#6567); none while no part of
+  // the cube is lit.
+  std::optional<ViewCubeHover> hover() const {
+    if (myHilightPrs.IsNull() || !myHilightPrs->IsDisplayed() || m_hoverTriangles.IsNull()) {
+      return std::nullopt;
+    }
+    ViewCubeHover out;
+    out.part = m_hoverPart;
+    out.triangles = m_hoverTriangles;
+    const occ::handle<Graphic3d_ArrayOfTriangles> now = hoverTriangles(m_hoverPart);
+    if (now.IsNull() || now->VertexNumber() != m_hoverTriangles->VertexNumber()) {
+      out.gap = std::numeric_limits<double>::infinity();
+      return out;
+    }
+    for (int i = 1; i <= now->VertexNumber(); ++i) {
+      out.gap = std::max(out.gap, now->Vertice(i).Distance(m_hoverTriangles->Vertice(i)));
+    }
+    return out;
+  }
+
 private:
+  // The triangles that light a part, as the cube is drawn now; null for
+  // none. A body's part (mitcad#5825) lies a little above the body, as a
+  // face's above the face.
+  occ::handle<Graphic3d_ArrayOfTriangles> hoverTriangles(V3d_TypeOfOrientation part) const {
+    if (m_body) {
+      return bodyTriangles(part, 0.6);
+    }
+    return IsBoxSide(part) ? face(part, 0.6, false) : partTriangles(part);
+  }
+
+  // The hovered part into the hover's presentation.
+  void fillHover(const occ::handle<Prs3d_Presentation>& prs) {
+    prs->Clear();
+    prs->CStructure()->ViewAffinity = myViewAffinity;
+    prs->SetTransformPersistence(TransformPersistence());
+    prs->SetZLayer(m_hoverLayer);
+    const occ::handle<Graphic3d_Group> group = prs->NewGroup();
+    group->SetGroupPrimitivesAspect(m_hoverAspect);
+    m_hoverTriangles = hoverTriangles(m_hoverPart);
+    if (!m_hoverTriangles.IsNull()) {
+      group->AddPrimitiveArray(m_hoverTriangles);
+    }
+  }
+
+  // The hover in sight made again with the cube (mitcad#6567, GitHub
+  // mitcad/Mitcad#1909): in the cube's own perspective its points depend on
+  // the camera's direction, as the faces' do, and one made for an earlier
+  // direction would slide off its part as the camera turns. Taken out and
+  // shown again, so that its extent is the new one's.
+  void followHover() {
+    if (myHilightPrs.IsNull() || !myHilightPrs->IsDisplayed()) {
+      return;
+    }
+    myHilightPrs->Erase();
+    fillHover(myHilightPrs);
+    myHilightPrs->Display();
+  }
+
   // A body in the cube's place (mitcad#5825): opaque, lit as the faces; both
   // sides drawn, so that a surface body shows from behind too.
   static occ::handle<Graphic3d_AspectFillArea3d> bodyAspect(const Quantity_Color& color) {
@@ -815,6 +867,11 @@ private:
   CubeBodyColors m_bodyColors;                  // its appearances' (mitcad#6379)
   std::vector<CubeBodyColorGroup> m_bodyGroups; // its triangles by them
   occ::handle<Graphic3d_AspectFillArea3d> m_bodyAspect; // of a body without an appearance
+  // The part lit last, its look and its triangles as drawn (mitcad#6567).
+  V3d_TypeOfOrientation m_hoverPart = V3d_Xpos;
+  occ::handle<Graphic3d_AspectFillArea3d> m_hoverAspect;
+  Graphic3d_ZLayerId m_hoverLayer = Graphic3d_ZLayerId_Default;
+  occ::handle<Graphic3d_ArrayOfTriangles> m_hoverTriangles;
 };
 
 } // namespace
@@ -934,6 +991,11 @@ int viewCubeBodyColorCount(const AIS_ViewCube& cube) {
 bool viewCubeShowsBody(const AIS_ViewCube& cube) {
   const auto* glass = dynamic_cast<const GlassViewCube*>(&cube);
   return glass != nullptr && glass->showsBody();
+}
+
+std::optional<ViewCubeHover> viewCubeHover(const AIS_ViewCube& cube) {
+  const auto* glass = dynamic_cast<const GlassViewCube*>(&cube);
+  return glass != nullptr ? glass->hover() : std::nullopt;
 }
 
 std::array<gp_XYZ, 3> viewCubeAxisLetters(const AIS_ViewCube& cube) {

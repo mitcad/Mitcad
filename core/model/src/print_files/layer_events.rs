@@ -29,6 +29,10 @@
 //!   scripts of the machine's settings): each event is a warning that names
 //!   its layer, to add there in Cura.
 //!
+//! A Bambu-family event's `color` is its filament's as its slot has it,
+//! with the alpha of one kept with it (`#RRGGBBAA`, mitcad#6675);
+//! PrusaSlicer's is `#RRGGBB`.
+//!
 //! Every event's height is the top of the first layer printed after it,
 //! which PrusaSlicer (`ToolOrdering::assign_custom_gcodes`: the lowest
 //! layer whose `print_z` is at or above it) and the Bambu family (the
@@ -105,17 +109,15 @@ pub struct WrittenEvent {
     pub material: Option<String>,
 }
 
-/// A filament's colour as the slicers write it, `#RRGGBB`; white when it
-/// has none.
+/// A filament's colour as its slot has it, `#RRGGBB` or `#RRGGBBAA`
+/// (mitcad#6675); white when it has none.
 fn colour_of(settings: &EffectivePrint) -> String {
-    let rgb = settings
+    settings
         .filament
         .get("filament_colour")
         .and_then(|(v, _)| v.as_str())
-        .and_then(super::hex_rgb)
-        .unwrap_or([1.0; 3]);
-    let [r, g, b] = rgb.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
-    format!("#{r:02X}{g:02X}{b:02X}")
+        .and_then(crate::print_keys::color)
+        .unwrap_or_else(|| "#FFFFFF".to_owned())
 }
 
 /// A filament's name for people: its material's, with its colour.
@@ -263,7 +265,7 @@ fn write_prusa(shared: &Shared<'_>, changes: &ChangeExport, out: &mut ExportOutp
                     let _ = writeln!(
                         lines,
                         "<code print_z=\"{z}\" type=\"0\" extruder=\"{extruder}\" color=\"{}\" extra=\"\"/>",
-                        colour_of(target)
+                        super::prusa::rgb_colour(colour_of(target))
                     );
                     out.layer_events.push(written(plate, event, Some(target)));
                 }

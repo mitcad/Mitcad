@@ -22,6 +22,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -312,6 +313,9 @@ void OptimizeDesignDialog::scheduleLogPlaces() {
 }
 
 void OptimizeDesignDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

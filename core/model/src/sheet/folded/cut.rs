@@ -1002,7 +1002,11 @@ pub(crate) fn cut<K: Kernel>(
 ) -> Result<FeatureOutput<K::Shape>, String> {
     // A Lofted Flange's sheet (mitcad#2575): cut through a flat facet; a
     // Contour Roll's (mitcad#5356) through a flat region.
-    if super::lofted::is_lofted(ctx, d.body) || super::roll::is_rolled(ctx, d.body) {
+    // One with a Swept Flange (mitcad#6670) through a flat part of it.
+    if super::lofted::is_lofted(ctx, d.body)
+        || super::roll::is_rolled(ctx, d.body)
+        || super::swept::is_swept(ctx, d.body)
+    {
         return super::lofted::sheet_cut(d, ctx);
     }
     let (state, rules) = read(ctx, d.body)?;
@@ -1192,8 +1196,9 @@ pub(crate) fn straight_cut_on<K: Kernel>(
     use crate::features::sheet_cut::SheetCutExtent;
     // A Lofted Flange's sheet (mitcad#2575) follows the cut as it follows
     // an ordinary feature's, or refuses it in words: it keeps no overlay.
-    // So does a Contour Roll's (mitcad#5356).
-    let rolled = super::roll::is_rolled(ctx, body);
+    // So does a Contour Roll's (mitcad#5356), and one with a Swept Flange
+    // (mitcad#6670).
+    let rolled = super::roll::is_rolled(ctx, body) || super::swept::is_swept(ctx, body);
     let lofted = rolled || super::lofted::is_lofted(ctx, body);
     let (mut state, rules) = if rolled {
         super::read_rolled(ctx, body)?

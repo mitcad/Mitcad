@@ -4155,6 +4155,21 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                             detail["_profile_listed_not_taken"] = json!(t.kind);
                         }
                     }
+                    // A cut's own walls on the stored bodies: points in the
+                    // space it emptied, beside each (mm), whose sketch
+                    // regions are the cut's (`faces::wall_points`). Also
+                    // where it takes the regions it lists: they tell the
+                    // cuts before it where it reached (mitcad#6490: a bar
+                    // whose earlier cut left a piece of its end standing, as
+                    // a later cut without walls may have emptied it).
+                    if !walls.is_empty() {
+                        detail["_cut_wall_points"] = json!(
+                            walls
+                                .iter()
+                                .map(|p| p.map(|v| v * 1000.0))
+                                .collect::<Vec<_>>()
+                        );
+                    }
                     if contours_besides > 0 {
                         detail["_profile_listed_contours_besides"] = json!(contours_besides);
                     }
@@ -4186,18 +4201,6 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
                         // they are no exact selection the replay keeps
                         // those the stored bodies fill, or a cut emptied.
                         detail["_profile_by_stored_bodies"] = json!(true);
-                        // A cut's own walls on the stored bodies: points in
-                        // the space it emptied, beside each (mm), whose
-                        // sketch regions are the cut's
-                        // (`faces::wall_points`).
-                        if !walls.is_empty() {
-                            detail["_cut_wall_points"] = json!(
-                                walls
-                                    .iter()
-                                    .map(|p| p.map(|v| v * 1000.0))
-                                    .collect::<Vec<_>>()
-                            );
-                        }
                         // An addition keeps the loop's two or more regions
                         // but where its curves tell (a region a later cut
                         // takes through shows no material in the stored

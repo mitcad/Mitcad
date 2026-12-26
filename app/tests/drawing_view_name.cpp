@@ -20,7 +20,7 @@ int failures = 0;
 
 void check(const QString& text, const char* expected, int line) {
   if (text != QString::fromUtf8(expected)) {
-    std::fprintf(stderr, "drawing_view_name.cpp:%d: \"%s\", expected \"%s\"\n", line, qPrintable(text), expected);
+    std::fprintf(stderr, "drawing_view_name.cpp:%d: check failed: \"%s\", expected \"%s\"\n", line, qPrintable(text), expected);
     ++failures;
   }
 }

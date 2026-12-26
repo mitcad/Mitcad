@@ -7,6 +7,9 @@
 # check-all sources: tools/ui-scripts/interference-display.json tools/ui-scripts/interference-display.mitcad-ui
 # check-all sources: tools/ui-scripts/interference-display-restart.mitcad-ui app/OcctViewer.cpp
 # check-all sources: app/framework/ResultRows.cpp app/framework/CommandPanel.cpp app/MainWindowVisibility.cpp
+# check-all sources: tools/ui-scripts/interference-threads.json tools/ui-scripts/interference-threads.mitcad-ui
+# check-all sources: core/model-api/src/thread_joints.rs core/model/src/thread_mates.rs core/model/src/document/cosmetic_threads.rs
+# check-all sources: core/model/src/document/thread_ends.rs core/model/src/document/threads.rs
 # Interference's display and rows (mitcad#5423), interference-display.mitcad-ui
 # and interference-display-restart.mitcad-ui on five blocks made of
 # tools/ui-scripts/interference-display.json: the overlap wholly inside a
@@ -15,6 +18,10 @@
 # rows sorted by volume, Isolate and Unisolate outside the check's undo
 # range (one undo step each, the check none), and the
 # Floating Command card dragged wider and kept at the next start.
+# Mating cosmetic threads (mitcad#6575), interference-threads.mitcad-ui on
+# the plate and rods of tools/ui-scripts/interference-threads.json, Docked
+# and Floating: the mismatch listed, the threaded joint counted and listed,
+# Recognize Threads off, and both checks as saved.
 # Interference checks kept in the Analysis folder (mitcad#2664) through the
 # real UI, the shared input scripts
 # tools/ui-scripts/interference-check.mitcad-ui and
@@ -51,6 +58,10 @@ file=$work/interference-check.mitcad
 display=$work/interference-display.mitcad
 "$cli" run "$here/ui-scripts/interference-display.json" --save "$display" > "$work/cli-display.log" 2>&1 ||
   { cat "$work/cli-display.log"; echo "FAIL: mitcad-cli: the five blocks"; exit 1; }
+for layout in docked floating; do
+  "$cli" run "$here/ui-scripts/interference-threads.json" --save "$work/interference-threads-$layout.mitcad" \
+    > "$work/cli-threads.log" 2>&1 || { cat "$work/cli-threads.log"; echo "FAIL: mitcad-cli: the threaded rods"; exit 1; }
+done
 export MITCAD_TEST_WORK=$work
 ui_start_display
 
@@ -111,5 +122,15 @@ run_phase interference-display-restart "$display" --chrome=floating
 grep -qE '^Command card width [0-9]+ [(]remembered, at least [0-9]+[)]$' "$UI_LOG" ||
   ui_fail "the card's width was not read back at the start"
 echo "ok   the card's width read back at the start"
+
+for layout in docked floating; do
+  threads=$work/interference-threads-$layout.mitcad
+  run_phase interference-threads "$threads" --chrome=$layout
+  ui_expect_log 'Kept Interference as Interference2' "the threads recognised, $layout"
+  kept=$(jq -c '[.analyses[] | [.name, .threads]]' "$threads") || ui_fail "cannot read $threads"
+  [ "$kept" = '[["Interference1",false],["Interference2",null]]' ] || ui_fail "the saved checks, $layout: $kept"
+  [ -s "$work/interference-threads-shown.png" ] || ui_fail "no picture interference-threads-shown.png"
+  echo "ok   Recognize Threads is in the saved file, $layout"
+done
 [ -n "$shot" ] && cp "$work/interference-check-gone.png" "$shot"
 ui_finish 'UI interference check test'

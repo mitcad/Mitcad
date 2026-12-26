@@ -494,8 +494,13 @@ pub enum Constraint {
     HandleParallel(Handle, HandleDir),
     /// The handle at right angles to a line or another handle.
     HandlePerpendicular(Handle, HandleDir),
-    /// Two handles of the same length (fit point to tip).
-    HandleEqual(Handle, Handle),
+    /// A handle as long (fit point to tip) as a line or another handle
+    /// (a line since mitcad#6707).
+    HandleEqual(Handle, HandleDir),
+    /// The point at the handle's tip (mitcad#6707): two equations, for a
+    /// point that stands in for the tip in constraints on points, and with
+    /// the fit point in a line that stands in for the handle.
+    HandleTip(Handle, PointId),
     /// The length of a handle from its fit point to its tip.
     HandleLength {
         handle: Handle,
@@ -742,8 +747,10 @@ pub enum SolveStatus {
     /// The geometry of the affected parts is left where it was.
     Conflicting,
     /// No solution was found from the current geometry, although no
-    /// contradiction was detected (for example, a distance larger than the
-    /// geometry allows). The affected parts are left where they were.
+    /// contradiction was detected where the iterations ended. (A distance
+    /// larger than the geometry allows is usually told as `Conflicting`:
+    /// the constraints depend on each other where the solve ends.) The
+    /// affected parts are left where they were.
     NotConverged,
 }
 

@@ -43,12 +43,13 @@
 
 #include "port_test.hpp"
 
+using test::kPi;
+
 namespace {
 
 // What mitred roundings of radius r take along the top edges of a box whose
 // top is a x b.
 double rounded_away(double a, double b, double r) {
-  const double kPi = std::acos(-1.0);
   const double centroid = r * (10.0 - 3.0 * kPi) / (12.0 - 3.0 * kPi);
   return r * r * (1.0 - 0.25 * kPi) * (2.0 * (a + b) - 8.0 * centroid);
 }
@@ -78,7 +79,6 @@ TopoDS_Shape notched_block(double back, TopoDS_Shape& top) {
 }
 
 void check_wall(double back) {
-  const double kPi = std::acos(-1.0);
   TopoDS_Shape top;
   const TopoDS_Shape body = notched_block(back, top);
   CHECK(port::valid(body));

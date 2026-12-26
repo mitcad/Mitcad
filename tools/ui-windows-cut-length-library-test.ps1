@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/library app/files app/commands/DerivedPartCommands.cpp app/build/BuildCatalog.cpp tools/cli
+# check-all sources: app/commands/MountCommands.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: tools/libraries/make-profile-library.py tools/ui-scripts/cut-length-groups.json
 # check-all sources: tools/ui-scripts/cut-length-profile.json tools/ui-scripts/cut-length-rail.json
 # Input-driven Windows UI test of the components cut to length from the
@@ -9,6 +10,10 @@
 # and a rail made by tools/libraries/make-profile-library.py from supplier
 # files made here (tools/ui-scripts/cut-length-*.json written as STEP),
 # fetched from a local git repository; skipped where git is not installed:
+# The lengths are on Place Component's card, where Insert leads
+# (mitcad#6923); its lists cannot open in session 0, so the wheel chooses.
+# Not a typed digit: a character posted without its key passes the guard
+# that keeps the 3D view's keys 1 to 7 from a list, and turns the view.
 #   1. Insert from Library on the profile: its length L an option from
 #      50 mm to 3000 mm at its design's 100 mm, its stock lengths above it;
 #      L 750 mm typed and inserted with it: 261.345576 mm2 times 750 mm.
@@ -97,28 +102,39 @@ Write-Host 'ok   the library of the profile, the rail and the board'
 
 Ui-StartApp 'cut-length-library' @('--open', $scene)
 
-Write-Host "--- 1. Insert from Library: the profile's length an option"
+# Insert, then Place Component's card with the options (mitcad#6923: Insert
+# from Library has none), its fields' places logged.
+function Open-Card([string]$Component) {
+  Ui-Mark
+  Ui-Step 'Insert (Alt+I)'               { Ui-Key 'alt+i' }
+  Ui-FocusMain
+  Ui-ExpectNew 'Command Place Component started' 'Place Component opens'
+  Ui-ExpectNew "Placing options of ${Component}: " "with the component's options"
+  Ui-ExpectNew 'Placing options Stock length at ' 'the stock lengths, their place logged'
+}
+
+Write-Host "--- 1. Insert from Library, Place Component: the profile's length an option"
 Ui-Mark
 Ui-Step 'Insert from Library (F12)'       { Ui-Key 'F12' }
 Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'search the profile'             { Ui-Type 'Profile 20x20 cut test' }
 Ui-ExpectNew "Library search 'Profile 20x20 cut test': 1 components" 'the search finds it'
 Ui-ExpectNew 'Library browser selected mitcad-parts/p20x20-cut-test: version v1.0.0 (' 'the profile selected'
-Ui-ExpectNew 'Library browser options of mitcad-parts/p20x20-cut-test: L = 100' "L starts at the design's length"
+Open-Card 'mitcad-parts/p20x20-cut-test'
+Ui-ExpectNew 'Placing options of mitcad-parts/p20x20-cut-test: L = 100' "L starts at the design's length"
 Ui-ExpectNew '(row 100 mm)' 'its default row'
-Ui-ExpectNew 'Library option L allowed 50 mm ' "L from the profile's shortest"
+Ui-ExpectNew 'Placing options option L allowed 50 mm ' "L from the profile's shortest"
 Ui-ExpectNew ' 3000 mm' 'to its longest'
-Ui-ExpectNew ', Stock length ' 'the stock lengths above L'
+Ui-ExpectNew 'Placing options L at ' 'L below its stock lengths'
 Ui-Mark
-Ui-Step 'L 750 (Alt+V, Tab, Tab, type, Tab)' {
-  Ui-Key 'alt+v'; Ui-Key 'Tab'; Ui-Key 'Tab'; Ui-Key 'ctrl+a'; Ui-Type '750'; Ui-Key 'Tab'
+Ui-Step 'L 750 (click, type, Tab)' {
+  Ui-ClickLogged 'Placing options L'; Ui-Key 'ctrl+a'; Ui-Type '750'; Ui-Key 'Tab'
 }
-Ui-ExpectNew 'Library option L chosen: 750 mm' '750 mm chosen'
-Ui-ExpectNew 'Library options: L = 750' 'L 750 mm'
+Ui-ExpectNew 'Placing options option L chosen: 750 mm' '750 mm chosen'
+Ui-ExpectNew 'Placing options options: L = 750' 'L 750 mm'
 Ui-ExpectNew '(no row)' 'a length of no stock row'
 Ui-Mark
-Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
-Ui-FocusMain
+Ui-Step 'Place (click)'                  { Ui-ClickLogged 'Panel Place Component OK' }
 Ui-ExpectNew 'Inserted component ' 'the profile inserted'
 Ui-ExpectNew 'with options L = 750 mm' 'with the length typed'
 Ui-ExpectVolume 'New body [^(]* \([^)]*\): volume ([0-9.]+) mm3' 196009.182298 'the profile 750 mm long'
@@ -142,16 +158,17 @@ Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'search the rail'                { Ui-Type 'Rail cut test' }
 Ui-ExpectNew "Library search 'Rail cut test': 1 components" 'the search finds the rail'
 Ui-ExpectNew 'Library browser selected mitcad-parts/rail-cut-test: version v1.0.0 (' 'the rail selected'
-Ui-ExpectNew 'Library browser options of mitcad-parts/rail-cut-test: L = 300' 'the rail at its first stock row'
+Open-Card 'mitcad-parts/rail-cut-test'
+Ui-ExpectNew 'Placing options of mitcad-parts/rail-cut-test: L = 300' 'the rail at its first stock row'
 Ui-Mark
-Ui-Step 'Stock length 600 (Alt+V, Tab, 6)' { Ui-Key 'alt+v'; Ui-Key 'Tab'; Ui-Type '6' }
-Ui-ExpectNew 'Library stock length 600: 600 mm' 'the stock length 600 mm chosen'
-Ui-ExpectNew 'Library options: L = 600' 'L set to 600 mm'
+# Custom, 300 mm, 600 mm: the one after 300 mm.
+Ui-Step 'Stock length 600 (the wheel)'   { Ui-WheelLogged 'Placing options Stock length' -1 }
+Ui-ExpectNew 'Placing options stock length 600: 600 mm' 'the stock length 600 mm chosen'
+Ui-ExpectNew 'Placing options options: L = 600' 'L set to 600 mm'
 Ui-ExpectNew '(row 600)' 'the row 600'
-Ui-ExpectNew 'Library browser row 600: designation ' "the row's designation"
+Ui-ExpectNew 'Placing options row 600: designation ' "the row's designation"
 Ui-Mark
-Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
-Ui-FocusMain
+Ui-Step 'Place (click)'                  { Ui-ClickLogged 'Panel Place Component OK' }
 Ui-ExpectNew 'Inserted component ' 'the rail inserted'
 Ui-ExpectNew 'with options L = 600 mm' 'with its stock length'
 Ui-ExpectVolume 'New body [^(]* \([^)]*\): volume ([0-9.]+) mm3' 108000 'the rail 15 x 12 x 600'
@@ -163,18 +180,19 @@ Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'search the board'               { Ui-Type 'Board cut test' }
 Ui-ExpectNew "Library search 'Board cut test': 1 components" 'the search finds the board'
 Ui-ExpectNew 'Library browser selected mitcad-parts/board-cut-test: version v1.0.0 (' 'the board selected'
-Ui-ExpectNew 'Library browser options of mitcad-parts/board-cut-test: Thickness = 22, Width = 100, L = 3000' "its sizes by its default row, L at the design's length"
+Open-Card 'mitcad-parts/board-cut-test'
+Ui-ExpectNew 'Placing options of mitcad-parts/board-cut-test: Thickness = 22, Width = 100, L = 3000' "its sizes by its default row, L at the design's length"
 Ui-ExpectNew '(row 22x100)' 'the row 22x100'
-Ui-ExpectNew 'Library option Width allowed 100, 150 (Only these rows)' 'Width by the rows of 22'
-Ui-ExpectNew 'Library option L allowed 100 mm ' "L from the board's shortest"
+Ui-ExpectNew 'Placing options option Width allowed 100, 150 (Only these rows)' 'Width by the rows of 22'
+Ui-ExpectNew 'Placing options option L allowed 100 mm ' "L from the board's shortest"
 Ui-Mark
-Ui-Step 'Stock length 3300 (Alt+V, Tab, 33)' { Ui-Key 'alt+v'; Ui-Key 'Tab'; Ui-Type '33' }
-Ui-ExpectNew 'Library stock length 3300: 3300 mm' 'the stock length 3300 mm chosen'
-Ui-ExpectNew 'Library options: Thickness = 22, Width = 100, L = 3300' 'L set to 3300 mm, the size kept'
+# Custom, 2700 mm, 3000 mm, 3300 mm: the one after 3000 mm.
+Ui-Step 'Stock length 3300 (the wheel)'  { Ui-WheelLogged 'Placing options Stock length' -1 }
+Ui-ExpectNew 'Placing options stock length 3300: 3300 mm' 'the stock length 3300 mm chosen'
+Ui-ExpectNew 'Placing options options: Thickness = 22, Width = 100, L = 3300' 'L set to 3300 mm, the size kept'
 Ui-ExpectNew '(row 22x100)' 'still the row 22x100'
 Ui-Mark
-Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
-Ui-FocusMain
+Ui-Step 'Place (click)'                  { Ui-ClickLogged 'Panel Place Component OK' }
 Ui-ExpectNew 'Inserted component ' 'the board inserted'
 Ui-ExpectNew 'with options L = 3300 mm (row 22x100)' 'in its row with its length alone'
 Ui-ExpectVolume 'New body [^(]* \([^)]*\): volume ([0-9.]+) mm3' 7260000 'the board 22 x 100 x 3300'

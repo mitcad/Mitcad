@@ -399,9 +399,8 @@ void panelTests(ChromeStyle style, bool rows, const char* name) {
     doubleClick(tree, extrude1.sketches.first().center());
     // Where its button was is the row's blank: a double-click there is the
     // feature row's own (Edit Feature), not a sketch's.
-    for (const BrowserNode& node : std::as_const(opened)) {
-      CHECK(node.type != BrowserNode::Type::Sketch);
-    }
+    CHECK(opened.size() == 1 && opened.first().type == BrowserNode::Type::Feature &&
+          opened.first().uid == QStringLiteral("F2"));
 
     // Without Show used sketches under their features there are no feature
     // rows with sketches under them: no buttons.

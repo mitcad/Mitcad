@@ -18,8 +18,8 @@
 //!
 //! The library components its designs use go with it (`library_uses`,
 //! mitcad#6093), read from the design files named in `designs`: those of
-//! this service's Community library. MitCad Cloud's page then names the
-//! parts of Pro and Enterprise libraries, which keep their own licence.
+//! this service's Community library. MitCad Cloud counts the uses with it;
+//! the parts ask nothing of the published designs (mitcad#6936).
 
 use std::path::Path;
 

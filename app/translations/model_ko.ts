@@ -2136,6 +2136,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>브랜치 %1개를 업데이트했습니다</translation>
     </message>
     <message>
+        <source>%1 breaks at a plastic strain, so it must yield first</source>
+        <translation>%1은(는) 소성 변형률에서 파단되므로 먼저 항복해야 합니다</translation>
+    </message>
+    <message>
         <source>%1 brings in the file&apos;s surface bodies as they are stored</source>
         <translation>%1은(는) 파일에 저장된 표면 바디를 가져옵니다</translation>
     </message>
@@ -2330,6 +2334,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1 cannot be replaced by a link while %2 is placed in it more than once</source>
         <translation>%1을(를) 링크로 대체할 수 없습니다. 그 안에 %2이(가) 여러 번 배치되어 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 cannot be replaced by a link while %2 mates with %3 in it: a linked component keeps no keyways to mate with; give %4 its own size and angle first</source>
+        <translation>%2이(가) 해당 구성요소의 %3과(와) 맞물려 있어 %1을(를) 링크로 바꿀 수 없습니다. 연결된 구성요소는 맞물릴 키홈을 유지하지 않습니다. 먼저 %4에 자체 크기와 각도를 지정하세요</translation>
     </message>
     <message>
         <source>%1 cannot be replaced in all its places while %2 use its geometry; edit them to use other geometry first</source>
@@ -3800,8 +3808,16 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>%1에 절단할 부품이 없습니다</translation>
     </message>
     <message>
+        <source>%1 has no permanent displacement: it is not a drop study</source>
+        <translation>%1에 영구 변위가 없습니다. 낙하 해석이 아닙니다</translation>
+    </message>
+    <message>
         <source>%1 has no planar face to lie on</source>
         <translation>%1에 놓을 평평한 면이 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no plastic strain: it is not a nonlinear or drop study with a plastic body</source>
+        <translation>%1에 소성 변형률이 없습니다. 소성 바디가 있는 비선형 해석이나 낙하 해석이 아닙니다</translation>
     </message>
     <message>
         <source>%1 has no point</source>
@@ -4014,6 +4030,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1 has no thickness to hang with</source>
         <translation>%1에 늘어뜨리는 데 필요한 두께가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no times to choose: it is neither a thermal study over time nor a drop study</source>
+        <translation>%1에는 선택할 시점이 없습니다. 시간에 따른 열 해석도 낙하 해석도 아닙니다</translation>
     </message>
     <message>
         <source>%1 has no tool</source>
@@ -4698,10 +4718,6 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1 is a text parameter; parameter_range tries numbers</source>
         <translation>%1은(는) 텍스트 매개변수입니다. parameter_range에는 숫자를 지정해야 합니다</translation>
-    </message>
-    <message>
-        <source>%1 is a unit, function or constant and cannot name a parameter</source>
-        <translation>%1은(는) 단위, 함수 또는 상수이므로 매개변수 이름으로 사용할 수 없습니다</translation>
     </message>
     <message>
         <source>%1 is a unit, function or constant and cannot name a table</source>
@@ -6178,10 +6194,6 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1 is not a valid column name: use letters, digits and &apos;_&apos;, starting with a letter</source>
         <translation>%1은(는) 유효한 열 이름이 아닙니다. 문자로 시작하고 문자, 숫자 및 &apos;_&apos;만 사용하세요</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid parameter name: use letters, digits and &apos;_&apos;, starting with a letter</source>
-        <translation>%1은(는) 유효한 매개변수 이름이 아닙니다. 문자로 시작하고 문자, 숫자, &apos;_&apos;만 사용하세요</translation>
     </message>
     <message>
         <source>%1 is not a valid table name: use letters, digits and &apos;_&apos;, starting with a letter</source>
@@ -7720,6 +7732,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>%1에 설계를 열었을 때 뷰에 표시된 내용(%2)을 보관합니다. 이후 구성요소를 숨기거나 표시하거나 추가해도 뷰가 변경되지 않습니다</translation>
     </message>
     <message>
+        <source>%1 occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>인스턴스 %1개의 번호가 같은 구성요소의 앞선 인스턴스와 같아서 다음 빈 번호를 부여했습니다</translation>
+    </message>
+    <message>
         <source>%1 occurrences placed where the file saved them: their moves typed as expressions are not kept</source>
         <translation>인스턴스 %1개를 파일에 저장된 위치에 배치했습니다. 이동을 입력한 표현식은 유지되지 않습니다</translation>
     </message>
@@ -8450,6 +8466,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1 takes the body names of %2</source>
         <translation>%1이(가) %2의 바디 이름을 사용합니다</translation>
+    </message>
+    <message>
+        <source>%1 takes the design policy of %2</source>
+        <translation>%1은(는) %2의 설계 정책을 따릅니다</translation>
     </message>
     <message>
         <source>%1 takes the edits made in place</source>
@@ -9874,10 +9894,6 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1: %2 lists the choice %3 twice</source>
         <translation>%1: %2에 선택 항목 %3이(가) 두 번 나열되어 있습니다</translation>
-    </message>
-    <message>
-        <source>%1: %2 lost its parameter</source>
-        <translation>%1: %2의 매개변수가 없어졌습니다</translation>
     </message>
     <message>
         <source>%1: %2 names no body drawn</source>
@@ -12138,6 +12154,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>%1: run on its own from uncut stock, a rapid move takes the cutter into the stock.</source>
         <translation>%1: 절삭하지 않은 소재에서 단독으로 실행하면 급속 이동에서 커터가 소재 안으로 들어갑니다.</translation>
+    </message>
+    <message>
+        <source>%1: several files in the folders searched have this name; the one whose folders are most like the saved path was taken</source>
+        <translation>%1: 검색한 폴더에 이 이름의 파일이 여러 개 있습니다. 저장된 경로와 폴더가 가장 비슷한 파일을 사용했습니다</translation>
     </message>
     <message>
         <source>%1: sketches are exported to .iges or .dxf files</source>
@@ -17290,10 +17310,6 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>댓글 %1 삭제</translation>
     </message>
     <message>
-        <source>Delete Construction Set %1</source>
-        <translation>보조 형상 집합 %1 삭제</translation>
-    </message>
-    <message>
         <source>Delete Edge Loop</source>
         <translation>모서리 루프 삭제</translation>
     </message>
@@ -21030,10 +21046,6 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>%2 대신 %1 배치</translation>
     </message>
     <message>
-        <source>Place along sketch lines</source>
-        <translation>스케치 선을 따라 배치</translation>
-    </message>
-    <message>
         <source>Place connectors by the current rule</source>
         <translation>현재 규칙으로 연결 부품 배치</translation>
     </message>
@@ -23842,10 +23854,6 @@ The license&apos;s text: %2
         <translation>이 포스트에는 미스트 절삭유 분사 명령이 없습니다.</translation>
     </message>
     <message>
-        <source>Use it in your designs, also in paid work, and share the designs that contain it; do not pass on the library or its components on their own.</source>
-        <translation>유료 작업을 포함해 설계에 사용하고, 이를 포함한 설계를 공유할 수 있습니다. 라이브러리나 그 구성요소만 따로 배포하지 마세요.</translation>
-    </message>
-    <message>
         <source>Wood Joint Dado</source>
         <translation>목재 이음 가로 홈</translation>
     </message>
@@ -24812,6 +24820,26 @@ The license&apos;s text: %2
         <translation>판재 절단의 두 면이 한 평면에 놓여 있습니다. 한쪽 면으로 두 면이 모두 절단됩니다</translation>
     </message>
     <message>
+        <source>the sheet has no lofted flange&apos;s, contour roll&apos;s or swept flange&apos;s chart</source>
+        <translation>판재에 로프트 플랜지, 윤곽 말기 또는 스윕 플랜지의 전개용 좌표계가 없습니다</translation>
+    </message>
+    <message>
+        <source>the sheet has no swept flange</source>
+        <translation>판재에 스윕 플랜지가 없습니다</translation>
+    </message>
+    <message>
+        <source>the sheet was changed while its swept flange lay flat (cut, given a flange or moved): Refold forms a swept flange again only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>스윕 플랜지가 펼쳐진 동안 판재가 변경되었습니다(잘림, 플랜지 추가 또는 이동). 다시 접기는 펼치기가 펼친 상태 그대로만 스윕 플랜지를 다시 성형합니다. 변경은 펼치기 전이나 다시 접기 후에 하세요</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s other bends open with its swept flange, which is formed after them: pick a bend of the swept flange too, or unfold before the swept flange</source>
+        <translation>판재의 다른 절곡은 그 뒤에 성형된 스윕 플랜지와 함께 펼쳐집니다. 스윕 플랜지의 절곡도 선택하거나, 스윕 플랜지보다 먼저 펼치세요</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s rules give no K-factor (their bends develop by a table, an equation or measured allowances): give the swept flange its own K-factors</source>
+        <translation>판재의 규칙에서 K 계수를 얻을 수 없습니다(절곡을 표, 방정식 또는 측정한 허용값으로 전개함). 스윕 플랜지에 K 계수를 따로 지정하세요</translation>
+    </message>
+    <message>
         <source>the side gap must be positive</source>
         <translation>측면 틈새는 양수여야 합니다</translation>
     </message>
@@ -25084,6 +25112,34 @@ The license&apos;s text: %2
         <translation>표면의 메시 재생성을 건너뛰었습니다(재생성한 표면이 자기 자신과 교차함). 분할과 뒤집기만으로 표면의 크기를 맞췄습니다</translation>
     </message>
     <message>
+        <source>the swept flange as it was before the Unfold is not there any more</source>
+        <translation>펼치기 이전 상태의 스윕 플랜지가 더 이상 없습니다</translation>
+    </message>
+    <message>
+        <source>the swept flange as the Unfold laid it flat is not there any more</source>
+        <translation>펼치기가 펼친 상태의 스윕 플랜지가 더 이상 없습니다</translation>
+    </message>
+    <message>
+        <source>the swept flange could not be joined to the sheet: %1</source>
+        <translation>스윕 플랜지를 판재에 결합할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>the swept flange does not meet the sheet along its edge path</source>
+        <translation>스윕 플랜지가 모서리 경로를 따라 판재와 맞닿지 않습니다</translation>
+    </message>
+    <message>
+        <source>the swept flange runs into the sheet it is formed from: turn its profile the other way, or make it smaller</source>
+        <translation>스윕 플랜지가 자신이 시작된 판재와 부딪칩니다. 프로파일을 반대쪽으로 돌리거나 더 작게 만드세요</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s bends need positive bend radii</source>
+        <translation>스윕 플랜지의 절곡에는 양수인 절곡 반경이 필요합니다</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s body could not be built: %1</source>
+        <translation>스윕 플랜지의 바디를 만들 수 없습니다: %1</translation>
+    </message>
+    <message>
         <source>the symmetry plane across %1 does not cut the design space</source>
         <translation>%1 방향의 대칭 평면이 설계 공간을 가로지르지 않습니다</translation>
     </message>
@@ -25210,6 +25266,14 @@ The license&apos;s text: %2
     <message>
         <source>the transparency of %1 left out: a %2 file of %3 has none</source>
         <translation>%1의 투명도 제외됨: %3 버전의 %2 파일에는 투명도가 없습니다</translation>
+    </message>
+    <message>
+        <source>the transverse K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>가로 방향 K 계수는 0(절곡의 안쪽)에서 1(바깥쪽) 사이여야 합니다</translation>
+    </message>
+    <message>
+        <source>the transverse bend radius must be positive</source>
+        <translation>가로 방향 절곡 반경은 양수여야 합니다</translation>
     </message>
     <message>
         <source>the upload form %1 is not written: the packs to order are not given for every article</source>
@@ -25344,12 +25408,72 @@ The license&apos;s text: %2
         <translation>날개 스트립 사이의 상호 영향이 스트립과 맞지 않습니다</translation>
     </message>
     <message>
+        <source>the wing&apos;s dihedral must be less than 90 degrees either way</source>
+        <translation>날개의 상반각은 양쪽 방향 모두 90도 미만이어야 합니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root chord must be greater than zero</source>
+        <translation>날개의 뿌리 시위는 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root incidence must be less than 90 degrees either way: beyond that the section is the wrong way round</source>
+        <translation>날개 뿌리의 붙임각은 양쪽 방향 모두 90도 미만이어야 합니다. 이를 넘으면 단면의 앞뒤가 뒤집힙니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s section has no outline</source>
+        <translation>날개의 단면에 윤곽선이 없습니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s sections could not be made</source>
+        <translation>날개의 단면을 만들 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>날개의 솔리드가 단면과 일치하지 않습니다. 비틀림, 시위 또는 익형을 변경하세요</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s span is zero or too short to model: a negative span runs to the other side</source>
+        <translation>날개의 스팬이 0이거나 모델링하기에 너무 짧습니다. 스팬이 음수이면 반대쪽으로 뻗습니다</translation>
+    </message>
+    <message>
         <source>the wing&apos;s strips cannot be flown: check its shape</source>
         <translation>날개의 스트립으로 비행할 수 없습니다. 날개의 형상을 확인하세요</translation>
     </message>
     <message>
+        <source>the wing&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>날개의 후퇴각은 양쪽 방향 모두 90도 미만이어야 합니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip chord must be greater than zero</source>
+        <translation>날개의 끝 시위는 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip is twisted too far against its root for so short a panel: use less twist or a longer span</source>
+        <translation>패널이 짧은 데 비해 날개 끝이 뿌리에 대해 너무 많이 비틀렸습니다. 비틀림을 줄이거나 스팬을 늘리세요</translation>
+    </message>
+    <message>
         <source>the wings lift at no angle: check the direction of flight</source>
         <translation>어떤 각도에서도 날개에 양력이 생기지 않습니다. 비행 방향을 확인하세요</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is bent</source>
+        <translation>%1이(가) 추가한 목재가 굽힌 후의 판재와 겹칩니다</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is flat</source>
+        <translation>%1이(가) 추가한 목재가 편 후의 판재와 겹칩니다</translation>
+    </message>
+    <message>
+        <source>the wood of %1</source>
+        <translation>%1의 목재</translation>
+    </message>
+    <message>
+        <source>the wood two parts of the board have in common cannot be told apart</source>
+        <translation>판재의 두 부분에 공통으로 속하는 목재를 구별할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the wood under %1&apos;s kerfs cannot be turned: %2</source>
+        <translation>%1의 절단 홈 아래 목재를 회전할 수 없습니다: %2</translation>
     </message>
     <message>
         <source>the worst element&apos;s radius ratio is %1, the reference&apos;s %2</source>
@@ -25364,8 +25488,44 @@ The license&apos;s text: %2
         <translation>영역이 차지하는 채움의 비율 합이 전체를 넘습니다</translation>
     </message>
     <message>
+        <source>their axis</source>
+        <translation>이의 축</translation>
+    </message>
+    <message>
+        <source>their diameters or width leave no teeth</source>
+        <translation>이 지름이나 폭으로는 이가 남지 않습니다</translation>
+    </message>
+    <message>
+        <source>their number</source>
+        <translation>잇수</translation>
+    </message>
+    <message>
+        <source>their number is not a whole number of at least three</source>
+        <translation>잇수가 3 이상의 정수가 아닙니다</translation>
+    </message>
+    <message>
+        <source>their root diameter</source>
+        <translation>이뿌리원 지름</translation>
+    </message>
+    <message>
+        <source>their tip diameter</source>
+        <translation>이끝원 지름</translation>
+    </message>
+    <message>
+        <source>their width</source>
+        <translation>이의 폭</translation>
+    </message>
+    <message>
         <source>there are no bodies to hold in the box</source>
         <translation>상자에 담을 바디가 없습니다</translation>
+    </message>
+    <message>
+        <source>there is no body to solve</source>
+        <translation>해석할 바디가 없습니다</translation>
+    </message>
+    <message>
+        <source>there is no box of cells</source>
+        <translation>셀 상자가 없습니다</translation>
     </message>
     <message>
         <source>there is no display state %1</source>
@@ -25374,6 +25534,10 @@ The license&apos;s text: %2
     <message>
         <source>there is no load case %1</source>
         <translation>하중 케이스 %1이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>there is no nozzle assignment</source>
+        <translation>노즐 할당이 없습니다</translation>
     </message>
     <message>
         <source>there is no simulation study %1</source>
@@ -25402,6 +25566,10 @@ The license&apos;s text: %2
     <message>
         <source>there is no thermal study %1 to take the temperatures from</source>
         <translation>온도를 가져올 열 해석 %1이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>there is nothing left of the board</source>
+        <translation>판재가 하나도 남지 않습니다</translation>
     </message>
     <message>
         <source>thermal conductivity not given for %1</source>
@@ -25468,12 +25636,44 @@ The license&apos;s text: %2
         <translation>이 면은 휘어 있지만 원통이나 원뿔처럼 휘어 있지 않아 평평하게 펼 수 없습니다. 바디의 평평한 면, 원통면 또는 원뿔면을 선택하세요</translation>
     </message>
     <message>
+        <source>this flow carries no heat</source>
+        <translation>이 유동은 열을 운반하지 않습니다</translation>
+    </message>
+    <message>
+        <source>three times the RMS</source>
+        <translation>RMS의 3배</translation>
+    </message>
+    <message>
         <source>timeline item %1</source>
         <translation>타임라인 항목 %1</translation>
     </message>
     <message>
+        <source>timeline_entries[%1]: it is before the entry listed before it</source>
+        <translation>timeline_entries[%1]: 앞에 나열된 항목보다 앞에 있습니다</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: occurrence %2 is listed more than once</source>
+        <translation>timeline_entries[%1]: 인스턴스 %2이(가) 두 번 이상 나열되었습니다</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature</source>
+        <translation>timeline_entries[%1]: 피처가 없습니다</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature %2</source>
+        <translation>timeline_entries[%1]: 피처 %2이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no occurrence %2</source>
+        <translation>timeline_entries[%1]: 인스턴스 %2이(가) 없습니다</translation>
+    </message>
+    <message>
         <source>times that do not rise</source>
         <translation>증가하지 않는 시간</translation>
+    </message>
+    <message>
+        <source>tip profile: %1</source>
+        <translation>끝 익형: %1</translation>
     </message>
     <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
@@ -25486,6 +25686,10 @@ The license&apos;s text: %2
     <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>허용오차 %1: 0보다 큰 유한한 숫자</translation>
+    </message>
+    <message>
+        <source>too few turns to give a height: give a rise or a kerf angle instead</source>
+        <translation>감김 수가 너무 적어 높이를 지정할 수 없습니다. 대신 상승 높이나 절단 홈 각도를 지정하세요</translation>
     </message>
     <message>
         <source>top layers</source>
@@ -25514,6 +25718,14 @@ The license&apos;s text: %2
     <message>
         <source>tube outer diameter</source>
         <translation>튜브 바깥지름</translation>
+    </message>
+    <message>
+        <source>turn gap</source>
+        <translation>감김 사이 간격</translation>
+    </message>
+    <message>
+        <source>turns are not offered for End to End: the board&apos;s length gives them</source>
+        <translation>끝과 끝 연결에서는 감김 수를 지정할 수 없습니다. 판재 길이로 결정됩니다</translation>
     </message>
     <message>
         <source>two chains of the contour flange meet: pick the curves of one chain one after another, in the order they run</source>
@@ -25576,8 +25788,8 @@ The license&apos;s text: %2
         <translation>알 수 없는 질량 단위 “%1”입니다(kg 또는 g)</translation>
     </message>
     <message>
-        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
-        <translation>알 수 없는 양 “%1”(displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 또는 bending_moment_2)</translation>
+        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
+        <translation>알 수 없는 양 “%1”(displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 또는 bending_moment_2)</translation>
     </message>
     <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
@@ -25664,6 +25876,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>뷰가 숨기는 항목은 바디 또는 인스턴스입니다</translation>
     </message>
     <message>
+        <source>what hits first</source>
+        <translation>먼저 부딪히는 곳</translation>
+    </message>
+    <message>
+        <source>what hits first is at the bodies&apos; center of mass: %1</source>
+        <translation>먼저 부딪히는 곳이 바디의 질량 중심에 있습니다. %1</translation>
+    </message>
+    <message>
+        <source>what hits the floor first</source>
+        <translation>바닥에 먼저 부딪히는 곳</translation>
+    </message>
+    <message>
         <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
         <translation>선택한 항목에 복사할 바디가 표시되어 있지 않습니다. 복사할 바디를 먼저 표시하세요</translation>
     </message>
@@ -25672,8 +25896,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>시트에 그린 대상은 클릭으로 선택합니다. 뷰 선택이나 접선 쪽 지정은 없습니다</translation>
     </message>
     <message>
+        <source>what it belongs to is not in the file</source>
+        <translation>이 항목이 속한 대상이 파일에 없습니다</translation>
+    </message>
+    <message>
         <source>what it was picked on is not found on its view: %1</source>
         <translation>점을 선택한 대상을 뷰에서 찾을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>what was picked cannot hit first: another part of the bodies is lower when it points down; %1</source>
+        <translation>선택한 곳은 먼저 부딪힐 수 없습니다. 그곳이 아래를 향하면 바디의 다른 부분이 더 낮습니다. %1</translation>
     </message>
     <message>
         <source>where a detail&apos;s circle cuts an edge is picked by the edge alone</source>
@@ -25698,6 +25930,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
         <translation>판재의 벽이 절곡부 없이 만나는 위치에서는 찢기가 성형 절곡부 전체를 차지하게 됩니다. 코너 간격을 줄이세요</translation>
+    </message>
+    <message>
+        <source>whether changes were made after the bodies were stored could not be read: check that they are as last saved</source>
+        <translation>바디를 저장한 뒤 변경이 있었는지 읽을 수 없습니다: 마지막으로 저장한 상태와 같은지 확인하세요</translation>
+    </message>
+    <message>
+        <source>which components are hidden could not be read: all of them are shown</source>
+        <translation>어떤 구성요소가 숨겨져 있는지 읽을 수 없습니다: 모두 표시합니다</translation>
+    </message>
+    <message>
+        <source>which components are suppressed could not be read: all of them came in</source>
+        <translation>어떤 구성요소가 억제되어 있는지 읽을 수 없습니다: 모두 가져왔습니다</translation>
     </message>
     <message>
         <source>which way the aircraft flies cannot be told from its bodies; give the direction forward</source>
@@ -25760,6 +26004,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>인장 강도</translation>
     </message>
     <message>
+        <source>  boxes: %1 of %2 components within their stored boxes
+</source>
+        <translation>  상자: 구성요소 %2개 중 %1개가 저장된 상자 안에 있음
+</translation>
+    </message>
+    <message>
+        <source>  occurrence of %1 at %2 mm, x axis %3, z axis %4%5
+</source>
+        <translation>  %1의 인스턴스: 위치 %2 mm, x축 %3, z축 %4%5
+</translation>
+    </message>
+    <message>
         <source> This design does not match the policy yet, so only changes toward it are accepted.</source>
         <translation> 이 설계는 아직 정책에 맞지 않으므로 정책에 가까워지는 변경만 허용됩니다.</translation>
     </message>
@@ -25800,6 +26056,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>설계 정책의 &quot;enforced&quot;는 true 또는 false여야 합니다</translation>
     </message>
     <message>
+        <source>&quot;profile&quot; is an object with the profile&apos;s type and values</source>
+        <translation>&quot;profile&quot;은 익형의 유형과 값을 담은 객체입니다</translation>
+    </message>
+    <message>
         <source>%1 % in %2 % of the infill</source>
         <translation>채움의 %2 %에서 %1 %</translation>
     </message>
@@ -25828,6 +26088,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1(%2에 접합)</translation>
     </message>
     <message>
+        <source>%1 (the file is of version %2; this import has been tested with version %3)</source>
+        <translation>%1 (파일 버전은 %2이며, 이 가져오기는 버전 %3에서 시험했습니다)</translation>
+    </message>
+    <message>
         <source>%1 (the sketch was edited after the item was made, so no region of the sketch is its profile); %2</source>
         <translation>%1 (항목을 만든 뒤 스케치가 편집되어 스케치의 어느 영역도 그 프로파일이 아닙니다); %2</translation>
     </message>
@@ -25838,6 +26102,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 and %2 hold the same place at different temperatures</source>
         <translation>%1과(와) %2이(가) 같은 곳을 서로 다른 온도로 유지합니다</translation>
+    </message>
+    <message>
+        <source>%1 belongs to airfoil %2: change it with sketch.edit_airfoil</source>
+        <translation>%1은(는) 익형 %2에 속합니다. sketch.edit_airfoil로 변경하세요</translation>
     </message>
     <message>
         <source>%1 by a history%2 of %3 turning points</source>
@@ -26024,10 +26292,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1에 최적화된 형상이 없습니다</translation>
     </message>
     <message>
-        <source>%1 has no plastic strain: it is not a nonlinear study with a plastic body</source>
-        <translation>%1에 소성 변형률이 없습니다. 소성 바디가 있는 비선형 해석이 아닙니다</translation>
-    </message>
-    <message>
         <source>%1 has no printed part</source>
         <translation>%1에 출력한 부품이 없습니다</translation>
     </message>
@@ -26076,10 +26340,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1에 온도가 없습니다. 열 해석이 아니며 열 해석의 온도를 사용하지도 않습니다</translation>
     </message>
     <message>
-        <source>%1 has no times to choose: it is not a thermal study over time</source>
-        <translation>%1에는 선택할 시점이 없습니다. 시간에 따른 열 해석이 아닙니다</translation>
-    </message>
-    <message>
         <source>%1 has nothing to probe: a propeller study does not solve its bodies&apos; inside</source>
         <translation>%1에는 프로브로 읽을 값이 없습니다. 프로펠러 해석은 바디 내부를 계산하지 않습니다</translation>
     </message>
@@ -26114,6 +26374,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 is a circular pattern; it stays a circular pattern</source>
         <translation>%1은(는) 원형 패턴이며, 원형 패턴으로 유지됩니다</translation>
+    </message>
+    <message>
+        <source>%1 is a drop study</source>
+        <translation>%1은(는) 낙하 해석입니다</translation>
     </message>
     <message>
         <source>%1 is a face, not a curve: put a point on it</source>
@@ -26244,6 +26508,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1은(는) 곡선이 아닙니다: 참조 곡선의 새 원본은 곡선이어야 합니다(참조 바꾸기는 종류를 그대로 유지합니다)</translation>
     </message>
     <message>
+        <source>%1 is not a drop study</source>
+        <translation>%1은(는) 낙하 해석이 아닙니다</translation>
+    </message>
+    <message>
         <source>%1 is not a face: an On Face relation&apos;s new source is a face (Replace Reference keeps the kind)</source>
         <translation>%1은(는) 면이 아닙니다: 면 위 관계의 새 원본은 면이어야 합니다(참조 바꾸기는 종류를 그대로 유지합니다)</translation>
     </message>
@@ -26292,10 +26560,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1은(는) 펌프 해석이 아닙니다</translation>
     </message>
     <message>
-        <source>%1 is not a static study</source>
-        <translation>%1은(는) 정적 해석이 아닙니다</translation>
-    </message>
-    <message>
         <source>%1 is not a thermal study</source>
         <translation>%1은(는) 열 해석이 아닙니다</translation>
     </message>
@@ -26342,6 +26606,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 is the name of a built-in preset; choose another name</source>
         <translation>%1은(는) 기본 제공 사전 설정의 이름입니다. 다른 이름을 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 is what %2 finds: %3 itself cannot use it; only features after %4 can</source>
+        <translation>%1은(는) %2이(가) 찾는 대상입니다. %3 자체는 이를 사용할 수 없으며 %4 뒤에 있는 피처만 사용할 수 있습니다</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
@@ -26404,6 +26672,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1이(가) 바디 %3의 %2을(를) 지정합니다. 이 바디는 해석에 %4개 배치되어 있으며 각각에 적용됩니다%5</translation>
     </message>
     <message>
+        <source>%1 names %2, an inner control point of an airfoil</source>
+        <translation>%1은(는) %2을(를) 가리키며, 이는 익형의 내부 제어점입니다</translation>
+    </message>
+    <message>
         <source>%1 names a body that is not in the study</source>
         <translation>%1이(가) 해석에 없는 바디를 지정합니다</translation>
     </message>
@@ -26428,12 +26700,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1에는 유한한 숫자가 필요합니다</translation>
     </message>
     <message>
+        <source>%1 of %2 components&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>구성요소 %2개 중 %1개의 바디가 조립품에 저장된 해당 상자 안에 있지 않습니다</translation>
+    </message>
+    <message>
         <source>%1 of %2 designs do not match it</source>
         <translation>설계 %2개 중 %1개가 여기에 맞지 않습니다</translation>
     </message>
     <message>
+        <source>%1 of %2: its parts lead through %3, which would leave %4</source>
+        <translation>%2의 %1: 해당 부품은 %3을(를) 거치는데, 이 항목이 %4에서 벗어나게 됩니다</translation>
+    </message>
+    <message>
         <source>%1 of the %2 curves its profile names are no longer in its sketch</source>
         <translation>프로파일이 가리키는 곡선 %2개 중 %1개가 더 이상 스케치에 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 of the assembly&apos;s components could not be read: left out</source>
+        <translation>조립품의 구성요소 %1개를 읽을 수 없어 제외했습니다</translation>
     </message>
     <message>
         <source>%1 selects nothing in the mesh</source>
@@ -26490,6 +26774,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 written as the nearest index color: a %2 file of %3 has none</source>
         <translation>%1: 가장 가까운 인덱스 색상으로 기록했습니다. %3 버전의 %2 파일에는 해당 항목이 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 yields and does not take its shape back.</source>
+        <translation>%1은(는) 항복하여 원래 형상으로 돌아오지 않습니다.</translation>
     </message>
     <message>
         <source>%1 zones of the body print with their own infill densities</source>
@@ -26600,12 +26888,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: 바디를 구성요소의 위치에 배치할 수 없습니다: %2</translation>
     </message>
     <message>
+        <source>%1: a body has a law but is not in the study</source>
+        <translation>%1: 바디에 재질 법칙이 있지만 해석에 없는 바디입니다</translation>
+    </message>
+    <message>
         <source>%1: a body has a local mesh size but is not in the study</source>
         <translation>%1: 바디에 국부 메시 크기가 있지만 해석에 없는 바디입니다</translation>
     </message>
     <message>
         <source>%1: a body has a material but is not in the study</source>
         <translation>%1: 바디에 재질이 있지만 해석에 없는 바디입니다</translation>
+    </message>
+    <message>
+        <source>%1: a body has two laws</source>
+        <translation>%1: 한 바디에 재질 법칙이 두 개 있습니다</translation>
     </message>
     <message>
         <source>%1: a body has two materials</source>
@@ -26658,6 +26954,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: a detail has one letter</source>
         <translation>%1: 상세 뷰에는 문자가 하나 있습니다</translation>
+    </message>
+    <message>
+        <source>%1: a drop study keeps 1 to %2 moments</source>
+        <translation>%1: 낙하 해석에 저장하는 시점 수는 1~%2개입니다</translation>
     </message>
     <message>
         <source>%1: a face is on none of the study&apos;s bodies</source>
@@ -26868,12 +27168,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: 바디 %2을(를) 구성요소의 위치에 배치할 수 없습니다: %3</translation>
     </message>
     <message>
+        <source>%1: body %2 has a law but is not in the study</source>
+        <translation>%1: 바디 %2에 재질 법칙이 있지만 해석에 없는 바디입니다</translation>
+    </message>
+    <message>
         <source>%1: body %2 has a local mesh size but is not in the study</source>
         <translation>%1: 바디 %2에 국부 메시 크기가 있지만 해석에 없는 바디입니다</translation>
     </message>
     <message>
         <source>%1: body %2 has a material but is not in the study</source>
         <translation>%1: 바디 %2에 재질이 있지만 해석에 없는 바디입니다</translation>
+    </message>
+    <message>
+        <source>%1: body %2 has two laws</source>
+        <translation>%1: 바디 %2에 재질 법칙이 두 개 있습니다</translation>
     </message>
     <message>
         <source>%1: body %2 has two materials</source>
@@ -27124,6 +27432,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: 메시 수렴에서 메시를 다시 생성하려면 바디 %2의 형상이 필요합니다</translation>
     </message>
     <message>
+        <source>%1: mount frame %2: thread %3</source>
+        <translation>%1: 장착 좌표계 %2: 나사산 %3</translation>
+    </message>
+    <message>
         <source>%1: no body&apos;s material gives a yield strength for the safety factor</source>
         <translation>%1: 안전계수에 필요한 항복 강도가 있는 바디 재질이 없습니다</translation>
     </message>
@@ -27212,6 +27524,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: 바람은 공기 유동 해석에만 사용합니다</translation>
     </message>
     <message>
+        <source>%1: only an assembly links other files</source>
+        <translation>%1: 다른 파일을 연결하는 것은 조립품뿐입니다</translation>
+    </message>
+    <message>
+        <source>%1: only curves, not brought in</source>
+        <translation>%1: 곡선만 있어 가져오지 않음</translation>
+    </message>
+    <message>
         <source>%1: parameter %2 is listed more than once</source>
         <translation>%1: 매개변수 %2이(가) 두 번 이상 나열되어 있습니다</translation>
     </message>
@@ -27252,6 +27572,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: 프로브 %2이(가) 두 번 이상 나열되어 있습니다</translation>
     </message>
     <message>
+        <source>%1: see-through in the file, came in opaque</source>
+        <translation>%1: 파일에서는 투명하지만 불투명하게 가져옴</translation>
+    </message>
+    <message>
         <source>%1: simulation report</source>
         <translation>%1: 시뮬레이션 보고서</translation>
     </message>
@@ -27274,6 +27598,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: the S-N curve is estimated from the tensile strength of %2, not measured. Give the material its own curve for a surer life.</source>
         <translation>%1: S-N 곡선은 측정한 것이 아니라 %2의 인장 강도에서 추정했습니다. 더 확실한 수명을 구하려면 재질에 자체 곡선을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>%1: the assembly names no file for it: left out</source>
+        <translation>%1: 조립품에 파일이 지정되어 있지 않아 제외함</translation>
     </message>
     <message>
         <source>%1: the blades must begin at a distance above 0</source>
@@ -27696,6 +28024,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>설정 5개 변경됨</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (deltas) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (deltas) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: the closest one is %1 of the chord away from a point</source>
+        <translation>: 가장 가까운 곡선도 점에서 시위의 %1만큼 떨어져 있습니다</translation>
+    </message>
+    <message>
         <source>A Fold of %1</source>
         <translation>%1의 접기</translation>
     </message>
@@ -27784,8 +28120,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>패턴은 이름이 필요합니다.</translation>
     </message>
     <message>
+        <source>A point belongs to airfoil %1</source>
+        <translation>점이 익형 %1에 속합니다</translation>
+    </message>
+    <message>
         <source>A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy.</source>
         <translation>사용자 정의 포스트 프로세서는 변환된 좌표만을 사용하여 공구 경로 패턴을 출력합니다.</translation>
+    </message>
+    <message>
+        <source>A press brake folds along straight lines only: a curved bend line is for creased board. Choose the Process Board in the sheet rules, or draw the line straight.</source>
+        <translation>프레스 브레이크는 직선을 따라서만 접습니다. 곡선 절곡선은 접는 선을 낸 판지용입니다. 판재 규칙에서 &apos;판재&apos; 공정을 선택하거나 선을 직선으로 그리세요.</translation>
     </message>
     <message>
         <source>A profile is chosen twice.</source>
@@ -27814,6 +28158,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Activate button&apos;s place</source>
         <translation>활성화 버튼 위치</translation>
+    </message>
+    <message>
+        <source>Add Airfoil to %1</source>
+        <translation>%1에 익형 추가</translation>
     </message>
     <message>
         <source>Add Display State %1</source>
@@ -27860,8 +28208,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>각도는 두 선 사이에서 측정합니다. 선을 선택하세요.</translation>
     </message>
     <message>
+        <source>An area of the V-Carve is too large to carve: at most %1 mm across.</source>
+        <translation>V 조각의 영역이 너무 커서 조각할 수 없습니다. 폭은 최대 %1 mm입니다.</translation>
+    </message>
+    <message>
         <source>An earlier clearance tool of the V-Carve fails, so the material it leaves is not known.</source>
         <translation>V 조각의 이전 제거 공구가 실패하여 남는 재료를 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet is too uneven to be folded exactly: simplify it.</source>
+        <translation>판재의 모서리가 너무 고르지 않아 정확하게 접을 수 없습니다. 모서리를 단순하게 만드세요.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole crosses the bend line at a slant right where one of the line&apos;s arcs ends: move the edge or the end of the arc a little.</source>
+        <translation>판재나 구멍의 모서리가 절곡선의 호가 끝나는 바로 그 위치에서 절곡선을 비스듬히 가로지릅니다. 모서리나 호의 끝을 조금 옮기세요.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole runs along the bend line within the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: move the edge away from the line, or let it cross the line at a steeper angle.</source>
+        <translation>판재나 구멍의 모서리가 접기의 절곡 영역 안에서 절곡선을 따라 지나갑니다. 이 두께와 각도에서 절곡 영역은 선에서 %1까지 미칩니다. 모서리를 선에서 멀리 옮기거나 더 가파른 각도로 선을 가로지르게 하세요.</translation>
     </message>
     <message>
         <source>An estimate for fixed-wing models in air up to the first stall, below 0.3 times the speed of sound, with rigid wings.</source>
@@ -28000,6 +28364,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>어두운 테마의 밝기</translation>
     </message>
     <message>
+        <source>Broken elements</source>
+        <translation>파단된 요소</translation>
+    </message>
+    <message>
         <source>Browser background</source>
         <translation>브라우저 배경</translation>
     </message>
@@ -28088,6 +28456,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>치수를 배치할 위치를 클릭하세요.</translation>
     </message>
     <message>
+        <source>Coefficient of friction</source>
+        <translation>마찰 계수</translation>
+    </message>
+    <message>
         <source>Command panel width</source>
         <translation>명령 패널 너비</translation>
     </message>
@@ -28148,6 +28520,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>제한된 궤도 회전</translation>
     </message>
     <message>
+        <source>Constraints Collection Object</source>
+        <translation>Constraints Collection Object</translation>
+    </message>
+    <message>
         <source>Construction curve color</source>
         <translation>보조 곡선 색상</translation>
     </message>
@@ -28204,6 +28580,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>어두운 값 필드</translation>
     </message>
     <message>
+        <source>Deceleration of %1</source>
+        <translation>%1의 감속도</translation>
+    </message>
+    <message>
         <source>Decimals of sketch angles</source>
         <translation>스케치 각도의 소수 자릿수</translation>
     </message>
@@ -28238,6 +28618,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Diameter Range needs a smallest or a largest diameter.</source>
         <translation>직경 범위는 가장 작은 또는 가장 큰 직경이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>Diameter of the ball</source>
+        <translation>공의 지름</translation>
     </message>
     <message>
         <source>Dihedral angles</source>
@@ -28288,6 +28672,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>돌출의 드롭다운 목록</translation>
     </message>
     <message>
+        <source>Drop: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
+        <translation>낙하: 바디가 단단한 바닥에 떨어지거나 단단한 공이 바디에 부딪히는 현상을 시간에 따라 풉니다</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil in %1</source>
+        <translation>%1의 익형 편집</translation>
+    </message>
+    <message>
         <source>Edit in Place from a linked component&apos;s row</source>
         <translation>연결된 구성요소의 행에서 제자리 편집</translation>
     </message>
@@ -28314,6 +28706,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Endurance limit, smooth specimen</source>
         <translation>내구 한도, 평활 시편</translation>
+    </message>
+    <message>
+        <source>Energy held in the bodies at the end</source>
+        <translation>종료 시 바디에 저장된 에너지</translation>
+    </message>
+    <message>
+        <source>Energy missing</source>
+        <translation>누락된 에너지</translation>
+    </message>
+    <message>
+        <source>Energy of motion at the end</source>
+        <translation>종료 시 운동 에너지</translation>
+    </message>
+    <message>
+        <source>Energy taken by friction</source>
+        <translation>마찰로 소모된 에너지</translation>
+    </message>
+    <message>
+        <source>Energy taken by yielding</source>
+        <translation>항복으로 소모된 에너지</translation>
     </message>
     <message>
         <source>Equivalent alternating stress</source>
@@ -28392,6 +28804,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>초점 거리</translation>
     </message>
     <message>
+        <source>Folded by this angle the sheet would turn %1 degrees round and run into itself; it can turn just under 360 degrees. Make the sheet&apos;s arc shorter or the angle smaller.</source>
+        <translation>이 각도로 접으면 판재가 %1도 돌아 자기 자신과 부딪힙니다. 최대 360도 바로 아래까지 돌 수 있습니다. 판재의 호를 짧게 하거나 각도를 줄이세요.</translation>
+    </message>
+    <message>
+        <source>Folded by this angle the sheet&apos;s sides would run into each other: make the angle smaller, the sides narrower or the bend line less curved.</source>
+        <translation>이 각도로 접으면 판재의 양쪽이 서로 부딪힙니다. 각도를 줄이거나, 양쪽의 폭을 좁히거나, 절곡선의 굽음을 완만하게 하세요.</translation>
+    </message>
+    <message>
         <source>For a stability margin of %1 % move %2 %3 mm toward the nose. No fuselage is picked: check that it fits there.</source>
         <translation>안정 여유를 %1 %로 하려면 %2을(를) 기수 쪽으로 %3 mm 옮기세요. 동체가 선택되지 않았습니다. 그 위치에 들어가는지 확인하세요.</translation>
     </message>
@@ -28424,12 +28844,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>안정 여유를 %1 %로 하려면 무게중심이 꼬리 쪽으로 %2 mm 이동해야 합니다. 동체 안에서 추가 질량 하나만 옮겨서는 부족합니다. 여러 개를 옮기거나 꼬리에 무게를 추가하세요.</translation>
     </message>
     <message>
+        <source>Force on the ball</source>
+        <translation>공에 작용하는 힘</translation>
+    </message>
+    <message>
+        <source>Force on the floor</source>
+        <translation>바닥에 작용하는 힘</translation>
+    </message>
+    <message>
         <source>Friction in the impeller</source>
         <translation>임펠러 내부 마찰</translation>
     </message>
     <message>
         <source>Frontal area</source>
         <translation>정면 투영 면적</translation>
+    </message>
+    <message>
+        <source>Gap must be 0 or more: at 0 the shoulder stands against the rim.</source>
+        <translation>간격은 0 이상이어야 합니다. 0이면 어깨가 테두리에 닿습니다.</translation>
     </message>
     <message>
         <source>Ghost inactive components</source>
@@ -28518,6 +28950,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>최고 양항비</translation>
     </message>
     <message>
+        <source>Highest stress</source>
+        <translation>최대 응력</translation>
+    </message>
+    <message>
         <source>Highest temperature</source>
         <translation>최고 온도</translation>
     </message>
@@ -28548,10 +28984,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Hole Selection finds holes in a mill setup&apos;s bodies: on a lathe pick the points.</source>
         <translation>자동 홀 선택은 밀링 설정에서 홀을 찾습니다. 선반의 경우, 드릴링 포인트를 선택합니다.</translation>
-    </message>
-    <message>
-        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
-        <translation>X%2 Y%3에서 선택한 구멍은 깊이가 %1이지만, 시추는 그 바닥 아래로 확장됩니다. 일치하는 구멍 깊이만 선택하거나 바닥 깊이를 변경합니다.</translation>
     </message>
     <message>
         <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
@@ -28607,6 +29039,12 @@ var j = vec3&lt;f32&gt;(0.0);
         <source>Imported %1 (%2, modeler version %3): an assembly of %4 parts, %5 sub-assemblies, %6 occurrences placed
 </source>
         <translation>%1을(를) 가져왔습니다(%2, 모델러 버전 %3): 부품 %4개, 하위 조립품 %5개, 배치한 인스턴스 %6개로 이루어진 조립품
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (version %2): %3 component files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed (%9 hidden), %10 suppressed
+</source>
+        <translation>%1 가져옴 (버전 %2): 구성요소 파일 %3개 (가져옴 %4개, 없음 %5개, 실패 %6개), 하위 조립품 %7개, 배치한 인스턴스 %8개 (숨김 %9개), 억제 %10개
 </translation>
     </message>
     <message>
@@ -28714,6 +29152,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>하중 종류</translation>
     </message>
     <message>
+        <source>Largest deceleration</source>
+        <translation>최대 감속도</translation>
+    </message>
+    <message>
         <source>Largest displacement</source>
         <translation>최대 변위</translation>
     </message>
@@ -28722,12 +29164,28 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>가장 큰 요소</translation>
     </message>
     <message>
+        <source>Largest force on the ball</source>
+        <translation>공에 작용하는 최대 힘</translation>
+    </message>
+    <message>
+        <source>Largest force on the floor</source>
+        <translation>바닥에 작용하는 최대 힘</translation>
+    </message>
+    <message>
         <source>Largest heat flux</source>
         <translation>최대 열유속</translation>
     </message>
     <message>
         <source>Largest node distance</source>
         <translation>최대 노드 거리</translation>
+    </message>
+    <message>
+        <source>Largest permanent displacement</source>
+        <translation>최대 영구 변위</translation>
+    </message>
+    <message>
+        <source>Largest plastic strain</source>
+        <translation>최대 소성 변형률</translation>
     </message>
     <message>
         <source>Largest von Mises stress</source>
@@ -28898,8 +29356,32 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1에서 바디 만들기</translation>
     </message>
     <message>
+        <source>Mass added by mass scaling</source>
+        <translation>질량 스케일링으로 추가된 질량</translation>
+    </message>
+    <message>
         <source>Mass as printed</source>
         <translation>출력물 질량</translation>
+    </message>
+    <message>
+        <source>Mass of the ball</source>
+        <translation>공의 질량</translation>
+    </message>
+    <message>
+        <source>Mass of the bodies</source>
+        <translation>바디의 질량</translation>
+    </message>
+    <message>
+        <source>Mass overrides</source>
+        <translation>질량 재정의</translation>
+    </message>
+    <message>
+        <source>Mass scaling</source>
+        <translation>질량 스케일링</translation>
+    </message>
+    <message>
+        <source>Mass scaling added %1 % to the bodies&apos; mass.</source>
+        <translation>질량 스케일링으로 바디의 질량이 %1 % 늘었습니다.</translation>
     </message>
     <message>
         <source>Material safety factor</source>
@@ -28954,6 +29436,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>관성 모멘트: %1</translation>
     </message>
     <message>
+        <source>More than two of the bend line&apos;s curves meet at one point: pick one chain of lines and arcs.</source>
+        <translation>절곡선의 곡선이 한 점에서 세 개 이상 만납니다. 선과 호로 된 체인 하나를 선택하세요.</translation>
+    </message>
+    <message>
         <source>Motion link names by type</source>
         <translation>유형별 모션 링크 이름</translation>
     </message>
@@ -28968,6 +29454,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Move inserted meshes to the origin</source>
         <translation>삽입한 메시를 원점으로 이동</translation>
+    </message>
+    <message>
+        <source>NACA five-digit</source>
+        <translation>NACA 5자리</translation>
+    </message>
+    <message>
+        <source>NACA four-digit</source>
+        <translation>NACA 4자리</translation>
+    </message>
+    <message>
+        <source>NACA modified four-digit</source>
+        <translation>NACA 수정 4자리</translation>
     </message>
     <message>
         <source>NPSH is the suction head at which the head has dropped by 3 %. Bubbles form at a higher one.</source>
@@ -29056,6 +29554,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Nothing stands behind or in front of the propeller: no fuselage, wing or mount.</source>
         <translation>프로펠러의 앞뒤에 아무것도 없다고 가정합니다: 동체, 날개, 마운트 없음.</translation>
+    </message>
+    <message>
+        <source>Nothing touched the bodies in the time solved.</source>
+        <translation>해석한 시간 동안 바디에 닿은 것이 없습니다.</translation>
     </message>
     <message>
         <source>Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole&apos;s wall.</source>
@@ -29162,8 +29664,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>패널 레이아웃(창 위치 제외)</translation>
     </message>
     <message>
+        <source>Past its end the bend line would run on as the same arc and meet the sheet again: cut the sheet back there, or end the line with a straight part.</source>
+        <translation>절곡선을 끝 너머로 연장하면 같은 호로 이어져 판재와 다시 만납니다. 그 위치에서 판재를 잘라 내거나 선의 끝을 직선으로 마무리하세요.</translation>
+    </message>
+    <message>
         <source>Perspective camera</source>
         <translation>원근 투영 카메라</translation>
+    </message>
+    <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>샤프트 키홈의 면을 선택하세요.</translation>
     </message>
     <message>
         <source>Pick a line, a circle or an arc.</source>
@@ -29312,6 +29822,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Reference steel</source>
         <translation>기준 강</translation>
+    </message>
+    <message>
+        <source>References Collection Object</source>
+        <translation>References Collection Object</translation>
     </message>
     <message>
         <source>Refinement round</source>
@@ -29574,6 +30088,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>비속도</translation>
     </message>
     <message>
+        <source>Speed at the impact</source>
+        <translation>충돌 시 속도</translation>
+    </message>
+    <message>
         <source>Speed of the best glide</source>
         <translation>최적 활공 속도</translation>
     </message>
@@ -29608,10 +30126,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Starting temperature</source>
         <translation>시작 온도</translation>
-    </message>
-    <message>
-        <source>Static study</source>
-        <translation>정적 해석</translation>
     </message>
     <message>
         <source>Steady-state thermal analysis</source>
@@ -29902,6 +30416,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>바닥을 제거할 V 조각이 삭제되었습니다. 다른 V 조각을 선택하세요.</translation>
     </message>
     <message>
+        <source>The V-Carve&apos;s tolerance must be from %1 to %2 mm.</source>
+        <translation>V 조각의 공차는 %1~%2 mm 범위여야 합니다.</translation>
+    </message>
+    <message>
         <source>The V-Carve&apos;s tool is not in the machine&apos;s tool library.</source>
         <translation>V 조각의 공구가 기계의 공구 라이브러리에 없습니다.</translation>
     </message>
@@ -29954,6 +30472,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>각도는 숫자여야 합니다.</translation>
     </message>
     <message>
+        <source>The angle of a fold along a curved line must be more than 0 and less than 180 degrees.</source>
+        <translation>곡선을 따라 접는 각도는 0보다 크고 180도보다 작아야 합니다.</translation>
+    </message>
+    <message>
         <source>The arc tolerance must be more than zero.</source>
         <translation>호 허용오차는 0보다 커야 합니다.</translation>
     </message>
@@ -29984,6 +30506,50 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The bar must be longer than the stock in front of its face: make Bar Length longer than Top Margin.</source>
         <translation>바 소재는 부품 단면 앞의 소재보다 길어야 합니다. 바 길이를 상단 여유보다 크게 설정하세요.</translation>
+    </message>
+    <message>
+        <source>The bend line crosses itself: draw it as one line from edge to edge of the sheet.</source>
+        <translation>절곡선이 자기 자신과 교차합니다. 판재의 가장자리에서 가장자리까지 하나의 선으로 그리세요.</translation>
+    </message>
+    <message>
+        <source>The bend line does not cross the face: draw it from edge to edge of the sheet.</source>
+        <translation>절곡선이 면을 가로지르지 않습니다. 판재의 가장자리에서 가장자리까지 그리세요.</translation>
+    </message>
+    <message>
+        <source>The bend line ends inside the sheet: draw it from edge to edge.</source>
+        <translation>절곡선이 판재 안쪽에서 끝납니다. 가장자리에서 가장자리까지 그리세요.</translation>
+    </message>
+    <message>
+        <source>The bend line has a corner: a curved fold needs lines and arcs that run smoothly into each other. Make them tangent where they meet.</source>
+        <translation>절곡선에 꺾인 곳이 있습니다. 곡선 접기에는 매끄럽게 이어지는 선과 호가 필요합니다. 만나는 곳에서 서로 접하게 하세요.</translation>
+    </message>
+    <message>
+        <source>The bend line has a spline or an ellipse in it: draw it of straight lines and arcs that run smoothly into each other.</source>
+        <translation>절곡선에 스플라인이나 타원이 있습니다. 매끄럽게 이어지는 직선과 호로 그리세요.</translation>
+    </message>
+    <message>
+        <source>The bend line is closed: a fold needs a line from edge to edge of the sheet, open at both ends.</source>
+        <translation>절곡선이 닫혀 있습니다. 접기에는 양 끝이 열린, 판재의 가장자리에서 가장자리까지 이어지는 선이 필요합니다.</translation>
+    </message>
+    <message>
+        <source>The bend line is not drawn on a surface of the face it folds: draw it in a sketch on that face.</source>
+        <translation>절곡선이 접을 면의 표면에 그려져 있지 않습니다. 그 면 위의 스케치에 그리세요.</translation>
+    </message>
+    <message>
+        <source>The bend line is not in its sketch any more: pick the Bend Line again.</source>
+        <translation>절곡선이 더 이상 해당 스케치에 없습니다. 절곡선을 다시 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The bend line leaves the sheet and comes back: it can cross the sheet&apos;s outline only at its two ends.</source>
+        <translation>절곡선이 판재를 벗어났다가 다시 들어옵니다. 판재의 윤곽은 선의 양 끝에서만 가로지를 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curve is too tight for the sheet&apos;s thickness at this angle: make the arc larger or the angle smaller.</source>
+        <translation>이 각도에서는 절곡선의 곡선이 판재 두께에 비해 너무 급합니다. 호를 크게 하거나 각도를 줄이세요.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curves do not join end to end: pick one chain of lines and arcs.</source>
+        <translation>절곡선의 곡선들이 끝에서 끝으로 이어지지 않습니다. 선과 호로 된 체인 하나를 선택하세요.</translation>
     </message>
     <message>
         <source>The best flow is the least sure number: in ordinary casings it came out between half and 1.3 times the measured one.</source>
@@ -30044,6 +30610,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The bodies weigh %1 kg by their materials. They are counted %2 times as heavy, so that the aircraft weighs %3 kg.</source>
         <translation>바디의 무게는 재질 기준으로 %1 kg입니다. 항공기의 무게가 %3 kg이 되도록 %2배로 계산합니다.</translation>
+    </message>
+    <message>
+        <source>The bodies were still touched when the time ended. Solve a longer time to see the whole impact.</source>
+        <translation>시간이 끝났을 때 바디가 아직 접촉 중이었습니다. 전체 충돌을 보려면 더 긴 시간을 해석하세요.</translation>
     </message>
     <message>
         <source>The bodies&apos; section about the spindle axis is empty.</source>
@@ -30232,6 +30802,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The controller is a post of your own that this design does not keep: put the post into the design again (Save as My Post, or from the library) or choose another controller.</source>
         <translation>이 컨트롤러에 지정된 사용자 포스트프로세서가 이 설계에 저장되어 있지 않습니다. 내 포스트프로세서로 저장하거나 라이브러리에서 설계에 다시 넣으세요. 또는 다른 컨트롤러를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The copied operation cannot be read: %1</source>
+        <translation>복사한 작업을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>The copied setup cannot be read: %1</source>
+        <translation>복사한 셋업을 읽을 수 없습니다: %1</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
@@ -30474,6 +31052,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>날개가 실속하기 전에 승강타의 최대 편향각 때문에 저속 비행이 한계에 이릅니다.</translation>
     </message>
     <message>
+        <source>The energies do not add up: %1 % is missing. Do not trust the results, and make the elements smaller.</source>
+        <translation>에너지가 맞지 않습니다. %1 %가 누락되었습니다. 결과를 신뢰하지 말고 요소를 더 작게 만드세요.</translation>
+    </message>
+    <message>
         <source>The entry angle must be from 0 to 90 degrees.</source>
         <translation>진입 각도는 0~90도 범위여야 합니다.</translation>
     </message>
@@ -30668,6 +31250,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The flat floor is left with ridges up to %1 mm high between the V-bit&apos;s passes: clear it with an end mill (a V-Carve Clearance before the V-Carve), or use a V-bit with a flat tip as wide as the Flat Stepover.</source>
         <translation>V 비트의 패스 사이 평탄한 바닥에 높이 %1 mm까지의 능선이 남습니다. 엔드밀로 제거하거나(V 조각 앞에 V 조각 바닥 제거), 평탄부 스텝오버만큼 넓은 평탄한 팁의 V 비트를 사용하세요.</translation>
+    </message>
+    <message>
+        <source>The folded sheet could not be built along this bend line.</source>
+        <translation>이 절곡선을 따라 접은 판재를 생성할 수 없습니다.</translation>
     </message>
     <message>
         <source>The folder does not exist, or you cannot see it.</source>
@@ -31270,6 +31856,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>작업 값을 읽을 수 없습니다.</translation>
     </message>
     <message>
+        <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
+        <translation>이 작업은 복사한 원본 설계의 모서리 라우팅을 가공합니다. 여기에 붙여넣을 항목이 없습니다.</translation>
+    </message>
+    <message>
         <source>The organization&apos;s profile locks a setting of it.</source>
         <translation>조직의 프로필이 이 프로필의 설정 하나를 잠급니다.</translation>
     </message>
@@ -31774,6 +32364,30 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>설정의 기계가 선반이 아닙니다.</translation>
     </message>
     <message>
+        <source>The sheet cannot be folded along this line: two of its edges, holes or the ends of the line&apos;s arcs lie too near each other at the line. Move them a little apart.</source>
+        <translation>이 선을 따라 판재를 접을 수 없습니다. 판재의 모서리, 구멍 또는 선의 호 끝 가운데 둘이 선 위치에서 너무 가깝습니다. 조금 떨어뜨리세요.</translation>
+    </message>
+    <message>
+        <source>The sheet has an edge drawn as one closed spline, which a curved fold does not take: draw it as two or more pieces.</source>
+        <translation>판재에 닫힌 스플라인 하나로 그린 모서리가 있으며, 곡선 접기에서는 사용할 수 없습니다. 둘 이상의 조각으로 나누어 그리세요.</translation>
+    </message>
+    <message>
+        <source>The sheet has beads or punched forms, which a fold along a curved line does not take: leave them out.</source>
+        <translation>판재에 비드나 펀치 성형부가 있으며, 곡선을 따라 접을 때는 사용할 수 없습니다. 이를 빼세요.</translation>
+    </message>
+    <message>
+        <source>The sheet has bends or more faces already: a fold along a curved line is made on one flat face, before any other bend.</source>
+        <translation>판재에 이미 절곡부나 여러 면이 있습니다. 곡선을 따라 접기는 다른 모든 절곡보다 먼저 평평한 면 하나에서 수행합니다.</translation>
+    </message>
+    <message>
+        <source>The sheet is in several pieces: a fold along a curved line takes one.</source>
+        <translation>판재가 여러 조각으로 나뉘어 있습니다. 곡선을 따라 접기는 한 조각에만 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The sheet is too wide for the bend line&apos;s curve: on its hollow side the sheet would have to pass through itself. At the line&apos;s tightest arc that side can be up to %1 wide: make it narrower, or the arc larger.</source>
+        <translation>판재가 절곡선의 곡선에 비해 너무 넓습니다. 오목한 쪽에서 판재가 자기 자신을 통과해야 합니다. 선의 가장 급한 호에서 그쪽의 폭은 최대 %1입니다. 폭을 좁히거나 호를 크게 하세요.</translation>
+    </message>
+    <message>
         <source>The sheet&apos;s rules are not available where the flange is made.</source>
         <translation>플랜지를 만들 위치에서 판재 규칙을 사용할 수 없습니다.</translation>
     </message>
@@ -31936,6 +32550,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The strains of the stress–strain curve must grow from each point to the next</source>
         <translation>응력–변형률 곡선에서 변형률은 점마다 증가해야 합니다</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s tensile strength. It may break there.</source>
+        <translation>%1의 응력이 재질의 인장 강도를 초과합니다. 그곳에서 파단될 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s yield strength, but the body was calculated as elastic. The true stress is lower, and the body does not take its shape back.</source>
+        <translation>%1의 응력이 재질의 항복 강도를 초과하지만 바디는 탄성으로 계산되었습니다. 실제 응력은 더 낮으며 바디는 원래 형상으로 돌아오지 않습니다.</translation>
     </message>
     <message>
         <source>The stress of the stress–strain curve falls from one point to the next: a curve that softens is not taken</source>
@@ -32574,8 +33196,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>저장소를 정리하는 중</translation>
     </message>
     <message>
+        <source>Time solved</source>
+        <translation>해석한 시간</translation>
+    </message>
+    <message>
         <source>Time step</source>
         <translation>시간 간격</translation>
+    </message>
+    <message>
+        <source>Time steps</source>
+        <translation>시간 단계</translation>
     </message>
     <message>
         <source>Timeline groups</source>
@@ -32814,10 +33444,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. %6</source>
         <translation>공구 %1이(가) X%2 Y%3에서 뚫리지 않은 소재를 파고듭니다. 그곳의 소재는 Z%4에 있고 공구는 Z%5까지 내려갑니다. %6</translation>
-    </message>
-    <message>
-        <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. Drill Ø%6 below Z%7 first, in an earlier operation of this setup.</source>
-        <translation>공구 %1이(가) X%2 Y%3에서 뚫리지 않은 소재를 파고듭니다. 그곳의 소재는 Z%4에 있고 공구는 Z%5까지 내려갑니다. 먼저 이 셋업의 이전 작업에서 Ø%6 구멍을 Z%7 아래까지 뚫으세요.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s angle must be between 0 and 180 degrees.</source>
@@ -33726,6 +34352,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>등고선 정삭</translation>
     </message>
     <message>
+        <source>Way down</source>
+        <translation>아래 방향</translation>
+    </message>
+    <message>
         <source>Wear ring</source>
         <translation>마모 링</translation>
     </message>
@@ -33748,6 +34378,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Welds, plastics, printed parts, corrosion, heat and the growth of a crack are not in it.</source>
         <translation>용접부, 플라스틱, 출력물, 부식, 열, 균열의 성장은 포함되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>What moves</source>
+        <translation>움직이는 대상</translation>
     </message>
     <message>
         <source>Wheel Joint</source>
@@ -34488,16 +35122,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>애니메이션이나 스킨이 있는 3D 뷰 파일은 결합하지 않습니다</translation>
     </message>
     <message>
+        <source>a 6-series or 6A-series NACA code ends in three digits, the design lift in tenths and the thickness in percent, such as 63-212 or 63A409</source>
+        <translation>6계열 또는 6A계열 NACA 코드는 세 자리 숫자로 끝나며, 10분의 1 단위의 설계 양력계수와 퍼센트 단위의 두께를 나타냅니다. 예: 63-212 또는 63A409</translation>
+    </message>
+    <message>
+        <source>a 6A-series airfoil has one mean line and no choice of the uniform load: leave out a= and its number</source>
+        <translation>6A계열 익형은 평균 캠버선이 하나뿐이며 균일 하중 범위를 선택할 수 없습니다. a=와 그 숫자를 빼세요</translation>
+    </message>
+    <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>MitCad Cloud의 B-rep 파일에 완전한 zlib 데이터가 없습니다</translation>
-    </message>
-    <message>
-        <source>a B-rep file of %1 was damaged in the download</source>
-        <translation>%1의 B-rep 파일이 다운로드 중에 손상되었습니다</translation>
-    </message>
-    <message>
-        <source>a B-rep file of the version was damaged in the download</source>
-        <translation>해당 버전의 B-rep 파일이 다운로드 중에 손상되었습니다</translation>
     </message>
     <message>
         <source>a B-rep has its &quot;data&quot; or a &quot;sha256&quot;, not both</source>
@@ -34598,6 +35232,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a MultiTransform without transformations</source>
         <translation>변환이 없는 MultiTransform</translation>
+    </message>
+    <message>
+        <source>a NACA %1 airfoil is not supported: use a four-digit, five-digit, 6-series or 6A-series code, such as 2412, 23012, 63-212 or 63A409</source>
+        <translation>NACA %1 익형은 지원되지 않습니다. 2412, 23012, 63-212 또는 63A409와 같은 4자리, 5자리, 6계열 또는 6A계열 코드를 사용하세요</translation>
+    </message>
+    <message>
+        <source>a NACA airfoil is written by its code: four digits with the leading zeros, such as 2412 or 0012, five digits, such as 23012, or 0012-63, 63-212 or 63A409</source>
+        <translation>NACA 익형은 코드로 입력합니다. 2412 또는 0012처럼 앞의 0을 포함한 네 자리, 23012와 같은 다섯 자리, 또는 0012-63, 63-212, 63A409 형식입니다</translation>
     </message>
     <message>
         <source>a NURBS curve</source>
@@ -35002,6 +35644,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a bend of 180 degrees or more has no %1 virtual sharp; measure it from the tangent or the outer tangent</source>
         <translation>180도 이상 절곡에는 %1 가상 교차 모서리가 없습니다. 접선 또는 바깥 접선을 기준으로 측정하세요</translation>
+    </message>
+    <message>
+        <source>a bend of the sheet could not be moved</source>
+        <translation>판재의 절곡 하나를 이동할 수 없습니다</translation>
     </message>
     <message>
         <source>a bend table has no levels or grouping</source>
@@ -35496,6 +36142,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>바디가 여러 번 대체됩니다</translation>
     </message>
     <message>
+        <source>a body is see-through in the file: it came in opaque</source>
+        <translation>파일에서 투명한 바디를 불투명하게 가져왔습니다</translation>
+    </message>
+    <message>
         <source>a body is thickened; it cannot also be a participant</source>
         <translation>이 바디에는 두께가 적용되므로 참여 바디로도 지정할 수 없습니다</translation>
     </message>
@@ -35516,6 +36166,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>다른 구성요소의 바디</translation>
     </message>
     <message>
+        <source>a body of curves only was not brought in</source>
+        <translation>곡선만으로 된 바디는 가져오지 않았습니다</translation>
+    </message>
+    <message>
         <source>a body of the assembly it reads</source>
         <translation>읽어 들이는 조립품의 바디</translation>
     </message>
@@ -35534,6 +36188,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a body stays solid: its mid-surface cannot be found: %1</source>
         <translation>바디를 솔리드로 유지합니다. 중간면을 찾을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>a body that stays elastic neither yields nor breaks</source>
+        <translation>탄성을 유지하는 바디는 항복하지도 파단되지도 않습니다</translation>
     </message>
     <message>
         <source>a body that the drawing does not show could not be hidden</source>
@@ -35788,6 +36446,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>브리징을 적용한 구멍에는 테이퍼 또는 인쇄 형상을 지정할 수 없습니다. `print_bridging`을 생략하세요</translation>
     </message>
     <message>
+        <source>a broken element that is not there</source>
+        <translation>존재하지 않는 파단 요소</translation>
+    </message>
+    <message>
         <source>a brush needs its radius</source>
         <translation>브러시에 반지름이 필요합니다</translation>
     </message>
@@ -36020,8 +36682,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>체크 상자에는 불리언 값이 필요합니다. 입력값은 %1입니다</translation>
     </message>
     <message>
+        <source>a chosen bend is not a bend of the swept flange</source>
+        <translation>선택한 절곡이 스윕 플랜지의 절곡이 아닙니다</translation>
+    </message>
+    <message>
         <source>a chosen bend is not an arc of this contour roll: pick a face of an arc of its section, or a face where the roll turns</source>
         <translation>선택한 절곡은 이 윤곽 말기의 호가 아닙니다. 단면 호의 면이나 말기가 휘는 부분의 면을 선택하세요</translation>
+    </message>
+    <message>
+        <source>a chosen bend is open already: leave it out, or refold it first</source>
+        <translation>선택한 절곡은 이미 펼쳐져 있습니다. 선택에서 제외하거나 먼저 다시 접으세요</translation>
     </message>
     <message>
         <source>a chunk %1 where its name was expected</source>
@@ -36164,10 +36834,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>닫힌 로프트에는 모서리 대응 반전이 없습니다</translation>
     </message>
     <message>
-        <source>a closed loop through %1</source>
-        <translation>%1을(를) 지나는 닫힌 루프</translation>
-    </message>
-    <message>
         <source>a closed spline</source>
         <translation>닫힌 스플라인</translation>
     </message>
@@ -36294,6 +36960,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a component that joints or constraints hold is not posed: drag it to move it along them</source>
         <translation>조인트나 구속조건이 적용된 구성요소는 자세를 직접 설정할 수 없습니다. 드래그하면 조인트나 구속조건을 따라 이동합니다</translation>
+    </message>
+    <message>
+        <source>a component the assembly names no file for was left out</source>
+        <translation>조립품에 파일이 지정되지 않은 구성요소를 제외했습니다</translation>
     </message>
     <message>
         <source>a component the pattern repeats is no longer in the design</source>
@@ -36676,6 +37346,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>패턴의 복사본을 패턴의 원본으로 사용할 수 없습니다</translation>
     </message>
     <message>
+        <source>a copy of the pattern stands at a point it does not have</source>
+        <translation>패턴의 복사본이 패턴에 없는 점에 있습니다</translation>
+    </message>
+    <message>
         <source>a copy of the sketch keeps no distance to a face or plane</source>
         <translation>스케치 복사본이 면이나 평면까지의 거리를 유지하지 않습니다</translation>
     </message>
@@ -36968,6 +37642,22 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>단면의 곡선이 직선이 아닙니다: 스케치 곡선 %1</translation>
     </message>
     <message>
+        <source>a curve of the flange profile has no length</source>
+        <translation>플랜지 프로파일의 곡선에 길이가 없습니다</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is no longer in its sketch</source>
+        <translation>플랜지 프로파일의 곡선이 더 이상 스케치에 없습니다</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is not a line or an arc: a swept flange&apos;s profile is made of lines and arcs joined end to end</source>
+        <translation>플랜지 프로파일의 곡선 하나가 선이나 호가 아닙니다. 스윕 플랜지의 프로파일은 끝과 끝이 이어진 선과 호로 구성됩니다</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is picked more than once</source>
+        <translation>플랜지 프로파일의 곡선이 두 번 이상 선택되었습니다</translation>
+    </message>
+    <message>
         <source>a curve of the path is tighter than the router bit&apos;s radius</source>
         <translation>경로 곡선의 반지름이 라우터 비트의 반지름보다 작습니다</translation>
     </message>
@@ -37178,6 +37868,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a cut in a lofted flange&apos;s sheet runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
         <translation>로프트 플랜지의 판재에서 자르기는 판재 두께를 직각으로 관통해야 합니다. 현재 자르기는 기울어져 있거나 관통하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a cut in a sheet with a swept flange runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>스윕 플랜지가 있는 판재의 절단은 두께를 수직으로 관통해야 합니다. 이 절단은 기울어져 있거나 관통하지 않습니다</translation>
     </message>
     <message>
         <source>a cut line&apos;s piece is picked by a point on it</source>
@@ -37820,6 +38514,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>암호로 보호된 도면입니다(데이터가 암호화됨)</translation>
     </message>
     <message>
+        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, scale, offset, mirror, trim, extend, break, fillet, chamfer, repair and delete</source>
+        <translation>도면 스케치에서는 “%1”을(를) 사용할 수 없습니다. 점, 선, 원, 호를 그리거나 구속, 치수 기입, 끌기, 이동, 축척, 간격띄우기, 대칭, 자르기, 연장, 끊기, 필렛, 모따기, 복구, 삭제를 하는 스케치 명령을 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>a drawing sketch keeps an offset&apos;s curves as plain curves, not linked to their source: give “constrained” as false</source>
+        <translation>도면 스케치는 간격띄우기 곡선을 원본과 연결되지 않은 일반 곡선으로 유지합니다. “constrained”를 false로 지정하세요</translation>
+    </message>
+    <message>
         <source>a drawing: not mapped</source>
         <translation>도면: 변환하지 않음</translation>
     </message>
@@ -37830,6 +38532,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a driving dimension uses a driven dimension of the sketch that it moves itself (a circular dependency)</source>
         <translation>구속 치수가 자신이 이동시키는 스케치 형상을 측정한 참조 치수를 사용합니다(순환 종속성)</translation>
+    </message>
+    <message>
+        <source>a drop study does not use the study&apos;s loads</source>
+        <translation>낙하 해석은 해석의 하중을 사용하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a drop study solves in time</source>
+        <translation>낙하 해석은 시간에 따라 풉니다</translation>
     </message>
     <message>
         <source>a face (%1) a vertex is %2 mm off</source>
@@ -38552,6 +39262,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>필라멘트가 프린터에 없는 압출기에 할당되어 있습니다</translation>
     </message>
     <message>
+        <source>a file %1 refers to was damaged in the download</source>
+        <translation>%1이(가) 참조하는 파일이 다운로드 중에 손상되었습니다</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>파일은 다음과 같습니다</translation>
     </message>
@@ -38578,6 +39292,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a file of the settings profile arrived damaged</source>
         <translation>설정 프로필의 파일이 손상된 상태로 도착했습니다</translation>
+    </message>
+    <message>
+        <source>a file of the version was damaged in the download</source>
+        <translation>버전의 파일이 다운로드 중에 손상되었습니다</translation>
+    </message>
+    <message>
+        <source>a file of this kind in an assembly is not read</source>
+        <translation>조립품에 있는 이 종류의 파일은 읽지 않습니다</translation>
     </message>
     <message>
         <source>a file of your library changed while it was uploaded</source>
@@ -38976,6 +39698,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>수식은 텍스트 또는 숫자여야 합니다. 입력값은 %1입니다</translation>
     </message>
     <message>
+        <source>a four-digit NACA code is four digits, such as 0012 or 2412, with its leading zeros</source>
+        <translation>4자리 NACA 코드는 0012 또는 2412처럼 앞의 0을 포함한 네 자리 숫자입니다</translation>
+    </message>
+    <message>
         <source>a fraction of the path must be between 0 and 1, got %1</source>
         <translation>경로에서의 비율은 0~1 사이여야 합니다. 입력값: %1</translation>
     </message>
@@ -39244,6 +39970,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>수납장의 홈</translation>
     </message>
     <message>
+        <source>a groove sets the parameter of its %1 itself: leave out %2</source>
+        <translation>홈이 %1의 매개변수를 직접 설정합니다. %2은(는) 생략하세요</translation>
+    </message>
+    <message>
+        <source>a groove weld has either one root gap or a root gap on each side</source>
+        <translation>홈 용접에는 하나의 루트 간격 또는 양쪽 각각의 루트 간격 중 한 가지만 지정합니다</translation>
+    </message>
+    <message>
         <source>a grounded component is not posed: unground it to pose it</source>
         <translation>고정된 구성요소는 자세를 설정할 수 없습니다. 먼저 고정을 해제하세요</translation>
     </message>
@@ -39326,6 +40060,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a handle of a fit point whose tangent is free, on a side the spline has</source>
         <translation>접선이 자유인 맞춤점에서 스플라인이 이어지는 쪽의 핸들</translation>
+    </message>
+    <message>
+        <source>a hard ball strikes the bodies</source>
+        <translation>단단한 공이 바디에 부딪힘</translation>
     </message>
     <message>
         <source>a hatch choice names a body or an occurrence</source>
@@ -39514,6 +40252,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a hole of the faces has no area laid flat</source>
         <translation>면에 있는 구멍을 평평하게 펼쳤을 때 면적이 없습니다</translation>
+    </message>
+    <message>
+        <source>a hole of the folded sheet lies on no face</source>
+        <translation>접은 판재의 구멍이 어느 면에도 놓여 있지 않습니다</translation>
     </message>
     <message>
         <source>a hole of the section encloses no area</source>
@@ -39742,6 +40484,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a keep point is not finite</source>
         <translation>유지할 점의 좌표가 유한하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a kept curve cannot hold it</source>
+        <translation>유지된 곡선에는 이를 담을 수 없습니다</translation>
     </message>
     <message>
         <source>a kept drawing is exported as it is: &quot;%1&quot; is its own, edit the drawing</source>
@@ -40804,6 +41550,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>면의 원을 기준으로 만든 구멍의 모델링된 나사산을 변환하지 않습니다</translation>
     </message>
     <message>
+        <source>a modified five-digit NACA airfoil is not supported: use a five-digit code, such as 23012, or a modified four-digit one, such as 0012-63</source>
+        <translation>수정 5자리 NACA 익형은 지원되지 않습니다. 23012와 같은 5자리 코드 또는 0012-63과 같은 수정 4자리 코드를 사용하세요</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA airfoil with the leading edge index 0 has a sharp leading edge, which is not supported: use an index from 1 to 8</source>
+        <translation>앞전 지수가 0인 수정 4자리 NACA 익형은 앞전이 날카로워 지원되지 않습니다. 1~8의 지수를 사용하세요</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA code has two digits after the hyphen, such as 0012-63: the leading edge index and the place of the greatest thickness</source>
+        <translation>수정 4자리 NACA 코드는 0012-63처럼 하이픈 뒤에 두 자리 숫자가 있으며, 앞전 지수와 최대 두께의 위치를 나타냅니다</translation>
+    </message>
+    <message>
         <source>a modular char ends early</source>
         <translation>modular char가 일찍 끝납니다</translation>
     </message>
@@ -41252,6 +42010,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>매개변수 그룹 %1이(가) 이미 있습니다</translation>
     </message>
     <message>
+        <source>a parameter of the airfoil no longer exists</source>
+        <translation>익형의 매개변수가 더 이상 존재하지 않습니다</translation>
+    </message>
+    <message>
         <source>a parameter of the file could not be read: the dimensions and parameters that use it keep their stored values</source>
         <translation>파일의 매개변수 하나를 읽을 수 없습니다. 이를 사용하는 치수와 매개변수는 저장된 값을 유지합니다</translation>
     </message>
@@ -41370,6 +42132,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a part of the outline narrower than twice the inset vanishes</source>
         <translation>안쪽 간격의 두 배보다 좁은 윤곽선 부분은 사라집니다</translation>
+    </message>
+    <message>
+        <source>a part of the solver stopped unexpectedly</source>
+        <translation>솔버의 일부가 예기치 않게 중지되었습니다</translation>
     </message>
     <message>
         <source>a part of the wing does not move through the air</source>
@@ -41548,10 +42314,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1의 패턴이 %2을(를) 배치합니다</translation>
     </message>
     <message>
-        <source>a pattern of components is spaced by Spacing or Extent</source>
-        <translation>구성요소 패턴의 배치 방식에는 간격 또는 범위를 사용합니다</translation>
-    </message>
-    <message>
         <source>a pattern on a path is spaced or spread over an extent, not patterned to an object</source>
         <translation>경로 패턴은 간격 또는 범위에 따라 배치합니다. 대상 객체까지 배치할 수 없습니다</translation>
     </message>
@@ -41640,6 +42402,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>누락되거나 잘못된 필드가 있는 페이로드</translation>
     </message>
     <message>
+        <source>a percent sign follows a plain number, such as 12 %: write a formula as a fraction, such as Width / 100</source>
+        <translation>퍼센트 기호는 12 %처럼 일반 숫자 뒤에 씁니다. 수식은 Width / 100처럼 분수로 입력하세요</translation>
+    </message>
+    <message>
         <source>a perforation needs a positive diameter, a pitch larger than it and a margin not below zero (diameter %1, pitch %2, margin %3)</source>
         <translation>타공에는 양수 지름, 지름보다 큰 피치, 0 이상의 여백이 필요합니다(지름 %1, 피치 %2, 여백 %3)</translation>
     </message>
@@ -41676,6 +42442,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>선택한 절곡부에 전개 형상의 절곡선이 없습니다. 이 판재의 절곡부를 선택하세요</translation>
     </message>
     <message>
+        <source>a picked corner first</source>
+        <translation>선택한 코너가 먼저</translation>
+    </message>
+    <message>
+        <source>a picked edge first</source>
+        <translation>선택한 모서리가 먼저</translation>
+    </message>
+    <message>
         <source>a picked edge is not an edge of the cage</source>
         <translation>선택한 모서리가 케이지의 모서리가 아닙니다</translation>
     </message>
@@ -41686,6 +42460,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a picked edge is not the end of its wall that faces the other wall; pick the ends of the two walls at the corner</source>
         <translation>선택한 모서리가 다른 벽을 향하는 벽 끝단에 있지 않습니다. 코너에서 두 벽의 끝단을 선택하세요</translation>
+    </message>
+    <message>
+        <source>a picked face first</source>
+        <translation>선택한 면이 먼저</translation>
     </message>
     <message>
         <source>a picked face is not of the body</source>
@@ -43028,6 +43806,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>모서리가 병합되거나 분할되어 3D 스케치의 참조가 같은 면 사이의 대체 모서리를 따릅니다</translation>
     </message>
     <message>
+        <source>a reference point is gone</source>
+        <translation>참조 점이 사라졌습니다</translation>
+    </message>
+    <message>
         <source>a reference spline needs degree + 1 poles, one positive weight per pole and poles + degree + 1 non-decreasing knots</source>
         <translation>참조 스플라인에는 제어점이 차수 + 1개, 제어점당 양수 가중치 하나, 감소하지 않는 매듭이 제어점 수 + 차수 + 1개 필요합니다</translation>
     </message>
@@ -43046,6 +43828,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a refinement: a preset (low, medium, high) or an object with deviation, angle or both</source>
         <translation>정밀도: 사전 설정(low, medium, high) 또는 deviation, angle 중 하나 이상을 포함하는 객체</translation>
+    </message>
+    <message>
+        <source>a reflexed five-digit NACA airfoil has its camber position from 10 % to 25 % of the chord: its second digit is from 2 to 5</source>
+        <translation>리플렉스 5자리 NACA 익형의 최대 캠버 위치는 시위의 10 %~25 %입니다. 두 번째 숫자는 2~5입니다</translation>
     </message>
     <message>
         <source>a refold that names faces (bends of its own): not seen</source>
@@ -43828,8 +44614,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>ID가 없는 판재 바디</translation>
     </message>
     <message>
+        <source>a sheet cut does not cross the bends of a sheet with a formed swept flange: draw the cut within one flat part of the flange or on a flat face, or make it before the swept flange</source>
+        <translation>판재 절단은 성형된 스윕 플랜지가 있는 판재의 절곡을 가로지르지 않습니다. 플랜지의 평평한 부분 하나 안이나 평평한 면에 절단을 그리거나, 스윕 플랜지보다 먼저 만드세요</translation>
+    </message>
+    <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts its transition, which stays fixed: cuts in its flanges are not taken yet</source>
         <translation>로프트 플랜지의 판재에서 판재 절단은 고정된 전이부를 절단합니다. 해당 플랜지의 플랜지 부분에 있는 절단은 아직 지원하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts one face: a second face is not taken</source>
+        <translation>스윕 플랜지가 있는 판재에 적용한 판재 절단은 면 하나만 절단하며 두 번째 면은 지정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts the flange or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>스윕 플랜지가 있는 판재에 적용한 판재 절단은 플랜지나 판재의 평평한 면을 절단합니다. 그 면 중 하나를 선택하세요</translation>
     </message>
     <message>
         <source>a sheet cut to a plane needs its plane</source>
@@ -43876,6 +44674,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>절곡부 하나와 벽이 있는 판재 플랜지만 폭이 경계를 넘을 수 있습니다</translation>
     </message>
     <message>
+        <source>a sheet folded along a curved line is not rebuilt by the sheet construction</source>
+        <translation>곡선을 따라 접은 판재는 판재 생성 작업에서 다시 생성하지 않습니다</translation>
+    </message>
+    <message>
+        <source>a sheet folded along a curved line takes no other sheet metal feature or cut while it is folded: make them before the fold, or between an Unfold and a Refold of the sheet</source>
+        <translation>곡선을 따라 접은 판재에는 접힌 상태에서 다른 판금 피처나 절단을 적용할 수 없습니다: 접기 전에 수행하거나 판재의 &apos;펼치기&apos;와 &apos;다시 접기&apos; 사이에서 수행하세요</translation>
+    </message>
+    <message>
         <source>a sheet metal flange: not translated (MitCad has no sheet metal)</source>
         <translation>판금 플랜지: 변환하지 못했습니다(현재 방식에서 MitCad 판금을 지원하지 않음)</translation>
     </message>
@@ -43902,6 +44708,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a sheet size is A4, A3, A2, A1, A0, ANSI_A to ANSI_E, or {&quot;width&quot;, &quot;height&quot;} in mm</source>
         <translation>시트 크기는 A4, A3, A2, A1, A0, ANSI_A~ANSI_E 또는 mm 단위의 {&quot;width&quot;, &quot;height&quot;}로 지정합니다</translation>
+    </message>
+    <message>
+        <source>a sheet with a swept flange takes Sheet Cut, Corner Round, Corner Chamfer, Unfold, and holes and cuts through its thickness made by other features; other sheet metal features do not take it while the flange is formed: use them before the swept flange, or on the sheet unfolded</source>
+        <translation>스윕 플랜지가 있는 판재에는 판재 절단, 코너 라운드, 코너 모따기, 펼치기와 다른 피처로 만든, 두께를 관통하는 구멍과 절단을 적용할 수 있습니다. 플랜지가 성형된 동안에는 다른 판금 피처를 적용할 수 없으므로 스윕 플랜지보다 먼저 사용하거나 펼친 판재에 사용하세요</translation>
     </message>
     <message>
         <source>a sheet-metal %1: not translated yet</source>
@@ -44508,6 +45318,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>직선 비트 또는 주먹장 비트에는 절삭 깊이를 지정해야 합니다</translation>
     </message>
     <message>
+        <source>a straight part of the edge path is too short for the bends at its ends: make the transverse bend radius or the flange profile smaller, or the step longer</source>
+        <translation>모서리 경로의 직선 부분이 양 끝의 절곡에 비해 너무 짧습니다. 가로 방향 절곡 반경이나 플랜지 프로파일을 줄이거나 단을 더 길게 만드세요</translation>
+    </message>
+    <message>
         <source>a straight sheet cut needs an extent</source>
         <translation>직선 판재 절단에는 절단 범위가 필요합니다</translation>
     </message>
@@ -44644,6 +45458,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>MitCad와 다른 구성 방식의 곡선으로 만든 나선 표면</translation>
     </message>
     <message>
+        <source>a surface is not a cubic spline by control points</source>
+        <translation>익형의 한쪽 면이 제어점으로 정의된 3차 스플라인이 아닙니다</translation>
+    </message>
+    <message>
         <source>a surface loft along guide rails is not mapped</source>
         <translation>가이드 레일을 따르는 곡면 로프트는 변환할 수 없습니다</translation>
     </message>
@@ -44706,6 +45524,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a surface of revolution without its curve</source>
         <translation>곡선이 없는 회전면</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file ends before the trailing edge: points are missing</source>
+        <translation>익형 파일의 한쪽 면이 뒷전에 이르기 전에 끝납니다. 빠진 점이 있습니다</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file has fewer than %1 points, its two edges counted: too few for its shape</source>
+        <translation>익형 파일의 한쪽 면에 있는 점이 앞전과 뒷전을 포함해 %1개 미만입니다. 형상을 나타내기에 너무 적습니다</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file turns back on its way from the leading edge to the trailing edge: its points must be in order</source>
+        <translation>익형 파일의 한쪽 면이 앞전에서 뒷전으로 가는 도중에 되돌아갑니다. 점은 순서대로 있어야 합니다</translation>
     </message>
     <message>
         <source>a surface revolution cuts nothing, so it takes no cut_scope</source>
@@ -44822,6 +45652,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>비균일 배율이 적용된 원판 스윕</translation>
+    </message>
+    <message>
+        <source>a swept flange</source>
+        <translation>스윕 플랜지</translation>
+    </message>
+    <message>
+        <source>a swept flange folds back whole, with every bend its Unfold opened: leave the bends empty</source>
+        <translation>스윕 플랜지는 펼치기가 펼친 모든 절곡과 함께 통째로 다시 접힙니다. 절곡을 비워 두세요</translation>
+    </message>
+    <message>
+        <source>a swept flange is not rebuilt by the sheet construction</source>
+        <translation>스윕 플랜지는 판재 구성 방식으로 다시 만들지 않습니다</translation>
+    </message>
+    <message>
+        <source>a swept flange needs a flange profile of at least one sketch line or arc</source>
+        <translation>스윕 플랜지에는 스케치 선이나 호가 하나 이상 있는 플랜지 프로파일이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a swept flange needs an edge path of at least one edge</source>
+        <translation>스윕 플랜지에는 모서리가 하나 이상 있는 모서리 경로가 필요합니다</translation>
     </message>
     <message>
         <source>a swinging follower needs its tip (the knife&apos;s point or the roller&apos;s center)</source>
@@ -45528,6 +46378,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>단위가 없는 값</translation>
     </message>
     <message>
+        <source>a use of an element that holds the use itself is left out</source>
+        <translation>자신을 포함하는 요소를 참조하는 use를 제외했습니다</translation>
+    </message>
+    <message>
         <source>a use of an element that is not in the drawing</source>
         <translation>도면에 없는 요소를 사용하고 있습니다</translation>
     </message>
@@ -45674,6 +46528,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a wall cannot run on towards the other wall</source>
         <translation>벽이 다른 벽을 향해 더 뻗을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a wall ends on the joint away from its crossings</source>
+        <translation>벽이 교차 위치에서 떨어진 절곡 영역에서 끝납니다</translation>
     </message>
     <message>
         <source>a wall ends short of the seam, so the corner is wider than the gap; turn on Extend Corner to run the walls on to the seam</source>
@@ -45840,6 +46698,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>감싸기 돌출에는 프로파일만 사용할 수 있습니다. 얇은 벽이나 곡면은 사용할 수 없습니다</translation>
     </message>
     <message>
+        <source>a yield strength of its own goes with a tangent modulus; without one it follows a stress–strain curve</source>
+        <translation>자체 항복 강도는 접선 계수와 함께 사용합니다. 접선 계수가 없으면 응력–변형률 곡선을 사용합니다</translation>
+    </message>
+    <message>
         <source>a zero axis</source>
         <translation>영벡터인 축</translation>
     </message>
@@ -45978,6 +46840,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>against[%1] is the moving body itself</source>
         <translation>against[%1]은(는) 이동할 바디 자체입니다</translation>
+    </message>
+    <message>
+        <source>airfoil %1 does not exist</source>
+        <translation>익형 %1이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is not scaled</source>
+        <translation>익형 %1의 크기는 조정되지 않습니다</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is unlinked</source>
+        <translation>익형 %1의 연결이 해제되었습니다</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is used more than once or is k0</source>
+        <translation>익형 %1이(가) 두 번 이상 사용되었거나 k0입니다</translation>
+    </message>
+    <message>
+        <source>airfoils became ordinary curves of the shape they have now, without their values</source>
+        <translation>익형이 값 없이 현재 형상의 일반 곡선이 되었습니다</translation>
     </message>
     <message>
         <source>airsoft balls</source>
@@ -46220,8 +47102,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>공기 유동 해석은 메시 없이 계산합니다</translation>
     </message>
     <message>
+        <source>an airfoil from a file is either the file&apos;s text or a stored section with its points, deviation, upper and lower curve</source>
+        <translation>파일에서 가져온 익형에는 파일의 텍스트 또는 저장된 단면(점, 편차, 위쪽 및 아래쪽 곡선 포함) 중 하나만 지정합니다</translation>
+    </message>
+    <message>
+        <source>an airfoil has lost some of its curves or points</source>
+        <translation>익형의 일부 곡선이나 점이 없어졌습니다</translation>
+    </message>
+    <message>
         <source>an airfoil is one open spline from the trailing edge round the leading edge: leave closed out, or read the file with airfoil false</source>
         <translation>익형은 뒷전에서 앞전을 돌아가는 하나의 열린 스플라인이어야 합니다. closed를 빼거나 airfoil을 false로 지정하고 파일을 읽으세요</translation>
+    </message>
+    <message>
+        <source>an airfoil written with a comma or parentheses, such as 65,3-218, has its own thickness distribution, which is not supported: use a 6-series code, such as 65-218</source>
+        <translation>65,3-218처럼 쉼표나 괄호가 있는 익형은 고유한 두께 분포를 사용하므로 지원되지 않습니다. 65-218과 같은 6계열 코드를 사용하세요</translation>
     </message>
     <message>
         <source>an aligned body was not found</source>
@@ -46494,6 +47388,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an arc of the contour roll&apos;s section is tighter than the sheet&apos;s thickness</source>
         <translation>윤곽 말기의 단면에 반경이 판재 두께보다 작은 호가 있습니다</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness</source>
+        <translation>플랜지 프로파일의 호 반경이 판재 두께보다 작습니다</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness: where the material lies inside an arc, its radius must be more than the thickness</source>
+        <translation>플랜지 프로파일의 호 반경이 판재 두께보다 작습니다. 재질이 호의 안쪽에 있는 곳에서는 반경이 두께보다 커야 합니다</translation>
     </message>
     <message>
         <source>an arc of the profile is tighter than the sheet&apos;s thickness</source>
@@ -46976,6 +47878,30 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>경로의 모서리</translation>
     </message>
     <message>
+        <source>an edge of the path has no direction at one of its ends</source>
+        <translation>경로의 모서리 하나가 한쪽 끝에서 방향이 없습니다</translation>
+    </message>
+    <message>
+        <source>an edge of the path is joined to a bend or another face: a swept flange runs along free edges</source>
+        <translation>경로의 모서리가 절곡이나 다른 면과 이어져 있습니다. 스윕 플랜지는 자유 모서리를 따라갑니다</translation>
+    </message>
+    <message>
+        <source>an edge of the path is no longer on its face</source>
+        <translation>경로의 모서리가 더 이상 해당 면에 없습니다</translation>
+    </message>
+    <message>
+        <source>an edge of the path is picked more than once</source>
+        <translation>경로의 모서리가 두 번 이상 선택되었습니다</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet comes back to the line</source>
+        <translation>판재의 모서리가 선으로 되돌아옵니다</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet has no name</source>
+        <translation>판재의 모서리에 이름이 없습니다</translation>
+    </message>
+    <message>
         <source>an edge or a face</source>
         <translation>모서리 또는 면</translation>
     </message>
@@ -47126,6 +48052,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an electronics board: not translated</source>
         <translation>전자 회로 기판: 변환하지 않음</translation>
+    </message>
+    <message>
+        <source>an element is inverted or flat; try another element size</source>
+        <translation>요소가 뒤집혀 있거나 납작합니다. 다른 요소 크기를 시도하세요</translation>
+    </message>
+    <message>
+        <source>an element is squashed flat where the body is crushed: make the elements larger there, or give the material the strain it breaks at</source>
+        <translation>바디가 찌그러지는 곳에서 요소가 납작하게 눌립니다. 그곳의 요소를 더 크게 만들거나 재질에 파단되는 변형률을 지정하세요</translation>
+    </message>
+    <message>
+        <source>an element is turned inside out where the body is crushed: make the elements smaller there, or give the material the strain it breaks at</source>
+        <translation>바디가 찌그러지는 곳에서 요소의 안팎이 뒤집힙니다. 그곳의 요소를 더 작게 만들거나 재질에 파단되는 변형률을 지정하세요</translation>
     </message>
     <message>
         <source>an element names a body the file does not list</source>
@@ -47648,6 +48586,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>이미지 참조 %1이(가) 있습니다</translation>
     </message>
     <message>
+        <source>an impact keeps 1 to %1 moments</source>
+        <translation>충돌에 저장하는 시점 수는 1~%1개입니다</translation>
+    </message>
+    <message>
+        <source>an impact of other bodies</source>
+        <translation>다른 바디의 충돌</translation>
+    </message>
+    <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
         <translation>가져오기가 이 바디를 파일에 저장된 바디로 대체했습니다. 판재 도메인 어댑터가 재질을 다시 계산하지 못했습니다</translation>
     </message>
@@ -47824,6 +48770,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>인스턴스</translation>
     </message>
     <message>
+        <source>an occurrence had the same number as an earlier one of its component and has been given the next free number</source>
+        <translation>인스턴스의 번호가 같은 구성요소의 앞선 인스턴스와 같아서 다음 빈 번호를 부여했습니다</translation>
+    </message>
+    <message>
         <source>an occurrence id like &quot;O3&quot;</source>
         <translation>&quot;O3&quot;과 같은 인스턴스 ID</translation>
     </message>
@@ -47834,6 +48784,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an occurrence moves only by a rotation and a translation</source>
         <translation>인스턴스의 이동에는 회전과 평행 이동만 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>an occurrence of %1 is not placed by a move and a turn alone: left out</source>
+        <translation>%1의 인스턴스가 이동과 회전만으로 배치되지 않아 제외했습니다</translation>
     </message>
     <message>
         <source>an occurrence placed where the file saved it: its moves typed as expressions are not kept</source>
@@ -49886,6 +50840,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>break_constraints: `command`는 확인하려는 변경이어야 하며 다른 break_constraints일 수 없습니다</translation>
     </message>
     <message>
+        <source>breaks at its material&apos;s elongation at break: %1</source>
+        <translation>재질의 파단 연신율에서 파단됨: %1</translation>
+    </message>
+    <message>
         <source>brep reference</source>
         <translation>B-rep 참조</translation>
     </message>
@@ -50148,6 +51106,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>c&lt;number&gt;:p&lt;number&gt;:before or after</source>
         <translation>c&lt;number&gt;:p&lt;number&gt;:before 또는 after</translation>
+    </message>
+    <message>
+        <source>calculated as elastic, however high the stress: %1. The material gives no stress–strain curve; the results show where its strength was passed</source>
+        <translation>응력이 아무리 높아도 탄성으로 계산됨: %1. 재질에 응력–변형률 곡선이 없습니다. 강도를 초과한 곳은 결과에 표시됩니다</translation>
+    </message>
+    <message>
+        <source>calculated without breaking: %1. No strain at break is given</source>
+        <translation>파단 없이 계산됨: %1. 파단 변형률이 지정되지 않았습니다</translation>
     </message>
     <message>
         <source>came in as a component</source>
@@ -50434,6 +51400,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ZIP의 폴더를 만들 수 없습니다: %1</translation>
     </message>
     <message>
+        <source>cannot meet</source>
+        <translation>만날 수 없음</translation>
+    </message>
+    <message>
         <source>cannot mesh a body of the spindle design: %1</source>
         <translation>스핀들 설계의 바디에서 메시를 만들 수 없습니다: %1</translation>
     </message>
@@ -50464,10 +51434,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>cannot read %1: it is no file</source>
         <translation>%1이(가) 파일이 아니므로 읽을 수 없습니다</translation>
-    </message>
-    <message>
-        <source>cannot read a B-rep file</source>
-        <translation>B-rep 파일을 읽을 수 없습니다</translation>
     </message>
     <message>
         <source>cannot read a file of your library</source>
@@ -50594,10 +51560,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>%1에 쓸 수 없습니다: %2</translation>
     </message>
     <message>
-        <source>cannot write a B-rep file</source>
-        <translation>B-rep 파일을 쓸 수 없습니다</translation>
-    </message>
-    <message>
         <source>cannot write a file of the course</source>
         <translation>과정 파일을 작성할 수 없습니다</translation>
     </message>
@@ -50624,10 +51586,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>cannot write the course&apos;s record</source>
         <translation>강좌 기록을 쓸 수 없습니다</translation>
-    </message>
-    <message>
-        <source>cannot write the design&apos;s B-rep data</source>
-        <translation>설계의 B-rep 데이터를 쓸 수 없습니다</translation>
     </message>
     <message>
         <source>cannot write the design&apos;s copy</source>
@@ -51420,8 +52378,8 @@ ament_package()
         <translation>접촉 %1이(가) 벌어지고 미끄러집니다. 보나 쉘이 있는 모델에는 접합 접촉만 사용할 수 있습니다</translation>
     </message>
     <message>
-        <source>contact %1: a contact that opens and slides belongs to a static or thermal stress study; make it bonded or suppress it</source>
-        <translation>접촉 %1: 벌어지고 미끄러지는 접촉은 정적 또는 열응력 해석에서만 사용합니다. 접합으로 바꾸거나 억제하세요</translation>
+        <source>contact %1: a contact that opens and slides belongs to a static, thermal stress, nonlinear or drop study; make it bonded or suppress it</source>
+        <translation>접촉 %1: 벌어지고 미끄러지는 접촉은 정적, 열응력, 비선형 또는 낙하 해석에서 사용합니다. 접합으로 바꾸거나 억제하세요</translation>
     </message>
     <message>
         <source>contact %1: a side selects nothing in the mesh</source>
@@ -51578,10 +52536,6 @@ ament_package()
     <message>
         <source>copy projection: %1 is not the name of a face</source>
         <translation>투영 복사: %1은(는) 면의 이름이 아닙니다</translation>
-    </message>
-    <message>
-        <source>copy: %1 lost its parameter</source>
-        <translation>복사: %1의 매개변수가 없어졌습니다</translation>
     </message>
     <message>
         <source>copying a publication needs a MitCad Cloud account</source>
@@ -53544,6 +54498,14 @@ ament_package()
         <translation>채움을 최저 밀도로 해도 시험한 모든 벽 루프 수가 허용 질량을 초과합니다. 벽 루프를 줄이거나 목표 채움을 높이세요</translation>
     </message>
     <message>
+        <source>exact body: a face names an edge that is not there</source>
+        <translation>정확한 바디: 면이 존재하지 않는 모서리를 가리킵니다</translation>
+    </message>
+    <message>
+        <source>exact body: too many pieces</source>
+        <translation>정확한 바디: 조각이 너무 많습니다</translation>
+    </message>
+    <message>
         <source>exact_spl_sur without a B-spline</source>
         <translation>B-스플라인이 없는 exact_spl_sur</translation>
     </message>
@@ -53622,14 +54584,6 @@ ament_package()
     <message>
         <source>explode text: %1</source>
         <translation>텍스트 분해: %1</translation>
-    </message>
-    <message>
-        <source>explode text: %1 lost its parameter</source>
-        <translation>텍스트 분해: %1의 매개변수가 없어졌습니다</translation>
-    </message>
-    <message>
-        <source>explode text: a definition has no JSON form</source>
-        <translation>텍스트 분해: 정의가 JSON 형식으로 표현되지 않습니다</translation>
     </message>
     <message>
         <source>explode_views[%1] (%2): there is no component %3</source>
@@ -54724,14 +55678,6 @@ ament_package()
         <translation>form: 라이브러리의 구성요소가 아직 삽입되지 않았습니다. component, occurrence, parameters, config는 삽입한 구성요소에 사용합니다</translation>
     </message>
     <message>
-        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own values are set with configure</source>
-        <translation>form: parameters와 config를 삽입한 구성요소(component)에 시험 적용합니다. 설계 자체의 값은 configure로 설정합니다</translation>
-    </message>
-    <message>
-        <source>form: values are tried on a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
-        <translation>form: values를 라이브러리의 구성요소(library)에 시험 적용합니다. 삽입한 구성요소에는 parameters를 사용합니다</translation>
-    </message>
-    <message>
         <source>form_limit takes either a Form&apos;s uid or a cage</source>
         <translation>form_limit에는 폼의 uid 또는 케이지를 지정합니다</translation>
     </message>
@@ -54772,6 +55718,14 @@ ament_package()
         <translation>마찰 없는 지지 %1에는 면만 사용할 수 있습니다</translation>
     </message>
     <message>
+        <source>give %1 or the text of an airfoil file, not both</source>
+        <translation>%1 또는 익형 파일의 텍스트 중 하나만 지정하세요</translation>
+    </message>
+    <message>
+        <source>give a designation or the family of an airfoil file, not both</source>
+        <translation>익형 명칭 또는 익형 파일 유형 중 하나만 지정하세요</translation>
+    </message>
+    <message>
         <source>give either the kept result or the step of the range whose values are used</source>
         <translation>값을 사용할 보관된 결과 또는 범위의 단계 중 하나만 지정하세요</translation>
     </message>
@@ -54788,8 +55742,20 @@ ament_package()
         <translation>대상 또는 광선 중 하나만 지정하세요</translation>
     </message>
     <message>
+        <source>give the airfoil&apos;s designation (NACA 2412), its profile or the text of its file</source>
+        <translation>익형의 명칭(NACA 2412), 익형 값 또는 파일의 텍스트를 지정하세요</translation>
+    </message>
+    <message>
         <source>give the distance from one mount to the next</source>
         <translation>한 장착 위치에서 다음 장착 위치까지의 거리를 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the profile that the airfoil file replaces, or the file&apos;s text</source>
+        <translation>익형 파일로 바꿀 익형 또는 파일의 텍스트를 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the profile, its family, a designation or the text of an airfoil file</source>
+        <translation>익형 값, 익형 계열, 명칭 또는 익형 파일의 텍스트를 지정하세요</translation>
     </message>
     <message>
         <source>give the temperature to reach</source>
@@ -54834,6 +55800,10 @@ ament_package()
     <message>
         <source>how an assembly comes in is chosen only for a STEP or IGES file</source>
         <translation>어셈블리가 들어오는 방식은 STEP 또는 IGES 파일에서만 선택합니다</translation>
+    </message>
+    <message>
+        <source>import_par needs a &quot;path&quot;</source>
+        <translation>import_par에는 &quot;path&quot;가 필요합니다</translation>
     </message>
     <message>
         <source>infill density</source>
@@ -54934,6 +55904,22 @@ ament_package()
     <message>
         <source>it has no two faces %1 mm apart</source>
         <translation>%1 mm 떨어진 두 면이 없습니다</translation>
+    </message>
+    <message>
+        <source>it holds a component&apos;s bodies, not an assembly</source>
+        <translation>조립품이 아니라 구성요소의 바디가 들어 있습니다</translation>
+    </message>
+    <message>
+        <source>it holds an assembly, not a component&apos;s bodies</source>
+        <translation>구성요소의 바디가 아니라 조립품이 들어 있습니다</translation>
+    </message>
+    <message>
+        <source>it holds another kind of document, which this import does not read</source>
+        <translation>이 가져오기에서 읽지 않는 다른 종류의 문서가 들어 있습니다</translation>
+    </message>
+    <message>
+        <source>it is another kind of file with the same name ending, which this import does not read</source>
+        <translation>확장자는 같지만 이 가져오기에서 읽지 않는 다른 종류의 파일입니다</translation>
     </message>
     <message>
         <source>it is empty</source>
@@ -55080,6 +56066,10 @@ ament_package()
         <translation>축에는 유한한 점과 방향이 필요합니다</translation>
     </message>
     <message>
+        <source>its bodies could not be added: %1</source>
+        <translation>바디를 추가할 수 없습니다: %1</translation>
+    </message>
+    <message>
         <source>its body is in the study in more than one placement; pick it in the placement meant</source>
         <translation>바디가 해석에 둘 이상의 배치로 있습니다. 원하는 배치의 바디를 선택하세요</translation>
     </message>
@@ -55214,6 +56204,10 @@ ament_package()
     <message>
         <source>its mass must be positive</source>
         <translation>질량은 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>its material %1 is not one of MitCad&apos;s: the bodies came in without a material</source>
+        <translation>재질 %1은 MitCad의 재질이 아닙니다: 바디를 재질 없이 가져왔습니다</translation>
     </message>
     <message>
         <source>its material has no id</source>
@@ -55475,20 +56469,6 @@ let ac = keep * ac0 - shift * (uu * du - ww * dw);
 let trace = drho - 1.5 * (rho * (uu * du + vv * dv + ww * dw));
 let third = 1.0 / 3.0; let ninth = 1.0 / 9.0;
 let a = third * (trace + ab + ac); let b = a - ab; let c = a - ac;
-</translation>
-    </message>
-    <message>
-        <source>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
-</source>
-        <translation>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
 </translation>
     </message>
     <message>
@@ -55886,6 +56866,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>내부가 남지 않음</translation>
     </message>
     <message>
+        <source>no longer following their values: %1</source>
+        <translation>더 이상 값을 따르지 않음: %1</translation>
+    </message>
+    <message>
         <source>no names</source>
         <translation>이름 없음</translation>
     </message>
@@ -55908,6 +56892,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no slot nut of the profile&apos;s system in %1 is in the component libraries on this computer: the hole %2 gets no slot nut; name the profile&apos;s slot nut</source>
         <translation>이 컴퓨터의 구성요소 라이브러리 %1에 프로파일 시스템의 슬롯 너트가 없습니다. 구멍 %2에는 슬롯 너트가 들어가지 않습니다. 프로파일의 슬롯 너트를 지정하세요</translation>
+    </message>
+    <message>
+        <source>no smooth curve follows the points of the airfoil file%1. Look for a mistyped coordinate, or smooth the points</source>
+        <translation>익형 파일의 점을 따르는 매끄러운 곡선이 없습니다%1. 잘못 입력된 좌표가 있는지 확인하거나 점을 매끄럽게 다듬으세요</translation>
     </message>
     <message>
         <source>no spruce set: a light softwood</source>
@@ -55978,8 +56966,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>지정되지 않음</translation>
     </message>
     <message>
+        <source>not the changes of a partition</source>
+        <translation>파티션의 변경 내용이 아닙니다</translation>
+    </message>
+    <message>
         <source>not told by the blades</source>
         <translation>블레이드로 알 수 없음</translation>
+    </message>
+    <message>
+        <source>nothing to convert: none of the selected entities is projected geometry, an offset&apos;s curve or an airfoil</source>
+        <translation>변환할 항목이 없습니다. 선택한 요소 중 투영 형상, 간격띄우기로 만든 곡선 또는 익형이 없습니다</translation>
     </message>
     <message>
         <source>obstacle %1 cannot be placed where its component is: %2</source>
@@ -55998,8 +56994,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>프로파일이 그려진 스케치의 평면 위</translation>
     </message>
     <message>
+        <source>one end of the wing has a sharp trailing edge and the other does not: choose a sharp or a custom trailing edge for the wing</source>
+        <translation>날개의 한쪽 끝은 뒷전이 날카롭고 다른 쪽은 그렇지 않습니다. 날개의 뒷전을 &apos;날카로운 모서리&apos; 또는 &apos;두께 지정&apos;으로 선택하세요</translation>
+    </message>
+    <message>
         <source>only 3MF files take the occurrences sent whole</source>
         <translation>전체로 보낸 발생 위치는 3MF 파일만 받습니다</translation>
+    </message>
+    <message>
+        <source>only a 6-series airfoil, such as 63-212, has a uniform load a=</source>
+        <translation>63-212와 같은 6계열 익형에만 균일 하중 범위 a=가 있습니다</translation>
     </message>
     <message>
         <source>only a displacement support has directions to give in a coordinate system</source>
@@ -56040,10 +57044,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a thermal or thermal stress study solves heat</source>
         <translation>열을 계산하는 것은 열 또는 열응력 해석뿐입니다</translation>
-    </message>
-    <message>
-        <source>only a thermal study&apos;s temperatures and heat flux have times to show</source>
-        <translation>표시할 시점이 있는 것은 열 해석의 온도와 열유속뿐입니다</translation>
     </message>
     <message>
         <source>only an airflow study has a moment to show</source>
@@ -56104,6 +57104,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>own presets must be a list</source>
         <translation>사용자 사전 설정은 목록이어야 합니다</translation>
+    </message>
+    <message>
+        <source>p%1 belongs to airfoil %2</source>
+        <translation>p%1은(는) 익형 %2에 속합니다</translation>
     </message>
     <message>
         <source>pick the liquid&apos;s surface, a flat face or a plane, or give its height</source>
@@ -56172,6 +57176,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rigid body mode</source>
         <translation>강체 모드</translation>
+    </message>
+    <message>
+        <source>root profile: %1</source>
+        <translation>뿌리 익형: %1</translation>
     </message>
     <message>
         <source>rotate about %1</source>
@@ -56250,6 +57258,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>최소 이면각</translation>
     </message>
     <message>
+        <source>solids of given faces</source>
+        <translation>지정한 면으로 만드는 솔리드</translation>
+    </message>
+    <message>
         <source>solve it first</source>
         <translation>먼저 계산하세요</translation>
     </message>
@@ -56260,6 +57272,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>some curves of the projected sketch match no curve of the new sketch for sure: they are taken out; project them on their own where they are needed</source>
         <translation>투영된 스케치의 일부 곡선이 새 스케치의 어떤 곡선과도 확실히 대응하지 않아 제거됩니다. 필요한 곡선은 따로 투영하세요</translation>
+    </message>
+    <message>
+        <source>some of its bodies were not read: %1</source>
+        <translation>일부 바디를 읽지 못했습니다: %1</translation>
     </message>
     <message>
         <source>specific heat not given for %1</source>
@@ -56288,6 +57304,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>stopped at the time limit</source>
         <translation>시간 제한에서 중지됨</translation>
+    </message>
+    <message>
+        <source>sub-assemblies nest too deep: its components are left out</source>
+        <translation>하위 조립품 중첩이 너무 깊어 그 구성요소를 제외합니다</translation>
     </message>
     <message>
         <source>support %1 holds a direction that is not a number</source>
@@ -56394,6 +57414,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>도면의 2D 제도를 읽을 수 없습니다%1</translation>
     </message>
     <message>
+        <source>the 3D sketch has no result to freeze</source>
+        <translation>3D 스케치에는 고정할 결과가 없습니다</translation>
+    </message>
+    <message>
+        <source>the 6-series airfoils are the families 63, 64, 65 and 66, such as 63-212</source>
+        <translation>6계열 익형은 63, 64, 65, 66 계열입니다. 예: 63-212</translation>
+    </message>
+    <message>
+        <source>the 6A-series airfoils are the families 63A, 64A and 65A, such as 63A409</source>
+        <translation>6A계열 익형은 63A, 64A, 65A 계열입니다. 예: 63A409</translation>
+    </message>
+    <message>
         <source>the GPU stopped while solving: turn off the GPU for simulation in Preferences to solve on the CPU</source>
         <translation>계산 중 GPU가 멈췄습니다. CPU로 계산하려면 설정에서 시뮬레이션용 GPU를 끄세요</translation>
     </message>
@@ -56478,6 +57510,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>공기 유동에 메모리가 %1 MiB 필요하지만 %2 MiB까지 사용할 수 있습니다. 상세도를 낮추세요</translation>
     </message>
     <message>
+        <source>the airfoil</source>
+        <translation>익형</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold</source>
+        <translation>익형을 유지할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with fixed geometry</source>
+        <translation>고정된 형상에서는 익형을 유지할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with other constraints of the sketch (in conflict: %1)</source>
+        <translation>익형을 스케치의 다른 구속조건과 함께 유지할 수 없습니다(충돌: %1)</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with projected geometry</source>
+        <translation>투영 형상에서는 익형을 유지할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the airfoil file has more than %1 points: leave some out</source>
+        <translation>익형 파일의 점이 %1개를 넘습니다. 일부를 빼세요</translation>
+    </message>
+    <message>
+        <source>the airfoil is no longer in the sketch</source>
+        <translation>익형이 더 이상 스케치에 없습니다</translation>
+    </message>
+    <message>
+        <source>the airfoil is ordinary sketch geometry now and no longer follows its values</source>
+        <translation>익형이 이제 일반 스케치 형상이며 더 이상 값을 따르지 않습니다</translation>
+    </message>
+    <message>
+        <source>the airfoil section bends too sharply to be drawn within its tolerance: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>익형 단면이 너무 급하게 휘어 허용 오차 안에서 그릴 수 없습니다. 캠버나 두께를 줄이거나 최대 캠버 위치를 앞전과 뒷전에서 멀리 옮기세요</translation>
+    </message>
+    <message>
+        <source>the airfoil section crosses itself: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>익형 단면이 자체 교차합니다. 캠버나 두께를 줄이거나 최대 캠버 위치를 앞전과 뒷전에서 멀리 옮기세요</translation>
+    </message>
+    <message>
+        <source>the airfoil would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
+        <translation>익형을 적용하면 스케치가 과다 구속됩니다. 다른 구속조건이 동일한 자유도를 이미 제한합니다</translation>
+    </message>
+    <message>
         <source>the ambient temperature of %1 must not be below absolute zero</source>
         <translation>%1의 주변 온도는 절대 영도보다 낮을 수 없습니다</translation>
     </message>
@@ -56520,6 +57596,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the arcs follow each other in the contour&apos;s chain: each arc lies between two lines</source>
         <translation>호가 윤곽의 체인에서 연달아 나옵니다: 각 호는 두 선 사이에 있어야 합니다</translation>
+    </message>
+    <message>
+        <source>the assembly contains itself: left out inside itself</source>
+        <translation>조립품이 자기 자신을 포함하므로 그 안에 있는 것은 제외했습니다</translation>
+    </message>
+    <message>
+        <source>the assembly holds no components: nothing to import</source>
+        <translation>조립품에 구성요소가 없어 가져올 것이 없습니다</translation>
+    </message>
+    <message>
+        <source>the assembly&apos;s own features, which change its components&apos; shapes, were not brought in: the components came in as their own files have them</source>
+        <translation>구성요소의 형상을 바꾸는 조립품 자체의 피처는 가져오지 않았습니다: 구성요소는 각자의 파일에 있는 그대로 가져왔습니다</translation>
     </message>
     <message>
         <source>the axes of support %1 are not orthonormal</source>
@@ -56646,6 +57734,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>축에서 %1 mm 떨어진 곳에서 바디가 닫혀 있지 않습니다</translation>
     </message>
     <message>
+        <source>the bodies are of modeler version %1, which this import does not read</source>
+        <translation>바디의 모델러 버전 %1은 이 가져오기에서 읽지 않습니다</translation>
+    </message>
+    <message>
         <source>the bodies have no size</source>
         <translation>바디에 크기가 없습니다</translation>
     </message>
@@ -56666,12 +57758,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>바디의 상자가 기준 메시의 상자와 %1 mm 차이가 납니다. 같은 바디가 아니거나 같은 위치에 있지 않습니다</translation>
     </message>
     <message>
+        <source>the boundary of a side does not close</source>
+        <translation>한쪽의 경계가 닫히지 않습니다</translation>
+    </message>
+    <message>
         <source>the build direction must not be zero</source>
         <translation>적층 방향은 0일 수 없습니다</translation>
     </message>
     <message>
         <source>the build has only modifier volumes</source>
         <translation>출력 대상에 수정자 볼륨만 있습니다</translation>
+    </message>
+    <message>
+        <source>the camber of an airfoil must be from 0 % to 50 % of the chord: write 2 % or 0.02 for two percent</source>
+        <translation>익형의 캠버는 시위의 0 %~50 % 범위여야 합니다. 2퍼센트는 2 % 또는 0.02로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the camber position of a cambered airfoil must be from 1 % to 99 % of the chord: write 40 % or 0.4 for forty percent</source>
+        <translation>캠버가 있는 익형의 최대 캠버 위치는 시위의 1 %~99 % 범위여야 합니다. 40퍼센트는 40 % 또는 0.4로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the camber position of a five-digit airfoil must be from 5 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>5자리 익형의 최대 캠버 위치는 시위의 5 %~25 % 범위여야 합니다. 15퍼센트는 15 % 또는 0.15로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the camber position of a reflexed five-digit airfoil must be from 10 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>리플렉스 5자리 익형의 최대 캠버 위치는 시위의 10 %~25 % 범위여야 합니다. 15퍼센트는 15 % 또는 0.15로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the camber position of an airfoil must be a finite number</source>
+        <translation>익형의 최대 캠버 위치는 유한한 숫자여야 합니다</translation>
     </message>
     <message>
         <source>the casing does not fit around the impeller</source>
@@ -56698,6 +57814,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>무게중심은 유한한 점이어야 합니다</translation>
     </message>
     <message>
+        <source>the changes do not begin with the current mark</source>
+        <translation>변경 내용이 현재 표식으로 시작하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the changes do not begin with their marks</source>
+        <translation>변경 내용이 해당 표식으로 시작하지 않습니다</translation>
+    </message>
+    <message>
         <source>the channels leave the impeller %1° out of the plane of rotation; the calculation holds for radial impellers</source>
         <translation>통로가 회전 평면에서 %1° 벗어난 방향으로 임펠러를 나갑니다. 이 계산은 반경류 임펠러에 유효합니다</translation>
     </message>
@@ -56708,6 +57832,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the check that no mode was missed met an exact natural frequency: ask for another number of modes</source>
         <translation>누락된 모드가 없는지 확인하는 중 정확한 고유 진동수에 걸렸습니다. 모드 개수를 바꾸세요</translation>
+    </message>
+    <message>
+        <source>the chord is not a construction line</source>
+        <translation>시위선이 구성선이 아닙니다</translation>
+    </message>
+    <message>
+        <source>the chord length of an airfoil must be greater than zero</source>
+        <translation>익형의 시위 길이는 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the coefficient of thermal expansion of %1 is not a number</source>
@@ -56738,6 +57870,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1에서 윤곽의 곡선이 끝과 끝으로 이어지지 않습니다</translation>
     </message>
     <message>
+        <source>the control points inside an airfoil&apos;s curves come and go with its shape: use the curves, their ends, the chord, the pivot or the quarter chord</source>
+        <translation>익형 곡선 내부의 제어점은 형상에 따라 생기거나 사라집니다. 곡선, 곡선의 끝점, 시위선, 회전 중심 또는 시위의 1/4 지점을 사용하세요</translation>
+    </message>
+    <message>
         <source>the controls&apos; times must grow from 0 on</source>
         <translation>조종 입력의 시간은 0부터 증가해야 합니다</translation>
     </message>
@@ -56762,8 +57898,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>수렴 허용오차는 0과 100 % 사이여야 합니다</translation>
     </message>
     <message>
+        <source>the coordinates of the airfoil file have fewer than %1 decimals, too few for its shape</source>
+        <translation>익형 파일 좌표의 소수 자릿수가 %1자리 미만이어서 형상을 나타내기에 부족합니다</translation>
+    </message>
+    <message>
         <source>the copies of a feature that makes a new body hold no material to make bodies of</source>
         <translation>새 바디를 만드는 피처의 복사본에는 바디를 만들 재료가 없습니다</translation>
+    </message>
+    <message>
+        <source>the crease has a curve that is no line or arc</source>
+        <translation>접는 선에 선이나 호가 아닌 곡선이 있습니다</translation>
     </message>
     <message>
         <source>the curve on a face links %1, which none of its ends meets</source>
@@ -56776,6 +57920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
         <translation>면 위 곡선의 %1은(는) 자유 상태입니다: 곡선, 끝, 점, 뒤집기를 받지 않습니다</translation>
+    </message>
+    <message>
+        <source>the curve or point belongs to an airfoil, which follows its values: edit the airfoil, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>이 곡선이나 점은 값을 따르는 익형에 속합니다. 익형을 편집하거나 먼저 일반 형상으로 바꾸세요(연결 없는 스케치 형상으로 변환)</translation>
     </message>
     <message>
         <source>the curve the %1 meets has no pieces</source>
@@ -56848,6 +57996,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the density and the specific heat of %1 must be positive</source>
         <translation>%1의 밀도와 비열은 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
+        <translation>익형의 설계 양력계수는 0.3처럼 0~2 범위여야 합니다</translation>
     </message>
     <message>
         <source>the design space has no body</source>
@@ -56934,6 +58086,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>면의 이동을 읽지 못했습니다</translation>
     </message>
     <message>
+        <source>the feature history was not brought in: the bodies came in as they were last saved</source>
+        <translation>피처 이력은 가져오지 않았습니다: 바디는 마지막으로 저장한 상태로 가져왔습니다</translation>
+    </message>
+    <message>
         <source>the file has no values</source>
         <translation>파일에 값이 없습니다</translation>
     </message>
@@ -56942,12 +58098,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>파일에 열이 여러 개 있습니다. 계수가 들어 있는 열을 지정하세요(%1)</translation>
     </message>
     <message>
+        <source>the file holds a family of assemblies, which this import does not read: save the member you need as an assembly of its own and import that</source>
+        <translation>파일에 이 가져오기에서 읽지 않는 조립품 패밀리가 들어 있습니다: 필요한 구성원을 별도의 조립품으로 저장한 뒤 가져오세요</translation>
+    </message>
+    <message>
+        <source>the file is damaged or cut short</source>
+        <translation>파일이 손상되었거나 잘렸습니다</translation>
+    </message>
+    <message>
+        <source>the file keeps the last changes to its bodies apart from them, which this import does not read: open the file in the program that made it, save it again and import it</source>
+        <translation>파일이 바디의 마지막 변경 내용을 바디와 따로 보관하며, 이 가져오기에서는 이를 읽지 않습니다: 파일을 만든 프로그램에서 열어 다시 저장한 뒤 가져오세요</translation>
+    </message>
+    <message>
         <source>the filter radius must be positive</source>
         <translation>필터 반지름은 양수여야 합니다</translation>
     </message>
     <message>
         <source>the first and the last value of %1 must be two different numbers</source>
         <translation>%1의 처음 값과 마지막 값은 서로 다른 숫자여야 합니다</translation>
+    </message>
+    <message>
+        <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
+        <translation>5자리 NACA 코드의 첫 번째 숫자는 설계 양력계수이며 0일 수 없습니다. 대칭 익형에는 0012와 같은 4자리 코드를 사용합니다</translation>
+    </message>
+    <message>
+        <source>the first two digits of a four-digit NACA code are the camber and its place: both zero for a symmetric airfoil (0012) or neither (2412)</source>
+        <translation>4자리 NACA 코드의 처음 두 숫자는 캠버와 그 위치입니다. 대칭 익형이면 둘 다 0이고(0012), 그렇지 않으면 둘 다 0이 아니어야 합니다(2412)</translation>
+    </message>
+    <message>
+        <source>the flat pattern was not brought in: the sheet metal came in as it is folded</source>
+        <translation>전개 형상은 가져오지 않았습니다: 판금은 접힌 상태로 가져왔습니다</translation>
+    </message>
+    <message>
+        <source>the flat sheet&apos;s faces could not be divided at its crease: %1</source>
+        <translation>평평한 판재의 면을 접는 선 위치에서 나눌 수 없습니다: %1</translation>
     </message>
     <message>
         <source>the flight speed must not be negative</source>
@@ -56980,6 +58164,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the fluid&apos;s density and viscosity must be positive</source>
         <translation>유체의 밀도와 점도는 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>the folded sheet&apos;s faces do not close (closed %1, an edge %2 mm off)</source>
+        <translation>접은 판재의 면이 닫히지 않습니다 (닫힘 %1, 모서리 어긋남 %2 mm)</translation>
     </message>
     <message>
         <source>the forces or the start of a voxel solve do not match its grid</source>
@@ -57024,6 +58212,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the grid would have %1 voxels, more than %2: take larger voxels</source>
         <translation>격자의 복셀이 %1개로 %2개를 넘습니다. 더 큰 복셀을 사용하세요</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s root gap must be at most %1 mm, got %2</source>
+        <translation>홈의 루트 간격은 최대 %1 mm여야 합니다. 입력값은 %2입니다</translation>
     </message>
     <message>
         <source>the ground lies along X and Y: give the wind a direction along it</source>
@@ -57078,6 +58270,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>가져오기 중 메모리가 부족해졌습니다(마지막 측정 시 %1)</translation>
     </message>
     <message>
+        <source>the incidence, pivot and place of an airfoil must be finite numbers</source>
+        <translation>익형의 붙임각, 회전 중심 및 위치는 유한한 숫자여야 합니다</translation>
+    </message>
+    <message>
         <source>the infill density must be from 0 to 100 %</source>
         <translation>채움 밀도는 0~100 % 범위여야 합니다</translation>
     </message>
@@ -57104,6 +58300,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the iterative solver did not converge in %1 iterations (relative residual %2)</source>
         <translation>반복 솔버가 반복 %1회 안에 수렴하지 않았습니다(상대 잔차 %2)</translation>
+    </message>
+    <message>
+        <source>the joint&apos;s strip has material on both sides</source>
+        <translation>절곡 영역의 띠 양쪽에 재료가 있습니다</translation>
     </message>
     <message>
         <source>the keep-out profiles cover the whole field</source>
@@ -57134,8 +58334,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>최대 변위 %1 mm가 기준 %3 mm와 %2 % 차이가 납니다(1 % 허용)</translation>
     </message>
     <message>
+        <source>the last digit of a modified four-digit NACA code is the place of the greatest thickness, from 2 for 20 % to 6 for 60 % of the chord</source>
+        <translation>수정 4자리 NACA 코드의 마지막 숫자는 최대 두께의 위치이며, 시위의 20 %를 뜻하는 2부터 60 %를 뜻하는 6까지입니다</translation>
+    </message>
+    <message>
+        <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>5자리 NACA 코드의 마지막 두 숫자는 퍼센트 단위의 두께이며 00일 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>4자리 NACA 코드의 마지막 두 숫자는 퍼센트 단위의 두께이며 00일 수 없습니다</translation>
+    </message>
+    <message>
         <source>the layer height must be positive</source>
         <translation>레이어 높이는 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>the leading edge index 9 of a modified four-digit NACA code means three times the usual radius or more, not one shape: enter the profile by its values with an index up to 10, or use an index from 1 to 8</source>
+        <translation>수정 4자리 NACA 코드의 앞전 지수 9는 앞전 반지름이 보통의 세 배 이상이라는 뜻이며 하나의 형상으로 정해지지 않습니다. 10 이하의 지수를 사용해 익형을 값으로 입력하거나 1~8의 지수를 사용하세요</translation>
+    </message>
+    <message>
+        <source>the leading edge index of an airfoil must be from 0.1 to 10: 6 is the leading edge of a four-digit airfoil, less is sharper</source>
+        <translation>익형의 앞전 지수는 0.1~10 범위여야 합니다. 6은 4자리 익형의 앞전이며, 작을수록 날카롭습니다</translation>
+    </message>
+    <message>
+        <source>the leading edge of the airfoil file is sharp: a section needs a round one</source>
+        <translation>익형 파일의 앞전이 날카롭습니다. 단면에는 둥근 앞전이 필요합니다</translation>
     </message>
     <message>
         <source>the leakage and the head did not settle on common values</source>
@@ -57204,6 +58428,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the liquid&apos;s viscosity must be positive</source>
         <translation>액체의 점도는 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>the list of the assembly&apos;s components cannot be read</source>
+        <translation>조립품의 구성요소 목록을 읽을 수 없습니다</translation>
     </message>
     <message>
         <source>the load</source>
@@ -57366,6 +58594,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>최소 안전계수는 양수여야 합니다</translation>
     </message>
     <message>
+        <source>the missing file is a component, but the chosen file is not one</source>
+        <translation>누락된 파일은 구성요소이지만 선택한 파일은 구성요소가 아닙니다</translation>
+    </message>
+    <message>
         <source>the model does not fit in the GPU&apos;s memory</source>
         <translation>모델이 GPU 메모리에 들어가지 않습니다</translation>
     </message>
@@ -57454,6 +58686,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>최적화에는 반복이 한 번 이상 필요합니다</translation>
     </message>
     <message>
+        <source>the option %1 is a text, not a length</source>
+        <translation>옵션 %1은(는) 길이가 아니라 텍스트입니다</translation>
+    </message>
+    <message>
         <source>the out-of-balance forces did not fall below the tolerance in %1 iterations</source>
         <translation>불평형력이 반복 %1회 안에 허용오차 아래로 내려가지 않았습니다</translation>
     </message>
@@ -57494,8 +58730,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>핀이 아무것도 고정하지 않습니다</translation>
     </message>
     <message>
+        <source>the place of the greatest thickness must be from 20 % to 60 % of the chord: write 30 % or 0.3 for thirty percent</source>
+        <translation>최대 두께의 위치는 시위의 20 %~60 % 범위여야 합니다. 30퍼센트는 30 % 또는 0.3으로 입력하세요</translation>
+    </message>
+    <message>
         <source>the plastic materials are of %1 bodies, the analysis has %2</source>
         <translation>소성 재질은 바디 %1개분인데 해석 대상의 바디는 %2개입니다</translation>
+    </message>
+    <message>
+        <source>the point belongs to an airfoil: delete one of its curves to delete the airfoil</source>
+        <translation>이 점은 익형에 속합니다. 익형을 삭제하려면 익형의 곡선 중 하나를 삭제하세요</translation>
     </message>
     <message>
         <source>the point picked on the cut of the round face lies on no piece of it</source>
@@ -57660,6 +58904,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the reference mesh&apos;s tet %1 names no node</source>
         <translation>기준 메시의 사면체 %1에 노드가 지정되지 않았습니다</translation>
+    </message>
+    <message>
+        <source>the relationships between the assembly&apos;s components were not brought in: the components came in where the file has them</source>
+        <translation>조립품 구성요소 간의 관계는 가져오지 않았습니다: 구성요소는 파일에 있는 위치에 배치했습니다</translation>
     </message>
     <message>
         <source>the reliability is 50, 90, 95, 99, 99.9 or 99.99 %</source>
@@ -71534,6 +72782,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
 </translation>
     </message>
     <message>
+        <source> (on the opposite face, parallel kerfs need the other hand)</source>
+        <translation> (반대쪽 면에서 평행한 절단 홈은 반대 감김 방향이어야 합니다)</translation>
+    </message>
+    <message>
         <source> and %1 more places</source>
         <translation> 외 %1곳</translation>
     </message>
@@ -71560,6 +72812,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>&quot;instructions&quot; must be text</source>
         <translation>&quot;instructions&quot;는 텍스트여야 합니다</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is a material&apos;s place and id</source>
+        <translation>&quot;material&quot;은 재질의 위치와 ID입니다</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is for an empty design, not with &quot;text&quot;</source>
+        <translation>&quot;material&quot;은 빈 설계에 사용합니다. &quot;text&quot;와 함께 지정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>&quot;next_component&quot; must be a number from 1</source>
+        <translation>&quot;next_component&quot;는 1 이상의 숫자여야 합니다</translation>
     </message>
     <message>
         <source>&quot;rotate.axis&quot; is not a reference: %1</source>
@@ -71598,6 +72862,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 (%2)은(는) 스케치가 아닙니다</translation>
     </message>
     <message>
+        <source>%1 (%2) is not a Flatten Board feature</source>
+        <translation>%1(%2)은(는) 판재 펴기 피처가 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not a Kerf Cuts feature</source>
+        <translation>%1(%2)은(는) 절단 홈 피처가 아닙니다</translation>
+    </message>
+    <message>
         <source>%1 (and %2 more edges)</source>
         <translation>%1 (외 모서리 %2개)</translation>
     </message>
@@ -71634,6 +72906,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 (%2이(가) 고정: %3; 부족: %4)</translation>
     </message>
     <message>
+        <source>%1 Pa at %2</source>
+        <translation>%2에서 %1 Pa</translation>
+    </message>
+    <message>
+        <source>%1 and %2 lie on either side of a bend %3 made: bend them with a Bend Board each</source>
+        <translation>%1과(와) %2이(가) %3이(가) 만든 굽힘의 양쪽에 있습니다. 각각 별도의 판재 굽힘으로 굽히세요</translation>
+    </message>
+    <message>
         <source>%1 binary STL</source>
         <translation>%1 바이너리 STL</translation>
     </message>
@@ -71650,12 +72930,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1은(는) 수동 공구 교환을 위해 프로그램을 정지할 수 없습니다. 공구별 작업을 각각 별도의 프로그램으로 후처리하세요.</translation>
     </message>
     <message>
+        <source>%1 constraints or dimensions on tangent handles of the cut spline were removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>잘린 스플라인의 접선 핸들에 있던 구속조건 또는 치수 %1개를 제거했습니다: 잘린 조각은 제어점 스플라인이라 접선 핸들이 없습니다</translation>
+    </message>
+    <message>
         <source>%1 could not be read: %2</source>
         <translation>%1을(를) 읽을 수 없습니다: %2</translation>
     </message>
     <message>
         <source>%1 could not be saved: %2</source>
         <translation>%1을(를) 저장할 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>%1 cuts another body than %2: a Bend Board bends one board</source>
+        <translation>%1은(는) %2과(와) 다른 바디를 절단합니다. 판재 굽힘은 판재 하나만 굽힙니다</translation>
+    </message>
+    <message>
+        <source>%1 cuts only the wood stretched by the bend of %2: there is nothing of it on the flat board</source>
+        <translation>%1은(는) %2의 굽힘으로 늘어난 목재만 절단합니다. 평평한 판재에는 아무것도 남지 않습니다</translation>
     </message>
     <message>
         <source>%1 does not give its diameter, so By Diameter cannot choose its size: choose the size</source>
@@ -71674,6 +72966,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1은(는) 타임라인에서 프로파일보다 뒤에 있는 변경을 따릅니다. 그 변경이 필요 없는 단면을 선택하세요</translation>
     </message>
     <message>
+        <source>%1 gives no rubber law</source>
+        <translation>%1에 고무 재료 법칙이 없습니다</translation>
+    </message>
+    <message>
         <source>%1 goes into a hole: the mount frame picked is no hole&apos;s</source>
         <translation>%1은(는) 구멍에 끼웁니다. 선택한 장착 좌표계는 구멍의 것이 아닙니다</translation>
     </message>
@@ -71690,16 +72986,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1에 이 간격띄우기가 돌아가야 하는 코너가 있습니다. 대신 원래 곡선을 간격띄우기하세요</translation>
     </message>
     <message>
+        <source>%1 has a kerf where %2 has one</source>
+        <translation>%2의 절단 홈이 있는 위치에 %1의 절단 홈이 있습니다</translation>
+    </message>
+    <message>
         <source>%1 has a size for this hole, but not with the other options chosen: change them or choose the size</source>
         <translation>%1에 이 구멍에 맞는 크기가 있지만 선택한 다른 옵션과는 맞지 않습니다. 옵션을 변경하거나 크기를 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 has no %2 (%3)</source>
+        <translation>%1에 %2이(가) 없습니다(%3)</translation>
     </message>
     <message>
         <source>%1 has no %2: pick a vertex, a construction point or the origin</source>
         <translation>%1에는 %2이(가) 없습니다. 꼭짓점, 보조점 또는 원점을 선택하세요</translation>
     </message>
     <message>
+        <source>%1 has no cosmetic thread to model</source>
+        <translation>%1에 모델링할 표시용 나사산이 없습니다</translation>
+    </message>
+    <message>
         <source>%1 has no form in the turned plane</source>
         <translation>%1은(는) 회전한 평면에서 표현할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no heat transfer coefficient for %2: none of its faces with one is on the thermal study&apos;s bodies</source>
+        <translation>%1에 %2의 열전달 계수가 없습니다. 열전달 계수가 있는 면이 열 해석의 바디에 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm bore. Its keys are for bores over %3 mm up to %4 mm: change the bore or select a Size.</source>
+        <translation>%1에는 지름 %2 mm 보어에 맞는 키가 없습니다. 이 표준의 키는 %3 mm 초과 %4 mm 이하의 보어에 사용합니다. 보어를 변경하거나 크기를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm shaft. Its keys are for shafts over %3 mm up to %4 mm: change the shaft or select a Size.</source>
+        <translation>%1에는 지름 %2 mm 샤프트에 맞는 키가 없습니다. 이 표준의 키는 %3 mm 초과 %4 mm 이하의 샤프트에 사용합니다. 샤프트를 변경하거나 크기를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: choose a frequency</source>
+        <translation>%1에는 하중 케이스가 없습니다. 진동수를 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: its results are over its frequencies</source>
+        <translation>%1에는 하중 케이스가 없습니다. 결과가 진동수에 따른 값입니다</translation>
     </message>
     <message>
         <source>%1 has no mount frame %2</source>
@@ -71708,6 +73036,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 has no part numbers of this supplier</source>
         <translation>%1에 이 공급업체의 부품 번호가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no result, so it places nothing; fix it first</source>
+        <translation>%1에 결과가 없어 아무것도 배치하지 않습니다. 먼저 복구하세요</translation>
+    </message>
+    <message>
+        <source>%1 has no results: solve it first</source>
+        <translation>%1에 결과가 없습니다. 먼저 계산하세요</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest size is %3 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1에는 지름 %2 mm 보어에 맞는 멈춤링이 없습니다. 가장 가까운 크기는 %3 mm입니다. 보어를 변경하거나, 크기를 선택하거나, 사용자 지정 멈춤링 홈을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest sizes are %3 mm and %4 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1에는 지름 %2 mm 보어에 맞는 멈춤링이 없습니다. 가장 가까운 크기는 %3 mm와 %4 mm입니다. 보어를 변경하거나, 크기를 선택하거나, 사용자 지정 멈춤링 홈을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. Its rings are for shafts of %3 mm to %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1에는 지름 %2 mm 샤프트에 맞는 멈춤링이 없습니다. 이 표준의 멈춤링은 %3 mm~%4 mm 샤프트에 사용합니다. 샤프트를 변경하거나, 크기를 선택하거나, 사용자 지정 멈춤링 홈을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest size is %3 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1에는 지름 %2 mm 샤프트에 맞는 멈춤링이 없습니다. 가장 가까운 크기는 %3 mm입니다. 샤프트를 변경하거나, 크기를 선택하거나, 사용자 지정 멈춤링 홈을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1에는 지름 %2 mm 샤프트에 맞는 멈춤링이 없습니다. 가장 가까운 크기는 %3 mm와 %4 mm입니다. 샤프트를 변경하거나, 크기를 선택하거나, 사용자 지정 멈춤링 홈을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest size is %3.</source>
+        <translation>%1에는 크기 %2이(가) 없습니다. 가장 가까운 크기는 %3입니다.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest sizes are %3 and %4.</source>
+        <translation>%1에는 크기 %2이(가) 없습니다. 가장 가까운 크기는 %3 및 %4입니다.</translation>
+    </message>
+    <message>
+        <source>%1 has no stretch: only a nonlinear study with large displacements has one</source>
+        <translation>%1에 신장비가 없습니다. 큰 변위를 사용하는 비선형 해석에만 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 has none of the wood of the board %2 bent</source>
+        <translation>%1에 %2이(가) 굽힌 판재의 목재가 없습니다</translation>
     </message>
     <message>
         <source>%1 holes too small to fill at the weld tolerance were left open</source>
@@ -71722,12 +73094,92 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%3의 모델 공간 뷰 %2에 있는 %1</translation>
     </message>
     <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1은(는) 상수이며 매개변수 이름이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study</source>
+        <translation>%1은(는) 냉각 해석입니다</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study, which has no finite element results</source>
+        <translation>%1은(는) 냉각 해석이므로 유한 요소 결과가 없습니다</translation>
+    </message>
+    <message>
         <source>%1 is a cut sheet: its parts take no sketches</source>
         <translation>%1은(는) 절단 배치도이므로 부품에 스케치를 만들 수 없습니다</translation>
     </message>
     <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1은(는) 함수이며 매개변수 이름이 아닙니다</translation>
+    </message>
+    <message>
         <source>%1 is a point, not a line or a curve</source>
         <translation>%1은(는) 점이며 선이나 곡선이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1은(는) 예약어이며 매개변수 이름이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is a static study and has no frequency to choose</source>
+        <translation>%1은(는) 정적 해석이므로 선택할 진동수가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1은(는) 단위이며 매개변수 이름이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is a vibration study</source>
+        <translation>%1은(는) 진동 해석입니다</translation>
+    </message>
+    <message>
+        <source>%1 is already bent</source>
+        <translation>%1이(가) 이미 굽어 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 is already bent by %2: change its Amount there</source>
+        <translation>%1은(는) 이미 %2(으)로 굽혔습니다. 거기에서 양을 변경하세요</translation>
+    </message>
+    <message>
+        <source>%1 is already flat</source>
+        <translation>%1이(가) 이미 평평합니다</translation>
+    </message>
+    <message>
+        <source>%1 is flattened by %2: bend it again first</source>
+        <translation>%1은(는) %2(으)로 펴져 있습니다. 먼저 다시 굽히세요</translation>
+    </message>
+    <message>
+        <source>%1 is for bores, and this face is a shaft: use DIN 471.</source>
+        <translation>%1은(는) 보어용인데 이 면은 샤프트입니다. DIN 471을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 is for keys: select a retaining ring&apos;s standard</source>
+        <translation>%1은(는) 키의 표준입니다. 멈춤링의 표준을 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 is for retaining rings: select a key&apos;s standard</source>
+        <translation>%1은(는) 멈춤링의 표준입니다. 키의 표준을 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 is for shafts, and this face is a bore: use DIN 472.</source>
+        <translation>%1은(는) 샤프트용인데 이 면은 보어입니다. DIN 472를 사용하세요.</translation>
+    </message>
+    <message>
+        <source>%1 is made for a groove of %2, and this groove is of %3: select a groove of its standard</source>
+        <translation>%1은(는) %2 홈에 맞춰 만들어졌는데 이 홈은 %3입니다. 해당 표준의 홈을 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 is neither a static nor a vibration study</source>
+        <translation>%1은(는) 정적 해석도 진동 해석도 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the board %2 bent</source>
+        <translation>%1은(는) 더 이상 %2이(가) 굽힌 판재가 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is no slicer id</source>
+        <translation>%1은(는) 슬라이서 ID가 아닙니다</translation>
     </message>
     <message>
         <source>%1 is no solid body: only solid bodies have a print appearance</source>
@@ -71738,16 +73190,56 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1은(는) 기호 라이브러리가 아닙니다: design, my 또는 mitcad</translation>
     </message>
     <message>
+        <source>%1 is not a Bend Board feature</source>
+        <translation>%1은(는) 판재 굽힘 피처가 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
+        <translation>%1은(는) 구성요소의 이동이 아닙니다. 구성요소의 이동만 배치로 유지할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 is not a cooling study</source>
+        <translation>%1은(는) 냉각 해석이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is not a library component: its threads are changed in its own design</source>
+        <translation>%1은(는) 라이브러리 구성요소가 아닙니다. 나사산은 해당 구성요소의 자체 설계에서 변경하세요</translation>
+    </message>
+    <message>
         <source>%1 is not a line, an arc, a circle or a spline</source>
         <translation>%1은(는) 선, 호, 원 또는 스플라인이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1은(는) 매개변수 이름이 아닙니다. 이름에 공백을 쓸 수 없습니다. 문자, 숫자, _를 사용하세요</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1은(는) 매개변수 이름이 아닙니다. 이름에 “%2”을(를) 쓸 수 없습니다. 문자, 숫자, _를 사용하세요</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1은(는) 매개변수 이름이 아닙니다. 이름은 문자나 _로 시작합니다</translation>
     </message>
     <message>
         <source>%1 is not a repairable profile curve</source>
         <translation>%1은(는) 복구할 수 있는 프로파일 곡선이 아닙니다</translation>
     </message>
     <message>
+        <source>%1 is not bent by a Bend Board</source>
+        <translation>%1은(는) 판재 굽힘으로 굽힌 것이 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is not flattened by %2</source>
+        <translation>%1은(는) %2(으)로 펴지지 않았습니다</translation>
+    </message>
+    <message>
         <source>%1 is not in the sketch</source>
         <translation>%1이(가) 스케치에 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 is not on the board&apos;s straight stretch that %2 is on: bend them with a Bend Board each</source>
+        <translation>%1이(가) %2이(가) 있는 판재의 곧은 구간에 있지 않습니다. 각각 별도의 판재 굽힘으로 굽히세요</translation>
     </message>
     <message>
         <source>%1 is not solved here</source>
@@ -71758,12 +73250,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1은(는) 선 하나입니다</translation>
     </message>
     <message>
+        <source>%1 is placed by %2 too; a Move is kept as a placement only while no other feature places its components</source>
+        <translation>%2에서도 %1을(를) 배치합니다. 다른 피처가 해당 구성요소를 배치하지 않을 때만 이동을 배치로 유지할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 is posed; reset its pose first</source>
+        <translation>%1에 자세가 지정되어 있습니다. 먼저 자세를 초기화하세요</translation>
+    </message>
+    <message>
+        <source>%1 is solved from %2 to %3 Hz: choose a frequency between them</source>
+        <translation>%1은(는) %2~%3 Hz에서 계산되었습니다. 그 사이의 진동수를 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 is suppressed, so it places nothing; unsuppress it first</source>
+        <translation>%1이(가) 억제되어 아무것도 배치하지 않습니다. 먼저 억제를 해제하세요</translation>
+    </message>
+    <message>
+        <source>%1 is thinner than two cells in places, so the heat spreads through it more or less easily than in the real one. Smaller cells help.</source>
+        <translation>%1에 셀 두 개보다 얇은 곳이 있어 열이 실제보다 더 쉽게 또는 더 어렵게 퍼집니다. 셀을 줄이면 도움이 됩니다.</translation>
+    </message>
+    <message>
         <source>%1 is too detailed for a quick symmetry check, so its copy is turned, not mirrored</source>
         <translation>%1은(는) 빠른 대칭 검사를 하기에는 너무 세밀하므로 복사본을 대칭하지 않고 회전합니다</translation>
     </message>
     <message>
         <source>%1 is too detailed for a quick symmetry check, so its mirror image is the component %2, which mirrors its bodies</source>
         <translation>%1은(는) 빠른 대칭 검사를 하기에는 너무 세밀하므로, 그 대칭 복사본은 바디를 대칭 복사하는 구성요소 %2입니다</translation>
+    </message>
+    <message>
+        <source>%1 joins wood across the bend of %2: join it to one side of the bend</source>
+        <translation>%1이(가) %2의 굽힘을 가로질러 목재를 결합합니다. 굽힘의 한쪽에 결합하세요</translation>
+    </message>
+    <message>
+        <source>%1 names no material of a library</source>
+        <translation>%1에 라이브러리의 재질이 지정되지 않았습니다</translation>
     </message>
     <message>
         <source>%1 needs %2, which comes after the profiles in the timeline: pick a section that does not need it</source>
@@ -71774,12 +73294,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>신규 %1, 변경 %2, 동일 %3, 일치 없음 %4%5</translation>
     </message>
     <message>
+        <source>%1 no longer follows a linked design: it is a user parameter of this design now, with its last value</source>
+        <translation>%1은(는) 더 이상 연결된 설계를 따르지 않습니다. 이제 마지막 값을 갖는 이 설계의 사용자 매개변수입니다</translation>
+    </message>
+    <message>
         <source>%1 numbers its tools from 1; give %2 another number.</source>
         <translation>%1은(는) 공구 번호를 1번부터 매깁니다. %2에 다른 번호를 지정하세요.</translation>
     </message>
     <message>
         <source>%1 of %2 was deleted</source>
         <translation>%2의 %1이(가) 삭제되었습니다</translation>
+    </message>
+    <message>
+        <source>%1 of edge is broken less than half as wide as asked: the part holds the tool up there. %2</source>
+        <translation>요청한 너비의 절반 미만으로 모따기된 모서리 길이: %1. 그곳에서 부품이 공구를 위로 받치고 있습니다. %2</translation>
+    </message>
+    <message>
+        <source>%1 of edge is left: the tool&apos;s shank would touch the part beside it. A tool with a longer neck or a thinner shank gets there.</source>
+        <translation>가공되지 않은 모서리 길이: %1. 공구의 생크가 옆의 부품에 닿습니다. 넥이 더 길거나 생크가 더 가는 공구는 그곳에 닿을 수 있습니다.</translation>
     </message>
     <message>
         <source>%1 on view %2: %3</source>
@@ -71798,6 +73330,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%2의 변경 후 영역 %1개를 다시 찾았습니다. MitCad는 대신 찾은 프로파일들로 만들었습니다; 피처의 바로 가기 메뉴에서 자동 수정을 실행하면 해당 항목을 피처에 기록하고 이 경고를 지웁니다</translation>
     </message>
     <message>
+        <source>%1 removed: a curve has no tangent handles any more</source>
+        <translation>%1 제거됨: 곡선에 더 이상 접선 핸들이 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 removed: c%2 has no tangent handles any more</source>
+        <translation>%1 제거됨: c%2에 더 이상 접선 핸들이 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 rounds edges only where the body has them</source>
+        <translation>%1은(는) 바디에 모서리가 있는 곳만 둥글게 만듭니다</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: it has no frequency, phase or motion to show</source>
+        <translation>%1은(는) 랜덤 진동입니다. 표시할 진동수, 위상, 움직임이 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: only the stress of a shaking at one frequency at a time can be counted</source>
+        <translation>%1은(는) 랜덤 진동입니다. 한 번에 한 진동수로 흔들릴 때의 응력만 셀 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 sits in its groove one way: turn off Flip</source>
+        <translation>%1은(는) 홈에 한 방향으로만 끼워집니다. 뒤집기를 끄세요</translation>
+    </message>
+    <message>
+        <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
+        <translation>%1이(가) 원래 길이의 %2배로 늘어나지만 재질 데이터는 %3까지만 있습니다. 그 이상에서 법칙이 주는 값은 추측이므로 힘과 압력이 크게 다를 수 있습니다.</translation>
+    </message>
+    <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
         <translation>%1은(는) 밀리미터 단위 프로그램만 지원합니다. 프로그램 단위로 밀리미터를 선택하세요.</translation>
     </message>
@@ -71806,20 +73366,76 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>읽을 수 없는 %1을(를) 제외했습니다. %3의 %2 파일은 영역의 형상을 다른 형식으로 보관합니다</translation>
     </message>
     <message>
+        <source>%1 threads of this component cannot be modeled in this size, so they stay cosmetic</source>
+        <translation>이 구성요소의 나사산 %1개는 이 크기에서 모델링할 수 없어 표시용으로 유지됩니다</translation>
+    </message>
+    <message>
         <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>%2의 변경 후 정점 %1개를 다시 찾았습니다. MitCad는 대신 찾은 정점들을 사용했습니다; 피처의 바로 가기 메뉴에서 자동 수정을 실행하면 해당 항목을 피처에 기록하고 이 경고를 지웁니다</translation>
+    </message>
+    <message>
+        <source>%1 was split off a bent board and cannot be switched: copy the board with Move/Copy and cut each copy instead</source>
+        <translation>%1은(는) 굽힌 판재에서 분할되어 전환할 수 없습니다. 대신 이동/복사로 판재를 복사하고 각 사본을 절단하세요</translation>
     </message>
     <message>
         <source>%1 was written by a newer MitCad</source>
         <translation>%1은(는) 더 최신 버전의 MitCad에서 작성되었습니다</translation>
     </message>
     <message>
+        <source>%1 would fall apart once it is bent: %2 is joined to nothing there</source>
+        <translation>%1은(는) 굽히면 분리됩니다. 그곳에서 %2이(가) 아무것과도 결합되어 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>%1 would move without %2, so it stays in the timeline</source>
+        <translation>%2이(가) 없으면 %1이(가) 움직이므로 이 이동은 타임라인에 남습니다</translation>
+    </message>
+    <message>
         <source>%1 would not be closed with its print appearance: leave out the faces where its surface is open, or send it without Print Textures</source>
         <translation>%1은(는) 출력 외관을 적용하면 닫히지 않습니다. 표면이 열려 있는 면을 제외하거나 출력 텍스처 없이 보내세요</translation>
     </message>
     <message>
+        <source>%1 writes no VTK file: its results are over its frequencies</source>
+        <translation>%1은(는) VTK 파일을 쓰지 않습니다. 결과가 진동수에 따른 값입니다</translation>
+    </message>
+    <message>
         <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
         <translation>%1%2, 각 %3°%4; 성형된 안쪽 프로파일은 목표 프로파일에서 %5 mm 이내에 있습니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not found on the board as it was before %2 bent it</source>
+        <translation>%2이(가) 굽히기 전의 판재에서 %1의 절단 홈을 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not parallel to %2&apos;s: bend them with a Bend Board each</source>
+        <translation>%1의 절단 홈이 %2의 절단 홈과 평행하지 않습니다. 각각 별도의 판재 굽힘으로 굽히세요</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not where it cut them: the board was changed after it</source>
+        <translation>%1의 절단 홈이 절단한 위치에 없습니다. 이후에 판재가 변경되었습니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cannot be followed through %2: the leg it bends is not found on the flat board</source>
+        <translation>%2을(를) 지나 %1의 절단 홈을 추적할 수 없습니다. 굽히는 구간을 평평한 판재에서 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 already made</source>
+        <translation>%1의 절단 홈이 %2이(가) 이미 만든 굽힘을 가로지릅니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 made</source>
+        <translation>%1의 절단 홈이 %2이(가) 만든 굽힘을 가로지릅니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs lie between %2&apos;s</source>
+        <translation>%1의 절단 홈이 %2의 절단 홈 사이에 있습니다</translation>
+    </message>
+    <message>
+        <source>%1&apos;s results are out of date: solve it again first</source>
+        <translation>%1의 결과가 오래되었습니다. 먼저 다시 계산하세요</translation>
+    </message>
+    <message>
+        <source>%1, %2 m above the sea</source>
+        <translation>%1, 해발 %2 m</translation>
     </message>
     <message>
         <source>%1. %2. %3. Check the result.</source>
@@ -71842,6 +73458,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1. 개정 행을 1개만 표시하세요.</translation>
     </message>
     <message>
+        <source>%1: %2 % of the yield strength</source>
+        <translation>%1: 항복 강도의 %2 %</translation>
+    </message>
+    <message>
         <source>%1: %2 follows a parameter of this design, so the row %3 cannot be chosen: give %4 a value of its own, or change that parameter</source>
         <translation>%1: %2이(가) 이 설계의 매개변수를 따르므로 %3 행을 선택할 수 없습니다. %4에 별도의 값을 지정하거나 해당 매개변수를 변경하세요</translation>
     </message>
@@ -71854,12 +73474,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: %2은(는) 간격띄우기 %3의 곡선이 타원 호의 끝을 지나 직선으로 연장되어 교차하는 날카로운 코너입니다. 이곳에는 점을 고정할 수 없습니다. 간격띄우기 곡선 위의 점이나 곡선의 끝점을 사용하세요</translation>
     </message>
     <message>
+        <source>%1: %2: its face has a fan or a vent already</source>
+        <translation>%1: %2: 해당 면에 이미 팬이나 통풍구가 있습니다</translation>
+    </message>
+    <message>
+        <source>%1: %2: the mount frame %3: groove: %4</source>
+        <translation>%1: %2: 장착 좌표계 %3: 홈: %4</translation>
+    </message>
+    <message>
+        <source>%1: a cooling has no load cases</source>
+        <translation>%1: 냉각에는 하중 케이스가 없습니다</translation>
+    </message>
+    <message>
         <source>%1: a curve of it runs to a point it does not have</source>
         <translation>%1: 곡선 하나가 스케치에 없는 점으로 이어집니다</translation>
     </message>
     <message>
+        <source>%1: a handle&apos;s tip cannot be at the handle&apos;s own fit point</source>
+        <translation>%1: 핸들 끝은 그 핸들의 맞춤점에 놓을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1: a handle&apos;s tip cannot be held on its own spline</source>
+        <translation>%1: 핸들 끝은 자기 스플라인 위에 구속할 수 없습니다</translation>
+    </message>
+    <message>
         <source>%1: a line&apos;s pattern scale is more than 0 and at most %2</source>
         <translation>%1: 선의 패턴 배율은 0보다 크고 %2 이하입니다</translation>
+    </message>
+    <message>
+        <source>%1: a notch where they end has to be cut before the board is bent, as it cannot be laid flat now: %2</source>
+        <translation>%1: 지금은 평평하게 펼 수 없으므로, 절단 홈이 끝나는 곳의 노치는 판재를 굽히기 전에 절단해야 합니다: %2</translation>
     </message>
     <message>
         <source>%1: a point cannot be held at this place of an offset: it follows a corner where the offset it is made from is trimmed; put the point elsewhere on the offset&apos;s curves</source>
@@ -71874,6 +73518,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: 투영, 선 스타일 또는 숨김 표시가 가리키는 곡선이 스케치에 없습니다</translation>
     </message>
     <message>
+        <source>%1: a study takes at most %2 fans and vents together</source>
+        <translation>%1: 한 해석에 사용할 수 있는 팬과 통풍구는 모두 합해 %2개까지입니다</translation>
+    </message>
+    <message>
         <source>%1: an appearance whose height image is flat prints smooth</source>
         <translation>%1: 높이 이미지가 평평한 외관은 매끄럽게 출력됩니다</translation>
     </message>
@@ -71882,20 +73530,84 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: 높이 이미지가 없는 외관은 매끄럽게 출력됩니다</translation>
     </message>
     <message>
+        <source>%1: as soft as rubber, but the material gives no rubber law, so it is calculated as linear elastic. MitCad brings no rubber values, as no public source of them with a license was found: give the material the supplier&apos;s constants, a curve of stretch and stress, or its Shore A hardness</source>
+        <translation>%1: 고무처럼 부드럽지만 재질에 고무 재료 법칙이 없어 선형 탄성으로 계산합니다. 라이선스가 있는 공개 자료를 찾지 못해 MitCad는 고무 값을 제공하지 않습니다. 재질에 공급업체의 상수, 신장비와 응력의 곡선 또는 쇼어 A 경도를 지정하세요</translation>
+    </message>
+    <message>
         <source>%1: its body could not be added: %2</source>
         <translation>%1: 바디를 추가할 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>%1: its design could not be read, so its parameters keep their last values</source>
+        <translation>%1: 설계를 읽을 수 없어 매개변수가 마지막 값을 유지합니다</translation>
+    </message>
+    <message>
+        <source>%1: its design no longer has the parameter %2, which this design uses; it keeps its last value until nothing uses it</source>
+        <translation>%1: 이 설계에서 사용하는 매개변수 %2이(가) 해당 설계에 더 이상 없습니다. 사용하는 곳이 없어질 때까지 마지막 값을 유지합니다</translation>
+    </message>
+    <message>
+        <source>%1: its face is on none of the study&apos;s bodies</source>
+        <translation>%1: 면이 해석의 어느 바디에도 없습니다</translation>
     </message>
     <message>
         <source>%1: its library is not on this computer; it keeps the bodies saved with the design</source>
         <translation>%1: 라이브러리가 이 컴퓨터에 없습니다. 설계에 저장된 바디를 유지합니다</translation>
     </message>
     <message>
+        <source>%1: its mate in %2, %3</source>
+        <translation>%1: %2 안의 맞물림 상대, %3</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 cannot become %3: %4</source>
+        <translation>%1: 매개변수 %2을(를) %3(으)로 바꿀 수 없습니다: %4</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 has a new value that this design cannot use; it keeps its last value until what uses it here allows the new one</source>
+        <translation>%1: 매개변수 %2의 새 값을 이 설계에서 사용할 수 없습니다. 여기서 사용하는 항목이 새 값을 허용할 때까지 마지막 값을 유지합니다</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 is named %3 in this design, which has another %4</source>
+        <translation>%1: 이 설계에 다른 %4이(가) 있어 매개변수 %2의 이름이 여기서는 %3입니다</translation>
+    </message>
+    <message>
+        <source>%1: its parameters could not be taken: %2</source>
+        <translation>%1: 매개변수를 가져올 수 없습니다: %2</translation>
+    </message>
+    <message>
+        <source>%1: its parameters have values that this design cannot use; they keep their last values until this design allows the new ones</source>
+        <translation>%1: 매개변수 값을 이 설계에서 사용할 수 없습니다. 이 설계가 새 값을 허용할 때까지 마지막 값을 유지합니다</translation>
+    </message>
+    <message>
+        <source>%1: its zones need margins of at least %2&#xa0;mm for their letters and numbers</source>
+        <translation>%1: 구역의 문자와 숫자를 넣으려면 여백이 최소 %2&#xa0;mm여야 합니다</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: groove: %3</source>
+        <translation>%1: 장착 좌표계 %2: 홈: %3</translation>
+    </message>
+    <message>
+        <source>%1: only a cooling study takes heat in moving air</source>
+        <translation>%1: 움직이는 공기 속의 열은 냉각 해석에서만 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>%1: only a vibration study takes a shaking</source>
+        <translation>%1: 가진은 진동 해석에서만 사용할 수 있습니다</translation>
+    </message>
+    <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: %3의 %2이(가) 조인트의 %4축에 수직이 아닙니다</translation>
     </message>
     <message>
+        <source>%1: the frequency must be above 0</source>
+        <translation>%1: 진동수는 0보다 커야 합니다</translation>
+    </message>
+    <message>
         <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
         <translation>%1: 구성요소를 교체했거나 파일이 변경되어 오프셋 측정 기준 형상이 사라졌으며 대응하는 형상을 찾을 수 없습니다. 조인트 편집에서 다시 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1: the hole drilled before it ends at Z %2 mm, the tap goes to Z %3 mm.</source>
+        <translation>%1: 앞서 뚫은 구멍은 Z %2 mm에서 끝나지만 탭은 Z %3 mm까지 들어갑니다.</translation>
     </message>
     <message>
         <source>%1: the reference on side %2 is no face, plane, point, circle or axis</source>
@@ -71910,6 +73622,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: %2쪽 참조에는 방향과 프레임 재정의를 지정할 수 없습니다</translation>
     </message>
     <message>
+        <source>%1: the stress passes the yield strength at %2 Hz. The part bends for good or breaks there, and the numbers above the yield strength are not real.</source>
+        <translation>%1: %2 Hz에서 응력이 항복 강도를 넘습니다. 부품이 그곳에서 영구히 휘거나 부러지며, 항복 강도를 넘는 값은 실제 값이 아닙니다.</translation>
+    </message>
+    <message>
+        <source>%1: three times the RMS stress passes the yield strength. The part can bend for good or break.</source>
+        <translation>%1: RMS 응력의 3배가 항복 강도를 넘습니다. 부품이 영구히 휘거나 부러질 수 있습니다.</translation>
+    </message>
+    <message>
         <source>%1: two of its items are numbered %2</source>
         <translation>%1: 두 항목의 번호가 %2(으)로 같습니다</translation>
     </message>
@@ -71918,8 +73638,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: 두 스케치의 번호가 같습니다</translation>
     </message>
     <message>
+        <source>%1; a round part between frictionless contacts is free to roll: give the contacts a friction</source>
+        <translation>%1. 마찰 없는 접촉 사이의 둥근 부품은 자유롭게 구릅니다. 접촉에 마찰을 지정하세요</translation>
+    </message>
+    <message>
         <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
         <translation>%1; 절곡을 줄이면 성형된 안쪽 프로파일이 곡선에서 최대 편차 %2 mm보다 멀어집니다</translation>
+    </message>
+    <message>
+        <source>%1; to compare, use &apos;==&apos;</source>
+        <translation>%1. 비교하려면 &apos;==&apos;을 사용하세요</translation>
     </message>
     <message>
         <source>%1tangency at inner sections of a loft along a center line</source>
@@ -71944,6 +73672,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>, flats of %1 to %2 mm between them</source>
         <translation>, 그 사이 평탄부 %1~%2 mm</translation>
+    </message>
+    <message>
+        <source>, its length %1</source>
+        <translation>, 길이 %1</translation>
+    </message>
+    <message>
+        <source>, its size %1</source>
+        <translation>, 크기 %1</translation>
     </message>
     <message>
         <source>1 hole too small to fill at the weld tolerance was left open</source>
@@ -71972,6 +73708,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>; nothing saved</source>
         <translation>; 저장된 항목 없음</translation>
+    </message>
+    <message>
+        <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
+        <translation>; 메모리가 계속 부족하여 %1부터 타임라인을 재생하지 않았습니다. 그 뒤의 스케치, 평면, 조인트는 제외되었습니다</translation>
     </message>
     <message>
         <source>A Helical Bore cuts round holes: pick holes&apos; walls, whole circular edges or sketch circles.</source>
@@ -72050,6 +73790,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>필렛의 면이 바디 밖으로 %1 mm 나갑니다. 볼록한 모서리의 필렛은 재료를 제거하기만 해야 합니다. 그곳에서 자기 자신 쪽으로 되접히거나 뾰족하게 끝납니다</translation>
     </message>
     <message>
+        <source>A fan pushes the air evenly and straight through its face: no swirl, no hub. A vent is an evenly open plate.</source>
+        <translation>팬은 면을 통해 공기를 고르고 곧게 밀어냅니다. 선회류와 허브는 없습니다. 통풍구는 고르게 뚫린 판입니다.</translation>
+    </message>
+    <message>
         <source>A file of My Library&apos;s symbols holds no symbol MitCad can read.</source>
         <translation>내 라이브러리의 기호 파일에 MitCad에서 읽을 수 있는 기호가 없습니다.</translation>
     </message>
@@ -72086,8 +73830,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>선행 드릴 위치는 점입니다. 구멍의 모서리, 꼭짓점 또는 스케치 점을 선택하세요.</translation>
     </message>
     <message>
+        <source>A predrill position is not used: %1.</source>
+        <translation>사용하지 않는 선행 드릴 위치가 있습니다: %1.</translation>
+    </message>
+    <message>
         <source>A sketch circle does not tell how deep its hole is: set Bottom for this selection.</source>
         <translation>스케치 원으로는 구멍의 깊이를 알 수 없습니다. 이 선택 항목에는 하단을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>A stress peak at a sharp inner corner or at the edge of a support is not real. It grows with a finer mesh.</source>
+        <translation>날카로운 안쪽 모서리나 지지부 가장자리의 응력 집중은 실제 값이 아닙니다. 메시가 세밀할수록 커집니다.</translation>
     </message>
     <message>
         <source>A supplier&apos;s name cannot have a vertical bar</source>
@@ -72126,6 +73878,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>탭 위치가 점이 아닙니다.</translation>
     </message>
     <message>
+        <source>A thread of this component cannot be modeled in this size, so it stays cosmetic</source>
+        <translation>이 구성요소의 나사산 하나는 이 크기에서 모델링할 수 없어 표시용으로 유지됩니다</translation>
+    </message>
+    <message>
+        <source>A. N. Gent, Rubber Chemistry and Technology 31 (1958), pages 896 to 906</source>
+        <translation>A. N. Gent, Rubber Chemistry and Technology 31 (1958), 896~906쪽</translation>
+    </message>
+    <message>
+        <source>Acceleration density</source>
+        <translation>가속도 밀도</translation>
+    </message>
+    <message>
         <source>Accept the trial terms first.</source>
         <translation>먼저 체험판 약관에 동의하세요.</translation>
     </message>
@@ -72158,8 +73922,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기호 %1 추가</translation>
     </message>
     <message>
-        <source>An area of the V-Carve is too large to carve: at most 2000 mm across.</source>
-        <translation>V 조각의 영역이 너무 커서 조각할 수 없습니다. 최대 2000 mm까지입니다.</translation>
+        <source>Ahead by</source>
+        <translation>앞섬</translation>
+    </message>
+    <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.</source>
+        <translation>영역이 너무 커서 이 공구의 부하를 측정할 수 없습니다. 설정한 부하에 맞춰 계획하지만 검사하지 않으며, 공구가 곧바로 내려가거나 소재를 남기는 위치도 알리지 않습니다. 더 큰 공구를 사용하거나 영역을 나누어 가공하세요.</translation>
     </message>
     <message>
         <source>An earlier row gives this supplier another part number for the size</source>
@@ -72206,8 +73974,60 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>축 방향(바닥) 가공 여유는 윤곽 가공, 포켓, 적응형 제거, 잔삭 가공, 3D 황삭, 수평면 정삭 및 헬리컬 보링에 적용합니다.</translation>
     </message>
     <message>
+        <source>Bend Again</source>
+        <translation>다시 굽힘</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which failed</source>
+        <translation>다시 굽힘에 %1이(가) 필요하지만 실패했습니다</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which has no result</source>
+        <translation>다시 굽힘에 %1이(가) 필요하지만 결과가 없습니다</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which is suppressed</source>
+        <translation>다시 굽힘에 %1이(가) 필요하지만 억제되어 있습니다</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which failed</source>
+        <translation>판재 굽힘에 %1이(가) 필요하지만 실패했습니다</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which has no result</source>
+        <translation>판재 굽힘에 %1이(가) 필요하지만 결과가 없습니다</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which is suppressed</source>
+        <translation>판재 굽힘에 %1이(가) 필요하지만 억제되어 있습니다</translation>
+    </message>
+    <message>
+        <source>Bend Board needs at least one Kerf Cuts to bend</source>
+        <translation>판재 굽힘에는 굽힐 절단 홈이 하나 이상 필요합니다</translation>
+    </message>
+    <message>
         <source>Block name in the file</source>
         <translation>파일의 블록 이름</translation>
+    </message>
+    <message>
+        <source>Blows into its face</source>
+        <translation>면 안쪽으로 불어넣음</translation>
+    </message>
+    <message>
+        <source>Blows out of its face</source>
+        <translation>면 바깥쪽으로 불어냄</translation>
+    </message>
+    <message>
+        <source>Bodies that touch pass their heat on as if they were one piece. A real joint without paste or a pad is worse.</source>
+        <translation>맞닿은 바디는 한 덩어리인 것처럼 열을 전달합니다. 열전도 페이스트나 패드가 없는 실제 접합부는 열전달이 더 나쁩니다.</translation>
+    </message>
+    <message>
+        <source>Browser card folded</source>
+        <translation>브라우저 카드 접힘</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>체적 탄성 계수</translation>
     </message>
     <message>
         <source>Bump Bending</source>
@@ -72216,6 +74036,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>By Diameter sizes a component that goes into a hole, and %1 does not go into one by this mount frame</source>
         <translation>지름 기준은 구멍에 끼우는 구성요소의 크기를 정합니다. %1은(는) 이 장착 좌표계로 구멍에 끼우지 않습니다</translation>
+    </message>
+    <message>
+        <source>By its material</source>
+        <translation>재질에 따름</translation>
     </message>
     <message>
         <source>Change the layers of Model Space View %1 of %2</source>
@@ -72230,6 +74054,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>복사할 다른 라이브러리를 선택하세요.</translation>
     </message>
     <message>
+        <source>Choose the operations to paste.</source>
+        <translation>붙여넣을 작업을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Clamp Height: %1 move%2 across lifted to Z%3 mm.</source>
+        <translation>클램프 높이: 가로 이동 %1개%2를 Z%3 mm까지 올렸습니다.</translation>
+    </message>
+    <message>
         <source>Clean Up in %1</source>
         <translation>%1 정리</translation>
     </message>
@@ -72238,8 +74070,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>설계 지침 지우기</translation>
     </message>
     <message>
+        <source>Clear Nozzle Assignments</source>
+        <translation>노즐 할당 지우기</translation>
+    </message>
+    <message>
+        <source>Clear Nozzle Assignments of %1</source>
+        <translation>%1의 노즐 할당 지우기</translation>
+    </message>
+    <message>
         <source>Clear Print Appearance of</source>
         <translation>출력 외관 지우기. 대상:</translation>
+    </message>
+    <message>
+        <source>Clear the stock round the boss down to Z%1 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>먼저 이 셋업의 이전 작업에서 보스 둘레의 소재를 Z%1 mm까지 제거하거나 이미 드릴링됨을 선택하세요.</translation>
     </message>
     <message>
         <source>Cleared from outside the stock on its open side: keep jaws and clamps clear of it.</source>
@@ -72262,8 +74106,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>보고서가 정확하고 완전하다고 선의로 믿는다는 것을 확인하세요.</translation>
     </message>
     <message>
+        <source>Constants from</source>
+        <translation>상수 출처</translation>
+    </message>
+    <message>
         <source>Convert Threads</source>
         <translation>나사산 변환</translation>
+    </message>
+    <message>
+        <source>Cooling: the temperatures of the bodies in still or moving air</source>
+        <translation>냉각: 정지한 공기 또는 움직이는 공기 속 바디의 온도</translation>
     </message>
     <message>
         <source>Copy Symbols</source>
@@ -72278,8 +74130,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>자체 정의에서 잘라내기: 잘라내기가 수행되는 인스턴스에서 구성요소를 포함하세요.</translation>
     </message>
     <message>
+        <source>Damping of mode %1</source>
+        <translation>모드 %1의 감쇠</translation>
+    </message>
+    <message>
+        <source>Damping, share of critical</source>
+        <translation>감쇠, 임계 감쇠에 대한 비율</translation>
+    </message>
+    <message>
         <source>Dash dotted __ . __ . __ .</source>
         <translation>일점쇄선 __ . __ . __ .</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>새 설계의 기본 재질</translation>
     </message>
     <message>
         <source>Delete %1 from Model Space View %2 of %3</source>
@@ -72306,12 +74170,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>설계 지침</translation>
     </message>
     <message>
+        <source>Dissolve Construction Set %1</source>
+        <translation>보조 형상 세트 %1 해체</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>타임라인을 가장자리를 드래그하여 꺼내기</translation>
+    </message>
+    <message>
         <source>Drawing of the design</source>
         <translation>설계의 도면</translation>
     </message>
     <message>
         <source>Drawn at the scale of the view beside it.</source>
         <translation>옆에 있는 뷰의 축척으로 그렸습니다.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 first, in an earlier operation of this setup.</source>
+        <translation>먼저 이 셋업의 이전 작업에서 Ø%1 구멍을 Z%2 아래까지 뚫으세요.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>먼저 이 셋업의 이전 작업에서 Ø%1 구멍을 Z%2 mm 아래까지 뚫거나 이미 드릴링됨을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup.</source>
+        <translation>먼저 이 셋업의 이전 작업에서 Ø%1 구멍을 Z%2 mm 아래까지 뚫으세요.</translation>
     </message>
     <message>
         <source>Each turn of the helix goes deeper than the tool&apos;s flutes are long: make the pitch smaller.</source>
@@ -72350,8 +74234,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%2의 뷰 %1에서 숨길 항목 편집</translation>
     </message>
     <message>
+        <source>Every support moves together and in the same direction.</source>
+        <translation>모든 지지부가 함께 같은 방향으로 움직입니다.</translation>
+    </message>
+    <message>
         <source>Export %1 as Symbol</source>
         <translation>%1을(를) 기호로 내보내기</translation>
+    </message>
+    <message>
+        <source>Fan or vent</source>
+        <translation>팬 또는 통풍구</translation>
     </message>
     <message>
         <source>File name</source>
@@ -72362,12 +74254,44 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1에서 선과 호로 맞추기</translation>
     </message>
     <message>
+        <source>Flatten Board</source>
+        <translation>판재 펴기</translation>
+    </message>
+    <message>
         <source>Folded sheet parts are on the cut sheet as their blanks and not in a nest: a router cuts flat sheet parts.</source>
         <translation>접힌 판재 부품은 전개 소재로 절단 배치도에 있으며 네스팅에는 없습니다. 라우터는 평평한 판재 부품을 가공합니다.</translation>
     </message>
     <message>
+        <source>Friction force</source>
+        <translation>마찰력</translation>
+    </message>
+    <message>
         <source>G54, with AbsCntr Off, before running this program.</source>
         <translation>G54를 읽고 AbsCntr가 Off가 되도록 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Heat given less heat made</source>
+        <translation>방출한 열과 발생한 열의 차이</translation>
+    </message>
+    <message>
+        <source>Heat made</source>
+        <translation>발생한 열</translation>
+    </message>
+    <message>
+        <source>Heat radiated</source>
+        <translation>복사된 열</translation>
+    </message>
+    <message>
+        <source>Heat to the air</source>
+        <translation>공기로 전달된 열</translation>
+    </message>
+    <message>
+        <source>Heat transfer coefficient</source>
+        <translation>열전달 계수</translation>
+    </message>
+    <message>
+        <source>Held at %1</source>
+        <translation>%1로 유지</translation>
     </message>
     <message>
         <source>Helical Bore</source>
@@ -72398,6 +74322,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>위치에 배치하는 고정 탭에는 위치가 하나 이상 필요합니다.</translation>
     </message>
     <message>
+        <source>Holds to a stretch of</source>
+        <translation>유효한 최대 신장비</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>구멍 선택에서 X%2 Y%3에 있는 깊이 %1 mm의 구멍을 찾았습니다. 드릴링의 하단이 더 깊습니다. &apos;동일한 구멍 깊이만&apos;을 선택하거나 하단을 설정하세요.</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>구멍 선택에서 깊이 %1 mm의 구멍을 찾았습니다. 드릴링의 하단이 더 깊습니다. &apos;동일한 구멍 깊이만&apos;을 선택하거나 하단을 설정하세요.</translation>
+    </message>
+    <message>
         <source>Hole Selection found a hole less deep than the Bottom: leave the Bottom empty, so that each hole is cut to its own.</source>
         <translation>구멍 선택에서 하단보다 얕은 구멍을 찾았습니다. 각 구멍을 자체 바닥까지 가공하려면 하단을 비워 두세요.</translation>
     </message>
@@ -72414,12 +74350,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기호 가져오기</translation>
     </message>
     <message>
+        <source>In Longer Board, a helix needs its turns</source>
+        <translation>&quot;더 긴 판재에&quot;에서는 나선에 감김 수가 필요합니다</translation>
+    </message>
+    <message>
         <source>In a tight place the cut goes up to %1 % over the load set.</source>
         <translation>좁은 곳에서 절삭이 설정한 부하를 최대 %1 % 초과합니다.</translation>
     </message>
     <message>
+        <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
+        <translation>안전 이동 높이 Z%1 mm가 셋업의 &apos;클램프 높이&apos;보다 낮아 Z%2 mm로 올렸습니다.</translation>
+    </message>
+    <message>
         <source>Join Open Ends in %1</source>
         <translation>%1에서 열린 끝점 연결</translation>
+    </message>
+    <message>
+        <source>Keep as Placement: %1</source>
+        <translation>배치로 유지: %1</translation>
     </message>
     <message>
         <source>Keep messages in the band</source>
@@ -72442,8 +74390,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>판을 평평하게 유지하세요.</translation>
     </message>
     <message>
+        <source>Largest pressure</source>
+        <translation>최대 압력</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>최대 신장비</translation>
+    </message>
+    <message>
         <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide at X%4 Y%5. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
         <translation>더 작은 공구용으로 남김: %1, 이 공구에는 너무 좁음, 바닥 면적 총 %2 mm², 가장 큰 곳은 X%4 Y%5에서 폭 최대 %3 mm. 가공하려면 더 작은 공구로 적응형 황삭을 추가하고 잔삭 가공을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
+        <translation>더 작은 공구용으로 남김: %1, 이 공구에는 너무 좁음, 바닥 면적 총 %2 mm², 가장 큰 곳은 폭 최대 %3 mm. 가공하려면 더 작은 공구로 적응형 황삭을 추가하고 잔삭 가공을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Left uncut: %1 so tight that the cut would go over the load. Clear them with a smaller tool.</source>
+        <translation>가공하지 않고 남김: %1, 너무 좁아 절삭이 부하를 초과함. 더 작은 공구로 가공하세요.</translation>
     </message>
     <message>
         <source>Left uncut: %1 too narrow for this tool to go down into and clear within its load. Clear them with a smaller tool.</source>
@@ -72454,8 +74418,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>가공하지 않고 남김: %1. %2</translation>
     </message>
     <message>
+        <source>Load case or step</source>
+        <translation>하중 케이스 또는 단계</translation>
+    </message>
+    <message>
         <source>Machine guards</source>
         <translation>기계 보호 덮개</translation>
+    </message>
+    <message>
+        <source>Mate With is for a hub&apos;s keyway: pick the wall of its bore.</source>
+        <translation>결합 대상은 허브의 키홈에 사용합니다. 허브 보어의 벽을 선택하세요.</translation>
     </message>
     <message>
         <source>Material of the part is in the way inside a picked hole.</source>
@@ -72546,8 +74518,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이 컴퓨터의 어떤 라이브러리에도 이 지정 명칭의 크기가 없습니다</translation>
     </message>
     <message>
+        <source>No standard key fits this keyway: the shortest key %1 wide is %2 mm long.</source>
+        <translation>이 키홈에 맞는 표준 키가 없습니다. 폭이 %1인 가장 짧은 키의 길이는 %2 mm입니다.</translation>
+    </message>
+    <message>
+        <source>Nominal stress, %1</source>
+        <translation>공칭 응력, %1</translation>
+    </message>
+    <message>
+        <source>None: still air</source>
+        <translation>없음: 정지한 공기</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle goes in a home move, a probing move, a tool change command or a subprogram is not known.</source>
+        <translation>%1 이전의 공구 교환기 이동을 모두 검사하지는 못했습니다. 원점 복귀, 프로빙 이동, 공구 교환 명령 또는 하위 프로그램에서 스핀들이 어디로 가는지 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is after manual G-code is not known.</source>
+        <translation>%1 이전의 공구 교환기 이동을 모두 검사하지는 못했습니다. 수동 G-code 다음에 스핀들이 어디에 있는지 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is at the start of the program is not known.</source>
+        <translation>%1 이전의 공구 교환기 이동을 모두 검사하지는 못했습니다. 프로그램을 시작할 때 스핀들이 어디에 있는지 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Not checked against measured heat sinks of this size and warmth. The real temperatures can be different: leave room, and measure the real thing.</source>
+        <translation>이 크기와 온도의 방열판 측정값과 비교하여 확인하지 않았습니다. 실제 온도는 다를 수 있으니 여유를 두고 실물을 측정하세요.</translation>
+    </message>
+    <message>
         <source>On Sketch Plane keeps the geometry in the sketch plane: use Release from Plane before turning it out of the plane</source>
         <translation>스케치 평면에 고정 관계가 형상을 스케치 평면에 유지합니다. 평면 밖으로 회전하기 전에 평면 고정 해제를 사용하세요</translation>
+    </message>
+    <message>
+        <source>One side of the bend line is narrower than the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: make that side wider or the angle smaller.</source>
+        <translation>절곡선의 한쪽이 접기의 절곡 영역보다 좁습니다. 이 두께와 각도에서 절곡 영역은 선에서 %1까지 미칩니다. 그쪽의 폭을 넓히거나 각도를 줄이세요.</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad) can be saved in a MitCad Cloud project.</source>
+        <translation>MitCad Cloud 프로젝트에는 MitCad 설계(.mitcad)만 저장할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad), their pictures (.png), the library&apos;s files (.json) and its licence (LICENSE) can be saved in a library&apos;s project.</source>
+        <translation>라이브러리의 프로젝트에는 MitCad 설계(.mitcad), 설계의 이미지(.png), 라이브러리 파일(.json) 및 라이선스(LICENSE)만 저장할 수 있습니다.</translation>
     </message>
     <message>
         <source>Only an adaptive pocket takes what earlier operations left.</source>
@@ -72582,6 +74594,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>윤곽의 일부가 V 비트가 절삭할 수 있는 폭보다 넓습니다. 이 부분은 원뿔과 날이 닿는 깊이인 %1 mm에서 평평하게 절삭됩니다. 평바닥 깊이를 설정하거나 더 큰 V 비트를 사용하세요.</translation>
     </message>
     <message>
+        <source>Paste CAM Operations</source>
+        <translation>CAM 작업 붙여넣기</translation>
+    </message>
+    <message>
+        <source>Paste CAM Setup</source>
+        <translation>CAM 셋업 붙여넣기</translation>
+    </message>
+    <message>
         <source>Pieces in Pack</source>
         <translation>포장당 개수</translation>
     </message>
@@ -72598,12 +74618,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>선행 드릴 위치는 밀링 셋업의 적응형 황삭용입니다.</translation>
     </message>
     <message>
+        <source>Pressing force</source>
+        <translation>누르는 힘</translation>
+    </message>
+    <message>
         <source>Product Page</source>
         <translation>제품 페이지</translation>
     </message>
     <message>
         <source>Project body references as construction</source>
         <translation>바디 참조를 보조 형상으로 투영</translation>
+    </message>
+    <message>
+        <source>RMS acceleration</source>
+        <translation>RMS 가속도</translation>
+    </message>
+    <message>
+        <source>Rayleigh number</source>
+        <translation>레일리 수</translation>
     </message>
     <message>
         <source>Remove Duplicates in %1</source>
@@ -72634,6 +74666,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기호 이름은 한 번에 하나씩 바꾸세요.</translation>
     </message>
     <message>
+        <source>Replace Value has a placeholder these holes have no value for: a pitch circle needs three or more holes on one circle, an angle even spacing on it</source>
+        <translation>값 바꾸기에 이 구멍에 해당 값이 없는 자리 표시자가 있습니다: 피치원에는 한 원 위에 구멍이 세 개 이상, 각도에는 그 원 위의 균일한 간격이 필요합니다</translation>
+    </message>
+    <message>
         <source>Replace the symbol %1</source>
         <translation>기호 %1 바꾸기</translation>
     </message>
@@ -72658,6 +74694,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>원형 정삭</translation>
     </message>
     <message>
+        <source>Safety factor</source>
+        <translation>안전계수</translation>
+    </message>
+    <message>
         <source>Select a symbol placed from a library.</source>
         <translation>라이브러리에서 배치한 기호를 선택하세요.</translation>
     </message>
@@ -72678,12 +74718,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>편집할 기호를 선택하세요.</translation>
     </message>
     <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>노즐 할당 설정</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments of %1</source>
+        <translation>%1의 노즐 할당 설정</translation>
+    </message>
+    <message>
         <source>Set Print Appearance of</source>
         <translation>출력 외관 설정. 대상:</translation>
     </message>
     <message>
         <source>Set the controller&apos;s G Code Setup to read F, S, T and</source>
         <translation>이 프로그램을 실행하기 전에 컨트롤러의 G Code Setup에서 F, S, T,</translation>
+    </message>
+    <message>
+        <source>Shaken at random, without a yield strength to compare with</source>
+        <translation>랜덤 진동, 비교할 항복 강도 없음</translation>
+    </message>
+    <message>
+        <source>Shaken by</source>
+        <translation>가진원</translation>
+    </message>
+    <message>
+        <source>Share of the mass along X, Y, Z</source>
+        <translation>X, Y, Z 방향의 질량 비율</translation>
     </message>
     <message>
         <source>Show Model Space View %1 of %2</source>
@@ -72702,6 +74762,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>표시할 스케치의 열린 끝</translation>
     </message>
     <message>
+        <source>Some gaps, such as those between fins, are narrower than four cells, so the air in them comes out slower or faster than it is. Smaller cells help.</source>
+        <translation>방열핀 사이와 같은 일부 틈이 셀 네 개보다 좁아 그 안의 공기가 실제보다 느리거나 빠르게 계산됩니다. 셀을 줄이면 도움이 됩니다.</translation>
+    </message>
+    <message>
         <source>Some strokes are narrower than the V-bit&apos;s flat tip: they are not cut there. Use a V-bit with a smaller tip.</source>
         <translation>일부 획이 V 비트의 평평한 팁보다 좁아 그 부분은 절삭되지 않습니다. 팁이 더 작은 V 비트를 사용하세요.</translation>
     </message>
@@ -72718,6 +74782,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>남아프리카 공화국</translation>
     </message>
     <message>
+        <source>Starts at Z%1 mm, where the earlier operations cut the stock down to (Auto Top).</source>
+        <translation>이전 작업이 소재를 깎아 낸 높이 Z%1 mm에서 시작합니다(상단 자동).</translation>
+    </message>
+    <message>
         <source>Stepped (counterbore Ø%1): the narrow hole only, the counterbore later.</source>
         <translation>단 구멍(카운터보어 Ø%1): 좁은 구멍만 가공하며 카운터보어는 나중에 가공합니다.</translation>
     </message>
@@ -72730,8 +74798,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>3D 황삭의 소재 윤곽선에는 적응형 황삭이 필요합니다.</translation>
     </message>
     <message>
+        <source>Stock that no operation of this setup has cut before it stands over %1 of its path, higher than the break is deep: the tool goes into it at the full feed. Clear the faces beside the edges first, or choose the part as it is now as the setup&apos;s stock.</source>
+        <translation>이 셋업의 이전 작업에서 절삭하지 않은 소재가 경로의 %1에 걸쳐 모따기 깊이보다 높게 남아 있습니다. 공구가 최대 이송으로 그 안에 들어갑니다. 먼저 모서리 옆의 면을 가공하거나, 현재 상태의 부품을 셋업의 소재로 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Surfaces radiate to the surroundings as far as they see them. Warm bodies do not radiate to each other, nor to the inside of a case.</source>
+        <translation>표면은 주변이 보이는 만큼 주변으로 열을 복사합니다. 따뜻한 바디끼리나 케이스 내부로는 복사하지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Surrounding air</source>
+        <translation>주변 공기</translation>
+    </message>
+    <message>
+        <source>T%1 Ø%2 %3, %4 flutes, %5 mm flutes, %6 mm out, %7</source>
+        <translation>T%1 Ø%2 %3, 날 수 %4, 날 길이 %5 mm, 돌출 %6 mm, %7</translation>
+    </message>
+    <message>
         <source>Tabs cannot be placed at positions round the spindle axis: lay them out by count or by spacing.</source>
         <translation>스핀들 축 둘레에는 탭을 위치로 배치할 수 없습니다. 개수 또는 간격으로 배치하세요.</translation>
+    </message>
+    <message>
+        <source>Taper Edges on a surface extrusion of curves</source>
+        <translation>곡선의 곡면 돌출에 지정한 테이퍼 적용 모서리</translation>
+    </message>
+    <message>
+        <source>Tapping needs a spindle speed of at least one turn a minute.</source>
+        <translation>탭핑하려면 스핀들 속도가 분당 1회전 이상이어야 합니다.</translation>
     </message>
     <message>
         <source>The Center of a Round Finishing is a point: pick a vertex, a round edge or a sketch point.</source>
@@ -72834,12 +74926,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>원뿔이 윤곽을 넘어가는 곳에서는 V 조각을 들어 올립니다.</translation>
     </message>
     <message>
-        <source>The V-Carve&apos;s tolerance must be from 0.0001 to 1 mm.</source>
-        <translation>V 조각의 허용오차는 0.0001~1 mm여야 합니다.</translation>
-    </message>
-    <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>V 비트의 각도는 0보다 크고 180도보다 작아야 합니다.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s density, viscosity and conductivity are those of the surrounding air. Its lift follows its temperature.</source>
+        <translation>공기의 밀도, 점도, 열전도율은 주변 공기의 값입니다. 부력은 온도에 따라 달라집니다.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s small eddies are followed only as far as the cells show them. In a fast wind or behind a fan the real cooling is often better.</source>
+        <translation>공기의 작은 소용돌이는 셀이 나타낼 수 있는 만큼만 추적합니다. 빠른 바람 속이나 팬 뒤에서는 실제 냉각이 더 나은 경우가 많습니다.</translation>
     </message>
     <message>
         <source>The area is too narrow for this tool to clear within the maximum engagement: use a smaller tool.</source>
@@ -72856,6 +74952,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The block was not placed from a symbol library.</source>
         <translation>이 블록은 기호 라이브러리에서 배치한 것이 아닙니다.</translation>
+    </message>
+    <message>
+        <source>The bodies are more than 120 °C warmer than the air. The air&apos;s own changes with its temperature are left out, so the temperatures are rough.</source>
+        <translation>바디가 공기보다 120 °C 넘게 뜨겁습니다. 온도에 따른 공기 자체의 변화는 고려하지 않으므로 온도는 대략적인 값입니다.</translation>
+    </message>
+    <message>
+        <source>The bodies behave linearly: twice the shaking gives twice the movement and the stress. Contacts are bonded, and nothing yields, rattles or slides.</source>
+        <translation>바디는 선형으로 거동합니다. 가진이 두 배이면 움직임과 응력도 두 배가 됩니다. 접촉은 접합되어 있으며 항복, 덜컹거림, 미끄러짐은 없습니다.</translation>
+    </message>
+    <message>
+        <source>The bodies give off more than 1 % more or less heat than is made in them: the temperatures had not settled.</source>
+        <translation>바디가 방출하는 열이 발생하는 열과 1 % 넘게 차이 납니다. 온도가 아직 안정되지 않았습니다.</translation>
     </message>
     <message>
         <source>The build was withdrawn.</source>
@@ -72914,8 +75022,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>방사형 패스의 가장 좁은 간격은 0보다 크고 스텝오버의 절반 이하여야 합니다.</translation>
     </message>
     <message>
+        <source>The computation was canceled.</source>
+        <translation>계산이 취소되었습니다.</translation>
+    </message>
+    <message>
         <source>The cut&apos;s own component is cut in its own definition: include it in the Affected components at the occurrence the cut is made in.</source>
         <translation>잘라내기가 속한 구성요소가 자체 정의에서 잘립니다. 잘라내기를 만든 인스턴스에서 해당 구성요소를 영향을 받는 구성요소에 포함하세요.</translation>
+    </message>
+    <message>
+        <source>The damping is what you give. At a natural frequency the result follows it directly: half the damping doubles the movement and the stress. Measure it, or take the low end of what is usual.</source>
+        <translation>감쇠는 입력한 값입니다. 고유 진동수에서는 결과가 감쇠에 바로 좌우되어, 감쇠가 절반이면 움직임과 응력이 두 배가 됩니다. 측정하거나 일반적인 값의 낮은 쪽을 사용하세요.</translation>
     </message>
     <message>
         <source>The design has no drawing of that name with blocks.</source>
@@ -72928,6 +75044,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The drawing has nothing drawn in it.</source>
         <translation>도면에 그려진 항목이 없습니다.</translation>
+    </message>
+    <message>
+        <source>The drilled hole is not deep enough for the boring bar: its full diameter ends at Z %1 mm. Drill deeper, or stop the boring there.</source>
+        <translation>드릴로 뚫은 구멍이 보링 바에 비해 충분히 깊지 않습니다. 전체 지름이 Z %1 mm에서 끝납니다. 더 깊이 뚫거나 그 위치에서 보링을 멈추세요.</translation>
+    </message>
+    <message>
+        <source>The earlier operations already cut the stock down to Z%1 mm here, below this drilling&apos;s Bottom: it only drills air.</source>
+        <translation>이곳은 이전 작업이 소재를 이미 Z%1 mm까지 깎아 이 드릴링의 하단보다 낮습니다. 허공만 드릴링합니다.</translation>
     </message>
     <message>
         <source>The file could not be read: %1</source>
@@ -73034,6 +75158,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>입력한 텍스트의 글꼴 파일을 읽을 수 없습니다. 다른 글꼴이나 글꼴 파일을 선택하세요.</translation>
     </message>
     <message>
+        <source>The groove is %1 mm from the bore&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>홈이 보어 끝에서 %1 mm 떨어져 있습니다. %2에서는 %3 mm 이상이어야 합니다.</translation>
+    </message>
+    <message>
+        <source>The groove is %1 mm from the shaft&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>홈이 샤프트 끝에서 %1 mm 떨어져 있습니다. %2에서는 %3 mm 이상이어야 합니다.</translation>
+    </message>
+    <message>
+        <source>The groove runs past the end of the face: the face is %1 mm long, the groove ends at %2 mm.</source>
+        <translation>홈이 면의 끝을 벗어납니다. 면의 길이는 %1 mm인데 홈은 %2 mm에서 끝납니다.</translation>
+    </message>
+    <message>
+        <source>The groove starts before the end of the face: it is %1 mm wide and its far side is %2 mm from the end.</source>
+        <translation>홈이 면의 시작 끝보다 앞에서 시작합니다. 홈의 폭은 %1 mm이고 먼 측면은 끝에서 %2 mm 떨어져 있습니다.</translation>
+    </message>
+    <message>
+        <source>The groove starts past the end of the face: the face is %1 mm long, the groove starts at %2 mm.</source>
+        <translation>홈이 면의 끝을 지나서 시작합니다. 면의 길이는 %1 mm인데 홈은 %2 mm에서 시작합니다.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not below the shaft&apos;s surface of %2 mm.</source>
+        <translation>지름 %1 mm인 홈 바닥이 지름 %2 mm인 샤프트 표면보다 안쪽에 있지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not outside the bore&apos;s surface of %2 mm.</source>
+        <translation>지름 %1 mm인 홈 바닥이 지름 %2 mm인 보어 표면보다 바깥쪽에 있지 않습니다.</translation>
+    </message>
+    <message>
         <source>The helical bore has no holes.</source>
         <translation>헬리컬 보링에 구멍이 없습니다.</translation>
     </message>
@@ -73048,6 +75200,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The helix would need too many turns in a hole: make the ramping angle or the pitch larger, or choose a narrower tool.</source>
         <translation>구멍에서 나선의 회전수가 너무 많아집니다. 램핑 각도나 피치를 키우거나 더 좁은 공구를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The hole&apos;s diameter is not known, so the size stays: click the hole&apos;s rim or choose the size.</source>
+        <translation>구멍의 지름을 알 수 없어 크기를 그대로 둡니다. 구멍의 가장자리를 클릭하거나 크기를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The holes go %1 mm deep from Z%2 mm, past the tool&apos;s %3 mm flutes: check the chips clear and the holder keeps off the part.</source>
+        <translation>구멍이 Z%2 mm부터 %1 mm 깊이로, 공구의 날 길이 %3 mm를 넘습니다. 칩이 배출되고 홀더가 부품에 닿지 않는지 확인하세요.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for bores over %2 mm up to %3 mm: this bore is %4 mm.</source>
+        <translation>폭이 %1인 키는 %2 mm 초과 %3 mm 이하의 보어용입니다. 이 보어는 %4 mm입니다.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for shafts over %2 mm up to %3 mm: this shaft is %4 mm.</source>
+        <translation>폭이 %1인 키는 %2 mm 초과 %3 mm 이하의 샤프트용입니다. 이 샤프트는 %4 mm입니다.</translation>
+    </message>
+    <message>
+        <source>The keyway is too short for its round ends: it is %1 mm long and %2 mm wide.</source>
+        <translation>키홈이 너무 짧아 둥근 끝을 만들 수 없습니다. 길이는 %1 mm이고 폭은 %2 mm입니다.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm deep, reaches the middle of the shaft.</source>
+        <translation>깊이가 %1 mm인 키홈이 샤프트의 중심에 닿습니다.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the bore of %2 mm.</source>
+        <translation>폭이 %1 mm인 키홈이 지름 %2 mm인 보어보다 넓습니다.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the shaft of %2 mm.</source>
+        <translation>폭이 %1 mm인 키홈이 지름 %2 mm인 샤프트보다 넓습니다.</translation>
+    </message>
+    <message>
+        <source>The largest stress of %1 may read too high and the safety factor too low: an element there is nearly flat. Give that place a local size.</source>
+        <translation>%1의 최대 응력이 너무 높게, 안전계수이 너무 낮게 나올 수 있습니다. 그곳의 요소 하나가 거의 납작합니다. 해당 위치에 국부 크기를 지정하세요.</translation>
     </message>
     <message>
         <source>The letters of the typed text are not stored with the design in its font file: choose the font file again.</source>
@@ -73102,8 +75290,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>최대 접촉각이 1도보다 작습니다. 최대 접촉각 또는 최적 절삭 폭을 더 크게 설정하세요.</translation>
     </message>
     <message>
+        <source>The modeled thread&apos;s own diameters leave more material than its size has, so its overlap is not excused.</source>
+        <translation>모델링된 나사산의 실제 지름이 해당 크기의 규정 치수보다 재료를 더 많이 남기므로, 겹침을 제외하지 않습니다.</translation>
+    </message>
+    <message>
         <source>The operation is not a Helical Bore.</source>
         <translation>이 작업은 헬리컬 보링이 아닙니다.</translation>
+    </message>
+    <message>
+        <source>The outside end reaches the bottom of the inside thread. Give a larger Gap or use a shorter thread.</source>
+        <translation>수나사 끝이 암나사의 바닥에 닿습니다. 간격을 늘리거나 더 짧은 나사산을 사용하세요.</translation>
+    </message>
+    <message>
+        <source>The overlap at the countersink or chamfer of a thread is listed: how far the thread runs into it could not be measured.</source>
+        <translation>나사산의 카운터싱크 또는 모따기에서 생긴 겹침을 목록에 표시했습니다. 나사산이 그 안으로 얼마나 들어가는지 측정할 수 없었습니다.</translation>
     </message>
     <message>
         <source>The overlap of %1 could not be computed: they are not known to be clear of each other.</source>
@@ -73138,6 +75338,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>제품 페이지가 https 주소가 아닙니다</translation>
     </message>
     <message>
+        <source>The profile of one of these threads is not known.</source>
+        <translation>이 나사산 중 하나의 프로파일을 알 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm bore: this bore is %3 mm.</source>
+        <translation>크기 %1 멈춤링은 %2 mm 보어용입니다. 이 보어는 %3 mm입니다.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm shaft: this shaft is %3 mm.</source>
+        <translation>크기 %1 멈춤링은 %2 mm 샤프트용입니다. 이 샤프트는 %3 mm입니다.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for shafts of %2 mm to %3 mm: this shaft is %4 mm.</source>
+        <translation>크기 %1 멈춤링은 %2 mm~%3 mm 샤프트용입니다. 이 샤프트는 %4 mm입니다.</translation>
+    </message>
+    <message>
         <source>The round finishing has nothing to cut within its boundary.</source>
         <translation>원형 정삭 경계 안에 절삭할 영역이 없습니다.</translation>
     </message>
@@ -73158,6 +75374,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>행에 공급업체가 없습니다</translation>
     </message>
     <message>
+        <source>The rubber&apos;s values cannot be used: %1</source>
+        <translation>고무 값을 사용할 수 없습니다: %1</translation>
+    </message>
+    <message>
         <source>The selection cannot be a symbol.</source>
         <translation>선택 항목은 기호가 될 수 없습니다.</translation>
     </message>
@@ -73174,6 +75394,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>선택한 구멍 안에서 설정의 바디를 읽을 수 없습니다.</translation>
     </message>
     <message>
+        <source>The shaking is steady: each frequency lasts until the movement no longer grows. A quick run through the range, a start or a single shock gives less or something else.</source>
+        <translation>가진은 정상 상태입니다. 각 진동수는 움직임이 더 커지지 않을 때까지 지속됩니다. 범위를 빠르게 지나가거나, 기동하거나, 한 번 충격을 주면 결과가 더 작거나 달라집니다.</translation>
+    </message>
+    <message>
         <source>The stepover is too small for the hole: make it larger.</source>
         <translation>스텝오버가 구멍에 비해 너무 작습니다. 더 크게 하세요.</translation>
     </message>
@@ -73188,6 +75412,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The stock to leave takes all the room beside the tool in a hole: make it smaller or choose a narrower tool.</source>
         <translation>남길 가공 여유가 구멍 안에서 공구 옆의 공간을 모두 차지합니다. 여유를 줄이거나 더 좁은 공구를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, a natural frequency (mode %2)</source>
+        <translation>고유 진동수인 %1 Hz에서 응력이 가장 큽니다(모드 %2)</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, away from a natural frequency</source>
+        <translation>고유 진동수에서 벗어난 %1 Hz에서 응력이 가장 큽니다</translation>
+    </message>
+    <message>
+        <source>The stress is the swinging part only. Add the stress of the steady loads, such as weight and bolts, from a static study.</source>
+        <translation>이 응력은 진동하는 부분만입니다. 무게와 볼트 같은 일정한 하중의 응력은 정적 해석에서 구해 더하세요.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends. Raise the highest frequency to see how large it gets.</source>
+        <translation>범위가 끝나는 곳에서도 응력이 계속 커집니다. 얼마나 커지는지 보려면 최고 진동수를 높이세요.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends: mode %1 is above it, at %2 Hz. Raise the highest frequency to see how large it gets.</source>
+        <translation>범위가 끝나는 곳에서도 응력이 계속 커집니다. 모드 %1이(가) 그보다 높은 %2 Hz에 있습니다. 얼마나 커지는지 보려면 최고 진동수를 높이세요.</translation>
+    </message>
+    <message>
+        <source>The surroundings, such as walls and a table, have the air&apos;s temperature, and nothing stands near the bodies but what the study has.</source>
+        <translation>벽이나 탁자 같은 주변은 공기와 온도가 같으며, 바디 가까이에는 해석에 포함된 것 외에 아무것도 없습니다.</translation>
     </message>
     <message>
         <source>The symbol cannot be kept in My Library.</source>
@@ -73218,6 +75466,50 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기호를 쓸 수 없습니다.</translation>
     </message>
     <message>
+        <source>The tap starts %1 mm above the hole. A rigid tap needs about %2 mm, three of its pitches, to get in step with the spindle: raise the Retract Height.</source>
+        <translation>탭이 구멍의 %1 mm 위에서 시작합니다. 리지드 탭이 스핀들과 동기화되려면 3피치에 해당하는 약 %2 mm가 필요합니다. 후퇴 높이를 높이세요.</translation>
+    </message>
+    <message>
+        <source>The temperatures are those that settle in the end. How long the warming takes is not told.</source>
+        <translation>온도는 최종적으로 안정된 값입니다. 따뜻해지는 데 걸리는 시간은 알려 주지 않습니다.</translation>
+    </message>
+    <message>
+        <source>The thread does not fit here: it is made for another diameter. Choose a size that fits.</source>
+        <translation>이 나사산은 다른 지름용이어서 여기에 맞지 않습니다. 맞는 크기를 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The thread mill goes into the hole with only %1 mm to spare across: a hole drilled a little too small or out of its place would hold it. Check the hole first, or choose a narrower thread mill.</source>
+        <translation>나사 밀이 구멍에 들어갈 때 지름 방향 여유가 %1 mm뿐입니다. 구멍이 조금 작거나 위치가 어긋나면 공구가 걸립니다. 먼저 구멍을 확인하거나 더 좁은 나사 밀을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The threaded end no longer goes in: the gap is larger than its length. Give a smaller Gap.</source>
+        <translation>나사산 끝이 더 이상 들어가지 않습니다. 간격이 그 길이보다 큽니다. 간격을 줄이세요.</translation>
+    </message>
+    <message>
+        <source>The threaded end reaches the bottom of the hole. Give a larger Gap or choose a deeper hole.</source>
+        <translation>나사산 끝이 구멍의 바닥에 닿습니다. 간격을 늘리거나 더 깊은 구멍을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the outside thread begins past the end of the inside thread. Give a larger Gap.</source>
+        <translation>나사산이 서로 만나지 않습니다. 수나사가 암나사의 끝을 지나서 시작합니다. 간격을 늘리세요.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the two ends point the same way. Turn Flip on or off.</source>
+        <translation>나사산이 서로 만나지 않습니다. 두 끝이 같은 방향을 향합니다. 뒤집기를 켜거나 끄세요.</translation>
+    </message>
+    <message>
+        <source>The threads no longer meet: the gap is larger than the length they share. Give a smaller Gap.</source>
+        <translation>나사산이 더 이상 만나지 않습니다. 간격이 서로 겹치는 길이보다 큽니다. 간격을 줄이세요.</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: %1</source>
+        <translation>공구 교환기의 이동을 검사하지 않았습니다: %1</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: set the work zero&apos;s machine position in the setup to check them.</source>
+        <translation>공구 교환기의 이동을 검사하지 않았습니다: 검사하려면 셋업에서 공작물 원점의 기계 위치를 설정하세요.</translation>
+    </message>
+    <message>
         <source>The tool does not run along the outline where a tab is placed; move the tab.</source>
         <translation>탭이 배치된 곳에서 공구가 윤곽선을 따라 움직이지 않습니다. 탭을 옮기세요.</translation>
     </message>
@@ -73226,8 +75518,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>공구가 X%1 Y%2에서 곧바로 아래로 내려갑니다. 먼저 그곳에 폭 %3 mm 이상, Z%4까지 내려가는 구멍을 뚫으세요.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
+        <translation>공구가 선행 드릴 위치에서 곧바로 아래로 내려갑니다. 먼저 그곳에 폭 %1 mm 이상, Z%2 mm까지 내려가는 구멍을 뚫으세요.</translation>
+    </message>
+    <message>
         <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
         <translation>공구가 X%1 Y%2%3에서 소재 안으로 곧바로 내려갑니다. 그곳에는 헬릭스가 들어가지 않습니다. 이런 영역을 더 작은 공구용으로 남기려면 최소 램프 지름을 설정하세요.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>공구가 소재 안으로 곧바로 내려갑니다(%1). 그곳에는 헬릭스가 들어가지 않습니다. 이런 영역을 더 작은 공구용으로 남기려면 최소 램프 지름을 설정하세요.</translation>
     </message>
     <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
@@ -73238,12 +75538,44 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>공구 끝에 구멍 바닥을 가공할 평평한 부분이 없습니다. 평 엔드밀이나 더 작은 코너 반지름을 선택하세요.</translation>
     </message>
     <message>
+        <source>The tool&apos;s shank is wider than its cutter: along %1 mm of the cut it would touch the part, so the tool keeps off and leaves material there. A tool with a longer neck or a thinner shank gets closer.</source>
+        <translation>공구의 생크가 절삭부보다 넓습니다. 절삭 구간 중 %1 mm에서 부품에 닿으므로 공구가 떨어져 이동하며 그곳에 소재를 남깁니다. 넥이 더 길거나 생크가 더 가는 공구는 더 가까이 갈 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>The trace cuts through the stock. To cut into the stock&apos;s top from lines at its foot, give a Bottom.</source>
+        <translation>트레이스가 소재를 관통합니다. 소재 바닥에 있는 선을 따라 소재 윗면을 가공하려면 하단을 지정하세요.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: one is right-handed and the other left-handed.</source>
+        <translation>두 나사산이 서로 맞지 않습니다. 하나는 오른나사이고 다른 하나는 왼나사입니다.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their numbers of starts differ.</source>
+        <translation>두 나사산이 서로 맞지 않습니다. 줄 수가 다릅니다.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their pitches differ. Choose parts of the same pitch.</source>
+        <translation>두 나사산이 서로 맞지 않습니다. 피치가 다릅니다. 피치가 같은 부품을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their sizes or profiles differ. Choose parts of the same thread size.</source>
+        <translation>두 나사산이 서로 맞지 않습니다. 크기나 프로파일이 다릅니다. 나사산 크기가 같은 부품을 선택하세요.</translation>
+    </message>
+    <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
         <translation>열어 둔 구멍 중 가장 넓은 것의 폭은 %1 mm입니다. 최대 구멍 크기를 이 값 이상으로 지정하면 메울 수 있습니다</translation>
     </message>
     <message>
+        <source>The Ø%1 shank is wider than the Ø%2 thread mill, and the thread&apos;s bottom is %3 mm deep, past the tool&apos;s %4 mm of teeth and neck: the shank would cut into the thread. Choose a thread mill with a longer neck or a thinner shank.</source>
+        <translation>Ø%1 생크가 Ø%2 나사 밀보다 넓고, 나사산의 바닥 깊이가 %3 mm로 공구의 날과 넥 길이 %4 mm를 넘습니다. 생크가 나사산을 깎게 됩니다. 넥이 더 길거나 생크가 더 가는 나사 밀을 선택하세요.</translation>
+    </message>
+    <message>
         <source>There is no library folder to keep %1 in</source>
         <translation>%1을(를) 보관할 라이브러리 폴더가 없습니다</translation>
+    </message>
+    <message>
+        <source>Thermal resistance</source>
+        <translation>열저항</translation>
     </message>
     <message>
         <source>This Design</source>
@@ -73266,6 +75598,74 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이 윤곽은 닫히지 않습니다. 이 끝점 근처에서 끝나는 다른 곡선이 없습니다.</translation>
     </message>
     <message>
+        <source>Thread mismatch: %1 in %2: %3</source>
+        <translation>나사산 불일치: %2 안의 %1: %3</translation>
+    </message>
+    <message>
+        <source>Threaded joints: %1</source>
+        <translation>나사 결합부: %1</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a body with a thread is placed scaled.</source>
+        <translation>나사산을 비교하지 않았습니다. 나사산이 있는 바디가 배율이 적용된 상태로 배치되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a modeled thread of these bodies could not be measured.</source>
+        <translation>나사산을 비교하지 않았습니다. 이 바디의 모델링된 나사산을 측정할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a pattern made a modeled thread of these bodies at another size.</source>
+        <translation>나사산을 비교하지 않았습니다. 패턴이 이 바디의 모델링된 나사산을 다른 크기로 만들었습니다.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a thread of these bodies could not be built. Repair it in the timeline.</source>
+        <translation>나사산을 비교하지 않았습니다. 이 바디의 나사산을 만들 수 없습니다. 타임라인에서 복구하세요.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the face of a thread of these bodies cannot be found. Choose the thread&apos;s face again.</source>
+        <translation>나사산을 비교하지 않았습니다. 이 바디에 있는 나사산의 면을 찾을 수 없습니다. 나사산의 면을 다시 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a linked design are not known yet. Use Update Link.</source>
+        <translation>나사산을 비교하지 않았습니다. 연결된 설계의 나사산을 아직 알 수 없습니다. 링크 업데이트를 사용하세요.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a part made with options could not be read.</source>
+        <translation>나사산을 비교하지 않았습니다. 옵션으로 만든 부품의 나사산을 읽을 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Threads were not taken off the overlap: it could not be split reliably. The whole overlap is listed.</source>
+        <translation>겹침에서 나사산을 제외하지 않았습니다. 겹침을 신뢰할 수 있게 나눌 수 없어 전체 겹침을 표시합니다.</translation>
+    </message>
+    <message>
+        <source>Three times the RMS</source>
+        <translation>RMS의 3배</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress</source>
+        <translation>RMS 응력의 3배</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress is %1 % of the yield strength</source>
+        <translation>RMS 응력의 3배가 항복 강도의 %1 %입니다</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>타임라인 카드 접힘</translation>
+    </message>
+    <message>
+        <source>To other bodies</source>
+        <translation>다른 바디로</translation>
+    </message>
+    <message>
+        <source>To the air</source>
+        <translation>공기로</translation>
+    </message>
+    <message>
+        <source>Tool %1 would cut into undrilled material: the stock there is at Z%2 mm, it goes to Z%3 mm. %4</source>
+        <translation>공구 %1이(가) 뚫리지 않은 소재를 파고듭니다. 그곳의 소재는 Z%2 mm에 있고 공구는 Z%3 mm까지 내려갑니다. %4</translation>
+    </message>
+    <message>
         <source>Two placed tabs overlap; move them apart or make the tabs narrower.</source>
         <translation>배치된 두 탭이 겹칩니다. 서로 떼어 놓거나 탭 폭을 줄이세요.</translation>
     </message>
@@ -73286,8 +75686,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>미국</translation>
     </message>
     <message>
+        <source>Up to %1 mm of metal stays on %2 too small for a level of its own. Tick Fine Stepdown to take it down in steps, or clear it before the finishing.</source>
+        <translation>별도의 가공 층을 두기에 너무 작은 바닥(%2)에 소재가 최대 %1 mm 남습니다. 미세 절입 깊이를 선택해 단계적으로 제거하거나 정삭 전에 제거하세요.</translation>
+    </message>
+    <message>
         <source>Update Model Space View %1 of %2</source>
         <translation>%2의 모델 공간 뷰 %1 업데이트</translation>
+    </message>
+    <message>
+        <source>Use the components in your designs with no conditions; do not pass on the library, or its components on their own.</source>
+        <translation>구성요소를 설계에 조건 없이 사용할 수 있습니다. 라이브러리나 그 구성요소만 따로 배포하지 마세요.</translation>
     </message>
     <message>
         <source>Use the shop&apos;s hole table.</source>
@@ -73302,8 +75710,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>투표하려면 이메일 주소를 확인하세요. 보내 드린 링크를 열거나 계정에서 새 링크를 요청하세요.</translation>
     </message>
     <message>
+        <source>Vibration: how strongly the bodies shake over a range of frequencies, by their modes</source>
+        <translation>진동: 바디가 진동수 범위에서 얼마나 강하게 흔들리는지 모드로 계산</translation>
+    </message>
+    <message>
         <source>Vote up (1), down (-1) or take the vote back (0).</source>
         <translation>찬성(1), 반대(-1) 또는 투표 취소(0)를 지정하세요.</translation>
+    </message>
+    <message>
+        <source>Walls and gaps thinner than the cells are not seen as they are.</source>
+        <translation>셀보다 얇은 벽과 틈은 실제 모습대로 반영되지 않습니다.</translation>
     </message>
     <message>
         <source>Weld from the outside.</source>
@@ -73314,6 +75730,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>용접 지그</translation>
     </message>
     <message>
+        <source>What it does</source>
+        <translation>동작</translation>
+    </message>
+    <message>
+        <source>Width and Height describe a flat bend: set the kerf angle to 0 or describe the helix</source>
+        <translation>폭과 높이는 평평한 굽힘에 사용합니다. 절단 홈 각도를 0으로 설정하거나 나선을 지정하세요</translation>
+    </message>
+    <message>
         <source>With fixed places, each copy of each part has one place.</source>
         <translation>고정 위치를 사용하면 각 부품의 복사본마다 위치가 하나씩 있습니다.</translation>
     </message>
@@ -73322,12 +75746,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>고정 위치를 사용하면 첫 소재는 부품이 놓이는 직사각형 판재입니다.</translation>
     </message>
     <message>
+        <source>Would delete %1</source>
+        <translation>%1을(를) 삭제할 예정입니다</translation>
+    </message>
+    <message>
         <source>You cannot vote on your own library; others&apos; votes rank it.</source>
         <translation>자신의 라이브러리에는 투표할 수 없습니다. 순위는 다른 사람의 투표로 정해집니다.</translation>
     </message>
     <message>
+        <source>Your daily download allowance is used up. It starts again at midnight UTC.</source>
+        <translation>일일 다운로드 허용량을 모두 사용했습니다. UTC 자정에 다시 시작됩니다.</translation>
+    </message>
+    <message>
+        <source>`bodies` goes with `linked` in the threads query</source>
+        <translation>threads 쿼리에서 `bodies`은(는) `linked`와 함께 지정합니다</translation>
+    </message>
+    <message>
         <source>`command` is an add_drawing_view command, an object</source>
         <translation>`command`는 add_drawing_view 명령 객체입니다</translation>
+    </message>
+    <message>
+        <source>`entries` places the marker for good: leave out `temporary`, `hold_results` and `hold_placements`</source>
+        <translation>`entries`는 마커를 영구적으로 배치합니다. `temporary`, `hold_results`, `hold_placements`를 빼세요</translation>
     </message>
     <message>
         <source>`filament_material` goes with `appearance`, not with `expression`</source>
@@ -73336,6 +75776,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>`filament_material` must be a material id or null</source>
         <translation>`filament_material`은(는) 재질 ID 또는 null이어야 합니다</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: it goes with `library`</source>
+        <translation>`modeled_threads`은(는) 라이브러리 구성요소용 선택입니다: `library`와 함께 지정합니다</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: the threads of a design file are changed in the file</source>
+        <translation>`modeled_threads`은(는) 라이브러리 구성요소용 선택입니다: 설계 파일의 나사산은 해당 파일에서 변경합니다</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no %2 thread (a shaft&apos;s is outside, a hole&apos;s inside)</source>
+        <translation>%1 좌표계에 %2 나사산이 없습니다(축의 나사산은 바깥쪽, 구멍의 나사산은 안쪽)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no groove (a face&apos;s, a hole&apos;s or a shaft&apos;s)</source>
+        <translation>%1 프레임에는 홈이 없습니다(홈은 면, 구멍 또는 샤프트 프레임에만 있습니다)</translation>
+    </message>
+    <message>
+        <source>a 2D drafting file from MitCad Cloud cannot be read</source>
+        <translation>MitCad Cloud의 2D 제도 파일을 읽을 수 없습니다</translation>
     </message>
     <message>
         <source>a CMYK JPEG image cannot be read</source>
@@ -73350,6 +75810,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이 코딩을 사용하는 JPEG 이미지는 읽을 수 없습니다</translation>
     </message>
     <message>
+        <source>a Shore A hardness gives only one constant: take the neo-Hookean law</source>
+        <translation>쇼어 A 경도로는 상수를 하나만 구할 수 있습니다. 네오후크 법칙을 사용하세요</translation>
+    </message>
+    <message>
         <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
         <translation>절곡 가로지르기에 나열된 절곡이 로프트 플랜지의 접힘이 아닙니다: 접힘 번호는 전개 형상의 절곡 번호와 같습니다</translation>
     </message>
@@ -73362,12 +75826,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>바디(%1에서 가져옴)가 현재 옵션의 연결된 구성요소에 없습니다</translation>
     </message>
     <message>
+        <source>a body does not enclose a volume: only solid bodies are cooled</source>
+        <translation>바디가 체적을 둘러싸지 않습니다. 솔리드 바디만 냉각할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>a body has two emissivities</source>
+        <translation>바디에 방사율이 두 개 있습니다</translation>
+    </message>
+    <message>
+        <source>a body is heated in an unknown way</source>
+        <translation>바디의 가열 방식을 알 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a body is heated twice</source>
+        <translation>바디가 두 번 가열됩니다</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too</source>
+        <translation>고무 바디는 소성일 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>고무 바디는 소성일 수 없습니다. 소성 바디에서 제외하세요</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements</source>
+        <translation>고무 바디에는 큰 변위가 필요합니다</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements: turn them on</source>
+        <translation>고무 바디에는 큰 변위가 필요합니다. 큰 변위를 켜세요</translation>
+    </message>
+    <message>
         <source>a body it uses is not in the linked component with the options it has now</source>
         <translation>사용하는 바디가 현재 옵션의 연결된 구성요소에 없습니다</translation>
     </message>
     <message>
         <source>a body of the part is placed by a move: not translated yet</source>
         <translation>부품의 바디가 이동으로 배치되어 있습니다. 아직 변환할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a body takes either its heat or a held temperature</source>
+        <translation>바디에는 열 또는 유지 온도 중 하나만 지정할 수 있습니다</translation>
     </message>
     <message>
         <source>a body to send is a mesh, and the service makes solids: convert it to a solid first</source>
@@ -73390,6 +75890,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>보낼 바디가 판금이 아니어서 전개 형상이 없습니다. 먼저 판금으로 변환하거나 기계 가공으로 보내세요</translation>
     </message>
     <message>
+        <source>a body&apos;s heat is not a number</source>
+        <translation>바디의 열이 숫자가 아닙니다</translation>
+    </message>
+    <message>
+        <source>a body&apos;s heat must be a number</source>
+        <translation>바디의 열은 숫자여야 합니다</translation>
+    </message>
+    <message>
+        <source>a body&apos;s thermal conductivity must be positive</source>
+        <translation>바디의 열전도율은 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>a body: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>바디: 응력–변형률 곡선의 변형률이 백분율로 보입니다. 첫 값이 해당 응력으로 얻는 값을 크게 넘습니다. 소수로 입력하세요(0.2 %는 0.002)</translation>
+    </message>
+    <message>
+        <source>a bore&apos;s keyway runs open to its ends: only a shaft&apos;s keyway has round or square ends</source>
+        <translation>보어의 키홈은 양쪽 끝이 열려 있습니다. 둥근 끝이나 각진 끝은 샤프트의 키홈에만 있습니다</translation>
+    </message>
+    <message>
         <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
         <translation>범프 절곡에는 판재의 기존 절곡, 또는 판재 규칙과 거리가 있는 스케치한 프로파일이 필요합니다</translation>
     </message>
@@ -73410,12 +75930,52 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>원의 크기가 있어야 합니다. 지정한 점이 원의 중심에 있습니다</translation>
     </message>
     <message>
+        <source>a circle or an arc drawn in the view is a reference of a radius, a diameter, a linear or an ordinate dimension only</source>
+        <translation>뷰에 그린 원 또는 호는 반지름, 지름, 선형 또는 좌표 치수의 참조로만 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole or by its center</source>
+        <translation>뷰에 그린 원 또는 호는 전체 또는 중심으로 선택합니다</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole, by its center or by a tangent point</source>
+        <translation>뷰에 그린 원 또는 호는 전체, 중심 또는 접점으로 선택합니다</translation>
+    </message>
+    <message>
         <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
         <translation>닫힌 곡선은 범프 절곡 프로파일의 일부가 될 수 없습니다: 프로파일은 선과 그 사이의 곡선으로 이루어집니다</translation>
     </message>
     <message>
+        <source>a coincident constraint holds a handle&apos;s tip of a curve at a point</source>
+        <translation>일치 구속조건이 곡선의 핸들 끝을 점에 구속하고 있습니다</translation>
+    </message>
+    <message>
+        <source>a coincident constraint holds a handle&apos;s tip of c%1 at p%2</source>
+        <translation>일치 구속조건이 c%1의 핸들 끝을 p%2에 구속하고 있습니다</translation>
+    </message>
+    <message>
+        <source>a constraint or dimension on a tangent handle of the cut spline was removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>잘린 스플라인의 접선 핸들에 있던 구속조건 또는 치수를 제거했습니다: 잘린 조각은 제어점 스플라인이라 접선 핸들이 없습니다</translation>
+    </message>
+    <message>
         <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
         <translation>판재 모서리에 결합한 윤곽 롤에는 판재 절단, 코너 라운드, 코너 모따기와 다른 피처가 만든 두께 방향 관통 구멍 및 절단을 롤과 판재의 평평한 면에 적용할 수 있습니다. 다른 판금 피처는 아직 적용할 수 없으므로 윤곽 롤 자체를 편집하세요</translation>
+    </message>
+    <message>
+        <source>a cooling has no iso-surfaces</source>
+        <translation>냉각에는 등치면이 없습니다</translation>
+    </message>
+    <message>
+        <source>a cooling has no quantity “%1” (temperature, air_speed or pressure)</source>
+        <translation>냉각에 양 “%1”이(가) 없습니다(temperature, air_speed 또는 pressure)</translation>
+    </message>
+    <message>
+        <source>a cooling shows the mean of its last temperatures: only an airflow has its last moment</source>
+        <translation>냉각은 마지막 온도의 평균을 표시합니다. 마지막 순간은 공기 유동에만 있습니다</translation>
+    </message>
+    <message>
+        <source>a cooling study solves without a mesh</source>
+        <translation>냉각 해석은 메시 없이 계산합니다</translation>
     </message>
     <message>
         <source>a copy of %1 from before this trial version could not be made, so the design was not saved: %2</source>
@@ -73442,6 +76002,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>스케치의 곡선은 직선일 때만 축이 됩니다</translation>
     </message>
     <message>
+        <source>a curve runs along the extrusion&apos;s direction, where a taper has no side to lean its wall to; choose another direction or set the taper to 0</source>
+        <translation>곡선이 돌출 방향을 따라 놓여 있어 테이퍼로 벽을 기울일 쪽이 없습니다. 다른 방향을 선택하거나 테이퍼를 0으로 설정하세요</translation>
+    </message>
+    <message>
+        <source>a custom ring groove needs its width and its bottom diameter</source>
+        <translation>사용자 지정 멈춤링 홈에는 폭과 바닥 지름이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a custom ring groove takes no %1</source>
+        <translation>사용자 지정 멈춤링 홈에는 %1을(를) 지정할 수 없습니다</translation>
+    </message>
+    <message>
         <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
         <translation>윤곽 롤이 결합한 판재의 절단은 판재 두께를 직각으로 관통해야 합니다: 이 절단은 기울어졌거나 관통하지 않습니다</translation>
     </message>
@@ -73452,6 +76024,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a dimension of the sketch lost its value</source>
         <translation>스케치 치수의 값이 없어졌습니다</translation>
+    </message>
+    <message>
+        <source>a dimensional constraint of the drawing %1</source>
+        <translation>도면 %1의 치수 구속조건</translation>
+    </message>
+    <message>
+        <source>a dimensional constraint of the drawing %1 in %2</source>
+        <translation>%2에 있는 도면 %1의 치수 구속조건</translation>
     </message>
     <message>
         <source>a direct edit of a kind that is not decoded</source>
@@ -73466,12 +76046,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>고정 모서리 기준 구배는 해당 모서리를 중심으로 면을 회전하므로 파팅 라인을 이동할 수 없습니다</translation>
     </message>
     <message>
+        <source>a draft analysis&apos; refinement has a surface deviation and a normal deviation only</source>
+        <translation>구배 분석의 세분화에는 표면 편차와 법선 편차만 지정할 수 있습니다</translation>
+    </message>
+    <message>
         <source>a draft from a parting line cannot move the parting line; draft about a plane to move it</source>
         <translation>파팅 라인에서의 구배로는 파팅 라인을 이동할 수 없습니다. 이동하려면 평면을 기준으로 구배를 주세요</translation>
     </message>
     <message>
-        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, trim, extend, break, fillet, chamfer and delete</source>
-        <translation>도면 스케치에서는 “%1”을(를) 사용할 수 없습니다. 점, 선, 원, 호를 그리는 명령과 구속, 치수, 드래그, 이동, 자르기, 연장, 끊기, 필렛, 모따기, 삭제 스케치 명령을 사용할 수 있습니다</translation>
+        <source>a drafted line to project is given by a click or by what names it, not both</source>
+        <translation>투영할 제도 선은 클릭 또는 선을 가리키는 값 중 하나로만 지정합니다</translation>
     </message>
     <message>
         <source>a drawing sketch keeps points, lines, circles and arcs with their constraints and dimensions, and this would make something else</source>
@@ -73514,6 +76098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>그 면 중 하나에 이름이 없습니다</translation>
     </message>
     <message>
+        <source>a face of its section has no name of its own</source>
+        <translation>단면의 한 면에 고유한 이름이 없습니다</translation>
+    </message>
+    <message>
         <source>a face of the thread has no usable name</source>
         <translation>나사산의 면 중 하나에 사용할 수 있는 이름이 없습니다</translation>
     </message>
@@ -73534,12 +76122,80 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>면의 이름을 읽지 못했습니다</translation>
     </message>
     <message>
+        <source>a fan or a vent is smaller than the cells, so they do not see it: choose more detail</source>
+        <translation>팬이나 통풍구가 셀보다 작아 반영되지 않습니다. 상세도를 높이세요</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a face with an area</source>
+        <translation>팬이나 통풍구에는 면적이 있는 면이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a flat face</source>
+        <translation>팬이나 통풍구에는 평평한 면이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a name</source>
+        <translation>팬이나 통풍구에는 이름이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
+        <translation>팬 곡선에서 면을 통과하는 공기가 해석이 추적할 수 있는 것보다 빠릅니다</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve must begin with a pressure above 0</source>
+        <translation>팬 곡선은 0보다 큰 압력에서 시작해야 합니다</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve needs at least two points of a flow and a pressure</source>
+        <translation>팬 곡선에는 유량과 압력의 점이 두 개 이상 필요합니다</translation>
+    </message>
+    <message>
+        <source>a feature a threaded end takes its size from has no thread</source>
+        <translation>나사산 끝의 크기를 가져오는 피처에 나사산이 없습니다</translation>
+    </message>
+    <message>
+        <source>a feature after %1</source>
+        <translation>%1 뒤의 피처</translation>
+    </message>
+    <message>
         <source>a feature of the sheet parts was not made</source>
         <translation>판재 부품의 피처를 만들지 못했습니다</translation>
     </message>
     <message>
+        <source>a filament has more than one nozzle on the plate</source>
+        <translation>플레이트의 한 필라멘트에 노즐이 둘 이상 할당되어 있습니다</translation>
+    </message>
+    <message>
+        <source>a filament has no nozzle assigned while the others of its plate have: it is sent to nozzle 1; choose its nozzle in Plate Settings</source>
+        <translation>플레이트의 다른 필라멘트와 달리 노즐이 할당되지 않은 필라멘트가 있습니다. 이 필라멘트는 노즐 1로 보냅니다. 플레이트 설정에서 노즐을 선택하세요</translation>
+    </message>
+    <message>
+        <source>a filament is assigned to a nozzle the printer does not have: choose another nozzle in Plate Settings</source>
+        <translation>필라멘트가 프린터에 없는 노즐에 할당되어 있습니다. 플레이트 설정에서 다른 노즐을 선택하세요</translation>
+    </message>
+    <message>
         <source>a fill has three or four corners: %1</source>
         <translation>채우기에는 꼭짓점이 세 개 또는 네 개 있습니다: %1</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: %1 was not decoded</source>
+        <translation>기어의 이: %1을(를) 디코딩하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap is not one region</source>
+        <translation>기어의 이: 이 사이 홈의 스케치가 단일 영역이 아닙니다</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap: %1</source>
+        <translation>기어의 이: 이 사이 홈의 스케치: %1</translation>
+    </message>
+    <message>
+        <source>a groove weld has either its angle or its two bevel angles</source>
+        <translation>홈 용접에는 홈의 각도 또는 두 베벨각 중 한 가지만 지정합니다</translation>
+    </message>
+    <message>
+        <source>a groove weld needs both its bevel angles</source>
+        <translation>홈 용접에는 베벨각이 두 개 모두 필요합니다</translation>
     </message>
     <message>
         <source>a hatch of it: %1</source>
@@ -73550,8 +76206,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>해치 간격은 용지에서 %1~%2 mm입니다</translation>
     </message>
     <message>
+        <source>a heat names a body that is not in the study</source>
+        <translation>열이 해석에 없는 바디를 지정합니다</translation>
+    </message>
+    <message>
+        <source>a heated body is thinner than the cells, so they do not see it: choose more detail</source>
+        <translation>가열되는 바디가 셀보다 얇아 반영되지 않습니다. 상세도를 높이세요</translation>
+    </message>
+    <message>
+        <source>a held temperature must be above absolute zero</source>
+        <translation>유지 온도는 절대 영도보다 높아야 합니다</translation>
+    </message>
+    <message>
+        <source>a helix is at least as high as the board is wide (%1 mm)</source>
+        <translation>나선의 높이는 판재의 폭(%1 mm) 이상이어야 합니다</translation>
+    </message>
+    <message>
+        <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
+        <translation>허브의 키홈은 상대 키홈의 표준, 크기 및 각도를 사용합니다. %1은(는) 생략하세요</translation>
+    </message>
+    <message>
         <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
         <translation>절단 홈 굽힘은 구부리는 대신 관통 절단됩니다: 범프 절곡으로 대체할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a keyway takes no %1</source>
+        <translation>키홈에는 %1을(를) 지정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a leaning wall folds: its curve bends too tightly or is too short for the taper; make the angle or the distance smaller, or lean the wall the other way</source>
+        <translation>기울어진 벽이 접힙니다. 곡선이 너무 급하게 굽거나 테이퍼에 비해 너무 짧습니다. 각도 또는 거리를 줄이거나 벽을 반대쪽으로 기울이세요</translation>
     </message>
     <message>
         <source>a line it projected is no longer in the view: it stays where it was, and what holds to it holds to it there</source>
@@ -73560,6 +76244,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a line of one point: %1</source>
         <translation>점이 하나뿐인 선: %1</translation>
+    </message>
+    <message>
+        <source>a line projected from the 2D drafting is drawn as the drafting draws it: change its line type in the model space</source>
+        <translation>2D 제도에서 투영한 선은 2D 제도에 그려진 대로 표시됩니다: 모델 공간에서 선종류를 변경하세요</translation>
     </message>
     <message>
         <source>a line runs between two points</source>
@@ -73594,12 +76282,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>모델러 텍스트 길이가 음수임</translation>
     </message>
     <message>
+        <source>a nonlinear analysis with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>고무나 벌어지고 미끄러지는 접촉이 있는 비선형 해석에는 직접 솔버가 필요합니다. 자동 또는 직접을 선택하세요</translation>
+    </message>
+    <message>
+        <source>a nonlinear study with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>고무나 벌어지고 미끄러지는 접촉을 포함한 비선형 해석에는 직접 솔버가 필요합니다. 자동 또는 직접을 선택하세요</translation>
+    </message>
+    <message>
         <source>a normal arc starts at an end point of a curve, given as a point id (p&lt;n&gt;)</source>
         <translation>법선 호는 점 ID(p&lt;n&gt;)로 지정한 곡선의 끝점에서 시작합니다</translation>
     </message>
     <message>
         <source>a note on a sketch&apos;s curve keeps its place along the curve, not a point</source>
         <translation>스케치 곡선의 주석은 점이 아니라 곡선을 따른 위치를 유지합니다</translation>
+    </message>
+    <message>
+        <source>a nozzle assignment names no material</source>
+        <translation>노즐 할당에 재질이 지정되지 않았습니다</translation>
+    </message>
+    <message>
+        <source>a nozzle is a number from 1 to %1</source>
+        <translation>노즐은 1에서 %1 사이의 숫자입니다</translation>
+    </message>
+    <message>
+        <source>a nozzle&apos;s volume type is a number from 0 to %1</source>
+        <translation>노즐의 유량 유형은 0에서 %1 사이의 숫자입니다</translation>
     </message>
     <message>
         <source>a number out of range</source>
@@ -73610,12 +76318,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>읽을 수 없는 숫자</translation>
     </message>
     <message>
+        <source>a parameter needs a name</source>
+        <translation>매개변수에는 이름이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a part of it</source>
+        <translation>그 일부</translation>
+    </message>
+    <message>
+        <source>a part of the board is empty</source>
+        <translation>판재의 일부가 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>a phase is given for load %1, which is gone</source>
+        <translation>이미 없어진 하중 %1에 위상이 지정되어 있습니다</translation>
+    </message>
+    <message>
         <source>a piece of no length is here</source>
         <translation>여기에 길이가 0인 조각이 있습니다</translation>
     </message>
     <message>
         <source>a place along a sketch&apos;s curve is from 0 to 1</source>
         <translation>스케치 곡선을 따른 위치는 0에서 1 사이입니다</translation>
+    </message>
+    <message>
+        <source>a placed body is listed more than once</source>
+        <translation>배치된 바디가 두 번 이상 지정되었습니다</translation>
+    </message>
+    <message>
+        <source>a placed body needs the occurrence that places it; the component&apos;s own bodies go in bodies</source>
+        <translation>배치된 바디에는 이를 배치하는 인스턴스가 필요합니다. 구성요소 자체의 바디는 bodies에 지정하세요</translation>
     </message>
     <message>
         <source>a placement goes on picked geometry or on a mount frame named by `frame`: give one of them</source>
@@ -73652,6 +76384,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a profile&apos;s projection does not meet the sheet within the cut&apos;s extent: change Extent or Flip, or move the sketch</source>
         <translation>프로파일의 투영이 절단 범위 안에서 판재와 만나지 않습니다. 범위 또는 뒤집기를 변경하거나 스케치를 이동하세요</translation>
+    </message>
+    <message>
+        <source>a projected curve follows either an edge of the model or a drafted item</source>
+        <translation>투영한 곡선은 모델의 모서리 또는 제도 항목 중 하나를 따릅니다</translation>
     </message>
     <message>
         <source>a projected line follows its edge in the view: it cannot be moved by hand</source>
@@ -73702,6 +76438,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>레일이 자체 교차하거나 맞닿아 로프트가 해당 위치에서 자체 교차합니다. 그렇지 않도록 레일을 변경하세요</translation>
     </message>
     <message>
+        <source>a random vibration neither there nor not</source>
+        <translation>있지도 없지도 않은 랜덤 진동</translation>
+    </message>
+    <message>
         <source>a rectangle has a width and a height</source>
         <translation>사각형에는 너비와 높이가 있어야 합니다</translation>
     </message>
@@ -73714,6 +76454,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%2의 변경 후 영역 하나를 영역 %1개로 찾았습니다. MitCad는 모두를 사용해 만들었습니다; 피처의 바로 가기 메뉴에서 자동 수정을 실행하면 해당 항목을 피처에 기록하고 이 경고를 지웁니다</translation>
     </message>
     <message>
+        <source>a region of %1 mm2 it does not list holds a wall of this cut in the stored bodies, and a region it lists is not found in the sketch</source>
+        <translation>목록에 없는 %1 mm² 영역에 이 절단의 벽이 저장된 바디에 있으며, 목록에 있는 영역을 스케치에서 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list is emptied in the stored bodies at %2 of its %3 points with material before it, and a region it lists is not found in the sketch</source>
+        <translation>목록에 없는 %1 mm² 영역이 항목 이전에 재료가 있던 %3개 점 중 %2개에서 저장된 바디에서 비워졌으며, 목록에 있는 영역을 스케치에서 찾을 수 없습니다</translation>
+    </message>
+    <message>
         <source>a relation holds the plane of an arc or circle, so it does not turn with the rest</source>
         <translation>관계가 호 또는 원의 평면을 고정하므로 나머지와 함께 회전하지 않습니다</translation>
     </message>
@@ -73722,12 +76470,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>형상의 관계 또는 치수가 스케치 평면에서 측정되어 평면 밖으로 회전할 수 없습니다. 회전하기 전에 삭제하세요</translation>
     </message>
     <message>
+        <source>a retaining ring&apos;s groove has no length (a key&apos;s)</source>
+        <translation>멈춤링 홈에는 길이가 없습니다(길이는 키의 홈에만 있습니다)</translation>
+    </message>
+    <message>
+        <source>a retaining ring&apos;s groove takes no %1</source>
+        <translation>멈춤링 홈에는 %1을(를) 지정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a rough estimate from Shore A %1 (%2)</source>
+        <translation>쇼어 A %1에서 구한 대략적인 추정값(%2)</translation>
+    </message>
+    <message>
         <source>a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there</source>
         <translation>벽 두께가 라운드의 반경보다 작지 않아 라운드가 닫힙니다. 그곳에서 벽의 안쪽이 모서리로 만납니다</translation>
     </message>
     <message>
         <source>a rounding over %1 faces closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there</source>
         <translation>벽 두께가 반경보다 작지 않아 면 %1개에 걸친 라운드가 닫힙니다. 그곳에서 벽의 안쪽이 모서리로 만납니다</translation>
+    </message>
+    <message>
+        <source>a second leg goes with a fillet weld&apos;s size that measures its leg</source>
+        <translation>두 번째 각장은 각장으로 크기를 지정하는 필릿 용접에 사용합니다</translation>
     </message>
     <message>
         <source>a section is a closed region of a sketch</source>
@@ -73744,6 +76508,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a selection names one face, edge, open edge or vertex</source>
         <translation>선택 항목에는 면, 모서리, 열린 모서리 또는 꼭짓점을 하나 지정합니다</translation>
+    </message>
+    <message>
+        <source>a shaft groove has one mount frame, %1</source>
+        <translation>샤프트 홈에는 장착 좌표계 하나만 있습니다. 해당 좌표계는 %1입니다</translation>
     </message>
     <message>
         <source>a shape&apos;s first line is *number,bytes,name</source>
@@ -73778,6 +76546,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>선 하나는 다른 선으로 닫을 수 없습니다</translation>
     </message>
     <message>
+        <source>a size of them was not read</source>
+        <translation>이의 치수 하나를 읽지 못했습니다</translation>
+    </message>
+    <message>
         <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
         <translation>여러 줄 리드의 크기는 나사산 라이브러리로 복제할 수 없습니다</translation>
     </message>
@@ -73792,6 +76564,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a sketch curve or a feature&apos;s curve of a network meets a face with its continuity: pick the face it meets</source>
         <translation>네트워크의 스케치 곡선 또는 피처의 곡선이 연속성을 가지고 면과 만납니다. 만나는 면을 선택하세요</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1</source>
+        <translation>도면 %1의 스케치 치수</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1 in %2</source>
+        <translation>%2에 있는 도면 %1의 스케치 치수</translation>
     </message>
     <message>
         <source>a sketch of the roll lies on a curved face: a contour roll&apos;s profile and path lie in sketch planes</source>
@@ -73822,8 +76602,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>솔리드 %1은(는) 스케치 프로파일을 사용합니다. 곡선 피처의 곡선은 표면으로만 만들 수 있으니, 표면으로 만들거나 스케치에서 프로파일을 그리세요</translation>
     </message>
     <message>
+        <source>a solid fillet weld with penetration cuts into the part it welds, so that part must be one of the weld&apos;s own component</source>
+        <translation>용입 깊이가 있는 솔리드 필릿 용접은 용접하는 부품을 깎아 내므로 해당 부품이 용접과 같은 구성요소에 속해야 합니다</translation>
+    </message>
+    <message>
+        <source>a spectrum has at most %1 points</source>
+        <translation>스펙트럼의 점은 최대 %1개입니다</translation>
+    </message>
+    <message>
         <source>a spline edge&apos;s degree outside 1 to 25</source>
         <translation>1~25 범위를 벗어난 스플라인 모서리의 차수</translation>
+    </message>
+    <message>
+        <source>a spline handle</source>
+        <translation>스플라인 핸들</translation>
     </message>
     <message>
         <source>a spline made by Convert to Curve no longer follows its original pieces: %1</source>
@@ -73852,6 +76644,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a stream is compressed as %1</source>
         <translation>스트림이 %1 방식으로 압축됨</translation>
+    </message>
+    <message>
+        <source>a study takes at most %1 fans and vents together</source>
+        <translation>한 해석에 사용할 수 있는 팬과 통풍구는 모두 합해 %1개까지입니다</translation>
+    </message>
+    <message>
+        <source>a surface&apos;s emissivity must be from 0 to 1</source>
+        <translation>표면의 방사율은 0에서 1 사이여야 합니다</translation>
     </message>
     <message>
         <source>a symbol is made of a sketch&apos;s items or of a drawing&apos;s handles</source>
@@ -73922,6 +76722,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>행 %1개, 열 %2개의 표</translation>
     </message>
     <message>
+        <source>a table pattern&apos;s mount frames are row1, row2 and so on, one for each row of its table</source>
+        <translation>표 패턴의 장착 좌표계는 row1, row2 등이며 표의 행마다 하나씩 있습니다</translation>
+    </message>
+    <message>
         <source>a table row of %1 cells in %2 columns</source>
         <translation>열이 %2개인데 셀이 %1개인 표 행</translation>
     </message>
@@ -73954,6 +76758,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>접선 호는 선, 호, 원 또는 타원의 중간에서 시작할 수 있습니다. 다른 곡선에서는 곡선의 한쪽 끝에서 시작합니다</translation>
     </message>
     <message>
+        <source>a tangent point of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>뷰에 그린 원 또는 호의 접점은 선형 치수나 좌표 치수가 측정을 시작하는 점입니다</translation>
+    </message>
+    <message>
         <source>a taper thread cannot be duplicated into a thread library</source>
         <translation>테이퍼 나사산은 나사산 라이브러리로 복제할 수 없습니다</translation>
     </message>
@@ -73982,6 +76790,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>템플릿의 표 형식: %1</translation>
     </message>
     <message>
+        <source>a tensile test&apos;s curve, within %1 %</source>
+        <translation>인장 시험 곡선, 오차 %1 % 이내</translation>
+    </message>
+    <message>
         <source>a text along a path whose path is not decoded</source>
         <translation>경로를 따르는 텍스트이며 그 경로가 해독되지 않았습니다</translation>
     </message>
@@ -74008,6 +76820,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a text&apos;s font is not one MitCad reads</source>
         <translation>MitCad가 읽지 못하는 텍스트 글꼴</translation>
+    </message>
+    <message>
+        <source>a thread has at least one start</source>
+        <translation>나사산의 줄 수는 1 이상입니다</translation>
     </message>
     <message>
         <source>a thread is picked more than once</source>
@@ -74040,6 +76856,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a thread size of a library needs a designation</source>
         <translation>라이브러리의 나사산 크기에는 지정 명칭이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread size of its own gives its major diameter and its pitch</source>
+        <translation>사용자 지정 나사산 크기에는 바깥지름과 피치를 지정합니다</translation>
     </message>
     <message>
         <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
@@ -74080,6 +76900,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a thread&apos;s lines are picked by its threaded face alone</source>
         <translation>나사산의 선은 나사산 면만으로 선택됩니다</translation>
+    </message>
+    <message>
+        <source>a threaded end takes its size from its thread features or gives it, not both</source>
+        <translation>나사산 끝의 크기는 나사산 피처에서 가져오거나 직접 지정하며, 둘 다 할 수는 없습니다</translation>
     </message>
     <message>
         <source>a threaded face was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
@@ -74126,6 +76950,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>유형이 %1인 값</translation>
     </message>
     <message>
+        <source>a user field size that does not read</source>
+        <translation>읽을 수 없는 사용자 필드 크기</translation>
+    </message>
+    <message>
         <source>a value is a text or a number</source>
         <translation>값은 텍스트 또는 숫자임</translation>
     </message>
@@ -74134,12 +76962,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>텍스트의 값이 유한한 수가 아닙니다</translation>
     </message>
     <message>
+        <source>a vent&apos;s open share must be above 0 and at most 100 %</source>
+        <translation>통풍구의 개구율은 0보다 크고 100 % 이하여야 합니다</translation>
+    </message>
+    <message>
         <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
         <translation>%1의 변경 후 정점을 다시 찾았습니다. MitCad는 대신 찾은 정점을 사용했습니다; 피처의 바로 가기 메뉴에서 자동 수정을 실행하면 해당 정점을(를) 피처에 기록하고 이 경고를 지웁니다</translation>
     </message>
     <message>
         <source>a vertex found as %1 vertices after a change in %2. MitCad used all of them; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>%2의 변경 후 정점 하나를 정점 %1개로 찾았습니다. MitCad는 모두 사용했습니다; 피처의 바로 가기 메뉴에서 자동 수정을 실행하면 해당 항목을 피처에 기록하고 이 경고를 지웁니다</translation>
+    </message>
+    <message>
+        <source>a vibration of an unknown kind</source>
+        <translation>알 수 없는 종류의 진동</translation>
+    </message>
+    <message>
+        <source>a vibration of another mesh</source>
+        <translation>다른 메시의 진동</translation>
+    </message>
+    <message>
+        <source>a vibration study has a frequency and a phase to show, not a time</source>
+        <translation>진동 해석에는 시간이 아니라 표시할 진동수와 위상이 있습니다</translation>
     </message>
     <message>
         <source>a view by its middle needs center and height</source>
@@ -74156,6 +77000,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a view of a Flat Pattern or of the model space hides no bodies of its own</source>
         <translation>전개 형상 또는 모델 공간의 뷰에는 따로 숨기는 바디가 없습니다</translation>
+    </message>
+    <message>
+        <source>a view of the 2D drafting shows no edges of the model: project a drafted line, arc or circle by a click on it</source>
+        <translation>2D 제도 뷰에는 모델의 모서리가 표시되지 않습니다: 제도한 선, 호 또는 원을 클릭하여 투영하세요</translation>
     </message>
     <message>
         <source>a view with Inherit Break on takes its breaks across this direction from its parent, not breaks of its own</source>
@@ -74194,8 +77042,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>주소 공간 제한</translation>
     </message>
     <message>
+        <source>airfoil %1 was made while the block was open</source>
+        <translation>블록이 열려 있는 동안 익형 %1이(가) 만들어졌습니다</translation>
+    </message>
+    <message>
         <source>all its copies left out as not fitting</source>
         <translation>들어맞지 않아 모든 복사본을 제외했습니다</translation>
+    </message>
+    <message>
+        <source>along a fan&apos;s curve the flow must rise and the pressure must not: give the points in the order of their flow</source>
+        <translation>팬 곡선을 따라 유량은 증가하고 압력은 증가하지 않아야 합니다. 점을 유량 순서로 지정하세요</translation>
     </message>
     <message>
         <source>along: %1 is measured without the points of a distance; only Δx, Δy and Δz follow the axis distance or the maximum distance</source>
@@ -74208,6 +77064,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an %1: not translated yet</source>
         <translation>%1: 아직 번역되지 않음</translation>
+    </message>
+    <message>
+        <source>an Equation Curve of %1</source>
+        <translation>%1의 수식 곡선</translation>
+    </message>
+    <message>
+        <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>익형은 블록에 넣을 수 없습니다. 삭제하거나 먼저 일반 형상으로 바꾸세요(연결 없는 스케치 형상으로 변환)</translation>
     </message>
     <message>
         <source>an alignment keeps a control polygon segment along the sketch&apos;s normal</source>
@@ -74354,6 +77218,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>축이 없는 타원 모서리</translation>
     </message>
     <message>
+        <source>an emissivity must be from 0 to 1</source>
+        <translation>방사율은 0에서 1 사이여야 합니다</translation>
+    </message>
+    <message>
+        <source>an emissivity names a body that is not in the study</source>
+        <translation>방사율이 해석에 없는 바디를 지정합니다</translation>
+    </message>
+    <message>
         <source>an end of the web&apos;s curves has no bodies to be continued to; it stays where it is drawn</source>
         <translation>웨브 곡선의 끝점에서 연장하여 만날 바디가 없습니다. 끝점은 그린 위치에 그대로 있습니다</translation>
     </message>
@@ -74482,6 +77354,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>네트워크의 안쪽 곡선에는 연속성이 없습니다. 표면이 양쪽에서 곡선을 그대로 지나가며, 각 방향의 첫 번째와 마지막 곡선만 면과 만납니다</translation>
     </message>
     <message>
+        <source>an inside thread has no shoulder: give its rim</source>
+        <translation>암나사에는 어깨가 없습니다. 테두리를 지정하세요</translation>
+    </message>
+    <message>
         <source>an instance places no part</source>
         <translation>인스턴스가 부품을 배치하지 않습니다</translation>
     </message>
@@ -74540,6 +77416,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an outline ends here without meeting another curve</source>
         <translation>여기서 윤곽이 다른 곡선과 만나지 않고 끝납니다</translation>
+    </message>
+    <message>
+        <source>an outside thread has no rim: give its shoulder</source>
+        <translation>수나사에는 테두리가 없습니다. 어깨를 지정하세요</translation>
+    </message>
+    <message>
+        <source>an unknown part after the printed part&apos;s</source>
+        <translation>출력 부품 부분 뒤의 알 수 없는 부분</translation>
     </message>
     <message>
         <source>an update names a drawing&apos;s reference or a sketch&apos;s block instance</source>
@@ -74638,6 +77522,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>블록 정의</translation>
     </message>
     <message>
+        <source>block instances became plain geometry: a 3D sketch does not hold a block together</source>
+        <translation>블록 인스턴스가 일반 형상이 되었습니다. 3D 스케치는 블록을 하나로 묶어 두지 않습니다</translation>
+    </message>
+    <message>
         <source>block reference</source>
         <translation>블록 참조</translation>
     </message>
@@ -74714,6 +77602,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>바디 %1은(는) 솔리드가 아닙니다. 대칭 검사는 솔리드 바디에만 적용됩니다.</translation>
     </message>
     <message>
+        <source>body %1 is of rubber and cannot be plastic too</source>
+        <translation>바디 %1은(는) 고무이므로 소성일 수 없습니다</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>바디 %1은(는) 고무이므로 소성일 수 없습니다. 소성 바디에서 제외하세요</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements</source>
+        <translation>바디 %1은(는) 고무이므로 큰 변위가 필요합니다</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements: turn them on</source>
+        <translation>바디 %1은(는) 고무이므로 큰 변위가 필요합니다. 큰 변위를 켜세요</translation>
+    </message>
+    <message>
+        <source>body %1: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>바디 %1: 응력–변형률 곡선의 변형률이 백분율로 보입니다. 첫 값이 해당 응력으로 얻는 값을 크게 넘습니다. 소수로 입력하세요(0.2 %는 0.002)</translation>
+    </message>
+    <message>
         <source>body of another part</source>
         <translation>다른 부품의 바디</translation>
     </message>
@@ -74724,6 +77632,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>body stream</source>
         <translation>바디 스트림</translation>
+    </message>
+    <message>
+        <source>bolted or riveted metal</source>
+        <translation>볼트나 리벳으로 체결한 금속</translation>
     </message>
     <message>
         <source>both its sides are on one component</source>
@@ -74818,8 +77730,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>게시물용 폴더를 만들 수 없습니다</translation>
     </message>
     <message>
+        <source>cannot read a design of the publication</source>
+        <translation>게시물의 설계를 읽을 수 없습니다</translation>
+    </message>
+    <message>
         <source>cannot read a file for the Zip: %1</source>
         <translation>ZIP에 넣을 파일을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>cannot write a 2D drafting file</source>
+        <translation>2D 제도 파일을 쓸 수 없습니다</translation>
+    </message>
+    <message>
+        <source>cannot write a file of the design</source>
+        <translation>설계의 파일을 쓸 수 없습니다</translation>
     </message>
     <message>
         <source>cannot write a file of the publication</source>
@@ -74828,6 +77752,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>cannot write the Zip file: %1</source>
         <translation>ZIP 파일을 쓸 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>cannot write the design&apos;s stored data</source>
+        <translation>설계의 저장된 데이터를 쓸 수 없습니다</translation>
     </message>
     <message>
         <source>cannot write the project&apos;s instructions</source>
@@ -74914,8 +77842,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>복합 파일</translation>
     </message>
     <message>
+        <source>cones at a cylinder&apos;s ends</source>
+        <translation>원통 양 끝의 원뿔</translation>
+    </message>
+    <message>
         <source>confirm that you believe in good faith that the report is accurate and complete</source>
         <translation>보고서가 정확하고 완전하다고 선의로 믿는다는 것을 확인하세요</translation>
+    </message>
+    <message>
+        <source>conics whose Rho followed a parameter became splines of the shape they have now</source>
+        <translation>Rho가 매개변수를 따르던 원뿔곡선이 현재 형상의 스플라인이 되었습니다</translation>
     </message>
     <message>
         <source>connector %1 finds no material in front of the plane, so it is left out: move its point within the cut face</source>
@@ -74952,6 +77888,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>contact %1 opens and slides: a modal or buckling analysis takes bonded contacts only</source>
         <translation>접촉 %1이(가) 벌어지고 미끄러집니다. 모달 해석이나 좌굴 해석에는 접합 접촉만 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>contact %1: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it</source>
+        <translation>접촉 %1: 비선형 해석에서 벌어지고 미끄러지는 접촉에는 큰 변위가 필요합니다. 큰 변위를 켜거나, 접합으로 바꾸거나, 억제하세요</translation>
+    </message>
+    <message>
+        <source>contact %1: a face is on both sides; for a body that touches itself give both sides the same faces</source>
+        <translation>접촉 %1: 한 면이 양쪽에 모두 있습니다. 자기 자신과 닿는 바디라면 양쪽에 같은 면을 지정하세요</translation>
+    </message>
+    <message>
+        <source>contact %1: its sides are farther apart than its tolerance, so nothing is bonded</source>
+        <translation>접촉 %1: 양쪽이 공차보다 멀리 떨어져 있어 아무것도 접합되지 않습니다</translation>
+    </message>
+    <message>
+        <source>contacts that open and slide need large displacements in a nonlinear analysis</source>
+        <translation>비선형 해석에서 벌어지고 미끄러지는 접촉에는 큰 변위가 필요합니다</translation>
     </message>
     <message>
         <source>contour %1 has %2 counters, the file&apos;s outline %3 has %4 (%5)</source>
@@ -75108,6 +78060,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>curves on several faces</source>
         <translation>여러 면에 걸친 곡선</translation>
+    </message>
+    <message>
+        <source>curves that rise or fall along the extrusion&apos;s direction meet at a corner, where their leaning walls end at different points; round the corner, or extrude each curve by itself</source>
+        <translation>돌출 방향을 따라 오르내리는 곡선이 코너에서 만나며, 그곳에서 기울어진 벽이 서로 다른 점에서 끝납니다. 코너를 둥글게 하거나 각 곡선을 따로 돌출하세요</translation>
     </message>
     <message>
         <source>cut short by the file&apos;s end left out</source>
@@ -75382,6 +78338,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>도면 번호</translation>
     </message>
     <message>
+        <source>each bevel angle of the groove must be from 0 to 85 degrees, got %1</source>
+        <translation>홈의 각 베벨각은 0~85도여야 합니다. 입력값은 %1입니다</translation>
+    </message>
+    <message>
         <source>each body&apos;s box holds its own geometry</source>
         <translation>각 바디의 상자가 자체 형상을 포함함</translation>
     </message>
@@ -75392,6 +78352,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>each row of a table has one cell per column</source>
         <translation>표의 각 행에는 열마다 셀이 하나씩 있습니다</translation>
+    </message>
+    <message>
+        <source>each stretch of the curve must be above 0 and each stress a number</source>
+        <translation>곡선의 신장비는 모두 0보다 커야 하고 응력은 모두 숫자여야 합니다</translation>
     </message>
     <message>
         <source>edge %1 does not bound face %2</source>
@@ -75408,6 +78372,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>edges are</source>
         <translation>모서리</translation>
+    </message>
+    <message>
+        <source>edges left unrounded apply to a pattern of features only</source>
+        <translation>둥글게 하지 않을 모서리는 피처 패턴에만 지정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>edges left unrounded need the Adjust or Identical compute option</source>
+        <translation>둥글게 하지 않을 모서리를 지정하려면 계산 옵션이 조정 또는 동일이어야 합니다</translation>
+    </message>
+    <message>
+        <source>edit_print_plate needs the plate: only nozzles alone are set without one, for a design that has no print plates</source>
+        <translation>edit_print_plate에는 plate가 필요합니다. plate 없이는 인쇄 플레이트가 없는 설계의 nozzles만 단독으로 설정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>element 0 is the original: its fillet names its edges</source>
+        <translation>요소 0은 원본입니다. 원본의 모서리는 원본의 필렛에서 지정합니다</translation>
+    </message>
+    <message>
+        <source>elements heavier up to a time step of %1 s</source>
+        <translation>시간 단계 %1 s까지 요소를 무겁게 함</translation>
     </message>
     <message>
         <source>endpoint_conditions: %1 for %2: position or tangent</source>
@@ -75434,8 +78418,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>객체 맵의 항목</translation>
     </message>
     <message>
+        <source>equation curves became splines of the shape they have now, without their formulas</source>
+        <translation>수식 곡선이 수식 없이 현재 형상의 스플라인이 되었습니다</translation>
+    </message>
+    <message>
         <source>every copy of the faces lands where the faces are, so the body does not change</source>
         <translation>면의 모든 사본은 면이 있는 위치에 놓이므로 바디는 바뀌지 않습니다</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces</source>
+        <translation>%1의 모든 면에 고유한 이름이 있어야 하지만 면 두 개가 확인되었습니다</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces %2</source>
+        <translation>%1의 모든 면에 고유한 이름이 있어야 하지만 %2(이)라는 면 두 개가 확인되었습니다</translation>
     </message>
     <message>
         <source>every instance placed</source>
@@ -75444,6 +78440,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>경로의 모든 연결이 날카로운 코너입니다: 변환할 둘 이상의 조각 구간이 없습니다</translation>
+    </message>
+    <message>
+        <source>every load needs a phase</source>
+        <translation>모든 하중에 위상이 필요합니다</translation>
     </message>
     <message>
         <source>every pair&apos;s overlap computed, got %1 without one in the answer to %2</source>
@@ -75528,6 +78528,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>면 이름만 읽기</translation>
     </message>
     <message>
+        <source>faces along an axis</source>
+        <translation>축을 따라 놓인 면</translation>
+    </message>
+    <message>
         <source>faces at the edges of the sheet lean up to %1 degrees off square to it: the sheet is cut square to its faces there, along the edges of the picked face&apos;s side</source>
         <translation>판재 가장자리의 면이 직각에서 최대 %1도 기울어져 있습니다. 해당 위치에서는 선택한 면 쪽의 모서리를 따라 판재 면에 수직으로 자릅니다.</translation>
     </message>
@@ -75574,6 +78578,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>feature_appearances: there is no feature %1</source>
         <translation>feature_appearances: 피처 %1이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>features before %1 use where %2 is: %3. They would change without %4, so it stays in the timeline</source>
+        <translation>%1 앞의 피처가 %2의 위치를 사용합니다: %3. %4이(가) 없으면 이들이 바뀌므로 이 이동은 타임라인에 남습니다</translation>
     </message>
     <message>
         <source>features of the history could not be replayed: the stored bodies come in</source>
@@ -75646,6 +78654,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>form “%1”: the query answers in its own form, or with &quot;sketch&quot; in the sketch query&apos;s</source>
         <translation>형식 “%1”: 쿼리는 자체 형식으로 응답하며, &quot;sketch&quot;를 지정하면 스케치 쿼리의 형식으로 응답합니다</translation>
+    </message>
+    <message>
+        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own form takes values</source>
+        <translation>form: parameters와 config는 삽입한 구성요소(component)에서 시험합니다. 설계 자체의 양식에는 values를 지정합니다</translation>
+    </message>
+    <message>
+        <source>form: values are tried on the design&apos;s own form or a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
+        <translation>form: values는 설계 자체의 양식이나 라이브러리의 구성요소(library)에서 시험합니다. 삽입한 구성요소는 parameters로 시험합니다</translation>
     </message>
     <message>
         <source>format %1 is not known</source>
@@ -75728,6 +78744,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>찾은 항목을 재현했지만 일치하지 않는 부분은 저장된 바디로 바꿨습니다</translation>
     </message>
     <message>
+        <source>found from the size, the speed and the materials</source>
+        <translation>크기, 속도, 재질에서 결정됨</translation>
+    </message>
+    <message>
         <source>found no closed cavity below the cap to fill</source>
         <translation>덮개 아래에서 채울 수 있는 닫힌 공동을 찾지 못했습니다</translation>
     </message>
@@ -75802,6 +78822,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>from and to must be finite times in seconds</source>
         <translation>from과 to는 초 단위의 유한한 시간이어야 합니다</translation>
+    </message>
+    <message>
+        <source>from tells what one file was: give one path with it</source>
+        <translation>from은 파일 하나가 원래 무엇이었는지 나타냅니다: 경로를 하나만 함께 지정하세요</translation>
     </message>
     <message>
         <source>front flap</source>
@@ -75932,12 +78956,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>저장된 간섭 검사의 이름과 바디 중 하나를 지정하세요</translation>
     </message>
     <message>
+        <source>give a material or a rubber&apos;s values, one of the two</source>
+        <translation>재질과 고무 값 중 하나만 지정하세요</translation>
+    </message>
+    <message>
         <source>give a plot style table&apos;s path to load, one to remove, one to create, or a table to edit or save</source>
         <translation>불러올 플롯 스타일 테이블 경로, 제거할 경로, 만들 경로 또는 편집하거나 저장할 테이블을 지정하세요</translation>
     </message>
     <message>
         <source>give a second distance or an angle, not both</source>
         <translation>두 번째 거리와 각도 중 하나만 지정하세요</translation>
+    </message>
+    <message>
+        <source>give a setup of this design, or a copied one of another</source>
+        <translation>이 설계의 셋업 또는 다른 설계에서 복사한 셋업을 지정하세요</translation>
     </message>
     <message>
         <source>give a setup or operations, not both</source>
@@ -76012,6 +79044,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>steps, step, add_step, remove_step 및 move_step 중 하나를 지정하세요. 한 명령에서 단계 변경 하나만 할 수 있습니다</translation>
     </message>
     <message>
+        <source>give operations of this design, or copied ones of another</source>
+        <translation>이 설계의 작업 또는 다른 설계에서 복사한 작업을 지정하세요</translation>
+    </message>
+    <message>
         <source>give set: what of the step changes</source>
         <translation>set에 단계에서 바꿀 내용을 지정하세요</translation>
     </message>
@@ -76060,12 +79096,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>데칼 이미지의 `path` 또는 `data`를 지정하세요</translation>
     </message>
     <message>
+        <source>give the drafted line to project: a click on it</source>
+        <translation>투영할 제도 선을 클릭하여 지정하세요</translation>
+    </message>
+    <message>
         <source>give the edge to project: a click on it or its pick</source>
         <translation>투영할 모서리를 클릭하거나 선택하여 지정하세요</translation>
     </message>
     <message>
+        <source>give the face of a shaft or a bore, or a diameter</source>
+        <translation>샤프트나 보어의 면 또는 지름을 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the face or the diameter, not both</source>
+        <translation>면 또는 지름 중 하나만 지정하세요</translation>
+    </message>
+    <message>
         <source>give the hatching&apos;s angle, spacing or sectioned, or reset it</source>
         <translation>해칭의 angle, spacing 또는 sectioned를 지정하거나 해칭을 초기화하세요</translation>
+    </message>
+    <message>
+        <source>give the height or the speed of the impact, not both</source>
+        <translation>충돌의 높이나 속도 중 하나만 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the height the bodies fall from, or their speed</source>
+        <translation>바디가 떨어지는 높이나 속도를 지정하세요</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -76082,6 +79138,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>give the image&apos;s `scale` or its `width`, not both</source>
         <translation>이미지의 `scale` 또는 `width` 중 하나만 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness</source>
+        <translation>법칙의 상수, 신장비와 응력의 곡선 또는 쇼어 A 경도를 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness, only one of them</source>
+        <translation>법칙의 상수, 신장비와 응력의 곡선, 쇼어 A 경도 중 하나만 지정하세요</translation>
     </message>
     <message>
         <source>give the members whose joints are welded, or leave `members` out for all</source>
@@ -76148,6 +79212,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>뷰의 scale 또는 fit 중 하나만 지정하세요</translation>
     </message>
     <message>
+        <source>give the way down as a direction instead</source>
+        <translation>대신 아래쪽을 방향으로 지정하세요</translation>
+    </message>
+    <message>
+        <source>give the way down or what hits first, not both</source>
+        <translation>아래 방향이나 먼저 부딪히는 곳 중 하나만 지정하세요</translation>
+    </message>
+    <message>
         <source>give to: where the step goes</source>
         <translation>to에 단계의 이동 위치를 지정하세요</translation>
     </message>
@@ -76170,6 +79242,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>give what the cloud is aligned to: a `body` or a `target_cloud`, one of them</source>
         <translation>클라우드를 정렬할 대상으로 `body` 또는 `target_cloud` 중 하나를 지정하세요</translation>
+    </message>
+    <message>
+        <source>given constants</source>
+        <translation>지정한 상수</translation>
     </message>
     <message>
         <source>gives %1 a size of %2 bytes</source>
@@ -76516,6 +79592,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>나선 곡선: %1</translation>
     </message>
     <message>
+        <source>helix height</source>
+        <translation>나선 높이</translation>
+    </message>
+    <message>
         <source>helix_spl_circ of %1 turns: too long for its B-spline</source>
         <translation>%1회 회전하는 helix_spl_circ가 해당 B-스플라인에 비해 너무 깁니다</translation>
     </message>
@@ -76674,6 +79754,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>how a face&apos;s walls continue</source>
         <translation>면에서 벽이 이어지는 방식</translation>
+    </message>
+    <message>
+        <source>how the filaments are mapped to the extruders (the project gives several modes, and it has one)</source>
+        <translation>필라멘트를 압출기에 배정하는 방식(프로젝트에 여러 모드가 지정되어 있지만 하나만 가질 수 있습니다)</translation>
     </message>
     <message>
         <source>http basic: access denied</source>
@@ -76934,6 +80018,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>in the group %1</source>
         <translation>그룹 %1 안에</translation>
+    </message>
+    <message>
+        <source>in time, step by step</source>
+        <translation>시간에 따라 한 단계씩</translation>
     </message>
     <message>
         <source>in version %1</source>
@@ -77416,6 +80504,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1에서 사라짐</translation>
     </message>
     <message>
+        <source>is no object</source>
+        <translation>객체가 아닙니다</translation>
+    </message>
+    <message>
         <source>is no pair of counts</source>
         <translation>개수의 쌍이 아닙니다</translation>
     </message>
@@ -77466,6 +80558,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it adds material to the sheet: a lofted flange&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>판재에 재질을 추가합니다. 로프트 플랜지의 판재에는 두께를 관통하는 구멍과 절단만 적용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>it adds material to the sheet: a sheet with a swept flange takes holes and cuts through its thickness</source>
+        <translation>판재에 재질을 추가합니다. 스윕 플랜지가 있는 판재에는 두께를 관통하는 구멍과 절단만 적용할 수 있습니다</translation>
     </message>
     <message>
         <source>it adds material where it crosses a bend</source>
@@ -77686,6 +80782,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it has a query or a fragment</source>
         <translation>쿼리 또는 프래그먼트가 포함되어 있습니다</translation>
+    </message>
+    <message>
+        <source>it has a strain it breaks at and is set never to break</source>
+        <translation>파단되는 변형률이 있는데 파단되지 않도록 설정되어 있습니다</translation>
     </message>
     <message>
         <source>it has extra bytes after its zlib data</source>
@@ -77968,6 +81068,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>읽은 패밀리 인스턴스가 아닙니다</translation>
     </message>
     <message>
+        <source>it is not a cooling&apos;s results file</source>
+        <translation>냉각 결과 파일이 아닙니다</translation>
+    </message>
+    <message>
         <source>it is not a curve</source>
         <translation>곡선이 아닙니다</translation>
     </message>
@@ -78160,6 +81264,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mqtts:// 또는 mqtt://로 시작해야 합니다</translation>
     </message>
     <message>
+        <source>it must yield before it breaks or grows stronger with speed: give it a tangent modulus or a stress–strain curve</source>
+        <translation>파단되거나 속도에 따라 강해지기 전에 먼저 항복해야 합니다. 접선 계수나 응력–변형률 곡선을 지정하세요</translation>
+    </message>
+    <message>
         <source>it names no curve</source>
         <translation>곡선을 지정하지 않습니다</translation>
     </message>
@@ -78180,12 +81288,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>윤곽 롤이 결합한 판재의 평평한 면을 여러 조각으로 나눕니다: 판재는 한 조각으로 유지되어야 합니다</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet with the swept flange in pieces: the face stays one piece</source>
+        <translation>스윕 플랜지가 있는 판재의 평평한 면을 여러 조각으로 나눕니다. 면은 한 조각으로 남아야 합니다</translation>
+    </message>
+    <message>
         <source>it parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>윤곽 말기의 판재를 여러 조각으로 나눕니다. 이 판재는 하나의 조각으로 유지되어야 합니다</translation>
     </message>
     <message>
         <source>it parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>로프트 플랜지의 판재를 여러 조각으로 나눕니다. 이 판재는 하나의 조각으로 유지되어야 합니다</translation>
+    </message>
+    <message>
+        <source>it parts the swept flange in pieces: the flange stays one piece</source>
+        <translation>스윕 플랜지를 여러 조각으로 나눕니다. 플랜지는 한 조각으로 남아야 합니다</translation>
     </message>
     <message>
         <source>it patches loops of a sketch&apos;s 3D curves, which this import does not bring in</source>
@@ -78232,12 +81348,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>윤곽 롤이 결합한 판재의 평평한 면 전체를 제거합니다</translation>
     </message>
     <message>
+        <source>it removes all of a flat face of the sheet with the swept flange</source>
+        <translation>스윕 플랜지가 있는 판재의 평평한 면 하나를 전부 제거합니다</translation>
+    </message>
+    <message>
         <source>it removes all of the contour roll&apos;s sheet</source>
         <translation>윤곽 말기의 판재 전체를 제거합니다</translation>
     </message>
     <message>
         <source>it removes all of the lofted flange&apos;s sheet</source>
         <translation>로프트 플랜지의 판재 전체를 제거합니다</translation>
+    </message>
+    <message>
+        <source>it removes all of the swept flange</source>
+        <translation>스윕 플랜지를 전부 제거합니다</translation>
     </message>
     <message>
         <source>it rounded</source>
@@ -78282,6 +81406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it takes a line from the axis of a face, whose sense the component&apos;s axes set</source>
         <translation>구성요소의 축으로 방향을 정한 면의 축에서 직선을 가져옵니다</translation>
+    </message>
+    <message>
+        <source>it takes a tangent modulus or a stress–strain curve, not both</source>
+        <translation>접선 계수나 응력–변형률 곡선 중 하나만 사용합니다</translation>
     </message>
     <message>
         <source>it tapers along its axis</source>
@@ -78448,8 +81576,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1이(가) 교체한 구성요소에서 파생된 바디에 있습니다. 새 구성요소에서 파생한 같은 이름의 %2입니다</translation>
     </message>
     <message>
+        <source>its %1 is on another component of the replacement than the geometry it goes with; it stays, marked as broken, until it is given new geometry</source>
+        <translation>%1이(가) 함께 쓰는 형상과 다른 대체 항목의 구성요소에 있습니다. 새 형상을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
+    </message>
+    <message>
         <source>its %1 is the replacement&apos;s %2 at the same place</source>
         <translation>%1은(는) 같은 위치에 있는 대체 항목의 %2입니다</translation>
+    </message>
+    <message>
+        <source>its %1 is the replacement&apos;s %2 matched by order: check that it is the right one</source>
+        <translation>%1을(를) 대체 항목의 %2에 순서대로 맞췄습니다. 올바른지 확인하세요</translation>
     </message>
     <message>
         <source>its %1 is the replacement&apos;s %2 of the same name</source>
@@ -78488,6 +81624,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>개구부 %1개가 %2에 있습니다</translation>
     </message>
     <message>
+        <source>its %1 refers back to itself, directly or through other lines; it is drawn where it was placed</source>
+        <translation>%1이(가) 직접 또는 다른 선을 통해 자기 자신을 참조합니다. 배치했던 위치에 그려집니다</translation>
+    </message>
+    <message>
         <source>its %1 refers to a point of the model: an edge&apos;s end, a straight edge&apos;s middle or a circle&apos;s center</source>
         <translation>%1은(는) 모델의 점을 참조합니다. 모서리의 끝점, 직선 모서리의 중간점 또는 원의 중심입니다</translation>
     </message>
@@ -78522,6 +81662,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
         <translation>%1이(가) 교체된 구성요소 내부에 있었습니다. 새 형상을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
+    </message>
+    <message>
+        <source>its %1 would refer back to itself, directly or through other lines: refer it to a point of the model</source>
+        <translation>%1이(가) 직접 또는 다른 선을 통해 자기 자신을 참조하게 됩니다. 모델의 점을 참조하도록 지정하세요</translation>
     </message>
     <message>
         <source>its %1&apos;s attachment to %2 is not applied: %3</source>
@@ -78624,8 +81768,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>두께 %1 mm의 판재와 내측 반경 %2 mm에 적용할 수 있는 각도는 %3°부터 %4°까지입니다</translation>
     </message>
     <message>
+        <source>its area is a sketch&apos;s or an outline of its own, not both</source>
+        <translation>영역은 스케치의 영역 또는 자체 윤곽 중 하나만 지정할 수 있습니다</translation>
+    </message>
+    <message>
         <source>its area is left uncut</source>
         <translation>해당 영역을 가공하지 않고 남김</translation>
+    </message>
+    <message>
+        <source>its area names no sketch</source>
+        <translation>영역에 스케치가 지정되지 않았습니다</translation>
+    </message>
+    <message>
+        <source>its area names profiles without their sketch</source>
+        <translation>영역에 프로파일은 지정되었지만 그 스케치가 지정되지 않았습니다</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has a curve that cannot be drawn</source>
+        <translation>영역의 윤곽에 그릴 수 없는 곡선이 있습니다</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has no curves</source>
+        <translation>영역의 윤곽에 곡선이 없습니다</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane has no two axes</source>
+        <translation>영역의 평면에 두 축이 없습니다</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane is not finite</source>
+        <translation>영역의 평면이 유한하지 않습니다</translation>
     </message>
     <message>
         <source>its attachment offset&apos;s expression is left out: %1</source>
@@ -79020,6 +82192,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>구성요소를 구별할 수 없습니다(배치가 같음)</translation>
     </message>
     <message>
+        <source>its components follow the replacement&apos;s matching pattern</source>
+        <translation>구성요소가 대체 항목의 일치하는 패턴을 따릅니다</translation>
+    </message>
+    <message>
         <source>its compressed data is cut short</source>
         <translation>압축 데이터가 중간에 끊겼습니다</translation>
     </message>
@@ -79320,8 +82496,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>면을 가로지르는 방향은 구성요소의 축 또는 해당 축으로 방향을 정한 참조에서 가져옵니다</translation>
     </message>
     <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s at the same place</source>
+        <translation>방향이 같은 위치에 있는 대체 항목의 장착 좌표계 %1을(를) 따릅니다</translation>
+    </message>
+    <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s of the same name</source>
+        <translation>방향이 이름이 같은 대체 항목의 장착 좌표계 %1을(를) 따릅니다</translation>
+    </message>
+    <message>
         <source>its direction is along the replacement&apos;s %1 at the same place</source>
         <translation>방향이 같은 위치의 대체 항목 %1을(를) 따릅니다</translation>
+    </message>
+    <message>
+        <source>its direction is along the replacement&apos;s %1 matched by order: check that it is the right one</source>
+        <translation>방향이 순서대로 맞춘 대체 항목의 %1을(를) 따릅니다. 올바른지 확인하세요</translation>
     </message>
     <message>
         <source>its direction is along the replacement&apos;s %1 of the same name</source>
@@ -79334,6 +82522,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its direction is not normal to its sketch</source>
         <translation>방향이 해당 스케치에 수직이 아닙니다</translation>
+    </message>
+    <message>
+        <source>its direction is on another component of the replacement than its origin; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>방향이 원점과 다른 대체 항목의 구성요소에 있습니다. 방향이 없어졌으며 새 방향을 지정할 때까지 조인트가 실패합니다</translation>
     </message>
     <message>
         <source>its direction was not decoded</source>
@@ -79864,6 +83056,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>헤더</translation>
     </message>
     <message>
+        <source>its heat does not belong to its flow</source>
+        <translation>열 결과가 유동 결과와 맞지 않습니다</translation>
+    </message>
+    <message>
         <source>its height of %1 mm does not cover the %2 mm of the faces</source>
         <translation>높이 %1 mm로는 면의 %2 mm를 모두 덮을 수 없습니다</translation>
     </message>
@@ -80068,6 +83264,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>해당 여백을 제외했습니다. 파일은 %1 대신 완전한 셀이 있는 경우에만 여백을 유지합니다</translation>
     </message>
     <message>
+        <source>its mate in the assembly</source>
+        <translation>어셈블리 안의 맞물림 상대</translation>
+    </message>
+    <message>
         <source>its material direction is not normal to its sketch</source>
         <translation>재질의 방향이 스케치에 수직이 아닙니다</translation>
     </message>
@@ -80150,6 +83350,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its motion was not decoded</source>
         <translation>모션을 디코딩하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame at the same place</source>
+        <translation>장착 좌표계 %1은(는) 같은 위치에 있는 대체 항목의 장착 좌표계입니다</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame of the same name</source>
+        <translation>장착 좌표계 %1은(는) 이름이 같은 대체 항목의 장착 좌표계입니다</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
+        <translation>장착 좌표계 %1이(가) 교체된 구성요소 안의 구성요소에 있었습니다. 새 형상을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
     </message>
     <message>
         <source>its move of %1 is taken back by the joints that place it, as in the file</source>
@@ -80300,6 +83512,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>원점이 범위를 벗어납니다</translation>
     </message>
     <message>
+        <source>its origin on the plane</source>
+        <translation>평면 위의 원점</translation>
+    </message>
+    <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>다른 면의 나사산은 선택 지점에 가장 가까운 끝단에서 시작합니다</translation>
     </message>
@@ -80390,6 +83606,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its path is not the file of its ref</source>
         <translation>해당 경로가 참조의 파일과 일치하지 않습니다</translation>
+    </message>
+    <message>
+        <source>its path is on a sketch of a replaced component that the replacement does not have; give it another path</source>
+        <translation>경로가 대체된 구성요소의 스케치에 있지만 새 구성요소에는 그 스케치가 없습니다. 다른 경로를 지정하세요</translation>
     </message>
     <message>
         <source>its path joins curves of several sketches, where MitCad&apos;s sweep path is curves of one sketch</source>
@@ -80530,6 +83750,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its points are not whole x, y, z triples</source>
         <translation>점 데이터가 x, y, z 좌표 세 개씩 완전하게 묶여 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>its points refer to points of the model, not of a circle or an arc drawn in the view</source>
+        <translation>이 점은 모델의 점만 참조할 수 있으며, 뷰에 그린 원이나 호의 점은 참조할 수 없습니다</translation>
     </message>
     <message>
         <source>its points were not decoded</source>
@@ -81152,6 +84376,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>저장된 형상을 읽을 수 없습니다: %1</translation>
     </message>
     <message>
+        <source>its strengthening with speed needs a coefficient of 0 or more and a strain rate above 0</source>
+        <translation>속도에 따른 경화에는 0 이상의 계수와 0보다 큰 변형률 속도가 필요합니다</translation>
+    </message>
+    <message>
         <source>its successor %1 is not one of its candidates</source>
         <translation>후속 항목 %1이(가) 후보에 포함되지 않습니다</translation>
     </message>
@@ -81214,6 +84442,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its tangent line lies %1 mm from its edge: no single position (outside %2, inside %3, bend line %4)</source>
         <translation>접선이 모서리에서 %1 mm 떨어져 있습니다. 위치가 바깥쪽 %2, 안쪽 %3 및 절곡선 %4에서 일치하지 않습니다</translation>
+    </message>
+    <message>
+        <source>its tangent modulus must be 0 or more</source>
+        <translation>접선 계수는 0 이상이어야 합니다</translation>
     </message>
     <message>
         <source>its taper thread was not read: the bore is straight</source>
@@ -81568,6 +84800,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>x 값의 범위가 약 0~1이 아닌 %1~%2입니다</translation>
     </message>
     <message>
+        <source>its yield strength must be positive</source>
+        <translation>항복 강도는 양수여야 합니다</translation>
+    </message>
+    <message>
         <source>joined by no bend (its bend part lists no edge), its regions apart from the sheet: new sheet bodies</source>
         <translation>결합하는 절곡부가 없습니다(절곡 부품에 모서리가 나열되지 않음). 판재와 분리된 영역은 새 판재 바디가 됩니다</translation>
     </message>
@@ -81648,6 +84884,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>일부 필라멘트 슬롯의 재질에만 저장되어 있습니다. 프로젝트는 필라멘트마다 목록을 하나 가지므로 슬라이서 자체 프리셋이 모든 필라멘트의 값을 제공합니다</translation>
     </message>
     <message>
+        <source>kerf angle</source>
+        <translation>절단 홈 각도</translation>
+    </message>
+    <message>
         <source>kerf width</source>
         <translation>절단 폭</translation>
     </message>
@@ -81680,6 +84920,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>삼각형 %1개로 근사 전개했습니다. 모서리를 따라 측정한 길이는 원래 표면과 최대 %2 mm, 가로 방향은 최대 %3 mm 차이 납니다</translation>
     </message>
     <message>
+        <source>laid flat, the flange would run over itself between two turns of the edge path: make the flange lower or the turns farther apart</source>
+        <translation>펼치면 모서리 경로의 두 회전부 사이에서 플랜지가 서로 겹칩니다. 플랜지를 낮추거나 회전부 사이의 간격을 넓히세요</translation>
+    </message>
+    <message>
+        <source>laid flat, the flange would run over the face it is formed from: make the flange lower, or leave out the edges that face each other</source>
+        <translation>펼치면 플랜지가 자신이 시작된 면과 겹칩니다. 플랜지를 낮추거나 서로 마주 보는 모서리를 제외하세요</translation>
+    </message>
+    <message>
         <source>laid out from the file&apos;s outlines the text lies %1 mm from them</source>
         <translation>파일의 윤곽선으로 배치한 텍스트가 해당 윤곽선에서 %1 mm 떨어져 있습니다.</translation>
     </message>
@@ -81698,6 +84946,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>largest thickness</source>
         <translation>최대 두께</translation>
+    </message>
+    <message>
+        <source>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement or acceleration</source>
+        <translation>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement 또는 acceleration</translation>
     </message>
     <message>
         <source>laser-cut sheet (plywood, MDF, acrylic)</source>
@@ -81816,8 +85068,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>0.001 mm 미만</translation>
     </message>
     <message>
+        <source>less than a second</source>
+        <translation>1초 미만</translation>
+    </message>
+    <message>
         <source>less than one full turn of it is modeled</source>
         <translation>모델링된 부분이 한 바퀴 미만입니다</translation>
+    </message>
+    <message>
+        <source>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</source>
+        <translation>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</translation>
+    </message>
+    <message>
+        <source>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</source>
+        <translation>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</translation>
+    </message>
+    <message>
+        <source>let speeds = j * over;
+</source>
+        <translation>let speeds = j * over;
+</translation>
     </message>
     <message>
         <source>letters are more than 0 and at most %1 mm high</source>
@@ -82184,12 +85462,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>실시간 업데이트 모드는 “%1” 대신 project, off 또는 broker여야 합니다</translation>
     </message>
     <message>
+        <source>load %1 does not swing: a vibration takes forces, pressures and moments</source>
+        <translation>하중 %1은(는) 진동하지 않습니다. 진동 해석에는 힘, 압력, 모멘트를 사용합니다</translation>
+    </message>
+    <message>
+        <source>load %1 has two phases</source>
+        <translation>하중 %1에 위상이 두 개 있습니다</translation>
+    </message>
+    <message>
+        <source>load %1: gravity, rotation, a liquid and a propeller&apos;s load are steady and do not swing; delete it here and calculate it in a static study</source>
+        <translation>하중 %1: 중력, 회전, 액체, 프로펠러 하중은 일정하며 진동하지 않습니다. 여기서 삭제하고 정적 해석에서 계산하세요</translation>
+    </message>
+    <message>
         <source>load %1: its axis is a fixed line and does not follow the bodies when they move; edit it and pick the axis again</source>
         <translation>하중 %1: 축이 고정된 선이라 바디가 움직여도 따라가지 않습니다. 하중을 편집하고 축을 다시 선택하세요</translation>
     </message>
     <message>
         <source>load %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>하중 %1: 축이 해당 면의 축이 아닙니다. 하중을 편집하고 축을 다시 선택하세요</translation>
+    </message>
+    <message>
+        <source>load %1: its phase must be a number</source>
+        <translation>하중 %1: 위상은 숫자여야 합니다</translation>
     </message>
     <message>
         <source>load %1: the liquid presses by the first gravity load alone, at its full size; other gravity loads and the load cases&apos; factors for gravity do not change it</source>
@@ -82348,8 +85642,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>마커 위치 %1이(가) 타임라인의 끝(%2)을 벗어납니다</translation>
     </message>
     <message>
+        <source>marker_before_entry: no entry of %1 is at the marker</source>
+        <translation>marker_before_entry: 마커 위치에 %1의 항목이 없습니다</translation>
+    </message>
+    <message>
         <source>mass (the solids&apos; volume times the density)</source>
         <translation>질량(솔리드 부피에 밀도를 곱한 값)</translation>
+    </message>
+    <message>
+        <source>mass is added to the smallest elements; the results tell how much</source>
+        <translation>가장 작은 요소에 질량이 추가됩니다. 추가된 양은 결과에 표시됩니다</translation>
     </message>
     <message>
         <source>mass properties</source>
@@ -82724,6 +86026,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>없는 섹션</translation>
     </message>
     <message>
+        <source>mode %1 has two dampings</source>
+        <translation>모드 %1에 감쇠가 두 개 있습니다</translation>
+    </message>
+    <message>
         <source>model space</source>
         <translation>모델 공간</translation>
     </message>
@@ -83096,6 +86402,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이름과 값을 쌍으로 지정한 뒤 결과를 지정합니다</translation>
     </message>
     <message>
+        <source>names features: the manifest gives the size itself</source>
+        <translation>피처를 지정합니다. 크기는 매니페스트에서 직접 지정합니다</translation>
+    </message>
+    <message>
         <source>names no body, body at an occurrence, placed component or occurrence</source>
         <translation>바디, 인스턴스의 바디, 배치된 구성요소, 인스턴스 중 아무것도 지정하지 않았습니다</translation>
     </message>
@@ -83146,6 +86456,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>neutral radius</source>
         <translation>중립 반지름</translation>
+    </message>
+    <message>
+        <source>new designs start with a built-in material or one of My library, not %1</source>
+        <translation>새 설계는 기본 제공 재질 또는 내 라이브러리의 재질로 시작하며 %1은(는) 사용할 수 없습니다</translation>
     </message>
     <message>
         <source>new faces</source>
@@ -83210,6 +86524,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no BMP file</source>
         <translation>BMP 파일이 아님</translation>
+    </message>
+    <message>
+        <source>no Bend Board feature is being previewed</source>
+        <translation>미리 보는 판재 굽힘 피처가 없습니다</translation>
     </message>
     <message>
         <source>no Document.xml: not a FreeCAD document</source>
@@ -83848,6 +87166,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>document.json 멤버 없음</translation>
     </message>
     <message>
+        <source>no drafted line, arc or circle is there: a text, a hatch, a dimension, an ellipse or a spline is not projected</source>
+        <translation>그곳에 제도한 선, 호 또는 원이 없습니다: 문자, 해치, 치수, 타원 또는 스플라인은 투영하지 않습니다</translation>
+    </message>
+    <message>
         <source>no drafting command has the id “%1”</source>
         <translation>ID가 “%1”인 제도 명령이 없습니다</translation>
     </message>
@@ -84034,6 +87356,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no face of the history state has the name %1 of feature %2</source>
         <translation>이력 상태에서 기능 %2의 면 이름 %1과(와) 일치하는 면이 없습니다</translation>
+    </message>
+    <message>
+        <source>no face of the part faces the edge across a seam</source>
+        <translation>이음선 건너편에서 모서리와 마주 보는 부품의 면이 없습니다</translation>
     </message>
     <message>
         <source>no face of the stored design carries its GUID</source>
@@ -84288,6 +87614,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>높이 또는 회전수 없음</translation>
     </message>
     <message>
+        <source>no helix of this radius and turns is %1 mm high</source>
+        <translation>이 반지름과 감김 수로는 높이가 %1 mm인 나선을 만들 수 없습니다</translation>
+    </message>
+    <message>
+        <source>no helix of this radius has that gap: the board is too wide for it</source>
+        <translation>이 반지름으로는 간격이 그와 같은 나선을 만들 수 없습니다. 판재가 너무 넓습니다</translation>
+    </message>
+    <message>
+        <source>no helix on this board is %1 mm high</source>
+        <translation>이 판재로는 높이가 %1 mm인 나선을 만들 수 없습니다</translation>
+    </message>
+    <message>
         <source>no history</source>
         <translation>이력 없음</translation>
     </message>
@@ -84476,8 +87814,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>위치 곡선을 제어하는 요소 없음</translation>
     </message>
     <message>
+        <source>no longer following their Rho parameters: %1</source>
+        <translation>더 이상 Rho 매개변수를 따르지 않음: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their formulas: %1</source>
+        <translation>더 이상 수식을 따르지 않음: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their original pieces: %1</source>
+        <translation>더 이상 원래 조각을 따르지 않음: %1</translation>
+    </message>
+    <message>
         <source>no longer grounded</source>
         <translation>고정 해제됨</translation>
+    </message>
+    <message>
+        <source>no longer linked to the assembly: %1</source>
+        <translation>더 이상 조립품에 연결되지 않음: %1</translation>
     </message>
     <message>
         <source>no longer published on the form</source>
@@ -84788,6 +88142,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>배치 스케치의 어떤 점도 저장된 바디의 구멍 위에 있지 않습니다</translation>
     </message>
     <message>
+        <source>no point of the circle or arc drawn in the view refers to the model any more</source>
+        <translation>뷰에 그린 원 또는 호에 모델을 참조하는 점이 더 이상 없습니다</translation>
+    </message>
+    <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
         <translation>분석할 경계 안에 점군의 점이 없습니다</translation>
     </message>
@@ -84980,6 +88338,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%2 mm 구멍 %1에 맞는 나사 크기가 없습니다: 나사가 들어가지 않습니다</translation>
     </message>
     <message>
+        <source>no seam of the part fits this groove%1</source>
+        <translation>이 홈에 맞는 이음선이 부품에 없습니다%1</translation>
+    </message>
+    <message>
         <source>no second direction</source>
         <translation>두 번째 방향 없음</translation>
     </message>
@@ -85030,6 +88392,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no size</source>
         <translation>크기 없음</translation>
+    </message>
+    <message>
+        <source>no size of %1 fits the hole&apos;s thread %2</source>
+        <translation>구멍의 나사산 %2에 맞는 %1 크기가 없습니다</translation>
     </message>
     <message>
         <source>no size of %1 fits the hole, which is %2 mm in diameter</source>
@@ -85362,6 +88728,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no thread size of the libraries has that designation</source>
         <translation>이 지정 명칭의 나사산 크기가 라이브러리에 없습니다</translation>
+    </message>
+    <message>
+        <source>no thread standard has the size %1</source>
+        <translation>크기 %1이(가) 있는 나사산 표준이 없습니다</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -86260,6 +89630,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>유지되지 않음</translation>
     </message>
     <message>
+        <source>not kept as block instances: %1</source>
+        <translation>블록 인스턴스로 유지되지 않음: %1</translation>
+    </message>
+    <message>
+        <source>not known</source>
+        <translation>알 수 없음</translation>
+    </message>
+    <message>
         <source>not known: %1</source>
         <translation>알 수 없음: %1</translation>
     </message>
@@ -86416,6 +89794,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>시트의 그 위치에는 그려진 것이 없습니다. 시트에 그린 선, 원 또는 모서리 점을 클릭하세요</translation>
     </message>
     <message>
+        <source>nothing heats the bodies: give one its heat or a held temperature</source>
+        <translation>바디를 가열하는 것이 없습니다. 바디에 열 또는 유지 온도를 지정하세요</translation>
+    </message>
+    <message>
         <source>nothing is given to delete</source>
         <translation>삭제할 항목이 지정되지 않았습니다</translation>
     </message>
@@ -86458,6 +89840,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>nothing is selected: select bodies, faces or edges</source>
         <translation>선택한 항목이 없습니다. 바디, 면 또는 모서리를 선택하세요</translation>
+    </message>
+    <message>
+        <source>nothing moves at the start, so the time to solve must be given</source>
+        <translation>시작할 때 움직이는 것이 없으므로 해석할 시간을 지정해야 합니다</translation>
     </message>
     <message>
         <source>nothing named %1 exists before the sketch</source>
@@ -86512,6 +89898,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>지름을 정하는 항목이 없습니다</translation>
     </message>
     <message>
+        <source>nothing shakes the bodies: every force is on a supported place</source>
+        <translation>바디를 흔드는 것이 없습니다. 모든 힘이 지지된 위치에 있습니다</translation>
+    </message>
+    <message>
         <source>nothing to align: pick point pairs, start by the shape, or use the best fit</source>
         <translation>정렬할 항목이 없습니다. 점 쌍을 선택하거나 형상을 기준으로 시작하거나 최적 맞춤을 사용하세요</translation>
     </message>
@@ -86542,10 +89932,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>nothing to convert: a selected profile has neither projected curves nor edges of the sketch&apos;s face on its boundary</source>
         <translation>변환할 항목이 없습니다. 선택한 프로파일의 경계에 투영 곡선이나 스케치 면의 모서리가 없습니다</translation>
-    </message>
-    <message>
-        <source>nothing to convert: none of the selected entities is projected geometry or an offset&apos;s curve</source>
-        <translation>변환할 요소가 없습니다. 선택한 요소에 투영 형상이나 간격띄우기 곡선이 없습니다</translation>
     </message>
     <message>
         <source>nothing to convert: projected curves that stay use %1; convert them too</source>
@@ -86638,6 +90024,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>now a user parameter</source>
         <translation>사용자 매개변수로 전환됨</translation>
+    </message>
+    <message>
+        <source>nozzle assignments</source>
+        <translation>노즐 할당</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: a plate is listed more than once</source>
+        <translation>nozzle_assignments[%1]: 플레이트가 두 번 이상 지정되었습니다</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: there is no print plate %2</source>
+        <translation>nozzle_assignments[%1]: 인쇄 플레이트 %2이(가) 없습니다</translation>
     </message>
     <message>
         <source>number out of range</source>
@@ -86754,10 +90152,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>occurrence %1 no longer places component %2</source>
         <translation>인스턴스 %1은(는) 더 이상 구성요소 %2을(를) 배치하지 않습니다</translation>
-    </message>
-    <message>
-        <source>occurrence %1: %2 is used more than once</source>
-        <translation>인스턴스 %1: %2이(가) 두 번 이상 사용되었습니다</translation>
     </message>
     <message>
         <source>occurrence %1: %2 would contain itself</source>
@@ -87092,6 +90486,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>벽의 한쪽 끝은 선택한 면, 점 또는 평면에서, 다른 쪽 끝은 모서리 끝에서 오프셋되어 있습니다: 변환하지 못했습니다</translation>
     </message>
     <message>
+        <source>one face, edge or corner hits the floor first; pick only one</source>
+        <translation>바닥에 먼저 부딪히는 면, 모서리 또는 코너는 하나입니다. 하나만 선택하세요</translation>
+    </message>
+    <message>
         <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
         <translation>모든 모서리에 하나의 플랜지가 있으며, 각 벽은 만나는 곳에서 상대 벽의 절곡부에서 끝납니다. 코너 릴리프: %1</translation>
     </message>
@@ -87152,6 +90550,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>한 항목을 선택하면 그 반경 또는 지름을 유지합니다. 둥근 모서리나 면 하나를 선택하거나 두 항목을 선택하세요</translation>
     </message>
     <message>
+        <source>one piece of metal</source>
+        <translation>한 덩어리의 금속</translation>
+    </message>
+    <message>
         <source>one positive weight per control point</source>
         <translation>제어점마다 양수 가중치 하나</translation>
     </message>
@@ -87170,6 +90572,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>one-sided: its second angle not used</source>
         <translation>한쪽: 두 번째 각도를 사용하지 않음</translation>
+    </message>
+    <message>
+        <source>only %1 timeline entries are at position %2, not %3</source>
+        <translation>위치 %2에 있는 타임라인 항목은 %3개가 아니라 %1개뿐입니다</translation>
     </message>
     <message>
         <source>only 3MF and STL files take the bodies as one part</source>
@@ -87300,8 +90706,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>파팅 라인에서의 구배만 반대쪽 면에 구배를 줍니다</translation>
     </message>
     <message>
+        <source>only a drop study and a thermal study&apos;s temperatures and heat flux have times to show</source>
+        <translation>표시할 시점이 있는 것은 낙하 해석과 열 해석의 온도 및 열유속뿐입니다</translation>
+    </message>
+    <message>
         <source>only a feature control frame has a geometric tolerance</source>
         <translation>기하 공차 기입틀에만 기하 공차를 지정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a penetration</source>
+        <translation>용입 깊이는 필릿 용접에만 있습니다</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a second leg</source>
+        <translation>두 번째 각장은 필릿 용접에만 있습니다</translation>
     </message>
     <message>
         <source>only a fillet weld&apos;s size measures its throat or its leg</source>
@@ -87328,8 +90746,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>각도는 홈 용접에만 있습니다</translation>
     </message>
     <message>
+        <source>only a groove weld has bevel angles</source>
+        <translation>베벨각은 홈 용접에만 있습니다</translation>
+    </message>
+    <message>
         <source>only a helix is a helix curve</source>
         <translation>나선 곡선에는 나선만 지정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>only a hole callout writes the pitch circle and the angular spacing of its holes</source>
+        <translation>구멍 주석만 구멍의 피치원과 각도 간격을 표기합니다</translation>
     </message>
     <message>
         <source>only a horizontal or vertical dimension turns with its view</source>
@@ -87508,6 +90934,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>면 또는 모서리의 참조만 원본에 연결할 수 있습니다</translation>
     </message>
     <message>
+        <source>only a section or a detail view shows its zone in its label</source>
+        <translation>단면도나 상세도만 레이블에 구역을 표시합니다</translation>
+    </message>
+    <message>
         <source>only a section view has arrows on a cutting line</source>
         <translation>절단선에 화살표를 배치할 수 있는 뷰는 단면도뿐입니다.</translation>
     </message>
@@ -87574,6 +91004,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a taper pipe thread (NPT, ISO 7-1) is tapered: leave out `taper`</source>
         <translation>테이퍼 파이프 나사산(NPT, ISO 7-1)에만 테이퍼를 적용합니다. `taper`는 생략하세요</translation>
+    </message>
+    <message>
+        <source>only a vibration study has a frequency, a phase or a motion to show</source>
+        <translation>진동 해석에만 표시할 진동수, 위상, 움직임이 있습니다</translation>
     </message>
     <message>
         <source>only a wall on both sides has thickness2</source>
@@ -87664,6 +91098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>스케치를 만들 때 가져온 면 윤곽선의 곡선만 프로파일 경계로 선택할 수 있습니다</translation>
     </message>
     <message>
+        <source>only designs are saved in a MitCad Cloud project: another file stays on this computer</source>
+        <translation>MitCad Cloud 프로젝트에는 설계만 저장됩니다. 다른 파일은 이 컴퓨터에 남습니다</translation>
+    </message>
+    <message>
         <source>only edges, faces and vertices of the assembly&apos;s bodies can be linked to the assembly; project this geometry with Link to Assembly off</source>
         <translation>조립품에 연결할 수 있는 형상은 조립품 바디의 모서리, 면 및 꼭짓점입니다. 이 형상을 투영하려면 조립품에 연결을 끄세요</translation>
     </message>
@@ -87730,6 +91168,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only straight edges, circles and arcs are measured to where they cross</source>
         <translation>직선 모서리, 원, 호만 교차하는 지점까지 측정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>only straight teeth are read</source>
+        <translation>직선 이만 읽을 수 있습니다</translation>
     </message>
     <message>
         <source>only the body the tool divides</source>
@@ -88012,6 +91454,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>과다 구속: %1을(를) 모두 적용할 수 없습니다</translation>
     </message>
     <message>
+        <source>overlaps without thread rings</source>
+        <translation>나사산 링을 제외한 겹침</translation>
+    </message>
+    <message>
         <source>overlay %1 has no field %2 (it takes %3)</source>
         <translation>오버레이 %1에 필드 %2이(가) 없습니다(%3 사용)</translation>
     </message>
@@ -88176,6 +91622,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>p%1: 좌표가 유한하지 않습니다</translation>
     </message>
     <message>
+        <source>p&lt;number&gt;, c&lt;number&gt;:mid or a handle</source>
+        <translation>p&lt;number&gt;, c&lt;number&gt;:mid 또는 핸들</translation>
+    </message>
+    <message>
         <source>pack size</source>
         <translation>포장 단위</translation>
     </message>
@@ -88290,6 +91740,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>parameter %1 is %2, in the design %3</source>
         <translation>매개변수 %1은(는) 설계 %3에서 %2입니다</translation>
+    </message>
+    <message>
+        <source>parameter %1 is a linked design&apos;s: change it in that design, then update the link</source>
+        <translation>매개변수 %1은(는) 연결된 설계의 것입니다. 그 설계에서 변경한 다음 링크를 업데이트하세요</translation>
     </message>
     <message>
         <source>parameter %1 is in the table twice</source>
@@ -88664,16 +92118,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>패턴 배율 그룹 수</translation>
     </message>
     <message>
-        <source>pattern source ownership is inconsistent</source>
-        <translation>패턴 원본의 소유 정보가 일치하지 않습니다</translation>
-    </message>
-    <message>
         <source>pattern spacing</source>
         <translation>패턴 간격</translation>
-    </message>
-    <message>
-        <source>pattern target ownership is inconsistent</source>
-        <translation>패턴 대상의 소유 정보가 일치하지 않습니다</translation>
     </message>
     <message>
         <source>patterns among the features</source>
@@ -88830,6 +92276,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pick the parts whose welds get symbols, or leave `picks` out for all</source>
         <translation>용접 기호를 적용할 부품을 선택하세요. 전체에 적용하려면 `picks`를 생략하세요</translation>
+    </message>
+    <message>
+        <source>pick the place the ball hits</source>
+        <translation>공이 부딪히는 곳을 선택하세요</translation>
     </message>
     <message>
         <source>pick the sketch lines the members go along</source>
@@ -89316,6 +92766,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>print_textures는 3MF 및 STL 파일용입니다</translation>
     </message>
     <message>
+        <source>printed or molded plastic</source>
+        <translation>3D 출력 또는 사출 성형한 플라스틱</translation>
+    </message>
+    <message>
+        <source>printed rubber (%1) is calculated as solid: its infill, walls and layers are not in this study</source>
+        <translation>출력한 고무(%1)는 속이 찬 것으로 계산합니다. 채움, 벽, 레이어는 이 해석에 반영되지 않습니다</translation>
+    </message>
+    <message>
         <source>printer picas</source>
         <translation>인쇄용 파이카</translation>
     </message>
@@ -89444,10 +92902,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>방향을 따라 한쪽으로 투영하면 곡선이 면이나 바디와 만나지 않습니다. 반대쪽 또는 양쪽으로 투영하세요</translation>
     </message>
     <message>
-        <source>projected onto the faces or bodies, the curves fall in %1 separate pieces: it must be one curve; project one way only where the direction meets the faces twice, or pick only the faces the curve should lie on</source>
-        <translation>면 또는 바디에 투영하면 곡선이 %1개의 떨어진 조각으로 나뉩니다. 하나의 곡선이어야 합니다. 방향이 면과 두 번 만나는 곳에서는 한쪽으로만 투영하거나, 곡선이 놓여야 할 면만 선택하세요</translation>
-    </message>
-    <message>
         <source>projected onto the faces or bodies, the curves give a curve that branches: it must be one curve without forks; pick fewer curves or faces</source>
         <translation>면 또는 바디에 투영하면 곡선이 갈라집니다. 갈라짐 없는 하나의 곡선이어야 합니다. 곡선이나 면을 더 적게 선택하세요</translation>
     </message>
@@ -89458,6 +92912,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>projected where it is shown, without Projection Link: a later feature, such as a joint, moves the geometry relative to the sketch&apos;s component, so the projection does not follow later changes</source>
         <translation>투영 연결 없이 표시된 위치에 투영했습니다. 조인트와 같은 이후 피처가 형상을 스케치의 구성요소에 대해 이동시키므로 투영이 이후 변경을 따라가지 않습니다</translation>
+    </message>
+    <message>
+        <source>projected with the link off, their sources not kept: %1</source>
+        <translation>연결을 끈 채 투영되어 원본이 유지되지 않음: %1</translation>
     </message>
     <message>
         <source>projection must be perspective or orthographic</source>
@@ -89514,6 +92972,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>projection: an index, an entity of the projection (&quot;c4&quot;) or its source&apos;s name</source>
         <translation>투영: 인덱스, 투영 요소(&quot;c4&quot;) 또는 원본 이름을 사용합니다</translation>
+    </message>
+    <message>
+        <source>projections linked to the assembly stay where they are and no longer update from it</source>
+        <translation>조립품에 연결된 투영은 현재 위치에 남고 더 이상 조립품에서 업데이트되지 않습니다</translation>
+    </message>
+    <message>
+        <source>projections with Projection Link off no longer remember their sources</source>
+        <translation>투영 연결이 꺼진 투영은 더 이상 원본을 기억하지 않습니다</translation>
     </message>
     <message>
         <source>projections[%1]: no entities</source>
@@ -89974,10 +93440,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>모서리 루프를 제거하면 꼭짓점이 세 개 미만인 면이 남게 됩니다</translation>
     </message>
     <message>
-        <source>rename: %1 lost its parameter</source>
-        <translation>이름 변경: %1의 매개변수가 없어졌습니다</translation>
-    </message>
-    <message>
         <source>rename_body takes a name or a formula, not both</source>
         <translation>rename_body에는 이름 또는 수식 중 하나만 지정하세요.</translation>
     </message>
@@ -90126,10 +93588,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>보존된 메시지</translation>
     </message>
     <message>
-        <source>retarget: %1 lost its parameter</source>
-        <translation>대상 변경: %1의 매개변수가 없어졌습니다</translation>
-    </message>
-    <message>
         <source>retry on state %1 (%2): kept %3; replaced %4; %5</source>
         <translation>상태 %1 (%2)에서 다시 시도: %3 유지, %4 대체, %5</translation>
     </message>
@@ -90254,6 +93712,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>절개 모서리 %1: 면 %2이(가) 이 모서리에서 시작하지 않습니다</translation>
     </message>
     <message>
+        <source>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration or three_sigma_acceleration</source>
+        <translation>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration 또는 three_sigma_acceleration</translation>
+    </message>
+    <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
         <translation>롤백을 완료할 수 없습니다: %1. 복구 파일이 %2에 남아 있습니다</translation>
     </message>
@@ -90344,6 +93806,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rows %1 have the same %2 %3: lookups find the first</source>
         <translation>행 %1의 %2 %3이(가) 동일합니다. 조회할 때 첫 번째 행을 사용합니다</translation>
+    </message>
+    <message>
+        <source>rubber (%1) is calculated by its stiffness at a small stretch: the results hold only where it stretches by a few percent; a nonlinear study follows its law</source>
+        <translation>고무(%1)는 작은 신장에서의 강성으로 계산합니다. 몇 퍼센트만 늘어나는 곳에서만 결과가 유효합니다. 비선형 해석은 고무의 법칙을 따릅니다</translation>
+    </message>
+    <message>
+        <source>rubber_law: %1 is no law: neo_hookean, mooney_rivlin or yeoh</source>
+        <translation>rubber_law: %1은(는) 법칙이 아닙니다. neo_hookean, mooney_rivlin 또는 yeoh여야 합니다</translation>
     </message>
     <message>
         <source>rule %1 has no name</source>
@@ -90496,6 +93966,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>second guide rail: %1</source>
         <translation>두 번째 가이드 레일: %1</translation>
+    </message>
+    <message>
+        <source>second leg</source>
+        <translation>두 번째 각장</translation>
     </message>
     <message>
         <source>second moments</source>
@@ -90742,8 +94216,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>재질, 프린터 및 노즐 조합마다 프리셋을 하나씩 선택하세요</translation>
     </message>
     <message>
+        <source>select the curves of the flange profile</source>
+        <translation>플랜지 프로파일의 곡선을 선택하세요</translation>
+    </message>
+    <message>
         <source>select the edges of the profile</source>
         <translation>프로파일의 모서리를 선택하십시오</translation>
+    </message>
+    <message>
+        <source>select the edges the flange runs along</source>
+        <translation>플랜지가 따라갈 모서리를 선택하세요</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -90886,6 +94368,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>샤프트 각도</translation>
     </message>
     <message>
+        <source>shaft keyway</source>
+        <translation>샤프트 키홈</translation>
+    </message>
+    <message>
+        <source>shaft spline</source>
+        <translation>샤프트 스플라인</translation>
+    </message>
+    <message>
         <source>shape %1 is null</source>
         <translation>형상 %1이(가) null입니다</translation>
     </message>
@@ -90936,10 +94426,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>sheet Fold</source>
         <translation>판재 접기</translation>
-    </message>
-    <message>
-        <source>sheet Fold requires a straight sketch line</source>
-        <translation>판재 접기에는 직선 스케치 선이 필요합니다</translation>
     </message>
     <message>
         <source>sheet Refold</source>
@@ -91822,12 +95308,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>스플라인 끝의 접선 조건에는 클램프 매듭이 필요합니다</translation>
     </message>
     <message>
+        <source>spline handles</source>
+        <translation>스플라인 핸들</translation>
+    </message>
+    <message>
         <source>spline has neither a valid control polygon nor fit points</source>
         <translation>스플라인에 유효한 제어 다각형이나 맞춤점이 없습니다</translation>
     </message>
     <message>
         <source>spline weights do not match its control points</source>
         <translation>스플라인의 가중치가 제어점과 일치하지 않습니다</translation>
+    </message>
+    <message>
+        <source>splines made by Convert to Curve no longer follow their original curves</source>
+        <translation>&apos;곡선으로 변환&apos;으로 만든 스플라인은 더 이상 원래 곡선을 따르지 않습니다</translation>
     </message>
     <message>
         <source>split body</source>
@@ -92146,8 +95640,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>suppliers[%1]: url %2이(가) https:// 주소가 아닙니다</translation>
     </message>
     <message>
+        <source>support %1 gives; an impact takes supports that hold</source>
+        <translation>지지 %1은(는) 변형됩니다. 충돌에는 고정하는 지지만 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>support %1 moves the bodies; an impact takes supports that hold them where they are</source>
+        <translation>지지 %1은(는) 바디를 움직입니다. 충돌에는 바디를 제자리에 고정하는 지지만 사용할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>support %1: a body that is held does not fall; delete the support, or strike the bodies with a ball</source>
+        <translation>지지 %1: 고정된 바디는 떨어지지 않습니다. 지지를 삭제하거나 공으로 바디를 치세요</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that gives; hold the faces instead</source>
+        <translation>지지 %1: 낙하 해석에는 변형되는 지지를 사용할 수 없습니다. 대신 면을 고정하세요</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that moves the bodies; set its displacements to 0</source>
+        <translation>지지 %1: 낙하 해석에는 바디를 움직이는 지지를 사용할 수 없습니다. 변위를 0으로 설정하세요</translation>
+    </message>
+    <message>
         <source>support %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>지지 %1: 축이 해당 면의 축이 아닙니다. 지지를 편집하고 축을 다시 선택하세요</translation>
+    </message>
+    <message>
+        <source>support %1: its displacement is steady and is taken as zero</source>
+        <translation>지지부 %1: 변위가 일정하므로 0으로 처리합니다</translation>
     </message>
     <message>
         <source>suppress when: %1</source>
@@ -92994,6 +96512,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%2과(와) %3의 %1 이음: 부재가 모서리를 따라 맞닿지 않아 용접을 배치할 수 없습니다</translation>
     </message>
     <message>
+        <source>the %1 law takes the constants %2</source>
+        <translation>%1 법칙에는 상수 %2을(를) 사용합니다</translation>
+    </message>
+    <message>
         <source>the %1 library has a %2 %3</source>
         <translation>라이브러리 %1에 %2 %3이(가) 있습니다</translation>
     </message>
@@ -93012,6 +96534,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the %1 library has no %2 %3</source>
         <translation>라이브러리 %1에 %2 %3이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>the %1 library has no material %2</source>
+        <translation>라이브러리 %1에 재질 %2이(가) 없습니다</translation>
     </message>
     <message>
         <source>the %1 library has no profile</source>
@@ -93264,6 +96790,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the .ifczip archive: %1</source>
         <translation>.ifczip 아카이브: %1</translation>
+    </message>
+    <message>
+        <source>the 2D drafting %1 refers to is missing from the project&apos;s store or damaged</source>
+        <translation>%1이(가) 참조하는 2D 제도가 프로젝트 저장소에 없거나 손상되었습니다</translation>
+    </message>
+    <message>
+        <source>the 2D drafting a saved version of %1 refers to is missing from its history or damaged</source>
+        <translation>%1의 저장된 버전이 참조하는 2D 제도가 버전 기록에 없거나 손상되었습니다</translation>
+    </message>
+    <message>
+        <source>the 2D drafting the design refers to is missing or damaged</source>
+        <translation>설계가 참조하는 2D 제도가 없거나 손상되었습니다</translation>
     </message>
     <message>
         <source>the 3D curve %1 came in as several curves</source>
@@ -93902,6 +97440,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>경로의 원뿔곡선에서 Rho가 매개변수를 따릅니다. 먼저 일반 값을 지정하세요</translation>
     </message>
     <message>
+        <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
+        <translation>SVG 도면의 use 요소가 너무 많이 반복되어 읽을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the Shore A hardness must be from %1 to %2 for the estimate</source>
+        <translation>추정하려면 쇼어 A 경도가 %1~%2 범위여야 합니다</translation>
+    </message>
+    <message>
         <source>the SubD has no faces</source>
         <translation>SubD에 면이 없습니다</translation>
     </message>
@@ -94148,6 +97694,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the addendum rolling circle is too small to reach the tips: its diameter must be more than %1 mm, got %2</source>
         <translation>이끝 전동원이 너무 작아 이끝에 닿지 않습니다. 지름은 %1 mm보다 커야 합니다. 입력값: %2</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be above absolute zero</source>
+        <translation>공기 온도는 절대 영도보다 높아야 합니다</translation>
     </message>
     <message>
         <source>the align&apos;s motion was not decoded</source>
@@ -94590,6 +98140,42 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>백래시는 음수가 될 수 없습니다</translation>
     </message>
     <message>
+        <source>the ball</source>
+        <translation>공</translation>
+    </message>
+    <message>
+        <source>the ball does not move</source>
+        <translation>공이 움직이지 않습니다</translation>
+    </message>
+    <message>
+        <source>the ball flies past the bodies, or between the mesh&apos;s nodes: point it at a body, or make the elements smaller where it hits</source>
+        <translation>공이 바디를 지나치거나 메시의 절점 사이로 지나갑니다. 공을 바디로 향하게 하거나 부딪히는 곳의 요소를 더 작게 만드세요</translation>
+    </message>
+    <message>
+        <source>the ball has no direction to fly in</source>
+        <translation>공이 날아갈 방향이 없습니다</translation>
+    </message>
+    <message>
+        <source>the ball has no speed: give it one, or the height it falls from</source>
+        <translation>공에 속도가 없습니다. 속도나 떨어지는 높이를 지정하세요</translation>
+    </message>
+    <message>
+        <source>the ball hits one face, edge or corner; pick only one</source>
+        <translation>공은 면, 모서리 또는 코너 하나에 부딪힙니다. 하나만 선택하세요</translation>
+    </message>
+    <message>
+        <source>the ball needs a mass and a diameter above 0</source>
+        <translation>공에는 0보다 큰 질량과 지름이 필요합니다</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s diameter must be above 0</source>
+        <translation>공의 지름은 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s mass must be above 0</source>
+        <translation>공의 질량은 0보다 커야 합니다</translation>
+    </message>
+    <message>
         <source>the ball&apos;s radius</source>
         <translation>볼 반지름</translation>
     </message>
@@ -94746,6 +98332,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>두 항목 사이의 절곡부</translation>
     </message>
     <message>
+        <source>the bend board&apos;s amount must be from 0 to 100, got %1</source>
+        <translation>판재 굽힘의 양은 0에서 100 사이여야 하며 입력값은 %1입니다</translation>
+    </message>
+    <message>
         <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
         <translation>절곡이 두 평평한 벽 사이에 있지 않습니다(다른 절곡에 바로 이어짐): 범프 절곡으로 대체할 수 없습니다</translation>
     </message>
@@ -94886,6 +98476,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>절곡부 너비</translation>
     </message>
     <message>
+        <source>the bend_board query needs the feature&apos;s uid</source>
+        <translation>bend_board 쿼리에 피처의 uid가 필요합니다</translation>
+    </message>
+    <message>
         <source>the bending of faces</source>
         <translation>면 절곡</translation>
     </message>
@@ -94916,6 +98510,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the bends turn over different angles about their axis</source>
         <translation>절곡부마다 축을 중심으로 회전하는 각도가 다릅니다</translation>
+    </message>
+    <message>
+        <source>the bent board does not come out as one solid</source>
+        <translation>굽힌 판재가 하나의 솔리드로 만들어지지 않습니다</translation>
     </message>
     <message>
         <source>the best fit stopped after %1 iterations before it settled; the mesh may lie a little off</source>
@@ -95126,6 +98724,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>블록에 형상이 남지 않게 됩니다. 해당 인스턴스를 삭제하세요</translation>
     </message>
     <message>
+        <source>the board</source>
+        <translation>판재</translation>
+    </message>
+    <message>
+        <source>the board before it was flattened is not known</source>
+        <translation>펴기 전의 판재를 알 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the board before its bend is not known</source>
+        <translation>굽히기 전의 판재를 알 수 없습니다</translation>
+    </message>
+    <message>
         <source>the board can rise at most %1 mm</source>
         <translation>판재를 최대 %1 mm까지 올릴 수 있습니다</translation>
     </message>
@@ -95154,12 +98764,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>판재 길이가 이 폭과 높이에 필요한 길이보다 %1 mm 깁니다</translation>
     </message>
     <message>
+        <source>the board is %1 mm thick %2 mm from the end, more than before it was bent: Kerf Cuts needs a straight stretch of it</source>
+        <translation>끝에서 %2 mm 떨어진 위치의 판재 두께가 %1 mm로 굽히기 전보다 두껍습니다. 절단 홈에는 판재의 곧은 구간이 필요합니다</translation>
+    </message>
+    <message>
         <source>the board is %1 mm thick under the kerf %2 mm from the end, not %3 mm: Kerf Cuts needs a board of one thickness</source>
         <translation>끝에서 %2 mm 떨어진 절개 홈 아래에서 측정한 판재 두께는 %1 mm로, 기준 두께 %3 mm와 다릅니다. 절개 홈에는 두께가 일정한 판재가 필요합니다</translation>
     </message>
     <message>
+        <source>the board is cut through under a kerf of %1: flat, it would fall apart</source>
+        <translation>%1의 절단 홈 아래에서 판재가 완전히 절단되었습니다. 평평하게 펴면 분리됩니다</translation>
+    </message>
+    <message>
         <source>the board is too short for this width and height: it must be at least %1 mm long</source>
         <translation>판재가 이 폭과 높이에 비해 짧습니다. 길이는 %1 mm 이상이어야 합니다</translation>
+    </message>
+    <message>
+        <source>the board is too short to wind %1 mm high</source>
+        <translation>판재가 너무 짧아 %1 mm 높이까지 감을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the board is wider than the helix&apos;s circumference (%1 mm): a helix this tight cannot pass one turn</source>
+        <translation>판재의 폭이 나선의 둘레(%1 mm)보다 넓습니다. 이렇게 조밀한 나선은 한 바퀴를 넘을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the board was changed after %1: the kerfs no longer divide it</source>
+        <translation>%1 이후에 판재가 변경되어 절단 홈이 더 이상 판재를 나누지 않습니다</translation>
     </message>
     <message>
         <source>the board&apos;s %1: %2</source>
@@ -95170,12 +98800,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기판 프로젝트 파일을 읽지 못해 파일에 지정된 텍스트 변수를 적용하지 않습니다</translation>
     </message>
     <message>
+        <source>the board&apos;s split at a kerf could not be made</source>
+        <translation>절단 홈에서 판재를 분할할 수 없습니다</translation>
+    </message>
+    <message>
         <source>the board&apos;s thickness</source>
         <translation>판재 두께</translation>
     </message>
     <message>
         <source>the board&apos;s thickness cannot be measured from the face</source>
         <translation>면에서 판재 두께를 측정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the board&apos;s width</source>
+        <translation>판재의 폭</translation>
     </message>
     <message>
         <source>the bodies</source>
@@ -95232,6 +98870,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the bodies changed</source>
         <translation>바디가 변경되었습니다</translation>
+    </message>
+    <message>
+        <source>the bodies fall on a hard floor</source>
+        <translation>바디가 단단한 바닥에 떨어짐</translation>
     </message>
     <message>
         <source>the bodies have %1 faces, more than the %2 the trace cuts</source>
@@ -95308,6 +98950,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the bodies&apos; occurrence</source>
         <translation>바디를 배치하는 인스턴스</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; speeds must be numbers</source>
+        <translation>바디의 속도는 숫자여야 합니다</translation>
     </message>
     <message>
         <source>the bodies&apos; triangles: %1</source>
@@ -95794,6 +99440,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>로봇 확인 절차를 완료하지 못했습니다</translation>
     </message>
     <message>
+        <source>the bottom diameter must be greater than zero</source>
+        <translation>바닥 지름은 0보다 커야 합니다</translation>
+    </message>
+    <message>
         <source>the bottom&apos;s groove must be above the bottom edge</source>
         <translation>바닥판 홈은 하단 모서리 위에 있어야 합니다</translation>
     </message>
@@ -96090,6 +99740,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기본 제공 유형은 MitCad에서 제공하며 변경할 수 없습니다. 사용자 라이브러리 또는 프로젝트 라이브러리에 복사본을 저장하세요</translation>
     </message>
     <message>
+        <source>the bulk modulus must be greater than zero</source>
+        <translation>체적 탄성 계수는 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the bulk modulus of %1 must be larger than its shear modulus: a rubber keeps its volume</source>
+        <translation>%1의 체적 탄성 계수는 전단 탄성 계수보다 커야 합니다. 고무는 부피를 유지합니다</translation>
+    </message>
+    <message>
         <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
         <translation>범프 절곡이 절곡 다음 벽과 그 벽이 놓인 위치에서 만나지 않습니다: 절곡의 벽이 각도와 반지름이 정하는 위치에 있지 않습니다</translation>
     </message>
@@ -96298,6 +99956,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>중심 좌표는 유한해야 합니다. 입력값: %1</translation>
     </message>
     <message>
+        <source>the center of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>뷰에 그린 원 또는 호의 중심은 선형 치수나 좌표 치수가 측정을 시작하는 점입니다</translation>
+    </message>
+    <message>
         <source>the center of a pattern cannot be patterned</source>
         <translation>패턴의 중심에는 패턴을 적용할 수 없습니다</translation>
     </message>
@@ -96490,6 +100152,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>변경된 구동에서 다른 기능이 사용하는 부품이 빠집니다: %1</translation>
     </message>
     <message>
+        <source>the changes made to %1 since %2 cannot be told apart</source>
+        <translation>%2 이후 %1에 적용된 변경 사항을 구별할 수 없습니다</translation>
+    </message>
+    <message>
         <source>the channel&apos;s name is not valid</source>
         <translation>채널 이름이 유효하지 않습니다</translation>
     </message>
@@ -96618,6 +100284,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>원이 중심 패턴의 중심에 놓여 있습니다</translation>
     </message>
     <message>
+        <source>the circle or arc drawn in the view is gone</source>
+        <translation>뷰에 그린 원 또는 호가 사라졌습니다</translation>
+    </message>
+    <message>
         <source>the circle&apos;s geometry is missing</source>
         <translation>원의 형상이 누락되었습니다</translation>
     </message>
@@ -96704,6 +100374,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the code&apos;s content is empty</source>
         <translation>코드 내용이 비어 있습니다</translation>
+    </message>
+    <message>
+        <source>the coefficient of friction must not be negative</source>
+        <translation>마찰 계수는 음수일 수 없습니다</translation>
     </message>
     <message>
         <source>the coil&apos;s %1 must be an angle of zero or more</source>
@@ -96978,6 +100652,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이 항목이 속한 구성요소가 뷰에서 숨겨져 있습니다. 구성요소를 표시하세요</translation>
     </message>
     <message>
+        <source>the component it mates with has no such keyway: pick the shaft&apos;s keyway</source>
+        <translation>맞물리는 구성요소에 해당 키홈이 없습니다. 샤프트의 키홈을 선택하세요</translation>
+    </message>
+    <message>
+        <source>the component it mates with has no such spline: pick the shaft&apos;s spline</source>
+        <translation>맞물리는 구성요소에 해당 스플라인이 없습니다. 샤프트의 스플라인을 선택하세요</translation>
+    </message>
+    <message>
+        <source>the component its area was drawn in is gone; pick the area again</source>
+        <translation>영역을 그린 구성요소가 사라졌습니다. 영역을 다시 선택하세요</translation>
+    </message>
+    <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>구성요소 자체는 이동할 수 있는 인스턴스가 아닙니다</translation>
     </message>
@@ -97012,6 +100698,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>구멍 %1에서 구성요소의 벽을 찾을 수 없습니다: 나사 길이를 지정하세요</translation>
+    </message>
+    <message>
+        <source>the components follow a pattern of a replaced component that the replacement does not have; give them another pattern to follow</source>
+        <translation>구성요소가 대체된 구성요소의 패턴을 따르지만 새 구성요소에는 그 패턴이 없습니다. 따를 다른 패턴을 지정하세요</translation>
     </message>
     <message>
         <source>the components of a SubD are not in order</source>
@@ -97202,6 +100892,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>접촉 세트에 이름이 필요합니다</translation>
     </message>
     <message>
+        <source>the contacts did not settle in %1 rounds</source>
+        <translation>접촉이 %1회 반복에서 안정되지 않았습니다</translation>
+    </message>
+    <message>
         <source>the contour does not run one way in X</source>
         <translation>윤곽이 X 방향으로 일관되게 진행하지 않습니다</translation>
     </message>
@@ -97324,6 +101018,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the converted sheet has no shape</source>
         <translation>변환된 판재에 형상이 없습니다</translation>
+    </message>
+    <message>
+        <source>the cooling values cannot be read: %1</source>
+        <translation>냉각 값을 읽을 수 없습니다: %1</translation>
     </message>
     <message>
         <source>the coordinate system of the export does not exist</source>
@@ -97568,6 +101266,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the corner seam</source>
         <translation>코너 이음선</translation>
+    </message>
+    <message>
+        <source>the corner that hits first is not in the mesh</source>
+        <translation>먼저 부딪히는 코너가 메시에 없습니다</translation>
     </message>
     <message>
         <source>the corner where the router bit turns within its reach</source>
@@ -97850,6 +101552,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>곡선에 이 간격띄우기가 돌아가야 하는 코너가 있습니다. 대신 원래 곡선을 간격띄우기하세요</translation>
     </message>
     <message>
+        <source>the curve has more than %1 points</source>
+        <translation>곡선의 점이 %1개보다 많습니다</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>곡선 끝에 연결 곡선을 만들 수 있는 방향이 없습니다</translation>
     </message>
@@ -97938,6 +101644,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>곡선은 직선이 아닌 타원 호입니다</translation>
     </message>
     <message>
+        <source>the curve is in %1 separate runs, and one continuous curve is needed here: pick a curve in one run, or keep one run of an Intersection Curve or a Projected Curve with its Keep Point</source>
+        <translation>곡선이 %1개의 분리된 구간으로 되어 있지만 여기에는 하나의 연속된 곡선이 필요합니다: 한 구간으로 된 곡선을 선택하거나 교차 곡선 또는 투영 곡선의 &apos;유지할 점&apos;으로 한 구간만 유지하세요</translation>
+    </message>
+    <message>
         <source>the curve is no longer an equation curve</source>
         <translation>이 곡선은 더 이상 수식 곡선이 아닙니다</translation>
     </message>
@@ -97986,6 +101696,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>프로파일이 가리키는 곡선이 더 이상 스케치에 없습니다</translation>
     </message>
     <message>
+        <source>the curve needs at least %1 points away from the undeformed rubber for this law</source>
+        <translation>이 법칙을 사용하려면 곡선에 변형 전 상태가 아닌 점이 %1개 이상 필요합니다</translation>
+    </message>
+    <message>
         <source>the curve needs its %1</source>
         <translation>곡선에 %1 값이 필요합니다</translation>
     </message>
@@ -98022,12 +101736,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1의 곡선에 구간이 없습니다</translation>
     </message>
     <message>
+        <source>the curve of %1 is in %2 separate runs, not one continuous curve: a &quot;keep&quot; point on an intersection_curve keeps one of its runs</source>
+        <translation>%1의 곡선은 하나의 연속된 곡선이 아니라 %2개의 분리된 구간입니다: intersection_curve의 &quot;keep&quot; 점으로 한 구간을 유지할 수 있습니다</translation>
+    </message>
+    <message>
         <source>the curve of %1 is not available here</source>
         <translation>%1의 곡선을 여기에서 사용할 수 없습니다</translation>
     </message>
     <message>
-        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
-        <translation>%1의 곡선이 하나의 연속된 곡선이 아닙니다. %2와(과) %3이(가) 끝점끼리 이어지지 않습니다</translation>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end (separate runs: %4)</source>
+        <translation>%1의 곡선이 하나의 연속된 곡선이 아닙니다: %2 및 %3이 끝에서 끝으로 이어지지 않습니다 (분리된 구간: %4)</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -98142,10 +101860,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>곡선이 다른 곡선과 교차하는 지점에서 여러 방법으로 닫힌 루프를 만들 수 있습니다. 잘린 각 곡선에서 남길 부분을 선택하세요</translation>
     </message>
     <message>
-        <source>the curves cross in %1 separate stretches (%2): it must be one curve</source>
-        <translation>곡선이 서로 떨어진 %1개 구간에서 교차합니다(%2). 하나의 곡선이어야 합니다</translation>
-    </message>
-    <message>
         <source>the curves do not cross: swept along their sketches&apos; normals, their surfaces have no curve in common</source>
         <translation>곡선이 교차하지 않습니다. 각 스케치의 법선 방향으로 스윕한 두 곡면에 공통 곡선이 없습니다</translation>
     </message>
@@ -98200,6 +101914,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the curves of its boundary: %1</source>
         <translation>경계를 이루는 곡선: %1</translation>
+    </message>
+    <message>
+        <source>the curves turn back on themselves at a corner, where leaning walls do not meet; set the taper to 0 or change the curves</source>
+        <translation>곡선이 코너에서 되돌아 꺾이며, 그곳에서는 기울어진 벽이 만나지 않습니다. 테이퍼를 0으로 설정하거나 곡선을 변경하세요</translation>
     </message>
     <message>
         <source>the curves: %1</source>
@@ -98298,6 +102016,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>절단으로 로프트 플랜지의 판재가 여러 조각으로 나뉩니다. 이 판재는 하나의 조각으로 유지되어야 합니다</translation>
     </message>
     <message>
+        <source>the cut parts the sheet with the swept flange in pieces: the sheet stays one piece</source>
+        <translation>절단이 스윕 플랜지가 있는 판재를 여러 조각으로 나눕니다. 판재는 한 조각으로 남아야 합니다</translation>
+    </message>
+    <message>
         <source>the cut profiles do not reach the material of one of its two faces</source>
         <translation>절단 프로파일이 두 면 중 한 면의 재료에 닿지 않습니다</translation>
     </message>
@@ -98350,6 +102072,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>절단 스케치가 로프트 플랜지의 평평한 분할면 앞면이나 뒷면에 놓여 있지 않습니다</translation>
     </message>
     <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of a flat part of the swept flange or of a flat face of its sheet</source>
+        <translation>절단의 스케치가 스윕 플랜지의 평평한 부분이나 판재의 평평한 면의 앞면 또는 뒷면에 있지 않습니다</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
         <translation>절단의 스케치가 윤곽 롤이나 롤이 결합한 판재 평평한 면의 앞면 또는 뒷면에 있지 않습니다: 판재의 평평한 면, 롤의 평평한 영역, 롤의 굽은 영역에 한 직선을 따라 접하는 평면, 또는 그 굽은 면 위에 그리세요</translation>
     </message>
@@ -98398,6 +102124,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>사이클의 블록이 실행할 위치에 없습니다</translation>
     </message>
     <message>
+        <source>the cylinder they are cut in was not read</source>
+        <translation>이를 깎은 원통을 읽지 못했습니다</translation>
+    </message>
+    <message>
         <source>the cylindrical face has no axis</source>
         <translation>원통면에 축이 없습니다</translation>
     </message>
@@ -98408,6 +102138,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
         <translation>감쇠 값은 0~1 범위여야 합니다. 입력값: %1</translation>
+    </message>
+    <message>
+        <source>the damping must be from 0.01 % to 50 % of critical damping</source>
+        <translation>감쇠는 임계 감쇠의 0.01 %~50 %여야 합니다</translation>
     </message>
     <message>
         <source>the data ends early</source>
@@ -98522,6 +102256,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>밀도는 0보다 커야 합니다. 입력값: %1</translation>
     </message>
     <message>
+        <source>the density of %1 must be above 0: an impact is about its mass</source>
+        <translation>%1의 밀도는 0보다 커야 합니다. 충돌에서는 질량이 중요합니다</translation>
+    </message>
+    <message>
         <source>the density of %1 must be greater than zero, got %2</source>
         <translation>%1의 밀도는 0보다 커야 합니다. 입력값: %2</translation>
     </message>
@@ -98626,6 +102364,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>설계에 도면이 없습니다</translation>
     </message>
     <message>
+        <source>the design has no option %1</source>
+        <translation>설계에 옵션 %1이(가) 없습니다</translation>
+    </message>
+    <message>
         <source>the design has no panels or parts joined by wood joints to draw</source>
         <translation>설계에 도면으로 만들 패널이나 목재 이음으로 결합된 부품이 없습니다</translation>
     </message>
@@ -98664,6 +102406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the design has no table %1 (its tables: %2)</source>
         <translation>설계에 표 %1이(가) 없습니다. 사용할 수 있는 표: %2</translation>
+    </message>
+    <message>
+        <source>the design has print plates: give the plate the nozzle assignments are for</source>
+        <translation>설계에 인쇄 플레이트가 있습니다. 노즐 할당을 적용할 플레이트를 지정하세요</translation>
     </message>
     <message>
         <source>the design has sketch blocks, which a script cannot make again</source>
@@ -98916,6 +102662,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the diameter is a length above 0</source>
         <translation>지름은 0보다 큰 길이입니다</translation>
+    </message>
+    <message>
+        <source>the diameter must be greater than zero</source>
+        <translation>지름은 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the diameter must be more than 0 mm, got %1 mm</source>
@@ -99262,6 +103012,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>구배각은 -85~85도 사이여야 합니다. 입력값은 %1도입니다</translation>
     </message>
     <message>
+        <source>the drafted item is gone</source>
+        <translation>제도 항목이 없어졌습니다</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line there</source>
+        <translation>그곳의 제도 항목은 선이 아닙니다</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line, arc or circle there</source>
+        <translation>그곳의 제도 항목은 선, 호 또는 원이 아닙니다</translation>
+    </message>
+    <message>
         <source>the drafted item it was picked on is flattened</source>
         <translation>점을 선택한 제도 항목이 평탄화되었습니다</translation>
     </message>
@@ -99272,6 +103034,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the drafted item it was picked on takes no place</source>
         <translation>점을 선택한 제도 항목에 위치가 없습니다</translation>
+    </message>
+    <message>
+        <source>the drafted item lies outside what the view shows</source>
+        <translation>제도 항목이 뷰에 표시되는 범위 밖에 있습니다</translation>
+    </message>
+    <message>
+        <source>the drafted item&apos;s layer is not shown in the view</source>
+        <translation>제도 항목의 도면층이 뷰에 표시되지 않습니다</translation>
     </message>
     <message>
         <source>the drafting file %1 does not hold the data it is named after</source>
@@ -99718,6 +103488,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>국부 단면의 깊이를 지정한 모서리 또는 축이 더 이상 뷰의 시선에 직교하지 않아 설정된 깊이 값으로 자릅니다.</translation>
     </message>
     <message>
+        <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
+        <translation>모서리 경로가 닫혀 있습니다. 플랜지에 양 끝이 생기도록 모서리 하나를 제외하세요</translation>
+    </message>
+    <message>
+        <source>the edge path is not on a flat face: a swept flange runs along edges of a flat face</source>
+        <translation>모서리 경로가 평평한 면에 있지 않습니다. 스윕 플랜지는 평평한 면의 모서리를 따라갑니다</translation>
+    </message>
+    <message>
+        <source>the edge path runs along edges of several faces: a swept flange runs along edges of one flat face</source>
+        <translation>모서리 경로가 여러 면의 모서리를 따라갑니다. 스윕 플랜지는 평평한 면 하나의 모서리를 따라갑니다</translation>
+    </message>
+    <message>
+        <source>the edge path turns a sharp corner beside an arc or a curve: the transverse bend radius rounds corners between two straight edges; round this one in the face</source>
+        <translation>모서리 경로가 호나 곡선 옆에서 날카롭게 꺾입니다. 가로 방향 절곡 반경은 두 직선 모서리 사이의 코너만 둥글게 만듭니다. 이 코너는 면에서 둥글게 만드세요</translation>
+    </message>
+    <message>
+        <source>the edge path turns back on itself where two of its edges meet</source>
+        <translation>모서리 경로가 두 모서리가 만나는 곳에서 반대로 되돌아갑니다</translation>
+    </message>
+    <message>
         <source>the edge picked for the depth is not on its body</source>
         <translation>깊이를 지정한 모서리가 해당 바디에 없습니다.</translation>
     </message>
@@ -99736,6 +103526,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the edge sensitivity must be from 0 to 1</source>
         <translation>모서리 감도는 0에서 1 사이여야 합니다</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is closed: pick a corner or a face, or %1</source>
+        <translation>먼저 부딪히는 모서리가 닫혀 있습니다. 코너나 면을 선택하세요. 또는 %1</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is not in the mesh</source>
+        <translation>먼저 부딪히는 모서리가 메시에 없습니다</translation>
     </message>
     <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
@@ -99794,8 +103592,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>유지된 케이지의 모서리마다 매듭 간격이 서로 다릅니다. 폼 케이지에서는 같은 매듭 간격을 사용해야 합니다</translation>
     </message>
     <message>
+        <source>the edges of the path do not follow each other along the face&apos;s outline</source>
+        <translation>경로의 모서리가 면의 윤곽을 따라 차례로 이어지지 않습니다</translation>
+    </message>
+    <message>
         <source>the edit of %1 changes its operation: edit it on its own</source>
         <translation>%1을(를) 편집하면 작업이 변경됩니다. 해당 항목만 따로 편집하세요</translation>
+    </message>
+    <message>
+        <source>the elastic constants of other bodies</source>
+        <translation>다른 바디의 탄성 상수</translation>
     </message>
     <message>
         <source>the elbow could not be cut into its segments at its mitre joints: the plane of a joint also crosses another part of the body; split the body into its segments first and convert each</source>
@@ -100112,6 +103918,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the exit face must open away from the seated part</source>
         <translation>출구 면은 안착된 부품에서 멀어지는 방향으로 열려 있어야 합니다</translation>
+    </message>
+    <message>
+        <source>the explode view %1</source>
+        <translation>분해도 %1</translation>
     </message>
     <message>
         <source>the explode view %1 is gone: the view shows the design assembled</source>
@@ -100534,6 +104344,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>해석된 프로파일의 면</translation>
     </message>
     <message>
+        <source>the face of the edge path is not there any more</source>
+        <translation>모서리 경로의 면이 더 이상 없습니다</translation>
+    </message>
+    <message>
         <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
         <translation>%1의 면이 곡면입니다. 평면인 면, 점, 원의 모서리 또는 축을 선택하세요</translation>
     </message>
@@ -100568,6 +104382,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the face still does not fit after the change</source>
         <translation>변경 후에도 면이 맞지 않습니다</translation>
+    </message>
+    <message>
+        <source>the face that hits first goes around the body: pick an edge or a corner, or %1</source>
+        <translation>먼저 부딪히는 면이 바디를 한 바퀴 돕니다. 모서리나 코너를 선택하세요. 또는 %1</translation>
     </message>
     <message>
         <source>the face the router sits on has no normal</source>
@@ -101232,6 +105050,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the file could not be written: %1</source>
         <translation>파일에 쓸 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>the file does not say which way it cuts. It is read as a right-hand cutter: tick Left Hand in Edit Tool if it is a left-hand one</source>
+        <translation>파일에 절삭 방향이 지정되어 있지 않습니다. 오른쪽 방향 공구로 읽습니다. 왼쪽 방향 공구이면 공구 편집에서 왼나사를 선택하세요</translation>
     </message>
     <message>
         <source>the file ends before byte %1</source>
@@ -101990,6 +105812,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>첫 번째 입력: %1</translation>
     </message>
     <message>
+        <source>the first kerf runs %1 mm out through the end of the board: trim the end or move the bend in</source>
+        <translation>첫 번째 절단 홈이 판재 끝을 %1 mm 넘어갑니다. 끝을 다듬거나 굽힘을 안쪽으로 옮기세요</translation>
+    </message>
+    <message>
         <source>the first line has no outline</source>
         <translation>첫 번째 선에 윤곽선이 없습니다</translation>
     </message>
@@ -102178,6 +106004,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>고정 면이 호를 펼치는 윤곽 말기의 면이 아닙니다</translation>
     </message>
     <message>
+        <source>the fixed face is not a face of the swept flange</source>
+        <translation>고정 면이 스윕 플랜지의 면이 아닙니다</translation>
+    </message>
+    <message>
         <source>the fixed face is on another body</source>
         <translation>고정 면이 다른 바디에 있습니다</translation>
     </message>
@@ -102206,8 +106036,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>고정 점</translation>
     </message>
     <message>
+        <source>the fixture %1</source>
+        <translation>고정구 %1</translation>
+    </message>
+    <message>
         <source>the flange adds no material to the lofted flange&apos;s sheet</source>
         <translation>플랜지가 로프트 플랜지의 시트에 재질을 추가하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns away from it: it has too much material to gather there; make the transverse bend radius larger or the flange lower</source>
+        <translation>모서리 경로가 플랜지에서 멀어지는 쪽으로 꺾이는 곳에서 플랜지를 펼칠 수 없습니다. 그곳에 모이는 재질이 너무 많습니다. 가로 방향 절곡 반경을 늘리거나 플랜지를 낮추세요</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns towards it: its material would fold over itself; make the transverse bend radius larger, the flange lower or the straight parts beside the turn longer</source>
+        <translation>모서리 경로가 플랜지 쪽으로 꺾이는 곳에서 플랜지를 펼칠 수 없습니다. 재질이 자체적으로 접혀 겹칩니다. 가로 방향 절곡 반경을 늘리거나, 플랜지를 낮추거나, 회전부 옆의 직선 부분을 더 길게 만드세요</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat</source>
+        <translation>펼친 플랜지의 폭은 %1 mm입니다</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat beside straight edges; where the path turns, its Flat Pattern is an estimate that keeps the area: the free edge is stretched by up to %2 % and shrunk by up to %3 %</source>
+        <translation>펼친 플랜지의 폭은 직선 모서리 옆에서 %1 mm입니다. 경로가 꺾이는 곳의 전개 형상은 면적을 유지하는 근삿값이며, 자유 모서리는 최대 %2 % 늘어나고 최대 %3 % 줄어듭니다</translation>
     </message>
     <message>
         <source>the flange meets other walls of the sheet: on a lofted flange&apos;s sheet a flange stands on its own edge</source>
@@ -102220,6 +106070,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the flange must be thinner than the bearing&apos;s width (%1 mm), got %2</source>
         <translation>플랜지 두께는 베어링 너비 (%1 mm)보다 작아야 합니다. 입력된 값: %2</translation>
+    </message>
+    <message>
+        <source>the flange profile does not start on the edge path: one of its ends lies on the edge&apos;s corner at the end of the path, on the front or the back of the face</source>
+        <translation>플랜지 프로파일이 모서리 경로에서 시작하지 않습니다. 프로파일의 한쪽 끝은 경로 끝에서 모서리의 코너, 즉 면의 앞쪽이나 뒤쪽에 있어야 합니다</translation>
+    </message>
+    <message>
+        <source>the flange profile has no length</source>
+        <translation>플랜지 프로파일에 길이가 없습니다</translation>
+    </message>
+    <message>
+        <source>the flange profile stays in the plane of the face: draw a line or an arc that leaves it, or use Extend to widen the face</source>
+        <translation>플랜지 프로파일이 면의 평면 안에 머물러 있습니다. 평면을 벗어나는 선이나 호를 그리거나, 연장으로 면을 넓히세요</translation>
+    </message>
+    <message>
+        <source>the flange profile turns back over the face it starts on: it runs outwards from the edge</source>
+        <translation>플랜지 프로파일이 시작하는 면 위로 되돌아갑니다. 프로파일은 모서리에서 바깥쪽으로 뻗어야 합니다</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s curves are not joined end to end in the order they are picked</source>
+        <translation>플랜지 프로파일의 곡선이 선택한 순서대로 끝과 끝이 이어지지 않습니다</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch does not stand square to the edge path at one of its ends: draw the profile in a plane through an end of the path, at right angles to the edge there</source>
+        <translation>플랜지 프로파일의 스케치가 모서리 경로의 어느 쪽 끝에서도 경로에 수직이 아닙니다. 경로의 끝을 지나고 그곳에서 모서리에 수직인 평면에 프로파일을 그리세요</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch lies on a curved face: a swept flange&apos;s profile lies in a sketch plane</source>
+        <translation>플랜지 프로파일의 스케치가 곡면에 있습니다. 스윕 플랜지의 프로파일은 스케치 평면에 있어야 합니다</translation>
+    </message>
+    <message>
+        <source>the flange reaches the center of a curved part of the edge path: the path&apos;s radius there must be more than the flange reaches towards its center</source>
+        <translation>플랜지가 모서리 경로의 굽은 부분의 중심에 닿습니다. 그곳에서 경로의 반경은 플랜지가 중심 쪽으로 뻗는 길이보다 커야 합니다</translation>
     </message>
     <message>
         <source>the flange takes all of the lofted flange&apos;s sheet</source>
@@ -102264,6 +106146,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the flange&apos;s edge is not whole on its facet</source>
         <translation>플랜지 모서리 전체가 해당 평탄면 위에 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s free edge is stretched by more than 40 % where the edge path turns towards it: most sheet metal tears before that; make the flange lower or the transverse bend radius larger</source>
+        <translation>모서리 경로가 플랜지 쪽으로 꺾이는 곳에서 플랜지의 자유 모서리가 40 % 넘게 늘어납니다. 대부분의 판금은 그 전에 찢어집니다. 플랜지를 낮추거나 가로 방향 절곡 반경을 늘리세요</translation>
     </message>
     <message>
         <source>the flange&apos;s setback line leaves no material along its boundary</source>
@@ -102312,6 +106198,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>flex 쿼리에 항목의 uid가 필요합니다</translation>
+    </message>
+    <message>
+        <source>the floor has no direction</source>
+        <translation>바닥에 방향이 없습니다</translation>
     </message>
     <message>
         <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
@@ -102630,6 +106520,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>선택한 %1의 자유 모서리가 하나의 개구부 위의 한 점이 아닙니다</translation>
     </message>
     <message>
+        <source>the frequency is outside the range of %1</source>
+        <translation>진동수가 %1의 범위를 벗어났습니다</translation>
+    </message>
+    <message>
+        <source>the frequency range needs a lowest frequency above 0 and below its highest</source>
+        <translation>진동수 범위의 최저 진동수는 0보다 크고 최고 진동수보다 작아야 합니다</translation>
+    </message>
+    <message>
         <source>the front&apos;s overlay must not be negative</source>
         <translation>전면 덮음량은 음수일 수 없습니다</translation>
     </message>
@@ -102638,8 +106536,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>전면 두께는 0보다 커야 합니다</translation>
     </message>
     <message>
+        <source>the gap at the edge is too wide for this groove; to weld across it, make the root gap as wide as the gap</source>
+        <translation>모서리의 틈이 이 홈에 비해 너무 넓습니다. 틈을 가로질러 용접하려면 루트 간격을 틈과 같은 폭으로 지정하세요</translation>
+    </message>
+    <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>단계 사이의 간격은 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the gap between them</source>
+        <translation>이 사이의 홈</translation>
     </message>
     <message>
         <source>the gap is the rule&apos;s (%1: `%2`)</source>
@@ -102660,6 +106566,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the gap must not be negative, got %1</source>
         <translation>간격은 음수일 수 없습니다. 입력값: %1</translation>
+    </message>
+    <message>
+        <source>the gap of a threaded end is 0 or more</source>
+        <translation>나사산 끝의 간격은 0 이상입니다</translation>
     </message>
     <message>
         <source>the gap of its rip (%1 mm) is no value the file keeps</source>
@@ -102814,6 +106724,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>형상 커널: %1</translation>
     </message>
     <message>
+        <source>the geometry of its axis is not in the explode view&apos;s component</source>
+        <translation>축의 형상이 분해도의 구성요소에 없습니다</translation>
+    </message>
+    <message>
+        <source>the geometry of its direction is not in the explode view&apos;s component</source>
+        <translation>방향의 형상이 분해도의 구성요소에 없습니다</translation>
+    </message>
+    <message>
         <source>the geometry the file keeps</source>
         <translation>파일에 보존된 형상</translation>
     </message>
@@ -102846,6 +106764,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>접착제 간격은 음수일 수 없습니다</translation>
     </message>
     <message>
+        <source>the glyphs are drawn with either a support or a load, not both</source>
+        <translation>기호는 지지 또는 하중 중 하나로만 그리며, 둘 다 지정할 수는 없습니다</translation>
+    </message>
+    <message>
         <source>the grain direction must have a length</source>
         <translation>결 방향에는 길이가 있어야 합니다</translation>
     </message>
@@ -102860,6 +106782,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the grid of an intersection&apos;s axes is not found</source>
         <translation>교차점의 축이 속한 격자를 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the grid size is too small for these bodies: give a larger one</source>
+        <translation>격자 크기가 이 바디에 비해 너무 작습니다. 더 큰 값을 지정하세요</translation>
+    </message>
+    <message>
+        <source>the grid size must be above zero</source>
+        <translation>격자 크기는 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the grid would have about %1 cells, more than the %2 one Cell Grid cuts: use larger cells or a smaller field</source>
@@ -102888,6 +106818,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the groove&apos;s face has no normal</source>
         <translation>홈의 면에 법선이 없습니다</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s options are names of the part&apos;s parameters</source>
+        <translation>홈의 옵션은 부품의 매개변수 이름입니다</translation>
     </message>
     <message>
         <source>the groove&apos;s root gap must not be negative, got %1</source>
@@ -102986,6 +106920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>핸들의 위치 좌표는 유한해야 합니다. 입력값: %1</translation>
     </message>
     <message>
+        <source>the handle&apos;s tip is held on a point; move the point or delete the constraint to change the tangent</source>
+        <translation>핸들 끝이 점에 구속되어 있습니다. 접선을 바꾸려면 점을 이동하거나 구속조건을 삭제하세요</translation>
+    </message>
+    <message>
         <source>the hardware of the hole %1 is left out: %2</source>
         <translation>구멍 %1의 체결 부품을 생략합니다: %2</translation>
     </message>
@@ -103034,12 +106972,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>머리글의 %1 열은 재질 파일에서 허용되지 않습니다: %2</translation>
     </message>
     <message>
+        <source>the height above the sea must be finite</source>
+        <translation>해발 고도는 유한한 값이어야 합니다</translation>
+    </message>
+    <message>
         <source>the height image of %1 cannot be read: %2</source>
         <translation>%1의 높이 이미지를 읽을 수 없습니다: %2</translation>
     </message>
     <message>
         <source>the height is a length above 0</source>
         <translation>높이는 0보다 큰 길이입니다</translation>
+    </message>
+    <message>
+        <source>the height must be above 0</source>
+        <translation>높이는 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the height must be greater than zero</source>
@@ -103118,8 +107064,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>나선 축에 길이가 없습니다</translation>
     </message>
     <message>
+        <source>the helix&apos;s gap between turns must not be negative</source>
+        <translation>나선의 감김 사이 간격은 음수일 수 없습니다</translation>
+    </message>
+    <message>
         <source>the helix&apos;s growth must be a finite length, got %1</source>
         <translation>나선의 증가량은 유한한 길이여야 합니다. 입력값: %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s height</source>
+        <translation>나선의 높이</translation>
     </message>
     <message>
         <source>the helix&apos;s piece shift must be at least 0 and less than a third of a turn, got %1</source>
@@ -103134,8 +107088,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>나선 반경은 양수여야 합니다</translation>
     </message>
     <message>
+        <source>the helix&apos;s rise per turn</source>
+        <translation>나선의 한 바퀴당 상승 높이</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns</source>
+        <translation>나선의 감김 수</translation>
+    </message>
+    <message>
         <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
         <translation>나선의 회전 사이 간격이 %1 mm이므로 %2 mm 단면으로 만든 파이프가 서로 교차합니다. 단면을 %3 mm보다 작게 하거나 나선의 피치를 늘리세요</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns overlap by %1 mm: at this radius it needs a rise of at least %2 mm per turn (a kerf angle of at least %3°)</source>
+        <translation>나선의 감김이 %1 mm 겹칩니다. 이 반지름에서는 한 바퀴당 %2 mm 이상의 상승 높이(%3° 이상의 절단 홈 각도)가 필요합니다</translation>
     </message>
     <message>
         <source>the helix&apos;s x axis runs along its axis</source>
@@ -103254,6 +107220,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>구멍 주석이 가리키는 구멍 또는 원이 모델에 없습니다</translation>
     </message>
     <message>
+        <source>the hole picked has no axis</source>
+        <translation>선택한 구멍에 축이 없습니다</translation>
+    </message>
+    <message>
         <source>the hole positions must be finite points</source>
         <translation>구멍 위치는 유한한 점이어야 합니다</translation>
     </message>
@@ -103356,6 +107326,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the holes are not bridged</source>
         <translation>구멍에 브리지가 만들어지지 않았습니다</translation>
+    </message>
+    <message>
+        <source>the holes are not evenly spaced on one circle, so the callout has no angular spacing</source>
+        <translation>구멍이 한 원 위에 균일하게 배치되지 않아 주석에 각도 간격이 없습니다</translation>
+    </message>
+    <message>
+        <source>the holes are on no one circle, so the callout has no pitch circle line</source>
+        <translation>구멍이 한 원 위에 있지 않아 주석에 피치원 줄이 없습니다</translation>
     </message>
     <message>
         <source>the holes are round</source>
@@ -103510,8 +107488,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이미지를 기록할 수 없습니다: %1</translation>
     </message>
     <message>
+        <source>the impact is faster than 1000 m/s</source>
+        <translation>충돌이 1000 m/s보다 빠릅니다</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>첫 번째 항목 이전의 가져오기입니다. 시간 제한이 지난 상태로 다시 실행되며 모든 모델링 항목이 파일의 바디를 사용합니다</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and %1 occurrences do not stand where the file has them</source>
+        <translation>타임라인이 끝나기 전에 가져오기가 종료되어 인스턴스 %1개가 파일에서의 위치에 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and an occurrence does not stand where the file has it</source>
+        <translation>타임라인이 끝나기 전에 가져오기가 종료되어 인스턴스 하나가 파일에서의 위치에 있지 않습니다</translation>
     </message>
     <message>
         <source>the import made no bodies</source>
@@ -104086,6 +108076,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>연결부의 부품이 사라졌습니다</translation>
     </message>
     <message>
+        <source>the keep point is not finite</source>
+        <translation>유지할 점의 좌표가 유한하지 않습니다</translation>
+    </message>
+    <message>
         <source>the kept cage has control points beside its vertices&apos; own, which a Form&apos;s cage does not have</source>
         <translation>유지된 케이지에 꼭짓점 자체의 제어점 외에 다른 제어점이 있습니다. 폼 케이지에는 그런 제어점이 없습니다</translation>
     </message>
@@ -104146,8 +108140,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>절개 홈에는 %1이(가) 필요합니다</translation>
     </message>
     <message>
+        <source>the kerf cuts need their turns</source>
+        <translation>절단 홈에는 감김 수가 필요합니다</translation>
+    </message>
+    <message>
         <source>the kerf cuts&apos; %1 must be from 0° to less than 180°</source>
         <translation>절개 홈의 %1은(는) 0° 이상 180° 미만이어야 합니다</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; %1 must be from 0° to less than 90°</source>
+        <translation>절단 홈의 %1은(는) 0° 이상 90° 미만이어야 합니다</translation>
     </message>
     <message>
         <source>the kerf cuts&apos; %1 must be greater than zero, got %2</source>
@@ -104160,6 +108162,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the kerf cuts&apos; %1 must not be negative, got %2</source>
         <translation>절개 홈의 %1은(는) 음수일 수 없습니다. 입력값은 %2입니다</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; kerf angle must be from 0° to less than 90°</source>
+        <translation>절단 홈의 절단 홈 각도는 0° 이상 90° 미만이어야 합니다</translation>
     </message>
     <message>
         <source>the kerf has no width: give the bit a tip or a taper</source>
@@ -104306,8 +108312,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>메울 수 있는 가장 큰 구멍</translation>
     </message>
     <message>
+        <source>the largest stretch goes with typed constants: a curve gives its own</source>
+        <translation>최대 신장비는 입력한 상수와 함께 사용합니다. 곡선은 자체 값을 제공합니다</translation>
+    </message>
+    <message>
+        <source>the largest stretch must be above 1, the undeformed length</source>
+        <translation>최대 신장비는 변형 전 길이인 1보다 커야 합니다</translation>
+    </message>
+    <message>
         <source>the lasso&apos;s view direction has no length</source>
         <translation>올가미의 뷰 방향이 영벡터입니다</translation>
+    </message>
+    <message>
+        <source>the last kerf runs %1 mm out through the far end of the board: trim the end or move the bend in</source>
+        <translation>마지막 절단 홈이 판재의 반대쪽 끝을 %1 mm 넘어갑니다. 끝을 다듬거나 굽힘을 안쪽으로 옮기세요</translation>
     </message>
     <message>
         <source>the last row of a 4x4 transform must be [0, 0, 0, 1]</source>
@@ -104324,6 +108342,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the leaned walls of the selected taper edges cross the walls beside them before the end of the extrusion; make the angles or the distance smaller</source>
         <translation>선택한 테이퍼 모서리의 벽이 돌출 끝에 이르기 전에 인접한 벽과 교차합니다. 각도 또는 거리를 줄이세요.</translation>
+    </message>
+    <message>
+        <source>the leaning walls could not be built from the curves; make the angle smaller</source>
+        <translation>곡선에서 기울어진 벽을 만들 수 없습니다. 각도를 줄이세요</translation>
+    </message>
+    <message>
+        <source>the leaning walls cross each other before the end of the extrusion; make the angle or the distance smaller</source>
+        <translation>돌출이 끝나기 전에 기울어진 벽이 서로 교차합니다. 각도 또는 거리를 줄이세요</translation>
     </message>
     <message>
         <source>the learning dump %1: %2</source>
@@ -104360,6 +108386,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the length must be a length</source>
         <translation>길이 단위의 값을 지정해야 합니다</translation>
+    </message>
+    <message>
+        <source>the length must be greater than zero</source>
+        <translation>길이는 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the length must be greater than zero, got %1</source>
@@ -104666,8 +108696,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>링크에 연결된 객체가 없습니다</translation>
     </message>
     <message>
+        <source>the link of the mount frame leads to another component than the one with the frame: pick the frame again</source>
+        <translation>장착 좌표계의 링크가 좌표계가 있는 구성요소가 아닌 다른 구성요소로 이어집니다. 좌표계를 다시 선택하세요</translation>
+    </message>
+    <message>
         <source>the link of the origin %1 names nothing the plane uses</source>
         <translation>원점 %1의 링크가 가리키는 대상 중 평면이 사용하는 것이 없습니다</translation>
+    </message>
+    <message>
+        <source>the link of the picked geometry leads to another component than the one it is in: pick it again</source>
+        <translation>선택한 형상의 링크가 형상이 있는 구성요소가 아닌 다른 구성요소로 이어집니다. 다시 선택하세요</translation>
     </message>
     <message>
         <source>the link of the selected geometry is not switched here: section curves, a sketch&apos;s face outline and geometry seen in a saved Position keep theirs</source>
@@ -104734,6 +108772,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>실시간 이벤트가 중지되었습니다: %1</translation>
     </message>
     <message>
+        <source>the load cases are not used: every load swings at the same time</source>
+        <translation>하중 케이스는 사용하지 않습니다. 모든 하중이 동시에 진동합니다</translation>
+    </message>
+    <message>
+        <source>the loads, all at the same time</source>
+        <translation>모든 하중이 동시에</translation>
+    </message>
+    <message>
         <source>the lobes reach past the pins: a pin ring would hold less than half of each pin; give the pins more than %1 mm across, or make the eccentricity smaller</source>
         <translation>로브가 핀을 지나 뻗어 핀 링이 각 핀의 절반도 고정하지 못합니다. 핀 지름을 %1 mm보다 크게 하거나 편심량을 줄이세요</translation>
     </message>
@@ -104768,6 +108814,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the longest %1 mm %2 is %3 mm: %4 mm would embed 8 diameters</source>
         <translation>가장 긴 %1 mm %2의 길이는 %3 mm입니다. %4 mm를 사용하면 지름의 8배 깊이로 매립됩니다</translation>
+    </message>
+    <message>
+        <source>the longitudinal K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>길이 방향 K 계수는 0(절곡의 안쪽)에서 1(바깥쪽) 사이여야 합니다</translation>
+    </message>
+    <message>
+        <source>the longitudinal bend radius must be positive</source>
+        <translation>길이 방향 절곡 반경은 양수여야 합니다</translation>
     </message>
     <message>
         <source>the loop&apos;s curves, cut near an end</source>
@@ -104866,6 +108920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>파일이 구성요소를 배치한 위치에서 메이트가 성립하지 않습니다</translation>
     </message>
     <message>
+        <source>the mate is in another component: pick the shaft&apos;s keyway in its occurrence</source>
+        <translation>상대 키홈이 다른 구성요소에 있습니다. 해당 인스턴스에서 샤프트의 키홈을 선택하세요</translation>
+    </message>
+    <message>
         <source>the mate is in another component: pick the shaft&apos;s spline in its occurrence</source>
         <translation>상대 부품이 다른 구성요소에 있습니다. 해당 인스턴스에서 샤프트 스플라인을 선택하세요</translation>
     </message>
@@ -104878,8 +108936,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>상대 부품이 샤프트 스플라인이 아닙니다</translation>
     </message>
     <message>
+        <source>the mate is not in the component its occurrence places: pick the shaft&apos;s keyway again</source>
+        <translation>상대 키홈이 해당 인스턴스에서 배치하는 구성요소에 없습니다. 샤프트의 키홈을 다시 선택하세요</translation>
+    </message>
+    <message>
         <source>the mate is not in the component its occurrence places: pick the shaft&apos;s spline again</source>
         <translation>상대 부품이 해당 인스턴스에서 배치하는 구성요소에 없습니다. 샤프트 스플라인을 다시 선택하세요</translation>
+    </message>
+    <message>
+        <source>the mate&apos;s keyway has no direction</source>
+        <translation>상대 키홈에 방향이 없습니다</translation>
     </message>
     <message>
         <source>the mate&apos;s number of teeth must be whole and at least %1, got %2</source>
@@ -104892,6 +108958,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the mate&apos;s occurrence: %1</source>
         <translation>상대 부품의 인스턴스: %1</translation>
+    </message>
+    <message>
+        <source>the material %1 names the appearance %2, which it does not have</source>
+        <translation>재질 %1에서 외관 %2을(를) 지정했지만 해당 재질에 이 외관이 없습니다</translation>
     </message>
     <message>
         <source>the material %1 names the appearance %2, which neither it nor the design has</source>
@@ -104924,6 +108994,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the material of %1</source>
         <translation>%1의 재질</translation>
+    </message>
+    <message>
+        <source>the material of the rubber (%1) does not say to what stretch its constants hold, so the results do not warn of a larger one</source>
+        <translation>고무 재질(%1)에 상수가 유효한 신장비의 한계가 없어, 이를 넘어도 결과에서 경고하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the materials or the print settings keep different values, and the project has one for all its filaments: left out, so the slicer uses its default; choose it in the slicer</source>
+        <translation>재질이나 출력 설정의 값이 서로 다르지만 프로젝트는 모든 필라멘트에 하나의 값만 가집니다. 값을 생략했으므로 슬라이서의 기본값이 사용됩니다. 슬라이서에서 선택하세요</translation>
     </message>
     <message>
         <source>the mates leave %1 free motions of a kind no joint has</source>
@@ -105466,6 +109544,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>모델에 해당 주석이 없습니다</translation>
     </message>
     <message>
+        <source>the model is too large for the iterative solver: it has too many unknowns</source>
+        <translation>모델이 반복 솔버로 풀기에 너무 큽니다. 미지수가 너무 많습니다</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Element Size in Mesh Settings needs less</source>
+        <translation>모델이 너무 큽니다. 자유도 %1개에 %2 MiB가 필요하지만 %3 MiB까지 허용됩니다. 메시 설정의 요소 크기을(를) 늘리면 필요한 양이 줄어듭니다</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Optimize Infill needs less</source>
+        <translation>모델이 너무 큽니다. 자유도 %1개에 %2 MiB가 필요하지만 %3 MiB까지 허용됩니다. 채움 최적화의 복셀 크기을(를) 늘리면 필요한 양이 줄어듭니다</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Topology Settings needs less</source>
+        <translation>모델이 너무 큽니다. 자유도 %1개에 %2 MiB가 필요하지만 %3 MiB까지 허용됩니다. 위상 최적화 설정의 복셀 크기을(를) 늘리면 필요한 양이 줄어듭니다</translation>
+    </message>
+    <message>
         <source>the model part&apos;s root is not a 3MF core &lt;model&gt; (%1)</source>
         <translation>모델 파트의 루트가 3MF 핵심 요소 &lt;model&gt;이 아닙니다(%1)</translation>
     </message>
@@ -105500,6 +109594,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the modeled thread&apos;s profile is ISO 68-1&apos;s at the size&apos;s basic diameters</source>
         <translation>모델링된 나사산은 해당 크기의 기본 지름에 맞춘 ISO 68-1의 프로파일을 사용합니다</translation>
+    </message>
+    <message>
+        <source>the modes are counted from 1</source>
+        <translation>모드 번호는 1부터 시작합니다</translation>
     </message>
     <message>
         <source>the module is too large for the reference diameter</source>
@@ -105546,6 +109644,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>모션 %1이(가) 중복 지정되었습니다</translation>
     </message>
     <message>
+        <source>the motion is not given with a section: ask for the phases one by one</source>
+        <translation>단면과 함께 움직임을 제공할 수 없습니다. 위상을 하나씩 요청하세요</translation>
+    </message>
+    <message>
+        <source>the motion is not given with results beside: ask for the phases one by one</source>
+        <translation>나란히 놓은 결과와 함께 움직임을 제공할 수 없습니다. 위상을 하나씩 요청하세요</translation>
+    </message>
+    <message>
         <source>the motion study needs a name</source>
         <translation>모션 해석에 이름이 필요합니다</translation>
     </message>
@@ -105576,6 +109682,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the mount frame</source>
         <translation>장착 좌표계</translation>
+    </message>
+    <message>
+        <source>the mount frame is in another component and has no link to where the design shows it: pick the frame again</source>
+        <translation>장착 좌표계가 다른 구성요소에 있고 설계에 표시되는 위치로 연결되는 링크가 없습니다. 좌표계를 다시 선택하세요</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2, not in %3, where the link %4 leads</source>
+        <translation>%1의 장착 좌표계는 링크 %4이(가) 이어지는 %3이(가) 아니라 %2에 있습니다</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2; a feature of %3 cannot use it without a link in datum_links</source>
+        <translation>%1의 장착 좌표계는 %2에 있습니다. datum_links에 링크가 없으면 %3의 피처에서 사용할 수 없습니다</translation>
     </message>
     <message>
         <source>the mount&apos;s fields: %1</source>
@@ -105714,12 +109832,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>이름에 슬래시를 사용할 수 없습니다</translation>
     </message>
     <message>
+        <source>the name of a body</source>
+        <translation>바디의 이름</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>구배를 적용한 면의 이름을 읽지 못했습니다</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>고정 모서리의 이름을 읽지 못했습니다</translation>
+    </message>
+    <message>
+        <source>the name of the body</source>
+        <translation>해당 바디의 이름</translation>
+    </message>
+    <message>
+        <source>the name of the body %1</source>
+        <translation>바디 %1의 이름</translation>
+    </message>
+    <message>
+        <source>the name of the component %1</source>
+        <translation>구성요소 %1의 이름</translation>
     </message>
     <message>
         <source>the name&apos;s formula cannot be evaluated: %1</source>
@@ -105744,6 +109878,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the nearest edge of the replay, an edge of %1, is %2 mm from it and %3 mm long</source>
         <translation>이력을 재생한 결과에서 가장 가까운 모서리(%1의 모서리)는 %2 mm 떨어져 있으며 길이는 %3 mm입니다</translation>
+    </message>
+    <message>
+        <source>the nearest point</source>
+        <translation>가장 가까운 점</translation>
+    </message>
+    <message>
+        <source>the nearest point of a selection</source>
+        <translation>선택 항목의 가장 가까운 점</translation>
     </message>
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
@@ -105886,6 +110028,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>노이즈 평활화 횟수는 1~20회여야 합니다. 입력값: %1</translation>
     </message>
     <message>
+        <source>the normal deviation must be from %1 to %2 degrees, got %3</source>
+        <translation>법선 편차는 %1~%2도여야 합니다. 입력된 값: %3</translation>
+    </message>
+    <message>
         <source>the normal is along the radius to the start: it has no plane</source>
         <translation>법선이 시작점을 향하는 반지름과 평행하여 평면을 정할 수 없습니다</translation>
     </message>
@@ -105900,6 +110046,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>주석의 선택 항목에 가리킬 점이 없습니다. 화살표가 놓일 위치를 선택하세요</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: only a Bambu Studio project keeps the nozzles chosen for a plate&apos;s filaments</source>
+        <translation>노즐 할당을 보내지 않습니다. 플레이트의 필라멘트에 선택한 노즐은 Bambu Studio 프로젝트에만 저장됩니다</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: the bodies are on plates that assign nozzles differently; send the plates, or one plate at a time, to keep them</source>
+        <translation>노즐 할당을 보내지 않습니다. 바디가 노즐 할당이 서로 다른 플레이트에 있습니다. 할당을 유지하려면 플레이트를 보내거나 한 번에 플레이트 하나씩 보내세요</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: they are for other filaments than the bodies print with; assign the nozzles again in Plate Settings</source>
+        <translation>노즐 할당을 보내지 않습니다. 바디를 출력하는 필라멘트가 아닌 다른 필라멘트에 대한 할당입니다. 플레이트 설정에서 노즐을 다시 할당하세요</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of some plates (they give no nozzle for the filaments)</source>
+        <translation>일부 플레이트의 노즐 할당(필라멘트의 노즐이 지정되지 않음)</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
+        <translation>플레이트의 노즐 할당(라이브러리는 플레이트를 저장하지 않으므로 사용하려면 설계로 가져오세요)</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -105932,6 +110098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the numbering of the comments&apos; images is damaged</source>
         <translation>댓글 이미지의 번호 정보가 손상되었습니다</translation>
+    </message>
+    <message>
+        <source>the numbering of the parameters is damaged</source>
+        <translation>매개변수의 번호 매기기가 손상되었습니다</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -106078,6 +110248,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>측정의 시작 객체와 패턴의 대상 객체가 이미 같은 높이에 놓여 있습니다</translation>
     </message>
     <message>
+        <source>the object to measure from or to pattern to is not geometry of the component it is picked on</source>
+        <translation>측정 기준 또는 패턴을 맞출 대상 객체가 선택한 구성요소의 형상이 아닙니다</translation>
+    </message>
+    <message>
         <source>the object to pattern to</source>
         <translation>패턴을 맞출 대상 객체</translation>
     </message>
@@ -106114,6 +110288,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>투영 원본 또는 이 스케치의 인스턴스가 더 이상 설계에 없습니다</translation>
     </message>
     <message>
+        <source>the occurrence of the shaft&apos;s keyway it mates with is no longer in the design</source>
+        <translation>짝이 되는 샤프트 키홈의 인스턴스가 더 이상 설계에 없습니다</translation>
+    </message>
+    <message>
         <source>the occurrence of the shaft&apos;s spline it mates with is no longer in the design</source>
         <translation>맞물리던 축의 스플라인 인스턴스가 더 이상 설계에 없습니다</translation>
     </message>
@@ -106144,6 +110322,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the occurrence the plane is picked on is no longer in the design</source>
         <translation>평면을 선택한 인스턴스가 더 이상 설계에 없습니다</translation>
+    </message>
+    <message>
+        <source>the occurrence the point is picked on is no longer in the design</source>
+        <translation>점을 선택한 인스턴스가 더 이상 설계에 없습니다</translation>
     </message>
     <message>
         <source>the occurrence the profiles were picked at is no longer in the design</source>
@@ -106300,6 +110482,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the offset must be finite</source>
         <translation>간격띄우기 값은 유한해야 합니다</translation>
+    </message>
+    <message>
+        <source>the offset must not be negative</source>
+        <translation>간격띄우기는 음수일 수 없습니다</translation>
     </message>
     <message>
         <source>the offset must not be negative, got %1</source>
@@ -106512,6 +110698,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the operation was cancelled</source>
         <translation>작업이 취소되었습니다</translation>
+    </message>
+    <message>
+        <source>the option %1 of %2</source>
+        <translation>%2의 옵션 %1</translation>
     </message>
     <message>
         <source>the order of a split face&apos;s pieces</source>
@@ -106950,6 +111140,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>부품에 측정의 기준이 되는 B 끝이 없습니다</translation>
     </message>
     <message>
+        <source>the part has no flat ends across the surface&apos;s direction</source>
+        <translation>부품에 서피스 방향을 가로지르는 평평한 끝이 없습니다</translation>
+    </message>
+    <message>
         <source>the part has no length to find its middle</source>
         <translation>부품에 길이가 없어 중앙을 찾을 수 없습니다</translation>
     </message>
@@ -107374,6 +111568,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>복사 대상 패턴에 요소가 %1개 있습니다. 요소 %2은(는) 없습니다</translation>
     </message>
     <message>
+        <source>the pattern its components follow was on a component inside the replaced one; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>구성요소가 따르는 패턴이 교체된 구성요소 내부의 구성요소에 있었습니다. 따를 다른 패턴을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
+    </message>
+    <message>
         <source>the pattern laid flat overlaps itself: develop fewer faces at once, or open the strip at another face</source>
         <translation>전개한 패턴이 자체적으로 겹칩니다. 한 번에 전개할 면 수를 줄이거나 다른 면에서 띠를 여세요</translation>
     </message>
@@ -107572,6 +111770,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the person needs an e-mail address</source>
         <translation>사용자에게 이메일 주소가 필요합니다</translation>
+    </message>
+    <message>
+        <source>the phase must be a number</source>
+        <translation>위상은 숫자여야 합니다</translation>
     </message>
     <message>
         <source>the pick</source>
@@ -107834,8 +112036,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1의 위치는 스케치 구성요소의 발생 인스턴스가 아닙니다</translation>
     </message>
     <message>
+        <source>the place of the shoulder or the rim is a length</source>
+        <translation>어깨나 테두리의 위치는 길이입니다</translation>
+    </message>
+    <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
         <translation>모서리 위의 위치 값은 시작점의 0에서 끝점의 1 사이여야 합니다. 입력값: %1</translation>
+    </message>
+    <message>
+        <source>the place the ball hits is not in the mesh</source>
+        <translation>공이 부딪히는 곳이 메시에 없습니다</translation>
     </message>
     <message>
         <source>the place to paste at is not a point</source>
@@ -108014,6 +112224,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>길이가 끝나는 평면이 부품의 길이 방향을 따라 놓여 있습니다</translation>
     </message>
     <message>
+        <source>the plane they start on</source>
+        <translation>이가 시작되는 평면</translation>
+    </message>
+    <message>
+        <source>the plane they start on is not square to the gear&apos;s axis</source>
+        <translation>이가 시작되는 평면이 기어 축과 수직이 아닙니다</translation>
+    </message>
+    <message>
+        <source>the plane they start on was not read</source>
+        <translation>이가 시작되는 평면을 읽지 못했습니다</translation>
+    </message>
+    <message>
         <source>the plane was not made</source>
         <translation>평면을 만들지 못했습니다</translation>
     </message>
@@ -108124,6 +112346,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the plastic rule&apos;s thickness must be greater than zero, got %1</source>
         <translation>플라스틱 규칙의 두께는 0보다 커야 합니다. 입력값은 %1입니다</translation>
+    </message>
+    <message>
+        <source>the plastic strain at which %1 breaks must be positive</source>
+        <translation>%1이(가) 파단되는 소성 변형률은 양수여야 합니다</translation>
     </message>
     <message>
         <source>the plate %1 has no planar face</source>
@@ -108294,6 +112520,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>점이 시트 재질 위에 있지 않습니다</translation>
     </message>
     <message>
+        <source>the point is not on the swept flange laid flat</source>
+        <translation>점이 펼친 스윕 플랜지 위에 있지 않습니다</translation>
+    </message>
+    <message>
         <source>the point is on a reference curve or a face; detach it first</source>
         <translation>점이 참조 곡선이나 면에 있습니다. 먼저 부착을 해제하세요</translation>
     </message>
@@ -108384,6 +112614,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the point that picks an open edge is not finite</source>
         <translation>열린 모서리를 선택하는 점이 유한하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the point the ball hits is not finite</source>
+        <translation>공이 부딪히는 점이 유한하지 않습니다</translation>
     </message>
     <message>
         <source>the point was left out</source>
@@ -108498,6 +112732,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>셀 점의 좌표는 유한해야 합니다</translation>
     </message>
     <message>
+        <source>the points of the curve lie too close together for this law: measure further or take a law with fewer constants</source>
+        <translation>이 법칙을 사용하기에는 곡선의 점이 너무 가깝습니다. 더 넓은 범위를 측정하거나 상수가 적은 법칙을 사용하세요</translation>
+    </message>
+    <message>
         <source>the points picked on the cloud lie on one line, so they do not fix a turn about it: pick a point off that line</source>
         <translation>점군에서 선택한 점이 한 직선에 있어 이 직선을 중심으로 한 회전을 결정할 수 없습니다. 직선에서 벗어난 점을 선택하세요</translation>
     </message>
@@ -108512,6 +112750,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the points shown of a point cloud must be from 1 to %1, got %2</source>
         <translation>점군에 표시할 점의 수는 1~%1 범위여야 합니다. 입력값: %2</translation>
+    </message>
+    <message>
+        <source>the points the circle or arc drawn in the view refers to are no longer in the view</source>
+        <translation>뷰에 그린 원 또는 호가 참조하는 점이 더 이상 뷰에 없습니다</translation>
     </message>
     <message>
         <source>the points the line drawn in the view refers to are no longer in the view</source>
@@ -109056,6 +113298,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the project&apos;s instructions go only with a published design</source>
         <translation>프로젝트 지침은 게시된 설계와 함께만 전달됩니다</translation>
+    </message>
+    <message>
+        <source>the project&apos;s nozzle assignments are not in the design yet: choose the plate each of them is for and set its nozzles with edit_print_plate (without plate in a design that has no print plates)</source>
+        <translation>프로젝트의 노즐 할당이 아직 설계에 없습니다. 각 할당을 적용할 플레이트를 선택하고 edit_print_plate로 노즐을 설정하세요(인쇄 플레이트가 없는 설계에서는 plate 없이 사용)</translation>
     </message>
     <message>
         <source>the project&apos;s repository has no remote %1</source>
@@ -109734,6 +113980,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>반직선이 %1을(를) 따라 이어지며 아무것과도 만나지 않습니다</translation>
     </message>
     <message>
+        <source>the reach is a positive length</source>
+        <translation>탐색 범위는 양수 길이여야 합니다</translation>
+    </message>
+    <message>
         <source>the rebuilt solid is not valid (%1); no geometry was converted</source>
         <translation>재구성한 솔리드가 유효하지 않아(%1) 형상을 변환하지 않았습니다</translation>
     </message>
@@ -110126,6 +114376,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>교체된 항목에 이름이나 위치가 일치하는 %1이(가) 없어 방향 참조가 사라졌습니다. 새 방향을 지정할 때까지 조인트가 실패합니다</translation>
     </message>
     <message>
+        <source>the replacement has no mount frame %1; its direction is along the mount frame %2, matched by order: check that it is the right one</source>
+        <translation>대체 항목에 장착 좌표계 %1이(가) 없습니다. 방향은 순서대로 맞춘 장착 좌표계 %2을(를) 따릅니다. 올바른지 확인하세요</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame %1; the mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>대체 항목에 장착 좌표계 %1이(가) 없어 순서대로 맞춘 장착 좌표계 %2이(가) 대신합니다. 올바른지 확인하세요</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>대체 항목에 %1에 해당하는 장착 좌표계가 없습니다. 새 형상을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for its direction along %1; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>대체 항목에 %1을(를) 따르는 방향에 해당하는 장착 좌표계가 없습니다. 방향이 없어졌으며 새 방향을 지정할 때까지 조인트가 실패합니다</translation>
+    </message>
+    <message>
+        <source>the replacement has no pattern that matches the one its components follow; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>대체 항목에 구성요소가 따르는 패턴과 일치하는 패턴이 없습니다. 따를 다른 패턴을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
+    </message>
+    <message>
+        <source>the replacement&apos;s frame for the mount frame %1 is a joint origin, which gives a plane but no axis and no point; it stays, marked as broken, until it is given new geometry</source>
+        <translation>장착 좌표계 %1에 대응하는 대체 항목의 좌표계는 조인트 원점이며, 평면은 있지만 축과 점이 없습니다. 새 형상을 지정할 때까지 연결이 끊어진 상태로 남습니다</translation>
+    </message>
+    <message>
         <source>the replay</source>
         <translation>이력 재생 결과</translation>
     </message>
@@ -110244,6 +114518,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the result&apos;s face has no usable name</source>
         <translation>결과의 면에 사용할 수 있는 이름이 없습니다</translation>
+    </message>
+    <message>
+        <source>the results are not of a vibration study</source>
+        <translation>진동 해석의 결과가 아닙니다</translation>
     </message>
     <message>
         <source>the revolve angle must be greater than zero, got %1</source>
@@ -110414,6 +114692,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>슬라이드 여유 공간은 음수일 수 없습니다</translation>
     </message>
     <message>
+        <source>the root and the tip profile are too different: the wing&apos;s surfaces cross between them</source>
+        <translation>뿌리 익형과 끝 익형이 너무 달라 그 사이에서 날개의 면이 교차합니다</translation>
+    </message>
+    <message>
         <source>the root component</source>
         <translation>루트 구성요소</translation>
     </message>
@@ -110464,6 +114746,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the root fillets take the whole flank</source>
         <translation>이뿌리 필렛이 이옆면 전체를 차지합니다</translation>
+    </message>
+    <message>
+        <source>the root incidence and the twist together must be less than 90 degrees either way: beyond that the tip is the wrong way round</source>
+        <translation>뿌리 붙임각과 비틀림의 합은 양쪽 방향 모두 90도 미만이어야 합니다. 이를 넘으면 끝의 앞뒤가 뒤집힙니다</translation>
     </message>
     <message>
         <source>the root storage&apos;s class is {%1}, not a part&apos;s</source>
@@ -110636,6 +114922,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the rows set only options while Only these rows is off (closed), not %1</source>
         <translation>이 행만이 꺼져 있으면(닫힌 상태) 행에서 옵션만 설정할 수 있습니다. %1은(는) 설정할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 give no stiffness: C10 (with C01) must be positive</source>
+        <translation>%1의 고무 상수로는 강성이 나오지 않습니다. C10(C01 포함)은 양수여야 합니다</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 must be numbers</source>
+        <translation>%1의 고무 상수는 숫자여야 합니다</translation>
+    </message>
+    <message>
+        <source>the rubber materials are of %1 bodies, the analysis has %2</source>
+        <translation>고무 재질은 바디 %1개에 대한 것이지만 해석에는 바디가 %2개 있습니다</translation>
     </message>
     <message>
         <source>the rule %1</source>
@@ -110910,6 +115208,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>두 번째 곡선: %1</translation>
     </message>
     <message>
+        <source>the second digit of a five-digit NACA code is the camber position, from 1 for 5 % to 5 for 25 % of the chord</source>
+        <translation>5자리 NACA 코드의 두 번째 숫자는 최대 캠버 위치이며, 시위의 5 %를 뜻하는 1부터 25 %를 뜻하는 5까지입니다</translation>
+    </message>
+    <message>
         <source>the second direction is not a direction</source>
         <translation>두 번째 방향 값이 방향이 아닙니다</translation>
     </message>
@@ -110932,6 +115234,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the second input: %1</source>
         <translation>두 번째 입력: %1</translation>
+    </message>
+    <message>
+        <source>the second nozzle of a filament the project has twice (one material here, it keeps the first one&apos;s nozzle)</source>
+        <translation>프로젝트에 두 번 포함된 필라멘트의 두 번째 노즐(여기서는 재질 하나로 합쳐지며 첫 번째 필라멘트의 노즐을 유지함)</translation>
     </message>
     <message>
         <source>the second picked curve is projected and keeps the shape of its source; convert it with Convert to Unlinked Sketch Geometry first</source>
@@ -111012,6 +115318,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the section of family %1 is none of the known (rectangular, round, I, L, U, hollow)</source>
         <translation>패밀리 %1의 단면이 지원 유형(직사각형, 원형, I형, L형, U형, 중공)에 해당하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file crosses itself with this trailing edge: choose the file&apos;s own or another thickness</source>
+        <translation>이 뒷전을 사용하면 익형 파일의 단면이 자체 교차합니다. 파일 고유의 두께나 다른 두께를 선택하세요</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file has no thickness</source>
+        <translation>익형 파일의 단면에 두께가 없습니다</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file touches or crosses itself: its points must run along one surface and back along the other</source>
+        <translation>익형 파일의 단면이 자체 접촉하거나 교차합니다. 점은 한쪽 면을 따라갔다가 다른 쪽 면을 따라 되돌아와야 합니다</translation>
     </message>
     <message>
         <source>the section offset must be finite</source>
@@ -111314,8 +115632,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>샤프트의 바디가 구성요소에 없습니다</translation>
     </message>
     <message>
+        <source>the shaft&apos;s keyway has no result to freeze</source>
+        <translation>샤프트의 키홈에 동결할 결과가 없습니다</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with is not made at this point of the timeline</source>
+        <translation>짝이 되는 샤프트 키홈이 타임라인의 이 위치까지 생성되지 않았습니다</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with no longer exists</source>
+        <translation>짝이 되는 샤프트 키홈이 더 이상 존재하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway lies across the bore where the two are assembled: place the hub on the shaft</source>
+        <translation>샤프트의 키홈이 조립 위치에서 보어를 가로지릅니다. 허브를 샤프트에 배치하세요</translation>
+    </message>
+    <message>
         <source>the shaft&apos;s round face has no axis</source>
         <translation>샤프트의 둥근 면에 축이 없습니다</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s spline has no result to freeze</source>
+        <translation>샤프트의 스플라인에 동결할 결과가 없습니다</translation>
     </message>
     <message>
         <source>the shaft&apos;s spline it mates with is not made at this point of the timeline</source>
@@ -111328,6 +115666,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the shaft&apos;s spline lies across the bore where the two are assembled: place the hub on the shaft</source>
         <translation>샤프트 스플라인이 조립 위치에서 보어를 가로지릅니다. 허브를 샤프트에 배치하세요</translation>
+    </message>
+    <message>
+        <source>the shaking needs a direction</source>
+        <translation>가진에는 방향이 필요합니다</translation>
+    </message>
+    <message>
+        <source>the shaking needs a size above 0</source>
+        <translation>가진의 크기는 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the shape says it has %1 bytes but has %2</source>
@@ -111346,6 +115692,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>형상 데이터가 비어 있습니다</translation>
     </message>
     <message>
+        <source>the share of the longest step must be above 0 and at most 1</source>
+        <translation>가장 긴 단계의 비율은 0보다 크고 1 이하여야 합니다</translation>
+    </message>
+    <message>
         <source>the share of the triangles to keep</source>
         <translation>유지할 삼각형의 비율</translation>
     </message>
@@ -111362,12 +115712,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>판재를 자기 자신의 성형 공구나 절단 바디로 사용할 수 없습니다</translation>
     </message>
     <message>
+        <source>the sheet comes apart where the steps of the edge path are rounded: make the transverse bend radius smaller</source>
+        <translation>모서리 경로의 단을 둥글게 만드는 곳에서 판재가 분리됩니다. 가로 방향 절곡 반경을 줄이세요</translation>
+    </message>
+    <message>
         <source>the sheet does not match the body&apos;s geometry</source>
         <translation>시트가 바디의 형상과 일치하지 않습니다</translation>
     </message>
     <message>
         <source>the sheet flange&apos;s boundary lies in no loop of its panel</source>
         <translation>판재 플랜지의 경계가 해당 패널의 어떤 루프에도 놓여 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>the sheet has a swept flange already: a sheet takes one; put the edges of both into one edge path, or edit that flange</source>
+        <translation>판재에 이미 스윕 플랜지가 있습니다. 판재 하나에는 하나만 만들 수 있습니다. 두 플랜지의 모서리를 하나의 모서리 경로에 넣거나 기존 플랜지를 편집하세요</translation>
     </message>
     <message>
         <source>the sheet has no bends to unfold</source>
@@ -111386,12 +115744,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>판재에 크기가 없습니다</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s chart</source>
-        <translation>판재에 로프트 플랜지의 전개용 좌표계가 없습니다</translation>
+        <source>the sheet has no fold along a curved line</source>
+        <translation>판재에 곡선을 따라 접은 부분이 없습니다</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s or contour roll&apos;s chart</source>
-        <translation>판재에 로프트 플랜지나 윤곽 말기의 전개용 좌표계가 없습니다</translation>
+        <source>the sheet has no lofted flange&apos;s chart</source>
+        <translation>판재에 로프트 플랜지의 전개용 좌표계가 없습니다</translation>
     </message>
     <message>
         <source>the sheet has no panel</source>
@@ -111616,12 +115974,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>크기는 1픽셀 이상이어야 합니다</translation>
     </message>
     <message>
+        <source>the size must be greater than zero</source>
+        <translation>크기는 0보다 커야 합니다</translation>
+    </message>
+    <message>
         <source>the size must be greater than zero, got %1</source>
         <translation>크기는 0보다 커야 합니다. 입력값: %1</translation>
     </message>
     <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>픽셀 크기는 0보다 커야 합니다. 입력값: %1</translation>
+    </message>
+    <message>
+        <source>the size of the shaking must be above 0</source>
+        <translation>가진의 크기는 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
@@ -111702,6 +116068,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the sketch has a reference curve of that source already</source>
         <translation>스케치에 이미 같은 원본에서 가져온 참조 곡선이 있습니다</translation>
+    </message>
+    <message>
+        <source>the sketch has an airfoil, which follows its values: change its chord length and place instead, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>스케치에 값을 따르는 익형이 있습니다. 대신 익형의 시위 길이와 위치를 변경하거나 먼저 일반 형상으로 바꾸세요(연결 없는 스케치 형상으로 변환)</translation>
     </message>
     <message>
         <source>the sketch has an open block instance</source>
@@ -111912,6 +116282,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>스케치 점</translation>
     </message>
     <message>
+        <source>the sketch takes faces of that body in two places</source>
+        <translation>스케치가 해당 바디의 면을 두 곳에서 가져옵니다</translation>
+    </message>
+    <message>
         <source>the sketch the note points at is gone</source>
         <translation>주석이 가리키는 스케치가 없어졌습니다</translation>
     </message>
@@ -112080,6 +116454,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>슬롯 끝면은 평탄면이어야 합니다</translation>
     </message>
     <message>
+        <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
+        <translation>익형 파일의 점을 지나는 매끄러운 곡선이 자체 교차합니다. 단면이 휘는 부분에 점이 더 필요합니다</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s catch (%1 mm) must be shorter than its arm (%2 mm)</source>
         <translation>스냅 끼움의 걸림 길이(%1 mm)는 암 길이(%2 mm)보다 짧아야 합니다</translation>
     </message>
@@ -112220,6 +116598,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>경간 %1 mm이(가) 부재 하나의 폭(%2 mm)보다 좁습니다</translation>
     </message>
     <message>
+        <source>the spectrum needs two points or more</source>
+        <translation>스펙트럼에는 점이 둘 이상 필요합니다</translation>
+    </message>
+    <message>
+        <source>the spectrum needs two points or more with rising frequencies and densities above 0</source>
+        <translation>스펙트럼에는 진동수가 점점 커지고 밀도가 0보다 큰 점이 둘 이상 필요합니다</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies and densities must be above 0</source>
+        <translation>스펙트럼의 진동수와 밀도는 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies must rise from point to point</source>
+        <translation>스펙트럼의 진동수는 점마다 커져야 합니다</translation>
+    </message>
+    <message>
+        <source>the speed of straining, which makes most materials stronger, is left out: %1</source>
+        <translation>대부분의 재질을 더 강하게 만드는 변형률 속도는 고려하지 않음: %1</translation>
+    </message>
+    <message>
         <source>the spindle</source>
         <translation>스핀들</translation>
     </message>
@@ -112306,6 +116704,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the split</source>
         <translation>분할</translation>
+    </message>
+    <message>
+        <source>the split at a hinge could not be made</source>
+        <translation>힌지에서 분할할 수 없습니다</translation>
     </message>
     <message>
         <source>the split can&apos;t hold</source>
@@ -112484,6 +116886,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>단계 값은 양수여야 합니다. 입력값: %1</translation>
     </message>
     <message>
+        <source>the stiffness of the rubber (%1) is a rough estimate from its Shore A hardness (%2): give measured values for results to rely on</source>
+        <translation>고무(%1)의 강성은 쇼어 A 경도(%2)에서 구한 대략적인 추정값입니다. 신뢰할 수 있는 결과를 얻으려면 측정값을 지정하세요</translation>
+    </message>
+    <message>
         <source>the stitch tolerance must not be negative, got %1</source>
         <translation>봉합 공차는 음수일 수 없습니다. 입력값은 %1입니다</translation>
     </message>
@@ -112498,6 +116904,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the store path %1 is not a regular file or folder</source>
         <translation>저장소 경로 %1이(가) 일반 파일이나 폴더가 아닙니다</translation>
+    </message>
+    <message>
+        <source>the stored bodies are damaged or cut short</source>
+        <translation>저장된 바디가 손상되었거나 잘렸습니다</translation>
     </message>
     <message>
         <source>the stored bodies chosen</source>
@@ -112524,6 +116934,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>저장된 모서리</translation>
     </message>
     <message>
+        <source>the stored section of the airfoil file is damaged: choose the file again</source>
+        <translation>저장된 익형 파일의 단면이 손상되었습니다. 파일을 다시 선택하세요</translation>
+    </message>
+    <message>
         <source>the stored state it ran on was cleaned of %1 faces narrower than the import tolerance</source>
         <translation>실행에 사용된 저장 상태에서 가져오기 공차보다 좁은 면 %1개가 정리되었습니다</translation>
     </message>
@@ -112538,6 +116952,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the straight lines of faces</source>
         <translation>면의 직선</translation>
+    </message>
+    <message>
+        <source>the strain it breaks at must be above 0</source>
+        <translation>파단되는 변형률은 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the stream ends after chain %1</source>
@@ -112556,8 +116974,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>스트림이 선언된 길이보다 짧습니다</translation>
     </message>
     <message>
+        <source>the strengthening of %1 with speed needs a coefficient of 0 or more and a positive reference strain rate</source>
+        <translation>%1의 속도에 따른 경화에는 0 이상의 계수와 양의 기준 변형률 속도가 필요합니다</translation>
+    </message>
+    <message>
         <source>the strengths and the stiffness are those of a short load at room temperature: under a steady load a plastic part bends about twice as much in time and breaks at a lower load, and a warm one softens, PLA from about 55 °C</source>
         <translation>강도와 강성은 실온에서 짧게 작용하는 하중에 대한 값입니다. 일정한 하중이 계속되면 플라스틱 부품은 시간이 지나며 약 두 배로 휘고 더 낮은 하중에서 파단되며, 따뜻해지면 물러집니다. PLA는 약 55 °C부터 물러집니다</translation>
+    </message>
+    <message>
+        <source>the stress of %1 swings both ways: its load cycles must be fully reversed</source>
+        <translation>%1의 응력은 양방향으로 진동합니다. 하중 사이클이 완전 양진이어야 합니다</translation>
+    </message>
+    <message>
+        <source>the stress of the curve must be above 0 where the rubber is pulled and below 0 where it is pressed</source>
+        <translation>곡선의 응력은 고무가 당겨지는 곳에서 0보다 크고 눌리는 곳에서 0보다 작아야 합니다</translation>
     </message>
     <message>
         <source>the string does not end</source>
@@ -112598,6 +117028,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the structural analysis model is not imported</source>
         <translation>구조 해석 모델을 가져오지 않았습니다</translation>
+    </message>
+    <message>
+        <source>the study does not shake at random</source>
+        <translation>이 해석은 랜덤 진동이 아닙니다</translation>
+    </message>
+    <message>
+        <source>the study has neither a height nor a speed</source>
+        <translation>해석에 높이도 속도도 없습니다</translation>
+    </message>
+    <message>
+        <source>the study has no body to cool</source>
+        <translation>해석에 냉각할 바디가 없습니다</translation>
+    </message>
+    <message>
+        <source>the study has no load that swings; add a force, a pressure or a moment, or let the supports shake</source>
+        <translation>해석에 진동하는 하중이 없습니다. 힘, 압력 또는 모멘트를 추가하거나 지지부를 흔드세요</translation>
+    </message>
+    <message>
+        <source>the study needs a direction things fall to</source>
+        <translation>해석에는 물체가 떨어지는 방향이 필요합니다</translation>
     </message>
     <message>
         <source>the sub-assembly contains itself: it was left out</source>
@@ -112648,6 +117098,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>지지부: %1</translation>
     </message>
     <message>
+        <source>the supports shake the bodies, so these loads are not used: %1</source>
+        <translation>지지부가 바디를 흔들므로 다음 하중은 사용하지 않습니다: %1</translation>
+    </message>
+    <message>
+        <source>the supports, all together</source>
+        <translation>모든 지지부가 함께</translation>
+    </message>
+    <message>
+        <source>the supports, at random</source>
+        <translation>지지부가 랜덤으로</translation>
+    </message>
+    <message>
         <source>the suppression of %1</source>
         <translation>%1의 억제 상태</translation>
     </message>
@@ -112658,6 +117120,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the surface analysis: %1</source>
         <translation>곡면 분석: %1</translation>
+    </message>
+    <message>
+        <source>the surface deviation must be from %1 to %2 mm, got %3</source>
+        <translation>표면 편차는 %1~%2 mm여야 합니다. 입력된 값: %3</translation>
     </message>
     <message>
         <source>the surface extrusion of the curve of %1 has no direction: a curve feature&apos;s curve is extruded along a direction of its own</source>
@@ -112682,6 +117148,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the surface type analysis: %1</source>
         <translation>표면 유형 분석: %1</translation>
+    </message>
+    <message>
+        <source>the surfaces and the chord do not start at one point</source>
+        <translation>위아래 면과 시위선이 한 점에서 시작하지 않습니다</translation>
+    </message>
+    <message>
+        <source>the surfaces do not meet at the trailing edge</source>
+        <translation>위아래 면이 뒷전에서 만나지 않습니다</translation>
     </message>
     <message>
         <source>the surfaces it knits were not decoded</source>
@@ -113228,6 +117702,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>두께는 0일 수 없습니다. 입력값: %1</translation>
     </message>
     <message>
+        <source>the thickness of a 6-series or 6A-series airfoil must be from 1 % to 30 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>6계열 또는 6A계열 익형의 두께는 시위의 1 %~30 % 범위여야 합니다. 12퍼센트는 12 % 또는 0.12로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>익형의 두께는 시위의 0.1 % 이상 100 % 미만이어야 합니다. 12퍼센트는 12 % 또는 0.12로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the thickness of the trailing edge must be greater than zero: choose a sharp trailing edge for none</source>
+        <translation>뒷전의 두께는 0보다 커야 합니다. 두께를 없애려면 뒷전을 &apos;날카로운 모서리&apos;로 선택하세요</translation>
+    </message>
+    <message>
         <source>the thin extrude has no curves</source>
         <translation>얇은 돌출에 곡선이 없습니다</translation>
     </message>
@@ -113238,6 +117724,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the third chain: %1</source>
         <translation>세 번째 체인: %1</translation>
+    </message>
+    <message>
+        <source>the third digit of a five-digit NACA code is 0 for a simple mean line (23012) or 1 for a reflexed one (23112)</source>
+        <translation>5자리 NACA 코드의 세 번째 숫자는 단순 평균 캠버선이면 0(23012), 리플렉스 평균 캠버선이면 1(23112)입니다</translation>
     </message>
     <message>
         <source>the thread came from no thread library</source>
@@ -113332,6 +117822,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>나사산의 길이는 0보다 커야 합니다</translation>
     </message>
     <message>
+        <source>the thread&apos;s major diameter and pitch are lengths above 0</source>
+        <translation>나사산의 바깥지름과 피치는 0보다 큰 길이입니다</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>나사산 크기 %1이 구멍에 맞지 않습니다. 구멍의 지름은 Ø%2로, 이 크기의 바깥지름 Ø%3보다 작지 않습니다. 나사산 크기는 구멍을 따라 바뀌지 않으므로 맞는 크기를 선택하세요</translation>
     </message>
@@ -113358,6 +117852,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the thread&apos;s values could not be read</source>
         <translation>나사산 값을 읽을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the threads of %1 are not modeled</source>
+        <translation>%1의 나사산은 모델링되지 않았습니다</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -113412,8 +117910,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>시간은 초 단위의 숫자입니다</translation>
     </message>
     <message>
+        <source>the time is too long for the smallest element: solve a shorter time, or make the elements larger</source>
+        <translation>가장 작은 요소에 비해 시간이 너무 깁니다. 더 짧은 시간을 해석하거나 요소를 더 크게 만드세요</translation>
+    </message>
+    <message>
         <source>the time must be finite</source>
         <translation>시간은 유한해야 합니다</translation>
+    </message>
+    <message>
+        <source>the time must be from 0 to the end of %1</source>
+        <translation>시점은 0부터 %1의 끝까지여야 합니다</translation>
+    </message>
+    <message>
+        <source>the time step of mass scaling must be above 0</source>
+        <translation>질량 스케일링의 시간 단계는 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the time to solve must be above 0</source>
+        <translation>해석할 시간은 0보다 커야 합니다</translation>
     </message>
     <message>
         <source>the timeline group %1: its features are not all in the script</source>
@@ -113422,6 +117936,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the timeline marker could not be moved: %1</source>
         <translation>타임라인 마커를 옮길 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>the timeline&apos;s entries of made and copied components do not fit the design</source>
+        <translation>만들거나 복사한 구성요소의 타임라인 항목이 설계와 맞지 않습니다</translation>
     </message>
     <message>
         <source>the times of time samples %1 do not increase</source>
@@ -113588,6 +118106,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>트레이스한 곡선에 수평, 수직 및 접선 관계를 적용해 풀이할 수 없어 해당 관계 없이 추가했습니다</translation>
     </message>
     <message>
+        <source>the trailing edge does not close the surfaces</source>
+        <translation>뒷전이 위아래 면을 닫지 않습니다</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model on a wing of this size: use a thicker or a sharp trailing edge</source>
+        <translation>이 크기의 날개에서 모델링하기에는 뒷전이 너무 얇습니다. 뒷전을 더 두껍게 하거나 날카롭게 하세요</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model: use a longer chord or a sharp trailing edge</source>
+        <translation>뒷전이 너무 얇아 모델링할 수 없습니다. 시위를 늘리거나 뒷전을 날카롭게 하세요</translation>
+    </message>
+    <message>
+        <source>the trailing edge must be thinner than the airfoil section</source>
+        <translation>뒷전은 익형 단면보다 얇아야 합니다</translation>
+    </message>
+    <message>
+        <source>the trailing edge of an airfoil has become sharp or is no longer sharp: edit the airfoil to draw it again</source>
+        <translation>익형의 뒷전이 날카롭게 되었거나 더 이상 날카롭지 않습니다. 익형을 편집하여 다시 그리세요</translation>
+    </message>
+    <message>
+        <source>the trailing edge of the airfoil file&apos;s section has no direction</source>
+        <translation>익형 파일 단면의 뒷전에 방향이 없습니다</translation>
+    </message>
+    <message>
         <source>the trailing zeros of sketch numbers are damaged: true or false</source>
         <translation>스케치 숫자의 끝자리 0 설정이 손상되었습니다. true 또는 false여야 합니다</translation>
     </message>
@@ -113732,8 +118274,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>비틀기 각도는 숫자여야 합니다</translation>
     </message>
     <message>
+        <source>the twist axis must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>비틀림 축은 앞전의 0 %에서 뒷전의 100 %까지 시위 위에 있어야 합니다</translation>
+    </message>
+    <message>
         <source>the twist limit</source>
         <translation>비틀림 한계</translation>
+    </message>
+    <message>
+        <source>the two airfoil sections are not matched</source>
+        <translation>두 익형 단면이 서로 대응되지 않습니다</translation>
     </message>
     <message>
         <source>the two arcs have the same centre and never meet</source>
@@ -113948,6 +118498,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>전개 방정식이 “%1”을(를) 사용합니다. 두께, 반지름 및 각도만 사용할 수 있습니다</translation>
     </message>
     <message>
+        <source>the uniform load of a 6-series airfoil must be from 0 % to 99 % of the chord, or exactly 100 %: write 50 % or 0.5 for a = 0.5</source>
+        <translation>6계열 익형의 균일 하중 범위는 시위의 0 %~99 % 범위이거나 정확히 100 %여야 합니다. a = 0.5는 50 % 또는 0.5로 입력하세요</translation>
+    </message>
+    <message>
+        <source>the uniform load of a 6-series airfoil, such as a=0.5, is a number from 0 to 1</source>
+        <translation>a=0.5와 같은 6계열 익형의 균일 하중 범위는 0~1의 숫자입니다</translation>
+    </message>
+    <message>
+        <source>the uniform load of an airfoil must be a finite number</source>
+        <translation>익형의 균일 하중 범위는 유한한 숫자여야 합니다</translation>
+    </message>
+    <message>
         <source>the union of target %1 and tools %2 lost %3: %4</source>
         <translation>대상 %1과(와) 도구 %2의 결합에서 %3이(가) 손실되었습니다: %4</translation>
     </message>
@@ -113986,6 +118548,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the upper deviation is more than the lower</source>
         <translation>위 치수 허용차는 아래 치수 허용차보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>the usable length of the thread is a length above 0</source>
+        <translation>나사산의 유효 길이는 0보다 큰 길이입니다</translation>
     </message>
     <message>
         <source>the user name is too long or has U+0000</source>
@@ -114120,6 +118686,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>뷰에 나사산 선의 바디가 표시되지 않습니다</translation>
     </message>
     <message>
+        <source>the view does not show the body the circle or arc drawn in the view refers to</source>
+        <translation>뷰에 그린 원 또는 호가 참조하는 바디가 뷰에 표시되지 않습니다</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>뷰에 윤곽선을 선택한 바디가 표시되지 않습니다</translation>
     </message>
@@ -114146,6 +118716,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the view has no such local section</source>
         <translation>뷰에 해당 국부 단면이 없습니다</translation>
+    </message>
+    <message>
+        <source>the view is gone from the sheet</source>
+        <translation>뷰가 시트에서 없어졌습니다</translation>
     </message>
     <message>
         <source>the view is hidden: show it first</source>
@@ -114180,8 +118754,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>뷰는 투영선 위에 있으며 그 선을 따라서만 이동합니다</translation>
     </message>
     <message>
+        <source>the view leaves this part out: give a point beside the gap where it is broken</source>
+        <translation>뷰에서 이 부분을 생략합니다. 뷰가 끊긴 틈 옆의 점을 지정하세요</translation>
+    </message>
+    <message>
         <source>the view looks at the model from an angle: its lengths along x and y, ordinates and angles would be foreshortened; an aligned dimension measures the true length</source>
         <translation>이 뷰는 모델을 비스듬히 바라보므로 x 및 y 방향 길이, 좌표 치수와 각도가 실제보다 작게 보입니다. 정렬 치수로 실제 길이를 측정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>the view looks at the model from an angle: the size of a circle or an arc drawn in it would be foreshortened</source>
+        <translation>이 뷰는 모델을 비스듬히 바라보므로 뷰에 그린 원 또는 호의 크기가 실제보다 작게 보입니다</translation>
     </message>
     <message>
         <source>the view needs a name</source>
@@ -114226,6 +118808,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the view shows none of the joint edges of %1</source>
         <translation>뷰에 %1의 이음 모서리가 하나도 표시되지 않습니다</translation>
+    </message>
+    <message>
+        <source>the view shows the model, not the 2D drafting: project an edge of it</source>
+        <translation>이 뷰는 2D 제도가 아니라 모델을 표시합니다: 모델의 모서리를 투영하세요</translation>
     </message>
     <message>
         <source>the view takes its parent&apos;s style: choose its hidden and tangent edges in the parent view</source>
@@ -114388,6 +118974,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>찾은 이름에 경고가 유지됩니다</translation>
     </message>
     <message>
+        <source>the way down has no direction</source>
+        <translation>아래쪽 경로에 방향이 없습니다</translation>
+    </message>
+    <message>
+        <source>the way down needs a direction</source>
+        <translation>아래쪽 경로에는 방향이 필요합니다</translation>
+    </message>
+    <message>
+        <source>the way some plates choose their nozzles (another one than the project&apos;s)</source>
+        <translation>일부 플레이트의 노즐 선택 방식(프로젝트의 방식과 다름)</translation>
+    </message>
+    <message>
+        <source>the way the ball flies needs a direction</source>
+        <translation>공의 비행에는 방향이 필요합니다</translation>
+    </message>
+    <message>
         <source>the web between cells must be at least %1 mm, got %2</source>
         <translation>셀 사이의 웨브 두께는 %1 mm 이상이어야 합니다. 입력값: %2</translation>
     </message>
@@ -114422,6 +119024,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the weld would lie inside a part</source>
         <translation>용접이 부품 내부에 놓이게 됩니다</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration must be from 0 to %1 mm, got %2</source>
+        <translation>용접의 용입 깊이는 0~%1 mm여야 합니다. 입력값: %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration reaches out of the part</source>
+        <translation>용접의 용입이 부품 밖으로 나갑니다</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s second leg must be greater than zero and at most %1 mm, got %2</source>
+        <translation>용접의 두 번째 각장은 0보다 크고 %1 mm 이하여야 합니다. 입력값: %2</translation>
     </message>
     <message>
         <source>the weld&apos;s size must be greater than zero and at most %1 mm, got %2</source>
@@ -114470,6 +119084,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the width runs past an end of the edge: from %1 to %2 mm along an edge %3 mm long</source>
         <translation>폭이 모서리의 끝을 벗어납니다. 길이 %3 mm인 모서리를 따라 %1~%2 mm 범위를 차지합니다</translation>
+    </message>
+    <message>
+        <source>the wind is %1 times as fast as sound: the cooling study holds the air at one density, which is right up to %2 times</source>
+        <translation>바람이 음속의 %1배입니다. 냉각 해석은 공기의 밀도를 일정하게 보며, 이는 음속의 %2배까지 맞습니다</translation>
     </message>
     <message>
         <source>the window does not fit the frame at any scale</source>
@@ -117028,6 +121646,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>기능으로 해당 항목에 연결된 바디를 포함</translation>
     </message>
     <message>
+        <source>with the constants that follow the curve the rubber would give way by itself: take another law</source>
+        <translation>곡선을 따르는 상수로는 고무가 저절로 무너집니다. 다른 법칙을 사용하세요</translation>
+    </message>
+    <message>
         <source>with the faces tangent to the drafted ones</source>
         <translation>면이 구배를 준 면에 접하는 상태</translation>
     </message>
@@ -117038,6 +121660,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>with the items suppressed in the file before it built again, a feature that builds without them took far longer than it did then, so it was not tried there</source>
         <translation>파일에서 먼저 억제된 항목으로 다시 빌드했을 때, 그 항목 없이 빌드되는 피처가 그때보다 훨씬 오래 걸려서 그곳에서는 시도하지 않았습니다</translation>
+    </message>
+    <message>
+        <source>with these constants the rubber would give way by itself: check them, or give a smaller largest stretch</source>
+        <translation>이 상수로는 고무가 저절로 무너집니다. 상수를 확인하거나 최대 신장비를 더 작게 지정하세요</translation>
     </message>
     <message>
         <source>without %1 of its edges (%2); %3</source>
@@ -117719,6 +122345,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <source>%n holes with more than 4096 edges were left open</source>
         <translation>
             <numerusform>모서리가 4096개를 넘는 구멍 %n개를 열어 두었습니다</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>
+            <numerusform>인스턴스 %n개의 번호가 같은 구성요소의 앞선 인스턴스와 같아서 다음 빈 번호를 부여했습니다</numerusform>
         </translation>
     </message>
     <message numerus="yes">

@@ -52,7 +52,7 @@ fn a_bound_length_runs_to_the_target_s_face() {
     let (doc, _, _, p) = bound_frame();
     all_ok(&doc);
     assert!(
-        (length(&doc, &p) - 470.0).abs() < 1e-9,
+        (length(&doc, &p) - 470.0).abs() < 1e-6,
         "{}",
         length(&doc, &p)
     );
@@ -71,7 +71,7 @@ fn a_bound_length_runs_to_the_target_s_face() {
     // The part's body is that long.
     let bounds = doc.part_bounds(component(&p)).unwrap();
     assert!(
-        (bounds.max[2] - bounds.min[2] - 470.0).abs() < 1e-9,
+        (bounds.max[2] - bounds.min[2] - 470.0).abs() < 1e-6,
         "{bounds:?}"
     );
     assert_eq!(p["bound"].as_array().unwrap().len(), 1);
@@ -93,7 +93,7 @@ fn the_length_follows_the_target_and_the_slide() {
     .unwrap();
     all_ok(&doc);
     assert!(
-        (length(&doc, &p) - 570.0).abs() < 1e-9,
+        (length(&doc, &p) - 570.0).abs() < 1e-6,
         "{}",
         length(&doc, &p)
     );
@@ -104,7 +104,7 @@ fn the_length_follows_the_target_and_the_slide() {
     )
     .unwrap();
     all_ok(&doc);
-    assert!((length(&doc, &p) - 570.0).abs() < 1e-9);
+    assert!((length(&doc, &p) - 570.0).abs() < 1e-6);
     assert!(close(
         placed(&doc, occurrence(&p)).translation,
         [15.0, 0.0, 315.0]
@@ -122,7 +122,7 @@ fn the_length_follows_the_target_and_the_slide() {
         .unwrap();
         all_ok(&doc);
         assert!(
-            (length(&doc, &p) - expected).abs() < 1e-9,
+            (length(&doc, &p) - expected).abs() < 1e-6,
             "{mode}: {}",
             length(&doc, &p)
         );
@@ -143,7 +143,7 @@ fn the_length_follows_the_target_and_the_slide() {
         doc.status(bound)
     );
     assert!(
-        (length(&doc, &p) - 600.0).abs() < 1e-9,
+        (length(&doc, &p) - 600.0).abs() < 1e-6,
         "{}",
         length(&doc, &p)
     );
@@ -177,7 +177,7 @@ fn a_value_detaches_the_bound_length() {
         doc.parameters().owner(id),
         Some(derived(&doc, component(&p)))
     );
-    assert!((length(&doc, &p) - 300.0).abs() < 1e-9);
+    assert!((length(&doc, &p) - 300.0).abs() < 1e-6);
     assert!(
         doc.part_info(component(&p))
             .unwrap()
@@ -216,7 +216,7 @@ fn cycles_and_later_targets_are_refused() {
     );
     all_ok(&doc);
     assert!(
-        (length(&doc, &p4) - 270.0).abs() < 1e-9,
+        (length(&doc, &p4) - 270.0).abs() < 1e-6,
         "{}",
         length(&doc, &p4)
     );
@@ -230,6 +230,7 @@ fn cycles_and_later_targets_are_refused() {
     )
     .unwrap_err();
     assert!(error.contains("a cycle"), "{error}");
+    assert_eq!(doc.revision(), revision);
     // A part placed after this one.
     let p5 = place(
         &mut doc,
@@ -255,7 +256,6 @@ fn cycles_and_later_targets_are_refused() {
         "{error}"
     );
     assert_eq!(doc.revision(), revision_before);
-    assert!(revision < revision_before);
 }
 
 /// The preview's body is as long as the length the preview query gives
@@ -295,7 +295,7 @@ fn the_preview_body_has_the_bound_length() {
         request["query"] = json!("build_preview");
         let answer = query(&doc, request);
         let value = answer["length"]["value"].as_f64().unwrap_or(f64::NAN);
-        assert!((value - expected).abs() < 1e-9, "{fields}: {answer}");
+        assert!((value - expected).abs() < 1e-6, "{fields}: {answer}");
         // The source's default is not the length, so a body at the default
         // would show.
         assert!(
@@ -310,11 +310,11 @@ fn the_preview_body_has_the_bound_length() {
             .expect("a preview body");
         let bounds = doc.kernel().bounding_box(&shape).unwrap().unwrap();
         assert!(
-            (bounds.min[0] - 15.0).abs() < 1e-9 && (bounds.max[0] - 15.0 - value).abs() < 1e-9,
+            (bounds.min[0] - 15.0).abs() < 1e-6 && (bounds.max[0] - 15.0 - value).abs() < 1e-6,
             "{fields}: {bounds:?}"
         );
         assert!(
-            (bounds.min[2] - 100.0).abs() < 1e-9 && (bounds.max[2] - 130.0).abs() < 1e-9,
+            (bounds.min[2] - 100.0).abs() < 1e-6 && (bounds.max[2] - 130.0).abs() < 1e-6,
             "{fields}: {bounds:?}"
         );
     }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings core/model-api/src/drawing_annotations.rs
-# check-all sources: core/model-drawing/src/annotate.rs core/model/src/drawing tools/cli
+# check-all sources: core/model-drawing/src/annotate.rs core/model/src/drawing core/model-leaves/src/drawing tools/cli
 # Input-driven Windows UI test of a flange's bolt circle and the angle
 # between its holes (mitcad#1693) in the build VM (tools/ui-windows-lib.ps1
 # says how the input is posted), the counterpart of

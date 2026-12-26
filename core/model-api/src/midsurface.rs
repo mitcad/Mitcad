@@ -5,6 +5,7 @@
 //! thickness, for analysis. It reads the stored result only: no geometry
 //! is computed.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

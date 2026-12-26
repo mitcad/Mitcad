@@ -1071,6 +1071,6 @@ mod tests {
         assert!(s.solve(&SolveOptions::default()).is_ok());
         let a = s.analyze();
         assert!(a.conflicts.is_empty());
-        assert!(a.dof <= 1, "{}", a.dof);
+        assert_eq!(a.dof, 1);
     }
 }

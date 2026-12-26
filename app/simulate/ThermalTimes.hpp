@@ -35,7 +35,8 @@ QuantityUnit timeUnit(const QString& name);
 QuantityUnit timeUnitFor(double seconds);
 // A number of a time as a field keeps it: "12.5", "0.75".
 QString timeNumber(double seconds, const QuantityUnit& unit);
-// "12.5 min".
+// "12.5 min", with a no-break space (withUnit), here and in the lines and
+// the table below; a log line made from them goes through loggedText.
 QString timeText(double seconds, const QuantityUnit& unit);
 
 // A condition's rows of time (s) and factor (the model's `time_table`), or
@@ -52,6 +53,9 @@ QString timeTableText(const QJsonArray& rows, const QuantityUnit& unit);
 // comma may be the decimal sign); a first line that is not two numbers is
 // its heading, empty lines are passed over.
 TimeTable timeTableOfCsv(const QString& csv, const QuantityUnit& unit);
+// Why the file of this name was not imported, for the user: the table's
+// `problem` and what the file needs, its times in `unit`.
+QString timesNotImported(const QString& file, const QString& problem, const QuantityUnit& unit);
 
 // A condition on from one time to another (none: to the end), off before
 // and after.

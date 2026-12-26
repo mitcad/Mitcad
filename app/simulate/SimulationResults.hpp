@@ -17,6 +17,7 @@
 
 #include "FlowScene.hpp"
 #include "InfillResults.hpp"
+#include "SimulationGlyphs.hpp"
 
 namespace mitcad::simulate {
 
@@ -60,6 +61,18 @@ struct ResultsIso {
   std::vector<float> points;
 };
 
+// The colors the results are drawn in (mitcad#6728, Results' Color Scale):
+// blue through teal to violet (the default), green through yellow and orange
+// to red, or a thermal camera's dark to bright.
+enum class ColorScale { BlueToViolet, GreenToRed, Thermal };
+
+// A scale's key ("blue_to_violet", "green_to_red", "thermal"), the scale of
+// a key (the default for any other text), and its name as the panel and the
+// legend write it, in the user's language.
+QString colorScaleKey(ColorScale scale);
+ColorScale colorScaleOf(const QString& key);
+QString colorScaleName(ColorScale scale);
+
 struct ResultsMesh {
   std::vector<float> points;  // x, y, z per vertex
   std::vector<float> values;  // one per vertex; not a number where it is not known
@@ -75,6 +88,13 @@ struct ResultsMesh {
   // The surface's sharp edges (creaseEdges), two vertices each: drawn while
   // `edges` has none, since the colors are not shaded (mitcad#6074).
   std::vector<int> creases;
+  // Drawn over the colors when asked for (mitcad#6728), two vertices each,
+  // so that they move with the shape: the elements' edges and a grid of
+  // evenly spaced lines (simulation_field's `mesh_edges` and `grid`); and
+  // the study's supports and loads where the shape has them (`glyphs`).
+  std::vector<int> elementEdges;
+  std::vector<int> grid;
+  GlyphSet glyphs;
   std::vector<ResultsMarker> markers;
   bool showMarkers = false;
   // The study's probes labeled (simulation_field's `probes`), and a
@@ -106,9 +126,15 @@ struct ResultsMesh {
   double rangeMin = 0.0;
   double rangeMax = 0.0;
   int bands = 0;
+  // The colors of the values (mitcad#6728).
+  ColorScale colorScale = ColorScale::BlueToViolet;
   // Said after the legend's last line (mitcad#6152: which color stands for
   // the places that never reach the temperature).
   QString note;
+  // Of a nonlinear study that is still being solved (mitcad#6969): the share
+  // of the full load the shown load step carries (0: the solve is done),
+  // told under the legend.
+  double soFar = 0.0;
   // A printed part's infill zones (mitcad#6068), of the quantities
   // infill_zones and infill_density: the legend lists them.
   std::vector<InfillZone> zones;
@@ -175,7 +201,8 @@ struct ResultsMesh {
   QString probesLog() const;
   QString sectionLog() const;
   // "Simulation view options: Bracket 2 iso-surfaces, outline 12
-  // segments, beside Fine, fixed range 0 MPa to 50 MPa, 5 bands",
+  // segments, beside Fine, fixed range 0 MPa to 50 MPa, 5 bands, mesh
+  // edges 960, grid 212, 1 supports, 2 loads, colors green_to_red",
   // "Simulation view options: none" (mitcad#5178): the UI tests' line.
   QString optionsLog() const;
 };
@@ -191,6 +218,14 @@ double bandedScale(double t, int bands);
 // The scale's colour at `t` (0 to 1): from `low` through `mid` (at 0.5) to
 // `high`, mixed in sRGB.
 QColor scaleColor(double t, const QColor& low, const QColor& mid, const QColor& high);
+// The same through any number of colors, evenly spaced from 0 to 1
+// (mitcad#6728).
+QColor scaleColor(double t, const std::vector<QColor>& stops);
+
+// A round size (1, 2 or 5 times a power of ten) for a grid of about ten lines
+// along the longest side of the mesh's box, in a unit of `unit` mm
+// (mitcad#6728); 0 for a mesh without points.
+double gridSizeFor(const ResultsMesh& mesh, double unit);
 
 // A unit normal per vertex: the area-weighted mean of its triangles'.
 std::vector<float> vertexNormals(const ResultsMesh& mesh);
@@ -201,8 +236,9 @@ std::vector<float> vertexNormals(const ResultsMesh& mesh);
 std::vector<int> creaseEdges(const ResultsMesh& mesh, double degrees = 30.0);
 
 // A value as the legend writes it: three significant digits, the unit
-// after a space ("61.8 MPa", "0.00512 mm"); a number of cycles in full
-// ("84 100 cycles").
+// after a no-break space (withUnit; "61.8 MPa", "0.00512 mm"); a number of
+// cycles in full, kept with its word the same way ("84 100 cycles"). A log
+// line made from it goes through loggedText.
 QString legendValue(double value, const QString& unit);
 
 // A number of cycles in full to three digits, its thousands apart by
@@ -229,7 +265,7 @@ struct LegendText {
 LegendText legendText(const ResultsMesh& mesh);
 // "Simulation legend: Von Mises stress, Service: 0.42 MPa to 61.8 MPa;
 // Deformation ×12.5": the log line the UI tests read; an infill's zones
-// after it, "; zones 15 %: 52 % of the infill, ...".
+// after it, "; zones 15 %: 52 % of the infill, ...". Ordinary spaces.
 QString legendLog(const LegendText& text);
 // The legend under a report picture's caption (mitcad#5179): "0 MPa to
 // 61.8 MPa; Deformation ×12.5; 8 bands".

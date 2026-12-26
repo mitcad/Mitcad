@@ -362,8 +362,10 @@ curve is:
 | faces or bodies on both sides | where they meet ([below](#faces-and-bodies-that-meet)) |
 | a plane and faces or bodies | where the plane cuts them ([below](#a-planes-section)) |
 
-Its pieces are joined into one curve, in order, each running along it; the
-pieces are named `F5:curve1`, `F5:curve2`, ... in that order. The curve is
+Its pieces are joined into a curve, in order, each running along it; the
+pieces are named `F5:curve1`, `F5:curve2`, ... in that order. A result in
+several separate runs is kept whole, and `keep` (a point `[x, y, z]`) keeps
+one of them ([Curves in several runs](#curves-in-several-runs)). The curve is
 the feature's curve as every [curve feature's](#curve-features): a path as
 `{"feature": "F5"}` (a sweep's path and guide rails, a pipe's path, a
 loft's centre line and rails, a path pattern's path, the path of a
@@ -375,9 +377,8 @@ evaluates it again, and the features that take it with it.
 - **Refusals** say why: the two chains of one sketch (`both chains are
   curves of Sketch1: take the second from another sketch, on a plane at an
   angle to the first`); a result that branches (`the curve branches at (x,
-  y, z)`, each point where more than two pieces meet); a result in pieces
-  apart (`the curves cross in 2 separate stretches (from (…) to (…); a
-  closed loop through (…))`); each mode's own below.
+  y, z)`, each point where more than two pieces meet); each mode's own
+  below.
 - **Ribs and webs** grow from it when it lies in one plane: `"curves":
   {"feature": "F5"}` ([rib, web](sweeps-surfaces.md#rib-web)); a curve
   that lies in no one plane is refused. A curve of faces and bodies has no
@@ -461,9 +462,11 @@ faces or bodies as the other make a Projected Curve:
   split's tool sweeps, `face_refs::sweep_length`), into a surface
   (`Kernel::extrude_sheet`), and the surface is sectioned with the faces
   picked, or with the whole body where a body is picked
-  (`Kernel::shape_section`). The pieces are joined into one curve
+  (`Kernel::shape_section`). The pieces are joined into a curve
   (`joined_curve`'s rules and tolerance), which runs from its end nearer
-  to where the chain starts.
+  to where the chain starts. Where the direction meets the faces twice
+  (both sides of a cylinder) the curve has a run on each
+  ([Curves in several runs](#curves-in-several-runs)).
 - **`direction`** (optional, a reference): an axis, a straight edge or a
   sketch line (its direction), or a plane or a planar face (its normal),
   resolved as Emboss's projection direction. Absent: the sketch's normal
@@ -479,8 +482,7 @@ faces or bodies as the other make a Projected Curve:
   faces or bodies, not onto a plane: pick the faces or bodies to project
   onto`); curves that miss the faces (`projected along the direction, the
   curves do not meet the faces or bodies`, one way: `project the other way,
-  or both ways`); a result in several pieces (`the curves fall in N
-  separate pieces: … project one way only …`) or one that branches.
+  or both ways`); a result that branches.
 - **The app.** Solid › Create › Curves › Projected Curve
   (`solid.projected_curve`, after Intersection Curve; a repeat in the
   Surface tab's Curves group), app/COMMANDS.md "Projected Curve".
@@ -509,8 +511,7 @@ The two sides meet as they are: the geometry kernel's section of them
 joined into one curve as the sketches' crossing is, from its end nearer to
 the component's origin. A whole body picked takes all its faces. Faces and
 bodies that do not meet are refused (`the faces or bodies do not meet: they
-have no curve in common`), as is a result that branches or comes in
-stretches apart.
+have no curve in common`), as is a result that branches.
 
 #### A plane's section
 
@@ -655,11 +656,16 @@ and points along a path, Project and Intersect.
   tell how many points and how far from the formulas (`the curve runs
   through 96 points of its formulas, within 0.0021 mm of them`).
 - **Following the parameters:** the parameters its formulas and range
-  name are read, so a change of one makes the curve again, and the
+  name are read, and the tables they look values up in, so a change of a
+  parameter's value or of such a table makes the curve again, and the
   features after it. A renamed parameter is renamed in its formulas and
   range (not `t` in the formulas), in the rename's undo step
   (`document/equation_curves.rs`). A parameter they name is not deleted
-  (`delete_parameter` names the curve among its users).
+  (`delete_parameter` names the curve among its users), and a feature's own
+  one stays as a user parameter when the feature is deleted
+  (`document/parameter_readers.rs`). A renamed table or
+  column they read is renamed in them too, and a table they read is not
+  deleted (`document/table_readers.rs`).
 - **Refused at once** (`add_feature`, `edit_feature`): a formula or a range
   end that is empty (`the curve needs the formula z`, `the curve needs the
   end of its range`) or does not read (`the formula y does not read: …`),
@@ -830,7 +836,8 @@ several faces of one body that meet at edges, as one curve:
   refused (`the curve on a face links a body that is not the one of its
   face or of an edge or a vertex its ends meet`).
 - `datum_links` (optional, by feature, as a construction point's): the
-  sketch, 3D sketch, construction point or curve feature an end meets, in
+  sketch, 3D sketch, construction point, curve feature or derived part
+  (its mount frame, `{"mount": "F7:mount(end_b)"}`) an end meets, in
   another component ([Curve on Face's ends at other components'
   curves](#curve-on-faces-ends-at-other-components-curves)).
 - Each link is `{"source": <occurrence path>, "target": <where the curve's
@@ -857,7 +864,7 @@ face`, placed on the face).
 Code: `core/model/src/features/curve_on_face.rs` (`CurveOnFaceDef`),
 `core/model-base/src/kernel.rs` (`Kernel::curve_on_face`),
 `geometry/src/curve_on_face.cpp` (`geometry::curve_on_face`), the bridge in
-`core/ffi/src/kernel/intersection_curve.rs`. App:
+`core/ffi-kernel/src/kernel/intersection_curve.rs`. App:
 `app/commands/SweepCommands.cpp` (`curveOnFaceCommand`, `pickFitPoint`,
 `dragFitPoint`). Tests:
 `core/model-tests/features-curves/src/curves_on_faces_3532_tests.rs` (the
@@ -961,7 +968,7 @@ Code: `core/model/src/features/curve_on_face.rs` (`CurveOnFaceEnd`,
 (`preview_curve_on_face_held`), `core/model-base/src/kernel.rs`
 (`Kernel::curve_on_face_with_ends`, `FaceCurveEnd`, `FaceCurveHold`),
 `geometry/src/curve_on_face.cpp` (`curve_on_face` with `CurveOnFaceEnd`s),
-the bridge `curve_on_face_with_ends` (`core/ffi/src/kernel/intersection_curve.rs`,
+the bridge `curve_on_face_with_ends` (`core/ffi-kernel/src/kernel/intersection_curve.rs`,
 `core/cpp/bridge/intersection_curve.cpp`). Tests:
 `geometry/tests/test_curve_on_face.cpp` (`geometry.curve_on_face`: on a
 cylinder's side and on a freeform face a curve held Tangent and Curvature
@@ -995,8 +1002,9 @@ is, through the occurrence it was picked at:
   feature (`{"feature": "F3"}`) whose curve or point an end meets. Its
   curves and points are moved into the curve's coordinates by the link's
   placements (a sketch's or 3D sketch's pieces moved whole, a curve
-  feature's as a linked Intersection Curve's; a sketch point and a
-  construction point as a construction feature's datum references).
+  feature's as a linked Intersection Curve's; a sketch point, a
+  construction point and a derived part's mount frame, linked by the part,
+  as a construction feature's datum references).
 
 At each recompute the link's placements are read again, so the end
 follows the other component's curve when that curve changes and when its
@@ -1178,7 +1186,7 @@ short for the distance`).
 Code: `core/model/src/features/offset_curve.rs` (`OffsetCurveDef`),
 `core/model-base/src/kernel.rs` (`Kernel::offset_curve_on_face`),
 `geometry/src/curve_on_face.cpp` (`geometry::offset_curve_on_face`), the
-bridge in `core/ffi/src/kernel/intersection_curve.rs`. Tests:
+bridge in `core/ffi-kernel/src/kernel/intersection_curve.rs`. Tests:
 `core/model-tests/features-curves/src/curves_on_faces_3532_tests.rs` (an
 offset following its parameter and Flip, through save/reopen, one off the
 face), `geometry/tests/test_curve_on_face.cpp` (offsets along a cylinder,
@@ -1485,7 +1493,7 @@ polyline for each run of pieces that join, when there is more than one
 
 Code: `core/model/src/features/isoparametric_curve.rs`
 (`IsoparametricCurveDef`), `core/model-base/src/kernel.rs`
-(`IsoParameter`, `IsoPlace`, `IsoCurve`), `core/ffi/src/kernel/intersection_curve.rs`
+(`IsoParameter`, `IsoPlace`, `IsoCurve`), `core/ffi-kernel/src/kernel/intersection_curve.rs`
 (`iso_curves`), `geometry/src/iso_curve.cpp`. Tests:
 `geometry.iso_curve` (`geometry/tests/test_iso_curve.cpp`: a cylinder's
 u curve a line along its axis and its v curve a circle of its radius,
@@ -1528,8 +1536,9 @@ curves elsewhere (`FeatureDef::makes_curve`). What they share:
   surface ([trim_surface](sweeps-surfaces.md#trim_surface),
   [split_face](face-features.md#split_face)).
 
-- The curve is the feature's curve (`FeatureOutput::curve`), its pieces
-  named `F5:curve1`, `F5:curve2`, ... in order along it.
+- The curve is the feature's curve (`Extras::curve`), its pieces
+  named `F5:curve1`, `F5:curve2`, ... in order along it, run after run when
+  it is in several ([Curves in several runs](#curves-in-several-runs)).
 - It is a [path](core.md#paths) as `{"feature": "F5"}` (Sweep and Surface
   Sweep paths and guide rails, Pipe, Loft and Surface Loft rails and centre
   line, Pattern on Path, construction planes and points along a path), each
@@ -2386,7 +2395,7 @@ plane back into a planar one ([Turning a 3D sketch back into
 
 | Command | Fields | Result |
 |---|---|---|
-| `sketch3d.convert` | `sketch` (a planar sketch) | the same feature as a 3D sketch with its ids kept: `uid`, `name`, `type` (`spatial_sketch`), `kept` {`points`, `curves`, `texts`, `constraints`, `dimensions`} (the planar ids kept), `in_plane` (the constraints and dimensions kept in plane), `coincident` (kept as 3D coincidences), `fixes` (the new in-plane fixes), `on_sketch_plane` {`relation`, `points`}, `attachments` (made for linked projections), `references` (projected curves made reference curves), `dropped` (points of those curves that nothing else used), `rewritten` [{`uid`, `name`}], `planar` (what it keeps in the plane, below), `midpoints` (points made at midpoints, below; left out when none) and `status` (as an edit's); refused as a whole, naming the features in the way |
+| `sketch3d.convert` | `sketch` (a planar sketch) | the same feature as a 3D sketch with its ids kept: `uid`, `name`, `type` (`spatial_sketch`), `kept` {`points`, `curves`, `texts`, `constraints`, `dimensions`} (the planar ids kept), `in_plane` (the constraints and dimensions kept in plane), `coincident` (kept as 3D coincidences), `fixes` (the new in-plane fixes), `on_sketch_plane` {`relation`, `points`}, `attachments` (made for linked projections), `references` (projected curves made reference curves), `dropped` (points of those curves that nothing else used), `rewritten` [{`uid`, `name`}], `planar` (what it keeps in the plane, below), `warnings` (what it does not keep, below; left out when nothing), `midpoints` (points made at midpoints, below; left out when none) and `status` (as an edit's); refused as a whole, naming the features in the way |
 
 **What is kept.** The feature (its uid, name, place in the timeline,
 visibility), its support and its own frame (`frame`, the planar sketch's;
@@ -2450,8 +2459,11 @@ the 3D sketch's planar records (`planar` in the definition and the
 sketch plane as it acted in the planar sketch: patterns and offsets (their
 copies and results bound in the plane; the curves of derived offsets, of
 ellipses and splines, computed there after every solve), the placement on
-the plane (an offset, a move, a rotation), a plane of another component
-(found through its link), texts that follow text parameters, inactive
+the plane (an offset, a move, a rotation), the origin chosen on the plane
+(`origin`, which the 3D sketch follows as the planar one did), a plane of
+another component (found through its link), texts that follow text
+parameters (`text_values`) and numbers of texts that follow parameters
+(`text_numbers`), inactive
 constraints and dimensions (kept in plane, holding nothing), and every
 linked projection a reference record cannot stand for (a face's edges,
 section curves, a chain of edges, a source as an earlier feature left it,
@@ -2460,7 +2472,18 @@ centre is used or that a relation other than a point on it names): its
 entities stay geometry held in the plane by in-plane fixes, moved to their
 sources at every evaluation. The planar flags (projected entities, centre
 lines, the sketch's axes, where the dimensions' values are shown) are kept
-too, so the sketch turns back into the same planar sketch.
+too, so the sketch turns back into the same planar sketch, but for what
+follows.
+
+**Not kept.** What a 3D sketch does not follow stays as plain
+geometry in the shape it has now, and `warnings` of the result says so in
+words, one for each kind (left out when there is none; the ids are in its
+detail): block instances (their curves are no longer held together),
+a conic's Rho parameter (its pattern's copies and mirror images keep the
+shape it gives now too), an equation curve's formulas, a linked Convert to
+Curve, the source a projection with Projection Link off remembers, and a
+projection's link to the assembly. Turned back into 2D they are not there
+again; Undo brings them back.
 
 **Refused**, nothing converted, naming why or the features in the way: a
 later feature that takes the sketch in a form only a planar sketch has, a
@@ -2496,7 +2519,9 @@ dimensions, linked projections of a line and an arc, the refusals),
 `core/model/src/sketch_conversion_tests.rs` (mock kernel: W15's rectangle
 in place, undo, redo, saved and read again, a corner released; W16's
 refused Extrude, a Pipe's rewritten path, projections that keep following
-across conversions), `core/model-tests/api/src/sketch3d_tests.rs`
+across conversions), `core/model-tests/sketch/src/sketch_convert_keeps_6467_tests.rs`
+(a chosen origin, a text's formula, a conic's Rho parameter told),
+`core/model-tests/api/src/sketch3d_tests.rs`
 (`a_planar_sketch_is_converted_in_place`) and CLI `sketch3d_convert` (a
 rectangle kept fully constrained, undone and redone, and a Pipe's path
 rewritten on the geometry kernel).
@@ -2631,7 +2656,7 @@ Pipe's path, refused off its plane, a pattern through both conversions),
 
 | Query | Fields | Result |
 |---|---|---|
-| `sketch3d` | `uid`; `path` (optional: {`curves`, `chain`, `reversed`}, a route, below) | `uid`, `name`, `type` (`spatial_sketch`), `support`, `frame` {`origin`, `x_axis`, `y_axis`, `normal`} (null when the support was not found), `points` [{`id`, `at` (local, solved), `position` (component), `determined`, `on_sketch_plane`}], `curves` (as in the definition, with `plane_bound`, `determined` and `geometry`: a line's `start`, `end`, `length`; an arc's or circle's `normal`, `radius` and an arc's `sweep` and `length`; an ellipse's `major`, `minor` and `normal`; a spline's `degree`, `knots`, `weights`, `control_points`, and an open fit-point spline's `end_tangents` [start, end] (C'(t), where its tangent handles are); a reference curve's, as found from its source before the solve, also when it failed: `kind` `line` (`start`, `end`), `conic` (`center`, `normal`, `x_axis`, `major`, `minor`, `start`, `end`, `closed`), `bspline` (`degree`, `poles`, `weights`, `knots`) or `helix` (`center`, `axis`, `x_axis`, `radius`, `pitch`, `start`, `end`), local coordinates), `constraints` (as in the definition, with `in_plane`, a tangency's solved `sense`, an attachment's `target` as found before the solve, `redundant`), `dimensions` (as in the definition with `value` the parameter's name, `driven`, `expression`, `measured`, `in_plane`, `redundant`), `references` (the [linked reference records](#linked-references-of-3d-sketches)), `chains` (below), `evaluated`, `status` {`dof`, `fully_constrained`, `determined` {`points`, `lines`, `curves`}, `redundant`, `measured` {`k3`: value}} (null when it did not solve), `warnings`; when there are any: `patterns` ([Mirrors and patterns](#mirrors-and-patterns-in-a-3d-sketch)), `texts` [{…, `id`, `plane` (`XY`, `YZ`, `ZX` or `rotated`), `outline` or `outline_error`}], `failure` (below), `planar` (the records a converted sketch keeps in the plane); when it has a planar view: `regions` (the profile regions' keys) and `plane_curves` (its curves in its sketch plane); when it solved: `flat` (whether `sketch3d.convert_to_2d` can turn it into 2D), `off_plane` and `off_plane_messages` (what lies out of the plane, when anything does); with `path`: `route` |
+| `sketch3d` | `uid`; `path` (optional: {`curves`, `chain`, `reversed`}, a route, below) | `uid`, `name`, `type` (`spatial_sketch`), `support`, `frame` {`origin`, `x_axis`, `y_axis`, `normal`} (null when the support was not found), `points` [{`id`, `at` (local, solved), `position` (component), `determined`, `on_sketch_plane`}], `curves` (as in the definition, with `plane_bound`, `determined` and `geometry`: a line's `start`, `end`, `length`; an arc's or circle's `normal`, `radius` and an arc's `sweep` and `length`; an ellipse's `major`, `minor` and `normal`; a spline's `degree`, `knots`, `weights`, `control_points`, and an open fit-point spline's `end_tangents` [start, end] (C'(t), where its tangent handles are); a reference curve's, as found from its source before the solve, also when it failed: `kind` `line` (`start`, `end`), `conic` (`center`, `normal`, `x_axis`, `major`, `minor`, `start`, `end`, `closed`), `bspline` (`degree`, `poles`, `weights`, `knots`) or `helix` (`center`, `axis`, `x_axis`, `radius`, `pitch`, `start`, `end`), local coordinates), `constraints` (as in the definition, with `in_plane`, a tangency's solved `sense`, an attachment's `target` as found before the solve, `redundant`), `dimensions` (as in the definition with `value` the parameter's name, `driven`, `expression`, `measured`, `in_plane`, `redundant`), `references` (the [linked reference records](#linked-references-of-3d-sketches)), `chains` (below), `evaluated`, `status` {`dof`, `fully_constrained`, `determined` {`points`, `lines`, `curves`}, `redundant`, `measured` {`k3`: value}} (null when it did not solve), `warnings`; when there are any: `patterns` ([Mirrors and patterns](#mirrors-and-patterns-in-a-3d-sketch)), `texts` [{…, `id`, `plane` (`XY`, `YZ`, `ZX` or `rotated`), `outline` or `outline_error`}] (a text that follows parameters with the text and numbers they give now), `failure` (below), `planar` (the records a converted sketch keeps in the plane); when it has a planar view: `regions` (the profile regions' keys) and `plane_curves` (its curves in its sketch plane); when it solved: `flat` (whether `sketch3d.convert_to_2d` can turn it into 2D), `off_plane` and `off_plane_messages` (what lies out of the plane, when anything does); with `path`: `route` |
 
 ```json
 {"query": "sketch3d", "uid": "F3",
@@ -2738,3 +2763,62 @@ Code: `core/sketch/src/spatial_move.rs`, `Document::spatial_axis`
 (`core/model/src/document/spatial_sketches.rs`) and
 `core/model-api/src/sketch3d.rs`. Tests: `spatial_move_6144_tests`
 (`mitcad-sketch`), `sketch3d_move_6144_tests` (`model-tests/api`).
+
+## Curves in several runs
+
+Surfaces often cross in more than one place: a tube through a tube, a plane
+lengthwise through a tube, a circle projected through both sides of a tube.
+An [`intersection_curve`](#intersection_curve) (two sketches, faces and
+bodies, a plane's section) and a Projected Curve keep every run of such a
+crossing as the feature's one curve.
+
+- **Order.** The runs come by how far each one's nearer end lies from the
+  point a curve in one run starts by (where the first chain starts, for
+  faces, bodies and planes the component's origin), the nearest first, and
+  each runs from that end. A closed run stays as the kernel gives it and
+  counts by the point it starts at. Of runs as far (within 0.001 mm) the one
+  farther along X comes first, then along Y, then along Z. The pieces' names
+  go on across the runs (`F5:curve1` … `F5:curveN`). A curve in one run is
+  what it always was.
+- **`keep`** (optional, `[x, y, z]`, mm in the component's coordinates) keeps
+  only the run nearest the point, its names from `F5:curve1` on. It is asked
+  again whenever the curve is made, and does nothing to a curve in one run.
+  Reorient Design turns it with the design. A crossing that branches is
+  refused with it too.
+
+  ```json
+  {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]},
+   "second": {"geometry": [{"body": "F4.b0"}]}, "keep": [20, 0, 8]}
+  ```
+- **Drawn apart.** The `feature_curves` query and a preview's `curve` give a
+  polyline for each run in `polylines`.
+- **What takes every run:** a sketch's Project and Intersect, Trim and Split
+  Face (each run cuts), Surface Extrude and Surface Revolve, a Move of the
+  curve.
+- **What refuses them.** Sweep and Pipe paths, guide rails and auxiliary
+  curves, a loft's centre line, rails and curve sections, Pattern on Path,
+  construction planes and points along a path, a router's path, Rib and Web
+  need one continuous curve and fail in words: `the curve is in 2 separate
+  runs, and one continuous curve is needed here: pick a curve in one run, or
+  keep one run of an Intersection Curve or a Projected Curve with its Keep
+  Point`; the agents' text names the feature (`the curve of
+  IntersectionCurve1 is in 2 separate runs, not one continuous curve: …`). A
+  Boundary Surface and a Composite Curve refuse them in their own words. The
+  same holds for every curve feature whose pieces lie apart: an
+  Isoparametric Curve's several curves, a Move of several curves.
+- **Ends.** A Blend Curve and a Curve on Face's held end read the start of
+  the first run and the end of the last.
+
+Code: `core/model/src/features/intersection_curve.rs` (`join`, `ranked`,
+`nearest_run`, `check_continuous`, `end_run`). Tests: the module's own,
+`intersection_curve_runs_6788_tests` (`model-tests/features-curves`, the mock
+kernel: the order, the names, `keep`, every refusal, the sketch and the
+surface that take every run), with the real kernel `cli.curve_runs_6788`
+(`tools/cli/tests/curve_runs_6788.json`: a tube through a tube, Trim by both
+loops and by each kept in turn), `cli.curve_runs_pipe_6788` and
+`cli.curve_runs_pipe_seam_6788` (a pipe round each loop: in one piece, and in
+two across the seam, solid and hollow), `cli.curve_runs_sweep_6896` and
+`cli.curve_runs_sweep_seam_6896` (a circle swept round each),
+`cli.curve_runs_plane_6788` (a plane lengthwise through a tube),
+`cli.projected_curve_4962` (a circle through both sides of a
+cylinder), ui-curve-keep-point (the panel).

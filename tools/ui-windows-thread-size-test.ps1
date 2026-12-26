@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/HoleCommands.cpp core/model/data/threads.json tools/cli
+# check-all sources: app/commands/HoleCommands.cpp core/model-leaves/data/threads.json tools/cli
 # The Thread panel's size from a picked face (mitcad#1781) in the build
 # VM, as tools/ui-thread-size-test.sh on Linux: the shared steps
 # tools/ui-scripts/thread-size.mitcad-ui on the design that mitcad-cli

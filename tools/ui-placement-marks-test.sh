@@ -3,7 +3,8 @@
 # check-all sources: app/browser app/MainWindow.cpp app/framework/TestDriver.cpp core/model-api tools/cli
 # A pick in the view marks, in the timeline, the features that insert, move
 # or join the picked occurrence (mitcad#3536): one of two occurrences of a
-# component marks its own Move/Copy and joint and not the sibling's, several
+# component marks its own Paste (mitcad#6671), Move/Copy and joint and not
+# the sibling's, several
 # picks mark the union, a folded group and the filter keep their state, in
 # the strip and the History list: the shared script
 # tools/ui-scripts/placement-marks.mitcad-ui in the Docked layout, then in

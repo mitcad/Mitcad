@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The JSON Schemas of the print setting commands (mitcad#1918): print
 //! profiles (`core/model-api/src/print_profiles.rs`, `ProfileChange` of
-//! `core/model/src/print_profile.rs`), purge volumes
+//! `core/model-leaves/src/print_profile.rs`), purge volumes
 //! (`purge_volumes.rs`) and filament changes (`filament_changes.rs`),
 //! written as [`super`] writes the others.
 

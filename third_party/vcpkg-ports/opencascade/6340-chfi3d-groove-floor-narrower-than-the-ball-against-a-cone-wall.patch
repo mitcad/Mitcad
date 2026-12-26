@@ -1,0 +1,490 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose ball rests on the far edge of a narrow face starts
+on that edge also where a ball far off touches the face beyond, and its piece
+past the end stops where the ball's contact on that edge turns back
+(mitcad#6340).
+
+A cylinder of radius 8 with a crescent groove cut from above: its floor, at
+most 1.5 wide, has its edge with the groove's wall rounded with 2, and the
+ball rests on the floor's rim. ChFi3d_Builder::StartSolOverflow finds that
+start: the contact on the floor lies past the rim, so that side goes on to
+the cylinder's side, and the section on the wall's and the side's surfaces is
+solved. With the wall a cylinder the two surfaces are parallel, no ball of
+the radius touches both, and the side rolls on the rim. With the wall a cone
+one does, where the slope brings the two a ball apart: for a cone of 5.5 at
+the floor and 6.49 at 15 above it, about 23 below the floor, under the body.
+That ball was taken for the blend's: its contact lies past the side's bottom
+edge, 19 below the rim, the search went on across it, and the walk was
+started on that edge, where no section is found (one faulty contour, the
+walk). Where the wall leans over the floor the ball lies above the body, and
+the wall was made to rest on its top edge too, which gives no start either.
+Slight slopes were built (5.4 and 5.6 at 15 above, 0.4 degrees; 5.65 was not):
+there the ball lies farther from the body than the body is large, which the
+search does not take (mitcad#3056).
+
+Now a side that has just crossed the sharp convex far edge of the edge's own
+face, whose contact on the face beyond lies farther from that edge than the
+ball is wide, rolls on the edge, where the face beyond is also wider than the
+ball there: a ball passes over no face wider than its diameter, the rule the
+search has where no ball touches both surfaces. Narrower faces beyond, and
+contacts nearer to the edge, are taken as before.
+
+Past the groove's lips the ball rolls on on the rim (RolledCutToEnd) until it
+touches the cylinder's side, and the side cuts that piece. The ball's contact
+on the rim advances only until the blend's section there is tangent to the
+side. With C the ball's centre at the angle t over the rim, and n the wall's
+normal at its contact, dC is square to n, so the contact on the rim stands
+where tan t = n_z / n_r. Square to the floor (n_z = 0) that is t = 0, where
+the ball touches the side; with a wall widening upwards it comes before (at
+8.2 degrees for the cone above, 0.06 degrees further along the rim than where
+the ball touches the side). Walked on from there the contact ran back over the
+part of the rim it had come along, and the piece folded: the body was valid
+but held 0.036 mm3 of 3.185 too much; with a slight slope (5.5 widening to 5.52
+to 5.6, built before too) its edges had tolerances of 0.014 to 0.026; and with a steeper
+wall (5.5 widening to 7) the side's cut was not found and the body was left
+open.
+
+- BRepBlend_SurfRstLineBuilder::SetStopAtTurn (new, off by default): the walk
+  ends at the section where the contact on the restriction turns back
+  (FindTurnOnRst). The rolling ball's equations 2 and 3 do not depend on the
+  guide; the contact stands where the determinant of their derivatives by the
+  surface's two parameters is zero, and the three are solved together. The
+  guide's own parameter turns back close by, so that halving on it does not
+  find the section where the slope is slight.
+- RolledCutToEnd walks with it, and takes such an end: the ball's arc there is
+  tangent to the face beyond, as at the end where the ball touches that face.
+  First RolledEndClosedByFaceBeyond (4421) is asked: where the stripe's own
+  last section lies on the face beyond already, that face closes it there with
+  no piece past it.
+  Where the ball touches the face first (a wall square to the floor, or
+  leaning over it) nothing changes.
+  Only where the face beyond bends away from the ball, the ends 4776 made this
+  way: at a flat one nothing changes. A ball wider than a groove's end cap
+  rolls on the cap's top edge, and its contact there turns back too, once the
+  groove's wall has curled round to run square to that edge; the ball never
+  touches the block's top. Stopped there, a groove of radius 10, its end
+  rounded with 9.9, was built that way (22.57 mm3 added) in place of MitCad's
+  own groove end (mitcad#2154, 72.57), which is asked where this one fails.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6340.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+index 755f4cc6ec..492ff4e18a 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.cxx
+@@ -32,6 +32,8 @@
+ #include <IntSurf.hxx>
+ #include <IntSurf_Transition.hxx>
+ #include <math_FunctionSetRoot.hxx>
++#include <math_Gauss.hxx>
++#include <math_Matrix.hxx>
+ #include <Extrema_ExtPC.hxx>
+ #include <Precision.hxx>
+ #include <TopAbs.hxx>
+@@ -228,7 +230,8 @@ BRepBlend_SurfRstLineBuilder::BRepBlend_SurfRstLineBuilder(
+       pivotLeaves(false),
+       pivotRelease(0.0),
+       pivotW(0.0),
+-      pivotIsVtx(false)
++      pivotIsVtx(false),
++      stopAtTurn(false)
+ {
+ }
+ 
+@@ -246,6 +249,137 @@ double BRepBlend_SurfRstLineBuilder::PivotSide(Blend_SurfRstFunction& Func, cons
+ 
+ //=================================================================================================
+ 
++double BRepBlend_SurfRstLineBuilder::SenseOnRst(const gp_Vec& Tg, const double W) const
++{
++  gp_Pnt2d p2d;
++  gp_Vec2d t2d;
++  rst->D1(W, p2d, t2d);
++  gp_Pnt p;
++  gp_Vec du, dv;
++  surf2->D1(p2d.X(), p2d.Y(), p, du, dv);
++  return Tg.Dot(t2d.X() * du + t2d.Y() * dv);
++}
++
++//=======================================================================
++// function : FindTurnOnRst
++// purpose  : (mitcad#6340) The section between S0 (at P0) and S1 where the
++//            ball's contact on the restriction turns back. The ball rolling
++//            on the restriction meets the equations 2 and 3 of the function
++//            along a curve of (u, v, w), whatever the guide's parameter; its
++//            direction has no part along w where the determinant of their
++//            derivatives by u and v is zero. The three are solved together:
++//            the guide's own parameter turns back close by, where halving on
++//            it would not separate the sections.
++//=======================================================================
++
++bool BRepBlend_SurfRstLineBuilder::FindTurnOnRst(Blend_SurfRstFunction& Func,
++                                                 const double           P0,
++                                                 const math_Vector&     S0,
++                                                 const math_Vector&     S1,
++                                                 const double           Apart)
++{
++  math_Vector F(1, 3), x(1, 3), dx(1, 3);
++  math_Matrix D(1, 3, 1, 3), J(1, 3, 1, 3);
++  const auto  det = [&](const math_Vector& X) {
++    Func.Values(X, F, D);
++    return D(2, 1) * D(3, 2) - D(2, 2) * D(3, 1);
++  };
++  for (int j = 1; j <= 3; j++)
++  {
++    x(j) = 0.5 * (S0(j) + S1(j));
++  }
++  const double pSave = param;
++  Func.Set(P0);
++  bool isFound = false;
++  for (int i = 0; i < 30 && !isFound; i++)
++  {
++    const double h = 1.e-5;
++    for (int j = 1; j <= 3; j++)
++    {
++      math_Vector xh(x);
++      xh(j) += h;
++      const double d1 = det(xh);
++      xh(j) -= 2. * h;
++      J(3, j) = (d1 - det(xh)) / (2. * h);
++    }
++    dx(3) = -det(x);
++    dx(1) = -F(2);
++    dx(2) = -F(3);
++    for (int j = 1; j <= 3; j++)
++    {
++      J(1, j) = D(2, j);
++      J(2, j) = D(3, j);
++    }
++    math_Gauss aSolver(J);
++    if (!aSolver.IsDone())
++    {
++      break;
++    }
++    aSolver.Solve(dx);
++    x += dx;
++    isFound = dx.Norm() < 1.e-10;
++  }
++  // The guide's parameter whose plane holds that section.
++  double w = P0;
++  if (isFound)
++  {
++    const double h = 1.e-4;
++    isFound        = false;
++    for (int i = 0; i < 30 && !isFound; i++)
++    {
++      Func.Set(w + h);
++      Func.Value(x, F);
++      const double f1 = F(1);
++      Func.Set(w - h);
++      Func.Value(x, F);
++      const double d = (f1 - F(1)) / (2. * h);
++      Func.Set(w);
++      Func.Value(x, F);
++      if (std::abs(d) < gp::Resolution())
++      {
++        break;
++      }
++      const double dw = -F(1) / d;
++      w += dw;
++      isFound = std::abs(dw) < 1.e-10;
++    }
++    Func.Set(w);
++    isFound = isFound && Func.IsSolution(x, tolpoint3d);
++  }
++  if (isFound)
++  {
++    // (Between the two sections, by the contact on the surface.)
++    const gp_Pnt p0 = surf1->Value(S0(1), S0(2)), p1 = surf1->Value(S1(1), S1(2)), pt = surf1->Value(x(1), x(2));
++    isFound = gp_Vec(p0, pt).Dot(gp_Vec(p0, p1)) > 0. && gp_Vec(p1, pt).Dot(gp_Vec(p1, p0)) > 0.
++              && pt.Distance(p1) >= Apart && sens * (w - P0) > -tolgui;
++  }
++  if (!isFound)
++  {
++    Func.Set(pSave);
++    return false;
++  }
++  param = w;
++  sol   = x;
++  return true;
++}
++
++//=================================================================================================
++
++bool BRepBlend_SurfRstLineBuilder::TurnedOnRst() const
++{
++  if (line->NbPoints() == 0)
++  {
++    return false;
++  }
++  const Blend_Point& aStart = sens > 0. ? line->Point(1) : line->Point(line->NbPoints());
++  return !aStart.IsTangencyPoint() && !previousP.IsTangencyPoint()
++         && SenseOnRst(aStart.TangentOnC(), aStart.ParameterOnC())
++                * SenseOnRst(previousP.TangentOnC(), previousP.ParameterOnC())
++              < 0.;
++}
++
++//=================================================================================================
++
+ bool BRepBlend_SurfRstLineBuilder::NextEdgeGap(Blend_SurfRstFunction& Func,
+                                                const math_Vector&     Sol,
+                                                double&                Gap) const
+@@ -1413,6 +1547,19 @@ void BRepBlend_SurfRstLineBuilder::InternalPerform(Blend_SurfRstFunction&  Func,
+       IsVtxrst = pivotLeaves && pivotIsVtx;
+       Vtxrst   = pivotVtx;
+     }
++    // The contact on the restriction has turned back since the section before,
++    // or between it and the one where the ball leaves the restriction: the
++    // walk ends where it turned (SetStopAtTurn).
++    if (stopAtTurn && rolling && !pivot
++        && (((State == Blend_OK || State == Blend_StepTooSmall) && TurnedOnRst()
++             && FindTurnOnRst(Func, parprec, parinit, math_Vector(sol), 0.))
++            || (State == Blend_OnRst2 && decroch
++                && FindTurnOnRst(Func, parprec, parinit, math_Vector(sol), 10. * tolpoint3d))))
++    {
++      State    = TestArret(Func, false, Blend_OK) == Blend_OK ? Blend_OnRst2 : Blend_StepTooLarge;
++      IsVtxrst = false;
++      decroch  = false;
++    }
+     switch (State)
+     {
+       case Blend_OK: {
+@@ -1469,11 +1616,22 @@ void BRepBlend_SurfRstLineBuilder::InternalPerform(Blend_SurfRstFunction&  Func,
+           if (Recadre(Func, Finv, solinvrst, IsVtxrst, Vtxrst)
+               && std::abs(solinvrst(2) - last.Parameter()) <= 100. * tolgui)
+           {
+-            param  = solinvrst(2);
+-            sol(1) = solinvrst(3);
+-            sol(2) = solinvrst(4);
+-            sol(3) = solinvrst(1);
++            // (Or where the contact on the restriction turned back before it,
++            // SetStopAtTurn.)
++            math_Vector aLast(1, 3);
++            last.ParametersOnS(aLast(1), aLast(2));
++            aLast(3) = last.ParameterOnC();
++            param    = solinvrst(2);
++            sol(1)   = solinvrst(3);
++            sol(2)   = solinvrst(4);
++            sol(3)   = solinvrst(1);
+             Func.Set(param);
++            const bool aTurned =
++              stopAtTurn && FindTurnOnRst(Func, last.Parameter(), aLast, math_Vector(sol), 10. * tolpoint3d);
++            if (aTurned)
++            {
++              IsVtxrst = false;
++            }
+             if (TestArret(Func, false, Blend_OK) == Blend_OK)
+             {
+               if (sens > 0.)
+@@ -1486,7 +1644,7 @@ void BRepBlend_SurfRstLineBuilder::InternalPerform(Blend_SurfRstFunction&  Func,
+               }
+               Exts.SetValue(previousP.PointOnS(), sol(1), sol(2), previousP.Parameter(), tolpoint3d);
+               MakeExtremity(Extrst, false, rst, sol(3), IsVtxrst, Vtxrst);
+-              decroch = true;
++              decroch = !aTurned;
+               Arrive  = true;
+               break;
+             }
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx
+index 2bd45a1a2c..027cd3f058 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_SurfRstLineBuilder.hxx
+@@ -127,6 +127,12 @@ public:
+ 
+   bool DecrochEnd() const;
+ 
++  //! The walk ends where the contact on the restriction turns back along it
++  //! (Perform; off by default). There the section is tangent to the surface
++  //! the restriction bounds: rolled on past it, the ball's contact runs back
++  //! over the part of the restriction it came along, and the blend folds.
++  void SetStopAtTurn(const bool theStop) { stopAtTurn = theStop; }
++
+ private:
+   Standard_EXPORT void InternalPerform(Blend_SurfRstFunction&  Func,
+                                        Blend_FuncInv&          Finv,
+@@ -194,6 +200,24 @@ private:
+   //! the side the restriction runs to, so that the ball rolls on it.
+   Standard_EXPORT double PivotSide(Blend_SurfRstFunction& Func, const math_Vector& Sol) const;
+ 
++  //! The way the contact Tg (its derivative along the guide) moves on the
++  //! restriction at its parameter W: positive with W, negative against it.
++  Standard_EXPORT double SenseOnRst(const gp_Vec& Tg, const double W) const;
++
++  //! For SetStopAtTurn: whether the contact on the restriction moves back
++  //! along it at the walk's last section, against its first one.
++  Standard_EXPORT bool TurnedOnRst() const;
++
++  //! For SetStopAtTurn: param and sol become the section between S0 (at the
++  //! guide's P0) and S1 where the contact on the restriction turns back. False
++  //! where there is none, or its contact on the surface lies nearer to that of
++  //! S1 than Apart.
++  Standard_EXPORT bool FindTurnOnRst(Blend_SurfRstFunction& Func,
++                                     const double           P0,
++                                     const math_Vector&     S0,
++                                     const math_Vector&     S1,
++                                     const double           Apart);
++
+   //! How far the ball of the solution Sol stays clear of the edges that
+   //! follow the restriction at its ends (Func.NextCurveAtEnd): the least of
+   //! their distances from its centre less its radius, over the points inside
+@@ -269,6 +293,7 @@ private:
+   gp_Vec                           pivotInto;
+   bool                             pivotIsVtx;
+   occ::handle<Adaptor3d_HVertex>   pivotVtx;
++  bool                             stopAtTurn;
+ };
+ 
+ #include <BRepBlend_SurfRstLineBuilder.lxx>
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index d10965b749..b16ac0a804 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1382,6 +1382,10 @@ static thread_local bool ChFi3d_NarrowNotPast = false;
+ static thread_local int ChFi3d_PivotStartSides = 0;
+ void                    ChFi3d_SetStartsAtPieceBefore(const bool theValue);
+ 
++// (mitcad#6340) The walks on an edge end where the ball's contact on it turns
++// back while set (ChFi3d_Builder_6.cxx).
++void ChFi3d_SetStopsAtTurnOnEdge(const bool theValue);
++
+ // (mitcad#5549) The constant-radius walk of the surfaces' blend takes the
+ // quasi-angular sections while set (ChFi3d_FilBuilder.cxx).
+ void ChFi3d_SetQuasiAngularCarried(const bool theValue);
+@@ -3309,6 +3313,33 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
+         roll(k);
+         break;
+       }
++      // A side that has just crossed the sharp convex far edge of the edge's
++      // own face onto a face wider than the ball, whose section touches that
++      // face farther from the edge than the ball is wide: that ball is not the
++      // blend's (a groove's floor narrower than the ball, the groove's wall a
++      // cone and the body's side beyond the floor's rim a cylinder: a ball
++      // fits between the two only where the cone's slope brings them a ball
++      // apart, far above or below the floor). The ball rolls on the edge
++      // crossed, as where the two surfaces are parallel and no ball touches
++      // both (above): it passes over no face wider than its diameter
++      // (mitcad#6340).
++      if (lastMoved >= 0 && convex[lastMoved] && movedNow[lastMoved] && !movedNow[1 - lastMoved])
++      {
++        const int    k     = lastMoved;
++        const double reach = 2. * radius + tolapp3d;
++        const gp_Pnt Pa    = BRepAdaptor_Curve(entry[k]).Value(went[k]);
++        const gp_Pnt Pt    = k == 0 ? S[0]->Value(Sol(1), Sol(2)) : S[1]->Value(Sol(3), Sol(4));
++        if (Pt.Distance(Pa) > reach)
++        {
++          double            wn = 0., dn = RealLast();
++          const TopoDS_Edge en = crossedEdge(face[k], plane, Pa, Pa, entry[k], cured, tolapp3d, wn, dn);
++          if (en.IsNull() || dn > reach)
++          {
++            roll(k);
++            break;
++          }
++        }
++      }
+       // A side that went over a face its ball touches at no point, at least
+       // the radius wide, across an edge where the solid turns away by a
+       // right angle or more (a wall's top narrower than the ball, its inner
+@@ -22711,11 +22742,13 @@ bool ChFi3d_Builder::RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+   // side below it, mitcad#4776. Where B is flat or bends round the ball (a
+   // block's top beyond a groove's end cap, the inside of a round wall beyond
+   // a pocket's floor) Choix stays as it was: those ends are made otherwise.)
++  bool bendsAway = false;
+   {
+     gp_Pnt aCentreP;
+     if (ChFi3d_BallCentreAtEnd(DStr, P, isFirst, aCentreP)
+         && ChFi3d_FaceBeyondErBendsAway(BF, Er, CPr.ParameterOnArc(), aCentreP, fsp->Radius()))
+     {
++      bendsAway = true;
+       Choix = ChFi3d_ChoixOnFaceBeyondEr(Choix, Fref, B);
+     }
+   }
+@@ -22745,6 +22778,22 @@ bool ChFi3d_Builder::RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+   bool                     walked   = true;
+   const bool               doneSave = done;
+   const ChFiDS_ErrorStatus stSave   = Spine->ErrorStatus();
++  // (The ball's contact on Er advances until the blend's section is tangent to
++  // B there. Where N stands square on the face the ball rolled over (Fref), as
++  // a cylinder's wall on a groove's floor, that is where the ball reaches B.
++  // Where N widens away from Fref, as a cone, it comes before: walked on until
++  // the ball reaches B, the contact runs back along Er and the piece folds.
++  // The walk ends there, mitcad#6340. Only where B bends away from the ball:
++  // the ends at a flat B are made otherwise, as above. Beyond a groove's end
++  // cap narrower than the ball the contact on the cap's top edge turns back
++  // too, where the groove's wall has curled round to run square to that edge,
++  // and the ball never reaches the block's top.)
++  struct TurnStopScope
++  {
++    explicit TurnStopScope(const bool theStop) { ChFi3d_SetStopsAtTurnOnEdge(theStop); }
++
++    ~TurnStopScope() { ChFi3d_SetStopsAtTurnOnEdge(false); }
++  } aTurnStop(bendsAway);
+   // (A walk towards the first end is completed up to the guide's last
+   // parameter: only from P's end on.)
+   const double             aGuideLast = HGuide->LastParameter();
+@@ -22808,11 +22857,33 @@ bool ChFi3d_Builder::RolledCutToEnd(const occ::handle<ChFiDS_Stripe>& Stripe, co
+     gp_Vec du, dv;
+     HSB->D1(uvq.X(), uvq.Y(), pq, du, dv);
+     gp_Vec nB = du.Crossed(dv), cq(CPe.Point(), aCentre);
+-    if (nB.Magnitude() < gp::Resolution() || cq.Magnitude() < gp::Resolution()
+-        || nB.Crossed(cq).Magnitude() > 1.e-4 * nB.Magnitude() * cq.Magnitude())
++    if (nB.Magnitude() < gp::Resolution() || cq.Magnitude() < gp::Resolution())
+     {
+       return false;
+     }
++    if (nB.Crossed(cq).Magnitude() > 1.e-4 * nB.Magnitude() * cq.Magnitude())
++    {
++      if (!bendsAway)
++      {
++        return false;
++      }
++      // (Or its section, the ball's arc from Er to the contact on N, where the
++      // contact on Er turned back: tangent to B at Q, mitcad#6340.)
++      cq.Normalize();
++      const gp_Vec cn(aCentre, X->Vertex(isFirst, ons).Point());
++      const gp_Vec ta = cn - cn.Dot(cq) * cq;
++      if (ta.Magnitude() < gp::Resolution() || std::abs(ta.Dot(nB)) > 1.e-3 * ta.Magnitude() * nB.Magnitude())
++      {
++        return false;
++      }
++      // (Where the stripe's own last section lies on B already, B closes it
++      // there, with no piece past it: a nut's ring rolled on its rim,
++      // mitcad#4421.)
++      if (RolledEndClosedByFaceBeyond(Stripe, isFirst))
++      {
++        return true;
++      }
++    }
+   }
+   X->ChangeIndexOfS1(DStr.AddShape(ons == 1 ? N : B));
+   X->ChangeIndexOfS2(DStr.AddShape(ons == 1 ? B : N));
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 46123444b2..b260b7f387 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -2214,6 +2214,15 @@ void ChFi3d_SetStartsAtPieceBefore(const bool theValue)
+   ChFi3d_StartsAtPieceBefore = theValue;
+ }
+ 
++// (A walk on an edge past the end of a rolled blend, RolledCutToEnd: it ends
++// where the ball's contact on the edge turns back, mitcad#6340.)
++static thread_local bool ChFi3d_StopsAtTurnOnEdge = false;
++
++void ChFi3d_SetStopsAtTurnOnEdge(const bool theValue)
++{
++  ChFi3d_StopsAtTurnOnEdge = theValue;
++}
++
+ //=======================================================================
+ // function : ComputeData
+ // purpose  : Head of the path edge/face for the bypass of obstacle.
+@@ -2247,6 +2256,7 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+                                  const bool                              RecRst)
+ {
+   BRepBlend_SurfRstLineBuilder TheWalk(S1, I1, S2, PC2, I2);
++  TheWalk.SetStopAtTurn(ChFi3d_StopsAtTurnOnEdge);
+ 
+   Data->FirstExtensionValue(0);
+   Data->LastExtensionValue(0);

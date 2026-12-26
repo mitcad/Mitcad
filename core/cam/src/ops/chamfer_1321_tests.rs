@@ -11,7 +11,7 @@
 use super::*;
 use crate::machine::Bounds;
 use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
-use crate::stock::{HeightMap, MAX_NODES, finest_step, simulate};
+use crate::stock::{HeightMap, MAX_NODES, simulate};
 
 const W: f64 = 1.0;
 const H: f64 = 0.5;
@@ -137,6 +137,8 @@ fn the_block_and_its_hole_take_the_width_and_the_tip_offset_with_every_mill() {
             .copied()
             .filter(|q| hole().contains(*q))
             .collect();
+        // None of them inside the block: the two filters take every point.
+        assert_eq!(outside.len() + rim.len(), pts.len(), "{angle}°, tip {tip}");
         assert!(
             outside.len() >= 4 && rim.len() >= 2,
             "{angle}°, tip {tip}: {pts:?}"
@@ -220,7 +222,7 @@ fn the_stock_simulation_cuts_the_v_at_the_outside_and_the_rim() {
                 min: [-5.0, 25.0, -20.0],
                 max: [45.0, 35.0, 0.0],
             },
-            finest_step(&program),
+            0.25,
             MAX_NODES,
         );
         let sim = simulate(&program, start, None, |_, _| {});
@@ -235,27 +237,32 @@ fn the_stock_simulation_cuts_the_v_at_the_outside_and_the_rim() {
         // cone's flank; past the chamfer's width into the part, untouched.
         let v = |distance: f64| (-depth + (distance - tip / 2.0).max(0.0) / tan).min(0.0);
         let step = g.x(1) - g.x(0);
+        // The arc round the hole is cut in chords, this far off it at most.
+        let chord = (step / 4.0).clamp(1e-4, 0.05);
+        let mut lowest = [0.0_f64; 2];
         for j in 0..g.ny {
             if (g.y(j) - 30.0).abs() > step {
                 continue;
             }
             for i in 0..g.nx {
                 let x = g.x(i);
-                let expected = if (0.0..=3.0).contains(&x) {
-                    v(x + offset)
+                let (edge, expected, slack) = if (0.0..=3.0).contains(&x) {
+                    (0, v(x + offset), 1e-3)
                 } else if (37.0..=40.0).contains(&x) {
-                    v(40.0 + offset - x)
+                    // How far into the part from the hole's wall.
+                    let into = (x - 50.0).hypot(g.y(j) - 30.0) - 10.0;
+                    (1, v(into + offset), chord / tan + 1e-3)
                 } else {
                     continue;
                 };
-                // A grid step along the flank.
-                let slack = step / tan + 1e-3;
+                let z = map.at(i, j);
                 assert!(
-                    (map.at(i, j) - expected).abs() <= slack,
-                    "{angle}°: at {x}: {} for {expected}",
-                    map.at(i, j)
+                    (z - expected).abs() <= slack,
+                    "{angle}°: at {x}: {z} for {expected}"
                 );
+                lowest[edge] = lowest[edge].min(z);
             }
         }
+        assert!(lowest.iter().all(|z| *z < -0.5), "{angle}°: {lowest:?}");
     }
 }

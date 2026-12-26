@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCam.cpp app/cam/CamTable.cpp app/view/CamTableOverlay.cpp core/cam/src/collision/fixtures.rs core/model/src/document/cam/fixtures.rs
-# check-all sources: app/cam/CamLibrariesDialog.cpp core/model/src/document/cam/fixture_library.rs
+# check-all sources: app/cam/MainWindowCam.cpp app/cam/CamTable.cpp app/view/CamTableOverlay.cpp core/cam/src/collision/fixtures.rs core/model-cam/src/document/cam/fixtures.rs
+# check-all sources: app/cam/CamLibrariesDialog.cpp core/model-cam/src/document/cam/fixture_library.rs
 # check-all sources: tools/ui-scripts/cam-fixtures.mitcad-ui tools/ui-scripts/cam-fixtures.json
 # A setup's fixtures (FX2, docs/cam.md "Fixtures"): two jaws picked in New
 # Setup, the cutter running into one told by Generate and Simulate, drawn

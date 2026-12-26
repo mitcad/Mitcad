@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam app/view/CamToolpathOverlay.cpp app/view/CamStockOverlay.cpp app/browser/BrowserPanel.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp app/framework/Ribbon.cpp
-# check-all sources: core/model/src/cam core/model/src/document/cam.rs core/model/src/document/cam/ core/model-api/src/cam.rs core/cam tools/cli
+# check-all sources: core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-cam/src/document/cam/ core/model-api/src/cam.rs core/cam tools/cli
 # CAM's CNC group on the Make tab (mitcad#1013, app/COMMANDS.md "The CNC
 # group"), the shared input script tools/ui-scripts/cam.mitcad-ui (also run
 # by tools/ui-windows-cam-test.ps1) on a block with a second sketch and a
@@ -16,7 +16,11 @@
 # the setup's name, the tools, G90 G94 G17, G21, G54; every operation by its
 # name; a manual tool change; M30 at the end); Machines and Tools… (a tool
 # added); the Browser's CAM rows (an operation dragged, one suppressed, one
-# opened in its panel).
+# opened in its panel). The moves are read once (mitcad#6622): Simulate's in
+# its job, Generate's of the toolpaths that changed or start elsewhere. The
+# saved design opened in a second start reads every one: its toolpaths are
+# drawn as the first start drew them, whose Generates read a few at a time
+# after a reorder, a suppression and edits.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-test.sh
@@ -59,6 +63,38 @@ for name in "Facing 1" "Contour 1" "Pocket 1" "Drill 1"; do
     "$UI_LOG" || ui_fail "no toolpath of $name drawn"
 done
 echo "ok   the toolpaths drawn: $drawn moves of four operations"
+
+# Each Simulate read its operations' moves once, in its job: one read
+# between the player's opening before it (or the log's start) and its own,
+# which says how many operations it plays, and none after the last. However
+# many times the script simulates.
+read -r simulated misread < <(awk '
+  /^CAM moves read of .* for Simulate: / {
+    reads++
+    if ($0 !~ /, in the job$/) outside = 1
+    names = $0
+    sub(/^CAM moves read of .* for Simulate: /, "", names)
+    named = split(names, parts, ", ") - 1
+    next
+  }
+  /^CAM player: .*, [0-9]+ operations, / {
+    simulated++
+    played = $0
+    sub(/ operations, .*$/, "", played)
+    sub(/^.*, /, "", played)
+    if (reads != 1 || outside || named != played + 0) bad = bad " " simulated
+    reads = outside = named = 0
+  }
+  END { if (reads > 0) bad = bad " after-the-last"; print simulated + 0, (bad == "" ? "none" : bad) }
+' "$UI_LOG")
+[ "$simulated" -gt 0 ] || ui_fail "no Simulate opened its player"
+[ "$misread" = none ] ||
+  ui_fail "Simulate number $misread of $simulated did not read its operations' moves once, in its job:
+$(grep -E '^CAM moves read of .* for Simulate: |^CAM player: .* operations, ' "$UI_LOG")"
+echo "ok   each Simulate read its moves once, in its job ($simulated)"
+# Setup 1's toolpaths as drawn when the design was saved, for the second start.
+KEPT=$(awk '/^CAM toolpath links of Setup 1: / { last = $0 } /^Saved .*cam[.]mitcad$/ { print last; exit }' "$UI_LOG")
+[ -n "$KEPT" ] || ui_fail "no toolpaths of Setup 1 drawn before the design was saved"
 
 # The program for grbl, written anyway (the post gate, H8): the two
 # problems listed after the notice; without those lines, its first lines
@@ -103,4 +139,21 @@ grep -qF '<span class="this">This program</span>' "$SHEET" || ui_fail "the sheet
   ui_fail "the sheet does not have the setup's two pictures"
 grep -q 'data-mitcad-picture=' "$SHEET" && ui_fail "a picture's place is left empty in the sheet"
 echo "ok   the setup sheet beside the program: its code $CODE, marked, two pictures"
+
+# The saved design in a new start, which keeps no lines yet: its Generate
+# reads every operation, and draws what the first start drew.
+export MITCAD_TEST_INPUT=$here/ui-scripts/cam-all-read.mitcad-ui
+ui_start_app --ui=qt --no-mcp --open "$WORK/cam.mitcad"
+for _ in $(seq 1 600); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "CAM driver timed out in the second start"; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+ui_expect_log 'TestDriver: done' "the saved design generated again, every toolpath read"
+READ=$(grep '^CAM toolpath links of Setup 1: ' "$UI_LOG" | tail -1)
+[ "$READ" = "$KEPT" ] || ui_fail "the toolpaths kept are not drawn as those all read:
+kept: $KEPT
+read: $READ"
+echo "ok   the toolpaths read a few at a time are drawn as all read at once"
 ui_finish "UI CAM: the CNC group"

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-model-commands"
+description = "Commands above the MitCad model that nothing in the model calls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mitcad-model.workspace = true
+mitcad-model-leaves = { path = "../model-leaves" }
+mitcad-vec3 = { path = "../vec3" }
+mitcad-preview = { path = "../preview" }
+serde.workspace = true
+serde_json.workspace = true
+roxmltree = "0.20.0"
+mitcad-expr = { path = "../expr" }
+mitcad-print-keys = { path = "../print-keys" }
+mitcad-model-base = { path = "../model-base" }
+mitcad-sketch = { path = "../sketch" }
+mitcad-subdiv = { path = "../subdiv" }
+mitcad-zip = { path = "../zip" }
+mitcad-image-trace = { path = "../image-trace" }
+mitcad-drafting = { path = "../drafting" }
+
+[dev-dependencies]
+mitcad-model-testkit = { path = "../model-testkit" }
+mitcad-model = { workspace = true, features = ["testing"] }

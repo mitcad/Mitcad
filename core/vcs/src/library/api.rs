@@ -7,6 +7,7 @@
 //! remote commands give; other failures are errors.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use gix::ObjectId;
 use serde_json::{Value, json};
@@ -19,15 +20,17 @@ use super::manifest::{
     search_words,
 };
 use super::numbers::OwnArticles;
+use super::placement::Placement;
 use super::{
-    ClonesRead, FetchOptions, LibraryCache, LibraryRepo, LibraryVersion, RepoKind, publish,
-    repository_key,
+    ClonesRead, FetchOptions, KeptManifest, LibraryCache, LibraryRepo, LibraryVersion, RepoKind,
+    publish, repository_key,
 };
 use crate::VcsError;
 use crate::api::{optional, text};
 use crate::remote::commands::answer;
 use crate::remote::{Control, GitCli};
 use mitcad_model::Configurations;
+use mitcad_model::modeled_threads::DesignThreads;
 use mitcad_model::part_options::{self, CutLength, Naming};
 
 fn invalid(message: impl Into<String>) -> VcsError {
@@ -391,11 +394,13 @@ fn row_part_numbers(design: &Value) -> BTreeMap<String, String> {
 }
 
 /// A component as the lists show it; with its design (`read`), its
-/// configuration table, options and parts' frames too. `own`: the user's
-/// own part numbers of its sizes (mitcad#6168).
+/// configuration table, options and parts' frames too. Its `groups` are
+/// those of the library's `placement` (mitcad#6930). `own`: the user's own
+/// part numbers of its sizes (mitcad#6168).
 fn component_json(
     manifest: &Manifest,
     component: &ManifestComponent,
+    placement: &Placement,
     read: Option<&DesignRead>,
     own: &OwnArticles,
 ) -> Value {
@@ -406,7 +411,7 @@ fn component_json(
         "path": component.path,
         "category": component.home_category(),
         "categories": component.category_ids(),
-        "groups": manifest.component_groups(component),
+        "groups": placement.component_groups(manifest, component),
         "standard": component.standard,
         "description": component.description,
         "keywords": component.keywords,
@@ -433,6 +438,14 @@ fn component_json(
         // The parts of a design of several parts (mitcad#2909): Insert
         // from Library makes a component of each, or of the one chosen.
         "parts": component.parts,
+        // Whether its design has a thread (mitcad#6716); null while the
+        // design is not read or its index does not say.
+        "threads": read.and_then(DesignRead::threads).map(|threads| threads.any),
+        // Its choice Modeled Threads, off; null where there is nothing to
+        // choose.
+        "modeled_threads": read.and_then(DesignRead::threads).and_then(|threads| {
+            threads.choice.then_some(false)
+        }),
     });
     // Those of a component without rows (of a row: in the table below).
     if !own.whole().is_empty() {
@@ -544,8 +557,15 @@ pub(super) fn answers(
     BTreeMap<String, String>,
 ) {
     (
-        // Of the design alone, without the user's part numbers.
-        component_json(manifest, component, Some(read), &OwnArticles::default()),
+        // Of the design alone, without the user's part numbers and the
+        // curated groups.
+        component_json(
+            manifest,
+            component,
+            &Placement::default(),
+            Some(read),
+            &OwnArticles::default(),
+        ),
         installed_component(component, Some(read)),
         row_part_numbers(&read.json),
     )
@@ -634,6 +654,9 @@ fn installed_component(
         id: component.id.clone(),
         name: component.name.clone(),
         category: component.home_category().to_owned(),
+        threads: read
+            .and_then(DesignRead::threads)
+            .map(|threads| threads.any),
         ..Default::default()
     };
     if let Some(state) = read.and_then(|read| options_state(read, component)) {
@@ -698,8 +721,20 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let component = manifest
         .component(id)
         .ok_or_else(|| VcsError::NotFound(format!("{} has no component {id}", manifest.id)))?;
-    let state = Designs::new(&repo, commit)
-        .read(component)
+    let designs = Designs::new(&repo, commit);
+    let mut read = designs.read(component);
+    // The index says whether the design has threads (mitcad#6716), unless
+    // that follows its options or the index does not keep it.
+    let indexed = read
+        .as_ref()
+        .filter(|read| !read.is_whole())
+        .map(|read| read.threads().filter(|threads| !threads.conditional));
+    if indexed == Some(None)
+        && let Some(whole) = designs.whole(component)
+    {
+        read = Some(whole);
+    }
+    let state = read
         .and_then(|read| options_state(&read, component))
         .ok_or_else(|| invalid(format!("the design of {id} cannot be read")))?;
     let mut values = Vec::new();
@@ -724,6 +759,14 @@ fn configure(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
         Some(&naming(component, &rows, chosen)),
     )
     .map_err(|e| invalid(format!("{id}: {e}")))?;
+    if let Some(Some(threads)) = indexed {
+        let threads = DesignThreads {
+            any: threads.any,
+            choice: threads.choice,
+        };
+        answer["threads"] = json!(threads.any);
+        answer["modeled_threads"] = threads.choice_json(false);
+    }
     answer["component"] = json!(component.id);
     answer["library"] = json!(manifest.id);
     answer["rev"] = json!(commit.to_string());
@@ -789,17 +832,18 @@ fn show(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
             value["access"] = access_json(&repo.access_of(label, manifest.license.as_deref()));
             value["kind"] = json!("library");
             value["problems"] = json!(manifest.problems());
+            let placement = repo.placement();
             value["components"] = Value::Array(
                 manifest
                     .components
                     .iter()
                     .map(|c| {
                         let own = OwnArticles::of(&repo, commit, &manifest, c);
-                        component_json(&manifest, c, designs.read(c).as_ref(), &own)
+                        component_json(&manifest, c, &placement, designs.read(c).as_ref(), &own)
                     })
                     .collect(),
             );
-            value["manifest"] = json!(manifest);
+            value["manifest"] = json!(**manifest);
         }
         RepoKind::Tutorials => {
             let (tutorials, entries, problems) = repo.tutorials(commit)?;
@@ -897,25 +941,31 @@ fn access_json(access: &str) -> Value {
     }
 }
 
-/// A found component with its library's fields and the access level of
-/// the version (`access`); with its design (`read`),
+/// The library a found component is of: its address, the version read with
+/// its access level, and its curated placement.
+struct FoundIn<'a> {
+    url: &'a str,
+    version: &'a LibraryVersion,
+    access: &'a str,
+    placement: &'a Placement,
+}
+
+/// A found component with its library's fields; with its design (`read`),
 /// its configuration table (`configurations`) as `library_show` gives it.
 fn found_json(
     manifest: &Manifest,
     c: &ManifestComponent,
-    url: &str,
-    version: &LibraryVersion,
-    access: &str,
+    library: &FoundIn<'_>,
     read: Option<&DesignRead>,
     own: &OwnArticles,
 ) -> Value {
-    let mut item = component_json(manifest, c, read, own);
-    item["access"] = access_json(access);
+    let mut item = component_json(manifest, c, library.placement, read, own);
+    item["access"] = access_json(library.access);
     item["library"] = json!(manifest.id);
     item["library_name"] = json!(manifest.name);
-    item["url"] = json!(url);
-    item["rev"] = json!(version.rev);
-    item["version"] = json!(version.text());
+    item["url"] = json!(library.url);
+    item["rev"] = json!(library.version.rev);
+    item["version"] = json!(library.version.text());
     item["authors"] = json!(manifest.authors);
     item
 }
@@ -1000,7 +1050,7 @@ struct Fetched {
     url: String,
     version: LibraryVersion,
     commit: ObjectId,
-    manifest: Manifest,
+    manifest: Arc<KeptManifest>,
 }
 
 /// Why a library is not listed (mitcad#949): a clone whose repository an
@@ -1124,6 +1174,13 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
         let access = f
             .repo
             .access_of(&f.version.label, manifest.license.as_deref());
+        let placement = repo.placement();
+        let library = FoundIn {
+            url,
+            version: &f.version,
+            access: &access,
+            placement: &placement,
+        };
         for c in &manifest.components {
             let license = manifest.license_of(c);
             if category.is_some_and(|wanted| !c.in_category(wanted)) {
@@ -1148,9 +1205,7 @@ fn search(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
                 continue;
             }
             let own = OwnArticles::of(repo, f.commit, manifest, c);
-            components.push(found_json(
-                manifest, c, url, &f.version, &access, None, &own,
-            ));
+            components.push(found_json(manifest, c, &library, None, &own));
         }
     }
     Ok(
@@ -1208,6 +1263,13 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
             continue;
         }
         let designs = Designs::new(&repo, commit);
+        let placement = repo.placement();
+        let library = FoundIn {
+            url: &url,
+            version: &version,
+            access: &access,
+            placement: &placement,
+        };
         for c in &manifest.components {
             let fit = match junction {
                 Some(junction) => build::fit_junction(c, junction),
@@ -1228,9 +1290,7 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     found_json(
                         &manifest,
                         c,
-                        &url,
-                        &version,
-                        &access,
+                        &library,
                         designs.read(c).as_ref(),
                         &OwnArticles::of(&repo, commit, &manifest, c),
                     ),

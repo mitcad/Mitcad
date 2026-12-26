@@ -21,11 +21,14 @@
 //! source's at the end of the timeline, placed where the Position puts
 //! both occurrences.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::features::FeatureDef;
 use crate::ids::{FeatureUid, OccurrenceUid};
 use crate::joints::Motion;
+use crate::parameters::Parameters;
 
 /// A saved assembly Position.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -60,7 +63,8 @@ pub struct PositionJoint {
     pub occurrence: Option<OccurrenceUid>,
 }
 
-/// A parameter's value in a Position, by the parameter's name.
+/// A parameter's value in a Position, by the parameter's name, which
+/// follows its renames (`AssemblyPosition::follow_renames`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PositionParameter {
@@ -124,6 +128,32 @@ impl AssemblyPosition {
         }
         Ok(())
     }
+
+    /// Has the parameters it sets follow their renames between `before` and
+    /// `after` (mitcad#6737): each is found by its name in `before` and
+    /// takes the name its id has in `after`, so that names exchanged in one
+    /// edit follow too. A value whose parameter was gone already goes when a
+    /// renamed one takes its name, as a parameter is set once.
+    pub(crate) fn follow_renames(&mut self, before: &Parameters, after: &Parameters) {
+        let names: Vec<Option<String>> = self
+            .parameters
+            .iter()
+            .map(|p| {
+                let now = after.get(before.find(&p.name)?)?;
+                Some(now.name().to_owned())
+            })
+            .collect();
+        let taken: BTreeSet<String> = names.iter().flatten().cloned().collect();
+        let mut names = names.into_iter();
+        self.parameters
+            .retain_mut(|p| match names.next().flatten() {
+                Some(name) => {
+                    p.name = name;
+                    true
+                }
+                None => !taken.contains(&p.name),
+            });
+    }
 }
 
 /// The Positions a feature's definition sees geometry in, in order, each
@@ -150,3 +180,58 @@ pub fn positions_used(def: &FeatureDef) -> Vec<u32> {
 /// The message of a reference to a Position the design no longer has.
 pub const MISSING_POSITION: &str = "the saved position it uses is no longer in the design: pick \
                                     another position or capture it again";
+
+#[cfg(test)]
+mod tests {
+    use super::{AssemblyPosition, PositionParameter};
+    use crate::expr::{ParamSpec, Unit};
+    use crate::parameters::Parameters;
+
+    fn position(values: &[(&str, f64)]) -> AssemblyPosition {
+        AssemblyPosition {
+            id: 1,
+            name: "Low".to_owned(),
+            joints: Vec::new(),
+            parameters: values
+                .iter()
+                .map(|(name, value)| PositionParameter {
+                    name: (*name).to_owned(),
+                    value: Some(*value),
+                    text: None,
+                })
+                .collect(),
+        }
+    }
+
+    /// Names exchanged in one edit keep each value with its parameter, and
+    /// a value whose parameter is gone gives way to a parameter that takes
+    /// its name, so that the design file still opens (mitcad#6737).
+    #[test]
+    fn values_stay_with_their_parameters_through_renames() {
+        let mut before = Parameters::default();
+        let mut add = |name: &str| {
+            before
+                .add(ParamSpec::user(name, "1 mm", Unit::MM), None)
+                .unwrap()
+        };
+        let (width, depth) = (add("width"), add("depth"));
+
+        let mut exchanged = before.clone();
+        exchanged.rename(width, "spare").unwrap();
+        exchanged.rename(depth, "width").unwrap();
+        exchanged.rename(width, "depth").unwrap();
+        let mut kept = position(&[("width", 10.0), ("depth", 20.0), ("gone", 30.0)]);
+        kept.follow_renames(&before, &exchanged);
+        assert_eq!(
+            kept,
+            position(&[("depth", 10.0), ("width", 20.0), ("gone", 30.0)])
+        );
+
+        let mut taken = before.clone();
+        taken.rename(width, "gone").unwrap();
+        let mut kept = position(&[("gone", 30.0), ("width", 10.0), ("depth", 20.0)]);
+        kept.follow_renames(&before, &taken);
+        assert_eq!(kept, position(&[("gone", 10.0), ("depth", 20.0)]));
+        assert_eq!(kept.check(), Ok(()));
+    }
+}

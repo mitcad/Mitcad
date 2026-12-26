@@ -138,14 +138,6 @@ QString digits(double value) {
   return text;
 }
 
-QString withUnit(const QString& number, const QString& unit) {
-  if (unit.isEmpty()) {
-    return number;
-  }
-  // A no-break space; none before a degree sign standing alone.
-  return unit == QStringLiteral("°") ? number + unit : number + QChar(0x00A0) + unit;
-}
-
 QString noValue() { return QStringLiteral("–"); }
 
 // "1.4 to 3.1 m": the two ends of a range, "npsh_low" and "npsh_high".
@@ -567,10 +559,12 @@ QString durationText(double seconds) {
   }
   const double minutes = seconds / 60.0;
   if (minutes < 1.5) {
-    return QCoreApplication::translate("FlowStudy", "%1 s").arg(static_cast<int>(std::lround(seconds)));
+    return keptTogether(QCoreApplication::translate("FlowStudy", "%1 s").arg(static_cast<int>(std::lround(seconds))));
   }
   const int whole = static_cast<int>(std::lround(minutes));
-  return whole < 60 ? QCoreApplication::translate("FlowStudy", "%1 min").arg(whole) : QCoreApplication::translate("FlowStudy", "%1 h %2 min").arg(whole / 60).arg(whole % 60);
+  return keptTogether(whole < 60
+                          ? QCoreApplication::translate("FlowStudy", "%1 min").arg(whole)
+                          : QCoreApplication::translate("FlowStudy", "%1 h %2 min").arg(whole / 60).arg(whole % 60));
 }
 
 QString rangeEstimateText(const QJsonObject& estimate) {

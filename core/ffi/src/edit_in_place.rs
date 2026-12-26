@@ -12,7 +12,7 @@ pub fn begin_edit_in_place(
     holder: &Document,
     request: &str,
 ) -> Result<String, ApiError> {
-    mitcad_model_api::begin_edit_in_place(&mut linked.0, &holder.0, request)
+    mitcad_ffi_commands::begin_edit_in_place(&mut linked.0, &holder.0, request)
 }
 
 pub fn finish_edit_in_place(
@@ -20,5 +20,5 @@ pub fn finish_edit_in_place(
     linked: &mut Document,
     request: &str,
 ) -> Result<String, ApiError> {
-    mitcad_model_api::finish_edit_in_place(&mut holder.0, &mut linked.0, request)
+    mitcad_ffi_commands::finish_edit_in_place(&mut holder.0, &mut linked.0, request)
 }

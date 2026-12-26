@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowComments.cpp app/view/Comments.cpp app/view/CommentsWindow.cpp
 # check-all sources: app/view/CommentImages.cpp app/view/CommentMarkup.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document core/model/src/file core/model-api/src tools/cli
+# check-all sources: core/model/src/document core/model/src/file core/model-leaves/src/file core/model-api/src tools/cli
 # check-all sources: tools/ui-scripts/comments-attachments.mitcad-ui tools/ui-scripts/comments-attachments-reopen.mitcad-ui
 # check-all sources: tools/ui-scripts/comments-attachments.json
 # Images on comments and replies (mitcad#2011, GitHub mitcad/Mitcad#402)

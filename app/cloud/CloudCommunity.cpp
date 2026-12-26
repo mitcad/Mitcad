@@ -11,6 +11,7 @@
 #include <QtLogging>
 
 #include "CloudLibraryData.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -56,6 +57,14 @@ void CloudCommunity::send(const QJsonObject& command, Answer done) {
 
 void CloudCommunity::command(const QJsonObject& cmd, Answer done) { send(cmd, std::move(done)); }
 
+std::function<void()> CloudCommunity::cancellable(const QJsonObject& cmd, Answer done) {
+  if (!enabled() || !m_host.runCancellable) {
+    send(cmd, std::move(done));
+    return {};
+  }
+  return m_host.runCancellable(cmd, std::move(done));
+}
+
 QString CloudCommunity::subscriberCaller() const {
   const QString caller = m_host.caller ? m_host.caller() : QString();
   const QByteArray name = QStringLiteral("%1\n%2").arg(service(), caller).toUtf8();
@@ -79,6 +88,8 @@ void CloudCommunity::askSubscriberLibraries() {
          }
          logFailure(answer);
          if (errorClass(answer).isEmpty()) {
+           self->m_groups = cloudlibrary::readGroups(answer);
+           self->m_groupsCaller = asked;
            if (cloudlibrary::readSubscriberLibrariesShown(answer)) {
              QSettings().setValue(kSubscriberKey, asked);
            } else {
@@ -90,6 +101,10 @@ void CloudCommunity::askSubscriberLibraries() {
                                   .arg(shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
          emit self->subscriberLibrariesAnswered(shown);
        });
+}
+
+QList<cloudlibrary::Group> CloudCommunity::communityGroups() const {
+  return enabled() && m_groupsCaller == subscriberCaller() ? m_groups : QList<cloudlibrary::Group>();
 }
 
 void CloudCommunity::meta(std::function<void(const community::Meta&, const QString&)> done) {
@@ -265,7 +280,7 @@ void CloudCommunity::copyToProjects(const community::Publication& publication, c
              done(failure);
              return;
            }
-           qInfo().noquote() << QStringLiteral("Cloud community: copied %1 into %2").arg(ref, name);
+           qInfo().noquote() << QStringLiteral("Cloud community: copied %1 into %2").arg(ref, logname::project(name));
            done(QString());
            if (m_host.openWorkingCopy) {
              m_host.openWorkingCopy(opened.value(QStringLiteral("root")).toString());

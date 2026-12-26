@@ -115,6 +115,21 @@ pub struct Tool {
     /// Default speeds and feeds for operations that use the tool.
     #[serde(default)]
     pub cutting: Option<Cutting>,
+    /// The neck and the shank above the flutes, for the checks; none: as
+    /// wide as the cutter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shank: Option<Shank>,
+}
+
+/// What a tool is above its flutes, up to the holder.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shank {
+    /// The shank's diameter (mm).
+    pub diameter: f64,
+    /// A neck between the flutes and the shank: its diameter and length
+    /// (mm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neck: Option<[f64; 2]>,
 }
 
 fn two() -> u32 {
@@ -134,11 +149,38 @@ impl Tool {
             length: diameter * 3.0 + 5.0,
             flutes: 2,
             cutting: None,
+            shank: None,
         }
     }
 
     pub fn radius(&self) -> f64 {
         self.diameter / 2.0
+    }
+
+    /// The cylinders above the flutes up to the holder, the lowest first:
+    /// each its lower and upper end over the tip and its radius (mm).
+    pub fn above_flutes(&self) -> Vec<[f64; 3]> {
+        let length = self.length.max(0.0);
+        let mut from = self.flute_length.clamp(0.0, length);
+        let mut out = Vec::new();
+        if let Some([diameter, long]) = self.shank.and_then(|s| s.neck) {
+            let to = (from + long.max(0.0)).min(length);
+            out.push([from, to, diameter / 2.0]);
+            from = to;
+        }
+        let diameter = self.shank.map_or(self.diameter, |s| s.diameter);
+        out.push([from, length, diameter / 2.0]);
+        out.retain(|c| c[1] > c[0] + 1e-9 && c[2] > 0.0);
+        out
+    }
+
+    /// A shank wider than the cutter: its radius and how far its lower end
+    /// is over the tip (mm).
+    pub fn wide_shank(&self) -> Option<[f64; 2]> {
+        self.above_flutes()
+            .into_iter()
+            .find(|c| c[2] > self.radius() + 1e-6)
+            .map(|[from, _, radius]| [radius, from])
     }
 
     /// The width across which the end cuts a flat floor (mm): the
@@ -275,6 +317,20 @@ mod tests {
         let mut b = Tool::flat_end_mill(5, 6.0);
         b.shape = ToolShape::BullNose { corner_radius: 4.0 };
         assert!(b.validate().is_err());
+    }
+
+    #[test]
+    fn the_neck_and_the_shank_are_above_the_flutes() {
+        let mut t = Tool::flat_end_mill(1, 2.0);
+        (t.flute_length, t.length) = (4.0, 40.0);
+        assert_eq!(t.above_flutes(), [[4.0, 40.0, 1.0]]);
+        assert_eq!(t.wide_shank(), None);
+        t.shank = Some(Shank {
+            diameter: 6.0,
+            neck: Some([1.8, 10.0]),
+        });
+        assert_eq!(t.above_flutes(), [[4.0, 14.0, 0.9], [14.0, 40.0, 3.0]]);
+        assert_eq!(t.wide_shank(), Some([3.0, 14.0]));
     }
 
     #[test]

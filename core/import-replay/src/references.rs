@@ -1528,9 +1528,12 @@ fn plan_inside<K: Kernel>(
 /// timeline's marker is: the features made, and why each position not
 /// placed was left out. All of them in one step with one recompute
 /// (mitcad#5920: a captured position of the ten-document design has up to 27
-/// such components, and a step each took 4 s of its item); where one is
-/// refused, each in a step of its own.
-fn capture_inside<K: Kernel>(
+/// such components, and a step each took 4 s of its item). One that is
+/// refused is left out with why and the others still go in together
+/// (mitcad#6475: they went in a step each then, and a captured position of
+/// a reported package's linked design took 30 s and 1.2 GiB); only where the
+/// step as a whole is refused is each tried in a step of its own.
+pub(crate) fn capture_inside<K: Kernel>(
     doc: &mut Document<K>,
     placed: &BTreeMap<ComponentUid, Vec<(OccurrenceUid, Transform)>>,
     name: Option<&str>,
@@ -1547,25 +1550,67 @@ fn capture_inside<K: Kernel>(
             (*component, list.len(), def)
         })
         .collect();
-    if defs.len() > 1 && defs.iter().all(|(_, _, def)| def.is_ok()) {
-        let label = format!("Add {}", name.unwrap_or("Position"));
+    // Why each component's positions are refused, by its place in `defs`.
+    let mut refused: BTreeMap<usize, String> = defs
+        .iter()
+        .enumerate()
+        .filter_map(|(k, (_, _, def))| Some((k, def.as_ref().err()?.clone())))
+        .collect();
+    let label = format!("Add {}", name.unwrap_or("Position"));
+    while defs.len() > refused.len() + 1 {
+        // (Refused while the features go in, before anything is evaluated:
+        // the next round costs no recompute.)
+        let mut failed: Option<(usize, String)> = None;
         let together = doc.add_features_with(&label, |batch| {
             let mut added = Vec::with_capacity(defs.len());
-            for (component, _, def) in &defs {
-                if let Ok(def) = def {
-                    added.push(batch.add(def, name, *component)?.uid);
+            for (k, (component, _, def)) in defs.iter().enumerate() {
+                let Ok(def) = def else { continue };
+                if refused.contains_key(&k) {
+                    continue;
+                }
+                match batch.add(def, name, *component) {
+                    Ok(feature) => added.push(feature.uid),
+                    Err(e) => {
+                        failed = Some((k, e.to_string()));
+                        return Err(e);
+                    }
                 }
             }
             Ok(added)
         });
-        if let Ok(added) = together {
-            out.positions += defs.iter().map(|(_, count, _)| count).sum::<usize>();
-            return (added, Vec::new());
+        match (together, failed) {
+            (Ok(added), _) => {
+                let mut left_out = Vec::new();
+                for (k, (_, count, _)) in defs.iter().enumerate() {
+                    match refused.get(&k) {
+                        Some(e) => left_out.extend(std::iter::repeat_n(e.clone(), *count)),
+                        None => out.positions += count,
+                    }
+                }
+                if !refused.is_empty() && crate::tracing() {
+                    eprintln!(
+                        "import: the positions in {} components placed in one step, those in {} \
+                         refused",
+                        added.len(),
+                        refused.len()
+                    );
+                }
+                return (added, left_out);
+            }
+            (Err(_), Some((k, e))) => {
+                refused.insert(k, e);
+            }
+            // (Not one component's: the step as a whole.)
+            (Err(_), None) => break,
         }
     }
     let mut added = Vec::new();
     let mut left_out = Vec::new();
-    for (component, count, def) in defs {
+    for (k, (component, count, def)) in defs.into_iter().enumerate() {
+        if let Some(e) = refused.remove(&k) {
+            left_out.extend(std::iter::repeat_n(e, count));
+            continue;
+        }
         let result = def.and_then(|def| {
             doc.add_feature_to(&def, name, Some(component))
                 .or_else(|_| doc.add_feature_to(&def, None, Some(component)))
@@ -3381,6 +3426,51 @@ mod sharing_tests {
         assert_eq!(holders, placed.keys().copied().collect::<Vec<_>>());
         for (pin, there) in placed.values().flatten() {
             assert_eq!(doc.placement(*pin), Some(*there));
+        }
+    }
+
+    #[test]
+    fn a_refused_components_positions_leave_the_others_in_one_step() {
+        // (mitcad#6475) Forty holders with a pin each; the positions of one
+        // list its pin twice, which no captured position takes: they are
+        // left out with why, and the others still come in as one step with
+        // one recompute (each came in as a step of its own then).
+        use mitcad_model::testing::MockKernel;
+        const HOLDERS: usize = 40;
+        const REFUSED: usize = 17;
+        let mut doc = Document::new(MockKernel::default());
+        let mut placed: BTreeMap<ComponentUid, Vec<(OccurrenceUid, Transform)>> = BTreeMap::new();
+        for k in 0..HOLDERS {
+            let (holder, _) = doc
+                .add_component(None, ComponentUid::ROOT, Transform::IDENTITY)
+                .unwrap();
+            let (_, pin) = doc
+                .add_component(None, holder, Transform::IDENTITY)
+                .unwrap();
+            let there = Transform::translation([0.0, 0.0, k as f64 + 1.0]);
+            let times = if k == REFUSED { 2 } else { 1 };
+            placed.insert(holder, vec![(pin, there); times]);
+        }
+        let (depth, recomputes) = (doc.undo_depth(), doc.recompute_count());
+        let mut out = LinkOutcome::default();
+        let (added, left_out) = capture_inside(&mut doc, &placed, Some("Position1"), &mut out);
+        assert_eq!(added.len(), HOLDERS - 1);
+        assert_eq!(out.positions, HOLDERS - 1);
+        assert_eq!(left_out.len(), 2, "{left_out:?}");
+        assert!(
+            left_out.iter().all(|e| e.contains("more than once")),
+            "{left_out:?}"
+        );
+        assert_eq!(doc.undo_depth(), depth + 1);
+        assert_eq!(doc.recompute_count(), recomputes + 1);
+        for list in placed.values() {
+            let (pin, there) = list[0];
+            let expected = if list.len() == 1 {
+                there
+            } else {
+                Transform::IDENTITY
+            };
+            assert_eq!(doc.placement(pin), Some(expected));
         }
     }
 }

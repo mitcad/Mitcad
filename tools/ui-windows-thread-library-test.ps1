@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files/ThreadLibraryDialog.cpp app/commands/HoleCommands.cpp core/model/src/thread_library.rs tools/cli
+# check-all sources: app/files/ThreadLibraryDialog.cpp app/commands/HoleCommands.cpp core/model-leaves/src/thread_library.rs tools/cli
 # Thread sizes of one's own (mitcad#4520, its tests mitcad#4647) in the
 # build VM, as tools/ui-thread-library-test.sh on Linux, on the design that
 # mitcad-cli makes (tools/ui-scripts/thread-library.json), saved in a

@@ -21,14 +21,25 @@ use crate::fixture::ObjectWriter;
 use super::common::{cmc, color_of, entity_common, tv, xdata};
 use super::{Block, Cx, Ent, Gs, Place, Rec, hex_handle};
 
-/// Whether an entity is written (else it is left out, and owned by
-/// nothing).
-pub(super) fn supported(cx: &Cx, rec: &Rec) -> bool {
+/// Why a dimension is left out.
+const UNKNOWN_DIMENSION: &str = "a dimension of an unknown kind";
+
+/// Whether an entity is written under its handle (else it is left out, and
+/// owned by nothing). Known before anything is written: its block's list,
+/// its layout's viewports and the links of the entities beside it name
+/// only those written (mitcad#6551).
+pub(super) fn supported(cx: &Cx, rec: &Rec, handle: u64) -> bool {
     if let Some(st) = &rec.stored {
-        return cx.stored_in(st) == cx.v || super::proxy::writes_entity(cx, rec);
+        return if cx.stored_in(st) == cx.v {
+            // Its place does not tell whether its bytes read.
+            let place = Some(Place::default());
+            cx.stored_bytes(rec, st, handle, place).is_ok()
+        } else {
+            super::proxy::writes_entity(cx, rec, handle)
+        };
     }
     let kind = rec.kind.as_str();
-    if super::refused(kind, cx.v) && !cx.refused_too {
+    if cx.refuses(kind) {
         return false;
     }
     if kind == "REGION" {
@@ -37,6 +48,9 @@ pub(super) fn supported(cx: &Cx, rec: &Rec) -> bool {
     }
     if kind == "POLYLINE" && rec.g().id(70, 0) & (16 | 64) != 0 {
         // Meshes: the 3D import's.
+        return false;
+    }
+    if kind == "DIMENSION" && dimension_type(rec).is_none() {
         return false;
     }
     if kind == "ACAD_TABLE" {
@@ -119,17 +133,26 @@ pub(super) fn block_ends(cx: &mut Cx, b: &Block, record: u64, k: usize) {
 /// Writes an entity with what follows it: its attributes or vertices,
 /// linked in order and owned by it, and their end.
 pub(super) fn write(cx: &mut Cx, e: &Ent, handle: u64, place: Place) {
-    if !supported(cx, &e.rec) {
+    if let Some(st) = &e.rec.stored
+        && cx.stored_in(st) == cx.v
+    {
+        // Says itself why bytes that do not read are left out.
+        cx.stored_at(&e.rec, handle, Some(place));
+        return;
+    }
+    if !supported(cx, &e.rec, handle) {
         let why = if e.rec.stored.is_some() {
             "an entity kept as stored goes back only into a file of the version it was stored in"
         } else if super::mleader::needs_r2007(&e.rec.kind) && !super::mleader::written_in(cx.v) {
             super::mleader::BEFORE_R2007
         } else if super::table::needs_r2004(&e.rec.kind) && !super::table::written_in(cx.v) {
             super::table::BEFORE_R2004
-        } else if super::refused(&e.rec.kind, cx.v) && !cx.refused_too {
+        } else if cx.refuses(&e.rec.kind) {
             super::REFUSED
         } else if e.rec.kind == "REGION" {
             super::region::WITHOUT_BODY
+        } else if e.rec.kind == "DIMENSION" && dimension_type(&e.rec).is_none() {
+            UNKNOWN_DIMENSION
         } else {
             "the writer has no layout for it"
         };
@@ -143,6 +166,9 @@ pub(super) fn write(cx: &mut Cx, e: &Ent, handle: u64, place: Place) {
     if e.rec.stored.is_some() {
         cx.stored_at(&e.rec, handle, Some(place));
         return;
+    }
+    if super::belongings::names_others(e) {
+        cx.places.insert(handle, place);
     }
     let key = handle as usize;
     let followers: Vec<(u64, &Rec)> = e
@@ -403,7 +429,7 @@ fn one(cx: &mut Cx, rec: &Rec, handle: u64, place: Place, owned: &[u64], seqend:
         }
         "DIMENSION" => {
             if !dimension(cx, &mut w, rec) {
-                cx.leave("DIMENSION", "a dimension of an unknown kind");
+                cx.leave("DIMENSION", UNKNOWN_DIMENSION);
                 return;
             }
         }
@@ -954,13 +980,10 @@ fn dim_handles(cx: &Cx, w: &mut ObjectWriter, d: Gs) {
     w.h(5, block);
 }
 
-/// A dimension by its kind (DXF 70's low bits); false for a kind not
-/// known.
-fn dimension(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) -> bool {
-    let all = rec.g();
-    let d = all.sub("AcDbDimension");
-    let flags = d.id(70, 0);
-    let code: u16 = match flags & 7 {
+/// A dimension's object type by its kind (DXF 70's low bits); None for a
+/// kind not known.
+fn dimension_type(rec: &Rec) -> Option<u16> {
+    Some(match rec.g().sub("AcDbDimension").id(70, 0) & 7 {
         0 => 0x15,
         1 => 0x16,
         2 => 0x18,
@@ -968,8 +991,18 @@ fn dimension(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) -> bool {
         4 => 0x19,
         5 => 0x17,
         6 => 0x14,
-        _ => return false,
+        _ => return None,
+    })
+}
+
+/// A dimension by its kind; false for a kind not known.
+fn dimension(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) -> bool {
+    let Some(code) = dimension_type(rec) else {
+        return false;
     };
+    let all = rec.g();
+    let d = all.sub("AcDbDimension");
+    let flags = d.id(70, 0);
     w.type_code = code;
     dim_common(w, all);
     let o = own_dimension(rec);
@@ -1070,6 +1103,29 @@ impl<'a> Cur<'a> {
             }
             self.at += 1;
         }
+    }
+
+    /// A hatch's spline edge's fit points with its two end tangents after
+    /// them, none when it has none (mitcad#6536). Their count is a 97 as
+    /// the count of the path's boundary objects is, which follows the last
+    /// edge: it is the spline's when a fit point (11), a tangent (12), the
+    /// next edge (72) or the path's own 97 follows it, which none does
+    /// after the path's.
+    fn fit_data(&mut self) -> Vec<[f64; 2]> {
+        let next = self.g.get(self.at + 1).map(|g| g.0);
+        if self.peek() != Some(97) || !matches!(next, Some(11 | 12 | 72 | 97)) {
+            return Vec::new();
+        }
+        self.at += 1;
+        let mut out = Vec::new();
+        while self.peek() == Some(11) {
+            out.push(self.p2(11));
+        }
+        let tangents = [self.p2(12), self.p2(13)];
+        if !out.is_empty() {
+            out.extend(tangents);
+        }
+        out
     }
 }
 
@@ -1177,17 +1233,14 @@ fn hatch(cx: &mut Cx, w: &mut ObjectWriter, all: Gs) {
                                 w.data.bd(x);
                             }
                         }
+                        // Read past in the versions before R2010, which
+                        // have no place for it.
+                        let fit = c.fit_data();
                         if v >= Version::R2010 {
-                            let fit = c.i(97, 0).max(0);
-                            w.data.bl(fit as i32);
-                            if fit > 0 {
-                                for _ in 0..fit {
-                                    let p = c.p2(11);
-                                    w.data.rd(p[0]).rd(p[1]);
-                                }
-                                let s = c.p2(12);
-                                let e = c.p2(13);
-                                w.data.rd(s[0]).rd(s[1]).rd(e[0]).rd(e[1]);
+                            // The two tangents are not counted.
+                            w.data.bl(fit.len().saturating_sub(2) as i32);
+                            for p in fit {
+                                w.data.rd(p[0]).rd(p[1]);
                             }
                         }
                     }

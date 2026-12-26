@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! RichAuto's DSP hand controllers as a milling post (mitcad#6457) on the
-//! mock kernel: the controller is offered for mills and not for lathes, a
-//! machine keeps it through a saved design, a setup chooses it over its
-//! machine's, a setup and one of its operations are posted, inches and a
-//! second tool by hand are refused, Save as My Post writes the same
-//! program, and a program Simulate finds a problem in is held.
+//! mock kernel: a machine keeps the controller through a saved design, a
+//! setup chooses it over its machine's, a setup and one of its operations
+//! are posted, inches and a second tool by hand are refused, Save as My
+//! Post writes the same program, and a program Simulate finds a problem in
+//! is held.
 
 use serde_json::{Value, json};
 
@@ -24,13 +24,6 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
     serde_json::from_str(&answer).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was taken: {result}"),
-        Err(e) => e.to_string(),
-    }
 }
 
 fn post_refused(doc: &Document<MockKernel>, query: Value) -> String {
@@ -100,36 +93,8 @@ fn operations(doc: &Document<MockKernel>) -> Vec<u64> {
 }
 
 #[test]
-fn the_controller_is_offered_for_mills_and_kept_with_the_design() {
-    let mut doc = part(-1.0);
-    let dialects = query(&doc, json!({"query": "cam_dialects"}));
-    let listed = dialects["dialects"].as_array().unwrap();
-    // Without `lathe`: a milling controller, listed once.
-    assert!(
-        listed.contains(&json!({"id": "richauto_dsp", "label": "RichAuto DSP",
-                                "extension": "cnc"})),
-        "{dialects}"
-    );
-    assert_eq!(
-        listed
-            .iter()
-            .filter(|d| d["label"] == json!("RichAuto DSP"))
-            .count(),
-        1
-    );
-    let lathe = json!({"cmd": "cam_machine_put", "machine": {
-        "id": "lathe",
-        "machine": {"name": "Lathe", "controller": "richauto_dsp",
-            "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
-            "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-            "max_feed": 5000, "rapid_feed": 20000,
-            "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}},
-        "tools": {"tools": []}
-    }});
-    assert_eq!(
-        refused(&mut doc, lathe),
-        "The lathe Lathe needs a lathe controller; RichAuto DSP writes for milling machines."
-    );
+fn the_controller_is_kept_with_the_design() {
+    let doc = part(-1.0);
     // The machine and its program are the same in the design read again.
     let one = json!({"query": "cam_post", "setup": 1, "operations": [operations(&doc)[0]]});
     let kernel = MockKernel::default();

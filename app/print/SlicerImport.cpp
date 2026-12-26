@@ -23,6 +23,7 @@
 #include <QtLogging>
 
 #include "../framework/Command.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/Dialogs.hpp"
@@ -30,10 +31,12 @@
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "ImportDetailsDialog.hpp"
+#include "NozzlePlatesDialog.hpp"
 #include "PrintItemsHost.hpp"
 #include "PrintKeys.hpp"
 #include "PrintLibrary.hpp"
 #include "SlicerPresetsDialog.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -147,7 +150,7 @@ bool runPrintImport(PrintItemsHost& host, QJsonObject command, const QString& fi
     const QJsonObject report = answer.value(QStringLiteral("report")).toObject();
     qInfo().noquote() << QStringLiteral("Imported print settings from %1: printers: %2; processes: %3; materials: %4; "
                                         "mapped %5, kept %6, left out: %7%8")
-                             .arg(done.file, names("printers"), names("processes"), names("materials"))
+                             .arg(logname::file(done.file), names("printers"), names("processes"), names("materials"))
                              .arg(report.value(QStringLiteral("mapped")).toInt())
                              .arg(report.value(QStringLiteral("kept")).toInt())
                              .arg(summary.leftOut.isEmpty() ? QStringLiteral("nothing")
@@ -380,6 +383,8 @@ void SlicerImportBar::showImported(const SlicerImportResult& result) {
   m_host->commandInputsChanged();
   emit imported(result);
   scheduleLogPlaces();
+  // The project's nozzle assignments that need a plate chosen (mitcad#6676).
+  NozzlePlatesDialog::askAfterImport(*m_host, result.answer, window());
 }
 
 void SlicerImportBar::showRefusal(const QString& error) {
@@ -407,6 +412,9 @@ void SlicerImportBar::scheduleLogPlaces() {
 }
 
 void SlicerImportBar::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // In the main window's coordinates (the parent of the bar's window), as
   // the other logged places.
   if (!isVisible() || window()->parentWidget() == nullptr) {

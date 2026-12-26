@@ -23,6 +23,7 @@ ui_init "$1" "${3:-ui-macos-simulate-aerodynamics}"
 export MITCAD_TEST_WORK=$UI_OUT/files
 export MITCAD_TEST_STEP_MS=60
 mkdir -p "$MITCAD_TEST_WORK"
+printf '30 m' > "$MITCAD_TEST_WORK/height.txt"
 UI_TIMEOUT=48
 design=$MITCAD_TEST_WORK/simulate-aerodynamics.mitcad
 "$cli" run "$here/ui-scripts/simulate-aerodynamics.json" --save "$design" \

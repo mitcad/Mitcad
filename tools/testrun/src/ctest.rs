@@ -627,7 +627,12 @@ const QUOTE_CHARS: usize = 300;
 /// as app.unit or a crate's tests, keeps its failing unit whatever else it
 /// printed), the rest in the log's order. After them, whatever their
 /// number, the pictures of the screen at the failure that the test names
-/// (`failure_picture`, mitcad#5743), each once.
+/// (`failure_picture`, mitcad#5743), each once. In the log of a failed
+/// build of the crates' tests (`failed_crate_build`) the lines are the
+/// compilers', the linker's and cargo's errors instead (`build_error`,
+/// mitcad#6579), and past `max` the first error with its place and the
+/// first crate that could not be compiled are kept before all others
+/// (mitcad#6882: a linker's many unresolved symbols left no room for them).
 pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
     const HEADER: [&str; 4] = [
         "Test command:",
@@ -643,6 +648,9 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
         "Start ",
     ];
     let verbose = output.lines().any(|line| test_line(line).is_some());
+    let build = failed_crate_build(output);
+    // The error whose place rustc prints on the next line.
+    let mut placeless: Option<String> = None;
     let mut found: Vec<String> = Vec::new();
     let mut pictures: Vec<String> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -669,7 +677,8 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
             }
             line
         };
-        let text = text.trim_end_matches('\r').trim();
+        // rustc prints a carriage return of the linker's output as `␍`.
+        let text = text.trim_end_matches(['\r', '␍']).trim();
         if let Some(path) = failure_picture(text) {
             let line = format!("the screen at the failure: {path}");
             if !pictures.contains(&line) {
@@ -677,24 +686,51 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
             }
             continue;
         }
-        if !names_failure(text) {
+        let mut quote = |text: &str| {
+            let cut: String = text.chars().take(QUOTE_CHARS).collect();
+            let cut = cut.replace('\t', " ");
+            if seen.insert(cut.clone()) {
+                found.push(cut);
+            }
+        };
+        if !build {
+            if names_failure(text) {
+                quote(text);
+            }
             continue;
         }
-        let cut: String = text.chars().take(QUOTE_CHARS).collect();
-        let cut = cut.replace('\t', " ");
-        if seen.insert(cut.clone()) {
-            found.push(cut);
+        if let Some(error) = placeless.take() {
+            if let Some(place) = text.strip_prefix("--> ") {
+                quote(&format!("{place}: {error}"));
+                continue;
+            }
+            quote(&error);
         }
+        if let Some(error) = build_error(text) {
+            if starts_as_error(&error) {
+                placeless = Some(error);
+            } else {
+                quote(&error);
+            }
+        }
+    }
+    // An error on the log's last line.
+    if let Some(error) = placeless {
+        found.push(error.chars().take(QUOTE_CHARS).collect());
     }
     let more = found.len().saturating_sub(max);
     let mut keep = vec![false; found.len()];
     let mut kept = 0usize;
-    for unit_first in [true, false] {
-        for (i, line) in found.iter().enumerate() {
-            if kept < max && !keep[i] && (!unit_first || names_unit(line)) {
-                keep[i] = true;
-                kept += 1;
-            }
+    let mut first: Vec<usize> = Vec::new();
+    if build {
+        first.extend(found.iter().position(|line| !names_crate(line)));
+        first.extend(found.iter().position(|line| names_crate(line)));
+    }
+    let units = (0..found.len()).filter(|&i| names_unit(&found[i]));
+    for i in first.into_iter().chain(units).chain(0..found.len()) {
+        if kept < max && !keep[i] {
+            keep[i] = true;
+            kept += 1;
         }
     }
     let mut quoted: Vec<String> = found
@@ -728,6 +764,103 @@ fn failure_picture(text: &str) -> Option<&str> {
     path.ends_with(".png").then_some(path)
 }
 
+/// How core/cargo-tests.cmake says that cargo's build failed.
+const CARGO_FAILED: &str = "cargo test --no-run failed (";
+
+/// Whether a log is of a build of the crates' tests that failed: the
+/// ctests `core.cargo_build*` (core/cargo-tests.cmake says how cargo
+/// ended), or another whose cargo could not compile a crate. No line of it
+/// is a test's failure, and a warning in it may quote source text that
+/// reads like one. Only a line that starts so: a test that quotes such a
+/// line in its own output keeps its failure lines (mitcad#6882).
+fn failed_crate_build(output: &str) -> bool {
+    output.lines().any(|line| {
+        let text = test_line(line).unwrap_or(line).trim_start();
+        text.starts_with(CARGO_FAILED) || text.starts_with("error: could not compile `")
+    })
+}
+
+/// A line that starts as rustc's and cargo's errors do.
+fn starts_as_error(text: &str) -> bool {
+    text.starts_with("error: ") || text.starts_with("error[")
+}
+
+/// A line of cargo's that names the crate it could not build.
+fn names_crate(text: &str) -> bool {
+    text.starts_with("error: could not compile `")
+        || text.starts_with("error: failed to run custom build command for `")
+}
+
+/// What a line of a failed crate build's log says of the error, if
+/// anything (mitcad#6579): an error of rustc or cargo, the linker's or a C
+/// compiler's (`tool_error`, `msvc_error`), a compiler that crashed or ran
+/// out of memory or of paging file, and how cargo ended. The forms count
+/// where those programs write them, at the start of the line or of rustc's
+/// note, not in a sentence or in the source text a warning quotes
+/// (mitcad#6882).
+fn build_error(text: &str) -> Option<String> {
+    const STARTS: [&str; 4] = [
+        "LLVM ERROR: ",
+        "rustc-LLVM ERROR: ",
+        "memory allocation of ",
+        CARGO_FAILED,
+    ];
+    // The compiler's command follows, thousands of characters long, and the
+    // exit code only after it.
+    if text.starts_with("process didn't exit successfully: ") {
+        let code = text.rfind(" (").map_or("", |at| &text[at..]);
+        return Some(format!("process didn't exit successfully:{code}"));
+    }
+    // Only counts the errors before it.
+    if text.starts_with("error: aborting due to ") {
+        return None;
+    }
+    // rustc quotes the linker's output in a note.
+    let said = text.strip_prefix("= note: ").unwrap_or(text);
+    let named = starts_as_error(text)
+        || STARTS.iter().any(|start| said.starts_with(start))
+        || (said.starts_with("thread '") && said.contains(" panicked at "))
+        || tool_error(said)
+        || msvc_error(said)
+        || no_memory(said);
+    named.then(|| text.to_owned())
+}
+
+/// An error in the form of the Unix linkers and compilers, `<program or
+/// place>: error: …`: `rust-lld: error: …`, `mold: fatal: …`, `collect2:
+/// fatal error: …`, `a.c:3:5: error: …`.
+fn tool_error(text: &str) -> bool {
+    let Some((tool, rest)) = text.split_once(": ") else {
+        return false;
+    };
+    !tool.contains(|c: char| c.is_whitespace() || "\"`|".contains(c))
+        && !["warning", "note", "help"].contains(&tool)
+        && ["error: ", "fatal: ", "fatal error: "]
+            .iter()
+            .any(|start| rest.starts_with(start))
+}
+
+/// An error in the form of Microsoft's linker and compiler, a place and a
+/// numbered error: `LINK : fatal error LNK1120: …`, `a.obj : error
+/// LNK2019: …`, `a.c(3): fatal error C1060: …`.
+fn msvc_error(text: &str) -> bool {
+    [": fatal error ", ": error "].iter().any(|sign| {
+        text.split_once(sign).is_some_and(|(place, rest)| {
+            let number = rest.strip_prefix("LNK").or_else(|| rest.strip_prefix('C'));
+            !place.contains(['"', '`', '|'])
+                && number.is_some_and(|n| n.starts_with(|c: char| c.is_ascii_digit()))
+        })
+    })
+}
+
+/// The system's refusal of memory as Rust's programs end a line with it,
+/// whatever the system's language: Windows' paging file too small (1455),
+/// Unix's ENOMEM (12). Not in quoted source text.
+fn no_memory(text: &str) -> bool {
+    (text.ends_with("(os error 1455)") || text.ends_with("(os error 12)"))
+        && !text.contains(['"', '|'])
+}
+
 /// A line that names a failure (`failure_lines`).
 fn names_failure(text: &str) -> bool {
     const SIGNS: [&str; 6] = [
@@ -749,13 +882,16 @@ fn names_failure(text: &str) -> bool {
 /// A failure line that names the failing unit (mitcad#4881): a C++ check's
 /// place (`file.cpp:N: check failed`), a Rust test's (`name --- FAILED`, a
 /// panic's `panicked at`), the app's test driver's step (`TestDriver:
-/// FAIL`).
+/// FAIL`); in a failed crate build's log the crate and the linker's reason
+/// (mitcad#6579).
 fn names_unit(text: &str) -> bool {
-    const UNITS: [&str; 4] = [
+    const UNITS: [&str; 6] = [
         "check failed",
         "--- FAILED",
         "panicked at",
         "TestDriver: FAIL",
+        "error: could not compile `",
+        " error LNK",
     ];
     UNITS.iter().any(|unit| text.contains(unit))
 }
@@ -1131,6 +1267,188 @@ mod tests {
             failure_lines(twice, 10),
             ["x.cpp:3: check failed: y", "FAIL: z"]
         );
+    }
+
+    #[test]
+    fn a_failed_crate_build_names_its_errors() {
+        // mitcad#6579: a Windows run said of core.cargo_build only that it
+        // failed. rustc's errors with their places, the crate and how cargo
+        // ended are quoted; a warning's source text is not.
+        let log = "9: Test command: cmake -P cargo-tests.cmake -- build mitcad-a\n\
+                   9: cargo jobs: 9 (24000 MiB available, 2560 MiB a job, 16 cores)\n\
+                   9:    Compiling mitcad-a v0.1.0\n\
+                   9: warning: unused variable: `x`\r\n\
+                   9:  --> a\\src\\lib.rs:1:9\r\n\
+                   9: 1 | let x = \"FAIL: expected 1, got 2\";\r\n\
+                   9: error[E0433]: cannot find `unix` in `os`\r\n\
+                   9:  --> a\\src\\tests.rs:3:14\r\n\
+                   9: error: cannot find macro `y` in this scope\r\n\
+                   9: error: aborting due to 2 previous errors\r\n\
+                   9: error: could not compile `mitcad-a` (lib test) due to 2 previous errors\r\n\
+                   9: CMake Error at cargo-tests.cmake:572 (message):\n\
+                   9:   cargo test --no-run failed (101)\n\
+                   1/1 Test #9: core.cargo_build ....***Failed   75.90 sec\n";
+        assert_eq!(
+            failure_lines(log, 10),
+            [
+                "a\\src\\tests.rs:3:14: error[E0433]: cannot find `unix` in `os`",
+                "error: cannot find macro `y` in this scope",
+                "error: could not compile `mitcad-a` (lib test) due to 2 previous errors",
+                "cargo test --no-run failed (101)",
+            ]
+        );
+        // The linker's reason and the crate stay when there are too many.
+        let mut many: String = (0..12)
+            .map(|i| format!("9: error: case {i}\n9:  --> b.rs:{i}:1\n"))
+            .collect();
+        many.push_str(
+            "9: error: linking with `link.exe` failed: exit code: 1104\n\
+             9:   = note: LINK : fatal error LNK1104: cannot open file 'b.exe'\n\
+             9: error: could not compile `mitcad-b` (lib test) due to 1 previous error\n",
+        );
+        let lines = failure_lines(&many, 10);
+        assert_eq!(lines.len(), 11);
+        assert_eq!(lines[0], "b.rs:0:1: error: case 0");
+        assert_eq!(
+            lines[8..],
+            [
+                "= note: LINK : fatal error LNK1104: cannot open file 'b.exe'",
+                "error: could not compile `mitcad-b` (lib test) due to 1 previous error",
+                "(5 more such lines in the log)",
+            ]
+        );
+        // A compiler that crashed: its exit code, not its long command.
+        let crashed = format!(
+            "9: memory allocation of 1048576 bytes failed\n\
+             9: error: could not compile `mitcad-c` (lib test)\n\
+             9: \n\
+             9: Caused by:\n\
+             9:   process didn't exit successfully: `rustc {}` (exit code: 0xc0000409)\n",
+            "--cfg x ".repeat(200)
+        );
+        assert_eq!(
+            failure_lines(&crashed, 10),
+            [
+                "memory allocation of 1048576 bytes failed",
+                "error: could not compile `mitcad-c` (lib test)",
+                "process didn't exit successfully: (exit code: 0xc0000409)",
+            ]
+        );
+        // Another test's `error:` line is not quoted, as before.
+        assert!(failure_lines("7: error: no such file\n", 10).is_empty());
+    }
+
+    #[test]
+    fn a_failed_link_keeps_the_first_error_and_the_crate() {
+        // mitcad#6882: a link on Windows with more unresolved symbols than
+        // are quoted. rustc prints the carriage returns of the linker's
+        // lines as `␍`.
+        let mut log = String::from(
+            "9: error[E0063]: missing field `b` in initializer of `A`\r\n\
+             9:   --> a\\src\\lib.rs:7:5\r\n\
+             9: error: linking with `link.exe` failed: exit code: 1120\r\n\
+             9:   |\r\n\
+             9:   = note: b.obj : error LNK2019: unresolved external symbol s0␍\r\n",
+        );
+        for i in 1..14 {
+            log.push_str(&format!(
+                "9:           b.obj : error LNK2019: unresolved external symbol s{i}␍\r\n"
+            ));
+        }
+        log.push_str(
+            "9:           b.exe : fatal error LNK1120: 14 unresolved externals␍\r\n\
+             9: \r\n\
+             9: error: could not compile `mitcad-b` (lib test) due to 1 previous error\r\n\
+             9:   cargo test --no-run failed (101)\r\n",
+        );
+        let lines = failure_lines(&log, 10);
+        assert_eq!(lines.len(), 11);
+        assert_eq!(
+            lines[..2],
+            [
+                "a\\src\\lib.rs:7:5: error[E0063]: missing field `b` in initializer of `A`",
+                "= note: b.obj : error LNK2019: unresolved external symbol s0",
+            ]
+        );
+        assert_eq!(
+            lines[9..],
+            [
+                "error: could not compile `mitcad-b` (lib test) due to 1 previous error",
+                "(9 more such lines in the log)",
+            ]
+        );
+        // The other systems' linkers.
+        let unix = "9: error: linking with `cc` failed: exit status: 1\n\
+                    9:   |\n\
+                    9:   = note: rust-lld: error: undefined symbol: s\n\
+                    9:           >>> referenced by b.rs:3\n\
+                    9:           collect2: error: ld returned 1 exit status\n\
+                    9: error: could not compile `mitcad-b` (lib test) due to 1 previous error\n";
+        assert_eq!(
+            failure_lines(unix, 10),
+            [
+                "error: linking with `cc` failed: exit status: 1",
+                "= note: rust-lld: error: undefined symbol: s",
+                "collect2: error: ld returned 1 exit status",
+                "error: could not compile `mitcad-b` (lib test) due to 1 previous error",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_crate_build_out_of_memory_says_so() {
+        // mitcad#6882: rustc, its LLVM, a crate's C compiler and cargo
+        // without memory or paging file.
+        let log = "9: error[E0786]: found invalid metadata files for crate `a`\r\n\
+                   9:  --> b\\src\\lib.rs:1:5\r\n\
+                   9:   |\r\n\
+                   9:   = note: failed to mmap file 'C:\\t\\liba.rlib': The paging file is too small \
+                   for this operation to complete. (os error 1455)\r\n\
+                   9: rustc-LLVM ERROR: out of memory\r\n\
+                   9: warning: c@1.0.0: x.c(12): fatal error C1060: compiler is out of heap space\r\n\
+                   9: error: could not compile `mitcad-b` (lib)\r\n\
+                   9: Caused by:\r\n\
+                   9:   could not execute process `rustc --cfg x` (never executed)\r\n\
+                   9: Caused by:\r\n\
+                   9:   The paging file is too small for this operation to complete. (os error 1455)\r\n";
+        assert_eq!(
+            failure_lines(log, 10),
+            [
+                "b\\src\\lib.rs:1:5: error[E0786]: found invalid metadata files for crate `a`",
+                "= note: failed to mmap file 'C:\\t\\liba.rlib': The paging file is too small \
+                 for this operation to complete. (os error 1455)",
+                "rustc-LLVM ERROR: out of memory",
+                "warning: c@1.0.0: x.c(12): fatal error C1060: compiler is out of heap space",
+                "error: could not compile `mitcad-b` (lib)",
+                "The paging file is too small for this operation to complete. (os error 1455)",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_word_error_in_a_text_is_no_build_error() {
+        // mitcad#6882: a failed build's log with sentences and quoted source
+        // text that read like errors.
+        let log = "9: 0 errors, 1 warning\n\
+                   9: cargo jobs: 9, no error: all well\n\
+                   9: warning: unused variable: `error`\n\
+                   9:  --> a/src/lib.rs:1:9\n\
+                   9: 1 | let error = \"LINK : fatal error LNK1120: 1 unresolved externals\";\n\
+                   9: 2 | // memory allocation of 8 bytes failed: error: LLVM ERROR: x\n\
+                   9: 3 | panic(\"thread 'a' panicked at b.rs\"); // (os error 1455)\n\
+                   9:   = note: the lint reports an error LNK1120 or C1060 as text\n\
+                   9:   cargo test --no-run failed (101)\n";
+        assert_eq!(failure_lines(log, 10), ["cargo test --no-run failed (101)"]);
+        // A test of another kind: its words are no failure lines.
+        let words = "7: 0 errors\n7: the parser gave an error: no such name\n\
+                     7: error: a refused command\n7: LINK : fatal error LNK1120: 1\n";
+        assert!(failure_lines(words, 10).is_empty());
+        // A test that quotes a failed build in its output keeps its own
+        // failure lines.
+        let quoting = "7: the log says \"error: could not compile `a`\"\n\
+                       7:      | cargo test --no-run failed (101)\n\
+                       7: FAIL: the crate is not named\n";
+        assert_eq!(failure_lines(quoting, 10), ["FAIL: the crate is not named"]);
     }
 
     #[test]

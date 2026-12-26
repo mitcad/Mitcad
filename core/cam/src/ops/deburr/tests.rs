@@ -101,6 +101,7 @@ fn mill(angle: f64, diameter: f64, tip: f64) -> Tool {
         length: 30.0,
         flutes: 2,
         cutting: None,
+        shank: None,
     }
 }
 
@@ -139,6 +140,7 @@ fn run(op: &DeburrOp, tool: &Tool, bodies: &TriMesh) -> Deburred {
         tool,
         DeburrPart {
             bodies,
+            others: None,
             fixtures: None,
         },
     )
@@ -482,6 +484,7 @@ fn a_vise_jaw_and_the_holder_are_kept_clear_of() {
         &mill(90.0, 6.0, 0.0),
         DeburrPart {
             bodies: &block,
+            others: None,
             fixtures: Some(&jaw),
         },
     )
@@ -526,6 +529,7 @@ fn passes_grow_to_the_width_and_refusals_are_in_words() {
     assert!(tips(&made.path).iter().any(|p| (p[1] + 1.0).abs() < 1e-6));
     let on = DeburrPart {
         bodies: &block,
+        others: None,
         fixtures: None,
     };
     let wide = DeburrOp { width: 4.0, ..op() };
@@ -755,6 +759,7 @@ fn a_ball_goes_round_a_hole_and_leaves_one_it_does_not_fit() {
         &ball(0.5),
         DeburrPart {
             bodies: &drilled(5.0, 72),
+            others: None,
             fixtures: None,
         },
     )
@@ -806,4 +811,96 @@ fn a_part_from_a_file() {
     }
     let out = serde_json::to_string(&made).unwrap();
     std::fs::write(std::env::var("DEBURR_OUT").unwrap(), out).unwrap();
+}
+
+/// A ledge 20 mm down beside a wall: a 2 mm ball goes along its edge, its
+/// 6 mm shank only where it stays over the wall.
+#[test]
+fn a_shank_wider_than_the_cutter_keeps_off_a_wall() {
+    // The wall on the left, the ledge 2 mm wide before it.
+    let mut mesh = part(&[[0.0, 0.0], [20.0, 0.0]], 40.0);
+    ridge(&mut mesh, &[[20.0, -20.0], [22.0, -20.0]], 0.0, 40.0, -40.0);
+    let mut tool = ball(2.0);
+    tool.flute_length = 4.0;
+    // Only the ledge's long edge, whose break lies 20 mm under the wall.
+    let along = DeburrOp {
+        picked: Some(vec![vec![[22.0, 0.0, -20.0], [22.0, 40.0, -20.0]]]),
+        ..op()
+    };
+    let made = run(&along, &tool, &mesh);
+    assert!(made.length > 30.0, "{:?}", made.left);
+    tool.shank = Some(crate::tool::Shank {
+        diameter: 6.0,
+        neck: None,
+    });
+    let made = run(&along, &tool, &mesh);
+    let left = why(&made, Why::Shank).unwrap();
+    assert!(left.length > 30.0, "{:?}", made.left);
+    assert!(tips(&made.path).iter().all(|p| p[0] > 23.0), "{made:?}");
+    // A neck longer than the wall is high.
+    tool.shank = Some(crate::tool::Shank {
+        diameter: 6.0,
+        neck: Some([1.8, 20.0]),
+    });
+    let made = run(&along, &tool, &mesh);
+    assert!(why(&made, Why::Shank).is_none() && made.length > 30.0);
+}
+
+/// A floor 0.7 mm under the top holds the tip 0.3 mm up: a break of 0.2 mm
+/// instead of 0.5, which is cut and told. The floor may be another body,
+/// whose own edges are left.
+#[test]
+fn a_break_much_narrower_than_asked_is_told() {
+    let step = part(&[[0.0, 0.0], [20.0, 0.0]], 10.0);
+    let tool = mill(90.0, 6.0, 0.0);
+    assert!(why(&run(&op(), &tool, &step), Why::Narrow).is_none());
+    let mut floor = TriMesh::default();
+    ridge(
+        &mut floor,
+        &[[-20.0, -0.7], [40.0, -0.7]],
+        -20.0,
+        50.0,
+        -20.0,
+    );
+    let made = deburr(
+        &op(),
+        &tool,
+        DeburrPart {
+            bodies: &step,
+            others: Some(&floor),
+            fixtures: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(made.chains, 1);
+    let narrow = why(&made, Why::Narrow).unwrap();
+    assert!((55.0..70.0).contains(&narrow.length), "{narrow:?}");
+    assert!(why(&made, Why::Part).is_none(), "{:?}", made.left);
+    let cut = tips(&made.path);
+    assert!(cut.iter().all(|p| p[2] > -0.7 - 1e-6));
+    assert!(cut.iter().any(|p| (p[2] + 0.7).abs() < 1e-6));
+}
+
+/// Stock beside the edges that nothing has cut, or more than a break of it
+/// on top, is told by its length along the path; a finishing's 0.2 mm is not.
+#[test]
+fn stock_left_over_the_edges_is_measured() {
+    use crate::stock::{Grid, HeightMap};
+    let block = part(&[[0.0, 0.0], [40.0, 0.0]], 20.0);
+    let tool = mill(90.0, 6.0, 0.0);
+    let path = run(&op(), &tool, &block).path;
+    let on = DeburrPart {
+        bodies: &block,
+        others: None,
+        fixtures: None,
+    };
+    let along = |beside: f64, top: f64| {
+        let grid = Grid::covering([-beside, -beside], [40.0 + beside, 20.0 + beside], 0.2);
+        let stock = HeightMap::flat(grid, -20.0, top);
+        deburr_uncovered(&op(), &tool, on, &stock, &path).unwrap()
+    };
+    assert_eq!(along(0.0, 0.0), 0.0);
+    assert_eq!(along(0.2, 0.2), 0.0);
+    assert!(along(5.0, 0.0) > 115.0);
+    assert!(along(0.0, 1.0) > 115.0);
 }

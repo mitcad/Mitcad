@@ -375,6 +375,10 @@ fn a_model_annotation_is_kept_as_the_drawings_own_without_changing_the_model() {
         json!({"cmd": "drawing_model_items", "drawing": "D1"}),
     );
     let model_before = query(&doc, json!({"query": "annotations"}));
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing", "drawing": "D1", "dimension_color": "blue"}),
+    );
     let kept = command(
         &mut doc,
         json!({"cmd": "keep_drawing_model_items", "drawing": "D1", "view": 1,
@@ -395,6 +399,9 @@ fn a_model_annotation_is_kept_as_the_drawings_own_without_changing_the_model() {
     assert_eq!(own["type"], "linear", "{own}");
     assert_eq!(own["view"], 1, "{own}");
     assert_eq!(own["kept_from"], "Offset1", "{own}");
+    // A new dimension of the drawing's: in its New Dimension Color
+    // (mitcad#6704).
+    assert_eq!(own["color"], "blue", "{own}");
     assert_eq!(own["broken"], false, "{own}");
     assert!(
         (own["value"].as_f64().unwrap() - 20.0).abs() < 1e-6,

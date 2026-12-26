@@ -39,6 +39,7 @@
 #include "PaperPrint.hpp"
 #include "PrintPanel.hpp"
 #include "SketchPicture.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -228,7 +229,7 @@ void MainWindow::printCurrent() {
   const printing::PrintPlan printed =
       printing::plan(panel.scale(), picture, printing::printableSize(printer.pageLayout()));
   qInfo().noquote() << QStringLiteral("Printed %1: %2 page(s), %3, %4 x %5 to %6")
-                           .arg(picture.name)
+                           .arg(logname::design(picture.name))
                            .arg(pages)
                            .arg(panel.scale() == printing::PrintScale::Fit ? QStringLiteral("fit") : QStringLiteral("1:1"))
                            .arg(printed.rows)

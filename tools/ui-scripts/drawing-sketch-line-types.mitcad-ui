@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: MIT
+# The drawing's own sketch tools on a drawing sketch open in the Design
+# sketch editor (mitcad#6816): Line Type, Hide, Hatch Fill and Delete Sketch
+# Item, on drawing-sketch-line-types.json: Drawing1's top view at 2:1 with
+# Sketch1, a rectangle from 110,200 to 190,240 on the sheet (curves 0 to 3:
+# bottom, right, top, left) and the plate's edge at 180 projected (curve 4).
+# The tools are the last of the Sketch tab's Modify menu, only for a sketch
+# on a sheet (mitcad#6869).
+#   1. The plate's own sketch open: Modify's menu does not have them. In the
+#      drawing with no sketch open the Geometry group's menu does not
+#      either, and their tooltips say what they need.
+#   2. Sketch1 opened from the Drawings card, the Drawing tab out of sight;
+#      Line Type from the Sketch tab's Modify menu, as Hide, Hatch Fill and
+#      Delete Sketch Item after it. A click with nothing chosen says what to
+#      choose; Dashed then goes to the rectangle's bottom side and to the
+#      projected edge.
+#   3. Hide takes the top side off the sheet.
+#   4. Hatch Fill hatches the rectangle, which the hidden side closes.
+#   5. Delete Sketch Item deletes the hatch, clicked away from the lines.
+#   6. Esc gives the sheet back to the editor, whose click selects; L (the
+#      Sketch tab's Line) ends the drawing's tool.
+#   7. Finish Sketch: one undo step, the tools out of the menu and disabled
+#      again; one Undo takes the whole edit back.
+#   8. Opened again, a side hidden, Cancel Sketch: the sketch as it was.
+# Sheet points are in sheet millimetres (y up).
+# Run by tools/ui-drawing-sketch-line-types-test.sh (Linux, hidden Xvfb).
+wait-idle
+
+# 1. The menus without a drawing sketch: the design's sketch, the drawing.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 [(]Sketch1[)]'
+wait-log '^Ribbon SKETCH/MODIFY at '
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+expect-no-log '^Ribbon menu SKETCH/MODIFY: .*(Line Type|Hatch Fill|Delete Sketch Item)'
+key Escape
+focus-main
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Ribbon DRAWING/GEOMETRY at '
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon DRAWING/GEOMETRY at '
+wait-log '^Ribbon menu disabled DRAWING/GEOMETRY: Finish Sketch [|] Cancel Sketch$'
+wait-log '^Ribbon menu DRAWING/GEOMETRY: .* [|] Drawing Sketch [|] Finish Sketch [|] - [|] Cancel Sketch'
+key Escape
+wait-idle
+expect-command-enabled drawing.sketch_line_type false
+expect-command-tooltip drawing.sketch_hatch ': open a drawing sketch first$'
+
+# 2. Opened from the Drawings card; Line Type.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-log '^Drawing sketch editor: Sketch tab and Sketch Palette shown for Sketch1$'
+wait-log '^Ribbon group SKETCH/MODIFY while sheet_sketch: drawing[.]sketch_line_type, drawing[.]sketch_hide, drawing[.]sketch_hatch, drawing[.]sketch_delete$'
+wait-log '^Ribbon tab shown: SKETCH$'
+wait-log '^Ribbon tab DRAWING out of sight$'
+wait-log '^Ribbon SKETCH/MODIFY at '
+wait-idle
+expect-command-enabled drawing.sketch_line_type true
+expect-command-enabled drawing.sketch_hide true
+expect-command-enabled drawing.sketch_hatch true
+expect-command-enabled drawing.sketch_delete true
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.pattern' '^continuous$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.4.reference' '^true$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.4.pattern' '^continuous$'
+sleep 300
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .* [|] Line Type [|] Hide [|] Hatch Fill [|] Delete Sketch Item$'
+popup 'Line Type'
+wait-log '^Drawing tool: Line Type$'
+wait-log '^Drawing sketch editor: a tool of the drawing.s has the sheet$'
+wait-idle
+expect-command-checked drawing.sketch_line_type true
+mark
+drawing-sheet-click 150 200
+wait-log '^Status [a-z]+: Choose a Width or a Pattern for the line first[.]$'
+expect-no-log '^Drawing command: '
+qt-choice drawingOption_pattern 'Dashed'
+wait-log '^Drawing option pattern: dashed$'
+wait-idle
+mark
+drawing-sheet-click 150 200
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sketch")(?=.*"op":"pen")(?=.*"pattern":"dashed")'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.pattern' '^dashed$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.pattern' '^continuous$'
+mark
+drawing-sheet-click 150 180
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sketch")(?=.*"op":"pen")'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.4.pattern' '^dashed$'
+
+# 3. Hide, the rectangle's top side.
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Hide'
+wait-log '^Drawing tool: Hide$'
+wait-idle
+drawing-sheet-click 150 240
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sketch")(?=.*"op":"hide")'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.hidden' '^true$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.hidden' '^false$'
+
+# 4. Hatch Fill, the rectangle with its hidden side.
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'hatches.0.id' '^null$'
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Hatch Fill'
+wait-log '^Drawing tool: Hatch Fill$'
+wait-idle
+drawing-sheet-click 150 220
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sketch")(?=.*"op":"hatch")'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'hatches.0.id' '^h[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'hatches.0.spacing' '^2[.]5$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/line-types-1.png'
+
+# 5. The hatch deleted by a click in its area, the lines kept.
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: '
+popup 'Delete Sketch Item'
+wait-log '^Drawing tool: Delete Sketch Item$'
+wait-idle
+drawing-sheet-click 165 225
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sketch")(?=.*"op":"delete")'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'hatches.0.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.4.id' '^c[0-9]+$'
+expect-never '^Drawing command refused'
+
+# 6. The sheet back to the editor: by Esc, then by a tool of the Sketch tab.
+focus-widget drawingSheet
+mark
+key Escape
+wait-log '^Drawing sketch editor: has the sheet again$'
+wait-idle
+mark
+drawing-sheet-click 125 200
+wait-log '^Drawing sketch editor picked c[0-9]+$'
+wait-log '^Drawing sketch editor selection: c[0-9]+$'
+mark
+command drawing.sketch_hide
+wait-log '^Drawing sketch editor selection: nothing$'
+wait-log '^Drawing sketch editor: a tool of the drawing.s has the sheet$'
+wait-idle
+focus-widget drawingSheet
+mark
+key l
+wait-log '^Sketch tool Line'
+wait-log '^Drawing sketch editor: has the sheet again$'
+expect-command-checked drawing.sketch_hide false
+expect-command-checked sketch.line true
+focus-widget drawingSheet
+key Escape
+wait-idle
+
+# 7. Finish Sketch: one undo step.
+mark
+command sketch.finish
+wait-log '^Drawing command: (?=.*"cmd":"merge_undo")(?=.*"label":"Edit Sketch1")'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Ribbon group SKETCH/MODIFY while sheet_sketch: none$'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.pattern' '^dashed$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.hidden' '^true$'
+expect-command-enabled drawing.sketch_line_type false
+expect-command-enabled drawing.sketch_hatch false
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.pattern' '^continuous$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.4.pattern' '^continuous$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.hidden' '^false$'
+
+# 8. Cancel Sketch with the drawing's tool still on.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+command drawing.sketch_hide
+wait-log '^Drawing sketch editor: a tool of the drawing.s has the sheet$'
+drawing-sheet-click 150 240
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sketch")(?=.*"op":"hide")'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.hidden' '^true$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-log '^Drawing tool: selection$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.hidden' '^false$'
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

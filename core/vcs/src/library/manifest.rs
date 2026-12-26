@@ -64,12 +64,13 @@ pub const ACCEPTED_LICENSES: [(&str, &str); 10] = [
     ),
 ];
 
-/// What a user of a subscriber library's part should know (mitcad#6093).
+/// What a user of a part of MitCad's own closed or free libraries should
+/// know (mitcad#6093, mitcad#6936).
 /// The licence is known, shown and searched as the accepted ones are, but
 /// offered for no library or project: only MitCad's own subscriber
 /// libraries carry it.
-pub const PART_LIBRARY_NOTE: &str = "Use it in your designs, also in paid work, and share the designs that contain it; do not pass on \
-     the library or its components on their own.";
+pub const PART_LIBRARY_NOTE: &str = "Use the components in your designs with no conditions; do not pass on the library, or its \
+     components on their own.";
 
 /// The licences a component of a subscriber library may have of its own
 /// beside the library's: those that ask nothing of the work they are part
@@ -375,7 +376,7 @@ pub fn valid_date(text: &str) -> bool {
 
 /// The names of a category's own path (`Wood/Dimensioned timber`): its
 /// parts between the slashes, trimmed, the empty ones left out.
-fn path_names(text: &str) -> Vec<String> {
+pub(super) fn path_names(text: &str) -> Vec<String> {
     text.split('/')
         .map(str::trim)
         .filter(|name| !name.is_empty())

@@ -29,6 +29,7 @@ export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 UI_TIMEOUT=200
 printf 'Time (min),Factor\n0,1\n10,1\n10,0\n' > "$MITCAD_TEST_WORK/heater.csv"
+printf 'Heater on at noon\nOff after ten minutes\n' > "$MITCAD_TEST_WORK/notes.csv"
 made=$MITCAD_TEST_WORK/simulate-thermal-over-time.mitcad
 "$cli" run "$here/ui-scripts/simulate-thermal-over-time.json" --save "$made" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }

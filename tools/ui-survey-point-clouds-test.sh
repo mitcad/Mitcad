@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/PointCloudTools.cpp app/commands/PointCloudTools.hpp app/MainWindowPointClouds.cpp
 # check-all sources: app/MainWindowJobs.cpp app/WindowManager.cpp app/framework/ComputeProgress.cpp
-# check-all sources: core/model/src/point_cloud_store.rs core/model/src/point_cloud_files.rs
-# check-all sources: core/model/src/document/point_clouds.rs core/model/src/document/point_cloud_terrain.rs
-# check-all sources: core/model/src/point_cloud_tools/terrain.rs core/model-api/src/point_clouds.rs
+# check-all sources: core/model-leaves/src/point_cloud_store.rs core/model-leaves/src/point_cloud_files.rs
+# check-all sources: core/model/src/document/point_clouds.rs core/model-commands/src/document/point_cloud_terrain.rs
+# check-all sources: core/model-leaves/src/point_cloud_tools/terrain.rs core/model-api/src/point_clouds.rs
 # check-all sources: tools/ui-scripts/survey-point-clouds.mitcad-ui tools/ui-scripts/survey-point-clouds.json
 # check-all sources: tools/ui-scripts/survey-point-clouds-ply.py tools/cli
 # Survey point clouds (mitcad#3434) through the real UI, the input script

@@ -94,8 +94,27 @@ fn join_words(words: &[&str]) -> String {
     }
 }
 
+/// The share of the conditions' trace below which a motion meets them all.
+const FREE: f64 = 1e-10;
+
 /// The free rigid motions of the body made of `nodes`, in words.
 fn free_motions(mesh: &Mesh, constraints: &Constraints, nodes: &[usize]) -> Vec<String> {
+    motions_left(&conditions(mesh, constraints, nodes), FREE)
+}
+
+/// Whether the supports leave the body made of `nodes` free to turn, about
+/// whatever axis (mitcad#7034).
+pub(crate) fn can_turn(mesh: &Mesh, constraints: &Constraints, nodes: &[usize]) -> bool {
+    let g = conditions(mesh, constraints, nodes);
+    let trace: f64 = (0..6).map(|i| g[i * 6 + i]).sum();
+    let (values, vectors) = symmetric_eigen(&g, 6);
+    values.iter().zip(&vectors).any(|(value, motion)| {
+        *value <= FREE * trace && v3::norm([motion[3], motion[4], motion[5]]) > 1e-6
+    })
+}
+
+/// The matrix `Σ g gᵀ` of the conditions on the body made of `nodes`.
+fn conditions(mesh: &Mesh, constraints: &Constraints, nodes: &[usize]) -> [f64; 36] {
     let mut centre = [0.0; 3];
     for &node in nodes {
         centre = v3::add(centre, mesh.nodes[node]);
@@ -123,7 +142,7 @@ fn free_motions(mesh: &Mesh, constraints: &Constraints, nodes: &[usize]) -> Vec<
             }
         }
     }
-    motions_left(&g, 1e-10)
+    g
 }
 
 /// The rigid motions that meet every condition summed in the 6×6 matrix `g`

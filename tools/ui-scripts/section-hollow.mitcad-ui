@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# Hollow bodies cut by Section Analysis at the origin's YZ plane with Flip
+# both ways (mitcad#6830, GitHub mitcad/Mitcad#1954: the view showed the
+# outside of the body in either position), on section-hollow.json: Body1
+# (F2.b0) a closed hollow box from x = -20 to 20, Body2 (F5.b0) an open cup
+# from x = -10 to 10, both placed by a Move. The checks read the shapes the
+# view draws: their volume and extent.
+#   1. Section Analysis, YZ picked in the browser, Distance 0, Angle 0: both
+#      bodies are halved, x > 0 cut away, with a cap each; the panel's area
+#      is the model's section at x = 0, 296 mm².
+#   2. OK, the Right view: still halved.
+#   3. Flip Section Analysis: the other halves; flipped again, the first.
+#   4. Body1 moved 5 mm along X with the section shown: cut anew where it
+#      is now, both ways.
+# Run by tools/ui-section-hollow-test.sh (Linux) and
+# tools/ui-windows-section-hollow-test.ps1 (Windows).
+wait-idle 60
+command view.fit
+wait-idle 30
+expect-shown-body F2.b0 - 9024 -20 -15 0 20 15 20
+expect-shown-body F5.b0 - 2664.070569 -10 30 0 10 50 20
+# The Browser folded, then its Origin folder opened: the YZ row has a place
+# to click.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/YZ at ' 30
+wait-idle
+
+# 1. The panel's section.
+mark
+command inspect.section
+wait-log '^Command Section Analysis started' 30
+wait-idle
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Section Analysis Faces/Plane: 1 plane' 30
+wait-log '^Section view ready at .*"normal":\[1,0,0\],"origin":\[0,0,0\].*: 2 bodies from the section worker$' 60
+wait-log '^Section round view drawn at .*"normal":\[1,0,0\]' 30
+wait-log '^Section caps: 2 face\(s\) at .*"normal":\[1,0,0\].*, area 296\.0$' 30
+wait-log '^Inspect Section Analysis: area 296, ' 30
+expect-shown-body F2.b0 - 4512 -20 -15 0 0 15 20
+expect-shown-body F5.b0 - 1332.0352844 -10 30 0 0 50 20
+
+# 2. Kept, from the right.
+button '^OK$'
+wait-log '^Kept Section Analysis as Section1' 30
+wait-idle
+command view.right
+wait-idle
+expect-shown-body F2.b0 - 4512 -20 -15 0 0 15 20
+expect-shown-body F5.b0 - 1332.0352844 -10 30 0 0 50 20
+
+# 3. The other side, and back.
+mark
+command inspect.flip_section
+wait-log '^Section view ready at .*"normal":\[-1,0,0\],"origin":\[0,0,0\].*: 2 bodies from the section worker$' 60
+wait-log '^Section round view drawn at .*"normal":\[-1,0,0\]' 30
+wait-log '^Section caps: 2 face\(s\) at .*"normal":\[-1,0,0\].*, area 296\.0$' 30
+wait-idle
+expect-shown-body F2.b0 - 4512 0 -15 0 20 15 20
+expect-shown-body F5.b0 - 1332.0352844 0 30 0 10 50 20
+mark
+command inspect.flip_section
+wait-log '^Section view ready at .*"normal":\[1,0,0\],"origin":\[0,0,0\].*: 2 bodies from the section worker$' 60
+wait-idle
+expect-shown-body F2.b0 - 4512 -20 -15 0 0 15 20
+expect-shown-body F5.b0 - 1332.0352844 -10 30 0 0 50 20
+
+# 4. Body1 moved to x = -15 to 25: 15 x 30 x 20 less 13 x 26 x 16 behind the
+# plane, the rest before it.
+mark
+model-command '{"cmd":"add_feature","def":{"type":"move","bodies":["F2.b0"],"transform":{"type":"translate_xyz","x":5,"y":0,"z":0}}}'
+wait-log '^Section view ready at .*"normal":\[1,0,0\]' 60
+wait-idle
+expect-shown-body F2.b0 - 3592 -15 -15 0 0 15 20
+mark
+command inspect.flip_section
+wait-log '^Section view ready at .*"normal":\[-1,0,0\]' 60
+wait-idle
+expect-shown-body F2.b0 - 5432 0 -15 0 25 15 20
+expect-shown-body F5.b0 - 1332.0352844 0 30 0 10 50 20
+
+expect-never '^Section: .* shown whole'
+expect-never '^Section: not clipped off the UI thread'
+expect-never '^Section clip warning: '
+expect-never 'TestDriver: FAIL'

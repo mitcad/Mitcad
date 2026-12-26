@@ -74,8 +74,8 @@ use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 
 use super::bends::{
     BendMetrics, Construction, FlangeStep, PortFrame, add_bend_strip, boundary_loop, construction,
-    coverage, cut_back, flange_steps, free, outline_overreach, outline_overreach_of, port_frame,
-    port_frame_between, side, wall_end_frame,
+    coverage, cut_back, flange_steps, free, kept_span, outline_overreach, outline_overreach_of,
+    port_frame, port_frame_between, side, wall_end_frame,
 };
 use super::*;
 use crate::features::sheet_folded::*;
@@ -2046,7 +2046,9 @@ fn wall_cuts(
 /// lengths. With `sizes` (the flange's own Angle and Length, on its first
 /// edge) it records where the panel draws them (mitcad#4727). The edge is
 /// `members`: one boundary, or a straight run of them that go on from each
-/// other in a line (mitcad#5746), the bend and wall along all of it.
+/// other in a line (mitcad#5746), the bend and wall along all of it. With
+/// `keep_width` the walls keep the edge's own width at a free end beside a
+/// side of the panel that leans outward (mitcad#6439).
 #[allow(clippy::too_many_arguments)]
 fn edge_flange<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -2059,6 +2061,7 @@ fn edge_flange<K: Kernel>(
     gap: f64,
     rules: &[&[EndRule; 2]],
     sizes: Option<&SheetFlangeDef<f64>>,
+    keep_width: bool,
 ) -> Result<(), String> {
     let [reference, ..] = members else {
         return Err("a flange's edge has no boundary".into());
@@ -2187,6 +2190,14 @@ fn edge_flange<K: Kernel>(
             80 + slot,
         )?;
     }
+    // Where the walls' roots end at a free end: where the bend does, or
+    // beside a side that leans outward at the edge's own end (mitcad#6439).
+    let kept = (
+        keep_width && !first.mitred && reach.0 > TOLERANCE,
+        keep_width && !last.mitred && reach.1 > TOLERANCE,
+    );
+    let root = kept_span([start, w - end], w, kept);
+    let slanted = root != [start, w - end];
     // Past a mitred end the walls may run on beyond the edge's end, as far
     // as the corner lets them: the bounds along the edge of every wall.
     let past = walls
@@ -2196,13 +2207,13 @@ fn edge_flange<K: Kernel>(
         .sum::<f64>()
         + gap;
     let bounds = (
-        if first.mitred { -past } else { start },
-        if last.mitred { w + past } else { w - end },
+        if first.mitred { -past } else { root[0] },
+        if last.mitred { w + past } else { root[1] },
     );
     // At a Diagonal corner (mitcad#3520) the wall's root, and the bend's
     // moving tangent line with it, ends where the wall's square end is; the
     // bend's end runs from there to its stationary end (`start`, `w - end`)
-    // straight across its strip.
+    // straight across its strip, as it does at a kept width's end.
     let SheetEmbedding::Plane {
         front_frame: wall_front,
         ..
@@ -2231,7 +2242,7 @@ fn edge_flange<K: Kernel>(
             )),
         }
     };
-    let (moving_start, moving_stop) = (moving_end(first, start)?, moving_end(last, w - end)?);
+    let (moving_start, moving_stop) = (moving_end(first, root[0])?, moving_end(last, root[1])?);
     if moving_stop - moving_start <= TOLERANCE {
         return Err(at_corner(
             "At a corner the Corner Gap leaves no room for the bend on one of the flange's \
@@ -2256,7 +2267,7 @@ fn edge_flange<K: Kernel>(
             },
         ));
     }
-    let diagonal = first.diagonal.is_some() || last.diagonal.is_some();
+    let diagonal = first.diagonal.is_some() || last.diagonal.is_some() || slanted;
     // Each step's bend along the edge: the first's from `start` to `w -
     // end` (on its moving tangent line, a Diagonal corner's ends); a later
     // one's at a free end where the first ends, at a corner as far as its
@@ -2348,7 +2359,8 @@ fn edge_flange<K: Kernel>(
             )?],
             None => Vec::new(),
         };
-        // A Diagonal corner's bend (mitcad#3520): its strip from the
+        // A Diagonal corner's bend (mitcad#3520), or one beside a wall that
+        // keeps the edge's width (mitcad#6439): its strip from the
         // stationary span on the panel to the moving one on the wall's root,
         // its ends straight across it (curves 40 and 42, as a rectangular
         // strip's).
@@ -2739,6 +2751,7 @@ fn mitred<K: Kernel>(
             gap,
             &rules,
             (k == 0 && own_steps).then_some(d),
+            d.keep_width,
         )?;
     }
     // The gap at each corner between the new walls of each step

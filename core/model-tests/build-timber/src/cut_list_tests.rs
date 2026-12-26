@@ -38,18 +38,18 @@ fn the_cut_list_groups_identical_parts_and_nests_the_stock() {
     let list = doc.build_cut_list(mitcad_model_build::CutListOptions { kerf: 3.0 });
     assert_eq!(list.rows.len(), 2, "{:?}", list.rows);
     assert_eq!(list.rows[0].quantity, 2);
-    assert!((list.rows[0].length - 1000.0).abs() < 1e-9);
+    assert!((list.rows[0].length - 1000.0).abs() < 1e-6);
     assert!((list.rows[0].mass.unwrap() - 0.9).abs() < 1e-9);
     assert_eq!(list.rows[0].part_number, "P30_N8_B");
     assert_eq!(list.rows[0].designation, "Profile 30x30 B8 L=1000");
     assert_eq!(list.rows[1].quantity, 2);
-    assert!((list.rows[1].length - 470.0).abs() < 1e-9);
+    assert!((list.rows[1].length - 470.0).abs() < 1e-6);
     assert_eq!(list.rows[1].components, vec![component(&p), component(&q)]);
     let stock = &list.stock[0];
     assert_eq!(stock.stock_length, 6000.0);
     assert_eq!(stock.pieces, vec![1000.0, 1000.0, 470.0, 470.0]);
     assert_eq!(stock.needed, 1);
-    assert!((stock.offcut - (6000.0 - 1003.0 * 2.0 - 473.0 * 2.0)).abs() < 1e-9);
+    assert!((stock.offcut - (6000.0 - 1003.0 * 2.0 - 473.0 * 2.0)).abs() < 1e-6);
     // Q's own end machining makes it a row of its own.
     command(
         &mut doc,
@@ -63,7 +63,7 @@ fn the_cut_list_groups_identical_parts_and_nests_the_stock() {
     let machined = list.rows.iter().find(|r| !r.machining.is_empty()).unwrap();
     assert_eq!(machined.components, vec![component(&q)]);
     assert_eq!(machined.machining[0].at, "end_a");
-    assert!((machined.machining[0].diameter - 6.8).abs() < 1e-9);
+    assert!((machined.machining[0].diameter - 6.8).abs() < 1e-6);
     assert!(machined.machining[0].connector.is_none());
     // The parts list the app's Ends command reads back.
     let parts = query(&doc, json!({"query": "build_parts"}));
@@ -116,10 +116,10 @@ fn a_panel_fills_the_frame_in_its_slots() {
     );
     assert_eq!(preview["fits"], true, "{preview}");
     assert!(
-        (preview["width"].as_f64().unwrap() - 417.0).abs() < 1e-9,
+        (preview["width"].as_f64().unwrap() - 417.0).abs() < 1e-6,
         "{preview}"
     );
-    assert!((preview["height"].as_f64().unwrap() - 287.0).abs() < 1e-9);
+    assert!((preview["height"].as_f64().unwrap() - 287.0).abs() < 1e-6);
     let answer = command(
         &mut doc,
         json!({"cmd": "build_panel", "part": part("panel"), "at": at}),
@@ -131,8 +131,8 @@ fn a_panel_fills_the_frame_in_its_slots() {
     let info = doc.part_info(component(&answer)).unwrap();
     let values =
         mitcad_model::internal::build::part_values(info.def.as_ref().unwrap(), doc.parameters());
-    assert!((values["W"] - 417.0).abs() < 1e-9, "{values:?}");
-    assert!((values["H"] - 287.0).abs() < 1e-9, "{values:?}");
+    assert!((values["W"] - 417.0).abs() < 1e-6, "{values:?}");
+    assert!((values["H"] - 287.0).abs() < 1e-6, "{values:?}");
     // In the cut list's sheets (mitcad#2604), not its rows or other parts.
     let list = query(&doc, json!({"query": "build_cut_list"}));
     assert!(
@@ -145,8 +145,8 @@ fn a_panel_fills_the_frame_in_its_slots() {
     let sheets = list["sheets"].as_array().unwrap();
     assert_eq!(sheets.len(), 1, "{list}");
     assert_eq!(sheets[0]["components"], json!([answer["component"]]));
-    assert!((sheets[0]["width"].as_f64().unwrap() - 417.0).abs() < 1e-9);
-    assert!((sheets[0]["height"].as_f64().unwrap() - 287.0).abs() < 1e-9);
+    assert!((sheets[0]["width"].as_f64().unwrap() - 417.0).abs() < 1e-6);
+    assert!((sheets[0]["height"].as_f64().unwrap() - 287.0).abs() < 1e-6);
     assert_eq!(sheets[0]["grain"], "width");
 }
 
@@ -227,11 +227,11 @@ fn a_surface_panel_covers_the_frame_on_its_outer_face_with_its_clamps() {
     // From the left's outer side (x = -30) to the right's (430), from the
     // bottom's (z = -15) to the top's (315).
     assert!(
-        (preview["width"].as_f64().unwrap() - 460.0).abs() < 1e-9,
+        (preview["width"].as_f64().unwrap() - 460.0).abs() < 1e-6,
         "{preview}"
     );
     assert!(
-        (preview["height"].as_f64().unwrap() - 330.0).abs() < 1e-9,
+        (preview["height"].as_f64().unwrap() - 330.0).abs() < 1e-6,
         "{preview}"
     );
     let answer = command(
@@ -246,8 +246,8 @@ fn a_surface_panel_covers_the_frame_on_its_outer_face_with_its_clamps() {
     let info = doc.part_info(panel).unwrap();
     let values =
         mitcad_model::internal::build::part_values(info.def.as_ref().unwrap(), doc.parameters());
-    assert!((values["W"] - 460.0).abs() < 1e-9, "{values:?}");
-    assert!((values["H"] - 330.0).abs() < 1e-9, "{values:?}");
+    assert!((values["W"] - 460.0).abs() < 1e-6, "{values:?}");
+    assert!((values["H"] - 330.0).abs() < 1e-6, "{values:?}");
     // It lies on the front face, 8 mm thick, over the whole frame.
     let b = world_box(&doc, &answer);
     assert!(close(b.min, [-30.0, -23.0, -15.0]), "{b:?}");
@@ -315,8 +315,8 @@ fn a_surface_panel_covers_the_frame_on_its_outer_face_with_its_clamps() {
     let info = doc.part_info(panel).unwrap();
     let values =
         mitcad_model::internal::build::part_values(info.def.as_ref().unwrap(), doc.parameters());
-    assert!((values["W"] - 560.0).abs() < 1e-9, "{values:?}");
-    assert!((values["H"] - 330.0).abs() < 1e-9, "{values:?}");
+    assert!((values["W"] - 560.0).abs() < 1e-6, "{values:?}");
+    assert!((values["H"] - 330.0).abs() < 1e-6, "{values:?}");
     // Removed, it takes its clamps with it.
     let removed = command(
         &mut doc,

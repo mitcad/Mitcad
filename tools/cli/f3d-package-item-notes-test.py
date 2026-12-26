@@ -7,7 +7,9 @@ places the components of the three documents packed with it), found by its
 content id (the first 8 hex digits of its SHA-256) under MITCAD_F3D_CORPUS,
 is imported with its JSON report (`mitcad-cli import-f3d --report`). The top
 design has few items of its own; each linked document's own import is in
-its entry of `references`:
+its entry of `references` (the design itself is imported up to its last
+insert only, `--last-item`, which leaves the linked documents whole: its
+later items, a fillet of a minute among them, are read by no check):
 
 - every linked document (and every document those refer to in turn) whose
   import counts items lists them in `item_notes`, as many as `items`
@@ -46,6 +48,8 @@ import subprocess
 import sys
 
 PACKAGE = "2d12d69c"  # the smaller corpus package (three linked documents)
+LAST_INSERT = 5  # its top design's last item that places a document
+LINKED_ITEMS = [1, 2, 35]  # its linked documents' items, by their counts
 SKIP = "f3d package item notes: skipped"
 OUTCOMES = ("parametric", "partial", "fallback", "skipped")
 
@@ -225,7 +229,7 @@ def main():
         if package is None:
             print(f"{SKIP} (no package {PACKAGE} under MITCAD_F3D_CORPUS)")
             return 0
-        design_args = []
+        design_args = ["--last-item", str(LAST_INSERT)]
     work = os.path.abspath(options.work)
     os.makedirs(work, exist_ok=True)
 
@@ -248,6 +252,11 @@ def main():
     if not linked:
         failures.append(f"no document linked: "
                         f"{[(r.get('name'), r.get('status')) for r in references]}")
+    if not options.reported:
+        # Every document whole, whatever of the top design is imported.
+        counted = sorted(sum((r.get("items") or {}).values()) for r in linked)
+        if counted != LINKED_ITEMS:
+            failures.append(f"the linked documents have {counted} items, expected {LINKED_ITEMS}")
     listed = 0
     partial = []
     for entry in entries(references):

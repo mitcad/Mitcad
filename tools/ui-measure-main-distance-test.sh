@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/InspectCommands.cpp app/framework/MeasureReadout.cpp app/framework/CommandPanel.cpp app/framework/CommandSessionScript.cpp core/model-api/src/analysis.rs core/model-api/src/measure_axes.rs core/model/src/measure_axes.rs core/model/src/features/measured_parameter.rs tools/cli
+# check-all sources: app/commands/InspectCommands.cpp app/framework/MeasureReadout.cpp app/framework/CommandPanel.cpp app/framework/CommandSessionScript.cpp core/model-api/src/analysis.rs core/model-api/src/measure_axes.rs core/model-leaves/src/measure_axes.rs core/model/src/features/measured_parameter.rs tools/cli
 # Measure's Main Distance (mitcad#5531, GitHub mitcad/Mitcad#1761): two
 # parallel holes' walls measured with Minimum, Axis and Maximum as the main
 # distance, and a pair without an axis distance without the choice; what

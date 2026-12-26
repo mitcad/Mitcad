@@ -132,11 +132,17 @@ fn a_fully_constrained_rectangle_stays_fully_constrained() {
     let solved = solve(def, &params);
     assert_eq!(solved.status.dof, 0, "{:?}", solved.status);
     assert!(solved.status.redundant.is_empty(), "{:?}", solved.status);
+    assert!((solved.status.measured[&k(5)] - 40.0).abs() <= 1e-6);
     let mut e = SpatialEdit::new(def.clone(), &mut params, FeatureUid(3), "Sketch1");
-    e.release_from_plane(&[p(3)]).unwrap();
+    assert_eq!(e.release_from_plane(&[p(3)]).unwrap(), [p(3)]);
     let (released, _, _) = e.finish().unwrap();
     let solved = solve(&released, &params);
     assert_eq!(solved.status.dof, 1);
+    // The released corner stays where it is.
+    let at = solved.points[&p(3)];
+    for (got, want) in at.iter().zip([40.0, 30.0, 0.0]) {
+        assert!((got - want).abs() <= 1e-6, "{at:?}");
+    }
 }
 
 /// Fixture 15: an arc whose start is coincident with a line's end needs
@@ -496,4 +502,104 @@ fn what_a_3d_sketch_has_no_form_for_is_kept() {
     let converted = spatial_from_planar(&planar, None).unwrap();
     assert_eq!(converted.def.planar.projections, planar.projections);
     assert_eq!(converted.kept.len(), 1, "{:?}", converted.kept);
+}
+
+/// The origin chosen on the plane and the numbers of texts that follow
+/// parameters are kept in the planar records (mitcad#6467), and are the
+/// planar sketch's again when it turns back.
+#[test]
+fn an_origin_and_a_texts_parameters_are_kept() {
+    let mut params = Parameters::default();
+    let mut planar = rectangle(&mut params);
+    let height = dimension(&mut params, 8.0);
+    planar
+        .texts
+        .push(crate::SketchText::new(p(20), "A", [1.0, 2.0], 5.0));
+    planar.origin = Some(Box::new(crate::origin::SketchOrigin::Point(FeatureUid(1))));
+    planar.text_numbers.push(crate::text_numbers::TextNumber {
+        text: p(20),
+        of: crate::text_numbers::TextNumberKind::Height,
+        value: height,
+    });
+    let converted = spatial_from_planar(&planar, None).unwrap();
+    let def = &converted.def;
+    assert_eq!(def.planar.origin, planar.origin);
+    assert_eq!(def.planar.text_numbers, planar.text_numbers);
+    assert_eq!(
+        converted.kept,
+        ["its origin on the plane", "t20 (height parameter)"]
+    );
+    assert!(converted.not_kept.is_empty(), "{:?}", converted.not_kept);
+
+    let output = SpatialSketchOutput {
+        frame: Some(crate::profile::SketchFrame::XY),
+        curves: def.curves.iter().map(|c| (c.id, c.clone())).collect(),
+        targets: BTreeMap::new(),
+        references: BTreeMap::new(),
+        surfaces: BTreeMap::new(),
+        patterns: BTreeMap::new(),
+        solved: Some(solve(def, &params)),
+        failure: None,
+    };
+    let back = crate::spatial_planar::planar_from_spatial(def, &output, &BTreeMap::new()).unwrap();
+    assert_eq!(back.def.origin, planar.origin);
+    assert_eq!(back.def.text_numbers, planar.text_numbers);
+}
+
+/// What a 3D sketch does not follow is told, one message a kind: in words
+/// for a person, with the ids for agents (mitcad#6467).
+#[test]
+fn what_is_not_kept_is_told() {
+    let mut params = Parameters::default();
+    let mut planar = rectangle(&mut params);
+    planar.conic_rhos.push(crate::ConicRho {
+        curve: p(5),
+        value: dimension(&mut params, 0.5),
+    });
+    planar.blocks.push(crate::block::BlockInstance {
+        id: k(30),
+        block: 1,
+        base: p(1),
+        direction: p(5),
+        entities: BTreeMap::new(),
+        shape: Vec::new(),
+        open: None,
+        lost: Vec::new(),
+    });
+    planar.curve_fits.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "k31", "sources": [{"curve": "c6"}], "settings": {},
+            "results": [{"spline": "c7", "pieces": ["c6"]}]
+        }))
+        .unwrap(),
+    );
+    planar.unlinked_projections.push(Projection {
+        source: ProjectionSource::Sketch(SketchEntityRef {
+            sketch: FeatureUid(2),
+            entity: Ref::Curve(p(14)),
+        }),
+        body: None,
+        entities: vec![Ref::Curve(p(8))],
+        link: None,
+        by_geometry: true,
+        section: false,
+        chain: Vec::new(),
+        after: None,
+        outline: false,
+        automatic: false,
+        boundaries: Vec::new(),
+        part: None,
+    });
+    let converted = spatial_from_planar(&planar, None).unwrap();
+    let ids = ["k30", "c5", "c7", "c8"];
+    assert_eq!(converted.not_kept.len(), ids.len());
+    for (told, id) in converted.not_kept.iter().zip(ids) {
+        let error = mitcad_model_base::notice::FeatureError::from_text(told);
+        assert_eq!(
+            mitcad_model_base::notice::user_text_leaks(&error.message),
+            None,
+            "{told}"
+        );
+        assert!(error.agent_text().contains(id), "{told}");
+    }
 }

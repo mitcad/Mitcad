@@ -98,15 +98,21 @@ CommandDef sketchCommand(const char* id, const QString& name, const char* icon, 
   return def;
 }
 
-// The sketch being edited owns what sketch inputs take.
+// The sketch being edited owns what sketch inputs take. `c` is the window's
+// controller; a drawing sketch open on the sheet has its own, to which the
+// window's commands go (SketchController::commandTarget, mitcad#6318): what
+// the commands a drawing sketch takes too read is that one's.
 std::function<bool(const SelectionItem&)> ofSketch(SketchController& c) {
   // Not texts: they have their own edit panel and are not curves to copy.
-  return [&c](const SelectionItem& item) { return item.owner == c.uid() && c.model().text(item.name) == nullptr; };
+  return [&c](const SelectionItem& item) {
+    const SketchController& edited = c.commandTarget();
+    return item.owner == edited.uid() && edited.model().text(item.name) == nullptr;
+  };
 }
 
 std::function<bool(const SelectionItem&)> linesOf(SketchController& c) {
   return [&c](const SelectionItem& item) {
-    return item.owner == c.uid() && item.geometry == QStringLiteral("line");
+    return item.owner == c.commandTarget().uid() && item.geometry == QStringLiteral("line");
   };
 }
 
@@ -117,7 +123,8 @@ InputDef lineOrAxisInput(const QString& id, const QString& label, int min, Sketc
   InputDef input = selectionInput(id, label, SelectKind::SketchCurve, min, 1)
                        .withAccepts(linesOf(c))
                        .withItemsText([&c](const Selection& items, const CommandState&, const CommandContext&) {
-                         const QString axis = items.size() == 1 ? c.model().axisOf(items.first().name) : QString();
+                         const QString axis =
+                             items.size() == 1 ? c.commandTarget().model().axisOf(items.first().name) : QString();
                          return axis == QStringLiteral("x")   ? QObject::tr("Sketch x axis")
                                 : axis == QStringLiteral("y") ? QObject::tr("Sketch y axis")
                                                               : QString();
@@ -135,8 +142,18 @@ QJsonArray names(const Selection& items) {
   return result;
 }
 
-QJsonObject base(SketchController& c, const char* command) {
-  return {{QStringLiteral("cmd"), QString::fromLatin1(command)}, {QStringLiteral("sketch"), c.uid()}};
+QJsonObject base(SketchController& c, const char* command) { return c.commandTarget().sketchCommand(command); }
+
+// The edited sketch's name, for an undo step.
+QString editedSketchName(SketchController& c, const CommandContext& context) {
+  const SketchController& edited = c.commandTarget();
+  return edited.isDrawingSketch() ? edited.model().name : context.featureName(edited.uid());
+}
+
+// Shown only for a sketch of the design (mitcad#6318): a row whose result a
+// drawing sketch does not keep.
+std::function<bool(const CommandState&)> inDesignSketch(SketchController& c) {
+  return [&c](const CommandState&) { return !c.commandTarget().isDrawingSketch(); };
 }
 
 // An offset's Corners (mitcad#1774): where its curves cross (Sharp), or an
@@ -202,10 +219,11 @@ std::function<void(const QJsonObject&)> offsetPreviewLog(SketchController& c, co
       made << id.toString();
     }
     if (!made.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Preview %1 made: %2").arg(commandName, pointPositions(c.model(), made));
+      qDebug().noquote() << QStringLiteral("Preview %1 made: %2")
+                                .arg(commandName, pointPositions(c.commandTarget().model(), made));
       QStringList construction;
       for (const QString& id : made) {
-        const sketch::CurveData* curve = c.model().curve(id);
+        const sketch::CurveData* curve = c.commandTarget().model().curve(id);
         if (curve != nullptr && curve->construction) {
           construction << id;
         }
@@ -250,7 +268,8 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
       // mitcad#3860: off, the same curves are made as plain sketch geometry
       // that no longer follows the source, in the same step.
       checkInput(QStringLiteral("constrained"), QObject::tr("Constrain to Source"), true)
-          .withTooltip(QObject::tr("Keeps the curves at the distance from the source; off: freely editable curves")),
+          .withTooltip(QObject::tr("Keeps the curves at the distance from the source; off: freely editable curves"))
+          .withVisible(inDesignSketch(c)),
       // mitcad#3860: the whole result, its corner arcs included.
       choiceInput(QStringLiteral("geometry_type"), QObject::tr("Geometry Type"),
                   {{kOffsetNormal, QStringLiteral("Normal")}, {kOffsetConstruction, QStringLiteral("Construction")}},
@@ -263,7 +282,7 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
       curves << item.name;
     }
     if (s.checked(QStringLiteral("chain"))) {
-      curves = sketch::chainOf(c.model(), curves);
+      curves = sketch::chainOf(c.commandTarget().model(), curves);
     }
     const QString direction = s.choice(QStringLiteral("direction"));
     QString distance = s.expression(QStringLiteral("distance"));
@@ -290,8 +309,9 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
       cmd.insert(QStringLiteral("direction"), direction);
     }
     // Sent only when not the default (mitcad#3860): the request of a
-    // linked normal offset stays as it was.
-    if (!s.checked(QStringLiteral("constrained"))) {
+    // linked normal offset stays as it was. A drawing sketch keeps the
+    // curves as plain ones always (mitcad#6318).
+    if (!s.checked(QStringLiteral("constrained")) || c.commandTarget().isDrawingSketch()) {
       cmd.insert(QStringLiteral("constrained"), false);
     }
     if (s.choice(QStringLiteral("geometry_type")) == kOffsetConstruction) {
@@ -299,7 +319,7 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
     }
     return Built::of(cmd);
   };
-  def.describe = [](const CommandState& s, const CommandContext&) {
+  def.describe = [&c](const CommandState& s, const CommandContext&) {
     const QString direction = s.choice(QStringLiteral("direction"));
     const QString sides = direction == kOffsetTwoSides
                               ? QStringLiteral(" and %1 on the other side").arg(s.expression(QStringLiteral("distance2")))
@@ -308,7 +328,9 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
     const QString kind = QStringLiteral("%1%2").arg(
         s.choice(QStringLiteral("geometry_type")) == kOffsetConstruction ? QStringLiteral(", construction")
                                                                           : QString(),
-        s.checked(QStringLiteral("constrained")) ? QString() : QStringLiteral(", unlinked"));
+        s.checked(QStringLiteral("constrained")) && !c.commandTarget().isDrawingSketch()
+            ? QString()
+            : QStringLiteral(", unlinked"));
     return QStringLiteral("Offset %1 curve(s) by %2%3%4")
         .arg(s.items(QStringLiteral("curves")).size())
         .arg(s.expression(QStringLiteral("distance")), sides, kind);
@@ -352,7 +374,7 @@ void addMirror(CommandRegistry& registry, SketchController& c) {
   };
   def.describe = [&c](const CommandState& s, const CommandContext&) {
     const QString line = s.items(QStringLiteral("axis")).first().name;
-    const QString axis = c.model().axisOf(line);
+    const QString axis = c.commandTarget().model().axisOf(line);
     return QStringLiteral("Mirrored %1 object(s) about %2")
         .arg(s.items(QStringLiteral("entities")).size())
         .arg(axis.isEmpty() ? line : QStringLiteral("the %1 axis").arg(axis));
@@ -1146,7 +1168,14 @@ InputDef projectSourcesInput(SketchController& c) {
                             SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Axis |
                             SelectKind::Point,
                         1, 0)
-      .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); })
+      .withAccepts([&c](const SelectionItem& item) {
+        // A drawing sketch projects the edges its view shows (mitcad#6318),
+        // on a model space view its drafted lines (mitcad#6831).
+        if (c.commandTarget().isDrawingSketch()) {
+          return item.kind == SelectKind::Edge && !isOpeningEdge(item);
+        }
+        return projectionSourceAccepted(item, c.uid());
+      })
       .withFreeEdges()
       .withDoubleClickPicks([&c](const SelectionItem& item, const CommandContext& context) {
         return projectDoubleClickPicks(c, item, context);
@@ -1227,6 +1256,28 @@ void unlinkIfMoved(QJsonObject& cmd, SketchController& c, const SelectionItem& i
   }
 }
 
+// One edge of the view projected into the drawing sketch open on the sheet
+// (mitcad#6318): the drawing's own command, whose projection follows the
+// view; on a model space view the drafted line, arc or circle picked
+// (mitcad#6831).
+QJsonObject projectInDrawing(SketchController& c, const SelectionItem& item) {
+  QJsonObject edit{{QStringLiteral("op"), QStringLiteral("project")}};
+  const QJsonObject drafted = draftedCurveOf(item);
+  if (!drafted.isEmpty()) {
+    edit.insert(QStringLiteral("drafted"), drafted);
+  } else {
+    QJsonObject pick{{QStringLiteral("body"), item.owner}, {QStringLiteral("edge"), item.name}};
+    if (!item.occurrence.isEmpty()) {
+      pick.insert(QStringLiteral("occurrence"), item.occurrence);
+    }
+    edit.insert(QStringLiteral("pick"), pick);
+  }
+  QJsonObject cmd = c.commandTarget().drawingSketch();
+  cmd.insert(QStringLiteral("cmd"), QStringLiteral("edit_drawing_sketch"));
+  cmd.insert(QStringLiteral("edits"), QJsonArray{edit});
+  return cmd;
+}
+
 // Project's and Project with Options…'s log line, `construction` as
 // projectPickCommand takes it.
 QString projectedDescription(const Selection& items, bool construction) {
@@ -1266,7 +1317,7 @@ QJsonArray projectTakeBack(SketchController& c, const QJsonArray& answers, const
   // The points the curves it made end on: they go with those curves.
   QSet<QString> ends;
   for (const QString& id : made) {
-    if (const sketch::CurveData* curve = c.model().curve(id)) {
+    if (const sketch::CurveData* curve = c.commandTarget().model().curve(id)) {
       for (const QString& point : curve->points) {
         ends.insert(point);
       }
@@ -1278,7 +1329,8 @@ QJsonArray projectTakeBack(SketchController& c, const QJsonArray& answers, const
       continue;
     }
     // Gone already (deleted by hand meanwhile): nothing to take back.
-    if (id.startsWith(QLatin1Char('c')) ? c.model().curve(id) == nullptr : c.model().point(id) == nullptr) {
+    const sketch::SketchModel& model = c.commandTarget().model();
+    if (id.startsWith(QLatin1Char('c')) ? model.curve(id) == nullptr : model.point(id) == nullptr) {
       continue;
     }
     items.append(id);
@@ -1362,6 +1414,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
             }
           });
   projectFace.defaultCheckedNow = [] { return sketch::projectFaceOnCreate(); };
+  projectFace.visible = inDesignSketch(c);
   def.inputs = {
       projectFace,
       // The same words as Offset's (docs/ui-conventions.md, Sketches); the
@@ -1371,6 +1424,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
                   kProjectNormal)
           .withTooltip(QObject::tr("The type of the next picks and of a new face sketch's outline; Construction bounds "
                                    "no profile"))
+          .withVisible(inDesignSketch(c))
           .withoutMakeDefault()
           .withoutRepeat()
           .withOnChange([type](CommandState& s, const CommandContext&) {
@@ -1401,6 +1455,12 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray commands;
+    if (c.commandTarget().isDrawingSketch()) {
+      for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
+        commands.append(projectInDrawing(c, item));
+      }
+      return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
+    }
     const QString position = sketchProjectionPosition(c);
     const bool construction = s.choice(kProjectGeometryType) == kProjectConstruction;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
@@ -1414,9 +1474,10 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   def.takeBackPick = [&c](const QJsonArray& answers, const QVector<QJsonArray>& kept, const CommandContext&) {
     return projectTakeBack(c, answers, kept);
   };
-  def.describe = [](const CommandState& s, const CommandContext&) {
+  def.describe = [&c](const CommandState& s, const CommandContext&) {
     return projectedDescription(s.items(QStringLiteral("geometry")),
-                                s.choice(kProjectGeometryType) == kProjectConstruction);
+                                s.choice(kProjectGeometryType) == kProjectConstruction &&
+                                    !c.commandTarget().isDrawingSketch());
   };
   registry.add(def);
   // Construction (X) while Project runs (mitcad#4700): with nothing of the
@@ -2185,14 +2246,15 @@ void addFillet(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("corners"), QObject::tr("Curves or Corners"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
           .withAccepts([&c](const SelectionItem& item) {
-            if (item.owner != c.uid()) {
+            if (item.owner != c.commandTarget().uid()) {
               return false;
             }
             if (item.geometry == QStringLiteral("line") || item.geometry == QStringLiteral("arc") ||
                 item.geometry == QStringLiteral("conic") || item.geometry == QStringLiteral("elliptical_arc")) {
               return true;
             }
-            return c.model().pointAt(item.name).has_value() && filletCorner(c.model(), item.name);
+            const sketch::SketchModel& model = c.commandTarget().model();
+            return model.pointAt(item.name).has_value() && filletCorner(model, item.name);
           })
           .withTooltip(QObject::tr("Two curves: their corner; more: each corner where two end; a point: its corner")),
       valueInput(QStringLiteral("radius"), QObject::tr("Radius"), ValueKind::Length, QStringLiteral("2")).withStepMinimum(0.0, true)
@@ -2202,7 +2264,7 @@ void addFillet(CommandRegistry& registry, SketchController& c) {
     QJsonArray curves;
     QJsonArray points;
     for (const SelectionItem& item : s.items(QStringLiteral("corners"))) {
-      (c.model().pointAt(item.name) ? points : curves).append(item.name);
+      (c.commandTarget().model().pointAt(item.name) ? points : curves).append(item.name);
     }
     if (points.isEmpty() && curves.size() < 2) {
       return Built::failure(QObject::tr("Pick two lines, arcs or conics, a chain of them or corner points."),
@@ -2289,8 +2351,8 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
       {QStringLiteral("two_distances"), QStringLiteral("Distance and Distance")},
       {QStringLiteral("distance_angle"), QStringLiteral("Distance and Angle")}};
   const auto cornerPoint = [&c](const SelectionItem& item) {
-    return item.owner == c.uid() && c.model().pointAt(item.name).has_value() &&
-           chamferCornerLines(c.model(), item.name).has_value();
+    return item.owner == c.commandTarget().uid() && c.commandTarget().model().pointAt(item.name).has_value() &&
+           chamferCornerLines(c.commandTarget().model(), item.name).has_value();
   };
   const auto sized = [](const CommandState& s) {
     return s.choice(QStringLiteral("type")) != QStringLiteral("equal_distance");
@@ -2299,7 +2361,8 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("corners"), QObject::tr("Lines or Corners"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
           .withAccepts([&c, cornerPoint](const SelectionItem& item) {
-            return (item.owner == c.uid() && item.geometry == QStringLiteral("line")) || cornerPoint(item);
+            return (item.owner == c.commandTarget().uid() && item.geometry == QStringLiteral("line")) ||
+                   cornerPoint(item);
           })
           .withTooltip(QObject::tr("Two lines: their corner; more: each corner where two end; a point: its corner")),
       choiceInput(QStringLiteral("type"), QObject::tr("Chamfer Type"), types, QStringLiteral("equal_distance"))
@@ -2323,7 +2386,7 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
     QJsonArray curves;
     QJsonArray points;
     for (const SelectionItem& item : s.items(QStringLiteral("corners"))) {
-      (c.model().pointAt(item.name) ? points : curves).append(item.name);
+      (c.commandTarget().model().pointAt(item.name) ? points : curves).append(item.name);
     }
     if (points.isEmpty() && curves.size() < 2) {
       return Built::failure(QObject::tr("Pick two lines, a chain of lines or corner points."),
@@ -2346,7 +2409,7 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
     if (sized(s)) {
       QJsonArray flip;
       for (const SelectionItem& item : s.items(QStringLiteral("flip"))) {
-        if (const auto lines = chamferCornerLines(c.model(), item.name)) {
+        if (const auto lines = chamferCornerLines(c.commandTarget().model(), item.name)) {
           flip.append(QJsonArray{lines->first, lines->second});
         }
       }
@@ -2703,8 +2766,9 @@ void addMove(CommandRegistry& registry, SketchController& c) {
   const auto snapPick = [&c](const QString& id, const QString& label, const QString& tip) {
     InputDef input = selectionInput(id, label, SelectKind::SketchPoint, 1, 1)
                          .withAccepts([&c](const SelectionItem& item) {
-                           return item.owner == c.uid() &&
-                                  (c.model().point(item.name) != nullptr || sketch::pickedPlace(item.name));
+                           return item.owner == c.commandTarget().uid() &&
+                                  (c.commandTarget().model().point(item.name) != nullptr ||
+                                   sketch::pickedPlace(item.name));
                          })
                          .withTooltip(tip);
     input.sketchSnaps = true;
@@ -2715,7 +2779,7 @@ void addMove(CommandRegistry& registry, SketchController& c) {
       // anchor, or the rectangle of a text in a frame.
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.uid(); })
+          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.commandTarget().uid(); })
           .withTooltip(QObject::tr("The sketch curves, points and texts to move or copy")),
       choiceInput(QStringLiteral("type"), QObject::tr("Move Type"), types, QStringLiteral("translate"))
           .withTooltip(QObject::tr("Translate: by distances; Rotate: about a point; Point to Point: from one point "
@@ -2753,11 +2817,11 @@ void addMove(CommandRegistry& registry, SketchController& c) {
     }
     // A text on a path follows its curve (mitcad#1911): the model refuses
     // it, the panel says so on the Objects.
-    if (!sketch::textOnPath(c.model(), *objects).isEmpty()) {
+    if (!sketch::textOnPath(c.commandTarget().model(), *objects).isEmpty()) {
       return Built::failure(QObject::tr("A text on a path follows its curve: move the curve instead."),
                             QStringLiteral("entities"));
     }
-    const sketch::MoveObjects split = sketch::moveObjects(c.model(), *objects);
+    const sketch::MoveObjects split = sketch::moveObjects(c.commandTarget().model(), *objects);
     cmd.insert(QStringLiteral("entities"), QJsonArray::fromStringList(split.entities));
     if (!split.texts.isEmpty()) {
       cmd.insert(QStringLiteral("texts"), QJsonArray::fromStringList(split.texts));
@@ -2791,10 +2855,10 @@ void addMove(CommandRegistry& registry, SketchController& c) {
     // with Create Copy (the model's `hold`).
     std::vector<QJsonObject> hold;
     if (type == QStringLiteral("point_to_point")) {
-      hold = c.pickHold(*objects, s.items(QStringLiteral("from")).first().name,
+      hold = c.commandTarget().pickHold(*objects, s.items(QStringLiteral("from")).first().name,
                         s.items(QStringLiteral("to")).first().name);
     } else if (type != QStringLiteral("rotate")) {
-      hold = c.handleHold(*objects, s.value(QStringLiteral("dx")), s.value(QStringLiteral("dy")));
+      hold = c.commandTarget().handleHold(*objects, s.value(QStringLiteral("dx")), s.value(QStringLiteral("dy")));
     }
     if (!hold.empty()) {
       QJsonArray holds;
@@ -2817,7 +2881,7 @@ void addMove(CommandRegistry& registry, SketchController& c) {
     for (const SelectionItem& item : s.items(QStringLiteral("entities"))) {
       moved << item.name;
     }
-    const auto middle = sketch::middleOf(c.model(), moved);
+    const auto middle = sketch::middleOf(c.commandTarget().model(), moved);
     if (!middle) {
       return std::nullopt;
     }
@@ -2842,7 +2906,8 @@ void addMove(CommandRegistry& registry, SketchController& c) {
     if (answer.isEmpty()) {
       return;
     }
-    qDebug().noquote() << QStringLiteral("Preview %1 positions: %2").arg(commandName, pointPositions(c.model(), *objects));
+    qDebug().noquote() << QStringLiteral("Preview %1 positions: %2")
+                              .arg(commandName, pointPositions(c.commandTarget().model(), *objects));
   };
   registry.add(def);
 }
@@ -2904,8 +2969,9 @@ void addScale(CommandRegistry& registry, SketchController& c) {
       {QStringLiteral("keep"), QStringLiteral("Keep Values")}};
   InputDef basePoint = selectionInput(QStringLiteral("center"), QObject::tr("Base Point"), SelectKind::SketchPoint, 0, 1)
                            .withAccepts([&c](const SelectionItem& item) {
-                             return item.owner == c.uid() &&
-                                    (c.model().point(item.name) != nullptr || sketch::pickedPlace(item.name));
+                             return item.owner == c.commandTarget().uid() &&
+                                    (c.commandTarget().model().point(item.name) != nullptr ||
+                                     sketch::pickedPlace(item.name));
                            })
                            .withTooltip(QObject::tr("The point that stays: a point, an end, a middle or a center; "
                                                     "none: the sketch origin"));
@@ -2913,7 +2979,7 @@ void addScale(CommandRegistry& registry, SketchController& c) {
   def.inputs = {
       selectionInput(QStringLiteral("entities"), QObject::tr("Objects"),
                      SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 0)
-          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.uid(); })
+          .withAccepts([&c](const SelectionItem& item) { return item.owner == c.commandTarget().uid(); })
           .withTooltip(QObject::tr("The sketch curves, points and texts to scale")),
       basePoint,
       valueInput(QStringLiteral("factor"), QObject::tr("Scale Factor"), ValueKind::Unitless, QStringLiteral("1"))
@@ -2967,14 +3033,17 @@ void addScale(CommandRegistry& registry, SketchController& c) {
     if (answer.isEmpty()) {
       return;
     }
-    qDebug().noquote() << QStringLiteral("Preview %1 positions: %2").arg(commandName, pointPositions(c.model(), *objects));
-    qDebug().noquote() << QStringLiteral("Preview %1 sizes: %2").arg(commandName, curveSizes(c.model(), *objects));
+    qDebug().noquote() << QStringLiteral("Preview %1 positions: %2")
+                              .arg(commandName, pointPositions(c.commandTarget().model(), *objects));
+    qDebug().noquote() << QStringLiteral("Preview %1 sizes: %2")
+                              .arg(commandName, curveSizes(c.commandTarget().model(), *objects));
     QStringList made;
     for (const QJsonValue& id : answer.value(QStringLiteral("made")).toArray()) {
       made << id.toString();
     }
     if (!made.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Preview %1 copies: %2").arg(commandName, curveSizes(c.model(), made));
+      qDebug().noquote() << QStringLiteral("Preview %1 copies: %2")
+                                .arg(commandName, curveSizes(c.commandTarget().model(), made));
     }
   };
   registry.add(def);
@@ -4648,13 +4717,15 @@ void addEditConvertToCurve(CommandRegistry& registry, SketchController& c) {
 }
 
 // Simplify Spline (mitcad#5550): a spline of the sketch it takes, one the
-// model may change (not projected, not an equation curve's).
+// model may change (not projected, not an equation curve's or an
+// airfoil's).
 bool simplifiable(SketchController& c, const SelectionItem& item) {
   if (item.owner != c.uid()) {
     return false;
   }
   const sketch::CurveData* curve = c.model().curve(item.name);
-  return curve != nullptr && curve->isSpline() && !curve->reference && c.model().equationOf(item.name) == nullptr;
+  return curve != nullptr && curve->isSpline() && !curve->reference && c.model().equationOf(item.name) == nullptr &&
+         c.model().airfoilOf(item.name) == nullptr;
 }
 
 // The panel's readout of a preview's answer (mitcad#5550): the points
@@ -5018,7 +5089,7 @@ void addProblemRows(CommandDef& def, SketchController& c, const std::shared_ptr<
             ids << point;
           }
           if (!ids.isEmpty()) {
-            c.selectEntities(ids, true, true);
+            c.commandTarget().selectEntities(ids, true, true);
           }
         }));
   }
@@ -5092,7 +5163,7 @@ void addJoinOpenEnds(CommandRegistry& registry, SketchController& c) {
            QLatin1Char('\n') + joinedLines(c, shown->repair);
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Join Open Ends in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Join Open Ends in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
     return QStringLiteral("Join Open Ends: tolerance %1, bridge %2")
@@ -5132,7 +5203,7 @@ void addCloseWithLine(CommandRegistry& registry, SketchController& c) {
         .arg(c.formatLength(shown->repair.value(QStringLiteral("gap")).toDouble()));
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Close with a Line in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Close with a Line in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
     const Selection& picked = s.items(QStringLiteral("curve"));
@@ -5162,7 +5233,7 @@ void addRemoveDuplicates(CommandRegistry& registry, SketchController& c) {
     return duplicatesLine(shown->repair.value(QStringLiteral("removed")).toArray());
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Remove Duplicates in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Remove Duplicates in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState&, const CommandContext&) { return QStringLiteral("Remove Duplicates"); };
   registry.add(def);
@@ -5186,7 +5257,7 @@ void addMergeRegions(CommandRegistry& registry, SketchController& c) {
     return shown->repair.isEmpty() ? QString() : mergedLine(shown->repair);
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Merge Regions in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Merge Regions in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState&, const CommandContext&) { return QStringLiteral("Merge Regions"); };
   registry.add(def);
@@ -5231,7 +5302,7 @@ void addFitLinesAndArcs(CommandRegistry& registry, SketchController& c) {
     return shown->repair.isEmpty() ? QString() : fittedLine(c, shown->repair);
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Fit to Lines and Arcs in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Fit to Lines and Arcs in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
     return QStringLiteral("Fit to Lines and Arcs: tolerance %1, max angle %2, keep originals %3")
@@ -5282,7 +5353,7 @@ void addCheckSketch(CommandRegistry& registry, SketchController& c) {
     return lines.join(QLatin1Char('\n'));
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Check Sketch in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Check Sketch in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
     return QStringLiteral("Check Sketch: v-carve %1, repair %2")
@@ -5385,7 +5456,7 @@ void addCleanUp(CommandRegistry& registry, SketchController& c) {
     return lines.join(QLatin1Char('\n'));
   };
   def.undoLabel = [&c](const CommandState&, const CommandContext& context) {
-    return QObject::tr("Clean Up in %1").arg(context.featureName(c.uid()));
+    return QObject::tr("Clean Up in %1").arg(editedSketchName(c, context));
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
     const auto onOff = [&s](const char* key) {
@@ -5754,12 +5825,13 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
            QObject::tr("Makes the bodies faint while you sketch, or shows them as usual again"), QKeySequence(),
            &SketchController::toggleBodiesFaded);
   // The Sketch Palette's Show dimensions and Show constraints together
-  // (mitcad#3205, GitHub mitcad/Mitcad#782): A, in sketches only (V is
+  // (mitcad#3205, GitHub mitcad/Mitcad#782), a step of their four
+  // combinations at a time (mitcad#6970): A, in sketches only (V is
   // Hide/Show Bodies there). A text or value field still types the
   // letter: a line edit takes a plain letter before any shortcut.
   add({"sketch.toggle_annotations", QObject::tr("Hide/Show Constraints and Dimensions"), "eye",
        [&c] { c.commandTarget().toggleAnnotations(); }, QKeySequence(Qt::Key_A),
-       QObject::tr("Shows the constraints and dimensions when either is hidden, else hides both")},
+       QObject::tr("Steps through: both hidden, dimensions only, constraints only, both shown")},
       CommandDef::Kind::Action);
   // Trace Image (mitcad#2674).
   registerTraceImageCommands(registry, c);

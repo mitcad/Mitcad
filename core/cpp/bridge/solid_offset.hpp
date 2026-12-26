@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/solid_offset.rs (mitcad#2928): a solid
+// C++ half of core/ffi-kernel/src/kernel/solid_offset.rs (mitcad#2928): a solid
 // grown by a distance on every side, as a Combine cut's clearance grows
 // its tools.
 

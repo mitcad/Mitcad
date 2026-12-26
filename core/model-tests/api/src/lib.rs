@@ -629,3 +629,19 @@ mod sketch3d_move_6144_tests;
 // The Symbol Library: the symbol.* commands and queries, both sizes, the
 // three libraries and Update from Library (mitcad#6225).
 mod symbols_6225_tests;
+
+// Designs with pulleys, gear drives, mating splines and moved curves opened
+// with the result store (mitcad#6462).
+mod store_frames_6462_tests;
+
+// Explode steps and CAM values that read a table: renamed with it and its
+// columns, and its delete refused (mitcad#6682).
+mod table_steps_and_cam_6682_tests;
+
+// 2D drafting: dimensional constraints whose expressions read a table of the
+// design follow a changed cell (mitcad#6715).
+mod drafting_table_constraints_6715_tests;
+
+// A drafting drawing's dimensional constraint that reads a table of the
+// design: renames, edited cells, refused deletes (mitcad#6720).
+mod drafting_constraint_tables_6720_tests;

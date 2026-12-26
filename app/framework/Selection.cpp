@@ -489,6 +489,10 @@ QJsonValue SelectionItem::reference() const {
     }
     return owner;
   case SelectKind::Axis:
+    if (isFixedAxis(*this)) {
+      return QJsonDocument::fromJson(name.toUtf8()).object();
+    }
+    return owner;
   case SelectKind::Component:
     return owner;
   case SelectKind::None:
@@ -511,6 +515,31 @@ bool isFixedPlaneRef(const QJsonValue& ref) {
   const QJsonObject o = ref.toObject();
   return o.value(QStringLiteral("origin")).toArray().size() == 3 &&
          o.value(QStringLiteral("normal")).toArray().size() == 3;
+}
+
+SelectionItem fixedAxisItem(const QJsonObject& axis, const QString& occurrence) {
+  return {SelectKind::Axis, QStringLiteral("fixed"),
+          QString::fromUtf8(QJsonDocument(axis).toJson(QJsonDocument::Compact)), QStringLiteral("axis"), occurrence};
+}
+
+bool isFixedAxis(const SelectionItem& item) {
+  return item.kind == SelectKind::Axis && item.owner == QStringLiteral("fixed") && !item.name.isEmpty();
+}
+
+bool isFixedAxisRef(const QJsonValue& ref) {
+  const QJsonObject o = ref.toObject();
+  return o.value(QStringLiteral("origin")).toArray().size() == 3 &&
+         o.value(QStringLiteral("direction")).toArray().size() == 3;
+}
+
+SelectionItem fixedDirectionItem(const QJsonValue& ref, const QString& occurrence) {
+  if (isFixedPlaneRef(ref)) {
+    return fixedPlaneItem(ref.toObject(), occurrence);
+  }
+  if (isFixedAxisRef(ref)) {
+    return fixedAxisItem(ref.toObject(), occurrence);
+  }
+  return SelectionItem();
 }
 
 SelectionItem fixedPointItem(const std::array<double, 3>& at, const QString& occurrence) {

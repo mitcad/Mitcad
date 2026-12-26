@@ -4,8 +4,9 @@
 //! `merge` projected lines that lie on a longer collinear one go too, or
 //! two collinear unlinked ones that overlap become one. What referred to a
 //! removed curve and its points (constraints, dimensions, other curves'
-//! ends) refers to the kept curve and its points; constraints that then
-//! say nothing (a curve parallel to itself) go.
+//! ends, a text's frame, a pattern's centre) refers to the kept curve and
+//! its points, as points merged into one do (`points.rs`); constraints that
+//! then say nothing (a curve parallel to itself) go.
 //!
 //! The kept curve is the one with the lower id, the one that lies along
 //! the other, or the longer: the region finder keeps the lower id of
@@ -17,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::edit::SketchEdit;
 use super::geometry::{P2, cross, dist, dot, norm, scale, sub};
-use super::modify::remap;
+use super::points::{block_point, pattern_centre, pattern_lists};
 use super::project::{SAME, unlikeness};
 use super::{ConstraintKind, DimensionKind, Entity, EntityIndex, EntityKind, Ref};
 use crate::ids::EntityUid;
@@ -204,58 +205,55 @@ impl SketchEdit<'_> {
 
     /// Removes `curve` in favour of `kept` (with its new ends for a join):
     /// what referred to the removed curve and its points refers to the kept
-    /// one and the kept one's points where they are. False (nothing done)
-    /// when a pattern, an offset or a text uses the removed curve.
+    /// one and the kept one's points where they are
+    /// ([`SketchEdit::merge_into`]); the kept curve is fixed when the
+    /// removed one was and all of its points are the kept one's. False
+    /// (nothing done) when a pattern, an offset or a text uses the removed
+    /// curve, or two of the curves' points can neither become the other
+    /// ([`SketchEdit::merge_order`]).
     pub(crate) fn remove_into(
         &mut self,
         curve: EntityUid,
         kept: EntityUid,
         join: Option<[EntityUid; 2]>,
     ) -> bool {
-        if self.used_by_others(curve) {
+        // A pattern's guide does not become one of its own curves.
+        let guided = self.def.patterns.iter().any(|p| {
+            p.guide().is_some_and(|g| g.curve == curve) && pattern_lists(&self.def, p, kept)
+        });
+        if guided || self.used_by_others(curve) {
             return false;
-        }
-        let kept_before = self
-            .def
-            .entity(kept)
-            .map(|e| e.kind.points())
-            .unwrap_or_default();
-        if let Some([start, end]) = join
-            && let Some(EntityKind::Line {
-                start: s, end: e, ..
-            }) = self.def.entity_mut(kept).map(|k| &mut k.kind)
-        {
-            *s = start;
-            *e = end;
         }
         let index = EntityIndex::new(&self.def.entities);
         let (Some(removed), Some(target)) = (index.get(curve), index.get(kept)) else {
             return false;
         };
+        let removed_points = removed.kind.points();
+        let kept_before = target.kind.points();
+        let kept_points = join.map_or_else(|| kept_before.clone(), |ends| ends.to_vec());
         let mut size = 1.0_f64;
-        for p in removed
-            .kind
-            .points()
-            .into_iter()
-            .chain(target.kind.points())
-        {
-            size = size.max(index.point(p).map_or(0.0, norm));
+        for p in removed_points.iter().chain(&kept_points) {
+            size = size.max(index.point(*p).map_or(0.0, norm));
         }
         let tol = SAME * size;
-        // The removed curve's points onto the kept one's where they are.
-        let kept_points = target.kind.points();
-        let mut map: BTreeMap<EntityUid, EntityUid> = BTreeMap::new();
-        map.insert(curve, kept);
-        for p in removed.kind.points() {
-            if kept_points.contains(&p) {
+        // The removed curve's points and the kept one's where they are.
+        let mut pairs: Vec<(EntityUid, EntityUid)> = Vec::new();
+        let mut whole = true;
+        for p in &removed_points {
+            if kept_points.contains(p) {
                 continue;
             }
-            let Some(at) = index.point(p) else { continue };
-            if let Some(k) = kept_points
-                .iter()
-                .find(|k| index.point(**k).is_some_and(|q| dist(at, q) <= tol))
-            {
-                map.insert(p, *k);
+            let same = index.point(*p).and_then(|at| {
+                kept_points
+                    .iter()
+                    .find(|k| index.point(**k).is_some_and(|q| dist(at, q) <= tol))
+            });
+            match same {
+                Some(k) => match self.merge_order(*k, *p) {
+                    Some(pair) => pairs.push(pair),
+                    None => return false,
+                },
+                None => whole = false,
             }
         }
         // A kept line that runs the other way: the angle dimensions on the
@@ -270,36 +268,61 @@ impl SketchEdit<'_> {
             (direction(&removed.kind), direction(&target.kind)),
             (Some(r), Some(k)) if dot(r, k) < 0.0
         );
-        let removed_points = removed.kind.points();
-        for e in &mut self.def.entities {
-            if e.id == curve {
-                continue;
-            }
-            for (from, to) in &map {
-                e.kind.replace_point(*from, *to);
+        let fixed = whole && removed.fixed;
+        if let Some(k) = self.def.entity_mut(kept) {
+            k.fixed |= fixed;
+            if let (
+                Some([start, end]),
+                EntityKind::Line {
+                    start: s, end: e, ..
+                },
+            ) = (join, &mut k.kind)
+            {
+                *s = start;
+                *e = end;
             }
         }
-        for c in &mut self.def.constraints {
-            remap(&mut c.kind, &map);
-        }
-        for d in &mut self.def.dimensions {
-            if reversed {
+        if reversed {
+            for d in &mut self.def.dimensions {
                 reverse_angle_ray(&mut d.kind, curve);
             }
-            remap_dimension(&mut d.kind, &map);
         }
-        // Constraints and dimensions that now say nothing.
+        self.rename_item(curve, kept);
+        let mut now: BTreeMap<EntityUid, EntityUid> = BTreeMap::new();
+        for (keep, gone) in pairs {
+            // Two of the removed curve's points at one of the kept one's.
+            let keep = now.get(&keep).copied().unwrap_or(keep);
+            let gone = now.get(&gone).copied().unwrap_or(gone);
+            if keep != gone {
+                self.merge_into(keep, gone);
+                now.insert(gone, keep);
+            }
+        }
+        self.drop_idle();
+        // The removed curve, and its points and a joined line's former ends
+        // that nothing else uses.
+        let mut entities: BTreeSet<EntityUid> = BTreeSet::from([curve]);
+        for p in removed_points.into_iter().chain(kept_before) {
+            if self.def.entity(p).is_some() && !self.referred_to(p, curve) {
+                entities.insert(p);
+            }
+        }
+        self.drop_entities(&entities);
+        true
+    }
+
+    /// Removes the constraints and dimensions that name one item twice or a
+    /// tangent handle its spline no longer has (mitcad#6584), or hold a
+    /// point on a curve it is a point of.
+    fn drop_idle(&mut self) {
         let index = EntityIndex::new(&self.def.entities);
-        let idle = |refs: Vec<Ref>| {
-            let ids: BTreeSet<EntityUid> = refs.iter().map(|r| r.uid()).collect();
-            ids.len() < refs.len()
-        };
         let mut gone: BTreeSet<_> = self
             .def
             .constraints
             .iter()
             .filter(|c| {
-                idle(c.kind.refs())
+                c.kind.names_twice()
+                    || crate::spline_handles::any_lost(&index, &c.kind.handles())
                     || matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(on) }
                         if index.get(on).is_some_and(|e| e.kind.points().contains(&point)))
             })
@@ -309,30 +332,16 @@ impl SketchEdit<'_> {
             self.def
                 .dimensions
                 .iter()
-                .filter(|d| idle(d.kind.refs()))
+                .filter(|d| {
+                    d.kind.names_twice()
+                        || crate::spline_handles::any_lost(&index, &d.kind.handles())
+                })
                 .map(|d| d.id),
         );
         self.drop_constraints(&gone);
-        // The removed curve, its points now the kept one's and those
-        // nothing else uses.
-        let mut entities: BTreeSet<EntityUid> = BTreeSet::new();
-        entities.insert(curve);
-        for p in removed_points {
-            if map.contains_key(&p) || !self.referred_to(p, curve) {
-                entities.insert(p);
-            }
-        }
-        // A joined line's former ends inside it.
-        for p in kept_before {
-            if !self.referred_to(p, curve) {
-                entities.insert(p);
-            }
-        }
-        self.drop_entities(&entities);
-        true
     }
 
-    /// Whether a pattern, an offset or a text uses a curve.
+    /// Whether a pattern, an offset, a text or an airfoil uses a curve.
     pub(super) fn used_by_others(&self, curve: EntityUid) -> bool {
         self.def.patterns.iter().any(|p| {
             p.entities.iter().any(|r| r.uid() == curve)
@@ -351,20 +360,44 @@ impl SketchEdit<'_> {
                 .texts
                 .iter()
                 .any(|t| t.path.is_some_and(|p| p.curve == curve))
+            || self.airfoil_of(curve).is_some()
     }
 
     /// Whether anything but the curve `except` refers to a point: another
-    /// curve, a constraint, a dimension, a pattern or a text.
+    /// curve, a constraint, a dimension, a pattern (its originals, its
+    /// centre, its guided point), a text or a block instance.
     pub(super) fn referred_to(&self, point: EntityUid, except: EntityUid) -> bool {
-        let refers = |refs: Vec<Ref>| refs.iter().any(|r| r.uid() == point);
+        self.def
+            .constraints
+            .iter()
+            .any(|c| c.kind.refs().iter().any(|r| r.uid() == point))
+            || self.referred_beside_constraints(point, except)
+    }
+
+    /// [`SketchEdit::referred_to`], the constraints not looked at.
+    pub(super) fn referred_beside_constraints(&self, point: EntityUid, except: EntityUid) -> bool {
         self.def
             .entities
             .iter()
             .any(|e| e.id != except && e.kind.points().contains(&point))
-            || self.def.constraints.iter().any(|c| refers(c.kind.refs()))
-            || self.def.dimensions.iter().any(|d| refers(d.kind.refs()))
-            || self.def.patterns.iter().any(|p| refers(p.entities.clone()))
+            || self
+                .def
+                .dimensions
+                .iter()
+                .any(|d| d.kind.refs().iter().any(|r| r.uid() == point))
+            || self.pattern_names(point)
             || self.def.texts.iter().any(|t| t.frame.contains(&point))
+            || block_point(&self.def, point)
+    }
+
+    /// Whether a pattern names a point: one of its originals, its centre or
+    /// its guided point.
+    pub(super) fn pattern_names(&self, point: EntityUid) -> bool {
+        self.def.patterns.iter().any(|p| {
+            p.entities.iter().any(|r| r.uid() == point)
+                || pattern_centre(p) == Some(point)
+                || p.guide().is_some_and(|g| g.point == point)
+        })
     }
 }
 
@@ -431,14 +464,9 @@ pub(super) fn remap_dimension(kind: &mut DimensionKind, map: &BTreeMap<EntityUid
             *u = *c;
         }
     };
-    // A midpoint is its curve's (mitcad#4587).
-    let mr = |r: &mut Ref| match r {
-        Ref::Point(u) | Ref::Curve(u) | Ref::Mid(u) => {
-            if let Some(c) = map.get(u) {
-                *u = *c;
-            }
-        }
-    };
+    // A midpoint is its curve's (mitcad#4587), a handle's tip its spline's
+    // and fit point's (mitcad#6707).
+    let mr = |r: &mut Ref| *r = r.remapped(|u| map.get(&u).copied().unwrap_or(u));
     use DimensionKind as D;
     match kind {
         D::Distance { a, b }
@@ -465,9 +493,7 @@ pub(super) fn remap_dimension(kind: &mut DimensionKind, map: &BTreeMap<EntityUid
         D::MajorRadius { ellipse } | D::MinorRadius { ellipse } => m(ellipse),
         D::LinearDiameter { axis, entity } => {
             m(axis);
-            match entity {
-                Ref::Point(u) | Ref::Curve(u) | Ref::Mid(u) => m(u),
-            }
+            mr(entity);
         }
         D::Spacing { .. } => {}
         D::TangentCircleDistance { a, b, .. } => {

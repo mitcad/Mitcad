@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Insert › Component from Web without the browser (mitcad#1579): the
-// part-number rule, the component's name, the format filter by name and by
+// part-number rule, the component's name (and a free one), the format filter by name and by
 // content, typed addresses, the sites kept in the settings, the downloads'
 // temporary folders (this run's held, an earlier run's removed) and the
 // browser's download reports (a repeated download told once each).
@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QUrl>
 
@@ -63,6 +64,27 @@ void nameTests() {
   CHECK(webComponentName(text("/tmp/d1/bracket.v2.stp")) == text("bracket.v2"));
   CHECK(webComponentName(text("plate")) == text("plate"));
   CHECK(webComponentName(text(".hidden")) == text(".hidden"));
+}
+
+// A download whose component name the design has already (mitcad#6698): the
+// next free number, as its bodies get.
+void freeNameTests() {
+  using mitcad::webFreeComponentName;
+  const QString bearing = text("6494K13_NO THREADS_Bearing");
+  CHECK(webFreeComponentName(bearing, {}) == bearing);
+  CHECK(webFreeComponentName(bearing, {text("Root"), text("Frame")}) == bearing);
+  CHECK(webFreeComponentName(bearing, {text("Root"), bearing}) == bearing + text(" (2)"));
+  CHECK(webFreeComponentName(bearing, {bearing, bearing + text(" (2)")}) == bearing + text(" (3)"));
+  // A number freed by a deleted component is taken again.
+  CHECK(webFreeComponentName(bearing, {bearing, bearing + text(" (3)")}) == bearing + text(" (2)"));
+  // The name alone is free though a numbered one is there.
+  CHECK(webFreeComponentName(bearing, {bearing + text(" (2)")}) == bearing);
+  // Placeholders in a file's name are its text.
+  CHECK(webFreeComponentName(text("50%1 %2"), {text("50%1 %2")}) == text("50%1 %2 (2)"));
+  // As the model compares them: letter case counts.
+  CHECK(webFreeComponentName(text("Plate"), {text("plate")}) == text("Plate"));
+  // No name: MitCad names the component.
+  CHECK(webFreeComponentName(QString(), {text("Root")}).isEmpty());
 }
 
 void nameFilterTests() {
@@ -347,6 +369,7 @@ int componentWebFilesTests() {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   partNumberTests();
   nameTests();
+  freeNameTests();
   nameFilterTests();
   contentFilterTests();
   addressTests();

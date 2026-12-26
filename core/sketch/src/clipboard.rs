@@ -474,6 +474,7 @@ pub fn held(fragment: &Fragment) -> [bool; 2] {
             | K::HandleParallel { .. }
             | K::HandlePerpendicular { .. }
             | K::HandleEqual { .. }
+            | K::HandleTangent { .. }
             // A spline's control polygon segments (mitcad#4706).
             | K::SegmentHorizontal { .. }
             | K::SegmentVertical { .. }

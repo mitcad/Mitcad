@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/piece_order.rs (mitcad#3751): the order
+// C++ half of core/ffi-kernel/src/kernel/piece_order.rs (mitcad#3751): the order
 // in which the kernel numbers the pieces of a split face.
 
 #include <cstdint>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/replace_carried.rs (mitcad#4429): Replace
+// C++ half of core/ffi-kernel/src/kernel/replace_carried.rs (mitcad#4429): Replace
 // Face carrying its tangent chain. The tool type is the one the face
 // operations' bridge generates.
 

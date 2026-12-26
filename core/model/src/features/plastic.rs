@@ -75,8 +75,8 @@ use super::extrude::Operation;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    References, ToolUse, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
+    FeatureOutput, References, ToolUse, is_false,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{
@@ -259,6 +259,14 @@ impl FeatureInfo for PlasticRuleDef {
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         self.values(&mut |id| Ok(value(id))).map(|_| ())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 
@@ -882,6 +890,14 @@ impl FeatureInfo for BossDef {
         )
         .map(|_| ())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 /// Rib `k` of `count`'s direction out of the boss's axis and the one
@@ -1372,6 +1388,14 @@ impl FeatureInfo for LipDef {
             value_of(value, self.draft_angle),
         )
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for LipDef {
@@ -1510,6 +1534,14 @@ impl FeatureInfo for GrooveDef {
             value(self.depth) + gap,
             value_of(value, self.draft_angle),
         )
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 
@@ -1687,6 +1719,14 @@ impl FeatureInfo for SnapFitDef {
             participants: vec![self.body],
         })
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for SnapFitDef {
@@ -1860,6 +1900,14 @@ impl FeatureInfo for RestDef {
             operation: Operation::Join,
             participants: vec![self.body],
         })
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

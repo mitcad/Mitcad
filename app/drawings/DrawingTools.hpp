@@ -446,8 +446,9 @@ QList<QPair<QString, QString>> hatchAngleChoices();
 // (mitcad#4580): "paper_units" (mm, cm, m, in, ft, um, mil; empty: the
 // sheet's Units); its Length Display and Fraction Precision (mitcad#5022):
 // "length_display" (decimal, fractional_inches, feet_inches) and
-// "fraction_precision" (2, 4, 8, 16, 32, 64; empty: none, 64); empty for a
-// value the field cannot take. Lengths are paper mm: a field in another
+// "fraction_precision" (2, 4, 8, 16, 32, 64; empty: none, 64); its New
+// Dimension Color (mitcad#6704): "dimension_color" (a color's key; empty or
+// "auto": none); empty for a value the field cannot take. Lengths are paper mm: a field in another
 // unit converts first (PaperUnits.hpp).
 QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, const QString& value);
 
@@ -607,7 +608,8 @@ HatchChoiceText hatchChoiceOf(const QJsonObject& found, const QString& of);
 // Weld symbols (mitcad#2350). The Weld Symbol tool's options and a
 // selected weld symbol's panel name its fields alike: "arrow_symbol" and
 // "other_symbol" (a basic symbol as the model names it, "fillet", "v", …,
-// or "none"), the arrow side's "size", "measure" ("throat", "leg"),
+// or "none"), the arrow side's "size", "measure" ("throat", "leg"), "leg2"
+// (a fillet's second leg; its size then measures the first),
 // "penetration", "count", "length", "pitch", "contour" and "finish"
 // ("none" or the model's names) and "toes_blended", the other side's
 // "other_size", the symbol's "all_around", "field", "staggered" ("true",
@@ -725,19 +727,39 @@ bool selectionRowTakes(const QString& row, const QString& type, bool view);
 // opened (what Finish Sketch merges its steps down to and Cancel takes
 // back). Drawing Sketch (drawing.sketch, Geometry) clicks a view: a new
 // sketch with the view's lines, circles and arcs projected, opened. While
-// one is open, the sketch tools send `edit_drawing_sketch` with their
-// clicks (sheet mm): Sketch Line, Sketch Circle, Sketch Rectangle, Project,
-// Sketch Constraint (two clicks, Type), Sketch Dimension (two clicks on
-// one item or two, Value), Line Type (Width and Pattern), Hide, Hatch
-// Fill and Delete; Finish Sketch and Cancel Sketch close it. Without one
-// they make nothing and say to open a sketch.
+// one is open, the Sketch tab's tools draw, constrain and dimension it
+// (mitcad#5845), and the sketch tools here send `edit_drawing_sketch` with
+// their clicks (sheet mm) for what that tab has nothing for (mitcad#6816):
+// Line Type (Width and Pattern), Hide, Hatch Fill and Delete Sketch Item;
+// Finish Sketch and Cancel Sketch close it. Without one they make nothing
+// and say to open a sketch (their commands are disabled).
 struct SketchSession {
   QString drawing;
   int view = 0;
   int sketch = 0;
   QString name;
   int enterDepth = 0;
+  // The drawing's name, which a command may give instead of its id, and the
+  // undo depth after the sketch's last step (mitcad#6820).
+  QString drawingName;
+  int topDepth = 0;
+  // A command (not Undo or Redo) took the undo depth from `before` to
+  // `after` while the sketch is open; a Redo did. Undone past the depth the
+  // sketch was opened at, or an older edit redone in it: `enterDepth` moves
+  // along, so that it stays the depth below the sketch's own steps.
+  void stepMade(int before, int after);
+  void stepRedone(int before, int after);
+  // Whether a model command edits this sketch: `edit_drawing_sketch` of it,
+  // or a `sketch.*` command that names it in `drawing_sketch`.
+  bool owns(const QJsonObject& command) const;
+  // Whether a model command finishes the sketch first (mitcad#6820): one
+  // that is not its own and leaves an undo step of its own. Never without
+  // an open sketch.
+  bool endedBy(const QJsonObject& command) const;
 };
+// The open sketch the tools' commands are made for: each window has its own
+// open sketch (mitcad#6820, DrawingWorkspace::toolCommand), which its
+// workspace gives here right before it asks a tool for its command.
 const SketchSession& activeSketch();
 void setActiveSketch(const SketchSession& session);
 // Whether a tool is one of the sketch tools that need an open sketch.

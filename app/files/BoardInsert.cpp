@@ -19,6 +19,7 @@
 #include <QVBoxLayout>
 
 #include "framework/Dialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -222,7 +223,8 @@ QJsonObject boardCommand(const QString& file, const BoardChoice& choice, const Q
 
 QString boardInsertedLine(const QString& file, const QJsonObject& result) {
   return QStringLiteral("Inserted board %1 as %2: %3 component(s), %4 hole(s), %5 box(es)")
-      .arg(QFileInfo(file).fileName(), result.value(QStringLiteral("name")).toString())
+      .arg(logname::file(QFileInfo(file).fileName()),
+           logname::component(result.value(QStringLiteral("name")).toString()))
       .arg(result.value(QStringLiteral("components")).toArray().size())
       .arg(result.value(QStringLiteral("holes")).toInt())
       .arg(result.value(QStringLiteral("boxes")).toInt());
@@ -314,7 +316,7 @@ void logBoardInserted(const QString& file, const QJsonObject& result) {
   for (const QJsonValue& key : result.value(QStringLiteral("layers_left_out")).toArray()) {
     qWarning().noquote() << QStringLiteral("Board %1: the layer %2 could not be built and is left out (the line above "
                                            "says why)")
-                                .arg(QFileInfo(file).fileName(), key.toString());
+                                .arg(logname::file(QFileInfo(file).fileName()), key.toString());
   }
 }
 

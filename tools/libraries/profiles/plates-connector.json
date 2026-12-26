@@ -1377,6 +1377,7 @@
     "category": "connectors",
     "source": "laser-cut-plates-semi-finished-products-tube-systems-cable-conduit/Bracket-74x40-steel-black-galvanized/Motedis-Bracket-74x40/Motedis_Bracket-74x40.stp",
     "make": "solid",
+    "threads": [{"designation": "M8"}],
     "supplier": "Motedis",
     "part_number": "Bracket 74x40",
     "supplier_url": "https://www.motedis.com/en/Bracket-74x40-steel-black-galvanized",

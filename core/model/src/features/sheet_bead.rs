@@ -10,7 +10,9 @@
 //! form on a layer of its own (`sheet/bead.rs`, `sheet/folded/bead.rs`).
 
 use super::mapping::map_params;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -124,6 +126,14 @@ impl FeatureInfo for SheetBeadDef {
             return Err("a bead's run-out must be longer than zero".into());
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

@@ -425,6 +425,14 @@ CommandDef MainWindow::propellerPointCommand() {
 // ---------------------------------------------------------------------------
 // A strength study's loads from a turning propeller
 
+namespace {
+
+// The stems of the names OK gives.
+const QString kRotationStem = QStringLiteral("Rotation");
+const QString kPropellerStem = QStringLiteral("Propeller");
+
+} // namespace
+
 CommandDef MainWindow::rotationLoadCommand() {
   CommandDef def;
   def.id = QStringLiteral("simulate.rotation");
@@ -435,7 +443,7 @@ CommandDef MainWindow::rotationLoadCommand() {
                   QStringLiteral("rpm"), QStringLiteral("spin")};
   def.editedKind = QStringLiteral("simulation load");
   def.inputs = {
-      textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: its type and a number")),
+      simulationNameInput(kRotationStem),
       selectionInput(QStringLiteral("axis"), tr("Axis"), SelectKind::Face | SelectKind::Axis | SelectKind::Edge, 0, 1)
           .withActiveWhenShown()
           .withTooltip(tr("What the bodies turn about and the load follows: a cylindrical face, an axis or a circular edge")),
@@ -451,23 +459,32 @@ CommandDef MainWindow::rotationLoadCommand() {
     state.setText(QStringLiteral("name"), str(item, "name"));
     state.setText(QStringLiteral("speed"), plainNumber(item.value(QStringLiteral("speed")).toDouble()));
   };
-  def.build = [](const CommandState& state, const CommandContext&) -> Built {
+  // The rotation of the panel's inputs, without its name; empty while the
+  // pick gives no axis.
+  const auto itemOf = [this](const CommandState& state) {
+    QJsonObject load{{QStringLiteral("type"), QStringLiteral("rotation")},
+                     {QStringLiteral("speed"), state.value(QStringLiteral("speed"))}};
+    return putSimulationAxis(state, load) ? load : QJsonObject();
+  };
+  def.build = [this, itemOf](const CommandState& state, const CommandContext&) -> Built {
     if (state.items(QStringLiteral("axis")).isEmpty() && state.object(QStringLiteral("kept_axis")).isEmpty()) {
       return Built::asking(tr("Pick the axis the bodies turn about."), QStringLiteral("axis"));
     }
     if (!(state.value(QStringLiteral("speed")) > 0.0)) {
       return Built::failure(tr("Set how fast the bodies turn."), QStringLiteral("speed"));
     }
-    return Built::of(QJsonObject());
+    // Drawn before OK (mitcad#6728).
+    const QJsonObject load = itemOf(state);
+    return Built::of(load.isEmpty() ? QJsonObject() : simulationItemDraft(state, false, kRotationStem, load));
   };
-  def.accept = [this](const CommandState& state, const CommandContext&) {
-    QJsonObject load{{QStringLiteral("type"), QStringLiteral("rotation")},
-                     {QStringLiteral("speed"), state.value(QStringLiteral("speed"))}};
-    if (!putSimulationAxis(state, load)) {
+  def.acceptPreview = [this](const QJsonObject& draft) { return previewSimulationItem(draft); };
+  def.accept = [this, itemOf](const CommandState& state, const CommandContext&) {
+    const QJsonObject load = itemOf(state);
+    if (load.isEmpty()) {
       showHint(tr("Pick a cylindrical face, an axis or a circular edge for the axis."));
       return false;
     }
-    return putTurningLoad(state, QStringLiteral("Rotation"), load);
+    return acceptSimulationItem(state, simulationItemDraft(state, false, kRotationStem, load));
   };
   return def;
 }
@@ -491,7 +508,7 @@ CommandDef MainWindow::propellerLoadCommand() {
     return names;
   };
   def.inputs = {
-      textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: its type and a number")),
+      simulationNameInput(kPropellerStem),
       choiceInput(QStringLiteral("propeller_study"), tr("Propeller Study"), {}, QString())
           .withChoices([studies](const CommandState&) {
             Choices choices;
@@ -512,39 +529,23 @@ CommandDef MainWindow::propellerLoadCommand() {
     state.setText(QStringLiteral("name"), str(item, "name"));
     state.setChoice(QStringLiteral("propeller_study"), str(item, "propeller_study"));
   };
-  def.build = [](const CommandState& state, const CommandContext&) -> Built {
+  const auto itemOf = [](const CommandState& state) {
+    return QJsonObject{{QStringLiteral("type"), kPropeller},
+                       {QStringLiteral("study"), state.choice(QStringLiteral("propeller_study"))}};
+  };
+  def.build = [this, itemOf](const CommandState& state, const CommandContext&) -> Built {
     if (state.choice(QStringLiteral("propeller_study")).isEmpty()) {
       return Built::failure(tr("Make a propeller study of the same bodies first, on the Propeller tab."),
                             QStringLiteral("propeller_study"));
     }
-    return Built::of(QJsonObject());
+    // Drawn before OK (mitcad#6728).
+    return Built::of(simulationItemDraft(state, false, kPropellerStem, itemOf(state)));
   };
-  def.accept = [this](const CommandState& state, const CommandContext&) {
-    return putTurningLoad(state, QStringLiteral("Propeller"),
-                          {{QStringLiteral("type"), kPropeller},
-                           {QStringLiteral("study"), state.choice(QStringLiteral("propeller_study"))}});
+  def.acceptPreview = [this](const QJsonObject& draft) { return previewSimulationItem(draft); };
+  def.accept = [this, itemOf](const CommandState& state, const CommandContext&) {
+    return acceptSimulationItem(state, simulationItemDraft(state, false, kPropellerStem, itemOf(state)));
   };
   return def;
-}
-
-bool MainWindow::putTurningLoad(const CommandState& state, const QString& stem, QJsonObject item) {
-  const QJsonObject edited = state.object(QStringLiteral("edited"));
-  const QString study = edited.isEmpty() ? simulationStudy() : str(edited, "study");
-  QString name = state.text(QStringLiteral("name")).trimmed();
-  if (name.isEmpty()) {
-    name = edited.isEmpty() ? simulationItemName(study, stem) : str(edited, "name");
-  }
-  item.insert(QStringLiteral("name"), name);
-  if (!putSimulationItem(study, QStringLiteral("loads"), edited.isEmpty() ? name : str(edited, "name"), item,
-                         edited.isEmpty() ? state.choice(QStringLiteral("load_case")) : QString())) {
-    qInfo().noquote() << QStringLiteral("Simulation load refused: %1").arg(m_lastError);
-    return false;
-  }
-  setSimulationStudy(study);
-  qInfo().noquote() << QStringLiteral("Simulation load %1 in %2: %3 %4")
-                           .arg(edited.isEmpty() ? QStringLiteral("added") : QStringLiteral("edited"), study, name,
-                                str(item, "type"));
-  return true;
 }
 
 } // namespace mitcad

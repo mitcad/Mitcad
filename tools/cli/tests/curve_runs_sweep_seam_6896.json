@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Sweep round the loop at +X of the crossing of curve_runs_sweep_6896.json (mitcad#6896), with the geometry kernel: the loop runs across the big tube's seam (y = 0, x = 20), so it comes in two pieces, and the profile lies where they meet."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.circle", "sketch": "F3", "mode": "center", "center": [0, 0], "radius": 8},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]}, "second": {"geometry": [{"body": "F4.b0"}]}, "keep": [15, 2, 6]}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+
+  {"comment": "Sketch3 (F6) on XZ (y = -Z): a circle of 1 mm about the loop at (20, 0, 8). Sweep1 (F7) of it: V = pi 0.5^2 L with L = 50.808491439188806, within 0.01 mm³ (the tolerance is relative), its box that of the pipe in curve_runs_pipe_seam_6788.json, without caps."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.circle", "sketch": "F6", "mode": "center", "center": [20, -8], "radius": 0.5},
+  {"cmd": "add_feature", "def": {"type": "sweep", "profiles": [{"sketch": "F6", "region": "r{c1}"}], "path": {"feature": "F5"}, "operation": "new_body"}},
+  {"expect": {"feature": "Sweep1", "status": "ok", "explain": [{"query": "feature", "uid": "F7"}, {"query": "feature_curves"}]}},
+  {"expect": {"body": "F7.b0", "volume": 39.90489586133386, "tolerance": 2.5e-4, "has_face": "F7:side(c1)", "no_face": "F7:start(r{c1})"}},
+  {"expect": {"body": "F7.b0", "min": [17.83030277982336, -8.5, -8.5], "max": [20.5, 8.5, 8.5], "tolerance": 2e-3, "no_face": "F7:end(r{c1})"}}
+]

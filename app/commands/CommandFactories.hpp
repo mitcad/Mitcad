@@ -223,6 +223,9 @@ CommandDef splitForBedCommand(const CommandContext& context);
 // Machine Elements, a spline cut into a shaft or a bore by its standard,
 // or a bore's spline mating a shaft's.
 CommandDef shaftSplineCommand(const CommandContext& context);
+// ShaftGrooveCommands.cpp (mitcad#6397): Shaft Groove after it, a retaining
+// ring's groove or a keyway cut to the size of the shaft or the bore.
+CommandDef shaftGrooveCommand(const CommandContext& context);
 // MidsurfaceCommands.cpp (mitcad#2643): Midsurface in the Surface tab's
 // Create group, the mid-surface of a thin-walled solid as a surface body.
 CommandDef midsurfaceCommand(const CommandContext& context);
@@ -232,6 +235,16 @@ CommandDef weldCommand(const CommandContext& context);
 // KerfCutsCommands.cpp (mitcad/Mitcad#964): Kerf Cuts in the Solid tab's
 // Modify group, kerfs cut into a board so that it bends to a radius.
 CommandDef kerfCutsCommand(const CommandContext& context);
+// BendBoardCommands.cpp: Bend Board in the Solid tab's Modify group, right
+// after Kerf Cuts, bends a board the Kerf Cuts cut around each kerf.
+CommandDef bendBoardCommand(const CommandContext& context);
+// BoardSwitchCommands.cpp: Flatten Board and Bend Again in the Solid tab's
+// Modify group, right after Bend Board, actions that switch the bent board
+// `selection` is on (or the only one there is) to its other shape.
+CommandDef flattenBoardCommand(const CommandContext& context, DocumentHost& host,
+                               std::function<Selection()> selection);
+CommandDef bendAgainCommand(const CommandContext& context, DocumentHost& host,
+                            std::function<Selection()> selection);
 
 // CaseworkCommand.cpp (mitcad#2604): Casework in the Build tab's Profile
 // group, a cabinet, a box or a drawer of wooden panels joined by Wood
@@ -311,5 +324,9 @@ CommandDef flattenCommand(const CommandContext& context);
 // feature, opened from its Browser row and the timeline; made by Use in
 // Print Settings of a print strength study.
 CommandDef infillZonesCommand();
+
+// WingCommand.cpp (mitcad#6185): Wing in the Solid tab's Create group after
+// Pipe, a solid wing panel from a root and a tip airfoil.
+CommandDef wingCommand(const CommandContext& context);
 
 } // namespace mitcad::cmd

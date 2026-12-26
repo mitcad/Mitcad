@@ -58,73 +58,29 @@
     "name": "Aluminium plate 4 mm",
     "category": "panels",
     "make": "model",
-    "dimensions": {
-      "shape": "plate",
-      "width": "W",
-      "thickness": "4 mm",
-      "length": "L",
-      "parameters": {"W":"80 mm","L":"500 mm"}
-    },
+    "dimensions": {"shape":"plate","width":"W","thickness":"4 mm","length":"L","parameters":{"W":"80 mm","L":"500 mm"}},
+    "preview": {"from":[-0.55,1,0.6],"up":[0,0,1]},
     "supplier": "Motedis",
     "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 80",
     "supplier_url": "https://www.motedis.com/en/Aluminium-plate-4x80-mm",
+    "checked": "2026-10-16",
     "designation": "Aluminium plate 4x{W} L={L}",
+    "standard": "EN 485-4",
+    "data_source": "the thickness, a size of EN 485-4 (cold-rolled sheet and plate); the widths are those it is sold in",
     "rows": [
-      {
-        "name": "80",
-        "select": {"Width":"80"},
-        "values": {"W":"80 mm"},
-        "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 80"
-      },
-      {
-        "name": "90",
-        "select": {"Width":"90"},
-        "values": {"W":"90 mm"},
-        "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 90"
-      },
-      {
-        "name": "100",
-        "select": {"Width":"100"},
-        "values": {"W":"100 mm"},
-        "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 100"
-      },
-      {
-        "name": "120",
-        "select": {"Width":"120"},
-        "values": {"W":"120 mm"},
-        "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 120"
-      },
-      {
-        "name": "160",
-        "select": {"Width":"160"},
-        "values": {"W":"160 mm"},
-        "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 160"
-      },
-      {
-        "name": "200",
-        "select": {"Width":"200"},
-        "values": {"W":"200 mm"},
-        "part_number": "Alu DIN/EN-Platte (5083) 4mm - Breite 200"
-      }
+      {"name":"80","select":{"Width":"80"},"values":{"W":"80 mm"},"part_number":"Alu DIN/EN-Platte (5083) 4mm - Breite 80"},
+      {"name":"90","select":{"Width":"90"},"values":{"W":"90 mm"},"part_number":"Alu DIN/EN-Platte (5083) 4mm - Breite 90"},
+      {"name":"100","select":{"Width":"100"},"values":{"W":"100 mm"},"part_number":"Alu DIN/EN-Platte (5083) 4mm - Breite 100"},
+      {"name":"120","select":{"Width":"120"},"values":{"W":"120 mm"},"part_number":"Alu DIN/EN-Platte (5083) 4mm - Breite 120"},
+      {"name":"160","select":{"Width":"160"},"values":{"W":"160 mm"},"part_number":"Alu DIN/EN-Platte (5083) 4mm - Breite 160"},
+      {"name":"200","select":{"Width":"200"},"values":{"W":"200 mm"},"part_number":"Alu DIN/EN-Platte (5083) 4mm - Breite 200"}
     ],
     "build": {
-      "role": "panel", "material": {"density": 2700},
-      "systems": [
-        {"type":"I","slot":5},
-        {"type":"B","slot":6},
-        {"type":"I","slot":6},
-        {"type":"B","slot":8},
-        {"type":"I","slot":8},
-        {"type":"B","slot":10}
-      ],
+      "role": "panel",
+      "material": {"density":2700},
+      "systems": [{"type":"I","slot":5},{"type":"B","slot":6},{"type":"I","slot":6},{"type":"B","slot":8},{"type":"I","slot":8},{"type":"B","slot":10}],
       "length": {"parameter":"L","min":"50 mm","max":"1490 mm","stock":["1490 mm","740 mm","490 mm"]},
-      "panel": {
-        "mount": "slot",
-        "thickness": "4 mm",
-        "height": "L",
-        "clearance": "0.5 mm",
-        "clamp": {"library":"mitcad-parts","component":"clamp25-i8"}
-      },
+      "panel": {"mount":"slot","thickness":"4 mm","height":"L","clearance":"0.5 mm","clamp":{"library":"mitcad-parts","component":"clamp25-i8"}},
       "frames": [{"name":"end_a","kind":"end"},{"name":"face","kind":"face"}]
     },
     "frames": [

@@ -285,6 +285,32 @@ void groundFirstTests() {
   CHECK(!QSettings().value(QStringLiteral("documents/groundFirstComponent")).toBool());
 }
 
+// Default material (mitcad#6570): Steel by default and with the defaults
+// (Restore Defaults), a built-in material or one of My library read back as
+// saved, another place's (an edited settings file) read as Steel.
+void defaultMaterialTests() {
+  const QString key = QStringLiteral("documents/newDesignMaterial");
+  const QString steel = GeneralSettings::steelMaterial();
+  QSettings().remove(key);
+  CHECK(GeneralSettings::load().newDesignMaterial == steel);
+  for (const QString& material : {QStringLiteral("user/shop_pla"), QStringLiteral("user/acme/petg"),
+                                  QStringLiteral("mitcad/pla")}) {
+    GeneralSettings general = GeneralSettings::load();
+    general.newDesignMaterial = material;
+    general.save();
+    CHECK(QSettings().value(key).toString() == material);
+    CHECK(GeneralSettings::load().newDesignMaterial == material);
+  }
+  for (const QString& other : {QStringLiteral("project/shop_pla"), QStringLiteral("design/custom1"),
+                               QStringLiteral("user/"), QStringLiteral("pla"), QString()}) {
+    QSettings().setValue(key, other);
+    CHECK(GeneralSettings::load().newDesignMaterial == steel);
+  }
+  QSettings().setValue(key, QStringLiteral("mitcad/pla"));
+  GeneralSettings{}.save();
+  CHECK(GeneralSettings::load().newDesignMaterial == steel);
+}
+
 void settingTests() {
   const QSettings::Format format = QSettings::defaultFormat();
   const QString organization = QCoreApplication::organizationName();
@@ -336,6 +362,7 @@ void settingTests() {
 
   ownPresetTests();
   groundFirstTests();
+  defaultMaterialTests();
 
   if (environment.isNull()) {
     qunsetenv("MITCAD_DESIGN_PRESET");

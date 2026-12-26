@@ -52,7 +52,7 @@ constexpr double kAlmostFull = kTwoPi - 1.0e-3;
 // Throws when the face crosses the axis (points on both sides of it in the
 // face's plane: a face a turn of less than half or up to an object was not
 // parted at the axis, saying how far it reaches past it, mitcad#5888), lies
-// on it, or the axis passes through the face.
+// on it, or the axis passes through the face or is square to it.
 void check_axis(const TopoDS_Face& face, const gp_Pln& plane, const gp_Ax1& axis, const std::string& name) {
   const gp_Dir normal = plane.Axis().Direction();
   const gp_Dir direction = axis.Direction();
@@ -80,6 +80,12 @@ void check_axis(const TopoDS_Face& face, const gp_Pln& plane, const gp_Ax1& axis
   if (classifier.State() == TopAbs_IN) {
     throw std::invalid_argument(face_error(name, "the revolve axis passes through the face",
                                            "the revolve axis passes through face " + name));
+  }
+  // Square to the face, beside it or at its rim: nothing swept
+  // (mitcad#6472), as for a sketch profile (revolve.cpp).
+  if (detail::square_to_plane(normal, axis)) {
+    throw std::invalid_argument(face_error(name, "the revolve axis is square to the face",
+                                           "the revolve axis is square to face " + name));
   }
 }
 

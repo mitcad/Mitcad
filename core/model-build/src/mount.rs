@@ -620,7 +620,7 @@ fn mount_copy<K: Kernel>(
     let active = doc.build_host();
     doc.state().editable(active)?;
     doc.as_one_step(|doc| {
-        let (copy, copy_occurrence) = doc.paste_new(occurrence, None)?;
+        let (copy, copy_occurrence) = doc.paste_new_within(occurrence, None)?;
         let mut fields = input.clone();
         fields.component = copy.to_string();
         fields.copy = false;
@@ -1006,7 +1006,7 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
                 .ok_or_else(|| refuse("the mounted component has no occurrence to copy"))?;
             let mut copies = vec![first.component];
             for k in 1..repeat.count {
-                let (copy, copy_occurrence) = doc.paste_new(occurrence, None)?;
+                let (copy, copy_occurrence) = doc.paste_new_within(occurrence, None)?;
                 let mut fields = input.clone();
                 fields.component = copy.to_string();
                 fields.repeat = None;
@@ -1238,7 +1238,7 @@ fn mount_set_edit<K: Kernel>(
                     let occurrence = first
                         .occurrence
                         .ok_or_else(|| refuse("the mounted component has no occurrence to copy"))?;
-                    let (copy, copy_occurrence) = doc.paste_new(occurrence, None)?;
+                    let (copy, copy_occurrence) = doc.paste_new_within(occurrence, None)?;
                     let mut fields = fields;
                     fields["component"] = json!(copy.to_string());
                     let input: BuildMountInput = serde_json::from_value(fields)
@@ -1532,7 +1532,7 @@ fn mount_pattern<K: Kernel>(
             ..Mounted::default()
         };
         for (k, (l, quarter, offset, at)) in landed.into_iter().enumerate() {
-            let (copy, copy_occurrence) = doc.paste_new(occurrence, None)?;
+            let (copy, copy_occurrence) = doc.paste_new_within(occurrence, None)?;
             let mut fields = input.clone();
             fields.component = copy.to_string();
             fields.repeat = None;
@@ -2152,6 +2152,7 @@ fn plan_mount<K: Kernel>(
         position: BTreeMap::from([(Motion::Tx, slide)]),
         start: BTreeMap::new(),
         offset_from: Default::default(),
+        gap: None,
     };
     // The occurrence it places.
     let occurrence = match occurrence {

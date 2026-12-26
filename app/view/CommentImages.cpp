@@ -40,6 +40,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "CommentMarkup.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -1000,7 +1001,8 @@ std::optional<CommentImageFile> chooseCommentImage(QWidget* parent) {
     sheetWarning(&over, title, why);
     return std::nullopt;
   }
-  qDebug().noquote() << QStringLiteral("Comment image chosen: %1, %2 x %3").arg(name).arg(image.width).arg(image.height);
+  qDebug().noquote() << QStringLiteral("Comment image chosen: %1, %2 x %3").arg(logname::file(name)).arg(image.width)
+                            .arg(image.height);
   return image;
 }
 

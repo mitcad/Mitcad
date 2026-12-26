@@ -29,20 +29,20 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(condition) check((condition), #condition, __LINE__)
 
 using mitcad::NearBody;
-using mitcad::PlacedBody;
+using mitcad::BodyPlace;
 using mitcad::SurroundingReveals;
 
 // The anchors: one component's body placed twice (O1, O2) and a body of
 // the root.
-const PlacedBody kFirst{QStringLiteral("F1.b0"), QStringLiteral("O1")};
-const PlacedBody kSecond{QStringLiteral("F1.b0"), QStringLiteral("O2")};
-const PlacedBody kRoot{QStringLiteral("F9.b0"), QString()};
+const BodyPlace kFirst{QStringLiteral("F1.b0"), QStringLiteral("O1")};
+const BodyPlace kSecond{QStringLiteral("F1.b0"), QStringLiteral("O2")};
+const BodyPlace kRoot{QStringLiteral("F9.b0"), QString()};
 // Hidden bodies near them: the same body in two occurrences, and two
 // siblings under one hidden parent (O5).
-const PlacedBody kBolt1{QStringLiteral("F3.b0"), QStringLiteral("O3")};
-const PlacedBody kBolt2{QStringLiteral("F3.b0"), QStringLiteral("O4")};
-const PlacedBody kNut{QStringLiteral("F4.b0"), QStringLiteral("O5")};
-const PlacedBody kSibling{QStringLiteral("F5.b0"), QStringLiteral("O5")};
+const BodyPlace kBolt1{QStringLiteral("F3.b0"), QStringLiteral("O3")};
+const BodyPlace kBolt2{QStringLiteral("F3.b0"), QStringLiteral("O4")};
+const BodyPlace kNut{QStringLiteral("F4.b0"), QStringLiteral("O5")};
+const BodyPlace kSibling{QStringLiteral("F5.b0"), QStringLiteral("O5")};
 
 void readsTheAnswer() {
   const QJsonObject answer{
@@ -61,9 +61,9 @@ void readsTheAnswer() {
   const QVector<NearBody> listed = mitcad::nearBodiesOf(answer);
   CHECK(listed.size() == 2);
   if (listed.size() == 2) {
-    CHECK(listed[0].placed == (PlacedBody{QStringLiteral("F2.b0"), QString()}));
+    CHECK(listed[0].placed == (BodyPlace{QStringLiteral("F2.b0"), QString()}));
     CHECK(listed[0].visible);
-    CHECK(listed[1].placed == (PlacedBody{QStringLiteral("F3.b0"), QStringLiteral("O1/O4")}));
+    CHECK(listed[1].placed == (BodyPlace{QStringLiteral("F3.b0"), QStringLiteral("O1/O4")}));
     CHECK(!listed[1].visible);
     CHECK(listed[1].distance > 0.79 && listed[1].distance < 0.81);
   }
@@ -83,8 +83,8 @@ void toggledOnAndOff() {
   CHECK(!reveals.isShown(kBolt2.body, kBolt2.occurrence));
   CHECK(!reveals.isShown(kSibling.body, kSibling.occurrence));
   // Off again: exactly those it showed are hidden again.
-  const QVector<PlacedBody> hiddenAgain = reveals.turnOff(kFirst);
-  CHECK(hiddenAgain == (QVector<PlacedBody>{kBolt1, kNut}));
+  const QVector<BodyPlace> hiddenAgain = reveals.turnOff(kFirst);
+  CHECK(hiddenAgain == (QVector<BodyPlace>{kBolt1, kNut}));
   CHECK(!reveals.isActive(kFirst));
   CHECK(!reveals.isShown(kBolt1.body, kBolt1.occurrence));
   CHECK(!reveals.isShown(kNut.body, kNut.occurrence));
@@ -99,7 +99,7 @@ void anotherBodyKeepsTheFirst() {
   CHECK(reveals.turnOn(kSecond, {kBolt2}));
   CHECK(reveals.count() == 2);
   CHECK(reveals.isActive(kFirst) && reveals.isActive(kSecond));
-  CHECK(reveals.turnOff(kSecond) == (QVector<PlacedBody>{kBolt2}));
+  CHECK(reveals.turnOff(kSecond) == (QVector<BodyPlace>{kBolt2}));
   // The first body's surroundings stay as they were.
   CHECK(reveals.isActive(kFirst));
   CHECK(reveals.isShown(kBolt1.body, kBolt1.occurrence));
@@ -113,7 +113,7 @@ void twoTogglesShowOneBody() {
   // The first off: the nut stays, the second toggle shows it too.
   CHECK(reveals.turnOff(kFirst).isEmpty());
   CHECK(reveals.isShown(kNut.body, kNut.occurrence));
-  CHECK(reveals.turnOff(kRoot) == (QVector<PlacedBody>{kNut, kSibling}));
+  CHECK(reveals.turnOff(kRoot) == (QVector<BodyPlace>{kNut, kSibling}));
   CHECK(!reveals.isShown(kNut.body, kNut.occurrence));
 }
 
@@ -125,11 +125,11 @@ void nothingToShow() {
   // The anchor itself and a body given twice count once or not at all.
   CHECK(!reveals.turnOn(kFirst, {kFirst}));
   CHECK(reveals.turnOn(kFirst, {kNut, kNut, kFirst}));
-  CHECK(reveals.shownBy(kFirst) == (QVector<PlacedBody>{kNut}));
+  CHECK(reveals.shownBy(kFirst) == (QVector<BodyPlace>{kNut}));
   // On again with what is near it now.
   CHECK(reveals.turnOn(kFirst, {kBolt1}));
   CHECK(reveals.count() == 1);
-  CHECK(reveals.shownBy(kFirst) == (QVector<PlacedBody>{kBolt1}));
+  CHECK(reveals.shownBy(kFirst) == (QVector<BodyPlace>{kBolt1}));
   CHECK(!reveals.isShown(kNut.body, kNut.occurrence));
   reveals.clear();
   CHECK(reveals.isEmpty());

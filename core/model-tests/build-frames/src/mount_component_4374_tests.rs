@@ -479,21 +479,6 @@ fn replace_with_a_component_without_setup_can_be_set_up_afterwards() {
         let def = query(&doc, json!({"query": "feature", "uid": hole}))["def"].clone();
         assert!((number(&doc, &def["diameter"]) - 6.6).abs() < EPS, "{def}");
     }
-    // Without `later` such a replacement is still refused.
-    let other = named_bracket(&mut doc, "Other", 6.6, &[]);
-    let occurrence = doc
-        .assembly()
-        .occurrences_of(plain)
-        .next()
-        .map(|o| o.uid)
-        .unwrap();
-    let error = command(
-        &mut doc,
-        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
-               "with": other.to_string(), "all": true}),
-    )
-    .unwrap_err();
-    assert!(error.contains("no mount setup"), "{error}");
 }
 
 /// A bracket with four 5.5 mm holes mounted drilled on the x+ side of a

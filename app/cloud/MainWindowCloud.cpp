@@ -37,6 +37,7 @@
 #include "CloudController.hpp"
 #include "MoveProject.hpp"
 #include "SettingsSync.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -84,6 +85,8 @@ void MainWindow::createCloud() {
   host.readOnlyChanged = [this] { readOnlyChanged(); };
   host.saveAsCopy = [this] { saveAs(); };
   host.project = [this] { return m_project; };
+  host.designOpen = [this](const QString& path) { return windowOfDesign(path) != nullptr; };
+  host.finishInPlace = [this] { finishEditInPlace(); };
   m_cloud = new CloudController(*this, *m_indicator, std::move(host), this);
   // Feedback and error reports through MitCad Cloud (mitcad#1961).
   if (m_reports != nullptr) {
@@ -296,7 +299,7 @@ void MainWindow::moveProjectToMitCadCloud(const QString& root) {
       return;
     }
   }
-  qInfo().noquote() << QStringLiteral("Cloud: move project %1").arg(QFileInfo(root).fileName());
+  qInfo().noquote() << QStringLiteral("Cloud: move project %1").arg(logname::project(QFileInfo(root).fileName()));
   if (showStartMoveCard(root) == StartRequest::Unavailable) {
     showHint(tr("Move Project to MitCad Cloud needs the Start page, which this window does not have."));
   }
@@ -354,7 +357,8 @@ void MainWindow::publishDesignToCloud(const QString& design) {
     saveDesignPreview(path, designPreviewImage());
   }
   qInfo().noquote() << QStringLiteral("Cloud: publish design %1%2")
-                           .arg(QFileInfo(path).fileName(), untitled ? QStringLiteral(" (untitled)") : QString());
+                           .arg(logname::file(QFileInfo(path).fileName()),
+                                untitled ? QStringLiteral(" (untitled)") : QString());
   // The Start page's add card of My public projects in its publish form
   // (mitcad#2480): name, folder, license and tags as for a new project.
   const StartRequest request = showStartPublishCard(QDir::cleanPath(QFileInfo(path).absoluteFilePath()), untitled);
@@ -399,7 +403,7 @@ QString MainWindow::stageUntitledDesign() {
     return {};
   }
   qInfo().noquote() << QStringLiteral("Cloud publish design: the untitled design staged as %1")
-                           .arg(QFileInfo(path).fileName());
+                           .arg(logname::file(QFileInfo(path).fileName()));
   return path;
 }
 
@@ -424,7 +428,7 @@ QString MainWindow::savePublishedCopy(const QString& root, const QString& from) 
     return {};
   }
   qInfo().noquote() << QStringLiteral("Cloud publish design: the untitled design saved in its project as %1")
-                           .arg(QFileInfo(designs.first()).fileName());
+                           .arg(logname::file(QFileInfo(designs.first()).fileName()));
   return designs.first();
 }
 

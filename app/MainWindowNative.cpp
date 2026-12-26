@@ -526,6 +526,11 @@ void MainWindow::createNativeWindow() {
     }
     refreshNativeActions();
   };
+  // Its Move Button Left and Right (mitcad#6694): the shared setting, whose
+  // notifier refreshes every window's toolbar (below).
+  callbacks.quickAccessMoved = [](const QString& id, const QStringList& shown, int step) {
+    QuickAccessSettings::move(id, shown, step);
+  };
   callbacks.quickAccessReset = [this] {
     QuickAccessSettings::reset();
     qDebug().noquote() << QStringLiteral("Quick access reset to the default");
@@ -571,6 +576,8 @@ void MainWindow::createNativeWindow() {
                                    : QStringLiteral("Quick access toolbar hidden"));
     refreshNativeActions();
   });
+  connect(&QuickAccessNotifier::instance(), &QuickAccessNotifier::commandsChanged, this,
+          [this] { refreshNativeActions(); });
   connect(m_messages, &MessageCenter::changed, this, [this] {
     if (m_nativeWindow) m_nativeWindow->setMessages(&m_messages->log());
   });
@@ -675,8 +682,10 @@ void MainWindow::createNativeWindow() {
   connect(m_controller->timeline(), &TimelineWidget::searchChanged, this, [this] {
     auto* timeline = m_controller->timeline();
     QList<mac::NativeMacHistoryItem> results;
+    const auto items = m_snapshot.timelineItems(); // with the entries (mitcad#6671)
     for (const QString& uid : timeline->searchMatches()) {
-      if (const auto* feature = m_snapshot.feature(uid)) {
+      const auto feature = std::find_if(items.cbegin(), items.cend(), [&uid](const auto& item) { return item.uid == uid; });
+      if (feature != items.cend()) {
         mac::NativeMacHistoryItem item;
         item.id = uid;
         item.title = feature->name;
@@ -1036,7 +1045,8 @@ void MainWindow::refreshNativeActions() {
   mac::NativeMacQuickAccess quick;
   quick.chosen = QuickAccessSettings::load().chosen;
   quick.visible = QuickAccessSettings::loadVisible(); // mitcad#1189
-  quick.shown = quickAccessShown(quick.chosen, QuickAccessGroup::availableIds(*m_registry, quickMenus));
+  // In the saved order (mitcad#6694).
+  quick.shown = quickAccessItems(quick.chosen, QuickAccessGroup::availableIds(*m_registry, quickMenus), {});
   const auto reason = [this](const QString& id) {
     const CommandDef* def = m_registry->find(id);
     return def != nullptr ? unavailableReason(*def) : QString();
@@ -1151,14 +1161,18 @@ void MainWindow::refreshNativeWindow() {
     m_nativeWindow->setModelItems(rows);
     QList<mac::NativeMacHistoryItem> history;
     const QSet<QString> filtered = m_controller->timeline()->filteredFeatures();
-    for (const auto& feature : m_snapshot.features) {
+    // The features and the entries of made and copied components between
+    // them (mitcad#6671), as the shared timeline's items.
+    const auto items = m_snapshot.timelineItems();
+    for (const auto& feature : items) {
       mac::NativeMacHistoryItem item;
       item.id = feature.uid;
       item.title = feature.name;
       QStringList detail = {feature.name, feature.type};
       if (!feature.error.isEmpty()) detail.append(feature.error);
       if (feature.suppressed) detail.append(tr("Suppressed"));
-      else if (feature.index >= m_snapshot.marker || feature.status == QStringLiteral("rolled_back")) {
+      else if (feature.isEntry() ? feature.status == QStringLiteral("rolled_back")
+                                 : feature.index >= m_snapshot.marker || feature.status == QStringLiteral("rolled_back")) {
         detail.append(tr("Rolled back"));
       } else if (feature.status == QStringLiteral("pending")) {
         detail.append(tr("Pending"));
@@ -1188,13 +1202,17 @@ void MainWindow::refreshNativeWindow() {
         item->groupCollapsed = group.collapsed;
       }
     }
-    m_nativeWindow->setHistory(history, m_snapshot.marker);
+    m_nativeWindow->setHistory(history, m_snapshot.markerPlace());
     m_nativeSnapshotKey = m_snapshot.key;
     m_nativeCanRename = canRename;
     m_nativeCanToggleVisibility = canToggleVisibility;
   }
   m_nativeWindow->setSelection(m_controller->browser()->selectedPresentationKeys());
-  m_nativeWindow->setHistorySelection(m_controller->timeline()->selectedFeatures());
+  QStringList historySelected = m_controller->timeline()->selectedFeatures();
+  if (const QString entry = m_controller->timeline()->selectedEntry(); !entry.isEmpty()) {
+    historySelected = QStringList{entry}; // mitcad#6671
+  }
+  m_nativeWindow->setHistorySelection(historySelected);
   refreshNativeInspector();
   refreshNativeProjects();
 }

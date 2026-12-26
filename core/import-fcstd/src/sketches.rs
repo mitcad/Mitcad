@@ -604,11 +604,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     pub(super) fn undo_to(&mut self, depth: usize) {
-        while self.doc.undo_depth() > depth {
-            if self.doc.undo().is_none() {
-                break;
-            }
-        }
+        self.doc.take_back_to(depth);
     }
 
     /// Adds a sketch definition, without its driven dimensions' references

@@ -13,9 +13,7 @@ use crate::contact::{ContactHit, ContactPairs, sweep};
 use crate::datum::Vec3;
 use crate::features::{AsBuiltJointDef, FeatureDef, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
-use crate::joints::{
-    DofReport, DragTarget, Dragged, JointResult, Motion, dof_report, drag, path_component,
-};
+use crate::joints::{DragTarget, Dragged, JointResult, Motion, drag, path_component};
 use crate::kernel::Kernel;
 // The joint origins and constraint rows before they are added (mitcad#778).
 use crate::constraints::{
@@ -85,20 +83,9 @@ impl<K: Kernel> Document<K> {
     /// The joints, rigid groups and constraint rows in effect at the
     /// marker, as the joint solver takes them (the URDF export walks them,
     /// mitcad#2100).
-    pub(crate) fn joints_state(&self) -> &crate::joints::JointsState {
+    #[doc(hidden)]
+    pub fn joints_state(&self) -> &crate::joints::JointsState {
         &self.result.joints
-    }
-
-    /// The remaining degrees of freedom of a component's top-level
-    /// occurrences at the marker (the rank of the joint equations; see
-    /// [`DofReport`]).
-    pub fn joint_dof(&self, component: ComponentUid) -> DofReport {
-        dof_report(
-            &self.state.assembly,
-            &self.result.joints,
-            &self.result.placements,
-            component,
-        )
     }
 
     /// Adds an as-built joint to `component` (the active one when None):
@@ -130,7 +117,8 @@ impl<K: Kernel> Document<K> {
     /// coordinates, which the group then holds. A definition that gives
     /// them keeps them; an edit (`editing`, the group's uid) of the same
     /// members in the same order keeps those the group has.
-    pub(crate) fn with_group_placements<'d>(
+    #[doc(hidden)]
+    pub fn with_group_placements<'d>(
         &self,
         def: &'d FeatureDef<ValueInput>,
         editing: Option<FeatureUid>,
@@ -1137,7 +1125,10 @@ impl<K: Kernel> Document<K> {
 /// Whether two placements agree as a solve repeats them (1e-3 mm, 1e-6 in
 /// the rotation's entries): a drag the timeline does not keep is off by far
 /// more.
-fn same_placement(a: &crate::transform::Transform, b: &crate::transform::Transform) -> bool {
+pub(super) fn same_placement(
+    a: &crate::transform::Transform,
+    b: &crate::transform::Transform,
+) -> bool {
     let rotation = (0..3).all(|r| (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-6));
     let translation = (0..3).all(|i| (a.translation[i] - b.translation[i]).abs() <= 1e-3);
     rotation && translation
@@ -1556,14 +1547,38 @@ impl<K: Kernel> Document<K> {
         Ok(faces)
     }
 
+    /// Where a joint between two origins stands when they are an outside and
+    /// an inside threaded end (mitcad#6756), at `gap` or their default,
+    /// without a Z Offset, or a threaded end and an ordinary body whose
+    /// origin says that it stands there (mitcad#6920); None for any others.
+    pub fn thread_seat(
+        &self,
+        a: &JointOrigin,
+        b: &JointOrigin,
+        flip: bool,
+        gap: Option<f64>,
+    ) -> Option<crate::thread_seat::ThreadSeat> {
+        let ((a, local_a), (b, local_b)) = match (self.threaded_end(a), self.threaded_end(b)) {
+            (Some(a), Some(b)) => (a, b),
+            (Some(a), None) => {
+                let b = self.body_end_kept(b, &a.0.thread)?;
+                (a, b)
+            }
+            (None, Some(b)) => (self.body_end_kept(a, &b.0.thread)?, b),
+            (None, None) => return None,
+        };
+        crate::thread_seat::seat((&a, &local_a), (&b, &local_b), flip, gap, 0.0)
+    }
+
     /// Where a drag of a joint's offset along its axis `axis` (0 x, 1 y,
     /// 2 z) snaps (mitcad#5789): the plain offsets at which a planar face
     /// of the component of side `a` square to that axis lies flush with a
     /// parallel planar face of the component of side `b`, computed in
     /// closed form with the joint's free motions at 0 (not from where the
     /// bodies are shown), sorted, each value once. `from` is the offset's
-    /// reference now, whose shift the answer gives. Paths are from
-    /// `component`.
+    /// reference now, whose shift the answer gives; without one, along z,
+    /// the shift is that of the sides' threaded ends at the joint's `gap`
+    /// (mitcad#6756). Paths are from `component`.
     #[allow(clippy::too_many_arguments)]
     pub fn offset_snaps(
         &self,
@@ -1574,6 +1589,7 @@ impl<K: Kernel> Document<K> {
         flip: bool,
         axis: usize,
         from: Option<&crate::features::OffsetReference>,
+        gap: Option<f64>,
     ) -> Result<OffsetSnaps, String> {
         if axis > 2 {
             return Err("the offset's axis is x, y or z".to_owned());
@@ -1606,6 +1622,9 @@ impl<K: Kernel> Document<K> {
         })
         .collect();
         let shift = match from {
+            // Threaded ends (mitcad#6756) give the depth the offset goes
+            // on from.
+            None if axis == 2 => self.thread_seat(a, b, flip, gap).map_or(0.0, |s| s.shift),
             None => 0.0,
             Some(r) => {
                 let geo = |origin: &JointOrigin| -> Result<crate::joints::OffsetGeo, String> {

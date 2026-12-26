@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -98,6 +99,7 @@
 #include "mitcad/analysis/section.hpp"
 #include "drawing_outline.hpp"
 #include "drawing_section_path.hpp"
+#include "hlr_short_parts.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
 #include "proximity.hpp"
@@ -793,7 +795,17 @@ struct Chain {
   bool closed = false;
 };
 
-std::vector<Chain> chains_of(const std::vector<Segment>& segments) {
+// How near two ends of segments lie, in x and in y, to be one point also
+// where the grid of chains_of rounds them apart: copies of one point worked
+// out twice (a plate's two faces seen square) differ by rounding only.
+constexpr double kSamePoint = 2.5e-8;
+
+// Segments shorter than `shortest` only join their two ends into one point:
+// of a chord running along the one that hides it, a rounding error off it,
+// the polygonal algorithm leaves such a piece seen at its end (its parameters
+// along a chord are told apart to a hundred millionth), which taken for a
+// chord broke the runs there or turned them back (mitcad#6790).
+std::vector<Chain> chains_of(const std::vector<Segment>& segments, double shortest = 0.0) {
   using Key = std::pair<long long, long long>;
   const auto key_of = [](const Point2& p) { return Key{std::llround(p[0] * 1e7), std::llround(p[1] * 1e7)}; };
   std::map<Key, std::size_t> ids;
@@ -802,18 +814,74 @@ std::vector<Chain> chains_of(const std::vector<Segment>& segments) {
   std::vector<std::array<std::size_t, 2>> ends;
   std::set<std::pair<std::size_t, std::size_t>> seen;
   const auto node_of = [&](const Point2& p) {
-    const auto found = ids.find(key_of(p));
+    const Key key = key_of(p);
+    const auto found = ids.find(key);
     if (found != ids.end()) {
       return found->second;
     }
-    ids.emplace(key_of(p), nodes.size());
+    // A copy of the point just over the border of the cell (mitcad#6790):
+    // taken for another point, two copies of an arc made a loop of the
+    // pieces between the points they share, which was drawn as a whole
+    // circle.
+    const auto beside = [&](int axis, long long cell) {
+      const double off = p[static_cast<std::size_t>(axis)] - static_cast<double>(cell) * 1e-7;
+      return off > 0.5e-7 - kSamePoint ? 1 : (off < kSamePoint - 0.5e-7 ? -1 : 0);
+    };
+    const int dx = beside(0, key.first);
+    const int dy = beside(1, key.second);
+    for (const std::array<int, 2>& step : {std::array<int, 2>{dx, 0}, std::array<int, 2>{0, dy},
+                                          std::array<int, 2>{dx, dy}}) {
+      if (step[0] == 0 && step[1] == 0) {
+        continue;
+      }
+      const auto copy = ids.find(Key{key.first + step[0], key.second + step[1]});
+      if (copy != ids.end() && std::abs(nodes[copy->second][0] - p[0]) <= kSamePoint &&
+          std::abs(nodes[copy->second][1] - p[1]) <= kSamePoint) {
+        return copy->second;
+      }
+    }
+    ids.emplace(key, nodes.size());
     nodes.push_back(p);
     at.emplace_back();
     return nodes.size() - 1;
   };
+  const auto is_short = [&](const Segment& segment) {
+    return std::hypot(segment[1][0] - segment[0][0], segment[1][1] - segment[0][1]) < shortest;
+  };
+  // The point each node is joined into by short segments, itself without;
+  // the chords' ends are taken first, so that a joined point is one of them.
+  std::vector<std::size_t> joined;
+  const auto root = [&](std::size_t n) {
+    while (n < joined.size() && joined[n] != n) {
+      n = joined[n];
+    }
+    return n;
+  };
+  if (shortest > 0.0) {
+    for (const bool pieces : {false, true}) {
+      for (const Segment& segment : segments) {
+        if (is_short(segment) != pieces) {
+          continue;
+        }
+        const std::size_t a = node_of(segment[0]);
+        const std::size_t b = node_of(segment[1]);
+        while (joined.size() < nodes.size()) {
+          joined.push_back(joined.size());
+        }
+        if (pieces) {
+          const std::size_t one = root(a);
+          const std::size_t other = root(b);
+          joined[std::max(one, other)] = std::min(one, other);
+        }
+      }
+    }
+  }
   for (const Segment& segment : segments) {
-    const std::size_t a = node_of(segment[0]);
-    const std::size_t b = node_of(segment[1]);
+    if (is_short(segment)) {
+      continue;
+    }
+    const std::size_t a = root(node_of(segment[0]));
+    const std::size_t b = root(node_of(segment[1]));
     // Points and segments given twice once.
     if (a == b || !seen.insert({std::min(a, b), std::max(a, b)}).second) {
       continue;
@@ -1832,6 +1900,7 @@ private:
   Edge& prepare(int index);
   double nearest(const Edge& e, const Point2& p, double& distance) const;
   bool on_node(int index, const Point2& p) const;
+  bool covers(const Edge& e, const std::vector<Point2>& run, double reach) const;
   bool add_arc(const Edge& e, const std::vector<Point2>& points, bool closed, double reach, DrawnCurve drawn,
                std::vector<DrawnCurve>& out, std::vector<Moved>& ends) const;
   bool add_curve(const Edge& e, int index, const std::vector<Point2>& points, bool closed, double tolerance,
@@ -1862,6 +1931,55 @@ private:
   std::unordered_map<PointKey, std::vector<std::size_t>, PointKeyHash> cells_;
   std::vector<std::size_t> long_;
 };
+
+// Whether a run going from a to b turns straight back there, on to c: the
+// end of the shorter of the two segments lies on the other. Copies of an
+// edge that share a point do (mitcad#6790).
+bool turns_back(const Point2& a, const Point2& b, const Point2& c) {
+  const Point2 u = minus2(a, b);
+  const Point2 v = minus2(c, b);
+  return dot2(u, v) > 0.0 &&
+         std::abs(cross2(u, v)) <= kOnChord * std::max(std::hypot(u[0], u[1]), std::hypot(v[0], v[1]));
+}
+
+bool turns_back(const std::vector<Point2>& run) {
+  for (std::size_t k = 1; k + 1 < run.size(); ++k) {
+    if (turns_back(run[k - 1], run[k], run[k + 1])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The run in pieces between the points where it turns straight back; a
+// closed one from the first of them.
+std::vector<Chain> split_where_it_turns_back(const Chain& chain) {
+  std::vector<Point2> run = chain.points;
+  if (chain.closed) {
+    const std::size_t n = run.size() - 1; // the last point is the first
+    for (std::size_t k = 0; k < n; ++k) {
+      if (turns_back(run[(k + n - 1) % n], run[k], run[(k + 1) % n])) {
+        run.pop_back();
+        std::rotate(run.begin(), run.begin() + static_cast<std::ptrdiff_t>(k), run.end());
+        const Point2 first = run.front();
+        run.push_back(first);
+        break;
+      }
+    }
+  }
+  std::vector<Chain> pieces;
+  std::size_t start = 0;
+  for (std::size_t k = 1; k < run.size(); ++k) {
+    if (k + 1 == run.size() || turns_back(run[k - 1], run[k], run[k + 1])) {
+      Chain piece;
+      piece.points.assign(run.begin() + static_cast<std::ptrdiff_t>(start),
+                          run.begin() + static_cast<std::ptrdiff_t>(k) + 1);
+      pieces.push_back(std::move(piece));
+      start = k;
+    }
+  }
+  return pieces;
+}
 
 // Whether an edge has a curve other than a straight line.
 bool round_edge(const TopoDS_Edge& edge) {
@@ -2247,7 +2365,9 @@ double EdgeCurves::nearest(const Edge& e, const Point2& p, double& distance) con
 
 // A run of a circle in the view as an arc of it: from the angle of its first
 // point round to that of its last (each at the circle's point on the line
-// from the centre through it), the way the run turns; a closed run whole.
+// from the centre through it), the way the run turns; a closed run that goes
+// round the circle whole, one that turns back over itself (two copies of the
+// arc in the view, mitcad#6790), closed or open, as the arc it covers.
 // An open run of an edge only near a circle on the circle through its ends.
 bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool closed, double reach,
                          DrawnCurve drawn, std::vector<DrawnCurve>& out, std::vector<Moved>& ends) const {
@@ -2263,6 +2383,9 @@ bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool 
   // centre on the side of the edge's centre.
   const bool through_ends = !e.exact && !closed;
   if (through_ends) {
+    if (turns_back(points)) {
+      return false; // its ends do not span it (split_where_it_turns_back)
+    }
     const bool nearest = points.size() >= 3 && fit_circle_through(points, 0, points.size() - 1, c) &&
                          std::abs(c.radius - e.circle.radius) <= reach;
     if (!nearest) {
@@ -2289,32 +2412,38 @@ bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool 
   drawn.type = DrawnCurve::Type::Arc;
   drawn.center = c.center;
   drawn.radius = c.radius;
-  if (closed) {
+  // The angles the run passes, from its first point's, and the points where
+  // they are least and greatest: the run's ends when it goes one way.
+  double at = 0.0;
+  double low = 0.0;
+  double high = 0.0;
+  std::size_t lowest = 0;
+  for (std::size_t k = 0; k + 1 < points.size(); ++k) {
+    const Point2 a = minus2(points[k], c.center);
+    const Point2 b = minus2(points[k + 1], c.center);
+    at += std::atan2(cross2(a, b), dot2(a, b));
+    if (at < low) {
+      low = at;
+      lowest = k + 1;
+    }
+    high = std::max(high, at);
+  }
+  const double sweep = high - low;
+  if (!(sweep > 0.0)) {
+    return false;
+  }
+  if (closed && sweep >= kTurn - 1e-6) {
     drawn.start = 0.0;
     drawn.end = kTurn;
   } else {
-    double total = 0.0;
-    int turning = 0;
-    for (std::size_t k = 0; k + 1 < points.size(); ++k) {
-      const Point2 a = minus2(points[k], c.center);
-      const Point2 b = minus2(points[k + 1], c.center);
-      const double delta = std::atan2(cross2(a, b), dot2(a, b));
-      const int sign = delta > 0.0 ? 1 : (delta < 0.0 ? -1 : 0);
-      if (sign == 0) {
-        continue;
-      }
-      if (turning != 0 && sign != turning) {
-        return false;
-      }
-      turning = sign;
-      total += delta;
-    }
-    if (turning == 0 || std::abs(total) > kTurn + 1e-9) {
+    if (sweep > kTurn + 1e-9) {
       return false;
     }
-    const Point2 from = minus2(total > 0.0 ? points.front() : points.back(), c.center);
+    const Point2 from = minus2(points[lowest], c.center);
     drawn.start = normalized_angle(std::atan2(from[1], from[0]));
-    drawn.end = drawn.start + std::min(std::abs(total), kTurn);
+    drawn.end = drawn.start + std::min(sweep, kTurn);
+  }
+  if (!closed) {
     // Its ends on the circle (already there when it passes through them).
     for (const Point2* p : {&points.front(), &points.back()}) {
       const Point2 v = minus2(*p, c.center);
@@ -2328,11 +2457,32 @@ bool EdgeCurves::add_arc(const Edge& e, const std::vector<Point2>& points, bool 
   return true;
 }
 
+// Whether the run passes within `reach` of every point looked at along the
+// edge's projection: a closed run that goes out and back over a piece of the
+// edge (mitcad#6790) does not.
+bool EdgeCurves::covers(const Edge& e, const std::vector<Point2>& run, double reach) const {
+  for (const Point2& p : e.points) {
+    bool reached = false;
+    for (std::size_t k = 0; k + 1 < run.size() && !reached; ++k) {
+      const Point2 d = minus2(run[k + 1], run[k]);
+      const Point2 v = minus2(p, run[k]);
+      const double squared = dot2(d, d);
+      const double t = squared > 0.0 ? std::min(std::max(dot2(v, d) / squared, 0.0), 1.0) : 0.0;
+      reached = std::hypot(v[0] - t * d[0], v[1] - t * d[1]) <= reach;
+    }
+    if (!reached) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // A run of another round edge as the B-spline of its projection between
 // the parameters of its ends: on an edge that is not closed between the
 // two; on a closed one the way round that passes its middle point, in two
 // pieces that meet at the edge's ends where it runs over them and the curve
-// is not periodic; a closed run the whole edge. Its points (the line an
+// is not periodic; a closed run the whole edge, when it goes all along it
+// (covers). Its points (the line an
 // export draws, what picks measure) at the drawn lines' `tolerance`, as the
 // lines fitted on this path are within it: at the view's own deviation, far
 // finer on a large assembly, each round edge seen at an angle held hundreds
@@ -2344,11 +2494,16 @@ bool EdgeCurves::add_curve(const Edge& e, int index, const std::vector<Point2>& 
   const double period = e.last - e.first;
   std::vector<Piece> pieces;
   if (closed) {
-    if (!e.closed) {
+    if (!e.closed || !covers(e, points, 2.0 * reach)) {
       return false;
     }
     pieces.push_back({e.first, e.last, nullptr, nullptr});
   } else {
+    if (turns_back(points)) {
+      // Its ends do not span it; on a closed edge the way round between them
+      // would be nearly the whole edge (split_where_it_turns_back).
+      return false;
+    }
     const Point2& a = points.front();
     const Point2& b = points.back();
     const Point2 middle = points.size() >= 3 ? points[points.size() / 2]
@@ -3676,9 +3831,25 @@ void add_polygonal_lines(const CompoundLines& lines, bool visible, DrawnKind kin
   }
   std::vector<Chain> left;
   for (auto& [edge, segments] : of_edge) {
-    for (Chain& chain : chains_of(segments)) {
-      if (!curves->draw(edge, chain.points, chain.closed, visible, kind, tolerance, view.curves)) {
+    for (Chain& chain : chains_of(segments, kOnChord)) {
+      if (curves->draw(edge, chain.points, chain.closed, visible, kind, tolerance, view.curves)) {
+        continue;
+      }
+      // A run over two copies of the edge, out over one and back over the
+      // other, piece by piece (mitcad#6790); fitted whole when none is drawn.
+      std::vector<Chain> pieces = split_where_it_turns_back(chain);
+      std::vector<Chain> not_drawn;
+      if (pieces.size() > 1) {
+        for (Chain& piece : pieces) {
+          if (!curves->draw(edge, piece.points, false, visible, kind, tolerance, view.curves)) {
+            not_drawn.push_back(std::move(piece));
+          }
+        }
+      }
+      if (pieces.size() < 2 || not_drawn.size() == pieces.size()) {
         left.push_back(std::move(chain));
+      } else {
+        std::move(not_drawn.begin(), not_drawn.end(), std::back_inserter(left));
       }
     }
   }
@@ -4684,6 +4855,12 @@ void project_exact(const std::vector<TopoDS_Shape>& parts, const std::vector<std
   trace.mark("inside");
   if (trace.on()) {
     trace.note("inside-others-hidden=" + std::to_string(inside) + " inside-others-tested=" + std::to_string(tested));
+  }
+  // Before the lines are extracted: a round edge's seen or hidden part of no
+  // length would be drawn as a whole circle (mitcad#6790).
+  const int joined = detail::join_short_parts(*algo);
+  if (trace.on()) {
+    trace.note("short-parts-joined=" + std::to_string(joined));
   }
   flag_missed_outlines(*algo, spec.toward_eye, true);
   keep_true_outlines(*algo, spec.toward_eye);

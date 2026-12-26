@@ -43,6 +43,7 @@
 #include "InsertedOutlines.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../sketch/SketchController.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -423,7 +424,7 @@ CommandDef MainWindow::svgPlacementCommand() {
   def.ended = [this](bool committed) {
     if (!committed && m_svgPlacement) {
       qDebug().noquote() << QStringLiteral("Insert SVG cancelled: %1 not inserted")
-                                .arg(QFileInfo(m_svgPlacement->path).fileName());
+                                .arg(logname::file(QFileInfo(m_svgPlacement->path).fileName()));
     }
     m_svgPlacement.reset();
   };
@@ -587,7 +588,7 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
     const QJsonArray size = result.value(QStringLiteral("size")).toArray();
     qInfo().noquote() << QStringLiteral("Inserted %1 into %2: %3 curves, %4 points, %5 texts, %6 profiles, "
                                         "%7 warnings, %8 filled, %9 bands")
-                                 .arg(name, feature != nullptr ? feature->name : uid)
+                                 .arg(logname::file(name), feature != nullptr ? feature->name : uid)
                                  .arg(result.value(QStringLiteral("curves")).toInt())
                                  .arg(result.value(QStringLiteral("points")).toInt())
                                  .arg(result.value(QStringLiteral("text_count")).toInt())
@@ -629,7 +630,7 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
     fields.insert(QStringLiteral("occurrence"), placement.selectedOccurrence);
   }
   fields.insert(QStringLiteral("cmd"), QStringLiteral("sketch.create"));
-  const int depth = undoDepth();
+  const UndoSteps steps = undoSteps();
   QJsonObject created;
   if (!runCommand(fields, &created)) {
     return false;
@@ -640,17 +641,11 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
   if (!runCommand(import, &result)) {
     // The refusal shown, the panel stays; the sketch taken back as if never
     // made: no sketch left, nothing to redo.
-    while (undoDepth() > depth) {
-      if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}, {QStringLiteral("keep_redo"), false}})) {
-        break;
-      }
-    }
+    takeBack(steps);
     refreshScene();
     return false;
   }
-  runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-              {QStringLiteral("depth"), depth},
-              {QStringLiteral("label"), tr("Insert %1").arg(name)}});
+  steps.merge(tr("Insert %1").arg(name), true);
   refreshScene();
   report(result, sketch);
   logInsertedOutlines(placement.path, result);

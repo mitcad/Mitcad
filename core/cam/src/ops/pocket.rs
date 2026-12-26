@@ -203,6 +203,8 @@ pub(crate) struct Room<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct Left {
     places: std::sync::Mutex<Vec<Spot>>,
+    /// Places a cut was left out at, as it would go well over the load.
+    tight: std::sync::Mutex<Vec<Spot>>,
     over: std::sync::Mutex<f64>,
     /// The smallest cutting radius taken in place of the one asked for.
     radius: std::sync::Mutex<Option<f64>>,
@@ -247,6 +249,23 @@ impl Left {
             .push(spot);
     }
 
+    /// A cut at `at` was left out, as it would go over the load.
+    pub(crate) fn add_tight(&self, at: [f64; 3]) {
+        self.tight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((at, None));
+    }
+
+    /// The places told of so far where a cut was left out, taken off it.
+    pub(crate) fn take_tight(&self) -> Vec<[f64; 3]> {
+        let mut tight = self
+            .tight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tight.drain(..).map(|(at, _)| at).collect()
+    }
+
     /// A cut taken goes this share of the load over it.
     pub(crate) fn add_over(&self, share: f64) {
         let mut over = self
@@ -265,6 +284,14 @@ impl Left {
             .iter()
         {
             self.add_spot(*at);
+        }
+        for (at, _) in other
+            .tight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+        {
+            self.add_tight(*at);
         }
         self.add_over(other.over());
         if let Some(radius) = other.radius() {
@@ -298,9 +325,8 @@ impl Left {
     /// The places, the highest first, each told once (a plan is tried more
     /// than once): those of one part of the tool's room on a level, or
     /// within `near` of each other there, together.
-    fn spots(&self, near: f64) -> Vec<Spot> {
-        let mut told = self
-            .places
+    fn spots(told: &std::sync::Mutex<Vec<Spot>>, near: f64) -> Vec<Spot> {
+        let mut told = told
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
@@ -322,14 +348,26 @@ impl Left {
     }
 
     pub(crate) fn places(&self, near: f64) -> Vec<[f64; 3]> {
-        self.spots(near).iter().map(|s| s.0).collect()
+        Left::spots(&self.places, near)
+            .iter()
+            .map(|s| s.0)
+            .collect()
     }
 
     /// The areas as they are seen from above, for the notes: one left on
     /// several levels once, at its highest.
     pub(crate) fn areas(&self, near: f64) -> Vec<[f64; 3]> {
+        Left::from_above(&self.places, near)
+    }
+
+    /// The places where a cut was left out, as [`Left::areas`].
+    pub(crate) fn tight_areas(&self, near: f64) -> Vec<[f64; 3]> {
+        Left::from_above(&self.tight, near)
+    }
+
+    fn from_above(told: &std::sync::Mutex<Vec<Spot>>, near: f64) -> Vec<[f64; 3]> {
         let mut out: Vec<Spot> = Vec::new();
-        for p in self.spots(near) {
+        for p in Left::spots(told, near) {
             if !out.iter().any(|q| same_area(q, &p, near)) {
                 out.push(p);
             }
@@ -433,6 +471,7 @@ pub(crate) fn loops_in(
     // the flat of the last loop's end.
     let small = room.width * 0.25;
     loop {
+        crate::stop::check()?;
         let s = islands::region_offset(&shape, d);
         if is_empty(&s) {
             break;
@@ -448,6 +487,7 @@ pub(crate) fn loops_in(
     // last one.
     let mut last = rings.last().expect("a ring").0;
     loop {
+        crate::stop::check()?;
         let s = islands::region_offset(&shape, last + small);
         if is_empty(&s) || small < POS_EPS {
             break;
@@ -634,6 +674,7 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
     let mut b = PathBuilder::new();
     let mut entered = false;
     for (li, group) in steps {
+        crate::stop::check()?;
         let z = levels[li];
         let top = if li == 0 {
             op.depths.top
@@ -778,6 +819,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::toolpath::{Move, move_points};
     use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
+    use std::collections::HashMap;
 
     fn op(region: Region) -> PocketOp {
         PocketOp {
@@ -836,33 +878,59 @@ pub(crate) mod tests {
         out
     }
 
+    /// Points in square cells as wide as a radius, so that the ones within
+    /// it of a place are looked for in the nine cells round the place only.
+    pub(crate) struct Visited {
+        reach: f64,
+        cells: HashMap<(i64, i64), Vec<[f64; 2]>>,
+    }
+
+    impl Visited {
+        /// `radius` with a hair (1e-6) of slack is how near counts.
+        pub(crate) fn of(points: Vec<[f64; 2]>, radius: f64) -> Visited {
+            let mut visited = Visited {
+                reach: radius + 1e-6,
+                cells: HashMap::new(),
+            };
+            for q in points {
+                let cell = visited.cell(q);
+                visited.cells.entry(cell).or_default().push(q);
+            }
+            visited
+        }
+
+        fn cell(&self, q: [f64; 2]) -> (i64, i64) {
+            let k = q.map(|x| (x / self.reach).floor() as i64);
+            (k[0], k[1])
+        }
+
+        /// Whether a point lies within the radius of `p`.
+        pub(crate) fn near(&self, p: [f64; 2]) -> bool {
+            let (i, j) = self.cell(p);
+            (i - 1..=i + 1)
+                .flat_map(|a| (j - 1..=j + 1).map(move |b| (a, b)))
+                .filter_map(|k| self.cells.get(&k))
+                .flatten()
+                .any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= self.reach)
+        }
+    }
+
     /// Every grid point of the region farther than the tool's radius from
     /// its walls must be within the radius of a visited point.
     pub(crate) fn assert_cleared(region: &Region, tool: &Tool, p: &Toolpath, z: f64) {
-        let pts = floor_points(p, z);
+        let visited = Visited::of(floor_points(p, z), tool.radius());
         let wall =
             region_shape(region).parallel_offset(tool.radius(), &ShapeOffsetOptions::default());
-        let inside = |q: [f64; 2]| {
-            wall.ccw_plines
-                .iter()
-                .any(|o| Contour::from_pline(&o.polyline).contains(q))
-                && !wall
-                    .cw_plines
-                    .iter()
-                    .any(|h| Contour::from_pline(&h.polyline).contains(q))
-        };
+        let inside = path::Area::of_shape(&wall);
         let (min, max) = p.bounds().unwrap();
         let mut checked = 0;
         let mut x = min[0];
         while x <= max[0] {
             let mut y = min[1];
             while y <= max[1] {
-                if inside([x, y]) {
+                if inside.contains([x, y]) {
                     checked += 1;
-                    let near = pts
-                        .iter()
-                        .any(|q| (q[0] - x).hypot(q[1] - y) <= tool.radius() + 1e-6);
-                    assert!(near, "material left at ({x}, {y})");
+                    assert!(visited.near([x, y]), "material left at ({x}, {y})");
                 }
                 y += 0.5;
             }
@@ -1417,13 +1485,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn left_out_the_pocket_is_as_before_and_bad_values_are_refused() {
+    fn bad_finishing_values_are_refused() {
         let tool = Tool::flat_end_mill(1, 6.0);
         let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
         let o = op(region);
-        let mut same = o.clone();
-        same.finish.finish_feed = None;
-        assert_eq!(pocket(&same, &tool).unwrap(), pocket(&o, &tool).unwrap());
         for (passes, stepover, feed, overlap) in [
             (0, 0.5, None, 0.0),
             (101, 0.5, None, 0.0),

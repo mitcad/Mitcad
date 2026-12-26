@@ -611,7 +611,9 @@ impl<K: Kernel> Document<K> {
             }
         };
         // A copy's appearance is its source's too (mitcad#3103).
-        let look = self.body_appearance(uid).and_then(|id| self.appearance(id));
+        let look = self
+            .shown_appearance(uid)
+            .and_then(|id| self.appearance(id));
         let see_through = look.is_some_and(|a| a.opacity < 1.0 || a.transmission > 0.5);
         let (base, own) = self.body_display_colors(uid);
         let count = faces.face_triangles.len().max(1);
@@ -631,7 +633,7 @@ impl<K: Kernel> Document<K> {
     /// [`Kernel::faces`]' order, in theirs.
     pub fn body_display_colors(&self, uid: BodyUid) -> ([f64; 3], BTreeMap<usize, [f64; 3]>) {
         let look = self
-            .body_appearance(uid)
+            .shown_appearance(uid)
             .and_then(|id| self.appearance(id))
             .map(|a| a.display_color());
         let base = look.unwrap_or_else(|| self.imported_color(uid).unwrap_or(raster::BODY_COLOR));

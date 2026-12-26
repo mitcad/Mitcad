@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# Quitting with a MitCad Cloud design open whose edit lock's release is
+# never answered (mitcad#6469): signed in, Gearbox opened from MitCad Cloud
+# (its edit lock taken), File › Exit. MitCad quits by itself while the
+# stand-in service still holds the release; the steps after it are not
+# reached. Run by tools/ui-cloud-close-test.sh, after
+# cloud-close-held.mitcad-ui.
+wait-idle
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+mark
+command file.exit
+wait-log '^Cloud: releasing the edit lock of ' 10
+wait-log '^Document windows closed: empty process registry$' 20
+# Not reached when MitCad quit.
+sleep 5000
+expect-never 'TestDriver: FAIL'

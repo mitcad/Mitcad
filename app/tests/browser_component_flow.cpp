@@ -13,9 +13,11 @@
 // and its files' names, checksums and declared sizes still checked
 // (mitcad#6299). No network: the
 // application's download (BrowserComponentDownload) is what fetches these
-// files from the release.
+// files from the release. Before them the models a web page's download
+// offers (mitcad#2754): the selected ones unpacked from a zip, and a glTF
+// file's resources copied beside it.
 //
-// Usage: test_browser_component_flow <mitcad-release>
+// Usage: test_app_services browser_component_flow <mitcad-release>
 
 #include <cstdint>
 #include <exception>
@@ -196,7 +198,7 @@ QByteArray manifestFor(const QString& tool, const QString& key, const QString& z
 MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
   QCoreApplication app(argc, argv);
   if (argc != 2) {
-    std::fprintf(stderr, "usage: test_browser_component_flow <mitcad-release>\n");
+    std::fprintf(stderr, "usage: test_app_services browser_component_flow <mitcad-release>\n");
     return 2;
   }
   const QString tool = QString::fromLocal8Bit(argv[1]);
@@ -276,13 +278,6 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
     CHECK(mitcad::tutorialComponentRecovery(mitcad::checkBrowserManifest(olderManifest, keys, kPlatform, abi,
                                                                          olderVersion, &error)) ==
           mitcad::TutorialComponentRecovery::NoneNewer);
-    // A manifest not signed with the trusted key: not checked, nothing
-    // installed of it.
-    const QByteArray forgedNewer =
-        manifestFor(tool, kOtherKey, zip, abi, kVersion, work.filePath(QStringLiteral("forged-newer.json")));
-    CHECK(mitcad::tutorialComponentRecovery(mitcad::checkBrowserManifest(forgedNewer, keys, kPlatform, abi,
-                                                                         olderVersion, &error)) ==
-          mitcad::TutorialComponentRecovery::Unchecked);
   }
 
   // On a thread of the pool, as the application installs (mitcad#6292): an
@@ -362,6 +357,9 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
   CHECK(mitcad::checkBrowserManifest(forged, keys, kPlatform, abi, QString(), &error).status ==
         mitcad::BrowserOffer::Status::Invalid);
   CHECK(!error.isEmpty());
+  // Nor with an older version installed.
+  CHECK(mitcad::checkBrowserManifest(forged, keys, kPlatform, abi, QStringLiteral("2026.1101.100"), &error).status ==
+        mitcad::BrowserOffer::Status::Invalid);
   CHECK(!mitcad::installBrowserPackage(forged, keys, kPlatform, abi, offer, zip, freshRoot, &error));
 
   // A package whose component.json is of another interface than its entry.

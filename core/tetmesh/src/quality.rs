@@ -29,7 +29,8 @@ use fieldcraft_mesh::{Error, Result};
 use fieldcraft_model::{ElementKind, progress};
 use mitcad_vec3::{self as v3, Vec3};
 
-use crate::field::{local_field, size_field};
+use crate::field::{FieldSettings, local_field, size_field};
+use crate::stages;
 
 /// An element of a quality below this is flat, as FieldCraft takes it.
 const FLAT: f64 = 1e-6;
@@ -53,13 +54,15 @@ const ON_SURFACE: f64 = 1e-12;
 const SNAP_QUALITY: f64 = 0.3;
 
 /// The quality mesh of a constrained tetrahedralisation of `surface`, whose
-/// faces' exact surfaces are `analytic` by tag, `global` the largest size.
+/// faces' exact surfaces are `analytic` by tag, `global` the largest size,
+/// `hollow` the hollow faces' angle ([`FieldSettings::hollow`]).
 pub(crate) fn quality_mesh(
     surface: &BoundarySurface,
     cdt: &CdtMesh,
     analytic: Vec<Option<AnalyticSurface>>,
     global: f64,
     options: &QualityOptions,
+    hollow: Option<f64>,
 ) -> Result<QualityMesh> {
     let mut report = QualityReport {
         input: tet_quality_stats(&cdt.points, &cdt.tets)?,
@@ -68,7 +71,12 @@ pub(crate) fn quality_mesh(
     };
     let (mut cx, curve_faces) = complex_from_cdt(surface, cdt, &analytic, options)?;
     let geometry = Tessellation::new(surface, analytic);
-    let size = size_field(surface, &geometry, global, options);
+    let settings = FieldSettings {
+        global,
+        options,
+        hollow,
+    };
+    let size = size_field(surface, &geometry, &settings);
     let controls = local_field(surface, global, options);
     let controls = controls.as_ref().map(|c| c as &dyn SizeField);
     // The faces' points stay on the triangles while the mesh is refined and
@@ -95,6 +103,7 @@ pub(crate) fn quality_mesh(
     cx.index_skin(global)?;
     let (short, long, floor, passes) = COARSEN;
     report.collapsed = refine::coarsen(&mut cx, &context, short, long, floor, passes)?;
+    stages::mark("coarsened");
     let refinement = RefineOptions {
         radius_edge: options.radius_edge,
         ..RefineOptions::default()
@@ -118,9 +127,11 @@ pub(crate) fn quality_mesh(
             break;
         }
     }
+    stages::mark("refined");
     if options.improve {
         report.improve = improve::improve(&mut cx, &context, &options.improve_options)?;
         report.stopped.extend(report.improve.stopped.clone());
+        stages::mark("improved");
     }
     progress::check()?;
     progress::stage("Snapping to the geometry", None, "");

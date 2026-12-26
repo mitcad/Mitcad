@@ -335,8 +335,8 @@ void partingFacesTests() {
   CHECK(edited.items(kPartingFaces).isEmpty());
 }
 
-// Move Parting Line (mitcad#5972): a check box after Draft Sides, off by
-// default, shown in Fixed Plane while Fixed Edges is empty; written only
+// Move Parting Line (mitcad#5972): a check box, off by default, shown in
+// Fixed Plane while Fixed Edges is empty; written only
 // where it shows and is on; a saved draft's loaded, off where it is not
 // written.
 void movePartingLineTests() {
@@ -349,6 +349,7 @@ void movePartingLineTests() {
   CommandState state;
   state.setChoice(kDraftType, kFixedPlane);
   CHECK(movePartingLineShown(state));
+  CHECK(input.visible && input.visible(state));
   QJsonObject off;
   writeMovePartingLine(state, off);
   CHECK(off.isEmpty());
@@ -359,12 +360,14 @@ void movePartingLineTests() {
   // Hidden with Fixed Edges picked, and in Parting Line: not written.
   state.setItems(QStringLiteral("fixed_edges"), {edge(kLower, kTop)});
   CHECK(!movePartingLineShown(state));
+  CHECK(input.visible && !input.visible(state));
   QJsonObject fixed;
   writeMovePartingLine(state, fixed);
   CHECK(fixed.isEmpty());
   state.setItems(QStringLiteral("fixed_edges"), {});
   state.setChoice(kDraftType, kPartingLine);
   CHECK(!movePartingLineShown(state));
+  CHECK(input.visible && !input.visible(state));
   QJsonObject parting;
   writeMovePartingLine(state, parting);
   CHECK(parting.isEmpty());

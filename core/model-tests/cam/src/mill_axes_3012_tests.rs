@@ -226,7 +226,12 @@ fn the_flipped_frame_is_the_one_the_toolpaths_use() {
     // The program is written in the same frame.
     command(&mut doc, json!({"cmd": "cam_generate"}));
     let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
-    assert!(post.get("error").is_none(), "{post}");
+    let text = post["text"].as_str().unwrap();
+    let lowest = text
+        .split_whitespace()
+        .filter_map(|word| word.strip_prefix('Z')?.parse::<f64>().ok())
+        .fold(f64::INFINITY, f64::min);
+    assert!((lowest + 1.0).abs() < 1e-6, "{text}");
 }
 
 #[test]

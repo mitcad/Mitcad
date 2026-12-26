@@ -432,8 +432,8 @@ fn a_spline_with_anything_but_a_line_is_refused_in_words() {
     for o in [&other, &circle] {
         let error = rejected(&mut d, perpendicular(&spline, o));
         let message = FeatureError::from_text(&error).message;
-        assert!(
-            message.ends_with("Perpendicular takes a spline only with a line"),
+        assert_eq!(
+            message, "Perpendicular takes a spline only with a line",
             "{error}"
         );
     }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/FilletCommands.cpp app/framework/ManipulatorOverlay.cpp app/framework/Command.hpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandPanel.cpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/features/press_pull.rs core/model-api/src/press_pull.rs core/ffi/src/kernel/press_pull.rs
+# check-all sources: core/model/src/features/press_pull.rs core/model-api/src/press_pull.rs core/ffi-kernel/src/kernel/press_pull.rs
 # check-all sources: core/cpp/bridge/press_pull.cpp geometry/src/press_pull.cpp geometry/src/face_extrude.cpp geometry/src/face_revolve.cpp
 # check-all sources: tools/ui-scripts/press-pull-continued.mitcad-ui tools/ui-scripts/press-pull-continued.json
 # Press Pull on a face continued (mitcad#1850) through the real UI, the

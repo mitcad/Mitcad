@@ -239,6 +239,8 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/drawing.cpp
   src/drawing_outline.hpp
+  src/hlr_short_parts.cpp
+  src/hlr_short_parts.hpp
   include/mitcad/geometry/drawing.hpp)
 target_link_libraries(mitcad_geometry PRIVATE TKHLR TKMesh)
 
@@ -504,6 +506,7 @@ target_link_libraries(mitcad_geometry
 if(BUILD_TESTING)
   add_executable(test_geometry
     tests/check.hpp
+    tests/check_core.hpp
     tests/test_boolean.cpp
     tests/test_dressup.cpp
     tests/test_extrude.cpp
@@ -723,13 +726,17 @@ if(BUILD_TESTING)
   # Regression tests of the OCCT port's patches (mitcad#1986): one file per
   # patch in tests/port, p<number>-<topic>.cpp, registering its tests under
   # the patch's number (port_test.hpp), one ctest geometry.port.<number> per
-  # file. A new patch test adds its file and edits no list here.
+  # number: a ticket with two patches has two files, which one ctest runs. A
+  # new patch test adds its file and edits no list here.
   file(GLOB MITCAD_PORT_PATCH_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/port/p*.cpp)
   add_executable(test_port_patches tests/port/main.cpp tests/port/port_test.hpp ${MITCAD_PORT_PATCH_TESTS})
   target_link_libraries(test_port_patches PRIVATE mitcad_geometry mitcad_warnings mitcad_test_time_scale)
   foreach(test_file IN LISTS MITCAD_PORT_PATCH_TESTS)
     get_filename_component(test_stem ${test_file} NAME_WE)
     string(SUBSTRING ${test_stem} 1 4 test_part)
+    if(TEST geometry.port.${test_part})
+      continue()
+    endif()
     add_test(NAME geometry.port.${test_part} COMMAND test_port_patches --part ${test_part})
     set_tests_properties(geometry.port.${test_part} PROPERTIES TIMEOUT 300)
   endforeach()
@@ -1093,3 +1100,52 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/ending_roundings.cpp
   src/ending_roundings.hpp)
+
+# Balls that touch the bodies they are joined to without reaching into them
+# (a bearing's balls in their grooves), told by the distance from their
+# centres instead of a section of surfaces tangent along it (mitcad#6209).
+target_sources(mitcad_geometry PRIVATE
+  src/ball_contact.cpp
+  src/ball_contact.hpp)
+
+# Fillets that run on past an edge's end to where a round face beside it runs
+# tangentially into a plane: rounded over the round face continued, on the
+# body with the space past the end filled, and cut off by the plane
+# (mitcad#6518).
+target_sources(mitcad_geometry PRIVATE
+  src/tangent_ends.cpp
+  src/tangent_ends.hpp)
+
+# A small program that loads the kernel's large library and crashes in a
+# call that goes through it (mitcad#6809). Not a test of its own: the ctest
+# repo.crash-backtraces-library reads its core dump (Linux only).
+if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(test_crash_in_library tests/crash_in_library.cpp)
+  target_link_libraries(test_crash_in_library PRIVATE mitcad_geometry mitcad_warnings)
+endif()
+
+# Solids given face by face with the edges their faces share: a board folded
+# along a curved line, planes and cones with a sharp crease (mitcad#6787).
+target_sources(mitcad_geometry PRIVATE
+  src/exact_body.cpp
+  include/mitcad/geometry/exact_body.hpp)
+
+# Work that several threads ask for with the same input, done once, and the
+# search past the narrow faces shared so by an imported fillet's candidate
+# definitions (mitcad#6804).
+target_sources(mitcad_geometry PRIVATE
+  src/overflow_search.cpp
+  src/overflow_search.hpp
+  src/shared_work.hpp)
+
+# The leaning walls of a tapered surface extrusion of curves: planes, cones
+# and surfaces ruled to the curves' offsets (mitcad#6980).
+target_sources(mitcad_geometry PRIVATE
+  src/leaning_sheet.cpp
+  src/leaning_sheet.hpp)
+
+# Side two of a symmetric extrusion up to an object: side one mirrored about
+# the start (mitcad#6958).
+target_sources(mitcad_geometry PRIVATE
+  src/mirrored_side.cpp
+  src/mirrored_side.hpp)

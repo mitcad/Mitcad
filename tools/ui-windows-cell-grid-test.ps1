@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/CellGridCommands.cpp app/commands/CreateCommands.cpp core/model/src/features/cell_grid.rs core/model/src/features/cell_grid app/framework/TestDriver.cpp tools/cli tools/ui-scripts/cell-grid.mitcad-ui tools/ui-scripts/cell-grid.json
+# check-all sources: app/commands/CellGridCommands.cpp app/commands/CreateCommands.cpp core/model/src/features/cell_grid.rs core/model-leaves/src/features/cell_grid app/framework/TestDriver.cpp tools/cli tools/ui-scripts/cell-grid.mitcad-ui tools/ui-scripts/cell-grid.json
 # Cell Grid (mitcad#2238) in the build VM, as tools/ui-cell-grid-test.sh on Linux: the
 # shared steps tools/ui-scripts/cell-grid.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/cell-grid.json). A rectangle with a circle inside sketched on a plate's top face, Cell Grid of hexagons on the rectangle's region, then edited to circles, with the cell counts and the volumes the script works out.

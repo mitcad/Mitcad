@@ -263,8 +263,9 @@ deviation as before.
   220 huge ones centred far beside or beyond a box of 3 x 785, before and
   after a third of them is deleted; a helical strip of 160 turns, 800 mm
   long, as a B-spline surface, meshes whole (its triangles' area within
-  1 % of its own). No test bounds the time; `app.view_thread_reported`
-  bounds the reported design's time to a shaded view. The patch's own
+  1 % of its own). No test bounds the patch's time alone;
+  `app.view_thread_reported` bounds the view's meshing of the reported
+  design. The patch's own
   validation (the OCCT lab, not committed): every face of the reported
   design meshed alone by `incmesh` at 0.5 mm with the view's angles for its
   thread (57 and 28.6 degrees) and with 12 and 15 degrees, the same nodes,

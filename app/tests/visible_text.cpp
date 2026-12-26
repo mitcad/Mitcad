@@ -12,8 +12,10 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLabel>
 #include <QString>
 #include <QStringList>
+#include <QtGlobal>
 
 namespace {
 
@@ -98,6 +100,25 @@ int visibleTextTests() {
   CHECK(!visible_text::allowed(entries, QStringLiteral("c1"), QStringLiteral("Component p1")));
   CHECK(visible_text::allowed(entries, QStringLiteral("p2"), QStringLiteral("Component p2")));
   CHECK(!visible_text::allowed(entries, QStringLiteral("p12"), QStringLiteral("Component p12")));
+
+  // The guard reads what is shown at every sync: a text found clean before
+  // is not looked through again (mitcad#6577), and a widget whose text
+  // changes to one with an identifier is found, also after a clean one.
+  qputenv("MITCAD_TEST_TEXT_GUARD", "1");
+  {
+    QLabel label(QStringLiteral("The face failed"));
+    label.show();
+    VisibleTextGuard::check(); // what other tests left shown, reported once
+    CHECK(VisibleTextGuard::check() == 0);
+    label.setText(QStringLiteral("The face F42 failed"));
+    CHECK(VisibleTextGuard::check() == 1);
+    CHECK(VisibleTextGuard::check() == 0); // reported once
+    label.setText(QStringLiteral("The face failed"));
+    CHECK(VisibleTextGuard::check() == 0);
+    label.setText(QStringLiteral("The face F43 failed"));
+    CHECK(VisibleTextGuard::check() == 1);
+  }
+  qunsetenv("MITCAD_TEST_TEXT_GUARD");
 
   // The selection card's words for sketch items, from the sketch query.
   const QString key = QStringLiteral("r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}");

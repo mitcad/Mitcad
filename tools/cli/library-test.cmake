@@ -57,18 +57,28 @@ function(expect pattern what)
   endif()
 endfunction()
 
+# Where the test's time goes (mitcad#7010): the seconds since its start at
+# the end of each part, in its log.
+string(TIMESTAMP started "%s")
+function(done part)
+  string(TIMESTAMP now "%s")
+  math(EXPR seconds "${now} - ${started}")
+  message(STATUS "${seconds} s: ${part}")
+endfunction()
+
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 file(WRITE "${WORK}/gitconfig" "")
 
 # The library, v1.0.0: two sizes of three standards.
 execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${library}" --sizes M5,M6
-                        --standards iso4762,iso4032,iso7089 --version 1.0.0 --commit
+                        --standards iso4762,iso4032,iso7089 --version 1.0.0 --commit --jobs 3
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed (${status}):\n${out}${err}")
 endif()
 expect("mitcad-parts 1.0.0: 3 components" "the generator's summary")
+done("the small library made")
 cli(ok library check "${library}")
 expect("mitcad-parts: 3 components, no errors" "the library's check")
 foreach(file mitcad-library.json LICENSE SOURCES.md README.md previews/iso4762.png .mitcad/project.json)
@@ -224,14 +234,16 @@ file(WRITE "${WORK}/copy.json" "[
 ]")
 cli(fail run "${WORK}/copy.json" --open "${WORK}/assembly.mitcad")
 expect("is a copy of a library part" "an update of a copy")
+done("the small library's versions, parts, numbers and updates")
 
 # Every size (mitcad#900): the five standards M1.6 to M24 made, checked
 # and fetched into a cache of their own; the smallest and largest new
 # rows of each standard inserted. The screws' volumes as above (head,
 # shank and socket less the head's rounding and the tip's chamfer; ISO
 # 4017's hexagon less its top edges chamfered 0.06 s at 45 degrees:
-# perimeter c^2 / 2 - 2 sqrt(3) c^3 / 3), the nuts' and washers' exact.
-# A DIN-only row of each kind (mitcad#949) is named by its DIN standard:
+# perimeter c^2 / 2 - 2 sqrt(3) c^3 / 3), the nuts' (bored at their
+# threads' minor diameter d - 1.0825317547 P, mitcad#6716) and the washers'
+# exact. A DIN-only row of each kind (mitcad#949) is named by its DIN standard:
 # DIN 912 M6x8, DIN 933's own head M10x20, DIN 934's M10. The inch
 # fasteners (mitcad#3195) and the blind rivet nuts (mitcad#4346) are made
 # with them. The screws of mitcad#6122: ISO 4014's volume as ISO 4017's;
@@ -246,12 +258,13 @@ expect("is a copy of a library part" "an update of a copy")
 set(all "${WORK}/all-sizes/mitcad-parts")
 set(ENV{MITCAD_LIBRARIES_DIR} "${WORK}/cache-all")
 execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${all}" --version 1.0.0 --no-render
-                        --commit
+                        --commit --jobs 3
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed with every size (${status}):\n${out}${err}")
 endif()
 expect("mitcad-parts 1.0.0: 24 components" "the generator's summary with every size")
+done("the library of every size made")
 cli(ok library check "${all}")
 expect("mitcad-parts: 24 components, no errors" "the check of every size")
 cli(ok library fetch "${all}")
@@ -310,13 +323,16 @@ if(out MATCHES "iso4762|iso4029|iso7380")
 endif()
 # The head types' groups under General fasteners/Screws: each screw in
 # Screws (its home) and in its head type's group.
+# (Each string(JSON) reads its whole text, 1.7 MB of rows for the manifest:
+# its parts are taken out once and read from there.)
 file(READ "${all}/mitcad-library.json" manifest)
 set(groups "")
-string(JSON count LENGTH "${manifest}" categories)
+string(JSON categories GET "${manifest}" categories)
+string(JSON count LENGTH "${categories}")
 math(EXPR last "${count} - 1")
 foreach(i RANGE ${last})
-  string(JSON cid GET "${manifest}" categories ${i} id)
-  string(JSON name GET "${manifest}" categories ${i} name)
+  string(JSON cid GET "${categories}" ${i} id)
+  string(JSON name GET "${categories}" ${i} name)
   string(APPEND groups "${cid}=${name};")
 endforeach()
 foreach(group "screws=General fasteners/Screws" "socket-head-screws=General fasteners/Screws/Socket head"
@@ -335,11 +351,12 @@ string(JSON count LENGTH "${manifest}" components)
 math(EXPR last "${count} - 1")
 set(homes "")
 foreach(i RANGE ${last})
-  string(JSON id GET "${manifest}" components ${i} id)
-  string(JSON type TYPE "${manifest}" components ${i} category)
+  string(JSON component GET "${manifest}" components ${i})
+  string(JSON id GET "${component}" id)
+  string(JSON type TYPE "${component}" category)
   if(type STREQUAL "ARRAY")
-    string(JSON first GET "${manifest}" components ${i} category 0)
-    string(JSON second GET "${manifest}" components ${i} category 1)
+    string(JSON first GET "${component}" category 0)
+    string(JSON second GET "${component}" category 1)
     string(APPEND homes "${id}=${first},${second};")
   endif()
 endforeach()
@@ -366,6 +383,7 @@ expect("rivet-nut-flat Blind rivet nut, flat head: rivet-nuts/rivet-nut-flat\\.m
        "the flat head rivet nuts' sizes")
 expect("rivet-nut-reduced Blind rivet nut, reduced head: rivet-nuts/rivet-nut-reduced\\.mitcad, 20 sizes \\(default M5 0\\.5-3 Steel\\)"
        "the reduced head rivet nuts' sizes")
+done("the library of every size checked, fetched, shown and searched")
 file(TO_CMAKE_PATH "${all}" url)
 set(part "\"id\": \"mitcad-parts\", \"url\": \"${url}\", \"rev\": \"v1.0.0\"")
 file(WRITE "${WORK}/all-sizes.json" "[
@@ -435,14 +453,14 @@ file(WRITE "${WORK}/all-sizes.json" "[
   {\"expect\": {\"body\": \"ISO 4762 M24x200\", \"volume\": 110932.29771, \"tolerance\": 1e-4}},
   {\"expect\": {\"body\": \"ISO 4017 M1.6x2\", \"volume\": 13.481649188, \"tolerance\": 1e-4}},
   {\"expect\": {\"body\": \"ISO 4017 M24x150\", \"volume\": 84301.883326, \"tolerance\": 1e-4}},
-  {\"expect\": {\"body\": \"ISO 4032 M1.6\", \"volume\": 8.9147250874, \"tolerance\": 1e-6}},
-  {\"expect\": {\"body\": \"ISO 4032 M24\", \"volume\": 14404.560996, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ISO 4032 M1.6\", \"volume\": 10.006071289, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ISO 4032 M24\", \"volume\": 16858.742153, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ISO 7089 M1.6\", \"volume\": 3.0889709766, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ISO 7089 M24\", \"volume\": 4118.6279689, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ASME B18.2.1 hex cap screw 1/4-20 UNC x 2 in\", \"volume\": 2019.8328831, \"tolerance\": 1e-4}},
   {\"expect\": {\"body\": \"ASME B18.2.1 hex cap screw 3/4-10 UNC x 6 in\", \"volume\": 51653.228818, \"tolerance\": 1e-4}},
-  {\"expect\": {\"body\": \"ASME B18.2.2 hex nut 1/4-28 UNF\", \"volume\": 418.24244001, \"tolerance\": 1e-6}},
-  {\"expect\": {\"body\": \"ASME B18.2.2 hex nut 3/4-16 UNF\", \"volume\": 6868.574971, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ASME B18.2.2 hex nut 1/4-28 UNF\", \"volume\": 468.45831997, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ASME B18.2.2 hex nut 3/4-16 UNF\", \"volume\": 7667.6034001, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ASME B18.22.1 type A plain washer 1/4 Narrow\", \"volume\": 260.73001409, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ASME B18.22.1 type A plain washer 3/4 Wide\", \"volume\": 6363.3308416, \"tolerance\": 1e-6}}
 ]")
@@ -508,6 +526,7 @@ file(WRITE "${WORK}/materials.json" "[
   {\"expect\": {\"query\": {\"query\": \"bodies\"},
                \"some\": {\"material\": \"steel_10_9\", \"appearance\": \"zinc_plated\"}}}
 ]")
+done("the smallest and largest rows inserted")
 cli(ok run "${WORK}/materials.json" --save "${WORK}/materials.mitcad")
 
 # The materials of mitcad#6333: the reported M6 x 20 screw in stainless
@@ -552,6 +571,7 @@ file(WRITE "${WORK}/configure.json" "[
   {\"expect\": {\"query\": {\"query\": \"configure\", \"library\": {${part}, \"component\": \"iso4762\"},
                            \"values\": {\"Material\": \"Stainless steel A2-70\"}}, \"result\": {\"row\": \"M5x16 A2-70\"}}}
 ]")
+done("the materials")
 cli(ok run "${WORK}/configure.json" --timings)
 string(REGEX MATCHALL "Timing steps\\[[0-9]+\\] [^\n]*: [0-9]+\\.[0-9]+ ms" steps "${out}")
 list(LENGTH steps step_count)
@@ -654,7 +674,7 @@ cli(ok run "${WORK}/set-screw-mount.json" --save "${WORK}/set-screw-mount.mitcad
 # Hole's Rivet Nut M5), its head on the sheet's top; an ISO 4762 M5x16
 # screw in the same hole, its head on the rivet nut's (1 mm higher). The
 # rivet nut's volume: the head (10 x 1), the body (7 x 11.5) less the
-# bore (5 through 12.5).
+# bore (the M5 thread's minor diameter 4.134 through 12.5, mitcad#6716).
 file(WRITE "${WORK}/rivet-nut-mounts.json" "[
   {\"cmd\": \"create_component\", \"name\": \"Sheet\"},
   {\"cmd\": \"add_feature\", \"def\": {\"type\": \"box\", \"plane\": \"xy\", \"corner\": [0, 0], \"length\": 40, \"width\": 40,
@@ -671,9 +691,10 @@ file(WRITE "${WORK}/rivet-nut-mounts.json" "[
    \"mount\": {\"frame\": \"seat\", \"at\": {\"occurrence\": \"Sheet:1\", \"geometry\": {\"body\": \"F1.b0\", \"face\": \"F2:side0\"},
                                        \"toward\": [0, 0, 1]}, \"offset\": 1}},
   {\"expect\": {\"bodies\": 3}},
-  {\"expect\": {\"body\": \"Blind rivet nut M5 flat head, grip 0.5-3 mm, Steel\", \"volume\": 275.67475539,
+  {\"expect\": {\"body\": \"Blind rivet nut M5 flat head, grip 0.5-3 mm, Steel\", \"volume\": 353.33349277,
                \"tolerance\": 1e-4}},
   {\"expect\": {\"query\": {\"query\": \"joints\"}, \"result\": {\"joints\": [{\"kind\": \"rigid\", \"solved\": true},
                {\"kind\": \"rigid\", \"solved\": true}]}}}
 ]")
 cli(ok run "${WORK}/rivet-nut-mounts.json" --save "${WORK}/rivet-nut-mounts.mitcad")
+done("the choosers and the mounted fasteners")

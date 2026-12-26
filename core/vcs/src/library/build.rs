@@ -1420,7 +1420,7 @@ fn fit_wood_junction(part: &BuildPart<'_>, junction: &Value, wood: &Value) -> Fi
 // The design a BUILD part names.
 
 /// The parameters of a design file: name and expression, and whether it
-/// is a user parameter (no feature owns it).
+/// is a user parameter (no feature owns it and no linked design gives it).
 fn parameters(design: &Value) -> BTreeMap<&str, (&str, bool)> {
     design
         .get("parameters")
@@ -1430,7 +1430,7 @@ fn parameters(design: &Value) -> BTreeMap<&str, (&str, bool)> {
         .filter_map(|p| {
             let name = p.get("name")?.as_str()?;
             let expression = p.get("expression").and_then(Value::as_str).unwrap_or("");
-            let user = p.get("owner").is_none_or(Value::is_null);
+            let user = p.get("owner").is_none_or(Value::is_null) && p.get("linked").is_none();
             Some((name, (expression, user)))
         })
         .collect()

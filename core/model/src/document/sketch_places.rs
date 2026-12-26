@@ -12,12 +12,42 @@
 //! display state's are (`display.rs`); the application folds it into the
 //! sketch edit's own step. A design saved without it has none: the
 //! application draws the sketch as before.
+//!
+//! The places follow the commands that change the paths to them
+//! (mitcad#6523, [`DocState::follow_sketch_places`]): Make Unique, Reparent
+//! Occurrence and Move Features into a Component.
 
 use super::display::path_uids;
-use super::{Document, ModelError, invalid};
-use crate::features::FeatureDef;
+use super::{DocState, Document, ModelError, invalid};
+use crate::features::{FeatureDef, OccurrencePath};
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
+
+impl DocState {
+    /// The sketches whose place is kept and their places, as `change`
+    /// changes them. A place that is the root now goes: a root's sketch has
+    /// none.
+    pub(super) fn follow_sketch_places(
+        &mut self,
+        change: &dyn Fn(&mut FeatureUid, &mut OccurrencePath),
+    ) {
+        let places = &mut self.display.sketch_places;
+        if places.is_empty() {
+            return;
+        }
+        *places = std::mem::take(places)
+            .into_iter()
+            .filter_map(|(mut sketch, place)| {
+                let Ok(uids) = path_uids(&place) else {
+                    return Some((sketch, place));
+                };
+                let mut path = OccurrencePath(uids);
+                change(&mut sketch, &mut path);
+                (!path.is_empty()).then(|| (sketch, path.to_string()))
+            })
+            .collect();
+    }
+}
 
 impl<K: Kernel> Document<K> {
     /// Keeps `occurrence` (a path from the root, `O1/O4`) as where a

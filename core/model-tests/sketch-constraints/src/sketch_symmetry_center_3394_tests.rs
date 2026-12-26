@@ -6,7 +6,7 @@
 //! no helper geometry. The pairs stay so when the geometry is dragged, the
 //! constraint is undone and redone as one step, a saved design opens with
 //! it, and a repeated or contradicting constraint is refused with the
-//! sketch left as it was. A line as `axis` mirrors as before.
+//! sketch left as it was.
 
 use serde_json::{Value, json};
 
@@ -315,35 +315,29 @@ fn a_movable_centre_carries_the_pair_undoes_and_survives_reopening() {
 }
 
 #[test]
-fn a_centre_is_a_point_and_a_line_still_mirrors() {
+fn a_circle_one_of_the_points_or_a_line_with_a_circle_is_refused() {
     let mut d = design();
     // Not about a circle, nor about one of the two points themselves.
-    for refused in [
-        json!({"type": "symmetric", "a": "p1", "b": "p4", "axis": "c8"}),
-        json!({"type": "symmetric", "a": "p1", "b": "p4", "axis": "p4"}),
-        json!({"type": "symmetric", "a": "c3", "b": "c8", "axis": "p19"}),
+    for (refused, says) in [
+        (
+            json!({"type": "symmetric", "a": "p1", "b": "p4", "axis": "c8"}),
+            "is not a line",
+        ),
+        (
+            json!({"type": "symmetric", "a": "p1", "b": "p4", "axis": "p4"}),
+            "constrained to itself",
+        ),
     ] {
-        rejected(
+        let error = rejected(
             &mut d,
             json!({"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": refused}),
         );
+        assert!(error.contains(says), "{refused}: {error}");
     }
-    // A line as before: mirrored about the sketch's y axis.
-    let y = command(
+    // Nor a line with a circle.
+    rejected(
         &mut d,
-        json!({"cmd": "sketch.axis", "sketch": "F1", "axis": "y"}),
-    )["entity"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    constrain(
-        &mut d,
-        json!({"type": "symmetric", "a": "p1", "b": "p19", "axis": y}),
-    );
-    let s = sketch(&d);
-    let (a, b) = (at(&s, "p1"), at(&s, "p19"));
-    assert!(
-        (a[0] + b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6,
-        "{s}"
+        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
+               "constraint": {"type": "symmetric", "a": "c3", "b": "c8", "axis": "p19"}}),
     );
 }

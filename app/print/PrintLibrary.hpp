@@ -252,8 +252,16 @@ void markHiddenRow(QTreeWidgetItem* row, const QPalette& palette);
 // A row's context menu in the managers (mitcad#1270) at `global`:
 // Duplicate, then Hide or Unhide for a base item, else Delete (disabled
 // when read only); logged "Context menu: Duplicate | Hide". What was
-// chosen.
-enum class ItemMenuChoice { None, Duplicate, Hide, Delete };
-ItemMenuChoice itemContextMenu(QWidget* parent, const LibraryItem& item, const QPoint& global);
+// chosen. For a material new designs can start with (`newDesigns`, not Not:
+// mitcad#6570) Use for New Designs comes after Duplicate, disabled for the
+// one they start with now.
+enum class ItemMenuChoice { None, Duplicate, NewDesigns, Hide, Delete };
+enum class NewDesignUse { Not, Offered, Used };
+ItemMenuChoice itemContextMenu(QWidget* parent, const LibraryItem& item, const QPoint& global,
+                               NewDesignUse newDesigns = NewDesignUse::Not);
+// Marks a list row as the material new designs start with (mitcad#6570), a
+// star after markInDesign's mark, with "Used for new designs" on both
+// columns; called after it.
+void markForNewDesigns(QTreeWidgetItem* row);
 
 } // namespace mitcad

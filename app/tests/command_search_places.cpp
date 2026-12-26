@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <QFile>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
@@ -175,30 +176,17 @@ void placeTests() {
         (QStringList{QStringLiteral("SURFACE/MODIFY"), QStringLiteral("SOLID/CREATE")}));
   CHECK(search::placeLine(base, QStringLiteral("surface.thicken"), captions) ==
         QStringLiteral("SURFACE › MODIFY, SOLID › CREATE"));
-  // New Component and Joint at home on the Assembly tab (mitcad#2690), also
-  // in Solid's Assemble group again (mitcad#2859), after their home.
-  CHECK(search::placeLine(base, QStringLiteral("solid.new_component"), captions) ==
-        QStringLiteral("ASSEMBLY › ASSEMBLE, SOLID › ASSEMBLE"));
+  // Joint at home on the Assembly tab (mitcad#2690), also in Solid's
+  // Assemble group again (mitcad#2859), after its home.
   CHECK(search::placeLine(base, QStringLiteral("assemble.joint"), captions) ==
         QStringLiteral("ASSEMBLY › ASSEMBLE, SOLID › ASSEMBLE"));
-  // Insert from Library: Solid › Insert, also the Assembly tab's Insert
-  // (mitcad#2859).
-  CHECK(search::placeLine(base, QStringLiteral("insert.library_component"), captions) ==
-        QStringLiteral("SOLID › INSERT, ASSEMBLY › INSERT"));
   // Material: a tool at home in Solid › Modify, also on the Make
   // workspace's three tabs (the owner, 18.11.2026); Edit Materials… in
   // Manage (the owner, 17.11.2026).
   CHECK(search::placeLine(base, QStringLiteral("solid.material"), captions) ==
         QStringLiteral("SOLID › MODIFY, MAKE_PRINT › MATERIALS, MAKE_LASER › MATERIALS, MAKE_CNC › MATERIALS"));
   CHECK(search::placeLine(base, QStringLiteral("solid.materials"), captions) == QStringLiteral("MANAGE › MATERIALS"));
-  // The design's side of the libraries (mitcad#2774): Manage › Libraries
-  // first, still in Tools › Libraries; Library Sources… in Tools only.
-  // Components in This Design… also in the Assembly tab's Insert
-  // (mitcad#2859).
-  CHECK(search::placeLine(base, QStringLiteral("tools.library_parts"), captions) ==
-        QStringLiteral("MANAGE › LIBRARIES, ASSEMBLY › INSERT, Menu bar › Tools"));
-  CHECK(search::placeLine(base, QStringLiteral("tools.publish_library"), captions) ==
-        QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
+  // Library Sources… in Tools only (mitcad#2774).
   CHECK(search::placeLine(base, QStringLiteral("tools.libraries"), captions) == QStringLiteral("Menu bar › Tools"));
   // The Library Manager on Manage too, Submit to Community Library in Tools
   // only (mitcad#2776).
@@ -206,12 +194,6 @@ void placeTests() {
         QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
   CHECK(search::placeLine(base, QStringLiteral("tools.submit_community_library"), captions) ==
         QStringLiteral("Menu bar › Tools"));
-  // Publishing the open design (mitcad#2777): Manage › Share first, still
-  // in File › Share.
-  for (const char* id : {"cloud.publish_design", "file.web_viewer", "file.update_web_viewer"}) {
-    CHECK(search::placeLine(base, QString::fromLatin1(id), captions) ==
-          QStringLiteral("MANAGE › SHARE, Menu bar › File"));
-  }
   // Create Sketch: Solid first, then its repeats on the new tabs.
   CHECK(base.placesOf(QStringLiteral("sketch.create")).front() == QStringLiteral("SOLID/CREATE"));
   CHECK(base.placesOf(QStringLiteral("sketch.create")).contains(QStringLiteral("SURFACE/CREATE")));
@@ -239,6 +221,27 @@ void placeTests() {
   CHECK(away.home(parameters).tab == QStringLiteral("BUILD"));
   CHECK(search::placeTexts(away, parameters, captions).front() == QStringLiteral("BUILD › OUTPUT"));
   CHECK(!search::placeLine(away, parameters, captions).contains(QStringLiteral("MANAGE")));
+
+  // The lines of all the commands at once (mitcad#6577) are each command's
+  // own, in the shipped layout and in a changed one; a command in no place
+  // has none.
+  for (const CommandLayout& layout : {base, afterMove, twice, away}) {
+    const QHash<QString, QStringList> places = layout.placesOfAll();
+    const QHash<QString, QString> lines = search::placeLines(layout, captions);
+    const QStringList placed = layout.placedCommands();
+    CHECK(!placed.isEmpty());
+    CHECK(places.size() == placed.size());
+    CHECK(lines.size() == placed.size());
+    for (const QString& id : placed) {
+      CHECK(places.value(id) == layout.placesOf(id));
+      CHECK(lines.value(id) == search::placeLine(layout, id, captions));
+      // The home leads the places.
+      const mitcad::LayoutPlace home = layout.home(id);
+      CHECK(home.isEmpty() || (places.value(id).front() + QLatin1Char('/')).startsWith(
+                                  home.tab + QLatin1Char('/') + home.group + QLatin1Char('/')));
+    }
+    CHECK(!lines.contains(QStringLiteral("sketch.create_3d")));
+  }
 
   // The line is made from the layout given: no layout file is read.
   CHECK(CommandLayoutStore::loadCount() == loads);

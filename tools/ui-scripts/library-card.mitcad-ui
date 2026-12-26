@@ -1,0 +1,239 @@
+# SPDX-License-Identifier: MIT
+# Insert from Library without options, and Place Component's card for
+# components without a mount frame (mitcad#6923; app/command-notes/
+# library-place-component.md), on an empty design with a library of a
+# Spacer (20 x 20, two sizes: S 10 high, L 30 high with a supplier's
+# article SP-30) and a Block (10 x 10 x 10, no options), neither with a
+# mount frame (tools/ui-scripts/library-card-library.sh).
+#   1. The window opens at 80 % of the screen and shows no size, filter or
+#      articles; Insert opens the card with the sizes, without the inputs of
+#      a mount frame, the Spacer previewed at the origin; Esc places nothing.
+#   2. The size L chosen on the card: its designation and articles; Place
+#      puts it in at the origin in one undo step and closes the card; Undo.
+#   3. The Block, without options, placed with Enter; Undo. Then a copy of
+#      the Spacer.
+#   4. A search for the article's number: the card starts on the size L.
+#   5. The window's size kept for its next opening.
+#   6. Replace Component keeps the choice in the window: the Block replaced
+#      by the Spacer in the size L, chosen there.
+# Run by tools/ui-library-card-test.sh.
+expect-ever 'View area'
+wait-idle
+capture-undo-depth start
+
+# 1. The window without a size, the card with it, Esc.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser window opened at 1280x800 [(]default size[)], wholly on a screen$' 10
+focus-widget librarySearch
+type 'Spacer'
+wait-log '^Library browser selected test-card/spacer: version '
+wait-idle
+expect-no-widget librarySize0
+expect-no-widget rowFilterSupplier
+expect-no-widget libraryForm
+expect-no-widget libraryRowDetails
+expect-no-widget libraryModeledThreads
+expect-widget-property libraryLinked checked true
+mark
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options of test-card/spacer: Short$'
+wait-log '^Inspect Place Component: place part Spacer: no mount frame, shown at the origin with options none [(]row Short[)], Enter drops it in$' 30
+wait-idle
+expect-widget-property librarySize0 currentText S
+expect-widget-property rowFilterSupplier visible true
+expect-no-widget select_at
+expect-no-widget input_frame
+expect-no-widget input_rotate
+expect-no-widget input_offset
+expect-no-widget input_flip
+expect-no-widget input_show_origins
+expect-no-widget input_modeled_threads
+key Escape
+wait-idle
+expect-no-widget librarySize0
+expect-no-log '^Inserted component '
+expect-undo-depth ${start} 0
+expect-model-bodies 0 0
+
+# 2. Another size on the card.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Spacer'
+wait-log "^Library search 'Spacer': 1 components, "
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+mark
+qt-choice librarySize0 'L'
+wait-log '^Placing options size Long$'
+wait-log '^Placing options row Long: designation Spacer L; supplier part numbers Acme SP-30'
+wait-log '^Inspect Place Component: place part Spacer: no mount frame, shown at the origin with options none [(]row Long[)], Enter drops it in$' 30
+wait-idle
+expect-widget-property placingDesignation text '<b>Designation:</b> Spacer L'
+expect-no-log '^Command Place Component started$'
+expect-undo-depth ${start} 0
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component Spacer L [(]linked[)] from test-card v1[.]0[.]0 ' 30
+wait-log '^Insert from Library: test-card/spacer has no mount frame: dropped in at the origin$'
+wait-log '^Done Place Component$'
+wait-idle
+expect-no-widget librarySize0
+expect-model-bodies 1 12000
+expect-model-text '{"query":"components"}' occurrences.0.world.0.3 '^0$'
+expect-model-text '{"query":"components"}' occurrences.0.world.1.3 '^0$'
+expect-model-text '{"query":"components"}' occurrences.0.world.2.3 '^0$'
+expect-undo-depth ${start} 1
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-model-bodies 0 0
+expect-undo-depth ${start} 0
+
+# 3. Without any options, then a copy.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Block'
+wait-log '^Library browser selected test-card/block: version '
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options of test-card/block: none$'
+wait-idle
+expect-no-widget placingOptions
+expect-no-widget select_at
+key Return
+wait-log '^Inserted component Block [(]linked[)] from test-card v1[.]0[.]0 ' 30
+wait-log '^Done Place Component$'
+wait-idle
+expect-model-bodies 1 1000
+expect-undo-depth ${start} 1
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-model-bodies 0 0
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'Spacer'
+wait-log '^Library browser selected test-card/spacer: version '
+wait-idle
+button '^Copy' libraryCopy
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+qt-choice librarySize0 'L'
+wait-log '^Placing options size Long$'
+wait-idle
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component Spacer L [(]copy[)] from test-card v1[.]0[.]0 ' 30
+wait-log '^Done Place Component$'
+wait-idle
+expect-model-bodies 1 12000
+expect-undo-depth ${start} 1
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-model-bodies 0 0
+expect-undo-depth ${start} 0
+
+# 4. The size that a search for an article's number found.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type 'SP-30'
+wait-log "^Library search 'SP-30' as a part number: 1 components$"
+wait-log '^Library browser start size Long from the search$'
+wait-idle
+expect-no-widget librarySize0
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options of test-card/spacer: Long$'
+wait-idle
+expect-widget-property librarySize0 currentText L
+key Escape
+wait-idle
+
+# 5. The window's size, kept.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-idle
+dialog-resize 1240 760
+wait-idle
+key Escape
+wait-log '^Library browser window size kept: 1240x760$'
+focus-main
+wait-idle
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser window opened at 1240x760 [(]kept size[)], wholly on a screen$' 10
+
+# 6. Replace Component: the size chosen in the window.
+focus-widget librarySearch
+key ctrl+a
+type 'Block'
+wait-log '^Library browser selected test-card/block: version '
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+key Return
+wait-log '^Inserted component Block [(]linked[)] from test-card v1[.]0[.]0 ' 30
+wait-log '^Browser Root/Block:1 at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Block:1 at ' 'Replace Component'
+wait-log '^Replace Component dialog opened: Block:1, 1 occurrences$' 30
+focus-dialog '^Replace Component$' 20
+button '^Choose$'
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser window opened at 1240x760 [(]kept size[)], wholly on a screen$' 10
+focus-widget librarySearch
+key ctrl+a
+type 'Spacer'
+wait-log '^Library browser selected test-card/spacer: version .*, size Short, licence MIT$'
+wait-idle
+expect-widget-property librarySize0 currentText S
+qt-choice librarySize0 'L'
+wait-log '^Library size Long$'
+wait-idle
+button '^Insert$' libraryPrimary
+wait-log '^Replace Component: library part test-card/spacer chosen$'
+focus-dialog '^Replace Component$' 20
+wait-log '^Replace Component preview: .*, all occurrences: occurrences 1, references 0, unmatched 0$' 60
+wait-idle
+expect-no-log '^Command Place Component started$'
+expect-model-bodies 1 12000
+button '^OK$'
+wait-log '^Replace Component: Block replaced by .* in 1 occurrences, 0 unmatched$' 30
+focus-main
+wait-idle
+expect-model-bodies 1 12000
+expect-undo-depth ${start} 2
+key ctrl+z
+wait-log '^Undo: Replace Block with ' 20
+wait-idle
+expect-model-bodies 1 1000
+expect-never 'TestDriver: FAIL'

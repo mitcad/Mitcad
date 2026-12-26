@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MIT
+# Open Linked Design as a command (mitcad#6574) on
+# open-linked-design-holder.json: Plate:1 (O1) of the design itself, part:1
+# (O2) linked from part.mitcad and sub:1 (O3) linked from sub.mitcad with its
+# components Bracket and Pin.
+#   0. Keyboard Shortcuts: Open Linked Design has no key; F7 given to it.
+#   1. F7 with nothing selected, with Plate:1's row and with two linked
+#      rows: the status line says what to select and nothing opens.
+#   2. part:1's Browser row: F7 opens part.mitcad in a tab of its own; F7
+#      there, with nothing selected, is that design's, not the hidden
+#      holder's with part:1 selected (mitcad#6770).
+#   3. A face of the part in the view, then its body: the command search
+#      finds the command and runs it, the part's tab comes forward.
+#   4. A face of a component inside sub:1: F7 opens sub.mitcad; so it does
+#      with that component itself selected.
+#   5. At the Mode Play, where the context menus offer it too, the command
+#      stays enabled.
+# Nothing changes the holder. Run by tools/ui-open-linked-design-test.sh.
+wait-idle 30
+capture-document-window holder
+expect-model-bodies 4 10008
+capture-undo-depth start
+command view.iso
+command view.fit
+wait-idle
+
+# 0. Keyboard Shortcuts: F7 for Open Linked Design.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+focus-widget shortcutSearch
+type 'Open Linked Design'
+key Down
+wait-log '^Keyboard Shortcuts row: Open Linked Design \| 3D View \| \(none\)$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Open Linked Design \| '
+key F7
+wait-log '^Keyboard Shortcuts key: Open Linked Design \| 3D View = F7$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-no-log '^Keyboard Shortcuts conflict'
+
+# 1. Nothing suitable selected.
+mark
+focus-widget modelView
+key F7
+wait-log '^Open Linked Design: nothing to open in 0 item\(s\)$'
+wait-log '^Status info: Select a linked component or a body of it to open its linked design[.]$'
+mark
+click-logged '^Browser Root/Plate:1 at '
+wait-log '^Selected: 1 component \[component C[0-9]+ in O1\]$'
+key F7
+wait-log '^Open Linked Design: nothing to open in 1 item\(s\)$'
+wait-log '^Status info: Select a linked component or a body of it to open its linked design[.]$'
+mark
+click-logged '^Browser Root/part:1 at '
+wait-log '^Selected: 1 component \[component C[0-9]+ in O2\]$'
+click-logged '^Browser Root/sub:1 at ' left ctrl
+wait-log '^Selected: 2 components '
+key F7
+wait-log '^Open Linked Design: nothing to open in 2 item\(s\)$'
+wait-idle
+expect-never '^Open Linked Design: .*[.]mitcad$'
+expect-document-windows 1
+
+# 2. The linked component's row in the Browser (Plate:1's first: a click on
+# a selected row selects nothing new).
+mark
+click-logged '^Browser Root/Plate:1 at '
+wait-log '^Selected: 1 component \[component C[0-9]+ in O1\]$'
+mark
+click-logged '^Browser Root/part:1 at '
+wait-log '^Selected: 1 component \[component C[0-9]+ in O2\]$'
+key F7
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+capture-document-window part
+expect-model-bodies 1 1000
+# The other way round (mitcad#6770): the part's tab is shown with nothing
+# selected, the holder's is hidden with part:1 selected. F7 is the shown
+# design's, so nothing opens.
+mark
+focus-widget modelView
+key F7
+wait-log '^Open Linked Design: nothing to open in 0 item\(s\)$'
+wait-idle
+expect-no-log '^Open Linked Design: (.*[.]mitcad|nothing to open in 1 item\(s\))$'
+expect-document-window-active part
+expect-document-windows 2
+focus-document-window holder
+wait-idle
+
+# 3. A face of the linked part, then its body, by the command search. With no
+# command the pick places are logged only when asked for.
+mark
+idle-pick-places
+click-pick 'face [^ ]+ in O2 at '
+wait-log '^Selected: 1 face \[face .* in O2\]$'
+command view.select_parent
+wait-log '^Selected: 1 body \[body F[0-9]+[.]b0 in O2\]$'
+mark
+command tools.search
+focus-widget commandSearchInput
+type 'Open Linked Design'
+expect-command-search 'Open Linked Design' assemble.open_linked_design
+key Return
+wait-log '^Command search chose assemble[.]open_linked_design$'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+expect-document-window-active part
+expect-document-windows 2
+focus-document-window holder
+wait-idle
+
+# 4. Inside the design linked with its components: a face, then a component.
+# focus-widget makes the frame of all the tabs the target of the next key,
+# which still runs the shown design's command (mitcad#6770): the part's tab,
+# with nothing selected, is hidden beside it.
+mark
+idle-pick-places
+click-pick 'face [^ ]+ in O3/O[0-9]+ at '
+wait-log '^Selected: 1 face \[face .* in O3/O[0-9]+\]$'
+focus-widget modelView
+key F7
+wait-log '^Open Linked Design: .*/sub[.]mitcad$'
+wait-idle
+expect-document-windows 3
+capture-document-window sub
+expect-model-bodies 2 1008
+focus-document-window holder
+wait-idle
+mark
+command view.select_parent
+wait-log '^Selected: 1 body \[body F[0-9]+[.]b0 in O3/O[0-9]+\]$'
+command view.select_parent
+wait-log '^Selected: 1 component \[component C[0-9]+ in O3/O[0-9]+\]$'
+mark
+focus-widget modelView
+key F7
+wait-log '^Open Linked Design: .*/sub[.]mitcad$'
+expect-document-window-active sub
+expect-document-windows 3
+focus-document-window holder
+wait-idle
+expect-undo-depth ${start} 0
+expect-document-modified no
+
+# 5. The Mode Play keeps no change of the design; opening another one is none.
+mark
+command assemble.mode_play
+wait-log '^Mode: Play \(chosen\)$' 10
+wait-idle
+expect-command-enabled assemble.open_linked_design true
+expect-never 'Recompute failed|TestDriver: FAIL'
+quit

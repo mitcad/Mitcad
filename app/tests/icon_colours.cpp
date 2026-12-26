@@ -246,7 +246,9 @@ void iconSourceTests() {
   // Warm colours are for construction and inspection: these icons draw
   // bodies and faces and keep none of them.
   for (const char* name : {"press-pull", "face-edit", "replace-face", "rib", "web", "environment", "isolate"}) {
-    for (const QColor& colour : coloursOf(iconSource(QString::fromLatin1(name)))) {
+    const QList<QColor> colours = coloursOf(iconSource(QString::fromLatin1(name)));
+    CHECK(!colours.isEmpty());
+    for (const QColor& colour : colours) {
       const std::optional<IconRole> role = iconRole(colour);
       const bool warm = role == IconRole::ConstructionNear || role == IconRole::ConstructionFar ||
                         role == IconRole::ConstructionLine || role == IconRole::Status;

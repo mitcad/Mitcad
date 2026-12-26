@@ -5,7 +5,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::sheet::{Allowance, Relief, warn_legacy_bend_relief};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -364,6 +365,15 @@ pub struct SheetFlangeDef<P = ParamId> {
     /// (mitcad#3125); none: `miter`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corner_shape: Option<SheetCornerShape>,
+    /// Where a free side of the panel leans outward from an end of the
+    /// whole edge (a chamfered corner beside it), so that the panel is
+    /// wider at the bend's start than at the edge, the wall keeps the
+    /// edge's own width and the bend's end runs, straight in the flat
+    /// pattern, from the panel's corner to the wall's (mitcad#6439, the
+    /// `.ipt` import's flanges). Without it the bend and its wall are as
+    /// wide as the panel there (mitcad#1576).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_width: bool,
 }
 
 impl<P> SheetFlangeDef<P> {
@@ -479,6 +489,17 @@ pub struct SheetFoldDef<P = ParamId> {
     pub body: BodyUid,
     pub panel: PanelId,
     pub line: FoldLine,
+    /// The further curves of a bend line of several (mitcad#6787): with
+    /// `line`'s curve, which gives its direction, one open chain of lines and
+    /// arcs of that sketch. A curved line folds a sheet of board with a sharp
+    /// crease; `position`, `radius`, `relief` and `allowance` are a straight
+    /// fold's.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        with = "mitcad_sketch::internal::curves_serde"
+    )]
+    pub chain: Vec<EntityUid>,
     pub stationary_side: StationarySide,
     pub angle: P,
     #[serde(default)]
@@ -664,6 +685,7 @@ impl<P> SheetFlangeDef<P> {
             relieve_ends: self.relieve_ends,
             angle_from: self.angle_from.clone(),
             corner_shape: self.corner_shape,
+            keep_width: self.keep_width,
         })
     }
 }
@@ -707,6 +729,7 @@ impl<P> SheetFoldDef<P> {
             body: copy,
             panel: copy,
             line: clone,
+            chain: clone,
             stationary_side: copy,
             angle: param,
             position: copy,
@@ -915,6 +938,14 @@ impl FeatureInfo for SheetFlangeDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 impl FeatureInfo for SheetBendDef {
     fn references(&self) -> References {
@@ -941,6 +972,14 @@ impl FeatureInfo for SheetBendDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body, self.moving_body.unwrap_or(self.body)])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 impl FeatureInfo for SheetFoldDef {
     fn references(&self) -> References {
@@ -956,6 +995,14 @@ impl FeatureInfo for SheetFoldDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 impl FeatureInfo for SheetCornerRoundDef {
     fn references(&self) -> References {
@@ -968,6 +1015,14 @@ impl FeatureInfo for SheetCornerRoundDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 impl FeatureInfo for SheetCornerChamferDef {
     fn references(&self) -> References {
@@ -978,6 +1033,14 @@ impl FeatureInfo for SheetCornerChamferDef {
         checked(c, self.body, self.references())
     }
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

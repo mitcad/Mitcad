@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/analysis.rs: Mitcad shapes and their
+// C++ half of core/ffi-kernel/src/kernel/analysis.rs: Mitcad shapes and their
 // named sub-shapes measured with the analysis library
 // (geometry/analysis), STEP files read with the exchange library
 // (geometry/io).
@@ -32,6 +32,11 @@ struct AnalysisComparison;
 struct AnalysisEdgeMiddle;
 struct AnalysisFacePoints;
 struct AnalysisNewFace;
+struct AnalysisRing;
+struct AnalysisWithoutRings;
+struct AnalysisNearest;
+struct AnalysisEndCone;
+struct AnalysisSpan;
 
 class AnalysisInterferences {
 public:
@@ -106,10 +111,21 @@ AnalysisProperties analysis_properties(const geometry::Shape& shape, double dens
 AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name);
 AnalysisSeparation analysis_between(const geometry::Shape& a, rust::Str a_name,
                                     const geometry::Shape& b, rust::Str b_name);
+// The point of a body (empty name) or of its faces, edges or vertices by
+// name nearest (x, y, z) (mitcad#6677).
+AnalysisNearest analysis_nearest(const geometry::Shape& shape, rust::Str name, double x, double y, double z);
 AnalysisFaceGap analysis_face_gap(const geometry::Shape& a, rust::Str a_name,
                                   const geometry::Shape& b, rust::Str b_name);
 std::unique_ptr<AnalysisInterferences> analysis_interferences(const ShapeList& bodies,
                                                               double min_volume);
+// What of an overlap lies outside the rings of mating threads (mitcad#6575).
+AnalysisWithoutRings analysis_without_rings(const geometry::Shape& overlap, rust::Slice<const AnalysisRing> rings);
+// The cones that open away from a cylinder on its axis, and how far faces
+// reach along an axis (mitcad#6703: geometry::end_cones, faces_along).
+rust::Vec<AnalysisEndCone> analysis_end_cones(const geometry::Shape& shape, const std::array<double, 3>& origin,
+                                              const std::array<double, 3>& direction, double radius, bool internal);
+AnalysisSpan analysis_faces_along(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                                  const std::array<double, 3>& origin, const std::array<double, 3>& direction);
 std::unique_ptr<AnalysisSection> analysis_section(const geometry::Shape& shape,
                                                   const AnalysisPlane& plane);
 // Null when the plane leaves the body whole.
@@ -165,6 +181,8 @@ rust::Vec<double> analysis_segments_crossings(const geometry::Shape& shape, rust
 
 // The number of distinct faces of the shape.
 std::size_t analysis_face_count(const geometry::Shape& shape);
+// The number of distinct edges of the shape.
+std::size_t analysis_edge_count(const geometry::Shape& shape);
 // Every named edge's middle (geometry::edge_middles).
 rust::Vec<AnalysisEdgeMiddle> analysis_edge_middles(const geometry::Shape& shape);
 // Points inside every named face (geometry::face_points).

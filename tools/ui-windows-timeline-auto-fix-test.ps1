@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser core/model/src/document/auto_fix.rs tools/cli
+# check-all sources: app/browser core/model-commands/src/document/auto_fix.rs tools/cli
 # Auto Fix in the timeline's context menu (mitcad#1223) in the build VM,
 # as tools/ui-timeline-auto-fix-test.sh on Linux: the shared steps
 # tools/ui-scripts/timeline-auto-fix.mitcad-ui on the design that

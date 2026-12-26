@@ -70,6 +70,12 @@ pub mod index;
 mod numbers;
 // The library parts that design files hold (mitcad#6093).
 pub mod design_parts;
+// The versions' manifests, read once in the process (mitcad#6629).
+pub(crate) mod kept;
+pub use kept::KeptManifest;
+// Where MitCad Cloud's curators put a Community library's categories, kept
+// beside its clone (mitcad#6930).
+pub mod placement;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -88,7 +94,7 @@ use serde::Serialize;
 
 use crate::VcsError;
 use crate::remote::{Control, ErrorClass, GitCli, RemoteError, check_url, https, redact};
-use manifest::{LIBRARY_MANIFEST, MAX_COMPONENT, MAX_MANIFEST, Manifest, read_json};
+use manifest::{LIBRARY_MANIFEST, MAX_COMPONENT, MAX_MANIFEST};
 
 /// The largest library a fetch keeps (its bare clone on disk, every
 /// version's history). It stops a fetch of a repository that is no
@@ -359,7 +365,8 @@ impl LibraryRepo {
 
     /// What the repository is at `commit`.
     pub fn kind(&self, commit: ObjectId) -> RepoKind {
-        if matches!(self.read(commit, LIBRARY_MANIFEST), Ok(Some(_))) {
+        // Found, not read: [`LibraryRepo::manifest`] reads it once.
+        if matches!(self.blob_id(commit, LIBRARY_MANIFEST), Ok(Some(_))) {
             RepoKind::Library
         } else if matches!(
             self.read(commit, tutorials::TUTORIALS_MANIFEST),
@@ -371,15 +378,11 @@ impl LibraryRepo {
         }
     }
 
-    /// The library's manifest at `commit` (read, not checked).
-    pub fn manifest(&self, commit: ObjectId) -> Result<Manifest, VcsError> {
-        let data = self.read(commit, LIBRARY_MANIFEST)?.ok_or_else(|| {
-            not_found(format!(
-                "version {} has no {LIBRARY_MANIFEST}: it is not a MitCad library",
-                commit.to_hex_with_len(7)
-            ))
-        })?;
-        read_json(&data, LIBRARY_MANIFEST).map_err(VcsError::File)
+    /// The library's manifest at `commit`, a commit of this repository; it
+    /// may have problems ([`KeptManifest::problems`]). Read once in the
+    /// process and kept, as a commit never changes (mitcad#6629).
+    pub fn manifest(&self, commit: ObjectId) -> Result<Arc<KeptManifest>, VcsError> {
+        kept::KeptManifests::shared().read(self, commit)
     }
 
     /// The B-rep data a design's text refers to, from the same commit.
@@ -964,8 +967,11 @@ impl LibraryCache {
         let (id, name, problems) = match (kind, head) {
             (RepoKind::Library, Some(head)) => {
                 let manifest = repo.manifest(head)?;
-                let problems = manifest.problems();
-                (manifest.id, manifest.name, problems)
+                (
+                    manifest.id.clone(),
+                    manifest.name.clone(),
+                    manifest.problems().clone(),
+                )
             }
             (RepoKind::Tutorials, Some(head)) => {
                 let (tutorials, _, problems) = repo.tutorials(head)?;

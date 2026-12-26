@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_edits.rs. The profile, tool and
+// C++ half of core/ffi-kernel/src/kernel/surface_edits.rs. The profile, tool and
 // curve types are the ones their bridges generate.
 
 #include <cstddef>

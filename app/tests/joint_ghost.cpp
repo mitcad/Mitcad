@@ -73,7 +73,9 @@ void coverTests() {
 
 // Origin B leaves out origin A's occurrence (mitcad#3033), by its whole
 // path: O1 and O2 two occurrences of one component at the same place, O3 a
-// sub-assembly with the parts O3/O4 and O3/O5.
+// sub-assembly with the parts O3/O4 and O3/O5. As-Built Joint's component B
+// and Constraint's geometry 2 go by the same rule (mitcad#3067;
+// tools/ui-constraint-coincident-test.sh picks them in the application).
 void sideBTests() {
   // A not picked: everything.
   CHECK(jointSideBTakes(s("O1"), std::nullopt));
@@ -93,31 +95,6 @@ void sideBTests() {
   // The root's own geometry on both sides: one component.
   CHECK(!jointSideBTakes(s(""), s("")));
   CHECK(jointSideBTakes(s("O1"), s("")));
-}
-
-// As-Built Joint's component B and Constraint's geometry 2 by the same
-// rule (mitcad#3067), on the occurrences of sideBTests: a pick's
-// occurrence is a body's or a browser row's path, or geometry's.
-void secondPickTests() {
-  // As-Built Joint, component A picked as the body of O1: component B
-  // takes not O1's body nor O1's browser row; O2, the copy at the same
-  // place, it does.
-  CHECK(!jointSideBTakes(s("O1"), s("O1")));
-  CHECK(jointSideBTakes(s("O2"), s("O1")));
-  // Component A a part in a sub-assembly: B its neighbour or the
-  // sub-assembly itself, not the part again.
-  CHECK(!jointSideBTakes(s("O3/O4"), s("O3/O4")));
-  CHECK(jointSideBTakes(s("O3/O5"), s("O3/O4")));
-  CHECK(jointSideBTakes(s("O3"), s("O3/O4")));
-  // Constraint, geometry 1 a face of O2: geometry 2 and the second face
-  // not on O2, but on O1 at the same place; geometry 1 on the root's own
-  // geometry, geometry 2 on an occurrence, not on the root's own.
-  CHECK(!jointSideBTakes(s("O2"), s("O2")));
-  CHECK(jointSideBTakes(s("O1"), s("O2")));
-  CHECK(jointSideBTakes(s("O1"), s("")));
-  CHECK(!jointSideBTakes(s(""), s("")));
-  // A Constraint Set row whose geometry 1 is not picked yet: anything.
-  CHECK(jointSideBTakes(s("O2"), std::nullopt));
 }
 
 // The first pick picked again once the second is set (mitcad#3082): Joint's
@@ -151,10 +128,6 @@ void firstPickTests() {
   CHECK(!jointSideATakes(s(""), s("")));
   CHECK(jointSideATakes(s("O1"), s("")));
   CHECK(jointSideATakes(s(""), s("O1")));
-  // Both directions together: A on O1 and B on O2 each refuse only the
-  // other's occurrence, so neither can be moved onto the other's.
-  CHECK(jointSideBTakes(s("O2"), s("O1")) && !jointSideBTakes(s("O1"), s("O1")));
-  CHECK(jointSideATakes(s("O1"), s("O2")) && !jointSideATakes(s("O2"), s("O2")));
 }
 
 } // namespace
@@ -164,7 +137,6 @@ int jointGhostTests() {
   decisionTests();
   coverTests();
   sideBTests();
-  secondPickTests();
   firstPickTests();
   return failures;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/text.rs.
+// C++ half of core/ffi-kernel/src/kernel/text.rs.
 
 #include "rust/cxx.h"
 

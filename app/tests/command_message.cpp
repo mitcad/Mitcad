@@ -20,27 +20,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRect>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStringList>
 #include <QTextDocument>
 #include <QVBoxLayout>
+#include <QVector>
 
 #include <cstdio>
-
-namespace {
-
-// Lays out what changed, the text's layout done in steps by a timer too.
-void settle() {
-  QElapsedTimer clock;
-  clock.start();
-  while (clock.elapsed() < 150) {
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-  }
-}
-
-} // namespace
 
 int commandMessageTests() {
   using namespace mitcad;
@@ -91,6 +79,29 @@ int commandMessageTests() {
   layout->addLayout(buttons);
   layout->addStretch();
   page.setWidget(panel);
+  // Lays out what changed: until the panel, the message with its scroll bar
+  // and OK have stayed the same for three passes, at most two seconds.
+  // Asking the text for its size finishes its layout, which a timer does in
+  // steps otherwise.
+  const auto settle = [panel, message, ok] {
+    const auto places = [panel, message, ok] {
+      const QScrollBar* scroll = message->verticalScrollBar();
+      return QVector<QRect>{panel->geometry(), message->geometry(), ok->geometry(),
+                            QRect(scroll->maximum(), scroll->value(), 0, 0)};
+    };
+    QElapsedTimer clock;
+    clock.start();
+    QVector<QRect> before = places();
+    int still = 0;
+    while (still < 3 && clock.elapsed() < 2000) {
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+      message->document()->size();
+      const QVector<QRect> now = places();
+      still = now == before ? still + 1 : 0;
+      before = now;
+    }
+  };
   page.resize(300, 800);
   page.show();
   settle();

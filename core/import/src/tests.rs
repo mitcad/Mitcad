@@ -2,16 +2,18 @@
 //! Importer tests on synthetic dumps with the mock kernel.
 //!
 //! This file only declares the test modules. [`support`] holds what several
-//! of them share: the test kernel, the stored-geometry fixture and the
-//! builders of the block design and of sketches. Every other module holds
-//! the tests of one topic with the helpers only that topic uses. A new test
-//! goes into the module of its topic; a helper that two modules need goes
-//! into `support` (items `pub(super)`) and into the `use support::{..}`
-//! list below, which lets every module reach it through `use super::*`.
+//! of them share: the measuring mock kernel, the stored-geometry fixture
+//! and the builders of the block design and of sketches. Every other module
+//! holds the tests of one topic with the helpers only that topic uses. A
+//! new test goes into the module of its topic; a helper that two modules
+//! need goes into `support` (items `pub(super)`) and into the
+//! `use support::{..}` list below, which lets every module reach it through
+//! `use super::*`.
 
 // The api and the model for the mock kernel, and the replay for it, come
 // compiled from these crates instead of being compiled again here
-// (mitcad#3741); the tests' `TestKernel` still compiles them for itself.
+// (mitcad#3741). No kernel of the tests' own: what one needs is a setting
+// of the mock kernel (mitcad#6630).
 use mitcad_model_tests_support as _;
 use mitcad_model_tests_support_import as _;
 
@@ -21,6 +23,11 @@ use mitcad_dump::Dump;
 use mitcad_model::testing::MockKernel;
 #[allow(unused_imports)]
 use mitcad_model::testing::MockShape;
+#[allow(unused_imports)]
+use mitcad_model::testing::replay::{
+    SlowExtrusions, busy_call_for, edge_point, face_point, hash, slow_call, slow_call_for,
+    without_uids,
+};
 #[allow(unused_imports)]
 use mitcad_model::{
     BodyKind, BooleanOp, BooleanOutput, BoundingBox, Chamfer, EdgeName, ExtrudeFeatureSpec,
@@ -65,16 +72,15 @@ use std::sync::Arc;
 #[allow(unused_imports)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
-// The shared test kernel, fixtures and builders.
+// The shared measuring kernel, fixtures and builders.
 mod support;
 #[allow(unused_imports)]
 use support::{
-    LARGE, SMALL, SlowExtrusions, TestGeometry, TestKernel, add, assembly_dump, assert_parametric,
-    at, block_dump, block_history, busy_call_for, circle_sketch, decoded_small_rectangle, dump,
-    edge_point, entity, extrude, extrusion_of, face_point, fillet_item, gcircle, gfixed, gline,
-    gpoint, group_sketch_dump, hash, import, param, point_at, radius, rectangle_sketch, reference,
-    shapes, sketch_query, slow_call, slow_call_for, slow_profile_import, thread_item,
-    timeline_dump, two_rectangles, wall_clock, without_uids,
+    LARGE, SMALL, TestGeometry, add, assembly_dump, assert_parametric, at, block_dump,
+    block_history, circle_sketch, decoded_small_rectangle, dump, entity, extrude, extrusion_of,
+    fillet_item, gcircle, gfixed, gline, gpoint, group_sketch_dump, import, param, point_at,
+    radius, rectangle_sketch, reference, replay_kernel, shapes, sketch_query, slow_profile_import,
+    thread_item, timeline_dump, two_rectangles, wall_clock,
 };
 
 // The topics.
@@ -219,3 +225,16 @@ mod ipt_tapped_hole_6020_tests;
 // A large assembly's import keeps one undo step as it goes, and the time
 // limit ends the walk over the timeline (mitcad#5976).
 mod undo_and_time_limit_5976_tests;
+// A generated spur gear's teeth of the `.ipt` decoder: a gap's sketch, its
+// cut and the cut's circular pattern (mitcad#6220).
+mod spur_gear_6220_tests;
+// The same questions about a definition whichever way it is taken: the
+// bodies its join merged, the bodies before it, valid bodies (mitcad#6465).
+mod judged_definitions_6465_tests;
+// The rest of a large import's commands in few undo steps, and an import
+// whose memory stays low ends with what it has, the occurrences where the
+// file has them (mitcad#6475).
+mod large_import_6475_tests;
+// A fillet's next edge guesses, found and evaluated while the definition
+// before them still runs on its worker (mitcad#6804).
+mod guesses_ahead_6804_tests;

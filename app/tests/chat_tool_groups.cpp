@@ -3,10 +3,11 @@
 // for them (agent/ChatLogic.hpp, core/mcp/src/chat/groups.rs): the
 // conversation's entries as ChatController keeps them; text, three calls
 // (one failed), an approval card, two calls and text are a group of three
-// and one of two around the card; a group's head follows its latest call;
-// one call is its own line; the stored history's calls group the same way.
-// An executable of its own (app.chat_tool_groups): it needs the Rust
-// bridge, which test_app does not link.
+// and one of two around the card; the stored history's calls group the same
+// way. What a group's head says as its calls change is proved in
+// core/mcp/src/chat/tests.rs.
+// In the bundle test_app_services (app.chat_tool_groups): it needs the
+// Rust bridge, which test_app does not link.
 #include "agent/ChatLogic.hpp"
 
 #include <cstdio>
@@ -100,28 +101,6 @@ MITCAD_BUNDLED_TEST(chat_tool_groups) {
   CHECK(toolGroupOf(entries, 5).isEmpty());
   CHECK(toolGroupOf(entries, 0).isEmpty());
   CHECK(toolGroupOf(entries, -1).isEmpty());
-
-  // The head follows its latest call: done, then failed (the error colour
-  // is the panel's while the state is failed).
-  entries[4].insert(QStringLiteral("state"), QStringLiteral("done"));
-  QJsonObject group = toolGroupOf(entries, 4);
-  CHECK(group.value(QStringLiteral("state")).toString() == QStringLiteral("done"));
-  CHECK(group.value(QStringLiteral("head")).toString() ==
-        QStringLiteral("3 calls (1 failed) · model_command · add_feature box"));
-  entries[4].insert(QStringLiteral("state"), QStringLiteral("failed"));
-  group = toolGroupOf(entries, 2);
-  CHECK(group.value(QStringLiteral("state")).toString() == QStringLiteral("failed"));
-  CHECK(group.value(QStringLiteral("failed")).toInt() == 2);
-  CHECK(group.value(QStringLiteral("head")).toString() ==
-        QStringLiteral("3 calls (2 failed) · model_command · add_feature box — failed"));
-
-  // A new call after the text starts a new group, alone on its line.
-  entries << call(QStringLiteral("t6"), QStringLiteral("ui_state"), QString(), QStringLiteral("running"));
-  group = toolGroupOf(entries, 9);
-  CHECK(group.value(QStringLiteral("first")).toInt() == 9);
-  CHECK(group.value(QStringLiteral("count")).toInt() == 1);
-  CHECK(group.value(QStringLiteral("head")).toString() == QStringLiteral("ui_state — running"));
-  CHECK(toolGroups(entries).size() == 3);
 
   // The stored history: calls carry error (ChatController adds the state).
   QList<QJsonObject> history;

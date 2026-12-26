@@ -51,7 +51,10 @@ mod tests;
 // The tool changes: a macro changer's own moves and the travel after a
 // change (mitcad#1013, phase 3).
 mod changer;
-pub use changer::{ChangeMove, check_tool_changes, check_with_tool_changes};
+pub use changer::{
+    ChangeMove, UncheckedMove, UnknownPosition, check_tool_changes,
+    check_tool_changes_per_operation, check_with_tool_changes,
+};
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -327,6 +330,10 @@ pub struct CollisionReport {
     /// The smallest clearance of the parts that are checked (none: nothing
     /// was checked); 0 when something collides.
     pub clearance: Option<Clearance>,
+    /// The moves of the tool changes that were not checked, as where they
+    /// start is not known, in the program's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unchecked: Vec<UncheckedMove>,
 }
 
 impl CollisionReport {

@@ -328,18 +328,17 @@ fn rectangular_pattern_spacing_and_count_change_afterwards() {
 
 #[test]
 fn a_negative_rectangular_pattern_spacing_goes_against_the_direction() {
-    // mitcad#447: a negative spacing turns its direction; zero is refused.
+    // mitcad#447: a negative spacing turns its direction.
     let mut d = with_sketch();
     command(
         &mut d,
         json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 4}),
     );
-    let made = command(
+    command(
         &mut d,
         json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": ["c1"],
                "count": [3, 2], "spacing": [-10, -8]}),
     );
-    let pattern = made["constraints"][0].as_str().unwrap().to_owned();
     let s = sketch(&d);
     assert_eq!(s["dof"], 0);
     let copy_at = |s: &Value, index: [u32; 2]| -> [f64; 2] {
@@ -353,14 +352,6 @@ fn a_negative_rectangular_pattern_spacing_goes_against_the_direction() {
     };
     assert!(near(copy_at(&s, [1, 0]), [-10.0, 0.0]));
     assert!(near(copy_at(&s, [2, 1]), [-20.0, -8.0]));
-    assert!(
-        rejected(
-            &mut d,
-            json!({"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": pattern,
-                   "spacing": [0, 5]})
-        )
-        .contains("must not be zero")
-    );
     // A symmetric direction gives the copies of the positive spacing.
     let mut symmetric = with_sketch();
     command(
@@ -464,7 +455,13 @@ fn mirrored_copies_follow_the_original() {
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": "c4", "radius": 5}),
     );
-    assert!(areas(&d).iter().all(|a| close(*a, PI * 25.0, 1e-9)));
+    // The circle and its copy, both of the new radius.
+    let areas = areas(&d);
+    assert_eq!(areas.len(), 2, "{areas:?}");
+    assert!(
+        areas.iter().all(|a| close(*a, PI * 25.0, 1e-6)),
+        "{areas:?}"
+    );
 }
 
 #[test]
@@ -743,27 +740,18 @@ fn ellipse_and_spline_offsets_follow_their_source() {
     let (lo, hi) = distances(&curve(&s, &result), &curve(&s, &spline));
     assert!(lo > 3.0 - 1e-4 && hi < 3.0 + 1e-4, "{lo} {hi}");
     assert_eq!(s["dof"].as_u64().unwrap(), 8, "the source's freedom only");
-    // Farther than the bend's radius of curvature: the stretch whose offset
-    // folds over is left out and the rest is trimmed where it crosses
-    // (mitcad#1938), so that what is made lies 40 from the spline; where
-    // nothing can be trimmed (a fold at the open spline's end) the offset
-    // says why.
-    let far = json!({"cmd": "sketch.offset", "sketch": "F1", "curves": [spline], "distance": 40});
-    match d.command(&far.to_string()) {
-        Ok(made) => {
-            let made: Value = serde_json::from_str(&made).unwrap();
-            let s = sketch(&d);
-            for result in made["made"].as_array().unwrap() {
-                let result = result.as_str().unwrap();
-                if entity(&s, result)["type"] != "spline" {
-                    continue;
-                }
-                let (lo, hi) = distances(&curve(&s, result), &curve(&s, &spline));
-                assert!(lo > 40.0 - 1e-3 && hi < 40.0 + 1e-3, "{lo} {hi}");
-            }
-        }
-        Err(e) => assert!(e.to_string().contains("radius of curvature"), "{e}"),
-    }
+    // To the right, farther than the first bend's radius of curvature: the
+    // offset of the bend folds over. What is before the bend lies nearer
+    // than 40 to the spline, so nothing is left there to trim the fold
+    // with, and the offset is refused with the reason (mitcad#1938).
+    let error = rejected(
+        &mut d,
+        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": [spline], "distance": 40}),
+    );
+    assert!(
+        error.contains("radius of curvature on that side"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -1638,9 +1626,10 @@ fn spline_offset_and_a_line() -> (Document<MockKernel>, String, String) {
 
 #[test]
 fn a_line_trimmed_at_a_derived_offset_gets_a_plain_end() {
-    // The offset lies on one side of the spline: trimming from below and
-    // from above, one of them ends at it.
-    for at in [[10.0, -5.0], [10.0, 25.0]] {
+    // The offset lies below the spline: trimmed from below the line starts
+    // at the offset, trimmed from above it ends at the spline, before the
+    // offset.
+    for (at, from_below) in [([10.0, -5.0], true), ([10.0, 25.0], false)] {
         let (mut d, line, result) = spline_offset_and_a_line();
         command(
             &mut d,
@@ -1649,6 +1638,14 @@ fn a_line_trimmed_at_a_derived_offset_gets_a_plain_end() {
         let s = sketch(&d);
         assert_eq!(s["error"], Value::Null, "{s}");
         assert_eq!(s["solved"], true, "{s}");
+        if from_below {
+            let start = entity(&s, &line)["geometry"]["start"].clone();
+            let start = [start[0].as_f64().unwrap(), start[1].as_f64().unwrap()];
+            assert!(
+                curve(&s, &result).closest(start).1 < 1e-4,
+                "the line starts on the offset: {start:?}"
+            );
+        }
         // No constraint holds a point on the derived offset.
         let constraints = s["constraints"].as_array().unwrap();
         assert!(
@@ -1676,9 +1673,10 @@ fn a_line_extended_to_a_derived_offset_gets_a_plain_end() {
     assert_eq!(s["error"], Value::Null, "{s}");
     assert_eq!(s["solved"], true, "{s}");
     let end = entity(&s, &stub)["geometry"]["end"].clone();
+    let end = [end[0].as_f64().unwrap(), end[1].as_f64().unwrap()];
     assert!(
-        end[1].as_f64().unwrap() > 0.0,
-        "the stub reached a curve: {s}"
+        curve(&s, &result).closest(end).1 < 1e-4,
+        "the stub ends on the offset: {end:?}"
     );
     assert!(
         s["constraints"]

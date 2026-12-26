@@ -6,7 +6,7 @@
 //! rotation about the pivot in the panel's order (about X, then Y, then
 //! Z), a curve and a copy, an occurrence in a nested component and Move
 //! Face's faces; undo and redo, saved and reopened. The construction
-//! tests' kernel (`GeoKernel`) gives the bodies' boxes and the curves; the
+//! tests' kernel (`prism_kernel`) gives the bodies' boxes and the curves; the
 //! mock kernel's history the motion of Move Face's faces.
 
 use serde_json::{Value, json};
@@ -14,13 +14,14 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::test_support::block as mock_block;
+use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::FaceName;
 use mitcad_model_api::DocumentApi;
 
-use crate::construction_tests::{GeoKernel, REGION, assert_near, block, command, query};
+use crate::construction_tests::{REGION, assert_near, block, command, prism_kernel, query};
 
 /// Adds a feature that evaluates; returns its uid.
-fn added(doc: &mut Document<GeoKernel>, def: Value) -> String {
+fn added(doc: &mut Document<MockKernel>, def: Value) -> String {
     let added = command(doc, json!({"cmd": "add_feature", "def": def.clone()}));
     let uid = added["uid"].as_str().unwrap().to_owned();
     let feature = query(doc, json!({"query": "feature", "uid": uid}));
@@ -41,7 +42,7 @@ fn shift(x: Value, y: Value, z: Value) -> Value {
     free([x, y, z], [json!(0), json!(0), json!(0)], [0.0; 3])
 }
 
-fn set(doc: &mut Document<GeoKernel>, name: &str, expression: &str) {
+fn set(doc: &mut Document<MockKernel>, name: &str, expression: &str) {
     command(
         doc,
         json!({"cmd": "set_parameter", "name": name, "expression": expression}),
@@ -49,12 +50,12 @@ fn set(doc: &mut Document<GeoKernel>, name: &str, expression: &str) {
 }
 
 #[track_caller]
-fn assert_bounds(doc: &Document<GeoKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
+fn assert_bounds(doc: &Document<MockKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
     let uid: BodyUid = body.parse().unwrap();
     let bounds = doc
         .body_shape(uid)
         .unwrap_or_else(|| panic!("no body {body}"))
-        .bounds()
+        .bounds
         .expect("bounds");
     assert_near(&json!(bounds.min), min);
     assert_near(&json!(bounds.max), max);
@@ -62,7 +63,7 @@ fn assert_bounds(doc: &Document<GeoKernel>, body: &str, min: [f64; 3], max: [f64
 
 /// The block of [`block`] (x 0..60, y 0..40, z 0..20) and a 50 mm user
 /// parameter `dist`.
-fn block_and_parameter() -> Document<GeoKernel> {
+fn block_and_parameter() -> Document<MockKernel> {
     let mut doc = block();
     command(
         &mut doc,
@@ -106,7 +107,7 @@ fn a_parameter_in_x_distance_moves_the_body_again_when_it_changes() {
         .expect("the move");
     assert_eq!(stored["transform"]["type"], "free_values", "{stored}");
     assert_eq!(stored["transform"]["x"], "dist", "{stored}");
-    let mut loaded = Document::from_json(&saved, GeoKernel::default()).unwrap();
+    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
     loaded.recompute();
     assert_eq!(loaded.to_json(), saved);
     assert_bounds(&loaded, "F2.b0", [100.0, 0.0, 0.0], [160.0, 40.0, 20.0]);
@@ -172,7 +173,7 @@ fn angles_turn_about_the_pivot_in_the_panels_order() {
 }
 
 /// The `feature_curves` query's curve of a feature.
-fn drawn_curve(doc: &Document<GeoKernel>, uid: &str) -> Option<Vec<[f64; 3]>> {
+fn drawn_curve(doc: &Document<MockKernel>, uid: &str) -> Option<Vec<[f64; 3]>> {
     let curves = query(doc, json!({"query": "feature_curves"}));
     let curve = curves
         .as_array()
@@ -249,7 +250,7 @@ fn curves_and_copies_follow_the_parameter() {
 /// placement in Outer following `dist`; saved and reopened, the same.
 #[test]
 fn an_occurrence_in_a_nested_component_follows_the_parameter() {
-    let mut doc = Document::new(GeoKernel::default());
+    let mut doc = Document::new(prism_kernel());
     command(
         &mut doc,
         json!({"cmd": "add_parameter", "name": "dist", "expression": "50 mm"}),
@@ -287,11 +288,11 @@ fn an_occurrence_in_a_nested_component_follows_the_parameter() {
     );
     // (0, 100, 0) turned a quarter about Z is (-100, 0, 0), then `dist`
     // along X.
-    let placed = |doc: &Document<GeoKernel>| doc.placement(inner).expect("placed").translation;
+    let placed = |doc: &Document<MockKernel>| doc.placement(inner).expect("placed").translation;
     assert_near(&json!(placed(&doc)), [-50.0, 0.0, 0.0]);
     set(&mut doc, "dist", "100 mm");
     assert_near(&json!(placed(&doc)), [0.0, 0.0, 0.0]);
-    let mut loaded = Document::from_json(&doc.to_json(), GeoKernel::default()).unwrap();
+    let mut loaded = Document::from_json(&doc.to_json(), prism_kernel()).unwrap();
     loaded.recompute();
     assert_near(&json!(placed(&loaded)), [0.0, 0.0, 0.0]);
     set(&mut loaded, "dist", "20 mm");

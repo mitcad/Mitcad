@@ -16,9 +16,11 @@ stored. Dimensions, centre marks, notes and symbols on views:
 A drawing of a component shows that component in its own coordinates and
 belongs to it: a copy of the component (Paste New, Insert Component as a
 copy) brings copies of its drawings, with their bodies and occurrences
-mapped, and deleting the component deletes them. A component a feature
-made (a new-component operation, a component from bodies) that is filled
-into an existing empty component (`move_made_component`) moves its
+mapped and the parameters and tables their dimensional constraints
+([2D drafting: constraints](drafting.md#2d-drafting-constraints)), texts
+and drawing sketches read, and deleting the component deletes them. A component a feature made (a
+new-component operation, a component from bodies) that is filled into an
+existing empty component (`move_made_component`) moves its
 drawings there (a name the folder has gets the next free one). An edit
 that would remove such a component (the feature made other than a new-component
 operation) is refused while it has drawings (`Component1 has drawings in
@@ -34,8 +36,8 @@ its lower left corner.
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_drawing` | `component` (uid or name; the root when left out), `name` (the next free `Drawing<n>`); the first sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` ([A sheet's setup](#a-sheets-setup)) and `template` (its `size`, `projection` and `standard` when they are not given, [Drawing templates and revisions](#drawing-templates-and-revisions)); the drawing's `decimals`, `text_height` and `standard` ([Drawing settings](#drawing-settings)); `layout` (instead of an empty sheet: `export_drawing`'s fields without `path` and `format`, laid out as the export lays them out, its views placed by the layout's own projection; the root's drawings only; [Exporting drawings](#exporting-drawings)) | `drawing`, `name`, `component`, `sheets` (how many), `warnings`; undo step `Add Drawing1` |
-| `edit_drawing` | `drawing`, `name`, and the drawing's settings ([Drawing settings](#drawing-settings)): `decimals`, `text_height`, `standard`, `center_pattern`, `center_reach`, `letter_gap`, `sections_along_line`, `drag_box`, `extension_gap`, `decimal_separator`, `grid`, `snap_grid`, `label_height`, `paper_units`, `line_widths` with `thin_width`, `thick_width` and `extra_thick_width`, `length_display`, `fraction_precision`; a cut sheet takes its `name` only | `drawing`; undo step `Rename Drawing1` (a name alone) or `Edit Drawing1` |
+| `add_drawing` | `component` (uid or name; the root when left out), `name` (the next free `Drawing<n>`); the first sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` ([A sheet's setup](#a-sheets-setup)) and `template` (its `size`, `projection`, `standard` and `dimension_color` when they are not given, [Drawing templates and revisions](#drawing-templates-and-revisions)); the drawing's `decimals`, `text_height`, `standard` and `dimension_color` ([Drawing settings](#drawing-settings)); `layout` (instead of an empty sheet: `export_drawing`'s fields without `path` and `format`, laid out as the export lays them out, its views placed by the layout's own projection; the root's drawings only; [Exporting drawings](#exporting-drawings)) | `drawing`, `name`, `component`, `sheets` (how many), `warnings`; undo step `Add Drawing1` |
+| `edit_drawing` | `drawing`, `name`, and the drawing's settings ([Drawing settings](#drawing-settings)): `decimals`, `text_height`, `standard`, `center_pattern`, `center_reach`, `letter_gap`, `sections_along_line`, `drag_box`, `extension_gap`, `decimal_separator`, `grid`, `snap_grid`, `label_height`, `paper_units`, `line_widths` with `thin_width`, `thick_width` and `extra_thick_width`, `length_display`, `fraction_precision`, `dimension_color`; a cut sheet takes its `name` only | `drawing`; undo step `Rename Drawing1` (a name alone) or `Edit Drawing1` |
 | `delete_drawing` | `drawing` (a drawing or a cut sheet) | `drawing`; undo step `Delete Drawing1` |
 | `add_drawing_sheet` | `drawing`, `sheet` (where it goes, from 0; the end when left out), `name` (the next free `Sheet<n>`), and the sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` and `template`; what is left out is the last sheet's (its template and its title block's values too; not its views, linked views, text notes and what is drawn on it) | `drawing`, `sheet`; undo step `Add Sheet2 to Drawing1` |
 | `delete_drawing_sheet` | `drawing`, `sheet`; refused for a drawing's last sheet | `drawing`; undo step `Delete Sheet2 of Drawing1` |
@@ -152,7 +154,9 @@ decides, [Hidden edges in isometric views](#hidden-edges-in-isometric-views)),
 `hidden_placements` and, when it hides any, `hidden_placement_names`
 ([Bodies and components hidden in a
 view](#bodies-and-components-hidden-in-a-view)), `explode`,
-`hidden`, `frame`, `thread_symbols`; a base view's `direction` and
+`hidden`, `frame`, `thread_symbols`, `show_zone` and, on the sheet drawn,
+the `zone` its label names ([A sheet's zones](#a-sheets-zones)); a base
+view's `direction` and
 `subject`, a projected view's `side`, a section's `letter`, `hatch`,
 `span`, `bounded`, `cut`, `section_type` and `placement`, an auxiliary
 view's `letter`, `toward_eye` and `origin`, a detail's `letter` and
@@ -221,8 +225,8 @@ the tests in `core/model-drawing/src/clip.rs`; `tools/ui-drawings-test.sh`,
 ## Drawing settings
 
 `edit_drawing` sets the drawing's settings (Drawing settings in the
-application; `add_drawing` takes `decimals`, `text_height` and
-`standard`). They are kept in the drawing's `defaults` in the file, each
+application; `add_drawing` takes `decimals`, `text_height`, `standard` and
+`dimension_color`). They are kept in the drawing's `defaults` in the file, each
 left out while unset, so that a drawing without them draws as their
 defaults say; the `drawing` query gives each under its name (null while
 unset, where a default is named). Every change is one undo step
@@ -245,12 +249,14 @@ unset, where a default is named). Every change is one undo step
 | `paper_units` | a length unit; `null` or `""` none | Paper Units ([below](#paper-units)) |
 | `line_widths` | `iso_128` (0.18, 0.35, 0.7 mm; the default), `asme_y14_2` (ASME Y14.2's thin 0.3 and thick 0.6 mm; the standard has no extra-thick width, so MitCad's own 1.2 mm, twice the thick line), `custom` with `thin_width`, `thick_width`, `extra_thick_width` (paper mm, 0.05 to 2, refused in words outside; `null` ISO 128's; kept while another set is chosen) | Line Widths: the widths of every narrow, wide and extra wide line of the drawing; hatching (0.13) and the frame (0.5) keep theirs, and `standard` does not change them. The `drawing` query answers `line_widths`, the three Custom widths and `widths` (the three it draws with). What follows them: *Line Widths* in [drawing-annotations.md](drawing-annotations.md) |
 | `length_display`, `fraction_precision` | `decimal` (the default), `fractional_inches`, `feet_inches`; 2, 4, 8, 16, 32 or 64 (`null` and left out: 64; another refused: `a fraction precision is 1/2, 1/4, 1/8, 1/16, 1/32 or 1/64 inch`) | Length Display and Fraction Precision: how every sheet whose units are `in` or `ft` writes lengths (`drawing::Units::for_drawing`; a metric sheet stays decimal); the `drawing` query answers both (`fraction_precision` always a number). What follows them: *Fractional inches* in [drawing-annotations.md](drawing-annotations.md) |
+| `dimension_color` | `red`, `yellow`, `green`, `cyan`, `blue`, `magenta`, `gray`; `null` none | New Dimension Color: the `color` a dimension (`linear`, `angle`, `radius`, `diameter`, `ordinate`) added without its own is stored with; dimensions there keep theirs, and every other annotation, a hole callout too, stays Auto. `null`: new dimensions are Auto. *New dimensions' colour* in [drawing-annotations.md](drawing-annotations.md#colours-letters-and-hidden-annotations) |
 
 ```json
 {"cmd": "edit_drawing", "drawing": "D1", "decimals": 1, "text_height": 2.5}
 {"cmd": "edit_drawing", "drawing": "D1", "decimal_separator": "comma"}
 {"cmd": "edit_drawing", "drawing": "D1", "paper_units": "in"}
 {"cmd": "edit_drawing", "drawing": "D1", "paper_units": null}
+{"cmd": "edit_drawing", "drawing": "D1", "dimension_color": "blue"}
 ```
 
 A value out of its range or not one of its values is refused in words.
@@ -598,9 +604,13 @@ Templates come from three places:
 A template file: `{"format": "mitcad-drawing-template", "id", "name",
 "size" (the sheet a drawing made with it starts with, a name or a size of
 its own, [Sheet sizes](#sheet-sizes)), "projection" (its projection
-method, `first_angle` or `third_angle`; ISO first, ANSI third), "margins":
+method, `first_angle` or `third_angle`; ISO first, ANSI third), "standard"
+(`iso` or `asme`), "dimension_color" (the New Dimension Color a drawing
+made with it starts with, [Drawing settings](#drawing-settings); left out
+for none, as in the built-in and the imported templates), "margins":
 [left, bottom, right, top], "show_frame", "show_title_block" (both true
-when left out, below), "title_block": {"width", "height", "lines": [[x0,
+when left out, below), "zones" (false when left out, [A sheet's
+zones](#a-sheets-zones)), "title_block": {"width", "height", "lines": [[x0,
 y0, x1, y1], …] (a line of a Width, Pattern or Pattern Scale of its own
 an object, [Title block lines' Width, Pattern and Pattern
 Scale](#title-block-lines-width-pattern-and-pattern-scale)), "fields": [{"label", "text", "at": [x, y], "size": [w,
@@ -635,9 +645,11 @@ the sheet is drawn, so the block follows the design:
 `blank`), a template's data as `drawing_templates` lists it (a user's or a
 project's, or one `import_drawing_template` answers, without its
 `choice`), or `""`/null for the simple title block. `add_drawing` takes
-the template's `size` and `projection` unless they are given (not with a
-`layout`, whose views are placed by the layout's projection); a new sheet
-takes the last sheet's template.
+the template's `size`, `projection`, `standard` and `dimension_color`
+unless they are given (not the projection with a `layout`, whose views are
+placed by the layout's projection); a new sheet takes the last sheet's
+template, and a template given to a sheet of a drawing there changes none
+of the drawing's settings.
 
 **Revisions and saving a template:**
 
@@ -646,18 +658,18 @@ takes the last sheet's template.
 | `add_drawing_revision` | `drawing`, `description` (needed), `letter` (the one after the latest: A, B, … without I, O, Q, then AA), `date` (`YYYY-MM-DD`; today's), `author`; `revision` is refused | `revision`; undo step `Add revision A to Drawing1` |
 | `edit_drawing_revision` | `drawing`, `revision` (its letter), and what changes: `letter`, `description`, `date` (`""`: today's, as for a new one), `author` (`""` clears) | undo step `Edit revision A of Drawing1` |
 | `delete_drawing_revision` | `drawing`, `revision` | undo step `Delete revision A of Drawing1` |
-| `save_drawing_template` | `drawing`, `sheet` (0), `library` (`user` or `project`), `name`, `id` (from the name: `Company A3` → `company-a3`), `project` (the project's folder) | `path`, `id`, `choice` (`project:company-a3`); writes the sheet's template with its size and projection method, replacing one of the id; no undo step |
+| `save_drawing_template` | `drawing`, `sheet` (0), `library` (`user` or `project`), `name`, `id` (from the name: `Company A3` → `company-a3`), `project` (the project's folder) | `path`, `id`, `choice` (`project:company-a3`); writes the sheet's template with its size and projection method and the drawing's `standard` and `dimension_color`, replacing one of the id; no undo step |
 
 The `drawing_templates` query (`project`: the project's folder) lists
 `templates`, each a template's data with its `library` (`builtin`,
 `user`, `project`) and its `choice` (`iso`, `user:<id>`,
 `project:<id>`), the built-in ones first, then the user's and the
 project's by name, `show_frame` and `show_title_block` in the data when
-false; and `problems` (files that are no template).
+false, `zones` when true; and `problems` (files that are no template).
 
 The `drawing` query gives each sheet's `template` (`id`, `name`,
-`library`, `choice`, `show_frame`, `show_title_block`; null for the simple
-block), the drawn sheet's `title_fields` (each `label` with its `text` as
+`library`, `choice`, `show_frame`, `show_title_block`, `zones`; null for
+the simple block), the drawn sheet's `title_fields` (each `label` with its `text` as
 drawn; the simple block's TITLE, DRAWING NO. or BODY, DATE and DRAWN BY;
 empty without a title block), `frame` (its corners), `title_box` (the
 block's corners on the sheet) and `title_block_layout` (the block; the ISO
@@ -1200,6 +1212,9 @@ Views of types other than `base` show their parent's subject.
   [Exporting drawings](#exporting-drawings)).
 - `label`: written under the view; a section's `SECTION A-A`, a detail's
   `DETAIL B (2:1)` and an auxiliary view's `VIEW A` when left out.
+- `show_zone` (Show Zone in Label, `edit_drawing_view` only) of a section or
+  a detail view: its label also names a sheet and a zone ([A sheet's
+  zones](#a-sheets-zones)).
 - `thread_symbols` (Thread Symbols): its threads drawn by the drawing
   convention (on) or as their edges show them (off). Left out on
   `add_drawing_view`, a view starts with it off when it is isometric (a
@@ -1224,7 +1239,8 @@ view's `direction`, `subject`, `frame`, `camera` and `explode`, a
 projected view's `side`, a section's `letter`, `hatch` and `flip`, a
 detail's `center` and `radius` (on the sheet) and `letter`, `breaks`
 (all of them, `[]` none), `add_break` and `edit_break`, `inherit_breaks`,
-`rotation`, `aligned`, `hidden`, `thread_symbols`, a Flat Pattern view's
+`rotation`, `aligned`, `hidden`, `thread_symbols`, a section's or a
+detail's `show_zone`, a Flat Pattern view's
 `flipped` and `bend_notes`, and `warn_out_of_date`. A view that moves
 takes the views that come from it along. Undo step `Move view 3 of
 Drawing1` (a move alone) or `Edit view 3 of Drawing1`.
@@ -1507,6 +1523,16 @@ relinked or renamed file is followed), else by the link's path; then by
 the drawing's id and the view's id in that design, so that equal names,
 renamed drawings and repeated placements of the same view (each with its
 own id here) stay apart.
+
+A copy of a component brings the linked views of its drawings, and each
+shows the design it showed. Within the design (Paste New) it stays with
+the linked component it names. In another design (Insert Component as a
+copy, where the linked components come as plain copies) it has no
+`component` and is found by `source` alone, that design's file relative to
+the design's folder, whether or not it is linked there; a file outside the
+project is not followed. In a component saved as a design (Save Component
+as Design), whose linked components stay linked, it names the linked
+component there. Save As to another folder keeps `source` at the same file.
 
 `edit_drawing_view` of a linked view takes `place`, `move`, `scale`
 (`"parent"`: its own drawing's) and `hidden`; any other field is refused
@@ -2525,8 +2551,8 @@ The editor's **Edit Hatching…** (a section's or a detail's context menu,
 on a cut face or an edge) sets the same choices.
 
 Code: `core/model-drawing/src/hatching.rs` (patterns, touching, drawing),
-`core/model/src/drawing/hatch_def.rs` (the choices),
-`core/model/src/document/sectioning.rs` (the library's flag),
+`core/model-leaves/src/drawing/hatch_def.rs` (the choices),
+`core/model-commands/src/document/sectioning.rs` (the library's flag),
 `core/model-api/src/drawing_hatches.rs`, the kernel's `ViewSpec::uncut`
 and `ViewProjection::cut_sources` (`geometry/src/drawing.cpp`). Tests:
 `hatching.rs`, `hatch_def.rs`,
@@ -2829,7 +2855,7 @@ Code: `core/model/src/drawing/def.rs` (`LocalSection::depth_from`,
 `DepthFault`, `local_owner`, `compatible`, `pick_level`, `set_levels`,
 `depth_ref_of`), `core/model-api/src/drawings.rs` (`LocalSectionEdit`,
 `edit_view_command`, `evaluate_views`, `view_key`, `shaded`),
-`core/ffi/src/kernel/drawing.rs`, `core/cpp/bridge/drawing.cpp`,
+`core/ffi-kernel/src/kernel/drawing.rs`, `core/cpp/bridge/drawing.cpp`,
 `geometry/src/drawing.cpp` (`local_cut`). Tests:
 `core/model-tests/drawing-views/src/local_section_depth_tests.rs` (mock
 kernel: a block's front view and the view projected to its right; the cut
@@ -3017,7 +3043,7 @@ base view) comes from the boxes of its bodies seen along it, not from a
 projection: the view is projected once, at that scale (only a kernel
 without bodies' boxes projects it first to measure it). In a job the
 kernel's projection is given up on a Cancel (OCCT's hidden-line removal
-looks at no progress, `core/ffi/src/kernel/abandon.rs`) and the command is
+looks at no progress, `core/ffi-kernel/src/kernel/abandon.rs`) and the command is
 refused (`the computation was canceled`), the drawing as it was; the
 kernel's time limit (300 s, `MITCAD_KERNEL_TIME_LIMIT`) gives a projection
 up too, and the view is then not drawn (its `error`). For tests the job's
@@ -4825,7 +4851,9 @@ the pairing:
   replaced one; …").
 - **Drawings' references**, in all occurrences: a view's chosen or
   recorded bodies and its occurrence, annotations' and dimensions' picks,
-  drawn lines' and lines' styles, whose occurrence path (from the
+  drawn lines' and lines' styles, the edge a local section's depth is
+  measured to, a sheet's hatching choices, the leaders and offsets between
+  its views, and a cut sheet's parts, whose occurrence path (from the
   drawing's component) goes into a component inside the replaced one.
   Their paths go through the paired occurrences, their bodies, faces and
   edges to the paired component's, matched as the picks are (the paths of
@@ -4834,14 +4862,22 @@ the pairing:
   feature's reference renamed the same ones). Each annotation's pick is a
   row of the answer with `feature` null and `drawing` the drawing's id
   (`D1`), `feature_name` the drawing's name and `slot` its view and
-  annotation (`view 1, annotation 3`); what a view records it shows is
-  re-pointed without a row unless it has no match (`slot` `view 1`). A
+  annotation (`view 1, annotation 3`), or the link between views
+  (`link 2`); what a view records it shows, a sheet's hatching and a cut
+  sheet's parts are re-pointed without a row unless they have no match
+  (`slot` `view 1`, `hatching`, `part 4`). A
   reference without a match keeps its path and names and is listed with
   `matched` null ("… the drawing reports it as not found until it is
   picked again"); the drawing then reports it as it reports any body or
   face it does not find. Such a replace keeps the old component and
   changes no drawing. Drawings of a component inside the replaced one go
   with that component.
+
+The bodies, faces and edges of the replaced component itself that
+drawings and cut sheets name follow too, matched as joints' picks are,
+and the sketch marked on a cut sheet's part becomes the replacement's by
+the feature map; what has no match keeps its name, and the drawing
+reports it.
 
 A body, face or edge of a component inside the replaced one is renamed
 for the stores beside the timeline only when that component goes with
@@ -5480,3 +5516,89 @@ Code: `HiddenPlacement`, `DrawingView::hidden_placements` and
 `core/model-tests/drawing/src/hidden_placements_6258_tests.rs`. The
 application:
 [app/COMMANDS.md](../../../../app/COMMANDS.md#hide-a-body-or-component-in-a-drawing-view-mitcad6258).
+
+## A sheet after Undo or Redo
+
+Undo and Redo may take a sheet or its whole drawing away, or give the sheet
+another place. An editor with work on the sheet that is not in the design
+yet asks before the step runs:
+
+| Query | Fields | Result |
+|---|---|---|
+| `drawing_sheet_after` | `drawing`, `sheet` (from 0), `step`: `"undo"` or `"redo"` | `drawing`, `drawing_stays` (whether the design still has the drawing), `sheet` (the sheet's place after the step, `null` when it is gone) |
+
+```json
+{"query": "drawing_sheet_after", "drawing": "D1", "sheet": 3, "step": "undo"}
+→ {"drawing": "D1", "drawing_stays": true, "sheet": null}
+```
+
+Nothing is changed or computed. Without a step to take, or with one that
+would be refused (while the design is edited in place, by the project's
+design policy), the sheet stays where it is. A drawing or a sheet the design
+does not have is refused. A sheet that differs in nothing between the two
+states is found wherever it is; one the step itself changes is found at its
+place, or by its name when the step also changes how many sheets the drawing
+has. One renamed in a step that also adds or deletes sheets counts as gone.
+
+Code: `Document::sheet_after_step` in
+`core/model/src/document/sheet_after_step.rs`;
+`core/model-api/src/drawing_sheet_after.rs`. Tests:
+`core/model-tests/drawing/src/sheet_after_step_6420_tests.rs`. The
+application:
+[app/COMMANDS.md](../../../../app/COMMANDS.md#a-title-block-being-edited-when-its-drawing-or-sheet-goes-away-mitcad6420).
+
+## A sheet's zones
+
+A template's `zones` (true; left out while false, so a template or a design
+without it reads and writes as ever) marks the sheet's frame with zones:
+fields named by a letter along the upright edges and a number along the level
+ones, so that `A2` names a place on the sheet. `edit_drawing_title_block`
+takes `zones` (as it is when left out), `save_drawing_template` keeps it, and
+no built-in or imported template has it.
+
+The sheet's size decides the fields:
+
+| Size | Fields | Names |
+|---|---|---|
+| A4 to A0, and a size of its own (ISO 5457) | 50 mm long from the sheet's middle lines, an even number each way, the fields in the corners taking what is left: A0 24 x 16, A1 16 x 12, A2 12 x 8, A3 8 x 6, A4 6 x 4 | letters from the top down, numbers from the left |
+| `ANSI_A` to `ANSI_E` (ASME Y14.1) | equal fields of the sheet: A 2 x 2, B 4 x 2, C 4 x 4, D 8 x 4, E 8 x 8 | letters from the bottom up, numbers from the right, so that the title block is in A1 |
+
+The letters I and O are left out, and AA, AB, … follow Z. A sheet in portrait
+has the same fields the other way round. A field ends at the frame; one that
+lies wholly in a wide margin is none.
+
+A sheet draws them as the group `zones`, after `frame`: thin ticks from the
+frame outward 5 mm long where two fields meet, and each field's letter or
+number 3.5 mm high in its middle, along all four edges (A4: the top and the
+right only, as ISO 5457 has it). In a margin narrower than 5 mm they are as
+much smaller; margins under 2 mm are refused with `zones`. Exports (PDF, SVG,
+DXF, DWG) and prints have them as drawn. They change neither the views' area
+nor anything else on the sheet. The zones stand along the frame: with
+`show_frame` false there are none, and `edit_drawing_title_block` then keeps
+none.
+
+**The zone in a label.** `edit_drawing_view` takes `show_zone` (bool, off for
+a new view) of a section or a detail view; another view is refused. Its label
+then ends with the sheet's number and the zone its mark is in on its parent
+view, a detail by its circle's center, a section by the middle of its line as
+drawn: `DETAIL A (4:1) (SHEET 1 A2)`. A label of its own (`label`) gets it
+too. It is worked out whenever the sheet is drawn, so it follows the parent,
+the circle and the line; a mark outside the frame is in the nearest zone. The
+label stays as it is without zones on the sheet and while the parent is
+hidden, as is a linked drawing view's. The `drawing` query lists each view's
+`show_zone` and, on the sheet drawn, its `zone` (`"A2"`, null when its label
+names none); its `label` is without the zone.
+
+```json
+{"cmd": "edit_drawing_title_block", "drawing": "D1", "zones": true,
+ "title_block": {"width": 180, "height": 36}}
+{"cmd": "edit_drawing_view", "drawing": "D1", "view": 3, "show_zone": true}
+```
+
+Code: `ZoneGrid` in `core/model/src/drawing/zones.rs`,
+`SheetTemplate::zones_shown`, `DrawingView::show_zone`,
+`DrawingSheet::zone_grid`; `zones` in `core/model-drawing/src/template.rs`,
+`section_middle` in `core/model-drawing/src/compose.rs`;
+`DrawingsOps::draw_sheet` in `core/model-api/src/drawings.rs`. Tests:
+`core/model-tests/drawing/src/zones_6959_tests.rs`. The application:
+[app/command-notes/drawing-zones.md](../../../../app/command-notes/drawing-zones.md).

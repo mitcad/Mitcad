@@ -834,6 +834,43 @@ fn bend_strip<K: Kernel>(
     Ok(free)
 }
 
+/// Where the first bend of a flange ends on its wall's root (the moving
+/// tangent line), given where it ends on its panel, `span` (axial
+/// coordinates of the edge, which runs over `0..width`): there too, but at
+/// an end `kept` (at the start, at the end: `SheetFlangeDef::keep_width`
+/// beside a side of the panel that leans outward) no further than the
+/// edge's own end (mitcad#6439).
+pub(super) fn kept_span(span: [f64; 2], width: f64, kept: (bool, bool)) -> [f64; 2] {
+    [
+        if kept.0 { span[0].max(0.0) } else { span[0] },
+        if kept.1 { span[1].min(width) } else { span[1] },
+    ]
+}
+
+/// The strip (curves `slot` to `slot + 3`, as a rectangular strip's) of a
+/// bend that ends on its panel at `fixed` and on its wall's root at
+/// `moving` (axial coordinates of the edge): its ends straight across its
+/// developed length `allowance`, its chart's axial origin at `moving[0]`
+/// (mitcad#6439).
+pub(super) fn slanted_strip(
+    feature: FeatureUid,
+    slot: u32,
+    allowance: f64,
+    fixed: [f64; 2],
+    moving: [f64; 2],
+) -> Result<MaterialRegion, String> {
+    polygon(
+        feature,
+        slot,
+        &[
+            [0.0, fixed[0] - moving[0]],
+            [allowance, 0.0],
+            [allowance, moving[1] - moving[0]],
+            [0.0, fixed[1] - moving[0]],
+        ],
+    )
+}
+
 /// The distances the flange leaves free at the start and the end of the
 /// selected boundary (along the canonical axial direction): its `offsets`,
 /// or those its `width` gives on a boundary of length `edge` (mitcad#242).
@@ -2059,6 +2096,25 @@ fn flange_built<K: Kernel>(
     )?);
     let start = if whole.0 { port[0] } else { start };
     let end = if whole.1 { frame.width - port[1] } else { end };
+    if frame.width - start - end <= TOLERANCE {
+        return Err("the flange's setback line leaves no material along its boundary".into());
+    }
+    // Beside a side of the panel that leans outward the wall may keep the
+    // edge's own width (mitcad#6439): the first bend then ends on its panel
+    // at `fixed` and on the wall's root at `start` and `frame.width - end`,
+    // straight between them in its strip.
+    let fixed = [start, frame.width - end];
+    let kept = (
+        d.keep_width && reach.0 > TOLERANCE,
+        d.keep_width && reach.1 > TOLERANCE,
+    );
+    let moving = kept_span(fixed, frame.width, kept);
+    let slanted = moving != fixed;
+    let (start, end) = if slanted {
+        (moving[0], frame.width - moving[1])
+    } else {
+        (start, end)
+    };
     let width = frame.width - start - end;
     if width <= TOLERANCE {
         return Err("the flange's setback line leaves no material along its boundary".into());
@@ -2109,6 +2165,17 @@ fn flange_built<K: Kernel>(
             let frame = wall_end_frame(&constructed.moving, previous, width)?;
             constructed = construction(&frame, 0.0, 0.0, &metrics);
         }
+        let strip = if k == 0 && slanted {
+            Some(vec![slanted_strip(
+                ctx.uid,
+                40,
+                metrics.allowance,
+                fixed,
+                moving,
+            )?])
+        } else {
+            None
+        };
         if step.wall <= 0.0 {
             stationary = bend_strip(
                 ctx,
@@ -2118,7 +2185,7 @@ fn flange_built<K: Kernel>(
                 stationary,
                 None,
                 width,
-                None,
+                strip,
                 slot,
             )?;
             continue;
@@ -2160,7 +2227,7 @@ fn flange_built<K: Kernel>(
             stationary,
             vec![moving_side],
             width,
-            None,
+            strip,
             slot,
         )?;
         state.charts.push(moving);
@@ -2648,18 +2715,25 @@ pub(crate) fn fold<K: Kernel>(
     // The fold's own allowance in place of the rules' (mitcad#1939).
     let rules = rules.with_fold_allowance(d.allowance.as_ref());
     super::overlay_refusal(ctx, &state, "sheet Fold")?;
-    let metrics = BendMetrics::new(d.angle, d.radius, &rules)?;
     let sketch = ctx.sketch(d.line.sketch)?;
-    let crate::sketch::geometry::Curve2::Line { a, b } =
-        crate::features::sketch::curve_of(&sketch.solved, d.line.curve)
-            .ok_or("fold sketch line is unavailable")?
-    else {
-        return Err("sheet Fold requires a straight sketch line".into());
+    let first = crate::features::sketch::curve_of(&sketch.solved, d.line.curve)
+        .ok_or("fold sketch line is unavailable")?;
+    let [a, b] = match first {
+        crate::sketch::geometry::Curve2::Line { a, b } if d.chain.is_empty() => [*a, *b],
+        // Several curves, or a curved one: straight where they are one line
+        // drawn on, else a fold along a curved line (mitcad#6787).
+        _ => match super::creased::straight(&sketch.solved, d, &sketch.frame)
+            .map_err(super::creased::Refusal::text)?
+        {
+            Some(ends) => ends,
+            None => return super::creased::fold(d, ctx, state, &rules),
+        },
     };
+    let metrics = BendMetrics::new(d.angle, d.radius, &rules)?;
     let patch = chart(&state, d.panel)?.clone();
     let (frame, parity) = plane(&patch)?;
-    let world_a = sketch.frame.point(*a);
-    let world_b = sketch.frame.point(*b);
+    let world_a = sketch.frame.point(a);
+    let world_b = sketch.frame.point(b);
     // On the front or the back surface of the panel
     // (mitcad#280: the line lies across the thickness at the same place).
     let material = scale(frame.normal(), parity.sign());
@@ -4241,6 +4315,10 @@ pub(super) fn fixed_edges_angle(h: f64, g: f64, rm: f64) -> Result<f64, String> 
         })
         .ok_or_else(refusal)
 }
+
+#[cfg(test)]
+#[path = "keep_width_6439_tests.rs"]
+mod keep_width_6439_tests;
 
 #[cfg(test)]
 mod tests {

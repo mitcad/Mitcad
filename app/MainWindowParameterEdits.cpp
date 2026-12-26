@@ -12,38 +12,57 @@
 // (CommandSessionParameters.cpp): Cancel keeps it, OK adds or edits the
 // feature after it; the names and expressions of an edited feature's own
 // parameters stay the panel's.
+//
+// The Parameters window left open opens again in the next new or opened
+// design and after a restart (mitcad#6701).
 #include "MainWindow.hpp"
 
 #include <exception>
 
 #include <QAction>
+#include <QApplication>
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QSet>
+#include <QSettings>
+#include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QtLogging>
 
+#include "WindowManager.hpp"
 #include "browser/BrowserController.hpp"
 #include "browser/DocumentSnapshot.hpp"
 #include "browser/ParametersDialog.hpp"
+#include "files/F3dImport.hpp"
+#include "framework/Application.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandPanel.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/CommandSession.hpp"
+#include "framework/IdleCall.hpp"
 #include "framework/ParameterEdits.hpp"
+#include "framework/SessionEnd.hpp"
 #include "framework/UserText.hpp"
+#include "platform/NativeDialogs.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeForms.hpp"
 #endif
 #include "sketch/SketchController.hpp"
 #include "sketch/SketchModel.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
 
 // The dialog's property that says its close is followed (once per dialog).
 const char* const kFollowed = "mitcadParameterTableFollowed";
+
+// Whether the Parameters window was open last (mitcad#6701): true once the
+// user opens it, false once the user closes it.
+const char* const kOpenSetting = "parameters/open";
 
 // Whether a panel has a value field, also in a list's rows: where its
 // expressions can use the parameters (the definition's inputs, a list's
@@ -76,13 +95,137 @@ void MainWindow::registerParameterEditCommands() {
   m_registry->add(def);
 }
 
-void MainWindow::openParameterTable() {
-  m_controller->openParameters();
+void MainWindow::openParameterTable(bool activate) {
+  m_controller->openParameters(activate);
   ParametersDialog* dialog = m_controller->parametersDialog();
   if (dialog != nullptr && !dialog->property(kFollowed).toBool()) {
     dialog->setProperty(kFollowed, true);
-    connect(dialog, &QDialog::finished, this, [this] { parameterTableClosed(); });
+    connect(dialog, &QDialog::finished, this, [this] {
+      rememberParameterTableOpen(false);
+      parameterTableClosed();
+    });
   }
+  rememberParameterTableOpen(true);
+}
+
+void MainWindow::rememberParameterTableOpen(bool open) {
+  // One presented natively keeps nothing, as its place (mitcad#6043).
+  const ParametersDialog* dialog = m_controller->parametersDialog();
+  if (dialog == nullptr || dialog->testAttribute(Qt::WA_DontShowOnScreen)) {
+    return;
+  }
+  // Closed with MitCad or with its design's window, not by the user: it was
+  // left open.
+  if (!open && (Application::quitting() || session_end::ending() ||
+                (m_windowManager != nullptr && !m_windowManager->windows().contains(this)))) {
+    return;
+  }
+  QSettings settings;
+  if (settings.value(QLatin1String(kOpenSetting), false).toBool() == open) {
+    return;
+  }
+  settings.setValue(QLatin1String(kOpenSetting), open);
+  qInfo().noquote() << (open ? QStringLiteral("Parameters window: open at the next design (as left)")
+                             : QStringLiteral("Parameters window: closed by the user, not reopened"));
+}
+
+void MainWindow::queueParameterTableReopen() {
+  if (!m_parameterTableDue || m_parameterTableQueued) {
+    return;
+  }
+  m_parameterTableQueued = true;
+  afterEventWhenIdle(*this, this, [this] {
+    m_parameterTableQueued = false;
+    reopenParameterTable();
+  });
+}
+
+void MainWindow::reopenParameterTable() {
+  if (!m_parameterTableDue) {
+    return;
+  }
+  if (nativeDialogsActive() || !QSettings().value(QLatin1String(kOpenSetting), false).toBool()) {
+    m_parameterTableDue = false;
+    return;
+  }
+  // No design on the screen yet: asked again when its window is presented
+  // or the Start page is left.
+  if (m_controller == nullptr || !isVisible() || m_noDesign || startPageShown()) {
+    return;
+  }
+  // An import still computes the design, or a question waits for its
+  // answer: after it, not over it.
+  if (m_import || QApplication::activeModalWidget() != nullptr) {
+    m_parameterTableQueued = true;
+    QTimer::singleShot(250, this, [this] {
+      m_parameterTableQueued = false;
+      queueParameterTableReopen();
+    });
+    return;
+  }
+  m_parameterTableDue = false;
+  // Where Edit Parameters is off, and over a drawing the design opened
+  // with, nothing opens; one still open from the window's design before
+  // shows this design's parameters already.
+  const ParametersDialog* dialog = m_controller->parametersDialog();
+  if (windowReadOnly() || drawingOpen() || (dialog != nullptr && dialog->isVisible())) {
+    return;
+  }
+  // Where another design's window, still the active one, is now.
+  if (auto* active = qobject_cast<ParametersDialog*>(QApplication::activeWindow())) {
+    active->keepWindowPlace();
+  }
+  openParameterTable();
+  qInfo().noquote() << QStringLiteral("Parameters window reopened for %1 (it was open)")
+                           .arg(logname::design(documentName()));
+}
+
+bool MainWindow::settleHeldParameters(bool* applied) {
+  ParametersDialog* dialog = m_controller != nullptr ? m_controller->parametersDialog() : nullptr;
+  if (dialog == nullptr) {
+    return true;
+  }
+  const ParametersDialog::HeldAnswer answer = dialog->settleHeldEdits();
+  if (applied != nullptr) {
+    *applied = answer == ParametersDialog::HeldAnswer::Applied;
+  }
+  if (answer != ParametersDialog::HeldAnswer::Kept) {
+    return true;
+  }
+  // Back to the form that holds them.
+  if (!dialog->testAttribute(Qt::WA_DontShowOnScreen)) {
+    dialog->raise();
+    dialog->activateWindow();
+  }
+  return false;
+}
+
+bool MainWindow::needsHeldParameters(const CommandDef& def) {
+  if (def.duringCommands) {
+    return false; // the view's
+  }
+  for (const char* const group : {"view.", "help.", "cloud.", "tools."}) {
+    if (def.id.startsWith(QLatin1String(group))) {
+      return def.id == QLatin1String("tools.run_script");
+    }
+  }
+  // Those that close or replace this design ask as it goes (maybeSave).
+  static const QSet<QString> without{
+      QStringLiteral("solid.parameters"),       QStringLiteral("sketch.parameters"),
+      QStringLiteral("manage.favorite_parameters"),
+      QStringLiteral("edit.repeat"),            QStringLiteral("edit.select_all"),
+      QStringLiteral("edit.invert_selection"),
+      QStringLiteral("file.new"),               QStringLiteral("file.new_design"),
+      QStringLiteral("file.new_with_preset"),   QStringLiteral("file.new_project"),
+      QStringLiteral("file.open"),              QStringLiteral("file.open_from_project"),
+      QStringLiteral("file.open_project"),      QStringLiteral("file.open_read_only"),
+      QStringLiteral("file.open_remote"),       QStringLiteral("file.project_settings"),
+      QStringLiteral("file.check_remote"),      QStringLiteral("file.remote_browser"),
+      QStringLiteral("file.recover"),           QStringLiteral("file.close"),
+      QStringLiteral("file.close_project"),     QStringLiteral("file.exit"),
+      QStringLiteral("file.export_drawing_pack"),
+  };
+  return !without.contains(def.id);
 }
 
 void MainWindow::parameterTableClosed() {

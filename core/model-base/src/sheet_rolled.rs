@@ -321,7 +321,7 @@ impl RolledPiece {
     }
 
     /// The fraction along the piece of its point nearest `q` (0 to 1).
-    fn nearest(&self, q: [f64; 2]) -> f64 {
+    pub fn nearest(&self, q: [f64; 2]) -> f64 {
         match self.centre {
             None => {
                 let d = sub2(self.end, self.start);

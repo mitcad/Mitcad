@@ -19,7 +19,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use mitcad_fea::{Mesh, Stage, SystemEstimate};
+use mitcad_fea::{Mesh, SystemEstimate};
 use mitcad_tetmesh::MeshInfo;
 use mitcad_tetmesh::diagnosis::size_report;
 
@@ -30,9 +30,12 @@ use crate::fingerprint::Fingerprint;
 use crate::kernel::Kernel;
 use crate::notice::FeatureError;
 use crate::simulation::mesher::{self, AnalysisBody};
-use crate::simulation::problem::{BodyInput, BodyMesh, join_bodies, solver_settings};
+use crate::simulation::meshing::MeshingProgress;
+use crate::simulation::problem::{
+    BodyInput, BodyMesh, join_bodies, solver_material, solver_settings,
+};
 use crate::simulation::structural::{self, SheetMidSurface};
-use crate::simulation::{MeshSettings, SimulationStudy, StudyBody, StudyKind, eigen};
+use crate::simulation::{MeshSettings, SimulationStudy, StudyBody, StudyKind, drop, eigen};
 
 /// The elements above which the count is no longer read from the surface:
 /// such a mesh is far past what a solve takes, and a surface divided that
@@ -137,6 +140,8 @@ pub struct SimulationMeshJob {
     bodies: Mutex<Option<Vec<MeshJobBody>>>,
     /// Meshes the bodies as the solve does.
     mesher: SimulationSolveJob,
+    /// The elements that fill the bodies at their largest size.
+    least: f64,
     store: Arc<GeneratedMeshes>,
 }
 
@@ -151,10 +156,17 @@ impl SimulationMeshJob {
         self.mesher.cancel();
     }
 
-    /// The stage it is in (none before it starts) and the stage's fraction
-    /// done.
-    pub fn progress(&self) -> (Option<Stage>, f64) {
-        self.mesher.progress()
+    /// The bodies done, and what the mesher is doing to the one under way
+    /// (mitcad#6747).
+    pub fn progress(&self) -> MeshingProgress {
+        self.mesher.meshing()
+    }
+
+    /// The elements the mesh has at least, about, known before it runs: the
+    /// bodies filled with elements of the largest size. The estimate
+    /// ([`MeshEstimateJob`]), which reads the surfaces too, is never less.
+    pub fn least_elements(&self) -> f64 {
+        self.least
     }
 
     /// Meshes the bodies and keeps the mesh for the study's solve.
@@ -236,6 +248,9 @@ pub struct MeshEstimate {
     pub needed: Option<f64>,
     /// The bytes the solver may use.
     pub limit: u64,
+    /// The time a drop study solves and how long that takes on this
+    /// computer (mitcad#6432).
+    pub impact: Option<mitcad_fea::impact::Estimate>,
 }
 
 impl MeshEstimate {
@@ -257,6 +272,18 @@ pub struct MeshEstimateJob<K: Kernel> {
     areas: Option<SimulationStudy>,
     bodies: Vec<EstimateShape<K>>,
     idealised: Vec<String>,
+    /// Each body's material, for how long a drop study takes to solve
+    /// (mitcad#6432).
+    materials: Vec<mitcad_fea::Material>,
+}
+
+/// A body's elements before it is meshed.
+struct Counted {
+    elements: f64,
+    /// Counting stopped there: at least that many.
+    at_least: bool,
+    /// The side of the smallest, when it was read.
+    smallest: Option<f64>,
 }
 
 impl<K: Kernel> MeshEstimateJob<K> {
@@ -278,31 +305,68 @@ impl<K: Kernel> MeshEstimateJob<K> {
                 (name, body)
             })
             .collect();
-        let bodies: Vec<MeshEstimateBody> = std::thread::scope(|scope| {
+        let counted: Vec<Result<Counted, String>> = std::thread::scope(|scope| {
             let counts: Vec<_> = read
                 .iter()
                 .map(|(_, body)| scope.spawn(move || count_elements(body.as_ref())))
                 .collect();
-            read.iter()
-                .zip(counts)
-                .map(|((name, _), count)| {
-                    let count = count.join().unwrap_or_else(|_| {
+            counts
+                .into_iter()
+                .map(|count| {
+                    count.join().unwrap_or_else(|_| {
                         Err("the sizes on its surface could not be read".to_owned())
-                    });
-                    let (elements, at_least, refused) = match count {
-                        Ok((elements, at_least)) => (elements, at_least, None),
-                        Err(why) => (0.0, false, Some(why)),
-                    };
-                    MeshEstimateBody {
-                        name: (*name).clone(),
-                        elements,
-                        at_least,
-                        refused,
-                    }
+                    })
                 })
                 .collect()
         });
-        self.total(bodies)
+        let impact = self.impact(&read, &counted);
+        let bodies = read
+            .iter()
+            .zip(counted)
+            .map(|((name, _), count)| {
+                let (elements, at_least, refused) = match count {
+                    Ok(count) => (count.elements, count.at_least, None),
+                    Err(why) => (0.0, false, Some(why)),
+                };
+                MeshEstimateBody {
+                    name: (*name).clone(),
+                    elements,
+                    at_least,
+                    refused,
+                }
+            })
+            .collect();
+        MeshEstimate {
+            impact,
+            ..self.total(bodies)
+        }
+    }
+
+    /// The time a drop study solves and the time that takes (mitcad#6432);
+    /// none for another study, and while a body cannot be read.
+    fn impact(
+        &self,
+        read: &[(&String, Result<AnalysisBody, String>)],
+        counted: &[Result<Counted, String>],
+    ) -> Option<mitcad_fea::impact::Estimate> {
+        if self.study.kind != StudyKind::Drop {
+            return None;
+        }
+        let outlines = read
+            .iter()
+            .zip(counted)
+            .zip(&self.materials)
+            .map(|(((_, body), count), material)| {
+                let (body, count) = (body.as_ref().ok()?, count.as_ref().ok()?);
+                Some(drop::Outline::of(
+                    body,
+                    count.elements,
+                    count.smallest,
+                    material.clone(),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        drop::estimate(&self.study, &outlines)
     }
 
     /// The bodies' counts with what the study's solve needs for them.
@@ -319,8 +383,15 @@ impl<K: Kernel> MeshEstimateJob<K> {
         let needed = match self.study.kind {
             StudyKind::Modal => Some(system.eigen(modes(eigen::DEFAULT_MODES))),
             StudyKind::Buckling => Some(system.eigen(modes(eigen::DEFAULT_BUCKLING_MODES))),
+            // Every mode up to twice its highest frequency (mitcad#6433).
+            StudyKind::Vibration => {
+                Some(system.eigen(crate::simulation::vibration::ESTIMATED_MODES))
+            }
             // Solved on a grid of its own.
             StudyKind::Topology => None,
+            // No system of equations is solved, but the moments are kept
+            // (mitcad#6432).
+            StudyKind::Drop => Some(drop::memory(&self.study, elements, system.nodes)),
             _ => Some(system.solve(settings.choice)),
         };
         MeshEstimate {
@@ -331,25 +402,37 @@ impl<K: Kernel> MeshEstimateJob<K> {
             nodes: system.nodes,
             needed,
             limit: settings.memory_limit,
+            impact: None,
         }
     }
 }
 
-/// The elements a body's sizes give, and whether counting stopped there.
-fn count_elements(body: Result<&AnalysisBody, &String>) -> Result<(f64, bool), String> {
-    let body = body.map_err(|e| FeatureError::from_text(e).message)?;
+/// The largest elements alone fill a body with this many.
+fn coarsest_elements(body: &AnalysisBody) -> f64 {
     let size = body
         .sizes
         .max_size
         .unwrap_or_else(|| body.surface.triangulation.diagonal() / 20.0);
-    // The largest elements alone fill the body with this many.
-    let volume = body.surface.volume.unwrap_or(0.0);
-    let coarsest = volume / (REGULAR * size.powi(3));
+    body.surface.volume.unwrap_or(0.0) / (REGULAR * size.powi(3))
+}
+
+/// The elements a body's sizes give, and whether counting stopped there.
+fn count_elements(body: Result<&AnalysisBody, &String>) -> Result<Counted, String> {
+    let body = body.map_err(|e| FeatureError::from_text(e).message)?;
+    let coarsest = coarsest_elements(body);
     if coarsest > MOST_COUNTED {
-        return Ok((coarsest, true));
+        return Ok(Counted {
+            elements: coarsest,
+            at_least: true,
+            smallest: None,
+        });
     }
     let report = size_report(&body.surface, &body.sizes).map_err(|e| e.to_string())?;
-    Ok((report.field.elements.max(coarsest), report.field.capped))
+    Ok(Counted {
+        elements: report.field.elements.max(coarsest),
+        at_least: report.field.capped,
+        smallest: Some(report.floor).filter(|size| size.is_finite() && *size > 0.0),
+    })
 }
 
 impl<K: Kernel> Document<K> {
@@ -379,6 +462,12 @@ impl<K: Kernel> Document<K> {
                     key.str(&format!("{:?} {:?}", load.at.faces, area.applied));
                 }
             }
+        }
+        // Finer where a drop study's ball hits it (mitcad#6432).
+        if study.kind == StudyKind::Drop
+            && let Some(ball) = &study.drop.ball
+        {
+            key.str(&format!("{:?} {:?} {}", ball.at, ball.point, ball.radius()));
         }
         key.finish()
     }
@@ -449,7 +538,7 @@ impl<K: Kernel> Document<K> {
             self.simulation_sheet_mid_surfaces(study)
         };
         let areas = self.study_on_areas(study);
-        let bodies = study
+        let bodies: Vec<MeshJobBody> = study
             .bodies
             .iter()
             .enumerate()
@@ -488,7 +577,17 @@ impl<K: Kernel> Document<K> {
                 }
             })
             .collect();
+        // As the estimate counts: a beam or a shell is not in it.
+        let least: f64 = bodies
+            .iter()
+            .filter(|b| b.idealisation.is_none())
+            .map(|b| match &b.body {
+                JobBody::ToMesh { body, .. } => coarsest_elements(body),
+                _ => 0.0,
+            })
+            .sum();
         Ok(PreparedMesh::Job(Box::new(SimulationMeshJob {
+            least,
             bodies: Mutex::new(Some(bodies)),
             mesher: SimulationSolveJob::with_bodies(
                 study.clone(),
@@ -521,6 +620,7 @@ impl<K: Kernel> Document<K> {
         let areas = self.study_on_areas(&study);
         let mut bodies = Vec::new();
         let mut idealised = Vec::new();
+        let mut materials = Vec::new();
         for body in &study.bodies {
             let body_name = self.simulation_body_label(&study, body);
             if structural::idealisation_of(&study, body.body).is_some() {
@@ -539,12 +639,14 @@ impl<K: Kernel> Document<K> {
                     .and_then(|shape| self.copied_for_estimate(shape))
             };
             bodies.push((body_name, shape, study.mesh_for_body(body.body)));
+            materials.push(solver_material(self.simulation_material(&study, body)));
         }
         Ok(MeshEstimateJob {
             study,
             areas,
             bodies,
             idealised,
+            materials,
         })
     }
 

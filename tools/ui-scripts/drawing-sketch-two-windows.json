@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The second design of tools/ui-scripts/drawing-sketch-two-windows.mitcad-ui (mitcad#6820): a 40 x 30 x 5 plate and the drawing Plan (D1, A3), named so that its places in the log are told from the first design's Drawing1, with its top view at 2:1 whose middle is placed at 150,150 (110 to 190 by 120 to 180 on the sheet) and an empty Sheet2."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "name": "Plan", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 150], "scale": "2:1"},
+  {"cmd": "add_drawing_sheet", "drawing": "D1"}
+]

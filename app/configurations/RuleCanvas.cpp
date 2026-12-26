@@ -32,6 +32,7 @@
 #include <QScrollBar>
 #include <QTimer>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
@@ -784,6 +785,9 @@ void RulePalette::showEvent(QShowEvent* event) {
 }
 
 void RulePalette::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }
@@ -1926,6 +1930,9 @@ QWidget* RuleCanvas::logWindow() const {
 }
 
 void RuleCanvas::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

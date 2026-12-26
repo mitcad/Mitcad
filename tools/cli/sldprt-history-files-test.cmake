@@ -129,7 +129,18 @@ cmake_minimum_required(VERSION 3.24)
 #   takes the features its list of object references names, and comes in
 #   suppressed with its definition; the first part's class references
 #   are tied all at once, so a fillet after a pattern is read too; the
-#   same.
+#   same;
+# - 368a8836, a78511df: two bars whose tip pocket's sketch a line splits in
+#   two: the cut takes both halves its chooser lists, not the first region
+#   of the sketch's own table of regions, so the pocket has every corner its
+#   10 mm fillet rounds (mitcad#6490); the same;
+# - 013f9b4e: a bar whose end's cut empties a piece between two of its
+#   walls, a later cut taking the regions its file lists elsewhere: the
+#   piece goes with the cut, not left as a body of its own (mitcad#6490);
+#   the same;
+# - 95422818: a bearing mount whose last cut lists four corner pieces beside
+#   its bore's edge, which the sketch does not draw: the cut takes the region
+#   its walls lie in, not the two caps alone (mitcad#6490); the same.
 #
 # Each output also lists the replay's items, its line of outcomes and a
 # row per item with its type, and each report's replay is a full one
@@ -170,7 +181,7 @@ endif()
 # The parts by content id, what the import's output must show for each
 # (its feature counts, then the outcome) and what its report must show
 # ("-": nothing). No value holds a semicolon, CMake's list separator.
-set(ids c7c42359 ba3672f5 d97cfbe5 31532138 4051bb4a 2afb21aa 02ec4862 9efd896b 3afd2200 e0e4c15b 98013100 f435b7a4 77207ee3 2979c693 faf382ca 940f37e5 002b8c53 10106e46 99548ff5 a51607d3 10bc4d53 ed89b4ea 522c69fa b6b9bc17 79a9026b 1d4be1b3 487c0e03 4fd98900 eef7dda3 5708f04e d8bf8265 d899b9d8 f49dfa7d 0e757089 96576483 0a617be3 9a30ae73 13f76f4b 8f8ea1bd 33eb752d 99d030f1 366c0464 08fdb75a 8e2936f1)
+set(ids c7c42359 ba3672f5 d97cfbe5 31532138 4051bb4a 2afb21aa 02ec4862 9efd896b 3afd2200 e0e4c15b 98013100 f435b7a4 77207ee3 2979c693 faf382ca 940f37e5 002b8c53 10106e46 99548ff5 a51607d3 10bc4d53 ed89b4ea 522c69fa b6b9bc17 79a9026b 1d4be1b3 487c0e03 4fd98900 eef7dda3 5708f04e d8bf8265 d899b9d8 f49dfa7d 0e757089 96576483 0a617be3 9a30ae73 13f76f4b 8f8ea1bd 33eb752d 99d030f1 366c0464 08fdb75a 8e2936f1 368a8836 a78511df 013f9b4e 95422818)
 set(counts_c7c42359 "feature history: extrude 1/1, fillet 1/1, sketch 1/1")
 set(counts_ba3672f5 "feature history: chamfer 1/1, extrude 1/1, sketch 2/2")
 set(counts_d97cfbe5 "feature history: extrude 1/1, hole 1/1, mirror 1/1, sketch 1/1")
@@ -215,6 +226,10 @@ set(counts_99d030f1 "feature history: extrude 2/2, hole 3/3, linear pattern 1/1,
 set(counts_366c0464 "feature history: circular pattern 2/2, extrude 2/2, fillet 2/2, revolve 1/1, sketch 6/6")
 set(counts_08fdb75a "feature history: extrude 4/4, hole 4/4, linear pattern 5/5, sketch 5/5")
 set(counts_8e2936f1 "feature history: circular pattern 1/1, extrude 1/1, hole 1/1, revolve 1/1, sketch 2/2")
+set(counts_368a8836 "feature history: extrude 7/7, fillet 4/5, hole 2/2, sketch 6/6")
+set(counts_a78511df "feature history: extrude 7/7, fillet 4/5, hole 2/2, sketch 6/6")
+set(counts_013f9b4e "feature history: extrude 8/8, fillet 4/4, sketch 10/10")
+set(counts_95422818 "feature history: circular pattern 1/1, extrude 2/2, revolve 1/1, sketch 3/3")
 set(report_c7c42359 "-")
 set(report_ba3672f5 "-")
 set(report_d97cfbe5 "MirrorFeature +parametric")
@@ -259,6 +274,10 @@ set(report_99d030f1 "M6 Tapped Hole2")
 set(report_366c0464 "CirPattern2")
 set(report_08fdb75a "LPattern5")
 set(report_8e2936f1 "CirPattern1")
+set(report_368a8836 "Fillet4")
+set(report_a78511df "Fillet4")
+set(report_013f9b4e "Cut-Extrude5")
+set(report_95422818 "Cut-Extrude2")
 set(replayed "replayed, its result is the stored bodies")
 # The replay's own rows in the output: its line of outcomes and a row per
 # item with its type (the import lab's rows per feature type).
@@ -306,6 +325,10 @@ set(row_99d030f1 "M6 Tapped Hole2 +HoleFeature +parametric")
 set(row_366c0464 "CirPattern2 +CircularPatternFeature +parametric")
 set(row_08fdb75a "LPattern5 +RectangularPatternFeature +parametric")
 set(row_8e2936f1 "CirPattern1 +CircularPatternFeature +parametric")
+set(row_368a8836 "Fillet4 +FilletFeature +parametric")
+set(row_a78511df "Fillet4 +FilletFeature +parametric")
+set(row_013f9b4e "Cut-Extrude5 +ExtrudeFeature +parametric")
+set(row_95422818 "Cut-Extrude2 +ExtrudeFeature +parametric")
 
 # The reader's trace lines of the regions and contours each extrusion's
 # chooser lists (mitcad#5199, mitcad#5200) for part `part`, imported again

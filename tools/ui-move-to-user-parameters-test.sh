@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/ParametersDialog.hpp
-# check-all sources: core/model/src/document/parameter_moves.rs core/model-api/src/parameter_moves.rs
+# check-all sources: core/model-commands/src/document/parameter_moves.rs core/model-api/src/parameter_moves.rs
 # check-all sources: app/framework/TestDriverCommands.cpp tools/cli
 # check-all sources: tools/ui-scripts/move-to-user-parameters.mitcad-ui tools/ui-scripts/move-to-user-parameters.json
 # Move to User Parameters in Edit Parameters (mitcad#4788, GitHub

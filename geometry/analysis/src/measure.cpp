@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass3d_SolidExplorer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
@@ -23,6 +25,7 @@
 #include <BRep_GCurve.hxx>
 #include <BRep_TEdge.hxx>
 #include <BRep_Tool.hxx>
+#include <BVH_Tools.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAdaptor_Surface.hxx>
@@ -41,6 +44,7 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <Message_ProgressScope.hxx>
 #include <NCollection_IndexedMap.hxx>
+#include <Poly_Triangulation.hxx>
 #include <Precision.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -59,6 +63,7 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Sphere.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_XY.hxx>
 #include <string>
 
@@ -529,6 +534,82 @@ Distance min_distance(const TopoDS_Shape& a, const TopoDS_Shape& b, const Messag
   result.on_a = detail::vec(distance.PointOnShape1(1));
   result.on_b = detail::vec(distance.PointOnShape2(1));
   return result;
+}
+
+namespace {
+
+// The point of a mesh face's triangles nearest `to` (mitcad#6849); none
+// without triangles.
+std::optional<gp_Pnt> nearest_on_triangles(const TopoDS_Face& face, const gp_Pnt& to) {
+  using Triangles = BVH_Tools<double, 3>;
+  using Point = Triangles::BVH_VecNt;
+  TopLoc_Location location;
+  const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
+  if (mesh.IsNull()) {
+    return std::nullopt;
+  }
+  const gp_Trsf placement = location.Transformation();
+  const bool moved = !location.IsIdentity();
+  const auto node = [&](int index) {
+    gp_Pnt p = mesh->Node(index);
+    if (moved) {
+      p.Transform(placement);
+    }
+    return Point(p.X(), p.Y(), p.Z());
+  };
+  const Point from(to.X(), to.Y(), to.Z());
+  std::optional<gp_Pnt> nearest;
+  double least = std::numeric_limits<double>::infinity();
+  for (int i = 1; i <= mesh->NbTriangles(); ++i) {
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    mesh->Triangle(i).Get(a, b, c);
+    const Point on = Triangles::PointTriangleProjection(from, node(a), node(b), node(c));
+    const Point off = on - from;
+    const double square = off.Dot(off);
+    if (square < least) { // not of a node that is no number
+      least = square;
+      nearest = gp_Pnt(on.x(), on.y(), on.z());
+    }
+  }
+  return nearest;
+}
+
+// The point of a shape with mesh faces nearest `to`: on their triangles, on
+// its other faces as those of a surface.
+Vec3 nearest_on_mesh(const TopoDS_Shape& shape, const Vec3& to) {
+  const gp_Pnt from = detail::pnt(to);
+  std::optional<gp_Pnt> nearest;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    const std::optional<gp_Pnt> on = detail::has_mesh_faces(face)
+                                         ? nearest_on_triangles(face, from)
+                                         : std::optional<gp_Pnt>(detail::pnt(nearest_point(face, to)));
+    if (on && (!nearest || from.SquareDistance(*on) < from.SquareDistance(*nearest))) {
+      nearest = on;
+    }
+  }
+  if (!nearest) {
+    throw Error("the mesh has no triangles to find the nearest point on");
+  }
+  return detail::vec(*nearest);
+}
+
+} // namespace
+
+Vec3 nearest_point(const TopoDS_Shape& shape, const Vec3& to) {
+  require(shape);
+  if (detail::has_mesh_faces(shape)) {
+    return nearest_on_mesh(shape, to);
+  }
+  const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(detail::pnt(to)).Vertex();
+  // A solid by its shells: a point inside it is brought onto its faces.
+  BRepExtrema_DistShapeShape distance(vertex, boundary_of(shape));
+  if (!distance.IsDone() || distance.NbSolution() == 0) {
+    throw Error("the nearest point could not be computed");
+  }
+  return detail::vec(distance.PointOnShape2(1));
 }
 
 double angle(const TopoDS_Shape& a, const TopoDS_Shape& b) {

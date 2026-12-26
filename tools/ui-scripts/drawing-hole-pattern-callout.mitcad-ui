@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT
+# A hole callout's Pitch Circle, Angular Spacing and placeholders
+# (mitcad#6706) on drawing-hole-pattern-callout.json: a plate with an 8 mm
+# hole patterned four times on a circle 36 mm across (annotation 1) and a
+# hole alone (annotation 2).
+#   1. The hole alone: both boxes are off and unavailable; a click on
+#      Pitch Circle sends nothing.
+#   2. The patterned hole counts its copies, 4x; Pitch Circle adds the
+#      circle's diameter, Angular Spacing EQSP.
+#   3. A template typed into Replace Value is filled from the holes; the
+#      placeholder MitCad does not know stays as typed and is named.
+#   4. The pattern's count made 5: the callout follows.
+# Run by tools/ui-drawing-hole-pattern-callout-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotation 2 at '
+wait-idle
+
+# 1. The hole alone.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-log '^Drawing panel hole circle: Pitch Circle unavailable, Angular Spacing unavailable, unknown none, no value none$'
+wait-log '^Drawing panel drawingAnnotationPitchCircle at '
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationPitchCircle at '
+sleep 500
+expect-no-log '^Drawing command: '
+
+# 2. The patterned hole: its two boxes. (The panel logs its places only
+#    when one of them changes, and this panel may be laid out as the one
+#    before it: no wait for them here, a click takes the last ones logged.)
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel hole callout: before , after , replace none, measured 4x .8 THRU$'
+wait-log '^Drawing panel hole circle: Pitch Circle off, Angular Spacing off, unknown none, no value none$'
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationPitchCircle at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"pitch_circle":true)'
+wait-log '^Drawing annotations drawn: (.*[|] )?1 = 4x .8 THRU / @ .36 PCD( [|]|$)'
+wait-log '^Drawing panel hole circle: Pitch Circle on, Angular Spacing off, '
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationAngularSpacing at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"angular_spacing":true)'
+wait-log '^Drawing annotations drawn: (.*[|] )?1 = 4x .8 THRU / @ .36 PCD EQSP( [|]|$)'
+wait-log '^Drawing panel hole circle: Pitch Circle on, Angular Spacing on, '
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 3. The template.
+mark
+click-logged '^Drawing panel drawingAnnotationReplace at '
+type '<quantity> OFF <hole_specification>'
+key Return
+type '<pcd> PCD <pdc>'
+key Tab
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"replace":"<quantity> OFF <hole_specification>.n<pcd> PCD <pdc>")'
+wait-log '^Drawing annotations drawn: (.*[|] )?1 = 4 OFF .8 THRU / .36 PCD <pdc>( [|]|$)'
+wait-log '^Drawing panel hole circle: Pitch Circle on, Angular Spacing on, unknown <pdc>, no value none$'
+wait-log '^Drawing panel drawingAnnotationUnknownPlaceholders '
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. Five holes.
+mark
+model-command '{"cmd":"set_parameter","name":"count","value":5}'
+wait-log '^Drawing annotations drawn: (.*[|] )?1 = 5 OFF .8 THRU / .36 PCD <pdc>( [|]|$)'
+expect-never 'TestDriver: FAIL'

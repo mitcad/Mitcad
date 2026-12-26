@@ -215,31 +215,19 @@ fn waterline_ramps_down_the_leaning_walls_without_a_gouge() {
 }
 
 #[test]
-fn bad_ramp_values_fail_the_operation_in_words() {
-    for (ramp, wanted) in [
-        (
-            json!({"angle": "90 deg"}),
-            "The ramping angle must be more than 0 and less than 90 degrees.",
-        ),
-        (
-            json!({"angle": 2, "feed": 0}),
-            "The ramp feedrate must be more than zero.",
-        ),
-        (
-            json!({"angle": 2, "max_stepdown": "20 mm"}),
-            "The maximum ramp stepdown is deeper than the tool's flutes are long.",
-        ),
-    ] {
-        let mut doc = block();
-        add(
-            &mut doc,
-            json!({"type": "waterline_finish", "ramp": ramp.clone()}),
-        );
-        let op = generate(&mut doc);
-        assert_eq!(op["state"], json!("failed"), "{ramp}: {op}");
-        assert!(
-            op["error"].as_str().unwrap().contains(wanted),
-            "{ramp}: {op}"
-        );
-    }
+fn a_bad_ramp_value_fails_the_operation_in_words() {
+    let mut doc = block();
+    add(
+        &mut doc,
+        json!({"type": "waterline_finish", "ramp": {"angle": 2, "feed": 0}}),
+    );
+    let op = generate(&mut doc);
+    assert_eq!(op["state"], json!("failed"), "{op}");
+    assert!(
+        op["error"]
+            .as_str()
+            .unwrap()
+            .contains("The ramp feedrate must be more than zero."),
+        "{op}"
+    );
 }

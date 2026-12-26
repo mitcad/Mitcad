@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowMcp.cpp app/mcp core/ffi/src/mcp.rs core/ffi/src/mcp core/ffi/src/lib.rs
-# check-all sources: core/mcp core/model-api/src/print_profiles.rs core/model/src/print_files tools/cli
+# check-all sources: core/mcp core/model-api/src/print_profiles.rs core/model/src/print_files core/model-leaves/src/print_files tools/cli
 # A live MCP agent imports a slicer's print settings into the open design
 # from the folders for designs (mitcad#4404, GitHub #1536), through the
 # live bridge (mitcad-cli mcp --connect), on a design of a 30 x 20 x 10

@@ -220,9 +220,7 @@ QStringList MainWindow::aircraftReadLines(const QJsonObject& read) const {
   const simulate::Units units = simulate::unitsFor(lengthUnit());
   const int decimals = units.imperial ? 2 : 0;
   const auto length = [&units, decimals](const QJsonObject& of, const char* key) {
-    return QStringLiteral("%1 %2").arg(
-        shownNumber(simulate::toShown(of.value(QLatin1String(key)).toDouble(), units.length), decimals),
-        units.length.name);
+    return simulate::aircraftLength(of.value(QLatin1String(key)).toDouble(), decimals, units);
   };
   QStringList lines;
   for (const QJsonValue& value : read.value(QStringLiteral("surfaces")).toArray()) {
@@ -363,7 +361,7 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
             for (const QJsonValue& value : surface.value(QStringLiteral("stations")).toArray()) {
               const double at = value.toObject().value(QStringLiteral("at")).toDouble();
               const TypedStation own = typed->value(name).value(stationKey(at));
-              const QString percent = tr("%1 % of the way out").arg(shownNumber(100.0 * at, 0));
+              const QString percent = simulate::sectionPlace(at);
               choices.append(qMakePair(stationKey(at), own.hasChord || own.hasTwist
                                                            ? tr("%1 (the study's own)").arg(percent)
                                                            : percent));
@@ -372,7 +370,7 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
           })
           .withOnChange(load)
           .withVisible(hasStations)
-          .withTooltip(tr("From the root, 0 %, to the tip; the view shows it on the surface")));
+          .withTooltip(tr("From the root, 0\u00a0%, to the tip; the view shows it on the surface")));
   const auto ownNote = [](const QString& id) {
     return [id](const CommandState& state, const CommandContext&) {
       return state.text(id).trimmed().isEmpty() ? QString() : tr("The study's own value");
@@ -385,12 +383,9 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
             const QJsonObject station =
                 stationOf(state.object(QStringLiteral("read")), state.choice(QStringLiteral("section_of")),
                           state.choice(QStringLiteral("section_at")));
-            const simulate::QuantityUnit unit = simulate::unitsFor(lengthUnit()).length;
-            return station.isEmpty()
-                       ? QString()
-                       : QStringLiteral("%1 %2").arg(
-                             shownNumber(simulate::toShown(station.value(QStringLiteral("chord")).toDouble(), unit), 1),
-                             unit.name);
+            return station.isEmpty() ? QString()
+                                     : simulate::aircraftLength(station.value(QStringLiteral("chord")).toDouble(), 1,
+                                                                simulate::unitsFor(lengthUnit()));
           })
           .withAutoSource(readSource)
           .withRowNote(ownNote(QStringLiteral("chord")))
@@ -463,6 +458,7 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
         if (own.value(QStringLiteral("chord")).isDouble()) {
           kept.hasChord = true;
           kept.chord = own.value(QStringLiteral("chord")).toDouble();
+          // An expression to edit in the field, with an ordinary space.
           kept.chordText = QStringLiteral("%1 %2").arg(numberText(simulate::toShown(kept.chord, unit)), unit.name);
         }
         if (own.value(QStringLiteral("twist")).isDouble()) {
@@ -484,7 +480,8 @@ CommandDef MainWindow::aircraftSurfacesCommand() {
     }
     qInfo().noquote() << QStringLiteral("Aircraft surfaces panel: %1: %2")
                              .arg(study, read.isEmpty() ? QStringLiteral("nothing read")
-                                                        : aircraftReadLines(read).join(QStringLiteral("; ")));
+                                                        : simulate::loggedText(
+                                                              aircraftReadLines(read).join(QStringLiteral("; "))));
   };
   def.init = [this, fill](CommandState& state, const CommandContext&) { fill(simulationStudy(), state); };
   def.load = [fill, typed](const QJsonObject& entry, CommandState& state, const CommandContext&) {
@@ -812,10 +809,9 @@ CommandDef MainWindow::aircraftBalanceCommand() {
             .withAutoFromModel([this, k](const CommandState& state, const CommandContext&) {
               const QJsonArray at =
                   state.object(QStringLiteral("balance")).value(QStringLiteral("center_of_gravity")).toArray();
-              const simulate::QuantityUnit unit = simulate::unitsFor(lengthUnit()).length;
-              return at.size() == 3 ? QStringLiteral("%1 %2").arg(
-                                          shownNumber(simulate::toShown(at.at(k).toDouble(), unit), 1), unit.name)
-                                    : QString();
+              return at.size() == 3
+                         ? simulate::aircraftLength(at.at(k).toDouble(), 1, simulate::unitsFor(lengthUnit()))
+                         : QString();
             })
             .withAutoSource(fromBodies)
             .withRowNote(ownNote(id))
@@ -857,6 +853,7 @@ CommandDef MainWindow::aircraftBalanceCommand() {
     const QJsonObject aircraft = aircraftOf(definition);
     const simulate::QuantityUnit unit = simulate::unitsFor(lengthUnit()).length;
     const simulate::QuantityUnit mass = massUnit();
+    // Expressions to edit in the fields, with an ordinary space.
     const auto lengthText = [&unit](double mm) {
       return QStringLiteral("%1 %2").arg(numberText(simulate::toShown(mm, unit)), unit.name);
     };

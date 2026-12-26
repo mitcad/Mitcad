@@ -143,6 +143,20 @@ double chamfer_volume(double r) {
   return added_volume(r, [r](double s) { return r - s; });
 }
 
+// The volume the rounding adds where the wall's side plane runs on above the
+// block: past the vertex only the block's side cuts its ends, over the
+// section the length 2 sqrt(kR^2 - s^2), and the plane x = +-5 nothing.
+double fillet_volume_beside_a_plane(double r) {
+  const int    n   = 20000;
+  const double ds  = r / n;
+  double       sum = 0.0;
+  for (int i = 0; i < n; ++i) {
+    const double s = (i + 0.5) * ds;
+    sum += 2.0 * std::sqrt(kR * kR - s * s) * (r - std::sqrt(r * r - (r - s) * (r - s))) * ds;
+  }
+  return sum;
+}
+
 void check_blend(const TopoDS_Shape& body, const TopoDS_Shape& result, double expected, const char* what) {
   CHECK(!result.IsNull());
   if (result.IsNull()) {
@@ -188,8 +202,10 @@ void test_end_cut_across_a_side_plane() {
   if (result.IsNull()) {
     return;
   }
-  std::printf("side plane: valid %d, added %.6f\n", port::valid(result) ? 1 : 0,
-              port::volume_of(result) - port::volume_of(body));
+  const double added    = port::volume_of(result) - port::volume_of(body);
+  const double expected = fillet_volume_beside_a_plane(1.0); // 2.142358
+  std::printf("side plane: valid %d, added %.6f (expected %.6f)\n", port::valid(result) ? 1 : 0, added, expected);
+  CHECK_NEAR_TOL(added, expected, 1e-5);
   CHECK(port::valid(result));
   CHECK(port::count_of(result, TopAbs_SOLID) == 1);
 }

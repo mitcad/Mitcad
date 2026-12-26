@@ -745,7 +745,7 @@ of each kept cage whether it opens as a Form and, if not, why in words: a
 cage with secondary control points, rational points or knot intervals of
 their own stays the file's body only. Tests on synthetic decoded cages
 (`core/import-replay/src/cages.rs`, `core/model/src/features/cage.rs`,
-`core/model/src/document/kept_cages.rs`).
+`core/model-commands/src/document/kept_cages.rs`).
 
 ## Differences carried on from earlier items (mitcad#2879)
 

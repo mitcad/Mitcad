@@ -58,7 +58,7 @@
 // another build) every feature is evaluated.
 // With `--written` an order writes its design to that file instead of
 // opening it again, and fillet_rib_hub_reopened (at the end) opens it: the
-// Fillet added takes most of an order's time, once for its preview and once
+// rounding across the plane takes most of an order's time and is built once
 // more as the design is opened again, so each is a ctest of its own.
 // On a failure (or with `--probe` after the design) the test prints its
 // diagnosis: the earlier roundings' faces by quarter (x and y side), for
@@ -1252,14 +1252,14 @@ void write_volumes(const std::string& path, double volume, double base) {
   if (path.empty()) {
     return;
   }
-  std::FILE* out = std::fopen(path.c_str(), "w");
-  if (out == nullptr) {
+  std::ofstream out(path);
+  if (!out) {
     std::fprintf(stderr, "cannot write %s\n", path.c_str());
     ++failures;
     return;
   }
-  std::fprintf(out, "%.17g %.17g\n", volume, base);
-  std::fclose(out);
+  out.precision(17);
+  out << volume << ' ' << base << '\n';
 }
 
 // The two orders the same material: equal within a thousandth of what they

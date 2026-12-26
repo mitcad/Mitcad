@@ -1,0 +1,251 @@
+# SPDX-License-Identifier: MIT
+# Several parameters applied together on Edit Parameters' Form tab
+# (mitcad#6708, GitHub mitcad/Mitcad#1934), the input script of
+# tools/ui-parameter-form-apply-test.sh in the Floating and in the Docked
+# layout (PARAMETER_FORM_LAYOUT, in the picture's name), on
+# parameter-form-apply.json: a box of 100 x 60 x 25 mm with ten published
+# parameters. ASCII only.
+#   1. Update at once is on at first, without the buttons; turned off, Apply
+#      Changes and Revert Changes show, disabled.
+#   2. Width typed is held: marked, the design and its undo steps as they
+#      were. Revert Changes puts the design's 60 mm back.
+#   3. Wall 3 mm and Length 200 mm are refused by the rule Long needs a wall
+#      as they are held, and by Apply Changes, which keeps both held.
+#   4. All ten changed: Length 120 mm settles the rule, Height brings the
+#      rule's warning, Holes off hides Hole_D; nothing is computed. A
+#      picture of the tab.
+#   5. The tab User Parameters asks; Cancel stays with the edits held.
+#   6. Apply Changes: one configure with the ten, one undo step, the box as
+#      asked for. One Undo takes all ten back.
+#   7. OK with Width held asks; Discard closes the window, the design as it
+#      was.
+#   8. Create Sketch with Width held asks: Cancel starts nothing; Apply
+#      applies Width and starts it.
+#   9. OK with nothing held closes the window without a question.
+expect-ever 'View area' 600
+wait-idle 600
+set-setting parameters/updateAtOnce true
+
+# 1. Update at once off.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters tab Form at '
+wait-idle
+dialog-click-logged '^Parameters tab Form at '
+wait-log '^Parameters tab shown: Form$'
+wait-log '^Parameter form: Length = 100 mm [(]field[)], Width = 60 mm [(]field[)], Height = 20 mm [(]field[)], Wall = 2 mm [(]dropdown[)]'
+wait-idle
+expect-widget-property parametersUpdateAtOnce checked true
+expect-widget-property parametersApplyChanges visible false
+expect-widget-property parametersRevertChanges visible false
+focus-widget parametersUpdateAtOnce
+key space
+wait-log '^Parameter form update at once: off$'
+wait-idle
+expect-setting parameters/updateAtOnce false
+expect-widget-property parametersApplyChanges visible true
+expect-widget-property parametersApplyChanges enabled false
+expect-widget-property parametersRevertChanges enabled false
+expect-model-bodies 1 150000
+capture-undo-depth depth
+
+# 2. Width held, then reverted.
+mark
+focus-widget parameterFormField_Width
+key ctrl+a
+type 70
+key Return
+wait-log '^Parameter form held: Width = 70 mm$'
+wait-log '^Parameter form: .*Width = 70 mm [(]field, not applied[)]'
+wait-log '^Parameter form edits held: Width$'
+wait-idle
+expect-widget-property parametersUnapplied text 'Not applied: Width'
+expect-widget-property parametersApplyChanges enabled true
+expect-model-parameter Width 60
+expect-undo-depth ${depth} 0
+expect-no-log '^Parameter form sent: '
+mark
+button '^Revert Changes$'
+wait-log '^Parameter form: .*Width = 60 mm [(]field[)]'
+wait-log '^Parameter form changes reverted$'
+wait-idle
+expect-widget-property parametersApplyChanges enabled false
+expect-undo-depth ${depth} 0
+
+# 3. Refused by a rule: held, and still held after Apply Changes.
+mark
+focus-widget parameterFormField_Wall
+key Down
+wait-log '^Parameter form held: Wall = 3 mm$'
+wait-log '^Parameter form: .*Wall = 3 mm [(]dropdown, not applied[)]'
+focus-widget parameterFormField_Length
+key ctrl+a
+type 200
+key Return
+wait-log '^Parameter form held: Length = 200 mm$'
+wait-log '^Parameter form notice: Length = 200 mm is refused: '
+wait-log '^Parameter form edits held: Length, Wall$'
+wait-idle
+mark
+button '^Apply Changes$'
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Length":"200 mm","Wall":3[}][}]$'
+wait-log '^Parameter form notice: The changes are refused: '
+wait-idle
+expect-widget-property parametersUnapplied text 'Not applied: Length, Wall'
+expect-model-parameter Length 100
+expect-model-parameter Wall 2
+expect-undo-depth ${depth} 0
+
+# 4. All ten changed.
+mark
+focus-widget parameterFormField_Length
+key ctrl+a
+type 120
+key Return
+wait-log '^Parameter form held: Length = 120 mm$'
+focus-widget parameterFormField_Width
+key ctrl+a
+type 80
+key Return
+wait-log '^Parameter form held: Width = 80 mm$'
+focus-widget parameterFormField_Height
+key ctrl+a
+type 60
+key Return
+wait-log '^Parameter form held: Height = 60 mm$'
+wait-log '^Parameter form warnings: a box this high may tip$'
+focus-widget parameterFormField_Rib
+key ctrl+a
+type 4
+key Return
+wait-log '^Parameter form held: Rib = 4 mm$'
+focus-widget parameterFormField_Foot
+key ctrl+a
+type 5
+key Return
+wait-log '^Parameter form held: Foot = 5 mm$'
+focus-widget parameterFormField_Gap
+key ctrl+a
+type 6
+key Return
+wait-log '^Parameter form held: Gap = 6 mm$'
+focus-widget parameterFormField_Lip
+key ctrl+a
+type 7
+key Return
+wait-log '^Parameter form held: Lip = 7 mm$'
+focus-widget parameterFormField_Hole_D
+key ctrl+a
+type 6
+key Return
+wait-log '^Parameter form held: Hole_D = 6 mm$'
+focus-widget parameterFormField_Holes
+key space
+wait-log '^Parameter form held: Holes = 0$'
+wait-log '^Parameter form: .*Holes = off [(]checkbox, not applied[)], Hole_D = 6 mm [(]field, not applied, hidden[)]$'
+wait-log '^Parameter form edits held: Foot, Gap, Height, Hole_D, Holes, Length, Lip, Rib, Wall, Width$'
+wait-idle
+expect-no-log '^Recomputed '
+expect-no-log '^Parameter form sent: '
+expect-model-bodies 1 150000
+expect-undo-depth ${depth} 0
+screenshot-dialog '${MITCAD_TEST_WORK}/parameter-form-apply-${PARAMETER_FORM_LAYOUT}.png'
+
+# 5. Another tab asks; Cancel stays.
+mark
+dialog-click-logged '^Parameters tab User Parameters at '
+focus-dialog '^Apply Changes$|^Apply the changes to 10 '
+button '^Cancel$'
+wait-log '^Parameter form question answered: cancel$'
+focus-dialog '^Parameters( |$)'
+wait-idle
+expect-no-log '^Parameters tab shown: User Parameters$'
+expect-widget-property parametersTabs currentIndex 2
+expect-widget-property parametersApplyChanges enabled true
+expect-undo-depth ${depth} 0
+
+# 6. One configure, one undo step.
+mark
+button '^Apply Changes$'
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Foot":"5 mm","Gap":"6 mm","Height":"60 mm","Hole_D":"6 mm","Holes":false,"Length":"120 mm","Lip":"7 mm","Rib":"4 mm","Wall":3,"Width":"80 mm"[}][}]$'
+wait-log '^Parameter form edits held: none$'
+wait-idle
+expect-widget-property parametersApplyChanges enabled false
+expect-model-bodies 1 643200
+expect-model-parameter Lip 7
+expect-undo-depth ${depth} 1
+mark
+focus-main
+command edit.undo
+wait-log '^Undo: Configure '
+wait-idle
+expect-model-bodies 1 150000
+expect-model-parameter Length 100
+expect-model-parameter Lip 6
+expect-undo-depth ${depth} 0
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameter form: Length = 100 mm [(]field[)], Width = 60 mm [(]field[)]'
+
+# 7. OK asks; Discard.
+mark
+focus-widget parameterFormField_Width
+key ctrl+a
+type 70
+key Return
+wait-log '^Parameter form held: Width = 70 mm$'
+wait-log '^Parameter form edits held: Width$'
+wait-idle
+button '^OK$'
+focus-dialog '^Apply Changes$|^Apply the changes to 1 '
+button '^Discard$'
+wait-log '^Parameter form question answered: discard$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-idle
+expect-model-parameter Width 60
+expect-undo-depth ${depth} 0
+
+# 8. A command that needs the design asks: Cancel, then Apply.
+mark
+command solid.parameters
+wait-log '^Parameters opened on the Form tab$'
+focus-dialog '^Parameters( |$)'
+wait-idle
+focus-widget parameterFormField_Width
+key ctrl+a
+type 75
+key Return
+wait-log '^Parameter form held: Width = 75 mm$'
+wait-log '^Parameter form edits held: Width$'
+wait-idle
+focus-main
+command sketch.create
+focus-dialog '^Apply Changes$|^Apply the changes to 1 '
+button '^Cancel$'
+wait-log '^Command sketch.create not run: parameter changes are not applied$'
+wait-idle
+expect-no-log '^Create Sketch: select a plane$'
+expect-undo-depth ${depth} 0
+mark
+focus-main
+command sketch.create
+focus-dialog '^Apply Changes$|^Apply the changes to 1 '
+button '^Apply$'
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Width":"75 mm"[}][}]$'
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+expect-model-parameter Width 75
+expect-undo-depth ${depth} 1
+
+# 9. Closed with nothing held: no question, and the next start (the other
+# layout's, with the same settings) does not find the window left open.
+mark
+focus-dialog '^Parameters( |$)'
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-idle
+expect-no-log '^Parameter form question: '
+expect-never 'Recompute failed|TestDriver: FAIL'

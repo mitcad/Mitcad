@@ -53,6 +53,7 @@ void decisionTests() {
 
   // The run's choice: off until main() sets it.
   const bool before = mitcad::keptDocumentWindows();
+  CHECK(!before);
   mitcad::setKeptDocumentWindows(true);
   CHECK(mitcad::keptDocumentWindows());
   mitcad::setKeptDocumentWindows(false);

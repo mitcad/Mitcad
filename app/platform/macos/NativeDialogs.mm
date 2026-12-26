@@ -95,6 +95,7 @@
 #include <QtLogging>
 
 #include "../../report/ReportDialogs.hpp"
+#include "../../framework/DesignWindows.hpp"
 #include "../../framework/SettingsWindow.hpp"
 #include "../../framework/PickerComboBox.hpp"
 
@@ -4276,6 +4277,13 @@ public:
       // In its kept place, in front, without taking the keyboard (mitcad#819).
       mac::restoreNativeUtilityFrame(m_window, m_widget, host);
       [m_window orderFront:nil];
+    } else if (const QVariant kept = m_widget->property(kDesignFrame); kept.isValid()) {
+      // Back with its design's tab: where it was, the keyboard left where
+      // it is (mitcad#6691).
+      m_widget->setProperty(kDesignFrame, QVariant());
+      fitNativeWindowToScreen(m_window, nil);
+      [m_window setFrame:NSRectFromString(ns(kept.toString())) display:NO];
+      [m_window orderFront:nil];
     } else { [m_window center]; fitNativeWindowToScreen(m_window, nil); [m_window makeKeyAndOrderFront:nil]; }
     m_view->focusInitial();
   }
@@ -4327,8 +4335,10 @@ public:
     m_result = result;
     NSWindow* key = NSApp.keyWindow;
     const bool sheet = m_window.sheetParent != nil;
-    const bool restore = m_restoreHost || m_window.isKeyWindow ||
-        (sheet && (key == nil || key == m_host || key == (__bridge NSWindow*)nativeDialogWindow(m_widget)));
+    // Hidden with its design's tab (mitcad#6691): that design's window is
+    // not the one worked in now.
+    const bool restore = !hiddenWithDesign(m_widget) && (m_restoreHost || m_window.isKeyWindow ||
+        (sheet && (key == nil || key == m_host || key == (__bridge NSWindow*)nativeDialogWindow(m_widget))));
     if ([m_window isKindOfClass:MitcadNativeUtilityPanel.class]) { mac::saveNativeUtilityFrame(m_window, m_widget); }
     if (m_window.sheetParent != nil) { [m_window.sheetParent endSheet:m_window returnCode:result]; }
     [m_window orderOut:nil];
@@ -4357,6 +4367,9 @@ protected:
   bool eventFilter(QObject* watched, QEvent* event) override {
     if (watched == m_widget && event->type() == QEvent::Hide && !m_finished) {
       m_restoreHost = m_restoreHost || m_window.isKeyWindow;
+      // Hidden with its design's tab, it comes back at this place.
+      m_widget->setProperty(kDesignFrame,
+                            hiddenWithDesign(m_widget) ? QVariant(qt(NSStringFromRect(m_window.frame))) : QVariant());
       // QDialog::done hides before emitting finished; let that signal
       // carry the accepted/rejected result before handling a bare hide.
       QTimer::singleShot(0, this, [this] {
@@ -4392,6 +4405,8 @@ private:
     [m_window setContentSize:NSMakeSize(size.width + lacking, size.height)];
     return true;
   }
+  // The window's frame while it is hidden with its design's tab.
+  static constexpr char kDesignFrame[] = "nativeDesignFrame";
   bool m_shown = false;
   QPointer<QWidget> m_widget;
   bool m_modal = false;

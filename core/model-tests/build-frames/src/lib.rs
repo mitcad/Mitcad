@@ -140,3 +140,12 @@ mod section_joints_6248_tests;
 // The Build tab's own grounding while Ground first component is on
 // (mitcad#6108).
 mod own_grounding_6108_tests;
+// A sketch airfoil as a profile's section after a parameter change without
+// a sketch edit (mitcad#6184).
+mod airfoil_section_6184_tests;
+// A frame along sketch lines, placed or edited, that is cancelled after its
+// first step leaves the design and the user's Redo step (mitcad#6778).
+mod line_frame_redo_6778_tests;
+// One member along a sketch line edited and cancelled while its joints keep
+// its new section leaves the design and the user's Redo step (mitcad#6784).
+mod member_edit_redo_6784_tests;

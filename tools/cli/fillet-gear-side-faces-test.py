@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-"""Fillet and Chamfer on both side faces of a spur gear (mitcad#5380): the
-script tests/gear-side-faces/fillet_gear_side_faces_reported.json run by
+"""Fillet or Chamfer on both side faces of a spur gear (mitcad#5380): one of
+the scripts tests/gear-side-faces/*_gear_side_faces_reported.json run by
 mitcad-cli, watched for a stall (hang_watch.py).
 
 The script ends within RUN_LIMIT seconds (times MITCAD_TEST_TIME_SCALE),
@@ -13,6 +13,7 @@ rounding stalled its open in the fillet.
 """
 
 import argparse
+import os
 import sys
 
 import test_time_scale
@@ -30,7 +31,7 @@ def main():
     if done.returncode != 0:
         print(f"FAIL: the script failed ({done.returncode}):\n{done.stdout[-4000:]}{done.stderr[-4000:]}")
         return 1
-    print("ok   Fillet and Chamfer on both side faces of the gear")
+    print(f"ok   {os.path.basename(options.script)}")
     return 0
 
 

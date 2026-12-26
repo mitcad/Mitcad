@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::display::{DisplayState, HiddenFolders, HiddenKinds, Isolated, instance_shown};
-use super::{BodyAttributes, DocState, Document, InstanceView, ModelError, invalid};
+use super::{BodyAttributes, ComponentCopy, DocState, Document, InstanceView, ModelError, invalid};
 use crate::assembly::Assembly;
 use crate::drawing::def::Subject;
 use crate::drawing::shared::Shared;
@@ -176,12 +176,54 @@ impl SavedDisplay {
     }
 }
 
+impl SavedDisplay {
+    /// What it keeps of a component's features, bodies, occurrences and
+    /// folders, kept of their copies too (Make Unique, mitcad#6508): the
+    /// state shows and hides the copy's parts as the original's, which
+    /// stay placed elsewhere. `components` gives each copied component's
+    /// copy.
+    pub(super) fn keep_for_copy(
+        &mut self,
+        copy: &ComponentCopy,
+        components: &BTreeMap<ComponentUid, ComponentUid>,
+    ) {
+        let features: Vec<_> = self
+            .features
+            .iter()
+            .filter_map(|(of, shown)| Some((*copy.features.get(of)?, *shown)))
+            .collect();
+        self.features.extend(features);
+        let bodies: Vec<_> = self
+            .bodies
+            .iter()
+            .filter_map(|(of, shown)| {
+                let feature = *copy.features.get(&of.feature)?;
+                Some((BodyUid::new(feature, of.index), *shown))
+            })
+            .collect();
+        self.bodies.extend(bodies);
+        let occurrences: Vec<_> = self
+            .occurrences
+            .iter()
+            .filter_map(|(of, shown)| Some((*copy.occurrences.get(of)?, *shown)))
+            .collect();
+        self.occurrences.extend(occurrences);
+        let folders: Vec<_> = self
+            .folders
+            .iter()
+            .filter_map(|(of, hidden)| Some((*components.get(of)?, *hidden)))
+            .collect();
+        self.folders.extend(folders);
+    }
+}
+
 impl DocState {
     /// What the Display States keep of the body `old` is that of `new`,
     /// which took its place in its component (Convert to Features,
     /// mitcad#6311): its light bulb, and its place among the items the view
     /// was isolated to.
-    pub(crate) fn replace_display_body(&mut self, old: BodyUid, new: BodyUid) {
+    #[doc(hidden)]
+    pub fn replace_display_body(&mut self, old: BodyUid, new: BodyUid) {
         for saved in &mut self.display_states {
             if let Some(shown) = saved.bodies.remove(&old) {
                 saved.bodies.insert(new, shown);

@@ -55,6 +55,27 @@ impl ContentBefore {
     }
 }
 
+/// Runs `command`; when it adds content (`content`, what the design had
+/// before it), `show` ([`show_new_content`]) follows it, all or nothing
+/// (mitcad#6778): when the content cannot be shown, the command's error is
+/// that one and nothing of the command stays, so that the answer and the
+/// design say the same.
+pub(crate) fn with_content_shown<K: Kernel>(
+    doc: &mut Document<K>,
+    content: Option<ContentBefore>,
+    command: impl FnOnce(&mut Document<K>) -> Result<Value, ApiError>,
+    show: impl FnOnce(&mut Document<K>, &mut Value, &ContentBefore) -> Result<(), ApiError>,
+) -> Result<Value, ApiError> {
+    let Some(content) = content else {
+        return command(doc);
+    };
+    doc.taken_back_if_failed(|doc| {
+        let mut reply = command(doc)?;
+        show(doc, &mut reply, &content)?;
+        Ok(reply)
+    })
+}
+
 /// After a command that added content: the components it added to that
 /// only hidden occurrences place, those occurrences shown, and the new
 /// occurrences and bodies an isolation leaves out added to it; the steps
@@ -160,4 +181,69 @@ pub(crate) fn show_new_content<K: Kernel>(
         reply["isolated_added"] = json!(items);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use mitcad_model::exchange::ImportBody;
+    use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
+    use mitcad_model::testing::{MockKernel, MockShape};
+    use mitcad_model::{ModelError, RecomputeMonitor, Transform};
+
+    use super::*;
+    use crate::DocumentLocal;
+
+    /// `import_file` of a mesh into a hidden component whose occurrences
+    /// are shown and which then fails, also with the monitor cancelled: the
+    /// command's error is that failure, and as it says, nothing of the
+    /// import is in the design, the component is hidden, and Undo and Redo
+    /// are as before it (mitcad#6778). No design is known that makes
+    /// `show_new_content` itself fail, so the failure is put after it.
+    #[test]
+    fn an_import_whose_content_cannot_be_shown_is_taken_back() {
+        for cancelled in [false, true] {
+            let mut doc = Document::new(MockKernel::default());
+            let (_, fairlead) = doc
+                .create_component(Some("Fairlead"), Transform::IDENTITY, true)
+                .unwrap();
+            doc.set_occurrence_visible(fairlead, false).unwrap();
+            doc.kernel().files.borrow_mut().insert(
+                "scan.stl".to_owned(),
+                vec![ImportBody {
+                    name: Some("scan".to_owned()),
+                    color: None,
+                    shape: MockShape::imported("mesh", 6),
+                    face_colors: Vec::new(),
+                }],
+            );
+            undo_a_step(&mut doc);
+            let error = fails_and_leaves_redo(&mut doc, |doc| {
+                let monitor = Arc::new(RecomputeMonitor::new());
+                doc.set_monitor(Some(Arc::clone(&monitor)));
+                let content = Some(ContentBefore::of(doc));
+                with_content_shown(
+                    doc,
+                    content,
+                    |doc| {
+                        let import = json!({"cmd": "import_file", "path": "scan.stl"});
+                        doc.run_document_command(crate::parse(import, "command")?)
+                    },
+                    |doc, reply, before| {
+                        show_new_content(doc, reply, before)?;
+                        assert_eq!(reply["shown_parents"][0]["name"], "Fairlead:1", "{reply}");
+                        assert_eq!(doc.bodies().len(), 1);
+                        if cancelled {
+                            monitor.cancel();
+                        }
+                        Err(ModelError::Cancelled.into())
+                    },
+                )
+            });
+            assert_eq!(error, "the computation was canceled");
+            assert!(doc.bodies().is_empty());
+            assert!(!doc.assembly().occurrence(fairlead).unwrap().visible);
+        }
+    }
 }

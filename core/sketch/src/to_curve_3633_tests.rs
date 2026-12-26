@@ -119,6 +119,10 @@ fn a_seven_line_path_becomes_one_spline_with_the_same_ends() {
     );
     // The lines and their inner points are gone; the ends stay where they
     // were.
+    assert_eq!(made.replaced.len(), 7);
+    let mut removed = made.removed_points.clone();
+    removed.sort_unstable();
+    assert_eq!(removed, ids[1..7]);
     for l in &lines {
         assert!(edit.def.entity(*l).is_none());
     }
@@ -306,7 +310,7 @@ fn a_fork_pieces_apart_and_single_or_closed_curves_are_refused() {
         start: 0.0,
     });
     let error = edit.curve_chain(&[first[0], circle]).unwrap_err();
-    shown(&error);
+    assert!(shown(&error).contains("takes joined lines"), "{error}");
 }
 
 #[test]

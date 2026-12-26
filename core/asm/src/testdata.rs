@@ -179,6 +179,142 @@ pub fn named_cube_with_attribute_history_blob() -> Vec<u8> {
     w.finish()
 }
 
+/// The named cube of [`named_cube_blob`] with an ASM history of two
+/// operations, newest first: state 2 moved the top face (named `"2"`, its
+/// name kept) from z = 0.5 to z = 1 and the face x = 1 from x = 0.5, which it
+/// also named anew (`"9"` before, `"4"` after); state 1 created the body.
+/// Rolled back one state the body is 0.5 x 1 x 0.5; two, there is none.
+/// (Only the moved faces' corners, edges' lines and planes change.)
+pub fn named_cube_with_moved_faces_blob() -> Vec<u8> {
+    // The live records 0..93 (as in [`cube_writer_keyed`]: points 60..68,
+    // curves 68..80, surfaces 80..86, name attributes 86..93), the history
+    // section (its header and two states, which take no pointer numbers),
+    // then the copies from pointer 93 on.
+    let mut w = cube_writer(true);
+    let corner = |i: usize| {
+        [
+            if matches!(i % 4, 1 | 2) { 0.5 } else { 0.0 },
+            if matches!(i % 4, 2 | 3) { 1.0 } else { 0.0 },
+            if i >= 4 { 0.5 } else { 0.0 },
+        ]
+    };
+    // The entities state 2 changed: every corner but those on x = 0, z = 0,
+    // the lines from a corner that moved, the two planes and the name.
+    let points: Vec<usize> = (0..8).filter(|i| !matches!(i, 0 | 3)).collect();
+    let edges: [(usize, usize); 12] = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ];
+    let lines: Vec<usize> = (0..12).filter(|&e| points.contains(&edges[e].0)).collect();
+    let (top, side, name) = (81, 83, 89);
+    let changed: Vec<i32> = points
+        .iter()
+        .map(|&i| 60 + i as i32)
+        .chain(lines.iter().map(|&e| 68 + e as i32))
+        .chain([top, side, name])
+        .collect();
+    w.record("Begin-of-ASM-History-Data")
+        .ident("history_stream")
+        .int(2)
+        .int(2)
+        .int(0)
+        .int(2)
+        .ptr(-1)
+        .ptr(0)
+        .ptr(1)
+        .ptr(-1)
+        .end();
+    // State 2 (index 0): newer -1, older 1, itself 0.
+    w.record("delta_state")
+        .int(2)
+        .int(1)
+        .int(0)
+        .ptr(-1)
+        .ptr(1)
+        .ptr(0)
+        .ptr(-1)
+        .ptr(0);
+    w.bool(false).int(1).ptr(0).int(2);
+    for (k, &entity) in changed.iter().enumerate() {
+        w.int(1).ptr(93 + k as i32).ptr(entity);
+    }
+    w.int(0).int(0).int(0).end();
+    // State 1 (index 1): created the body.
+    w.record("delta_state")
+        .int(1)
+        .int(1)
+        .int(0)
+        .ptr(0)
+        .ptr(-1)
+        .ptr(1)
+        .ptr(-1)
+        .ptr(0);
+    w.bool(false).int(1).ptr(1).int(2);
+    w.int(1).ptr(-1).ptr(1).int(0).int(0).int(0).end();
+    w.record("End-of-ASM-History-Section");
+    for &i in &points {
+        w.record("point").head().pos(corner(i)).end();
+    }
+    for &e in &lines {
+        // (The live cube's directions: the edges' parameters stay.)
+        let (a, b) = edges[e];
+        let unit = |i: usize| corner(i).map(|c| if c > 0.0 { 1.0 } else { 0.0 });
+        w.record("straight-curve")
+            .head()
+            .pos(corner(a))
+            .vec(brep::sub(unit(b), unit(a)))
+            .bool(false)
+            .bool(false)
+            .end();
+    }
+    for (origin, normal, u) in [
+        ([0.0, 0.0, 0.5], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        ([0.5, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ] {
+        w.record("plane-surface")
+            .head()
+            .pos(origin)
+            .vec(normal)
+            .vec(u);
+        w.bool(false)
+            .bool(false)
+            .bool(false)
+            .bool(false)
+            .bool(false)
+            .end();
+    }
+    w.record("ATTRIB_CUSTOM-attrib")
+        .ptr(-1)
+        .int(-1)
+        .ptr(-1)
+        .ptr(-1)
+        .ptr(7)
+        .str("generic_tag_attrib_def")
+        .int(3)
+        .int(3)
+        .int(-1)
+        .str("generic_tag_attrib_def ")
+        .int(1)
+        .int(1)
+        .str("9")
+        .int(0)
+        .int(1)
+        .int(301)
+        .int(0)
+        .end();
+    w.finish()
+}
+
 fn cube(named: bool) -> Vec<u8> {
     cube_writer(named).finish()
 }

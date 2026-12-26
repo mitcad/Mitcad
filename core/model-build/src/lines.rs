@@ -164,6 +164,15 @@ pub(crate) trait LinesCrateOps<K: Kernel> {
     /// Places a member along each line and treats the corners
     /// (`build_place` with `lines`), in one undo step.
     fn build_place_lines(&mut self, input: &PlaceInput) -> Result<Placed, ModelError>;
+
+    /// The steps of [`Self::build_place_lines`] along the planned lines
+    /// `found`, which takes back what a failure leaves.
+    fn place_lines(
+        &mut self,
+        input: &PlaceInput,
+        lines: &AlongLines,
+        found: &[Line],
+    ) -> Result<Placed, ModelError>;
 }
 
 impl<K: Kernel> LinesCrateOps<K> for Document<K> {
@@ -310,6 +319,17 @@ impl<K: Kernel> LinesCrateOps<K> for Document<K> {
         for line in &found {
             self.plan_place(&self.line_input(input, &lines, line))?;
         }
+        // Back to before the command when a member or a joint of the frame
+        // fails (mitcad#6778).
+        self.taken_back_if_failed(|doc| doc.place_lines(input, &lines, &found))
+    }
+
+    fn place_lines(
+        &mut self,
+        input: &PlaceInput,
+        lines: &AlongLines,
+        found: &[Line],
+    ) -> Result<Placed, ModelError> {
         let depth = self.undo_depth();
         // The frame's own component (mitcad#5579, `line_frame.rs`): the
         // members are placed in it.
@@ -318,20 +338,10 @@ impl<K: Kernel> LinesCrateOps<K> for Document<K> {
         let mut placed: Option<Placed> = None;
         let mut members: Vec<(ComponentUid, Line)> = Vec::new();
         let mut label = String::new();
-        for line in &found {
-            let member = self.line_input(input, &lines, line);
+        for line in found {
+            let member = self.line_input(input, lines, line);
             let along = member.along.clone().expect("along a line");
-            let made = match self.build_place_along_in(&member, &along, Some(frame_occurrence)) {
-                Ok(made) => made,
-                Err(e) => {
-                    // Back to before the command.
-                    if self.undo_depth() > depth {
-                        self.merge_undo(depth, "Place along sketch lines");
-                        let _ = self.undo();
-                    }
-                    return Err(e);
-                }
-            };
+            let made = self.build_place_along_in(&member, &along, Some(frame_occurrence))?;
             if label.is_empty() {
                 label = self.undo_label().unwrap_or("Place").to_owned();
             }

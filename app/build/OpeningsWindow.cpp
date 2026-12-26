@@ -22,6 +22,8 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "framework/DesignWindows.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
 
@@ -70,6 +72,7 @@ OpeningsWindow* OpeningsWindow::of(QWidget* window) {
 
 OpeningsWindow::OpeningsWindow(QWidget* parent) : QDialog(parent) {
   setObjectName(QStringLiteral("openingsWindow"));
+  markDesignWindow(this, QStringLiteral("openings")); // goes with its design's tab (mitcad#6691)
   setWindowTitle(tr("Openings"));
   setModal(false);
   resize(640, 320);
@@ -222,9 +225,9 @@ void OpeningsWindow::follow(const Target& target) {
 }
 
 void OpeningsWindow::commandEnded(const QString& command) {
-  if (command == m_target.command && isVisible()) {
+  if (command == m_target.command && (isVisible() || hiddenWithDesign(this))) {
     qInfo().noquote() << QStringLiteral("Openings window closed with %1").arg(command);
-    hide();
+    closeDesignWindow(this);
   }
 }
 
@@ -519,6 +522,9 @@ void OpeningsWindow::logPlacesLater() {
 }
 
 void OpeningsWindow::logPlaces() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

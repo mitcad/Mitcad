@@ -20,7 +20,6 @@
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -49,6 +48,7 @@
 #include "framework/PlaceWatcher.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
+#include "mcp/LogNames.hpp"
 #include "render/RenderBatch.hpp"
 #include "render/RenderClient.hpp"
 #include "render/RenderDecals.hpp"
@@ -59,6 +59,7 @@
 #include "view/DefaultView.hpp"
 #include "view/MeasurementDrawing.hpp"
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 
 #include "../platform/MacDialogs.hpp"
@@ -330,7 +331,7 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   batch->addRow(tr("Folder"), folderRow);
   connect(m_folder, &QLineEdit::editingFinished, this, [this] { setOutputFolder(m_folder->text().trimmed()); });
   connect(m_browseFolder, &QPushButton::clicked, this, [this] {
-    const QString folder = QFileDialog::getExistingDirectory(this, tr("Folder for the Shots' Images"), outputFolder());
+    const QString folder = dialogDirectory(this, tr("Folder for the Shots' Images"), outputFolder());
     if (!folder.isEmpty()) {
       setOutputFolder(folder);
     }
@@ -1198,7 +1199,7 @@ void RenderImagePanel::save() {
                                  .fileName()
                            : base + QLatin1Char('.') + extension;
   const QString start = folder.isEmpty() ? name : QDir(folder).filePath(name);
-  qDebug().noquote() << QStringLiteral("Render image save dialog: %1").arg(name);
+  qDebug().noquote() << QStringLiteral("Render image save dialog: %1").arg(logname::file(name));
   QString path = dialogSaveFileName(this, tr("Save Rendered Image"), start, filter);
   if (path.isEmpty()) {
     return;
@@ -1589,6 +1590,9 @@ void RenderImagePanel::hideEvent(QHideEvent* event) {
 }
 
 void RenderImagePanel::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

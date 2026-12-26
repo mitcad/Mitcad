@@ -20,6 +20,7 @@
 
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CompactCaret.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -413,6 +414,9 @@ void AgentIndicator::resizeEvent(QResizeEvent* event) {
 }
 
 void AgentIndicator::logPlace() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_placePending) {
     return;
   }
@@ -480,8 +484,12 @@ QList<IncomingRow> AgentIndicator::incomingRows() const {
         row.labels << label;
       }
     }
+    // Let go while idle (mitcad#6605): nothing for the user to do.
+    const bool released = std::any_of(m_released.cbegin(), m_released.cend(),
+                                      [&key](const QString& label) { return assistantRowKey(label) == key; });
     row.state = row.blocked        ? tr("blocked")
                 : since.isValid() ? tr("connected since %1").arg(shortTime(since))
+                : released        ? tr("idle, connects again by itself")
                                   : tr("not connected");
     rows << row;
   }

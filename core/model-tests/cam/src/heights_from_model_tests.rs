@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! An operation's height picked in the model (`cam_height_of`,
-//! 2026-12-12): the work Z of a flat level face, a level edge or a point;
+//! An operation's height picked in the model (`cam_height_of`): the work Z of a
+//! flat level face, a level edge or a point;
 //! a sloped or upright one refused in words. On the mock kernel's box
 //! (40 x 30 x 10), the work zero the stock's top front left corner.
 

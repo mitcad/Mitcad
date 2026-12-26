@@ -2,7 +2,9 @@
 // Simulate's player for milling setups (cam/CamPlayback.hpp): the
 // timeline of `cam_timeline` read, a time turned into the moves done and
 // the share of the move in flight, what goes on between the operations,
-// the transport's jumps, the readouts' and the log's words.
+// the transport's jumps, the readouts' and the log's words. A readout joins
+// a number and its unit with a nonbreaking space (mitcad#6662), the log has
+// ordinary ones.
 #include "UnitTests.hpp"
 #include "cam/CamPlayback.hpp"
 
@@ -11,6 +13,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 
 namespace {
 
@@ -156,8 +159,8 @@ void wordsTests() {
   CHECK(r.time == QStringLiteral("0:05.0 / 0:12.9 + 2 tool change(s)"));
   CHECK(r.work == QStringLiteral("X 15.000  Y 0.000  Z -2.000"));
   CHECK(r.machine == QStringLiteral("X 215.000  Y 100.000  Z -52.000"));
-  CHECK(r.feed == QStringLiteral("F 600 mm/min"));
-  CHECK(r.spindle.startsWith(QStringLiteral("S 9")));
+  CHECK(r.feed == QStringLiteral("F 600\u00a0mm/min"));
+  CHECK(r.spindle.startsWith(QStringLiteral("S 9")) && r.spindle.endsWith(QStringLiteral("000\u00a0rpm")));
   CHECK(r.tool == QStringLiteral("T1 6 mm end mill"));
   CHECK(r.operation == QStringLiteral("Contour 1, move 3 of 3"));
   CHECK(r.action == QStringLiteral("Feed"));
@@ -175,6 +178,22 @@ void wordsTests() {
   CHECK(mitcad::cam::playerLog(t, t.at(12.91)) == QStringLiteral("CAM player at 12.9 s of 12.9: end"));
   CHECK(mitcad::cam::playerLog(t, t.at(12.8)) ==
         QStringLiteral("CAM player at 12.8 s of 12.9: Drill 1, after its last move"));
+}
+
+// A setup whose Program Units are inches (mitcad#6456): the coordinates and
+// the feeds in the program's unit; the millimetre texts are wordsTests'.
+void inchTests() {
+  const QString in = QStringLiteral("in");
+  const PlayerTimeline t = PlayerTimeline::of(timelineJson(true));
+  CHECK(mitcad::cam::readout(t, t.at(5.0), {15.0, 0.0, -2.0}).unit == QStringLiteral("mm"));
+  auto r = mitcad::cam::readout(t, t.at(5.0), {15.0, 0.0, -2.0}, in);
+  CHECK(r.unit == in);
+  CHECK(r.work == QStringLiteral("X 0.5906  Y 0.0000  Z -0.0787"));
+  CHECK(r.machine == QStringLiteral("X 8.4646  Y 3.9370  Z -2.0472"));
+  CHECK(r.feed == QStringLiteral("F 23.62\u00a0in/min"));
+  CHECK(r.action == QStringLiteral("Feed"));
+  r = mitcad::cam::readout(t, t.at(2.05), {0.0, 0.0, 5.0}, in);
+  CHECK(r.feed == QStringLiteral("Rapid 236.22\u00a0in/min"));
 }
 
 // A lathe's: T1 from the change position (40, 50) faces at 0.2 mm/rev,
@@ -212,9 +231,13 @@ void latheTests() {
   auto r = mitcad::cam::readout(t, t.at(1.0), {10.0, 0.0, 1.0});
   CHECK(r.work == QStringLiteral("X 20.000 (Ø)  Z 1.000"));
   CHECK(r.machine == QStringLiteral("—"));
-  CHECK(r.feed == QStringLiteral("F 0.2 mm/rev (300 mm/min)"));
-  CHECK(r.spindle.startsWith(QStringLiteral("S 1")) && r.spindle.endsWith(QStringLiteral("500 rpm")));
+  CHECK(r.feed == QStringLiteral("F 0.2\u00a0mm/rev (300\u00a0mm/min)"));
+  CHECK(r.spindle.startsWith(QStringLiteral("S 1")) && r.spindle.endsWith(QStringLiteral("500\u00a0rpm")));
   CHECK(r.action == QStringLiteral("Feed"));
+  // The same in inches (mitcad#6456).
+  r = mitcad::cam::readout(t, t.at(1.0), {10.0, 0.0, 1.0}, QStringLiteral("in"));
+  CHECK(r.work == QStringLiteral("X 0.7874 (Ø)  Z 0.0394"));
+  CHECK(r.feed == QStringLiteral("F 0.007874\u00a0in/rev (11.81\u00a0in/min)"));
   // Back to the change position at the end: halfway there, then there.
   const PlayerPlace half = t.at(3.0);
   CHECK(half.event == 2);
@@ -250,7 +273,13 @@ int camPlayerTests() {
   placeTests();
   jumpTests();
   wordsTests();
+  // The feeds in inches have decimals, written as the user's language does:
+  // the same on every machine here.
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
+  inchTests();
   latheTests();
+  QLocale::setDefault(before);
   millingTipTests();
   return failures;
 }

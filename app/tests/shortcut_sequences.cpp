@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Keyboard Shortcuts' key sequences (mitcad#2095): a key that is the start
-// of another (E and E, X) is a clash in either order, said in words; a
+// of another (E and E, X, C) is a clash in either order, said in words; a
 // three-key sequence saved to the settings and read back (the commas of
 // "E, X, C" in an INI value, also written by hand without its quotes), and
 // carried through an exported settings file; saved keys that clash this
@@ -10,6 +10,7 @@
 // the search's rows only when a search is given. mitcad#2900: a two-key
 // sequence and a three-key one that starts with it (G, R and G, R, R) do
 // not clash and are read back from the settings without a warning.
+// mitcad#6711: nor do a one-key and a two-key one (D and D, F).
 #include "UnitTests.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/SettingsTransfer.hpp"
@@ -64,16 +65,17 @@ bool writeText(const QString& path, const QString& text) {
   return file.open(QIODevice::WriteOnly) && file.write(text.toUtf8()) > 0;
 }
 
-// E (Extrude) and E, X (Line) in the 3D view: found whichever comes first,
+// E (Extrude) and E, X, C (Line) in the 3D view: found whichever comes first,
 // in words that say which is the start of which.
 void prefixTests() {
   const ShortcutBinding extrude{QStringLiteral("solid.extrude"), QStringLiteral("Extrude"),
                                 mitcad::ModelShortcutContext, QKeySequence(Qt::Key_E), QKeySequence(Qt::Key_E), {},
                                 false};
   const ShortcutBinding line{QStringLiteral("x.line"), QStringLiteral("Line"), mitcad::ModelShortcutContext,
-                             QKeySequence(QStringLiteral("E, X"), QKeySequence::PortableText), QKeySequence(), {},
+                             QKeySequence(QStringLiteral("E, X, C"), QKeySequence::PortableText), QKeySequence(), {},
                              false};
-  const QString expected = QStringLiteral("E (Extrude) is the start of E, X (Line) in the 3D view. Change one of them.");
+  const QString expected =
+      QStringLiteral("E (Extrude) is the start of E, X, C (Line) in the 3D view. Change one of them.");
   for (const QList<ShortcutBinding>& order : {QList<ShortcutBinding>{extrude, line}, QList<ShortcutBinding>{line, extrude}}) {
     const QList<ShortcutConflict> conflicts = mitcad::shortcutConflicts(order);
     CHECK(conflicts.size() == 1);
@@ -119,8 +121,8 @@ void prefixTests() {
 // mitcad#2900: a two-key sequence and a three-key one that starts with it
 // (G, R for 2-Point Rectangle, G, R, R for 2-Point Rounded Rectangle) in
 // the same context do not clash, in either order: the window waits a
-// moment after the two keys. A single key that starts a longer one, the
-// same sequence twice and a reserved key still clash.
+// moment after the two keys. A single key that starts three, the same
+// sequence twice and a reserved key still clash.
 void waitingPairTests() {
   const auto sketchBinding = [](const char* id, const char* name, const char* key) {
     return ShortcutBinding{QString::fromLatin1(id), QString::fromLatin1(name), mitcad::SketchShortcutContext,
@@ -140,7 +142,7 @@ void waitingPairTests() {
   CHECK(same.size() == 1 && !same.front().prefix());
   CHECK(same.size() == 1 && same.front().description() ==
                                 QStringLiteral("G, R is used by both 2-Point Rectangle and Line in a sketch. Change one of them."));
-  // One key that starts three: a clash, as one that starts two.
+  // One key that starts three: a clash.
   const ShortcutBinding g = sketchBinding("sketch.point", "Point", "G");
   const QList<ShortcutConflict> single = mitcad::shortcutConflicts({g, rounded});
   CHECK(single.size() == 1 && single.front().prefix());
@@ -153,6 +155,46 @@ void waitingPairTests() {
                              QKeySequence(QStringLiteral("Ctrl+F"), QKeySequence::PortableText), {}, true};
   const ShortcutBinding findNext = sketchBinding("x.find", "Find Next", "Ctrl+F, N, N");
   CHECK(mitcad::shortcutConflicts({findNext, find}).size() == 1);
+}
+
+// mitcad#6711 (GitHub mitcad/Mitcad#1935): the reporter's D for Dimension,
+// D, F for Fillet, D, C for Chamfer and D, S for Shell in the 3D view do not
+// clash, in any order. The same key twice, one key that starts three and a
+// reserved key that starts two still do.
+void oneKeyPairTests() {
+  const auto modelBinding = [](const char* id, const char* name, const char* key) {
+    return ShortcutBinding{QString::fromLatin1(id), QString::fromLatin1(name), mitcad::ModelShortcutContext,
+                           QKeySequence(QString::fromLatin1(key), QKeySequence::PortableText),
+                           QKeySequence(), {}, false};
+  };
+  const ShortcutBinding dimension = modelBinding("make.dimension", "Dimension", "D");
+  const ShortcutBinding fillet = modelBinding("solid.fillet", "Fillet", "D, F");
+  const ShortcutBinding chamfer = modelBinding("solid.chamfer", "Chamfer", "D, C");
+  const ShortcutBinding shell = modelBinding("solid.shell", "Shell", "D, S");
+  CHECK(mitcad::shortcutConflicts({dimension, fillet, chamfer, shell}).isEmpty());
+  CHECK(mitcad::shortcutConflicts({shell, chamfer, fillet, dimension}).isEmpty());
+  const ShortcutBinding again = modelBinding("x.again", "Again", "D");
+  const QList<ShortcutConflict> same = mitcad::shortcutConflicts({dimension, fillet, again});
+  CHECK(same.size() == 1 && !same.front().prefix());
+  // D with D, F and D, F, X: D, F may start D, F, X, D may not.
+  const ShortcutBinding longest = modelBinding("x.longest", "Longest", "D, F, X");
+  const QList<ShortcutConflict> three = mitcad::shortcutConflicts({dimension, fillet, longest});
+  CHECK(three.size() == 1 && three.front().prefix());
+  CHECK(three.size() == 1 &&
+        three.front().description() ==
+            QStringLiteral("D (Dimension) is the start of D, F, X (Longest) in the 3D view. Change one of them."));
+  // A reserved one-key start.
+  ShortcutBinding reserved = modelBinding("browser.rename", "Rename", "F2");
+  reserved.fixed = true;
+  const ShortcutBinding renameNext = modelBinding("x.rename", "Rename Next", "F2, N");
+  for (const QList<ShortcutBinding>& order :
+       {QList<ShortcutBinding>{reserved, renameNext}, QList<ShortcutBinding>{renameNext, reserved}}) {
+    const QList<ShortcutConflict> found = mitcad::shortcutConflicts(order);
+    CHECK(found.size() == 1 && found.front().prefix());
+    CHECK(found.size() == 1 &&
+          found.front().description() ==
+              QStringLiteral("F2, N starts with F2, which is reserved for Rename. Choose another key for Rename Next."));
+  }
 }
 
 // The settings of the test's own, as the registry reads and writes the
@@ -262,7 +304,7 @@ void settingsTests() {
   {
     QSettings settings;
     settings.clear();
-    settings.setValue(QStringLiteral("shortcuts/x.line"), QStringLiteral("E, X"));
+    settings.setValue(QStringLiteral("shortcuts/x.line"), QStringLiteral("E, X, C"));
     settings.sync();
   }
   {
@@ -271,7 +313,7 @@ void settingsTests() {
     registry.add(command("x.line", "Line", QKeySequence()));
     registry.reloadShortcuts();
     CHECK(registry.shortcutWarnings() ==
-          QStringList{QStringLiteral("E (Extrude) is the start of E, X (Line) in the 3D view. Change one of them.")});
+          QStringList{QStringLiteral("E (Extrude) is the start of E, X, C (Line) in the 3D view. Change one of them.")});
     CHECK(registry.effectiveShortcuts(QStringLiteral("x.line")).isEmpty());
     CHECK(registry.effectiveShortcuts(QStringLiteral("solid.extrude")) == QList<QKeySequence>{QKeySequence(Qt::Key_E)});
     // The command a key belongs to (mitcad#6104): with the keys that work
@@ -284,8 +326,7 @@ void settingsTests() {
     CHECK(registry.commandWithShortcut(e, mitcad::ModelShortcutContext, none) == nullptr);
     CHECK(registry.commandWithShortcut(e, 0u, any) == nullptr);
     CHECK(registry.commandWithShortcut(QKeySequence(Qt::Key_Return), mitcad::ModelShortcutContext, any) == nullptr);
-    CHECK(registry.commandWithShortcut(QKeySequence(QStringLiteral("E, X"), QKeySequence::PortableText),
-                                       mitcad::ModelShortcutContext, any) == nullptr);
+    CHECK(registry.commandWithShortcut(kExc, mitcad::ModelShortcutContext, any) == nullptr);
   }
 }
 
@@ -309,6 +350,53 @@ void waitingPairSettingsTests() {
   CHECK(registry.effectiveShortcuts(QStringLiteral("x.rounded")) ==
         QList<QKeySequence>{QKeySequence(QStringLiteral("G, R, R"), QKeySequence::PortableText)});
   CHECK(registry.shortcutConflicts().isEmpty());
+}
+
+// mitcad#6711: the reporter's four keys saved are read back and installed,
+// as after a restart: no warning, nothing disabled to tell of, each command's
+// key in its tooltip's hint and in the overview.
+void oneKeyPairSettingsTests() {
+  OwnSettings own;
+  {
+    QSettings settings;
+    settings.setValue(QStringLiteral("shortcuts/make.dimension"), QStringLiteral("D"));
+    settings.setValue(QStringLiteral("shortcuts/solid.fillet"), QStringLiteral("D, F"));
+    settings.setValue(QStringLiteral("shortcuts/solid.chamfer"), QStringLiteral("D, C"));
+    settings.setValue(QStringLiteral("shortcuts/solid.shell"), QStringLiteral("D, S"));
+    settings.sync();
+  }
+  mitcad::CommandRegistry registry;
+  registry.add(command("solid.fillet", "Fillet", QKeySequence(Qt::Key_F)));
+  registry.add(command("solid.chamfer", "Chamfer", QKeySequence()));
+  registry.add(command("solid.shell", "Shell", QKeySequence()));
+  registry.add(command("make.dimension", "Dimension", QKeySequence()));
+  registry.reloadShortcuts();
+  registry.setShortcutContext(mitcad::ModelShortcutContext);
+  CHECK(registry.shortcutWarnings().isEmpty());
+  CHECK(registry.shortcutConflicts().isEmpty());
+  const QKeySequence d(Qt::Key_D);
+  const QKeySequence df(QStringLiteral("D, F"), QKeySequence::PortableText);
+  CHECK(registry.effectiveShortcuts(QStringLiteral("make.dimension")) == QList<QKeySequence>{d});
+  CHECK(registry.effectiveShortcuts(QStringLiteral("solid.fillet")) == QList<QKeySequence>{df});
+  bool longer = true;
+  CHECK(registry.disabledShortcutConflicts(d, &longer).isEmpty());
+  CHECK(!longer);
+  CHECK(registry.disabledShortcutConflicts(df).isEmpty());
+  CHECK(registry.shortcutHint(QStringLiteral("make.dimension")) == QStringLiteral("Dimension (D)"));
+  CHECK(registry.shortcutHint(QStringLiteral("solid.fillet")) == QStringLiteral("Fillet (D, F)"));
+  const QVector<mitcad::OverviewGroup> groups =
+      mitcad::commandShortcutGroups(registry, [](const QString&) { return QStringLiteral("Keys"); });
+  const mitcad::CheatSheet sheet =
+      mitcad::shortcutCheatSheet(groups, QString(), QStringLiteral("MitCad"), QDate(2026, 12, 24));
+  CHECK(sheet.tables.size() == 1);
+  if (sheet.tables.size() == 1) {
+    const QVector<QStringList> rows = sheet.tables[0].rows;
+    CHECK(rows.size() == 4);
+    CHECK(rows.contains(QStringList{QStringLiteral("D"), QStringLiteral("Dimension")}));
+    CHECK(rows.contains(QStringList{QStringLiteral("D, F"), QStringLiteral("Fillet")}));
+    CHECK(rows.contains(QStringList{QStringLiteral("D, C"), QStringLiteral("Chamfer")}));
+    CHECK(rows.contains(QStringList{QStringLiteral("D, S"), QStringLiteral("Shell")}));
+  }
 }
 
 // The cheat sheet of the overview from the user's keys: Extrude's default
@@ -390,8 +478,10 @@ int shortcutSequenceTests() {
   failures = 0;
   prefixTests();
   waitingPairTests();
+  oneKeyPairTests();
   settingsTests();
   waitingPairSettingsTests();
+  oneKeyPairSettingsTests();
   cheatSheetTests();
   return failures;
 }

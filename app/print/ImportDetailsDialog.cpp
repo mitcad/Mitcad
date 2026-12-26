@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/TestSync.hpp"
 #include "../platform/MacDialogs.hpp"
@@ -112,6 +113,9 @@ void ImportDetailsDialog::showEvent(QShowEvent* event) {
 }
 
 void ImportDetailsDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

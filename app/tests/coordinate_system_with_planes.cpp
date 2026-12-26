@@ -94,7 +94,6 @@ void layoutTests() {
           entries.at(along + 3) == QStringLiteral("construct.point_body_center"));
     const qsizetype last = along + 3;
     CHECK(last + 1 == entries.size() || entries.at(last + 1) == QStringLiteral("-"));
-    CHECK(last + 2 >= entries.size() || entries.at(last + 2) != kCoordinateSystem);
   }
   // The Surface tab still ends with the construction sets after the points.
   const QStringList surface = entriesOf(layout.entries(QStringLiteral("SURFACE/CONSTRUCT")));

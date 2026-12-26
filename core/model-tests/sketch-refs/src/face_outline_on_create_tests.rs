@@ -4,12 +4,15 @@
 //! Geometry takes a profile (`sketch.convert_projected` with `profiles`;
 //! mitcad#2051), with the mock kernel.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::kernel::Curve3;
+use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{EdgeName, FaceName, RegionKey, TopoName};
+use mitcad_model::{Document, RecomputeMonitor};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -323,6 +326,31 @@ fn the_face_bounded_region_of_a_sketch_without_projections_converts_to_its_outli
     );
 }
 
+/// Cancelled when the first of the face's four edges is projected: the
+/// projection goes, though the monitor is cancelled, and Redo offers the
+/// user's step (mitcad#6778).
+#[test]
+fn a_profile_whose_conversion_is_cancelled_leaves_redo() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": FACE}}),
+    );
+    let key = sketch(&doc, "F3")["regions"][0]["key"].clone();
+    undo_a_step(&mut doc);
+    let error = fails_and_leaves_redo(&mut doc, |doc| {
+        let monitor = Arc::new(RecomputeMonitor::new());
+        monitor.cancel_after(1);
+        doc.set_monitor(Some(monitor));
+        doc.command(
+            &json!({"cmd": "sketch.convert_projected", "sketch": "F3", "profiles": [key]})
+                .to_string(),
+        )
+    });
+    assert_eq!(error, "the computation was canceled");
+    assert_eq!(linked(&sketch(&doc, "F3")), 0);
+}
+
 #[test]
 fn a_profile_of_ordinary_curves_has_nothing_to_convert() {
     let mut doc = block();
@@ -440,8 +468,7 @@ fn a_construction_outline_follows_the_face() {
     assert!(linked(&s) >= 4, "{s}");
 }
 
-/// `project_face_construction` without `project_face` projects nothing,
-/// and a call without it gets the normal outline, as before.
+/// `project_face_construction` without `project_face` projects nothing.
 #[test]
 fn the_construction_field_alone_adds_no_outline() {
     let mut doc = block();
@@ -457,11 +484,4 @@ fn the_construction_field_alone_adds_no_outline() {
             .unwrap()
             .is_empty()
     );
-    command(
-        &mut doc,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": true}),
-    );
-    let s = sketch(&doc, "F4");
-    assert!(outline_of(&lines(&s), 60.0), "{s}");
-    assert!(construction_of(&s, "line").iter().all(|c| !*c), "{s}");
 }

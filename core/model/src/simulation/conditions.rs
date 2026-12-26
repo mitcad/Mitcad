@@ -3,7 +3,7 @@
 //! at a point, a liquid's pressure and a load on a part of a face.
 //!
 //! What the study keeps of them, their checks and what the solver is given.
-//! An area is a sketch's profile and a liquid's surface may be a face or a
+//! An area is a sketch's profile, or the outline of one, and a liquid's surface may be a face or a
 //! plane of the design; the document finds both when the study is keyed,
 //! solved and drawn (`document/simulation_conditions.rs`) and leaves them in
 //! the study's `applied` values, which are never saved.
@@ -19,7 +19,9 @@ use super::{
 use crate::features::{GeomRef, OccurrencePath};
 use crate::fingerprint::Fingerprint;
 use crate::ids::FeatureUid;
+use crate::profile::SegmentGeometry;
 use crate::topo::RegionKey;
+use crate::transform::Transform;
 
 /// The way an elastic support gives.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,19 +41,132 @@ impl ElasticDirection {
 }
 
 /// The part of a face a force or a pressure acts on: profiles of a sketch
-/// that lies on it.
+/// that lies on it, or an outline of its own where the sketch went
+/// (mitcad#6653).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StudyArea {
-    pub sketch: FeatureUid,
-    /// The profiles, one or more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sketch: Option<FeatureUid>,
+    /// The sketch's profiles, one or more.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub regions: Vec<RegionKey>,
+    /// In place of a sketch: the profiles as they were when it went with
+    /// its component's features.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<AreaOutline>,
     /// The occurrence whose placement of the sketch is meant; needed when
-    /// its component is placed more than once.
+    /// its component is placed more than once. An outline is in the
+    /// coordinates of the component it places, the design's without one.
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub occurrence: OccurrencePath,
     /// Where it is in the design, found for the solve and the view.
     #[serde(skip)]
     pub applied: Option<LoadArea>,
+}
+
+/// The outline of an area that has no sketch: the curves its sketch's
+/// profiles had, on their plane.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AreaOutline {
+    pub origin: [f64; 3],
+    /// The plane's axes, the curves' x and y.
+    pub x_axis: [f64; 3],
+    pub y_axis: [f64; 3],
+    /// Closed boundaries, the holes' among them, each its curves in order
+    /// round it.
+    pub loops: Vec<Vec<SegmentGeometry>>,
+}
+
+impl AreaOutline {
+    /// Moved by `place`, into the coordinates of the component above.
+    pub(crate) fn placed(&self, place: &Transform) -> Self {
+        Self {
+            origin: place.apply_point(self.origin),
+            x_axis: place.apply_vector(self.x_axis),
+            y_axis: place.apply_vector(self.y_axis),
+            loops: self.loops.clone(),
+        }
+    }
+
+    /// Why it cannot be kept, if it cannot.
+    pub(crate) fn check(&self) -> Result<(), String> {
+        let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
+        if !(finite(&self.origin) && finite(&self.x_axis) && finite(&self.y_axis)) {
+            return Err("its area's plane is not finite".to_owned());
+        }
+        if v3::unit(v3::cross(self.x_axis, self.y_axis)).is_none() {
+            return Err("its area's plane has no two axes".to_owned());
+        }
+        if self.loops.is_empty() || self.loops.iter().any(Vec::is_empty) {
+            return Err("its area's outline has no curves".to_owned());
+        }
+        if !self.loops.iter().flatten().all(is_curve) {
+            return Err("its area's outline has a curve that cannot be drawn".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// Whether the numbers of an outline's curve make one.
+fn is_curve(curve: &SegmentGeometry) -> bool {
+    let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
+    let round = |center: &[f64; 2], radii: &[f64], angles: &[f64]| {
+        finite(center) && finite(angles) && radii.iter().all(|r| r.is_finite() && *r > 0.0)
+    };
+    match curve {
+        SegmentGeometry::Line { start, end } => finite(start) && finite(end),
+        SegmentGeometry::Arc {
+            center,
+            radius,
+            start_angle,
+            end_angle,
+        } => round(center, &[*radius], &[*start_angle, *end_angle]),
+        SegmentGeometry::Circle {
+            center,
+            radius,
+            start,
+        } => round(center, &[*radius], &[*start]),
+        SegmentGeometry::Ellipse {
+            center,
+            major_radius,
+            minor_radius,
+            rotation,
+        } => round(center, &[*major_radius, *minor_radius], &[*rotation]),
+        SegmentGeometry::EllipseArc {
+            center,
+            major_radius,
+            minor_radius,
+            rotation,
+            start_angle,
+            end_angle,
+        } => round(
+            center,
+            &[*major_radius, *minor_radius],
+            &[*rotation, *start_angle, *end_angle],
+        ),
+        SegmentGeometry::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+            multiplicities,
+            periodic,
+        } => {
+            let degree = *degree as usize;
+            let repeated: usize = multiplicities.iter().map(|m| *m as usize).sum();
+            !periodic
+                && degree >= 1
+                && poles.len() > degree
+                && poles.iter().all(|pole| finite(pole))
+                && (weights.is_empty() || weights.len() == poles.len())
+                && weights.iter().all(|w| w.is_finite() && *w > 0.0)
+                && finite(knots)
+                && knots.windows(2).all(|pair| pair[0] < pair[1])
+                && multiplicities.len() == knots.len()
+                && repeated == poles.len() + degree + 1
+        }
+    }
 }
 
 /// Water, g/cm³.
@@ -154,8 +269,19 @@ pub(super) fn check_area(load: &StudyLoad) -> Result<(), String> {
     ) {
         return Err("only a force or a pressure acts on an area".to_owned());
     }
-    if area.regions.is_empty() {
-        return Err("its area names no profile".to_owned());
+    match (&area.sketch, &area.outline) {
+        (Some(_), Some(_)) => {
+            return Err("its area is a sketch's or an outline of its own, not both".to_owned());
+        }
+        (None, None) => return Err("its area names no sketch".to_owned()),
+        (Some(_), None) if area.regions.is_empty() => {
+            return Err("its area names no profile".to_owned());
+        }
+        (None, Some(_)) if !area.regions.is_empty() => {
+            return Err("its area names profiles without their sketch".to_owned());
+        }
+        (None, Some(outline)) => outline.check()?,
+        (Some(_), None) => {}
     }
     if !load.at.faces_only() {
         return Err("an area lies on faces; pick no edges or vertices with it".to_owned());
@@ -280,7 +406,9 @@ fn liquid_notes(study: &SimulationStudy) -> Vec<String> {
 }
 
 fn idle_masses(study: &SimulationStudy) -> Vec<String> {
-    if study.kind == StudyKind::Modal || study.loads_the_mass() {
+    // They vibrate with the bodies (mitcad#6433).
+    let vibrates = matches!(study.kind, StudyKind::Modal | StudyKind::Vibration);
+    if vibrates || study.loads_the_mass() {
         return Vec::new();
     }
     study

@@ -348,6 +348,7 @@ impl<K: Kernel> Document<K> {
                 tree: Some(tree),
                 board: Some(options),
                 references: None,
+                policy: false,
             });
             Ok((format!("Insert {label}"), (made, occurrence, name)))
         })?;

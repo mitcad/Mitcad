@@ -184,7 +184,7 @@ pub fn copy(
                 }
             }
             // An entity id names no midpoint (mitcad#3356).
-            Ref::Mid(_) => continue,
+            Ref::Mid(_) | Ref::Tip(_) => continue,
             Ref::Curve(id) => {
                 let curve = def.curve(id).ok_or_else(|| {
                     said(
@@ -502,12 +502,13 @@ pub fn from_planar(
     for c in &fragment.constraints {
         // Nor a constraint on a curve's midpoint (mitcad#3356), which a 3D
         // sketch does not take, nor one on a control polygon segment
-        // (mitcad#4706), which the 3D sketch's in-plane relations do not
-        // take.
+        // (mitcad#4706) or a tangent handle or its tip (mitcad#6707), which
+        // the 3D sketch's in-plane relations do not take.
         if !c.active
             || on_reference(&c.kind.refs())
             || c.kind.names_mid()
             || !c.kind.segments().is_empty()
+            || !c.kind.handles().is_empty()
         {
             out.left_out += 1;
             continue;
@@ -527,13 +528,14 @@ pub fn from_planar(
     }
     for d in &fragment.dimensions {
         // A common spacing names its equal spacing by id: left out; so is
-        // a dimension from a curve's midpoint (mitcad#4587), which a 3D
-        // sketch does not take.
+        // a dimension from a curve's midpoint (mitcad#4587) or on a tangent
+        // handle or its tip (mitcad#6707), which a 3D sketch does not take.
         if !d.active
             || matches!(d.kind, DimensionKind::Spacing { .. })
             || on_reference(&d.kind.refs())
             || d.kind.names_mid()
             || !d.kind.segments().is_empty()
+            || !d.kind.handles().is_empty()
         {
             out.left_out += 1;
             continue;
@@ -588,7 +590,7 @@ pub fn from_planar(
                 }
             }
             // Only entities are fixed (mitcad#3356).
-            Ref::Mid(_) => {}
+            Ref::Mid(_) | Ref::Tip(_) => {}
         }
     }
     for kind in fixes {

@@ -48,6 +48,9 @@ pub mod package;
 pub mod derive_sources;
 // The control cages of Form bodies (mitcad#1365).
 pub mod cage;
+// Which component each history blob is of (mitcad#6090), for the inputs
+// here and for the import's states alike (mitcad#6465).
+pub mod f3d_links;
 // The streams, records and sketches are decoded by `mitcad-f3d-decode`
 // (mitcad#779), re-exported here under their old paths: the learning
 // dump's raw records (mitcad#96), the synthetic design streams for tests

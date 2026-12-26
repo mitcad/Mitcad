@@ -100,6 +100,14 @@ pub const DEFAULT_SHARP_CORNER_ANGLE: f64 = 160.0;
 /// The tolerance in XY and Z when not given (mm).
 pub const DEFAULT_TOLERANCE: f64 = 0.01;
 
+/// The least and the most the tolerance may be (mm).
+const MIN_TOLERANCE: f64 = 0.0001;
+const MAX_TOLERANCE: f64 = 1.0;
+
+/// The most an area may be across, as its refusal says it (mm): the grid's
+/// limit on both sides of the area's middle (mitcad#6504).
+const MAX_ACROSS: f64 = 2.0 * GRID_LIMIT / SCALE;
+
 /// The Flat Stepover when not given: this share of the width the V-bit
 /// cuts at the Flat Depth.
 pub const DEFAULT_FLAT_STEPOVER_SHARE: f64 = 0.4;
@@ -109,12 +117,29 @@ const NO_AREAS: &str = "The V-Carve has no closed outlines to carve.";
 const CROSSING: &str = "Outlines of the V-Carve cross or overlap, so it is not carved: repair them with Clean Up or pick the regions one by one.";
 /// One area of several whose outlines cross or overlap (mitcad#5917).
 const AREA_CROSSING: &str = "Outlines of an area of the V-Carve cross or overlap, so that area is left out and the others are carved: repair them with Merge Regions or Clean Up in their sketch.";
-const TOO_LARGE: &str = "An area of the V-Carve is too large to carve: at most 2000 mm across.";
 const NARROW: &str = "Some strokes are narrower than the V-bit's flat tip: they are not cut there. Use a V-bit with a smaller tip.";
 const LIFTED: &str = "The V-Carve is lifted where its cone would reach past an outline.";
 const NO_DIAGRAM: &str = "The centre lines of the V-Carve's outlines cannot be found: check them for loose ends and crossings with Check Sketch.";
 const NO_ROOM: &str = "The clearance tool is too large for every flat floor of the V-Carve: choose a smaller end mill, or set a deeper Flat Depth.";
 const ALLOWANCE: &str = "The Allowance must be zero or more.";
+
+/// The refusal of an area larger than the grid takes, its length a value
+/// of the sentence for the design's unit (mitcad#6503).
+fn too_large() -> CamError {
+    CamError::new(format!(
+        "An area of the V-Carve is too large to carve: at most {} mm across.",
+        fmt_mm(MAX_ACROSS)
+    ))
+}
+
+/// Why a V-Carve's tolerance (mm) is refused; None for one it takes. The
+/// limits are values of the sentence (mitcad#6503), written with all their
+/// decimals: the least has more than `fmt_mm`'s three.
+pub fn tolerance_refusal(tolerance: f64) -> Option<String> {
+    (!(MIN_TOLERANCE..=MAX_TOLERANCE).contains(&tolerance)).then(|| {
+        format!("The V-Carve's tolerance must be from {MIN_TOLERANCE} to {MAX_TOLERANCE} mm.")
+    })
+}
 
 /// An arc of the fitted path is at most this wide (mm) across; wider
 /// ones are lines.
@@ -310,10 +335,8 @@ impl VCarveOp {
                 "The Sharp Corner Angle must be more than 0 and at most 180 degrees.",
             ));
         }
-        if !(self.tolerance.is_finite() && self.tolerance >= 0.0001 && self.tolerance <= 1.0) {
-            return Err(CamError::new(
-                "The V-Carve's tolerance must be from 0.0001 to 1 mm.",
-            ));
+        if let Some(why) = tolerance_refusal(self.tolerance) {
+            return Err(CamError::new(why));
         }
         if self
             .flat_stepover
@@ -378,6 +401,7 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
     // sliver on a corner's bisector between its last corner and their arc.
     let ring_reach = cone.tip.max(flat_stepover(op, &cone, limit).0);
     for (index, area) in op.areas.iter().enumerate() {
+        crate::stop::check()?;
         let by = cleared_areas(op, &cone, limit, &area.region, op.tolerance);
         // An area whose outlines cross or overlap is left out in words
         // while the others are carved (mitcad#5917); alone it is refused.
@@ -1269,7 +1293,7 @@ fn grid_polygons(
             let x = ((p[0] - origin[0]) * SCALE).round();
             let y = ((p[1] - origin[1]) * SCALE).round();
             if x.abs() > GRID_LIMIT || y.abs() > GRID_LIMIT {
-                return Err(CamError::new(TOO_LARGE));
+                return Err(too_large());
             }
             let q = [x as i32, y as i32];
             if pts.last() != Some(&q) {

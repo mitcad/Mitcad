@@ -754,10 +754,13 @@ mod tests {
         assert!(Schema::parse(&[]).is_err());
         assert!(Schema::parse(&[0, 0, 3, 0, b'A', 0xff, b'C']).is_err());
         let mut w = SchemaWriter::new();
-        w.class("Identifier", None, &[("m_id", word(U32))]);
+        let identifier = w.class("Identifier", None, &[("m_id", word(U32))]);
+        w.class("ElementId", None, &[("m_id", object(identifier))]);
         let mut bytes = w.finish();
-        // A field count past the end.
+        assert!(Schema::parse(&bytes).is_ok());
+        // A field count past the end, not a class missing.
         bytes[2 + 2 + 10 + 2 + 4] = 0xff;
-        assert!(Schema::parse(&bytes).is_err());
+        let why = Schema::parse(&bytes).unwrap_err();
+        assert!(!why.contains("the schema has no"), "{why}");
     }
 }

@@ -46,9 +46,10 @@
 #   id as `<faces>:<mm>`, above 0.01 mm, within the row's surface deviation
 #   (which it needs) and with its why; it reaches the import as
 #   MITCAD_IMPORT_ACCEPTED_DEVIATION in the design's own run and its probe's;
-# - a row's `check script:` and `check traces:` (mitcad#6053): read with
-#   their design's id, the script one of tools/cli and the traces only with
-#   it; f3d_design_check_script runs the script on a run's files (its text
+# - a row's `check script:`, `check traces:` and `check saved:`
+#   (mitcad#6053): read with their design's id, the script one of tools/cli,
+#   the traces and the saved design only with it; f3d_design_check_script
+#   runs the script on a run's files (its text
 #   and its trace, mitcad#6206; a trace without what the script asks of it
 #   fails for that, mitcad#6346), what it prints kept, its failure the
 #   design's problem;
@@ -364,7 +365,8 @@ file(WRITE "${rows}/00000026.txt"
      "# A script that checks more of the design's run, with its traces (mitcad#6053).\n"
      "parametric: #0\n"
      "check script: f3d-relationship-contexts-test.cmake\n"
-     "check traces: MITCAD_PATTERN_TRACE=1 MITCAD_LOG_TIMING=1\n")
+     "check traces: MITCAD_PATTERN_TRACE=1 MITCAD_LOG_TIMING=1\n"
+     "check saved: yes\n")
 file(WRITE "${rows}/00000027.txt"
      "# A check script outside tools/cli.\n"
      "parametric: #0\n"
@@ -391,8 +393,9 @@ if(NOT f3d_accepted_deviations STREQUAL "00000021:229:0.025")
   list(APPEND failures "the designs' accepted deviations read as \"${f3d_accepted_deviations}\", not 00000021:229:0.025")
 endif()
 if(NOT f3d_check_scripts STREQUAL "00000026:f3d-relationship-contexts-test.cmake"
-   OR NOT f3d_check_traces STREQUAL "00000026:MITCAD_PATTERN_TRACE=1 MITCAD_LOG_TIMING=1")
-  list(APPEND failures "the designs' check scripts read as \"${f3d_check_scripts}\" with the traces \"${f3d_check_traces}\", not 00000026's")
+   OR NOT f3d_check_traces STREQUAL "00000026:MITCAD_PATTERN_TRACE=1 MITCAD_LOG_TIMING=1"
+   OR NOT f3d_check_saved STREQUAL "00000026")
+  list(APPEND failures "the designs' check scripts read as \"${f3d_check_scripts}\" with the traces \"${f3d_check_traces}\" and saved for \"${f3d_check_saved}\", not 00000026's")
 endif()
 set(expected_designs "0000000a|#0,#1,Extrude2|#1|60|1e-6|#2|yes|0.01|120|17|" "0000000f|#3|||||||||"
                      "00000016|#0,#1|||||||||yes" "00000021|#0||||||0.026|||" "00000026|#0|||||||||")
@@ -509,7 +512,11 @@ file(WRITE "${script_work}/00000026.trace"
      "import: [14.10] the copy in Housing: 9 features evaluated, 12.40 s of evaluation; the longest of 0.5 s or more: []\n"
      "import: [14.10] the copy in Housing: 0 results taken from its document; the first evaluated apart in each component: []\n"
      "${script_rounding}")
+# (The script's 10 s are not lengthened here: the trace is this test's.)
+set(time_scale "$ENV{MITCAD_TEST_TIME_SCALE}")
+set(ENV{MITCAD_TEST_TIME_SCALE} 1)
 f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
+set(ENV{MITCAD_TEST_TIME_SCALE} "${time_scale}")
 if(NOT f3d_script_problem MATCHES "^00000026: f3d-relationship-contexts-test.cmake failed"
    OR NOT f3d_script_out MATCHES "copy 1 evaluated 9 features in 12 s, 10 s or more"
    OR NOT f3d_script_out MATCHES "the copies: 1, 0 results taken from their documents")
@@ -550,6 +557,25 @@ endif()
 f3d_design_rows_read("${rows}" 00000099)
 if(f3d_designs OR NOT f3d_row_problems MATCHES "^rows/00000099.txt: no such row file")
   list(APPEND failures "a design without a row file read as \"${f3d_designs}\" with \"${f3d_row_problems}\"")
+endif()
+# (The design is saved for a check script only: a folder of its own, so the
+# shared one's count stays.)
+set(saved_rows "${WORK}/saved-rows")
+file(MAKE_DIRECTORY "${saved_rows}")
+file(WRITE "${saved_rows}/0000002b.txt"
+     "# A saved design without the script that reads it.\n"
+     "parametric: #0\n"
+     "check saved: yes\n")
+file(WRITE "${saved_rows}/0000002c.txt"
+     "# A saved design that is not yes.\n"
+     "parametric: #0\n"
+     "check script: f3d-relationship-contexts-test.cmake\n"
+     "check saved: no\n")
+f3d_design_rows_read("${saved_rows}")
+if(f3d_designs OR f3d_check_saved
+   OR NOT f3d_row_problems MATCHES "0000002b.txt: \"check saved\" without a \"check script\""
+   OR NOT f3d_row_problems MATCHES "0000002c.txt line 4: \"check saved\" is \"yes\" or left out")
+  list(APPEND failures "rows with a wrong check saved read as \"${f3d_designs}\" with \"${f3d_row_problems}\"")
 endif()
 # (The time after the replay is whole seconds, mitcad#5256: a folder of its
 # own, so the shared one's count stays.)

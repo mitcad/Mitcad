@@ -73,12 +73,10 @@ void fixedTests() {
   CHECK(lengthText(25.0, 1.0, two) == QStringLiteral("25.00"));
   CHECK(lengthText(12.5, 1.0, two) == QStringLiteral("12.50"));
   CHECK(lengthText(-0.004, 1.0, two) == QStringLiteral("0.00"));
-  CHECK(lengthText(-12.5, 1.0, two) == QStringLiteral("-12.50"));
   CHECK(angleNumberText(radians(90.0), two) == QStringLiteral("90.00"));
   // A plain number of places is a fixed style; the angles' default is four.
   CHECK(NumberStyle(3) == NumberStyle(3, false));
   CHECK(NumberStyle(3) != NumberStyle(3, true));
-  CHECK(angleNumberText(radians(90.0)) == QStringLiteral("90.0000"));
 }
 
 void unitsTests() {

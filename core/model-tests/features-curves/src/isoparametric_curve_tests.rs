@@ -224,6 +224,18 @@ fn several_curves_are_evenly_spaced_and_drawn_apart() {
             assert!((point[2].as_f64().unwrap() - z).abs() <= 1e-6, "{polyline}");
         }
     }
+    // Three circles are no path: refused in words (mitcad#6788).
+    let pipe = add(
+        &mut doc,
+        json!({"type": "pipe", "path": {"feature": iso}, "size": 2, "operation": "new_body"}),
+    );
+    let FeatureStatus::Failed(refused) = status(&doc, &pipe) else {
+        panic!("the pipe did not fail");
+    };
+    assert!(
+        refused.message.contains("in 3 separate runs"),
+        "{refused:?}"
+    );
 }
 
 #[test]

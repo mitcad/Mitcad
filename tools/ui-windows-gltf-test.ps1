@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/web app/files app/render/Renderer.hpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/gltf core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/gltf core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: app/browser/AppearanceDialog.cpp app/framework/Appearances.cpp
 # glTF export and import (mitcad#1826) in the build VM, as
 # tools/ui-gltf-test.sh on Linux: the shared input scripts

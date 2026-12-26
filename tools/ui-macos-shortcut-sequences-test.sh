@@ -18,7 +18,8 @@
 # with G, R and G, R, R saved by the shared steps, in a sketch the pause
 # after G, R starts only 2-Point Rectangle and the third R only 2-Point
 # Rounded Rectangle; a text field, another window or leaving the sketch
-# gives started keys up. With a Russian keyboard layout (mitcad#5001,
+# gives started keys up; D (Sketch Dimension) and D, F (Sketch Fillet) the
+# same way (mitcad#6711). With a Russian keyboard layout (mitcad#5001,
 # key-russian) the same keys at their places, L (Line) at its place, and a
 # text field types the layout's letter.
 # Usage: tools/ui-macos-shortcut-sequences-test.sh <app> <mitcad-cli> <output>
@@ -46,7 +47,7 @@ design=$MITCAD_TEST_WORK/sequences.mitcad
 MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences.mitcad-ui \
   ui_run_app shortcut-sequences --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
 ui_expect_log '^Keyboard Shortcuts recording ended by Enter$' 'Enter ends a recording and keeps G, L'
-ui_expect_log '^Keyboard Shortcuts conflict: E \(Extrude\) is the start of E, X \(Keyboard and Mouse Overview\)' \
+ui_expect_log '^Keyboard Shortcuts conflict: E \(Extrude\) is the start of E, X, C \(Keyboard and Mouse Overview\)' \
   'OK names the prefix clash in words'
 ui_expect_log '^Shortcut overview PDF written: .*MitCad keyboard shortcuts[.]pdf \([0-9]+ page\(s\), A4\)$' \
   'Save as PDF… wrote the file it offered'
@@ -68,6 +69,8 @@ MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui \
 ui_expect_log '^Shortcut sequence after the pause: G, R$' 'G, R and a pause start 2-Point Rectangle'
 ui_expect_log '^Shortcut sequence: G, R, R$' 'G, R, R starts 2-Point Rounded Rectangle'
 ui_expect_log "^Shortcut by the key's position: L$" "a Russian layout's key at L's place starts Line"
+ui_expect_log '^Shortcut sequence after the pause: D$' 'D and a pause start Sketch Dimension'
+ui_expect_log '^Shortcut sequence: D, F$' 'D, F starts Sketch Fillet'
 ui_expect_log '^TestDriver: done' 'every step of the waiting sequences passed'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed waiting sequence assertion'
 # mitcad#5001 with the system's own Russian and Ukrainian layouts

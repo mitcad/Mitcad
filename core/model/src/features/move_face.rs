@@ -20,7 +20,8 @@ use super::mapping::map_params;
 use super::moves::{MoveSpec, Moving};
 use super::reference::{Across, ExtentObject, LINE_ANGLE};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    OccurrencePath, References,
 };
 use crate::datum::SurfaceGeometry;
 use crate::ids::BodyUid;
@@ -48,6 +49,11 @@ pub struct MoveFaceDef<P = ParamId> {
     /// stop follows an upstream edit of the object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_object: Option<Box<ExtentObject>>,
+    /// The occurrence of the feature's component the move is seen at, when
+    /// that is not its first one, as a `move`'s
+    /// ([`super::moves::MoveDef::context`], mitcad#6481).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<OccurrencePath>,
 }
 
 impl<P> MoveFaceDef<P> {
@@ -60,6 +66,7 @@ impl<P> MoveFaceDef<P> {
             faces: clone,
             transform: map,
             to_object: clone,
+            context: clone,
         }
     }
 }
@@ -90,6 +97,14 @@ impl FeatureInfo for MoveFaceDef {
         }
         self.transform.check(ctx)
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for MoveFaceDef {
@@ -97,7 +112,9 @@ impl<K: Kernel> Evaluate<K> for MoveFaceDef {
         let given = match &self.to_object {
             Some(_) => None,
             None => {
-                let motion = self.transform.resolve(ctx, None, Moving::Faces)?;
+                let motion = self
+                    .transform
+                    .resolve(ctx, self.context.as_ref(), Moving::Faces)?;
                 if !motion.is_rigid() {
                     return Err("the faces' motion must be a rotation and a translation".to_owned());
                 }

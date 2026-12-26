@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindowForm.cpp app/MainWindowContextMenu.cpp app/browser/BrowserController.cpp app/commands/FormCommands.cpp app/commands/FormCage.cpp app/view/FormCageOverlay.cpp core/model/src/document/kept_cages.rs core/model/src/features/cage.rs core/model/src/features/base.rs core/model-api/src/form.rs core/subdiv tools/cli tools/ui-scripts/form-kept-cage.mitcad-ui
+# check-all sources: app/MainWindowForm.cpp app/MainWindowContextMenu.cpp app/browser/BrowserController.cpp app/commands/FormCommands.cpp app/commands/FormCage.cpp app/view/FormCageOverlay.cpp core/model-commands/src/document/kept_cages.rs core/model/src/features/cage.rs core/model/src/features/base.rs core/model-api/src/form.rs core/subdiv tools/cli tools/ui-scripts/form-kept-cage.mitcad-ui
 # Open Cage as Form (mitcad#1757, mitcad#1810) in the build VM, as
 # tools/ui-form-kept-cage-test.sh does on Linux: the shared steps
 # tools/ui-scripts/form-kept-cage.mitcad-ui on a design made here:

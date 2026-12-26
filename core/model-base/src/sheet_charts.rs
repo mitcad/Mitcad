@@ -16,6 +16,14 @@ pub use oblique_cone::*;
 #[path = "sheet_rolled.rs"]
 mod rolled;
 pub use rolled::*;
+// A sheet folded along a curved line (mitcad#6787).
+#[path = "sheet_creased.rs"]
+mod creased;
+pub use creased::*;
+// A Swept Flange's formed lip along an edge path (mitcad#6670).
+#[path = "sheet_swept.rs"]
+mod swept;
+pub use swept::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct SheetDomainId {
@@ -437,6 +445,10 @@ pub enum SheetEmbedding {
     Lofted(LoftedEmbedding),
     /// A Contour Roll's rolled profile (mitcad#3126).
     Rolled(RolledEmbedding),
+    /// A sheet folded along a line of arcs and straight parts (mitcad#6787).
+    Creased(CreasedEmbedding),
+    /// A Swept Flange along the edge path of a flat face (mitcad#6670).
+    Swept(SweptEmbedding),
 }
 
 /// A Lofted Flange's chart (mitcad#2512): the development of the
@@ -546,6 +558,8 @@ impl SheetEmbedding {
                 ..l.clone()
             }),
             Self::Rolled(r) => Self::Rolled(r.transformed(t)),
+            Self::Creased(c) => Self::Creased(c.transformed(t)),
+            Self::Swept(s) => Self::Swept(s.transformed(t)),
         }
     }
 }

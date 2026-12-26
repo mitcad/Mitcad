@@ -427,7 +427,8 @@ pub enum Lost {
 
 impl Lost {
     /// The message, with `gone` for a name that is gone.
-    pub(crate) fn message(self, gone: impl FnOnce() -> String) -> String {
+    #[doc(hidden)]
+    pub fn message(self, gone: impl FnOnce() -> String) -> String {
         match self {
             Self::Gone => gone(),
             Self::Ambiguous(message) | Self::Failed(message) => message,
@@ -1592,6 +1593,7 @@ mod tests {
             edges: edges.iter().map(|(a, b)| (face(a), face(b))).collect(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 

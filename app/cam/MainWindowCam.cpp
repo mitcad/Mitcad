@@ -98,9 +98,11 @@
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/CommandSession.hpp"
+#include "../framework/DesignWindows.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelWorker.hpp"
 #include "../framework/NoticeLevel.hpp"
@@ -117,6 +119,7 @@
 #include "CamOperationSections.hpp"
 #include "CamPatterns.hpp"
 #include "CamManualCode.hpp"
+#include "CamMessages.hpp"
 #include "CamProgramUnits.hpp"
 #include "CamPlayerDock.hpp"
 #include "CamSimulateDialog.hpp"
@@ -126,6 +129,7 @@
 #include "CamTable.hpp"
 #include "CamToolFit.hpp"
 #include "CamToolpaths.hpp"
+#include "CamUnitTexts.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -269,6 +273,8 @@ const QString kUseClampHeight = QStringLiteral("use_clamp_height");
 const QString kMachineX = QStringLiteral("machine_x");
 const QString kMachineY = QStringLiteral("machine_y");
 const QString kMachineZ = QStringLiteral("machine_z");
+// After an axis's id: its text as Edit Setup first showed it (mitcad#6495).
+const QString kShownPosition = QStringLiteral("_shown");
 
 int idOf(const QJsonObject& object) { return object.value(QStringLiteral("id")).toInt(); }
 
@@ -597,7 +603,7 @@ QString chosenToolKind(const CommandState& state) {
 bool chosenToolIsTap(const CommandState& state) { return chosenToolKind(state) == QStringLiteral("tap"); }
 
 // Whether the drilling checks the hole was drilled first (H3): a tap's
-// does; a reamer or a boring head is not checked (user 2026-12-15).
+// does; a reamer or a boring head is not checked.
 bool chosenToolNeedsHole(const CommandState& state) { return chosenToolIsTap(state); }
 
 // Whether the drilling taps (H2b): Tapping, or Auto with a tap.
@@ -1076,6 +1082,7 @@ void loadCamValue(CommandState& state, const QString& id, const QJsonValue& valu
       state.setText(id, cam::shortNumber(value.toDouble()) + QStringLiteral(" deg"));
       break;
     case ValueKind::Unitless:
+    case ValueKind::Ratio:
       state.setText(id, cam::shortNumber(value.toDouble()));
       break;
     }
@@ -1239,11 +1246,19 @@ QJsonArray camBoreInputs(const Selection& items) {
 // A reference's pick (a point, a plane, an axis) as an item in its
 // occurrence; an invalid item when it names nothing.
 SelectionItem camItemOf(const QJsonValue& at, const QString& occurrence, const CommandContext& context) {
+  // A point kept as its place (mitcad#6681) stays picked, so that OK keeps it.
+  const SelectionItem place = cam::placeItem(at, occurrence);
+  if (place.isValid()) {
+    return place;
+  }
   SelectionItem item = cmd::itemOf(at, context);
   if (item.isValid()) {
     item.occurrence = occurrence;
+    return item;
   }
-  return item;
+  // A work axis kept as a fixed plane or a fixed axis (mitcad#6685) stays
+  // picked, so that OK keeps it.
+  return fixedDirectionItem(at, occurrence);
 }
 
 // The picks of an operation's inputs, to edit it (the stock has none),
@@ -1489,7 +1504,7 @@ QJsonObject setupFields(const CommandState& state, QString* why, QString* input)
   if (!safe.isNull()) {
     setup.insert(QStringLiteral("safe_height"), safe);
   }
-  // The Clamp Height (user 2026-12-15, a mill's): ticked, its work Z;
+  // The Clamp Height (a mill's): ticked, its work Z;
   // unticked, cleared on an edit.
   if (!onLatheMachine(state) && state.checked(kUseClampHeight)) {
     const QJsonValue clamp = value("clamp_height", ValueKind::Length, MainWindow::tr("Clamp Height"));
@@ -1515,7 +1530,15 @@ QJsonObject setupFields(const CommandState& state, QString* why, QString* input)
   if (onMillingMachine(state)) {
     if (state.checked(kWorkZeroMachinePosition)) {
       QJsonArray position;
+      const QJsonArray stored = state.object(QStringLiteral("edited")).value(QStringLiteral("placement")).toArray();
       for (const QString& axis : {kMachineX, kMachineY, kMachineZ}) {
+        // A field left as the edited setup's was shown: that position to
+        // the last digit, which a text in inches may round (mitcad#6495).
+        const QString shown = state.text(axis + kShownPosition);
+        if (!shown.isEmpty() && state.text(axis).trimmed() == shown && stored.size() == 3) {
+          position.append(stored.at(position.size()));
+          continue;
+        }
         const double coordinate = state.value(axis);
         if (state.text(axis).trimmed().isEmpty() || !std::isfinite(coordinate)) {
           if (why->isEmpty()) {
@@ -2364,8 +2387,9 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
     } else if (edit) {
       op.insert(QStringLiteral("extension_method"), QJsonValue(QJsonValue::Null));
     }
-    // Stock Offset, with Stock Contours: empty, none.
-    const QJsonValue offset = stockContours
+    // Stock Offset, with Stock Contours and an Adaptive Clearing's open
+    // pockets: empty, none.
+    const QJsonValue offset = stockContours || type == QStringLiteral("adaptive")
                                   ? value("stock_offset", ValueKind::Length, MainWindow::tr("Stock Offset"))
                                   : QJsonValue(QJsonValue::Null);
     if (!offset.isNull() || edit) {
@@ -2757,16 +2781,16 @@ void calculateOperationSpeeds(CommandState& state, const CommandContext& context
   try {
     answer = context.query(asked).toObject();
   } catch (const std::exception& e) {
-    const QString reason = modelMessage(userText(QString::fromUtf8(e.what())));
-    say(reason, true);
-    qInfo().noquote() << QStringLiteral("CAM operation calculator refused: %1").arg(reason);
+    const QString message = userText(QString::fromUtf8(e.what()));
+    say(cam::camMessage(message, context.lengthUnit()), true);
+    qInfo().noquote() << QStringLiteral("CAM operation calculator refused: %1").arg(modelMessage(message));
     return;
   }
   const QJsonObject changes = answer.value(QStringLiteral("changes")).toObject();
   const QJsonObject cutting = changes.value(QStringLiteral("cutting")).toObject();
   // Text and value both: a field the panel hides (a drilling's Feed per
   // Minute) is never read from its text, and Finish refused it as "check
-  // the value" (user 2026-12-14).
+  // the value".
   const auto put = [&state, &context](const char* key, double value, bool length) {
     const QString text = length ? cmd::lengthText(value, context) : cam::shortNumber(value);
     state.setText(QLatin1String(key), text);
@@ -2783,23 +2807,9 @@ void calculateOperationSpeeds(CommandState& state, const CommandContext& context
   if (stepDown.isDouble()) {
     put("step_down", stepDown.toDouble(), true);
   }
-  QString text = MainWindow::tr("Worked out for %1: cutting speed %2 m/min, chip load %3 mm")
-                     .arg(camStockMaterialLabel(answer.value(QStringLiteral("material")).toString()),
-                          QLocale::system().toString(answer.value(QStringLiteral("vc")).toDouble(), 'f', 1),
-                          QString::number(answer.value(QStringLiteral("chip_load")).toDouble(), 'g', 3));
-  if (answer.value(QStringLiteral("power_kw")).isDouble()) {
-    text += MainWindow::tr(", power %1 kW").arg(
-        QLocale::system().toString(answer.value(QStringLiteral("power_kw")).toDouble(), 'f', 1));
-  }
-  // The shop's own numbers used (calculator C1, the Cutting Data tab).
-  if (answer.value(QStringLiteral("shop")).toBool()) {
-    text += MainWindow::tr(" (shop numbers)");
-  }
-  text += QLatin1Char('.');
-  for (const QJsonValue& note : answer.value(QStringLiteral("notes")).toArray()) {
-    text += QLatin1Char('\n') + note.toString();
-  }
-  say(text, false);
+  say(cam::calculatedText(camStockMaterialLabel(answer.value(QStringLiteral("material")).toString()), answer,
+                          context.lengthUnit()),
+      false);
   qInfo().noquote() << QStringLiteral("CAM operation calculator: %1 %2: %3 rpm, %4 mm/min, plunge %5, stepover %6, step down %7")
                            .arg(type, answer.value(QStringLiteral("material")).toString())
                            .arg(cutting.value(QStringLiteral("spindle_rpm")).toDouble())
@@ -2819,8 +2829,7 @@ struct CamAutoValues {
 };
 
 // The operation panels' heights in the view: each a plane the size of the
-// stock's box at its work Z and a handle to drag it along the work's Z
-// (2026-12-12, as other CAM programs show them).
+// stock's box at its work Z and a handle to drag it along the work's Z.
 struct CamWork {
   std::array<double, 3> origin{0, 0, 0};
   std::array<double, 3> x{1, 0, 0};
@@ -2856,7 +2865,7 @@ std::optional<CamWork> camWorkOf(const QJsonObject& setup) {
 struct CamHeight {
   const char* key;
   ColorRole role;
-  // Its name on its plane in the view (user 2026-12-15).
+  // Its name on its plane in the view.
   const char* label;
 };
 const CamHeight kCamHeights[] = {{"clearance", ColorRole::Input1, QT_TRANSLATE_NOOP("MainWindow", "Clearance")},
@@ -2865,8 +2874,7 @@ const CamHeight kCamHeights[] = {{"clearance", ColorRole::Input1, QT_TRANSLATE_N
                                  {"top", ColorRole::Input4, QT_TRANSLATE_NOOP("MainWindow", "Top")},
                                  {"bottom", ColorRole::PreviewTarget, QT_TRANSLATE_NOOP("MainWindow", "Bottom")}};
 
-// A plane of the stock's size at the work Z `z`, named `label` with its Z
-// (user 2026-12-15: the height planes labelled).
+// A plane of the stock's size at the work Z `z`, named `label` with its Z.
 ViewZone camHeightPlane(const CamWork& work, double z, ColorRole role, float fill, const QString& label,
                         const CommandContext& context) {
   ViewZone zone;
@@ -2896,7 +2904,7 @@ std::optional<double> camHeightValue(const CamAutoValues& cache, const CommandSt
 }
 
 // The heights' refusals the panel can see itself, each with its one sure
-// fix (idea A1, 2026-12-13): the words, the field to set and its value;
+// fix (idea A1): the words, the field to set and its value;
 // an empty text clears the field (Feed Height then follows Retract).
 struct CamHeightFix {
   QString words;
@@ -2906,10 +2914,12 @@ struct CamHeightFix {
   double value = 0.0;
 };
 
-std::vector<CamHeightFix> camHeightFixes(const CamAutoValues& cache, const CommandState& state) {
+// The heights in `unit`, the design's length unit (mitcad#6478).
+std::vector<CamHeightFix> camHeightFixes(const CamAutoValues& cache, const CommandState& state, const QString& unit) {
   std::vector<CamHeightFix> fixes;
   const auto value = [&](const char* key) { return camHeightValue(cache, state, key); };
-  const auto mm = [](double v) { return QStringLiteral("%1 mm").arg(v, 0, 'g', 10); };
+  const auto shown = [&unit](double v) { return cam::heightText(v, unit); };
+  const auto field = [&unit](double v) { return cam::heightFieldText(v, unit); };
   const std::optional<double> clearance = value("clearance");
   const std::optional<double> retract = value("retract");
   const std::optional<double> top = value("top");
@@ -2918,20 +2928,21 @@ std::vector<CamHeightFix> camHeightFixes(const CamAutoValues& cache, const Comma
   constexpr double kSame = 1e-9;
   if (retract && top && *retract < *top - kSame) {
     fixes.push_back({MainWindow::tr("The Retract Height is below the Top."),
-                     MainWindow::tr("Use Retract %1").arg(mm(*top)), QStringLiteral("retract"), mm(*top), *top});
+                     MainWindow::tr("Use Retract %1").arg(shown(*top)), QStringLiteral("retract"), field(*top), *top});
   }
   if (clearance && retract && *clearance < *retract - kSame) {
     fixes.push_back({MainWindow::tr("The Clearance Height is below the Retract Height."),
-                     MainWindow::tr("Use Clearance %1").arg(mm(*retract)), QStringLiteral("clearance"), mm(*retract),
-                     *retract});
+                     MainWindow::tr("Use Clearance %1").arg(shown(*retract)), QStringLiteral("clearance"),
+                     field(*retract), *retract});
   }
   if (feed && retract && *feed > *retract + kSame) {
     fixes.push_back({MainWindow::tr("The Feed Height is above the Retract Height."),
                      MainWindow::tr("Clear Feed Height (follows Retract)"), QStringLiteral("feed_height"), QString(),
                      0.0});
   } else if (feed && top && *feed < *top - kSame) {
-    fixes.push_back({MainWindow::tr("The Feed Height is below the Top."), MainWindow::tr("Use Feed Height %1").arg(mm(*top)),
-                     QStringLiteral("feed_height"), mm(*top), *top});
+    fixes.push_back({MainWindow::tr("The Feed Height is below the Top."),
+                     MainWindow::tr("Use Feed Height %1").arg(shown(*top)), QStringLiteral("feed_height"), field(*top),
+                     *top});
   }
   return fixes;
 }
@@ -2997,18 +3008,17 @@ std::optional<CamCone> camChamferCone(const CommandState& state) {
 }
 
 // What is wrong with a typed Chamfer Diameter for the tool's cone; empty
-// when it is fine (idea I7).
-QString camChamferProblem(const CommandState& state, double diameter) {
+// when it is fine (idea I7). Its lengths in `unit`.
+QString camChamferProblem(const CommandState& state, double diameter, const QString& unit) {
   const std::optional<CamCone> cone = camChamferCone(state);
   if (!cone) {
     return {};
   }
   if (!(diameter > cone->tip + 1e-9)) {
-    return MainWindow::tr("The chamfer must be wider than the tool's tip (%1 mm).").arg(cone->tip);
+    return cam::chamferUnderTipText(cone->tip, unit);
   }
   if (cone->diameter > 0.0 && diameter > cone->diameter + 1e-9) {
-    return MainWindow::tr("The chamfer is wider than the tool's cone (%1 mm): pick a bigger tool.")
-        .arg(cone->diameter);
+    return cam::chamferOverConeText(cone->diameter, unit);
   }
   return {};
 }
@@ -3022,7 +3032,7 @@ void camApplyChamferDiameter(CamAutoValues& cache, CommandState& state, const Co
   }
   const double diameter = state.value(QStringLiteral("chamfer_diameter"));
   const std::optional<CamCone> cone = camChamferCone(state);
-  if (!std::isfinite(diameter) || !cone || !camChamferProblem(state, diameter).isEmpty()) {
+  if (!std::isfinite(diameter) || !cone || !camChamferProblem(state, diameter, context.lengthUnit()).isEmpty()) {
     return;
   }
   const std::optional<double> top = camHeightValue(cache, state, "top");
@@ -3144,13 +3154,14 @@ double panelToolOver(const QJsonObject& answer, const CommandState& state) {
   return over > 1e-3 ? over : 0.0;
 }
 
-HoleToolOffer holeToolOffer(const QJsonObject& answer, const CommandState& state) {
+// Its sizes in `unit`, the design's length unit (mitcad#6478).
+HoleToolOffer holeToolOffer(const QJsonObject& answer, const CommandState& state, const QString& unit) {
   HoleToolOffer offer;
   const QJsonObject tool = answer.value(QStringLiteral("tool")).toObject();
   if (tool.isEmpty() || tool.value(QStringLiteral("holes")).toInt() == 0) {
     return offer;
   }
-  const QString message = modelMessage(userText(str(tool, "message")));
+  const QString message = cam::camMessage(userText(str(tool, "message")), unit);
   const QJsonObject pick = tool.value(QStringLiteral("pick")).toObject();
   const QString from = str(pick, "from");
   const QString current = state.choice(QStringLiteral("tool"));
@@ -3160,11 +3171,8 @@ HoleToolOffer holeToolOffer(const QJsonObject& answer, const CommandState& state
   // The panel's own drill over plain holes, not accepted: said first.
   const double over = panelToolOver(answer, state);
   if (over > 0.0 && !state.checked(QStringLiteral("oversize_ok"))) {
-    offer.notice = QCoreApplication::translate("CamHoleTool",
-                                               "This drill is %1 mm over the Ø%2 holes. OK for clearance holes? "
-                                               "Tick Accept Oversize.")
-                       .arg(over, 0, 'g', 4)
-                       .arg(tool.value(QStringLiteral("diameters")).toArray().at(0).toDouble(), 0, 'g', 6);
+    offer.notice =
+        cam::drillOverText(over, tool.value(QStringLiteral("diameters")).toArray().at(0).toDouble(), unit);
   }
   // Several sizes: one Drill each (HR2).
   if (tool.value(QStringLiteral("diameters")).toArray().size() > 1) {
@@ -3206,7 +3214,7 @@ HoleToolOffer holeToolOffer(const QJsonObject& answer, const CommandState& state
 // The line under a Drill panel's Selection Mode (H1b): the holes the
 // drilling drills as cam_holes tells them, asked once for each state of
 // its fields; none with Selected Holes.
-// Its answer is kept for the holes lit in the view (A3, 2026-12-13), with
+// Its answer is kept for the holes lit in the view (A3), with
 // Selected Holes too.
 struct CamHoleCount {
   QByteArray asked;
@@ -3255,15 +3263,20 @@ QString camHoleCount(CamHoleCount& cache, const CommandState& state, const Comma
   cache.asked = key;
   cache.text.clear();
   cache.answer = QJsonObject();
+  QString refusal;
   try {
     cache.answer = context.query(asked).toObject();
-    cache.text =
-        cam::holeSelectionWords(cache.answer, [&context](double mm) { return cmd::lengthText(mm, context); });
+    cache.text = cam::holeSelectionWords(
+        cache.answer, [&context](double mm) { return cmd::lengthText(mm, context); }, context.lengthUnit());
+    refusal = cache.answer.value(QStringLiteral("drilled")).toObject().value(QStringLiteral("error")).toString();
   } catch (const std::exception& e) {
-    cache.text = QString::fromUtf8(e.what());
+    refusal = QString::fromUtf8(e.what());
+    cache.text = cam::camMessage(userText(refusal), context.lengthUnit());
     qDebug().noquote() << QStringLiteral("CAM Drill panel holes asked: %1").arg(QString::fromUtf8(key));
   }
-  qDebug().noquote() << QStringLiteral("CAM Drill panel holes: %1").arg(cache.text);
+  // The log has a refusal as the model writes it: in mm, with its place.
+  qDebug().noquote() << QStringLiteral("CAM Drill panel holes: %1")
+                            .arg(refusal.isEmpty() ? cache.text : agentText(refusal));
   return picked ? QString() : cache.text;
 }
 
@@ -4157,11 +4170,20 @@ bool confirmChangedProgram(QWidget* parent, const QString& setupName, const QJso
 // What the user chose when the post gate (H8) held a program.
 enum class HeldProgram { Cancel, Show, WriteAnyway };
 
+// A rack changer's own moves that the check before Post Process could not
+// check (mitcad#6620), in words after a message; empty when it did.
+QString uncheckedToolChanges(const QJsonObject& posted) {
+  const QString why = cam::toolChangesNotChecked(posted);
+  return why.isEmpty() ? QString() : QLatin1Char(' ') + why;
+}
+
 // The post gate (hole-making plan H8): the program of the setup was not
 // written, as Simulate finds problems in it. The problems in words, then
-// Show in Simulate, Write Anyway (asked a second time) or Cancel.
-HeldProgram askHeldProgram(QWidget* parent, const QString& setupName, const QJsonObject& posted) {
+// Show in Simulate, Write Anyway (asked a second time) or Cancel. The
+// problems' lengths in `unit`, the design's, as Simulate says them.
+HeldProgram askHeldProgram(QWidget* parent, const QString& setupName, const QJsonObject& posted, const QString& unit) {
   const QJsonArray checks = posted.value(QStringLiteral("checks")).toArray();
+  const QString unchecked = uncheckedToolChanges(posted);
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("camPostHeld"));
   dialog.setWindowTitle(MainWindow::tr("Post Process"));
@@ -4170,7 +4192,8 @@ HeldProgram askHeldProgram(QWidget* parent, const QString& setupName, const QJso
       MainWindow::tr("Did not write the program of %1: Simulate finds %n problem(s) in it. Fix them, or write "
                      "it anyway with the problems listed at its start.",
                      nullptr, static_cast<int>(checks.size()))
-          .arg(setupName)));
+          .arg(setupName) +
+      unchecked));
   notice->setObjectName(QStringLiteral("camPostHeldNotice"));
   notice->setWordWrap(true);
   notice->setMargin(8);
@@ -4179,8 +4202,11 @@ HeldProgram askHeldProgram(QWidget* parent, const QString& setupName, const QJso
   palette.setColor(QPalette::Window, noticeFill(NoticeLevel::Warning, palette));
   notice->setPalette(palette);
   QStringList rows;
+  QStringList logged; // the log has them in mm
   for (const QJsonValue& check : checks) {
-    rows << modelMessage(str(check.toObject(), "message"));
+    const QString message = str(check.toObject(), "message");
+    rows << cam::camMessage(message, unit);
+    logged << modelMessage(message);
   }
   auto* list = new QPlainTextEdit(rows.join(QLatin1Char('\n')));
   list->setObjectName(QStringLiteral("camPostHeldProblems"));
@@ -4219,7 +4245,7 @@ HeldProgram askHeldProgram(QWidget* parent, const QString& setupName, const QJso
   qInfo().noquote() << QStringLiteral("CAM post held: %1, %2 problem(s): %3")
                            .arg(setupName)
                            .arg(checks.size())
-                           .arg(rows.join(QStringLiteral(" | ")));
+                           .arg(logged.join(QStringLiteral(" | ")));
   prepareModal(&dialog);
   execDialog(&dialog);
   qInfo().noquote() << QStringLiteral("CAM post held: %1")
@@ -4314,14 +4340,9 @@ void MainWindow::saveBodyAsHolder(const QString& body) {
     sheetWarning(this, tr("Save as Holder"), why);
     return;
   }
-  const QLocale locale;
-  const auto mm = [&locale](double v) { return locale.toString(v, 'f', 2); };
-  const QString label =
-      tr("Gauge length %1 mm, largest diameter %2 mm; its picture is the body (%3 triangles). Saved in your CAM "
-         "library: a tool whose holder has this name uses it.\n\nName:")
-          .arg(mm(seen.value(QStringLiteral("gauge_length")).toDouble()),
-               mm(seen.value(QStringLiteral("diameter")).toDouble()),
-               locale.toString(seen.value(QStringLiteral("triangles")).toInt()));
+  const QString label = cam::holderFromBodyText(seen.value(QStringLiteral("gauge_length")).toDouble(),
+                                                seen.value(QStringLiteral("diameter")).toDouble(),
+                                                seen.value(QStringLiteral("triangles")).toInt(), lengthUnit());
   bool accepted = false;
   const QString name = dialogText(this, tr("Save as Holder"), label, str(seen, "name"), &accepted).simplified();
   if (!accepted || name.isEmpty()) {
@@ -4353,7 +4374,8 @@ void MainWindow::saveBodyAsHolder(const QString& body) {
     return;
   }
   qInfo().noquote() << QStringLiteral("CAM holder saved: %1, gauge length %2, %3")
-                           .arg(str(saved, "name"), mm(saved.value(QStringLiteral("gauge_length")).toDouble()),
+                           .arg(str(saved, "name"),
+                                QLocale().toString(saved.value(QStringLiteral("gauge_length")).toDouble(), 'f', 2),
                                 str(saved, "path"));
   showStatus(tr("Holder %1 saved in your CAM library.").arg(str(saved, "name")), NoticeLevel::Success);
 }
@@ -4626,9 +4648,9 @@ QJsonObject MainWindow::camPanelData() const {
   // pickers offer on a mill and on a router. Not read: every material.
   QJsonObject cuttingData;
   try {
-    const QJsonObject data = query({{QStringLiteral("query"), QStringLiteral("cam_cutting_data")}}).toObject();
-    cuttingData = {{QStringLiteral("mill_materials"), data.value(QStringLiteral("mill_materials"))},
-                   {QStringLiteral("router_materials"), data.value(QStringLiteral("router_materials"))}};
+    const QJsonObject materialLists = query({{QStringLiteral("query"), QStringLiteral("cam_cutting_data")}}).toObject();
+    cuttingData = {{QStringLiteral("mill_materials"), materialLists.value(QStringLiteral("mill_materials"))},
+                   {QStringLiteral("router_materials"), materialLists.value(QStringLiteral("router_materials"))}};
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("CAM cutting data not read: %1").arg(QString::fromUtf8(e.what()));
   }
@@ -4805,7 +4827,7 @@ CommandDef MainWindow::camSetupCommand() {
       qMakePair(QStringLiteral("hardwood"), QStringLiteral("Hardwood")),
       qMakePair(QStringLiteral("mdf"), QStringLiteral("MDF")),
       qMakePair(QStringLiteral("plywood"), QStringLiteral("Plywood"))};
-  // The Clamp Height's plane while it is ticked (user 2026-12-15), over
+  // The Clamp Height's plane while it is ticked, over
   // the edited setup's stock.
   def.viewZones = [](const CommandState& state, const CommandContext& context) {
     std::vector<ViewZone> zones;
@@ -4845,8 +4867,8 @@ CommandDef MainWindow::camSetupCommand() {
             choices.append(qMakePair(QStringLiteral("body"), QStringLiteral("A body")));
             return choices;
           })
-          // Fixed size starts from the box Around the bodies gives now
-          // (user 2026-12-14): its size and top margin, centred.
+          // Fixed size starts from the box Around the bodies gives now: its
+          // size and top margin, centred.
           .withOnChange([](CommandState& state, const CommandContext& context) {
             if (state.choice(QStringLiteral("stock")) != QStringLiteral("fixed") ||
                 !state.text(QStringLiteral("stock_x")).trimmed().isEmpty()) {
@@ -4873,17 +4895,19 @@ CommandDef MainWindow::camSetupCommand() {
             if (lo.size() != 3 || hi.size() != 3 || top.size() != 3) {
               return;
             }
-            const auto mm = [](double v) {
-              return QStringLiteral("%1 mm").arg(QString::number(std::round(v * 100.0) / 100.0, 'g', 10));
-            };
+            // In the design's length unit (mitcad#6478); the log in mm.
+            const QString unit = context.lengthUnit();
             const char* ids[] = {"stock_x", "stock_y", "stock_z"};
+            QStringList logged;
             for (int k = 0; k < 3; ++k) {
-              state.setText(QLatin1String(ids[k]), mm(hi[k].toDouble() - lo[k].toDouble()));
+              const double size = hi[k].toDouble() - lo[k].toDouble();
+              state.setText(QLatin1String(ids[k]), cam::stockSizeText(size, unit));
+              logged << cam::stockSizeText(size, QStringLiteral("mm"));
             }
-            state.setText(QStringLiteral("stock_top_offset"), mm(hi[2].toDouble() - top[2].toDouble()));
-            qInfo().noquote() << QStringLiteral("CAM fixed stock from around the bodies: %1 x %2 x %3")
-                                     .arg(state.text(QStringLiteral("stock_x")), state.text(QStringLiteral("stock_y")),
-                                          state.text(QStringLiteral("stock_z")));
+            state.setText(QStringLiteral("stock_top_offset"),
+                          cam::stockSizeText(hi[2].toDouble() - top[2].toDouble(), unit));
+            qInfo().noquote() << QStringLiteral("CAM fixed stock from around the bodies: %1")
+                                     .arg(logged.join(QStringLiteral(" x ")));
           })
           .withHeading(tr("Stock"))
           .withTooltip(tr("Around the bodies: their box and margins. Fixed size: a box sized below. A body: a design body")),
@@ -4909,7 +4933,7 @@ CommandDef MainWindow::camSetupCommand() {
           .withVisible([](const CommandState& state) {
             return state.choice(QStringLiteral("stock")) == QStringLiteral("fixed") && !onLatheMachine(state);
           }),
-      // The box moved off the bodies' centre (user 2026-12-14).
+      // The box moved off the bodies' centre.
       valueInput(QStringLiteral("stock_x_offset"), tr("X Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(tr("How far the stock's center is from the bodies' center along X"))
           .withVisible([](const CommandState& state) {
@@ -5025,7 +5049,8 @@ CommandDef MainWindow::camSetupCommand() {
           .withTooltip(tr("A vertex, a point or a circular edge's center; on a lathe also a flat face across the axis"))
           .withVisible(atPoint),
       valueInput(QStringLiteral("origin_z"), tr("Origin Z"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withTooltip(tr("The Z the work zero's place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it"))
+          .withTooltip(cam::originZTooltip(QStringLiteral("mm")))
+          .withTooltipFor([this](const CommandState&) { return cam::originZTooltip(lengthUnit()); })
           .withVisible(onLathe),
       choiceInput(QStringLiteral("orientation"), tr("Orientation"), orientations, QStringLiteral("z_and_x"))
           .withHeading(tr("Work Axes"))
@@ -5063,7 +5088,7 @@ CommandDef MainWindow::camSetupCommand() {
           .withTooltip(tr("The controller's work coordinate system the program uses")),
       valueInput(QStringLiteral("safe_height"), tr("Safe Height"), ValueKind::Length, QStringLiteral("15 mm"))
           .withTooltip(tr("How far above the stock the tool travels and changes")),
-      // The Clamp Height (user 2026-12-15): for quick jobs with clamps or
+      // The Clamp Height: for quick jobs with clamps or
       // screws that are not modelled.
       checkInput(kUseClampHeight, tr("Clamp Height"))
           .withTooltip(tr("Moves across that don't cut stay at or above this height, clear of clamps and screws"))
@@ -5223,7 +5248,7 @@ CommandDef MainWindow::camSetupCommand() {
                              .arg(state.choice(QStringLiteral("units")),
                                   madeUnits.isEmpty() ? QStringLiteral("the design in %1").arg(unit)
                                                       : QStringLiteral("the made default"));
-    // Like the last setup (idea C5, 2026-12-13): its machine, stock margins
+    // Like the last setup (idea C5): its machine, stock margins
     // and material, work zero box point and orientation, safe height,
     // program units, controller and probing; not what belongs to the part
     // or the station (bodies, fixtures, picks, the machine position, the
@@ -5251,8 +5276,8 @@ CommandDef MainWindow::camSetupCommand() {
               {"stock_top_offset", "top"},
               {"stock_x_offset", "x_offset"},
               {"stock_y_offset", "y_offset"}};
-          for (const auto& [id, key] : sizes) {
-            loadCamValue(state, QString::fromLatin1(id), stock.value(QLatin1String(key)), ValueKind::Length,
+          for (const auto& [inputId, key] : sizes) {
+            loadCamValue(state, QString::fromLatin1(inputId), stock.value(QLatin1String(key)), ValueKind::Length,
                          context);
           }
         } else if (str(stock, "kind") != QStringLiteral("body")) {
@@ -5262,7 +5287,7 @@ CommandDef MainWindow::camSetupCommand() {
           }
         }
         // Its material when it has one; else the made default stays
-        // (right-click Stock Material › Make Default, user 2026-12-14).
+        // (right-click Stock Material › Make Default).
         if (!str(last, "stock_material").isEmpty()) {
           state.setChoice(QStringLiteral("stock_material"), str(last, "stock_material"));
         }
@@ -5421,9 +5446,11 @@ CommandDef MainWindow::camSetupCommand() {
     if (position.size() == 3) {
       qsizetype index = 0;
       for (const QString& axis : {kMachineX, kMachineY, kMachineZ}) {
-        // Keep the exact stored position when the setup is edited.
-        const double coordinate = position.at(index++).toDouble();
-        state.setText(axis, QString::number(coordinate, 'g', QLocale::FloatingPointShortest) + QStringLiteral(" mm"));
+        // In the design's unit (mitcad#6495); left as shown, setupFields
+        // keeps the exact stored position.
+        const QString shown = cam::machinePositionText(position.at(index++).toDouble(), context.lengthUnit());
+        state.setText(axis, shown);
+        state.setText(axis + kShownPosition, shown);
       }
     }
     const QString dialect = str(setup, "dialect");
@@ -5480,7 +5507,8 @@ CommandDef MainWindow::camSetupCommand() {
   def.acceptWarning = [this] {
     return m_camPanelSetupProblem.isEmpty()
                ? QString()
-               : tr("This setup cannot be machined yet: %1").arg(modelMessage(userText(m_camPanelSetupProblem)));
+               : tr("This setup cannot be machined yet: %1")
+                     .arg(cam::camMessage(userText(m_camPanelSetupProblem), lengthUnit()));
   };
   // Closed (OK, Cancel): the edited setup's own work zero again, as the
   // design now has it.
@@ -5587,7 +5615,8 @@ bool MainWindow::acceptCamSetup(const CommandState& state) {
   const QString problem = str(m_snapshot.camSetup(id).value(QStringLiteral("work")).toObject(), "error");
   if (!problem.isEmpty()) {
     qInfo().noquote() << QStringLiteral("CAM setup problem: %1: %2").arg(name, problem);
-    m_commandEndWarning = tr("%1 cannot be machined yet: %2").arg(name, modelMessage(userText(problem)));
+    m_commandEndWarning =
+        tr("%1 cannot be machined yet: %2").arg(name, cam::camMessage(userText(problem), lengthUnit()));
   }
   return true;
 }
@@ -5998,7 +6027,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
       autoHoleTool(state, context, type);
     });
     def.inputs.append(holeMode);
-    // The refusal's fix as a button (idea A1, 2026-12-13): a found blind
+    // The refusal's fix as a button (idea A1): a found blind
     // hole too shallow for the Bottom offers the deepest Bottom it takes;
     // nothing changes until it is clicked.
     const auto bottomFix = [holeCount]() -> std::optional<double> {
@@ -6012,21 +6041,21 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     def.inputs.append(
         noteInput(
             QStringLiteral("hole_fix"),
-            [bottomFix, byRule](const CommandState& state) {
+            [this, bottomFix, byRule](const CommandState& state) {
               InputNote note;
               const std::optional<double> fix = bottomFix();
               if (byRule(state) && fix) {
-                note.actions << tr("Use Bottom %1 mm").arg(*fix, 0, 'g', 10);
+                note.actions << cam::useBottomText(*fix, lengthUnit());
               }
               return note;
             },
             nullptr)
-            .withNoteEdit([bottomFix](int, CommandState& state, const CommandContext&) {
+            .withNoteEdit([bottomFix](int, CommandState& state, const CommandContext& context) {
               const std::optional<double> fix = bottomFix();
               if (!fix) {
                 return;
               }
-              state.setText(QStringLiteral("bottom"), QStringLiteral("%1 mm").arg(*fix, 0, 'g', 10));
+              state.setText(QStringLiteral("bottom"), cam::bottomFieldText(*fix, context.lengthUnit()));
               state.setExpression(QStringLiteral("bottom"), state.text(QStringLiteral("bottom")));
               state.setValue(QStringLiteral("bottom"), *fix);
               qInfo().noquote() << QStringLiteral("CAM Drill fix: Bottom %1 mm").arg(*fix);
@@ -6107,8 +6136,9 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                             return cmd::lengthText(0.0, context);
                           })
                           .withTooltip(tr("How much farther outside the stock the tool comes down and the cuts start"))
-                          .withVisible([](const CommandState& state) {
-                            return state.checked(QStringLiteral("stock_contours"));
+                          // Always on Adaptive Clearing: its open pockets keep to it.
+                          .withVisible([adaptive](const CommandState& state) {
+                            return adaptive || state.checked(QStringLiteral("stock_contours"));
                           }));
   }
   if (roughing) {
@@ -6232,8 +6262,8 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     def.inputs.append(
         noteInput(
             QStringLiteral("tool_from_holes"),
-            [holeCount](const CommandState& state) {
-              const HoleToolOffer offer = holeToolOffer(holeCount->answer, state);
+            [this, holeCount](const CommandState& state) {
+              const HoleToolOffer offer = holeToolOffer(holeCount->answer, state, lengthUnit());
               InputNote note;
               note.text = offer.text;
               if (!offer.notice.isEmpty()) {
@@ -6247,7 +6277,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
             },
             nullptr)
             .withNoteEdit([this, holeCount, type](int action, CommandState& state, const CommandContext& context) {
-              const HoleToolOffer offer = holeToolOffer(holeCount->answer, state);
+              const HoleToolOffer offer = holeToolOffer(holeCount->answer, state, context.lengthUnit());
               if (action < 0 || action >= offer.actions.size()) {
                 return;
               }
@@ -6856,7 +6886,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withTooltip(tr("Rapids end here, then the tool feeds; between the top and the Retract Height; "
                                           "empty: Retract Height")));
   }
-  // A Contour's Width and Height of Cut (user 2026-12-14/15), for
+  // A Contour's Width and Height of Cut, for
   // Calculate… only: a full slot and the step down unless given, as a
   // share of the tool's diameter or a distance.
   if (contour) {
@@ -6991,8 +7021,8 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
         valueInput(QStringLiteral("chamfer_diameter"), tr("Chamfer Diameter"), ValueKind::Length, QString())
             .withTooltip(tr("How wide the chamfer is at the top: sets the Bottom from the tool's angle and tip"))
             // Empty (a saved drilling keeps only its Bottom): the
-            // diameter the Bottom cuts now, and nothing changes (user's
-            // bug 2026-12-14: an empty field refused Finish).
+            // diameter the Bottom cuts now, and nothing changes
+            // (an empty field refused Finish).
             .withAuto([autoCache](const CommandState& state, const CommandContext& context) {
               const std::optional<CamCone> cone = camChamferCone(state);
               const std::optional<double> top = camHeightValue(*autoCache, state, "top");
@@ -7008,11 +7038,11 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
             .withVisible([](const CommandState& state) {
               return !setupOnLathe(state) && camChamferCone(state).has_value();
             })
-            .withRowNote([](const CommandState& state, const CommandContext&) {
+            .withRowNote([](const CommandState& state, const CommandContext& context) {
               if (state.text(QStringLiteral("chamfer_diameter")).trimmed().isEmpty()) {
                 return QString();
               }
-              return camChamferProblem(state, state.value(QStringLiteral("chamfer_diameter")));
+              return camChamferProblem(state, state.value(QStringLiteral("chamfer_diameter")), context.lengthUnit());
             })
             // Once typed in full (Tab, Enter), never at each key: "12" passes
             // through "1".
@@ -7152,7 +7182,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                                  {QStringLiteral("flood"), QStringLiteral("Flood")},
                                  {QStringLiteral("mist"), QStringLiteral("Mist")},
                                  {QStringLiteral("air"), QStringLiteral("Air Blast")}},
-                                // A new operation floods (user 2026-12-14):
+                                // A new operation floods:
                                 // the calculator's speeds then hold. Saved
                                 // ones keep theirs; Make Default overrides.
                                 QStringLiteral("flood"))
@@ -7421,9 +7451,6 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withVisible(checked("tabs")));
   }
   if (contour || pocket) {
-    const auto checked = [](const char* id) {
-      return [id](const CommandState& state) { return state.checked(QLatin1String(id)); };
-    };
     // A Contour's Multiple Finishing Passes count the passes in all; a
     // Pocket's come after its roughing.
     def.inputs.append(checkInput(QStringLiteral("finishing"), tr("Multiple Finishing Passes"))
@@ -7547,7 +7574,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     def.inputs.append(checkInput(QStringLiteral("canned"), tr("Canned Cycle"))
                           .withTooltip(tr("Writes the controller's drilling cycle where its G-code has one")));
   }
-  // The heights in the view (2026-12-12): a handle on each height's field
+  // The heights in the view: a handle on each height's field
   // to drag it along the work's Z, spread along the stock's front edge,
   // and its plane the size of the stock's box; a mill's only.
   for (InputDef& input : def.inputs) {
@@ -7585,7 +7612,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
       });
     }
   }
-  // A height from the model (2026-12-12): a Pick box beside each height's
+  // A height from the model: a Pick box beside each height's
   // field; ticked, the next click on a point, a level edge or a flat level
   // face in the view gives that height its work Z (from the work zero).
   {
@@ -7656,7 +7683,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                                 context.query(asked).toObject().value(QStringLiteral("z")).toDouble();
                             // The text the model reads too: a value typed
                             // before must not stay behind it.
-                            state.setText(target, QStringLiteral("%1 mm").arg(z, 0, 'f', 4));
+                            state.setText(target, cam::pickedHeightText(z, context.lengthUnit()));
                             state.setExpression(target, state.text(target));
                             state.setValue(target, z);
                             state.setText(QStringLiteral("height_pick_why"), QString());
@@ -7692,13 +7719,13 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     InputDef heightFix =
         noteInput(
             QStringLiteral("height_fix"),
-            [autoCache](const CommandState& state) {
+            [this, autoCache](const CommandState& state) {
               InputNote note;
               if (setupOnLathe(state)) {
                 return note;
               }
               QStringList words;
-              for (const CamHeightFix& fix : camHeightFixes(*autoCache, state)) {
+              for (const CamHeightFix& fix : camHeightFixes(*autoCache, state, lengthUnit())) {
                 words << fix.words;
                 note.actions << fix.label;
               }
@@ -7706,8 +7733,8 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
               return note;
             },
             nullptr)
-            .withNoteEdit([autoCache](int action, CommandState& state, const CommandContext&) {
-              const std::vector<CamHeightFix> fixes = camHeightFixes(*autoCache, state);
+            .withNoteEdit([autoCache](int action, CommandState& state, const CommandContext& context) {
+              const std::vector<CamHeightFix> fixes = camHeightFixes(*autoCache, state, context.lengthUnit());
               if (action < 0 || action >= static_cast<int>(fixes.size())) {
                 return;
               }
@@ -7716,7 +7743,9 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
               state.setExpression(fix.key, fix.text);
               state.setValue(fix.key, fix.text.isEmpty() ? std::nan("") : fix.value);
               qInfo().noquote() << QStringLiteral("CAM height fix: %1 = %2")
-                                       .arg(fix.key, fix.text.isEmpty() ? QStringLiteral("(auto)") : fix.text);
+                                       .arg(fix.key, fix.text.isEmpty()
+                                                         ? QStringLiteral("(auto)")
+                                                         : cam::heightFieldText(fix.value, QStringLiteral("mm")));
             })
             .withVisible([](const CommandState& state) { return !setupOnLathe(state); });
     def.inputs.insert(at + 2, heightFix);
@@ -7732,7 +7761,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
       return zones;
     }
     if (holes) {
-      // The holes lit (A3, 2026-12-13): a disc at each hole's top that a
+      // The holes lit (A3): a disc at each hole's top that a
       // tool reaches from the setup's side, coloured by its group of alike
       // holes; strong for the holes this drilling drills, faint for the
       // others, so Same Diameter or a Diameter Range shows what it takes.
@@ -7768,7 +7797,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                                      state.focusedValue() == QLatin1String(height.key) ? 0.30F : 0.07F,
                                      MainWindow::tr(height.label), context));
     }
-    // The setup's Clamp Height (user 2026-12-15), when it has one.
+    // The setup's Clamp Height, when it has one.
     if (const std::optional<double> clamp = camHeightValue(*autoCache, state, "clamp_height")) {
       zones.push_back(
           camHeightPlane(*work, *clamp, ColorRole::WarningBorder, 0.07F, MainWindow::tr("Clamp Height"), context));
@@ -7776,7 +7805,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     return zones;
   };
 
-  // Copy Settings From (idea C10, 2026-12-13): another operation of the
+  // Copy Settings From (idea C10): another operation of the
   // setup's feeds and speeds, heights, spindle direction and coolant, as
   // its fields have them (an empty one stays Auto); no picks, tool or
   // depths.
@@ -7852,7 +7881,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
 
   // The panel in sections, in the order an operation is set up, the rarer
   // ones folded with a line of what they hold (operation panel order,
-  // 2026-12-13; CamOperationSections). After every input is in.
+  // CamOperationSections). After every input is in.
   {
     // A value as its field shows it: typed, else its Auto value.
     const auto shown = [autoCache, type](const char* key, ValueKind kind, const CommandState& state,
@@ -8515,7 +8544,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
   }
   // Finish saves, computes the operation's toolpath at once (with the
   // earlier ones it may follow) and closes, unless it is left to compute
-  // later: Generate in Background (idea C3, user 2026-12-13).
+  // later: Generate in Background (idea C3).
   def.okLabel = tr("Finish");
   def.accept = [this, type](const CommandState& state, const CommandContext&) {
     return acceptCamOperation(state, type);
@@ -8615,22 +8644,17 @@ bool MainWindow::acceptCamOperation(const CommandState& state, const QString& ty
     return also;
   };
   if (!edited.isEmpty()) {
-    // Its changes, and into another setup (last there) when one was chosen:
-    // one undo step.
+    // Its changes, and into another setup (last there) when one was chosen,
+    // in the same command: the panel's tool is that setup's machine's, which
+    // the machine of the setup it leaves may not have (mitcad#6642).
     const int id = idOf(edited);
-    QJsonArray commands;
-    commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_operation_edit")},
-                                {QStringLiteral("operation"), id},
-                                {QStringLiteral("changes"), fields}});
+    QJsonObject edit{{QStringLiteral("cmd"), QStringLiteral("cam_operation_edit")},
+                     {QStringLiteral("operation"), id},
+                     {QStringLiteral("changes"), fields}};
     if (setup != edited.value(QStringLiteral("setup_id")).toInt()) {
-      commands.append(QJsonObject{
-          {QStringLiteral("cmd"), QStringLiteral("cam_operation_move")},
-          {QStringLiteral("operation"), id},
-          {QStringLiteral("setup"), setup},
-          {QStringLiteral("index"),
-           static_cast<int>(m_snapshot.camSetup(setup).value(QStringLiteral("operations")).toArray().size())}});
+      edit.insert(QStringLiteral("setup"), setup);
     }
-    if (!runModelCommands(commands, tr("Edit CAM Operation"))) {
+    if (!runModelCommand(edit)) {
       qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(m_lastError);
       return false;
     }
@@ -8692,20 +8716,12 @@ bool MainWindow::syncVCarveClearances(const CommandState& state, int setup, int 
   }
   if (!runModelCommands(plan.commands, label)) {
     // The V-Carve's own add or edit goes too: the design as it was.
-    const QString error = m_lastError;
-    for (int guard = 0; guard < 8 && undoDepth() > depth; ++guard) {
-      runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
-    }
-    m_lastError = error;
+    takeBack(undoSteps(depth));
     refreshScene();
     qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(m_lastError);
     return false;
   }
-  if (undoDepth() > depth + 1) {
-    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                {QStringLiteral("depth"), depth},
-                {QStringLiteral("label"), label}});
-  }
+  undoSteps(depth).merge(label);
   return true;
 }
 
@@ -8781,7 +8797,7 @@ void MainWindow::runCamAction(const QString& action, int setup) {
   }
 }
 
-// Make Hole Operations… (HR2, user 2026-12-14): the dialog's plan added in
+// Make Hole Operations… (HR2): the dialog's plan added in
 // one undo step (the tools not in the machine, a Spot, a Drill a group,
 // in tool order: Sort by Tool needs toolpaths, a made tool has none),
 // then generated.
@@ -8798,7 +8814,7 @@ void MainWindow::makeHoleOperations(int setup, std::optional<double> min, std::o
   }
   CamHolePlanDialog::Host host;
   host.query = [this](const QJsonObject& asked) { return query(asked).toObject(); };
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthUnit = lengthUnit();
   CamHolePlanDialog dialog(std::move(host), setup, min, max, tools, this);
   qInfo().noquote() << QStringLiteral("CAM Make Hole Operations opened: setup %1").arg(setup);
   prepareModal(&dialog);
@@ -8845,6 +8861,25 @@ void MainWindow::makeHoleOperations(int setup, std::optional<double> min, std::o
   showStatus(words, made > 0 ? NoticeLevel::Warning : NoticeLevel::Success);
   generateCam(setup);
 }
+
+namespace {
+
+// Whether a setup sheet may be written to `path`: a file that is there
+// already is replaced only when the user says so.
+bool mayReplaceSheet(QWidget* parent, const QString& path) {
+  if (!QFileInfo::exists(path)) {
+    return true;
+  }
+  const bool yes = sheetQuestion(parent, MainWindow::tr("Setup Sheet"),
+                                 MainWindow::tr("There is a setup sheet named %1 already. Replace it?")
+                                     .arg(QFileInfo(path).fileName()),
+                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+  qInfo().noquote() << QStringLiteral("CAM setup sheet there already: %1")
+                           .arg(yes ? QStringLiteral("replaced") : QStringLiteral("kept"));
+  return yes;
+}
+
+} // namespace
 
 // The sheet of `setup` (cam_setup_sheet; 0: every setup, the whole job,
 // SS5) as its page, its words in MitCad's language (SS0) and its setups'
@@ -8930,6 +8965,10 @@ void MainWindow::saveCamSetupSheet(int setup) {
   rememberDialogFolder(DialogGroup::Export, path);
   if (QFileInfo(path).suffix().isEmpty()) {
     path += QStringLiteral(".html");
+    // The Save dialog asked about the name without it.
+    if (!mayReplaceSheet(this, path)) {
+      return;
+    }
   }
   QSaveFile file(path);
   if (!file.open(QIODevice::WriteOnly) || file.write(html.toUtf8()) < 0 || !file.commit()) {
@@ -9110,8 +9149,8 @@ void MainWindow::postCamOperations(int setup, const QList<int>& operations) { po
 
 void MainWindow::generateCamOperations(int setup, const QList<int>& operations) {
   // A lathe setup is generated whole.
-  const QJsonObject data = camPanelData();
-  const bool lathe = machineOf(data, str(setupOf(data, setup), "machine"))
+  const QJsonObject panelData = camPanelData();
+  const bool lathe = machineOf(panelData, str(setupOf(panelData, setup), "machine"))
                          .value(QStringLiteral("machine"))
                          .toObject()
                          .contains(QStringLiteral("lathe"));
@@ -9184,6 +9223,9 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
   // the message keeps the words, the view paints them while the pointer is
   // over it.
   QJsonArray failurePlaces;
+  // The same for the notes about a place (mitcad#6644: where a predrilled
+  // tool goes straight down, what is left for a smaller tool).
+  QJsonArray notePlaces;
   QString firstFinding;
   bool firstFindingAlone = false;
   // A setup with a failed operation whose checks ran on the operations
@@ -9210,10 +9252,21 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
           usedLegacyBottom = usedLegacyBottom || str(op, "bottom_source") == QStringLiteral("legacy_stock_bottom");
         }
         // What the operation left unused (an entry position by an open
-        // outline, LK5a), in words.
-        for (const QJsonValue& note : op.value(QStringLiteral("notes")).toArray()) {
-          qInfo().noquote() << QStringLiteral("CAM note %1: %2").arg(str(op, "name"), note.toString());
-          bottomDetails << QStringLiteral("%1: %2").arg(str(op, "name"), modelMessage(note.toString()));
+        // outline, LK5a), in words; the coordinates of a note about a
+        // place in the log only.
+        for (const QJsonValue& told : op.value(QStringLiteral("notes")).toArray()) {
+          const QString note = told.toString();
+          qInfo().noquote() << QStringLiteral("CAM note %1: %2").arg(str(op, "name"), agentText(note));
+          const QString shown =
+              QStringLiteral("%1: %2").arg(str(op, "name"), cam::camMessage(userText(note), lengthUnit()));
+          const QJsonArray places = userPlaces(note);
+          for (const QJsonValue& place : places) {
+            notePlaces.append(place);
+          }
+          // Two places with the same words are said once, both painted.
+          if (places.isEmpty() || !bottomDetails.contains(shown)) {
+            bottomDetails << shown;
+          }
         }
         parts << QStringLiteral("%1 up_to_date, %2 moves, %3 mm, %4 min")
                      .arg(str(op, "name"))
@@ -9221,11 +9274,13 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
                      .arg(cam::shortNumber(op.value(QStringLiteral("cut_length")).toDouble()),
                           cam::shortNumber(op.value(QStringLiteral("duration")).toDouble()));
       } else if (state == QStringLiteral("failed")) {
-        parts << QStringLiteral("%1 failed: %2").arg(str(op, "name"), str(op, "error"));
+        // (The log has a refusal as agents read it: in mm, with its place.)
+        parts << QStringLiteral("%1 failed: %2").arg(str(op, "name"), agentText(str(op, "error")));
         if (!setupFailed) {
           ++failedOperations;
           if (firstFailure.isEmpty()) {
-            firstFailure = QStringLiteral("%1: %2").arg(str(op, "name"), modelMessage(userText(str(op, "error"))));
+            firstFailure = QStringLiteral("%1: %2").arg(str(op, "name"),
+                                                        cam::camMessage(userText(str(op, "error")), lengthUnit()));
             failurePlaces = userPlaces(str(op, "error"));
           }
         }
@@ -9242,9 +9297,11 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
     }
     if (setupFailed) {
       ++failedSetups;
-      qInfo().noquote() << QStringLiteral("CAM generate %1 failed: %2").arg(setupName, str(generated, "error"));
+      qInfo().noquote() << QStringLiteral("CAM generate %1 failed: %2")
+                               .arg(setupName, agentText(str(generated, "error")));
       if (firstSetupFailure.isEmpty()) {
-        firstSetupFailure = QStringLiteral("%1: %2").arg(setupName, modelMessage(userText(str(generated, "error"))));
+        firstSetupFailure =
+            QStringLiteral("%1: %2").arg(setupName, cam::camMessage(userText(str(generated, "error")), lengthUnit()));
         if (failurePlaces.isEmpty()) {
           failurePlaces = userPlaces(str(generated, "error"));
         }
@@ -9254,9 +9311,9 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
     // (their places go to the log only).
     for (const QJsonValue& finding : generated.value(QStringLiteral("findings")).toArray()) {
       const QString message = str(finding.toObject(), "message");
-      qInfo().noquote() << QStringLiteral("CAM finding %1: %2").arg(setupName, message);
+      qInfo().noquote() << QStringLiteral("CAM finding %1: %2").arg(setupName, agentText(message));
       if (firstFinding.isEmpty()) {
-        firstFinding = modelMessage(message);
+        firstFinding = cam::camMessage(userText(message), lengthUnit());
         // The run-alone check (LK0), the fixtures' (FX2) and a tapping
         // without its hole are not the machine's.
         const QString kind = str(finding.toObject(), "kind");
@@ -9311,10 +9368,17 @@ void MainWindow::generateCam(int setup, const QList<int>& operations) {
   if (!failurePlaces.isEmpty()) {
     qInfo().noquote() << QStringLiteral("CAM generate failure places: %1").arg(placesText(failurePlaces));
   }
+  if (!notePlaces.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("CAM generate note places: %1").arg(placesText(notePlaces));
+  }
+  QJsonArray places = failed ? failurePlaces : QJsonArray();
+  for (const QJsonValue& place : std::as_const(notePlaces)) {
+    places.append(place);
+  }
   showPlacedStatus(message,
                    failed || !firstFinding.isEmpty() || usedLegacyBottom ? NoticeLevel::Warning
                                                                          : NoticeLevel::Information,
-                   failed ? failurePlaces : QJsonArray());
+                   places);
 }
 
 // ---------------------------------------------------------------------------
@@ -9421,6 +9485,7 @@ void MainWindow::followCam() {
     m_camDrawnKey = key;
     updateCamToolpaths();
   }
+  followCamPlayerUnit();
 }
 
 void MainWindow::updateCamToolpaths() {
@@ -9443,48 +9508,36 @@ void MainWindow::updateCamToolpaths() {
     const QJsonArray setupOperations = setup.value(QStringLiteral("operations")).toArray();
     if (computing) {
       // Generate asks (a hidden setup too, drawn once shown): its
-      // up-to-date operations' lines, all of the setup (in order, so the
-      // rapids between them are as drawn before), kept by the fingerprint
-      // just recorded.
-      QJsonArray ids;
-      QHash<int, QString> recorded;
+      // up-to-date operations' lines, kept by the fingerprint just
+      // recorded. Only the moves of those not kept are read, and of those
+      // the tool now comes to from elsewhere (mitcad#6622).
+      QList<cam::GeneratedOperation> upToDate;
+      QHash<int, QString> names;
       for (const QJsonValue& entry : setupOperations) {
         const QJsonObject op = entry.toObject();
         if (str(op, "state") == QStringLiteral("up_to_date")) {
-          ids.append(idOf(op));
-          recorded.insert(idOf(op), str(op, "generated"));
+          upToDate.append(cam::GeneratedOperation{idOf(op), str(op, "generated")});
+          names.insert(idOf(op), str(op, "name"));
         }
       }
-      if (!ids.isEmpty()) {
+      if (!upToDate.isEmpty()) {
         try {
-          const QJsonObject answer = query({{QStringLiteral("query"), QStringLiteral("cam_toolpaths")},
-                                            {QStringLiteral("setup"), id},
-                                            {QStringLiteral("operations"), ids}})
-                                         .toObject();
-          const cam::WorkFrame frame = cam::WorkFrame::of(answer.value(QStringLiteral("work")).toObject());
-          // A milling setup's ramps apart from its plunges (mitcad#3017); a
-          // lathe's toolpaths keep their look (going down there is along
-          // the axis).
-          const bool turning = answer.value(QStringLiteral("turning")).toBool() ||
-                               answer.value(QStringLiteral("work")).toObject().contains(QStringLiteral("turning"));
-          std::optional<cam::Point3> at;
-          for (const QJsonValue& entry : answer.value(QStringLiteral("operations")).toArray()) {
-            const QJsonObject op = entry.toObject();
-            const QJsonArray path =
-                op.value(QStringLiteral("toolpath")).toObject().value(QStringLiteral("moves")).toArray();
-            const QString generated = recorded.value(idOf(op));
-            if (path.isEmpty() || !frame.valid || generated.isEmpty()) {
-              continue;
-            }
-            QList<CamKeptLines>& kept = m_camKeptLines[idOf(op)];
-            kept.erase(std::remove_if(kept.begin(), kept.end(),
-                                      [&generated](const CamKeptLines& k) { return k.generated == generated; }),
-                       kept.end());
-            kept.prepend({generated, cam::pathLines(path, frame, at, !turning)});
-            while (kept.size() > 3) {
-              kept.removeLast();
-            }
+          const QList<int> read = cam::keepToolpaths(
+              upToDate, cam::WorkFrame::of(setup.value(QStringLiteral("work")).toObject()),
+              [this, id](const QJsonArray& ids) {
+                return query({{QStringLiteral("query"), QStringLiteral("cam_toolpaths")},
+                              {QStringLiteral("setup"), id},
+                              {QStringLiteral("operations"), ids}})
+                    .toObject();
+              },
+              m_camKeptLines);
+          QStringList readNames;
+          for (const int operation : read) {
+            readNames << names.value(operation);
           }
+          qInfo().noquote() << QStringLiteral("CAM moves read of %1: %2")
+                                   .arg(str(setup, "name"), readNames.isEmpty() ? QStringLiteral("none")
+                                                                                : readNames.join(QStringLiteral(", ")));
         } catch (const std::exception& e) {
           qWarning().noquote() << QStringLiteral("CAM toolpaths of %1 not read: %2")
                                       .arg(str(setup, "name"), QString::fromUtf8(e.what()));
@@ -9563,12 +9616,13 @@ void MainWindow::updateCamToolpaths() {
         ++copiesDrawn;
       }
     };
-    // Its operations' toolpaths as the last Generate made them (S4b, user
-    // 2026-12-08: toolpaths come only from Generate, not from OK or opening
+    // Its operations' toolpaths as the last Generate made them (S4b:
+    // toolpaths come only from Generate, not from OK or opening
     // a file): the lines kept by the fingerprint Generate recorded. Up to
     // date drawn as it is, out of date (or failed since) muted: its old
     // toolpath, not the one its inputs would make now. None kept (a file
     // just opened): not drawn until Generate.
+    QStringList links;
     for (const QJsonValue& entry : setupOperations) {
       const QJsonObject op = entry.toObject();
       const QString state = str(op, "state");
@@ -9578,34 +9632,31 @@ void MainWindow::updateCamToolpaths() {
           !op.value(QStringLiteral("visible")).toBool(true)) {
         continue;
       }
-      const auto found = m_camKeptLines.constFind(idOf(op));
-      const bool keptOne = found != m_camKeptLines.constEnd() &&
-                           std::any_of(found->cbegin(), found->cend(),
-                                       [&generated](const CamKeptLines& k) { return k.generated == generated; });
-      if (!keptOne) {
+      const cam::KeptToolpath* const kept = cam::keptToolpath(m_camKeptLines, idOf(op), generated);
+      if (kept == nullptr) {
         // Generated before (an opened file, an undo past what is kept):
         // drawn once Generate runs.
         undrawn << str(op, "name");
         continue;
       }
-      for (const CamKeptLines& kept : *found) {
-        if (kept.generated != generated) {
-          continue;
-        }
-        CamLines lines;
-        lines.setup = id;
-        lines.operation = idOf(op);
-        lines.stale = state != QStringLiteral("up_to_date");
-        lines.lines = kept.lines;
-        ++operations;
-        moves += lines.lines.moves;
-        qDebug().noquote() << QStringLiteral("CAM toolpath %1%2")
-                                  .arg(cam::pathLinesLog(str(op, "name"), lines.lines),
-                                       lines.stale ? QStringLiteral(" (out of date: as last generated)") : QString());
-        addCopies(lines.lines, copyShifts.value(idOf(op)));
-        m_camLines.push_back(std::move(lines));
-        break;
-      }
+      CamLines lines;
+      lines.setup = id;
+      lines.operation = idOf(op);
+      lines.stale = state != QStringLiteral("up_to_date");
+      lines.lines = kept->lines;
+      ++operations;
+      moves += lines.lines.moves;
+      qDebug().noquote() << QStringLiteral("CAM toolpath %1%2")
+                                .arg(cam::pathLinesLog(str(op, "name"), lines.lines),
+                                     lines.stale ? QStringLiteral(" (out of date: as last generated)") : QString());
+      links << cam::toolpathLinkLog(str(op, "name"), *kept);
+      addCopies(lines.lines, copyShifts.value(idOf(op)));
+      m_camLines.push_back(std::move(lines));
+    }
+    // Where each toolpath drawn starts and ends: the rapids between them.
+    if (!links.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("CAM toolpath links of %1: %2")
+                                .arg(str(setup, "name"), links.join(QStringLiteral("; ")));
     }
   }
   qInfo().noquote() << QStringLiteral("CAM toolpaths drawn: %1 operation(s), %2 moves").arg(operations).arg(moves);
@@ -9781,11 +9832,19 @@ void MainWindow::simulateCam(int setup, const QList<int>& operations, bool raw) 
   }
   // As the setup is after a Generate the question may have run.
   const QJsonObject json = m_snapshot.camSetup(id);
+  // What the setup's toolpaths are, without their moves: the player takes
+  // those from the timeline, in its job (mitcad#6622). Simulate's window
+  // draws a mill-turn setup's own.
+  QJsonObject asked{{QStringLiteral("query"), QStringLiteral("cam_toolpaths")}, {QStringLiteral("setup"), id}};
+  if (!cam::playsMillTurn(json)) {
+    asked.insert(QStringLiteral("moves"), false);
+  }
   QJsonObject answer;
   try {
-    answer = query({{QStringLiteral("query"), QStringLiteral("cam_toolpaths")}, {QStringLiteral("setup"), id}}).toObject();
+    answer = query(asked).toObject();
   } catch (const std::exception& e) {
-    showWarning(tr("Could not simulate %1: %2").arg(str(json, "name"), modelMessage(userText(QString::fromUtf8(e.what())))));
+    showWarning(tr("Could not simulate %1: %2")
+                    .arg(str(json, "name"), cam::camMessage(userText(QString::fromUtf8(e.what())), lengthUnit())));
     return;
   }
   const cam::WorkFrame frame = cam::WorkFrame::of(answer.value(QStringLiteral("work")).toObject());
@@ -9797,6 +9856,17 @@ void MainWindow::simulateCam(int setup, const QList<int>& operations, bool raw) 
   for (const QJsonValue& value : answer.value(QStringLiteral("operations")).toArray()) {
     const QJsonObject op = value.toObject();
     millTurn = millTurn || op.contains(QStringLiteral("live")) || op.value(QStringLiteral("sub_spindle")).toBool();
+  }
+  QStringList readHere;
+  for (const QJsonValue& value : answer.value(QStringLiteral("operations")).toArray()) {
+    const QJsonObject op = value.toObject();
+    if (op.value(QStringLiteral("toolpath")).toObject().value(QStringLiteral("moves")).isArray()) {
+      readHere << str(op, "name");
+    }
+  }
+  if (!readHere.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("CAM moves read of %1 for Simulate: %2, in the window's thread")
+                             .arg(str(json, "name"), readHere.join(QStringLiteral(", ")));
   }
   if (!millTurn) {
     playCam(id, json, answer, frame, operations, raw);
@@ -9819,7 +9889,7 @@ void MainWindow::simulateCam(int setup, const QList<int>& operations, bool raw) 
     const QJsonObject op = entry.toObject();
     const QString error = str(op, "error");
     if (!error.isEmpty() && firstFailure.isEmpty()) {
-      firstFailure = QStringLiteral("%1: %2").arg(str(op, "name"), modelMessage(userText(error)));
+      firstFailure = QStringLiteral("%1: %2").arg(str(op, "name"), cam::camMessage(userText(error), lengthUnit()));
       failurePlaces = userPlaces(error);
     }
     const QJsonArray moves = op.value(QStringLiteral("toolpath")).toObject().value(QStringLiteral("moves")).toArray();
@@ -9868,6 +9938,7 @@ void MainWindow::simulateCam(int setup, const QList<int>& operations, bool raw) 
   }
   if (m_camSimulate == nullptr) {
     m_camSimulate = new CamSimulateDialog(this);
+    markDesignWindow(m_camSimulate, QStringLiteral("cam simulate"));
     connect(m_camSimulate.data(), &CamSimulateDialog::positionChanged, this, [this](int index) { camSimulateAt(index); });
     connect(m_camSimulate.data(), &CamSimulateDialog::graphicsChanged, this, [this] { applyCamSimulateGraphics(); });
     connect(m_camSimulate.data(), &QDialog::finished, this, [this] {
@@ -10099,7 +10170,7 @@ void MainWindow::postProcessCam(int setup, const QList<int>& operations) {
   units->addItem(tr("Millimeters"), QStringLiteral("millimetres"));
   units->addItem(tr("Inches"), QStringLiteral("inches"));
   form->addRow(tr("Units"), units);
-  // Some copies of the setup's patterns (idea B3, 2026-12-13): cut one part
+  // Some copies of the setup's patterns (idea B3): cut one part
   // again after a broken tool; shown when the setup has a pattern.
   auto* copies = new QLineEdit;
   copies->setObjectName(QStringLiteral("camPostCopies"));
@@ -10274,9 +10345,10 @@ void MainWindow::postProcessCam(int setup, const QList<int>& operations) {
       return false;
     } catch (const std::exception& e) {
       const QString error = QString::fromUtf8(e.what());
-      qInfo().noquote() << QStringLiteral("CAM post refused: %1").arg(error);
+      qInfo().noquote() << QStringLiteral("CAM post refused: %1").arg(agentText(error));
       sheetWarning(this, tr("Post Process"),
-                   tr("Could not write the program of %1:\n%2").arg(setupName, modelMessage(userText(error))));
+                   tr("Could not write the program of %1:\n%2")
+                       .arg(setupName, cam::camMessage(userText(error), lengthUnit())));
       return false;
     }
     return true;
@@ -10287,7 +10359,7 @@ void MainWindow::postProcessCam(int setup, const QList<int>& operations) {
   // Problems Simulate finds hold the program (H8): shown, or written only
   // when the user says so twice.
   if (posted.value(QStringLiteral("blocked")).toBool()) {
-    switch (askHeldProgram(this, setupName, posted)) {
+    switch (askHeldProgram(this, setupName, posted, lengthUnit())) {
     case HeldProgram::Cancel:
       showStatus(tr("Did not write the program of %1.").arg(setupName), NoticeLevel::Information);
       return;
@@ -10383,14 +10455,18 @@ void MainWindow::postProcessCam(int setup, const QList<int>& operations) {
     }
   } sheetSaid{this, &sheetProblem};
   if (sheetToo) {
-    const QFileInfo program(path);
-    const QString sheetPath = program.dir().filePath(program.completeBaseName() + tr(" - setup sheet") +
-                                                     QStringLiteral(".html"));
+    const QFileInfo programFile(path);
+    const QString sheetPath = programFile.dir().filePath(programFile.completeBaseName() + tr(" - setup sheet") +
+                                                         QStringLiteral(".html"));
     QString why;
     QString noPictures;
-    const QString html = camSheetHtml(0, id, nullptr, why, noPictures);
+    const bool replace = mayReplaceSheet(this, sheetPath);
+    const QString html = replace ? camSheetHtml(0, id, nullptr, why, noPictures) : QString();
     QSaveFile sheetFile(sheetPath);
-    if (html.isEmpty()) {
+    if (!replace) {
+      sheetProblem = tr("Wrote the program. The setup sheet %1 is the earlier one.")
+                         .arg(QFileInfo(sheetPath).fileName());
+    } else if (html.isEmpty()) {
       sheetProblem = tr("Wrote the program, but no setup sheet: %1").arg(why);
     } else if (!sheetFile.open(QIODevice::WriteOnly) || sheetFile.write(html.toUtf8()) < 0 || !sheetFile.commit()) {
       sheetProblem = tr("Wrote the program, but could not write the setup sheet %1: %2")
@@ -10405,55 +10481,67 @@ void MainWindow::postProcessCam(int setup, const QList<int>& operations) {
       qWarning().noquote() << QStringLiteral("CAM setup sheet with the post: %1").arg(sheetProblem);
     }
   }
+  // A rack changer's moves that were not checked (mitcad#6620) are said
+  // whatever else the status tells of the program.
+  const QString unchecked = uncheckedToolChanges(posted);
+  if (!unchecked.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("CAM post tool changes not checked:%1").arg(unchecked);
+  }
+  const auto said = [this, &unchecked](const QString& message, NoticeLevel level) {
+    showStatus(message + unchecked, unchecked.isEmpty() ? level : NoticeLevel::Warning);
+  };
   // Manual G-code in it (mitcad#2506): the status says it was not checked.
   const int manual = static_cast<int>(posted.value(QStringLiteral("manual")).toArray().size());
   // Written anyway (H8): with how many problems, a warning.
   const int failed = static_cast<int>(posted.value(QStringLiteral("checks")).toArray().size());
   // Warnings that never hold the program (HR1: a drill larger than its
   // holes, not accepted): written, then said.
+  // Shown in the design's length unit (mitcad#6478); the log has them in mm.
   QStringList warned;
+  QStringList logged;
   for (const QJsonValue& w : posted.value(QStringLiteral("warnings")).toArray()) {
-    warned << modelMessage(userText(w.toString()));
+    warned << cam::camMessage(userText(w.toString()), lengthUnit());
+    logged << modelMessage(agentText(w.toString()));
   }
   if (!warned.isEmpty() && failed == 0) {
-    qInfo().noquote() << QStringLiteral("CAM post warnings: %1").arg(warned.join(QStringLiteral(" | ")));
-    showStatus(tr("Wrote the program of %1 to %2. Check: %3")
-                   .arg(setupName, QDir::toNativeSeparators(path), warned.join(QLatin1Char(' '))),
-               NoticeLevel::Warning);
+    qInfo().noquote() << QStringLiteral("CAM post warnings: %1").arg(logged.join(QStringLiteral(" | ")));
+    said(tr("Wrote the program of %1 to %2. Check: %3")
+             .arg(setupName, QDir::toNativeSeparators(path), warned.join(QLatin1Char(' '))),
+         NoticeLevel::Warning);
     return;
   }
   if (failed > 0) {
     qInfo().noquote() << QStringLiteral("CAM post written anyway: %1 problem(s) listed at its start").arg(failed);
-    showStatus(tr("Wrote the program of %1 to %2 with %n problem(s) listed at its start. Check each in Simulate "
-                  "before it runs.",
-                  nullptr, failed)
-                   .arg(setupName, QDir::toNativeSeparators(path)),
-               NoticeLevel::Warning);
+    said(tr("Wrote the program of %1 to %2 with %n problem(s) listed at its start. Check each in Simulate "
+            "before it runs.",
+            nullptr, failed)
+             .arg(setupName, QDir::toNativeSeparators(path)),
+         NoticeLevel::Warning);
     return;
   }
   if (manual > 0) {
     qInfo().noquote() << QStringLiteral("CAM post: %1 manual G-code block(s), not simulated or read back").arg(manual);
-    showStatus(tr("Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.")
-                   .arg(setupName, QDir::toNativeSeparators(path)),
-               NoticeLevel::Information);
+    said(tr("Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.")
+             .arg(setupName, QDir::toNativeSeparators(path)),
+         NoticeLevel::Information);
     return;
   }
   // Told apart from a post that writes differently: the toolpaths or the
   // posting choices changed since the program last posted.
   if (compared == QStringLiteral("toolpaths_changed")) {
-    showStatus(tr("Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.")
-                   .arg(setupName, QDir::toNativeSeparators(path)),
-               NoticeLevel::Information);
+    said(tr("Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.")
+             .arg(setupName, QDir::toNativeSeparators(path)),
+         NoticeLevel::Information);
     return;
   }
   if (compared == QStringLiteral("choices_changed")) {
-    showStatus(tr("Wrote the program of %1 to %2. Its controller, units or post settings changed since it was "
-                  "last posted.")
-                   .arg(setupName, QDir::toNativeSeparators(path)),
-               NoticeLevel::Information);
+    said(tr("Wrote the program of %1 to %2. Its controller, units or post settings changed since it was "
+            "last posted.")
+             .arg(setupName, QDir::toNativeSeparators(path)),
+         NoticeLevel::Information);
     return;
   }
-  showStatus(tr("Wrote the program of %1 to %2.").arg(setupName, QDir::toNativeSeparators(path)), NoticeLevel::Information);
+  said(tr("Wrote the program of %1 to %2.").arg(setupName, QDir::toNativeSeparators(path)), NoticeLevel::Information);
 }
 
 // ---------------------------------------------------------------------------
@@ -10464,7 +10552,8 @@ void MainWindow::openCamMachines() {
   host.query = [this](const QJsonObject& asked) { return query(asked); };
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.lastError = [this] { return m_lastError; };
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
+  host.lengthUnit = lengthUnit();
   host.projectFolder = projectFolder();
   CamMachinesDialog dialog(std::move(host), this);
   qInfo().noquote() << QStringLiteral("CAM machines dialog opened");
@@ -10479,7 +10568,8 @@ void MainWindow::openCamMachines() {
 
 void MainWindow::openCamMachineLibrary() {
   CamMachinesDialog::Host host;
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
+  host.lengthUnit = lengthUnit();
   host.projectFolder = projectFolder();
   host.library = QStringLiteral("user");
   // The open design's model where it can change; else (the empty Untitled
@@ -10494,6 +10584,9 @@ void MainWindow::openCamMachineLibrary() {
   } else {
     libraries = std::make_shared<LibraryItemsHost>();
     libraries->setProjectFolder(host.projectFolder);
+    // A bare number typed there is in the unit the window shows (mitcad#6456).
+    libraries->runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_units")},
+                                           {QStringLiteral("length"), host.lengthUnit}});
     host.query = [libraries](const QJsonObject& asked) { return libraries->model().query(asked); };
     host.run = [libraries](const QJsonObject& command, QJsonObject* result) {
       return libraries->runModelCommand(command, result);
@@ -10524,7 +10617,7 @@ QString MainWindow::pickCamLibraryMachine() {
   host.query = [this](const QJsonObject& asked) { return query(asked); };
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.lastError = [this] { return m_lastError; };
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
   host.projectFolder = projectFolder();
   const QJsonArray machines = camPanelData().value(QStringLiteral("machines")).toArray();
   return campick::machineFromLibrary(this, host, machines);
@@ -10539,7 +10632,7 @@ int MainWindow::pickCamLibraryTool(const QString& machine, const QString& type, 
   host.query = [this](const QJsonObject& asked) { return query(asked); };
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.lastError = [this] { return m_lastError; };
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
   host.projectFolder = projectFolder();
   QJsonObject entry;
   try {
@@ -10569,11 +10662,12 @@ void MainWindow::editCamDesignMachine(const QString& machine) {
     return;
   }
   CamMachinesDialog::Host host;
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
   host.projectFolder = projectFolder();
   host.query = [this](const QJsonObject& asked) { return query(asked); };
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.lastError = [this] { return m_lastError; };
+  host.lengthUnit = lengthUnit();
   host.library = QString(); // This design
   CamLibrariesDialog dialog(std::move(host), CamLibrariesDialog::Tab::Machines, this);
   if (!machine.isEmpty() && dialog.designMachines() != nullptr) {
@@ -10592,11 +10686,12 @@ void MainWindow::openCamFixtureLibrary(int setup) {
     return;
   }
   CamMachinesDialog::Host host;
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
   host.projectFolder = projectFolder();
   host.query = [this](const QJsonObject& asked) { return query(asked); };
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.lastError = [this] { return m_lastError; };
+  host.lengthUnit = lengthUnit();
   CamLibrariesDialog dialog(std::move(host), CamLibrariesDialog::Tab::Fixtures, this);
   dialog.setFixtureSetup(setup);
   prepareModal(&dialog);
@@ -10607,7 +10702,8 @@ void MainWindow::openCamFixtureLibrary(int setup) {
 
 void MainWindow::openCamToolLibrary(const QString& machine, bool update) {
   CamMachinesDialog::Host host;
-  host.lengthText = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
+  host.lengthText = [this](double millimetres) { return lengthToRead(millimetres, lengthUnit()); };
+  host.lengthUnit = lengthUnit();
   host.projectFolder = projectFolder();
   // As Machine Library…: the open design's model where it can change, else
   // one of the window's own holding no design (no This Design then).
@@ -10619,6 +10715,9 @@ void MainWindow::openCamToolLibrary(const QString& machine, bool update) {
   } else {
     libraries = std::make_shared<LibraryItemsHost>();
     libraries->setProjectFolder(host.projectFolder);
+    // A bare number typed there is in the unit the window shows (mitcad#6456).
+    libraries->runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_units")},
+                                           {QStringLiteral("length"), host.lengthUnit}});
     host.query = [libraries](const QJsonObject& asked) { return libraries->model().query(asked); };
     host.run = [libraries](const QJsonObject& command, QJsonObject* result) {
       return libraries->runModelCommand(command, result);
@@ -10643,73 +10742,18 @@ void MainWindow::openCamToolLibrary(const QString& machine, bool update) {
   }
 }
 
-// Copy and Paste of CAM operations (idea C2) between open designs (user
-// 2026-12-14): what was copied, kept for every window of the application.
+// Copy and Paste of CAM operations (idea C2) between open designs: what was
+// copied, kept for every window of the application.
 namespace {
 struct CamCopied {
   const void* design = nullptr; // the design they were copied in
   QList<int> ids;               // their ids there
-  QJsonArray operations;        // their saved fields
+  QJsonArray operations;        // each as the design has it
   QJsonArray tools;             // each one's tool (empty when not found)
   QJsonObject setup;            // a whole setup copied (C2b), else empty
   QJsonObject machine;          // its machine, for another design
+  QJsonArray biggerTools;       // each one's Bigger Tool (empty: none, or not found)
 };
-
-// The fields a setup and an operation are made from (the model's
-// CamSetupInput and CamOperationInput): a snapshot's setup and operation
-// carry their state, toolpath and more. A setup's patterns and manual code
-// name its operations' ids, and an operation's flipped outlines its picks:
-// they stay behind.
-const QStringList& setupInputFields() {
-  static const QStringList fields{
-      QStringLiteral("name"), QStringLiteral("bodies"), QStringLiteral("fixtures"), QStringLiteral("stock"),
-      QStringLiteral("wcs"), QStringLiteral("work_offset"), QStringLiteral("safe_height"),
-      QStringLiteral("clamp_height"), QStringLiteral("machine"), QStringLiteral("dialect"), QStringLiteral("post"),
-      QStringLiteral("probe_work_zero"), QStringLiteral("placement"), QStringLiteral("visible"),
-      QStringLiteral("lathe"), QStringLiteral("stock_material")};
-  return fields;
-}
-
-const QStringList& operationInputFields() {
-  static const QStringList fields{
-        QStringLiteral("name"), QStringLiteral("notes"), QStringLiteral("background"), QStringLiteral("kind"),
-        QStringLiteral("tool"), QStringLiteral("inputs"), QStringLiteral("depths"),
-        QStringLiteral("auto_bottom_from_selection"), QStringLiteral("heights"), QStringLiteral("cutting"),
-        QStringLiteral("stepover"), QStringLiteral("stock_to_leave"), QStringLiteral("axial_stock_to_leave"),
-        QStringLiteral("direction"), QStringLiteral("spindle"), QStringLiteral("coolant"), QStringLiteral("entry"),
-        QStringLiteral("tabs"), QStringLiteral("lead"), QStringLiteral("lead_out"),
-        QStringLiteral("entry_positions"), QStringLiteral("predrill_positions"),
-        QStringLiteral("tangential_extension"),
-        QStringLiteral("finishing_passes"), QStringLiteral("finish_feedrate"),
-        QStringLiteral("repeat_finishing_pass"), QStringLiteral("finishing_overlap"),
-        QStringLiteral("contour_ramp"), QStringLiteral("finishing_stepdowns"),
-        QStringLiteral("finish_only_at_final_depth"), QStringLiteral("order_by_depth"),
-        QStringLiteral("order_by_step"), QStringLiteral("stock_contours"), QStringLiteral("extension_method"),
-        QStringLiteral("stock_offset"), QStringLiteral("suppressed"), QStringLiteral("visible"),
-        QStringLiteral("turning"), QStringLiteral("live"), QStringLiteral("plane"), QStringLiteral("sub_spindle")};
-  return fields;
-}
-
-QJsonObject onlyFields(QJsonObject object, const QStringList& fields) {
-  for (const QString& key : object.keys()) {
-    if (!fields.contains(key)) {
-      object.remove(key);
-    }
-  }
-  return object;
-}
-
-// A copied operation without what it was picked on in its own design: its
-// inputs and a Round Finishing's center (mitcad#6017).
-QJsonObject withoutPicks(QJsonObject op) {
-  op.insert(QStringLiteral("inputs"), QJsonArray());
-  QJsonObject kind = op.value(QStringLiteral("kind")).toObject();
-  if (kind.contains(QStringLiteral("center"))) {
-    kind.remove(QStringLiteral("center"));
-    op.insert(QStringLiteral("kind"), kind);
-  }
-  return op;
-}
 
 CamCopied& camCopied() {
   static CamCopied copied;
@@ -10727,7 +10771,7 @@ bool sameCutter(const QJsonObject& a, const QJsonObject& b) {
 }
 } // namespace
 
-// New Operation on a setup's row (HR0, user 2026-12-14): the ribbon's
+// New Operation on a setup's row (HR0): the ribbon's
 // operations (MAKE_CNC's 2D and 3D Milling, or Turning), each with its own
 // name and icon.
 QVector<DocumentHost::CamCommandEntry> MainWindow::camNewOperationCommands(bool turning) const {
@@ -10779,8 +10823,13 @@ int toolIn(QJsonArray& list, const QJsonObject& tool, int number, QStringList& n
   if (tool.isEmpty()) {
     return number;
   }
-  // The same cutter in the same holder first (user 2026-12-14: "ideally
-  // same holder also"); the same cutter in another holder said so.
+  // Once for a tool that several of the operations name.
+  const auto say = [&notes](const QString& note) {
+    if (!notes.contains(note)) {
+      notes << note;
+    }
+  };
+  // The same cutter in the same holder first; the same cutter in another holder said so.
   int other = -1;
   for (const QJsonValue& t : list) {
     if (sameCutter(t.toObject(), tool)) {
@@ -10793,9 +10842,9 @@ int toolIn(QJsonArray& list, const QJsonObject& tool, int number, QStringList& n
     }
   }
   if (other >= 0) {
-    notes << QCoreApplication::translate("MainWindow", "%1 is T%2 here, in another holder: check its stick-out.")
-                 .arg(str(tool, "name"))
-                 .arg(other);
+    say(QCoreApplication::translate("MainWindow", "%1 is T%2 here, in another holder: check its stick-out.")
+            .arg(str(tool, "name"))
+            .arg(other));
     return other;
   }
   int free = tool.value(QStringLiteral("number")).toInt();
@@ -10807,13 +10856,13 @@ int toolIn(QJsonArray& list, const QJsonObject& tool, int number, QStringList& n
     taken = taken || n == free;
   }
   if (taken) {
-    notes << QCoreApplication::translate("MainWindow", "T%1 is taken in this design: %2 is T%3 here.")
-                 .arg(free)
-                 .arg(str(tool, "name"))
-                 .arg(highest + 1);
+    say(QCoreApplication::translate("MainWindow", "T%1 is taken in this design: %2 is T%3 here.")
+            .arg(free)
+            .arg(str(tool, "name"))
+            .arg(highest + 1));
     free = highest + 1;
   } else {
-    notes << QCoreApplication::translate("MainWindow", "%1 added as T%2.").arg(str(tool, "name")).arg(free);
+    say(QCoreApplication::translate("MainWindow", "%1 added as T%2.").arg(str(tool, "name")).arg(free));
   }
   QJsonObject added = tool;
   added.insert(QStringLiteral("number"), free);
@@ -10821,10 +10870,94 @@ int toolIn(QJsonArray& list, const QJsonObject& tool, int number, QStringList& n
   changed = true;
   return free;
 }
+
+// Gives an operation from another design its Bigger Tool here (a Rest
+// Machining's, mitcad#6637): `bigger`, that tool in its own design, found
+// or added in `list` as its own tool is (toolIn); without a `list` (its
+// machine comes along, or it has none) the number stays. A tool its own
+// design did not have is not named, as that number may be another cutter
+// here: the operation goes into `toChoose`.
+void bringBiggerTool(QJsonObject& op, const QJsonObject& bigger, QJsonArray* list, QStringList& notes, bool& changed,
+                     QStringList& toChoose) {
+  QJsonObject kind = op.value(QStringLiteral("kind")).toObject();
+  if (str(kind, "type") != QStringLiteral("rest")) {
+    return;
+  }
+  const QString source = str(kind.value(QStringLiteral("source")).toObject(), "kind");
+  const bool afterTool = source.isEmpty() || source == QStringLiteral("bigger_tool");
+  if (!afterTool || bigger.isEmpty()) {
+    kind.remove(QStringLiteral("from_tool"));
+    if (afterTool) {
+      toChoose << str(op, "name");
+    }
+  } else if (list != nullptr) {
+    const int number = kind.value(QStringLiteral("from_tool")).toInt();
+    kind.insert(QStringLiteral("from_tool"), toolIn(*list, bigger, number, notes, changed));
+  }
+  op.insert(QStringLiteral("kind"), kind);
+}
+
+QString chooseBiggerToolNote(const QStringList& operations) {
+  return QCoreApplication::translate("MainWindow", "Choose the Bigger Tool in: %1.")
+      .arg(operations.join(QStringLiteral(", ")));
+}
+
+// What a paste leaves to the user, from the model's answer
+// (`cam_operations_paste`, `cam_setup_paste`), by the copies' names.
+QStringList pasteNotes(const QJsonObject& result) {
+  const auto names = [&result](const char* key) {
+    QStringList out;
+    for (const QJsonValue& name : result.value(QLatin1String(key)).toArray()) {
+      out << name.toString();
+    }
+    return out.join(QStringLiteral(", "));
+  };
+  QStringList notes;
+  if (const QString left = names("left_out"); !left.isEmpty()) {
+    notes << QCoreApplication::translate("MainWindow", "Left out, as they cut a Router Edge of the other design: %1.")
+                 .arg(left);
+  }
+  if (const QString follow = names("follows_none"); !follow.isEmpty()) {
+    notes << QCoreApplication::translate("MainWindow", "Choose the operation to follow in: %1.").arg(follow);
+  }
+  if (const QString pick = names("needs_picks"); !pick.isEmpty()) {
+    notes << QCoreApplication::translate("MainWindow", "Pick the geometry of: %1.").arg(pick);
+  }
+  if (const QString tabs = names("needs_tabs"); !tabs.isEmpty()) {
+    notes << QCoreApplication::translate("MainWindow", "Place the holding tabs again in: %1.").arg(tabs);
+  }
+  return notes;
+}
+
+// Logs what each pasted rest machining after a chosen operation and each
+// V-Carve Clearance follows.
+void logFollowed(const DocumentSnapshot& snapshot, const QJsonObject& result) {
+  for (const QJsonValue& value : result.value(QStringLiteral("operations")).toArray()) {
+    const QJsonObject op = snapshot.camOperation(value.toInt());
+    const QJsonObject kind = op.value(QStringLiteral("kind")).toObject();
+    const QString type = str(kind, "type");
+    int followed = 0;
+    if (type == QStringLiteral("v_carve_clearance")) {
+      followed = kind.value(QStringLiteral("v_carve")).toInt();
+    } else {
+      const QJsonObject source =
+          kind.value(type == QStringLiteral("rest") ? QStringLiteral("source") : QStringLiteral("rest")).toObject();
+      if (str(source, "kind") != QStringLiteral("operation")) {
+        continue;
+      }
+      followed = source.value(QStringLiteral("operation")).toInt();
+    }
+    const QString name = str(snapshot.camOperation(followed), "name");
+    qInfo().noquote() << QStringLiteral("CAM pasted operation %1 follows %2")
+                             .arg(str(op, "name"), !name.isEmpty() ? name
+                                                   : followed == 0 ? QStringLiteral("none")
+                                                                   : QStringLiteral("a missing operation"));
+  }
+}
 } // namespace
 
 void MainWindow::copyCamOperations(const QList<int>& operations) {
-  CamCopied copied{m_documentSession, operations, {}, {}, {}, {}};
+  CamCopied copied{m_documentSession, operations, {}, {}, {}, {}, {}};
   QJsonArray machines;
   try {
     machines = query({{QStringLiteral("query"), QStringLiteral("cam_machines")}})
@@ -10839,20 +10972,16 @@ void MainWindow::copyCamOperations(const QList<int>& operations) {
     if (op.isEmpty()) {
       continue;
     }
-    QJsonObject tool;
+    QJsonArray tools;
     for (const QJsonValue& m : machines) {
-      if (str(m.toObject(), "id") != str(setup, "machine")) {
-        continue;
-      }
-      for (const QJsonValue& t :
-           m.toObject().value(QStringLiteral("tools")).toObject().value(QStringLiteral("tools")).toArray()) {
-        if (t.toObject().value(QStringLiteral("number")).toInt() == op.value(QStringLiteral("tool")).toInt()) {
-          tool = t.toObject();
-        }
+      if (str(m.toObject(), "id") == str(setup, "machine")) {
+        tools = m.toObject().value(QStringLiteral("tools")).toObject().value(QStringLiteral("tools")).toArray();
       }
     }
+    const QJsonValue bigger = op.value(QStringLiteral("kind")).toObject().value(QStringLiteral("from_tool"));
     copied.operations.append(op);
-    copied.tools.append(tool);
+    copied.tools.append(cam::toolOf(tools, op.value(QStringLiteral("tool")).toInt()));
+    copied.biggerTools.append(bigger.isDouble() ? cam::toolOf(tools, bigger.toInt()) : QJsonObject());
   }
   camCopied() = copied;
 }
@@ -10866,19 +10995,30 @@ void MainWindow::pasteCamOperations(int setup, int index) {
   if (copied.ids.isEmpty()) {
     return;
   }
-  const bool last = index == std::numeric_limits<int>::max();
-  QJsonArray commands;
+  // One command, so that copies pasted together follow each other.
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("cam_operations_paste")},
+                      {QStringLiteral("setup"), setup}};
+  if (index != std::numeric_limits<int>::max()) {
+    command.insert(QStringLiteral("index"), index);
+  }
+  QJsonObject result;
   // In the design they came from: copies at their place, picks and all.
   if (copied.design == m_documentSession) {
-    int at = index;
+    QJsonArray ids;
     for (const int operation : copied.ids) {
-      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_operation_duplicate")},
-                                  {QStringLiteral("operation"), operation},
-                                  {QStringLiteral("setup"), setup},
-                                  {QStringLiteral("index"), last ? 1000000 : at++}});
+      ids.append(operation);
     }
-    if (runModelCommands(commands, tr("Paste CAM Operations"))) {
-      qInfo().noquote() << QStringLiteral("CAM operations pasted: %1 into setup %2").arg(commands.size()).arg(setup);
+    command.insert(QStringLiteral("operations"), ids);
+    if (runModelCommand(command, &result)) {
+      const QStringList notes = pasteNotes(result);
+      qInfo().noquote() << QStringLiteral("CAM operations pasted: %1 into setup %2; %3")
+                               .arg(result.value(QStringLiteral("operations")).toArray().size())
+                               .arg(setup)
+                               .arg(notes.join(QLatin1Char(' ')));
+      logFollowed(m_snapshot, result);
+      if (!notes.isEmpty()) {
+        showStatus(notes.join(QLatin1Char(' ')), NoticeLevel::Warning);
+      }
     }
     return;
   }
@@ -10912,43 +11052,39 @@ void MainWindow::pasteCamOperations(int setup, int index) {
   QJsonArray list = tools.value(QStringLiteral("tools")).toArray();
   bool toolsChanged = false;
   QStringList notes;
-  QJsonArray adds;
-  int at = index;
+  QStringList toChoose; // operations whose Bigger Tool did not come along
+  QJsonArray operations;
   for (int k = 0; k < copied.operations.size(); ++k) {
     QJsonObject op = copied.operations.at(k).toObject();
-    const QJsonObject tool = copied.tools.at(k).toObject();
-    const int number = toolIn(list, tool, op.value(QStringLiteral("tool")).toInt(), notes, toolsChanged);
-    op = withoutPicks(onlyFields(op, operationInputFields()));
-    op.insert(QStringLiteral("tool"), number);
-    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("cam_operation_add")},
-                        {QStringLiteral("setup"), setup},
-                        {QStringLiteral("operation"), op}};
-    if (!last) {
-      command.insert(QStringLiteral("index"), at++);
-    }
-    adds.append(command);
+    op.insert(QStringLiteral("tool"), toolIn(list, copied.tools.at(k).toObject(), op.value(QStringLiteral("tool")).toInt(),
+                                             notes, toolsChanged));
+    bringBiggerTool(op, copied.biggerTools.at(k).toObject(), &list, notes, toolsChanged, toChoose);
+    operations.append(op);
   }
+  command.insert(QStringLiteral("copied"), operations);
   if (toolsChanged) {
     tools.insert(QStringLiteral("tools"), list);
     machine.insert(QStringLiteral("tools"), tools);
-    commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_machine_put")},
-                                {QStringLiteral("machine"), machine}});
+    machine.remove(QStringLiteral("used_by"));
+    command.insert(QStringLiteral("machine"), machine);
   }
-  for (const QJsonValue& add : adds) {
-    commands.append(add);
+  if (!toChoose.isEmpty()) {
+    notes << chooseBiggerToolNote(toChoose);
   }
-  if (runModelCommands(commands, tr("Paste CAM Operations"))) {
-    notes << tr("Pick the geometry of the pasted operations.");
-    showStatus(tr("Pasted %n operation(s) from another design. ", nullptr, int(adds.size())) + notes.join(QLatin1Char(' ')),
-               toolsChanged ? NoticeLevel::Warning : NoticeLevel::Information);
+  if (runModelCommand(command, &result)) {
+    notes << pasteNotes(result);
+    const int count = static_cast<int>(result.value(QStringLiteral("operations")).toArray().size());
+    showStatus(tr("Pasted %n operation(s) from another design. ", nullptr, count) + notes.join(QLatin1Char(' ')),
+               notes.isEmpty() ? NoticeLevel::Success : NoticeLevel::Warning);
     qInfo().noquote() << QStringLiteral("CAM operations pasted from another design: %1 into setup %2; %3")
-                             .arg(adds.size())
+                             .arg(count)
                              .arg(setup)
                              .arg(notes.join(QLatin1Char(' ')));
+    logFollowed(m_snapshot, result);
   }
 }
 
-// Copy and Paste of a whole setup (C2b, user 2026-12-14).
+// Copy and Paste of a whole setup (C2b).
 void MainWindow::copyCamSetup(int setup) {
   const QJsonObject json = m_snapshot.camSetup(setup);
   if (json.isEmpty()) {
@@ -10999,22 +11135,14 @@ void MainWindow::pasteCamSetup() {
   for (int n = 1; names.contains(name); ++n) {
     name = n == 1 ? tr("%1 (copy)").arg(base) : tr("%1 (copy %2)").arg(base).arg(n);
   }
-  QJsonObject fields = onlyFields(copied.setup, setupInputFields());
-  fields.insert(QStringLiteral("name"), name);
   QStringList notes;
-  if (!copied.setup.value(QStringLiteral("patterns")).toArray().isEmpty() ||
-      !copied.setup.value(QStringLiteral("manual_code")).toArray().isEmpty()) {
-    notes << tr("Its patterns and manual code are not copied.");
-  }
-  QJsonArray commands;
-  bool toolsChanged = false;
-  QJsonObject machine;
-  QJsonArray list;
-  if (!here) {
-    // The bodies, fixtures and work zero picked are the other part's.
-    for (const char* key : {"bodies", "fixtures", "wcs", "placement"}) {
-      fields.remove(QLatin1String(key));
-    }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("cam_setup_paste")}, {QStringLiteral("name"), name}};
+  if (here) {
+    command.insert(QStringLiteral("setup"), idOf(copied.setup));
+  } else {
+    // The model leaves behind what is the other part's: the bodies,
+    // fixtures, work zero and picks.
+    QJsonObject machine;
     const QString machineId = str(copied.setup, "machine");
     if (!machineId.isEmpty()) {
       try {
@@ -11029,72 +11157,61 @@ void MainWindow::pasteCamSetup() {
         }
       } catch (const std::exception&) {
       }
-      if (machine.isEmpty() && !copied.machine.isEmpty()) {
-        // This design has no such machine: it comes with its tools.
-        commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_machine_put")},
-                                    {QStringLiteral("machine"), copied.machine}});
-        notes << tr("Machine %1 added with its tools.").arg(machineId);
-      } else {
-        list = machine.value(QStringLiteral("tools")).toObject().value(QStringLiteral("tools")).toArray();
-      }
     }
-  }
-  commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_setup_add")},
-                              {QStringLiteral("setup"), fields}});
-  QJsonArray adds;
-  for (int k = 0; k < copied.operations.size(); ++k) {
-    if (here) {
-      adds.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_operation_duplicate")},
-                              {QStringLiteral("operation"), copied.ids.value(k)},
-                              {QStringLiteral("setup"), name},
-                              {QStringLiteral("index"), 1000000}});
-      continue;
+    const bool known = !machine.isEmpty();
+    if (!known && !copied.machine.isEmpty()) {
+      // This design has no such machine: it comes with its tools.
+      command.insert(QStringLiteral("machine"), copied.machine);
+      notes << tr("Machine %1 added with its tools.").arg(machineId);
     }
-    QJsonObject op = copied.operations.at(k).toObject();
-    int number = op.value(QStringLiteral("tool")).toInt();
-    if (!machine.isEmpty()) {
-      number = toolIn(list, copied.tools.at(k).toObject(), number, notes, toolsChanged);
-    }
-    op = withoutPicks(onlyFields(op, operationInputFields()));
-    op.insert(QStringLiteral("tool"), number);
-    adds.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_operation_add")},
-                            {QStringLiteral("setup"), name},
-                            {QStringLiteral("operation"), op}});
-  }
-  if (toolsChanged) {
     QJsonObject tools = machine.value(QStringLiteral("tools")).toObject();
-    tools.insert(QStringLiteral("tools"), list);
-    machine.insert(QStringLiteral("tools"), tools);
-    commands.insert(0, QJsonObject{{QStringLiteral("cmd"), QStringLiteral("cam_machine_put")},
-                                   {QStringLiteral("machine"), machine}});
+    QJsonArray list = tools.value(QStringLiteral("tools")).toArray();
+    bool toolsChanged = false;
+    QStringList toChoose; // operations whose Bigger Tool did not come along
+    QJsonArray operations;
+    for (int k = 0; k < copied.operations.size(); ++k) {
+      QJsonObject op = copied.operations.at(k).toObject();
+      if (known) {
+        op.insert(QStringLiteral("tool"), toolIn(list, copied.tools.at(k).toObject(),
+                                                 op.value(QStringLiteral("tool")).toInt(), notes, toolsChanged));
+      }
+      bringBiggerTool(op, copied.biggerTools.at(k).toObject(), known ? &list : nullptr, notes, toolsChanged, toChoose);
+      operations.append(op);
+    }
+    if (!toChoose.isEmpty()) {
+      notes << chooseBiggerToolNote(toChoose);
+    }
+    if (toolsChanged) {
+      tools.insert(QStringLiteral("tools"), list);
+      machine.insert(QStringLiteral("tools"), tools);
+      command.insert(QStringLiteral("machine"), machine);
+    }
+    QJsonObject setup = copied.setup;
+    setup.insert(QStringLiteral("operations"), operations);
+    command.insert(QStringLiteral("copied"), setup);
   }
-  for (const QJsonValue& add : adds) {
-    commands.append(add);
-  }
-  if (!runModelCommands(commands, tr("Paste CAM Setup"))) {
+  QJsonObject result;
+  if (!runModelCommand(command, &result)) {
     return;
   }
+  notes << pasteNotes(result);
   qInfo().noquote() << QStringLiteral("CAM setup pasted: %1 with %2 operation(s)%3; %4")
                            .arg(name)
-                           .arg(adds.size())
+                           .arg(result.value(QStringLiteral("operations")).toArray().size())
                            .arg(here ? QString() : QStringLiteral(" from another design"))
                            .arg(notes.join(QLatin1Char(' ')));
+  logFollowed(m_snapshot, result);
   if (here) {
     showStatus(tr("Pasted setup %1. ").arg(name) + notes.join(QLatin1Char(' ')),
                notes.isEmpty() ? NoticeLevel::Success : NoticeLevel::Warning);
     return;
   }
   // From another design: its bodies and work zero to choose here, in its
-  // panel, and the operations' geometry.
-  notes << tr("Choose its bodies and work zero, then pick the operations' geometry.");
+  // panel.
+  notes << tr("Choose its bodies and work zero.");
   showStatus(tr("Pasted setup %1 from another design. ").arg(name) + notes.join(QLatin1Char(' ')),
              NoticeLevel::Warning);
-  for (const QJsonValue& value : m_snapshot.camSetups) {
-    if (str(value.toObject(), "name") == name) {
-      editCamSetup(idOf(value.toObject()));
-      break;
-    }
-  }
+  editCamSetup(result.value(QStringLiteral("setup")).toInt());
 }
 
 // CAM templates (idea C1, docs/cam.md "Templates"): some operations, or a
@@ -11176,6 +11293,7 @@ void MainWindow::insertCamTemplate(int setup, int index) {
   CamTemplateDialog::Host host;
   host.query = [this](const QJsonObject& asked) { return query(asked).toObject(); };
   host.command = [this](const QJsonObject& command) { return runCommand(command); };
+  host.lengthUnit = lengthUnit();
   CamTemplateDialog dialog(std::move(host), setup, this);
   qInfo().noquote() << QStringLiteral("CAM Insert Template opened: setup %1, index %2").arg(setup).arg(index);
   prepareModal(&dialog);
@@ -11347,7 +11465,7 @@ void MainWindow::camHoleToolAction(const QString& action, const QJsonObject& ans
     const double d = make.value(QStringLiteral("diameter")).toDouble();
     const double flutes = make.value(QStringLiteral("flute_length")).toDouble();
     const QJsonObject made{{QStringLiteral("number"), 0},
-                           {QStringLiteral("name"), tr("%1 mm drill").arg(d, 0, 'g', 6)},
+                           {QStringLiteral("name"), cam::madeDrillName(d, lengthUnit())},
                            {QStringLiteral("shape"), QJsonObject{{QStringLiteral("kind"), QStringLiteral("drill")},
                                                                  {QStringLiteral("point_angle"), 118.0}}},
                            {QStringLiteral("diameter"), d},
@@ -11356,12 +11474,7 @@ void MainWindow::camHoleToolAction(const QString& action, const QJsonObject& ans
                            {QStringLiteral("flutes"), 2}};
     if (const int n = addToMachine(made); n > 0) {
       choose(n);
-      showStatus(tr("Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder "
-                    "in the Libraries window.")
-                     .arg(n)
-                     .arg(d, 0, 'g', 6)
-                     .arg(flutes, 0, 'g', 6),
-                 NoticeLevel::Warning);
+      showStatus(cam::madeDrillStatus(n, d, flutes, lengthUnit()), NoticeLevel::Warning);
     }
   } else if (action == QStringLiteral("hole_operations")) {
     // The panel's range to Make Hole Operations (HR2): this panel closes,
@@ -11392,7 +11505,7 @@ void MainWindow::camHoleToolAction(const QString& action, const QJsonObject& ans
       entry->setChecked(!skip.contains(str(source, "key")));
       entry->setData(str(source, "key"));
     }
-    if (QAction* chosen = menu.exec(QCursor::pos())) {
+    if (QAction* chosen = execMenu(&menu, QCursor::pos())) {
       const QString key = chosen->data().toString();
       if (chosen->isChecked()) {
         skip.removeAll(key);

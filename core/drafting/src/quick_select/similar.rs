@@ -160,7 +160,7 @@ pub fn select_similar(
                 .iter()
                 .filter(|e| {
                     kind_bit(&e.kind) & bits != 0
-                        && selectable_on(e, &blocked)
+                        && selectable_on(e, &blocked, tables.block_edit.as_ref())
                         && keys.contains(&key(e, tables, compare))
                 })
                 .map(|e| e.handle),

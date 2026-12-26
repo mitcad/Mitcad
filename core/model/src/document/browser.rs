@@ -18,7 +18,7 @@
 //! its light bulb on: the command sets it, in the same undo step. Set to
 //! Non-construction features (mitcad#3414) it is kept on only while
 //! construction features (the Browser's Construction folder,
-//! `construction_consumer`) are all that use it; the first other
+//! [`FeatureDef::construction_feature`]) are all that use it; the first other
 //! consumer forgets it, so the sketch hides. A sketch shown by its light
 //! bulb while features use it hides again when a command gives it another
 //! consumer that hides it (mitcad#3605, GitHub mitcad/Mitcad#1215): a new
@@ -58,7 +58,8 @@ pub enum UsedSketchHiding {
     #[default]
     All,
     /// Non-construction features: a shown sketch stays shown while only
-    /// construction features use it (`construction_consumer`) and hides
+    /// construction features use it
+    /// ([`FeatureDef::construction_feature`]) and hides
     /// when the first other feature uses it.
     NonConstruction,
 }
@@ -86,32 +87,9 @@ impl UsedSketchHiding {
         match self {
             Self::None => false,
             Self::All => true,
-            Self::NonConstruction => !construction_consumer(def),
+            Self::NonConstruction => !def.construction_feature(),
         }
     }
-}
-
-/// Whether a feature is construction geometry as the Browser files it in
-/// its Construction folder (`isConstruction` of the application's
-/// document snapshot): construction planes, axes and points, coordinate
-/// systems, and the curve features: Intersection Curve, Helix Curve,
-/// Isoparametric Curve, Blend Curve, Reference Edges, 3D Equation Curve,
-/// Curve on Face and Offset Curve (mitcad#3532).
-fn construction_consumer(def: &FeatureDef) -> bool {
-    let kind = def.type_name();
-    kind.starts_with("construction_")
-        || matches!(
-            kind,
-            "coordinate_system"
-                | "intersection_curve"
-                | "helix_curve"
-                | "isoparametric_curve"
-                | "blend_curve"
-                | "reference_edges"
-                | "equation_curve"
-                | "curve_on_face"
-                | "offset_curve"
-        )
 }
 
 /// Whether a feature keeps a display size (mitcad#1748): construction
@@ -158,7 +136,8 @@ impl DocState {
     /// [`UsedSketchHiding::All`], none for [`UsedSketchHiding::None`],
     /// those of non-construction features for
     /// [`UsedSketchHiding::NonConstruction`].
-    fn sketch_uses(
+    #[doc(hidden)]
+    pub fn sketch_uses(
         &self,
         hiding: UsedSketchHiding,
     ) -> (BTreeSet<FeatureUid>, BTreeSet<(FeatureUid, FeatureUid)>) {
@@ -325,7 +304,19 @@ impl DocState {
     /// cannot move there: every feature must still come after the features
     /// it refers to.
     pub(crate) fn moved(&self, uid: FeatureUid, index: usize) -> Result<DocState, ModelError> {
+        self.moved_among_entries(uid, index, None)
+    }
+
+    /// [`DocState::moved`]; of the timeline's entries at its new place
+    /// (mitcad#6671), after the first `entries`, else after them all.
+    pub(crate) fn moved_among_entries(
+        &self,
+        uid: FeatureUid,
+        index: usize,
+        entries: Option<usize>,
+    ) -> Result<DocState, ModelError> {
         let mut state = self.clone();
+        state.settle_timeline_entries();
         let position = state.require(uid)?;
         if index >= state.features.len() {
             return Err(invalid(format!(
@@ -336,6 +327,7 @@ impl DocState {
         let entry = state.features.remove(position);
         let name = entry.name.clone();
         state.features.insert(index, entry);
+        state.move_among_timeline_entries(position, index, entries);
         // Out of its timeline group, or into the one it lands in (P9).
         state.leave_group_for_move(uid);
         state.normalize_groups();

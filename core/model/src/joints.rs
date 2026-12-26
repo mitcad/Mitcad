@@ -97,6 +97,7 @@ use crate::constraints::{
 use crate::datum::{Datum, Vec3};
 use crate::document::DocState;
 use crate::features::constraint_set::row_label;
+use crate::features::feature_links::FeatureLink;
 use crate::features::geom_ref::{self, GeomRef, Resolver};
 use crate::features::joint::{
     FrameOverride, JointOrigin, OccurrencePath, OffsetFrom, RelativeFrame, RigidGroupDef,
@@ -107,6 +108,7 @@ use crate::kernel::Kernel;
 use crate::parameters::{ParamId, Parameters};
 use crate::recompute::{BodyState, Recomputed, Versioned, place};
 use crate::sketch::geometry::Curve2;
+use crate::thread_seat::{SeatNote, ThreadSeat, ThreadedEnd, seat, threaded_point};
 use crate::transform::Transform;
 use mitcad_model_base::internal::datum::{canonical_axis, default_x_axis};
 use mitcad_vec3::unit;
@@ -607,6 +609,7 @@ pub fn absolute_override(frame_in: &Transform, o: &FrameOverride) -> FrameOverri
         x_axis: r.x_axis.map(|v| anchor.apply_vector(v)).or(o.x_axis),
         shift: o.shift,
         relative: None,
+        thread_end: o.thread_end,
     }
 }
 
@@ -633,6 +636,7 @@ pub fn relative_override(frame_in: &Transform, o: &FrameOverride, nearest: bool)
             x_axis: a.x_axis.map(|v| back.apply_vector(v)),
             nearest,
         }),
+        thread_end: a.thread_end,
     }
 }
 
@@ -1286,19 +1290,19 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
 /// Explicit occurrence references, including geometry links and timeline moves.
 #[doc(hidden)]
 pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
-    let mut out = referenced_occurrences_but_profiles(def);
-    // Sketch profiles of other components (mitcad#3553).
-    for (_, link) in def.profile_links() {
-        out.extend(&link.source.0);
-        out.extend(&link.target.0);
+    let mut out = referenced_occurrences_but_links(def);
+    // Its links to geometry of other components (mitcad#6459).
+    for link in def.links().into_iter().filter(FeatureLink::is_read) {
+        out.extend(&link.link.source.0);
+        out.extend(&link.link.target.0);
     }
     out
 }
 
-/// [`referenced_occurrences`] without the links of sketch profiles of
-/// other components, which every operation that moves occurrences carries
-/// for every feature that takes profiles (mitcad#3585).
-pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<OccurrenceUid> {
+/// [`referenced_occurrences`] without the links to geometry of other
+/// components, which every operation that moves occurrences carries for
+/// every feature alike ([`FeatureDef::links_mut`], mitcad#6459).
+pub(crate) fn referenced_occurrences_but_links(def: &FeatureDef) -> Vec<OccurrenceUid> {
     let mut out = occurrences_used(def);
     // A move's points and axes picked in occurrences (mitcad#699).
     if let Some(spec) = def.move_spec() {
@@ -1306,87 +1310,25 @@ pub(crate) fn referenced_occurrences_but_profiles(def: &FeatureDef) -> Vec<Occur
             out.extend(&path.0);
         }
     }
-    let links: Vec<&crate::links::OccurrenceLink> = match def {
-        FeatureDef::Sketch(s) => s
-            .plane_link
-            .iter()
-            .chain(s.projections.iter().filter_map(|p| p.link.as_ref()))
-            .collect(),
-        FeatureDef::Combine(c) => c.links().map(|(_, link)| link).collect(),
+    match def {
         FeatureDef::PocketInsert(pocket) => {
             for path in pocket.paths() {
                 out.extend(&path.0);
             }
-            Vec::new()
         }
-        FeatureDef::Sweep(s) => s.body_links.values().collect(),
-        FeatureDef::SplitBody(s) => s.tool_links.values().collect(),
-        FeatureDef::Extrude(x) => x.object_links.values().collect(),
-        FeatureDef::Revolve(r) => r.object_links.values().collect(),
-        FeatureDef::ConstructionPlane(p) => p
-            .links
-            .values()
-            .chain(p.datum_links.values())
-            .chain(p.origin_links.values())
-            .collect(),
-        FeatureDef::ConstructionAxis(a) => a.links.values().chain(a.datum_links.values()).collect(),
-        FeatureDef::ConstructionPoint(p) => {
-            p.links.values().chain(p.datum_links.values()).collect()
-        }
-        FeatureDef::Derive(d) => d.links.values().collect(),
-        FeatureDef::BodyTransfer(t) => vec![&t.link],
-        // A pulley's or gear's seat on another component's shaft (mitcad#578).
-        FeatureDef::Pulley(_) | FeatureDef::Gear(_) | FeatureDef::PrintableBearing(_) => {
-            def.seat_link().map(|(_, link)| link).into_iter().collect()
-        }
-        FeatureDef::MoveOccurrence(m) => {
-            out.extend(&m.occurrences);
-            Vec::new()
-        }
-        FeatureDef::CapturePosition(c) => {
-            out.extend(c.positions.iter().map(|p| p.occurrence));
-            Vec::new()
-        }
+        FeatureDef::MoveOccurrence(m) => out.extend(&m.occurrences),
+        FeatureDef::CapturePosition(c) => out.extend(c.positions.iter().map(|p| p.occurrence)),
         // An Envelope's source (mitcad#1276), relative to its component.
-        FeatureDef::Envelope(e) => {
-            out.extend(&e.occurrence.0);
-            Vec::new()
-        }
-        // A Flex item's nodes on other components' geometry (mitcad#1713).
-        FeatureDef::Flex(f) => f.links.values().chain(f.datum_links.values()).collect(),
-        // An Isoparametric Curve on another component's face (mitcad#2554).
-        FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
-        // A Blend Curve from another component's edge (mitcad#3118).
-        FeatureDef::BlendCurve(b) => b.links.values().collect(),
-        // A Curve on Face on another component's face, and its ends at what
-        // other components hold (mitcad#3532, mitcad#4183).
-        FeatureDef::CurveOnFace(c) => c.links.values().chain(c.datum_links.values()).collect(),
-        // A Shaft Spline mating another component's spline (mitcad#2708).
-        FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
+        FeatureDef::Envelope(e) => out.extend(&e.occurrence.0),
         // A wood joint's or a mortise and tenon's parts placed in other
         // components (mitcad#2825), relative to its component.
         FeatureDef::WoodJoint(w) => {
             out.extend(w.body_occurrence.0.iter().chain(&w.other_occurrence.0));
-            Vec::new()
         }
         FeatureDef::MortiseTenon(m) => {
             out.extend(m.body_occurrence.0.iter().chain(&m.mortise_occurrence.0));
-            Vec::new()
         }
-        // A primitive on another component's face (mitcad#4306).
-        def => def
-            .primitive_links()
-            .map(|links| links.values().collect())
-            .unwrap_or_default(),
-    };
-    // Curves of other components a path runs along (mitcad#5438).
-    let paths = def
-        .path_links()
-        .into_iter()
-        .flat_map(|links| links.values());
-    for link in links.into_iter().chain(paths) {
-        out.extend(&link.source.0);
-        out.extend(&link.target.0);
+        _ => {}
     }
     out
 }
@@ -1511,30 +1453,39 @@ pub(crate) fn remap_occurrences(
     true
 }
 
-/// An occurrence that places a copy of its component from now on (Make
-/// Unique, [`crate::Document::make_unique`]), followed by the occurrence
-/// paths of a joint or pattern feature outside the copy (mitcad#2705): the
-/// levels of a path after `through` name the copy's occurrences
-/// (`occurrences`: each of the original with its copy) and the geometry at
-/// the end of such a path the copy's features (`features`, `geometry`).
-/// Paths through the other occurrences of the original component keep its
-/// occurrences and geometry. Before, a joint of an outer component that
-/// reached into the occurrence kept the original's inner occurrences, so
-/// its path went through two components and the joint failed. Returns
-/// whether anything changed.
+/// Whether a joint, a pattern or another feature names occurrences of its
+/// own beside its geometry ([`remap_occurrences`]).
+pub(crate) fn names_occurrences(def: &FeatureDef) -> bool {
+    remap_occurrences(&mut def.clone(), &|o| o)
+}
+
+/// Occurrences that place a copy of their component from now on (Make
+/// Unique, [`crate::Document::make_unique`]: the one made unique, and the
+/// copies a pattern or mirror outside made of it or of a part in it),
+/// followed by the occurrence paths of a joint or pattern feature outside
+/// the copy (mitcad#2705, mitcad#6485): the levels of a path after one of
+/// `through` name the copy's occurrences (`occurrences`: each of the
+/// original with its copy) and the geometry at the end of such a path the
+/// copy's features (`features`, `names`). Paths through the other
+/// occurrences of the original component keep its occurrences and
+/// geometry. Before, a joint of an outer component that reached into the
+/// occurrence kept the original's inner occurrences, so its path went
+/// through two components and the joint failed. Returns whether anything
+/// changed.
 pub(crate) fn follow_copy(
     def: &mut FeatureDef,
-    through: OccurrenceUid,
+    through: &BTreeSet<OccurrenceUid>,
     occurrences: &std::collections::HashMap<OccurrenceUid, OccurrenceUid>,
     features: &std::collections::HashMap<FeatureUid, FeatureUid>,
-    geometry: &dyn Fn(&GeomRef) -> GeomRef,
+    names: &crate::document::CopyNames,
 ) -> bool {
-    follow(def, through, occurrences, features, geometry).0
+    follow(def, through, occurrences, features, names).0
 }
 
 /// Whether an occurrence path of a joint or pattern feature leads through
-/// the occurrence `through` ([`follow_copy`] changes such a feature).
-pub(crate) fn leads_through(def: &FeatureDef, through: OccurrenceUid) -> bool {
+/// one of the occurrences `through` ([`follow_copy`] changes such a
+/// feature).
+pub(crate) fn leads_through(def: &FeatureDef, through: &BTreeSet<OccurrenceUid>) -> bool {
     // Only these name occurrence paths (cloned only then: an import calls
     // this for every feature of a large design per copy it makes).
     if !matches!(
@@ -1549,38 +1500,44 @@ pub(crate) fn leads_through(def: &FeatureDef, through: OccurrenceUid) -> bool {
             | FeatureDef::Envelope(_)
             | FeatureDef::RigidGroup(_)
             | FeatureDef::MeasuredParameter(_)
-    ) {
+            | FeatureDef::WoodJoint(_)
+            | FeatureDef::MortiseTenon(_)
+            | FeatureDef::PocketInsert(_)
+    ) && !crate::features::component_pattern::repeats_components(def)
+    {
         return false;
     }
     let mut def = def.clone();
-    let same = |g: &GeomRef| g.clone();
     let occurrences = std::collections::HashMap::new();
     let features = std::collections::HashMap::new();
-    follow(&mut def, through, &occurrences, &features, &same).1
+    let names = crate::document::CopyNames::new(&BTreeMap::new());
+    follow(&mut def, through, &occurrences, &features, &names).1
 }
 
 /// [`follow_copy`]: whether anything changed, and whether a path led
-/// through the occurrence.
+/// through one of the occurrences.
 fn follow(
     def: &mut FeatureDef,
-    through: OccurrenceUid,
+    through: &BTreeSet<OccurrenceUid>,
     occurrences: &std::collections::HashMap<OccurrenceUid, OccurrenceUid>,
     features: &std::collections::HashMap<FeatureUid, FeatureUid>,
-    geometry: &dyn Fn(&GeomRef) -> GeomRef,
+    names: &crate::document::CopyNames,
 ) -> (bool, bool) {
+    use crate::features::component_pattern::FollowPattern;
+
     struct Follow<'a> {
-        through: OccurrenceUid,
+        through: &'a BTreeSet<OccurrenceUid>,
         occurrences: &'a std::collections::HashMap<OccurrenceUid, OccurrenceUid>,
         features: &'a std::collections::HashMap<FeatureUid, FeatureUid>,
-        geometry: &'a dyn Fn(&GeomRef) -> GeomRef,
+        names: &'a crate::document::CopyNames,
         changed: bool,
         found: bool,
     }
     impl Follow<'_> {
-        /// The levels after `through` follow the copy; whether the path
-        /// leads through it (its end is in the copy then).
+        /// The levels after the occurrence of `through` follow the copy;
+        /// whether the path leads through one (its end is in the copy then).
         fn path(&mut self, path: &mut [OccurrenceUid]) -> bool {
-            let Some(k) = path.iter().position(|o| *o == self.through) else {
+            let Some(k) = path.iter().position(|o| self.through.contains(o)) else {
                 return false;
             };
             self.found = true;
@@ -1593,11 +1550,71 @@ fn follow(
             true
         }
 
-        fn geometry(&mut self, g: &mut GeomRef) {
-            let mapped = (self.geometry)(g);
-            if mapped != *g {
+        /// Geometry with the copied features' uids in its names.
+        fn geometry<T>(&mut self, g: &mut T)
+        where
+            T: PartialEq + serde::Serialize + serde::de::DeserializeOwned,
+        {
+            // (Without copies, only the paths are looked at.)
+            if !self.features.is_empty()
+                && let Ok(mapped) = self.names.json(g)
+                && mapped != *g
+            {
                 *g = mapped;
                 self.changed = true;
+            }
+        }
+
+        fn body(&mut self, body: &mut BodyUid) {
+            if let Some(copy) = self.features.get(&body.feature) {
+                *body = BodyUid::new(*copy, body.index);
+                self.changed = true;
+            }
+        }
+
+        /// A pattern's direction, path or plane with the occurrence it was
+        /// picked on.
+        fn picked<T>(&mut self, at: &mut Option<OccurrencePath>, g: &mut T)
+        where
+            T: PartialEq + serde::Serialize + serde::de::DeserializeOwned,
+        {
+            if let Some(at) = at
+                && self.path(&mut at.0)
+            {
+                self.geometry(g);
+            }
+        }
+
+        /// The pattern a pattern of components follows.
+        fn followed(&mut self, followed: &mut Option<FollowPattern>) {
+            if let Some(followed) = followed
+                && let Some(at) = &mut followed.occurrence
+                && self.path(&mut at.0)
+                && let Some(copy) = self.features.get(&followed.feature)
+            {
+                followed.feature = *copy;
+                self.changed = true;
+            }
+        }
+
+        /// The context of a pattern or mirror of components, what it
+        /// repeats and the sources of the copies it released.
+        fn repeated(
+            &mut self,
+            context: &mut Option<OccurrencePath>,
+            objects: &mut crate::features::PatternObjects,
+            released: &mut [crate::features::component_pattern::ReleasedCopy],
+        ) {
+            if let Some(context) = context {
+                self.path(&mut context.0);
+            }
+            if let crate::features::PatternObjects::Components { occurrences } = objects {
+                for occurrence in occurrences {
+                    self.path(&mut occurrence.0);
+                }
+            }
+            for copy in released {
+                self.path(&mut copy.source.0);
             }
         }
 
@@ -1614,27 +1631,71 @@ fn follow(
         through,
         occurrences,
         features,
-        geometry,
+        names,
         changed: false,
         found: false,
     };
+    // A Rectangular, Circular or Path Pattern or a Mirror of components
+    // (mitcad#6485).
+    if crate::features::component_pattern::repeats_components(def) {
+        match def {
+            FeatureDef::RectangularPattern(d) => {
+                // The axes, and the objects a pattern to an object measures
+                // between (mitcad#6559).
+                for (reference, occurrence) in d.placed_references_mut() {
+                    if f.path(&mut occurrence.0) {
+                        f.geometry(reference);
+                    }
+                }
+                f.followed(&mut d.follow);
+                f.repeated(&mut d.context, &mut d.objects, &mut d.released);
+            }
+            FeatureDef::CircularPattern(d) => {
+                f.picked(&mut d.axis_occurrence, &mut d.axis);
+                if let Some(second) = &mut d.axis2 {
+                    f.picked(&mut second.occurrence, &mut second.axis);
+                }
+                f.followed(&mut d.follow);
+                f.repeated(&mut d.context, &mut d.objects, &mut d.released);
+            }
+            FeatureDef::PathPattern(d) => {
+                f.picked(&mut d.path_occurrence, &mut d.path);
+                f.followed(&mut d.follow);
+                f.repeated(&mut d.context, &mut d.objects, &mut d.released);
+            }
+            FeatureDef::Mirror(d) => {
+                f.picked(&mut d.plane_occurrence, &mut d.plane);
+                f.repeated(&mut d.context, &mut d.objects, &mut d.released);
+                // The mirrored components it made (mitcad#5521), with the
+                // occurrences in their sources.
+                for mirrored in &mut d.mirrored {
+                    if f.path(&mut mirrored.source.0) {
+                        for inner in &mut mirrored.inner {
+                            if let Some(copy) = f.occurrences.get(&inner.source) {
+                                inner.source = *copy;
+                                f.changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        return (f.changed, f.found);
+    }
     match def {
         FeatureDef::PatternAtPoints(p) => {
-            for point in p.targets.iter_mut().chain(p.anchor.iter_mut()) {
-                if let Some(occurrence) = &mut point.occurrence
-                    && f.path(&mut occurrence.0)
-                {
-                    f.geometry(&mut point.point);
-                }
+            // With the targets of the copies it released (mitcad#6485).
+            let released = p.released.iter_mut().filter_map(|r| r.target.as_mut());
+            for point in p
+                .targets
+                .iter_mut()
+                .chain(p.anchor.iter_mut())
+                .chain(released)
+            {
+                f.picked(&mut point.occurrence, &mut point.point);
             }
-            if let Some(context) = &mut p.context {
-                f.path(&mut context.0);
-            }
-            if let crate::features::PatternObjects::Components { occurrences } = &mut p.objects {
-                for occurrence in occurrences {
-                    f.path(&mut occurrence.0);
-                }
-            }
+            f.repeated(&mut p.context, &mut p.objects, &mut p.released);
         }
         // With its offsets' references (mitcad#5789).
         FeatureDef::Joint(j) => {
@@ -1694,11 +1755,46 @@ fn follow(
         FeatureDef::Envelope(e) => {
             if f.path(&mut e.occurrence.0) {
                 for body in &mut e.bodies {
-                    if let Some(copy) = f.features.get(&body.feature) {
-                        *body = BodyUid::new(*copy, body.index);
-                        f.changed = true;
-                    }
+                    f.body(body);
                 }
+            }
+        }
+        // A wood joint's or a mortise and tenon's parts, each where it is
+        // placed (mitcad#6502).
+        FeatureDef::WoodJoint(w) => {
+            if f.path(&mut w.body_occurrence.0) {
+                f.body(&mut w.body);
+                f.geometry(&mut w.face);
+            }
+            if f.path(&mut w.other_occurrence.0) {
+                f.body(&mut w.other);
+            }
+        }
+        FeatureDef::MortiseTenon(m) => {
+            if f.path(&mut m.body_occurrence.0) {
+                f.body(&mut m.body);
+                f.geometry(&mut m.face);
+            }
+            if f.path(&mut m.mortise_occurrence.0) {
+                f.body(&mut m.mortise_body);
+            }
+        }
+        // A Pocket Insert's target and seated part (mitcad#6502). The
+        // target's component is the caller's to follow
+        // (`document/copy/unique.rs`).
+        FeatureDef::PocketInsert(p) => {
+            f.path(&mut p.context.occurrence.0);
+            if f.path(&mut p.target.occurrence.0) {
+                f.body(&mut p.target.body);
+                f.geometry(&mut p.target_axis);
+                if let Some(face) = &mut p.target_face {
+                    f.geometry(face);
+                }
+                f.geometry(&mut p.exit_face);
+            }
+            if f.path(&mut p.part_occurrence.0) {
+                f.geometry(&mut p.part_face);
+                f.geometry(&mut p.part_axis);
             }
         }
         // A rigid group's members through Flexible placements
@@ -1709,7 +1805,7 @@ fn follow(
                 let into = member
                     .0
                     .split_last()
-                    .is_some_and(|(_, chain)| chain.contains(&f.through));
+                    .is_some_and(|(_, chain)| chain.iter().any(|o| f.through.contains(o)));
                 if into {
                     f.path(&mut member.0);
                 }
@@ -1767,6 +1863,9 @@ pub struct JointResult {
     /// its values, or what the references of its offsets give; None for
     /// an as-built joint.
     pub offsets: Option<[f64; 3]>,
+    /// Where its two threaded ends stand (mitcad#6756); None unless one
+    /// origin is on an outside thread and the other on an inside one.
+    pub seat: Option<ThreadSeat>,
 }
 
 /// One free motion of a joint in effect: its limits and the value it is
@@ -2028,7 +2127,8 @@ pub fn flexed_step(
 }
 
 /// Whether recompute applies the feature with [`apply`].
-pub(crate) fn applies(def: &FeatureDef) -> bool {
+#[doc(hidden)]
+pub fn applies(def: &FeatureDef) -> bool {
     matches!(
         def,
         FeatureDef::Joint(_)
@@ -2160,7 +2260,7 @@ impl<K: Kernel> StepResolver<'_, K> {
             .iter()
             .find(|r| r.uid == uid)
             .and_then(|r| r.output.as_ref())
-            .and_then(|o| o.spatial.clone());
+            .and_then(|o| o.extras.spatial.clone());
         match output {
             Some(spatial) if spatial.is_solved() => Ok(spatial),
             Some(_) => Err(format!("{name} did not solve")),
@@ -2484,17 +2584,20 @@ fn with_pieces<S: Clone>(
 /// group, or resolves the joint's frames and solves it with the joints in
 /// effect before it (see the module documentation). Placements are not
 /// cached: they depend on the assembly's flags and the placements before
-/// the feature.
+/// the feature. `params` are the parameters at this point, with what the
+/// driven dimensions before the feature measured in this recompute;
+/// `state`'s have what the recompute before it measured, and in a saved
+/// Position what the design does (mitcad#6732).
 pub(crate) fn apply<K: Kernel>(
     kernel: &K,
     state: &DocState,
+    params: &Parameters,
     entry: &FeatureEntry,
     components: &BTreeMap<ComponentUid, Arc<BodyState<K::Shape>>>,
     pocket_joint: Option<crate::features::pocket_insert::PocketJointFrames>,
     done: &mut Recomputed<K::Shape>,
 ) -> Result<Vec<String>, String> {
     let assembly = &state.assembly;
-    let params = &state.parameters;
     let component = entry.component;
     for uid in occurrences_used(&entry.def) {
         if assembly
@@ -2509,7 +2612,7 @@ pub(crate) fn apply<K: Kernel>(
         }
     }
     if let FeatureDef::MotionLink(link) = &entry.def {
-        return crate::motion_links::apply(kernel, state, entry, link, components, done);
+        return crate::motion_links::apply(kernel, state, params, entry, link, components, done);
     }
     if let FeatureDef::RigidGroup(group) = &entry.def {
         for member in &group.occurrences {
@@ -2842,6 +2945,8 @@ pub(crate) fn apply<K: Kernel>(
     // A Joint's plain offsets (x, y, z): its values, or those its
     // references give (mitcad#5789).
     let mut plain_offsets = None;
+    // Its threaded ends (mitcad#6756).
+    let mut thread_seat = None;
     let (local_a, local_b, alignment) = match &entry.def {
         FeatureDef::Joint(j) => {
             let local_a = local(&j.a).map_err(|e| format!("a: {e}"))?;
@@ -2895,6 +3000,81 @@ pub(crate) fn apply<K: Kernel>(
                 })?;
             }
             plain_offsets = Some(shift);
+            // Two threaded ends stand by their shoulder and rim, the Gap
+            // apart (mitcad#6756).
+            let gap = j.gap.as_ref().map(|id| value_or_zero(params, Some(id)));
+            let gap = gap.transpose()?;
+            crate::features::joint::check_gap(gap)?;
+            if crate::thread_seat::gives_depth(&j.offset_from) {
+                let end = |origin: &JointOrigin| -> Option<ThreadedEnd> {
+                    let point = threaded_point(&state.features, params, &origin.geometry)?;
+                    let at = geometry_frame(origin, &origin.geometry, FrameOf::Origin).ok()?;
+                    ThreadedEnd::of(&point, at)
+                };
+                // An ordinary body opposite a threaded end (mitcad#6920):
+                // its hole or its round end, read where the origin is.
+                let before = state
+                    .features
+                    .iter()
+                    .position(|f| f.uid == entry.uid)
+                    .unwrap_or(state.features.len());
+                let on_body = |origin: &JointOrigin, local: &Transform, other: &ThreadedEnd| {
+                    if !origin.frame_override.is_some_and(|o| o.thread_end) {
+                        return None;
+                    }
+                    let mut at = path_component(assembly, component, &origin.occurrence.0).ok()?;
+                    if let Some(EnvelopeSide::Full(owner)) =
+                        envelope_side(state, at, &origin.geometry)
+                    {
+                        at = owner;
+                    }
+                    let pieces = with_pieces(components, at);
+                    let mut resolver = StepResolver {
+                        kernel,
+                        assembly,
+                        component: at,
+                        bodies: pieces.as_deref(),
+                        datums: &done.datums,
+                        sketches: &done.sketches,
+                        features: &state.features,
+                        history: &done.results,
+                        renamed: Vec::new(),
+                    };
+                    let design = crate::thread_bore::Design {
+                        features: &state.features[..before],
+                        params,
+                        sources: &state.library_sources,
+                    };
+                    Some(
+                        crate::thread_bore::body_end(
+                            &mut resolver,
+                            &design,
+                            origin,
+                            local,
+                            &other.thread,
+                        )
+                        .map_or_else(
+                            || crate::thread_bore::unknown_end(local, &other.thread),
+                            |found| found.end,
+                        ),
+                    )
+                };
+                let ends = match (end(&j.a), end(&j.b)) {
+                    (Some(a), None) => on_body(&j.b, &local_b, &a).map(|b| (a, b)),
+                    (None, Some(b)) => on_body(&j.a, &local_a, &b).map(|a| (a, b)),
+                    (a, b) => a.zip(b),
+                };
+                if let Some((a, b)) = ends {
+                    thread_seat = seat((&a, &local_a), (&b, &local_b), j.flip, gap, values[2]);
+                }
+            }
+            if let Some(seat) = &thread_seat {
+                shift[2] += seat.shift;
+                let mut warnings = renamed.borrow_mut();
+                for note in &seat.notes {
+                    warnings.push(seat_warning(*note, entry));
+                }
+            }
             (
                 local_a,
                 local_b,
@@ -3019,9 +3199,21 @@ pub(crate) fn apply<K: Kernel>(
             beyond_limits: Vec::new(),
             placements: changes,
             offsets: plain_offsets,
+            seat: thread_seat,
         },
     );
     Ok(renamed.take())
+}
+
+/// A note about a joint's threaded ends (mitcad#6756) as a warning of the
+/// joint `entry`: in words, with the joint as its place, whose two sides
+/// and frames are shown.
+fn seat_warning(note: SeatNote, entry: &FeatureEntry) -> String {
+    crate::notice::said_at(
+        note.text(),
+        format!("{} ({}): {}", entry.name, entry.uid, note.text()),
+        [crate::notice::NoticePlace::joint(entry.uid)],
+    )
 }
 
 /// The carriages the Rigid joint or Rigid Group `by` makes follow another
@@ -4249,8 +4441,14 @@ pub(crate) fn free_part(
 /// occurrences nested in those (mitcad#1805).
 fn flex_units(assembly: &Assembly, joints: &JointsState, component: ComponentUid) -> Vec<Unit> {
     let mut units: Vec<Unit> = Vec::new();
-    let mut todo: Vec<Vec<OccurrenceUid>> = assembly
-        .children(component)
+    // Every component's occurrences at once: a drag asks at every mouse
+    // move, and a search of the whole list for each flexible occurrence
+    // grew with the square of them (mitcad#6623).
+    let children = assembly.children_by_parent();
+    let mut todo: Vec<Vec<OccurrenceUid>> = children
+        .get(&component)
+        .into_iter()
+        .flatten()
         .filter(|o| o.flexible.is_some())
         .map(|o| vec![o.uid])
         .collect();
@@ -4258,7 +4456,7 @@ fn flex_units(assembly: &Assembly, joints: &JointsState, component: ComponentUid
         let Some(last) = within.last().and_then(|o| assembly.occurrence(*o)) else {
             continue;
         };
-        for inner in assembly.children(last.component) {
+        for inner in children.get(&last.component).into_iter().flatten() {
             if let Some(unit) = flex_unit(assembly, joints, &within, inner.uid)
                 && !units.contains(&unit)
             {
@@ -6296,7 +6494,9 @@ pub struct DofReport {
 /// The degrees of freedom of `component`'s top-level occurrences from the
 /// joints in effect at the marker (those that recomputed; suppressed,
 /// failed and rolled back ones do not count), grounding and rigid groups,
-/// where the occurrences are.
+/// where the occurrences are. `Document::joint_dof` keeps it with what it
+/// reads here (`document/dof_reports.rs`, mitcad#6427): a new input goes
+/// there too.
 pub(crate) fn dof_report(
     assembly: &Assembly,
     joints: &JointsState,

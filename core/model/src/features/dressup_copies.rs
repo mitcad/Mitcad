@@ -128,6 +128,65 @@ fn named_edges(def: &FeatureDef) -> Vec<EdgeName> {
     }
 }
 
+/// The edges the copy at `instances` (the patterns that made it and its
+/// element in each) leaves as they are, as the original's fillet or chamfer
+/// names them ([`super::pattern::CircularPatternDef::unrounded_edges`],
+/// mitcad#3375).
+fn unrounded_at<K: Kernel>(ctx: &EvalContext<'_, K>, instances: &[Instance]) -> Vec<EdgeName> {
+    let mut out = Vec::new();
+    for instance in instances {
+        let Ok(pattern) = ctx.feature_entry(instance.feature) else {
+            continue;
+        };
+        if let FeatureDef::CircularPattern(pattern) = &pattern.def {
+            for copy in pattern.unrounded() {
+                if copy.element == instance.index {
+                    out.extend(copy.edges.iter().cloned());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Fillet or chamfer `def` without the edges `left` (its optional edges
+/// too); None when nothing is left of it.
+fn without_edges(def: &FeatureDef, left: &[EdgeName]) -> Option<FeatureDef> {
+    let mut def = def.clone();
+    match &mut def {
+        FeatureDef::Fillet(fillet) => {
+            for set in &mut fillet.sets {
+                set.edges.retain(|e| !left.contains(e));
+                if let Some(optional) = &mut set.optional_edges {
+                    optional.retain(|e| !left.contains(e));
+                }
+            }
+            fillet.sets.retain(|s| {
+                !s.edges.is_empty()
+                    || !s.optional().is_empty()
+                    || !s.faces.is_empty()
+                    || s.all_edges
+            });
+            if fillet.sets.is_empty() {
+                return None;
+            }
+        }
+        FeatureDef::Chamfer(chamfer) => {
+            for set in &mut chamfer.sets {
+                set.edges.retain(|e| !left.contains(e));
+            }
+            chamfer
+                .sets
+                .retain(|s| !s.edges.is_empty() || !s.faces.is_empty() || s.all_edges);
+            if chamfer.sets.is_empty() && chamfer.vertices.is_empty() {
+                return None;
+            }
+        }
+        _ => {}
+    }
+    Some(def)
+}
+
 /// True when fillet or chamfer `def` (feature `uid`) rounds an edge of a
 /// face the pattern copies (`copied`, its own faces aside): a hole and the
 /// chamfer on its rim patterned together. Where the copies of those faces
@@ -511,23 +570,32 @@ impl CopyNames<'_> {
                     let sides = matches!(set.size, FilletSizeDef::Asymmetric { .. })
                         && set.reference_face.is_none();
                     let (kept, swapped) = self.edges(&set.edges, sides);
+                    // The copies' edges it rounds only where the body has
+                    // them, by their names alone (mitcad#3375).
+                    let (kept_optional, swapped_optional) = self.edges(set.optional(), sides);
+                    let listed = |edges: Vec<EdgeName>| (!edges.is_empty()).then_some(edges);
                     let mut same = set.clone();
                     same.edges = kept;
+                    same.optional_edges = listed(kept_optional);
                     same.faces = self.faces(&set.faces);
                     same.reference_face = set.reference_face.as_ref().map(|f| self.face(f));
                     if let Some(vertex) = same.size.start_vertex_mut() {
                         *vertex = self.vertex(vertex);
                     }
-                    if !swapped.is_empty() {
+                    if !swapped.is_empty() || !swapped_optional.is_empty() {
                         let mut other = same.clone();
                         other.edges = swapped;
+                        other.optional_edges = listed(swapped_optional);
                         other.faces = Vec::new();
                         if let FilletSizeDef::Asymmetric { flip, .. } = &mut other.size {
                             *flip = !*flip;
                         }
                         copy.sets.push(other);
                     }
-                    if !same.edges.is_empty() || !same.faces.is_empty() {
+                    if !same.edges.is_empty()
+                        || !same.faces.is_empty()
+                        || !same.optional().is_empty()
+                    {
                         copy.sets.push(same);
                     }
                 }
@@ -694,8 +762,15 @@ fn present<K: Kernel>(
     let def = match def {
         FeatureDef::Fillet(fillet) => {
             let mut copy = fillet.clone();
-            copy.sets
-                .retain_mut(|s| keep(&mut s.edges, &mut s.faces, &mut s.reference_face));
+            copy.sets.retain_mut(|s| {
+                // Those rounded only where the body has them (mitcad#3375):
+                // one it lacks is not lost.
+                s.take_optional(kernel, shape);
+                if s.edges.is_empty() && s.faces.is_empty() {
+                    return false;
+                }
+                keep(&mut s.edges, &mut s.faces, &mut s.reference_face)
+            });
             (!copy.sets.is_empty()).then_some(FeatureDef::Fillet(copy))
         }
         FeatureDef::Chamfer(chamfer) => {
@@ -1063,9 +1138,23 @@ pub(crate) fn repeat_dressup<K: Kernel>(
     // every body for every element took 5 s for 372 copies on bodies of
     // their own (mitcad#673).
     let mut last_hit = 0;
+    // Whether a copy leaves edges as they are (mitcad#3375).
+    let mut leaves_edges = false;
     for element in elements {
         let mut instances: Vec<Instance> = steps.iter().map(|(_, i)| *i).collect();
         instances.push(element.instance(pattern));
+        let unrounded = unrounded_at(ctx, &instances);
+        let own = if unrounded.is_empty() {
+            None
+        } else {
+            leaves_edges = true;
+            // (Every edge of it: nothing to round at this copy.)
+            let Some(own) = without_edges(&entry.def, &unrounded) else {
+                continue;
+            };
+            Some(own)
+        };
+        let def = own.as_ref().unwrap_or(&entry.def);
         let mut names = CopyNames {
             pattern,
             copied,
@@ -1081,7 +1170,7 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         let mut left_out = false;
         // The body a copied edge was found on by its name.
         let mut hint: Option<BodyUid> = None;
-        for edge in &named {
+        for edge in named.iter().filter(|e| !unrounded.contains(e)) {
             let copy = names.edge(edge);
             let by_name = copy != *edge && {
                 let n = changed.len();
@@ -1332,8 +1421,8 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         // A thread whose faces no copied feature made (a pattern of the
         // thread alone, mitcad#733) goes on the faces at their copies'
         // places.
-        let by_name = names.definition(&entry.def);
-        let by_place = match (&by_name, &entry.def) {
+        let by_name = names.definition(def);
+        let by_place = match (&by_name, def) {
             (None, FeatureDef::Thread(thread)) => {
                 threads_by_place(ctx, set, uid, home, thread, &transform, &bodies)
             }
@@ -1388,7 +1477,8 @@ pub(crate) fn repeat_dressup<K: Kernel>(
     if work.is_empty() && !cut_differently {
         // Every image lacks its edges by their names: repeated nowhere, as
         // asked, which is no failure.
-        return Ok(by_name_only && missing.is_empty());
+        // (Or it leaves every edge as it is, mitcad#3375.)
+        return Ok((by_name_only || leaves_edges) && missing.is_empty());
     }
     if !missing.is_empty() {
         let list = missing

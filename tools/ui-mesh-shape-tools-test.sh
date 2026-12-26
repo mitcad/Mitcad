@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MeshShapeCommands.cpp app/commands/MeshToolsSupport.hpp
-# check-all sources: app/commands/ModifyCommands.cpp core/model/src/mesh_tools
+# check-all sources: app/commands/ModifyCommands.cpp core/model-leaves/src/mesh_tools
 # check-all sources: core/model/src/features/mesh_shape_tools.rs core/model-api/src/mesh_tools.rs
 # check-all sources: tools/ui-scripts/mesh-shape-tools.mitcad-ui tools/ui-scripts/mesh-shape-tools.json
 # Mesh tools that change a mesh's shape (mitcad#2515) through the real UI,

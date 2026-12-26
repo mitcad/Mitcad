@@ -26,7 +26,7 @@ fn view_mode(d: &mut BitWriter, mode: i64) {
 }
 
 /// The handle of an object a view names (its background, visual style,
-/// sun or live section) when that object is written, else none.
+/// sun or live section) when it is among those a view may name, else none.
 fn named(g: Gs, code: i32, objects: &HashSet<u64>) -> u64 {
     Some(g.h(code)).filter(|h| objects.contains(h)).unwrap_or(0)
 }

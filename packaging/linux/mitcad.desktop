@@ -5,8 +5,9 @@
 # MitCad as its mitcad:// link (mitcad#2403), after "--" so that nothing in
 # it is read as an option.
 # MimeType lists the types of every extension MitCad opens (app/files/
-# FileFormats.cpp) but .sc, whose glob is Scala source's: the system's
-# types where shared-mime-info has one, the others from mitcad-mime.xml
+# FileFormats.cpp) but .sc, whose glob is Scala source's, and .asm,
+# assembler source's: the system's types where shared-mime-info has one,
+# the others from mitcad-mime.xml
 # (app.unit desktop_entry_types, mitcad#2527); and the scheme of MitCad
 # links, x-scheme-handler/mitcad.
 [Desktop Entry]
@@ -20,4 +21,4 @@ StartupWMClass=Mitcad
 Terminal=false
 Categories=Graphics;3DGraphics;Engineering;
 Keywords=CAD;3D;model;parametric;sketch;
-MimeType=application/x-mitcad;model/step;model/iges;model/x-brep;model/x-serp;model/stl;model/obj;model/3mf;model/gltf-binary;model/gltf+json;image/vnd.dxf;image/svg+xml;application/x-extension-fcstd;model/x-f3d;model/x-ipt;model/x-ifc;model/x-rvt;model/x-solidcraft;image/vnd.dwg;model/x-3dm;application/x-kicad-pcb;model/x-sldprt;model/x-xt;x-scheme-handler/mitcad;
+MimeType=application/x-mitcad;model/step;model/iges;model/x-brep;model/x-serp;model/stl;model/obj;model/3mf;model/gltf-binary;model/gltf+json;image/vnd.dxf;image/svg+xml;application/x-extension-fcstd;model/x-f3d;model/x-ipt;model/x-ifc;model/x-rvt;model/x-solidcraft;image/vnd.dwg;model/x-3dm;application/x-kicad-pcb;model/x-sldprt;model/x-xt;model/x-par;x-scheme-handler/mitcad;

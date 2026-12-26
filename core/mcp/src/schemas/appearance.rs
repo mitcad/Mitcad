@@ -4,7 +4,7 @@
 //! the bodies' and faces' looks (`core/model-api/src/lib.rs`, with
 //! `AppearanceChange` and `RenderSettingsChange` of `core/model-base`) and
 //! the materials (`core/model-api/src/materials.rs`, `MaterialChange` of
-//! `core/model/src/material.rs`), written as [`super`] writes the others.
+//! `core/model-leaves/src/material.rs`), written as [`super`] writes the others.
 
 use serde_json::{Value, json};
 
@@ -131,6 +131,7 @@ fn appearance_fields() -> Value {
         "emission": {"type": "number", "minimum": 0, "maximum": 1000, "description": "Emitted light, 0 to 1000"},
         "emission_color": color("The emitted light's colour"),
         "opacity": unit("Opacity, 0 to 1"),
+        "filament_rgba": {"type": "boolean", "description": "Whether a Bambu-family slicer gets the filament's colour with the opacity as its alpha (#RRGGBBAA); an imported #RRGGBBAA filament colour sets it. Left out: as it is (false for a new one: #RRGGBB)"},
         "texture": texture(),
         "class": {"type": ["string", "null"], "enum": ["metal", "plastic", "fdm_plastic", "resin", "wood", "other", null], "description": "Its class; null or other: none"}
     })
@@ -184,6 +185,27 @@ fn shot_fields(id_description: &str) -> Value {
     })
 }
 
+/// A material's rubber law (mitcad#6434).
+fn rubber() -> Value {
+    let stress = |text: &str| json!({"type": "number", "description": text});
+    json!({
+        "type": ["object", "null"],
+        "description": "The law of a rubber or a TPU, which nonlinear studies follow; the whole object replaces the material's, null takes it away. Give one of: the law's constants, curve, shore_a. The rubber_fit query tries values and gives the fit. MitCad brings no rubber values",
+        "properties": {
+            "law": {"type": "string", "enum": ["neo_hookean", "mooney_rivlin", "yeoh"], "default": "neo_hookean", "description": "neo_hookean takes c10, mooney_rivlin c10 and c01, yeoh c10, c20 and c30"},
+            "c10": stress("MPa"),
+            "c01": stress("MPa"),
+            "c20": stress("MPa"),
+            "c30": stress("MPa"),
+            "curve": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "A tensile test's [stretch, nominal stress in MPa] points the constants are fitted to: the stretch is the length over the undeformed length (2: twice as long), the stress the force over the undeformed section"},
+            "shore_a": {"type": "number", "minimum": 20, "maximum": 95, "description": "The Shore A hardness: only a rough neo-Hookean estimate of the stiffness"},
+            "bulk_modulus": stress("MPa; left out: from Poisson's ratio when it is below 0.5, else 2000"),
+            "max_stretch": {"type": "number", "exclusiveMinimum": 1, "description": "The largest stretch typed constants hold for; the results warn past it"}
+        },
+        "additionalProperties": false
+    })
+}
+
 /// The fields of `create_material` and `edit_material`.
 fn material_fields() -> Value {
     json!({
@@ -203,7 +225,7 @@ fn material_fields() -> Value {
         "slicer": object("A slicer's own keys by slicer id ({\"<slicer>\": {\"<key>\": value}}); a key's null removes it"),
         "variants": {"type": "array", "items": {"type": "object", "properties": {"printer": {"type": "string"}, "nozzle": {"type": "number"}, "filament": {"type": "object"}, "slicer": {"type": "object"}}, "required": ["printer"], "additionalProperties": false}, "description": "Every variant (values for one printer and nozzle), in the place of those it has"},
         "variant": {"type": "object", "properties": {"printer": {"type": "string"}, "nozzle": {"type": "number"}, "filament": {"type": "object"}, "remove": {"type": "boolean"}}, "required": ["printer"], "additionalProperties": false, "description": "One variant set (made when missing; a filament key's null removed) or removed (remove: true), after variants"},
-        "properties": {"type": "object", "properties": {"youngs_modulus": {"type": ["number", "null"]}, "poissons_ratio": {"type": ["number", "null"]}, "yield_strength": {"type": ["number", "null"]}, "tensile_strength": {"type": ["number", "null"]}, "elongation": {"type": ["number", "null"], "description": "Elongation at break, %"}, "tensile_strength_xy": {"type": ["number", "null"], "description": "A printed part's tensile strength along its layers, MPa (a print strength study takes it before tensile_strength, the raw plastic's)"}, "tensile_strength_z": {"type": ["number", "null"], "description": "A printed part's tensile strength across its layers, MPa"}, "youngs_modulus_z": {"type": ["number", "null"], "description": "A printed part's Young's modulus across its layers, MPa"},"max_service_temperature": {"type": ["number", "null"]}, "thermal_expansion": {"type": ["number", "null"]}, "thermal_conductivity": {"type": ["number", "null"]}, "specific_heat": {"type": ["number", "null"], "description": "Specific heat capacity, J/(kg*K)"}, "stress_strain_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[strain, true stress in MPa] points from the yield point on; null or [] takes it away"}, "endurance_limit": {"type": ["number", "null"], "description": "Endurance limit of a smooth specimen, fully reversed, MPa"}, "sn_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[cycles, fully reversed stress amplitude in MPa] points of a smooth specimen, for fatigue studies; null or [] takes it away"}}, "additionalProperties": false, "description": "Mechanical and thermal properties given (a null takes one away; model_reference {\"section\": \"Material properties\"})"},
+        "properties": {"type": "object", "properties": {"youngs_modulus": {"type": ["number", "null"]}, "poissons_ratio": {"type": ["number", "null"]}, "yield_strength": {"type": ["number", "null"]}, "tensile_strength": {"type": ["number", "null"]}, "elongation": {"type": ["number", "null"], "description": "Elongation at break, %"}, "tensile_strength_xy": {"type": ["number", "null"], "description": "A printed part's tensile strength along its layers, MPa (a print strength study takes it before tensile_strength, the raw plastic's)"}, "tensile_strength_z": {"type": ["number", "null"], "description": "A printed part's tensile strength across its layers, MPa"}, "youngs_modulus_z": {"type": ["number", "null"], "description": "A printed part's Young's modulus across its layers, MPa"},"max_service_temperature": {"type": ["number", "null"]}, "thermal_expansion": {"type": ["number", "null"]}, "thermal_conductivity": {"type": ["number", "null"]}, "specific_heat": {"type": ["number", "null"], "description": "Specific heat capacity, J/(kg*K)"}, "stress_strain_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[strain, true stress in MPa] points from the yield point on; null or [] takes it away"}, "endurance_limit": {"type": ["number", "null"], "description": "Endurance limit of a smooth specimen, fully reversed, MPa"}, "sn_curve": {"type": ["array", "null"], "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "[cycles, fully reversed stress amplitude in MPa] points of a smooth specimen, for fatigue studies; null or [] takes it away"}, "rubber": rubber()}, "additionalProperties": false, "description": "Mechanical and thermal properties given (a null takes one away; model_reference {\"section\": \"Material properties\"})"},
         "reference": {"type": ["object", "null"], "properties": {"source": {"type": "string"}, "material": {"type": "string"}, "grade": {"type": "string"}, "revision": {"type": "string"}}, "required": ["source"], "description": "Where its values came from (null takes it away)"},
         "dataset": text("create_material only: the bundled material dataset's entry it starts from (aluminum/6061/t6)")
     })

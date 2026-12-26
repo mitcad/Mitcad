@@ -13,11 +13,13 @@
 // plain cylinder out of the pad's body gave the whole body instead of the pad.
 // With it the plain body keeps 1e-7 and the cut gives the pad. The same with
 // a cone frustum (3 to 0.5 by 1000) with three holes in its top and a 0.12
-// pad 1e-6 past its rim: the cuts give the pad and the holes. (Built so,
-// this cone holds without the patch too; the body MitCad builds of the same
-// design, its holes a pattern's copies, did not: a tolerance of 4.4e-4 and
-// the whole body as the holes' region. The OCCT lab's case
-// 3115-stress-bodies-features-taken-away has that body.)
+// pad 1e-6 past its rim: the cuts give the pad and the holes. The holes are
+// one cylinder's located copies cut together, as MitCad cuts a pattern: its
+// body of this design failed without the patch (a tolerance of 4.4e-4 and
+// the whole body as the holes' region; the OCCT lab's case
+// 3115-stress-bodies-features-taken-away has it). (Cut one after another,
+// as cylinders of their own, the cone held without the patch too; for the
+// copies that is still to be shown.)
 //
 // 2. The draft places a vertex that only joins two pieces of one edge at the
 // height it had along the pull direction. A cone frustum (1000 to 400 by
@@ -43,12 +45,15 @@
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <Bnd_Box.hxx>
+#include <NCollection_List.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <TopLoc_Location.hxx>
 #include <gp.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "port_test.hpp"
 
@@ -65,6 +70,18 @@ TopoDS_Shape joined(const TopoDS_Shape& a, const TopoDS_Shape& b) {
 
 TopoDS_Shape cut(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   BRepAlgoAPI_Cut boolean(a, b);
+  CHECK(boolean.IsDone());
+  return boolean.Shape();
+}
+
+// The body less all the tools at once.
+TopoDS_Shape cut_together(const TopoDS_Shape& body, const NCollection_List<TopoDS_Shape>& tools) {
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(body);
+  BRepAlgoAPI_Cut boolean;
+  boolean.SetArguments(arguments);
+  boolean.SetTools(tools);
+  boolean.Build();
   CHECK(boolean.IsDone());
   return boolean.Shape();
 }
@@ -109,15 +126,21 @@ void test_pad_over_a_cylinder_rim_at_the_seam() {
   CHECK(port::valid(plain));
   CHECK(port::max_tolerance(plain) < 1e-6);
   CHECK(port::count_of(plain, TopAbs_FACE) == 3);
-  CHECK_NEAR_TOL(port::volume_of(plain), test::kPi * 20.0 * 20.0 * 60.0, 1e-7);
+  CHECK_NEAR(port::volume_of(plain), test::kPi * 20.0 * 20.0 * 60.0);
   CHECK_NEAR_TOL(port::volume_of(cut(body, plain)), 4.8 * 4.8 * 4.8, 1e-6);
 }
 
 void test_pad_and_holes_over_a_cone_rim_at_the_seam() {
   TopoDS_Shape body = BRepPrimAPI_MakeCone(3.0, 0.5, 1000.0).Shape();
+  const TopoDS_Shape hole =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-0.4, 0.0, 999.6), gp::DZ()), 0.05, 16.0).Shape();
+  NCollection_List<TopoDS_Shape> holes;
   for (const double y : {-0.15, 0.0, 0.15}) {
-    body = cut(body, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-0.4, y, 999.6), gp::DZ()), 0.05, 16.0).Shape());
+    gp_Trsf place;
+    place.SetTranslation(gp_Vec(0.0, y, 0.0));
+    holes.Append(hole.Moved(TopLoc_Location(place)));
   }
+  body = cut_together(body, holes);
   body = joined(body, turned_pad(0.500001, 1000.0, 0.12));
   // The holes' walls and floors: the faces at x < -0.3 below the top.
   const TopoDS_Shape plain = without_features(body, 1000.0, [](const Bnd_Box& box) {

@@ -680,6 +680,7 @@ pub(super) fn ramp_down(
     let mut below: Vec<Vec<Option<usize>>> = Vec::with_capacity(heights.len());
     let mut before: Vec<bool> = Vec::new();
     for &z in &heights {
+        crate::stop::check()?;
         let blocked = walls.blocked_nodes(z);
         let mut found = walls.chains(z, &blocked);
         found.retain(|c| c.closed);
@@ -715,10 +716,13 @@ pub(super) fn ramp_down(
     let cutter = &walls.cutter;
     let descent = Descent {
         walls,
-        inner: SurfaceCutter::bull(
-            (cutter.radius + walls.lift - slack).max(cutter.radius / 2.0),
-            (cutter.corner + walls.lift - slack).max(0.0),
-        ),
+        inner: SurfaceCutter {
+            shank: cutter.shank.map(|[r, over]| [r + walls.lift - slack, over]),
+            ..SurfaceCutter::bull(
+                (cutter.radius + walls.lift - slack).max(cutter.radius / 2.0),
+                (cutter.corner + walls.lift - slack).max(0.0),
+            )
+        },
         inner_lift: walls.lift - slack,
         slack,
         steepest: ramp.angle.to_radians().tan(),

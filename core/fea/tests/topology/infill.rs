@@ -280,6 +280,8 @@ fn the_results_file_keeps_the_search() {
         structural: None,
         topology: None,
         printed: Some(printed),
+        vibration: None,
+        impact: None,
     };
     let bytes = mitcad_fea::store::encode(&stored);
     assert_eq!(

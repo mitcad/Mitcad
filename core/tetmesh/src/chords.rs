@@ -81,6 +81,49 @@ const RATIO_FLOOR: f64 = 0.05;
 /// The most elements round an edge that is split.
 const MAX_RING: usize = 32;
 
+/// How short the halves of a split edge may be.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Shortest {
+    /// Their length (mm: the smallest element's, so that a face smaller than
+    /// it keeps its edges).
+    pub half: f64,
+    /// On a hollow face with an exact surface instead, where that is less.
+    pub hollow: Option<HollowSplits>,
+}
+
+/// How short the halves may be on a hollow curved face, which keeps some
+/// elements per 90° whatever the smallest element (mitcad#6764,
+/// [`crate::sizes::HOLLOW_LEAST`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HollowSplits {
+    /// The angle each spans at least (radians).
+    pub arc: f64,
+    /// The length each has at least (mm).
+    pub half: f64,
+}
+
+impl From<f64> for Shortest {
+    fn from(half: f64) -> Self {
+        Self { half, hollow: None }
+    }
+}
+
+impl Shortest {
+    /// The length of the shortest halves anywhere.
+    fn least(&self) -> f64 {
+        self.hollow.map_or(self.half, |h| h.half.min(self.half))
+    }
+
+    /// Whether an edge `length` long whose sagitta is `share` of it may be
+    /// split, `hollow` on a hollow face with an exact surface.
+    fn allows(&self, length: f64, share: f64, hollow: bool) -> bool {
+        length >= 2.0 * self.half
+            || self.hollow.is_some_and(|h| {
+                hollow && length >= 2.0 * h.half && share >= sagitta_share(2.0 * h.arc)
+            })
+    }
+}
+
 /// The sagitta of a chord that spans the angle `turn` of a circle, over the
 /// chord's length: `(1 - cos(turn / 2)) / (2 sin(turn / 2))`. It does not
 /// depend on the radius, and on a cylinder an edge askew to the axis has
@@ -128,13 +171,13 @@ fn span(onto: &Onto, faces: [u32; 2], a: Vec3, b: Vec3) -> Option<f64> {
 /// The edges whose sagitta is more than `limit` of their length and whose
 /// halves are no shorter than `shortest`, those that move out of the wall
 /// first (they make room for the others), the deepest first.
-fn chords(mesh: &VolumeMesh, faces: &Onto, limit: f64, shortest: f64) -> Vec<Chord> {
+fn chords(mesh: &VolumeMesh, faces: &Onto, limit: f64, shortest: &Shortest) -> Vec<Chord> {
     let mut found: HashMap<(usize, usize), Chord> = HashMap::new();
     for (ends, edge) in boundary_edges(mesh) {
         let [f, g] = edge.faces[..] else { continue };
         let (a, b) = (mesh.nodes[ends.0], mesh.nodes[ends.1]);
         let length = v3::distance(a, b);
-        if !(length > 0.0 && length >= 2.0 * shortest) {
+        if !(length > 0.0 && length >= 2.0 * shortest.least()) {
             continue;
         }
         let middle = v3::scale(v3::add(a, b), 0.5);
@@ -189,6 +232,11 @@ fn chords(mesh: &VolumeMesh, faces: &Onto, limit: f64, shortest: f64) -> Vec<Cho
         }
         chord.inwards = v3::dot(inside, v3::sub(chord.onto, chord.middle)) > 0.0;
     }
+    out.retain(|chord| {
+        let length = v3::distance(mesh.nodes[chord.ends.0], mesh.nodes[chord.ends.1]);
+        let hollow = chord.inwards && !faces.free_form(&chord.faces);
+        shortest.allows(length, chord.share, hollow)
+    });
     out.sort_unstable_by(|x, y| {
         x.inwards
             .cmp(&y.inwards)
@@ -424,7 +472,12 @@ fn split(
 
 /// One pass over the boundary's chords, no element split twice in it;
 /// returns the splits.
-fn pass(mesh: &mut VolumeMesh, onto: &Onto, limit: f64, shortest: f64) -> Result<usize, MeshError> {
+fn pass(
+    mesh: &mut VolumeMesh,
+    onto: &Onto,
+    limit: f64,
+    shortest: &Shortest,
+) -> Result<usize, MeshError> {
     let list = chords(mesh, onto, limit, shortest);
     if list.is_empty() {
         return Ok(0);
@@ -452,8 +505,7 @@ fn pass(mesh: &mut VolumeMesh, onto: &Onto, limit: f64, shortest: f64) -> Result
 
 /// Splits the boundary edges that span more than [`ARCS`] times `arc` (the
 /// study's angle of an element on a curved face, radians) of their surface
-/// or curve and whose halves are at least `shortest` long (mm: the
-/// smallest element, so that a face smaller than it keeps its edges), and
+/// or curve and whose halves are at least as long as `shortest` says, and
 /// puts the boundary's nodes onto their surfaces after each pass, the
 /// elements in the hollows of concave faces taken out before it; returns
 /// the splits. `mesh.unsnapped` and `mesh.straightened` are kept up. The
@@ -463,16 +515,17 @@ pub(crate) fn split_long(
     surfaces: &[FaceSurface],
     reference: Option<&Reference>,
     arc: f64,
-    shortest: f64,
+    shortest: impl Into<Shortest>,
     control: &MeshControl,
 ) -> Result<usize, MeshError> {
+    let shortest = shortest.into();
     let onto = Onto::new(surfaces, reference);
     let limit = sagitta_share(ARCS * arc);
     let mut splits = 0;
     for _ in 0..PASSES {
         control.check()?;
         let peeled = peel(mesh, onto.exact(), onto.reference());
-        let made = pass(mesh, &onto, limit, shortest)?;
+        let made = pass(mesh, &onto, limit, &shortest)?;
         if peeled + made == 0 {
             break;
         }
@@ -696,6 +749,37 @@ pub(crate) mod tests {
         assert_eq!(splits, Ok(0));
         assert_eq!(same, mesh);
         assert!((sagitta_share(PI / 2.0) - 0.207_106_781).abs() < 1e-9);
+    }
+
+    /// With a smallest element longer than the halves (4.5 mm inside the
+    /// bend), an edge across a quarter turn is split on the inside, where
+    /// the halves span 45°, and not on the outside (mitcad#6764); not when a
+    /// half has to span 50° or be 4.6 mm long.
+    #[test]
+    fn an_edge_across_a_hollow_is_split_below_the_smallest_element() {
+        let splits = |radius: f64, apex: Vec3, degrees: f64, half: f64| {
+            let (mut mesh, surfaces) = across_a_bend(radius, apex);
+            let shortest = Shortest {
+                half: 1.1 * radius,
+                hollow: Some(HollowSplits {
+                    arc: degrees.to_radians(),
+                    half,
+                }),
+            };
+            split_long(
+                &mut mesh,
+                &surfaces,
+                None,
+                FRAC_PI_8,
+                shortest,
+                &MeshControl::new(),
+            )
+        };
+        let inside = on(OUTER, 45.0, 0.0);
+        assert_eq!(splits(INNER, inside, 24.0, 0.1), Ok(1));
+        assert_eq!(splits(INNER, inside, 50.0, 0.1), Ok(0));
+        assert_eq!(splits(INNER, inside, 24.0, 4.6), Ok(0));
+        assert_eq!(splits(OUTER, [0.0; 3], 24.0, 0.1), Ok(0));
     }
 
     /// Half an edge across a quarter turn, split where it was: it spans 45°,

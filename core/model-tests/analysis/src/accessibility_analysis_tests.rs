@@ -9,7 +9,7 @@
 //! out of the way when hidden or left out of the obstacles, a tool radius
 //! wider than the gap between them, and the plane method. The geometry of
 //! pockets and holes is tested on meshes of their own
-//! (`core/model/src/accessibility_tests.rs`).
+//! (`core/model-leaves/src/accessibility_tests.rs`).
 
 use serde_json::{Value, json};
 

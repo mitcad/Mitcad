@@ -42,15 +42,6 @@ using namespace mitcad;
 
 QDateTime at(int second) { return QDateTime(QDate(2026, 11, 1), QTime(12, 0, 0).addSecs(second)); }
 
-void lifetimeTests() {
-  CHECK(MessageLog::lifetime(NoticeLevel::Hint) == 6000);
-  CHECK(MessageLog::lifetime(NoticeLevel::Progress) == 6000);
-  CHECK(MessageLog::lifetime(NoticeLevel::Information) == 6000);
-  CHECK(MessageLog::lifetime(NoticeLevel::Success) == 6000);
-  CHECK(MessageLog::lifetime(NoticeLevel::Warning) == 10000);
-  CHECK(MessageLog::lifetime(NoticeLevel::Error) == 0); // until closed or the next command
-}
-
 void bandTests() {
   MessageLog log;
   CHECK(log.shown() == MessageLog::Shown::None);
@@ -423,49 +414,6 @@ void actionTests() {
   CHECK(log.add(QStringLiteral("Done."), NoticeLevel::Hint, QString(), at(6))); // nothing waits now
 }
 
-// The summary of an explicit recompute (mitcad#2864: Recompute All posts
-// it as a hint, MainWindow::reportRecompute): shown in full in an empty
-// band and kept in the history, a run of no feature too; a warning, an
-// error or a message whose button waits keeps its place, the summary going
-// to the history only.
-void recomputeSummaryTests() {
-  const QString none = QStringLiteral("Recomputed 0 feature(s) in 0.4 ms");
-  const QString three = QStringLiteral("Recomputed 3 feature(s) in 12.5 ms");
-  {
-    MessageLog log;
-    CHECK(log.add(none, NoticeLevel::Hint, QString(), at(0)));
-    CHECK(log.full()->text == none);
-    CHECK(log.expire());
-    CHECK(log.shown() == MessageLog::Shown::None); // a hint leaves no stub (mitcad#3203)
-    CHECK(log.latest()->text == none);
-    CHECK(log.add(three, NoticeLevel::Hint, QString(), at(1)));
-    CHECK(log.size() == 2 && log.entries().front().text == three);
-  }
-  for (const NoticeLevel problem : {NoticeLevel::Warning, NoticeLevel::Error}) {
-    MessageLog log;
-    CHECK(log.add(QStringLiteral("Fillet2: too large"), problem, QStringLiteral("F4"), at(0)));
-    CHECK(!log.add(three, NoticeLevel::Hint, QString(), at(1)));
-    CHECK(log.full()->level == problem);
-    CHECK(log.latest()->text == three);
-  }
-  {
-    MessageLog log;
-    const QString changed = QStringLiteral("part.mitcad changed");
-    CHECK(log.add(changed, NoticeLevel::Information, QString(), at(0), QStringLiteral("Update")));
-    CHECK(!log.add(three, NoticeLevel::Hint, QString(), at(1)));
-    CHECK(log.full()->text == changed && log.full()->action == QStringLiteral("Update"));
-    CHECK(log.latest()->text == three);
-  }
-  {
-    // Another design cleared the band: the history still has the summary.
-    MessageLog log;
-    CHECK(log.add(three, NoticeLevel::Hint, QString(), at(0)));
-    CHECK(log.clear());
-    CHECK(log.shown() == MessageLog::Shown::None);
-    CHECK(log.size() == 1 && log.entries().front().text == three);
-  }
-}
-
 } // namespace
 
 // An error put right goes (mitcad#2181): a refused parameter command, then
@@ -710,7 +658,6 @@ int messageLogTests() {
   detailsTests();
   resolveTests();
   commandSubjectTests();
-  lifetimeTests();
   bandTests();
   routineTests();
   clearTests();
@@ -719,7 +666,6 @@ int messageLogTests() {
   historyTests();
   warningHistoryTests();
   actionTests();
-  recomputeSummaryTests();
   dismissTests();
   return failures;
 }

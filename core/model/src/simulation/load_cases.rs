@@ -13,6 +13,18 @@ use super::{LoadSpec, SimulationStudy, StudyLoad, StudyLoadCase};
 /// Takes what `before` had into `after`: the loads renamed or deleted in
 /// the cases, the cases renamed in the study's settings.
 pub fn follow(before: &SimulationStudy, after: &mut SimulationStudy) {
+    // The phases of a vibration study's loads (mitcad#6433), unless the edit
+    // gives them itself.
+    if after.loads != before.loads && after.vibration == before.vibration {
+        let (loads, vibration) = (&after.loads, &mut after.vibration);
+        vibration.follow_loads(|name| {
+            if loads.iter().any(|load| load.name == name) {
+                Some(name.to_owned())
+            } else {
+                new_name(&before.loads, loads, name)
+            }
+        });
+    }
     if after.load_cases == before.load_cases {
         if after.loads != before.loads {
             follow_loads(&before.loads, &after.loads, &mut after.load_cases);

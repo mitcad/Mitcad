@@ -13,8 +13,9 @@
 #     AxisDistance1 (50), Body1's top rim as Diameter1 (Ø10).
 #   - A double-click on AxisDistance1's text in the view: its editor; a ±
 #     tolerance (0.1).
-#   - Its text dragged along its dimension line, then the line dragged:
-#     moved, kept relative to its picks.
+#   - Its text dragged, its dimension line going along across it
+#     (mitcad#6677), then the line dragged: moved, kept relative to its
+#     picks.
 #   - The Annotations window (command search): Gone marked broken;
 #     Diameter1's row double-clicked, an H7 fit; the kind filter and the
 #     search; both rows selected and changed together (Dark Gray, kept

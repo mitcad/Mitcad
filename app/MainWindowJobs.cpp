@@ -22,12 +22,14 @@
 
 #include "browser/BrowserController.hpp"
 #include "browser/TimelineWidget.hpp"
+#include "drawings/DrawingWorkspace.hpp"
 #include "framework/BusyTurns.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/ComputeProgress.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Json.hpp"
+#include "framework/ModelWorker.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/WaitCursor.hpp"
 #include "files/LockController.hpp"
@@ -213,6 +215,11 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
   // Scoped (mitcad#268): restored once, by the progress dialog or at the
   // end, also when the wait ends early or waits nest; logged.
   WaitCursor cursor(label);
+  // The first bodies' look is made while the command computes them, not
+  // after it (mitcad#6088): this thread only waits here.
+  if (m_viewer != nullptr && m_documentSession->jobDrawsBodies()) {
+    m_viewer->prepareBodyLook();
+  }
   // A batch's jobs share its dialog (mitcad#5090, beginJobBatch): due once
   // the batch has run that long, saying the batch's stage and time, kept
   // after this job; its Cancel stops the job waited for then.
@@ -354,13 +361,38 @@ QJsonObject MainWindow::command(const QJsonObject& command) {
       !posingRefusal().isEmpty()) {
     throw ReadOnlyError(posingRefusal().toStdString());
   }
+  // The open drawing sketch's own steps are told from the others by the
+  // depth each command ran at (mitcad#6820).
+  const int sketchDepth = m_drawingWorkspace != nullptr ? m_drawingWorkspace->sketchUndoDepth() : -1;
   QJsonObject answer = m_documentSession->command(command);
+  if (sketchDepth >= 0) {
+    m_drawingWorkspace->sketchStepDone(name, sketchDepth);
+  }
   // Edit in Place (mitcad#2321): what the command picked on the assembly,
   // frozen, in the message band.
   if (m_inPlaceHolder && answer.contains(QStringLiteral("in_place_notices"))) {
     showInPlaceNotices(answer);
   }
   return answer;
+}
+
+bool MainWindow::queryWithProgress(const QString& label, const QString& stage, const QJsonObject& query,
+                                   QJsonObject& answer) {
+  Q_ASSERT(!m_viewer->isPainting());
+  Document& document = *m_document;
+  const QByteArray request = compactJson(query);
+  QJsonObject read;
+  const bool done = m_documentSession->runReadJob(
+      label, stage,
+      [&document, &request, &read](ModelJob& job) {
+        const AttachedJob attached(document, job);
+        read = parseObject(document.query(rustStr(request)));
+      },
+      JobLog::WhenSlow);
+  if (done) {
+    answer = read;
+  }
+  return done;
 }
 
 QJsonObject MainWindow::modelPreview(const QByteArray& command, const QString& name) {

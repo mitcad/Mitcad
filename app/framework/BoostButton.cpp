@@ -15,6 +15,7 @@
 #include <QToolTip>
 #include <QtLogging>
 
+#include "Diagnostics.hpp"
 #include "Icons.hpp"
 #include "PlaceWatcher.hpp"
 #include "Theme.hpp"
@@ -293,6 +294,9 @@ void BoostButton::changeEvent(QEvent* event) {
 }
 
 void BoostButton::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || window() == nullptr) {
     return;
   }

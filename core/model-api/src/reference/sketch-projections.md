@@ -193,7 +193,7 @@ The link is changed by two commands, each one undo step (`Detach <name>`,
 | `link_reference` | `feature`: a detached `reference_faces` or `reference_edges` | `feature`, `linked` (true), `status`; the kept shape is dropped and the linked curves are named as they were. Refused in words: another feature (`only a reference of faces or edges is linked to its sources`), a linked reference (`the reference is linked to its sources already`) and a link that would fail (`the reference cannot be linked to its sources: ` with the reason the feature would give); the reference then stays detached. An `edit_feature` with new sources and no `detached` links it to them |
 
 The `timeline` query gives each reference's `source_link`: `"linked"` or
-`"detached"`. Code: `core/model/src/document/reference_links.rs`,
+`"detached"`. Code: `core/model-commands/src/document/reference_links.rs`,
 `core/model-api/src/reference_links.rs`.
 
 #### Refusals of a reference, and sources that cannot be read
@@ -247,7 +247,7 @@ Code: `core/model/src/features/reference_geometry.rs` (`linked_faces`,
 `core/model/src/exchange/step_tree.rs`, `geometry/src/edge_copies.cpp`
 (`free_curve_names`, `with_free_curve_names`), `geometry/src/shape.cpp`,
 `geometry/src/import.cpp` (`compound`), `geometry/io/src/xcaf.cpp`,
-`core/ffi/src/kernel/edge_copies.rs`.
+`core/ffi-kernel/src/kernel/edge_copies.rs`.
 
 Tests, `core.model-tests.links` (mock kernel):
 
@@ -529,7 +529,7 @@ keeps all its letters.
 - Explode Text turns a whole-text profile in a list into one profile per
   region of the text's ink, each under its key after the explode
   (`Rename::whole_text` in
-  `core/model/src/document/sketch_explode_text.rs`); one that no single
+  `core/model-commands/src/document/sketch_explode_text.rs`); one that no single
   region matches is a warning, as other lost names are.
 - A Sheet feature that refuses split profiles (one region per reference)
   takes a text of one letter only.
@@ -1508,7 +1508,10 @@ since two projections that coincide at one time may differ after a change
   sources differ;
 - a region whose name changes (names are made of curve ids) and that a
   later feature uses is a warning; the whole is one undo step, and it is
-  refused when there is nothing to clean up.
+  refused when there is nothing to clean up. A feature uses a region of
+  this sketch when it takes it as a profile or names a face or an edge made
+  from it; a region of another sketch with the same name does not count
+  (`sketch_region_uses.rs`), here and in the two commands below.
 
 ### Clean Up Stale Projections
 
@@ -1677,7 +1680,7 @@ warning.
   `sketch_projections` (how many sketches), which offers it in the
   Timeline's and Browser's menus.
 
-Code: `core/model/src/document/sketch_again.rs`
+Code: `core/model-commands/src/document/sketch_again.rs`
 (`Document::project_sketch_again`), `core/sketch/src/whole_again.rs`
 (`SketchEdit::project_onto`, `SketchEdit::drop_projections`,
 `match_projections`), `core/model-api/src/sketch_again.rs`. Tests:
@@ -2068,7 +2071,7 @@ designs met are read from their files without their B-rep data, each once
 per check (`document/assembly_projection_cycles.rs`).
 
 Code: `core/sketch/src/assembly_projection.rs` (the record, Freeze
-Projection), `core/model/src/document/assembly_projections.rs` (Link to
+Projection), `core/model-commands/src/document/assembly_projections.rs` (Link to
 Assembly, the list, the sources, the update, `holder_name`),
 `core/model/src/document/assembly_projection_cycles.rs`,
 `core/model/src/document/edit_in_place.rs` (where each body shown is in the

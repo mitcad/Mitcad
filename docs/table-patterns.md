@@ -67,6 +67,35 @@ design's values (its parameters, its sketches) and the table's fingerprint
 (`Read::Table`), so the pattern is evaluated again when the table, a
 variable's parameter, a sketch or the features change.
 
+A row's values can also come from other tables: with a column that sets
+`Size`, the parameter `Head = XLOOKUP(Size; Screws.Size; Screws.dk)` is
+worked out again for each row. The tables that the variables' parameters
+and the parameters depending on them look values up in are read too, and so
+are the other parameters those name (mitcad#6721). A changed cell of
+`Screws` (an edit, an import of its CSV) then evaluates the pattern again in
+the undo step of the table's edit, also when only a row uses the cell and
+the design's own `Head` stays: the copies' sizes, the features their
+conditions leave out, and the rows whose key the table lacked follow it. An
+edit of a table that no row's values come from does not.
+
+How a parameter is worked out counts as well as its value (mitcad#6729).
+With Size 10 mm in the design, `Width = Size * 2` changed to
+`Width = Size + 10 mm` keeps the design's 20 mm, but a row with Size 15 mm
+goes from 30 to 25 mm. For every parameter that the copies take, and those
+its value comes from, the pattern reads the formula by which it follows the
+variables' parameters (`Read::Formula`: its expression, limits and unit
+without the parameters' names, and the parameters they name), or that it
+follows none of them. An edit of an expression or a limit that changes one
+of these evaluates the pattern again in the edit's undo step, also when no
+value of the design changes (`history_reuse::copies_follow_edit`): a
+parameter's new formula, and a parameter that starts or stops following a
+variable. A rename does not, nor does an edit of an expression that no
+copy's values come from, unless it changes a body before the pattern: the
+pattern takes in all of its component's, which its copies could reach.
+Patterns with
+[parameter steps](../core/model-api/src/reference/solid-features.md#pattern-increments-boundary-and-overrides)
+read the same of the parameters they step, tables included.
+
 Features that can build their tool again: extrusions (from sketches or
 from a body's face), holes (their positions where the row's values put
 them, their diameters, depths and counterbores the row's: a panel's
@@ -133,6 +162,11 @@ Rules:
 - The conditions are read as the pattern's own reads (`Read::Condition`,
   with the parameters they name), so editing a condition evaluates the
   pattern again.
+- A condition can read a table itself, also another one than the pattern's:
+  `Pocket_W < INDEX(Limits.Value; 1)`. That table is read too
+  (`Read::Table`), so a changed cell of it evaluates the pattern again in
+  the undo step of the table's edit, also when the condition gives the
+  design the same value as before (mitcad#6715).
 
 ## Rows that make no copy
 
@@ -160,7 +194,10 @@ A frame `row<k>` at each copy's place (its origin the row's place, its x
 axis the frame's turned by the row's angle, its z the frame's normal) is a
 mount frame of the pattern: a joint origin placed by
 `{"mount": "F9:mount(row2)"}` follows row 2, so a component (a label
-holder, a divider) placed by it follows the row.
+holder, a divider) placed by it follows the row. Rows count from 1; a
+name that is no row's (`row0`, `end`) is refused. A row that is not in the
+table, is left out or has no place (an empty row, cells that do not fit)
+has no frame, which the joint origin on it then says.
 
 ## The table and its users
 
@@ -182,9 +219,10 @@ holder, a divider) placed by it follows the row.
   values.
 - A table picked by rows of a configuration.
 
-Tests: `core/model-tests/features-solid/src/table_pattern_tests.rs` (a
+Tests: `core/model-tests/features-patterns/src/table_pattern_tests.rs` (a
 tray's pockets, blocks of the rows' sizes, a plate's holes of the rows'
-diameters, a revolution of the row's radius) and
+diameters, a revolution of the row's radius, a joint origin on a row's
+frame) and
 `table_pattern_rows_tests.rs` (a compartment tray's scoops by a 0/1 and a
 true/false column, the original by the design's value, a fillet on a
 left-out copy, the file).

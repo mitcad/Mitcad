@@ -152,6 +152,46 @@ fn a_sub_component_s_explode_view_moves_each_of_its_placements() {
     assert_eq!(doc.undo_depth(), depth);
 }
 
+/// A single body of a component placed below, moved at one placement alone
+/// while its arm moves too (mitcad#6653).
+#[test]
+fn a_single_placed_body_an_explode_moves_is_animated() {
+    let (mut doc, _) = arms();
+    let pin = doc
+        .instances()
+        .into_iter()
+        .find(|i| i.path_name == "Arm:2/Pin:1")
+        .unwrap()
+        .body;
+    command(
+        &mut doc,
+        json!({"cmd": "add_explode_view", "name": "Solo", "steps": [
+            {"placed_bodies": [{"body": pin.to_string(), "occurrence": "Arm:2/Pin:1"}],
+             "distance": 20, "direction": "x"},
+            {"occurrences": ["Arm:2"], "distance": 10, "direction": "y"}]}),
+    );
+    let path = temp_path("solo.usdz");
+    let result = command(
+        &mut doc,
+        json!({"cmd": "export", "path": path,
+               "animation": {"fps": 1, "explode": "Solo", "frames": 3}}),
+    );
+    let moved = result["animation"]["moved"].as_array().unwrap();
+    assert!(moved.contains(&json!(doc.body_name(pin))), "{result}");
+    let layer = layer(&path);
+    let mesh = mitcad_usdz::identifier(&doc.body_name(pin));
+    // In its component, which its arm takes along.
+    let block = samples(&layer, &format!("/solo/Arm_2/Pin_1/{mesh}")).unwrap();
+    assert!(
+        near(
+            &translations(&block),
+            &[[0.0; 3], [20.0, 0.0, 0.0], [20.0, 0.0, 0.0]]
+        ),
+        "{block:?}"
+    );
+    assert!(samples(&layer, &format!("/solo/Arm_1/Pin_1/{mesh}")).is_none());
+}
+
 #[test]
 fn a_root_body_an_explode_moves_is_animated() {
     let (mut doc, root_body) = arms();

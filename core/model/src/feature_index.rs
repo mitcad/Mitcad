@@ -21,7 +21,8 @@ use crate::features::FeatureEntry;
 use crate::ids::FeatureUid;
 
 #[derive(Default, Clone)]
-struct Positions {
+#[doc(hidden)]
+pub struct Positions {
     positions: HashMap<FeatureUid, usize>,
     /// The number of entries of the timeline indexed from its start.
     indexed: usize,
@@ -30,7 +31,8 @@ struct Positions {
 /// Positions of features in a timeline by uid (see the module docs). A
 /// copy takes what the index holds; an index compares equal to any other.
 #[derive(Default)]
-pub(crate) struct FeatureIndex(Mutex<Positions>);
+#[doc(hidden)]
+pub struct FeatureIndex(Mutex<Positions>);
 
 impl FeatureIndex {
     fn lock(&self) -> MutexGuard<'_, Positions> {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/repeated_parts.rs.
+// C++ half of core/ffi-kernel/src/kernel/repeated_parts.rs.
 
 #include "bridge/shape.hpp"
 #include "rust/cxx.h"

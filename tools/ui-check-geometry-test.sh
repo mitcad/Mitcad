@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/CheckGeometry.cpp app/commands/CheckGeometry.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/framework/ResultRows.cpp app/framework/CommandSession.cpp app/MainWindowNoticeHover.cpp
-# check-all sources: core/model-api/src/check_geometry.rs core/ffi/src/kernel/geometry_check.rs core/cpp/bridge/geometry_check.cpp
+# check-all sources: core/model-api/src/check_geometry.rs core/ffi-kernel/src/kernel/geometry_check.rs core/cpp/bridge/geometry_check.cpp
 # check-all sources: geometry/src/geometry_check.cpp geometry/include/mitcad/geometry/geometry_check.hpp
 # check-all sources: tools/ui-scripts/check-geometry.mitcad-ui tools/ui-scripts/check-geometry.json tools/cli
 # Check Geometry (mitcad#3113, GitHub mitcad/Mitcad#951) through the real

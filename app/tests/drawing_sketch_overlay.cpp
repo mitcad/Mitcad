@@ -148,6 +148,29 @@ int drawingSketchOverlayTests() {
   CHECK(mitcad::drawings::drawingSketchOverlayText(overlay) ==
         QStringLiteral("curves 4 (free c3, c4, c5; construction c4; hidden c5; projected c1); points 8 (fixed 2); dof 7"));
   CHECK(mitcad::drawings::drawingSketchOverlayText(DrawingSketchOverlay()) == QStringLiteral("none"));
+
+  // In a view with breaks (mitcad#6318) only what they leave is drawn, and
+  // a point they take out has no handle.
+  const QJsonObject broken = QJsonDocument::fromJson(QByteArray(R"json({
+    "curves": [
+      {"id": "c3", "line": [[100, 50], [144, 50]],
+       "pieces": [{"line": [[100, 50], [120, 50]]}, {"polyline": [[124, 50], [130, 50], [144, 50]]}]},
+      {"id": "c5", "line": [[121, 60], [123, 60]], "pieces": []}
+    ],
+    "points": [
+      {"id": "p1", "at": [0, 0], "sheet": [100, 50]},
+      {"id": "p4", "at": [12, 0], "sheet": [121, 60], "in_break": true}
+    ],
+    "solved": true, "dof": 2
+  })json")).object();
+  const DrawingSketchOverlay cut = mitcad::drawings::parseDrawingSketchOverlay(broken);
+  CHECK(cut.curves.size() == 2);
+  if (cut.curves.size() == 2) {
+    CHECK(cut.curves.at(0).pieces.size() == 2 && cut.curves.at(0).pieces.at(1).size() == 3);
+    CHECK(cut.curves.at(1).pieces.isEmpty());
+  }
+  CHECK(cut.handles.size() == 1 && cut.handles.at(0).id == QStringLiteral("p1"));
+  CHECK(overlay.curves.at(1).pieces.size() == 1);
 #undef CHECK
   return failures;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/MainWindow.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/document/cam/chain.rs core/model-api/src/cam.rs
+# check-all sources: core/model-cam/src/document/cam/chain.rs core/model-api/src/cam.rs
 # check-all sources: tools/ui-scripts/cam-select-chain-pocket.mitcad-ui tools/ui-scripts/cam-select-chain.json
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp
 # Select Chain in the Pocket and Adaptive Clearing panels (AF3b P1), the

@@ -64,6 +64,7 @@ view/spaceMouse	true
 view/spaceMouseSpeed	1
 view/spaceMouseAxesOff	[]
 view/spaceMouseAxesReversed	[]
+view/spaceMouseAxesAction	pan-x,pan-y,zoom,tilt,spin,roll
 view/spaceMouseMode	object
 view/spaceMouseOrbitCenter	model
 view/spaceMouseLockHorizon	false
@@ -150,6 +151,7 @@ browser/showDesignPolicy	false
 timeline/presentation	strip
 timeline/historyRowSpacing	standard
 timeline/sketchSteps	in-place
+floating/timelineDragOut	true
 timeline/subcomponents	true
 start/compactList	false
 start/browseView	cards
@@ -180,6 +182,7 @@ documents/idleMinutes	10
 documents/newDesignSave	ask
 documents/newDesignPreset	ask
 documents/groundFirstComponent	false
+documents/newDesignMaterial	mitcad/steel
 documents/startAction	start_page
 documents/designSwitchOrder	recent
 start/showAtLaunch	true
@@ -279,6 +282,8 @@ browser/linkedRowEditInPlace	false
 libraries/useGit	false
 # Panel layout
 configuration/panelCollapsed	false
+browser/cardCollapsed	false
+timeline/listCardCollapsed	false
 view/timelineHidden	false
 view/toolbarPanelHidden	false
 projects/panel	false

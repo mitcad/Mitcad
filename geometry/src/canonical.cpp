@@ -58,8 +58,10 @@
 #include <Geom_ToroidalSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_BezierCurve.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -161,6 +163,204 @@ bool spline_curve(occ::handle<Geom_Curve> curve) {
     curve = occ::down_cast<Geom_TrimmedCurve>(curve)->BasisCurve();
   }
   return curve->IsKind(STANDARD_TYPE(Geom_BSplineCurve)) || curve->IsKind(STANDARD_TYPE(Geom_BezierCurve));
+}
+
+// The polynomial pieces of a spline along one parameter: its distinct knots
+// and its degree, with its period where it repeats. Degree 0 for anything
+// but a B-spline or Bezier, which has no pieces to look into.
+struct SplinePieces {
+  std::vector<double> knots;
+  int degree = 0;
+  double period = 0.0;
+};
+
+// The pieces of a surface along u or v.
+SplinePieces surface_pieces(occ::handle<Geom_Surface> surface, bool in_u) {
+  for (auto trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface); !trimmed.IsNull();
+       trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  SplinePieces out;
+  if (const auto spline = occ::down_cast<Geom_BSplineSurface>(surface); !spline.IsNull()) {
+    const int count = in_u ? spline->NbUKnots() : spline->NbVKnots();
+    for (int i = 1; i <= count; ++i) {
+      out.knots.push_back(in_u ? spline->UKnot(i) : spline->VKnot(i));
+    }
+    out.degree = in_u ? spline->UDegree() : spline->VDegree();
+    if (in_u ? spline->IsUPeriodic() : spline->IsVPeriodic()) {
+      out.period = out.knots.back() - out.knots.front();
+    }
+  } else if (const auto bezier = occ::down_cast<Geom_BezierSurface>(surface); !bezier.IsNull()) {
+    out.knots = {0.0, 1.0};
+    out.degree = in_u ? bezier->UDegree() : bezier->VDegree();
+  }
+  return out;
+}
+
+// The pieces of a curve, in space or in a surface's parameters.
+template <class Trimmed, class BSpline, class Bezier, class Curve>
+SplinePieces curve_pieces(occ::handle<Curve> curve) {
+  for (auto trimmed = occ::down_cast<Trimmed>(curve); !trimmed.IsNull(); trimmed = occ::down_cast<Trimmed>(curve)) {
+    curve = trimmed->BasisCurve();
+  }
+  SplinePieces out;
+  if (const auto spline = occ::down_cast<BSpline>(curve); !spline.IsNull()) {
+    for (int i = 1; i <= spline->NbKnots(); ++i) {
+      out.knots.push_back(spline->Knot(i));
+    }
+    out.degree = spline->Degree();
+    if (spline->IsPeriodic()) {
+      out.period = out.knots.back() - out.knots.front();
+    }
+  } else if (const auto bezier = occ::down_cast<Bezier>(curve); !bezier.IsNull()) {
+    out.knots = {0.0, 1.0};
+    out.degree = bezier->Degree();
+  }
+  return out;
+}
+
+// Adds to `out` the knots from `first` to `last`, a periodic spline's in
+// every period between them.
+void add_knots_between(const SplinePieces& pieces, double first, double last, std::vector<double>& out) {
+  if (pieces.knots.empty()) {
+    return;
+  }
+  const bool repeats = pieces.period > 0.0;
+  const double from = repeats ? std::floor((first - pieces.knots.back()) / pieces.period) : 0.0;
+  const double to = repeats ? std::ceil((last - pieces.knots.front()) / pieces.period) : 0.0;
+  for (double turn = from; turn <= to; turn += 1.0) {
+    for (const double knot : pieces.knots) {
+      const double at = knot + turn * pieces.period;
+      if (at >= first && at <= last) {
+        out.push_back(at);
+      }
+    }
+  }
+}
+
+// Parameters from `first` to `last` in order, each once.
+void put_in_order(std::vector<double>& parameters, double first, double last) {
+  for (double& parameter : parameters) {
+    parameter = std::clamp(parameter, first, last);
+  }
+  std::sort(parameters.begin(), parameters.end());
+  const double same = 1e-12 * (last - first);
+  parameters.erase(std::unique(parameters.begin(), parameters.end(),
+                               [same](double a, double b) { return b - a <= same; }),
+                   parameters.end());
+}
+
+// Adds to `out` the points at which one polynomial piece of `degree` is
+// measured, its ends among them: the extrema of the Chebyshev polynomial of
+// twice the degree. A polynomial of the degree is nowhere on the piece more
+// than 1 / cos(45 degrees) = 1.42 times as large as at the largest of them,
+// so that no bulge of the piece lies between them unseen.
+void add_piece_points(double first, double last, int degree, std::vector<double>& out) {
+  const int count = 2 * std::max(degree, 1);
+  for (int k = 0; k <= count; ++k) {
+    out.push_back(0.5 * (first + last) - 0.5 * (last - first) * std::cos(kPi * k / count));
+  }
+}
+
+// The parameters from `first` to `last` at which a spline of those pieces is
+// measured: `even` + 1 spread evenly, and those of add_piece_points in every
+// knot span between them (mitcad#6818: a bulge 0.0002 high in one span of 40
+// lay between 9, 13 and 21 points spread over the whole side, and a face
+// that lay twice the widest tolerance off its torus was put on it).
+std::vector<double> measured_parameters(const SplinePieces& pieces, double first, double last, int even) {
+  std::vector<double> out;
+  for (int k = 0; k <= even; ++k) {
+    out.push_back(first + (last - first) * k / even);
+  }
+  if (pieces.degree > 0 && first < last) {
+    std::vector<double> ends = {first, last};
+    add_knots_between(pieces, first, last, ends);
+    put_in_order(ends, first, last);
+    for (std::size_t i = 1; i < ends.size(); ++i) {
+      add_piece_points(ends[i - 1], ends[i], pieces.degree, out);
+    }
+    put_in_order(out, first, last);
+  }
+  return out;
+}
+
+// Calls `at` with the points of a face's surface (global coordinates) over
+// the face's parameter bounds at which it is measured (measured_parameters
+// both ways) until it returns false; whether it never did.
+template <class At>
+bool each_measured_point(const TopoDS_Face& face, int even, At&& at) {
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  const std::vector<double> us = measured_parameters(surface_pieces(surface, true), u0, u1, even);
+  const std::vector<double> vs = measured_parameters(surface_pieces(surface, false), v0, v1, even);
+  const BRepAdaptor_Surface own(face, false);
+  for (const double u : us) {
+    for (const double v : vs) {
+      if (!at(own.Value(u, v))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The parameters from `first` to `last` at which an edge of a face is
+// measured: `even` + 1 spread evenly, and those of add_piece_points in every
+// piece of the edge, which ends at a knot of its curve, at one of its pcurve
+// and where the pcurve crosses a knot line of the surface (a boundary walked
+// along a spline side is one straight pcurve through all the side's spans).
+std::vector<double> measured_edge_parameters(const occ::handle<Geom_Curve>& curve,
+                                             const occ::handle<Geom2d_Curve>& pcurve,
+                                             const occ::handle<Geom_Surface>& surface, double first, double last,
+                                             int even) {
+  const SplinePieces in_space = curve_pieces<Geom_TrimmedCurve, Geom_BSplineCurve, Geom_BezierCurve>(curve);
+  const SplinePieces on_surface = curve_pieces<Geom2d_TrimmedCurve, Geom2d_BSplineCurve, Geom2d_BezierCurve>(pcurve);
+  const SplinePieces across[2] = {surface_pieces(surface, true), surface_pieces(surface, false)};
+  SplinePieces pieces;
+  pieces.degree = std::max({in_space.degree, on_surface.degree, across[0].degree, across[1].degree});
+  add_knots_between(in_space, first, last, pieces.knots);
+  add_knots_between(on_surface, first, last, pieces.knots);
+  if (across[0].degree > 0 || across[1].degree > 0) {
+    const std::vector<double> looked = measured_parameters(
+        on_surface.degree > 0 ? on_surface : SplinePieces{{first, last}, 1, 0.0}, first, last, even);
+    for (int way = 0; way < 2; ++way) {
+      const auto coordinate = [&](double t) {
+        const gp_Pnt2d uv = pcurve->Value(t);
+        return way == 0 ? uv.X() : uv.Y();
+      };
+      double before = coordinate(looked.front());
+      for (std::size_t i = 1; i < looked.size(); ++i) {
+        const double after = coordinate(looked[i]);
+        std::vector<double> crossed;
+        // (Not along a knot line, the coordinate steady but for its rounding.)
+        if (std::abs(after - before) > 1e-12 * (1.0 + std::abs(before))) {
+          add_knots_between(across[way], std::min(before, after), std::max(before, after), crossed);
+        }
+        for (const double knot : crossed) {
+          double low = looked[i - 1];
+          double high = before == knot ? low : looked[i];
+          while (high - low > 1e-13 * (last - first)) {
+            const double middle = 0.5 * (low + high);
+            if (!(low < middle && middle < high)) {
+              break;
+            }
+            if ((coordinate(middle) < knot) == (before < knot)) {
+              low = middle;
+            } else {
+              high = middle;
+            }
+          }
+          pieces.knots.push_back(high);
+        }
+        before = after;
+      }
+    }
+  }
+  return measured_parameters(pieces, first, last, even);
 }
 
 // The pcurve of `curve` (from `first` to `last`, in global coordinates) on
@@ -1305,25 +1505,21 @@ void add_axes(const NCollection_List<TopoDS_Shape>& faces, const TopoDS_Shape& e
 }
 
 // Whether the surface of `face` lies within `within` of `surface` (global
-// coordinates) over the face: a grid over its parameter bounds.
+// coordinates) over the face: a grid over its parameter bounds, with points
+// in every knot span of a spline (each_measured_point).
 bool lies_on(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface, double within) {
-  double u0 = 0.0;
-  double u1 = 0.0;
-  double v0 = 0.0;
-  double v1 = 0.0;
-  BRepTools::UVBounds(face, u0, u1, v0, v1);
-  const BRepAdaptor_Surface own(face, false);
   constexpr int kGrid = 8;
-  for (int i = 0; i <= kGrid; ++i) {
-    for (int j = 0; j <= kGrid; ++j) {
-      const gp_Pnt point = own.Value(u0 + (u1 - u0) * i / kGrid, v0 + (v1 - v0) * j / kGrid);
-      GeomAPI_ProjectPointOnSurf projection(point, surface);
-      if (projection.NbPoints() == 0 || projection.LowerDistance() > within) {
-        return false;
-      }
+  GeomAPI_ProjectPointOnSurf projection;
+  bool given = false;
+  return each_measured_point(face, kGrid, [&](const gp_Pnt& point) {
+    if (given) {
+      projection.Perform(point);
+    } else {
+      projection.Init(point, surface);
+      given = true;
     }
-  }
-  return true;
+    return projection.NbPoints() != 0 && projection.LowerDistance() <= within;
+  });
 }
 
 // The surface of a face in global coordinates.
@@ -1393,7 +1589,8 @@ struct BoundaryMove {
 // farther; such a face still checks valid, the tolerances of its edges and
 // vertices grown to cover the distance, and its area and the solid's
 // volume move by little where the face is narrow (the rounding of a fin's
-// crest 0.31 mm off the file's, mitcad#5202).
+// crest 0.31 mm off the file's, mitcad#5202). The points lie in every knot
+// span the edge runs through (measured_edge_parameters, mitcad#6818).
 template <class Within>
 BoundaryMove boundary_moved(const TopoDS_Face& face, const TopoDS_Face& after, const BRepTools_Modifier& modifier,
                             const ShapeData<Canonical::Edge>& curves, Within&& within) {
@@ -1442,8 +1639,7 @@ BoundaryMove boundary_moved(const TopoDS_Face& face, const TopoDS_Face& after, c
     }
     const bool new_curve = curves.IsBound(edge);
     const double may = within(edge);
-    for (int k = 0; k <= kSamples; ++k) {
-      const double t = first + (last - first) * k / kSamples;
+    for (const double t : measured_edge_parameters(curve, pcurve, before_surface, first, last, kSamples)) {
       const gp_Pnt2d uv = pcurve->Value(t);
       const gp_Pnt point = before_surface->Value(uv.X(), uv.Y());
       const gp_Pnt on_curve = curve->Value(t);
@@ -2708,6 +2904,20 @@ occ::handle<Geom_Surface> revolution_on_axis(const TopoDS_Face& face, const gp_A
   double cr = 0.0;
   double circle_off = 0.0;
   const bool circle = fit_circle(rho, height, ca, cb, cr, circle_off);
+  // How far the face lies off them in every knot span, not at the fitted
+  // points alone (mitcad#6818); the fits stay those of the even grid.
+  if (line_off <= within || (circle && circle_off <= within)) {
+    each_measured_point(face, kGrid, [&](const gp_Pnt& point) {
+      const gp_Vec to(origin, point);
+      const double h = to.Dot(along);
+      const double r = (to - along * h).Magnitude();
+      line_off = std::max(line_off, std::abs((h - ly) * ldx - (r - lx) * ldy));
+      if (circle) {
+        circle_off = std::max(circle_off, std::abs(std::hypot(r - ca, h - cb) - cr));
+      }
+      return line_off <= within || (circle && circle_off <= within);
+    });
+  }
   occ::handle<Geom_Surface> out;
   double off = 0.0;
   constexpr double kFlat = 1e-12;
@@ -2790,6 +3000,14 @@ occ::handle<Geom_Surface> cylinder_along(const TopoDS_Face& face, const gp_Dir& 
   double r = 0.0;
   double off = 0.0;
   if (!(line_off > within) || !fit_circle(xs, ys, a, b, r, off) || off > within || !(r > within)) {
+    return occ::handle<Geom_Surface>();
+  }
+  // (In every knot span, as in revolution_on_axis.)
+  if (!each_measured_point(face, kGrid, [&](const gp_Pnt& point) {
+        const gp_Vec to(point.XYZ());
+        off = std::max(off, std::abs(std::hypot(to.Dot(x) - a, to.Dot(y) - b) - r));
+        return off <= within;
+      })) {
     return occ::handle<Geom_Surface>();
   }
   const gp_Pnt centre = gp::Origin().Translated(x * a + y * b);

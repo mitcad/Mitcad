@@ -1507,7 +1507,8 @@ fn a_tangent_distance_dimension_takes_the_side_the_file_measures() {
             side: Some("near_far"),
             near_first: false,
         },
-        // A 3 mm circle 5 mm off the centre, within the 12 mm one.
+        // A 3 mm circle 5 mm off the centre, within the 12 mm one (driven
+        // by a parameter, below).
         Case {
             other: circle(0.5, 0.3),
             value: 0.4,
@@ -1552,15 +1553,29 @@ fn a_tangent_distance_dimension_takes_the_side_the_file_measures() {
             "p2"
         };
         let value = case.value;
-        let dump = group_sketch_dump(
-            vec![],
-            points,
-            curves,
-            json!([]),
-            json!([{"id": "d0", "type": "SketchTangentDistanceDimension", "value": value,
-                    "isDriving": false,
-                    "refs": {"circleOrArc": "c0", "entityOne": other}}]),
-        );
+        // The circle inside the other as a parameter drives it, its circles
+        // named by `entities` (mitcad#3765).
+        let driven = case.kind == "tangent_circle_distance" && case.side == Some("inside");
+        let expression = format!("{} mm", value * 10.0);
+        let (parameters, dimension) = if driven {
+            (
+                vec![
+                    json!({"name": "d1", "expression": expression, "value": value,
+                            "unit": "mm"}),
+                ],
+                json!({"id": "d0", "type": "SketchTangentDistanceDimension",
+                       "parameter": param("d1", &expression, value, "mm"),
+                       "refs": {"entities": ["c0", other]}}),
+            )
+        } else {
+            (
+                vec![],
+                json!({"id": "d0", "type": "SketchTangentDistanceDimension", "value": value,
+                       "isDriving": false,
+                       "refs": {"circleOrArc": "c0", "entityOne": other}}),
+            )
+        };
+        let dump = group_sketch_dump(parameters, points, curves, json!([]), json!([dimension]));
         let mut doc = Document::new(MockKernel::default());
         let report = import(&mut doc, &dump);
         assert_parametric(&report);

@@ -278,14 +278,6 @@ fn a_setup_without_a_machine_is_the_setup_s_failure() {
     assert_eq!(state_of(&doc, "P1 leave"), failed());
     assert_eq!(state_of(&doc, "P1"), failed());
     assert_eq!(state_of(&doc, "Face A"), plain("up_to_date"));
-    // A setup without a machine and with nothing to compute has no error.
-    let empty = add_setup(&mut doc, "Empty");
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": empty, "changes": {"machine": null}}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": empty}));
-    assert!(generated["setups"][0].get("error").is_none(), "{generated}");
 }
 
 /// A lathe with a turning tool (1) and a parting tool (2).

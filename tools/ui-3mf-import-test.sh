@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/3mf core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/3mf core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: tools/ui-scripts/3mf-import.mitcad-ui tools/ui-scripts/3mf-import.json
 # 3MF import (mitcad#2156) through the real UI, the shared input script
 # tools/ui-scripts/3mf-import.mitcad-ui (also run by

@@ -37,7 +37,7 @@
 //! Sketches saved before keep what Mirror wrote then: a Symmetry of every
 //! mirrored curve. [`repeats_warning`] tells a sketch whose mirror repeats
 //! a point's symmetry, and [`hold_once`] rewrites those symmetries as
-//! [`hold`] chooses them (Auto Fix, `core/model/src/document/auto_fix.rs`).
+//! [`hold`] chooses them (Auto Fix, `core/model-commands/src/document/auto_fix.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 

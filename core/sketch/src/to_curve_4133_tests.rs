@@ -458,32 +458,34 @@ fn the_budget_is_the_need_plus_three_or_maximum_control_points() {
 
 #[test]
 fn maximum_control_points_caps_the_fit_or_refuses_with_the_deviation() {
-    for (max, tolerance) in [(4, None), (20, Some(0.01))] {
-        let mut params = Parameters::default();
-        let mut edit = new_edit(&mut params);
-        let (lines, _) = six_lines(&mut edit);
-        let before = edit.def.clone();
-        let asked = ConvertOptions {
-            tolerance,
-            max_control_points: Some(max),
-            ..options()
-        };
-        match edit.convert_to_curve_with(&lines, &asked) {
-            Ok(made) => {
-                assert!(made.control_points <= max, "{made:?}");
-                assert!(made.deviation <= made.tolerance, "{made:?}");
-            }
-            Err(error) => {
-                let message = shown(&error);
-                assert!(
-                    message.contains(&format!("at most {max} control points"))
-                        && message.contains(" mm off the path"),
-                    "{message}"
-                );
-                assert_eq!(edit.def, before);
-            }
-        }
-    }
+    // Four are enough for the Auto tolerance.
+    let mut params = Parameters::default();
+    let mut edit = new_edit(&mut params);
+    let (lines, _) = six_lines(&mut edit);
+    let asked = ConvertOptions {
+        max_control_points: Some(4),
+        ..options()
+    };
+    let made = edit.convert_to_curve_with(&lines, &asked).unwrap();
+    assert_eq!(made.control_points, 4, "{made:?}");
+    assert!(made.deviation <= made.tolerance, "{made:?}");
+    // Twenty are not for five corners within 0.01 mm.
+    let mut params = Parameters::default();
+    let mut edit = new_edit(&mut params);
+    let (lines, _) = six_lines(&mut edit);
+    let before = edit.def.clone();
+    let asked = ConvertOptions {
+        tolerance: Some(0.01),
+        max_control_points: Some(20),
+        ..options()
+    };
+    let error = edit.convert_to_curve_with(&lines, &asked).unwrap_err();
+    let message = shown(&error);
+    assert!(
+        message.contains("at most 20 control points") && message.contains(" mm off the path"),
+        "{message}"
+    );
+    assert_eq!(edit.def, before);
     // Out of range.
     for n in [3, 61] {
         let asked = ConvertOptions {
@@ -510,13 +512,21 @@ fn a_circle_a_fork_and_two_crossed_lines_stay_refused_with_keep_originals() {
         radius: 5.0,
         start: 0.0,
     });
-    assert!(edit.curve_chain_with(&[b.a, circle], &keep).is_err());
+    let error = edit.curve_chain_with(&[b.a, circle], &keep).unwrap_err();
+    assert!(shown(&error).contains("takes joined lines"), "{error}");
     let away = edit.add_point([40.0, -30.0]);
     let branch = line(&mut edit, b.join, away);
     let error = edit
         .curve_chain_with(&[b.a, b.arc, branch], &keep)
         .unwrap_err();
     assert!(shown(&error).contains("fork"), "{error}");
+    // Two lines that cross without a common end point.
+    let crossed = [[[0.0, 100.0], [10.0, 110.0]], [[0.0, 110.0], [10.0, 100.0]]].map(|ends| {
+        let [start, end] = ends.map(|p| edit.add_point(p));
+        line(&mut edit, start, end)
+    });
+    let error = edit.curve_chain_with(&crossed, &keep).unwrap_err();
+    assert!(shown(&error).contains("do not join"), "{error}");
 }
 
 /// The six lines and a line (0, 50)–(0, 80) on the last one's end.
@@ -575,9 +585,17 @@ fn keep_sharp_corners_converts_the_stretch_and_keeps_the_corner() {
 fn keep_sharp_corners_is_all_or_nothing_and_refuses_a_closed_loop() {
     let mut params = Parameters::default();
     let mut edit = new_edit(&mut params);
-    let (lines, post, _) = six_lines_and_a_post(&mut edit);
-    let mut picked = lines.clone();
-    picked.push(post);
+    // A straight pair at each end of the six lines: whichever way the path
+    // runs, a stretch that fits comes before the one that does not.
+    let (mut picked, ids) = six_lines(&mut edit);
+    for (from, places) in [
+        (ids[0], [[75.0, 0.0], [100.0, 0.0]]),
+        (ids[6], [[0.0, 65.0], [0.0, 80.0]]),
+    ] {
+        let [near, far] = places.map(|p| edit.add_point(p));
+        picked.push(line(&mut edit, from, near));
+        picked.push(line(&mut edit, near, far));
+    }
     let before = edit.def.clone();
     let asked = ConvertOptions {
         keep_corners: true,
@@ -585,7 +603,8 @@ fn keep_sharp_corners_is_all_or_nothing_and_refuses_a_closed_loop() {
         max_control_points: Some(4),
         ..options()
     };
-    assert!(edit.convert_to_curve_with(&picked, &asked).is_err());
+    let error = edit.convert_to_curve_with(&picked, &asked).unwrap_err();
+    assert!(shown(&error).contains("control points"), "{error}");
     assert_eq!(edit.def, before);
 
     // Every join a corner: nothing to convert.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/memory.rs: the process's memory against the
+// C++ half of core/ffi-kernel/src/memory.rs: the process's memory against the
 // limits it runs under (mitcad#80).
 
 #include <cstdint>

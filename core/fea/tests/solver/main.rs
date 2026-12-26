@@ -18,3 +18,4 @@ mod results_io;
 mod sparse_direct;
 mod static_analysis;
 mod support;
+mod vibration;

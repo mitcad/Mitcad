@@ -29,7 +29,7 @@ use crate::ids::BodyUid;
 use crate::kernel::{Kernel, KernelError};
 use crate::transform::Transform;
 
-use super::invalid;
+use super::{FacePrint, invalid, some_prints};
 
 /// What the merge of the bodies sent into one part did (mitcad#5564).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -326,7 +326,9 @@ impl<K: Kernel> Document<K> {
     /// placement, which every placement of the bodies (`part_of`) becomes.
     /// With a slicer's settings, the part prints with the first part's
     /// (bodies of different materials are refused). `textures` as for
-    /// [`Document::merged_stl_meshes`].
+    /// [`Document::merged_stl_meshes`]. With `alphas` a triangle in the
+    /// part's colour kept with another alpha than the part's (mitcad#6675)
+    /// carries its own colour too.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn merge_3mf_parts(
         &self,
@@ -336,10 +338,11 @@ impl<K: Kernel> Document<K> {
         tolerance: &MeshTolerance,
         parts: &mut Vec<mitcad_3mf::Part>,
         design: &mut Vec<Vec<Transform>>,
-        face_materials: &mut Vec<Vec<Option<String>>>,
+        face_prints: &mut Vec<Vec<FacePrint>>,
         settings: &mut Vec<crate::document::EffectivePrint>,
         part_of: &mut [Vec<(usize, usize)>],
         textures: bool,
+        alphas: bool,
         exported: &mut Exported,
     ) -> Result<(), ModelError> {
         // One part, one material.
@@ -380,10 +383,22 @@ impl<K: Kernel> Document<K> {
                 .and_then(|p| parts.get(p))
                 .and_then(|p| p.color)
         };
+        // The alpha each body's filament colour is kept with, and the
+        // part's: its first body's (mitcad#6675).
+        let body_alpha = |uid: BodyUid| alphas.then(|| self.body_filament_alpha(uid)).flatten();
+        let merged_alpha = exported.parts.first().and_then(|(u, _)| body_alpha(*u));
+        // A triangle's own colour: none when it prints as the part does.
+        let triangle_color = |color: Option<[f64; 3]>, print: &FacePrint| {
+            if print.material.is_some() || print.alpha != merged_alpha {
+                color
+            } else {
+                own_color(color, merged_color)
+            }
+        };
         let mut vertices: Vec<[f64; 3]> = Vec::new();
         let mut triangles: Vec<[u32; 3]> = Vec::new();
         let mut colors: Vec<Option<[f64; 3]>> = Vec::new();
-        let mut materials: Vec<Option<String>> = Vec::new();
+        let mut prints: Vec<FacePrint> = Vec::new();
         // Paintings by attribute, one value per triangle so far.
         let mut paints: Vec<mitcad_3mf::TrianglePaint> = Vec::new();
         let mut unpainted: Vec<BodyUid> = Vec::new();
@@ -395,12 +410,18 @@ impl<K: Kernel> Document<K> {
                 shape,
             };
             let (mesh, faces) = self.export_mesh_with_faces(&view, tolerance, true, None)?;
-            // Each joined face's colour and material by its name, of the
+            // Each joined face's colour and filament by its name, of the
             // body it came from.
-            let mut by_name: BTreeMap<String, (Option<[f64; 3]>, Option<String>)> = BTreeMap::new();
+            let mut by_name: BTreeMap<String, (Option<[f64; 3]>, FacePrint)> = BTreeMap::new();
             for &index in &joined.joined {
                 let body = written[index];
                 let own = body_color(body.uid);
+                let own_alpha = body_alpha(body.uid);
+                let face_alphas = if alphas {
+                    self.face_filament_alphas(body.uid)
+                } else {
+                    BTreeMap::new()
+                };
                 let face_colors: BTreeMap<usize, [f64; 3]> = self
                     .face_colors(body.uid)
                     .into_iter()
@@ -413,12 +434,19 @@ impl<K: Kernel> Document<K> {
                     .collect();
                 if let Ok(infos) = self.kernel().faces(body.shape) {
                     for (f, info) in infos.iter().enumerate() {
-                        let color = face_colors.get(&f).copied().or(own);
-                        let material = face_materials.get(&f).cloned();
+                        let colored = face_colors.get(&f).copied();
+                        let print = FacePrint {
+                            material: face_materials.get(&f).cloned(),
+                            alpha: if colored.is_some() {
+                                face_alphas.get(&f).copied()
+                            } else {
+                                own_alpha
+                            },
+                        };
                         for n in &info.names {
                             by_name
                                 .entry(n.clone())
-                                .or_insert((color, material.clone()));
+                                .or_insert((colored.or(own), print.clone()));
                         }
                     }
                 }
@@ -434,19 +462,21 @@ impl<K: Kernel> Document<K> {
                 }
             }
             let union_faces = self.kernel().faces(shape).unwrap_or_default();
-            let first_color = body_color(first.uid);
+            let unnamed = (
+                body_color(first.uid),
+                FacePrint {
+                    material: None,
+                    alpha: body_alpha(first.uid),
+                },
+            );
             for f in &faces {
-                let (color, material) = union_faces
+                let (color, print) = union_faces
                     .get(*f as usize)
                     .and_then(|info| info.names.iter().find_map(|n| by_name.get(n)))
-                    .cloned()
-                    .unwrap_or((first_color, None));
-                colors.push(if material.is_some() {
-                    color
-                } else {
-                    own_color(color, merged_color)
-                });
-                materials.push(material);
+                    .unwrap_or(&unnamed)
+                    .clone();
+                colors.push(triangle_color(color, &print));
+                prints.push(print);
             }
             append_placed(&mut vertices, &mut triangles, &mesh, &Transform::IDENTITY);
         }
@@ -460,19 +490,24 @@ impl<K: Kernel> Document<K> {
                 vertices: part.mesh.vertices.clone(),
                 triangles: part.mesh.triangles.clone(),
             };
-            let part_materials = face_materials.get(p).map_or(&[][..], Vec::as_slice);
+            let part_prints = face_prints.get(p).map_or(&[][..], Vec::as_slice);
+            // What the part's triangles without a colour of their own print
+            // in: its body's look.
+            let part_print = FacePrint {
+                material: None,
+                alpha: uid.and_then(body_alpha),
+            };
             for at in design.get(p).map_or(&[][..], Vec::as_slice) {
                 let before = triangles.len();
                 append_placed(&mut vertices, &mut triangles, &mesh, at);
                 for t in 0..(triangles.len() - before) {
                     let own = part.mesh.triangle_colors.get(t).copied().flatten();
-                    let material = part_materials.get(t).cloned().flatten();
-                    colors.push(match own {
-                        Some(c) if material.is_some() => Some(c),
-                        Some(c) => own_color(Some(c), merged_color),
-                        None => own_color(part.color, merged_color),
-                    });
-                    materials.push(material);
+                    let (color, print) = match own {
+                        Some(c) => (Some(c), part_prints.get(t).cloned().unwrap_or_default()),
+                        None => (part.color, part_print.clone()),
+                    };
+                    colors.push(triangle_color(color, &print));
+                    prints.push(print);
                 }
                 for paint in &part.mesh.triangle_paint {
                     let at_paint = match paints.iter().position(|q| q.attribute == paint.attribute)
@@ -547,11 +582,7 @@ impl<K: Kernel> Document<K> {
             metadata: Vec::new(),
         }];
         *design = vec![vec![Transform::IDENTITY]];
-        *face_materials = vec![if materials.iter().any(Option::is_some) {
-            materials
-        } else {
-            Vec::new()
-        }];
+        *face_prints = vec![some_prints(prints)];
         exported.parts = vec![(first, name.to_owned())];
         // Every placement of the bodies is the one part's one placement.
         for placed in part_of.iter_mut() {

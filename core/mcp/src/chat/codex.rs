@@ -94,7 +94,7 @@ const MAX_USER_CONFIG_BYTES: usize = 1024 * 1024;
 /// The words of MitCad's bridge when MitCad's listener takes no more
 /// assistants (mitcad#5208, `kTooManyAssistants` of
 /// tools/cli/mcp-connect.cpp), in the error Codex reports for the bridge.
-const TOO_MANY_ASSISTANTS: &str = "too many assistants connected";
+const TOO_MANY_ASSISTANTS: &str = "assistants are working in mitcad";
 
 /// What a request of ours was, to read its answer.
 #[derive(Clone, Debug, PartialEq, Eq)]

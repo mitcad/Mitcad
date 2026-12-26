@@ -197,7 +197,9 @@ Mitcad's library of parts: ISO metric screws, nuts and washers, and inch hex
 cap screws, hex nuts and plain washers (UNC and UNF), each standard one
 design with a table of its sizes; and the BUILD tab's slot profiles,
 connectors, nuts, caps, panels and linear parts, parametric (a profile is
-cut to any length), each naming its supplier and part number; timber
+cut to any length), each naming its supplier and part number, the bearings,
+shafts, guides, gears, belts and pulleys drawn from the standards and
+published dimensions SOURCES.md names; timber
 members, wood fasteners, brackets, joist hangers, post bases and sheets in
 industry-standard sizes, modelled from their dimensions, and US dimensional
 lumber in nominal inch sizes (2x4 and the others) at their surfaced size; round,

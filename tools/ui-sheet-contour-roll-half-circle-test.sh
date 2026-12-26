@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/framework/CommandSession.cpp
-# check-all sources: app/framework/TestDriver.cpp core/model/src/sheet core/model-base/src/sheet_rolled.rs tools/cli
+# check-all sources: app/framework/TestDriver.cpp core/model/src/sheet core/model-leaves/src/sheet core/model-base/src/sheet_rolled.rs tools/cli
 # check-all sources: tools/ui-scripts/sheet-contour-roll-half-circle.mitcad-ui tools/ui-scripts/sheet-contour-roll-half-circle.json
 # Unfold's Bends on contour rolls whose section is arcs alone (mitcad#6290)
 # through the real UI, the input script

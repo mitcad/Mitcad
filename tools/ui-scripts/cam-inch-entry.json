@@ -1,0 +1,53 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "What the CNC panels and Make Hole Operations take in an inch design (mitcad#6478), tools/ui-cam-inch-entry-test.sh: a 3 x 2 x 0.5 in plate (F1.b0) with two 0.5 in holes through it (F2, F3), and a shaft 40 mm across and 60 long beside it (F4.b0). Setup 1: the plate on a router with a 0.5 in drill (1) and a 0.5 in 90 degree spot drill (2), its stock the plate's own box. Setup 2: the shaft on a lathe with a turning tool. Neither has operations. Every length is stored in mm; the design's length unit is the inch."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 76.2, "width": 50.8, "height": 12.7, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [25.4, 25.4], "diameter": 12.7, "height": 15, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [50.8, 25.4], "diameter": 12.7, "height": 15, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [150, 25], "diameter": 40, "height": 60,
+    "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 1000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Half inch drill", "shape": {"kind": "drill", "point_angle": 118}, "diameter": 12.7,
+       "flute_length": 40, "length": 60, "cutting": {"spindle_rpm": 2000, "feed": 300, "plunge_feed": 200}},
+      {"number": 2, "name": "Half inch spot drill", "shape": {"kind": "spot_drill", "point_angle": 90}, "diameter": 12.7,
+       "flute_length": 20, "length": 40, "cutting": {"spindle_rpm": 2000, "feed": 300, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {
+      "name": "Lathe",
+      "controller": "fanuc_turning",
+      "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+      "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+      "max_feed": 5000,
+      "rapid_feed": 20000,
+      "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
+       "diameter": 20, "flute_length": 3, "length": 30}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"bodies": ["F1.b0"], "machine": "router",
+    "stock": {"kind": "around_bodies", "side": 0, "top": 0, "bottom": 0}}},
+  {"cmd": "cam_setup_add", "setup": {"bodies": ["F4.b0"], "machine": "lathe",
+    "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5}}},
+  {"cmd": "set_units", "length": "in"}
+]

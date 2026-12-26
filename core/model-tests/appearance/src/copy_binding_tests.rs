@@ -236,3 +236,46 @@ fn editable_insert_brings_binding_only_parameters_and_tables() {
     assert!(doc.feature(FeatureUid(2)).unwrap().suppressed);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// A component whose bodies come from outside its own features is copied as
+/// its bodies, whose faces get new names: a face whose colour follows a
+/// parameter follows it in the copy too (mitcad#6473).
+#[test]
+fn paste_new_as_bodies_keeps_a_face_following_its_parameter() {
+    let mut doc = block(false);
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "add_parameter", "name": "Color", "expression": "'paint_red'"},
+            {"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [SIDE],
+             "expression": "Color"}
+        ]),
+    );
+    doc.components_from_bodies(&[BodyUid::new(FeatureUid(2), 0)])
+        .unwrap();
+    let occurrence = doc.assembly().occurrences[0].uid;
+    let (copy, _) = doc.paste_new(occurrence, None).unwrap();
+    let copied = doc.component_bodies(copy);
+    assert_eq!(copied.len(), 1, "{copied:?}");
+    let attributes = doc.body_attributes(copied[0]);
+    let faces: Vec<&String> = attributes.face_appearance_exprs.keys().collect();
+    assert_eq!(faces.len(), 1, "{attributes:?}");
+    let face = faces[0].clone();
+    assert!(
+        face.starts_with(&format!("{}:import(", copied[0].feature)),
+        "{face}"
+    );
+    let look = |doc: &Document<MockKernel>| doc.body_attributes(copied[0]).face_appearances;
+    assert_eq!(
+        look(&doc).into_iter().collect::<Vec<_>>(),
+        [(face.clone(), "paint_red".to_owned())]
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Color", "expression": "'paint_blue'"}),
+    );
+    assert_eq!(
+        look(&doc).into_iter().collect::<Vec<_>>(),
+        [(face, "paint_blue".to_owned())]
+    );
+}

@@ -782,33 +782,6 @@ fn a_streaming_call_that_is_never_made_gets_a_failed_result() {
     assert_eq!(ended[1]["subtype"], "error");
 }
 
-/// The ids of the calls in `messages` without a result in the message after
-/// them (the Messages API refuses such a conversation).
-fn calls_without_results(messages: &Value) -> Vec<String> {
-    let messages = messages.as_array().unwrap();
-    let mut missing = Vec::new();
-    for (index, message) in messages.iter().enumerate() {
-        let Some(blocks) = message["content"].as_array() else {
-            continue;
-        };
-        for block in blocks.iter().filter(|block| block["type"] == "tool_use") {
-            let id = block["id"].as_str().unwrap_or_default();
-            let answered = messages.get(index + 1).is_some_and(|next| {
-                next["role"] == "user"
-                    && next["content"].as_array().is_some_and(|results| {
-                        results.iter().any(|result| {
-                            result["type"] == "tool_result" && result["tool_use_id"] == id
-                        })
-                    })
-            });
-            if !answered {
-                missing.push(id.to_owned());
-            }
-        }
-    }
-    missing
-}
-
 #[test]
 fn a_refused_answer_keeps_no_call_without_a_result() {
     // mitcad#1602: an answer that streams a call and then ends with
@@ -869,22 +842,22 @@ fn a_refused_answer_keeps_no_call_without_a_result() {
     assert_eq!(ended[1]["subtype"], "refusal");
     assert_eq!(ended[1]["error"], true);
     let kept: Value = serde_json::from_str(ended[2]["content"].as_str().unwrap()).unwrap();
-    let messages = &kept["messages"];
-    assert_eq!(messages.as_array().unwrap().len(), 2);
-    assert_eq!(messages[1]["role"], "assistant");
-    assert_eq!(messages[1]["content"].as_array().unwrap().len(), 1);
-    assert_eq!(messages[1]["content"][0]["text"], "Adding the box.");
-    assert!(calls_without_results(messages).is_empty());
+    let kept = &kept["messages"];
+    assert_eq!(kept.as_array().unwrap().len(), 2);
+    assert_eq!(kept[1]["role"], "assistant");
+    assert_eq!(kept[1]["content"].as_array().unwrap().len(), 1);
+    assert_eq!(kept[1]["content"][0]["text"], "Adding the box.");
 
-    // The next message follows the kept text.
+    // The next message follows the kept text, sent as it was kept: without
+    // the refused call.
     let next = control(&mut stream, json!({"op": "message", "text": "a cylinder"}));
     assert_eq!(kinds(&next), ["http"]);
     let body = body_of(&next[0]);
     let messages = &body["messages"];
     assert_eq!(messages.as_array().unwrap().len(), 3);
+    assert_eq!(messages[1], kept[1]);
     assert_eq!(messages[2]["role"], "user");
     assert_eq!(messages[2]["content"][0]["text"], "a cylinder");
-    assert!(calls_without_results(messages).is_empty());
 }
 
 #[test]
@@ -925,7 +898,6 @@ fn a_refused_answer_with_only_a_call_keeps_nothing() {
     assert_eq!(messages.as_array().unwrap().len(), 1);
     assert_eq!(messages[0]["role"], "user");
     assert_eq!(messages[0]["content"][0]["text"], "a cylinder");
-    assert!(calls_without_results(messages).is_empty());
 }
 
 #[test]

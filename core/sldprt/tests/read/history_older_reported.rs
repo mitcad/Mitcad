@@ -12,8 +12,8 @@
 //! sketches (a 50 mm square on the front plane, a 20 mm circle on the
 //! block's top face), its 30 mm extrusion and its through-all cut are read
 //! and translated. Skipped without the variable or the folder. The
-//! import's replay of it: `cli.sldprt_history_older_reported`
-//! (`tools/cli/sldprt-history-older-reported-test.cmake`).
+//! import's replay of it: `cli.sldprt_older_reported_dimension`
+//! (`tools/cli/sldprt-older-reported-dimension-test.py`).
 
 use std::path::{Path, PathBuf};
 

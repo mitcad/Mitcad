@@ -464,10 +464,18 @@ fn note_unbooked(dir: &Path, line: &str) {
     }
 }
 
-/// A node's lock, held while the step runs on it; released when the
-/// process ends.
+/// A node's lock, held while the step runs on it; released when it is
+/// dropped or the process ends. It is unlocked, not only closed: a program
+/// another thread starts has a copy of every open file until its exec, and
+/// the lock would last as long as the last copy.
 pub struct NodeLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for NodeLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 /// Takes the lock at `path` without waiting; None while another step
@@ -482,7 +490,7 @@ pub fn try_lock(path: &Path) -> Option<NodeLock> {
         .ok()?;
     // SAFETY: flock on a descriptor this function owns.
     let taken = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
-    taken.then_some(NodeLock { _file: file })
+    taken.then_some(NodeLock { file })
 }
 
 /// No nodes' steps on this platform (the cluster is the Linux check's).
@@ -1330,7 +1338,11 @@ mod tests {
         let path = dir.join("node-a.lock");
         let first = try_lock(&path).expect("a free node's lock");
         assert!(try_lock(&path).is_none(), "a second step on the same node");
+        // Also while a program another thread is starting still has its copy
+        // of the file (as this one, of the same open file).
+        let copy = first.file.try_clone().unwrap();
         drop(first);
         assert!(try_lock(&path).is_some(), "the node is free again");
+        drop(copy);
     }
 }

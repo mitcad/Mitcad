@@ -4,6 +4,7 @@
 //! body is made of, and the print key map (`mitcad_model::print_keys`). See
 //! `reference/app-and-agents.md`, "Materials".
 
+use mitcad_model_commands::prelude::*;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -13,7 +14,6 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::Document;
-use mitcad_model::NameConflict;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::internal::document::{library_kind, with_warnings, writable_library};
 use mitcad_model::kernel::Kernel;
@@ -28,6 +28,7 @@ use mitcad_model::material_units::{
 };
 use mitcad_model::print_keys::{self, Dialect, Form, Kind, PrintSet};
 use mitcad_model::print_library::ItemKind;
+use mitcad_model_commands::NameConflict;
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -624,7 +625,7 @@ pub(crate) struct ExportMaterialsQuery {
 }
 
 /// A unit system by its id.
-fn system_of(text: &str) -> Result<UnitSystem, ApiError> {
+pub(super) fn system_of(text: &str) -> Result<UnitSystem, ApiError> {
     UnitSystem::from_id(text)
         .ok_or_else(|| ApiError(format!("{text} is no unit system: metric or imperial")))
 }

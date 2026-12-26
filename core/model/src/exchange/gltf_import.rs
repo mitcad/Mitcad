@@ -542,31 +542,26 @@ impl<K: Kernel> Document<K> {
 
         let label = format!("Import {source}");
         let depth = self.undo_depth();
-        let made = self.apply_gltf(path, name, wrap, &gltf, parts);
-        match made {
-            Ok((file, wrapper, more)) => {
-                self.merge_undo(depth, &label);
-                warnings.extend(more);
-                let file = match file {
-                    ImportedFile::Base(mut imported) => {
-                        imported.warnings = warnings;
-                        ImportedFile::Base(imported)
-                    }
-                    ImportedFile::Components {
-                        components, loose, ..
-                    } => ImportedFile::Components {
-                        components,
-                        warnings,
-                        loose,
-                    },
-                };
-                Ok((file, wrapper))
+        let (file, wrapper, more) = self.taken_back_if_failed(|doc| {
+            let made = doc.apply_gltf(path, name, wrap, &gltf, parts)?;
+            doc.merge_undo(depth, &label);
+            Ok::<_, ModelError>(made)
+        })?;
+        warnings.extend(more);
+        let file = match file {
+            ImportedFile::Base(mut imported) => {
+                imported.warnings = warnings;
+                ImportedFile::Base(imported)
             }
-            Err(e) => {
-                self.undo_back_to(depth);
-                Err(e)
-            }
-        }
+            ImportedFile::Components {
+                components, loose, ..
+            } => ImportedFile::Components {
+                components,
+                warnings,
+                loose,
+            },
+        };
+        Ok((file, wrapper))
     }
 
     /// Makes what the plan says: the components and their occurrences,

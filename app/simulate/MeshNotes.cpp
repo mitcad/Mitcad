@@ -30,6 +30,49 @@ QString lines(const QJsonValue& messages) {
 
 } // namespace
 
+QString convergenceNote(const QJsonObject& history, const Units& units) {
+  const bool length = history.value(QStringLiteral("watch")).toString() == QStringLiteral("max_displacement");
+  const QuantityUnit& unit = length ? units.length : units.stress;
+  QStringList note;
+  const QJsonArray steps = history.value(QStringLiteral("steps")).toArray();
+  for (const QJsonValue& value : steps) {
+    const QJsonObject step = value.toObject();
+    const int elements = step.value(QStringLiteral("elements")).toInt();
+    const QString shown =
+        withUnit(QString::number(toShown(step.value(QStringLiteral("value")).toDouble(), unit), 'g', 4), unit.name);
+    const QJsonValue change = step.value(QStringLiteral("change"));
+    if (change.isDouble()) {
+      //: %1 the watched value with its unit ("61.8 MPa"), %2 its change with its percent sign ("1.2 %").
+      note << QCoreApplication::translate("SimulationMesh", "%n element(s): %1, changed %2", nullptr, elements)
+                  .arg(shown, withUnit(QString::number(100.0 * change.toDouble(), 'f', 1), QStringLiteral("%")));
+    } else {
+      //: %1 the watched value with its unit ("61.8 MPa").
+      note << QCoreApplication::translate("SimulationMesh", "%n element(s): %1", nullptr, elements).arg(shown);
+    }
+  }
+  const QString tolerance = withUnit(
+      QString::number(100.0 * history.value(QStringLiteral("tolerance")).toDouble(), 'g', 3), QStringLiteral("%"));
+  const int meshes = static_cast<int>(steps.size());
+  QString head =
+      history.value(QStringLiteral("converged")).toBool()
+          //: %1 the tolerance with its percent sign ("2 %").
+          ? QCoreApplication::translate("SimulationMesh", "Mesh convergence: settled within %1 after %n mesh(es)",
+                                        nullptr, meshes)
+                .arg(tolerance)
+          //: %1 the tolerance with its percent sign ("2 %").
+          : QCoreApplication::translate("SimulationMesh", "Mesh convergence: not settled within %1 in %n mesh(es)",
+                                        nullptr, meshes)
+                .arg(tolerance);
+  if (history.value(QStringLiteral("rising")).toBool()) {
+    head += QCoreApplication::translate(
+        "SimulationMesh",
+        "; the peak keeps rising, as at a sharp corner or a point load: read the results away from it");
+  }
+  note.prepend(head);
+  note.append(convergenceDetails(history));
+  return note.join(QLatin1Char('\n'));
+}
+
 QStringList convergenceDetails(const QJsonObject& history) {
   QStringList details;
   const QString loadCase = history.value(QStringLiteral("load_case")).toString();
@@ -39,8 +82,9 @@ QStringList convergenceDetails(const QJsonObject& history) {
   // A peak that keeps rising has no end to be near.
   const QJsonValue left = history.value(QStringLiteral("left"));
   if (left.isDouble() && left.toDouble() >= kLeastLeft && !history.value(QStringLiteral("rising")).toBool()) {
-    details << QCoreApplication::translate("SimulationMesh", "Still finer meshes would change it by about %1 %")
-                   .arg(QString::number(100.0 * left.toDouble(), 'g', 2));
+    //: %1 the change with its percent sign ("0.96 %").
+    details << QCoreApplication::translate("SimulationMesh", "Still finer meshes would change it by about %1")
+                   .arg(withUnit(QString::number(100.0 * left.toDouble(), 'g', 2), QStringLiteral("%")));
   }
   return details;
 }

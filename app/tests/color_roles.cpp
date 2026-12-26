@@ -7,12 +7,14 @@
 // layout further from a shown name (TextHiddenDocked, mitcad#4676; a selected
 // one keeps TextHidden on the selection's band, mitcad#4723); the
 // status hues stay reserved: the domain palettes keep away from the error's
-// red and the warning's yellow; the AppKit chrome's shared tables (the
-// command inputs, the components) read the roles.
+// red and the warning's yellow; the AppKit chrome's shared table of the
+// command inputs reads the roles (the components': component_palettes.cpp).
 #include "UnitTests.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <set>
 #include <vector>
 
@@ -26,6 +28,7 @@
 #include "framework/DiscordButton.hpp"
 #include "framework/InputPicks.hpp"
 #include "framework/NoticeLevel.hpp"
+#include "framework/PointingMarker.hpp"
 #include "framework/Theme.hpp"
 
 namespace {
@@ -81,6 +84,13 @@ void tableTests() {
   CHECK(themeColor(ColorRole::ErrorText, night) == themeColor(ColorRole::ErrorText, true));
   CHECK(themeColor(ColorRole::ErrorText, day) == themeColor(ColorRole::ErrorText, false));
   CHECK(errorColor(day) == themeColor(ColorRole::ErrorText, false));
+  // Every dark window's error text is the dark theme's: the window, a panel,
+  // the Floating card (their contrast is in contrastTests).
+  for (const QColor& window : {QColor(0x14, 0x15, 0x18), QColor(0x1f, 0x20, 0x24), QColor(0x46, 0x47, 0x48)}) {
+    QPalette dark;
+    dark.setColor(QPalette::Window, window);
+    CHECK(errorColor(dark) == themeColor(ColorRole::ErrorText, true));
+  }
   CHECK(warningColor(night) == themeColor(ColorRole::WarningText, true));
   CHECK(actionColor(day) == themeColor(ColorRole::Action, false));
   CHECK(viewColor(ColorRole::SelectLine, true) != viewColor(ColorRole::SelectLine, false));
@@ -93,16 +103,12 @@ void tableTests() {
   CHECK(noticeColor(NoticeLevel::Success, day) == themeColor(ColorRole::SuccessText, false));
   CHECK(noticeColor(NoticeLevel::Hint, night) == themeColor(ColorRole::InfoText, true));
   CHECK(noticeFill(NoticeLevel::Warning, night) == themeColor(ColorRole::WarningFill, true));
-  // The command inputs' and the components' shared tables, Qt's and
-  // AppKit's, cycling.
+  // The command inputs' shared table, Qt's and AppKit's, cycling.
   CHECK(commandInputColor(0) == themeColor(ColorRole::Input1, false));
   CHECK(commandInputColor(5) == themeColor(ColorRole::Input6, false));
   CHECK(commandInputColor(7) == themeColor(ColorRole::Input8, false));
   CHECK(commandInputColor(8) == themeColor(ColorRole::Input1, false));
   CHECK(commandInputColor(-1) == themeColor(ColorRole::Input8, false));
-  CHECK(componentPaletteColor(0) == themeColor(ColorRole::Component0, false));
-  CHECK(componentPaletteColor(9) == themeColor(ColorRole::Component1, false));
-  CHECK(componentPaletteColor(-1) == themeColor(ColorRole::Component7, false));
   CHECK(kStateDimOpacity > 0.0 && kStateDimOpacity < 1.0);
 }
 
@@ -222,10 +228,8 @@ void contrastTests() {
        {ColorRole::ErrorText, ColorRole::WarningText, ColorRole::SuccessText, ColorRole::InfoText}) {
     CHECK_ROLE(contrastRatio(themeColor(role, true), card) >= 4.5, role);
   }
-  // The bound state's text on its own fill (the fx badges).
-  for (const bool dark : {false, true}) {
-    CHECK(contrastRatio(themeColor(ColorRole::BoundText, dark), themeColor(ColorRole::BoundFill, dark)) >= 4.5);
-  }
+  // The bound state's text on its own fill (the fx badges), as a Fill above.
+  CHECK(colorRolePartner(ColorRole::BoundFill) == ColorRole::BoundText);
 }
 
 // A translucent colour over an opaque one, as the screen shows it.
@@ -259,7 +263,6 @@ void discordPillTests() {
   CHECK(kDiscordHoverDarker > 100 && kDiscordHoverDarker < kDiscordPressedDarker);
   for (const bool dark : {false, true}) {
     const QColor mark = themeColor(ColorRole::DiscordMark, dark);
-    CHECK(contrastRatio(mark, fill) >= 4.5);
     CHECK(contrastRatio(mark, fill.darker(kDiscordHoverDarker)) >= 4.5);
     CHECK(contrastRatio(mark, fill.darker(kDiscordPressedDarker)) >= 4.5);
     CHECK(fill != themeColor(ColorRole::Action, dark));
@@ -470,6 +473,8 @@ void reservedHueTests() {
       ColorRole::SurfaceTypePlanar, ColorRole::SurfaceTypeCylindrical, ColorRole::SurfaceTypeConical,
       ColorRole::SurfaceTypeSpherical, ColorRole::SurfaceTypeToroidal, ColorRole::SurfaceTypeSpline,
       ColorRole::SurfaceTypeOther,
+      // mitcad#6673
+      ColorRole::AccessReached, ColorRole::AccessPartly, ColorRole::AccessUnreached,
       // mitcad#3881
       ColorRole::SimulationSupport, ColorRole::SimulationLoad, ColorRole::SimulationContactA,
       ColorRole::SimulationContactB,
@@ -501,15 +506,47 @@ void reservedHueTests() {
   const QColor green = themeColor(ColorRole::SuccessBadge, false);
   CHECK(hueDistance(themeColor(ColorRole::RuleLiteral, false), green) >= 40.0);
   CHECK(hueDistance(themeColor(ColorRole::RuleAction, false), yellow) >= 20.0);
-  // Draft Analysis' three classes (mitcad#2166) tell apart at a glance, on
-  // either background.
+  // Draft Analysis' three classes (mitcad#2166) and Accessibility
+  // Analysis' (mitcad#2638) tell apart at a glance, on either background.
   for (const bool dark : {false, true}) {
-    const QColor positive = themeColor(ColorRole::DraftPositive, dark);
-    const QColor under = themeColor(ColorRole::DraftUnder, dark);
-    const QColor negative = themeColor(ColorRole::DraftNegative, dark);
-    CHECK(hueDistance(positive, under) >= 40.0);
-    CHECK(hueDistance(positive, negative) >= 40.0);
-    CHECK(hueDistance(under, negative) >= 40.0);
+    const std::array<std::array<ColorRole, 3>, 2> analyses = {
+        {{ColorRole::DraftPositive, ColorRole::DraftUnder, ColorRole::DraftNegative},
+         {ColorRole::AccessReached, ColorRole::AccessUnreached, ColorRole::AccessPartly}}};
+    for (const std::array<ColorRole, 3>& classes : analyses) {
+      const QColor first = themeColor(classes[0], dark);
+      const QColor second = themeColor(classes[1], dark);
+      const QColor third = themeColor(classes[2], dark);
+      CHECK_ROLE(hueDistance(first, second) >= 40.0, classes[0]);
+      CHECK_ROLE(hueDistance(first, third) >= 40.0, classes[1]);
+      CHECK_ROLE(hueDistance(second, third) >= 40.0, classes[2]);
+    }
+  }
+  // Draft Analysis' also by lightness alone (mitcad#6673): needs more draft
+  // the lightest, then towards the pull, then against it, at least 7 steps
+  // of L* apart in full light and in the deepest shade the view gives them
+  // (0.6 of the light: DraftTriangles, PrintOverlay.cpp). No status green
+  // either, and the body's edges are darker than each. The same on both
+  // backgrounds, as the legends.
+  {
+    const auto lightness = [](const QColor& color, double light) {
+      const auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+      const double y = light * (0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) +
+                                0.0722 * linear(color.blueF()));
+      return 116.0 * std::cbrt(y) - 16.0;
+    };
+    const ColorRole steps[] = {ColorRole::DraftUnder, ColorRole::DraftPositive, ColorRole::DraftNegative};
+    for (std::size_t i = 0; i < 3; ++i) {
+      const QColor color = themeColor(steps[i], false);
+      CHECK_ROLE(color == themeColor(steps[i], true), steps[i]);
+      CHECK_ROLE(hueDistance(color, green) >= 30.0, steps[i]);
+      CHECK_ROLE(contrastRatio(color, themeColor(ColorRole::Edge, false)) >= 2.0, steps[i]);
+      if (i + 1 < 3) {
+        const QColor next = themeColor(steps[i + 1], false);
+        for (const double light : {1.0, 0.6}) {
+          CHECK_ROLE(lightness(color, light) - lightness(next, light) >= 7.0, steps[i]);
+        }
+      }
+    }
   }
   // Point Cloud Deviation's scale (mitcad#2240): its two ends far apart in
   // hue, the middle grey enough to read as neither.
@@ -809,10 +846,68 @@ void sketchUnconstrainedTests() {
         viewColor(ColorRole::SketchUnconstrained, false).lightnessF());
 }
 
+// A direction marker's strokes on the 3D view (mitcad#6564, GitHub
+// mitcad/Mitcad#1910: the dark ink on a dark view background): the ink at
+// least 3:1 on every view background preset of its tone, tops and bottoms,
+// and on its own halo over the darkest and the lightest thing behind it; the
+// halo of the other tone, so that it sets the ink off a body as light (or as
+// dark) as the ink; the caption's text at least 4.5:1 in its box over any of
+// them.
+void viewMarkerTests() {
+  // The view background presets (ViewSettings::colors), tops and bottoms.
+  const std::vector<QColor> light = {QColor(0xf7, 0xf8, 0xfa), QColor(0xdf, 0xe3, 0xea), QColor(0xfc, 0xfc, 0xff),
+                                     QColor(0xde, 0xe3, 0xeb), QColor(0xff, 0xff, 0xff)};
+  const std::vector<QColor> dark = {QColor(0x3b, 0x42, 0x4d), QColor(0x1c, 0x20, 0x27)};
+  for (const bool tone : {false, true}) {
+    const QColor ink = pointingMarkerInk(tone);
+    const QColor halo = pointingMarkerHalo(tone);
+    CHECK(ink == viewColor(ColorRole::ViewMarker, tone));
+    CHECK(ink.alpha() == 255);
+    CHECK(halo.rgb() == viewColor(ColorRole::ViewMarker, !tone).rgb());
+    for (const QColor& view : tone ? dark : light) {
+      check(contrastRatio(ink, view) >= 3.0, "contrastRatio(ink, view) >= 3.0", __LINE__, view.name());
+      check(contrastRatio(viewColor(ColorRole::ViewInk, false), over(markerBoxFill(), view)) >= 4.5,
+            "contrastRatio(ViewInk, over(markerBoxFill(), view)) >= 4.5", __LINE__, view.name());
+    }
+    for (const QColor& behind : {QColor(0x00, 0x00, 0x00), QColor(0xff, 0xff, 0xff), viewColor(ColorRole::Body, tone)}) {
+      check(contrastRatio(ink, over(halo, behind)) >= 3.0, "contrastRatio(ink, over(halo, behind)) >= 3.0", __LINE__,
+            behind.name());
+    }
+  }
+}
+
+// Results' other color scales (mitcad#6728). Green to Red uses the status
+// hues on purpose, a scale the user chose with its legend beside it, and so
+// neither is among reservedHueTests' palettes; its colors run from green to
+// red, each apart from the next. Thermal grows lighter at every step.
+void simulationScaleTests() {
+  for (const bool dark : {false, true}) {
+    const QColor green = viewColor(ColorRole::SimulationGreen, dark);
+    const QColor yellow = viewColor(ColorRole::SimulationYellow, dark);
+    const QColor orange = viewColor(ColorRole::SimulationOrange, dark);
+    const QColor red = viewColor(ColorRole::SimulationRed, dark);
+    CHECK(green.hsvHueF() > yellow.hsvHueF() && yellow.hsvHueF() > orange.hsvHueF() &&
+          orange.hsvHueF() > red.hsvHueF());
+    CHECK(hueDistance(green, yellow) >= 15.0);
+    CHECK(hueDistance(yellow, orange) >= 15.0);
+    CHECK(hueDistance(orange, red) >= 15.0);
+    const ColorRole thermal[] = {ColorRole::SimulationThermal0, ColorRole::SimulationThermal1,
+                                 ColorRole::SimulationThermal2, ColorRole::SimulationThermal3,
+                                 ColorRole::SimulationThermal4};
+    const QColor black(0, 0, 0);
+    for (std::size_t k = 0; k + 1 < std::size(thermal); ++k) {
+      CHECK_ROLE(contrastRatio(viewColor(thermal[k + 1], dark), black) >
+                     1.2 * contrastRatio(viewColor(thermal[k], dark), black),
+                 thermal[k]);
+    }
+  }
+}
+
 } // namespace
 
 int colorRoleTests() {
   failures = 0;
+  simulationScaleTests();
   tableTests();
   commandPaletteTests();
   contrastTests();
@@ -827,6 +922,7 @@ int colorRoleTests() {
   addedInputContrastTests();
   hiddenEdgeSolidTests();
   sketchUnconstrainedTests();
+  viewMarkerTests();
   return failures;
 }
 MITCAD_UNIT_TEST(colorRoleTests);

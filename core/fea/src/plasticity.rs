@@ -97,7 +97,7 @@ impl YieldCurve {
     /// stress `q` back onto the yield surface from `alpha`:
     /// `q − 3μ Δγ = σ_y(alpha + Δγ)`, exact on the piecewise linear curve
     /// (segment after segment). Also returns the slope at the end.
-    fn return_increment(&self, q: f64, alpha: f64, mu: f64) -> (f64, f64) {
+    pub(crate) fn return_increment(&self, q: f64, alpha: f64, mu: f64) -> (f64, f64) {
         let mut segment = self.segment(alpha);
         loop {
             let (start, stress) = self.points[segment];

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowPrint.cpp app/MainWindowMake.cpp app/print/MakeBodyCard.cpp
 # check-all sources: app/framework/PickerComboBox.cpp app/browser/LibraryPicker.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/print_settings.rs core/model/src/exchange core/model/src/print_files tools/cli
+# check-all sources: core/model/src/document/print_settings.rs core/model/src/exchange core/model-leaves/src/exchange core/model/src/print_files core/model-leaves/src/print_files tools/cli
 # check-all sources: core/model/src/document/print_plates.rs
 # Send to Slicer's Process row shows the process set on the body
 # (mitcad#1799), the shared input script

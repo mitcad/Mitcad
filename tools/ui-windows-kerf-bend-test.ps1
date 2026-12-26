@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetProcessCommands.cpp app/commands/SheetCommands.cpp core/model/src/features/sheet.rs core/model/src/sheet app/framework/TestDriver.cpp tools/cli tools/ui-scripts/kerf-bend.mitcad-ui tools/ui-scripts/kerf-bend.json
+# check-all sources: app/commands/SheetProcessCommands.cpp app/commands/SheetCommands.cpp core/model/src/features/sheet.rs core/model/src/sheet core/model-leaves/src/sheet app/framework/TestDriver.cpp tools/cli tools/ui-scripts/kerf-bend.mitcad-ui tools/ui-scripts/kerf-bend.json
 # Kerf Bend (mitcad#1939) in the build VM, as tools/ui-kerf-bend-test.sh on Linux: the
 # shared steps tools/ui-scripts/kerf-bend.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/kerf-bend.json). A kerf bend edited from the timeline opens in Kerf Bend with its slit lattice, its row pitch changed.

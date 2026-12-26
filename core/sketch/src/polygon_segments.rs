@@ -7,7 +7,9 @@
 //! spline and the ids of its two points, `a` before `b` in the spline's
 //! control list. It is no entity of its own: the constraints
 //! (`segment_horizontal`, `segment_vertical`, `segment_parallel`,
-//! `segment_perpendicular`, `segment_equal`) and dimensions
+//! `segment_perpendicular`, `segment_equal`, and with mitcad#6573, GitHub
+//! mitcad/Mitcad#1920, `segment_coincident`, `segment_midpoint` and
+//! `segment_collinear`) and dimensions
 //! (`segment_length`, `segment_angle`) of a planar sketch, and the
 //! relations (`segment_align`, `segment_align_along`, `segment_parallel`,
 //! `segment_perpendicular`, `segment_equal`) and dimensions
@@ -261,12 +263,62 @@ pub(crate) fn check_constraint(
         }
         K::SegmentParallel { segment, to }
         | K::SegmentPerpendicular { segment, to }
-        | K::SegmentEqual { segment, to } => {
+        | K::SegmentEqual { segment, to }
+        | K::SegmentCollinear { segment, to } => {
             check_segment(index, what, *segment)?;
             check_segment_to(index, what, *segment, *to)
         }
+        // Not one of the segment's own two control points (mitcad#6573).
+        K::SegmentCoincident { point, segment } => {
+            check_segment(index, what, *segment)?;
+            check_not_own(what, *point, *segment)
+        }
+        K::SegmentMidpoint { point, segment } => {
+            check_segment(index, what, *segment)?;
+            check_not_own(what, crate::Ref::Point(*point), *segment)
+        }
         _ => Ok(()),
     }
+}
+
+/// Refuses a point held on a segment that ends at it (mitcad#6573).
+fn check_not_own(what: &str, point: crate::Ref, s: SegmentRef) -> Result<(), String> {
+    if point == crate::Ref::Point(s.a) || point == crate::Ref::Point(s.b) {
+        return Err(format!("{what}: an entity is constrained to itself"));
+    }
+    Ok(())
+}
+
+/// Whether a constraint or dimension with these references, naming these
+/// segments or these tangent handles, names one item twice (mitcad#6573).
+/// Without either, any id twice. With segments, the same segment twice, a
+/// segment whose two points are one, or a point besides the segments that
+/// is one of their control points; two different segments share their
+/// spline and maybe a control point. With handles, two at one fit point
+/// ([`crate::spline_handles::share_fit_point`], mitcad#6584).
+pub(crate) fn names_twice(
+    refs: &[crate::Ref],
+    segments: &[SegmentRef],
+    handles: &[crate::spline_handles::HandleRef],
+) -> bool {
+    if !handles.is_empty() {
+        return crate::spline_handles::share_fit_point(handles);
+    }
+    if segments.is_empty() {
+        let ids: std::collections::BTreeSet<EntityUid> = refs.iter().map(|r| r.uid()).collect();
+        return ids.len() < refs.len();
+    }
+    if segments.iter().any(|s| s.a == s.b) || segments.windows(2).any(|w| w[0] == w[1]) {
+        return true;
+    }
+    refs.iter().filter(|r| r.is_point()).any(|r| {
+        let named = refs.iter().filter(|other| *other == r).count();
+        let ends = segments
+            .iter()
+            .filter(|s| s.a == r.uid() || s.b == r.uid())
+            .count();
+        named > ends.max(1)
+    })
 }
 
 /// [`check_constraint`] for a planar segment dimension.

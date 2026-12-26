@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Make Hole Operations… (hole recognition HR2, user 2026-12-14): a mill
+// Make Hole Operations… (hole recognition HR2): a mill
 // setup's holes in groups, as the cam_hole_plan query gives them, each
 // with its drill; ticks and tools chosen here, the plan asked again at
 // each change. Accepted, plan() is what to add: the tools not in the
@@ -20,6 +20,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QTableWidget;
 
 namespace mitcad {
@@ -31,8 +32,9 @@ public:
   struct Host {
     // A model query; throws std::exception when refused.
     std::function<QJsonObject(const QJsonObject&)> query;
-    // A length (mm) in the design's units, for the words.
-    std::function<QString(double)> lengthText;
+    // The design's length unit: what the sizes are shown in, and a bare
+    // Spot Diameter is typed in (mitcad#6478).
+    QString lengthUnit = QStringLiteral("mm");
   };
 
   // `machineTools`: the setup's machine's tools (cam_machines' tools), to
@@ -47,6 +49,10 @@ public:
 private:
   void ask();
   void fill();
+  // The Spot Diameter typed, in mm, read as the design's fields are; none
+  // when it is empty, or no length above zero (`problem` then says so).
+  std::optional<double> spotDiameter(QString* problem) const;
+  QString cellText(double millimetres) const;
   QString sizeWords(const QJsonObject& row) const;
 
   Host m_host;
@@ -65,6 +71,9 @@ private:
   QLineEdit* m_spotDiameter = nullptr;
   QComboBox* m_spotTools = nullptr;
   QLabel* m_summary = nullptr;
+  QPushButton* m_ok = nullptr;
+  QString m_spotAsked;  // the Spot Diameter's text the plan was asked with
+  QString m_problem;    // why there is no plan to make, in words
   bool m_filling = false;
 };
 

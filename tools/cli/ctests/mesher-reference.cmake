@@ -7,7 +7,9 @@
 # and held to its statistics (faces, worst element, quality distribution,
 # volume); skipped without the folder. The chosen bodies keep the test well
 # inside a check (mitcad#4811: the whole set of 52 took over an hour); each
-# has 90 s.
+# has 90 s. Four are meshed at the same time (mitcad#6542): one after another
+# the 12 took 158 to 213 s, the longest of them 53 to 77 s. PROCESSORS books
+# the cores for them.
 # The bodies of known-worse.txt are listed but do not fail it (mitcad#5558,
 # mitcad#5585). The whole set is tools/mesher-reference/compare-all.sh (or
 # compare-all.ps1), on request. The Windows VM round sets
@@ -18,7 +20,7 @@ add_test(NAME cli.mesher_reference
           "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/mesher-reference"
           "-DCASES=${CMAKE_CURRENT_SOURCE_DIR}/../mesher-reference/check-cases.txt"
           "-DKNOWN=${CMAKE_CURRENT_SOURCE_DIR}/../mesher-reference/known-worse.txt"
-          -DBODY_TIMEOUT=90
+          -DBODY_TIMEOUT=90 -DJOBS=4
           -P "${CMAKE_CURRENT_SOURCE_DIR}/mesher-reference-test.cmake")
 set_tests_properties(cli.mesher_reference PROPERTIES
-  SKIP_REGULAR_EXPRESSION "mesher reference: skipped" TIMEOUT 900)
+  SKIP_REGULAR_EXPRESSION "mesher reference: skipped" TIMEOUT 900 PROCESSORS 4)

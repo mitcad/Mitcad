@@ -465,6 +465,35 @@ fn expressions_use_the_design_parameters_and_other_constraints() {
 }
 
 #[test]
+fn a_constraint_of_the_name_is_not_the_design_parameter() {
+    let mut d = Drafting::new();
+    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
+    let b = line(&mut d, [0.0, 10.0], [10.0, 10.0]);
+    let mut parameters = BTreeMap::new();
+    parameters.insert("width".to_owned(), Quantity::length(30.0));
+    dimension(
+        &mut d,
+        Kind::Aligned,
+        vec![Ref::whole(a)],
+        "width * 2",
+        &parameters,
+    )
+    .unwrap();
+    assert!(uses_parameter(&d, "width"));
+    assert!(!uses_parameter(&d, "wid"), "part of a name");
+    let cb = dimension(
+        &mut d,
+        Kind::Aligned,
+        vec![Ref::whole(b)],
+        "20",
+        &parameters,
+    )
+    .unwrap();
+    rename(&mut d, cb, "width").unwrap();
+    assert!(!uses_parameter(&d, "width"), "the drawing's own");
+}
+
+#[test]
 fn a_drawing_in_inches_takes_its_numbers_in_inches_and_parameters_in_millimeters() {
     let mut d = Drafting::new_in(
         crate::units::DrawingUnits::of(crate::units::Units::Inches),
@@ -913,4 +942,32 @@ fn an_associative_dimension_converts_into_an_annotational_constraint() {
     let loose = add_kind(&mut d, EntityKind::Dimension(Box::new(loose)));
     let err = from_dimension(&mut d, &MODEL, loose, &no_parameters()).unwrap_err();
     assert!(err.starts_with("Only a dimension tied"), "{err}");
+}
+
+// --- Tables of the design (mitcad#6715) ------------------------------------------------
+
+#[test]
+fn a_drawing_reads_the_tables_its_expressions_look_values_up_in() {
+    let mut d = Drafting::new();
+    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
+    let parameters = BTreeMap::from([("width".to_owned(), Quantity::length(30.0))]);
+    let c = dimension(
+        &mut d,
+        Kind::Aligned,
+        vec![Ref::whole(a)],
+        "width",
+        &parameters,
+    )
+    .unwrap();
+    // A parameter's name is no table's.
+    assert!(!reads_table(&d, &|_| true));
+
+    d.constraints.modify_many(&[c], |c| {
+        if let Some(dim) = c.dimensional.as_mut() {
+            dim.expression = "2 * INDEX(Sizes.Value; 1) + width".to_owned();
+        }
+    });
+    assert!(reads_table(&d, &|name| name == "Sizes"));
+    assert!(!reads_table(&d, &|name| name == "Spare"));
+    assert!(!reads_table(&d, &|name| name == "Value"));
 }

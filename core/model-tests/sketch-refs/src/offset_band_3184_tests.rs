@@ -50,7 +50,7 @@ const DEPTH: f64 = 40.0;
 const WALL: f64 = 3.0;
 
 fn close(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-3 * b.abs().max(1.0)
+    (a - b).abs() <= 1e-6 * b.abs().max(1.0)
 }
 
 /// The band's area round a block `width` wide.

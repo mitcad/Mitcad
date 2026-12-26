@@ -31,7 +31,8 @@ constexpr const char* kColumnNames[] = {"name", "unit", "expression", "value",  
 
 std::optional<FavoriteSlider> favoriteSlider(const QJsonObject& parameter) {
   const QString unit = parameter.value(key("unit")).toString();
-  if (isTextUnit(unit) || parameter.value(key("kind")).toString() == key("reference")) {
+  const QString kind = parameter.value(key("kind")).toString();
+  if (isTextUnit(unit) || kind == key("reference") || kind == key("linked")) {
     return std::nullopt;
   }
   const QJsonObject limits = parameter.value(key("limits")).toObject();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/contact.rs.
+// C++ half of core/ffi-kernel/src/kernel/contact.rs.
 
 #include <cstdint>
 

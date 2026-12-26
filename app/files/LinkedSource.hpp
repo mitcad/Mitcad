@@ -6,6 +6,7 @@
 #include <QString>
 
 #include "../browser/DocumentSnapshot.hpp"
+#include "../framework/Selection.hpp"
 
 namespace mitcad {
 
@@ -50,5 +51,20 @@ struct LinkedSourceCommands {
 // (`readOnly`).
 LinkedSourceCommands linkedSourceCommands(const DocumentSnapshot& snapshot, const QString& owner, bool readOnly,
                                           const std::function<bool(const QString&)>& withoutAccess);
+
+// Open Linked Design's target, decided here alone for the command
+// (assemble.open_linked_design, mitcad#6574), the view's context menu and
+// the Browser row's.
+
+// The component (a uid) a selection stands for: the one component selected,
+// or the component of the one body, face, edge or vertex selected; empty
+// for nothing, several items or any other item.
+QString selectedComponent(const DocumentSnapshot& snapshot, const Selection& selection);
+
+// The linked design (a uid) Open Linked Design opens for `component`: its
+// linkedSourceOwner where linkedSourceCommands offers to open it, else
+// empty.
+QString linkedDesignToOpen(const DocumentSnapshot& snapshot, const QString& component,
+                           const std::function<bool(const QString&)>& withoutAccess);
 
 } // namespace mitcad

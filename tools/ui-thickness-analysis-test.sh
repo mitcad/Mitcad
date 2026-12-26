@@ -3,7 +3,7 @@
 # check-all sources: app/commands/ThicknessAnalysis.cpp app/commands/ThicknessAnalysis.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/commands/PrintAnalysis.cpp app/commands/PrintAnalysis.hpp app/MainWindowPrintAnalysis.cpp
 # check-all sources: app/view/PrintOverlay.cpp app/view/PrintOverlay.hpp app/browser
-# check-all sources: core/model/src/document/thickness_analysis.rs core/model/src/print_analysis.rs core/model-api/src/print.rs
+# check-all sources: core/model/src/document/thickness_analysis.rs core/model-leaves/src/print_analysis.rs core/model-api/src/print.rs
 # check-all sources: tools/ui-scripts/thickness-analysis.mitcad-ui tools/ui-scripts/thickness-analysis.json tools/cli
 # Thickness Analysis (mitcad#2639) through the real UI, the shared input
 # script tools/ui-scripts/thickness-analysis.mitcad-ui (also run by

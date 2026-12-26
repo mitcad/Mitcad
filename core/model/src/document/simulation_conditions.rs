@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A study's areas and liquids in the design (mitcad#6151): the outline of
 //! the sketch profiles a force or a pressure acts on, where the sketch's
-//! component is placed, the faces it lies on, and the level a liquid's
+//! component is placed, or that they had when it went with its component's
+//! features (mitcad#6653), the faces it lies on, and the level a liquid's
 //! surface is at. Found when the study is keyed, checked, solved and drawn,
 //! so a load follows its sketch and its liquid the face or plane picked.
 
@@ -11,14 +12,16 @@ use mitcad_tetmesh::{LocalRegion, LocalSize};
 
 use super::Document;
 use crate::features::GeomRef;
+use crate::ids::{ComponentUid, FeatureUid};
+use crate::joints::path_component;
 use crate::kernel::Kernel;
 use crate::profile::{ProfileLoop, SegmentGeometry};
 use crate::simulation::conditions::{
-    LiquidSpec, StudyArea, area_mesh_size, gravity_of, liquid_in_design,
+    AreaOutline, LiquidSpec, StudyArea, area_mesh_size, gravity_of, liquid_in_design,
 };
 use crate::simulation::mesher::AnalysisBody;
-use crate::simulation::{LoadSpec, SimulationStudy, StudyLoad};
-use crate::topo::FaceName;
+use crate::simulation::{LoadSpec, SimulationStudy, StudyKind, StudyLoad};
+use crate::topo::{FaceName, RegionKey};
 
 /// The largest turn of an area's outline between its corners: one degree
 /// leaves a circle's area 0.005 % small.
@@ -95,11 +98,18 @@ fn along(geometry: &SegmentGeometry) -> Vec<[f64; 2]> {
     }
 }
 
+/// The curves of a loop, in order round it.
+fn curves(outline: &ProfileLoop) -> Vec<SegmentGeometry> {
+    let segments = outline.segments.iter();
+    segments.map(|segment| segment.geometry.clone()).collect()
+}
+
 /// A closed outline as the corners of a polygon.
-fn polygon(outline: &ProfileLoop) -> Vec<[f64; 2]> {
+fn polygon(outline: &[SegmentGeometry]) -> Vec<[f64; 2]> {
     let mut corners = Vec::new();
-    for (segment, reversed) in outline.segments.iter().zip(outline.reversed()) {
-        let mut points = along(&segment.geometry);
+    let reversed = SegmentGeometry::reversed_round(&outline.iter().collect::<Vec<_>>());
+    for (curve, reversed) in outline.iter().zip(reversed) {
+        let mut points = along(curve);
         if reversed {
             points.reverse();
         }
@@ -112,7 +122,9 @@ fn polygon(outline: &ProfileLoop) -> Vec<[f64; 2]> {
 
 /// Makes a body's mesh finer on the areas of the loads that lie on it,
 /// unless the study gives the faces a size of their own.
+/// So it is where a drop study's ball hits it (mitcad#6432).
 pub(super) fn finer_on_areas(study: &SimulationStudy, body: &mut AnalysisBody) {
+    crate::simulation::drop::finer_where_hit(study, body);
     for load in &study.loads {
         let Some(area) = load.area.as_ref().and_then(|a| a.applied.as_ref()) else {
             continue;
@@ -160,27 +172,54 @@ impl<K: Kernel> Document<K> {
         }
     }
 
-    /// An area's outline where its sketch is in the design.
-    fn area_in_design(&self, area: &StudyArea, tolerance: f64) -> Result<LoadArea, String> {
-        let given = Some(&area.occurrence).filter(|path| !path.is_empty());
-        let path =
-            self.analysis_occurrence(&GeomRef::Datum(area.sketch), given, "area's sketch")?;
-        let place = self.path_transform(&path.0);
+    /// The outline of a sketch's profiles, in its component's coordinates.
+    pub(super) fn area_outline(
+        &self,
+        sketch: FeatureUid,
+        regions: &[RegionKey],
+    ) -> Result<AreaOutline, String> {
         let mut frame = None;
         let mut loops = Vec::new();
-        for region in &area.regions {
+        for region in regions {
             let (own, pieces, _) = self
-                .profile_pieces(area.sketch, region)
+                .profile_pieces(sketch, region)
                 .ok_or("its profile is no longer in its sketch; pick the area again")?;
             frame = Some(own);
-            loops.extend(pieces.iter().flat_map(|p| &p.loops).map(polygon));
+            loops.extend(pieces.iter().flat_map(|p| &p.loops).map(curves));
         }
         let frame = frame.ok_or("its area names no profile")?;
+        Ok(AreaOutline {
+            origin: frame.origin,
+            x_axis: frame.x_axis,
+            y_axis: frame.y_axis,
+            loops,
+        })
+    }
+
+    /// An area's outline where its sketch, or what it kept of one, is in
+    /// the design.
+    fn area_in_design(&self, area: &StudyArea, tolerance: f64) -> Result<LoadArea, String> {
+        let (path, outline) = match (area.sketch, &area.outline) {
+            (Some(sketch), _) => {
+                let given = Some(&area.occurrence).filter(|path| !path.is_empty());
+                let path =
+                    self.analysis_occurrence(&GeomRef::Datum(sketch), given, "area's sketch")?;
+                (path, self.area_outline(sketch, &area.regions)?)
+            }
+            (None, Some(outline)) => {
+                path_component(self.assembly(), ComponentUid::ROOT, &area.occurrence.0).map_err(
+                    |_| "the component its area was drawn in is gone; pick the area again",
+                )?;
+                (area.occurrence.clone(), outline.clone())
+            }
+            (None, None) => return Err("its area names no sketch".to_owned()),
+        };
+        let placed = outline.placed(&self.path_transform(&path.0));
         LoadArea::new(
-            place.apply_point(frame.origin),
-            place.apply_vector(frame.x_axis),
-            place.apply_vector(frame.y_axis),
-            &loops,
+            placed.origin,
+            placed.x_axis,
+            placed.y_axis,
+            &placed.loops.iter().map(|l| polygon(l)).collect::<Vec<_>>(),
             tolerance.max(1e-6),
         )
         .ok_or_else(|| "its profile encloses no area".to_owned())
@@ -300,9 +339,10 @@ impl<K: Kernel> Document<K> {
 
     /// `study` with its loads' areas in the design and the faces they lie
     /// on, for a mesh made finer there ([`finer_on_areas`]); none when no
-    /// load has an area.
+    /// load has an area and no ball hits the bodies.
     pub(super) fn study_on_areas(&self, study: &SimulationStudy) -> Option<SimulationStudy> {
-        if study.loads.iter().all(|load| load.area.is_none()) {
+        let struck = study.kind == StudyKind::Drop && study.drop.ball.is_some();
+        if !struck && study.loads.iter().all(|load| load.area.is_none()) {
             return None;
         }
         let mut placed = study.clone();

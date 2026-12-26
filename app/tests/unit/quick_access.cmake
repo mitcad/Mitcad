@@ -3,4 +3,4 @@
 # read from and written to the settings, its order and tooltips: Qt Core,
 # Gui and Widgets (the registry's actions).
 target_sources(test_app PRIVATE tests/quick_access.cpp framework/QuickAccess.cpp framework/QuickAccess.hpp
-               files/FileCommands.cpp files/FileCommands.hpp)
+               files/FileCommands.cpp files/FileCommands.hpp framework/CommandLayout.cpp framework/CommandLayout.hpp)

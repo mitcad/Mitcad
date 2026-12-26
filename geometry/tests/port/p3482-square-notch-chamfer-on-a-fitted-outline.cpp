@@ -185,11 +185,12 @@ void test_chamfer_100_over_the_notch() {
   check_chamfer(100.0);
 }
 
-void test_chamfer_128_over_the_notch() {
-  check_chamfer(128.0);
+// (As before the patch: the last size its fault spared.)
+void test_chamfer_90_over_the_notch() {
+  check_chamfer(90.0);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("3482", test_chamfer_100_over_the_notch);
-MITCAD_PORT_TEST("3482", test_chamfer_128_over_the_notch);
+MITCAD_PORT_TEST("3482", test_chamfer_90_over_the_notch);

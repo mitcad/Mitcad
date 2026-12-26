@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/framework/TestDriver.cpp core/model/src/document/occurrence_order.rs tools/cli tools/ui-scripts/browser-reorder.mitcad-ui
+# check-all sources: app/browser app/framework/TestDriver.cpp core/model-commands/src/document/occurrence_order.rs tools/cli tools/ui-scripts/browser-reorder.mitcad-ui
 # The order of components in the Browser (mitcad#2104) in the build VM, as
 # tools/ui-browser-reorder-test.sh on Linux: the shared steps
 # tools/ui-scripts/browser-reorder.mitcad-ui on the design that mitcad-cli

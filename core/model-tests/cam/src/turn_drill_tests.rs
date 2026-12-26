@@ -7,6 +7,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::notice::FeatureError;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -200,11 +201,16 @@ fn a_boring_follows_the_drilling_before_it() {
     }
     let generated = generate(&mut doc);
     for index in [1, 2] {
+        // The height with its unit for the person, for agents and the log
+        // as before (mitcad#6648).
+        let refused = FeatureError::from_text(generated[index]["error"].as_str().unwrap());
         assert_eq!(
-            generated[index]["error"],
-            json!(
-                "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -12. Drill deeper, or stop the boring there."
-            ),
+            refused.message,
+            "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -12 mm. Drill deeper, or stop the boring there."
+        );
+        assert_eq!(
+            refused.agent_text(),
+            "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -12. Drill deeper, or stop the boring there."
         );
     }
 }
@@ -394,9 +400,16 @@ fn a_tapping_without_its_hole_is_a_warning() {
             "Tapping 1: the hole drilled before it is 8 mm wide, narrower than the tap's drill (8.5 mm)."
         ]
     );
+    let short = said(&[turn_drill(7, json!({"depth": 15})), tapping()]);
+    assert_eq!(short.len(), 1, "{short:?}");
+    let short = FeatureError::from_text(&short[0]);
     assert_eq!(
-        said(&[turn_drill(7, json!({"depth": 15})), tapping()]),
-        ["Tapping 1: the hole drilled before it ends at Z -15, the tap goes to Z -20."]
+        short.message,
+        "Tapping 1: the hole drilled before it ends at Z -15 mm, the tap goes to Z -20 mm."
+    );
+    assert_eq!(
+        short.agent_text(),
+        "Tapping 1: the hole drilled before it ends at Z -15, the tap goes to Z -20."
     );
     assert!(
         said(&[

@@ -5,6 +5,10 @@
 #include <cmath>
 #include <cstddef>
 
+#include <QCoreApplication>
+
+#include "../framework/LengthUnits.hpp"
+
 namespace mitcad::cam {
 namespace {
 
@@ -346,6 +350,38 @@ std::optional<SectionReading> sectionReading(const StockSection& section, const 
     }
   }
   return reading;
+}
+
+// The words are the main window's in the catalogues, where they were first.
+QString sectionReadingText(const StockSection& section, const SectionReading& reading, const Point3& work,
+                           const QString& unit) {
+  const auto place = [&unit](double millimetres) {
+    return QString::number(millimetres / lengthUnitSize(unit), 'f', decimalsInUnit(2, unit));
+  };
+  const auto length = [&unit](double millimetres) { return lengthToRead(millimetres, unit); };
+  if (section.axis == SectionAxis::Z) {
+    return reading.inside && reading.width && reading.depth
+               ? QCoreApplication::translate("mitcad::MainWindow", "Z %1: the material %2 wide in X, %3 in Y")
+                     .arg(place(section.at), length(*reading.width), length(*reading.depth))
+               : QCoreApplication::translate("mitcad::MainWindow", "Z %1: no material here")
+                     .arg(place(section.at));
+  }
+  const bool alongX = section.axis == SectionAxis::Y;
+  QString text = QCoreApplication::translate("mitcad::MainWindow", "%1 %2: stock top Z %3")
+                     .arg(alongX ? QStringLiteral("X") : QStringLiteral("Y"), place(alongX ? work[0] : work[1]),
+                          place(reading.stock));
+  if (reading.part) {
+    const double left = reading.stock - *reading.part;
+    text += QCoreApplication::translate("mitcad::MainWindow", ", part top Z %1").arg(place(*reading.part));
+    text += left < -section.tolerance
+                ? QCoreApplication::translate("mitcad::MainWindow", " (cut %1 into the part)").arg(length(-left))
+                : QCoreApplication::translate("mitcad::MainWindow", " (%1 left)").arg(length(std::max(left, 0.0)));
+  }
+  if (reading.inside && reading.width) {
+    text += QCoreApplication::translate("mitcad::MainWindow", "; at Z %1 the material is %2 wide")
+                .arg(place(work[2]), length(*reading.width));
+  }
+  return text;
 }
 
 QString sectionLog(const StockSection& section, bool flipped) {

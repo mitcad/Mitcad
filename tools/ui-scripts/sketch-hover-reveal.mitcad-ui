@@ -18,9 +18,10 @@
 #      k12 (both its symbols) and k14. The pointer goes on to k14's value:
 #      it stays, a click selects it and a double-click edits it; an A typed
 #      into the value field is text. Off it, the reveal ends.
-#   5. A in all four starting states: both hidden, constraints hidden,
-#      dimensions hidden show both; both shown hide both; the palette's
-#      boxes follow.
+#   5. A steps on (mitcad#6970, GitHub mitcad/Mitcad#1978): both hidden,
+#      dimensions only, constraints only, both shown, both hidden again;
+#      after a change in the palette it steps on from that state; the
+#      palette's boxes follow.
 #   6. The reveal ends as a tool starts, as a drag of geometry starts and as
 #      the sketch is finished; outside sketches A is not this command.
 # The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
@@ -93,7 +94,7 @@ expect-widget-property paletteConstraints checked true
 # 4. A hides both; a rest on c8 draws only its own, which stay reachable.
 mark
 key a
-wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-log '^Sketch dimensions hidden, constraints hidden$' 10
 wait-idle
 expect-widget-property paletteDimensions checked false
 expect-widget-property paletteConstraints checked false
@@ -127,7 +128,7 @@ key Backspace
 type 5
 key Return
 wait-log '^Dimension k14 = 45 ' 10
-expect-no-log '^Sketch dimensions and constraints (shown|hidden)$'
+expect-no-log '^Sketch dimensions (shown|hidden), constraints '
 expect-no-log '^Sketch hover reveal of c8 ended'
 expect-widget-property paletteDimensions checked false
 expect-widget-property paletteConstraints checked false
@@ -139,40 +140,51 @@ wait-log '^Sketch hover reveal drawn: none$' 10
 key Escape
 wait-idle
 
-# 5. A from all four states; the palette's boxes follow.
+# 5. A steps from both hidden through dimensions only, constraints only and
+#    both shown back to both hidden, and on; the palette's boxes follow.
 mark
 key a
-wait-log '^Sketch dimensions and constraints shown$' 10
+wait-log '^Sketch dimensions shown, constraints hidden$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked false
+mark
+key a
+wait-log '^Sketch dimensions hidden, constraints shown$' 10
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked true
+mark
+key a
+wait-log '^Sketch dimensions shown, constraints shown$' 10
 wait-idle
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
+mark
+key a
+wait-log '^Sketch dimensions hidden, constraints hidden$' 10
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+mark
+key a
+wait-log '^Sketch dimensions shown, constraints hidden$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked false
+# Constraints checked and Dimensions unchecked in the palette: A steps on
+# from constraints only, not from its own last step.
 mark
 button '^Constraints$' paletteConstraints
-wait-idle
-expect-widget-property paletteConstraints checked false
-key a
-wait-log '^Sketch dimensions and constraints shown$' 10
-wait-idle
-expect-widget-property paletteDimensions checked true
-expect-widget-property paletteConstraints checked true
-mark
+wait-log '^Show constraints on$' 10
 button '^Dimensions$' paletteDimensions
+wait-log '^Show dimensions off$' 10
 wait-idle
 expect-widget-property paletteDimensions checked false
-key a
-wait-log '^Sketch dimensions and constraints shown$' 10
-wait-idle
-expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
 mark
 key a
-wait-log '^Sketch dimensions and constraints hidden$' 10
-wait-idle
-expect-widget-property paletteDimensions checked false
-expect-widget-property paletteConstraints checked false
-mark
-key a
-wait-log '^Sketch dimensions and constraints shown$' 10
+wait-log '^Sketch dimensions shown, constraints shown$' 10
 wait-idle
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
@@ -206,5 +218,5 @@ wait-idle
 mark
 key a
 wait-idle
-expect-no-log '^Sketch dimensions and constraints (shown|hidden)$'
+expect-no-log '^Sketch dimensions (shown|hidden), constraints '
 expect-never 'Recompute failed|TestDriver: FAIL'

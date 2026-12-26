@@ -61,7 +61,11 @@
 
 #include "../browser/Bindings.hpp"
 #include "../browser/DocumentHost.hpp"
+#include "../files/NewDesignMaterial.hpp"
+#include "../framework/AppSettings.hpp"
 #include "../framework/Appearances.hpp"
+#include "../framework/DesignWindows.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
@@ -76,10 +80,12 @@
 #include "MaterialMenuChoices.hpp"
 #include "MaterialProperties.hpp"
 #include "MaterialVariantsPage.hpp"
+#include "RubberProperties.hpp"
 #include "SettingsForm.hpp"
 #include "SlicerImport.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../framework/InputTurn.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -352,6 +358,9 @@ void MaterialsDialog::showItem(const QString& key) { m_panel->showItem(key); }
 
 void MaterialsDialog::hideEvent(QHideEvent* event) {
   QDialog::hideEvent(event);
+  if (hiddenWithDesign(this)) {
+    return; // it comes back with its design's tab (mitcad#6691)
+  }
   qDebug().noquote() << QStringLiteral("Materials closed%1").arg(m_changed ? QStringLiteral(" after changes")
                                                                           : QString());
   if (m_changed) {
@@ -426,7 +435,20 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_editor = new QWidget;
   auto* editorBox = new QVBoxLayout(m_editor);
   editorBox->setContentsMargins(8, 0, 0, 0);
-  editorBox->addLayout(itemHeader(&m_name, &m_usedState, &m_builtIn, &m_headerDuplicate, &m_copyTo, &m_editing));
+  QHBoxLayout* header = itemHeader(&m_name, &m_usedState, &m_builtIn, &m_headerDuplicate, &m_copyTo, &m_editing);
+  editorBox->addLayout(header);
+  // Beside Copy to: the material new designs start with (mitcad#6570,
+  // Preferences' Default material), in words for the one that is it.
+  m_newDesignsState = new QLabel(tr("★ Used for new designs"));
+  m_newDesignsState->setObjectName(QStringLiteral("materialUsedForNewDesigns"));
+  setRoleStyleSheet(m_newDesignsState, ColorRole::TextSecondary);
+  m_newDesignsState->hide();
+  m_forNewDesigns = new QPushButton(tr("Use for New Designs"));
+  m_forNewDesigns->setObjectName(QStringLiteral("materialUseForNewDesigns"));
+  m_forNewDesigns->setToolTip(tr("New designs start with this material as their default material"));
+  m_forNewDesigns->hide();
+  header->addWidget(m_newDesignsState);
+  header->addWidget(m_forNewDesigns);
   m_name->setObjectName(QStringLiteral("materialName"));
   editorBox->addWidget(m_editing);
   // Nothing selected: a quiet line, not a blank side.
@@ -543,7 +565,7 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_form->setGeneralPage(generalScroll, tr("General"));
   // The places logged follow a scroll.
   connect(generalScroll->verticalScrollBar(), &QScrollBar::valueChanged, this, &MaterialsPanel::scheduleLogPlaces);
-  m_form->setGeneralNames({tr("Class"), tr("Sheet Process"), tr("Density"), tr("Appearances"), tr("Young's modulus"),
+  m_form->setGeneralNames(QStringList{tr("Class"), tr("Sheet Process"), tr("Density"), tr("Appearances"), tr("Young's modulus"),
                            tr("Poisson's ratio"), tr("Yield strength"), tr("Tensile strength"),
                            tr("Elongation at break"),
                            tr("Stress–strain curve"), tr("Endurance limit"), tr("S-N curve"),
@@ -551,7 +573,8 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
                            tr("Coefficient of thermal expansion"), tr("Thermal conductivity"),
                            tr("Specific heat capacity"),
                            tr("Extruder temperature"),
-                           tr("Bed temperature")});
+                           tr("Bed temperature")} +
+                          RubberBox::searchNames());
   // Search shows General's fields it finds and only those (mitcad#1228),
   // so a search such as "temperature" keeps the print settings found in
   // sight below them.
@@ -624,8 +647,8 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_buttons->addStretch(1);
   layout->addLayout(m_buttons);
   // Enter in a field saves it: no button takes Enter.
-  for (QPushButton* button : {m_headerDuplicate, m_copyTo, m_new, m_duplicate, m_delete, m_hide, m_import, m_export,
-                              m_addAppearance, m_removeAppearance, m_defaultAppearance}) {
+  for (QPushButton* button : {m_headerDuplicate, m_copyTo, m_forNewDesigns, m_new, m_duplicate, m_delete, m_hide,
+                              m_import, m_export, m_addAppearance, m_removeAppearance, m_defaultAppearance}) {
     mac::auxiliaryButton(button);
   }
 
@@ -789,6 +812,15 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
           });
   connect(m_variants, &MaterialVariantsPage::layoutChanged, this, &MaterialsPanel::scheduleLogPlaces);
   connect(m_copyTo, &QPushButton::clicked, this, &MaterialsPanel::copyTo);
+  connect(m_forNewDesigns, &QPushButton::clicked, this, &MaterialsPanel::useForNewDesigns);
+  // Chosen elsewhere (Preferences, another window's manager): marked here.
+  connect(&NewDesignMaterialNotifier::instance(), &NewDesignMaterialNotifier::changed, this, [this] {
+    if (isVisible()) {
+      rebuildList();
+      showCurrent();
+      logRows();
+    }
+  });
   connect(m_new, &QPushButton::clicked, this, &MaterialsPanel::newMaterial);
   connect(m_duplicate, &QPushButton::clicked, this, [this] { duplicate(m_duplicate); });
   connect(m_headerDuplicate, &QPushButton::clicked, this, [this] { duplicate(m_headerDuplicate); });
@@ -812,6 +844,9 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   connect(m_export, &QPushButton::clicked, this, &MaterialsPanel::exportMaterials);
   connect(m_properties, &MaterialPropertiesBox::changeRequested, this,
           [this](const QJsonObject& change, const QString& what) { edit(change, what); });
+  connect(m_properties, &MaterialPropertiesBox::fieldsChanged, this, &MaterialsPanel::scheduleLogPlaces);
+  // What the model makes of a rubber's values (mitcad#6862).
+  m_properties->setQuery([this](const QJsonObject& query) { return m_host->model().queryObject(query); });
 }
 
 MaterialsPanel::~MaterialsPanel() = default;
@@ -1023,6 +1058,8 @@ void MaterialsPanel::rebuildList() {
     made->setFont(0, bold);
     return made;
   };
+  const QString forNewDesigns = savedNewDesignMaterial();
+  int markWidth = m_list->fontMetrics().horizontalAdvance(QStringLiteral("●"));
   const auto addRow = [&](QTreeWidgetItem* under, const LibraryItem& item) {
     // A built-in material's name as the language shows it (mitcad#1689).
     const QString shown = item.shownName();
@@ -1036,6 +1073,10 @@ void MaterialsPanel::rebuildList() {
     row->setToolTip(0, inUse ? tr("%1, used in this design").arg(shown) : shown);
     if (item.hidden) {
       markHiddenRow(row, m_list->palette()); // listed by Show hidden (mitcad#1270)
+    }
+    if (item.key() == forNewDesigns) {
+      markForNewDesigns(row); // mitcad#6570
+      markWidth = std::max(markWidth, m_list->fontMetrics().horizontalAdvance(row->text(1)));
     }
     if (item.key() == m_currentKey) {
       selected = row;
@@ -1071,6 +1112,8 @@ void MaterialsPanel::rebuildList() {
       }
     }
   }
+  // Room for both marks where a row has them.
+  m_list->header()->resizeSection(1, markWidth + 12);
   // The places always open; each class as the user left it (mitcad#3179);
   // during a search every class, which is listed only with a match, open,
   // the user's folding kept for when it is cleared.
@@ -1140,14 +1183,31 @@ void MaterialsPanel::itemMenu(const QPoint& at) {
     return;
   }
   const LibraryItem target = *item;
-  const ItemMenuChoice choice = itemContextMenu(this, target, m_list->viewport()->mapToGlobal(at));
+  const NewDesignUse newDesigns = !usableForNewDesigns(target.place)          ? NewDesignUse::Not
+                                  : target.key() == savedNewDesignMaterial() ? NewDesignUse::Used
+                                                                             : NewDesignUse::Offered;
+  const ItemMenuChoice choice = itemContextMenu(this, target, m_list->viewport()->mapToGlobal(at), newDesigns);
   if (choice == ItemMenuChoice::Duplicate) {
     duplicate(m_duplicate);
+  } else if (choice == ItemMenuChoice::NewDesigns) {
+    useForNewDesigns();
   } else if (choice == ItemMenuChoice::Hide) {
     toggleHidden();
   } else if (choice == ItemMenuChoice::Delete) {
     remove();
   }
+}
+
+void MaterialsPanel::useForNewDesigns() {
+  const LibraryItem* item = current();
+  if (item == nullptr || !usableForNewDesigns(item->place) || !saveNewDesignMaterial(item->key())) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Material used for new designs: %1 (%2)").arg(item->name, item->place);
+  setMessage(tr("New designs start with this material."));
+  // This list too marks it, and an untitled design nothing is made in yet
+  // starts again with it.
+  emit NewDesignMaterialNotifier::instance().changed();
 }
 
 int MaterialsPanel::listWidthNeeded() const {
@@ -1229,6 +1289,8 @@ void MaterialsPanel::showCurrent() {
     m_builtIn->hide();
     m_usedState->hide();
     m_copyTo->hide();
+    m_newDesignsState->hide();
+    m_forNewDesigns->hide();
     m_editing->clear();
     m_density->clear();
     showAppearances(QJsonObject(), false);
@@ -1255,6 +1317,11 @@ void MaterialsPanel::showCurrent() {
   m_builtIn->setVisible(item->readOnly);
   m_usedState->setVisible(!item->designId().isEmpty() && m_usedIds.contains(item->designId()));
   m_copyTo->setVisible(!copyTargets(*item, hasDesign(), !project().isEmpty()).isEmpty());
+  // Every design's default can be a built-in material or one of My library
+  // (mitcad#6570): the button, or that it is.
+  const bool usedForNew = item->key() == savedNewDesignMaterial();
+  m_newDesignsState->setVisible(usedForNew);
+  m_forNewDesigns->setVisible(!usedForNew && usableForNewDesigns(item->place));
   // Where it is edited and whom an edit reaches, one line (mitcad#1135).
   const QString line = editingLine(*item);
   m_editing->setText(line);
@@ -1917,7 +1984,7 @@ void MaterialsPanel::reportImport(const QJsonObject& result, const QString& file
   const int kept = static_cast<int>(result.value(QStringLiteral("kept")).toArray().size());
   const QJsonArray errors = result.value(QStringLiteral("errors")).toArray();
   qDebug().noquote() << QStringLiteral("%1 import: %2: added %3, replaced %4, kept %5, %6 not valid")
-                            .arg(m_log, file)
+                            .arg(m_log, logname::file(file))
                             .arg(added)
                             .arg(replaced)
                             .arg(kept)
@@ -1999,7 +2066,8 @@ void MaterialsPanel::exportMaterials() {
   qDebug().noquote() << QStringLiteral("%1 exported: %2 to %3 (%4, %5, %6)")
                             .arg(m_log)
                             .arg(count)
-                            .arg(QFileInfo(path).fileName(), text(answer, "format"), text(answer, "units"),
+                            .arg(logname::file(QFileInfo(path).fileName()), text(answer, "format"),
+                                 text(answer, "units"),
                                  text(answer, "temperature"));
 }
 
@@ -2206,11 +2274,15 @@ void MaterialsPanel::logRows() {
     return;
   }
   QStringList rows;
+  const QString forNewDesigns = savedNewDesignMaterial();
   for (const LibraryItem& item : std::as_const(m_items)) {
-    rows << QStringLiteral("%1/%2 %3 (%4)%5%6")
+    rows << QStringLiteral("%1/%2 %3 (%4)%5%6%7")
                 .arg(item.group.isEmpty() ? QStringLiteral("other") : item.group, item.id, item.name, item.place,
                      item.changed ? QStringLiteral(" changed") : QString(),
-                     item.hidden ? QStringLiteral(", hidden") : QString());
+                     item.hidden ? QStringLiteral(", hidden") : QString(),
+                     item.key() == forNewDesigns && forNewDesigns != GeneralSettings::steelMaterial()
+                         ? QStringLiteral(", used for new designs")
+                         : QString());
   }
   // The hidden ones the list shows, grayed (mitcad#1270).
   QStringList grayed;
@@ -2311,6 +2383,9 @@ void MaterialsPanel::scheduleLogPlaces() {
 }
 
 void MaterialsPanel::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // In the main window's coordinates (the parent of the panel's window), as
   // the other logged places.
   if (!isVisible() || window()->parentWidget() == nullptr) {
@@ -2362,6 +2437,7 @@ void MaterialsPanel::logPlaces() {
       {QStringLiteral("name"), m_name},
       {QStringLiteral("class"), m_class},
       {QStringLiteral("copy_to"), m_copyTo},
+      {QStringLiteral("for_new_designs"), m_forNewDesigns},
       {QStringLiteral("header_duplicate"), m_headerDuplicate},
       {QStringLiteral("density"), m_density},
       {QStringLiteral("appearance_add"), m_addAppearance},

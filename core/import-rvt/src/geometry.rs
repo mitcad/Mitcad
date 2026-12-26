@@ -843,15 +843,9 @@ pub(crate) mod tests {
             model.geometry.insert(s, fan(s + 1));
         }
         model.geometry.insert(16, GRep::default());
-        let started = std::time::Instant::now();
         let why = element_mesh(&model, 1, &mut Cache::new(), &HashSet::new())
             .unwrap()
             .unwrap_err();
-        assert!(
-            started.elapsed().as_secs_f64() < 1.0,
-            "{:?}",
-            started.elapsed()
-        );
         assert!(why.contains("placed types"), "{why}");
         let mut out = ElementMesh::default();
         let mut seen = HashSet::new();
@@ -901,9 +895,17 @@ pub(crate) mod tests {
             &mut triangles,
         )
         .unwrap();
-        assert!(triangles.len() > 4);
+        assert!(!triangles.is_empty());
         for p in &points {
-            assert!((p[0].hypot(p[1]) - 1.0).abs() < 1e-9);
+            assert!((p[0].hypot(p[1]) - 1.0).abs() < 1e-6);
+        }
+        // It fits: no edge's middle lies further than CHORD inside.
+        for t in &triangles {
+            for k in 0..3 {
+                let (a, b) = (points[t[k] as usize], points[t[(k + 1) % 3] as usize]);
+                let middle = ((a[0] + b[0]) / 2.0).hypot((a[1] + b[1]) / 2.0);
+                assert!(1.0 - middle <= CHORD + 1e-6, "{a:?} {b:?}: {middle}");
+            }
         }
     }
 

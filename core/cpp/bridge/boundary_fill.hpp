@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/boundary_fill.rs.
+// C++ half of core/ffi-kernel/src/kernel/boundary_fill.rs.
 
 #include <cstddef>
 #include <cstdint>

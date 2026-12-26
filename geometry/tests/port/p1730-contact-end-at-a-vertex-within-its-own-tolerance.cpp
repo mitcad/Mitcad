@@ -126,7 +126,7 @@ void check_ends_and_volume(const TopoDS_Shape& result, double x0, double section
   CHECK(has_vertex_at(result, gp_Pnt(x0, kSize, kSide)));
   CHECK(has_vertex_at(result, gp_Pnt(x0, 0, kSide - kSize)));
   CHECK(!has_vertex_at(result, gp_Pnt(x0, 0, kSide)));
-  CHECK_NEAR_TOL(port::volume_of(result), kSide * kSide * kSide - section * kSide, 1e-7);
+  CHECK_NEAR(port::volume_of(result), kSide * kSide * kSide - section * kSide);
 }
 
 void test_chamfer_crossing_an_arc_beside_a_wide_vertex_stays_on_it() {

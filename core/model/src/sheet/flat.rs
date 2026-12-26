@@ -142,6 +142,16 @@ pub struct FlatBend {
     /// developed strip, clipped to its material; empty for other bends.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slits: Vec<FlatLine>,
+    /// The crease of a fold along a curved line (mitcad#6787): its lines
+    /// and arcs on the material, in place of centre lines (it is no
+    /// press-brake bend: the bend order and the bend table leave it out);
+    /// empty for other bends.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub crease: Vec<SegmentGeometry>,
+    /// Its centre line is a curve drawn as short lines, in order along it
+    /// (mitcad#6670: a Swept Flange's bend along a path that turns).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub curved: bool,
 }
 
 /// A bead on the Flat Pattern (mitcad#2645): the blank stays flat, and the
@@ -604,9 +614,11 @@ fn develop<K: Kernel>(
     // A Lofted Flange's chart likewise (mitcad#2512). Either laid in the
     // plane touching the face picked as the Fixed Face (mitcad#5792).
     let curved_or_lofted =
-        super::folded::curved::developed(&state, def.stationary, thickness, picked).or_else(|| {
-            super::folded::lofted::developed(&state, def.stationary, thickness, picked)
-        });
+        super::folded::curved::developed(&state, def.stationary, thickness, picked)
+            .or_else(|| super::folded::lofted::developed(&state, def.stationary, thickness, picked))
+            // A sheet with a Swept Flange, the flange laid flat beside the
+            // face it is formed from (mitcad#6670).
+            .or_else(|| super::folded::swept::developed(&state, def.stationary, thickness, picked));
     let fixed_embedding = match curved_or_lofted {
         Some(result) => {
             developed = result.map_err(invalid)?;
@@ -795,6 +807,41 @@ fn develop<K: Kernel>(
                 }
                 None => Vec::new(),
             },
+            crease: Vec::new(),
+            curved: false,
+        });
+    }
+    // The crease of a fold along a curved line (mitcad#6787), sharp: no
+    // material is taken up in it.
+    let mut creases: Vec<(PanelId, SegmentGeometry)> = Vec::new();
+    if let Some(crease) = super::folded::creased::crease(&state) {
+        let (panel, e, lines) = crease.map_err(invalid)?;
+        let map = view(front_maps[&SheetDomainRef::Panel(panel)]);
+        let lines: Vec<SegmentGeometry> = lines
+            .iter()
+            .map(|g| super::bead::mapped_geometry(g, map))
+            .collect();
+        creases.extend(lines.iter().map(|g| (panel, g.clone())));
+        let inside_front = e.angle < 0.0;
+        bends.push(FlatBend {
+            bend: BendId {
+                feature: e.fold,
+                slot: 0,
+            },
+            angle: e.angle,
+            radius: 0.0,
+            k_factor: 0.0,
+            allowance: 0.0,
+            direction: if inside_front == (def.reference_side == SheetReferenceSide::Front) {
+                "up"
+            } else {
+                "down"
+            },
+            centerlines: Vec::new(),
+            tangents: Vec::new(),
+            slits: Vec::new(),
+            crease: lines,
+            curved: false,
         });
     }
     // A Lofted Flange's folds between facets are its bend lines, the lines
@@ -849,6 +896,8 @@ fn develop<K: Kernel>(
                     })
                     .collect(),
                 slits: Vec::new(),
+                crease: Vec::new(),
+                curved: false,
             });
             slot += 1;
         }
@@ -900,6 +949,8 @@ fn develop<K: Kernel>(
                 centerlines: vec![across((piece.from + piece.to) / 2.0)],
                 tangents: vec![across(piece.from), across(piece.to)],
                 slits: Vec::new(),
+                crease: Vec::new(),
+                curved: false,
             });
             rolled_tangents.extend([(panel, across(piece.from)), (panel, across(piece.to))]);
             slot += 1;
@@ -946,10 +997,21 @@ fn develop<K: Kernel>(
                 centerlines: vec![down((run.from + run.to) / 2.0)],
                 tangents: vec![down(run.from), down(run.to)],
                 slits: Vec::new(),
+                crease: Vec::new(),
+                curved: false,
             });
             rolled_tangents.extend([(panel, down(run.from)), (panel, down(run.to))]);
             slot += 1;
         }
+    }
+    // A Swept Flange's bends, along it and across it (mitcad#6670), formed
+    // or laid flat by an Unfold.
+    for (panel, swept) in super::folded::swept::flanges(&state) {
+        let map = view(front_maps[&SheetDomainRef::Panel(panel)]);
+        bends.extend(
+            super::folded::swept::flat_bends(panel, swept, map, def.reference_side, &regions)
+                .map_err(invalid)?,
+        );
     }
     // Beads as forms on the flat blank (mitcad#2645).
     let mut beads = Vec::new();
@@ -1136,6 +1198,17 @@ fn develop<K: Kernel>(
         &rolled_tangents,
     )
     .map_err(invalid)?;
+    // A curved fold's crease divides the blank's faces too (mitcad#6787), so
+    // that the flat sheet shows it.
+    // The other surface lies the thickness into the material from the one
+    // seen, whichever way the frame's normal points.
+    let into = front_to_back_sign.sign()
+        * match def.reference_side {
+            SheetReferenceSide::Front => thickness,
+            SheetReferenceSide::Back => -thickness,
+        };
+    let behind = front_frame.normal().map(|n| n * into);
+    let solid = split_at_creases(kernel, body, solid, &frame, behind, &creases).map_err(invalid)?;
     let tangent_lines = drawn_tangents(&regions, &bends);
     Ok(FlatPattern {
         body,
@@ -1212,8 +1285,13 @@ impl<S> FlatPattern<S> {
     }
 
     /// How a pattern laid flat by triangulation differs from its faces, with
-    /// its fold lines in flat coordinates (mitcad#2442); None for others.
+    /// its fold lines in flat coordinates (mitcad#2442), or what the turns of
+    /// a Swept Flange stretch and shrink ("method": "area", mitcad#6670);
+    /// None for a pattern that is an exact development.
     pub fn approximation(&self) -> Option<Value> {
+        if let Some(formed) = super::folded::swept::approximation(&self.developed) {
+            return Some(formed);
+        }
         let to_flat = self
             .domains
             .iter()
@@ -1604,6 +1682,75 @@ fn split_at_tangents<K: Kernel>(
             })?;
     }
     Ok(solid)
+}
+
+/// The developed solid with its panel's faces divided along the crease of a
+/// fold along a curved line (mitcad#6787), `creases` in flat coordinates, as
+/// [`split_at_tangents`] divides a roll's; `behind` leads from the surface
+/// seen to the other one.
+fn split_at_creases<K: Kernel>(
+    kernel: &K,
+    body: BodyUid,
+    solid: K::Shape,
+    frame: &SketchFrame,
+    behind: [f64; 3],
+    creases: &[(PanelId, SegmentGeometry)],
+) -> Result<K::Shape, String> {
+    use crate::kernel::Curve3;
+    let Some((panel, _)) = creases.first() else {
+        return Ok(solid);
+    };
+    let normal = frame.normal();
+    let mut chains = Vec::new();
+    for (i, (_, piece)) in creases.iter().enumerate() {
+        for (side, depth) in [("seen", 0.0), ("behind", 1.0)] {
+            let place = |p: [f64; 2]| -> [f64; 3] {
+                let at = frame.point(p);
+                std::array::from_fn(|k| at[k] + depth * behind[k])
+            };
+            let curve = match piece {
+                SegmentGeometry::Line { start, end } => Curve3::Line {
+                    start: place(*start),
+                    end: place(*end),
+                },
+                SegmentGeometry::Arc {
+                    center,
+                    radius,
+                    start_angle,
+                    end_angle,
+                } => Curve3::Conic {
+                    center: place(*center),
+                    normal,
+                    x_axis: frame.x_axis,
+                    major: *radius,
+                    minor: *radius,
+                    start: *start_angle,
+                    end: *end_angle,
+                    closed: false,
+                },
+                _ => return Err("the crease has a curve that is no line or arc".into()),
+            };
+            chains.push(vec![crate::sweeps::PathCurve {
+                name: format!("crease {i} {side}"),
+                curve,
+            }]);
+        }
+    }
+    let faces = ["sheet_front", "sheet_back"].map(|role| {
+        crate::topo::FaceName::new(
+            panel.feature,
+            role,
+            Some(crate::topo::RoleKey::Index(panel.slot)),
+        )
+    });
+    kernel
+        .split_faces_along_curves(body.feature, &solid, &faces, &chains, false)
+        .map_err(|e| {
+            format!(
+                "the flat sheet's faces could not be divided at its crease: {}",
+                crate::notice::user_message(&e.to_string())
+            )
+        })
 }
 
 fn segment_distance(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> f64 {

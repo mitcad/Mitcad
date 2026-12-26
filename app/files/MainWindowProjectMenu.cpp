@@ -25,6 +25,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "ProjectMenu.hpp"
 #include "RemoteController.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -96,7 +97,7 @@ void MainWindow::syncProject() {
     return;
   case projectmenu::SyncWay::MitCadCloud:
     qInfo().noquote() << QStringLiteral("Sync: MitCad Cloud project %1: newer versions, then the waiting uploads")
-                             .arg(m_project.name());
+                             .arg(logname::project(m_project.name()));
     m_cloud->pullNow();
     m_cloud->retryNow();
     return;
@@ -177,7 +178,8 @@ void MainWindow::closeProject() {
     }
   }
   updateOpenProjects(this);
-  qInfo().noquote() << QStringLiteral("Close Project: closed %1 (%2 design(s))").arg(name).arg(closed);
+  qInfo().noquote() << QStringLiteral("Close Project: closed %1 (%2 design(s))").arg(logname::project(name))
+                           .arg(closed);
   showHint(tr("The project %1 is closed.").arg(name));
 }
 
@@ -191,7 +193,12 @@ void MainWindow::updateProjectMenu() {
       projectmenu::title(m_project.kind, m_project.name(), !m_project.unfollowedRemotes.isEmpty());
   if (project->title() != title) {
     project->setTitle(title);
-    qInfo().noquote() << QStringLiteral("Project menu: %1").arg(QString(title).remove(QLatin1Char('&')));
+    const QString name = m_project.name().remove(QLatin1Char('&'));
+    QString logged = QString(title).remove(QLatin1Char('&'));
+    if (!name.isEmpty()) {
+      logged.replace(name, logname::project(name));
+    }
+    qInfo().noquote() << QStringLiteral("Project menu: %1").arg(logged);
   }
   // With no project: New Project… and Open… only (entries of this menu's
   // own, the shared actions stay where they are); with one, the layout's.

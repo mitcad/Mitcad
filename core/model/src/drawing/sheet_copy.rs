@@ -190,6 +190,8 @@ fn remap_pick(pick: &mut ViewPick, ids: &HashMap<u32, u32>) {
         // An edge extension's line, a line drawn in the view (mitcad#4500).
         Drawn::ExtensionLine { extension } => extension,
         Drawn::ViewLine { line } => line,
+        // A circle or an arc drawn in the view (mitcad#6705).
+        Drawn::ViewArc { arc } => arc,
         Drawn::AxisCenterline { mark: Some(mark) } => mark,
         Drawn::CenterMark { .. } | Drawn::AxisCenterline { mark: None } => return,
         // A thread's lines (mitcad#4573): of the model, no annotation's.
@@ -557,6 +559,13 @@ impl Drawing {
                 .map(|a| remap.annotation(a))
                 .collect();
             view.sketch = source.sketch.iter().map(|k| remap.view_sketch(k)).collect();
+            // Another drawing has a drafting of its own: a handle of this
+            // one's would name something else there (mitcad#6831).
+            if !same {
+                for sketch in &mut view.sketches {
+                    sketch.leave_drafting();
+                }
+            }
             for local in &mut view.local_sections {
                 for id in &mut local.sketch {
                     if let Some(new) = ids.get(id) {

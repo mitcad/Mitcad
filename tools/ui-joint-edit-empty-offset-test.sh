@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSession.hpp
 # check-all sources: app/MainWindowJoints.cpp app/commands/JointCommands.cpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/document.rs core/model/src/document/auto_operation.rs core/model-api/src/lib.rs
+# check-all sources: core/model/src/document.rs core/model-commands/src/document/auto_operation.rs core/model-api/src/lib.rs
 # check-all sources: tools/ui-scripts/joint-edit-empty-offset.mitcad-ui tools/ui-scripts/joint-edit-empty-offset.json
 # A joint edited with its Offset emptied while typing (mitcad#1860, GitHub
 # mitcad/Mitcad#347) through the real UI, the shared input script

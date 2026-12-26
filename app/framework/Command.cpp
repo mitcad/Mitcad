@@ -7,6 +7,9 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSettings>
 
 #include <TopExp_Explorer.hxx>
@@ -23,12 +26,27 @@ const Selection kNoItems;
 // ---------------------------------------------------------------------------
 // CommandContext
 
+QueryAnswer CommandContext::queryAnswer(const QJsonObject& request) const {
+  const QJsonValue value = query(request);
+  const QJsonDocument document = value.isArray() ? QJsonDocument(value.toArray()) : QJsonDocument(value.toObject());
+  return {value, value.isArray() || value.isObject() ? document.toJson(QJsonDocument::Compact) : QByteArray()};
+}
+
 QJsonArray CommandContext::queryArray(const QString& name) const {
   return query({{QStringLiteral("query"), name}}).toArray();
 }
 
 QJsonObject CommandContext::queryObject(const QJsonObject& request) const {
   return query(request).toObject();
+}
+
+CommandContext::SketchFacts& CommandContext::sketchFacts(const QString& sketch) const {
+  const std::optional<ModelState> state = modelState();
+  if (!state || !m_sketchFactsState || !(*m_sketchFactsState == *state)) {
+    m_sketchFacts.clear();
+    m_sketchFactsState = state;
+  }
+  return m_sketchFacts[sketch];
 }
 
 QString CommandContext::bodyName(const QString& uid) const {

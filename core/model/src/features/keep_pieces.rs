@@ -27,7 +27,8 @@ use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::split_body::{KeepPiece, PieceChoice, inside_point};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::datum::Vec3;
 use crate::exchange::BodyKind;
@@ -81,6 +82,14 @@ impl FeatureInfo for KeepPiecesDef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         ctx.body(self.body)?;
         check_faces(ctx, &self.faces, "pieces to keep")
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

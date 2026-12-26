@@ -52,6 +52,8 @@ focus-main
 wait-log '^Mount Component: .* has its mount setup' 30
 wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
 wait-idle
+# Nothing is hidden for a part with its mount setup (mitcad#6698).
+expect-no-log '^Message band: hint Only |isolated for its mount setup'
 type-in '^Panel Mount Component input offset at ' '100'
 wait-idle
 click-logged '^Panel Mount Component input hole=drill at '

@@ -396,12 +396,16 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_ROLE(CamStockWood, hex(0xc8a47a), hex(0xb08d64), View, CamStockWood),
       MITCAD_ROLE(CamStockBrass, hex(0xc2ad80), hex(0xad9a72), View, CamStockBrass),
       MITCAD_ROLE(CamStockCopper, hex(0xc07a52), hex(0xa86846), View, CamStockCopper),
-      // Draft Analysis' classes (mitcad#2166): blue towards the pull,
-      // raspberry where a face needs more draft, violet against the pull;
-      // none of the status hues, each far in hue from the others.
-      MITCAD_ROLE(DraftPositive, hex(0x2b8cbe), hex(0x74c0e8), View, DraftPositive),
-      MITCAD_ROLE(DraftUnder, hex(0xc2185b), hex(0xec6aa0), View, DraftUnder),
-      MITCAD_ROLE(DraftNegative, hex(0x7b5cc4), hex(0xb59cf0), View, DraftNegative),
+      // Draft Analysis' classes (mitcad#2166): apricot where a face needs
+      // more draft, blue towards the pull, violet against it; none of the
+      // status hues, each far in hue from the others. In steps of lightness
+      // (mitcad#6673: L* about 85, 74 and 65) that hold in the shade too,
+      // all lighter than the body's edges drawn over them. The same on
+      // either background: the edges outline them there, and the panel's
+      // swatches are the view's.
+      MITCAD_SAME(DraftPositive, hex(0x5fc0f5), View),
+      MITCAD_SAME(DraftUnder, hex(0xffcb90), View),
+      MITCAD_SAME(DraftNegative, hex(0xb08cee), View),
       // Point Cloud Deviation's diverging scale (mitcad#2240): blue inside
       // the material, a neutral grey within tolerance, magenta outside;
       // none of the status hues, the two ends far apart in hue.
@@ -588,6 +592,29 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_SAME(SurfaceTypeToroidal, hex(0xc24fb0), View),
       MITCAD_SAME(SurfaceTypeSpline, hex(0xa65f2c), View),
       MITCAD_SAME(SurfaceTypeOther, hex(0x8e939a), View),
+      // A direction marker's strokes on the view (mitcad#6564), readable on
+      // each view background preset of its tone (unit test color_roles).
+      MITCAD_ROLE(ViewMarker, hex(0x2b3a4a), hex(0xe6ebf1), View, ViewMarker),
+      // Simulation results' other scales (mitcad#6728), chosen in Results:
+      // the same on either background, as the legend's bar beside them.
+      // Green to Red uses the status hues, a recorded exception: the colors
+      // are a scale the user chose, with its legend. Thermal grows lighter
+      // from end to end.
+      MITCAD_SAME(SimulationGreen, hex(0x2f9e44), View),
+      MITCAD_SAME(SimulationYellow, hex(0xf2cc2e), View),
+      MITCAD_SAME(SimulationOrange, hex(0xf08a24), View),
+      MITCAD_SAME(SimulationRed, hex(0xd42a2a), View),
+      MITCAD_SAME(SimulationThermal0, hex(0x1c1050), View),
+      MITCAD_SAME(SimulationThermal1, hex(0x7a1a8c), View),
+      MITCAD_SAME(SimulationThermal2, hex(0xd6404f), View),
+      MITCAD_SAME(SimulationThermal3, hex(0xf79a24), View),
+      MITCAD_SAME(SimulationThermal4, hex(0xfff2b3), View),
+      // Accessibility Analysis' classes (mitcad#2638): blue where a tool
+      // reaches a face, violet in part, raspberry where it does not; Draft
+      // Analysis' colors before mitcad#6673.
+      MITCAD_ROLE(AccessReached, hex(0x2b8cbe), hex(0x74c0e8), View, AccessReached),
+      MITCAD_ROLE(AccessPartly, hex(0x7b5cc4), hex(0xb59cf0), View, AccessPartly),
+      MITCAD_ROLE(AccessUnreached, hex(0xc2185b), hex(0xec6aa0), View, AccessUnreached),
   };
   return table;
 }

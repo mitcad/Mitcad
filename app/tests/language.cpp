@@ -123,116 +123,24 @@ int languageTests() {
     CHECK(chooseLanguage(QStringLiteral("pt-br"), {}, {}, englishSystem, portuguese).code == QStringLiteral("pt_BR"));
   }
 
-  const QStringList withJapanese{QStringLiteral("fi"), QStringLiteral("ja")};
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("ja-JP")}, withJapanese);
-  CHECK(choice.code == QStringLiteral("ja"));
-
-  const QStringList withCzech{QStringLiteral("fi"), QStringLiteral("cs")};
-  choice = chooseLanguage(QStringLiteral("cs_CZ"), {}, {}, englishSystem, withCzech);
-  CHECK(choice.code == QStringLiteral("cs") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("cs-CZ")}, withCzech);
-  CHECK(choice.code == QStringLiteral("cs") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-
-  const QStringList withKorean{QStringLiteral("fi"), QStringLiteral("ko")};
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("ko-KR")}, withKorean);
-  CHECK(choice.code == QStringLiteral("ko") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-  choice = chooseLanguage(QStringLiteral("ko_KR"), {}, {}, englishSystem, withKorean);
-  CHECK(choice.code == QStringLiteral("ko") && choice.reason == QStringLiteral("--language"));
-
-  const QStringList withDutch{QStringLiteral("fi"), QStringLiteral("nl")};
-  for (const char* locale : {"nl-NL", "nl-BE"}) {
+  // Every language whose code has no region, by the system's tag and by
+  // --language with a region, all the catalogues there at once.
+  const QStringList regionalLanguages =
+      QStringLiteral("fi ja cs ko nl sv da et tr vi bg el hr hu ro ga lv mt lt sk sl").split(QLatin1Char(' '));
+  for (const char* locale : {"ja-JP", "cs-CZ", "ko-KR", "nl-NL", "nl-BE", "sv-SE", "sv-FI", "da-DK",
+                             "et-EE", "tr-TR", "vi-VN", "bg-BG", "el-GR", "hr-HR", "hu-HU", "ro-RO",
+                             "ga-IE", "lv-LV", "mt-MT", "lt-LT", "sk-SK", "sl-SI"}) {
     const QString tag = QString::fromLatin1(locale);
-    choice = chooseLanguage({}, {}, {}, {tag}, withDutch);
-    CHECK(choice.code == QStringLiteral("nl") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-    choice = chooseLanguage(tag, {}, {}, englishSystem, withDutch);
-    CHECK(choice.code == QStringLiteral("nl") && choice.reason == QStringLiteral("--language"));
+    const auto automatic = chooseLanguage({}, {}, {}, {tag}, regionalLanguages);
+    const auto asked = chooseLanguage(tag, {}, {}, englishSystem, regionalLanguages);
+    if (automatic.code != tag.left(2) || !automatic.reason.startsWith(QStringLiteral("automatic: ")) ||
+        asked.code != tag.left(2) || asked.reason != QStringLiteral("--language")) {
+      std::fprintf(stderr, "language.cpp:%d: check failed: %s: the system's chose %s (%s), --language %s (%s)\n",
+                   __LINE__, locale, qPrintable(automatic.code), qPrintable(automatic.reason), qPrintable(asked.code),
+                   qPrintable(asked.reason));
+      ++failures;
+    }
   }
-
-  const QStringList withSwedish{QStringLiteral("fi"), QStringLiteral("sv")};
-  for (const char* locale : {"sv-SE", "sv-FI"}) {
-    const QString tag = QString::fromLatin1(locale);
-    choice = chooseLanguage({}, {}, {}, {tag}, withSwedish);
-    CHECK(choice.code == QStringLiteral("sv") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-    choice = chooseLanguage(tag, {}, {}, englishSystem, withSwedish);
-    CHECK(choice.code == QStringLiteral("sv") && choice.reason == QStringLiteral("--language"));
-  }
-
-  const QStringList withDanish{QStringLiteral("fi"), QStringLiteral("da")};
-  const QString danishTag = QStringLiteral("da-DK");
-  choice = chooseLanguage({}, {}, {}, {danishTag}, withDanish);
-  CHECK(choice.code == QStringLiteral("da") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-  choice = chooseLanguage(danishTag, {}, {}, englishSystem, withDanish);
-  CHECK(choice.code == QStringLiteral("da") && choice.reason == QStringLiteral("--language"));
-
-  const QStringList withEstonian{QStringLiteral("fi"), QStringLiteral("et")};
-  const QString estonianTag = QStringLiteral("et-EE");
-  choice = chooseLanguage({}, {}, {}, {estonianTag}, withEstonian);
-  CHECK(choice.code == QStringLiteral("et") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-  choice = chooseLanguage(estonianTag, {}, {}, englishSystem, withEstonian);
-  CHECK(choice.code == QStringLiteral("et") && choice.reason == QStringLiteral("--language"));
-
-  const QStringList withTurkish{QStringLiteral("fi"), QStringLiteral("tr")};
-  const QString turkishTag = QStringLiteral("tr-TR");
-  const QStringList turkishSystem{turkishTag, QStringLiteral("en-GB")};
-  choice = chooseLanguage({}, {}, {}, turkishSystem, withTurkish);
-  CHECK(choice.code == QStringLiteral("tr") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-  choice = chooseLanguage({}, {}, QStringLiteral("tr"), englishSystem, withTurkish);
-  CHECK(choice.code == QStringLiteral("tr") && choice.reason == QStringLiteral("preference"));
-
-  const QStringList withVietnamese{QStringLiteral("fi"), QStringLiteral("vi")};
-  const QString vietnameseTag = QStringLiteral("vi-VN");
-  choice = chooseLanguage({}, {}, {}, {vietnameseTag, QStringLiteral("en-US")}, withVietnamese);
-  CHECK(choice.code == QStringLiteral("vi") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-  choice = chooseLanguage(QStringLiteral("vi"), {}, {}, englishSystem, withVietnamese);
-  CHECK(choice.code == QStringLiteral("vi") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, QStringLiteral("vi"), {}, englishSystem, withVietnamese);
-  CHECK(choice.code == QStringLiteral("vi") && choice.reason == QStringLiteral("MITCAD_LANGUAGE"));
-  choice = chooseLanguage({}, {}, QStringLiteral("vi"), englishSystem, withVietnamese);
-  CHECK(choice.code == QStringLiteral("vi") && choice.reason == QStringLiteral("preference"));
-
-  const QStringList regionalLanguages{QStringLiteral("bg"), QStringLiteral("el"), QStringLiteral("hr"),
-                                      QStringLiteral("hu"), QStringLiteral("ro")};
-  for (const char* locale : {"bg-BG", "el-GR", "hr-HR", "hu-HU", "ro-RO"}) {
-    const QString tag = QString::fromLatin1(locale);
-    choice = chooseLanguage({}, {}, {}, {tag}, regionalLanguages);
-    CHECK(choice.code == tag.left(2) && choice.reason.startsWith(QStringLiteral("automatic: ")));
-  }
-
-  const QStringList withIrish{QStringLiteral("fi"), QStringLiteral("ga")};
-  choice = chooseLanguage(QStringLiteral("ga_IE"), {}, {}, englishSystem, withIrish);
-  CHECK(choice.code == QStringLiteral("ga") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("ga-IE")}, withIrish);
-  CHECK(choice.code == QStringLiteral("ga") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-
-  const QStringList withLatvian{QStringLiteral("fi"), QStringLiteral("lv")};
-  choice = chooseLanguage(QStringLiteral("lv_LV"), {}, {}, englishSystem, withLatvian);
-  CHECK(choice.code == QStringLiteral("lv") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("lv-LV")}, withLatvian);
-  CHECK(choice.code == QStringLiteral("lv") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-
-  const QStringList withMaltese{QStringLiteral("fi"), QStringLiteral("mt")};
-  choice = chooseLanguage(QStringLiteral("mt_MT"), {}, {}, englishSystem, withMaltese);
-  CHECK(choice.code == QStringLiteral("mt") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("mt-MT")}, withMaltese);
-  CHECK(choice.code == QStringLiteral("mt") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-
-  const QStringList withLithuanian{QStringLiteral("fi"), QStringLiteral("lt")};
-  choice = chooseLanguage(QStringLiteral("lt_LT"), {}, {}, englishSystem, withLithuanian);
-  CHECK(choice.code == QStringLiteral("lt") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("lt-LT")}, withLithuanian);
-  CHECK(choice.code == QStringLiteral("lt") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-
-  const QStringList withSlovak{QStringLiteral("fi"), QStringLiteral("sk")};
-  choice = chooseLanguage(QStringLiteral("sk_SK"), {}, {}, englishSystem, withSlovak);
-  CHECK(choice.code == QStringLiteral("sk") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("sk-SK")}, withSlovak);
-  CHECK(choice.code == QStringLiteral("sk") && choice.reason.startsWith(QStringLiteral("automatic: ")));
-
-  const QStringList withSlovenian{QStringLiteral("fi"), QStringLiteral("sl")};
-  choice = chooseLanguage(QStringLiteral("sl_SI"), {}, {}, englishSystem, withSlovenian);
-  CHECK(choice.code == QStringLiteral("sl") && choice.reason == QStringLiteral("--language"));
-  choice = chooseLanguage({}, {}, {}, {QStringLiteral("sl-SI")}, withSlovenian);
-  CHECK(choice.code == QStringLiteral("sl") && choice.reason.startsWith(QStringLiteral("automatic: ")));
 
   checkGlyphs(QFontDatabase::Japanese, QStringLiteral("日本語ひらがなカタカナ"), "Japanese");
   checkGlyphs(QFontDatabase::SimplifiedChinese, QStringLiteral("简体中文拉伸草图俯视图"), "Simplified Chinese");

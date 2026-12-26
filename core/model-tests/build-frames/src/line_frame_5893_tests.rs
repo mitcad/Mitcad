@@ -241,7 +241,8 @@ fn the_preview_shows_the_ends_the_placing_makes() {
     // The T's stem stops at the near side of the member it meets.
     let (_, shown, _, _) = preview_and_place(&TEE, &TEE_LINES, None, "mitre");
     assert!((shown[1].length - 290.0).abs() < 1e-6, "{shown:?}");
-    // The preview's shape is made from the same ends, the design unchanged.
+    // The preview's shape is made from the same ends (butt: the first
+    // member runs 10 mm past both of its corners), the design unchanged.
     let mut doc = design();
     let s = sketch(&mut doc, &SQUARE, &SIDES);
     let mut f = fields(&s, None, "butt");
@@ -251,7 +252,12 @@ fn the_preview_shows_the_ends_the_placing_makes() {
         .analysis_shape(&f.to_string())
         .unwrap_or_else(|e| panic!("preview shape: {e}"))
         .unwrap_or_else(|| panic!("no preview shape"));
-    assert!(shown.bounds.is_some());
+    assert_eq!(shown.parts.len(), 4);
+    let first = shown.parts[0].bounds.expect("the first member's box");
+    assert!(
+        (first.min[0] + 10.0).abs() < 1e-6 && (first.max[0] - 510.0).abs() < 1e-6,
+        "{first:?}"
+    );
     assert_eq!(doc.revision(), revision, "a preview changed the design");
 }
 

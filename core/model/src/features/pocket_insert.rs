@@ -13,8 +13,8 @@ use super::point_pattern::{axis_in, placement, plane_in};
 use super::reference::insertion_slot_to_plane;
 use super::seat::Seat;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
+    References, is_false,
 };
 use crate::assembly::inverse;
 use crate::datum::{DatumAxis, DatumPlane};
@@ -133,7 +133,7 @@ impl<P> PocketInsertDef<P> {
         }
     }
 
-    fn scope(&self) -> CutScope {
+    pub(crate) fn scope(&self) -> CutScope {
         CutScope {
             context: self.context.clone(),
             targets: TargetScope::Explicit {
@@ -203,6 +203,17 @@ impl FeatureInfo for PocketInsertDef {
 
     fn creates_bodies(&self) -> bool {
         true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        // The target, or the pieces of its own that the picked occurrence gets
+        // when other occurrences share it.
+        ChangedBodies::anywhere()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: applied to the whole assembly.
+        false
     }
 }
 
@@ -425,7 +436,7 @@ impl<K: Kernel> Evaluate<K> for PocketInsertDef {
             Vec::new()
         };
         let mut output = scope.apply(ctx, discovery, tool)?;
-        output.pocket_joint = Some(joint);
+        output.extras.pocket_joint = Some(joint);
         if self.keep_appearances {
             let sources: Vec<(BodyUid, &K::Shape)> =
                 part_bodies.iter().copied().zip(tools.iter()).collect();

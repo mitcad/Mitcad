@@ -6,8 +6,12 @@
 // changed (a rib's foot edge that two side fillets split) is taken as the
 // item it comes from (geometry/item_origin.hpp); one the preview made (a
 // fillet's rounding) is not, and the status line says why and that Ctrl
-// (Cmd on macOS) held shows the part's own items (mitcad#1421). The rest of
-// the session is in CommandSession.cpp.
+// (Cmd on macOS) held shows the part's own items (mitcad#1421).
+// A sketch command's preview is applied to the sketch, so the view shows
+// the curves, points and dimensions it made beside the sketch's own
+// (mitcad#6690). The next preview takes them back: no input takes them,
+// and the status line says why. The rest of the session is in
+// CommandSession.cpp.
 #include <memory>
 #include <optional>
 #include <string>
@@ -83,12 +87,43 @@ geometry::ItemOrigin CommandSession::previewOrigin(const SelectionItem& item, ch
   return origin;
 }
 
+void CommandSession::noteSketchBeforePreview() {
+  m_previewSketch = m_host.editedSketch();
+  m_previewSketchHad = m_previewSketch.isEmpty() ? QSet<QString>() : m_host.editedSketchItems();
+}
+
+bool CommandSession::previewMade(const QString& sketch, const QString& id) const {
+  return m_appliedDepth >= 0 && !m_previewSketch.isEmpty() && sketch == m_previewSketch &&
+         !m_previewSketchHad.contains(id);
+}
+
+bool CommandSession::ofSketchPreview(const SelectionItem& item) const {
+  switch (item.kind) {
+  case SelectKind::SketchCurve:
+  case SelectKind::SketchPoint:
+  case SelectKind::SketchDimension:
+    // A pick that is no item of the sketch (an axis, the origin, a place
+    // snapped to) is never the preview's: the sketch does not have its id.
+    return previewMade(item.owner, item.name) && m_host.editedSketchHas(item.name);
+  default:
+    return false;
+  }
+}
+
 std::optional<SelectionItem> CommandSession::referable(const SelectionItem& item) const {
   const char kind = originKind(item.kind);
   if (kind == 0) {
+    if (ofSketchPreview(item)) {
+      return std::nullopt;
+    }
     if (item.kind == SelectKind::Body) {
       return m_host.bodyShape(item.owner) != nullptr ? std::optional<SelectionItem>(item) : std::nullopt;
     }
+    return item;
+  }
+  // A drafted line of a model space view (mitcad#6831) is of no body: no
+  // preview changes it, and the model finds it in the drafting by its name.
+  if (isDraftedCurve(item)) {
     return item;
   }
   const std::shared_ptr<geometry::Shape> before = m_host.bodyShape(item.owner);
@@ -126,7 +161,22 @@ std::optional<SelectionItem> CommandSession::referable(const SelectionItem& item
   return named;
 }
 
+QString CommandSession::sketchPreviewRefusal(SelectKind kind) const {
+  return tr("%1: this %2 is part of the preview. It can be picked once OK has made it.")
+      .arg(m_def.name, SelectionItem::kindText(kind));
+}
+
+void CommandSession::refuseSketchPreviewItem(const SelectionItem& item) {
+  const QString why = sketchPreviewRefusal(item.kind);
+  // For UI tests: "Offset: dimension k9 of F1 not taken: Offset: this ...".
+  qDebug().noquote() << QStringLiteral("%1: %2 not taken: %3").arg(m_def.name, item.logDescription(), why);
+  m_host.showHint(why);
+}
+
 QString CommandSession::previewRefusal(const SelectionItem& item) const {
+  if (ofSketchPreview(item)) {
+    return sketchPreviewRefusal(item.kind);
+  }
   const char kind = originKind(item.kind);
   if (kind == 0 || !m_drawnPreview || m_previewHidden || referable(item)) {
     return QString();

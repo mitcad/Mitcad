@@ -12,10 +12,17 @@
 use mitcad_dxf::Pair;
 
 use super::*;
-// The multileaders' layouts: written too in the versions whose files
-// leave them out ([`refused`]).
-use super::write_refused_too as write;
 use crate::to_dxf::convert;
+
+/// The multileaders' layouts: written too in the versions whose files
+/// leave them out ([`refused`]), and no other unchecked layout.
+fn write(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
+    let beyond = Beyond {
+        multileaders: true,
+        ..Beyond::default()
+    };
+    write_beyond(pairs, options, beyond)
+}
 
 /// The kinds written here.
 const KINDS: [&str; 3] = [
@@ -26,13 +33,13 @@ const KINDS: [&str; 3] = [
 
 /// Colors as DXF gives a multileader's: by block, a true color
 /// (255, 128, 0) and the index 5.
-const BY_BLOCK: i64 = -1_056_964_608;
+pub(super) const BY_BLOCK: i64 = -1_056_964_608;
 const ORANGE: i64 = -1_023_442_944;
 const BLUE: i64 = -1_023_410_171;
 
 /// A multileader's context data, without its markers: the text `Note` at
 /// `at` and one leader of one line, at `scale`.
-fn context(scale: f64, at: [f64; 2]) -> String {
+pub(super) fn context(scale: f64, at: [f64; 2]) -> String {
     let [x, y] = at;
     let b = BY_BLOCK;
     format!(
@@ -51,7 +58,7 @@ fn context(scale: f64, at: [f64; 2]) -> String {
 /// The drawing: a multileader of the style `Notes` in the model space,
 /// annotative at 1:2 (its context data object under its extension
 /// dictionary), the style under the named object dictionary.
-fn drawing() -> Vec<Pair> {
+pub(super) fn drawing() -> Vec<Pair> {
     let b = BY_BLOCK;
     let tables = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1021|9|$INSUNITS|70|4|0|ENDSEC|\
 0|SECTION|2|TABLES|\
@@ -122,7 +129,7 @@ fn options(v: Version) -> Options {
 
 /// The records of the groups: each `0` group with the groups up to the
 /// next one.
-fn records(pairs: &[Pair]) -> Vec<(&str, &[Pair])> {
+pub(super) fn records(pairs: &[Pair]) -> Vec<(&str, &[Pair])> {
     let mut out = Vec::new();
     let mut start = 0;
     for k in 1..=pairs.len() {
@@ -135,7 +142,11 @@ fn records(pairs: &[Pair]) -> Vec<(&str, &[Pair])> {
 }
 
 /// A record of a kind by its handle (group 5).
-fn record<'a>(recs: &[(&'a str, &'a [Pair])], kind: &str, handle: &str) -> Option<&'a [Pair]> {
+pub(super) fn record<'a>(
+    recs: &[(&'a str, &'a [Pair])],
+    kind: &str,
+    handle: &str,
+) -> Option<&'a [Pair]> {
     recs.iter()
         .find(|(k, g)| {
             *k == kind

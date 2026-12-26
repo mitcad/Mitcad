@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/sweeps.rs: sweeps, lofts, pipes, coils,
+// C++ half of core/ffi-kernel/src/kernel/sweeps.rs: sweeps, lofts, pipes, coils,
 // ribs and webs (F3).
 
 #include <memory>

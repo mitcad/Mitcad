@@ -665,9 +665,12 @@ impl CurvePath {
                     curve: c.curve(),
                 })
                 .collect(),
-            // An Intersection Curve's (mitcad#1405): in order along it already.
+            // An Intersection Curve's (mitcad#1405): in order along it
+            // already; in several runs apart it is no path (mitcad#6788).
             Self::Path(PathRef::FeatureCurve(feature)) => {
-                return Ok(ctx.feature_curve(*feature)?.as_ref().clone());
+                let curve = ctx.feature_curve(*feature)?;
+                super::intersection_curve::check_continuous(&curve, &ctx.feature_name(*feature))?;
+                return Ok(curve.as_ref().clone());
             }
             Self::Path(PathRef::Spatial(path)) => return path.resolve(ctx),
         };
@@ -681,9 +684,9 @@ impl CurvePath {
 /// as Design freezes such a path outside the saved component from it.
 pub(crate) struct SketchResult<'a> {
     /// The sketch's stored definition.
-    pub(crate) def: &'a FeatureDef,
+    pub def: &'a FeatureDef,
     /// Its name, for messages.
-    pub(crate) name: &'a str,
+    pub name: &'a str,
     /// A planar sketch's output.
     pub(crate) planar: Option<&'a SketchOutput>,
     /// A 3D sketch's output.
@@ -1514,6 +1517,61 @@ fn against_drawing(path: &[PathCurve], first: &PathCurve, length: f64) -> bool {
     matches!((drawn, run), (Some((a, _)), Some((b, _))) if distance(a, b) > 1e-9 * length.max(1.0))
 }
 
+/// Whether a positive taper leans the walls of a surface extrusion's
+/// `chain` to its left as it runs, seen against `view` (mitcad#6980): an
+/// open chain's to the left of its first listed curve (the first of `drawn`
+/// in it) as that was drawn, whichever way the chain runs; a closed one's
+/// outwards, as a profile's.
+pub(crate) fn leans_left(chain: &[PathCurve], drawn: &[PathCurve], view: [f64; 3]) -> bool {
+    let length = path_length(chain);
+    let ends = chain
+        .first()
+        .zip(chain.last())
+        .and_then(|(a, b)| curve_ends(&a.curve).zip(curve_ends(&b.curve)));
+    match ends {
+        Some(((start, _), (_, end))) if distance(start, end) > 1e-6 * length => {
+            // (By name and place: a curve cut at a join is two pieces.)
+            let same = |p, q| distance(p, q) <= 1e-6 * length;
+            drawn
+                .iter()
+                .find_map(|first| {
+                    let (a, b) = curve_ends(&first.curve)?;
+                    chain.iter().filter(|p| p.name == first.name).find_map(|p| {
+                        let (s, e) = curve_ends(&p.curve)?;
+                        if same(s, a) && same(e, b) {
+                            Some(true)
+                        } else if same(s, b) && same(e, a) {
+                            Some(false)
+                        } else {
+                            None
+                        }
+                    })
+                })
+                .unwrap_or(true)
+        }
+        // Closed: its left lies inwards where it runs counter-clockwise.
+        _ => turned_area(chain, view) < 0.0,
+    }
+}
+
+/// Twice the area the chain's sample points and the chord back to the first
+/// enclose, positive counter-clockwise about `normal`.
+fn turned_area(path: &[PathCurve], normal: [f64; 3]) -> f64 {
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for piece in path {
+        points.extend(samples(&piece.curve));
+    }
+    let Some(origin) = points.first().copied() else {
+        return 0.0;
+    };
+    // From the first point: far from the origin the products lose the area.
+    let from = |p: [f64; 3]| std::array::from_fn::<f64, 3, _>(|k| p[k] - origin[k]);
+    points
+        .windows(2)
+        .map(|w| mitcad_vec3::dot(mitcad_vec3::cross(from(w[0]), from(w[1])), normal))
+        .sum()
+}
+
 /// The chain run counter-clockwise or bending to the left (see
 /// [`wall_chains`]); `first` is its first listed curve as drawn.
 fn counter_clockwise(
@@ -1544,7 +1602,8 @@ fn counter_clockwise(
 }
 
 /// Points along the curve from its start to its end.
-pub(crate) fn samples(curve: &Curve3) -> Vec<[f64; 3]> {
+#[doc(hidden)]
+pub fn samples(curve: &Curve3) -> Vec<[f64; 3]> {
     const N: usize = 32;
     let along = |f: &dyn Fn(f64) -> [f64; 3], t0: f64, t1: f64| -> Vec<[f64; 3]> {
         (0..=N)
@@ -1671,10 +1730,11 @@ pub(crate) fn curve_sources<K: Kernel>(
     feature: FeatureUid,
 ) -> Option<Vec<Option<EquationSource>>> {
     let output = ctx.env.result_of(feature)?.output.as_ref()?;
-    let count = output.curve.as_ref()?.len();
+    let count = output.extras.curve.as_ref()?.len();
     let def = &ctx.env.feature(feature)?.def;
     let found = match def {
         FeatureDef::CompositeCurve(_) => output
+            .extras
             .curve_equations
             .clone()
             .unwrap_or_else(|| vec![None; count]),
@@ -2455,6 +2515,36 @@ mod tests {
                 "c2:[10.0, 0.0, 0.0]->[10.0, -10.0, 0.0]"
             ]
         );
+    }
+
+    #[test]
+    fn a_taper_leans_to_the_left_of_the_first_curve_as_drawn() {
+        // mitcad#6980: whichever way the chain runs.
+        let up = [0.0, 0.0, 1.0];
+        let down = [0.0, 0.0, -1.0];
+        let c1 = line("c1", [0.0; 3], [10.0, 0.0, 0.0]);
+        let c2 = line("c2", [10.0, 0.0, 0.0], [10.0, -10.0, 0.0]);
+        let drawn = vec![c1.clone(), c2.clone()];
+        // It bends to the right, so it runs from c2 back along c1: the left
+        // of c1 as drawn is the chain's right.
+        let chains = wall_chains(drawn.clone(), &SketchFrame::XY).unwrap();
+        assert!(!leans_left(&chains[0], &drawn, up));
+        let chains = sheet_chains(drawn.clone(), &SketchFrame::XY, true).unwrap();
+        assert!(leans_left(&chains[0], &drawn, up));
+        // One line as drawn.
+        let alone = wall_chains(vec![c1.clone()], &SketchFrame::XY).unwrap();
+        assert!(leans_left(&alone[0], &drawn, up));
+        // A closed chain outwards: to its right where it runs
+        // counter-clockwise seen against the view, far from the origin too.
+        for at in [0.0, 2.0e5] {
+            let p = [at, at, 0.0];
+            let q = [at + 10.0, at, 0.0];
+            let r = [at, at + 10.0, 0.0];
+            let loop_of = vec![line("c1", p, q), line("c2", q, r), line("c3", r, p)];
+            let chains = wall_chains(loop_of.clone(), &SketchFrame::XY).unwrap();
+            assert!(!leans_left(&chains[0], &loop_of, up));
+            assert!(leans_left(&chains[0], &loop_of, down));
+        }
     }
 
     #[test]

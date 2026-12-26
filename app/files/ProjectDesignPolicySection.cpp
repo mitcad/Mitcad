@@ -21,6 +21,7 @@
 #include "NewDesignPreset.hpp"
 #include "Projects.hpp"
 #include "mitcad_bridge/lib.h"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -198,7 +199,8 @@ void ProjectDesignPolicySection::readReport() {
                            .arg(policy.present ? policy.summary : QStringLiteral("none"))
                            .arg(notMatching)
                            .arg(designs)
-                           .arg(names.isEmpty() ? QString() : QStringLiteral(": ") + names.join(QStringLiteral(", ")));
+                           .arg(names.isEmpty() ? QString()
+                                : QStringLiteral(": ") + logname::file(names).join(QStringLiteral(", ")));
 }
 
 void ProjectDesignPolicySection::write() {

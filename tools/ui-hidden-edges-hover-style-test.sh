@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewController.cpp
+# check-all sources: app/view/HiddenEdgeLines.cpp app/view/HiddenEdgeLines.hpp app/view/DepthWrite.cpp
+# check-all sources: app/framework/TestDriverViewPixels.cpp
 # check-all sources: app/MainWindowBrowserHover.cpp app/resources/layout/default.json tools/cli app/framework/Theme.cpp
 # check-all sources: tools/ui-scripts/hidden-edges-hover-style.mitcad-ui tools/ui-scripts/hidden-edges-hover-style.json
 # View › Visual Style › Shaded with Hidden Edges on Hover (mitcad#5160,
@@ -10,9 +12,9 @@
 # (tools/ui-scripts/hidden-edges-hover-style.mitcad-ui): chosen from the
 # View menu and saved; the body under the pointer revealed (mitcad#5425:
 # in its own colour under a faint veil of it, its edges behind its faces in
-# HoverHiddenEdge, those in sight in the Body edge color), another body
-# instead when the
-# pointer moves to it, none off the bodies or with the pointer out of the
+# HoverHiddenEdge, those in sight in the Body edge color, both read from
+# the view's pixels, mitcad#6972), another body instead when the pointer
+# moves to it, none off the bodies or with the pointer out of the
 # view; a Browser row's hover still highlights its body, and the view's
 # body is revealed again when the pointer comes back on it; a pick works
 # in it; another style ends the reveal. Pictures of each layout for the
@@ -65,6 +67,8 @@ for layout in floating docked; do
   ui_expect_log 'View hover reveal: F1.b0 shown' "$layout: Body1 under the pointer revealed"
   ui_expect_log 'View hover reveal look: faces #' "$layout: Body1 in its own colour"
   ui_expect_log 'edges behind faces #4436a0, edges in sight #' "$layout: its edges behind its faces apart from those in sight"
+  ui_expect_log ' pixels in #4436a0, 0 in #61656c, over' "$layout: an edge behind the body's face drawn in its own color"
+  ui_expect_log ' pixels in #61656c, 0 in #4436a0, over' "$layout: an edge in sight drawn in the Body edge color"
   ui_expect_log 'Preferences: hover color #ffc8ff' "$layout: a light Hover color chosen"
   ui_expect_log 'Preferences: hover color #e040e0' "$layout: the default Hover color back"
   ui_expect_log 'View hover reveal: F2.b0 shown' "$layout: Body2 under the pointer revealed instead"

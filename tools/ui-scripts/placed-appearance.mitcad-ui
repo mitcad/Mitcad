@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: MIT
+# A component in its own appearance while it is placed and after OK
+# (mitcad#6717), in an empty design (placed-appearance.json) with the blocks
+# of placed-appearance-block.json in two libraries: Slab (60 x 60 x 10) and
+# Brick (20 x 20 x 10) of the first, Tile (20 x 20 x 10) of the second,
+# whose appearance finish_steel has the first one's id in another colour.
+# finish_steel is #cc3333, the Tile's #cccc33, finish_brass #339933 and the
+# painted front of each #9933cc. The view's log names what it draws ("View
+# placing look:" while placing, "View body looks:" of the design's bodies,
+# with MITCAD_LOG_BODY_LOOKS), and the pixels on the parts are compared with
+# those colours and the preview's blue.
+#   1. Slab: before a pick it stands at the origin in its own colours. Place
+#      drops it in: it keeps them, and the next copy is not drawn over it
+#      while the panel stays open.
+#   2. Tile on the Slab's top: yellow while it is placed, the Slab still
+#      red; the same after Place.
+#   3. Brick on the Slab's top: red, then green when its Finish is changed
+#      to Brass while it is placed; after Place all three as they were.
+#   4. The Slab's Finish changed to Brass with Edit Options: green, the
+#      other two as they were. Saved, for
+#      placed-appearance-reopened.mitcad-ui.
+# Run by tools/ui-placed-appearance-test.sh (Linux) and
+# tools/ui-windows-placed-appearance-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+capture-undo-depth start
+
+# 1. Slab at the origin, then dropped in.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Slab'
+wait-log '^Library browser selected test-looks/slab: version '
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-looks/slab$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Inspect Place Component: place part Slab: no pick, shown at the origin' 30
+wait-log '^View placing look: finish_steel #cc3333, 1 faces mark_paint #9933cc$' 30
+wait-idle
+expect-view-point-pixel 8,-8,10 nearer '#cc3333' PreviewAdd
+expect-view-point-pixel 8,-8,10 nearer '#cc3333' '#9933cc'
+expect-view-point-pixel 8,-30,5 nearer '#9933cc' PreviewAdd
+expect-view-point-pixel 8,-30,5 nearer '#9933cc' '#cc3333'
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component .* from test-looks .*dropped in' 30
+capture slab '^Inserted component (.*) \([a-z]+\) from test-looks '
+wait-log '^View body looks: [^;]* finish_steel #cc3333, 1 faces mark_paint #9933cc$' 30
+wait-log '^Inspect Place Component: place part Slab: no pick, not shown with options' 30
+wait-log '^View placing look: none$'
+expect-no-log '^View placing look: [^n]'
+wait-idle
+expect-undo-depth ${start} 1
+expect-view-point-pixel 8,-8,10 nearer '#cc3333' PreviewAdd
+expect-view-point-pixel 8,-8,10 nearer '#cc3333' '#9933cc'
+expect-view-point-pixel 8,-30,5 nearer '#9933cc' PreviewAdd
+key Escape
+wait-idle
+
+# The Slab in the middle of the view, clear of the panel.
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+mark
+wheel-view-point 0,0,0 -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+
+# 2. Tile, of the second library, on the Slab's top.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type 'Tile'
+wait-log '^Library browser selected test-other/tile: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-other/tile$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^View placing look: finish_steel #cccc33, 1 faces mark_paint #9933cc$' 30
+wait-log '^Pick places:'
+wait-idle
+mark
+click-view-point -18,18,10
+wait-log '^Inspect Place Component: place part Tile: frame base ' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' '#cc3333'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' PreviewAdd
+# The Slab's right side (its top is the pick, in the input's colour).
+expect-view-point-pixel 30,-20,5 nearer '#cc3333' '#cccc33'
+expect-view-point-pixel 30,-20,5 nearer '#cc3333' PreviewAdd
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Tile [(]linked[)] from test-other .* by its frame base on ' 30
+wait-log '^View body looks: (?=.* finish_steel #cc3333, 1 faces mark_paint #9933cc)(?=.* finish_steel_2 #cccc33, 1 faces mark_paint #9933cc)' 30
+wait-log '^View placing look: none$' 30
+wait-idle
+expect-undo-depth ${start} 2
+expect-view-point-pixel -18,18,20 nearer '#cccc33' '#cc3333'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' PreviewAdd
+expect-view-point-pixel 0,-20,10 nearer '#cc3333' '#cccc33'
+expect-view-point-pixel 0,-20,10 nearer '#cc3333' PreviewAdd
+key Escape
+wait-idle
+
+# 3. Brick on the Slab's top, its Finish changed while it is placed.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type 'Brick'
+wait-log '^Library browser selected test-looks/brick: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-looks/brick$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of test-looks/brick$'
+wait-log '^View placing look: finish_steel #cc3333, 1 faces mark_paint #9933cc$' 30
+wait-log '^Pick places:'
+wait-idle
+mark
+click-view-point 18,18,10
+wait-log '^Inspect Place Component: place part Brick: frame base ' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-view-point-pixel 18,18,20 nearer '#cc3333' '#339933'
+mark
+focus-widget parameterFormField_Finish
+key Down
+wait-log "^Placing options tried: Finish = 'brass'"
+wait-log '^View placing look: finish_brass #339933, 1 faces mark_paint #9933cc$' 30
+wait-idle
+expect-view-point-pixel 18,18,20 nearer '#339933' '#cc3333'
+expect-view-point-pixel 18,18,20 nearer '#339933' PreviewAdd
+expect-view-point-pixel 18,8,15 nearer '#9933cc' '#339933'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' PreviewAdd
+expect-view-point-pixel 30,-20,5 nearer '#cc3333' PreviewAdd
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Brick [(]linked[)] from test-looks .* by its frame base on ' 30
+wait-log '^View body looks: (?=.* finish_steel #cc3333, 1 faces mark_paint #9933cc)(?=.* finish_steel_2 #cccc33, 1 faces mark_paint #9933cc)(?=.* finish_brass #339933, 1 faces mark_paint #9933cc)' 30
+wait-log '^View placing look: none$' 30
+wait-idle
+expect-undo-depth ${start} 3
+expect-view-point-pixel 18,18,20 nearer '#339933' '#cc3333'
+expect-view-point-pixel 18,18,20 nearer '#339933' PreviewAdd
+expect-view-point-pixel -18,18,20 nearer '#cccc33' '#cc3333'
+expect-view-point-pixel 0,-20,10 nearer '#cc3333' '#339933'
+key Escape
+wait-idle
+
+# 4. The Slab's Finish changed after it was placed.
+mark
+hover-logged '^Browser Root/${slab}:1 at '
+click-logged '^Browser gear Root/${slab}:1 at '
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options form of '
+wait-log '^Parameter form Finish at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Finish
+key Down
+wait-log "^Edit Options tried: Finish = 'brass'"
+wait-log '^Preview Edit Options: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Options OK at '
+wait-log "^Edit Options accepted: Finish = 'brass'"
+wait-idle
+expect-undo-depth ${start} 4
+expect-ever '^View body looks: (?=.* finish_steel_2 #cccc33)(?=.* finish_brass #339933.* finish_brass #339933)(?!.* finish_steel #)'
+expect-view-point-pixel 0,-20,10 nearer '#339933' '#cc3333'
+expect-view-point-pixel 0,-20,10 nearer '#339933' PreviewAdd
+expect-view-point-pixel 18,18,20 nearer '#339933' '#cc3333'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' '#339933'
+mark
+command file.save
+wait-log '^Saved '
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

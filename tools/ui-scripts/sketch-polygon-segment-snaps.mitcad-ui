@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: MIT
+# Sketch geometry snapped to and constrained with the control polygon of a
+# Control Point Spline (mitcad#6573, GitHub mitcad/Mitcad#1920), on
+# sketch-polygon-segment-snaps.json's Sketch1: the cubic c5 with its span
+# p2 (-20, 10) to p3 (0, 10) free, the fixed cubic c12 with its span p9
+# (-26, -14) to p10 (-10, -14), and four free lines (dof 20).
+#   1. Line from an empty place onto the span p2-p3, away from its middle:
+#      the end is held on the span (dof 23).
+#   2. Line onto the span's middle, 0.2 mm off it: the end is held at the
+#      middle (dof 25).
+#   3. Line started on the control point p3: p3 itself is its start
+#      (dof 27).
+#   4. p2 dragged: the end at the middle goes with it, and both
+#      constraints stay (dof 27).
+#   5. Delete on p2 (Remove Point) takes both constraints away with the
+#      spans (dof 28); one Undo brings them back.
+#   6. Coincident on a line's end and the control point p9 (dof 25), then
+#      on a line's end and the span p9-p10 (dof 24).
+#   7. Midpoint on the span p9-p10, then a line's end (dof 22).
+#   8. Collinear on the span p10-p11 and a line (dof 20).
+# The new lines start at multiples of 10 mm, which the grid keeps at any
+# step of the view. The clicks stay within x -35..30 mm, y -25..20 mm and
+# below y 12 mm right of x 20 mm, off the orientation cube. Run by
+# tools/ui-sketch-polygon-segment-snaps-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^20$'
+
+# 1. A line's end on a span.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$' 10
+wait-idle
+sketch-click -20 20
+sketch-click -14.5 10.2
+wait-log '^Held p[0-9]+ on a control polygon segment: segment_coincident on c5:p2-p3$' 20
+wait-log '^Added line c[0-9]+ from ' 20
+expect-no-log ' not added: '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_coincident.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^23$'
+
+# 2. A line's end at the span's middle.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$' 10
+wait-idle
+sketch-click -30 20
+sketch-click -10 10.2
+wait-log '^Held p[0-9]+ on a control polygon segment: segment_midpoint on c5:p2-p3$' 20
+capture MIDDLE '^Held (p[0-9]+) on a control polygon segment: segment_midpoint '
+wait-log '^Added line c[0-9]+ from ' 20
+expect-no-log ' not added: '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_midpoint.point '^${MIDDLE}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^25$'
+
+# 3. A line started on a control point shares it.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$' 10
+wait-idle
+sketch-click 0.2 10.2
+sketch-click 10 20
+wait-log '^Added line c[0-9]+ from ' 20
+capture SHARING '^Added line (c[0-9]+) from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${SHARING}.start '^p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^27$'
+screenshot '${MITCAD_TEST_WORK}/sketch-polygon-segment-snaps-drawn.png'
+
+# 4. A control point dragged: the geometry on the span goes with it.
+mark
+sketch-drag -20 10 -24 14
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p2.at.0 '^-2[34]([.]|$)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p2.at.1 '^1[34]([.]|$)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${MIDDLE}.at.0 '^-1[123]([.]|$)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${MIDDLE}.at.1 '^1[123]([.]|$)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_coincident.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_midpoint.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^27$'
+screenshot '${MITCAD_TEST_WORK}/sketch-polygon-segment-snaps-dragged.png'
+
+# 5. Remove Point takes them away with the span, in one undo step.
+sleep 500
+mark
+sketch-click -24 14
+wait-idle
+key Delete
+wait-log '^Removed point p2 from c5$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_coincident.segment '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_midpoint.segment '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^28$'
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_coincident.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_midpoint.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^27$'
+
+# 6. Coincident takes a control point with a line's end, and a span with one.
+#    Nothing selected first (a click on an empty place): the tool would take
+#    it as its first pick.
+sketch-click 28 4
+wait-idle
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 16 -6
+sketch-click -26 -14
+wait-log '^Added constraint coincident k[0-9]+ on p13, p9$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p13.at.0 '^-2(6|5[.]9)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^25$'
+mark
+sketch-click 16 -11
+sketch-click -13 -14
+wait-log '^Added constraint segment_coincident k[0-9]+ on p16, c12:p9-p10$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p16.at.1 '^-1(4|3[.]9)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^24$'
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+
+# 7. Midpoint, the span first.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click -15 -14
+wait-log '^Sketch control polygon segments shown: (.*; )?c12:p9-p10 picked' 10
+sketch-click 16 -17
+wait-log '^Added constraint segment_midpoint k[0-9]+ on c12:p9-p10, p19$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p19.at.0 '^-1(8|7[.]9)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p19.at.1 '^-1(4|3[.]9)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^22$'
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+
+# 8. Collinear, the span first, then a line.
+mark
+command sketch.constraint.collinear
+wait-log '^Sketch tool Collinear$' 10
+sketch-click -8.6 -17.85
+wait-log '^Sketch control polygon segments shown: (.*; )?c12:p10-p11 picked' 10
+sketch-click 29 -18
+wait-log '^Added constraint segment_collinear k[0-9]+ on c12:p10-p11, c24$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_collinear.to '^c24$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^20$'
+key Escape
+wait-log '^Sketch tool ended: Collinear$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-polygon-segment-snaps.png'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

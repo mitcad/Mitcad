@@ -275,12 +275,12 @@ private:
       row.key = cell(r, kKey);
       row.label = cell(r, kLabel);
       if (const auto* editor = qobject_cast<QComboBox*>(m_table->cellWidget(r, kEditor))) {
-        const QString data = editor->currentData().toString();
-        if (data.startsWith(kOwnTypePrefix)) {
+        const QString chosenEditor = editor->currentData().toString();
+        if (chosenEditor.startsWith(kOwnTypePrefix)) {
           row.editor = kOwnTypeEditor;
-          row.ownType = data.mid(kOwnTypePrefix.size());
+          row.ownType = chosenEditor.mid(kOwnTypePrefix.size());
         } else {
-          row.editor = data;
+          row.editor = chosenEditor;
         }
       }
       row.choices = cell(r, kChoices);

@@ -1779,11 +1779,17 @@ fn search(reference: &Reference, text: &str, skip: usize) -> Result<Value, Strin
 }
 
 /// The name of a refused parameter that is a unit, a function or a
-/// constant, from the model's error (`Round is a unit, function or
-/// constant and cannot name a parameter`).
+/// constant, from the model's error (`Round is a function, not a parameter
+/// name`).
 fn reserved_parameter_name(error: &str) -> Option<&str> {
-    let (before, _) =
-        error.split_once(" is a unit, function or constant and cannot name a parameter")?;
+    let (before, _) = [
+        " is a unit, not a parameter name",
+        " is a function, not a parameter name",
+        " is a constant, not a parameter name",
+        " is a reserved word, not a parameter name",
+    ]
+    .iter()
+    .find_map(|refusal| error.split_once(refusal))?;
     let name = before
         .rsplit(|c: char| c.is_whitespace() || c == ':')
         .next()?;

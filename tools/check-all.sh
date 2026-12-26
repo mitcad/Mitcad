@@ -519,8 +519,8 @@ LOCK=${MITCAD_TEST_LOCK:-$HOME/.mitcad-test.lock}
 SLOTS=${MITCAD_TEST_SLOTS:-2}
 UI_TIMEOUT=${UI_TIMEOUT:-1800}
 # The corpus group's tests, and what they depend on besides the corpora:
-# the readers and the import, the bridge's kernel and import files (not
-# other families'), the geometry, mitcad-cli's imports (import.cpp, not
+# the readers and the import, the bridges' kernel and import crates
+# (mitcad#6633), the geometry, mitcad-cli's imports (import.cpp, not
 # main.cpp), how they are built, and the import's crates' resolved
 # dependencies (cargo tree; not Cargo.toml and Cargo.lock, which change for
 # crates of other parts too).
@@ -528,8 +528,7 @@ UI_TIMEOUT=${UI_TIMEOUT:-1800}
 # do not (mitcad#794).
 CORPUS_TESTS='^(f3d\.corpus|f3d\.models_loft$|freecad\.corpus|freecad\.reported$|ipt\.corpus$|iam\.corpus|ifc\.corpus$|solidcraft\.corpus$)'
 CORPUS_SOURCES=(core/f3d core/import core/freecad core/zip core/ipt core/tests
-  core/ffi/src/kernel core/ffi/src/*_import.rs core/ffi/src/ipt_history.rs core/ffi/src/exchange.rs
-  core/ffi/src/memory.rs core/cpp core/CMakeLists.txt geometry tools/cli/import.cpp tools/cli/import.hpp
+  core/ffi-kernel/src core/ffi-imports/src core/cpp core/CMakeLists.txt geometry tools/cli/import.cpp tools/cli/import.hpp
   tools/cli/CMakeLists.txt tools/cli/fcstd-corpus.cmake tools/cli/ipt-corpus.cmake tools/cli/iam-corpus.cmake
   CMakeLists.txt rust-toolchain.toml vcpkg.json third_party/vcpkg-ports/opencascade)
 # The IFC import (mitcad#273).
@@ -3135,8 +3134,9 @@ cargo_phase_word() {
 #   - it asks for a node for as long as the build step runs
 #     (cargo_ask_node); one that takes it marks rust-on-node;
 #   - when none has by the build step's end, the main shell marks rust-later
-#     beside links-done (cargo_later), the lock is free, and the build runs
-#     here at the compile gate's check priority;
+#     beside links-done (cargo_later), the lock is free, and only then is
+#     this build told of that end (build_passed) and runs here at the
+#     compile gate's check priority;
 #   - when its node is lost it is built here so too, at once.
 # CARGO_WHERE: where it compiled, for the check's one line on it
 # (cargo_where).
@@ -3218,6 +3218,17 @@ CARGO_LATER=0
 cargo_later() {
   [ "$CARGO_LATER" = 1 ] || return 0
   grep -qxE "$PIPELINE_ID rust-(done|on-node)" "$PIPELINE_PHASE" 2> /dev/null || pipeline_mark rust-later
+}
+# build_passed: the build step has passed: its phases are marked first, and
+# only then the steps beside it are told (BUILD_PHASE). cargo_ask_node goes
+# on asking for a node until that file says so, so the crates' test build
+# starts here only after rust-later; told before the marks, a build that
+# finds everything fresh ended first and marked rust-done in its place
+# (mitcad#6847).
+build_passed() {
+  pipeline_mark links-done
+  cargo_later
+  echo ok > "$BUILD_PHASE"
 }
 # cargo_where: the check's one line on the crates' test build: where it
 # compiled, how long it waited for a node, and when and by which phases the
@@ -3465,9 +3476,7 @@ if wanted build; then
     exit 1
   }
   build_where "$build_start" ok
-  echo ok > "$BUILD_PHASE"
-  pipeline_mark links-done
-  cargo_later
+  build_passed
   BUILT=1
   # The build is to be warning-free (what it compiled, that is). vcpkg's
   # note that a port has many files (the OCCT port's patches) is not
@@ -4059,6 +4068,16 @@ ui_log_tail() {
   grep -v '^slow step ' "$LOGS/ui-$1.log" | tail -n 40
 }
 
+# ui_goal_lines name: the stages a UI test measured against their goals
+# ("goal: ...", tools/ui-dense-dxf-test.sh), below its result in the check's
+# own output (mitcad#6489): of every run, a pass and a first run that failed
+# before a second one passed. The next check in the slot overwrites the
+# test's own log.
+ui_goal_lines() {
+  grep -s '^goal: ' "$LOGS/ui-$1.log" | head -n 20 | sed 's/^/      /'
+  return 0
+}
+
 # ui_ended pid: records the UI test of the background job that has ended and
 # been waited for (nothing for a job that is not a UI test, such as the
 # queue round's sleep); a pass in a run that built is kept for the test's
@@ -4106,6 +4125,7 @@ ui_ended() {
     echo "   $result ui-$name ($seconds s, ${UI_BESIDE[$name]:-0} beside it): again after the others," \
       "with fewer beside it"
     ui_failure_line "$name" "$result" "$status" "$seconds"
+    ui_goal_lines "$name"
     ui_log_tail "$name"
     UI_AGAIN+=("$name")
     UI_FIRST_BESIDE[$name]=${UI_BESIDE[$name]:-0}
@@ -4115,7 +4135,10 @@ ui_ended() {
   echo "   $result ui-$name ($seconds s)"
   if [ "$result" != ok ] && [ "$result" != ok-again ]; then
     ui_failure_line "$name" "$result" "$status" "$seconds" "$LOGS/ui-failures.tsv"
+    ui_goal_lines "$name"
     ui_log_tail "$name"
+  else
+    ui_goal_lines "$name"
   fi
   record "ui-$name" "$seconds" "$result"
   # A crash (the app's crash handler logged its stack) runs the test once

@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design airfoil_file.json saved (mitcad#6186), opened again without any airfoil file: the sections are the design's own and follow their parameters."},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 160958.8, "tolerance": 5e-4, "faces": 5, "has_face": "F2:side(c24[c42,c43])"}},
+  {"expect": {"feature": "Wing1", "status": "ok", "body": "F4.b0", "volume": 2274915.5, "tolerance": 5e-4, "faces": 5}},
+  {"expect": {"query": {"query": "feature", "uid": "F4"}, "result": {"def": {"root_chord": "RootChord", "root_profile": {"type": "file", "name": "ROOT SECTION", "points": 13}}}}},
+  {"cmd": "rename_parameter", "name": "Chord", "new_name": "BladeChord"},
+  {"cmd": "set_parameter", "name": "BladeChord", "value": 300},
+  {"expect": {"parameter": "Rib", "value": 75, "tolerance": 1e-9}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 90539.3, "tolerance": 5e-4, "faces": 5}},
+  {"cmd": "set_parameter", "name": "RootChord", "value": 200},
+  {"expect": {"feature": "Wing1", "status": "ok", "body": "F4.b0", "volume": 1243131.6, "tolerance": 5e-4, "faces": 5}}
+]

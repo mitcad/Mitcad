@@ -11,39 +11,49 @@ flange, symmetric, by an extent of 70 mm to each side), a Mirror of it to
 the shorter flange, and roundings, the first of 8 mm at the foot of both
 legs over all the holes.
 
-One import, with its JSON report, and one reading of the imported design:
+One import, with its JSON report, and the imported design read twice:
+`--part import` opens it with the results the import handed over
+(`import-f3d --result-store`), as the application opens an import;
+`--part opened`, a ctest of its own after that one, opens the same saved
+design without them, so that every feature is evaluated again (28 s of the
+128 s both took in one test, mitcad#6804). Both check the body:
 
-- every item but one is parametric, the pattern, the mirror and the
-  roundings verified against the file's states (before, the extent was taken
-  as the whole span: the holes lay at 0, ±8.75, …, ±35 mm, reported as
-  verified, and the first rounding fell back);
-- the one is the rounding of 1 mm round the legs' ends, a known gap: it ends
-  where the 10 mm rounding runs tangentially into the tube's end, and the
-  file carries it on there over that rounding's cylinder continued, cut off
-  by the end's plane
-  (core/import/docs/f3d-history.md, "A rounding that ends where the face
-  beside it runs tangentially into another"). MitCad has no such end yet. It
-  may come in as the stored body for that cause alone; once it is
-  parametric it has to match the file's state like the others;
+- every item is parametric, the pattern, the mirror and the roundings
+  verified against the file's states (before, the extent was taken as the
+  whole span: the holes lay at 0, ±8.75, …, ±35 mm, reported as verified, and
+  the first rounding fell back);
+- the rounding of 1 mm round the legs' ends too (Fillet2, mitcad#6518): it
+  runs on past the end of the longer leg's inner edge, up along the 10 mm
+  rounding there, and ends where that one runs tangentially into the tube's
+  end, carried on over its cylinder continued and cut off by the end's plane
+  (geometry/src/tangent_ends.hpp; it came in as the stored body before);
 - the bores (radius 1.75) lie at 0, ±17.5, ±35, ±52.5 and ±70 mm along the
   long flange, at 0, ±17.5 and ±35 mm along the short one, and nowhere else;
 - the first rounding's faces (radius 8) are the file's: ten pieces on the
-  long flange, six on the short one.
+  long flange, six on the short one;
+- the body has the file's 116 faces, or up to two more: MitCad leaves the last
+  rounding (Fillet5) in pieces of one torus along one end of the tube, where
+  the file has one face (core/import/docs/f3d-history.md, "A rounding that
+  ends where the face beside it runs tangentially into another").
 
-The steps of a rounding that is not parametric are printed.
+The steps of a rounding that is not parametric are printed, those past such
+an end first.
 
 Skipped when the folder or the design is not there.
 
-  python3 f3d-reported-symmetric-extent-test.py --cli <mitcad-cli> --work <folder>
+  python3 f3d-reported-symmetric-extent-test.py --cli <mitcad-cli> --work <folder> --part import|opened
 """
 
 import argparse
+import collections
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 from reported_designs import run
@@ -54,9 +64,6 @@ IDS = {"5512a94c", "f7891fe5"}
 SKIP = "f3d reported symmetric extent: skipped"
 ITEMS = 12
 VERIFIED = ["R-Pattern1", "Mirror1", "Fillet4", "Fillet1", "Fillet2", "Fillet5"]
-# Items that may still come in as stored bodies, each for the one cause named.
-GAPS = {"Fillet2": "the geometry kernel cannot end the rounding at a vertex: "
-                   "the rounding's contact does not reach the edge at the vertex"}
 BORE = 1.75
 ROUNDING = 8.0
 # The bores' places (x, z), mm.
@@ -64,8 +71,19 @@ HOLES = sorted([(-22.75, 17.5 * k) for k in range(-4, 5)] + [(22.75, 17.5 * k) f
 # The rounding's faces by the side of the design they lie on.
 PIECES = {-1: 10, 1: 6}
 LENGTH = 1e-3  # mm
-# The most steps printed of an item that failed.
+# The file's faces of the body after the last item, and how many more pieces
+# MitCad's last rounding may leave of them.
+FACES = 116
+PIECES_MORE = 2
+# The most steps printed of an item that failed, and the words of those that
+# are printed first (over_tangent_ends).
 STEPS = 60
+FIRST = "past an end where a round face runs into a plane"
+# In the work folder: the imported design, its report and the results the
+# import handed over.
+IMPORTED = "imported.mitcad"
+REPORT = "report.json"
+STORE = "results"
 
 
 def content_id(data):
@@ -112,20 +130,137 @@ def print_steps(item, trace):
     lines = [line for line in trace.splitlines()
              if line.startswith("dressup-") and "walked face" not in line
              and any(re.search(rf"\b{re.escape(f)}\b", line) for f in features)]
+    lines.sort(key=lambda line: FIRST not in line)
     for line in lines[:STEPS]:
         print(f"note {item.get('name')}: {line[:400]}")
     if len(lines) > STEPS:
         print(f"note {item.get('name')}: {len(lines) - STEPS} more steps in import-output.txt")
 
 
+def print_searches(trace):
+    """Where the import's searches past narrow faces went (mitcad#6804): how
+    many it made, their seconds on all threads, how many it took from the same
+    search made before, how many builds of the kernel it left out so, and how
+    long the results cut out again took."""
+    made, seconds, taken, cuts, cut_seconds = 0, 0.0, 0, 0, 0.0
+    for line in trace.splitlines():
+        if not line.startswith("dressup-trace") or "past the narrow faces: try" not in line:
+            continue
+        if "taken from the same search" in line:
+            taken += "the fillet on it built" in line or "the fillet on it failed" in line or "nothing to fill" in line
+        elif regions := re.search(r"regions ([\d.]+) s", line):
+            made += 1
+            seconds += float(regions[1])
+        if cut := re.search(r"(?:cut out again in|in all, the cut) ([\d.]+) s", line):
+            cuts += 1
+            cut_seconds += float(cut[1])
+    left_out = trace.count("the kernel's build left out: the same contours failed")
+    print(f"note searches past narrow faces: {made} made, {seconds:.1f} s on all threads; {taken} taken from "
+          f"the same made before; {left_out} builds of the kernel left out")
+    print(f"note results cut out again: {cuts}, {cut_seconds:.1f} s on all threads")
+
+
 def cylinders(faces, radius):
     return [f for f in faces if abs(f.get("radius", 0.0) - radius) < LENGTH]
+
+
+def import_design(cli, work, design):
+    """The design imported and saved in `work`, its results handed over to
+    the empty store there: the report's items, or None after a FAIL line."""
+    # (The test's own store, empty at the start: no results of an earlier run.)
+    store = os.path.join(work, STORE)
+    shutil.rmtree(store, ignore_errors=True)
+    os.makedirs(store, exist_ok=True)
+    started, processor = time.monotonic(), os.times()
+    done = subprocess.run([cli, "import-f3d", design, "--save", os.path.join(work, IMPORTED),
+                           "--report", os.path.join(work, REPORT), "--result-store", store],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=dict(os.environ, MITCAD_DRESSUP_TRACE="1", MITCAD_DRESSUP_TRIES="1"))
+    # (Its processor time tells a busy machine from work of its own; 0 on Windows.)
+    ended = os.times()
+    spent = ended.children_user + ended.children_system - processor.children_user - processor.children_system
+    print(f"time import: {time.monotonic() - started:.1f} s, {spent:.1f} s of processor time")
+    output = (done.stdout or "") + (done.stderr or "")
+    with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
+        f.write(output)
+    if done.returncode != 0:
+        print(f"FAIL the import failed ({done.returncode}):\n{output[-4000:]}")
+        return None
+    items = read_items(work)
+    for item in items:
+        print(f"note {item.get('name')}: {item.get('outcome')}, verified {item.get('verified')}, "
+              f"{item.get('seconds')} s")
+        if item.get("outcome") != "parametric":
+            print_steps(item, output)
+    print_searches(output)
+    return items
+
+
+def read_items(work):
+    with open(os.path.join(work, REPORT), encoding="utf-8") as f:
+        return json.load(f)["designs"][0].get("items", [])
+
+
+def check_items(items):
+    """The failures of the import's report, in words."""
+    failures = []
+    if len(items) != ITEMS:
+        failures.append(f"{len(items)} timeline items in the report, not {ITEMS}")
+    for item in items:
+        if item.get("outcome") != "parametric":
+            failures.append(f"{item.get('name')} is {item.get('outcome')}: {str(item.get('note'))[:600]}")
+    by_name = {str(item.get("name")): item for item in items}
+    for name in VERIFIED:
+        item = by_name.get(name, {})
+        if item.get("verified") is not True:
+            failures.append(f"{name} does not match the file's state after it: verified "
+                            f"{item.get('verified')}, {str(item.get('note'))[:600]}")
+    return failures
+
+
+def check_body(cli, work, case, items, store=None):
+    """The failures of the imported design's body, opened with the results
+    of `store` where given: its faces, its bores and the first rounding's
+    pieces."""
+    made = [i for i in items if i.get("type") == "ExtrudeFeature" and i.get("features")]
+    if not made:
+        return ["no extrusion made a feature"]
+    failures = []
+    # The body is the first extrusion's.
+    body = f"{made[0]['features'][0]}.b0"
+    _, answer = run(cli, work, case, os.path.join(work, IMPORTED), [],
+                    query={"query": "faces", "body": body, "geometry": True}, store=store)
+    every = answer.get("faces", []) if isinstance(answer, dict) else answer if isinstance(answer, list) else []
+    kinds = collections.Counter(str(f.get("surface")) for f in every)
+    print(f"note {len(every)} faces of {body}, the file's {FACES}: {dict(sorted(kinds.items()))}")
+    if not FACES <= len(every) <= FACES + PIECES_MORE:
+        failures.append(f"{body} has {len(every)} faces, the file's {FACES}")
+    if len(every) != FACES:
+        last = [str(i.get("features", ["?"])[0]) for i in items if i.get("name") == "Fillet5"]
+        for f in every:
+            if f.get("surface") != "cylinder" and any(str(n).startswith(f"{last[0]}:") for n in f.get("names", [])):
+                print(f"note   {f.get('surface')} {f.get('names')} area {f.get('area')} box {f.get('bbox')}")
+    faces = [f for f in every if f.get("surface") == "cylinder"]
+    holes = sorted({(round(f["origin"][0], 3) + 0.0, round(f["origin"][2], 3) + 0.0)
+                    for f in cylinders(faces, BORE)})
+    print(f"note the bores: {holes}")
+    if len(holes) != len(HOLES) or any(abs(a - b) > LENGTH for got, want in zip(holes, HOLES)
+                                       for a, b in zip(got, want)):
+        failures.append(f"the bores of {body} lie at {holes}, not {HOLES}")
+    for sign, count in PIECES.items():
+        pieces = [f for f in cylinders(faces, ROUNDING) if f["origin"][0] * sign > 0]
+        print(f"note the rounding's pieces at x {'<' if sign < 0 else '>'} 0: {len(pieces)}")
+        if len(pieces) != count:
+            failures.append(f"the first rounding has {len(pieces)} faces at x "
+                            f"{'<' if sign < 0 else '>'} 0, the file's {count}")
+    return failures
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--part", choices=["import", "opened"], default="import")
     options = parser.parse_args()
     work = os.path.abspath(options.work)
     os.makedirs(work, exist_ok=True)
@@ -133,73 +268,23 @@ def main():
     if design is None:
         return 0
 
-    imported = os.path.join(work, "imported.mitcad")
-    report_path = os.path.join(work, "report.json")
-    done = subprocess.run([options.cli, "import-f3d", design, "--save", imported, "--report", report_path],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=dict(os.environ, MITCAD_DRESSUP_TRACE="1", MITCAD_DRESSUP_TRIES="1"))
-    output = (done.stdout or "") + (done.stderr or "")
-    with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
-        f.write(output)
-    if done.returncode != 0:
-        print(f"FAIL the import failed ({done.returncode}):\n{output[-4000:]}")
-        return 1
-    with open(report_path, encoding="utf-8") as f:
-        items = json.load(f)["designs"][0].get("items", [])
-
-    failures = []
-    gaps = set()
-    if len(items) != ITEMS:
-        failures.append(f"{len(items)} timeline items in the report, not {ITEMS}")
-    for item in items:
-        print(f"note {item.get('name')}: {item.get('outcome')}, verified {item.get('verified')}, "
-              f"{item.get('seconds')} s")
-        name = str(item.get("name"))
-        if (name in GAPS and item.get("outcome") == "fallback"
-                and GAPS[name] in str(item.get("note")).split("; the other definitions:")[0]):
-            gaps.add(name)
-            print(f"note {name}: a known gap, the stored body stands in: {str(item.get('note'))[:300]}")
-            print_steps(item, output)
-        elif item.get("outcome") != "parametric":
-            failures.append(f"{item.get('name')} is {item.get('outcome')}: {str(item.get('note'))[:600]}")
-            print_steps(item, output)
-    by_name = {str(item.get("name")): item for item in items}
-    for name in VERIFIED:
-        item = by_name.get(name, {})
-        if name in gaps:
-            continue
-        if item.get("verified") is not True:
-            failures.append(f"{name} does not match the file's state after it: verified "
-                            f"{item.get('verified')}, {str(item.get('note'))[:600]}")
-
-    # The bores and the rounding's faces of the body, the first extrusion's.
-    made = [i for i in items if i.get("type") == "ExtrudeFeature" and i.get("features")]
-    if not made:
-        failures.append("no extrusion made a feature")
+    if options.part == "import":
+        items = import_design(options.cli, work, design)
+        if items is None:
+            return 1
+        failures = check_items(items)
+        failures += check_body(options.cli, work, "imported", items, os.path.join(work, STORE))
+        passed = ("the symmetric pattern by extent places its holes where the file does, and the "
+                  "roundings are parametric")
     else:
-        body = f"{made[0]['features'][0]}.b0"
-        _, answer = run(options.cli, work, "imported", imported, [],
-                        query={"query": "faces", "body": body, "geometry": True, "surface": "cylinder"})
-        faces = answer.get("faces", []) if isinstance(answer, dict) else []
-        holes = sorted({(round(f["origin"][0], 3) + 0.0, round(f["origin"][2], 3) + 0.0)
-                        for f in cylinders(faces, BORE)})
-        print(f"note the bores: {holes}")
-        if len(holes) != len(HOLES) or any(abs(a - b) > LENGTH for got, want in zip(holes, HOLES)
-                                           for a, b in zip(got, want)):
-            failures.append(f"the bores of {body} lie at {holes}, not {HOLES}")
-        for sign, count in PIECES.items():
-            pieces = [f for f in cylinders(faces, ROUNDING) if f["origin"][0] * sign > 0]
-            print(f"note the rounding's pieces at x {'<' if sign < 0 else '>'} 0: {len(pieces)}")
-            if len(pieces) != count:
-                failures.append(f"the first rounding has {len(pieces)} faces at x "
-                                f"{'<' if sign < 0 else '>'} 0, the file's {count}")
+        failures = check_body(options.cli, work, "opened", read_items(work))
+        passed = "the saved design evaluated again has the same holes and roundings"
 
     if failures:
         for failure in failures:
             print(f"FAIL {failure}")
         return 1
-    print("ok   the symmetric pattern by extent places its holes where the file does, and the "
-          "rounding over them is parametric" + (f"; known gaps: {', '.join(sorted(gaps))}" if gaps else ""))
+    print(f"ok   {passed}")
     return 0
 
 

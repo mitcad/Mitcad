@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam core/model/src/cam core/model/src/document/cam.rs core/model/src/document/cam/ core/cam tools/cli
+# check-all sources: app/cam core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-cam/src/document/cam/ core/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-lathe-machine.mitcad-ui tools/ui-scripts/cam-lathe-machine.json
 # A lathe made in Machines and Tools... (mitcad#2230) on Windows, the shared
 # input script tools/ui-scripts/cam-lathe-machine.mitcad-ui as

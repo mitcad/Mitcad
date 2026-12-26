@@ -128,7 +128,7 @@ fn a_file_that_is_no_dxf_is_refused_in_words() {
         .command(&json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap()}).to_string())
         .unwrap_err()
         .to_string();
-    assert!(!error.is_empty());
+    assert!(error.contains("invalid group code"), "{error}");
     assert_eq!(
         query(&doc, json!({"query": "document"}))["undo"],
         before,

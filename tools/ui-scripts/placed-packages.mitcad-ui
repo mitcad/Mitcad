@@ -1,0 +1,340 @@
+# SPDX-License-Identifier: MIT
+# Components of two of the reported libraries placed one on another
+# (mitcad#6924): each keeps its appearance in the shaded view while the next
+# one is placed and after it. The variables of the components
+# (${socket_name}, ${socket_look}, ...) are set above this script by
+# tools/ui-placed-packages-plan.py, which finds them in the packages by what
+# they are; every one in the Material after its default.
+#   1. The socket dropped in at the origin.
+#   2. The nipple in the socket's upper end.
+#   3. The socket once more, on the nipple.
+#   4. The other library's screw on that one.
+# At each step, while placing and after OK: expect-drawn-looks (the object
+# that draws each body is in the look the body asks for; what is drawn over
+# the bodies is logged beside it), the pixels on the lower parts, and the
+# picture before and after View > Component Colors on and off, which brought
+# the lost appearances back in the report.
+# Run by tools/ui-placed-packages-looks-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.style.visible_edges
+wait-idle
+command view.iso
+wait-idle
+
+# 1. The socket at the origin.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type '${socket_name}'
+wait-log '^Library browser selected ${first_library}/${socket_id}: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose ${first_library}/${socket_id}$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of ' 30
+wait-idle
+mark
+focus-widget parameterFormField_Material
+key Down
+wait-log '^Placing options tried: '
+wait-log '^View placing look: ${socket_look}(_[0-9]+)? #' 30
+wait-idle
+capture socket_color '^View placing look: [^ ]+ (#[0-9a-f]{6})'
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component .* from ${first_library} .*dropped in' 30
+wait-log '^View body looks: [^;]* ${socket_look} ${socket_color}$' 30
+wait-idle
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 1
+capture-view-image '${MITCAD_TEST_WORK}/socket.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 1
+view-image-difference '${MITCAD_TEST_WORK}/socket.png'
+expect-view-image '${MITCAD_TEST_WORK}/socket.png' same 200
+key Escape
+wait-idle
+
+# The whole stack, with room for the next one above it.
+command view.fit
+wait-idle
+mark
+wheel-view-point ${socket_side} -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+expect-drawn-looks 1
+capture-view-point-pixel socket_pixel ${socket_side}
+
+# 2. The nipple in the socket's upper end.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type '${nipple_name}'
+wait-log '^Library browser selected ${first_library}/${nipple_id}: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose ${first_library}/${nipple_id}$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of ' 30
+wait-idle
+mark
+focus-widget parameterFormField_Material
+key Down
+wait-log '^Placing options tried: '
+wait-log '^View placing look: ${nipple_look}(_[0-9]+)? #' 30
+wait-idle
+capture nipple_color '^View placing look: [^ ]+ (#[0-9a-f]{6})'
+expect-drawn-looks 1
+mark
+click-view-point ${socket_mouth}
+wait-log '^Inspect Place Component: place part ' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-view-point-pixel ${nipple_side} nearer '${nipple_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 1
+capture-view-image '${MITCAD_TEST_WORK}/nipple-placing.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 1
+view-image-difference '${MITCAD_TEST_WORK}/nipple-placing.png'
+expect-view-image '${MITCAD_TEST_WORK}/nipple-placing.png' same 200
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part .* from ${first_library} .* by its frame ' 30
+capture nipple '^Placed part .* [(](O[0-9]+)[)] by its frame '
+wait-log '^View body looks: .*@${nipple} ${nipple_look} ${nipple_color}' 30
+wait-idle
+expect-view-point-pixel ${nipple_side} nearer '${nipple_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+capture-view-point-pixel now ${socket_side}
+expect-colors-near '${now}' '${socket_pixel}' 24
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 2
+capture-view-image '${MITCAD_TEST_WORK}/nipple.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 2
+view-image-difference '${MITCAD_TEST_WORK}/nipple.png'
+expect-view-image '${MITCAD_TEST_WORK}/nipple.png' same 200
+key Escape
+wait-idle
+
+# The whole stack, with room for the next one above it.
+command view.fit
+wait-idle
+mark
+wheel-view-point ${socket_side} -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+
+# 3. The socket once more, on the nipple.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type '${socket_name}'
+wait-log '^Library browser selected ${first_library}/${socket_id}: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose ${first_library}/${socket_id}$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of ' 30
+wait-idle
+mark
+focus-widget parameterFormField_Material
+key Down
+wait-log '^Placing options tried: '
+wait-log '^View placing look: ${socket_look}(_[0-9]+)? #' 30
+wait-idle
+expect-drawn-looks 2
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+mark
+click-pick '^Pick occurrence (face|edge) .* in ${nipple} at '
+wait-log '^Inspect Place Component: place part ' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 2
+capture-view-image '${MITCAD_TEST_WORK}/upper-placing.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 2
+view-image-difference '${MITCAD_TEST_WORK}/upper-placing.png'
+expect-view-image '${MITCAD_TEST_WORK}/upper-placing.png' same 200
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part .* from ${first_library} .* by its frame ' 30
+capture upper '^Placed part .* [(](O[0-9]+)[)] by its frame '
+wait-log '^View body looks: .*@${upper} ${socket_look}' 30
+wait-idle
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 3
+capture-view-image '${MITCAD_TEST_WORK}/upper.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 3
+view-image-difference '${MITCAD_TEST_WORK}/upper.png'
+expect-view-image '${MITCAD_TEST_WORK}/upper.png' same 200
+key Escape
+wait-idle
+
+# The whole stack, with room for the next one above it.
+command view.fit
+wait-idle
+mark
+wheel-view-point ${socket_side} -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+
+# 4. The other library's screw on the upper socket.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type '${screw_name}'
+wait-log '^Library browser selected ${second_library}/${screw_id}: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose ${second_library}/${screw_id}$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of ' 30
+wait-idle
+mark
+focus-widget parameterFormField_Material
+key Down
+wait-log '^Placing options tried: '
+wait-log '^View placing look: ${screw_look}(_[0-9]+)? #' 30
+wait-idle
+expect-drawn-looks 3
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+mark
+click-pick '^Pick occurrence (face|edge) .* in ${upper} at '
+wait-log '^Inspect Place Component: place part ' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 3
+capture-view-image '${MITCAD_TEST_WORK}/screw-placing.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 3
+view-image-difference '${MITCAD_TEST_WORK}/screw-placing.png'
+expect-view-image '${MITCAD_TEST_WORK}/screw-placing.png' same 200
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part .* from ${second_library} .* by its frame ' 30
+capture top '^Placed part .* [(](O[0-9]+)[)] by its frame '
+wait-log '^View body looks: .*@${top} ${screw_look}' 30
+wait-idle
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' PreviewAdd
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+# Component Colors on and off draws every body anew, in its own look: the
+# same picture as before it, or something was drawn wrong.
+hover-logged '^Panel Place Component OK at '
+wait-idle
+expect-drawn-looks 4
+capture-view-image '${MITCAD_TEST_WORK}/screw.png'
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 4
+view-image-difference '${MITCAD_TEST_WORK}/screw.png'
+expect-view-image '${MITCAD_TEST_WORK}/screw.png' same 200
+key Escape
+wait-idle
+
+# Every look as placed, and none needed a body drawn anew.
+expect-drawn-looks 4
+expect-view-point-pixel ${socket_side} nearer '${socket_color}' Body
+capture-view-point-pixel now ${socket_side}
+expect-colors-near '${now}' '${socket_pixel}' 24
+expect-never 'in another look than its own|^View drawn look differs: |Recompute failed|TestDriver: FAIL'

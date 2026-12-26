@@ -7,8 +7,9 @@ Each feature type, command and query of this topic has one entry here:
 - features: [hole](#hole), [thread](#thread), [plastic_rule](#plastic_rule),
   [boss](#boss), [lip, groove](#lip-groove), [snap_fit](#snap_fit),
   [rest](#rest), [gear](#gear), [pulley](#pulley),
-  [shaft_spline](#shaft_spline);
-- queries: `hole_sizes` ([Clearance holes and recesses by screw
+  [shaft_spline](#shaft_spline), [shaft_groove](#shaft_groove);
+- queries: `shaft_groove_sizes` ([Shaft grooves](#shaft-grooves)),
+  `hole_sizes` ([Clearance holes and recesses by screw
   size](#clearance-holes-and-recesses-by-screw-size)), `thread_undercut`
   ([Thread undercuts from public tables](#thread-undercuts-from-public-tables)),
   `gear_values` and `gear_link` ([gear](#gear)), `pulley_values`
@@ -465,7 +466,7 @@ so that the Hole panel can offer Hole Tap Type Heat-Set Insert
 user presets are the application's (its settings), not the model's: no
 command or definition stores them.
 
-- **Sizes** (`core/model/data/hole_sizes.json`, `heat_set_insert`): M2,
+- **Sizes** (`core/model-leaves/data/hole_sizes.json`, `heat_set_insert`): M2,
   M2.5, M3, M4, M5, M6, M8 and M10 (`rows`) and the inch 1/4 and 3/8
   (`inch_rows`, in millimetres, by inch screw size), the hole diameters
   and insert lengths the insert maker publishes (the sources are in the
@@ -485,7 +486,7 @@ command or definition stores them.
   A size the series lacks is refused: `no heat-set insert for the screw
   size M12: the sizes are M2, M2.5, M3, M4, M5, M6, M8, M10, 1/4, 3/8`.
 
-Code: `core/model/src/features/hole_sizes.rs` (`InsertHole`,
+Code: `core/model-leaves/src/features/hole_sizes.rs` (`InsertHole`,
 `InchSize::insert`, `ClearanceSize::insert`, `insert`, `insert_sizes`),
 `core/model/src/features/hole.rs` (`HoleInsert::fit`),
 `core/model-api/src/hole_sizes.rs`. Tests:
@@ -504,8 +505,8 @@ Rivet nut holes: [linked-designs.md](linked-designs.md), "Rivet nuts:
 library parts and the Hole's Rivet Nut" and "Mount Component: Rivet nut
 holes").
 
-- **The table** (`core/model/data/hole_sizes.json`, `rivet_nut`; code
-  `core/model/src/features/hole_sizes/rivet_nut.rs`, re-exported from
+- **The table** (`core/model-leaves/data/hole_sizes.json`, `rivet_nut`; code
+  `core/model-leaves/src/features/hole_sizes/rivet_nut.rs`, re-exported from
   `features::hole_sizes`): open-end rivet nuts with a round body, M4, M5,
   M6, M8 and M10 (`rivet_nut_sizes`), each with its mounting hole
   (`hole`: 6, 7, 9, 11, 13 mm), its body (`body`), its flat and reduced
@@ -684,16 +685,21 @@ and a Center Mark take it, and the view draws its automatic centreline.
   threads of the stored designs); NPT, ISO 7-1 and tyre valve `Standard`;
   checked against the face: a class of the other side fails with the
   class to use, "class 6g is for external threads; use 6H for a hole"),
-  `right_handed`. Sizes: `core/model/data/threads.json` (the
+  `right_handed`. Sizes: `core/model-leaves/data/threads.json` (the
   `thread_sizes` query), and sizes of one's own in thread libraries
   ([Thread libraries of one's own](#thread-libraries-of-ones-own)). An ISO
   metric size lists ISO 261's pitches, the coarse (or first) one first,
   and after them the fine pitches of lens mounts and filter threads on
   ISO 261's own diameters: `M42x1`, `M42x0.75`, `M48x0.75`, `M50x0.75`,
   `M52x0.75`, `M55x0.75` and `M36x1`, on the same basic profile (DIN 13-4
-  and DIN 13-5 list these pitches over those diameters); a pitch the table
+  and DIN 13-5 list these pitches over those diameters), and the finer
+  pitches of ISO 261's clause 5.4 (`M10x0.5`, `M50x1`, `M160x2`:
+  [Finer ISO metric pitches](#finer-iso-metric-pitches-of-iso-261-clause-54)),
+  a size's pitches from the coarsest to the finest; a pitch the table
   does not list is a `custom` thread. An NPT size is listed at its pipe's
-  outside diameter, an ISO 7-1 size at its gauge diameter. A `thread`
+  outside diameter (`1/16-27 NPT` to `12-8 NPT`, then ASME B1.20.1's sizes
+  14 OD to 24 OD: `14-8 NPT`, `16-8 NPT`, `18-8 NPT`, `20-8 NPT` and
+  `24-8 NPT`), an ISO 7-1 size at its gauge diameter. A `thread`
   without a `standard` is ISO metric. The G sizes are ISO 228-1's, with
   G 1 3/8, G 3 1/4 and G 3 3/4 of the older British Standard Pipe series
   and G 2 3/8, which no standard defines: its values come from a pipe
@@ -795,7 +801,7 @@ and a Center Mark take it, and the view draws its automatic centreline.
   NPT's L1 along an external one, from its small end) and
   `gauge_major_diameter` (its major diameter there: ISO 7-1's gauge
   diameter, NPT's at the hand-tight plane; `gauge_plane` in
-  `core/model-api/src/threads.rs`).
+  `core/model/src/document/threads.rs`).
 - `angle` (modelled only): the thread turned about its axis (right-hand
   rule), 0 when left out. At angle 0, with the axis pointing up (+Z; axes
   across Z towards +Y, the X axis towards +X), from the face's end at the
@@ -806,7 +812,11 @@ and a Center Mark take it, and the view draws its automatic centreline.
   nut threaded from the same plane mate).
 - `length` and `offset`: part of each face, from the end its cylinder's
   axis points to (`location`: `high_end`, default) or from the other
-  (`low_end`); the whole face when left out.
+  (`low_end`); the whole face when left out. A thread over the whole face
+  takes a `location` too: the start and the end of `chamfer` and
+  `undercut` are measured from it. Tests:
+  `core/model-tests/features-holes/src/thread_location_6672_tests.rs` (the
+  mock kernel), `tools/cli/tests/thread_location_6672.json`.
 - `radial_clearance` and `flank_clearance` (modelled only, lengths of 0 or
   more, 0 when left out): extra clearance for a looser fit, e.g. for 3D
   printing, on top of the profile's diameters (the size, class, pitch,
@@ -1048,12 +1058,13 @@ Designation offers none: `ThreadBasis::suggested_designation` writes
 `thread_chamfer` and `thread_undercut` take a custom thread's `basis`
 beside its `major` and `pitch` (ISO metric when left out).
 
-Code: `core/model/src/features/thread_table.rs` (`ThreadBasis`,
+Code: `core/model-leaves/src/features/thread_table.rs` (`ThreadBasis`,
 `ThreadData::custom_on`, `ThreadData::family`, `check_designation`),
 `core/model/src/features/thread.rs` (`CustomSize`, `check_custom`,
 `check_custom_class`, `size_of`), `core/model/src/features/hole.rs`,
 `core/model/src/document.rs` (the designation's outer spaces),
-`core/model-api/src/threads.rs`, `core/model-api/src/hole_callouts.rs`.
+`core/model/src/document/threads.rs`, `core/model-api/src/threads.rs`,
+`core/model-api/src/hole_callouts.rs`.
 Tests: `core/model-tests/features-holes/src/custom_thread_basis_tests.rs`,
 `core/model-tests/drawing-views/src/hole_callout_tests.rs`
 (`a_tapped_custom_hole_gives_its_designation_and_class`), the unit tests
@@ -1064,7 +1075,7 @@ of `thread_table.rs` (`custom_threads_take_the_rules_of_their_basis`,
 
 Thread sizes of one's own live in **My library** (`user`) and **This
 project** (`project`), beside the built-in sizes, which are locked.
-Model: `core/model/src/thread_library.rs`,
+Model: `core/model-leaves/src/thread_library.rs`,
 `core/model/src/document/thread_library.rs`; API:
 `core/model-api/src/thread_library.rs`.
 
@@ -1205,7 +1216,7 @@ suggested for a picked face is a built-in coarse size; tap drills and
 bore rules; custom threads without an origin. CAM's Turn Threading does
 not offer library sizes.
 
-Tests: `core/model/src/thread_library_tests.rs` (units, records, newer
+Tests: `core/model-leaves/src/thread_library_tests.rs` (units, records, newer
 schema, invalid lists, ids in two lists, shadowing, session conflicts,
 Duplicate's built-in sizes, import plans); `thread_library_tests` of
 `core/model-tests/features-holes` (the RMS size chosen without Custom and
@@ -1394,7 +1405,8 @@ one given, or the table's row for the pitch. A face measured on the body
 at the marker (a mirror's or a pattern's copy, a result stored before)
 has lost the groove's span already and is listed as it is. A tapped
 hole's ends are taken from the wall's low end, the hole's start, as its
-part is (`UndercutOf`, `undercut_span` in `core/model-api/src/threads.rs`).
+part is (`UndercutOf`, `undercut_span` in
+`core/model/src/document/threads.rs`).
 
 The `thread_undercut` query gives a size's row for the panels:
 
@@ -1628,7 +1640,7 @@ diameter: the minor diameter on a hole, the major diameter on a shaft.
 The thread's evaluation finds what sets it
 (`core/model/src/features/thread/fit.rs`) and keeps it with the result
 (`thread_fits`, also in the result store); `auto_fix` and `add_feature`
-with `fit_faces` change it (`core/model/src/document/thread_fit.rs`).
+with `fit_faces` change it (`core/model-commands/src/document/thread_fit.rs`).
 
 - **What sets the diameter:** a Hole's wall, the hole's `diameter` (a
   simple hole: not tapped, tapered, a clearance or a press-fit hole); a
@@ -1871,8 +1883,8 @@ The clearance holes and the screw head recesses of the ISO metric screw
 sizes M1.6 to M24 (the sizes of MitCad's fastener tables) and of the
 Unified inch screws ([Inch sizes](#inch-sizes)), which the Hole panel's
 Hole Tap Type Clearance fills its fields from
-(`core/model/src/features/hole_sizes.rs`,
-`core/model/data/hole_sizes.json`, `core/model-api/src/hole_sizes.rs`).
+(`core/model-leaves/src/features/hole_sizes.rs`,
+`core/model-leaves/data/hole_sizes.json`, `core/model-api/src/hole_sizes.rs`).
 The data file has one section per standard, each naming it:
 
 - ISO 273 (ISO 20273): the clearance hole of the fine, medium and coarse
@@ -1917,7 +1929,7 @@ For printed parts:
 - Rivet nuts, M4 to M10: [Rivet nut holes](#rivet-nut-holes).
 
 Licences: every number of the table is MitCad's own data under the MIT
-licence (`core/model/data/hole_sizes.json`, each section naming its
+licence (`core/model-leaves/data/hole_sizes.json`, each section naming its
 source): dimensions tabulated from the standards named (ISO 273, DIN
 974-1 with ISO 4762's head heights, ISO 10642, ISO 15065, ISO 4032,
 ISO 4035, ASME B18.2.8, ASME B18.3) and from the makers' published
@@ -1983,8 +1995,8 @@ following it; OK keeps `1/4-20` while Screw Size is still 1/4 and names
 the size chosen otherwise ([app/COMMANDS.md](../../../../app/COMMANDS.md),
 Hole: Inch clearance holes).
 
-Code: `core/model/data/hole_sizes.json` (`inch`: `sizes`, `thread_sizes`
-and the rows over 1 in), `core/model/src/features/hole_sizes.rs`
+Code: `core/model-leaves/data/hole_sizes.json` (`inch`: `sizes`, `thread_sizes`
+and the rows over 1 in), `core/model-leaves/src/features/hole_sizes.rs`
 (`InchSize` with optional `clearance`, `counterbore` and `countersink`,
 `ScrewFamily`, `clearance_lookup`, `inch_of_thread`,
 `inch_thread_sizes`, `inch_name`), `core/model-api/src/hole_sizes.rs`
@@ -3466,7 +3478,11 @@ that no longer leads to the mate's component, a mate of another component
 without `mate_link`, and a shaft whose axis lies across the bore where
 they are assembled fail the hub's spline on the timeline, in words. The
 link follows the occurrences when features move into a new component or a
-component is reparented, as other links do.
+component is reparented, as other links do. Replace Component of the shaft
+finds the mate again on the replacement or lists it as not found, and Save
+Component as Design of the hub writes the mate's standard, sizes and angle
+into its spline ([Linked designs](linked-designs.md#replace-component);
+`document/replace_component/picks.rs`, `document/spline_mate.rs`).
 
 - A shaft wider than the major diameter is turned down to it, a thinner
   one refused; a bore narrower than the internal minor diameter is turned
@@ -3494,7 +3510,7 @@ CAM's Threading on a lathe (`turn_thread`) takes a standard thread from
 MitCad's thread table (the one the Thread and Hole features use), cuts
 tapered threads along their cone and takes the depth from the thread's
 form and a partial-profile insert's tip. Code:
-`core/model/src/cam/threading.rs`, `core/model/src/document/cam/turning.rs`,
+`core/model-cam/src/cam/threading.rs`, `core/model-cam/src/document/cam/turning.rs`,
 `core/cam/src/turning/ops.rs` (`thread`), `core/model-api/src/threads.rs`
 and `cam.rs`; the panel in `app/cam/MainWindowCamTurning.cpp`
 ([app/COMMANDS.md](../../../../app/COMMANDS.md), the section of the same
@@ -3577,7 +3593,7 @@ name). The operation's other fields: `turn_thread` in
 | `cam_thread_standard` | `standard` (as `thread_sizes`; `iso_metric` when left out), `designation`, `inside` (false), `length` (the length X2 is worked out over; a taper pipe thread's standard length when left out), `pitch` (the pitch the depth is for; the standard's when left out), `tool_angle` (the tool's included angle; the form's when left out), `tip_radius` (a partial-profile insert's); without `designation`, a thread typed without a standard: `pitch` needed ("Give the thread's pitch."), `tool_angle` 60 when left out | A standard thread's numbers as Threading's panel fills them: `designation`, `form` (`iso`, `whitworth`, `npt`, `trapezoidal`), `angle` (the form's), `pitch`, `diameter` (X1: the major diameter outside, the basic minor diameter inside, `d - P` for a trapezoidal nut; a taper pipe thread's at its small end outside and its opening inside), `diameter_end` (X2 over `length`), `length` (none for a straight thread given none), `taper` (the change of the diameter per mm along the axis: 0.0625, or 0), `full_depth` (a full-profile insert's at `pitch`), `depth` (the depth the generation takes when it is left out) or, when the generation would refuse it, `depth_problem` (why, in words: also a `tip_radius` below 0, the other numbers still given). Without `designation` only `full_depth` and `depth` or `depth_problem` at `pitch`, as the generation takes them without a standard (Threading's panel passes the tip the operation's depth takes). Refused in words: a size not in the table, a multi-start thread, `custom`, a `length` not above zero |
 | `cam_turn_face` | `setup` (a lathe setup), `input` (`{"kind": "face", "body", "face", "occurrence"}`), `inside` (false), `sub_spindle` (false: the main spindle's work coordinates) | The face in the setup's work coordinates as the generation measures a threaded face for the values left out, and as the panel fills Z Start, Z End and X1 from it: `z_start` (towards the face), `z_end` (towards the chuck), `diameter` (the largest outside, the smallest in a bore). Refused in words: a setup not on a lathe, a body not in the design, a face not on the turned profile |
 
-Tests: `core/model/src/cam/threading.rs` (the forms' depths, the tip
+Tests: `core/model-cam/src/cam/threading.rs` (the forms' depths, the tip
 correction, X1 and X2 of standard threads, refusals; without a standard
 at 60 and 55 degrees and refused at others, the effective tip),
 `core/cam/src/turning/threading_2782_tests.rs` (a taper outside and in a
@@ -3754,7 +3770,7 @@ found there.
 
 Code: `core/model/src/sheet/flat.rs` (`placed_axis`),
 `core/model/src/document/flat_patterns.rs` (`flat_shown_axis`),
-`core/model-api/src/threads.rs` (`threads_json_of`), `app/MainWindow.cpp`
+`core/model/src/document/threads.rs` (`threads_json_of`), `app/MainWindow.cpp`
 (`showThreads`; `BodyDisplay::flat` in `app/OcctViewer.hpp`). Tests:
 `cli.sheet_flat_cosmetic_thread_5757` (a tapped hole through a flange: no
 `flat` without a Flat Pattern, with one not shown or hidden again; shown
@@ -3795,20 +3811,22 @@ base fixed, refolded and rolled back to the Unfold).
 
 A cosmetic tapering thread over the whole face (no `length`: Full
 Length) has a cone wider than the face all along, which takes all of
-the face: only the cone's face is left. So is the copy of the face a
-mirror or a pattern makes. The `threads` query still lists each such
-copy, named by the copy of the face (`F7:inst1(F3:hole0.wall)`), as it
-lists the copies of a partial thread:
+the face: only the cone's face is left. So is the copy of the face that
+a mirror, a pattern, a `move` with `copy` or a `derive` makes. The
+`threads` query still lists each such copy, named by the copy of the
+face (`F7:inst1(F3:hole0.wall)`), as it lists the copies of a partial
+thread:
 
 - **Found by its cone.** The query looks for the copies of the thread's
   cone on the bodies at the marker: the copied cone
   (`<copier>:inst<k>(<thread>:thread_taper(<face>))`, where a mirror or
-  pattern of the body or of a tapped hole's faces copied it) or the cone
-  of the thread the mirror or pattern repeated on the copy of the face
+  pattern of the body or of a tapped hole's faces, a `move` with `copy`
+  or a `derive` copied it) or the cone of the thread the mirror or
+  pattern repeated on the copy of the face
   (`<copier>:thread_taper(<copier>:inst<k>(<face>))`), through copies of
   copies. Which copies carry the thread is decided as for any copy: a
   tapped hole's always, a thread feature's where the mirror or pattern
-  repeats it or copies a body after it.
+  repeats it, or where any of them copies a body after it.
 - **Its span through the cones.** The copy's cone is the image of the
   original's: its apex the image of the original's apex, its axis
   (where the radius grows) the image of the original's (`face_cone`).
@@ -3840,8 +3858,8 @@ tapped set screw hole) is plain geometry: a drawing view draws every
 groove. `recognize_threads` finds such threads in a body and matches each
 to a size of the thread table; `convert_threads` turns the picked ones
 into cosmetic threads, so that Thread Symbols draws them by the
-convention (`core/model/src/thread_recognition.rs`,
-`core/model/src/document/thread_conversion.rs`). In the application:
+convention (`core/model-leaves/src/thread_recognition.rs`,
+`core/model-commands/src/document/thread_conversion.rs`). In the application:
 Recognize Threads… in the Browser's menu of an imported body.
 
 ```json
@@ -3865,7 +3883,7 @@ Recognize Threads… in the Browser's menu of an imported body.
 
 | Query | Fields | Result |
 |---|---|---|
-| `recognize_threads` | `body` (uid) | `body`; `threads`, each: `index` (what the command names it by), `status` (`matched`: one size fits clearly best; `ambiguous`: several fit about as well, one must be chosen; `unmatched`: none fits), `convertible` (matched and without problems), `standard` and `designation` (the matched size, else null), `sizes` (the sizes that fit, closest first: `standard`, `designation`, `major_diameter`, `minor_diameter`, `pitch`), `internal`, `right_handed`, `pitch`, `lead`, `starts`, `major_diameter` and `minor_diameter` (measured on its faces, mm), `flank_angle` (degrees, or null), `start`, `end` and `direction` (its span on the axis), `length`, `turns`, `faces` (its flanks, crests and roots: the pieces of a split face each), `problems` (why it cannot be converted as it is, in words); changes nothing |
+| `recognize_threads` | `body` (uid) | `body`; `threads`, each: `index` (what the command names it by), `status` (`matched`: one size fits clearly best; `ambiguous`: several fit about as well, one must be chosen; `unmatched`: none fits), `convertible` (matched and without problems), `standard` and `designation` (the matched size, else null), `sizes` (the sizes that fit, closest first: `standard`, `designation`, `major_diameter`, `minor_diameter`, `pitch`), `internal`, `right_handed`, `pitch`, `lead`, `starts`, `major_diameter` and `minor_diameter` (measured on its faces, mm), `flank_angle` (degrees, or null), `start`, `end` and `direction` (its span on the axis), `length`, `turns`, `faces` (its flanks, crests and roots and its grooves' ends: the pieces of a split face each), `problems` (why it cannot be converted as it is, in words, the geometry's refusal among them); changes nothing; takes about as long as converting the threads, and a cancel stops it; asked again while the body stays as it is, it does not try the conversions that can be made again, and `convert_threads` takes the first thread's from the try |
 
 | Command | Fields | Result |
 |---|---|---|
@@ -3881,9 +3899,13 @@ Recognize Threads… in the Browser's menu of an imported body.
   or a prism fits none. Faces of one motion that follow each other along
   the axis are one thread (a face split at its seam or per turn too);
   a coaxial cylinder inside the thread's span and radii (a flat crest or
-  root) belongs to it, and so do the grooves' flat ends where a thread
-  stops inside its bore or on its shaft (planes square to the axis or
-  through it, between the thread's radii); a chamfer (a cone), a cross
+  root) belongs to it, and so do the grooves' ends where a thread
+  stops inside its bore or on its shaft, between the thread's radii: flat
+  ones at an end of the flanks (planes square to the axis that face back
+  along the thread, or planes through the axis), and the cone the grooves
+  run out along, which faces back along the thread too. A chamfer or a
+  countersink where the thread starts, a shoulder that faces away from the
+  thread, the walls of a slot across the turns, a cross
   bore, a bore's floor and a flat cut off the axis do not. The plain bore
   or shaft beside a thread (a face on the crests' cylinder that runs on
   past the thread, also by less than a turn, also as one face with the
@@ -3911,7 +3933,14 @@ Recognize Threads… in the Browser's menu of an imported body.
 - **Problems** keep a thread from being converted: less than one full
   turn modelled, not all the way round its axis, tapering, grooves too
   shallow or too deep for its pitch, flanks that could not be measured,
-  faces that do not lie on one helix, a face without a name.
+  faces that do not lie on one helix, a face without a name. A thread
+  without any of these has its conversion tried on the body, which stays as
+  it is: one the command would refuse because the grooves cannot be
+  replaced has that reason as its problem (`the thread's grooves cannot be
+  replaced by a plain face: a face beside the grooves would be lost`) and
+  is not `convertible`. An ambiguous thread has it when none of its sizes
+  can be made. The query therefore takes about as long as converting every
+  thread it lists.
 - **The conversion** of each picked thread adds a `thread_conversion`
   feature (below), which replaces the grooves by the plain face, and a
   cosmetic Thread of the size on that face (`<conversion>:plain`), in
@@ -3925,7 +3954,9 @@ Recognize Threads… in the Browser's menu of an imported body.
   the whole face has no `length`.
   When the geometry refuses a conversion, or a picked thread has a
   problem, no certain size or a size that does not fit it, the command is
-  refused and nothing changes. The imported base feature stays as it
+  refused and nothing changes. When the cosmetic Threads fail after the
+  conversions, or a cancel stops the command, the conversions go too: the
+  design, Undo and Redo are as before it. The imported base feature stays as it
   was; deleting the two features or undoing brings the grooves back. A
   body of a component placed several times is converted once, for every
   placement.
@@ -3936,8 +3967,12 @@ left-hand M10x1.5 shaft, a flat crest's cylinder taken in, annular
 grooves and plain bores not taken, less than a turn said, UNC and BSW
 alike without a measured flank angle, a pitch no size has, a plain
 stretch shorter than a turn beside the thread left out, the grooves'
-flat ends taken in and a floor and a flat not); `thread_conversion.rs`'s
-own test (the cosmetic thread's part of its plain face); the real
+flat ends and run-out cones taken in, and a floor, a flat, a shoulder
+facing away, a slot's walls and a chamfer not); `thread_conversion.rs`'s
+own tests (the cosmetic thread's part of its plain face; a conversion that
+would lose a face of the part said by the query and refused by the
+command; a cosmetic thread that fails or is cancelled after the conversion
+leaves Redo as it was); the real
 kernel's `core.thread_recognition.*` (`core/tests/test_thread_recognition.cpp`:
 a hub's tapped radial hole into its bore, a shaft's thread and a
 component placed twice, each modelled, exported to STEP and imported:
@@ -3946,7 +3981,11 @@ projected and section views drawing the thread once and a view with
 Thread Symbols off keeping it off; plain bores and annular grooves not
 taken; `stretch` and `short_stretch`: a bore tapped over 12 of its 20 mm
 and over 19.4, the thread its own length, the cosmetic thread over its
-span only, one undo step).
+span only, one undo step; `partial`, `partial_step` and `run_out`: a rod
+threaded over 12 of its 30 mm; `shank8`, `shank10`, `shank12` and
+`stepped12`: a thread beside a thinner, an equal and a thicker shank;
+`tapped`, `countersunk`, `blind` and `counterbore`: holes; `refused`: a
+thread that cannot be converted).
 
 ### thread_conversion
 
@@ -3959,7 +3998,7 @@ span only, one undo step).
 | Field | Value |
 |---|---|
 | `body` | the body |
-| `faces` | the thread's faces: flanks, crests and roots |
+| `faces` | the thread's faces: flanks, crests and roots, and the grooves' ends inside the material |
 | `origin`, `direction` | the axis where the span starts, and its unit direction to where it ends |
 | `length` | the span along the axis (mm) |
 | `diameter` | the plain face's: an internal thread's minor diameter (the tapped hole's bore), an external one's major diameter (mm) |
@@ -3969,7 +4008,9 @@ The faces are replaced by the cylinder of `diameter` about the axis as
 Replace Face replaces faces with a face of any surface type: the region
 between them and the cylinder, closed by the neighbouring faces continued
 along their surfaces, is added or taken away, so a cross bore, a chamfer
-and every other face beside the grooves stay. The new face is
+and every other face beside the grooves stay. Beside a shank as thick as
+the thread the plain face continues the shank's cylinder; beside a thicker
+one it ends at the shoulder. The new face is
 `<feature>:plain` (pieces `#k`). Where the thread's crests, or else a
 face of the body beside it (the plain stretch of the bore or shaft),
 lie on a cylinder about the axis within 0.01 mm of that
@@ -4024,6 +4065,166 @@ on a face". Tests:
 `core/model-tests/features-holes/src/hole_start_object_6134_tests.rs`,
 `cli.hole_start_object` (`tools/cli/tests/hole_start_object.json`).
 
+## Shaft grooves
+
+Grooves cut into a cylindrical face, a shaft's side or a bore's wall, to
+the size a standard gives for its diameter: the groove of a retaining
+ring, the keyway of a parallel key, or a ring groove of given sizes. The
+size is read from the tables again at each recompute, so the groove
+follows the shaft. The command is Shaft Groove in Solid › Create ›
+Machine Elements.
+
+| Standard | For | Sizes |
+|---|---|---|
+| `din_471` | retaining rings on shafts | 86 shafts from 3 to 300 mm |
+| `din_472` | retaining rings in bores | 88 bores from 8 to 300 mm |
+| `din_6799` | E-clips on shafts | 18 groove diameters from 0.8 to 30 mm, for shafts from 1 to 42 mm |
+| `din_6885_1` | parallel keys, in the shaft and in the hub | 26 keys, for diameters over 6 up to 500 mm |
+| `asme_b17_1` | square inch keys, in the shaft and in the hub | 13 keys, for diameters over 5/16 up to 6 1/2 in |
+
+The tables are `core/model-leaves/data/shaft_grooves.json`. Each section names
+its two sources and the rows left out: a row stands there only when both
+sources agree and, for DIN 471 and DIN 472, when its groove's diameter
+follows its depth. The keyway of a [gear's](#gear) and a
+[pulley's](#pulley) bore is read from the same table.
+
+### shaft_groove
+
+```json
+{"type": "shaft_groove", "body": "F1.b0", "face": "F1:side0", "kind": "retaining_ring",
+ "near": [12.5, 0, 60]}
+{"type": "shaft_groove", "body": "F1.b0", "face": "F1:side0", "kind": "retaining_ring",
+ "standard": "din_6799", "size": 24, "offset": "Bearing + 2 mm", "offset_to": "far_side"}
+{"type": "shaft_groove", "body": "F1.b0", "face": "F1:side0", "kind": "keyway", "offset": 5,
+ "length": 32, "fit": "tight"}
+{"type": "shaft_groove", "body": "F3.b0", "face": "F4:side0", "kind": "keyway", "mate": "F2",
+ "mate_link": {"source": "O1", "target": "O2"}}
+{"type": "shaft_groove", "body": "F1.b0", "face": "F1:side0", "kind": "custom", "width": 3,
+ "diameter": 20}
+```
+
+| Field | Value |
+|---|---|
+| `body`, `face` | the body and its cylindrical face, a shaft's side or a bore's wall |
+| `near` | the pick (mm): `offset` is measured from the face's end nearer it (else its low end) |
+| `flip` | measure from the face's other end |
+| `kind` | `retaining_ring`, `keyway` or `custom` (a ring groove of a given `width` and `diameter`) |
+| `standard` | a ring's `din_471` (the default on a shaft), `din_472` (in a bore) or `din_6799`; a keyway's `din_6885_1` (the default) or `asme_b17_1`; not with `custom` or `mate` |
+| `size` | a ring's nominal diameter (`din_6799`: the groove's), a key's width (mm); left out, the size for the face's diameter; not with `custom` or `mate` |
+| `offset` | from the end to the groove (mm); default the standard's smallest margin, 0 for a keyway and a `custom` groove |
+| `offset_to` | a ring's: `near_side` (default) or `far_side`, the wall `offset` runs to; the default offset has the groove's width more to the far side |
+| `width` | the groove's width (mm) in place of the table's |
+| `diameter` | a ring groove's bottom diameter (mm) in place of the table's |
+| `depth` | a keyway's depth (mm) from the round surface's highest point, in place of the table's |
+| `length` | a keyway's length (mm), round ends included; default on a shaft the longest standard key that fits from `offset` (the rest of the face where none does or the standard has no lengths), in a bore the rest of the face |
+| `ends` | a shaft's keyway: `round` (form A, the default) or `square` (form B) |
+| `angle` | a keyway's angle about the axis, from the direction a [spline's](#shaft_spline) tooth 1 is measured from; default 0; not with `mate` |
+| `fit` | a keyway's `normal` (default), `tight` or `free`: the width's tolerance class a hole callout writes (N9, P9, H9 on a shaft; JS9, P9, D10 in a bore); the model is nominal |
+| `mate` | in a bore: a shaft's keyway, whose standard, size, width and side this one takes |
+| `mate_link` | the mate is another component's: the occurrence paths, as a spline's |
+| `size_parameter`, `length_parameter` | the feature's own parameters (below); made by the document, left out when it is added |
+
+**The size.** DIN 471 and DIN 472 have a ring for exact diameters: the
+face's may differ by 0.01 mm. DIN 6799's clips each fit a range of shafts,
+and the ranges overlap: of the clips that fit, the one with the largest
+groove diameter is taken, whose groove weakens the shaft least (a 28 mm
+shaft takes 24). A key fits diameters over one limit up to and including
+the next. A diameter the table lacks fails the feature and names the
+nearest sizes (`DIN 471 has no ring for a 23 mm shaft. The nearest sizes
+are 22 mm and 24 mm: change the shaft, select a Size or use Custom Ring
+Groove.`); it builds again when the diameter has a size. A given `size`
+stays when the shaft changes, with a warning when it is not for that
+diameter.
+
+**The keyway's depth** is DIN 6885-1's t1 in a shaft and t2 in a hub.
+ASME B17.1 puts half the key's height into each, measured from the key's
+side: from the round surface's highest point that is H/2 + a in a shaft
+and H/2 - a + 0.005 in in a hub, a the height of the arc over the key's
+width.
+
+**Own parameters.** The feature sets the read-only parameters
+`ring_size1` or `key_size1`, the size it found, and `key_length1`, a
+keyway's length (`size_parameter` and `length_parameter` in its
+definition). Other values can use them, and a ring or a key placed on the
+groove follows them ([Mount frames](linked-designs.md#mount-frames)). A
+`custom` groove has none.
+
+**The shape.** The body keeps its id. A ring groove's faces are `wall_a`
+(nearer the end measured from), `bottom` and `wall_b`; a keyway's
+`side_a`, `side_b`, `end_a`, `end_b` and `bottom`. A keyway that reaches
+an end of the face is open there. The result has the frame `groove` (its
+`mounts`): a ring groove's lies on the axis at the far wall, z out of that
+wall into the groove; a keyway's in the middle of its bottom, z out of
+the material, x along the axis. With `mate`, the shaft's keyway's frame is
+moved to where the two components are assembled, as a [spline's
+mate](#shaft_spline) is, and the hub's keyway lies on it.
+
+**A mating keyway when components change.** Replace Component of the shaft
+finds the mate again on the replacement, a keyway for a keyway: a ring's
+groove or a keyway that mates itself is no counterpart. Without one the
+mate is listed as not found, and the hub's keyway fails in words (`the
+component it mates with has no such keyway: pick the shaft's keyway`) until
+it is given another mate. Save Component as Design of the hub writes the
+mate's `standard`, the `size` its keyway found, its typed `width` (unless
+the hub's keyway has one) and the `angle` the two have where they are
+assembled into the hub's keyway as its own values, and lists the mate among
+the references (`kind` `mate`). It is refused, naming the hub's keyway,
+when the shaft's keyway has no result. Save Component as Design of the
+shaft with `replace` is refused while a hub outside it mates with its
+keyway ([Linked designs](linked-designs.md#replace-component);
+`document/replace_component/picks.rs`, `document/spline_mate.rs`).
+
+**Warnings,** the groove is built: a `size` for another diameter; a ring
+groove nearer to an end of the face than the standard's smallest margin; a
+shaft's keyway shorter than the shortest standard key of its width.
+
+**Refused, in words:** a field the kind does not take; a `custom` groove
+without its width and bottom diameter; a key's standard for a ring or a
+ring's for a key; a shaft's standard in a bore or a bore's on a shaft; a
+size the table lacks, with the nearest; a groove that starts before or
+runs past the end of its face; a bottom not below the shaft's surface or
+not outside the bore's; a keyway as wide as the shaft, or as deep as its
+middle, or too short for its round ends; `ends` in a bore; a `mate` on a
+shaft, or one that is no shaft's keyway, or that is no longer there; a
+face that is not round; lengths not greater than zero and negative
+offsets.
+
+A [hole callout](drawing-annotations.md#hole-callouts-and-the-reference-look)
+on a groove's face writes its designation, then its width and its bottom's
+diameter or its depth: `DIN 471 - 25` and `1.3 H13 × Ø23.9 h12`; `DIN
+6885-1 - 8 × 7 × 32` and `8 N9 ↧ 4 +0.2/0`. A given value has no tolerance,
+a `custom` groove one line (`3 × Ø20`).
+
+### shaft_groove_sizes
+
+| Query | Fields | Result |
+|---|---|---|
+| `shaft_groove_sizes` | `face` (`{"body", "face"}`, a shaft's side or a bore's wall) and optionally its `component` (the active one without it); or `diameter` (mm) and `hole` (a bore's; default false). Optional `kind` and `standard`: only those | what the standards have for it: `diameter`, `hole`, `length` (the face's; null for a `diameter`), `standards` and `fits` (the width's tolerance class of each `fit`) |
+
+Each of `standards` is one that applies to a shaft or a bore as given:
+`standard`, `name` (`DIN 471`), `kind`, `by_diameter` (the size a groove
+without `size` takes, or null), `message` (null, or why there is none, as
+the feature fails) and `sizes`, all of the standard's:
+
+- a ring's: `size`, `label`, `from` and `to` (the diameters it is for),
+  `ring_thickness`, `width` and `width_tolerance`, `diameter` (the
+  groove's bottom) and `diameter_tolerance`, `margin`;
+- a key's: `size`, `label` (`8`, an inch key's `1/4 in`), `over` and `to`
+  (the diameters it is for), `height`, `width`, `depth` (at the diameter
+  asked for) and `depth_tolerance`, `lengths` (the standard's).
+
+Code: `core/model/src/features/shaft_groove.rs` (the feature, its
+messages and the callout's lines),
+`core/model-leaves/src/features/shaft_groove/tables.rs` (the tables),
+`core/model/src/document/grooves.rs` (parts placed on a groove),
+`core/model-api/src/shaft_grooves.rs` (the query). Tests:
+`shaft_groove::tables::tests` (the rows against their depths and the
+second source), `core/model-tests/parts/src/shaft_groove_tests.rs`,
+`core/model-tests/joints/src/mount_groove_tests.rs`,
+`core/model-tests/drawing-views/src/shaft_groove_callout_tests.rs`,
+`cli.shaft_grooves` (real kernel: volumes and diameters, a hub's keyway
+over its shaft's with a key between them) and the UI test `shaft-groove`.
+
 ## Parallel internal pipe threads Rp
 
 ISO 7-1 has two internal pipe threads for its one external thread, the
@@ -4054,10 +4255,49 @@ taper `R`: the taper `Rc` and the parallel `Rp`. The `standard`
   `G` threads seal with a gasket or a ring, not on the thread; `Rp` seals
   on it with a taper `R` screwed in.
 
-Code: `core/model/src/features/thread_table.rs` (`IsoParallel`,
+Code: `core/model-leaves/src/features/thread_table.rs` (`IsoParallel`,
 `check_side`, `NO_CLASS`). Tests:
 `core/model-tests/features-holes/src/parallel_pipe_thread_6297_tests.rs`,
 `a_hole_of_a_parallel_pipe_thread_is_called_out_as_rp` in
 `core/model-tests/drawing-views/src/hole_callout_tests.rs`,
 `cli.parallel_pipe_thread` (`tools/cli/tests/parallel_pipe_thread.json`),
 step 4 of `tools/ui-scripts/thread-size.mitcad-ui`.
+
+## Finer ISO metric pitches of ISO 261 clause 5.4
+
+Where the pitches of ISO 261's table are not fine enough, its clause 5.4
+provides for finer ones. The ISO metric sizes (`iso_metric`; `thread`,
+`hole`, hole callouts, `cam_thread_standard`, `thread_sizes`) have 64 of
+them:
+
+| Pitch (mm) | Sizes |
+|---|---|
+| 0.5 | M6 to M12, M14 to M18, M20, M22 |
+| 0.75 | M12, M14 to M18, M20, M22, M24 to M28, M30, M32, M33 |
+| 1 | M26, M32, M33, M38, M39, M40, M45, M48, M50, M52, M55, M56, M60, M64, M68, M72, M76 |
+| 1.5 | M85 to M130 (each size listed), M140, M150 |
+| 2 | M160, M170, M180, M190, M200 |
+
+- **The rule:** on the table's own diameters but 35 mm, each of 0.5, 0.75,
+  1, 1.5, 2 and 3 mm that is finer than the size's finest pitch of ISO
+  261's table, up to Table 1's largest diameter for the pitch: 0.5 mm to
+  22, 0.75 mm to 33, 1 mm to 80, 1.5 mm to 150, 2 mm to 200, 3 mm to 300
+  mm (at 3 mm every size has it already). `M24x0.5`, `M35x0.75`,
+  `M160x1.5` and `M220x2` are not sizes: use a `custom` thread.
+- They are sizes like the others: the same basic profile (`M10x0.5`: minor
+  diameter 9.458734, pitch diameter 9.675240 mm) and classes. The size
+  alone (`M10`) is still the first pitch.
+- **What was there before stays as it was.** A scaled copy of a tapped
+  hole (`size_step`) takes one of them only when the hole's own thread is
+  one: M50x1 at 45 mm is M45x1, M50x0.75 at 45 mm M45x1.5 as before. A
+  `custom` thread without a designation is named by its numbers (`50x1`)
+  at these sizes too.
+
+Code: `core/model/data/threads.json` (`clause_5_4` names them in each
+size), `core/model/src/features/thread_table.rs` (`by_clause_5_4`). Tests:
+that file's, `core/model-tests/features-holes/src/clause_5_4_threads_7006_tests.rs`,
+`the_clause_5_4_pitches_fill_the_panel` in
+`core/model-tests/cam/src/threading_2782_tests.rs`,
+`a_tapped_hole_of_a_clause_5_4_pitch_gives_its_designation` in
+`core/model-tests/drawing-views/src/hole_callout_tests.rs`, steps 1 and 4
+of `tools/ui-scripts/thread-size.mitcad-ui`.

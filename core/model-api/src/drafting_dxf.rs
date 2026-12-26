@@ -489,6 +489,7 @@ pub(crate) fn model_space_view(
         sketches: Vec::new(),
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
+        show_zone: false,
         explode: None,
         hidden: false,
         scope: None,

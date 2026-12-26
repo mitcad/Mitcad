@@ -5,7 +5,9 @@
 //! linked and as a copy. A linked body takes its source body's orientation
 //! as a direction in its own coordinates (its faces are named anew); one
 //! set on it in the holding design stays when the link is read again. A
-//! copy keeps the orientations as they are.
+//! copy keeps the orientations as they are. A design linked with its
+//! components brings them too, with options of its own and without
+//! (mitcad#6473).
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +15,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::testing::MockKernel;
+use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FileFormat, InsertOptions, PrintOrientation};
 use mitcad_model_api::DocumentApi;
 
@@ -146,6 +149,95 @@ fn a_copied_design_keeps_its_print_orientations() {
             assert!(doc.print_bed_down(copy[1]).is_some_and(|bed| bed.is_ok()));
         }
         other => panic!("not the bottom face: {other:?}"),
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A design of components: Arm with a block printed on its +X side, Foot
+/// with one on its bottom face, both turned a quarter about X where they
+/// are placed (a linked component's bodies keep their own coordinates); a
+/// block of the root printed on its +Y side; the option Width.
+fn source_of_components() -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Width", "expression": "10 mm"}),
+    );
+    let block = |doc: &mut Document<MockKernel>, sketch: &str| {
+        command(
+            doc,
+            json!([
+                {"cmd": "sketch.create"},
+                {"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [0, 0],
+                 "width": "Width", "height": 10},
+                {"cmd": "add_feature", "def": {"type": "extrude",
+                 "profiles": [{"sketch": sketch, "region": R}],
+                 "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+            ]),
+        );
+    };
+    block(&mut doc, "F1");
+    for (name, sketch) in [("Arm", "F3"), ("Foot", "F5")] {
+        doc.create_component(
+            Some(name),
+            Transform::rotation([0.0; 3], [1.0, 0.0, 0.0], std::f64::consts::FRAC_PI_2).unwrap(),
+            true,
+        )
+        .unwrap();
+        block(&mut doc, sketch);
+        doc.activate_component(ComponentUid::ROOT).unwrap();
+    }
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "set_print_orientation", "uid": "F2.b0", "down": [0, 1, 0]},
+            {"cmd": "set_print_orientation", "uid": "F4.b0", "down": [1, 0, 0]},
+            {"cmd": "set_print_orientation", "uid": "F6.b0", "face": format!("F6:start({R})")},
+        ]),
+    );
+    doc
+}
+
+#[test]
+fn a_design_linked_with_its_components_brings_its_print_orientations() {
+    let dir = mitcad_model::testing::unique_temp_dir("inserted-print-orientation-tree");
+    std::fs::write(dir.join("stand.mitcad"), source_of_components().to_json()).unwrap();
+    // As it is, and with an option of its own.
+    for options in [json!({}), json!({"parameters": {"Width": "20 mm"}})] {
+        let mut doc = Document::new(MockKernel::default());
+        let mut insert = json!({"cmd": "insert_component", "path": "stand.mitcad",
+                                "base": dir.to_string_lossy()});
+        for (key, value) in options.as_object().unwrap() {
+            insert[key] = value.clone();
+        }
+        let reply = command(&mut doc, insert);
+        let linked: ComponentUid = reply["component"].as_str().unwrap().parse().unwrap();
+        let tree = doc
+            .assembly()
+            .component(linked)
+            .and_then(|c| c.link.clone())
+            .and_then(|l| l.tree)
+            .expect("linked with its components");
+        let of = |name: &str| {
+            tree.components
+                .iter()
+                .find(|c| c.name == name)
+                .unwrap_or_else(|| panic!("no {name}: {tree:?}"))
+                .component
+        };
+        for (component, direction) in [
+            (linked, [0.0, 1.0, 0.0]),
+            (of("Arm"), [1.0, 0.0, 0.0]),
+            (of("Foot"), [0.0, 0.0, -1.0]),
+        ] {
+            let bodies = bodies(&doc, component);
+            assert_eq!(bodies.len(), 1, "{options}: {bodies:?}");
+            assert_eq!(
+                down(&doc, bodies[0]),
+                Some(PrintOrientation::Down(direction)),
+                "{options}"
+            );
+        }
     }
     mitcad_model::testing::remove_temp(&dir);
 }

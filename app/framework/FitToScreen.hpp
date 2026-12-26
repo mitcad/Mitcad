@@ -56,6 +56,12 @@ void fitWindowToContents(QWidget* window, FitMode mode = FitMode::Fit, const QSi
 // window frame, the window moved inside that area once shown.
 void fitWindowToSize(QWidget* window, const QSize& wanted);
 
+// The available area of the screen the window is on (null: the primary
+// one's), and the room a frame of a window not shown yet is taken to need
+// (mitcad#6923: the size Insert from Library opens at).
+QRect screenRoomOf(const QWidget* window);
+QSize typicalWindowFrame();
+
 // Makes a shown top-level window no larger than its screen's available
 // area minus the window frame, and moves it inside that area (mitcad#818);
 // a window that fits keeps its size and place. Never makes it larger.

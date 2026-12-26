@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/vertex_chamfer.rs (mitcad#3943): corners
+// C++ half of core/ffi-kernel/src/kernel/vertex_chamfer.rs (mitcad#3943): corners
 // of a solid cut off by the triangle through points on their three edges.
 
 #include <memory>

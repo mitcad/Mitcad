@@ -19,8 +19,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -105,6 +105,14 @@ impl FeatureInfo for ReplaceFaceDef {
             )),
             _ => Ok(()),
         }
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

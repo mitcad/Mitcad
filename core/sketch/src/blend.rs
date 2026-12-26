@@ -629,6 +629,11 @@ mod tests {
                 },
             ]
         );
+        let solved = edit.solved().unwrap();
+        let a = curve_end(&solved.curves[&l1], true).unwrap();
+        let b = curve_end(&solved.curves[&l2], false).unwrap();
+        check_tangent(&solved, blend.spline, a, b);
+        assert!(solved.status.conflicts.is_empty());
         edit.finish().unwrap();
     }
 

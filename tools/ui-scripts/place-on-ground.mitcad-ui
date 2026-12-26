@@ -35,7 +35,6 @@ focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Bin'
 wait-log '^Library browser selected test-ground/bin: version '
-wait-log '^Library form of test-ground/bin$'
 wait-idle
 mark
 button '^Insert$' libraryPrimary

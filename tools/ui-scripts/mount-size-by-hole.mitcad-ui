@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Place Component's size follows the hole clicked (mitcad#6920), on
+# mount-size-by-hole.json (a block with holes of 8, 10 and 7 mm: F2, F3,
+# F4) with the peg of mount-size-peg.json (6, 8 and 10 mm, 40 or 50 long).
+#   1. Insert from Library: Place Component's card (mitcad#6923), with the
+#      default size (6), whose form shows the row by no bare name.
+#   2. The rim of the 8 mm hole: Size becomes 8, Length stays.
+#   3. The rim of the 10 mm hole: Size becomes 10.
+#   4. The hole of 7 mm, which no size fits: the size stays, the card says
+#      why and Place is on.
+#   5. Size 8 chosen on the card: a click on the 10 mm hole leaves it.
+#   6. Mount Frame's By Diameter: the size of the hole again; Size chosen by
+#      hand then takes Mount Frame back to the frame alone; By Diameter once
+#      more.
+#   7. Place: the peg of 10 mm in one undo step, taken back by one Undo.
+#   8. Size 8 that a search for its part number found in Insert from Library
+#      (mitcad#6923): a click on the 10 mm hole leaves it.
+# Run by tools/ui-mount-size-by-hole-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+expect-model-bodies 1 140654.2038
+capture-undo-depth start
+
+# 1. The peg, with the default size.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Peg'
+wait-log '^Library browser selected test-holes/peg: ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-holes/peg$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of test-holes/peg$'
+wait-log '^Place Component Peg: sized by the hole: outside [(]Size[)]$' 30
+wait-log '^Pick places:'
+wait-idle
+expect-widget-property parameterFormField_Size currentText 6
+expect-no-widget parameterFormShownRow
+
+# 2. The hole of 8 mm.
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F2:side0|F2:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Peg: frame outside [(]shaft[)], rigid joint, on .*, size 8 by diameter$' 30
+wait-log '^Place Component size follows the hole: .*[(]row 8x40[)]$'
+wait-idle
+expect-widget-property parameterFormField_Size currentText 8
+expect-no-widget parameterFormShownRow
+
+# 3. The hole of 10 mm.
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F3:side0|F3:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Peg: frame outside [(]shaft[)], rigid joint, on .*, size 10 by diameter$' 30
+wait-log '^Place Component size follows the hole: .*[(]row 10x40[)]$'
+wait-idle
+expect-widget-property parameterFormField_Size currentText 10
+
+# 4. The hole of 7 mm: no size fits.
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F4:side0|F4:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Peg: .*, no size: no size of Peg fits the hole, which is 7 mm in diameter$' 30
+wait-idle
+expect-widget-property parameterFormField_Size currentText 10
+expect-widget-property commandOk enabled true
+
+# 5. Size by hand: it stays on the next hole.
+mark
+focus-widget parameterFormField_Size
+key Up
+wait-log '^Place Component options: .*[(]row 8x40[)]$'
+wait-log '^Inspect Place Component: place part Peg: ' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F3:side0|F3:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Peg: frame outside [(]shaft[)], rigid joint, on [^,]*$' 30
+wait-idle
+expect-no-log '^Place Component size follows the hole'
+expect-widget-property parameterFormField_Size currentText 8
+
+# 6. By Diameter follows the hole again; a size by hand leaves it.
+mark
+qt-choice input_frame 'Outside (into a hole, fixed), By Diameter'
+wait-log '^Inspect Place Component: place part Peg: .*, size 10 by diameter$' 30
+wait-log '^Place Component size follows the hole: .*[(]row 10x40[)]$'
+wait-idle
+expect-widget-property parameterFormField_Size currentText 10
+mark
+focus-widget parameterFormField_Size
+key Up
+wait-log '^Place Component: the size set by hand, no longer By Diameter$'
+wait-log '^Inspect Place Component: place part Peg: frame outside [(]shaft[)], rigid joint, on [^,]*$' 30
+wait-idle
+expect-choice-text frame '^Outside [(]into a hole, fixed[)]$'
+expect-widget-property parameterFormField_Size currentText 8
+mark
+qt-choice input_frame 'Outside (into a hole, fixed), By Diameter'
+wait-log '^Inspect Place Component: place part Peg: .*, size 10 by diameter$' 30
+wait-idle
+expect-widget-property parameterFormField_Size currentText 10
+
+# 7. Place: one undo step.
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Peg [(]linked[)] from test-holes .*, size 10 by diameter: rigid joint ' 30
+wait-idle
+expect-model-bodies 2 143795.7965
+expect-undo-depth ${start} 1
+key Escape
+wait-idle
+command edit.undo
+wait-idle
+expect-model-bodies 1 140654.2038
+expect-undo-depth ${start} 0
+
+# 8. The size a search in Insert from Library found.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type 'PEG-840'
+wait-log "^Library search 'PEG-840' as a part number: 1 components$" 30
+wait-log '^Library browser start size 8x40 from the search$' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-holes/peg$'
+focus-main
+wait-log '^Placing options form of test-holes/peg$'
+wait-log '^Place Component Peg: sized by the hole: outside [(]Size[)]$' 30
+wait-log '^Pick places:'
+wait-idle
+expect-widget-property parameterFormField_Size currentText 8
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F3:side0|F3:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Peg: frame outside [(]shaft[)], rigid joint, on [^,]*$' 30
+wait-idle
+expect-no-log '^Place Component size follows the hole'
+expect-widget-property parameterFormField_Size currentText 8
+key Escape
+wait-idle
+expect-undo-depth ${start} 0

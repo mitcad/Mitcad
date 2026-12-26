@@ -115,6 +115,13 @@ GeneralSettings GeneralSettings::load() {
   }
   general.groundFirstComponent =
       settings.value(QStringLiteral("documents/groundFirstComponent"), general.groundFirstComponent).toBool();
+  // A material of another place (an edited settings file) is Steel.
+  const QString material =
+      settings.value(QStringLiteral("documents/newDesignMaterial"), general.newDesignMaterial).toString();
+  if ((material.startsWith(QLatin1String("mitcad/")) || material.startsWith(QLatin1String("user/"))) &&
+      !material.endsWith(QLatin1Char('/'))) {
+    general.newDesignMaterial = material;
+  }
   // Another text (an edited settings file) is the Start page.
   const QString startAction = settings.value(QStringLiteral("documents/startAction"), general.startAction).toString();
   if (startActionIds().contains(startAction)) {
@@ -149,6 +156,7 @@ void GeneralSettings::save() const {
   settings.setValue(QStringLiteral("documents/newDesignSave"), newDesignSave);
   settings.setValue(QStringLiteral("documents/newDesignPreset"), newDesignPreset);
   settings.setValue(QStringLiteral("documents/groundFirstComponent"), groundFirstComponent);
+  settings.setValue(QStringLiteral("documents/newDesignMaterial"), newDesignMaterial);
   settings.setValue(QStringLiteral("documents/startAction"), startAction);
   settings.setValue(QStringLiteral("components/warnAfterDrag"), warnAfterDrag);
 }

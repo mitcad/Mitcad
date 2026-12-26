@@ -53,10 +53,12 @@ struct NestPartsChoice {
 // `selected`, "body|occurrence" keys, checked when any is, else all); the
 // stock sizes (a row each: width, height, how many, grain), an offcut of
 // `offcuts` with its grain, the spacing, the clearance from the stock's
-// edges, the job's thickness and the template setup of `templates`. Empty
+// edges, the job's thickness and the template setup of `templates`. The
+// lengths are shown and typed in `unit`, the design's length unit
+// (mitcad#6456), given back and kept for the next nest in mm. Empty
 // when cancelled. Logs "Nest Parts dialog opened: <n> part(s)".
 std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPartRow>& parts,
                                             const QStringList& selected, const QList<NestOffcut>& offcuts,
-                                            const QList<NestTemplate>& templates);
+                                            const QList<NestTemplate>& templates, const QString& unit);
 
 } // namespace mitcad::cam

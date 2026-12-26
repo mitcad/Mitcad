@@ -6,15 +6,27 @@ found by its content id (the first 8 hex digits of its SHA-256). Its tree is
 in `Contents/Config-0-ResolvedFeatures`, the newer layout of the dimension
 nodes (`core/sldprt/src/history/dims.rs`, "Feature streams").
 
-Imported with mitcad-cli import-sldprt --save: its history is replayed (as
-cli.sldprt_history_reported checks), and its base flange's sketch, a hat of
-an open contour, carries the file's three dimensions: its two side walls
-140 mm apart and its top 118.8 mm from the foot of a tab (two distances
-between parallel lines, told by their line records' places) and a tab's
-length of 15 mm (a distance between two points), with the sketch item
-parametric. That tab made 20 mm long: the sketch still solves, no feature
-of the timeline fails, and the bodies grow. Skipped when the variable is
-not set or the folder holds no such part.
+Imported with mitcad-cli import-sldprt --check --save (mitcad#4551,
+mitcad#4797, mitcad#5234): its "feature history:" line says that every
+feature is translated (its base flange of a contour with four bends and its
+edge flange, two fillets, three hole wizard holes and two cuts, the second
+blind with its depth linked to the sheet's thickness) and that the history
+is replayed, its result the stored bodies.
+
+Its base flange's sketch, a hat of an open contour, carries the file's three
+dimensions: its two side walls 140 mm apart and its top 118.8 mm from the
+foot of a tab (two distances between parallel lines, told by their line
+records' places) and a tab's length of 15 mm (a distance between two
+points), with the sketch item parametric. That tab made 20 mm long: the
+sketch still solves, no feature of the timeline fails, and the bodies grow.
+Skipped when the variable is not set or the folder holds no such part.
+
+On a failure of the import or its line the import's whole output is printed
+with its standard error: the notes of the features not translated, the
+replay's row per item and, with MITCAD_IMPORT_TRACE and
+MITCAD_IMPORT_TRACE_LACK set as the ctest sets them, where the replay first
+lacks the stored body's material (the part keeps no history state after each
+feature, so the output alone does not name the item).
 
 python3 sldprt-feature-dimension-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -23,6 +35,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -31,6 +44,20 @@ from reported_designs import check, load, run
 FOLDER = "github-1529"
 PART = "4a592255"  # the part
 SKIP = "sldprt feature dimension reported: skipped"
+# The import's "feature history:" line. The edge flange stands on the top
+# wall's side edge (its bend along the wall, bent from the end of the sheet's
+# width) and is read; its profile sketch and its bend are its own. The second
+# cut (a 40 mm square opening with 2 mm corner arcs through the 1.2 mm top
+# wall, from its sketch on the wall's outer face) is blind and keeps no depth
+# of its own: its depth is linked to the sheet's thickness, which its first
+# side's dimension record keeps (`design::linked_depth`, mitcad#5234). The
+# third hole (4 mm, 155 deep) is drilled at six points of one side wall's
+# outer face through the opposite wall too: the sheet's hole goes on through
+# the parallel panels it passes (`sheet::folded::cut::hole_cut`); before, it
+# cut the first wall only and the replay was 90.478 mm3 (six bores) over the
+# stored body.
+COUNTS = "feature history: extrude 2/2, fillet 2/2, hole 3/3, sheet metal 2/2, sketch 3/3; "
+REPLAYED = "replayed, its result is the stored bodies"
 
 
 def content_id(data):
@@ -96,17 +123,26 @@ def main():
 
     imported = os.path.join(work, "imported.mitcad")
     report_path = os.path.join(work, "report.json")
-    done = subprocess.run([options.cli, "import-sldprt", part, "--save", imported,
+    done = subprocess.run([options.cli, "import-sldprt", part, "--check", "--save", imported,
                            "--report", report_path],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     output = (done.stdout or "") + (done.stderr or "")
     with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
         f.write(output)
-    check(done.returncode == 0, f"the import failed ({done.returncode}):\n{output[-4000:]}")
+    history_line = re.search("feature history: [^\n]*", done.stdout or "")
+    history_line = history_line.group(0) if history_line else ""
+    print(f"note {history_line}")
+    check(done.returncode == 0, f"the import failed ({done.returncode}):\n{output}")
+    # The counts first: a feature not translated is the reader's, a replay
+    # that gives other bodies the import's.
+    check(history_line.startswith(COUNTS),
+          f"expected the counts \"{COUNTS}\", got \"{history_line}\":\n{output}")
+    check(history_line == COUNTS + REPLAYED,
+          f"expected \"{COUNTS}{REPLAYED}\", got \"{history_line}\":\n{output}")
     with open(report_path, encoding="utf-8") as f:
         report = json.load(f)
     history = report.get("history", {})
-    check(history.get("replayed") is True, f"the history is not replayed:\n{output[-4000:]}")
+    check(history.get("replayed") is True, f"the history is not replayed:\n{output}")
     # The sketches' rows: none partial or fallen back (a dimension the
     # replay leaves out makes its sketch partial).
     items = (history.get("replay") or {}).get("items") or []

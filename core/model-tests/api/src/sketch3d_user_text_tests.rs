@@ -242,7 +242,10 @@ fn a_path_that_branches_says_it_in_words_with_its_point_painted() {
     )["route"]
         .clone();
     assert_plain(r["message"].as_str().unwrap_or_else(|| panic!("{r}")));
-    assert!(r["error"].as_str().unwrap().contains("c99"), "{r}");
+    assert!(
+        r["error"].as_str().unwrap().contains("has no curve c99"),
+        "{r}"
+    );
 }
 
 // The scan of the 3D sketches' sources (mitcad#1644, as the geometry's
@@ -254,24 +257,9 @@ fn a_path_that_branches_says_it_in_words_with_its_point_painted() {
 // helpers) or builds an agents' text. A message that names the API's own
 // JSON form (with `\"`) is the agents'.
 
-/// The sources whose messages the scan reads.
+/// The sources of the other crates whose messages the scan reads, beside
+/// those of the sketch crate ([`sketch_sources`]).
 const SOURCES: &[(&str, &str)] = &[
-    (
-        "core/sketch/src/spatial.rs",
-        include_str!("../../../sketch/src/spatial.rs"),
-    ),
-    (
-        "core/sketch/src/spatial_edit.rs",
-        include_str!("../../../sketch/src/spatial_edit.rs"),
-    ),
-    (
-        "core/sketch/src/spatial_convert.rs",
-        include_str!("../../../sketch/src/spatial_convert.rs"),
-    ),
-    (
-        "core/sketch/src/spatial_planar.rs",
-        include_str!("../../../sketch/src/spatial_planar.rs"),
-    ),
     (
         "core/model/src/features/spatial_sketch.rs",
         include_str!("../../../model/src/features/spatial_sketch.rs"),
@@ -293,6 +281,25 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../model-api/src/sketch3d.rs"),
     ),
 ];
+
+/// The sketch crate's sources of the 3D sketch (`spatial*.rs` without the
+/// tests' files), read from its folder: a new one is scanned too.
+fn sketch_sources() -> Vec<(String, String)> {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sketch/src");
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if name.starts_with("spatial") && name.ends_with(".rs") && !name.ends_with("_tests.rs") {
+            found.push((
+                format!("core/sketch/src/{name}"),
+                std::fs::read_to_string(&path).unwrap(),
+            ));
+        }
+    }
+    found.sort();
+    found
+}
 
 /// Calls that pair a person's words with the agents' text, and the
 /// agents' own texts (a source's `Display`, the lists of a conversion's
@@ -512,8 +519,15 @@ fn leaks(path: &str, source: &str) -> Vec<String> {
 
 #[test]
 fn the_3d_sketch_sources_put_no_ids_into_messages() {
-    let found: Vec<String> = SOURCES
+    let sketch = sketch_sources();
+    for name in ["spatial.rs", "spatial_move.rs"] {
+        let path = format!("core/sketch/src/{name}");
+        assert!(sketch.iter().any(|(p, _)| *p == path), "{path} is not read");
+    }
+    let found: Vec<String> = sketch
         .iter()
+        .map(|(path, source)| (path.as_str(), source.as_str()))
+        .chain(SOURCES.iter().copied())
         .flat_map(|(path, source)| leaks(path, source))
         .collect();
     assert!(

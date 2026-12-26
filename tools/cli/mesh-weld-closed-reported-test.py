@@ -9,7 +9,7 @@ triangles at the file's exact coordinates (checked here first), yet
 Faceted solid's nearest-vertex weld at 0.01 mm left two of them open and
 not manifold: close corners that no edge joins were welded together. A mesh
 that is closed as read keeps its topology while welding since mitcad#3339
-(`core/model/src/features/mesh_convert/faceted.rs`, `weld_mesh`).
+(`core/model-leaves/src/features/mesh_convert/faceted.rs`, `weld_mesh`).
 
 Each file is run as the application's Insert Mesh with Convert to solid
 runs it (`MainWindow::convertInsertedMeshes`; Convert Mesh's panel submits
@@ -102,7 +102,7 @@ SAYS_WHY = re.compile(r"no geometry was converted|Faceted solid (needs|takes)|en
                       r"cannot be oriented|shells of the mesh")
 
 # The stage of Faceted solid that refused, by its message
-# (core/model/src/features/mesh_convert/faceted.rs and mesh_convert.rs).
+# (core/model-leaves/src/features/mesh_convert/faceted.rs and mesh_convert.rs).
 STAGES = [
     ("weld", re.compile(r"after welding")),
     ("size", re.compile(r"Faceted solid takes at most|a closed mesh has at least")),

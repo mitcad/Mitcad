@@ -241,14 +241,14 @@ CommandDef MainWindow::pumpPointCommand() {
       valueInput(QStringLiteral("viscosity"), tr("Viscosity (mm²/s)"), ValueKind::Unitless, QStringLiteral("10"))
           .withVisible(other)
           .withStepMinimum(0.0, true)
-          .withTooltip(tr("The liquid's kinematic viscosity, at most 255 mm²/s")),
+          .withTooltip(tr("The liquid's kinematic viscosity, at most 255\u00a0mm²/s")),
       valueInput(QStringLiteral("ring_gap"), tr("Ring Gap"), ValueKind::Length, QStringLiteral("0.25 mm"))
           .withExactDefault()
           .withHeading(tr("Pump"))
           .withTooltip(tr("The gap of the wear ring at the suction opening, where liquid leaks back")),
       valueInput(QStringLiteral("roughness"), tr("Roughness"), ValueKind::Length, QStringLiteral("0.05 mm"))
           .withExactDefault()
-          .withTooltip(tr("The walls' equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm")),
+          .withTooltip(tr("The walls' equivalent sand roughness: smooth 0.05\u00a0mm, painted casting 0.1\u00a0mm, raw cast iron 0.25\u00a0mm")),
       valueInput(QStringLiteral("throat_area"), tr("Throat Area (mm²)"), ValueKind::Unitless, QString())
           .withAuto([](const CommandState&, const CommandContext&) { return tr("suits the impeller"); })
           .withLabel(unitLabel(tr("Throat Area"), QStringLiteral("mm²")))

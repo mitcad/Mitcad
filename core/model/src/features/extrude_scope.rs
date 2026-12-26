@@ -128,7 +128,8 @@ pub(crate) struct PlaceMut<'a> {
 
 /// Features of one component moved into another (Move to Component,
 /// Move History into Component; mitcad#859).
-pub(crate) struct ComponentMove<'a> {
+#[doc(hidden)]
+pub struct ComponentMove<'a> {
     pub from: ComponentUid,
     pub to: ComponentUid,
     /// Where a path from the root that places `from` places `to` now.
@@ -341,6 +342,64 @@ impl CutScope {
                 .filter_map(|uid| assembly.occurrence(*uid))
                 .any(|o| linked(o.component))
             || assembly.paths_to(target.component).len() > 1
+    }
+
+    /// Whether what the cut does depends on where the occurrence `uid` is
+    /// placed (mitcad#6688): how the parts it may reach lie against its
+    /// context. Its own component is cut where the context is, and a
+    /// machined occurrence in its kept frame, so neither counts; nor does
+    /// what places both the context and the part. `bounded`: the cut ends
+    /// at any component's body it reaches (To Next, a hole). `reads` is what
+    /// its last evaluation read, which says the components that had bodies
+    /// there; without it every component may have.
+    pub(crate) fn uses_place(
+        &self,
+        assembly: &Assembly,
+        bounded: bool,
+        reads: Option<&[Read]>,
+        uid: OccurrenceUid,
+    ) -> bool {
+        let context = self.context.occurrence.0.as_slice();
+        let automatic = matches!(self.targets, TargetScope::Automatic { .. });
+        if !automatic && !bounded {
+            return self.included().iter().any(|target| {
+                target.component != self.context.component
+                    && !(self.frame_of(target).is_some() && self.machines(assembly, target))
+                    && crate::links::apart(context, &target.occurrence.0, uid)
+            });
+        }
+        let has_bodies = |component: ComponentUid| {
+            reads.is_none_or(|reads| {
+                reads.iter().any(|read| {
+                    matches!(read, Read::BodiesIn(of, bodies)
+                        if *of == component && !bodies.is_empty())
+                })
+            })
+        };
+        let components =
+            std::iter::once(ComponentUid::ROOT).chain(assembly.components.iter().map(|c| c.uid));
+        for component in components {
+            if component == self.context.component || !has_bodies(component) {
+                continue;
+            }
+            for path in assembly.paths_to(component) {
+                if !crate::links::apart(context, &path, uid) {
+                    continue;
+                }
+                let target = ComponentTarget {
+                    component,
+                    occurrence: OccurrencePath(path),
+                };
+                // What an automatic scope leaves alone, wherever it is.
+                let left_alone = !bounded
+                    && (self.stored_targets().contains(&target)
+                        || self.machines(assembly, &target));
+                if !left_alone {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Keeps where the cut lies against each included occurrence it
@@ -694,7 +753,8 @@ impl CutScope {
     /// and makers, the context on its maker. Automatic discovery is a
     /// timeline-state read, and an exclusion names what the cut leaves
     /// alone (mitcad#1236): neither depends on anything.
-    pub(crate) fn depends_on(&self, assembly: &Assembly, earlier: &FeatureEntry) -> bool {
+    #[doc(hidden)]
+    pub fn depends_on(&self, assembly: &Assembly, earlier: &FeatureEntry) -> bool {
         self.included()
             .iter()
             .any(|t| t.component == earlier.component)

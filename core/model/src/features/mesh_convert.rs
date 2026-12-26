@@ -27,17 +27,17 @@
 //! `<feature>:import(<n>)`); the mesh body stays, and adding the feature
 //! hides it (`document/mesh_convert.rs`).
 
-mod faceted;
-mod faceted_detail;
+use mitcad_model_leaves::features::mesh_convert::faceted;
+use mitcad_model_leaves::features::mesh_convert::faceted_detail;
 #[cfg(test)]
 mod faceted_tests;
 #[path = "../../../../third_party/solidcraft/mesh_convert.rs"]
 mod prism;
 #[cfg(test)]
 mod tests;
-mod validity;
+use mitcad_model_leaves::features::mesh_convert::validity;
 // Arcs inside the section's loops (mitcad#5013).
-mod outline;
+use mitcad_model_leaves::features::mesh_convert::outline;
 #[cfg(test)]
 mod outline_tests;
 
@@ -45,7 +45,8 @@ use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::boundary::BoundaryReport;
 use crate::exchange::MeshTolerance;
@@ -164,6 +165,17 @@ impl FeatureInfo for MeshConvertDef {
 
     fn creates_bodies(&self) -> bool {
         self.mode == ConvertMode::Faceted
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        match self.mode {
+            ConvertMode::Analytic => ChangedBodies::these([self.body]),
+            ConvertMode::Faceted => ChangedBodies::uses([self.body]),
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

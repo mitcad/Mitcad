@@ -226,18 +226,24 @@ void rowTests() {
   DocumentSnapshot closed = design();
   closed.bodies[QStringLiteral("F3.b0")].kind = QStringLiteral("solid");
   panel.rebuild(closed, false);
+  bool found = false;
   for (const BrowserPanel::PresentationRow& again : panel.presentationRows()) {
     if (again.node.path == QStringLiteral("Root/Bodies/Skin")) {
+      found = true;
       CHECK(draws(again, "body"));
       CHECK(again.tooltip.startsWith(QStringLiteral("Skin, made by Extrude2")));
     }
   }
+  CHECK(found);
   panel.rebuild(design(), false);
+  found = false;
   for (const BrowserPanel::PresentationRow& again : panel.presentationRows()) {
     if (again.node.path == QStringLiteral("Root/Bodies/Skin")) {
+      found = true;
       CHECK(draws(again, "surface-body"));
     }
   }
+  CHECK(found);
 }
 
 } // namespace

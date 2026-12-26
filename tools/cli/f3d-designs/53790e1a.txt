@@ -29,7 +29,9 @@
 #   on copies of one rational B-spline surface, which the booleans' join
 #   of faces leaves apart. The pattern now joins the copies' pieces of
 #   one face again (`join_copied_pieces`, mitcad#5153): the one face
-#   before #64 is left.
+#   before #64 was left. In the reports of 23.12.2026 of both check
+#   machines it is gone too (the 15 faces they name are the file's own
+#   splits): the row allows no face difference.
 # - That body has over 300 faces, so the import's comparison did not
 #   measure its surface deviation, and the row could give none (a row's
 #   surface deviation wants every stored body measured). The replay's
@@ -42,7 +44,6 @@
 # - Its time in those checks was 56 to 86 s (the first row's 30 s was an
 #   estimate; the part was ended at its deadline in bundle-dev-956b).
 surface deviation: 0.02
-face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65
 volume tolerance: 1e-4
 check time: 90

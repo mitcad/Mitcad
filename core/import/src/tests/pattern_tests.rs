@@ -16,6 +16,7 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
     // Candidate translation needs only the imported feature identities;
     // no geometry is evaluated or selected in this test.
     let mut importer = Importer {
+        lost_edges: Default::default(),
         body_scope: body_scope::Scope::capture(&doc).enter(&doc),
         families: &crate::ReplayFamilies,
         oracle,
@@ -42,6 +43,9 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         cleaning: false,
         finishing: false,
         undo_floor: 0,
+        file_ends: Vec::new(),
+        items_low: 0,
+        low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -659,10 +663,10 @@ fn a_face_selection_takes_the_face_between_neighbours_it_names() {
 /// the file's way (mitcad#719).
 #[test]
 fn a_rectangular_pattern_along_an_edge_goes_the_stored_way() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let items = vec![
         rectangle_sketch(0),
@@ -695,7 +699,7 @@ fn a_rectangular_pattern_along_an_edge_goes_the_stored_way() {
         );
         let mut doc = Document::new(kernel());
         // The edge's line runs along +x in the replay.
-        doc.kernel().mock.edge_curves.borrow_mut().insert(
+        doc.kernel().edge_curves.borrow_mut().insert(
             mitcad_model::EdgeName::new(top.clone(), side.clone()).to_string(),
             mitcad_model::datum::CurveGeometry::Line {
                 start: [0.0; 3],
@@ -937,7 +941,7 @@ impl StoredGeometry<MockShape> for Logged {
 /// ("state N", "copy"): the report, the document and the log.
 fn path_pattern_with_history(
     broken: Vec<usize>,
-) -> (DesignReport, Document<TestKernel>, Vec<String>) {
+) -> (DesignReport, Document<MockKernel>, Vec<String>) {
     let line = json!([{"_type": "PathEntity", "entity": {"kind": "sketch_entity",
         "objectType": "SketchLine", "sketch_timeline_index": 0, "id": "c0"}}]);
     let items = vec![
@@ -946,7 +950,7 @@ fn path_pattern_with_history(
         path_pattern_item(line, true),
     ];
     let state = |n: usize| {
-        let mut reference = Document::new(TestKernel::default());
+        let mut reference = Document::new(replay_kernel());
         import_design(
             &mut reference,
             &timeline_dump(items[..n].to_vec()),
@@ -964,7 +968,7 @@ fn path_pattern_with_history(
         },
         log: Arc::default(),
     };
-    let kernel = TestKernel::default();
+    let kernel = replay_kernel();
     let log = Arc::clone(&geometry.log);
     *kernel.on_call.borrow_mut() = Some((
         "transform_shape",
@@ -1022,17 +1026,43 @@ fn a_path_pattern_whose_state_does_not_rebuild_keeps_nothing_of_its_try() {
 
 #[test]
 fn a_path_pattern_along_edges_is_not_translated() {
-    let edge = json!([{"_type": "PathEntity", "entity": {"kind": "edge",
-        "objectType": "BRepEdge"}}]);
-    let dump = timeline_dump(vec![
+    // The path is an edge of the block, by its middle and length (cm), so
+    // that it is found and the refusal is the path's, not the edge's.
+    let mut items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-        path_pattern_item(edge, true),
-    ]);
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &dump);
+    ];
+    let mut reference = Document::new(replay_kernel());
+    import_design(
+        &mut reference,
+        &timeline_dump(items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let (a, b) = shapes(&reference)[0].edges[0].clone();
+    let edge = json!([{"_type": "PathEntity", "entity": {"kind": "edge",
+        "objectType": "BRepEdge", "length": 0.1,
+        "mid_point": edge_point(&a, &b).map(|x| x / 10.0)}}]);
+    items.push(path_pattern_item(edge, true));
+    let mut doc = Document::new(MockKernel {
+        edge_points: true,
+        ..replay_kernel()
+    });
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
     let item = &report.items[2];
     assert_ne!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("its path is a chain of edges")),
+        "{}",
+        report.text()
+    );
 }
 
 #[test]
@@ -1044,7 +1074,7 @@ fn route_b_patterns_and_holes_fall_back() {
         json!({"index": 2, "name": "C-Pattern1", "objectType": "CircularPatternFeature",
                "detail": {"totalAngle": param("d7", "360 deg", std::f64::consts::TAU, "deg")}}),
     ];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -1079,16 +1109,52 @@ fn a_pattern_gets_the_extrusion_profiles_it_copies() {
     check_pattern_reselects_decoded_profiles(false, true);
 }
 
+/// The extrusion's other profiles give the pattern's state, but with an
+/// invalid copy: not taken where the import asks for valid bodies
+/// ([`Options::validate`], mitcad#6465), and the extrusion keeps the
+/// definition that gave its own state.
+#[test]
+fn another_profile_that_makes_an_invalid_copy_is_not_taken() {
+    for validate in [false, true] {
+        let (items, mut geometry, pattern) = reselecting_design(false);
+        let mut doc = Document::new(MockKernel {
+            alike: true,
+            // (The copies: shapes moved.)
+            invalid: Some("moved("),
+            ..replay_kernel()
+        });
+        let options = Options {
+            validate,
+            ..Options::default()
+        };
+        let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);
+        let text = report.text();
+        let (outcome, region) = if validate {
+            (Outcome::Fallback, LARGE)
+        } else {
+            (Outcome::Parametric, SMALL)
+        };
+        assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+        assert_eq!(report.items[pattern as usize].outcome, outcome, "{text}");
+        let def: Value =
+            serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F2"}"#).unwrap())
+                .unwrap();
+        assert_eq!(def["def"]["profiles"][0]["region"], region, "{text}");
+    }
+}
+
 /// The items of [`check_pattern_reselects_decoded_profiles`]'s design.
 fn items_len(between: bool) -> usize {
     if between { 4 } else { 3 }
 }
 
-fn check_pattern_reselects_decoded_profiles(learning: bool, between: bool) {
-    // Both rectangles extruded give the same body as far as the history
-    // tells (the test kernel measures every body alike), but only the
-    // file's region gives the pattern's copies: the extrusion takes the
-    // first, and the pattern after it changes it to the file's.
+/// Two rectangles, an extrusion of the small one whose decoded loops select
+/// the large one first, (`between`: a sketch,) and a circular pattern of the
+/// extrusion; with the file's bodies and the pattern's index. Both
+/// rectangles extruded give the same body as far as the history tells (on a
+/// test kernel that measures every body alike), but only the file's region
+/// gives the pattern's copies.
+fn reselecting_design(between: bool) -> (Vec<Value>, TestGeometry, i64) {
     let mut items = decoded_small_rectangle();
     // The decoded loops select the large rectangle first. Without a
     // learning dump, deferring every other set used to discard the small
@@ -1117,14 +1183,21 @@ fn check_pattern_reselects_decoded_profiles(learning: bool, between: bool) {
                "compute": "adjust"}),
     ]);
     let extruded = file.bodies()[..1].iter().map(|b| b.shape.clone()).collect();
-    let mut geometry = TestGeometry {
+    let geometry = TestGeometry {
         states: vec![Vec::new(), extruded, shapes(&file)],
         items: HashMap::from([(1, 1), (pattern, 2)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel {
+    (items, geometry, pattern)
+}
+
+fn check_pattern_reselects_decoded_profiles(learning: bool, between: bool) {
+    // The extrusion takes the large rectangle, which gives its state too,
+    // and the pattern after it changes it to the file's.
+    let (items, mut geometry, pattern) = reselecting_design(between);
+    let mut doc = Document::new(MockKernel {
         alike: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let dir = mitcad_model::testing::unique_temp_path("learn-revised");
     let options = Options {
@@ -1226,7 +1299,7 @@ fn a_rectangular_pattern_without_directions_finds_a_hexagonal_lattice() {
                           "quantityTwo": param("d8", "2", 2.0, ""),
                           "distanceOne": distance, "distanceTwo": distance}}),
     ];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -1258,7 +1331,7 @@ fn patterns_of_features_with_a_chamfer_repeat_it_on_the_copies() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -1302,9 +1375,9 @@ fn patterns_of_features_with_a_chamfer_repeat_it_on_the_copies() {
                 .unwrap(),
             );
     }
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
     let pattern = &report.items[3];
@@ -1476,7 +1549,7 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
                 .unwrap(),
             );
     }
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
     assert_eq!(
         report.items[2].outcome,
@@ -1493,6 +1566,7 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
     let mut oracle = Oracle::new(&mut geometry);
     oracle.enabled = false;
     let mut importer = Importer {
+        lost_edges: Default::default(),
         body_scope: body_scope::Scope::capture(&doc).enter(&doc),
         families: &crate::ReplayFamilies,
         oracle,
@@ -1514,6 +1588,9 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         cleaning: false,
         finishing: false,
         undo_floor: 0,
+        file_ends: Vec::new(),
+        items_low: 0,
+        low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -1704,6 +1781,7 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
     let mut oracle = Oracle::new(&mut geometry);
     oracle.enabled = false;
     let mut importer = Importer {
+        lost_edges: Default::default(),
         body_scope: body_scope::Scope::capture(&doc).enter(&doc),
         families: &crate::ReplayFamilies,
         oracle,
@@ -1725,6 +1803,9 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         cleaning: false,
         finishing: false,
         undo_floor: 0,
+        file_ends: Vec::new(),
+        items_low: 0,
+        low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -1839,7 +1920,7 @@ fn a_path_pattern_of_a_pattern_copies_the_element_the_file_copies() {
         path,
     ];
     let built = |n: usize| {
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &timeline_dump(items[..n].to_vec()),
@@ -1858,7 +1939,7 @@ fn a_path_pattern_of_a_pattern_copies_the_element_the_file_copies() {
         report.text()
     );
     let uid: mitcad_model::FeatureUid = report.items[3].features[0].parse().unwrap();
-    let def = |doc: &Document<TestKernel>, uid: &str| -> Value {
+    let def = |doc: &Document<MockKernel>, uid: &str| -> Value {
         serde_json::from_str::<Value>(
             &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
                 .unwrap(),
@@ -1886,7 +1967,7 @@ fn a_path_pattern_of_a_pattern_copies_the_element_the_file_copies() {
         items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items.clone()),
@@ -1936,7 +2017,7 @@ fn a_rectangular_pattern_of_a_pattern_copies_the_element_the_file_copies() {
         }}),
     ];
     let built = |n: usize| {
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &timeline_dump(items[..n].to_vec()),
@@ -1955,7 +2036,7 @@ fn a_rectangular_pattern_of_a_pattern_copies_the_element_the_file_copies() {
         report.text()
     );
     let uid: mitcad_model::FeatureUid = report.items[3].features[0].parse().unwrap();
-    let def = |doc: &Document<TestKernel>, uid: &str| -> Value {
+    let def = |doc: &Document<MockKernel>, uid: &str| -> Value {
         serde_json::from_str::<Value>(
             &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
                 .unwrap(),
@@ -1984,7 +2065,7 @@ fn a_rectangular_pattern_of_a_pattern_copies_the_element_the_file_copies() {
         items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items.clone()),
@@ -2038,6 +2119,7 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
     let mut oracle = Oracle::new(&mut geometry);
     oracle.enabled = false;
     let mut importer = Importer {
+        lost_edges: Default::default(),
         body_scope: body_scope::Scope::capture(&doc).enter(&doc),
         families: &crate::ReplayFamilies,
         oracle,
@@ -2059,6 +2141,9 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         cleaning: false,
         finishing: false,
         undo_floor: 0,
+        file_ends: Vec::new(),
+        items_low: 0,
+        low_from: None,
         unchanged,
         defined: Default::default(),
         at_final: false,
@@ -2204,7 +2289,7 @@ fn a_rectangular_pattern_of_one_inner_element_tries_it_first_from_its_own_start(
         ]
     };
     let built = |quantity: f64, n: usize| {
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = import_design(
             &mut doc,
             &timeline_dump(items(quantity)[..n].to_vec()),
@@ -2213,7 +2298,7 @@ fn a_rectangular_pattern_of_one_inner_element_tries_it_first_from_its_own_start(
         );
         (doc, report)
     };
-    let def = |doc: &Document<TestKernel>, uid: &str| -> Value {
+    let def = |doc: &Document<MockKernel>, uid: &str| -> Value {
         serde_json::from_str::<Value>(
             &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
                 .unwrap(),
@@ -2260,7 +2345,7 @@ fn a_rectangular_pattern_of_one_inner_element_tries_it_first_from_its_own_start(
         max_attempts: 1,
         ..Options::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items(3.0)),
@@ -2302,6 +2387,7 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
     let mut oracle = Oracle::new(&mut geometry);
     oracle.enabled = false;
     let mut importer = Importer {
+        lost_edges: Default::default(),
         body_scope: body_scope::Scope::capture(&doc).enter(&doc),
         families: &crate::ReplayFamilies,
         oracle,
@@ -2323,6 +2409,9 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         cleaning: false,
         finishing: false,
         undo_floor: 0,
+        file_ends: Vec::new(),
+        items_low: 0,
+        low_from: None,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -2515,7 +2604,7 @@ fn a_pattern_leaves_out_an_object_the_file_keeps_no_result_for() {
             "totalAngle": {"kind": "parameter", "value": std::f64::consts::TAU, "unit": "rad"}
         }}),
     );
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -2531,7 +2620,7 @@ fn a_pattern_leaves_out_an_object_the_file_keeps_no_result_for() {
     geometry.states[2] = shapes(&reference);
     geometry.items = HashMap::from([(1, 1), (3, 2)]);
     geometry.without_result = vec![2];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),

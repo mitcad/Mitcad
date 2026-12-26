@@ -96,6 +96,11 @@ void unitTests() {
   EXPECT_STEP("4", ParameterKind::Unitless, 10.0, "14");
   EXPECT_STEP("4", ParameterKind::Unitless, 0.1, "4.1");
   EXPECT_STEP(" 4 ", ParameterKind::Unitless, 1.0, "5");
+  // A ratio in percent (mitcad#6184): by 1 %, also as the plain fraction.
+  EXPECT_STEP("12 %", ParameterKind::Ratio, 1.0, "13 %");
+  EXPECT_STEP("12,5%", ParameterKind::Ratio, -0.1, "12.4 %");
+  EXPECT_STEP("Thick = 12 %", ParameterKind::Ratio, 10.0, "Thick = 22 %");
+  EXPECT_STEP("0.12", ParameterKind::Ratio, 1.0, "0.13");
   // Lengths in the unit shown: mm, inches (an inch design's 0.5 in), cm.
   EXPECT_STEP("10 mm", ParameterKind::Length, 1.0, "11 mm");
   EXPECT_STEP("10 mm", ParameterKind::Length, 10.0, "20 mm");
@@ -139,6 +144,9 @@ void minimumTests() {
   // A positive length: Down from 0.5 mm stays, the fine step goes on.
   const ValueStepLimit positive{0.0, true};
   EXPECT_LIMITED("0.5 mm", ParameterKind::Length, -1.0, positive, "0.5 mm");
+  ValueStepLimit share; // of a ratio, 0 the least (mitcad#6184)
+  share.minimum = 0.0;
+  EXPECT_LIMITED("3 %", ParameterKind::Ratio, -10.0, share, "0 %");
   EXPECT_LIMITED("0.5 mm", ParameterKind::Length, -0.1, positive, "0.4 mm");
   EXPECT_LIMITED("0.1 mm", ParameterKind::Length, -0.1, positive, "0.1 mm");
   EXPECT_LIMITED("5 mm", ParameterKind::Length, -1.0, positive, "4 mm");
@@ -212,6 +220,9 @@ void leftAloneTests() {
   EXPECT_STEP("4 mm", ParameterKind::Unitless, 1.0, "-");
   // A text field.
   EXPECT_STEP("4", ParameterKind::Text, 1.0, "-");
+  // A ratio's formula (mitcad#6184).
+  EXPECT_STEP("Thick / 2", ParameterKind::Ratio, 1.0, "-");
+  EXPECT_STEP("Thick % 2", ParameterKind::Ratio, 1.0, "-");
 }
 
 } // namespace

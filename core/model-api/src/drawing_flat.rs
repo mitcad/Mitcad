@@ -35,6 +35,7 @@ use mitcad_model::features::sheet::TEAR_CLEARANCE;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::profile::SegmentGeometry;
 use mitcad_model::sheet::BendId;
 use mitcad_model::sheet::flat::{FlatFailure, FlatPattern};
 use mitcad_model_drawing::clip::ViewMap;
@@ -60,17 +61,54 @@ pub(super) struct BendLine {
     pub(super) angle: f64,
     pub(super) radius: f64,
     pub(super) number: usize,
+    /// A piece of a curved fold's crease (mitcad#6787), which has no radius
+    /// and no number.
+    pub(super) crease: bool,
+    /// Its centre and its middle where it is an arc.
+    pub(super) arc: Option<[Vec3; 2]>,
+    /// It carries its bend's note: every line does, but of a bend drawn as
+    /// a curve of short lines (mitcad#6670) the middle one alone.
+    pub(super) noted: bool,
 }
 
 impl BendLine {
     /// Its middle, in the drawing's coordinates.
     pub(super) fn middle(&self) -> Vec3 {
+        if let Some([_, middle]) = self.arc {
+            return middle;
+        }
         std::array::from_fn(|i| (self.start[i] + self.end[i]) / 2.0)
+    }
+
+    /// The circle of an arc in a view along the blank's normal: its centre,
+    /// its radius and its angles, counter-clockwise from the first to the
+    /// second.
+    pub(super) fn seen_arc(&self, project: impl Fn(Vec3) -> P2) -> Option<(P2, f64, [f64; 2])> {
+        use std::f64::consts::TAU;
+        let [center, middle] = self.arc?.map(&project);
+        let angle = |p: Vec3| {
+            let q = project(p);
+            (q[1] - center[1]).atan2(q[0] - center[0])
+        };
+        let (a, b) = (angle(self.start), angle(self.end));
+        let middle_angle = (middle[1] - center[1]).atan2(middle[0] - center[0]);
+        let radius = (middle[0] - center[0]).hypot(middle[1] - center[1]);
+        // Through its middle, whichever way the view turns it.
+        let on = |from: f64, to: f64| (to - from).rem_euclid(TAU);
+        let (from, to) = if on(a, middle_angle) <= on(a, b) {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        Some((center, radius, [from, from + on(from, to)]))
     }
 
     /// Its note: the bend's number, direction, angle and inside radius
     /// (`1: UP 90° R3`).
     pub(super) fn note(&self, units: Units) -> String {
+        if self.crease {
+            return compose::crease_note_text(self.up, self.angle, units);
+        }
         format!(
             "{}: {}",
             self.number,
@@ -246,6 +284,9 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                                 fp.f64(*v);
                             }
                         }
+                        if !bend.crease.is_empty() {
+                            fp.str(&json!(bend.crease).to_string());
+                        }
                     }
                     // The bends' numbers its notes and bend tables show
                     // (mitcad#3124).
@@ -345,6 +386,44 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                     angle: bend.angle.to_degrees().abs(),
                     radius: bend.radius,
                     number,
+                    crease: false,
+                    arc: None,
+                    noted: !bend.curved || piece == bend.centerlines.len() / 2,
+                });
+            }
+            // A curved fold's crease (mitcad#6787).
+            for (piece, curve) in bend.crease.iter().enumerate() {
+                let (start, end, arc) = match *curve {
+                    SegmentGeometry::Line { start, end } => (start, end, None),
+                    SegmentGeometry::Arc {
+                        center,
+                        radius,
+                        start_angle,
+                        end_angle,
+                    } => {
+                        let on =
+                            |a: f64| [center[0] + radius * a.cos(), center[1] + radius * a.sin()];
+                        let middle = on((start_angle + end_angle) / 2.0);
+                        (
+                            on(start_angle),
+                            on(end_angle),
+                            Some([at(center), at(middle)]),
+                        )
+                    }
+                    _ => continue,
+                };
+                out.push(BendLine {
+                    bend: bend.bend,
+                    piece,
+                    up: bend.direction == "up",
+                    start: at(start),
+                    end: at(end),
+                    angle: bend.angle.to_degrees().abs(),
+                    radius: bend.radius,
+                    number,
+                    crease: true,
+                    arc,
+                    noted: true,
                 });
             }
         }
@@ -403,12 +482,20 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             edges.push(ViewEdge {
                 visible: true,
                 kind: ViewEdgeKind::Bend { up: line.up },
-                curve: ViewCurve::Line(a, b),
+                curve: match line.seen_arc(|p| spec.project(p)) {
+                    Some((center, radius, [start, end])) => ViewCurve::Arc {
+                        center,
+                        radius,
+                        start,
+                        end,
+                    },
+                    None => ViewCurve::Line(a, b),
+                },
                 source: None,
             });
-            if notes {
+            if notes && line.noted {
                 written.push(ViewNote {
-                    at: [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0],
+                    at: spec.project(line.middle()),
                     angle: (b[1] - a[1]).atan2(b[0] - a[0]),
                     text: line.note(units),
                 });
@@ -503,7 +590,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             .iter()
             .map(|line| {
                 let kind = ViewEdgeKind::Bend { up: line.up };
-                json!({
+                let mut entry = json!({
                     "bend": line.bend,
                     "piece": line.piece,
                     "up": line.up,
@@ -512,19 +599,24 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                     "radius": line.radius,
                     "line": [map.at(spec.project(line.start)), map.at(spec.project(line.end))],
                     "number": line.number,
-                    "note": notes.then(|| line.note(units)),
-                })
+                    "note": (notes && line.noted).then(|| line.note(units)),
+                });
+                // An arc of a curved fold's crease (mitcad#6787).
+                if let Some(arc) = line.arc {
+                    let [center, middle] = arc.map(|p| map.at(spec.project(p)));
+                    entry["arc"] = json!({"center": center, "middle": middle});
+                }
+                entry
             })
             .collect();
         let mut bends: Vec<BendId> = lines.iter().map(|l| l.bend).collect();
         bends.dedup();
         // The side it is seen from (mitcad#4696): the body's Seen From, or
         // its other side when the view is flipped.
-        let seen_from = self
-            .flat_pattern_of(s.body, s.flipped)
-            .ok()
-            .and_then(|pattern| pattern.as_ref().as_ref().ok().map(|p| p.def.reference_side));
-        json!({
+        let pattern = self.flat_pattern_of(s.body, s.flipped).ok();
+        let pattern = pattern.as_ref().and_then(|p| p.as_ref().as_ref().ok());
+        let seen_from = pattern.map(|p| p.def.reference_side);
+        let mut value = json!({
             "body": s.body,
             "name": s.name,
             "occurrence": (!s.path.is_empty()).then(|| {
@@ -532,8 +624,8 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             }),
             "size": size,
             "bends": bends.len(),
-            "up": lines.iter().filter(|l| l.up).count(),
-            "down": lines.iter().filter(|l| !l.up).count(),
+            "up": lines.iter().filter(|l| l.noted && l.up).count(),
+            "down": lines.iter().filter(|l| l.noted && !l.up).count(),
             "bend_notes": notes,
             "flipped": s.flipped,
             "seen_from": seen_from,
@@ -548,7 +640,13 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                     "length": (b[0] - a[0]).hypot(b[1] - a[1]),
                 })
             }).collect::<Vec<_>>(),
-        })
+        });
+        // A blank that is an estimate says so, as the Flat Pattern it is of
+        // does (mitcad#6670).
+        if let Some(approximation) = pattern.and_then(|p| p.approximation()) {
+            value["approximation"] = approximation;
+        }
+        value
     }
 }
 

@@ -23,6 +23,7 @@
 //! (`app/tutorials/MainWindowTutorials.cpp`) gives the open sketch and the
 //! window's design.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Map, Value, json};
 
 use super::{ApiError, DocumentApi};

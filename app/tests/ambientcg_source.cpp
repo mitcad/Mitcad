@@ -230,6 +230,8 @@ void fetchTests(const QString& cache) {
   }
   const auto fetchAgain = [&] {
     done = false;
+    again = TextureFiles();
+    error.clear();
     source.fetch(asset, QStringLiteral("2k"), &context, {},
                  [&](const TextureFiles& got, const QString& why) {
                    again = got;
@@ -237,6 +239,7 @@ void fetchTests(const QString& cache) {
                    done = true;
                  });
     waitFor([&] { return done; });
+    CHECK(done);
   };
   const QByteArray kept = requests->answers.take(QStringLiteral("https://ambientcg.com/get?file=Metal009_2K-JPG.zip"));
   fetchAgain();
@@ -269,6 +272,7 @@ void fetchTests(const QString& cache) {
   TextureAsset escape;
   escape.id = QStringLiteral("../Metal009");
   done = false;
+  error.clear();
   const int asked = static_cast<int>(requests->requests.size());
   source.fetch(escape, QStringLiteral("2k"), &context, {},
                [&](const TextureFiles&, const QString& why) {
@@ -276,6 +280,7 @@ void fetchTests(const QString& cache) {
                  done = true;
                });
   waitFor([&] { return done; });
+  CHECK(done);
   CHECK(!error.isEmpty());
   CHECK(requests->requests.size() == asked);
   // The source searches nothing: it is not offered in the selector.

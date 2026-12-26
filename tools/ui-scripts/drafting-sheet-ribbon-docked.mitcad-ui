@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# The Drawing and the Drafting tab on a sheet in the Docked layout
+# (mitcad#6208) on drafting-sheet-ribbon.json: in a 1024 px wide window with
+# the labels under the icons (chosen in Preferences with the theme) none of
+# Drafting's groups folds and the last one shows its last button (groups
+# fold from the right), and pictures of both tabs, dark and light
+# (drafting-sheet-ribbon-docked-<theme>-<tab>.png). The Floating layout's
+# are the last step of drafting-sheet-ribbon.mitcad-ui.
+# Run by tools/ui-drafting-sheet-ribbon-test.sh (Linux),
+# tools/ui-windows-drafting-sheet-ribbon-test.ps1 (Windows) and
+# tools/ui-macos-drafting-sheet-ribbon-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tab DRAFTING at '
+wait-idle
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Labels under icons'
+qt-choice preferencesTheme 'Dark'
+key Return
+focus-main
+wait-log '^Theme: dark [(]preference'
+wait-idle
+mark
+window-resize 1024 768
+wait-idle
+expect-no-log '^Ribbon collapsed DRAFTING: (?!none$)'
+expect-widget-theme modelBrowserTree dark
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-docked-dark-drawing.png'
+mark
+click-logged '^Ribbon tab DRAFTING at '
+wait-log '^Ribbon tab shown: DRAFTING$'
+wait-log '^Ribbon button drafting[.]block at '
+wait-idle
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-docked-dark-drafting.png'
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property ribbonLabels currentIndex 1
+qt-choice preferencesTheme 'Light'
+key Return
+focus-main
+wait-log '^Theme: light [(]preference'
+wait-idle
+expect-widget-theme modelBrowserTree light
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-docked-light-drafting.png'
+mark
+click-logged '^Ribbon tab DRAWING at '
+wait-log '^Ribbon tab shown: DRAWING$'
+wait-idle
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-docked-light-drawing.png'
+expect-never 'TestDriver: FAIL'

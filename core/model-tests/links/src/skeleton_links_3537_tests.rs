@@ -608,13 +608,45 @@ fn linked_parameter_names(parts: &Path, designs: &Path) {
     let part_file = designs.join("part-5756.mitcad");
     part.save_file(&part_file, FileFormat::Project).unwrap();
     let saved = std::fs::read_to_string(&part_file).unwrap();
-    assert!(!saved.contains("Tube_Outer"), "not saved with the link");
+    // The skeleton's user parameters are saved (mitcad#6566); the names of
+    // its dimensions are not, with the link or anywhere else.
+    let mut stored: Value = serde_json::from_str(&saved).unwrap();
+    let parameters = stored["parameters"].take();
+    assert!(parameters.to_string().contains("Tube_Outer"));
+    assert!(
+        !stored.to_string().contains("Tube_Outer"),
+        "the dimensions' names are saved: {stored}"
+    );
     let (mut part, messages) = open(&part_file);
     assert!(messages.is_empty(), "{messages:?}");
     assert_eq!(
         names(&part, &sketches),
         some(&["Tube_Outer", "Rod", &own, ""])
     );
+
+    // The part as saved before mitcad#6566, without the skeleton's user
+    // parameters: opening it takes them from the unchanged file, and the
+    // driven dimensions name theirs as before.
+    let mut rows = parameters.as_array().unwrap().clone();
+    let all = rows.len();
+    rows.retain(|p| p.get("linked").is_none());
+    assert_eq!(rows.len(), all - 2, "Tube_Outer and Rod: {parameters}");
+    stored["parameters"] = Value::Array(rows);
+    let mut links = 0;
+    for component in stored["components"].as_array_mut().unwrap() {
+        if let Some(Value::Object(record)) = component.pointer_mut("/link/references") {
+            links += usize::from(record.remove("parameters").is_some());
+        }
+    }
+    assert_eq!(links, 1, "the skeleton's link: {stored}");
+    std::fs::write(&part_file, stored.to_string()).unwrap();
+    let (before, messages) = open(&part_file);
+    assert!(messages.is_empty(), "{messages:?}");
+    assert_eq!(
+        names(&before, &sketches),
+        some(&["Tube_Outer", "Rod", &own, ""])
+    );
+    assert!(before.parameters().find("Tube_Outer").is_some());
 
     // Projection Link off: nothing; on again: the name again; Undo of the
     // off step too.

@@ -283,6 +283,10 @@ pub fn drawing_with_punches(
                 },
             ));
         }
+        // A curved fold's crease (mitcad#6787): its lines and arcs.
+        for piece in &bend.crease {
+            curves.push((layer.clone(), name.clone(), piece.clone()));
+        }
     }
     for (i, line) in facets.iter().enumerate() {
         curves.push((

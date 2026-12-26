@@ -384,7 +384,7 @@ impl<K: Kernel> Document<K> {
                 }
             };
             let (key, look) = match self
-                .body_appearance(body.uid)
+                .shown_appearance(body.uid)
                 .and_then(|id| self.appearance(id))
             {
                 Some(appearance) => (appearance.id.clone(), appearance.clone()),

@@ -20,11 +20,13 @@
 //                                  out) and each Markdown file; prints every
 //                                  text that breaks a rule as file:line and
 //                                  fails if any
-//   mitcad-check-ui-strings ... --spelling FILE.md...
+//   mitcad-check-ui-strings ... --spelling DIR|FILE.md...
 //                                  scans the prose of each Markdown file after
-//                                  --spelling for the British spellings only
+//                                  --spelling, and of each one under a DIR
+//                                  there, for the British spellings only
 //                                  (a developer document, app/COMMANDS.md with
-//                                  COMMANDS-2.md and COMMANDS-3.md, mitcad#1478:
+//                                  COMMANDS-2.md, COMMANDS-3.md and the folder
+//                                  app/command-notes, mitcad#1478, mitcad#6632:
 //                                  it names code, logs and keys
 //                                  the other rules would read as UI texts)
 //   mitcad-check-ui-strings --self-test
@@ -1093,7 +1095,8 @@ std::string readFile(const std::filesystem::path& path) {
   return text.str();
 }
 
-// `spelling`: the Markdown files scanned for the British spellings only.
+// `spelling`: the Markdown files, and the folders of them, scanned for the
+// British spellings only.
 std::vector<Violation> scan(const std::vector<std::string>& paths, const std::vector<std::string>& spelling) {
   namespace fs = std::filesystem;
   std::vector<Violation> out;
@@ -1137,11 +1140,23 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
   }
   for (const std::string& given : spelling) {
     const fs::path path = fs::path(given).lexically_normal();
-    if (!fs::is_regular_file(path)) {
-      throw std::runtime_error("not a file: " + given);
-    }
     const fs::path base = path.has_parent_path() ? path.parent_path() : fs::path();
-    scanMarkdownSpelling(path.lexically_relative(base).generic_string(), readFile(path), out);
+    std::vector<fs::path> files;
+    if (fs::is_directory(path)) {
+      for (const fs::directory_entry& entry : fs::recursive_directory_iterator(path)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".md") {
+          files.push_back(entry.path());
+        }
+      }
+      std::sort(files.begin(), files.end());
+    } else if (fs::is_regular_file(path)) {
+      files.push_back(path);
+    } else {
+      throw std::runtime_error("not a file or a folder: " + given);
+    }
+    for (const fs::path& file : files) {
+      scanMarkdownSpelling(file.lexically_relative(base).generic_string(), readFile(file), out);
+    }
   }
   return out;
 }
@@ -1152,6 +1167,29 @@ std::string joined(const std::vector<std::string>& rules) {
     text += (text.empty() ? "" : ", ") + rule;
   }
   return text;
+}
+
+// A folder of developer notes, as app/command-notes (mitcad#6632), planted in
+// the working folder and scanned as `--spelling DIR` is: every Markdown file
+// in it is read, no other file.
+void scanPlantedNotes(std::vector<Violation>& out) {
+  namespace fs = std::filesystem;
+  const fs::path root = fs::current_path() / "mitcad-check-ui-strings-self-test";
+  const fs::path notes = root / "command-notes";
+  fs::create_directories(notes);
+  const auto plant = [&notes](const char* name, const char* text) {
+    std::ofstream file(notes / name, std::ios::binary);
+    file << text;
+    if (!file.flush()) {
+      throw std::runtime_error(std::string("cannot write the planted note ") + name);
+    }
+  };
+  plant("first-panel.md", "# First panel\n\nIts `colour` is a key; the colour is not.\n");
+  plant("second-panel.md", "# Second panel\n\nIts color.\n\nThe centre of its Mitcad...\n");
+  plant("notes.txt", "The colour.\n");
+  const std::vector<Violation> found = scan({}, {notes.string()});
+  out.insert(out.end(), found.begin(), found.end());
+  fs::remove_all(root);
 }
 
 // Planted sources: what the scan must find, and what it must not.
@@ -1257,6 +1295,7 @@ int selfTest() {
       "Logs `Section caps: 3 colour(s) [a\n"                                   // 19: a span
       "#4b2d0b hatch], colours` (the caps).\n";                                // 20: no heading
   scanMarkdownSpelling("spelling.md", spelling, found);
+  scanPlantedNotes(found);
   const std::set<std::string> expected = {
       "planted.cpp:3 \"...\"",          "planted.cpp:5 Mitcad",
       "planted.cpp:8 \" > \"",          "planted.cpp:10 Parts List, colour",
@@ -1276,6 +1315,8 @@ int selfTest() {
       "spelling.md:3 grey",             "spelling.md:6 licence",
       "spelling.md:8 mitre",            "spelling.md:14 colour, centre",
       "spelling.md:15 centre",
+      "command-notes/first-panel.md:3 colour",
+      "command-notes/second-panel.md:5 centre",
   };
   std::set<std::string> got;
   for (const Violation& v : found) {
@@ -1302,7 +1343,12 @@ int selfTest() {
 
 int main(int argc, char** argv) {
   if (argc == 2 && std::string(argv[1]) == "--self-test") {
-    return selfTest();
+    try {
+      return selfTest();
+    } catch (const std::exception& error) {
+      std::cerr << "mitcad-check-ui-strings: " << error.what() << "\n";
+      return 2;
+    }
   }
   std::vector<std::string> paths;
   std::vector<std::string> spelling;
@@ -1316,7 +1362,7 @@ int main(int argc, char** argv) {
     }
   }
   if (paths.empty() && spelling.empty()) {
-    std::cerr << "usage: mitcad-check-ui-strings [DIR|FILE.md...] [--spelling FILE.md...] | --self-test\n";
+    std::cerr << "usage: mitcad-check-ui-strings [DIR|FILE.md...] [--spelling DIR|FILE.md...] | --self-test\n";
     return 2;
   }
   std::vector<Violation> found;

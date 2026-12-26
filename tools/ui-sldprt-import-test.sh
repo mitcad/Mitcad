@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/F3dImport.cpp app/files/FileDialogs.cpp app/files/FileFormats.cpp
 # check-all sources: app/files/MainWindowFiles.cpp app/files/MissingFilesDialog.cpp app/files/MainWindowMissingFiles.cpp
-# check-all sources: core/ffi/src/sldprt_import.rs core/ffi/src/iam_import.rs core/sldprt core/xt tools/cli
+# check-all sources: core/ffi-imports/src/sldprt_import.rs core/ffi-imports/src/iam_import.rs core/sldprt core/xt tools/cli
 # check-all sources: tools/ui-scripts/sldprt-open-locate.mitcad-ui tools/ui-scripts/sldprt-missing-files.mitcad-ui
 # check-all sources: tools/ui-scripts/sldprt-part-history.mitcad-ui
+# check-all sources: core/ffi-imports/src/guarded_import.rs core/ffi-kernel/src/guard_reading.rs
+# check-all sources: core/import-base/src/whole_import.rs core/import-base/src/file_search.rs
 # The .sldprt and .sldasm import through the real UI (mitcad#2929), on the
 # reader's test files (mitcad-cli import-sldprt --write-test: Block.SLDPRT,
 # Pin.sldprt, Imported.sldprt, Sub.SLDASM and Top.SLDASM, whose part
@@ -14,7 +16,8 @@
 # tools/ui-scripts/sldprt-*.mitcad-ui:
 #   1. --open of Top.SLDASM asks nothing: the four part files and the
 #      sub-assembly come in, Gone.sldprt as an empty component; Locate
-#      Missing File... of its Browser row fills it from Spare.sldprt;
+#      Missing File... of its Browser row is refused while the memory is
+#      low (mitcad#6464), then fills it from Spare.sldprt;
 #   2. File > Import of Top.SLDASM: the Missing Files dialog lists
 #      Gone.sldprt; Search Folder... of moved/ finds it by name; Import
 #      brings every part in;

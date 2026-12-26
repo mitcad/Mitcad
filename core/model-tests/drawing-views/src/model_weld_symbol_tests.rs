@@ -112,6 +112,42 @@ fn the_models_weld_gives_its_symbol_on_its_joint_edge() {
 }
 
 #[test]
+fn two_different_legs_and_a_single_bevel_are_written() {
+    // mitcad#6571: z1 = 6, z2 = 4; equal legs are written once.
+    for (leg2, label) in [
+        (4.0, "fillet z6×4 (arrow side)"),
+        (6.0, "fillet z6 (arrow side)"),
+    ] {
+        let mut doc = tee();
+        command(
+            &mut doc,
+            json!({"cmd": "edit_feature", "uid": "F3", "def": {"type": "weld", "kind": "fillet",
+                   "body": "F2.b0", "other": "F1.b0", "edges": ["E{F2:side0|F2:side1}"],
+                   "size": 6, "leg2": leg2, "penetration": 1}}),
+        );
+        propose(&mut doc);
+        let all = annotations(&doc);
+        assert_eq!(all[0]["label"], label, "{all:?}");
+    }
+    // A groove bevelled in one part only is a single bevel, in both a V.
+    for (bevel2, label) in [
+        (0, "bevel butt 5 (arrow side)"),
+        (15, "V butt 5 (arrow side)"),
+    ] {
+        let mut doc = tee();
+        command(
+            &mut doc,
+            json!({"cmd": "edit_feature", "uid": "F3", "def": {"type": "weld", "kind": "groove",
+                   "body": "F2.b0", "other": "F1.b0", "edges": ["E{F2:side0|F2:side1}"],
+                   "size": 5, "bevel1": "30 deg", "bevel2": format!("{bevel2} deg")}}),
+        );
+        propose(&mut doc);
+        let all = annotations(&doc);
+        assert_eq!(all[0]["label"], label, "{all:?}");
+    }
+}
+
+#[test]
 fn a_weld_no_longer_built_loses_its_symbol() {
     let mut doc = tee();
     propose(&mut doc);

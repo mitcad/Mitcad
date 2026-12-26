@@ -372,7 +372,7 @@ impl InnerSolver for CpuVoxelPcg {
             r,
             tolerance,
             max_iterations,
-            control,
+            control.cancel_flag(),
             |x, y| self.system.apply(x, y),
             |r, z| {
                 for ((z, r), inverse) in z.iter_mut().zip(r).zip(&self.inverse) {

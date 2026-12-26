@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: MIT
+# Shaft Groove (mitcad#6397; app/COMMANDS.md "Shaft Groove"), on
+# shaft-groove.json (a shaft 25 across and 60 long, F1, and one 23 across,
+# F2):
+#   1. The 25 mm shaft's side picked: DIN 471, By Diameter (25), the empty
+#      fields say the table's values; 30 mm from the end, OK cuts it.
+#   2. A keyway on the same shaft, on the piece picked (about 30 long on
+#      either side of the groove): By Diameter (8) and the longest key that
+#      fits, 28 long.
+#   3. The 23 mm shaft: the panel says why there is no ring, OK is off.
+#   4. The ring's groove edited from the timeline: it opens as it was.
+#   5. A hub's keyway that mates its shaft's in another component, linked
+#      where the hub is seen on the shaft, its second occurrence, edited with
+#      the root active: Mate With holds the shaft's keyway and the sizes
+#      hide; Offset 2, OK: the mate and both ends of its link stay.
+#   6. The same for a hub in its shaft's own component, not the root
+#      (mitcad#6403): the mate stays, and no link is written.
+# Run in the Floating and the Docked layout by
+# tools/ui-shaft-groove-test.sh (Linux),
+# tools/ui-windows-shaft-groove-test.ps1 (Windows) and
+# tools/ui-macos-shaft-groove-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. The shaft's side picked: its ring by its diameter.
+mark
+command solid.shaft_groove
+wait-log '^Command Shaft Groove started' 30
+wait-log '^Pick places:' 30
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:side0 at'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+expect-choice-text kind '^Retaining Ring$'
+expect-choice-text standard '^DIN 471$'
+expect-choice-text size '^By Diameter [(]25[)]$'
+expect-widget-property input_width placeholderText 'Auto (1.3 mm)'
+expect-widget-property input_diameter placeholderText 'Auto (23.9 mm)'
+expect-widget-property input_offset placeholderText 'Auto (1.7 mm)'
+mark
+type-in '^Panel Shaft Groove input offset at ' '30 mm'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+expect-widget-property commandOk enabled true
+mark
+button '^OK$'
+wait-log '^Added shaft groove \(DIN 471, size 25\)$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.kind' '^retaining_ring$'
+expect-never 'Failed features: [^n]'
+
+# 2. A keyway on the same shaft.
+mark
+command solid.shaft_groove
+wait-log '^Command Shaft Groove started' 30
+wait-log '^Pick places:' 30
+wait-idle
+mark
+qt-choice input_kind 'Keyway'
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:side0(?:#[0-9])? at'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+expect-choice-text standard '^DIN 6885-1$'
+expect-choice-text size '^By Diameter [(]8[)]$'
+expect-choice-text key_length '^Longest Key That Fits [(]28[)]$'
+mark
+button '^OK$'
+wait-log '^Added shaft groove \(DIN 6885-1, size 8\)$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F14"}' 'def.kind' '^keyway$'
+expect-never 'Failed features: [^n]'
+
+# 3. A diameter without a ring: said in words, nothing to add.
+mark
+command solid.shaft_groove
+wait-log '^Command Shaft Groove started' 30
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:side0 at'
+wait-log '^Preview Shaft Groove: failed: .*DIN 471 has no ring for a 23 mm shaft[.] The nearest sizes are 22 mm and 24 mm' 60
+wait-idle
+expect-choice-text size '^By Diameter$'
+expect-widget-property commandOk enabled false
+mark
+button '^Cancel$'
+wait-idle
+
+# 4. The ring's groove edited: as it was.
+mark
+context-menu-logged '^Timeline ShaftGroove5 at ' 'Edit Feature'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+expect-choice-text kind '^Retaining Ring$'
+expect-choice-text standard '^DIN 471$'
+expect-choice-text size '^By Diameter [(]25[)]$'
+expect-input-text offset '^30 mm$'
+expect-widget-property input_width placeholderText 'Auto (1.3 mm)'
+mark
+button '^OK$'
+wait-log '^Edited F13$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+
+# 5. The hub's keyway edited in another component than its shaft's.
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.offset' '^null$'
+mark
+context-menu-logged '^Timeline ShaftGroove2 at ' 'Edit Feature'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+expect-choice-text kind '^Keyway$'
+expect-widget-property select_mate text '1 selected'
+expect-widget-property input_standard visible false
+mark
+type-in '^Panel Shaft Groove input offset at ' '2 mm'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F7$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F7"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.offset' '^(?!null$)'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.mate' '^F4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.standard' '^null$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.mate_link.source' '^O1$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.mate_link.target' '^O3$'
+expect-never 'Failed features: [^n]'
+
+# 6. The hub's keyway edited in its shaft's own component.
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.offset' '^null$'
+mark
+context-menu-logged '^Timeline ShaftGroove4 at ' 'Edit Feature'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+expect-choice-text kind '^Keyway$'
+expect-widget-property select_mate text '1 selected'
+expect-widget-property input_standard visible false
+mark
+type-in '^Panel Shaft Groove input offset at ' '2 mm'
+wait-log '^Preview Shaft Groove: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F12$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F12"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.offset' '^(?!null$)'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.mate' '^F9$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.standard' '^null$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.mate_link' '^null$'
+expect-never 'Failed features: [^n]'

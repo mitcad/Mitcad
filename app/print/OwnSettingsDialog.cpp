@@ -16,11 +16,13 @@
 #include <QtLogging>
 
 #include "../browser/DocumentHost.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/IdleCall.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "NozzleAssignments.hpp"
 #include "PrintLibrary.hpp"
 #include "SettingsForm.hpp"
 
@@ -37,6 +39,10 @@ OwnSettingsDialog::OwnSettingsDialog(DocumentHost& host, QWidget* parent) : QDia
   setWindowIcon(themeIcon(QStringLiteral("print-3d")));
   resize(720, 560);
   auto* layout = new QVBoxLayout(this);
+  // A print plate's nozzles (mitcad#6676), over its process values.
+  m_nozzles = new NozzleAssignments;
+  m_nozzles->hide();
+  layout->addWidget(m_nozzles);
   m_form = new SettingsForm;
   layout->addWidget(m_form, 1);
   m_message = new QLabel;
@@ -48,11 +54,13 @@ OwnSettingsDialog::OwnSettingsDialog(DocumentHost& host, QWidget* parent) : QDia
   buttons->addStretch(1);
   m_close = new QPushButton(tr("Close"));
   buttons->addWidget(m_close);
+  layout->addStretch(0);
   layout->addLayout(buttons);
   // Enter in a field saves it: no button takes Enter.
   mac::auxiliaryButton(m_close);
   mac::styleDialog(this);
   connect(m_form, &SettingsForm::valueChanged, this, &OwnSettingsDialog::edit);
+  connect(m_nozzles, &NozzleAssignments::assigned, this, &OwnSettingsDialog::assignNozzles);
   connect(m_form, &SettingsForm::layoutChanged, this, &OwnSettingsDialog::scheduleLogPlaces);
   connect(m_close, &QPushButton::clicked, this, &QDialog::reject);
 }
@@ -62,6 +70,7 @@ OwnSettingsDialog::~OwnSettingsDialog() = default;
 void OwnSettingsDialog::setOwner(const QString& owner, const QString& name) {
   m_owner = owner;
   m_plate.clear();
+  m_build = false;
   m_name = name;
   setWindowTitle(tr("%1 · Own settings").arg(name));
   qDebug().noquote() << QStringLiteral("Own settings opened: %1").arg(windowTitle());
@@ -71,6 +80,7 @@ void OwnSettingsDialog::setOwner(const QString& owner, const QString& name) {
 void OwnSettingsDialog::setPlate(const QString& plate, const QString& name) {
   m_plate = plate;
   m_owner = plate;
+  m_build = plate.isEmpty();
   m_name = name;
   setWindowTitle(tr("%1 · Plate settings").arg(name));
   qDebug().noquote() << QStringLiteral("Own settings opened: %1").arg(windowTitle());
@@ -93,7 +103,84 @@ QJsonObject OwnSettingsDialog::query() const {
   return m_host.model().queryObject(request);
 }
 
+// The nozzle assignments of the plate, or of the one print of a design
+// without plates (mitcad#6676); hidden for any other owner, and for a printer
+// of one nozzle with none assigned.
+void OwnSettingsDialog::refreshNozzles() {
+  if (m_plate.isEmpty() && !m_build) {
+    m_nozzles->hide();
+    return;
+  }
+  QJsonObject answer;
+  try {
+    answer = m_host.model().queryObject(
+        {{QStringLiteral("query"), QStringLiteral("print_plates")}, {QStringLiteral("filaments"), true}});
+  } catch (const std::exception& e) {
+    m_nozzles->hide();
+    m_message->setText(mitcad::modelMessage(e.what()));
+    m_message->show();
+    return;
+  }
+  const QJsonArray plates = answer.value(QStringLiteral("plates")).toArray();
+  QJsonObject owner;
+  if (m_build) {
+    if (!plates.isEmpty()) {
+      reject(); // the design has plates now, each with its own nozzles
+      return;
+    }
+    owner = answer;
+  }
+  for (const QJsonValue& value : plates) {
+    if (text(value.toObject(), "id") == m_plate) {
+      owner = value.toObject();
+    }
+  }
+  // The one print's dialog stays open when its last assignment is taken
+  // away: its rows are all it has.
+  const bool offered = m_build || nozzlesOffered(answer, owner);
+  if (offered) {
+    m_nozzles->setFilaments(owner.value(QStringLiteral("filaments")).toArray(),
+                            answer.value(QStringLiteral("printer_nozzles")).toInt(1));
+  }
+  m_nozzles->setVisible(offered);
+}
+
+void OwnSettingsDialog::assignNozzles(const QJsonArray& nozzles) {
+  const QString plate = m_plate;
+  // The model command rebuilds the rows: not while a box handles its signal.
+  afterEventWhenIdle(m_host, this, [this, plate, nozzles] {
+    if (!m_host.canChangePrintSettings()) {
+      refreshNozzles();
+      m_message->setText(m_host.changeBlockedReason());
+      m_message->show();
+      return;
+    }
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_print_plate")},
+                        {QStringLiteral("nozzles"), nozzles}};
+    if (!plate.isEmpty()) {
+      command.insert(QStringLiteral("plate"), plate);
+    }
+    if (m_host.runModelCommand(command)) {
+      m_message->hide();
+      m_host.commandInputsChanged();
+      const QString words = nozzlesText(nozzles);
+      qDebug().noquote() << QStringLiteral("Plate nozzles %1 = %2")
+                                .arg(plate.isEmpty() ? QStringLiteral("build") : plate,
+                                     words.isEmpty() ? QStringLiteral("cleared") : words);
+    } else if (!m_host.lastCancelled()) {
+      qDebug().noquote() << QStringLiteral("Plate nozzles refused: %1").arg(m_host.lastError());
+      m_message->setText(mitcad::modelMessage(m_host.lastError()));
+      m_message->show();
+    }
+    refreshNozzles();
+  });
+}
+
 void OwnSettingsDialog::refresh() {
+  refreshNozzles();
+  // The one print of a design without plates has nozzles alone: its process
+  // values are the design's.
+  m_form->setVisible(!m_build);
   if (m_owner.isEmpty()) {
     return;
   }
@@ -183,6 +270,9 @@ void OwnSettingsDialog::scheduleLogPlaces() {
 }
 
 void OwnSettingsDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

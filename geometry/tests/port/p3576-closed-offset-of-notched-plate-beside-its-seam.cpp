@@ -13,8 +13,8 @@
 // top's outline is then two edges: a long one from the notch's far side round
 // the plate to the closing point, and one a hair's breadth long from there to
 // the notch. Offset by -0.24 with sharp joins (MitCad's closed Shell of 0.24
-// takes this offset out of the body), undrafted and with the side drafted 3
-// degrees either way.
+// takes this offset out of the body), undrafted and, at the nearer place,
+// with the side drafted 3 degrees either way.
 //
 // The top's offset (z = 0.76) cuts the side's offset in a closed section
 // from the side offset's seam point (y = -0.024). The notch walls' offset (a
@@ -176,34 +176,55 @@ double faces_apart(const TopoDS_Shape& a, const TopoDS_Shape& b) {
   return distance.IsDone() ? distance.Value() : -1.0;
 }
 
+// The volume of a boolean's result, the boolean checked: one that fails
+// gives no shape, whose volume of 0 would pass for no difference.
+double volume_checked(BRepAlgoAPI_BooleanOperation& op, TopoDS_Shape* result = nullptr) {
+  const bool done = op.IsDone() && !op.HasErrors();
+  CHECK(done);
+  if (done && result != nullptr) {
+    *result = op.Shape();
+  }
+  return done ? port::volume_of(op.Shape()) : 1e300;
+}
+
 // What of a and b inside the box 10 by 10 about (x, y), from z = -0.5 up 2,
-// lies in one and not the other: both at most 1e-6. With `by_volume`, only
-// the two volumes in the box, within 1e-6: at the notch, where the two share
-// faces cut at the side's seam, the boolean of a less b fails (it gave the
-// whole of each, 15.4 mm3, for volumes 4e-8 apart).
+// lies in one and not the other: both at most 1e-6, and the two volumes
+// within 1e-3 (a layer thinner than the faces' tolerances is no difference
+// to the cut). With `by_volume`, only the two volumes in the box, within
+// 1e-6: at the notch, where the two share faces cut at the side's seam, the
+// boolean of a less b fails (it gave the whole of each, 15.4 mm3, for
+// volumes 4e-8 apart).
 void check_same_near(const char* what, const TopoDS_Shape& a, const TopoDS_Shape& b, double x, double y,
                      bool by_volume = false) {
   const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(x - 5.0, y - 5.0, -0.5), 10.0, 10.0, 2.0).Shape();
-  const TopoDS_Shape pa  = BRepAlgoAPI_Common(a, box).Shape();
-  const TopoDS_Shape pb  = BRepAlgoAPI_Common(b, box).Shape();
-  const double       va  = port::volume_of(pa);
-  const double       vb  = port::volume_of(pb);
+  TopoDS_Shape       pa, pb;
+  BRepAlgoAPI_Common in_a(a, box), in_b(b, box);
+  const double       va = volume_checked(in_a, &pa);
+  const double       vb = volume_checked(in_b, &pb);
+  if (pa.IsNull() || pb.IsNull()) {
+    std::printf("%s: no common part with the box\n", what);
+    return;
+  }
   CHECK(va > 1.0);
   if (by_volume) {
     std::printf("%s: %.9f here, %.9f by hand\n", what, va, vb);
     CHECK(std::abs(va - vb) < 1e-6);
     return;
   }
-  const double ab = port::volume_of(BRepAlgoAPI_Cut(pa, pb).Shape());
-  const double ba = port::volume_of(BRepAlgoAPI_Cut(pb, pa).Shape());
+  BRepAlgoAPI_Cut a_less_b(pa, pb), b_less_a(pb, pa);
+  const double    ab = volume_checked(a_less_b);
+  const double    ba = volume_checked(b_less_a);
   std::printf("%s: %.9f here, %.9f by hand, differences %.3g and %.3g\n", what, va, vb, ab, ba);
+  CHECK(std::abs(va - vb) < 1e-3);
   CHECK(std::abs(ab) < 1e-6 && std::abs(ba) < 1e-6);
 }
 
 void test_closed_offset_with_the_notch_beside_the_seam() {
   const TopoDS_Shape plate = BRepPrimAPI_MakePrism(outline_face(), gp_Vec(0.0, 0.0, 1.0)).Shape();
   // The notch's axis at the two places, its near side 0.00001 and 0.0001
-  // from the closing point.
+  // from the closing point. The drafted side has the nearer one alone: what
+  // the drafts guard (its offset periodic, port patch 3459) failed at both
+  // places alike.
   const double places[][2] = {{499.97444745265375, 0.2386435107175422}, {499.97443718225014, 0.23873292279060757}};
   for (const double degrees : {0.0, 3.0, -3.0}) {
     const TopoDS_Shape plain = solid_of(drafted(plate, degrees));
@@ -211,6 +232,9 @@ void test_closed_offset_with_the_notch_beside_the_seam() {
     const TopoDS_Shape plain_cavity = plain.IsNull() ? TopoDS_Shape() : offset_inside(plain);
     CHECK(!plain_cavity.IsNull());
     for (const auto& place : places) {
+      if (degrees != 0.0 && &place != &places[0]) {
+        continue;
+      }
       std::printf("the notch at (%.8f, %.8f), the side drafted %g degrees\n", place[0], place[1], degrees);
       const TopoDS_Shape notch =
         BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(place[0], place[1], 0.5), gp::DZ()), 0.24, 0.5).Shape();

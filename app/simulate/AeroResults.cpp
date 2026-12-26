@@ -20,12 +20,12 @@ QString said(const ModelWords& words, const QString& text) { return words ? word
 QString shown(double value, int decimals) { return localNumber(value, decimals); }
 
 QString lengthText(double mm, const Units& units) {
-  return QStringLiteral("%1 %2").arg(shown(toShown(mm, units.length), units.imperial ? 3 : 1), units.length.name);
+  return withUnit(shown(toShown(mm, units.length), units.imperial ? 3 : 1), units.length.name);
 }
 
 QString forceText(double newtons, const Units& units) {
   const double value = toShown(newtons, units.force);
-  return QStringLiteral("%1 %2").arg(shown(value, std::abs(value) < 10.0 ? 2 : 1), units.force.name);
+  return withUnit(shown(value, std::abs(value) < 10.0 ? 2 : 1), units.force.name);
 }
 
 bool pointOf(const QJsonValue& value, FlowPoint3& point) {
@@ -60,14 +60,15 @@ QString aeroBalanceLine(const QJsonObject& results, const Units& units) {
   }
   const QString percent = shown(100.0 * std::abs(margin.toDouble()), 1);
   const QString way = lengthText(std::abs(ahead.toDouble()), units);
+  // The percent sign stays in the sentences: some languages write it first.
   return margin.toDouble() > 0.0
              ? QCoreApplication::translate("SimulationAero",
-                                           "Stable: the center of gravity is %1 in front of the neutral point, %2 % of "
-                                           "the mean chord.")
+                                           "Stable: the center of gravity is %1 in front of the neutral point, "
+                                           "%2\u00a0% of the mean chord.")
                    .arg(way, percent)
              : QCoreApplication::translate("SimulationAero",
-                                           "Not stable: the center of gravity is %1 behind the neutral point, %2 % of "
-                                           "the mean chord.")
+                                           "Not stable: the center of gravity is %1 behind the neutral point, "
+                                           "%2\u00a0% of the mean chord.")
                    .arg(way, percent);
 }
 
@@ -145,9 +146,9 @@ QStringList aeroFlightLines(const QJsonObject& forces, const Units& units) {
     if (size < 5e-4) {
       return QString();
     }
-    return QCoreApplication::translate("SimulationAero", "%1 %2 %3")
-        .arg(moment > 0.0 ? positive : negative, shown(toShown(1000.0 * size, units.moment), units.imperial ? 2 : 0),
-             units.moment.name);
+    return QCoreApplication::translate("SimulationAero", "%1 %2")
+        .arg(moment > 0.0 ? positive : negative,
+             withUnit(shown(toShown(1000.0 * size, units.moment), units.imperial ? 2 : 0), units.moment.name));
   };
   QStringList turns;
   for (const QString& text :
@@ -169,7 +170,7 @@ QStringList aeroFlightLines(const QJsonObject& forces, const Units& units) {
     lines << (left.toDouble() < 0.0
                   ? QCoreApplication::translate("SimulationAero", "A part of the aircraft is past its stall")
                   : QCoreApplication::translate("SimulationAero",
-                                                "The part nearest to its stall has %1 % of its lift left")
+                                                "The part nearest to its stall has %1\u00a0% of its lift left")
                         .arg(shown(100.0 * left.toDouble(), 0)));
   }
   return lines;
@@ -322,8 +323,8 @@ void showStallInPercent(ResultsMesh& mesh) {
 
 QString aeroFlightLegend(double speed, double angle, const Units& units) {
   const QuantityUnit unit = flowUnit(QStringLiteral("m/s"), units);
-  return QCoreApplication::translate("SimulationAero", "%1 %2, angle of attack %3°")
-      .arg(shown(toShown(speed, unit), 1), unit.name, shown(angle, 1));
+  return QCoreApplication::translate("SimulationAero", "%1, angle of attack %2°")
+      .arg(withUnit(shown(toShown(speed, unit), 1), unit.name), shown(angle, 1));
 }
 
 } // namespace mitcad::simulate

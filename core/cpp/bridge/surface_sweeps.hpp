@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_sweeps.rs. The curve type is the
+// C++ half of core/ffi-kernel/src/kernel/surface_sweeps.rs. The curve type is the
 // one the sweeps bridge generates.
 
 #include <cstddef>
@@ -22,6 +22,17 @@ std::shared_ptr<geometry::Shape> extrude_sheet(rust::Str feature, rust::Slice<co
                                                rust::Slice<const std::size_t> chains,
                                                rust::Slice<const double> shift,
                                                rust::Slice<const double> direction, double one, double two);
+// geometry::extrude_leaning_sheet (mitcad#6980): both sides' distances and
+// tapers, the vector left and right are seen against, and per chain whether
+// a positive taper leans to its left.
+std::shared_ptr<geometry::Shape> extrude_leaning_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
+                                                       rust::Slice<const std::size_t> chains,
+                                                       rust::Slice<const double> shift,
+                                                       rust::Slice<const double> direction,
+                                                       rust::Slice<const double> distances,
+                                                       rust::Slice<const double> tapers,
+                                                       rust::Slice<const double> view,
+                                                       rust::Slice<const bool> left);
 // geometry::revolve_sheet.
 std::shared_ptr<geometry::Shape> revolve_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
                                                rust::Slice<const std::size_t> chains,

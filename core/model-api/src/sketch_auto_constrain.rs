@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::sketch::report_json;
 use mitcad_model::Document;
-use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::sketch::Ref;
@@ -64,11 +63,7 @@ pub(super) fn auto_constrain<K: Kernel>(
         edit.change = mitcad_model::sketch::conflict::Change::AutoConstrain;
         edit.auto_constrain(&options)
     })?;
-    let def = match doc.feature(sketch).map(|f| &f.def) {
-        Some(FeatureDef::Sketch(def)) => Some(def),
-        _ => None,
-    };
-    let mut value = report_json(&report, def);
+    let mut value = report_json(&report, super::sketch_repair::sketch_of(doc, sketch));
     // The sketch as solved when the edit was stored: its degrees of freedom.
     let dof = report.status.dof;
     value["added"] = json!(made.added);

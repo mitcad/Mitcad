@@ -74,6 +74,15 @@ QString localNumber(double value, int decimals) {
   return locale.toString(rounded == 0.0 ? 0.0 : rounded, 'f', decimals);
 }
 
+QString withUnit(const QString& number, const QString& unit) {
+  if (unit.isEmpty()) {
+    return number;
+  }
+  return unit == QStringLiteral("°") ? number + unit : number + QChar(0x00A0) + unit;
+}
+
+QString keptTogether(QString size) { return size.replace(QLatin1Char(' '), QChar(0x00A0)); }
+
 void showInUnits(ResultsMesh& mesh, const Units& units) {
   const QuantityUnit* shown = nullptr;
   if (mesh.unit == QStringLiteral("mm")) {

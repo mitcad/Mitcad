@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/move_faces.rs. The motion is the
+// C++ half of core/ffi-kernel/src/kernel/move_faces.rs. The motion is the
 // transform bridge's Affine.
 
 #include <memory>

@@ -181,6 +181,8 @@ fn a_topology_result_is_kept_in_the_results_file() {
         structural: None,
         topology: Some(result.clone()),
         printed: None,
+        vibration: None,
+        impact: None,
     };
     assert_eq!(decode(&encode(&stored)).expect("reads"), stored);
     // A shape that could not be analysed keeps why.

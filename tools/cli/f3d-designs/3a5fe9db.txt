@@ -35,9 +35,8 @@
 # so (mitcad#4930): on the file's state #21's end faces are the file's, its
 # faces within 0.00004 mm of the file's at both ends (0.05 mm before). The
 # deviation below drops from 0.12 (the end's 0.105) with margin for the
-# rest. The face difference stays at 2 until a check shows the two corners
-# gone from the count (the check's note then asks to lower it).
-face difference: 2
+# rest. The two corners are gone from the count too in the reports of
+# 23.12.2026 of both check machines: the row allows no face difference.
 surface deviation: 0.02
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24
 volume tolerance: 1e-4

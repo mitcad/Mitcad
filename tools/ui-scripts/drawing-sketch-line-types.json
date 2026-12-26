@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sketch-line-types.mitcad-ui (mitcad#6816): a 40 x 30 x 5 plate, Drawing1 (D1, A3) with its top view at 2:1 (110 to 190 by 120 to 180 on the sheet) and the view's Sketch1: a rectangle from 110,200 to 190,240 on the sheet (its curves 0 to 3: bottom, right, top, left) and the plate's far edge projected (curve 4, at 180)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 150], "scale": "2:1"},
+  {"cmd": "add_drawing_sketch", "drawing": "D1", "view": 1},
+  {"cmd": "edit_drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1,
+   "edits": [{"op": "rectangle", "corners": [[110, 200], [190, 240]]},
+             {"op": "project", "at": [150, 180]}]}
+]

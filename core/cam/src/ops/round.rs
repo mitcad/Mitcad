@@ -408,6 +408,7 @@ impl Spiral {
         let stations = self.stations(probe.spacing, probe.tolerance);
         self.stretches(&stations, polygons)
             .iter()
+            .take_while(|_| !crate::stop::asked())
             .flat_map(|stretch| curve_runs(&self.profile(probe, stretch), probe.tolerance / 2.0))
             .collect()
     }
@@ -495,7 +496,7 @@ impl Radii {
 
 /// The toolpath of a round finishing.
 pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Toolpath, CamError> {
-    let cutter = SurfaceCutter::of_tool(tool)?;
+    let cutter = SurfaceCutter::of_tool(tool)?.under_shank_of(tool);
     op.cutting.validate().map_err(CamError::new)?;
     op.heights.validate(op.top)?;
     if !(op.bottom.is_finite() && op.bottom <= op.top) {
@@ -568,6 +569,7 @@ pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Tool
         RoundPattern::Spiral => {
             let spiral = Spiral::over(&polygons, center, op.direction, stepover)?;
             let mut runs = spiral.map_or_else(Vec::new, |s| s.runs(&probe, &polygons));
+            crate::stop::check()?;
             if op.outside_in {
                 runs.reverse();
                 for run in &mut runs {
@@ -587,6 +589,7 @@ pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Tool
             let sense = if climb == op.outside_in { 1.0 } else { -1.0 };
             let count = radii.count();
             for k in 0..count {
+                crate::stop::check()?;
                 let (sin, cos) = (sense * TAU * k as f64 / count as f64).sin_cos();
                 // Along the radius and across it.
                 let turned: Vec<Vec<[f64; 2]>> = polygons

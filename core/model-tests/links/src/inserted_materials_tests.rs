@@ -1574,3 +1574,39 @@ fn a_design_whose_parts_shared_a_strength_opens_as_it_was() {
     assert_eq!(steel_of(&opened, tee), steel("S355J2", THIN));
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// mitcad#6646: steels that agree in all but their S-N curve, one of them
+/// without a curve, are materials of their own, so that a fatigue study of
+/// each component takes its own curve.
+#[test]
+fn components_of_another_sn_curve_bring_a_material_of_their_own() {
+    let dir = mitcad_model::testing::unique_temp_dir("inserted-sn-curves");
+    std::fs::create_dir_all(&dir).unwrap();
+    let parts = [
+        ("smooth.mitcad", vec![[1e3, 420.0], [1e6, 235.0]]),
+        ("rough.mitcad", vec![[1e3, 420.0], [1e6, 190.0]]),
+        ("untested.mitcad", Vec::new()),
+    ];
+    for (file, curve) in &parts {
+        let mut doc = steel_part(THIN);
+        command(
+            &mut doc,
+            json!({"cmd": "edit_material", "id": "s355j2", "properties": {"sn_curve": curve}}),
+        );
+        doc.save_file(&dir.join(file), FileFormat::Auto).unwrap();
+    }
+    for (way, options) in ways(&dir) {
+        let mut doc = holder();
+        // Each is found again by a second insert.
+        for _ in 0..2 {
+            for ((file, curve), name) in parts.iter().zip(["S355J2", "S355J2 (2)", "S355J2 (3)"]) {
+                let (component, _) = doc.insert_component(file, &options).unwrap();
+                assert_eq!(steel_of(&doc, component), steel(name, THIN), "{way} {file}");
+                let (material, _) = doc.body_material(bodies(&doc, component)[0], None);
+                assert_eq!(&material.properties.sn_curve, curve, "{way} {file}");
+            }
+        }
+        assert_eq!(doc.custom_materials().len(), 3, "{way}");
+    }
+    mitcad_model::testing::remove_temp(&dir);
+}

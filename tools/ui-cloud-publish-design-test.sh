@@ -3,6 +3,7 @@
 # check-all sources: app/cloud app/projects/ProjectsPanel.cpp core/cloud core/ffi/src/cloud.rs tools/cli
 # check-all sources: app/files/StartAddCard.cpp app/files/StartPage.cpp app/MainWindowStart.cpp
 # check-all sources: app/files/PublicationFiles.cpp tools/ui-scripts/cloud-publish-design-check.py
+# check-all sources: app/files/StartProjectCard.cpp tools/ui-scripts/cloud-publish-library-part.json
 # check-all sources: tools/ui-scripts/cloud-publish-design.mitcad-ui tools/ui-scripts/panel-message-top.json
 # Publish Design to MitCad Cloud… (mitcad#2470, mitcad#2480, mitcad#2487)
 # against the stand-in for the service that mitcad-cli serves (cloud
@@ -59,9 +60,30 @@ for folder, dirs, files in os.walk(root):
 PY
 }
 
+# Bench's component Dowel pin as a copy from one of MitCad's own libraries
+# (mitcad#6936): neither the publish card nor the project card says anything
+# about its license.
+mark_library_part() {
+  python3 -I - "$1" << 'PY'
+import json, sys
+path = sys.argv[1]
+with open(path, encoding='utf-8') as file:
+    design = json.load(file)
+pins = [c for c in design['components'] if c.get('name') == 'Dowel pin']
+assert len(pins) == 1, 'the design has no Dowel pin'
+pins[0]['library'] = {
+    'library': 'precision-pins', 'url': 'https://cloud.example.invalid/libraries/precision-pins',
+    'rev': 'a' * 40, 'label': 'v1.0.0', 'component': 'dowel-pin', 'path': 'pins/dowel-pin.mitcad',
+    'license': 'LicenseRef-MitCad-Part-Library-1.0', 'designation': 'ISO 2338 M10x20'}
+with open(path, 'w', encoding='utf-8') as file:
+    json.dump(design, file, ensure_ascii=False, indent=1)
+PY
+}
+
 echo "--- The project Garden: two designs and a note"
 mkdir -p "$work/Garden/parts"
-"$CLI" run "$here/ui-scripts/panel-message-top.json" --save "$work/Garden/parts/Bench.mitcad" > "$work/setup.log" 2>&1 &&
+"$CLI" run "$here/ui-scripts/cloud-publish-library-part.json" --save "$work/Garden/parts/Bench.mitcad" > "$work/setup.log" 2>&1 &&
+  mark_library_part "$work/Garden/parts/Bench.mitcad" >> "$work/setup.log" 2>&1 &&
   "$CLI" run "$here/ui-scripts/panel-message-top.json" --save "$work/Garden/table.mitcad" >> "$work/setup.log" 2>&1 &&
   printf 'a note\n' > "$work/Garden/notes.txt" &&
   "$CLI" project create "$work/Garden" --author "Ada Tester <ada@example.invalid>" >> "$work/setup.log" 2>&1 || {

@@ -279,8 +279,20 @@ impl<K: Kernel> Document<K> {
                 }],
             });
         }
-        if group_identical {
-            rows = self.grouped_view_rows(view, rows);
+        // Components with Modeled Threads count with those without
+        // (mitcad#6716).
+        let same = if self
+            .assembly()
+            .components
+            .iter()
+            .any(|c| self.state().has_modeled_threads(c.uid))
+        {
+            self.counted_as(&self.parts_list())
+        } else {
+            BTreeMap::new()
+        };
+        if group_identical || !same.is_empty() {
+            rows = self.grouped_view_rows(view, rows, group_identical, &same);
         }
         let (mass, volume) = walk.mass(ComponentUid::ROOT, 0);
         BomViewList { rows, mass, volume }
@@ -290,8 +302,17 @@ impl<K: Kernel> Document<K> {
     /// an earlier one under the same parent (every row of the parts-only
     /// view is right below the design) of the same BOM Structure whose
     /// part matches it; the subtree below a row that joined another is
-    /// that one's, not listed again. The items are numbered again.
-    fn grouped_view_rows(&self, view: BomView, rows: Vec<BomViewRow>) -> Vec<BomViewRow> {
+    /// that one's, not listed again. The items are numbered again. Not
+    /// `identical`: only the components that count as another (`same`,
+    /// [`Document::counted_as`]) join it.
+    fn grouped_view_rows(
+        &self,
+        view: BomView,
+        rows: Vec<BomViewRow>,
+        identical: bool,
+        same: &BTreeMap<ComponentUid, ComponentUid>,
+    ) -> Vec<BomViewRow> {
+        let counted = |row: &BomViewRow| same.get(&row.component).copied().unwrap_or(row.component);
         let mut out: Vec<KeyedRow> = Vec::new();
         // The kept rows' indices in `out` by level: the open parents.
         let mut open: Vec<usize> = Vec::new();
@@ -314,16 +335,24 @@ impl<K: Kernel> Document<K> {
             } else {
                 None
             };
-            let signature = self.view_row_signature(view, &row);
+            let signature = if identical {
+                let mut measured = row.clone();
+                measured.component = counted(&row);
+                self.view_row_signature(view, &measured)
+            } else {
+                None
+            };
             // An assembly's row joins assemblies' only, a part's parts'.
-            let found = signature.as_ref().and_then(|(key, whole)| {
-                out.iter().position(|(other, other_key, other_parent)| {
-                    *other_parent == parent
-                        && other.structure == row.structure
-                        && other_key
-                            .as_ref()
-                            .is_some_and(|(k, w)| w == whole && k.matches(key))
-                })
+            let found = out.iter().position(|(other, other_key, other_parent)| {
+                let equal = || match (&signature, other_key) {
+                    (Some((key, whole)), Some((k, w))) => w == whole && k.matches(key),
+                    _ => false,
+                };
+                let one = row.body.is_none()
+                    && other.body.is_none()
+                    && other.component != row.component
+                    && counted(other) == counted(&row);
+                *other_parent == parent && other.structure == row.structure && (one || equal())
             });
             if let Some(at) = found {
                 let group = &mut out[at].0;

@@ -9,6 +9,9 @@
 #      the chosen background beside it. The sheet's paper in its color.
 #   3. Both back to their defaults (Follow the theme, White): the line in
 #      black again on the theme's background.
+#   4. The sheet shown, the Theme changed to Dark and back to Light: what the
+#      sheet lies on (5 mm above its paper) is dark, then light, and the
+#      paper white (mitcad#6869).
 # Windows' session 0 paints a widget only when it is grabbed: the drawing
 # area and the sheet are painted by a screenshot of them (screenshot-widget)
 # before their logs and pixels are read. Preferences is the Settings window
@@ -116,5 +119,39 @@ screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/background-theme-again.png
 wait-log '^Drafting background #[0-9a-f]{6} \(theme\), ink #000000$'
 wait-idle
 expect-drafting-ink '${MITCAD_TEST_WORK}/background-theme-again.png' 85 100 10,-50 90,-50
+
+# 4. The theme changed with the sheet shown.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drawing model space left for sheet 1$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/around-light.png'
+expect-sheet-color '${MITCAD_TEST_WORK}/around-light.png' '#d9dce0' 95 100 150,302 270,302
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesTheme 'Dark'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Theme: dark [(]preference'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/around-dark.png'
+expect-log '^Drawing sheet painted [(]theme[)]: '
+expect-sheet-color '${MITCAD_TEST_WORK}/around-dark.png' '#2c2f34' 95 100 150,302 270,302
+expect-sheet-color '${MITCAD_TEST_WORK}/around-dark.png' '#ffffff' 95 100 150,150 270,150
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesTheme 'Light'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Theme: light [(]preference'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/around-light-again.png'
+expect-log '^Drawing sheet painted [(]theme[)]: '
+expect-sheet-color '${MITCAD_TEST_WORK}/around-light-again.png' '#d9dce0' 95 100 150,302 270,302
+expect-sheet-color '${MITCAD_TEST_WORK}/around-light-again.png' '#ffffff' 95 100 150,150 270,150
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

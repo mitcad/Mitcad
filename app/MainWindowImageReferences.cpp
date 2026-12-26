@@ -37,6 +37,7 @@
 
 #include "commands/CommandSupport.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/IdleCall.hpp"
 #include "framework/Json.hpp"
@@ -45,6 +46,7 @@
 #include "view/ImageCalibration.hpp"
 #include "view/ImageFile.hpp"
 #include "view/ImageReferences.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -108,13 +110,13 @@ std::optional<HeifPng> heifInsert(const QString& path) {
   }
   if (kept.png->result == HeifDecoded::Result::Decoded) {
     qDebug().noquote() << QStringLiteral("Image Reference HEIF file %1 decoded: %2 x %3 pixels, %4 bytes as PNG")
-                              .arg(info.fileName())
+                              .arg(logname::file(info.fileName()))
                               .arg(kept.png->width)
                               .arg(kept.png->height)
                               .arg(kept.png->png.size());
   } else {
     qDebug().noquote() << QStringLiteral("Image Reference HEIF file %1 not decoded: %2")
-                              .arg(info.fileName(), kept.png->error);
+                              .arg(logname::file(info.fileName()), kept.png->error);
   }
   return kept.png;
 }
@@ -390,7 +392,8 @@ CommandDef MainWindow::imageReferenceCommand() {
                 dialogOpenFileName(this, tr("Insert Image Reference"), dialogFolder(DialogGroup::Import), filter);
             if (!path.isEmpty()) {
               rememberDialogFolder(DialogGroup::Import, path);
-              qDebug().noquote() << QStringLiteral("Image Reference file chosen: %1").arg(QFileInfo(path).fileName());
+              qDebug().noquote() << QStringLiteral("Image Reference file chosen: %1")
+                                        .arg(logname::file(QFileInfo(path).fileName()));
               // Into Image as if typed (mitcad#2474): the panel is evaluated
               // again at once, its message, preview and OK follow the file.
               if (!chooseInCommand(kInsertId, QStringLiteral("file"), QDir::toNativeSeparators(path))) {
@@ -881,6 +884,9 @@ void MainWindow::calibrateImageReference(const QString& name) {
 }
 
 void MainWindow::logImageCalibrationPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_imageCalibration == nullptr) {
     return;
   }
@@ -994,7 +1000,8 @@ void MainWindow::addChatPictureAsImageReference(const QByteArray& bytes, const Q
       return;
     }
     qDebug().noquote()
-        << QStringLiteral("Image Reference file from the chat: %1").arg(QFileInfo(file.fileName()).fileName());
+        << QStringLiteral("Image Reference file from the chat: %1")
+               .arg(logname::file(QFileInfo(file.fileName()).fileName()));
   });
 }
 

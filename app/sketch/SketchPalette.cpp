@@ -144,6 +144,83 @@ private:
   int m_width = 0; // as laid out last
 };
 
+// The 3D Sketch box's row (mitcad#6971): the box at the left, Flip Sketch
+// and Look At at the right. Where the three do not fit side by side (a
+// longer translation, larger text in a narrow palette) Flip Sketch has a
+// line of its own under Look At, so that no text is cut. The row asks for
+// the width of the box and Look At alone: Flip Sketch never makes the
+// palette wider. `lineChanged` is called when it changes its line.
+class FlipRow : public QWidget {
+public:
+  FlipRow(QWidget* box, QWidget* flip, QWidget* lookAt, int spacing)
+      : m_box(box), m_flip(flip), m_lookAt(lookAt), m_spacing(spacing < 0 ? 6 : spacing) {
+    auto* lines = new QVBoxLayout(this);
+    lines->setContentsMargins(0, 0, 0, 0);
+    lines->setSpacing(m_spacing);
+    m_first = new QHBoxLayout;
+    m_first->setSpacing(m_spacing);
+    m_first->addWidget(box);
+    m_first->addStretch(1);
+    m_first->addWidget(flip, 0, Qt::AlignVCenter);
+    m_first->addWidget(lookAt, 0, Qt::AlignVCenter);
+    lines->addLayout(m_first);
+    m_second = new QHBoxLayout;
+    m_second->setSpacing(m_spacing);
+    lines->addLayout(m_second);
+  }
+  std::function<void()> lineChanged;
+
+  QSize sizeHint() const override { return {leastWidth(), QWidget::sizeHint().height()}; }
+  QSize minimumSizeHint() const override { return {leastWidth(), QWidget::minimumSizeHint().height()}; }
+
+protected:
+  void resizeEvent(QResizeEvent* event) override {
+    QWidget::resizeEvent(event);
+    fit();
+  }
+  bool event(QEvent* event) override {
+    const bool handled = QWidget::event(event);
+    // Another text size or language: other widths.
+    if (event->type() == QEvent::LayoutRequest) {
+      fit();
+    }
+    return handled;
+  }
+
+private:
+  int leastWidth() const {
+    return std::max(m_box->sizeHint().width() + m_spacing + m_lookAt->sizeHint().width(), m_flip->sizeHint().width());
+  }
+  void fit() {
+    const int joined = m_box->sizeHint().width() + m_flip->sizeHint().width() + m_lookAt->sizeHint().width() +
+                       2 * m_spacing;
+    const bool fits = width() >= joined;
+    if (fits == m_joined) {
+      return;
+    }
+    m_joined = fits;
+    if (fits) {
+      m_second->removeWidget(m_flip);
+      m_first->insertWidget(m_first->indexOf(m_lookAt), m_flip, 0, Qt::AlignVCenter);
+    } else {
+      m_first->removeWidget(m_flip);
+      m_second->addWidget(m_flip, 0, Qt::AlignRight);
+    }
+    updateGeometry();
+    if (lineChanged) {
+      lineChanged();
+    }
+  }
+
+  QWidget* m_box;
+  QWidget* m_flip;
+  QWidget* m_lookAt;
+  QHBoxLayout* m_first = nullptr;
+  QHBoxLayout* m_second = nullptr;
+  int m_spacing;
+  bool m_joined = true;
+};
+
 // A titled section of the palette: a group box; in a floating card a flat
 // folding heading (mitcad#5526, PaletteSections) over the widgets, without
 // a frame: folded, the section's rows hide and the card gets shorter.
@@ -619,17 +696,34 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
       emit convertTo3dRequested();
     }
   });
-  QAbstractButton* lookAt = nullptr;
-  if (chromeStyle() == ChromeStyle::Floating) {
-    lookAt = new CapsuleButton(tr("Look At"));
-  } else {
-    lookAt = new QPushButton(tr("Look At"));
-    lookAt->setFocusPolicy(Qt::NoFocus);
-  }
+  const auto rowButton = [](const QString& text) -> QAbstractButton* {
+    if (chromeStyle() == ChromeStyle::Floating) {
+      return new CapsuleButton(text);
+    }
+    auto* button = new QPushButton(text);
+    button->setFocusPolicy(Qt::NoFocus);
+    return button;
+  };
+  QAbstractButton* lookAt = rowButton(tr("Look At"));
   lookAt->setToolTip(tr("Look straight at the sketch plane"));
-  // Look At on the 3D Sketch box's row, at its right (mitcad#1705).
-  oneRow(optionLayout, {m_spatial}, lookAt);
   m_lookAt = lookAt;
+  // Flip Sketch (mitcad#6971, GitHub mitcad/Mitcad#1980): Redefine Sketch
+  // Plane's Flip for the open sketch in one click, then Look At from its
+  // new side; its tooltip is that Flip's (refreshFlip).
+  m_flip = rowButton(tr("Flip Sketch"));
+  m_flip->setObjectName(QStringLiteral("paletteFlipSketch"));
+  // Both on the 3D Sketch box's row, Look At at its right end (mitcad#1705).
+  {
+    optionLayout->removeWidget(m_spatial);
+    auto* row = new FlipRow(m_spatial, m_flip, lookAt, optionLayout->spacing());
+    // The palette gets higher or lower: the Command card follows it, and
+    // the places are logged again for UI tests.
+    row->lineChanged = [this] {
+      TestSync::singleShot(0, this, [this] { emit sectionFolded(); });
+      TestSync::singleShot(100, this, [this] { logLayout(); });
+    };
+    optionLayout->addWidget(row);
+  }
   layout->addWidget(options.box);
 
   // Show (mitcad#5804): what the view draws while the sketch is edited.
@@ -802,6 +896,7 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     }
   });
   connect(lookAt, &QAbstractButton::clicked, &m_c, &SketchController::lookAt);
+  connect(m_flip, &QAbstractButton::clicked, &m_c, &SketchController::flipSketch);
 
   // The sketch tools as the Sketch toolbar groups them (mitcad#1027,
   // mitcad#3202): Create, then Modify, above the constraints, each in rows
@@ -1457,14 +1552,17 @@ void SketchPalette::makeMoreButton(const QString& title, const QString& group, Q
   }
   // The user's layout's toolbar group, its submenus' commands in one flat
   // list, as its menu shows them (a command that is not there for this run
-  // left out).
+  // left out, and one the menu has only while something lasts, a drawing
+  // sketch's Line Type, mitcad#6869).
   QList<PaletteMoreEntry> entries;
-  if (const LayoutGroup* toolbarGroup = CommandLayoutStore::instance().layout().group(QStringLiteral("SKETCH"), group)) {
+  const CommandLayout& toolbar = CommandLayoutStore::instance().layout();
+  if (const LayoutGroup* toolbarGroup = toolbar.group(QStringLiteral("SKETCH"), group)) {
+    const QString place = QStringLiteral("SKETCH/") + group;
     QStringList placed;
     appendCommands(toolbarGroup->entries, &placed);
     for (const QString& id : std::as_const(placed)) {
       const QAction* action = m_registry.action(id);
-      if (action != nullptr && !commandUnavailable(action)) {
+      if (action != nullptr && !commandUnavailable(action) && toolbar.duringAt(place, id).isEmpty()) {
         entries.append(PaletteMoreEntry{id, action->text()});
       }
     }
@@ -1589,6 +1687,9 @@ void SketchPalette::fillMoreMenu(const QString& title, QMenu* menu) {
 }
 
 void SketchPalette::logButtons() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // The widget the palette is shown in (a scroll area's viewport): a button
   // beyond its width is clipped.
   const QWidget* view = parentWidget();
@@ -1698,6 +1799,9 @@ void SketchPalette::logButtons() const {
 }
 
 void SketchPalette::logFamilyCorner(const QToolButton* button) const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const auto* family = static_cast<const PaletteFamilyButton*>(button);
   QString line;
   if (family->visibleRegion().isEmpty()) {
@@ -1724,6 +1828,9 @@ QString SketchPalette::buttonPlaceLine(const QToolButton* button) const {
 }
 
 void SketchPalette::logButtonPlace(const QToolButton* button) const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QString line = buttonPlaceLine(button);
   if (m_loggedPlaces.value(button) != line) {
     m_loggedPlaces.insert(button, line);
@@ -1732,6 +1839,9 @@ void SketchPalette::logButtonPlace(const QToolButton* button) const {
 }
 
 void SketchPalette::logCreatePlaces() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Every button, not only the one that moved: a place is the middle of the
   // part in sight, and a row that moves off another (the palette's first
   // layout overlapped its rows) changes the other's without moving it.
@@ -1961,10 +2071,10 @@ void SketchPalette::refresh() {
     const bool counted = m_c.isActive() && m_c.showOpenEnds();
     m_openEndsCount->setVisible(counted);
     // "Sketch Palette open ends: Open ends: 6" (or "hidden"), for UI tests.
-    const QString shown = counted ? count : QStringLiteral("hidden");
-    if (shown != m_loggedOpenEnds) {
-      m_loggedOpenEnds = shown;
-      qDebug().noquote() << QStringLiteral("Sketch Palette open ends: %1").arg(shown);
+    const QString openEndsText = counted ? count : QStringLiteral("hidden");
+    if (openEndsText != m_loggedOpenEnds) {
+      m_loggedOpenEnds = openEndsText;
+      qDebug().noquote() << QStringLiteral("Sketch Palette open ends: %1").arg(openEndsText);
     }
   }
   set(m_unconstrained, m_c.showUnconstrained());
@@ -1982,6 +2092,7 @@ void SketchPalette::refresh() {
                               .arg(bodiesShown != 0 ? QStringLiteral("shown") : QStringLiteral("hidden"));
   }
   refreshSpatial();
+  refreshFlip();
   // Undo may have taken the tool's entities back.
   refreshAuto();
 }
@@ -2041,6 +2152,16 @@ void SketchPalette::refreshSpatial() {
   }
 }
 
+void SketchPalette::refreshFlip() {
+  m_flip->setVisible(!m_c.isDrawingSketch());
+  // The face gives such a sketch its side: Redefine Sketch Plane has no
+  // Flip there either (mitcad#1768).
+  const bool curved = m_c.model().surface.has_value();
+  m_flip->setEnabled(!curved);
+  m_flip->setToolTip(curved ? tr("A sketch on a curved face cannot be turned over: the face gives its side")
+                            : QObject::tr("Turns the sketch over: its normal reversed"));
+}
+
 void SketchPalette::refreshAuto() {
   const AutoConstraintSession& session = m_c.autoConstraints();
   const bool shown = m_c.autoConstraintsShown();
@@ -2091,6 +2212,9 @@ void SketchPalette::logPlaces() {
 }
 
 void SketchPalette::logAutoLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!m_autoSection->isVisible()) {
     return;
   }
@@ -2186,6 +2310,9 @@ bool SketchPalette::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void SketchPalette::logLayout() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   for (const QCheckBox* box :
        {m_construction, m_keepSelection, m_bodyConstruction, m_spatial, m_dimensions, m_axes, m_constraints, m_points,
         m_profiles, m_openEnds, m_unconstrained, m_showBodies, m_showAbove, m_grid, m_extensions, m_alignment}) {
@@ -2233,15 +2360,21 @@ void SketchPalette::logLayout() const {
   // Look At, for UI tests that click it (mitcad#1060): where it shows, or
   // out of sight while the palette has scrolled it away (a Command card
   // below a nested orientation cube, mitcad#2872, is too short for it).
-  if (m_lookAt != nullptr && m_lookAt->isVisible()) {
-    const QRect shown = m_lookAt->visibleRegion().boundingRect();
-    if (shown.isEmpty()) {
-      qDebug().noquote() << QStringLiteral("Palette Look At out of sight");
-    } else {
-      const QPoint center = GlassCard::mapToHost(m_lookAt, shown.center());
-      qDebug().noquote() << QStringLiteral("Palette Look At at %1,%2").arg(center.x()).arg(center.y());
+  // Flip Sketch beside it the same way (mitcad#6971).
+  const auto logButton = [](const QAbstractButton* button, const QString& name) {
+    if (button == nullptr || !button->isVisible()) {
+      return;
     }
-  }
+    const QRect shown = button->visibleRegion().boundingRect();
+    if (shown.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Palette %1 out of sight").arg(name);
+    } else {
+      const QPoint center = GlassCard::mapToHost(button, shown.center());
+      qDebug().noquote() << QStringLiteral("Palette %1 at %2,%3").arg(name).arg(center.x()).arg(center.y());
+    }
+  };
+  logButton(m_lookAt, QStringLiteral("Look At"));
+  logButton(m_flip, QStringLiteral("Flip Sketch"));
   // Each option row's place and size against its size hint, and the
   // palette's against its own: a row laid out below its hint overlaps the
   // next one (mitcad#470). A row shared by two boxes is logged once, by
@@ -2301,8 +2434,8 @@ void SketchPalette::logLayout() const {
           name = widget->objectName();
         } else if (const QLayout* inner = item->layout(); inner != nullptr) {
           for (int j = 0; j < inner->count(); ++j) {
-            if (const QWidget* widget = inner->itemAt(j)->widget(); widget != nullptr) {
-              name = QStringLiteral("row of %1").arg(widget->objectName());
+            if (const QWidget* rowWidget = inner->itemAt(j)->widget(); rowWidget != nullptr) {
+              name = QStringLiteral("row of %1").arg(rowWidget->objectName());
               break;
             }
           }
@@ -2321,6 +2454,9 @@ void SketchPalette::logLayout() const {
 }
 
 void SketchPalette::logHeadings() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // The Floating layout's folding headings (mitcad#5526), for UI tests that
   // click them: "Palette heading Settings at x,y (shown)", or "(folded)";
   // out of sight when the palette has scrolled one away. A section not
@@ -2344,6 +2480,9 @@ void SketchPalette::logHeadings() const {
 }
 
 void SketchPalette::logView() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // The view the rows show in (the scroll area's viewport): Finish Sketch,
   // taken out of the palette below it, is checked against the view rather
   // than against rows scrolled out of sight under it (mitcad#3022).
@@ -2358,6 +2497,9 @@ void SketchPalette::logView() const {
 }
 
 void SketchPalette::logRows() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // The widget the palette is shown in (a scroll area's viewport).
   const QWidget* view = parentWidget();
   if (view == nullptr) {
@@ -2400,8 +2542,8 @@ void SketchPalette::logRows() const {
   for (const QWidget* row : std::initializer_list<const QWidget*>{
            m_construction, m_keepSelection, m_bodyConstruction, m_bodyConstructionText, m_spatial, m_dimensions, m_axes,
            m_constraints, m_points, m_profiles, m_openEnds, m_openEndsCount, m_unconstrained, m_showBodies, m_showAbove,
-           m_grid, m_extensions, m_alignment, m_lookAt, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status,
-           m_symbolFilter, m_symbolFilterClear, m_title, m_plane, m_settingsButton}) {
+           m_grid, m_extensions, m_alignment, m_lookAt, m_flip, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast,
+           m_status, m_symbolFilter, m_symbolFilterClear, m_title, m_plane, m_settingsButton}) {
     check(row, view);
   }
   for (const QCheckBox* box : std::as_const(m_autoChecks)) {
@@ -2448,7 +2590,7 @@ void SketchPalette::selectConflicts() {
 
 void SketchPalette::logConflictLink() {
   m_conflictLinkShown = !m_c.model().conflicts.empty() && m_status->isVisible();
-  if (!m_conflictLinkShown) {
+  if (!m_conflictLinkShown || !uiPlacesLogged()) {
     return;
   }
   // "Palette conflict link at x,y", for UI tests.
@@ -2473,6 +2615,9 @@ void SketchPalette::repairFit(const QString& command) {
 }
 
 void SketchPalette::logCleanUp() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // "Palette paletteEditConvertToCurve at x,y" and its neighbour while a
   // linked Convert to Curve is out of date (mitcad#4153), for UI tests.
   for (QAbstractButton* button : {m_editFit, m_unlinkFit}) {

@@ -1,0 +1,56 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Rest Machining's Bigger Tool pasted into another design (mitcad#6637), tools/ui-cam-paste-bigger-tool-test.sh: the design copied from. A 60 x 40 block 12 high (F1.b0); the machine router with a 20 mm end mill as tool 1 and a 6 mm one as tool 2, and the machine mini with a 12 mm one as tool 1 and a 3 mm one as tool 2. Setup One on router: Rest A after tool 1, Loose A after tool 7, which router has not got. Setup Two on router: Rough B by tool 1, Rest B after tool 1, Loose B after tool 7. Setup Three on mini: Rest C after tool 1."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40, "height": 12, "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "20 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 20,
+       "flute_length": 30, "length": 50, "cutting": {"spindle_rpm": 12000, "feed": 1500, "plunge_feed": 300}},
+      {"number": 2, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}}
+    ]}
+  }},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "mini",
+    "machine": {
+      "name": "Mini router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -80], "max": [300, 200, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 3000,
+      "rapid_feed": 4000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "12 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 12,
+       "flute_length": 26, "length": 40, "cutting": {"spindle_rpm": 14000, "feed": 1400, "plunge_feed": 300}},
+      {"number": 2, "name": "3 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 3,
+       "flute_length": 9, "length": 20, "cutting": {"spindle_rpm": 20000, "feed": 800, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"name": "One", "machine": "router", "stock": {"kind": "around_bodies", "top": 1}}},
+  {"cmd": "cam_operation_add", "setup": "One", "operation": {"name": "Rest A", "tool": 2,
+    "kind": {"type": "rest", "from_tool": 1}, "inputs": [{"kind": "stock"}]}},
+  {"cmd": "cam_operation_add", "setup": "One", "operation": {"name": "Loose A", "tool": 2,
+    "kind": {"type": "rest", "from_tool": 7}, "inputs": [{"kind": "stock"}]}},
+  {"cmd": "cam_setup_add", "setup": {"name": "Two", "machine": "router", "stock": {"kind": "around_bodies", "top": 1}}},
+  {"cmd": "cam_operation_add", "setup": "Two", "operation": {"name": "Rough B", "tool": 1,
+    "kind": {"type": "pocket"}, "inputs": [{"kind": "stock"}]}},
+  {"cmd": "cam_operation_add", "setup": "Two", "operation": {"name": "Rest B", "tool": 2,
+    "kind": {"type": "rest", "from_tool": 1}, "inputs": [{"kind": "stock"}]}},
+  {"cmd": "cam_operation_add", "setup": "Two", "operation": {"name": "Loose B", "tool": 2,
+    "kind": {"type": "rest", "from_tool": 7}, "inputs": [{"kind": "stock"}]}},
+  {"cmd": "cam_setup_add", "setup": {"name": "Three", "machine": "mini", "stock": {"kind": "around_bodies", "top": 1}}},
+  {"cmd": "cam_operation_add", "setup": "Three", "operation": {"name": "Rest C", "tool": 2,
+    "kind": {"type": "rest", "from_tool": 1}, "inputs": [{"kind": "stock"}]}}
+]

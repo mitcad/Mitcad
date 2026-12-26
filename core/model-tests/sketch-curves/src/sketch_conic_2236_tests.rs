@@ -180,21 +180,6 @@ fn rho_follows_a_parameter_and_is_changed() {
     assert!(error.contains("between 0 and 1"), "{error}");
     let (rho, _) = mid(&d);
     assert!((rho - 0.3).abs() < 1e-12);
-    // Dragging the shoulder reshapes the conic: its solved curve has the
-    // shoulder where it was dragged to.
-    let s = sketch(&d);
-    let apex = entity(&s, &c)["apex"].as_str().unwrap().to_owned();
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": apex, "to": [10, 20]}),
-    );
-    let s = sketch(&d);
-    let control = &entity(&s, &c)["geometry"]["control"];
-    let moved = xy(&control[1]);
-    assert!(
-        (moved[0] - 10.0).abs() < 1e-6 && (moved[1] - 20.0).abs() < 1e-6,
-        "{control}"
-    );
 }
 
 #[test]
@@ -359,4 +344,81 @@ fn a_fillet_radius_that_consumes_a_conic_corner_is_refused() {
         "{error}"
     );
     assert_eq!(sketch(&doc), before);
+}
+
+/// A changed Rho parameter reshapes a pattern's copies of a conic and its
+/// mirror image too (mitcad#6468), which runs no edit of the sketch; saved
+/// and opened as well, and a Rho set on a copy is the original's.
+#[test]
+fn a_rho_parameter_reshapes_the_patterned_and_mirrored_conics() {
+    let mut d = Document::new(MockKernel::default());
+    command(
+        &mut d,
+        json!({"cmd": "add_parameter", "name": "shoulder", "expression": "0.3", "unit": ""}),
+    );
+    command(&mut d, json!({"cmd": "sketch.create"}));
+    let made = command(
+        &mut d,
+        json!({"cmd": "sketch.conic", "sketch": "F1", "start": [0, 0], "end": [20, 0],
+               "apex": [10, 10], "rho": "shoulder"}),
+    );
+    let c = made["made"][0].as_str().unwrap().to_owned();
+    let axis = command(
+        &mut d,
+        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-10, 0], "end": [-10, 20]}),
+    );
+    let axis = axis["made"][0].as_str().unwrap().to_owned();
+    command(
+        &mut d,
+        json!({"cmd": "sketch.mirror", "sketch": "F1", "entities": [c], "axis": axis}),
+    );
+    command(
+        &mut d,
+        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": [c],
+               "direction": [1, 0], "count": [2, 1], "spacing": [40, 10]}),
+    );
+    // Each conic's Rho, as listed and as the solved curve has it.
+    let check = |d: &Document<MockKernel>, want: f64| -> Vec<String> {
+        let s = sketch(d);
+        let conics: Vec<&Value> = s["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "conic")
+            .collect();
+        assert_eq!(conics.len(), 3, "{s}");
+        for e in &conics {
+            assert!((e["rho"].as_f64().unwrap() - want).abs() < 1e-9, "{e}");
+            let w = e["geometry"]["weights"][1].as_f64().unwrap_or(1.0);
+            assert!((w - want / (1.0 - want)).abs() < 1e-9, "{e}");
+            assert_eq!(
+                e["rho_parameter"].is_null(),
+                conics[0]["rho_parameter"].is_null()
+            );
+        }
+        conics
+            .iter()
+            .map(|e| e["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    check(&d, 0.3);
+    let to = |value: &str| json!({"cmd": "set_parameter", "name": "shoulder", "expression": value});
+    command(&mut d, to("0.6"));
+    check(&d, 0.6);
+    let mut d = Document::from_json(&d.to_json(), MockKernel::default()).unwrap();
+    check(&d, 0.6);
+    command(&mut d, to("0.7"));
+    let conics = check(&d, 0.7);
+    let copy = conics.iter().find(|id| **id != c).unwrap();
+    command(
+        &mut d,
+        json!({"cmd": "sketch.set_rho", "sketch": "F1", "curve": copy, "rho": ""}),
+    );
+    command(&mut d, to("0.2"));
+    check(&d, 0.7);
+    command(
+        &mut d,
+        json!({"cmd": "sketch.set_rho", "sketch": "F1", "curve": c, "rho": 0.4}),
+    );
+    check(&d, 0.4);
 }

@@ -12,17 +12,16 @@
 //!
 //! **Which features change a body.** Before the recompute goes through the
 //! timeline, every feature before the marker that is not suppressed is
-//! classified by its definition alone ([`writes`]): it changes no body
+//! classified by its definition alone ([`writes`]), as its type answers
+//! (`FeatureInfo::changed_bodies`, mitcad#6462): it changes no body
 //! (sketches, construction geometry, joints and the other features that
-//! only place occurrences or write parameters, placeholders), the bodies it
-//! names (participants of an extrusion or a revolution that joins, cuts or
-//! intersects, the body of a fillet, chamfer, Offset Face or thread, the
-//! target and tools of a combine, the bodies of a move, a body transfer or
-//! Component from Bodies, the bodies of a pattern or mirror, or of the
+//! only place occurrences or write parameters, new bodies), the bodies it
+//! names (participants of an operation that joins, cuts or intersects, the
+//! body of a fillet, shell or thread, the target and tools of a combine,
+//! the bodies of a move, the bodies of a pattern or mirror, or of the
 //! features a pattern repeats), any body of its component (an operation
-//! on all bodies, and every other kind of feature), or any body at all (a
-//! cut across components, a pattern of occurrences, a feature that made a
-//! component). The bodies a feature makes are new and change nothing
+//! on all bodies), or any body at all (a cut across components, a pattern
+//! of occurrences). The bodies a feature makes are new and change nothing
 //! before them. A body is final after the feature at position `p` when
 //! `p` is at or after the last feature that may change any body, the last
 //! that may change any body of the body's component, and the last that
@@ -53,7 +52,8 @@ use std::time::Duration;
 
 use super::{BodyState, ChangeHead, Output, Version};
 use crate::document::DocState;
-use crate::features::{FeatureDef, FeatureEntry, Operation, PatternObjects};
+use crate::features::effects::Repeats;
+use crate::features::{FeatureEntry, PatternObjects, Reach};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::transform::Transform;
 
@@ -183,7 +183,8 @@ impl<S> FinalBodies<S> {
 /// What a feature may change of the bodies, by its definition (the module
 /// comment). The bodies it makes itself are new and not counted.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Writes {
+#[doc(hidden)]
+pub enum Writes {
     Nothing,
     Bodies(BTreeSet<BodyUid>),
     Component,
@@ -208,24 +209,15 @@ impl Writes {
     }
 }
 
-/// An operation of an extrusion, revolution, primitive or base feature:
-/// new bodies change nothing, the others change their participants, or
-/// every body of the component without any.
-fn by_operation(operation: Operation, participants: &[BodyUid]) -> Writes {
-    match operation {
-        Operation::NewBody | Operation::NewComponent => Writes::Nothing,
-        _ if participants.is_empty() => Writes::Component,
-        _ => Writes::bodies(participants.iter().copied()),
-    }
-}
-
 /// What a pattern or a mirror repeats changes: the bodies (their copies
 /// are new, a combine joins them to the bodies), the face's body, or what
-/// the repeated features change.
-fn pattern(objects: &PatternObjects, earlier: &HashMap<FeatureUid, Writes>) -> Writes {
-    match objects {
+/// the repeated features change; with a combine their copies also join the
+/// bodies they made.
+fn repeated(repeats: &Repeats, earlier: &HashMap<FeatureUid, Writes>) -> Writes {
+    match &repeats.objects {
         PatternObjects::Bodies { bodies } => Writes::bodies(bodies.iter().copied()),
         PatternObjects::Faces { body, .. } => Writes::bodies([*body]),
+        PatternObjects::Features { .. } if repeats.combine => Writes::Component,
         PatternObjects::Features { features } => {
             features.iter().fold(Writes::Nothing, |all, feature| {
                 all.union(earlier.get(feature).cloned().unwrap_or(Writes::Component))
@@ -235,74 +227,31 @@ fn pattern(objects: &PatternObjects, earlier: &HashMap<FeatureUid, Writes>) -> W
     }
 }
 
-/// What the feature may change of the bodies (the module comment);
-/// `earlier` holds the features before it.
-pub(crate) fn writes(
-    entry: &FeatureEntry,
-    state: &DocState,
-    earlier: &HashMap<FeatureUid, Writes>,
-) -> Writes {
-    use FeatureDef as D;
-    match &entry.def {
-        D::Sketch(_)
-        | D::ConstructionPlane(_)
-        | D::ConstructionAxis(_)
-        | D::ConstructionPoint(_)
-        | D::Joint(_)
-        | D::AsBuiltJoint(_)
-        | D::JointOrigin(_)
-        | D::RigidGroup(_)
-        | D::ConstraintSet(_)
-        | D::MotionLink(_)
-        | D::CapturePosition(_)
-        | D::MoveOccurrence(_)
-        | D::BoundLength(_)
-        | D::EdgeFrame(_)
-        | D::Placeholder(_)
-        | D::IntersectionCurve(_)
-        | D::HelixCurve(_)
-        | D::IsoparametricCurve(_)
-        | D::SpatialSketch(_)
-        | D::CoordinateSystem(_)
-        | D::BlendCurve(_)
-        | D::ReferenceEdges(_)
-        | D::EquationCurve(_)
-        | D::CurveOnFace(_)
-        | D::OffsetCurve(_)
-        | D::CompositeCurve(_)
-        | D::CurveThroughPoints(_)
-        | D::MeasuredParameter(_) => Writes::Nothing,
-        _ if entry.def.active_cut_scope().is_some() => Writes::All,
-        D::Extrude(e) => by_operation(e.operation, &e.participants),
-        D::Revolve(r) => by_operation(r.operation, &r.participants),
-        D::Box(p) => by_operation(p.operation, &p.participants),
-        D::Cylinder(p) => by_operation(p.operation, &p.participants),
-        D::Sphere(p) => by_operation(p.operation, &p.participants),
-        D::Torus(p) => by_operation(p.operation, &p.participants),
-        D::Tube(p) => by_operation(p.operation, &p.participants),
-        D::Form(f) => by_operation(f.operation, &f.participants),
-        D::Base(b) => by_operation(b.operation, &b.participants)
-            .union(Writes::bodies(b.replaces.iter().copied())),
-        D::Fillet(f) => Writes::bodies([f.body]),
-        D::Chamfer(c) => Writes::bodies([c.body]),
-        D::OffsetFace(o) => Writes::bodies([o.body]),
-        D::PressPull(p) => Writes::bodies([p.body]),
-        D::Thread(t) => Writes::bodies(t.faces.iter().map(|face| face.body)),
-        D::Combine(c) => Writes::bodies(
-            c.target
+/// What the feature may change of the bodies (the module comment), as its
+/// type answers ([`FeatureInfo::changed_bodies`](crate::features::FeatureInfo::changed_bodies));
+/// the bodies it names without changing them count, so that a body's own
+/// timeline lists it. `earlier` holds the features before it.
+#[doc(hidden)]
+pub fn writes(entry: &FeatureEntry, earlier: &HashMap<FeatureUid, Writes>) -> Writes {
+    let changed = entry.def.info().changed_bodies();
+    let own = match changed.reach {
+        Reach::Scope | Reach::Design => Writes::All,
+        Reach::Component => Writes::Component,
+        Reach::Named => {
+            let named: BTreeSet<BodyUid> = [changed.bodies, changed.copied, changed.used]
                 .into_iter()
-                .chain(c.tools.iter().map(|tool| tool.body)),
-        ),
-        // A shared picked occurrence can get machined bodies of its own.
-        D::PocketInsert(_) => Writes::All,
-        D::Move(m) => Writes::bodies(m.bodies.iter().copied()),
-        D::ComponentFromBodies(c) => Writes::bodies(c.bodies.iter().copied()),
-        D::BodyTransfer(t) => Writes::bodies(t.bodies.iter().copied()),
-        D::RectangularPattern(p) => pattern(&p.objects, earlier),
-        D::CircularPattern(p) => pattern(&p.objects, earlier),
-        D::Mirror(m) => pattern(&m.objects, earlier),
-        _ if state.assembly.created_by(entry.uid).is_some() => Writes::All,
-        _ => Writes::Component,
+                .flatten()
+                .collect();
+            if named.is_empty() {
+                Writes::Nothing
+            } else {
+                Writes::Bodies(named)
+            }
+        }
+    };
+    match &changed.repeats {
+        Some(repeats) => own.union(repeated(repeats, earlier)),
+        None => own,
     }
 }
 
@@ -342,7 +291,7 @@ impl<S: Clone> Planner<S> {
             if entry.suppressed {
                 continue;
             }
-            let writes = writes(entry, state, &earlier);
+            let writes = writes(entry, &earlier);
             match &writes {
                 Writes::Nothing => {}
                 Writes::Bodies(bodies) => {
@@ -530,6 +479,26 @@ mod tests {
         b.doc.set_suppressed(cut, true).unwrap();
         let (_, given) = fed(&mut b);
         assert_eq!(given, vec![(b.body, 2), (cylinder, 6)]);
+    }
+
+    /// A shell changes the body it names and a new cone none (mitcad#6462:
+    /// a type nobody had listed held back every body of its component).
+    #[test]
+    fn a_feature_holds_back_only_the_bodies_it_changes() {
+        let mut b = block();
+        b.fillet(&[&corner(b.extrude, 1, 0)], 2.0);
+        let cone = crate::test_support::def(serde_json::json!({
+            "type": "cone", "plane": {"type": "origin", "plane": "xy"},
+            "radius": 10, "top_radius": 4, "height": 20, "operation": "new_body"}));
+        let cone = BodyUid::new(b.doc.add_feature(&cone, None).unwrap().uid, 0);
+        let top = crate::topo::FaceName::end(b.extrude, b.region.clone());
+        let shell = crate::test_support::def(serde_json::json!({
+            "type": "shell", "body": b.body, "faces": [top], "inside": 2.0}));
+        b.doc.add_feature(&shell, None).unwrap();
+        let (feed, given) = fed(&mut b);
+        // The block at its shell, the cone at once.
+        assert_eq!(given, vec![(b.body, 4), (cone, 3)]);
+        assert_eq!(feed.changed_later(), 0);
     }
 
     #[test]

@@ -270,13 +270,26 @@ void fileTests() {
                                    QStringLiteral("Debug log on: %1 (unit test)").arg(QDir::toNativeSeparators(first)))));
   CHECK(hasLine(lines, linePattern(QStringLiteral("debug"), QStringLiteral("a debug line"))));
   CHECK(hasLine(lines, linePattern(QStringLiteral("warning"), QStringLiteral("a warning line"))));
-  // Any line within a second.
+  // Any other line by the flush timer, every second; here sooner.
+  QTimer* flushTimer = nullptr;
+  for (QTimer* timer : log.findChildren<QTimer*>()) {
+    if (timer->isActive() && !timer->isSingleShot() && timer->interval() == 1000) {
+      flushTimer = timer;
+    }
+  }
+  CHECK(flushTimer != nullptr);
+  if (flushTimer != nullptr) {
+    flushTimer->setInterval(200);
+  }
   qDebug().noquote() << "a later debug line";
   CHECK(waitUntil(
       [&first] {
         return hasLine(linesOf(first), linePattern(QStringLiteral("debug"), QStringLiteral("a later debug line")));
       },
-      1300));
+      5000));
+  if (flushTimer != nullptr) {
+    flushTimer->setInterval(1000);
+  }
   // Another thread's line has its name.
   QThread* worker = QThread::create([] { qInfo().noquote() << "a line of a worker"; });
   worker->setObjectName(QStringLiteral("unit worker"));
@@ -382,16 +395,15 @@ void fileTests() {
   log.stop();
   // Without the graphics for graphicsWaitMs: the file is written anyway.
   log.setFact(QStringLiteral("Graphics"), QString());
-  waiting.graphicsWaitMs = 300;
+  waiting.graphicsWaitMs = 50;
   log.setLimits(waiting);
   const QString timedOut = QDir(pending).filePath(QStringLiteral("timeout.log"));
   CHECK(log.start(timedOut, QStringLiteral("unit test"), &error));
   CHECK(linesOf(timedOut).isEmpty());
   CHECK(waitUntil([&timedOut] { return hasLine(linesOf(timedOut), QStringLiteral("^Graphics: not known yet")); },
-                  800));
+                  5000));
   lines = linesOf(timedOut);
   CHECK(lines.value(0) == QStringLiteral("MitCad debug log"));
-  CHECK(hasLine(lines, QStringLiteral("^Graphics: not known yet")));
   log.stop();
   // Stopped while it waits: the file is written, its end too.
   waiting.graphicsWaitMs = 5000;

@@ -2,6 +2,7 @@
 //! Commands, queries and previews of motion studies and contact sets
 //! (mitcad#454, see `reference/assemblies.md`, "Motion studies and contact sets").
 
+use mitcad_model_commands::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;

@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include <Bnd_Box.hxx>
+#include <TopoDS_Face.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
@@ -46,9 +48,40 @@ namespace mitcad::geometry::detail {
 // unless each region added or removed lies wholly outside or wholly inside
 // the body (measured to a relative 1e-9 of its volume), none reaches past
 // the body's other faces and none is divided by faces behind it.
+// With `along_curves` (mitcad#6385) a neighbour on a surface of linear
+// extrusion whose curve ends (a pad's or a pocket's side on a piece of a
+// sketch spline) is continued along its curve too, past the curve's ends
+// with matching tangents; without it such a neighbour ends where its curve
+// does. With `cells_together` (mitcad#6822; not with `trim_behind`) the same
+// region is found and joined with less work, for a target whose faces
+// divide it into several cells (the drafted surfaces of a pocket's walls,
+// crossing at its corners): a cell none of the body's faces beyond the
+// division reaches is placed by one point instead of by a boolean operation
+// with the whole body, one no piece of the faces can take is not placed at
+// all, and the cells go into the join and the cut as one argument, those
+// face to face as one solid. The division, the join and the cut run in
+// parallel. Where no region lies between the faces and the target it throws
+// NoRegion.
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
                          const std::string& name, bool name_walls = true, bool trim_behind = false,
-                         bool whole_cells = false);
+                         bool whole_cells = false, bool along_curves = false, bool cells_together = false);
+
+// replace_by_slab's error where no region lies between the faces and the
+// target ("the target does not meet the body where the faces are"), for a
+// caller that tries again another way (mitcad#6385).
+struct NoRegion : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+// The face's surface continued past its edges until it crosses `around`, as
+// replace_by_slab continues a target of one face and the neighbours (a
+// B-spline that runs straight one way only half the way to where its
+// straight lines come together, mitcad#5871); the face itself where the
+// surface cannot be continued. For a target of several faces, which
+// replace_by_slab takes as they are (mitcad#6032: the drafted surfaces of
+// a parting line's chains that meet at corners, each continued past its
+// chain's ends to cross its neighbours').
+TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around);
 
 // Planar faces moved along their normal across the body's other faces
 // (mitcad#2548): a raised block's end moved flush with the side of the

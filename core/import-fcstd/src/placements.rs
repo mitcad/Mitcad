@@ -134,11 +134,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         let depth = self.doc.undo_depth();
         if let Err(why) = self.add_placement_moves(o, &axes, &stored, &by_parent, &before) {
-            while self.doc.undo_depth() > depth {
-                if self.doc.undo().is_none() {
-                    break;
-                }
-            }
+            self.doc.take_back_to(depth);
             return Err(why);
         }
         for u in occurrences {

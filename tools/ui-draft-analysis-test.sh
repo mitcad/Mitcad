@@ -3,7 +3,8 @@
 # check-all sources: app/commands/DraftAnalysis.cpp app/commands/DraftAnalysis.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/commands/PrintAnalysis.cpp app/commands/PrintAnalysis.hpp app/MainWindowPrintAnalysis.cpp
 # check-all sources: app/view/PrintOverlay.cpp app/view/PrintOverlay.hpp app/browser app/framework/Theme.cpp
-# check-all sources: core/model/src/document/analyses.rs core/model/src/print_analysis.rs core/model-api/src/print.rs
+# check-all sources: app/view/DepthWrite.cpp app/view/DepthWrite.hpp
+# check-all sources: core/model/src/document/analyses.rs core/model-leaves/src/print_analysis.rs core/model-api/src/print.rs
 # check-all sources: tools/ui-scripts/draft-analysis.mitcad-ui tools/ui-scripts/draft-analysis.json tools/cli
 # Draft Analysis (mitcad#2166, GitHub mitcad/Mitcad#535) through the real UI,
 # the shared input script tools/ui-scripts/draft-analysis.mitcad-ui (also run

@@ -166,11 +166,20 @@ void test_curve_projected_where_the_surfaces_agree() {
 
 // The boundary: the surfaces part within the edge's own range (the ramp up
 // to u = 5, z = (5 - u) / 4): the curve is not on the 3D curve there, so it
-// is not kept, and the edge is not left exact.
+// is not kept, and the edge is not left exact: it has both its curves and
+// says that they part (not same-parameter).
 void test_curve_not_kept_where_the_surfaces_part_within_the_edge() {
   const Extended e = extended(ramp(5.0, 2.25));
   CHECK(e.done);
   CHECK(!exact(e));
+  if (!e.done || e.edge.IsNull()) {
+    CHECK(!e.edge.IsNull());
+    return;
+  }
+  double first = 0.0, last = 0.0;
+  CHECK(!BRep_Tool::Curve(e.edge, first, last).IsNull());
+  CHECK(!BRep_Tool::CurveOnSurface(e.edge, e.surface, TopLoc_Location(), first, last).IsNull());
+  CHECK(!BRep_Tool::SameParameter(e.edge));
 }
 
 } // namespace

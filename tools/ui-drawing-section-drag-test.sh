@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs
-# check-all sources: core/model/src/drawing core/model-drawing/src geometry/src/drawing_section_path.cpp
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src geometry/src/drawing_section_path.cpp
 # check-all sources: tools/ui-scripts/drawing-section-drag.mitcad-ui
 # check-all sources: tools/ui-scripts/drawing-section-drag.json
 # A placed section's line dragged with no tool active (mitcad#4103: the

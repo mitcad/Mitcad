@@ -27,7 +27,7 @@ const SETUP: &str = "100|AcDbPlotSettings|1|Check plot|2|PDF writer|4|A3|\
 
 /// The drawing: two lines, with the objects under their dictionaries (the
 /// draw order's under the model space's block record).
-fn drawing() -> Vec<Pair> {
+pub(super) fn drawing() -> Vec<Pair> {
     let tables = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1015|9|$INSUNITS|70|4|0|ENDSEC|\
 0|SECTION|2|TABLES|\
 0|TABLE|2|LAYER|5|2|330|0|100|AcDbSymbolTable|70|1|\
@@ -70,7 +70,7 @@ fn drawing() -> Vec<Pair> {
     mitcad_dxf::tokenize(text.as_bytes()).unwrap()
 }
 
-fn options(v: Version, kept: Version) -> Options {
+pub(super) fn options(v: Version, kept: Version) -> Options {
     Options {
         version: v,
         kept_version: Some(kept),

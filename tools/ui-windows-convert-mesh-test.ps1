@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ConvertMeshCommands.cpp app/commands/ModifyCommands.cpp
-# check-all sources: core/model/src/features/mesh_convert.rs core/model/src/features/mesh_convert
-# check-all sources: core/model/src/document/mesh_convert.rs core/ffi/src/kernel/boundary.rs tools/cli
+# check-all sources: core/model/src/features/mesh_convert.rs core/model/src/features/mesh_convert core/model-leaves/src/features/mesh_convert
+# check-all sources: core/model/src/document/mesh_convert.rs core/ffi-kernel/src/kernel/boundary.rs tools/cli
 # Input-driven Windows UI test of Convert Mesh's panel (mitcad#1082) in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted), on a
 # design mitcad-cli makes: a closed cube of 20 mm from an STL file of 12

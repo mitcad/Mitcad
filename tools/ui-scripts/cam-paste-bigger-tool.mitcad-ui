@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# A Rest Machining's Bigger Tool pasted into another design (mitcad#6637,
+# docs/cam.md "Paste into another open design"), the input script of
+# tools/ui-cam-paste-bigger-tool-test.sh. The app opens job.mitcad
+# (cam-paste-bigger-tool-job.json: tool 1 is a 20 mm end mill); the script
+# opens frame.mitcad (cam-paste-bigger-tool-frame.json: tool 1 is a 10 mm
+# one) in a window of its own. The runner sets MITCAD_TEST_WORK to their
+# folder.
+#
+#   1. Rest A pasted into Frame: the 20 mm end mill is added there as tool
+#      3, and the copy's Bigger Tool is it, in the model and in its panel;
+#   2. Loose A, whose Bigger Tool its own machine has not got: the copy
+#      names none, and the message names the operation;
+#   3. Setup Two pasted: its Bigger Tool is tool 3, found there, as Rough
+#      B's own tool is; no tool is added; Loose B is named;
+#   4. Setup Three pasted, whose machine the other design has not got: the
+#      machine comes along, and the Bigger Tool keeps its number on it.
+expect-ever 'View area'
+wait-idle
+capture-document-window job
+open-file '${MITCAD_TEST_WORK}/frame.mitcad'
+wait-idle
+capture-document-window frame
+expect-document-windows 2
+capture-undo-depth frameStart
+
+# 1. Rest A: the bigger tool is added, its number taken by another cutter.
+focus-document-window job
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/One/Rest A at ' 'Copy'
+wait-log '^CAM operations copied: 1$'
+focus-document-window frame
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Frame at ' 'Paste Operations'
+wait-log '^CAM operations pasted from another design: 1 into setup 1; T1 is taken in this design: 20 mm flat end mill is T3 here[.]'
+wait-idle
+expect-undo-depth ${frameStart} 1
+expect-model-text '{"query":"cam_machines"}' 'machines.id=router.tools.tools.0.name' '^10 mm flat end mill$'
+expect-model-text '{"query":"cam_machines"}' 'machines.id=router.tools.tools.2.name' '^20 mm flat end mill$'
+expect-model-text '{"query":"cam_machines"}' 'machines.id=router.tools.tools.2.number' '^3$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.0.name' '^Rest A$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.0.tool' '^2$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.0.kind.from_tool' '^3$'
+mark
+dblclick-logged '^Browser Root/CAM/Frame/Rest A at '
+wait-log '^Editing CAM operation Rest A with Rest Machining$'
+expect-choice-text from_tool '^3: 20 mm flat end mill$'
+key Escape
+wait-idle
+
+# 2. Loose A: no bigger tool came along, so none is named.
+focus-document-window job
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/One/Loose A at ' 'Copy'
+wait-log '^CAM operations copied: 1$'
+focus-document-window frame
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Frame at ' 'Paste Operations'
+wait-log '^CAM operations pasted from another design: 1 into setup 1; Choose the Bigger Tool in: Loose A[.]'
+wait-log '^Status warning: Pasted 1 operation.* from another design[.] Choose the Bigger Tool in: Loose A[.]'
+wait-idle
+expect-undo-depth ${frameStart} 2
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.1.name' '^Loose A$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.1.kind.type' '^rest$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.1.kind.from_tool' '^null$'
+
+# 3. Setup Two: the bigger tool is found on the machine there.
+focus-document-window job
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Two at ' 'Copy'
+wait-log '^CAM setup copied: '
+focus-document-window frame
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Frame at ' 'Paste Setup'
+wait-log '^CAM setup pasted: Two with 3 operation[(]s[)] from another design; Choose the Bigger Tool in: Loose B[.]'
+wait-log '^Editing CAM setup '
+wait-idle
+key Escape
+wait-idle
+expect-undo-depth ${frameStart} 3
+expect-model-text '{"query":"cam_operations","setup":"Two"}' 'operations.0.tool' '^3$'
+expect-model-text '{"query":"cam_operations","setup":"Two"}' 'operations.1.name' '^Rest B$'
+expect-model-text '{"query":"cam_operations","setup":"Two"}' 'operations.1.kind.from_tool' '^3$'
+expect-model-text '{"query":"cam_operations","setup":"Two"}' 'operations.2.name' '^Loose B$'
+expect-model-text '{"query":"cam_operations","setup":"Two"}' 'operations.2.kind.from_tool' '^null$'
+expect-model-text '{"query":"cam_machines"}' 'machines.id=router.tools.tools.3.name' '^null$'
+
+# 4. Setup Three: its machine comes along with the bigger tool.
+focus-document-window job
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Three at ' 'Copy'
+wait-log '^CAM setup copied: '
+focus-document-window frame
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Frame at ' 'Paste Setup'
+wait-log '^CAM setup pasted: Three with 1 operation[(]s[)] from another design; Machine mini added with its tools[.]'
+wait-log '^Editing CAM setup '
+wait-idle
+key Escape
+wait-idle
+expect-model-text '{"query":"cam_machines"}' 'machines.id=mini.tools.tools.0.name' '^12 mm flat end mill$'
+expect-model-text '{"query":"cam_operations","setup":"Three"}' 'operations.0.kind.from_tool' '^1$'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused'
+quit

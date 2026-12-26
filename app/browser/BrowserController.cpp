@@ -41,6 +41,7 @@
 #include <QPair>
 #include <QPointer>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSet>
 #include <QToolButton>
 #include <QUuid>
@@ -60,6 +61,8 @@
 #include "RecognizeThreads.hpp"
 #include "JointEyes.hpp"
 #include "IsolationTargets.hpp"
+#include "../framework/DesignWindows.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FormulaEditor.hpp"
 #include "../framework/ParameterField.hpp"
@@ -71,6 +74,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "../build/PurchasedItemDialog.hpp"
+#include "../commands/BoardSwitchCommands.hpp"
 #include "../commands/BuildMountCommand.hpp"
 #include "../commands/SurfaceAnalysis.hpp"
 #include "../files/FileDialogs.hpp"
@@ -102,6 +106,7 @@
 #include "ReplaceComponentDialog.hpp"
 #include "SelectionSets.hpp"
 #include "TimelineWidget.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -144,13 +149,15 @@ public:
   }
 
   // The keys of the entry added last, shown beside it (C2: Ctrl+C, Ctrl+V);
-  // the Browser takes the keys themselves.
+  // the Browser takes the keys themselves. Logged as "Context menu keys:
+  // Copy Ctrl+C | Paste Ctrl+V" as the menu opens (mitcad#6585).
   void keysOfLast(const QKeySequence& keys) {
     if (!m_menu.actions().isEmpty()) {
       QAction* action = m_menu.actions().last();
       action->setShortcut(keys);
       action->setShortcutContext(Qt::WidgetShortcut);
       action->setShortcutVisibleInContextMenu(true);
+      m_keys << QStringLiteral("%1 %2").arg(action->text(), keys.toString(QKeySequence::PortableText));
     }
   }
 
@@ -311,6 +318,9 @@ public:
     if (!m_disabled.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Context menu disabled: %1").arg(m_disabled.join(QStringLiteral(" | ")));
     }
+    if (!m_keys.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Context menu keys: %1").arg(m_keys.join(QStringLiteral(" | ")));
+    }
     // addGroup's submenus, before the menu's own line, which the tests wait for.
     for (const QString& group : std::as_const(m_groups)) {
       qDebug().noquote() << group;
@@ -346,6 +356,7 @@ private:
   QStringList m_checked;
   QStringList m_disabled;
   QStringList m_groups; // addGroup's log lines
+  QStringList m_keys;   // keysOfLast's entries with their keys
 };
 
 // Show Warning History at the end of a Browser or Timeline context menu
@@ -599,6 +610,7 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   followInOrder(m_browser, &BrowserPanel::eyeSwipePassed, &BrowserController::eyeSwipePassed);
   followInOrder(m_browser, &BrowserPanel::eyeSwipeEnded, &BrowserController::eyeSwipeEnded);
   follow(m_browser, &BrowserPanel::assemblyPoseClicked, &BrowserController::toggleAssemblyPose); // mitcad#3494
+  follow(m_browser, &BrowserPanel::boardShapeClicked, &BrowserController::switchBoardShape);
   follow(m_browser, &BrowserPanel::activateClicked, &BrowserController::activate);
   // The Root row's preset icon (mitcad#3547): Design Policy for the root.
   // Queued as follow()'s, and dropped while the model is busy.
@@ -651,12 +663,12 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   follow(m_timeline, &TimelineWidget::renamed, &BrowserController::renameFeature);
   follow(m_timeline, &TimelineWidget::renameClicked, &BrowserController::timelineRenameClicked, true);
   follow(m_timeline, &TimelineWidget::reorderRequested, &BrowserController::reorder);
-  follow(m_timeline, &TimelineWidget::markerRequested, &BrowserController::setMarker);
+  follow(m_timeline, &TimelineWidget::markerRequested, &BrowserController::playMarker);
   // A press: never while a job computes the model, whose caller waits with
   // input queued or blocked.
   connect(m_timeline, &TimelineWidget::markerDragStarted, this, [this] {
     m_markerDepth = canChange() ? undoDepth() : -1;
-    m_markerStart = m_snapshot.marker;
+    m_markerStart = m_snapshot.markerPlace();
   });
   follow(m_timeline, &TimelineWidget::markerDragged, &BrowserController::markerDragged);
   follow(m_timeline, &TimelineWidget::markerDragFinished, &BrowserController::markerDragFinished);
@@ -808,19 +820,36 @@ void BrowserController::refresh(const DocumentSnapshot& snapshot) {
       }
     }
   }
-  if (m_parameters && m_parameters->isVisible()) {
-    m_parameters->refresh();
-  }
   // Configurations (mitcad#807): the bar always, the window while shown.
   m_configurationBar->refresh();
   // The Favorite Parameters card (mitcad#2203): read while it is shown.
   m_favoriteParameters->refresh();
-  if (m_configurations && m_configurations->isVisible()) {
-    m_configurations->refresh();
-  }
   // A bindings card shown reads its item again (mitcad#862).
   if (m_bindingsCard && m_bindingsCard->isVisible()) {
     m_bindingsCard->refresh();
+  }
+  refreshOpenWindows();
+  if (m_find) {
+    m_find->setSnapshot(m_snapshot);
+  }
+  // Dependencies… open over the design (mitcad#5799): an Undo, a recompute
+  // or an agent's command changed it. Last, once the Timeline is rebuilt,
+  // so that the chosen row's highlight is shown on the cells there are
+  // now. Not after the window closed (its Edit runs while it still exists).
+  if (m_dependencies && m_dependencies->isVisible()) {
+    m_dependencies->designChanged();
+  }
+}
+
+void BrowserController::refreshOpenWindows() {
+  // Those hidden with the design's tab read it when they are back
+  // (mitcad#6691).
+  m_refreshMissed = m_windowsHidden;
+  if (m_parameters && m_parameters->isVisible()) {
+    m_parameters->refresh();
+  }
+  if (m_configurations && m_configurations->isVisible()) {
+    m_configurations->refresh();
   }
   if (m_appearances && m_appearances->isVisible()) {
     m_appearances->refresh();
@@ -844,22 +873,35 @@ void BrowserController::refresh(const DocumentSnapshot& snapshot) {
   if (m_purgeVolumes && m_purgeVolumes->isVisible()) {
     m_purgeVolumes->refresh(); // mitcad#705
   }
-  if (m_find) {
-    m_find->setSnapshot(m_snapshot);
-  }
-  // Dependencies… open over the design (mitcad#5799): an Undo, a recompute
-  // or an agent's command changed it. Last, once the Timeline is rebuilt,
-  // so that the chosen row's highlight is shown on the cells there are
-  // now. Not after the window closed (its Edit runs while it still exists).
-  if (m_dependencies && m_dependencies->isVisible()) {
-    m_dependencies->designChanged();
-  }
 }
 
-void BrowserController::designOpened() {
+void BrowserController::setWindowsHidden(bool hidden) {
+  m_windowsHidden = hidden;
+  if (hidden || !m_refreshMissed) {
+    return;
+  }
+  // Not while a job computes the model; hidden again by then, the next
+  // time they show.
+  m_host.whenIdle(this, [this] {
+    if (m_refreshMissed && !m_windowsHidden) {
+      refreshOpenWindows();
+    }
+  });
+}
+
+void BrowserController::designOpened(const DesignFolds& folds) {
   m_shown = false; // rebuilt, also when it reads as the design before did
   m_activationFollow.designOpened(); // its first refresh is no switch (mitcad#3417)
-  m_browser->designOpened();
+  m_browser->designOpened(folds.rows);
+  m_timeline->designOpened(folds.groups);
+}
+
+std::optional<DesignFolds> BrowserController::designFolds() const {
+  // Both rebuilt by the first refresh after designOpened.
+  if (!m_shown) {
+    return std::nullopt;
+  }
+  return DesignFolds{m_browser->rowFolds(), m_timeline->groupFolds()};
 }
 
 void BrowserController::showSelection(const Selection& items) {
@@ -872,6 +914,7 @@ void BrowserController::showSelection(const Selection& items) {
   } else if (items != m_shownItems) {
     m_shownFeatures.clear();
     m_shownFromRows = false;
+    m_timeline->dropSelectedEntry(); // the entry of what was picked before (mitcad#6671)
   }
   m_shownItems = items;
   // Rows picked in the tree stay where they are: scrolling would jump to
@@ -911,7 +954,8 @@ void BrowserController::showOwners(const Selection& items, bool scroll) {
   QStringList features;
   QSet<QString> featuresListed;
   const auto addFeature = [this, &features, &featuresListed](const QString& uid) {
-    if (!uid.isEmpty() && !featuresListed.contains(uid) && m_snapshot.feature(uid) != nullptr) {
+    if (!uid.isEmpty() && !featuresListed.contains(uid) &&
+        (m_snapshot.feature(uid) != nullptr || m_snapshot.timelineEntry(uid) != nullptr)) {
       featuresListed.insert(uid);
       features.append(uid);
     }
@@ -1014,6 +1058,14 @@ QStringList BrowserController::placementFeatures(const QJsonArray& picks) {
           {{QStringLiteral("query"), QStringLiteral("placement_features")}, {QStringLiteral("picks"), picks}});
       for (const QJsonValue& uid : answer.value(QStringLiteral("features")).toArray()) {
         found << uid.toString();
+      }
+      // The entries of the picked occurrences themselves (mitcad#6671):
+      // when each was made or copied.
+      const QJsonArray entries = answer.value(QStringLiteral("entries")).toArray();
+      for (const DocumentSnapshot::TimelineEntry& entry : std::as_const(m_snapshot.timelineEntries)) {
+        if (entries.contains(QJsonValue(entry.occurrence))) {
+          found << entry.uid();
+        }
       }
     } catch (const std::exception& e) {
       // Not kept: asked again with the next selection shown.
@@ -1188,6 +1240,12 @@ int BrowserController::undoDepth() const {
   }
 }
 
+UndoSteps BrowserController::undoSteps(int start) {
+  return UndoSteps(
+      start, [this](const QJsonObject& command) { return m_host.runModelCommand(command); },
+      [this] { return undoDepth(); }, [this] { return m_host.lastCancelled(); });
+}
+
 const DocumentSnapshot::Occurrence* BrowserController::occurrence(const QString& path) const {
   std::function<const DocumentSnapshot::Occurrence*(const QVector<DocumentSnapshot::Occurrence>&)> find =
       [&](const QVector<DocumentSnapshot::Occurrence>& occurrences) -> const DocumentSnapshot::Occurrence* {
@@ -1281,6 +1339,17 @@ void BrowserController::toggleAssemblyPose(const BrowserNode& node) {
     qDebug().noquote() << QStringLiteral("Assembly Pose %1 %2").arg(on ? QStringLiteral("on") : QStringLiteral("off"),
                                                                     name);
   }
+}
+
+void BrowserController::switchBoardShape(const BrowserNode& node) {
+  // To what the clicked badge promised; nothing when the board has that
+  // shape already, or is no such board any more.
+  const QString to = otherBoardShape(node.boardShape);
+  const QString now = m_snapshot.boardShape(node.uid);
+  if (now.isEmpty() || now == to || !canChange()) {
+    return;
+  }
+  switchBoard(m_host, node.uid, to);
 }
 
 void BrowserController::toggleVisibility(const BrowserNode& node) {
@@ -2761,11 +2830,20 @@ void BrowserController::moveCamOperation(const BrowserNode& node, int setup, int
   if (QString::number(setup) != node.camSetup) {
     command.insert(QStringLiteral("setup"), setup);
   }
-  if (m_host.runModelCommand(command)) {
+  QJsonObject result;
+  if (m_host.runModelCommand(command, &result)) {
     qDebug().noquote() << QStringLiteral("CAM operation %1 moved to %2 of %3")
                               .arg(node.name)
                               .arg(index + 1)
                               .arg(m_snapshot.camSetup(setup).value(QStringLiteral("name")).toString());
+    // Into another setup: its points profile stayed in the one it left.
+    QStringList picks;
+    for (const QJsonValue& name : result.value(QStringLiteral("needs_picks")).toArray()) {
+      picks << name.toString();
+    }
+    if (!picks.isEmpty()) {
+      m_host.showStatus(tr("Pick the geometry of: %1.").arg(picks.join(QStringLiteral(", "))), NoticeLevel::Warning);
+    }
   }
 }
 
@@ -2928,7 +3006,7 @@ void BrowserController::moveBodiesToFolder(const QString& component, const QStri
   }
 }
 
-void BrowserController::ungroupFolder(const BrowserNode& folder) {
+void BrowserController::dissolveFolder(const BrowserNode& folder) {
   if (!canChange()) {
     return;
   }
@@ -2946,8 +3024,8 @@ void BrowserController::ungroupFolder(const BrowserNode& folder) {
     }
     commands = browser_order::bodyFolderCommands(folders, bodies, QString());
   }
-  if (!commands.isEmpty() && m_host.runNamedModelCommands(commands, tr("Ungroup %1").arg(folder.name))) {
-    qDebug().noquote() << QStringLiteral("Ungrouped %1").arg(folder.name);
+  if (!commands.isEmpty() && m_host.runNamedModelCommands(commands, tr("Dissolve Folder %1").arg(folder.name))) {
+    qDebug().noquote() << QStringLiteral("Dissolved folder %1").arg(folder.name);
   }
 }
 
@@ -3805,6 +3883,7 @@ void BrowserController::paste(bool asNew, const QString& target, const QString& 
         .value(QStringLiteral("undo_depth"))
         .toInt();
   };
+  m_host.beforeCountedSteps();
   const int depth = undoDepth();
   // The copy's rows open and fold as the copied component's do
   // (mitcad#3665): their states are taken now, before the paste's rebuild
@@ -3849,8 +3928,7 @@ void BrowserController::paste(bool asNew, const QString& target, const QString& 
   item.owner = pasted->component;
   m_host.startCommand(QStringLiteral("solid.move"), {item}, [this, depth, uid, name, label, undoDepth](bool committed) {
     if (!committed) {
-      while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
-      }
+      undoSteps(depth).rollBack();
       qDebug().noquote() << QStringLiteral("Paste of %1 cancelled").arg(name);
       return;
     }
@@ -3898,6 +3976,7 @@ void BrowserController::pasteOccurrences(bool asNew) {
         .value(QStringLiteral("undo_depth"))
         .toInt();
   };
+  m_host.beforeCountedSteps();
   const int depth = undoDepth();
   const QString what = asNew ? QStringLiteral("Paste New") : QStringLiteral("Paste");
   QStringList uids;
@@ -3907,8 +3986,7 @@ void BrowserController::pasteOccurrences(bool asNew) {
     if (!m_host.runModelCommand(cmd(asNew ? "paste_new" : "copy_occurrence", {{QStringLiteral("occurrence"), source}}),
                                 &result)) {
       const QString error = m_host.lastError();
-      while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
-      }
+      undoSteps(depth).rollBack();
       qDebug().noquote() << QStringLiteral("%1 of %2 refused: %3").arg(what, m_clipboardName, error);
       return;
     }
@@ -3945,8 +4023,7 @@ void BrowserController::pasteOccurrences(bool asNew) {
   m_host.startCommand(QStringLiteral("solid.move"), items,
                       [this, depth, uids, names, shown, label, count, undoDepth](bool committed) {
                         if (!committed) {
-                          while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
-                          }
+                          undoSteps(depth).rollBack();
                           qDebug().noquote() << QStringLiteral("Paste of %1 cancelled").arg(shown);
                           return;
                         }
@@ -4249,6 +4326,7 @@ void BrowserController::pasteBodies(const QString& target, const QString& target
         .value(QStringLiteral("undo_depth"))
         .toInt();
   };
+  m_host.beforeCountedSteps();
   const int depth = undoDepth();
   const bool otherDesign = clip.value(QStringLiteral("design")).toString() != m_host.designId();
   const QString source = clip.value(QStringLiteral("source")).toString();
@@ -4268,7 +4346,7 @@ void BrowserController::pasteBodies(const QString& target, const QString& target
   qDebug().noquote() << QStringLiteral("Pasted %1 bodies %2 from %3 (%4) as %5")
                             .arg(count)
                             .arg(names.join(QStringLiteral(", ")),
-                                 source.isEmpty() ? QStringLiteral("a design") : source,
+                                 source.isEmpty() ? QStringLiteral("a design") : logname::design(source),
                                  otherDesign ? QStringLiteral("another design") : QStringLiteral("this design"),
                                  result.value(QStringLiteral("feature_name")).toString());
   // Move/Copy on them where the active component is shown (P9): OK keeps
@@ -4282,10 +4360,9 @@ void BrowserController::pasteBodies(const QString& target, const QString& target
     item.occurrence = path;
     items.append(item);
   }
-  m_host.startCommand(QStringLiteral("solid.move"), items, [this, depth, label, count, undoDepth](bool committed) {
+  m_host.startCommand(QStringLiteral("solid.move"), items, [this, depth, label, count](bool committed) {
     if (!committed) {
-      while (undoDepth() > depth && m_host.runModelCommand(cmd("undo"))) {
-      }
+      undoSteps(depth).rollBack();
       qDebug().noquote() << QStringLiteral("Paste of %1 copied bodies cancelled").arg(count);
       return;
     }
@@ -4747,16 +4824,21 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // mitcad#3894): Edit in Place edits that design with this component
     // active, Open Linked Design opens that design.
     if (const QString owner = linkedOwnerOf(node); !owner.isEmpty()) {
-      const LinkedSourceCommands commands = linkedCommandsOf(owner);
-      if (commands.editInPlace) {
-        const QString component = node.component.isEmpty() ? node.uid : node.component;
+      const QString component = node.component.isEmpty() ? node.uid : node.component;
+      if (linkedCommandsOf(owner).editInPlace) {
         menu.add(QStringLiteral("edit"), tr("Edit in Place"),
                  [this, component] { editLinkedInPlace(component, QStringLiteral("menu")); });
       }
-      if (commands.open) {
-        menu.add(QStringLiteral("open"), tr("Open Linked Design"), [this, owner] {
-          if (linkedCommandsOf(owner).open) {
-            m_host.openLinkedDesign(owner);
+      // As the command Open Linked Design decides it (mitcad#6574), and
+      // again when it is chosen.
+      const auto toOpen = [this, component] {
+        return linkedDesignToOpen(m_snapshot, component,
+                                  [this](const QString& link) { return m_host.linkWithoutAccess(link); });
+      };
+      if (!toOpen().isEmpty()) {
+        menu.add(QStringLiteral("open"), tr("Open Linked Design"), [this, toOpen] {
+          if (const QString design = toOpen(); !design.isEmpty()) {
+            m_host.openLinkedDesign(design);
           }
         });
       }
@@ -4808,6 +4890,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       // this design's Paste and Paste New as before.
       const Selection copied = rowTargets();
       menu.add(QStringLiteral("copy"), tr("Copy"), [this, copied] { copyItems(copied); });
+      menu.keysOfLast(QKeySequence(QKeySequence::Copy));
     }
     // Offered on every component row; the row's component is checked
     // against the active one when chosen (mitcad#3658).
@@ -4817,6 +4900,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     case PasteKind::Occurrence:
       menu.add(QStringLiteral("paste"), tr("Paste"),
                [this, target, targetName] { paste(false, target, targetName); });
+      menu.keysOfLast(QKeySequence(QKeySequence::Paste)); // Paste New has none (mitcad#6585)
       menu.add(QStringLiteral("paste"), tr("Paste New"),
                [this, target, targetName] { paste(true, target, targetName); });
       break;
@@ -4824,6 +4908,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       // Copied bodies, of this design or another (mitcad#4094).
       menu.add(QStringLiteral("paste"), tr("Paste"),
                [this, target, targetName] { pasteBodies(target, targetName); });
+      menu.keysOfLast(QKeySequence(QKeySequence::Paste));
       break;
     case PasteKind::None:
       break;
@@ -5236,6 +5321,20 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         });
       }
     }
+    // A bent board's other shape: Flatten Board or Bend Again, for one
+    // board at a time as the commands are.
+    if (const QString shape = m_snapshot.boardShape(node.uid); !shape.isEmpty()) {
+      const QString to = otherBoardShape(shape);
+      const QString blocked = menuBodies(node).size() > 1 ? oneBoardOnlyReason() : QString();
+      menu.add(
+          boardSwitchIcon(to), boardSwitchName(to),
+          [this, node, to] {
+            if (canChange()) {
+              switchBoard(m_host, node.uid, to);
+            }
+          },
+          blocked);
+    }
     menu.separator();
     visibility();
     // Shown while a condition holds (mitcad#809).
@@ -5254,6 +5353,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     {
       const Selection copied = rowTargets();
       menu.add(QStringLiteral("copy"), tr("Copy"), [this, copied] { copyItems(copied); });
+      menu.keysOfLast(QKeySequence(QKeySequence::Copy));
     }
     menu.add(QStringLiteral("components-from-bodies"), tr("Create Components from Bodies"),
              [this, node] { componentsFromBodies(node); });
@@ -6333,14 +6433,18 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     break;
   }
   // A folder of bodies or of components (mitcad#2103): its eye's Show or
-  // Hide, Rename and Ungroup (everything out of it, nothing deleted).
+  // Hide, Rename and Dissolve Folder (everything out of it, nothing
+  // deleted; Ungroup is the timeline groups' word, mitcad#6606).
   case BrowserNode::Type::BodyFolder:
-  case BrowserNode::Type::ComponentFolder:
+  case BrowserNode::Type::ComponentFolder: {
     visibility();
     menu.separator();
     renameEntry();
-    menu.add(QStringLiteral("folder"), tr("Ungroup"), [this, node] { ungroupFolder(node); });
+    const QString tip = tr("Removes the folder only; everything in it stays in the design");
+    menu.addWithTip(QStringLiteral("folder"), tr("Dissolve Folder"), [this, node] { dissolveFolder(node); }, tip);
+    qDebug().noquote() << QStringLiteral("Dissolve Folder tooltip: %1").arg(tip);
     break;
+  }
   case BrowserNode::Type::CamOperation: {
     const int id = node.uid.toInt();
     const bool suppressed = node.camState == QStringLiteral("suppressed");
@@ -6560,7 +6664,8 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     break;
   }
   // A construction set (mitcad#2514): Activate or Deactivate, Rename and
-  // Ungroup (the set alone: its items go back to their usual folders).
+  // Dissolve Construction Set (the set alone: its items go back to their
+  // usual folders; mitcad#6606).
   case BrowserNode::Type::ConstructionSet: {
     const QString name = node.uid;
     if (node.active) {
@@ -6570,11 +6675,14 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     menu.separator();
     renameEntry();
-    menu.add(QStringLiteral("folder"), tr("Ungroup"), [this, name] {
+    const QString tip = tr("Removes the set only; everything in it stays in the design");
+    const auto dissolve = [this, name] {
       if (canChange() && m_host.runModelCommand(cmd("delete_construction_set", {{QStringLiteral("name"), name}}))) {
-        qDebug().noquote() << QStringLiteral("Ungrouped construction set %1").arg(name);
+        qDebug().noquote() << QStringLiteral("Dissolved construction set %1").arg(name);
       }
-    });
+    };
+    menu.addWithTip(QStringLiteral("folder"), tr("Dissolve Construction Set"), dissolve, tip);
+    qDebug().noquote() << QStringLiteral("Dissolve Construction Set tooltip: %1").arg(tip);
     break;
   }
   default:
@@ -6612,6 +6720,15 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
 // The timeline
 
 void BrowserController::featuresClicked(const QStringList& uids) {
+  // The entry of a made or copied component (mitcad#6671): the occurrence
+  // it placed, as its Browser row picks it.
+  if (const DocumentSnapshot::TimelineEntry* entry = uids.size() == 1 ? m_snapshot.timelineEntry(uids.first()) : nullptr) {
+    const QString path = m_snapshot.occurrencePath(entry->occurrence);
+    if (!path.isEmpty()) {
+      pick({SelectionItem{SelectKind::Component, entry->component, QString(), QString(), path}}, QStringList());
+    }
+    return;
+  }
   // The browser shows the features' rows under their sketches too
   // (mitcad#177); a command that takes features takes them instead.
   pick(featureItems(uids), notTakenAsFeatures(uids));
@@ -6771,6 +6888,7 @@ void BrowserController::deleteFeatures(const QStringList& uids) {
   if (!canChange()) {
     return;
   }
+  m_host.beforeCountedSteps();
   const int depth = undoDepth();
   for (int k = 0; k < mounts.size(); ++k) {
     if (m_host.runModelCommand(cmd("build_mount_remove", {{QStringLiteral("component"), mounts[k]}}))) {
@@ -7016,6 +7134,12 @@ void BrowserController::deleteTargets(const QStringList& features, const QJsonAr
   }
   for (const QJsonValue& command : bodyCommands) commands.append(command);
   if (commands.isEmpty()) return;
+  // An open drawing's title block being edited goes into the drawing first,
+  // a step of its own (mitcad#6420).
+  if (!m_host.keepBeforeDelete(commands)) {
+    qDebug().noquote() << QStringLiteral("Delete %1 stopped: the title block is not kept").arg(name);
+    return;
+  }
   const QString label = tr("Delete %1").arg(allNames.join(QStringLiteral(", ")));
   // A Remove Body alone is named as Delete Body names it (mitcad#1287).
   if (bodyCommands.isEmpty() ? m_host.runModelCommands(commands, label)
@@ -7026,12 +7150,19 @@ void BrowserController::deleteTargets(const QStringList& features, const QJsonAr
 
 void BrowserController::reorder(const QString& uid, int index) {
   const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
-  if (feature == nullptr || feature->index == index || !canChange()) {
+  if (feature == nullptr || m_snapshot.timelineIndex(uid) == index || !canChange()) {
     return;
   }
   const QString name = feature->name;
-  if (m_host.runModelCommand(cmd("reorder_feature", {{QStringLiteral("uid"), uid}, {QStringLiteral("index"), index}}))) {
-    qDebug().noquote() << QStringLiteral("Moved %1 to %2 in the timeline").arg(name).arg(index);
+  // Among the entries of made and copied components (mitcad#6671) it goes
+  // where it was dropped.
+  const DocumentSnapshot::TimelinePlace place = m_snapshot.reorderPlace(uid, index);
+  QJsonObject command = cmd("reorder_feature", {{QStringLiteral("uid"), uid}, {QStringLiteral("index"), place.position}});
+  if (place.there > 0) {
+    command.insert(QStringLiteral("entries"), place.entries);
+  }
+  if (m_host.runModelCommand(command)) {
+    qDebug().noquote() << QStringLiteral("Moved %1 to %2 in the timeline").arg(name).arg(place.position);
   } else {
     qDebug().noquote() << QStringLiteral("Move of %1 refused: %2").arg(name, m_host.lastError());
   }
@@ -7066,6 +7197,11 @@ void BrowserController::pickRowsOfTree(const Selection& items, const QStringList
     return (first != nullptr ? first->index : -1) < (second != nullptr ? second->index : -1);
   });
   m_timeline->setSelectedFeatures(uids);
+  // An occurrence's row alone: the entry of when it was made or copied
+  // (mitcad#6671), also of an empty component, which the view cannot pick.
+  if (uids.isEmpty() && items.size() == 1 && items.first().kind == SelectKind::Component) {
+    m_timeline->selectEntry(QStringLiteral("entry:") + items.first().occurrence.section(QLatin1Char('/'), -1));
+  }
   if (features.isEmpty()) {
     pick(items, QStringList());
     return;
@@ -7142,19 +7278,54 @@ void BrowserController::findInTimeline(const QString& uid) {
 
 void BrowserController::editFeature(const QString& uid) { m_host.editFeature(uid); }
 
+// The marker goes to a place among the timeline's items: the features
+// before it and, where entries of made and copied components lie there
+// (mitcad#6671), how many of those.
+bool BrowserController::runSetMarker(int place) {
+  const DocumentSnapshot::TimelinePlace at = m_snapshot.timelinePlace(place);
+  QJsonObject command = cmd("set_marker", {{QStringLiteral("position"), at.position}});
+  if (at.there > 0) {
+    command.insert(QStringLiteral("entries"), at.entries);
+  }
+  return m_host.runModelCommand(command);
+}
+
+void BrowserController::logMarker(int place) const {
+  const DocumentSnapshot::TimelinePlace at = m_snapshot.timelinePlace(place);
+  QString line = QStringLiteral("Marker at %1 of %2").arg(at.position).arg(m_snapshot.features.size());
+  if (at.there > 0) {
+    line += QStringLiteral(", after %1 of %2 entries there").arg(at.entries).arg(at.there);
+  }
+  qDebug().noquote() << line;
+}
+
 void BrowserController::markerDragged(int position) {
   if (m_markerDepth >= 0) {
-    m_host.runModelCommand(cmd("set_marker", {{QStringLiteral("position"), position}}));
+    runSetMarker(position);
   }
 }
 
 void BrowserController::setMarker(int position) {
-  if (position == m_snapshot.marker || !canChange()) {
+  if (position == m_snapshot.markerPlace() || !canChange()) {
     return;
   }
-  if (m_host.runModelCommand(cmd("set_marker", {{QStringLiteral("position"), position}}))) {
-    qDebug().noquote() << QStringLiteral("Marker at %1 of %2").arg(position).arg(m_snapshot.features.size());
+  if (runSetMarker(position)) {
+    logMarker(position);
   }
+}
+
+void BrowserController::playMarker(int position) {
+  if (position == m_snapshot.markerPlace()) {
+    // There already: it comes into view now, and nothing waits for a move.
+    m_timeline->followMarker(QStringLiteral("playback"));
+    return;
+  }
+  // As Undo and Redo (mitcad#4538): the refresh that brings the moved marker
+  // follows it, however long the move took (mitcad#6609). A refused or
+  // cancelled move brings none, and leaves no cause for a later refresh.
+  m_timeline->setMarkerMoveCause(QStringLiteral("playback"));
+  const auto moved = qScopeGuard([this] { m_timeline->setMarkerMoveCause(QString()); });
+  setMarker(position);
 }
 
 void BrowserController::markerDragFinished(int position) {
@@ -7165,24 +7336,46 @@ void BrowserController::markerDragFinished(int position) {
   }
   if (position == m_markerStart) {
     // Back where it was: no undo step.
-    for (int guard = 0; guard < 256 && undoDepth() > depth; ++guard) {
-      if (!m_host.runModelCommand(cmd("undo"))) {
-        break;
-      }
-    }
+    undoSteps(depth).rollBack();
     return;
   }
-  if (m_snapshot.marker != position) {
-    m_host.runModelCommand(cmd("set_marker", {{QStringLiteral("position"), position}}));
+  if (m_snapshot.markerPlace() != position) {
+    runSetMarker(position);
   }
-  if (undoDepth() > depth + 1) {
-    m_host.runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), depth},
-                                              {QStringLiteral("label"), QStringLiteral("Move Timeline Marker")}}));
-  }
-  qDebug().noquote() << QStringLiteral("Marker at %1 of %2").arg(position).arg(m_snapshot.features.size());
+  undoSteps(depth).merge(QStringLiteral("Move Timeline Marker"));
+  logMarker(position);
 }
 
-void BrowserController::timelineMenu(const QString& uid, const QPoint& at) { featureMenu(uid, at, BrowserNode()); }
+void BrowserController::timelineMenu(const QString& uid, const QPoint& at) {
+  if (m_snapshot.timelineEntry(uid) != nullptr) {
+    entryMenu(uid, at);
+    return;
+  }
+  featureMenu(uid, at, BrowserNode());
+}
+
+void BrowserController::entryMenu(const QString& uid, const QPoint& at) {
+  const DocumentSnapshot::TimelineEntry* entry = m_snapshot.timelineEntry(uid);
+  if (entry == nullptr) {
+    return;
+  }
+  // What a feature's menu has that fits a place in the timeline; the rest
+  // is the occurrence's own row's.
+  Menu menu(m_host, this, m_window, QStringLiteral("timeline menu"));
+  const int index = m_snapshot.timelineIndex(uid);
+  menu.add(QStringLiteral("marker"), tr("Roll Timeline Marker Here"), [this, index] { setMarker(index + 1); });
+  const SelectionItem placed{SelectKind::Component, entry->component, QString(), QString(),
+                             m_snapshot.occurrencePath(entry->occurrence)};
+  const QString name = entry->name;
+  menu.add(QStringLiteral("browser"), tr("Find in Browser"), [this, placed, name] {
+    if (!placed.occurrence.isEmpty() && m_browser->revealItem(placed)) {
+      qDebug().noquote() << QStringLiteral("Found %1 in the browser").arg(name);
+    } else {
+      m_host.showStatus(tr("%1 has nothing in the browser.").arg(name), NoticeLevel::Information);
+    }
+  });
+  menu.exec(at);
+}
 
 void BrowserController::featureMenu(const QString& uid, const QPoint& at, const BrowserNode& row) {
   const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
@@ -7198,7 +7391,7 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
     menu.leaveOut(QStringLiteral("delete"));
   }
   const bool suppressed = feature->suppressed;
-  const int index = feature->index;
+  const int place = m_snapshot.timelineIndex(uid); // among the timeline's items (mitcad#6671)
   menu.add(feature->isAnySketch() ? QStringLiteral("sketch") : QStringLiteral("edit"),
            feature->isAnySketch() ? tr("Edit Sketch") : tr("Edit Feature"),
            [this, uid] { m_host.editFeature(uid); });
@@ -7393,6 +7586,24 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
     menu.add(QStringLiteral("convert-mesh"), convertToFeaturesText(),
              [this, component, name] { convertToFeatures(m_host, m_window, component, name); });
   }
+  // Keep as Placement (mitcad#6688): a Move of components leaves the
+  // timeline, the place it gives them kept as their own. Not for one that
+  // places nothing now (suppressed, after the marker). The model's refusal
+  // says which feature holds it.
+  if (feature->type == QStringLiteral("move_occurrence") && feature->isActive()) {
+    const QString name = feature->name;
+    menu.add(QStringLiteral("position"), tr("Keep as Placement"), [this, uid, name] {
+      if (!canChange()) {
+        return;
+      }
+      if (!m_host.runModelCommand(cmd("fold_occurrence_move", {{QStringLiteral("feature"), uid}}))) {
+        qDebug().noquote() << QStringLiteral("Keep as Placement of %1 refused: %2").arg(name, m_host.lastError());
+        m_host.showStatus(mitcad::modelMessage(m_host.lastError()), NoticeLevel::Error);
+        return;
+      }
+      qDebug().noquote() << QStringLiteral("Keep as Placement of %1: done").arg(name);
+    });
+  }
   // Discard History (mitcad#3720) of the feature's component, in the
   // timeline's menu.
   if (row.type == BrowserNode::Type::None) {
@@ -7448,7 +7659,8 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
       }
     });
   }
-  menu.add(QStringLiteral("marker"), tr("Roll Timeline Marker Here"), [this, index] { setMarker(index + 1); });
+  menu.add(QStringLiteral("marker"), tr("Roll Timeline Marker Here"),
+           [this, place] { setMarker(place + 1); });
   // A comment for an AI agent on the feature (mitcad#1119), after Find in
   // Timeline or Find in Browser; Collapse All still ends a row's menu.
   const QString featureName = feature->name;
@@ -8611,6 +8823,9 @@ bool BrowserController::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void BrowserController::logFindButton() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_findButton == nullptr || !m_findButton->isVisible() || m_window == nullptr) {
     return;
   }
@@ -8626,6 +8841,7 @@ void BrowserController::logFindButton() {
 void BrowserController::openFind() {
   if (!m_find) {
     m_find = new FindDialog(m_window);
+    markDesignWindow(m_find, QStringLiteral("find"));
     // The window's buttons act on the model, which rebuilds the rows: queued,
     // and after a job that computes the model.
     const auto later = [this](void (BrowserController::*action)()) {
@@ -8813,16 +9029,21 @@ void BrowserController::findReveal() {
   }
 }
 
-void BrowserController::openParameters() {
+void BrowserController::openParameters(bool activate) {
   if (!m_parameters) {
     m_parameters = new ParametersDialog(m_host, m_window);
-    m_parameters->setDesignName(m_designName);
+    markDesignWindow(m_parameters, QStringLiteral("parameters"));
+    m_parameters->setDesignCue(m_designName, m_designTag, m_designTagOverride);
     setParameterNavigation();
   }
-  showDialog(m_parameters);
-  if (!m_parameters->testAttribute(Qt::WA_DontShowOnScreen)) {
-    m_parameters->raise();
-    m_parameters->activateWindow();
+  if (!activate) {
+    showWithoutActivating(m_parameters, showDialog);
+  } else {
+    showDialog(m_parameters);
+    if (!m_parameters->testAttribute(Qt::WA_DontShowOnScreen)) {
+      m_parameters->raise();
+      m_parameters->activateWindow();
+    }
   }
   qDebug().noquote() << "Parameters dialog opened";
   m_parameters->refresh();
@@ -8830,10 +9051,14 @@ void BrowserController::openParameters() {
 
 ParametersDialog* BrowserController::parametersDialog() const { return m_parameters.data(); }
 
-void BrowserController::setDesignName(const QString& design) {
+bool BrowserController::parametersOpen() const { return m_parameters && m_parameters->isVisible(); }
+
+void BrowserController::setDesignCue(const QString& design, int tag, const QColor& override) {
   m_designName = design;
+  m_designTag = tag;
+  m_designTagOverride = override;
   if (m_parameters) {
-    m_parameters->setDesignName(design);
+    m_parameters->setDesignCue(design, tag, override);
   }
 }
 
@@ -8896,6 +9121,7 @@ void BrowserController::setParameterNavigation() {
 void BrowserController::openConfigurations() {
   if (!m_configurations) {
     m_configurations = new ConfigurationsDialog(m_host, m_window);
+    markDesignWindow(m_configurations, QStringLiteral("configurations"));
     // The Bindings tab's Edit… and Select in Browser (mitcad#862).
     BindingActions actions;
     actions.edit = [this](const BindingEntry& entry) { editBinding(entry); };
@@ -9186,6 +9412,7 @@ void BrowserController::editMountItem(const MountCard::Row& row) {
     qDebug().noquote() << QStringLiteral("Edit %1 on its own cancelled").arg(item);
     return;
   }
+  m_host.beforeCountedSteps();
   const int depth = undoDepth();
   QJsonObject result;
   if (!m_host.runModelCommand(cmd("build_mount_dissolve", {{QStringLiteral("component"), row.mount}}), &result)) {
@@ -9215,7 +9442,7 @@ void BrowserController::editMountItem(const MountCard::Row& row) {
     }
     if (!committed && undoDepth() == depth + 1) {
       // Nothing edited: the mount comes back as it was.
-      m_host.runModelCommand(cmd("undo"));
+      undoSteps(depth).rollBack();
       qDebug().noquote() << QStringLiteral("Edit of %1 cancelled: the mount of %2 is back").arg(item, mountName);
       return;
     }
@@ -9301,6 +9528,7 @@ void BrowserController::openAppearances(const Selection& targets) {
   }
   if (!m_appearances) {
     m_appearances = new AppearanceDialog(m_host, m_window);
+    markDesignWindow(m_appearances, QStringLiteral("appearances"));
   }
   showDialog(m_appearances);
   if (!m_appearances->testAttribute(Qt::WA_DontShowOnScreen)) {
@@ -9314,6 +9542,7 @@ void BrowserController::openAppearances(const Selection& targets) {
 void BrowserController::openPropertySets(const PropertyTarget& target) {
   if (!m_propertySets) {
     m_propertySets = new PropertySetsDialog(m_host, m_window);
+    markDesignWindow(m_propertySets, QStringLiteral("property sets"));
     // Material… of the print settings' Filament row (mitcad#655): the
     // Materials window on the target's material, to edit it; assigning
     // another is the Material tool's (mitcad#1059).
@@ -9360,7 +9589,9 @@ void BrowserController::openProfiles(const QString& kind, const QString& key) {
 
 void BrowserController::librariesChanged() {
   // The managers read the libraries again; a changed item the design
-  // uses is asked about there, as another design's change.
+  // uses is asked about there, as another design's change. Those hidden
+  // with the design's tab when they are back (mitcad#6691).
+  m_refreshMissed = m_refreshMissed || m_windowsHidden;
   if (m_materials && m_materials->isVisible()) {
     m_materials->refresh();
   }
@@ -9376,6 +9607,7 @@ void BrowserController::librariesChanged() {
 void BrowserController::openOwnSettings(const QString& owner, const QString& name) {
   if (!m_ownSettings) {
     m_ownSettings = new OwnSettingsDialog(m_host, m_window);
+    markDesignWindow(m_ownSettings, QStringLiteral("own settings"));
   }
   showDialog(m_ownSettings);
   if (!m_ownSettings->testAttribute(Qt::WA_DontShowOnScreen)) {
@@ -9388,6 +9620,7 @@ void BrowserController::openOwnSettings(const QString& owner, const QString& nam
 void BrowserController::openPlateSettings(const QString& plate, const QString& name) {
   if (!m_ownSettings) {
     m_ownSettings = new OwnSettingsDialog(m_host, m_window);
+    markDesignWindow(m_ownSettings, QStringLiteral("own settings"));
   }
   showDialog(m_ownSettings);
   if (!m_ownSettings->testAttribute(Qt::WA_DontShowOnScreen)) {
@@ -9400,6 +9633,7 @@ void BrowserController::openPlateSettings(const QString& plate, const QString& n
 void BrowserController::openPurgeVolumes(const QStringList& bodies) {
   if (!m_purgeVolumes) {
     m_purgeVolumes = new PurgeVolumesDialog(m_host, m_window);
+    markDesignWindow(m_purgeVolumes, QStringLiteral("purge volumes"));
   }
   showDialog(m_purgeVolumes);
   if (!m_purgeVolumes->testAttribute(Qt::WA_DontShowOnScreen)) {
@@ -9625,6 +9859,7 @@ MaterialsDialog* BrowserController::showMaterialsManager(bool* first) {
   *first = !m_materials;
   if (!m_materials) {
     m_materials = new MaterialsDialog(m_host, m_window);
+    markDesignWindow(m_materials, QStringLiteral("materials"));
     m_materials->editAppearances = [this] { openAppearances({}); };
     connect(m_materials, &MaterialsDialog::libraryChanged, this, &BrowserController::librariesChanged);
   }
@@ -9641,6 +9876,7 @@ ProfilesDialog* BrowserController::showProfilesManager(bool processes, bool* fir
   *first = !manager;
   if (!manager) {
     manager = new ProfilesDialog(m_host, processes ? QStringLiteral("process") : QStringLiteral("printer"), m_window);
+    markDesignWindow(manager, processes ? QStringLiteral("processes") : QStringLiteral("printers"));
     connect(manager, &ProfilesDialog::libraryChanged, this, &BrowserController::librariesChanged);
   }
   showDialog(manager);
@@ -9837,9 +10073,17 @@ void BrowserController::openReplaceComponent(const QString& path) {
     }
     return askStepStructure(m_window, path, nullptr);
   };
-  // A library part from the component browser of Insert from Library.
+  // A library part from the component browser of Insert from Library, with
+  // its size and options chosen there: no card follows (mitcad#6923).
   setup.chooseLibrary = [this] {
-    LibraryBrowser browser(m_window);
+    LibraryBrowser browser(LibrarySizes::InWindow, m_window, nullptr, [this](const QJsonObject& query) {
+      try {
+        return m_host.model().queryObject(query);
+      } catch (const std::exception& error) {
+        return QJsonObject{{QStringLiteral("error"),
+                            QJsonObject{{QStringLiteral("message"), mitcad::modelMessage(error.what())}}}};
+      }
+    });
     prepareModal(&browser);
     if (execDialog(&browser) != QDialog::Accepted || !browser.choice()) {
       return QJsonObject();
@@ -9869,6 +10113,9 @@ void BrowserController::openReplaceComponent(const QString& path) {
     // (mitcad#2677).
     if (!choice.parameters.isEmpty()) {
       chosen.insert(QStringLiteral("parameters"), choice.parameters);
+    }
+    if (choice.modeledThreads) {
+      chosen.insert(QStringLiteral("modeled_threads"), true); // mitcad#6716
     }
     return chosen;
   };

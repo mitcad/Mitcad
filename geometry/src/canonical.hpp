@@ -107,18 +107,19 @@ ShapePtr canonical_walked(const Shape& input, const Shape& result);
 // The cylinder, cone, plane square to the axis, sphere centred on it or
 // torus about `axis` (global coordinates) that the surface of `face` lies
 // on within `within`, fitted to a grid of the face's points in the axis's
-// meridian (a line or a circle, least squares) and checked on another grid
-// of them; null where none lies within it. `deviation` gets how far the
-// farthest fitted point lies off it (canonical_walked, mitcad#4834).
+// meridian (a line or a circle, least squares) and measured at points in
+// every knot span of a spline face (mitcad#6818); null where none lies
+// within it. `deviation` gets how far the farthest measured point lies off
+// it (canonical_walked, mitcad#4834).
 occ::handle<Geom_Surface> revolution_on_axis(const TopoDS_Face& face, const gp_Ax1& axis, double within,
                                              double* deviation = nullptr);
 
 // The cylinder whose axis runs along `direction` (global coordinates) that
 // the surface of `face` lies on within `within`: a circle fitted to a grid
-// of the face's points seen along the direction (least squares) and checked
-// on another grid of them; null where none lies within it or the points lie
-// on a line (a plane along the direction). `deviation` gets how far the
-// farthest fitted point lies off it (canonical_walked, mitcad#4927: a
+// of the face's points seen along the direction (least squares) and measured
+// as revolution_on_axis measures; null where none lies within it or the
+// points lie on a line (a plane along the direction). `deviation` gets how
+// far the farthest measured point lies off it (canonical_walked, mitcad#4927: a
 // rounding of a straight edge between two cylinders side by side is a
 // cylinder parallel to theirs, about neither's axis).
 occ::handle<Geom_Surface> cylinder_along(const TopoDS_Face& face, const gp_Dir& direction, double within,

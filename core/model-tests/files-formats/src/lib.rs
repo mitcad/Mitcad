@@ -24,3 +24,6 @@ mod urdf_tests;
 mod usdz_explode_2328_tests;
 // Mass overrides in URDF links' inertials (mitcad#6172).
 mod urdf_mass_override_6172_tests;
+// A glTF or .serp import that fails half-way leaves the user's Redo step and
+// none of its own (mitcad#6775).
+mod import_failed_redo_6775_tests;

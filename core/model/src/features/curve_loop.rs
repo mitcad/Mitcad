@@ -992,6 +992,20 @@ impl Assembled {
             .collect()
     }
 
+    /// The pieces as they were drawn, in the order listed, named as
+    /// [`Self::chains`] names them.
+    pub fn drawn(&self) -> Result<Vec<PathCurve>, String> {
+        self.pieces
+            .iter()
+            .map(|piece| {
+                Ok(PathCurve {
+                    name: self.curve_id(piece)?.to_string(),
+                    curve: piece.curve.curve.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// Whether every chain is a closed loop; refused in words otherwise,
     /// naming for agents where a curve ends with nothing going on.
     pub fn closed(&self) -> Result<(), String> {

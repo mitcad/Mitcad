@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The refresh after a roll of the timeline, read in the roll's job
-// (mitcad#5714, framework/RollReads.hpp, app/COMMANDS.md "The refresh after a
-// roll read in its job"): which sketches the window shows, asked before the
+// The refresh after a roll of the timeline or an edit, read in the command's
+// job (mitcad#5714, mitcad#6624, framework/RollReads.hpp, app/COMMANDS.md "The
+// refresh after a roll read in its job"): which sketches the window shows, asked before the
 // job; the job's reads; and the refresh that takes them.
 #include "MainWindow.hpp"
 
@@ -21,9 +21,10 @@
 
 namespace mitcad {
 
-DocumentSession::RefreshReads MainWindow::rollReads() {
+DocumentSession::RefreshReads MainWindow::rollReads(const QString& command) {
   m_rollRefresh.reset();
   auto roll = std::make_shared<RollRefresh>();
+  roll->command = command;
   // The 2D sketches shown now, a command's among them (an edit's begin
   // before its roll-back, beginCommandSketches). Not the one being edited:
   // sketch mode reads it itself, and logs what it built again.
@@ -45,8 +46,8 @@ DocumentSession::RefreshReads MainWindow::rollReads() {
   }
   m_rollRefresh = roll;
   DocumentSession::RefreshReads reads;
-  reads.besideMeshing = [roll](const Document& document, const QJsonArray& profiles) {
-    const QVector<RollReads::Region> regions = roll->reads.regionsToBuild(profiles);
+  reads.besideMeshing = [roll](const Document& document, const QueryAnswer& profiles) {
+    const QVector<RollReads::Region> regions = roll->reads.regionsToBuild(profiles.value.toArray());
     std::vector<rust::Box<PreparedProfile>> prepared;
     prepared.reserve(static_cast<std::size_t>(regions.size()));
     for (const RollReads::Region& region : regions) {
@@ -60,7 +61,7 @@ DocumentSession::RefreshReads MainWindow::rollReads() {
       }
     }
   };
-  reads.afterMeshing = [roll](const Document& document, const QJsonArray& profiles) {
+  reads.afterMeshing = [roll](const Document& document, const QueryAnswer& profiles) {
     const web::DocumentContext model(document);
     roll->reads.read(model, profiles, [&roll](const QString& uid, const QJsonObject& sketch) {
       // On a curved face the window also asks for its curves there
@@ -128,8 +129,9 @@ void MainWindow::endRollRefresh() {
     return;
   }
   // For UI tests: what the refresh did not read on the window's thread.
-  qDebug().noquote() << QStringLiteral("Refresh after a roll took from its job: %1, %2 sketches with %3 entities, "
-                                       "%4 profile faces")
+  qDebug().noquote() << QStringLiteral("Refresh after %1 took from its job: %2, %3 sketches with %4 entities, "
+                                       "%5 profile faces")
+                            .arg(roll->command)
                             .arg(roll->snapshotTaken ? QStringLiteral("the snapshot") : QStringLiteral("no snapshot"))
                             .arg(roll->sketchesTaken)
                             .arg(roll->entitiesTaken)

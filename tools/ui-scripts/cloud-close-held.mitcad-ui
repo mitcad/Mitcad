@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Closing a MitCad Cloud design whose edit lock's release is not answered
+# (mitcad#6469), against the stand-in service, which holds the releases
+# (/fake/hold-releases) until the runner sees window-answers.png:
+#   1. Signed in, Gearbox opened from MitCad Cloud: the window holds its
+#      design's edit lock. ${MITCAD_TEST_WORK}/part.mitcad opens in a tab
+#      beside it.
+#   2. The cloud design's tab closed: the tab is gone, the other design is
+#      worked with and a picture of it taken while the release still waits
+#      for its answer.
+#   3. The answer comes: the lock is released.
+# Run by tools/ui-cloud-close-test.sh.
+wait-idle
+
+# 1. The edit lock held, another design beside.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/part.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+
+# 2. The close waits for nothing.
+mark
+document-tab-close 0
+wait-log '^Document tab closed: ' 10
+wait-log '^Cloud: releasing the edit lock of ' 10
+expect-document-windows 1
+wait-idle
+command view.fit
+wait-idle
+expect-no-log '^Cloud: released the edit lock at closing'
+screenshot ${MITCAD_TEST_WORK}/window-answers.png
+
+# 3. The answer, taken by nobody's window.
+wait-log '^Cloud: released the edit lock at closing$' 30
+expect-never 'TestDriver: FAIL'

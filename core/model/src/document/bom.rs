@@ -95,6 +95,19 @@ impl BomRow {
     }
 }
 
+/// Whether two parts are the same size of the same component of one library
+/// version: what a part with Modeled Threads and one without are
+/// (mitcad#6716).
+fn same_library_part(a: &PartsListRow, b: &PartsListRow) -> bool {
+    let (Some(x), Some(y)) = (&a.library, &b.library) else {
+        return false;
+    };
+    a.designation == b.designation
+        && (&x.library, &x.url, &x.rev, &x.component, &x.config)
+            == (&y.library, &y.url, &y.rev, &y.component, &y.config)
+        && x.part.as_ref().map(|part| &part.id) == y.part.as_ref().map(|part| &part.id)
+}
+
 /// A component's identity in the bill of materials when it has options
 /// (`Document::bom_identity`).
 type ConfiguredIdentity = (
@@ -108,7 +121,13 @@ impl<K: Kernel> Document<K> {
     /// source in the same values (variants that differ only in values kept
     /// per occurrence among them) are one row, the first's, with the
     /// others' quantities and names, when their materials are the same too.
-    fn merge_configured_rows(&self, rows: Vec<BomRow>) -> Vec<BomRow> {
+    /// A library part with its threads modeled is the part it is without
+    /// (mitcad#6716), linked in its row or with options.
+    fn merge_configured_rows(
+        &self,
+        rows: Vec<BomRow>,
+        same: &BTreeMap<ComponentUid, ComponentUid>,
+    ) -> Vec<BomRow> {
         let mut identities: BTreeMap<ComponentUid, Option<ConfiguredIdentity>> = BTreeMap::new();
         let mut merged: Vec<(Option<ConfiguredIdentity>, BomRow)> = Vec::with_capacity(rows.len());
         for row in rows {
@@ -130,6 +149,16 @@ impl<K: Kernel> Document<K> {
                         && kept.materials == row.materials
                 })
             });
+            let counted = |component| same.get(&component).copied().unwrap_or(component);
+            let found = found.or_else(|| {
+                merged.iter().position(|(_, kept)| {
+                    kept.part.component != component
+                        && counted(kept.part.component) == counted(component)
+                        && kept.body.is_none()
+                        && row.body.is_none()
+                        && kept.materials == row.materials
+                })
+            });
             match found {
                 Some(at) => {
                     let kept = &mut merged[at].1;
@@ -142,6 +171,26 @@ impl<K: Kernel> Document<K> {
             }
         }
         merged.into_iter().map(|(_, row)| row).collect()
+    }
+
+    /// The library components with Modeled Threads (mitcad#6716) that the
+    /// parts lists count as another component of the design: the first of
+    /// the same size of the same library component, of the same materials,
+    /// whose threads are not modeled. `list` is [`Document::parts_list`].
+    pub fn counted_as(&self, list: &[PartsListRow]) -> BTreeMap<ComponentUid, ComponentUid> {
+        let modeled = |row: &PartsListRow| self.state.has_modeled_threads(row.component);
+        let materials = |component| self.component_part_materials(component, component, &[]);
+        list.iter()
+            .filter(|row| modeled(row))
+            .filter_map(|row| {
+                let other = list.iter().find(|other| {
+                    same_library_part(other, row)
+                        && !modeled(other)
+                        && materials(other.component) == materials(row.component)
+                })?;
+                Some((row.component, other.component))
+            })
+            .collect()
     }
 
     /// Unknown/unsupported geometry is never considered equal to another
@@ -325,6 +374,7 @@ impl<K: Kernel> Document<K> {
             }
         }
         let mut parts = self.parts_list();
+        let same = self.counted_as(&parts);
         parts.push(PartsListRow {
             component: ComponentUid::ROOT,
             name: String::new(),
@@ -391,7 +441,12 @@ impl<K: Kernel> Document<K> {
                 own.quantity = 0;
                 let mut by_material: Vec<(Vec<String>, BomRow)> = Vec::new();
                 let measured = if group_identical {
-                    self.part_signature(&own_bodies)
+                    // One with Modeled Threads as the part it counts as
+                    // (mitcad#6716).
+                    match same.get(&part.component) {
+                        Some(other) => self.part_signature(&self.component_bodies(*other)),
+                        None => self.part_signature(&own_bodies),
+                    }
                 } else {
                     None
                 };
@@ -468,7 +523,7 @@ impl<K: Kernel> Document<K> {
                 quantity: row.part.quantity,
             }];
         }
-        let rows = self.merge_configured_rows(rows);
+        let rows = self.merge_configured_rows(rows, &same);
         if !group_identical {
             return rows;
         }

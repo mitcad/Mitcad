@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CutTargetsPanel.cpp app/framework/Selection.cpp app/browser app/files/MainWindowLinks.cpp
-# check-all sources: core/model/src/assembly_cut.rs core/model/src/features/extrude_scope.rs core/model-api/src/components.rs tools/cli
+# check-all sources: core/model-leaves/src/assembly_cut.rs core/model/src/features/extrude_scope.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/cut-linked-assembly.mitcad-ui tools/ui-scripts/cut-linked-assembly-part.json
 # check-all sources: tools/ui-scripts/cut-linked-assembly-holder.json tools/ui-scripts/cut-linked-assembly-check.json
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/HoleCommands.cpp app/commands/CommandSupport.cpp

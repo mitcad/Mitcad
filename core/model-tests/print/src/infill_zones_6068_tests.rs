@@ -10,6 +10,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -20,8 +21,9 @@ use mitcad_fea::topology::infill::{
     InfillResults, InfillTrial, InfillZone, OUTSIDE, SHELL, TrialOutcome, UniformInfill,
 };
 use mitcad_fea::{Mesh, Method, StaticSolution};
+use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, SimulationResults};
+use mitcad_model::{Document, ModelError, RecomputeMonitor, SimulationResults};
 use mitcad_model_api::DocumentApi;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -421,6 +423,10 @@ fn optimised() -> InfillResults {
 /// The block with a print strength study that optimises its infill and has
 /// the made up results.
 fn solved() -> Document<MockKernel> {
+    solved_with(optimised())
+}
+
+fn solved_with(optimised: InfillResults) -> Document<MockKernel> {
     let mut doc = block();
     command(
         &mut doc,
@@ -464,8 +470,10 @@ fn solved() -> Document<MockKernel> {
                 density: 1.27,
             }],
             infill: Vec::new(),
-            optimised: Some(Box::new(optimised())),
+            optimised: Some(Box::new(optimised)),
         }),
+        vibration: None,
+        impact: None,
     };
     doc.side_cache::<SimulationResults>()
         .put("Print", Arc::new(results));
@@ -577,6 +585,59 @@ fn use_in_print_settings_is_one_step_and_keeps_the_results() {
     assert_eq!(settings["infill_zones"], Value::Null);
     let study = &query(&doc, json!({"query": "simulation_studies"}))[0];
     assert_eq!(study["print"]["wall_loops"], Value::Null);
+}
+
+/// Zones the feature refuses are found when the print settings are set:
+/// those go back, and Redo offers the user's step (mitcad#6778).
+#[test]
+fn use_in_print_settings_that_fails_leaves_redo() {
+    let mut found = optimised();
+    found.zones[1].density = 1.2;
+    let mut doc = solved_with(found);
+    undo_a_step(&mut doc);
+    let error = fails_and_leaves_redo(&mut doc, |doc| {
+        doc.command(&json!({"cmd": "use_simulation_infill", "name": "Print"}).to_string())
+    });
+    assert!(error.contains("infill density must be from 0"), "{error}");
+}
+
+/// Cancelled while its zones are built, after the print settings were set
+/// in steps of their own: the design, its Undo and its Redo are as they
+/// were (mitcad#6473).
+#[test]
+fn use_in_print_settings_cancelled_at_its_zones_leaves_the_design_as_it_was() {
+    let use_it = json!({"cmd": "use_simulation_infill", "name": "Print"});
+    let zones = command(&mut solved(), use_it)["feature"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut doc = solved();
+    command(
+        &mut doc,
+        json!({"cmd": "set_property", "owner": "F2.b0", "set": "Print Process", "key": "perimeters", "value": 5}),
+    );
+    command(&mut doc, json!({"cmd": "undo"}));
+    let as_it_is = |doc: &Document<MockKernel>| {
+        (
+            doc.to_json(),
+            doc.revision(),
+            doc.undo_depth(),
+            doc.undo_label().map(str::to_owned),
+            doc.redo_label().map(str::to_owned),
+        )
+    };
+    let before = as_it_is(&doc);
+    assert!(before.4.is_some(), "a step to redo");
+    let monitor = Arc::new(RecomputeMonitor::new());
+    monitor.limit_evaluations([(zones, Duration::ZERO)]);
+    doc.set_monitor(Some(monitor.clone()));
+    assert_eq!(
+        doc.use_simulation_infill("Print").unwrap_err(),
+        ModelError::Cancelled
+    );
+    assert!(monitor.is_cancelled());
+    assert_eq!(as_it_is(&doc), before);
 }
 
 #[test]

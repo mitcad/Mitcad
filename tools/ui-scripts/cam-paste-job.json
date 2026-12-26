@@ -1,0 +1,48 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Copy and Paste of CAM operations that follow each other (mitcad#6618), tools/ui-cam-paste-test.sh: the design copied from. A 40 x 30 block 10 high (F2.b0) with an area to pocket (F3) and one to carve (F4), and the setup Job (id 1): Rough (2), Rest (3) after it with the 2 mm end mill, Clear (5) before Carve (4), Rough and Rest in the pattern Two parts, manual G-code first (Hold) and after Carve (Look)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [5, 10], "width": 12, "height": 10},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [22, 10], "width": 12, "height": 10},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}},
+      {"number": 2, "name": "90 degree engraver", "shape": {"kind": "engraver", "angle": 90, "tip_diameter": 0},
+       "diameter": 6, "flute_length": 6, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}},
+      {"number": 3, "name": "2 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 2,
+       "flute_length": 6, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 600, "plunge_feed": 150}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"name": "Job", "machine": "router", "stock": {"kind": "around_bodies", "top": 0}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Rough", "kind": {"type": "pocket"}, "tool": 1,
+    "inputs": [{"kind": "region", "sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"bottom": -3, "step_down": 3}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Rest", "tool": 3,
+    "kind": {"type": "rest", "source": {"kind": "operation", "operation": 2}},
+    "inputs": [{"kind": "region", "sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"bottom": -3, "step_down": 3}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Carve", "kind": {"type": "v_carve", "flat_depth": 1}, "tool": 2,
+    "inputs": [{"kind": "region", "sketch": "F4", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"top": 0}}},
+  {"cmd": "cam_operation_add", "setup": 1, "index": 2, "operation": {"name": "Clear",
+    "kind": {"type": "v_carve_clearance", "v_carve": 4}, "tool": 3}},
+  {"cmd": "cam_setup_edit", "setup": 1, "changes": {
+    "patterns": [{"name": "Two parts", "operations": [2, 3], "kind": {"type": "linear", "count": 2}}],
+    "manual_code": [{"name": "Hold", "text": "M0"}, {"name": "Look", "after": 4, "text": "M0"}]}}
+]

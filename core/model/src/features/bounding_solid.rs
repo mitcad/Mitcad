@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{BoundingBox, Kernel};
@@ -93,6 +94,14 @@ impl FeatureInfo for BoundingSolidDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

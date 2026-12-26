@@ -3,7 +3,7 @@
 # check-all sources: app/commands/MoveCommands.cpp app/commands/CommandSupport.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSessionPicks.cpp
 # check-all sources: core/model/src/features/combine.rs core/model/src/features/extrude_scope.rs
-# check-all sources: core/model/src/assembly_cut.rs core/model/src/sheet tools/cli
+# check-all sources: core/model-leaves/src/assembly_cut.rs core/model/src/sheet core/model-leaves/src/sheet tools/cli
 # Combine Cut of Target Bodies picked one by one (mitcad#3486, the UI test
 # of mitcad#3230), through the real UI. Cover:1 is a folded sheet, Bracket
 # a solid block placed twice (Bracket:1, Bracket:2), the root has a Plate,

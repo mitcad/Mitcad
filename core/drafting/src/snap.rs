@@ -440,6 +440,7 @@ impl Kinds {
 /// Where the pointer snaps in a space: the object snap that holds, else
 /// a guide's point, else the pointer itself. Looks only at the entities
 /// the index finds near the pointer.
+/// Invisible entities are passed over.
 pub fn snap(store: &Store<Entity>, ask: &SnapAsk<'_>) -> Snapped {
     snap_with(store, None, ask)
 }
@@ -447,12 +448,29 @@ pub fn snap(store: &Store<Entity>, ask: &SnapAsk<'_>) -> Snapped {
 /// Where the pointer snaps in a space of a drawing with these tables: as
 /// [`snap`], and on the entities of the block references near the pointer
 /// too, placed where the references show them (mitcad#4747), each found
-/// through its block's own index.
+/// through its block's own index. Only on what is drawn (mitcad#6468): not
+/// on an entity that is invisible or whose layer is off or frozen, in a
+/// block too, nor on the reference a block is edited in place through.
 pub fn snap_in(tables: &Tables, store: &Store<Entity>, ask: &SnapAsk<'_>) -> Snapped {
-    snap_with(store, Some(tables), ask)
+    snap_in_viewport(tables, &[], store, ask)
 }
 
-fn snap_with(store: &Store<Entity>, tables: Option<&Tables>, ask: &SnapAsk<'_>) -> Snapped {
+/// [`snap_in`] through a model space viewport that freezes the layers
+/// `frozen`: what it does not draw is not snapped to (mitcad#6468).
+pub fn snap_in_viewport(
+    tables: &Tables,
+    frozen: &[Handle],
+    store: &Store<Entity>,
+    ask: &SnapAsk<'_>,
+) -> Snapped {
+    snap_with(store, Some(points::Shown { tables, frozen }), ask)
+}
+
+fn snap_with(
+    store: &Store<Entity>,
+    shown: Option<points::Shown<'_>>,
+    ask: &SnapAsk<'_>,
+) -> Snapped {
     let aperture = if ask.aperture.is_finite() {
         ask.aperture.max(0.0)
     } else {
@@ -462,7 +480,7 @@ fn snap_with(store: &Store<Entity>, tables: Option<&Tables>, ask: &SnapAsk<'_>) 
     let mut looked_at = 0;
     if kinds.any() && ask.cursor.iter().all(|v| v.is_finite()) {
         let near = Rect::around(ask.cursor, aperture);
-        let found = points::object_snap(store, tables, ask, kinds, aperture, &near, &mut looked_at);
+        let found = points::object_snap(store, shown, ask, kinds, aperture, &near, &mut looked_at);
         if let Some(mut s) = found {
             s.looked_at = looked_at;
             return s;

@@ -16,7 +16,9 @@
 //! the tool's length comes from the tool in the spindle, as the setup's
 //! placement means it, not from the length offset words. After G27, G28, G30, a probing move (G38.2 to
 //! G38.5, MillenniumOS's G6500 to G6699) or a tool change (M6, or T alone
-//! where T changes the tool), the position is not known until the axes
+//! where T changes the tool, as the controller's dialect says:
+//! [`ToolWord`]) or a subprogram's call (M97, M98; its lines
+//! are not read), the position is not known until the axes
 //! are given again. What it does not follow it refuses in words, with the
 //! line: work offsets set by the program (G10, G92), inverse time feeds,
 //! parameters and expressions, other axes, other commands.
@@ -169,17 +171,75 @@ impl From<GcodeError> for CamError {
     }
 }
 
+/// What a T word does on a line without M6; each dialect says it of its
+/// controller ([`crate::post::PostProcessor::tool_word`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolWord {
+    /// It names the next tool, which M6 changes to: no move.
+    #[default]
+    Names,
+    /// It changes the tool, and the change may move the machine.
+    Changes,
+    /// It selects the tool and runs RepRapFirmware's tool change macros,
+    /// which may move the machine. As its G-code dictionary says, a P word
+    /// picks the macros by its bits (tfree 1, tpre 2, tpost 4; `T1 P0` runs
+    /// none), a negative number deselects the tool, `T R1` selects the one
+    /// a restore point holds, and T without a number only reports the tool.
+    RunsMacros,
+}
+
+impl ToolWord {
+    /// Whether a T word that selects a tool, with this P word of its own,
+    /// may move the machine.
+    fn moves(self, p: Option<f64>) -> bool {
+        const MACROS: u64 = 1 | 2 | 4;
+        match self {
+            ToolWord::Names => false,
+            ToolWord::Changes => true,
+            ToolWord::RunsMacros => {
+                p.is_none_or(|p| p < 0.0 || p.fract() != 0.0 || (p as u64) & MACROS != 0)
+            }
+        }
+    }
+}
+
+/// Whether a post's tool change lines, their values filled in, change the
+/// tool by the T word alone: a T word and no M6 in any of them.
+pub(crate) fn change_by_t_alone(lines: &[String]) -> bool {
+    let words: Vec<Word> = lines
+        .iter()
+        .flat_map(|l| words(l, false).unwrap_or_default())
+        .collect();
+    words.iter().any(|w| w.letter == 'T')
+        && !words.iter().any(|w| w.letter == 'M' && code(w.value) == 60)
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Word {
     letter: char,
+    /// Not a number: a T without one, where the controller has it.
     value: f64,
 }
 
 const NO_NUMBER: &str = "A word of a line has no number.";
+const EXPRESSION: &str = "A line uses parameters or expressions, which the reader does not follow.";
+
+/// Why a word has no number, from what stands in the number's place: a
+/// parameter (`X#5221`), an expression (`X[#1 + 2]`), a function
+/// (`X SIN[30]`) or a condition (`IF [#1 GT 2]`), else nothing it knows.
+fn no_number(rest: &[char]) -> &'static str {
+    let next = rest
+        .iter()
+        .find(|c| !(c.is_ascii_alphabetic() || matches!(c, ' ' | '\t')));
+    match next {
+        Some('#' | '[') => EXPRESSION,
+        _ => NO_NUMBER,
+    }
+}
 
 /// The words of a line, without its comments, quoted texts, line marks
-/// and checksum.
-fn words(text: &str) -> Result<Vec<Word>, &'static str> {
+/// and checksum; with `bare_t` a T may stand without a number.
+fn words(text: &str, bare_t: bool) -> Result<Vec<Word>, &'static str> {
     let chars: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
     let mut i = 0;
@@ -196,9 +256,7 @@ fn words(text: &str) -> Result<Vec<Word>, &'static str> {
             }
             ';' | '*' => break,
             '#' | '[' | '<' => {
-                return Err(
-                    "A line uses parameters or expressions, which the reader does not follow.",
-                );
+                return Err(EXPRESSION);
             }
             c if c.is_ascii_alphabetic() => {
                 let letter = c.to_ascii_uppercase();
@@ -226,6 +284,18 @@ fn words(text: &str) -> Result<Vec<Word>, &'static str> {
                     }
                     continue;
                 }
+                if bare_t
+                    && letter == 'T'
+                    && chars.get(i).is_none_or(|c| {
+                        c.is_ascii_alphabetic() || matches!(c, ';' | '(' | '*' | '\r')
+                    })
+                {
+                    out.push(Word {
+                        letter,
+                        value: f64::NAN,
+                    });
+                    continue;
+                }
                 let start = i;
                 if i < chars.len() && (chars[i] == '+' || chars[i] == '-') {
                     i += 1;
@@ -238,7 +308,7 @@ fn words(text: &str) -> Result<Vec<Word>, &'static str> {
                     i += 1;
                 }
                 if digits == 0 {
-                    return Err(NO_NUMBER);
+                    return Err(no_number(&chars[i..]));
                 }
                 let s: String = chars[start..i].iter().collect();
                 let value: f64 = s.parse().map_err(|_| NO_NUMBER)?;
@@ -291,10 +361,12 @@ pub struct GcodeReader {
     /// the spindle; off, the tool is only what [`GcodeReader::set_tool`]
     /// sets.
     pub follow_tools: bool,
-    /// Whether T alone changes the tool (RepRapFirmware and MillenniumOS
-    /// run their tool change macros on it), rather than M6.
-    pub select_on_t: bool,
+    /// What T does on a line without M6: the dialect's
+    /// ([`crate::post::Posted::tool_word`]).
+    pub tool_word: ToolWord,
     at: Known,
+    /// Whether the last line left the position not known.
+    lost: bool,
     tool: Option<u32>,
     next_tool: Option<u32>,
     inches: bool,
@@ -317,8 +389,9 @@ impl GcodeReader {
             offsets,
             lengths,
             follow_tools: true,
-            select_on_t: false,
+            tool_word: ToolWord::Names,
             at: [None; 3],
+            lost: false,
             tool: None,
             next_tool: None,
             inches: false,
@@ -340,6 +413,13 @@ impl GcodeReader {
 
     pub fn set_at(&mut self, at: Known) {
         self.at = at;
+    }
+
+    /// Whether the last line read may have moved the machine to where the
+    /// program does not say (a home or park move, a probing, a tool change,
+    /// a subprogram): there is no [`GMove`] for that.
+    pub fn lost(&self) -> bool {
+        self.lost
     }
 
     /// The tool in the spindle.
@@ -419,13 +499,15 @@ impl GcodeReader {
             line: number,
             message: message.to_string(),
         };
-        let words = words(text).map_err(fail)?;
+        self.lost = false;
+        let words = words(text, self.tool_word == ToolWord::RunsMacros).map_err(fail)?;
         let mut g = Vec::new();
         let mut m = Vec::new();
         let mut axes: Known = [None; 3];
         let mut ijk: Known = [None; 3];
         let (mut r, mut f, mut t, mut p) = (None, None, None, None);
         let mut other_axis = false;
+        let mut bare_t = false;
         for w in &words {
             match w.letter {
                 'G' => g.push(code(w.value)),
@@ -439,6 +521,7 @@ impl GcodeReader {
                 'I' | 'J' | 'K' => ijk[(w.letter as u8 - b'I') as usize] = Some(w.value),
                 'R' => r = Some(w.value),
                 'F' => f = Some(w.value),
+                'T' if w.value.is_nan() => bare_t = true,
                 'T' => t = Some(w.value),
                 'P' => p = Some(w.value),
                 'A' | 'B' | 'C' | 'U' | 'V' => other_axis = true,
@@ -461,15 +544,30 @@ impl GcodeReader {
         }
         let change = m.contains(&60);
         if let Some(t) = t {
-            if t < 0.0 || t.fract() != 0.0 {
+            let deselects = t < 0.0 && self.tool_word == ToolWord::RunsMacros;
+            if (t < 0.0 && !deselects) || t.fract() != 0.0 {
                 return Err(fail("A tool number must be a whole number."));
             }
-            self.next_tool = Some(t as u32);
-            if self.select_on_t && !change {
-                if self.follow_tools {
-                    self.tool = self.next_tool;
-                }
+            self.next_tool = (!deselects).then_some(t as u32);
+        }
+        // `T R1`: the tool of a restore point, whose number is not said.
+        let restored = bare_t && t.is_none() && r.is_some();
+        if restored {
+            self.next_tool = None;
+        }
+        if (t.is_some() || restored) && !change && self.tool_word != ToolWord::Names {
+            if self.follow_tools {
+                self.tool = self.next_tool;
+            }
+            // A P beside another command is that command's.
+            let own_p = if g.is_empty() && m.is_empty() {
+                p
+            } else {
+                None
+            };
+            if self.tool_word.moves(own_p) {
                 self.at = [None; 3];
+                self.lost = true;
             }
         }
         if change {
@@ -478,6 +576,12 @@ impl GcodeReader {
             }
             // The controller's change may move the machine.
             self.at = [None; 3];
+            self.lost = true;
+        }
+        if m.contains(&970) || m.contains(&980) {
+            // A subprogram's own moves are not read.
+            self.at = [None; 3];
+            self.lost = true;
         }
         let mut machine = false;
         // The axis words belong to a command that is not a move.
@@ -531,6 +635,7 @@ impl GcodeReader {
         if lost {
             // Homed, parked or probed: where is not known.
             self.at = [None; 3];
+            self.lost = true;
             return Ok(Vec::new());
         }
         if takes_axes || axes.iter().all(Option::is_none) {

@@ -27,7 +27,7 @@
 //!
 //! A component linked with options or in a row (mitcad#801) is made by a
 //! derived part, which evaluates the design and says the names its bodies
-//! have there (`Output::source_names`). After every recompute its bodies
+//! have there (`Extras::source_names`). After every recompute its bodies
 //! take them by the same rules, in the undo step of the edit
 //! ([`DocState::follow_part_names`], mitcad#6286): on insert, when its
 //! row or values change, when a parameter one of its values uses changes
@@ -172,8 +172,15 @@ impl DocState {
             let recorded = |i: usize| link.given.get(i).and_then(|look| look.name.as_ref());
             // A number that has no body now (mitcad#6305) keeps the name the
             // design gave the body it waits for.
-            let away = |i: usize| output.source_bodies.get(i).is_some_and(String::is_empty);
+            let away = |i: usize| {
+                output
+                    .extras
+                    .source_bodies
+                    .get(i)
+                    .is_some_and(String::is_empty)
+            };
             let mut names: Vec<Option<String>> = output
+                .extras
                 .source_names
                 .iter()
                 .enumerate()

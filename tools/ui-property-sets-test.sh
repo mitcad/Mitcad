@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser app/build app/MainWindow.cpp app/MainWindowContextMenu.cpp tools/cli core/model-base/src/properties.rs core/model/src/document/properties.rs core/model-api/src/properties.rs
-# check-all sources: app/files/MainWindowFiles.cpp core/model/src/document/design_summary.rs core/model/src/file core/model-api/src/design_properties.rs
+# check-all sources: app/files/MainWindowFiles.cpp core/model-commands/src/document/design_summary.rs core/model/src/file core/model-leaves/src/file core/model-api/src/design_properties.rs
 # check-all sources: core/model/src/document/property_references.rs
 # Property Sets (mitcad#496) through the real UI, on a design with a
 # component Wall placed twice (Wall:1, Wall:2) holding the body Panel, and

@@ -101,3 +101,8 @@ pub mod surface_quality;
 // Kernel calls given up by a Cancel or the time limit (mitcad#1917), the
 // kernel's part given as hooks (mitcad#4444).
 pub mod abandon;
+// Ratios entered and shown as percentages (mitcad#6183).
+pub mod ratio;
+// Solids given face by face with the edges their faces share: a board
+// folded along a curved line (mitcad#6787).
+pub mod exact_body;

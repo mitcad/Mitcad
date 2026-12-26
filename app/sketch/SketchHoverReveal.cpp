@@ -244,8 +244,9 @@ void SketchController::toggleAnnotations() {
     return;
   }
   const AnnotationDisplay next = toggledAnnotations(AnnotationDisplay{m_showDimensions, m_showConstraints});
-  qDebug().noquote() << QStringLiteral("Sketch dimensions and constraints %1")
-                            .arg(next.dimensions ? QStringLiteral("shown") : QStringLiteral("hidden"));
+  const auto word = [](bool shown) { return shown ? QStringLiteral("shown") : QStringLiteral("hidden"); };
+  qDebug().noquote() << QStringLiteral("Sketch dimensions %1, constraints %2")
+                            .arg(word(next.dimensions), word(next.constraints));
   if (next.dimensions != m_showDimensions) {
     setShowDimensions(next.dimensions);
   }

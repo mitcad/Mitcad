@@ -1104,8 +1104,10 @@ impl PlacedConnector {
 /// they changed (mitcad#6316: another fastener, another size), as when they
 /// are placed: along their elongated holes from the holes' centres, a
 /// connector's after another's. The moves join the undo steps after `depth`
-/// into one, named as the last of them; a move the document refuses takes
-/// those steps back. Nothing without such a step.
+/// into one, named as the last of them. Nothing without such a step. When
+/// the document refuses the moves, the steps stay for the command to take
+/// back: it runs from its first step on under
+/// [`Document::taken_back_if_failed`] (mitcad#6784).
 pub(crate) fn clear_placed<K: Kernel>(
     doc: &mut Document<K>,
     fasteners: &[ComponentUid],
@@ -1164,7 +1166,7 @@ pub(crate) fn clear_placed<K: Kernel>(
         return Ok(());
     }
     let label = doc.undo_label().unwrap_or("Edit").to_owned();
-    let moved = doc.apply(|state| {
+    doc.apply(|state| {
         for (joint, offset) in &moves {
             let entry = state
                 .entry(*joint)
@@ -1176,13 +1178,9 @@ pub(crate) fn clear_placed<K: Kernel>(
             }
         }
         Ok((label.clone(), ()))
-    });
+    })?;
     doc.merge_undo(depth, &label);
-    if moved.is_err() {
-        // Back to before the command.
-        let _ = doc.undo();
-    }
-    moved
+    Ok(())
 }
 
 /// The clashes of placed connectors' fasteners, as an extension trait

@@ -739,6 +739,8 @@ void checkFunnel() {
       std::printf("  %s: %s face, %d triangles, off by %.3g mm, normals turned by %.3g degrees\n", how,
                   type == GeomAbs_Torus ? "torus" : type == GeomAbs_Cone ? "cone" : "cylinder",
                   mesh.IsNull() ? -1 : mesh->NbTriangles(), fit.off, fit.turn);
+      // Without a mesh faceFit has nothing to measure and answers 0.
+      CHECK(!mesh.IsNull() && mesh->HasUVNodes());
       CHECK(fit.off <= deviation * 1.05);
       if (type == GeomAbs_Torus) {
         ++tori;

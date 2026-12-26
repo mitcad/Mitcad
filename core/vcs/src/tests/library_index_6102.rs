@@ -77,11 +77,17 @@ fn case() -> String {
     design(&commands)
 }
 
-/// A rod cut to length (a Build part) without a length option of its own.
+/// A rod cut to length (a Build part) without a length option of its own,
+/// threaded: the only one of the designs with a thread (mitcad#6716).
 fn rod() -> String {
     design(&[
         json!({"cmd": "add_parameter", "name": "D", "expression": "8 mm"}),
         json!({"cmd": "add_parameter", "name": "L", "expression": "1980 mm"}),
+        json!({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+            "diameter": "D", "height": "L", "operation": "new_body"}}),
+        json!({"cmd": "add_feature", "def": {"type": "thread",
+            "faces": [{"body": "F1.b0", "face": "F1:side0"}],
+            "thread": {"standard": "trapezoidal", "designation": "Tr8x1.5"}, "modeled": false}}),
     ])
 }
 
@@ -205,6 +211,14 @@ fn a_library_answers_the_same_with_an_index() {
     assert_eq!(without["b"], json!([]));
     assert_eq!(without["installed"][0][4], json!(["L"]));
     assert_eq!(without["build"], json!([["rod", []]]));
+    // Whether a component has threads, and its choice Modeled Threads.
+    for (component, threads, choice) in [(0, false, Value::Null), (2, true, json!(false))] {
+        let shown = &without["show"][component];
+        assert_eq!(shown["threads"], threads, "{shown}");
+        assert_eq!(shown["modeled_threads"], choice, "{shown}");
+    }
+    assert_eq!(without["pin"]["modeled_threads"], Value::Null);
+    assert_eq!(without["rod"]["modeled_threads"], false);
 
     // The index written: one line per design, by the id git gives it.
     let written = library_command(&cache, None, json!({"cmd": "library_index", "dir": dir}));

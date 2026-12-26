@@ -59,7 +59,7 @@ pub use entities::{Corner, EdgeChain};
 pub use fieldcraft::FieldCraftMesher;
 pub use sizes::{LocalRegion, LocalSize, MeshSizes, SurfaceTolerance};
 pub use surface::{FaceSurface, SurfaceMesh, Triangulation};
-pub use volume::{BoundaryTriangle, MeshControl, MeshError, VolumeMesh, VolumeMesher};
+pub use volume::{BoundaryTriangle, MeshControl, MeshError, MeshStep, VolumeMesh, VolumeMesher};
 
 use reference::Reference;
 

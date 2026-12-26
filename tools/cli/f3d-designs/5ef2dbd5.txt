@@ -144,9 +144,11 @@ after the replay: 15
 # on to x = -6.55 over the corner, 0.0172 mm from the replay's and
 # 0.013 mm from its own mirror image (DRAW on the final plates). The
 # replay's plate is its own mirror image at both ends. The rest of the
-# plate agrees within 0.003 mm, #91's corners within 0.0009 mm. The probe
-# writes #38's and #39's bodies, so that
-# tools/import-dump/5ef2dbd5-tab-end-roundings.tcl runs both on the
+# plate agrees within 0.003 mm, #91's corners within 0.0009 mm. A probe
+# (a second import with `MITCAD_IMPORT_DUMP=5ef2dbd5.items` and
+# `MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13`, gone since its tickets are
+# done) wrote #38's and #39's bodies, on which
+# tools/import-dump/5ef2dbd5-tab-end-roundings.tcl ran both on the
 # file's own states before them (core/import/docs/f3d-rounds-4.md,
 # "The corner of 5ef2dbd5's #39 at the tab's end").
 # That run (mitcad#5907, f3d-rounds-4.md, "#38 and #39 of 5ef2dbd5 on
@@ -169,5 +171,4 @@ after the replay: 15
 # bodies took 4.96 s of it, the plate 3.95 s (15.51 s before)
 # (mitcad#6086).
 accepted deviation: 0.025 mm on the stored body of 229 faces: the file's own rounding #38 ends otherwise at one of the tab's two mirrored ends (a sliver at its edge's start) and #39 follows it there, while the replay builds both ends alike
-probe: MITCAD_IMPORT_DUMP=5ef2dbd5.items MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13
 own test: up to 74 s in the bundle checks of 22.12.2026 (mitcad#6060)

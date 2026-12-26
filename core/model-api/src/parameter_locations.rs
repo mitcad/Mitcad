@@ -3,8 +3,10 @@
 //! every parameter's references with their model paths, read-only, for
 //! Edit Parameters' grouping by model location or by parameter.
 
+use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, ModelPlace};
+use mitcad_model_commands::ModelPlace;
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 /// `{"parameters": [{name, references}]}` in the parameters' order; each

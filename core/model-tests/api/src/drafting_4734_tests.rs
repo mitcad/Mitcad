@@ -371,7 +371,8 @@ fn a_sheets_lines_and_arcs_of_before_move_into_its_paper_space_and_look_the_same
 /// refused. Such a file is refused as before, with the same words, its
 /// items left where they were; a design of before with a sheet's lines,
 /// arcs and a text note opens with the note where it was and the lines and
-/// arcs in the paper space, looking the same as one drawn now.
+/// arcs in the paper space under their own numbers (how they look: the
+/// test above).
 #[test]
 fn a_sheet_of_before_kept_lines_and_arcs_its_texts_were_notes() {
     for (item, words) in [
@@ -396,41 +397,27 @@ fn a_sheet_of_before_kept_lines_and_arcs_its_texts_were_notes() {
         assert!(error.contains(words), "{error}");
     }
 
-    // Drawn now: a line, an arc and a text note on the sheet.
+    // Drawn now: a text note on the sheet.
     let mut now = drawing();
     let note = json!({"cmd": "paste_drawing_items", "drawing": "D1", "sheet": 0,
                       "items": {"notes": [{"id": 9, "text": "KEEP CLEAR", "at": [80, 60]}],
                                 "anchor": [80, 60]},
                       "at": [80, 60]});
-    command(&mut now, note.clone());
-    let line = command(
-        &mut now,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "line", "sheet": 0,
-               "points": [[20, 20], [60, 20]], "pen": "thick"}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
-    let arc = command(
-        &mut now,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "arc", "sheet": 0,
-               "points": [[65, 110], [75, 110], [65, 120]], "pattern": "dashed"}),
-    )["annotation"]
-        .as_u64()
-        .unwrap();
+    command(&mut now, note);
 
-    // The same in a file of before: the note as it is, the lines and arcs
-    // in the sheet's sketch, with the numbers they have when drawn now.
-    let mut base = drawing();
-    command(&mut base, note);
-    let mut old: Value = serde_json::from_str(&base.to_json()).unwrap();
+    // The same in a file of before: the note as it is, a line and an arc in
+    // the sheet's sketch.
+    let mut old: Value = serde_json::from_str(&now.to_json()).unwrap();
     old["drawings"][0]["sheets"][0]["sketch"] = json!([
-        {"type": "line", "id": line, "from": [20.0, 20.0], "to": [60.0, 20.0], "pen": "thick"},
-        {"type": "arc", "id": arc, "center": [65.0, 110.0], "radius": 10.0, "start": 0.0,
+        {"type": "line", "id": 5, "from": [20.0, 20.0], "to": [60.0, 20.0], "pen": "thick"},
+        {"type": "arc", "id": 6, "center": [65.0, 110.0], "radius": 10.0, "start": 0.0,
          "end": std::f64::consts::FRAC_PI_2, "pen": "hidden"}
     ]);
     let upgraded = Document::from_json(&old.to_string(), MockKernel::default()).unwrap();
-    assert_eq!(items(&upgraded, line), items(&now, line));
-    assert_eq!(items(&upgraded, arc), items(&now, arc));
+    // Each keeps its number (`items` finds no group of a number not there).
+    for number in [5, 6] {
+        assert!(!items(&upgraded, number).is_null(), "{number}");
+    }
     // The note is a note of the sheet in both, drawn the same; only the
     // lines and arcs are entities of the paper space.
     let notes = |doc: &Document<MockKernel>| -> Vec<Value> {

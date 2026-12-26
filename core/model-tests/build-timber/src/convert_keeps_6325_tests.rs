@@ -93,7 +93,7 @@ fn assert_same_motions(was: &ExplodeState, now: &ExplodeState, old: BodyUid, new
             .collect();
         assert_eq!(b.parts, parts, "{}", a.name);
         assert!(
-            (a.distance - b.distance).abs() < 1e-9 && (a.angle - b.angle).abs() < 1e-9,
+            (a.distance - b.distance).abs() < 1e-6 && (a.angle - b.angle).abs() < 1e-9,
             "{a:?} {b:?}"
         );
         assert_eq!(a.direction.is_some(), b.direction.is_some(), "{b:?}");

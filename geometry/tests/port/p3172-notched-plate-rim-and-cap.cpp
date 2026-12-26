@@ -182,24 +182,45 @@ bool one_valid_solid(const char* what, const TopoDS_Shape& result) {
   return ok;
 }
 
+// The volume of a boolean's result, the boolean checked: one that fails
+// gives no shape, whose volume of 0 would pass for no difference.
+double volume_checked(BRepAlgoAPI_BooleanOperation& op, TopoDS_Shape* result = nullptr) {
+  const bool done = op.IsDone() && !op.HasErrors();
+  CHECK(done);
+  if (done && result != nullptr) {
+    *result = op.Shape();
+  }
+  return done ? port::volume_of(op.Shape()) : 1e300;
+}
+
 // What of a and b inside the box from (x, y, -0.5), dx by dy by 2, lies in
 // one and not the other: both volumes at most 1e-6 (the plate's own volume
-// integrates poorly, a small piece of it well).
+// integrates poorly, a small piece of it well), and the two pieces' volumes
+// within 1e-3 (a layer thinner than the faces' tolerances is no difference
+// to the cut).
 void check_same_near(const char* what, const TopoDS_Shape& a, const TopoDS_Shape& b, double x, double y,
                      double dx, double dy) {
   const auto         t0  = std::chrono::steady_clock::now();
   const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(x, y, -0.5), dx, dy, 2.0).Shape();
-  const TopoDS_Shape pa  = BRepAlgoAPI_Common(a, box).Shape();
-  const TopoDS_Shape pb  = BRepAlgoAPI_Common(b, box).Shape();
-  const auto         t1  = std::chrono::steady_clock::now();
-  const double       ab  = port::volume_of(BRepAlgoAPI_Cut(pa, pb).Shape());
-  const double       ba  = port::volume_of(BRepAlgoAPI_Cut(pb, pa).Shape());
-  const auto         t2  = std::chrono::steady_clock::now();
+  TopoDS_Shape       pa, pb;
+  BRepAlgoAPI_Common in_a(a, box), in_b(b, box);
+  const double       va = volume_checked(in_a, &pa);
+  const double       vb = volume_checked(in_b, &pb);
+  if (pa.IsNull() || pb.IsNull()) {
+    std::printf("%s: no common part with the box\n", what);
+    return;
+  }
+  const auto      t1 = std::chrono::steady_clock::now();
+  BRepAlgoAPI_Cut a_less_b(pa, pb), b_less_a(pb, pa);
+  const double    ab = volume_checked(a_less_b);
+  const double    ba = volume_checked(b_less_a);
+  const auto      t2 = std::chrono::steady_clock::now();
   std::printf("%s: %.9f here, %.9f expected, differences %.3g and %.3g (the box's commons %.1f s, the "
               "differences %.1f s)\n",
-              what, port::volume_of(pa), port::volume_of(pb), ab, ba,
-              std::chrono::duration<double>(t1 - t0).count(), std::chrono::duration<double>(t2 - t1).count());
-  CHECK(port::volume_of(pa) > 1.0);
+              what, va, vb, ab, ba, std::chrono::duration<double>(t1 - t0).count(),
+              std::chrono::duration<double>(t2 - t1).count());
+  CHECK(va > 1.0);
+  CHECK(std::abs(va - vb) < 1e-3);
   CHECK(std::abs(ab) < 1e-6 && std::abs(ba) < 1e-6);
 }
 

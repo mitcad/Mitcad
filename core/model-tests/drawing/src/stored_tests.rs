@@ -224,6 +224,7 @@ fn sample() -> Drawing {
         sketches: Vec::new(),
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
+        show_zone: false,
         model_space_number: None,
     };
     let projected = DrawingView {
@@ -262,6 +263,7 @@ fn sample() -> Drawing {
         sketches: Vec::new(),
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
+        show_zone: false,
         model_space_number: None,
     };
     let section = DrawingView {
@@ -308,6 +310,7 @@ fn sample() -> Drawing {
         sketches: Vec::new(),
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
+        show_zone: false,
         model_space_number: None,
     };
     let detail = DrawingView {
@@ -348,6 +351,7 @@ fn sample() -> Drawing {
         sketches: Vec::new(),
         hidden_marks: Vec::new(),
         hidden_placements: Vec::new(),
+        show_zone: false,
         model_space_number: None,
     };
     let mut sheet = DrawingSheet::new("Sheet1");

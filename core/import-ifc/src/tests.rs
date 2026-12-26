@@ -7,8 +7,8 @@
 use mitcad_ifc::IfcFile;
 use mitcad_ifc::geometry::TOO_MANY_ITEMS;
 use mitcad_ifc::testdata::{BUILDING, BUILDING_PRODUCTS};
-use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::{Document, Kernel};
 
 use super::{IfcOptions, Outcome, import_ifc};
 
@@ -108,7 +108,8 @@ fn features_of_the_elements() {
 
 /// A type's block used once as it is and once scaled non-uniformly and
 /// mirrored: the first an occurrence of the type's component, the second
-/// a copy of its extrusion, scaled.
+/// a copy of its extrusion, scaled. The block's x from -20 to 80 is not
+/// symmetric, so that its box tells the mirror.
 const SCALED: &str = r"ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');
@@ -141,8 +142,10 @@ DATA;
 #40=IFCREPRESENTATIONMAP(#12,#41);
 #41=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#42));
 #42=IFCEXTRUDEDAREASOLID(#43,$,#45,100.);
-#43=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,100.,100.);
+#43=IFCRECTANGLEPROFILEDEF(.AREA.,$,#46,100.,100.);
 #45=IFCDIRECTION((0.,0.,1.));
+#46=IFCAXIS2PLACEMENT2D(#47,$);
+#47=IFCCARTESIANPOINT((30.,0.));
 ENDSEC;
 END-ISO-10303-21;
 ";
@@ -150,6 +153,7 @@ END-ISO-10303-21;
 #[test]
 fn scaled_and_mirrored_maps_are_copied() {
     let kernel = MockKernel::default();
+    kernel.measures.set(true);
     let mut doc = Document::new(kernel);
     let file = IfcFile::parse(SCALED).expect("reads");
     let report = import_ifc(&mut doc, &file, "scaled.ifc", &IfcOptions::default());
@@ -169,6 +173,24 @@ fn scaled_and_mirrored_maps_are_copied() {
     assert_eq!(scaled.parametric, vec!["extrusion"]);
     assert_eq!(report.maps.len(), 1);
     assert_eq!(report.maps[0].occurrences, 1);
+    // Scaled by 2, 1 and 3, x turned round about the operator's origin at
+    // x = 500: 500 - 2 * 80 to 500 + 2 * 20.
+    let volume = scaled.volume.expect("a volume");
+    assert!((volume - 6e6).abs() < 1e-6 * 6e6, "{volume}");
+    let bodies = doc.bodies();
+    let copy = bodies
+        .iter()
+        .find(|b| b.name.starts_with("Scaled"))
+        .expect("the copy");
+    let copy = doc.kernel().bounding_box(copy.shape).unwrap().unwrap();
+    for (got, want) in [
+        (copy.min, [340.0, -50.0, 0.0]),
+        (copy.max, [540.0, 50.0, 300.0]),
+    ] {
+        for k in 0..3 {
+            assert!((got[k] - want[k]).abs() < 1e-6, "{copy:?}: {want:?}");
+        }
+    }
 }
 
 /// A building with one element, #20, whose body representation has the
@@ -211,10 +233,10 @@ fn import_quickly(text: &str) -> super::IfcReport {
     let file = IfcFile::parse(text).expect("reads");
     let started = std::time::Instant::now();
     let report = import_ifc(&mut doc, &file, "limits.ifc", &IfcOptions::default());
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
+    mitcad_test_time::assert_within(
+        "the import",
+        started.elapsed(),
+        std::time::Duration::from_secs(1),
     );
     report
 }

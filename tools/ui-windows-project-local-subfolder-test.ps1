@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/projects app/files app/framework/TestDriver.cpp app/framework/AppSettings.cpp
-# check-all sources: core/vcs core/model/src/file core/ffi/src/vcs.rs core/ffi/src/projects.rs core/ffi/src/remote.rs
+# check-all sources: core/vcs core/model/src/file core/model-leaves/src/file core/ffi/src/vcs.rs core/ffi/src/projects.rs core/ffi/src/remote.rs
 # New Project's Create as Local for Now in a folder that holds a file
 # (mitcad#1601) in the build VM, as tools/ui-project-local-subfolder-test.sh
 # on Linux: the shared driver script

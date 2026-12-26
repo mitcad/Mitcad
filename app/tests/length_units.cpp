@@ -277,7 +277,10 @@ void fractionalTests() {
   CHECK(mitcad::fractionalLengthText(std::nan(""), mitcad::LengthDisplay::FractionalInches).isEmpty());
   CHECK(mitcad::fractionalLengthText(1e300, mitcad::LengthDisplay::FeetInches).isEmpty());
 
-  // The model's names.
+  // The model's names, and back.
+  CHECK(mitcad::lengthDisplayName(mitcad::LengthDisplay::Decimal) == QStringLiteral("decimal"));
+  CHECK(mitcad::lengthDisplayName(mitcad::LengthDisplay::FractionalInches) == QStringLiteral("fractional_inches"));
+  CHECK(mitcad::lengthDisplayName(mitcad::LengthDisplay::FeetInches) == QStringLiteral("feet_inches"));
   for (const mitcad::LengthDisplay display : {mitcad::LengthDisplay::Decimal, mitcad::LengthDisplay::FractionalInches,
                                               mitcad::LengthDisplay::FeetInches}) {
     CHECK(mitcad::lengthDisplayFromName(mitcad::lengthDisplayName(display)) == display);

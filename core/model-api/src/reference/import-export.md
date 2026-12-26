@@ -377,6 +377,14 @@ exports by format, then the imports of design files with their history
   left: the import was stopped at … before the system would end the
   process, and the design is as it was before the import`. Either way
   nothing of the file is in the design.
+- An import that fails after it began to change the design (a part of it
+  that cannot be made, a cancel, **Move to origin** or **Find Repeated
+  Parts** that fails) is taken back as a whole: the design and its undo
+  steps are as before the command, and Redo offers the step it offered
+  then, never the import that failed (`Document::taken_back_if_failed`,
+  `core/model/src/document/redo_aside.rs`). Tests:
+  `import_failed_redo_6775_tests.rs` in `core/model-tests/files-exchange`
+  and `core/model-tests/files-formats`.
 - `export` writes the bodies with their display names and colours (for
   3MF `colors`, else the colours of imported bodies; for STEP, IGES and
   OBJ `colors`, else each body's look as the view shows it, so that every
@@ -873,6 +881,13 @@ element or a `symbol`), through groups and their `transform`s, with
 `visibility` from attributes and `style` attributes (style sheets are
 not read: a warning). Images and foreign objects are left out with a
 warning.
+
+A `use` of an element that holds the use itself, directly or through other
+uses, is left out with the warning "a use of an element that holds the use
+itself is left out"; the rest of the drawing is read. A drawing whose uses
+repeat more than 1,000,000 elements, path pieces and characters of text in
+all (long attributes count too) is refused ("the SVG drawing's use elements
+repeat too much to be read").
 
 A DOCTYPE is read, the SVG 1.1 declaration as drawing programs write it
 and an internal subset with its entities: nothing outside the file is
@@ -1606,7 +1621,7 @@ frame). Without `animation` the file is still.
 
 `export` with `"format": "urdf"` (or a `.urdf` path) writes the design's
 mechanism as a URDF robot description for ROS 2
-(`core/model/src/exchange/urdf.rs`). The MCP tool `model_export` and the
+(`core/model-commands/src/exchange/urdf.rs`). The MCP tool `model_export` and the
 Export dialog (*URDF robot for ROS 2 (\*.urdf)*) take it too.
 
 **Fields:** `path`, `package` (the ROS package's name: lower-case letters,
@@ -1821,7 +1836,7 @@ and 3MF files with `export`; these are its options:
   (`geometry/io` `ObjWriteOptions::unit`). BRep and USDZ ignore it.
 - **`max_edge`**: the model splits every edge longer than it at its
   middle after the kernel's meshing, round by round until none is longer
-  (`core/model/src/exchange/edges.rs`): a triangle with one long edge
+  (`core/model-leaves/src/exchange/edges.rs`): a triangle with one long edge
   becomes two, with two three, with three four, an edge split alike in
   both of its triangles. The new points lie on the triangles, so the mesh
   keeps its shape, deviation and volume, stays closed and faces outwards;
@@ -2086,7 +2101,7 @@ with no material allowance:
   from the side its outward normal points to (a cylinder's chart turned
   over for a bore, a cone's for an outer face), turned over again where
   the occurrence mirrors the body (`developed_face_regions`,
-  `core/model/src/sheet/developed_face.rs`).
+  `core/model-commands/src/sheet/developed_face.rs`).
 - **The file** is the planar face's (`developed_part_view`,
   `core/model-drawing/src/developed_face.rs`).
 - **Refused before anything is written**, in words: a face curved two
@@ -2113,7 +2128,7 @@ so a net turned over by Reverse Normal has its folds the other way. Faces
 that go on smoothly into each other have no fold line. The answer has
 `"bends": {"up": n, "down": n}` when there are any. Copies of the net, and
 a moved one, keep their folds (`Document::flat_folds`,
-`core/model/src/document/flatten.rs`). `outline` `face` writes the one face
+`core/model-commands/src/document/flatten.rs`). `outline` `face` writes the one face
 without fold lines. Test: `cli.flatten_net`.
 
 #### Tests of Export Face as DXF
@@ -2134,7 +2149,7 @@ without fold lines. Test: `cli.flatten_net`.
   the ring's top exported after the window has shown it:
   `tools/ui-export-face-panel-test.sh` and
   `tools/ui-windows-export-face-panel-test.ps1`.
-- Faces laid flat: `core/model/src/sheet/developed_face_tests.rs` (a
+- Faces laid flat: `core/model-commands/src/sheet/developed_face_tests.rs` (a
   cylinder strip, a full wrap 2πR wide with a hole across its seam, a
   cone frustum's sector with its arcs 60π and 120π long, curves turned
   over), `core/model-drawing/src/developed_face_tests.rs` (the outline's
@@ -2360,7 +2375,7 @@ suppressed or failed in the file show on the timeline with the report's
 notes ([The import's outcomes on the
 timeline](#the-imports-outcomes-on-the-timeline)). One undo step
 (`Import part.f3d`). The bridge handles the command
-(`core/ffi/src/f3d_import.rs`), not the model, because it needs the
+(`core/ffi-imports/src/f3d_import.rs`), not the model, because it needs the
 file's bodies built with OCCT.
 
 Sheet metal comes in as the [.ipt import](#ipt-import)'s does (as
@@ -2735,6 +2750,7 @@ those the file's history suggests without them.
 | `RibFeature`, `WebFeature` | | not translated (fallback): no inputs are recorded besides thickness and depth |
 | `RibFeature` of the `.ipt` and `.sldprt` decoders | `rib` | `ribCurves` (`PathEntity` items of sketch curves in order along the chain) → `curves`, `thickness`, `thicknessLocation` → `thickness_location`, `extent` (`to_next` or `depth`), `_ipt_flip` (the decoder's flip that grows the rib to the side the file's does) → `flip`, the other side as a guess after it, `extendEnds` → `extend_ends`, `participantBodies` → `participants`; `_ipt_rib_error` (what the decoder could not settle) → fallback |
 | `BoundaryPatchFeature` of the `.ipt` decoder | `patch` | `profile` (profile references measured by area and centroid, as an extrusion's) → `profiles`, the sketch's regions picked as an extrusion's are; regions alike as guesses |
+| `SpurGearFeature` of the `.ipt` decoder | `sketch`, `extrude`, `circular_pattern` | a generated spur gear's teeth: the sketch of the gap between two teeth on `startPlane` (origin or construction plane, by `frame`), its points dimensioned with `numberOfTeeth`, `tipDiameter` and `rootDiameter` so that the teeth follow the parameters, each flank one arc through three points (half a gap of 1/8, 1/4 and 3/8 of the pitch on the root circle, 5/9 of the way out and on the tip circle); its cut by `width` against the plane's normal, `participantBodies` → `participants`; the cut's pattern about `axis`, `numberOfTeeth` → `quantity`, over a full turn. The item is all three features; `_ipt_gear_error` → fallback |
 | `ThreadFeature` | `thread` | `inputCylindricalFaces` (resolved through `point_on_face`) → `faces`; `threadInfo`: `threadType` ISO Metric profile and other metric `M` sizes → `iso_metric`, ANSI Unified → `unified`, BSP Pipe Threads → `whitworth` with `G <size>-<tpi>` → `G <size>`, NPT and ANSI Taper Pipe Threads → `npt`, ISO Taper → `iso_taper`, others fallback; `threadDesignation` → `designation`, `threadClass` → `class` when MitCad lists it for the face's side (else left out), `isRightHanded` → `right_handed`; `isModeled` true → `modeled` with `diameters` from `majorDiameter`, `minorDiameter` and `pitchDiameter` and the `angle` the next history state shows on each face (one `thread` per face; Whitworth and ISO 7-1 fall back); a taper pipe thread (`isTapered`, the stream decoder's `_f3d_taper`) takes `diameters` where it starts: the pitch diameter at its small end grown by the taper over its length, the height above and below it, tried first without sizing the faces; `isFullLength` false → `length` (`threadLength`), `offset` (`threadOffset`) and `location` (`threadLocation`, swapped where MitCad's cylinder axis runs against the face's `geometry.axis`). First with an `offset_face` of each face to the thread's major (external) or minor (internal) diameter, as the file sizes threaded faces, and one of each chamfer at the face's ends (a cone about its axis from an end circle, narrowing away from a shaft, widening away from a bore) by the radial step times the cosine of its angle to the axis, so that it moves along the radius with the face as in the file; a rounding at the face's ends (a torus about its axis centred in an end's plane, its tube meeting the face along the end circle, with one other neighbour) keeps its radius and moves with the face, as the file moves the fillet under a screw's head: a `delete_face` of it before the offset and a `fillet` of the edge between the face and that neighbour with its radius after; then with a tube between the two radii (`cylinder`s and `combine`s) cut from or joined to the body, then without |
 | `HoleFeature` tapped (`holeTapType` Tapped) | `hole` + `thread` | the hole with its diameter (then `tappedHoleInfo.minorDiameter`), and a `thread` on `hole<i>.wall` with the size of `tappedHoleInfo` (as for `ThreadFeature`; for `thread.isModeled` modelled with its diameters and the angle the thread's state shows on each wall, measured on the hole made alone first, one `thread` per angle), and for `thread.isFullLength` false `length` and `offset` from the hole's start (`low_end`); a taper pipe thread (cosmetic too) with its `diameters` at the start and `low_end` (the hole's start); then the hole without the thread. The stream decoder takes a hole's thread from its sub-items, else the thread that names the hole; a modelled or taper pipe thread's operations end the hole's state |
 | `HoleFeature` | `hole` | `position` (the stream decoder: every point of `_f3d_positions`) on the planar face named by `holePositionDefinition` or through the point, `holeType` Simple/Counterbore/Countersink with `counterboreDiameter`/`Depth` or `countersinkDiameter`/`Angle`, `holeDiameter`, `tipAngle` (180° → `flat`), `extentDefinition` `DistanceExtentDefinition` → `distance`, `ThroughAllExtentDefinition` or `AllExtentDefinition` → `through_all` (others fall back; with the stream decoder's `_f3d_through_all` through all first, checked by the history), `isDefaultDirection` false → `flip`; one hole whose `holePositionDefinition` (`PlaneAndOffsetsHolePositionDefinition`) gives two edges and their distances → `face_offsets` first, on a cylindrical face one face and a distance from it → `cylinder_offset` first, unless the hole they give does not lie where the item's state has its hole (points round the inside of its wall in the state's material) while the point's does: then after the point; a tapped hole's modelled thread is checked against the thread's own state (the hole's last); without a position, the holes the history shows (tried after the decoded definitions) |
@@ -2891,8 +2907,8 @@ trace changes no result.
 Code: `core/import-replay/src/report.rs` (`ItemReport::seconds`,
 `ItemReport::evaluated_seconds`), `lib.rs` (`replay_item`,
 `try_candidate_for`), `ahead.rs` (`evaluate`), `refs.rs`
-(`compare_bodies`), `core/ffi/src/sldprt_import.rs`
-(`import_part_report`), `core/ffi/src/sldprt_history.rs`,
+(`compare_bodies`), `core/ffi-imports/src/sldprt_import.rs`
+(`import_part_report`), `core/ffi-imports/src/sldprt_history.rs`,
 `tools/cli/f3d-designs.cmake`, `tools/cli/sldprt-corpus.cmake`. Tests:
 `core/import/src/tests/item_seconds_4796_tests.rs` (the items' times;
 `the_definitions_part_of_an_items_time_stays_within_it`);
@@ -3369,7 +3385,7 @@ Tests: `core/freecad/tests/read/parse.rs`, `core/freecad/tests/read/sketch_corpu
 
 `{"cmd": "import_ipt", "path": "part.ipt", …}` (C++ `Document::command`,
 or `Document::import_ipt(path, json)` for the report alone) imports an
-`.ipt` part file (`core/ffi/src/ipt_import.rs`, the reader is
+`.ipt` part file (`core/ffi-imports/src/ipt_import.rs`, the reader is
 [core/ipt](../../../ipt/README.md)); `import_ipt` with an `.iam` file is
 the [.iam import](#iam-import). Two ways:
 
@@ -3434,6 +3450,7 @@ components copy the part's light bulbs.
 | `no_verify`, `no_fallback`, `no_compare` | as for `import_f3d`: do not use the history (neither its checks nor its choices of what the decoded features leave open; the report says so); leave out features that cannot be replayed; compare the final bodies by volume only |
 | `time_limit` | seconds after which the remaining features take the file's bodies |
 | `hang_limit` | seconds without progress after which a geometry kernel call counts as hung (an empty document only): as for `import_f3d`, the replay runs again on its own thread with the item it hung on taking the file's bodies, a warning saying so |
+| `last_item` | a timeline index (`mitcad-cli import-ipt --last-item`): the features after that item take the file's bodies without being replayed, and the final bodies are compared by volume only |
 | `dump_path` | also write the decoded design (the dump IR, `core/import/SCHEMA.md`) to this file |
 | `design_path` | replay this dump (as `dump_path` writes it) instead of the decoded design |
 
@@ -3489,7 +3506,7 @@ mock kernel (`core.model.imports`, `core/model-tests/imports/src/ipt_design_test
 `{"cmd": "import_iam", "path": "assembly.iam", …}` (also `import_ipt` with
 an `.iam` file; C++ `Document::command`, or `Document::import_iam(path,
 json)` for the report alone) imports an `.iam` assembly (stage 4;
-`core/ffi/src/iam_import.rs`, the reader is
+`core/ffi-imports/src/iam_import.rs`, the reader is
 [core/ipt](../../../ipt/README.md#assemblies)):
 
 - Every distinct part file is imported once with the `.ipt` import, in a
@@ -3520,7 +3537,8 @@ json)` for the report alone) imports an `.iam` assembly (stage 4;
   assembly's folder tree, then in the `search_paths` folders in order
   (with their subfolders; among several files of one name the one that
   is the referenced document, in whichever folder, else the first
-  folder's whose path ends most like the saved one). A part found by name
+  folder's whose path ends most like the saved one, of equals the one in
+  the fewest folders). A part found by name
   is checked to be the referenced document: its own file list names the
   version id the occurrence stores (`identity`). A file not found is an
   empty component with the occurrences placed, marked with the saved path
@@ -3647,7 +3665,7 @@ part met at the bottom is imported on top of every level's frames.
 The import process runs its command on its main thread, whose stack is
 1 MiB on Windows (8 MiB on Linux and macOS), too little for that depth.
 So the assembly imports run on a thread with a stack of their own,
-64 MiB (`core/ffi/src/assembly_stack.rs`, `on_assembly_stack`), whatever
+64 MiB (`core/ffi-imports/src/assembly_stack.rs`, `on_assembly_stack`), whatever
 thread calls them, and the caller waits for it: `import_iam` and
 `import_ipt` with an `.iam` file (the command and
 `Document::import_iam`, the Missing Files listing included),
@@ -3672,7 +3690,7 @@ deepest level).
 
 ### Missing files of an .iam import
 
-`core/ffi/src/iam_import.rs`. `import_iam` with `list_files` imports
+`core/ffi-imports/src/iam_import.rs`. `import_iam` with `list_files` imports
 nothing and returns the referenced files (sub-assemblies found are
 followed): `file`, `format`, `missing` (how many), `warnings` and
 `files`, each with `saved`, `name`, `kind`, `found`, `found_by`, `path`,
@@ -3692,7 +3710,9 @@ kind. Result: `component`, `name`, `saved`, `file`, `kind`, `renamed`
 (another name than the missing file), `part` (the part's summary as in
 `files`), `occurrences` (counts), `files` and `missing` (an assembly's own
 files), `warnings`. Like the import, it runs on the assembly import's
-own stack ([Sub-assemblies nested deeply](#sub-assemblies-nested-deeply)).
+own stack ([Sub-assemblies nested deeply](#sub-assemblies-nested-deeply)),
+and a file too large for the memory is refused ([An import that runs out
+of memory](#an-import-that-runs-out-of-memory)).
 
 Tests: `core.model.assembly` (`missing_file_tests`),
 `cli.import_iam_list_files`, `cli.import_iam_search_paths`,
@@ -3706,7 +3726,7 @@ alone) imports an IFC building model: IFC2X3, IFC4 or IFC4X3, `.ifc` text
 or an `.ifczip` archive. The reader is
 [core/ifc](../../../ifc/README.md); the import `core/import-ifc/`
 (generic over the kernel, tested on the mock kernel) and
-`core/ffi/src/ifc_import.rs`.
+`core/ffi-imports/src/ifc_import.rs`.
 
 | Field | Meaning |
 |---|---|
@@ -3807,7 +3827,7 @@ every `.ifc` of `MITCAD_IFC_CORPUS`; faceted twins compared by volume).
 
 `{"cmd": "import_rvt", "path": "project.rvt", …}` (C++ `Document::command`,
 or `Document::import_rvt(path, json)` for the report alone) imports an
-`.rvt` project's building elements (`core/ffi/src/rvt_import.rs` and
+`.rvt` project's building elements (`core/ffi-imports/src/rvt_import.rs` and
 `mitcad_import_rvt`; the reader is [core/rvt](../../../rvt/README.md)).
 `.rte` templates likewise; an `.rfa` family (or `.rft` template) opens
 with its metadata and report only: its forms are not imported.
@@ -4038,7 +4058,7 @@ with; and a link) and `tools/ui-rvt-import-test.sh`.
 command of the bridge, like `import_fcstd`; `mitcad-cli import-solidcraft`,
 File › Open and Import, the headless MCP server's `document_open`) brings a
 SolidCraft design in with its history (`core/solidcraft` reads it,
-`mitcad_import::solidcraft` maps it, `core/ffi/src/solidcraft_import.rs`).
+`mitcad_import::solidcraft` maps it, `core/ffi-imports/src/solidcraft_import.rs`).
 Options:
 
 | Option | Meaning |
@@ -4183,7 +4203,7 @@ parametric and every body valid; skipped without the file) and
 
 `{"cmd": "import_dwg", "path": "drawing.dwg", …}` (C++ `Document::command`,
 or `Document::import_dwg(path, json)` for the report alone) imports a
-`.dwg` drawing's 3D content, R13 to R2018 (`core/ffi/src/dwg_import.rs`;
+`.dwg` drawing's 3D content, R13 to R2018 (`core/ffi-imports/src/dwg_import.rs`;
 the reader is [core/dwg](../../../dwg/README.md)). Bodies only: a drawing
 keeps no history.
 
@@ -4256,7 +4276,7 @@ layer `0` in blocks) and `dwg.corpus` (`MITCAD_DWG_CORPUS`).
 
 `{"cmd": "import_3dm", "path": "model.3dm", …}` (C++ `Document::command`,
 or `Document::import_3dm(path, json)` for the report alone) imports a
-`.3dm` model of format versions 5 to 8 (`core/ffi/src/import_3dm.rs`; the
+`.3dm` model of format versions 5 to 8 (`core/ffi-imports/src/import_3dm.rs`; the
 reader is [core/3dm](../../../3dm/README.md)). Bodies only: a `.3dm`
 model keeps no feature history; a SubD object becomes an editable Form
 feature (below).
@@ -4625,7 +4645,7 @@ report alone) imports a `.sldprt` part's bodies, with its feature
 history where it replays to them ([.sldprt feature
 history](#sldprt-feature-history)), or a `.sldasm` assembly's components,
 with its mates as joints ([.sldasm mates as
-joints](#sldasm-mates-as-joints)) (`core/ffi/src/sldprt_import.rs`; the
+joints](#sldasm-mates-as-joints)) (`core/ffi-imports/src/sldprt_import.rs`; the
 readers are [core/sldprt](../../../sldprt/README.md) and
 [core/xt](../../../xt/README.md)).
 
@@ -4653,8 +4673,13 @@ readers are [core/sldprt](../../../sldprt/README.md) and
   nested deeply](#sub-assemblies-nested-deeply)).
 - **Referenced files:** a file chosen for it (`files`: the saved path, or
   its file name alone, to the file), else where the assembly saved it,
-  beside the assembly, relative to it as both were saved, by name in the
-  assembly's folder tree, then in the `search_paths` folders. A file not
+  relative to the assembly as both were saved (also in a folder beside
+  its own), beside the assembly, by the saved path's last folders under
+  the assembly's folder, by name in the top assembly's folder tree, then
+  in the `search_paths` folders (with their subfolders; hidden folders
+  and links to folders are not walked). Of several files with the name
+  the one whose path ends most like the saved one is taken, and a warning
+  says that there are several. A file not
   found is an empty component marked with its saved path (as the
   [.iam import](#iam-import)'s). `list_files` lists the referenced files
   and how each is found (`files`: `saved`, `name`, `kind`, `found`,
@@ -4696,12 +4721,16 @@ the corpus test reads `MITCAD_SLDPRT_CORPUS` and skips without it),
 `cli.import_sldprt_*` (the test files through OCCT: a part, a part's two
 configurations, an imported feature's body, an assembly with a
 sub-assembly, a hidden, a suppressed and a missing part, the file list),
+`cli.import_sldprt_sibling_folder` and `cli.import_sldprt_same_name` (moved
+projects with two parts of one name; the search itself in
+`core.import-base`, `file_search`),
 `sldprt.corpus.1` to `.48` and `sldprt.corpus_slow.1` and `.2` (the parts
 under `MITCAD_SLDPRT_CORPUS`, dealt by their known import times, those of
 30 s or more to the slow ones, each imported with `--check` under a time limit per part,
 counted by its first failing check or as over its time limit; one fails
-when an import ends without a report otherwise or fewer pass than
-`MITCAD_SLDPRT_MIN_PASS`).
+when an import ends without a report otherwise, a part listed in
+`tools/cli/sldprt-corpus-expected.txt` does not come in as it says or
+fewer pass than `MITCAD_SLDPRT_MIN_PASS`).
 
 #### .sldprt feature history
 
@@ -4710,7 +4739,7 @@ configuration it imports (`Contents/Config-<id>-ResolvedFeatures`; in a
 part saved in 2006 or before, which keeps no such stream, the tree inside
 its model stream `Contents/Config-<id>`; `mitcad_sldprt::history`) into
 the import's design dump and replays it
-as the `.f3d` import replays a design (`core/ffi/src/sldprt_history.rs`).
+as the `.f3d` import replays a design (`core/ffi-imports/src/sldprt_history.rs`).
 The reader's full rules, feature kind by feature kind, are in
 [core/sldprt: The feature history](../../../sldprt/README.md#the-feature-history).
 
@@ -4882,7 +4911,7 @@ Tools that turn a scanned or exported mesh (a mesh body: an STL, OBJ or
 3MF file's triangles, [Mesh bodies in surface
 operations](#mesh-bodies-in-surface-operations)) into geometry to build
 on, and edits that change a mesh's shape. The algorithms are in
-`core/model/src/mesh_tools/`, pure Rust on the mesh's triangles
+`core/model-leaves/src/mesh_tools/`, pure Rust on the mesh's triangles
 (`smooth.rs`, `offset.rs`, `align.rs`, `plane_cut.rs`, `check.rs`,
 `bvh.rs` among them); the features in
 `core/model/src/features/mesh_tools.rs` (Decimate, Repair, Remove Region,
@@ -4944,7 +4973,7 @@ refusals, a series of sections) and
 of Smooth, Combine, Offset and Shell, Align and Plane Cut on the mock
 kernel, the bodies hidden in its undo step, the information and the
 refusals, an open and a crossing mesh refused with their places);
-`core/model/src/mesh_tools/shape_tests.rs` (`core.model`: holes and
+`core/model-leaves/src/mesh_tools/shape_tests.rs` (`core.model`: holes and
 crossings counted with their places); `cli.mesh_tools`
 (`tools/cli/tests/mesh_tools.json`: STL meshes through the OCCT kernel)
 and `cli.mesh_shape_tools` (`tools/cli/tests/mesh_shape_tools.json`, its
@@ -4955,9 +4984,9 @@ and `app.ui-macos-mesh-tools`) and `tools/ui-mesh-shape-tools-test.sh`
 (the shared `tools/ui-scripts/mesh-shape-tools.mitcad-ui`, also
 `app.ui-windows-mesh-shape-tools` and `app.ui-macos-mesh-shape-tools`).
 The algorithms' tests of the first five tools, the section and the
-queries are in `core/model/src/mesh_tools/tests.rs` (`core.model`: a
+queries are in `core/model-leaves/src/mesh_tools/tests.rs` (`core.model`: a
 noisy cylinder and a noisy box written by the test, as a scanner gives
-them), of the other five in `core/model/src/mesh_tools/shape_tests.rs`
+them), of the other five in `core/model-leaves/src/mesh_tools/shape_tests.rs`
 (`core.model`, on synthetic meshes); what each checks is under its tool.
 
 ### Decimate: mesh_decimate
@@ -4997,7 +5026,7 @@ triangle's plane within it.
 - Information: `Decimated to 600 triangles (from 1200); the surface
   moved up to 0.012 mm`. Default name `Decimate<n>`.
 
-Tests: `core/model/src/mesh_tools/tests.rs` (decimation to a count
+Tests: `core/model-leaves/src/mesh_tools/tests.rs` (decimation to a count
 keeping the rims and within a tolerance flattening a box).
 
 ### Repair: mesh_repair
@@ -5080,7 +5109,7 @@ and every edge of one triangle left, corners at one point counted as one
 (`Edges of one triangle only left in the mesh: 698`): the count Convert
 Mesh's Faceted solid finds at the same weld.
 
-Tests: `core/model/src/mesh_tools/tests.rs` (repair welding, orienting,
+Tests: `core/model-leaves/src/mesh_tools/tests.rs` (repair welding, orienting,
 filling and leaving a large hole open);
 `core/model/src/features/mesh_convert/faceted_tests.rs`
 (`repair_mesh_makes_no_fan_centre_that_its_own_weld_would_join_to_a_corner`:
@@ -5123,7 +5152,7 @@ left`), a brush without radius, a lasso of fewer than 3 points.
 Information, a line for each count: `Removed 48 triangles from the mesh`,
 `Filled 1 hole in the mesh`. Default name `RemoveRegion<n>`.
 
-Tests: `core/model/src/mesh_tools/tests.rs` (lasso and brush removal;
+Tests: `core/model-leaves/src/mesh_tools/tests.rs` (lasso and brush removal;
 `a_click_names_its_triangle_and_picked_triangles_go_by_number`: clicks
 inside triangles of a noisy box, two removed by number, filled).
 
@@ -5150,7 +5179,7 @@ The mesh split into regions by curvature, **one new mesh body per region**
 At most 500000 triangles and 1000 regions. Information: `Found 3 regions of
 the mesh; planes: 1, cylinders: 1, free-form: 0`. Default name `Segment<n>`.
 
-Tests: `core/model/src/mesh_tools/tests.rs` (six planes of a box, a
+Tests: `core/model-leaves/src/mesh_tools/tests.rs` (six planes of a box, a
 cylinder and two planes of a cylinder).
 
 ### Fit Surface: mesh_fit_surface
@@ -5189,7 +5218,7 @@ otherwise), `plane`, `cylinder`, `cone`, `sphere` or `bspline`.
 - Information: `Fitted a cylinder of radius 10.002 mm; the mesh lies
   within 0.012 mm of it`. Default name `FitSurface<n>`.
 
-Tests: `core/model/src/mesh_tools/tests.rs` (cylinder, plane, sphere,
+Tests: `core/model-leaves/src/mesh_tools/tests.rs` (cylinder, plane, sphere,
 cone and B-spline fits and their boundaries).
 
 ### Smooth: mesh_smooth
@@ -5227,7 +5256,7 @@ without shrinking the shape.
   `The volume was kept at 4188.79 mm³` (or `The volume went from … to …
   mm³`). Default name `Smooth<n>`.
 
-Tests: `core/model/src/mesh_tools/shape_tests.rs` (smoothing a noisy
+Tests: `core/model-leaves/src/mesh_tools/shape_tests.rs` (smoothing a noisy
 sphere halves its noise and keeps its volume within a millionth, a noisy
 box keeps its corners and faces, a region moves only its own vertices);
 `cli.mesh_shape_tools` (a cylinder smoothed).
@@ -5328,7 +5357,7 @@ the corner stays sharp; on a smooth surface about along its normal.
   a closed wall (triangles: 28)` and a line `The wall is open at 1 rim`
   for its rims. Default name `MeshOffset<n>`.
 
-Tests: `core/model/src/mesh_tools/shape_tests.rs` (an offset box's faces
+Tests: `core/model-leaves/src/mesh_tools/shape_tests.rs` (an offset box's faces
 lie exactly the distance out, the distance measured: 2 to 2√3 mm; an
 offset sphere within 2 percent of it; a shell with an opening and a
 hollow are closed walls of the expected volume; a torus offset inward
@@ -5370,7 +5399,7 @@ largest distance to the target and the root mean square. Information:
 cloud's alignment shares the algorithm (`mesh_tools::align::align` takes
 points; [Align a point cloud](#align-a-point-cloud)).
 
-Tests: `core/model/src/mesh_tools/shape_tests.rs` (a box moved 25 degrees
+Tests: `core/model-leaves/src/mesh_tools/shape_tests.rs` (a box moved 25 degrees
 and 40 mm is brought back within 0.0001 mm by three rough pairs and best
 fit, and by best fit alone from 3 degrees); `cli.mesh_shape_tools`
 (aligned back).
@@ -5405,7 +5434,7 @@ face) into the piece above it (on the side its normal points to,
   the mesh, the cut left open: kept the piece below`. Default name
   `PlaneCut<n>`.
 
-Tests: `core/model/src/mesh_tools/shape_tests.rs` (a sphere and a torus
+Tests: `core/model-leaves/src/mesh_tools/shape_tests.rs` (a sphere and a torus
 cut by planes, through vertices and not, give closed pieces whose volumes
 add up to the mesh's); `cli.mesh_shape_tools` (cut by a plane into 6000
 and 2000 mm³).
@@ -5474,7 +5503,7 @@ sections, a sketch each:
 {"cmd": "mesh_section", "body": "F2.b0", "plane": "xy", "extent": "mesh", "count": 10}
 ```
 
-Tests: `core/model/src/mesh_tools/tests.rs` (sections of the noisy
+Tests: `core/model-leaves/src/mesh_tools/tests.rs` (sections of the noisy
 cylinder and box: a circle, four lines and a slot's two lines and two
 arcs), `core/model/src/features/mesh_tools_tests.rs` (a series of
 sections; Whole Mesh from a plane below the mesh),
@@ -5514,7 +5543,7 @@ the mesh and sends the triangles picked as `mesh_remove`'s `triangles`
 Tests: `core/model-api/src/mesh_tools.rs` (the query `mesh_stats`;
 `mesh_triangles_by_a_point_and_by_numbers`, mock kernel: a point on a
 face, a point off the mesh, numbers, the refusals) and
-`core/model/src/mesh_tools/tests.rs`
+`core/model-leaves/src/mesh_tools/tests.rs`
 (`a_click_names_its_triangle_and_picked_triangles_go_by_number`).
 
 ## Point clouds
@@ -5539,7 +5568,7 @@ rigid motion: a point's place in the design is the occurrence's
 transform after the cloud's placement, applied to the origin plus the
 point.
 
-Files (`core/model/src/point_cloud_files.rs`):
+Files (`core/model-leaves/src/point_cloud_files.rs`):
 
 | File | Read |
 |---|---|
@@ -5598,8 +5627,8 @@ the cloud), so it stays where it is in the design and a deviation kept of
 it measures the same points. In the application: Insert › Point Cloud
 (app/COMMANDS.md "Point Clouds").
 
-**The point cloud tools** (`core/model/src/point_cloud_tools`,
-`core/model/src/document/point_cloud_tools.rs`, `api/point_clouds.rs`)
+**The point cloud tools** (`core/model-leaves/src/point_cloud_tools`,
+`core/model-commands/src/document/point_cloud_tools.rs`, `api/point_clouds.rs`)
 place a scan on the design, clean it and build a mesh of it. Each leaves
 the cloud it works on as it is, except Align, which moves it. The places
 they take (point pairs, a region, a crop box or lasso) are in the
@@ -5613,7 +5642,7 @@ Point Cloud, Filter Point Cloud and Reconstruct Mesh (app/COMMANDS.md
 "Point Cloud Tools"). MCP: the three commands' schemas in
 `core/mcp/src/schemas/annotations.rs`.
 
-Code: `core/model/src/point_cloud_files.rs`,
+Code: `core/model-leaves/src/point_cloud_files.rs`,
 `core/model/src/document/point_clouds.rs` (`PointCloud`),
 `core/model-api/src/point_clouds.rs`. Tests: the readers' and the
 cloud's own (`point_cloud_files.rs`, `document/point_clouds.rs`: PLY
@@ -5687,7 +5716,7 @@ Point Cloud Deviation (app/COMMANDS.md "Point Cloud Deviation").
 
 Code: `core/model/src/document/point_clouds.rs` (`PointCloudDeviation`,
 `Document::point_cloud_deviation`), the kernel's `boundary_nearest`
-(`core/ffi/src/kernel/point_clouds.rs`, `core/cpp/bridge/point_clouds.cpp`).
+(`core/ffi-kernel/src/kernel/point_clouds.rs`, `core/cpp/bridge/point_clouds.cpp`).
 Tests: the api's with the mock kernel
 (`core/model-tests/analysis/src/point_cloud_tests.rs`: signs and means
 of points moved out and in from a block's faces, sampling, an open
@@ -5951,7 +5980,7 @@ remote); the project's tree and other files leave out folders named
 
 #### Tests of survey point clouds
 
-`core/model/src/point_cloud_store.rs` (every point and colour round trip
+`core/model-leaves/src/point_cloud_store.rs` (every point and colour round trip
 far from the origin, the display sample, a sample, a region's chunks, an
 unfinished file removed, a damaged one refused, placed beside a design
 and found there), `point_cloud_tools/terrain.rs` (grid, means and
@@ -6042,7 +6071,7 @@ repair).
 `Document::command`, or `Document::import_xt(path, json)` for the report
 alone) imports an XT file: the text form (`.x_t`) or neutral binary
 (`.x_b`), with or without the block of `**`-lines a file begins with
-(`core/ffi/src/xt_import.rs`; the reader is
+(`core/ffi-imports/src/xt_import.rs`; the reader is
 [core/xt](../../../xt/README.md), `XtFile::read`).
 
 - **Bodies:** a file whose root is a body, or a partition of bodies:
@@ -6089,11 +6118,14 @@ alone) imports an XT file: the text form (`.x_t`) or neutral binary
 in either case (`FileKind::Xt`).
 
 Tests: `core.xt` (`file_tests.rs`: the cube and the cylinder in the text
-form and in neutral binary read to the same nodes; the text form's
+form and in neutral binary read to the same nodes, a version-13 cube
+too, whose text form has no user field size; the text form's
 tokens as the format reference writes them; machine-dependent data
 refused in words; an assembly's structure, transforms and names; a face
 on foreign geometry an issue), `cli.import_xt_*`
 (`tools/cli/ctests/import-xt.cmake`: the test files through OCCT),
+`cli.import_xt_version_13_text_reported` (a reported text file of the
+version-13 schema: an assembly of one part, one solid of 305 faces),
 `app.unit` `file_formats` (the filters).
 
 ## A quote package for a manufacturing service
@@ -6146,3 +6178,109 @@ Code: `core/model-api/src/quote_package.rs`. Tests:
 `core/model-tests/files-exchange/src/quote_package_2043_tests.rs` (the
 files and their names, which drawings go along, the refusals, the limit)
 and the UI test `send-to-service` (a real Zip's contents).
+
+## An import that runs out of memory
+
+An import reads a file that may need more memory than the system has
+left. Every import runs under a memory guard, whatever process runs it
+(the application, its import process, `mitcad-cli`, the MCP server). It
+measures the process against its limits and against the memory the system
+has left, every 0.02 s; the memory is low at 85 % of the tightest limit,
+or from 50 % on when it grows so fast that it would get there within
+0.1 s. What an import does then:
+
+| Import | Low on memory |
+|---|---|
+| `import_f3d`, `import_ipt`, a `.sldprt` part's feature history, a part of an `.iam` assembly | gives single items up: they take the file's stored bodies |
+| `import_ifc`, `import_rvt` | stops before the next element; the elements before it stay |
+| `import_dwg`, `import_3dm`, `import_sldprt` (a part's bodies, an assembly), `import_xt`, `import_par`, `import_fcstd`, `import_solidcraft`, `import_iam`, `locate_missing_file` | stops at its next step and is taken back as a whole |
+
+An import that is taken back fails with `the file could not be imported
+because it needs more memory than the system has left: the import was
+stopped at <memory in use> before the system would end the process, and
+the design is as it was before the import`. No undo step of it stays, nor
+one for Redo; Redo offers the steps it offered before the import. The
+component of a missing file stays empty and marked. The same holds for a
+`locate_missing_file` that fails part way for another reason.
+Reading the file itself is not interrupted: the import stops after it.
+
+In an array of commands with an import among them, the other commands run
+under the guard of the model commands, as they do alone.
+
+Code: `mitcad_import_base::whole_import`, `Document::guarded_import`
+(`core/ffi-imports/src/guarded_import.rs`). Tests: `core.import-base`
+(`whole_import`), `core.import_memory.start`, `.half_way`, `.array` and
+`.layout` (the document's commands), `cli.import_memory_low_*` and
+`cli.import_fcstd` (each import in `mitcad-cli`), and the UI test `sldprt-import` (Locate
+Missing File in the application).
+
+## .par, .psm and .asm import
+
+`{"cmd": "import_par", "path": "bracket.par", …}` (C++
+`Document::command`, or `Document::import_par(path, json)` for the report
+alone) imports a `.par` component, a `.psm` sheet metal component or an
+`.asm` assembly (`core/ffi-imports/src/par_import.rs`; the reader is
+[core/par](../../../par/README.md)). Geometry and structure only: no
+feature history.
+
+- **Component:** every solid and surface body as it was last saved, built
+  by the B-rep builder of the imports (`build_xt_bodies`, as the
+  [XT import](#xt-import)'s), one base feature named after the file. Each
+  body has its name in the file, else the file's stem; its colour and its
+  faces' other colours; a body hidden in the file is hidden. The material
+  is set when MitCad has one of its name, else a warning names it. Sheet
+  metal comes in as it is folded; a stored flat pattern is no second body.
+- **Assembly:** each linked file a component, imported once; a
+  sub-assembly's components inside it; each reference an occurrence at its
+  placement (metres become mm). Hidden references are hidden, suppressed
+  ones left out. A placement that is not a move and a turn alone is left
+  out with a warning. An assembly inside itself is left out there, with a
+  warning. One undo step.
+- **Linked files** are found as a `.sldasm` assembly's: one chosen in
+  `files`, else where it was saved, else from the assembly's folder as
+  both were saved, else beside it, else by name in its folders and in
+  `search_paths`. One that is not found is an empty component marked with
+  its saved path, which `locate_missing_file` fills.
+- **What does not come in** is in `warnings`, each said once: the feature
+  history, a flat pattern, the assembly's relationships, its own features;
+  and by its name every body or file that does not read, and a see-through
+  body, which comes in opaque.
+- **Refused, in words:** another kind of file with the ending, a family of
+  assemblies, damaged or cut files, and a component whose file keeps
+  changes later than its bodies (the bodies would be an older state). The
+  import has been tested with files of version 219; where a file of
+  another version does not read, the message names both versions.
+- **Checks** (`pass`). A component's (`checks`): bodies stored, every body
+  built, every solid valid, each body's box holding its own geometry. An
+  assembly's: no file missing or failed, no reference left out, every body
+  built, every solid valid, and each component's bodies within the box the
+  assembly stores for them (`boxes`: `compared`, `agree`).
+- **Report** (`report`), a component's: `file`, `format` (`par`, `psm`),
+  `release`, `modeller_version`, `material`, `flat_pattern`, `bodies` (as
+  the XT import's), `hidden_bodies`, `built_bounds`, `bounds`, `checks`,
+  `pass`, `items`, `notices`, `warnings`, `seconds`. An assembly's:
+  `file`, `format` (`asm`), `release`, `occurrences` (counts: `placed`,
+  `hidden`, `suppressed` and those left out), `placements`, `files` (each
+  linked file: how it was found, its outcome and its `report`), `parts`
+  (`files`, `imported`, `missing`, `failed`), `assemblies`, `bodies`
+  (`stored`, `built`, `solids`, `valid`), `boxes`, `pass`, `notices`,
+  `warnings`, `seconds`. The command's result: `file`, `format`,
+  `notices`, `report`.
+- **Options:** `text`, `report_path`, `search_paths` (`search`), `files`
+  (a saved path or a file name to the file to use), `list_files` (an
+  assembly's linked files and how each is found, importing nothing) and
+  `own_folder` (linked files only from the assembly's own folder and the
+  folders in it; the MCP server's `model_import` sets it).
+
+`mitcad-cli import-par <file> [--save] [--report] [--search <folder>]
+[--json] [--check]`; `--list-files`; `--write-test <folder>` writes the
+import's test files (`par_write_test_files`). File › Open and Import take
+`.par`, `.psm` and `.asm` in either case (`FileKind::Par`).
+
+Tests: `core.par` and `core.xt` (the readers), `cli.import_par_*`
+(`tools/cli/ctests/import-par.cmake`: the test files through OCCT),
+`cli.par_reported_components` and `cli.par_reported_assembly` (reported
+files, against volumes, boxes and a distance worked out apart from
+MitCad; skipped without them), `cli.import_memory_low_par` and
+`cli.import_memory_low_asm`, `app.unit` `file_formats`, and the UI test
+`par-import`.

@@ -27,6 +27,7 @@
 #include <QTcpSocket>
 #include <QThread>
 #include <QTimer>
+#include <QUuid>
 
 #ifdef Q_OS_WIN
 #include <QWinEventNotifier>
@@ -60,12 +61,14 @@ int connectionError(const QString& message) {
   return 1;
 }
 
-// How a listener answered the token: accepted, refused because all its
-// client slots are taken (mitcad#5208: it runs, and says so), refused, or
-// no answer in time.
-enum class Auth { Accepted, Full, Refused, NoAnswer };
+// How a listener answered the token: accepted; to a probe, that all its
+// client slots are taken but an idle client would give way (mitcad#6605);
+// refused because all its client slots are taken (mitcad#5208: it runs, and
+// says so); refused, or no answer in time.
+enum class Auth { Accepted, GivesWay, Full, Refused, NoAnswer };
 
-Auth authenticate(QTcpSocket& socket, const mcp::Endpoint& endpoint, int timeoutMs, const QString& chat = QString()) {
+// `authentication`: the first line, mcp::encodeAuth's or encodeProbe's.
+Auth authenticate(QTcpSocket& socket, const mcp::Endpoint& endpoint, int timeoutMs, const QByteArray& authentication) {
   socket.setReadBufferSize(kMaxFrameBytes + 1);
   QElapsedTimer waiting;
   waiting.start();
@@ -82,7 +85,6 @@ Auth authenticate(QTcpSocket& socket, const mcp::Endpoint& endpoint, int timeout
     if (!socket.waitForConnected(static_cast<int>(left))) {
       return Auth::NoAnswer;
     }
-    const QByteArray authentication = mcp::encodeAuth(endpoint, chat);
     if (socket.write(authentication) != authentication.size()) {
       return Auth::NoAnswer;
     }
@@ -109,7 +111,10 @@ Auth authenticate(QTcpSocket& socket, const mcp::Endpoint& endpoint, int timeout
     }
     const QJsonObject object = answer.object();
     if (object.value(QStringLiteral("authenticated")) == QJsonValue(true)) {
-      return Auth::Accepted;
+      if (object.value(QStringLiteral("full")) != QJsonValue(true)) {
+        return Auth::Accepted;
+      }
+      return object.value(QStringLiteral("room")) == QJsonValue(true) ? Auth::GivesWay : Auth::Full;
     }
     return object.value(QStringLiteral("error")).toString() == QLatin1String(mcp::kTooManyClients) ? Auth::Full
                                                                                                   : Auth::Refused;
@@ -121,10 +126,16 @@ Auth authenticate(QTcpSocket& socket, const mcp::Endpoint& endpoint, int timeout
 // discover() has dropped the records of processes no longer running; the
 // rest are probed in parallel, each on its own thread with its own socket,
 // so that unanswered records cost one timeout in all, not one each
-// (mitcad#437). A listener that refused the probe because all its client
-// slots are taken runs: it goes to `full` (mitcad#5208), not among the
-// endpoints a connection can use now.
-QList<mcp::Endpoint> liveEndpoints(QString* error, int timeoutMs = 500, QList<mcp::Endpoint>* full = nullptr) {
+// (mitcad#437). A probe holds no client slot and lets no client go
+// (mitcad#6605). A listener whose client slots are all taken runs
+// (mitcad#5208): it is among them as GivesWay when an idle client would give
+// way to a connection, else as Full.
+struct LiveEndpoint {
+  mcp::Endpoint endpoint;
+  Auth auth = Auth::Accepted;
+};
+
+QList<LiveEndpoint> liveEndpoints(QString* error, int timeoutMs = 500) {
   const QList<mcp::Endpoint> records = mcp::discover(error);
   std::vector<Auth> live(static_cast<std::size_t>(records.size()), Auth::NoAnswer);
   // QThreads, not std::threads: a socket's notifiers need the thread's
@@ -134,19 +145,18 @@ QList<mcp::Endpoint> liveEndpoints(QString* error, int timeoutMs = 500, QList<mc
   for (std::size_t index = 0; index < live.size(); ++index) {
     probes.emplace_back(QThread::create([&records, &live, index, timeoutMs] {
       QTcpSocket probe;
-      live[index] = authenticate(probe, records[static_cast<qsizetype>(index)], timeoutMs);
+      const mcp::Endpoint& record = records[static_cast<qsizetype>(index)];
+      live[index] = authenticate(probe, record, timeoutMs, mcp::encodeProbe(record));
     }));
     probes.back()->start();
   }
   for (const std::unique_ptr<QThread>& probe : probes) {
     probe->wait();
   }
-  QList<mcp::Endpoint> endpoints;
+  QList<LiveEndpoint> endpoints;
   for (std::size_t index = 0; index < live.size(); ++index) {
-    if (live[index] == Auth::Accepted) {
-      endpoints.append(records[static_cast<qsizetype>(index)]);
-    } else if (live[index] == Auth::Full && full != nullptr) {
-      full->append(records[static_cast<qsizetype>(index)]);
+    if (live[index] != Auth::Refused && live[index] != Auth::NoAnswer) {
+      endpoints.append(LiveEndpoint{records[static_cast<qsizetype>(index)], live[index]});
     }
   }
   return endpoints;
@@ -267,8 +277,7 @@ int mcpListInstances() {
   char* argv[] = {name, nullptr};
   QCoreApplication app(argc, argv);
   QString error;
-  QList<mcp::Endpoint> full;
-  const QList<mcp::Endpoint> endpoints = liveEndpoints(&error, 500, &full);
+  const QList<LiveEndpoint> endpoints = liveEndpoints(&error);
   if (!error.isEmpty()) {
     return connectionError(error);
   }
@@ -278,15 +287,15 @@ int mcpListInstances() {
                          {QStringLiteral("pid"), endpoint.pid},
                          {QStringLiteral("host"), QStringLiteral("127.0.0.1")},
                          {QStringLiteral("port"), endpoint.port}};
-    // It runs, but takes no more assistants now (mitcad#5208).
+    // It runs, and all its client slots are taken (mitcad#5208).
     if (isFull) instance.insert(QStringLiteral("full"), true);
     instances.append(instance);
   };
-  for (const mcp::Endpoint& endpoint : endpoints) {
-    list(endpoint, false);
-  }
-  for (const mcp::Endpoint& endpoint : full) {
-    list(endpoint, true);
+  // Those with a free place first.
+  for (const bool full : {false, true}) {
+    for (const LiveEndpoint& live : endpoints) {
+      if ((live.auth != Auth::Accepted) == full) list(live.endpoint, full);
+    }
   }
   const QByteArray output = QJsonDocument(QJsonObject{{QStringLiteral("instances"), instances}})
                                 .toJson(QJsonDocument::Compact);
@@ -303,18 +312,24 @@ const QString kNotRunning = QStringLiteral("MitCad is not running: start MitCad 
 const QString kEndedDuringCall =
     QStringLiteral("The connection to MitCad ended during this call: check the design in MitCad, then try again");
 // What a bridge says while MitCad runs but takes no more assistants
-// (mitcad#5208): all its client slots are taken.
+// (mitcad#5208): all its client slots are taken, and none of the clients is
+// idle enough to give way (mitcad#6605). core/mcp/src/chat/codex.rs knows
+// these words.
 const QString kTooManyAssistants =
-    QStringLiteral("MitCad has too many assistants connected (%1 at most): close some of them, or disconnect them in "
-                   "the assistant indicator's menu, then try again")
+    QStringLiteral("%1 assistants are working in MitCad, the most it takes at once: try again when one of them has "
+                   "finished")
         .arg(mcp::kMaxClients);
+// With --instance, after a release: the window's record is there, and it did
+// not answer.
+const QString kNoAnswer = QStringLiteral("MitCad did not answer: try again in a moment");
 // The JSON-RPC error code of that answer to a request.
 constexpr int kTooManyCode = -32001;
 // Looking for a window again while none is connected; after a window refused
 // this client (its assistant was disconnected there, mitcad#1289), less often.
 constexpr int kRetryMs = 2000;
 constexpr int kRefusedRetryMs = 10000;
-// A tool call looks again at once, at most this often.
+// A tool call looks again at once, at most this often (Bridge::mayLook says
+// which calls always do).
 constexpr int kCallRetryMs = 250;
 // The probes of a later look: a busy window answers within it.
 constexpr int kProbeMs = 1500;
@@ -348,20 +363,23 @@ struct Attempt {
 
 // The named instance, else the window active last; `socket` is
 // authenticated to it when Connected.
-Attempt connectWindow(QTcpSocket& socket, const QString& requested, const QString& chat, int timeoutMs) {
+Attempt connectWindow(QTcpSocket& socket, const QString& requested, const QString& chat, const QString& bridge,
+                      int timeoutMs) {
   QString error;
   if (requested.isEmpty()) {
     // Connecting allows the GUI to finish a busy event-loop turn; a quick
     // listing probe must not classify that live instance as absent.
-    QList<mcp::Endpoint> full;
-    const QList<mcp::Endpoint> endpoints = liveEndpoints(&error, timeoutMs, &full);
+    const QList<LiveEndpoint> live = liveEndpoints(&error, timeoutMs);
     if (!error.isEmpty()) {
       return {Attempt::Kind::Failed, error};
     }
+    QList<mcp::Endpoint> endpoints; // those that take this bridge now
+    for (const LiveEndpoint& window : live) {
+      if (window.auth != Auth::Full) endpoints.append(window.endpoint);
+    }
     if (endpoints.isEmpty()) {
-      // A listener that refused the probe for its full slots runs
-      // (mitcad#5208): said as such, and looked at again.
-      return full.isEmpty() ? Attempt{Attempt::Kind::NotRunning, kNotRunning}
+      // A listener with no place runs (mitcad#5208): said as such.
+      return live.isEmpty() ? Attempt{Attempt::Kind::NotRunning, kNotRunning}
                             : Attempt{Attempt::Kind::Full, kTooManyAssistants};
     }
     const auto chosen = std::max_element(endpoints.cbegin(), endpoints.cend(),
@@ -370,7 +388,7 @@ Attempt connectWindow(QTcpSocket& socket, const QString& requested, const QStrin
       return {Attempt::Kind::Ambiguous,
               QStringLiteral("Several MitCad instances are running; use --list-instances and --instance ID")};
     }
-    const Auth chosenAuth = authenticate(socket, *chosen, timeoutMs, chat);
+    const Auth chosenAuth = authenticate(socket, *chosen, timeoutMs, mcp::encodeAuth(*chosen, chat, bridge));
     if (chosenAuth == Auth::Full) {
       return {Attempt::Kind::Full, kTooManyAssistants};
     }
@@ -395,7 +413,9 @@ Attempt connectWindow(QTcpSocket& socket, const QString& requested, const QStrin
   }
   const auto named = std::find_if(records.cbegin(), records.cend(),
                                   [&](const mcp::Endpoint& record) { return record.instance == requested; });
-  const Auth namedAuth = named == records.cend() ? Auth::NoAnswer : authenticate(socket, *named, timeoutMs, chat);
+  const Auth namedAuth = named == records.cend()
+                             ? Auth::NoAnswer
+                             : authenticate(socket, *named, timeoutMs, mcp::encodeAuth(*named, chat, bridge));
   if (namedAuth == Auth::Full) {
     return {Attempt::Kind::Full, kTooManyAssistants};
   }
@@ -415,16 +435,22 @@ Attempt connectWindow(QTcpSocket& socket, const QString& requested, const QStrin
 // the client's messages go on to it. With --instance (the chat panel's own
 // agent, or a command copied for one window) the bridge ends with its
 // window's connection, as before. A MitCad whose client slots are all taken
-// runs (mitcad#5208): without --instance its words answer the calls while
-// the bridge keeps looking; with --instance they answer the client's
+// runs (mitcad#5208): without --instance its words answer the calls, and
+// each call asks for a place again; with --instance they answer the client's
 // requests until its input ends.
+//
+// A window whose slots are all taken lets an idle bridge go for a new client
+// and tells it (mitcad#6605). The bridge, also one with --instance, is then
+// dormant: its own session answers what needs no window, and it makes no
+// connection until the client's next tools/call or resources/read. What the
+// client had sent and the window did not read is sent again then.
 class Bridge {
 public:
   Bridge(QCoreApplication& app, QString requested, QString chat)
       : m_app(app), m_requested(std::move(requested)), m_chat(std::move(chat)), m_input(std::make_shared<Input>()) {}
 
   int run() {
-    const Attempt first = connectWindow(m_socket, m_requested, m_chat, kConnectTimeoutMs);
+    const Attempt first = connectWindow(m_socket, m_requested, m_chat, m_bridge, kConnectTimeoutMs);
     if (first.kind == Attempt::Kind::Connected) {
       if (!first.message.isEmpty()) std::cerr << "mitcad-cli mcp: " << first.message.toStdString() << '\n';
       m_online = true;
@@ -434,10 +460,12 @@ public:
       m_since.start();
     } else if (follows() && first.kind == Attempt::Kind::Full) {
       // MitCad runs but takes no more assistants (mitcad#5208): its words
-      // answer the calls, and the bridge keeps looking for a free place.
-      std::cerr << "mitcad-cli mcp: " << kTooManyAssistants.toStdString() << "; waiting for a free place\n";
+      // answer the calls, and each call asks for a place again; between
+      // them the bridge does not (mitcad#6605).
+      std::cerr << "mitcad-cli mcp: " << kTooManyAssistants.toStdString() << "; asking again at the next call\n";
       startOffline(true);
       m_reason = kTooManyAssistants;
+      m_dormant = true;
       m_since.start();
     } else if (first.kind == Attempt::Kind::Full) {
       // With --instance (mitcad#5208): the client's requests, its
@@ -602,6 +630,9 @@ private:
   // The bridge's own session, in the state the client's messages left it.
   void startOffline(bool withInitialize) {
     m_offline.emplace(mitcad::new_live_mcp_session());
+    // It lists the tools the window did when it let the bridge go.
+    (*m_offline)->set_mcp_input_tools(m_inputTools);
+    (*m_offline)->set_mcp_cloud_tools(m_cloudTools);
     if (withInitialize && !m_initialize.isEmpty()) {
       feedOffline(replayedInitialize());
       if (m_initialized) feedOffline(initializedNotification());
@@ -634,7 +665,8 @@ private:
 
   bool sendWindow(const QByteArray& frame) {
     if (m_socket.write(frame) != frame.size()) {
-      goOffline(kNotRunning, kRetryMs);
+      if (follows()) goOffline(kNotRunning, kRetryMs);
+      else fail(QStringLiteral("Could not send an MCP message to MitCad"));
       return false;
     }
     return true;
@@ -642,19 +674,26 @@ private:
 
   void goOnline(const QString& note) {
     m_online = true;
+    m_dormant = false;
     m_response.clear();
     m_internal.clear();
     m_offline.reset();
+    m_inputTools = false;
+    m_cloudTools = true;
+    // What changed while the bridge was let go was not told: the client
+    // hears of each resource it subscribed to as the window takes the
+    // subscription again (mitcad#6605).
+    m_updates = std::exchange(m_updatesDue, false) ? m_subscriptions : QStringList();
     std::cerr << "mitcad-cli mcp: connected to MitCad again"
               << (note.isEmpty() ? std::string() : "; " + note.toStdString()) << '\n';
     if (m_initialize.isEmpty()) return;
     const QJsonObject initialize = replayedInitialize();
-    m_internal.insert(idKey(initialize.value(QStringLiteral("id"))), QStringLiteral("initialize"));
+    m_internal.insert(idKey(initialize.value(QStringLiteral("id"))), initialize);
     if (!sendWindow(compact(initialize) + '\n')) return;
     if (m_initialized && !sendWindow(compact(initializedNotification()) + '\n')) return;
     for (const QString& uri : m_subscriptions) {
       const QJsonObject subscribe = internalRequest(QStringLiteral("resources/subscribe"), {{QStringLiteral("uri"), uri}});
-      m_internal.insert(idKey(subscribe.value(QStringLiteral("id"))), QStringLiteral("resources/subscribe"));
+      m_internal.insert(idKey(subscribe.value(QStringLiteral("id"))), subscribe);
       if (!sendWindow(compact(subscribe) + '\n')) return;
     }
   }
@@ -667,17 +706,21 @@ private:
     m_internal.clear();
     m_reason = reason;
     m_retryMs = retryMs;
+    // With --instance only a window that refused the client as the bridge
+    // came back gets here: the next call asks it again.
+    m_dormant = !follows();
+    m_updatesDue = m_updatesDue || !m_updates.isEmpty();
+    m_updates.clear();
     m_since.start();
     std::cerr << "mitcad-cli mcp: the connection to MitCad ended; waiting for MitCad (" << reason.toStdString() << ")\n";
     // The calls the window did not answer are answered here; an initialize
     // among them starts the bridge's own session itself.
-    const QList<std::pair<QByteArray, QByteArray>> cut = std::exchange(m_forwarded, {});
-    m_untracked = 0;
-    const bool initializing = std::any_of(cut.cbegin(), cut.cend(), [](const std::pair<QByteArray, QByteArray>& entry) {
-      return QJsonDocument::fromJson(entry.second).object().value(QStringLiteral("method")) == QStringLiteral("initialize");
+    const QList<Forwarded> cut = std::exchange(m_forwarded, {});
+    const bool initializing = std::any_of(cut.cbegin(), cut.cend(), [](const Forwarded& entry) {
+      return QJsonDocument::fromJson(entry.frame).object().value(QStringLiteral("method")) == QStringLiteral("initialize");
     });
     startOffline(!initializing);
-    for (const auto& entry : cut) answerOffline(entry.second, kEndedDuringCall);
+    for (const Forwarded& entry : cut) answerOffline(entry.frame, kEndedDuringCall);
     if (initializing) {
       if (m_initialized) feedOffline(initializedNotification());
       for (const QString& uri : m_subscriptions) {
@@ -686,21 +729,70 @@ private:
     }
   }
 
-  void tryConnect() {
+  // The window let this bridge go while it was idle (mitcad#6605). It reads
+  // nothing after that and answered all it had read, so each request still
+  // without an answer never reached it: they are handled again, in order.
+  void letGo(const QJsonObject& params) {
+    m_online = false;
+    m_socket.abort();
+    m_response.clear();
+    m_internal.clear();
+    m_updates.clear();
+    m_updatesDue = true;
+    m_inputTools = params.value(QStringLiteral("input_tools")).toBool(false);
+    m_cloudTools = params.value(QStringLiteral("cloud_tools")).toBool(true);
+    m_reason = kNotRunning;
+    m_retryMs = kRetryMs;
+    m_dormant = true;
+    m_released = true;
     m_since.start();
-    const Attempt attempt = connectWindow(m_socket, m_requested, m_chat, kProbeMs);
+    m_looked.start();
+    std::cerr << "mitcad-cli mcp: MitCad gave this idle connection's place to another assistant; connecting again at "
+                 "the next call\n";
+    startOffline(true);
+    // Not here, inside the socket's own signal: pump() handles them.
+    m_crossed = std::exchange(m_forwarded, {});
+  }
+
+  // Whether the window named with --instance still has its record: it takes
+  // the record away as it closes, and discover() that of a process that is
+  // gone. No connection is made.
+  bool instanceThere() const {
+    QString error;
+    const QList<mcp::Endpoint> records = mcp::discover(&error);
+    return !error.isEmpty() || std::any_of(records.cbegin(), records.cend(), [this](const mcp::Endpoint& record) {
+      return record.instance == m_requested;
+    });
+  }
+
+  void tryConnect() {
+    m_released = false;
+    m_since.start();
+    // A dormant bridge looks because a call waits: it gives a busy window
+    // the time a first connection has.
+    const Attempt attempt =
+        connectWindow(m_socket, m_requested, m_chat, m_bridge, m_dormant ? kConnectTimeoutMs : kProbeMs);
     if (attempt.kind == Attempt::Kind::Connected) {
       goOnline(attempt.message);
       return;
     }
     m_socket.abort();
-    if (attempt.kind == Attempt::Kind::NotRunning) {
+    // Dormant until the next call while MitCad runs and has no place, or is
+    // the one window asked for; else the bridge looks for a window again.
+    m_dormant = !follows() || attempt.kind == Attempt::Kind::Full;
+    if (!follows() && attempt.kind != Attempt::Kind::Full) {
+      if (!instanceThere()) {
+        fail(QStringLiteral("The MitCad instance disconnected"));
+        return;
+      }
+      m_reason = kNoAnswer;
+      m_retryMs = kRetryMs;
+    } else if (attempt.kind == Attempt::Kind::NotRunning) {
       // A window that refused this client has closed since.
       m_reason = kNotRunning;
       m_retryMs = kRetryMs;
     } else if (attempt.kind == Attempt::Kind::Full) {
-      // MitCad runs, all its places taken (mitcad#5208): looked at again
-      // as soon as for a MitCad not started yet.
+      // MitCad runs, all its places taken (mitcad#5208).
       m_reason = kTooManyAssistants;
       m_retryMs = kRetryMs;
     } else {
@@ -713,15 +805,19 @@ private:
       const QJsonObject object = message.object();
       // The window answers an id that is neither a string nor an integer
       // with a null id (core/mcp/src/lib.rs valid_id): such a request is
-      // counted, not tracked (mitcad#1317).
+      // kept without its id (mitcad#1317).
       const QJsonValue id = object.value(QStringLiteral("id"));
       const bool usableId =
           id.isString() || (id.isDouble() && static_cast<double>(id.toInteger()) == id.toDouble());
-      if (message.isObject() && usableId && object.value(QStringLiteral("method")).isString()) {
-        m_forwarded.append({idKey(object.value(QStringLiteral("id"))), frame});
-      } else {
-        ++m_untracked;
-      }
+      const bool tracked = message.isObject() && usableId && object.value(QStringLiteral("method")).isString();
+      m_forwarded.append(Forwarded{tracked ? idKey(id) : QByteArray(), frame, QByteArray()});
+    } else if (message.object().value(QStringLiteral("method")) == QStringLiteral("notifications/cancelled")) {
+      // Sent again with its request, should the window have read neither.
+      const QByteArray key = idKey(message.object().value(QStringLiteral("params")).toObject()
+                                       .value(QStringLiteral("requestId")));
+      const auto cancelled = std::find_if(m_forwarded.begin(), m_forwarded.end(),
+                                          [&key](const Forwarded& entry) { return entry.key == key; });
+      if (cancelled != m_forwarded.end()) cancelled->cancellation = frame;
     }
     if (m_socket.write(frame) != frame.size()) {
       if (follows()) goOffline(kNotRunning, kRetryMs);
@@ -730,10 +826,11 @@ private:
   }
 
   // A request answered with the reason the bridge has no window
-  // (mitcad#5208, --instance while MitCad takes no more assistants): an
+  // (mitcad#5208, --instance while MitCad takes no more assistants; a
+  // dormant bridge's read of what only the window knows, mitcad#6605): an
   // error with the request's id, or with a null id when it has none that
   // can be used; notifications and the client's replies get nothing.
-  void answerRefused(const QByteArray& frame) {
+  void answerRefused(const QByteArray& frame, const QString& reason) {
     if (!expectsResponse(frame)) return;
     const QJsonObject object = QJsonDocument::fromJson(frame).object();
     const QJsonValue id = object.value(QStringLiteral("id"));
@@ -741,24 +838,58 @@ private:
     emitLine(compact({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                       {QStringLiteral("id"), usableId ? id : QJsonValue()},
                       {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), kTooManyCode},
-                                                            {QStringLiteral("message"), m_refusal}}}}) +
+                                                            {QStringLiteral("message"), reason}}}}) +
              '\n');
+  }
+
+  // A resource whose contents are the window's (core/mcp/src/lib.rs): the
+  // bridge's own session does not know them.
+  static bool windowResource(const QJsonObject& message) {
+    if (message.value(QStringLiteral("method")) != QStringLiteral("resources/read")) return false;
+    const QString uri = message.value(QStringLiteral("params")).toObject().value(QStringLiteral("uri")).toString();
+    return uri == QLatin1String("mitcad://comments") || uri == QLatin1String("mitcad://project/instructions") ||
+           uri == QLatin1String("mitcad://ui-guide") || uri == QLatin1String("mitcad://camera") ||
+           uri == QLatin1String("mitcad://ui-context");
+  }
+
+  // Whether a message has the bridge look for a window at once: a tool
+  // call; while it is dormant also a resource's read, but not
+  // model_reference, which it answers itself (mitcad#6605).
+  bool wantsWindow(const QJsonObject& message) const {
+    const QString method = message.value(QStringLiteral("method")).toString();
+    if (!m_dormant) return method == QStringLiteral("tools/call");
+    if (!message.contains(QStringLiteral("id"))) return false;
+    return method == QStringLiteral("resources/read") ||
+           (method == QStringLiteral("tools/call") &&
+            message.value(QStringLiteral("params")).toObject().value(QStringLiteral("name")) !=
+                QStringLiteral("model_reference"));
+  }
+
+  // Whether it may look now: the first call after a release always, and each
+  // call after MitCad said that all its places are taken: one may have
+  // become free since, and it answered that look, so another one is short
+  // (mitcad#6913). Other calls at most every kCallRetryMs; while it is not
+  // dormant not a moment after a window refused this client.
+  bool mayLook() const {
+    if (m_released || (m_dormant && m_reason == kTooManyAssistants)) return true;
+    return (m_dormant || (follows() && m_retryMs == kRetryMs)) && m_since.elapsed() >= kCallRetryMs;
   }
 
   void handleFrame(const QByteArray& frame) {
     if (!m_refusal.isEmpty()) {
-      answerRefused(frame);
+      answerRefused(frame, m_refusal);
       return;
     }
     const QJsonDocument message = QJsonDocument::fromJson(frame);
     if (message.isObject()) observe(message.object());
     // A call right after MitCad started finds it, unless a window refused
     // this client a moment ago.
-    if (!m_online && follows() && m_retryMs == kRetryMs && m_since.elapsed() >= kCallRetryMs &&
-        message.object().value(QStringLiteral("method")) == QStringLiteral("tools/call")) {
+    if (!m_online && wantsWindow(message.object()) && mayLook()) {
       tryConnect();
+      if (m_stopping) return;
     }
     if (m_online) forward(frame, message);
+    else if (m_dormant && windowResource(message.object())) answerRefused(frame, m_reason);
     else answerOffline(frame, m_reason);
   }
 
@@ -785,12 +916,17 @@ private:
           return;
         }
         const QJsonObject envelope = message.object();
+        if (envelope.value(QStringLiteral("method")).toString() == QLatin1String(mcp::kReleasedMethod)) {
+          letGo(envelope.value(QStringLiteral("params")).toObject());
+          return;
+        }
         if (!envelope.contains(QStringLiteral("method")) &&
             (envelope.contains(QStringLiteral("result")) || envelope.contains(QStringLiteral("error")))) {
           const QByteArray key = idKey(envelope.value(QStringLiteral("id")));
           if (const auto internal = m_internal.constFind(key); internal != m_internal.cend()) {
-            const QString method = internal.value();
+            const QJsonObject request = internal.value();
             m_internal.remove(key);
+            const QString method = request.value(QStringLiteral("method")).toString();
             if (method == QStringLiteral("initialize") && envelope.contains(QStringLiteral("error"))) {
               // The window refused this client (mitcad#1289): its reason
               // answers the calls until it allows it again.
@@ -799,15 +935,25 @@ private:
               goOffline(reason.isEmpty() ? kNotRunning : reason, kRefusedRetryMs);
               return;
             }
+            const QString uri =
+                request.value(QStringLiteral("params")).toObject().value(QStringLiteral("uri")).toString();
+            if (method == QStringLiteral("resources/subscribe") && m_updates.removeAll(uri) > 0 &&
+                m_subscriptions.contains(uri) && envelope.contains(QStringLiteral("result")) &&
+                !emitLine(compact({{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                                   {QStringLiteral("method"), QStringLiteral("notifications/resources/updated")},
+                                   {QStringLiteral("params"), QJsonObject{{QStringLiteral("uri"), uri}}}}) +
+                          '\n')) {
+              return;
+            }
             continue; // the bridge's own request
           }
-          const auto answered = std::find_if(m_forwarded.begin(), m_forwarded.end(),
-              [&key](const std::pair<QByteArray, QByteArray>& entry) { return entry.first == key; });
-          if (answered != m_forwarded.end()) {
-            m_forwarded.erase(answered);
-          } else if (m_untracked > 0) {
-            --m_untracked;
-          }
+          const auto withKey = [this](const QByteArray& sought) {
+            return std::find_if(m_forwarded.begin(), m_forwarded.end(),
+                                [&sought](const Forwarded& entry) { return entry.key == sought; });
+          };
+          auto answered = withKey(key);
+          if (answered == m_forwarded.end()) answered = withKey(QByteArray());
+          if (answered != m_forwarded.end()) m_forwarded.erase(answered);
         }
         if (!emitLine(line)) {
           return;
@@ -822,6 +968,14 @@ private:
 
   void pump() {
     if (m_stopping) return;
+    // What crossed the window's release comes before what the client sent
+    // since (mitcad#6605).
+    while (!m_crossed.isEmpty()) {
+      const Forwarded crossed = m_crossed.takeFirst();
+      handleFrame(crossed.frame);
+      if (!m_stopping && !crossed.cancellation.isEmpty()) handleFrame(crossed.cancellation);
+      if (m_stopping) return;
+    }
     for (;;) {
       QByteArray frame;
       {
@@ -841,15 +995,23 @@ private:
       handleFrame(frame);
       if (m_stopping) return;
     }
-    if (!m_online && follows() && m_since.elapsed() >= m_retryMs) {
+    if (!m_online && !m_dormant && follows() && m_since.elapsed() >= m_retryMs) {
       tryConnect();
+    }
+    if (!m_online && m_dormant && !follows() && m_looked.elapsed() >= kRetryMs) {
+      // Let go, the bridge of one window still ends with it.
+      m_looked.start();
+      if (!instanceThere()) {
+        fail(QStringLiteral("The MitCad instance disconnected"));
+        return;
+      }
     }
     bool ended = false;
     {
       std::lock_guard<std::mutex> lock(m_input->mutex);
       ended = m_input->ended && m_input->frames.empty();
     }
-    if (ended && (!m_online || (m_socket.bytesToWrite() == 0 && m_forwarded.isEmpty() && m_untracked == 0))) {
+    if (ended && (!m_online || (m_socket.bytesToWrite() == 0 && m_forwarded.isEmpty()))) {
       // EOF belongs to this bridge only, not to the desktop application's
       // document or lifetime. All requested responses have been forwarded.
       m_stopping = true;
@@ -860,19 +1022,28 @@ private:
   QCoreApplication& m_app;
   const QString m_requested;
   const QString m_chat;
+  // Names this bridge to the listener, also when it comes back after a
+  // release (mitcad#6605).
+  const QString m_bridge = QUuid::createUuid().toString(QUuid::Id128);
   std::shared_ptr<Input> m_input;
   QTcpSocket m_socket;
   bool m_online = false;
   bool m_stopping = false;
   int m_result = 0;
   QByteArray m_response;
-  // The client's requests the window has not answered (id, frame), in
-  // order; and those whose id cannot be told (the window answers them with
-  // a null id).
-  QList<std::pair<QByteArray, QByteArray>> m_forwarded;
-  int m_untracked = 0;
+  // The client's requests the window has not answered, in order: the id
+  // (empty when it cannot be told: the window answers it with a null id),
+  // the message, and the client's cancellation of it.
+  struct Forwarded {
+    QByteArray key;
+    QByteArray frame;
+    QByteArray cancellation;
+  };
+  QList<Forwarded> m_forwarded;
+  // Those that crossed the window's release, to handle again (mitcad#6605).
+  QList<Forwarded> m_crossed;
   // The bridge's own requests to the window, by id: their answers stay here.
-  QHash<QByteArray, QString> m_internal;
+  QHash<QByteArray, QJsonObject> m_internal;
   quint64 m_internalCount = 0;
   // The client's initialize request, whether it sent initialized, and the
   // resources it subscribed to.
@@ -886,6 +1057,19 @@ private:
   QString m_refusal;
   QElapsedTimer m_since; // since the last look for a window
   int m_retryMs = kRetryMs;
+  // No window is looked for until the client's next call (mitcad#6605): the
+  // window let this bridge go, or has no place. m_released: none has been
+  // looked for since the release.
+  bool m_dormant = false;
+  bool m_released = false;
+  QElapsedTimer m_looked; // since the last look at --instance's record
+  // The tools the window listed when it let the bridge go.
+  bool m_inputTools = false;
+  bool m_cloudTools = true;
+  // The subscribed resources whose client is to hear of them once the
+  // window has taken the subscription; due since a release.
+  QStringList m_updates;
+  bool m_updatesDue = false;
 };
 
 } // namespace

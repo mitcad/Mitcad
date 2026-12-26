@@ -4,8 +4,7 @@
 //! its DXF, and the reporters' designs read from their files.
 //!
 //! Split from `files` so that cargo compiles the two in parallel
-//! (mitcad#2867, core/model-tests/README.md). The comparison's tests
-//! compile the api for a kernel of their own (`Measured`) as well.
+//! (mitcad#2867, core/model-tests/README.md).
 #![cfg(test)]
 
 // The api's commands for the mock kernel come compiled from the support
@@ -86,3 +85,7 @@ mod linked_source_parameters_reported_5898_tests;
 // The reporter's sketch of cloud report #2323: a Tangent Arc from a point
 // where two arcs meet continues the one on the side it ends (mitcad#6010).
 mod sketch_tangent_arc_joint_reported_6010_tests;
+// The reporter's design of GitHub mitcad/Mitcad#324 in three versions:
+// rounded outlines round a triangle after the reporter's steps, distances
+// between turned lines, a corner arc that keeps its side (mitcad#1774).
+mod sketch_rounded_offset_reported_1774_tests;

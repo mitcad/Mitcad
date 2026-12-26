@@ -43,8 +43,10 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
 // Delete Face; Combine, Split Body, Scale, Convert Mesh; Move/Copy, Align;
 // Dogbone, Mortise and Tenon; Material, Appearance. The main window adds
 // Edit Appearances to the last and Edit Parameters and Configurations as
-// the "parameters" section.
-void registerModifyCommands(CommandRegistry& registry, const CommandContext& context);
+// the "parameters" section. Flatten Board and Bend Again, which have no
+// panel, run through `host` on the board `selection` gives.
+void registerModifyCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
+                            std::function<Selection()> selection);
 // CONSTRUCT: every construction plane, axis and point, in the sections
 // "planes", "axes" and "points" (mitcad#1778).
 void registerConstructCommands(CommandRegistry& registry, const CommandContext& context);
@@ -228,6 +230,11 @@ inline const char* const kSketch3dRectangularPatternCommand = "sketch.rectangula
 inline const char* const kSketch3dCircularPatternCommand = "sketch.circular_pattern_3d";
 void registerSketch3dPatternCommands(CommandRegistry& registry,
                                      std::function<sketch::Sketch3dController*()> controller);
+
+// Airfoil and Edit Airfoil in sketches (mitcad#6184,
+// SketchAirfoilCommands.cpp): a section drawn from its values and kept as
+// one object.
+void registerSketchAirfoilCommands(CommandRegistry& registry, sketch::SketchController& controller);
 
 // Edit Pattern of a 3D sketch's Mirror or pattern (mitcad#5038, registered
 // with the panels above): the same panel with the pattern's stored inputs,

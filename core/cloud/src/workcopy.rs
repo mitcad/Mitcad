@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! A MitCad Cloud project's working copy: a folder laid out as any MitCad
-//! project (`.mitcad/project.json`, the designs at their paths, the B-rep
-//! store `.mitcad/brep`), so the model's relative links and B-rep store
-//! work unchanged, plus its state in `.mitcad/local/cloud.json`, which is
-//! never uploaded:
+//! project (`.mitcad/project.json`, the designs at their paths, the stores
+//! `.mitcad/brep` and `.mitcad/drafting`), so the model's relative links
+//! and stores work unchanged, plus its state in `.mitcad/local/cloud.json`,
+//! which is never uploaded:
 //!
 //! - the service, space, project and account it belongs to;
 //! - each file's id, the version the folder holds and the user's role;
@@ -12,15 +12,15 @@
 //! - the waiting uploads: a save is written locally at once and uploaded
 //!   later ([`save`] queues, [`upload`] sends), so saving works offline and
 //!   while the storage is full;
-//! - the service's hash of each B-rep file the folder holds.
+//! - the service's hash of each stored file the folder holds.
 //!
 //! A version on the service is a file's whole content: the design file is
-//! its content blob, the B-rep files it refers to its blob references
-//! (`api/openapi.yaml`, "Store a new version"). The service never reads
-//! the files: it hashes, counts and checks rights. A B-rep file is named
-//! by the SHA-256 of its decompressed data (`brep_path`), the service's
-//! blob by that of its stored bytes; downloads find a blob's name by
-//! decompressing it.
+//! its content blob, the B-rep files and the drawings' 2D drafting files it
+//! names its blob references (`api/openapi.yaml`, "Store a new version";
+//! `stores.rs`). The service never reads the files: it hashes, counts
+//! and checks rights. A B-rep file is named by the SHA-256 of its
+//! decompressed data (`brep_path`), the service's blob by that of its
+//! stored bytes; downloads find a blob's name by decompressing it.
 //!
 //! A version that lost its race (someone saved first) is never merged: the
 //! user chooses for the whole file ([`resolve`]).
@@ -28,17 +28,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mitcad_model::Sha256;
-use mitcad_model::file::{PROJECT_MARKER, brep_path, brep_references, write_atomically};
+use mitcad_model::file::{FileExchange, PROJECT_MARKER, write_atomically};
+use mitcad_vcs::library::manifest::LIBRARY_MANIFEST;
+use mitcad_vcs::releases::RELEASES_DIR;
 use mitcad_vcs::remote::Control;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::error::{CloudError, ErrorClass, Result};
+use crate::history::{PendingHistory, stops_every_file};
 use crate::http::{Api, Service};
+use crate::project_files::{is_app_file, is_sent};
 use crate::session;
+use crate::stores::{self, StoredFile, copy_stores, stored_files};
 use crate::types::{Resource, ResourceKind, Role, Version};
 
 /// The working copy's state, relative to its folder.
@@ -78,6 +84,20 @@ pub struct FileEntry {
     pub saved_at: Option<String>,
 }
 
+/// What the folder's file of a path was before the version it holds now: a
+/// save made over that content goes on that version (`State::started_from`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Earlier {
+    pub content_sha256: String,
+    pub file_id: Option<String>,
+    /// The version it was, or the one the user's save it was started from.
+    pub version_id: Option<String>,
+}
+
+/// How many of them are kept for a path. Only those replaced between a
+/// window's look at the file and its save matter: one, as a rule.
+const KEPT_EARLIER: usize = 8;
+
 /// What became of a waiting upload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -96,6 +116,13 @@ pub enum WaitState {
     /// was removed: the user chooses (save as a new file, or keep it here
     /// only).
     Gone,
+}
+
+impl WaitState {
+    /// Whether the save waits for the user's choice ([`Choice`]).
+    fn needs_choice(self) -> bool {
+        matches!(self, Self::Conflict | Self::Gone | Self::Forbidden)
+    }
 }
 
 /// The newer version a lost race met.
@@ -157,7 +184,8 @@ pub struct State {
     pub no_access: BTreeMap<String, String>,
     #[serde(default)]
     pub queue: Vec<Waiting>,
-    /// The service's hash of a B-rep file → its path in the folder.
+    /// The service's hash of a stored file (B-rep or 2D drafting) → its path
+    /// in the folder.
     #[serde(default)]
     pub blobs: BTreeMap<String, String>,
     /// When the last upload finished (seconds since 1970, UTC).
@@ -167,6 +195,26 @@ pub struct State {
     /// when it went through.
     #[serde(default)]
     pub last_failure: Option<ErrorClass>,
+    /// The folder was looked at once for the designs a move by an earlier
+    /// MitCad left behind (mitcad#6664), so one put there by hand later is
+    /// not taken for one of them. An earlier MitCad drops this when it
+    /// writes the state, so the next one looks again.
+    #[serde(default)]
+    pub move_mended: bool,
+    /// The drafting an earlier MitCad fetched into the B-rep store was put
+    /// into the drafting store (mitcad#6461). An earlier MitCad drops this
+    /// when it writes the state, so the next one looks again.
+    #[serde(default)]
+    pub drafting_placed: bool,
+    /// The saved versions a move to MitCad Cloud still has to upload
+    /// (mitcad#6491), None when none wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<PendingHistory>,
+    /// What designs' files were before (mitcad#6895), the newest last. An
+    /// earlier MitCad drops this when it writes the state: a save then goes
+    /// on the version recorded, as it does there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub earlier: BTreeMap<String, Vec<Earlier>>,
 }
 
 pub fn now() -> u64 {
@@ -214,7 +262,7 @@ pub fn brep_name(stored: &[u8]) -> Result<Sha256> {
     Ok(Sha256(bytes))
 }
 
-fn is_design(path: &str) -> bool {
+pub(crate) fn is_design(path: &str) -> bool {
     path.rsplit_once('.')
         .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("mitcad"))
 }
@@ -320,8 +368,9 @@ fn without_conversation(
 }
 
 /// Whether a project path is one of the project's files on the service:
-/// relative, `/`-separated, no `..`, and not the B-rep store (its files go
-/// as blob references), per-user state, caches, git or a temporary file.
+/// relative, `/`-separated, no `..`, and not the B-rep or the drafting store
+/// (their files go as blob references), per-user state, caches, git or a
+/// temporary file.
 pub fn is_cloud_path(path: &str) -> bool {
     if path.is_empty()
         || path.len() > 1024
@@ -347,22 +396,26 @@ pub fn is_cloud_path(path: &str) -> bool {
     }
     if parts[0] == ".mitcad" {
         return path == PROJECT_MARKER
-            || !matches!(parts.get(1), Some(&("brep" | "local" | "cache")) | None);
+            || !matches!(
+                parts.get(1),
+                Some(&("brep" | "drafting" | "local" | "cache")) | None
+            );
     }
     true
 }
 
 /// Whether a project path goes to MitCad Cloud when a local project is
-/// moved there (mitcad#2467): a design (`*.mitcad`) or a file of the
-/// project's own `.mitcad/` folder (its marker, libraries, picture), as
-/// [`is_cloud_path`] takes them. Every other file of the folder (a
-/// `.gitignore`, notes, exports) stays on this computer.
+/// moved there (mitcad#2467): a design (`*.mitcad`) or a file MitCad itself
+/// saves in every project (its marker and picture, `is_app_file`). Every
+/// other file of the folder (a `.gitignore`, notes, exports) and of its
+/// `.mitcad/` folder (the marks of its releases, mitcad#6480) stays on this
+/// computer: the service refuses them.
 pub fn is_moved_path(path: &str) -> bool {
     if !is_cloud_path(path) {
         return false;
     }
     if path.starts_with(".mitcad/") {
-        return true;
+        return is_app_file(path);
     }
     let name = path.rsplit('/').next().unwrap_or(path);
     is_design(name) && name.len() > ".mitcad".len()
@@ -383,7 +436,7 @@ pub(crate) fn has_design(source: &Path, part: Option<&str>) -> bool {
 
 /// `path` inside `root`, checked.
 pub(crate) fn inside(root: &Path, path: &str) -> Result<PathBuf> {
-    if !is_cloud_path(path) && !path.starts_with(".mitcad/brep/") && !path.starts_with(COPIES_DIR) {
+    if !is_cloud_path(path) && !stores::is_stored_path(path) && !path.starts_with(COPIES_DIR) {
         return Err(CloudError::invalid(format!(
             "not a path of the project: {path}"
         )));
@@ -404,6 +457,280 @@ pub(crate) fn inside(root: &Path, path: &str) -> Result<PathBuf> {
 pub struct WorkingCopy {
     pub root: PathBuf,
     pub state: State,
+}
+
+/// One change of a working copy's state at a time ([`WorkingCopy::update`]):
+/// a window's save and an upload still under way each read, change and
+/// write the state file.
+static STATE_STEP: Mutex<()> = Mutex::new(());
+
+/// A version stored on the service by an upload.
+struct Sent {
+    version: Version,
+    size: u64,
+    /// The service's hash of each stored file it refers to → its path.
+    blobs: Vec<(String, String)>,
+}
+
+/// The save a choice is about, kept elsewhere before the folder's file is
+/// replaced.
+struct Own {
+    data: Vec<u8>,
+    /// How many saves waited then.
+    saves: u64,
+}
+
+/// A version's content and its stored files' names, downloaded: those files
+/// are in the stores, the content is not written yet.
+struct Fetched {
+    data: Vec<u8>,
+    blobs: Vec<(String, String)>,
+}
+
+impl State {
+    fn waiting(&self, path: &str) -> Option<&Waiting> {
+        self.queue.iter().find(|w| w.path == path)
+    }
+
+    fn waiting_mut(&mut self, path: &str) -> Option<&mut Waiting> {
+        self.queue.iter_mut().find(|w| w.path == path)
+    }
+
+    /// Whether an update may take the folder's file of `path`, whose content
+    /// is `data`, for the version it holds. A design that is not the version
+    /// recorded is a save of the user's whose place in the queue is still to
+    /// come: the app writes the file first (mitcad#6889). MitCad's own files
+    /// (the marker, the project's picture) are nobody's save.
+    fn is_version(&self, path: &str, data: &[u8]) -> bool {
+        !is_design(path)
+            || self
+                .files
+                .get(path)
+                .is_some_and(|entry| entry.content_sha256 == sha256_hex(data))
+    }
+
+    /// Removes the folder's file of `path`, no file of the project any more,
+    /// unless it is a save of the user's. False: it is, and stays, as does a
+    /// file that cannot be read to tell.
+    fn remove_version(&self, root: &Path, path: &str) -> bool {
+        match look_at(root, path, |data| self.is_version(path, data)) {
+            // One that cannot be removed is left behind.
+            Ok(Some(file)) => file.remove().unwrap_or(true),
+            Ok(None) | Err(_) => false,
+        }
+    }
+
+    /// The folder holds `entry` of `path` now; what it held is remembered.
+    fn put_entry(&mut self, path: &str, entry: FileEntry) {
+        if let Some(before) = self.files.insert(path.to_owned(), entry) {
+            self.remember_entry(path, before);
+        }
+    }
+
+    /// `path` is no file of the project any more; what it was is remembered.
+    fn drop_entry(&mut self, path: &str) {
+        if let Some(before) = self.files.remove(path) {
+            self.remember_entry(path, before);
+        }
+    }
+
+    fn remember_entry(&mut self, path: &str, before: FileEntry) {
+        self.remember(
+            path,
+            Earlier {
+                content_sha256: before.content_sha256,
+                file_id: Some(before.file_id),
+                version_id: before.version_id,
+            },
+        );
+    }
+
+    fn remember(&mut self, path: &str, before: Earlier) {
+        // A lone file not fetched yet has no content.
+        if !is_design(path) || before.content_sha256.is_empty() {
+            return;
+        }
+        let kept = self.earlier.entry(path.to_owned()).or_default();
+        kept.retain(|earlier| earlier.content_sha256 != before.content_sha256);
+        kept.push(before);
+        if kept.len() > KEPT_EARLIER {
+            kept.remove(0);
+        }
+    }
+
+    /// The file and the version a save of `path` goes on: those recorded,
+    /// or, when it was made over the content `from` and an update or a
+    /// choice has replaced that since, those `from` was (mitcad#6895).
+    fn started_from(&self, path: &str, from: Option<&str>) -> (Option<String>, Option<String>) {
+        let known = self.files.get(path);
+        if let Some(from) = from
+            && known.is_none_or(|entry| entry.content_sha256 != from)
+            && let Some(earlier) = self
+                .earlier
+                .get(path)
+                .and_then(|kept| kept.iter().find(|earlier| earlier.content_sha256 == from))
+        {
+            return (earlier.file_id.clone(), earlier.version_id.clone());
+        }
+        (
+            known.map(|entry| entry.file_id.clone()),
+            known.and_then(|entry| entry.version_id.clone()),
+        )
+    }
+
+    /// Records a save of `path`, made over the content `from` when that is
+    /// known; whether it waits for an upload now.
+    fn queue_save(
+        &mut self,
+        path: &str,
+        sha256: &str,
+        size: u64,
+        time: u64,
+        from: Option<&str>,
+    ) -> bool {
+        if let Some(waiting) = self.waiting_mut(path) {
+            waiting.saves += 1;
+            waiting.size = size;
+            waiting.last_saved = time;
+            // A file someone else holds may be free now; a full storage
+            // may have room: the next upload tries again.
+            if matches!(waiting.state, WaitState::Locked | WaitState::QuotaFull) {
+                waiting.state = WaitState::Waiting;
+            }
+            return true;
+        }
+        let known = self.files.get(path);
+        if known.is_some_and(|entry| entry.content_sha256 == sha256) {
+            return false;
+        }
+        let (file_id, base_version_id) = self.started_from(path, from);
+        let waiting = Waiting {
+            path: path.to_owned(),
+            file_id,
+            base_version_id,
+            saves: 1,
+            size,
+            first_saved: time,
+            last_saved: time,
+            state: WaitState::Waiting,
+            newer: None,
+            holder: None,
+        };
+        self.queue.push(waiting);
+        true
+    }
+
+    /// The folder holds `version` of `path` now.
+    fn record(&mut self, path: &str, file: &Resource, version: &Version, size: u64) {
+        self.put_entry(
+            path,
+            FileEntry {
+                file_id: file.id.clone(),
+                version_id: Some(version.id.clone()),
+                number: version.number,
+                content_sha256: version.content.sha256.clone(),
+                size,
+                role: file.access,
+                author_name: version.author_name.clone(),
+                saved_at: Some(version.created_at.clone()),
+            },
+        );
+        self.no_access.remove(path);
+    }
+
+    /// The save `waiting` (as the upload took it) is on the service: as the
+    /// version `sent`, or as the one the folder held already (None). A save
+    /// recorded since then goes on waiting, on that version.
+    fn uploaded(&mut self, waiting: &Waiting, sent: Option<Sent>) {
+        let path = &waiting.path;
+        if let (Some(sent), Some(file_id)) = (sent, waiting.file_id.clone()) {
+            self.blobs.extend(sent.blobs);
+            let role = self.files.get(path).and_then(|e| e.role).or(self.role);
+            self.put_entry(
+                path,
+                FileEntry {
+                    file_id,
+                    version_id: Some(sent.version.id),
+                    number: sent.version.number,
+                    content_sha256: sent.version.content.sha256,
+                    size: sent.size,
+                    role,
+                    author_name: sent.version.author_name,
+                    saved_at: Some(sent.version.created_at),
+                },
+            );
+            self.last_upload = Some(now());
+            self.last_failure = None;
+        }
+        let known = self.files.get(path);
+        let file_id = known.map(|entry| entry.file_id.clone());
+        let base = known.and_then(|entry| entry.version_id.clone());
+        match self.waiting_mut(path) {
+            Some(later) if later.saves > waiting.saves => {
+                later.saves -= waiting.saves;
+                later.first_saved = later.last_saved;
+                later.file_id = file_id;
+                later.base_version_id = base;
+                later.state = WaitState::Waiting;
+                later.newer = None;
+                later.holder = None;
+            }
+            _ => self.queue.retain(|w| w.path != *path),
+        }
+    }
+}
+
+/// The folder's file of `path`, to be replaced or removed, when `known` says
+/// of its content that it may be; a file that is gone may. A save written
+/// from here on keeps the file all the same: the exchange then answers false
+/// (mitcad#6889).
+fn look_at(
+    root: &Path,
+    path: &str,
+    known: impl FnOnce(&[u8]) -> bool,
+) -> Result<Option<FileExchange>> {
+    let full = inside(root, path)?;
+    let file = FileExchange::begin(&full)
+        .map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
+    if file.current().is_some_and(|data| !known(data)) {
+        return Ok(None);
+    }
+    #[cfg(test)]
+    if let Some(step) = AFTER_LOOK.take() {
+        step(&full);
+    }
+    Ok(Some(file))
+}
+
+/// Puts a downloaded version's content in the place of the file looked at;
+/// false: it was saved since, and stays.
+fn put_version(file: FileExchange, path: &str, data: &[u8]) -> Result<bool> {
+    file.replace(data)
+        .map_err(|e| CloudError::io(&format!("cannot write {path}"), &e))
+}
+
+/// What a test does with the file between its comparison and its exchange.
+#[cfg(test)]
+type AfterLook = Box<dyn FnOnce(&Path)>;
+
+#[cfg(test)]
+thread_local! {
+    static AFTER_LOOK: std::cell::RefCell<Option<AfterLook>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `step` once, on this thread, after the next file was compared and
+/// before it is replaced or removed.
+#[cfg(test)]
+pub(crate) fn after_next_look(step: impl FnOnce(&Path) + 'static) {
+    AFTER_LOOK.set(Some(Box::new(step)));
+}
+
+fn stop_when_cancelled(control: Option<&Control>) -> Result<()> {
+    if control.is_some_and(Control::is_cancelled) {
+        return Err(CloudError::new(ErrorClass::Cancelled, "cancelled"));
+    }
+    Ok(())
 }
 
 impl WorkingCopy {
@@ -434,10 +761,82 @@ impl WorkingCopy {
                 "the MitCad Cloud state was written by a newer MitCad",
             ));
         }
-        Ok(Self {
+        let mut copy = Self {
             root: root.to_path_buf(),
             state,
-        })
+        };
+        copy.mend_queue();
+        Ok(copy)
+    }
+
+    /// Lets an upload an earlier MitCad left stopped go on (mitcad#6480,
+    /// mitcad#6461). It queued files the service refuses (a moved project's
+    /// releases, its 2D drafting), which stopped everything behind them:
+    /// they wait no more. With all saved history the move ended at the
+    /// first of them, before the folder's designs were queued: those not in
+    /// MitCad Cloud are queued now, once, also when a design was saved or
+    /// uploaded there since (mitcad#6664). Only such a move left a project's
+    /// releases in a working copy, so a design put into another folder by
+    /// hand is never sent. Written with the state's next change.
+    fn mend_queue(&mut self) {
+        // A move of the newest versions queued the releases with every
+        // design: none is missing.
+        let all_queued = self
+            .state
+            .queue
+            .iter()
+            .any(|w| Path::new(&w.path).starts_with(RELEASES_DIR));
+        let library = self.is_library();
+        self.state.queue.retain(|w| is_sent(&w.path, library));
+        if self.state.move_mended {
+            return;
+        }
+        self.state.move_mended = true;
+        if all_queued || self.state.project_id.is_none() || !self.root.join(RELEASES_DIR).is_dir() {
+            return;
+        }
+        for path in scan(&self.root) {
+            if self.state.queue.iter().any(|w| w.path == path) {
+                continue;
+            }
+            let Ok(data) = fs::read(self.root.join(&path)) else {
+                continue;
+            };
+            let uploaded = self
+                .state
+                .files
+                .get(&path)
+                .is_some_and(|entry| entry.content_sha256 == sha256_hex(&data));
+            if !uploaded && !self.state.no_access.contains_key(&path) {
+                let waiting = self.first_save(&path, data.len() as u64);
+                self.state.queue.push(waiting);
+            }
+        }
+    }
+
+    /// Whether the project is a library's: it holds, or gets with the next
+    /// upload, a library's manifest.
+    fn is_library(&self) -> bool {
+        self.state.files.contains_key(LIBRARY_MANIFEST)
+            || self.state.queue.iter().any(|w| w.path == LIBRARY_MANIFEST)
+    }
+
+    /// The first waiting save of `path`, on the version the folder holds.
+    fn first_save(&self, path: &str, size: u64) -> Waiting {
+        let known = self.state.files.get(path);
+        let time = now();
+        Waiting {
+            path: path.to_owned(),
+            file_id: known.map(|entry| entry.file_id.clone()),
+            base_version_id: known.and_then(|entry| entry.version_id.clone()),
+            saves: 1,
+            size,
+            first_saved: time,
+            last_saved: time,
+            state: WaitState::Waiting,
+            newer: None,
+            holder: None,
+        }
     }
 
     pub fn save_state(&self) -> Result<()> {
@@ -445,6 +844,38 @@ impl WorkingCopy {
             .map_err(|e| CloudError::invalid(e.to_string()))?;
         write_atomically(&self.root.join(STATE_FILE), &text)
             .map_err(|e| CloudError::io("cannot write the MitCad Cloud state", &e))
+    }
+
+    /// Changes the state as it stands on the disk now, in one step that no
+    /// other change comes between, and writes it when it changed. A
+    /// transfer takes minutes when the service is slow: what it learned
+    /// goes in by such steps, never by the state it began with, so that a
+    /// save recorded meanwhile stays (mitcad#6484). Never held over a
+    /// request. A `change` that fails leaves the state as it was.
+    pub(crate) fn update<T>(
+        &mut self,
+        change: impl FnOnce(&Path, &mut State) -> Result<T>,
+    ) -> Result<T> {
+        let _step = STATE_STEP
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let before = Self::load(&self.root)?.state;
+        let mut state = before.clone();
+        let answer = change(&self.root, &mut state)?;
+        let changed = state != before;
+        self.state = state;
+        if changed {
+            self.save_state()?;
+        }
+        Ok(answer)
+    }
+
+    /// Drops a lone file's entry that never got its first version.
+    pub(crate) fn drop_files_without_version(&mut self) -> Result<()> {
+        self.update(|_, state| {
+            state.files.retain(|_, entry| entry.version_id.is_some());
+            Ok(())
+        })
     }
 
     pub fn service(&self) -> Result<Service> {
@@ -504,28 +935,39 @@ impl WorkingCopy {
         ))
     }
 
-    /// The B-rep blobs (service hash, size, path) a design file refers to.
-    fn references(&self, path: &str, content: &[u8]) -> Result<Vec<(String, u64, String)>> {
+    /// The blobs (service hash, size, file) of the stored files a design
+    /// file names: its B-rep files and its drawings' 2D drafting.
+    fn references(&self, path: &str, content: &[u8]) -> Result<Vec<(String, u64, StoredFile)>> {
         if !is_design(path) {
             return Ok(Vec::new());
         }
         let text = std::str::from_utf8(content).map_err(|_| {
             CloudError::invalid(format!("{path} is not a design file MitCad reads"))
         })?;
-        let names = brep_references(text).map_err(|e| {
+        let files = stored_files(text).map_err(|e| {
             CloudError::invalid(format!("{path} is not a design file MitCad reads: {e}"))
         })?;
         let mut out = Vec::new();
-        for name in names {
-            let relative = brep_path(&name);
-            let data = fs::read(self.root.join(&relative)).map_err(|_| {
-                CloudError::invalid(format!(
-                    "the B-rep data {path} refers to is missing from the project's store"
-                ))
-            })?;
-            out.push((sha256_hex(&data), data.len() as u64, relative));
+        for file in files {
+            let data = self.stored_blob(path, file)?;
+            out.push((sha256_hex(&data), data.len() as u64, file));
         }
         Ok(out)
+    }
+
+    /// A stored file the design `path` names, as the service stores it.
+    fn stored_blob(&self, path: &str, file: StoredFile) -> Result<Vec<u8>> {
+        let content = file.read(&stores::store_of(&self.root)).ok_or_else(|| {
+            CloudError::invalid(match file {
+                StoredFile::Brep(_) => format!(
+                    "the B-rep data {path} refers to is missing from the project's store"
+                ),
+                StoredFile::Drafting(_) => format!(
+                    "the 2D drafting {path} refers to is missing from the project's store or damaged"
+                ),
+            })
+        })?;
+        Ok(file.pack(content))
     }
 
     /// Records saves of `paths` (absolute or relative) for upload: the
@@ -536,7 +978,17 @@ impl WorkingCopy {
     /// single-file designs made a MitCad Cloud project, a design file
     /// copied into the folder).
     pub fn save(&mut self, paths: &[String]) -> Result<Queued> {
-        self.queue_saves(paths, true)
+        self.queue_saves(paths, true, None)
+    }
+
+    /// Records a save of `path` as [`WorkingCopy::save`] does, written over
+    /// the content whose SHA-256 is `from`: what the window's design
+    /// started from, or what the user agreed to overwrite. When an update
+    /// or a choice replaced that content before the write, the save goes on
+    /// the version it was, not on the one recorded since, so that its
+    /// upload asks (mitcad#6895).
+    pub fn save_over(&mut self, path: &str, from: &str) -> Result<Queued> {
+        self.queue_saves(&[path.to_owned()], true, Some(from))
     }
 
     /// Records saves of `paths` as [`WorkingCopy::save`] does, of files
@@ -545,15 +997,26 @@ impl WorkingCopy {
     /// conversation saved in one is left out without a copy, as the file it
     /// was copied from keeps it. Returns the paths queued.
     pub fn save_copies(&mut self, paths: &[String]) -> Result<Vec<String>> {
-        Ok(self.queue_saves(paths, false)?.queued)
+        Ok(self.queue_saves(paths, false, None)?.queued)
     }
 
-    fn queue_saves(&mut self, paths: &[String], keep: bool) -> Result<Queued> {
-        let mut queued = Vec::new();
+    fn queue_saves(&mut self, paths: &[String], keep: bool, from: Option<&str>) -> Result<Queued> {
+        let mut saves = Vec::new();
         let mut kept_copies = Vec::new();
         let time = now();
-        for given in paths {
-            let path = self.relative(given)?;
+        let paths = paths
+            .iter()
+            .map(|given| self.relative(given))
+            .collect::<Result<Vec<String>>>()?;
+        // A file the service refuses would stop every upload behind it.
+        let library = self.is_library() || paths.iter().any(|path| path == LIBRARY_MANIFEST);
+        if !paths.iter().all(|path| is_sent(path, library)) {
+            return Err(CloudError::invalid(
+                "only designs are saved in a MitCad Cloud project: another file stays on this \
+                 computer",
+            ));
+        }
+        for path in paths {
             let full = self.path_of(&path)?;
             let data =
                 fs::read(&full).map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
@@ -561,54 +1024,29 @@ impl WorkingCopy {
             // the folder's own keeps it outside the project (mitcad#3620).
             let (data, kept) = without_conversation(&path, &full, data, keep)?;
             kept_copies.extend(kept);
-            let sha = sha256_hex(&data);
-            let size = data.len() as u64;
-            if let Some(waiting) = self.state.queue.iter_mut().find(|w| w.path == path) {
-                waiting.saves += 1;
-                waiting.size = size;
-                waiting.last_saved = time;
-                // A file someone else holds may be free now; a full storage
-                // may have room: the next upload tries again.
-                if matches!(waiting.state, WaitState::Locked | WaitState::QuotaFull) {
-                    waiting.state = WaitState::Waiting;
-                }
-                queued.push(path);
-                continue;
-            }
-            let known = self.state.files.get(&path);
-            if known.is_some_and(|entry| entry.content_sha256 == sha) {
-                continue;
-            }
-            self.state.queue.push(Waiting {
-                path: path.clone(),
-                file_id: known.map(|entry| entry.file_id.clone()),
-                base_version_id: known.and_then(|entry| entry.version_id.clone()),
-                saves: 1,
-                size,
-                first_saved: time,
-                last_saved: time,
-                state: WaitState::Waiting,
-                newer: None,
-                holder: None,
-            });
-            queued.push(path);
+            saves.push((path, sha256_hex(&data), data.len() as u64));
         }
-        self.save_state()?;
+        let queued = self.update(|_, state| {
+            saves.retain(|(path, sha256, size)| state.queue_save(path, sha256, *size, time, from));
+            Ok(saves.into_iter().map(|(path, _, _)| path).collect())
+        })?;
         Ok(Queued {
             queued,
             kept: kept_copies,
         })
     }
 
-    /// Writes a downloaded version of `path` and its B-rep files into the
-    /// folder.
-    fn write_version(
-        &mut self,
+    /// Downloads a version of `path`; the stored files it names go into the
+    /// folder's stores, which only grow, its content stays for the caller to write
+    /// ([`put_version`]).
+    fn fetch_version(
+        &self,
         api: &Api,
         path: &str,
         file_id: &str,
         version: &Version,
-    ) -> Result<()> {
+    ) -> Result<Fetched> {
+        let mut blobs = Vec::new();
         let data = api.blob(file_id, &version.id, &version.content.sha256)?;
         if sha256_hex(&data) != version.content.sha256 {
             return Err(CloudError::new(
@@ -616,6 +1054,11 @@ impl WorkingCopy {
                 format!("the download of {path} was damaged"),
             ));
         }
+        let drafting = if is_design(path) {
+            stores::drafting_of(&data)
+        } else {
+            BTreeSet::new()
+        };
         for blob in &version.blob_refs {
             let known = self
                 .state
@@ -629,50 +1072,49 @@ impl WorkingCopy {
             if sha256_hex(&stored) != blob.sha256 {
                 return Err(CloudError::new(
                     ErrorClass::Other,
-                    format!("a B-rep file of {path} was damaged in the download"),
+                    format!("a file {path} refers to was damaged in the download"),
                 ));
             }
-            let relative = brep_path(&brep_name(&stored)?);
+            let (relative, content) = stores::unpack(stored, &drafting)?;
             let full = self.path_of(&relative)?;
             if !full.is_file() {
-                write_atomically(&full, &stored)
-                    .map_err(|e| CloudError::io("cannot write a B-rep file", &e))?;
+                write_atomically(&full, &content)
+                    .map_err(|e| CloudError::io("cannot write a file of the design", &e))?;
             }
-            self.state.blobs.insert(blob.sha256.clone(), relative);
+            blobs.push((blob.sha256.clone(), relative));
         }
-        let full = self.path_of(path)?;
-        write_atomically(&full, &data)
-            .map_err(|e| CloudError::io(&format!("cannot write {path}"), &e))?;
-        Ok(())
-    }
-
-    fn record(&mut self, path: &str, file: &Resource, version: &Version, size: u64) {
-        self.state.files.insert(
-            path.to_owned(),
-            FileEntry {
-                file_id: file.id.clone(),
-                version_id: Some(version.id.clone()),
-                number: version.number,
-                content_sha256: version.content.sha256.clone(),
-                size,
-                role: file.access,
-                author_name: version.author_name.clone(),
-                saved_at: Some(version.created_at.clone()),
-            },
-        );
-        self.state.no_access.remove(path);
+        // Drafting an earlier MitCad fetched into the B-rep store.
+        stores::place_drafting(&self.root, &data)?;
+        Ok(Fetched { data, blobs })
     }
 
     /// Brings the folder up to the service's newest versions: files with
     /// no waiting upload are replaced by newer versions, new ones are
     /// added, files deleted on the service or no longer readable are
     /// listed (and removed from the folder when they had no local change).
+    /// Each file is written and recorded in one step, so a pull that stops
+    /// half-way leaves a folder whose state is true (mitcad#6484); once
+    /// cancelled it writes no further file. A design that is not the version
+    /// recorded, or is saved while it is exchanged, is a save of the user's
+    /// that is not queued yet: it stays, with its entry, so that the save
+    /// goes on the version it started from and its upload asks
+    /// (mitcad#6889).
     pub fn pull(&mut self, api: &Api, control: Option<&Control>) -> Result<Pulled> {
+        if !self.state.drafting_placed {
+            for path in self.state.files.keys().filter(|path| is_design(path)) {
+                if let Ok(content) = self.path_of(path).map(fs::read)? {
+                    stores::place_drafting(&self.root, &content)?;
+                }
+            }
+            self.update(|_, state| {
+                state.drafting_placed = true;
+                Ok(())
+            })?;
+        }
+        let mut project_now = None;
         let listing = match &self.state.project_id {
             Some(project) => {
-                let project_resource = api.resource(project)?;
-                self.state.role = project_resource.access;
-                self.state.license = project_resource.licence.clone();
+                project_now = Some(api.resource(project)?);
                 api.children(project)?
             }
             None => {
@@ -694,21 +1136,44 @@ impl WorkingCopy {
             }
         };
         let mut pulled = Pulled::default();
-        let waiting: BTreeSet<String> = self.state.queue.iter().map(|w| w.path.clone()).collect();
-        let mut listed = BTreeSet::new();
-        let total = listing
+        let files: Vec<&Resource> = listing
             .iter()
             .filter(|r| r.kind == ResourceKind::File)
-            .count();
-        for (index, file) in listing
-            .iter()
-            .filter(|r| r.kind == ResourceKind::File)
-            .enumerate()
-        {
-            if control.is_some_and(Control::is_cancelled) {
-                return Err(CloudError::new(ErrorClass::Cancelled, "cancelled"));
+            .collect();
+        let total = files.len();
+        stop_when_cancelled(control)?;
+        // What the listing alone tells: the rights, the files not readable
+        // any more. A file's name is its path inside the project.
+        (pulled.lost_access, pulled.kept) = self.update(|root, state| {
+            if let Some(project) = project_now {
+                state.role = project.access;
+                state.license = project.licence;
             }
-            // A file's name is its path inside the project.
+            let (mut lost, mut kept) = (Vec::new(), Vec::new());
+            for file in files.iter().filter(|f| is_cloud_path(&f.name)) {
+                if file.access.is_some_and(Role::can_read) {
+                    if let Some(entry) = state.files.get_mut(&file.name) {
+                        entry.role = file.access;
+                    }
+                    continue;
+                }
+                if state.waiting(&file.name).is_some() {
+                    state.files.remove(&file.name);
+                } else if state.files.contains_key(&file.name) {
+                    if state.remove_version(root, &file.name) {
+                        state.drop_entry(&file.name);
+                        lost.push(file.name.clone());
+                    } else {
+                        kept.push(file.name.clone());
+                    }
+                }
+                state.no_access.insert(file.name.clone(), file.id.clone());
+            }
+            Ok((lost, kept))
+        })?;
+        let mut listed = BTreeSet::new();
+        for (index, file) in files.into_iter().enumerate() {
+            stop_when_cancelled(control)?;
             let path = file.name.clone();
             if !is_cloud_path(&path) {
                 pulled.skipped.push(path);
@@ -716,15 +1181,7 @@ impl WorkingCopy {
             }
             listed.insert(path.clone());
             if !file.access.is_some_and(Role::can_read) {
-                if self.state.files.remove(&path).is_some() && !waiting.contains(&path) {
-                    remove_file(&self.root, &path);
-                    pulled.lost_access.push(path.clone());
-                }
-                self.state.no_access.insert(path.clone(), file.id.clone());
                 continue;
-            }
-            if let Some(entry) = self.state.files.get_mut(&path) {
-                entry.role = file.access;
             }
             let Some(head) = &file.head_version_id else {
                 continue;
@@ -734,7 +1191,7 @@ impl WorkingCopy {
                 .files
                 .get(&path)
                 .and_then(|e| e.version_id.clone());
-            if current.as_deref() == Some(head.as_str()) || waiting.contains(&path) {
+            if current.as_deref() == Some(head.as_str()) || self.state.waiting(&path).is_some() {
                 continue;
             }
             if let Some(control) = control {
@@ -744,8 +1201,31 @@ impl WorkingCopy {
                 );
             }
             let version = api.version(&file.id, head)?;
-            self.write_version(api, &path, &file.id, &version)?;
-            self.record(&path, file, &version, version.content.size);
+            let fetched = self.fetch_version(api, &path, &file.id, &version)?;
+            stop_when_cancelled(control)?;
+            let taken = self.update(|root, state| {
+                // Saved here while it came: the save goes on top of the
+                // version it started from, and its upload asks.
+                if state.waiting(&path).is_some() {
+                    return Ok(false);
+                }
+                // The same of a save whose place in the queue is still to
+                // come: the file tells.
+                let known = |data: &[u8]| data == fetched.data || state.is_version(&path, data);
+                let Some(held) = look_at(root, &path, known)? else {
+                    return Ok(false);
+                };
+                if !put_version(held, &path, &fetched.data)? {
+                    return Ok(false);
+                }
+                state.blobs.extend(fetched.blobs);
+                state.record(&path, file, &version, version.content.size);
+                Ok(true)
+            })?;
+            if !taken {
+                pulled.kept.push(path);
+                continue;
+            }
             if current.is_some() {
                 pulled.updated.push(path);
             } else {
@@ -754,28 +1234,33 @@ impl WorkingCopy {
         }
         // Files gone from the listing: deleted, moved, or no longer seen.
         if self.state.project_id.is_some() {
-            let gone: Vec<String> = self
-                .state
-                .files
-                .keys()
-                .filter(|path| !listed.contains(*path))
-                .cloned()
-                .collect();
-            for path in gone {
-                self.state.files.remove(&path);
-                if waiting.contains(&path) {
-                    if let Some(w) = self.state.queue.iter_mut().find(|w| w.path == path) {
-                        w.state = WaitState::Gone;
+            let (removed, kept) = self.update(|root, state| {
+                let gone: Vec<String> = state
+                    .files
+                    .keys()
+                    .filter(|path| !listed.contains(*path))
+                    .cloned()
+                    .collect();
+                let (mut removed, mut kept) = (Vec::new(), Vec::new());
+                for path in gone {
+                    if let Some(waiting) = state.waiting_mut(&path) {
+                        waiting.state = WaitState::Gone;
+                    } else if !state.remove_version(root, &path) {
+                        // Its entry stays too: the save's upload finds the
+                        // file gone and asks.
+                        kept.push(path);
+                        continue;
                     }
-                } else {
-                    remove_file(&self.root, &path);
+                    state.drop_entry(&path);
+                    removed.push(path);
                 }
-                pulled.removed.push(path);
-            }
-            self.state.no_access.retain(|path, _| listed.contains(path));
+                state.no_access.retain(|path, _| listed.contains(path));
+                Ok((removed, kept))
+            })?;
+            pulled.removed = removed;
+            pulled.kept.extend(kept);
         }
         pulled.no_access = self.state.no_access.keys().cloned().collect();
-        self.save_state()?;
         Ok(pulled)
     }
 
@@ -783,8 +1268,10 @@ impl WorkingCopy {
     /// file's version on the version it started from. Stops at the first
     /// failure that holds for every file (offline, the storage full, the
     /// sign-in ended); a file's own refusal (a lost race, a lock, no
-    /// right) waits for the user and the rest go on.
-    pub fn upload(
+    /// right) waits for the user and the rest go on. What became of each
+    /// file is recorded at once, into the state as it is by then: a save
+    /// made while its file went waits for the next upload (mitcad#6484).
+    pub(crate) fn upload_queue(
         &mut self,
         api: &Api,
         control: Option<&Control>,
@@ -797,14 +1284,14 @@ impl WorkingCopy {
         paths.sort_by_key(|path| path != PREVIEW_FILE);
         let total = paths.len();
         for (index, path) in paths.into_iter().enumerate() {
-            if control.is_some_and(Control::is_cancelled) {
-                return Err(CloudError::new(ErrorClass::Cancelled, "cancelled"));
-            }
-            let Some(at) = self.state.queue.iter().position(|w| w.path == path) else {
+            stop_when_cancelled(control)?;
+            // As it is now, not as the upload began.
+            self.state = Self::load(&self.root)?.state;
+            let Some(mut waiting) = self.state.waiting(&path).cloned() else {
                 continue;
             };
             if matches!(
-                self.state.queue[at].state,
+                waiting.state,
                 WaitState::Conflict | WaitState::Gone | WaitState::Forbidden
             ) {
                 uploaded.held.push(path);
@@ -816,11 +1303,25 @@ impl WorkingCopy {
                     Some(((index * 100) / total.max(1)) as u8),
                 );
             }
-            match self.upload_one(api, &space, at, client_name, &mut uploaded.kept) {
-                Ok(()) => {
+            match self.upload_one(api, &space, &mut waiting, client_name, &mut uploaded) {
+                Ok(sent) => {
+                    let stored = sent.is_some();
+                    self.update(|_, state| {
+                        state.uploaded(&waiting, sent);
+                        Ok(())
+                    })?;
+                    if !stored {
+                        continue;
+                    }
+                    if path == PREVIEW_FILE
+                        && let Some(file_id) = &waiting.file_id
+                    {
+                        // Let go, so that the next save of anyone else in
+                        // the project writes its picture (a failure here
+                        // only waits for the lock's end).
+                        let _ = api.release_lock(file_id, None, false);
+                    }
                     uploaded.sent.push(path);
-                    self.state.last_upload = Some(now());
-                    self.state.last_failure = None;
                 }
                 // The picture is left to the save that holds or removed
                 // it (one that went on the newest version and still lost
@@ -835,13 +1336,16 @@ impl WorkingCopy {
                                 | ErrorClass::NotFound
                         ) =>
                 {
-                    self.state.queue.retain(|w| w.path != path);
-                    if error.class == ErrorClass::NotFound {
-                        self.state.files.remove(&path);
-                    }
+                    self.update(|_, state| {
+                        state.queue.retain(|w| w.path != path);
+                        if error.class == ErrorClass::NotFound {
+                            state.files.remove(&path);
+                        }
+                        Ok(())
+                    })?;
                 }
                 Err(error) => {
-                    let state = match error.class {
+                    let held = match error.class {
                         ErrorClass::NotNewest => Some(WaitState::Conflict),
                         ErrorClass::Locked => Some(WaitState::Locked),
                         ErrorClass::Forbidden => Some(WaitState::Forbidden),
@@ -849,47 +1353,48 @@ impl WorkingCopy {
                         ErrorClass::QuotaExceeded => Some(WaitState::QuotaFull),
                         _ => None,
                     };
-                    match state {
-                        Some(state) => {
-                            if let Some(waiting) =
-                                self.state.queue.iter_mut().find(|w| w.path == path)
-                            {
-                                waiting.state = state;
-                            }
-                            uploaded.held.push(path);
-                            if state == WaitState::QuotaFull {
-                                self.state.last_failure = Some(ErrorClass::QuotaExceeded);
-                                self.save_state()?;
-                                uploaded.stopped = Some(error);
-                                return Ok(uploaded);
-                            }
+                    // The storage full, offline, the sign-in ended: the
+                    // rest would fail as it did.
+                    let stops = matches!(held, None | Some(WaitState::QuotaFull));
+                    self.update(|_, state| {
+                        if let Some(entry) = state.waiting_mut(&path) {
+                            entry.state = held.unwrap_or(entry.state);
+                            entry.newer = waiting.newer;
+                            entry.holder = waiting.holder;
                         }
-                        None => {
-                            self.state.last_failure = Some(error.class);
-                            self.save_state()?;
-                            uploaded.stopped = Some(error);
-                            return Ok(uploaded);
+                        if stops {
+                            state.last_failure = Some(error.class);
                         }
+                        Ok(())
+                    })?;
+                    if held.is_some() {
+                        uploaded.held.push(path);
+                    }
+                    if stops {
+                        uploaded.stopped = Some(error);
+                        return Ok(uploaded);
                     }
                 }
             }
-            self.save_state()?;
         }
-        self.save_state()?;
         Ok(uploaded)
     }
 
-    /// Uploads the waiting save at `at`; a conversation kept outside the
-    /// project on the way goes to `kept` (also when the upload then fails).
+    /// Uploads the save `waiting`; a conversation kept outside the project
+    /// and an edit lock taken on the way go to `uploaded` (also when the
+    /// upload then fails). The
+    /// version stored, None when the folder's file is the one it holds on
+    /// the service already; `waiting` learns the file's id and what a
+    /// refusal told (who saved first, who holds the lock).
     fn upload_one(
         &mut self,
         api: &Api,
         space: &str,
-        at: usize,
+        waiting: &mut Waiting,
         client_name: &str,
-        kept: &mut Vec<KeptConversation>,
-    ) -> Result<()> {
-        let path = self.state.queue[at].path.clone();
+        uploaded: &mut Uploaded,
+    ) -> Result<Option<Sent>> {
+        let path = waiting.path.clone();
         let full = self.path_of(&path)?;
         let meta =
             fs::metadata(&full).map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
@@ -905,11 +1410,20 @@ impl WorkingCopy {
         // (mitcad#3289), and the folder's file keeps it outside the project
         // (mitcad#3620).
         let (data, kept_copy) = without_conversation(&path, &full, data, true)?;
-        kept.extend(kept_copy);
+        uploaded.kept.extend(kept_copy);
         let content = sha256_hex(&data);
         let references = self.references(&path, &data)?;
+        // A save made while the upload before went, which had read its
+        // content already: nothing new to send.
+        if self.state.files.get(&path).is_some_and(|known| {
+            known.version_id.is_some()
+                && known.version_id == waiting.base_version_id
+                && known.content_sha256 == content
+        }) {
+            return Ok(None);
+        }
         // The file: created at its first upload.
-        let file_id = match self.state.queue[at].file_id.clone() {
+        let file_id = match waiting.file_id.clone() {
             Some(id) => id,
             None => {
                 let parent = self.state.project_id.clone().ok_or_else(|| {
@@ -929,8 +1443,13 @@ impl WorkingCopy {
                         .ok_or(error)?,
                     Err(error) => return Err(error),
                 };
-                self.state.queue[at].file_id = Some(created.id.clone());
-                self.save_state()?;
+                waiting.file_id = Some(created.id.clone());
+                self.update(|_, state| {
+                    if let Some(entry) = state.waiting_mut(&path) {
+                        entry.file_id = Some(created.id.clone());
+                    }
+                    Ok(())
+                })?;
                 created.id
             }
         };
@@ -941,53 +1460,60 @@ impl WorkingCopy {
             let bytes = if blob.sha256 == content {
                 data.clone()
             } else {
-                let local = references
+                let file = references
                     .iter()
                     .find(|(sha, _, _)| *sha == blob.sha256)
-                    .map(|(_, _, path)| path.clone())
+                    .map(|(_, _, file)| *file)
                     .ok_or_else(|| {
                         CloudError::new(
                             ErrorClass::Other,
                             "MitCad Cloud asked for a blob MitCad did not send",
                         )
                     })?;
-                fs::read(self.root.join(&local))
-                    .map_err(|e| CloudError::io("cannot read a B-rep file", &e))?
+                self.stored_blob(&path, file)?
             };
             api.upload_blob(space, blob, bytes)?;
         }
         let refs: Vec<String> = references.iter().map(|(sha, _, _)| sha.clone()).collect();
-        let base = self.state.queue[at].base_version_id.clone();
+        let base = waiting.base_version_id.clone();
         let version = match api.create_version(&file_id, base.as_deref(), &content, &refs, "") {
             Err(error) if error.class == ErrorClass::LockRequired => {
                 // Saving needs the edit lock: take it when nobody holds it.
                 api.acquire_lock(&file_id, client_name, false)?;
+                if path != PREVIEW_FILE {
+                    uploaded.locks.push(path.clone());
+                }
                 api.create_version(&file_id, base.as_deref(), &content, &refs, "")
-            }
-            other => other,
-        };
-        // The project's picture is the newest save's: on whoever's version
-        // came first, never a choice.
-        let version = match version {
-            Err(error) if error.class == ErrorClass::NotNewest && path == PREVIEW_FILE => {
-                let newest = api.versions(&file_id, 1)?.into_iter().next().map(|v| v.id);
-                api.create_version(&file_id, newest.as_deref(), &content, &refs, "")
             }
             other => other,
         };
         let version = match version {
             Ok(version) => version,
             Err(error) if error.class == ErrorClass::NotNewest => {
-                let newest = api.versions(&file_id, 1)?.into_iter().next();
-                if let Some(newest) = newest {
-                    self.state.queue[at].newer = Some(Newer {
-                        version_id: newest.id,
-                        number: newest.number,
-                        author_name: newest.author_name,
-                        created_at: newest.created_at,
-                    });
+                match api.versions(&file_id, 1)?.into_iter().next() {
+                    // The newest version is this very content: an upload
+                    // whose answer never came (MitCad ended meanwhile, the
+                    // connection broke; mitcad#6484). It is stored, and
+                    // there is nothing to choose.
+                    Some(newest) if newest.content.sha256 == content => newest,
+                    // The project's picture is the newest save's: on
+                    // whoever's version came first, never a choice.
+                    newest if path == PREVIEW_FILE => {
+                        let newest = newest.map(|v| v.id);
+                        api.create_version(&file_id, newest.as_deref(), &content, &refs, "")?
+                    }
+                    newest => {
+                        if let Some(newest) = newest {
+                            waiting.newer = Some(Newer {
+                                version_id: newest.id,
+                                number: newest.number,
+                                author_name: newest.author_name,
+                                created_at: newest.created_at,
+                            });
+                        }
+                        return Err(error);
+                    }
                 }
-                return Err(error);
             }
             Err(error) if error.class == ErrorClass::Locked => {
                 let holder = api
@@ -995,58 +1521,64 @@ impl WorkingCopy {
                     .ok()
                     .and_then(|s| s.lock)
                     .map(|l| l.holder_name);
-                self.state.queue[at].holder = holder;
+                waiting.holder = holder;
                 return Err(error);
             }
             Err(error) => return Err(error),
         };
-        for (sha, _, local) in references {
-            self.state.blobs.insert(sha, local);
-        }
-        let role = self
-            .state
-            .files
-            .get(&path)
-            .and_then(|e| e.role)
-            .or(self.state.role);
-        self.state.files.insert(
-            path.clone(),
-            FileEntry {
-                file_id,
-                version_id: Some(version.id.clone()),
-                number: version.number,
-                content_sha256: content,
-                size: data.len() as u64,
-                role,
-                author_name: version.author_name.clone(),
-                saved_at: Some(version.created_at.clone()),
-            },
-        );
-        self.state.queue.retain(|w| w.path != path);
-        if path == PREVIEW_FILE {
-            // Let go, so that the next save of anyone else in the project
-            // writes its picture (a failure here only waits for the lock's
-            // end).
-            let _ = api.release_lock(&self.state.files[&path].file_id, None, false);
-        }
-        Ok(())
+        Ok(Some(Sent {
+            version,
+            size: data.len() as u64,
+            blobs: references
+                .into_iter()
+                .map(|(sha, _, file)| (sha, file.path()))
+                .collect(),
+        }))
     }
 
     /// The user's choice for a file whose upload is held (a lost race, a
-    /// file gone or not editable).
-    pub fn resolve(&mut self, api: &Api, path: &str, choice: Choice) -> Result<Resolved> {
+    /// file gone or not editable). `asked` is how many saves waited there
+    /// when the user was asked (None: as many as do now): the choice is
+    /// about those, and a save made since stays in the folder's file and
+    /// goes on waiting (mitcad#6838).
+    pub fn resolve(
+        &mut self,
+        api: &Api,
+        path: &str,
+        choice: Choice,
+        asked: Option<u64>,
+    ) -> Result<Resolved> {
         let path = self.relative(path)?;
-        let at = self
+        let waiting = self
             .state
-            .queue
-            .iter()
-            .position(|w| w.path == path)
+            .waiting(&path)
+            .cloned()
             .ok_or_else(|| CloudError::invalid("no save of that file waits"))?;
-        let waiting = self.state.queue[at].clone();
+        // Where no second file can be saved, mine stays here.
+        let choice = if choice == Choice::SaveCopy && !self.can_save_copy(&path) {
+            Choice::KeepLocal
+        } else {
+            choice
+        };
         let mut resolved = Resolved {
             path: path.clone(),
+            choice,
             copy: None,
             queued: Vec::new(),
+            saved_again: false,
+        };
+        let saves = asked.unwrap_or(waiting.saves);
+        if choice != Choice::KeepMine && waiting.saves != saves {
+            // Saved again before the choice's turn came: nothing is done
+            // about a save the user was not asked about.
+            resolved.saved_again = true;
+            return Ok(resolved);
+        }
+        // The service's file, for a choice that takes it: none when it is
+        // gone there.
+        let theirs = match waiting.state {
+            WaitState::Gone => None,
+            _ => waiting.file_id.as_deref(),
         };
         match choice {
             Choice::KeepMine => {
@@ -1057,27 +1589,30 @@ impl WorkingCopy {
                         None => None,
                     },
                 };
-                let entry = &mut self.state.queue[at];
-                entry.base_version_id = newest;
-                entry.newer = None;
-                entry.state = WaitState::Waiting;
+                self.update(|_, state| {
+                    if let Some(entry) = state.waiting_mut(&path) {
+                        entry.base_version_id = newest;
+                        entry.newer = None;
+                        entry.state = WaitState::Waiting;
+                    }
+                    Ok(())
+                })?;
                 resolved.queued.push(path.clone());
             }
             Choice::TakeTheirs => {
-                let copy = self.keep_copy(&path)?;
-                resolved.copy = Some(copy);
-                self.state.queue.remove(at);
-                self.take_newest(api, &path, waiting.file_id.as_deref())?;
+                let data = self.read_own(&path)?;
+                resolved.copy = Some(self.keep_copy(&path, &data)?);
+                let own = Own { data, saves };
+                let file_id = waiting.file_id.as_deref();
+                resolved.saved_again = self.take_newest(api, &path, file_id, &own, None)?;
             }
             Choice::SaveCopy => {
                 let new_path = self.free_name(&path, "mine");
-                let data = fs::read(self.path_of(&path)?)
-                    .map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
+                let data = self.read_own(&path)?;
                 write_atomically(&self.path_of(&new_path)?, &data)
                     .map_err(|e| CloudError::io(&format!("cannot write {new_path}"), &e))?;
-                self.state.queue.remove(at);
                 let time = now();
-                self.state.queue.push(Waiting {
+                let mine = Waiting {
                     path: new_path.clone(),
                     file_id: None,
                     base_version_id: None,
@@ -1088,60 +1623,124 @@ impl WorkingCopy {
                     state: WaitState::Waiting,
                     newer: None,
                     holder: None,
-                });
+                };
                 resolved.copy = Some(new_path.clone());
                 resolved.queued.push(new_path);
-                if waiting.state == WaitState::Gone {
-                    remove_file(&self.root, &path);
-                } else {
-                    self.take_newest(api, &path, waiting.file_id.as_deref())?;
-                }
+                let own = Own { data, saves };
+                resolved.saved_again = self.take_newest(api, &path, theirs, &own, Some(mine))?;
             }
             Choice::KeepLocal => {
                 // The save stays on this computer only (a copy in the
                 // per-user folder); the folder takes the service's state.
-                let copy = self.keep_copy(&path)?;
-                resolved.copy = Some(copy);
-                self.state.queue.remove(at);
-                if waiting.state == WaitState::Gone {
-                    remove_file(&self.root, &path);
-                } else {
-                    self.take_newest(api, &path, waiting.file_id.as_deref())?;
-                }
+                let data = self.read_own(&path)?;
+                resolved.copy = Some(self.keep_copy(&path, &data)?);
+                let own = Own { data, saves };
+                resolved.saved_again = self.take_newest(api, &path, theirs, &own, None)?;
             }
         }
-        self.save_state()?;
         Ok(resolved)
     }
 
-    /// The service's newest version of `path` written into the folder.
-    fn take_newest(&mut self, api: &Api, path: &str, file_id: Option<&str>) -> Result<()> {
-        let Some(file_id) = file_id else {
-            remove_file(&self.root, path);
-            self.state.files.remove(path);
-            return Ok(());
-        };
-        let file = api.resource(file_id)?;
-        let Some(version) = api.versions(file_id, 1)?.into_iter().next() else {
-            return Ok(());
-        };
-        self.write_version(api, path, file_id, &version)?;
-        self.record(path, &file, &version, version.content.size);
-        Ok(())
+    /// Whether a held save of `path` can be saved as a new file beside it
+    /// ([`Choice::SaveCopy`]): not of a file the service takes at its own
+    /// path only (the project's marker), and not where the user cannot add
+    /// a file (one shared alone, a project they only read).
+    fn can_save_copy(&self, path: &str) -> bool {
+        self.state.project_id.is_some()
+            && self.state.role.is_none_or(Role::can_edit)
+            && is_sent(&self.free_name(path, "mine"), self.is_library())
     }
 
-    /// The user's copy of a file kept in the per-user folder.
-    fn keep_copy(&self, path: &str) -> Result<String> {
+    /// The save of `path` waits no more and the folder takes the service's
+    /// newest version of the file `file_id` (None: there is none, the
+    /// folder's file goes); `mine` waits in its place under a new name. In
+    /// one step, once the version is here. A save made since the choice
+    /// about `own` keeps the file and its place in the queue: the user is
+    /// asked about it next (mitcad#6838). Whether there was one.
+    fn take_newest(
+        &mut self,
+        api: &Api,
+        path: &str,
+        file_id: Option<&str>,
+        own: &Own,
+        mine: Option<Waiting>,
+    ) -> Result<bool> {
+        let mut newest = None;
+        if let Some(file_id) = file_id {
+            let file = api.resource(file_id)?;
+            if let Some(version) = api.versions(file_id, 1)?.into_iter().next() {
+                let fetched = self.fetch_version(api, path, file_id, &version)?;
+                newest = Some((file, version, fetched));
+            }
+        }
+        self.update(|root, state| {
+            // The file is written before its save is queued: either tells,
+            // also of a save written while the file is exchanged.
+            let queued_again = state.waiting(path).is_some_and(|w| w.saves != own.saves);
+            let held = if queued_again {
+                None
+            } else {
+                look_at(root, path, |data| data == own.data)?
+            };
+            let exchanged = match (held, &newest) {
+                (None, _) => false,
+                (Some(held), Some((_, _, fetched))) => put_version(held, path, &fetched.data)?,
+                // A file that cannot be removed is left behind.
+                (Some(held), None) if file_id.is_none() => held.remove().unwrap_or(true),
+                // The service has the file and no version of it.
+                (Some(_), None) => true,
+            };
+            if !exchanged {
+                state.queue.extend(mine);
+                return Ok(true);
+            }
+            let started = state
+                .waiting(path)
+                .map(|w| (w.file_id.clone(), w.base_version_id.clone()));
+            if let Some((file, version, fetched)) = newest {
+                state.blobs.extend(fetched.blobs);
+                state.record(path, &file, &version, version.content.size);
+            } else if file_id.is_none() {
+                state.drop_entry(path);
+            }
+            // A save made over the one taken away goes where that one went.
+            if let Some((file_id, version_id)) = started {
+                let content_sha256 = sha256_hex(&own.data);
+                state.remember(
+                    path,
+                    Earlier {
+                        content_sha256,
+                        file_id,
+                        version_id,
+                    },
+                );
+            }
+            state.queue.retain(|w| w.path != path);
+            state.queue.extend(mine);
+            Ok(false)
+        })
+    }
+
+    /// The folder's file of `path`, the user's own.
+    fn read_own(&self, path: &str) -> Result<Vec<u8>> {
+        fs::read(self.path_of(path)?)
+            .map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))
+    }
+
+    /// The user's file of `path`, `data`, kept as a copy in the per-user
+    /// folder, never over an earlier copy.
+    fn keep_copy(&self, path: &str, data: &[u8]) -> Result<String> {
         let name = path.rsplit('/').next().unwrap_or(path);
         let (stem, extension) = name.rsplit_once('.').unwrap_or((name, ""));
-        let copy = format!(
-            "{COPIES_DIR}/{stem} {}{}{extension}",
-            now(),
-            if extension.is_empty() { "" } else { "." }
-        );
-        let data = fs::read(self.path_of(path)?)
-            .map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
-        write_atomically(&self.root.join(&copy), &data)
+        let dot = if extension.is_empty() { "" } else { "." };
+        let time = now();
+        let mut copy = format!("{COPIES_DIR}/{stem} {time}{dot}{extension}");
+        let mut number = 2;
+        while self.root.join(&copy).exists() {
+            copy = format!("{COPIES_DIR}/{stem} {time} ({number}){dot}{extension}");
+            number += 1;
+        }
+        write_atomically(&self.root.join(&copy), data)
             .map_err(|e| CloudError::io("cannot keep a copy of your file", &e))?;
         Ok(copy)
     }
@@ -1174,12 +1773,6 @@ impl WorkingCopy {
     }
 }
 
-fn remove_file(root: &Path, path: &str) {
-    if let Ok(full) = inside(root, path) {
-        let _ = fs::remove_file(full);
-    }
-}
-
 /// A choice for a held upload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -1188,7 +1781,9 @@ pub enum Choice {
     KeepMine,
     /// Take the newest version; mine is kept as a copy on this computer.
     TakeTheirs,
-    /// Save mine as a new file next to it ("… (mine)") and take theirs.
+    /// Save mine as a new file next to it ("… (mine)") and take theirs;
+    /// where no second file can be saved (the status's `can_save_copy`),
+    /// mine is kept as `KeepLocal` keeps it.
     SaveCopy,
     /// Keep mine on this computer only and take the service's state.
     KeepLocal,
@@ -1201,6 +1796,10 @@ pub struct Pulled {
     pub removed: Vec<String>,
     /// Files the user could read before and cannot now.
     pub lost_access: Vec<String>,
+    /// Files saved here meanwhile, whose newer version was not taken, or
+    /// that stay though they are gone or not readable on the service: the
+    /// save's upload asks (mitcad#6889).
+    pub kept: Vec<String>,
     /// Every listed path the user cannot read.
     pub no_access: Vec<String>,
     /// Names the folder cannot hold (not a project path).
@@ -1219,14 +1818,38 @@ pub struct Uploaded {
     /// uploaded without them (mitcad#3620).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept: Vec<KeptConversation>,
+    /// The files nobody held, whose edit lock the upload took for its
+    /// version and still holds: a design open in no window is let go by the
+    /// app (mitcad#6898).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locks: Vec<String>,
+    /// How many saved versions of a move with all saved history were
+    /// stored in all, once none waits any more (mitcad#6491).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub history_versions: usize,
+    /// The designs of such a move whose saved versions could not all go:
+    /// MitCad Cloud gets their newest version without them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub history_left_out: Vec<String>,
+}
+
+/// Whether a count is left out of an answer.
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Resolved {
     pub path: String,
+    /// What was done: `KeepLocal` for a `SaveCopy` that cannot be.
+    pub choice: Choice,
     /// The copy kept (a project path, or one in the per-user folder).
     pub copy: Option<String>,
     pub queued: Vec<String>,
+    /// The file was saved again since the choice: that save is the folder's
+    /// file still and waits for a choice of its own; the service's version
+    /// was not taken (mitcad#6838).
+    pub saved_again: bool,
 }
 
 /// A new working copy's state.
@@ -1289,6 +1912,10 @@ pub(crate) fn init(dir: &Path, origin: Origin<'_>) -> Result<WorkingCopy> {
             blobs: BTreeMap::new(),
             last_upload: None,
             last_failure: None,
+            move_mended: true,
+            drafting_placed: true,
+            history: None,
+            earlier: BTreeMap::new(),
         },
     };
     copy.save_state()?;
@@ -1296,7 +1923,7 @@ pub(crate) fn init(dir: &Path, origin: Origin<'_>) -> Result<WorkingCopy> {
 }
 
 /// The paths of a folder's files that go to MitCad Cloud (a project moved
-/// there): its designs and its `.mitcad/` folder's own files
+/// there): its designs, its marker and its picture
 /// ([`is_moved_path`], mitcad#2467), sorted. Every other file stays.
 pub(crate) fn scan(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
@@ -1317,7 +1944,11 @@ pub(crate) fn scan(root: &Path) -> Vec<String> {
                 Ok(kind) if kind.is_dir() => {
                     if !matches!(
                         text.as_str(),
-                        ".git" | ".mitcad/brep" | ".mitcad/local" | ".mitcad/cache"
+                        ".git"
+                            | ".mitcad/brep"
+                            | ".mitcad/drafting"
+                            | ".mitcad/local"
+                            | ".mitcad/cache"
                     ) {
                         stack.push(path);
                     }
@@ -1334,9 +1965,10 @@ pub(crate) fn scan(root: &Path) -> Vec<String> {
     out
 }
 
-/// Copies a local project's designs, its `.mitcad/` files and its B-rep
-/// store into `dir` (Move to MitCad Cloud); per-user state, caches, git and
-/// every file that is not a design stay behind (mitcad#2467).
+/// Copies a local project's designs, its marker and picture and its stores
+/// (B-rep and 2D drafting) into `dir` (Move to MitCad Cloud); per-user
+/// state, caches, git, the marks of its releases (mitcad#6480) and every
+/// file that is not a design stay behind (mitcad#2467).
 pub(crate) fn copy_project(source: &Path, dir: &Path) -> Result<()> {
     let copy = |relative: &str| -> Result<()> {
         let data = fs::read(source.join(relative))
@@ -1347,12 +1979,13 @@ pub(crate) fn copy_project(source: &Path, dir: &Path) -> Result<()> {
     for path in scan(source) {
         copy(&path)?;
     }
-    copy_brep_store(source, dir)
+    copy_stores(source, dir)
 }
 
 /// One design read for Publish Design to MitCad Cloud (mitcad#2470): its
-/// file's name and saved bytes, and the B-rep files it refers to (their
-/// project paths and stored bytes) from its own project's store.
+/// file's name and saved bytes, and the stored files it names (their
+/// project paths and contents: B-rep files and its drawings' 2D drafting)
+/// from its own project's stores.
 #[derive(Debug)]
 pub(crate) struct DesignCopy {
     name: String,
@@ -1360,11 +1993,11 @@ pub(crate) struct DesignCopy {
     blobs: Vec<(String, Vec<u8>)>,
 }
 
-/// Reads the design at `design` as it is saved, with the B-rep files it
-/// refers to from the store of the project that holds it (a design outside
-/// a project keeps its data inside and refers to none). Nothing is written;
-/// a file that is not a design, or B-rep data that cannot be read, is
-/// refused before anything is made in MitCad Cloud.
+/// Reads the design at `design` as it is saved, with the B-rep files and the
+/// 2D drafting it refers to from the stores of the project that holds it (a
+/// design outside a project keeps its data inside and refers to none).
+/// Nothing is written; a file that is not a design, or stored data that
+/// cannot be read, is refused before anything is made in MitCad Cloud.
 pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<DesignCopy> {
     let not_design = || CloudError::invalid("only a design (a .mitcad file) is published");
     let name = design
@@ -1377,7 +2010,7 @@ pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<Desi
         fs::read(design).map_err(|e| CloudError::io("cannot read the design to publish", &e))?;
     let unreadable = || CloudError::invalid("the design is not a design file MitCad reads");
     let text = std::str::from_utf8(&data).map_err(|_| unreadable())?;
-    let references = brep_references(text).map_err(|_| unreadable())?;
+    let references = stored_files(text).map_err(|_| unreadable())?;
     // The design's instructions for AI assistants (mitcad#5776) go only
     // when the publisher chose them: otherwise the copy is the design
     // without them, the source file as it is.
@@ -1390,16 +2023,23 @@ pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<Desi
     };
     let mut blobs = Vec::new();
     if !references.is_empty() {
-        let missing = || CloudError::invalid("the B-rep data the design refers to is missing");
+        let missing = |file: StoredFile| {
+            CloudError::invalid(match file {
+                StoredFile::Brep(_) => "the B-rep data the design refers to is missing",
+                StoredFile::Drafting(_) => {
+                    "the 2D drafting the design refers to is missing or damaged"
+                }
+            })
+        };
         let project = design
             .ancestors()
             .skip(1)
             .find(|folder| folder.join(PROJECT_MARKER).is_file())
-            .ok_or_else(missing)?;
-        for sha256 in references {
-            let relative = brep_path(&sha256);
-            let stored = fs::read(project.join(&relative)).map_err(|_| missing())?;
-            blobs.push((relative, stored));
+            .ok_or_else(|| missing(references[0]))?;
+        let store = stores::store_of(project);
+        for file in references {
+            let content = file.read(&store).ok_or_else(|| missing(file))?;
+            blobs.push((file.path(), content));
         }
     }
     Ok(DesignCopy { name, data, blobs })
@@ -1437,12 +2077,12 @@ pub(crate) fn write_project_instructions(dir: &Path, text: &str) -> Result<()> {
 
 /// Writes a design read by [`read_design`] into `dir` as the only design of
 /// a new project (Publish Design to MitCad Cloud, mitcad#2470): the file at
-/// the project's top under its own name, and the B-rep files it refers to
-/// in the new project's store.
+/// the project's top under its own name, and the stored files it names in
+/// the new project's stores.
 pub(crate) fn write_design(copy: &DesignCopy, dir: &Path) -> Result<()> {
     for (relative, stored) in &copy.blobs {
         write_atomically(&dir.join(relative), stored)
-            .map_err(|e| CloudError::io("cannot write the design's B-rep data", &e))?;
+            .map_err(|e| CloudError::io("cannot write the design's stored data", &e))?;
     }
     write_atomically(&dir.join(&copy.name), &copy.data)
         .map_err(|e| CloudError::io("cannot write the design's copy", &e))
@@ -1459,21 +2099,30 @@ pub(crate) fn check_part(part: &str) -> Result<()> {
     Ok(())
 }
 
-/// The source's path of a part's file (mitcad#2336): `part` "/" is the
-/// files at the source's top, else a top-level folder whose contents are
-/// the part's top.
-fn part_source(part: &str, path: &str) -> String {
-    if part == "/" {
-        path.to_owned()
-    } else {
-        format!("{part}/{path}")
-    }
+/// The designs of a part of the local project at `source` (mitcad#2336),
+/// each with its path in the source and in the part's own project: `part`
+/// "/" is the files at the source's top, else a top-level folder whose
+/// contents are the part's top.
+fn part_files(source: &Path, part: &str) -> Vec<(String, String)> {
+    let folder = format!("{part}/");
+    scan(source)
+        .into_iter()
+        .filter(|path| !path.starts_with(".mitcad/"))
+        .filter_map(|path| {
+            let inside = if part == "/" {
+                (!path.contains('/')).then(|| path.clone())
+            } else {
+                path.strip_prefix(folder.as_str()).map(str::to_owned)
+            }?;
+            Some((path, inside))
+        })
+        .collect()
 }
 
 /// Copies one part of a local project into `dir` (Move to MitCad Cloud as
 /// a project per folder, mitcad#2336): a top-level folder's files as the
 /// new project's top, or with `part` "/" the files at the source's top
-/// alone; the project's marker and its B-rep store go with each part.
+/// alone; the project's marker and its stores go with each part.
 pub(crate) fn copy_part(source: &Path, dir: &Path, part: &str) -> Result<()> {
     check_part(part)?;
     let copy = |from: &str, to: &str| -> Result<()> {
@@ -1484,78 +2133,21 @@ pub(crate) fn copy_part(source: &Path, dir: &Path, part: &str) -> Result<()> {
     };
     let marker = mitcad_model::file::PROJECT_MARKER;
     copy(marker, marker)?;
-    for path in scan(source) {
-        if path == marker || path.starts_with(".mitcad/") {
-            continue;
-        }
-        if part == "/" {
-            if !path.contains('/') {
-                copy(&path, &path)?;
-            }
-        } else if let Some(inside) = path.strip_prefix(format!("{part}/").as_str()) {
-            copy(&path, inside)?;
-        }
+    for (path, inside) in part_files(source, part) {
+        copy(&path, &inside)?;
     }
-    copy_brep_store(source, dir)
+    copy_stores(source, dir)
 }
 
-/// The saved history of a part's files (`paths` as the part's working copy
-/// has them), read from the source project under the part's folder.
-pub(crate) fn part_history(
-    source: &Path,
-    part: &str,
-    paths: &[String],
-) -> Result<Vec<(String, Vec<Saved>)>> {
-    let marker = mitcad_model::file::PROJECT_MARKER;
-    let mapped: Vec<String> = paths
-        .iter()
-        .filter(|path| path.as_str() != marker)
-        .map(|path| part_source(part, path))
-        .collect();
-    let history = local_history(source, &mapped)?;
-    Ok(history
+/// The saved history of a part's files, read from the source project under
+/// the part's folder, each under its path in the part's own project.
+pub(crate) fn part_history(source: &Path, part: &str) -> Result<Vec<(String, Vec<Saved>)>> {
+    let (paths, inside): (Vec<String>, Vec<String>) = part_files(source, part).into_iter().unzip();
+    let names: BTreeMap<String, String> = paths.iter().cloned().zip(inside).collect();
+    Ok(local_history(source, &paths)?
         .into_iter()
-        .map(|(path, saved)| {
-            let prefix = format!("{part}/");
-            let inside = match path.strip_prefix(prefix.as_str()) {
-                Some(inside) if part != "/" => inside.to_owned(),
-                _ => path.clone(),
-            };
-            (inside, saved)
-        })
+        .map(|(path, saved)| (names.get(&path).cloned().unwrap_or(path), saved))
         .collect())
-}
-
-/// Copies a local project's B-rep store into `dir`.
-pub(crate) fn copy_brep_store(source: &Path, dir: &Path) -> Result<()> {
-    let copy = |relative: &str| -> Result<()> {
-        let data = fs::read(source.join(relative))
-            .map_err(|e| CloudError::io(&format!("cannot read {relative}"), &e))?;
-        write_atomically(&dir.join(relative), &data)
-            .map_err(|e| CloudError::io(&format!("cannot write {relative}"), &e))
-    };
-    let mut stack = vec![PathBuf::from(".mitcad/brep")];
-    while let Some(relative) = stack.pop() {
-        let Ok(entries) = fs::read_dir(source.join(&relative)) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = relative.join(entry.file_name());
-            match entry.file_type() {
-                Ok(kind) if kind.is_dir() => stack.push(path),
-                Ok(kind) if kind.is_file() => {
-                    let text = path
-                        .components()
-                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                        .collect::<Vec<_>>()
-                        .join("/");
-                    copy(&text)?;
-                }
-                _ => {}
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Seconds since 1970 of an RFC 3339 time (`2026-11-18T14:02:00Z`,
@@ -1684,7 +2276,7 @@ pub(crate) fn tree_json(copy: &WorkingCopy) -> serde_json::Value {
             "space_id": state.space_id, "project_id": state.project_id,
             "project": state.project_name, "role": state.role,
             "waiting_files": state.queue.len(),
-            "needs_choice": state.queue.iter().filter(|w| matches!(w.state, WaitState::Conflict | WaitState::Gone | WaitState::Forbidden)).count(),
+            "needs_choice": state.queue.iter().filter(|w| w.state.needs_choice()).count(),
             "last_failure": state.last_failure,
             "no_access": state.no_access.keys().collect::<Vec<_>>(),
         },
@@ -1696,11 +2288,12 @@ fn entry_path(root: &Path, path: &str) -> PathBuf {
 }
 
 /// One saved version of a local project's file (Move to MitCad Cloud with
-/// all its saved history): its content, the B-rep files it refers to (as
-/// stored) and its message.
+/// all its saved history): its content, the stored files it names (their
+/// project paths, and their contents as the service stores them) and its
+/// message.
 pub(crate) struct Saved {
     pub content: Vec<u8>,
-    pub breps: Vec<Vec<u8>>,
+    pub stored: Vec<(String, Vec<u8>)>,
     pub message: String,
 }
 
@@ -1708,7 +2301,6 @@ pub(crate) struct Saved {
 /// `source`, oldest first (its git history on the first-parent chain,
 /// through recorded renames); a file without history has none.
 pub(crate) fn local_history(source: &Path, paths: &[String]) -> Result<Vec<(String, Vec<Saved>)>> {
-    use mitcad_model::BlobStore as _;
     let repo = mitcad_vcs::ProjectRepo::open(source).map_err(|e| {
         CloudError::invalid(format!("the project's saved history cannot be read: {e}"))
     })?;
@@ -1729,31 +2321,34 @@ pub(crate) fn local_history(source: &Path, paths: &[String]) -> Result<Vec<(Stri
                 .map_err(|e| {
                     CloudError::invalid(format!("{path}: a saved version cannot be read: {e}"))
                 })?;
-            let mut breps = Vec::new();
+            let mut stored = Vec::new();
             if is_design(path) {
-                let names = std::str::from_utf8(&content)
+                let files = std::str::from_utf8(&content)
                     .ok()
-                    .and_then(|text| brep_references(text).ok())
+                    .and_then(|text| stored_files(text).ok())
                     .unwrap_or_default();
-                if !names.is_empty() {
+                if !files.is_empty() {
                     let store = repo.store_at(&version.id).map_err(|e| {
                         CloudError::invalid(format!("{path}: a saved version cannot be read: {e}"))
                     })?;
-                    for name in names {
-                        match store.get(&name) {
-                            Ok(Some(data)) => breps.push(data),
-                            _ => {
-                                return Err(CloudError::invalid(format!(
+                    for file in files {
+                        let data = file.read(&store).ok_or_else(|| {
+                            CloudError::invalid(match file {
+                                StoredFile::Brep(_) => format!(
                                     "the B-rep data a saved version of {path} refers to is missing from its history"
-                                )));
-                            }
-                        }
+                                ),
+                                StoredFile::Drafting(_) => format!(
+                                    "the 2D drafting a saved version of {path} refers to is missing from its history or damaged"
+                                ),
+                            })
+                        })?;
+                        stored.push((file.path(), file.pack(data)));
                     }
                 }
             }
             saved.push(Saved {
                 content,
-                breps,
+                stored,
                 message: version.summary.clone(),
             });
         }
@@ -1767,9 +2362,14 @@ pub(crate) fn local_history(source: &Path, paths: &[String]) -> Result<Vec<(Stri
 impl WorkingCopy {
     /// Uploads every saved version of each file, oldest first, each on the
     /// one before it; the folder's state then holds each file's newest.
-    /// Only designs and the `.mitcad/` folder's own files go
+    /// Only designs, the project's marker and its picture go
     /// ([`is_moved_path`], mitcad#2467): another file's history is left
     /// out. Returns how many versions were stored.
+    ///
+    /// Of a move noted with [`WorkingCopy::begin_history`] only the
+    /// versions not stored yet go, so it can be run again (mitcad#6491): a
+    /// failure that holds for every file ends it with the rest waiting, one
+    /// file's own refusal leaves that file's versions out.
     pub(crate) fn upload_history(
         &mut self,
         api: &Api,
@@ -1782,81 +2382,173 @@ impl WorkingCopy {
             .project_id
             .clone()
             .ok_or_else(|| CloudError::invalid("a file shared alone takes no history"))?;
-        let space = self.state.space_id.clone();
-        let mut stored = 0;
         let history: Vec<&(String, Vec<Saved>)> = history
             .iter()
             .filter(|(path, _)| is_moved_path(path))
             .collect();
         refuse_conversations(history.iter().copied())?;
-        let total: usize = history.iter().map(|(_, saved)| saved.len()).sum();
-        for (path, saved) in history {
-            let file = match api.create_resource(&project, "file", path) {
+        let to_go = self.versions_to_go(&history)?;
+        let total: usize = to_go.iter().map(|(_, saved)| saved.len()).sum();
+        let mut progress = (0, total);
+        for (path, saved) in to_go {
+            let sent = self.upload_versions(
+                api,
+                &project,
+                path,
+                saved,
+                control,
+                client_name,
+                &mut progress,
+            );
+            match sent {
+                Ok(()) => {}
+                Err(error) if stops_every_file(error.class) => {
+                    self.history_stopped(path, &error)?;
+                    return Err(error);
+                }
+                // Its newest version, which waits, goes alone.
+                Err(_) if self.state.history.is_some() => self.leave_history_out(path)?,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(progress.0)
+    }
+
+    /// Uploads the saved versions `saved` of one file, `progress` the
+    /// versions stored and all that go.
+    #[allow(clippy::too_many_arguments)]
+    fn upload_versions(
+        &mut self,
+        api: &Api,
+        project: &str,
+        path: &str,
+        saved: &[Saved],
+        control: Option<&Control>,
+        client_name: &str,
+        progress: &mut (usize, usize),
+    ) -> Result<()> {
+        let known = self.state.files.get(path).map(|e| e.file_id.clone());
+        let file = match known {
+            Some(id) => api.resource(&id)?,
+            None => match api.create_resource(project, "file", path) {
                 Ok(file) => file,
                 Err(error) if error.class == ErrorClass::NameTaken => api
-                    .children(&project)?
+                    .children(project)?
                     .into_iter()
-                    .find(|r| r.kind == ResourceKind::File && r.name == *path)
+                    .find(|r| r.kind == ResourceKind::File && r.name == path)
                     .ok_or(error)?,
                 Err(error) => return Err(error),
-            };
-            api.acquire_lock(&file.id, client_name, false)?;
-            let mut base = api.versions(&file.id, 1)?.into_iter().next().map(|v| v.id);
-            for version in saved {
-                if control.is_some_and(Control::is_cancelled) {
-                    return Err(CloudError::new(ErrorClass::Cancelled, "cancelled"));
-                }
-                if let Some(control) = control {
-                    control.report(
-                        &format!("Uploading saved version {} of {total}", stored + 1),
-                        Some(((stored * 100) / total.max(1)) as u8),
-                    );
-                }
-                let content = sha256_hex(&version.content);
-                let mut blobs = vec![(content.clone(), version.content.len() as u64)];
-                let mut by_sha: BTreeMap<String, &Vec<u8>> = BTreeMap::new();
-                by_sha.insert(content.clone(), &version.content);
-                let mut refs = Vec::new();
-                for data in &version.breps {
-                    let sha = sha256_hex(data);
-                    if !by_sha.contains_key(&sha) {
-                        blobs.push((sha.clone(), data.len() as u64));
-                        by_sha.insert(sha.clone(), data);
-                    }
-                    refs.push(sha);
-                }
-                for blob in api.missing_blobs(&space, &blobs)?.missing {
-                    let data = by_sha
-                        .get(&blob.sha256)
-                        .map(|data| (*data).clone())
-                        .ok_or_else(|| {
-                            CloudError::new(
-                                ErrorClass::Other,
-                                "MitCad Cloud asked for a blob MitCad did not send",
-                            )
-                        })?;
-                    api.upload_blob(&space, &blob, data)?;
-                }
-                let created = api.create_version(
-                    &file.id,
-                    base.as_deref(),
-                    &content,
-                    &refs,
-                    &version.message,
-                )?;
-                for data in &version.breps {
-                    if let Ok(name) = brep_name(data) {
-                        self.state.blobs.insert(sha256_hex(data), brep_path(&name));
-                    }
-                }
-                base = Some(created.id.clone());
-                self.record(path, &file, &created, version.content.len() as u64);
-                stored += 1;
-            }
+            },
+        };
+        api.acquire_lock(&file.id, client_name, false)?;
+        let sent = self.send_versions(api, &file, path, saved, control, progress);
+        // Let go also when it ended early, unless nothing can be reached.
+        if !matches!(&sent, Err(error) if error.class == ErrorClass::Network) {
             let _ = api.release_lock(&file.id, None, false);
-            self.save_state()?;
         }
-        Ok(stored)
+        sent
+    }
+
+    /// The versions of [`WorkingCopy::upload_versions`], each on the one
+    /// before it, while the user holds the file's edit lock.
+    fn send_versions(
+        &mut self,
+        api: &Api,
+        file: &Resource,
+        path: &str,
+        saved: &[Saved],
+        control: Option<&Control>,
+        progress: &mut (usize, usize),
+    ) -> Result<()> {
+        let space = self.state.space_id.clone();
+        let mut saved = saved;
+        let newest = api.versions(&file.id, 1)?.into_iter().next();
+        let mut base = newest.as_ref().map(|v| v.id.clone());
+        let ours = self
+            .state
+            .files
+            .get(path)
+            .and_then(|e| e.version_id.clone());
+        if let Some(newest) = newest
+            && base != ours
+        {
+            match saved.split_first() {
+                // Stored before the interruption, only the answer was lost.
+                Some((first, rest)) if newest.content.sha256 == sha256_hex(&first.content) => {
+                    self.version_kept(path, file, &newest, first)?;
+                    progress.0 += 1;
+                    saved = rest;
+                }
+                // Someone else saved it: older versions never go on theirs.
+                _ => {
+                    return Err(CloudError::new(
+                        ErrorClass::NotNewest,
+                        "someone else saved a newer version first",
+                    ));
+                }
+            }
+        }
+        for version in saved {
+            if control.is_some_and(Control::is_cancelled) {
+                return Err(CloudError::new(ErrorClass::Cancelled, "cancelled"));
+            }
+            if let Some(control) = control {
+                let (stored, total) = *progress;
+                control.report(
+                    &format!("Uploading saved version {} of {total}", stored + 1),
+                    Some(((stored * 100) / total.max(1)) as u8),
+                );
+            }
+            let content = sha256_hex(&version.content);
+            let mut blobs = vec![(content.clone(), version.content.len() as u64)];
+            let mut by_sha: BTreeMap<String, &Vec<u8>> = BTreeMap::new();
+            by_sha.insert(content.clone(), &version.content);
+            let mut refs = Vec::new();
+            for (_, data) in &version.stored {
+                let sha = sha256_hex(data);
+                if !by_sha.contains_key(&sha) {
+                    blobs.push((sha.clone(), data.len() as u64));
+                    by_sha.insert(sha.clone(), data);
+                }
+                refs.push(sha);
+            }
+            for blob in api.missing_blobs(&space, &blobs)?.missing {
+                let data = by_sha
+                    .get(&blob.sha256)
+                    .map(|data| (*data).clone())
+                    .ok_or_else(|| {
+                        CloudError::new(
+                            ErrorClass::Other,
+                            "MitCad Cloud asked for a blob MitCad did not send",
+                        )
+                    })?;
+                api.upload_blob(&space, &blob, data)?;
+            }
+            let created =
+                api.create_version(&file.id, base.as_deref(), &content, &refs, &version.message)?;
+            base = Some(created.id.clone());
+            self.version_kept(path, file, &created, version)?;
+            progress.0 += 1;
+        }
+        Ok(())
+    }
+
+    /// The saved version `version` of `path` is in MitCad Cloud as `created`.
+    fn version_kept(
+        &mut self,
+        path: &str,
+        file: &Resource,
+        created: &Version,
+        version: &Saved,
+    ) -> Result<()> {
+        self.update(|_, state| {
+            for (local, data) in &version.stored {
+                state.blobs.insert(sha256_hex(data), local.clone());
+            }
+            state.record(path, file, created, version.content.len() as u64);
+            Ok(())
+        })?;
+        self.saved_version_stored(path)
     }
 }
 
@@ -1865,6 +2557,17 @@ pub(crate) fn status_json(copy: &WorkingCopy) -> serde_json::Value {
     let state = &copy.state;
     let waiting_bytes: u64 = state.queue.iter().map(|w| w.size).sum();
     let saves: u64 = state.queue.iter().map(|w| w.saves).sum();
+    let waiting: Vec<serde_json::Value> = state
+        .queue
+        .iter()
+        .map(|w| {
+            let mut entry = json!(w);
+            if w.state.needs_choice() {
+                entry["can_save_copy"] = json!(copy.can_save_copy(&w.path));
+            }
+            entry
+        })
+        .collect();
     json!({
         "root": copy.root.to_string_lossy(),
         "service": state.service,
@@ -1876,13 +2579,14 @@ pub(crate) fn status_json(copy: &WorkingCopy) -> serde_json::Value {
         "licence": state.license,
         "files": state.files.len(),
         "no_access": state.no_access.keys().collect::<Vec<_>>(),
-        "waiting": state.queue,
+        "waiting": waiting,
         "waiting_files": state.queue.len(),
         "waiting_saves": saves,
         "waiting_bytes": waiting_bytes,
-        "needs_choice": state.queue.iter().filter(|w| matches!(w.state, WaitState::Conflict | WaitState::Gone | WaitState::Forbidden)).count(),
+        "needs_choice": state.queue.iter().filter(|w| w.state.needs_choice()).count(),
         "last_upload": state.last_upload,
         "last_failure": state.last_failure,
+        "history_waiting": copy.history_waiting(),
     })
 }
 
@@ -1897,6 +2601,7 @@ mod tests {
         assert!(is_cloud_path(".mitcad/project.json"));
         assert!(is_cloud_path(".mitcad/libraries.json"));
         assert!(!is_cloud_path(".mitcad/brep/ab/x.brep.zlib"));
+        assert!(!is_cloud_path(".mitcad/drafting/ab/x.json"));
         assert!(!is_cloud_path(".mitcad/local/cloud.json"));
         assert!(!is_cloud_path(".mitcad/cache/x"));
         assert!(!is_cloud_path(".git/config"));
@@ -1914,7 +2619,6 @@ mod tests {
         assert!(is_moved_path("bracket.mitcad"));
         assert!(is_moved_path("parts/arms/Bracket.MITCAD"));
         assert!(is_moved_path(".mitcad/project.json"));
-        assert!(is_moved_path(".mitcad/libraries.json"));
         assert!(is_moved_path(PREVIEW_FILE));
         for other in [
             ".gitignore",
@@ -1925,7 +2629,10 @@ mod tests {
             "notes.txt",
             "parts/.mitcad",
             "parts/bracket.mitcad.bak",
+            ".mitcad/libraries.json",
+            ".mitcad/releases/0123456789ab.json",
             ".mitcad/brep/ab/x.brep.zlib",
+            ".mitcad/drafting/ab/x.json",
             ".mitcad/local/cloud.json",
             ".git/config",
             "parts/.bracket.mitcad.1.0.tmp",
@@ -1941,7 +2648,9 @@ mod tests {
         for (path, text) in [
             (".mitcad/project.json", MARKER_TEXT),
             (".mitcad/brep/ab/x.brep.zlib", "x"),
+            (".mitcad/drafting/ab/x.json", "{}"),
             (".mitcad/local/cloud.json", "{}"),
+            (".mitcad/releases/0123456789ab.json", "{}"),
             ("lamp.mitcad", "{}"),
             ("parts/shade.mitcad", "{}"),
             (".gitignore", "build/\n"),

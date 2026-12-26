@@ -11,7 +11,9 @@
 //   face beside it that counts as narrow (detail::lone_narrow_group) does
 //   not run its way past the narrow faces again: the build of all the
 //   edges at once ran it. Where two groups have such faces, or none has,
-//   no group is singled out (mitcad#2165's groups each take a face away).
+//   no group is singled out (mitcad#2165's groups each take a face away);
+// - with edges whose roundings only touch in groups of their own, every
+//   group with such a face beside it (detail::narrow_groups, mitcad#6216).
 // On stepped blocks 20 x 20 (y 0..20), their profiles in the plane y = 0:
 // - one step: 10 high at x 19..20, 5 high elsewhere; its top face 1 wide
 //   beside the edge along y at x 20, z 10;
@@ -191,6 +193,9 @@ void test_lone_narrow_group() {
   // (A rounding narrower than the top face: no face counts.)
   CHECK(detail::lone_narrow_group(*body, owner, {{top}, {bottom}}, 0.5) == -1);
   CHECK(detail::lone_narrow_group(*body, owner, {{bottom}}, 2.0) == -1);
+  CHECK((detail::narrow_groups(*body, owner, {{top}, {bottom}}, 2.0) == std::vector<bool>{true, false}));
+  CHECK((detail::narrow_groups(*body, owner, {{bottom}, {top}}, 2.0) == std::vector<bool>{false, true}));
+  CHECK((detail::narrow_groups(*body, owner, {{top}, {bottom}}, 0.5) == std::vector<bool>{false, false}));
 
   const ShapePtr both = named(two_steps());
   CHECK(BRepCheck_Analyzer(both->occt()).IsValid());
@@ -206,6 +211,7 @@ void test_lone_narrow_group() {
   pair[static_cast<std::size_t>(left)] = 0;
   CHECK(detail::lone_narrow_group(*both, pair, {{right}, {left}}, 2.0) == -1);
   CHECK(detail::lone_narrow_group(*both, pair, {{right}}, 2.0) == 0);
+  CHECK((detail::narrow_groups(*both, pair, {{right}, {left}}, 2.0) == std::vector<bool>{true, true}));
 }
 
 } // namespace

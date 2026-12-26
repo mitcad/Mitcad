@@ -17,6 +17,8 @@
 //! ones. The application projects it, keeps the text readable within its
 //! plane (ISO 129-1) and sizes arrowheads by the text's height on screen.
 
+use std::f64::consts::TAU;
+
 use mitcad_vec3::{add, add_scaled, cross, distance, dot, norm, scale, sub, unit, unit_above};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
@@ -87,6 +89,10 @@ const STACK_SHARE: f64 = 2.5;
 /// Directions closer than this (the sine of the angle) are parallel, and a
 /// face's normal this square to a length holds it.
 const SQUARE: f64 = 1e-6;
+
+/// A leader's point this near its pick (mm) lies on it: the baseline
+/// tolerance of geometric comparisons (mitcad#6677).
+const ON_PICK: f64 = 1e-6;
 
 /// A field that may be given as `null`: `Some(None)` then, `None` when
 /// left out.
@@ -371,6 +377,21 @@ struct ArcDrawn {
     normal: Vec3,
 }
 
+/// How a length's line and its extension lines go on from a dragged line
+/// (mitcad#6677), mm along the plane's `y` from the line's zero in use
+/// (where `line_offset` is measured from): a line on the other side of two
+/// planes picked is measured from their other edge, and an extension line
+/// leaves a plane picked at that face's own outline.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LineReach {
+    /// Where `line_offset` is measured from for a line on the side against
+    /// `y` and on the side along it; the one in use is 0.
+    sides: [f64; 2],
+    /// How far each pick's outline reaches against `y` and along it; none
+    /// where the extension line leaves the line's zero (an edge, a vertex).
+    outlines: [Option<[f64; 2]>; 2],
+}
+
 /// Where an annotation is drawn, in the design's coordinates.
 #[derive(Debug, Clone, PartialEq)]
 struct Drawing {
@@ -404,6 +425,8 @@ struct Drawing {
     text_height: f64,
     /// A leader's text's place, for those laid out after it.
     text_box: Option<TextBox>,
+    /// A length's between planes picked.
+    line_reach: Option<LineReach>,
 }
 
 impl Drawing {
@@ -431,6 +454,10 @@ impl Drawing {
         });
         if let Some(center) = self.center {
             value["center"] = json!(v(center));
+        }
+        if let Some(reach) = self.line_reach {
+            value["line_reach"] = json!({"sides": reach.sides.map(|s| s + 0.0),
+                                         "outlines": reach.outlines});
         }
         value
     }
@@ -1348,6 +1375,22 @@ trait AnnotationsLocal<K: Kernel> {
     /// coordinates.
     fn shape_of(&self, annotation: &Annotation, picks: &MeasuredPicks) -> Result<Shape, String>;
 
+    /// A leader's point kept on what its pick is now (mitcad#6677): on an
+    /// arc between its ends, on a round, planar or free-form face within its
+    /// boundary, on a clicked body's faces, on a mesh's triangles
+    /// (mitcad#6849), at the point nearest the one `shape` gives; unchanged
+    /// where that lies on the pick already. A closed circle and a straight
+    /// edge give a point of themselves, and a planar face picked without a
+    /// place (`at`) keeps its middle. Where the kernel finds no nearest
+    /// point, the point stays as `shape` gives it.
+    fn on_its_pick(
+        &self,
+        pick: &MeasurePick,
+        picks: &MeasuredPicks,
+        at: Option<Vec3>,
+        shape: Shape,
+    ) -> Shape;
+
     /// One annotation of the `annotations` query, laid out after those in
     /// `laid` (mitcad#894: its automatic dimension line stacked outside
     /// theirs, a frame under a dimension at that dimension's text).
@@ -1505,20 +1548,70 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
             if annotation.kind == MeasureKind::HoleCallout {
                 let toward = self.plane_hint(annotation).ok().and_then(|(n, _)| n);
                 if let Some(anchor) = self.hole_callout_anchor(&annotation.a, at, toward) {
-                    return Ok(Shape::Note {
+                    let rim = Shape::Note {
                         anchor,
                         normal: None,
                         surface: None,
-                    });
+                    };
+                    return Ok(self.on_its_pick(&annotation.a, picks, at, rim));
                 }
             }
-            return note_shape(picks, at);
+            return Ok(self.on_its_pick(&annotation.a, picks, at, note_shape(picks, at)?));
         }
         values_of(picks)
             .iter()
             .find(|f| f.kind == annotation.kind)
             .map(Shape::of)
             .ok_or_else(|| format!("the picks have no {}", annotation.kind.key()))
+    }
+
+    fn on_its_pick(
+        &self,
+        pick: &MeasurePick,
+        picks: &MeasuredPicks,
+        at: Option<Vec3>,
+        shape: Shape,
+    ) -> Shape {
+        let Shape::Note {
+            anchor,
+            normal,
+            surface,
+        } = shape
+        else {
+            return shape;
+        };
+        let element = picks.elements[0];
+        let circle = picks
+            .single
+            .as_ref()
+            .and_then(|m| m.circle)
+            .filter(|c| c.radius > 0.0);
+        let itself = pick.edge.is_some()
+            && (matches!(element, Some(Element::Line { .. }))
+                || circle.is_some_and(|c| c.sweep >= TAU - 1e-9));
+        let middle = at.is_none() && matches!(element, Some(Element::Plane { .. }));
+        if itself || middle {
+            return shape;
+        }
+        let Some(anchor) = self
+            .nearest_on_pick(pick, anchor)
+            .filter(|near| distance(*near, anchor) > ON_PICK)
+        else {
+            return shape;
+        };
+        // A round pick's normal where the point is now.
+        let surface = match circle {
+            Some(c) if surface.is_some() => match unit(c.axis) {
+                Some(n) => radial_of(anchor, c.center, n),
+                None => unit(sub(anchor, c.center)),
+            },
+            _ => surface,
+        };
+        Shape::Note {
+            anchor,
+            normal,
+            surface,
+        }
     }
 
     fn annotation_json(
@@ -1994,10 +2087,14 @@ fn feature_pick(
     Ok(())
 }
 
-/// A note's arrow point: a vertex; on a circle or a round face, the point
-/// of it nearest where the note was picked (`at`, in the design's
-/// coordinates); that point brought onto a planar face's plane or a
-/// straight edge or an axis; else where it was picked.
+/// A note's arrow point: a vertex; on a circle, the point of it in the
+/// direction the note was picked in from its centre (`at`, in the design's
+/// coordinates), in the circle's own plane, wherever that lies now
+/// (mitcad#6677); on a round face, that direction's point as high along the
+/// axis as it was picked; the point picked brought onto a planar face's
+/// plane or a straight edge or an axis; else where it was picked. Where the
+/// edge or face ends short of it, [`AnnotationsLocal::on_its_pick`] brings
+/// it back.
 fn note_shape(picks: &MeasuredPicks, at: Option<Vec3>) -> Result<Shape, String> {
     let element = picks.elements[0];
     let single = picks.single.as_ref();
@@ -2010,11 +2107,18 @@ fn note_shape(picks: &MeasuredPicks, at: Option<Vec3>) -> Result<Shape, String> 
         point
     } else if let Some(circle) = single.and_then(|m| m.circle).filter(|c| c.radius > 0.0) {
         let center = circle.center;
+        // An edge's circle lies in its plane: only a face goes on along the
+        // axis, where a rim that moved along it leaves the old height
+        // behind (mitcad#6677).
+        let edge = single.is_some_and(|m| m.kind == "edge");
         let radial = match unit(circle.axis) {
             Some(n) => {
-                let foot = at.map_or(center, |p| add_scaled(center, n, dot(sub(p, center), n)));
+                let foot = match at {
+                    Some(p) if !edge => add_scaled(center, n, dot(sub(p, center), n)),
+                    _ => center,
+                };
                 let radial = at
-                    .and_then(|p| unit(sub(p, foot)))
+                    .and_then(|p| radial_of(p, center, n))
                     .unwrap_or_else(|| across(n));
                 (foot, radial)
             }
@@ -2057,6 +2161,13 @@ fn note_shape(picks: &MeasuredPicks, at: Option<Vec3>) -> Result<Shape, String> 
         normal,
         surface,
     })
+}
+
+/// The unit direction from the axis through `center` along the unit `axis`
+/// out to `p`; none for a point on the axis.
+fn radial_of(p: Vec3, center: Vec3, axis: Vec3) -> Option<Vec3> {
+    let off = sub(p, center);
+    unit(add_scaled(off, axis, -dot(off, axis)))
 }
 
 /// `v` without its part along the unit `along`, as a unit vector; none
@@ -2153,12 +2264,13 @@ fn layout_length(
         Some(_) => 1.0,
         None => preferred_side(p, y, around),
     };
+    let ends = [p, q];
     // An offset of two planes picked: its ends slide within both faces to
     // their edge on the line's side and to their far edge along the
     // plane's normal (away from the eye), so that the dimension stands
     // outside the part with its extension lines from the faces' edges
     // (mitcad#902).
-    let [p, q] = slid_ends([p, q], normal, y, side, around);
+    let [p, q] = slid_ends(ends, normal, y, side, around);
     let offset = annotation
         .line_offset
         .unwrap_or_else(|| automatic_offset(normal, [p, q], x, y, side, around));
@@ -2185,6 +2297,24 @@ fn layout_length(
             });
         add_scaled(point, y, reach.clamp(offset.min(0.0), offset.max(0.0)))
     };
+    let outlines: [Option<[f64; 2]>; 2] = std::array::from_fn(|i| {
+        let outline = around.outlines[i];
+        (around.planes[i] && !outline.is_empty()).then(|| {
+            outline
+                .iter()
+                .map(|corner| dot(sub(*corner, p), y))
+                .fold([f64::INFINITY, f64::NEG_INFINITY], |[low, high], s| {
+                    [low.min(s), high.max(s)]
+                })
+        })
+    });
+    let line_reach = outlines.iter().any(Option::is_some).then(|| LineReach {
+        sides: [-1.0, 1.0].map(|side| {
+            let zero = slid_ends(ends, normal, y, side, around)[0];
+            dot(sub(zero, p), y)
+        }),
+        outlines,
+    });
     let middle = scale(add(a, b), 0.5);
     let [u, v] = annotation.text_offset.unwrap_or([0.0, 0.0]);
     let foot = add_scaled(middle, x, u);
@@ -2210,6 +2340,7 @@ fn layout_length(
         text: [add_scaled(foot, y, v), x, y],
         text_height: 0.0,
         text_box: None,
+        line_reach,
     }
 }
 
@@ -2284,6 +2415,7 @@ fn layout_circle(
         text: [text_at, x, y],
         text_height: 0.0,
         text_box: None,
+        line_reach: None,
     }
 }
 
@@ -2614,6 +2746,7 @@ fn layout_angle(
             text: [add_scaled(add_scaled(center, x, u), y, v), x, y],
             text_height: 0.0,
             text_box: None,
+            line_reach: None,
         };
     };
     let normal = cross(f, w);
@@ -2653,6 +2786,7 @@ fn layout_angle(
         text: [text_at, along, middle],
         text_height: 0.0,
         text_box: None,
+        line_reach: None,
     }
 }
 
@@ -2893,6 +3027,7 @@ fn layout_note(
         text: [text_at, x, y],
         text_height: 0.0,
         text_box,
+        line_reach: None,
     }
 }
 
@@ -4092,6 +4227,40 @@ mod tests {
         near_point(drawing.extension_lines[0][0], [0.0, 0.0, 5.0]);
         near_point(drawing.extension_lines[0][1], [-15.0, 0.0, 5.0]);
         near_point(drawing.extension_lines[1][0], [0.0, 0.0, 0.0]);
+        // How far a dragged line goes on from here (mitcad#6677): the faces
+        // reach from their edge at the line's zero 20 mm the other way,
+        // where a line on that side is measured from.
+        let reach = |drawing: &Drawing, expected: [f64; 2]| {
+            let reach = drawing.line_reach.expect("two planes picked");
+            let [Some(a), Some(b)] = reach.outlines else {
+                panic!("{reach:?}")
+            };
+            for found in [reach.sides, a, b] {
+                near(found[0], expected[0]);
+                near(found[1], expected[1]);
+            }
+        };
+        reach(&drawing, [-20.0, 0.0]);
+        // Dragged there, it lies where that says: 6 mm past the faces' other
+        // edge, with the extension lines from it.
+        let mut other = dimension(MeasureKind::Offset);
+        other.line_offset = Some(-6.0);
+        other.text_offset = Some([1.0, 2.0]);
+        let drawing = layout(&other, &Shape::Ends(ends), Some(Y), None, &around);
+        near_point(drawing.origin, [20.0, 0.0, 5.0]);
+        near_point(drawing.extension_lines[0][0], [20.0, 0.0, 5.0]);
+        near_point(drawing.extension_lines[0][1], [26.0, 0.0, 5.0]);
+        reach(&drawing, [0.0, 20.0]);
+        // Between points, edges or vertices nothing but the line's offset
+        // counts.
+        let bare = Around {
+            planes: [false, false],
+            ..around
+        };
+        assert_eq!(
+            layout(&other, &Shape::Ends(ends), Some(Y), None, &bare).line_reach,
+            None
+        );
     }
 
     #[test]

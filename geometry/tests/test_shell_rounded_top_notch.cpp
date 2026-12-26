@@ -111,13 +111,11 @@ std::string face_at_height(const Shape& body, double z, double area) {
 // top is a x b (the corner's section r^2 (1 - pi/4) along the perimeter
 // through its centroid).
 double rounded_away(double a, double b, double r) {
-  const double kPi = std::acos(-1.0);
   const double centroid = r * (10.0 - 3.0 * kPi) / (12.0 - 3.0 * kPi);
   return r * r * (1.0 - 0.25 * kPi) * (2.0 * (a + b) - 8.0 * centroid);
 }
 
 void test_rounded_top_notched_across_an_edge() {
-  const double kPi = std::acos(-1.0);
   const ShapePtr block = box("F1", gp_Pnt(-30.0, -20.0, 0.0), 60.0, 40.0, 25.0);
   CHECK(block != nullptr);
   if (!block) {

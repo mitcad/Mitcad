@@ -40,6 +40,7 @@
 #include "OcctViewer.hpp"
 #include "render/RenderLights.hpp"
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 
 #include "../platform/MacDialogs.hpp"
@@ -434,6 +435,9 @@ void RenderEnvironmentPanel::reset() {
 }
 
 void RenderEnvironmentPanel::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

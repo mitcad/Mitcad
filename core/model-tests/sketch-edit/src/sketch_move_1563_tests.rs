@@ -163,12 +163,24 @@ fn point_to_point_moves_by_the_target_less_the_origin() {
     assert_eq!(made.len(), 4, "{copy}");
     let s = sketch(&d);
     assert_near(at(&s, &corner), [20.0, -10.0], "the original stays");
-    let [a, b] = ends(&s, &made[0]);
-    let moved = [at(&s, &a), at(&s, &b)];
-    assert!(
-        moved.iter().all(|p| p[1] >= 10.0 - 1e-6),
-        "the copy is 20 up: {moved:?}"
-    );
+    let moved: Vec<[f64; 2]> = made
+        .iter()
+        .flat_map(|line| ends(&s, line))
+        .map(|p| at(&s, &p))
+        .collect();
+    let corners = [[20.0, 10.0], [30.0, 10.0], [30.0, 20.0], [20.0, 20.0]];
+    for corner in corners {
+        assert!(
+            moved.iter().any(|p| distance(*p, corner) <= 1e-6),
+            "no end at {corner:?}: {moved:?}"
+        );
+    }
+    for p in &moved {
+        assert!(
+            corners.iter().any(|c| distance(*p, *c) <= 1e-6),
+            "{p:?} is no corner of the rectangle 20 up"
+        );
+    }
 
     // Point to Point takes both points and nothing else.
     let only_from = rejected(

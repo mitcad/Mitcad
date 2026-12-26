@@ -1928,17 +1928,13 @@ fn recover(
         let points = problem.mesh.element_points(index);
         let displacements = element.nodes.map(|node| solid_displacement[node]);
         let elastic = problem.materials[problem.bodies[element.body].material].elastic()?;
-        let mut strains = [SymTensor::default(); 10];
-        let mut stresses = [SymTensor::default(); 10];
-        for (local, xi) in element::NODE_NATURAL.iter().enumerate() {
-            let strain = element::strain_at(&points, &displacements, *xi).ok_or_else(|| {
-                FeaError::InvalidMesh(format!("element {index} is inverted or flat"))
-            })?;
-            let stress = SymTensor(element::stress_of(strain, elastic));
-            sums[element.nodes[local]].add_scaled(&stress, 1.0);
-            counts[element.nodes[local]] += 1;
-            strains[local] = SymTensor(strain);
-            stresses[local] = stress;
+        let strains = element::nodal_strain(&points, &displacements)
+            .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is inverted or flat")))?
+            .map(SymTensor);
+        let stresses = strains.map(|strain| SymTensor(element::stress_of(strain.0, elastic)));
+        for (node, stress) in element.nodes.iter().zip(&stresses) {
+            sums[*node].add_scaled(stress, 1.0);
+            counts[*node] += 1;
         }
         solid_element_strain.push(strains);
         solid_element_stress.push(stresses);

@@ -856,7 +856,7 @@ pub(crate) fn read(
 /// A captured position's decoded placement of an occurrence and where the
 /// occurrence's own placements put it after that item agree within the
 /// import's geometric tolerance (0.01 mm, mitcad#224).
-fn agrees(a: &Transform, b: &Transform) -> bool {
+pub(crate) fn agrees(a: &Transform, b: &Transform) -> bool {
     (0..3).all(|r| {
         (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-5)
             && (a.translation[r] - b.translation[r]).abs() <= 0.01

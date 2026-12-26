@@ -131,7 +131,8 @@ impl<P> SketchDef<P> {
         changed
     }
 
-    /// Where a point, or the midpoint of a line or an arc, is stored.
+    /// Where a point, the midpoint of a line or an arc, or a handle's tip
+    /// (mitcad#6707) is stored.
     pub(crate) fn stored_position(&self, r: Ref) -> Option<[f64; 2]> {
         let at = |id: EntityUid| match self.entity(id).map(|e| &e.kind) {
             Some(EntityKind::Point { at }) => Some(*at),
@@ -141,6 +142,7 @@ impl<P> SketchDef<P> {
             Ref::Point(id) => at(id),
             Ref::Mid(curve) => crate::solve::mid_position(&self.entity(curve)?.kind, at),
             Ref::Curve(_) => None,
+            Ref::Tip(h) => crate::spline_handles::stored_tip(&self.entity(h.curve)?.kind, h, at),
         }
     }
 }

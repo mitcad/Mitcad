@@ -31,12 +31,17 @@
 // limit applies to `x.tooltip` of a variable declared as a CommandDef in
 // the file, and to a helper whose definition makes a CommandDef; every other
 // tooltip has the input limit. Texts built at run time are not seen.
+//
+// In the files of kKeptTogether a tooltip also keeps a number and its unit,
+// and a number's groups of digits, together with a nonbreaking space
+// (docs/ui/words.md, "Values and keys"; mitcad#6613).
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -47,6 +52,17 @@ namespace {
 
 constexpr int kCommandLimit = 80;
 constexpr int kInputLimit = 100;
+
+// The files whose tooltips are checked for an ordinary space in a value.
+const char* const kKeptTogether[] = {
+    "app/simulate/MainWindowSimulateContacts.cpp", "app/simulate/MainWindowSimulateFatigue.cpp",
+    "app/simulate/MainWindowSimulateLoadCases.cpp", "app/simulate/MainWindowSimulatePump.cpp"};
+
+// The units a value may have in a tooltip, as written after the number.
+const char* const kUnits[] = {
+    "%", "°", "°C", "°F", "mm", "mm²", "mm³", "mm/s", "mm²/s", "cm", "cm²", "cm³", "m", "m²", "m³", "m/s", "m/s²",
+    "µm", "in", "ft", "l", "g", "kg", "g/cm³", "kg/m³", "N", "kN", "Nm", "N·m", "N·mm", "Pa", "kPa", "MPa", "GPa",
+    "bar", "W", "kW", "J", "K", "s", "ms", "min", "h", "Hz", "kHz", "rpm"};
 
 enum class Kind { Ident, String, Number, Punct };
 
@@ -75,6 +91,34 @@ int characters(const std::string& text) {
     }
   }
   return count;
+}
+
+// Whether a file is one of kKeptTogether.
+bool keepsTogether(const std::string& path) {
+  return std::any_of(std::begin(kKeptTogether), std::end(kKeptTogether),
+                     [&path](const char* file) { return path == file; });
+}
+
+// Whether an ordinary space stands between a number and its unit, or
+// between two of a number's groups of digits ("210 000").
+bool splitsValue(const std::string& text) {
+  for (std::size_t i = 1; i + 1 < text.size(); ++i) {
+    if (text[i] != ' ' || !digit(text[i - 1])) {
+      continue;
+    }
+    std::string word = text.substr(i + 1, text.find_first_of(" \n\t", i + 1) - (i + 1));
+    while (!word.empty() && std::string(",;:.)").find(word.back()) != std::string::npos) {
+      word.pop_back();
+    }
+    if (word.empty()) {
+      continue;
+    }
+    if (digit(word.front()) ||
+        std::any_of(std::begin(kUnits), std::end(kUnits), [&word](const char* unit) { return word == unit; })) {
+      return true;
+    }
+  }
+  return false;
 }
 
 class Lexer {
@@ -286,6 +330,13 @@ struct Violation {
   std::string text;
 };
 
+// A tooltip with an ordinary space inside a value (kKeptTogether).
+struct Split {
+  std::string file;
+  int line;
+  std::string text;
+};
+
 struct Source {
   std::string path; // as printed
   std::vector<Token> tokens;
@@ -372,6 +423,7 @@ std::size_t expressionEnd(const std::vector<Token>& tokens, std::size_t begin) {
 class Checker {
 public:
   std::vector<Violation> violations;
+  std::vector<Split> splits;
 
   void check(const std::vector<Source>& sources) {
     // Siblings share their helpers and CommandDef names (Foo.hpp, Foo.cpp).
@@ -514,6 +566,9 @@ private:
         const int length = characters(text);
         if (length > limit) {
           violations.push_back({source.path, t[first].line, length, limit, text});
+        }
+        if (keepsTogether(source.path) && splitsValue(text)) {
+          splits.push_back({source.path, t[first].line, text});
         }
       }
     };
@@ -663,6 +718,20 @@ int selfTest() {
        "  combo->setItemData(0, tr(\"" + long101 + "\"), Qt::UserRole);\n"               // 8: not a tip
        "  tip << tr(\"Fits\") << tr(\"" + long101 + "\");\n"                             // 9: 101
        "}\n"},
+      // A value's ordinary space: found in a file of kKeptTogether...
+      {kKeptTogether[0],
+       "void inputs() {\n"
+       "  a.withTooltip(tr(\"Bolt steel: 210\\u00a0000 MPa\"));\n"                      // 2: the unit
+       "  a.withTooltip(tr(\"Bolt steel: 210 000\\u00a0MPa\"));\n"                      // 3: the digits
+       "  a.withTooltip(tr(\"Smooth 0.05 mm, raw 0.25\\u00a0mm\"));\n"                  // 4: before a comma
+       "  def.tooltip = tr(\"At 20 % \" \"more speed\");\n"                            // 5: joined
+       "  a.withTooltip(tr(\"At most 255 mm²/s\"));\n"                                  // 6: not ASCII
+       "  a.withTooltip(tr(\"Bolt steel: 210\\u00a0000\\u00a0MPa, 20\\u00a0% more\"));\n" // 7: kept together
+       "  a.withTooltip(tr(\"Empty: 1, or 4 with friction, 0 from zero\"));\n"          // 8: no unit
+       "  valueInput(tr(\"Diameter\"), QStringLiteral(\"8 mm\"));\n"                    // 9: a field's value
+       "}\n"},
+      // ...and not in another.
+      {"app/planted/Other.cpp", "void inputs() { a.withTooltip(tr(\"Smooth 0.05 mm\")); }\n"},
   };
   std::vector<Source> sources;
   for (const Planted& p : planted) {
@@ -683,6 +752,23 @@ int selfTest() {
                  std::to_string(v.limit));
   }
   int failures = 0;
+  std::set<int> splitLines;
+  for (const Split& split : checker.splits) {
+    if (split.file != kKeptTogether[0]) {
+      std::cout << "self-test: a split value found, not planted: " << split.file << ":" << split.line << "\n";
+      ++failures;
+    } else {
+      splitLines.insert(split.line);
+    }
+  }
+  if (splitLines != std::set<int>{2, 3, 4, 5, 6}) {
+    std::cout << "self-test: the split values planted on lines 2 to 6 were found on:";
+    for (const int line : splitLines) {
+      std::cout << " " << line;
+    }
+    std::cout << "\n";
+    ++failures;
+  }
   for (const std::string& e : expected) {
     if (!found.count(e)) {
       std::cout << "self-test: not found: " << e << "\n";
@@ -731,8 +817,13 @@ int main(int argc, char** argv) {
               << (v.limit == kCommandLimit ? "command" : "input") << " limit of " << v.limit << ": \"" << shown
               << "...\"\n";
   }
+  for (const Split& split : checker.splits) {
+    std::cout << split.file << ":" << split.line
+              << ": tooltip with an ordinary space inside a value, where \\u00a0 keeps it on one line: \""
+              << split.text << "\"\n";
+  }
   std::cout << sources.size() << " files, " << checker.violations.size() << " tooltips over their limit"
             << " (commands " << kCommandLimit << ", other controls " << kInputLimit
             << " characters: one short line, the detail in the user guide)\n";
-  return checker.violations.empty() ? 0 : 1;
+  return checker.violations.empty() && checker.splits.empty() ? 0 : 1;
 }

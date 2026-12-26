@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::exchange::{BaseInput, ImportBody};
 use crate::features::FeatureDef;
 use crate::ids::{BodyUid, FeatureUid};
-use crate::test_support::{block, def};
+use crate::test_support::{block, def, fails_and_leaves_redo, undo_a_step};
 use crate::testing::{MockKernel, MockShape};
 use crate::{Document, FeatureStatus};
 
@@ -529,4 +529,69 @@ fn mesh_sections_over_the_whole_mesh() {
     assert!(error.contains("Mesh Section cuts mesh bodies"), "{error}");
     assert_eq!(doc.features().count(), features);
     assert_eq!(doc.undo_depth(), depth);
+}
+
+/// A Mesh Section whose plane misses the mesh fails when its sketch is
+/// made: the sketch goes, and Redo offers the user's step, not the sketch
+/// (mitcad#6778).
+#[test]
+fn a_mesh_section_that_fails_leaves_redo() {
+    use crate::features::SketchPlane;
+    use crate::{MeshSectionRequest, SectionTarget};
+    let (mut doc, mesh) = block_and_mesh();
+    let below = add(
+        &mut doc,
+        json!({"type": "construction_plane",
+               "definition": {"type": "offset", "plane": "xy", "distance": -5}}),
+    );
+    undo_a_step(&mut doc);
+    let error = fails_and_leaves_redo(&mut doc, |doc| {
+        doc.mesh_sections(&MeshSectionRequest {
+            target: SectionTarget::Plane(SketchPlane::Construction(below)),
+            body: mesh,
+            tolerance: 0.05,
+            count: 1,
+            spacing: 0.0,
+        })
+    });
+    assert!(error.contains("does not cut the mesh"), "{error}");
+}
+
+/// A refused section leaves none of its steps for Redo, and the step undone
+/// before it can still be redone (mitcad#6473: Redo made the refused
+/// command's empty sketch).
+#[test]
+fn a_refused_mesh_section_keeps_the_redo_steps() {
+    use crate::features::SketchPlane;
+    use crate::{MeshSectionRequest, SectionTarget};
+    let (mut doc, mesh) = block_and_mesh();
+    let offset = |distance: i32| {
+        json!({"type": "construction_plane",
+               "definition": {"type": "offset", "plane": "xy", "distance": distance}})
+    };
+    let below = add(&mut doc, offset(-5));
+    add(&mut doc, offset(50));
+    doc.undo().unwrap();
+    let state = |doc: &Document<MockKernel>| {
+        (
+            doc.to_json(),
+            doc.undo_depth(),
+            doc.redo_label().map(str::to_owned),
+            doc.redo_revision(),
+        )
+    };
+    let before = state(&doc);
+    assert!(before.2.is_some());
+    let error = doc
+        .mesh_sections(&MeshSectionRequest {
+            target: SectionTarget::Plane(SketchPlane::Construction(below)),
+            body: mesh,
+            tolerance: 0.05,
+            count: 1,
+            spacing: 0.0,
+        })
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("does not cut the mesh"), "{error}");
+    assert_eq!(state(&doc), before);
 }

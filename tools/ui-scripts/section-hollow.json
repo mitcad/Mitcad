@@ -1,0 +1,20 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Hollow bodies cut at an origin plane (mitcad#6830, tools/ui-section-hollow-test.sh, tools/ui-windows-section-hollow-test.ps1): Body1 (F2.b0) a 40 x 30 x 20 mm box with a closed cavity, its walls 2 mm; Body2 (F5.b0) a cup 20 mm across and high, its walls 2 mm, open at the top. Move1 (F7) takes both 50 mm back along X, so that the YZ plane halves them: Body1 from x = -20 to 20, Body2 from -10 to 10. The section at x = 0 is 184 mm² of Body1 and 112 mm² of Body2."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,-15],"width":40,"height":30},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent":{"type":"distance","distance":20},"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"shell","body":"F2.b0","faces":[],"inside":2}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F4","center":[50,40],"diameter":20},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F4","region":"r{c1}"}],
+    "extent":{"type":"distance","distance":20},"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"shell","body":"F5.b0","faces":["F5:end(r{c1})"],"inside":2}},
+  {"cmd":"add_feature","def":{"type":"move","bodies":["F2.b0","F5.b0"],"transform":{"type":"translate_xyz","x":-50,"y":0,"z":0}}},
+  {"expect":{"feature":"F3","status":"ok"}},
+  {"expect":{"feature":"F6","status":"ok"}},
+  {"expect":{"feature":"F7","status":"ok"}},
+  {"expect":{"bodies":2}},
+  {"expect":{"query":{"query":"section","plane":{"origin":[0,0,0],"normal":[1,0,0]}},"tolerance":1e-6,"result":{"area":296}}}
+]

@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::link_parts::{LinkPartsInput, resolve_parts};
 use super::mounts::Inserted;
-use super::{ComponentCopy, DocState, Document, ModelError, invalid};
+use super::{CommandStart, ComponentCopy, DocState, Document, ModelError, invalid};
 use crate::features::{FeatureDef, RemoveBodyDef, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -121,7 +121,7 @@ impl<K: Kernel> Document<K> {
     /// Keeps only the planned parts of the copy just inserted (`inserted`,
     /// made from the source as `copy` maps it), merging the steps into the
     /// insert's (`depth`, the undo depth before it, `label`). On a refusal
-    /// the insert is taken back too.
+    /// or a cancel the insert is taken back too, to `start`.
     pub(super) fn keep_copied_parts(
         &mut self,
         plan: &PartsCopyPlan,
@@ -129,22 +129,14 @@ impl<K: Kernel> Document<K> {
         copy: &ComponentCopy,
         depth: usize,
         label: &str,
+        start: CommandStart,
     ) -> Result<(), ModelError> {
-        let kept = self.drop_unchosen(plan, inserted, copy);
-        match kept {
-            Ok(()) => {
-                self.merge_undo(depth, label);
-                Ok(())
-            }
-            Err(e) => {
-                while self.undo_depth() > depth {
-                    if self.undo().is_none() {
-                        break;
-                    }
-                }
-                Err(e)
-            }
+        if let Err(error) = self.drop_unchosen(plan, inserted, copy) {
+            self.back_to_start(start)?;
+            return Err(error);
         }
+        self.merge_undo(depth, label);
+        Ok(())
     }
 
     fn drop_unchosen(

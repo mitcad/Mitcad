@@ -2,6 +2,7 @@
 //! Commands and queries of components and occurrences (F6, see
 //! `reference/assemblies.md`).
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -392,6 +393,10 @@ named_enum! {
             /// occurrence is grounded as the base in the insert's undo step.
             #[serde(default)]
             ground_first: bool,
+            /// A library component's threads modeled (mitcad#6716, Modeled
+            /// Threads); thread data only when left out.
+            #[serde(default)]
+            modeled_threads: bool,
         },
         "update_links" => UpdateLinks {
             #[serde(default)]
@@ -424,6 +429,10 @@ named_enum! {
             /// moves to a component of the source in the new values.
             #[serde(default)]
             occurrence: Option<String>,
+            /// A library component's threads modeled or thread data only
+            /// (mitcad#6716); left out: as they are.
+            #[serde(default)]
+            modeled_threads: Option<bool>,
         },
         // Save Component as Design (mitcad#1057): the component written as
         // a design of its own, optionally replaced by a link to it.
@@ -584,6 +593,10 @@ named_enum! {
             /// as `insert_component`'s: an open table's options).
             #[serde(default)]
             parameters: Option<BTreeMap<String, ValueInput>>,
+            /// With `library`: its threads modeled (mitcad#6716), as
+            /// `insert_component`'s.
+            #[serde(default)]
+            modeled_threads: bool,
             /// A mounted component's replacement without a mount setup
             /// (mitcad#4374): `"later"` replaces it and leaves the mount
             /// to be set up (the answer's `mount_setup_needed`), or the
@@ -621,17 +634,24 @@ named_enum! {
             file: String,
             #[serde(default)]
             repair: bool,
-            sources: Vec<mitcad_model::AssemblyProjectionSource>,
+            sources: Vec<mitcad_model_commands::AssemblyProjectionSource>,
             /// The design's folder; left out: the design file's.
             #[serde(default)]
             base: Option<String>,
+        },
+        // Keep as Placement (mitcad#6688): a Move of components taken out
+        // of the timeline, the place it gives them kept as their own.
+        "fold_occurrence_move" => FoldOccurrenceMove {
+            /// The Move (a `move_occurrence` feature).
+            feature: FeatureUid,
         },
     }
 }
 
 /// What `replace_component` did (mitcad#2640): the replacement, the
 /// component replaced, the occurrences, and each reference to the replaced
-/// component's geometry with how it matched (`name`, `geometry`, or null:
+/// component's geometry with how it matched (`name`, `geometry`, `order`: a
+/// mount frame to be checked, mitcad#6931, or null:
 /// unmatched, the feature stays and is marked broken); a drawing's row
 /// (mitcad#4178) has its `drawing` and a null `feature`.
 fn replaced_json(done: &mitcad_model::ReplacedComponent) -> Value {
@@ -1219,7 +1239,15 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 parts,
                 show_origins,
                 ground_first,
+                modeled_threads,
             } => {
+                if modeled_threads && library.is_none() {
+                    return Err(ApiError(
+                        "`modeled_threads` is a choice of library components: the threads of a \
+                         design file are changed in the file"
+                            .to_owned(),
+                    ));
+                }
                 if config.is_some() && library.is_some() {
                     return Err(ApiError(
                         "a library part's row is its `library.config`; `config` is a linked \
@@ -1245,6 +1273,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     parts,
                     show_origins,
                     own_values: false,
+                    modeled_threads,
                 };
                 // A file the link would not follow, copied into the project
                 // first (mitcad#1719).
@@ -1322,6 +1351,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 parameters,
                 config,
                 occurrence,
+                modeled_threads,
             } => {
                 let occurrence = occurrence
                     .as_deref()
@@ -1346,6 +1376,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     parameters,
                     config,
                     occurrence,
+                    modeled_threads,
                 };
                 let changed = self.set_component_parameters(&change)?;
                 super::component_options::changed_json(self, &changed)
@@ -1563,8 +1594,16 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 base,
                 name,
                 parameters,
+                modeled_threads,
                 mount_setup,
             } => {
+                if modeled_threads && library.is_none() {
+                    return Err(ApiError(
+                        "`modeled_threads` is a choice of library components: it goes with \
+                         `library`"
+                            .to_owned(),
+                    ));
+                }
                 // A mounted component's replacement without a setup
                 // (mitcad#4374): set up later, or by the picks given.
                 let mount_setup = mount_setup
@@ -1667,6 +1706,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     name,
                     parameters,
                     config: None,
+                    modeled_threads,
                 };
                 // Replace becomes Build-aware (mitcad#4345): a Build part's
                 // record, what it added and a mount move to the replacement,
@@ -1761,6 +1801,19 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     base.as_deref(),
                 )?;
                 serde_json::to_value(&done).map_err(|e| ApiError(e.to_string()))?
+            }
+            ComponentCommand::FoldOccurrenceMove { feature } => {
+                let kept = self.fold_occurrence_move(feature)?;
+                let a = self.assembly();
+                let occurrences: Vec<Value> = kept
+                    .iter()
+                    .filter_map(|uid| a.occurrence(*uid))
+                    .map(|o| {
+                        json!({"occurrence": o.uid, "name": a.occurrence_name(o.uid),
+                               "transform": matrix_rows(&o.transform)})
+                    })
+                    .collect();
+                json!({"deleted": feature, "occurrences": occurrences})
             }
         })
     }

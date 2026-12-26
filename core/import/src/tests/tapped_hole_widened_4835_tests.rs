@@ -8,15 +8,15 @@
 //! diameter parameter.
 
 use super::*;
+use mitcad_model::testing::replay::BORES_BLOCK;
 use mitcad_model_api::DocumentApi;
-use support::BORES_BLOCK;
 
 /// The test kernel whose solids measure by their holes' bores.
-fn kernel() -> TestKernel {
-    TestKernel {
+fn kernel() -> MockKernel {
+    MockKernel {
         face_listing: true,
         bores: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     }
 }
 
@@ -82,7 +82,7 @@ fn state(diameter: Option<f64>) -> Vec<MockShape> {
 
 /// The hole imported against the history `states` (the block's state
 /// 1, the hole's own 2); the report and the document.
-fn imported(states: Vec<Vec<MockShape>>) -> (DesignReport, Document<TestKernel>) {
+fn imported(states: Vec<Vec<MockShape>>) -> (DesignReport, Document<MockKernel>) {
     let mut geometry = TestGeometry {
         states,
         items: HashMap::from([(1, 1), (2, 2)]),
@@ -99,7 +99,7 @@ fn imported(states: Vec<Vec<MockShape>>) -> (DesignReport, Document<TestKernel>)
 }
 
 /// The hole's definition and its bore's diameter (mm).
-fn hole(doc: &Document<TestKernel>) -> (Value, Option<f64>) {
+fn hole(doc: &Document<MockKernel>) -> (Value, Option<f64>) {
     let def =
         serde_json::from_str::<Value>(&doc.query(r#"{"query": "feature", "uid": "F3"}"#).unwrap())
             .unwrap()["def"]

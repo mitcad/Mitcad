@@ -9,7 +9,8 @@ mitcad/Mitcad#574), through the real UI on a design of one block:
    checks its picks again; Move starts on it once Measure closes;
 2. the same download with Extrude open waits: the browser's note says that it
    comes in when Extrude is finished or canceled, nothing is inserted, and
-   after Cancel it comes in with Move started;
+   after Cancel it comes in with Move started, as `<name> (2)` with no error
+   in the message band (mitcad#6698: the design has its name already);
 3. a STEP file dropped on the 3D view with Measure open comes in at once
    (Where to Import asked), Measure staying open;
 4. the same drop with Extrude open waits, said, and comes in after Cancel.
@@ -63,8 +64,9 @@ def workflow(directory):
     # macOS message boxes expose the question instead of the window title.
     import_place = (rf"^Where to Import$|^Import {dropped} into a new component named "
                     rf"{Path(DROPPED).stem}, or into the active component\?$")
-    inserted = ("expect-log '^Component from Web: inserted %s as component .* \\(C[0-9]+, occurrence O[0-9]+, "
+    inserted = ("expect-log '^Component from Web: inserted %s as component %%s \\(C[0-9]+, occurrence O[0-9]+, "
                 "1 body\\(ies\\)\\), part number PA100$' 60" % web)
+    name = WEB_FILE[:-len(".step")]
     lines = [
         "wait-idle",
         "expect-model-bodies 1 8000",
@@ -76,7 +78,7 @@ def workflow(directory):
         "expect-log '^Command Measure started' 20",
         "command test.component_web_file",
         "expect-log '^%s comes in beside Measure, which stays open$' 20" % web,
-        inserted,
+        inserted % name,
         "expect-log '^Measure checks its picks again after the insert of %s$' 20" % web,
         "expect-log '^Component from Web: Move on .* waits until Measure closes$' 20",
         "wait-idle",
@@ -108,7 +110,8 @@ def workflow(directory):
         "key Escape",
         "expect-log '^Command Extrude cancelled$' 20",
         "expect-log '^%s comes in now that Extrude closed$' 20" % web,
-        inserted,
+        inserted % (name + " \\(2\\)"),
+        "expect-no-log '^Message band: error'",
         "expect-log '^Command Move/Copy started$' 20",
         "expect-model-bodies 3 10000",
         "expect-undo-depth ${before} 2",

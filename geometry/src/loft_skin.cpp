@@ -6008,13 +6008,13 @@ ShapePtr skinned_loft_steps(const std::vector<SkinSection>& sections, const Loft
       double derivatives = 0.0;
       double ratio = 1.0;
       for (int k = 0; k <= 16; ++k) {
-        const double v = s->VKnot(1) + (s->VKnot(s->NbVKnots()) - s->VKnot(1)) * k / 16;
+        const double row_v = s->VKnot(1) + (s->VKnot(s->NbVKnots()) - s->VKnot(1)) * k / 16;
         gp_Pnt p;
         gp_Vec u0;
         gp_Vec u1;
         gp_Vec dv;
-        s->D1(s->UKnot(1), v, p, u0, dv);
-        s->D1(s->UKnot(s->NbUKnots()), v, p, u1, dv);
+        s->D1(s->UKnot(1), row_v, p, u0, dv);
+        s->D1(s->UKnot(s->NbUKnots()), row_v, p, u1, dv);
         if ((u0 - u1).Magnitude() > derivatives) {
           derivatives = (u0 - u1).Magnitude();
           ratio = u1.Magnitude() > 0.0 ? u0.Magnitude() / u1.Magnitude() : 0.0;

@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 use super::face_refs::{add_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -103,6 +104,14 @@ impl FeatureInfo for MidsurfaceDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

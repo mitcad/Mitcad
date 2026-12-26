@@ -47,13 +47,21 @@ fn other_files_are_refused() {
 }
 
 #[test]
-fn numbers_and_strings_beyond_the_reader_are_records_not_read() {
+fn an_instance_number_and_a_string_beyond_the_reader_are_records_not_read() {
     let text = "ISO-10303-21;HEADER;ENDSEC;DATA;\
                 #99999999999999999999999=IFCCARTESIANPOINT((0.,0.,0.));\
                 #2=IFCCARTESIANPOINT((1e999999,-1e999999,0.));\
                 #3=IFCDIRECTION((0.,0.,1.),#18446744073709551615);\
                 #4=IFCLABEL('a string that never ends);\
                 ENDSEC;";
-    let _ = read_all(text.as_bytes());
+    // The two good records are kept, with a warning for each of the others:
+    // the first's number, and the string that takes the file's end with it.
+    // (A coordinate beyond a double reads as infinite.)
+    let file = IfcFile::read(text.as_bytes(), &ReadOptions::all()).unwrap();
+    let mut ids: Vec<u64> = file.entities.keys().copied().collect();
+    ids.sort_unstable();
+    assert_eq!(ids, [2, 3]);
+    assert_eq!(file.warnings.len(), 2, "{:?}", file.warnings);
+    assert_eq!(read_all(text.as_bytes()), Some(2));
     let _ = read_all(&text.as_bytes()[..text.len() / 2]);
 }

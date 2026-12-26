@@ -3,8 +3,8 @@
 """Every command an external client may run has its JSON Schema, and a branch that changes a command's fields changes its schema too (mitcad#5807).
 
 core.model.api's tests in core/model-tests/api/src/mcp_schema_tests.rs
-failed in bundle checks: `every_permitted_command_has_a_schema_or_a_listed_reason`
-seven times, `the_schemas_agree_with_the_fields_the_api_reads` (the drift
+failed in bundle checks: `every_permitted_command_has_a_schema` seven
+times, `the_schemas_agree_with_the_fields_the_api_reads` (the drift
 test) seventeen, nearly always a field added to a command and not to its
 schema. The first reads only tables and is ported here as a text
 comparison; the second probes the built API, so only its slip is looked
@@ -286,7 +286,7 @@ def check_schemas(schemas, permitted, tests_text):
             findings.append(f"{where}: an external command (class Model) without a JSON Schema: append it to "
                             f"COMMANDS of its family's module in {FAMILY_DIR}/ (a new module registered at the "
                             f"end of FAMILIES of {SCHEMAS}) with its arm in that module's spec; the test "
-                            "every_permitted_command_has_a_schema_or_a_listed_reason fails without it")
+                            "every_permitted_command_has_a_schema fails without it")
     for name, _, line in listed:
         if name not in permitted_names:
             findings.append(f"{TESTS}:{line}: WITHOUT_SCHEMA {name}: not a command MCP permits "

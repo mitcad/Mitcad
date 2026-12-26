@@ -2214,6 +2214,10 @@ impl<'a> SpatialEdit<'a> {
                 format!("text t{} does not exist", id.0),
             ));
         }
+        // Its text and numbers that followed parameters go with it
+        // (mitcad#6467).
+        self.def.planar.text_values.retain(|v| v.text != id);
+        self.def.planar.text_numbers.retain(|n| n.text != id);
         self.report.removed.push(format!("t{}", id.0));
         Ok(())
     }
@@ -2907,7 +2911,7 @@ impl SpatialEdit<'_> {
                         ));
                     }
                 }
-                Ref::Mid(c) => {
+                Ref::Mid(c) | Ref::Tip(crate::spline_handles::HandleRef { curve: c, .. }) => {
                     return Err(said(
                         "Mirror and the patterns copy points and curves, not a midpoint",
                         format!("{} is a midpoint", curve_name(*c)),
@@ -3196,6 +3200,7 @@ impl SpatialEdit<'_> {
                 let exists = |r: &Ref| match r {
                     Ref::Point(p) => def.point(*p).is_some(),
                     Ref::Curve(c) | Ref::Mid(c) => def.curve(*c).is_some(),
+                    Ref::Tip(_) => false,
                 };
                 for pattern in &def.patterns {
                     let mut p = pattern.clone();
@@ -3204,6 +3209,7 @@ impl SpatialEdit<'_> {
                     let is_patterned = |from: &Ref| match from {
                         Ref::Point(a) => points.contains(a),
                         Ref::Curve(a) | Ref::Mid(a) => curves.contains(a),
+                        Ref::Tip(_) => false,
                     };
                     for copy in &mut p.copies {
                         // A copy deleted of an original that stays is

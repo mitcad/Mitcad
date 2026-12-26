@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# A MitCad Cloud design that leaves a window which stays open
+# (mitcad#6925), against the stand-in service. The runner looks at the
+# service after each picture and answers with a file:
+#   1. Signed in, Gearbox opened from MitCad Cloud: the only design, its
+#      edit lock held. Closed while the releases get no answer
+#      (/fake/hold-releases): the window is on the Start page at once
+#      (start-page.png); the lock goes with the answer (start-free).
+#   2. Opened again: its lock is taken again (again.png, again-held).
+#   3. Changed and closed with Save: the upload, which starts after the
+#      close, takes the lock once more and leaves none (saved.png,
+#      saved-free).
+#   4. Opened again and replaced in the window by a design outside the
+#      project: the lock goes (outside.png, outside-free).
+#   5. Opened again (ours.png), Ben takes its lock (theirs): the band and
+#      read-only. Closed to the Start page: neither stays.
+#   6. Opened again while Ben edits it, and replaced by the design outside
+#      the project: neither stays (last.png, last-seen).
+# Run by tools/ui-cloud-close-start-test.sh.
+wait-idle
+set-setting documents/quitOnLastClose false
+
+# 1. The only design closed; the window waits for nothing.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: holds the edit lock of ' 60
+capture folder '^Cloud: opening Gearbox into (.+)$'
+capture design '^Cloud: design ([a-z-]+[.]mitcad), role editor$'
+wait-idle
+expect-document-windows 1
+mark
+key ctrl+w
+wait-log '^Last design closed: Start page$' 20
+wait-log '^Cloud: releasing the edit lock of ' 10
+expect-document-windows 1
+wait-idle
+expect-no-log '^Cloud: released the edit lock at closing'
+screenshot ${MITCAD_TEST_WORK}/start-page.png
+wait-log '^Cloud: released the edit lock at closing$' 30
+expect-file '${MITCAD_TEST_WORK}/start-free' 30
+
+# 2. Opened again in that window.
+mark
+open-file '${folder}/${design}'
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+expect-document-windows 1
+screenshot ${MITCAD_TEST_WORK}/again.png
+expect-file '${MITCAD_TEST_WORK}/again-held' 30
+
+# 3. Saved at the close: the save is uploaded from the Start page.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+focus-main
+mark
+key ctrl+w
+wait-log '^Save question: ' 30
+focus-dialog '^Save changes to .*\?$'
+button '^Save$'
+wait-log '^Last design closed: Start page$' 30
+wait-log '^Cloud: upload: [12] sent, 0 held, done$' 60
+focus-main
+screenshot ${MITCAD_TEST_WORK}/saved.png
+expect-file '${MITCAD_TEST_WORK}/saved-free' 30
+
+# 4. A design outside the project takes its place in the window.
+set-setting documents/openInCurrentWindow true
+mark
+open-file '${folder}/${design}'
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+expect-model-bodies 1 1000
+expect-document-modified no
+mark
+open-file '${MITCAD_TEST_WORK}/part.mitcad'
+wait-log '^Cloud: releasing the edit lock of ' 30
+wait-log '^Cloud: released the edit lock at closing$' 30
+wait-idle
+expect-document-windows 1
+screenshot ${MITCAD_TEST_WORK}/outside.png
+expect-file '${MITCAD_TEST_WORK}/outside-free' 30
+
+# 5. Someone else edits it: the band and read-only go with the design.
+mark
+open-file '${folder}/${design}'
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+mark
+screenshot ${MITCAD_TEST_WORK}/ours.png
+expect-file '${MITCAD_TEST_WORK}/theirs' 30
+wait-log '^Cloud band: Ben Example is editing this design[.] You can look and measure[.] ' 30
+wait-log '^Read-only: on \(Ben Example is editing this design[.]\)$' 30
+wait-idle
+expect-widget-property cloudBar visible true
+focus-main
+mark
+key ctrl+w
+wait-log '^Last design closed: Start page$' 20
+wait-log '^Cloud band: cleared$' 10
+wait-log '^Read-only: off$' 10
+wait-idle
+expect-no-widget cloudBar
+screenshot ${MITCAD_TEST_WORK}/band-gone.png
+
+# 6. The same when the design outside the project replaces it.
+mark
+open-file '${folder}/${design}'
+wait-log '^Cloud band: Ben Example is editing this design[.] You can look and measure[.] ' 60
+wait-log '^Read-only: on \(Ben Example is editing this design[.]\)$' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/part.mitcad'
+wait-log '^Read-only: off$' 30
+wait-log '^Cloud band: cleared$' 10
+wait-idle
+expect-no-widget cloudBar
+expect-document-windows 1
+# Ben's lock is not Ada's to release.
+expect-no-log '^Cloud: releasing the edit lock of '
+screenshot ${MITCAD_TEST_WORK}/last.png
+expect-file '${MITCAD_TEST_WORK}/last-seen' 30
+expect-never 'TestDriver: FAIL'

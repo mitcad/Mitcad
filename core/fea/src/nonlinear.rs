@@ -26,7 +26,9 @@
 //! - **Load steps:** the load case's loads and prescribed displacements
 //!   rise in proportion from nothing to their full values over the steps;
 //!   each step is solved by Newton–Raphson iterations to a relative
-//!   residual (the out-of-balance forces over the forces acting). A step
+//!   residual (the out-of-balance forces over the forces acting). A Newton
+//!   step that goes too far is shortened by a line search on the work the
+//!   out-of-balance forces do along it (mitcad#6794). A step
 //!   that does not converge (its residual does not fall, an element turns
 //!   inside out, the stiffness turns singular) is halved, as often as the
 //!   settings allow; once its steps converge easily again they grow back.
@@ -41,6 +43,19 @@
 //! the reactions; besides them the equivalent plastic strain, the load
 //! factor of each step and every step's residual per iteration (the
 //! convergence history).
+//!
+//! - **Rubber** (mitcad#6434, [`crate::rubber`]): neo-Hookean,
+//!   Mooney–Rivlin and Yeoh laws with the mixed element that keeps the
+//!   volume. **Contacts that open and slide** ([`crate::sliding`]) with
+//!   large displacements. With either, a step starts where the last one was
+//!   heading, a correction that goes past the balance along it is shortened
+//!   to it (`Run::share_to_take`), and the direct solver takes a tangent
+//!   that is not positive definite.
+
+use std::cell::OnceCell;
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -49,19 +64,30 @@ use crate::analysis::{self, Checked, Reaction, Slot, StaticResult, StaticSolutio
 use crate::applied::Applied;
 use crate::carried::{self, CarriedLoad};
 use crate::constraints::NodeBasis;
-use crate::contacts::Ties;
-use crate::control::{Control, Stage};
+use crate::contact_analysis::{
+    ContactCase, ContactResults, ContactStatus, Evaluated, Point, evaluate,
+};
+use crate::contacts::{ContactKind, Ties};
+use crate::control::{ContactRound, Control, IncrementEnd, LoadStep, LoopProgress, Stage};
 use crate::element::{self, GAUSS4};
 use crate::error::FeaError;
 use crate::face_part::{self, Liquid, LoadArea, PartLoad};
+use crate::kept_steps::{KeptStep, OwnSteps, SolvedSoFar, StepKeeper};
 use crate::loads;
 use crate::log_strain::LogStrain;
 use crate::material::Elastic;
-use crate::mesh::{Mesh, TET10_EDGES};
+use crate::mesh::Mesh;
+use crate::parallel;
 use crate::plasticity::{self, Hardening, PointState, YieldCurve};
 use crate::point_mass;
+use crate::rigid;
+use crate::rounds::{Place, Rounds};
+use crate::rubber::{self, Rubber, Swelling};
 use crate::setup::{LoadKind, StaticProblem, SupportKind};
-use crate::solver::{self, Method, SolverSettings};
+use crate::sliding::{Known, Pairing, Touching};
+use crate::solver::{
+    self, Method, Plan, Prepared, SolverChoice, SolverSettings, SparseLdlt, SymbolicLdlt,
+};
 use crate::sparse::CsrMatrix;
 use crate::tensor::SymTensor;
 
@@ -71,6 +97,40 @@ pub const MAX_STEPS: usize = 100;
 pub const MAX_ITERATIONS: usize = 200;
 /// The most times a step may be halved.
 pub const MAX_BISECTIONS: usize = 20;
+
+/// The most rounds of pairing the contacts of a step anew.
+const MAX_ROUNDS: usize = 40;
+/// A step's contacts have settled when a fresh pairing with the last
+/// round's multipliers leaves the forces out of balance by no more than this
+/// share of them.
+const SETTLED: f64 = 1e-4;
+/// A round is solved to this share of the residual it started from: its
+/// pairing is not the last one yet.
+const ROUND_SHARE: f64 = 0.05;
+/// The most places looked at along a correction.
+const SEARCHES: usize = 10;
+/// A correction is as long as it should be when the forces out of balance do
+/// no more than this share of the work along it that they did at its start.
+const LEFT: f64 = 0.5;
+/// Added to the tangent's diagonal, a share of it, while bodies are held by
+/// contacts: a body its contacts leave free to turn has a tangent without
+/// it that cannot be solved. It is in the corrections only, never in the
+/// balance of the forces.
+const HELD_BY_CONTACT: f64 = 1e-8;
+/// A Newton step goes too far when the out-of-balance forces at its end work
+/// against it by more than this share of the work they did for it at its
+/// start; the line search takes a place where they work less than that either
+/// way (Bathe, "Finite Element Procedures", section 8.4.2; Crisfield,
+/// "Non-linear Finite Element Analysis of Solids and Structures", volume 1,
+/// section 9.2).
+const LINE_SEARCH_WORK: f64 = 0.5;
+
+/// The places a line search tries at most.
+const LINE_SEARCH_TRIALS: usize = 8;
+
+/// The elements that make a thread worth starting: some milliseconds of
+/// forces and stiffnesses.
+const ELEMENTS_PER_THREAD: usize = 128;
 
 /// A nonlinear analysis' settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -171,6 +231,9 @@ pub struct NonlinearSolution {
     /// Each kept step's equivalent plastic strain at every element's ten
     /// nodes (unaveraged); empty when no body is plastic.
     pub plastic_strain: Vec<Vec<[f64; 10]>>,
+    /// Each kept step's contacts that open and slide (mitcad#6434), a case
+    /// per step; none without such contacts.
+    pub contact: Option<ContactResults>,
 }
 
 /// The name of kept step `index` (from 0) as its results' case.
@@ -225,6 +288,16 @@ impl NonlinearResults {
     }
 }
 
+/// The bodies' material laws besides their elastic constants: each list
+/// empty (no body has one) or one entry per body.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BodyLaws<'a> {
+    /// How the plastic bodies harden.
+    pub hardening: &'a [Option<Hardening>],
+    /// The bodies of rubber (mitcad#6434).
+    pub rubber: &'a [Option<Rubber>],
+}
+
 /// Checks a nonlinear analysis' set-up without solving: the linear
 /// analysis' pre-check, the settings and every plastic body's hardening.
 /// `hardening` is empty (no body plastic) or one entry per body.
@@ -233,7 +306,11 @@ pub fn precheck_nonlinear(
     hardening: &[Option<Hardening>],
     settings: &NonlinearSettings,
 ) -> Result<(), FeaError> {
-    Model::check(problem, hardening, settings).map(|_| ())
+    let laws = BodyLaws {
+        hardening,
+        ..BodyLaws::default()
+    };
+    Model::check(problem, &laws, settings).map(|_| ())
 }
 
 /// Solves a nonlinear static analysis of `problem`'s load case
@@ -246,11 +323,39 @@ pub fn solve_nonlinear(
     solver: &SolverSettings,
     control: &Control,
 ) -> Result<NonlinearSolution, FeaError> {
+    let laws = BodyLaws {
+        hardening,
+        ..BodyLaws::default()
+    };
+    solve_nonlinear_laws(problem, &laws, settings, solver, control)
+}
+
+/// [`solve_nonlinear`] with every kind of material law, and with the
+/// problem's contacts that open and slide ([`crate::sliding`]) when the
+/// displacements are large (mitcad#6434).
+pub fn solve_nonlinear_laws(
+    problem: &StaticProblem,
+    laws: &BodyLaws,
+    settings: &NonlinearSettings,
+    solver: &SolverSettings,
+    control: &Control,
+) -> Result<NonlinearSolution, FeaError> {
     control.report(Stage::Check, 0.0);
-    let model = Model::check(problem, hardening, settings)?;
+    let model = Model::check(problem, laws, settings)?;
+    if model.careful && solver.choice == SolverChoice::Iterative {
+        return Err(FeaError::Setup(
+            "a nonlinear analysis with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct"
+                .to_string(),
+        ));
+    }
     control.report(Stage::Check, 1.0);
     let system = System::of(problem, &model.checked, settings.large_displacements)?;
     let loading = Loading::of(problem, &model, settings)?;
+    let touching = if model.touching {
+        Some(Touching::of(problem, &model.checked.elastic)?)
+    } else {
+        None
+    };
     let near = analysis::rigid_modes(
         &problem.mesh,
         &system.bases,
@@ -262,10 +367,12 @@ pub fn solve_nonlinear(
         model: &model,
         system: &system,
         loading: &loading,
+        touching: touching.as_ref(),
         settings,
         solver,
         near: &near,
         control,
+        plan: OnceCell::new(),
     };
     run.steps()
 }
@@ -274,16 +381,24 @@ pub fn solve_nonlinear(
 struct Model {
     checked: Checked,
     curves: Vec<Option<YieldCurve>>,
+    rubber: Vec<Option<Rubber>>,
     plastic: bool,
+    /// Whether the problem has contacts that open and slide.
+    touching: bool,
+    /// Rubber or such contacts: the steps start from where the last one was
+    /// heading, a correction that goes too far is shortened, and the direct
+    /// solver takes a tangent that is not positive definite.
+    careful: bool,
     case: usize,
 }
 
 impl Model {
     fn check(
         problem: &StaticProblem,
-        hardening: &[Option<Hardening>],
+        laws: &BodyLaws,
         settings: &NonlinearSettings,
     ) -> Result<Self, FeaError> {
+        let hardening = laws.hardening;
         settings.check()?;
         let checked = analysis::checked(problem)?;
         if !hardening.is_empty() && hardening.len() != problem.bodies.len() {
@@ -304,6 +419,14 @@ impl Model {
                 None => None,
             });
         }
+        let rubber = Self::rubber(problem, laws, settings)?;
+        let touching = problem.contacts.iter().any(|c| !c.kind.is_bonded());
+        if touching && !settings.large_displacements {
+            return Err(FeaError::Setup(
+                "contacts that open and slide need large displacements in a nonlinear analysis"
+                    .to_string(),
+            ));
+        }
         if settings.load_case >= checked.cases.len() {
             return Err(FeaError::Setup(
                 "the load case asked for is not one of the study's load cases".to_string(),
@@ -311,11 +434,79 @@ impl Model {
         }
         let plastic = curves.iter().any(Option::is_some);
         Ok(Self {
+            careful: touching || rubber.iter().any(Option::is_some),
             checked,
             curves,
+            rubber,
             plastic,
+            touching,
             case: settings.load_case,
         })
+    }
+
+    /// Each body's rubber, checked: usable constants, large displacements,
+    /// no plasticity beside it.
+    fn rubber(
+        problem: &StaticProblem,
+        laws: &BodyLaws,
+        settings: &NonlinearSettings,
+    ) -> Result<Vec<Option<Rubber>>, FeaError> {
+        if laws.rubber.is_empty() {
+            return Ok(vec![None; problem.bodies.len()]);
+        }
+        if laws.rubber.len() != problem.bodies.len() {
+            return Err(FeaError::Setup(format!(
+                "the rubber materials are of {} bodies, the analysis has {}",
+                laws.rubber.len(),
+                problem.bodies.len()
+            )));
+        }
+        for (index, (body, rubber)) in problem.bodies.iter().zip(laws.rubber).enumerate() {
+            let Some(rubber) = rubber else {
+                continue;
+            };
+            rubber.check(&problem.materials[body.material].name)?;
+            if !settings.large_displacements {
+                return Err(FeaError::Setup(format!(
+                    "body {} is of rubber, which needs large displacements",
+                    body.name
+                )));
+            }
+            if laws.hardening.get(index).is_some_and(Option::is_some) {
+                return Err(FeaError::Setup(format!(
+                    "body {} is of rubber and cannot be plastic too",
+                    body.name
+                )));
+            }
+        }
+        Ok(laws.rubber.to_vec())
+    }
+
+    /// The response of an element of `body` by its material's law; a rubber
+    /// one's tangent with the pressure `held` when there is one.
+    #[allow(clippy::too_many_arguments)]
+    fn response(
+        &self,
+        large: bool,
+        body: usize,
+        points: &[Vec3; 10],
+        u: &[Vec3; 10],
+        committed: &[PointState; 4],
+        held: Option<f64>,
+        tangent: bool,
+    ) -> Result<Response, Trouble> {
+        if let Some(rubber) = &self.rubber[body] {
+            return rubber::respond(points, u, rubber, committed, held, tangent);
+        }
+        respond(
+            points,
+            u,
+            large,
+            self.checked.elastic[body],
+            self.curves[body].as_ref(),
+            committed,
+            tangent,
+        )
     }
 }
 
@@ -786,27 +977,104 @@ pub fn follower_pressure_forces(
 /// What an element gives at a displacement: its internal forces, its
 /// tangent, its integration points' new states, Cauchy stresses and
 /// strains.
-struct Response {
-    force: [f64; 30],
-    stiffness: [[f64; 30]; 30],
-    states: [PointState; 4],
-    stress: [[f64; 6]; 4],
-    strain: [[f64; 6]; 4],
+pub(crate) struct Response {
+    pub(crate) force: [f64; 30],
+    pub(crate) stiffness: [[f64; 30]; 30],
+    pub(crate) states: [PointState; 4],
+    pub(crate) stress: [[f64; 6]; 4],
+    pub(crate) strain: [[f64; 6]; 4],
+    /// Rubber's change of volume.
+    pub(crate) swelling: Option<Swelling>,
+}
+
+impl Response {
+    /// Adds an integration point's stiffness with large displacements: the
+    /// material part `Bᵀ D B` and the initial stress part
+    /// `∇Naᵀ S ∇Nb` on each component.
+    pub(crate) fn add_stiffness(
+        &mut self,
+        dv: f64,
+        b: &[[f64; 6]; 30],
+        d: &[[f64; 6]; 6],
+        g: &[Vec3; 10],
+        s: &[f64; 6],
+    ) {
+        self.add_material(dv, b, d);
+        let sm = [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]];
+        for a in 0..10 {
+            let sga = sm.map(|row| v3::dot(row, g[a]));
+            for bn in 0..10 {
+                let value = dv * v3::dot(g[bn], sga);
+                for i in 0..3 {
+                    self.stiffness[3 * a + i][3 * bn + i] += value;
+                }
+            }
+        }
+    }
+
+    /// The material part alone.
+    fn add_material(&mut self, dv: f64, b: &[[f64; 6]; 30], d: &[[f64; 6]; 6]) {
+        let mut db = [[0.0; 6]; 30];
+        for (column, bc) in db.iter_mut().zip(b) {
+            for i in 0..6 {
+                column[i] = dot6(&d[i], bc);
+            }
+        }
+        for (row, br) in self.stiffness.iter_mut().zip(b) {
+            for (value, column) in row.iter_mut().zip(&db) {
+                *value += dv * dot6(br, column);
+            }
+        }
+    }
+}
+
+/// `h[i][j] = ∂u_i/∂X_j` of the nodes' displacements `u`, `g` the shape
+/// functions' gradients.
+pub(crate) fn displacement_gradient(u: &[Vec3; 10], g: &[Vec3; 10]) -> [[f64; 3]; 3] {
+    let mut h = [[0.0; 3]; 3];
+    for (ua, ga) in u.iter().zip(g) {
+        for i in 0..3 {
+            for j in 0..3 {
+                h[i][j] += ua[i] * ga[j];
+            }
+        }
+    }
+    h
+}
+
+/// The strain's variation by node a's component i, on the engineering
+/// components: `B = sym(Fᵀ ∇N)` (`f` the identity with small
+/// displacements).
+pub(crate) fn strain_rows(f: &[[f64; 3]; 3], g: &[Vec3; 10]) -> [[f64; 6]; 30] {
+    let mut b = [[0.0; 6]; 30];
+    for (a, ga) in g.iter().enumerate() {
+        for (i, fi) in f.iter().enumerate() {
+            b[3 * a + i] = [
+                fi[0] * ga[0],
+                fi[1] * ga[1],
+                fi[2] * ga[2],
+                fi[0] * ga[1] + fi[1] * ga[0],
+                fi[1] * ga[2] + fi[2] * ga[1],
+                fi[2] * ga[0] + fi[0] * ga[2],
+            ];
+        }
+    }
+    b
 }
 
 /// Why an element cannot give its response.
-enum Trouble {
+pub(crate) enum Trouble {
     /// Flat in the undeformed mesh.
     Flat,
     /// Turned inside out by the displacement.
     Inverted,
 }
 
-fn dot6(a: &[f64; 6], b: &[f64; 6]) -> f64 {
+pub(crate) fn dot6(a: &[f64; 6], b: &[f64; 6]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-fn det3(m: &[[f64; 3]; 3]) -> f64 {
+pub(crate) fn det3(m: &[[f64; 3]; 3]) -> f64 {
     m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
         - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
@@ -814,7 +1082,7 @@ fn det3(m: &[[f64; 3]; 3]) -> f64 {
 
 /// The Cauchy stress `F S Fᵀ / J` of the second Piola–Kirchhoff stress
 /// `s` (tensor components).
-fn cauchy(f: &[[f64; 3]; 3], s: &[f64; 6], det: f64) -> [f64; 6] {
+pub(crate) fn cauchy(f: &[[f64; 3]; 3], s: &[f64; 6], det: f64) -> [f64; 6] {
     let sm = [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]];
     let mut fs = [[0.0; 3]; 3];
     for i in 0..3 {
@@ -850,20 +1118,13 @@ fn respond(
         states: *committed,
         stress: [[0.0; 6]; 4],
         strain: [[0.0; 6]; 4],
+        swelling: None,
     };
     for (point, (xi, weight)) in GAUSS4.iter().enumerate() {
         let geometry = element::geometry_at(points, *xi).ok_or(Trouble::Flat)?;
         let dv = weight * geometry.det;
         let g = &geometry.gradients;
-        // h[i][j] = ∂u_i/∂X_j
-        let mut h = [[0.0; 3]; 3];
-        for (ua, ga) in u.iter().zip(g) {
-            for i in 0..3 {
-                for j in 0..3 {
-                    h[i][j] += ua[i] * ga[j];
-                }
-            }
-        }
+        let h = displacement_gradient(u, g);
         let mut f = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         let strain = if large {
             for i in 0..3 {
@@ -906,50 +1167,15 @@ fn respond(
             (update, update.stress, update.tangent)
         };
         out.states[point] = update.state;
-        // The strain's variation by node a's component i, on the
-        // engineering components: B = sym(Fᵀ ∇N) (F the identity with
-        // small displacements).
-        let mut b = [[0.0; 6]; 30];
-        for (a, ga) in g.iter().enumerate() {
-            for (i, fi) in f.iter().enumerate() {
-                b[3 * a + i] = [
-                    fi[0] * ga[0],
-                    fi[1] * ga[1],
-                    fi[2] * ga[2],
-                    fi[0] * ga[1] + fi[1] * ga[0],
-                    fi[1] * ga[2] + fi[2] * ga[1],
-                    fi[2] * ga[0] + fi[0] * ga[2],
-                ];
-            }
-        }
+        let b = strain_rows(&f, g);
         for (force, row) in out.force.iter_mut().zip(&b) {
             *force += dv * dot6(row, &s);
         }
         if tangent {
-            let d = &pulled;
-            let mut db = [[0.0; 6]; 30];
-            for (column, bc) in db.iter_mut().zip(&b) {
-                for i in 0..6 {
-                    column[i] = dot6(&d[i], bc);
-                }
-            }
-            for (row, br) in out.stiffness.iter_mut().zip(&b) {
-                for (value, column) in row.iter_mut().zip(&db) {
-                    *value += dv * dot6(br, column);
-                }
-            }
             if large {
-                // The initial stress part: ∇Naᵀ S ∇Nb on each component.
-                let sm = [[s[0], s[3], s[5]], [s[3], s[1], s[4]], [s[5], s[4], s[2]]];
-                for a in 0..10 {
-                    let sga = sm.map(|row| v3::dot(row, g[a]));
-                    for bn in 0..10 {
-                        let value = dv * v3::dot(g[bn], sga);
-                        for i in 0..3 {
-                            out.stiffness[3 * a + i][3 * bn + i] += value;
-                        }
-                    }
-                }
+                out.add_stiffness(dv, &b, &pulled, g, &s);
+            } else {
+                out.add_material(dv, &b, &pulled);
             }
         }
         out.stress[point] = if large { cauchy(&f, &s, det_f) } else { s };
@@ -958,35 +1184,8 @@ fn respond(
     Ok(out)
 }
 
-/// The integration rule's points in volume coordinates: point k has
-/// `L_k = A` and the others `B` (see [`GAUSS4`]).
-const RULE_A: f64 = 0.585_410_196_624_968_5;
-const RULE_B: f64 = 0.138_196_601_125_010_5;
-
-/// Values at the four integration points extrapolated to the ten nodes:
-/// the linear field through them at the corners (point k lies nearest
-/// corner k), the mid-edge nodes between their corners.
-fn to_nodes(values: &[f64; 4]) -> [f64; 10] {
-    let sum: f64 = values.iter().sum();
-    let mut nodes = [0.0; 10];
-    for k in 0..4 {
-        nodes[k] = (values[k] - RULE_B * sum) / (RULE_A - RULE_B);
-    }
-    for (edge, [a, b]) in TET10_EDGES.iter().enumerate() {
-        nodes[4 + edge] = 0.5 * (nodes[*a] + nodes[*b]);
-    }
-    nodes
-}
-
 fn tensors_to_nodes(values: &[[f64; 6]; 4]) -> [SymTensor; 10] {
-    let mut out = [SymTensor::default(); 10];
-    for component in 0..6 {
-        let nodes = to_nodes(&values.map(|v| v[component]));
-        for (tensor, value) in out.iter_mut().zip(nodes) {
-            tensor.0[component] = value;
-        }
-    }
-    out
+    element::components_to_nodes(values).map(SymTensor)
 }
 
 /// Why an evaluation stopped: the analysis must stop, or the increment
@@ -1010,6 +1209,59 @@ struct Evaluation {
     matrix: Option<CsrMatrix>,
     prescribed: Vec<f64>,
     states: Vec<[PointState; 4]>,
+    /// The rubber elements' changes of volume, by the element.
+    swelling: Vec<(usize, Swelling)>,
+}
+
+/// A correction on trial: its free components and the nodes' displacements
+/// it gives, the work the forces out of balance do along it at its start,
+/// the rubber elements' changes of volume there and every element's pressure
+/// after the whole of it.
+struct Along<'a> {
+    dx: &'a [f64],
+    du: Vec<Vec3>,
+    slope: f64,
+    swelling: &'a [(usize, Swelling)],
+    pressures: &'a [f64],
+}
+
+/// The forces at a place: the elements' responses there, the loads, and what
+/// is out of balance, per node and on the equations.
+struct Balance {
+    u: Vec<Vec3>,
+    bases: Vec<NodeBasis>,
+    evaluation: Evaluation,
+    external: Vec<Vec3>,
+    /// The round's contacts' forces; empty without contacts.
+    touching: Vec<Vec3>,
+    residual: Vec<Vec3>,
+    r: Vec<f64>,
+}
+
+/// A Newton step taken: from which free components, by how much, and the
+/// work the out-of-balance forces do along it at its start (negative: they
+/// push along it).
+struct NewtonStep {
+    from: Vec<f64>,
+    dx: Vec<f64>,
+    work: f64,
+}
+
+impl NewtonStep {
+    /// The free components at `share` of the step.
+    fn at(&self, share: f64) -> Vec<f64> {
+        self.from
+            .iter()
+            .zip(&self.dx)
+            .map(|(x, d)| x + share * d)
+            .collect()
+    }
+
+    /// The work the out-of-balance forces `r` do along the step; none when
+    /// they have no finite value.
+    fn work_of(&self, r: &[f64]) -> Option<f64> {
+        Some(dot(r, &self.dx)).filter(|work| work.is_finite())
+    }
 }
 
 /// A step's fields: per element the strain and stress at the ten nodes,
@@ -1024,10 +1276,32 @@ struct Fields {
 #[derive(Clone)]
 struct Converged {
     x: Vec<f64>,
+    pressures: Vec<f64>,
     u: Vec<Vec3>,
     states: Vec<[PointState; 4]>,
     residual: Vec<Vec3>,
     iterations: usize,
+    /// The contacts there (the case not named yet) and their multipliers.
+    contact: Option<ContactCase>,
+    known: Known,
+}
+
+/// Where an iteration starts: the free components, the elements' pressures,
+/// and at which load factor the prescribed components are.
+struct Start {
+    x: Vec<f64>,
+    pressures: Vec<f64>,
+    scale: f64,
+}
+
+/// A contact round of a step.
+struct Round<'a> {
+    pairing: &'a Pairing,
+    /// Whether the step ends when the round starts in balance: its pairing is
+    /// a fresh one of the bodies as the last round left them.
+    may_end: bool,
+    /// Only whether it starts in balance is asked, without a correction.
+    only_look: bool,
 }
 
 enum Outcome {
@@ -1038,12 +1312,28 @@ enum Outcome {
 /// What the solve keeps between increments.
 struct State {
     x: Vec<f64>,
+    /// Every element's pressure with rubber (0 in the others), an unknown
+    /// of its own in the iterations; empty without any.
+    pressures: Vec<f64>,
     states: Vec<[PointState; 4]>,
+    /// The displacements at `x`, for the contacts' sliding.
+    u: Vec<Vec3>,
+    /// The contacts' multipliers there.
+    known: Known,
+    /// The last increment's change of `x`, of the pressures and of the load
+    /// factor, by which the next one starts where it was heading.
+    heading: Option<(Vec<f64>, Vec<f64>, f64)>,
+    /// The largest forces met so far, of an analysis with contacts: hard
+    /// bodies that move freely until they touch have none of their own.
+    most: f64,
     method: Method,
     memory: u64,
     /// The device the last linear solve ran on (mitcad#3882).
     device: String,
     linear_iterations: usize,
+    /// How long the increment's elements and its linear solves have taken.
+    elements_time: Duration,
+    solver_time: Duration,
 }
 
 struct Run<'a> {
@@ -1051,79 +1341,41 @@ struct Run<'a> {
     model: &'a Model,
     system: &'a System<'a>,
     loading: &'a Loading,
+    touching: Option<&'a Touching<'a>>,
     settings: &'a NonlinearSettings,
     solver: &'a SolverSettings,
     near: &'a NearNullSpace,
     control: &'a Control<'a>,
+    /// How the tangents are solved: their pattern stays from the first
+    /// iteration to the last, unless contacts add to it (mitcad#7009).
+    plan: OnceCell<Plan>,
 }
 
-impl Run<'_> {
-    fn mesh(&self) -> &Mesh {
-        &self.problem.mesh
-    }
+/// The equations of `rows`, one thread's share of a tangent: their stored
+/// entries and their part of the prescribed components' right-hand side.
+struct TangentRows<'a> {
+    rows: Range<usize>,
+    values: &'a mut [f64],
+    prescribed: &'a mut [f64],
+}
 
-    fn elastic(&self, body: usize) -> Elastic {
-        self.model.checked.elastic[body]
-    }
-
-    /// The elements' responses at `u`, the nodes in `bases`, from the
-    /// converged `committed` states; the tangent when `tangent`, the
-    /// prescribed components' increment `prescribed_step` (a load factor's
-    /// difference) moved to the right-hand side.
-    fn evaluate(
-        &self,
-        u: &[Vec3],
+impl TangentRows<'_> {
+    /// Adds the stiffnesses of the elements from number `first` on, element
+    /// after element: each entry's sum is the same to the bit however the
+    /// rows are shared among the threads.
+    fn add(
+        &mut self,
+        system: &System,
+        mesh: &Mesh,
         bases: &[NodeBasis],
-        committed: &[[PointState; 4]],
-        tangent: bool,
+        first: usize,
+        responses: &[Response],
         prescribed_step: f64,
-    ) -> Result<Evaluation, Failure> {
-        let mesh = self.mesh();
-        let system = self.system;
-        let large = self.settings.large_displacements;
-        let mut internal = vec![[0.0; 3]; mesh.nodes.len()];
-        let mut matrix = tangent.then(|| system.pattern.clone());
-        let mut prescribed = vec![0.0; system.count];
-        let mut states = Vec::with_capacity(mesh.elements.len());
+    ) {
+        let pattern = &system.pattern;
+        let offset = pattern.row_start[self.rows.start];
         let mut slots: [Vec<(Slot, f64)>; 30] = std::array::from_fn(|_| Vec::new());
-        for (index, tet) in mesh.elements.iter().enumerate() {
-            if index % 256 == 0 {
-                self.control.check()?;
-            }
-            let points = mesh.element_points(index);
-            let ue = tet.nodes.map(|node| u[node]);
-            let mut response = respond(
-                &points,
-                &ue,
-                large,
-                self.elastic(tet.body),
-                self.model.curves[tet.body].as_ref(),
-                &committed[index],
-                tangent,
-            )
-            .map_err(|trouble| match trouble {
-                Trouble::Flat => {
-                    Failure::Fatal(FeaError::InvalidMesh(format!("element {index} is flat")))
-                }
-                Trouble::Inverted => Failure::Diverged("an element turned inside out".to_string()),
-            })?;
-            // The elastic supports' springs on its faces (mitcad#6151),
-            // along the faces' normals as they were.
-            let springs = &self.model.checked.constraints.springs;
-            springs.add_to(index, &mut response.stiffness);
-            let sprung = springs.element_force(index, &ue);
-            for (a, node) in tet.nodes.iter().enumerate() {
-                let force = [
-                    response.force[3 * a],
-                    response.force[3 * a + 1],
-                    response.force[3 * a + 2],
-                ];
-                internal[*node] = v3::add(internal[*node], v3::add(force, sprung[a]));
-            }
-            states.push(response.states);
-            let Some(matrix) = matrix.as_mut() else {
-                continue;
-            };
+        for (tet, response) in mesh.elements[first..].iter().zip(responses) {
             let k = &response.stiffness;
             analysis::element_slots(
                 &tet.nodes,
@@ -1137,6 +1389,12 @@ impl Run<'_> {
                     let Slot::Equation(row) = slot_a else {
                         continue;
                     };
+                    if !self.rows.contains(&row) {
+                        continue;
+                    }
+                    let start = pattern.row_start[row];
+                    let cols = pattern.row_cols(row);
+                    let mut place = 0;
                     for b in 0..30 {
                         let kab = ca * k[a][b];
                         if kab == 0.0 {
@@ -1144,9 +1402,19 @@ impl Run<'_> {
                         }
                         for &(slot_b, cb) in &slots[b] {
                             match slot_b {
-                                Slot::Equation(col) => matrix.add(row, col, kab * cb),
+                                Slot::Equation(col) => {
+                                    // A node's equations come one after
+                                    // another: most are beside the last one.
+                                    place = if cols.get(place + 1) == Some(&col) {
+                                        place + 1
+                                    } else {
+                                        pattern.place(row, col)
+                                    };
+                                    self.values[start + place - offset] += kab * cb;
+                                }
                                 Slot::Prescribed(value) => {
-                                    prescribed[row] -= kab * cb * value * prescribed_step;
+                                    self.prescribed[row - self.rows.start] -=
+                                        kab * cb * value * prescribed_step;
                                 }
                             }
                         }
@@ -1154,72 +1422,725 @@ impl Run<'_> {
                 }
             }
         }
+    }
+}
+
+impl Run<'_> {
+    fn mesh(&self) -> &Mesh {
+        &self.problem.mesh
+    }
+
+    /// The elements' responses at `u`, the nodes in `bases`, from the
+    /// converged `committed` states; the tangent (rubber's with the
+    /// `pressures`) when `tangent`, the
+    /// prescribed components' increment `prescribed_step` (a load factor's
+    /// difference) moved to the right-hand side.
+    fn evaluate(
+        &self,
+        u: &[Vec3],
+        bases: &[NodeBasis],
+        committed: &[[PointState; 4]],
+        pressures: &[f64],
+        tangent: bool,
+        prescribed_step: f64,
+    ) -> Result<Evaluation, Failure> {
+        let workers = parallel::workers(self.mesh().elements.len(), ELEMENTS_PER_THREAD);
+        self.evaluate_on(
+            workers,
+            u,
+            bases,
+            committed,
+            pressures,
+            tangent,
+            prescribed_step,
+        )
+    }
+
+    /// [`Self::evaluate`] on so many threads (mitcad#7009): a batch of
+    /// elements at a time, their responses side by side and then their
+    /// stiffnesses into the tangent, each thread with rows of its own. The
+    /// result is the same to the bit on any number of threads.
+    #[allow(clippy::too_many_arguments)]
+    fn evaluate_on(
+        &self,
+        workers: usize,
+        u: &[Vec3],
+        bases: &[NodeBasis],
+        committed: &[[PointState; 4]],
+        pressures: &[f64],
+        tangent: bool,
+        prescribed_step: f64,
+    ) -> Result<Evaluation, Failure> {
+        let mesh = self.mesh();
+        let system = self.system;
+        let model = self.model;
+        let large = self.settings.large_displacements;
+        // The elastic supports' springs on the elements' faces (mitcad#6151),
+        // along the faces' normals as they were.
+        let springs = &model.checked.constraints.springs;
+        let response_of = |index: usize| -> Result<Response, Trouble> {
+            let tet = &mesh.elements[index];
+            let points = mesh.element_points(index);
+            let ue = tet.nodes.map(|node| u[node]);
+            let held = pressures.get(index).copied();
+            let mut response = model.response(
+                large,
+                tet.body,
+                &points,
+                &ue,
+                &committed[index],
+                held,
+                tangent,
+            )?;
+            if tangent {
+                springs.add_to(index, &mut response.stiffness);
+            }
+            Ok(response)
+        };
+        let row_start = &system.pattern.row_start;
+        let parts = parallel::split(system.count, workers, |row| row_start[row]);
+        let mut internal = vec![[0.0; 3]; mesh.nodes.len()];
+        let mut matrix = tangent.then(|| system.pattern.clone());
+        let mut prescribed = vec![0.0; system.count];
+        let mut states = Vec::with_capacity(mesh.elements.len());
+        let mut swelling = Vec::new();
+        let count = mesh.elements.len();
+        let batch = ELEMENTS_PER_THREAD * workers;
+        for first in (0..count).step_by(batch) {
+            self.control.check()?;
+            let last = (first + batch).min(count);
+            let mut responses = Vec::with_capacity(last - first);
+            for (index, response) in
+                (first..last).zip(parallel::map(first..last, workers, response_of))
+            {
+                responses.push(response.map_err(|trouble| match trouble {
+                    Trouble::Flat => {
+                        Failure::Fatal(FeaError::InvalidMesh(format!("element {index} is flat")))
+                    }
+                    Trouble::Inverted => {
+                        Failure::Diverged("an element turned inside out".to_string())
+                    }
+                })?);
+            }
+            for (index, response) in (first..last).zip(&responses) {
+                let nodes = &mesh.elements[index].nodes;
+                let sprung = springs.element_force(index, &nodes.map(|node| u[node]));
+                for (a, node) in nodes.iter().enumerate() {
+                    let force = [
+                        response.force[3 * a],
+                        response.force[3 * a + 1],
+                        response.force[3 * a + 2],
+                    ];
+                    internal[*node] = v3::add(internal[*node], v3::add(force, sprung[a]));
+                }
+                states.push(response.states);
+                swelling.extend(response.swelling.map(|s| (index, s)));
+            }
+            let Some(matrix) = matrix.as_mut() else {
+                continue;
+            };
+            let responses = &responses;
+            let mut values = matrix.vals.as_mut_slice();
+            let mut right = prescribed.as_mut_slice();
+            std::thread::scope(|scope| {
+                for (part, rows) in parts.iter().enumerate() {
+                    let entries = row_start[rows.end] - row_start[rows.start];
+                    let (own, rest) = std::mem::take(&mut values).split_at_mut(entries);
+                    values = rest;
+                    let (own_right, rest) = std::mem::take(&mut right).split_at_mut(rows.len());
+                    right = rest;
+                    let mut share = TangentRows {
+                        rows: rows.clone(),
+                        values: own,
+                        prescribed: own_right,
+                    };
+                    let mut add =
+                        move || share.add(system, mesh, bases, first, responses, prescribed_step);
+                    // The last part on this thread.
+                    if part + 1 == parts.len() {
+                        add();
+                    } else {
+                        scope.spawn(add);
+                    }
+                }
+            });
+        }
         Ok(Evaluation {
             internal,
             matrix,
             prescribed,
             states,
+            swelling,
         })
     }
 
-    /// One load increment from `from` to `to` by Newton's iterations,
-    /// from the converged state `state`.
+    /// The forces at the free components `x` with the prescribed ones at
+    /// `scale` times their full values, under the loads at `factor`, from the
+    /// converged `committed` states; `pressures`, `tangent` and
+    /// `prescribed_step` as [`Self::evaluate`]'s, the contacts paired as in
+    /// `round`.
+    #[allow(clippy::too_many_arguments)]
+    fn balance(
+        &self,
+        x: &[f64],
+        scale: f64,
+        factor: f64,
+        committed: &[[PointState; 4]],
+        pressures: &[f64],
+        round: Option<&Round>,
+        tangent: bool,
+        prescribed_step: f64,
+    ) -> Result<Balance, Failure> {
+        let mesh = self.mesh();
+        let u = self.system.displacements(x, scale);
+        let bases = self.system.bases_at(x);
+        let evaluation =
+            self.evaluate(&u, &bases, committed, pressures, tangent, prescribed_step)?;
+        // The deformed faces may carry no moment; they could as they were
+        // (`Loading::of`).
+        let external = self
+            .loading
+            .external(mesh, &u, factor)
+            .map_err(|why| Failure::Diverged(why.to_string()))?;
+        let touching = self.contact_forces(&u, round);
+        let residual = self.residual(&evaluation.internal, &external, &touching);
+        let r = self.system.to_equations(&bases, &residual);
+        Ok(Balance {
+            u,
+            bases,
+            evaluation,
+            external,
+            touching,
+            residual,
+            r,
+        })
+    }
+
+    /// The share of a Newton step that went too far to take (mitcad#6794),
+    /// of an analysis without contacts or rubber (with them
+    /// [`Self::share_to_take`] searches).
+    ///
+    /// Past yield the stiffness a step is calculated with is a small part of
+    /// the elastic one, and points that are still elastic, or go back to it,
+    /// stop the body long before the step's end: whole steps then go back and
+    /// forth without getting nearer to balance, until the stiffness of a state
+    /// that far off is no longer positive. The plastic law's update has a
+    /// potential, whose slope along the step is the work the out-of-balance
+    /// forces do on it, so the search looks for where that work is as good as
+    /// gone (at most [`LINE_SEARCH_WORK`] of the start's), between the
+    /// start, where the forces push along the step, and its end, where they
+    /// push back (`end`; none: the end is no state of the body).
+    fn share(
+        &self,
+        committed: &[[PointState; 4]],
+        step: &NewtonStep,
+        to: f64,
+        end: Option<f64>,
+    ) -> Result<f64, FeaError> {
+        let (mut low, mut low_work) = (0.0, step.work);
+        let (mut high, mut high_work) = (1.0, end);
+        for _ in 0..LINE_SEARCH_TRIALS {
+            let width = high - low;
+            // Where a straight line between the two has no work left, a
+            // tenth of the way from either; halfway to an end without one.
+            let share = match high_work {
+                Some(high_work) => (low + width * low_work / (low_work - high_work))
+                    .clamp(low + 0.1 * width, high - 0.1 * width),
+                None => low + 0.5 * width,
+            };
+            let there = self.balance(&step.at(share), to, to, committed, &[], None, false, 0.0);
+            let work = match there {
+                Ok(there) => step.work_of(&there.r),
+                Err(Failure::Diverged(_)) => None,
+                Err(Failure::Fatal(e)) => return Err(e),
+            };
+            match work {
+                Some(work) if work.abs() <= LINE_SEARCH_WORK * step.work.abs() => {
+                    return Ok(share);
+                }
+                Some(work) if work < 0.0 => (low, low_work) = (share, work),
+                _ => (high, high_work) = (share, work),
+            }
+        }
+        // The forces pushed along the step all the way to `low`.
+        Ok(if low > 0.0 { low } else { high })
+    }
+
+    /// One load increment of `live`, from the converged state `state`:
+    /// Newton's iterations, with contacts in rounds of pairing
+    /// ([`crate::sliding`]); `live` tells each iteration.
     fn increment(
         &self,
         state: &mut State,
-        from: f64,
-        to: f64,
+        live: &mut LoadStep,
     ) -> Result<(Outcome, Vec<f64>), FeaError> {
+        let (from, to) = (live.from, live.to);
+        let mut start = self.start(state, from, to)?;
+        let Some(touching) = self.touching else {
+            return self.iterate(state, &start, live, None);
+        };
+        let mut known = state.known.clone();
+        let mut residuals = Vec::new();
+        let mut iterations = 0;
+        let mut rounds = Rounds::new();
+        for round in 0..MAX_ROUNDS {
+            self.control.check()?;
+            let mut paired = Place {
+                u: self.system.displacements(&start.x, start.scale),
+                known,
+            };
+            let mut pairing =
+                touching.pair(&paired.u, &state.u, &paired.known, 1.0 - to, self.control)?;
+            // Rounds that swing are paired part of the way (mitcad#7034), but
+            // whether they have settled is asked of the bodies as they are.
+            let part_way = rounds.part_way(&paired);
+            let this = Round {
+                pairing: &pairing,
+                may_end: round > 0,
+                only_look: part_way.is_some(),
+            };
+            let (mut outcome, mut more) = self.iterate(state, &start, live, Some(&this))?;
+            let imbalance = more.first().copied().unwrap_or(f64::INFINITY);
+            let mut share = 1.0;
+            if let Some(there) = part_way
+                && matches!(outcome, Outcome::Failed(_))
+            {
+                paired = there;
+                share = rounds.share();
+                pairing =
+                    touching.pair(&paired.u, &state.u, &paired.known, 1.0 - to, self.control)?;
+                let this = Round {
+                    pairing: &pairing,
+                    may_end: false,
+                    only_look: false,
+                };
+                (outcome, more) = self.iterate(state, &start, live, Some(&this))?;
+            }
+            residuals.extend(more);
+            let mut done = match outcome {
+                Outcome::Converged(done) => done,
+                failed @ Outcome::Failed(_) => return Ok((failed, residuals)),
+            };
+            iterations += done.iterations;
+            known = pairing.settled(&self.problem.contacts, &done.u);
+            self.control.report_round(|| ContactRound {
+                from,
+                to,
+                round: round + 1,
+                share,
+                imbalance,
+                moved: done
+                    .u
+                    .iter()
+                    .zip(&paired.u)
+                    .map(|(there, here)| v3::distance(*there, *here))
+                    .fold(0.0, f64::max),
+                corners: pairing.corners(&self.problem.contacts, &done.u),
+            });
+            if round > 0 && done.iterations == 0 {
+                done.contact = Some(touching.case(&pairing, &done.u, 0, iterations));
+                done.known = known;
+                done.iterations = iterations;
+                return Ok((Outcome::Converged(done), residuals));
+            }
+            rounds.ended(paired, &done.u);
+            start = Start {
+                x: done.x,
+                pressures: done.pressures,
+                scale: to,
+            };
+        }
+        Ok((
+            Outcome::Failed(format!(
+                "the contacts did not settle in {MAX_ROUNDS} rounds"
+            )),
+            residuals,
+        ))
+    }
+
+    /// Where an increment starts: with rubber or contacts where the last one
+    /// was heading, unless an element would turn inside out there; else from
+    /// the converged state, the prescribed components moved by the first
+    /// correction.
+    fn start(&self, state: &State, from: f64, to: f64) -> Result<Start, FeaError> {
+        if self.model.careful
+            && let Some((change, pressure_change, step)) = &state.heading
+        {
+            let share = (to - from) / step;
+            let further = |from: &[f64], change: &[f64]| -> Vec<f64> {
+                from.iter()
+                    .zip(change)
+                    .map(|(x, d)| x + share * d)
+                    .collect()
+            };
+            let ahead = Start {
+                x: further(&state.x, change),
+                pressures: further(&state.pressures, pressure_change),
+                scale: to,
+            };
+            let u = self.system.displacements(&ahead.x, ahead.scale);
+            let bases = self.system.bases_at(&ahead.x);
+            match self.evaluate(&u, &bases, &state.states, &[], false, 0.0) {
+                Ok(_) => return Ok(ahead),
+                Err(Failure::Fatal(e)) => return Err(e),
+                Err(Failure::Diverged(_)) => {}
+            }
+        }
+        Ok(Start {
+            x: state.x.clone(),
+            pressures: state.pressures.clone(),
+            scale: from,
+        })
+    }
+
+    /// The work the forces out of balance do per share of the correction,
+    /// `share` of it taken from `x`; none where an element turns inside out
+    /// or a load cannot act. A rubber element's pressure is the one the
+    /// whole correction brings, its change of volume linear as the
+    /// correction took it ([`rubber::Swelling`]).
+    fn work_along(
+        &self,
+        state: &State,
+        x: &[f64],
+        share: f64,
+        to: f64,
+        round: Option<&Round>,
+        along: &Along,
+    ) -> Result<Option<f64>, FeaError> {
+        let system = self.system;
+        let trial: Vec<f64> = x.iter().zip(along.dx).map(|(x, d)| x + share * d).collect();
+        let u = system.displacements(&trial, to);
+        let bases = system.bases_at(&trial);
+        let evaluation = match self.evaluate(&u, &bases, &state.states, &[], false, 0.0) {
+            Ok(evaluation) => evaluation,
+            Err(Failure::Fatal(e)) => return Err(e),
+            Err(Failure::Diverged(_)) => return Ok(None),
+        };
+        let Ok(external) = self.loading.external(self.mesh(), &u, to) else {
+            return Ok(None);
+        };
+        let touching = self.contact_forces(&u, round);
+        let residual = self.residual(&evaluation.internal, &external, &touching);
+        let r = system.to_equations(&bases, &residual);
+        let mut work = -r.iter().zip(along.dx).map(|(r, d)| r * d).sum::<f64>();
+        for ((index, now), (_, before)) in evaluation.swelling.iter().zip(along.swelling) {
+            let du = self.mesh().elements[*index]
+                .nodes
+                .map(|node| along.du[node]);
+            let pressure = along.pressures[*index];
+            let linear = before.pressure + share * before.pressure_change(&du);
+            work +=
+                (now.pressure - pressure) * now.work(&du) - (linear - pressure) * before.work(&du);
+        }
+        Ok(work.is_finite().then_some(work))
+    }
+
+    /// The forces of the round's contacts on the nodes at `u`; empty without
+    /// contacts.
+    fn contact_forces(&self, u: &[Vec3], round: Option<&Round>) -> Vec<Vec3> {
+        round.map_or_else(Vec::new, |round| {
+            round.pairing.forces(&self.problem.contacts, u)
+        })
+    }
+
+    /// The nodes' forces out of balance: the elements' less the loads' and
+    /// the contacts' (`touching`, empty without any).
+    fn residual(&self, internal: &[Vec3], external: &[Vec3], touching: &[Vec3]) -> Vec<Vec3> {
+        let mut residual: Vec<Vec3> = internal
+            .iter()
+            .zip(external)
+            .map(|(f, p)| v3::sub(*f, *p))
+            .collect();
+        for (sum, force) in residual.iter_mut().zip(touching) {
+            *sum = v3::sub(*sum, *force);
+        }
+        residual
+    }
+
+    /// A node's displacement component `c` as shares of equations and of
+    /// prescribed values.
+    fn node_slots(&self, bases: &[NodeBasis], node: usize, c: usize) -> Vec<(Slot, f64)> {
+        let system = self.system;
+        let mut slots = Vec::new();
+        let mut add = |m: usize, c: usize, weight: f64| {
+            for (k, axis) in bases[m].axes.iter().enumerate() {
+                let share = weight * axis[c];
+                if share != 0.0 {
+                    slots.push((
+                        match system.equations[m][k] {
+                            Some(number) => Slot::Equation(number),
+                            None => Slot::Prescribed(bases[m].values[k]),
+                        },
+                        share,
+                    ));
+                }
+            }
+        };
+        if !system.ties.is_tied(node) {
+            add(node, c, 1.0);
+            return slots;
+        }
+        let projector = analysis::free_projector(&bases[node]);
+        for (m, weight) in system.ties.expand(node) {
+            for (d, p) in projector[c].iter().enumerate() {
+                if *p != 0.0 {
+                    add(m, d, weight * p);
+                }
+            }
+        }
+        slots
+    }
+
+    /// The elements' tangent `matrix` with the contacts' stiffness at `u`,
+    /// ready to solve; `prescribed` takes the share of the prescribed
+    /// components' step.
+    fn tangent(
+        &self,
+        matrix: CsrMatrix,
+        bases: &[NodeBasis],
+        u: &[Vec3],
+        round: Option<&Round>,
+        prescribed_step: f64,
+        prescribed: &mut [f64],
+    ) -> Result<Prepared, FeaError> {
+        let name = |number: usize| self.system.owner[number];
+        // The linear solver's stages would hide the load step's
+        // (mitcad#6789).
+        let inner = self.control.quiet();
+        if !self.model.careful {
+            let plan = match self.plan.get() {
+                Some(plan) => plan,
+                None => {
+                    let plan = Plan::of(&matrix, self.solver, &inner)?;
+                    self.plan.get_or_init(|| plan)
+                }
+            };
+            return solver::prepare_planned(
+                matrix,
+                plan,
+                self.solver,
+                &inner,
+                &name,
+                Some(self.near),
+            );
+        }
+        let matrix = match round {
+            Some(round) => self.with_contacts(
+                &matrix,
+                bases,
+                u,
+                round.pairing,
+                prescribed_step,
+                prescribed,
+            )?,
+            None => matrix,
+        };
+        // Pressed rubber may have a tangent that is not positive definite
+        // where it is in balance all the same: the factorisation takes it.
+        let symbolic = match (round, self.plan.get()) {
+            (None, Some(Plan::Direct(symbolic))) => Arc::clone(symbolic),
+            _ => {
+                self.control.check()?;
+                let symbolic = Arc::new(SymbolicLdlt::analyse(&matrix)?);
+                let (needed, limit) = (symbolic.factor_memory(), self.solver.memory_limit);
+                if needed > limit {
+                    return Err(FeaError::TooLarge {
+                        dofs: matrix.n,
+                        needed,
+                        limit,
+                    });
+                }
+                // Contacts that close or open change the pattern.
+                if round.is_none() {
+                    let _ = self.plan.set(Plan::Direct(Arc::clone(&symbolic)));
+                }
+                symbolic
+            }
+        };
+        let (ldlt, _) = SparseLdlt::factor_indefinite(&matrix, symbolic, &inner, &name)?;
+        Ok(Prepared::Direct(ldlt))
+    }
+
+    /// `matrix` with the contact points' stiffness, symmetric with friction
+    /// too: a round holds the friction's limits ([`crate::sliding`]).
+    fn with_contacts(
+        &self,
+        matrix: &CsrMatrix,
+        bases: &[NodeBasis],
+        u: &[Vec3],
+        pairing: &Pairing,
+        prescribed_step: f64,
+        prescribed: &mut [f64],
+    ) -> Result<CsrMatrix, FeaError> {
+        // Each closed point with its relative displacement's components as
+        // shares of equations and prescribed values.
+        type Shares = [Vec<(Slot, f64)>; 3];
+        let mut closed: Vec<(&Point, Evaluated, Shares)> = Vec::new();
+        let mut rows: Vec<Vec<usize>> = (0..matrix.n)
+            .map(|row| matrix.row_cols(row).to_vec())
+            .collect();
+        for (index, (point, state)) in pairing.points.iter().zip(&pairing.states).enumerate() {
+            if index % 256 == 0 {
+                self.control.check()?;
+            }
+            let kind = self.problem.contacts[point.contact].kind;
+            let e = evaluate(point, kind, state, u, 0.0);
+            if e.status == ContactStatus::Open {
+                continue;
+            }
+            let along: Shares = std::array::from_fn(|c| {
+                let mut slots = Vec::new();
+                for (node, share) in point.nodes.iter().zip(&point.coeffs) {
+                    for (slot, weight) in self.node_slots(bases, *node, c) {
+                        slots.push((slot, weight * share));
+                    }
+                }
+                slots
+            });
+            let mut equations: Vec<usize> = along
+                .iter()
+                .flatten()
+                .filter_map(|(slot, _)| match slot {
+                    Slot::Equation(number) => Some(*number),
+                    Slot::Prescribed(_) => None,
+                })
+                .collect();
+            equations.sort_unstable();
+            equations.dedup();
+            for &row in &equations {
+                rows[row].extend_from_slice(&equations);
+            }
+            closed.push((point, e, along));
+        }
+        for row in &mut rows {
+            row.sort_unstable();
+            row.dedup();
+        }
+        let mut joined = CsrMatrix::from_pattern(rows);
+        for row in 0..matrix.n {
+            for &column in matrix.row_cols(row) {
+                joined.add(row, column, matrix.get(row, column));
+            }
+        }
+        for (point, e, along) in &closed {
+            for i in 0..3 {
+                for j in 0..3 {
+                    let k = point.area * e.tangent[i][j];
+                    if k == 0.0 {
+                        continue;
+                    }
+                    for (row, wi) in &along[i] {
+                        let Slot::Equation(row) = *row else {
+                            continue;
+                        };
+                        for (column, wj) in &along[j] {
+                            let value = k * wi * wj;
+                            match *column {
+                                Slot::Equation(column) => joined.add(row, column, value),
+                                Slot::Prescribed(held) => {
+                                    prescribed[row] -= value * held * prescribed_step;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (row, value) in joined.diagonal().into_iter().enumerate() {
+            joined.add(row, row, HELD_BY_CONTACT * value.abs());
+        }
+        Ok(joined)
+    }
+
+    /// Newton's iterations from `start` to the load factor `live.to`, the
+    /// elements from the converged states of `state`; with contacts paired
+    /// as in `round`. `live` tells each iteration, counted anew in each
+    /// round.
+    fn iterate(
+        &self,
+        state: &mut State,
+        start: &Start,
+        live: &mut LoadStep,
+        round: Option<&Round>,
+    ) -> Result<(Outcome, Vec<f64>), FeaError> {
+        let to = live.to;
+        // The linear solver's stages would hide the load step's
+        // (mitcad#6789).
+        let inner = self.control.quiet();
         let mesh = self.mesh();
         let system = self.system;
-        let name = |number: usize| system.owner[number];
-        let mut x = state.x.clone();
+        let careful = self.model.careful;
+        let mut x = start.x.clone();
+        let mut pressures = start.pressures.clone();
+        // The first correction moves the prescribed components.
+        let moves = start.scale != to;
         let mut residuals = Vec::new();
-        let limit = self.settings.max_iterations;
+        let limit = match round {
+            Some(round) if round.only_look => 0,
+            _ => self.settings.max_iterations,
+        };
         // The largest forces met on the way. A part that only turns on its
         // pin ends without any, and rounding is all that is left of them.
-        let mut most = 0.0f64;
+        let mut most = state.most;
+        let mut goal = self.settings.tolerance;
+        // The Newton step that led to `x`; none after the predictor, which
+        // moves the prescribed components, nor with contacts or rubber.
+        let mut newton: Option<NewtonStep> = None;
         for iteration in 0..=limit {
             let first = iteration == 0;
             // The predictor starts from the converged displacement; the
             // prescribed components' increment is its right-hand side.
-            let scale = if first { from } else { to };
-            let u = system.displacements(&x, scale);
-            let bases = system.bases_at(&x);
-            let mut evaluation = match self.evaluate(
-                &u,
-                &bases,
-                &state.states,
-                iteration < limit,
-                if first { to - from } else { 0.0 },
-            ) {
-                Ok(evaluation) => evaluation,
+            let scale = if first { start.scale } else { to };
+            let at = |x: &[f64]| {
+                self.balance(
+                    x,
+                    scale,
+                    to,
+                    &state.states,
+                    &pressures,
+                    round,
+                    iteration < limit,
+                    if first { to - start.scale } else { 0.0 },
+                )
+            };
+            let began = Instant::now();
+            let mut here = at(&x);
+            // A step that went too far is shortened (mitcad#6794).
+            if let Some(step) = newton.take() {
+                let end = match &here {
+                    Ok(here) => step.work_of(&here.r),
+                    Err(_) => None,
+                };
+                let stopped = matches!(here, Err(Failure::Fatal(_)));
+                if !stopped && end.is_none_or(|end| end > LINE_SEARCH_WORK * step.work.abs()) {
+                    x = step.at(self.share(&state.states, &step, to, end)?);
+                    here = at(&x);
+                }
+            }
+            state.elements_time += began.elapsed();
+            let Balance {
+                u,
+                bases,
+                mut evaluation,
+                external,
+                touching,
+                residual,
+                r,
+            } = match here {
+                Ok(here) => here,
                 Err(Failure::Fatal(e)) => return Err(e),
                 Err(Failure::Diverged(why)) => return Ok((Outcome::Failed(why), residuals)),
             };
-            let external = match self.loading.external(mesh, &u, to) {
-                Ok(external) => external,
-                // They could as they were (`Loading::of`).
-                Err(why) => return Ok((Outcome::Failed(why.to_string()), residuals)),
-            };
-            let residual: Vec<Vec3> = evaluation
-                .internal
-                .iter()
-                .zip(&external)
-                .map(|(f, p)| v3::sub(*f, *p))
-                .collect();
-            let r = system.to_equations(&bases, &residual);
             let size = norm(&r);
-            let acting = norm(&system.to_equations(&bases, &external)).max(
-                evaluation
-                    .internal
-                    .iter()
-                    .map(|f| v3::dot(*f, *f))
-                    .sum::<f64>()
-                    .sqrt(),
-            );
+            let acting =
+                norm(&system.to_equations(&bases, &external)).max(total_size(&evaluation.internal));
             most = most.max(acting).max(norm(&evaluation.prescribed));
-            let acting = acting.max(1e-6 * most);
+            if round.is_some() {
+                state.most = most;
+            }
+            // Bodies drawn into each other start with nothing but their
+            // contacts' forces acting (mitcad#6897).
+            let acting = acting.max(total_size(&touching)).max(1e-6 * most);
             let relative = if acting > 0.0 {
                 size / acting
             } else if size == 0.0 {
@@ -1234,14 +2155,27 @@ impl Run<'_> {
                     residuals,
                 ));
             }
-            if !first && relative <= self.settings.tolerance {
+            // A round starts from the last one's end: in balance there with
+            // its fresh pairing, the contacts have settled.
+            let mut settled = false;
+            if first
+                && !moves
+                && let Some(round) = round
+            {
+                goal = goal.max(ROUND_SHARE * relative.min(1.0));
+                settled = round.may_end && relative <= SETTLED;
+            }
+            if settled || (!first && relative <= goal) {
                 return Ok((
                     Outcome::Converged(Box::new(Converged {
                         x,
+                        pressures,
                         u,
                         states: evaluation.states,
                         residual,
                         iterations: iteration,
+                        contact: None,
+                        known: Known::new(),
                     })),
                     residuals,
                 ));
@@ -1249,6 +2183,10 @@ impl Run<'_> {
             let Some(mut matrix) = evaluation.matrix.take() else {
                 break;
             };
+            if !first {
+                live.iteration = iteration + 1;
+                self.control.report_loop(LoopProgress::Load(*live));
+            }
             // The circle's own part of the tangent: where the pin pushes a
             // node, its direction turns with the arc.
             for pin in &system.on_pins {
@@ -1268,23 +2206,31 @@ impl Run<'_> {
                 .map(|forces| system.to_equations(&bases, forces))
                 .collect();
             let blocks: Vec<[Vec3; 3]> = turning.iter().map(|t| t.d).collect();
-            let solved =
-                solver::prepare_with(matrix, self.solver, self.control, &name, Some(self.near))
-                    .and_then(|prepared| {
-                        state.method = prepared.method();
-                        state.memory = state.memory.max(prepared.memory());
-                        prepared.device().clone_into(&mut state.device);
-                        let (dx, mut iterations) = prepared.solve(&right, self.control)?;
-                        if columns.is_empty() {
-                            return Ok((Some(dx), iterations));
-                        }
-                        let dx = carried::corrected(dx, &columns, &blocks, &mut |b| {
-                            let (z, more) = prepared.solve(b, self.control)?;
-                            iterations += more;
-                            Ok(z)
-                        })?;
-                        Ok((dx, iterations))
-                    });
+            let step = if first { to - start.scale } else { 0.0 };
+            let mut moved = vec![0.0; system.count];
+            let began = Instant::now();
+            let solved = self
+                .tangent(matrix, &bases, &u, round, step, &mut moved)
+                .and_then(|prepared| {
+                    state.method = prepared.method();
+                    state.memory = state.memory.max(prepared.memory());
+                    prepared.device().clone_into(&mut state.device);
+                    let mut iterations = 0;
+                    let mut solve = |b: &[f64]| -> Result<Vec<f64>, FeaError> {
+                        let (z, more) = prepared.solve(b, &inner)?;
+                        iterations += more;
+                        Ok(z)
+                    };
+                    let right: Vec<f64> = right.iter().zip(&moved).map(|(r, m)| r + m).collect();
+                    let dx = solve(&right)?;
+                    let dx = if columns.is_empty() {
+                        Some(dx)
+                    } else {
+                        carried::corrected(dx, &columns, &blocks, &mut solve)?
+                    };
+                    Ok((dx, iterations))
+                });
+            state.solver_time += began.elapsed();
             let (dx, iterations) = match solved {
                 Ok((Some(dx), iterations)) => (dx, iterations),
                 Ok((None, _)) | Err(FeaError::Singular { .. }) => {
@@ -1302,8 +2248,58 @@ impl Run<'_> {
                 Err(e) => return Err(e),
             };
             state.linear_iterations += iterations;
-            for (value, delta) in x.iter_mut().zip(dx) {
-                *value += delta;
+            if careful {
+                let mut share = 1.0;
+                // The pressures the whole correction brings.
+                let whole: Vec<f64> = x.iter().zip(&dx).map(|(x, d)| x + d).collect();
+                let du: Vec<Vec3> = system
+                    .displacements(&whole, to)
+                    .iter()
+                    .zip(&u)
+                    .map(|(there, here)| v3::sub(*there, *here))
+                    .collect();
+                let mut brought = pressures.clone();
+                for (index, swelling) in &evaluation.swelling {
+                    let du = mesh.elements[*index].nodes.map(|node| du[node]);
+                    brought[*index] = swelling.pressure + swelling.pressure_change(&du);
+                }
+                if !(first && moves) {
+                    let along = Along {
+                        dx: &dx,
+                        du,
+                        slope: right.iter().zip(&dx).map(|(r, d)| r * d).sum(),
+                        swelling: &evaluation.swelling,
+                        pressures: &brought,
+                    };
+                    let began = Instant::now();
+                    let found = self.share_to_take(state, &x, to, round, &along);
+                    state.elements_time += began.elapsed();
+                    match found? {
+                        Some(found) => share = found,
+                        None => {
+                            return Ok((
+                                Outcome::Failed("an element turned inside out".to_string()),
+                                residuals,
+                            ));
+                        }
+                    }
+                }
+                for (pressure, there) in pressures.iter_mut().zip(brought) {
+                    *pressure += share * (there - *pressure);
+                }
+                for (value, delta) in x.iter_mut().zip(dx) {
+                    *value += share * delta;
+                }
+            } else {
+                // The line search needs forces that push along the step, as a
+                // positive stiffness gives. A load that turns with its faces
+                // may outweigh it: that step is taken whole.
+                let work = dot(&r, &dx);
+                let next = x.iter().zip(&dx).map(|(x, d)| x + d).collect();
+                let from = std::mem::replace(&mut x, next);
+                if !first && work < 0.0 {
+                    newton = Some(NewtonStep { from, dx, work });
+                }
             }
         }
         Ok((
@@ -1314,11 +2310,58 @@ impl Run<'_> {
         ))
     }
 
+    /// The share of a correction from `x` to take: all of it, or when that
+    /// goes well past it the place where the forces out of balance do no
+    /// more work along it; none when an element turns inside out however
+    /// short it is.
+    ///
+    /// Without friction that place is the energy's lowest on the way,
+    /// contacts that close or open included (Crisfield, "Non-linear Finite
+    /// Element Analysis of Solids and Structures", section 9.4). The forces'
+    /// size would not do: rubber's grows with a good correction too.
+    fn share_to_take(
+        &self,
+        state: &State,
+        x: &[f64],
+        to: f64,
+        round: Option<&Round>,
+        along: &Along,
+    ) -> Result<Option<f64>, FeaError> {
+        let limit = LEFT * along.slope;
+        let mut found = None;
+        let mut low = (0.0, along.slope);
+        let mut high: Option<(f64, Option<f64>)> = None;
+        let mut share = 1.0;
+        for _ in 0..SEARCHES {
+            self.control.check()?;
+            match self.work_along(state, x, share, to, round, along)? {
+                None => high = Some((share, None)),
+                Some(work) => {
+                    found = Some(share);
+                    let whole = share == 1.0;
+                    if along.slope <= 0.0 || (work >= -limit && (whole || work <= limit)) {
+                        break;
+                    }
+                    if work > 0.0 {
+                        low = (share, work);
+                    } else {
+                        high = Some((share, Some(work)));
+                    }
+                }
+            }
+            let Some((end, there)) = high else {
+                break;
+            };
+            let part = there.map_or(0.5, |work| low.1 / (low.1 - work));
+            share = low.0 + part.clamp(0.1, 0.9) * (end - low.0);
+        }
+        Ok(found)
+    }
+
     /// The fields of a converged state: `u` from the states before the
     /// increment, `committed`.
     fn fields(&self, u: &[Vec3], committed: &[[PointState; 4]]) -> Result<Fields, FeaError> {
         let mesh = self.mesh();
-        let large = self.settings.large_displacements;
         let mut fields = Fields {
             strain: Vec::with_capacity(mesh.elements.len()),
             stress: Vec::with_capacity(mesh.elements.len()),
@@ -1330,22 +2373,26 @@ impl Run<'_> {
             }
             let points = mesh.element_points(index);
             let ue = tet.nodes.map(|node| u[node]);
-            let response = respond(
-                &points,
-                &ue,
-                large,
-                self.elastic(tet.body),
-                self.model.curves[tet.body].as_ref(),
-                &committed[index],
-                false,
-            )
-            .map_err(|_| FeaError::InvalidMesh(format!("element {index} is flat or inverted")))?;
+            let response = self
+                .model
+                .response(
+                    self.settings.large_displacements,
+                    tet.body,
+                    &points,
+                    &ue,
+                    &committed[index],
+                    None,
+                    false,
+                )
+                .map_err(|_| {
+                    FeaError::InvalidMesh(format!("element {index} is flat or inverted"))
+                })?;
             fields.strain.push(tensors_to_nodes(&response.strain));
             fields.stress.push(tensors_to_nodes(&response.stress));
             if self.model.plastic {
                 fields
                     .plastic
-                    .push(to_nodes(&response.states.map(|s| s.alpha)).map(|v| v.max(0.0)));
+                    .push(element::to_nodes(&response.states.map(|s| s.alpha)).map(|v| v.max(0.0)));
             }
         }
         Ok(fields)
@@ -1426,13 +2473,21 @@ impl Run<'_> {
     fn steps(&self) -> Result<NonlinearSolution, FeaError> {
         let settings = self.settings;
         let mesh = self.mesh();
+        let rubber = self.model.rubber.iter().any(Option::is_some);
         let mut state = State {
             x: vec![0.0; self.system.count],
+            pressures: vec![0.0; if rubber { mesh.elements.len() } else { 0 }],
             states: vec![[PointState::default(); 4]; mesh.elements.len()],
+            u: vec![[0.0; 3]; mesh.nodes.len()],
+            known: Known::new(),
+            heading: None,
+            most: 0.0,
             method: Method::Direct,
             memory: 0,
             device: "CPU".to_owned(),
             linear_iterations: 0,
+            elements_time: Duration::ZERO,
+            solver_time: Duration::ZERO,
         };
         let planned = 1.0 / settings.steps as f64;
         let mut lambda = 0.0f64;
@@ -1442,10 +2497,18 @@ impl Run<'_> {
         let mut boundary = 1usize;
         let mut iterations_since = 0usize;
         let mut increments = Vec::new();
-        let mut factors = Vec::new();
-        let mut cases = Vec::new();
-        let mut plastic = Vec::new();
+        // The kept steps, where somebody may look at them meanwhile
+        // (mitcad#6969).
+        let own = OwnSteps::default();
+        let keeper: &dyn StepKeeper = self.control.steps().unwrap_or(&own);
+        let mut kept = 0usize;
         let mut stopped = None;
+        let mut live = LoadStep {
+            steps: settings.steps,
+            max_iterations: settings.max_iterations,
+            max_halvings: settings.max_bisections,
+            ..LoadStep::default()
+        };
         // The last converged state not yet kept (to keep when stopping).
         let mut pending: Option<(Box<Converged>, Vec<[PointState; 4]>)> = None;
         while boundary <= settings.steps {
@@ -1458,9 +2521,41 @@ impl Run<'_> {
             if to >= target - 1e-9 * planned {
                 to = target;
             }
+            live = LoadStep {
+                step: boundary,
+                reached: lambda,
+                from: lambda,
+                to,
+                iteration: 1,
+                halvings,
+                ..live
+            };
+            self.control.report_loop(LoopProgress::Load(live));
             self.control.report(Stage::Solve, lambda);
-            let (outcome, residuals) = self.increment(&mut state, lambda, to)?;
+            state.elements_time = Duration::ZERO;
+            state.solver_time = Duration::ZERO;
+            let (outcome, residuals) = self.increment(&mut state, &mut live)?;
             let converged = matches!(outcome, Outcome::Converged(_));
+            // The first residual is the one before any correction; a converged
+            // increment with contacts counts the iterations of its rounds
+            // itself (mitcad#6434).
+            self.control
+                .report_loop(LoopProgress::Increment(IncrementEnd {
+                    step: boundary,
+                    from: lambda,
+                    to,
+                    iterations: match &outcome {
+                        Outcome::Converged(done) => done.iterations,
+                        Outcome::Failed(_) => residuals.len().saturating_sub(1),
+                    },
+                    failed: match &outcome {
+                        Outcome::Converged(_) => None,
+                        Outcome::Failed(why) => Some(why.clone()),
+                    },
+                    halved: !converged && halvings < settings.max_bisections,
+                    elements: state.elements_time,
+                    solver: state.solver_time,
+                }));
             increments.push(Increment {
                 from: lambda,
                 to,
@@ -1471,18 +2566,26 @@ impl Run<'_> {
                 Outcome::Converged(done) => {
                     iterations_since += done.iterations;
                     let before = std::mem::replace(&mut state.states, done.states.clone());
+                    let change = |to: &[f64], from: &[f64]| -> Vec<f64> {
+                        to.iter().zip(from).map(|(a, b)| a - b).collect()
+                    };
+                    state.heading = Some((
+                        change(&done.x, &state.x),
+                        change(&done.pressures, &state.pressures),
+                        to - lambda,
+                    ));
                     state.x = done.x.clone();
+                    state.pressures = done.pressures.clone();
+                    state.u = done.u.clone();
+                    state.known = done.known.clone();
                     lambda = to;
+                    live.reached = lambda;
+                    self.control.report_loop(LoopProgress::Load(live));
                     if to == target {
-                        self.keep(
-                            &done,
-                            &before,
-                            lambda,
-                            iterations_since,
-                            &mut factors,
-                            &mut cases,
-                            &mut plastic,
-                        )?;
+                        let step =
+                            self.kept_step(&done, &before, lambda, iterations_since, kept)?;
+                        keeper.keep(step, &self.so_far(&state, &increments));
+                        kept += 1;
                         iterations_since = 0;
                         boundary += 1;
                         pending = None;
@@ -1503,12 +2606,18 @@ impl Run<'_> {
                 }
                 Outcome::Failed(why) => {
                     if halvings >= settings.max_bisections {
-                        stopped = Some(format!(
+                        let mut text = format!(
                             "the load was carried only to {} % of its full value: the step from {} % to {} % did not converge, even halved {halvings} times ({why})",
                             percent(lambda),
                             percent(lambda),
                             percent(to),
-                        ));
+                        );
+                        if may_roll(self.problem, &self.model.checked) {
+                            text = format!(
+                                "{text}; a round part between frictionless contacts is free to roll: give the contacts a friction"
+                            );
+                        }
+                        stopped = Some(text);
                         break;
                     }
                     size *= 0.5;
@@ -1520,20 +2629,24 @@ impl Run<'_> {
         if let Some((done, before)) = pending.take()
             && stopped.is_some()
         {
-            self.keep(
-                &done,
-                &before,
-                lambda,
-                iterations_since,
-                &mut factors,
-                &mut cases,
-                &mut plastic,
-            )?;
+            let step = self.kept_step(&done, &before, lambda, iterations_since, kept)?;
+            keeper.keep(step, &self.so_far(&state, &increments));
         }
-        if cases.is_empty() {
+        let steps = keeper.take();
+        if steps.is_empty() {
             return Err(FeaError::Setup(stopped.unwrap_or_else(|| {
                 "the nonlinear analysis kept no load step".to_string()
             })));
+        }
+        let mut factors = Vec::with_capacity(steps.len());
+        let mut cases = Vec::with_capacity(steps.len());
+        let mut plastic = Vec::new();
+        let mut contacts = Vec::new();
+        for step in steps {
+            factors.push(step.factor);
+            cases.push(step.result);
+            plastic.extend(step.plastic_strain);
+            contacts.extend(step.contact);
         }
         self.control.report(Stage::Solve, 1.0);
         Ok(NonlinearSolution {
@@ -1552,22 +2665,36 @@ impl Run<'_> {
                 device: state.device.clone(),
             },
             plastic_strain: plastic,
+            contact: self
+                .touching
+                .is_some()
+                .then_some(ContactResults { cases: contacts }),
         })
     }
 
-    /// Keeps a converged state as a step's results.
-    // The step's parts, each its own output list.
-    #[allow(clippy::too_many_arguments)]
-    fn keep(
+    /// What is known besides the steps when one is kept.
+    fn so_far<'b>(&'b self, state: &'b State, increments: &'b [Increment]) -> SolvedSoFar<'b> {
+        SolvedSoFar {
+            mesh: self.mesh(),
+            large_displacements: self.settings.large_displacements,
+            load_case: &self.model.checked.cases[self.model.case].name,
+            increments,
+            method: state.method,
+            dofs: self.system.count,
+            memory: state.memory,
+            device: &state.device,
+        }
+    }
+
+    /// A converged state as the results of the step kept after `kept` others.
+    fn kept_step(
         &self,
         done: &Converged,
         before: &[[PointState; 4]],
         factor: f64,
         iterations: usize,
-        factors: &mut Vec<f64>,
-        cases: &mut Vec<StaticResult>,
-        plastic: &mut Vec<Vec<[f64; 10]>>,
-    ) -> Result<(), FeaError> {
+        kept: usize,
+    ) -> Result<KeptStep, FeaError> {
         self.control.report(Stage::Recovery, factor);
         let fields = self.fields(&done.u, before)?;
         let reactions = self.reactions(&done.x, &done.u, &done.residual);
@@ -1580,21 +2707,54 @@ impl Run<'_> {
         } else {
             Applied::of(nodes, &forces)
         };
-        cases.push(StaticResult {
-            load_case: step_name(cases.len()),
-            displacement: done.u.clone(),
-            strain: fields.strain,
-            stress: fields.stress,
-            reactions,
-            iterations,
-            applied,
-        });
-        if self.model.plastic {
-            plastic.push(fields.plastic);
-        }
-        factors.push(factor);
-        Ok(())
+        Ok(KeptStep {
+            factor,
+            contact: done.contact.as_ref().map(|contact| ContactCase {
+                load_case: step_name(kept),
+                steps: kept + 1,
+                ..contact.clone()
+            }),
+            result: StaticResult {
+                load_case: step_name(kept),
+                displacement: done.u.clone(),
+                strain: fields.strain,
+                stress: fields.stress,
+                reactions,
+                iterations,
+                applied,
+            },
+            plastic_strain: self.model.plastic.then_some(fields.plastic),
+        })
     }
+}
+
+/// Whether a round part could roll: a body in a contact that opens and lets it
+/// slide without friction, whose supports, its own and those of the bodies
+/// bonded to it, leave it free to turn (mitcad#7034).
+fn may_roll(problem: &StaticProblem, checked: &Checked) -> bool {
+    let mesh = &problem.mesh;
+    let whole = rigid::first_joined(problem.bodies.len(), &checked.ties.joined);
+    let mut touching: Vec<usize> = problem
+        .contacts
+        .iter()
+        .filter(|contact| match contact.kind {
+            ContactKind::Frictionless => true,
+            ContactKind::Friction { coefficient } => coefficient <= 0.0,
+            _ => false,
+        })
+        .flat_map(|contact| contact.sides.iter())
+        .flat_map(|side| mesh.faces_tagged(side))
+        .map(|face| whole[mesh.elements[face.element].body])
+        .collect();
+    touching.sort_unstable();
+    touching.dedup();
+    let node_bodies = mesh.node_bodies();
+    touching.into_iter().any(|body| {
+        let nodes: Vec<usize> = (0..mesh.nodes.len())
+            .filter(|&node| whole[node_bodies[node]] == body)
+            .collect();
+        rigid::can_turn(mesh, &checked.constraints, &nodes)
+    })
 }
 
 /// A load factor as a percentage with at most two decimals ("80",
@@ -1604,24 +2764,26 @@ fn percent(factor: f64) -> String {
     format!("{value}")
 }
 
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
 fn norm(values: &[f64]) -> f64 {
     values.iter().map(|v| v * v).sum::<f64>().sqrt()
 }
 
+/// The size of the nodes' forces together.
+fn total_size(forces: &[Vec3]) -> f64 {
+    forces.iter().map(|f| v3::dot(*f, *f)).sum::<f64>().sqrt()
+}
+
+#[cfg(test)]
+#[path = "nonlinear_tests.rs"]
+mod evaluation_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn extrapolation_is_exact_for_linear_fields() {
-        // A linear field a + b ξ + c η + d ζ at the points and the nodes.
-        let field = |xi: [f64; 3]| 3.0 + 2.0 * xi[0] - 5.0 * xi[1] + 0.5 * xi[2];
-        let at_points = GAUSS4.map(|(xi, _)| field(xi));
-        let nodes = to_nodes(&at_points);
-        for (value, xi) in nodes.iter().zip(element::NODE_NATURAL) {
-            assert!((value - field(xi)).abs() < 1e-12, "{value} {}", field(xi));
-        }
-    }
 
     #[test]
     fn cauchy_of_a_rotation_is_the_rotated_stress() {

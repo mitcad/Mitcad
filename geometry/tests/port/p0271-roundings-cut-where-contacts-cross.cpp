@@ -112,7 +112,7 @@ void check_cut_by_each_other(double cut, double r1, double r2) {
   if (!port::valid(r.both) || r.apart.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(r.both), port::volume_of(r.apart), 1e-8);
+  CHECK_NEAR(port::volume_of(r.both), port::volume_of(r.apart));
   // The block's six faces, the top in two, two roundings.
   CHECK(top_pieces(r.both) == 2);
   CHECK(port::count_of(r.both, TopAbs_FACE) == 9);
@@ -137,7 +137,7 @@ void test_roundings_whose_contacts_stay_apart_are_as_stock() {
   if (!port::valid(r.both) || r.apart.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(r.both), port::volume_of(r.apart), 1e-8);
+  CHECK_NEAR(port::volume_of(r.both), port::volume_of(r.apart));
   CHECK(top_pieces(r.both) == 1);
   CHECK(port::count_of(r.both, TopAbs_FACE) == 8);
 }

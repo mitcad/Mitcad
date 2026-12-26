@@ -119,7 +119,8 @@ QString draftRecoverMessage(const QString& file, const QJsonObject& recovered) {
 }
 
 QString draftRecoverLog(const QString& file, const QJsonObject& recovered) {
-  return QStringLiteral("Recovered %1: %2").arg(file, recovered.value(QStringLiteral("summary")).toString());
+  return QStringLiteral("Recovered %1: %2")
+      .arg(file, recovered.value(QStringLiteral("summary")).toString());
 }
 
 } // namespace mitcad::drawings

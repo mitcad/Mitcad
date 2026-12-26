@@ -131,13 +131,17 @@ void DrawingWorkspace::startLinkTool(int tool) {
   if (!isOpen() || m_cutSheet || linkCommandName(tool).isEmpty()) {
     return;
   }
-  // A command running ends first, as Esc ends it (startDraftCommand).
-  if (!m_draftLine->runningCommand().isEmpty()) {
-    m_draftLine->cancel();
-  }
-  qDebug().noquote() << QStringLiteral("Drafting command from the toolbar: %1").arg(linkCommandName(tool));
-  m_draftLine->giveText(linkCommandName(tool));
-  m_draftLine->field()->setFocus(Qt::OtherFocusReason);
+  // An open drawing sketch is finished first (mitcad#6819): the views are
+  // clicked on the sheet.
+  afterOpenSketch(linkCommandName(tool), [this, tool] {
+    // A command running ends first, as Esc ends it (startDraftCommand).
+    if (!m_draftLine->runningCommand().isEmpty()) {
+      m_draftLine->cancel();
+    }
+    qDebug().noquote() << QStringLiteral("Drafting command from the toolbar: %1").arg(linkCommandName(tool));
+    m_draftLine->giveText(linkCommandName(tool));
+    m_draftLine->field()->setFocus(Qt::OtherFocusReason);
+  });
 }
 
 bool DrawingWorkspace::linkTakes(const QJsonObject& input) const {

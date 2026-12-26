@@ -2,7 +2,7 @@
 #pragma once
 
 // Gears (mitcad#472): the toothed profiles the model works out
-// (core/model/src/features/gear_profile.rs) swept along a gear's axis,
+// (core/model-leaves/src/features/gear_profile.rs) swept along a gear's axis,
 // straight or turned about it (helical teeth), or ruled to a bevel gear's
 // apex. The segments' names are the faces' roles ("tip(3)"): a face swept
 // from a segment is named "<feature>:<segment name>".

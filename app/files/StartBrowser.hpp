@@ -149,6 +149,8 @@ QVector<Card> searchCards(const QVector<ProjectRow>& projects, const QHash<QStri
 // The logs' lines: "Start page projects: Shop (local) | Team (cloud)"
 // ("none"), "Start page place: Shop/parts/ (1 folders, 2 designs)", "Start
 // page search results: 2 (Team/bolts/hex-bolt.mitcad | hex.mitcad)" ("0").
+// The places' and the designs' keys are marked for a report's log
+// (mcp/LogNames.hpp, mitcad#7041), as in treeLine's.
 QString projectsLine(const QVector<ProjectRow>& projects);
 QString placeLine(const QString& placeKey, const QVector<BrowserEntry>& entries);
 QString searchLine(const QVector<Card>& cards);

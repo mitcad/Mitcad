@@ -22,7 +22,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{CornerSetback, FilletSet, FilletSize, Kernel, KernelError};
@@ -267,9 +268,39 @@ pub struct FilletSetDef<P = ParamId> {
     /// Asymmetric: the face `distance1` is measured on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_face: Option<FaceName>,
+    /// Edges rounded with the set only where the body has them
+    /// (mitcad#3375), by their exact names: one the body lacks is left out
+    /// without a word, on the fillet's own body and on each copy of a
+    /// pattern that repeats the fillet (the `.f3d` import's: an edge the
+    /// file's rounding names that only the copies have). An edit that
+    /// leaves the list out keeps the one the fillet had
+    /// ([`FilletDef::settle_optional_edges`]); an empty list takes it away.
+    #[serde(default, skip_serializing_if = "none_listed")]
+    pub optional_edges: Option<Vec<EdgeName>>,
+}
+
+/// Whether a set lists no optional edges (None, or the empty list of an
+/// edit that takes them away).
+fn none_listed(edges: &Option<Vec<EdgeName>>) -> bool {
+    edges.as_ref().is_none_or(Vec::is_empty)
 }
 
 impl<P> FilletSetDef<P> {
+    /// The edges rounded only where the body has them (mitcad#3375).
+    pub fn optional(&self) -> &[EdgeName] {
+        self.optional_edges.as_deref().unwrap_or_default()
+    }
+
+    /// Adds the optional edges `shape` has to the set's edges, and clears
+    /// the list: the set as it rounds `shape`.
+    pub(crate) fn take_optional<K: Kernel>(&mut self, kernel: &K, shape: &K::Shape) {
+        for edge in self.optional_edges.take().into_iter().flatten() {
+            if !self.edges.contains(&edge) && kernel.count_edges(shape, &edge) > 0 {
+                self.edges.push(edge);
+            }
+        }
+    }
+
     /// A set of edges with a size and the defaults: tangent chain, G1.
     pub fn new(edges: Vec<EdgeName>, size: FilletSizeDef<P>) -> Self {
         Self {
@@ -282,6 +313,7 @@ impl<P> FilletSetDef<P> {
             tangency_weight: None,
             section: CurvatureSection::Quintic,
             reference_face: None,
+            optional_edges: None,
         }
     }
 }
@@ -459,7 +491,8 @@ impl<P: Serialize> Serialize for FilletDef<P> {
                     && is_tangent(&set.continuity)
                     && set.tangency_weight.is_none()
                     && set.section.is_quintic()
-                    && set.reference_face.is_none() =>
+                    && set.reference_face.is_none()
+                    && set.optional().is_empty() =>
             {
                 match &set.size {
                     FilletSizeDef::Constant { radius } => Some((&set.edges, radius)),
@@ -539,6 +572,42 @@ impl<P> FilletDef<P> {
                 Some(NarrowFaceRide::ContactLine) => NarrowFaceRide::ContactLine,
                 _ => NarrowFaceRide::MiddleLine,
             });
+        }
+    }
+
+    /// Gives the sets of a fillet edited by a command without
+    /// `optional_edges` those of the sets of the fillet it replaces
+    /// (`before`) that they share an edge with (mitcad#3375: the panel does
+    /// not show them), but for edges a set names itself now; an empty list
+    /// takes a set's away.
+    pub(crate) fn settle_optional_edges<Q>(&mut self, before: Option<&FilletDef<Q>>) {
+        let mut named: Vec<EdgeName> = self
+            .sets
+            .iter()
+            .flat_map(|s| s.edges.iter().chain(s.optional()).cloned())
+            .collect();
+        for set in &mut self.sets {
+            if set.optional_edges.is_some() {
+                if set.optional().is_empty() {
+                    set.optional_edges = None;
+                }
+                continue;
+            }
+            let mut kept: Vec<EdgeName> = Vec::new();
+            for old in before.iter().flat_map(|b| &b.sets) {
+                if !old.edges.iter().any(|e| set.edges.contains(e)) {
+                    continue;
+                }
+                for edge in old.optional() {
+                    if !named.contains(edge) {
+                        named.push(edge.clone());
+                        kept.push(edge.clone());
+                    }
+                }
+            }
+            if !kept.is_empty() {
+                set.optional_edges = Some(kept);
+            }
         }
     }
 
@@ -637,6 +706,7 @@ impl<P> FilletDef<P> {
                 tangency_weight,
                 section: set.section,
                 reference_face: set.reference_face.clone(),
+                optional_edges: set.optional_edges.clone(),
             });
         }
         Ok(FilletDef {
@@ -655,6 +725,7 @@ impl FeatureInfo for FilletDef {
         references.body(self.body);
         for set in &self.sets {
             references.edges(&set.edges);
+            references.edges(set.optional());
             add_faces(&mut references, &set.faces);
             add_faces(&mut references, &set.reference_face);
             if let Some(vertex) = set.size.start_vertex() {
@@ -690,21 +761,27 @@ impl FeatureInfo for FilletDef {
                     e
                 }
             };
-            check_all_edges(set.all_edges, &set.edges, &set.faces, self.sets.len()).map_err(at)?;
-            if set.edges.is_empty() && set.faces.is_empty() && !set.all_edges {
+            // (With those rounded only where the body has them,
+            // mitcad#3375.)
+            let named: Vec<EdgeName> = set.edges.iter().chain(set.optional()).cloned().collect();
+            check_all_edges(set.all_edges, &named, &set.faces, self.sets.len()).map_err(at)?;
+            if named.is_empty() && set.faces.is_empty() && !set.all_edges {
                 return Err(at("no edges selected".to_owned()));
             }
             if matches!(set.size, FilletSizeDef::FullRound) {
                 check_full_round(set).map_err(at)?;
             }
-            if !set.edges.is_empty() {
-                ctx.edges(&set.edges).map_err(at)?;
+            if !named.is_empty() {
+                ctx.edges(&named).map_err(at)?;
             }
             if !set.faces.is_empty() {
                 check_faces(ctx, &set.faces, "faces").map_err(at)?;
             }
-            for edge in &set.edges {
-                if self.sets[..i].iter().any(|s| s.edges.contains(edge)) {
+            for edge in &named {
+                if self.sets[..i]
+                    .iter()
+                    .any(|s| s.edges.contains(edge) || s.optional().contains(edge))
+                {
                     return Err(at(crate::notice::placed(
                         "an edge is in two edge sets",
                         crate::notice::NoticePlace::edge(edge.to_string()),
@@ -802,6 +879,14 @@ impl FeatureInfo for FilletDef {
             check_setback_distance(value(setback.distance))?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 
@@ -931,7 +1016,7 @@ enum Size {
 
 impl<K: Kernel> Evaluate<K> for FilletDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let (sizes, weights) = self.values(ctx)?;
+        let (mut sizes, mut weights) = self.values(ctx)?;
         let shape = ctx.surface_body(self.body)?;
         // The names the kernel gets: a face or edge a sketch change renamed
         // is found again (mitcad#272); the definition keeps its names.
@@ -952,6 +1037,20 @@ impl<K: Kernel> Evaluate<K> for FilletDef {
             if let Some(vertex) = set.size.start_vertex_mut() {
                 *vertex = ctx.vertex_on(&shape, vertex)?;
             }
+            // Those it rounds only where the body has them (mitcad#3375).
+            set.take_optional(ctx.kernel, &shape);
+        }
+        // A set of optional edges alone, none of them on the body, rounds
+        // nothing (mitcad#3375).
+        for i in (0..found.sets.len()).rev() {
+            if found.sets[i].edges.is_empty() && found.sets[i].faces.is_empty() {
+                found.sets.remove(i);
+                sizes.remove(i);
+                weights.remove(i);
+            }
+        }
+        if found.sets.is_empty() {
+            return Err("no edges selected".to_owned());
         }
         // The setbacks asked for at listed corners (mitcad#3952).
         let setbacks = setbacks_on(ctx, &shape, &self.setbacks)?;

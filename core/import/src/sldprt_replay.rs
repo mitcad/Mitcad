@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Which replays of a `.sldprt` part's feature history are kept and
 //! counted as replayed (mitcad#2930, mitcad#3429): the bridges' replay
-//! (`core/ffi/src/sldprt_history.rs`) asks here with the import's report,
+//! (`core/ffi-imports/src/sldprt_history.rs`) asks here with the import's report,
 //! below the bridges, where the tests run (mitcad#4444).
 
 use crate::{BodyReport, DEFAULT_GEOMETRIC_TOLERANCE, DesignReport, ReplayResult};

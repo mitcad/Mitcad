@@ -658,6 +658,64 @@ fn the_dxf_reader_reads_hatches() {
     assert!(all[2].solid && all[2].loops.is_empty());
 }
 
+/// A spline edge without fit points may still give their count (97, the
+/// same group as the count of the loop's boundary objects): it is read
+/// past before another edge, before the end tangents and after the last
+/// edge, and every loop keeps its edges and its boundary objects
+/// (mitcad#6546).
+#[test]
+fn a_spline_edge_s_count_of_no_fit_points_is_read_past() {
+    const LINE: &str = "72|1|10|0|20|0|11|10|21|0";
+    const SPLINE: &str = "72|4|94|3|73|0|74|0|95|8|96|4
+        40|0|40|0|40|0|40|0|40|1|40|1|40|1|40|1
+        10|10|20|0|10|7.5|20|5|10|2.5|20|5|10|0|20|0";
+    let text = format!(
+        "0|SECTION|2|ENTITIES
+        0|HATCH|5|30|8|0|100|AcDbEntity|100|AcDbHatch|10|0|20|0|30|0
+        210|0|220|0|230|1|2|SOLID|70|1|71|1|91|4
+        92|1|93|2|{SPLINE}|97|0|{LINE}|97|1|330|2A
+        92|1|93|2|{SPLINE}|97|0|12|-2.5|22|5|13|-2.5|23|-5|{LINE}|97|1|330|2B
+        92|1|93|2|{LINE}|{SPLINE}|97|0|97|2|330|2A|330|2B
+        92|1|93|2|{LINE}|{SPLINE}|97|0
+        75|1|76|1|98|1|10|5|20|2
+        0|ENDSEC|0|EOF"
+    );
+    let read = crate::dxf::read(&dxf(&text)).unwrap();
+    assert!(read.defects.is_empty(), "{:?}", read.defects);
+    assert_eq!(read.read.get("HATCH"), Some(&1), "{:?}", read.not_read);
+    let line = HatchEdge::Line {
+        start: [0.0, 0.0],
+        end: [10.0, 0.0],
+    };
+    let spline = HatchEdge::Spline {
+        degree: 3,
+        knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        control: vec![[10.0, 0.0], [7.5, 5.0], [2.5, 5.0], [0.0, 0.0]],
+        weights: Vec::new(),
+    };
+    let first = [spline.clone(), line.clone()];
+    let last = [line, spline];
+    let (a, b) = (Handle(0x2A), Handle(0x2B));
+    let want = [
+        (&first, vec![a]),
+        (&first, vec![b]),
+        (&last, vec![a, b]),
+        (&last, Vec::new()),
+    ];
+    let h = &hatches(&read.drafting)[0];
+    assert_eq!(h.loops.len(), want.len());
+    for (k, (l, (edges, sources))) in h.loops.iter().zip(want).enumerate() {
+        let Boundary::Edges { edges: got } = &l.boundary else {
+            panic!("loop {k}: an edge loop");
+        };
+        assert_eq!(got.as_slice(), edges.as_slice(), "loop {k}");
+        assert_eq!(l.sources, sources, "loop {k}");
+    }
+    // What follows the loops is read too.
+    assert_eq!(h.style, 1);
+    assert_eq!(h.seeds, vec![[5.0, 2.0]]);
+}
+
 /// A hatch the boundary search made reads back from the groups DXF
 /// writes for it (a clockwise arc's angles turned), the same: an island
 /// of a circle cut by a chord runs clockwise around the circle's arcs.

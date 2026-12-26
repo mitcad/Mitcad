@@ -7,8 +7,10 @@
 #include "UnitTests.hpp"
 #include "commands/FormCage.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -127,7 +129,7 @@ void geometryTests() {
   const std::optional<Point> up = normalOf(cage, top);
   CHECK(up && (*up)[2] == 1.0);
   // The top's half diagonal: 10 x 10 x 0.
-  CHECK(std::abs(sizeOf(cage, top) - std::sqrt(200.0) / 2.0) < 1e-9);
+  CHECK(std::abs(sizeOf(cage, top) - std::sqrt(200.0) / 2.0) < 1e-6);
   // Faces that face apart cancel out: no normal.
   Picked apart;
   apart.faces = {1, 6};
@@ -139,7 +141,7 @@ void geometryTests() {
   CHECK((movedVertices(cage, mixed) == QVector<qint64>{5, 6, 1}));
   CHECK(!centerOf(cage, Picked()));
   // Nothing picked: the whole cage's size.
-  CHECK(std::abs(sizeOf(cage, Picked()) - std::sqrt(300.0) / 2.0) < 1e-9);
+  CHECK(std::abs(sizeOf(cage, Picked()) - std::sqrt(300.0) / 2.0) < 1e-6);
 }
 
 void commandTests() {
@@ -245,6 +247,11 @@ void lineTests() {
   // Edges: 0-1, 1-2 (between 1 and 2), 0-2 (inside: left out), 2-3, 0-3,
   // 1-4, 2-4: six drawn.
   CHECK(outline.size() == 6);
+  const auto drawn = [&outline](const Point& a, const Point& b) {
+    return std::find(outline.begin(), outline.end(), std::vector<Point>{a, b}) != outline.end();
+  };
+  CHECK(drawn(Point{1, 0, 0}, Point{1, 1, 0}));  // 1-2
+  CHECK(!drawn(Point{0, 0, 0}, Point{1, 1, 0})); // 0-2
   CHECK(limitOutline(QJsonObject()).empty());
 }
 

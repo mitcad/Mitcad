@@ -76,9 +76,11 @@
   ; The exit code when programs from the installation run (mitcad#1454;
   ; app/update/UpdaterWindows.cpp reads it).
   !define MITCAD_FILES_IN_USE 3
-  ; PROCESS_QUERY_LIMITED_INFORMATION, EVENT_MODIFY_STATE.
+  ; PROCESS_QUERY_LIMITED_INFORMATION, EVENT_MODIFY_STATE,
+  ; SYNCHRONIZE.
   !define MITCAD_QUERY_LIMITED 0x1000
   !define MITCAD_EVENT_MODIFY 0x0002
+  !define MITCAD_EVENT_SYNCHRONIZE 0x00100000
   ; PROCESS_TERMINATE, WM_CLOSE, GW_OWNER (mitcad#1584).
   !define MITCAD_PROCESS_TERMINATE 0x0001
   !define MITCAD_WM_CLOSE 0x0010
@@ -359,7 +361,10 @@ FunctionEnd
 ; one's quit event: an MCP bridge (mitcad-cli mcp --connect) waits on
 ; Local\MitcadBridgeQuit-<pid> and ends (app/update/RunningPrograms.hpp);
 ; other programs have no such event. A process this installer may not
-; query (another user's, without administrator rights) is not seen.
+; query (another user's, without administrator rights) is not seen, nor the
+; bin\mitcad-cli.exe that a running MitCad keeps ready to write a hang's dump
+; (mitcad#6553): it ends with that MitCad, which is listed, and the event
+; Local\MitcadHangDump-<pid> marks it as long as MitCad runs.
 ; $MitcadAppRunning: 1 when bin\mitcad.exe is among them. With
 ; $MitcadEndMode (mitcad#1584) it also ends the programs from bin of
 ; $MitcadSession: "helpers" all but mitcad.exe; "close" those, and asks
@@ -404,6 +409,11 @@ Function MitcadFindRunning
       ${If} $4 != 0
         ; NSIS compares strings ignoring case, as the file system does.
         StrCpy $4 $6 $1
+        System::Call 'kernel32::OpenEventW(i ${MITCAD_EVENT_SYNCHRONIZE}, i 0, w "Local\MitcadHangDump-$7") p .R2'
+        ${If} $R2 != 0
+          System::Call 'kernel32::CloseHandle(p R2)'
+          StrCpy $4 ""
+        ${EndIf}
         ${If} $4 == $0
           StrCpy $4 $6 "" $1
           ${If} $MitcadRunning != ""

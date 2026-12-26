@@ -23,6 +23,10 @@
 # The numbers: the end's normal is (cos 10, 0, sin 10), so the force is
 # (-98.5, 0, -17.4) N; the bar turning about x = -30 pulls with 611.0 N
 # along x.
+#
+# A panel's note is logged as shown, a number and its unit kept together with
+# a no-break space (mitcad#6612). The quoted character is a no-break space.
+set nbsp ' '
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
@@ -96,8 +100,8 @@ wait-idle
 screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-cases.png'
 mark
 button '^OK$'
-wait-log '^Simulation load cases of Bar: Working [[]Force1, Rotation1[]]; Limit [[]Force1 × 1[.]5[]]$'
-wait-log '^Browser simulation: .*Bar [[]Wall fixed, Force1 force, Rotation1 rotation, Working case [(]Force1, Rotation1[)], Limit case [(]Force1 × 1[.]5[)][]] ready'
+wait-log '^Simulation load cases of Bar: Working [[]Force1, Rotation1[]]; Limit [[]Force1 × 1[.,]5[]]$'
+wait-log '^Browser simulation: .*Bar [[]Wall fixed, Force1 force, Rotation1 rotation, Working case [(]Force1, Rotation1[)], Limit case [(]Force1 × 1[.,]5[)][]] ready'
 wait-idle
 # Opened again: the cases as they were kept.
 mark
@@ -116,16 +120,17 @@ wait-log '^Panel Gravity input load_case at [0-9]+,[0-9]+$'
 key Escape
 wait-idle
 
-# 5. What the sizes give, before any mesh.
+# 5. What the sizes give, before any mesh. A count's word is "element(s)"
+# until the catalogue of English plurals has its forms (mitcad#6951).
 mark
 command simulate.mesh_settings
 wait-log '^Command Mesh Settings started'
 wait-log '^Simulation mesh estimate of Bar: [1-9][0-9]* elements, fits$' 60
-wait-log '^Panel Mesh Settings note estimate: About [0-9.,]+ elements'
+wait-log '^Panel Mesh Settings note estimate: About [0-9]+([.,   ][0-9]+)* element(s|[(]s[)])'
 mark
 type-in '^Panel Mesh Settings input max_size at ' '0.05 mm'
 wait-log '^Simulation mesh estimate of Bar: [1-9][0-9]* elements, too large$' 60
-wait-log '^Panel Mesh Settings note estimate: More than [0-9.,]+ elements.*Solving it needs about '
+wait-log '^Panel Mesh Settings note estimate: More than [0-9]+([.,   ][0-9]+)* element(s|[(]s[)]).*Solving it needs about [0-9.,]+${nbsp}GB of memory, more than the [0-9.,]+${nbsp}GB the solver may use[.]'
 screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-estimate.png'
 key Escape
 wait-idle
@@ -135,6 +140,7 @@ mark
 command simulate.generate_mesh
 wait-log '^Simulation mesh of Bar started$'
 wait-log '^Simulation mesh of Bar: [1-9][0-9]* elements, meshed$' 120
+wait-log '^Message log entry [0-9]+: .*Bar is meshed: [0-9.,]+ element(s|[(]s[)])[.] Solve uses this mesh[.]$'
 wait-log '^Command Show Mesh started'
 wait-log '^Simulation mesh panel: Bar, meshed$'
 wait-log '^Simulation markers: Bar 10 worst elements, lowest quality [0-9.e-]+$'
@@ -153,7 +159,7 @@ wait-idle
 mark
 command simulate.results
 wait-log '^Simulation results panel: Bar, solved$'
-wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: -512[.]5 [|] 0[.]0 [|] 17[.]4 [|] .*; Sum of the reactions: -512[.]5 [|] 0[.]0 [|] 17[.]4 [|] .*; Sum of the loads: 512[.]5 [|] 0[.]0 [|] -17[.]4 [|] '
+wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: -512[.,]5 [|] 0[.,]0 [|] 17[.,]4 [|] .*; Sum of the reactions: -512[.,]5 [|] 0[.,]0 [|] 17[.,]4 [|] .*; Sum of the loads: 512[.,]5 [|] 0[.,]0 [|] -17[.,]4 [|] '
 wait-idle
 mark
 hover-logged '^Panel Results line reactions[.]0 at '
@@ -161,7 +167,7 @@ wait-log '^Panel Results note reactions hovered: 0 places, 1 items$'
 screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-reactions.png'
 mark
 qt-choice input_load_case 'Limit'
-wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: 147[.]7 [|] 0[.]0 [|] 26[.]0 [|] .*; Sum of the reactions: 147[.]7 [|] 0[.]0 [|] 26[.]0 [|] .*; Sum of the loads: -147[.]7 [|] 0[.]0 [|] -26[.]0 [|] '
+wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: 147[.,]7 [|] 0[.,]0 [|] 26[.,]0 [|] .*; Sum of the reactions: 147[.,]7 [|] 0[.,]0 [|] 26[.,]0 [|] .*; Sum of the loads: -147[.,]7 [|] 0[.,]0 [|] -26[.,]0 [|] '
 mark
 button '^OK$'
 wait-log '^Simulation results kept: Simulation results overlay: Bar '

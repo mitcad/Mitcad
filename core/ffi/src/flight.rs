@@ -18,7 +18,7 @@ pub struct ScriptedFlight(mitcad_model_api::PreparedFlight);
 
 impl Document {
     pub(crate) fn prepare_flight(&self, study: &str) -> Result<Box<ViewFlight>, ApiError> {
-        Ok(Box::new(ViewFlight(mitcad_model_api::prepare_flight(
+        Ok(Box::new(ViewFlight(mitcad_ffi_queries::prepare_flight(
             &self.0, study,
         )?)))
     }
@@ -28,7 +28,7 @@ impl Document {
         request: &str,
     ) -> Result<Box<ScriptedFlight>, ApiError> {
         Ok(Box::new(ScriptedFlight(
-            mitcad_model_api::prepare_simulation_flight(&self.0, request)?,
+            mitcad_ffi_queries::prepare_simulation_flight(&self.0, request)?,
         )))
     }
 }

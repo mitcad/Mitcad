@@ -98,8 +98,11 @@ QStringList jointHighlightLog(const JointHighlight& joint);
 // The selection card's text of a joint (rich text) in words (mitcad#1741):
 // "<b>Joint1</b>: revolute, a = Pin:1, face of Body2, b = Plate:1, face of
 // Body1"; `name` names a body or feature uid (empty when it cannot: "a
-// body", "a sketch"). Never a topological name or an id.
-QString jointCardText(const JointHighlight& joint, const std::function<QString(const QString&)>& name);
+// body", "a sketch"). Never a topological name or an id. `gap`: the Gap of
+// two threaded ends as text ("3 mm", mitcad#6756), at the end; empty for
+// others.
+QString jointCardText(const JointHighlight& joint, const std::function<QString(const QString&)>& name,
+                      const QString& gap = QString());
 
 // The geometry of a drawn joint's frame line as the view picks it (mitcad#4351):
 // a feature item of the joint, told from an Intersection Curve's by it

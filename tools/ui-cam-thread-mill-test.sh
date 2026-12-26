@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamThreadMillPanel.cpp app/cam/CamOperationSections.cpp
-# check-all sources: core/model/src/document/cam/thread_mill.rs core/cam/src/ops/thread_mill.rs
+# check-all sources: core/model-cam/src/document/cam/thread_mill.rs core/cam/src/ops/thread_mill.rs
 # check-all sources: tools/ui-scripts/cam-thread-mill.mitcad-ui tools/cli/tests/cam_thread_mill.json
 # Thread Milling's panel (app/COMMANDS.md "Thread Milling's panel"), the
 # input script tools/ui-scripts/cam-thread-mill.mitcad-ui on the design of

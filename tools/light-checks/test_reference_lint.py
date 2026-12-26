@@ -44,10 +44,10 @@ Short text. Its bodies: `{{"query": "bodies"}}`.
 """
 
 MANIFEST = """source\toccurrence\tlevel\ttopic\tby\theading
--\t1\t2\tcore\thand\tCommands
--\t1\t2\tcore\thand\tPresent section (mitcad#12)
--\t1\t2\tsolids\thand\tFeature definitions
--\t1\t3\tsolids\thand\textrude
+commands.md\t1\t2\tcore\tscript\tCommands
+commands.md\t1\t2\tcore\tscript\tPresent section (mitcad#12)
+commands.md\t1\t2\tsolids\tscript\tFeature definitions
+commands.md\t1\t3\tsolids\tscript\textrude
 """
 
 EXAMPLES = """// SPDX-License-Identifier: MIT
@@ -109,6 +109,9 @@ SOLIDS_FILE = "core/model-api/src/reference/solids.md"
 CLASSES_FILE = "core/model-api/src/classes.rs"
 EXAMPLES_FILE = "core/mcp/src/query_examples.rs"
 MANIFEST_FILE = "tools/reference-move/manifest.tsv"
+# To the root from a folder two deep; in a link put in at run time, as this
+# file's own links are read too.
+UP = "../../"
 
 
 def line_of(text, part):
@@ -139,6 +142,9 @@ class ReferenceLint(lctest.Case):
         broken["core/mcp/src/schemas/doc.rs"] += 'const E: &str = r#"{"section": "Missing section"}"#;\n'
         broken["docs/b.md"] = ("[old](../core/model-api/src/commands.md#undo) and "
                                "[gone](../core/model-api/src/reference/core.md#gone)\n")
+        broken["app/command-notes/solids-panel.md"] = (
+            f"# Solids panel\n\n[extrude]({UP}{SOLIDS_FILE}#extrude) and [its end]({UP}{SOLIDS_FILE}#extrude-end)\n")
+        broken[MANIFEST_FILE] = MANIFEST + "commands.md\t1\t2\tsolids\tscript\tTight examples\n"
         self.write(broken)
         status, lines = self.check("reference-lint.py", "--all")
         self.assertEqual(status, 1, lines)
@@ -148,11 +154,12 @@ class ReferenceLint(lctest.Case):
             ("core/model-api/src/reference/core.md:13:", "solids.md#nothing-here: no heading of that file"),
             ("docs/b.md:1:", "commands.md#undo: a link into the old reference stub"),
             ("docs/b.md:1:", "core.md#gone: no heading of that file"),
+            ("app/command-notes/solids-panel.md:3:", "solids.md#extrude-end: no heading of that file"),
             ("core/model-api/src/reference/solids.md:5:", "### extrude: "),
             ("core/model-api/src/classes.rs:4:", "command tight_one: its entry (Tight examples) neither shows"),
             ("core/model-api/src/classes.rs:5:", "command absent_one: the reference names it nowhere"),
             (f"core/model-api/src/reference/core.md:{line_of(broken[CORE_FILE], '## Tight')}:",
-             "## Tight examples: no row in tools/reference-move/manifest.tsv"),
+             "## Tight examples: tools/reference-move/manifest.tsv has it in the topic solids, not in core"),
         ]
         for prefix, text in expected:
             self.assertTrue(any(line.startswith(prefix) and text in line for line in found),
@@ -170,13 +177,12 @@ class ReferenceLint(lctest.Case):
         self.assertIn("reference-lint: the branch changes nothing the reference's sections, sizes or entries "
                       "depend on", lines)
         self.write({"docs/c.md": "nothing\n",
-                    "core/model-api/src/reference/core.md": CORE.replace("(mitcad#12)", "(mitcad#13)"),
-                    "tools/reference-move/manifest.tsv": MANIFEST.replace("(mitcad#12)", "(mitcad#13)")})
+                    "core/model-api/src/reference/core.md": CORE.replace("(mitcad#12)", "(mitcad#13)")})
         status, lines = self.check("reference-lint.py", "--base", "base")
         self.assertEqual(status, 1, lines)
         self.assertEqual([line.split(":")[0] for line in self.findings(lines)], ["docs/a.md"])
 
-    def test_the_manifest_part_compares_every_heading_with_its_row(self):
+    def test_the_manifest_part_compares_a_heading_with_its_row(self):
         files = dict(FILES)
         files[CORE_FILE] = CORE + (
             "\n### Deeper detail\n\nText.\n\n## Unlisted heading\n\nText.\n\n"
@@ -184,23 +190,21 @@ class ReferenceLint(lctest.Case):
         files[SOLIDS_FILE] = SOLIDS + (
             "\n## Commands\n\n### Solid commands\n\nText.\n\n"
             "## Present section (mitcad#12)\n\nIts own text here.\n")
-        files[MANIFEST_FILE] = MANIFEST + ("-\t1\t2\tcore\thand\tDeeper detail\n"
-                                           "-\t1\t3\tsolids\thand\tSolid commands\n"
-                                           "-\t1\t4\tcore\thand\tDeepest\n")
+        files[MANIFEST_FILE] = MANIFEST + ("commands.md\t1\t2\tsolids\tscript\tDeeper detail\n"
+                                           "commands.md\t1\t3\tsolids\tscript\tSolid commands\n"
+                                           "commands.md\t1\t4\tcore\tscript\tDeepest\n")
         self.write(files)
         status, lines = self.check("reference-lint.py", "--all", "--parts", "manifest")
         self.assertEqual(status, 1, lines)
-        core, solids = files[CORE_FILE], files[SOLIDS_FILE]
-        # A heading in a code block, a context heading of another topic
-        # (## Commands before its ### Solid commands) and the files'
-        # titles have no finding.
+        solids = files[SOLIDS_FILE]
+        # A heading without a row (## Unlisted heading, and ### Deeper
+        # detail, whose row is of another level), a heading in a code
+        # block, a context heading of another topic (## Commands before its
+        # ### Solid commands) and the files' titles have no finding.
         self.assertEqual(self.findings(lines), [
-            f"{CORE_FILE}:{line_of(core, '### Deeper')}: ### Deeper detail: a heading of level 3, but "
-            f"{MANIFEST_FILE} has it at level 2 (give its row the heading's level, or the heading its row's)",
-            f"{CORE_FILE}:{line_of(core, '## Unlisted')}: ## Unlisted heading: no row in {MANIFEST_FILE} "
-            "(append `-<TAB>1<TAB>2<TAB>core<TAB>hand<TAB>Unlisted heading` at its end)",
             f"{SOLIDS_FILE}:{line_of(solids, '## Present')}: ## Present section (mitcad#12): {MANIFEST_FILE} "
-            "has it in the topic core, not in solids (give its row this topic file's topic)",
+            "has it in the topic core, not in solids (move the section to that topic's file; a new section gets a "
+            "heading of its own)",
         ], lines)
 
     def test_the_examples_part_finds_a_query_without_an_example(self):
@@ -253,12 +257,12 @@ class ReferenceLint(lctest.Case):
         status, lines = self.check("reference-lint.py", "--base", "base", "--parts", "manifest,examples")
         self.assertEqual(status, 0, lines)
         classes = CLASSES.replace('("bodies", Model),', '("bodies", Model),\n    ("fresh_query", Model),')
-        core = CORE.replace("## Present section", "### Present section")
+        core = CORE + "\n## A new section\n\nText.\n\n### extrude\n\nText.\n"
         self.commit({CLASSES_FILE: classes, CORE_FILE: core})
         status, lines = self.check("reference-lint.py", "--base", "base", "--parts", "manifest,examples")
         self.assertEqual(status, 1, lines)
         self.assertEqual([" ".join(line.split(" ")[:4]) for line in self.findings(lines)], [
-            at(CORE_FILE, core, "### Present") + " ### Present section",
+            at(CORE_FILE, core, "### extrude") + f" ### extrude: {MANIFEST_FILE}",
             at(CLASSES_FILE, classes, '("fresh_query"') + " query fresh_query: no"], lines)
 
     def test_query_purposes(self):

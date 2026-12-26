@@ -378,16 +378,11 @@ impl<K: Kernel> Document<K> {
         let label = format!("Import {source}");
         let depth = self.undo_depth();
         let unit = length_unit(serp.units.symbol).filter(|_| !serp.units.assumed);
-        match self.apply_serp(&source, name, wrap, unit, plan) {
-            Ok(done) => {
-                self.merge_undo(depth, &label);
-                Ok(done)
-            }
-            Err(e) => {
-                self.undo_back_to(depth);
-                Err(e)
-            }
-        }
+        self.taken_back_if_failed(|doc| {
+            let done = doc.apply_serp(&source, name, wrap, unit, plan)?;
+            doc.merge_undo(depth, &label);
+            Ok(done)
+        })
     }
 
     /// Makes what the plan says: the design's unit (a design without

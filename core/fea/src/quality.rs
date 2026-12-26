@@ -15,6 +15,8 @@ use std::collections::HashSet;
 
 use mitcad_vec3::{self as v3, Vec3};
 
+use crate::analysis::StaticResult;
+use crate::element::{NEARLY_FLAT, smallest_jacobian_ratio};
 use crate::mesh::{Mesh, TET10_EDGES, TET10_FACES};
 use crate::surface::{SurfaceField, outer_faces};
 
@@ -120,6 +122,75 @@ pub fn worst_elements(mesh: &Mesh, count: usize) -> Vec<ElementQuality> {
     });
     all.truncate(count);
     all
+}
+
+/// A node counts as near its body's largest stress from this share of it.
+const NEAR_PEAK: f64 = 0.8;
+/// The Jacobian ratio below which an element at the largest stress is said
+/// to be nearly flat: a little below the one the mesher keeps
+/// ([`NEARLY_FLAT`]), so that a mesh it straightened, moved to where its
+/// body is, is not named for a rounding.
+pub const FLAT_AT_PEAK: f64 = 0.9 * NEARLY_FLAT;
+
+/// A nearly flat element where a body's stress is the largest or near it
+/// (mitcad#6764).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlatAtPeak {
+    /// The body (an index into the study's bodies).
+    pub body: usize,
+    /// The element's most stressed node.
+    pub node: usize,
+    /// The element's smallest Jacobian over its straight-sided shape's.
+    pub jacobian_ratio: f64,
+}
+
+/// The bodies whose largest von Mises stress in `result`, averaged at the
+/// nodes, is read at or next to a nearly flat element, so that it may read
+/// too high; of each body the element with the most stressed node.
+pub fn flat_at_peak(mesh: &Mesh, result: &StaticResult) -> Vec<FlatAtPeak> {
+    let stress: Vec<f64> = result
+        .nodal_stress(mesh)
+        .iter()
+        .map(|tensor| tensor.von_mises())
+        .collect();
+    let count = mesh.elements.iter().map(|e| e.body + 1).max().unwrap_or(0);
+    let mut peaks = vec![0.0_f64; count];
+    for element in &mesh.elements {
+        for node in element.nodes {
+            peaks[element.body] = peaks[element.body].max(stress[node]);
+        }
+    }
+    let mut found: Vec<Option<FlatAtPeak>> = vec![None; count];
+    for (index, element) in mesh.elements.iter().enumerate() {
+        let body = element.body;
+        let node = element
+            .nodes
+            .into_iter()
+            .fold(element.nodes[0], |most, node| {
+                if stress[node] > stress[most] {
+                    node
+                } else {
+                    most
+                }
+            });
+        // Not near the peak, or no more stressed than the one found.
+        let least = found[body].map_or(NEAR_PEAK * peaks[body], |f| stress[f.node]);
+        if stress[node] <= 0.0
+            || stress[node] < least
+            || found[body].is_some_and(|f| stress[f.node] >= stress[node])
+        {
+            continue;
+        }
+        let jacobian_ratio = smallest_jacobian_ratio(&mesh.element_points(index), FLAT_AT_PEAK);
+        if jacobian_ratio < FLAT_AT_PEAK {
+            found[body] = Some(FlatAtPeak {
+                body,
+                node,
+                jacobian_ratio,
+            });
+        }
+    }
+    found.into_iter().flatten().collect()
 }
 
 /// The outside of a mesh for Show Mesh: each boundary face of an element

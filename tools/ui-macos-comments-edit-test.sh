@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowComments.cpp app/view/Comments.cpp app/view/CommentsWindow.cpp
 # check-all sources: app/view/CommentImages.cpp app/view/CommentMarkup.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document core/model/src/file core/model-api/src tools/cli
+# check-all sources: core/model/src/document core/model/src/file core/model-leaves/src/file core/model-api/src tools/cli
 # check-all sources: tools/ui-scripts/comments-edit.mitcad-ui tools/ui-scripts/comments-edit-reopen.mitcad-ui
 # check-all sources: tools/ui-scripts/comments-attachments.json
 # Editing comments and replies after they were written (mitcad#3549,

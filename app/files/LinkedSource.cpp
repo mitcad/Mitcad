@@ -84,4 +84,29 @@ LinkedSourceCommands linkedSourceCommands(const DocumentSnapshot& snapshot, cons
   return commands;
 }
 
+QString selectedComponent(const DocumentSnapshot& snapshot, const Selection& selection) {
+  if (selection.size() != 1) {
+    return QString();
+  }
+  const SelectionItem& item = selection.first();
+  switch (item.kind) {
+  case SelectKind::Component:
+    return item.owner;
+  case SelectKind::Body:
+  case SelectKind::Face:
+  case SelectKind::Edge:
+  case SelectKind::Vertex:
+    return snapshot.bodies.value(item.owner).component;
+  default:
+    return QString();
+  }
+}
+
+QString linkedDesignToOpen(const DocumentSnapshot& snapshot, const QString& component,
+                           const std::function<bool(const QString&)>& withoutAccess) {
+  const QString owner = linkedSourceOwner(snapshot, component);
+  // Opening it changes nothing here: the same in a read-only window.
+  return linkedSourceCommands(snapshot, owner, true, withoutAccess).open ? owner : QString();
+}
+
 } // namespace mitcad

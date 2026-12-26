@@ -2,6 +2,57 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="en">
 <context>
+    <name>AirflowStudy</name>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Solving %1: the wind has traveled %Ln body length, less than a second left</numerusform>
+            <numerusform>Solving %1: the wind has traveled %Ln body lengths, less than a second left</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Solving %1: the wind has traveled %Ln body length</numerusform>
+            <numerusform>Solving %1: the wind has traveled %Ln body lengths</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: the wind has traveled %Ln body length, at most %2 left</numerusform>
+            <numerusform>Solving %1: the wind has traveled %Ln body lengths, at most %2 left</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: the wind has traveled %Ln body length, drag %2, less than a second left</numerusform>
+            <numerusform>Solving %1: the wind has traveled %Ln body lengths, drag %2, less than a second left</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: the wind has traveled %Ln body length, drag %2</numerusform>
+            <numerusform>Solving %1: the wind has traveled %Ln body lengths, drag %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Solving %1: the wind has traveled %Ln body length, drag %2, at most %3 left</numerusform>
+            <numerusform>Solving %1: the wind has traveled %Ln body lengths, drag %2, at most %3 left</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>BrowserVariants</name>
     <message numerus="yes">
         <source>%1 · %n</source>
@@ -594,6 +645,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n threaded joint(s) hidden.</source>
+        <translation>
+            <numerusform>%n threaded joint hidden.</numerusform>
+            <numerusform>%n threaded joints hidden.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>, %n thin region(s)</source>
         <translation>
             <numerusform>, %n thin region</numerusform>
@@ -829,6 +887,13 @@
         <translation>
             <numerusform>%1 (%n row)</numerusform>
             <numerusform>%1 (%n rows)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</source>
+        <translation>
+            <numerusform>%n cut of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</numerusform>
+            <numerusform>%n cuts of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1153,6 +1218,27 @@
             <numerusform>%n picked faces stay smooth: only flat and cylindrical faces get relief.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n point(s).</source>
+        <translation>
+            <numerusform>%n point.</numerusform>
+            <numerusform>%n points.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n point(s).</source>
+        <translation>
+            <numerusform>%1: %n point.</numerusform>
+            <numerusform>%1: %n points.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hinge(s) at %1°</source>
+        <translation>
+            <numerusform>%n hinge at %1°</numerusform>
+            <numerusform>%n hinges at %1°</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RecognizeThreads</name>
@@ -1182,12 +1268,501 @@
     </message>
 </context>
 <context>
+    <name>RubberLaw</name>
+    <message numerus="yes">
+        <source>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</source>
+        <translation>
+            <numerusform>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</numerusform>
+            <numerusform>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>SimulationInfill</name>
     <message numerus="yes">
         <source>%n wall loop(s)</source>
         <translation>
             <numerusform>%n wall loop</numerusform>
             <numerusform>%n wall loops</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Solving %1: infill with %n wall loop (%2 of %3), iteration %4</numerusform>
+            <numerusform>Solving %1: infill with %n wall loops (%2 of %3), iteration %4</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>SimulationMesh</name>
+    <message numerus="yes">
+        <source>%n element(s): %1, changed %2</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;), %2 its change with its percent sign (&quot;1.2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>%n element: %1, changed %2</numerusform>
+            <numerusform>%n elements: %1, changed %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n element(s): %1</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>
+            <numerusform>%n element: %1</numerusform>
+            <numerusform>%n elements: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: settled within %1 after %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Mesh convergence: settled within %1 after %n mesh</numerusform>
+            <numerusform>Mesh convergence: settled within %1 after %n meshes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: not settled within %1 in %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Mesh convergence: not settled within %1 in %n mesh</numerusform>
+            <numerusform>Mesh convergence: not settled within %1 in %n meshes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>More than %Ln element in the first mesh</numerusform>
+            <numerusform>More than %Ln elements in the first mesh</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s)</source>
+        <translation>
+            <numerusform>More than %Ln element</numerusform>
+            <numerusform>More than %Ln elements</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>About %Ln element in the first mesh</numerusform>
+            <numerusform>About %Ln elements in the first mesh</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s)</source>
+        <translation>
+            <numerusform>About %Ln element</numerusform>
+            <numerusform>About %Ln elements</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 is meshed: %Ln element(s). Solve uses this mesh.</source>
+        <extracomment>%1 the study, %Ln the elements of its mesh.</extracomment>
+        <translation>
+            <numerusform>%1 is meshed: %Ln element. Solve uses this mesh.</numerusform>
+            <numerusform>%1 is meshed: %Ln elements. Solve uses this mesh.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, reading the surface…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, reading the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, reading the surface…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, reading the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, dividing the surface…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, dividing the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, dividing the surface…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, dividing the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, filling the volume…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, filling the volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, filling the volume…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, filling the volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, sizing the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, sizing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, sizing the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, sizing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, refining the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, refining the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, refining the elements, round %3…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, refining the elements, round %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, refining the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, refining the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, refining the elements, round %4…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, refining the elements, round %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, improving the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, improving the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, improving the elements, round %3…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, improving the elements, round %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, improving the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, improving the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, improving the elements, round %4…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, improving the elements, round %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, fitting the elements to the surface…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, fitting the elements to the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, fitting the elements to the surface…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, fitting the elements to the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, smoothing the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, smoothing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2, smoothing the elements, round %3…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2, smoothing the elements, round %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, smoothing the elements…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, smoothing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3, smoothing the elements, round %4…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3, smoothing the elements, round %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, more than %Ln element: %2%, %3…</numerusform>
+            <numerusform>Meshing %1, more than %Ln elements: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, reading the surface…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, reading the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, reading the surface…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, reading the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, dividing the surface…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, dividing the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, dividing the surface…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, dividing the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, filling the volume…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, filling the volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, filling the volume…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, filling the volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, sizing the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, sizing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, sizing the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, sizing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, refining the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, refining the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, refining the elements, round %3…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, refining the elements, round %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, refining the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, refining the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, refining the elements, round %4…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, refining the elements, round %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, improving the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, improving the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, improving the elements, round %3…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, improving the elements, round %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, improving the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, improving the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, improving the elements, round %4…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, improving the elements, round %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, fitting the elements to the surface…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, fitting the elements to the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, fitting the elements to the surface…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, fitting the elements to the surface…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, smoothing the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, smoothing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2, smoothing the elements, round %3…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2, smoothing the elements, round %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, smoothing the elements…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, smoothing the elements…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3, smoothing the elements, round %4…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3, smoothing the elements, round %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Meshing %1, about %Ln element: %2%, %3…</numerusform>
+            <numerusform>Meshing %1, about %Ln elements: %2%, %3…</numerusform>
         </translation>
     </message>
 </context>
@@ -1198,6 +1773,13 @@
         <translation>
             <numerusform>%1 to %2: %n iteration, residuals %3</numerusform>
             <numerusform>%1 to %2: %n iterations, residuals %3</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time(s)</source>
+        <translation>
+            <numerusform>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time</numerusform>
+            <numerusform>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n times</numerusform>
         </translation>
     </message>
 </context>
@@ -1669,6 +2251,20 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1: vibration of %n body(s)</source>
+        <translation>
+            <numerusform>%1: vibration of %n body</numerusform>
+            <numerusform>%1: vibration of %n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fall or knock of %n body(s)</source>
+        <translation>
+            <numerusform>%1: fall or knock of %n body</numerusform>
+            <numerusform>%1: fall or knock of %n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
         <translation>
             <numerusform>%1: static analysis of %n body</numerusform>
@@ -1853,6 +2449,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>To check (%n):</numerusform>
+            <numerusform>To check (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Not read (%n):</source>
         <translation>
             <numerusform>Not read (%n):</numerusform>
@@ -1947,6 +2550,13 @@
         <translation>
             <numerusform>Not read (%n):</numerusform>
             <numerusform>Not read (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>To check (%n):</numerusform>
+            <numerusform>To check (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2162,10 +2772,10 @@
 <context>
     <name>mitcad::LibraryBrowser</name>
     <message numerus="yes">
-        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s) to choose from&lt;/p&gt;</source>
+        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s), chosen in Place Component&lt;/p&gt;</source>
         <translation>
-            <numerusform>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row to choose from&lt;/p&gt;</numerusform>
-            <numerusform>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n rows to choose from&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row, chosen in Place Component&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n rows, chosen in Place Component&lt;/p&gt;</numerusform>
         </translation>
     </message>
 </context>
@@ -2265,6 +2875,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n design(s) in %1 use it: %2. They no longer follow it after the move: their components keep the bodies saved with them and do not update.</source>
+        <translation>
+            <numerusform>%n design in %1 uses it: %2. It no longer follows it after the move: its components keep the bodies saved with them and do not update.</numerusform>
+            <numerusform>%n designs in %1 use it: %2. They no longer follow it after the move: their components keep the bodies saved with them and do not update.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Added %n file(s) to %1 as a new version.</source>
         <translation>
             <numerusform>Added %n file to %1 as a new version.</numerusform>
@@ -2351,6 +2968,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n design is copied into the project and linked; changes to the copy come in with Update Link.</numerusform>
             <numerusform>%n designs are copied into the project and linked; changes to the copies come in with Update Link.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the parts folder and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n design is copied into the parts folder and linked; changes to the copy come in with Update Link.</numerusform>
+            <numerusform>%n designs are copied into the parts folder and linked; changes to the copies come in with Update Link.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2854,17 +3478,19 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 stiffer than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much stiffer, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: with %n wall loop the infill zones are %2 % stiffer than uniform infill of the same mass.</numerusform>
-            <numerusform>%1: with %n wall loops the infill zones are %2 % stiffer than uniform infill of the same mass.</numerusform>
+            <numerusform>%1: with %n wall loop the infill zones are %2 stiffer than uniform infill of the same mass.</numerusform>
+            <numerusform>%1: with %n wall loops the infill zones are %2 stiffer than uniform infill of the same mass.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 less stiff than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much less stiff, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: with %n wall loop the infill zones are %2 % less stiff than uniform infill of the same mass.</numerusform>
-            <numerusform>%1: with %n wall loops the infill zones are %2 % less stiff than uniform infill of the same mass.</numerusform>
+            <numerusform>%1: with %n wall loop the infill zones are %2 less stiff than uniform infill of the same mass.</numerusform>
+            <numerusform>%1: with %n wall loops the infill zones are %2 less stiff than uniform infill of the same mass.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2893,6 +3519,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>; %n face left out</numerusform>
             <numerusform>; %n faces left out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) of the views are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>%n file of the views is in the folder already. Replace it?</numerusform>
+            <numerusform>%n files of the views are in the folder already. Replace them?</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2981,6 +3614,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>Move %n Parameters to User Parameters</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Apply the changes to %n parameter(s)?</source>
+        <translation>
+            <numerusform>Apply the changes to %n parameter?</numerusform>
+            <numerusform>Apply the changes to %n parameters?</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::PolicyDialog</name>
@@ -3048,6 +3688,16 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n newer version on the remote%1: Sync takes it</numerusform>
             <numerusform>%n newer versions on the remote%1: Sync takes them</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ProjectsPanel</name>
+    <message numerus="yes">
+        <source>Drop to insert %n design(s)</source>
+        <translation>
+            <numerusform>Drop to insert %n design</numerusform>
+            <numerusform>Drop to insert %n designs</numerusform>
         </translation>
     </message>
 </context>
@@ -3199,6 +3849,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>MitCad Cloud did not take %n report that waited.</numerusform>
             <numerusform>MitCad Cloud did not take %n reports that waited.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) are being sent to MitCad Cloud already.</source>
+        <translation>
+            <numerusform>%n report is being sent to MitCad Cloud already.</numerusform>
+            <numerusform>%n reports are being sent to MitCad Cloud already.</numerusform>
         </translation>
     </message>
 </context>
@@ -3445,6 +4102,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
 </context>
 <context>
     <name>mitcad::agent::ChatController</name>
+    <message numerus="yes">
+        <source>MitCad&apos;s tools did not start in %1: %n assistant(s) are working in MitCad, the most it takes at once. Start a new conversation when one of them has finished.</source>
+        <translation>
+            <numerusform>MitCad&apos;s tools did not start in %1: %n assistant is working in MitCad, the most it takes at once. Start a new conversation when it has finished.</numerusform>
+            <numerusform>MitCad&apos;s tools did not start in %1: %n assistants are working in MitCad, the most it takes at once. Start a new conversation when one of them has finished.</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%n selected</source>
         <translation>
@@ -3855,10 +4519,38 @@ What is not sent within %n seconds is sent the next time the project opens.</num
 <context>
     <name>mitcad::moving</name>
     <message numerus="yes">
+        <source>%n releases stay marked only in the local project: MitCad Cloud keeps no releases.</source>
+        <translation>
+            <numerusform>%n release stays marked only in the local project: MitCad Cloud keeps no releases.</numerusform>
+            <numerusform>%n releases stay marked only in the local project: MitCad Cloud keeps no releases.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
         <translation>
             <numerusform>%1 with its %n folder is one project: one license, one history, one card in the gallery</numerusform>
             <numerusform>%1 with its %n folders is one project: one license, one history, one card in the gallery</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n design</numerusform>
+            <numerusform>%n designs</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n folder</numerusform>
+            <numerusform>%n folders</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n other files stay on this computer: only designs are uploaded.</source>
+        <translation>
+            <numerusform>%n other file stays on this computer: only designs are uploaded.</numerusform>
+            <numerusform>%n other files stay on this computer: only designs are uploaded.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

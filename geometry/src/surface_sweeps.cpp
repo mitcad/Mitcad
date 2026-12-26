@@ -54,6 +54,7 @@
 
 #include "exact_pipe_sides.hpp"
 #include "history.hpp"
+#include "leaning_sheet.hpp"
 #include "loft_merge.hpp"
 #include "spine.hpp"
 #include "sweep.hpp"
@@ -576,6 +577,59 @@ ShapePtr extrude_sheet(const std::string& feature, const std::vector<Path>& chai
   });
 }
 
+ShapePtr extrude_leaning_sheet(const std::string& feature, const std::vector<Path>& chains, const gp_Vec& shift,
+                               const gp_Dir& direction, double one, double two, const SheetTaper& taper) {
+  detail::require_finite("the distance", one);
+  detail::require_finite("the second distance", two);
+  if (!(one + two > 0.0)) {
+    throw std::invalid_argument("surface extrusion: the distances must add up to more than zero");
+  }
+  for (const double angle : {taper.one, taper.two}) {
+    if (!(std::abs(angle) < kFullTurn / 4.0 - 1.0e-9)) {
+      throw std::invalid_argument("the taper angle must lie between -90 and 90 degrees");
+    }
+  }
+  if (taper.left.size() != chains.size()) {
+    throw std::invalid_argument("each chain of curves needs the side its taper leans to");
+  }
+  const double cosine = taper.view.Dot(direction);
+  if (std::abs(cosine) < 1.0e-6) {
+    throw std::invalid_argument("the extrusion direction lies in the sketch plane");
+  }
+  return detail::run("surface extrusion", [&] {
+    // Built upright, along the view or against it, to the heights the
+    // direction reaches, and sheared along the direction where it slants.
+    const bool against = cosine < 0.0;
+    const gp_Dir up = against ? taper.view.Reversed() : taper.view;
+    const double height = std::abs(cosine);
+    const bool slants = height < 1.0 - 1.0e-12;
+    SheetParts parts;
+    for (std::size_t i = 0; i < chains.size(); ++i) {
+      const double side = taper.left[i] ? 1.0 : -1.0;
+      const double slope_one = side * std::tan(taper.one) / height;
+      const double slope_two = -side * std::tan(taper.two) / height; // below the plane heights are negative
+      std::vector<detail::LeaningSpan> spans;
+      if (two > 0.0 && one > 0.0) {
+        spans = {{-two * height, 0.0, slope_two}, {0.0, one * height, slope_one}};
+      } else {
+        spans.push_back({-two * height, one * height, one > 0.0 ? slope_one : slope_two});
+      }
+      ShapePtr walls = detail::leaning_walls(feature, chains[i], shift, taper.view, against, spans);
+      if (slants) {
+        const BRepAdaptor_Curve first(detail::model_edge(chains[i].front().curve));
+        walls = detail::sheared_along(*walls, first.Value(first.FirstParameter()).Translated(shift), up, direction);
+      }
+      parts.add(walls->occt());
+      for (int f = 0; f < walls->face_count(); ++f) {
+        for (const std::string& name : walls->face_names(f)) {
+          parts.name(walls->face(f), name);
+        }
+      }
+    }
+    return parts.shape("surface extrusion");
+  });
+}
+
 ShapePtr revolve_sheet(const std::string& feature, const std::vector<Path>& chains, const gp_Ax1& axis,
                        double angle1, double angle2) {
   detail::require_finite("the angle", angle1);
@@ -624,6 +678,8 @@ ShapePtr sweep_sheet(const std::string& feature, const std::vector<Path>& chains
       // Where the path meets the curves' plane, nearest their start.
       const BRepAdaptor_Curve first(wire.edges.front().first);
       const double at = spine.locate(plane, first.Value(first.FirstParameter()));
+      // On a closed path either way may run on over the path's start
+      // (`to` past the length, `from` negative; mitcad#7001).
       const double after = spine.closed() ? length : length - at;
       const double before = spine.closed() ? length : at;
       const double to = at + extent1 * after;

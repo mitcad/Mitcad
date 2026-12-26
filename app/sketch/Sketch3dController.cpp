@@ -27,6 +27,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/NoticePlaces.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
@@ -1213,6 +1214,9 @@ QString Sketch3dController::badgePlace(const Xyz& local, const QString& text) co
 }
 
 void Sketch3dController::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // The frame's axes and the badges and handles the overlay draws, in the
   // window, for UI tests (also where the view never paints).
   const QPoint window = m_viewer.mapTo(m_viewer.window(), QPoint(0, 0));

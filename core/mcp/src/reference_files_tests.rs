@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: MIT
-//! The reference in topic files (mitcad#5291): every heading has its row
-//! in the move's manifest, every link to the reference resolves (the old
-//! files `commands*.md` are gone since mitcad#5290, so a link to them
-//! never does), every section the tools' descriptions name exists, and
-//! no heading or text of the reference names a ticket.
+//! The reference in topic files (mitcad#5291): a heading with a row in the
+//! move's manifest is in its row's topic, every link to the reference
+//! resolves (the old files `commands*.md` are gone since mitcad#5290, so a
+//! link to them never does), every section the tools' descriptions name
+//! exists, and no heading or text of the reference names a ticket.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use super::*;
 
-/// The move's manifest: every heading of the reference, its old file and
-/// its topic (`tools/reference-move/manifest.tsv`).
+/// The move's manifest: the headings of the old files and their topics
+/// (`tools/reference-move/manifest.tsv`). A heading written in a topic file
+/// has no row (mitcad#6632).
 const MANIFEST: &str = include_str!("../../../tools/reference-move/manifest.tsv");
 /// The topic files in order (`tools/reference-move/topics.tsv`).
 const TOPICS: &str = include_str!("../../../tools/reference-move/topics.tsv");
 /// The old files of the reference, gone since its rewrite (mitcad#5290).
 const OLD_FILES: &[&str] = &["commands.md", "commands-2.md", "commands-3.md"];
 
-/// What to run when the reference and its manifest disagree.
+/// What to run when an old file or a link to one is back.
 const RUN_MOVE: &str =
     "run `python3 -I tools/reference-move/move.py`; add the heading to manifest.tsv";
 
@@ -78,10 +79,10 @@ fn anchors(text: &str) -> BTreeSet<String> {
     out
 }
 
-/// The manifest's rows: (heading, level) -> the topics that have it.
-fn manifest() -> BTreeMap<(String, usize), BTreeSet<String>> {
+/// A manifest's rows: (heading, level) -> the topics that have it.
+fn manifest(text: &str) -> BTreeMap<(String, usize), BTreeSet<String>> {
     let mut rows: BTreeMap<(String, usize), BTreeSet<String>> = BTreeMap::new();
-    for line in MANIFEST.lines().skip(1) {
+    for line in text.lines().skip(1) {
         let fields: Vec<&str> = line.split('\t').collect();
         if let &[_, _, level, topic, _, heading] = fields.as_slice() {
             rows.entry((heading.to_owned(), level.parse().unwrap_or(0)))
@@ -118,11 +119,12 @@ fn the_topic_files_are_those_of_the_topic_list() {
     assert_eq!(found, expected, "the topic files in {}", folder.display());
 }
 
-#[test]
-fn every_heading_of_the_topic_files_is_in_the_manifest() {
-    let rows = manifest();
-    let mut missing = Vec::new();
-    for (file, text) in REFERENCE_FILES {
+/// The headings of the topic files (name, text) that a manifest's rows have
+/// in another topic only. A heading without a row is a new one: no fault.
+fn headings_of_other_topics(manifest_text: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let rows = manifest(manifest_text);
+    let mut misplaced = Vec::new();
+    for (file, text) in files {
         let topic = file.trim_end_matches(".md");
         let lines: Vec<&str> = text.lines().collect();
         let mut fenced = false;
@@ -137,8 +139,7 @@ fn every_heading_of_the_topic_files_is_in_the_manifest() {
                 continue;
             }
             let title = line[level..].trim().to_owned();
-            let Some(topics) = rows.get(&(title.clone(), level)) else {
-                missing.push(format!("{file}: {line}"));
+            let Some(topics) = rows.get(&(title, level)) else {
                 continue;
             };
             // A context heading: another topic's section heading before
@@ -148,11 +149,45 @@ fn every_heading_of_the_topic_files_is_in_the_manifest() {
                 .find(|next| !next.trim().is_empty())
                 .is_some_and(|next| next.starts_with(&format!("{} ", "#".repeat(level + 1))));
             if !topics.contains(topic) && !context {
-                missing.push(format!("{file}: {line} (the manifest's topic: {topics:?})"));
+                misplaced.push(format!("{file}: {line} (the manifest's topic: {topics:?})"));
             }
         }
     }
-    assert!(missing.is_empty(), "{RUN_MOVE}:\n{}", missing.join("\n"));
+    misplaced
+}
+
+#[test]
+fn every_heading_with_a_row_is_in_its_topic() {
+    assert!(manifest(MANIFEST).len() > 1000, "the manifest's rows");
+    let misplaced = headings_of_other_topics(MANIFEST, REFERENCE_FILES);
+    assert!(
+        misplaced.is_empty(),
+        "headings that tools/reference-move/manifest.tsv has in another topic (move the section to \
+         that topic's file; a new section gets a heading of its own):\n{}",
+        misplaced.join("\n")
+    );
+}
+
+#[test]
+fn a_new_heading_needs_no_row_and_a_row_of_another_topic_is_found() {
+    let rows = "source\toccurrence\tlevel\ttopic\tby\theading\n\
+                commands.md\t1\t2\tcore\tscript\tCommands\n\
+                commands.md\t1\t3\tcore\tscript\tValues\n\
+                commands.md\t1\t3\tsolids\tscript\textrude\n";
+    let core = "# Core\n\n## Commands\n\nText.\n\n### Values\n\nText.\n\n\
+                ## A new section\n\nText.\n\n#### Values\n\nText.\n";
+    // A context heading (## Commands before its subsection) and a heading
+    // in a code block are no fault either.
+    let solids = "# Solids\n\n## Commands\n\n### extrude\n\nText.\n\n\
+                  ```markdown\n### Values\n```\n";
+    let files = [("core.md", core), ("solids.md", solids)];
+    assert_eq!(headings_of_other_topics(rows, &files), Vec::<String>::new());
+    let moved = format!("{solids}\n### Values\n\nText.\n");
+    let files = [("core.md", core), ("solids.md", moved.as_str())];
+    assert_eq!(
+        headings_of_other_topics(rows, &files),
+        ["solids.md: ### Values (the manifest's topic: {\"core\"})"]
+    );
 }
 
 #[test]

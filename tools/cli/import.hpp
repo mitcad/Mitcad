@@ -124,5 +124,8 @@ int import_sldprt(const std::vector<std::string>& args);
 // or neutral binary (.x_b) (mitcad#5979); --write-test writes the import's
 // test files into a folder.
 int import_xt(const std::vector<std::string>& args);
+// A .par or .psm component's bodies or an .asm assembly's components
+// (mitcad#6766); --write-test writes the import's test files into a folder.
+int import_par(const std::vector<std::string>& args);
 
 } // namespace mitcad::cli

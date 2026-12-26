@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/shape.rs: lists of shape handles, so Rust
+// C++ half of core/ffi-kernel/src/kernel/shape.rs: lists of shape handles, so Rust
 // can pass several shapes to the geometry library at once.
 
 #include <cstddef>

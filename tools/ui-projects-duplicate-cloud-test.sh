@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/projects app/cloud app/files/MainWindowDesignCopy.cpp core/cloud core/ffi/src/cloud.rs
-# check-all sources: core/model/src/file core/model/src/document/link_copies.rs tools/cli
+# check-all sources: core/model/src/file core/model-leaves/src/file core/model/src/document/link_copies.rs tools/cli
 # check-all sources: tools/ui-scripts/projects-duplicate-cloud.mitcad-ui
 # Duplicate Design… of the Projects panel into a MitCad Cloud project
 # (mitcad#6383) against the stand-in for the service that mitcad-cli serves

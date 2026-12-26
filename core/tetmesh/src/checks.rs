@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
 use fieldcraft_mesh::tet::tet_quality_stats;
+use mitcad_fea::element::smallest_jacobian_ratio;
 use mitcad_fea::mesh::TET10_FACES;
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -18,7 +19,8 @@ use crate::sizes::{LocalRegion, MeshSizes};
 use crate::surface::SurfaceMesh;
 use crate::volume::{MeshError, VolumeMesh};
 
-/// The elements' quality, from their corners.
+/// The elements' quality, from their corners but for the curved ones'
+/// Jacobian.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Quality {
     /// Degrees.
@@ -29,6 +31,10 @@ pub struct Quality {
     pub min_radius_ratio: f64,
     pub mean_radius_ratio: f64,
     pub min_scaled_jacobian: f64,
+    /// The curved elements' smallest Jacobian over their straight-sided
+    /// shape's (mitcad#6764, [`smallest_jacobian_ratio`]): 1 when every
+    /// element is straight, near 0 when one is nearly folded flat.
+    pub min_jacobian_ratio: f64,
     /// Elements with a dihedral angle below 10° or above 170°.
     pub slivers: usize,
     /// How many elements have a radius ratio in [0, 0.1), [0.1, 0.2), ...
@@ -166,6 +172,13 @@ pub fn check(
         let ratio = radius_ratio(corners);
         radius_ratios[((ratio * 10.0).floor().max(0.0) as usize).min(9)] += 1;
     }
+    // Only an element that may be lower than the lowest before it is looked
+    // at closely.
+    let min_jacobian_ratio = (0..mesh.elements.len())
+        .filter(|&e| crate::optimize::curved(mesh, e))
+        .fold(1.0, |least: f64, e| {
+            least.min(smallest_jacobian_ratio(&mesh.elements[e].map(point), least))
+        });
     Ok(MeshInfo {
         nodes: mesh.nodes.len(),
         elements: mesh.elements.len(),
@@ -180,6 +193,7 @@ pub fn check(
             min_radius_ratio: stats.min_radius_ratio,
             mean_radius_ratio: stats.mean_radius_ratio,
             min_scaled_jacobian: stats.min_scaled_jacobian,
+            min_jacobian_ratio,
             slivers: stats.slivers,
             radius_ratios,
         },

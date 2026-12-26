@@ -2154,6 +2154,12 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
             "length": {"mode": mode, "value": signed("length", false)?},
             "position": position,
             "radius": signed("radius", false)?,
+            // The file's wall spans the edge the file names, not the panel
+            // at the bend's start, where a side beside the edge leans
+            // outward (a chamfered corner, mitcad#6439): the bend's end
+            // runs from the panel's corner to the wall's *(seen: one
+            // flange, its history state)*.
+            "keep_width": true,
         });
         if decoded.is_empty() {
             // (A file without names of its edges: the flange's edge is the

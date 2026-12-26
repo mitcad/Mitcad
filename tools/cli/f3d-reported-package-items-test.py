@@ -106,10 +106,13 @@ def check_item(case, item, report):
             if not mirrored:
                 failures.append(f"no body of {name}'s mirror is matched to a body of the file")
             for b in mirrored:
-                volume = b.get("file_volume") or 0.0
-                off = abs(b.get("volume_difference") or 0.0)
-                if off > 1e-6 * max(1.0, volume):
-                    failures.append(f"{b.get('mitcad')}: its volume is off by {off} mm3")
+                # (Relative to the file's volume.)
+                off = b.get("volume_difference")
+                if off is None:
+                    failures.append(f"{b.get('mitcad')}: its volume was not compared")
+                elif abs(off) > 1e-6:
+                    failures.append(f"{b.get('mitcad')}: its volume is off by {off} of "
+                                    f"{b.get('file_volume')} mm3")
                 for key in ("center_distance", "box_distance"):
                     if (b.get(key) or 0.0) > 0.001:
                         failures.append(f"{b.get('mitcad')}: its {key} is {b.get(key)} mm")

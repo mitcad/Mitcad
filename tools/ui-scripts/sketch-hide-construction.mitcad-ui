@@ -12,6 +12,11 @@
 #      is drawn and pickable; Axis takes it, the preview computes; the
 #      command cancelled, the line hides again.
 #   5. Turned off again: the line drawn as before.
+# The pointer over Sketch1's Browser row (mitcad#6768, GitHub
+# mitcad/Mitcad#1940) draws the rectangle's 4 curves without the
+# construction line, with the preference off (1) and on (2); the line too
+# while Revolve's Axis takes sketch curves, and without it again, the
+# pointer still there, once the command is cancelled (4).
 # Preferences is a dialog on Windows and Linux (applied with OK).
 # Run by tools/ui-sketch-hide-construction-test.sh (Linux).
 expect-ever 'View area' 30
@@ -22,6 +27,11 @@ expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c1.construction' 
 
 # 1. Off by default: nothing left out.
 expect-no-log '^Construction curves hidden: F'
+mark
+hover-logged '^Browser Root/Sketches/Sketch1 at '
+wait-log '^Browser hover sketch: Root/Sketches/Sketch1 \(4 curves, ' 20
+hover-logged '^Browser Root/Sketches at '
+wait-log '^Browser hover sketch: none$' 20
 
 # 2. On in Preferences: the finished sketch's construction line goes.
 mark
@@ -39,6 +49,11 @@ wait-log '^Preferences: hide construction geometry of finished sketches on$'
 expect-setting sketch/hideFinishedConstruction true
 wait-log '^Construction curves hidden: F1 \(1\)$'
 wait-idle
+mark
+hover-logged '^Browser Root/Sketches/Sketch1 at '
+wait-log '^Browser hover sketch: Root/Sketches/Sketch1 \(4 curves, ' 20
+hover-logged '^Browser Root/Sketches at '
+wait-log '^Browser hover sketch: none$' 20
 
 # 3. Edited, the sketch shows its construction line; finished, it hides.
 mark
@@ -67,9 +82,13 @@ wait-log '^Revolve Axis: 1 sketch curve' 30
 wait-log '^Preview Revolve: ok' 60
 wait-idle 30
 mark
+hover-logged '^Browser Root/Sketches/Sketch1 at '
+wait-log '^Browser hover sketch: Root/Sketches/Sketch1 \(5 curves, ' 20
+mark
 key Escape
 wait-log '^Command Revolve cancelled' 30
 wait-log '^Construction curves hidden: F1 \(1\)$' 30
+wait-log '^Browser hover sketch: Root/Sketches/Sketch1 \(4 curves, ' 20
 wait-idle 30
 
 # 5. Off again: the construction line drawn as before.

@@ -10,7 +10,8 @@
 #   1. Box:1 with Replace with a link, the file given in a folder beside
 #      the project: before saving, the dialog says the file is outside the
 #      project, so a link to it is not followed, and offers Save into the
-#      Project and Link (the default), Save There and Link and Cancel.
+#      Project and Link (the default), Save There and Link and Cancel; a
+#      question, not a warning (mitcad#6513).
 #      Enter saves into the project's parts folder and links that file;
 #      nothing is written outside.
 #   2. Plate:1 without Replace with a link, outside the project: no
@@ -78,8 +79,8 @@ ui_expect_new "replace with a link checked: yes" "the box is checked"
 ui_step "Save… (Enter)"                    ui_key Return
 ui_expect_new "Save Component as Design dialog: replace with a link: yes" "replaced"
 ui_step "a file beside the project"        ui_type_path "Save Design File" "$OUTSIDE/Box.mitcad"
-ui_expect_new "Save Component as Design outside the project: Box.mitcad (project); choices Save into the Project and Link | Save There and Link | Cancel" \
-  "the dialog offers the project, the file as asked and Cancel"
+ui_expect_new "Save Component as Design outside the project: Box.mitcad (project); choices Save into the Project and Link | Save There and Link | Cancel; icon question" \
+  "a question that offers the project, the file as asked and Cancel"
 ui_expect_new "Save Component as Design outside the project text: Box.mitcad is outside this design's project, so a link to it is not followed: changes to the file will not come in. Save it into the project's parts folder and link that file, or save it where you chose and link it as it is." \
   "the dialog says in words why and what to do"
 ui_focus_dialog '^Save Component as Design$'

@@ -504,9 +504,10 @@ function Ui-IconsOnly {
 # MITCAD_UPDATE_URL). The window is Docked (--chrome=docked) with the
 # toolbar's icons only (Ui-IconsOnly), which the tests were written for, unless the arguments choose a layout (--chrome)
 # or -DefaultChrome leaves it to the preference and the default (Floating
-# since mitcad#429).
+# since mitcad#429). File dialogs are Qt's own (--no-native-dialogs) unless
+# -NativeDialogs is given (mitcad#6553: the system's).
 function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recovery, [switch]$Updates,
-                     [switch]$DefaultChrome, [int]$ViewSeconds = 6) {
+                     [switch]$DefaultChrome, [int]$ViewSeconds = 6, [switch]$NativeDialogs) {
   Ui-StopApp
   $script:UiLog = Join-Path $script:UiOut "$Name.log"
   Remove-Item -Force $script:UiLog -ErrorAction SilentlyContinue
@@ -551,6 +552,10 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # an earlier OK (mitcad#1028), as in the Linux tests; a test of the
   # remembered values sets it to 1 first.
   if (-not $env:MITCAD_REMEMBER_PANEL_VALUES) { $env:MITCAD_REMEMBER_PANEL_VALUES = '0' }
+  # Each start opens its design as if for the first time, not with the rows
+  # and groups an earlier start folded (mitcad#6572), as in the Linux tests; a
+  # test of that memory sets it to 1 first.
+  if (-not $env:MITCAD_REMEMBER_DESIGN_FOLDS) { $env:MITCAD_REMEMBER_DESIGN_FOLDS = '0' }
   # MitCad starts on an empty design, not on the Start tab (mitcad#1258), as
   # in the Linux tests; a test of the Start page sets it to 1 first.
   if (-not $env:MITCAD_START_PAGE) { $env:MITCAD_START_PAGE = '0' }
@@ -586,7 +591,8 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   if (-not $env:MITCAD_RESULT_STORE) { $env:MITCAD_RESULT_STORE = 'off' }
   # The app writes its log into the file as it goes (stderr is unbuffered),
   # so the helpers read it meanwhile.
-  $options = @('--no-native-dialogs')
+  $options = @()
+  if (-not $NativeDialogs) { $options += '--no-native-dialogs' }
   if (-not $Recovery) { $options += '--no-recovery' }
   # A look review's run (tools/ui-windows-drafting-look-test.ps1,
   # mitcad#5347): the layout and the theme it asks for, the toolbar as it

@@ -24,6 +24,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/LengthUnits.hpp"
@@ -389,6 +390,9 @@ void MeasureHistoryView::logPlaces() {
   m_list->doItemsLayout();
   fitHeight();
   QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QStringList lines = places();
   if (lines.isEmpty() || lines == m_logged) {
     return;

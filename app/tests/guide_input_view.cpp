@@ -18,6 +18,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QVBoxLayout>
+#include <QVector>
 #include <QWidget>
 
 #include <cstdio>
@@ -25,12 +26,29 @@
 
 namespace {
 
-void settle() {
+// Lays out what changed: until the window's widgets and scroll bars have
+// stayed the same for three passes, at most 100 ms.
+void settle(const QWidget& window) {
+  const auto places = [&window] {
+    QVector<QRect> now;
+    for (const QWidget* child : window.findChildren<QWidget*>()) {
+      now.append(child->geometry());
+    }
+    for (const QScrollBar* bar : window.findChildren<QScrollBar*>()) {
+      now.append(QRect(bar->maximum(), bar->value(), 0, 0));
+    }
+    return now;
+  };
   QElapsedTimer clock;
   clock.start();
-  while (clock.elapsed() < 100) {
+  QVector<QRect> before = places();
+  int still = 0;
+  while (still < 3 && clock.elapsed() < 100) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    const QVector<QRect> now = places();
+    still = now == before ? still + 1 : 0;
+    before = now;
   }
 }
 
@@ -76,11 +94,11 @@ int guideInputViewTests() {
   }
   page->setWidget(panel);
   window.show();
-  settle();
+  settle(window);
   QScrollBar* bar = page->verticalScrollBar();
   check(bar->maximum() > 0, "the rows are higher than the page's view");
   bar->setValue(0);
-  settle();
+  settle(window);
 
   QLineEdit* first = fields.front();
   QLineEdit* last = fields.back(); // Operation, below the view
@@ -92,7 +110,7 @@ int guideInputViewTests() {
   check(shownPart(last, last->rect()).isNull(), "a row below the view: none of it");
   // Half in view: that half, within the view.
   bar->setValue(last->y() + last->height() - view.height() - 15);
-  settle();
+  settle(window);
   const QRect half = shownPart(last, last->rect());
   check(!half.isNull() && half.height() == 15 && view.contains(half), "a row half in view: the half in view");
   // A part of the control (a value field's text): clipped the same way.
@@ -102,7 +120,7 @@ int guideInputViewTests() {
   // Brought into view: as little as it takes, its room round it within
   // the page's range; once in view, nothing moves.
   bar->setValue(0);
-  settle();
+  settle(window);
   check(scrollIntoView(last, 6), "a row below the view: the page scrolls");
   check(bar->value() == bar->maximum(), "the last row: the page scrolled to its end");
   check(shownPart(last, last->rect()) == globalRect(last), "the row brought into view: all of it");
@@ -114,10 +132,10 @@ int guideInputViewTests() {
   // A hidden row: none of it.
   QLineEdit* hidden = fields.at(5);
   hidden->hide();
-  settle();
+  settle(window);
   check(shownPart(hidden, hidden->rect()).isNull(), "a hidden row: none of it");
   hidden->show();
-  settle();
+  settle(window);
 
   // A page in a card that scrolls too (the Floating card): the outer view
   // clips as well, and both scroll to the row.
@@ -148,15 +166,20 @@ int guideInputViewTests() {
   innerRows->setContentsMargins(0, 0, 0, 0);
   innerRows->setSpacing(0);
   QLineEdit* deep = nullptr;
+  QLineEdit* fourth = nullptr;
   for (int i = 0; i < 12; ++i) {
     deep = new QLineEdit;
     deep->setFixedHeight(30);
     innerRows->addWidget(deep);
+    if (i == 3) {
+      fourth = deep;
+    }
   }
   inner->setWidget(innerPanel);
   card->setWidget(cardContent);
   outerWindow.show();
-  settle();
+  settle(outerWindow);
+  check(shownPart(fourth, fourth->rect()).isNull(), "a row in the page's view but below the card's: none of it");
   check(shownPart(deep, deep->rect()).isNull(), "a row below both views: none of it");
   check(scrollIntoView(deep, 6), "a row below both views: they scroll");
   check(shownPart(deep, deep->rect()) == globalRect(deep), "a row below both views: all of it once scrolled");

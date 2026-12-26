@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# The design tools/ui-scripts/cam.mitcad-ui saved, opened in a new start of
+# tools/ui-cam-test.sh (mitcad#6622): no lines are kept yet, so Generate
+# reads the moves of every operation of Setup 1. The wrapper compares the
+# toolpaths drawn with those the first start drew.
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM moves read of Setup 1: Drill 1, Facing 1, Pocket 1, 3D Roughing 1, Waterline Finishing 1, Horizontal Finishing 1$' 60
+wait-log '^CAM toolpath links of Setup 1: Drill 1 from none to .*; Horizontal Finishing 1 from .* segments$'
+wait-log '^CAM generate Setup 1: Drill 1 up_to_date, '
+wait-idle
+expect-never 'TestDriver: FAIL|CAM generate .* failed'

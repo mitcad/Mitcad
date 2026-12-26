@@ -147,8 +147,19 @@ pub fn item_status(outcome: &str, note: Option<&str>, deviates: bool) -> Status 
         "component" => Status::ok("came in as a component"),
         "occurrence" => Status::ok("came in as occurrences"),
         "included" => Status::ok("came in as part of another object's result"),
+        // The bodies a file stores (`is_stored_body`).
+        "valid" => Status::ok("came in as a valid body"),
+        "not valid" => Status::error("came in, but the body is not valid"),
+        "not built" => Status::error("could not be built: the note says why"),
         _ => Status::warning("came in in a way the report does not know"),
     }
+}
+
+/// Whether an item's `outcome` is that of a body stored in the file, not a
+/// feature's: the items of the imports without a history (`.sldprt`, XT,
+/// `.par`) are the file's bodies.
+fn is_stored_body(outcome: &str) -> bool {
+    matches!(outcome, "valid" | "not valid" | "not built")
 }
 
 /// The relative volume difference as the messages show it.
@@ -222,8 +233,9 @@ pub fn stored_body_status(body: &Value, compared: Option<&Status>) -> Status {
     }
 }
 
-/// The status of an assembly's referenced file (an `.iam` import's
-/// `files`: `status`, `found`, `kind`, `part`).
+/// The status of an assembly's referenced file (its import's `files`:
+/// `status`, `found`, `kind`, `part`). A sub-assembly that came in is
+/// `imported` in an `.iam` import, `placed` in the `.sldasm` and `.asm` ones.
 pub fn file_status(file: &Value) -> Status {
     let status = file["status"].as_str().unwrap_or_default();
     if file["found"] == "missing" || status == "missing" {
@@ -232,10 +244,10 @@ pub fn file_status(file: &Value) -> Status {
     if status.starts_with("a cycle") {
         return Status::warning("the sub-assembly contains itself: it was left out");
     }
-    if status != "imported" {
+    if !matches!(status, "imported" | "placed") {
         return Status::error("the file could not be imported");
     }
-    if file["kind"] == "assembly" {
+    if status == "placed" || file["kind"] == "assembly" {
         return Status::ok("found and placed");
     }
     let part = &file["part"];
@@ -548,7 +560,11 @@ fn annotate_items(design: &mut Value, tally: &mut Tally) {
         };
         let deviates = item["accepted_deviation"].is_object();
         let status = item_status(&outcome, note_of(item).as_deref(), deviates);
-        tally.features.count(status.status);
+        if is_stored_body(&outcome) {
+            tally.bodies.count(status.status);
+        } else {
+            tally.features.count(status.status);
+        }
         if outcome == "parametric" && status.status == RowStatus::Ok {
             tally.parametric += 1;
         }
@@ -1348,6 +1364,56 @@ mod tests {
         assert_eq!(
             result["verdict"]["message"],
             "1 file could not be imported."
+        );
+    }
+
+    /// A sub-assembly that came in is no failed file (mitcad#6766: the
+    /// verdict said "1 file could not be imported" of it).
+    #[test]
+    fn a_placed_sub_assembly_is_ok() {
+        let mut result = json!({"report": {"format": "asm", "files": [
+            {"found": "beside the assembly", "status": "imported", "kind": "part"},
+            {"found": "beside the assembly", "status": "placed", "kind": "assembly"},
+        ], "warnings": ["the feature history was not brought in"]}});
+        annotate(&mut result);
+        for file in result["report"]["files"].as_array().expect("files") {
+            assert_eq!(file["row_status"], "ok", "{file}");
+        }
+        assert_eq!(result["verdict"]["message"], "Came in with 1 warning.");
+        let failed =
+            json!({"found": "beside the assembly", "status": "failed", "kind": "assembly"});
+        assert_eq!(file_status(&failed).status, RowStatus::Error);
+    }
+
+    /// The items of an import without a history are the file's bodies: a
+    /// valid one is no warning, one not valid or not built an error
+    /// (mitcad#6766).
+    #[test]
+    fn stored_bodies_listed_as_items_count_as_bodies() {
+        let of = |outcomes: &[&str], warnings: &[&str]| {
+            let items: Vec<Value> = outcomes
+                .iter()
+                .map(|o| json!({"name": "Body", "type": "solid", "outcome": o, "note": ""}))
+                .collect();
+            let mut result =
+                json!({"report": {"format": "par", "items": items, "warnings": warnings}});
+            annotate(&mut result);
+            result
+        };
+        let valid = of(&["valid"], &[]);
+        assert_eq!(valid["report"]["items"][0]["row_status"], "ok");
+        assert_eq!(valid["verdict"]["status"], "ok");
+        assert_eq!(
+            valid["verdict"]["message"],
+            "Everything came in: the body is valid."
+        );
+        let warned = of(&["valid", "valid"], &["no history", "no flat pattern"]);
+        assert_eq!(warned["verdict"]["message"], "Came in with 2 warnings.");
+        let broken = of(&["valid", "not valid", "not built"], &[]);
+        assert_eq!(broken["verdict"]["status"], "error");
+        assert_eq!(
+            broken["verdict"]["message"],
+            "2 bodies are missing or not valid."
         );
     }
 

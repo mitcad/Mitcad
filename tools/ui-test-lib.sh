@@ -117,6 +117,11 @@ export MITCAD_ASK_ACTIVATE_COMPONENT=0
 # ui_start_app.
 export MITCAD_REMEMBER_PANEL_VALUES=0
 export MITCAD_PANEL_DEFAULTS=0
+# Each start opens its design as if for the first time (mitcad#6572): the
+# Browser's rows and the timeline's groups are not as an earlier start of the
+# test, in the other layout for one, left them, nor are the cards collapsed.
+# A test of that memory sets it to 1 after sourcing this file.
+export MITCAD_REMEMBER_DESIGN_FOLDS=0
 # Designs outside projects get no owner file beside them (mitcad#5170): the
 # tests count the files of their folders, kill MitCad and open one design in
 # two. A test of the lock sets it to 1 before ui_start_app.
@@ -1149,6 +1154,7 @@ ui_panel_reveal() {
     return 0
   fi
   local view="Panel $panel view y " line place top bottom bx by y count margin=12 i j
+  local scrolled moved away button notches=0 step=0 before=0
   # The places and the view of one settled layout, logged whole: the panel
   # logs its places again 50 ms after a row of it moved (CommandPanel's
   # moved check, which the sync waits for), and a place read before that
@@ -1158,9 +1164,10 @@ ui_panel_reveal() {
   ui_sync >&2
   for i in $(seq 1 30); do
     line=$(grep -F -- "$view" "$UI_LOG" | tail -1)
-    [[ $line =~ \ view\ y\ (-?[0-9]+)\ to\ (-?[0-9]+),\ scrolled\ [0-9]+\ of\ [0-9]+,\ bar\ at\ ([0-9]+),([0-9]+)$ ]] ||
+    [[ $line =~ \ view\ y\ (-?[0-9]+)\ to\ (-?[0-9]+),\ scrolled\ ([0-9]+)\ of\ [0-9]+,\ bar\ at\ ([0-9]+),([0-9]+)$ ]] ||
       return 0
-    top=${BASH_REMATCH[1]} bottom=${BASH_REMATCH[2]} bx=${BASH_REMATCH[3]} by=${BASH_REMATCH[4]}
+    top=${BASH_REMATCH[1]} bottom=${BASH_REMATCH[2]} scrolled=${BASH_REMATCH[3]}
+    bx=${BASH_REMATCH[4]} by=${BASH_REMATCH[5]}
     # (A cut's row the page has scrolled away is "Cut target row C2@O2
     # scrolled away at x,y", where the page would show it, mitcad#5866: its
     # last "at" place can be one of an edit before.)
@@ -1173,10 +1180,31 @@ ui_panel_reveal() {
       return 0
     count=$(wc -l < "$UI_LOG")
     # Button 5 scrolls the panel down (a place below the view, or a row
-    # scrolled away in the view's lower half), 4 up.
+    # scrolled away in the view's lower half), 4 up; `away` is how far the
+    # place is from the view's nearer end.
+    if [ "$y" -gt $((bottom - margin)) ] ||
+      { [[ $place == *" scrolled away at "* ]] && [ "$y" -gt $(((top + bottom) / 2)) ]; }; then
+      button=5 away=$((y - (bottom - margin)))
+    else
+      button=4 away=$((top + margin - y))
+    fi
+    # The first round is one notch, which tells how far a notch scrolls;
+    # the next sends at once the notches still missing, the last of which
+    # is the first that brings the place into the view, where notches one
+    # at a time end too. Each round waits for the panel's places logged
+    # whole, about 0.4 s: a check box 790 px under the view took 14 of
+    # them, 6 s a click (mitcad#6805). A notch cut short by the panel's end
+    # moves less: the longest seen counts.
+    if [ "$notches" -gt 0 ]; then
+      moved=$((scrolled - before))
+      moved=$((${moved#-} / notches))
+      [ "$moved" -le "$step" ] || step=$moved
+    fi
+    notches=1
+    [ "$step" -eq 0 ] || [ "$away" -le "$step" ] || notches=$(((away + step - 1) / step))
+    before=$scrolled
     xdotool mousemove $((X + bx * UI_SCALE)) $((Y + by * UI_SCALE)) sleep 0.08 \
-      click "$([ "$y" -gt $((bottom - margin)) ] || { [[ $place == *" scrolled away at "* ]] &&
-        [ "$y" -gt $(((top + bottom) / 2)) ]; } && echo 5 || echo 4)"
+      click --repeat "$notches" --delay 20 "$button"
     for j in $(seq 1 30); do
       grep -qF -- "$view" < <(tail -n +$((count + 1)) "$UI_LOG") && break
       sleep 0.1
@@ -1994,7 +2022,7 @@ ui_key_ready() {
 }
 
 # ui_library_fetched "dialog title regex" [seconds]: after Fetch All (Library
-# Sources) or Update (Insert from Library), before the dialog's next key:
+# Sources; Update has ui_library_updated), before the dialog's next key:
 # the fetch is over (up to the seconds given, default 30, since the mark) and
 # the dialog that asked has the keyboard again. A fetch that takes long
 # enough shows the Fetch Libraries progress window, which is modal to that
@@ -2009,6 +2037,17 @@ ui_key_ready() {
 ui_library_fetched() {
   ui_expect_new "Library fetch of " "the fetch is over" "${2:-30}"
   ui_focus_dialog "$1"
+}
+
+# ui_library_updated "words" [seconds]: after Update in Insert from Library
+# (mitcad#6917): its one report at the end, which says these words, closed;
+# Insert from Library has the keyboard again.
+ui_library_updated() {
+  ui_expect_new "Library browser update report: " "Update's report" "${2:-30}"
+  ui_expect_new "$1" "the report says: $1"
+  ui_focus_dialog '^Update$'
+  ui_step "close the report (Return)"      ui_key Return
+  ui_focus_dialog '^Insert from Library$'
 }
 
 # ui_shown_windows: the titles of the windows on the display, for a failure's

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_outline.rs (mitcad#1265).
+// C++ half of core/ffi-kernel/src/kernel/face_outline.rs (mitcad#1265).
 
 #include <array>
 

@@ -35,6 +35,7 @@ class DocumentHost;
 class RenderEnvironmentDialog;
 class RenderImageDialog;
 class RenderMode;
+enum class CubeBodyResult; // view/CubeBodyChoice.hpp
 
 // The display settings of the view (U5), kept in the user's settings
 // (group "view").
@@ -279,7 +280,10 @@ public:
   // followCubeBody, after each change of the model and a save, draws the
   // body as it is now in the design that holds it and keeps that copy; a
   // body no longer in it, or one with nothing to draw, leaves the last
-  // copy. Log "Orientation cube body chosen: <name>", "Orientation cube
+  // copy, without a message. A chosen body that is refused leaves the
+  // corner as it is and is told as an error with its reason (mitcad#6510,
+  // cubeBodyNotice), a design still computing before the dialog opens too
+  // (mitcad#6611). Log "Orientation cube body chosen: <name>", "Orientation cube
   // body choice canceled", "Orientation cube restored (from the menu)".
   void chooseCubeBody();
   void restoreCubeBody();
@@ -494,9 +498,9 @@ private:
   // or the file it was saved in.
   bool holdsKeptCubeBody() const;
   // Draws a body of the design as it is now in the cube's place and keeps
-  // that copy; false, with the corner as it was, when the design has no such
-  // body or it has nothing to draw.
-  bool drawCubeBody(const QString& uid);
+  // that copy; else why not (view/CubeBodyChoice.hpp), with the corner as it
+  // was.
+  CubeBodyResult drawCubeBody(const QString& uid);
   void setRendered(bool on);
   // View › Component Colors' groupings (mitcad#5523): sets the grouping,
   // turns Component Colors on when it is off, saves and logs both

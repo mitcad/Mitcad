@@ -271,6 +271,7 @@ void neededTests() {
           // The fit's height at the box's middle is what it needs there
           // seen square to it.
           const std::optional<TurntableFraming> fit = mitcad::turntableFit(camera, deep, aspect, false);
+          CHECK(fit.has_value());
           if (fit && !perspective) {
             CHECK(nearly(mitcad::turntableHeightNeeded(camera, deep, fit->target, aspect), fit->height, 1e-6));
           }
@@ -419,6 +420,7 @@ void sequentialExplodeTests() {
         const std::optional<TurntableFraming> fit = mitcad::turntableFit(camera, poseAt(time), aspect, false);
         const TurntableFraming& end = time == 0.0 ? framings.front() : framings.back();
         CHECK(fit && end.target.Distance(fit->target) < 1e-9);
+        CHECK(fit && (perspective || holds(camera, *fit, poseAt(time), aspect)));
         if (fit && holds(camera, *fit, poseAt(time), aspect)) {
           CHECK(nearly(end.height, fit->height, 1e-9));
         }
@@ -469,6 +471,8 @@ void outAndBackTests() {
       const std::optional<TurntableFraming> end = mitcad::turntableFit(camera, poseAt(0.0), aspect, false);
       CHECK(end.has_value());
       CHECK(nearly(framings.front().height, framings.back().height, 1e-9));
+      // Orthographic: always held by their own fit.
+      CHECK(end && (perspective || holds(camera, *end, poseAt(0.0), aspect)));
       if (end && holds(camera, *end, poseAt(0.0), aspect)) {
         CHECK(nearly(framings.front().height, end->height, 1e-9));
       }

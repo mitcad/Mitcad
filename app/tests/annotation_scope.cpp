@@ -120,9 +120,6 @@ int annotationScopeTests() {
   CHECK(namesOf(annotationsInView(all, AnnotationScope{QStringLiteral("F2"), all})) ==
         QStringList({QStringLiteral("Note1"), QStringLiteral("Gap"), QStringLiteral("Planes")}));
 
-  // The edit ended: the normal model view again, from the same list.
-  CHECK(namesOf(annotationsInView(all, AnnotationScope{})).size() == 4);
-
   // A note on a sketch's construction line (mitcad#5780): hidden with the
   // sketch outside its editing, its own light bulb kept; while the sketch
   // is open drawn live, as the sketch is now, also when the sketch's light

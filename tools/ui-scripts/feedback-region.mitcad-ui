@@ -39,6 +39,8 @@ wait-log '^Feedback form for a region: kind bug, screenshot on, the description 
 expect-no-log '^Feedback region: canceled'
 focus-dialog '^Send Feedback$'
 wait-log "^Feedback screenshot ${w}x${h}$"
+# Whole on the screen, its frame and the taskbar counted (mitcad#6692).
+expect-dialog-fits
 type 'Wrong color here'
 button '^Preview'
 wait-log "^Feedback form: kind bug, summary '', description 16 characters, contact none, diagnostics on, screenshot ${w}x${h}, design off, logs off, screenshot private$"

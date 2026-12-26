@@ -394,6 +394,8 @@ fn results_file_keeps_beams_and_shells() {
         // Topology optimisation (mitcad#3281).
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     };
     let read = decode(&encode(&results)).expect("reads back");
     assert_eq!(read, results);

@@ -38,12 +38,30 @@ fn each_replayed_item_reports_its_time() {
 /// The part of an item's time its definitions took to evaluate
 /// (mitcad#5048) is to the hundredth, never more than the item's whole
 /// time, and in the JSON report as `evaluated_seconds` only when there is
-/// one.
+/// one: the extrusion's here, whose kernel call takes 30 ms, not the
+/// sketch's.
 #[test]
 fn the_definitions_part_of_an_items_time_stays_within_it() {
-    let mut doc = Document::new(MockKernel::default());
-    let report = import(&mut doc, &block_dump());
+    wall_clock();
+    let kernel = replay_kernel();
+    *kernel.on_call.borrow_mut() = Some((
+        "extrude_feature",
+        Box::new(|_: &MockKernel| std::thread::sleep(std::time::Duration::from_millis(30))),
+    ));
+    let mut doc = Document::new(kernel);
+    let report = import_design(
+        &mut doc,
+        &block_dump(),
+        &mut NoGeometry,
+        &Options::default(),
+    );
     assert_eq!(report.items.len(), 2, "{}", report.text());
+    let evaluated = report.items[1].evaluated_seconds;
+    assert!(
+        evaluated.is_some_and(|s| s >= 0.02),
+        "{evaluated:?}: {}",
+        report.text()
+    );
     for item in &report.items {
         let Some(evaluated) = item.evaluated_seconds else {
             continue;

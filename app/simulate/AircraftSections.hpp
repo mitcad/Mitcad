@@ -14,6 +14,12 @@
 
 namespace mitcad::simulate {
 
+// A length read off the aircraft: "163.5 mm".
+QString aircraftLength(double mm, int decimals, const Units& units);
+// Where a section is, `at` from 0 at the root to 1 at the tip: "50 % of the
+// way out".
+QString sectionPlace(double at);
+
 // `surface` and `at` (0 at the root to 1 at the tip) choose the section that
 // is marked; none when the surface is not in the answer.
 FlowScene sectionScene(const QJsonObject& read, const QString& surface, double at, const Units& units);

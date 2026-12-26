@@ -11,7 +11,8 @@
 // for none); the Options tab's rows' values of a closed table
 // (configurations::rowValues); and Edit Options following the row a closed
 // table's options chose (componentform::followRow). On Qt's offscreen
-// platform.
+// platform. On a tool card the row is shown by its designation alone, and
+// Place Component's options take the size a hole chose (mitcad#6920).
 #include "UnitTests.hpp"
 #include "browser/ConfigurationsData.hpp"
 #include "forms/FormData.hpp"
@@ -151,7 +152,8 @@ void closedTableShowsTheRow() {
   CHECK(!form.focusOrder().contains(form.rowChooser()));
   QLabel* shown = form.shownRow();
   CHECK(shown->isVisibleTo(&form) && shown->text() == QStringLiteral("Drawer front 300 mm"));
-  CHECK(shown->toolTip().endsWith(QStringLiteral("300 mm")));
+  // The tooltip gives the row's name, not its designation.
+  CHECK(shown->toolTip() == forms::shownRowTip(QStringLiteral("300 mm")));
   // Under the fields.
   QWidget* length = form.control(QStringLiteral("Length"));
   CHECK(length != nullptr);
@@ -177,6 +179,77 @@ cfg::Row tableRow(const QString& length, const QString& depth) {
   row.name = length;
   row.values = {qMakePair(QStringLiteral("Length"), length), qMakePair(QStringLiteral("Depth"), depth)};
   return row;
+}
+
+// On a tool card (Place Component, Edit Options; mitcad#6920) the row is
+// shown by its designation alone, when no field shows it already.
+void cardShowsTheDesignation() {
+  // A bare name ("400 mm", with no designation): nothing.
+  CHECK(forms::cardDesignation(forms::readForm(drawerFront(true, true, QStringLiteral("400 mm")))).isEmpty());
+  CHECK(forms::cardDesignation(forms::readForm(drawerFront(true, true, QString()))).isEmpty());
+  // A designation no field shows.
+  QJsonObject named = drawerFront(true, true, QStringLiteral("300 mm"));
+  CHECK(forms::cardDesignation(forms::readForm(named)) == QStringLiteral("Drawer front 300 mm"));
+  // One the field Length shows ("400 mm").
+  QJsonArray rows = named.value(QStringLiteral("rows")).toArray();
+  QJsonObject first = rows.at(0).toObject();
+  first.insert(QStringLiteral("designation"), QStringLiteral("400 mm"));
+  rows.replace(0, first);
+  named.insert(QStringLiteral("rows"), rows);
+  CHECK(forms::cardDesignation(forms::readForm(named)).isEmpty());
+
+  ParameterForm form([](const QJsonObject&) {});
+  form.setDesignationOnly(true);
+  form.setForm(drawerFront(true, true, QStringLiteral("300 mm")));
+  CHECK(form.shownRow()->isVisibleTo(&form) && form.shownRow()->text() == QStringLiteral("Drawer front 300 mm"));
+  form.setForm(drawerFront(true, true, QStringLiteral("400 mm")));
+  CHECK(!form.shownRow()->isVisibleTo(&form) && form.shownRow()->text().isEmpty());
+  form.setForm(named);
+  CHECK(!form.shownRow()->isVisibleTo(&form));
+}
+
+// What an edit sets by hand, and the size a hole chose taken into the form's
+// values (mitcad#6920): a closed table's row, an open table's option.
+void sizeOfTheHole() {
+  const forms::Form closed = forms::readForm(drawerFront(true, true, QStringLiteral("400 mm")));
+  const componentform::ByHand set = componentform::byHand(
+      forms::configureCommand(QStringLiteral("Length"), QStringLiteral("300 mm")), closed, closed);
+  CHECK(set.set == QStringList{QStringLiteral("Length")} && set.reset.isEmpty());
+  const componentform::ByHand reset =
+      componentform::byHand(forms::resetCommand(QStringLiteral("Length")), closed, closed);
+  CHECK(reset.set.isEmpty() && reset.reset == QStringList{QStringLiteral("Length")});
+  // Another row: the row, and the fields it changed.
+  QJsonObject after = drawerFront(true, true, QStringLiteral("300 mm"));
+  QJsonObject length = after.value(QStringLiteral("fields")).toArray().at(0).toObject();
+  length.insert(QStringLiteral("value"), 300.0);
+  length.insert(QStringLiteral("text"), QStringLiteral("300 mm"));
+  after.insert(QStringLiteral("fields"), QJsonArray{length});
+  const componentform::ByHand row = componentform::byHand(forms::applyRowCommand(QStringLiteral("300 mm")), closed,
+                                                          forms::readForm(after));
+  CHECK(row.set.size() == 2 && row.set.contains(QStringLiteral("Length")));
+
+  const QJsonObject size{{QStringLiteral("by"), QStringLiteral("diameter")},
+                         {QStringLiteral("config"), QStringLiteral("300 mm")},
+                         {QStringLiteral("options"), QJsonObject{{QStringLiteral("Length"), QStringLiteral("300 mm")}}}};
+  componentform::LibraryEdit edit;
+  CHECK(componentform::takeSize(edit, closed, size));
+  CHECK(edit.config == QStringLiteral("300 mm") && edit.values.isEmpty());
+  // The value tried before follows; the others stay.
+  edit = componentform::LibraryEdit();
+  edit.values = {{QStringLiteral("Length"), QStringLiteral("400 mm")}, {QStringLiteral("Color"), QStringLiteral("Oak")}};
+  CHECK(componentform::takeSize(edit, closed, size));
+  CHECK(edit.values.value(QStringLiteral("Length")).toString() == QStringLiteral("300 mm"));
+  CHECK(edit.values.value(QStringLiteral("Color")).toString() == QStringLiteral("Oak"));
+  // An open table: the option tried, no row; the size it has already is no
+  // change.
+  const forms::Form open = forms::readForm(drawerFront(false, false, QString()));
+  edit = componentform::LibraryEdit();
+  CHECK(componentform::takeSize(edit, open, size));
+  CHECK(edit.config.isEmpty() && edit.values.value(QStringLiteral("Length")).toString() == QStringLiteral("300 mm"));
+  edit = componentform::LibraryEdit();
+  QJsonObject same = size;
+  same.insert(QStringLiteral("options"), QJsonObject{{QStringLiteral("Length"), QStringLiteral("400 mm")}});
+  CHECK(!componentform::takeSize(edit, open, same));
 }
 
 void rowsValues() {
@@ -232,6 +305,8 @@ int configurationRowsTests() {
   choiceAndWords();
   openTableOffersPresets();
   closedTableShowsTheRow();
+  cardShowsTheDesignation();
+  sizeOfTheHole();
   rowsValues();
   editOptionsFollowsTheRow();
   return failures;

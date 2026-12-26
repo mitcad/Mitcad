@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam core/model/src/cam core/model/src/document/cam.rs core/model-api/src/cam.rs core/cam tools/cli
+# check-all sources: app/cam core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-api/src/cam.rs core/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-richauto.mitcad-ui tools/ui-scripts/cam-richauto.json
 # The RichAuto DSP controller (mitcad#6457, docs/cam.md "Post-processors"),
 # the shared input script tools/ui-scripts/cam-richauto.mitcad-ui (also run

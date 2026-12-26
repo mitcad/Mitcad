@@ -148,12 +148,9 @@ impl<K: Kernel> Document<K> {
     /// The component's own bodies at the marker.
     fn own_bodies(&self, component: ComponentUid) -> Vec<BodyUid> {
         let result = self.last_result();
-        result
-            .owners
-            .iter()
-            .filter(|(body, owner)| **owner == component && result.bodies.contains_key(body))
-            .map(|(body, _)| *body)
-            .collect()
+        let mut bodies = result.bodies_of(component);
+        bodies.retain(|body| result.bodies.contains_key(body));
+        bodies
     }
 
     /// A component's Kind (mitcad#1980; the module's documentation says

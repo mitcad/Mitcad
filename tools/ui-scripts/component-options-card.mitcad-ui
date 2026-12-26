@@ -9,7 +9,9 @@
 #      Place Component, whose card shows the same form, with no text box
 #      above it, its own fields in the form's columns (mitcad#5567), or all
 #      under their labels where they have not the room in the form's
-#      column, ending where the form's controls end (mitcad#5731).
+#      column, ending where the form's controls end (mitcad#5731). A click
+#      on Flip's row toggles it, on its label beside the box where the rows
+#      are under their labels (mitcad#6893).
 #   2. The pointer over the cells before a click (mitcad#3997): the grid's
 #      cells drawn, the preview on the cell under it, cell (1, 1) then
 #      (2, 1); a click on the first cell: the bin's foot on cell (1, 1)
@@ -37,14 +39,13 @@ wait-idle
 expect-model-bodies 3 17740
 capture-undo-depth start
 
-# 1. Insert from Library: the form; Insert starts Place Component with it.
+# 1. Insert from Library: Insert starts Place Component with the form.
 mark
 command insert.library_component
 focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Bin'
 wait-log '^Library browser selected test-cards/bin: version '
-wait-log '^Library form of test-cards/bin$'
 wait-idle
 mark
 button '^Insert$' libraryPrimary
@@ -67,6 +68,16 @@ wait-log '^Panel Place Component (input columns from [0-9]+ to [0-9]+|inputs und
 wait-idle
 expect-widget-property commandResult visible false
 expect-widgets-edges right input_frame clear_at parameterFormField_Size
+# mitcad#6893: the middle of Flip's check box, which is on its label where
+# the card's rows are under their labels, turns it on and off again (the
+# test reads its row's height from the log).
+expect-widget-property input_flip checked false
+click-logged '^Panel Place Component input flip at '
+expect-widget-property input_flip checked true
+wait-idle
+click-logged '^Panel Place Component input flip at '
+expect-widget-property input_flip checked false
+wait-idle
 
 # 2. The pointer over the cells, then the first cell clicked: the bin's foot
 #    on it.
@@ -177,7 +188,7 @@ focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 key Ctrl+A
 type 'Bin'
-wait-log '^Library form of test-cards/bin$' 30
+wait-log '^Library browser selected test-cards/bin: version ' 30
 wait-idle
 mark
 button '^Insert$' libraryPrimary

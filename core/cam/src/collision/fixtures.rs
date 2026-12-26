@@ -19,6 +19,7 @@ use super::{
 use crate::machine::Bounds;
 use crate::program::{Program, ProgramOp};
 use crate::spindle::{Frustum, PartShape, SpindleAssembly, SpindleModel, SpindlePart};
+use crate::tool::Tool;
 use crate::toolpath::{Move, P3};
 use mitcad_vec3::add;
 
@@ -266,7 +267,13 @@ pub fn fixture_collisions(
             continue;
         };
         let model = models.get(oi).or(models.last()).unwrap_or(&none);
-        let parts: Vec<PreparedPart> = SpindleAssembly::new(model, &op.tool)
+        // As wide as it is: a thread mill with its teeth, which the program
+        // has without them.
+        let tool = Tool {
+            diameter: program.printed_diameter(&op.tool).max(op.tool.diameter),
+            ..op.tool.clone()
+        };
+        let parts: Vec<PreparedPart> = SpindleAssembly::new(model, &tool)
             .parts
             .iter()
             .map(|p| prepare_part(&smaller(p)))

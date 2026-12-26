@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# An annotation on a mesh body selected in the view (mitcad#6849, GitHub
+# mitcad/Mitcad#1806), on the design of annotation-mesh-outline.json: the
+# notes Scan on a box's mesh and Whole on its body, Ball on a ball's mesh.
+# Seen from the front on a light background, the outlines read from the
+# view's own pixels (the annotations are drawn over it, not in it):
+#   1. Scan clicked: the box's sharp edges outlined, no face filled; a click
+#      on an empty place takes the outline away. Whole clicked: the same.
+#   2. Ball clicked: a smooth closed mesh is outlined too (logged only for
+#      what the view shows), the box no longer.
+#   3. The mesh made larger: Scan's outline and arrow go with it.
+# Run by tools/ui-annotation-mesh-outline-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Annotations in view: Scan, Whole, Ball$'
+command view.environment.light
+wait-idle
+command view.front
+wait-log '^View front$'
+view-frame-box -6,-6,-14 78,26,42
+expect-view-color-absent Select -3,-2,-3 23,-2,-3 23,-2,23 -3,-2,23
+
+# 1. The box.
+mark
+click-logged '^Annotation label Scan at '
+wait-log '^Annotations highlighted: Scan$'
+wait-log '^Annotation picks highlighted: Scan: face '
+expect-view-line-solid -2,-2,22 22,-2,22 Select '#303030'
+expect-view-line-solid -2,-2,-2 -2,-2,22 Select '#303030'
+expect-view-color-absent Select 4,-2,4 16,-2,4 16,-2,16 4,-2,16
+expect-no-log '^Selected: [1-9]'
+mark
+click-view-point 38,-2,-8
+wait-log '^Annotations highlighted: none$'
+wait-log '^Annotation picks highlighted: none$'
+expect-view-color-absent Select -3,-2,-3 23,-2,-3 23,-2,23 -3,-2,23
+mark
+click-logged '^Annotation label Whole at '
+wait-log '^Annotation picks highlighted: Whole: '
+expect-view-line-solid -2,-2,22 22,-2,22 Select '#303030'
+expect-view-color-absent Select 4,-2,4 16,-2,4 16,-2,16 4,-2,16
+
+# 2. The ball.
+mark
+click-logged '^Annotation label Ball at '
+wait-log '^Annotation picks highlighted: Ball: face '
+expect-view-color-absent Select -3,-2,-3 23,-2,-3 23,-2,23 -3,-2,23
+
+# 3. The mesh changed.
+mark
+click-logged '^Annotation label Scan at '
+wait-log '^Annotation picks highlighted: Scan: face '
+model-command '{"cmd":"set_parameter","name":"grow","value":5}'
+wait-idle
+capture-model-number z '{"query":"annotations"}' 'name=Scan.drawing.arrows.0.tip.2'
+expect-near ${z} 25 0 0.000001
+expect-view-line-solid -5,-5,25 25,-5,25 Select '#303030'
+mark
+click-view-point 38,-2,-8
+wait-log '^Annotation picks highlighted: none$'
+expect-view-color-absent Select -6,-5,-6 26,-5,-6 26,-5,26 -6,-5,26
+expect-never 'Recompute failed|TestDriver: FAIL'

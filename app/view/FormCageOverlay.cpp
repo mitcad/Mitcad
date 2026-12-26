@@ -22,6 +22,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Theme.hpp"
 
 namespace mitcad {
@@ -525,6 +526,9 @@ void FormCageOverlay::paintEvent(QPaintEvent*) {
 }
 
 void FormCageOverlay::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || m_cage.isEmpty()) {
     return;
   }

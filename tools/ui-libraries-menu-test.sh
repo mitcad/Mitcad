@@ -3,7 +3,7 @@
 # check-all sources: app/files/MainWindowLibraries.cpp app/files/MainWindowPrint.cpp app/MainWindow.cpp app/files/MainWindowLibraryManager.cpp
 # check-all sources: app/print app/browser/BrowserController.cpp app/commands/MaterialCommands.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/print_library.rs core/model/src/document/library_items.rs tools/cli
+# check-all sources: core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs tools/cli
 # Tools › Libraries (mitcad#1250, GitHub #132) through the real UI. My
 # library is the test's own folder (MITCAD_PRINT_LIBRARY_DIR) with a
 # material Shop PETG and a printer Bench X.

@@ -42,6 +42,7 @@
 #include <QEnterEvent>
 #include <QEvent>
 #include <QFile>
+#include <QFileOpenEvent>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHash>
@@ -85,6 +86,7 @@
 #include <QToolTip>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QUrl>
 #include <QTextDocument>
 #include <QWheelEvent>
 #include <QWidget>
@@ -125,12 +127,15 @@
 #include "BusyTurns.hpp"
 #include "HangWatchdog.hpp"
 #include "SessionLog.hpp"
+#include "ShortcutShown.hpp"
 #include "Dialogs.hpp"
 #include "DisplayMeshes.hpp"
 #include "Icons.hpp"
 #include "ComputeProgress.hpp"
 #include "Theme.hpp"
 #include "TreeItemDelegate.hpp"
+#include "DesignTags.hpp"
+#include "WindowStyle.hpp"
 #include "KeyPosition.hpp"
 #include "mitcad/geometry/geometry.hpp"
 #include "mitcad/io/mesh.hpp"
@@ -219,6 +224,8 @@ const TestDriver::StepSpec kSpecs[] = {
     {"command-now", 1, 1, TestDriver::kPlain},
     {"open-file", 1, 1, TestDriver::kInputOfMain},
     {"open-file-now", 1, 1, TestDriver::kPlain},
+    // The system's own request (mitcad#6763).
+    {"system-open", 1, 2, TestDriver::kPlain},
     {"file-dialog", 2, 4, TestDriver::kInputOfMain},
     {"menu", 1, 1, TestDriver::kInputOfMain},
     {"menu-now", 1, 1, TestDriver::kPlain},
@@ -245,6 +252,7 @@ const TestDriver::StepSpec kSpecs[] = {
     {"expect-never", 1, 1, TestDriver::kIdle},
     {"capture", 2, 3, TestDriver::kPlain},
     {"set", 2, 2, TestDriver::kPlain},
+    {"tab-focus-value", 3, 3, TestDriver::kPlain},
     {"expect-near", 2, 4, TestDriver::kPlain},
     {"expect-less", 2, 2, TestDriver::kPlain},
     // The process's memory footprint (mitcad#2452, mitcad#2485): `capture-
@@ -510,6 +518,9 @@ int keyFromName(const QString& name) {
       // the keys; held through a sketch drag it opens none (mitcad#4101,
       // key-down).
       {QStringLiteral("alt"), Qt::Key_Alt},
+      // Caps Lock on its own (mitcad#6765: a field over the drawing keeps
+      // the keyboard); it does not change the letters `type` sends.
+      {QStringLiteral("capslock"), Qt::Key_CapsLock},
   };
   const QString lower = name.toLower();
   const auto named = names.constFind(lower);
@@ -1217,6 +1228,7 @@ TestDriver::TestDriver() {
     m_settleMs = settleMs;
   }
   m_stepTimes = qEnvironmentVariable("MITCAD_TEST_STEP_TIMES") == QLatin1String("1");
+  m_stepParts = qEnvironmentVariable("MITCAD_TEST_STEP_PARTS") == QLatin1String("1");
   m_scriptName = QFileInfo(script).fileName();
   // This start's own values from the harness (mitcad#5740), taken out of
   // the environment so that an application this one starts (a restart)
@@ -1511,10 +1523,20 @@ bool TestDriver::drawingSheetPoint(double x, double y, QPoint& out) const {
 
 // Whether a window is the dialog a script asks for: its title matches, or,
 // for a message box with no title (macOS drops it: QMessageBox::setWindowTitle
-// does nothing there), its text or its informative text does.
+// does nothing there), its text or its informative text does. A window that
+// names its design in a row under its title bar (DesignCueRow, the Parameters
+// window's) also matches as "<title> — <design>", since every design's has
+// the same title (mitcad#6769, mitcad#6873).
 bool TestDriver::dialogMatches(const QWidget* window, const QRegularExpression& re) {
   const QString title = window->windowTitle();
   if (re.match(title).hasMatch()) {
+    return true;
+  }
+  // The window's own row only: a design's main window has its Parameters
+  // window among its children.
+  const auto* row = window->findChild<DesignCueRow*>(QString(), Qt::FindDirectChildrenOnly);
+  if (row != nullptr &&
+      re.match(designCueTitle(title, row->property(kDesignNameProperty).toString())).hasMatch()) {
     return true;
   }
   const auto* box = qobject_cast<const QMessageBox*>(window);
@@ -1600,11 +1622,21 @@ bool TestDriver::viewPoint(double xPercent, double yPercent, QPoint& out) const 
 }
 
 // Whether a modal dialog other than `window` (and its own children) has the
-// input: Qt drops the events for `window` then.
+// input: Qt drops the events for `window` then. A window of its own that
+// belongs to the dialog (Preferences' Default Material picker, mitcad#6570)
+// is one of its children, as Qt takes it by its transient parent;
+// QWidget::isAncestorOf ends at a window's edge, so the parents are walked.
 bool TestDriver::isBlocked(const QWidget* window) {
   const QWidget* modal = QApplication::activeModalWidget();
-  return modal != nullptr && window != nullptr && modal->isVisible() && modal != window &&
-         !modal->isAncestorOf(window);
+  if (modal == nullptr || window == nullptr || !modal->isVisible()) {
+    return false;
+  }
+  for (const QWidget* widget = window; widget != nullptr; widget = widget->parentWidget()) {
+    if (widget == modal) {
+      return false;
+    }
+  }
+  return true;
 }
 
 QWidget* TestDriver::inputWindow(const Step& step) const {
@@ -1681,7 +1713,12 @@ void TestDriver::endStep(const QString& note) {
   // the step took, so that the next step has only its own.
   // Its timed parts too (mitcad#5772: the design's opening, the joint
   // holder query, a command's pick checks).
-  const QString text = m_stepText + m_stepNote + note + PickSearchNotes::take() + StepTimings::take();
+  QString parts;
+  const QString text = m_stepText + m_stepNote + note + PickSearchNotes::take() + StepTimings::take(&parts);
+  if (m_stepParts && !parts.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("TestDriver: parts of line %1 (%2): %3")
+                              .arg(QString::number(m_stepLine), m_stepText, parts);
+  }
   m_stepStartMs = -1;
   m_stepNote.clear();
   if (took > kSlowStepMs) {
@@ -2219,7 +2256,10 @@ QWidget* TestDriver::pointerWindowAt(const QPoint& windowPos) const {
 }
 
 // What a platform's key handling does for a shortcut: the enabled action,
-// QShortcut or button mnemonic of the window that has it.
+// QShortcut or button mnemonic of the window that has it. Only those of
+// widgets that are shown, as Qt takes them (mitcad#6770): the target may be
+// the frame of several designs in tabs (after focus-widget), and a hidden
+// tab's design has the same keys.
 bool TestDriver::triggerShortcut(QWidget* window, const KeyPress& press) {
   const Qt::KeyboardModifiers modifiers = press.modifiers & ~Qt::KeypadModifier;
   const QKeyCombination key(modifiers, static_cast<Qt::Key>(press.key));
@@ -2229,6 +2269,9 @@ bool TestDriver::triggerShortcut(QWidget* window, const KeyPress& press) {
   }
   QList<QWidget*> widgets = window->findChildren<QWidget*>();
   widgets.prepend(window);
+  // What had the key but is not shown, noted when nothing else takes it: a
+  // script that counted on it then says why its key did nothing.
+  QString notShown;
   // As Qt's shortcut map: the keys so far and this one; a key that
   // continues no sequence is tried again on its own.
   for (int attempt = 0; attempt < 2; ++attempt) {
@@ -2247,20 +2290,34 @@ bool TestDriver::triggerShortcut(QWidget* window, const KeyPress& press) {
           continue;
         }
         const QList<QKeySequence> shortcuts = action->shortcuts();
-        if (shortcuts.contains(wanted)) {
+        const bool ends = shortcuts.contains(wanted);
+        const bool begins =
+            !ends && std::any_of(shortcuts.begin(), shortcuts.end(), [&wanted](const QKeySequence& shortcut) {
+              return wanted.matches(shortcut) == QKeySequence::PartialMatch;
+            });
+        if (!ends && !begins) {
+          continue;
+        }
+        if (!shownForShortcuts(action)) {
+          notShown = action->objectName().isEmpty() ? action->text() : action->objectName();
+          continue;
+        }
+        if (ends) {
           m_sequenceKeys.clear();
           action->trigger();
           return true;
         }
-        for (const QKeySequence& shortcut : shortcuts) {
-          partial = partial || wanted.matches(shortcut) == QKeySequence::PartialMatch;
-        }
+        partial = true;
       }
     }
     const QList<QShortcut*> shortcuts = window->findChildren<QShortcut*>();
     for (QShortcut* shortcut : shortcuts) {
       if (shortcut->isEnabled() && shortcut->context() != Qt::WidgetShortcut &&
           shortcut->context() != Qt::WidgetWithChildrenShortcut && shortcut->key() == wanted) {
+        if (!shownForShortcuts(shortcut)) {
+          notShown = QStringLiteral("a shortcut of '%1'").arg(shortcut->parent()->objectName());
+          continue;
+        }
         m_sequenceKeys.clear();
         emit shortcut->activated();
         return true;
@@ -2301,6 +2358,10 @@ bool TestDriver::triggerShortcut(QWidget* window, const KeyPress& press) {
     }
   }
 #endif
+  if (!notShown.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("TestDriver: key %1: only what is not shown has it (%2)")
+                              .arg(QKeySequence(key).toString(QKeySequence::PortableText), notShown);
+  }
   return false;
 }
 
@@ -3940,6 +4001,31 @@ void TestDriver::run(const Step& step) {
         guard->openExternalFile(path);
       }
     });
+  } else if (name == QLatin1String("system-open")) {
+    if (a.size() == 2 && a.at(1) != QLatin1String("turn")) {
+      fail(line, QStringLiteral("system-open <path or link> [turn]"));
+      return;
+    }
+    const QString what = a.at(0);
+    const auto send = [what] {
+      auto* event = what.startsWith(QStringLiteral("mitcad:"), Qt::CaseInsensitive) ? new QFileOpenEvent(QUrl(what))
+                                                                                    : new QFileOpenEvent(what);
+      QCoreApplication::postEvent(QCoreApplication::instance(), event);
+    };
+    if (a.size() == 1) {
+      queue(send);
+      return;
+    }
+    // From a timer of its own: the driver takes no step inside a turn.
+    auto* inTurn = new QTimer(this);
+    connect(inTurn, &QTimer::timeout, this, [inTurn, send] {
+      if (BusyTurns::turning()) {
+        inTurn->stop();
+        inTurn->deleteLater();
+        send();
+      }
+    });
+    inTurn->start(0);
   } else if (name == QLatin1String("file-dialog")) {
     const QString mode = a.at(0);
     if (mode != QLatin1String("save") && mode != QLatin1String("directory")) {
@@ -4380,8 +4466,10 @@ void TestDriver::run(const Step& step) {
         },
         limit, QStringLiteral("'%1' is not in the log since the mark").arg(a.at(1)),
         [this, variable, value] { m_vars.insert(variable, *value); });
-  } else if (name == QLatin1String("set")) {
-    m_vars.insert(a.at(0), a.at(1));
+  } else if (name == QLatin1String("set") || name == QLatin1String("tab-focus-value")) {
+    const bool textOnly = name == QLatin1String("tab-focus-value") &&
+                          QGuiApplication::styleHints()->tabFocusBehavior() != Qt::TabFocusAllControls;
+    m_vars.insert(a.at(0), a.at(textOnly ? 2 : 1));
   } else if (name == QLatin1String("capture-footprint") || name == QLatin1String("expect-footprint-within")) {
     const double now = processFootprintMb();
     if (now < 0) { fail(line, QStringLiteral("the process footprint is not known on this system")); return; }

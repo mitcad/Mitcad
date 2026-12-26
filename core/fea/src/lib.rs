@@ -21,6 +21,11 @@
 // Dense element and tensor code indexes several arrays with one index.
 #![allow(clippy::needless_range_loop)]
 
+// The unit tests build their meshes with the integration tests' helpers,
+// which name this crate.
+#[cfg(test)]
+extern crate self as mitcad_fea;
+
 pub mod amg;
 pub mod analysis;
 pub mod constraints;
@@ -49,7 +54,9 @@ pub mod thermal;
 pub use analysis::{Reaction, StaticResult, StaticSolution, precheck, solve_static};
 pub use analysis::{ThermalStrain, curved_temperature_stress, solve_static_with_temperature};
 pub use contacts::{Contact, ContactKind, ContactSurface, DetectedContact};
-pub use control::{Control, Stage};
+pub use control::{
+    ContactRound, ContactStep, Control, IncrementEnd, LoadStep, LoopProgress, RoundCorner, Stage,
+};
 pub use error::FeaError;
 pub use material::Material;
 pub use mesh::{BoundaryEdge, BoundaryFace, Mesh, TaggedVertex, Tet10};
@@ -93,6 +100,7 @@ pub use plasticity::Hardening;
 // and slide, and bolt preload.
 pub mod bolts;
 pub mod contact_analysis;
+mod contact_reduction;
 
 pub use bolts::{Bolt, BoltKind, Preload};
 pub use contact_analysis::{
@@ -210,3 +218,40 @@ mod log_strain;
 // The stiffness of pressures that turn with the wall, in buckling and
 // prestressed modal analyses.
 mod pressure_stiffness;
+
+// The response of held bodies to swinging loads and shaking supports, by
+// their modes (mitcad#6433).
+pub use modal::vibration;
+
+// Rubber and contacts that slide far, in the nonlinear analysis
+// (mitcad#6434).
+pub mod rubber;
+mod sliding;
+// Where the contacts' rounds are paired (mitcad#7034).
+mod rounds;
+
+pub use nonlinear::{BodyLaws, solve_nonlinear_laws};
+pub use rubber::{Rubber, RubberFit, RubberKind, RubberLaw};
+
+// The iterative solver on the machine's cores (mitcad#6544): work shared by a
+// matrix' rows, and the multigrid's smoother by colors.
+mod parallel;
+mod smoother;
+
+// Impact (mitcad#6432): bodies dropped, struck or thrown at each other, in
+// time and with their inertia.
+pub mod impact;
+
+pub use impact::{
+    BodyLaw, ImpactProblem, ImpactResults, ImpactSettings, ImpactSolution, RateLaw,
+    precheck_impact, solve_impact,
+};
+
+// What is drawn over a result's surface: the elements' edges, a grid, and
+// the supports' and loads' places on the deformed shape (mitcad#6728).
+pub mod surface_lines;
+
+// A nonlinear analysis' kept load steps, seen while it runs (mitcad#6969).
+mod kept_steps;
+
+pub use kept_steps::{KeptStep, SolvedSoFar, StepKeeper};

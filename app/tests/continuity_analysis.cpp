@@ -190,6 +190,15 @@ void answerTests() {
   CHECK(sharpAt > 0 && tangentAt > sharpAt);
   CHECK(!text.contains(QStringLiteral("edge 3:")));
   CHECK(!text.contains(QStringLiteral("E1")) && !text.contains(QStringLiteral("E2")));
+  // The worst first too where the answer gives it after the better one
+  // (each edge is numbered by its place in the answer).
+  QJsonObject turned = found;
+  const QJsonArray given = found.value(QStringLiteral("edges")).toArray();
+  turned.insert(QStringLiteral("edges"), QJsonArray{given.at(1), given.at(0), given.at(2)});
+  const QString turnedText = mitcad::continuityText(turned, colors);
+  const auto secondIsWorst = turnedText.indexOf(QStringLiteral("Body1, edge 2: G0, gap 0.0000 mm, angle 90.000°"));
+  const auto firstIsBetter = turnedText.indexOf(QStringLiteral("Body1, edge 1: G1, gap 0.0000 mm, angle 0.000°"));
+  CHECK(secondIsWorst > 0 && firstIsBetter > secondIsWorst);
 
   // Drawn by class, the best first: the G1 edge's polyline of two
   // segments, the G0 edge's of one; the free edge is not drawn.

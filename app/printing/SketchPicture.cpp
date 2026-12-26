@@ -133,6 +133,21 @@ std::optional<V2> anchorOf(const SketchModel& model, const QString& id) {
       }
     }
   }
+  // The tip of a Fit Point Spline's tangent handle, `c4:p3:after`
+  // (mitcad#6707).
+  const QStringList handle = id.split(QLatin1Char(':'));
+  if (handle.size() == 3) {
+    for (const sketch::CurveData& c : model.curves) {
+      if (c.id != handle.at(0)) {
+        continue;
+      }
+      for (const sketch::SplineHandle& h : c.handles) {
+        if (h.point == handle.at(1)) {
+          return handle.at(2) == QStringLiteral("after") ? h.after : h.before;
+        }
+      }
+    }
+  }
   return std::nullopt;
 }
 
@@ -177,6 +192,20 @@ std::vector<Glyph> glyphsOf(const SketchModel& model) {
     const QString& t = k.type;
     if (t == QStringLiteral("midpoint")) {
       add(QStringList{k.json.value(QStringLiteral("point")).toString()}, t);
+    } else if (t == QStringLiteral("segment_midpoint") || t == QStringLiteral("segment_coincident")) {
+      // On a control polygon segment (mitcad#6573): as on a line, at the
+      // point, and a coincidence without a symbol.
+      add(QStringList{k.json.value(QStringLiteral("point")).toString()},
+          t == QStringLiteral("segment_midpoint") ? QStringLiteral("midpoint") : QStringLiteral("coincident"));
+    } else if (t == QStringLiteral("handle_equal") || t == QStringLiteral("handle_collinear") ||
+               t == QStringLiteral("handle_tangent")) {
+      // On a tangent handle (mitcad#6707): the symbol of its kind at the
+      // handle, and beside a line, a circle or an arc it refers to.
+      QStringList places;
+      for (const char* field : {"handle", "a", "b", "to", "curve"}) {
+        places << k.json.value(QLatin1String(field)).toString();
+      }
+      add(places, t.mid(QStringLiteral("handle_").size()));
     } else if (t == QStringLiteral("symmetric")) {
       add(QStringList{k.json.value(QStringLiteral("a")).toString(), k.json.value(QStringLiteral("b")).toString()},
           t);
@@ -190,7 +219,8 @@ std::vector<Glyph> glyphsOf(const SketchModel& model) {
         }
       }
     } else {
-      add(k.refs, t);
+      // A handle's tip as itself (mitcad#6707).
+      add(sketch::symbolPlaces(k), t);
     }
   }
   for (const sketch::PointData& p : model.points) {

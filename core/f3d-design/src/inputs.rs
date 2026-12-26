@@ -31,6 +31,7 @@ use mitcad_f3d_names::{
 use serde_json::{Map, Value};
 
 use super::build::{PARKED_MEMBERS, is_undecoded};
+use super::f3d_links::{link_by_items, named_rows};
 use super::ir::{
     Detail, Dump, EdgeSet, EntityName, Fingerprint, FingerprintF3d, Geometry, Mat4, Reference,
     TimelineItem,
@@ -292,46 +293,29 @@ impl Timeline {
     /// items name most of the blob's operations, where that blob is also
     /// the one whose operations its items name most (the numbers count
     /// per component, so components' items name other blobs' numbers too).
+    /// By the import's own rule ([`link_by_items`]): the blobs are settled
+    /// one after another, and a blob or component once settled is no rival
+    /// of the others (mitcad#6465).
     fn links(&self, blobs: &[Blob]) -> &[Option<u64>] {
         self.links.get_or_init(|| {
-            let counts: Vec<HashMap<u64, usize>> = blobs
+            let operations: Vec<HashMap<i64, usize>> = blobs
                 .iter()
                 .map(|b| {
-                    let ops: std::collections::HashSet<i64> =
-                        b.history.states.iter().map(|s| s.id).collect();
-                    let mut count: HashMap<u64, usize> = HashMap::new();
-                    for p in &self.points {
-                        if let (Some(r), Some(o)) = (p.result, p.owner)
-                            && ops.contains(&r)
-                        {
-                            *count.entry(o).or_default() += 1;
-                        }
-                    }
-                    count
+                    let states = b.history.states.iter().enumerate();
+                    states.map(|(k, s)| (s.id, k)).collect()
                 })
                 .collect();
-            let best = |count: &HashMap<u64, usize>| {
-                let most = count.values().copied().max()?;
-                let mut top = count.iter().filter(|(_, n)| **n == most).map(|(c, _)| *c);
-                match (top.next(), top.next()) {
-                    (Some(c), None) => Some((c, most)),
-                    _ => None,
-                }
-            };
-            counts
+            let items = self
+                .points
                 .iter()
-                .enumerate()
-                .map(|(b, count)| {
-                    let (c, n) = best(count)?;
-                    // No other blob whose operations the component's items
-                    // name as often.
-                    let rival = counts
-                        .iter()
-                        .enumerate()
-                        .any(|(o, other)| o != b && other.get(&c).is_some_and(|&m| m >= n));
-                    (!rival).then_some(c)
-                })
-                .collect()
+                .filter_map(|p| Some((p.result?, p.owner)));
+            let rows = named_rows(operations.iter().enumerate(), items);
+            let mut links = vec![None; blobs.len()];
+            let taken = std::collections::HashSet::new();
+            for (b, component) in link_by_items(&rows, &taken).links {
+                links[b] = Some(component);
+            }
+            links
         })
     }
 
@@ -2793,10 +2777,10 @@ fn side_component(
 /// at the item's point is looked for in the history of the component its
 /// occurrence names (`components`, [`side_component`]) at that point,
 /// among the blobs no component is linked to. [`Timeline::links`] leaves a
-/// blob unlinked where another blob holds as many of its component's
-/// operations (the numbers count per component: the main body's long
-/// history holds the few numbers of a component of two or three items
-/// too), so [`find_named`] never looks into it. The state is the one after
+/// blob unlinked where another blob, itself without a component, holds as
+/// many of its component's operations (the numbers count per component:
+/// two components of the same few items name both blobs alike), so
+/// [`find_named`] never looks into it. The state is the one after
 /// that component's last item before the relationship whose operation the
 /// blob holds ([`Timeline::state_of`]), else up to [`EARLIER`] states
 /// before it, as for the other components' histories. Then (what is still
@@ -4281,6 +4265,18 @@ pub fn resolve_external(dump: &mut Dump, documents: &[ExternalFile<'_>]) -> Reso
         .iter()
         .map(|d| (d.key.as_str(), Blobs::default()))
         .collect();
+    // Each document's states, named once for all the references into it
+    // (within one design's room for all the documents together).
+    let states: HashMap<&str, States<'_>> = documents
+        .iter()
+        .filter_map(|d| {
+            let states = States {
+                budget: KEPT_STATES / documents.len(),
+                ..States::new(blobs.get(d.key.as_str())?, d.file)
+            };
+            Some((d.key.as_str(), states))
+        })
+        .collect();
     for item in items.iter_mut() {
         let Some(detail) = item.detail.as_ref() else {
             continue;
@@ -4298,10 +4294,10 @@ pub fn resolve_external(dump: &mut Dump, documents: &[ExternalFile<'_>]) -> Reso
             else {
                 return;
             };
-            let Some(blobs) = blobs.get(doc.key.as_str()) else {
+            let Some(states) = states.get(doc.key.as_str()) else {
                 return;
             };
-            if find_external(m, doc.file, blobs, &mut out) {
+            if find_external(m, states, &mut out) {
                 changed = true;
             }
         });
@@ -4345,15 +4341,11 @@ fn external_entities(
     }
 }
 
-/// Finds one entity in the last state of the document's history blobs and
-/// writes what is found into the reference; whether it was found.
-fn find_external(
-    m: &mut Map<String, Value>,
-    doc: &F3dFile,
-    blobs: &Blobs,
-    out: &mut Resolved,
-) -> bool {
-    let blobs = blobs.get(doc);
+/// Finds one entity in the last state of the document's history blobs that
+/// has it (`states`, the document's) and writes what is found into the
+/// reference; whether it was found.
+fn find_external(m: &mut Map<String, Value>, states: &States<'_>, out: &mut Resolved) -> bool {
+    let blobs = states.blobs();
     let is_body = m.get("kind").and_then(Value::as_str) == Some("body");
     let mut reference = if is_body {
         Reference::Body(Box::new(Fingerprint::from_map(std::mem::take(m))))
@@ -4395,12 +4387,11 @@ fn find_external(
         .unwrap_or_default();
     let mut why = String::new();
     let mut hit = None;
-    'blobs: for blob in blobs {
-        // The last state first, then earlier ones: the entity may be one the
-        // document's later operations consumed.
+    'blobs: for (b, blob) in blobs.iter().enumerate() {
+        // The last state first (`view(0)`), then earlier ones: the entity may
+        // be one the document's later operations consumed.
         for back in 0..=blob.history.states.len() {
-            let view = blob.history.view(blob.history.states.len() - back);
-            let state = NamedState::new(&blob.file, Some(view));
+            let state = states.get(b, back);
             let back_note = if back == 0 {
                 String::new()
             } else {
@@ -4413,8 +4404,7 @@ fn find_external(
                         // same entity (the later operations changed its
                         // names, not which body it is).
                         let record = state.bodies[i].record;
-                        let last_view = blob.history.view(blob.history.states.len());
-                        let last = NamedState::new(&blob.file, Some(last_view));
+                        let last = states.get(b, 0);
                         let points = match last.bodies.iter().position(|b| b.record == record) {
                             Some(j) => last.body_points(j, 8),
                             None => state.body_points(i, 8),
@@ -4449,8 +4439,7 @@ fn find_external(
                             .or_else(|_| state.find_face_surface(&entities))
                     {
                         let entity = state.faces[i].entity;
-                        let last_view = blob.history.view(blob.history.states.len());
-                        let last = NamedState::new(&blob.file, Some(last_view));
+                        let last = states.get(b, 0);
                         if let Some(j) = last.faces.iter().position(|f| f.entity == entity) {
                             let mut later = fp.clone();
                             if fill_face(&last, j, &mut later).is_ok() {
@@ -4470,7 +4459,7 @@ fn find_external(
     // the stored bodies, where they name it.
     let mut stored_note = None;
     if hit.is_none() && blobs.is_empty() && !is_body {
-        match find_in_stored(doc, fp, &entities) {
+        match find_in_stored(states.doc, fp, &entities) {
             Ok(entry) => {
                 stored_note = Some(format!("{entry} (another document's stored bodies)"));
             }
@@ -5168,6 +5157,66 @@ mod tests {
         assert_eq!(unowned.state_at(&blobs, 0, 0), None);
     }
 
+    /// Two histories whose operations two components' items name
+    /// (mitcad#6465): the one of operations 1 to 3 is the component's whose
+    /// items name all three, and with that settled the one of operations 1
+    /// and 2 is the other component's, as the import links them. Before, the
+    /// first component's items naming 1 and 2 as well left it without a
+    /// component, and the inputs of the other component's suppressed item
+    /// had no state to be looked for in.
+    #[test]
+    fn a_history_is_linked_once_the_one_before_it_is_settled() {
+        let (long, short) = (
+            testdata::cube_with_history_blob(),
+            testdata::bevelled_cube_history_blob(0.2),
+        );
+        let zip = mitcad_zip::stored_zip(&[
+            ("FusionAssetName[Active]/Breps.BlobParts/BREP.1.smbh", &long),
+            (
+                "FusionAssetName[Active]/Breps.BlobParts/BREP.2.smbh",
+                &short,
+            ),
+        ]);
+        let doc = F3dFile::from_bytes(zip).unwrap();
+        let blobs = Blobs::default();
+        let states = States::new(&blobs, &doc);
+        let ids = |b: usize| -> Vec<i64> {
+            let states = &states.blobs()[b].history.states;
+            states.iter().map(|s| s.id).collect()
+        };
+        assert_eq!((ids(0), ids(1)), (vec![3, 2, 1], vec![2, 1]));
+        let point = |owner: u64, result: Option<i64>| Point {
+            result,
+            owner: Some(owner),
+            suppressed: result.is_none(),
+        };
+        let timeline = Timeline {
+            points: vec![
+                point(10, Some(1)),
+                point(10, Some(2)),
+                point(10, Some(3)),
+                point(20, Some(1)),
+                point(20, Some(2)),
+                // Suppressed: no state of its own.
+                point(20, None),
+            ],
+            links: OnceLock::new(),
+            lineage: HashMap::new(),
+        };
+        assert_eq!(timeline.links(states.blobs()), [Some(10), Some(20)]);
+        let at = At {
+            blobs: &blobs,
+            states: &states,
+            doc: &doc,
+            timeline: &timeline,
+            position: 5,
+            suppressed: true,
+        };
+        // Its inputs are looked for in its component's history, in the
+        // state after operation 2 (the last).
+        assert_eq!(starts(&at, states.blobs(), None), [(1, 0)]);
+    }
+
     fn n(tag: &str) -> EntityName {
         EntityName {
             tag: tag.to_owned(),
@@ -5281,6 +5330,91 @@ mod tests {
         let mut free = face(None);
         assert!(find_in_stored(&three, &mut free, &entities).is_err());
         assert!(free.f3d.and_then(|f| f.candidates).is_none());
+    }
+
+    /// References into another document whose last operation moved the faces
+    /// they name take the document's last state (mitcad#6465: the states
+    /// were looked in from the oldest on, so each got the place the entity
+    /// was made at). A face whose name only an earlier state has is that
+    /// face as the last state has it.
+    #[test]
+    fn references_into_another_document_take_its_last_state() {
+        const GUID: &str = "0a1b2c3d-0000-4000-8000-000000000001";
+        let zip = mitcad_zip::stored_zip(&[(
+            "FusionAssetName[Active]/Breps.BlobParts/BREP.1.smbh",
+            &testdata::named_cube_with_moved_faces_blob(),
+        )]);
+        let file = F3dFile::from_bytes(zip).unwrap();
+        let name = |tag: &str| serde_json::json!([{"tag": tag, "kind": 0, "ops": [301]}]);
+        let reference = |kind: &str, object: &str, entities: Value| {
+            serde_json::json!({"kind": kind, "objectType": object,
+                               "_f3d": {"document": GUID, "entities": entities}})
+        };
+        let top = reference("face", "BRepFace", Value::Array(vec![name("2")]));
+        let detail = serde_json::json!({
+            "top": top,
+            // The face x = 1, by the name it had before the last operation.
+            "renamed": reference("face", "BRepFace", Value::Array(vec![name("9")])),
+            // Between the top and the front.
+            "edge": reference("edge", "BRepEdge", Value::Array(vec![name("2"), name("3")])),
+            "body": reference("body", "BRepBody",
+                serde_json::json!([[{"tag": "301", "kind": 7, "ops": []}]])),
+        });
+        let mut dump = Dump::from_json(
+            &serde_json::json!({
+                "schema": "mitcad-f3d-dump", "schema_version": 2,
+                "source": {"mode": "f3d_stream", "file": "test.f3d"},
+                "timeline": {"items": [{"index": 0, "name": "Item1",
+                                        "objectType": "SplitBodyFeature", "detail": detail}]}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let documents = [ExternalFile {
+            guid: GUID.to_owned(),
+            key: "other".to_owned(),
+            file: &file,
+        }];
+        let out = resolve_external(&mut dump, &documents);
+        let items = dump.timeline.as_ref().and_then(|t| t.items.as_ref());
+        let v = serde_json::to_value(items.unwrap()[0].detail.as_ref().unwrap()).unwrap();
+        assert_eq!((out.found, out.not_found), (4, 0), "{v:#}");
+        let number = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+        let found = |key: &str| v[key]["_f3d"]["found"].as_str().unwrap_or_default();
+        const LAST: &str = "BREP.1.smbh (another document's last state)";
+        // The top as the last operation left it, at 1 cm (made at 0.5 cm).
+        assert!((number(&v["top"]["point_on_face"][2]) - 1.0).abs() < 1e-9);
+        assert_eq!(found("top"), LAST);
+        // So is the edge along it.
+        assert!((number(&v["edge"]["mid_point"][2]) - 1.0).abs() < 1e-9);
+        assert!(found("edge").starts_with(LAST), "{v:#}");
+        assert!(!found("edge").contains("before the last"), "{v:#}");
+        // The body's points: those of the top's edges at 1 cm.
+        let points = v["body"]["_f3d"]["edge_points"].as_array().unwrap();
+        let highest = points.iter().map(|p| number(&p[2])).fold(0.0, f64::max);
+        assert!((highest - 1.0).abs() < 1e-9, "{v:#}");
+        assert_eq!(found("body"), LAST);
+        // The face named anew: found one state before the last, and at the
+        // place it has now, x = 1 cm (0.5 cm before).
+        assert!((number(&v["renamed"]["point_on_face"][0]) - 1.0).abs() < 1e-9);
+        assert_eq!(
+            found("renamed"),
+            format!("{LAST}, 1 states before the last")
+        );
+
+        // Two references to what the last state has: that state named once,
+        // no other.
+        let blobs = Blobs::default();
+        let states = States::new(&blobs, &file);
+        let mut out = Resolved::default();
+        let mut named = Vec::new();
+        for _ in 0..2 {
+            let mut m = top.as_object().unwrap().clone();
+            assert!(find_external(&mut m, &states, &mut out));
+            named.push(states.get(0, 0));
+        }
+        assert!(Arc::ptr_eq(&named[0], &named[1]));
+        assert_eq!(states.kept().states.len(), 1);
     }
 
     /// A vertex input whose names fit several vertices (mitcad#4134: the

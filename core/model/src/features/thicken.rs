@@ -16,8 +16,8 @@ use super::extrude::{Operation, apply_operation, check_participants, participant
 use super::face_refs::kernel_error;
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -113,6 +113,16 @@ impl FeatureInfo for ThickenDef {
 
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+            .leaving_out(self.bodies.iter().copied())
+            .making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

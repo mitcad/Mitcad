@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/browser/BrowserController.cpp app/MainWindow.cpp app/files/MainWindowPrint.cpp
-# check-all sources: core/model/src/print_library.rs core/model/src/document/library_items.rs tools/cli
+# check-all sources: core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs tools/cli
 # check-all sources: core/model-api/src/print_profiles.rs
-# check-all sources: core/model/src/print_profile.rs core/model/src/print_files/installed.rs core/model/src/document/slicer_presets.rs
+# check-all sources: core/model-leaves/src/print_profile.rs core/model-leaves/src/print_files/installed.rs core/model-commands/src/document/slicer_presets.rs
 # My library without a design (mitcad#704, mitcad#1135) through the real
 # UI: the Materials, Printers and Processes managers opened with no design
 # open (the empty Untitled window) show My library and Built-in and work on

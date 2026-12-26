@@ -4,6 +4,7 @@
 # check-all sources: tools/ui-scripts/gridfinity-review-design.mitcad-ui tools/ui-scripts/gridfinity-review-thumbnail.mitcad-ui
 # check-all sources: tools/libraries/gridfinity tools/libraries/script_designs.py tools/libraries/view_preview.py
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPanel.hpp
+# check-all sources: app/framework/CommandPanelHeader.cpp app/framework/CheckRow.cpp
 # The Gridfinity review's look pictures, taken by the checks (mitcad#5767):
 # tools/ui-gridfinity-review-look.sh is a one-off look that no check runs,
 # so the review's pictures were left to hand runs. This test runs it with

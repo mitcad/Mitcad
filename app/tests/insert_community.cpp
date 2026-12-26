@@ -510,6 +510,18 @@ void subscriberLibrariesTests() {
   cloud.askSubscriberLibraries();
   CHECK(!cloud.subscriberLibrariesShown());
   CHECK(answered == QList<bool>({false, true, true, false, true, false}));
+  // The groups of the same answer, this caller's alone (mitcad#6700); a
+  // failed answer leaves them.
+  CHECK(cloud.communityGroups().isEmpty());
+  recorder.answers = {parse(R"({"items": [{"id": "1", "name": "Motors", "path": "Motors", "components": 50}],
+                                "error": null})"),
+                      parse(R"({"error": {"class": "unreachable", "message": "x"}})")};
+  cloud.askSubscriberLibraries();
+  cloud.askSubscriberLibraries();
+  CHECK(cloud.communityGroups().size() == 1 && cloud.communityGroups().value(0).components == 50);
+  recorder.account = QStringLiteral("account-2");
+  CHECK(cloud.communityGroups().isEmpty());
+  recorder.account = QStringLiteral("account-1");
   // Off: nothing sent, nothing shown.
   recorder.answers = {answer(R"(, "subscriber_libraries_shown": true)")};
   cloud.askSubscriberLibraries();

@@ -289,6 +289,10 @@ QJsonObject ReplaceComponentDialog::choice() const {
     if (!parameters.isEmpty()) {
       out.insert(QStringLiteral("parameters"), parameters);
     }
+    // Modeled Threads as the browser chose it (mitcad#6716).
+    if (m_library.value(QStringLiteral("modeled_threads")).toBool()) {
+      out.insert(QStringLiteral("modeled_threads"), true);
+    }
     return out;
   }
   const QString path = m_path->text().trimmed();

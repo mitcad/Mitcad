@@ -25,7 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureInputs, FeatureOutput, References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureInputs, FeatureOutput,
+    References,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -232,6 +233,14 @@ impl FeatureInfo for InfillZonesDef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         ctx.body(self.body)?;
         check_zones(&self.zones)
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

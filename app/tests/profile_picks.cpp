@@ -13,7 +13,8 @@
 // region of a 3D sketch as the newest unused profile is taken alone,
 // without the planar `sketch` query that refuses a 3D sketch (Helix threw
 // out of its start after Convert to 3D Sketch); a QR code's region still
-// brings the code's other dark regions (mitcad#473).
+// brings the code's other dark regions (mitcad#473). The sketch's type is
+// asked without what the sketch draws (mitcad#6639).
 // Extrude's and Revolve's start and whole sketch picks (mitcad#2194,
 // GitHub mitcad/Mitcad#545): the unused members of the sketch's outline
 // set (a plate's ring and an island in a hole, not the holes), the region
@@ -200,6 +201,10 @@ public:
       return QJsonObject{{QStringLiteral("active"), m_active}};
     }
     if (name == QStringLiteral("feature")) {
+      ++m_features;
+      if (!request.value(QStringLiteral("brief")).toBool()) {
+        ++m_wholeFeatures;
+      }
       if (m_spatial.contains(uid)) {
         return QJsonObject{{QStringLiteral("uid"), uid}, {QStringLiteral("type"), QStringLiteral("spatial_sketch")}};
       }
@@ -226,6 +231,10 @@ public:
 
   // The sketches the `sketch` query was asked for.
   const QStringList& asked() const { return m_asked; }
+  // How often the `feature` query was asked, and of them those with what a
+  // sketch draws (without `brief`, mitcad#6639).
+  int features() const { return m_features; }
+  int wholeFeatures() const { return m_wholeFeatures; }
 
   // The view draws every sketch but these (mitcad#5378).
   bool sketchDrawn(const QString& sketch) const override { return !m_hidden.contains(sketch); }
@@ -241,6 +250,8 @@ private:
   QStringList m_hidden;
   QHash<QString, QString> m_names;
   mutable QStringList m_asked;
+  mutable int m_features = 0;
+  mutable int m_wholeFeatures = 0;
 };
 
 // Profiles as newestProfile leaves them in a new command's state; empty,
@@ -286,6 +297,7 @@ void startTests() {
     CHECK(profiles.size() == 1);
     CHECK(holds(profiles, "F7", "r{c1[c2,c4]}"));
     CHECK(!model.asked().contains(QStringLiteral("F7")));
+    CHECK(model.features() == 1 && model.wholeFeatures() == 0);
   }
   // A planar sketch the model no longer answers for (just taken back): its
   // region alone, no throw.
@@ -310,6 +322,9 @@ void startTests() {
     CHECK(profiles.size() == 2);
     CHECK(holds(profiles, "F5", "r{a}"));
     CHECK(holds(profiles, "F5", "r{b}"));
+    // The 2D sketch's type asked without its entities (mitcad#6639).
+    CHECK(model.asked() == QStringList{QStringLiteral("F5")});
+    CHECK(model.features() == 1 && model.wholeFeatures() == 0);
   }
   // Profiles already held (an edited feature): left as they are, the
   // model not asked.

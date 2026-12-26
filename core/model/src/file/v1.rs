@@ -44,6 +44,17 @@ struct DesignFile {
     version: u64,
     parameters: Vec<FileParameter>,
     features: Vec<FileFeature>,
+    /// The numbers the next parameter, feature, occurrence and component
+    /// take: only in a version restored over a later one with more of them
+    /// (mitcad#6878, mitcad#6880).
+    #[serde(default)]
+    next_parameter: u32,
+    #[serde(default)]
+    next_feature: u64,
+    #[serde(default)]
+    next_occurrence: u32,
+    #[serde(default)]
+    next_component: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -201,6 +212,10 @@ pub(super) fn load(json: &str) -> Result<(DocState, Vec<String>), FileError> {
     }
     let mut state = converter.state;
 
+    if crate::ids::leaves_reserve(file.next_parameter) {
+        state.parameters.reserve_ids(file.next_parameter);
+    }
+
     // A dimension used by one feature is that feature's model parameter.
     let owners: Vec<(ParamId, FeatureUid)> = state
         .parameters
@@ -234,7 +249,10 @@ pub(super) fn load(json: &str) -> Result<(DocState, Vec<String>), FileError> {
         }
     }
     state.marker = state.features.len();
-    state.next_uid = state.features.len() as u64 + 1;
+    state.next_uid = file.next_feature.max(state.features.len() as u64 + 1);
+    let assembly = &mut state.assembly;
+    assembly.next_occurrence = assembly.next_occurrence.max(file.next_occurrence);
+    assembly.next_component = assembly.next_component.max(file.next_component);
     for i in 0..state.features.len() {
         let entry = state.features[i].clone();
         state.check_feature(i, &entry).map_err(|message| {

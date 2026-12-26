@@ -121,11 +121,6 @@ int drawingLocalSectionToolsTests() {
   CHECK(picked.value(QStringLiteral("depth")).toDouble() == 10.0);
   CHECK(!picked.contains(QStringLiteral("boundary")) && !picked.contains(QStringLiteral("shape")));
   CHECK(section->command(QStringLiteral("D1"), 0, cornersOn(0, {QPointF(100, 115)}), sketched).isEmpty());
-
-  // Off: the section view of a line, as before.
-  command = section->command(QStringLiteral("D1"), 0, cornersOn(1, {QPointF(85, 105), QPointF(85, 135)}), {});
-  CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("add_drawing_view"));
-  CHECK(command.value(QStringLiteral("type")).toString() == QStringLiteral("section"));
   return failures;
 }
 

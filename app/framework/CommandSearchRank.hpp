@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
@@ -109,6 +110,10 @@ struct PlaceCaptions {
 };
 QStringList placeTexts(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions);
 QString placeLine(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions);
+// The place line of every command of the layout, by its id, as placeLine
+// gives it; a command without one here is in no place (captions.nowhere).
+// One walk of the layout, each key's caption asked once (mitcad#6577).
+QHash<QString, QString> placeLines(const CommandLayout& layout, const PlaceCaptions& captions);
 
 // Recent Commands (R, mitcad#3492): the commands the user started last
 // outside sketch editing, the newest first, each once, at most

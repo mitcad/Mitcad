@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/TablesPage.cpp app/framework/FormulaEditor.cpp
-# check-all sources: app/framework/ParameterField.cpp app/framework/ParameterSuggest.cpp core/model/src/tables.rs
+# check-all sources: app/framework/ParameterField.cpp app/framework/ParameterSuggest.cpp core/model-leaves/src/tables.rs
 # Input-driven Windows UI test of tables in Edit Parameters (mitcad#667,
 # docs/table-lookups.md) in the build VM (tools/ui-windows-lib.ps1 says how
 # the input is posted), on the demo block (60 x 40 x 20 mm: d1, d2, d3), as

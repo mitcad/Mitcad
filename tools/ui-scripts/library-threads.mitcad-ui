@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Modeled Threads of library components (mitcad#6716; app/COMMANDS.md,
+# "Cosmetic threads of linked components") on an empty design, with a
+# library of a socket head cap screw (M5, a thread) and a plain washer.
+#   1. Place Component, where Insert from Library leads (mitcad#6923): no
+#      choice for the washer; Escape places nothing. The window has none.
+#   2. The screw: the choice shows, off. Placed, linked: the design has no
+#      thread feature of its own, and its thread is drawn as rings, made
+#      once.
+#   3. Edit Options of the screw: Modeled threads turned on in one undo step;
+#      no rings are drawn any more.
+#   4. Another inserted with the choice on: none either.
+#   5. A design with a linked rod in its root, copied by a pattern
+#      (mitcad#6615): the rod and its copy both have rings.
+# Run by tools/ui-library-threads-test.sh.
+expect-ever 'View area'
+wait-idle
+capture-undo-depth start
+
+# 1. The washer: no choice.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type '7089'
+wait-log "^Library search '7089': 1 components, 0 hidden by the licence$"
+wait-log '^Library browser selected mitcad-parts/iso7089: version '
+wait-idle
+expect-no-widget libraryModeledThreads
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+expect-no-widget input_modeled_threads
+key Escape
+wait-idle
+expect-no-log '^Inserted component '
+expect-undo-depth ${start} 0
+
+# 2. The screw as it is, dropped in at the origin.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type '4762'
+wait-log "^Library search '4762': 1 components, 0 hidden by the licence$"
+wait-log '^Library browser selected mitcad-parts/iso4762: version '
+wait-idle
+expect-no-widget libraryModeledThreads
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+expect-widget-property input_modeled_threads checked false
+key Return
+wait-log '^Inserted component ISO 4762 M5x16 \(linked\) from mitcad-parts '
+key Escape
+wait-log '^Linked thread rings: 1 made, 1 placed$'
+wait-log '^Cosmetic threads shown: 1$'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 3. Edit Options: modeled.
+mark
+context-menu-logged '^Browser Root/ISO 4762 M5x16:1 at ' 'Edit Options…'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options modeled threads: offered, off$'
+wait-idle
+focus-widget editOptionsModeledThreads
+key space
+wait-log '^Edit Options modeled threads: on$'
+wait-log '^Preview Edit Options: ok'
+wait-idle
+click-logged '^Panel Edit Options OK at '
+wait-log '^Edit Options accepted: .*modeled threads on$'
+wait-log '^Cosmetic threads shown: 0$'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 4. Inserted with the choice on.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key ctrl+a
+type '4762'
+wait-log '^Library browser selected mitcad-parts/iso4762: version '
+wait-idle
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Command Place Component started$'
+wait-idle
+focus-widget input_modeled_threads
+key space
+wait-idle
+expect-widget-property input_modeled_threads checked true
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed component .* with modeled threads$'
+key Escape
+wait-idle
+expect-no-log '^Cosmetic threads shown: [1-9]'
+expect-undo-depth ${start} 3
+
+# 5. The copy of a linked body.
+mark
+open-file '${MITCAD_TEST_WORK}/copied-rod.mitcad'
+wait-log '^Cosmetic threads shown: 2$' 30
+wait-log '^Linked thread rings: 2 made, 2 placed$'
+wait-idle

@@ -231,6 +231,76 @@ fn trim_keeps_a_polylines_arcs_and_widths() {
     assert!(close(kept.vertices[3].at, [0.0, 20.0]));
 }
 
+/// Trim, Extend, Fillet, Chamfer, Break, Lengthen, Offset and Join leave a
+/// polyline's line type pattern running on over its vertices, or starting
+/// anew at each, as it was (mitcad#6468).
+#[test]
+fn a_changed_polyline_keeps_its_pattern_over_the_vertices() {
+    let commands: [(&str, Vec<Input>); 9] = [
+        ("trim", vec![Input::Enter]),
+        ("extend", vec![Input::Enter]),
+        ("fillet", vec![text("r"), text("2"), text("p")]),
+        ("chamfer", vec![text("d"), text("2"), text("2"), text("p")]),
+        ("break", vec![]),
+        ("break_at_point", vec![]),
+        ("lengthen", vec![text("5")]),
+        ("offset", vec![text("1")]),
+        ("join", vec![]),
+    ];
+    for on in [true, false] {
+        for (command, options) in &commands {
+            let mut d = Drafting::new();
+            let mut kind = polyline(
+                vec![
+                    vertex([0.0, 0.0], 0.0, [0.0, 0.0]),
+                    vertex([20.0, 0.0], 0.0, [0.0, 0.0]),
+                    vertex([20.0, 20.0], 0.0, [0.0, 0.0]),
+                ],
+                false,
+            );
+            if let EntityKind::Polyline(p) = &mut kind {
+                p.linetype_gen = on;
+            }
+            let before = kind.clone();
+            let p = add(&mut d, kind);
+            // Across the first segment, and ahead of its start.
+            add(&mut d, line([5.0, -5.0], [5.0, 5.0]));
+            add(&mut d, line([-10.0, -5.0], [-10.0, 5.0]));
+            let next = add(&mut d, line([20.0, 20.0], [40.0, 20.0]));
+            let mut inputs = vec![text(command)];
+            inputs.extend(options.iter().cloned());
+            if *command == "join" {
+                inputs.push(Input::Selection {
+                    handles: vec![p, next],
+                });
+            } else {
+                inputs.push(pick(p, [2.0, 0.0]));
+            }
+            match *command {
+                "break" | "break_at_point" => inputs.push(text("10,0")),
+                "offset" => inputs.push(text("2,5")),
+                _ => {}
+            }
+            run(&mut d, &inputs);
+            let polylines: Vec<Polyline> = kinds(&d)
+                .iter()
+                .filter_map(|k| match k {
+                    EntityKind::Polyline(p) => Some(p.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                polylines.iter().any(|p| *p != polyline_of(&before)),
+                "{command} changed nothing"
+            );
+            assert!(
+                polylines.iter().all(|p| p.linetype_gen == on),
+                "{command}: {polylines:?}"
+            );
+        }
+    }
+}
+
 /// Extend: a line to an edge ahead, an arc round its circle, an open
 /// polyline's arc end round its circle; with nothing ahead refused.
 #[test]

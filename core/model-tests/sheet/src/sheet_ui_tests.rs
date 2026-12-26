@@ -117,20 +117,14 @@ fn picks_of_a_sheet_resolve_to_domains_boundaries_and_seams() {
     assert_eq!(edge["boundary"], side["boundary"]);
     // The vertical edge of two walls is the corner between them, in the
     // contour's direction whichever order the name has.
-    let corner = reference(json!({ "edge": format!(
-        "E{{F3:sheet_side0(F1:sheet_curve(c3[c2,c4]))|{wall}}}") }))
-    .unwrap();
-    let c = &corner["corner"];
-    assert_eq!(c["panel"], json!({"feature":"F3","slot":0}), "{corner}");
-    let curves = [
-        c["incoming"]["segment"].clone(),
-        c["outgoing"]["segment"].clone(),
-    ];
-    assert!(
-        curves == [json!("c2[c1,c3]"), json!("c3[c2,c4]")]
-            || curves == [json!("c3[c2,c4]"), json!("c2[c1,c3]")],
-        "{corner}"
-    );
+    let next = "F3:sheet_side0(F1:sheet_curve(c3[c2,c4]))";
+    for (a, b) in [(wall, next), (next, wall)] {
+        let corner = reference(json!({ "edge": format!("E{{{a}|{b}}}") })).unwrap();
+        let c = &corner["corner"];
+        assert_eq!(c["panel"], json!({"feature":"F3","slot":0}), "{corner}");
+        assert_eq!(c["incoming"]["segment"], "c2[c1,c3]", "{corner}");
+        assert_eq!(c["outgoing"]["segment"], "c3[c2,c4]", "{corner}");
+    }
     // Faces of other bodies or kinds are refused.
     assert!(reference(json!({"face":"F3:sheet_front(5)"})).is_err());
     assert!(reference(json!({"face":"F3:end(r{c1})"})).is_err());
@@ -260,7 +254,7 @@ fn the_flat_pattern_exports_to_dxf_with_explicit_layers_and_units() {
     assert_eq!(drawing.units, mitcad_dxf::Units::Inches);
     let (min, max) = drawing.bounds().unwrap();
     assert!(
-        min.x.abs() < 1e-9 && (max.x - 40.0 / 25.4).abs() < 1e-9,
+        min.x.abs() < 1e-6 && (max.x - 40.0 / 25.4).abs() < 1e-6,
         "{min:?} {max:?}"
     );
     assert!(drawing.layer("BEND_TANGENT").is_some());

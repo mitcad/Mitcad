@@ -31,6 +31,8 @@ pub mod design;
 pub mod direct_edit;
 pub mod draft;
 pub mod features;
+// Generated spur gears' teeth (mitcad#6220).
+pub mod gear;
 pub mod groups;
 pub mod mesh;
 // Topological names of B-rep entities (mitcad#242).

@@ -18,7 +18,21 @@ triangle surfaces.
   of Pasquali, Geier and Krafczyk (2020). The populations are kept once, not
   twice.
 - `tank`, `cpu`, `gpu`: the boxes, their seams and outer sides, stepped on the
-  CPU's cores or by compute shaders. Both do the same steps.
+  CPU's cores or by compute shaders. Both do the same steps. Ghosts only pass
+  on what they hold, and every processor and number of threads gives the same
+  numbers.
+- `lanes`: the CPU collides eight cells at once in the processor's vector
+  registers, named in the code: AVX where the processor has it, else SSE, NEON
+  on ARM. The flow is the same to the last bit on each. The compiler is not left
+  to find the registers: without link-time optimisation (the Debug build, the
+  tests) it kept the cells in memory and stepped only some 0.5 million cells a
+  second on a core (mitcad#6588).
+- `memory`: the memory the computer has available, on Linux (`MemAvailable`),
+  Windows (the physical memory available, at most what the system can still
+  commit) and macOS (the free and inactive pages, fewer under memory pressure).
+  A solve that needs more is refused; the finite element studies take their
+  limit from it too (`mitcad-model`'s `solver_memory`: half). A system that does
+  not say counts as 8 GiB (`solve::MEMORY`).
 - `forces`: the force over windows of ten body lengths of the wind's travel.
   The first 30 lengths are dropped; a solve ends when two windows agree within
   1 %, usually at the latest after 60 lengths. Of a wake that sheds evenly the windows
@@ -35,7 +49,8 @@ triangle surfaces.
   a body that is even about the wind: a long round bar at a Reynolds number of
   100 was told a drag 15 % too low and no shedding.
 - `solve`: all of it, with cancel (which keeps what there is), progress and the
-  flow so far.
+  flow so far (after a second, then every five seconds or more, so that at most
+  a tenth of the time goes to it).
 - `results`, `surface`, `slice`, `lines`, `vortices`: what is drawn. `lines`
   follows any velocity, not only this solver's.
 - `store`, `vtk`: the results' file (16 bits a value; above 16 million cells the
@@ -76,7 +91,7 @@ In every check (`core.flow`), on few cells and with wide limits:
 | Long bar across the wind, Re 100, the product's start and lengths (arXiv 1901.08766, table 2) | drag 1.33 to 1.34, lift ±0.28 to ±0.37, shedding 0.163 to 0.169 | drag 1.33 to 1.65 between walls 5 widths away, lift ±0.25 to ±0.42, shedding 10 %; 10 cells |
 
 With `MITCAD_FLOW_BENCHMARKS` set to `all` or to a name, at the sizes a study
-uses; each prints its row:
+uses. Each prints all its rows, then fails when one is outside its aim:
 
 | Name | Case | Published | Held to |
 |---|---|---|---|
@@ -84,8 +99,17 @@ uses; each prints its row:
 | `cylinder` | Rod in a channel, Re 20 and 100, 40 cells | drag 5.5795; highest drag 3.22 to 3.24, shedding 0.30 | 1 %; 3 %, 2 % |
 | `sphere` | Sphere, Re 100, 250, 300, 64 cells | drag 1.08, 0.70, 0.656; shedding 0.134 to 0.139 | 5 % |
 | `sphere-fast` | Sphere, Re 1000, 3000, 10,000, 100 cells | drag at 1000 0.451 to 0.534; the others Morrison's fit | at 1000 in the range; the others written down |
-| `plates` | Low plates, aspect 1, 2, 4, Re 300 | Taira, Colonius 2009, figure 7 | written down; lift under Helmbold's |
+| `plates` | Low plates, aspect 1, 2, 4, Re 300 | Taira, Colonius 2009, figure 7 | written down; at 10° the lift at most 5 % above Helmbold's |
 | `car` | Car body with a 25° back | drag 0.285 (Ahmed, Ramm, Faltin 1984) | not expected; written down |
+
+One case, here `sphere`:
+
+```sh
+MITCAD_FLOW_BENCHMARKS=sphere cargo test --locked --manifest-path core/Cargo.toml -p mitcad-flow --test flow -- benchmarks:: --nocapture
+```
+
+`cavity` and `cylinder` run on one of the CPU's cores; the others run on the GPU
+when there is one, and say on which device.
 
 **The deviations found belong here once the benchmarks have run; none has run
 yet.**
@@ -102,3 +126,77 @@ The air has one density (refused above 0.3 times the speed of sound). The bodies
 stand still and stiff in a steady wind, their surfaces are smooth, the oncoming
 air has no turbulence. Walls and gaps under two or three cells are not seen as
 they are. A wing's lift and stall at flying speeds belong to an aircraft study.
+
+## Cooling: bodies that warm the air
+
+The temperatures of bodies in still or moving air (mitcad#6431), on the same
+boxes and the same air as above.
+
+- `cooling`: the bodies with their conductivity, emissivity and heat, the fans
+  and vents, the surrounding air, refused in words, and the room laid around
+  them. Without a wind the boxes stand along the way warm air rises.
+- `heat`, `heat_cpu`, `gpu/warm.rs`: a temperature a cell, in the air and in the
+  bodies, stepped beside the flow by finite volumes (the hybrid way of Lallemand
+  and Luo 2003): what the air carries with Koren's limiter, what is conducted by
+  the resistances of the half cells in series (Patankar 1980), and at the seams
+  of the boxes the finer side's heat on both sides (Berger and Colella 1989).
+  Warm air is lifted by its warmth over the surrounding air's temperature in
+  kelvins; its density is otherwise one.
+- `sight`: which cell faces belong to which face of a body, and how much of the
+  surroundings each sees, by 64 rays. It radiates that share.
+- `openings`: a fan's face pushes the air by the pressure of its curve at the
+  flow it has; a vent's takes the pressure a plate with that open share takes
+  (Idelchik's thin perforated plate).
+- `cooling_solve`: bodies hold no heat of their own, as only the end is asked.
+  Every tenth of a length each is moved to where its heat is in balance. A solve
+  ends when the temperatures of three windows in a row differ by less than 0.5 %
+  of the warmth from one to the next (at a swing's turning point two agree),
+  what may still come is under 1 %, and the heat given is within 1 % of the heat
+  made; at the latest after 160 lengths, which is said. Air faster than the steps
+  are for is stepped again with shorter ones.
+- `cooling_results`, `cooling_store`, `vtk`: temperatures of bodies, faces, air
+  and planes, heat through each face with its transfer coefficient, what fans and
+  vents pass, the results' file and files for ParaView.
+
+This is the solver of this crate with heat in it, not a second one: a study has
+one grid, one results path and one set of pictures.
+
+**No temperature is `checked` yet.** `cooling::MEASURED` is the range of Rayleigh
+numbers over the bodies' height in which measured heat sinks were met. It is
+empty until the benchmarks below have run; with them come their deviations here
+and the range there. It will hold for still air only: no measured heat sink with
+a fan or a wind is among the cases.
+
+In every check (`core.flow`), on few cells and with wide limits:
+
+| Case | Published | Held to |
+|---|---|---|
+| Conduction through a badly conducting slab in still air | exact | 0.1 % of the sides' difference |
+| Heat from a body through a finer box to a wall | exact: none lost | 1 % |
+| Cavity with a warm and a cold side, Ra 1e4 (de Vahl Davis 1983) | Nusselt 2.243 | 1 %, 40 cells |
+| The same with a conducting body in it, Ra 1e5 (House, Beckermann, Smith 1990) | 4.32 | 2 % |
+| Warm plate along a wind (Pohlhausen) | its local Nusselt numbers | 10 % |
+| Fan and vent in a channel | their curves' crossing | 2 % of the speed |
+| Small heat sink in still air, whole solve | the heat made in it | 1 % |
+| Case with a fan and a vent, whole solve | the fan's curve and the vent's loss | 10 % |
+
+`core.flow_gpu` steps the heat on both backends and holds the GPU to the CPU.
+
+With `MITCAD_FLOW_BENCHMARKS` set to `all` or to a name:
+
+| Name | Case | Published | Held to |
+|---|---|---|---|
+| `warm-cavity` | Cavity at Ra 1e3 to 1e6 and with a body, 128 cells | 1.118, 2.243, 4.519, 8.800; 4.626, 4.506, 4.322 | 2 % |
+| `warm-plate` | Plate in a wind, 400 cells | Pohlhausen | 4 % |
+| `heat-sinks` | Five upright plate-fin heat sinks of 180 x 250 mm, 25, 75, 125 W | measured by Yazicioglu (2005), read off a figure to about 1 °C | written down |
+| `heat-sink-grids` | One of them on cells of 3, 2.12 and 1.5 mm | 75.5 °C | finer cells change it less each time |
+
+The concrete behind the measured heat sinks has the size Tari and Mehrtash (2013)
+model it with, which they chose to fit; it adds to the uncertainty.
+
+**None of these benchmarks has run yet; their deviations belong here.**
+
+Left out, also said with every result (`cooling_results::LIMITS`): the time the
+warming takes, air whose properties follow its temperature, joints that resist
+heat, radiation between bodies and inside a case, eddies smaller than the cells,
+a fan's swirl and hub.

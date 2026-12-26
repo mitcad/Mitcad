@@ -331,13 +331,34 @@ fn without_keep_constrained_points_their_conditions_go_with_them() {
     for kept in [0, 16, 40] {
         assert!(now.contains(&p.points[kept]), "p[{kept}] went: {made:?}");
     }
-    // A point with a dimension that went lists it.
-    if made.removed.contains(&p.points[8]) {
-        assert!(made.removed_conditions.contains(&p.distance), "{made:?}");
-        assert!(edit.def.dimensions.iter().all(|d| d.id != p.distance));
-    }
     assert!(!made.removed.is_empty());
     assert!(made.deviation <= 0.05);
+
+    // On a straight spline a point with a dimension goes, and its dimension
+    // with it, listed.
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let places: Vec<P2> = (0..7).map(|i| [10.0 * i as f64, 5.0 * i as f64]).collect();
+    let (id, points) = fitted(&mut edit, &places, false);
+    let distance = edit
+        .add_dimension(
+            DimensionKind::Distance {
+                a: Ref::Point(points[0]),
+                b: Ref::Point(points[3]),
+            },
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+    let loose = SimplifyOptions {
+        keep_constrained: false,
+        ..SimplifyOptions::default()
+    };
+    let made = simplify(&mut edit, id, &loose);
+    assert!(made.removed.contains(&points[3]), "{made:?}");
+    assert!(made.removed_conditions.contains(&distance), "{made:?}");
+    assert!(edit.def.dimensions.iter().all(|d| d.id != distance));
 }
 
 #[test]

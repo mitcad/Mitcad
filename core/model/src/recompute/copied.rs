@@ -58,14 +58,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use super::{
-    Cache, Change, ChangeHead, Changes, Flag, Output, Part, Read, Version, Versioned,
-    output_version, part_version,
+    Cache, Change, ChangeHead, Changes, Output, Part, Read, Version, Versioned, output_version,
+    part_version,
 };
 use crate::document::CopyNames;
 use crate::features::{Env, FeatureEntry, PieceGroup, PieceMark, ProfileRead, pieces};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
-use crate::parameters::{ParamId, Parameters};
+use crate::parameters::{Formula, ParamId, Parameters};
 
 /// A design's evaluated results by feature, for the copies of it.
 pub(crate) type CopySources<S> = HashMap<FeatureUid, Arc<Output<S>>>;
@@ -154,7 +154,8 @@ impl CopyMaps {
 
 /// The results of the design being copied, while the copy's recompute runs
 /// (the module documentation).
-pub(crate) struct Copied<S> {
+#[doc(hidden)]
+pub struct Copied<S> {
     sources: CopySources<S>,
     /// Set by the edit that makes the copy, before its recompute.
     maps: Arc<OnceLock<CopyMaps>>,
@@ -252,6 +253,24 @@ impl<S> Copied<S> {
         };
         Ok(match read {
             Read::Param(id, bits) => Read::Param(maps.parameter(*id).ok_or(APART)?, *bits),
+            // (Without the names, so that it is the same with the copy's.)
+            Read::Formula(id, set, formula) => {
+                let copied = |ids: &[ParamId]| -> Result<Vec<ParamId>, String> {
+                    let mut copied = Vec::with_capacity(ids.len());
+                    for id in ids {
+                        copied.push(maps.parameter(*id).ok_or(APART)?);
+                    }
+                    Ok(copied)
+                };
+                let formula = match formula {
+                    Some(f) => Some(Formula {
+                        named: copied(&f.named)?,
+                        text: f.text,
+                    }),
+                    None => None,
+                };
+                Read::Formula(maps.parameter(*id).ok_or(APART)?, copied(set)?, formula)
+            }
             Read::SheetRules(uid, v) => Read::SheetRules(feature(uid)?, self.version(*v)?),
             Read::Sheet(uid, v) => Read::Sheet(body(uid)?, self.version(*v)?),
             Read::Sketch(uid, v) => Read::Sketch(feature(uid)?, self.version(*v)?),
@@ -459,7 +478,7 @@ impl<S> Copied<S> {
 /// What a read is of, for [`Copied::apart`].
 fn kind(read: &Read) -> &'static str {
     match read {
-        Read::Param(..) => "a parameter's value",
+        Read::Param(..) | Read::Formula(..) => "a parameter's value",
         Read::Sketch(..) | Read::Profiles(_) => "a sketch",
         Read::Body(..) | Read::AllBodies(_) => "a body",
         Read::BodyIn(..) | Read::BodiesIn(..) => "a body of another component",
@@ -573,23 +592,11 @@ fn renamed<K: Kernel>(
         || source.sketch.is_some()
         || source.datum.is_some()
         || !source.placements.is_empty()
-        || source.pocket_joint.is_some()
-        || source.mounts.is_some()
-        || source.end_tilts.iter().any(Option::is_some)
-        || !source.measured.is_empty()
         || !source.machined.is_empty()
         || source.cut_targets.is_some()
         || !source.thread_fits.is_empty()
-        || source.curve.is_some()
-        || source.spatial.is_some()
-        || source.flex.is_some()
-        || source.drawn.is_some()
-        || source.kerf_cuts.is_some()
-        || source.router.is_some()
-        || source.path_limits.is_some()
-        || source.curve_equations.is_some()
-        || !source.unmirrored.is_empty()
-        || !source.folds.is_empty()
+        || !source.extras.is_empty()
+        || source.board_pairs.is_some()
         || source.inputs.as_ref().is_some_and(|i| i.weld.is_some())
     {
         return Err(OTHER.to_owned());
@@ -644,8 +651,6 @@ fn renamed<K: Kernel>(
     };
     let texts = |list: &[String]| list.iter().map(|t| names.text(t)).collect();
     Ok(Output {
-        sheet_rules: None,
-        sheets: BTreeMap::new(),
         sheet_footprint: {
             let mut bodies = source
                 .sheet_footprint
@@ -655,12 +660,6 @@ fn renamed<K: Kernel>(
             bodies.sort();
             bodies
         },
-        version,
-        def_fp,
-        reads,
-        time: source.time,
-        persisted: Flag::new(false),
-        result: Ok(()),
         warnings: texts(&source.warnings),
         infos: texts(&source.infos),
         warning_places: places(&source.warning_places),
@@ -669,18 +668,10 @@ fn renamed<K: Kernel>(
         pattern_anchor: source.pattern_anchor.clone(),
         sweep_place: source.sweep_place,
         move_basis: source.move_basis,
-        sketch: None,
+        moved: source.moved,
         changes: Changes::new(changes),
         owners,
-        cut_targets: None,
         tool: source.tool.as_ref().map(shape).transpose()?,
-        datum: None,
-        placements: Vec::new(),
-        pocket_joint: None,
-        mounts: None,
-        source_bodies: source.source_bodies.clone(),
-        end_tilts: [None; 2],
-        measured: Vec::new(),
         split_pieces: match source.split_pieces.as_deref() {
             Some(groups) => Some(Arc::new(maps.pieces(groups).ok_or(OTHER)?)),
             None => None,
@@ -691,13 +682,7 @@ fn renamed<K: Kernel>(
             .map(|(b, text)| Ok::<_, String>((body(b)?, names.text(text))))
             .collect::<Result<_, _>>()?,
         threaded_walls: names.json(&source.threaded_walls)?,
-        thread_fits: Vec::new(),
         inputs: source.inputs.clone(),
-        curve: None,
-        spatial: None,
-        flex: None,
-        drawn: None,
-        machined: Vec::new(),
         piece_choices: names.json(&source.piece_choices)?,
         midsurface: names.json(&source.midsurface)?,
         element_points: source.element_points.clone(),
@@ -706,21 +691,13 @@ fn renamed<K: Kernel>(
         flange_sizes: source.flange_sizes.clone(),
         setback_corners: names.json(&source.setback_corners)?,
         made_from,
-        kerf_cuts: None,
-        router: None,
         found_edges: source.found_edges.iter().map(|e| names.edge(e)).collect(),
-        gone_edges: Vec::new(),
         edge_places: source
             .edge_places
             .iter()
             .map(|(edge, at)| (names.edge(edge), *at))
             .collect(),
-        path_limits: None,
-        curve_equations: None,
-        unmirrored: Vec::new(),
         kept_faces,
-        source_names: source.source_names.clone(),
-        // (A Flatten is not storable: its copy lays its faces flat itself.)
-        folds: Vec::new(),
+        ..Output::empty(version, def_fp, reads, source.time)
     })
 }

@@ -403,11 +403,12 @@ void imageTests() {
   CHECK(commentsOf(answer()).comments.first().images.isEmpty());
 
   const QStringList lines = commentLogLines(shown);
-  CHECK(lines.contains(QStringLiteral("Comment C7 image A1: capture.png, image/png, 300 x 200")));
-  CHECK(lines.contains(QStringLiteral("Comment C7 reply 1 image A2: result.png, image/png, 640 x 480")));
-  CHECK(lines.contains(QStringLiteral("Comment C7 reply 1 image A3: side.png, image/png, 64 x 48")));
-  // In order: the comment's line, its image, then the reply and its images.
-  CHECK(lines.indexOf(QStringLiteral("Comment C7 image A1: capture.png, image/png, 300 x 200")) == 1);
+  // In order after the comment's line: its image, then the reply and its
+  // images.
+  CHECK(lines.mid(1, 4) == QStringList({QStringLiteral("Comment C7 image A1: capture.png, image/png, 300 x 200"),
+                                        QStringLiteral("Comment C7 reply 1: claude-code: done"),
+                                        QStringLiteral("Comment C7 reply 1 image A2: result.png, image/png, 640 x 480"),
+                                        QStringLiteral("Comment C7 reply 1 image A3: side.png, image/png, 64 x 48")}));
 
   // The details pane: each entry with its own images.
   const CommentDetails thread = commentDetails(c7, 0);

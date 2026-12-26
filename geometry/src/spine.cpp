@@ -433,6 +433,17 @@ std::vector<double> Spine::crossings(const gp_Pln& plane, double tolerance) cons
     }
     previous = value;
   }
+  // (mitcad#6896) A closed wire that crosses where it closes: its two ends
+  // lie on either side of the plane, by a rounding, with no change of side
+  // between the samples there.
+  const double start_side = side(0.0);
+  if (m_closed && start_side != 0.0 && previous != 0.0 && (start_side < 0.0) != (previous < 0.0)) {
+    const gp_Pnt closing = point(0.0);
+    if (found.empty() || (point(found.front()).Distance(closing) > tolerance &&
+                          point(found.back()).Distance(closing) > tolerance)) {
+      found.insert(found.begin(), 0.0);
+    }
+  }
   if (!m_closed) {
     const gp_Pnt first = point(0.0);
     const gp_Pnt last = point(m_length);
@@ -532,6 +543,12 @@ TopoDS_Wire Spine::part(double from, double to) const {
   if (to - from <= std::max(tolerance, Precision::Confusion())) {
     throw std::invalid_argument("the swept part of the path has no length");
   }
+  // (mitcad#6993) A part that ends before a closed wire's start: one side of
+  // a sweep over the start, from a profile before it.
+  if (m_closed && to < -tolerance) {
+    from += m_length;
+    to += m_length;
+  }
   if (from >= -tolerance && from <= tolerance && to >= m_length - tolerance) {
     return m_wire;
   }
@@ -544,6 +561,10 @@ TopoDS_Wire Spine::part(double from, double to) const {
     add_part(edges, 0.0, to);
   } else {
     add_part(edges, from, to);
+    if (m_closed && to > m_length + tolerance) {
+      // (mitcad#7001) On through the closed wire's start.
+      add_part(edges, 0.0, to - m_length);
+    }
   }
   if (edges.empty()) {
     throw std::invalid_argument("the swept part of the path has no length");
@@ -1275,7 +1296,7 @@ ShapePtr pipe_shell_with(const NamedWire& loop, const TopoDS_Wire& spine, const 
   // (Along an auxiliary curve the frames' law is approximated in at most
   // 30 pieces by default: along a spline of more spans, a Flex route's,
   // the swept surface then lay up to 0.9 mm off the path, mitcad#1713.)
-  const bool check_fit = mode.kind == PipeMode::Kind::ClosedCircularFrenet;
+  const bool check_fit = mode.check_fit || mode.kind == PipeMode::Kind::ClosedCircularFrenet;
   if (check_fit) {
     // Sharp changes of Frenet frame can require several pieces per knot
     // span. OCCT can return a solid even when that budget is exhausted.

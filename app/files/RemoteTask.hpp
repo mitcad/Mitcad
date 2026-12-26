@@ -17,6 +17,7 @@
 // it waits, it ends at once, its answer of the class "cancelled".
 
 #include <functional>
+#include <memory>
 #include <mutex>
 
 #include <QJsonObject>
@@ -68,6 +69,38 @@ public:
   // `owner` (the main window; the application without one), nobody hears
   // its finished() any more, and it deletes itself when it ends.
   void endOnItsOwn(QObject* owner);
+  // The application's own tasks (endOnItsOwn without an owner: what a closed
+  // window left to end, such as the release of a MitCad Cloud edit lock,
+  // mitcad#6469) as MitCad ends, its windows gone: waited for, `ms` for all
+  // of them together. One that ends in time tells it (finished()); one that
+  // does not is given up: its thread goes with the process
+  // (abandonedAny(), endProcess). One that waits in its project's queue
+  // runs when the one before it ends in that time (mitcad#6484). While
+  // something holds the end (EndHold), the event loop turns within the same
+  // `ms`, though not for the user's input (mitcad#6839); with no `ms` it
+  // does not turn at all. Returns how many tasks were given up.
+  static int finishOwn(int ms);
+  // What a task's end started and that goes on through the event loop, such
+  // as a secret on its way into the keychain (cloud/CloudSecrets.hpp):
+  // finishOwn waits for it too, from its construction to release() (or its
+  // destruction). On the UI thread.
+  class EndHold {
+  public:
+    EndHold();
+    ~EndHold();
+    EndHold(const EndHold&) = delete;
+    EndHold& operator=(const EndHold&) = delete;
+    void release();
+
+  private:
+    bool m_held = true;
+  };
+  // How many hold the end now.
+  static int endsHeld();
+  // How many of the application's own tasks have not ended yet.
+  static int ownRunning();
+  // Whether a task was given up with its thread running.
+  static bool abandonedAny();
   // Started and not finished: waiting in its queue, or running.
   bool isRunning() const;
   // Started and waiting for the project's earlier tasks.
@@ -89,19 +122,26 @@ signals:
 
 private:
   RemoteTask(QString name, Run run, QObject* parent);
+  // What the thread uses: it may outlive a task given up (finishOwn).
+  struct Work {
+    explicit Work(Run call);
+    Run run;
+    rust::Box<SyncControl> control;
+    std::mutex mutex; // the answer, written by the thread
+    QJsonObject answer;
+  };
   // Its turn in the queue: the thread starts.
   void begin();
+  // The thread ended: the answer is told, once.
+  void settle();
   void poll();
   // The queue learns that the task ended (once).
   void leaveQueue();
 
   QString m_name;
-  Run m_run;
-  rust::Box<SyncControl> m_control;
+  std::shared_ptr<Work> m_work;
   QThread* m_thread = nullptr;
   QTimer* m_poll = nullptr;
-  mutable std::mutex m_mutex; // the answer, written by the thread
-  QJsonObject m_answer;
   QString m_text;
   int m_percent = -1;
   QString m_project;

@@ -824,7 +824,8 @@ placeholders.
   not the file's, and the record tells the pieces apart. In a stand of two
   mirrored plates of equal volume, the two halves of one cut, two later
   cuts named each plate the other way round and took it from the history;
-  their participants are read now.
+  their participants are read now. The first rule gives way for such
+  pieces too (mitcad#6282, `Importer::recorded_piece`).
 - **The 12 removals** came in as remove features: one by its record in
   the stored body's component (a copy and its original lay in one place,
   in two components), one by its maker among two copies in one place, 10

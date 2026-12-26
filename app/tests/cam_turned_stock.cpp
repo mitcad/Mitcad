@@ -3,7 +3,8 @@
 // cam/CamStock.hpp turnedStockMesh): the simulated section revolved about
 // the work Z, its bands only where a radius changes, the ends of the
 // material as rings, a bore as an inner band, and the points in the design
-// by the work frame.
+// by the work frame. And the work zero marked in the view (mitcad#2762): a
+// lathe's, a mill's, a new setup's, none for one in error.
 #include "UnitTests.hpp"
 #include "cam/CamStock.hpp"
 

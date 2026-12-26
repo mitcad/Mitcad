@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QSet>
 
+#include "MountFrames.hpp"
 #include "PartOptions.hpp"
 
 namespace mitcad::componentform {
@@ -184,8 +185,11 @@ QJsonArray commands(const ComponentEdit& edit) {
     }
   }
   QJsonArray out;
-  if (!parameters.isEmpty() || !edit.config.isEmpty()) {
+  if (!parameters.isEmpty() || !edit.config.isEmpty() || edit.modeledThreads) {
     QJsonObject set = setComponentParametersCommand(edit.component, parameters);
+    if (edit.modeledThreads) {
+      set.insert(key("modeled_threads"), *edit.modeledThreads);
+    }
     if (!edit.config.isEmpty()) {
       set.insert(key("config"), edit.config);
     }
@@ -209,6 +213,10 @@ QString summary(const ComponentEdit& edit) {
     const QJsonObject one = value.toObject();
     if (one.contains(key("config"))) {
       parts << QStringLiteral("row %1").arg(one.value(key("config")).toString());
+    }
+    if (one.contains(key("modeled_threads"))) {
+      parts << QStringLiteral("modeled threads %1")
+                   .arg(one.value(key("modeled_threads")).toBool() ? QStringLiteral("on") : QStringLiteral("off"));
     }
     const QJsonObject parameters = one.value(key("parameters")).toObject();
     QStringList names = parameters.keys();
@@ -391,6 +399,62 @@ void takeMoves(LibraryEdit& edit, const QJsonObject& answer) {
     edit.values.insert(option, field != nullptr && field->value.isString() ? field->value
                                                                            : move.value(key("to_expression")));
   }
+}
+
+namespace {
+
+// The fields whose value differs between two readings of a form.
+void changedFields(const QVector<forms::Field>& fields, const QVector<forms::Section>& sections,
+                   const forms::Form& before, QStringList& out) {
+  for (const forms::Field& field : fields) {
+    const forms::Field* was = before.field(field.name);
+    if (was == nullptr || was->value != field.value) {
+      out << field.name;
+    }
+  }
+  for (const forms::Section& section : sections) {
+    changedFields(section.fields, section.sections, before, out);
+  }
+}
+
+} // namespace
+
+ByHand byHand(const QJsonObject& made, const forms::Form& before, const forms::Form& after) {
+  ByHand out;
+  const QString name = command(made);
+  if (name == key("configure")) {
+    const QJsonObject values = made.value(key("values")).toObject();
+    for (auto it = values.begin(); it != values.end(); ++it) {
+      (it.value().isNull() ? out.reset : out.set) << it.key();
+    }
+  } else if (name == key("apply_configuration")) {
+    out.set << QString::fromLatin1(kRowByName);
+    changedFields(after.fields, after.sections, before, out.set);
+  }
+  return out;
+}
+
+bool takeSize(LibraryEdit& edit, const forms::Form& form, const QJsonObject& size) {
+  const LibraryEdit before = edit;
+  const bool byRows = form.closed;
+  if (byRows) {
+    const QString row = size.value(key("config")).toString();
+    if (!row.isEmpty() && row != insertConfig(edit, form)) {
+      edit.config = row;
+    }
+  }
+  const QJsonObject options = size.value(key("options")).toObject();
+  for (auto it = options.begin(); it != options.end(); ++it) {
+    const forms::Field* field = form.field(it.key());
+    const QString text = it.value().toString();
+    // (A number's text comes without its unit.)
+    const bool shownNow = field != nullptr && (field->text == text || field->value.toString() == text ||
+                                               (field->value.isDouble() && forms::numberText(field->number()) == text));
+    if (edit.values.contains(it.key()) ? !shownNow : !byRows && !shownNow) {
+      edit.values.insert(it.key(), text);
+    }
+  }
+  return edit.config != before.config || edit.values != before.values;
 }
 
 QJsonObject insertParameters(const LibraryEdit& edit, const forms::Form& form) {

@@ -138,6 +138,14 @@ int pickListTextTests() {
   }
   std::printf("pick_list_text: %d rows with an advance rounding down, %d lists the whole-pixel sizing cut\n",
               widthRoundedDown, cutBefore);
+#ifdef Q_OS_LINUX
+  // The reported case did occur. Not asked where the unit tests' font may
+  // have whole-pixel advances (Windows, mitcad#6024), which round nothing.
+  {
+    const QString context = QStringLiteral("the whole-pixel sizing");
+    CHECK(cutBefore > 0);
+  }
+#endif
 
   // A row longer than the cap: the list is 420 px wide and the row's middle
   // elided; a short row beside it stays whole.
@@ -172,11 +180,10 @@ int pickListTextTests() {
     list.open(rows, QPoint(20, 200), narrow, {});
     CHECK(list.width() == 130);
     CHECK(narrow.contains(list.geometry()));
-    if (QFontMetricsF(font, &list).horizontalAdvance(rows.at(0)) > 130 - 2 * (4 + 10)) {
-      CHECK(list.shownText(0) != rows.at(0));
-      // U+2026 or three dots, as in the long row above.
-      CHECK(list.shownText(0).contains(QChar(0x2026)) || list.shownText(0).contains(QStringLiteral("...")));
-    }
+    CHECK(QFontMetricsF(font, &list).horizontalAdvance(rows.at(0)) > 130 - 2 * (4 + 10)); // too long for it
+    CHECK(list.shownText(0) != rows.at(0));
+    // U+2026 or three dots, as in the long row above.
+    CHECK(list.shownText(0).contains(QChar(0x2026)) || list.shownText(0).contains(QStringLiteral("...")));
     CHECK(list.shownText(1) == QStringLiteral("Line"));
     list.dismiss();
   }

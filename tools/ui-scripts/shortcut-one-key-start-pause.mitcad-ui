@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# D for the 3D view's Dimension (the 3D Print tab's annotation) beside D, F,
+# D, C and D, S (mitcad#6711, GitHub mitcad/Mitcad#1935), on
+# shortcut-one-key-start.json; the wrapper writes the settings, the
+# drawing's Dimension without its default D.
+#   1. D, F: Fillet at once, and no Dimension, not after the pause either.
+#   2. D, C: Chamfer; D, S: Shell.
+#   3. D and a pause: Dimension.
+#   4. D, then Esc: nothing.
+# Run by tools/ui-shortcut-one-key-start-test.sh.
+wait-idle 30
+
+# 1. D, F, longer than the pause.
+focus-widget modelView
+mark
+key d f
+wait-log '^Shortcut sequence: D, F$'
+wait-log '^Command Fillet started$'
+sleep 1500
+expect-no-log '^Command Dimension started$'
+expect-no-log '^Shortcut sequence after the pause: '
+key Escape
+wait-log '^Command Fillet cancelled$'
+wait-idle
+
+# 2. The other two.
+focus-widget modelView
+mark
+key d c
+wait-log '^Shortcut sequence: D, C$'
+wait-log '^Command Chamfer started$'
+key Escape
+wait-log '^Command Chamfer cancelled$'
+wait-idle
+expect-no-log '^Command Dimension started$'
+focus-widget modelView
+mark
+key d s
+wait-log '^Shortcut sequence: D, S$'
+wait-log '^Command Shell started$'
+key Escape
+wait-log '^Command Shell cancelled$'
+wait-idle
+expect-no-log '^Command Dimension started$'
+
+# 3. D alone, after the pause.
+focus-widget modelView
+mark
+key d
+wait-log '^Shortcut sequence waits for a second key: D$'
+wait-log '^Shortcut sequence after the pause: D$' 10
+wait-log '^Command Dimension started$'
+key Escape
+wait-log '^Command Dimension cancelled$'
+wait-idle
+
+# 4. D, then Esc.
+focus-widget modelView
+mark
+key d
+wait-log '^Shortcut sequence waits for a second key: D$'
+key Escape
+wait-log '^Shortcut sequence cancelled: D \(Esc\)$'
+sleep 1500
+expect-no-log '^Command .+ started$'
+expect-never 'Conflicting saved shortcuts are disabled|Disabled shortcut pressed|TestDriver: FAIL'

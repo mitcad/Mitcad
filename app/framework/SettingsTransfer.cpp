@@ -44,7 +44,11 @@ struct SettingsRule {
 
 // The keys each group carries. Nothing else is written or read: what a
 // chat allowed always (chat/always), notices, window places, file dialogs'
-// folders, caches and the like stay on their machine.
+// folders, caches and the like stay on their machine. Every setting that
+// settings sync carries has a row here or a reason in the core test
+// every_synced_setting_is_exported (core/cloud/src/tests/
+// settings_catalogue.rs, mitcad#6470); a row added later also stands in
+// kKeptWhenAbsent.
 const SettingsRule kRules[] = {
     // Navigation and 3D mouse: Preferences › Navigation.
     {"view/navigationScheme", "navigation", PathKind::None},
@@ -99,6 +103,7 @@ const SettingsRule kRules[] = {
     {"documents/newDesignSave", "preferences", PathKind::None},
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
     {"documents/groundFirstComponent", "preferences", PathKind::None}, // mitcad#6033
+    {"documents/newDesignMaterial", "preferences", PathKind::None}, // mitcad#6570
     {"designPolicy/ownPresets", "preferences", PathKind::None},   // own design presets, mitcad#4973
     {"documents/startAction", "preferences", PathKind::None},     // mitcad#3546
     {"documents/designSwitchOrder", "preferences", PathKind::None}, // Ctrl+Tab switches, mitcad#4515
@@ -110,6 +115,7 @@ const SettingsRule kRules[] = {
     {"browser/sketchButtonClick", "preferences", PathKind::None},
     {"extrude/startOperation", "preferences", PathKind::None},
     {"simulate/gpu", "preferences", PathKind::None}, // mitcad#3282
+    {"simulate/glyphStyle", "preferences", PathKind::None}, // mitcad#6728
     {"panels/defaultDistance", "preferences", PathKind::None}, // mitcad#3245
     {"menus/sort", "preferences", PathKind::None},             // mitcad#3260
     {"panels/ctrlHidesPreview", "preferences", PathKind::None}, // mitcad#4357
@@ -265,6 +271,51 @@ const SettingsRule kRules[] = {
     {"view/bodyEdgeColor", "preferences", PathKind::None},
     {"view/bodyEdgeWidth", "preferences", PathKind::None},
     {"view/bodyEdgeIgnoreAppearances", "preferences", PathKind::None},
+    // With a control in Preferences, missing here until mitcad#6470.
+    {"view/quick_snapshot_format", "preferences", PathKind::None},
+    {"panels/extrudeDropDowns", "preferences", PathKind::None},
+    {"sketch/angleDecimals", "preferences", PathKind::None},
+    {"sketch/trimAngleZeros", "preferences", PathKind::None},
+    {"sketch/trimLengthZeros", "preferences", PathKind::None},
+    {"drawing/previewViewsWhilePlacing", "preferences", PathKind::None},
+    {"assembly/jointNamesByType", "preferences", PathKind::None},
+    {"assembly/jointNamesFollowType", "preferences", PathKind::None},
+    {"assembly/motionLinkNamesByType", "preferences", PathKind::None},
+    {"assembly/motionLinkNamesFollowType", "preferences", PathKind::None},
+    // The choices remembered outside Preferences (mitcad#6470): the View
+    // menu's, the Timeline's, the Start page's, the Sketch Palette's, and
+    // what a panel or a dialog was last given.
+    {"view/sketchesThroughBodies", "preferences", PathKind::None},
+    {"view/selectionThroughBodies", "preferences", PathKind::None},
+    {"view/bodyCycleStep", "preferences", PathKind::None},
+    {"timeline/subcomponents", "preferences", PathKind::None},
+    {"start/compactList", "preferences", PathKind::None},
+    {"start/browseView", "preferences", PathKind::None},
+    {"measure/show_other_unit", "preferences", PathKind::None},
+    {"measure/show_components", "preferences", PathKind::None},
+    {"curvatureComb/", "preferences", PathKind::None},
+    {"import/boardBomExcluded", "preferences", PathKind::None},
+    {"import/boardCopper", "preferences", PathKind::None},
+    {"import/boardHoles", "preferences", PathKind::None},
+    {"import/boardSilkscreen", "preferences", PathKind::None},
+    {"import/boardStandIns", "preferences", PathKind::None},
+    {"import/designsLinked", "preferences", PathKind::None},
+    {"import/iamPartsHistory", "preferences", PathKind::None},
+    {"insertMesh/convertToSolid", "preferences", PathKind::None},
+    {"insertMesh/moveToOrigin", "preferences", PathKind::None},
+    {"print/advancedSettings", "preferences", PathKind::None},
+    {"print_analysis/", "preferences", PathKind::None},
+    {"hole/user_presets", "preferences", PathKind::None},
+    {"sketch/showAxes", "preferences", PathKind::None},
+    {"sketch/showConstraints", "preferences", PathKind::None},
+    {"sketch/showDimensions", "preferences", PathKind::None},
+    {"sketch/showOpenEnds", "preferences", PathKind::None},
+    {"sketch/pointAlignment", "preferences", PathKind::None},
+    {"createDrawing/", "preferences", PathKind::None},
+    // Preferences › Browser and Timeline › Drag the Timeline out by its edge
+    // (mitcad#6989); the Timeline window's place (floating/timelineWindow/)
+    // stays with this computer's screens.
+    {"floating/timelineDragOut", "preferences", PathKind::None},
 
     // Keyboard shortcuts: "shortcuts/<id>" and "shortcuts.<context>/<id>".
     {"shortcuts/", "shortcuts", PathKind::None},
@@ -302,6 +353,10 @@ const SettingsRule kRules[] = {
     {"projects/panel", "layout", PathKind::None},
     {"drawings/panelWidth", "layout", PathKind::None},
     {"configuration/panelCollapsed", "layout", PathKind::None},
+    // The Browser's and the History list's cards (mitcad#6572); a design's
+    // folds (designFolds/) name this computer's files and stay on it.
+    {"browser/cardCollapsed", "layout", PathKind::None},
+    {"timeline/listCardCollapsed", "layout", PathKind::None},
     // The Projects panel shown or hidden in both layouts of Windows and
     // Linux (mitcad#1990), and the Docked layout's panels: each known
     // panel's side, place and visibility (mitcad#3258,
@@ -312,6 +367,8 @@ const SettingsRule kRules[] = {
     // layouts (mitcad#3663): the Timeline's visibility, which the Docked
     // arrangement's timelineDock entry no longer decides alone.
     {"view/timelineHidden", "layout", PathKind::None},
+    // View › Panels › Toolbar Panel's, kept the same way (mitcad#6470).
+    {"view/toolbarPanelHidden", "layout", PathKind::None},
     // The command search's width, dragged at its right edge (mitcad#4112).
     {"commandSearch/width", "layout", PathKind::None},
     // Not here: the window's place (mainWindow/, mitcad#1710) and the Docked
@@ -333,13 +390,28 @@ const SettingsRule kRules[] = {
 // slicer's name and arguments stay with this machine's program.
 const char* const kSlicerCompanions[] = {"print/slicerName", "print/slicerArguments", "print/slicerArgumentsAfter"};
 
-// Rules added after files were written without them (mitcad#3258): a file
-// that has no key of such a rule leaves this machine's keys of it as they
-// are, rather than taking them back to their defaults with the rest of the
-// group. The Docked panels' arrangement is one whole: a file with any of it
+// Rules added after files were written without them (mitcad#3258,
+// mitcad#6470): a file that has no key of such a rule leaves this machine's
+// keys of it as they are, rather than taking them back to their defaults
+// with the rest of the group. The Docked panels' arrangement is one whole: a file with any of it
 // replaces all of it.
-const char* const kKeptWhenAbsent[] = {"projects/panelTopBar", "dockLayout/", "view/timelineHidden",
-                                         "commandSearch/width"};
+const char* const kKeptWhenAbsent[] = {
+    "projects/panelTopBar", "dockLayout/", "view/timelineHidden", "commandSearch/width",
+    // mitcad#6470
+    "view/quick_snapshot_format", "panels/extrudeDropDowns", "sketch/angleDecimals", "sketch/trimAngleZeros",
+    "sketch/trimLengthZeros", "drawing/previewViewsWhilePlacing", "assembly/jointNamesByType",
+    "assembly/jointNamesFollowType", "assembly/motionLinkNamesByType", "assembly/motionLinkNamesFollowType",
+    "view/sketchesThroughBodies", "view/selectionThroughBodies", "view/bodyCycleStep",
+    "timeline/subcomponents", "start/compactList", "start/browseView", "measure/show_other_unit",
+    "measure/show_components", "curvatureComb/", "import/boardBomExcluded", "import/boardCopper",
+    "import/boardHoles", "import/boardSilkscreen", "import/boardStandIns", "import/designsLinked",
+    "import/iamPartsHistory", "insertMesh/convertToSolid", "insertMesh/moveToOrigin",
+    "print/advancedSettings", "print_analysis/", "hole/user_presets", "sketch/showAxes",
+    "sketch/showConstraints", "sketch/showDimensions", "sketch/showOpenEnds", "sketch/pointAlignment",
+    "createDrawing/", "view/toolbarPanelHidden",
+    // mitcad#6989
+    "floating/timelineDragOut",
+};
 
 bool matches(const char* rule, const QString& key) {
   const QLatin1String text(rule);

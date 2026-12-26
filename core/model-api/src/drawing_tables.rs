@@ -725,6 +725,13 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             }
         }
         let list: Vec<PartsListRow> = self.parts_list();
+        // Components with Modeled Threads count as the same part without
+        // (mitcad#6716).
+        let same = self.counted_as(&list);
+        let counted = |key: &RowKey| match key {
+            RowKey::Component(c) => RowKey::Component(same.get(c).copied().unwrap_or(*c)),
+            other => *other,
+        };
         // Every grouped source key keeps the same item number, including
         // balloons attached to a component other than the representative.
         type Group = (
@@ -759,8 +766,10 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             for placement in placements {
                 let mut signature = if !settings.group_identical {
                     None
-                } else if let (RowKey::Component(component), true) = (key, whole) {
-                    self.component_part_signature(*component, view.component, placement)
+                } else if let (RowKey::Component(component), true) = (counted(key), whole) {
+                    self.component_part_signature(component, view.component, placement)
+                } else if let RowKey::Component(component) = counted(key) {
+                    self.part_signature(&self.component_bodies(component))
                 } else {
                     self.part_signature(&bodies)
                 };
@@ -808,7 +817,9 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                         None => groups.iter_mut().find(|g| g.3.is_none() && g.0 == *key),
                     }
                 } else {
-                    groups.iter_mut().find(|g| g.0 == *key)
+                    groups.iter_mut().find(|g| {
+                        g.0 == *key || (counted(&g.0) == counted(key) && g.4 == materials)
+                    })
                 };
                 if let Some(group) = group {
                     group.1.push((*key, placement.clone()));

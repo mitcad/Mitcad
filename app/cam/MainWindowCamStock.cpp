@@ -28,13 +28,14 @@
 #include <QStringList>
 #include <QtLogging>
 
-#include "../commands/CommandSupport.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "CamMessages.hpp"
 #include "CamSimulateDialog.hpp"
 #include "CamStock.hpp"
 #include "CamToolpaths.hpp"
+#include "CamUnitTexts.hpp"
 
 namespace mitcad {
 namespace {
@@ -158,11 +159,11 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
                                .arg(cam::shortNumber(liveLeft), cam::shortNumber(gouge))
                                .arg(liveCuts.size());
       const QString cut = gouge > 0.0 ? tr("They cut into the part.") : tr("They cut nothing of the part.");
-      liveSummary << (sub     ? tr("The live tools on the sub-spindle: at most %1 mm left over the part's back. %2")
-                      : face  ? tr("The live tools on the face: at most %1 mm left over the part. %2")
-                      : plane ? tr("The live tools on a plane: at most %1 mm left over the part. %2")
-                              : tr("The live tools on the diameter: at most %1 mm left over the part. %2"))
-                         .arg(cam::shortNumber(liveLeft), cut);
+      liveSummary << cam::liveLeftText(sub     ? cam::LiveCuts::SubSpindle
+                                       : face  ? cam::LiveCuts::Face
+                                       : plane ? cam::LiveCuts::Plane
+                                               : cam::LiveCuts::Diameter,
+                                       liveLeft, cut, lengthUnit());
       for (const QJsonValue& liveCut : liveCuts) {
         cuts.append(liveCut);
       }
@@ -183,7 +184,7 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
     }
     if (m_camSimulate != nullptr) {
       const QString cut = gouges > 0 ? tr("The tools cut into the part.") : tr("No tool cuts into the part.");
-      QString summary = tr("The turned part: at most %1 mm of material left over it. %2").arg(cam::shortNumber(left), cut);
+      QString summary = cam::turnedLeftText(left, cut, lengthUnit());
       for (const QString& line : std::as_const(liveSummary)) {
         summary += QLatin1Char(' ') + line;
       }
@@ -196,21 +197,20 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
                                          static_cast<int>(turretHits.size()));
       }
       if (!cubes.empty()) {
-        summary += QLatin1Char(' ') + tr("In 3D: %1 mm³ left over the part, %2 mm³ of it cut away.")
-                                          .arg(cam::shortNumber(solid.value(QStringLiteral("left")).toDouble()),
-                                               cam::shortNumber(solid.value(QStringLiteral("gouge")).toDouble()));
+        summary += QLatin1Char(' ') + cam::solidLeftText(solid.value(QStringLiteral("left")).toDouble(),
+                                                         solid.value(QStringLiteral("gouge")).toDouble(), lengthUnit());
       }
       m_camSimulate->setRemaining(summary, {});
     }
     if (!cuts.isEmpty()) {
       showWarning(tr("The simulation found a problem. %1")
-                      .arg(modelMessage(userText(str(cuts.first().toObject(), "message")))));
+                      .arg(cam::camMessage(userText(str(cuts.first().toObject(), "message")), lengthUnit())));
     } else if (!subHits.isEmpty()) {
       showWarning(tr("The simulation found a problem. %1")
-                      .arg(modelMessage(userText(str(subHits.first().toObject(), "message")))));
+                      .arg(cam::camMessage(userText(str(subHits.first().toObject(), "message")), lengthUnit())));
     } else if (!turretHits.isEmpty()) {
       showWarning(tr("The simulation found a problem. %1")
-                      .arg(modelMessage(userText(str(turretHits.first().toObject(), "message")))));
+                      .arg(cam::camMessage(userText(str(turretHits.first().toObject(), "message")), lengthUnit())));
     }
     return;
   }
@@ -246,7 +246,7 @@ void MainWindow::loadCamStock(int setup, const QString& name, const cam::WorkFra
   }
   if (!cuts.isEmpty()) {
     showWarning(tr("The simulation found a problem. %1")
-                    .arg(modelMessage(userText(str(cuts.first().toObject(), "message")))));
+                    .arg(cam::camMessage(userText(str(cuts.first().toObject(), "message")), lengthUnit())));
   }
   m_camStock = std::move(stock);
   drawCamStock();
@@ -414,25 +414,7 @@ void MainWindow::clearCamStock() {
 }
 
 QString MainWindow::camRemainingText(const QJsonObject& remaining) const {
-  const double tolerance = remaining.value(QStringLiteral("tolerance")).toDouble(0.01);
-  const double most = remaining.value(QStringLiteral("max")).toDouble();
-  const double gouge = remaining.value(QStringLiteral("gouge")).toDouble();
-  const double beside = remaining.value(QStringLiteral("beside")).toDouble();
-  const auto length = [this](double millimetres) { return cmd::lengthText(millimetres, *this); };
-  QStringList sentences;
-  if (most > tolerance) {
-    sentences << tr("Material is left over the part: up to %1, %2 on average.")
-                     .arg(length(most), length(remaining.value(QStringLiteral("mean")).toDouble()));
-  } else {
-    sentences << tr("Nothing is left over the part.");
-  }
-  if (gouge > 0.0) {
-    sentences << tr("The part is cut into by up to %1.").arg(length(gouge));
-  }
-  if (beside > tolerance) {
-    sentences << tr("Material is left beside the part: up to %1.").arg(length(beside));
-  }
-  return sentences.join(QLatin1Char(' '));
+  return cam::remainingText(remaining, lengthUnit());
 }
 
 } // namespace mitcad

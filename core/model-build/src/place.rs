@@ -2573,6 +2573,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                         x_axis: Some(x),
                         shift: None,
                         relative: None,
+                        thread_end: false,
                     };
                     local = mitcad_model::internal::joints::apply_override(&end_frame_local, &o)
                         .map_err(refuse)?;
@@ -2592,6 +2593,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                         x_axis: Some(hint),
                         shift: None,
                         relative: None,
+                        thread_end: false,
                     };
                     let turned =
                         mitcad_model::internal::joints::apply_override(&end_frame_local, &o)
@@ -3444,6 +3446,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                 x_axis: hint,
                 shift: None,
                 relative: None,
+                thread_end: false,
             });
         let direction = match turn {
             Some(d) => RayDirection::Vector(inverse(&local).apply_vector(d)),
@@ -3682,6 +3685,7 @@ pub(crate) fn same_lie_x(
             x_axis: Some(x),
             shift: None,
             relative: None,
+            thread_end: false,
         };
         mitcad_model::internal::joints::apply_override(frame, &o).is_ok_and(|turned| {
             let to_target = turned
@@ -3735,6 +3739,7 @@ pub(crate) fn side_lie(
         x_axis: Some(parts(own)[2]),
         shift: None,
         relative: None,
+        thread_end: false,
     };
     let turned = mitcad_model::internal::joints::apply_override(own, &o).ok()?;
     let (now, quarter) = (lies(own), lies(&turned));
@@ -3945,6 +3950,7 @@ pub(crate) fn make_part(
         cuts: Vec::new(),
         cut_back: CutBack::none(),
         bodies: Vec::new(),
+        modeled_threads: false,
     };
     let part = add_feature(state, FeatureDef::DerivedPart(part_def), made)?;
     crate::parts::inherit_appearance(state, part, &plan.source.def);
@@ -4066,6 +4072,7 @@ pub(crate) fn attach_part(
             position,
             start: BTreeMap::new(),
             offset_from: Default::default(),
+            gap: None,
         };
         let uid = match reuse {
             Some(old) if matches!(state.entry(old).map(|e| &e.def), Some(FeatureDef::Joint(j)) if j.kind == plan_joint.kind) =>
@@ -4236,26 +4243,31 @@ impl<K: Kernel> EditBuild<K> for Document<K> {
             input.shared_mitre,
         )?;
         let depth = self.undo_depth();
-        let changed = EditOnceOps::edit_once(self, component, input)?;
-        // A member along a sketch line edited (its row or option values
-        // swapping its size, its alignment, turn or offsets): the joints it
-        // is in keep its section anew (mitcad#2200, mitcad#2234), in the
-        // same undo step. A joint's condition writes its sections itself.
-        if input.joint.is_none() && input.shared_mitre.is_none() && self.undo_depth() > depth {
-            let label = self.undo_label().unwrap_or("Edit").to_owned();
-            crate::conditions::ConditionsCrateOps::refresh_joints(self, component, false)?;
-            self.merge_undo(depth, &label);
-        }
-        // A connector's fastener of another size keeps clear of the others
-        // (mitcad#6316), in the same undo step.
-        if (input.config.is_some() || !input.parameters.is_empty())
-            && self
-                .part_info(component)
-                .is_some_and(|i| i.record.role == BuildRole::Fastener)
-        {
-            crate::clearance::clear_placed(self, &[component], depth)?;
-        }
-        Ok((changed, Vec::new()))
+        // Nothing of the edit stays when a later step of it fails
+        // (mitcad#6784).
+        self.taken_back_if_failed(|doc| {
+            let changed = EditOnceOps::edit_once(doc, component, input)?;
+            // A member along a sketch line edited (its row or option values
+            // swapping its size, its alignment, turn or offsets): the joints
+            // it is in keep its section anew (mitcad#2200, mitcad#2234), in
+            // the same undo step. A joint's condition writes its sections
+            // itself.
+            if input.joint.is_none() && input.shared_mitre.is_none() && doc.undo_depth() > depth {
+                let label = doc.undo_label().unwrap_or("Edit").to_owned();
+                crate::conditions::ConditionsCrateOps::refresh_joints(doc, component, false)?;
+                doc.merge_undo(depth, &label);
+            }
+            // A connector's fastener of another size keeps clear of the
+            // others (mitcad#6316), in the same undo step.
+            if (input.config.is_some() || !input.parameters.is_empty())
+                && doc
+                    .part_info(component)
+                    .is_some_and(|i| i.record.role == BuildRole::Fastener)
+            {
+                crate::clearance::clear_placed(doc, &[component], depth)?;
+            }
+            Ok((changed, Vec::new()))
+        })
     }
 
     fn refresh_build_joints(

@@ -238,6 +238,9 @@
 #                               script reads, given to the design's own run
 #                               (written as `probe:`'s; only switches that
 #                               change no result)
+#   check saved: yes            with `check script:`, the import also saves
+#                               the design, and the script gets it as SAVED
+#                               (`<id>.mitcad` beside the run's files)
 #   own test: <why>             the design is checked by a ctest of its own,
 #                               f3d.slow_designs.<id>, and is in no part of
 #                               f3d.corpus_designs (mitcad#6060): a design
@@ -280,6 +283,7 @@
 #   f3d_check_scripts        `<id>:<file>` of the rows with `check script`
 #   f3d_check_traces         `<id>:<switches>` of the rows with `check
 #                            traces`
+#   f3d_check_saved          the ids of the rows with `check saved`
 #   f3d_in_reference_folder  the ids with `reference folder: yes`
 #   f3d_out_of_test          the ids with `out of the test`, not in
 #                            f3d_designs
@@ -495,6 +499,7 @@ function(f3d_design_row_read path shown)
   set(f3d_row_accepted "" PARENT_SCOPE)
   set(f3d_row_script "" PARENT_SCOPE)
   set(f3d_row_script_traces "" PARENT_SCOPE)
+  set(f3d_row_script_saved FALSE PARENT_SCOPE)
   set(f3d_row_own FALSE PARENT_SCOPE)
   set(f3d_row_problem "" PARENT_SCOPE)
   set(hex "[0-9a-f]")
@@ -530,6 +535,7 @@ function(f3d_design_row_read path shown)
   set(value_accepted_faces "")
   set(value_script "")
   set(value_script_traces "")
+  set(value_script_saved FALSE)
   foreach(line IN LISTS lines)
     math(EXPR number "${number} + 1")
     if(line MATCHES "^[ \t]*(#|$)")
@@ -679,6 +685,12 @@ function(f3d_design_row_read path shown)
         return()
       endif()
       set(value_script_traces "${value}")
+    elseif(key STREQUAL "check saved")
+      if(NOT value STREQUAL "yes")
+        set(f3d_row_problem "${at}: \"check saved\" is \"yes\" or left out" PARENT_SCOPE)
+        return()
+      endif()
+      set(value_script_saved TRUE)
     elseif(key STREQUAL "departure fails")
       if(NOT value MATCHES "${items_pattern}")
         set(f3d_row_problem "${at}: \"departure fails\" is not a list of items separated by commas without spaces"
@@ -728,6 +740,10 @@ function(f3d_design_row_read path shown)
   endif()
   if(NOT value_script_traces STREQUAL "" AND value_script STREQUAL "")
     set(f3d_row_problem "${shown}: \"check traces\" without a \"check script\" that reads them" PARENT_SCOPE)
+    return()
+  endif()
+  if(value_script_saved AND value_script STREQUAL "")
+    set(f3d_row_problem "${shown}: \"check saved\" without a \"check script\" that reads the design" PARENT_SCOPE)
     return()
   endif()
   if(value_diagnosis AND value_out)
@@ -806,6 +822,9 @@ function(f3d_design_row_read path shown)
   set(f3d_row_probe "${value_probe}" PARENT_SCOPE)
   set(f3d_row_script "${value_script}" PARENT_SCOPE)
   set(f3d_row_script_traces "${value_script_traces}" PARENT_SCOPE)
+  if(value_script_saved)
+    set(f3d_row_script_saved TRUE PARENT_SCOPE)
+  endif()
   set(f3d_row_id "${id}" PARENT_SCOPE)
   set(row
       "${id}|${value_parametric}|${value_inferred}|${value_limit}|${value_volumes}|${value_retried}|${value_replay}|${value_deviation}|${value_seconds}|${value_faces}|${value_diagnosis}")
@@ -848,6 +867,7 @@ function(f3d_design_rows_read folder)
   set(accepted "")
   set(scripts "")
   set(script_traces "")
+  set(script_saved "")
   set(own "")
   set(problems "")
   get_filename_component(folder_name "${folder}" NAME)
@@ -908,6 +928,9 @@ function(f3d_design_rows_read folder)
       if(NOT f3d_row_script_traces STREQUAL "")
         list(APPEND script_traces "${f3d_row_id}:${f3d_row_script_traces}")
       endif()
+      if(f3d_row_script_saved)
+        list(APPEND script_saved "${f3d_row_id}")
+      endif()
       if(f3d_row_own)
         list(APPEND own "${f3d_row_id}")
       endif()
@@ -916,6 +939,7 @@ function(f3d_design_rows_read folder)
   set(f3d_accepted_deviations "${accepted}" PARENT_SCOPE)
   set(f3d_check_scripts "${scripts}" PARENT_SCOPE)
   set(f3d_check_traces "${script_traces}" PARENT_SCOPE)
+  set(f3d_check_saved "${script_saved}" PARENT_SCOPE)
   set(f3d_own_tests "${own}" PARENT_SCOPE)
   set(f3d_fallbacks "${fallbacks}" PARENT_SCOPE)
   set(f3d_broken_in_design "${broken}" PARENT_SCOPE)
@@ -940,7 +964,7 @@ endfunction()
 function(f3d_design_check_script id script work)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DID=${id}" "-DTEXT=${work}/${id}.txt" "-DREPORT=${work}/${id}.json"
-            "-DTRACE=${work}/${id}.trace" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${script}"
+            "-DTRACE=${work}/${id}.trace" "-DSAVED=${work}/${id}.mitcad" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${script}"
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
   string(STRIP "${out}" out)
   set(problem "")

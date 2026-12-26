@@ -28,8 +28,8 @@ use super::pattern::{
     map_scale, map_scale_copies, map_scale_groups, map_scales, none, repeat, scale_elements,
 };
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
+    References, is_false,
 };
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -295,6 +295,15 @@ impl FeatureInfo for MirrorDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        self.objects.creates_bodies()
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::repeating(&self.objects, self.combine)
+    }
+
+    fn stored(&self) -> bool {
+        // Copies of components are placed again: they depend on the assembly.
         self.objects.creates_bodies()
     }
 }

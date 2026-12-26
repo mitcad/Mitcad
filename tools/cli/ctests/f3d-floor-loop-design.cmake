@@ -4,8 +4,8 @@
 # f3d-floor-loop-design-test.cmake), the design found by its content id in
 # MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS. Its parts:
 # f3d-floor-loop-roundings-test.cmake (mitcad#4960, mitcad#5057: Mirror3
-# verified, the replay first deviating at Fillet34, Fillet34 and Fillet44
-# falling back, Extrude16 and Extrude54 read, the seven skipped items),
+# verified, the replay first deviating at Fillet34, which falls back,
+# Fillet44 verified, Extrude16 and Extrude54 read, the seven skipped items),
 # f3d-mirror-features-order-test.cmake (mitcad#4910, mitcad#4978,
 # mitcad#5027: Mirror3 from the features' mirror without a retry and
 # without the file's bodies brought in, Extrude43's profiles as decoded)

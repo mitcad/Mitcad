@@ -31,7 +31,9 @@ use super::base::apply_tool;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::mortise_tenon::EndFace;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{BooleanOp, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, Kernel, SideEnd};
 use crate::parameters::ParamId;
@@ -219,6 +221,16 @@ impl FeatureInfo for TNutSlotDef {
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         TNutSizes::new(self, &mut |id| Ok(value(id))).map(|_| ())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+            .with(self.mating_body)
+            .making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

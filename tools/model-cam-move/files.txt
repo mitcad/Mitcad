@@ -1,0 +1,30 @@
+# What moves out of core/model into core/model-cam (mitcad#6409), and what stays. Read by move.py.
+
+# The whole folder, so that a file dev adds to it moves too.
+folder document/cam
+file document/cam.rs
+file cam/cutting_data_file.rs
+file cam/cutting_query.rs
+file cam/hole_tools.rs
+file cam/outline.rs
+file cam/simulate.rs
+file cam/templates.rs
+file cam/threading.rs
+file cam/tool_files.rs
+# What the design file or the model itself reads of CAM. A new file of cam/ that is in neither list stops the
+# script: somebody decides.
+stays cam/library.rs
+stays cam/mod.rs
+stays cam/nest.rs
+stays cam/part_table.rs
+stays cam/pattern.rs
+stays cam/plunge.rs
+stays cam/references.rs
+stays cam/setup_post.rs
+stays cam/tool_library.rs
+stays cam/tool_profile.rs
+# The tables CAM's values look up (mitcad#6682): renames and deletes of the model's tables follow them.
+stays cam/tables.rs
+# As above, on branches that were open when the move was made: they stay too, once dev has them.
+coming cam/copied.rs
+coming cam/values.rs

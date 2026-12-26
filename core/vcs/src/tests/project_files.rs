@@ -48,7 +48,7 @@ fn refused(repo: &ProjectRepo, mut command: Value, class: &str) -> Value {
 
 /// The files under a folder (relative, `/`) with their contents, leaving
 /// out `.git`.
-fn files_of(root: &Path) -> Vec<(String, Vec<u8>)> {
+pub(super) fn files_of(root: &Path) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut folders = vec![(root.to_path_buf(), String::new())];
     while let Some((folder, prefix)) = folders.pop() {

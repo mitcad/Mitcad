@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-zones.mitcad-ui (mitcad#6959): a 40 x 30 x 20 block (F2.b0) and Drawing1 (D1, the ISO template on A3, no zones) with its front view at 1:1 at [100, 120] (view 1), a section A-A of it along an upright line at x 95 (view 2, at [250, 120]) and a detail B of it at [115, 125], radius 6 (view 3, at [200, 220])."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "template": "iso"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[95, 105], [95, 135]], "at": [250, 120]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1, "center": [115, 125], "radius": 6, "at": [200, 220]}
+]

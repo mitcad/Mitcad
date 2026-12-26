@@ -16,7 +16,8 @@
 # rotation in sketches off (mitcad#4963) a sketch starts free, a spin
 # turning its view at once, and the button locks it. Two designs share the
 # process's one connection, its input reaching the active one only, also
-# after the other one closes (mitcad#2297). Run by
+# after the other one closes (mitcad#2297). An axis's Action (mitcad#6563):
+# the cap's spin set to pan moves the view without turning it. Run by
 # ui-space-mouse-test.sh on Linux, ui-windows-space-mouse-test.ps1 in the
 # Windows VM and ui-macos-space-mouse-test.sh in the macOS VM, on the demo
 # design.
@@ -236,3 +237,28 @@ space-mouse 0 0 0 0 0.8 0 600
 wait-log '^3D mouse motion: [1-9][0-9]* frame\(s\), .*turned [0-9.]+ degrees, '
 expect-view-orientation ${beforeClose} changed
 expect-no-log '^3D mouse: (off|.+ disconnected)$'
+# An axis's Action (mitcad#6563, cloud report 2411): Spin set to Pan left
+# and right on the 3D Mouse tab; a spin of the cap then pans the view and
+# does not turn it.
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+navigation-tab '3D Mouse'
+wait-log '^Navigation tab shown: 3D Mouse$'
+expect-widget-property navigationSpaceMouseAction4 count 6
+expect-widget-property navigationSpaceMouseAction4 currentText Spin
+invoke-widget navigationSpaceMouseAction4 setCurrentText 'Pan left and right'
+expect-widget-property navigationSpaceMouseAction4 currentText 'Pan left and right'
+focus-widget navigationSpaceMouseLockHorizon
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+expect-setting view/spaceMouseAxesAction pan-x,pan-y,zoom,tilt,pan-x,roll
+wait-idle
+capture-view-orientation beforeAction
+capture-view-target beforeActionTarget
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-log '^3D mouse axes: .* ry 0\.80, rz 0\.00; strongest ry, set to pan-x: in Object mode the model moves right$'
+wait-log '^3D mouse motion: '
+expect-view-orientation ${beforeAction} unchanged
+expect-view-pan ${beforeActionTarget} changed

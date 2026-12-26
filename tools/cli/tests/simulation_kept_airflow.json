@@ -10,7 +10,7 @@
   {"expect": {"query": {"query": "simulation_comparison", "study": "Airflow1"}, "at": "numbers", "tolerance": 0.35, "some": {"name": "drag_coefficient", "unit": "", "values": [1.1, 1.1]}}},
   {"expect": {"query": {"query": "simulation_comparison", "study": "Airflow1"}, "at": "curves", "some": {"name": "drag", "unit": "N", "over": "time", "over_unit": "s"}}},
   {"expect": {"query": {"query": "simulation_comparison", "study": "Airflow1"}, "at": "settings", "some": {"name": "speed", "unit": "m/s", "values": [1, 1], "differs": false}}},
-  {"comment": "Each step is a flow of its own: the estimate multiplies its time."},
+  {"comment": "Each step is a flow of its own: the estimate multiplies its time. The first step's design is the one solved above, whose result it takes (mitcad#6541); the second is solved on a copy of the design."},
   {"expect": {"query": {"query": "simulation_range_estimate", "study": "Airflow1", "parameters": [{"parameter": "D", "first": "20 mm", "last": "24 mm", "steps": 2}], "gpu": false}, "result": {"steps": 2}}},
   {"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false, "parameters": [{"parameter": "D", "first": "20 mm", "last": "24 mm", "steps": 2}]},
   {"expect": {"query": {"query": "simulation_range", "study": "Airflow1", "best_by": "drag", "goal": "lowest"}, "result": {"ended": "done", "best": {"step": 1}, "rows": [{"values": {"D": 20}, "failure": null}, {"values": {"D": 24}, "failure": null}]}}},

@@ -17,7 +17,7 @@
 // each from its lowest corner. A loop that is no whole circle gets arcs where
 // a run of its corners lies on one circle (a rounded corner, a slot's round
 // end; mitcad#5013): `SectionLoop::Outline`, fitted, measured and certified by
-// Mitcad's own `core/model/src/features/mesh_convert/outline.rs`.
+// Mitcad's own `core/model-leaves/src/features/mesh_convert/outline.rs`.
 //
 // Used under the MIT licence; see `LICENSE-MIT` and `README.md` here.
 

@@ -4,8 +4,10 @@
 //! and of a thermal study's `over_time`, which the Results panel and the
 //! report show.
 
+use mitcad_fea::quality::{FLAT_AT_PEAK, flat_at_peak};
+use mitcad_fea::store::StoredResults;
 use mitcad_fea::transient::TransientResults;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The share of a body's volume its mesh may miss without a word.
 const VOLUME_OFF: f64 = 0.01;
@@ -60,6 +62,65 @@ pub(super) fn mesh_warnings(info: &Value) -> Vec<String> {
     warnings
 }
 
+/// The nearly flat elements at or near a body's largest stress, per load
+/// case (mitcad#6764): `at`, `body`, `load_case` and the element's
+/// `jacobian_ratio`. None for mode shapes, whose stresses have no size.
+/// `info` is the mesh's information; when it says that every element is
+/// sound, they are not looked at.
+pub(super) fn flat_at_peaks(results: &StoredResults, info: Option<&Value>) -> Vec<Value> {
+    // An optimised shape's mesh is another than the one its information is of.
+    let sound = results.topology.is_none()
+        && info
+            .and_then(|info| info["bodies"].as_array())
+            .is_some_and(|bodies| {
+                !bodies.is_empty()
+                    && bodies.iter().all(|body| {
+                        body["quality"]["min_jacobian_ratio"]
+                            .as_f64()
+                            .is_some_and(|ratio| ratio >= FLAT_AT_PEAK)
+                    })
+            });
+    if sound || results.eigen.is_some() {
+        return Vec::new();
+    }
+    let mesh = &results.mesh;
+    results
+        .solution
+        .cases
+        .iter()
+        .flat_map(|case| {
+            flat_at_peak(mesh, case).into_iter().map(move |flat| {
+                json!({
+                    "at": mesh.nodes[flat.node],
+                    "body": results.bodies.get(flat.body),
+                    "load_case": case.load_case,
+                    "jacobian_ratio": flat.jacobian_ratio,
+                })
+            })
+        })
+        .collect()
+}
+
+/// The warnings of [`flat_at_peaks`], one for each body. Where the element
+/// lies is not in the words: it is where the largest stress is, which the
+/// results show, and in `flat_at_peak` for who reads the answer.
+pub(super) fn flat_warnings(flat: &[Value]) -> Vec<String> {
+    let mut names: Vec<&str> = Vec::new();
+    for body in flat.iter().map(|f| f["body"].as_str().unwrap_or_default()) {
+        if !names.contains(&body) {
+            names.push(body);
+        }
+    }
+    names
+        .iter()
+        .map(|name| {
+            format!(
+                "The largest stress of {name} may read too high and the safety factor too low: an element there is nearly flat. Give that place a local size."
+            )
+        })
+        .collect()
+}
+
 /// The warnings of a study over time: typed steps so long that the
 /// second-order method left the range of the temperatures.
 pub(super) fn time_warnings(transient: &TransientResults) -> Vec<String> {
@@ -75,7 +136,8 @@ pub(super) fn time_warnings(transient: &TransientResults) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use mitcad_fea::mesh::TET10_EDGES;
+    use mitcad_fea::{Mesh, Method, StaticResult, StaticSolution, SymTensor, Tet10};
 
     use super::*;
 
@@ -105,6 +167,99 @@ mod tests {
         assert_eq!(said.len(), starts.len(), "{said:?}");
         for (warning, start) in said.iter().zip(starts) {
             assert!(warning.starts_with(start), "{warning}");
+        }
+    }
+
+    /// Two elements of one body apart from each other, `stress` (MPa) the
+    /// pull in each; the first edge's middle of the first is moved so that its
+    /// Jacobian at that end is `ratio` of the straight one's.
+    fn two_elements(ratio: f64, stress: [f64; 2], info: Value) -> StoredResults {
+        let mut mesh = Mesh::default();
+        for k in 0..2 {
+            let x = 10.0 * k as f64;
+            let corners = [
+                [x, 0.0, 0.0],
+                [x + 4.0, 0.0, 0.0],
+                [x, 4.0, 0.0],
+                [x, 0.0, 4.0],
+            ];
+            let first = mesh.nodes.len();
+            mesh.nodes.extend(corners);
+            for [a, b] in TET10_EDGES {
+                let middle = [0, 1, 2].map(|c| 0.5 * (corners[a][c] + corners[b][c]));
+                mesh.nodes.push(middle);
+            }
+            mesh.elements.push(Tet10 {
+                nodes: std::array::from_fn(|n| first + n),
+                body: 0,
+            });
+        }
+        mesh.nodes[4] = [1.0 + ratio, 0.0, 0.0];
+        let pulled = stress.map(|s| [SymTensor([s, 0.0, 0.0, 0.0, 0.0, 0.0]); 10]);
+        let count = mesh.nodes.len();
+        StoredResults {
+            key: String::new(),
+            mesh,
+            bodies: vec!["Plate".to_owned()],
+            mesh_info: info.to_string(),
+            solution: StaticSolution {
+                cases: vec![StaticResult {
+                    load_case: "Tip".to_owned(),
+                    displacement: vec![[0.0; 3]; count],
+                    strain: vec![[SymTensor::default(); 10]; 2],
+                    stress: pulled.to_vec(),
+                    reactions: Vec::new(),
+                    iterations: 0,
+                    applied: Default::default(),
+                }],
+                method: Method::Direct,
+                dofs: 0,
+                memory: 0,
+                device: String::new(),
+            },
+            eigen: None,
+            thermal: None,
+            nonlinear: None,
+            contact: None,
+            structural: None,
+            topology: None,
+            printed: None,
+            vibration: None,
+            impact: None,
+        }
+    }
+
+    /// mitcad#6764: an element folded nearly flat at the largest stress is
+    /// said, with its place in the answer; not one elsewhere, a sound one, or
+    /// when the mesher found every element sound.
+    #[test]
+    fn a_nearly_flat_element_at_the_largest_stress_is_said() {
+        let summary = |ratio, stress, info| {
+            crate::simulation::mesh_summary(&two_elements(ratio, stress, info))
+        };
+        let said = "The largest stress of Plate may read too high and the safety factor too low: an element there is nearly flat. Give that place a local size.";
+        let known = |ratio: f64| json!({"bodies": [{"body": "Plate", "quality": {"min_jacobian_ratio": ratio}}]});
+        for info in [Value::Null, json!({}), known(2e-4)] {
+            let mesh = summary(2e-4, [42.0, 0.5], info);
+            assert_eq!(mesh["warnings"], json!([said]));
+            let place = &mesh["flat_at_peak"][0];
+            assert_eq!(place["at"], json!([0.0, 0.0, 0.0]));
+            assert_eq!(place["body"], "Plate");
+            assert_eq!(place["load_case"], "Tip");
+            let ratio = place["jacobian_ratio"].as_f64().expect("a number");
+            assert!((ratio - 2e-4).abs() < 1e-9, "{ratio}");
+        }
+        // Near the largest: said too. Far below it, or sound: not.
+        let near = summary(2e-4, [0.45, 0.5], json!({}));
+        assert_eq!(near["warnings"], json!([said]));
+        for (ratio, stress, info) in [
+            (2e-4, [0.2, 0.5], json!({})),
+            (0.12, [42.0, 0.5], json!({})),
+            (2e-4, [42.0, 0.5], known(0.3)),
+        ] {
+            let mesh = summary(ratio, stress, info);
+            assert_eq!(mesh["warnings"], json!([]));
+            assert!(mesh.get("flat_at_peak").is_none(), "{mesh}");
         }
     }
 

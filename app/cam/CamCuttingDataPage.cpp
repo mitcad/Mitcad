@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "CamCuttingDataPage.hpp"
 
+#include "CamUnitTexts.hpp"
+
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -15,6 +17,8 @@
 #include <array>
 #include <cmath>
 #include <utility>
+
+#include "../framework/Dialogs.hpp"
 
 namespace mitcad {
 namespace {
@@ -81,8 +85,15 @@ CamCuttingDataPage::CamCuttingDataPage(CamMachinesDialog::Host host, QWidget* pa
   m_add->setAutoDefault(false);
   top->addWidget(m_add);
   layout->addLayout(top);
-  auto* hint = new QLabel(tr("Type your shop's numbers over MitCad's (gray). An empty cell uses MitCad's number. "
-                             "Shared by every machine; Calculate… uses them."));
+  QString hintText = tr("Type your shop's numbers over MitCad's (gray). An empty cell uses MitCad's number. "
+                        "Shared by every machine; Calculate… uses them.");
+  // The table's numbers are entered per 10 mm of diameter, one file for
+  // every design: metric in an inch design too, which says so (mitcad#6458).
+  if (const QString metric = cam::metricTableText(m_host.lengthUnit); !metric.isEmpty()) {
+    hintText += QLatin1Char(' ') + metric;
+  }
+  auto* hint = new QLabel(hintText);
+  hint->setObjectName(QStringLiteral("camCuttingDataHint"));
   hint->setWordWrap(true);
   layout->addWidget(hint);
   m_table = new QTableWidget;
@@ -250,7 +261,7 @@ void CamCuttingDataPage::addMaterial() {
   if (menu.isEmpty()) {
     menu.addAction(tr("Every material is on the list"))->setEnabled(false);
   }
-  menu.exec(m_add->mapToGlobal(QPoint(0, m_add->height())));
+  execMenu(&menu, m_add->mapToGlobal(QPoint(0, m_add->height())));
 }
 
 void CamCuttingDataPage::rowMenu(const QPoint& at) {
@@ -264,7 +275,7 @@ void CamCuttingDataPage::rowMenu(const QPoint& at) {
   reset->setEnabled(m_shop.contains(material));
   QAction* remove = menu.addAction(tr("Remove from List"));
   remove->setEnabled(m_lists.value(listKey()).toArray().size() > 1);
-  QAction* chosen = menu.exec(m_table->viewport()->mapToGlobal(at));
+  QAction* chosen = execMenu(&menu, m_table->viewport()->mapToGlobal(at));
   if (chosen == reset) {
     m_shop.remove(material);
   } else if (chosen == remove) {

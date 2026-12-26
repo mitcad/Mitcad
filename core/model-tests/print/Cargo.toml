@@ -13,7 +13,10 @@ doctest = false
 
 [dev-dependencies]
 mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-model-commands = { path = "../../model-commands" }
 mitcad-model-api = { path = "../../model-api" }
+# model_export's plan, run as the MCP server runs it (mitcad#6675).
+mitcad-mcp = { path = "../../mcp" }
 mitcad-model-diff = { path = "../../model-diff" }
 serde_json.workspace = true
 mitcad-3mf = { path = "../../3mf" }

@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""The file and item graph of the crate core/model, read from the text (mitcad#6409).
+
+Reads only; compiles nothing. How it reads: comments and strings are blanked, `#[cfg(test)]` modules and test
+files left out, `use` trees and re-exports followed to the defining file. An edge is (user file, defining file,
+item). Methods are matched by name: `self.name(` inside an `impl T` goes to T's method; any other `.name(` counts
+only when the name is defined in one file of the crate and nowhere in the crates below it (an ambiguous name is
+kept apart, in `ambiguous`). It is a reading of the text, not of the types: what a script moves by it is proven by
+the compile.
+"""
+import collections
+import functools
+import os
+import re
+
+BELOW = ["model-base", "sketch", "expr", "print-keys", "cam", "subdiv", "drafting", "vec3", "solver", "preview",
+         "3mf", "usdz", "dxf", "gltf", "serp", "pcb", "image-trace", "zip", "appinfo", "model-leaves"]
+STD = set("""new default from into clone iter iter_mut into_iter map get get_mut insert remove push pop len
+is_empty contains contains_key extend entry keys values values_mut first last sort sort_by sort_by_key dedup retain
+join split trim parse to_string to_owned as_str as_ref as_mut unwrap expect ok err and_then or_else unwrap_or
+unwrap_or_default unwrap_or_else filter filter_map flat_map any all find position fold sum min max rev zip chain
+enumerate take skip collect cloned copied eq ne cmp partial_cmp hash fmt drop next peek write read flush lock
+is_some is_none is_ok is_err replace swap append clear truncate drain starts_with ends_with chars bytes lines abs
+sqrt sin cos tan atan2 powi round floor ceil to_bits to_le_bytes deref index add sub mul div neg not apply set
+name kind id label update check run start end point points origin normal direction axis plane text value unit
+is_finite is_default with is_zero count length width height angle radius matches resolve run_with build merge edges
+faces place edit describe parts title key invert identity step frame as_slice as_mut_slice windows chunks into_inner
+borrow borrow_mut read_to_end read_to_string is_dir is_file exists join_all concat copy_from_slice swap_remove
+split_off last_mut first_mut to_vec to_lowercase to_uppercase as_bytes as_deref lines_of or_insert or_default
+or_insert_with entry_or signum clamp hypot recip to_degrees to_radians total_cmp send recv spawn finish path kernel_of
+leak drain_filter is_dir_empty contains_point group groups target source rows columns row column""".split())
+
+
+RAW = re.compile(r'b?r(#*)"')
+TOKEN = re.compile(r"""//[^\n]*|/\*|(?<![A-Za-z0-9_])b?r#*"|"(?:[^"\\]|\\.)*"?"""
+                   r"""|'(?:\\u\{[0-9a-fA-F_]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'])'""", re.S)
+NOT_LINE_END = re.compile(r"[^\n]")
+
+
+@functools.lru_cache(maxsize=None)
+def blank(src):
+    """The source with comments and the contents of strings as spaces, the same length."""
+    out, last, i = [], 0, 0
+
+    def wipe(a, b):
+        nonlocal last
+        out.append(src[last:a])
+        out.append(NOT_LINE_END.sub(" ", src[a:b]))
+        last = b
+
+    while True:
+        m = TOKEN.search(src, i)
+        if not m:
+            break
+        s, e = m.span()
+        if src.startswith("//", s):
+            wipe(s, e)
+        elif src.startswith("/*", s):
+            depth = 1
+            while depth:
+                k = re.compile(r"/\*|\*/").search(src, e)
+                if not k:
+                    e = len(src)
+                    break
+                depth, e = depth + (1 if k.group(0) == "/*" else -1), k.end()
+            wipe(s, e)
+        elif src[s] in "rb":
+            close = '"' + RAW.match(src, s).group(1)
+            j = src.find(close, e)
+            j = len(src) if j < 0 else j
+            wipe(e, j)
+            e = j + len(close)
+        else:                                    # a string, or a character
+            wipe(s + 1, max(s + 1, e - 1))
+        i = e
+    out.append(src[last:])
+    return "".join(out)
+
+
+BRACKETS = {"{": re.compile(r"[{}]"), "(": re.compile(r"[()]"), "[": re.compile(r"[\[\]]")}
+
+
+def closing(text, i):
+    """The index after the bracket that closes the one at i."""
+    o = text[i]
+    depth = 0
+    for m in BRACKETS[o].finditer(text, i):
+        depth += 1 if m.group(0) == o else -1
+        if depth == 0:
+            return m.end()
+    return len(text)
+
+
+ITEM = re.compile(
+    r"(?P<vis>pub(?:\s*\([^)]*\))?\s+)?(?:default\s+|unsafe\s+|async\s+|extern\s+\"\s*\"\s+|const\s+(?=fn|unsafe|async))*"
+    r"(?P<kind>fn|struct|enum|union|trait|type|const|static|mod|use|impl|macro_rules!)(?=[\s<!{])\s*(?P<name>\w+)?")
+IDENT = re.compile(r"[A-Za-z_]\w*")
+PATH = re.compile(r"(?<![\w.:$])(?:::\s*)?((?:r#)?[A-Za-z_]\w*(?:\s*::\s*(?:<[^<>]*(?:<[^<>]*>[^<>]*)*>\s*::\s*)?[A-Za-z_]\w*)*)")
+
+
+def use_tree(text, prefix=()):
+    """(path, alias or '*') of each leaf of a use tree."""
+    text = text.strip()
+    out = []
+    depth = 0
+    parts, cur = [], ""
+    for c in text:
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+        if c == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += c
+    parts.append(cur)
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        k = p.find("{")
+        if k >= 0:
+            head = tuple(s.strip() for s in p[:k].split("::") if s.strip())
+            out += use_tree(p[k + 1:p.rfind("}")], prefix + head)
+            continue
+        m = re.match(r"(.*?)\s+as\s+(\w+)$", p, re.S)
+        alias = None
+        if m:
+            p, alias = m.group(1), m.group(2)
+        segs = prefix + tuple(s.strip() for s in p.split("::") if s.strip())
+        if segs[-1] == "self":
+            segs = segs[:-1]
+        if not segs:
+            continue
+        if segs[-1] == "*":
+            out.append((segs[:-1], "*"))
+        else:
+            out.append((segs, alias or segs[-1]))
+    return out
+
+
+class File:
+    def __init__(self, path, module, test):
+        self.path, self.module, self.test = path, module, test
+        self.lines = self.test_lines = 0
+        self.text = ""
+        self.methods = []  # (type, name, vis, trait or None, start, end)
+        self.impls = []    # (type, trait, start, end)
+
+
+class Crate:
+    def __init__(self, root):
+        self.root = os.path.join(root, "core/model")
+        self.src = os.path.join(self.root, "src")
+        self.files = {}
+        self.defs = collections.defaultdict(dict)     # module -> name -> (file, kind, vis)
+        self.imports = collections.defaultdict(dict)  # module -> name -> (path, vis, file)
+        self.globs = collections.defaultdict(list)
+        self.local = collections.defaultdict(dict)    # file -> names imported inside functions
+        self.modfile = {}
+        self.load("lib.rs", (), False)
+        self.below = self.names_below(root)
+        self.edges = collections.defaultdict(set)     # (user, definer) -> items
+        self.ambiguous = collections.defaultdict(set)  # (user, name) -> files
+        self.link()
+
+    # -- reading ------------------------------------------------------------------------------------------
+
+    def load(self, rel, module, test):
+        with open(os.path.join(self.src, rel), encoding="utf-8") as f:
+            raw = f.read()
+        fi = File(rel, module, test)
+        self.files[rel] = fi
+        fi.raw = raw
+        fi.lines = raw.count("\n")
+        text = blank(raw)
+        # test-only items out
+        for m in list(re.finditer(r"#\[cfg\((?:test|all\(test[^\]]*|any\(test[^\]]*)\)\]", text)):
+            if "any(" in m.group(0):
+                continue
+            j = m.end()
+            while True:
+                k = re.compile(r"\s*#\[").match(text, j)
+                if not k:
+                    break
+                j = closing(text, k.end() - 1)
+            b = re.compile(r"[^;{]*[;{]").match(text, j)
+            if not b:
+                continue
+            if text[b.end() - 1] == "{":
+                e = closing(text, b.end() - 1)
+                if not test:
+                    fi.test_lines += text.count("\n", m.start(), e) + 1
+                text = text[:m.start()] + re.sub(r"[^\n]", " ", text[m.start():e]) + text[e:]
+        fi.text = text
+        base = os.path.dirname(rel)
+        stem = os.path.basename(rel)[:-3]
+        child = base if stem in ("lib", "mod") else os.path.join(base, stem)
+        self.modfile[module] = rel
+        self.scan(fi, text, 0, len(text), module, child, test, base)
+
+    def scan(self, fi, text, i, end, module, child, test, base):
+        while i < end:
+            c = text[i]
+            if c.isspace() or c in ";,":
+                i += 1
+                continue
+            attr = ""
+            while text.startswith("#", i):
+                k = text.find("[", i)
+                e = closing(text, k)
+                attr += fi.raw[i:e]
+                i = e
+                while i < end and text[i].isspace():
+                    i += 1
+            m = ITEM.match(text, i)
+            if not m:
+                # a macro call or something else: skip its body
+                k = re.compile(r"[^;{(\[]*").match(text, i).end()
+                if k >= end:
+                    return
+                i = closing(text, k) if text[k] in "{([" else k + 1
+                continue
+            kind, name, vis = m.group("kind"), m.group("name"), (m.group("vis") or "").strip()
+            if kind == "use":
+                e = text.find(";", i)
+                body = text[text.find("use", m.start("kind")) + 3:e]
+                for path, alias in use_tree(body):
+                    if alias == "*":
+                        self.globs[module].append((path, vis))
+                    else:
+                        self.imports[module][alias] = (path, vis, fi.path)
+                i = e + 1
+                continue
+            if kind == "mod":
+                k = re.compile(r"[^;{]*[;{]").match(text, m.end()).end() - 1
+                is_test = test or "cfg(test)" in attr.replace(" ", "") or "cfg(any(test" in attr.replace(" ", "")
+                if text[k] == ";":
+                    pm = re.search(r'path\s*=\s*"([^"]+)"', attr)
+                    if pm:
+                        rel = os.path.normpath(os.path.join(base, pm.group(1)))
+                    else:
+                        rel = os.path.join(child, name + ".rs")
+                        if not os.path.exists(os.path.join(self.src, rel)):
+                            rel = os.path.join(child, name, "mod.rs")
+                    self.defs[module][name] = (fi.path, "mod", vis)
+                    if os.path.exists(os.path.join(self.src, rel)):
+                        self.load(rel, module + (name,), is_test)
+                    i = k + 1
+                else:
+                    e = closing(text, k)
+                    self.defs[module][name] = (fi.path, "mod", vis)
+                    self.modfile[module + (name,)] = fi.path
+                    self.scan(fi, text, k + 1, e - 1, module + (name,), os.path.join(child, name), test, base)
+                    i = e
+                continue
+            if kind == "impl":
+                k = i
+                depth = 0
+                while text[k] != "{" or depth:
+                    if text[k] in "([":
+                        depth += 1
+                    elif text[k] in ")]":
+                        depth -= 1
+                    k += 1
+                head = text[m.end("kind"):k]
+                e = closing(text, k)
+                self.impl(fi, text, head, k, e, i)
+                i = e
+                continue
+            if kind == "macro_rules!":
+                self.defs[module][name] = (fi.path, "macro", vis)
+                k = text.find("{", m.end())
+                i = closing(text, k)
+                continue
+            if name:
+                self.defs[module].setdefault(name, (fi.path, kind, vis))
+            k = m.end()
+            depth = 0
+            while k < end:
+                ch = text[k]
+                if ch in "([":
+                    k = closing(text, k)
+                    continue
+                if ch == ";" or ch == "{":
+                    break
+                k += 1
+            if k >= end:
+                return
+            if kind == "trait" and text[k] == "{":
+                e = closing(text, k)
+                for fm in re.finditer(r"\bfn\s+(\w+)", text[k:e]):
+                    fi.methods.append((name, fm.group(1), vis, name, k + fm.start(), k + fm.end()))
+                i = e
+                continue
+            if text[k] == "{":
+                i = closing(text, k)
+                if kind in ("const", "static", "type"):
+                    i = text.find(";", i) + 1
+            else:
+                i = k + 1
+
+    def impl(self, fi, text, head, k, e, start):
+        h = re.sub(r"\bwhere\b.*", "", head, flags=re.S).strip()
+        if h.startswith("<"):
+            depth = 0
+            for j, c in enumerate(h):
+                if c == "<":
+                    depth += 1
+                elif c == ">" and h[j - 1] != "-":
+                    depth -= 1
+                    if depth == 0:
+                        h = h[j + 1:].strip()
+                        break
+        trait = None
+        m = re.match(r"(.*?)\s+for\s+(.*)$", h, re.S)
+        if m:
+            trait, h = m.group(1).strip(), m.group(2).strip()
+        t = re.match(r"&?(?:'\w+\s+)?(?:mut\s+)?((?:\w+\s*::\s*)*)(\w+)", h)
+        ty = t.group(2) if t else h
+        fi.impls.append((ty, trait, start, e))
+        j = k + 1
+        while j < e - 1:
+            fm = re.compile(r"(pub(?:\s*\([^)]*\))?\s+)?(?:const\s+|unsafe\s+|async\s+)*fn\s+(\w+)").search(text, j, e)
+            if not fm:
+                break
+            b = fm.end()
+            while text[b] not in "{;":
+                if text[b] in "([":
+                    b = closing(text, b)
+                else:
+                    b += 1
+            fe = closing(text, b) if text[b] == "{" else b + 1
+            fi.methods.append((ty, fm.group(2), (fm.group(1) or "").strip(), trait, fm.start(), fe))
+            j = fe
+
+    def names_below(self, root):
+        names = set()
+        for c in BELOW:
+            for d, _, fs in os.walk(os.path.join(root, "core", c, "src")):
+                for f in fs:
+                    if f.endswith(".rs"):
+                        with open(os.path.join(d, f), encoding="utf-8") as h:
+                            names.update(re.findall(r"\bfn\s+(\w+)", h.read()))
+        return names
+
+    # -- resolving ----------------------------------------------------------------------------------------
+
+    def resolve(self, module, path, seen=()):
+        """(file, item, vis) a path leads to, or None (another crate, a local name)."""
+        if (module, path) in seen or len(seen) > 30:
+            return None
+        seen = seen + ((module, path),)
+        path = list(path)
+        cur = module
+        first = True
+        while path:
+            s = path[0]
+            if first and s == "crate":
+                cur, path = (), path[1:]
+                first = False
+                continue
+            if s == "self" and first:
+                path = path[1:]
+                first = False
+                continue
+            if s == "super":
+                cur, path = cur[:-1], path[1:]
+                first = False
+                continue
+            first = False
+            d = self.defs[cur].get(s)
+            if d:
+                if d[1] == "mod":
+                    if len(path) == 1:
+                        return (self.modfile.get(cur + (s,)), "(module)", d[2])
+                    cur, path = cur + (s,), path[1:]
+                    continue
+                return (d[0], s, d[2])
+            im = self.imports[cur].get(s)
+            if im:
+                p = im[0]
+                if p[0] not in ("crate", "self", "super") and p[0] == s and len(p) == 1:
+                    return None
+                return self.resolve(cur, tuple(p) + tuple(path[1:]), seen)
+            for g, _ in self.globs[cur]:
+                r = self.resolve(cur, tuple(g) + tuple(path), seen)
+                if r:
+                    return r
+            return None
+        return None
+
+    def link(self):
+        prod = {f for f in self.files.values() if not f.test and f.path != "lib.rs"}
+        methods = collections.defaultdict(set)
+        by_type = collections.defaultdict(dict)
+        for f in prod:
+            for ty, name, vis, trait, *_ in f.methods:
+                methods[name].add(f.path)
+                if trait is None or trait == ty:
+                    by_type[ty].setdefault(name, f.path)
+        self.by_type, self.method_files = by_type, methods
+        for f in prod:
+            text = f.text
+            used = collections.defaultdict(set)
+            local = {}
+            for m in re.finditer(r"\buse\s+([^;]+);", text):
+                for p, a in use_tree(m.group(1)):
+                    if a != "*":
+                        local.setdefault(a, p)
+            body = re.sub(r"\buse\s+[^;]+;", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+            for m in set(PATH.findall(body)):
+                segs = tuple(s.strip() for s in re.sub(r"<[^:]*?>\s*(?=::)|<.*>", "", m).split("::") if s.strip())
+                if not segs or segs[0] in ("Self", "std", "serde", "Some", "Ok", "Err", "None"):
+                    continue
+                tries = [segs]
+                if segs[0] in local:
+                    tries.insert(0, tuple(local[segs[0]]) + segs[1:])
+                for t in tries:
+                    r = self.resolve(f.module, t)
+                    if r and r[0]:
+                        if r[1] == "(module)":
+                            break
+                        used[r[0]].add(r[1])
+                        break
+            spans = sorted((s, e, ty) for ty, trait, s, e in f.impls)
+            for m in re.finditer(r"(\bself\s*)?(?:\.|\b([A-Z]\w*)\s*::\s*)\s*(\w+)\s*(?:::\s*<[^()]*?>\s*)?\(", body):
+                name = m.group(3)
+                own, ty = m.group(1), m.group(2)
+                target = None
+                if own or ty == "Self":
+                    t = next((t for s, e, t in spans if s <= m.start() < e), None)
+                    target = by_type.get(t, {}).get(name)
+                    if target is None and own:
+                        t = {"DocState": "DocState", "Document": "Document"}.get(t)
+                elif ty:
+                    target = by_type.get(ty, {}).get(name)
+                    if target is None:
+                        continue
+                if target is None:
+                    recv = body[max(0, m.start() - 40):m.start() + 1]
+                    r = re.search(r"(\w+)\s*\.?$", recv)
+                    word = r.group(1) if r else ""
+                    if word in ("document", "doc"):
+                        target = by_type["Document"].get(name)
+                    elif word == "state":
+                        target = by_type["DocState"].get(name)
+                if target is None:
+                    fs = methods.get(name)
+                    if not fs or name in STD:
+                        continue
+                    if f.path in fs:
+                        continue
+                    if len(fs) > 1 or name in self.below:
+                        self.ambiguous[(f.path, name)] |= fs
+                        continue
+                    target = next(iter(fs))
+                used[target].add("." + name)
+            for t, items in used.items():
+                if t != f.path and t in self.files and not self.files[t].test and t != "lib.rs":
+                    self.edges[(f.path, t)] |= items
+        self.prod = {f.path: f.lines - f.test_lines for f in prod}

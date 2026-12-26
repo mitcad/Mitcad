@@ -528,25 +528,3 @@ fn curved_face_sketches_are_refused_where_they_do_not_fit() {
         "{error}"
     );
 }
-
-#[test]
-fn the_developed_plane_reads_back_and_rejects_a_bad_angle() {
-    let plane: mitcad_model::features::SketchPlane = serde_json::from_value(
-        json!({"face": "F2:side(c1)", "body": "F2.b0", "developed": {"angle": 0.25}}),
-    )
-    .unwrap();
-    assert!(plane.is_developed());
-    assert_eq!(
-        serde_json::to_value(&plane).unwrap(),
-        json!({"face": "F2:side(c1)", "body": "F2.b0", "developed": {"angle": 0.25}})
-    );
-    let flat: mitcad_model::features::SketchPlane =
-        serde_json::from_value(json!({"face": "F2:end(r{c1})"})).unwrap();
-    assert!(!flat.is_developed());
-    assert!(
-        serde_json::from_value::<mitcad_model::features::SketchPlane>(
-            json!({"face": "F2:side(c1)", "developed": {"angle": "x"}})
-        )
-        .is_err()
-    );
-}

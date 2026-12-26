@@ -57,8 +57,8 @@ use super::finger_joint::polygon;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::datum::SurfaceGeometry;
 use crate::document::PrintOrientation;
@@ -437,6 +437,14 @@ impl FeatureInfo for SplitForBedDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

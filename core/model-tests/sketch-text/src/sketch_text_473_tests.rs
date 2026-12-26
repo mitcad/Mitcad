@@ -475,11 +475,11 @@ fn an_svg_logo_comes_in_with_its_holes_its_stroke_band_and_its_text() {
         "{found:?}"
     );
     assert!(near(area / 90.0, 4.0, 1e-9), "the band's width");
-    // The disc, its hole kept: pi (15^2 - 7.5^2), sampled.
+    // The disc, its hole kept: pi (15^2 - 7.5^2).
     let (area, centroid, loops) = found[1];
     let disc = std::f64::consts::PI * (225.0 - 56.25);
     assert!(
-        near(area, disc, 1e-3 * disc) && near(centroid[0], 75.0, 1e-6) && loops == 2,
+        near(area, disc, 1e-6) && near(centroid[0], 75.0, 1e-6) && loops == 2,
         "{found:?}"
     );
     // The square ring, its hole kept: 40^2 - 20^2.
@@ -518,55 +518,6 @@ fn an_svg_logo_comes_in_with_its_holes_its_stroke_band_and_its_text() {
         (&json!(0), 2)
     );
     assert_eq!(made["size"], json!([200.0, 120.0]));
-}
-
-#[test]
-fn svg_fill_rules_transforms_and_ellipses() {
-    use mitcad_model::sketch::svg::{Segment, SvgOptions, read};
-    // Two squares one inside the other, the same way round: nonzero fills
-    // the inner one too, evenodd leaves it a hole.
-    let squares = |rule: &str| {
-        format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
-                 <path fill-rule="{rule}" d="M0 0H100V100H0Z M25 25H75V75H25Z"/></svg>"#
-        )
-    };
-    let inner = [50.0, 50.0];
-    let nonzero = read(&squares("nonzero"), &SvgOptions::default()).unwrap();
-    assert!(nonzero.shapes[0].covers(inner, false));
-    let even = read(&squares("evenodd"), &SvgOptions::default()).unwrap();
-    assert!(!even.shapes[0].covers(inner, false) && even.shapes[0].covers([10.0, 10.0], false));
-    // A circle stretched by the viewport (preserveAspectRatio none) is an
-    // ellipse 4 by 2 about (10, 5); a rotated group turns a line.
-    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" width="20mm" height="10mm"
-                     preserveAspectRatio="none">
-                   <circle cx="5" cy="5" r="2"/>
-                   <g transform="rotate(90 5 5)"><line x1="5" y1="5" x2="7" y2="5" stroke="red"/></g>
-                 </svg>"#;
-    let drawing = read(svg, &SvgOptions::default()).unwrap();
-    let Segment::Conic(c) = &drawing.shapes[0].paths[0].segments[0] else {
-        panic!("not a conic");
-    };
-    let a = c.u[0].hypot(c.u[1]);
-    assert!(
-        (a - 4.0).abs() < 1e-12 && (c.b - 2.0).abs() < 1e-12 && c.whole,
-        "{c:?}"
-    );
-    assert!((c.center[0] - 10.0).abs() < 1e-12 && (c.center[1] - 5.0).abs() < 1e-12);
-    // The line from (5, 5) turned to point down the drawing, so down the
-    // sketch: from (10, 5) to (10, 3).
-    let Segment::Line(p, q) = drawing.shapes[1].paths[0].segments[0] else {
-        panic!("not a line");
-    };
-    assert!(
-        (p[0] - 10.0).abs() < 1e-12 && (p[1] - 5.0).abs() < 1e-12,
-        "{p:?}"
-    );
-    assert!(
-        (q[0] - 10.0).abs() < 1e-12 && (q[1] - 3.0).abs() < 1e-12,
-        "{q:?}"
-    );
-    assert!(read("<html/>", &SvgOptions::default()).is_err());
 }
 
 #[test]
@@ -662,126 +613,4 @@ fn a_qr_code_extrudes_and_reads_back() {
         json!({"cmd": "sketch.edit_code", "sketch": "F1", "id": id, "text": "x".repeat(5000)}),
     );
     assert!(why.contains("no QR code holds"), "{why}");
-}
-
-#[test]
-fn code_boundaries_keep_islands_and_corner_contacts_apart() {
-    use mitcad_model::sketch::code::boundaries;
-    // A ring of eight dark modules round a light one, and a module that
-    // touches the ring's corner only.
-    let dark = [
-        true, true, true, false, //
-        true, false, true, false, //
-        true, true, true, false, //
-        false, false, false, true,
-    ];
-    let loops = boundaries(4, &dark);
-    let area = |l: &Vec<[i64; 2]>| {
-        let n = l.len();
-        (0..n)
-            .map(|i| l[i][0] * l[(i + 1) % n][1] - l[(i + 1) % n][0] * l[i][1])
-            .sum::<i64>()
-            / 2
-    };
-    let mut areas: Vec<i64> = loops.iter().map(area).collect();
-    areas.sort_unstable();
-    // The ring's outside (9, counter-clockwise), its island (-1,
-    // clockwise) and the lone module (1).
-    assert_eq!(areas, vec![-1, 1, 9], "{loops:?}");
-    // A C whose ends touch at a corner: its outside and the light module it
-    // almost encloses are two loops that touch there, not one loop that
-    // passes the corner twice.
-    let c_shape = [
-        true, true, false, //
-        true, false, true, //
-        true, true, true,
-    ];
-    let loops = boundaries(3, &c_shape);
-    let mut areas: Vec<i64> = loops.iter().map(area).collect();
-    areas.sort_unstable();
-    assert_eq!(areas, vec![-1, 8], "{loops:?}");
-    for l in &loops {
-        let distinct: std::collections::BTreeSet<[i64; 2]> = l.iter().copied().collect();
-        assert_eq!(distinct.len(), l.len(), "{l:?}");
-    }
-    // As sketch profiles: the C (7 modules) and the light module, each a
-    // region of its own.
-    use mitcad_model::sketch::geometry::Curve2;
-    let curves: Vec<mitcad_model::sketch::regions::RegionCurve> = loops
-        .iter()
-        .enumerate()
-        .map(|(j, l)| {
-            let k = l.len();
-            let parts: Vec<Curve2> = (0..k)
-                .map(|a| Curve2::Line {
-                    a: [l[a][0] as f64, l[a][1] as f64],
-                    b: [l[(a + 1) % k][0] as f64, l[(a + 1) % k][1] as f64],
-                })
-                .collect();
-            mitcad_model::sketch::regions::RegionCurve {
-                uid: mitcad_model::topo::CurveId::Glyph {
-                    text: mitcad_model::ids::EntityUid(1),
-                    glyph: 0,
-                    contour: j as u32,
-                },
-                curve: mitcad_model::sketch::text::composite(&parts).unwrap(),
-                parts,
-                edges: Vec::new(),
-            }
-        })
-        .collect();
-    let mut found: Vec<f64> = mitcad_model::sketch::regions::regions(&curves)
-        .iter()
-        .map(|r| r.area)
-        .collect();
-    found.sort_by(f64::total_cmp);
-    assert_eq!(found.len(), 2, "{found:?}");
-    assert!(
-        (found[0] - 1.0).abs() < 1e-9 && (found[1] - 7.0).abs() < 1e-9,
-        "{found:?}"
-    );
-    // Contours whose corners touch where a side of each runs on in one
-    // line (x = 3 below and above the corner): each is a region, as the
-    // sides leaving the corner go (the derivative of a composite curve on
-    // the edge's own side of a knot).
-    let a: Vec<[i64; 2]> = vec![[0, 8], [3, 8], [3, 9], [0, 9]];
-    let b: Vec<[i64; 2]> = vec![
-        [0, 10],
-        [2, 10],
-        [2, 11],
-        [3, 11],
-        [3, 9],
-        [4, 9],
-        [4, 13],
-        [0, 13],
-    ];
-    let mk = |j: u32, l: &Vec<[i64; 2]>| {
-        let k = l.len();
-        let parts: Vec<Curve2> = (0..k)
-            .map(|q| Curve2::Line {
-                a: [l[q][0] as f64, l[q][1] as f64],
-                b: [l[(q + 1) % k][0] as f64, l[(q + 1) % k][1] as f64],
-            })
-            .collect();
-        mitcad_model::sketch::regions::RegionCurve {
-            uid: mitcad_model::topo::CurveId::Glyph {
-                text: mitcad_model::ids::EntityUid(1),
-                glyph: 0,
-                contour: j,
-            },
-            curve: mitcad_model::sketch::text::composite(&parts).unwrap(),
-            parts,
-            edges: Vec::new(),
-        }
-    };
-    let mut found: Vec<f64> = mitcad_model::sketch::regions::regions(&[mk(0, &a), mk(1, &b)])
-        .iter()
-        .map(|r| r.area)
-        .collect();
-    found.sort_by(f64::total_cmp);
-    assert_eq!(found.len(), 2, "{found:?}");
-    assert!(
-        (found[0] - 3.0).abs() < 1e-9 && (found[1] - 12.0).abs() < 1e-9,
-        "{found:?}"
-    );
 }

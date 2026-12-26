@@ -15,6 +15,11 @@
 #   3. Solve: optimized, the shape checked as a body;
 #   4. Optimization History lists the iterations; Show Shape shows the
 #      shape; Make Body makes it a body of the design.
+#
+# A panel's note is logged as shown, a number and its unit kept together with
+# a no-break space (mitcad#6612); the "Simulation ..." lines have ordinary ones.
+# The quoted character is a no-break space.
+set nbsp ' '
 wait-idle
 command view.fit
 wait-idle
@@ -89,6 +94,8 @@ mark
 command simulate.topology_history
 wait-log '^Command Optimization History started'
 wait-log '^Simulation topology history panel: Topology1, [0-9]+ iteration[(]s[)]$'
+wait-log '^Panel Optimization History note summary: The optimization [^;]+; volume [0-9.]+${nbsp}% of the design space[.]\s+Checked as a body: compliance [0-9.e+-]+${nbsp}N·mm, [0-9.-]+${nbsp}% from the voxels'
+wait-log '^Panel Optimization History note history: 1: compliance [0-9.e+-]+${nbsp}N·mm, volume [0-9.]+${nbsp}%'
 key Return
 wait-idle
 mark

@@ -7,27 +7,16 @@
 // through the window"; the web of a solid or a cell grid is not the World
 // Wide Web; the machine elements and Build's end cap plates have names of
 // the language, not English words.
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 
-#include <cstdio>
-
-#include <QDir>
 #include <QRegularExpression>
 #include <QString>
 #include <QTranslator>
 
 namespace {
 
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-
-int failures = 0;
-
-void check(bool condition, const QString& what) {
-  if (!condition) {
-    std::fprintf(stderr, "translation_names.cpp: %s\n", what.toUtf8().constData());
-    ++failures;
-  }
-}
+mitcad::tests::CatalogueChecks checks("translation_names.cpp");
 
 // A language and the word its turning names are made of (the lathe's
 // turning, lower case; Irish lenites it after garbh-).
@@ -90,34 +79,26 @@ const Text kWebWrong[] = {{"lt", "žiniatinkl"}, {"et", "veeb"}, {"sl", "splet"}
 const char* const kMachineCodes[] = {"et", "ga", "lt", "nl", "sk", "sl", "sv", "tr", "vi"};
 const char* const kMachineNames[] = {"Gear", "Gear Pair", "Belt Drive", "Pulley", "Shaft Spline", "End Cap Plates"};
 
-QTranslator* load(QTranslator& translator, const QString& code) {
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  const bool loaded = translator.load(folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code)));
-  check(loaded, QStringLiteral("%1: the catalogue loads").arg(code));
-  return loaded ? &translator : nullptr;
-}
-
 void turningTests() {
   for (const Turning& language : kTurning) {
     const QString code = QString::fromLatin1(language.code);
-    QTranslator catalogue;
-    const QTranslator* translator = load(catalogue, code);
+    const QTranslator* translator = CATALOGUE(code);
     if (translator == nullptr) {
       continue;
     }
     const QString word = QString::fromUtf8(language.word);
     for (const char* name : kTurningNames) {
       const QString command = translator->translate("mitcad::MainWindow", name);
-      check(command.toLower().contains(word),
+      CHECK(command.toLower().contains(word),
             QStringLiteral("%1: %2 is turning on a lathe (%3), not \"%4\"").arg(code, QString::fromLatin1(name), word,
                                                                                command));
-      check(translator->translate("ModelMessage", name) == command,
+      CHECK(translator->translate("ModelMessage", name) == command,
             QStringLiteral("%1: the model names %2 as the command does (\"%3\")")
                 .arg(code, QString::fromLatin1(name), command));
     }
     for (const char* name : kOtherTurningNames) {
       const QString command = translator->translate("mitcad::MainWindow", name);
-      check(!command.isEmpty() && command != QString::fromLatin1(name),
+      CHECK(!command.isEmpty() && command != QString::fromLatin1(name),
             QStringLiteral("%1: %2 is translated, not \"%3\"").arg(code, QString::fromLatin1(name), command));
     }
   }
@@ -126,16 +107,15 @@ void turningTests() {
 void renderTests() {
   for (const Wrong& language : kRenderWrong) {
     const QString code = QString::fromLatin1(language.code);
-    QTranslator catalogue;
-    const QTranslator* translator = load(catalogue, code);
+    const QTranslator* translator = CATALOGUE(code);
     if (translator == nullptr) {
       continue;
     }
     for (const Text& text : kRenderNames) {
       const QString name = translator->translate(text.context, text.source);
-      check(!name.isEmpty(), QStringLiteral("%1: %2 is translated").arg(code, QString::fromLatin1(text.source)));
+      CHECK(!name.isEmpty(), QStringLiteral("%1: %2 is translated").arg(code, QString::fromLatin1(text.source)));
       for (const char* wrong : language.words) {
-        check(!name.toLower().contains(QString::fromUtf8(wrong)),
+        CHECK(!name.toLower().contains(QString::fromUtf8(wrong)),
               QStringLiteral("%1: %2 says what it does, not \"%3\"").arg(code, QString::fromLatin1(text.source), name));
       }
     }
@@ -145,17 +125,16 @@ void renderTests() {
 void webTests() {
   for (const Text& language : kWebWrong) {
     const QString code = QString::fromLatin1(language.context);
-    QTranslator catalogue;
-    const QTranslator* translator = load(catalogue, code);
+    const QTranslator* translator = CATALOGUE(code);
     if (translator == nullptr) {
       continue;
     }
     const QString web = translator->translate("QObject", "Web");
-    check(!web.isEmpty() && !web.toLower().contains(QString::fromUtf8(language.source)),
+    CHECK(!web.isEmpty() && !web.toLower().contains(QString::fromUtf8(language.source)),
           QStringLiteral("%1: the solid's Web is a wall, not \"%2\"").arg(code, web));
-    check(translator->translate("QObject", "Web", "Cell Grid: the wall between neighboring cells") == web,
+    CHECK(translator->translate("QObject", "Web", "Cell Grid: the wall between neighboring cells") == web,
           QStringLiteral("%1: the Cell Grid's web is the same wall").arg(code));
-    check(translator->translate("WhereUsedField", "Web") == web,
+    CHECK(translator->translate("WhereUsedField", "Web") == web,
           QStringLiteral("%1: the Where Used field Web is the same wall").arg(code));
   }
 }
@@ -165,35 +144,27 @@ void machineTests() {
       QStringLiteral("\\b(Gear|Pair|Belt|Drive|Pulley|Shaft|Spline|End|Cap|Plates)\\b"));
   for (const char* language : kMachineCodes) {
     const QString code = QString::fromLatin1(language);
-    QTranslator catalogue;
-    const QTranslator* translator = load(catalogue, code);
+    const QTranslator* translator = CATALOGUE(code);
     if (translator == nullptr) {
       continue;
     }
     for (const char* source : kMachineNames) {
       const QString name = translator->translate("QObject", source);
-      check(!name.isEmpty() && !name.contains(englishWord),
+      CHECK(!name.isEmpty() && !name.contains(englishWord),
             QStringLiteral("%1: %2 is named in the language, not \"%3\"").arg(code, QString::fromLatin1(source), name));
     }
   }
 }
 
-#endif
-
 } // namespace
 
 int translationNamesTests() {
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  failures = 0;
-  turningTests();
-  renderTests();
-  webTests();
-  machineTests();
-  return failures;
-#else
-  std::fprintf(stderr, "translation_names.cpp: note: the build has no catalogues; nothing to check\n");
-  return 0;
-#endif
+  return checks.run([] {
+    turningTests();
+    renderTests();
+    webTests();
+    machineTests();
+  });
 }
 
 MITCAD_UNIT_TEST(translationNamesTests);

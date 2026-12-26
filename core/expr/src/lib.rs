@@ -403,6 +403,11 @@ pub use lookups::{ColumnError, MatchMode, TableCell, TableColumn};
 mod near_name;
 pub use near_name::near_name;
 
+// Why a text cannot name a parameter, in words (mitcad#6560).
+mod names;
+pub(crate) use names::misnamed_value;
+pub use names::{NameProblem, name_problem};
+
 /// Byte range in an expression's source text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Span {
@@ -586,13 +591,9 @@ pub fn is_reserved_name(name: &str) -> bool {
 
 /// Whether `name` can name a parameter: a letter or `_` followed by
 /// letters, digits and `_`, and not reserved. Names are case-sensitive.
+/// [`name_problem`] says why one cannot.
 pub fn is_valid_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    match chars.next() {
-        Some(c) if is_name_start(c) => {}
-        _ => return false,
-    }
-    chars.all(is_name_char) && !is_reserved_name(name)
+    name_problem(name).is_none()
 }
 
 pub(crate) fn is_name_start(c: char) -> bool {

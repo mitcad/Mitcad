@@ -12,16 +12,25 @@
 //! sketch can let it follow a parameter
 //! ([`crate::def::SketchDef::conic_rhos`]).
 //!
+//! A pattern's copies of a conic and its mirror image
+//! ([`crate::def::SketchDef::conic_links`]) have their original's Rho
+//! (mitcad#6468): set on any of them it is set on the original, and each
+//! solve gives it to the copies.
+//!
 //! A piece of a conic is again a conic on the same curve: the piece's end
 //! tangents meet at a new apex and it has a Rho of its own ([`piece`]).
 //! That is how Trim, Break, Split and Extend keep a conic. The curve, its
 //! pieces and its checks are in `mitcad-geom2d` (mitcad#4730), re-exported
 //! here; the tool and Rho stay with the sketch.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::def::SketchDef;
 use crate::edit::{PointInput, SketchEdit};
 use crate::ids::EntityUid;
+use crate::parameters::Parameters;
 use crate::values::ValueInput;
-use crate::{ConicRho, Entity, EntityKind};
+use crate::{ConicRho, ConstraintKind, ConstraintUid, Entity, EntityKind, Ref};
 use mitcad_expr::Unit;
 use mitcad_model_base::internal::values::resolve_value_as;
 
@@ -82,8 +91,11 @@ impl SketchEdit<'_> {
     /// parameter's name or an expression of parameters, which the conic
     /// then follows (as its own parameter, slot `conics[c5].rho`, for an
     /// expression). An empty name stops it following a parameter; it keeps
-    /// the value it has. Refused in words for a value outside (0, 1).
+    /// the value it has. Refused in words for a value outside (0, 1). A
+    /// pattern's or a mirror's copy has its original's Rho: the original's
+    /// is set, and all of them take it (mitcad#6468).
     pub fn set_conic_rho(&mut self, id: EntityUid, rho: &ValueInput) -> Result<(), String> {
+        let id = self.def.conic_original(id);
         let current = match self.def.entity(id).map(|e| &e.kind) {
             Some(EntityKind::Conic { rho, .. }) => *rho,
             Some(_) => {
@@ -137,6 +149,134 @@ impl SketchEdit<'_> {
         if let Some(EntityKind::Conic { rho, .. }) = self.def.entity_mut(id).map(|e| &mut e.kind) {
             *rho = value;
         }
+        let copied = self.def.conic_sources();
+        follow_originals(&copied, &mut self.def.entities);
         Ok(())
+    }
+
+    /// Ends the links of the mirrored conics whose symmetry `gone` takes
+    /// away (constraints about to be removed): a Symmetry between a point
+    /// of the copy and a point of its original. The copy keeps its Rho.
+    pub(crate) fn unlink_conics(&mut self, gone: &BTreeSet<ConstraintUid>) {
+        if self.def.conic_links.is_empty() {
+            return;
+        }
+        let pairs: Vec<(EntityUid, EntityUid)> = self
+            .def
+            .constraints
+            .iter()
+            .filter(|c| gone.contains(&c.id))
+            .filter_map(|c| match &c.kind {
+                ConstraintKind::Symmetric {
+                    a: Ref::Point(a),
+                    b: Ref::Point(b),
+                    ..
+                } => Some((*a, *b)),
+                _ => None,
+            })
+            .collect();
+        let mut links = std::mem::take(&mut self.def.conic_links);
+        links.retain(|l| {
+            let points = |id: EntityUid| {
+                let e = self.def.entity(id);
+                e.map(|e| e.kind.points()).unwrap_or_default()
+            };
+            let (copy, of) = (points(l.curve), points(l.of));
+            !pairs.iter().any(|(a, b)| {
+                (of.contains(a) && copy.contains(b)) || (of.contains(b) && copy.contains(a))
+            })
+        });
+        self.def.conic_links = links;
+    }
+}
+
+// The copies of a conic and their originals (mitcad#6468).
+
+impl<P> SketchDef<P> {
+    /// The original of each conic that is a pattern's copy or a mirror
+    /// image, by the copy; empty for a sketch without such conics.
+    pub fn conic_sources(&self) -> BTreeMap<EntityUid, EntityUid> {
+        let conics: BTreeSet<EntityUid> = self
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Conic { .. }))
+            .map(|e| e.id)
+            .collect();
+        if conics.len() < 2 {
+            return BTreeMap::new();
+        }
+        let mirrored = self.conic_links.iter().map(|l| (l.curve, l.of));
+        let patterned = self
+            .patterns
+            .iter()
+            .flat_map(|p| &p.copies)
+            .flat_map(|c| &c.entities)
+            .map(|(original, copy)| (copy.uid(), original.uid()));
+        mirrored
+            .chain(patterned)
+            .filter(|(copy, of)| copy != of && conics.contains(copy) && conics.contains(of))
+            .collect()
+    }
+
+    /// The conic whose Rho a conic has: a copy's original, through copies
+    /// of copies; any other curve itself.
+    pub fn conic_original(&self, curve: EntityUid) -> EntityUid {
+        original_of(&self.conic_sources(), curve)
+    }
+}
+
+impl SketchDef {
+    /// The conics' stored Rho as their parameters have it now, where that
+    /// is valid, and their copies': a changed parameter runs no edit of the
+    /// sketch, which stores it.
+    pub fn refresh_conic_rhos(&mut self, params: &Parameters) {
+        for i in 0..self.conic_rhos.len() {
+            let (curve, param) = (self.conic_rhos[i].curve, self.conic_rhos[i].value);
+            let Some(value) = params.value(param).filter(|v| check_rho(*v).is_ok()) else {
+                continue;
+            };
+            if let Some(EntityKind::Conic { rho, .. }) = self.entity_mut(curve).map(|e| &mut e.kind)
+            {
+                *rho = value;
+            }
+        }
+        let copied = self.conic_sources();
+        follow_originals(&copied, &mut self.entities);
+    }
+}
+
+/// The original at the end of a copy's chain in `sources` (copy to
+/// original).
+fn original_of(sources: &BTreeMap<EntityUid, EntityUid>, curve: EntityUid) -> EntityUid {
+    let mut at = curve;
+    // No longer than the copies there are, should a file's go in a circle.
+    for _ in 0..sources.len() {
+        match sources.get(&at) {
+            Some(of) => at = *of,
+            None => break,
+        }
+    }
+    at
+}
+
+/// Gives each copy in `sources` ([`SketchDef::conic_sources`]) its
+/// original's Rho.
+pub(crate) fn follow_originals(sources: &BTreeMap<EntityUid, EntityUid>, entities: &mut [Entity]) {
+    if sources.is_empty() {
+        return;
+    }
+    let rhos: BTreeMap<EntityUid, f64> = entities
+        .iter()
+        .filter_map(|e| match e.kind {
+            EntityKind::Conic { rho, .. } => Some((e.id, rho)),
+            _ => None,
+        })
+        .collect();
+    for e in entities.iter_mut().filter(|e| sources.contains_key(&e.id)) {
+        if let EntityKind::Conic { rho, .. } = &mut e.kind
+            && let Some(own) = rhos.get(&original_of(sources, e.id))
+        {
+            *rho = *own;
+        }
     }
 }

@@ -24,22 +24,19 @@
 // with `--resume` of the same session.
 
 #include <functional>
-#include <memory>
-#include <optional>
 
 #include <QByteArray>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
 
-#include "ChatAgent.hpp"
-#include "mitcad_bridge/lib.h"
-
-class QTimer;
+#include "ProgramAgent.hpp"
 
 namespace mitcad::agent {
 
-class ClaudeCodeAgent : public ChatAgent {
+class ClaudeCodeAgent : public ProgramAgent {
   Q_OBJECT
 
 public:
@@ -80,23 +77,24 @@ public:
   QString readinessDetail() const override { return m_detail; }
   void signIn() override;
 
-  bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
   bool steer(const QString& id, const Message& message) override;
   void stop() override;
-  void shutdown() override;
+
+protected:
+  void handle(const QJsonArray& events) override;
+  void ending() override;
 
 private:
   bool submit(const Message& message, const QString& id, QString* error);
   void confirmSteering(const QString& state, const QString& text = QString());
   void handleOutput(const QJsonObject& item);
-  void finishStop();  // A short run of the program (--version, auth status) with a time limit;
+  void finishStop();
+  // A short run of the program (--version, auth status) with a time limit;
   // `done` gets its exit code (-1: it did not run) and standard output.
   void probe(const QStringList& arguments, std::function<void(int code, const QByteArray& output)> done);
   void setReadiness(Readiness readiness, const QString& detail = QString());
-  void readOutput();
-  void processEnded(int code);
   // The program found, or why it cannot be used.
   QString findProgram(QString* reason) const;
 
@@ -110,17 +108,11 @@ private:
   QString m_detail;
   int m_generation = 0; // stale probes' answers are dropped
 
-  QProcess* m_process = nullptr;
-  std::optional<rust::Box<ChatStream>> m_stream;
-  QByteArray m_pending; // stdout after the last newline
-  QByteArray m_errors;  // the end of stderr
-  bool m_stopping = false;
   bool m_steeringSupported = false;
   bool m_interruptReceipts = false;
   QString m_pendingSteering;
   QString m_interrupt;
   QJsonObject m_stoppedTurn;
-  QTimer* m_stopTimer = nullptr;
   QProcess* m_signIn = nullptr;
 };
 

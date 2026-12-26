@@ -33,7 +33,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
-#include <QRegularExpression>
 #include <QStringList>
 #include <QtLogging>
 
@@ -392,77 +391,8 @@ void keepOfferedStart(CommandState& state) {
 // Open sketch curves while Type is Extrude (mitcad#2594): a line, an arc,
 // a spline or a curve of an open chain bounds no profile, and only a thin
 // extrusion follows it. A click on one sets Type to Thin Extrude and takes
-// it (thinForCurves); before, it picked nothing and said nothing.
-
-// The region key without its face boundary pieces (`b{...}`, a sketch on
-// a body face, mitcad#1138), whose edge names hold other sketches' curve
-// ids.
-QString ownSegments(const QString& key) {
-  QString kept;
-  kept.reserve(key.size());
-  int skipping = 0; // brace depth inside a `b{...}`
-  for (qsizetype i = 0; i < key.size(); ++i) {
-    const QChar c = key.at(i);
-    if (skipping > 0) {
-      if (c == QLatin1Char('{')) {
-        ++skipping;
-      } else if (c == QLatin1Char('}')) {
-        --skipping;
-      }
-      continue;
-    }
-    if (c == QLatin1Char('b') && i + 1 < key.size() && key.at(i + 1) == QLatin1Char('{') &&
-        (i == 0 || !key.at(i - 1).isLetterOrNumber())) {
-      skipping = 1;
-      ++i;
-      continue;
-    }
-    kept.append(c);
-  }
-  return kept;
-}
-
-// Whether a sketch curve bounds none of its sketch's profiles: no region
-// key of the model's `profiles` query for the sketch names it. False when
-// the model cannot say (the click then picks nothing, as before, and the
-// refused hint says what to do).
-bool boundsNoProfile(const SelectionItem& item, const CommandContext& context) {
-  // A curve's id (c12); a text, whose glyphs bound its letters, is none.
-  static const QRegularExpression curveName(QStringLiteral("^c\\d+$"));
-  if (item.kind != SelectKind::SketchCurve || !curveName.match(item.name).hasMatch()) {
-    return false;
-  }
-  QJsonArray rows;
-  try {
-    rows = context
-               .query({{QStringLiteral("query"), QStringLiteral("profiles")},
-                       {QStringLiteral("sketch"), item.owner}})
-               .toArray();
-  } catch (const std::exception&) {
-    // A 3D sketch, which the query's `sketch` does not take: every
-    // sketch's rows, its own among them.
-    try {
-      rows = context.queryArray(QStringLiteral("profiles"));
-    } catch (const std::exception&) {
-      return false;
-    }
-  }
-  static const QRegularExpression curveId(QStringLiteral("(?<![\\w.])c\\d+"));
-  for (const QJsonValue& value : std::as_const(rows)) {
-    const QJsonObject row = value.toObject();
-    if (row.value(QStringLiteral("sketch")).toString() != item.owner) {
-      continue;
-    }
-    const QString segments = ownSegments(row.value(QStringLiteral("region")).toString());
-    QRegularExpressionMatchIterator ids = curveId.globalMatch(segments);
-    while (ids.hasNext()) {
-      if (ids.next().captured(0) == item.name) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
+// it (thinForCurves); before, it picked nothing and said nothing. Which
+// curves those are: openCurveTakes (SketchCurvePicks.hpp).
 
 // Profiles that hold a sketch curve while Type is Extrude (a click on an
 // open curve, or one selected before the command): Type becomes Thin
@@ -1306,7 +1236,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
                   return profilesTake(item, held) && planeCurveTakes(item, context);
                 }
                 if (item.kind == SelectKind::SketchCurve && !thin(state)) {
-                  return planeCurveTakes(item, context) && boundsNoProfile(item, context);
+                  return openCurveTakes(item, context);
                 }
                 return profilesTake(item, held) && planeCurveTakes(item, context);
               })
@@ -1726,7 +1656,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
       }
       if (direction == kSymmetric) {
         const QString kind = state.choice(QStringLiteral("extent"));
-        if (kind == kToObject || kind == kToNext) {
+        if (kind == kToNext) {
           return Built::failure(QObject::tr("A symmetric extrusion goes a distance or through all."),
                                 QStringLiteral("extent"));
         }
@@ -1736,6 +1666,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
             extent.insert(QStringLiteral("full_length"), true);
           }
         } else {
+          // All, and To Object (mitcad#6958): as far on the other side of
+          // the start as to the object, whichever side it lies on.
           extent.insert(QStringLiteral("both_sides"), true);
         }
       }
@@ -1936,12 +1868,12 @@ CommandDef extrudeCommand(const CommandContext& context) {
         // The profile's occurrence where it places the cut's component;
         // a profile seen through another component's occurrence (a
         // linked design's sketch in the root, mitcad#5413) leaves the
-        // component's own path.
+        // component's own path, where the links lead (mitcad#6471).
         QJsonObject context = scope.value(QStringLiteral("context")).toObject();
         context.insert(QStringLiteral("occurrence"),
                        cutContextPath(model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
                                       context.value(QStringLiteral("component")).toString(QStringLiteral("C0")),
-                                      picked.first().occurrence));
+                                      picked.first().occurrence, here));
         scope.insert(QStringLiteral("context"), context);
         // A new cut of its own component alone names it there (mitcad#4588).
         ownTargetAtContext(scope);
@@ -2141,9 +2073,6 @@ CommandDef extrudeCommand(const CommandContext& context) {
       ok = true;
     } else {
       ok = sideEditable(extent, &context);
-      if (type == kToObject && extent.value(QStringLiteral("both_sides")).toBool()) {
-        ok = false;
-      }
     }
     const bool oneSided = type != kTwoSides && type != kSymmetric &&
                           !extent.value(QStringLiteral("both_sides")).toBool();
@@ -2602,7 +2531,7 @@ CommandDef revolveCommand(const CommandContext& context) {
         where.insert(QStringLiteral("occurrence"),
                      cutContextPath(model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
                                     where.value(QStringLiteral("component")).toString(QStringLiteral("C0")),
-                                    profiles.first().occurrence));
+                                    profiles.first().occurrence, linksOccurrence(profiles, state, model)));
         scope.insert(QStringLiteral("context"), where);
         // A new cut of its own component alone names it there (mitcad#4588).
         ownTargetAtContext(scope);

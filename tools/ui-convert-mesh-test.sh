@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ConvertMeshCommands.cpp app/commands/ModifyCommands.cpp app/files
 # check-all sources: app/browser/BrowserController.cpp core/model/src/features/mesh_convert.rs
-# check-all sources: core/model/src/features/mesh_convert core/model/src/document/mesh_convert.rs
-# check-all sources: core/ffi/src/kernel/boundary.rs geometry/src/brep_import.cpp tools/cli
+# check-all sources: core/model/src/features/mesh_convert core/model-leaves/src/features/mesh_convert core/model/src/document/mesh_convert.rs
+# check-all sources: core/ffi-kernel/src/kernel/boundary.rs geometry/src/brep_import.cpp tools/cli
 # Convert Mesh's panel and Insert Mesh's Convert to solid (mitcad#1082)
 # through the real UI, on an empty design mitcad-cli makes (its root
 # component active, so the bodies are the root's: an untitled new design

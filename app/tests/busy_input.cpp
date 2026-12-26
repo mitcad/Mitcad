@@ -8,8 +8,11 @@
 // refusal out of Save ended the application) is the last resort's: logged,
 // shown through Application::setErrorShown as a person reads it, the event
 // dropped, nothing escaping.
+// Also Application::quitting() (mitcad#6701): on only while a quit event is
+// delivered.
 #include "UnitTests.hpp"
 #include "framework/Application.hpp"
+#include "framework/BusyTurns.hpp"
 #include "framework/ModelBusy.hpp"
 
 #include <cstdio>
@@ -23,6 +26,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 #include <QtLogging>
 
@@ -91,6 +95,24 @@ protected:
   void closeEvent(QCloseEvent*) override { throw mitcad::ModelBusy(); }
 };
 
+// Takes the application's quit event, so that nothing quits, and keeps what
+// Application::quitting() said in it.
+class QuitFilter : public QObject {
+public:
+  int quits = 0;
+  bool quitting = false;
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Quit) {
+      ++quits;
+      quitting = mitcad::Application::quitting();
+      return true;
+    }
+    return QObject::eventFilter(watched, event);
+  }
+};
+
 // Sends the event as the window system's delivery does; whether anything
 // escaped it.
 bool escapes(QObject* receiver, QEvent* event, bool* handled) {
@@ -115,6 +137,16 @@ int busyInputTests() {
   if (dynamic_cast<mitcad::Application*>(QCoreApplication::instance()) == nullptr) {
     check(false, "test_app does not run as mitcad::Application");
     return failures;
+  }
+  {
+    QuitFilter filter;
+    QCoreApplication::instance()->installEventFilter(&filter);
+    check(!mitcad::Application::quitting(), "quitting before a quit event");
+    QEvent quit(QEvent::Quit);
+    QCoreApplication::sendEvent(QCoreApplication::instance(), &quit);
+    QCoreApplication::instance()->removeEventFilter(&filter);
+    check(filter.quits == 1 && filter.quitting, "not quitting while the quit event is delivered");
+    check(!mitcad::Application::quitting(), "still quitting after the quit event");
   }
 #if defined(Q_OS_MACOS)
   // macOS (mitcad#1382): Qt's frameworks are built without exception
@@ -194,6 +226,31 @@ int busyInputTests() {
     window.hide();
   }
   {
+    // A timer that fires in a long step's turn of the event loop and reads
+    // the model (mitcad#6763): dropped, the step goes on.
+    QTimer timer;
+    timer.setObjectName(QStringLiteral("reading_timer"));
+    timer.setSingleShot(true);
+    int fired = 0;
+    QObject::connect(&timer, &QTimer::timeout, &timer, [&fired] {
+      ++fired;
+      throw mitcad::ModelBusy();
+    });
+    bool escaped = false;
+    try {
+      const mitcad::BusyTurns::Scope step(QStringLiteral("a step"), 0);
+      timer.start(0);
+      for (int turn = 0; turn < 100 && fired == 0; ++turn) {
+        mitcad::BusyTurns::turnIfDue();
+      }
+    } catch (...) {
+      escaped = true;
+    }
+    check(fired == 1, "the timer did not fire in the step's turns");
+    check(!escaped, "a ModelBusy out of a timer escaped the step's turn");
+    check(!mitcad::BusyTurns::active() && !mitcad::BusyTurns::turning(), "the step did not end after the drop");
+  }
+  {
     // An exception that is not ModelBusy (mitcad#4281): dropped with the
     // event, logged and shown as a person reads it.
     QObject* shownOn = nullptr;
@@ -231,6 +288,8 @@ int busyInputTests() {
         "the key dropped by the application's filter is not logged");
   check(logged().contains(dropped + QStringLiteral("Close on QWidget readingWindow")),
         "the dropped close is not logged");
+  check(logged().contains(dropped + QStringLiteral("Timer on QTimer reading_timer")),
+        "the timer's dropped event is not logged");
   check(logged().count(QStringLiteral("An error no handler caught dropped KeyPress Ctrl+S on QLineEdit save_field: "
                                       "the operation ran out of memory before it started and was not run\n"
                                       "[placed: {\"error\": \"detail for agents\"}]")) == 2,

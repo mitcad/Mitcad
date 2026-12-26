@@ -70,6 +70,14 @@ struct ExtrudeSide {
   // listed lean, each by its own angle (as `taper`), the others stay
   // straight and `taper` leans none. Unset: every wall leans by `taper`.
   std::optional<WallTapers> walls;
+  // Side two only (mitcad#6958, a symmetric extent up to an object): it has
+  // no distance or target of its own but goes as far as side one along every
+  // line of the sweep, side one mirrored about the start. Side one then runs
+  // up to a target, turned towards it whichever side of the start it lies
+  // on, and both sides have the same taper and wall. A target parallel to
+  // the start gives the extrusion of a symmetric distance. Not from a curved
+  // start face.
+  bool mirrored = false;
 };
 
 // The extrude feature. Side one runs along `direction`, side two (two

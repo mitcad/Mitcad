@@ -70,6 +70,7 @@ void commandSteps() {
   CHECK(held.done == GuideStep::Done::Finished);
   CHECK(held.allowsCommand(QStringLiteral("edit.undo")));
   CHECK(!held.allowsCommand(QStringLiteral("view.home")));
+  CHECK(!held.toJson().value(QStringLiteral("navigation")).toBool(true));
   CHECK(held.commands() == QStringList{QStringLiteral("solid.extrude")});
 }
 
@@ -161,6 +162,7 @@ void toolbarSteps() {
   CHECK(tab.allowsCommand(QStringLiteral("view.fit")));
   CHECK(!tab.allowsCommand(QStringLiteral("solid.extrude")));
   CHECK(GuideStep::parse(tab.toJson(), &error).toJson() == tab.toJson());
+  CHECK(tab.toJson().value(QStringLiteral("allow")).toArray() == QJsonArray{QStringLiteral("view.fit")});
 
   // A place to point at: no done, ended by the page.
   const GuideStep timeline = parsed(R"({"id": "timeline", "text": "This is the timeline.",
@@ -599,6 +601,8 @@ void toolSteps() {
   CHECK(commit.modeAfterMatches(QStringLiteral("sketch")));
   CHECK(commit.commands() == QStringList{QStringLiteral("solid.extrude")});
   CHECK(GuideStep::parse(commit.toJson(), &error).toJson() == commit.toJson());
+  CHECK(commit.toJson().value(QStringLiteral("done")).toObject().value(QStringLiteral("outcome")).toString() ==
+        QStringLiteral("commit"));
   const GuideStep cancel = parsed(R"({"text": "Cancel it.", "target": {"view": true},
                                      "done": {"tool_left": "solid.extrude", "outcome": "cancel"}})",
                                   &error);

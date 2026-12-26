@@ -206,6 +206,12 @@ bool DraftCommandHistory::takeKey(QObject* watched, QEvent* event) {
   if (!inText) {
     return false;
   }
+  // Undo and Redo are the window's (mitcad#6791): the text is read-only and
+  // has nothing of its own to take back.
+  if (line_->isHistoryStep(key)) {
+    event->ignore();
+    return true;
+  }
   // The text's own keys, before a shortcut of the window's on the same keys
   // (Copy is the drawing's too).
   if (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::SelectAll)) {

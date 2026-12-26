@@ -369,8 +369,9 @@ expression (`"d1 / 2 + 5 mm"`, `"30 deg"`; syntax and unit rules in
   Tests: `inch_entry_tests` (core/model-tests/api).
 - New dimension parameters show lengths in the document's length unit
   (`set_units`) and angles in degrees. A slot whose name ends in `angle`
-  (`size.angle`, `extent.angle`, `dimensions[k3].angle`) is an angle,
-  every other slot a length unless it is one of the unitless slots below.
+  (`size.angle`, `extent.angle`, `dimensions[k3].angle`) is an angle, and
+  so are a groove weld's `bevel1` and `bevel2`; every other slot is a
+  length unless it is one of the unitless slots below.
   A slot refuses a parameter of another kind; a unitless parameter's
   number is used as it is.
 - **Unitless slots** (counts, factors, fractions): a number or
@@ -409,7 +410,8 @@ expression (`"d1 / 2 + 5 mm"`, `"30 deg"`; syntax and unit rules in
   reads its value in millimetres as its number and keeps it on edits until
   it is changed.
 - Parameters a feature owns are deleted with it, unless another feature
-  or parameter uses them (they then become user parameters).
+  or parameter, or a drawing (a drawing sketch's dimension or a
+  dimensional constraint), uses them (they then become user parameters).
 - Decimal point or comma: `"1,5 mm"` is `"1.5 mm"`. A comma directly
   between two digits is a decimal comma (also `,5` and `5,`); any other
   comma separates function arguments (`max(a, b)`, `max(1, 5)`), and `;`
@@ -428,9 +430,14 @@ expression (`"d1 / 2 + 5 mm"`, `"30 deg"`; syntax and unit rules in
   slot uses, when it already has that name) is renamed and takes the
   expression; without one, a new dimension parameter of that name is
   made. A name another parameter has, or an invalid name, rejects the
-  command. A single `=` after a word is this form; expressions compare
-  with `==`. Renames by any command keep configurations, bindings and
-  the [comments](app-and-agents.md#comments) on a parameter in step.
+  command; for an invalid one the refusal says why (`Pattern Extent is not
+  a parameter name: a name has no spaces, use letters, digits and _`, `mm
+  is a unit, not a parameter name`), as in `add_parameter` and
+  `rename_parameter`. A single `=` after a word is this form; expressions compare
+  with `==`. Renames by any command keep configurations, bindings,
+  explode views, the parameters that
+  [saved Positions](assemblies.md#positions-of-an-assembly) set and the
+  [comments](app-and-agents.md#comments) on a parameter in step.
 - **Removing a name**: `remove_parameter_name` gives a
   parameter a dimension or a feature owns (or a driven dimension's
   reference) its automatic name back, the next free `d<n>` as a new
@@ -840,7 +847,9 @@ parameters](#timeline-and-parameters)), undo step `Suppress Extrude2 When`.
   step). A parameter that a binding uses cannot be deleted: `parameter
   Color is used by the appearance of Body1`. A feature's own parameter
   that a binding uses stays as a user parameter when the feature is
-  deleted.
+  deleted, unless what is bound goes with the feature: its own body, its
+  own suppression, an occurrence of the component it made. Tests:
+  `core/model-tests/appearance/src/own_binding_params_6713_tests.rs`.
 - **Queries.**
   - `bodies`: `appearance_expr`, `material_expr`, `visible_when` and
     `face_appearance_exprs` (`{face name: expression}`) when bound, with
@@ -877,6 +886,7 @@ body or sketch curves takes it in one form (`GeomRef`,
 | `{"origin": [x, y, z], "normal": [x, y, z], "x_axis": [x, y, z]}` | a fixed plane (`x_axis` optional) |
 | `{"origin": [x, y, z], "direction": [x, y, z]}` | a fixed axis |
 | `{"point": [x, y, z]}` | a fixed point |
+| `{"mount": "F7:mount(end_b)"}` | a derived part's mount frame: a plane, an axis (its z) or a point (its origin); of another component with a `datum_links` link of the part ([Geometry of other components](construction-measure.md#geometry-of-other-components)) |
 | `{"feature": "F4"}` | a curve feature's curve as a line: where a line or an axis is wanted (a construction plane's, axis's or point's `line`, `line1`, `line2` or `edge`, a coordinate system's axes), taken when its curve is one straight piece (a Curve Through Points of two points made Straight, a Composite Curve or a Move of one line), from its start to its end. A curve of several pieces or a curved one is refused when the feature computes ("CurveThroughPoints3 is not one straight line"); a feature that makes no curve when it is added |
 
 - Frames: an origin plane has the frame above. A planar face and a fixed
@@ -911,7 +921,7 @@ plane or point along a path) is a `PathRef`:
 | `{"start": [x, y, z], "end": [x, y, z]}` | a fixed line |
 | `{"helix": {"center": [x, y, z], "axis": [x, y, z], "x_axis": [x, y, z], "radius": r, "pitch": p, "start_angle": a, "end_angle": b}}` | a fixed helix: the points `center + r (cos t x + sin t (axis × x)) + p t / 2π axis` (`x` is `x_axis` made square to the axis) for `t` from `start_angle` to `end_angle` (radians, either way round: the path runs from the first to the second); `p`, the rise per turn counter-clockwise about the axis, is negative for a left-handed helix |
 | `{"fixed_curves": [{"type": "line", "start": [x, y, z], "end": [x, y, z]}, {"type": "conic", "center", "normal", "x_axis", "major", "minor", "start", "end", "closed"}, {"type": "spline", "degree": d, "poles": [[x, y, z], …], "weights": [w, …], "knots": [k, …]}]}` | fixed curves in model space, joined end to end: lines, circle or ellipse arcs (`center + major cos t x_axis + minor sin t (normal × x_axis)` for `t` from `start` to `end`), B-splines (`weights` left out: not rational; the full knot vector, `poles + degree + 1` knots, never decreasing); the FreeCAD import's edges that lie in no plane, a conical helix as its file stores it. Not a construction plane's or point's path, nor a path pattern's |
-| `{"feature": "F5"}` | the curve of an Intersection Curve before the feature, in its component, or with a construction feature's `datum_links` in another ([Intersection Curve](sketch-3d.md#intersection_curve)); every path takes it, and ribs' and webs' curves when it lies in one plane |
+| `{"feature": "F5"}` | the curve of an Intersection Curve before the feature, in its component, or with a construction feature's `datum_links` in another ([Intersection Curve](sketch-3d.md#intersection_curve)); every path takes it, and ribs' and webs' curves when it lies in one plane; a curve in several separate runs is refused ([Curves in several runs](sketch-3d.md#curves-in-several-runs)) |
 
 A Pipe's or Sweep's path (and a sweep's guide rails and auxiliary curve)
 may also be curves of a 3D sketch: `{"spatial_sketch": "F3", "curves":
@@ -1108,15 +1118,15 @@ Tests: `core.model.sketch-refs` (`profile_selection_tests.rs`), `cli.mcp`
 | `edit_feature` | `uid`, `def` (same type); `display_size` (optional, mm, as for `add_feature`: null clears it, left out keeps it; refused before the feature changes) | `parameters` (created); `user_parameters` and `notes` when a value that uses its slot's own parameter kept that parameter as a user parameter ([Values](#values)); when the edit makes a new component placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the edit's label (`Resize Plane1` when only the display size changes) |
 | `delete_feature` | `uid`, `dependents` (default false) | `deleted`: uids in timeline order; `notices` for the cut-scope exclusions it dropped ([Assembly scope for Extrude Cut](solid-features.md#assembly-scope-for-extrude-cut)). What a joint that goes as a dependent placed stays where it is |
 | `suppress_feature` | `uid`, `suppressed` (default true), or `expression` (a condition: suppressed while it holds, `Holes == 'No'`; [Bindings](#bindings-values-from-expressions)); `dependents` (default false: with `suppressed: true`, the active features that use it too, [Suppressing with the dependents](#suppressing-with-the-dependents)) | with `dependents` `suppressed`: the uids whose suppression changed, in timeline order; undo step `Suppress Extrude2`, `Unsuppress Extrude2`, with an expression `Suppress Extrude2 When` (an empty one: `Clear Suppress When of Extrude2`) |
-| `reorder_feature` | `uid`, `index` (new timeline index) | |
+| `reorder_feature` | `uid`, `index` (new timeline index); `entries` (optional: of the timeline's entries at its new place, how many go before it; all when left out, [When components were made and copied](assemblies.md#when-components-were-made-and-copied)) | |
 | `rename_feature` | `uid`, `name` | |
 | `rename_body` | `uid` (body), `name`; or `formula` instead of `name`: a text formula the name follows ([Names by formulas](#names-by-formulas)) | with `formula`: `name`, the name it gives |
-| `set_marker` | `position`: the number of features before the marker; `temporary` (default false); `hold_results` (default false, [A sketch edit's rolled-back results held](sketch-geometry.md#a-sketch-edits-rolled-back-results-held)); `hold_placements` (default false: the results held as with `hold_results`, and the occurrences shown where they were, [Where a sketch edit shows the components](sketch-geometry.md#where-a-sketch-edit-shows-the-components)) | |
+| `set_marker` | `position`: the number of features before the marker; `temporary` (default false); `hold_results` (default false, [A sketch edit's rolled-back results held](sketch-geometry.md#a-sketch-edits-rolled-back-results-held)); `hold_placements` (default false: the results held as with `hold_results`, and the occurrences shown where they were, [Where a sketch edit shows the components](sketch-geometry.md#where-a-sketch-edit-shows-the-components)); `entries` (optional: of the timeline's entries at `position`, how many are before the marker, [When components were made and copied](assemblies.md#when-components-were-made-and-copied)) | |
 | `add_parameter` | `name`, `value` (number in mm, or an expression) or `expression`, `unit` (optional), `comment`, `min`, `max`, `step`, `strict` ([Parameter limits](parameters.md#parameter-limits)), `group` (a path nested with `/`, made when it does not exist; [Parameter groups](parameters.md#parameter-groups)), and the form fields of `set_parameter` but `reset` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)), one undo step | |
 | `set_parameter` | `name`, and any of: `value` (number in mm or rad, written in the parameter's unit, or an expression; `true`/`false` for a boolean) or `expression`, `unit`, `comment`, `favorite`, `min`, `max`, `step`, `strict` ([Parameter limits](parameters.md#parameter-limits)), `group` (a user parameter's; `""` takes it out of its group, [Parameter groups](parameters.md#parameter-groups)), `type`, `published`, `label`, `help`, `widget`, `value_labels`, `value_pictures`, `visible_when`, `formula`, `reset` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)); one undo step | `changed`: parameters whose values changed, the text parameters whose texts changed among them, whether `value` or `expression` was given |
 | `rename_parameter` | `name`, `new_name` | |
 | `remove_parameter_name` | `name`: a dimension's or a feature's parameter (or a driven dimension's reference) | `name`: its automatic name now (the next free `d<n>`), `rewritten`: the parameters whose expressions were rewritten ([Values](#values)) |
-| `delete_parameter` | `name` (only when no feature and no other parameter uses it) | |
+| `delete_parameter` | `name`; refused while something uses it, naming each (the `used_by` of `parameters`): a feature, another parameter, a binding, a dimension of a drawing sketch (`parameter Reach is used by a sketch dimension of the drawing Drawing1`), a drawing's dimensional constraint (`… by a dimensional constraint of the drawing Drawing1`), … | |
 | `add_parameter_group` | `group`: a path nested with `/` (`Cabinet/Doors`); the parent groups it lacks are made too ([Parameter groups](parameters.md#parameter-groups)) | `group`: its path |
 | `rename_parameter_group` | `group`, `new_group` (the whole new path) | `group`: the new path |
 | `delete_parameter_group` | `group`: its parameters move to its parent group, its subgroups up a level | `moved`: the parameters that were in it |
@@ -1169,6 +1179,13 @@ Tests: `core.model.sketch-refs` (`profile_selection_tests.rs`), `cli.mcp`
   subassemblies](assemblies.md#flexible-subassemblies)). A joint deleted by
   itself (its own `uid`) lets what it placed go back where it was
   placed.
+  The parameters the deleted features owned go with them, also when they
+  use each other's in expressions, whichever way; one that something left
+  uses (a feature, another parameter's expression) becomes a user
+  parameter with its expression and value. The same holds for features
+  that `delete_occurrence`, `build_remove` or several commands joined by
+  `merge_undo` delete ([Merging steps](documents.md#undo-revisions-and-the-saved-state)).
+  Tests: `core/model-tests/assembly/src/deleted_together_params_6722_tests.rs`.
 - `reorder_feature` refuses a position where a feature would come before
   something it refers to (the `can_reorder` query asks first).
 - Features after the marker are rolled back (not evaluated); suppressed
@@ -1191,7 +1208,9 @@ Tests: `core.model.sketch-refs` (`profile_selection_tests.rs`), `cli.mcp`
   Opening a design, Recompute All, Update Link, imports, links and the
   copy commands (Paste New, Make Unique) name new bodies `Body<n>` as
   before; the name comes and goes with the command's undo step. A second
-  body in the component takes the next free `Body<n>`.
+  body in the component takes the next free `Body<n>`. A solid weld's bead
+  is named `WeldBody<n>` instead, numbered with the other bodies (`Body1`,
+  `Body2`, `WeldBody3`, `Body4`), and never takes the component's name.
 - A timeline group stays a run: deleted features leave it, a feature
   added or moved between its members joins it, a member moved away
   leaves it (the only member takes the group along), an empty group goes.
@@ -1405,8 +1424,10 @@ Browser's Rename gives it with its fx button.
   closed table's row, a table edit. When the value cannot be the name
   then (it cannot be evaluated, it is empty or another's), the name stays
   as it was; it follows again once it can. A parameter or a table renamed
-  is renamed in the formula too; a parameter deleted leaves the formula
-  unevaluable (the name stays).
+  is renamed in the formula too. A parameter the formula uses is not
+  deleted (`parameter Wood is used by the name of the component Panel
+  Oak`); a feature's own one stays as a user parameter when the feature is
+  deleted, unless the named component or body goes with it.
 - A literal `name` takes the formula off, also the same name typed over
   it. Undo and redo restore names and formulas together.
 - The `components` query's rows and the `bodies` query's rows have
@@ -1493,7 +1514,11 @@ step (`Discard History of <name>`).
   and construction geometry they stand on; other components' features
   (joints, sketches and construction geometry on its faces, body links
   re-keyed), annotations, comments, selection sets, decals, print plate
-  items, contact sets and drawing picks.
+  items, contact sets, drawing picks with the hatch choices and the links
+  between views, image references, gravity, the CAM's picks, mass overrides,
+  View › Show per occurrence, Isolate, Display States, analyses, explode
+  views and simulation studies ([Links between components in copies and
+  moves](assemblies.md#links-between-components-in-copies-and-moves)).
 - **Left alone:** linked and library components (refused: *a linked
   component is left alone: …*), BUILD parts (a derived part, a bound
   length, an edge frame: `build_parts`) and sheet metal bodies
@@ -1514,7 +1539,12 @@ step (`Discard History of <name>`).
   (`assembly_features`). Linked, library and BUILD components and those
   with sheet metal bodies stay placed where they are, directly in the
   component (re-parented from deeper down, out of their patterns:
-  `kept_components`). A body's material that a component inside gave it is
+  `kept_components`, one for each placement). One in a sub-assembly that
+  the component holds several times stays at each of them: the first is the
+  occurrence it was, the others are new occurrences with its properties,
+  its Show When and its joint values there. A sub-assembly placed outside
+  the component too keeps its own there. One in a hidden occurrence is
+  hidden afterwards. A body's material that a component inside gave it is
   written as its own. References through a flattened placement follow
   that placement's new body: an occurrence path and the body, face, edge
   and vertex names held with it (in one JSON object or list, or a link's
@@ -1523,7 +1553,7 @@ step (`Discard History of <name>`).
   (solids, surfaces, meshes) become one compound body named after the
   placement.
 
-Code: `core/model/src/document/discard_history.rs`
+Code: `core/model-commands/src/document/discard_history.rs`
 (`Document::discard_history`, `Document::discard_history_plan`,
 `DiscardHistoryPlan`), `core/model-api/src/discard_history.rs`; the
 re-pointing reuses Replace with a Link's renames
@@ -1533,7 +1563,11 @@ re-pointing reuses Replace with a Link's renames
 cut by two planes and combined with a block, a joint and another
 component's sketch on its face, undo; a linked component left alone and
 kept placed by Flatten; Flatten of two levels with a pattern of 3; a
-body's properties after Discard History and Flatten, and after Undo).
+body's properties after Discard History and Flatten, and after Undo),
+`flatten_twice_6654_tests.rs` beside it (a linked component in a
+sub-assembly placed twice, and outside too) and
+`core/model-tests/joints/src/flatten_flexible_6654_tests.rs` (a flexible
+one).
 
 ## Auto Fix
 
@@ -1544,7 +1578,7 @@ references after a sketch change](sketch-projections.md#profile-references-after
 a face, edge or vertex a sketch change renamed ([Faces, edges and
 vertices a sketch change renamed](#faces-edges-and-vertices-a-sketch-change-renamed)).
 The definition keeps the old reference, so the warning stays. Auto Fix
-(`core/model/src/document/auto_fix.rs`, `api/auto_fix.rs`)
+(`core/model-commands/src/document/auto_fix.rs`, `api/auto_fix.rs`)
 writes into the definitions what the model found and used, so that the
 bodies stay as they are and the warnings go:
 
@@ -1660,11 +1694,11 @@ timeline marker.
 | Query | Fields | Result |
 |---|---|---|
 | `document` | | `features`, `marker`, `bodies` (count), `undo`, `redo` (labels or null), `redo_revision` (the revision of the state Redo brings back, which no other state had, or null), `undo_depth`, `units` {`length`, `angle`, `length_display` ([Fractional inch display and input](#fractional-inch-display-and-input)), `sketch_length_decimals` (the places of sketch lengths in the design's unit), `sketch_length_decimals_by_unit` (the places of every length unit by its symbol, 4 for one without a choice), `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim` (`set_units`)}, `warnings` (what loading the file changed, such as renamed parameters), `revision`, `modified` (not the state last marked saved), `display` {`origin`, `isolated`}; with components `components`, `occurrences` (counts), `active_component` |
-| `timeline` | | `marker`, `groups` (when any: `name`, `features` in timeline order, `folded` true for one the timeline shows folded at first, a frame along sketch lines' ([A frame along sketch lines](build.md#a-frame-along-sketch-lines))) and `features`: `uid`, `name`, `type`, `suppressed`, `status` (`ok`, `warning`, `error`, `suppressed`, `rolled_back`, `pending` before the first recompute), `error` (only the error of a failed feature; null otherwise), `level` (`error`, `warning`, `info` for an import note alone, or null), `acknowledged` (true for a warning the user acknowledged, left out otherwise; see [Acknowledged warnings](app-and-agents.md#acknowledged-warnings)) and `notices` (when any: the error, the warnings and the import note with their levels; see [Notices](#notices)), `import` (what the importer said about it, when it did: a fallback, a partial item, a placeholder; see [The import's outcomes on the timeline](import-export.md#the-imports-outcomes-on-the-timeline)), `component` (when not the root), `made_component` (for a feature that makes a component, a new-component operation or Component from Bodies: that component, which its bodies are in; the timeline marks the feature in its colour; see [Features that follow an operation change](#features-that-follow-an-operation-change)), for a sketch before the marker `dof` (0 when fully constrained) and `project_again` (how many of its linked projections [Project Again](sketch-projections.md#project-again) repairs; left out when none), for a sketch or construction feature `visible` and `visible_set` (its light bulb was set), for a feature that uses sketches `sketches` (their uids in timeline order: profiles, paths, guides, curves or points it refers to, also while it is suppressed or after the marker; the browser lists the feature under each), for a [curve feature](sketch-3d.md#curve-features) `curve_feature` (true; left out otherwise) |
+| `timeline` | | `marker`, `entries` and `marker_entries` (when any: when components were made and copied, [When components were made and copied](assemblies.md#when-components-were-made-and-copied)), `groups` (when any: `name`, `features` in timeline order, `folded` true for one the timeline shows folded at first, a frame along sketch lines' ([A frame along sketch lines](build.md#a-frame-along-sketch-lines))) and `features`: `uid`, `name`, `type`, `suppressed`, `status` (`ok`, `warning`, `error`, `suppressed`, `rolled_back`, `pending` before the first recompute), `error` (only the error of a failed feature; null otherwise), `level` (`error`, `warning`, `info` for an import note alone, or null), `acknowledged` (true for a warning the user acknowledged, left out otherwise; see [Acknowledged warnings](app-and-agents.md#acknowledged-warnings)) and `notices` (when any: the error, the warnings and the import note with their levels; see [Notices](#notices)), `import` (what the importer said about it, when it did: a fallback, a partial item, a placeholder; see [The import's outcomes on the timeline](import-export.md#the-imports-outcomes-on-the-timeline)), `component` (when not the root), `made_component` (for a feature that makes a component, a new-component operation or Component from Bodies: that component, which its bodies are in; the timeline marks the feature in its colour; see [Features that follow an operation change](#features-that-follow-an-operation-change)), for a sketch before the marker `dof` (0 when fully constrained) and `project_again` (how many of its linked projections [Project Again](sketch-projections.md#project-again) repairs; left out when none), for a sketch or construction feature `visible` and `visible_set` (its light bulb was set), for a feature that uses sketches `sketches` (their uids in timeline order: profiles, paths, guides, curves or points it refers to, also while it is suppressed or after the marker; the browser lists the feature under each), for a [curve feature](sketch-3d.md#curve-features) `curve_feature` (true; left out otherwise) |
 | `feature` | `uid`, `brief` (optional, false: a sketch's `def` without what it draws, see [A sketch's brief definition](#a-sketchs-brief-definition)) | `uid`, `name`, `type`, `suppressed`, `status`, `error` (only a failure), `level`, `notices` (when any), `visible`, `visible_set`, `warnings` (when any; also as notices), `import` (the import note, when any), `missing_profiles` (when any: the `profiles` references of its definition that no region of their sketch shares a curve with any more, `{"sketch", "region"}`; an edit panel leaves them out), `def` (parameters by name) |
-| `parameters` | | `name`, `expression`, `unit` (`""` for unitless), `value` (mm or rad), `text` (the value in its unit, `"12.5 mm"`), `number_text` (the same without the unit, `"12.5"`; a text parameter's text), `shown_expression` (the expression as the parameters table shows it: the number alone when the expression is one literal in the parameter's own unit, `"10"` for `10 mm` in a millimeter parameter, else the expression as written), `comment`, `kind` (`user`, `model`, `reference`: a driven dimension's, read-only), `owner` (the feature of a model or reference parameter), `dependencies` (names its expression and its limits use), `favorite` and `published`, `type`, and when set `published_own`, `type_set`, the form fields, `overridden` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)), `group` (a user parameter's group, only when it is in one; [Parameter groups](parameters.md#parameter-groups)); for a user parameter something uses `used_by` (what keeps `delete_parameter` from deleting it, in words: features, bindings, CAM setups and operations, `the rule <name>`, `the configurations`, and the parameters whose expressions use it, a feature's as `d1 of the feature Extrude1`); with limits also `limits`, `unclamped`, `unclamped_text`, `unclamped_number_text` (without the unit), `limited`, `limit_message`, `limit_references`, and `intrinsic` for a feature's own limits ([Parameter limits](parameters.md#parameter-limits)); for a driven dimension of a linked projection of a linked design's circle or arc `source_parameter` and `source_component` (the parameter that drives that curve there and the linked component's name; [The linked parameter beside a driven dimension](linked-designs.md#the-linked-parameter-beside-a-driven-dimension)) |
+| `parameters` | | `name`, `expression`, `unit` (`""` for unitless), `value` (mm or rad), `text` (the value in its unit, `"12.5 mm"`), `number_text` (the same without the unit, `"12.5"`; a text parameter's text), `shown_expression` (the expression as the parameters table shows it: the number alone when the expression is one literal in the parameter's own unit, `"10"` for `10 mm` in a millimeter parameter, else the expression as written), `comment`, `kind` (`user`, `model`, `reference`: a driven dimension's, read-only, `linked`: a linked skeleton's, read-only), `owner` (the feature of a model or reference parameter), `dependencies` (names its expression and its limits use), `favorite` and `published`, `type`, and when set `published_own`, `type_set`, the form fields, `overridden` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)), `group` (a user parameter's group, only when it is in one; [Parameter groups](parameters.md#parameter-groups)); for a user parameter something uses `used_by` (what keeps `delete_parameter` from deleting it, in words: features, bindings, CAM setups and operations, `a sketch dimension of the drawing <name>` and `a dimensional constraint of the drawing <name>` (of a component's drawing with ` in <component>`), `the rule <name>`, `the configurations`, and the parameters whose expressions use it, a feature's as `d1 of the feature Extrude1`); with limits also `limits`, `unclamped`, `unclamped_text`, `unclamped_number_text` (without the unit), `limited`, `limit_message`, `limit_references`, and `intrinsic` for a feature's own limits ([Parameter limits](parameters.md#parameter-limits)); for a driven dimension of a linked projection of a linked design's circle or arc `source_parameter` and `source_component` (the parameter that drives that curve there and the linked component's name; [The linked parameter beside a driven dimension](linked-designs.md#the-linked-parameter-beside-a-driven-dimension)); for a `linked` one `source_parameter`, `source_component` and `source_gone`, and `group` under the component's name ([The user parameters of a linked skeleton](linked-designs.md#the-user-parameters-of-a-linked-skeleton)) |
 | `parameter_groups` | | `groups`: every group of user parameters, a parent before its subgroups, in the order they were made: `path`, `name` (its own), `parent` (`""` at the top), `parameters` (the names in it, not in its subgroups), its form fields ([Parameter groups](parameters.md#parameter-groups)); `order`: the top level's |
-| `form` | none: the design's own form; or `component` (or `occurrence`): an inserted component's, with optional `parameters` (values to try, as `set_component_parameters` takes them; null: the row's value) and `config` (a row of its source to try instead of its own); or `library` and `values` (as `insert_component`'s `parameters`): a library part's before it is inserted ([Options of inserted components](parameters.md#options-of-inserted-components)) | the design's form: `fields`, `sections`, `rows`, `row`, `problems` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)); a component's: the source's form in the component's values, a bound field `driven` with `bound` and `parameter`, and `parameters`, `config`, `row`, `designation`, `error`, `variants`; a library part's: the form with `moves`, `refused`, `library`, `rev`, `component`. Nothing changes |
+| `form` | none: the design's own form; or `values` alone: the design's own form with these values tried, as the `configure` command takes them (`null`: the formula back); or `component` (or `occurrence`): an inserted component's, with optional `parameters` (values to try, as `set_component_parameters` takes them; null: the row's value) and `config` (a row of its source to try instead of its own); or `library` and `values` (as `insert_component`'s `parameters`): a library part's before it is inserted ([Options of inserted components](parameters.md#options-of-inserted-components)) | the design's form: `fields`, `sections`, `rows`, `row`, `problems` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)); with `values` the form they would give, with the cascade's `moves` and `refused` (the rule that refuses them, or null) as `configure` answers them, without computing the design; a component's: the source's form in the component's values, a bound field `driven` with `bound` and `parameter`, and `parameters`, `config`, `row`, `designation`, `error`, `variants`; a library part's: the form with `moves`, `refused`, `library`, `rev`, `component`. Nothing changes |
 | `evaluate` | `expression`, `kind`: `length` (default), `angle` or `unitless`; `parameter` (optional, [Parameter limits](parameters.md#parameter-limits)) | `value` (mm or rad), `text` (in the document's unit, `"40 mm"`), `references` (parameter names used), `expression` (with decimal points: `"d1 * 1,5"` gives `"d1 * 1.5"`); with `parameter` also `limited`, `limited_value`, `limited_text` |
 | [appearances](app-and-agents.md#appearances) | | the library's and the document's appearances: its entry in [Appearances](app-and-agents.md#appearances) |
 | `appearance_image` | `id`, `map` (`base_color` default, `normal`, `roughness`, `metalness`, `occlusion`) | an embedded image of an appearance's texture set: `data` (base64), `format`, `sha256` ([Textures](app-and-agents.md#textures), [Texture map sets](app-and-agents.md#texture-map-sets)) |
@@ -1675,7 +1709,7 @@ timeline marker.
 | `edges` | `body`; `geometry`, filters `curve`, `min_length`, `max_length`, `radius`, `between`, and `offset`, `limit` ([Faces and edges with geometry](#faces-and-edges-with-geometry)) | per edge: `name`, `curve` (`line`, `circle`, …), `length`; with `"geometry": true` also its curve's geometry and `bbox`; with a filter, `offset` or `limit` an object: `total`, `offset`, `edges` (each also with `index`) |
 | `dependents` | `uid` | `dependents`: `uid`, `name` of the features that refer to it, directly or through others, in timeline order (what `delete_feature` with `dependents` deletes too); a cut-scope exclusion is no reference, so a cut that only excludes the feature's component or body is not listed |
 | `can_reorder` | `uid`, `index` | `ok`, and `error` (the reason `reorder_feature` would give) when not |
-| `threads` | `cosmetic` (optional, false: only the cosmetic threads, the ones the view draws; a modelled thread is in the geometry, and its faces are not measured then) | threads on the bodies (thread features and tapped holes): `feature`, `name`, `body`, `face`, `standard`, `designation`, `class`, `right_handed`, `modeled`, `major_diameter`, `minor_diameter`, `pitch`, a multi-start thread's `starts` and `lead`, a tapped hole's thread along part of its wall its `depth` (mm from the hole's start: its offset and length, as the hole's callout gives it; the drawing sheet's hole callouts write it), and from the face `internal`, `radius`, `start`, `end` (points on the axis where the thread begins and ends; a cosmetic thread's end chamfers move them to where their cones meet the cylinder). A modelled thread whose crest lies on its face leaves pieces of the face between its grooves, and the face at the marker is measured. A modelled thread feature whose crest lies off its face (a class's diameters, a radial clearance) takes or covers all of the face along its part, leaving nothing of it (over the whole face) or only what lies outside the part, which does not show where the thread runs: it is listed with the face measured on the body before the feature, as long as the faces it made from it are on the body, and its end chamfers move `start` and `end` to where their cones meet the crest. A tapped hole's modelled thread whose crest lies off its wall (a radial clearance) is listed on the wall as the hole measured it before cutting the thread, as long as the thread's faces made from it are on the body. A tapped hole's cosmetic thread is listed on every copy of its wall too, a mirror's or a pattern's (`F7:inst1(F3:hole0.wall)`, copies of copies and mirrored bodies too): under the hole's `feature` with the copy's `body` and `face`, its size, class, hand and part as the hole's, measured on the copy's wall from the copy's start; a modelled one's copies are in the geometry and are not listed. A copy a pattern scales (a Size per Step's) is listed at the size it is built with: the size of the thread's series at or below its major diameter times the copy's factor (an M10 hole's copies at 90 %: M9x1.25, M8x1.25, M7x1), with that size's `designation`, diameters and `pitch`, a custom thread's major diameter times the factor at its pitch, named `<major>x<pitch>`; a thread with no size that small is not listed on that copy (the pattern makes no such copy of a hole). Copies that are not scaled are listed at the hole's size. A cosmetic thread feature is listed on the copies of its faces the same way (`F6:inst1(F4:side(c1))`): under the thread's `feature` with the copy's `body` and `face`, its size, class, hand, part and end chamfers as the thread's, measured on the copy from the copy's own end, for the copies of a mirror or pattern whose features include the thread (or a mirror or pattern that does), or of a mirror or pattern of bodies or faces after the thread; a copy made without the thread (its feature mirrored alone, the body mirrored before the thread) is listed under no thread. A copy that a thread feature threads itself (a hole's wall's too) is listed under that feature only. Copies are listed in the order of their names |
+| `threads` | `cosmetic` (optional, false: only the cosmetic threads, the ones the view draws; a modelled thread is in the geometry, and its faces are not measured then); `linked` (optional, false: the cosmetic threads of linked bodies and library components instead of the design's own, [The threads of linked bodies](linked-designs.md#the-threads-of-linked-bodies)) with `bodies` (optional: of these bodies only) | threads on the bodies (thread features and tapped holes): `feature`, `name`, `body`, `face`, `standard`, `designation`, `class`, `right_handed`, `modeled`, `major_diameter`, `minor_diameter`, `pitch`, a multi-start thread's `starts` and `lead`, a tapped hole's thread along part of its wall its `depth` (mm from the hole's start: its offset and length, as the hole's callout gives it; the drawing sheet's hole callouts write it), and from the face `internal`, `radius`, `start`, `end` (points on the axis where the thread begins and ends; a cosmetic thread's end chamfers move them to where their cones meet the cylinder). A modelled thread whose crest lies on its face leaves pieces of the face between its grooves, and the face at the marker is measured. A modelled thread feature whose crest lies off its face (a class's diameters, a radial clearance) takes or covers all of the face along its part, leaving nothing of it (over the whole face) or only what lies outside the part, which does not show where the thread runs: it is listed with the face measured on the body before the feature, as long as the faces it made from it are on the body, and its end chamfers move `start` and `end` to where their cones meet the crest. A tapped hole's modelled thread whose crest lies off its wall (a radial clearance) is listed on the wall as the hole measured it before cutting the thread, as long as the thread's faces made from it are on the body. A tapped hole's cosmetic thread is listed on every copy of its wall too, whatever feature made the copy: a mirror or a pattern (of the hole, of faces or of bodies), a `move` with `copy` or a `derive` (so on a mirrored component's body too), through copies of copies (`F7:inst1(F3:hole0.wall)`): under the hole's `feature` with the copy's `body` and `face`, its size, class, hand and part as the hole's, measured on the copy's wall from the copy's start; a modelled one's copies are in the geometry and are not listed. A copy a pattern scales (a Size per Step's) is listed at the size it is built with: the size of the thread's series at or below its major diameter times the copy's factor (an M10 hole's copies at 90 %: M9x1.25, M8x1.25, M7x1), with that size's `designation`, diameters and `pitch`, a custom thread's major diameter times the factor at its pitch, named `<major>x<pitch>`; a thread with no size that small is not listed on that copy (the pattern makes no such copy of a hole). Copies that are not scaled are listed at the hole's size. A cosmetic thread feature is listed on the copies of its faces the same way (`F6:inst1(F4:side(c1))`): under the thread's `feature` with the copy's `body` and `face`, its size, class, hand, part and end chamfers as the thread's, measured on the copy from the copy's own end, for the copies of a mirror or pattern whose features include the thread (or a mirror or pattern that does), of a mirror or pattern of bodies or faces after the thread, and of a `move` with `copy` or a `derive` after it (so on a mirrored component's body too), through copies of copies; a copy made without the thread (its feature mirrored alone, the body mirrored, moved or derived before the thread) is listed under no thread. A copy that a thread feature threads itself (a hole's wall's too) is listed under that feature only, and so are the copies made of it after that feature. Copies are listed in the order of their names |
 | `thread_sizes` | `standard` (`iso_metric`, `unified`, `whitworth`, `npt`, `tyre_valve`, `forming_screw`, `trapezoidal`, `iso_taper`, `iso_parallel` or `custom`; all when left out) | `standards`, ISO metric first, then Unified, Whitworth (bolt sizes, then the pipe sizes `G 1/4`), NPT, tyre valve, forming screw and trapezoidal threads (`Tr8x1.5`, the preferred pitch first), ISO 7-1's taper threads (`R`, `Rc`) and its parallel internal ones (`Rp`, `"internal_only": true`: for holes only), and last `custom` (`"custom": true`, no sizes and no classes; its size is given): `standard`, `title` (the thread type's name), `default` (true for ISO metric), `sizes` (smallest first: `size` as the table names it, `10`, `1/4`, `#10`; `major_diameter` mm; `designations`, the coarse pitch or UNC first, each one `thread` and `hole` accept), `classes_external`, `classes_internal`, `default_class_external` (6g, 2A, Medium, Standard, 7e), `default_class_internal` (6H, 2B, Medium, Standard, 7H); a taper pipe thread's size also `tap_drill` (mm: the minor diameter of the internal thread its effective length into it, NPT's L2 and ISO 7-1's gauge length); a size whose designations name the side (ISO 7-1's taper threads) also `designations_external` (a shaft's: `R 1/4`) and `designations_internal` (a hole's: `Rc 1/4`) |
 | `thread_chamfer` | `designation`, `standard` (`iso_metric` when left out), `internal` (false when left out); for `custom` `major` and `pitch` instead of `designation` | the size's default end chamfer ([thread](holes-machine-elements.md#thread)): `diameter` (mm, from the size table), `angle` (45, degrees to the axis) |
 | `named_views` | | in the order added: `name`, `eye`, `target`, `up`, `perspective` (when true), `orthographic_faces` (when true), `height`, `display_state` (the [Display State](app-and-agents.md#display-states) the view brings, when set) |
@@ -1833,12 +1867,12 @@ Nothing changes.
 
 | Query | Fields | Result |
 |---|---|---|
-| `placement_features` | `picks`: each `occurrence` (a path from the root; `""` or left out for the root) and optionally `body` | `features`: the uids of the features that insert, move or join one of the picks, each once, in Timeline order (below) |
+| `placement_features` | `picks`: each `occurrence` (a path from the root; `""` or left out for the root) and optionally `body` | `features`: the uids of the features that insert, move or join one of the picks, each once, in Timeline order (below); `entries`: the occurrences among the picks that have a Timeline entry, in Timeline order |
 
 ```json
 {"query": "placement_features",
  "picks": [{"occurrence": "O1/O4", "body": "F2.b0"}, {"occurrence": "O2"}]}
-→ {"features": ["F5", "F9", "F12"]}
+→ {"features": ["F5", "F9", "F12"], "entries": ["O2"]}
 ```
 
 - **`picks`**: each an `occurrence` path from the root (`""` or left out
@@ -1865,15 +1899,19 @@ Nothing changes.
   occurrences, and a feature of the root names one placement by its full
   path, also through repeated nested subassemblies (`O1/O4` and `O2/O4`
   are told apart).
-- A placement without a Timeline feature of its own (placed, copied, or
-  inserted as a copy with its history) has no insertion to match; its
-  other features still do. An unknown occurrence matches nothing.
+- **`entries`**: the picked occurrences that a Timeline entry stands for
+  ([When components were made and copied](assemblies.md#when-components-were-made-and-copied)):
+  made empty, pasted, or inserted as a copy with its history. The last
+  occurrence of a pick's path alone: neither a sibling's entry nor that of
+  the subassembly it is in. Such a placement has no insertion among the
+  `features`; its other features still match.
+- An unknown occurrence matches nothing.
 
 Code: `core/model-api/src/placement_features.rs`. Tests:
 `core/model-tests/assembly/src/placement_features_3536_tests.rs` (two
 occurrences of a component made by a new-component extrude, each with its
 own Move/Copy and joint, one on either side; a body Move/Copy in the
-component; a component made empty with no insertion row; a joint on a
+component; a component made empty with its entry; a joint on a
 body of the root; several picks; Sub placed twice with Pin inside it).
 
 ## Long live queries as model jobs
@@ -2026,7 +2064,7 @@ queries (`{"query": {…}}`), comments (`{"comment": "…"}`) and expectations
 | Expectation | Checks |
 |---|---|
 | `"bodies": n` | bodies at the marker |
-| `"body": "Body1"` (name or uid) | `"volume"`, `"area"` (relative `"tolerance"`, default 1e-6), `"faces"`, `"edges"` (counts), `"has_face"`, `"no_face"`, `"has_edge"`, `"no_edge"` (names), `"min"`, `"max"` (bounding box corners, the same tolerance; a coordinate given as `null` is not checked), `"bbox": {"min", "max"}`, `"center"` (of mass; `"tolerance"` in mm), `"min_face_area"` (every face has at least this area, mm²: no slivers) |
+| `"body": "Body1"` (name or uid) | `"volume"`, `"area"` (relative `"tolerance"`, default 1e-6), `"faces"`, `"edges"` (counts), `"has_face"`, `"no_face"`, `"has_edge"`, `"no_edge"` (names), `"min"`, `"max"` (bounding box corners, the same tolerance; a coordinate given as `null` is not checked), `"bbox": {"min", "max"}`, `"center"` (of mass; `"tolerance"` in mm), `"min_face_area"` (every face has at least this area, mm²: no slivers), `"unique_faces": true` (no two of its faces have one name) |
 | `"total_volume"` | all bodies |
 | `"occurrence"` (a path, or an occurrence placed once) with `"body"` | the body as placed: `volume`, `area`, `center`, `bbox`, `min`, `max` |
 | `"instances"`, `"world_volume"` | the visible placed bodies: count, sum of volumes |
@@ -2195,6 +2233,7 @@ or made in another order than the timeline keeps).
 timeline) into the open design as one undo step named `label`. The first
 step that fails stops it, and the document, its undo and redo steps are as
 they were; the error is the step's number from 1 and its message (`Step 2: expected 7 bodies, got 1: Body1`).
+A cancel stops it the same way, and nothing of the script stays (`Step 2: the computation was canceled`).
 A step that undoes a change made before the script fails the same way,
 and so does a script while a command checkpoint is open
 ([`begin_command`](documents.md#undo-revisions-and-the-saved-state)).
@@ -2216,7 +2255,7 @@ commands that keep and use their results and the expectations
 (`script_export::unsolved_script`); a script that makes a feature of a
 result is run whole. Code:
 `core/model-api/src/script_export.rs`, `core/model/src/document/feature_uids.rs`
-(`Document::with_feature_uid`), `core/model/src/document/script_omissions.rs`.
+(`Document::with_feature_uid`), `core/model-commands/src/document/script_omissions.rs`.
 Tests: `core.model.api` (`script_export_tests.rs`: each CLI script's design
 on the mock kernel exported and replayed equal), the ctests
 `cli.export_script` and `cli.script_round_trip.<script>` (each CLI
@@ -2847,7 +2886,10 @@ choices.
   component's, and each component's of a design linked with its
   components) belongs to the link, not to the owner: a linked design whose
   root or sub-assembly has the `assembly` preset keeps it here, and a
-  holder with it links designs.
+  holder with it links designs. So does everything else a link brings (the
+  features of a linked component, which is read only, and the components
+  its design places): it breaks no containment setting here, so a design
+  that breaks its own policy is still inserted and updated.
 - **Sketch attachment** is a sketch's `plane_link` to another owner: both
   the sketch's owner's `attach_to_others` and the other owner's
   `attachments_from_others` must allow it. It is not also checked by the
@@ -2904,6 +2946,28 @@ copies (Paste New, Make Unique, an unlinked insert) keep their source's
 policy and an inserted design brings its root's; a new component that Move Features
 into a Component makes keeps the link settings of the owner the features
 came from, with containment allowed.
+
+**Linked designs.** A linked component follows its design's policy, with
+every setting: the policy of the design's root, or of its one component
+when the link stands for that ([A design of one component inserted as that
+component](assemblies.md#a-design-of-one-component-inserted-as-that-component)), whatever the link
+is (plain, with its components, with options, chosen parts, an envelope,
+sketches and construction geometry only, a library part). It takes it when
+it is inserted and whenever its changed file is read: Update Link, Update
+All Links, opening the holding design, Edit in Place taken back, Choose
+Linked Parts, Show as Envelope; a library part when it is taken to another
+version. A change of the policy alone in the design is a change of its
+file: Update Link takes it as one undo step. A policy set on the linked
+component here (`set_policy`) stays until then, when the design's takes
+its place. A linked component of the design itself brings the policy it has
+there: when A links B and B links C, C's changed policy reaches A once B
+is updated and saved. A link saved before it followed the policy (no
+`policy` in its `link` in the design file) takes its unchanged design's
+once, at the next opening or Update Link, with the line `<component> takes
+the design policy of <file>`. A linked circuit board's file has no policy:
+its component keeps its own. Code:
+`core/model/src/document/linked_policy.rs`; tests:
+`core/model-tests/links/src/linked_policy_6600_tests.rs`.
 
 **Designs opened.** A stored policy (`root_policy`, a component's
 `policy`: written whenever it differs from the general defaults, so every
@@ -3375,7 +3439,7 @@ classified name the API does not have.
   the recompute cache tracks by the version of that feature's result.
 - A kernel operation: a `Kernel` method with a default
   `Err(KernelError::Unsupported(…))` (`kernel.rs`), a family bridge in
-  `core/ffi/src/kernel/` with its C++ half in `core/cpp/bridge/`, and the
+  `core/ffi-kernel/src/kernel/` with its C++ half in `core/cpp/bridge/`, and the
   geometry in `geometry/src/<family>.cpp`.
 - A command or query: a variant of `Command` or `Query` in `mod.rs` (or
   of a family's command enum), a line in the tables above, and its class
@@ -3456,9 +3520,8 @@ missing-field errors and its examples); a field added to such a command
 needs its schema too. Every command MCP permits has one: the sketch
 commands (`core/mcp/src/schemas/sketch.rs`) and the others, one module
 per family under `core/mcp/src/schemas/`. A
-new permitted command needs a schema in its family's module, or a place
-with its reason in that test's `WITHOUT_SCHEMA` when a
-schema cannot describe it; `UNPROBED` there names the commands whose
+new permitted command needs a schema in its family's module, which that
+test requires; `UNPROBED` there names the commands whose
 fields the API reads only after looking at the design (`link_gears`,
 `edit_render_light`), whose examples alone are checked. The schema of a
 `sketch.*` command that a drawing sketch takes too lists `sketch` and
@@ -3560,7 +3623,7 @@ application's worker:
 | C++ (`mitcad_bridge/lib.h`) | Meaning |
 |---|---|
 | `new_job_control()` | a `rust::Box<JobControl>`, one per job |
-| `JobControl::cancel()`, `is_cancelled()`, `set_test_delay(ms)` | as the monitor's; both threads may call them at once |
+| `JobControl::cancel()`, `is_cancelled()`, `set_test_delay(ms)`, `set_test_cancel_after(n)` | as the monitor's (`cancel_after` the last one); both threads may call them at once |
 | `JobControl::progress()` | a `JobProgress {position, total, evaluated, feature, cancelled}` |
 | `JobControl::question()`, `answer(text)` | the job's question waiting for an answer (empty when none) and the answer (`keep` or `replace` for the `.f3d` import's) |
 | `Document::attach_job(control)`, `detach_job()` | the document's recomputes report to the control until detached |
@@ -3573,6 +3636,14 @@ application's worker:
   recompute and `recompute_count`. The exception is `import_f3d` with the
   timeline, which a cancel stops early with what it imported ([.f3d
   import with the timeline](import-export.md#f3d-import-with-the-timeline)).
+  A command made of several steps (Convert Threads, an insert as a copy of
+  chosen parts, Extract Contours, a frame with its fasteners) goes back to
+  its start whichever step was cancelled or refused, the Redo steps there
+  before it included, and leaves none of its steps for Redo
+  (`Document::all_or_nothing`; `back_to_start` for a command whose steps do
+  not run on the document alone, `take_back_to` for an import's tries). The
+  state before is then computed without the cancelled monitor: its results
+  are in the cache.
 - A cancelled preview leaves no preview (`preview_body_shape` is null).
 - An array of commands stops at the cancelled one as at any error
   (`commands[2]: the computation was canceled`); the commands before it
@@ -3582,7 +3653,7 @@ application's worker:
   cancel request is not cached.
 - Inside an evaluation: a recompute with a monitor runs each evaluation
   through `Kernel::interruptible(monitor, ...)`. The OCCT kernel
-  (`core/ffi/src/kernel/cancel.rs`) gives the geometry the monitor as its
+  (`core/ffi-kernel/src/kernel/cancel.rs`) gives the geometry the monitor as its
   `CancelSource` (`geometry/include/mitcad/geometry/cancel.hpp`) for the
   evaluation's thread; booleans, fillets and chamfers, sweeps, lofts,
   shells and offsets, drafts, splits and sewing run with a progress range
@@ -3593,7 +3664,7 @@ application's worker:
 - A kernel call that does not return: the
   kernel calls whose OCCT algorithm does not look at its progress range
   everywhere run on a thread of their own
-  (`core/ffi/src/kernel/abandon.rs`): fillet, chamfer, shell,
+  (`core/ffi-kernel/src/kernel/abandon.rs`): fillet, chamfer, shell,
   offset_face, thicken, offset_surface, sweep (solid, along guide
   surfaces, of a body face, and surface), pipe, coil, helix, loft (solid
   and surface), a modelled thread (thread, and a hole's modelled thread:
@@ -3633,7 +3704,8 @@ application's worker:
 - The .f3d imports (`import_f3d` with or without the timeline) run
   without the control: they build the document in several steps and are
   not undone as a whole.
-- Tests: `core/model-tests/api/src/monitor_tests.rs`; `core/tests/test_bridge.cpp`
+- Tests: `core/model-tests/api/src/monitor_tests.rs`, the monitor's own in
+  `core/model-base/src/monitor.rs`; `core/tests/test_bridge.cpp`
   (a cancel from another thread, jobs handed between two threads, a
   modelled thread cancelled inside OCCT); `geometry/tests/test_cancel.cpp`.
   A ThreadSanitizer build of `test_core_bridge` (its `bridge` test) (by hand, not in ctest)
@@ -3735,8 +3807,11 @@ in every document and process. Store code and file format:
 | `result_store_gc(dir, budget_mb)`, `result_store_clear(dir)` | JSON `{"files", "bytes", "removed", "removed_bytes"}`; any thread may call them |
 
 - Not stored: sketches and construction features, features that move
-  occurrences, failed features, results evaluated with a parameter
-  renamed since (their versions hold the old name). A result read from
+  occurrences, features that make a curve (also a Move of curves), failed
+  features, results evaluated with a parameter
+  renamed since (their versions hold the old name). The frames of gears,
+  pulleys, printable bearings and shaft splines are stored with their
+  bodies, so joints on them hold when the design is opened. A result read from
   the store is in the memory cache afterwards and is not written again.
 - Base features are stored too, also those that only bring in bodies:
   bringing a body in reads its B-rep data and derives its
@@ -3950,7 +4025,7 @@ are affected, `{uid, name}`.
 {"query": "dependencies", "of": {"feature": "F3"}, "direction": "both", "impact": "delete"}
 ```
 
-Code: `core/model/src/document/dependencies.rs`
+Code: `core/model-commands/src/document/dependencies.rs`
 (`Document::dependency_edges`, `dependency_start`, `dependency_impact`,
 `dependency_tree`), `core/model-api/src/dependencies.rs`. Tests:
 `core/model-tests/links/src/dependencies_5752_tests.rs` (a master sketch's

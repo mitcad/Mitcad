@@ -3,19 +3,21 @@
 //! (README.md "The memory of a crash's backtrace"; `crash` finds the dumps
 //! and names the files).
 //!
-//! gdb indexes all of a program's debug information before its first
-//! frame: 7.7 GiB for the debug application (755 MiB of `.debug_info`).
-//! When a build broke every UI test's end, several such gdbs at once ran
-//! hosts out of memory. So a dump is read in two stages:
+//! gdb indexes all debug information of a program and of every library it
+//! had loaded before its first frame: 7.7 GiB for the debug application
+//! (755 MiB of `.debug_info`). When a build broke every UI test's end,
+//! several such gdbs at once ran hosts out of memory. So a dump is read in
+//! two stages:
 //!
 //! 1. For every crash, at most two at once on a host (`take_slot`): a
-//!    program with little debug information by gdb as it is (that is then
-//!    the full backtrace), a large one from a copy without its `.debug_*`
-//!    sections (`stripped_copy`, made at a run's first crash): every frame
-//!    by name, no lines and arguments, in a fifth of the memory. (gdb's
-//!    `-readnever` is no way out: it drops the unwind tables too, and the
-//!    stack ends at the C library's `abort`. It is what is left when there
-//!    is no copy.)
+//!    program that is small with all its libraries (`need`) by gdb as it is
+//!    (that is then the full backtrace); else the large ones of them from
+//!    copies without their `.debug_*` sections (`stripped_copy`, made at a
+//!    run's first crash): every frame by name, no lines and arguments, in a
+//!    fifth of the memory. gdb finds a library's copy through a folder tree
+//!    (`objects::Tree`). (gdb's `-readnever` is no way out: it drops the
+//!    unwind tables too, and the stack ends at the C library's `abort`. It
+//!    is what is left when there is no copy.)
 //! 2. For the first crash of each kind in a check (`signature`, `claim`),
 //!    the full backtrace, `<log>.crash-full-<kind>.txt`, only where its
 //!    memory can be booked. The other crashes' files name that file.
@@ -32,7 +34,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::crash::{read_at, u16_at, u32_at, u64_at};
+use crate::objects::{self, Object, Tree, Weight};
 use crate::sys;
 
 /// The variable that names the command which books memory for a gdb:
@@ -68,11 +70,15 @@ const TIMED_OUT: i32 = 124;
 const KILLED: i32 = 137;
 
 const MIB: u64 = 1 << 20;
-/// Up to this much `.debug_info` gdb reads the program as it is, within
-/// `SMALL_CAP` (about 140 MiB of its own and 10 MiB for each MiB): two of
-/// them stay within 1 GiB, so they are not booked.
-const SMALL_DEBUG_INFO: u64 = 32 * MIB;
+/// A gdb that needs at most this much (MiB, `need`) reads the program and
+/// its libraries as they are: two of them stay within 1 GiB, so they are not
+/// booked.
 const SMALL_CAP: u64 = 512;
+/// Of a program or library with more `.debug_*` sections than this a large
+/// gdb reads a copy without them. Not `.debug_info` alone: gdb read a
+/// browser library with 2 MiB of it, and 1 GiB of the rest, for 35 s and
+/// then crashed.
+const COPY_DEBUG: u64 = 64 * MIB;
 /// A dump is kept for its full backtrace only with this much left where
 /// it lies, so that it does not cut the next crash's dump short.
 const DUMP_ROOM: u64 = 2048 * MIB;
@@ -229,20 +235,35 @@ pub fn host() -> String {
     }
 }
 
-/// gdb's arguments: the backtrace of every thread of `core`.
-fn gdb_args(program: Option<&Path>, core: &Path, never: bool) -> Vec<String> {
+/// The memory (MiB) a gdb needs that reads this much debug information and
+/// this many symbols (bytes), with room for more. Measured: 7747 MiB for the
+/// application (755 MiB of `.debug_info`, about 340 MiB of symbols), 1521
+/// from its copy, 1211 for the browser helper from its library's copy (188
+/// MiB of symbols), 1350 as it is.
+fn need(debug_info: u64, symbols: u64) -> u64 {
+    256 + (9 * debug_info + 6 * symbols).div_ceil(MIB)
+}
+
+/// gdb's arguments: the backtrace of every thread of `core`, the libraries
+/// from `tree` if any.
+fn gdb_args(program: Option<&Path>, tree: Option<&Tree>, core: &Path, never: bool) -> Vec<String> {
     let mut args: Vec<String> = ["-batch", "-nx", "-q"].map(str::to_owned).to_vec();
     if never {
         args.push("-readnever".to_owned());
     }
-    for command in [
+    // Before gdb loads the program and the dump (`-ex` comes after).
+    for setting in [
         "set debuginfod enabled off",
         "set pagination off",
         "set width 0",
-        "thread apply all bt",
     ] {
-        args.extend(["-ex".to_owned(), command.to_owned()]);
+        args.extend(["-iex".to_owned(), setting.to_owned()]);
     }
+    if let Some(tree) = tree {
+        let sysroot = format!("set sysroot {}", tree.root().display());
+        args.extend(["-iex".to_owned(), sysroot]);
+    }
+    args.extend(["-ex".to_owned(), "thread apply all bt".to_owned()]);
     args.extend(program.map(|p| p.to_string_lossy().into_owned()));
     args.extend(["-c".to_owned(), core.to_string_lossy().into_owned()]);
     args
@@ -397,9 +418,21 @@ fn retried(
     }
 }
 
-/// One of the host's slots for a first stage, held until the file closes
+/// One of the host's slots, free again when it is dropped or the process
+/// ends. It is unlocked, not only closed: a program another thread starts
+/// has a copy of every open file until its exec, and the lock would last as
+/// long as the last copy.
+struct Slot(File);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+/// One of the host's slots for a first stage, held until it is dropped
 /// (also when the process is killed); None when none was free for `wait`.
-fn take_slot(dir: &Path, wait: Duration, reader: &Reader) -> Option<File> {
+fn take_slot(dir: &Path, wait: Duration, reader: &Reader) -> Option<Slot> {
     let end = Instant::now() + wait;
     loop {
         for n in 0..SLOTS {
@@ -417,7 +450,7 @@ fn take_slot(dir: &Path, wait: Duration, reader: &Reader) -> Option<File> {
             if let Ok(slot) = slot
                 && slot.try_lock().is_ok()
             {
-                return Some(slot);
+                return Some(Slot(slot));
             }
         }
         if Instant::now() >= end || reader.stopped() {
@@ -427,53 +460,14 @@ fn take_slot(dir: &Path, wait: Duration, reader: &Reader) -> Option<File> {
     }
 }
 
-/// The size of an ELF program's `.debug_info` (64-bit, little-endian), 0
-/// without one or when it is no such file.
-pub fn debug_info_size(program: &Path) -> u64 {
-    let read = || -> Option<u64> {
-        let mut file = File::open(program).ok()?;
-        let mut header = [0u8; 64];
-        file.read_exact(&mut header).ok()?;
-        if &header[..4] != b"\x7fELF" || header[4] != 2 || header[5] != 1 {
-            return None;
-        }
-        let at = u64_at(&header, 40)?;
-        let size = u64::from(u16_at(&header, 58)?);
-        let names = u64::from(u16_at(&header, 62)?);
-        let mut section = |n: u64| -> Option<(usize, u64, u64)> {
-            let mut entry = [0u8; 64];
-            read_at(&mut file, at.checked_add(n * size)?, &mut entry)?;
-            Some((
-                usize::try_from(u32_at(&entry, 0)?).ok()?,
-                u64_at(&entry, 24)?,
-                u64_at(&entry, 32)?,
-            ))
-        };
-        let (_, names_at, names_size) = section(names)?;
-        let sections: Vec<_> = (0..u64::from(u16_at(&header, 60)?))
-            .map_while(&mut section)
-            .collect();
-        let mut text = vec![0u8; usize::try_from(names_size.min(MIB)).ok()?];
-        read_at(&mut file, names_at, &mut text)?;
-        sections
-            .iter()
-            .find(|(name, ..)| {
-                text.get(*name..)
-                    .is_some_and(|t| t.starts_with(b".debug_info\0"))
-            })
-            .map(|(.., size)| *size)
-    };
-    read().unwrap_or(0)
-}
-
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
-/// The copy of a large program without its `.debug_*` sections, in the
-/// run's folder: the first crash of the program makes it, the others wait
-/// for it. Err: there is none (why).
+/// The copy of a large program or library without its `.debug_*` sections,
+/// in the run's folder: the first crash with it makes the copy, the others
+/// wait for it. Err: there is none (why).
 fn stripped_copy(program: &Path, markers: &Path, reader: &Reader) -> Result<PathBuf, String> {
     let meta = fs::metadata(program).map_err(|e| format!("cannot read the program: {e}"))?;
     // The program as it is now: one linked again meanwhile gets its own.
@@ -580,47 +574,62 @@ fn light(
 }
 
 /// Reads `core` into `out` (its header written) and, for the first crash
-/// of its kind, in full into `<prefix>.crash-full-<kind>.txt`. The dump may
-/// go when this returns.
+/// of its kind, in full into `<prefix>.crash-full-<kind>.txt`. `files`: what
+/// the dump says was mapped, the libraries among them. The dump may go when
+/// this returns.
 pub fn read(
     program: Option<&Path>,
+    files: &[String],
     core: &Path,
     out: &mut File,
     prefix: &Path,
     reader: &Reader,
 ) -> io::Result<()> {
     let gdb = &reader.tools.gdb;
-    let debug_info = program.map_or(0, debug_info_size);
     let own_machine =
         reader.place != Place::Node && reader.booking.is_none() && reader.markers.is_none();
     if own_machine {
         // Nothing shares the machine's memory out here.
         let mut command = Command::new(gdb);
-        command.args(gdb_args(program, core, false));
+        command.args(gdb_args(program, None, core, false));
         let ran = wait_for(command, out, reader.within(GDB_WAIT), reader)?;
         return note(out, "gdb", &ran);
     }
-    if debug_info <= SMALL_DEBUG_INFO {
+    let objects = objects::loaded(program, files);
+    let all = objects::weight_of(&objects);
+    let whole = need(all.debug_info, all.symbols);
+    let (large, rest): (Vec<&Object>, Vec<&Object>) = objects
+        .iter()
+        .partition(|object| object.weight.debug > COPY_DEBUG);
+    let rest = objects::weight_of(rest);
+    let what = format!(
+        "gdb1-{}",
+        program.map_or_else(|| "unknown".to_owned(), file_name)
+    );
+    if whole <= SMALL_CAP || large.is_empty() {
         let Some(_slot) = take_slot(&reader.tools.slots, reader.within(SLOT_WAIT), reader) else {
             return writeln!(out, "No backtrace: gdb was not run: {}.", no_slot());
         };
-        let args = gdb_args(program, core, false);
-        let limit = reader.within(GDB_WAIT);
-        let ran = capped(gdb, &args, SMALL_CAP, out, limit, reader)?;
+        let args = gdb_args(program, None, core, false);
+        let ran = if whole <= SMALL_CAP {
+            let limit = reader.within(GDB_WAIT);
+            capped(gdb, &args, SMALL_CAP, out, limit, reader)?
+        } else {
+            light(gdb, &args, (whole, &what), out, reader)?
+        };
         return note(out, "gdb", &ran);
     }
     let Some(program) = program else {
         return Ok(());
     };
-    let copy = match &reader.markers {
-        Some(markers) => stripped_copy(program, markers, reader),
-        None => Err("no folder of the check's for the copy".to_owned()),
-    };
-    match &copy {
+    let copies = copies(program, &objects, &large, reader);
+    let names: Vec<String> = large.iter().map(|object| file_name(&object.path)).collect();
+    match &copies {
         Ok(_) => writeln!(
             out,
-            "Every frame by its symbol's name, without lines and arguments (a copy of the program \
-             without debug information).\n"
+            "Every frame by its symbol's name, without lines and arguments in what gdb read from \
+             copies without debug information: {}.\n",
+            names.join(", ")
         )?,
         Err(why) => writeln!(
             out,
@@ -632,32 +641,101 @@ pub fn read(
         let Some(_slot) = take_slot(&reader.tools.slots, reader.within(SLOT_WAIT), reader) else {
             return writeln!(out, "No backtrace: gdb was not run: {}.", no_slot());
         };
-        let from = copy.as_deref().unwrap_or(program);
-        // 1521 MiB for a copy of 694 MiB, and room for more.
-        let size = match &copy {
-            Ok(copy) => fs::metadata(copy).map_or(0, |m| m.len()) / MIB * 5 / 2,
-            Err(_) => debug_info / MIB * 5 / 2,
+        let (args, debug_info) = match &copies {
+            Ok(copies) => (
+                gdb_args(Some(&copies.program), copies.tree.as_ref(), core, false),
+                rest.debug_info,
+            ),
+            Err(_) => (gdb_args(Some(program), None, core, true), 0),
         };
-        let args = gdb_args(Some(from), core, copy.is_err());
-        let what = format!("gdb1-{}", file_name(program));
-        light(gdb, &args, (256 + size, &what), out, reader)?
+        let mib = need(debug_info, all.symbols);
+        light(gdb, &args, (mib, &what), out, reader)?
     };
+    if let Ok(copies) = &copies {
+        copies.name_the_files(out, start)?;
+    }
     note(out, "gdb", &ran)?;
     let text = text_from(out, start)?;
-    let said = if copy.is_err() || ran.why().is_some() {
+    let said = if copies.is_err() || ran.why().is_some() {
         "not run: no whole backtrace by names to tell the crash's kind from".to_owned()
-    } else if newer(program, core) {
+    } else if newer(program, core) || large.iter().any(|object| newer(&object.path, core)) {
         "not run: the program was linked again after the crash".to_owned()
     } else {
         match signature(&file_name(program), &text) {
             None => "not run: no named frame tells the crash's kind".to_owned(),
-            Some(kind) => full(program, core, debug_info, &kind, prefix, reader)?,
+            Some(kind) => full(program, core, all, &kind, prefix, reader)?,
         }
     };
     writeln!(
         out,
         "\nThe full backtrace, with lines and arguments: {said}."
     )
+}
+
+/// What a large crash's first stage reads instead of the files themselves.
+struct Copies {
+    /// The program, or its copy.
+    program: PathBuf,
+    /// Where gdb finds the libraries, when one of them has a copy.
+    tree: Option<Tree>,
+    /// Each file and its copy.
+    made: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Copies {
+    /// gdb's output in `out` from `start` on names the libraries by their
+    /// places in the tree, which goes with this crash: by their own paths.
+    fn name_the_files(&self, out: &mut File, start: u64) -> io::Result<()> {
+        let mut text = text_from(out, start)?;
+        if let Some(tree) = &self.tree {
+            text = text.replace(&*tree.root().to_string_lossy(), "");
+        }
+        for (file, copy) in &self.made {
+            text = text.replace(&*copy.to_string_lossy(), &file.to_string_lossy());
+        }
+        out.set_len(start)?;
+        out.seek(SeekFrom::End(0))?;
+        out.write_all(text.as_bytes())
+    }
+}
+
+/// The copies of the `large` ones of a crash's `objects` in the check's
+/// folder. Err: one is missing (why).
+fn copies(
+    program: &Path,
+    objects: &[Object],
+    large: &[&Object],
+    reader: &Reader,
+) -> Result<Copies, String> {
+    let Some(markers) = &reader.markers else {
+        return Err("no folder of the check's for the copy".to_owned());
+    };
+    let mut made = Vec::new();
+    for object in large {
+        let copy = stripped_copy(&object.path, markers, reader)?;
+        made.push((object.path.clone(), copy));
+    }
+    let own = fs::canonicalize(program).unwrap_or_else(|_| program.to_owned());
+    let copy_of_program = made.iter().find(|(file, _)| *file == own);
+    let tree = if made.iter().any(|(file, _)| *file != own) {
+        let root = markers.join(format!(
+            "tree-{}-{}-{}",
+            host().replace(char::is_whitespace, "-"),
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::SeqCst)
+        ));
+        let files: Vec<PathBuf> = objects.iter().map(|object| object.path.clone()).collect();
+        let tree = Tree::make(&root, &files, &made)
+            .map_err(|e| format!("the folder of the libraries' copies was not made: {e}"))?;
+        Some(tree)
+    } else {
+        None
+    };
+    Ok(Copies {
+        program: copy_of_program.map_or_else(|| program.to_owned(), |(_, copy)| copy.clone()),
+        tree,
+        made,
+    })
 }
 
 /// What `file` holds from `start` on (lossily: a frame may hold any byte).
@@ -692,7 +770,7 @@ fn note(out: &mut File, name: &str, ran: &Ran) -> io::Result<()> {
 fn full(
     program: &Path,
     core: &Path,
-    debug_info: u64,
+    weight: Weight,
     kind: &str,
     prefix: &Path,
     reader: &Reader,
@@ -745,16 +823,15 @@ fn full(
         host(),
         program.display()
     )?;
-    let args = gdb_args(Some(program), core, false);
+    let args = gdb_args(Some(program), None, core, false);
     let gdb = &reader.tools.gdb;
     let ran = match &reader.booking {
         Some(booking) => {
-            // 7747 MiB for 755 MiB of .debug_info, and room for more.
-            let mib = 256 + debug_info / MIB * 12;
+            let mib = need(weight.debug_info, weight.symbols);
             let what = format!(
                 "gdb-{}#{}",
                 file_name(program),
-                (debug_info / MIB).div_ceil(64) * 64
+                (weight.debug_info / MIB).div_ceil(64) * 64
             );
             // On a node the wait holds only this test; the runner's holds
             // every test.

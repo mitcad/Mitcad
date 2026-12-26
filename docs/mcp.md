@@ -105,6 +105,9 @@ The state line names the next step, and its button does it:
   connects again by itself; otherwise reconnect in the assistant as the
   state line explains. A client that closes its connection gets the same
   reconnect advice.
+- ***Assistant* is idle and connects again by itself when it uses MitCad**:
+  its place went to another assistant while it was idle (mitcad#6605,
+  below). There is nothing to do.
 - **Installed in Claude Desktop, not connected: turn the MitCad extension
   off and on in Claude Desktop, or start a new chat**, with **Open Claude
   Desktop**: MitCad's extension is installed in Claude Desktop (MitCad
@@ -342,16 +345,36 @@ the bridge's own (`mitcad-bridge-N`), whose answers stay in the bridge.
 So an assistant such as Claude Desktop never sees the server stop while
 MitCad runs. A window that refuses the client at `initialize` (its
 assistant was disconnected there, below) answers the calls with its reason
-and is asked again every 10 s. A MitCad whose 8 client slots are all
-taken (below) runs (mitcad#5208): the bridge answers the calls with
-**MitCad has too many assistants connected (8 at most): close some of
-them, or disconnect them in the assistant indicator's menu, then try
-again**, never "not running", and looks again every 2 s and at once for a
-tool call. `--list-instances` lists such an instance with `"full": true`.
-With `--instance` the bridge answers each of the client's requests, its
-`initialize` first, with a JSON-RPC error (code -32001) in the same words,
-and ends with its input. End of input ends the bridge; with
+and is asked again every 10 s. End of input ends the bridge; with
 `--instance` it ends with its window's connection, as before.
+
+MitCad takes 8 assistants at once. When all 8 places are taken, an idle
+one gives way to a new one (mitcad#6605; which one, below): MitCad tells
+its bridge, and the bridge closes the connection. The assistant does not
+notice. Its bridge, also one with `--instance`, goes on as follows:
+
+- It answers `initialize`, the lists (with the tools the window listed) and
+  `model_reference` itself, and makes no connection until the client's next
+  `tools/call` or `resources/read`. That one connects it again, with the
+  client's `initialize`, `notifications/initialized` and subscriptions as
+  above, and the client gets `notifications/resources/updated` for each
+  resource it subscribed to, as changes meanwhile were not told.
+- A request that crossed the release was not read by the window. The bridge
+  sends it again after it connected, so it runs once and is answered.
+- With `--instance` the bridge does not end because it was let go. It still
+  ends when its window closes: it looks at the window's discovery record
+  every 2 s, without a connection.
+
+A MitCad whose 8 places are all taken by working assistants runs
+(mitcad#5208): the bridge answers the calls with **8 assistants are working
+in MitCad, the most it takes at once: try again when one of them has
+finished**, never "not running". Each call asks for a place again, also one
+right after a refusal (mitcad#6913); between the calls the bridge does not.
+With `--instance`, a bridge that finds no place as it starts answers each of
+the client's requests, its `initialize` first, with a JSON-RPC error (code
+-32001) in the same words, and ends with its input. `--list-instances` lists
+an instance whose places are all taken with `"full": true`, also when an
+idle assistant would give way.
 
 The bridge loads MitCad's libraries from the installation, so a running
 bridge keeps an update from replacing them (mitcad#1454). On Windows the
@@ -425,14 +448,41 @@ against a connection that does not authenticate:
 
 - The token is compared in constant time: digests of both, compared byte
   by byte without an early exit.
-- Only authenticated connections take one of the 8 client slots (agents
-  and the bridge's probes). At most 4 connections can wait to
-  authenticate; a new one closes the oldest of them. A waiting
+- Only authenticated connections take one of the 8 client slots.
+  At most 4 connections can wait to authenticate; a new one closes the
+  oldest of them. A waiting
   connection is also closed after 5 s and after 4 KiB without its
   authentication line. Thus idle connections cannot keep an agent out.
-  When all 8 slots are taken, the answer to a correct token is
-  `{"authenticated":false,"error":"too many clients"}`; the bridge tells it
-  in words (above).
+  When all 8 slots are taken and no client gives way (next), the answer to
+  a correct token is `{"authenticated":false,"error":"too many clients"}`;
+  the bridge tells it in words (above).
+- When a client authenticates and all 8 slots are taken, the listener lets
+  the one go that is unused the longest (mitcad#6605; `clientToRelease` in
+  `app/mcp/EndpointLimits.cpp`). Used means a `tools/call` or a
+  `resources/read`, not `initialize`, the lists or `ping`. A client that has
+  made none can be let go once its handshake is done, another one 5 minutes
+  after its last use (`kIdleReleaseMs`). Never let go are a client whose
+  call runs or waits for the user's answer, one with input not read yet, one
+  whose camera motion runs, and the chat panel's own bridge. Letting go
+  blocks nothing: **Disconnect** and the assistant menu's checkmarks remain
+  the user's own choice, and the assistant menu says **idle, connects again
+  by itself**.
+- The listener tells the bridge with a message of the bridge's own,
+  `notifications/mitcad/released`, whose `input_tools` and `cloud_tools` say
+  which tools the window lists; the client does not see it. The listener
+  then reads nothing more from that connection, and closes it after 5 s if
+  the bridge has not. Only a bridge that says in its authentication that it
+  understands this is let go: `"mitcadBridge"` beside the token, an id of
+  its own that it keeps when it connects again. A bridge of a release before
+  it keeps its place as long as it is connected.
+- A probe (`--list-instances`, the bridge's look for a window, Connect AI
+  Assistant's check of another window) says `"mitcadProbe": true` beside the
+  token. It takes no slot and lets no client go; the answer
+  `{"authenticated":true,"full":…,"room":…}` says whether all slots are
+  taken and whether a client would get in now, and the connection ends.
+- The discovery record of a listener that knows these two fields has
+  `"idle_release": true`; the bridge sends them to no other, as an earlier
+  listener refuses a line with a field it does not know.
 - The chat panel's own bridge (its `mitcadChat` marker is one a window's
   chat owns) takes no slot and always gets in (mitcad#5208): the open
   windows bound them, each with at most one live chat process, and
@@ -688,6 +738,8 @@ these states:
 - While Create Sketch waits for its plane
 - During drags, animations, imports and dialogs
 - When the window is read-only
+- When undo, redo or a delete would take away the drawing sheet whose title
+  block the user is editing with changes not yet Done (mitcad#6420)
 
 **A dialog the user must answer** (mitcad#1725) is never closed for an
 agent: the refusal of `model_command`, `ui_command`, `document_save`,
@@ -706,7 +758,7 @@ the user (File › Recover Designs), the refusal only names it.
 array of them. The array runs in order, as the native API runs one, and
 becomes one undo step labelled `… (agent)`. It stops at the first
 refused entry: the entries before it are undone, so nothing of the
-array stays, and the error result names the entry (`entry`, `undone`,
+array stays, not for `redo` either, and the error result names the entry (`entry`, `undone`,
 `applied: false`). It also stops after the first entry whose added or
 edited feature fails; that entry is applied, and `stopped_at` names it.
 `undo` and `redo` run alone, not in an array. The result of an array has
@@ -926,10 +978,11 @@ first why assistants are unavailable, then has two sections of checkable
 rows. Incoming connections: one row per assistant (Claude Desktop (chat),
 Claude Desktop (Code tab), Claude Code, Codex, another client by its
 `clientInfo` name) set up with Connect AI Assistant, blocked, or connected
-in this run, with its state (connected since, not connected, blocked) and
-its clients' `clientInfo` names and versions in the tooltip; unchecking a
-row disconnects its clients and refuses its new ones, checking it allows
-them again, and the choice is kept across restarts. Outgoing connections:
+in this run, with its state (connected since, not connected, idle and
+connecting again by itself (mitcad#6605), blocked) and its clients'
+`clientInfo` names and versions in the tooltip; unchecking a row
+disconnects its clients and refuses its new ones, checking it allows them
+again, and the choice is kept across restarts. Outgoing connections:
 the chat panel's agents with the panel's state; one unchecked is not
 offered in the panel and never started. Then Connect AI Assistant…, Copy
 Command for This Window (only while several MitCad windows listen; for
@@ -1792,7 +1845,9 @@ Through the stdio bridge, `mitcad-cli mcp --connect`
    notifications. The resource can still be read.
 5. **Reconnect.** When MitCad closes or restarts its listener, the bridge
    waits for a window and sends that window the client's subscriptions
-   again (see above). Read the resource again then. A client that starts
+   again (see above). Read the resource again then. When MitCad let the
+   idle connection go for another assistant, the next call or read connects
+   it again and an update for the URI follows. A client that starts
    a new bridge subscribes again. A read after a reconnect gives the
    context of the design that the new connection uses.
 
@@ -2078,7 +2133,12 @@ sections in `model_render`.
   comes by path.
 - **The formats** are `import_file`'s: `.step`, `.stp`, `.iges`, `.igs`,
   `.brep`, `.brp`, `.stl`, `.obj`, `.glb`, `.gltf`, `.3mf` and `.serp`. An
-  STL file comes in as one mesh body. The imports of designs with their
+  STL file comes in as one mesh body. `.par`, `.psm` and `.asm` files
+  (mitcad#6766) come in with `import_par`: exact bodies, and an
+  assembly's components. An assembly's linked files are taken only from
+  its own folder and the folders in it, wherever it says they are, for
+  that is the place the connection may read; the others are missing
+  files in the report. The imports of designs with their
   history (`.f3d`, `.ipt` and the others) are not read by this tool.
 - **Inline bytes** are written to a private file of the server's own: a
   new folder in the system's folder for temporary files that only the
@@ -2089,7 +2149,8 @@ sections in `model_render`.
   has no files beside it: one that refers to separate buffers or images
   comes by path.
 - `name`, `unit_mm` (STL and OBJ: millimetres per file unit) and `wrap`
-  are passed to `import_file` as they are.
+  are passed to `import_file` as they are. With a `.par`, `.psm` or
+  `.asm` file they are refused.
 - **Live**, the import is one undo step labelled (agent), refused while a
   sketch or command panel is open, when the design cannot be edited, or
   while it is busy, as `model_insert_board` is. In the chat panel it asks
@@ -2097,7 +2158,9 @@ sections in `model_render`.
   path or `filename`).
 - **The answer** is `document`, the file (`path`, or `filename` for
   inline bytes) and `import_file`'s `result`: `uid`, `name` and `bodies`
-  (`uid`, `name`, `kind`), and `component` when wrapped.
+  (`uid`, `name`, `kind`), and `component` when wrapped. For a `.par`,
+  `.psm` or `.asm` file it is `import_par`'s: `file`, `format`, `notices`
+  (with what did not come in) and `report`.
 
 `import_file` in `model_command` stays refused (file IO), with a pointer
 to `model_import`.
@@ -2112,7 +2175,8 @@ the base64 and its limit; the private file: its name, its rights, its
 removal after the import and that no other path is removed; the live
 plan; `chat/tests.rs`: the chat's approval),
 `cli.mcp` (`test_model_import_by_path_and_inline`: an STL by path and
-inline, one mesh body in one undo step each, the refusals), the live
+inline, one mesh body in one undo step each, the refusals;
+`test_model_import_of_an_assembly`: an `.asm` with its linked files), the live
 flow `tools/ui-mcp-live.py` (`check_live_import`, Linux and macOS; the
 refusal while a sketch is open, mitcad#4433) and
 `tools/ui-windows-mcp-test.ps1` (inline).
@@ -2215,10 +2279,8 @@ command, mitcad#1912; `document.rs`, `appearance.rs`, `print.rs`,
 `core/model-tests/api/src/mcp_schema_tests.rs` checks each against the
 fields the model's API reads (`UNPROBED` names the few whose fields the
 API reads only after looking at the design, with the reason; their
-examples are still checked), and `WITHOUT_SCHEMA` would list a permitted
-command a schema cannot describe, with its reason (none now): a new
-permitted command needs a schema in its family's module or a place
-there.
+examples are still checked), and that every permitted command has one: a
+new permitted command needs a schema in its family's module.
 
 The tool and the resource give the reference as agents see it
 (mitcad#1509), without what an agent cannot use: the sections whose
@@ -2489,7 +2551,7 @@ answer is the same as before: the same picture, camera and fields.
 one flat color, so that an agent sees where a print needs support or a
 wall is too thin without slicing the design. The overhangs and the walls
 come from the same Rust functions as Print Analysis
-(`core/model/src/print_analysis.rs`, [reference/printing.md](../core/model-api/src/reference/printing.md),
+(`core/model-leaves/src/print_analysis.rs`, [reference/printing.md](../core/model-api/src/reference/printing.md),
 Print analysis), on the mesh Print Analysis meshes a body with (the 3MF
 export's default tolerance), and the triangles drawn are the ones its
 numbers count: the picture and the numbers agree. A body is analysed
@@ -3094,7 +3156,9 @@ computations can still use much time and memory.
   an unknown query and command, a refused query, a command without
   `cmd`, definitions that miss fields, an unknown variant (mitcad#714);
   the print plates of two boxes in one Bambu-family 3MF and a file per
-  plate, refused while one plate's file exists and for STL (mitcad#1490).
+  plate, refused while one plate's file exists and for STL (mitcad#1490);
+  the nozzles a Bambu Studio project's plates assign to their filaments,
+  imported, edited, undone, cleared and exported (mitcad#6676).
 - Protocol unit tests are with the Rust protocol crate (`core.mcp`;
   `core/mcp/src/reference_tests.rs` for `model_reference` and its
   errors: the contents, a section, a query row, a feature type, a
@@ -3146,6 +3210,12 @@ computations can still use much time and memory.
   ([docs/tutorials.md](tutorials.md)).
 - [tools/ui-mcp-test.sh](../tools/ui-mcp-test.sh) runs the same flow on
   Linux (Xvfb).
+- [tools/ui-mcp-idle-release-test.sh](../tools/ui-mcp-idle-release-test.sh)
+  (Xvfb, mitcad#6605) connects ten assistants through the bridge: idle ones
+  give way and come back with their next call, working ones do not, the
+  listing lets none go, and the window's words about one let go. The
+  bridge's side alone, with a stand-in for the window, is in `cli.mcp`; the
+  choice of the client is in the unit test `mcp_endpoint_limits`.
 - [tools/mcp-eval](../tools/mcp-eval/README.md) (mitcad#1507) measures
   what agents build through the headless server: six modelling tasks, a
   runner that gives each to Claude Code or Codex with MitCad's tools only,
@@ -3396,8 +3466,9 @@ Preferences:
   axes: translation x moves it right, y up, z brings it closer; rotation x
   tilts its top toward the user, y turns it counter-clockwise seen from
   above, z rolls it counter-clockwise as the user sees it; Camera and Fly
-  turn them round), Lock horizon, the axes switched off or reversed, the
-  cross-talk filter or Dominant axis only, and the dead zone;
+  turn them round), Lock horizon, each axis's Action (the motion it
+  drives, by default the one named here), the axes switched off or
+  reversed, the cross-talk filter or Dominant axis only, and the dead zone;
 - Lock rotation, and the rotation of a 2D sketch, locked until Lock
   Rotation frees it for that sketch, as `ui_state`'s `view_locked` reports
   it: a locked turn does not move the view (`moving: false`), the pan and

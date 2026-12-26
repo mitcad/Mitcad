@@ -6,7 +6,9 @@
 
 #include <vector>
 
+#include <QFont>
 #include <QFrame>
+#include <QHash>
 #include <QString>
 
 #include "CommandIconGrid.hpp"
@@ -209,6 +211,13 @@ private:
   void openMenuOf(const QString& id, const QPoint& globalPos, QWidget* over);
   void openMenuForTest(const QString& id, bool icons);
   search::PlaceCaptions placeCaptions() const;
+  // A command's place line (search::placeLine), from the lines of all the
+  // commands, made once for a layout and a language (mitcad#6577).
+  QString placeOf(const QString& id) const;
+  // The widest cell of a column over the listed rows, as the view sizes a
+  // column to its contents: only the widest texts' cells are asked of the
+  // view, not every row's (mitcad#6577).
+  int widestListed(int column);
   // Recent Commands' grids from the pins and the history (mitcad#3803).
   void fillGrids();
   // Recent Commands' history shown: the sketch's or the model's
@@ -254,6 +263,14 @@ private:
   void applyWidth(int width);
 
   CommandRegistry& m_registry;
+  // placeOf's lines, empty until asked and after the layout or the language
+  // changed.
+  mutable QHash<QString, QString> m_placeLines;
+  // widestListed's texts' widths in the list's font.
+  QHash<QString, qreal> m_textWidths;
+  QFont m_textFont;
+  // The field cleared by open(), which fills the list itself.
+  bool m_opening = false;
   std::function<QString(const CommandDef&)> m_modeHint;
   std::function<QString(const CommandDef&)> m_unavailableReason;
   std::function<QString(const QString&)> m_menuCaption;

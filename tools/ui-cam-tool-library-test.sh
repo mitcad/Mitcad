@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamMachinesDialog.cpp app/cam/CamMachinesDialog.hpp app/cam/CamToolTable.cpp app/cam/CamMachinesShared.hpp
-# check-all sources: app/cam/MainWindowCam.cpp core/model/src/cam/tool_files.rs core/model/src/cam/library.rs core/model/src/document/cam/tools.rs tools/cli
+# check-all sources: app/cam/MainWindowCam.cpp core/model-cam/src/cam/tool_files.rs core/model/src/cam/library.rs core/model-cam/src/document/cam/tools.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-tool-library.mitcad-ui tools/ui-scripts/cam-tool-library-no-design.mitcad-ui
 # Machines and Tools…' tool table and the machine libraries edited in place
 # (mitcad#2839, GitHub mitcad/Mitcad#902, app/COMMANDS.md "The CNC
@@ -13,7 +13,9 @@
 #     its T1 and T6; deleting T3 shows Facing 1 and No keeps both; the
 #     renumber preview refuses a taken number, and T3 renumbered to T60
 #     takes Facing 1 along; T5 deleted (Facing 2 waits for a tool), then
-#     no new or pasted tool takes T5 unasked; a tool moved to the second
+#     no new, duplicated or pasted tool takes T5 unasked, and the table's
+#     Copy, Duplicate and Paste keys each have one shortcut after the Tools
+#     menu was open (mitcad#6772); a tool moved to the second
 #     router and undone as one step; a tool written to CSV and to a tools
 #     file and read into the second router; a tool library's milling
 #     records read with the skipped one named; the second router backed up
@@ -37,6 +39,8 @@ mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-cam-tool-library.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
+# Which action Qt gives a key to ("Shortcut event Ctrl+C to QAction ...").
+export MITCAD_LOG_SHORTCUTS=1
 
 # The design: 55 tools on the router, named "ball 01" or "flat 02", 1 to
 # 12 mm across.

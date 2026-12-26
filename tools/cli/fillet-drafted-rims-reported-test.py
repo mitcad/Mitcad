@@ -27,11 +27,10 @@ leaving out edges that lie in the mirror plane (x = 0) or in the back face
 - `rim alone`, `deck alone`: a Fillet of each chain after Fillet2;
 - `rim then deck`, `deck then rim`: a Fillet of one chain after Fillet2 and
   one of the other after it, its edges picked again on the body the first
-  left (the first one's faces count as walls), as the reporter tried.
+  left (the first one's roundings count as walls), as the reporter tried.
 
 In each case every fillet builds (status ok or warning), Fillet1 stays ok,
-Mirror1 rebuilds (ok), and the mirrored body is one valid solid; only the
-second Fillet of the two orders builds or is refused in words. The DECK
+Mirror1 rebuilds (ok), and the mirrored body is one valid solid. The DECK
 chain's own Fillet (`deck alone`, and first in `deck then rim`) is the hard
 one that must build (mitcad#5873): where the top crosses the sphere, the
 pocket's wall narrows to nothing and the chain goes straight on along the
@@ -39,28 +38,31 @@ boss's wall, turning from concave to convex. Both roundings end on a flat
 across the line there; the faces beyond the walls' far edges cut them:
 nothing of the concave one stands above the sphere, and the convex one
 takes nothing away below it. Its body's volume is checked against the exact
-shape built step by step in the OCCT lab (DECK_VOLUME).
+shape built step by step in the OCCT lab (DECK_VOLUME), and so are the
+volumes of the rim's own Fillet and of both orders (mitcad#6450).
 
 The second Fillet of an order meets what the first left at that crossing
-(seen in the OCCT lab, mitcad#5873):
-- `rim then deck`: the rim's roundings meet there in a corner patch whose
-  angle to the top turns through zero along the top's own edge, 3 mm from
-  the crossing; the kernel cannot walk a rounding along that edge.
+(mitcad#6450):
+- `rim then deck`: the rim's two roundings end on the top's plane there
+  (port patch 6450), so that the top meets them all along at an angle that
+  the second Fillet's roundings run along. The top narrows to a tip between
+  the two; the boss's chain is rounded first, the pocket's then ends in a
+  point where the two roundings it runs between come tangent.
 - `deck then rim`: the concave rounding's flat end, under half a millimetre
-  high under the sphere, is where the rim's pocket chain ends; a 6 mm
-  rounding is far wider than that end.
-A refusal names no kernel name and paints an edge or a face.
+  high under the sphere, is the DECK Fillet's own corner, no piece of the
+  sphere; the rim's pocket chain ends on its plane.
 
 The cases with a Fillet of the DECK chain of its own run with
-MITCAD_DRESSUP_TRACE: the trace is written into `<work>/<case>-trace.txt`
-and, where the case fails or its second Fillet is refused, the traced steps
-and the tries past the narrow faces are printed. Every case's outcome is printed first (each
+MITCAD_DRESSUP_TRACE and MITCAD_TRACE_END_PLANES: the traces are written into
+`<work>/<case>-trace.txt` and, where the case fails, the traced steps, the
+tries past the narrow faces and the ends on planes are printed. Every case's outcome is printed first (each
 fillet's status and its error's words: the stage, the contour and the
 corner it stopped at), then the test fails on what did not hold. Each
 fillet's input body and its kernel builds are written for the OCCT lab
 (MITCAD_DRESSUP_DUMP and MITCAD_DRESSUP_DUMP_BUILDS into
 `<work>/dump-<case>`), their `dressup-dump:` lines and, for a case that
-failed, its last fillet tries (MITCAD_DRESSUP_TRIES) printed. Skipped when
+failed, its last fillet tries (MITCAD_DRESSUP_TRIES) printed; so are those
+of the design as saved, where its own Fillet1 fails. Skipped when
 the folder or the design is not there.
 
 With `--deck-alone` (cli.fillet_drafted_deck_reported, mitcad#5873) only
@@ -73,7 +75,6 @@ after Fillet2, traced, with the same requirements.
 import argparse
 import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -101,15 +102,21 @@ RADIUS = 6.0
 # the roundings built on the body with the space past its narrow walls
 # filled, the walls put back, the roundings cut by the sphere: 124502.339).
 DECK_VOLUME = 2 * 124502.339
+# The mirrored body with the RIM chain's own Fillet and with both Fillets in
+# either order (mitcad#6450), each twice the half body built step by step in
+# the OCCT lab. The orders differ: each second rounding rolls on the first's.
+RIM_VOLUME = 2 * 124486.575
+RIM_THEN_DECK_VOLUME = 2 * 124284.742
+DECK_THEN_RIM_VOLUME = 2 * 124346.797
 VOLUME_WITHIN = 1.0  # mm3
 IN_PLANE = 1e-3  # mm: an edge in the mirror plane or the back face
 TRIES_SHOWN = 60  # the last fillet tries printed for a case that failed
 TEXT = 600  # characters of an error printed
-# A name of the geometry kernel's own: a word with an underscore that does
-# not start in lower case ("TopoDS_Builder", "StdFail_NotDone").
-KERNEL_NAME = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Za-z0-9]*_[A-Za-z0-9_]+")
 TRACE = "dressup-trace:"
 TRACE_SHOWN = 80  # trace lines of the tries past the narrow faces printed
+# (Why a rounding ended on the plane of a face at its chain's end was not
+# taken, with the numbers of its checks, mitcad#6450.)
+END_PLANES = "end planes:"
 
 
 def edge_faces(name):
@@ -139,12 +146,13 @@ def named(face, whole):
 
 def is_wall(face, rounded=()):
     """A drafted wall of the boss or the pocket, Fillet1's rounding between
-    the boss's walls, or a face of a fillet in `rounded` (uids)."""
+    the boss's walls, or a rounding of a fillet in `rounded` (uids; not the
+    flat its chain ends on, its `:corner(`)."""
     if face.startswith(WALL_PREFIXES):
         return True
     if face.startswith(FILLET1 + ":") and "F35:side(" in face:
         return True
-    return any(face.startswith(uid + ":") for uid in rounded)
+    return any(face.startswith(uid + ":fillet(") for uid in rounded)
 
 
 def in_plane(edge, axis):
@@ -188,19 +196,20 @@ def dump_env(work, case, traced=False):
     os.makedirs(folder, exist_ok=True)
     env = dict(os.environ)
     env.update({"MITCAD_DRESSUP_DUMP": folder,
-                "MITCAD_DRESSUP_DUMP_ONLY": ",".join((FILLET2, FIRST, SECOND)),
+                "MITCAD_DRESSUP_DUMP_ONLY": ",".join((FILLET1, FILLET2, FIRST, SECOND)),
                 "MITCAD_DRESSUP_DUMP_BUILDS": "0.001",
                 "MITCAD_DRESSUP_TRIES": "1"})
     if traced:
         env["MITCAD_DRESSUP_TRACE"] = "1"
+        env["MITCAD_TRACE_END_PLANES"] = "1"
     return env
 
 
 def write_trace(work, case, said):
-    """The run's `dressup-trace:` lines into `<work>/<case>-trace.txt`;
-    the lines (mitcad#5873: why the tries past the narrow faces built
-    nothing)."""
-    lines = [line for line in said.splitlines() if line.startswith(TRACE)]
+    """The run's `dressup-trace:` and `end planes:` lines into
+    `<work>/<case>-trace.txt`; the lines (mitcad#5873: why the tries past the
+    narrow faces built nothing)."""
+    lines = [line for line in said.splitlines() if line.startswith((TRACE, END_PLANES))]
     path = os.path.join(work, case.replace(" ", "-") + "-trace.txt")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + ("\n" if lines else ""))
@@ -282,28 +291,13 @@ def picked(cli, work, case, design, steps, position, rounded=()):
     return rim, deck
 
 
-def refused_in_words(outcome, uid, feature):
-    """A fillet refused as a person can read it: an error notice that names
-    no kernel name and paints an edge or a face."""
-    notices = [n for n in feature.get("notices") or [] if n.get("level") == "error"]
-    if not outcome.expect(notices, f"{uid} failed without an error notice: {json.dumps(feature)[:TEXT]}"):
-        return
-    message = notices[0].get("message") or ""
-    kinds = {p.get("kind") for p in notices[0].get("places") or []}
-    raw = KERNEL_NAME.findall(message)
-    outcome.expect(not raw and "::" not in message, f"{uid}: the message holds the kernel's raw text {raw}: {message}")
-    outcome.expect(kinds & {"edge", "face"}, f"{uid}: the refusal paints no edge and no face: {kinds}")
-    outcome.say(f"     {uid}: refused in words")
-
-
-def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), may_refuse=(), volume=None):
+def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), volume=None):
     """`steps` run on the design with the dump on; `fillets` the uids of the
-    fillets they make or edit, each checked built (those in `may_refuse`
-    built or refused in words: refused_in_words), then Fillet1, Mirror1 and
-    the mirrored body (its volume `volume` where given). With `traced` (uids of fillets) the case runs with
-    the dressup trace on (write_trace), and where it fails or one is refused
-    those fillets' traced steps and the tries past the narrow faces are
-    printed."""
+    fillets they make or edit, each checked built, then Fillet1, Mirror1 and
+    the mirrored body (its volume `volume` where given). With `traced` (uids
+    of fillets) the case runs with the dressup trace on (write_trace), and
+    where it fails those fillets' traced steps and the tries past the narrow
+    faces are printed."""
     uids = list(fillets)
     queries = [{"query": "feature", "uid": uid} for uid in uids + [FILLET1, MIRROR]]
     queries.append({"query": "check_geometry", "bodies": [BODY], "intersections": False})
@@ -313,15 +307,10 @@ def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), may_refu
     if not outcome.expect(answers is not None, f"the run failed:\n{said}"):
         return
     trace = write_trace(work, outcome.name, said) if traced else []
-    refused = False
     for uid, feature in zip(uids + [FILLET1, MIRROR], answers):
         status = feature.get("status")
         words = error_words(feature)
         outcome.say(f"     {uid} ({feature.get('name')}): {status}{': ' + words[:TEXT] if words else ''}")
-        if uid in may_refuse and status == "error":
-            refused_in_words(outcome, uid, feature)
-            refused = True
-            continue
         outcome.expect(status in ("ok", "warning"), f"{uid} ({feature.get('name')}) is {status}: {words[:TEXT]}")
     results = {b.get("body"): b for b in (answers[-2] or {}).get("bodies") or []}
     body = results.get(BODY) or {}
@@ -336,13 +325,18 @@ def rounded_case(cli, work, design, outcome, steps, fillets, traced=(), may_refu
     for line in said.splitlines():
         if line.startswith("dressup-dump:"):
             outcome.say(f"     {line[:TEXT]}")
-    if refused or outcome.failures:
+    if outcome.failures:
         # (Why each try past the narrow faces built nothing, mitcad#5873.)
         past = [line for line in trace
                 if "past the narrow faces" in line or any(f" {uid}:" in line for uid in traced)]
         if len(past) > TRACE_SHOWN:
             outcome.say(f"     ... {len(past) - TRACE_SHOWN} earlier trace lines of the traced fillets")
         for line in past[-TRACE_SHOWN:]:
+            outcome.say(f"     {line[:TEXT]}")
+        ended = [line for line in trace if line.startswith(END_PLANES)]
+        if len(ended) > TRACE_SHOWN:
+            outcome.say(f"     ... {len(ended) - TRACE_SHOWN} earlier lines of the ends on planes")
+        for line in ended[-TRACE_SHOWN:]:
             outcome.say(f"     {line[:TEXT]}")
     if outcome.failures:
         tries = [line for line in said.splitlines() if line.startswith("dressup-tries:")]
@@ -392,12 +386,19 @@ def main():
               "Mirror1 rebuilt, one valid solid")
         return 0
 
-    # The design as saved.
+    # The design as saved. (Fillet1's own input and the kernel's builds of it
+    # are written too: where it fails, they tell whether the body came to it
+    # already spoiled or left it so, mitcad#6450.)
     answers, said = run_case(args.cli, work, "saved", design, [],
-                             [{"query": "feature", "uid": uid} for uid in (FILLET1, FILLET2, MIRROR)])
+                             [{"query": "feature", "uid": uid} for uid in (FILLET1, FILLET2, MIRROR)],
+                             env=dump_env(work, "saved", traced=True))
     check(answers is not None, f"the saved design did not open:\n{said}")
     for feature in answers:
         print(f"saved: {feature.get('uid')} ({feature.get('name')}): {feature.get('status')}")
+    if answers[0].get("status") != "ok":
+        for line in said.splitlines():
+            if line.startswith(("dressup-dump:", "dressup-tries:")) or (line.startswith(TRACE) and FILLET1 in line):
+                print(f"     {line[:TEXT]}")
     check(answers[0].get("status") == "ok", f"Fillet1 is {answers[0].get('status')} as saved: {error_words(answers[0])}")
 
     edges = picked(args.cli, work, "picked", design, [], marker_after(stored, FILLET1))
@@ -415,7 +416,7 @@ def main():
                  [{"cmd": "edit_feature", "uid": FILLET2, "def": definition}], [FILLET2])
     outcomes.append(together)
 
-    for label, chain, traced, volume in (("rim alone", rim, (), None), ("deck alone", deck, (FIRST,), DECK_VOLUME)):
+    for label, chain, traced, volume in (("rim alone", rim, (), RIM_VOLUME), ("deck alone", deck, (FIRST,), DECK_VOLUME)):
         outcome = Outcome(label)
         rounded_case(args.cli, work, design, outcome,
                      [{"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(chain)}], [FIRST, FILLET2],
@@ -423,7 +424,8 @@ def main():
         outcomes.append(outcome)
 
     after_first = marker_after(stored, FILLET2) + 1
-    for label, chain, other in (("rim then deck", rim, 1), ("deck then rim", deck, 0)):
+    for label, chain, other, volume in (("rim then deck", rim, 1, RIM_THEN_DECK_VOLUME),
+                                        ("deck then rim", deck, 0, DECK_THEN_RIM_VOLUME)):
         outcome = Outcome(label)
         first = {"cmd": "add_feature", "after": FILLET2, "uid": FIRST, "def": fillet(chain)}
         again = picked(args.cli, work, f"{label} picked", design, [first], after_first, rounded=(FIRST,))
@@ -434,11 +436,9 @@ def main():
         if not outcome.expect(second, "no edges of the second chain left after the first fillet"):
             outcomes.append(outcome)
             continue
-        # (The first builds; the second, on what the first left at the
-        # crossing, may be refused in words.)
         rounded_case(args.cli, work, design, outcome,
                      [first, {"cmd": "add_feature", "after": FIRST, "uid": SECOND, "def": fillet(second)}],
-                     [FIRST, SECOND, FILLET2], (SECOND,) if other == 1 else (FIRST, SECOND), (SECOND,))
+                     [FIRST, SECOND, FILLET2], (FIRST, SECOND), volume=volume)
         outcomes.append(outcome)
 
     failures = []
@@ -449,8 +449,8 @@ def main():
         failures += outcome.failures
     if failures:
         fail(f"{len(failures)} findings:\n" + "\n".join(failures))
-    print("fillet drafted rims reported: the whole selection and each chain's own Fillet rounded at 6 mm, the other "
-          "chain's after it built or refused in words, Mirror1 rebuilt, one valid solid")
+    print("fillet drafted rims reported: the whole selection, each chain's own Fillet and the other chain's after it "
+          "rounded at 6 mm, Mirror1 rebuilt, one valid solid of the exact volume")
     return 0
 
 

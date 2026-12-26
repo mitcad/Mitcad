@@ -11,6 +11,11 @@
 //! which a vector has no direction, a division by the length or a
 //! multiplication by its reciprocal) have their own names.
 //!
+//! Every function is `#[inline]`: rustc marks a crate's small functions for
+//! inlining into other crates by itself only without incremental
+//! compilation, so in a debug build each sum of two vectors in the analysis
+//! mesher's and the solver's loops was a call (mitcad#6539).
+//!
 //! The two-component helpers (`[f64; 2]`: sketch, drawing and plan
 //! coordinates) are in [`vec2`], under the same names.
 
@@ -23,26 +28,31 @@ pub type Vec3 = [f64; 3];
 pub const MIN_LENGTH: f64 = 1e-12;
 
 /// `a + b`.
+#[inline]
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
 /// `a - b`.
+#[inline]
 pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// `a * s`, every component multiplied.
+#[inline]
 pub fn scale(a: Vec3, s: f64) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
 /// `a + b * s`, with `b * s` rounded before the sum (no fused step).
+#[inline]
 pub fn add_scaled(a: Vec3, b: Vec3, s: f64) -> Vec3 {
     [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s]
 }
 
 /// `a * sa + b * sb`, each product rounded before the sum.
+#[inline]
 pub fn combine(a: Vec3, sa: f64, b: Vec3, sb: f64) -> Vec3 {
     [
         a[0] * sa + b[0] * sb,
@@ -52,11 +62,13 @@ pub fn combine(a: Vec3, sa: f64, b: Vec3, sb: f64) -> Vec3 {
 }
 
 /// The dot product, summed from the first component to the last.
+#[inline]
 pub fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// The cross product.
+#[inline]
 pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -66,11 +78,13 @@ pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
 }
 
 /// The length: `dot(a, a).sqrt()`.
+#[inline]
 pub fn norm(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
 
 /// The distance between two points: the length of `a - b`.
+#[inline]
 pub fn distance(a: Vec3, b: Vec3) -> f64 {
     norm(sub(a, b))
 }
@@ -78,12 +92,14 @@ pub fn distance(a: Vec3, b: Vec3) -> f64 {
 /// The unit vector along `v`, `None` when `v` is no longer than
 /// [`MIN_LENGTH`] or not finite. The components are multiplied by the
 /// reciprocal of the length (see [`unit_div`] for the division).
+#[inline]
 pub fn unit(v: Vec3) -> Option<Vec3> {
     unit_above(v, MIN_LENGTH)
 }
 
 /// Like [`unit`] with a cut-off of your own: `None` unless the length is
 /// finite and greater than `min`.
+#[inline]
 pub fn unit_above(v: Vec3, min: f64) -> Option<Vec3> {
     let n = norm(v);
     (n > min && n.is_finite()).then(|| scale(v, 1.0 / n))
@@ -92,11 +108,13 @@ pub fn unit_above(v: Vec3, min: f64) -> Option<Vec3> {
 /// Like [`unit`], but every component is divided by the length instead of
 /// multiplied by its reciprocal. The two differ in the last bit for some
 /// vectors; a caller keeps the one its results were made with.
+#[inline]
 pub fn unit_div(v: Vec3) -> Option<Vec3> {
     unit_div_above(v, MIN_LENGTH)
 }
 
 /// [`unit_div`] with a cut-off of your own.
+#[inline]
 pub fn unit_div_above(v: Vec3, min: f64) -> Option<Vec3> {
     let n = norm(v);
     (n > min && n.is_finite()).then(|| [v[0] / n, v[1] / n, v[2] / n])

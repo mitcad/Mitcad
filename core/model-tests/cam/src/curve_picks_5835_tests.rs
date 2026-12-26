@@ -150,6 +150,29 @@ fn a_pocket_cuts_the_valid_outline_and_names_the_others() {
         "{said:?}"
     );
     assert!(said.iter().any(|n| n.contains("Merge Regions")), "{said:?}");
+    // Only the square is cut: the 2 mm mill's centre 1 mm inside it.
+    let paths: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "cam_toolpaths", "setup": 1}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    let ends: Vec<[f64; 3]> = paths["operations"][0]["toolpath"]["moves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["kind"] != json!("rapid"))
+        .map(|m| [0usize, 1, 2].map(|k| m["to"][k].as_f64().unwrap()))
+        .filter(|p| p[2] < -1e-6)
+        .collect();
+    assert!(!ends.is_empty());
+    for p in &ends {
+        assert!(
+            p[..2]
+                .iter()
+                .all(|x| (6.0 - 1e-6..=14.0 + 1e-6).contains(x)),
+            "a cut outside the square at {p:?}"
+        );
+    }
 }
 
 #[test]

@@ -744,3 +744,73 @@ fn resting_on_the_origin_acquires_it_for_tracking() {
     assert_eq!(r.guide, Some(Guide::Tracking), "{r:?}");
     assert!(near(r.point, [0.0, -6.0]), "{r:?}");
 }
+
+/// What a view does not draw is not snapped to (mitcad#6468): a line on a
+/// layer off or frozen, an invisible one, one on a layer the viewport
+/// freezes; a locked layer's is drawn, and snapped to.
+#[test]
+fn only_what_is_drawn_is_snapped_to() {
+    use crate::layers::LayerEdit;
+    use crate::space::{Drafting, SpaceId};
+
+    let mut d = Drafting::new();
+    let edits = [
+        LayerEdit {
+            on: Some(false),
+            ..LayerEdit::default()
+        },
+        LayerEdit {
+            frozen: Some(true),
+            ..LayerEdit::default()
+        },
+        LayerEdit {
+            locked: Some(true),
+            ..LayerEdit::default()
+        },
+        LayerEdit::default(),
+    ];
+    let mut layers = Vec::new();
+    for (i, edit) in edits.iter().enumerate() {
+        let Drafting { tables, seed, .. } = &mut d;
+        let tables = std::sync::Arc::make_mut(tables);
+        let h = tables.add_layer(seed, &format!("L{i}")).unwrap();
+        tables.edit_layer(h, edit).unwrap();
+        layers.push(h);
+    }
+    let [off, frozen, locked, plain] = layers[..] else {
+        panic!("four layers");
+    };
+    let mut invisible = Common::on(plain);
+    invisible.visible = false;
+    let commons = [
+        Common::on(off),
+        Common::on(frozen),
+        invisible,
+        Common::on(locked),
+        Common::on(plain),
+    ];
+    let mut lines = Vec::new();
+    for (i, common) in commons.into_iter().enumerate() {
+        let y = 10.0 * i as f64;
+        let kind = EntityKind::Line(Line {
+            start: [0.0, y],
+            end: [50.0, y],
+        });
+        lines.push(d.add(&SpaceId::Model, common, kind).unwrap());
+    }
+    let settings = only(&[SnapKind::Endpoint, SnapKind::Nearest]);
+    let at = |i: usize| ask([50.2, 10.0 * i as f64], &settings);
+    for hidden in 0..3 {
+        let r = snap_in(&d.tables, &d.model, &at(hidden));
+        assert!(r.snap.is_none() && r.entities.is_empty(), "{hidden}: {r:?}");
+    }
+    for (shown, line) in lines.iter().enumerate().skip(3) {
+        let r = snap_in(&d.tables, &d.model, &at(shown));
+        assert_eq!(r.snap, Some(SnapKind::Endpoint), "{shown}: {r:?}");
+        assert_eq!(r.entities, [*line]);
+    }
+    // Through a viewport that freezes the last one's layer.
+    let through = |i: usize| snap_in_viewport(&d.tables, &[plain], &d.model, &at(i));
+    assert_eq!(through(3).entities, [lines[3]]);
+    assert!(through(4).snap.is_none(), "{:?}", through(4));
+}

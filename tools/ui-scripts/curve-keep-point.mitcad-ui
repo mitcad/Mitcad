@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Keep Point of Intersection Curve and Projected Curve (mitcad#6788, GitHub
+# mitcad/Mitcad#1950; app/command-notes/keep-point.md), on
+# curve-keep-point.json (Box1 at x 0 to 20 and Box2 at x 60 to 80;
+# IntersectionCurve1, F4, where a plane cuts both: a loop on each).
+#   1. IntersectionCurve1 opened from the timeline: the preview draws both
+#      loops.
+#   2. Keep Point clicked, then the top of Box2: the preview draws the loop
+#      on Box2 only. OK: the point is in the definition.
+#   3. Opened again: the point is loaded, the preview the same one loop.
+# Run by tools/ui-curve-keep-point-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Both loops.
+mark
+dblclick-logged '^Timeline IntersectionCurve1 at '
+wait-log '^Editing F4 with Intersection Curve' 30
+wait-log '^Preview Intersection Curve: ok' 60
+wait-log '^Preview curve: [0-9]+ point[(]s[)] in 2 curves from ' 30
+wait-idle 30
+
+# 2. The loop on Box2.
+mark
+click-logged '^Panel Intersection Curve input keep at '
+wait-idle 30
+mark
+click-pick 'face F2[.]b0/F2:top at '
+wait-log '^Intersection Curve Keep Point: 1 point' 20
+wait-log '^Preview curve: [0-9]+ point[(]s[)] from [(][68]0[.]000, ' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+capture-model-number keepX '{"query":"feature","uid":"F4"}' def.keep.0
+expect-near ${keepX} 70 0 10.01
+capture-model-number startX '{"query":"feature_curves"}' 0.points.0.0
+expect-near ${startX} 70 0 10.01
+
+# 3. Loaded again.
+mark
+dblclick-logged '^Timeline IntersectionCurve1 at '
+wait-log '^Editing F4 with Intersection Curve' 30
+wait-log '^Preview curve: [0-9]+ point[(]s[)] from [(][68]0[.]000, ' 60
+wait-idle 30
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

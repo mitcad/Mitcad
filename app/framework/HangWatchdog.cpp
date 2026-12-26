@@ -20,6 +20,7 @@
 #include <vector>
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QStringList>
@@ -28,10 +29,65 @@
 #include <QtLogging>
 
 #include "AccessibilityClients.hpp"
+#include "HangDumpHelper.hpp"
 #include "SessionLog.hpp"
+#include "mcp/AssistantSetup.hpp"
+#include "mcp/LogNames.hpp"
 #include "mcp/LogRing.hpp"
 
 namespace mitcad {
+
+#ifdef _WIN32
+// The process that writes the dump (mitcad#6553), made on the dump's standby
+// thread as its first errand, so that the start does not wait for it.
+struct HangDumpWriter {
+  std::mutex mutex;
+  std::condition_variable changed;
+  std::unique_ptr<HangDumpHelper> helper;
+  QString problem = QStringLiteral("it was not ready yet"); // why there is none
+  bool ready = false;                                       // made or not, or the hang came first
+  bool ended = false;                                       // the watchdog stopped
+
+  void prepare(const QString& program) {
+    QString why;
+    std::unique_ptr<HangDumpHelper> made = HangDumpHelper::start(program, why);
+    if (made) {
+      qInfo().noquote() << QStringLiteral("Hang dump: mitcad-cli.exe (process %1) is ready to write one")
+                               .arg(static_cast<qulonglong>(made->processId()));
+    } else {
+      qInfo().noquote() << QStringLiteral("Hang dump: mitcad-cli.exe cannot write one: %1").arg(why);
+    }
+    {
+      const std::lock_guard<std::mutex> lock(mutex);
+      if (!ended) {
+        helper = std::move(made);
+        problem = why;
+      }
+      ready = true;
+    }
+    changed.notify_all();
+  }
+  // For the dump: the process, or nullptr and why there is none.
+  std::unique_ptr<HangDumpHelper> take(QString& why) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    ready = true;
+    why = problem;
+    return std::move(helper);
+  }
+  // The watchdog stops: a process that never had to write goes. One being
+  // made is waited for, a moment only.
+  void end() {
+    std::unique_ptr<HangDumpHelper> unused;
+    std::unique_lock<std::mutex> lock(mutex);
+    changed.wait_for(lock, std::chrono::seconds(2), [this] { return ready; });
+    ended = true;
+    problem = QStringLiteral("MitCad was ending");
+    unused = std::move(helper);
+    lock.unlock();
+  }
+};
+#endif
+
 namespace {
 
 // A hang still going on is logged again every this many ms.
@@ -50,7 +106,7 @@ QString g_uiStep;
 std::atomic<bool> g_graphicsLost{false};
 
 // How far the hang dump got (mitcad#5587).
-enum DumpState : int { kDumpNone = 0, kDumpAsked = 1, kDumpWriting = 2, kDumpEnded = 3 };
+enum DumpState : int { kDumpNone = 0, kDumpAsked = 1, kDumpWriting = 2, kDumpEnded = 3, kDumpHelped = 4 };
 std::atomic<int> g_dumpState{kDumpNone};
 // A dump not ended this long after it was asked for is logged once.
 constexpr qint64 kDumpLateMs = 30000;
@@ -91,12 +147,30 @@ QString lastUiLine() {
 // so that a hang inside a graphics driver shows where every thread waits.
 // Called on a thread of its own (HangWatchdog::watch): a dump of a process
 // whose UI thread holds a lock the dump needs may wait itself, and the
-// watchdog's lines go on meanwhile.
-void writeHangDump(const QString& folder) {
+// watchdog's lines go on meanwhile. Another process writes it, which needs
+// none of this one's locks (mitcad#6553); this one only without it.
+void writeHangDump(const QString& folder, HangDumpWriter& writer) {
   const QString path = QDir(folder).filePath(QStringLiteral("hang-%1-%2.dmp")
                                                  .arg(static_cast<qint64>(std::time(nullptr)))
                                                  .arg(static_cast<qulonglong>(GetCurrentProcessId())));
   const QString shown = QDir::toNativeSeparators(path);
+  // Said before anything is asked (mitcad#5587): a dump that waits itself
+  // is then told apart from one whose thread never ran.
+  g_dumpState = kDumpWriting;
+  qWarning().noquote() << QStringLiteral("Hang dump: writing %1").arg(shown);
+  QString why;
+  if (const std::unique_ptr<HangDumpHelper> helper = writer.take(why)) {
+    g_dumpState = kDumpHelped;
+    qWarning().noquote() << QStringLiteral("Hang dump: mitcad-cli.exe (process %1) writes it")
+                                .arg(static_cast<qulonglong>(helper->processId()));
+    if (helper->write(shown, why)) {
+      g_dumpState = kDumpEnded;
+      qWarning().noquote() << QStringLiteral("Hang dump written: %1").arg(shown);
+      return;
+    }
+  }
+  g_dumpState = kDumpWriting;
+  qWarning().noquote() << QStringLiteral("Hang dump: MitCad writes it itself (mitcad-cli.exe did not: %1)").arg(why);
   const std::wstring wide = shown.toStdWString();
   const HANDLE file =
       CreateFileW(wide.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -107,10 +181,6 @@ void writeHangDump(const QString& folder) {
                                 .arg(static_cast<qulonglong>(GetLastError()));
     return;
   }
-  // Said before Windows is asked (mitcad#5587): a dump that waits itself
-  // is then told apart from one whose thread never ran.
-  g_dumpState = kDumpWriting;
-  qWarning().noquote() << QStringLiteral("Hang dump: writing %1").arg(shown);
   // Every thread's stack and state and the modules: what a debugger needs
   // to tell where the UI thread waits.
   const auto type = static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo);
@@ -244,6 +314,10 @@ HangWatchdog::HangWatchdog(int thresholdMs, QObject* parent) : QObject(parent), 
   if (qgetenv("MITCAD_HANG_DUMP").trimmed() != "0" && SessionLog::instance().running()) {
     m_dumpFolder = SessionLog::instance().folder();
     m_dumpStandby = HangStandby::start(QStringLiteral("hang dump"));
+    m_dumpWriter = std::make_shared<HangDumpWriter>();
+    m_dumpStandby->run([writer = m_dumpWriter, program = mcp::installedBridge(QCoreApplication::applicationDirPath())] {
+      writer->prepare(program);
+    });
   }
   m_noticeStandby = HangStandby::start(QStringLiteral("hang notice"));
 #endif
@@ -269,6 +343,12 @@ void HangWatchdog::stop() {
   m_thread->wait();
   delete m_thread;
   m_thread = nullptr;
+#ifdef _WIN32
+  if (m_dumpWriter) {
+    m_dumpWriter->end();
+    m_dumpWriter.reset();
+  }
+#endif
   // An errand is never waited for.
   for (std::shared_ptr<HangStandby>* standby : {&m_recoveryStandby, &m_dumpStandby, &m_noticeStandby}) {
     if (*standby) {
@@ -410,7 +490,7 @@ void HangWatchdog::afterCopies() {
     g_dumpState = kDumpAsked;
     // On the thread started with the watchdog, which may outlive this
     // object (a hang that ends the run).
-    m_dumpStandby->run([folder = m_dumpFolder] { writeHangDump(folder); });
+    m_dumpStandby->run([folder = m_dumpFolder, writer = m_dumpWriter] { writeHangDump(folder, *writer); });
   }
 #endif
   // The window cannot be drawn while the UI thread waits: the graphics
@@ -472,7 +552,8 @@ void HangWatchdog::watch() {
       m_dumpLateTold = true;
       qWarning().noquote() << QStringLiteral("Hang dump not finished after %1 s: %2")
                                   .arg((steadyMs() - m_dumpAskedAt) / 1000)
-                                  .arg(g_dumpState == kDumpWriting
+                                  .arg(g_dumpState == kDumpHelped ? QStringLiteral("mitcad-cli.exe has not ended")
+                                       : g_dumpState == kDumpWriting
                                            ? QStringLiteral("MiniDumpWriteDump has not returned")
                                            : QStringLiteral("its thread has not started writing"));
     }
@@ -513,7 +594,8 @@ void HangWatchdog::watch() {
       }
       const QString line = lastUiLine();
       if (!line.isEmpty()) {
-        known << QStringLiteral("last line: %1").arg(quoted(line));
+        // Any other line: its own marks are gone (mitcad#6885).
+        known << QStringLiteral("last line: %1").arg(logname::text(quoted(line)));
       }
       // A client reading the window through UI Automation (mitcad#2227).
       // COM does not tell a caller in the multithreaded apartment: the

@@ -86,7 +86,7 @@ fn areas(found: &[Region]) -> Vec<f64> {
 }
 
 fn close(a: f64, b: f64) -> bool {
-    (a - b).abs() < 1e-3 * b.abs().max(1.0)
+    (a - b).abs() < 1e-6 * b.abs().max(1.0)
 }
 
 #[test]

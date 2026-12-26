@@ -253,21 +253,22 @@
     "id": "plain-bearing-gfm-0608-07",
     "name": "Plain bearing with flange GFM-0608-07",
     "category": "linear",
-    "source": "uncategorized/Plain-bearing-with-flange-Igus-GFM-0608-07/GFM_0608_07_5.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flanged_bush","bore":6,"outside_diameter":8,"flange_diameter":12,"length":7,"flange_thickness":1,"color":[130,130,140]},
     "supplier": "Motedis",
     "part_number": "GFM-0608-07",
     "supplier_url": "https://www.motedis.com/en/Plain-bearing-with-flange-Igus-GFM-0608-07",
+    "checked": "2026-10-17",
     "designation": "Plain bearing with flange GFM-0608-07",
-    "rows": [],
+    "standard": "ISO 3547",
+    "data_source": "the bore and the outside diameter of ISO 3547; the flange and the length of the bush makers' published tables",
+    "rows": [
+      {"name":"6x8x7","values":{"Bore":"6 mm"},"part_number":"GFM-0608-07"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"6 mm"},{"name":"flange","kind":"face"}],
-      "linear": {
-        "kind": "bearing",
-        "size": "6 mm",
-        "mate": {"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}
-      }
+      "linear": {"kind":"bearing","size":"6 mm","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
       {"name":"bore","origin":[0,0,3.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"6 mm"},
@@ -278,21 +279,22 @@
     "id": "plain-bearing-gfm-0810-11",
     "name": "Plain bearing with flange GFM-0810-11",
     "category": "linear",
-    "source": "uncategorized/Plain-bearing-with-flange-Igus-GFM-0810-11/GFM_0810_11_6.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flanged_bush","bore":8,"outside_diameter":10,"flange_diameter":14,"length":11,"flange_thickness":1,"color":[130,130,140]},
     "supplier": "Motedis",
     "part_number": "GFM-0810-11",
     "supplier_url": "https://www.motedis.com/en/Plain-bearing-with-flange-Igus-GFM-0810-11",
+    "checked": "2026-10-17",
     "designation": "Plain bearing with flange GFM-0810-11",
-    "rows": [],
+    "standard": "ISO 3547",
+    "data_source": "the bore and the outside diameter of ISO 3547; the flange and the length of the bush makers' published tables",
+    "rows": [
+      {"name":"8x10x11","values":{"Bore":"8 mm"},"part_number":"GFM-0810-11"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"8 mm"},{"name":"flange","kind":"face"}],
-      "linear": {
-        "kind": "bearing",
-        "size": "8 mm",
-        "mate": {"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}
-      }
+      "linear": {"kind":"bearing","size":"8 mm","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
       {"name":"bore","origin":[0,0,5.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"8 mm"},
@@ -303,21 +305,22 @@
     "id": "plain-bearing-gfm-1012-04",
     "name": "Plain bearing with flange GFM-1012-04",
     "category": "linear",
-    "source": "uncategorized/Plain-bearing-with-flange-Igus-GFM-1012-04/GFM_1012_04_7.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flanged_bush","bore":10,"outside_diameter":12,"flange_diameter":18,"length":4,"flange_thickness":1,"color":[130,130,140]},
     "supplier": "Motedis",
     "part_number": "GFM-1012-04",
     "supplier_url": "https://www.motedis.com/en/Plain-bearing-with-flange-Igus-GFM-1012-04",
+    "checked": "2026-10-17",
     "designation": "Plain bearing with flange GFM-1012-04",
-    "rows": [],
+    "standard": "ISO 3547",
+    "data_source": "the bore and the outside diameter of ISO 3547; the flange and the length of the bush makers' published tables",
+    "rows": [
+      {"name":"10x12x4","values":{"Bore":"10 mm"},"part_number":"GFM-1012-04"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"10 mm"},{"name":"flange","kind":"face"}],
-      "linear": {
-        "kind": "bearing",
-        "size": "10 mm",
-        "mate": {"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}
-      }
+      "linear": {"kind":"bearing","size":"10 mm","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
       {"name":"bore","origin":[0,0,2],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"10 mm"},
@@ -328,21 +331,22 @@
     "id": "plain-bearing-gfm-121418-10",
     "name": "Plain bearing with flange GFM-121418-10",
     "category": "linear",
-    "source": "uncategorized/Plain-bearing-with-flange-Igus-GFM-121418-10/GFM_121418_10_8.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flanged_bush","bore":12,"outside_diameter":14,"flange_diameter":18,"length":10,"flange_thickness":1,"color":[130,130,140]},
     "supplier": "Motedis",
     "part_number": "GFM-121418-10",
     "supplier_url": "https://www.motedis.com/en/Plain-bearing-with-flange-Igus-GFM-121418-10",
+    "checked": "2026-10-17",
     "designation": "Plain bearing with flange GFM-121418-10",
-    "rows": [],
+    "standard": "ISO 3547",
+    "data_source": "the bore and the outside diameter of ISO 3547; the flange and the length of the bush makers' published tables",
+    "rows": [
+      {"name":"12x14x10","values":{"Bore":"12 mm"},"part_number":"GFM-121418-10"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"12 mm"},{"name":"flange","kind":"face"}],
-      "linear": {
-        "kind": "bearing",
-        "size": "12 mm",
-        "mate": {"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}
-      }
+      "linear": {"kind":"bearing","size":"12 mm","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
       {"name":"bore","origin":[0,0,5],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"12 mm"},
@@ -353,21 +357,22 @@
     "id": "plain-bearing-gfm-1416-04",
     "name": "Plain bearing with flange GFM-1416-04",
     "category": "linear",
-    "source": "uncategorized/Plain-bearing-with-flange-Igus-GFM-1416-04/GFM_1416_04_9.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flanged_bush","bore":14,"outside_diameter":16,"flange_diameter":22,"length":4,"flange_thickness":1,"color":[130,130,140]},
     "supplier": "Motedis",
     "part_number": "GFM-1416-04",
     "supplier_url": "https://www.motedis.com/en/Plain-bearing-with-flange-Igus-GFM-1416-04",
+    "checked": "2026-10-17",
     "designation": "Plain bearing with flange GFM-1416-04",
-    "rows": [],
+    "standard": "ISO 3547",
+    "data_source": "the bore and the outside diameter of ISO 3547; the flange and the length of the bush makers' published tables",
+    "rows": [
+      {"name":"14x16x4","values":{"Bore":"14 mm"},"part_number":"GFM-1416-04"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"14 mm"},{"name":"flange","kind":"face"}],
-      "linear": {
-        "kind": "bearing",
-        "size": "14 mm",
-        "mate": {"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}
-      }
+      "linear": {"kind":"bearing","size":"14 mm","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
       {"name":"bore","origin":[0,0,2],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"14 mm"},
@@ -378,21 +383,22 @@
     "id": "plain-bearing-gfm-1618-09",
     "name": "Plain bearing with flange GFM-1618-09",
     "category": "linear",
-    "source": "uncategorized/Plain-bearing-Igus-with-flange-GFM-1618-09/GFM_1618_09_10.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flanged_bush","bore":16,"outside_diameter":18,"flange_diameter":24,"length":9,"flange_thickness":1,"color":[130,130,140]},
     "supplier": "Motedis",
     "part_number": "GFM-1618-09",
     "supplier_url": "https://www.motedis.com/en/Plain-bearing-Igus-with-flange-GFM-1618-09",
+    "checked": "2026-10-17",
     "designation": "Plain bearing with flange GFM-1618-09",
-    "rows": [],
+    "standard": "ISO 3547",
+    "data_source": "the bore and the outside diameter of ISO 3547; the flange and the length of the bush makers' published tables",
+    "rows": [
+      {"name":"16x18x9","values":{"Bore":"16 mm"},"part_number":"GFM-1618-09"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"16 mm"},{"name":"flange","kind":"face"}],
-      "linear": {
-        "kind": "bearing",
-        "size": "16 mm",
-        "mate": {"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}
-      }
+      "linear": {"kind":"bearing","size":"16 mm","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
       {"name":"bore","origin":[0,0,4.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore","diameter":"16 mm"},
@@ -603,13 +609,18 @@
     "id": "sk20",
     "name": "Shaft support SH20/SK20",
     "category": "linear",
-    "source": "uncategorized/Shaft-supports-SH20-SK20/Motedis_SH20.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":20,"axis_height":31,"width":60,"length":20,"height":51,"foot_height":10,"block_width":30,"hole_spacing":45,"hole_diameter":6.6,"clamp_screw":"M5","color":[192,192,192],"place":{"origin":[0.0,31.0,10.0]}},
     "supplier": "Motedis",
     "part_number": "SH20/SK20",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH20-SK20",
+    "checked": "2026-10-17",
     "designation": "Shaft support SH20/SK20",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"20 mm","values":{"Bore":"20 mm"},"part_number":"SH20/SK20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"20 mm"},{"name":"mount","kind":"face"}],
@@ -624,13 +635,18 @@
     "id": "shf20",
     "name": "Shaft support flange SHF20",
     "category": "linear",
-    "source": "uncategorized/Shaft-Supports-SHF20/Motedis-SHF20-1/Motedis_SHF20.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":20,"width":60,"length":20,"flange_thickness":8,"height":37,"flange_height":34,"hole_spacing":48,"hole_diameter":7,"clamp_screw":"M5","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF20",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF20",
+    "checked": "2026-10-17",
     "designation": "Shaft support flange SHF20",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"20 mm","values":{"Bore":"20 mm"},"part_number":"SHF20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore","diameter":"20 mm"},{"name":"mount","kind":"face"}],
@@ -879,6 +895,7 @@
     "category": "linear",
     "source": "diy-kits-accesories-sim-racing/Aluminium-hexagon-SW19-motor-axis-for-internal-motor/Motedis-AHSW19-165-MI/6kant Achse.stp",
     "make": "solid",
+    "threads": [{"designation": "M6"}, {"designation": "M8"}],
     "supplier": "Motedis",
     "part_number": "AHSW19-165-MI",
     "supplier_url": "https://www.motedis.com/en/Aluminium-hexagon-SW19-motor-axis-for-internal-motor",

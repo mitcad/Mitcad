@@ -7,6 +7,7 @@
 //! External References' Detach of both by name.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::command::{CommandLine, Input, Response};
 use crate::entity::EntityKind;
@@ -39,8 +40,15 @@ fn type_all(line: &mut CommandLine, d: &mut Drafting, inputs: &[&str]) {
     }
 }
 
+/// A folder of its own for each call: the tests run beside each other, and one
+/// must not read a file while another writes it.
 fn folder() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mitcad-image-cmds-5219-{}", std::process::id()));
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "mitcad-image-cmds-5219-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(dir.join("pictures")).unwrap();
     std::fs::write(
         dir.join("pictures/site.png"),

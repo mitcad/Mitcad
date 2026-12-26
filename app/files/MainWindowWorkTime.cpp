@@ -14,6 +14,7 @@
 #include "../WindowManager.hpp"
 #include "../framework/AppSettings.hpp"
 #include "DesignActivity.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -57,7 +58,7 @@ void MainWindow::createActivity() {
 void MainWindow::noteWork() {
   const qint64 now = workClock();
   if (m_workTime.isOpen() && m_workTime.isIdle(now)) {
-    qDebug().noquote() << QStringLiteral("Work time: %1 active again").arg(documentName());
+    qDebug().noquote() << QStringLiteral("Work time: %1 active again").arg(logname::design(documentName()));
   }
   m_workTime.activity(now);
 }

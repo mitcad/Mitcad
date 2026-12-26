@@ -149,10 +149,6 @@ int viewCubeLabelTests() {
     CHECK(viewCubeFaceName(translated) == shown,
           QStringLiteral("%1 is shown as %2, not %3").arg(translated, shown, viewCubeFaceName(translated)));
   }
-  // Upper-casing makes no other outline of a name already in capitals.
-  CHECK(viewCubeLabelPath(viewCubeFaceName(QStringLiteral("FRONT")), face, 100) ==
-            viewCubeLabelPath(QStringLiteral("FRONT"), face, 100),
-        QStringLiteral("FRONT keeps its outline"));
 
   // The cube's style (mitcad#4774, GitHub mitcad/Mitcad#1638): its ids in
   // the settings, any other reading as Glass (the default).

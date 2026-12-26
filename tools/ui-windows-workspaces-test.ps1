@@ -45,7 +45,7 @@ Ui-ExpectLog 'Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC)' 'D
 Ui-ExpectLog "Ribbon workspace entry MAKE tabs: 3D Print $([char]0x00B7) Laser $([char]0x00B7) CNC" "Make's entry names its tabs"
 Ui-ExpectLog 'Ribbon workspace: RENDER (tabs RENDER)' 'Make -> Render: the Render tab alone'
 Ui-ExpectLog 'Workspace DRAWING: opened D1' "Render -> Drawing: the design's drawing opened"
-Ui-ExpectLog 'Ribbon workspace: DRAWING (tabs DRAWING)' 'the Drawing tab alone'
+Ui-ExpectLog 'Ribbon workspace: DRAWING (tabs DRAWING, DRAFTING)' 'the Drawing and Drafting tabs, Drawing shown'
 Ui-ExpectLog 'Drawings card: Drawing1 (open, sheet 1 of 1)' "the Drawings card in place of the Browser's"
 Ui-ExpectLog 'Renamed Drawing1 to Plan' "the Drawings card's Rename"
 # The Drawings card in a column of its own (mitcad#1990): the drawing's bar

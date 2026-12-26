@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print/MaterialsDialog.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document/library_items.rs core/model/src/print_files/mod.rs
-# check-all sources: core/model-api/src/materials.rs core/model/src/print_library.rs
+# check-all sources: core/model-api/src/materials.rs core/model-leaves/src/print_library.rs
 # A My library material whose file lacks its own color (mitcad#1242), in
 # the build VM: the same driver script as the Linux test
 # (tools/ui-scripts/library-material-own-colour.mitcad-ui: the Materials

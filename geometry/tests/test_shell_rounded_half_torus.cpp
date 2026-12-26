@@ -89,7 +89,6 @@ ShapePtr one_piece(BooleanOp op, const ShapePtr& target, const ShapePtr& tool) {
 }
 
 void test_rounded_shell_of_a_half_torus_with_a_ball_below() {
-  const double kPi = std::acos(-1.0);
   const double big = 1500.0;
   const double tube = 400.0;
   const double ball = 80.0;

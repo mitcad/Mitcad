@@ -34,17 +34,24 @@ double tabReach(double width) {
   return std::isfinite(width) ? std::max(kLeast, width / 2.0) : kLeast;
 }
 
+SelectionItem placeItem(const QJsonValue& at, const QString& occurrence) {
+  // A sketch's point has its id there.
+  const QJsonArray place = at.toObject().value(QStringLiteral("point")).toArray();
+  if (place.size() != 3) {
+    return SelectionItem();
+  }
+  return fixedPointItem({place.at(0).toDouble(), place.at(1).toDouble(), place.at(2).toDouble()}, occurrence);
+}
+
 Selection tabPositionItems(const QJsonArray& positions,
                            const std::function<Selection(const QJsonArray&)>& itemsOf) {
   Selection items;
   for (const QJsonValue& value : positions) {
     const QJsonObject input = value.toObject();
-    const QJsonObject at = input.value(QStringLiteral("at")).toObject();
-    // `{"point": [x, y, z]}`; a sketch's point has its id there.
-    const QJsonArray place = at.value(QStringLiteral("point")).toArray();
-    if (place.size() == 3) {
-      items.append(fixedPointItem({place.at(0).toDouble(), place.at(1).toDouble(), place.at(2).toDouble()},
-                                  input.value(QStringLiteral("occurrence")).toString()));
+    const SelectionItem place =
+        placeItem(input.value(QStringLiteral("at")), input.value(QStringLiteral("occurrence")).toString());
+    if (place.isValid()) {
+      items.append(place);
     } else {
       items += itemsOf(QJsonArray{value});
     }

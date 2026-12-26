@@ -22,11 +22,8 @@
 //      or highlighted text colours (pure red and green here), the band
 //      inset from the viewport's edges; the same tree without it shows the
 //      red, which proves the check sees it.
-//   8. the same table's cells painted through TableCellDelegate on a style
-//      that fills a selected cell and colours its text in its own colours,
-//      not the palette's (mitcad#2955; pure red and green here): none of
-//      them shows, the band does and the row's text reads on it at least
-//      3:1; the table's plain delegate shows the red.
+//   8. a style with selection colours of its own (mitcad#2955):
+//      property_table_band.cpp, on the application's own table.
 //   9. the same table (Edit Parameters', mitcad#5611) with its cells
 //      painted through TableCellDelegate, on a style that frames the
 //      current cell square in pure red, with the palette's highlight pure
@@ -46,6 +43,7 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QFont>
 #include <QImage>
 #include <QItemSelectionModel>
 #include <QLineEdit>
@@ -221,6 +219,29 @@ QColor buttonFill(QPushButton* button) {
   return image.isNull() ? QColor() : image.pixelColor(10, image.height() / 2);
 }
 
+// Item 6: the best contrast on `fill` of the label as it is drawn, of its
+// pixels on the side of the fill (lighter or darker) `text` is on. In a bold
+// font, so that its strokes are solid.
+double drawnLabelContrast(QPushButton* button, const QColor& fill, const QColor& text) {
+  QFont font = button->font();
+  font.setPixelSize(20);
+  font.setBold(true);
+  button->setFont(font);
+  const QImage image = button->grab().toImage();
+  const bool lighter = text.lightness() > fill.lightness();
+  double best = 1.0;
+  // Inside the button's edge, which is drawn lighter and darker too.
+  for (int y = image.height() / 4; y < image.height() * 3 / 4; ++y) {
+    for (int x = 20; x < image.width() - 20; ++x) {
+      const QColor pixel = image.pixelColor(x, y);
+      if ((pixel.lightness() > fill.lightness()) == lighter) {
+        best = std::max(best, mitcad::contrastRatio(pixel, fill));
+      }
+    }
+  }
+  return best;
+}
+
 void primaryButtonTests(const NamedPalette& named) {
   const QColor accent = mitcad::accentColor(named.palette);
   const QColor accentText = mitcad::accentTextColor(named.palette);
@@ -235,6 +256,8 @@ void primaryButtonTests(const NamedPalette& named) {
           named.name + QStringLiteral(": the default button's fill %1, not the accent %2").arg(fill.name(), accent.name()));
     CHECK(mitcad::contrastRatio(accentText, fill) >= 4.5,
           named.name + QStringLiteral(": the primary button's text: ") + ratioText(accentText, fill));
+    const double drawn = drawnLabelContrast(&ok, fill, accentText);
+    CHECK(drawn >= 4.5, named.name + QStringLiteral(": the default button's drawn text %1:1").arg(drawn, 0, 'f', 2));
   }
   {
     QPushButton insert(QStringLiteral("Insert"));
@@ -242,6 +265,8 @@ void primaryButtonTests(const NamedPalette& named) {
     const QColor fill = buttonFill(&insert);
     CHECK(distance(fill, accent) <= 8,
           named.name + QStringLiteral(": the marked button's fill %1, not the accent %2").arg(fill.name(), accent.name()));
+    const double drawn = drawnLabelContrast(&insert, fill, accentText);
+    CHECK(drawn >= 4.5, named.name + QStringLiteral(": the marked button's drawn text %1:1").arg(drawn, 0, 'f', 2));
   }
   {
     QPushButton cancel(QStringLiteral("Cancel"));
@@ -340,86 +365,6 @@ void tableRowTests(bool dark) {
             name + QStringLiteral(": the band reaches the edge (%1)").arg(base.name()));
       CHECK(distance(inside, base) > 8, name + QStringLiteral(": no band (%1 on %2)").arg(inside.name(), base.name()));
       CHECK(inside.blue() > inside.red(), name + QStringLiteral(": the band %1 is not the accent's").arg(inside.name()));
-    }
-  }
-}
-
-// Item 8: a style that paints a selected cell's fill and text in colours of
-// its own (pure red and green), whatever the palette says.
-class OwnSelectionStyle : public QProxyStyle {
-public:
-  using QProxyStyle::QProxyStyle;
-
-  void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
-                   const QWidget* widget) const override {
-    const auto* cell = qstyleoption_cast<const QStyleOptionViewItem*>(option);
-    if (element == CE_ItemViewItem && cell != nullptr && cell->state.testFlag(State_Selected)) {
-      painter->save();
-      painter->fillRect(cell->rect, kSystemHighlight);
-      painter->setPen(kSystemHighlightedText);
-      painter->drawText(cell->rect, static_cast<int>(Qt::AlignLeft) | static_cast<int>(Qt::AlignVCenter), cell->text);
-      painter->restore();
-      return;
-    }
-    QProxyStyle::drawControl(element, option, painter, widget);
-  }
-};
-
-void ownSelectionTests(bool dark, const QString& portable) {
-  QPalette palette = mitcad::themePalette(dark);
-  for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
-    palette.setColor(group, QPalette::Highlight, kSystemHighlight);
-    palette.setColor(group, QPalette::HighlightedText, kSystemHighlightedText);
-  }
-  QApplication::setPalette(palette);
-  const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
-  OwnSelectionStyle style(QStyleFactory::create(portable));
-  for (const bool cells : {true, false}) {
-    for (const bool groupRow : {true, false}) {
-      BandTable table;
-      table.setStyle(&style);
-      if (cells) {
-        table.setItemDelegate(new mitcad::TableCellDelegate<QStyledItemDelegate>(&table));
-      }
-      table.setColumnCount(3);
-      table.setHeaderHidden(true);
-      table.setRootIsDecorated(false);
-      table.resize(320, 140);
-      auto* group = new QTreeWidgetItem(&table, {QStringLiteral("Dimensions")});
-      group->setFirstColumnSpanned(true);
-      auto* row = new QTreeWidgetItem(group, {QStringLiteral("Width"), QStringLiteral("mm"), QStringLiteral("Wide")});
-      group->setExpanded(true);
-      QTreeWidgetItem* chosen = groupRow ? group : row;
-      table.setCurrentItem(chosen);
-      chosen->setSelected(true);
-      const QImage whole = table.grab().toImage();
-      const QImage image = whole.isNull() ? QImage() : whole.copy(table.viewport()->geometry());
-      const QString name =
-          QStringLiteral("%1 table on a style with its own selection, %2, %3")
-              .arg(theme, cells ? QStringLiteral("cell delegate") : QStringLiteral("plain delegate"),
-                   groupRow ? QStringLiteral("group row") : QStringLiteral("cell row"));
-      CHECK(!image.isNull(), name);
-      if (image.isNull()) {
-        continue;
-      }
-      if (!cells) {
-        // The style's own fill: what the check finds.
-        CHECK(systemColoured(image) > 0, name + QStringLiteral(": no own selection to find"));
-        continue;
-      }
-      CHECK(systemColoured(image) == 0,
-            name + QStringLiteral(": %1 pixel(s) in the style's own selection colours").arg(systemColoured(image)));
-      // The band is there, and the row's text reads on it.
-      const QRect rect = table.visualItemRect(chosen);
-      const QColor inside = image.pixelColor(image.width() - 6, rect.center().y());
-      CHECK(inside.blue() > inside.red(), name + QStringLiteral(": the band %1 is not the accent's").arg(inside.name()));
-      double best = 1.0;
-      for (int y = rect.top(); y <= rect.bottom() && y < image.height(); ++y) {
-        for (int x = 0; x < image.width(); ++x) {
-          best = std::max(best, mitcad::contrastRatio(image.pixelColor(x, y), inside));
-        }
-      }
-      CHECK(best >= 3.0, name + QStringLiteral(": the text reads %1:1 on the band %2").arg(best, 0, 'f', 2).arg(inside.name()));
     }
   }
 }
@@ -590,8 +535,6 @@ int controlContrastTests() {
   }
   tableRowTests(false);
   tableRowTests(true);
-  ownSelectionTests(false, portable);
-  ownSelectionTests(true, portable);
   currentRowTests(false, portable);
   currentRowTests(true, portable);
 

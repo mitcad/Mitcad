@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093) on
 //! this computer: the Part Library Licence known by the licence list, the
-//! library check and the parts list; the access level a version was got
+//! library check, and named by no parts list (mitcad#6936: such a part asks
+//! nothing of the design it is in); the access level a version was got
 //! with, told by the library commands and the model's `installed_libraries`
 //! and never in the way of using it; and what MCP says of a version that is
 //! not here. No network, no git program.
@@ -51,10 +52,15 @@ fn manifest(license: &str, component_license: Option<&str>) -> Value {
 
 /// Keeps version `version` of the library in `cache`, as a fetch does.
 fn keep(cache: &LibraryCache, version: &str) -> String {
+    keep_with(cache, version, None)
+}
+
+/// [`keep`] with a licence of the component's own.
+fn keep_with(cache: &LibraryCache, version: &str, component_license: Option<&str>) -> String {
     let files = [
         (
             "mitcad-library.json".to_owned(),
-            manifest(PART_LIBRARY_LICENSE, None)
+            manifest(PART_LIBRARY_LICENSE, component_license)
                 .to_string()
                 .into_bytes(),
         ),
@@ -79,10 +85,10 @@ fn the_part_library_licence_is_known_but_offered_for_no_library() {
     assert_eq!(known.len(), 1, "{answer}");
     assert_eq!(known[0]["id"], PART_LIBRARY_LICENSE);
     assert_eq!(known[0]["name"], PART_LIBRARY_LICENSE_NAME);
-    assert!(
-        known[0]["note"]
-            .as_str()
-            .is_some_and(|n| n.contains("share the designs")),
+    assert_eq!(
+        known[0]["note"],
+        "Use the components in your designs with no conditions; do not pass on the library, or its \
+         components on their own.",
         "{answer}"
     );
     assert!(
@@ -157,17 +163,13 @@ fn a_kept_version_tells_its_access_level_and_is_used_all_the_same() {
     let installed = query(&doc, json!({"query": "installed_libraries"}));
     assert_eq!(installed["libraries"][0]["access"], "enterprise");
     assert_eq!(installed["libraries"][0]["license"], PART_LIBRARY_LICENSE);
-    // The one on this computer is inserted; the parts list names its
-    // licence for people beside its id.
+    // The one on this computer is inserted.
     let insert = |rev: &str| {
         json!({"cmd": "insert_component",
                "library": {"id": "precision-pins", "url": URL, "rev": rev,
                            "component": "dowel-pin"}})
     };
     doc.command(&insert("v1.0.0").to_string()).unwrap();
-    let list = query(&doc, json!({"query": "parts_list"}));
-    assert_eq!(list["rows"][0]["license"], PART_LIBRARY_LICENSE, "{list}");
-    assert_eq!(list["rows"][0]["license_name"], PART_LIBRARY_LICENSE_NAME);
 
     // A version that is not here: MCP's refusal names the subscription; a
     // computer without the library knows it from the design's part.
@@ -188,4 +190,68 @@ fn a_kept_version_tells_its_access_level_and_is_used_all_the_same() {
         classes::subscription_needed(Some(&nowhere), Some(&bare), &missing),
         None
     );
+}
+
+/// mitcad#6936: a component of MitCad's own libraries asks nothing of the
+/// design it is in, linked or copied, so the bill of materials names no
+/// licence for it; its record keeps the licence. Another licence is named
+/// as it is.
+#[test]
+fn the_bill_of_materials_names_no_licence_for_the_part_librarys_components() {
+    let scratch = Scratch::new("subscriber-bom");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    keep(&cache, "1.0.0");
+    keep_with(&cache, "1.1.0", Some("CC-BY-4.0"));
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_link_resolver(Some(Arc::new(LibraryResolver::new(cache))));
+    // Each version linked and as a copy.
+    for (rev, link) in [
+        ("v1.0.0", true),
+        ("v1.0.0", false),
+        ("v1.1.0", true),
+        ("v1.1.0", false),
+    ] {
+        let insert = json!({"cmd": "insert_component", "link": link,
+                            "library": {"id": "precision-pins", "url": URL, "rev": rev,
+                                        "component": "dowel-pin"}});
+        doc.command(&insert.to_string()).unwrap();
+    }
+    let query = |request: Value| -> Value {
+        serde_json::from_str(&doc.query(&request.to_string()).unwrap()).unwrap()
+    };
+    let parts = query(json!({"query": "library_parts"}))["parts"].clone();
+    let record = |component: &Value| -> (Value, bool) {
+        let part = parts
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["component"] == *component)
+            .unwrap_or_else(|| panic!("no record of {component}: {parts}"));
+        (part["library"]["license"].clone(), part["linked"] == true)
+    };
+    for request in [
+        json!({"query": "parts_list"}),
+        json!({"query": "parts_list", "view": "structured"}),
+    ] {
+        let list = query(request);
+        let mut seen = Vec::new();
+        for row in list["rows"].as_array().unwrap() {
+            let (license, linked) = record(&row["component"]);
+            if license == PART_LIBRARY_LICENSE {
+                assert_eq!(row["license"], Value::Null, "{row}");
+                assert_eq!(row["license_name"], Value::Null, "{row}");
+            } else {
+                assert_eq!(license, "CC-BY-4.0", "{row}");
+                assert_eq!(row["license"], "CC-BY-4.0", "{row}");
+                assert_eq!(row["license_name"], "CC-BY-4.0", "{row}");
+            }
+            seen.push((license == PART_LIBRARY_LICENSE, linked));
+        }
+        seen.sort_unstable();
+        assert_eq!(
+            seen,
+            [(false, false), (false, true), (true, false), (true, true)],
+            "{list}"
+        );
+    }
 }

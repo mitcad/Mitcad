@@ -37,8 +37,8 @@ use super::mesh_tools::{
     MeshLasso, MeshTool, check_angle, check_range, mesh_body, mesh_of, one_body,
 };
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::exchange::{MeshTolerance, TriangleMesh};
 use crate::ids::BodyUid;
@@ -441,6 +441,14 @@ impl FeatureInfo for MeshSmoothDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for MeshSmoothDef {
@@ -597,6 +605,14 @@ impl FeatureInfo for MeshCombineDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.target]).using(self.tools.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }
@@ -802,6 +818,14 @@ impl FeatureInfo for MeshOffsetDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }
@@ -1085,6 +1109,14 @@ impl FeatureInfo for MeshAlignDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for MeshAlignDef {
@@ -1208,6 +1240,14 @@ impl FeatureInfo for MeshPlaneCutDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

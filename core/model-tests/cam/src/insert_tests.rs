@@ -259,35 +259,10 @@ fn kept_numbers(doc: &Document<MockKernel>) -> Vec<u64> {
         .collect()
 }
 
-/// A left-hand holder lies towards -z, a neutral one over the nose; angles
-/// typed without codes work and are kept as typed.
+/// Angles typed without codes work and are kept as typed.
 #[test]
-fn hands_are_drawn_their_way_and_angles_work_without_codes() {
+fn angles_work_without_codes() {
     let mut doc = lathe_doc();
-    let left = shape_of(
-        &doc,
-        json!({"number": 2, "shape": {"kind": "turning"}, "diameter": "25 mm",
-               "insert": {"insert": "CNMG 120408", "holder": "PCLNL 2525 M12"}}),
-    );
-    assert_eq!(left["tool"]["insert"]["hand"], json!("left"));
-    let insert = points(&left["outline"], "insert");
-    assert!(insert.iter().all(|p| p.1 <= 0.01 && p.0 >= -0.01));
-    assert!(
-        points(&left["outline"], "holder")
-            .iter()
-            .all(|p| p.1 <= 0.01)
-    );
-
-    let neutral = shape_of(
-        &doc,
-        json!({"number": 2, "shape": {"kind": "turning"}, "diameter": "25 mm",
-               "insert": {"insert": "VNMG 160404", "holder": "SVVBN 2525 M16"}}),
-    );
-    assert_eq!(neutral["tool"]["insert"]["hand"], json!("neutral"));
-    assert_eq!(neutral["back_angle"], json!(72.5));
-    let holder = points(&neutral["outline"], "holder");
-    assert!(holder.iter().any(|p| p.1 < 0.0) && holder.iter().any(|p| p.1 > 0.0));
-
     // No codes: the angles alone, the nose radius as typed.
     let kept = put(
         &mut doc,

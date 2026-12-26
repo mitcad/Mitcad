@@ -177,8 +177,6 @@ private:
   QComboBox* m_category = nullptr;
   QLabel* m_pictures = nullptr;
   QLabel* m_viewerLine = nullptr;
-  // The parts that keep their own licence (mitcad#6093), hidden for none.
-  QLabel* m_partsNote = nullptr;
   QLabel* m_status = nullptr;
   QLabel* m_problem = nullptr;
   QPushButton* m_send = nullptr;

@@ -34,7 +34,7 @@ pub mod rest;
 pub use adaptive::{
     Adaptive, EarlierCut, adaptive_face, adaptive_open_sides, adaptive_pocket, engagement,
     engagement_after, left_after, left_for_smaller_tool, open_sides_after, pocket_after,
-    pocket_leaving, predrill_unused, straight_down,
+    pocket_leaving, predrill_unused, straight_down, too_large_to_measure,
 };
 pub use contour::ContourRamp;
 pub use contour::{Lead, LeadKind, TabLayout, TabShape, Tabs, unused_entry_positions};
@@ -53,7 +53,7 @@ pub(crate) mod zlevel;
 
 pub use raster::{RasterOp, raster};
 pub use roughing::{Roughing3dOp, Told, roughing, roughing_after, roughing_told};
-pub use surface::{Contact, Surface, SurfaceCutter};
+pub use surface::{Contact, Surface, SurfaceCutter, held_by_shank};
 pub use waterline::{WaterlineOp, waterline};
 
 // Horizontal finishing: the level areas of the bodies, each at its own
@@ -91,6 +91,7 @@ pub mod trace;
 
 pub use trace::{
     Hop, Sideways, TraceLine, TraceOp, line_depth, single_strokes, specks_on_strokes, trace,
+    trace_with,
 };
 
 // Thread Milling: a thread mill round holes and bosses on the thread's
@@ -102,7 +103,9 @@ pub use thread_mill::{ThreadMillOp, ThreadPlace, ThreadSchedule, thread_mill};
 // Deburr: a chamfer mill along every sharp edge it reaches from above.
 pub mod deburr;
 
-pub use deburr::{DeburrHolder, DeburrOnly, DeburrOp, DeburrPart, Deburred, Left, Why, deburr};
+pub use deburr::{
+    DeburrHolder, DeburrOnly, DeburrOp, DeburrPart, Deburred, Left, Why, deburr, deburr_uncovered,
+};
 
 /// The depths an operation cuts between: from `top` down to `bottom` in
 /// passes of at most `step_down`.

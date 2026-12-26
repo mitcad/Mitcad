@@ -59,6 +59,18 @@ mod library_votes;
 mod trials;
 // MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093).
 mod subscriber_libraries;
+// A design's 2D drafting goes with it and comes back (mitcad#6461).
+mod drafting_6461;
+// A project with a release marked moves whole (mitcad#6480).
+mod releases_6480;
+// An interrupted move with all saved history goes on (mitcad#6491).
+mod history_6491;
+// A transfer a closed window left to end by itself (mitcad#6484).
+mod left_transfers;
+// The reports, identities and downloads a closed window left (mitcad#6498).
+mod left_tasks;
+// A library got stays in the curated groups (mitcad#6930).
+mod library_groups_6930;
 
 /// Where the tests' scratch folders are made: under the build folder,
 /// never /tmp.
@@ -570,6 +582,12 @@ fn take_theirs_keeps_mine_as_a_copy_and_save_copy_adds_a_file() {
         edit(&root, name, "mine");
         save_upload(&root, name);
     }
+    // A design of a project the user edits can be saved as a second one.
+    let status = ok(json!({"cmd": "status", "root": root.to_string_lossy()}));
+    for held in status["waiting"].as_array().expect("waiting") {
+        assert_eq!(held["state"], "conflict", "{status}");
+        assert_eq!(held["can_save_copy"], true, "{status}");
+    }
     let taken = ok(
         json!({"cmd": "resolve", "root": root.to_string_lossy(), "path": "housing.mitcad",
                           "choice": "take_theirs"}),
@@ -593,6 +611,7 @@ fn take_theirs_keeps_mine_as_a_copy_and_save_copy_adds_a_file() {
                            "choice": "save_copy"}),
     );
     assert_eq!(copied["resolved"]["copy"], "shaft (mine).mitcad");
+    assert_eq!(copied["resolved"]["choice"], "save_copy");
     assert_eq!(
         std::fs::read(root.join("shaft.mitcad")).expect("theirs"),
         theirs
@@ -846,18 +865,29 @@ fn a_file_shared_alone_opens_read_only() {
         answer["status"]["waiting"][0]["state"], "forbidden",
         "{answer}"
     );
-    // Kept on this computer only, the folder takes the service's file.
-    let kept = ok(
-        json!({"cmd": "resolve", "root": root.to_string_lossy(), "path": "clamp.mitcad",
-                         "choice": "keep_local"}),
+    // Beside a file shared alone no second one can be saved (mitcad#6664).
+    assert_eq!(
+        answer["status"]["waiting"][0]["can_save_copy"], false,
+        "{answer}"
     );
-    assert!(
-        kept["resolved"]["copy"]
-            .as_str()
-            .expect("copy")
-            .starts_with(".mitcad/local/cloud-copies/")
-    );
-    assert_eq!(kept["status"]["waiting_files"], 0);
+    // Kept on this computer only, the folder takes the service's file;
+    // asked for a second file all the same, the same is done.
+    for choice in ["keep_local", "save_copy"] {
+        edit(&root, "clamp.mitcad", choice);
+        save_upload(&root, "clamp.mitcad");
+        let kept = ok(
+            json!({"cmd": "resolve", "root": root.to_string_lossy(), "path": "clamp.mitcad",
+                   "choice": choice}),
+        );
+        assert_eq!(kept["resolved"]["choice"], "keep_local", "{kept}");
+        assert!(
+            kept["resolved"]["copy"]
+                .as_str()
+                .expect("copy")
+                .starts_with(".mitcad/local/cloud-copies/")
+        );
+        assert_eq!(kept["status"]["waiting_files"], 0);
+    }
 }
 
 #[test]

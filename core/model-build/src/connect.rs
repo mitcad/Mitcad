@@ -426,6 +426,7 @@ pub(crate) fn make_piece(
             cuts: Vec::new(),
             cut_back: CutBack::none(),
             bodies: Vec::new(),
+            modeled_threads: false,
         }),
         made,
     )?;
@@ -462,6 +463,7 @@ pub(crate) fn make_piece(
             position,
             start: BTreeMap::new(),
             offset_from: Default::default(),
+            gap: None,
         }),
         active,
     )?;
@@ -2933,6 +2935,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 x_axis: Some(lx),
                 shift: None,
                 relative: None,
+                thread_end: false,
             }),
         };
         let designation = crate::parts::designation(
@@ -3143,7 +3146,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         // sketch line (mitcad#2234): left square, in the same undo step.
         let orphaned = crate::conditions::ConditionsCrateOps::orphaned_joints(self, &targets);
         let depth = self.undo_depth();
-        let mut removed = self.apply(|state| {
+        let mut removed = self.apply_deletion(|state| {
             let mut out = RemoveResult::default();
             let mut freed_of = Vec::new();
             for plan in &plans {

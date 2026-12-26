@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: MIT
 #include "ReportText.hpp"
 #include "framework/TrialIdentity.hpp"
+#include "mcp/LogRing.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
+#include <utility>
 
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSysInfo>
 #include <QtGlobal>
 
@@ -252,97 +256,207 @@ QString mask(const QString& text, const MaskContext& context) {
   return result;
 }
 
-QString loggedProjectName(const QString& message) {
-  static const QRegularExpression line(
-      QStringLiteral(R"(\AProject: (?:local|cloud|no versions|MitCad Cloud) (.+?) at (?=\S))"));
-  const QRegularExpressionMatch match = line.match(message);
-  return match.hasMatch() ? match.captured(1).trimmed() : QString();
+namespace {
+
+// Stands for a masked name while a line is read: no other rule matches it,
+// and the log ring leaves no such character in a line.
+constexpr QChar kHeld(logname::detail::kFirst);
+
+// What a marked name becomes.
+QString placeholder(logname::Kind kind, const QString& name) {
+  switch (kind) {
+  case logname::Kind::Project:
+    return QStringLiteral("<project>");
+  case logname::Kind::Component:
+    return QStringLiteral("<component>");
+  case logname::Kind::Text:
+    return QStringLiteral("<redacted>");
+  case logname::Kind::Design:
+    // Its tab's name: what follows a full stop is the user's as well.
+    return name.endsWith(QLatin1String(".mitcad"), Qt::CaseInsensitive) ? QStringLiteral("<file>.mitcad")
+                                                                        : QStringLiteral("<file>");
+  case logname::Kind::File:
+    break;
+  }
+  const bool path = name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\'));
+  const QRegularExpressionMatch extension = kExtension.match(baseName(name));
+  return (path ? QStringLiteral("<path>/<file>") : QStringLiteral("<file>")) +
+         (extension.hasMatch() && extension.capturedStart() > 0 ? extension.captured() : QString());
 }
 
-DesignZipLogMasker::DesignZipLogMasker(const QStringList& files, const QStringList& projects) {
-  QStringList filePatterns;
-  QStringList tabPatterns;
-  for (const QString& path : files) {
-    const QString file = baseName(path);
-    const QRegularExpressionMatch extension = kExtension.match(file);
-    if (extension.hasMatch() && extension.capturedStart() > 0) {
-      const QString stem = QRegularExpression::escape(file.left(extension.capturedStart()));
-      tabPatterns << stem;
-      filePatterns << stem + QStringLiteral("(?=%1(?![\\w-]))").arg(QRegularExpression::escape(extension.captured()));
-    } else if (!file.isEmpty()) {
-      tabPatterns << QRegularExpression::escape(file);
-    }
+// A name that is also an ordinary word of the log, or too short to look
+// for: masked in running text it would take the log's own words away and
+// say nothing about the user.
+bool ordinaryWord(const QString& name) {
+  static const QRegularExpression ordinary(
+      QStringLiteral(
+          R"(\A(?:.|\d{1,4}|(?:the |new |my )?(?:active|angle|annotations?|application|assembly|axis|bodies|body|box|)"
+          R"(browser|button|card|circle|close[ds]?|cloud|colou?r|command|components?|copy|created?|cube|cut|cylinder|)"
+          R"(default|delete[ds]?|designs?|dialog|dimension|document|done|drawings?|edges?|edit|editor|empty|error|)"
+          R"(export(?:ed)?|extrude|faces?|features?|field|files?|fillet|folders?|form|frame|git|graphics|groups?|hidden|)"
+          R"(hole|import(?:ed)?|insert(?:ed)?|item|joints?|library|line|link(?:ed)?|list|local|log|main|material|menu|)"
+          R"(mesh|mitcad|mm|model|move[ds]?|names?|new|none|notes?|off|ok|on|open(?:ed|s)?|options?|origin|page|panels?|)"
+          R"(parameters?|parts?|paste[ds]?|path|picked?|picks?|place[ds]?|plane|plate|point|preferences|preview|print|)"
+          R"(profiles?|projects?|properties|ready|recent|render|report|root|row|save[ds]?|scale|search|section|select(?:ed)?|)"
+          R"(settings|shapes?|sheet|show[ns]?|size|sketch(?:es)?|solid|start(?:ed)?|state|step|sync|tabs?|test|text|)"
+          R"(thread|timeline|tools?|undo|unnamed|untitled|update[ds]?|user|value|version|view|warning|web|window|worker)"
+          R"()[ _-]?\d{0,4})\z)"),
+      QRegularExpression::CaseInsensitiveOption);
+  return ordinary.match(name).hasMatch();
+}
+
+// The patterns' alternatives as one expression, the longest first; an empty
+// one for none.
+QRegularExpression anyOf(QStringList patterns, const QString& around,
+                         QRegularExpression::PatternOptions options = QRegularExpression::NoPatternOption) {
+  patterns.removeDuplicates();
+  if (patterns.isEmpty()) {
+    return QRegularExpression();
   }
-  const auto names = [](QStringList patterns) {
-    patterns.removeDuplicates();
-    std::sort(patterns.begin(), patterns.end(),
-              [](const QString& a, const QString& b) { return a.size() > b.size(); });
-    return patterns.isEmpty()
-               ? QRegularExpression()
-               : QRegularExpression(QStringLiteral(R"((?<![\w.-])(?:%1)(?![\w-]))").arg(patterns.join(QLatin1Char('|'))),
-                                    QRegularExpression::UseUnicodePropertiesOption);
+  std::sort(patterns.begin(), patterns.end(),
+            [](const QString& a, const QString& b) { return a.size() != b.size() ? a.size() > b.size() : a < b; });
+  return QRegularExpression(QString(around).replace(QLatin1Char('@'), patterns.join(QLatin1Char('|'))),
+                            options | QRegularExpression::UseUnicodePropertiesOption);
+}
+
+// A whole word, never inside a placeholder such as <path> or <file>; the
+// same between quotes.
+const QString kWholeWord = QStringLiteral(R"((?<![\w.<-])(?:@)(?![\w>-]))");
+const QString kInQuotes = QStringLiteral("(?<=['\"\u2018\u201c])(?:@)(?=['\"\u2019\u201d])");
+
+void replaceNames(QString& text, const QRegularExpression& names, const QString& with) {
+  if (!names.pattern().isEmpty()) {
+    text.replace(names, with);
+  }
+}
+
+} // namespace
+
+KnownNames rememberedNames() {
+  return KnownNames{logname::rememberedNames(logname::Kind::File), logname::rememberedNames(logname::Kind::Design),
+                    logname::rememberedNames(logname::Kind::Project),
+                    logname::rememberedNames(logname::Kind::Component)};
+}
+
+LogMasker::LogMasker(KnownNames known, const std::vector<mcp::LogLine>& lines) {
+  QString all;
+  for (const mcp::LogLine& line : lines) {
+    all += line.text + QLatin1Char('\n');
+  }
+  // A design is also named by its file's name.
+  known.files << known.designs;
+  // Only the names the lines hold, as a run can know thousands: those whose
+  // first word is one of the lines' words are looked for.
+  const auto wordFrom = [](const QString& in, qsizetype at) {
+    qsizetype end = at;
+    while (end < in.size() && (in.at(end).isLetterOrNumber() || in.at(end) == QLatin1Char('_'))) {
+      ++end;
+    }
+    return in.mid(at, end - at).toCaseFolded();
   };
-  m_files = names(filePatterns);
-  m_tabNames = names(tabPatterns);
-  // A project's name as a whole (also with spaces in it), the longest
-  // first; never inside a placeholder such as <path> or <file>.
-  QStringList projectPatterns;
-  for (const QString& project : projects) {
-    const QString name = project.trimmed();
-    if (name.size() >= 2) {
-      projectPatterns << QRegularExpression::escape(name);
+  QSet<QString> lineWords;
+  for (qsizetype at = 0; at < all.size();) {
+    const QString word = wordFrom(all, at);
+    if (word.isEmpty()) {
+      ++at;
+      continue;
+    }
+    lineWords.insert(word);
+    at += word.size();
+  }
+  const auto isHeld = [&all, &wordFrom, &lineWords](const QString& name, Qt::CaseSensitivity cs) {
+    const QString word = wordFrom(name, 0);
+    return !name.isEmpty() && (word.isEmpty() || lineWords.contains(word)) && all.contains(name, cs);
+  };
+  const auto held = [&isHeld](const QStringList& names, Qt::CaseSensitivity cs = Qt::CaseSensitive) {
+    QStringList found;
+    const QSet<QString> once(names.cbegin(), names.cend());
+    for (const QString& given : once) {
+      const QString name = given.trimmed();
+      if (isHeld(name, cs)) {
+        found << name;
+      }
+    }
+    return found;
+  };
+  QStringList fileNames;
+  for (const QString& path : std::as_const(known.files)) {
+    fileNames << baseName(path);
+  }
+  fileNames.removeDuplicates();
+  QStringList filePatterns;
+  for (const QString& file : std::as_const(fileNames)) {
+    const QRegularExpressionMatch extension = kExtension.match(file);
+    if (!extension.hasMatch() || extension.capturedStart() <= 0) {
+      continue;
+    }
+    const QString stem = file.left(extension.capturedStart());
+    if (isHeld(file, Qt::CaseSensitive)) {
+      filePatterns << QRegularExpression::escape(stem) +
+                          QStringLiteral("(?=%1(?![\\w-]))").arg(QRegularExpression::escape(extension.captured()));
+    }
+    // A design's tab, card and messages name it without its extension.
+    if (extension.captured(1).compare(QLatin1String("mitcad"), Qt::CaseInsensitive) == 0) {
+      known.designs << stem;
     }
   }
-  projectPatterns.removeDuplicates();
-  std::sort(projectPatterns.begin(), projectPatterns.end(),
-            [](const QString& a, const QString& b) { return a.size() > b.size(); });
-  if (!projectPatterns.isEmpty()) {
-    m_projects = QRegularExpression(
-        QStringLiteral(R"((?<![\w.<-])(?:%1)(?![\w>-]))").arg(projectPatterns.join(QLatin1Char('|'))),
-        QRegularExpression::UseUnicodePropertiesOption | QRegularExpression::CaseInsensitiveOption);
+  m_files = anyOf(filePatterns, QStringLiteral(R"((?<![\w.-])(?:@))"));
+  const auto split = [&held](const QStringList& names, QRegularExpression& words, QRegularExpression& quoted) {
+    QStringList unusual;
+    QStringList every;
+    for (const QString& name : held(names)) {
+      const QString pattern = QRegularExpression::escape(name);
+      every << pattern;
+      if (!ordinaryWord(name)) {
+        unusual << pattern;
+      }
+    }
+    words = anyOf(unusual, kWholeWord);
+    quoted = anyOf(every, kInQuotes);
+  };
+  split(known.designs, m_designs, m_quotedDesigns);
+  split(known.components, m_components, m_quotedComponents);
+  QStringList unusual;
+  QStringList every;
+  for (const QString& name : held(known.projects, Qt::CaseInsensitive)) {
+    if (name.size() < 2) {
+      continue;
+    }
+    const QString pattern = QRegularExpression::escape(name);
+    every << pattern;
+    if (!ordinaryWord(name)) {
+      unusual << pattern;
+    }
   }
+  m_projects = anyOf(unusual, kWholeWord, QRegularExpression::CaseInsensitiveOption);
+  m_projectsAfterLabel = anyOf(every, kWholeWord, QRegularExpression::CaseInsensitiveOption);
 }
 
-QString DesignZipLogMasker::maskMessage(const QString& message) const {
-  // These labels and entries can name designs without their folders.
-  static const QRegularExpression names(
-      QStringLiteral(R"(\A(?:Recent files:|Report design zip (?:missing|left_out):|)"
-                     R"(Project indicator:|Project: (?:local|cloud|no versions|MitCad Cloud)(?= )))"));
-  const QRegularExpressionMatch named = names.match(message);
-  if (named.hasMatch()) {
-    return named.captured() + QStringLiteral(" <redacted>");
-  }
-  if (message.startsWith(QLatin1String("Report design zip removed:"))) {
-    return QStringLiteral("Report design zip removed: <file>.zip");
-  }
-  if (message.startsWith(QLatin1String("Report design zip:"))) {
-    return QStringLiteral("Report design zip: <path>/<file>.zip");
-  }
-  if (message.startsWith(QLatin1String("Libraries in "))) {
-    return QStringLiteral("Libraries in <path>");
-  }
-
-  qsizetype end = message.size();
-  if (message.startsWith(QLatin1String("UI not responding for "))) {
-    const qsizetype lastLine = message.indexOf(QLatin1String("; last line: "));
-    if (lastLine >= 0) {
-      // The watchdog can echo a shortened copy of any earlier message.
-      end = lastLine;
+QString LogMasker::maskLine(const mcp::LogLine& line) const {
+  // The marked names first, each held by one character until the end.
+  QString text;
+  QStringList placeholders;
+  qsizetype last = 0;
+  for (const logname::Span& name : line.names) {
+    // The ring cut a long line: a name may reach past its end.
+    if (name.from < last || name.from >= line.text.size()) {
+      continue;
     }
+    text += line.text.mid(last, name.from - last) + kHeld;
+    placeholders << placeholder(name.kind, line.text.mid(name.from, name.length));
+    last = std::min(name.from + name.length, line.text.size());
   }
-  QString text = message.left(end);
-  if (end != message.size()) {
-    text += QLatin1Char(')');
-  }
+  text += line.text.mid(last);
 
   // Unquoted log fields do not tell us where a path with spaces or
   // punctuation ends. Keep the words before it and an ending extension,
-  // discarding the rest of the payload, including any later paths.
+  // discarding the rest of the payload, including any later paths. A slash
+  // between two marked names starts none.
   static const QRegularExpression pathStart(
-      QStringLiteral(R"((?<![\w.~:/\\-])(?:[A-Za-z]:[\\/]|\\\\|//|file://|~/|/(?![\/\s])))"),
+      QStringLiteral(R"((?<![\w.~:/\\-])(?:[A-Za-z]:[\\/]|\\\\|//|file://|~/|/(?![\/\s\x{FDD0}])))"),
       QRegularExpression::CaseInsensitiveOption);
   const QRegularExpressionMatch path = pathStart.match(text);
-  QString replacement;
+  QString rest;
   if (path.hasMatch()) {
     qsizetype from = path.capturedStart();
     QString tail = text.mid(from).trimmed();
@@ -354,40 +468,50 @@ QString DesignZipLogMasker::maskMessage(const QString& message) const {
       }
     }
     text.truncate(from);
-    replacement = QStringLiteral("<path>");
+    rest = QStringLiteral("<path>");
     const QRegularExpressionMatch extension = kExtension.match(tail);
     if (extension.hasMatch()) {
-      replacement += QStringLiteral("/<file>.") + extension.captured(1);
+      rest += QStringLiteral("/<file>.") + extension.captured(1);
     }
   }
 
-  // Tab labels, and the lines that name a design as its tab does (its
-  // tag color, its floating panels), use the stem. Elsewhere match only
-  // complete file names, so a design called Open does not remove the Open
-  // event's name.
-  static const QStringList stemLabels{
-      QStringLiteral("Document tabs shown:"), QStringLiteral("Title row tabs:"),
-      QStringLiteral("Document tab colors:"), QStringLiteral("Design cue:"),
-      QStringLiteral("Floating panels covered by the active design's:"),
-      QStringLiteral("Floating panels uncovered:")};
-  const bool namesStems = std::any_of(stemLabels.cbegin(), stemLabels.cend(),
-                                      [&text](const QString& label) { return text.startsWith(label); });
-  if (namesStems) {
-    if (!m_tabNames.pattern().isEmpty()) {
-      const qsizetype payload = text.indexOf(QLatin1Char(':')) + 1;
-      text = text.left(payload) + text.mid(payload).replace(m_tabNames, QStringLiteral("<file>"));
+  // The known names without a mark.
+  replaceNames(text, m_files, QStringLiteral("<file>"));
+  replaceNames(text, m_quotedDesigns, QStringLiteral("<file>"));
+  replaceNames(text, m_designs, QStringLiteral("<file>"));
+  replaceNames(text, m_quotedComponents, QStringLiteral("<component>"));
+  replaceNames(text, m_components, QStringLiteral("<component>"));
+  // A project's also after the line's label when it shares a word with the
+  // log's (the label stays readable).
+  const qsizetype label = text.indexOf(QLatin1String(": "));
+  const qsizetype payload = label < 0 ? 0 : label + 2;
+  QString words = text.mid(payload);
+  replaceNames(words, m_projectsAfterLabel, QStringLiteral("<project>"));
+  text = text.left(payload) + words;
+  replaceNames(text, m_projects, QStringLiteral("<project>"));
+
+  // The marked names' placeholders; those after a path went with it.
+  QString masked;
+  qsizetype next = 0;
+  for (const QChar c : std::as_const(text)) {
+    if (c != kHeld) {
+      masked += c;
+    } else if (next < placeholders.size()) {
+      masked += placeholders.at(next++);
     }
-  } else if (!m_files.pattern().isEmpty()) {
-    text.replace(m_files, QStringLiteral("<file>"));
   }
-  // The projects' names after the line's label (the label stays readable
-  // when a project shares a word with it).
-  if (!m_projects.pattern().isEmpty()) {
-    const qsizetype label = text.indexOf(QLatin1String(": "));
-    const qsizetype payload = label < 0 ? 0 : label + 2;
-    text = text.left(payload) + text.mid(payload).replace(m_projects, QStringLiteral("<project>"));
+  return masked + rest;
+}
+
+QString maskedLog(const std::vector<mcp::LogLine>& lines, const KnownNames& known, const MaskContext& context) {
+  const LogMasker masker(known, lines);
+  QStringList texts;
+  for (const mcp::LogLine& line : lines) {
+    mcp::LogLine masked = line;
+    masked.text = masker.maskLine(line);
+    texts << mcp::formatLogLine(masked);
   }
-  return text + replacement;
+  return mask(texts.join(QLatin1Char('\n')), context);
 }
 
 // ---------------------------------------------------------------------------
@@ -449,6 +573,8 @@ CrashReport parseCrashReport(const QByteArray& text) {
       report.signal = value;
     } else if (key == QStringLiteral("address")) {
       report.address = value;
+    } else if (key == QStringLiteral("sent-by")) {
+      report.sentFromOutside = value == QStringLiteral("another process");
     } else if (key == QStringLiteral("message")) {
       report.message = value;
     } else if (key == QStringLiteral("display")) {
@@ -461,6 +587,26 @@ CrashReport parseCrashReport(const QByteArray& text) {
   Q_UNUSED(ended);
   report.valid = !report.signal.isEmpty() && !report.process.isEmpty();
   return report;
+}
+
+QStringList crashWhatHappened(const CrashReport& crash, const QString& process, int earlier) {
+  QStringList what;
+  if (crash.sentFromOutside) {
+    what << QStringLiteral("MitCad %1 (%2, %3) was ended by another program while it was working (%4). "
+                           "The stack shows what it was doing.")
+                .arg(crash.version, process, crash.platform, crash.signal);
+  } else {
+    what << QStringLiteral("MitCad %1 (%2, %3) crashed: %4 at address %5.")
+                .arg(crash.version, process, crash.platform, crash.signal, crash.address);
+  }
+  what << QStringLiteral("Time: %1").arg(QDateTime::fromSecsSinceEpoch(crash.time).toUTC().toString(Qt::ISODate));
+  if (!crash.message.isEmpty()) {
+    what << crash.message;
+  }
+  if (earlier > 0) {
+    what << QStringLiteral("(%1 earlier crash(es) not reported)").arg(earlier);
+  }
+  return what;
 }
 
 Frame parseFrame(const QString& line) {

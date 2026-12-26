@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The part tools/ui-build-mount-web-test.sh brings in (mitcad#6698), as the download (exported to @STEP@, which the test replaces) and as the library part plain-plate: a plate 4 thick along X, 40 x 40, with four 5.5 mm holes through it 12 from its middle each way and no mount setup. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "yz"},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "diameter": 5.5,
+    "placement": {"type": "face", "body": "F1.b0", "face": "F1:top",
+                  "points": [[4, -12, -12], [4, 12, -12], [4, 12, 12], [4, -12, 12]]},
+    "extent": {"type": "through_all"}}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "export", "path": "@STEP@", "bodies": ["F1.b0"], "format": "step"}
+]

@@ -23,6 +23,7 @@
 #include "../framework/NoteRow.hpp"
 #include "ExperimentalNotice.hpp"
 #include "FlightMath.hpp"
+#include "FlowScene.hpp"
 #include "FlowStudy.hpp"
 
 namespace mitcad {
@@ -34,6 +35,16 @@ const QString kKeysSetting = QStringLiteral("testFlight/upArrowRaises");
 constexpr double kHighest = 1000.0;
 constexpr double kFastest = 100.0;
 constexpr double kMostWind = 20.0;
+
+// A start value with its unit; a pasted text may have the unit too, after an
+// ordinary or a nonbreaking space.
+class StartField : public QDoubleSpinBox {
+public:
+  QValidator::State validate(QString& text, int& pos) const override {
+    simulate::joinTypedUnit(text, suffix());
+    return QDoubleSpinBox::validate(text, pos);
+  }
+};
 
 QLabel* readout(const char* name, const QString& tip, int width) {
   auto* label = new QLabel;
@@ -65,7 +76,7 @@ FlightDock::FlightDock(QWidget* parent) : QDockWidget(tr("Test Flight"), parent)
     starts->addWidget(field);
   };
   const auto number = [this](const char* name, const QString& accessible, const QString& tip) {
-    auto* field = new QDoubleSpinBox;
+    auto* field = new StartField;
     field->setObjectName(QString::fromLatin1(name));
     field->setAccessibleName(accessible);
     field->setToolTip(tip);
@@ -79,7 +90,7 @@ FlightDock::FlightDock(QWidget* parent) : QDockWidget(tr("Test Flight"), parent)
   m_speed = number("testFlightSpeed", tr("Start speed"),
                    tr("The speed through the air at the start; Balanced: the speed it flies at hands off"));
   m_speed->setSpecialValueText(tr("Balanced"));
-  m_wind = number("testFlightWind", tr("Wind"), tr("The wind 2 m over the ground; it grows with the height"));
+  m_wind = number("testFlightWind", tr("Wind"), tr("The wind 2\u00a0m over the ground; it grows with the height"));
   labeled(tr("Height"), m_height);
   labeled(tr("Speed"), m_speed);
   labeled(tr("Wind"), m_wind);
@@ -197,7 +208,7 @@ void FlightDock::setFlight(const QString& study, const Start& start, const QStri
   const auto put = [](QDoubleSpinBox* field, const simulate::QuantityUnit& unit, double least, double most,
                       double value) {
     const QSignalBlocker block(field);
-    field->setSuffix(QStringLiteral(" ") + unit.name);
+    field->setSuffix(simulate::withUnit(QString(), unit.name));
     field->setRange(simulate::toShown(least, unit), simulate::toShown(most, unit));
     field->setValue(simulate::toShown(value, unit));
   };
@@ -271,7 +282,7 @@ void FlightDock::setReadout(double speed, double height, double angle, double st
 void FlightDock::setThrottle(double share) {
   m_throttleNow->setVisible(share >= 0.0);
   if (share >= 0.0) {
-    m_throttleNow->setText(tr("Throttle %1 %").arg(QString::number(100.0 * share, 'f', 0)));
+    m_throttleNow->setText(simulate::flightThrottleText(share));
   }
   showKeys();
 }
@@ -281,7 +292,8 @@ void FlightDock::setMessage(const QString& text) {
   m_message->setVisible(!text.isEmpty());
   if (text != m_loggedMessage) {
     m_loggedMessage = text;
-    qInfo().noquote() << QStringLiteral("Test flight message: %1").arg(text.isEmpty() ? QStringLiteral("none") : text);
+    qInfo().noquote() << QStringLiteral("Test flight message: %1")
+                             .arg(text.isEmpty() ? QStringLiteral("none") : simulate::loggedText(text));
   }
 }
 

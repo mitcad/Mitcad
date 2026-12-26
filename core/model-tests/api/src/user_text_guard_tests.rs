@@ -161,33 +161,40 @@ fn older_kernel_texts_with_names_and_points_are_cleaned_for_people() {
 
 #[test]
 fn a_thread_s_refusal_names_no_face() {
-    let mut b = block();
-    let face = format!("F{}:side(c1[c4,c2])", b.extrude.0);
+    // A rod 6 across and 30 long, a modelled thread on its side.
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 6}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+               "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+               "extent": {"type": "distance", "distance": 30}, "operation": "new_body"}}),
+    );
+    let face = "F2:side(c1)";
     let text = FeatureError::new("the face is too thin for the thread")
-        .at(NoticePlace::face(face.as_str()))
+        .at(NoticePlace::face(face))
         .with_detail(format!("face {face} is too thin for the thread"))
         .text();
-    b.doc
-        .kernel()
-        .fail_text
-        .borrow_mut()
-        .insert("chamfer", text);
+    doc.kernel().fail_text.borrow_mut().insert("thread", text);
     let result = command(
-        &mut b.doc,
-        json!({"cmd": "add_feature", "def": {"type": "chamfer", "body": "F2.b0",
-               "edges": [corner(b.extrude, 1, 0).to_string()],
-               "size": {"type": "equal_distance", "distance": 1}}}),
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "thread",
+               "faces": [{"body": "F2.b0", "face": face}],
+               "thread": {"designation": "M6x1", "class": "6g"},
+               "modeled": true, "length": 15}}),
     );
+    assert!(doc.kernel().count("thread") > 0, "{result}");
     assert_messages_plain(&result);
     assert_eq!(
         result["error_notice"]["places"][0]["name"],
         json!(face),
         "{result}"
     );
-    assert!(
-        result["error"].as_str().unwrap().contains(&face),
-        "{result}"
-    );
+    assert!(result["error"].as_str().unwrap().contains(face), "{result}");
 }
 
 #[test]

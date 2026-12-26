@@ -406,3 +406,77 @@ fn a_grids_free_height_is_written_from_the_design_and_checked() {
         assert!(has(expected), "{expected}\n{errors:#?}");
     }
 }
+
+/// A retaining ring's groove (mitcad#6397): its standard and the option its
+/// size goes to are written from the design, and `library check` refuses an
+/// option the design lacks and a manifest that says otherwise.
+#[test]
+fn a_rings_groove_is_written_from_the_design_and_its_option_checked() {
+    let scratch = Scratch::new("library-mounts-groove");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    let dir = scratch.join("mounts");
+    let answer = library_command(
+        &cache,
+        None,
+        json!({"cmd": "library_init", "dir": dir, "id": "test-rings", "name": "Test rings",
+               "license": "CC0-1.0", "authors": ["Mount makers"]}),
+    );
+    assert_eq!(answer["id"], "test-rings", "{answer}");
+    // A ring without its option, and the same with it.
+    let lacking = design(
+        [25.0, 25.0, 1.2],
+        &[(
+            [12.5, 12.5, 1.2],
+            [0.0, 0.0, 1.0],
+            json!({"name": "groove", "kind": "shaft",
+                   "groove": {"standard": "din_471", "size": "Size"}}),
+        )],
+    );
+    let mut doc = Document::from_json(&lacking, MockKernel::default()).unwrap();
+    doc.command(
+        &json!({"cmd": "add_parameter", "name": "Size", "expression": "25 mm"}).to_string(),
+    )
+    .unwrap();
+    let added = library_command(
+        &cache,
+        None,
+        json!({"cmd": "library_add", "dir": dir, "text": doc.to_json(), "id": "ring",
+               "name": "Ring", "category": "rings"}),
+    );
+    assert_eq!(added["errors"], json!([]), "{added}");
+    let manifest = manifest_of(&dir);
+    assert_eq!(
+        component(&manifest, "ring")["mounts"][0]["groove"],
+        json!({"standard": "din_471", "size": "Size"}),
+        "{manifest}"
+    );
+    let (errors, _) = check(&cache, &dir);
+    assert_eq!(errors, Vec::<String>::new());
+
+    fs::write(dir.join("rings/ring.mitcad"), &lacking).unwrap();
+    let (errors, _) = check(&cache, &dir);
+    let expected = "ring: rings/ring.mitcad: the mount frame groove: groove: the design has no \
+                    option Size";
+    assert!(
+        errors.iter().any(|e| e.contains(expected)),
+        "{expected}\n{errors:#?}"
+    );
+
+    // The manifest names another standard than the design.
+    fs::write(dir.join("rings/ring.mitcad"), doc.to_json()).unwrap();
+    let mut broken = manifest.clone();
+    for c in broken["components"].as_array_mut().unwrap() {
+        c["mounts"][0]["groove"]["standard"] = json!("din_472");
+    }
+    fs::write(dir.join("mitcad-library.json"), broken.to_string()).unwrap();
+    let (errors, _) = check(&cache, &dir);
+    let has = |text: &str| errors.iter().any(|e| e.contains(text));
+    assert!(
+        has("groove din_472, its size Size in the manifest"),
+        "{errors:#?}"
+    );
+    assert!(
+        has("groove din_471, its size Size in the design"),
+        "{errors:#?}"
+    );
+}

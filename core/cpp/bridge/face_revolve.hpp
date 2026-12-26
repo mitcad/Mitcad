@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_revolve.rs (mitcad#539).
+// C++ half of core/ffi-kernel/src/kernel/face_revolve.rs (mitcad#539).
 
 #include <memory>
 

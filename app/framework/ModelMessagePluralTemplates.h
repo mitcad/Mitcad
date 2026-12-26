@@ -25,6 +25,7 @@ inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n holes larger than the size to fill were left open"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n holes too small to fill at the weld tolerance were left open"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n holes with more than 4096 edges were left open"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n occurrences had the same numbers as earlier ones of their components and have been given the next free numbers"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n offsets are left out of the sketch"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n parameters of the file could not be read: the dimensions and parameters that use them keep their stored values"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n pieces of the mesh could not be oriented (a surface with one side only); left as they were"),

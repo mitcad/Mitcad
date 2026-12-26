@@ -54,7 +54,17 @@
 # line with that reason, here or on a node, and the self-test then ends with
 # ctest's skip (77) when nothing failed, never a pass.
 #
-# Usage: tools/check-crash-backtraces.sh --testrun FILE [--ctest FILE] [DIR]
+# With --library-program FILE only one other run, here (mitcad#6809; the
+# ctest repo.crash-backtraces-library): FILE is a small program that loads
+# the shared core, the kernel's large library, and crashes in a call that
+# goes through it (geometry/tests/crash_in_library.cpp). Its dump is read as
+# in a check, within a memory limit: with the check's folder of copies
+# (MITCAD_CRASH_GDB_DIR, here one of the test's own), by the test library's
+# call (--crash-backtraces). The file must name the crashing function, the
+# library's function that called it and the waiting thread's.
+#
+# Usage: tools/check-crash-backtraces.sh --testrun FILE [--ctest FILE]
+#          [--library-program FILE] [DIR]
 #   FILE: the build's mitcad-testrun, also the crashing child; --ctest: the
 #   ctest the runner runs (default: ctest on the PATH); DIR: the scratch
 #   files, overwritten by each run (default build/crash-backtraces-self-test).
@@ -64,14 +74,21 @@ set -u
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TESTRUN=""
 CTEST=ctest
+LIBRARY_PROGRAM=""
+# The crashing program's name, as the backtrace file's header has it.
+CHILD=mitcad-testrun
 while [ $# -gt 0 ]; do
   case $1 in
-    --testrun | --ctest)
+    --testrun | --ctest | --library-program)
       if [ $# -lt 2 ]; then
-        echo "usage: $0 --testrun FILE [--ctest FILE] [DIR]" >&2
+        echo "usage: $0 --testrun FILE [--ctest FILE] [--library-program FILE] [DIR]" >&2
         exit 2
       fi
-      if [ "$1" = --testrun ]; then TESTRUN=$2; else CTEST=$2; fi
+      case $1 in
+        --testrun) TESTRUN=$2 ;;
+        --ctest) CTEST=$2 ;;
+        *) LIBRARY_PROGRAM=$2 ;;
+      esac
       shift 2
       ;;
     *) break ;;
@@ -256,8 +273,8 @@ check_file() {
     echo "FAIL: $where: $(grep -m1 '^No backtrace:' "$file") ($file)"
     return
   fi
-  grep -q '^program: .*mitcad-testrun' "$file" || {
-    echo "FAIL: $where: $file does not name the program (mitcad-testrun)"
+  grep -q "^program: .*$CHILD" "$file" || {
+    echo "FAIL: $where: $file does not name the program ($CHILD)"
     bad=1
   }
   grep -q "signal $signal" "$file" || {
@@ -331,6 +348,30 @@ run_ui_node() {
     2> "$2/ui-crash-$3.node.log"
 }
 
+# run_library_here DIR KIND: the program with the large library crashes in
+# DIR/run, tagged as a test, and its dump is read with DIR/marks for the
+# check's folder.
+run_library_here() {
+  local tag="library-$$-$SECONDS" since
+  since=$(date +%s)
+  # A crash is waited for when the log names one: the program prints it.
+  (
+    cd "$1/run" || exit 2
+    ulimit -S -c "$(ulimit -H -c)"
+    MITCAD_TEST_CORE_TAG=$tag "$LIBRARY_PROGRAM"
+    echo "the program ended with status $?"
+  ) > "$1/library-$2.log" 2>&1
+  env -u MITCAD_CRASH_GDB_GATE MITCAD_CRASH_GDB_DIR="$1/marks" \
+    "$TESTRUN" --crash-backtraces --tag "$tag" --since "$since" --out "$1/library-$2" \
+    --dir "$1/run" --log "$1/library-$2.log" >> "$1/library-$2.log" 2>&1
+}
+
+# clear_marks DIR: the copies and marks of a run in DIR/marks go (a copy is
+# over half a gigabyte).
+clear_marks() {
+  rm -f -- "$1"/marks/*.nodebug "$1"/marks/*.making "$1"/marks/*.part
+}
+
 # one_case WHERE HOW KIND PREFIX FOLDER PROBE RUN...: runs RUN (twice when
 # the first left no backtrace file that the host's settings do not explain)
 # and checks its file and its naming
@@ -401,6 +442,50 @@ node_runs() {
     done
   } > "$dir/result.txt" 2>&1
 }
+
+# The program with a large library alone, on this machine.
+if [ -n "$LIBRARY_PROGRAM" ]; then
+  if [ ! -x "$LIBRARY_PROGRAM" ]; then
+    echo "FAIL: no program at '$LIBRARY_PROGRAM' (--library-program)"
+    exit 1
+  fi
+  CHILD=$(basename "$LIBRARY_PROGRAM")
+  dir=$WORK/library
+  prefix=$dir/library-segv
+  mkdir -p "$dir/run" "$dir/marks" || exit 2
+  clear_marks "$dir"
+  trap 'clear_marks "$dir"' EXIT
+  where="this machine ($HERE)"
+  bash "$WORK/probe.sh" "$dir/run" > "$dir/probe.txt" 2>&1
+  if grep -q '^gdb none' "$dir/probe.txt"; then
+    echo "skipped: $where has no gdb, so the test runner reads no backtrace here"
+    exit 77
+  fi
+  one_case "$where" library-here segv "$prefix" "$dir/run" "$dir/probe.txt" \
+    run_library_here "$dir" segv > "$dir/result.txt" 2>&1
+  cat "$dir/result.txt"
+  if grep -q '^FAIL' "$dir/result.txt"; then
+    file=$(backtraces "$prefix" "$prefix.mark" | head -n 1)
+    [ -z "$file" ] || head -c 4000 "$file"
+    exit 1
+  fi
+  if grep -q '^skip: ' "$dir/result.txt"; then
+    echo "skipped: this machine keeps no core dump of the test (the line above)"
+    exit 77
+  fi
+  file=$(backtraces "$prefix" "$prefix.mark" | head -n 1)
+  for want in 'copies without debug information: .*libmitcad-core\.so' \
+    'mitcad::geometry::run_operation(.* from /.*/libmitcad-core\.so$'; do
+    grep -q "$want" "$file" || {
+      echo "FAIL: $where: $file has no line '$want'"
+      head -c 4000 "$file"
+      exit 1
+    }
+  done
+  grep 'mitcad::geometry::run_operation(' "$file" | head -n 1
+  echo "ok  a small program's crash in a call through a large library is told by names"
+  exit 0
+fi
 
 # The nodes first, in the background, each on its own.
 : > "$WORK/node-results.txt"

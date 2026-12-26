@@ -12,6 +12,7 @@
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QMetaType>
+#include <QSet>
 #include <QSettings>
 #include <QVariant>
 #include <QtLogging>
@@ -28,6 +29,20 @@ int s_loadCount = 0;
 QString shownPath(const QString& place) { return QStringList(place.split(QLatin1Char('/'))).join(QStringLiteral(" › ")); }
 
 bool parseEntries(const QJsonValue& value, std::vector<LayoutEntry>* entries, const QString& where, QString* error);
+
+// An entry's `space` (mitcad#6208): "model", "sheet" or none.
+bool parseSpace(const QJsonObject& object, LayoutEntry* entry, const QString& where, QString* error) {
+  const QJsonValue value = object.value(QStringLiteral("space"));
+  if (value.isUndefined()) {
+    return true;
+  }
+  entry->space = value.toString();
+  if (entry->space != LayoutEntry::kModelSpace && entry->space != LayoutEntry::kSheetSpace) {
+    *error = QStringLiteral("the space of %1 in %2 is neither model nor sheet").arg(entry->id, where);
+    return false;
+  }
+  return true;
+}
 
 bool parseEntry(const QJsonValue& value, LayoutEntry* entry, const QString& where, QString* error) {
   if (value.isString()) {
@@ -52,7 +67,8 @@ bool parseEntry(const QJsonValue& value, LayoutEntry* entry, const QString& wher
     }
     *entry = LayoutEntry::command(id, object.value(QStringLiteral("button")).toBool());
     entry->repeat = object.value(QStringLiteral("repeat")).toBool();
-    return true;
+    entry->during = object.value(QStringLiteral("while")).toString();
+    return parseSpace(object, entry, where, error);
   }
   if (object.contains(QStringLiteral("submenu"))) {
     entry->kind = LayoutEntry::Kind::Submenu;
@@ -62,7 +78,8 @@ bool parseEntry(const QJsonValue& value, LayoutEntry* entry, const QString& wher
       *error = QStringLiteral("a submenu without a key in %1").arg(where);
       return false;
     }
-    return parseEntries(object.value(QStringLiteral("entries")), &entry->entries, where + QLatin1Char('/') + entry->id,
+    return parseSpace(object, entry, where, error) &&
+           parseEntries(object.value(QStringLiteral("entries")), &entry->entries, where + QLatin1Char('/') + entry->id,
                         error);
   }
   if (object.contains(QStringLiteral("extra"))) {
@@ -72,7 +89,7 @@ bool parseEntry(const QJsonValue& value, LayoutEntry* entry, const QString& wher
       *error = QStringLiteral("an extra without a key in %1").arg(where);
       return false;
     }
-    return true;
+    return parseSpace(object, entry, where, error);
   }
   *error = QStringLiteral("an entry of %1 is no command, submenu or extra").arg(where);
   return false;
@@ -104,11 +121,17 @@ QJsonArray entriesJson(const std::vector<LayoutEntry>& entries) {
 }
 
 QJsonValue entryJson(const LayoutEntry& entry) {
+  const auto withSpace = [&entry](QJsonObject object) {
+    if (!entry.space.isEmpty()) {
+      object.insert(QStringLiteral("space"), entry.space);
+    }
+    return object;
+  };
   switch (entry.kind) {
   case LayoutEntry::Kind::Separator:
     return kSeparator;
   case LayoutEntry::Kind::Command: {
-    if (!entry.button && !entry.repeat) {
+    if (!entry.button && !entry.repeat && entry.during.isEmpty() && entry.space.isEmpty()) {
       return entry.id;
     }
     QJsonObject object{{QStringLiteral("command"), entry.id}};
@@ -118,17 +141,20 @@ QJsonValue entryJson(const LayoutEntry& entry) {
     if (entry.repeat) {
       object.insert(QStringLiteral("repeat"), true);
     }
-    return object;
+    if (!entry.during.isEmpty()) {
+      object.insert(QStringLiteral("while"), entry.during);
+    }
+    return withSpace(object);
   }
   case LayoutEntry::Kind::Extra:
-    return QJsonObject{{QStringLiteral("extra"), entry.id}};
+    return withSpace(QJsonObject{{QStringLiteral("extra"), entry.id}});
   case LayoutEntry::Kind::Submenu: {
     QJsonObject object{{QStringLiteral("submenu"), entry.id}};
     if (!entry.icon.isEmpty()) {
       object.insert(QStringLiteral("icon"), entry.icon);
     }
     object.insert(QStringLiteral("entries"), entriesJson(entry.entries));
-    return object;
+    return withSpace(object);
   }
   }
   return QJsonValue();
@@ -208,6 +234,20 @@ void collectPlacesOf(const std::vector<LayoutEntry>& entries, const QString& pla
   }
 }
 
+// The same for every command at once: `place` added to each one's list.
+void collectPlacesOfAll(const std::vector<LayoutEntry>& entries, const QString& place, bool repeats,
+                        QHash<QString, QStringList>* places) {
+  QSet<QString> here;
+  for (const LayoutEntry& entry : entries) {
+    if (entry.kind == LayoutEntry::Kind::Command && entry.repeat == repeats && !here.contains(entry.id)) {
+      here.insert(entry.id);
+      (*places)[entry.id].append(place);
+    } else if (entry.kind == LayoutEntry::Kind::Submenu) {
+      collectPlacesOfAll(entry.entries, place + QLatin1Char('/') + entry.id, repeats, places);
+    }
+  }
+}
+
 // Whether the entries hold the command; `repeats`: also as a repeat.
 bool containsCommand(const std::vector<LayoutEntry>& entries, const QString& id, bool repeats) {
   for (const LayoutEntry& entry : entries) {
@@ -270,6 +310,39 @@ std::vector<LayoutEntry> resolvedEntries(const std::vector<LayoutEntry>& entries
   return kept;
 }
 
+// The entries shown in a drawing's `space` (mitcad#6208): those of the
+// other space left out, a submenu with its entries.
+std::vector<LayoutEntry> entriesOfSpace(const std::vector<LayoutEntry>& entries, const QString& space) {
+  std::vector<LayoutEntry> kept;
+  for (const LayoutEntry& entry : entries) {
+    if (!entry.space.isEmpty() && entry.space != space) {
+      continue;
+    }
+    kept.push_back(entry);
+    if (entry.kind == LayoutEntry::Kind::Submenu) {
+      kept.back().entries = entriesOfSpace(entry.entries, space);
+    }
+  }
+  return kept;
+}
+
+// The space of the command's entry among `entries` (its own, else its
+// submenu's `around`); false when they do not hold it as `repeats` says.
+bool findSpace(const std::vector<LayoutEntry>& entries, const QString& id, bool repeats, const QString& around,
+               QString* space) {
+  for (const LayoutEntry& entry : entries) {
+    const QString here = entry.space.isEmpty() ? around : entry.space;
+    if (entry.kind == LayoutEntry::Kind::Command && entry.id == id && (repeats || !entry.repeat)) {
+      *space = here;
+      return true;
+    }
+    if (entry.kind == LayoutEntry::Kind::Submenu && findSpace(entry.entries, id, repeats, here, space)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int commandIndex(const std::vector<LayoutEntry>& entries, const QString& id) {
   for (std::size_t i = 0; i < entries.size(); ++i) {
     if (entries[i].kind == LayoutEntry::Kind::Command && entries[i].id == id) {
@@ -296,6 +369,9 @@ QString opName(LayoutChange::Op op) {
 }
 
 } // namespace
+
+const QString LayoutEntry::kModelSpace = QStringLiteral("model");
+const QString LayoutEntry::kSheetSpace = QStringLiteral("sheet");
 
 LayoutEntry LayoutEntry::command(const QString& id, bool button) {
   LayoutEntry entry;
@@ -453,6 +529,36 @@ const std::vector<LayoutEntry>* CommandLayout::entries(const QString& place) con
   return const_cast<CommandLayout*>(this)->entries(place);
 }
 
+CommandLayout CommandLayout::forSpace(const QString& space) const {
+  CommandLayout layout = *this;
+  for (LayoutTab& tab : layout.tabs) {
+    for (LayoutGroup& group : tab.groups) {
+      group.entries = entriesOfSpace(group.entries, space);
+    }
+  }
+  return layout;
+}
+
+QString CommandLayout::spaceOf(const QString& id) const {
+  for (const bool repeats : {false, true}) {
+    for (const LayoutTab& tab : tabs) {
+      for (const LayoutGroup& group : tab.groups) {
+        QString space;
+        if (findSpace(group.entries, id, repeats, QString(), &space)) {
+          return space;
+        }
+      }
+    }
+  }
+  return QString();
+}
+
+QString CommandLayout::duringAt(const QString& place, const QString& id) const {
+  const std::vector<LayoutEntry>* found = entries(commandPlace(place, id));
+  const int index = found != nullptr ? commandIndex(*found, id) : -1;
+  return index >= 0 ? (*found)[static_cast<std::size_t>(index)].during : QString();
+}
+
 QStringList CommandLayout::places() const {
   QStringList places;
   for (const LayoutTab& tab : tabs) {
@@ -498,6 +604,24 @@ QStringList CommandLayout::placesOf(const QString& id) const {
   for (const bool repeats : {false, true}) {
     for (const LayoutEntry& menu : menus) {
       collectPlacesOf(menu.entries, kMenuPrefix + QLatin1Char('/') + menu.id, id, repeats, &places);
+    }
+  }
+  return places;
+}
+
+QHash<QString, QStringList> CommandLayout::placesOfAll() const {
+  // In placesOf's order.
+  QHash<QString, QStringList> places;
+  for (const bool repeats : {false, true}) {
+    for (const LayoutTab& tab : tabs) {
+      for (const LayoutGroup& group : tab.groups) {
+        collectPlacesOfAll(group.entries, tab.key + QLatin1Char('/') + group.key, repeats, &places);
+      }
+    }
+  }
+  for (const bool repeats : {false, true}) {
+    for (const LayoutEntry& menu : menus) {
+      collectPlacesOfAll(menu.entries, kMenuPrefix + QLatin1Char('/') + menu.id, repeats, &places);
     }
   }
   return places;
@@ -1474,7 +1598,13 @@ CommandLayout LayoutUserLayer::applied(const CommandLayout& base) const {
       }
       const int after = change.after.isEmpty() ? -1 : commandIndex(*entries, change.after);
       const auto at = after >= 0 ? entries->begin() + after + 1 : entries->end();
-      entries->insert(at, LayoutEntry::command(change.id));
+      LayoutEntry added = LayoutEntry::command(change.id);
+      // A command of one of a drawing's spaces (mitcad#6208) stays there
+      // in the group the user gave it too.
+      added.space = base.spaceOf(change.id);
+      // So does one shown only while something lasts (mitcad#6869).
+      added.during = base.duringAt(base.placesOf(change.id).value(0), change.id);
+      entries->insert(at, std::move(added));
       break;
     }
     case LayoutChange::Op::Button: {

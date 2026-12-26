@@ -4,7 +4,7 @@
 # check-all sources: app/framework/NoticePlaces.cpp app/framework/CommandMessage.cpp app/framework/CommandPanel.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/MessageBand.cpp app/framework/TestDriver.cpp
 # check-all sources: app/commands/FilletCommands.cpp core/model-base/src/notice.rs core/model/src/recompute.rs
-# check-all sources: core/model-api/src/lib.rs core/ffi/src/kernel/dressup.rs core/cpp/bridge/dressup.cpp
+# check-all sources: core/model-api/src/lib.rs core/ffi-kernel/src/kernel/dressup.rs core/cpp/bridge/dressup.cpp
 # check-all sources: geometry/src/dressup.cpp geometry/src/dressup_check.cpp
 # check-all sources: tools/ui-scripts/notice-places.mitcad-ui tools/ui-scripts/notice-places.json tools/cli
 # check-all sources: tools/ui-scripts/notice-places-region.mitcad-ui tools/ui-scripts/notice-places-region.json

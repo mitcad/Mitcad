@@ -36,6 +36,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
@@ -462,6 +463,9 @@ void LibraryPicker::scheduleLogPlaces() {
 }
 
 void LibraryPicker::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

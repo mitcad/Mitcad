@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/connected_pieces.rs (mitcad#3208): the
+// C++ half of core/ffi-kernel/src/kernel/connected_pieces.rs (mitcad#3208): the
 // separate pieces of a body, which Split Body's Separate Pieces keeps some
 // of.
 

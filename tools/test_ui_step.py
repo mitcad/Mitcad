@@ -68,10 +68,12 @@ sleep() { command sleep 0.05; }
 """
 
 # A stand-in UI test: the exit status of its next run from plan/<name> (a
-# line a run, 0 after the last), and a line for each run in ran/<name>.
+# line a run, 0 after the last), and a line for each run in ran/<name>; with a
+# file goals-<name>, the run's goal line.
 UI_TEST = """#!/usr/bin/env bash
 n=$(grep -c . "$STUB_DIR/ran/{name}")
 echo run >> "$STUB_DIR/ran/{name}"
+[ ! -s "$STUB_DIR/goals-{name}" ] || echo "goal: run $((n + 1)) $(cat "$STUB_DIR/goals-{name}")"
 command sleep 0.1
 exit "$(sed -n "$((n + 1))p" "$STUB_DIR/plan/{name}" | grep . || echo 0)"
 """
@@ -239,6 +241,19 @@ class UiStep(unittest.TestCase):
         # The table of the step before is emptied.
         self.assertEqual(sorted((n, a, h, st) for n, a, h, _, _, st in self.starts()),
                          [("ui-pick", 1, "local", 0), ("ui-sweep", 1, "local", 0)])
+
+    def test_the_goal_lines_of_every_run_are_in_the_output(self):
+        # mitcad#6489: the first run missed a goal and the second passed; the
+        # test's own log holds the second's lines only.
+        out = self.step({"dense": [1, 0], "pick": [0], "sweep": [0]}, goals_dense="of the scene\n",
+                        goals_pick="of a pick\n")
+        self.assertEqual(sorted(x for x in out if "goal: " in x),
+                         ["      goal: run 1 of a pick", "      goal: run 1 of the scene",
+                          "      goal: run 2 of the scene"])
+        failed = next(i for i, x in enumerate(out) if x.startswith("   FAIL ui-dense ("))
+        self.assertEqual(out[failed + 1:failed + 3],
+                         ["ui-dense (FAIL): the failure line", "      goal: run 1 of the scene"])
+        self.assertNotIn("run 1", self.read("build/check-logs/ui-dense.log"))
 
     def test_the_phases_stay_out_of_the_phase_file(self):
         with open(CHECK, encoding="utf-8") as f:

@@ -6,6 +6,7 @@
 //! `sketch.insert_block` and `sketch.explode_block`, and the `sketch_blocks`
 //! query.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -21,7 +22,8 @@ use mitcad_model::sketch::ConstraintUid;
 use mitcad_model::sketch::block::SketchBlock;
 use mitcad_model::sketch::clipboard::Fragment;
 use mitcad_model::sketch::modify::Item;
-use mitcad_model::{BlockEdit, Document, ModelError};
+use mitcad_model::{Document, ModelError};
+use mitcad_model_commands::BlockEdit;
 
 named_enum! {
     #[derive(Debug, Deserialize)]

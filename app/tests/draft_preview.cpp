@@ -80,11 +80,11 @@ QJsonObject response(const QString& command, std::optional<QPointF> base) {
   return r;
 }
 
-// Runs the event loop until `done` or a second has gone.
-template <typename Done> bool waitFor(Done done) {
+// Runs the event loop until `done` or `limitMs` have gone.
+template <typename Done> bool waitFor(Done done, qint64 limitMs = 1000) {
   QElapsedTimer clock;
   clock.start();
-  while (!done() && clock.elapsed() < 1000) {
+  while (!done() && clock.elapsed() < limitMs) {
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
   }
   return done();
@@ -205,10 +205,10 @@ int draftPreviewTests() {
   // The added line's middle (25,10 → 60,170) painted.
   check(paintedNear(image, QPoint(60, 170), 2), "the added line painted");
 
-  // The same pointer again: nothing asked.
+  // The same pointer again: nothing asked, a few frames later either.
   previewer.pointAt(QPointF(50.0, 20.0), 0.5, true);
-  QCoreApplication::processEvents();
-  check(asked.size() == 1, "the same pointer is not asked again");
+  check(!waitFor([&] { return asked.size() > 1; }, 4 * DraftPreviewer::kFrameMs),
+        "the same pointer is not asked again");
 
   // A new step drops the preview until the pointer is given again.
   previewer.takeResponse(response(QStringLiteral("line"), QPointF(50.0, 20.0)));

@@ -19,6 +19,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Theme.hpp"
 
 namespace mitcad {
@@ -395,6 +396,9 @@ void BindingsCard::hideEvent(QHideEvent* event) {
 }
 
 void BindingsCard::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

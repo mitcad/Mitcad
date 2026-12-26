@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-ffi-imports"
+description = "The file imports that build their bodies with OCCT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No test binary, as the bridges' crate (mitcad#4433, core/ffi/Cargo.toml):
+# a program of this crate links only with the bridges' C++ side and OCCT.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+cxx.workspace = true
+mitcad-model.workspace = true
+mitcad-model-api = { path = "../model-api" }
+mitcad-ffi-kernel = { path = "../ffi-kernel" }
+# The commands an import runs, and the model code they share with it.
+mitcad-ffi-commands = { path = "../ffi-commands" }
+serde.workspace = true
+serde_json.workspace = true
+# The .f3d reader's crates (mitcad#781): the ASM B-rep reader, the dump IR,
+# the document of the file and the design segment.
+mitcad-asm = { path = "../asm" }
+mitcad-dump = { path = "../dump" }
+mitcad-f3d-file = { path = "../f3d-file" }
+mitcad-f3d-design = { path = "../f3d-design" }
+# The .f3d import with the timeline (T1).
+mitcad-import = { path = "../import" }
+# The IFC import (mitcad#273, mitcad#775).
+mitcad-import-ifc = { path = "../import-ifc" }
+mitcad-ifc = { path = "../ifc" }
+# The .rvt and .rfa import (mitcad#274, mitcad#775).
+mitcad-import-rvt = { path = "../import-rvt" }
+mitcad-rvt = { path = "../rvt" }
+# The FreeCAD .FCStd import (mitcad#775).
+mitcad-import-fcstd = { path = "../import-fcstd" }
+# The .ipt import (mitcad#60).
+mitcad-ipt = { path = "../ipt" }
+# The .dwg import (mitcad#453): its 3D content (the feature `solids`).
+mitcad-dwg = { path = "../dwg", features = ["solids"] }
+# The .3dm import (mitcad#1715): B-reps, extrusions, meshes and blocks.
+mitcad-3dm = { path = "../3dm" }
+# The .serp import's test file with B-reps OCCT wrote (mitcad#1870).
+mitcad-serp = { path = "../serp" }
+# The .sldprt and .sldasm import (mitcad#2929): the containers, the XT
+# bodies and the component tree; the .sldasm import's mates as joints,
+# below the bridges where their tests run (mitcad#4444).
+mitcad-sldprt = { path = "../sldprt" }
+mitcad-xt = { path = "../xt" }
+mitcad-import-sldprt = { path = "../import-sldprt" }
+# The steps and the stop of a long read of an .f3d file (mitcad#6090).
+mitcad-reading = { path = "../reading" }
+# The .par, .psm and .asm import (mitcad#6766): the documents, their XT
+# bodies and an assembly's references.
+mitcad-par = { path = "../par" }

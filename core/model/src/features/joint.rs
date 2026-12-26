@@ -30,10 +30,11 @@ use serde::{Deserialize, Serialize};
 use super::construction::datum_kind;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
+use super::mount_thread::{MountThread, MountThreadSide};
 use super::pattern::none;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ValueInput,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, RecomputeRole,
+    References, ValueInput, is_false,
 };
 use crate::datum::{Datum, DatumPlane, Vec3};
 use crate::ids::OccurrenceUid;
@@ -66,6 +67,12 @@ pub struct FrameOverride {
     /// and `x_axis`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relative: Option<RelativeFrame>,
+    /// The origin is on a hole or a round end of an ordinary body that a
+    /// threaded end stands in or on (mitcad#6920, `thread_bore.rs`): the
+    /// body's side of the joint then has its thread, its length and its rim
+    /// from the body itself. The frame is the same with it and without.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub thread_end: bool,
 }
 
 /// A frame override's origin and axes in the resolved frame's own axes
@@ -658,6 +665,11 @@ pub struct JointDef<P = ParamId> {
     /// each offset without one is the plain value along the joint's axis.
     #[serde(default, skip_serializing_if = "OffsetFrom::is_empty")]
     pub offset_from: OffsetFrom,
+    /// Gap (mitcad#6756): how far the shoulder of the outside thread stays
+    /// off the rim of the inside one, mm, 0 or more, where both origins are
+    /// threaded ends; the ends' default without it. Unused elsewhere.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub gap: Option<P>,
 }
 
 impl<P> JointDef<P> {
@@ -679,6 +691,7 @@ impl<P> JointDef<P> {
             position: with(map_position),
             start: clone,
             offset_from: clone,
+            gap: option,
         }
     }
 
@@ -740,7 +753,27 @@ impl FeatureInfo for JointDef {
     }
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
+        check_gap(self.gap.map(value))?;
         check_limits(&self.limits, &self.position, &mut |id| Ok(value(id)))
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: applied to the whole assembly.
+        false
+    }
+}
+
+/// A joint's Gap is no less than the shoulder against the rim.
+pub(crate) fn check_gap(gap: Option<f64>) -> Result<(), String> {
+    match gap {
+        Some(gap) if !(gap.is_finite() && gap >= 0.0) => {
+            Err("Gap must be 0 or more: at 0 the shoulder stands against the rim.".to_owned())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -752,6 +785,7 @@ impl<K: Kernel> Evaluate<K> for JointDef {
             .chain(&self.y_offset)
             .chain(&self.offset)
             .chain(&self.angle)
+            .chain(&self.gap)
             .copied()
             .collect();
         read_values(ctx, &params, &self.limits, &self.position)?;
@@ -940,6 +974,15 @@ impl FeatureInfo for AsBuiltJointDef {
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         check_limits(&self.limits, &self.position, &mut |id| Ok(value(id)))
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: applied to the whole assembly.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for AsBuiltJointDef {
@@ -1078,7 +1121,7 @@ impl<P> MountValue<P> {
         values.map(Self::Number)
     }
 
-    fn map_param<Q, E>(
+    pub(super) fn map_param<Q, E>(
         &self,
         slot: &str,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
@@ -1184,7 +1227,7 @@ impl<P> MountText<P> {
         }
     }
 
-    fn map_param<Q, E>(
+    pub(super) fn map_param<Q, E>(
         &self,
         slot: &str,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
@@ -1198,7 +1241,7 @@ impl<P> MountText<P> {
     }
 
     /// The text as a name, a parameter's read by `text`.
-    fn value(
+    pub(super) fn value(
         &self,
         text: &mut dyn FnMut(&P) -> Result<String, String>,
     ) -> Result<MountText, String> {
@@ -1329,6 +1372,37 @@ pub struct MountSpec<P = ValueInput> {
     /// it. A number or a value of the design's parameters, as the pitch.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub diameter: Option<MountValue<P>>,
+    // Threaded ends (mitcad#6756).
+    /// The frame is on a thread: which one, its usable length, its
+    /// shoulder or rim and the gap a joint leaves there.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub thread: Option<MountThread<P>>,
+    /// The shaft groove the part goes into (mitcad#6397): Place Component
+    /// puts the frame at the groove's own and binds the part's options to
+    /// the groove's size and length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groove: Option<MountGroove>,
+}
+
+/// What a frame of a retaining ring or a key says of its groove
+/// (mitcad#6397): `{"standard": "din_471", "size": "Size", "length":
+/// "Length"}`; `size` and `length` name the part's options (user
+/// parameters) that take the groove's size and the keyway's length.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountGroove {
+    pub standard: crate::features::shaft_groove::GrooveStandard,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<String>,
+}
+
+impl MountGroove {
+    /// The options it names.
+    pub fn options(&self) -> impl Iterator<Item = &str> {
+        self.size.iter().chain(&self.length).map(String::as_str)
+    }
 }
 
 /// Whether `name` can name a mount frame: 1 to 64 of letters, digits, `_`,
@@ -1372,6 +1446,8 @@ impl MountSpec {
                 .as_ref()
                 .map(|list| list.iter().filter_map(text).collect()),
             diameter: self.diameter.as_ref().map(one),
+            thread: self.thread.as_ref().map(MountThread::numbers),
+            groove: self.groove.clone(),
         }
     }
 }
@@ -1390,6 +1466,8 @@ impl<P> MountSpec<P> {
             system: None,
             systems: None,
             diameter: None,
+            thread: None,
+            groove: None,
         }
     }
 
@@ -1455,6 +1533,7 @@ impl<P> MountSpec<P> {
             .chain(&self.height)
             .chain(&self.diameter)
             .any(|v| matches!(v, MountValue::Param(_)))
+            || self.thread.as_ref().is_some_and(MountThread::has_params)
             || self
                 .system
                 .iter()
@@ -1506,6 +1585,9 @@ impl<P> MountSpec<P> {
                 .as_ref()
                 .map(|d| d.map_param("mount.diameter", f))
                 .transpose()?,
+            // A threaded end's values (mitcad#6756).
+            thread: self.thread.as_ref().map(|t| t.map_params(f)).transpose()?,
+            groove: self.groove.clone(),
         })
     }
 
@@ -1549,6 +1631,11 @@ impl<P> MountSpec<P> {
                 Some(MountValue::Number(n)) => Some(MountValue::Number(*n)),
                 Some(MountValue::Param(p)) => Some(MountValue::Number(value(p)?)),
             },
+            thread: match &self.thread {
+                None => None,
+                Some(thread) => Some(thread.values(value, text)?),
+            },
+            groove: self.groove.clone(),
         })
     }
 
@@ -1649,6 +1736,37 @@ impl<P> MountSpec<P> {
                 return Err("the diameter is a length above 0".to_owned());
             }
         }
+        // A threaded end (mitcad#6756): a shaft's is outside, a hole's
+        // inside; a face's either.
+        if let Some(thread) = &self.thread {
+            let fits = match self.kind {
+                MountKind::Face => true,
+                MountKind::Shaft => thread.side == MountThreadSide::Outside,
+                MountKind::Hole => thread.side == MountThreadSide::Inside,
+                MountKind::Grid | MountKind::Foot => false,
+            };
+            if !fits {
+                return Err(format!(
+                    "a {kind} frame has no {} thread (a shaft's is outside, a hole's inside)",
+                    thread.side.as_str()
+                ));
+            }
+            thread.check()?;
+        }
+        // A ring's or a key's groove (mitcad#6397).
+        if let Some(groove) = &self.groove {
+            if matches!(self.kind, MountKind::Grid | MountKind::Foot) {
+                return Err(format!(
+                    "a {kind} frame has no groove (a face's, a hole's or a shaft's)"
+                ));
+            }
+            if groove.length.is_some() && groove.standard.is_ring() {
+                return Err("a retaining ring's groove has no length (a key's)".to_owned());
+            }
+            if groove.options().any(|name| name.trim().is_empty()) {
+                return Err("the groove's options are names of the part's parameters".to_owned());
+            }
+        }
         match (self.kind, &self.footprint) {
             (MountKind::Foot, None) => Err("a foot gives its footprint in cells".to_owned()),
             (MountKind::Foot, Some(footprint)) => check_counts(self.kind, footprint),
@@ -1738,13 +1856,22 @@ pub fn settle_mount_texts(
     };
     let system = mount.system.as_ref().and_then(settle);
     let systems: Vec<Option<MountText>> = mount.systems.iter().flatten().map(settle).collect();
-    if system.is_none() && systems.iter().all(Option::is_none) {
+    // A threaded end's designation from a table's column (mitcad#6756).
+    let designation = mount
+        .thread
+        .as_ref()
+        .and_then(|t| t.designation.as_ref())
+        .and_then(settle);
+    if system.is_none() && designation.is_none() && systems.iter().all(Option::is_none) {
         return None;
     }
     let mut settled = origin.clone();
     let spec = settled.mount.as_mut().expect("has a mount");
     if let Some(system) = system {
         spec.system = Some(system);
+    }
+    if let (Some(thread), Some(designation)) = (spec.thread.as_mut(), designation) {
+        thread.designation = Some(designation);
     }
     if let Some(list) = spec.systems.as_mut() {
         for (slot, new) in list.iter_mut().zip(systems) {
@@ -1774,20 +1901,32 @@ pub fn mount_of<P: Clone>(feature_name: &str, def: &JointOriginDef<P>) -> Option
     valid_mount_name(name).then(|| MountSpec::named(name, MountKind::Face))
 }
 
-/// [`mount_of`] with its values from the document's parameters; an error
-/// in words when one is not what the frame takes.
+/// [`mount_of`] with its values from the document's parameters and a
+/// threaded end's size from its features (mitcad#6756); an error in words
+/// when one is not what the frame takes.
 pub fn evaluated_mount_of(
     feature_name: &str,
     def: &JointOriginDef,
     params: &Parameters,
+    features: &[std::sync::Arc<super::FeatureEntry>],
 ) -> Option<Result<MountSpec, String>> {
-    mount_of(feature_name, def).map(|spec| spec.evaluated(params))
+    let spec = mount_of(feature_name, def)?;
+    Some(spec.evaluated(params).map(|mut spec| {
+        if let Some(thread) = &mut spec.thread {
+            thread.read(features, params);
+        }
+        spec
+    }))
 }
 
 impl FeatureInfo for JointOriginDef {
     fn references(&self) -> References {
         let mut references = References::default();
         self.geometry.add_to(&mut references);
+        // The threads a threaded end takes its size from (mitcad#6756).
+        if let Some(thread) = self.mount.as_ref().and_then(|m| m.thread.as_ref()) {
+            references.features.extend(thread.features.iter().copied());
+        }
         references
     }
 
@@ -1798,6 +1937,11 @@ impl FeatureInfo for JointOriginDef {
         }
         if let Some(mount) = &self.mount {
             mount.check().map_err(|e| format!("mount: {e}"))?;
+            if let Some(thread) = &mount.thread {
+                thread
+                    .check_features(ctx)
+                    .map_err(|e| format!("mount: {e}"))?;
+            }
         }
         Ok(())
     }
@@ -1807,12 +1951,33 @@ impl FeatureInfo for JointOriginDef {
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         if let Some(mount) = &self.mount {
             // A text (a system, mitcad#3997) is not checked here: any
-            // text is a name.
-            mount
-                .evaluate(&mut |id| Ok(value(*id)), &mut |_| Ok("text".to_owned()))
+            // text is a name. A parameter's thread size (mitcad#6756) is
+            // looked up when the frame is evaluated, by the text itself.
+            let mut spec = mount
+                .values(&mut |id| Ok(value(*id)), &mut |_| Ok("text".to_owned()))
                 .map_err(|e| format!("mount: {e}"))?;
+            let given = mount.thread.as_ref().and_then(|t| t.designation.as_ref());
+            if let Some(thread) = &mut spec.thread
+                && matches!(given, Some(MountText::Param { .. }))
+            {
+                thread.designation = None;
+            }
+            spec.check().map_err(|e| format!("mount: {e}"))?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: a datum, made again.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 
@@ -2077,6 +2242,15 @@ impl FeatureInfo for RigidGroupDef {
             }
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: applied to the whole assembly.
+        false
     }
 }
 

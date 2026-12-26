@@ -272,7 +272,8 @@ impl<K: Kernel> Document<K> {
     /// stays when the features go (Discard History, mitcad#5800). A face
     /// appearance the body has itself keeps its face; a body no link
     /// paints keeps them as they are.
-    pub(crate) fn with_linked_face_appearances(
+    #[doc(hidden)]
+    pub fn with_linked_face_appearances(
         &self,
         body: BodyUid,
         mut attributes: BodyAttributes,
@@ -377,12 +378,8 @@ impl DocState {
     /// source's face appearances on a body of `bodies` (body i of the part
     /// and the body it became) that had no attributes on the part: called
     /// before the attributes the part's bodies have replace the copied ones.
-    pub(super) fn replace_part_look(
-        &mut self,
-        part: FeatureUid,
-        made: &[FeatureUid],
-        bodies: &[BodyUid],
-    ) {
+    #[doc(hidden)]
+    pub fn replace_part_look(&mut self, part: FeatureUid, made: &[FeatureUid], bodies: &[BodyUid]) {
         let Some(look) = self.feature_appearances.remove(&part) else {
             return;
         };

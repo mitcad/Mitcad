@@ -620,6 +620,9 @@ mod tests {
             let e = it.basis.eval(&cp, t, 0);
             assert!((0..3).all(|k| (e.p.get(k) - fit3[j][k]).abs() < 1e-9));
         }
+        // A natural end: no bending at the start.
+        let e0 = it.basis.eval(&cp, 0.0, 2);
+        assert!((0..3).all(|k| e0.d2.get(k).abs() < 1e-6));
         // In the plane z = 0 it is the planar interpolation.
         let flat = [[0.0, 0.0], [10.0, 5.0], [20.0, 0.0], [30.0, 8.0]];
         let flat3 = flat.map(|p| [p[0], p[1], 0.0]);

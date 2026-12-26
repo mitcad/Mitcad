@@ -52,7 +52,7 @@ DocumentScene documentScene(const SceneModel& model, const QString& folder, cons
   QSet<QString> used;
   for (const QJsonValue& value : bodiesListed) {
     const QJsonObject body = value.toObject();
-    used.insert(body.value(QStringLiteral("appearance")).toString());
+    used.insert(shownBodyAppearance(body));
     for (const QJsonValue& face : body.value(QStringLiteral("face_appearances")).toArray()) {
       used.insert(face.toObject().value(QStringLiteral("appearance")).toString());
     }
@@ -77,7 +77,7 @@ DocumentScene documentScene(const SceneModel& model, const QString& folder, cons
   for (const QJsonValue& value : bodiesListed) {
     const QJsonObject body = value.toObject();
     const QString uid = body.value(QStringLiteral("uid")).toString();
-    const auto appearance = known.constFind(body.value(QStringLiteral("appearance")).toString());
+    const auto appearance = known.constFind(shownBodyAppearance(body));
     if (appearance != known.cend()) {
       looks.insert(uid, appearance.value());
     }

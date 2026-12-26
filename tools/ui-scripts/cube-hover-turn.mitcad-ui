@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube's hover while the camera turns (mitcad#6567, GitHub
+# mitcad/Mitcad#1909), Floating, the camera a perspective one and the cube
+# following it (Follow the View, the default), its places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1). "Orientation cube part lit: <part>, D px
+# off its part, looking <direction> (perspective)" logs the lit part as each
+# frame drew it and how far its hover lies from the part drawn there:
+#   1. A drag on the cube from its front face, its front-top edge and its
+#      front-right-top corner: the part stays lit on its place. The message
+#      band's hint fades in the middle of the first drag, which goes on with
+#      its face lit; no start-up hint is left to fade in a later step.
+#   2. The view's animated turn to Front with the front face lit, a click's
+#      turn to Right, and the arrow beside the cube.
+#   3. The view's own orbit (the middle button) with the pointer on the cube.
+#   4. A body in the cube's place: a drag from its front region.
+# The cube's places are logged when the camera rests looking another way than
+# at its last rest, so each drag's rest is awaited before the view turns back.
+# Run by tools/ui-cube-hover-turn-test.sh.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Orientation cube front at ' 30
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":40,"width":20,"height":10,"operation":"new_body"}}'
+expect-model-bodies 1 8000
+command view.perspective
+wait-idle
+
+# 1. Drags on the cube: a face, an edge and a corner.
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+hover-logged '^Orientation cube front at '
+wait-log '^Orientation cube hover front$' 10
+pointer-logged press '^Orientation cube front at ' left
+test-status-message hint 'The cube hover test drags'
+pointer-logged move '^Orientation cube front at ' left 30 10
+wait-log '^Orientation cube part lit: front, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+mark
+wait-log '^Message band freed: hint The cube hover test drags \(faded\)$' 30
+wait-log '^View overlay insets ' 10
+mark
+pointer-logged move '^Orientation cube front at ' left 60 20
+wait-log '^Orientation cube part lit: front, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+pointer-logged release '^Orientation cube front at ' left 60 20
+wait-log '^Camera direction (?!-0\.577 0\.577 -0\.577 )' 30
+wait-idle
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front-top at ' 30
+mark
+hover-logged '^Orientation cube front-top at '
+wait-log '^Orientation cube hover front-top$' 10
+pointer-logged press '^Orientation cube front-top at ' left
+pointer-logged move '^Orientation cube front-top at ' left 30 10
+pointer-logged move '^Orientation cube front-top at ' left 60 20
+wait-log '^Orientation cube part lit: front-top, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+pointer-logged release '^Orientation cube front-top at ' left 60 20
+wait-log '^Camera direction (?!-0\.577 0\.577 -0\.577 )' 30
+wait-idle
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front-right-top at ' 30
+mark
+hover-logged '^Orientation cube front-right-top at '
+wait-log '^Orientation cube hover front-right-top$' 10
+pointer-logged press '^Orientation cube front-right-top at ' left
+pointer-logged move '^Orientation cube front-right-top at ' left 30 10
+pointer-logged move '^Orientation cube front-right-top at ' left 60 20
+wait-log '^Orientation cube part lit: front-right-top, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+pointer-logged release '^Orientation cube front-right-top at ' left 60 20
+wait-log '^Camera direction (?!-0\.577 0\.577 -0\.577 )' 30
+wait-idle
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+
+# 2. An animated turn with the front face lit, a click's turn, then an arrow's.
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+hover-logged '^Orientation cube front at '
+wait-log '^Orientation cube hover front$' 10
+command view.front
+wait-log '^Orientation cube part lit: front, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube right at ' 30
+mark
+hover-logged '^Orientation cube right at '
+wait-log '^Orientation cube hover right$' 10
+click-logged '^Orientation cube right at '
+wait-log '^Camera direction -1 -?0 -?0 up ' 30
+wait-idle
+wait-log '^Orientation cube arrow right at ' 30
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+mark
+click-logged '^Orientation cube arrow right at '
+wait-log '^Camera direction -?0 -1 -?0 up ' 30
+wait-idle
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+
+# 3. The view's own orbit, the pointer on the cube's front face. After the
+# turns: view-navigation turns the camera's animations off.
+view-navigation middle-orbit
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+hover-logged '^Orientation cube front at '
+wait-log '^Orientation cube hover front$' 10
+pointer-logged press '^Orientation cube front at ' middle
+pointer-logged move '^Orientation cube front at ' middle 30 10
+pointer-logged move '^Orientation cube front at ' middle 60 20
+wait-log '^Orientation cube part lit: front, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+pointer-logged release '^Orientation cube front at ' middle 60 20
+wait-log '^Camera direction (?!-0\.577 0\.577 -0\.577 )' 30
+wait-idle
+expect-no-log '^Orientation cube pressed on '
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+view-navigation middle-pan
+
+# 4. The box in the cube's place.
+mark
+command view.iso
+wait-idle
+wait-log '^Orientation cube front at ' 30
+mark
+pointer-logged press '^Orientation cube front at ' right
+pointer-logged release '^Orientation cube front at ' right
+wait-log '^Context menu: Home \| Camera \| '
+popup 'Use Body as Orientation Cube…'
+focus-dialog '^Use Body as Orientation Cube$'
+qt-choice cubeBodyChoice 'Body1'
+button '^OK$'
+wait-log '^Orientation cube body chosen: Body1$'
+focus-main
+wait-log '^Orientation cube front at ' 30
+wait-idle
+mark
+hover-logged '^Orientation cube front at '
+wait-log '^Orientation cube hover front$' 10
+pointer-logged press '^Orientation cube front at ' left
+pointer-logged move '^Orientation cube front at ' left 30 10
+pointer-logged move '^Orientation cube front at ' left 60 20
+wait-log '^Orientation cube part lit: front, 0\.00 px off its part, looking (?!-0\.577 0\.577 -0\.577 )[-0-9. ]+\(perspective\)$' 10
+pointer-logged release '^Orientation cube front at ' left 60 20
+wait-log '^Camera direction (?!-0\.577 0\.577 -0\.577 )' 30
+wait-idle
+expect-no-log '^Orientation cube part lit: [a-z-]+, (?!0\.00 px)'
+expect-selection 0 0
+expect-model-bodies 1 8000
+expect-never 'OCCT view event failed|TestDriver: FAIL'

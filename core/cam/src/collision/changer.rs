@@ -25,8 +25,18 @@
 //!   travel. The travel goes as the post writes it: to the safe height
 //!   first, then across above the first point (up to it first when it is
 //!   higher), where the operation's own check starts.
-//! - A move from where the reader does not know the position (a program's
-//!   first change, before its first X and Y) is not checked.
+//! - A changer's move from where the reader does not know the position (a
+//!   program's first change, before its first X and Y) is not checked, and
+//!   [`CollisionReport::unchecked`] says so, with why.
+//! - Manual G-code is not read: the position is not known after it until
+//!   the program names the axes again. The same after a changer's line that
+//!   homes, probes, changes the tool or calls a subprogram; where that line
+//!   itself goes is not checked either. A T word alone is such a line where
+//!   the program's dialect says that it changes the tool
+//!   ([`Posted::tool_word`]).
+//! - When the changer's lines leave the spindle where the reader does not
+//!   know, the travel is checked from the park position (or the top of the
+//!   Z travel) and is among the unchecked too: it may start elsewhere.
 //! - One contact per part kind and obstacle in a change, the first; its
 //!   `line` is the line of the posted program, its `change` says which
 //!   step and which of the changer's lines.
@@ -63,6 +73,30 @@ pub enum ChangeMove {
     Travel,
 }
 
+/// Why the position a changer's move starts from is not known.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnknownPosition {
+    /// The program has not given X, Y and Z yet.
+    #[default]
+    ProgramStart,
+    /// Manual G-code, which is not read, came before.
+    ManualCode,
+    /// A line homes, probes, changes the tool or calls a subprogram.
+    Command,
+}
+
+/// A move of a macro changer that was not checked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UncheckedMove {
+    /// The operation the change is for (index in the program).
+    pub operation: usize,
+    pub change: ChangeMove,
+    /// Its line in the posted program (1-based).
+    pub line: Option<usize>,
+    pub why: UnknownPosition,
+}
+
 /// What the reader found of one operation's tool change.
 #[derive(Default)]
 struct ChangeRead {
@@ -72,6 +106,11 @@ struct ChangeRead {
     /// they ended (machine coordinates).
     before: Known,
     after: Known,
+    /// Why `after` is not known, when it is not.
+    after_why: UnknownPosition,
+    /// The changer's lines whose moves cannot be followed: the step, the
+    /// posted program's line and why.
+    unchecked: Vec<(ChangeMove, usize, UnknownPosition)>,
     /// The line of the first move after the change's lines.
     next_line: Option<usize>,
 }
@@ -86,12 +125,20 @@ fn read_changes(
     let ops = &program.operations;
     let mut offsets = [None; 6];
     offsets[usize::from(program.work_offset.clamp(1, 6)) - 1] = Some(placement.work_origin);
+    // A pattern's copy in a work offset of its own: its moves are written
+    // where copy 1's are, and the offset puts them where they cut.
+    for copy in ops.iter().filter_map(|op| op.copy.as_ref()) {
+        let o = placement.work_origin;
+        offsets[usize::from(copy.work_offset.clamp(1, 6)) - 1] =
+            Some([o[0] + copy.shift[0], o[1] + copy.shift[1], o[2]]);
+    }
     let lengths: BTreeMap<u32, f64> = ops
         .iter()
         .map(|op| (op.tool.number, op.tool.length))
         .collect();
     let mut reader = GcodeReader::new(offsets, lengths);
     reader.follow_tools = false;
+    reader.tool_word = posted.tool_word;
     let lines: Vec<&str> = posted.text.lines().collect();
     // Per line (1-based): the change it belongs to, and whether it is one
     // of the unload lines.
@@ -108,9 +155,22 @@ fn read_changes(
             }
         }
     }
+    // The lines of manual G-code, which is the user's own and not read.
+    let mut by_hand = vec![false; lines.len() + 1];
+    for span in &posted.manual {
+        for n in span.first..span.first + span.count {
+            if let Some(m) = by_hand.get_mut(n) {
+                *m = true;
+            }
+        }
+    }
     let mut reads: Vec<ChangeRead> = ops.iter().map(|_| ChangeRead::default()).collect();
     let mut current: Option<(usize, bool)> = None;
     let mut waiting: Option<usize> = None;
+    // Why the position is not known, while it is not; and whether it was
+    // since the program's start or the last manual G-code.
+    let mut why = UnknownPosition::ProgramStart;
+    let mut placed = false;
     for (k, text) in lines.iter().enumerate() {
         let n = k + 1;
         let here = role[n];
@@ -119,6 +179,7 @@ fn read_changes(
                 && here.is_none_or(|(j, _)| j != i)
             {
                 reads[i].after = reader.at();
+                reads[i].after_why = why;
                 waiting = Some(i);
             }
             if let Some((i, unload)) = here {
@@ -134,7 +195,36 @@ fn read_changes(
             }
             current = here;
         }
+        if by_hand[n] {
+            reader.set_at([None; 3]);
+            why = UnknownPosition::ManualCode;
+            placed = false;
+            continue;
+        }
         let moves = reader.line(text, n)?;
+        // A home move before the program's first position changes nothing:
+        // the program has still not said where the spindle is.
+        if reader.lost() && (placed || here.is_some()) {
+            why = UnknownPosition::Command;
+        }
+        placed |= known(reader.at()).is_some();
+        // A change the program does not drive moves by itself.
+        if let Some((i, unload)) = here
+            && let Some(change) = posted.changes[i]
+            && (unload || change.by_program)
+            && (reader.lost() || moves.iter().any(|m| m.ends().is_none()))
+        {
+            let step = if unload {
+                ChangeMove::Unload {
+                    line: n + 1 - change.unload.first,
+                }
+            } else {
+                ChangeMove::Load {
+                    line: n + 1 - change.load.first,
+                }
+            };
+            reads[i].unchecked.push((step, n, why));
+        }
         match here {
             Some((i, true)) => reads[i].unload.extend(moves),
             Some((i, false)) => reads[i].load.extend(moves),
@@ -150,6 +240,7 @@ fn read_changes(
     }
     if let Some((i, _)) = current {
         reads[i].after = reader.at();
+        reads[i].after_why = why;
     }
     Ok(reads)
 }
@@ -402,6 +493,28 @@ pub fn check_tool_changes(
     posted: &Posted,
     options: &CollisionOptions,
 ) -> Result<CollisionReport, GcodeError> {
+    let models = std::slice::from_ref(model);
+    check_tool_changes_per_operation(
+        program, machine, placement, models, obstacles, posted, options,
+    )
+}
+
+/// [`check_tool_changes`] with a spindle model for each operation (its
+/// tool's own holder), as [`super::check_collisions_per_operation`] takes
+/// them: the last one stands for the operations after it. On the `unload`
+/// lines it is the model of the operation before, whose tool is in the
+/// spindle.
+pub fn check_tool_changes_per_operation(
+    program: &Program,
+    machine: &Machine,
+    placement: &Placement,
+    models: &[SpindleModel],
+    obstacles: &[Obstacle],
+    posted: &Posted,
+    options: &CollisionOptions,
+) -> Result<CollisionReport, GcodeError> {
+    let none = SpindleModel::default();
+    let model_of = |i: usize| models.get(i).or(models.last()).unwrap_or(&none);
     let ops = &program.operations;
     if posted.changes.len() != ops.len() {
         return Err(GcodeError {
@@ -430,11 +543,20 @@ pub fn check_tool_changes(
             continue;
         };
         let read = &reads[i];
+        for &(change, line, why) in &read.unchecked {
+            run.report.unchecked.push(UncheckedMove {
+                operation: i,
+                change,
+                line: Some(line),
+                why,
+            });
+        }
         let mut seen: Vec<(PartKind, usize)> = Vec::new();
-        if let Some(prev) = i.checked_sub(1).map(|j| &ops[j].tool)
+        if let Some(j) = i.checked_sub(1)
             && !read.unload.is_empty()
         {
-            let parts = parts_of(model, prev);
+            let prev = &ops[j].tool;
+            let parts = parts_of(model_of(j), prev);
             run.lines(
                 i,
                 op,
@@ -447,7 +569,7 @@ pub fn check_tool_changes(
                 &mut seen,
             );
         }
-        let parts = parts_of(model, &op.tool);
+        let parts = parts_of(model_of(i), &op.tool);
         if change.by_program {
             run.lines(
                 i,
@@ -482,6 +604,14 @@ pub fn check_tool_changes(
             .and_then(|m| m.first())
             .filter(|l| l.count > 0)
             .map(|l| l.first);
+        if change.by_program && known(read.after).is_none() {
+            run.report.unchecked.push(UncheckedMove {
+                operation: i,
+                change: ChangeMove::Travel,
+                line: read.next_line.or(first_line),
+                why: read.after_why,
+            });
+        }
         let mut travel: Vec<(Leg, Option<usize>)> = legs(e, &Move::Rapid { to: safe })
             .into_iter()
             .map(|(leg, _)| (leg, read.next_line.or(first_line)))
@@ -531,7 +661,8 @@ pub fn check_with_tool_changes(
 
 impl CollisionReport {
     /// Adds the contacts of the tool changes ([`check_tool_changes`]): each
-    /// before its operation's own, and the smaller clearance.
+    /// before its operation's own, the smaller clearance, and the moves
+    /// that were not checked.
     pub fn add_tool_changes(&mut self, changes: CollisionReport) {
         for c in changes.collisions {
             let at = self
@@ -549,6 +680,7 @@ impl CollisionReport {
         {
             self.clearance = Some(c);
         }
+        self.unchecked.extend(changes.unchecked);
     }
 }
 

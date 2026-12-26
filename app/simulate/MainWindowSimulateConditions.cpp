@@ -37,6 +37,8 @@ namespace {
 
 const QString kWhere = QStringLiteral("where");
 const QString kArea = QStringLiteral("area");
+const QString kOutlined = QStringLiteral("area_outlined");
+const QString kClearArea = QStringLiteral("clear_area");
 const QString kDistribution = QStringLiteral("distribution");
 const QString kLiquid = QStringLiteral("liquid");
 const QString kUniform = QStringLiteral("uniform");
@@ -51,6 +53,9 @@ const QString kPerArea = QStringLiteral("per_area");
 const QString kAlong = QStringLiteral("along");
 const QString kEdited = QStringLiteral("edited");
 const QString kName = QStringLiteral("name");
+// The stems of the names OK gives.
+const QString kElasticStem = QStringLiteral("Elastic");
+const QString kMassStem = QStringLiteral("Mass");
 
 constexpr std::array<const char*, 3> kAxes = {"x", "y", "z"};
 
@@ -59,6 +64,12 @@ QString plain(double value) { return QString::number(value, 'g', 12); }
 double valueOf(const CommandState& state, const QString& id, double fallback) {
   const double value = state.value(id);
   return std::isfinite(value) ? value : fallback;
+}
+
+// Whether the load edited has an outline in place of a sketch's profiles, and
+// none are picked instead (mitcad#6653).
+bool hasOutline(const CommandState& state) {
+  return !state.object(kOutlined).isEmpty() && state.items(kArea).isEmpty();
 }
 
 bool isLiquid(const CommandState& state) { return state.choice(kDistribution) == kLiquid; }
@@ -89,10 +100,24 @@ namespace simulate {
 
 bool takesArea(const QString& type) { return type == QStringLiteral("force") || type == kPressure; }
 
-InputDef areaInput() {
-  return selectionInput(kArea, MainWindow::tr("Area"), SelectKind::Profile, 0, 0)
-      .withTooltip(MainWindow::tr("Profiles of a sketch on the face: the load acts inside them only; none: on the "
-                                  "whole faces"));
+QVector<InputDef> areaInputs() {
+  return {
+      selectionInput(kArea, MainWindow::tr("Area"), SelectKind::Profile, 0, 0)
+          .withTooltip(MainWindow::tr("Profiles of a sketch on the face: the load acts inside them only; none: on the "
+                                      "whole faces")),
+      noteInput(QStringLiteral("area_note"),
+                [](const CommandState&) {
+                  InputNote note;
+                  note.text = MainWindow::tr("The load acts inside the outline of a sketch that is no longer in the "
+                                             "design. Pick profiles to replace it.");
+                  return note;
+                },
+                nullptr)
+          .withVisible(hasOutline),
+      checkInput(kClearArea, MainWindow::tr("Clear Area"))
+          .withTooltip(MainWindow::tr("Takes the outline off the load: it acts on the whole faces"))
+          .withVisible(hasOutline),
+  };
 }
 
 void loadArea(const QJsonObject& item, CommandState& state) {
@@ -103,11 +128,15 @@ void loadArea(const QJsonObject& item, CommandState& state) {
                                   QStringLiteral("plane"), str(area, "occurrence")});
   }
   state.setItems(kArea, profiles);
+  state.setObject(kOutlined, area.contains(QStringLiteral("outline")) ? area : QJsonObject());
 }
 
 void putArea(const CommandState& state, QJsonObject& item) {
   const Selection& profiles = state.items(kArea);
   if (profiles.isEmpty()) {
+    if (hasOutline(state) && !state.checked(kClearArea)) {
+      item.insert(kArea, state.object(kOutlined));
+    }
     return;
   }
   QJsonObject area{{QStringLiteral("sketch"), profiles.first().owner}, {QStringLiteral("regions"), faceNames(profiles)}};
@@ -214,7 +243,8 @@ void putPressure(const CommandState& state, QJsonObject& item, const Units& unit
 Built areaBuilt(const QString& type, const CommandState& state) {
   const Selection& where = state.items(kWhere);
   const Selection& area = state.items(kArea);
-  if (where.isEmpty() && area.isEmpty()) {
+  const bool outlined = hasOutline(state) && !state.checked(kClearArea);
+  if (where.isEmpty() && area.isEmpty() && !outlined) {
     return Built::asking(type == kPressure
                              ? MainWindow::tr("Pick the faces the pressure acts on, or a sketch's profile on a face.")
                              : MainWindow::tr("Pick what the force acts on, or a sketch's profile on a face."),
@@ -225,7 +255,7 @@ Built areaBuilt(const QString& type, const CommandState& state) {
       return Built::failure(MainWindow::tr("Pick the area's profiles from one sketch."), kArea);
     }
   }
-  if (!area.isEmpty()) {
+  if (!area.isEmpty() || outlined) {
     for (const SelectionItem& item : where) {
       if (item.kind != SelectKind::Face) {
         return Built::failure(MainWindow::tr("An area lies on faces: pick no edges or vertices with it."), kWhere);
@@ -254,29 +284,6 @@ void MainWindow::registerSimulateConditionCommands() {
   m_registry->add(pointMassCommand());
 }
 
-// A support or load of these panels put into its study, named after `stem`
-// when the panel gives no name.
-bool MainWindow::putConditionItem(const CommandState& state, bool support, const QString& stem, QJsonObject item) {
-  const QJsonObject edited = state.object(kEdited);
-  const QString study = edited.isEmpty() ? simulationStudy() : str(edited, "study");
-  QString name = state.text(kName).trimmed();
-  if (name.isEmpty()) {
-    name = edited.isEmpty() ? simulationItemName(study, stem) : str(edited, "name");
-  }
-  item.insert(kName, name);
-  const QString kind = support ? QStringLiteral("support") : QStringLiteral("load");
-  const QString list = support ? QStringLiteral("supports") : QStringLiteral("loads");
-  if (!putSimulationItem(study, list, edited.isEmpty() ? name : str(edited, "name"), item)) {
-    qInfo().noquote() << QStringLiteral("Simulation %1 refused: %2").arg(kind, m_lastError);
-    return false;
-  }
-  setSimulationStudy(study);
-  qInfo().noquote() << QStringLiteral("Simulation %1 %2 in %3: %4 %5")
-                           .arg(kind, edited.isEmpty() ? QStringLiteral("added") : QStringLiteral("edited"), study,
-                                name, str(item, "type"));
-  return true;
-}
-
 CommandDef MainWindow::elasticSupportCommand() {
   CommandDef def;
   def.id = QStringLiteral("simulate.elastic");
@@ -290,7 +297,7 @@ CommandDef MainWindow::elasticSupportCommand() {
     return state.choice(kOver) == kPerArea ? units.stiffnessPerArea : units.stiffness;
   };
   def.inputs = {
-      textInput(kName, tr("Name")).withTooltip(tr("Empty: its type and a number")),
+      simulationNameInput(kElasticStem),
       selectionInput(kWhere, tr("Held"), SelectKind::Face, 1, 0)
           .withTooltip(tr("Faces of the study's bodies that rest on it")),
       choiceInput(kOver, tr("Stiffness Of"),
@@ -321,13 +328,7 @@ CommandDef MainWindow::elasticSupportCommand() {
                                                       perArea ? units.stiffnessPerArea : units.stiffness)));
     state.setChoice(kAlong, item.value(kAlong).toString(QStringLiteral("normal")));
   };
-  def.build = [](const CommandState& state, const CommandContext&) -> Built {
-    if (!(state.value(kStiffness) > 0.0)) {
-      return Built::failure(tr("Set a stiffness above 0."), kStiffness);
-    }
-    return Built::of(QJsonObject());
-  };
-  def.accept = [this, unitOf](const CommandState& state, const CommandContext&) {
+  const auto itemOf = [this, unitOf](const CommandState& state) {
     const simulate::QuantityUnit unit = unitOf(simulate::unitsFor(lengthUnit()), state);
     QJsonObject item{{QStringLiteral("type"), QStringLiteral("elastic")},
                      {QStringLiteral("faces"), faceNames(state.items(kWhere))},
@@ -336,7 +337,18 @@ CommandDef MainWindow::elasticSupportCommand() {
     if (state.choice(kOver) == kPerArea) {
       item.insert(kPerArea, true);
     }
-    return putConditionItem(state, true, QStringLiteral("Elastic"), item);
+    return item;
+  };
+  def.build = [this, itemOf](const CommandState& state, const CommandContext&) -> Built {
+    if (!(state.value(kStiffness) > 0.0)) {
+      return Built::failure(tr("Set a stiffness above 0."), kStiffness);
+    }
+    return Built::of(simulationItemDraft(state, true, kElasticStem, itemOf(state)));
+  };
+  // Drawn before OK (mitcad#6728).
+  def.acceptPreview = [this](const QJsonObject& draft) { return previewSimulationItem(draft); };
+  def.accept = [this, itemOf](const CommandState& state, const CommandContext&) {
+    return acceptSimulationItem(state, simulationItemDraft(state, true, kElasticStem, itemOf(state)));
   };
   return def;
 }
@@ -359,7 +371,7 @@ CommandDef MainWindow::pointMassCommand() {
     };
   };
   def.inputs = {
-      textInput(kName, tr("Name")).withTooltip(tr("Empty: its type and a number")),
+      simulationNameInput(kMassStem),
       selectionInput(kWhere, tr("Carried By"), SelectKind::Face, 1, 0)
           .withTooltip(tr("The faces of the study's bodies it is fastened to")),
       valueInput(kMass, tr("Mass (kg)"), ValueKind::Unitless, QStringLiteral("1"))
@@ -403,28 +415,15 @@ CommandDef MainWindow::pointMassCommand() {
       state.setText(QStringLiteral("j") + id, plain(simulate::toShown(inertia.at(k).toDouble(), units.inertia)));
     }
   };
-  def.build = [kMass, kInertia](const CommandState& state, const CommandContext&) -> Built {
-    if (!(state.value(kMass) > 0.0)) {
-      return Built::failure(tr("Set a mass above 0."), kMass);
-    }
-    if (state.checked(kInertia)) {
-      for (const char* axis : kAxes) {
-        const QString id = QStringLiteral("j") + QString::fromLatin1(axis);
-        if (valueOf(state, id, 0.0) < 0.0) {
-          return Built::failure(tr("A moment of inertia is not negative."), id);
-        }
-      }
-    }
-    return Built::of(QJsonObject());
-  };
-  def.accept = [this, kPoint, kMass, kInertia](const CommandState& state, const CommandContext& context) {
+  // The mass of the panel's inputs, without its name; empty while the picked
+  // center has no place.
+  const auto itemOf = [this, kPoint, kMass, kInertia](const CommandState& state, const CommandContext& context) {
     const simulate::Units units = simulate::unitsFor(lengthUnit());
     QJsonArray point;
     if (const Selection& picked = state.items(kPoint); !picked.isEmpty()) {
       const auto place = cmd::originPointOf(picked.first(), context);
       if (!place) {
-        showHint(tr("The picked point has no place in the design; pick another or type the point."));
-        return false;
+        return QJsonObject();
       }
       point = {place->X(), place->Y(), place->Z()};
     } else {
@@ -449,7 +448,32 @@ CommandDef MainWindow::pointMassCommand() {
     if (!frame.isEmpty() && state.items(kPoint).isEmpty()) {
       item.insert(QStringLiteral("frame"), frame);
     }
-    return putConditionItem(state, false, QStringLiteral("Mass"), item);
+    return item;
+  };
+  def.build = [this, kMass, kInertia, itemOf](const CommandState& state, const CommandContext& context) -> Built {
+    if (!(state.value(kMass) > 0.0)) {
+      return Built::failure(tr("Set a mass above 0."), kMass);
+    }
+    if (state.checked(kInertia)) {
+      for (const char* axis : kAxes) {
+        const QString id = QStringLiteral("j") + QString::fromLatin1(axis);
+        if (valueOf(state, id, 0.0) < 0.0) {
+          return Built::failure(tr("A moment of inertia is not negative."), id);
+        }
+      }
+    }
+    // Drawn before OK (mitcad#6728); not while its center is nowhere.
+    const QJsonObject item = itemOf(state, context);
+    return Built::of(item.isEmpty() ? QJsonObject() : simulationItemDraft(state, false, kMassStem, item));
+  };
+  def.acceptPreview = [this](const QJsonObject& draft) { return previewSimulationItem(draft); };
+  def.accept = [this, itemOf](const CommandState& state, const CommandContext& context) {
+    const QJsonObject item = itemOf(state, context);
+    if (item.isEmpty()) {
+      showHint(tr("The picked point has no place in the design; pick another or type the point."));
+      return false;
+    }
+    return acceptSimulationItem(state, simulationItemDraft(state, false, kMassStem, item));
   };
   return def;
 }

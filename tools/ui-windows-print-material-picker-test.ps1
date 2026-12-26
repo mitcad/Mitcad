@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/browser/LibraryPicker.cpp app/browser/BrowserController.cpp
-# check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp app/framework/NoteRow.cpp core/model tools/cli
+# check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp app/framework/NoteRow.cpp core/model core/model-commands core/model-leaves core/model-cam tools/cli
 # Input-driven Windows UI test of Send to Slicer's material rows
 # (mitcad#1141) in the build VM (tools/ui-windows-lib.ps1 says how the
 # input is posted), as tools/ui-print-material-picker-test.sh does on

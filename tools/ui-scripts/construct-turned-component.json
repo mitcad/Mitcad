@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Construct commands in a turned component (mitcad#6581), tools/ui-construct-turned-component-test.sh: a cylinder of diameter 20 and height 30 on XY about the design's origin (F1, its side F1:side0). Bracket:1 (O1) turned 90 degrees about X and moved by (100, 50, 20), so that (x, y, z) of Bracket is (100 + x, 50 - z, 20 + y) in the design. In Bracket the same cylinder (F2, its side F2:side0), Plane1 (F3) 40 mm along Y, in the design at z = 60 with the normal +Z, Plane2 (F4) 50 mm along Z, in the design at y = 0 with the normal -Y, and Axis1 (F5) where Plane2 crosses YZ, along Bracket's -Y, in the design through (100, 0) along -Z. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 20,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Bracket", "transform": [[1, 0, 0, 100], [0, 0, -1, 50], [0, 1, 0, 20]]},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 20,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xz", "distance": 40}}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 50}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis",
+    "definition": {"type": "two_planes", "plane1": "yz", "plane2": "F4"}}},
+  {"expect": {"query": {"query": "datum", "uid": "F3"}, "result": {"origin": [0, 40, 0], "normal": [0, 1, 0]}}},
+  {"expect": {"query": {"query": "datum", "uid": "F4"}, "result": {"origin": [0, 0, 50], "normal": [0, 0, 1]}}},
+  {"expect": {"query": {"query": "datum", "uid": "F5"}, "result": {"direction": [0, -1, 0]}}},
+  {"expect": {"bodies": 2}}
+]

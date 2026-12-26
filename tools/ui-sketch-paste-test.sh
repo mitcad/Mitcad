@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser/BrowserController.cpp core/model/src/document/sketch_paste.rs
+# check-all sources: app/browser/BrowserController.cpp core/model-commands/src/document/sketch_paste.rs
 # check-all sources: core/model/src/document/copy.rs core/model-api/src/sketch_paste.rs tools/cli
 # Copy and Paste of a planar sketch as a sketch of its own (mitcad#2904,
 # GitHub mitcad/Mitcad#798) through the real UI, on a design that

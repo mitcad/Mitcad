@@ -235,3 +235,68 @@ fn one_part_prints_with_one_material_and_only_3mf_and_stl_take_it() {
     );
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// Two bodies of one material and one colour, the first kept with an alpha
+/// (mitcad#6675), print in two filaments as one part too, joined or not;
+/// so does a face of the first in the second's look.
+#[test]
+fn bodies_of_one_colour_in_two_alphas_keep_them_in_one_part() {
+    let mut doc = design();
+    let color = [245.0 / 255.0, 219.0 / 255.0, 171.0 / 255.0];
+    for (look, opacity, rgba) in [("half", 128.0 / 255.0, true), ("solid", 1.0, false)] {
+        command(
+            &mut doc,
+            json!({"cmd": "create_appearance", "id": look, "name": look, "base_color": color,
+                   "opacity": opacity, "filament_rgba": rgba}),
+        );
+    }
+    for (body, look) in [("F2.b0", "half"), ("F4.b0", "solid")] {
+        command(
+            &mut doc,
+            json!({"cmd": "set_body_material", "uid": body, "material": "pla"}),
+        );
+        command(
+            &mut doc,
+            json!({"cmd": "set_body_appearance", "uid": body, "appearance": look}),
+        );
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0",
+               "faces": ["F2:side(c1[c4,c2])"], "appearance": "solid"}),
+    );
+    // The mock's union is one box, its sides the first body's faces: the
+    // two triangles of the face; apart, the second body's twelve too.
+    for (joined, expected) in [(true, [2, 12]), (false, [14, 24])] {
+        if !joined {
+            doc.kernel().fail.borrow_mut().insert("unite");
+        }
+        let (result, data) = send(
+            &mut doc,
+            "Design.3mf",
+            json!({"merge": true, "dialect": "bambu_studio", "bodies": ["F2.b0", "F4.b0"],
+                   "colors": {"F2.b0": color, "F4.b0": color}}),
+        );
+        let count = result["merged"]["joined"].as_array().unwrap().len();
+        assert_eq!(count, if joined { 2 } else { 0 }, "{result}");
+        let package = mitcad_3mf::read_package(&data).unwrap();
+        let settings: Value =
+            serde_json::from_slice(package.file("Metadata/project_settings.config").unwrap())
+                .unwrap();
+        assert_eq!(
+            settings["filament_colour"],
+            json!(["#F5DBAB80", "#F5DBAB"]),
+            "{result}"
+        );
+        let model = mitcad_3mf::read(&data).unwrap();
+        assert_eq!(model.parts.len(), 1);
+        let mesh = &model.parts[0].mesh;
+        let paint = mesh
+            .triangle_paint
+            .iter()
+            .find(|p| p.attribute == "paint_color")
+            .expect("the second filament's triangles");
+        let painted = paint.values.iter().filter(|v| !v.is_empty()).count();
+        assert_eq!([painted, mesh.triangles.len()], expected, "{result}");
+    }
+}

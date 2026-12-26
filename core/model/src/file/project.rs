@@ -36,6 +36,7 @@ use std::os::unix::fs::OpenOptionsExt;
 
 use mitcad_drafting::save::{ChunkStore, MemoryChunkStore};
 
+use super::exchange::WriteUnderWay;
 use crate::sha256::Sha256;
 
 /// The marker file of a project, relative to its folder.
@@ -619,11 +620,35 @@ pub(super) fn write_atomically_with(
     next: &AtomicU64,
     steps: &dyn WriteSteps,
 ) -> io::Result<()> {
-    let dir = match path.parent() {
+    fs::create_dir_all(folder_of(path))?;
+    // Noted until the file is replaced, so that an update leaves it as it
+    // is then (mitcad#6889).
+    let _write = WriteUnderWay::begin(path);
+    write_whole(path, data, next, steps, &mut |from, to| {
+        steps.rename(from, to).map(|()| true)
+    })
+    .map(drop)
+}
+
+/// The folder `path` is in.
+pub(super) fn folder_of(path: &Path) -> &Path {
+    match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,
         _ => Path::new("."),
-    };
-    fs::create_dir_all(dir)?;
+    }
+}
+
+/// [`write_atomically`]'s work in a folder that exists: the temporary file
+/// written, then `rename` run from it to `path`, which answers whether it
+/// did rename; the temporary file goes when it did not.
+pub(super) fn write_whole(
+    path: &Path,
+    data: &[u8],
+    next: &AtomicU64,
+    steps: &dyn WriteSteps,
+    rename: &mut dyn FnMut(&Path, &Path) -> io::Result<bool>,
+) -> io::Result<bool> {
+    let dir = folder_of(path);
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a file path"))?
@@ -666,14 +691,10 @@ pub(super) fn write_atomically_with(
         if windows && is_read_only(path) {
             return Err(write_step_error(step, &read_only_error(), steps));
         }
-        retrying(
-            || steps.rename(&temporary, path),
-            transient,
-            steps.patience(),
-        )
-        .map_err(|error| write_step_error(step, &error, steps))
+        retrying(|| rename(&temporary, path), transient, steps.patience())
+            .map_err(|error| write_step_error(step, &error, steps))
     });
-    if written.is_err() {
+    if !matches!(written, Ok(true)) {
         let _ = fs::remove_file(&temporary);
     }
     written
@@ -786,7 +807,7 @@ pub(super) fn native_separators(text: &str, windows: bool) -> String {
 /// How long a step another program holds is tried again in all: a sync
 /// client (OneDrive, a NAS's sync, mitcad#4218) or a virus scanner can keep
 /// a file just written open for some seconds.
-const SHARE_PATIENCE: Duration = Duration::from_secs(10);
+pub(super) const SHARE_PATIENCE: Duration = Duration::from_secs(10);
 
 /// Renames `from` over `to`, trying again for a while when another program
 /// holds `to` (or `from`) open: on Windows a virus scanner, an indexer or a
@@ -799,7 +820,7 @@ pub fn rename_retrying(from: &Path, to: &Path) -> io::Result<()> {
 /// An error another program's open handle causes for a moment (Windows:
 /// access denied, sharing and lock violations). Never on other systems,
 /// where a rename does not fail for an open file.
-fn is_transient_lock(error: &io::Error) -> bool {
+pub(super) fn is_transient_lock(error: &io::Error) -> bool {
     is_transient_lock_on(error, cfg!(windows))
 }
 

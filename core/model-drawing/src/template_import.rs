@@ -1208,6 +1208,7 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
         size: Some(lay.size),
         projection: Some(projection),
         standard: Some(if ansi { Standard::Asme } else { Standard::Iso }),
+        dimension_color: None,
         margins,
         show_title_block: block.is_some(),
         title_block,
@@ -1216,6 +1217,8 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
             ..RevisionLayout::new(rows)
         }),
         show_frame: lay.show_frame,
+        // The file's own zone marks are not read (its notes say so).
+        zones: false,
         properties: Vec::new(),
         table_formats: Default::default(),
     };

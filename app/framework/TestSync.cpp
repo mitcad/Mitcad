@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "framework/TestSync.hpp"
 
+#include "framework/Diagnostics.hpp"
 #include "framework/VisibleTextGuard.hpp"
 #include "platform/WindowsTestSync.hpp"
 
@@ -340,7 +341,7 @@ bool TestSync::nativeEventFilter(const QByteArray& eventType, void* message, qin
     return false;
   }
   if (type == XCB_KEY_RELEASE) {
-    request();
+    request((event->response_type & 0x80) != 0);
   }
   return true; // the key goes no further
 #elif defined(Q_OS_WIN)
@@ -359,10 +360,11 @@ bool TestSync::nativeEventFilter(const QByteArray& eventType, void* message, qin
 #endif
 }
 
-void TestSync::request() {
+void TestSync::request(bool sent) {
   ++m_count;
   if (!m_since.isValid()) {
     m_since.start();
+    m_sent = sent;
   }
   m_last.start();
   if (!m_poll.isActive()) {
@@ -380,7 +382,18 @@ void TestSync::poll() {
   // The texts a person sees now, checked for internal identifiers before
   // the step's sync is answered (mitcad#1741; nothing without the guard).
   if (m_answered < m_count) {
+    QElapsedTimer texts;
+    texts.start();
     VisibleTextGuard::check();
+    if (timingLogged()) {
+      // What the sync itself waited for (mitcad#6088). Not a "Timing ..."
+      // line: tests that limit the application's steps read those.
+      qDebug().noquote() << QStringLiteral("Sync waited: %1 ms from the key to its answer, %2 ms of them reading the "
+                                           "visible texts%3")
+                                .arg(m_since.elapsed())
+                                .arg(texts.elapsed())
+                                .arg(m_sent ? QStringLiteral("; the key sent straight to the window") : QString());
+    }
   }
   while (m_answered < m_count) {
     qDebug().noquote() << QStringLiteral("Sync %1").arg(++m_answered);

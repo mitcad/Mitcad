@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The sections of a milling operation's panel (designs: operation panel
-// order, 2026-12-13): every input of camOperationCommand in one of a fixed
+// order): every input of camOperationCommand in one of a fixed
 // list of sections, in the order a machinist sets an operation up: what
 // to cut, with what, how fast, how deep, how, then the rarer settings
 // folded. Only the order of the rows, their headings, which start folded,

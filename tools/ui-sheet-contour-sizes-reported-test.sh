@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/framework/ManipulatorOverlay.cpp
-# check-all sources: core/model/src/sheet core/model/src/features
+# check-all sources: core/model/src/sheet core/model-leaves/src/sheet core/model/src/features core/model-leaves/src/features
 # check-all sources: tools/ui-scripts/sheet-contour-sizes-reported.mitcad-ui
 # Contour Flange's sizes in the view and its Tear bend relief (mitcad#4052)
 # on the reported design of MitCad Cloud report #1507, when the private

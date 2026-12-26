@@ -101,3 +101,14 @@ fn a_stroke_drawn_back_already_is_left_so() {
     let drawn = outline.finish();
     assert_eq!(drawn[0].len(), 8, "{drawn:?}");
 }
+
+/// One letter with a line in it does not make an outline font a single-line
+/// one, unless the font has no other to ask.
+#[test]
+fn two_letters_tell_a_single_line_font() {
+    let told = |letters: &[bool]| two_of(letters.iter().copied());
+    assert!(told(&[true, true, false]));
+    assert!(!told(&[true, false, false]));
+    assert!(told(&[true]));
+    assert!(!told(&[false]) && !told(&[]));
+}

@@ -75,8 +75,7 @@ QString timeNumber(double seconds, const QuantityUnit& unit) {
 
 QString timeText(double seconds, const QuantityUnit& unit) {
   const double shown = toShown(seconds, unit);
-  return QStringLiteral("%1 %2").arg(
-      shown < 1000.0 ? QString::number(shown, 'g', 4) : QString::number(shown, 'f', 0), unit.name);
+  return withUnit(shown < 1000.0 ? QString::number(shown, 'g', 4) : QString::number(shown, 'f', 0), unit.name);
 }
 
 TimeTable timeTableOf(const QString& text, const QuantityUnit& unit) {
@@ -144,6 +143,11 @@ TimeTable timeTableOfCsv(const QString& csv, const QuantityUnit& unit) {
     table.problem = Words::tr("The file has no lines with a time and a factor.");
   }
   return table;
+}
+
+QString timesNotImported(const QString& file, const QString& problem, const QuantityUnit& unit) {
+  return Words::tr("Could not import %1. %2 The file needs a column of times (%3) and one of factors.")
+      .arg(file, problem, unit.name);
 }
 
 QJsonArray switchRows(const TimeSwitch& times) {

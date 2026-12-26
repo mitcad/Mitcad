@@ -1,0 +1,29 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Two sketches on XY for the first pick in Offset's panel (mitcad#6689, tools/ui-sketch-offset-pick-labels-test.sh). Sketch1 (F1), finished and shown beside the edited one: the line c5 from (-30, 25) to (30, 25), 60 mm long (k7, its value at (0, 28)), and the circle c9 of diameter 7 about (-25, 10) (k10, its value at (-34, 16)). Sketch2 (F2), the edited one: two fixed points that frame the view's fit at (-40, -30) and (40, 30), the circle c4 of diameter 12 about (10, 0) (k5, its value at (10, 16)) and the circle c7 of diameter 8 about (-20, -20) (k8, its value at (-20, -8)), which has an offset 3 mm out, a circle of radius 7. All geometry is synthetic."},
+  {"cmd": "add_feature", "name": "Sketch1", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p3", "type": "point", "at": [-30, 25]},
+      {"id": "p4", "type": "point", "at": [30, 25]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p8", "type": "point", "at": [-25, 10]},
+      {"id": "c9", "type": "circle", "center": "p8", "radius": 3.5}],
+    "dimensions": [
+      {"id": "k7", "type": "length", "line": "c5", "value": 60, "text": [0, 28]},
+      {"id": "k10", "type": "diameter", "curve": "c9", "value": 7, "text": [-34, 16]}]}},
+  {"cmd": "add_feature", "name": "Sketch2", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [10, 0]},
+      {"id": "c4", "type": "circle", "center": "p3", "radius": 6},
+      {"id": "p6", "type": "point", "at": [-20, -20]},
+      {"id": "c7", "type": "circle", "center": "p6", "radius": 4}],
+    "dimensions": [
+      {"id": "k5", "type": "diameter", "curve": "c4", "value": 12, "text": [10, 16]},
+      {"id": "k8", "type": "diameter", "curve": "c7", "value": 8, "text": [-20, -8]}]}},
+  {"cmd": "sketch.offset", "sketch": "F2", "curves": ["c7"], "distance": 3},
+  {"cmd": "set_feature_visible", "uid": "F1", "visible": true},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}},
+  {"expect": {"query": {"query": "sketch", "uid": "F2"}, "result": {"solved": true, "conflicts": []}}}
+]

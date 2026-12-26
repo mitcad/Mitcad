@@ -49,6 +49,7 @@
 #include "RemoteDialogs.hpp"
 #include "RemoteTask.hpp"
 #include "mitcad_bridge/lib.h"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -719,7 +720,7 @@ void ProjectSettingsDialog::logState() const {
   qInfo().noquote() << QStringLiteral("Project Settings dialog: %1, %2%3; edit locks %4, idle %5 min, poll %6 s; "
                                       "live updates %7; author %8; send at once %9; check %10; live here %11; "
                                       "take newer %12")
-                           .arg(QFileInfo(m_root).fileName(), m_kind,
+                           .arg(logname::project(QFileInfo(m_root).fileName()), m_kind,
                                 m_url.isEmpty() ? QString() : QStringLiteral(" %1").arg(m_url),
                                 locks.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("on")
                                                                                 : QStringLiteral("off"))
@@ -948,7 +949,7 @@ void ProjectSettingsDialog::shareFinished(RemoteTask* done, const QString& url, 
   }
   const bool sent = answer.value(QStringLiteral("push")).toObject().value(QStringLiteral("pushed")).toBool();
   qInfo().noquote() << QStringLiteral("Project Settings: shared %1 to %2: %3%4")
-                           .arg(QFileInfo(m_root).fileName(), url,
+                           .arg(logname::project(QFileInfo(m_root).fileName()), url,
                                 sent ? QStringLiteral("versions sent") : QStringLiteral("nothing sent"),
                                 cls.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(cls));
   m_problem->setText(cls.isEmpty() ? QString()
@@ -998,11 +999,12 @@ void ProjectSettingsDialog::followRemote() {
       m_root, {{QStringLiteral("cmd"), QStringLiteral("remote_follow")}, {QStringLiteral("name"), name}});
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
-    qInfo().noquote() << QStringLiteral("Project Settings: follow %1 failed: %2").arg(name, errorMessageOf(answer));
+    qInfo().noquote() << QStringLiteral("Project Settings: follow %1 failed: %2")
+                             .arg(logname::project(name), errorMessageOf(answer));
     return;
   }
   qInfo().noquote() << QStringLiteral("Project Settings: following %1 (%2), %3")
-                           .arg(name, answer.value(QStringLiteral("url")).toString(),
+                           .arg(logname::project(name), answer.value(QStringLiteral("url")).toString(),
                                 answer.value(QStringLiteral("upstream")).toString());
   m_problem->clear();
   read();
@@ -1112,10 +1114,7 @@ void ProjectSettingsDialog::writeDisplayName() {
   if (name == old) {
     return;
   }
-  const QJsonObject answer =
-      projectCommand(m_root, {{QStringLiteral("cmd"), QStringLiteral("set_project_settings")},
-                              {QStringLiteral("local"), QJsonObject{{QStringLiteral("name"),
-                                                                     name.isEmpty() ? QJsonValue() : QJsonValue(name)}}}});
+  const QJsonObject answer = setProjectDisplayName(m_root, name);
   if (!errorClassOf(answer).isEmpty()) {
     m_problem->setText(errorMessageOf(answer));
     qInfo().noquote() << QStringLiteral("Project Settings: display name refused: %1").arg(errorMessageOf(answer));
@@ -1123,8 +1122,10 @@ void ProjectSettingsDialog::writeDisplayName() {
   }
   m_problem->clear();
   m_settings = projectCommand(m_root, named("project_settings"));
-  qInfo().noquote() << (name.isEmpty() ? QStringLiteral("Project Settings: display name cleared: %1").arg(defaultName())
-                                       : QStringLiteral("Project Settings: display name %1").arg(name));
+  qInfo().noquote() << (name.isEmpty() ? QStringLiteral("Project Settings: display name cleared: %1")
+                           .arg(logname::project(defaultName()))
+                                       : QStringLiteral("Project Settings: display name %1")
+                                           .arg(logname::project(name)));
   if (m_host.settingsChanged) {
     m_host.settingsChanged(m_settings);
   }
@@ -1440,6 +1441,12 @@ QJsonObject ProjectSettingsFields::localChosen(bool includeName) const {
   return local;
 }
 
+QJsonObject setProjectDisplayName(const QString& root, const QString& name) {
+  return projectCommand(root, {{QStringLiteral("cmd"), QStringLiteral("set_project_settings")},
+                               {QStringLiteral("local"), QJsonObject{{QStringLiteral("name"),
+                                                                      name.isEmpty() ? QJsonValue() : QJsonValue(name)}}}});
+}
+
 void showProjectSettings(QWidget* parent, const QString& root, const ProjectSettingsHost& host) {
   bool sync = false;
   bool remove = false;
@@ -1525,7 +1532,8 @@ void showMitCadCloudProjectSettings(QWidget* parent, const QString& root, const 
   });
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   qInfo().noquote() << QStringLiteral("Project Settings dialog: %1, mitcad cloud%2")
-                           .arg(name, space.isEmpty() ? QString() : QStringLiteral(" in %1").arg(space));
+                           .arg(logname::project(name), space.isEmpty() ? QString() : QStringLiteral(" in %1")
+                           .arg(logname::project(space)));
   qInfo().noquote() << QStringLiteral("Project Settings: storage choices %1, mitcad cloud only")
                            .arg(projectStorageChoicesText(true));
   prepareModal(&dialog);

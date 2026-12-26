@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The stock in Simulate: the height grid's runs, its surface and shades,
 // the snapshots' places (mitcad#1013; CamStock.hpp).
+#include "../framework/LengthUnits.hpp"
 #include "../framework/Theme.hpp"
 #include "CamStock.hpp"
 
@@ -14,6 +15,7 @@
 #include <optional>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QJsonValue>
 #include <QStringList>
 
@@ -1028,6 +1030,32 @@ QString remainingLog(const QString& setup, const QJsonObject& remaining) {
   return QStringLiteral("CAM remaining material: %1: max %2, mean %3, gouge %4, beside %5, %6 place(s)")
       .arg(setup, value("max"), value("mean"), value("gouge"), value("beside"))
       .arg(remaining.value(QStringLiteral("thickest")).toArray().size());
+}
+
+// The words are the main window's in the catalogues, where they were first.
+QString remainingText(const QJsonObject& remaining, const QString& unit) {
+  const double tolerance = remaining.value(QStringLiteral("tolerance")).toDouble(0.01);
+  const double most = remaining.value(QStringLiteral("max")).toDouble();
+  const double gouge = remaining.value(QStringLiteral("gouge")).toDouble();
+  const double beside = remaining.value(QStringLiteral("beside")).toDouble();
+  const auto length = [&unit](double millimetres) { return lengthToRead(millimetres, unit); };
+  QStringList sentences;
+  if (most > tolerance) {
+    sentences << QCoreApplication::translate("mitcad::MainWindow",
+                                             "Material is left over the part: up to %1, %2 on average.")
+                     .arg(length(most), length(remaining.value(QStringLiteral("mean")).toDouble()));
+  } else {
+    sentences << QCoreApplication::translate("mitcad::MainWindow", "Nothing is left over the part.");
+  }
+  if (gouge > 0.0) {
+    sentences << QCoreApplication::translate("mitcad::MainWindow", "The part is cut into by up to %1.")
+                     .arg(length(gouge));
+  }
+  if (beside > tolerance) {
+    sentences << QCoreApplication::translate("mitcad::MainWindow", "Material is left beside the part: up to %1.")
+                     .arg(length(beside));
+  }
+  return sentences.join(QLatin1Char(' '));
 }
 
 QString compareLog(const QString& setup, const QJsonObject& compare) {

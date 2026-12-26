@@ -397,6 +397,16 @@ For a material in your library, Delete removes it from there ("Delete
 Shop PETG from My library? This design keeps using it."): the design
 keeps its copy as its own.
 
+**The material new designs start with** is Steel until you choose
+another. Select a built-in material or one of My library and click
+**Use for New Designs** beside its name (or in its row's context menu),
+or choose it as **Default material** in Preferences › Design. Every new
+design then starts with it as its default material: a new body is made of
+it and shows its appearance until you give the body another. The list
+marks it with ★ (*Used for new designs*). Designs you already have do not
+change. If the material is deleted from My library, new designs start
+with Steel again, and MitCad tells you so once.
+
 When you changed a material of your library in another design, MitCad
 asks once, when this design uses its copy or you edit the copy: "Shop PETG
 was changed in another design. Use the changes or keep this design's
@@ -470,7 +480,9 @@ a subcomponent uses the nearest component above it that has a default
 material. Without any, a body has no material: the Properties window
 says No material and gives it no mass, while the material picker's
 **Default** entry names the built-in default it stands for (**Default
-(Steel)**) and the Center of Mass marker counts it as steel.
+(Steel)**) and the Center of Mass marker counts it as steel. A copy of the
+component made with Paste New keeps its default material and the
+appearance set with it.
 
 New bodies made from a body take its material and appearance: the copies
 of a Rectangular, Circular or Path Pattern or a Mirror of bodies, the
@@ -496,7 +508,7 @@ such copies likewise says whose appearance they take.
 #### Mechanical and thermal properties
 
 Under Appearances, the **General** tab of the Materials manager has the
-material's properties in three groups:
+material's properties in these groups:
 
 - **Mechanical:** Young's modulus, Poisson's ratio, yield strength,
   tensile strength (the ultimate one), elongation at break (how far a
@@ -508,6 +520,7 @@ material's properties in three groups:
 - **Printing** (FDM plastics only): the extruder temperature and the bed
   temperature. These are the same values as the *Nozzle temperature* and
   *Bed temperature* of the Filament tab: change them in either place.
+- **Rubber:** the law of a rubber or a TPU (below).
 
 A value that is not given is an empty field that reads *Not given*; it
 is never taken as 0. Type a value and press Enter or leave the field to
@@ -540,6 +553,28 @@ test piece stands without end; leave it empty when the material has none,
 as many aluminum alloys do. A
 [Fatigue study](simulation.md#fatigue-studies-how-long-a-part-lasts)
 counts with both.
+
+**Rubber.** A rubber or a TPU can also have a law, which a [nonlinear
+study](simulation.md#rubber-and-tpu-seals-feet-and-grips) follows. Choose
+the **Law** in the Rubber group, and in **Given by** where its constants come
+from:
+
+- **Constants:** type those the law takes (C10, C01, C20, C30), from the
+  supplier. Type the **Largest stretch** too when you know how far they hold,
+  so that a study can warn past it.
+- **Tensile test curve:** add the measured points, the *stretch* (the length
+  over the undeformed length: 2 is twice as long) and the *nominal stress*
+  (the force over the section before it was pulled). MitCad fits the
+  constants, says how far the law lies from the points and up to which stretch
+  it holds, and draws it over them. It gives each law's distance too: take the
+  law with the fewest constants that follows your points well.
+- **Shore A hardness:** a rough estimate for a rubber you know nothing else
+  of. It is marked as one, with the source of the relation.
+
+The law is saved once nothing is missing; until then the material keeps what
+it had, and the group says what to type. Values that cannot describe a rubber
+stay in their fields with the reason under them. **Bulk modulus** may stay
+empty. Choose **Not a rubber** to take the law away.
 
 **Units.** The values are shown in the design's units: in a metric
 design the density is in g/cm³, the modulus and the strength in MPa and
@@ -702,10 +737,14 @@ own, else that of its component's default material, else the material's
 default. Each material and appearance is one filament in the file: two
 bodies of PLA Basic in two colors are two filaments with the same
 settings and different colors, as the slicer's color map and an
-automatic material system use them. Designs from before, whose
-materials had a filament color of their own, open with that color as an
-appearance of the material's list. The purge table names such
-filaments by their colors, for example "PLA Basic (Black)", and works
+automatic material system use them. A translucent filament imported from
+Bambu Studio, OrcaSlicer or QIDI Studio keeps how see-through it is as
+its appearance's **Opacity**: the rendered view shows the body
+translucent, and the slicer gets the same color back. Change the
+appearance's color or opacity, and the slicer gets the new one. Designs
+from before, whose materials had a filament color of their own, open with
+that color as an appearance of the material's list. The purge table names
+such filaments by their colors, for example "PLA Basic (Black)", and works
 out the volume between two colors of one material from the colors.
 
 ### Print settings
@@ -896,6 +935,23 @@ materials are in the material rows' pickers; under the rows,
 **Assign…** also offers them: it closes Send to Slicer (what it imported stays) and opens the
 Material tool with the bodies you print, to give the new materials to
 them.
+
+**Nozzles of an imported project.** When the filaments of a Bambu Studio
+project's plates are assigned to nozzles by hand, an import into the
+design brings in each filament's nozzle and the nozzle's flow too. They
+belong to the materials the import adds, so give those materials to the
+bodies. When all those plates assign the nozzles alike and the design has
+no plates or one, MitCad sets them by itself, and the import's report
+says so. When the project's plates differ, or the design has several
+plates, the **Nozzle Assignments** window asks where they go. It has a
+row for each such plate of the project, with its nozzles, for example
+"Plate 1 (nozzles 1, 2)". Choose one of the design's plates in the row,
+**This design's print** when the design has no plates, or **Do not use**.
+A plate of the design takes the nozzles of one row only. **OK** sets them
+in one Undo step; **Cancel** leaves the nozzles out and keeps the rest of
+the import. An import into My library or This project leaves the nozzles
+out, and its report says so. To see or change them afterwards, use **Plate
+Settings…** in **Plates…** ([Print plates](outputs.md#print-plates)).
 
 With **Open in** set to Folder only, a 3MF still carries the printer, the
 process and the materials, in the form of the slicer of the design's

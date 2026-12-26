@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework app/browser app/commands core/model
+# check-all sources: app/framework app/browser app/commands core/model core/model-commands core/model-leaves core/model-cam
 # Hybrid assemblies (mitcad#171) through the real UI, on a block modelled
 # in the root:
 #   - New Component asks first: Move into a New Component puts the block's
@@ -120,6 +120,9 @@ save
 expect_file '[f.get("component", "C0") for f in doc["features"]]' "['C0', 'C0']" \
   "Sketch1 and Extrude1 stay in the root"
 expect_file '[c["name"] for c in doc["components"]]' "['Lid']" "only Lid"
+# The file saved before the undo had O1 and O2: no other occurrence gets
+# their numbers (mitcad#6877).
+expect_file '[o["uid"] for o in doc["occurrences"]]' "['O3']" "Lid:1 under a new number"
 
 echo "--- Create Components from Bodies: Move with Their Features"
 ui_mark
@@ -128,7 +131,7 @@ ui_step "choose Create Components from Bodies" ui_menu_choose "Create Components
 ui_expect_new "Hybrid assembly question: Root has Body1" "asked for the body"
 ui_answer Return "move with its features (Enter)"
 ui_expect_new "Moved Sketch1, Extrude1 into Body1" "the body's component has its history"
-ui_expect_new "Bodies shown: F2.b0 in O2" "the block shown in Body1:1"
+ui_expect_new "Bodies shown: F2.b0 in O4" "the block shown in Body1:1"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Component from Body1" &&
   ui_fail "a component from bodies was made as well"
 ui_mark
@@ -175,7 +178,7 @@ ui_step "name it Body1"                 ui_type_text "Body1"
 ui_step "move (Alt+M)"                   ui_key alt+m
 ui_focus_main
 ui_expect_new "Moved Sketch1, Extrude1 into Body1" "moved into a component named after its body"
-ui_expect_new "Bodies shown: F2.b0 in O4" "the block shown in Body1:1"
+ui_expect_new "Bodies shown: F2.b0 in O6" "the block shown in Body1:1"
 ui_sync
 AFTER=$(place F2.b0)
 [ "$AFTER" = "$BEFORE" ] || ui_fail "the block moved on screen: $BEFORE -> $AFTER"

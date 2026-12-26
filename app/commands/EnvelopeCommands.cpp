@@ -54,20 +54,8 @@ QString activeOf(const CommandContext& context) {
   }
 }
 
-// Where the active component is seen: the first occurrence path to it,
-// empty for the root.
-QString activePath(const CommandContext& context) {
-  const QString active = activeOf(context);
-  QString path;
-  if (active != QStringLiteral("C0")) {
-    eachOccurrence(context, [&active, &path](const QJsonObject& node, const QString& at) {
-      if (path.isEmpty() && str(node, "component") == active) {
-        path = at;
-      }
-    });
-  }
-  return path;
-}
+// Where the active component is seen (mitcad#6471), empty for the root.
+QString activePath(const CommandContext& context) { return seenOccurrence(activeOf(context), context); }
 
 // A pick's occurrence path (from the root) from the active component, the
 // feature's: the part after the occurrences that lead to it; nullopt when
@@ -236,10 +224,10 @@ CommandDef envelopeCommand(const CommandContext& context) {
     loadValue(state, kOffset, offset, feature, context);
     bool sided = false;
     for (const QString& side : kSides) {
-      const QJsonValue own = feature.value(side);
-      if (!own.isUndefined() && !own.isNull()) {
+      const QJsonValue sideOffset = feature.value(side);
+      if (!sideOffset.isUndefined() && !sideOffset.isNull()) {
         sided = true;
-        loadValue(state, side, own, feature, context);
+        loadValue(state, side, sideOffset, feature, context);
       } else if (!offset.isUndefined() && !offset.isNull()) {
         // The uniform offset's value only: the side keeps no parameter of
         // its own until it is given one.

@@ -414,6 +414,38 @@ class ExtraSlowTest(unittest.TestCase):
         self.assertIsNone(self.decide(self.SLOW, forced_only=True))
 
 
+class EveryCheckTest(unittest.TestCase):
+    """The tests labelled every-check run in every check (mitcad#5411): a
+    pass with the same sources does not skip them; the full-only list, a
+    category left out, --forced-only and the extra-slow label still do."""
+
+    EVERY = {"name": "cli.plate", "properties": [{"name": "LABELS", "value": ["every-check"]}]}
+    PLAIN = {"name": "cli.fillet", "properties": [{"name": "LABELS", "value": ["timing"]}]}
+
+    def decide(self, test, passed=(), slow=False, **options):
+        return fingerprints.decision(test["name"], slow, "f1", lambda: set(passed),
+                                     every=fingerprints.every_check(test), **options)
+
+    def test_the_label_is_read(self):
+        self.assertTrue(fingerprints.every_check(self.EVERY))
+        self.assertTrue(fingerprints.every_check({"name": "x", "properties": [
+            {"name": "LABELS", "value": "cli;every-check"}]}))
+        self.assertFalse(fingerprints.every_check(self.PLAIN))
+        self.assertFalse(fingerprints.every_check({"name": "x"}))
+
+    def test_runs_after_a_pass(self):
+        self.assertEqual(self.decide(self.EVERY, passed=["f1"]), ("run", "every check"))
+        self.assertEqual(self.decide(self.EVERY), ("run", "every check"))
+        self.assertEqual(self.decide(self.EVERY, mode="all"), ("run", "all"))
+        self.assertEqual(self.decide(self.PLAIN, passed=["f1"]), ("skip", "passed with these sources"))
+
+    def test_what_still_leaves_it_out(self):
+        self.assertIsNone(self.decide(self.EVERY, forced_only=True))
+        self.assertEqual(self.decide(self.EVERY, passed=["f1"], slow=True), ("skip", "extra-slow (every check)"))
+        self.assertEqual(self.decide(self.EVERY, passed=["f1"], category="twice-daily", categories={"bundle"}),
+                         ("skip", "category twice-daily"))
+
+
 class CategoryTest(unittest.TestCase):
     """The test categories (mitcad#4909): tools/test-categories.tsv's lines,
     the plan's decision with --categories (before the mode, after a forced

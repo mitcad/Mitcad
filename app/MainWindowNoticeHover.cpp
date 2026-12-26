@@ -45,6 +45,7 @@
 #include <QLabel>
 #include <QtLogging>
 
+#include "drawings/DrawingSketchEditor.hpp"
 #include "framework/JointHighlight.hpp"
 #include "framework/NoticePlaceShapes.hpp"
 #include "framework/NoticePlaces.hpp"
@@ -128,6 +129,12 @@ private:
 
 void MainWindow::hoverNoticePlaces(const QString& source, const QJsonArray& places,
                                    const std::vector<BodyDisplay>& preview) {
+  if (m_commandOnSheet && sheetSketchOpen()) {
+    // A panel's places in the drawing sketch (mitcad#6318: Check Sketch's
+    // rows), marked on the sheet.
+    m_sheetSketch->markPlaces(places);
+    return;
+  }
   // Another notice's pointer leaving does not take these away.
   if (places.isEmpty() && !m_noticeHoverSource.isEmpty() && source != m_noticeHoverSource) {
     return;
@@ -196,11 +203,12 @@ void MainWindow::hoverNoticePlaces(const QString& source, const QJsonArray& plac
 
 void MainWindow::sketchConflict(const QStringList& items, bool hovered) {
   // The command panel's refusal (mitcad#1566): in the sketch being edited.
-  if (m_sketch == nullptr) {
+  sketch::SketchController* sketch = commandSketch();
+  if (sketch == nullptr) {
     return;
   }
-  m_sketch->setConflict(QStringLiteral("panel"), items);
-  m_sketch->setConflictHovered(QStringLiteral("panel"), hovered);
+  sketch->setConflict(QStringLiteral("panel"), items);
+  sketch->setConflictHovered(QStringLiteral("panel"), hovered);
 }
 
 void MainWindow::previewNoticePlaces(const QString& source, const QString& feature) {
@@ -323,9 +331,9 @@ std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
       const QString sketch = place.value(QStringLiteral("sketch")).toString();
       if (!sketch.isEmpty()) {
         const QString at = place.value(QStringLiteral("occurrence")).toString();
-        const QString placing = at.isEmpty() ? placingOccurrence(sketch) : at;
-        add(SelectionItem{SelectKind::Sketch, sketch, QString(), QString(), placing},
-            browserSketchPlaced(sketch, placing));
+        const QString sketchPlacing = at.isEmpty() ? placingOccurrence(sketch) : at;
+        add(SelectionItem{SelectKind::Sketch, sketch, QString(), QString(), sketchPlacing},
+            browserSketchPlaced(sketch, sketchPlacing));
       }
       continue;
     }

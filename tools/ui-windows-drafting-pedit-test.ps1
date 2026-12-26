@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/ResultRows.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
-# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_pedit.rs core/drafting/src/command core/drafting/src/pedit.rs core/drafting/src/grips.rs core/model/src/drawing
+# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_pedit.rs core/drafting/src/command core/drafting/src/pedit.rs core/drafting/src/grips.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-pedit.mitcad-ui tools/ui-scripts/drafting-pedit.json
 # Edit Polyline and the polyline grips of 2D drafting (mitcad#5221) in the
 # build VM: the steps tools/ui-scripts/drafting-pedit.mitcad-ui on the

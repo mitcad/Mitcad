@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSession.hpp app/framework/Command.hpp
 # check-all sources: app/framework/RememberedValues.hpp app/commands/HoleCommands.cpp app/commands/HoleSizes.cpp
-# check-all sources: app/MainWindow.cpp core/model/src/features/hole_sizes.rs tools/cli
+# check-all sources: app/MainWindow.cpp core/model-leaves/src/features/hole_sizes.rs tools/cli
 # check-all sources: tools/ui-scripts/hole-repeat.mitcad-ui tools/ui-scripts/hole-repeat.json
 # Repeat runs a value's reaction with the repeated value (mitcad#1844)
 # and keeps typed only what was typed (mitcad#1845) through the real UI,

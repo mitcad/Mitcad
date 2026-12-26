@@ -41,14 +41,30 @@
 //! footprint: mitcad#4178) goes the same way to the replacement's component
 //! paired with that one, its path then through the counterpart
 //! ([`Outcomes::tails`]); without a counterpart its path is cut at the
-//! replaced occurrence and it is marked on the replacement.
+//! replaced occurrence and it is marked on the replacement. A mount
+//! frame's path goes to the occurrence of the replacement that has the
+//! frame ([`Outcomes::frame_tails`], mitcad#6933): the path beside its
+//! field, its object's own or its link in a map of links.
+//!
+//! The pattern a pattern of components follows (`follow`: its `feature`
+//! and the `occurrence` that places it, mitcad#6583) is a pick of its own
+//! kind ([`Picked::Pattern`], [`places_of`]): re-pointed by the feature
+//! map, and without a counterpart [`FeatureUid::MISSING`], as it has no
+//! place for the marker face.
+//!
+//! A mount frame picked as a derived part's own (`{"mount":
+//! "F7:mount(end_b)"}`, mitcad#6937) is a pick of its own kind too
+//! ([`Picked::Frame`]): it goes by the frame's name, as a joint's does, so
+//! the frames of one part may go to several features, on several paths
+//! ([`FrameTo`]), and the whole reference is written anew, not its text.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Map, Value};
 
 use super::{Element, ReplaceMatch};
-use crate::features::FeatureDef;
+use crate::def_json::TEXT_FIELDS;
+use crate::features::{FeatureDef, GeomRef, component_pattern};
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, RoleKey, TopoName, VertexName};
 
@@ -56,6 +72,8 @@ use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, RoleKey, TopoName, VertexNa
 /// it reads geometry of another component (mitcad#2707).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Places {
+    /// It follows a pattern (`follow`, mitcad#6583; [`places_of`]).
+    pub follow: bool,
     /// Fields that are the link or path of the object they are in: all the
     /// object's picks are seen through it.
     pub own: &'static [&'static str],
@@ -71,6 +89,14 @@ pub(super) struct Places {
     /// becomes the marker face's name, its body beside it, as a projection
     /// of a face is written.
     pub projections: bool,
+    /// Fields that are a path (`PathRef`), which has no place for a face:
+    /// one marked becomes a path along the marker's edge (mitcad#6580).
+    pub paths: &'static [&'static str],
+    /// Fields that hold a feature's id alone (the `mate` of a Shaft Spline,
+    /// mitcad#6486, or of a keyway, mitcad#6886), where no face can be
+    /// written: one marked names the feature of the marker's body, which is
+    /// of another type, so that its feature stays and fails.
+    pub ids: &'static [&'static str],
 }
 
 impl Places {
@@ -95,6 +121,26 @@ pub(super) enum Links {
     Origins,
     /// Through the links and paths at these places.
     At(Places),
+}
+
+/// The field of the pattern a pattern of components follows.
+const FOLLOW: &str = "follow";
+
+/// Where the feature `def` keeps what it reads of other components, but
+/// for origins: its type's links and paths ([`links_of`]) and the pattern
+/// it follows (mitcad#6583). None: nowhere.
+pub(super) fn places_of(def: &FeatureDef) -> Option<Places> {
+    let places = match links_of(def) {
+        Links::At(places) => Some(places),
+        Links::None | Links::Origins => None,
+    };
+    if component_pattern::followed(def).is_none() {
+        return places;
+    }
+    Some(Places {
+        follow: true,
+        ..places.unwrap_or_default()
+    })
 }
 
 const LINKS: &[&str] = &["links"];
@@ -136,7 +182,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Sphere(_)
         | D::Torus(_)
         | D::Cone(_)
-        | D::Tube(_) => Links::At(Places {
+        | D::Tube(_)
+        | D::Wing(_) => Links::At(Places {
             bodies: LINKS,
             ..Places::default()
         }),
@@ -225,6 +272,32 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             ],
             ..Places::default()
         }),
+        // The axes, path and plane of a pattern or mirror of components,
+        // each with its occurrence path (mitcad#6580); a second axis' is
+        // beside it in its own object.
+        D::CircularPattern(_) => Links::At(Places {
+            beside: &[("axis", "axis_occurrence"), ("axis", "occurrence")],
+            ..Places::default()
+        }),
+        D::PathPattern(_) => Links::At(Places {
+            beside: &[("path", "path_occurrence")],
+            paths: &["path"],
+            ..Places::default()
+        }),
+        D::Mirror(_) => Links::At(Places {
+            beside: &[("plane", "plane_occurrence")],
+            ..Places::default()
+        }),
+        // A pattern of components' axes and the objects it measures from
+        // and patterns to, each with its path (mitcad#6559).
+        D::RectangularPattern(_) => Links::At(Places {
+            beside: &[
+                ("axis", "occurrence"),
+                ("from", "from_occurrence"),
+                ("to", "to_occurrence"),
+            ],
+            ..Places::default()
+        }),
         D::Joint(_)
         | D::AsBuiltJoint(_)
         | D::ConstraintSet(_)
@@ -240,10 +313,6 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::SplitFace(_)
         | D::Base(_)
         | D::Thread(_)
-        | D::RectangularPattern(_)
-        | D::CircularPattern(_)
-        | D::PathPattern(_)
-        | D::Mirror(_)
         | D::Align(_)
         | D::Scale(_)
         | D::Coil(_)
@@ -316,7 +385,6 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::MeshPlaneCut(_)
         | D::WoodJoint(_)
         | D::SheetBead(_)
-        | D::ShaftSpline(_)
         | D::Midsurface(_)
         | D::TablePattern(_)
         | D::SplitForBed(_)
@@ -325,6 +393,7 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::SheetExtend(_)
         | D::SheetPunch(_)
         | D::SheetContourFlange(_)
+        | D::SheetSweptFlange(_)
         | D::SheetCornerSeam(_)
         | D::SheetRip(_)
         | D::KeepPieces(_)
@@ -391,6 +460,19 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         D::Flatten(_) => Links::None,
         // Infill Zones' body is its component's (mitcad#6068).
         D::InfillZones(_) => Links::None,
+        // A hub's spline mating a shaft component's (mitcad#6486), and its
+        // keyway (mitcad#6886): the feature it names, its link beside it.
+        D::ShaftSpline(_) | D::ShaftGroove(_) => Links::At(Places {
+            beside: &[("mate", "mate_link")],
+            ids: &["mate"],
+            ..Places::default()
+        }),
+        // A Bend Board's Kerf Cuts are its component's.
+        D::BendBoard(_) => Links::None,
+        // A Flatten Board's body is its component's.
+        D::FlattenBoard(_) => Links::None,
+        // A Bend Again's body and Flatten Board are its component's.
+        D::BendAgain(_) => Links::None,
     }
 }
 
@@ -416,6 +498,13 @@ pub(super) enum Picked {
         element: Element,
     },
     Feature(FeatureUid),
+    /// A mount frame named on the derived part that has it (mitcad#6937).
+    Frame {
+        part: FeatureUid,
+        name: String,
+    },
+    /// The pattern a pattern of components follows (mitcad#6583).
+    Pattern(FeatureUid),
 }
 
 /// A pick of the replaced component's geometry in a definition.
@@ -437,6 +526,9 @@ pub(super) struct Scope<'a> {
     pub own: &'a BTreeSet<FeatureUid>,
     /// The features of the components inside it.
     pub inside: &'a BTreeSet<FeatureUid>,
+    /// The derived parts among both, whose mount frames are picked by
+    /// their names (mitcad#6937).
+    pub parts: &'a BTreeSet<FeatureUid>,
     /// The paths inside the old component (`O7`, `O7/O9`), each with its
     /// index (mitcad#4178).
     pub tails: &'a HashMap<Vec<OccurrenceUid>, u32>,
@@ -507,6 +599,43 @@ impl Marker {
         map.insert("face".to_owned(), Value::String(self.face.to_string()));
         Value::Object(map)
     }
+
+    /// The marker as a reference to a face, for a field that takes a plane
+    /// (`plane`), else to an edge between it and itself, which a field for
+    /// an axis or a point takes (mitcad#6937).
+    pub(super) fn geometry(self, plane: bool) -> GeomRef {
+        let Self { body, face } = self;
+        if plane {
+            GeomRef::Face { body, face }
+        } else {
+            let edge = EdgeName::new(face.clone(), face);
+            GeomRef::Edge { body, edge }
+        }
+    }
+
+    /// The marker as a path (mitcad#6580): along an edge of the
+    /// replacement's body that no edge is, between the marker face and
+    /// itself (`{"body": "F9.b0", "edges": ["E{F9:replaced|F9:replaced}"]}`,
+    /// `PathRef::is_replaced`).
+    fn path(&self) -> Value {
+        let edge = EdgeName::new(self.face.clone(), self.face.clone());
+        serde_json::json!({"body": self.body.to_string(), "edges": [edge.to_string()]})
+    }
+}
+
+/// The key of a pick of a derived part's own mount frame: the part, the
+/// frame's name and how it is seen.
+pub(super) type FrameKey = (FeatureUid, String, Through);
+
+/// Where a pick of a derived part's own mount frame goes (mitcad#6937).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct FrameTo {
+    /// The frame on the replacement's derived part, or its joint origin;
+    /// marked, a face or an edge of the replacement that is not there.
+    pub to: GeomRef,
+    /// The path inside the replacement to the component that has the frame
+    /// (empty: the replacement itself). None: marked.
+    pub tail: Option<Vec<OccurrenceUid>>,
 }
 
 /// Where every pick goes, worked out by the parent module.
@@ -522,15 +651,35 @@ pub(super) struct Outcomes {
     /// the replacement's path that takes its place; the others are cut at
     /// the replaced occurrence.
     pub tails: HashMap<Vec<OccurrenceUid>, Vec<OccurrenceUid>>,
+    /// The mount frames re-pointed, each with the path inside the
+    /// replacement to the component that has its counterpart (mitcad#6933;
+    /// empty: the replacement itself).
+    pub frame_tails: HashMap<(FeatureUid, Through), Vec<OccurrenceUid>>,
+    /// The mount frames the feature being re-pointed picks as a derived
+    /// part's own. Set for each feature: what it reads a frame as (a plane,
+    /// an axis) says where its pick can go.
+    pub frames: HashMap<FrameKey, FrameTo>,
 }
 
-/// Fields that are texts, not references (as `save_component`'s).
-const TEXTS: [&str; 4] = ["name", "text", "font", "brep"];
+impl Outcomes {
+    /// Whether a mount frame leads to `inside`, a path inside the
+    /// replacement.
+    fn frame_leads(&self, inside: &[OccurrenceUid]) -> bool {
+        self.frame_tails.values().any(|tail| tail == inside)
+            || self
+                .frames
+                .values()
+                .any(|frame| frame.tail.as_deref() == Some(inside))
+    }
+}
 
-/// The fields of an object that names a sketch's geometry or a feature's
-/// curve (`{"sketch": "F4", "curve": "c2"}`, `{"feature": "F5"}`), besides
-/// its own link.
-const FEATURE_OBJECT: [&str; 6] = ["sketch", "curve", "curves", "point", "feature", "at"];
+/// The fields of an object that names a sketch's geometry, a feature's
+/// curve or a mount frame (`{"sketch": "F4", "curve": "c2"}`, a path's
+/// `reversed` too, `{"feature": "F5"}`, `{"mount": "F7:mount(slot)"}`),
+/// besides its own link.
+const FEATURE_OBJECT: [&str; 8] = [
+    "sketch", "curve", "curves", "point", "feature", "at", "reversed", "mount",
+];
 
 fn path_of(text: &str) -> Option<Vec<OccurrenceUid>> {
     if text.trim().is_empty() {
@@ -567,6 +716,37 @@ fn path_value(value: &Value) -> Option<Vec<OccurrenceUid>> {
     }
 }
 
+/// The text of a reference to a mount frame (`{"mount":
+/// "F7:mount(end_b)"}`).
+fn mount_text(value: &Value) -> Option<&str> {
+    let map = value.as_object().filter(|map| map.len() == 1)?;
+    map.get("mount")?.as_str()
+}
+
+/// Puts `with` in the place of every reference to the mount frame `mount`
+/// (`F7:mount(end_b)`) in `value`; whether there was one.
+pub(super) fn put_for_mount(value: &mut Value, mount: &str, with: &Value) -> bool {
+    if mount_text(value) == Some(mount) {
+        *value = with.clone();
+        return true;
+    }
+    let mut changed = false;
+    match value {
+        Value::Object(map) => {
+            for item in map.values_mut() {
+                changed |= put_for_mount(item, mount, with);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                changed |= put_for_mount(item, mount, with);
+            }
+        }
+        _ => {}
+    }
+    changed
+}
+
 /// A top-level field's name for people: `plane`, `projections 2`.
 fn slot_name(key: &str, item: Option<usize>) -> String {
     let key = key.replace('_', " ");
@@ -582,8 +762,18 @@ fn slot_of(slot: Option<&str>, key: &str, item: Option<usize>) -> String {
     slot.map_or_else(|| slot_name(key, item), str::to_owned)
 }
 
-/// Bodies a body became in one definition.
-type Moves = BTreeMap<BodyUid, BTreeSet<BodyUid>>;
+/// What one definition's picks became, for its links and paths.
+#[derive(Debug, Default)]
+struct Moves {
+    /// The bodies a body became.
+    bodies: BTreeMap<BodyUid, BTreeSet<BodyUid>>,
+    /// The path inside the replacement of a mount frame just re-pointed,
+    /// for the path it was read through ([`Outcomes::frame_tails`]).
+    frame: Option<Vec<OccurrenceUid>>,
+    /// Where the frames of a derived part went that were read through the
+    /// part's link in a map (mitcad#6937): the link goes with each.
+    part_frames: BTreeMap<FeatureUid, Vec<FrameTo>>,
+}
 
 /// One definition's picks, read and re-pointed.
 pub(super) struct Picks<'a> {
@@ -650,25 +840,83 @@ impl<'a> Picks<'a> {
 
     /// The path of an object: its own link or path.
     fn own_path(&self, map: &Map<String, Value>) -> Option<Path> {
+        self.own_place(map).map(|(_, path)| path)
+    }
+
+    /// The field that is an object's own link or path, and its path.
+    fn own_place(&self, map: &Map<String, Value>) -> Option<(&'static str, Path)> {
         self.places
             .own
             .iter()
-            .find_map(|key| map.get(*key).and_then(path_value))
-            .map(|p| self.path(&p))
+            .find_map(|key| Some((*key, path_value(map.get(*key)?)?)))
+            .map(|(key, p)| (key, self.path(&p)))
     }
 
     /// The path of a field: the link or path beside it.
     fn beside(&self, map: &Map<String, Value>, key: &str) -> Option<Path> {
+        self.beside_place(map, key).map(|(_, path)| path)
+    }
+
+    /// The field that is the link or path beside the field `key`, and its
+    /// path.
+    fn beside_place(&self, map: &Map<String, Value>, key: &str) -> Option<(&'static str, Path)> {
         self.places
             .beside
             .iter()
             .filter(|(field, _)| *field == key)
-            .find_map(|(_, path)| map.get(*path).and_then(path_value))
-            .map(|p| self.path(&p))
+            .find_map(|(_, path)| Some((*path, path_value(map.get(*path)?)?)))
+            .map(|(place, p)| (place, self.path(&p)))
     }
 
     fn skipped(&self, key: &str) -> bool {
-        TEXTS.contains(&key) || self.places.is_path(key) || self.places.is_map(key)
+        TEXT_FIELDS.contains(&key)
+            || self.places.is_path(key)
+            || self.places.is_map(key)
+            || self.is_follow(key)
+    }
+
+    /// The pattern followed, read and re-pointed on its own
+    /// ([`Picks::followed`], [`Picks::apply_followed`]).
+    fn is_follow(&self, key: &str) -> bool {
+        self.places.follow && key == FOLLOW
+    }
+
+    /// The pattern the definition `map` follows, when it is seen through a
+    /// replaced occurrence, and how (mitcad#6583).
+    fn followed(&self, map: &Map<String, Value>) -> Option<(FeatureUid, Through)> {
+        if !self.places.follow {
+            return None;
+        }
+        let follow = map.get(FOLLOW)?.as_object()?;
+        let uid = follow
+            .get("feature")?
+            .as_str()?
+            .parse::<FeatureUid>()
+            .ok()
+            .filter(|uid| self.scope.ours(uid))?;
+        let path = self.path(&path_value(follow.get("occurrence")?)?);
+        Some((uid, self.seen(path, &Picked::Pattern(uid))?))
+    }
+
+    /// Re-points the pattern the definition `map` follows, else marks it as
+    /// missing, its occurrence path as [`Picks::shorten`] leaves it.
+    fn apply_followed(&self, map: &mut Map<String, Value>, outcomes: &Outcomes) -> bool {
+        let Some(key) = self.followed(map) else {
+            return false;
+        };
+        let Some(Value::Object(follow)) = map.get_mut(FOLLOW) else {
+            return false;
+        };
+        let to = outcomes
+            .features
+            .get(&key)
+            .copied()
+            .unwrap_or(FeatureUid::MISSING);
+        follow.insert("feature".to_owned(), Value::String(to.to_string()));
+        if let Some(Value::String(path)) = follow.get_mut("occurrence") {
+            self.shorten(path, outcomes);
+        }
+        true
     }
 
     /// What `text` names of the old component or of one inside it (a
@@ -690,12 +938,20 @@ impl<'a> Picks<'a> {
         {
             return ours(&uid).then_some(Picked::Feature(uid));
         }
+        // A mount frame names its feature, not a face; its name is no key
+        // of a face's name (mitcad#6580).
+        if text.contains(":mount(") {
+            let (uid, name) = crate::features::geom_ref::parse_mount(text).ok()?;
+            return ours(&uid).then(|| {
+                if self.scope.parts.contains(&uid) {
+                    Picked::Frame { part: uid, name }
+                } else {
+                    Picked::Feature(uid)
+                }
+            });
+        }
         let name = text.parse::<TopoName>().ok()?;
         let element = match name {
-            // A mount frame names its feature, not a face.
-            TopoName::Face(face) if face.role == "mount" => {
-                return ours(&face.feature).then_some(Picked::Feature(face.feature));
-            }
             TopoName::Face(face) => Element::Face(face),
             TopoName::Edge(edge) => Element::Edge(edge),
             TopoName::Vertex(vertex) => Element::Vertex(vertex),
@@ -712,7 +968,9 @@ impl<'a> Picks<'a> {
         match picked {
             Picked::Body(body) => inside(&body.feature),
             Picked::Element { element, .. } => element.features().iter().any(inside),
-            Picked::Feature(uid) => inside(uid),
+            Picked::Feature(uid) | Picked::Pattern(uid) | Picked::Frame { part: uid, .. } => {
+                inside(uid)
+            }
         }
     }
 
@@ -737,7 +995,9 @@ impl<'a> Picks<'a> {
         let keyed = match picked {
             Picked::Body(b) => self.body_links.get(b),
             Picked::Element { .. } => body.and_then(|b| self.body_links.get(&b)),
-            Picked::Feature(uid) => self.feature_links.get(uid),
+            Picked::Feature(uid) | Picked::Frame { part: uid, .. } => self.feature_links.get(uid),
+            // Through its own path alone ([`Picks::followed`]).
+            Picked::Pattern(_) => None,
         };
         path.or_else(|| keyed.copied())
             .and_then(|path| self.seen(path, picked))
@@ -749,6 +1009,14 @@ impl<'a> Picks<'a> {
         let mut found = Found::default();
         if let Value::Object(map) = value {
             self.scan_object(map, None, None, &mut found);
+            if let Some((uid, through)) = self.followed(map) {
+                found.picks.push(Pick {
+                    slot: slot_name(FOLLOW, None),
+                    text: uid.to_string(),
+                    picked: Picked::Pattern(uid),
+                    through,
+                });
+            }
         }
         // The bodies and features its maps of links key.
         for (body, path) in &self.body_links {
@@ -879,10 +1147,11 @@ impl<'a> Picks<'a> {
     /// the bodies and features they became. Returns whether anything
     /// changed.
     pub(super) fn apply(&self, value: &mut Value, outcomes: &Outcomes) -> bool {
-        let mut moves = Moves::new();
+        let mut moves = Moves::default();
         let mut changed = false;
         if let Value::Object(map) = value {
             changed |= self.apply_object(map, None, outcomes, &mut moves);
+            changed |= self.apply_followed(map, outcomes);
         }
         changed |= self.fix_links(value, outcomes, &moves);
         changed
@@ -895,6 +1164,9 @@ impl<'a> Picks<'a> {
         outcomes: &Outcomes,
         moves: &mut Moves,
     ) -> bool {
+        if self.apply_frame(value, path, outcomes, moves) {
+            return true;
+        }
         match value {
             Value::String(text) => {
                 let mut at = Landing::default();
@@ -917,6 +1189,48 @@ impl<'a> Picks<'a> {
         }
     }
 
+    /// Re-points `value` when it is a reference to a mount frame of a
+    /// derived part of the old component (mitcad#6937).
+    fn apply_frame(
+        &self,
+        value: &mut Value,
+        path: Option<Path>,
+        outcomes: &Outcomes,
+        moves: &mut Moves,
+    ) -> bool {
+        let Some(picked) = mount_text(value).and_then(|text| self.classify(text)) else {
+            return false;
+        };
+        let Some(through) = self.through(path, &picked, None) else {
+            return false;
+        };
+        let Picked::Frame { part, name } = picked else {
+            return false;
+        };
+        let Some(frame) = outcomes.frames.get(&(part, name, through)) else {
+            return false;
+        };
+        let Ok(new) = serde_json::to_value(&frame.to) else {
+            return false;
+        };
+        // The path it is read through goes with it: its object's or the one
+        // beside its field, else the part's link in a map.
+        if path.is_none() {
+            moves
+                .part_frames
+                .entry(part)
+                .or_default()
+                .push(frame.clone());
+        } else if let Some(tail) = &frame.tail {
+            moves.frame = Some(tail.clone());
+        }
+        if new == *value {
+            return false;
+        }
+        *value = new;
+        true
+    }
+
     /// The marker that takes the place of `value` (a sketch's or
     /// construction geometry's pick, or an object naming a sketch's
     /// geometry) when it names a feature without a counterpart, with the
@@ -930,7 +1244,9 @@ impl<'a> Picks<'a> {
         let (text, path, kept) = match value {
             Value::String(text) => (text.as_str(), path, Map::new()),
             Value::Object(map)
-                if (map.contains_key("sketch") || map.contains_key("feature"))
+                if ["sketch", "feature", "mount"]
+                    .iter()
+                    .any(|k| map.contains_key(*k))
                     && map.keys().all(|k| {
                         FEATURE_OBJECT.contains(&k.as_str())
                             || self.places.own.contains(&k.as_str())
@@ -939,6 +1255,7 @@ impl<'a> Picks<'a> {
                 let text = map
                     .get("sketch")
                     .or_else(|| map.get("feature"))
+                    .or_else(|| map.get("mount"))
                     .and_then(Value::as_str)?;
                 let kept: Map<String, Value> = map
                     .iter()
@@ -986,15 +1303,24 @@ impl<'a> Picks<'a> {
                 let Some(new) = outcomes.bodies.get(&(*old, through)) else {
                     return false;
                 };
-                moves.entry(*old).or_default().insert(*new);
+                moves.bodies.entry(*old).or_default().insert(*new);
                 new.to_string()
             }
-            Picked::Feature(old) => {
+            Picked::Feature(old) | Picked::Pattern(old) => {
                 let Some(new) = outcomes.features.get(&(*old, through)) else {
                     return false;
                 };
+                // The path it is read through goes with a mount frame; its
+                // link in a map does in [`Picks::rekey`].
+                if path.is_some()
+                    && let Some(tail) = outcomes.frame_tails.get(&(*old, through))
+                {
+                    moves.frame = Some(tail.clone());
+                }
                 format!("{new}{}", &text[old.to_string().len()..])
             }
+            // The whole reference is written anew ([`Picks::apply_frame`]).
+            Picked::Frame { .. } => return false,
             Picked::Element { element, .. } => {
                 let Some(landed) = outcomes.elements.get(&(at.body, text.clone(), through)) else {
                     return false;
@@ -1031,7 +1357,8 @@ impl<'a> Picks<'a> {
         if is_link(map) {
             return false;
         }
-        let path = self.own_path(map).or(path);
+        let own = self.own_place(map);
+        let path = own.map(|(_, path)| path).or(path);
         let mut at = Landing {
             body: self.object_body(map),
             ..Landing::default()
@@ -1045,7 +1372,8 @@ impl<'a> Picks<'a> {
             if self.skipped(&key) || key == "body" {
                 continue;
             }
-            let path = self.beside(map, &key).or(path);
+            let beside = self.beside_place(map, &key);
+            let path = beside.map(|(_, path)| path).or(path);
             let Some(item) = map.get_mut(&key) else {
                 continue;
             };
@@ -1053,12 +1381,17 @@ impl<'a> Picks<'a> {
                 if key == "source" && self.places.projections && item.is_object() {
                     *item = Value::String(marker.face.to_string());
                     marked_body = Some(marker.body);
+                } else if self.places.paths.contains(&key.as_str()) {
+                    *item = marker.path();
+                } else if self.places.ids.contains(&key.as_str()) {
+                    *item = Value::String(marker.body.feature.to_string());
                 } else {
                     *item = marker.reference(kept);
                 }
                 changed = true;
                 continue;
             }
+            let outer = moves.frame.take();
             match item {
                 Value::String(text) => {
                     changed |= self.apply_text(text, path, &mut at, outcomes, moves);
@@ -1080,6 +1413,16 @@ impl<'a> Picks<'a> {
                 }
                 other => changed |= self.apply_value(other, path, outcomes, moves),
             }
+            // The path a mount frame here was read through; one of an
+            // object further out is that object's to change.
+            if let Some((place, _)) = beside.or(own)
+                && let Some(tail) = moves.frame.take()
+            {
+                changed |= self.lead_to(map.get_mut(place), &tail);
+            }
+            if moves.frame.is_none() {
+                moves.frame = outer;
+            }
         }
         if let Some(old) = at.body
             && let Some(Value::String(text)) = map.get_mut("body")
@@ -1089,7 +1432,7 @@ impl<'a> Picks<'a> {
                 if let Some(new) = at.first
                     && new != old
                 {
-                    moves.entry(old).or_default().insert(new);
+                    moves.bodies.entry(old).or_default().insert(new);
                     *text = new.to_string();
                     changed = true;
                 }
@@ -1111,8 +1454,11 @@ impl<'a> Picks<'a> {
     fn fix_links(&self, value: &mut Value, outcomes: &Outcomes, moves: &Moves) -> bool {
         match value {
             Value::Object(map) => {
-                let mut changed = self.move_marked(map, outcomes);
+                let mut changed = self.move_marked(map, outcomes, moves);
                 for (key, item) in map.iter_mut() {
+                    if self.is_follow(key) {
+                        continue;
+                    }
                     if self.places.is_map(key) {
                         if let Value::Object(links) = item {
                             changed |= self.rekey(links, outcomes, moves);
@@ -1146,8 +1492,15 @@ impl<'a> Picks<'a> {
 
     /// The links of marked features (in a map by feature) go to the map by
     /// body of the same object, keyed by their marker's body: the marker is
-    /// a face of that body, read through the same link.
-    fn move_marked(&self, map: &mut Map<String, Value>, outcomes: &Outcomes) -> bool {
+    /// a face of that body, read through the same link. So does the link of
+    /// a derived part for its marked frames; its key goes in
+    /// [`Picks::rekey`].
+    fn move_marked(
+        &self,
+        map: &mut Map<String, Value>,
+        outcomes: &Outcomes,
+        moves: &Moves,
+    ) -> bool {
         let mut changed = false;
         for (by_feature, by_body) in self.places.features {
             // No map by body (a path's links, mitcad#5438).
@@ -1161,6 +1514,17 @@ impl<'a> Picks<'a> {
                     let Ok(uid) = key.parse::<FeatureUid>() else {
                         continue;
                     };
+                    if let Some(frames) = moves.part_frames.get(&uid) {
+                        for frame in frames {
+                            if let GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } =
+                                &frame.to
+                                && let Some(link) = links.get(&key)
+                            {
+                                moved.push((*body, link.clone()));
+                            }
+                        }
+                        continue;
+                    }
                     let Some(through) = self
                         .feature_links
                         .get(&uid)
@@ -1213,10 +1577,37 @@ impl<'a> Picks<'a> {
         if at + 1 == path.len() {
             return false;
         }
-        let tail = outcomes
-            .tails
-            .get(&path[at + 1..])
-            .map_or(&[][..], Vec::as_slice);
+        let inside = &path[at + 1..];
+        // Where a mount frame leads already (mitcad#6933): a path inside the
+        // replacement, never one inside the old component.
+        if outcomes.frame_leads(inside) {
+            return false;
+        }
+        let tail = outcomes.tails.get(inside).map_or(&[][..], Vec::as_slice);
+        self.set_tail(text, tail)
+    }
+
+    /// The link or path `place` through a replaced occurrence made to lead
+    /// to `tail` inside the replacement.
+    fn lead_to(&self, place: Option<&mut Value>, tail: &[OccurrenceUid]) -> bool {
+        match place {
+            Some(Value::String(text)) => self.set_tail(text, tail),
+            Some(Value::Object(link)) => match link.get_mut("source") {
+                Some(Value::String(text)) => self.set_tail(text, tail),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The path `text` up to the replaced occurrence, then `tail`.
+    fn set_tail(&self, text: &mut String, tail: &[OccurrenceUid]) -> bool {
+        let Some(path) = path_of(text) else {
+            return false;
+        };
+        let Some(at) = path.iter().position(|o| self.scope.replaced.contains(o)) else {
+            return false;
+        };
         let new = path[..=at]
             .iter()
             .chain(tail)
@@ -1243,7 +1634,32 @@ impl<'a> Picks<'a> {
         let mut changed = false;
         let mut out = Map::new();
         for (key, mut link) in std::mem::take(map) {
-            if let Value::Object(fields) = &mut link {
+            let feature = key.parse::<FeatureUid>().ok().and_then(|old| {
+                let path = self.feature_links.get(&old)?;
+                let through = self.seen(*path, &Picked::Feature(old))?;
+                self.scope.ours(&old).then_some((old, through))
+            });
+            // A derived part's link leads to each of its frames
+            // (mitcad#6937), under the feature the frame is on now.
+            if let Some(frames) = feature.and_then(|(old, _)| moves.part_frames.get(&old)) {
+                changed = true;
+                for frame in frames {
+                    let (Some(tail), GeomRef::Datum(to) | GeomRef::Mount { feature: to, .. }) =
+                        (&frame.tail, &frame.to)
+                    else {
+                        continue;
+                    };
+                    let mut link = link.clone();
+                    self.lead_to(Some(&mut link), tail);
+                    out.insert(to.to_string(), link);
+                }
+                continue;
+            }
+            // A mount frame's link leads to where the frame is
+            // (mitcad#6933).
+            if let Some(tail) = feature.and_then(|key| outcomes.frame_tails.get(&key)) {
+                changed |= self.lead_to(Some(&mut link), tail);
+            } else if let Value::Object(fields) = &mut link {
                 changed |= self.shorten_link(fields, outcomes);
             }
             let new: Vec<String> = if let Ok(old) = key.parse::<BodyUid>() {
@@ -1252,7 +1668,7 @@ impl<'a> Picks<'a> {
                     .get(&old)
                     .and_then(|path| self.seen(*path, &Picked::Body(old)))
                     .filter(|_| self.scope.ours(&old.feature));
-                match (through, moves.get(&old)) {
+                match (through, moves.bodies.get(&old)) {
                     (Some(_), Some(bodies)) if !bodies.is_empty() => {
                         bodies.iter().map(ToString::to_string).collect()
                     }
@@ -1264,17 +1680,12 @@ impl<'a> Picks<'a> {
                         .collect(),
                     (None, _) => Vec::new(),
                 }
-            } else if let Ok(old) = key.parse::<FeatureUid>() {
-                self.feature_links
-                    .get(&old)
-                    .and_then(|path| self.seen(*path, &Picked::Feature(old)))
-                    .filter(|_| self.scope.ours(&old))
-                    .and_then(|through| outcomes.features.get(&(old, through)))
+            } else {
+                feature
+                    .and_then(|key| outcomes.features.get(&key))
                     .map(ToString::to_string)
                     .into_iter()
                     .collect()
-            } else {
-                Vec::new()
             };
             if new.is_empty() {
                 out.insert(key, link);
@@ -1369,7 +1780,7 @@ impl DerivedNames<'_> {
         if let Value::Object(map) = value {
             let body = body_of_object(map);
             for (key, item) in map {
-                if TEXTS.contains(&key.as_str()) {
+                if TEXT_FIELDS.contains(&key.as_str()) {
                     continue;
                 }
                 self.find_in(item, &slot_name(key, None), body, &mut out);
@@ -1417,7 +1828,7 @@ impl DerivedNames<'_> {
             Value::Object(map) => {
                 let body = body_of_object(map).or(body);
                 for (key, item) in map {
-                    if !TEXTS.contains(&key.as_str()) {
+                    if !TEXT_FIELDS.contains(&key.as_str()) {
                         self.find_in(item, slot, body, out);
                     }
                 }
@@ -1470,7 +1881,7 @@ impl DerivedNames<'_> {
                 let body = body_of_object(map).or(body);
                 let mut changed = false;
                 for (key, item) in map.iter_mut() {
-                    if !TEXTS.contains(&key.as_str()) {
+                    if !TEXT_FIELDS.contains(&key.as_str()) {
                         changed |= self.rename(item, body, renamed);
                     }
                 }
@@ -1604,6 +2015,264 @@ mod tests {
     }
 
     #[test]
+    fn a_pick_without_a_counterpart_is_marked_in_the_form_its_field_takes() {
+        // mitcad#6580: F4 and F7 of the component O1 places are not on its
+        // replacement, whose body is F12's; O2 keeps the old component.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let own = BTreeSet::from([FeatureUid(4), FeatureUid(7)]);
+        let (inside, tails) = (BTreeSet::new(), HashMap::new());
+        let scope = Scope {
+            replaced: &replaced,
+            own: &own,
+            inside: &inside,
+            parts: &BTreeSet::new(),
+            tails: &tails,
+        };
+        let marker = Marker {
+            body: BodyUid::new(FeatureUid(12), 0),
+            face: FaceName::new(FeatureUid(12), REPLACED_ROLE, None),
+        };
+        let outcomes = Outcomes {
+            marked: own
+                .iter()
+                .map(|f| ((*f, Through::Replaced), marker.clone()))
+                .collect(),
+            ..Outcomes::default()
+        };
+        let places = Places {
+            beside: &[
+                ("axis", "axis_occurrence"),
+                ("axis", "occurrence"),
+                ("path", "path_occurrence"),
+            ],
+            paths: &["path"],
+            ..Places::default()
+        };
+        let mut value = json!({
+            "path": {"sketch": "F4", "curves": ["c1", "c2"], "reversed": true},
+            "path_occurrence": "O1",
+            "axis": {"mount": "F7:mount(slot)"},
+            "axis_occurrence": "O1",
+            "axis2": {"axis": "F7", "occurrence": "O2"},
+        });
+        let picks = Picks::new(&scope, places, &value);
+        let mut slots: Vec<String> = picks
+            .scan(&value)
+            .picks
+            .into_iter()
+            .map(|p| p.slot)
+            .collect();
+        slots.sort();
+        assert_eq!(slots, ["axis", "path"]);
+        assert!(picks.apply(&mut value, &outcomes));
+        assert_eq!(
+            value,
+            json!({
+                "path": {"body": "F12.b0", "edges": ["E{F12:replaced|F12:replaced}"]},
+                "path_occurrence": "O1",
+                "axis": {"body": "F12.b0", "face": "F12:replaced"},
+                "axis_occurrence": "O1",
+                "axis2": {"axis": "F7", "occurrence": "O2"},
+            })
+        );
+        let path = crate::features::PathRef::from_value(value["path"].take()).unwrap();
+        assert!(path.is_replaced());
+    }
+
+    #[test]
+    fn a_mount_frame_s_path_leads_to_the_occurrence_that_has_its_counterpart() {
+        // mitcad#6933: O1 places the replacement of the component that F4
+        // and F5 (mount frames) and F6 (a plane) are in, with F9 (a frame)
+        // in the component of O3 inside it. F4's counterpart F14 is in the
+        // component of the replacement's O7, F9's (F19) on the replacement
+        // itself, F5's (F15) and F6's (F16) as well.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let own = BTreeSet::from([FeatureUid(4), FeatureUid(5), FeatureUid(6)]);
+        let inside = BTreeSet::from([FeatureUid(9)]);
+        let tails = HashMap::from([(vec![OccurrenceUid(3)], 0)]);
+        let scope = Scope {
+            replaced: &replaced,
+            own: &own,
+            inside: &inside,
+            parts: &BTreeSet::new(),
+            tails: &tails,
+        };
+        let within = Through::Inside(Some(0));
+        let outcomes = Outcomes {
+            features: HashMap::from([
+                ((FeatureUid(4), Through::Replaced), FeatureUid(14)),
+                ((FeatureUid(5), Through::Replaced), FeatureUid(15)),
+                ((FeatureUid(6), Through::Replaced), FeatureUid(16)),
+                ((FeatureUid(9), within), FeatureUid(19)),
+            ]),
+            frame_tails: HashMap::from([
+                (
+                    (FeatureUid(4), Through::Replaced),
+                    vec![OccurrenceUid(7), OccurrenceUid(8)],
+                ),
+                ((FeatureUid(5), Through::Replaced), Vec::new()),
+                ((FeatureUid(9), within), Vec::new()),
+            ]),
+            ..Outcomes::default()
+        };
+        let places = Places {
+            own: LINK,
+            beside: &[("plane", "plane_link"), ("axis", "axis_occurrence")],
+            features: DATUM_LINKS,
+            ..Places::default()
+        };
+        let link = |source: &str| json!({"source": source, "target": "O2"});
+        let mut value = json!({
+            "axis": "F9",
+            "axis_occurrence": "O1/O3",
+            "plane": "F4",
+            "plane_link": link("O1"),
+            "projections": [
+                {"link": link("O1"), "source": "F4"},
+                {"link": link("O1"), "source": "F6"},
+                {"link": link("O1/O3"), "source": "F9"},
+            ],
+            "datum_links": {"F4": link("O1"), "F5": link("O1")},
+            "through": ["F4", "F5"],
+        });
+        let picks = Picks::new(&scope, places, &value);
+        assert!(picks.apply(&mut value, &outcomes));
+        assert_eq!(
+            value,
+            json!({
+                "axis": "F19",
+                "axis_occurrence": "O1",
+                "plane": "F14",
+                "plane_link": link("O1/O7/O8"),
+                "projections": [
+                    {"link": link("O1/O7/O8"), "source": "F14"},
+                    {"link": link("O1"), "source": "F16"},
+                    {"link": link("O1"), "source": "F19"},
+                ],
+                "datum_links": {"F14": link("O1/O7/O8"), "F15": link("O1")},
+                "through": ["F14", "F15"],
+            })
+        );
+    }
+
+    #[test]
+    fn a_derived_part_s_frames_go_each_to_its_own_place_with_the_part_s_link() {
+        // mitcad#6937: O1 places the replacement of the component of F7, a
+        // derived part. Its end_a is on the replacement's derived part F13,
+        // its end_b a joint origin (F14) in the component of O7/O8 inside
+        // the replacement; side (read as a plane) and bore (as an axis) are
+        // marked on the body of F12. O2 keeps the old component.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let own = BTreeSet::from([FeatureUid(7)]);
+        let (inside, tails) = (BTreeSet::new(), HashMap::new());
+        let scope = Scope {
+            replaced: &replaced,
+            own: &own,
+            inside: &inside,
+            parts: &own,
+            tails: &tails,
+        };
+        let marker = Marker {
+            body: BodyUid::new(FeatureUid(12), 0),
+            face: FaceName::new(FeatureUid(12), REPLACED_ROLE, None),
+        };
+        let within = vec![OccurrenceUid(7), OccurrenceUid(8)];
+        let on_part = GeomRef::Mount {
+            feature: FeatureUid(13),
+            name: "end_a".to_owned(),
+        };
+        let outcomes = Outcomes {
+            frames: [
+                ("end_a", on_part, Some(Vec::new())),
+                ("end_b", GeomRef::Datum(FeatureUid(14)), Some(within)),
+                ("side", marker.clone().geometry(true), None),
+                ("bore", marker.geometry(false), None),
+            ]
+            .into_iter()
+            .map(|(name, to, tail)| {
+                let key = (FeatureUid(7), name.to_owned(), Through::Replaced);
+                (key, FrameTo { to, tail })
+            })
+            .collect(),
+            ..Outcomes::default()
+        };
+        let places = Places {
+            beside: &[("plane", "plane_occurrence"), ("axis", "axis_occurrence")],
+            bodies: LINKS,
+            features: DATUM_LINKS,
+            ..Places::default()
+        };
+        let link = |source: &str| json!({"source": source, "target": "O2"});
+        let mount = |name: &str| json!({"mount": format!("F7:mount({name})")});
+        let mut value = json!({
+            "definition": {"plane1": mount("end_a"), "plane2": mount("end_b"),
+                           "others": [mount("side"), mount("bore")]},
+            "datum_links": {"F7": link("O1")},
+            "plane": mount("end_b"),
+            "plane_occurrence": "O1",
+            "axis": mount("bore"),
+            "axis_occurrence": "O2",
+        });
+        let picks = Picks::new(&scope, places, &value);
+        let mut found: Vec<(String, String)> = picks
+            .scan(&value)
+            .picks
+            .into_iter()
+            .map(|p| {
+                let Picked::Frame { part, name } = p.picked else {
+                    panic!("a frame: {p:?}");
+                };
+                assert_eq!((part, p.through), (FeatureUid(7), Through::Replaced));
+                (p.slot, name)
+            })
+            .collect();
+        found.sort();
+        let expected = [
+            ("definition", "bore"),
+            ("definition", "end_a"),
+            ("definition", "end_b"),
+            ("definition", "side"),
+            ("plane", "end_b"),
+        ];
+        assert_eq!(found, expected.map(|(s, n)| (s.to_owned(), n.to_owned())));
+        assert!(picks.apply(&mut value, &outcomes));
+        assert_eq!(
+            value,
+            json!({
+                "definition": {
+                    "plane1": {"mount": "F13:mount(end_a)"},
+                    "plane2": "F14",
+                    "others": [
+                        {"body": "F12.b0", "face": "F12:replaced"},
+                        {"body": "F12.b0", "edge": "E{F12:replaced|F12:replaced}"},
+                    ],
+                },
+                "datum_links": {"F13": link("O1"), "F14": link("O1/O7/O8")},
+                "links": {"F12.b0": link("O1")},
+                "plane": "F14",
+                "plane_occurrence": "O1/O7/O8",
+                "axis": mount("bore"),
+                "axis_occurrence": "O2",
+            })
+        );
+    }
+
+    #[test]
+    fn a_reference_is_put_for_a_mount_frame_wherever_it_is() {
+        let with = json!("xy");
+        let mut value = json!({"a": {"mount": "F7:mount(end_b)"},
+                               "b": [{"at": {"mount": "F7:mount(end_b)"}}],
+                               "c": {"mount": "F7:mount(end_a)"}, "name": "F7:mount(end_b)"});
+        assert!(put_for_mount(&mut value, "F7:mount(end_b)", &with));
+        assert_eq!(
+            value,
+            json!({"a": "xy", "b": [{"at": "xy"}], "c": {"mount": "F7:mount(end_a)"},
+                   "name": "F7:mount(end_b)"})
+        );
+        assert!(!put_for_mount(&mut value, "F7:mount(end_b)", &with));
+    }
+
+    #[test]
     fn a_derived_face_is_renamed_after_its_source_deep() {
         // mitcad#2707: F20 derives F3's body; a fillet (F25) on it names
         // its edge's faces after F3's.
@@ -1658,5 +2327,83 @@ mod tests {
             value["edges"][0],
             "F25:fillet(E{F20:inst1(F30:import(1))|F20:inst1(F30:import(2))})"
         );
+    }
+
+    #[test]
+    fn a_pattern_followed_goes_to_its_counterpart_with_the_picks_beside_it() {
+        // mitcad#6583: O1 places the replacement of the component that F4
+        // (an axis) and F7 (a hole pattern) are in, O2 still the old one;
+        // the component of O3 inside O1, with F9 (a hole pattern), is
+        // paired with that of the replacement's O5.
+        let replaced = BTreeSet::from([OccurrenceUid(1)]);
+        let own = BTreeSet::from([FeatureUid(4), FeatureUid(7)]);
+        let inside = BTreeSet::from([FeatureUid(9)]);
+        let tails = HashMap::from([(vec![OccurrenceUid(3)], 0)]);
+        let scope = Scope {
+            replaced: &replaced,
+            own: &own,
+            inside: &inside,
+            parts: &BTreeSet::new(),
+            tails: &tails,
+        };
+        let places = Places {
+            follow: true,
+            beside: &[("axis", "axis_occurrence"), ("axis", "occurrence")],
+            ..Places::default()
+        };
+        let outcomes = Outcomes {
+            features: HashMap::from([
+                ((FeatureUid(4), Through::Replaced), FeatureUid(14)),
+                ((FeatureUid(7), Through::Replaced), FeatureUid(17)),
+                ((FeatureUid(9), Through::Inside(Some(0))), FeatureUid(19)),
+            ]),
+            tails: HashMap::from([(vec![OccurrenceUid(3)], vec![OccurrenceUid(5)])]),
+            ..Outcomes::default()
+        };
+        let pattern = |axis: &str, feature: &str, occurrence: &str| {
+            json!({
+                "axis": axis,
+                "axis_occurrence": "O1",
+                "follow": {"feature": feature, "occurrence": occurrence},
+            })
+        };
+        let cases: [(Value, &[&str], Value); 3] = [
+            // The axis, unused, and the pattern followed together.
+            (
+                pattern("F4", "F7", "O1"),
+                &["axis", "follow"],
+                pattern("F14", "F17", "O1"),
+            ),
+            (
+                pattern("z", "F9", "O1/O3"),
+                &["follow"],
+                pattern("z", "F19", "O1/O5"),
+            ),
+            // The pattern through the occurrence that keeps the old one.
+            (
+                pattern("F4", "F7", "O2"),
+                &["axis"],
+                pattern("F14", "F7", "O2"),
+            ),
+        ];
+        for (before, slots, after) in cases {
+            let picks = Picks::new(&scope, places, &before);
+            let mut found: Vec<String> = picks
+                .scan(&before)
+                .picks
+                .into_iter()
+                .map(|p| p.slot)
+                .collect();
+            found.sort();
+            assert_eq!(found, slots, "{before}");
+            let mut value = before.clone();
+            assert!(picks.apply(&mut value, &outcomes), "{before}");
+            assert_eq!(value, after);
+        }
+        // Without a counterpart.
+        let mut value = pattern("z", "F7", "O1");
+        let picks = Picks::new(&scope, places, &value);
+        assert!(picks.apply(&mut value, &Outcomes::default()));
+        assert_eq!(value, pattern("z", &FeatureUid::MISSING.to_string(), "O1"));
     }
 }

@@ -27,7 +27,13 @@
 // 965 s). It logs "Hang dump: writing <path>" before it asks Windows for
 // the dump; a dump not ended 30 s after it was asked for is logged once,
 // "Hang dump not finished after N s: <why>" (its thread never started
-// writing, or Windows' MiniDumpWriteDump has not returned).
+// writing, or what writes it has not ended).
+// mitcad-cli.exe writes it from a process of its own, made ready with the
+// watchdog (mitcad#6553, HangDumpHelper.hpp): a hang that holds a lock the
+// dump needs, as the loader lock, stops a dump the process writes of itself.
+// Only where that process cannot be made or does not write it MitCad writes
+// the dump itself. The log says which: "Hang dump: mitcad-cli.exe (process
+// N) writes it" or "Hang dump: MitCad writes it itself".
 //
 // The first thing at a hang is the recovery copies (mitcad#5863,
 // setRecoveryWriter): every changed design's last finished state, written by
@@ -80,6 +86,9 @@ namespace mitcad {
 // A thread started with the watchdog that waits for one errand
 // (HangWatchdog.cpp).
 class HangStandby;
+// The process that writes the hang dump, handed from thread to thread
+// (HangWatchdog.cpp, Windows).
+struct HangDumpWriter;
 
 class HangWatchdog : public QObject {
   Q_OBJECT
@@ -161,6 +170,7 @@ private:
   bool m_reported = false;   // the hang since m_lastBeat was logged
   qint64 m_nextReport = 0;   // its next "still" line, in ms of the hang
   QString m_dumpFolder;      // where the first hang's minidump goes, "" none (Windows)
+  std::shared_ptr<HangDumpWriter> m_dumpWriter; // with it
   bool m_dumped = false;     // it was asked for
   qint64 m_dumpAskedAt = 0;  // steady ms of that
   bool m_dumpLateTold = false; // "Hang dump not finished" logged

@@ -687,7 +687,9 @@ fn adapted<K: Kernel>(
     // together (mitcad#5792).
     if let Ok(state) = ctx.require_sheet(body)
         && (super::folded::lofted::lofted_panel(&state).is_some()
-            || super::folded::roll::rolled_panel(&state).is_some())
+            || super::folded::roll::rolled_panel(&state).is_some()
+            // And one with a formed Swept Flange (mitcad#6670).
+            || super::folded::swept::swept_chart(&state).is_some())
     {
         use super::folded::lofted::Refused;
         let thickness = ctx.sheet_rules(state.rules)?.value.thickness;
@@ -1595,7 +1597,8 @@ fn exact_form(spline: SegmentGeometry) -> Result<SegmentGeometry, String> {
 /// The material regions bounded by a plane's face edges: the edges chained
 /// into closed loops, each loop an exterior or a hole by how many others
 /// contain it. Every edge gets a generated identity of the feature.
-pub(crate) fn regions(
+#[doc(hidden)]
+pub fn regions(
     feature: FeatureUid,
     slot: &mut u32,
     curves: Vec<SegmentGeometry>,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/input_edges.rs: a Fillet's or Chamfer's
+// C++ half of core/ffi-kernel/src/kernel/input_edges.rs: a Fillet's or Chamfer's
 // picked edges as polylines, kept with its result (mitcad#957).
 
 #include "mitcad/geometry/shape.hpp"

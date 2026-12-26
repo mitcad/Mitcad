@@ -13,7 +13,7 @@
 #     does not show are refused;
 #   - ui_dialog: commands that ui_command runs, or whose dialogs read or
 #     write files, are refused; open Edit Parameters, read its title
-#     ("Parameters — <design>", mitcad#5185),
+#     ("Parameters", mitcad#6769),
 #     buttons and the parameters' table (pyörä_d in it), ui_click and
 #     ui_type refused while it is open, a whole-window ui_screenshot shows
 #     it (the window's pixels where it lies change), press OK refused (it
@@ -189,9 +189,8 @@ HEIGHT=$(jq -r '.full_height' "$WORK/result.json")
 mcp_tool ui_dialog '{"open": "solid.parameters"}'
 expect '.opening == true and .command == "solid.parameters"' "ui_dialog opens Edit Parameters"
 mcp_retry ui_dialog '{"read": true}'
-# Its title names the design (mitcad#5185): "Parameters — <design>".
-expect '.kind == "dialog" and (.title | startswith("Parameters — ")) and (.title | ltrimstr("Parameters — ") | length > 0) and .command == "solid.parameters"' \
-  "read names the window and its design"
+# Its design stands in a row under the title (mitcad#6769).
+expect '.kind == "dialog" and .title == "Parameters" and .command == "solid.parameters"' "read names the window"
 expect '[.buttons[].text] | index("OK")' "read lists its buttons"
 expect '[.fields[] | select(.kind == "tree" or .kind == "table") | .rows[][]] | index($n)' \
   "read lists the parameters' table with pyörä_d" --arg n "$NAME"
@@ -219,7 +218,7 @@ echo "ok   ui_screenshot shows the dialog ($CHANGED of $AREA pixels changed wher
 mcp_tool ui_dialog '{"press": "OK"}' true
 expect '.error | contains("would act on the window")' "OK is refused: it would act"
 mcp_tool ui_dialog '{"press": "Close"}'
-expect '.closed == true and .kind == "dialog" and (.title | startswith("Parameters — "))' "press Close closes it"
+expect '.closed == true and .kind == "dialog" and .title == "Parameters"' "press Close closes it"
 mcp_tool ui_dialog '{"read": true}' true
 expect '.error | contains("No dialog is open")' "nothing is open after it"
 

@@ -66,7 +66,8 @@ inline constexpr double kClipShift = 1e-6;
 // How clip cut the shape: the attempt that worked, its fuzzy value or how
 // far it moved the plane (mm; 0 for none), and why the attempts before it
 // failed (empty after the plain one). An attempt also fails when the
-// intersection of two faces that cross each other did (mitcad#6115).
+// intersection of two faces that cross each other did (mitcad#6115), and
+// when what it left still reaches beyond the plane (mitcad#6830).
 struct ClipReport {
   ClipAttempt attempt = ClipAttempt::Plain;
   double fuzzy = 0.0;

@@ -169,11 +169,14 @@ Asked clickAuto(ExplodeViewDialog& panel, Answer answer) {
       press(Qt::Key_Escape);
       break;
     }
-    // Never left open: the click below would not return.
-    CHECK(!box->isVisible());
-    if (box->isVisible()) {
-      box->reject();
-    }
+    // macOS animates the Escape button before closing the message box.
+    // If the answer never closes it, fail and unblock the test.
+    QTimer::singleShot(1000, box, [box] {
+      CHECK(!box->isVisible());
+      if (box->isVisible()) {
+        box->reject();
+      }
+    });
   });
   answering.start(0);
   button->click();

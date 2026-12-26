@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-ffi-commands"
+description = "The model API's commands compiled for the OCCT kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No test binary, as the bridges' crate (mitcad#4433, core/ffi/Cargo.toml):
+# a program of this crate links only with the bridges' C++ side and OCCT.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+mitcad-model.workspace = true
+mitcad-model-commands = { path = "../model-commands" }
+mitcad-model-api = { path = "../model-api" }
+mitcad-ffi-kernel = { path = "../ffi-kernel" }
+# The queries, compiled there: what the commands reach of them (a script's
+# expectations) is linked from there in a debug build.
+mitcad-ffi-queries = { path = "../ffi-queries" }
+# A design as it was in an older version (P12b).
+mitcad-vcs = { path = "../vcs" }
+serde_json.workspace = true

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_set.rs (mitcad#5629): the edges of
+// C++ half of core/ffi-kernel/src/kernel/face_set.rs (mitcad#5629): the edges of
 // a set of a body's faces, which the model joins into the set's boundary.
 
 #include "mitcad/geometry/shape.hpp"

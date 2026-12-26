@@ -155,7 +155,7 @@ Write-Host '--- 0. The SOLID CREATE menu (mitcad#579)'
 # after it logged its entries.
 $solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Helix | Rib | Web | Emboss' +
   ' | - | Hole | Cell Grid | Thread' +
-  ' | - | Box | Cylinder | Tube | Cone | Sphere | Torus | Coil | Pipe' +
+  ' | - | Box | Cylinder | Tube | Cone | Sphere | Torus | Coil | Pipe | Wing' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern] | Mirror | Thicken | Midsurface | Boundary Fill' +
   ' | - | Curves > [Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Curve on Face | Offset Curve]' +
   ' | - | Plastic Feature | Envelope | Form | Flex' +

@@ -16,6 +16,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/OpenSteps.hpp"
 #include "FileCommands.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -34,7 +35,7 @@ RevertState MainWindow::revertState() const {
 
 bool MainWindow::confirmRevert() {
   const QString name = documentName();
-  qInfo().noquote() << QStringLiteral("Revert question: %1").arg(name);
+  qInfo().noquote() << QStringLiteral("Revert question: %1").arg(logname::design(name));
   QMessageBox box(QMessageBox::Warning, tr("Revert"), tr("Revert %1 to its last-saved state?").arg(name),
                   QMessageBox::NoButton, this);
   box.setObjectName(QStringLiteral("revertQuestion"));

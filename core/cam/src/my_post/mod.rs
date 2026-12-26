@@ -37,7 +37,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use compare::{Comparison, LineChange, compare_lines};
-pub use mill::{CommentMark, CycleMark, MillChange, MillTemplate, post_milling};
+pub use mill::{
+    CommentMark, CycleMark, MillChange, MillTemplate, post_milling, post_milling_with_lines,
+};
 pub use turn::{TurnChange, TurnTemplate, post_turning};
 
 /// The `format` of a post file.
@@ -66,7 +68,8 @@ pub struct MyPost {
     pub version: u32,
     pub name: String,
     /// The built-in dialect it was copied from (its id), for the record:
-    /// the copy never reads it.
+    /// the copy is never written by it. Only the check of a changer's moves
+    /// asks it what T does on its controller ([`post_milling_with_lines`]).
     #[serde(default)]
     pub base: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

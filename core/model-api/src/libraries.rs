@@ -357,6 +357,8 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             .into_iter()
             .map(|row| {
                 let library = row.library.as_ref();
+                let license =
+                    library.and_then(|l| mitcad_model::library::listed_license(&l.license));
                 let mut value = json!({
                     "component": row.component,
                     "name": row.name,
@@ -366,10 +368,12 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                     "library": library.map(|l| l.library.clone()),
                     "version": library.map(|l| l.version_text()),
                     "config": library.and_then(|l| l.config.clone()),
-                    "license": library.map(|l| l.license.clone()),
+                    // None for a component of MitCad's own libraries, which
+                    // asks nothing of the design (mitcad#6936); the
+                    // component's record keeps it.
+                    "license": license,
                     // The licence as the lists name it (mitcad#6093).
-                    "license_name":
-                        library.map(|l| mitcad_model::library::license_name(&l.license)),
+                    "license_name": license.map(mitcad_model::library::license_name),
                     "authors": library.map(|l| l.authors.clone()),
                     "url": library.map(|l| mitcad_model::library::shown_url(&l.url)),
                     "supplier": row.supplier,
@@ -896,7 +900,7 @@ pub(crate) fn installed_libraries_json<K: Kernel>(doc: &Document<K>) -> Result<V
                     json!({"id": c.id, "name": c.name, "category": c.category,
                            "configurable": !c.options.is_empty() || !c.published.is_empty(),
                            "options": c.options, "published": c.published, "rows": c.rows,
-                           "default_row": c.default_row})
+                           "default_row": c.default_row, "threads": c.threads})
                 })
                 .collect();
             json!({"id": library.id, "name": library.name, "url": library.url,

@@ -161,6 +161,16 @@ public:
   // A mesh body's display copy it draws its faces from (null for others).
   const std::shared_ptr<const MeshShading>& meshShading() const { return m_meshShading; }
 
+  // The color a look is drawn lit in, as Compute gives it to the look's
+  // faces: the texture's tint, or the color of one without a texture;
+  // looks 1 and up are the face groups' (mitcad#6848: compared with what
+  // the body asks for).
+  std::size_t looks() const { return m_looks.size(); }
+  const Quantity_Color& litColor(std::size_t look) const {
+    const ViewLook& drawn = m_looks.at(look);
+    return drawn.texture.IsNull() ? drawn.color : drawn.tint;
+  }
+
   // How many of its face groups are drawn textured (for the log).
   std::size_t texturedLooks() const {
     return static_cast<std::size_t>(std::count_if(m_looks.begin(), m_looks.end(),

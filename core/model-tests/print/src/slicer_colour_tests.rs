@@ -7,17 +7,21 @@
 //! user preset whose base is missing; presets with no `filament_colour`
 //! anywhere, one with the family's `default_filament_colour`. Every
 //! imported filament gets an appearance, the neutral one when no colour is
-//! found, and the material's colour is its appearance's.
+//! found, and the material's colour is its appearance's. A colour with an
+//! alpha (`#RRGGBBAA`, a translucent filament) keeps it as the appearance's
+//! opacity and is written back as it was, one without stays without, after
+//! a reopen and by every export (mitcad#6675).
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::print_files_tests::{command, design, export_to};
+use crate::print_files_tests::{command, design, design_of, export_to, project};
 use mitcad_model::Document;
 use mitcad_model::print_files::NEUTRAL_FILAMENT_COLOR;
 use mitcad_model::print_library::{ItemData, ItemKind, Libraries, LibraryKind};
 use mitcad_model::testing::MockKernel;
+use mitcad_model_api::DocumentApi;
 
 fn write(path: &Path, value: &Value) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -369,245 +373,214 @@ fn the_slicer_gets_the_imported_filament_s_appearance_colour() {
     assert_eq!(settings["filament_settings_id"][1], "My PLA");
     assert_eq!(settings["filament_colour"][1], "#FF8000");
     assert_eq!(settings["nozzle_temperature"][1], "220");
+
+    // A project's translucent filament and the same colour in other alphas
+    // (none, 40, FF, 00), each on a solid of its own (mitcad#6675): five
+    // materials of one preset, saved and opened again.
+    let colours = [
+        "#F5DBAB80",
+        "#F5DBAB",
+        "#F5DBAB40",
+        "#F5DBABFF",
+        "#F5DBAB00",
+    ];
+    let data = translucent_project(&colours);
+    let doc = design_of("translucent.3mf", &data, &[0, 1, 2, 3, 4]);
+    let saved = doc.to_json();
+    let mut doc = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(doc.to_json(), saved);
+    command(&mut doc, json!({"cmd": "recompute"}));
+    let looks: Vec<String> = doc
+        .custom_materials()
+        .iter()
+        .map(|m| m.appearance.clone().unwrap())
+        .collect();
+    let opacities: Vec<(f64, bool)> = looks
+        .iter()
+        .map(|id| {
+            let look = doc.appearance(id).unwrap();
+            for (c, expected) in look.base_color.iter().zip(rgb("#F5DBAB")) {
+                assert!((c - expected).abs() < 1e-9, "{id}: {:?}", look.base_color);
+            }
+            (look.opacity, look.filament_rgba)
+        })
+        .collect();
+    let expected = [
+        (128.0 / 255.0, true),
+        (1.0, false),
+        (64.0 / 255.0, true),
+        (1.0, true),
+        (0.0, true),
+    ];
+    assert_eq!(opacities.len(), expected.len());
+    for (read, expected) in opacities.iter().zip(&expected) {
+        assert!((read.0 - expected.0).abs() < 1e-9, "{opacities:?}");
+        assert_eq!(read.1, expected.1, "{opacities:?}");
+    }
+    // What the 3D view draws the look with.
+    let listed: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "appearances", "ids": [looks[0]]}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    let opacity = listed[0]["opacity"].as_f64().unwrap();
+    assert!((opacity - 128.0 / 255.0).abs() < 1e-9, "{listed}");
+    for (route, written) in exported_colours(&mut doc) {
+        assert_eq!(written, colours, "{route}");
+    }
+
+    // Edited: the colour and the opacity shown are written, each in the
+    // form its import had.
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "edit_appearance", "id": looks[0], "base_color": [0.0, 1.0, 0.0]},
+            {"cmd": "edit_appearance", "id": looks[1], "opacity": 0.5},
+            {"cmd": "edit_appearance", "id": looks[2], "opacity": 1.0},
+            {"cmd": "edit_appearance", "id": looks[3], "opacity": 0.2},
+        ]),
+    );
+    for (route, written) in exported_colours(&mut doc) {
+        assert_eq!(
+            written,
+            [
+                "#00FF0080",
+                "#F5DBAB",
+                "#F5DBABFF",
+                "#F5DBAB33",
+                "#F5DBAB00"
+            ],
+            "{route}"
+        );
+    }
+
+    // OrcaSlicer and QIDI Studio read the family's form; PrusaSlicer's
+    // colours stay without an alpha.
+    for dialect in ["orcaslicer", "qidi_studio"] {
+        let (_, data) = export_to(&mut doc, "family.3mf", dialect);
+        assert_eq!(project_colours(&data)[0], "#00FF0080", "{dialect}");
+    }
+    let (_, data) = export_to(&mut doc, "prusa.3mf", "prusaslicer");
+    let package = mitcad_3mf::read_package(&data).unwrap();
+    let config = std::str::from_utf8(package.file("Metadata/Slic3r_PE.config").unwrap()).unwrap();
+    assert!(
+        config.contains("; filament_colour = #00FF00;#F5DBAB;#F5DBAB;#F5DBAB;#F5DBAB\n"),
+        "{config}"
+    );
+}
+
+/// A Bambu Studio project of one filament preset in `colours`, a slot each.
+fn translucent_project(colours: &[&str]) -> Vec<u8> {
+    let n = colours.len();
+    let settings = json!({
+        "printer_settings_id": "Acme X 0.4 nozzle",
+        "printable_area": ["0x0", "256x0", "256x256", "0x256"],
+        "nozzle_diameter": ["0.4"],
+        "print_settings_id": "Standard",
+        "layer_height": "0.2",
+        "filament_settings_id": vec!["Acme PLA Translucent @Acme X"; n],
+        "filament_type": vec!["PLA"; n],
+        "filament_colour": colours,
+        "nozzle_temperature": vec!["220"; n],
+        "filament_density": vec!["1.24"; n],
+    });
+    project(
+        "BambuStudio-02.09.02.65",
+        vec![(
+            "Metadata/project_settings.config",
+            settings.to_string().into_bytes(),
+        )],
+        Vec::new(),
+    )
+}
+
+/// The filament colours of a 3MF project of the Bambu family, by slot.
+fn project_colours(data: &[u8]) -> Vec<String> {
+    let package = mitcad_3mf::read_package(data).unwrap();
+    let settings: Map<String, Value> =
+        serde_json::from_slice(package.file("Metadata/project_settings.config").unwrap()).unwrap();
+    settings["filament_colour"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The filament colours Export, `model_export` and Send to Slicer each
+/// write for Bambu Studio.
+fn exported_colours(doc: &mut Document<MockKernel>) -> [(&'static str, Vec<String>); 3] {
+    let (_, exported) = export_to(doc, "export.3mf", "bambu_studio");
+    let dir = mitcad_model::testing::unique_temp_dir("colour-routes");
+    // The command an assistant's model_export runs.
+    let path = dir.join("agent.3mf");
+    let plan = mitcad_mcp::export_plan::export_plan(
+        &json!({"format": "3mf", "dialect": "bambu_studio"}),
+        &path,
+    )
+    .unwrap();
+    command(doc, plan.command);
+    let agent = std::fs::read(&path).unwrap();
+    // The application's: the bodies listed, on the print bed.
+    let path = dir.join("send.3mf");
+    let rows: Value =
+        serde_json::from_str(&doc.query(&json!({"query": "bodies"}).to_string()).unwrap()).unwrap();
+    let bodies: Vec<Value> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["uid"].clone())
+        .collect();
+    command(
+        doc,
+        json!({"cmd": "export", "path": path.to_str().unwrap(), "format": "3mf",
+               "bodies": bodies, "refinement": "medium", "on_bed": true,
+               "dialect": "bambu_studio"}),
+    );
+    let sent = std::fs::read(&path).unwrap();
+    [
+        ("Export", project_colours(&exported)),
+        ("model_export", project_colours(&agent)),
+        ("Send to Slicer", project_colours(&sent)),
+    ]
 }
 
 #[test]
-fn refresh_selected_filament_settings_in_my_library_and_linked_design() {
-    use mitcad_model::appearance::Appearance;
-    use mitcad_model::material::MaterialVariant;
-    use mitcad_model::print_library::{set_user_library, user_library};
-    use mitcad_model_api::DocumentApi;
-
-    let (dir, slicer) = slicer_folder("refresh");
-    let library = dir.join("library");
-    struct RestoreLibrary(Option<PathBuf>);
-    impl Drop for RestoreLibrary {
-        fn drop(&mut self) {
-            set_user_library(self.0.take());
-        }
-    }
-    let _restore = RestoreLibrary(user_library());
-    set_user_library(Some(library.clone()));
-
-    let name4 = "Bench PLA @Bench X 0.4 nozzle";
-    let name6 = "Bench PLA @Bench X 0.6 nozzle";
-    let base = slicer.join("system/Acme/filament/Acme PLA Basic @base.json");
-    for (name, nozzle) in [(name4, "0.4"), (name6, "0.6")] {
-        write(
-            &preset(&slicer, name),
-            &json!({"name": name, "from": "User",
-            "inherits": "Acme PLA Basic @base", "compatible_printers": [format!("Bench X {nozzle} nozzle")]}),
-        );
-    }
-    let mut doc = Document::new(MockKernel::default());
-    let imported = import(
+fn a_preset_s_default_colour_keeps_its_alpha() {
+    // The family's default colour, when the chain has no filament colour
+    // (mitcad#6675).
+    let (dir, slicer) = slicer_folder("default-alpha");
+    write(
+        &preset(&slicer, "My Green PETG"),
+        &json!({"name": "My Green PETG", "inherits": "Acme PETG", "from": "User",
+                "default_filament_colour": ["#00AE4280"]}),
+    );
+    let mut doc = design();
+    let result = import(
         &mut doc,
         &slicer,
-        "user",
-        &dir,
-        &[name4, name6, "My PETG"],
+        "design",
+        &dir.join("project"),
+        &["My Green PETG"],
         "copy",
     );
-    let items = imported["items"].as_array().unwrap();
-    let record = items
-        .iter()
-        .find(|item| item["name"] == "Bench PLA")
+    let (green, colour) = material_and_colour(&doc, &result, 0);
+    assert_eq!(colour, rgb("#00AE42"));
+    let look = doc
+        .appearance(green.appearance.as_deref().unwrap())
         .unwrap();
-    let id = record["id"].as_str().unwrap();
-    let path = PathBuf::from(record["path"].as_str().unwrap());
-    let read = || {
-        Libraries::load(Vec::new(), Some(&library), None)
-            .find(Some(LibraryKind::User), ItemKind::Material, id)
-            .unwrap()
-            .data
-            .clone()
-    };
-    let ItemData::Material { mut material, .. } = read() else {
-        panic!("a material")
-    };
-    assert_eq!(material.variants.len(), 2);
-    let custom = Appearance {
-        id: "custom-green".to_owned(),
-        name: "Custom Green".to_owned(),
-        base_color: [0.0, 0.7, 0.2],
-        ..Appearance::default()
-    };
-    let other = Appearance {
-        id: "custom-red".to_owned(),
-        name: "Custom Red".to_owned(),
-        base_color: [0.8, 0.1, 0.0],
-        ..Appearance::default()
-    };
-    material.appearance = Some(custom.id.clone());
-    material.appearances = vec![other.id.clone()];
-    material.density = 1.31;
-    material.properties.youngs_modulus = Some(2_000.0);
-    material.variants[0]
-        .filament
-        .insert("temperature".to_owned(), json!(227.0));
-    material.variants[0]
-        .slicer
-        .entry("orcaslicer".to_owned())
-        .or_default()
-        .insert("local_option".to_owned(), "keep".to_owned());
-    let mut local = MaterialVariant::new("Bench local", Some(0.8));
-    local
-        .filament
-        .insert("temperature".to_owned(), json!(230.0));
-    material.variants.push(local);
-    let looks = vec![custom.clone(), other.clone()];
-    let original = ItemData::Material {
-        material: material.clone(),
-        appearances: looks.clone(),
-    };
-    std::fs::write(&path, original.text()).unwrap();
-    let body = crate::print_files_tests::small_block(&mut doc);
-    let copy = command(
-        &mut doc,
-        json!({"cmd": "copy_from_print_library", "kind": "material", "id": id, "library": "user"}),
-    );
-    let copy_id = copy["id"].as_str().unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "set_body_material", "uid": body, "material": copy_id}),
+    assert_eq!(look.opacity, 128.0 / 255.0);
+    assert_eq!(
+        log(&result),
+        vec![
+            "Slicer import: My Green PETG inherits Acme PETG > fdm_filament_common, \
+             colour #00AE4280"
+        ]
     );
     command(
         &mut doc,
-        json!({"cmd": "edit_material", "id": copy_id,
-        "variant": {"printer": "Bench X", "nozzle": 0.4, "filament": {"temperature": 229.0}}}),
+        json!({"cmd": "set_component_material", "component": "Arm", "material": green.id}),
     );
-    let design_before = doc.to_json();
-    let depth = doc.undo_depth();
-    let query = json!({"query": "slicer_presets", "into": "user", "review_updates": true,
-        "folders": [{"dialect": "bambu_studio", "path": slicer}]});
-    let refresh_base = |temperature: &str, colour: Option<&str>| {
-        let mut data = json!({"type": "filament", "name": "Acme PLA Basic @base", "instantiation": "false",
-            "filament_type": ["PLA"], "filament_density": ["1.09"], "nozzle_temperature": [temperature]});
-        if let Some(colour) = colour {
-            data["filament_colour"] = json!([colour]);
-        }
-        write(&base, &data);
-    };
-    refresh_base("238", Some("#0000FF"));
-    let review = |doc: &Document<MockKernel>, name: &str| {
-        let response: Value =
-            serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap();
-        response["slicers"][0]["presets"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|entry| entry["name"] == name)
-            .unwrap()["update"]
-            .clone()
-    };
-    let changed = review(&doc, name4);
-    assert_eq!(changed["id"], id);
-    let locations = &changed["variants"][0]["locations"];
-    assert_eq!(locations[0]["changes"][0]["local"], 227.0);
-    assert_eq!(locations[1]["changes"][0]["local"], 229.0);
-    assert_eq!(locations[1]["changes"][0]["incoming"], 238.0);
-    let same = review(&doc, "My PETG");
-    assert_eq!(same["variants"][0]["locations"][0]["changes"], json!([]));
-    let update = |a: Value, b: Value| {
-        json!({"cmd": "import_slicer_presets", "dialect": "bambu_studio",
-        "folder": slicer, "into": "user", "printers": [{"printer": "Bench X", "nozzle": 0.4}], "presets": [
-          {"path": preset(&slicer, name4), "same_name": "update_print_settings", "review": a},
-          {"path": preset(&slicer, name6), "same_name": "update_print_settings", "review": b},
-          {"path": preset(&slicer, "My PETG"), "same_name": "update_print_settings", "review": same} ]})
-    };
-    let command_for = |doc: &Document<MockKernel>| update(review(doc, name4), review(doc, name6));
-    let first = command_for(&doc);
-    let result = command(&mut doc, first.clone());
-    assert_eq!(result["updated"].as_array().unwrap().len(), 1);
-    assert_eq!(doc.undo_depth(), depth + 1);
-    let mut expected = material.clone();
-    expected.version = Some(material.version.unwrap() + 1);
-    expected.variants[0]
-        .filament
-        .insert("temperature".to_owned(), json!(238.0));
-    assert_eq!(
-        read(),
-        ItemData::Material {
-            material: expected.clone(),
-            appearances: looks.clone()
-        }
-    );
-    let loaded = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    assert_eq!(loaded.body_material(body, None).0.id, copy_id);
-    let look = loaded.body_look(body, None).unwrap();
-    assert_eq!(
-        loaded.appearance(look).unwrap().base_color,
-        custom.base_color
-    );
-    assert_eq!(
-        loaded.material(copy_id).unwrap().variants,
-        expected.variants
-    );
-    assert_eq!(command(&mut doc, first.clone())["updated"], json!([]));
-    assert_eq!(doc.undo_depth(), depth + 1);
-    assert!(doc.undo().is_some());
-    assert_eq!(read(), original);
-    assert_eq!(doc.to_json(), design_before);
-
-    // Both the former review and a source colour are now stale. The old
-    // review must never apply a different incoming temperature silently.
-    refresh_base("239", None);
-    assert!(doc.command(&first.to_string()).is_err());
-    assert_eq!(read(), original);
-    assert_eq!(doc.to_json(), design_before);
-    let next = command_for(&doc);
-    assert_eq!(
-        command(&mut doc, next)["updated"].as_array().unwrap().len(),
-        1
-    );
-    expected.variants[0]
-        .filament
-        .insert("temperature".to_owned(), json!(239.0));
-    assert_eq!(
-        read(),
-        ItemData::Material {
-            material: expected.clone(),
-            appearances: looks.clone()
-        }
-    );
-
-    // One preset can cover several nozzles. The new exact variant starts
-    // with the settings that printing already gets from the nearest one.
-    let multi = "Bench PLA @Bench X multi";
-    write(
-        &preset(&slicer, multi),
-        &json!({"name": multi, "from": "User",
-        "nozzle_temperature": ["242"], "compatible_prints": ["Ignored process"],
-        "compatible_printers": ["Bench X 0.3 nozzle", "Bench X 0.5 nozzle"]}),
-    );
-    let reviewed = review(&doc, multi);
-    assert_eq!(reviewed["variants"].as_array().unwrap().len(), 2);
-    assert_eq!(
-        reviewed["variants"][0]["locations"][0]["changes"][0]["local"],
-        239.0
-    );
-    let multi_update = json!({"cmd": "import_slicer_presets", "dialect": "bambu_studio", "folder": slicer,
-        "into": "user", "printers": [{"printer": "Bench X", "nozzle": 0.3}],
-        "presets": [{"path": preset(&slicer, multi), "same_name": "update_print_settings", "review": reviewed}]});
-    assert_eq!(
-        command(&mut doc, multi_update)["updated"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    let mut added = expected.variants[0].clone();
-    added.nozzle = Some(0.3);
-    added
-        .filament
-        .insert("temperature".to_owned(), json!(242.0));
-    expected.variants.push(added);
-    expected.version = Some(expected.version.unwrap() + 1);
-    assert_eq!(
-        read(),
-        ItemData::Material {
-            material: expected,
-            appearances: looks
-        }
-    );
+    let (_, data) = export_to(&mut doc, "default.3mf", "bambu_studio");
+    assert_eq!(project_colours(&data)[1], "#00AE4280");
 }

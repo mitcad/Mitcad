@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/cam/CamManualCode.cpp
 # check-all sources: app/cam/MainWindowCam.cpp app/view/CamToolpathOverlay.cpp
-# check-all sources: core/model/src/cam core/model/src/document/cam.rs
+# check-all sources: core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-cam/src/document/cam/paste.rs
 # check-all sources: tools/ui-scripts/cam-points-profile-delete.mitcad-ui tools/ui-scripts/cam-turning.json
 # A lathe setup's points profiles deleted from the Browser (mitcad#2817,
 # app/COMMANDS.md "Points profiles deleted from the Browser"), the input
@@ -12,7 +12,9 @@
 # both; unused profiles go by the Delete key and the menu, one undo step
 # each, the toolpaths up to date; a profile and a block of manual G-code
 # in one selection both go; a profile with the operations that follow it
-# goes after them.
+# goes after them. An operation that follows a profile, pasted or dragged
+# into a setup whose profile has the same number, follows none there and
+# the message names it (mitcad#6638).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-points-profile-delete-test.sh

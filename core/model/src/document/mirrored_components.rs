@@ -257,7 +257,8 @@ impl DocState {
             .iter()
             .filter_map(|r| {
                 let output = r.output.as_ref()?;
-                (!output.unmirrored.is_empty()).then(|| (r.uid, output.unmirrored.clone()))
+                (!output.extras.unmirrored.is_empty())
+                    .then(|| (r.uid, output.extras.unmirrored.clone()))
             })
             .collect();
         if wanted.is_empty() {

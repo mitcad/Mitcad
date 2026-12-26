@@ -252,7 +252,11 @@ Sketch3dModel Sketch3dModel::read(const QJsonObject& sketch) {
     reference.users = strings(r.value(QStringLiteral("users")));
     model.references.push_back(reference);
   }
-  model.texts = static_cast<int>(sketch.value(QStringLiteral("texts")).toArray().size());
+  const QJsonArray texts = sketch.value(QStringLiteral("texts")).toArray();
+  model.texts = static_cast<int>(texts.size());
+  for (const QJsonValue& value : texts) {
+    model.textIds << value.toObject().value(QStringLiteral("id")).toString();
+  }
   model.evaluated = sketch.value(QStringLiteral("evaluated")).toBool();
   const QJsonObject status = sketch.value(QStringLiteral("status")).toObject();
   model.solved = !status.isEmpty();

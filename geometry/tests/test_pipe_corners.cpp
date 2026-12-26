@@ -33,6 +33,8 @@
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/path_sweep.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "bundled_test.hpp"
 
 namespace test {

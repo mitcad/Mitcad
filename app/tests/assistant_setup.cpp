@@ -17,7 +17,7 @@
 namespace {
 int failures = 0;
 void check(bool value, const char* expression, int line) {
-  if (!value) { std::fprintf(stderr, "assistant_setup.cpp:%d: %s\n", line, expression); ++failures; }
+  if (!value) { std::fprintf(stderr, "assistant_setup.cpp:%d: check failed: %s\n", line, expression); ++failures; }
 }
 #define CHECK(value) check((value), #value, __LINE__)
 bool put(const QString& path, const QByteArray& bytes) {

@@ -151,6 +151,10 @@ void signedInFromTheForm() {
   fill(&dialog);
   const report::Feedback before = dialog.feedback();
   CHECK(before.kind == QLatin1String("tweak"));
+  // What `fill` typed: later drafts are compared with this one.
+  CHECK(before.summary == QLatin1String("Fillet handles are too small"));
+  CHECK(before.contact == QLatin1String("ada@example.org"));
+  CHECK(before.description.startsWith(QLatin1String("The fillet's handle")));
   CHECK(!before.diagnostics && before.includeDesign && before.includeLogs && !before.screenshot.isNull());
   CHECK(dialog.routeWords() == QLatin1String("the public issue list"));
   CHECK(dialog.windowTitle() == QLatin1String("Send Feedback"));

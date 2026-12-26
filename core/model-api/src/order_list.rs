@@ -6,6 +6,7 @@
 //! list from rows given to it: those the application's window shows, of
 //! several designs too.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

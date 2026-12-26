@@ -169,6 +169,8 @@ impl Scaled {
             Ref::Point(p) => self.points.contains(p),
             // A midpoint with its curve (mitcad#3356).
             Ref::Curve(c) | Ref::Mid(c) => self.curves.contains(c),
+            // A handle's tip with its spline (mitcad#6707).
+            Ref::Tip(h) => self.curves.contains(&h.curve),
         }
     }
 
@@ -177,6 +179,7 @@ impl Scaled {
         match r {
             Ref::Point(p) => self.points.contains(p),
             Ref::Curve(c) | Ref::Mid(c) => self.touched.contains(c),
+            Ref::Tip(h) => self.touched.contains(&h.curve),
         }
     }
 }
@@ -191,6 +194,14 @@ impl SketchEdit<'_> {
                 "the sketch has projected geometry, which follows its source and is not scaled"
                     .to_owned(),
             );
+        }
+        if !self.def.airfoils.is_empty() {
+            return Err(crate::said(
+                "the sketch has an airfoil, which follows its values: change its chord length and \
+                 place instead, or make it ordinary geometry first (Convert to Unlinked Sketch \
+                 Geometry)",
+                format!("airfoil {} is not scaled", self.def.airfoils[0].id),
+            ));
         }
         let values = self.length_values()?;
         for id in values {
@@ -393,6 +404,8 @@ impl SketchEdit<'_> {
         if copy {
             return self.copy_scaled(entities, &objects, &texts, &by);
         }
+        // An airfoil's size is its chord length (mitcad#6184).
+        self.airfoils_editable(entities)?;
         let scaled = self.scaled_set(&objects);
         let (offsets, patterns) = self.whole_parts(&scaled, center)?;
         // A turn first turns what holds the selection to the sketch's axes,

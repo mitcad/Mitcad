@@ -7,7 +7,9 @@
 //! `<feature>/2` of the Extend, its sides `/1` and `/3`.
 
 use super::mapping::map_params;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -61,6 +63,14 @@ impl FeatureInfo for SheetExtendDef {
             return Err("an edge is extended by a distance above zero".into());
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

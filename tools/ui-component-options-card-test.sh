@@ -10,7 +10,7 @@
 # check-all sources: tools/ui-scripts/component-options-card.mitcad-ui tools/ui-scripts/component-options-card.json
 # check-all sources: tools/ui-scripts/component-options-card-bin.json tools/ui-scripts/component-options-card-plate.json
 # check-all sources: app/browser/DocumentSnapshot.cpp core/model/src/document/component_options.rs core/model-api/src/components.rs
-# check-all sources: app/framework/CommandPanelHeader.cpp app/framework/TestDriverWidgets.cpp
+# check-all sources: app/framework/CommandPanelHeader.cpp app/framework/TestDriverWidgets.cpp app/framework/CheckRow.cpp
 # Options on tool cards (mitcad#2778) through the real UI, the input
 # script tools/ui-scripts/component-options-card.mitcad-ui, with a library
 # of one synthetic configurable bin made here (mitcad-cli) and fetched from
@@ -72,6 +72,20 @@ if grep -qE '^Panel Place Component (input columns from|inputs under their label
   echo "ok   Place Component's own inputs line up with its options form"
 else
   ui_fail "Place Component's own inputs do not line up with its options form"
+fi
+# Under their labels, as on the 262 px Floating card, Flip and Show Origins
+# are one line each, the label beside its box (mitcad#6893): the row as high
+# as the box.
+one_line='flip \(([0-9]+) high, box \1\), show_origins \(([0-9]+) high, box \2\)'
+if grep -q '^Panel Place Component inputs under their labels, ending at ' "$UI_LOG"; then
+  if grep -qE "^Panel Place Component check boxes with their labels: $one_line\$" "$UI_LOG"; then
+    echo "ok   Flip and Show Origins are one line each on the stacked card"
+  else
+    grep '^Panel Place Component check boxes with their labels: ' "$UI_LOG" | tail -3
+    ui_fail "Flip and Show Origins are not one line each on the stacked card"
+  fi
+elif [[ ${UI_PASS_SUFFIX-} != *docked* ]]; then
+  ui_fail "Place Component's Floating card did not stack its rows"
 fi
 ui_expect_log 'on Baseplate:1, cells 1–2 of row 1; grid zones 2 x 1 cells' 'the pick stays and the preview covers the new cells'
 ui_expect_log "with options Size = 'double' (row Double)" "placed with the card's options"

@@ -54,6 +54,37 @@ QColor withAlpha(QColor color, int alpha) {
   return color;
 }
 
+// The height of a panel's title row, and of the row of a window's design:
+// higher where Text size makes the title's font taller (mitcad#1556).
+int titleRowHeight(const QFont& font) {
+  return std::max(panel::kTitleHeight, QFontMetrics(panelTitleFont(font)).height() + 8);
+}
+
+// The design `cue` carries (kDesignNameProperty and the rest,
+// framework/DesignTags.hpp) as its tag's dot and its name across `row`,
+// `right` pixels kept free at the right; nothing without a name.
+void paintDesignCue(QWidget* row, const QObject& cue, int right) {
+  const QString design = cue.property(kDesignNameProperty).toString();
+  if (design.isEmpty()) {
+    return;
+  }
+  const QVariant tag = cue.property(kDesignTagProperty);
+  const QColor dot = designDotColor(tag.isValid() ? tag.toInt() : -1,
+                                    cue.property(kDesignColorProperty).value<QColor>(), row->palette());
+  QPainter painter(row);
+  painter.setFont(panelTitleFont(row->font()));
+  painter.setPen(windowColors(row->palette()).titleText);
+  const int diameter = uiIconSize(7);
+  int left = kTitleLeft;
+  if (dot.isValid()) {
+    paintDesignDot(painter, QPointF(left + diameter / 2.0, row->height() / 2.0), diameter, dot);
+    left += diameter + 6;
+  }
+  const QRect area(left, 0, std::max(0, row->width() - left - right), row->height());
+  painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter,
+                   painter.fontMetrics().elidedText(design, Qt::ElideRight, area.width()));
+}
+
 // A raised surface: the panels and the toolbar.
 void paintSurface(QWidget* widget, const QRect& rect) {
   QPainter painter(widget);
@@ -463,17 +494,15 @@ QSize PanelTitleBar::sizeHint() const {
     return QSize(panel::kStripWidth, 2 * kButton + 2 + 2 * panel::kGap);
   }
   const QFontMetrics metrics(panelTitleFont(font()));
-  // Higher where Text size makes the title's font taller (mitcad#1556).
   return QSize(kTitleLeft + metrics.horizontalAdvance(m_dock->windowTitle()) + 8 + 2 * kButton + 2 + m_extraWidth + kTitleRight,
-               std::max(panel::kTitleHeight, metrics.height() + 8));
+               titleRowHeight(font()));
 }
 
 QSize PanelTitleBar::minimumSizeHint() const {
   if (vertical()) {
     return QSize(panel::kStripWidth, kButton + 2 * panel::kGap);
   }
-  return QSize(kTitleLeft + 2 * kButton + 2 + m_extraWidth + kTitleRight,
-               std::max(panel::kTitleHeight, QFontMetrics(panelTitleFont(font())).height() + 8));
+  return QSize(kTitleLeft + 2 * kButton + 2 + m_extraWidth + kTitleRight, titleRowHeight(font()));
 }
 
 void PanelTitleBar::updateButtons() {
@@ -514,25 +543,9 @@ void PanelTitleBar::paintEvent(QPaintEvent*) {
   // design's tag dot and name are (mitcad#3634, framework/DesignTags.hpp),
   // so that the panel says whose it is beside the dot, in either theme.
   if (FloatingPanelWindow::isSystemWindow(m_dock)) {
-    const QString design = m_dock->property(kDesignNameProperty).toString();
-    if (!m_dock->isFloating() || design.isEmpty()) {
-      return;
+    if (m_dock->isFloating()) {
+      paintDesignCue(this, *m_dock, kTitleRight + 2 * kButton + 2 + m_extraWidth + 8);
     }
-    const QVariant tag = m_dock->property(kDesignTagProperty);
-    const QColor dot = designDotColor(tag.isValid() ? tag.toInt() : -1,
-                                      m_dock->property(kDesignColorProperty).value<QColor>(), palette());
-    QPainter painter(this);
-    painter.setFont(panelTitleFont(font()));
-    painter.setPen(windowColors(palette()).titleText);
-    const int diameter = uiIconSize(7);
-    int left = kTitleLeft;
-    if (dot.isValid()) {
-      paintDesignDot(painter, QPointF(left + diameter / 2.0, height() / 2.0), diameter, dot);
-      left += diameter + 6;
-    }
-    const QRect area(left, 0, std::max(0, width() - left - kTitleRight - 2 * kButton - 2 - m_extraWidth - 8), height());
-    painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter,
-                     painter.fontMetrics().elidedText(design, Qt::ElideRight, area.width()));
     return;
   }
   QPainter painter(this);
@@ -543,6 +556,47 @@ void PanelTitleBar::paintEvent(QPaintEvent*) {
       painter.fontMetrics().elidedText(m_dock->windowTitle(), Qt::ElideRight, area.width());
   painter.drawText(area, Qt::AlignLeft | Qt::AlignVCenter, text);
 }
+
+DesignCueRow::DesignCueRow(QWidget* parent) : QWidget(parent) {
+  setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  setVisible(false);
+}
+
+bool DesignCueRow::setDesignCue(const QString& design, int tag, const QColor& override) {
+  if (property(kDesignNameProperty).toString() == design && property(kDesignTagProperty).toInt() == tag &&
+      property(kDesignColorProperty).value<QColor>() == override) {
+    return false;
+  }
+  setProperty(kDesignNameProperty, design);
+  setProperty(kDesignTagProperty, tag);
+  setProperty(kDesignColorProperty, override);
+  setAccessibleName(design);
+  setVisible(!design.isEmpty());
+  updateGeometry();
+  update();
+  return true;
+}
+
+QSize DesignCueRow::sizeHint() const {
+  const QFontMetrics metrics(panelTitleFont(font()));
+  return QSize(kTitleLeft + uiIconSize(7) + 6 + metrics.horizontalAdvance(property(kDesignNameProperty).toString()) +
+                   kTitleRight,
+               titleRowHeight(font()));
+}
+
+QSize DesignCueRow::minimumSizeHint() const { return QSize(kTitleLeft + kTitleRight, titleRowHeight(font())); }
+
+void DesignCueRow::changeEvent(QEvent* event) {
+  QWidget::changeEvent(event);
+  if (event->type() == QEvent::FontChange) {
+    updateGeometry();
+  }
+  if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange) {
+    update();
+  }
+}
+
+void DesignCueRow::paintEvent(QPaintEvent*) { paintDesignCue(this, *this, kTitleRight); }
 
 // ---------------------------------------------------------------------------
 // The window

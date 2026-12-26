@@ -173,19 +173,20 @@ fn a_feature_length_keeps_its_size_as_number_and_refuses_an_angle() {
                "extent": {"type": "distance", "distance": "depth"}, "operation": "new_body"}}),
     );
     assert_eq!(extrude["name"], "Extrude1");
-    // The extrude's own distance parameter, if it has one (`depth` there).
-    let own = extrude["parameters"][0].as_str().map(str::to_owned);
-    let distance = |doc: &Document<MockKernel>| {
-        own.as_deref()
-            .map(|name| parameter(doc, name)["value"].clone())
+    // The body the extrude made: how far it goes.
+    let body = |doc: &Document<MockKernel>| {
+        doc.body_shape("F2.b0".parse().unwrap())
+            .unwrap()
+            .history
+            .clone()
     };
-    let before = distance(&doc);
+    assert_eq!(body(&doc), "prism(F2:0..20)");
     // As Number: a unitless parameter fits a length field and its number
     // is used as is, in mm (`fits_slot` in core/model-base/src/
     // parameters.rs); the extrude stays 20 mm and does not fail.
     set_unit(&mut doc, "depth", "").unwrap();
     assert_eq!(saved(&doc, "depth"), owned("20", "", "20"));
-    assert_eq!(distance(&doc), before);
+    assert_eq!(body(&doc), "prism(F2:0..20)");
     let timeline: Value = serde_json::from_str(
         &doc.query(&json!({"query": "timeline"}).to_string())
             .unwrap(),
@@ -193,13 +194,9 @@ fn a_feature_length_keeps_its_size_as_number_and_refuses_an_angle() {
     .unwrap();
     assert_eq!(timeline["features"][1]["status"], "ok", "{timeline}");
     command(&mut doc, json!({"cmd": "undo"}));
-    // As an angle: refused, naming the extrude or its distance parameter.
+    // As an angle: refused, naming the extrude that uses it.
     let error = set_unit(&mut doc, "depth", "deg").unwrap_err();
-    let names_user = error.contains("Extrude1")
-        || own
-            .as_deref()
-            .is_some_and(|name| error.contains(&format!("The expression of {name}")));
-    assert!(names_user, "{error}");
+    assert!(error.contains("Extrude1"), "{error}");
     assert_eq!(saved(&doc, "depth"), owned("20 mm", "mm", "20 mm"));
 }
 

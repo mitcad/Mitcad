@@ -26,7 +26,11 @@
 #     occurrence places it; off the rows nothing is drawn; down the root's
 #     50 sketch rows twice, the second time every sketch from the cache
 #     ("cached", no model query) in under 50 ms, the selection and the
-#     light bulbs unchanged.
+#     light bulbs unchanged;
+#   - a sketch's construction curves are not drawn (mitcad#6768, GitHub
+#     mitcad/Mitcad#1940): Shown, Cell's Sketch1, the 3D sketch Sweep1 and
+#     Sweep2 each have a construction line besides the 4 curves their row
+#     draws; Sweep2's 4 are two lines, a centre line and a projected curve.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-hover-test.sh
@@ -53,6 +57,8 @@ ROWS=50
   echo '  {"cmd": "create_component", "name": "Cell"},'
   echo '  {"cmd": "sketch.create"},'
   echo '  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 16, "height": 12},'
+  # A construction line, which the sketch's hover leaves out (mitcad#6768).
+  echo '  {"cmd": "sketch.add_line", "sketch": "F1", "start": [3, 3], "end": [12, 8], "construction": true},'
   for i in 1 2 3 4 5; do
     echo "  {\"cmd\": \"add_feature\", \"def\": {\"type\": \"extrude\", \"profiles\": [{\"sketch\": \"F1\", \"region\": \"$R\"}],"
     echo "    \"extent\": {\"type\": \"distance\", \"distance\": $((2 * i))}, \"operation\": \"new_body\"}},"
@@ -66,10 +72,34 @@ ROWS=50
   echo '  {"cmd": "activate_component", "component": "C0"},'
   # The root's sketches (mitcad#4947), each a rectangle: Shown (F7) with
   # its light bulb on, Hidden (F8) and Sweep1 .. Sweep48 (F9 .. F56) off.
+  # Construction lines that no hover draws (mitcad#6768): in Shown beside
+  # its rectangle; in Sweep1 (F9), a 3D sketch, beside 4 lines; in Sweep2
+  # (F10) beside two lines, a centre line and Shown's side projected.
   for f in $(seq 7 56); do
     case $f in 7) name=Shown ;; 8) name=Hidden ;; *) name=Sweep$((f - 8)) ;; esac
-    echo '  {"cmd": "sketch.create", "plane": "xy"},'
-    echo "  {\"cmd\": \"sketch.add_rectangle\", \"sketch\": \"F$f\", \"corner\": [-30, $((2 * (f - 7)))], \"width\": 8, \"height\": 6},"
+    case $f in
+    9)
+      echo '  {"cmd": "sketch3d.create"},'
+      for i in 1 2 3 4; do
+        echo "  {\"cmd\": \"sketch3d.add_line\", \"sketch\": \"F9\", \"start\": [-30, $((4 * i)), 0], \"end\": [-24, $((4 * i)), 3]},"
+      done
+      echo '  {"cmd": "sketch3d.add_line", "sketch": "F9", "start": [-22, 4, 0], "end": [-22, 16, 3], "construction": true},'
+      ;;
+    10)
+      echo '  {"cmd": "sketch.create", "plane": "xy"},'
+      echo '  {"cmd": "sketch.add_line", "sketch": "F10", "start": [-30, 20], "end": [-24, 20]},'
+      echo '  {"cmd": "sketch.add_line", "sketch": "F10", "start": [-30, 24], "end": [-24, 25]},'
+      echo '  {"cmd": "sketch.add_line", "sketch": "F10", "start": [-30, 28], "end": [-24, 28], "centerline": true},'
+      echo '  {"cmd": "sketch.project", "sketch": "F10", "source": {"sketch": "F7", "curve": "c1"}, "linked": true},'
+      echo '  {"cmd": "sketch.add_line", "sketch": "F10", "start": [-30, 32], "end": [-24, 33], "construction": true},'
+      ;;
+    *)
+      echo '  {"cmd": "sketch.create", "plane": "xy"},'
+      echo "  {\"cmd\": \"sketch.add_rectangle\", \"sketch\": \"F$f\", \"corner\": [-30, $((2 * (f - 7)))], \"width\": 8, \"height\": 6},"
+      [ "$f" -ne 7 ] ||
+        echo '  {"cmd": "sketch.add_line", "sketch": "F7", "start": [-28, 2], "end": [-24, 4], "construction": true},'
+      ;;
+    esac
     echo "  {\"cmd\": \"rename_feature\", \"uid\": \"F$f\", \"name\": \"$name\"},"
     [ "$f" -eq 7 ] || echo "  {\"cmd\": \"set_feature_visible\", \"uid\": \"F$f\", \"visible\": false},"
   done

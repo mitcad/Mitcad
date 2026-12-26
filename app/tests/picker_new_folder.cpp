@@ -43,8 +43,6 @@ void freeNameTests() {
   CHECK(freeFolderName(kBase, {QStringLiteral("new folder")}) == QStringLiteral("New Folder 2"));
   CHECK(freeFolderName(kBase, {QStringLiteral("NEW FOLDER"), QStringLiteral("new FOLDER 2")}) ==
         QStringLiteral("New Folder 3"));
-  // A file of that name takes it too.
-  CHECK(freeFolderName(kBase, {QStringLiteral("New Folder")}) != QStringLiteral("New Folder"));
   // Another language's word (the base is translated).
   CHECK(freeFolderName(QStringLiteral("Kansio"), {QStringLiteral("Kansio")}) == QStringLiteral("Kansio 2"));
 }

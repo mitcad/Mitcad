@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "CAM setups whose work axes are fixed geometry (mitcad#6685): Part:1 (O1), a 60 x 40 x 20 box (F1.b0) turned 90 degrees about Z and moved 50 mm along X, a router, Setup 1 with a fixed plane as Z and a fixed axis as X, and Setup 2 (Z axis and Y axis) with fixed axes as both, all in O1. In the design Setup 1's Z is +X and Setup 2's is +Y; without the picks both are +Z."},
+  {"cmd": "create_component", "name": "Part", "transform": [[0, -1, 0, 50], [1, 0, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {"name": "Router", "controller": "grbl",
+                "travel": {"min": [0, 0, -300], "max": [600, 400, 0]},
+                "spindle": {"min_rpm": 100, "max_rpm": 24000, "nose_diameter": 60, "nose_length": 80},
+                "max_feed": 6000, "rapid_feed": 6000},
+    "tools": {"tools": []}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router",
+    "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 1},
+    "wcs": {"origin": {"kind": "stock", "corner": "top_front_left"},
+            "z": {"origin": [0, 0, 0], "normal": [0, -1, 0], "x_axis": [1, 0, 0]}, "z_occurrence": "O1",
+            "x": {"origin": [5.25, 0, 0], "direction": [0, 0, 1]}, "x_occurrence": "O1"}}},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router",
+    "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 1},
+    "wcs": {"origin": {"kind": "stock", "corner": "top_front_left"}, "orientation": "z_and_y",
+            "z": {"origin": [0, 0, 0], "direction": [1, 0, 0]}, "z_occurrence": "O1",
+            "y": {"origin": [5.25, 0, 0], "direction": [0, 0, 1]}, "y_occurrence": "O1"}}}
+]

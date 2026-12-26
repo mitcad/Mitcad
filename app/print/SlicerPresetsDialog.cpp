@@ -37,6 +37,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
@@ -1232,6 +1233,9 @@ void SlicerPresetsDialog::scheduleLogPlaces() {
 }
 
 void SlicerPresetsDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

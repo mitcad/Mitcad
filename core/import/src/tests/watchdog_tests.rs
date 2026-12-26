@@ -8,15 +8,16 @@ use super::support::slow_profile_import_failing;
 use super::support::unmeasured_report;
 
 /// The block's import (sketch, new body, join) on a thread of its own, its
-/// first extrusion's kernel call running `hook`: the report and how many
-/// extrusions the kernel was asked for.
+/// first extrusion's kernel call running `hook`: the report, how many
+/// extrusions the kernel was asked for and the states whose bodies before
+/// were released, in order.
 fn import_block_on_thread(
     options: Options,
     hook: Box<dyn FnMut(&MockKernel) + Send>,
-) -> std::thread::JoinHandle<(DesignReport, usize)> {
+) -> std::thread::JoinHandle<(DesignReport, usize, Vec<usize>)> {
     std::thread::spawn(move || {
         let (items, mut geometry) = block_history(Vec::new());
-        let kernel = TestKernel::default();
+        let kernel = replay_kernel();
         let mut hook = Some(hook);
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
@@ -31,7 +32,11 @@ fn import_block_on_thread(
         ));
         let mut doc = Document::new(kernel);
         let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);
-        (report, calls.load(std::sync::atomic::Ordering::Relaxed))
+        (
+            report,
+            calls.load(std::sync::atomic::Ordering::Relaxed),
+            geometry.released_before,
+        )
     })
 }
 
@@ -66,7 +71,7 @@ fn a_try_the_watchdog_gave_up_does_no_more_items() {
     progress.abandon();
     assert!(progress.abandoned());
     release.send(()).unwrap();
-    let (report, extrusions) = worker.join().unwrap();
+    let (report, extrusions, _) = worker.join().unwrap();
     // Once released it did no more items nor definitions: the join after
     // it was never started, nor the final comparison, and no definition
     // was tried after the blocked one.
@@ -83,8 +88,8 @@ fn an_extrusion_out_of_memory_takes_its_state_as_do_the_items_while_memory_is_lo
     // allocation that failed, mitcad#80): the process is low on memory, and
     // with no memory guard to say it recovered, it stays so.
     let (items, mut geometry) = block_history(Vec::new());
-    let kernel = TestKernel::default();
-    kernel.out_of_memory.set(1);
+    let kernel = replay_kernel();
+    kernel.extrusions_out_of_memory.set(1);
     let mut doc = Document::new(kernel);
     let progress = Arc::new(crate::Progress::new());
     let options = Options {
@@ -103,7 +108,7 @@ fn an_extrusion_out_of_memory_takes_its_state_as_do_the_items_while_memory_is_lo
     assert!(note(1).contains(LOW_MEMORY), "{}", report.text());
     assert!(note(2).contains(LOW_MEMORY), "{}", report.text());
     // No extrusion was evaluated after the one that ran out of memory.
-    assert_eq!(doc.kernel().mock.count("extrude_feature"), 0);
+    assert_eq!(doc.kernel().count("extrude_feature"), 0);
     assert_eq!(doc.bodies().len(), 1);
     let low = report.low_memory.clone().expect("the report says where");
     assert_eq!(low.item, Some(1));
@@ -145,7 +150,7 @@ fn a_definition_cut_short_for_lack_of_memory_falls_back_and_the_import_goes_on()
             guard.memory_recovered();
         }),
     );
-    let (report, extrusions) = worker.join().unwrap();
+    let (report, extrusions, _) = worker.join().unwrap();
     let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
     assert_eq!(
         outcomes,
@@ -239,7 +244,7 @@ fn the_next_item_waits_for_the_memory_guard_to_see_the_memory_recover() {
             });
         }),
     );
-    let (report, _) = worker.join().unwrap();
+    let (report, _, _) = worker.join().unwrap();
     let note = |i: usize| report.items[i].note.clone().unwrap_or_default();
     assert!(note(1).contains(LOW_MEMORY), "{}", report.text());
     assert!(!note(2).contains(LOW_MEMORY), "{}", report.text());
@@ -266,11 +271,11 @@ fn memory_tight_drops_what_the_import_can_build_again() {
                 }
             }),
         );
-        let (report, _) = worker.join().unwrap();
-        (report, progress)
+        let (report, _, released) = worker.join().unwrap();
+        (report, progress, released)
     };
-    let (plain, _) = run(false);
-    let (report, progress) = run(true);
+    let (plain, _, passed) = run(false);
+    let (report, progress, released) = run(true);
     let outcomes = |r: &DesignReport| r.items.iter().map(|i| i.outcome).collect::<Vec<_>>();
     assert_eq!(outcomes(&report), outcomes(&plain), "{}", report.text());
     // The whole report but the times measured, which may differ by a
@@ -278,12 +283,16 @@ fn memory_tight_drops_what_the_import_can_build_again() {
     assert_eq!(unmeasured_report(&report), unmeasured_report(&plain));
     assert!(report.low_memory.is_none());
     assert!(!progress.take_tight());
+    // The states behind the replay are released as it passes them, and once
+    // more, at the first extrusion's, for the request.
+    assert_eq!(passed, [0, 1, 2], "{}", plain.text());
+    assert_eq!(released, [0, 1, 1, 2], "{}", report.text());
 }
 
 #[test]
 fn the_oracle_builds_released_states_again() {
     let (_, mut geometry) = block_history(Vec::new());
-    let kernel = TestKernel::default();
+    let kernel = replay_kernel();
     let mut oracle = Oracle::new(&mut geometry);
     let before: Vec<Sig> = oracle.sigs(&kernel, 1);
     oracle.sigs(&kernel, 2);
@@ -305,7 +314,7 @@ fn the_states_behind_the_replay_are_released_after_each_item() {
     // asked to by the memory guard; the extrusions are verified against
     // their states all the same.
     let (items, mut geometry) = block_history(Vec::new());
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -338,8 +347,9 @@ fn a_definition_that_takes_longer_than_its_item_is_cut_short() {
         },
         Box::new(slow_call),
     );
-    let (report, _) = worker.join().unwrap();
+    let (report, _, _) = worker.join().unwrap();
     let elapsed = started.elapsed().as_secs_f64();
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the kernel call's 30 s.
     assert!(
         elapsed < 10.0,
         "the item's time did not cut it short: {elapsed} s"
@@ -412,7 +422,7 @@ fn import_base_feature_on_thread(
             ..TestGeometry::default()
         };
         let items = vec![json!({"index": 0, "name": "Base Feature1", "objectType": "BaseFeature"})];
-        let kernel = TestKernel::default();
+        let kernel = replay_kernel();
         *kernel.on_call.borrow_mut() = Some(("mass_properties", hook));
         let mut doc = Document::new(kernel);
         let options = Options {
@@ -682,10 +692,10 @@ fn points_along_a_segment_are_inside_between_its_crossings() {
 /// seconds the import took.
 fn import_thread_with_offset(
     offset: Box<dyn FnMut(&MockKernel) + Send>,
-) -> (Document<TestKernel>, DesignReport, f64) {
-    let kernel = || TestKernel {
+) -> (Document<MockKernel>, DesignReport, f64) {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let mut items = vec![
         circle_sketch(0),
@@ -736,6 +746,7 @@ fn a_sizing_offset_that_takes_long_gives_way_to_the_next_definition() {
     let (doc, report, elapsed) = import_thread_with_offset(Box::new(|mock: &MockKernel| {
         busy_call_for(mock, 30.0);
     }));
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the offset's 30 s.
     assert!(
         (SIZING_OFFSET_SECONDS..10.0).contains(&elapsed),
         "{elapsed} s"

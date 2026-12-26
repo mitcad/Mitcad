@@ -4,7 +4,7 @@
 ISO 10303-21 text of the schemas IFC2X3 TC1, IFC4 ADD2 TC1 and IFC4X3
 ADD2, also zipped (`.ifczip`, a zip archive of one `.ifc`). It builds no
 geometry: the IFC import (mitcad#273, `core/import-ifc`,
-`core/ffi/src/ifc_import.rs`, the `import_ifc` command in
+`core/ffi-imports/src/ifc_import.rs`, the `import_ifc` command in
 [reference/import-export.md](../model-api/src/reference/import-export.md#ifc-import), `mitcad-cli
 import-ifc`, File › Open) builds the bodies through the model's kernel from
 what this crate decodes.

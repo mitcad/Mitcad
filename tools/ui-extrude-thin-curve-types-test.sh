@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/ExtrudeCommands.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp
+# check-all sources: app/commands/ExtrudeCommands.cpp app/commands/SketchCurvePicks.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp
 # check-all sources: app/OcctViewer.cpp geometry/src/sweep.cpp
 # check-all sources: tools/ui-scripts/extrude-thin-curve-types.mitcad-ui tools/ui-scripts/extrude-thin-curve-types.json
 # check-all sources: tools/cli

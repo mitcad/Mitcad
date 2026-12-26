@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowFilamentChanges.cpp app/files/MainWindowPrint.cpp app/print/FilamentChangeDialog.cpp
-# check-all sources: app/view/FilamentChangeOverlay.cpp app/MainWindowContextMenu.cpp core/model tools/cli
+# check-all sources: app/view/FilamentChangeOverlay.cpp app/MainWindowContextMenu.cpp core/model core/model-commands core/model-leaves core/model-cam tools/cli
 # check-all sources: app/files/MainWindowPlates.cpp app/framework/NoteRow.cpp app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
 # Send to Slicer's Filament changes (mitcad#1643, mitcad#1800) in the build
 # VM, as tools/ui-filament-changes-test.sh on Linux: the shared steps

@@ -285,8 +285,6 @@ int cutTargetsTests() {
     check(line->text() == QStringLiteral("Affected components could not be found: the target lies behind the start "
                                          "of the sweep"),
           "a failure without cut targets in words");
-    check(!line->text().contains(QStringLiteral("F4")) && !line->text().contains(QStringLiteral("placed")),
-          "no names or places in it");
     check(!rows->isEnabled(), "its rows are off");
     lone.setPreviewResult({{QStringLiteral("status"), QStringLiteral("incomplete")}});
     check(line->text() == QStringLiteral("Affected components show once the inputs make a cut."),

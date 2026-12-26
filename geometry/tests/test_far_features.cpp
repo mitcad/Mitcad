@@ -13,8 +13,14 @@
 
 #include <BRepCheck_Analyzer.hxx>
 
+#include "../src/face_join.hpp"
 #include "../src/far_features.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/pattern.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 namespace test {
 namespace {
@@ -232,14 +238,31 @@ void test_holes_in_a_curved_wall() {
   same_both_ways("tube boss", BooleanOp::Join, perforated_tube, extrude("F6", {circle(9, 80, 0, 6)}, 40, 60));
 }
 
+// (mitcad#6506) The rings the operations above leave in sectors (a hole's
+// wall split along the line where it touches the plate's side) are joined
+// all at once on each body, not each by a copy, merge and check of the
+// whole body of hundreds of faces: a work cap, one pass for two rings at
+// most. One by one there were as many passes as rings, and this test took
+// three times as long.
+void test_rings_are_joined_at_once(const detail::BandJoinCounts& before) {
+  const detail::BandJoinCounts now = detail::band_join_counts();
+  const std::size_t rings = now.rings - before.rings;
+  const std::size_t passes = now.passes - before.passes;
+  std::printf("far features: %zu rings in sectors joined or left in %zu passes over a body\n", rings, passes);
+  CHECK(rings > 0);
+  CHECK(2 * passes <= rings);
+}
+
 } // namespace
 
 void far_features_tests() {
+  const detail::BandJoinCounts before = detail::band_join_counts();
   guarded("test_cuts_and_joins_match_the_whole_body", test_cuts_and_joins_match_the_whole_body);
   guarded("test_holes_whose_merge_could_change_stay", test_holes_whose_merge_could_change_stay);
   guarded("test_holes_touching_an_edge_stay", test_holes_touching_an_edge_stay);
   guarded("test_tiled_pattern_cut_matches_one_cut", test_tiled_pattern_cut_matches_one_cut);
   guarded("test_holes_in_a_curved_wall", test_holes_in_a_curved_wall);
+  guarded("test_rings_are_joined_at_once", [&before] { test_rings_are_joined_at_once(before); });
 }
 
 } // namespace test

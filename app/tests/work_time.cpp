@@ -25,6 +25,7 @@
 #include <QMouseEvent>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
 namespace {
 
@@ -119,6 +120,8 @@ void withoutDesign() {
 
 void idleSetting() {
   const QString key = QStringLiteral("documents/idleMinutes");
+  // save() writes every General setting: those not there before go again.
+  const QStringList kept = QSettings().allKeys();
   QSettings().remove(key);
   CHECK(GeneralSettings::load().idleMinutes == 10);
   CHECK(GeneralSettings::load().idleMilliseconds() == 10 * kMinute);
@@ -135,7 +138,12 @@ void idleSetting() {
   // Restore Defaults.
   GeneralSettings{}.save();
   CHECK(GeneralSettings::load().idleMinutes == 10);
-  QSettings().remove(key);
+  QSettings settings;
+  for (const QString& written : settings.allKeys()) {
+    if (!kept.contains(written)) {
+      settings.remove(written);
+    }
+  }
 }
 
 void press(QWidget* widget) {

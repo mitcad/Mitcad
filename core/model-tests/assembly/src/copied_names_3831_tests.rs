@@ -4,6 +4,7 @@
 //! features their source's names, chosen and generated ones alike, with
 //! new uids and the references among them remapped.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};

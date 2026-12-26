@@ -13,6 +13,15 @@
 //! *(the private corpus' 1614 parts: 1,060 choosers of regions, 560 of
 //! contours; every count of contours followed by itself plus one)*.
 //!
+//! **The sketch's own regions.** Before the chooser a sketch keeps a table
+//! of its regions, each a region object behind its number, a u32 from
+//! 100000 on, and a u16 1 before the number *(3,789 of them in the 1,313
+//! parts of the private corpus looked at, 100000 to 100022)*. Its bytes
+//! (`a0 86 01 00`) look like a class tag and a count of 1: read as a
+//! chooser of one region, the first region of the table was taken for the
+//! extrusion's list, whose own chooser comes after it (mitcad#6490). No
+//! chooser of the corpus has a u16 1 before its class tag (`region_number`).
+//!
 //! **Regions.** A region (`moOneContour_c`) is a u16 count of edges and
 //! those edges (`moEdgeRef_c`), then a u16 count (1) of boxes and each as
 //! an object: a u32 1, the centre of the region's box (three doubles,
@@ -162,6 +171,8 @@ const CHAIN_GAP: usize = 400;
 const NO_CURVE: u32 = 2;
 /// The most box objects a region keeps.
 const MAX_BOXES: usize = 16;
+/// The number of the first region of a sketch's own table of regions.
+const FIRST_REGION_NUMBER: u32 = 100_000;
 /// Points of a contour's curves this near (metres) meet.
 const MEET: f64 = 1e-7;
 
@@ -390,6 +401,17 @@ fn may_start(d: &[u8], c: usize) -> bool {
         })
 }
 
+/// Whether what looks like a class tag before `c` and a count of 1 at `c`
+/// is the number of a region of the sketch's own table of regions (see the
+/// module docs): a u16 1, then the number.
+fn region_number(d: &[u8], c: usize) -> bool {
+    c.checked_sub(4).and_then(|p| u16_at(d, p)) == Some(1)
+        && c.checked_sub(2)
+            .and_then(|p| u32_at(d, p))
+            .and_then(|n| n.checked_sub(FIRST_REGION_NUMBER))
+            .is_some_and(|k| (k as usize) < MAX_COUNT)
+}
+
 /// The first chooser in `d[from..to]` that lists something, its regions'
 /// edges naming the sketch of feature id `sketch`: after a declaration of
 /// its class or behind a class tag. None where none is laid out so.
@@ -450,7 +472,7 @@ fn chooser_from(d: &[u8], from: usize, to: usize, sketch: u32) -> Option<(usize,
             && d[c - CHOOSER_CLASS.len() - 6..c - CHOOSER_CLASS.len() - 4] == [0xff, 0xff];
         if !declared {
             let tagged = u16_at(d, c - 2).is_some_and(|t| t & 0x8000 != 0 && t != 0xffff);
-            if !tagged || !may_start(d, c) {
+            if !tagged || region_number(d, c) || !may_start(d, c) {
                 continue;
             }
         }
@@ -1763,7 +1785,9 @@ mod tests {
         // Regions name their sketch, contours do not: for another sketch
         // only the contour's chooser is found.
         let other = choosers(&d, 0, d.len(), 23);
-        assert!(other.iter().all(|(_, c)| c.regions.is_empty()), "{other:?}");
+        assert_eq!(other.len(), 1, "{other:?}");
+        assert!(other[0].1.regions.is_empty(), "{other:?}");
+        assert_eq!(other[0].1.contours, [vec![9]]);
     }
 
     /// A first use's list as it grew (mitcad#2930).
@@ -1786,6 +1810,47 @@ mod tests {
         assert_eq!(after(&[&[&one]]), None);
         assert_eq!(after(&[&[&two, &one], &[&one]]), None);
         assert_eq!(after(&[&[&one], &[&two]]), None);
+    }
+
+    #[test]
+    fn a_sketch_s_own_table_of_regions_is_no_chooser() {
+        // A bar tip's pocket sketch (mitcad#6490): the sketch's table of its
+        // regions, each behind its number, then the cut's chooser of both.
+        let square = [(4, 2, 1), (1, 3, 2), (2, 4, 3), (3, 1, 4)];
+        let hole = [(8, 6, 5), (5, 7, 6)];
+        let numbered = |number: u32, edges: &[(u32, u32, u32)]| {
+            let one = chooser_bytes(&[(edges, None)], &[], false);
+            let at = one
+                .windows(CHOOSER_CLASS.len())
+                .position(|w| w == CHOOSER_CLASS)
+                .unwrap();
+            let mut d = vec![0u8; 20];
+            d.extend(1u16.to_le_bytes());
+            d.extend(number.to_le_bytes());
+            // The region object after the chooser's u16 count.
+            d.extend_from_slice(&one[at + CHOOSER_CLASS.len() + 2..]);
+            d
+        };
+        let mut d = numbered(100_000, &square);
+        d.extend(numbered(100_001, &hole));
+        assert_eq!(chooser(&d, 0, d.len(), 22), None);
+        let from = d.len();
+        d.extend(chooser_bytes(
+            &[(&square[..], None), (&hole[..], None)],
+            &[],
+            false,
+        ));
+        let read = chooser(&d, 0, d.len(), 22).expect("the cut's chooser reads");
+        assert_eq!(read.regions.len(), 2);
+        let all = choosers(&d, 0, d.len(), 22);
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert!(all[0].0 > from);
+        // A chooser of one region behind a class tag that would be such a
+        // number, another u16 before it, still reads.
+        let mut tagged = numbered(101_841, &square);
+        tagged[20..22].copy_from_slice(&11u16.to_le_bytes());
+        let read = chooser(&tagged, 0, tagged.len(), 22).expect("the tagged chooser reads");
+        assert_eq!(read.regions.len(), 1);
     }
 
     /// A sketch of a 100 mm square (curves 0 to 3, segments 1 to 4,

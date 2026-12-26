@@ -32,6 +32,7 @@
 //! The body of a Flatten (mitcad#6260) writes its folds as bend lines, as a
 //! Flat Pattern's DXF has them.
 
+use mitcad_model_commands::prelude::*;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -616,7 +617,7 @@ fn developed_face_view<K: Kernel>(
             &e,
         )
     })?;
-    let regions = mitcad_model::sheet::developed_face::developed_face_regions(
+    let regions = mitcad_model_commands::sheet::developed_face::developed_face_regions(
         &development,
         determinant < 0.0,
     )
@@ -659,17 +660,40 @@ fn with_folds<K: Kernel>(
             .map_err(|e| ApiError(e.to_string()))?;
         // (A net folds along straight lines only.)
         if let CurveGeometry::Line { start, end } = curve {
-            bends.push(BendLine {
-                start: frame.point(start),
-                end: frame.point(end),
-                up: fold.angle > 0.0,
-            });
+            bends.push(BendLine::line(
+                frame.point(start),
+                frame.point(end),
+                fold.angle > 0.0,
+            ));
         }
     }
     Ok(Arc::new(PartView {
         bends,
         ..(*view).clone()
     }))
+}
+
+/// A line or an arc of a curved fold's crease (mitcad#6787) as a bend line.
+fn crease_line(piece: &mitcad_model::profile::SegmentGeometry, up: bool) -> Option<BendLine> {
+    use mitcad_model::profile::SegmentGeometry;
+    match *piece {
+        SegmentGeometry::Line { start, end } => Some(BendLine::line(start, end, up)),
+        SegmentGeometry::Arc {
+            center,
+            radius,
+            start_angle,
+            end_angle,
+        } => Some(BendLine::along(
+            cut_sheet::BendArc {
+                center,
+                radius,
+                start: start_angle,
+                sweep: end_angle - start_angle,
+            },
+            up,
+        )),
+        _ => None,
+    }
 }
 
 /// Export Face as DXF of a planar face with `outline` `face` (mitcad#5281,
@@ -1003,11 +1027,15 @@ impl<K: Kernel> CutSheetsLocal<K> for Document<K> {
             .filter(|bend| bend.slits.is_empty())
             .flat_map(|bend| {
                 let up = bend.direction == "up";
-                bend.centerlines.iter().map(move |line| BendLine {
-                    start: line.start,
-                    end: line.end,
-                    up,
-                })
+                bend.centerlines
+                    .iter()
+                    .map(move |line| BendLine::line(line.start, line.end, up))
+                    // A curved fold's crease (mitcad#6787).
+                    .chain(
+                        bend.crease
+                            .iter()
+                            .filter_map(move |piece| crease_line(piece, up)),
+                    )
             })
             .collect();
         let mut view = cut_sheet::flat_part_view(&loops, bends);
@@ -1783,7 +1811,15 @@ fn part_json(s: &PartState, geometry: bool) -> Value {
                 value["bend_lines"] = json!(
                     s.bends
                         .iter()
-                        .map(|b| json!({"line": [b.start, b.end], "up": b.up}))
+                        .map(|b| {
+                            let mut line = json!({"line": [b.start, b.end], "up": b.up});
+                            // An arc of a curved fold's crease (mitcad#6787).
+                            if let Some(a) = b.arc {
+                                line["arc"] = json!({"center": a.center, "radius": a.radius,
+                                                     "start": a.start, "sweep": a.sweep});
+                            }
+                            line
+                        })
                         .collect::<Vec<_>>()
                 );
                 // Its open cut lines on the sheet (mitcad#4188): a kerf

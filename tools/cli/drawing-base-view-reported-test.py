@@ -40,7 +40,10 @@ group draws lines.
 `--drawing reporter|component` runs only that drawing: each is a ctest of
 its own (cli.drawing_base_view_reported.<drawing>, mitcad#4858: both one
 after another took five minutes). Each placement and export prints its
-time.
+time and the features that took a second or more: both open the design,
+which rebuilds its 234 features, and that is most of the test (mitcad#6506:
+joining the rings of the steps' round rods one by one made it three times
+as long).
 
 Skipped when the folder or the design is not there.
 
@@ -59,6 +62,7 @@ import subprocess
 import sys
 import time
 
+import reported_designs
 import test_time_scale
 
 DESIGN = "15cde325"  # the reporter's design
@@ -160,9 +164,12 @@ def run(what, command, env):
     words with the drawing trace it printed."""
     started = time.monotonic()
     try:
-        done = subprocess.run(command, capture_output=True, text=True, env=env, timeout=TIMEOUT)
-        # Where the test's time goes, in every check's log (mitcad#4858).
-        print(f"time {what}: {time.monotonic() - started:.1f} s")
+        done = subprocess.run(command, capture_output=True, text=True, env=dict(env, MITCAD_LOG_TIMING="1"),
+                              timeout=TIMEOUT)
+        # Where the test's time goes, in every check's log (mitcad#4858),
+        # with the slow features (mitcad#6506).
+        reported_designs.print_times(what, time.monotonic() - started, done.stderr)
+        done.stderr = reported_designs.untimed(done.stderr)
         return done
     except subprocess.TimeoutExpired as e:
         err = e.stderr or ""

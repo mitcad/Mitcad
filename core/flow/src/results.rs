@@ -170,6 +170,7 @@ impl Results {
     /// `from`, through points around that one, up and down the wind.
     pub fn lines(&self, when: When, count: usize, from: Option<Vec3>) -> Vec<Line> {
         let length = self.numbers.length;
+        let both = from.is_some();
         let (centre, reach) = match from {
             Some(from) => (self.frame.point(from), [0.25 * length; 2]),
             None => {
@@ -181,6 +182,20 @@ impl Results {
                 )
             }
         };
+        self.lines_around(when, count, centre, reach, both)
+    }
+
+    /// `count` streamlines through points spread over an ellipse across the
+    /// tunnel about `centre` (in the tunnel), down the wind and, with `both`, up
+    /// it.
+    pub(crate) fn lines_around(
+        &self,
+        when: When,
+        count: usize,
+        centre: Vec3,
+        reach: [f64; 2],
+        both: bool,
+    ) -> Vec<Line> {
         let finest = self
             .field
             .boxes
@@ -212,7 +227,7 @@ impl Results {
                     centre,
                     [0.0, r * turn.cos() * reach[0], r * turn.sin() * reach[1]],
                 );
-                let mut line = trace(&velocity, start, &steps, from.is_some());
+                let mut line = trace(&velocity, start, &steps, both);
                 if line.points.len() < 2 {
                     return None;
                 }

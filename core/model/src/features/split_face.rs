@@ -20,7 +20,8 @@ use super::geom_ref::GeomRef;
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::datum::Vec3;
 use crate::ids::BodyUid;
@@ -93,6 +94,14 @@ impl FeatureInfo for SplitFaceDef {
             }
             _ => Ok(()),
         }
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

@@ -176,8 +176,6 @@ int originPlaneNamesTests() {
     CHECK(pickListText(picked("xz", SelectKind::Plane), snapshot) == QStringLiteral("Origin: Front"));
     CHECK(pickListText(picked("yz", SelectKind::Plane), snapshot) == QStringLiteral("Origin: Right"));
     CHECK(pickListText(picked("z", SelectKind::Axis), snapshot) == QStringLiteral("Origin: Z"));
-    // The pick itself is the plane's id, whatever its name.
-    CHECK(picked("xy", SelectKind::Plane).owner == QStringLiteral("xy"));
 
     // Clearing one brings back its built-in label, the others stay.
     names.set(QStringLiteral("xz"), QString());

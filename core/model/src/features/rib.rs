@@ -61,7 +61,8 @@ use super::intersection_curve;
 use super::path::{self, SketchCurves};
 use super::pattern::none;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    ToolUse, is_false,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel};
@@ -251,6 +252,8 @@ impl RibCurves {
             Self::Feature { feature } => *feature,
         };
         let curve = ctx.feature_curve(feature)?;
+        // In several runs apart it is not one curve to grow from (mitcad#6788).
+        intersection_curve::check_continuous(&curve, &ctx.feature_name(feature))?;
         // Its sketches' normals, which orient its plane.
         let sketches: Vec<FeatureUid> = match ctx.env.feature(feature).map(|e| &e.def) {
             // (Faces and bodies crossed have none, mitcad#1777.)
@@ -408,6 +411,14 @@ macro_rules! thin_feature {
             fn keeps_merged_appearances(&self) -> bool {
                 // Always a join.
                 self.keep_appearances
+            }
+
+            fn changed_bodies(&self) -> ChangedBodies {
+                ChangedBodies::by_operation(Operation::Join, &self.participants)
+            }
+
+            fn stored(&self) -> bool {
+                true
             }
         }
 

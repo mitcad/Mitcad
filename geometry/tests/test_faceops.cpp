@@ -32,7 +32,17 @@
 #include <gp_Ax3.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/datum.hpp"
+#include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/face_extrude.hpp"
+#include "mitcad/geometry/faceops.hpp"
+#include "mitcad/geometry/primitive.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/reference.hpp"
+#include "mitcad/geometry/revolve.hpp"
+#include "mitcad/geometry/split.hpp"
+#include "mitcad/geometry/transform.hpp"
 #include "mitcad/geometry/user_error.hpp"
 
 namespace test {

@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# A drawing sketch on a model space view (mitcad#6831) on
+# drawing-sketch-model-space.json: Drawing1's view 1 shows the 2D drafting
+# at 1:1, a line from 160,130 to 200,130 on the sheet, a circle of radius 10
+# about 230,160 and a block reference's line from 160,170 to 190,170, and
+# holds the empty Sketch1.
+#   1. P: Project takes the drafted line and the drafted circle clicked in
+#      the view.
+#   2. Line, started beside the drafted line's end, snaps to that end.
+#   3. Perpendicular holds the new line to the drafted one.
+#   4. Finish Sketch, one undo step; the drafted line moved in the model
+#      space: the projected line and the line held to it follow.
+#   5. Drawing Sketch on the view: Sketch2 has the line, the circle and the
+#      block's line at once.
+# Sheet points are in sheet millimetres (y up).
+# Run by tools/ui-drawing-sketch-model-space-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 1, '
+wait-idle
+
+# 1. Project: the drafted line, then the drafted circle.
+focus-widget drawingSheet
+mark
+key p
+wait-log '^Command Project started$'
+wait-idle
+drawing-sheet-click 175 130
+wait-log '^Drawing sketch editor command pick: a drafted line$'
+expect-no-log '^Refused pick '
+wait-log '^Projected 1 item[(]s[)]$'
+wait-idle
+mark
+drawing-sheet-click 240 160
+wait-log '^Drawing sketch editor command pick: a drafted circle$'
+wait-log '^Projected 1 item[(]s[)]$'
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-log '^Closed Project after [0-9]+$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.line.1.0' '^200([.]0+)?$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.reference' '^true$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.arc.radius' '^10([.]0+)?$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^null$'
+
+# 2. A line from beside the drafted line's left end: on that end exactly.
+# The sheet shows about one pixel per millimetre here, a point catches a
+# click within 8 pixels and a curve or a sketch axis within 6: this end and
+# the clicks of the new line are clear of the axes (x 200, y 150).
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 158.5 131.5
+drawing-sheet-click 178 104
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.line.0.0' '^(160([.]0{5}[0-9]*|[.]0+)?|159[.]9{5}[0-9]*)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.line.0.1' '^(130([.]0{5}[0-9]*|[.]0+)?|129[.]9{5}[0-9]*)$'
+
+# 3. Perpendicular to the drafted line: straight down from its end.
+mark
+command sketch.constraint.perpendicular
+wait-log '^Sketch tool Perpendicular$'
+drawing-sheet-click 169 117
+drawing-sheet-click 188 130
+wait-log '^Added constraint perpendicular k[0-9]+ on c[0-9]+, c[0-9]+'
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.line.1.0' '^(160([.]0{5}[0-9]*|[.]0+)?|159[.]9{5}[0-9]*)$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/model-space-1.png'
+
+# 4. Finished; the drafted line moved 10 up and its right end 10 to the left.
+mark
+command sketch.finish
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-idle
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+capture-model-text line '{"query":"drafting_query","drawing":"D1","window":[[15,15],[65,25]],"types":["LINE"]}' 'entities.0.handle'
+mark
+model-command '{"cmd":"drafting_modify","drawing":"D1","entities":[{"handle":"${line}","type":"LINE","start":[20,30],"end":[50,30]}]}'
+wait-log '^TestDriver model command: drafting_modify'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.line.1.0' '^190([.]0+)?$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.line.0.0' '^(160([.]0{5}[0-9]*|[.]0+)?|159[.]9{5}[0-9]*)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.line.0.1' '^(140([.]0{5}[0-9]*|[.]0+)?|139[.]9{5}[0-9]*)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'warnings.0' '^null$'
+
+# 5. Drawing Sketch on the view: all it shows, the block's line too.
+mark
+command drawing.sketch
+wait-log '^Drawing tool: Drawing Sketch'
+wait-idle
+drawing-sheet-click 170 155
+wait-log '^Drawing sketch editor: opened Sketch2 [(]view 1, scale 1, '
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":2}' 'curves.2.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":2}' 'curves.3.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":2}' 'curves.2.line.0.1' '^170([.]0+)?$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/model-space-2.png'
+mark
+command sketch.finish
+wait-log '^Drawing sketch editor: closed$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

@@ -9,8 +9,9 @@
 //! change of the model (or of the operation) marks it out of date.
 //!
 //! The toolpaths themselves are computed by the crate `mitcad-cam`
-//! ([`engine`]) from the planar outlines the model gives
-//! (`document/cam.rs`, [`outline`]); they are not saved.
+//! ([`engine`]) from the planar outlines the crate `mitcad-model-cam`
+//! above this one makes (its `document/cam.rs` and `cam/outline.rs`, with
+//! the document's CAM commands, mitcad#6409); they are not saved.
 //!
 //! Values the user types (depths, feeds, margins) are [`CamValue`]s: a
 //! JSON number (millimetres, mm/min, rpm or degrees) or an expression
@@ -21,35 +22,33 @@
 //! The machine library (a machine with its tools per file, in the user's
 //! folder and in the project's) is in [`library`].
 
-pub mod hole_tools;
 pub mod library;
-pub mod outline;
 pub(crate) mod part_table;
-// The stock simulation's options (mitcad#1013, phase 3).
-pub mod simulate;
 // Turn Finishing into undercuts: the Plunge choice (mitcad#2503).
 pub mod plunge;
 pub use plunge::{PLUNGE_CLEARANCE, Plunge};
-// Turn Threading from the thread table: depths by form, partial-profile
-// inserts, tapers (mitcad#2782).
-pub mod threading;
-// Tools placed on machines, read from and written to files (mitcad#2839).
-pub mod tool_files;
 // Parts nested on stock sheets, a setup per sheet (mitcad#3362).
 pub mod nest;
 pub use nest::{CamNest, NestSheetRef};
+// The values typed in setups and operations, each listed once (mitcad#6617).
+mod values;
 // Toolpath patterns: several parts from one program (PT1).
 pub mod pattern;
 pub use pattern::{CamPattern, CamPatternKind};
-pub mod templates;
 pub mod tool_library;
-// The speeds and feeds calculator's query fields.
-pub mod cutting_data_file;
-pub mod cutting_query;
 mod tool_profile;
 // A setup's post settings with whether its units were chosen (mitcad#5152).
 mod setup_post;
 pub use setup_post::SetupPost;
+// The bodies, faces and sketches the CAM names, listed for what rewrites
+// them (mitcad#6507).
+mod references;
+// The design's tables that setups' and operations' values look values up in
+// (mitcad#6682).
+mod tables;
+// Copies of operations and setups: their new ids, and what stays behind in
+// another design.
+pub mod copied;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1069,8 +1068,7 @@ impl CamTool {
 
     /// The hole a tap needs drilled first (H3): its tap drill
     /// ([`Self::tap_drill_diameter`]). None for every other tool: a reamer
-    /// or a boring head is not checked (user 2026-12-15: "don't check this
-    /// stuff it's going too far").
+    /// or a boring head is not checked.
     pub fn pre_hole_diameter(&self) -> Option<f64> {
         match self.shape {
             ToolKind::Tap { .. } => self.tap_drill_diameter(),
@@ -1135,8 +1133,21 @@ impl CamTool {
             "length": self.length,
             "flutes": self.flutes,
             "cutting": self.cutting,
+            "shank": self.engine_shank(),
         });
         serde_json::from_value(value).map_err(|_| format!("Tool {} cannot be used.", self.number))
+    }
+
+    /// The neck and the shank as the engine reads them; null for one as wide
+    /// as the cutter.
+    fn engine_shank(&self) -> Value {
+        if self.shank_diameter.is_none() && self.neck.is_none() {
+            return Value::Null;
+        }
+        json!({
+            "diameter": self.shank_diameter.unwrap_or(self.diameter),
+            "neck": self.neck.map(|n| [n.diameter, n.length]),
+        })
     }
 
     /// The tool as the engine's JSON reads it.
@@ -1186,6 +1197,7 @@ impl CamTool {
             "length": self.length,
             "flutes": self.flutes,
             "cutting": self.cutting,
+            "shank": self.engine_shank(),
         });
         serde_json::from_value(value).map_err(|_| format!("Tool {} cannot be used.", self.number))
     }
@@ -1546,7 +1558,7 @@ pub enum Stock {
         z: CamValue,
         #[serde(default = "zero")]
         top: CamValue,
-        /// X Offset and Y Offset (user 2026-12-14): the stock's centre
+        /// X Offset and Y Offset: the stock's centre
         /// moved this far from the bodies' centre along X and Y.
         #[serde(default = "zero")]
         x_offset: CamValue,
@@ -1966,7 +1978,7 @@ pub struct CamSetup {
     /// How far above the stock's top the tool changes and travels.
     #[serde(default = "default_safe_height")]
     pub safe_height: CamValue,
-    /// The Clamp Height (user 2026-12-15, mill setups): a work Z that
+    /// The Clamp Height (mill setups): a work Z that
     /// every move across that is not a cut goes at or above, for clamps
     /// and screws on the table that are not modelled; none (the default):
     /// the moves as the operations make them. Written only when set.
@@ -2221,82 +2233,6 @@ pub struct HandOverSetup {
 }
 
 impl LatheSetup {
-    /// Every value, with what it measures: lengths, and the points
-    /// profiles' angles as angles (mitcad#2766).
-    fn values(&self) -> Vec<(&CamValue, ValueKind)> {
-        let hand_over = self.hand_over.as_ref();
-        [
-            &self.stock_bore,
-            &self.stock_diameter,
-            &self.stock_length,
-            &self.change_diameter,
-            &self.change_z,
-            &self.chuck_gap,
-            &self.origin_z,
-        ]
-        .into_iter()
-        .flatten()
-        .chain(hand_over.into_iter().flat_map(|h| {
-            [&h.grip_z, &h.withdraw, &h.rpm, &h.feed]
-                .into_iter()
-                .flatten()
-        }))
-        .map(|v| (v, ValueKind::Length))
-        .chain(
-            self.profiles
-                .iter()
-                .flat_map(|p| p.points.iter())
-                .flat_map(|r| {
-                    [
-                        (&r.x, ValueKind::Length),
-                        (&r.z, ValueKind::Length),
-                        (&r.angle, ValueKind::Angle),
-                        (&r.corner, ValueKind::Length),
-                    ]
-                    .into_iter()
-                    .filter_map(|(v, k)| v.as_ref().map(|v| (v, k)))
-                }),
-        )
-        .collect()
-    }
-
-    fn values_mut(&mut self) -> Vec<(&mut CamValue, ValueKind)> {
-        let hand_over = self.hand_over.as_mut();
-        [
-            &mut self.stock_bore,
-            &mut self.stock_diameter,
-            &mut self.stock_length,
-            &mut self.change_diameter,
-            &mut self.change_z,
-            &mut self.chuck_gap,
-            &mut self.origin_z,
-        ]
-        .into_iter()
-        .flatten()
-        .chain(hand_over.into_iter().flat_map(|h| {
-            [&mut h.grip_z, &mut h.withdraw, &mut h.rpm, &mut h.feed]
-                .into_iter()
-                .flatten()
-        }))
-        .map(|v| (v, ValueKind::Length))
-        .chain(
-            self.profiles
-                .iter_mut()
-                .flat_map(|p| p.points.iter_mut())
-                .flat_map(|r| {
-                    [
-                        (&mut r.x, ValueKind::Length),
-                        (&mut r.z, ValueKind::Length),
-                        (&mut r.angle, ValueKind::Angle),
-                        (&mut r.corner, ValueKind::Length),
-                    ]
-                    .into_iter()
-                    .filter_map(|(v, k)| v.as_mut().map(|v| (v, k)))
-                }),
-        )
-        .collect()
-    }
-
     /// The points profile with the id, when the setup has it.
     pub fn profile(&self, id: u32) -> Option<&PointsProfile> {
         self.profiles.iter().find(|p| p.id == id)
@@ -2504,14 +2440,13 @@ pub enum OperationKind {
     Contour {
         #[serde(default = "outside")]
         side: Side,
-        /// Width of Cut (user 2026-12-14): how wide the Contour is expected
+        /// Width of Cut: how wide the Contour is expected
         /// to cut, for the speeds and feeds calculator only (the toolpath
         /// doesn't read it); left out, a full slot (the stock may meet the
         /// whole tool).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         width_of_cut: Option<CutSize>,
-        /// Height of Cut (user 2026-12-15: "how high the expected cut is
-        /// as that also affects the feeds"): how tall the cut on the tool
+        /// Height of Cut: how tall the cut on the tool
         /// is, for the calculator only; left out, the step down.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         height_of_cut: Option<CutSize>,
@@ -2591,8 +2526,7 @@ pub enum OperationKind {
         /// out: rigid.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rigid_tapping: Option<bool>,
-        /// Already Drilled (H3, user 2026-12-15: "i like being able to
-        /// override things"): the holes are drilled for the tap elsewhere
+        /// Already Drilled (H3): the holes are drilled for the tap elsewhere
         /// (an earlier setup, by hand), so Generate doesn't check that the
         /// earlier operations drilled them. The user takes the risk.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3094,7 +3028,8 @@ fn no_repeats(n: &u32) -> bool {
 }
 
 /// A Round Finishing's center that is not a point (mitcad#6017).
-pub(crate) const ROUND_CENTER_POINT: &str =
+#[doc(hidden)]
+pub const ROUND_CENTER_POINT: &str =
     "The Center of a Round Finishing is a point: pick a vertex, a round edge or a sketch point.";
 
 /// A thread of the thread table a Turn Threading was filled from: its
@@ -3404,10 +3339,12 @@ impl OperationKind {
         }
     }
 
-    /// The chosen operation a rest machining follows (its id), to give it
-    /// the id of the operation's copy.
+    /// The chosen operation it follows (its id): a rest machining's, or
+    /// the V-Carve a V-Carve Clearance clears for. For giving a copy the id
+    /// of that operation's copy ([`copied::NewIds::follow`]).
     pub fn followed_operation_mut(&mut self) -> Option<&mut Option<u32>> {
         let source = match self {
+            OperationKind::VCarveClearance { v_carve } => return Some(v_carve),
             OperationKind::Rest { source, .. } => source,
             OperationKind::Adaptive {
                 rest: Some(source), ..
@@ -3663,6 +3600,12 @@ pub enum CamInput {
         at: GeomRef,
         #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
         occurrence: OccurrencePath,
+        /// Of a fixed point that was a part's sketch or construction point
+        /// until the part's component was taken in (mitcad#6681): the
+        /// part's bodies, whose copies on a nest's sheet it goes with, as
+        /// the point itself no longer tells its component.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        copies_of: Vec<BodyUid>,
     },
     /// A body whose surfaces a 3-axis operation machines (phase 3).
     Body {
@@ -3689,6 +3632,9 @@ pub enum CamInput {
         at: GeomRef,
         #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
         occurrence: OccurrencePath,
+        /// As a point's.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        copies_of: Vec<BodyUid>,
     },
 }
 
@@ -3763,7 +3709,8 @@ impl CamText {
 }
 
 /// An operation's typed texts.
-pub(crate) fn typed_texts(inputs: &mut [CamInput]) -> impl Iterator<Item = &mut CamText> {
+#[doc(hidden)]
+pub fn typed_texts(inputs: &mut [CamInput]) -> impl Iterator<Item = &mut CamText> {
     inputs.iter_mut().filter_map(|input| match input {
         CamInput::Text { text, .. } => Some(&mut **text),
         _ => None,
@@ -3810,6 +3757,53 @@ impl CamInput {
             | CamInput::Body { occurrence, .. }
             | CamInput::Sketch { occurrence, .. }
             | CamInput::Text { occurrence, .. } => Some(occurrence),
+        }
+    }
+
+    /// The bodies whose copies on a nest's sheet a fixed point goes with
+    /// (mitcad#6681); empty for what its own reference tells.
+    pub fn copies_of(&self) -> &[BodyUid] {
+        match self {
+            CamInput::Point { copies_of, .. } | CamInput::Text { copies_of, .. } => copies_of,
+            _ => &[],
+        }
+    }
+
+    /// Takes over the bodies a point of `saved` goes with, when it is the
+    /// same point given without them, as a panel gives its picks.
+    fn keep_copies_of(&mut self, saved: &[CamInput]) {
+        let (CamInput::Point {
+            at,
+            occurrence,
+            copies_of,
+        }
+        | CamInput::Text {
+            at,
+            occurrence,
+            copies_of,
+            ..
+        }) = self
+        else {
+            return;
+        };
+        if !copies_of.is_empty() {
+            return;
+        }
+        let same = saved.iter().find(|input| match input {
+            CamInput::Point {
+                at: known,
+                occurrence: path,
+                ..
+            }
+            | CamInput::Text {
+                at: known,
+                occurrence: path,
+                ..
+            } => known == at && path == occurrence,
+            _ => false,
+        });
+        if let Some(same) = same {
+            *copies_of = same.copies_of().to_vec();
         }
     }
 }
@@ -3905,7 +3899,7 @@ pub struct CamOperation {
     /// written into the program as comment lines after its name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
-    /// Generate in Background (idea C3, user 2026-12-13): Finish leaves
+    /// Generate in Background (idea C3): Finish leaves
     /// the operation to compute later instead of computing it at once;
     /// none: its kind's default (on for Adaptive, Rest and the 3D
     /// operations, off for the others, [`OperationKind::heavy`]). No part
@@ -4054,703 +4048,6 @@ pub struct TurningInput {
     pub profile: Option<u32>,
 }
 
-impl CamOperation {
-    /// Every value it has, with what it measures, for the fingerprint.
-    pub fn values(&self) -> Vec<(&CamValue, ValueKind)> {
-        use ValueKind::{Angle, Length, Number};
-        let mut out: Vec<(&CamValue, ValueKind)> = Vec::new();
-        for (value, kind) in [
-            (&self.depths.top, Length),
-            (&self.depths.bottom, Length),
-            (&self.depths.step_down, Length),
-            (&self.heights.clearance, Length),
-            (&self.heights.retract, Length),
-            (&self.cutting.spindle_rpm, Number),
-            (&self.cutting.feed, Length),
-            (&self.cutting.plunge_feed, Length),
-            (&self.stepover, Length),
-            (&self.stock_to_leave, Length),
-            (&self.axial_stock_to_leave, Length),
-            (&self.stock_offset, Length),
-        ] {
-            if let Some(value) = value {
-                out.push((value, kind));
-            }
-        }
-        match &self.entry {
-            Some(Entry::Ramp { angle }) => out.push((angle, Angle)),
-            Some(Entry::Helix {
-                radius,
-                angle,
-                diameter,
-            }) => {
-                if let Some(radius) = radius {
-                    out.push((radius, Length));
-                }
-                if let Some(diameter) = diameter {
-                    out.push((diameter, Length));
-                }
-                out.push((angle, Angle));
-            }
-            Some(Entry::Plunge) | None => {}
-        }
-        if let Some(tabs) = &self.tabs {
-            out.push((&tabs.width, Length));
-            out.push((&tabs.height, Length));
-            if let Some(spacing) = &tabs.spacing {
-                out.push((spacing, Length));
-            }
-        }
-        if let Some(lead) = &self.lead {
-            out.push((&lead.radius, Length));
-        }
-        if let Some(extension) = &self.tangential_extension {
-            out.push((extension, Length));
-        }
-        if let Some(passes) = &self.finishing_passes {
-            out.push((&passes.stepover, Length));
-        }
-        // A feed: millimetres per minute.
-        if let Some(feed) = &self.finish_feedrate {
-            out.push((feed, Length));
-        }
-        if let Some(overlap) = &self.finishing_overlap {
-            out.push((overlap, Length));
-        }
-        if let Some(ramp) = &self.contour_ramp {
-            out.push((&ramp.angle, Angle));
-            for value in [&ramp.max_stepdown, &ramp.feed].into_iter().flatten() {
-                out.push((value, Length));
-            }
-        }
-        if let Some(stepdowns) = &self.finishing_stepdowns {
-            out.push((&stepdowns.stepdown, Length));
-        }
-        // The 3-axis operations' angles.
-        match &self.kind {
-            OperationKind::RasterFinish { angle, slope } => {
-                out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
-            }
-            // The cycle's values (H2a) and the Hole Selection's diameters
-            // (H1b).
-            OperationKind::Drill {
-                dwell,
-                peck_reduction,
-                min_peck,
-                break_through,
-                holes,
-                ..
-            } => {
-                out.extend(dwell.iter().map(|v| (v, Number)));
-                out.extend(
-                    [peck_reduction, min_peck, break_through]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                if let Some(h) = holes {
-                    out.extend([&h.min, &h.max].into_iter().flatten().map(|v| (v, Length)));
-                }
-            }
-            OperationKind::WaterlineFinish { slope, ramp } => {
-                out.extend(slope.iter().map(|v| (v, Angle)));
-                if let Some(ramp) = ramp {
-                    out.push((&ramp.angle, Angle));
-                    for value in [&ramp.max_stepdown, &ramp.feed].into_iter().flatten() {
-                        out.push((value, Length));
-                    }
-                }
-            }
-            // Adaptive clearing's maximum engagement (mitcad#2824) or
-            // Optimal Load.
-            OperationKind::Adaptive {
-                max_engagement,
-                optimal_load,
-                min_cutting_radius,
-                no_engagement_feed,
-                lift_height,
-                min_ramp_diameter,
-                max_ramp_stepdown,
-                ramp_clearance,
-                ..
-            } => {
-                out.extend(lift_height.iter().map(|v| (v, Length)));
-                out.extend(min_ramp_diameter.iter().map(|v| (v, Length)));
-                out.extend(max_ramp_stepdown.iter().map(|v| (v, Length)));
-                out.extend(ramp_clearance.iter().map(|v| (v, Length)));
-                out.extend(max_engagement.iter().map(|v| (v, Angle)));
-                out.extend(optimal_load.iter().map(|v| (v, Length)));
-                out.extend(min_cutting_radius.iter().map(|v| (v, Length)));
-                out.extend(no_engagement_feed.iter().map(|v| (v, Length)));
-            }
-            OperationKind::Roughing3d {
-                settings,
-                fine_step_down,
-                ..
-            } => {
-                let AdaptiveSettings {
-                    max_engagement,
-                    optimal_load,
-                    transition_type: _,
-                    min_cutting_radius,
-                    no_engagement_feed,
-                    lift_height,
-                    both_ways: _,
-                    min_ramp_diameter,
-                    max_ramp_stepdown,
-                    ramp_clearance,
-                } = settings.as_ref();
-                out.extend(max_engagement.iter().map(|v| (v, Angle)));
-                for v in [
-                    lift_height,
-                    min_ramp_diameter,
-                    max_ramp_stepdown,
-                    ramp_clearance,
-                    optimal_load,
-                    min_cutting_radius,
-                    no_engagement_feed,
-                    fine_step_down,
-                ] {
-                    out.extend(v.iter().map(|v| (v, Length)));
-                }
-            }
-            OperationKind::Chamfer2d {
-                width,
-                tip_offset,
-                clearance,
-                ..
-            } => {
-                out.extend(
-                    [width, tip_offset, clearance]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-            }
-            // V-Carve (mitcad#5828).
-            OperationKind::VCarve {
-                start_depth,
-                flat_depth,
-                sharp_corner_angle,
-                tolerance,
-                flat_stepover,
-                ..
-            } => {
-                out.extend(
-                    [start_depth, flat_depth, tolerance, flat_stepover]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                out.extend(sharp_corner_angle.iter().map(|v| (v, Angle)));
-            }
-            OperationKind::HelicalBore {
-                pitch,
-                angle,
-                finish,
-                holes,
-            } => {
-                out.extend(pitch.iter().map(|v| (v, Length)));
-                out.extend(angle.iter().map(|v| (v, Angle)));
-                if let Some(f) = finish {
-                    // (A feed: millimetres per minute.)
-                    out.extend(
-                        [&f.stock, &f.feed]
-                            .into_iter()
-                            .flatten()
-                            .map(|v| (v, Length)),
-                    );
-                }
-                if let Some(h) = holes {
-                    out.extend([&h.min, &h.max].into_iter().flatten().map(|v| (v, Length)));
-                }
-            }
-            OperationKind::ThreadMill {
-                diameter,
-                pitch,
-                depth,
-                tip_radius,
-                break_through,
-                holes,
-                ..
-            } => {
-                out.extend(
-                    [diameter, pitch, depth, tip_radius, break_through]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                if let Some(h) = holes {
-                    out.extend([&h.min, &h.max].into_iter().flatten().map(|v| (v, Length)));
-                }
-            }
-            OperationKind::Trace {
-                axial_offset,
-                line_width,
-                ..
-            } => {
-                out.extend(
-                    [axial_offset, line_width]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-            }
-            OperationKind::Deburr {
-                width,
-                tip_offset,
-                min_angle,
-                exclude_holes,
-                clearance,
-                ..
-            } => {
-                out.extend(
-                    [width, tip_offset, clearance]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                out.extend(min_angle.iter().map(|v| (v, Angle)));
-                if let Some(h) = exclude_holes {
-                    out.extend(h.min.iter().map(|v| (v, Length)));
-                    out.extend(h.max.iter().map(|v| (v, Length)));
-                }
-            }
-            // Round Finishing (mitcad#6017).
-            OperationKind::RoundFinish {
-                stepover_radius,
-                slope,
-                ..
-            } => {
-                out.extend(stepover_radius.iter().map(|v| (v, Length)));
-                out.extend(slope.iter().map(|v| (v, Angle)));
-            }
-            // A Contour's Width and Height of Cut as lengths (calculator).
-            OperationKind::Contour {
-                width_of_cut,
-                height_of_cut,
-                ..
-            } => {
-                for size in [width_of_cut, height_of_cut].into_iter().flatten() {
-                    if let CutSize::Length(v) = size {
-                        out.push((v, Length));
-                    }
-                }
-            }
-            _ => {}
-        }
-        // Turning (mitcad#1869).
-        match &self.kind {
-            OperationKind::TurnGroove { z_from, z_to, .. } => {
-                out.extend([z_from, z_to].into_iter().flatten().map(|v| (v, Length)));
-            }
-            OperationKind::TurnPartOff { z: Some(z) } => out.push((z, Length)),
-            OperationKind::TurnDrill { depth: Some(z), .. } => out.push((z, Length)),
-            OperationKind::TurnThread {
-                pitch,
-                diameter,
-                diameter_end,
-                z_start,
-                z_end,
-                depth,
-                tip_radius,
-                ..
-            } => {
-                out.push((pitch, Length));
-                out.extend(
-                    [diameter, diameter_end, z_start, z_end, depth, tip_radius]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-            }
-            _ => {}
-        }
-        if let Some(t) = &self.turning {
-            for (value, kind) in [
-                (&t.surface_speed, Number),
-                (&t.max_rpm, Number),
-                (&t.feed_per_rev, Length),
-                (&t.depth_of_cut, Length),
-                (&t.peck, Length),
-                (&t.stock_to_leave_z, Length),
-                (&t.limit_from, Length),
-                (&t.limit_to, Length),
-                (&t.limit_x, Length),
-            ] {
-                if let Some(value) = value {
-                    out.push((value, kind));
-                }
-            }
-        }
-        // A live tool's plane (mitcad#2319).
-        if let Some(plane) = &self.plane {
-            out.extend(
-                [&plane.c, &plane.b]
-                    .into_iter()
-                    .flatten()
-                    .map(|v| (v, Angle)),
-            );
-        }
-        out
-    }
-
-    /// Every value it has, as [`CamOperation::values`] lists them (the
-    /// same values in the same order), to be changed: a parameter's rename
-    /// rewrites the expressions (mitcad#1830).
-    pub fn values_mut(&mut self) -> Vec<(&mut CamValue, ValueKind)> {
-        use ValueKind::{Angle, Length, Number};
-        let mut out: Vec<(&mut CamValue, ValueKind)> = Vec::new();
-        for (value, kind) in [
-            (&mut self.depths.top, Length),
-            (&mut self.depths.bottom, Length),
-            (&mut self.depths.step_down, Length),
-            (&mut self.heights.clearance, Length),
-            (&mut self.heights.retract, Length),
-            (&mut self.cutting.spindle_rpm, Number),
-            (&mut self.cutting.feed, Length),
-            (&mut self.cutting.plunge_feed, Length),
-            (&mut self.stepover, Length),
-            (&mut self.stock_to_leave, Length),
-            (&mut self.axial_stock_to_leave, Length),
-            (&mut self.stock_offset, Length),
-        ] {
-            if let Some(value) = value {
-                out.push((value, kind));
-            }
-        }
-        match &mut self.entry {
-            Some(Entry::Ramp { angle }) => out.push((angle, Angle)),
-            Some(Entry::Helix {
-                radius,
-                angle,
-                diameter,
-            }) => {
-                if let Some(radius) = radius {
-                    out.push((radius, Length));
-                }
-                if let Some(diameter) = diameter {
-                    out.push((diameter, Length));
-                }
-                out.push((angle, Angle));
-            }
-            Some(Entry::Plunge) | None => {}
-        }
-        if let Some(tabs) = &mut self.tabs {
-            out.push((&mut tabs.width, Length));
-            out.push((&mut tabs.height, Length));
-            if let Some(spacing) = &mut tabs.spacing {
-                out.push((spacing, Length));
-            }
-        }
-        if let Some(lead) = &mut self.lead {
-            out.push((&mut lead.radius, Length));
-        }
-        if let Some(extension) = &mut self.tangential_extension {
-            out.push((extension, Length));
-        }
-        if let Some(passes) = &mut self.finishing_passes {
-            out.push((&mut passes.stepover, Length));
-        }
-        if let Some(feed) = &mut self.finish_feedrate {
-            out.push((feed, Length));
-        }
-        if let Some(overlap) = &mut self.finishing_overlap {
-            out.push((overlap, Length));
-        }
-        if let Some(ramp) = &mut self.contour_ramp {
-            out.push((&mut ramp.angle, Angle));
-            for value in [&mut ramp.max_stepdown, &mut ramp.feed]
-                .into_iter()
-                .flatten()
-            {
-                out.push((value, Length));
-            }
-        }
-        if let Some(stepdowns) = &mut self.finishing_stepdowns {
-            out.push((&mut stepdowns.stepdown, Length));
-        }
-        match &mut self.kind {
-            OperationKind::RasterFinish { angle, slope } => {
-                out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
-            }
-            OperationKind::Drill {
-                dwell,
-                peck_reduction,
-                min_peck,
-                break_through,
-                holes,
-                ..
-            } => {
-                out.extend(dwell.iter_mut().map(|v| (v, Number)));
-                out.extend(
-                    [peck_reduction, min_peck, break_through]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                if let Some(h) = holes {
-                    out.extend(
-                        [&mut h.min, &mut h.max]
-                            .into_iter()
-                            .flatten()
-                            .map(|v| (v, Length)),
-                    );
-                }
-            }
-            OperationKind::WaterlineFinish { slope, ramp } => {
-                out.extend(slope.iter_mut().map(|v| (v, Angle)));
-                if let Some(ramp) = ramp {
-                    out.push((&mut ramp.angle, Angle));
-                    for value in [&mut ramp.max_stepdown, &mut ramp.feed]
-                        .into_iter()
-                        .flatten()
-                    {
-                        out.push((value, Length));
-                    }
-                }
-            }
-            // Adaptive clearing's maximum engagement (mitcad#2824) or
-            // Optimal Load.
-            OperationKind::Adaptive {
-                max_engagement,
-                optimal_load,
-                min_cutting_radius,
-                no_engagement_feed,
-                lift_height,
-                min_ramp_diameter,
-                max_ramp_stepdown,
-                ramp_clearance,
-                ..
-            } => {
-                out.extend(lift_height.iter_mut().map(|v| (v, Length)));
-                out.extend(min_ramp_diameter.iter_mut().map(|v| (v, Length)));
-                out.extend(max_ramp_stepdown.iter_mut().map(|v| (v, Length)));
-                out.extend(ramp_clearance.iter_mut().map(|v| (v, Length)));
-                out.extend(max_engagement.iter_mut().map(|v| (v, Angle)));
-                out.extend(optimal_load.iter_mut().map(|v| (v, Length)));
-                out.extend(min_cutting_radius.iter_mut().map(|v| (v, Length)));
-                out.extend(no_engagement_feed.iter_mut().map(|v| (v, Length)));
-            }
-            OperationKind::Roughing3d {
-                settings,
-                fine_step_down,
-                ..
-            } => {
-                let AdaptiveSettings {
-                    max_engagement,
-                    optimal_load,
-                    transition_type: _,
-                    min_cutting_radius,
-                    no_engagement_feed,
-                    lift_height,
-                    both_ways: _,
-                    min_ramp_diameter,
-                    max_ramp_stepdown,
-                    ramp_clearance,
-                } = settings.as_mut();
-                out.extend(max_engagement.iter_mut().map(|v| (v, Angle)));
-                for v in [
-                    lift_height,
-                    min_ramp_diameter,
-                    max_ramp_stepdown,
-                    ramp_clearance,
-                    optimal_load,
-                    min_cutting_radius,
-                    no_engagement_feed,
-                    fine_step_down,
-                ] {
-                    out.extend(v.iter_mut().map(|v| (v, Length)));
-                }
-            }
-            OperationKind::Chamfer2d {
-                width,
-                tip_offset,
-                clearance,
-                ..
-            } => {
-                out.extend(
-                    [width, tip_offset, clearance]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-            }
-            // A Contour's Width and Height of Cut as lengths (calculator).
-            OperationKind::Contour {
-                width_of_cut,
-                height_of_cut,
-                ..
-            } => {
-                for size in [width_of_cut, height_of_cut].into_iter().flatten() {
-                    if let CutSize::Length(v) = size {
-                        out.push((v, Length));
-                    }
-                }
-            }
-            // V-Carve (mitcad#5828).
-            OperationKind::VCarve {
-                start_depth,
-                flat_depth,
-                sharp_corner_angle,
-                tolerance,
-                flat_stepover,
-                ..
-            } => {
-                out.extend(
-                    [start_depth, flat_depth, tolerance, flat_stepover]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                out.extend(sharp_corner_angle.iter_mut().map(|v| (v, Angle)));
-            }
-            OperationKind::ThreadMill {
-                diameter,
-                pitch,
-                depth,
-                tip_radius,
-                break_through,
-                holes,
-                ..
-            } => {
-                out.extend(
-                    [diameter, pitch, depth, tip_radius, break_through]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                if let Some(h) = holes {
-                    out.extend(
-                        [&mut h.min, &mut h.max]
-                            .into_iter()
-                            .flatten()
-                            .map(|v| (v, Length)),
-                    );
-                }
-            }
-            OperationKind::Trace {
-                axial_offset,
-                line_width,
-                ..
-            } => {
-                out.extend(
-                    [axial_offset, line_width]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-            }
-            OperationKind::HelicalBore {
-                pitch,
-                angle,
-                finish,
-                holes,
-            } => {
-                out.extend(pitch.iter_mut().map(|v| (v, Length)));
-                out.extend(angle.iter_mut().map(|v| (v, Angle)));
-                if let Some(f) = finish {
-                    out.extend(
-                        [&mut f.stock, &mut f.feed]
-                            .into_iter()
-                            .flatten()
-                            .map(|v| (v, Length)),
-                    );
-                }
-                if let Some(h) = holes {
-                    out.extend(
-                        [&mut h.min, &mut h.max]
-                            .into_iter()
-                            .flatten()
-                            .map(|v| (v, Length)),
-                    );
-                }
-            }
-            // Turning (mitcad#1869).
-            OperationKind::TurnGroove { z_from, z_to, .. } => {
-                out.extend([z_from, z_to].into_iter().flatten().map(|v| (v, Length)));
-            }
-            OperationKind::TurnPartOff { z: Some(z) } => out.push((z, Length)),
-            OperationKind::TurnDrill { depth: Some(z), .. } => out.push((z, Length)),
-            OperationKind::TurnThread {
-                pitch,
-                diameter,
-                diameter_end,
-                z_start,
-                z_end,
-                depth,
-                tip_radius,
-                ..
-            } => {
-                out.push((pitch, Length));
-                out.extend(
-                    [diameter, diameter_end, z_start, z_end, depth, tip_radius]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-            }
-            OperationKind::Deburr {
-                width,
-                tip_offset,
-                min_angle,
-                exclude_holes,
-                clearance,
-                ..
-            } => {
-                out.extend(
-                    [width, tip_offset, clearance]
-                        .into_iter()
-                        .flatten()
-                        .map(|v| (v, Length)),
-                );
-                out.extend(min_angle.iter_mut().map(|v| (v, Angle)));
-                if let Some(h) = exclude_holes {
-                    out.extend(h.min.iter_mut().map(|v| (v, Length)));
-                    out.extend(h.max.iter_mut().map(|v| (v, Length)));
-                }
-            }
-            // Round Finishing (mitcad#6017).
-            OperationKind::RoundFinish {
-                stepover_radius,
-                slope,
-                ..
-            } => {
-                out.extend(stepover_radius.iter_mut().map(|v| (v, Length)));
-                out.extend(slope.iter_mut().map(|v| (v, Angle)));
-            }
-            _ => {}
-        }
-        if let Some(t) = &mut self.turning {
-            for (value, kind) in [
-                (&mut t.surface_speed, Number),
-                (&mut t.max_rpm, Number),
-                (&mut t.feed_per_rev, Length),
-                (&mut t.depth_of_cut, Length),
-                (&mut t.peck, Length),
-                (&mut t.stock_to_leave_z, Length),
-                (&mut t.limit_from, Length),
-                (&mut t.limit_to, Length),
-                (&mut t.limit_x, Length),
-            ] {
-                if let Some(value) = value {
-                    out.push((value, kind));
-                }
-            }
-        }
-        // A live tool's plane (mitcad#2319).
-        if let Some(plane) = &mut self.plane {
-            out.extend(
-                [&mut plane.c, &mut plane.b]
-                    .into_iter()
-                    .flatten()
-                    .map(|v| (v, Angle)),
-            );
-        }
-        out
-    }
-}
-
 impl CamValue {
     /// Whether it is an expression that names a parameter.
     pub fn uses_parameter(&self, name: &str) -> bool {
@@ -4775,79 +4072,6 @@ impl CamValue {
 }
 
 impl CamSetup {
-    /// Every value of the setup itself (not its operations').
-    pub fn values(&self) -> Vec<(&CamValue, ValueKind)> {
-        let mut out = vec![(&self.safe_height, ValueKind::Length)];
-        if let Some(clamp) = &self.clamp_height {
-            out.push((clamp, ValueKind::Length));
-        }
-        if let Stock::AroundBodies { side, top, bottom } = &self.stock {
-            out.extend([
-                (side, ValueKind::Length),
-                (top, ValueKind::Length),
-                (bottom, ValueKind::Length),
-            ]);
-        }
-        if let Stock::Fixed {
-            x,
-            y,
-            z,
-            top,
-            x_offset,
-            y_offset,
-        } = &self.stock
-        {
-            out.extend([
-                (x, ValueKind::Length),
-                (y, ValueKind::Length),
-                (z, ValueKind::Length),
-                (top, ValueKind::Length),
-                (x_offset, ValueKind::Length),
-                (y_offset, ValueKind::Length),
-            ]);
-        }
-        if let Some(lathe) = &self.lathe {
-            out.extend(lathe.values());
-        }
-        out
-    }
-
-    /// Every value of the setup itself, as [`CamSetup::values`] lists
-    /// them, to be changed.
-    pub fn values_mut(&mut self) -> Vec<(&mut CamValue, ValueKind)> {
-        let mut out = vec![(&mut self.safe_height, ValueKind::Length)];
-        if let Some(clamp) = &mut self.clamp_height {
-            out.push((clamp, ValueKind::Length));
-        }
-        match &mut self.stock {
-            Stock::AroundBodies { side, top, bottom } => out.extend([
-                (side, ValueKind::Length),
-                (top, ValueKind::Length),
-                (bottom, ValueKind::Length),
-            ]),
-            Stock::Fixed {
-                x,
-                y,
-                z,
-                top,
-                x_offset,
-                y_offset,
-            } => out.extend([
-                (x, ValueKind::Length),
-                (y, ValueKind::Length),
-                (z, ValueKind::Length),
-                (top, ValueKind::Length),
-                (x_offset, ValueKind::Length),
-                (y_offset, ValueKind::Length),
-            ]),
-            Stock::Body { .. } => {}
-        }
-        if let Some(lathe) = &mut self.lathe {
-            out.extend(lathe.values_mut());
-        }
-        out
-    }
-
     pub fn operation(&self, id: u32) -> Option<&CamOperation> {
         self.operations.iter().find(|o| o.id == id)
     }
@@ -4961,7 +4185,8 @@ impl CamState {
     }
 
     /// Rewrites every setup's and operation's expressions that name a
-    /// renamed parameter (mitcad#1830), as the bindings follow a rename.
+    /// renamed parameter (mitcad#1830), the spacings of toolpath patterns
+    /// too (mitcad#6686), as the bindings follow a rename.
     pub fn rename_parameter(&mut self, old: &str, new: &str) {
         for setup in &mut self.setups {
             for (value, _) in setup.values_mut() {
@@ -4975,7 +4200,8 @@ impl CamState {
         }
     }
 
-    /// The names of the parameters its setups' and operations' values use.
+    /// The names of the parameters its setups' and operations' values and
+    /// its toolpath patterns' spacings use.
     pub fn parameter_names(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
         for setup in &self.setups {
@@ -4999,8 +4225,9 @@ impl CamState {
     }
 
     /// The setups and operations whose values name a parameter, in words,
-    /// for refusing its delete (mitcad#1830): `the CAM setup Setup 1`,
-    /// `the CAM operation Pocket 1 of Setup 1`.
+    /// for refusing its delete (mitcad#1830): `the CAM setup Setup 1` (also
+    /// for a spacing of its toolpath patterns, mitcad#6686), `the CAM
+    /// operation Pocket 1 of Setup 1`.
     pub fn parameter_users(&self, name: &str) -> Vec<String> {
         let mut users = Vec::new();
         for setup in &self.setups {
@@ -5257,7 +4484,8 @@ pub fn curve_input_uid(name: &str) -> Result<crate::ids::EntityUid, String> {
 }
 
 /// A tab position that is no point (mitcad#6197).
-pub(crate) const NOT_A_TAB_POSITION: &str =
+#[doc(hidden)]
+pub const NOT_A_TAB_POSITION: &str =
     "A tab position is a point: pick a place on an outline, a vertex or a sketch point.";
 
 /// What is wrong with an operation by itself.
@@ -5813,6 +5041,11 @@ impl CamOperationInput {
 
     /// Sets what is given on an operation.
     pub fn apply(self, op: &mut CamOperation) {
+        let fixed: Vec<CamInput> = op
+            .inputs_mut()
+            .filter(|input| !input.copies_of().is_empty())
+            .map(|input| input.clone())
+            .collect();
         if let Some(name) = self.name {
             op.name = name.trim().to_owned();
         }
@@ -5951,6 +5184,11 @@ impl CamOperationInput {
         }
         if let Some(sub) = self.sub_spindle {
             op.sub_spindle = sub;
+        }
+        if !fixed.is_empty() {
+            for input in op.inputs_mut() {
+                input.keep_copies_of(&fixed);
+            }
         }
     }
 }
@@ -6621,22 +5859,26 @@ mod tool_kinds_tests;
 mod tests {
     use super::*;
 
-    /// An operation with every value it can have, each `gap + 1`.
+    /// An operation with the values of each of its parts, each `gap + 1`
+    /// (every kind's: `core/model-tests/cam`, `out_of_date_6617_tests`).
     fn every_value() -> CamOperation {
         let v = "gap + 1";
         serde_json::from_value(json!({
             "id": 2, "name": "Raster", "tool": 1,
             "kind": {"type": "raster_finish", "angle": v, "slope": v},
             "depths": {"top": v, "bottom": v, "step_down": v},
-            "heights": {"clearance": v, "retract": v},
-            "cutting": {"spindle_rpm": v, "feed": v, "plunge_feed": v},
+            "heights": {"clearance": v, "retract": v, "feed": v},
+            "cutting": {"spindle_rpm": v, "feed": v, "plunge_feed": v, "ramp_feed": v},
             "stepover": v, "stock_to_leave": v,
             "entry": {"kind": "helix", "radius": v, "angle": v},
             "tabs": {"spacing": v, "width": v, "height": v},
-            "lead": {"radius": v},
+            "lead": {"radius": v, "linear": v},
+            "lead_out": {"radius": v, "linear": v},
             "finishing_passes": {"count": 2, "stepover": v},
             "finish_feedrate": v, "finishing_overlap": v,
-            "contour_ramp": {"angle": v, "max_stepdown": v, "feed": v}
+            "contour_ramp": {"angle": v, "max_stepdown": v, "feed": v},
+            "inputs": [{"kind": "text", "text": {"words": "A", "height": v, "angle": v},
+                        "at": {"point": [0, 0, 0]}}]
         }))
         .unwrap()
     }
@@ -6646,7 +5888,7 @@ mod tests {
         let mut op = every_value();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 24);
+        assert_eq!(kinds.len(), 31);
         assert_eq!(kinds, kinds_mut);
         // Waterline Finishing's Ramp (mitcad#6016), in place of the
         // raster's two angles.
@@ -6658,7 +5900,7 @@ mod tests {
         .unwrap();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 26);
+        assert_eq!(kinds.len(), 33);
         assert_eq!(kinds, kinds_mut);
         // A Helical Bore's (mitcad#6014).
         op.kind = serde_json::from_value(json!({
@@ -6669,7 +5911,7 @@ mod tests {
         .unwrap();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 28);
+        assert_eq!(kinds.len(), 35);
         assert_eq!(kinds, kinds_mut);
         // Round Finishing's own values (mitcad#6017).
         op.kind = serde_json::from_value(json!({
@@ -6678,16 +5920,18 @@ mod tests {
         .unwrap();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 24);
+        assert_eq!(kinds.len(), 31);
         assert_eq!(kinds, kinds_mut);
         let mut setup: CamSetup = serde_json::from_value(json!({
             "id": 1, "name": "Setup 1", "safe_height": "gap + 1",
-            "stock": {"kind": "around_bodies", "side": "gap", "top": "gap", "bottom": "gap"}
+            "stock": {"kind": "around_bodies", "side": "gap", "top": "gap", "bottom": "gap"},
+            "patterns": [{"operations": [2],
+                          "kind": {"type": "grid", "spacing": "gap", "spacing2": "gap"}}]
         }))
         .unwrap();
         let kinds: Vec<ValueKind> = setup.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = setup.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 4);
+        assert_eq!(kinds.len(), 6);
         assert_eq!(kinds, kinds_mut);
     }
 
@@ -6734,7 +5978,8 @@ thread_local! {
 /// Counts an operation's toolpath computed on this thread (tests: what
 /// Generate computes again, S4b).
 #[cfg(any(test, feature = "testing"))]
-pub(crate) fn count_operation_computed() {
+#[doc(hidden)]
+pub fn count_operation_computed() {
     OPERATIONS_COMPUTED.with(|n| n.set(n.get() + 1));
 }
 
@@ -6743,6 +5988,26 @@ pub(crate) fn count_operation_computed() {
 #[doc(hidden)]
 pub fn operations_computed_on_this_thread() -> u64 {
     OPERATIONS_COMPUTED.with(std::cell::Cell::get)
+}
+
+#[cfg(any(test, feature = "testing"))]
+thread_local! {
+    static PLANNED_INSIDE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts an Adaptive Clearing's area planned from a way down inside it on
+/// this thread (tests: none where it is cleared from outside the stock).
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub fn count_planned_inside() {
+    PLANNED_INSIDE.with(|n| n.set(n.get() + 1));
+}
+
+/// The areas planned so on this thread so far (tests only).
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub fn planned_inside_on_this_thread() -> u64 {
+    PLANNED_INSIDE.with(std::cell::Cell::get)
 }
 
 #[cfg(test)]

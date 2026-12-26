@@ -13,9 +13,10 @@
 #      placed by a coincident of its base point p38 with the slot's
 #      centre p6 and an angle of 90 deg between its direction c40 and k6's
 #      c14.
-#   4. A click on k6 selects the whole instance; Edit Block opens it in
-#      place; the centres 30 apart (the slot longer); Finish Block: every
-#      instance of Slot reaches 30 mm along its direction.
+#   4. A right-click on k6 selects the whole instance; Edit Block from its
+#      menu opens it in place; the centres 30 apart (the slot longer);
+#      Finish Block: every instance of Slot reaches 30 mm along its
+#      direction. Then k6 clicked, Edit Block and Cancel Block.
 #   5. A click on k7 and Explode Block: plain geometry with the block's
 #      constraints.
 #   6. The Browser's Sketch Blocks (mitcad#6412, GitHub mitcad/Mitcad#1904),
@@ -23,6 +24,18 @@
 #      exploded, its count follows to 0; Rename shows the new name at once,
 #      Undo and Redo too; Delete takes the row and its folder away at once,
 #      Undo brings them back and Redo takes them away.
+#   7. The block edited in a sketch of its own from the Browser with a text
+#      drawn in it (mitcad#6911): Finish Block and Finish Sketch are
+#      refused in words and the sketch stays open with the block; with the
+#      text deleted, Finish Block ends the edit and the sketch goes.
+# The block commands' places (mitcad#6569, GitHub mitcad/Mitcad#1905), on
+# the way: Modify's Blocks submenu; the sketch's context menu in sections
+# ("Context menu sections: … || …", never an empty one), with Create Block
+# on the slot, Edit Block and Explode Block on an instance, and Finish Block
+# and Cancel Block over empty space while the block is open, each in a
+# section of their own; while it is open, "Editing block Slot" stays over
+# the view when a tool starts and ends, and Finish Sketch's group on the
+# toolbar has Finish Block and Cancel Block, which end the edit here.
 # Run by tools/ui-sketch-blocks-test.sh (Linux),
 # tools/ui-windows-sketch-blocks-test.ps1 (Windows) and
 # tools/ui-macos-sketch-blocks-test.sh (macOS).
@@ -35,9 +48,26 @@ command view.fit
 wait-idle
 capture-undo-depth baseline
 
-# 1. Create Block of the slot's outline, base point at its middle.
+# Modify's Blocks.
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*Blocks > \[Edit Block [|] Explode Block [|] Finish Block [|] Cancel Block\]'
+key Escape
+focus-main
+wait-idle
+
+# 1. Create Block of the slot's outline, base point at its middle; its place
+# in the outline's menu, right-clicked away from the line's middle, where a
+# constraint's symbol may be.
 mark
 sketch-dblclick 10 3
+wait-idle
+mark
+sketch-click 5 3 right
+wait-log '^Context menu: '
+expect-log '^Context menu sections: (.* )?[|][|] Cut [|] Copy( [|] Paste)? [|][|] Create Block [|][|] Export as Symbol… [|][|] Line [|] .*[|] Trim [|][|] .*Finish Sketch [|] '
+expect-no-log '^Context menu sections: ( |.*[|][|]  [|][|]|.*[|][|] ?$)'
+key Escape
 wait-idle
 command sketch.create_block
 type Slot
@@ -80,21 +110,77 @@ wait-idle
 command view.fit
 wait-idle
 
-# 4. Edit Block in place from k6, the slot 30 long, Finish Block.
+# 4. Edit Block in place from k6's menu, with something to paste.
+expect-never '^View banner: Editing block '
+expect-never '^Ribbon button sketch[.](finish|cancel)_block at '
 mark
-sketch-click 10 3
+sketch-click 5 3 right
+wait-log '^Context menu: '
+expect-no-log '^Context menu for '
+expect-log '^Context menu sections: (.* )?[|][|] Cut [|] Copy( [|] Paste)? [|][|] Edit Block [|] Explode Block [|][|] Export as Symbol… [|][|] Line [|] '
+popup 'Copy'
+wait-log '^Copied '
 wait-idle
-command sketch.edit_block
+mark
+sketch-click 5 3 right
+wait-log '^Context menu: '
+expect-log '^Context menu sections: (.* )?[|][|] Cut [|] Copy [|] Paste [|][|] Edit Block [|] Explode Block [|][|] Export as Symbol… [|][|] Line [|] '
+expect-no-log '^Context menu sections: ( |.*[|][|]  [|][|]|.*[|][|] ?$)'
+popup 'Edit Block'
 wait-log '^Editing block Slot in place at instance k6 of Sketch1$'
+wait-log '^View banner: Editing block Slot: '
+wait-log '^Ribbon group SKETCH/FINISH SKETCH while block: sketch[.]finish_block, sketch[.]cancel_block$'
+wait-log '^Ribbon button sketch[.]finish_block at '
+wait-log '^Ribbon button sketch[.]cancel_block at '
+wait-idle
+# A tool's prompts leave the line where it is.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+key Escape
+wait-log '^Sketch tool ended: Line$'
+wait-idle
+expect-no-log '^View banner( hidden|: )'
+# Over empty space: the open block's own section.
+mark
+sketch-click 40 -10 right
+wait-log '^Context menu: '
+expect-log '^Context menu sections: (.*[|][|] )?Paste [|][|] Finish Block [|] Cancel Block [|][|] Line [|] .*[|] Trim [|][|] '
+expect-no-log '^Context menu sections: ( |.*[|][|]  [|][|]|.*[|][|] ?$)'
+key Escape
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-block-open.png'
+# The slot 30 long, Finish Block from the toolbar.
 model-command '{"cmd": "sketch.add_dimension", "sketch": "F1", "value": 30, "dimension": {"type": "horizontal_distance", "a": "p5", "b": "p6"}}'
 wait-idle
 mark
-command sketch.finish_block
+button '^Finish Block$' ribbon_sketch.finish_block
 wait-log '^Finished block Slot$'
 wait-log '^Block instance k6 of Slot: 30.000 mm along its direction$'
 wait-log '^Block instance k7 of Slot: 30.000 mm along its direction$'
 wait-log '^Block instance k8 of Slot: 30.000 mm along its direction$'
+wait-log '^View banner hidden$'
+wait-log '^Ribbon group SKETCH/FINISH SKETCH while block: none$'
 screenshot '${MITCAD_TEST_WORK}/sketch-blocks.png'
+
+# Opened again from a click on k6, then Cancel Block from the toolbar.
+command view.fit
+wait-idle
+mark
+sketch-click 5 3
+wait-idle
+command sketch.edit_block
+wait-log '^Editing block Slot in place at instance k6 of Sketch1$'
+wait-log '^View banner: Editing block Slot: '
+wait-log '^Ribbon button sketch[.]cancel_block at '
+wait-idle
+mark
+button '^Cancel Block$' ribbon_sketch.cancel_block
+wait-log '^Cancelled block Slot$'
+wait-log '^Block instance k6 of Slot: 30.000 mm along its direction$'
+wait-log '^View banner hidden$'
+wait-log '^Ribbon group SKETCH/FINISH SKETCH while block: none$'
+wait-idle
 
 # 5. Explode k7.
 command view.fit
@@ -177,5 +263,62 @@ wait-log '^Redo: Delete Block Groove$'
 wait-log '^Browser Sketch Blocks: none$'
 wait-log '^Browser Root/Sketch Blocks out of sight$'
 wait-idle
+
+# 7. The deleted block brought back, and opened in a sketch of its own.
+mark
+command edit.undo
+wait-log '^Undo: Delete Block Groove$'
+wait-log '^Browser Root/Sketch Blocks/Groove at '
+wait-idle
+mark
+context-menu-logged '^Browser Root/Sketch Blocks/Groove at ' 'Edit Block'
+wait-log '^Editing block Groove in its own sketch F[0-9]+$'
+wait-idle
+command view.fit
+wait-idle
+# A text ("I", 5 mm high) well above the slot and beside the Y axis: the
+# slot's symbols and its dimension's value keep their size in pixels, so in a
+# small window (1024x768 on Windows) they reach further up in millimetres.
+mark
+command sketch.text
+sketch-click 5 18
+type I
+key Return
+wait-log '^Added text t[0-9]+ "I" at '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Text$'
+wait-idle
+# Refused, by Finish Block and by Finish Sketch: the sketch stays open.
+mark
+command sketch.finish_block
+wait-log '^Status error: .*text cannot go into a block: delete it'
+wait-log '^Finish Block refused: Block Groove stays open$'
+expect-no-log '^Sketch (left with|finished)'
+expect-model-text '{"query":"sketch_blocks"}' 'open.sketch' '^F[0-9]+$'
+mark
+command sketch.finish
+wait-log '^Status error: .*text cannot go into a block: delete it'
+wait-log '^Finish Block refused: Block Groove stays open$'
+expect-no-log '^Sketch (left with|finished)'
+# Still edited there: the text picked at its outline and deleted. What else
+# a click picked instead is said by the line that fails.
+mark
+sketch-click-text '^I$'
+wait-log '^Selected: 1 '
+expect-no-log '^Selected: 1 (?!sketch curve \[sketch curve t[0-9]+ of F[0-9]+\]$)'
+wait-idle
+key Delete
+wait-log '^Deleted t[0-9]+$'
+wait-idle
+mark
+command sketch.finish_block
+wait-log '^Finished block Groove in its own sketch$'
+wait-log '^Sketch finished'
+wait-idle
+expect-no-log '^Status error: '
+expect-model-text '{"query":"sketch_blocks"}' 'open' '^null$'
+expect-model-text '{"query":"timeline"}' 'features.0.uid' '^F1$'
+expect-model-text '{"query":"timeline"}' 'features.1' '^null$'
 expect-never 'there is no block'
 expect-never 'TestDriver: FAIL'

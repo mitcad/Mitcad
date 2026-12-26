@@ -5,8 +5,8 @@
 
 use std::f64::consts::{PI, TAU};
 
-use mitcad_model::sheet::developed_face::developed_face_regions;
 use mitcad_model::sheet::{BoundedCurve2, ParamSpan, SheetFaceDevelopment};
+use mitcad_model_commands::sheet::developed_face::developed_face_regions;
 
 use super::*;
 

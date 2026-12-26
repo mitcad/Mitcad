@@ -15,6 +15,8 @@
 //! Screws swapped or given another size later (mitcad#6316): heads 8 across
 //! move further along the holes in the same undo step, heads 12 across
 //! stay on the centres with the warning; `build_clashes` answers the same.
+//! Cancelled while the screws move, such a swap or edit leaves nothing in
+//! the design and Redo as it was (mitcad#6784).
 //! A connector's fasteners taken off and put in again (`build_edit` with
 //! `fasteners`) stand as when it was placed, the connector as it was.
 
@@ -25,7 +27,7 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::build::{V3, inverse};
-use mitcad_model::test_support::def;
+use mitcad_model::test_support::{cancelled_leaves_redo, def};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_build::prelude::*;
 use mitcad_model_tests_support::test_library::*;
@@ -832,4 +834,32 @@ fn fasteners_taken_off_go_into_the_same_connector_again() {
         let refused = command(&mut doc, edit).unwrap_err();
         assert!(refused.contains(reason), "{refused}");
     }
+}
+
+/// Cancelled before its last evaluation, which is of the moves that keep
+/// the screws clear of each other (mitcad#6784).
+#[test]
+fn a_swap_cancelled_while_the_screws_move_leaves_redo() {
+    let (doc, connectors) = connected("slotted", 1);
+    let heads = screws(&doc, connectors[0]);
+    let swap = json!({"cmd": "build_swap_fasteners", "fasteners": heads,
+                      "part": part("screw4-head8")});
+    cancelled_leaves_redo(
+        1,
+        || connected("slotted", 1).0,
+        |doc| command(doc, swap.clone()),
+    );
+}
+
+/// The same for one screw given another size.
+#[test]
+fn a_screws_edit_cancelled_while_the_screws_move_leaves_redo() {
+    let (doc, connectors) = connected("slotted-rows", 1);
+    let screw = screws(&doc, connectors[0])[0];
+    let edit = json!({"cmd": "build_edit", "component": screw.to_string(), "config": "wide"});
+    cancelled_leaves_redo(
+        1,
+        || connected("slotted-rows", 1).0,
+        |doc| command(doc, edit.clone()),
+    );
 }

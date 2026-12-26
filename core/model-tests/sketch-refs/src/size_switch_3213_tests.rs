@@ -459,3 +459,24 @@ fn only_radii_and_diameters_switch() {
     );
     assert!(error.contains("not a radius or a diameter"), "{error}");
 }
+
+/// mitcad#6697: an Equation Curve that uses the radius keeps its value, as
+/// another parameter's formula does.
+#[test]
+fn an_equation_curve_that_uses_the_radius_keeps_its_value() {
+    let (mut d, c) = with_curve(false);
+    let k = add_dimension(&mut d, "radius", &c, Some("10 mm"));
+    assert_eq!(dimension(&d, &k)["value"], "d1");
+    command(
+        &mut d,
+        json!({"cmd": "sketch.equation_curve", "sketch": "F1", "y": "d1 * x / 10",
+               "start": "20 mm", "end": "30 mm"}),
+    );
+    switch(&mut d, &k, true);
+    let dim = dimension(&d, &k);
+    assert_eq!(dim["type"], "diameter", "{dim}");
+    assert_eq!(dim["value"], "d2", "{dim}");
+    assert_eq!(expression(&d, "d1"), "0.5 * d2");
+    assert_close(value(&d, "d1"), 10.0);
+    assert_eq!(sketch(&d)["equations"][0]["y"], "d1 * x / 10");
+}

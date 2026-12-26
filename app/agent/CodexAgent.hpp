@@ -24,8 +24,6 @@
 // levels (mitcad#3311).
 
 #include <functional>
-#include <memory>
-#include <optional>
 
 #include <QByteArray>
 #include <QHash>
@@ -34,14 +32,11 @@
 #include <QString>
 #include <QStringList>
 
-#include "ChatAgent.hpp"
-#include "mitcad_bridge/lib.h"
-
-class QTimer;
+#include "ProgramAgent.hpp"
 
 namespace mitcad::agent {
 
-class CodexAgent : public ChatAgent {
+class CodexAgent : public ProgramAgent {
   Q_OBJECT
 
 public:
@@ -67,12 +62,14 @@ public:
   QString readinessDetail() const override { return m_detail; }
   void signIn() override;
 
-  bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
   bool steer(const QString& id, const Message& message) override;
   void stop() override;
-  void shutdown() override;
+
+protected:
+  // The stream's events: lines to write, the end, models, panel events.
+  void handle(const QJsonArray& events) override;
 
 private:
   // A short run of the program with a time limit; `done` gets its exit code
@@ -80,12 +77,8 @@ private:
   void probe(const QStringList& arguments, std::function<void(int code, const QByteArray& output)> done);
   void setReadiness(Readiness readiness, const QString& detail = QString());
   // A control of the stream; false with `error` when it refused it.
-  bool control(const QJsonObject& request, QString* error);
+  bool tell(const QJsonObject& request, QString* error);
   bool submit(const QString& op, const QString& id, const Message& message, QString* error);
-  // The stream's events: lines to write, the end, models, panel events.
-  void handle(const QJsonArray& events);
-  void readOutput();
-  void processEnded(int code);
   QString findProgram(QString* reason) const;
   void setModels(const QJsonArray& listed);
 
@@ -97,12 +90,6 @@ private:
   QHash<QString, QStringList> m_efforts; // by model id (mitcad#3311)
   QString m_defaultModel;                // the model model/list marks as the default
 
-  QProcess* m_process = nullptr;
-  std::optional<rust::Box<ChatStream>> m_stream;
-  QByteArray m_pending;
-  QByteArray m_errors;
-  bool m_stopping = false;
-  QTimer* m_stopTimer = nullptr;
   QProcess* m_signIn = nullptr;
 };
 

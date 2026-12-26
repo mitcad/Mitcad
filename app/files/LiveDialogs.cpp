@@ -23,6 +23,7 @@
 #include "../framework/Theme.hpp"
 #include "LiveBrokers.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -62,7 +63,8 @@ bool askTrustBroker(QWidget* parent, const QString& project, const QString& addr
   box.setDefaultButton(connect);
   box.setEscapeButton(notNow);
   prepareModal(&box);
-  qInfo().noquote() << QStringLiteral("Live trust question: %1 through %2 [Connect, Not Now]").arg(project, address);
+  qInfo().noquote() << QStringLiteral("Live trust question: %1 through %2 [Connect, Not Now]")
+                           .arg(logname::project(project), address);
   execDialog(&box);
   const bool trusted = box.clickedButton() == connect;
   qInfo().noquote() << QStringLiteral("Live trust: %1 %2").arg(address, trusted ? QStringLiteral("connect")

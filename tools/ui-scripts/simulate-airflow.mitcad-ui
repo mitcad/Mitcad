@@ -2,9 +2,10 @@
 # Airflow studies in the Simulate workspace (mitcad#6076, app/COMMANDS.md
 # "The Simulate workspace: Airflow"), the input script of
 # tools/ui-simulate-airflow-test.sh, tools/ui-windows-simulate-airflow-test.ps1
-# and tools/ui-macos-simulate-airflow-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-airflow.json (a round bar 20 mm
-# across and 20 mm long), solved on the processor:
+# and tools/ui-macos-simulate-airflow-test.sh, run in the Floating layout on
+# tools/ui-scripts/simulate-airflow.json (a round bar 20 mm across and 20 mm
+# long), solved on the processor (what the Docked layout places of it:
+# simulate-airflow-docked.mitcad-ui):
 #
 #   1. the Airflow tab; New Study of the bar: Airflow1, its wind's arrow in
 #      the view; Results waits for a solve;
@@ -80,7 +81,6 @@ type-in '^Panel Wind input density at ' '1.2'
 type-in '^Panel Wind input viscosity at ' '0.0004'
 wait-log '^Simulation wind estimate of Airflow1: [0-9]+ cells of 2[.]4 mm, Reynolds number 60, checked$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/simulate-airflow-${MITCAD_TEST_LAYOUT}-wind.png'
 mark
 key Return
 wait-log '^Simulation wind of Airflow1: .*"cell_size":2[.]4,"direction":[[]1,0,0[]].*"speed":1[,}]'
@@ -99,7 +99,8 @@ wait-log '^Simulation check notes Airflow1: The air has one density[.]'
 mark
 command simulate.solve
 wait-log '^Simulation solve Airflow1 started$' 60
-wait-log '^Simulation solved Airflow1: 0 load case[(]s[)], solved$' 600
+wait-log '^Simulation results switch: on by the airflow.s Solve$'
+wait-log '^Simulation solved Airflow1: 0 load case[(]s[)], (solved|from the cache)$' 600
 wait-log '^Simulation airflow of Airflow1: settled, drag 0[.]000[0-9]+ N, checked, [0-9]+ cells on CPU$'
 wait-log '^Status success: Airflow1: the drag is 0[.]000[0-9]+.N[.]$'
 wait-idle
@@ -107,7 +108,6 @@ expect-ever '^Simulation results overlay: Airflow1 +pressure, [0-9]+ vertices, [
 expect-ever '^Simulation airflow picture: Airflow1 [1-9][0-9]* lines, 0 vortex triangles$' 30
 expect-ever '^Simulation labels: Min -[0-9.]+ Pa (right|left|above|below); Max [0-9.]+ Pa (right|left|above|below); ' 30
 expect-command-enabled simulate.airflow_results true
-screenshot '${MITCAD_TEST_WORK}/simulate-airflow-${MITCAD_TEST_LAYOUT}-pressure.png'
 
 # 4. Results: the air's speed, vortices, moving dots, a section, a probe.
 mark
@@ -145,7 +145,6 @@ mark
 click-logged '^Panel Airflow Results input section at '
 wait-log '^Simulation section: Airflow1 [1-9][0-9]* cut triangles$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/simulate-airflow-${MITCAD_TEST_LAYOUT}-speed.png'
 mark
 button '^OK$'
 wait-log '^Simulation probes of Airflow1: 1 kept$'

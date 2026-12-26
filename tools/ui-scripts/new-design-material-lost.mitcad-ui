@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# The second start of tools/ui-new-design-material-test.sh (mitcad#6570),
+# with Preferences › Design › Default material left on Shop PLA of My library:
+#   1. The untitled design at the start has it.
+#   2. Its file is deleted from the library: New Design is Steel, the
+#      message band says so and the setting is Steel again.
+#   3. Preferences shows Steel, and the next New Design says nothing more.
+expect-ever 'View area'
+wait-idle
+# The test's start is over: it takes the keyboard no more.
+expect-file '${MITCAD_TEST_WORK}/new-design-material-lost.started' 60
+
+# 1. The untitled design at the start.
+expect-ever '^New design with the default material user/shop-pla$'
+expect-model-text '{"query":"materials"}' 'name=Shop PLA.components.0' '^C0$'
+expect-model-text '{"query":"document"}' 'modified' '^false$'
+expect-undo-depth 0 0
+
+# 2. Deleted from My library.
+remove-file '${MITCAD_TEST_WORK}/print-library/materials/shop-pla.json'
+mark
+command file.new_design
+wait-log '^New designs start with Steel again, not with user/shop-pla: ' 30
+wait-log '^Message band: warning The default material for new designs was not found: new designs start with Steel[.] Choose another one in Preferences › Design[.]$' 30
+wait-idle
+expect-setting documents/newDesignMaterial mitcad/steel
+expect-no-log '^New design with the default material '
+
+# 3. Preferences shows it; said once.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences: default material lists [0-9]+ materials, Steel chosen$' 30
+expect-widget-property newDesignMaterial currentText Steel
+key Escape
+focus-main
+wait-idle
+mark
+command file.new_design
+wait-log '^New document$' 30
+wait-idle
+expect-no-log '^Message band: warning The default material '
+expect-never 'TestDriver: FAIL'

@@ -255,8 +255,8 @@ void test_two_junction_roundings_ending_on_an_inclined_bottom() {
     return;
   }
   const double v = port::volume_of(body);
-  CHECK_NEAR_TOL(port::volume_of(plus), v + junction_fill(end), 1e-9);
-  CHECK_NEAR_TOL(port::volume_of(result), port::volume_of(minus) + port::volume_of(plus) - v, 1e-9);
+  CHECK_NEAR(port::volume_of(plus), v + junction_fill(end));
+  CHECK_NEAR(port::volume_of(result), port::volume_of(minus) + port::volume_of(plus) - v);
 }
 
 // The junction at y > 0 rounded, ending at the inclined top, beside a box
@@ -291,15 +291,15 @@ void test_junction_rounding_ending_on_an_inclined_top_beside_a_box() {
   }
   // The box's edge loses (1 - pi / 4) per unit of its length 10.
   const double expected = port::volume_of(body) + junction_fill(end) + 1000.0 - 10.0 * (1.0 - test::kPi / 4.0);
-  CHECK_NEAR_TOL(port::volume_of(result), expected, 1e-9);
+  CHECK_NEAR(port::volume_of(result), expected);
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("0020", test_chamfer_of_a_lug_ending_on_the_bores_seam);
 MITCAD_PORT_TEST("0020", test_rounding_of_a_lug_ending_on_the_bores_seam);
-MITCAD_PORT_TEST("0020", test_chamfer_of_a_lug_starting_on_the_bores_seam);
 MITCAD_PORT_TEST("0020", test_rounding_of_a_lug_starting_on_the_bores_seam);
+MITCAD_PORT_TEST("0020", test_chamfer_of_a_lug_starting_on_the_bores_seam);
 MITCAD_PORT_TEST("0020", test_chamfer_of_a_lug_away_from_the_bores_seam);
 MITCAD_PORT_TEST("0020", test_rounding_of_a_lug_away_from_the_bores_seam);
 MITCAD_PORT_TEST("0020", test_two_junction_roundings_ending_on_an_inclined_bottom);

@@ -116,8 +116,9 @@ fn far_direction(reference: &Reference, seen: &Seen) -> Option<P2> {
 /// A round picked whole (an edge's circle or arc, a round face, a
 /// silhouette) as its extreme point along `d` (a direction of the view), the
 /// pick keeping that direction in its body's coordinates, as
-/// `extreme_candidates` makes them.
-fn extreme_pick<K: Kernel>(
+/// `extreme_candidates` makes them. A circle or an arc drawn in the view
+/// (mitcad#6705) too, on the body its pick is on.
+pub(super) fn extreme_pick<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     c: &Candidate,

@@ -3,7 +3,7 @@
 //! mitcad#2449), shared by the threads that import them side by side: each
 //! once, or why it could not be. Generic over what an imported document
 //! is, so that it lives here, below the bridges that hold the documents
-//! (`core/ffi/src/f3d_references.rs`), where its tests run (mitcad#4444).
+//! (`core/ffi-imports/src/f3d_references.rs`), where its tests run (mitcad#4444).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};

@@ -8,11 +8,14 @@
 #include "UnitTests.hpp"
 #include "framework/ScreenChanges.hpp"
 
+#include <QCoreApplication>
 #include <QDialog>
 #include <QList>
+#include <QObject>
 #include <QPoint>
 #include <QRect>
 #include <QSize>
+#include <QString>
 #include <QWidget>
 
 #include <cstdio>
@@ -101,6 +104,12 @@ int screenChangesTests() {
     kept.hide();
     window.hide();
   }
+  // The application's watcher goes again (its filter and connections with
+  // it): it would place the dialogs of the tests after this one.
+  QObject* watcher = QCoreApplication::instance()->findChild<QObject*>(QStringLiteral("mitcadScreenChanges"),
+                                                                       Qt::FindDirectChildrenOnly);
+  check(watcher != nullptr, "the application's watcher is found by its name");
+  delete watcher;
   return failures;
 }
 MITCAD_UNIT_TEST(screenChangesTests);

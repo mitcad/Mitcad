@@ -70,7 +70,7 @@ const QHash<QString, OpSection>& sectionTable() {
     put(OpSection::Heights,
         {"clearance", "retract", "feed_height", "pick_clearance", "pick_retract", "pick_feed_height"});
     put(OpSection::Linking, {"transition_type", "no_engagement_feed", "lift_height"});
-    // Coolant sits over Calculate… (user 2026-12-14): chosen first, the
+    // Coolant sits over Calculate…: chosen first, the
     // calculator takes it.
     put(OpSection::SpindleAndCoolant, {"spindle"});
     put(OpSection::More, {"copy_from", "background", "notes", "suggest_tool", "drill_smaller", "drill_larger"});

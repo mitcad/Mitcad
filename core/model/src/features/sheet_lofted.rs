@@ -20,7 +20,8 @@ use super::extrude::ProfileRef;
 use super::mapping::map_params;
 use super::sheet_convert::{MAX_TRIANGLES, SheetDevelopment};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::{EntityUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -270,6 +271,14 @@ impl FeatureInfo for SheetLoftedFlangeDef {
         Ok(())
     }
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

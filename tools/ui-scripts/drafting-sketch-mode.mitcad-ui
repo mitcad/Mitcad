@@ -27,7 +27,7 @@ dblclick-logged '^Browser Root/Drawings/Drawing1 at '
 wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
 wait-log '^Drawing Model tab at '
 wait-log '^Drawing command line at '
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-idle
 
 # 1. The Model tab, then Sketch Mode.
@@ -152,7 +152,7 @@ wait-idle
 mark
 click-logged '^Drawing Sheet tab 1 at '
 wait-log '^Drafting Sketch Mode: off$'
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-idle
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

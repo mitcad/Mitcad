@@ -24,6 +24,7 @@
 // only the fonts of Qt's own lib/fonts folder, none, so the labels were
 // measured in whatever font another test had added (the drawings'
 // lettering).
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 #include "framework/RibbonLabels.hpp"
@@ -178,6 +179,7 @@ const CommandText kCommandTexts[] = {
     {"solid.sphere", {"QObject", "Sphere"}, {}},
     {"solid.cone", {"QObject", "Cone"}, {}},
     {"solid.tube", {"QObject", "Tube"}, {}},
+    {"solid.wing", {"QObject", "Wing"}, {}},
     {"solid.torus", {"QObject", "Torus"}, {}},
     {"view.front", {"View", "Front View"}, {}},
     {"view.back", {"View", "Back View"}, {}},
@@ -404,18 +406,20 @@ QFont labelFont() {
   return font;
 }
 
+// That font's metrics, made once by the entry point: the font stays the
+// same for the whole test, and every label of every language is measured.
+std::optional<QFontMetrics> labelMetrics;
+
 // The label whole within the room under an icon.
 bool whole(const QString& label) {
-  const QFontMetrics metrics(labelFont());
-  return metrics.elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)) == label;
+  return labelMetrics->elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)) == label;
 }
 
 // The label whole under an icon of each layout, Floating and Docked
 // (mitcad#5919), as shownButtonLabel elides it there.
 bool wholeInBothLayouts(const QString& label) {
-  const QFontMetrics metrics(labelFont());
   for (const int icon : {kFloatingIconPixels, kDockedIconPixels}) {
-    if (metrics.elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(icon)) != label) {
+    if (labelMetrics->elidedText(label, Qt::ElideRight, mitcad::ribbonLabelWidthLimit(icon)) != label) {
       return false;
     }
   }
@@ -428,7 +432,7 @@ bool wholeInBothLayouts(const QString& label) {
 bool wholeEverywhere(const QString& english) {
 #ifdef Q_OS_MACOS
   constexpr int kOtherPlatformsRoom = 83;
-  return QFontMetrics(labelFont()).horizontalAdvance(english) <= kOtherPlatformsRoom;
+  return labelMetrics->horizontalAdvance(english) <= kOtherPlatformsRoom;
 #else
   return whole(english);
 #endif
@@ -565,9 +569,20 @@ std::optional<Lookup> commandLabel(const QString& id, const std::map<QString, Li
   return std::nullopt;
 }
 
+// The application's default layout.
+mitcad::CommandLayout defaultLayout() {
+  QFile file(QStringLiteral(":/layout/default.json"));
+  check(file.open(QIODevice::ReadOnly), QStringLiteral("the default layout loads"));
+  QString error;
+  const mitcad::CommandLayout layout =
+      mitcad::CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
+  check(error.isEmpty(), QStringLiteral("the default layout reads: %1").arg(error));
+  return layout;
+}
+
 // Every label to check, in English (no catalogue installed): every
 // command's, the table's short labels, the extras' and the own buttons'.
-std::vector<Label> labels() {
+std::vector<Label> labels(const mitcad::CommandLayout& layout) {
   std::vector<Label> all;
   const QStringList shortIds = mitcad::shortLabelIds();
   for (const QString& id : shortIds) {
@@ -575,12 +590,6 @@ std::vector<Label> labels() {
     table.table = id;
     all.push_back({id, table});
   }
-  QFile file(QStringLiteral(":/layout/default.json"));
-  check(file.open(QIODevice::ReadOnly), QStringLiteral("the default layout loads"));
-  QString error;
-  const mitcad::CommandLayout layout =
-      mitcad::CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
-  check(error.isEmpty(), QStringLiteral("the default layout reads: %1").arg(error));
   QStringList commands = layout.placedCommands() + layout.unplaced + layout.optional;
   commands.removeDuplicates();
   check(commands.size() > 600, QStringLiteral("the default layout has its commands (%1 found)").arg(commands.size()));
@@ -651,12 +660,7 @@ void annotateGroupTests(const QString& code, const std::vector<Label>& all) {
 }
 
 // The labels of the CNC tab's commands but Round Finishing's (mitcad#6279).
-std::vector<Label> otherCncLabels(const std::vector<Label>& all) {
-  QFile file(QStringLiteral(":/layout/default.json"));
-  check(file.open(QIODevice::ReadOnly), QStringLiteral("the default layout loads"));
-  QString error;
-  const mitcad::CommandLayout layout =
-      mitcad::CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
+std::vector<Label> otherCncLabels(const mitcad::CommandLayout& layout, const std::vector<Label>& all) {
   std::vector<Label> others;
   for (const Label& entry : all) {
     if (entry.what != QLatin1String("make.cam_round_finish") &&
@@ -682,18 +686,14 @@ void roundFinishingTests(const QString& code, const std::vector<Label>& others) 
   }
 }
 
-// The labels of the DRAWING tab's commands (mitcad#6451), in the order of
-// `all`.
-std::vector<Label> drawingTabLabels(const std::vector<Label>& all) {
-  QFile file(QStringLiteral(":/layout/default.json"));
-  check(file.open(QIODevice::ReadOnly), QStringLiteral("the default layout loads"));
-  QString error;
-  const mitcad::CommandLayout layout =
-      mitcad::CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
+// The labels of the DRAWING tab's commands (mitcad#6451) and of a drawing
+// sketch's own tools, which stand in for them on the SKETCH tab
+// (mitcad#6869), in the order of `all`.
+std::vector<Label> drawingTabLabels(const mitcad::CommandLayout& layout, const std::vector<Label>& all) {
   std::vector<Label> drawing;
   for (const Label& entry : all) {
     for (const QString& place : layout.placesOf(entry.what)) {
-      if (place.startsWith(QLatin1String("DRAWING/"))) {
+      if (place.startsWith(QLatin1String("DRAWING/")) || entry.what.startsWith(QLatin1String("drawing.sketch_"))) {
         drawing.push_back(entry);
         break;
       }
@@ -706,8 +706,8 @@ std::vector<Label> drawingTabLabels(const std::vector<Label>& all) {
 }
 
 // No two commands of the Drawing tab have the same caption (mitcad#6451:
-// Sketch Circle read as Circle does, under the same icon, in twelve
-// languages). `code` names the language for the message.
+// a sketch tool read as the drawing's own tool does, under the same icon,
+// in twelve languages). `code` names the language for the message.
 void drawingTabTests(const QString& code, const std::vector<Label>& drawing) {
   std::map<QString, QString> commands;
   for (const Label& entry : drawing) {
@@ -723,14 +723,12 @@ void drawingTabTests(const QString& code, const std::vector<Label>& drawing) {
 // spare, so that another platform's wider interface font does not elide
 // them.
 const char* const kRoomyLabels[] = {
-    "drawing.plot_style_tables", "drawing.sketch_rectangle", "drawing.sketch_constraint",
-    "drawing.sketch_dimension",  "drawing.sketch_line_type", "drawing.sketch_delete",
+    "drawing.plot_style_tables", "drawing.sketch_line_type", "drawing.sketch_delete",
     "drafting.sketch_mode",      "drafting.constraint_horizontal", "drafting.constraint_vertical",
     "simulate.thermal_settings", "simulate.heat_generation",
     "simulate.nonlinear_settings", "simulate.topology_settings",
     "simulate.load_displacement", "simulate.temperature_history",
-    "drawing.sketch_line",       "drawing.sketch_circle",    "drawing.projected_view",
-    "drawing.sketch_hatch",
+    "drawing.projected_view",    "drawing.sketch_hatch",
 };
 
 // Each of kRoomyLabels within nine tenths of the room. `code` names the
@@ -739,13 +737,12 @@ const char* const kRoomyLabels[] = {
 // spare tenth is not asked.
 void roomyLabelTests(const QString& code) {
 #ifndef Q_OS_MACOS
-  const QFontMetrics metrics(labelFont());
   const int room = mitcad::ribbonLabelWidthLimit(kFloatingIconPixels);
   for (const char* command : kRoomyLabels) {
     Lookup table;
     table.table = QString::fromLatin1(command);
     const QString label = lookUp({QString(), table});
-    const int width = metrics.horizontalAdvance(label);
+    const int width = labelMetrics->horizontalAdvance(label);
     check(!label.isEmpty() && width * 10 <= room * 9,
           QStringLiteral("%1: %2's label \"%3\" leaves a tenth of its room free (%4 px of %5)")
               .arg(code, table.table, label)
@@ -785,21 +782,61 @@ void symbolSearchTests() {
   }
 }
 
+// The labels of the 3D Print tab's commands but Print Appearance's.
+std::vector<Label> otherPrintLabels(const mitcad::CommandLayout& layout, const std::vector<Label>& all) {
+  std::vector<Label> others;
+  for (const Label& entry : all) {
+    if (entry.what != QLatin1String("make.print_appearance") &&
+        !layout.placesOf(entry.what).filter(QStringLiteral("MAKE_PRINT/")).isEmpty()) {
+      others.push_back(entry);
+    }
+  }
+#ifdef MITCAD_TEST_COMMAND_LABELS
+  check(others.size() > 12, QStringLiteral("the 3D Print tab's other labels are found (%1)").arg(others.size()));
+#endif
+  return others;
+}
+
+// Print Appearance's caption (mitcad#6519: it read Relief): in English one
+// or two words of the command's label; in every language whole in both
+// layouts and no other command's label on the 3D Print tab. `code` names
+// the language for the message.
+void printAppearanceTests(const QString& code, const std::vector<Label>& others) {
+  Lookup table;
+  table.table = QStringLiteral("make.print_appearance");
+  const QString caption = lookUp({QString(), table});
+  if (code == QLatin1String("en")) {
+    const QStringList words{QStringLiteral("Print"), QStringLiteral("Appearance")}; // MainWindowPrintAppearance.cpp
+    bool ofTheLabel = !caption.isEmpty();
+    for (const QString& word : caption.split(QLatin1Char(' '))) {
+      ofTheLabel = ofTheLabel && words.contains(word);
+    }
+    check(ofTheLabel, QStringLiteral("en: Print Appearance's caption \"%1\" is made of the label's words").arg(caption));
+  }
+  check(!caption.isEmpty() && wholeInBothLayouts(caption),
+        QStringLiteral("%1: Print Appearance's caption \"%2\" is whole under its icon, Floating and Docked")
+            .arg(code, caption));
+  for (const Label& entry : others) {
+    check(lookUp(entry).compare(caption, Qt::CaseInsensitive) != 0,
+          QStringLiteral("%1: Print Appearance's caption \"%2\" is not %3's too").arg(code, caption, entry.what));
+  }
+}
+
 // The labels of the installed catalogue (code) against their English
-// labels.
-void languageTests(const QString& code, const std::vector<Label>& all, const QStringList& english) {
-  const QFontMetrics metrics(labelFont());
+// labels, those `held` that are whole in English (wholeEverywhere).
+void languageTests(const QString& code, const std::vector<Label>& all, const QStringList& english,
+                   const std::vector<bool>& held) {
   const int room = mitcad::ribbonLabelWidthLimit(kFloatingIconPixels);
   for (std::size_t i = 0; i < all.size(); ++i) {
-    const QString label = lookUp(all[i]);
-    const QString source = english.at(static_cast<int>(i));
-    if (!wholeEverywhere(source)) {
+    if (!held[i]) {
       continue;
     }
+    const QString label = lookUp(all[i]);
+    const QString source = english.at(static_cast<int>(i));
     check(!label.isEmpty() && whole(label),
           QStringLiteral("%1: %2's label \"%3\" is whole under its icon (%4 px of %5), as \"%6\" is in English")
               .arg(code, all[i].what, label)
-              .arg(metrics.horizontalAdvance(label))
+              .arg(labelMetrics->horizontalAdvance(label))
               .arg(room)
               .arg(source));
   }
@@ -837,7 +874,9 @@ int ribbonLabelFitTests() {
   }
   interfaceFamily = segoeFamilies.first();
 #endif
-  const std::vector<Label> all = labels();
+  labelMetrics.emplace(labelFont());
+  const mitcad::CommandLayout layout = defaultLayout();
+  const std::vector<Label> all = labels(layout);
   QStringList english;
   for (const Label& label : all) {
     english.append(lookUp(label));
@@ -852,7 +891,7 @@ int ribbonLabelFitTests() {
       check(whole(english.at(static_cast<int>(i))),
             QStringLiteral("en: %1's short label \"%2\" is whole under its icon (%3 px of %4)")
                 .arg(all[i].what, english.at(static_cast<int>(i)))
-                .arg(QFontMetrics(labelFont()).horizontalAdvance(english.at(static_cast<int>(i))))
+                .arg(labelMetrics->horizontalAdvance(english.at(static_cast<int>(i))))
                 .arg(mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)));
     }
   }
@@ -862,7 +901,7 @@ int ribbonLabelFitTests() {
     check(!label.isEmpty() && whole(label),
           QStringLiteral("en: the Select group's button \"%1\" is whole under its icon (%2 px of %3)")
               .arg(label)
-              .arg(QFontMetrics(labelFont()).horizontalAdvance(label))
+              .arg(labelMetrics->horizontalAdvance(label))
               .arg(mitcad::ribbonLabelWidthLimit(kFloatingIconPixels)));
   }
   // The Annotations window's button reads Annotations, apart from the
@@ -890,26 +929,26 @@ int ribbonLabelFitTests() {
   }
   annotateGroupTests(QStringLiteral("en"), all);
   roomyLabelTests(QStringLiteral("en"));
-  const std::vector<Label> cncLabels = otherCncLabels(all);
+  const std::vector<Label> cncLabels = otherCncLabels(layout, all);
   roundFinishingTests(QStringLiteral("en"), cncLabels);
   symbolSearchTests();
-  const std::vector<Label> drawingLabels = drawingTabLabels(all);
+  const std::vector<Label> printLabels = otherPrintLabels(layout, all);
+  printAppearanceTests(QStringLiteral("en"), printLabels);
+  const std::vector<Label> drawingLabels = drawingTabLabels(layout, all);
   drawingTabTests(QStringLiteral("en"), drawingLabels);
 #ifdef MITCAD_TEST_COMMAND_LABELS
   check(addAnnotationListed, QStringLiteral("en: Add Annotation… (make.note) has a label"));
 #else
   (void)addAnnotationListed;
 #endif
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  QStringList codes;
-  for (const QString& file : folder.entryList({QStringLiteral("mitcad_*.qm")}, QDir::Files, QDir::Name)) {
-    const QString code = file.mid(7, file.size() - 10);
-    // English's plural forms and the tests' pseudo-language are no language.
-    if (code != QStringLiteral("en") && code != QStringLiteral("xx")) {
-      codes.append(code);
-    }
+  // Which labels the languages are held to: the same for each of them.
+  std::vector<bool> held;
+  for (const QString& label : std::as_const(english)) {
+    held.push_back(wholeEverywhere(label));
   }
-  check(codes.size() >= 29, QStringLiteral("the build provides the languages' catalogues (%1 found)").arg(codes.size()));
+  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
+  const QStringList codes = mitcad::tests::languageCodes();
+  check(!codes.isEmpty(), QStringLiteral("languages.txt lists the languages"));
   for (const QString& code : codes) {
     QTranslator translator;
     if (!translator.load(folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code)))) {
@@ -917,13 +956,15 @@ int ribbonLabelFitTests() {
       continue;
     }
     QCoreApplication::installTranslator(&translator);
-    languageTests(code, all, english);
+    languageTests(code, all, english, held);
     annotateGroupTests(code, all);
     roomyLabelTests(code);
     roundFinishingTests(code, cncLabels);
     drawingTabTests(code, drawingLabels);
+    printAppearanceTests(code, printLabels);
     QCoreApplication::removeTranslator(&translator);
   }
+  labelMetrics.reset();
 #ifdef Q_OS_WIN
   // The later tests see the platform's fonts as before.
   check(QFontDatabase::removeApplicationFont(segoeId),

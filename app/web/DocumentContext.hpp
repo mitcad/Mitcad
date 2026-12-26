@@ -10,7 +10,6 @@
 
 #include <memory>
 
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -19,6 +18,7 @@
 
 #include "framework/Command.hpp"
 #include "framework/Json.hpp"
+#include "framework/QueryAnswer.hpp"
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
 
@@ -29,8 +29,10 @@ public:
   explicit DocumentContext(const Document& document) : m_document(document) {}
 
   QJsonValue query(const QJsonObject& request) const override {
-    const QJsonDocument answer = parseJson(m_document.query(rustStr(compactJson(request))));
-    return answer.isArray() ? QJsonValue(answer.array()) : QJsonValue(answer.object());
+    return queryAnswer(request).value;
+  }
+  QueryAnswer queryAnswer(const QJsonObject& request) const override {
+    return answerOf(m_document.query(rustStr(compactJson(request))));
   }
   std::shared_ptr<geometry::Shape> bodyShape(const QString& uid) const override {
     return m_document.body_shape(uid.toStdString());

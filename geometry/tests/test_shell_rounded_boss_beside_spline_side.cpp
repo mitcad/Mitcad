@@ -223,7 +223,6 @@ TopoDS_Shape dimple(const TopoDS_Face& inner) {
 }
 
 void test_rounded_shell_of_a_boss_beside_a_spline_side() {
-  const double kPi = std::acos(-1.0);
   const occ::handle<Geom_BSplineCurve> curve = outline();
   ShapePtr body = joined(block(curve), made("F3", PrimitiveKind::Cylinder, gp_Pnt(kBossX, 0.0, 1000.0),
                                             kBossRadius, 150.0));

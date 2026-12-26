@@ -295,16 +295,21 @@ QString motionRateText(double rate) {
 
 QString flightSpeedText(double speed, const Units& units) {
   const QuantityUnit unit = flowUnit(QStringLiteral("m/s"), units);
-  return QStringLiteral("%1 %2").arg(shown(toShown(speed, unit), 1), unit.name);
+  return withUnit(shown(toShown(speed, unit), 1), unit.name);
 }
 
 QString flightHeightText(double height, const Units& units) {
   const QuantityUnit unit = flowUnit(QStringLiteral("m"), units);
   const double value = toShown(height, unit);
-  return QStringLiteral("%1 %2").arg(shown(value, value < 10.0 ? 1 : 0), unit.name);
+  return withUnit(shown(value, value < 10.0 ? 1 : 0), unit.name);
 }
 
 QString flightAngleText(double radians) { return shown(radians / kDegree, 1) + QChar(0x00B0); }
+
+QString flightThrottleText(double share) {
+  // The percent sign stays in the text: some languages write it first.
+  return QCoreApplication::translate("SimulationFlight", "Throttle %1\u00a0%").arg(shown(100.0 * share, 0));
+}
 
 QString flightStallText(double stalled) {
   return stalled > 0.1 ? QCoreApplication::translate("SimulationFlight", "Stalled") : QString();
@@ -315,8 +320,18 @@ QString flightEndText(double speed, const Units& units) {
     return QCoreApplication::translate("SimulationFlight", "The flight ended: its motion became too fast to compute.");
   }
   const QuantityUnit unit = flowUnit(QStringLiteral("m/s"), units);
-  return QCoreApplication::translate("SimulationFlight", "The aircraft hit the ground at %1 %2.")
-      .arg(shown(toShown(speed, unit), 0), unit.name);
+  return QCoreApplication::translate("SimulationFlight", "The aircraft hit the ground at %1.")
+      .arg(withUnit(shown(toShown(speed, unit), 0), unit.name));
+}
+
+void joinTypedUnit(QString& text, const QString& suffix) {
+  if (!suffix.startsWith(QChar(0x00A0))) {
+    return;
+  }
+  const QString typed = text.endsWith(suffix) ? text.chopped(suffix.size()) : text;
+  if (typed.endsWith(suffix) || typed.endsWith(QLatin1Char(' ') + suffix.mid(1))) {
+    text = typed.chopped(suffix.size()) + suffix;
+  }
 }
 
 } // namespace mitcad::simulate

@@ -35,6 +35,7 @@
 #include <QWindow>
 #include <QtLogging>
 
+#include "Diagnostics.hpp"
 #include "GlassCard.hpp"
 #include "Icons.hpp"
 #include "PlaceWatcher.hpp"
@@ -710,6 +711,9 @@ void MessageBand::fitText() {
 }
 
 void MessageBand::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QString places;
   if (m_close->isVisible()) {
     // With the row's middle and the button's icon and size, which the UI
@@ -1110,6 +1114,9 @@ void MessageHistory::fill() {
 }
 
 void MessageHistory::logRows() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (isHidden()) {
     return;
   }
@@ -1131,6 +1138,9 @@ void MessageHistory::logRows() {
 }
 
 void MessageHistory::logScrollBar(int tries) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (isHidden()) {
     return;
   }

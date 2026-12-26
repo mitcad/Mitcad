@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/boolean.rs.
+// C++ half of core/ffi-kernel/src/kernel/boolean.rs.
 
 #include <cstddef>
 #include <memory>

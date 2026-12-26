@@ -77,6 +77,15 @@ impl<P> SketchPlacement<P> {
         [&self.offset, &self.x, &self.y, &self.angle]
     }
 
+    /// Gives `f` each value with its slot, in the order of [`SLOTS`].
+    pub fn visit_value(&self, f: &mut dyn FnMut(&str, &P)) {
+        for (slot, value) in SLOTS.into_iter().zip(self.values()) {
+            if let Some(value) = value {
+                f(slot, value);
+            }
+        }
+    }
+
     pub fn map_value<Q, E>(
         &self,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,

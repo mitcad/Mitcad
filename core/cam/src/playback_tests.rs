@@ -380,14 +380,18 @@ fn threads_tiles_and_closed_cut_give_the_straight_stock() {
     let total = full.moves();
     // A straight run of the player's cut, one thread.
     let cuts = MillCuts::of(&p);
-    let straight_closed = |done: usize| {
-        let mut map = big();
-        for index in 0..done {
-            cuts.cut(&mut map, index);
+    // Its stock is kept at each of the places sought below.
+    let places = [total, 3, 900, 1700, 450, 451, 64, 1000, total - 1, 0].map(|d| d.min(total));
+    let mut straight = std::collections::BTreeMap::new();
+    let mut end = big();
+    for done in 0..=total {
+        if places.contains(&done) {
+            straight.insert(done, end.z.clone());
         }
-        map
-    };
-    let end = straight_closed(total);
+        if done < total {
+            cuts.cut(&mut end, done);
+        }
+    }
     assert!(
         full.end.z == end.z,
         "the threads' end differs from one thread's"
@@ -402,12 +406,8 @@ fn threads_tiles_and_closed_cut_give_the_straight_stock() {
         small.keyframes()
     );
     assert!(small.keyframe_bytes() <= one * 6);
-    for done in [total, 3, 900, 1700, 450, 451, 64, 1000, total - 1, 0] {
-        let done = done.min(total);
-        assert!(
-            small.seek(done).z == straight_closed(done).z,
-            "after {done} moves"
-        );
+    for done in places {
+        assert!(small.seek(done).z == straight[&done], "after {done} moves");
     }
 
     // Simulate's search: the same to well within a micrometre.
@@ -423,7 +423,6 @@ fn threads_tiles_and_closed_cut_give_the_straight_stock() {
         worst < 1e-9,
         "the player's cut differs from Simulate's by {worst} mm"
     );
-    assert!(full.end.z != whole.stock.z || worst == 0.0);
     assert!((full.removed - whole.removed).abs() < 1e-6 * whole.removed.max(1.0));
     assert_eq!(full.rapid_cuts.len(), whole.rapid_cuts.len());
     assert!(

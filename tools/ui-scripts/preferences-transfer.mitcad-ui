@@ -36,6 +36,10 @@ expect-setting view/smallCircles full
 set-setting shortcuts/view.iso Shift+F8
 set-setting navigationBarPins solid.parameters,inspect.measure
 set-setting designPolicy/ownPresets '[{"name":"Drawing","policy":{"sketches":false,"features":false}}]'
+# Two that the file left out before (mitcad#6470): one with a control in
+# Preferences, one that the Sketch Palette remembers.
+set-setting sketch/angleDecimals 3
+set-setting sketch/showAxes false
 
 # 2. Export Settings… with the default groups.
 mark
@@ -70,6 +74,8 @@ focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesSmallCircles currentIndex 0
 expect-setting view/smallCircles adaptive
+expect-setting sketch/angleDecimals 4
+set-setting sketch/showAxes true
 set-setting shortcuts/view.iso 7
 set-setting navigationBarPins solid.parameters
 
@@ -96,6 +102,8 @@ focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesSmallCircles currentIndex 1
 expect-setting view/smallCircles full
+expect-setting sketch/angleDecimals 3
+expect-setting sketch/showAxes false
 expect-setting shortcuts/view.iso Shift+F8
 expect-setting navigationBarPins solid.parameters,inspect.measure
 key Escape

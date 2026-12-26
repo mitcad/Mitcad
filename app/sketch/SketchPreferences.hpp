@@ -304,19 +304,19 @@ void saveShowSketchAxes(bool on);
 // them saves them (SketchController::setShowDimensions and
 // setShowConstraints, which tell the other windows): the palette's boxes,
 // Hide/Show Constraints and Dimensions (A) and a double-click on a shown
-// dimension outside sketch mode. Not in Preferences, not in Export
-// Settings, as Show axes.
+// dimension outside sketch mode. Not in Preferences; Export Settings
+// carries both, as Show axes (mitcad#6470).
 bool showSketchDimensions();
 void saveShowSketchDimensions(bool on);
 bool showSketchConstraints();
 void saveShowSketchConstraints(bool on);
 
-// The Sketch Palette's Show › Open ends (mitcad#5753; saved since
+// The Sketch Palette's Show › Open Ends (mitcad#5753; saved since
 // mitcad#6296, GitHub mitcad/Mitcad#1893, settings "sketch/showOpenEnds"),
 // off when nothing is saved: as the palette last set it, in any window, at
 // the next sketch edit and at the next start. Only the palette changes it
 // (SketchController::setShowOpenEnds, which tells the other windows). Not
-// in Preferences, not in Export Settings, as Show axes.
+// in Preferences; Export Settings carries it, as Show axes (mitcad#6470).
 bool showSketchOpenEnds();
 void saveShowSketchOpenEnds(bool on);
 

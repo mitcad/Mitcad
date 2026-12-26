@@ -11,7 +11,9 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 
@@ -56,6 +58,14 @@ impl FeatureInfo for PlaceholderDef {
 
     fn check(&self, _ctx: &CheckContext<'_>) -> Result<(), String> {
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

@@ -69,11 +69,11 @@
   exception (mitcad#5705, GitHub mitcad/Mitcad#1787) is Preferences ›
   Display › *Use drop-down lists for Extrude options* (sentence case, as
   every check box in Preferences, chapter 2), off by default: with it on,
-  the rows marked `withDropDownPreference()` (Extrude's Start, Direction,
-  Extent and Extent 2) are drop-downs of the same options, chosen when
-  the panel is made, for people who need to read the options' names. Such
-  a drop-down shows the chosen option's name, is reached by Tab and named
-  by its row's label for screen readers; a click on it leaves the
+  the rows marked `withDropDownPreference()` (Extrude's Type, Start,
+  Direction, Extent and Extent 2) are drop-downs of the same options,
+  chosen when the panel is made, for people who need to read the options'
+  names. Such a drop-down shows the chosen option's name, is reached by
+  Tab and named by its row's label for screen readers; a click on it leaves the
   keyboard where it was, as other drop-downs in a panel do. The options,
   their translated labels, the options offered (`withChoices`), Make
   Default and the tooltips stay the same; no other choice follows the

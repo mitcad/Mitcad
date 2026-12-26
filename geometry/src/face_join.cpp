@@ -2,8 +2,10 @@
 #include "face_join.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -5327,14 +5329,14 @@ ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& group
             if (moved.IsNull() || moved.ShapeType() != TopAbs_FACE) {
               continue;
             }
-            const TopoDS_Face& face = TopoDS::Face(moved);
+            const TopoDS_Face& merged_face = TopoDS::Face(moved);
             double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
-            BRepTools::UVBounds(face, u0, u1, v0, v1);
+            BRepTools::UVBounds(merged_face, u0, u1, v0, v1);
             std::string edges;
-            for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next()) {
+            for (TopExp_Explorer x(merged_face, TopAbs_EDGE); x.More(); x.Next()) {
               const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
               double f0 = 0.0, f1 = 0.0;
-              const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(edge, face, f0, f1);
+              const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(edge, merged_face, f0, f1);
               char text[160];
               if (c.IsNull()) {
                 std::snprintf(text, sizeof text, " [no curve]");
@@ -5343,14 +5345,15 @@ ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& group
                 const gp_Pnt2d b = c->Value(f1);
                 std::snprintf(text, sizeof text, " [%s%s (%.6g, %.6g)-(%.6g, %.6g)%s]",
                               edge.Orientation() == TopAbs_REVERSED ? "r" : "f",
-                              BRep_Tool::IsClosed(edge, face) ? " seam" : "", a.X(), a.Y(), b.X(), b.Y(),
+                              BRep_Tool::IsClosed(edge, merged_face) ? " seam" : "", a.X(), a.Y(), b.X(), b.Y(),
                               keep.Contains(edge) ? " kept" : "");
               }
               edges += text;
             }
             std::fprintf(stderr, "geometry:   piece %s on %s, u %.6g..%.6g, v %.6g..%.6g, %s; edges%s\n",
-                         first_name(*own, f).c_str(), kind_name(BRepAdaptor_Surface(face, false).GetType()), u0,
-                         u1, v0, v1, face.Orientation() == TopAbs_REVERSED ? "reversed" : "forward", edges.c_str());
+                         first_name(*own, f).c_str(), kind_name(BRepAdaptor_Surface(merged_face, false).GetType()), u0,
+                         u1, v0, v1, merged_face.Orientation() == TopAbs_REVERSED ? "reversed" : "forward",
+                         edges.c_str());
           }
         }
         for (TopExp_Explorer x(result, TopAbs_FACE); x.More(); x.Next()) {
@@ -5552,6 +5555,21 @@ bool seam_in_pieces(const TopoDS_Face& face) {
 ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBuild_ReShape>& context,
                   const std::vector<std::vector<int>>& joined, const FaceCurves& curves_before);
 
+// Gives the edges of `shape` that a healing left with other ranges or
+// parameters on their faces than their curves have (their flags say so) the
+// curves' own, in place.
+void parameters_as_curves(const TopoDS_Shape& shape) {
+  BRep_Builder builder;
+  for (TopExp_Explorer x(shape, TopAbs_EDGE); x.More(); x.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(x.Current());
+    if (!BRep_Tool::Degenerated(edge) && (!BRep_Tool::SameRange(edge) || !BRep_Tool::SameParameter(edge))) {
+      BRepLib::SameRange(edge);
+      builder.SameParameter(edge, false);
+      BRepLib::SameParameter(edge, BRep_Tool::Tolerance(edge));
+    }
+  }
+}
+
 // `body` with each face whose seam is in pieces (seam_in_pieces) made anew
 // from its other edges with one seam (OCCT's shape healing, its missing
 // seam put in: the edges of the rims it crosses split there, in the
@@ -5608,16 +5626,8 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
         continue;
       }
       const TopoDS_Face fixed = TopoDS::Face(healed);
-      // (The rims' edges the healing split, their ranges and parameters
-      // as their curves have them.)
-      for (TopExp_Explorer y(fixed, TopAbs_EDGE); y.More(); y.Next()) {
-        const TopoDS_Edge& edge = TopoDS::Edge(y.Current());
-        if (!BRep_Tool::Degenerated(edge) && (!BRep_Tool::SameRange(edge) || !BRep_Tool::SameParameter(edge))) {
-          BRepLib::SameRange(edge);
-          builder.SameParameter(edge, false);
-          BRepLib::SameParameter(edge, BRep_Tool::Tolerance(edge));
-        }
-      }
+      // (The rims' edges the healing split.)
+      parameters_as_curves(fixed);
       int count = 0;
       for (TopExp_Explorer x(fixed, TopAbs_FACE); x.More(); x.Next()) {
         ++count;
@@ -5644,6 +5654,80 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
   return seamed ? seamed : body;
 }
 
+// (mitcad#6506) Which of the groups `joined` (reshaped) a result that is not
+// valid is to be blamed on, by what the checker refuses in the faces it
+// changed (refused_where_changed): a group whose own face is refused, and a
+// group that alone has the edge, vertex or wire refused in a face beside it,
+// alone has both ends of such an edge, or alone lies along a face refused
+// without a part of it to name. None marked where the findings point at no
+// one group (a wire along several of them, an edge away from all).
+std::vector<char> groups_at_fault(const TopoDS_Shape& result, const ShapeMap& unchanged, const Shape& own,
+                                  const std::vector<std::vector<int>>& joined,
+                                  const occ::handle<BRepTools_History>& history) {
+  std::vector<char> at_fault(joined.size(), 0);
+  static constexpr int kSeveral = -1;
+  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> faces;
+  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> parts;
+  for (std::size_t g = 0; g < joined.size(); ++g) {
+    if (joined[g].empty()) {
+      continue;
+    }
+    const int group = static_cast<int>(g);
+    for (const TopoDS_Shape& image : history->Modified(own.face(joined[g].front()))) {
+      if (!faces.IsBound(image)) {
+        faces.Bind(image, group);
+      }
+      ShapeMap of;
+      TopExp::MapShapes(image, TopAbs_EDGE, of);
+      TopExp::MapShapes(image, TopAbs_VERTEX, of);
+      for (int i = 1; i <= of.Extent(); ++i) {
+        if (int* owner = parts.ChangeSeek(of(i))) {
+          *owner = *owner == group ? group : kSeveral;
+        } else {
+          parts.Bind(of(i), group);
+        }
+      }
+    }
+  }
+  for (const RefusedFace& refused : refused_where_changed(result, unchanged)) {
+    if (const int* group = faces.Seek(refused.face)) {
+      at_fault[static_cast<std::size_t>(*group)] = 1;
+      continue;
+    }
+    // The groups with sub-shapes of one kind of `of`; kSeveral stands for a
+    // sub-shape no group has, too, where `all` of them are asked for.
+    const auto owners = [&parts](const TopoDS_Shape& of, TopAbs_ShapeEnum kind, bool all) {
+      std::set<int> found;
+      for (TopExp_Explorer x(of, kind); x.More(); x.Next()) {
+        if (const int* owner = parts.Seek(x.Current())) {
+          found.insert(*owner);
+        } else if (all) {
+          found.insert(kSeveral);
+        }
+      }
+      return found;
+    };
+    const auto blame = [&at_fault](const std::set<int>& found) {
+      if (found.size() == 1 && *found.begin() != kSeveral) {
+        at_fault[static_cast<std::size_t>(*found.begin())] = 1;
+      }
+    };
+    if (refused.parts.empty()) {
+      blame(owners(refused.face, TopAbs_VERTEX, false));
+    }
+    for (const TopoDS_Shape& part : refused.parts) {
+      if (part.ShapeType() == TopAbs_WIRE) {
+        blame(owners(part, TopAbs_EDGE, false));
+      } else if (const int* owner = parts.Seek(part)) {
+        blame({*owner});
+      } else if (part.ShapeType() == TopAbs_EDGE) {
+        blame(owners(part, TopAbs_VERTEX, true));
+      }
+    }
+  }
+  return at_fault;
+}
+
 // `own` (a working copy of `body`) with `context`'s replacements applied
 // (with_single_seams, joined_bands), the faces they changed (the new faces,
 // the neighbours whose rims a new seam split) healed, the rims' edges joined
@@ -5656,8 +5740,11 @@ ShapePtr with_single_seams(const ShapePtr& body, const ShapeMap* unchanged = nul
 // merge of the rims' edges write such curves in place, also on faces they
 // leave as they were, and only the faces whose curves are still as they
 // were are passed by in the check (FaceCurves).
+// With `at_fault` a result that is not valid says there which groups of
+// `joined` the checker blames (groups_at_fault, mitcad#6506).
 ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBuild_ReShape>& context,
-                  const std::vector<std::vector<int>>& joined, const FaceCurves& curves_before) {
+                  const std::vector<std::vector<int>>& joined, const FaceCurves& curves_before,
+                  std::vector<char>* at_fault) {
   const TopoDS_Shape applied = context->Apply(own.occt());
   ShapeMap kept;
   TopExp::MapShapes(own.occt(), TopAbs_FACE, kept);
@@ -5680,6 +5767,14 @@ ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBu
     }
   }
   const TopoDS_Shape healed = healing->Apply(applied);
+  // (Edges the healing left with their curves on the faces at parameters of
+  // their own, which made a body that was valid before it invalid: a disc's
+  // side in two sectors made one face beside a wider body, mitcad#6209.)
+  for (TopExp_Explorer y(healed, TopAbs_FACE); y.More(); y.Next()) {
+    if (!kept.Contains(y.Current())) {
+      parameters_as_curves(y.Current());
+    }
+  }
   const occ::handle<BRepTools_History> history = context->History();
   history->Merge(healing->History());
   // (The rims' edges joined again where their old seams met them: OCCT's
@@ -5717,6 +5812,9 @@ ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBu
                      shape.IsNull() ? "no shape" : (finding ? finding->text.c_str() : "valid"));
       }
     }
+    if (at_fault != nullptr && !result.IsNull()) {
+      *at_fault = groups_at_fault(result, unchanged, own, joined, history);
+    }
     return nullptr;
   }
   FaceNamer namer(result);
@@ -5745,6 +5843,11 @@ ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBu
     made->set_checked_valid(true);
   }
   return made;
+}
+
+ShapePtr reshaped(const Shape& body, const Shape& own, const occ::handle<ShapeBuild_ReShape>& context,
+                  const std::vector<std::vector<int>>& joined, const FaceCurves& curves_before) {
+  return reshaped(body, own, context, joined, curves_before, nullptr);
 }
 
 // (mitcad#4611) Bands on one cylinder tiled by pieces among which a face
@@ -6044,36 +6147,47 @@ std::optional<BandLoops> band_loops(const Shape& shape, const std::vector<int>& 
 // directions (ShapeFix_Face::FixMissingSeam), so that the half torus that
 // crosses that seam is the face made; the area check above keeps the
 // pieces apart where it took the other half.
-ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::string& why) {
-  // (Looked at on the body first: no copy of a body of many faces for the
-  // turns of a thread, whose outer loop goes round the axis no time.)
+// (That is band_joined, below; its three steps, which bands_joined takes for
+// many bands at once, mitcad#6506: whether the pieces may be a band or
+// patch, may_be_band; the face made of them on a working copy, band_face;
+// and the body with it, reshaped.)
+
+// Whether the faces `group` of `body` may be made one face (band_joined);
+// `why` says why not.
+// (Looked at on the body first: no copy of a body of many faces for the
+// turns of a thread, whose outer loop goes round the axis no time.)
+bool may_be_band(const Shape& body, const std::vector<int>& group, std::string& why) {
   const std::optional<BandLoops> found = band_loops(body, group, why);
   if (!found) {
-    return nullptr;
+    return false;
   }
   if (found->patch && std::any_of(group.begin(), group.end(), [&body](int f) {
         const NameList& names = body.face_names(f);
         return std::any_of(names.begin(), names.end(), thread_piece_name);
       })) {
     why = "a thread's turns stay faces of their own";
-    return nullptr;
+    return false;
   }
-  const ShapePtr own = working_copy(body);
-  own_pcurves(own->occt());
-  // (mitcad#5052) Before the healing below, which writes edges' curves in
-  // place, also on the neighbours it leaves as they were (reshaped).
-  const FaceCurves curves_before(own->occt());
-  const std::optional<BandLoops> band = band_loops(*own, group, why);
+  return true;
+}
+
+// Makes the faces `group` of `own`, a working copy, one face in `context`
+// (band_joined). False where they do not make one: `why` then says why, and
+// the healing may have left its changes in `own` and `context`, which are
+// not to be used any more.
+bool band_face(const Shape& own, const std::vector<int>& group, const occ::handle<ShapeBuild_ReShape>& context,
+               std::string& why) {
+  const std::optional<BandLoops> band = band_loops(own, group, why);
   if (!band) {
-    return nullptr;
+    return false;
   }
   double pieces_area = 0.0;
   for (const int f : group) {
     GProp_GProps props;
-    BRepGProp::SurfaceProperties(own->face(f), props);
+    BRepGProp::SurfaceProperties(own.face(f), props);
     pieces_area += std::abs(props.Mass());
   }
-  const TopoDS_Face reference = TopoDS::Face(own->face(group.front()).Oriented(TopAbs_FORWARD));
+  const TopoDS_Face reference = TopoDS::Face(own.face(group.front()).Oriented(TopAbs_FORWARD));
   TopoDS_Face bare;
   TopLoc_Location location;
   BRep_Builder builder;
@@ -6081,7 +6195,6 @@ ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::stri
   for (const TopoDS_Shape& wire : band->wires) {
     builder.Add(bare, wire);
   }
-  const occ::handle<ShapeBuild_ReShape> context = new ShapeBuild_ReShape();
   TopoDS_Face fixed;
   try {
     OCC_CATCH_SIGNALS
@@ -6106,21 +6219,21 @@ ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::stri
     }
   } catch (const Standard_Failure&) {
     why = "the healing failed";
-    return nullptr;
+    return false;
   }
   if (fixed.IsNull()) {
     why = "the healing made no single face";
-    return nullptr;
+    return false;
   }
   const auto [turn, seam] = turn_of(fixed);
   if (band->patch) {
     if (seam) {
       why = "the healing closed the patch round the axis";
-      return nullptr;
+      return false;
     }
   } else if (!seam || turn > kTurn + 1.0e-7) {
     why = seam ? "the face runs more than one turn" : "the face has no seam";
-    return nullptr;
+    return false;
   }
   GProp_GProps props;
   BRepGProp::SurfaceProperties(fixed, props);
@@ -6143,17 +6256,148 @@ ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::stri
                   outer_length > 0.0 ? std::abs(props.Mass() - pieces_area) / outer_length : -1.0, outer_length,
                   kBandAreaReach);
     why = text;
-    return nullptr;
+    return false;
   }
   context->Replace(reference, fixed);
   for (std::size_t i = 1; i < group.size(); ++i) {
-    context->Remove(own->face(group[i]));
+    context->Remove(own.face(group[i]));
+  }
+  return true;
+}
+
+ShapePtr band_joined(const Shape& body, const std::vector<int>& group, std::string& why) {
+  if (!may_be_band(body, group, why)) {
+    return nullptr;
+  }
+  const ShapePtr own = working_copy(body);
+  own_pcurves(own->occt());
+  // (mitcad#5052) Before the healing in band_face, which writes edges'
+  // curves in place, also on the neighbours it leaves as they were
+  // (reshaped).
+  const FaceCurves curves_before(own->occt());
+  const occ::handle<ShapeBuild_ReShape> context = new ShapeBuild_ReShape();
+  if (!band_face(*own, group, context, why)) {
+    return nullptr;
   }
   const ShapePtr made = reshaped(body, *own, context, {group}, curves_before);
   if (!made) {
     why = "the body would not be valid";
   }
   return made;
+}
+
+// (mitcad#6506) The work of bands_joined so far (band_join_counts).
+std::atomic<std::size_t> g_bands_tried{0};
+std::atomic<std::size_t> g_band_passes{0};
+
+// One band of bands_joined: the body's faces it is made of and what became
+// of it. Open: not decided, to be tried again.
+struct BandTry {
+  enum class End { Open, Joined, Left };
+  std::vector<int> faces;
+  End end = End::Open;
+  std::string why;
+};
+
+// (mitcad#6506) band_joined for many bands of one body at once: the open
+// ones of `tries` made one face each on one copy of the body, which is
+// healed, checked and named once. Band by band each took a copy, the merge
+// of the edges and the check of the whole body: rebuilding a stairs whose
+// steps are grates of flat bars and round rods took three times as long.
+// The faces are the ones band_joined makes: each is made from its own outer
+// edges, and bands that share an edge are not made together (the later one
+// stays open). A band that makes no face, or that the checker blames for a
+// body that is not valid, is left (its `why`), and the others are made again
+// on a new copy, without what its healing changed. Null with bands still
+// open where the body is not valid and the findings blame no band: the
+// caller then tries fewer at once.
+ShapePtr bands_joined(const Shape& body, std::vector<BandTry>& tries) {
+  const auto leave = [](BandTry& band, const char* why) {
+    band.end = BandTry::End::Left;
+    if (why != nullptr) {
+      band.why = why;
+    }
+  };
+  for (BandTry& band : tries) {
+    if (band.end != BandTry::End::Open) {
+      continue;
+    }
+    try {
+      if (!may_be_band(body, band.faces, band.why)) {
+        leave(band, nullptr);
+      }
+    } catch (const Standard_Failure&) {
+      leave(band, "the join failed");
+    }
+  }
+  const auto open = [](const BandTry& band) { return band.end == BandTry::End::Open; };
+  while (std::any_of(tries.begin(), tries.end(), open)) {
+    const ShapePtr own = working_copy(body);
+    own_pcurves(own->occt());
+    // (mitcad#5052: before the healing, as in band_joined.)
+    const FaceCurves curves_before(own->occt());
+    const occ::handle<ShapeBuild_ReShape> context = new ShapeBuild_ReShape();
+    std::vector<std::size_t> taken;
+    std::vector<std::vector<int>> groups;
+    ShapeMap used;
+    bool failed = false;
+    for (std::size_t i = 0; i < tries.size(); ++i) {
+      BandTry& band = tries[i];
+      if (!open(band)) {
+        continue;
+      }
+      ShapeMap edges;
+      for (const int f : band.faces) {
+        TopExp::MapShapes(own->face(f), TopAbs_EDGE, edges);
+      }
+      bool shares = false;
+      for (int e = 1; e <= edges.Extent() && !shares; ++e) {
+        shares = used.Contains(edges(e));
+      }
+      if (shares) {
+        continue;
+      }
+      try {
+        if (!band_face(*own, band.faces, context, band.why)) {
+          leave(band, nullptr);
+        }
+      } catch (const Standard_Failure&) {
+        leave(band, "the join failed");
+      }
+      if (!open(band)) {
+        failed = true;
+        continue;
+      }
+      for (int e = 1; e <= edges.Extent(); ++e) {
+        used.Add(edges(e));
+      }
+      taken.push_back(i);
+      groups.push_back(band.faces);
+    }
+    if (failed) {
+      continue;
+    }
+    ++g_band_passes;
+    std::vector<char> at_fault;
+    const ShapePtr made = reshaped(body, *own, context, groups, curves_before, &at_fault);
+    if (made) {
+      for (const std::size_t i : taken) {
+        tries[i].end = BandTry::End::Joined;
+      }
+      return made;
+    }
+    bool blamed = false;
+    for (std::size_t k = 0; k < taken.size(); ++k) {
+      if (taken.size() == 1 || (k < at_fault.size() && at_fault[k] != 0)) {
+        leave(tries[taken[k]], "the body would not be valid");
+        blamed = true;
+      }
+    }
+    if (!blamed) {
+      return nullptr;
+    }
+  }
+  return nullptr;
 }
 
 // `body` with every band of band_groups that band_joined makes one face so;
@@ -6258,6 +6502,8 @@ ShapePtr joined_bands(const ShapePtr& body, const ShapeMap* kept) {
 ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept = nullptr, JoinNearCounts* counts = nullptr);
 
 } // namespace
+
+BandJoinCounts band_join_counts() { return {g_bands_tried.load(), g_band_passes.load()}; }
 
 ShapePtr join_same_surfaces(const ShapePtr& body) {
   if (!body || body->face_count() < 2) {
@@ -6866,7 +7112,7 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
   // the file has one face. A thread's pieces stay as the thread made them.
   {
     ShapePtr current = joined ? joined : body;
-    std::vector<std::size_t> banded;
+    std::vector<std::size_t> rings;
     for (std::size_t g = 0; g < groups.size(); ++g) {
       const std::vector<int>& faces = groups[g].faces;
       const bool closed_bands = faces.size() >= 2 && std::all_of(faces.begin(), faces.end(), [&](int f) {
@@ -6896,42 +7142,96 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
         }
         continue;
       }
-      // (Its faces on the body as it is now, by their names: each still a
-      // face of its own, which a piece the merge joined is not.)
+      rings.push_back(g);
+    }
+    // (A group's faces on the body as it is now, by their names: each still
+    // a face of its own, which a piece the merge joined is not. None where
+    // one is not.)
+    const auto faces_now = [&](std::size_t g) {
       std::vector<int> now;
-      for (const int f : faces) {
+      for (const int f : groups[g].faces) {
         const NameList& names = body->face_names(f);
-        int found = -1;
+        int index = -1;
         int matches = 0;
         for (int i = 0; i < current->face_count() && !names.empty(); ++i) {
           if (current->face_names(i) == names) {
-            found = i;
+            index = i;
             ++matches;
           }
         }
         if (matches != 1) {
-          break;
+          return std::vector<int>();
         }
-        now.push_back(found);
+        now.push_back(index);
       }
-      if (now.size() != faces.size()) {
-        continue;
+      return now;
+    };
+    // (mitcad#6506) All of them at once (bands_joined); those it leaves open
+    // again: without the ones it decided, or, where it decided none, each
+    // half of them on its own.
+    std::vector<std::size_t> banded;
+    std::vector<std::vector<std::size_t>> batches;
+    if (!rings.empty()) {
+      batches.push_back(rings);
+    }
+    bool first = true;
+    while (!batches.empty()) {
+      const std::vector<std::size_t> batch = std::move(batches.back());
+      batches.pop_back();
+      std::vector<BandTry> tries;
+      std::vector<std::size_t> of;
+      for (const std::size_t g : batch) {
+        std::vector<int> now = faces_now(g);
+        if (now.empty()) {
+          continue;
+        }
+        BandTry band;
+        band.faces = std::move(now);
+        tries.push_back(std::move(band));
+        of.push_back(g);
       }
-      std::string why;
+      if (first) {
+        g_bands_tried += tries.size();
+        first = false;
+      }
       ShapePtr made;
       try {
-        made = band_joined(*current, now, why);
+        made = bands_joined(*current, tries);
       } catch (const Standard_Failure&) {
-        why = "the join failed";
-      }
-      if (import_trace_on()) {
-        std::fprintf(stderr, "geometry: %zu faces closed round one cylinder, left apart by the merge, %s%s: %s\n",
-                     faces.size(), made ? "joined into one face" : "left apart: ", made ? "" : why.c_str(),
-                     group_names(*body, groups[g]).c_str());
+        if (tries.size() == 1) {
+          tries.front().end = BandTry::End::Left;
+          tries.front().why = "the join failed";
+        }
       }
       if (made) {
         current = made;
-        banded.push_back(g);
+      }
+      std::vector<std::size_t> open;
+      for (std::size_t k = 0; k < tries.size(); ++k) {
+        const BandTry& band = tries[k];
+        if (band.end == BandTry::End::Open) {
+          open.push_back(of[k]);
+          continue;
+        }
+        const bool one_face = band.end == BandTry::End::Joined;
+        if (one_face) {
+          banded.push_back(of[k]);
+        }
+        if (import_trace_on()) {
+          std::fprintf(stderr, "geometry: %zu faces closed round one cylinder, left apart by the merge, %s%s: %s\n",
+                       band.faces.size(), one_face ? "joined into one face" : "left apart: ",
+                       one_face ? "" : band.why.c_str(), group_names(*body, groups[of[k]]).c_str());
+        }
+      }
+      if (open.empty()) {
+        continue;
+      }
+      if (open.size() < tries.size()) {
+        batches.push_back(std::move(open));
+      } else if (open.size() > 1) {
+        const auto half = open.begin() + static_cast<std::ptrdiff_t>(open.size() / 2);
+        batches.emplace_back(half, open.end());
+        batches.emplace_back(open.begin(), half);
       }
     }
     if (!banded.empty()) {

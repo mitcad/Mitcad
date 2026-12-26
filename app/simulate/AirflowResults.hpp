@@ -82,6 +82,14 @@ struct AirflowPicture {
 // air reaches `step` seconds apart, all of them `phase` (0 to 1) of a step
 // on, so that phase 1 looks as phase 0 does. Three numbers each.
 std::vector<float> airflowDots(const std::vector<AirflowLine>& lines, double step, double phase);
+// How long one picture of the moving dots stays (ms) when the last one took
+// `drawnMs` to draw: 40, or three times the drawing on a computer that draws
+// slowly, so that the window keeps most of its time for the user's input.
+qint64 airflowDotPause(qint64 drawnMs);
+// How far a picture's dots are on from the last one's, `sinceMs` after it,
+// in the phase of airflowDots: a step in half a second, at most a quarter
+// of a step at once, so that the eye sees which way they move.
+double airflowDotAdvance(qint64 sinceMs);
 // The seconds between two dots: a twelfth of the time the air takes along
 // the middle one of the lines by their times. 0 without lines.
 double airflowDotStep(const std::vector<AirflowLine>& lines);
@@ -110,7 +118,7 @@ std::optional<WindArrow> windArrow(const QJsonArray& direction, const AirPoint& 
 AirPoint probeOffSurface(const AirPoint& at, double distance, const std::vector<float>& points,
                          const std::vector<int>& triangles, int count);
 
-// A size in memory: "210 MB", "2.7 GB".
+// A size in memory with a nonbreaking space: "210 MB", "2.7 GB".
 QString memoryText(double bytes);
 // A count of cells: "870 000 cells" up to a million, "3.1 million cells".
 QString cellsText(double cells);
@@ -119,11 +127,14 @@ QString cellsText(double cells);
 // of 0.31 mm, 0.7 GB of memory" and "At most 5 min on CPU", or that the
 // time is known after the first solve.
 QStringList airflowEstimateLines(const QJsonObject& estimate, const Units& units);
-// How far a solve is (its progress' `airflow`): "the wind has traveled 12
-// body lengths, drag 0.42 N, at most 3 min left".
-QString airflowProgressText(const QJsonObject& progress, const Units& units);
+// The status line of a running solve, of its progress' `airflow`: "Solving
+// Airflow1: the wind has traveled 12 body lengths, drag 0.42 N, at most 3 min
+// left". The drag and the time are left out until they are known; empty before
+// the wind blows.
+QString airflowSolvingText(const QString& study, const QJsonObject& progress, const Units& units);
 // How a solve ended and how sure its force is, from the results' `airflow`:
-// "The drag settled: its last averages differ by 0.4 %."
+// "The drag settled: its last averages differ by 0.4 %.", the percent sign after
+// a nonbreaking space.
 QString airflowEndText(const QJsonObject& airflow);
 // The log's line of a solve: "Simulation airflow of Airflow1: settled, drag
 // 0.000264 N, checked, 34000 cells on CPU".

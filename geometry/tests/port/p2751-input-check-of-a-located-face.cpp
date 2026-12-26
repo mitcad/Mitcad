@@ -6,8 +6,8 @@
 // vertex of a degenerated edge, shelled 2 mm inside (OCCT's thick solid,
 // the intersection and the arc join):
 // - built about (30, 0, 0): the wall was right before and is the same;
-// - built about the origin and placed by a location, moved to (30, 0, 0),
-//   and turned 45 degrees about the z axis and moved there: refused before
+// - built about the origin and placed by a location, turned 45 degrees about
+//   the x axis (the pole with it) and moved to (30, 0, 0): refused before
 //   with BRepOffset_BadNormalsOnGeometry ("Degenerated normal on input
 //   data"). BRepOffset_MakeOffset::CheckInputData samples the sphere on a
 //   grid of points without the face's location and allows a vanishing
@@ -97,9 +97,9 @@ void test_hemisphere_placed_by_a_location() {
   CHECK(port::valid(origin));
   gp_Trsf moved;
   moved.SetTranslation(gp_Vec(30, 0, 0));
-  check_wall("moved", origin.Moved(TopLoc_Location(moved)));
+  // (About x: about z the pole would stay where the move alone takes it.)
   gp_Trsf turned;
-  turned.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 0.25 * kPi);
+  turned.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 0.25 * kPi);
   check_wall("turned and moved", origin.Moved(TopLoc_Location(moved * turned)));
 }
 

@@ -28,6 +28,7 @@
 #include <gp_Vec.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/removed.hpp"
 
 namespace test {

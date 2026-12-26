@@ -37,6 +37,7 @@
 #include <QString>
 #include <QtLogging>
 
+#include "framework/Diagnostics.hpp"
 #include "view/Navigation.hpp"
 #include "view/NavigationPreferences.hpp"
 #include "view/ViewCube.hpp"
@@ -188,7 +189,7 @@ void OcctViewer::placeCubeNavigate() {
   };
   place(m_cubePan, kPanDown);
   place(m_cubeZoom, kZoomDown);
-  if (m_cubeMove) {
+  if (m_cubeMove || !uiPlacesLogged()) {
     return; // logged where the corner is dropped
   }
   // For UI tests: "Orientation cube navigation controls 100 %: 22x22 icon

@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Pointer moves over an open sketch lay out its dimensions and constraint
+# symbols no more (mitcad#6625), on sketch-hover-reveal-held.json (Sketch1:
+# the line c5 with Horizontal k9 and its length k10, the free line c8
+# across it, two fixed points' Fix symbols that frame the fit). Each
+# expect-sketch-layouts also compares the kept places with those laid out
+# now, so a symbol left at an old place fails it.
+#   1. The pointer over nothing, over c5, k10's value and k9's symbol and
+#      away: no layout, neither for the hit tests nor for the paints.
+#   2. A zoom: laid out again; moves after it: no more.
+#   3. A click on k9's symbol, Show points, a rest on c5 (the reveal) and
+#      its end, and k9 deleted: laid out again each.
+# The rest that reveals is 4 s here (MITCAD_TEST_REVEAL_MS), longer than
+# the pointer stays on c5 in 1. The pointer stays within x -40..40 mm,
+# y -30..30 mm, the view's fit. Run by
+# tools/ui-sketch-overlay-layouts-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+expect-widget-property palettePoints checked false
+wait-log '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$' 10
+sketch-move 30 -22
+wait-idle
+expect-sketch-layouts any
+
+# 1. Moves.
+mark
+sketch-move 26 -18
+sketch-move 12 -12
+sketch-move -12 -8
+sketch-move -12 0
+hover-logged '^Dimension k10 text at '
+hover-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$'
+wait-log '^Sketch symbol hover: k9 shows c5 ' 10
+sketch-move 26 -18
+sketch-move 30 -22
+wait-log '^Sketch symbol hover: none$' 10
+wait-idle
+expect-no-log '^Sketch hover reveals '
+expect-sketch-layouts same
+
+# 2. A zoom.
+wheel 62 62 1
+wait-idle
+expect-sketch-layouts new
+sketch-move 12 -12
+sketch-move 16 -14
+wait-idle
+expect-sketch-layouts same
+
+# 3. The selection, Show points, a reveal and an edit.
+mark
+click-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$'
+wait-log '^Selected: 1 constraint \[constraint k9 of F1\]$' 10
+sketch-move 16 -14
+wait-idle
+expect-sketch-layouts new
+mark
+button '^Points$' palettePoints
+wait-log '^Show points on$'
+wait-idle
+expect-sketch-layouts new
+mark
+sketch-move -12 0
+wait-log '^Sketch hover reveals c5: constraints k9; dimensions k10; hidden kinds shown: none$' 20
+wait-idle
+expect-sketch-layouts new
+sketch-move 16 -14
+wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
+wait-idle
+expect-sketch-layouts new
+mark
+key Delete
+wait-log '^Deleted k9$' 10
+wait-idle
+expect-sketch-layouts new
+expect-never 'Recompute failed|TestDriver: FAIL'

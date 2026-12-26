@@ -15,9 +15,9 @@
 //!
 //! The import's own unit tests compile `mitcad-import` itself once more
 //! (as a test), so they still compile its few functions above the replay;
-//! the replay's crates below it come from here. A kernel of a test's own
-//! (the import tests' `TestKernel`) still compiles the replay for that
-//! kernel.
+//! the replay's crates below it come from here. A kernel of the tests' own
+//! would compile the replay once more for that kernel: what a test needs of
+//! one is a setting of the mock kernel instead (mitcad#6630).
 
 use std::collections::HashMap;
 

@@ -6,6 +6,8 @@
 
 #include <QByteArray>
 #include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 namespace mitcad::mcp {
 
@@ -56,6 +58,48 @@ int pendingToClose(const std::vector<quint64>& pendingSince, const std::vector<q
 bool clientSlotFree(int authenticated, int most) { return authenticated < most; }
 
 bool clientAdmitted(int counted, bool ownChat, int most) { return ownChat || clientSlotFree(counted, most); }
+
+int clientToRelease(const std::vector<SlotUse>& clients, qint64 releaseMs) {
+  int chosen = -1;
+  for (std::size_t index = 0; index < clients.size(); ++index) {
+    const SlotUse& client = clients[index];
+    if (!client.canBeTold || !client.ready || client.ownChat || client.running || client.waiting || client.unread ||
+        client.moving || (client.used && client.idleMs < releaseMs)) {
+      continue;
+    }
+    if (chosen < 0 || client.idleMs > clients[static_cast<std::size_t>(chosen)].idleMs) {
+      chosen = static_cast<int>(index);
+    }
+  }
+  return chosen;
+}
+
+AuthLine parseAuthLine(const QByteArray& line) {
+  const QJsonObject object = QJsonDocument::fromJson(line).object();
+  AuthLine read;
+  read.valid = object.contains(QStringLiteral("mitcadAuth"));
+  for (auto field = object.constBegin(); field != object.constEnd(); ++field) {
+    const QString name = field.key();
+    const QString text = field.value().toString();
+    if (name == QLatin1String("mitcadAuth")) {
+      read.token = text;
+    } else if (name == QLatin1String("mitcadChat")) {
+      read.chat = text;
+      read.valid = read.valid && !text.isEmpty() && text.size() <= kMaxChatMarker;
+    } else if (name == QLatin1String("mitcadBridge")) {
+      read.bridge = text;
+      read.valid = read.valid && !text.isEmpty() && text.size() <= kMaxBridgeId;
+    } else if (name == QLatin1String("mitcadProbe")) {
+      read.probe = true;
+      read.valid = read.valid && field.value().toBool();
+    } else {
+      read.valid = false;
+    }
+  }
+  // A probe is no client: it has neither a chat nor a bridge to name.
+  read.valid = read.valid && !(read.probe && (!read.chat.isEmpty() || !read.bridge.isEmpty()));
+  return read;
+}
 
 bool sameToken(const QString& given, const QString& expected) {
   const QByteArray a = QCryptographicHash::hash(given.toUtf8(), QCryptographicHash::Sha256);

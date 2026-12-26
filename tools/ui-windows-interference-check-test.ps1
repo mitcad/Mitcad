@@ -13,7 +13,10 @@
 # interference-display-restart.mitcad-ui on the five blocks of
 # tools/ui-scripts/interference-display.json (mitcad#5423): the overlap
 # inside a plate seen through it, the rows hovered, chosen, sorted and
-# isolated, the Command card dragged wider and kept at the next start.
+# isolated, the Command card dragged wider and kept at the next start; and
+# interference-threads.mitcad-ui on the plate and rods of
+# tools/ui-scripts/interference-threads.json (mitcad#6575), Docked and
+# Floating: thread mismatches, threaded joints and Recognize Threads.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-interference-check-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -78,4 +81,23 @@ foreach ($name in @('interference-display', 'interference-display-restart')) {
   }
   Ui-StopApp
 }
-Write-Host 'PASS: interference checks are kept, run again, saved and edited when a body is gone; overlaps seen through the bodies, rows chosen, sorted and isolated'
+# Mating cosmetic threads (mitcad#6575) in both layouts.
+foreach ($layout in @('docked', 'floating')) {
+  $threads = Join-Path $work "interference-threads-$layout.mitcad"
+  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/interference-threads.json') --save $threads
+  if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: the threaded rods were not made: $($output -join ' / ')" }
+  $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/interference-threads.mitcad-ui'
+  Ui-StartApp "interference-threads-$layout" @('--ui=qt', '--no-mcp', "--chrome=$layout", '--open', $threads)
+  $null = $script:UiProcess.Handle
+  if (-not $script:UiProcess.WaitForExit(300000)) { Ui-Fail "interference-threads, ${layout}: driver timed out" }
+  $exitCode = $script:UiProcess.ExitCode
+  if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
+    Ui-Fail "interference-threads, ${layout}: driver failed (exit code $exitCode)"
+  }
+  Ui-ExpectLog 'TestDriver: done' "interference-threads, ${layout}: the shared steps"
+  $saved = Get-Content -Raw $threads | ConvertFrom-Json
+  $off = (@($saved.analyses) | Where-Object { $_.threads -eq $false }).name -join ','
+  if ($off -ne 'Interference1') { Ui-Fail "the checks saved without the threads, ${layout}: $off" }
+  Ui-StopApp
+}
+Write-Host 'PASS: interference checks are kept, run again, saved and edited when a body is gone; overlaps seen through the bodies, rows chosen, sorted and isolated; threaded joints and mismatches told apart'

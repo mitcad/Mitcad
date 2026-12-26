@@ -98,6 +98,7 @@ struct Sketch3dModel {
   std::vector<Sketch3dItem> items; // relations, then dimensions
   std::vector<Sketch3dReference> references;
   int texts = 0; // a converted sketch's
+  QStringList textIds; // their ids
   bool evaluated = false;
   // The solve's status; none (dof -1) when it did not solve.
   bool solved = false;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands app/browser app/MainWindowJoints.cpp
+# check-all sources: app/commands app/browser app/MainWindowJoints.cpp app/MainWindow.cpp
 # check-all sources: core/model/src/motion_links.rs core/model/src/features/motion_link.rs core/solver tools/cli
 # Motion links (mitcad#466) through the real UI, on a design mitcad-cli
 # makes: Plate:1 (a 40 x 40 x 10 block, grounded), Pinion:1 (a disc of
@@ -10,6 +10,8 @@
 #     them where they are; the browser lists the link in Motion Links.
 #   - Drive Joint moves the rack 5 mm: the pinion turns half a radian.
 #   - The link's menu edits it; saved and checked by mitcad-cli.
+#   - The commands' availability, worked out after each of these, reads the
+#     joints' motions without their degrees of freedom (mitcad#6427).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-motion-link-test.sh
@@ -74,6 +76,7 @@ check() {
   echo "ok   $1"
 }
 
+export MITCAD_LOG_TIMING=1 # the joints queries (mitcad#6427)
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6
@@ -138,6 +141,12 @@ check "the pinion turns 2.5 radians for the rack's 5 mm" \
   '{"expect": {"occurrence": "Rack:1", "body": "Rack", "center": [25, 15, 12.5], "tolerance": 1e-6}},
    {"expect": {"query": {"query": "joints"},
      "result": {"links": [{"name": "MotionLink1", "ratio": 2, "solved": true, "values": {"a": 2.5, "b": 5}}]}}}'
+
+echo "--- The commands' availability asks for no degrees of freedom"
+ui_expect_log "without degrees of freedom, for the commands' availability" "availability reads the joints' motions"
+grep -F " with degrees of freedom, for the commands' availability" "$UI_LOG" &&
+  ui_fail "the commands' availability asked for degrees of freedom"
+echo "ok   without their degrees of freedom"
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI motion link test"

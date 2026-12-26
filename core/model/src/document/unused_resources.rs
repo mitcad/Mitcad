@@ -561,8 +561,9 @@ const LONG_TEXT: usize = 64 * 1024;
 
 /// The top-level fields of the file that name no item: its format, the
 /// images' data, the statistics, the trial that saved it, the preview, the
-/// saved conversation, and the purge volumes, which go with their materials.
-const NOT_READ: [&str; 8] = [
+/// saved conversation, and the purge volumes and nozzle assignments, which
+/// go with their materials.
+const NOT_READ: [&str; 9] = [
     "format",
     "version",
     "images",
@@ -571,6 +572,7 @@ const NOT_READ: [&str; 8] = [
     "preview",
     "conversation",
     "purge_volumes",
+    "nozzle_assignments",
 ];
 
 /// Whether a field of the file holds a material by its id or name (a
@@ -1381,6 +1383,7 @@ fn remove_from(state: &mut DocState, items: &[ResourceRef]) -> Result<(), ModelE
             }
             state.component_materials.retain(|_, m| m != id);
             state.drop_purge_overrides_of(id);
+            state.drop_nozzles_of_material(id);
         }
     }
     for id in of(ResourceKind::Appearance) {

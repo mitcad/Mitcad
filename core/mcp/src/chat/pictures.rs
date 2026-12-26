@@ -444,6 +444,15 @@ mod tests {
             )]),
             Err(Problem::Unreadable { index: 0 })
         );
+        // The words the panel reads them by.
+        assert_eq!(
+            Problem::NotPicture { index: 0 }.to_json(),
+            json!({"problem": "not_picture", "index": 0})
+        );
+        assert_eq!(
+            Problem::Unreadable { index: 1 }.to_json(),
+            json!({"problem": "unreadable", "index": 1})
+        );
     }
 
     #[test]
@@ -480,6 +489,10 @@ mod tests {
             Err(Problem::TooMany {
                 count: MAX_PICTURES + 1
             })
+        );
+        assert_eq!(
+            Problem::TooMany { count: 11 }.to_json(),
+            json!({"problem": "too_many", "count": 11, "limit": 10})
         );
         assert!(check(&pictures(MAX_PICTURES)).is_ok());
 

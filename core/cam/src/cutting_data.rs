@@ -197,7 +197,7 @@ pub struct MaterialRow {
     /// An HSS tap's cutting speed (m/min).
     pub tap_vc: f64,
     /// An HSS or HSS-Co (cobalt) drill's cutting speed (m/min): the shop's
-    /// own drilling numbers (user, 2026-12-13), not a share of the milling
+    /// own drilling numbers, not a share of the milling
     /// speed; HSS spot drills run at it too, HSS reamers at half of it.
     pub hss_drill_vc: f64,
 }
@@ -233,10 +233,10 @@ const fn row(
 }
 
 /// The table: MitCad's own conservative numbers for wet cutting. Carbide
-/// in steel from the shop's own numbers (user, 2026-12-13): 1040 at 150
+/// in steel from the shop's own numbers: 1040 at 150
 /// m/min, 4140 at 130, stainless in the old ratio to 1040 (304 at 100, 316
-/// at 85). The last number of a row is the HSS / HSS-Co drill's speed
-/// (user, 2026-12-13): 30 in soft steel, 23 in 4140, 10 in stainless, 40
+/// at 85). The last number of a row is the HSS / HSS-Co drill's speed: 30 in
+/// soft steel, 23 in 4140, 10 in stainless, 40
 /// in everything else.
 pub const TABLE: [MaterialRow; 13] = [
     row(
@@ -299,7 +299,7 @@ pub const TABLE: [MaterialRow; 13] = [
         15.0,
         40.0,
     ),
-    // Brass and copper (user OK'd 2026-12-10): free-cutting brass breaks
+    // Brass and copper: free-cutting brass breaks
     // its chips; copper is gummy (shorter pecks, slower tap).
     row(
         WorkMaterial::BrassC360,
@@ -380,7 +380,7 @@ const EFFICIENCY: f64 = 0.8;
 /// The share of the spindle's power a suggestion may take.
 const POWER_SHARE: f64 = 0.8;
 /// A cut past this (kW) on a machine whose spindle power is not given is
-/// said (user 2026-12-15): about what a small mill's spindle gives.
+/// said: about what a small mill's spindle gives.
 const UNKNOWN_POWER_NOTE_KW: f64 = 1.5;
 /// The most a light stepover may raise the feed.
 const MAX_THINNING: f64 = 2.0;
@@ -516,8 +516,8 @@ pub enum CutKind {
     Hole,
 }
 
-/// The shop's own numbers for one material (calculator C1, user
-/// 2026-12-13): each one given replaces the table's; none: the table's.
+/// The shop's own numbers for one material (calculator C1): each one given
+/// replaces the table's; none: the table's.
 /// End mills: cutting speed (m/min) and chip load at a 10 mm tool (mm);
 /// drills: cutting speed and feed per revolution at a 10 mm drill (mm);
 /// taps: cutting speed.
@@ -757,7 +757,7 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
         (CutKind::Slot, _) => (d, slot_ap * d),
         (CutKind::SideCut, _) => (side_ae * d * tough, side_ap * d),
         // A light stepover the whole flute deep (at most 3 x D), the way a
-        // mill cuts with chip thinning (the user, 2026-12-07: a small mill
+        // mill cuts with chip thinning (a small mill
         // like a Tormach roughs so, almost never full slots); the power
         // check below holds it to what the spindle gives. A router's from
         // its share.
@@ -862,7 +862,7 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
             used = power(ap, feed);
         }
     }
-    // No spindle power given: a heavy cut is said (user 2026-12-15), as
+    // No spindle power given: a heavy cut is said, as
     // nothing holds it to the spindle.
     if machine.power_kw.is_none_or(|k| k <= 0.0) && used > UNKNOWN_POWER_NOTE_KW {
         notes.push(format!(

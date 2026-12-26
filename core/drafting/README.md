@@ -53,6 +53,7 @@ per mouse move or per repaint.
 | `overkill` | Overkill (mitcad#4757): `overkill` (of the entities given, duplicates within a tolerance and agreeing in the properties not ignored erased, the first in draw order kept; collinear lines and arcs of one circle within, overlapping or meeting end to end combined; bound entities kept), `OverkillOptions`, `Ignore`, `Overkilled` with its `Report` |
 | `layers::manage`, `layers::states` | Layer delete, merge and tools, layer states (mitcad#5224): `delete_layers` (`LayerEntities` moved or erased; layer 0, Defpoints, the current layer and a reference's layers refused), `merge_layers` (every space and block), a deleted layer forgotten by viewports, Unisolate, Layer Previous and the states; `Tables::all_layers` (`AllLayers`), `picked_layers` (`PickedLayers`), `edit_layers`, `change_to_current`, each one Layer Previous step; `save_layer_state`, `restore_layer_state` (a `StateProperty` mask, the layers not in it turned off when asked, VP Freeze for the caller's viewport), `rename_layer_state`, `describe_layer_state`, `delete_layer_state`, `import_layer_states` (by layer name), read and written in place in `Drafting::objects` as DXF keeps them (the LAYER table's `ACAD_LAYERSTATES` dictionary of `XRECORD`s); the Layer command and the layer tools of the command line in `command/layer_cmds.rs` |
 | `region` | Regions (mitcad#5218, "Regions" below): a region's loops (`RegionLoop`, the area on each loop's left), `Region::area`, `perimeter`, `contains`; Boundary (`boundary_at`, `BoundaryObject`, `loop_polyline`), Region (`make_regions`), the booleans (`combine`, `region_boolean`, `RegionOp`); `sat`: the body a file keeps read into loops (the text form, a newer file's binary form) and written from them: the text form up to R2010 (`sat_text`, `body_groups`), the binary form for the data storage section from R2013 (`sab_bytes`, `stored_groups`, mitcad#5369; `written` and `unwritten` choose per version, keeping a file's stored body, mitcad#5251, mitcad#6171) |
+| `drafted_curves` | The lines, arcs, circles and polyline segments a view of the model space shows (mitcad#6831): `CurveView` (the tables, the space, the window and the layers the view freezes) with `curves` (those in a rectangle, block references' contents too, nested, arrayed and clipped), `nearest` (to a click) and `curve` (where one is now, or why it is not shown, in words); `DraftedItem` names one: its entity, a polyline's segment and the references it is seen through (`ReferenceCopy`), so that a drawing sketch finds it again after an edit |
 | `matching` | Match Properties' special properties (mitcad#5228, mitcad#5324): `match_entity` copies the general properties and the special ones (`MatchProperty::Text` … `Multileader`) between entities of the kinds that have them, for the command line's Match Properties and `drafting_match_properties` alike; `copies` tells whether a property passes from one kind to another |
 
 ## The store
@@ -322,6 +323,10 @@ a view drops its tiles when it changes.
   viewport, `$MSLTSCALE` with the annotation scale in the model space);
   in a paper space in paper millimeters. A pattern shorter than two pixels
   is drawn continuous, and so is a curve of more than 20 000 periods.
+  Each segment of a polyline starts the pattern anew, or with
+  `Polyline::linetype_gen` the pattern runs on over all its vertices, a
+  dash going round a corner (mitcad#6468); the modify commands that make a
+  polyline anew keep the setting beside its width.
 - **Polylines with a width** (mitcad#6196) are filled at their size in the
   drawing's units, in block references scaled with them: `wide` gives
   each segment's band (from its start width to its end width, along a line
@@ -334,6 +339,10 @@ a view drops its tiles when it changes.
   its line. The views, the PDF and the SVG fill the same bands, a clip
   boundary cuts them (`Region::cut_bands`), and `Outline` finds a click
   by them.
+- **Curves** within half a pixel at every zoom: arcs and ellipses by their
+  radius, a spline (mitcad#6468, `render/spline.rs`) by its second
+  derivative in each knot span, a span the window does not show as one
+  chord. Snaps and picks take the curves themselves.
 - **Points** by `$PDMODE` (dot, nothing, plus, cross, tick, with a circle
   or a square) and `Header::point_size`.
 - **Block references** with their blocks' entities moved, scaled and
@@ -342,6 +351,9 @@ a view drops its tiles when it changes.
   texts; a block's entities are found through its own index.
 - **Hatches:** solid ones filled; a pattern's lines cut to the boundary
   loops (even-odd), filled where they are denser than the screen shows.
+  Only the lines and dashes the window shows are made (mitcad#6468), each
+  where the whole pattern has it, so a large hatch zoomed in, or a part of
+  it in a plotted viewport, has its lines however many the whole has.
   In a block reference a family's dashes are scaled by what the reference
   does to lengths along that family's lines, so with unequal X and Y scales
   a brick pattern's joints stay as high as their courses (mitcad#6492,
@@ -352,10 +364,12 @@ a view drops its tiles when it changes.
   outline.
 
 Tests: `render/tests.rs` (dashes by each scale, point styles, line
-weights, colors and layers, windows and culling, tiles by token after an
-edit, a hundred thousand lines, block references, construction lines,
-hatches, texts), `render/wide_tests.rs` (polylines with a width: constant,
-tapered, on an arc, closed, dashed, in a scaled reference, clipped, picked).
+weights, colors and layers, a polyline's pattern over its vertices,
+splines at each zoom, windows and culling, tiles by token after an edit, a
+hundred thousand lines, block references, construction lines, hatches, a
+large one zoomed in, texts), `render/wide_tests.rs` (polylines with a
+width: constant, tapered, on an arc, closed, dashed, in a scaled reference,
+clipped, picked).
 
 A pattern's line `k` has its origin at `base + offset * k`, and its dashes
 start there: `offset` holds the stagger along the line as well as the
@@ -516,7 +530,9 @@ The pattern library reads `hatch/patterns.pat`, our own metric
 definitions in the `.pat` form (no other program's file); a pattern of
 a drawing in another unit is scaled to it. The DXF reader keeps a
 clockwise arc's angles as the arc's own (DXF writes them turned, 360°
-less each); a writer turns them back.
+less each); a writer turns them back. A spline edge's count of no fit
+points (97, the group of the loop's own count of boundary objects too) is
+read past wherever the edge stands in its loop (mitcad#6546).
 
 Tests: `hatch/tests.rs` (pattern files and the library, a picked
 point's islands, crossing curves, a search that grows, selected
@@ -558,7 +574,9 @@ explodes and edits blocks:
 - The snaps reach into references (`snap_in`): the near rectangle is
   mapped into each copy's block coordinates, the block's chunks are
   queried, nested references followed to the renderer's depth; at most
-  4096 copies of an array are looked at.
+  4096 copies of an array are looked at. What is not drawn offers no snap,
+  in a block or outside one (`layers::shown_layer`, mitcad#6468); a
+  viewport's frozen layers count too (`snap_in_viewport`).
 
 Tests: `blocks/tests.rs` (ten thousand references and one definition, the
 originals, attribute values, explode, mirrored arcs, nested blocks, a
@@ -812,7 +830,10 @@ layout block's name); the reader scales a file's paper space by
 `mm_per_unit`, the writer back. A plain viewport (seen from above, not
 turned, not the layout's own) is a sheet's model space viewport:
 `dxf::viewport_window` gives its window and scale, `viewport_ucs` its own
-UCS, and `ViewportOut::of_window` writes it back.
+UCS, and `ViewportOut::of_window` writes it back. Its view center (DXF 12)
+is measured from its view target (17): `viewport_middle` gives the model
+space's point in its middle, and `show_middle` puts one there, the target
+kept (mitcad#6841).
 
 A layout's paper is its sheet's size both ways (mitcad#5032,
 `read/layouts.rs`, `write/objects.rs`): `dxf::layout_paper` reads a
@@ -924,7 +945,8 @@ the drawing itself does not change. Tests: `src/dxf/version_tests.rs`
 probe under `5131/<version>/`).
 
 The strict reader's probe set (mitcad#5193): with `MITCAD_DXF_PROBE_DIR`
-set, `core/model-tests/api/src/drafting_dxf_probe_5193_tests.rs` opens
+set and `--ignored` given (the checks do not run it),
+`core/model-tests/api/src/drafting_dxf_probe_5193_tests.rs` opens
 every drawing of the 2D corpora (`MITCAD_DXF2D_CORPUS`,
 `MITCAD_DWG2D_CORPUS`) and the five sample drawings of
 `MITCAD_DWG_SAMPLES/a` (the three `*_example-imperial.dwg`, both
@@ -1060,7 +1082,13 @@ vertices and segments one by one, a bulged segment as an arc about its
 own center) and reads the solved geometry back; `constraint/expression.rs`
 works the dimensional constraints' expressions out with `mitcad-expr`
 over the drawing's own names and the design's parameters (the command
-line's `set_parameters`, the model's parameter table).
+line's `set_parameters`, the model's parameter table). Lookups in the
+design's tables go through the same `Lookup`; `looks_up` and
+`rename_table` serve the model's table delete and rename (mitcad#6720),
+`uses_parameter` its parameter delete (mitcad#6738).
+`constraint/copied.rs` serves a drawing copied with its component
+(mitcad#6726): what the expressions read of the design, and the
+expressions with the names this has in the copy.
 
 `keep(before, after)` runs after each command step (`command/line.rs`)
 and in `Document::set_drawing`: it looks only into the chunks the edit
@@ -1909,15 +1937,18 @@ regions could not be read: they are kept as stored and not drawn*).
   body carries an identity placement (`transform`), one lump, shell and
   double-sided face per outer loop with its holes, each edge with its
   own vertex and curve (`straight-curve`, `ellipse-curve`, an exact
-  `intcurve-curve` ending, as a version-400 intcurve does, with its safe
-  interval and three discontinuity counts after the parameter curves),
+  `intcurve-curve` ending, as a version-400 exact curve does, with its
+  safe interval and three discontinuity counts after the parameter curves
+  and then an empty interval, `F 1 F 0`; mitcad#6446),
   masked, a group 1 per line. A spline's record goes over many lines as a
   strict writer's do (mitcad#6387): five knots a line, a control point a
   line, a line per closing field, so no line passes 255 characters and
-  none is cut into groups 3. Before, a long spline was one line cut inside
-  a number, and the strict viewer did not restore a body of the probe set
-  in R2000 and R2010 (73006); a body MitCad wrote so is written anew by a
-  save (`sat::cut_by_mitcad`), another writer's is kept. The `.dwg` writer's region layout takes these lines as they are
+  none is cut into groups 3. Before mitcad#6387 a long spline was one line
+  cut inside a number, and until mitcad#6446 every spline lacked its last
+  interval: the strict viewer restored no body with a spline from the text
+  form (R2000 to R2010), while the binary form, which had the interval,
+  opened. A body MitCad wrote so is written anew by a
+  save (`sat::faulty_by_mitcad`), another writer's is kept. The `.dwg` writer's region layout takes these lines as they are
   up to R2010, and the data section's body from R2013 on (mitcad#4877).
 - **The body in R2013 and later** (mitcad#5251, mitcad#5369): these
   files keep bodies in their data storage section. The entity holds only
@@ -2028,7 +2059,8 @@ rational spline, kept with `MITCAD_DXF_PROBE_DIR` as
 `6171/<version>/curves.dxf`, and beside it a file for each of its five
 bodies alone and one for a long spline (mitcad#6387), all named in
 `6171/manifest.tsv`; a spline's record line by line, and a body MitCad
-wrote with a line cut written anew while another writer's is kept);
+wrote without a spline's last interval, its line cut or not, written anew
+while another writer's is kept; mitcad#6446);
 `region/strict_layout_6288_tests.rs` (mitcad#6288: the entity's flag and
 identifiers, the section's groups one by one up to its first record, a
 file laid out as the strict writer's read and kept, a region written
@@ -2240,4 +2272,5 @@ here), so that it goes into another sketch with its constraints.
 
 Tests: `src/symbols/tests.rs` (the set read whole, on its grid and at its
 size), `src/command/symbol_cmd_tests.rs`,
-`core/model-tests/api/src/symbols_6225_tests.rs`.
+`core/model-tests/api/src/symbols_6225_tests.rs`, My Library's
+`core/model-tests/api/tests/my_library`.

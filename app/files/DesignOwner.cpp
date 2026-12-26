@@ -20,6 +20,7 @@
 
 #include "OpenToRead.hpp"
 #include "ProcessStart.hpp"
+#include "../mcp/LogNames.hpp"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -340,7 +341,7 @@ OwnerAnswer takeOwner(const QString& design, const DesignOwner& mine, bool takeO
     qInfo().noquote() << QStringLiteral("Design lock of %1 (pid %2 on %3) %4: %5")
                              .arg(read.owner.name, QString::number(read.owner.pid), read.owner.computer,
                                   takeOver ? QStringLiteral("is to be taken over") : QStringLiteral("is free, its MitCad is gone"),
-                                  QFileInfo(design).fileName());
+                                  logname::file(QFileInfo(design).fileName()));
   }
   return written(path, mine, tries, retryMs, holder);
 }

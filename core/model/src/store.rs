@@ -24,7 +24,8 @@
 //!
 //! A variant (at most four per file, the newest first) is a JSON head
 //! (reads, error, warnings, pattern elements, body changes, tool, the
-//! evaluation's time, the walls a tapped hole's thread took whole) and its
+//! evaluation's time, the walls a tapped hole's thread took whole, the
+//! frames of gears, pulleys, bearings and splines) and its
 //! shapes ([`Kernel::shape_bytes`],
 //! zlib-compressed). Results stored by another build (`build_id`: the
 //! kernel's format and the program, `geometry::kernel_build_id` in the
@@ -34,7 +35,8 @@
 //! modification time, and [`gc`] removes the files used longest ago.
 //!
 //! Not stored: sketches and construction features (cheap, and their
-//! outputs have no stored form), features that move occurrences, failed
+//! outputs have no stored form), features that move occurrences, any other
+//! result with a value the head does not hold (a moved curve), failed
 //! evaluations of a cancelled job (never cached), and what
 //! [`Document::persist_results`] is told is too quick, unless restoring it
 //! is cheaper than evaluating it again (below).
@@ -110,11 +112,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use crate::features::{Env, FeatureDef, FeatureEntry};
+use crate::features::{Env, Extras, FeatureDef, FeatureEntry};
 use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{Kernel, KernelError, ShapeUnpacker};
-use crate::parameters::Parameters;
+use crate::parameters::{Formula, ParamId, Parameters};
 use crate::recompute::{
     Change, ChangeHead, Changes, Flag, Output, Part, Read, Versioned, output_version, part_version,
 };
@@ -350,6 +352,9 @@ enum StoredRead {
     PartNumbers(FeatureUid, Vec<String>, Vec<u32>),
     // A Split Body that did not list its pieces (mitcad#5920).
     PiecesUnlisted,
+    // How a parameter follows those a pattern's copies set (mitcad#6729):
+    // it, those and the ones its formula names by their names.
+    Formula(String, Vec<String>, Option<(Vec<String>, Hex)>),
 }
 
 impl StoredRead {
@@ -396,6 +401,16 @@ impl StoredRead {
                 Self::PartNumbers(*part, sources.clone(), numbers.clone())
             }
             Read::PiecesUnlisted => Self::PiecesUnlisted,
+            Read::Formula(id, set, formula) => {
+                let names = |ids: &[ParamId]| -> Vec<String> {
+                    ids.iter().map(|id| params.name(*id)).collect()
+                };
+                Self::Formula(
+                    params.name(*id),
+                    names(set),
+                    formula.as_ref().map(|f| (names(&f.named), Hex(f.text))),
+                )
+            }
         }
     }
 
@@ -449,6 +464,19 @@ impl StoredRead {
                 Read::PartNumbers(*part, sources.clone(), numbers.clone())
             }
             Self::PiecesUnlisted => Read::PiecesUnlisted,
+            Self::Formula(name, set, formula) => {
+                let ids = |names: &[String]| -> Option<Vec<ParamId>> {
+                    names.iter().map(|name| params.find(name)).collect()
+                };
+                let formula = match formula {
+                    Some((named, text)) => Some(Formula {
+                        named: ids(named)?,
+                        text: text.0,
+                    }),
+                    None => None,
+                };
+                Read::Formula(params.find(name)?, ids(set)?, formula)
+            }
         })
     }
 }
@@ -559,6 +587,10 @@ struct VariantHead {
     /// show their source's material and appearance after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     made_from: BTreeMap<BodyUid, BodyUid>,
+    /// The rigid motion a Move/Copy or an Align made, so that a later
+    /// feature can follow it back after a warm open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moved: Option<crate::transform::Transform>,
     /// Edges this evaluation found, so restoring it also records them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     found_edges: Vec<crate::topo::EdgeName>,
@@ -569,6 +601,12 @@ struct VariantHead {
     /// (mitcad#5759), so that they show it after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     kept_faces: BTreeMap<BodyUid, Vec<crate::features::KeptFace>>,
+    /// The frames of a gear, pulley, printable bearing, shaft spline or
+    /// table pattern by name, each its linear part and translation
+    /// (mitcad#6462), so that joints on them, belts, gear drives and mating
+    /// splines find them after a warm open.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    mounts: BTreeMap<String, ([[f64; 3]; 3], [f64; 3])>,
 }
 
 /// A stored result: its head and its shapes, zlib-compressed.
@@ -594,75 +632,10 @@ enum FileError {
     Damaged,
 }
 
-/// Whether results of the definition go to the store (see the module
-/// comment).
+/// Whether results of the definition go to the store: every type answers
+/// for itself ([`FeatureInfo::stored`](crate::features::FeatureInfo::stored)).
 pub(crate) fn storable(def: &FeatureDef) -> bool {
-    match def {
-        FeatureDef::SheetRules(_) => false,
-        FeatureDef::Sketch(_)
-        | FeatureDef::ConstructionPlane(_)
-        | FeatureDef::ConstructionAxis(_)
-        | FeatureDef::ConstructionPoint(_)
-        | FeatureDef::MoveOccurrence(_)
-        | FeatureDef::CapturePosition(_) => false,
-        // Component patterns publish placements and depend on assembly
-        // structure: Pattern at Points', and Rectangular, Circular and Path
-        // Patterns' and Mirrors' (mitcad#3111).
-        def if crate::features::component_pattern::places_components(def) => false,
-        // Joints between occurrences (mitcad#55).
-        FeatureDef::Joint(_)
-        | FeatureDef::AsBuiltJoint(_)
-        | FeatureDef::JointOrigin(_)
-        | FeatureDef::RigidGroup(_) => false,
-        // Assembly constraints (mitcad#148).
-        FeatureDef::ConstraintSet(_) => false,
-        // BUILD (mitcad#375): mount frames and measured lengths are not stored.
-        FeatureDef::DerivedPart(_) | FeatureDef::BoundLength(_) => false,
-        // Edge frames (mitcad#1814): their frames are not stored either.
-        FeatureDef::EdgeFrame(_) => false,
-        // End caps (mitcad#2243): their seat frame is not stored either.
-        FeatureDef::EndCap(_) => false,
-        // Intersection curves (mitcad#1405): the curve is made again.
-        FeatureDef::IntersectionCurve(_) => false,
-        // Helix curves (mitcad#1777): likewise.
-        FeatureDef::HelixCurve(_) => false,
-        // Isoparametric curves (mitcad#2522): likewise.
-        FeatureDef::IsoparametricCurve(_) => false,
-        // 3D sketches (mitcad#1521): solved again from their definitions.
-        FeatureDef::SpatialSketch(_) => false,
-        // Flex items (mitcad#1713): routed again, with their nodes and route.
-        FeatureDef::Flex(_) => false,
-        // Coordinate systems (mitcad#1775): a datum, as construction planes.
-        FeatureDef::CoordinateSystem(_) => false,
-        // Welds (mitcad#2644): their runs, and a cosmetic bead's curves, are
-        // made again.
-        FeatureDef::Weld(_) => false,
-        // Kerf Cuts features (mitcad/Mitcad#964): their layout is made again.
-        FeatureDef::KerfCuts(_) => false,
-        // Blend curves (mitcad#3116): the curve is made again.
-        FeatureDef::BlendCurve(_) => false,
-        // Reference Edges (mitcad#3200): their curve is made again.
-        FeatureDef::ReferenceEdges(_) => false,
-        // 3D Equation Curves (mitcad#3222): the curve is made again.
-        FeatureDef::EquationCurve(_) => false,
-        // Router Edges (mitcad#2604, step 7): the bit's centre lines the
-        // Router Edge milling operation runs are made again.
-        FeatureDef::RouterEdge(_) => false,
-        // Curves on faces and offset curves (mitcad#3532): made again.
-        FeatureDef::CurveOnFace(_) | FeatureDef::OffsetCurve(_) => false,
-        FeatureDef::PocketInsert(_) => false,
-        // Composite curves (mitcad#3866): the chain is joined again.
-        FeatureDef::CompositeCurve(_) => false,
-        // Curves through points (mitcad#4130): made again from the points.
-        FeatureDef::CurveThroughPoints(_) => false,
-        // Measured parameters (mitcad#4708): only a value, measured again.
-        FeatureDef::MeasuredParameter(_) => false,
-        // Flatten (mitcad#6260): its folds are found again with its body.
-        FeatureDef::Flatten(_) => false,
-        // Base features too, also those that only bring in bodies
-        // (mitcad#887): a stored body keeps the names evaluating derives.
-        _ => true,
-    }
+    def.info().stored()
 }
 
 /// The key of a feature's results: its uid and definition.
@@ -842,14 +815,75 @@ pub(crate) fn on_kernels<K: Kernel, T: Sync, R: Send>(
 }
 
 /// Whether a store takes the feature's result: it succeeded, its kind is
-/// stored, and it is one of bodies (not a sketch, construction geometry or
-/// a move of occurrences).
+/// stored, and the store holds all of it ([`held_whole`]).
 pub(crate) fn takes<S>(entry: &FeatureEntry, output: &Output<S>) -> bool {
-    output.result.is_ok()
-        && output.sketch.is_none()
-        && output.datum.is_none()
-        && output.placements.is_empty()
-        && storable(&entry.def)
+    output.result.is_ok() && storable(&entry.def) && held_whole(output)
+}
+
+/// Whether [`VariantHead`] and the shapes hold all the result gave: not a
+/// sketch, construction geometry, a move of occurrences, or a value that
+/// [`restore`] would leave out, such as the curve of a Move of curves
+/// (mitcad#6462: what reads it failed after a warm open). Every field of a
+/// result is named, so that a new one does not compile without an answer
+/// here; [`Extras::is_stored`] asks it of what single types give.
+fn held_whole<S>(output: &Output<S>) -> bool {
+    let Output {
+        sketch,
+        datum,
+        placements,
+        extras,
+        // A bent board's other shape.
+        board_pairs,
+        // (Only a failed evaluation's.)
+        gone_edges,
+        // Made again as it is found.
+        version: _,
+        def_fp: _,
+        persisted: _,
+        // In the head or the shapes.
+        sheet_rules: _,
+        sheets: _,
+        sheet_footprint: _,
+        reads: _,
+        time: _,
+        result: _,
+        warnings: _,
+        infos: _,
+        warning_places: _,
+        remarks: _,
+        elements: _,
+        pattern_anchor: _,
+        sweep_place: _,
+        move_basis: _,
+        changes: _,
+        owners: _,
+        cut_targets: _,
+        tool: _,
+        split_pieces: _,
+        changed_pieces: _,
+        threaded_walls: _,
+        thread_fits: _,
+        inputs: _,
+        machined: _,
+        piece_choices: _,
+        midsurface: _,
+        element_points: _,
+        copy_steps: _,
+        path_run: _,
+        flange_sizes: _,
+        setback_corners: _,
+        made_from: _,
+        moved: _,
+        found_edges: _,
+        edge_places: _,
+        kept_faces: _,
+    } = output;
+    sketch.is_none()
+        && datum.is_none()
+        && placements.is_empty()
+        && gone_edges.is_empty()
+        && board_pairs.is_none()
+        && extras.is_stored()
 }
 
 impl PersistReport {
@@ -1216,9 +1250,17 @@ impl ResultStore {
                 flange_sizes: output.flange_sizes.clone(),
                 setback_corners: output.setback_corners.clone(),
                 made_from: output.made_from.clone(),
+                moved: output.moved,
                 found_edges: output.found_edges.clone(),
                 edge_places: output.edge_places.clone(),
                 kept_faces: output.kept_faces.clone(),
+                mounts: output
+                    .extras
+                    .mounts
+                    .iter()
+                    .flat_map(|mounts| mounts.iter())
+                    .map(|(name, t)| (name.clone(), (t.linear, t.translation)))
+                    .collect(),
             },
             shapes,
         };
@@ -1537,10 +1579,6 @@ fn restore<K: Kernel>(
         }),
         sheets: head.sheets.clone(),
         sheet_footprint: head.sheet_footprint.clone(),
-        version,
-        def_fp,
-        reads,
-        time: Duration::from_secs_f64(head.ms.max(0.0) / 1000.0),
         persisted: Flag::new(true),
         result: head.error.as_deref().map_or(Ok(()), |text| {
             Err(crate::notice::FeatureError::from_text(text))
@@ -1562,17 +1600,8 @@ fn restore<K: Kernel>(
                 translation: *translation,
             })
             .collect(),
-        sketch: None,
         changes,
         tool: head.tool.map(shape).transpose()?,
-        datum: None,
-        placements: Vec::new(),
-        pocket_joint: None,
-        mounts: None,
-        // Not stored: a derived part is not storable.
-        source_bodies: Vec::new(),
-        end_tilts: [None; 2],
-        measured: Vec::new(),
         split_pieces: head.split_pieces.clone().map(std::sync::Arc::new),
         changed_pieces: head.changed_pieces.clone(),
         threaded_walls: head.threaded_walls.clone(),
@@ -1587,33 +1616,29 @@ fn restore<K: Kernel>(
         flange_sizes: head.flange_sizes.clone(),
         setback_corners: head.setback_corners.clone(),
         made_from: head.made_from.clone(),
-        // Not stored: an Intersection Curve is not storable.
-        curve: None,
-        // Not stored: a 3D sketch is not storable (mitcad#1521).
-        spatial: None,
-        // Not stored: a Flex item is not storable (mitcad#1713).
-        flex: None,
-        // Not stored: construction features are not storable (mitcad#1827).
-        drawn: None,
-        // Not stored: a Kerf Cuts feature is not storable (mitcad/Mitcad#964).
-        kerf_cuts: None,
-        // Not stored: a Router Edge is not storable (mitcad#2604, step 7).
-        router: None,
+        moved: head.moved,
         found_edges: head.found_edges.clone(),
-        // The store only writes successful results.
-        gone_edges: Vec::new(),
         edge_places: head.edge_places.clone(),
-        // Not stored: construction features are not storable (mitcad#3529).
-        path_limits: None,
-        // Not stored: a Composite Curve is not storable (mitcad#3866).
-        curve_equations: None,
-        // Not stored: a Mirror of components is not storable (mitcad#5521).
-        unmirrored: Vec::new(),
         kept_faces: head.kept_faces.clone(),
-        // Not stored: a derived part is not storable (mitcad#6286).
-        source_names: Vec::new(),
-        // Not stored: a Flatten is not storable (mitcad#6260).
-        folds: Vec::new(),
+        // (The rest is empty: `held_whole` keeps other results out.)
+        extras: Extras::of_mounts(
+            head.mounts
+                .iter()
+                .map(|(name, (linear, translation))| {
+                    let frame = Transform {
+                        linear: *linear,
+                        translation: *translation,
+                    };
+                    (name.clone(), frame)
+                })
+                .collect(),
+        ),
+        ..Output::empty(
+            version,
+            def_fp,
+            reads,
+            Duration::from_secs_f64(head.ms.max(0.0) / 1000.0),
+        )
     })
 }
 

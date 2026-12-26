@@ -508,24 +508,10 @@ fn seat_of<P>(def: &FeatureDef<P>) -> Option<&Seat<P>> {
 }
 
 impl<P> FeatureDef<P> {
-    /// A seat's link to another component's shaft, with the shaft's body
-    /// (copies, moves and reparents carry it as the other features'
-    /// links).
+    /// A seat's link to another component's shaft, with the shaft's body.
     pub(crate) fn seat_link(&self) -> Option<(BodyUid, &OccurrenceLink)> {
         let seat = seat_of(self)?;
         Some((seat.body()?, seat.link.as_ref()?))
-    }
-
-    /// The same, to change.
-    pub(crate) fn seat_link_mut(&mut self) -> Option<(BodyUid, &mut OccurrenceLink)> {
-        let seat = match self {
-            FeatureDef::Pulley(p) => p.seat.as_mut(),
-            FeatureDef::Gear(g) => g.seat.as_mut(),
-            FeatureDef::PrintableBearing(b) => b.seat.as_mut(),
-            _ => None,
-        }?;
-        let body = seat.body()?;
-        Some((body, seat.link.as_mut()?))
     }
 }
 

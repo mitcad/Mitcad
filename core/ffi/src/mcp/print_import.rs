@@ -22,7 +22,6 @@ impl crate::Document {
     /// the design reads nothing else (no installed slicer folders, not the
     /// application's own file reader).
     pub(crate) fn folder_print_import(&mut self, mut command: Value) -> Result<String, ApiError> {
-        use mitcad_model_api::PrintImportApi;
         let workspace =
             mitcad_mcp::print_import::take_folder_workspace(&mut command).map_err(ApiError)?;
         // Preparation only reads, under the memory guard of a command.
@@ -41,7 +40,7 @@ impl crate::Document {
             {
                 return Err(ApiError(reason));
             }
-            document.command_with_print_reader(&command.to_string(), &reader)
+            mitcad_ffi_commands::command_with_print_reader(document, &command.to_string(), &reader)
         })
     }
 }

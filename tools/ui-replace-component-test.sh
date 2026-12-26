@@ -45,6 +45,8 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'Replace Component: Bracket replaced by Bracket in 2 occurrences, 0 unmatched' \
   'all occurrences replaced, the joint kept, the name kept'
+ui_expect_log 'the replacement has no mount frame End B; the mount frame Wall takes its place, matched by order: check that it is the right one' \
+  'the details say that the mount frame was matched by order'
 ui_expect_log 'Replace Component canceled' 'This one previewed and canceled'
 ui_expect_log 'Replace Component: Bracket replaced by Bracket_v2 in 2 occurrences, 0 unmatched' \
   "all occurrences replaced with the replacement's own name"

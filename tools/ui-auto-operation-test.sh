@@ -5,7 +5,7 @@
 # check-all sources: app/framework/Numbers.cpp
 # check-all sources: app/framework/AutoOperationPolicy.hpp app/framework/Command.hpp
 # check-all sources: app/framework/ExtrudeStartPreference.cpp
-# check-all sources: core/model/src/document/auto_operation.rs core/model-api/src/lib.rs
+# check-all sources: core/model-commands/src/document/auto_operation.rs core/model-api/src/lib.rs
 # check-all sources: geometry/src/contact.cpp geometry/src/boolean.cpp tools/cli
 # Extrude's automatic operation (mitcad#289) for new features, and edits that keep
 # their stored operation (mitcad#868), through the real UI, on a

@@ -14,7 +14,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use mitcad_expr::{
-    AngleUnit, ColumnError, Dims, EvalContext, LengthUnit, Lookup, Quantity, TableColumn, Unit,
+    AngleUnit, ColumnError, Dims, EvalContext, Expr, LengthUnit, Lookup, Quantity, TableColumn,
+    Unit, replace_table_references,
 };
 
 use crate::handle::Handle;
@@ -104,6 +105,16 @@ pub fn uses(text: &str, name: &str) -> bool {
     let mut map = HashMap::new();
     map.insert(name.to_owned(), format!("{name}_"));
     mitcad_expr::rename_names(text, &map) != text
+}
+
+/// Whether an expression looks a value up in a table of the design that
+/// `table` picks by its name (mitcad#6715).
+pub fn reads_table(text: &str, table: &dyn Fn(&str) -> bool) -> bool {
+    mitcad_expr::Expr::parse(text).is_ok_and(|expr| {
+        expr.table_references()
+            .into_iter()
+            .any(|(name, _)| table(name))
+    })
 }
 
 /// One dimensional constraint as the names see it.
@@ -305,4 +316,46 @@ pub fn rename_in(drafting: &mut Drafting, old: &str, new: &str) {
             d.expression = mitcad_expr::rename_names(&d.expression, &map);
         }
     });
+}
+
+/// Whether an expression looks a value up in the design's table `table`,
+/// in its column `column` when given (mitcad#6720).
+pub fn looks_up(text: &str, table: &str, column: Option<&str>) -> bool {
+    Expr::parse(text).is_ok_and(|expr| {
+        expr.table_references()
+            .into_iter()
+            .any(|(t, c)| t == table && column.is_none_or(|column| column == c))
+    })
+}
+
+/// The dimensional constraints' expressions with the design's table `table`
+/// (`column` None) or its column written `new` (mitcad#6720). Whether any
+/// changed.
+pub fn rename_table_in(
+    drafting: &mut Drafting,
+    table: &str,
+    column: Option<&str>,
+    new: &str,
+) -> bool {
+    let reading: Vec<Handle> = drafting
+        .constraints
+        .iter()
+        .filter(|c| {
+            c.dimensional
+                .as_ref()
+                .is_some_and(|d| looks_up(&d.expression, table, column))
+        })
+        .map(|c| c.handle)
+        .collect();
+    if reading.is_empty() {
+        return false;
+    }
+    drafting.constraints.modify_many(&reading, |c| {
+        if let Some(d) = c.dimensional.as_mut()
+            && let Ok(expr) = Expr::parse(&d.expression)
+        {
+            d.expression = replace_table_references(&d.expression, &expr, table, column, new);
+        }
+    });
+    true
 }

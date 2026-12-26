@@ -43,6 +43,7 @@
 #include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/loft.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/surface_sweeps.hpp"
 #include "bundled_test.hpp"
 

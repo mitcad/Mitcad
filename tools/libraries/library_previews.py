@@ -209,14 +209,7 @@ def renderer_available(cli, worker=None):
 def design_bodies(cli, design):
     """The design's bodies as `mitcad-cli info --json` reports them: uid,
     volume, centre and bounding box."""
-    result = run([cli, "info", design, "--json"])
-    if result.returncode != 0:
-        raise PreviewError(f"mitcad-cli info failed: {tail(result)}")
-    try:
-        report = json.loads(result.stdout)
-    except ValueError as e:
-        raise PreviewError(f"mitcad-cli info gave no JSON: {e}")
-    bodies = report.get("bodies") if isinstance(report, dict) else None
+    bodies = design_report(cli, design).get("bodies")
     if not isinstance(bodies, list) or not bodies:
         raise PreviewError("the design has no bodies")
     return bodies
@@ -237,16 +230,68 @@ def apply_appearance(cli, design, look, scratch, name):
     os.remove(finished)
 
 
-def design_report(cli, design):
-    """`mitcad-cli info --json` of a design: its timeline and bodies."""
-    result = run([cli, "info", design, "--json"])
-    if result.returncode != 0:
-        raise PreviewError(f"mitcad-cli info failed: {tail(result)}")
+# The reports of the design files that run_commands and apply_checked wrote
+# (mitcad#7010): {absolute path: (the file's SHA-256, its report)}. `run
+# --json` prints the report that `info --json` of the saved file would, so
+# that a file with the same bytes is not opened again for it: a design with
+# a table of 4800 rows takes as long to open as to change.
+_REPORTS = {}
+
+
+def _content_id(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _report_of(result, command):
     try:
         report = json.loads(result.stdout)
     except ValueError as e:
-        raise PreviewError(f"mitcad-cli info gave no JSON: {e}")
+        raise PreviewError(f"mitcad-cli {command} gave no JSON: {e}")
     return report if isinstance(report, dict) else {}
+
+
+def design_report(cli, design):
+    """`mitcad-cli info --json` of a design: its timeline and bodies. That
+    of the run that wrote the file, while the file is as it wrote it."""
+    known = _REPORTS.get(os.path.abspath(design))
+    if known is not None and os.path.isfile(design) and _content_id(design) == known[0]:
+        return known[1]
+    result = run([cli, "info", design, "--json"])
+    if result.returncode != 0:
+        raise PreviewError(f"mitcad-cli info failed: {tail(result)}")
+    return _report_of(result, "info")
+
+
+def run_commands(cli, commands, target, scratch, name="features", design=None, ask=None):
+    """Runs `commands` on a new design, or on the design file `design`, and
+    saves it as `target`; the script is `<name>.json` in `scratch`. The
+    answer of the query `ask`, asked of the design after the commands, or
+    None. Raises PreviewError when a command fails."""
+    script = os.path.join(scratch, f"{name}.json")
+    with open(script, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(commands, f, indent=1)
+    command = [cli, "run", script, "--json"] + (["--open", design] if design else [])
+    if ask is not None:
+        asked, answered = (os.path.join(scratch, f"{name}-{what}.json") for what in ("query", "answer"))
+        with open(asked, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(ask, f)
+        command += ["--query", asked, answered]
+    result = run(command + ["--save", target])
+    if result.returncode != 0 or not os.path.isfile(target):
+        raise PreviewError(tail(result))
+    _REPORTS[os.path.abspath(target)] = (_content_id(target), _report_of(result, "run"))
+    if ask is None:
+        return None
+    with open(answered, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def design_features(cli, design):
+    """The design's features as its report's timeline lists them."""
+    timeline = design_report(cli, design).get("timeline") or {}
+    features = timeline.get("features") if isinstance(timeline, dict) else timeline
+    return [f for f in features or [] if isinstance(f, dict)]
 
 
 def failed_features(report, names):
@@ -263,41 +308,20 @@ def apply_checked(cli, design, commands, scratch):
     when every feature they add is made; otherwise leaves the file as it
     was. None, or why it was left."""
     names = {c["name"] for c in commands if c.get("cmd") == "add_feature" and c.get("name")}
-    script = os.path.join(scratch, "features.json")
-    with open(script, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(commands, f, indent=1)
     finished = os.path.join(scratch, "features.mitcad")
-    result = run([cli, "run", script, "--open", design, "--save", finished])
-    if result.returncode != 0 or not os.path.isfile(finished):
-        return tail(result)
     try:
-        failed = failed_features(design_report(cli, finished), names)
+        run_commands(cli, commands, finished, scratch, design=design)
     except PreviewError as e:
-        failed = [str(e)]
+        return str(e)
+    known = _REPORTS.pop(os.path.abspath(finished))
+    failed = failed_features(known[1], names)
     if failed:
         os.remove(finished)
         return "; ".join(failed)
     shutil.copyfile(finished, design)
     os.remove(finished)
+    _REPORTS[os.path.abspath(design)] = known
     return None
-
-
-def design_edges(cli, design):
-    """The edges of the design's bodies as `mitcad-cli info --names` lists
-    them: {body uid: [{"name", "curve", "length"}]}."""
-    result = run([cli, "info", design, "--names"])
-    if result.returncode != 0:
-        raise PreviewError(f"mitcad-cli info --names failed: {tail(result)}")
-    edges = {}
-    for line in result.stdout.splitlines():
-        if line.startswith("Edges of ") and ": " in line:
-            uid, _, data = line[len("Edges of "):].partition(": ")
-            try:
-                listed = json.loads(data)
-            except ValueError:
-                continue
-            edges[uid.strip()] = [e for e in listed if isinstance(e, dict)] if isinstance(listed, list) else []
-    return edges
 
 
 # Screw threads (mitcad#526): the sizes the thread feature has. A screw
@@ -319,13 +343,39 @@ def metric_thread(diameter):
     return {"designation": f"M{diameter:g}"}
 
 
-def thread_command(faces, size, length=None, location=None, name="Thread", chamfer_diameter=None):
+# The basic minor diameter of a metric or Unified thread (ISO 68-1) is this
+# many pitches under its major one: an inside thread's bore.
+MINOR_PITCHES = 1.0825317547
+
+
+def row_thread(basis=None):
+    """The size of a thread that follows the row (mitcad#6716): its major
+    diameter and its pitch are the design's parameters d and P. A
+    designation would be the default row's in every row. `basis`: the
+    standard whose profile and name it has (default ISO metric)."""
+    return {"standard": "custom", "custom": dict({"major": "d", "pitch": "P"}, **({"basis": basis} if basis else {}))}
+
+
+def minor_diameter(major="d", pitch="P"):
+    """The bore of an inside thread, as an expression of its size."""
+    return f"{major} - {MINOR_PITCHES} * {pitch}"
+
+
+def thread_command(faces, size, length=None, location=None, name="Thread", chamfer_diameter=None, inside=False):
     """A cosmetic thread feature (`modeled` false: listed by the `threads`
     query, no geometry but its end chamfer) on `faces`, chamfered at the
-    free end (the tip; the end at a head is not free). `chamfer_diameter`
-    (an expression) makes the chamfer follow a configuration row's size,
-    which the thread's designation (the default row's) does not."""
-    definition = {"type": "thread", "faces": faces, "thread": size, "modeled": False, "chamfer": "both"}
+    free end (the tip; the end at a head is not free); a thread `inside` a
+    hole keeps the hole as it is. `size` is a table size (`designation`,
+    `standard`, `class`) or row_thread's. `chamfer_diameter` (an
+    expression) makes the chamfer follow a configuration row's size, which
+    a designation (the default row's) does not."""
+    size = dict(size)
+    custom = size.pop("custom", None)
+    definition = {"type": "thread", "faces": faces, "thread": size, "modeled": False}
+    if custom:
+        definition["custom"] = custom
+    if not inside:
+        definition["chamfer"] = "both"
     if length is not None:
         definition["length"] = length
     if location is not None:
@@ -337,10 +387,47 @@ def thread_command(faces, size, length=None, location=None, name="Thread", chamf
 
 def modelled(thread):
     """A cosmetic thread's definition as a modelled one (the preview's
-    profile): the same faces, size, length and chamfer."""
+    profile): the same faces, size, length and chamfer. A tapped hole's
+    thread is in its hole."""
     definition = dict(thread["def"] if "def" in thread else thread)
+    if definition.get("type") == "hole":
+        definition["thread"] = dict(definition["thread"], modeled=True)
+        return definition
     definition["modeled"] = True
     return definition
+
+
+def thread_commands(commands):
+    """The commands of a script that add threads."""
+    return [c for c in commands if c.get("cmd") == "add_feature" and isinstance(c.get("def"), dict)
+            and c["def"].get("type") == "thread"]
+
+
+def modelling(report, threads):
+    """The commands that model the threads (thread_command's) of the design
+    a report is about, the names of those features, and what is missing. A
+    thread that the design's row leaves out (suppressed) stays left out."""
+    timeline = report.get("timeline") or {}
+    features = timeline.get("features") if isinstance(timeline, dict) else timeline
+    made = {f.get("name"): f for f in features or []
+            if isinstance(f, dict) and f.get("type") in ("thread", "hole")}
+    commands, names, missing = [], set(), []
+    for thread in threads or []:
+        name = thread.get("name", "Thread")
+        feature = made.get(name)
+        if feature is None:
+            missing.append(f"{name}: no such thread in the design")
+        elif not feature.get("suppressed") and feature.get("status") != "suppressed":
+            names.add(name)
+            commands.append({"cmd": "edit_feature", "uid": feature["uid"], "def": modelled(thread)})
+    if threads and not commands and not missing:
+        missing.append("every thread is left out in the row shown")
+    return commands, names, missing
+
+
+def without_thread(expected, threads):
+    """Why a part whose thread is `expected` has none, or None."""
+    return "a threaded part without a thread feature" if expected and not threads else None
 
 
 # What went wrong with a part that a generator made anyway (a thread or a
@@ -792,13 +879,13 @@ def framing_problem(data):
 # ---------------------------------------------------------------------
 # The render step
 
-def preview_key(design, up=None, threads=None):
-    """What a picture is made from: the studio setup, the design file and
-    the threads modelled for it (a picture whose key is the same is
-    kept)."""
+def preview_key(design, up=None, threads=None, setup=None):
+    """What a picture is made from: the studio setup, the design file, the
+    threads modelled for it and the commands that set it up (a picture
+    whose key is the same is kept)."""
     digest = hashlib.sha256()
     digest.update(json.dumps(STUDIO, sort_keys=True).encode("utf-8"))
-    digest.update(json.dumps([up, threads or []], sort_keys=True).encode("utf-8"))
+    digest.update(json.dumps([up, threads or []] + ([setup] if setup else []), sort_keys=True).encode("utf-8"))
     with open(design, "rb") as f:
         digest.update(f.read())
     return f"studio{STUDIO['version']}:{digest.hexdigest()}"
@@ -848,7 +935,19 @@ def turn_commands(report, move):
     return commands
 
 
-def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=False, threads=None):
+def set_up(cli, design, scratch, setup):
+    """A copy of the design after the commands `setup`, for its picture."""
+    work = tempfile.mkdtemp(prefix="setup-", dir=scratch)
+    script, copy = os.path.join(work, "setup.json"), os.path.join(work, "design.mitcad")
+    with open(script, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(setup, f, indent=1)
+    result = run([cli, "run", script, "--open", design, "--save", copy])
+    if result.returncode != 0:
+        raise PreviewError(f"the design could not be set up for its picture: {tail(result)}")
+    return copy
+
+
+def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=False, threads=None, setup=None):
     """The design's picture in the studio: (PNG bytes, "rendered",
     "rendered without its thread (why)" or "kept"). `old` is the
     library's current picture of the part: kept when it was made from the
@@ -857,26 +956,19 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     commands that added the design's cosmetic threads (thread_command): on
     the rendered copy only, each of those features is made modelled (the
     same faces, size, length and chamfer, on the faces as the part has
-    them), so that the picture shows the thread's profile. Raises
+    them), so that the picture shows the thread's profile. `setup`: the
+    commands run on the copy first (a long rod's length). Raises
     PreviewError when the render fails."""
-    threads = [(t.get("name", "Thread"), modelled(t)) for t in threads or []]
-    key = preview_key(design, up, [definition for _, definition in threads])
+    key = preview_key(design, up, [modelled(t) for t in threads or []], setup)
     if not force and old is not None and png_text(old) == key:
         return old, "kept"
+    if setup:
+        design = set_up(cli, design, scratch, setup)
     report = design_report(cli, design)
     if not report.get("bodies"):
         raise PreviewError("the design has no bodies")
     move, view, lights = studio_view(placed_bodies(report), up)
-    timeline = report.get("timeline") or {}
-    features = timeline.get("features") if isinstance(timeline, dict) else timeline
-    uids = {f.get("name"): f.get("uid") for f in features or []
-            if isinstance(f, dict) and f.get("type") == "thread"}
-    commands, missing = [], []
-    for name, definition in threads:
-        if uids.get(name):
-            commands.append({"cmd": "edit_feature", "uid": uids[name], "def": definition})
-        else:
-            missing.append(f"{name}: no such thread in the design")
+    commands, names, missing = modelling(report, threads)
     commands += turn_commands(report, move)
     commands.append({"cmd": "set_render_settings",
                      "environment": STUDIO["environment"],
@@ -899,7 +991,7 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     how = "rendered"
     if threads:
         # A thread the copy could not model leaves the shank plain.
-        failed = missing + failed_features(design_report(cli, staged), {name for name, _ in threads})
+        failed = missing + failed_features(design_report(cli, staged), names)
         if failed:
             how = f"rendered without its thread ({'; '.join(failed)})"
     result = run([cli, "render", staged, "-o", image, "--view", "Preview", "--size", f"{RENDER_SIZE}x{RENDER_SIZE}",

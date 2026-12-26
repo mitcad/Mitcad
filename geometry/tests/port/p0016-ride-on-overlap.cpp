@@ -106,7 +106,7 @@ void test_rims_of_a_plate_wide_enough_are_as_stock() {
   if (!port::valid(rounded)) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(rounded), 480.0 - 2.0 * test::fillet_loss(0.8) * 40.0, 1e-7);
+  CHECK_NEAR(port::volume_of(rounded), 480.0 - 2.0 * test::fillet_loss(0.8) * 40.0);
   CHECK(port::count_of(rounded, TopAbs_FACE) == 8);
 }
 

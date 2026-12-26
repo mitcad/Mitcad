@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# A design's modeless windows go and come with its tab, and an open
+# Parameters window shows the design in sight (mitcad#6691, GitHub
+# mitcad/Mitcad#1932: New Design, Edit Parameters, then a saved design
+# opened; the table still showed the new design's empty parameters). MitCad
+# starts on the Start page (MITCAD_START_PAGE=1); the runner made
+# bracket.mitcad (parameters-window-place.json: the user parameters Width
+# and Depth) in ${MITCAD_TEST_WORK}:
+#   1. New Design, Edit Materials and Edit Parameters, both moved.
+#   2. bracket.mitcad opened in a tab of its own: neither window of the new
+#      design is on screen, and bracket's own Parameters window is, at that
+#      place, with its parameters. Materials was hidden, not closed.
+#   3. The new design's tab: its two windows back where they were,
+#      bracket's gone with its tab.
+#   4. bracket's tab again: its window back; moved there, the new design's
+#      comes to the same place (one place for every design's, mitcad#6043).
+#   5. New Design from the first one: its own Parameters window opens.
+#   6. Closed there and in bracket, no Parameters window opens as the tabs
+#      are chosen.
+# Every Parameters window is titled "Parameters" and names its design in the
+# row under the title bar (mitcad#6769): focus-dialog and expect-dialog-gone
+# find a design's as "Parameters — <design>" (mitcad#6873).
+# Run by tools/ui-design-tab-windows-test.sh (Linux),
+# tools/ui-windows-design-tab-windows-test.ps1 (Windows) and
+# tools/ui-macos-design-tab-windows-test.sh (macOS), Floating and Docked.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+
+# 1. The new design with its two windows.
+mark
+command file.new_design
+wait-log '^New document$' 30
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-windows 1
+mark
+command solid.materials
+# On the libraries alone: an untitled design nothing is made in yet is none
+# for the managers (DocumentHost::designOpen, mitcad#1135).
+wait-log '^Materials opened without a design$' 20
+focus-dialog '^Materials$'
+# Wholly on a small screen there (1024 x 768): a window that is not is moved
+# onto it as it is shown again.
+dialog-resize 900 600
+dialog-move 20 40
+capture-widget-property materials_x materialsManager x
+capture-widget-property materials_y materialsManager y
+focus-main
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$' 10
+focus-dialog '^Parameters — Untitled$'
+wait-log '^Parameters window opened at ' 10
+# Wholly on a small screen too, where a window that is not is moved.
+dialog-resize 700 500
+wait-idle
+dialog-move 40 60
+capture-widget-property parameters_x parametersDialog x
+capture-widget-property parameters_y parametersDialog y
+focus-main
+wait-idle
+
+# 2. The saved design in a tab of its own: its own parameters.
+mark
+open-file '${MITCAD_TEST_WORK}/bracket.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Windows hidden with their design: materials, parameters [(]Untitled[)]$' 10
+# Whatever opens it: the hidden design's table was open, or the last one
+# used was left open.
+wait-log '^Parameters dialog opened$' 60
+wait-log '^Parameters: .*Width = 40 mm [(].*; Depth = Width / 2 [(]' 20
+wait-idle
+expect-document-frame-tabs 2
+expect-dialog-gone '^Parameters — Untitled$'
+expect-dialog-gone '^Materials$'
+expect-no-log '^Materials closed'
+wait-log "^Parameters window design cue: 'bracket' " 10
+focus-dialog '^Parameters — bracket$'
+expect-widget-property parametersDialog windowTitle Parameters
+expect-widget-property parametersDesignRow visible true
+expect-widget-property parametersDesignRow mitcadDesignName bracket
+expect-widget-property parametersDialog x '${parameters_x}'
+expect-widget-property parametersDialog y '${parameters_y}'
+focus-main
+
+# 3. The new design's tab: its windows where they were.
+mark
+document-tab-click 0
+wait-log '^Windows hidden with their design: parameters [(]bracket[)]$' 10
+wait-log '^Windows shown with their design: materials, parameters [(]Untitled[)]$' 10
+wait-idle
+expect-dialog-gone '^Parameters — bracket$'
+focus-dialog '^Materials$'
+expect-widget-property materialsManager x '${materials_x}'
+expect-widget-property materialsManager y '${materials_y}'
+focus-dialog '^Parameters — Untitled$'
+expect-widget-property parametersDialog x '${parameters_x}'
+expect-widget-property parametersDialog y '${parameters_y}'
+expect-no-log '^Parameters dialog opened$'
+focus-main
+
+# 4. bracket's again, moved: the one place goes along.
+mark
+document-tab-click 1
+wait-log '^Windows shown with their design: parameters [(]bracket[)]$' 10
+wait-idle
+expect-dialog-gone '^Parameters — Untitled$'
+expect-dialog-gone '^Materials$'
+focus-dialog '^Parameters — bracket$'
+dialog-move 70 100
+capture-widget-property moved_x parametersDialog x
+capture-widget-property moved_y parametersDialog y
+focus-main
+mark
+document-tab-click 0
+wait-log '^Windows shown with their design: materials, parameters [(]Untitled[)]$' 10
+wait-idle
+focus-dialog '^Parameters — Untitled$'
+expect-widget-property parametersDialog x '${moved_x}'
+expect-widget-property parametersDialog y '${moved_y}'
+focus-main
+
+# 5. Another new design: the table is its own, for it has no parameters yet.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Windows hidden with their design: materials, parameters [(]Untitled[)]$' 10
+wait-log '^New document$' 30
+wait-log '^Parameters dialog opened$' 30
+wait-log "^Parameters window design cue: 'Untitled' " 10
+wait-idle
+expect-document-frame-tabs 3
+expect-dialog-gone '^Parameters — bracket$'
+expect-dialog-gone '^Materials$'
+
+# 6. Closed there and in bracket: none opens as the tabs are chosen.
+focus-dialog '^Parameters — Untitled$'
+expect-widget-property parametersDialog windowTitle Parameters
+expect-widget-property parametersDesignRow visible true
+expect-widget-property parametersDesignRow mitcadDesignName Untitled
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+mark
+document-tab-click 1
+wait-log '^Windows shown with their design: parameters [(]bracket[)]$' 10
+wait-idle
+focus-dialog '^Parameters — bracket$'
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+mark
+document-tab-click 2
+wait-idle
+sleep 500
+expect-no-log '^(Windows shown with their design: |Parameters dialog opened$)'
+expect-dialog-gone '^Parameters( |$)'
+expect-never '^Materials closed'
+expect-never 'TestDriver: FAIL'

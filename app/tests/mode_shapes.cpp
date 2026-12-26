@@ -46,12 +46,13 @@ ResultsMesh triangle(float lift) {
 
 int modeShapesTests() {
   failures = 0;
+  // A frequency and its unit stay on one line (mitcad#6612).
   CHECK(mitcad::simulate::modeLabel({{QStringLiteral("name"), QStringLiteral("Mode 7")},
                                      {QStringLiteral("frequency"), 52.2349},
-                                     {QStringLiteral("rigid"), false}}) == QStringLiteral("Mode 7: 52.2 Hz"));
+                                     {QStringLiteral("rigid"), false}}) == QStringLiteral("Mode 7: 52.2\u00a0Hz"));
   CHECK(mitcad::simulate::modeLabel({{QStringLiteral("name"), QStringLiteral("Mode 1")},
                                      {QStringLiteral("frequency"), 0.0},
-                                     {QStringLiteral("rigid"), true}}) == QStringLiteral("Mode 1: 0 Hz, rigid"));
+                                     {QStringLiteral("rigid"), true}}) == QStringLiteral("Mode 1: 0\u00a0Hz, rigid"));
   CHECK(mitcad::simulate::modeLabel({{QStringLiteral("name"), QStringLiteral("Mode 1")},
                                      {QStringLiteral("multiplier"), 2.6987},
                                      {QStringLiteral("reversed"), false}}) == QStringLiteral("Mode 1: ×2.7"));
@@ -100,6 +101,26 @@ int modeShapesTests() {
     CHECK(deforming.frame(phase).points[8] >= -1e-6f);
   }
   CHECK(!deforming.frame(0.5).showMarkers);
+  for (double phase = 0.0; phase < 1.0; phase += 0.05) {
+    // Not at any moment of it (mitcad#6728).
+    CHECK(deforming.frame(phase).markersLog() == QStringLiteral("Simulation markers: none"));
+  }
+
+  // The supports and loads of Results' Supports and Loads go with the shape,
+  // their symbols as large all the time (mitcad#6728).
+  mitcad::simulate::StudyGlyph arrow;
+  arrow.kind = mitcad::simulate::StudyGlyph::Kind::Load;
+  arrow.arrows.resize(1);
+  ResultsMesh still = triangle(0.0f);
+  still.glyphs.glyphs = {arrow};
+  ResultsMesh bent = triangle(2.0f);
+  arrow.arrows[0].at = {0.0f, 1.0f, 2.0f};
+  bent.glyphs.glyphs = {arrow};
+  const ModeAnimation loaded(still, bent, false);
+  CHECK(same(loaded.frame(0.5).glyphs.glyphs.at(0).arrows.at(0).at[2], 2.0));
+  CHECK(same(loaded.frame(0.25).glyphs.glyphs.at(0).arrows.at(0).at[2], 1.0));
+  CHECK(same(loaded.frame(0.0).glyphs.glyphs.at(0).arrows.at(0).at[2], 0.0));
+  CHECK(same(loaded.frame(0.25).glyphs.symbolSize(), loaded.frame(0.5).glyphs.symbolSize()));
   return failures;
 }
 

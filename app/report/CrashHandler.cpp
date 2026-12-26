@@ -667,7 +667,26 @@ const char* signalName(int number) {
 
 constexpr int kSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
 
-void writeReport(int signal, const void* address) {
+// Whether another process sent the signal, not a fault or an abort() of
+// this one (mitcad#6836: a hang ended from outside read as a crash). Only
+// getpid() is called, as in a signal handler.
+bool sentFromOutside(const siginfo_t* info) {
+  if (info == nullptr) {
+    return false;
+  }
+#ifdef __APPLE__
+  // The kernel gives a sent signal the code 0, not SI_USER, and always its
+  // sender; a fault can have the code 0 too, and then no sender.
+  const bool sent = (info->si_code == 0 || info->si_code == SI_USER || info->si_code == SI_QUEUE) && info->si_pid > 0;
+#else
+  // raise() and abort() come as SI_TKILL. A sender outside this process's
+  // container has the process id 0 here.
+  const bool sent = info->si_code == SI_USER || info->si_code == SI_QUEUE;
+#endif
+  return sent && info->si_pid != getpid();
+}
+
+void writeReport(int signal, const void* address, bool outside) {
   ReportName name;
   reportName(name, static_cast<unsigned long long>(getpid()));
   char path[kPathSize + 80] = "";
@@ -697,6 +716,9 @@ void writeReport(int signal, const void* address) {
   putLine(file, "time", number(static_cast<unsigned long long>(std::time(nullptr)), digits));
   putLine(file, "signal", signalName(signal));
   putLine(file, "address", at);
+  if (outside) {
+    putLine(file, "sent-by", "another process"); // which one is not written
+  }
   putLine(file, "message", g_message);
   put(file, "stack:\n");
 #ifdef MITCAD_HAS_BACKTRACE
@@ -719,7 +741,9 @@ void writeReport(int signal, const void* address) {
 
 void onSignal(int number, siginfo_t* info, void*) {
   if (g_entered.exchange(1) == 0) {
-    writeReport(number, info != nullptr && number != SIGABRT ? info->si_addr : nullptr);
+    // A sent signal has no address: its place holds the sender's ids.
+    const bool outside = sentFromOutside(info);
+    writeReport(number, info != nullptr && number != SIGABRT && !outside ? info->si_addr : nullptr, outside);
   }
   // As without this handler: the default action, once this returns (the
   // signal is blocked meanwhile; a fault also comes again by itself).

@@ -8,8 +8,9 @@
 # macOS, as tools/ui-sketch-spline-handles-test.sh (Linux): the shared
 # steps tools/ui-scripts/sketch-spline-handles.mitcad-ui on the design
 # mitcad-cli makes from its .json. A handle's length and angle, one handle
-# level, two handles equal: fully constrained without construction lines.
-# In the Floating and the Docked layout.
+# level, two handles equal: fully constrained without construction lines; a
+# handle's tip on a point, a handle as long as a line and the tip's distance
+# from a line (mitcad#6707). In the Floating and the Docked layout.
 # Usage: bash tools/ui-macos-sketch-spline-handles-test.sh <app> <mitcad-cli> [out directory]
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -34,6 +35,9 @@ for layout in floating docked; do
   ui_expect_log 'Added constraint handle_horizontal k[0-9]+ on c4:p1:after' "Horizontal/Vertical takes one handle ($layout)"
   ui_expect_log 'Added dimension k[0-9]+ handle_angle d[0-9]+ = 45' "Sketch Dimension takes a handle's angle to a line ($layout)"
   ui_expect_log 'Added constraint handle_equal k[0-9]+ on c4:p2:after, c4:p1:after' "Equal takes two handles ($layout)"
+  ui_expect_log 'Added constraint coincident k[0-9]+ on c4:p3:before, p10' "Coincident takes a handle's tip and a point ($layout)"
+  ui_expect_log 'Added constraint handle_equal k[0-9]+ on c4:p3:before, c13' "Equal takes a handle and a line ($layout)"
+  ui_expect_log 'Added dimension k[0-9]+ point_line_distance d[0-9]+ = 23' "Sketch Dimension takes a tip's distance from a line ($layout)"
   ui_expect_log 'TestDriver: done' "the handle picks, the model checks and the undo ran ($layout)"
   ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' "all assertions passed ($layout)"
 done

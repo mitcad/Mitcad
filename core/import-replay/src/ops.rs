@@ -7,7 +7,7 @@
 //! combine is found with the history: the bodies the next state changed
 //! are its target and tools; so are the faces a replace face replaced.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mitcad_dump::{Detail, EntityName, Fingerprint, Geometry, Reference, TimelineItem, Vec3};
 use mitcad_model::{BodyUid, Cylinder, FaceInfo, FaceName, FeatureUid, Kernel, Plane};
@@ -19,7 +19,7 @@ use crate::scaffold::CandidateCore;
 use crate::{Candidate, Importer, InputProvenance, features, refs};
 
 /// An item's detail as its JSON object (typed details written back).
-fn detail_map(item: &TimelineItem) -> Map<String, Value> {
+pub(crate) fn detail_map(item: &TimelineItem) -> Map<String, Value> {
     item.detail
         .as_ref()
         .and_then(|d| serde_json::to_value(d).ok())
@@ -2001,6 +2001,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         for c in &mut candidates {
             c.defs.iter_mut().for_each(on_original_bodies);
         }
+        // Copies whose edges the file left as they are (mitcad#3375).
+        if object_type == "CircularPatternFeature" {
+            self.leave_kept_edges(item, &mut candidates);
+        }
         // A definition both decoded and guessed is tried once.
         let mut seen: Vec<Vec<Value>> = Vec::new();
         candidates.retain(|c| {
@@ -2015,11 +2019,86 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // large bodies its roundings take tens of seconds, and the guesses
         // often give the state first (mitcad#105). One without them that
         // gives the state only approximately is not taken before it has
-        // been tried ([`dressed_after`], mitcad#4274).
+        // been tried ([`dressed_after`], mitcad#4274). Where the item's
+        // state shows the roundings on the copies, that definition comes
+        // first of all: the ones without them cannot give the state, and
+        // each took its share of the item's time (mitcad#6282).
         if self.oracle.enabled {
-            candidates.sort_by_key(|c| c.note.as_deref() == Some(DRESSED));
+            if self.state_shows_dressups(item, &candidates) {
+                candidates.sort_by_key(|c| !repeats_dressups(c));
+                for c in candidates.iter_mut().filter(|c| repeats_dressups(c)) {
+                    c.first = true;
+                }
+            } else {
+                candidates.sort_by_key(repeats_dressups);
+            }
         }
         Ok(candidates)
+    }
+
+    /// Whether the state of a pattern's or mirror's item has its objects'
+    /// fillets and chamfers on the copies (mitcad#6282, [`dressed_state`]):
+    /// told from the faces the state adds to the one before it and the faces
+    /// the objects have on the replay's bodies. False where the candidates
+    /// are not of both kinds, or the item's count is not read.
+    fn state_shows_dressups(&mut self, item: &TimelineItem, candidates: &[Candidate]) -> bool {
+        let Some(dressed) = candidates.iter().find(|c| repeats_dressups(c)) else {
+            return false;
+        };
+        let dressed = copied_features(dressed);
+        let Some(plain) = candidates
+            .iter()
+            .filter(|c| makes_copies(c) && !repeats_dressups(c))
+            .map(copied_features)
+            .find(|p| !p.is_empty() && p.len() < dressed.len() && p.is_subset(&dressed))
+        else {
+            return false;
+        };
+        let Some(copies) = copy_count(item) else {
+            return false;
+        };
+        if !self.pending.is_empty() {
+            return false;
+        }
+        let (Some(index), Some(cursor)) = (item.index, self.oracle.cursor) else {
+            return false;
+        };
+        let Some(state) = self.oracle.item_state(index) else {
+            return false;
+        };
+        let kernel = self.doc.kernel();
+        let faces = |sigs: Vec<Sig>| sigs.iter().map(|s| s.faces).sum::<usize>();
+        let Some(before) = self.oracle.try_sigs(kernel, cursor).map(faces) else {
+            return false;
+        };
+        let Some(after) = self.oracle.try_sigs(kernel, state).map(faces) else {
+            return false;
+        };
+        let added = after.saturating_sub(before);
+        let (mut own, mut rounded) = (0, 0);
+        for body in crate::body_scope::bodies(self.doc) {
+            let Ok(names) = kernel.face_name_lists(body.shape) else {
+                return false;
+            };
+            for name in names.iter().filter_map(|all| all.first()) {
+                let maker: Option<FeatureUid> = name.split(':').next().and_then(|f| f.parse().ok());
+                match maker {
+                    Some(f) if plain.contains(&f) => own += 1,
+                    Some(f) if dressed.contains(&f) => rounded += 1,
+                    _ => {}
+                }
+            }
+        }
+        let shows = dressed_state(added, copies, own, rounded);
+        if crate::tracing() {
+            eprintln!(
+                "import: {}: its state adds {added} faces for {copies} copies of {own} faces and \
+                 {rounded} rounded ones: the copies {} their roundings",
+                crate::item_name(item),
+                if shows { "have" } else { "do not show" }
+            );
+        }
+        shows
     }
 
     /// [`Importer::translate_op`]'s candidates as decoded and guessed.
@@ -4125,10 +4204,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // holes, mitcad#2830), the planar face through all its points
         // facing that way; without one the plane the file starts it on
         // (mitcad#6193: a plane tangent to a shaft or through its axis, in
-        // which the body has no face); else the first planar face through
-        // its position (a hole on a side wall at the height of a top face
-        // took the top face and went down).
+        // which the body has no face), without that the plane of its sketch
+        // (mitcad#6209); else the first planar face through its position (a
+        // hole on a side wall at the height of a top face took the top face
+        // and went down).
         let mut start = None;
+        let mut on_sketch = None;
         let mut found = None;
         if named.is_none() && on_plane.is_none() {
             let faces = refs::planar_faces(self.doc);
@@ -4146,24 +4227,29 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 start = self.hole_start_plane(d);
             }
             if found.is_none() && start.is_none() {
+                on_sketch = self.hole_on_sketch(d);
+            }
+            if found.is_none() && start.is_none() && on_sketch.is_none() {
                 found = faces.iter().find(|(_, _, p)| through(p, &at)).map(shown);
             }
         }
         let decoded_start = start.is_some();
         let turned = start.as_ref().is_some_and(|(_, turned)| *turned);
         let on_plane = on_plane.or_else(|| start.map(|(plane, _)| plane));
-        let inferred_face = named.is_none() && on_plane.is_none();
+        let sketch_placed = on_sketch.is_some();
+        let inferred_face = named.is_none() && on_plane.is_none() && !sketch_placed;
         let (body, face) = match (named, &on_plane) {
             (Some((b, f)), _) => (b.to_string(), f.to_string()),
             (None, Some(_)) => (String::new(), String::new()),
+            (None, None) if sketch_placed => (String::new(), String::new()),
             (None, None) => found.ok_or("no planar face through its position")?,
         };
         let kind = get("holeType")
             .and_then(Value::as_str)
             .ok_or("its hole type was not decoded")?;
         let mut def = self.hole_def(d, &body, &face, &points, kind)?;
-        let on_face = !inferred_face && on_plane.is_none();
-        let face_placed = on_plane.is_none();
+        let on_face = !inferred_face && on_plane.is_none() && !sketch_placed;
+        let face_placed = on_plane.is_none() && !sketch_placed;
         let plane_placed = on_plane.is_some();
         if let Some(plane) = on_plane {
             def["placement"] = json!({"type": "plane", "plane": plane, "points": points});
@@ -4171,6 +4257,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // (The plane's normal in the replay may point the other way.)
         if turned {
             def["flip"] = json!(true);
+        }
+        if let Some((placement, flip)) = on_sketch {
+            def["placement"] = placement;
+            if flip {
+                def["flip"] = json!(true);
+            }
         }
         // A hole on a face of another component's body (mitcad#4300): the
         // item's operation changes the bodies of its own component, the
@@ -4280,9 +4372,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         predicted: None,
                         input_provenance: if inferred_face {
                             crate::InputProvenance::Inferred
-                        } else if !guess && !undirected {
+                        } else if !guess && (sketch_placed || !undirected) {
                             // The face or plane, position, type, depth and
-                            // direction are decoded (mitcad#25).
+                            // direction are decoded (mitcad#25), or the
+                            // sketch, its points and the direction
+                            // (mitcad#6209).
                             crate::InputProvenance::Read
                         } else {
                             crate::InputProvenance::Unknown
@@ -4310,6 +4404,39 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .map(|p| geom::cross(p.x_axis, p.y_axis))?;
         let along = geom::dot(normal, outward);
         (along.abs() > 1.0 - 1e-6).then_some((plane, along < 0.0))
+    }
+
+    /// A `.ipt` hole on the points of its sketch (`_ipt_sketch`), where the
+    /// replay has no planar face through them that faces the hole's
+    /// direction (mitcad#6209): the hole starts on the sketch's plane, in
+    /// the open, and is drilled against its decoded direction. A hole
+    /// through a shaft's wall drilled from the plane through its axis was
+    /// taken from the keyway's bottom on its way instead: the same hole
+    /// there, but a circular pattern's copy, where no keyway lies, stopped
+    /// short of the bore. The `sketch_points` placement and whether the
+    /// hole is flipped (its direction against the sketch's normal); `None`
+    /// where the direction does not run along the sketch's normal.
+    fn hole_on_sketch(&self, d: &Map<String, Value>) -> Option<(Value, bool)> {
+        let direction = hole_direction(d)?;
+        let on = d.get("_ipt_sketch")?;
+        let info = self.sketches.get(&on.get("timeline_index")?.as_i64()?)?;
+        let points = on
+            .get("points")?
+            .as_array()?
+            .iter()
+            .map(|id| info.ids.get(id.as_str()?))
+            .collect::<Option<Vec<_>>>()
+            .filter(|points| !points.is_empty())?;
+        let along = geom::dot(
+            geom::normal(&self.doc.sketch_output(info.uid)?.frame),
+            direction,
+        );
+        (along.abs() > 1.0 - 1e-6).then(|| {
+            (
+                json!({"type": "sketch_points", "sketch": info.uid.to_string(), "points": points}),
+                along < 0.0,
+            )
+        })
     }
 
     /// A hole from the history: each piece of material the item's state
@@ -6648,6 +6775,64 @@ pub(crate) fn makes_copies(c: &Candidate) -> bool {
     })
 }
 
+/// The features a pattern's or mirror's candidate copies.
+fn copied_features(c: &Candidate) -> BTreeSet<FeatureUid> {
+    c.defs
+        .last()
+        .and_then(|d| d["objects"]["features"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|u| u.as_str()?.parse().ok())
+        .collect()
+}
+
+/// How many copies a pattern's or mirror's item makes beside its original,
+/// by the counts the file gives; `None` where one is not read, for a pattern
+/// spread both ways (the count is then of each side or of all, as the item
+/// says) and for elements the item leaves out.
+fn copy_count(item: &TimelineItem) -> Option<usize> {
+    let d = detail_map(item);
+    let count = |key: &str| {
+        let value = reference(d.get(key)?)?.parameter()?.value?;
+        (value.is_finite() && value >= 1.0).then(|| value.round() as usize)
+    };
+    let set = |key: &str| d.get(key).and_then(Value::as_bool) == Some(true);
+    if [
+        "isSymmetric",
+        "isSymmetricInDirectionOne",
+        "isSymmetricInDirectionTwo",
+    ]
+    .iter()
+    .any(|k| set(k))
+        || d.get("suppressedElementsIds")
+            .and_then(Value::as_array)
+            .is_some_and(|ids| !ids.is_empty())
+    {
+        return None;
+    }
+    let all = match item.object_type()? {
+        "MirrorFeature" => 2,
+        "CircularPatternFeature" => count("quantity")?,
+        "RectangularPatternFeature" => {
+            let two = match d.get("quantityTwo") {
+                None | Some(Value::Null) => 1,
+                Some(_) => count("quantityTwo")?,
+            };
+            count("quantityOne")?.checked_mul(two)?
+        }
+        _ => return None,
+    };
+    all.checked_sub(1).filter(|n| *n > 0)
+}
+
+/// Whether `added` faces are nearer to `copies` copies of the objects' `own`
+/// faces with their `rounded` ones than to copies without them.
+fn dressed_state(added: usize, copies: usize, own: usize, rounded: usize) -> bool {
+    let plain = copies.saturating_mul(own);
+    let dressed = copies.saturating_mul(own + rounded);
+    rounded > 0 && added > 0 && added.abs_diff(dressed) < added.abs_diff(plain)
+}
+
 /// Whether a pattern or mirror that does not repeat its objects' fillets and
 /// chamfers has a candidate after it (`later`) of the same kind that does
 /// (mitcad#4274). Where the history checks the item, the one that repeats
@@ -7831,30 +8016,32 @@ mod taper_and_offset_tests {
         assert!(taper_diameters(json!({"threadType": "NPT"}).as_object()).is_none());
     }
 
-    /// The fine pitches of optics in MitCad's thread table (mitcad#3869):
-    /// a file's ISO metric M30x1, M42x1 and M50x0.75 are taken as they are,
-    /// with their class and hand, on the shared table's pitch; a pitch the
-    /// table does not have is still refused.
+    /// The fine pitches of optics in MitCad's thread table (mitcad#3869)
+    /// and M36x1 (mitcad#3908): a file's ISO metric M30x1, M36x1, M42x1 and
+    /// M50x0.75 are taken as they are, with their class and hand; a pitch
+    /// the table does not have is still refused. (Their pitches and
+    /// diameters: the table's own tests.)
     #[test]
     fn the_fine_pitches_of_optics_are_read_as_iso_metric_threads() {
-        use mitcad_model::features::thread_table::{self, ThreadStandard};
-        for (designation, class, internal, pitch) in [
-            ("M30x1", "6g", false, 1.0),
-            ("M42x1", "6H", true, 1.0),
-            ("M50x0.75", "6H", true, 0.75),
+        for (designation, class, internal, right) in [
+            ("M30x1", "6g", false, true),
+            ("M36x1", "6g", false, true),
+            ("M36x1", "6H", true, false),
+            ("M42x1", "6H", true, true),
+            ("M50x0.75", "6H", true, true),
+            // ISO 261's clause 5.4 (mitcad#7006).
+            ("M12x0.5", "6H", true, true),
         ] {
             let info = json!({"threadType": "ISO Metric profile",
                               "threadDesignation": designation, "threadClass": class,
-                              "isRightHanded": true});
+                              "isRightHanded": right});
             let (spec, note) = thread_spec(info.as_object(), None, Some(internal))
                 .unwrap_or_else(|e| panic!("{designation}: {e}"));
             assert_eq!(
                 spec,
-                json!({"designation": designation, "class": class, "right_handed": true})
+                json!({"designation": designation, "class": class, "right_handed": right})
             );
             assert_eq!(note, None, "{designation}");
-            let data = thread_table::lookup(ThreadStandard::IsoMetric, designation).unwrap();
-            assert!((data.pitch - pitch).abs() < 1e-12, "{designation}");
         }
         let info = json!({"threadType": "ISO Metric profile", "threadDesignation": "M42x0.5"});
         assert!(thread_spec(info.as_object(), None, Some(true)).is_err());
@@ -8585,6 +8772,39 @@ mod dressed_after_tests {
         // Nor a rounding: it seeks closer definitions on its own terms.
         let fillet = Candidate::new(json!({"type": "fillet", "edges": [], "radius": "2 mm"}));
         assert!(!dressed_after(&fillet, &later));
+    }
+
+    /// What tells that a state's copies have the roundings (mitcad#6282).
+    #[test]
+    fn a_state_with_rounded_copies_is_told_by_its_faces() {
+        // The reported design's bosses, 14 by 77 of two faces and two
+        // roundings, six of them on no material and some faces joined.
+        assert!(dressed_state(4269, 1077, 2, 2));
+        assert!(!dressed_state(2142, 1077, 2, 2));
+        // Nothing added, or no rounding left on the body: not told.
+        assert!(!dressed_state(0, 1077, 2, 2));
+        assert!(!dressed_state(12, 3, 4, 0));
+        let item = |detail: Value| -> TimelineItem {
+            serde_json::from_value(json!({
+                "index": 19, "name": "R-Pattern1", "objectType": "RectangularPatternFeature",
+                "detail": detail
+            }))
+            .expect("an item")
+        };
+        let count = |v: f64| json!({"kind": "parameter", "expression": v.to_string(), "value": v});
+        let mut detail = json!({"quantityOne": count(14.0), "quantityTwo": count(77.0),
+                                "isSymmetricInDirectionOne": false});
+        assert_eq!(copy_count(&item(detail.clone())), Some(1077));
+        detail["isSymmetricInDirectionOne"] = json!(true);
+        assert_eq!(copy_count(&item(detail)), None);
+        assert_eq!(
+            copy_count(&item(json!({"quantityOne": count(4.0)}))),
+            Some(3)
+        );
+        // The features a candidate copies.
+        let dressed = copied_features(&circular(&["F40", "F41"], true));
+        let plain = copied_features(&circular(&["F40"], false));
+        assert!(plain.is_subset(&dressed) && plain.len() == 1 && dressed.len() == 2);
     }
 }
 

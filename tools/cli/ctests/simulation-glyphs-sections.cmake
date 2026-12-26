@@ -6,6 +6,8 @@
 # sections across x by their share and across z through a point, refused in
 # words without a normal, past the bodies or with both an origin and a
 # share; a 5 mm size on the whole body of a 10 mm study meshes it as a 5 mm
-# study does.
+# study does; the elements' edges, a grid and the supports and loads over the
+# results, going with the shape, and the glyphs of a load or a support before
+# it is in its study the same as after (mitcad#6728).
 add_test(NAME cli.simulation_glyphs_sections
   COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_glyphs_sections.json")

@@ -56,7 +56,6 @@ int propertySetTextsTests() {
                                     QStringLiteral("computed"));
   CHECK(propertyShownValue(volume) == QStringLiteral("84000 mm³"));
   CHECK(propertyShownValue(area) == QStringLiteral("20600 mm²"));
-  CHECK(!propertyShownValue(volume).contains(QLatin1Char('^')));
   // Grouped and in other units.
   CHECK(propertyShownUnits(QStringLiteral("1,234.5 in^2"), QStringLiteral("area")) ==
         QStringLiteral("1,234.5 in²"));

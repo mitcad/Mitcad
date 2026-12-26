@@ -9,7 +9,7 @@ use crate::def::SketchDef;
 use crate::edit::{PointInput, SketchEdit};
 use crate::geometry::{Curve2, P2, dist};
 use crate::ids::FeatureUid;
-use crate::modify::{BreakAt, BreakMode, DragTarget};
+use crate::modify::{BreakAt, BreakMode, DragTarget, Item};
 use crate::parameters::Parameters;
 use crate::values::ValueInput;
 
@@ -91,9 +91,23 @@ fn the_tool_refuses_conics_without_a_shape() {
         .unwrap_err()
     };
     assert!(draw(&mut edit, A, 1.5).contains("between 0 and 1"));
+    assert!(draw(&mut edit, A, 1.0).contains("between 0 and 1"));
     assert!(draw(&mut edit, A, 0.0).contains("between 0 and 1"));
     assert!(draw(&mut edit, [7.0, 0.0], 0.5).contains("line through its ends"));
     assert!(draw(&mut edit, E, 0.5).contains("shoulder is at one of its ends"));
+    let error = edit
+        .conic(
+            PointInput::At(S),
+            PointInput::At(S),
+            PointInput::At(A),
+            None,
+            false,
+        )
+        .unwrap_err();
+    assert!(
+        error.contains("start and end are at the same place"),
+        "{error}"
+    );
     let shared = edit.add_point([5.0, 5.0]);
     let error = edit
         .conic(
@@ -211,6 +225,16 @@ fn a_trimmed_conic_is_a_conic_on_the_same_curve() {
     assert!((piece.start[0] - 6.0).abs() < 1e-6, "{piece:?}");
     assert!(dist(piece.end, E) < 1e-9);
     on_curve(&piece, &whole);
+    // The other end's side of another line: the start stays.
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let c = conic(&mut edit, 0.7);
+    line(&mut edit, [15.0, -5.0], [15.0, 20.0]);
+    edit.trim(c, [18.0, 1.8]).unwrap();
+    let piece = solved_conic(&edit, c);
+    assert!((piece.end[0] - 15.0).abs() < 1e-6, "{piece:?}");
+    assert!(dist(piece.start, S) < 1e-9);
+    on_curve(&piece, &whole);
 }
 
 /// Break at a crossing line: two conics on the same curve, smooth where
@@ -252,4 +276,120 @@ fn an_extended_conic_runs_on_along_its_curve() {
     let x = 10.0 + 10.0 * 2f64.sqrt();
     assert!(dist(piece.end, [x, -5.0]) < 1e-6, "{piece:?}");
     assert!(dist(piece.start, S) < 1e-9);
+}
+
+/// The Rho each of these conics is solved with.
+fn solved_rhos(edit: &SketchEdit, curves: &[EntityUid]) -> Vec<f64> {
+    curves.iter().map(|c| solved_conic(edit, *c).rho).collect()
+}
+
+#[track_caller]
+fn all_near(rhos: &[f64], want: f64) {
+    assert!(rhos.iter().all(|r| (r - want).abs() < 1e-9), "{rhos:?}");
+}
+
+/// A pattern's copies of a conic take its Rho (mitcad#6468): a new one of
+/// the original, one set on a copy, and a parameter's changed after the
+/// edit; stored too, so that they keep it when the pattern is freed.
+#[test]
+fn a_patterns_conics_follow_the_originals_rho() {
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let c = conic(&mut edit, 0.5);
+    let steps = [ValueInput::Number(30.0), ValueInput::Number(10.0)];
+    let pattern = edit
+        .rectangular_pattern(
+            &[Ref::Curve(c)],
+            [1.0, 0.0],
+            None,
+            [3, 1],
+            [&steps[0], &steps[1]],
+            [false, false],
+        )
+        .unwrap();
+    let copies: Vec<EntityUid> = edit.def.conic_sources().into_keys().collect();
+    assert_eq!(copies.len(), 2);
+    all_near(&solved_rhos(&edit, &copies), 0.5);
+    edit.set_conic_rho(c, &ValueInput::Number(0.8)).unwrap();
+    all_near(&solved_rhos(&edit, &copies), 0.8);
+    // Set on a copy, it is the original's.
+    edit.set_conic_rho(copies[1], &ValueInput::Name("0.2 + 0.1".to_owned()))
+        .unwrap();
+    assert!(edit.def.conic_rho(c).is_some() && edit.def.conic_rho(copies[1]).is_none());
+    all_near(&solved_rhos(&edit, &[c, copies[0], copies[1]]), 0.3);
+    let (def, _) = edit.finish().unwrap();
+
+    // Freed, the copies are conics of their own with the Rho they had.
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    edit.remove(&[Item::Constraint(pattern)]).unwrap();
+    assert!(edit.def.conic_sources().is_empty());
+    edit.set_conic_rho(c, &ValueInput::Number(0.6)).unwrap();
+    all_near(&solved_rhos(&edit, &[c]), 0.6);
+    all_near(&solved_rhos(&edit, &copies), 0.3);
+}
+
+/// A mirrored conic has its original's Rho (mitcad#6468), set on either,
+/// and a mirror image of it too; until the symmetry goes or one of them is
+/// cut to a piece with a Rho of its own.
+#[test]
+fn a_mirrored_conic_follows_the_originals_rho() {
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let c = conic(&mut edit, 0.5);
+    let upright = line(&mut edit, [30.0, 0.0], [30.0, 20.0]);
+    let level = line(&mut edit, [0.0, -20.0], [20.0, -20.0]);
+    let mirrored = |edit: &mut SketchEdit, of: EntityUid, axis: EntityUid| {
+        edit.mirror(&[Ref::Curve(of)], axis).unwrap()[0].uid()
+    };
+    let image = mirrored(&mut edit, c, upright);
+    let second = mirrored(&mut edit, image, level);
+    let all = [c, image, second];
+    edit.set_conic_rho(c, &ValueInput::Number(0.7)).unwrap();
+    all_near(&solved_rhos(&edit, &all), 0.7);
+    edit.set_conic_rho(second, &ValueInput::Number(0.4))
+        .unwrap();
+    all_near(&solved_rhos(&edit, &all), 0.4);
+
+    // The second image's symmetries deleted: it keeps its Rho.
+    let points = edit.def.entity(second).unwrap().kind.points();
+    let ties: Vec<Item> = edit
+        .def
+        .constraints
+        .iter()
+        .filter(|k| k.kind.refs().iter().any(|r| points.contains(&r.uid())))
+        .map(|k| Item::Constraint(k.id))
+        .collect();
+    assert_eq!(ties.len(), 3);
+    edit.remove(&ties).unwrap();
+    edit.set_conic_rho(c, &ValueInput::Number(0.6)).unwrap();
+    all_near(&solved_rhos(&edit, &[c, image]), 0.6);
+    all_near(&solved_rhos(&edit, &[second]), 0.4);
+
+    // The original deleted: its image keeps the Rho it had.
+    edit.remove(&[Item::Entity(Ref::Curve(c))]).unwrap();
+    assert!(edit.def.conic_links.is_empty());
+    all_near(&solved_rhos(&edit, &[image]), 0.6);
+}
+
+/// A trimmed original has a piece's Rho, which is not its image's.
+#[test]
+fn a_trimmed_original_leaves_its_image_as_it_is() {
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let c = conic(&mut edit, 0.7);
+    let axis = line(&mut edit, [30.0, 0.0], [30.0, 20.0]);
+    let image = edit.mirror(&[Ref::Curve(c)], axis).unwrap()[0].uid();
+    line(&mut edit, [5.0, -5.0], [5.0, 20.0]);
+    edit.trim(c, [1.0, 1.0]).unwrap();
+    assert!(edit.def.conic_links.is_empty());
+    let left = edit.def.entity(c).map(|e| e.kind.clone());
+    let Some(EntityKind::Conic { rho, .. }) = left else {
+        panic!("a conic is left: {left:?}");
+    };
+    assert!((rho - 0.7).abs() > 1e-3, "a piece's own Rho: {rho}");
+    let kept = edit.def.entity(image).map(|e| e.kind.clone());
+    assert!(
+        matches!(kept, Some(EntityKind::Conic { rho, .. }) if (rho - 0.7).abs() < 1e-9),
+        "{kept:?}"
+    );
 }

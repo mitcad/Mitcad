@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_mesh.rs: shaded meshes of a body's
+// C++ half of core/ffi-kernel/src/kernel/face_mesh.rs: shaded meshes of a body's
 // faces for USDZ export (mitcad#123).
 
 #include <cstdint>

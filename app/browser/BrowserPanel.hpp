@@ -224,6 +224,10 @@ struct BrowserNode {
   bool transparent = false;
   // A body: a mesh body (mitcad#399); its item's geometry is "mesh".
   bool mesh = false;
+  // A body that is a board a Bend Board bent: its shape now, "flat" or
+  // "bent", shown as a badge after its name; empty for every other body. A
+  // click on the badge switches the board to its other shape.
+  QString boardShape;
   // A body, a component or a Bodies folder that Isolate leaves out
   // (mitcad#1700): its eye is off whatever `visible` says (dimmed when only
   // the isolation hides it), and a click adds it to the isolation.
@@ -607,8 +611,16 @@ public:
   // folded; a tree that fits stays as it opened. Logged: "Browser opened
   // folded: <n> rows would not fit (<visible> visible)" or "Browser opened
   // expanded: <n> rows (<visible> visible)". Later rebuilds keep the rows as
-  // they are.
-  void designOpened();
+  // they are. With `folds` (mitcad#6572: the states rowFolds gave when the
+  // design was last closed) the rows open as they were left and nothing is
+  // fitted; a row they do not name takes its default, a state of a row that
+  // is gone does nothing. Logged: "Browser opened as left: <n> rows
+  // remembered".
+  void designOpened(const QHash<QString, bool>& folds = {});
+  // The states to keep for the design's next opening, by row key: those of
+  // the rows there are with rows under them. None while every row is as the
+  // design opened by itself (its defaults, or folded to fit).
+  QHash<QString, bool> rowFolds() const;
   // Fold state that follows an occurrence moved to another parent
   // (mitcad#3632, GitHub mitcad/Mitcad#1229): Move to Component…, a drag
   // onto another component's row, several rows or a rigid group at once,
@@ -695,6 +707,12 @@ public:
   void setSketchPlaneText(std::function<SketchPlaneText(const QString& sketch)> text) {
     m_sketchPlaneText = std::move(text);
   }
+  // The Copy and Paste keys on rows other than CAM's (mitcad#6585): the
+  // window copies the selected components and bodies or pastes
+  // (MainWindow::clipboardKey). False when the key is not the design's, as
+  // Copy with no component or body selected: the row's text is copied then,
+  // as in any list.
+  void setClipboardKeys(std::function<bool(bool paste, bool autoRepeat)> keys) { m_clipboardKeys = std::move(keys); }
   // Closes an open rename editor without renaming; false when none is open.
   bool cancelEditing();
   // Rename's fx on a component's or a body's row (mitcad#3861): ends the
@@ -833,6 +851,7 @@ public:
     QVector<QRect> sketches;
     bool sketchList = false;
     QRect policy; // the design policy's badge (mitcad#4042; empty without one)
+    QRect board;  // a bent board's Flat or Bent (empty without one)
   };
   RowPlaces rowPlaces(const QString& path) const;
   // Whether `at` (in the tree's viewport) is on `row`'s Show eye where a
@@ -908,6 +927,8 @@ signals:
   void eyeSwipeEnded(bool cancelled);
   // The Assembly Pose marker left of a component row's eye (mitcad#3494).
   void assemblyPoseClicked(const mitcad::BrowserNode& node);
+  // The Flat or Bent after a bent board's name.
+  void boardShapeClicked(const mitcad::BrowserNode& node);
   void activateClicked(const mitcad::BrowserNode& node);
   // The Root row's preset icon clicked (mitcad#3547): Design Policy for the
   // root, its presets checked against what the root holds.
@@ -995,6 +1016,9 @@ protected:
   // The theme changed (mitcad#1104): the rows painted again in its colours
   // and their name colours logged (logRowColours).
   void changeEvent(QEvent* event) override;
+  // Out of sight (the Start page, a folded card): the rows' places are
+  // logged again when it shows, also where they were (mitcad#6943).
+  void hideEvent(QHideEvent* event) override;
 
 private:
   friend class BrowserTree;
@@ -1135,6 +1159,7 @@ private:
   BrowserTree* m_tree = nullptr;
   QHash<QTreeWidgetItem*, BrowserNode> m_nodes;
   QHash<QString, bool> m_expanded; // by row key
+  QHash<QString, bool> m_fittedFolds; // m_expanded as fitOpenedDesign folded it (rowFolds)
   // The occurrences of the last rebuild (mitcad#3632): path and
   // "uid|component", in the tree's order (movedOccurrences), and the paths
   // the current rebuild added that no gone occurrence moved to, in the
@@ -1212,6 +1237,8 @@ private:
   // The rows logged last with an Assembly Pose marker, by path, with the
   // marker (mitcad#3494).
   QHash<QString, QString> m_loggedAssemblyPoses;
+  // The rows logged last with a bent board's shape, by path, with it.
+  QHash<QString, QString> m_loggedBoards;
   // The rows logged last as hidden with a parent, by path (mitcad#1995),
   // and the hidden occurrences above the rows being added now (their
   // nearest one's name, their paths).
@@ -1300,6 +1327,7 @@ private:
   std::function<bool(const QString&)> m_presentationRenamer; // setPresentationRenamer
   std::function<LinkedRowControl(const QString&)> m_linkedRows; // setLinkedRows (mitcad#3617)
   std::function<SketchPlaneText(const QString&)> m_sketchPlaneText; // setSketchPlaneText (mitcad#4296)
+  std::function<bool(bool, bool)> m_clipboardKeys; // setClipboardKeys (mitcad#6585)
   QString m_loggedSketchPlane;
   // A row's tooltip `own` as shown (BrowserTree): a sketch row's with what
   // the sketch lies on (mitcad#4296), rich text in the warning colour when

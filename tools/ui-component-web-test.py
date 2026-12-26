@@ -42,6 +42,9 @@ import zipfile
 
 # The browsing profile fresh in each run (tools/ui_web_profile.py, mitcad#2876).
 import ui_web_profile
+# No helper process of the web browser ended on a signal
+# (tools/ui_web_helpers.py, mitcad#6810).
+import ui_web_helpers
 
 STEP = "6494K13_NO THREADS_Bearing.step"
 PINS = ("PA100_pin.step", "PB200_pin.step")
@@ -328,8 +331,11 @@ def workflow(port):
         "focus-dialog '^Component from Web$'",
         "invoke-widget componentBrowser clickLink 'Bearing 6494K13'",
         "expect-log '^%s comes in beside Measure, which stays open$' 60" % step,
-        "expect-log '^Component from Web: inserted %s as component .* \\(C[0-9]+, occurrence O[0-9]+, "
-        "1 body\\(ies\\)\\), part number 6494K13$' 60" % step,
+        # Its name is in the design already: the next free one, no error
+        # (mitcad#6698).
+        "expect-log '^Component from Web: inserted %s as component %s \\(2\\) \\(C[0-9]+, occurrence O[0-9]+, "
+        "1 body\\(ies\\)\\), part number 6494K13$' 60" % (step, name),
+        "expect-no-log '^Message band: error'",
         "expect-log '^Measure checks its picks again after the insert of %s$' 20" % step,
         "expect-log '^Component from Web: Move on .* waits until Measure closes$' 20",
         "expect-widget-property componentBrowserNote text 'Imported %s.'" % STEP,
@@ -459,9 +465,10 @@ def rest_and_reopen(port):
         "expect-widget-property componentBrowserAddress text '%s'" % address,
         # A page loaded there, and a download that comes in once.
         "mark",
-        "invoke-widget componentBrowserAddress clear",
         "focus-widget componentBrowserAddress",
+        "key Ctrl+A",
         "type %s" % address,
+        "expect-widget-property componentBrowserAddress text '%s'" % address,
         "key Return",
         "expect-log '^Component browser page: %s/index\\.html \\(4 links\\)$' 60" % host,
         "mark",
@@ -676,6 +683,7 @@ def run_tutorial(app, directory, port, qt_bin=None, component=None):
                            # browser's sandbox in this test run (mitcad#2679).
                            MITCAD_TEST_UNSANDBOXED_TUTORIALS="1")
         log_path = folder / "tutorial.log"
+        started = time.time()
         with log_path.open("wb") as log:
             result = subprocess.run([app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp"],
                                     env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=360)
@@ -685,6 +693,7 @@ def run_tutorial(app, directory, port, qt_bin=None, component=None):
             raise RuntimeError("Component from Web beside a tutorial failed: " + str(log_path))
         check_clean_end(text)
         rest_summary(text, "beside a tutorial")
+        ui_web_helpers.check(text, started, log_path)
     downloads = folder / "downloads"
     left = [str(path) for path in downloads.rglob("*")] if downloads.exists() else []
     if left:

@@ -67,7 +67,7 @@ expect-widget-property parametersFormula enabled true
 mark
 key meta+Tab
 wait-log '^Parameters tab shown: Form$'
-wait-log '^Parameters bottom row: OK$'
+wait-log '^Parameters bottom row: Update at once, OK$'
 wait-idle
 expect-widget-property parametersTabs currentIndex 2
 mark

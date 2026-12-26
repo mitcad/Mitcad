@@ -58,7 +58,9 @@ where they differ.
 | Roles | Values | Use |
 |---|---|---|
 | `SimulationLow`, `SimulationMid`, `SimulationHigh` | #2b4fa8 / #6f8fe0, #2aa7a7 / #4fc9c9, #8e24aa / #ce6fdd | Simulation results (mitcad#1335): a continuous scale from the lowest value (blue) through teal to the highest (violet), by the view's background, with the legend in the Results panel; none of the status hues, so a high stress never reads as an error. Show Mesh colors elements by their quality on the same scale (blue poor, violet regular) with the element edges in the bodies' `Edge`; the markers of the lowest and highest values are dots in `SimulationLow` and `SimulationHigh` (the worst elements' in `SimulationHigh`) with a label each (mitcad#3352). The surface shows the scale's colors as the legend has them, unlit, so that a place can be read off the legend; its sharp edges are drawn in `Edge` to keep its shape seen (mitcad#6074). What is not on the scale (an airflow's bodies with Air speed, a topology study's shape) is lit. |
-| `SimulationSupport`, `SimulationLoad`, `SimulationContactA`, `SimulationContactB` | #3949ab / #8c9eff, #e8590c / #ff9a5c, #00838f / #4dd0e1, #7b1fa2 / #ce93d8 | A study's glyphs in the Simulate workspace (mitcad#3881, mitcad#5712): the supports' symbols (small cones standing on the surface, a fixed support's with a bar across its base) and their edges in indigo; the loads' arrows (scaled to their values, a moment's with two heads, a rotation's turning about its axis) and a pressure's faces hatched in orange; a contact's first side tinted cyan and its second purple. By the view's background, lighter on a dark one; none of the status hues and apart from the results' scale, which hides the glyphs while it is shown. |
+| `SimulationSupport`, `SimulationLoad`, `SimulationContactA`, `SimulationContactB` | #3949ab / #8c9eff, #e8590c / #ff9a5c, #00838f / #4dd0e1, #7b1fa2 / #ce93d8 | A study's glyphs in the Simulate workspace (mitcad#3881, mitcad#5712): the supports' symbols (small cones standing on the surface, a fixed support's with a bar across its base) and their edges in indigo; the loads' arrows (scaled to their values, a moment's with two heads, a rotation's turning about its axis) and a pressure's faces hatched in orange; a contact's first side tinted cyan and its second purple. By the view's background, lighter on a dark one; none of the status hues and apart from the results' scale, which hides the glyphs while it is shown, unless Results' Supports and Loads draws the supports and loads over it (mitcad#6728). With Preferences' Simulation Glyphs on Shaded they are lit cones and arrows in the same roles. |
+| `SimulationGreen`, `SimulationYellow`, `SimulationOrange`, `SimulationRed` | #2f9e44, #f2cc2e, #f08a24, #d42a2a | Results' Color Scale **Green to Red** (mitcad#6728), from the lowest value to the highest, the same on either background. An exception to the rule that the status hues say a status: the user chooses this scale, the legend with its values is always beside it, and no other part of the interface uses the roles. The default scale stays off the status hues. |
+| `SimulationThermal0` to `SimulationThermal4` | #1c1050, #7a1a8c, #d6404f, #f79a24, #fff2b3 | Results' Color Scale **Thermal** (mitcad#6728), as a thermal camera shows heat: lighter at every step from the lowest value to the highest, so that it reads without its hues. Its red and orange are an exception to the status hues' rule, as Green to Red's are. |
 | `SimulationMember` | #455a64 / #b0bec5 | A study's beams and shells among its glyphs (mitcad#4809): a beam's line between its ends and a shell's outline on its mid-surface, drawn wide in a blue gray over the body it stands for. Gray enough to read as none of the glyphs' hues nor a status hue; lighter on a dark view background; hidden with the other glyphs while results are shown. |
 
 **A flow study's picture** (mitcad#6074; `FlowScene.hpp`,
@@ -105,6 +107,11 @@ The legend card (`view/SimulationResultsOverlay.cpp`) is in the view's lower
 left corner, right of the Browser's rows where they reach down to it, and above
 the navigation bar where that is there.
 
+A report's picture and its PDF and SVG (mitcad#6974, `ReportPicture.*`) draw the
+same cards and marks over the shape, the legend's with values between its ends,
+in the corner and at the size the user chose
+([the note](../command-notes/simulate-report-pictures.md)).
+
 ## Tables in panels
 
 A table in a panel (mitcad#6123: a flow study's numbers, its kept results
@@ -120,6 +127,12 @@ its chart.
 - **A line to mind** (a setting that differs between the results) has its
   name in bold and says why in its tooltip; the note's notice above the
   table names it too. The log line has "≠" before it.
+- **Decimals** (mitcad#6998): where each column holds numbers of one unit,
+  named in its heading (`NoteTable::decimalAxis`: the force over the
+  movement), they stand on the column's decimal axis in tabular digits, each
+  with its own decimals, and the column is as wide as that takes
+  (`browser/DecimalAlignDelegate`). A column whose unit changes by line has no
+  such axis: its cells end at the column's right edge.
 - **Size**: as high as its lines, at most fourteen in sight.
 - **A line that is about something in the view** (a support of the
   reactions, mitcad#6149) highlights it while the pointer or the arrow keys
@@ -166,6 +179,9 @@ accessible name is its log line).
   numbers are of. At most six; the note says when there are more. The
   probes of a thermal study over time (mitcad#6152) are curves of the same
   kind, over a table of every kept time.
+- **Measured points** (mitcad#6862: a rubber's tensile test under the law
+  fitted to it): a curve with marks and no line, drawn as rings, its legend
+  sample a ring.
 - **Size:** the row's width and a fixed height (170 px at the default
   sizes, growing with Text size and Icon size); never wider than the panel.
 
@@ -177,7 +193,9 @@ the others. It says whether the study's results are in the view, not
 whether the study is shown: at most one study's eye is on (the view shows
 one study's results at a time), an eye turned on turns the one that was on
 off, and the eyes follow what the view shows whatever put it there
-(Results, Show Mesh, a tab change). A study whose eye is off is not a
+(Results, Show Mesh, a tab change). A study without results shows its mesh,
+and a nonlinear one that is being solved its last kept load step
+(mitcad#6969, `app/command-notes/simulation-steps-so-far.md`). A study whose eye is off is not a
 hidden row: its name keeps `Text` and its icon stays whole. Its tooltip is
 "Show the study's results" or "Hide the study's results". Study rows take
 no part in an eye swipe: a swipe neither starts from nor passes over them.

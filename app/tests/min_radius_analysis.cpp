@@ -213,7 +213,7 @@ void overlayTests() {
 
 // In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the result
 // area and the view's marker and legend in inches; a mm design (its unit
-// "mm" or none) as before, the log always in mm.
+// "mm" or none) as before.
 void designUnitTests() {
   const QColor color(0x11, 0x22, 0x33);
   const QString text = mitcad::minRadiusAnalysisText(roundedAnswer(), name, color, QStringLiteral("in"));
@@ -224,8 +224,6 @@ void designUnitTests() {
     CHECK(mitcad::minRadiusAnalysisText(roundedAnswer(), name, color, unit)
               .contains(QStringLiteral("Radius under 4 mm: 1 face(s), 62.8 mm²")));
   }
-  CHECK(mitcad::minRadiusAnalysisLog(roundedAnswer(), name) ==
-        QStringLiteral("smallest 2.000 mm on Body1, under 4 mm: 1 face(s), 62.8 mm^2"));
 
   const QColor overhang(0x7e, 0x3f, 0xd0);
   const QColor thin(0xc2, 0x18, 0x8b);

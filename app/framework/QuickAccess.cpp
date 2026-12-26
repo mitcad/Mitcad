@@ -7,6 +7,8 @@
 #include <QSettings>
 #include <QVariant>
 
+#include "CommandLayout.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -41,10 +43,11 @@ QStringList QuickAccessSettings::defaults() {
     return topBarItems();
   }
   // Print comes with mitcad#1089, Design Properties with mitcad#1088: a
-  // build without them shows the other four.
-  return {QStringLiteral("file.new_design"),       QStringLiteral("file.open"),
-          QStringLiteral("file.save"),             QStringLiteral("file.print"),
-          QStringLiteral("file.design_properties"), QStringLiteral("tools.preferences")};
+  // build without them shows the other four. In the File menu's order,
+  // which the group shows (mitcad#6694).
+  return {QStringLiteral("file.new_design"),        QStringLiteral("file.open"),
+          QStringLiteral("file.save"),              QStringLiteral("file.design_properties"),
+          QStringLiteral("file.print"),             QStringLiteral("tools.preferences")};
 }
 
 void QuickAccessSettings::setTopBarDefaults(bool topBar) { g_topBarDefaults = topBar; }
@@ -86,17 +89,26 @@ QStringList QuickAccessSettings::withDefaultItem(const QStringList& items, const
   if (items.contains(id)) {
     return items;
   }
-  const QStringList order = topBarItems();
+  const QStringList order = defaults();
   const qsizetype rank = order.indexOf(id);
   QStringList result = items;
   if (rank < 0) {
     result.append(id);
     return result;
   }
+  // An added command the user moved among or before the default items
+  // (mitcad#6694) does not hold the item back from the ones before it.
+  qsizetype lastEarlier = -1;
+  for (qsizetype i = 0; i < result.size(); ++i) {
+    const qsizetype other = order.indexOf(result.at(i));
+    if (other >= 0 && other < rank) {
+      lastEarlier = i;
+    }
+  }
   qsizetype at = result.size();
   for (qsizetype i = 0; i < result.size(); ++i) {
     const qsizetype other = order.indexOf(result.at(i));
-    if (other < 0 || other > rank) {
+    if (other > rank || (other < 0 && i > lastEarlier)) {
       at = i;
       break;
     }
@@ -155,11 +167,9 @@ bool QuickAccessSettings::setChosen(const QString& id, bool on) {
   if (id.isEmpty() || chosen.contains(id) == on) {
     return false;
   }
-  if (on && g_topBarDefaults) {
+  if (on) {
     // At the end, a default item back at its default place (mitcad#2129).
     chosen = withDefaultItem(chosen, id);
-  } else if (on) {
-    chosen.append(id);
   } else {
     chosen.removeAll(id);
   }
@@ -176,6 +186,19 @@ bool QuickAccessSettings::choose(const QString& id, bool on) {
   settings.save();
   qDebug().noquote()
       << QStringLiteral("Quick access %1 %2").arg(on ? QStringLiteral("added") : QStringLiteral("removed"), id);
+  emit QuickAccessNotifier::instance().commandsChanged();
+  return true;
+}
+
+bool QuickAccessSettings::move(const QString& id, const QStringList& inSight, int step) {
+  QuickAccessSettings settings = load();
+  const QStringList moved = LayoutUserLayer::movedButton(settings.chosen, inSight, id, step);
+  if (moved.isEmpty()) {
+    return false; // no neighbour that way
+  }
+  settings.chosen = moved;
+  settings.save();
+  qDebug().noquote() << QStringLiteral("Quick access moved %1: %2").arg(id, moved.join(QStringLiteral(", ")));
   emit QuickAccessNotifier::instance().commandsChanged();
   return true;
 }
@@ -199,16 +222,6 @@ bool QuickAccessSettings::saveVisible(bool visible) {
 QuickAccessNotifier& QuickAccessNotifier::instance() {
   static QuickAccessNotifier notifier;
   return notifier;
-}
-
-QStringList quickAccessShown(const QStringList& chosen, const QStringList& available) {
-  QStringList shown;
-  for (const QString& id : available) {
-    if (chosen.contains(id) && !shown.contains(id)) {
-      shown.append(id);
-    }
-  }
-  return shown;
 }
 
 QStringList quickAccessItems(const QStringList& items, const QStringList& available, const QStringList& rowCommands) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Regions (the specification's 20.4.41, mitcad#4877) as DXF's groups.
 //! A body in the text form (version 1, in the entity) is DXF's lines
-//! (`AcDbModelerGeometry`, 70, the lines in groups 1 and 3,
+//! (`AcDbModelerGeometry`, 70, the lines in groups 1, a long string's rest in 3,
 //! [`crate::solid::dxf_lines`]). A body in the binary form, in the entity
 //! or from R2013 on in the data storage ([`crate::datastore`]), goes as
 //! DXF keeps one: a record of the data section (`ACDSDATA`) with the

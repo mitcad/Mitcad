@@ -60,6 +60,7 @@ fn tube() -> MockShape {
         edges: vec![(face(END), face(ARC_0)), (face(END), face(ARC_1))],
         bounds: None,
         parts: Vec::new(),
+        prisms: Vec::new(),
     }
 }
 

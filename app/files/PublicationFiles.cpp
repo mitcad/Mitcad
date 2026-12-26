@@ -7,15 +7,12 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonObject>
 #include <QObject>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtLogging>
 
 #include "../web/WebPage.hpp"
-#include "Libraries.hpp"
 #include "RecentDesigns.hpp"
 
 namespace mitcad::publication {
@@ -85,40 +82,6 @@ void makeViewer(QObject* context, const QStringList& designs,
       qWarning().noquote() << QStringLiteral("Start page publish: no 3D view of %1").arg(failure);
     }
     done(folder, *made);
-  });
-  worker->start();
-}
-
-void readLicensedParts(QObject* context, const QStringList& designs,
-                       std::function<void(const QStringList& names)> done) {
-  if (designs.isEmpty()) {
-    done({});
-    return;
-  }
-  auto names = std::make_shared<QStringList>();
-  auto failure = std::make_shared<QString>();
-  QThread* worker = QThread::create([designs, names, failure] {
-    const QJsonObject answer =
-        libraryCommand({{QStringLiteral("cmd"), QStringLiteral("design_library_parts")},
-                        {QStringLiteral("designs"), QJsonArray::fromStringList(designs)}});
-    *failure = answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
-    for (const QJsonValue& value : answer.value(QStringLiteral("parts")).toArray()) {
-      const QJsonObject part = value.toObject();
-      const QString name = part.value(QStringLiteral("name")).toString();
-      if (part.value(QStringLiteral("subscriber")).toBool() && !name.isEmpty() && !names->contains(name)) {
-        *names << name;
-      }
-    }
-  });
-  QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-  QObject::connect(worker, &QThread::finished, context, [names, failure, done = std::move(done)] {
-    if (!failure->isEmpty()) {
-      qWarning().noquote() << QStringLiteral("Publish: the designs' library parts not read: %1").arg(*failure);
-    } else {
-      qInfo().noquote() << QStringLiteral("Publish: parts that keep their own license: %1")
-                               .arg(names->isEmpty() ? QStringLiteral("none") : names->join(QStringLiteral(", ")));
-    }
-    done(*names);
   });
   worker->start();
 }

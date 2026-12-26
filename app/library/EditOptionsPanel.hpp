@@ -48,6 +48,10 @@
 // "Edit Options scope: all N occurrences|only <occurrence>" and the form's
 // places.
 //
+// Modeled threads (mitcad#6716): a library component whose design has a
+// cosmetic thread has its choice below the options, also when it has none
+// ("Edit Options modeled threads: offered, off", "…: on").
+//
 // Logged for the UI tests: "Edit Options <option> expression at x,y" (in
 // the main window, as the panels' places), "Edit Options bound <option> =
 // <expression>" and the chooser's "Edit Options options: ..." lines.
@@ -65,6 +69,7 @@
 #include "PartOptions.hpp"
 #include "SupplierPartsDialog.hpp"
 
+class QCheckBox;
 class QComboBox;
 class QFormLayout;
 class QLabel;
@@ -181,6 +186,9 @@ private:
   void bindingEdited(const QString& option, const QString& expression);
   // The scope's choice (several occurrences).
   bool onlyThisOccurrence() const;
+  // Modeled Threads offered from the component's `configure` or `form`
+  // answer (mitcad#6716); false where it has nothing to choose.
+  bool offerThreads(const QJsonObject& answer);
   // The places logged again once the layout settled (while shown).
   void placesLater();
 
@@ -227,6 +235,9 @@ private:
   QString m_occurrence;
   QString m_occurrenceName; // as the Browser shows it
   int m_occurrences = 1;
+  // Modeled threads (mitcad#6716); null while not offered. The change of it
+  // is m_edit.modeledThreads, with the choosers too.
+  QCheckBox* m_modeledThreads = nullptr;
 };
 
 } // namespace mitcad

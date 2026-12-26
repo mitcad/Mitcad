@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/profile_offset.rs (mitcad#3211): sketch
+// C++ half of core/ffi-kernel/src/kernel/profile_offset.rs (mitcad#3211): sketch
 // regions offset in their plane for a solid Extrude or Revolve. The profile
 // types are the ones the profile bridge generates.
 

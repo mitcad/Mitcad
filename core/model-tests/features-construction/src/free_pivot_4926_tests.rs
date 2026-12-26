@@ -5,19 +5,20 @@
 //! point (`pivot_point`) resolved where the feature finds it, so that the
 //! move turns about that point and follows it when it moves. A preview
 //! reports the resolved point for the panel's handles; what cannot be a
-//! pivot is refused in words. The construction tests' kernel (`GeoKernel`)
-//! gives the bodies' boxes.
+//! pivot is refused in words. The construction tests' kernel
+//! (`prism_kernel`) gives the bodies' boxes.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::BodyUid;
+use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
-use crate::construction_tests::{GeoKernel, REGION, assert_near, block, command, query};
+use crate::construction_tests::{REGION, assert_near, block, command, prism_kernel, query};
 
 /// Adds a feature that evaluates; returns its uid.
-fn added(doc: &mut Document<GeoKernel>, def: Value) -> String {
+fn added(doc: &mut Document<MockKernel>, def: Value) -> String {
     let added = command(doc, json!({"cmd": "add_feature", "def": def.clone()}));
     let uid = added["uid"].as_str().unwrap().to_owned();
     let feature = query(doc, json!({"query": "feature", "uid": uid}));
@@ -42,12 +43,12 @@ fn quarter_turn(x: f64, pivot: [f64; 3], extra: Value) -> Value {
 }
 
 #[track_caller]
-fn assert_bounds(doc: &Document<GeoKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
+fn assert_bounds(doc: &Document<MockKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
     let uid: BodyUid = body.parse().unwrap();
     let bounds = doc
         .body_shape(uid)
         .unwrap_or_else(|| panic!("no body {body}"))
-        .bounds()
+        .bounds
         .expect("bounds");
     assert_near(&json!(bounds.min), min);
     assert_near(&json!(bounds.max), max);
@@ -99,7 +100,7 @@ fn a_picked_pivot_point_turns_about_the_point_and_follows_it() {
     );
     assert_bounds(&doc, "F2.b0", [-40.0, 0.0, 0.0], [0.0, 60.0, 20.0]);
 
-    let mut loaded = Document::from_json(&doc.to_json(), GeoKernel::default()).unwrap();
+    let mut loaded = Document::from_json(&doc.to_json(), prism_kernel()).unwrap();
     loaded.recompute();
     assert_bounds(&loaded, "F2.b0", [-40.0, 0.0, 0.0], [0.0, 60.0, 20.0]);
     let feature = query(&loaded, json!({"query": "feature", "uid": moved}));
@@ -122,7 +123,7 @@ fn a_picked_pivot_point_turns_about_the_point_and_follows_it() {
 /// out.
 #[test]
 fn a_component_origin_pivot_turns_the_occurrence_about_its_origin() {
-    let mut doc = Document::new(GeoKernel::default());
+    let mut doc = Document::new(prism_kernel());
     command(
         &mut doc,
         json!({"cmd": "create_component", "name": "Part",
@@ -145,7 +146,7 @@ fn a_component_origin_pivot_turns_the_occurrence_about_its_origin() {
                "transform": quarter_turn(5.0, [100.0, 0.0, 0.0],
                                          json!({"pivot_kind": "component_origin"}))}),
     );
-    let placed = |doc: &Document<GeoKernel>| doc.placement(occurrence).expect("placed");
+    let placed = |doc: &Document<MockKernel>| doc.placement(occurrence).expect("placed");
     assert_near(&json!(placed(&doc).translation), [105.0, 0.0, 0.0]);
     // The occurrence's X along the parent's Y: a quarter turn about Z.
     assert_near(
@@ -158,7 +159,7 @@ fn a_component_origin_pivot_turns_the_occurrence_about_its_origin() {
         "{feature}"
     );
 
-    let loaded = Document::from_json(&doc.to_json(), GeoKernel::default()).unwrap();
+    let loaded = Document::from_json(&doc.to_json(), prism_kernel()).unwrap();
     let feature = query(&loaded, json!({"query": "feature", "uid": moved}));
     assert_eq!(
         feature["def"]["transform"]["pivot_kind"], "component_origin",
@@ -180,7 +181,7 @@ fn a_component_origin_pivot_turns_the_occurrence_about_its_origin() {
 
 /// The error a move's definition is refused with, at once or by its
 /// feature.
-fn refusal(doc: &mut Document<GeoKernel>, transform: Value) -> String {
+fn refusal(doc: &mut Document<MockKernel>, transform: Value) -> String {
     let command = json!({"cmd": "add_feature",
                          "def": {"type": "move", "bodies": ["F2.b0"], "transform": transform}});
     match doc.command(&command.to_string()) {

@@ -8,27 +8,21 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::FeatureUid;
-use mitcad_model::kernel::Kernel;
-use mitcad_model::testing::{MockKernel, MockShape};
-use mitcad_model::topo::{EdgeName, FaceName};
+use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{
-    BodyKind, BooleanOp, BooleanOutput, ExtrudeFeatureSpec, ExtrudeSpec, FilletSet, KernelError,
-    MassProperties,
-};
 use mitcad_model_api::DocumentApi;
 use mitcad_model_diff::internal::{longest_increasing, merged_order, slot_label};
 use mitcad_model_diff::*;
 
 const REGION: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
-fn run<K: Kernel>(doc: &mut Document<K>, commands: Value) {
+fn run(doc: &mut Document<MockKernel>, commands: Value) {
     doc.command(&commands.to_string())
         .unwrap_or_else(|e| panic!("{commands}: {e}"));
 }
 
 /// Sketch1 with a 60 x 40 rectangle (d1, d2), extruded 20 mm (d3).
-fn block<K: Kernel>(kernel: K) -> Document<K> {
+fn block(kernel: MockKernel) -> Document<MockKernel> {
     let mut doc = Document::new(kernel);
     run(
         &mut doc,
@@ -443,73 +437,16 @@ fn base_features_compare_their_data_by_sha256() {
 }
 
 /// The mock kernel with volumes and areas from the bounding boxes.
-#[derive(Default)]
-struct Measured(MockKernel);
-
-impl Kernel for Measured {
-    type Shape = MockShape;
-
-    fn extrude(&self, spec: &ExtrudeSpec<'_>) -> Result<MockShape, KernelError> {
-        self.0.extrude(spec)
-    }
-
-    fn extrude_feature(
-        &self,
-        spec: &ExtrudeFeatureSpec<'_, MockShape>,
-    ) -> Result<MockShape, KernelError> {
-        self.0.extrude_feature(spec)
-    }
-
-    fn solids(&self, shape: &MockShape) -> Result<Vec<MockShape>, KernelError> {
-        self.0.solids(shape)
-    }
-
-    fn boolean(
-        &self,
-        op: BooleanOp,
-        targets: &[&MockShape],
-        tool: &MockShape,
-    ) -> Result<BooleanOutput<MockShape>, KernelError> {
-        self.0.boolean(op, targets, tool)
-    }
-
-    fn fillet(
-        &self,
-        feature: FeatureUid,
-        body: &MockShape,
-        sets: &[FilletSet<'_>],
-        rolling: bool,
-    ) -> Result<MockShape, KernelError> {
-        self.0.fillet(feature, body, sets, rolling)
-    }
-
-    fn count_edges(&self, shape: &MockShape, edge: &EdgeName) -> usize {
-        self.0.count_edges(shape, edge)
-    }
-
-    fn count_faces(&self, shape: &MockShape, face: &FaceName) -> Result<usize, KernelError> {
-        self.0.count_faces(shape, face)
-    }
-
-    fn body_kind(&self, shape: &MockShape) -> Result<BodyKind, KernelError> {
-        self.0.body_kind(shape)
-    }
-
-    fn mass_properties(&self, shape: &MockShape) -> Result<MassProperties, KernelError> {
-        let bounds = shape.bounds.ok_or(KernelError::failed("no bounds"))?;
-        let [x, y, z] = [0, 1, 2].map(|i| bounds.max[i] - bounds.min[i]);
-        Ok(MassProperties {
-            volume: x * y * z,
-            area: 2.0 * (x * y + y * z + z * x),
-            center: [0.0; 3],
-        })
-    }
+fn measured() -> MockKernel {
+    let kernel = MockKernel::default();
+    kernel.measures.set(true);
+    kernel
 }
 
 #[test]
 fn geometry_compares_volumes_and_areas() {
-    let mut from = block(Measured::default());
-    let mut to = block(Measured::default());
+    let mut from = block(measured());
+    let mut to = block(measured());
     run(
         &mut to,
         json!([

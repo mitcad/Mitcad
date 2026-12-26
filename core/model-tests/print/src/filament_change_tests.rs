@@ -1319,13 +1319,13 @@ fn a_trial_event_gives_its_height_without_changing_the_schedule() {
         &mut doc,
         json!({"cmd": "set_print_bed_face", "uid": "F2.b0", "face": "F2:side(c1[c4,c2])"}),
     );
-    let answer = trial(&doc, at_plane);
+    let answer = trial(&doc, at_plane.clone());
     assert_eq!(answer["height"], Value::Null, "{answer}");
     assert_eq!(
         answer["warning"],
         "the filament change at Plane1 is not level in the print orientation, so it is left out"
     );
-    // A plate's schedule measures from the plate's first body.
+    // A plate's schedule measures an event at a face from the face's body.
     command(&mut doc, json!({"cmd": "add_print_plate"}));
     command(
         &mut doc,
@@ -1339,4 +1339,48 @@ fn a_trial_event_gives_its_height_without_changing_the_schedule() {
         .clone();
     assert_eq!(answer["body"], "F2.b0", "{answer}");
     assert_eq!(answer["place"], "a face of Body1");
+    // One at a plane from the plate's first body: a second block, alone on
+    // a second plate, stands upright, so its height is the plane's.
+    add_block(&mut doc, "F4", 60.0, 40.0);
+    command(&mut doc, json!({"cmd": "add_print_plate"}));
+    command(
+        &mut doc,
+        json!({"cmd": "place_on_plate", "plate": "Plate 2", "items": [{"body": "F5.b0"}]}),
+    );
+    let answer = query(
+        &doc,
+        json!({"query": "filament_changes", "plate": "Plate 2", "trial": at_plane}),
+    )["trial"]
+        .clone();
+    assert_eq!(answer["body"], "F5.b0", "{answer}");
+    assert_eq!(answer["height"], json!(15.0), "{answer}");
+}
+
+/// A change to a translucent filament (mitcad#6675): its slot and its event
+/// have the colour with its alpha in the Bambu family's files, without it
+/// in PrusaSlicer's.
+#[test]
+fn a_change_to_a_translucent_filament_keeps_its_alpha() {
+    let mut doc = red_box();
+    command(
+        &mut doc,
+        json!({"cmd": "edit_appearance", "id": "blue_pla", "opacity": 0.5, "filament_rgba": true}),
+    );
+    set(&mut doc, json!([to_blue(10.0)]));
+    let (_, data) = export(&mut doc, "bambu.3mf", json!({"dialect": "bambu_studio"}));
+    let settings: Map<String, Value> =
+        serde_json::from_str(&package_text(&data, "Metadata/project_settings.config").unwrap())
+            .unwrap();
+    assert_eq!(settings["filament_colour"], json!(["#FF0000", "#0000FF80"]));
+    let events = package_text(&data, BAMBU).unwrap();
+    assert!(
+        events.contains("type=\"2\" extruder=\"2\" color=\"#0000FF80\""),
+        "{events}"
+    );
+    let (_, data) = export(&mut doc, "prusa.3mf", json!({"dialect": "prusaslicer"}));
+    let events = package_text(&data, PRUSA).unwrap();
+    assert!(
+        events.contains("type=\"0\" extruder=\"1\" color=\"#0000FF\""),
+        "{events}"
+    );
 }

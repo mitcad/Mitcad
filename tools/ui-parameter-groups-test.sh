@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/ParametersDialog.hpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/parameter_groups.rs core/model/src/document/parameter_groups.rs core/model-api/src/parameter_groups.rs
+# check-all sources: core/model-leaves/src/parameter_groups.rs core/model-commands/src/document/parameter_groups.rs core/model-api/src/parameter_groups.rs
 # check-all sources: tools/ui-scripts/parameter-groups.mitcad-ui tools/ui-scripts/parameter-groups.json
 # Groups of user parameters in Edit Parameters (mitcad#2180) through the
 # real UI, the shared input script tools/ui-scripts/parameter-groups.mitcad-ui

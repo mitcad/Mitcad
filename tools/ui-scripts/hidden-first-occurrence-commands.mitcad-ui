@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: MIT
+# Patterns of components, Move/Copy, Move Face and Drive Joint in a component
+# whose first copy is hidden (mitcad#6481), on
+# hidden-first-occurrence-commands.json: Frame active, Frame:1 (O2) hidden
+# 100 mm above the root's origin, Frame:2 (O7) shown, turned a quarter, so
+# that Frame's X is the design's Y there; Motor:1 (O1) at the origin.
+#   1. Circular Pattern of the component Pin about Motor's front top edge:
+#      its copy half a turn round that edge from the shown Pin (before, the
+#      axis was carried through the hidden Frame:1).
+#   2. Move/Copy of Frame's box: the X arrow at the shown box along Frame:2's
+#      X; 90 degrees about Z turn it about its own middle (before, about a
+#      point 100 mm lower and to the side).
+#   3. Move Face of its top: the X arrow along Frame:2's X.
+#   4. Drive Joint: the arrow on the shown Base (before, on the hidden one).
+#   5. Definitions stored without a context, a Move and a pattern of
+#      components, edited: still without one.
+#   6. Root active, Motor following Frame's pattern picked in the timeline:
+#      followed at Frame:2.
+#   7. Frame:1 shown again and the Move of 2. edited: it keeps Frame:2.
+# Run by tools/ui-hidden-first-occurrence-commands-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-shown-body F5.b0 O7/O5 500 -10 85 0 0 95 5
+
+# 1. Circular Pattern of Pin:1 about Motor's edge along X at y = 0, z = 10.
+mark
+command solid.circular_pattern
+wait-log '^Command Circular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Circular Pattern: Pattern Type = Components$'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input components at '
+wait-idle
+click-pick 'occurrence body F5[.]b0/ in O7/O5 at '
+wait-log '^Circular Pattern Objects: 1 component' 30
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input axis at '
+wait-idle
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}]'
+wait-log '^Circular Pattern Axis: 1 edge' 30
+wait-log '^Preview Circular Pattern: ok' 30
+wait-idle
+mark
+type-in '^Panel Circular Pattern input quantity at ' '2'
+wait-log '^Preview Circular Pattern: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added circular pattern of 1 components' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.context' '^O7$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.axis_occurrence' '^O1$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.objects.occurrences.0' '^O7/O5$'
+expect-shown-body F5.b0 O7/O8 500 -10 -95 15 0 -85 20
+
+# 2. Move/Copy of Frame's box, its middle at (10, 5, 3.5) in Frame.
+mark
+command solid.move
+wait-log '^Command Move/Copy started' 30
+wait-idle
+click-pick 'occurrence body F2[.]b0/ in O7 at '
+wait-log '^Move/Copy Objects: 1 body' 30
+wait-log '^Arrow direction Move/Copy tx: 0[.]000,1[.]000,0[.]000$' 30
+wait-log '^Handle world Move/Copy tx: origin -5[.]000000,70[.]000000,3[.]500000,' 30
+wait-idle
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Moved 1 bodies' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.context' '^O7$'
+expect-shown-body F2.b0 O7 1000 -15 65 1 5 75 6
+
+# 3. Move Face of the box's top, 2 mm up.
+mark
+command solid.move_face
+wait-log '^Command Move Face started' 30
+wait-idle
+click-pick 'occurrence face F2[.]b0/F2:top in O7 at '
+wait-log '^Move Face Faces: 1 face' 30
+wait-log '^Arrow direction Move Face tx: 0[.]000,1[.]000,0[.]000$' 30
+wait-idle
+mark
+type-in '^Panel Move Face input tz at ' '2 mm'
+wait-log '^Preview Move Face: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Moved faces: ' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.context' '^O7$'
+expect-shown-body F2.b0 O7 1400 -15 65 1 5 75 8
+
+# 4. Drive Joint: the arrow at the middle of Base's top, (45, 5, 5) in Frame.
+mark
+command assemble.drive_joint
+wait-log '^Command Drive Joint started' 30
+wait-log '^Handle world Drive Joint distance: origin -5[.]000000,105[.]000000,5[.]000000,' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Drive Joint cancelled' 30
+wait-idle
+
+# 5. Stored definitions edited with Frame:1 hidden.
+mark
+dblclick-logged '^Timeline Move1 at '
+wait-log '^Editing F8 with Move/Copy' 30
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+type-in '^Panel Move/Copy input z at ' '2 mm'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F8' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.context' '^null$'
+expect-shown-body F2.b0 O7 1400 -15 65 2 5 75 9
+mark
+dblclick-logged '^Timeline RectangularPattern2 at '
+wait-log '^Editing F9 with Rectangular Pattern' 30
+wait-log '^Preview Rectangular Pattern: ok' 30
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '-22 mm'
+wait-log '^Preview Rectangular Pattern: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F9' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.context' '^null$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.direction1.occurrence' '^null$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.objects.occurrences.0' '^O2/O3$'
+expect-shown-body F3.b0 O7/O6 500 12 100 0 22 110 5
+
+# 6. Motor at the instances of Frame's pattern (30 mm along Frame's Y).
+mark
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle
+mark
+command solid.rectangular_pattern
+wait-log '^Command Rectangular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Rectangular Pattern: Pattern Type = Components$'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input components at '
+wait-idle
+click-pick 'occurrence body F1[.]b0/ in O1 at '
+wait-log '^Rectangular Pattern Objects: 1 component' 30
+wait-idle
+mark
+qt-choice input_placement 'Follow Pattern'
+wait-log '^Rectangular Pattern: Placement = Follow Pattern$'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input follow at '
+click-logged '^Timeline RectangularPattern1 at '
+wait-log '^Rectangular Pattern Pattern to Follow: 1 feature' 30
+wait-log '^Preview Rectangular Pattern: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added rectangular pattern of 1 components' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.follow.occurrence' '^O7$'
+expect-model-text '{"query":"feature","uid":"F13"}' 'def.context' '^null$'
+expect-shown-body F1.b0 O9 8000 -30 0 0 10 20 10
+
+# 7. Frame:1 shown again: the edited Move is still seen at Frame:2.
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"O2","visible":true}'
+wait-idle
+mark
+dblclick-logged '^Timeline Move2 at '
+wait-log '^Editing F11 with Move/Copy' 30
+wait-log '^Arrow direction Move/Copy tx: 0[.]000,1[.]000,0[.]000$' 30
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+type-in '^Panel Move/Copy input tz at ' '1 mm'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F11' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.context' '^O7$'
+expect-shown-body F2.b0 O7 1400 -15 65 3 5 75 10
+expect-never 'Recompute failed|TestDriver: FAIL'

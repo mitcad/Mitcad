@@ -2,7 +2,7 @@
 # The Model tab's ribbon of 2D drafting (mitcad#5348): the shared steps of
 # tools/ui-drafting-ribbon-test.sh in the Qt frontend: the Model tab shows
 # the Drafting tab with its groups, Line and Rectangle draw from their
-# buttons by picks, and a sheet's tab brings the Drawing tab back.
+# buttons by picks, and a sheet's tab brings the sheet's two tabs back.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)
   add_test(NAME app.ui-macos-drafting-ribbon
     COMMAND "${BASH_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ui-macos-drafting-ribbon-test.sh"

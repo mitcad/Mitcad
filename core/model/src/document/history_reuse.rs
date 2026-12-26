@@ -20,6 +20,8 @@
 //! visibility) evaluates no feature: the results are kept, as for a
 //! rename. A suppression binding that changes suppresses or brings back a
 //! feature, which is a change of the timeline, and recomputes from it.
+//! The undo and redo of a parameter's rename keep the results too, also
+//! where a saved Position sets the parameter (mitcad#6737).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -61,7 +63,7 @@ pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomp
     if !only_from.is_empty() && !only_to.is_empty() {
         return false;
     }
-    if from.assembly != to.assembly
+    if !from.assembly.same_but_counters(&to.assembly)
         && !alike_but_shown(&from.assembly, &to.assembly)
         && reads_changed_assembly(from, to, result)
     {
@@ -81,12 +83,30 @@ pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomp
     neutralize(&mut a);
     neutralize(&mut b);
     // The parameters that differ were read by no evaluation (above), and
-    // the looks bindings settle are read by none (mitcad#5094).
+    // the looks bindings settle are read by none (mitcad#5094). The saved
+    // Positions name the parameters as each state does (mitcad#6737).
     if other_values {
-        b.parameters = a.parameters.clone();
+        a.parameters = b.parameters.clone();
+        a.follow_renames_in_positions(&from.parameters);
     }
     take_bound_looks(&a, &mut b);
     a == b
+}
+
+/// Whether an edit that gave `to` changes what a pattern's copies in
+/// `result` were worked out from (mitcad#6729): the formula of a parameter
+/// that follows one the copies set (a table pattern's rows, parameter
+/// steps), or a table such a formula looks values up in. The design's own
+/// values can stay with it, so that nothing else tells to recompute.
+pub(super) fn copies_follow_edit<S>(to: &DocState, result: &Recomputed<S>) -> bool {
+    result
+        .results
+        .iter()
+        .filter_map(|r| r.output.as_ref())
+        .flat_map(|output| &output.reads)
+        .any(|read| {
+            matches!(read, Read::Formula(..) | Read::Table(..)) && !read_holds::<S>(read, to, None)
+        })
 }
 
 /// Whether every parameter that differs between the states is one that no
@@ -131,15 +151,19 @@ fn values_unread<S>(from: &DocState, to: &DocState, result: &Recomputed<S>) -> b
 /// Whether the saved Position `id` evaluates in `to` as it did for
 /// `result` (mitcad#5094): its definition with `to`'s values
 /// (`position_definition`) can be made and every read of its last
-/// evaluation holds there, or it cannot be made, for the same reason as
-/// in `from`. A Position neither state has stays missing.
+/// evaluation holds there, with what that evaluation measured, or it
+/// cannot be made, for the same reason as in `from`. A Position neither
+/// state has stays missing.
 fn position_reads_hold<S>(from: &DocState, to: &DocState, result: &Recomputed<S>, id: u32) -> bool {
     let Some(position) = to.assembly_positions.iter().find(|p| p.id == id) else {
         return from.assembly_positions.iter().all(|p| p.id != id);
     };
     match super::position_definition(to, position) {
-        Ok(definition) => result.position_reads.get(&id).is_some_and(|reads| {
-            reads
+        Ok(mut definition) => result.position_reads.get(&id).is_some_and(|seen| {
+            // (The features after a driven dimension read what it measures
+            // in the Position, not in the design.)
+            definition.take_measured(&seen.measured);
+            seen.reads
                 .iter()
                 .all(|read| read_holds::<S>(read, &definition, None))
         }),
@@ -148,6 +172,32 @@ fn position_reads_hold<S>(from: &DocState, to: &DocState, result: &Recomputed<S>
                 && super::position_definition(from, position).err() == Some(problem)
         }
     }
+}
+
+/// Whether an edit that takes `from` to `to` changes what a saved Position
+/// that a feature of `result` sees geometry in gives (mitcad#6732): a value
+/// its evaluation read, or whether it can be made. A Position sets
+/// parameters to values of its own, so an expression, a limit or a table
+/// can change what follows them there while the design's own values stay
+/// and nothing else tells to recompute.
+pub(super) fn positions_follow_edit<S>(
+    from: &DocState,
+    to: &DocState,
+    result: &Recomputed<S>,
+) -> bool {
+    let positions: BTreeSet<u32> = result
+        .results
+        .iter()
+        .filter_map(|r| r.output.as_ref())
+        .flat_map(|output| &output.reads)
+        .filter_map(|read| match read {
+            Read::InPosition(id, _) | Read::PositionProblem(id, _) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    positions
+        .into_iter()
+        .any(|id| !position_reads_hold(from, to, result, id))
 }
 
 /// Whether two assemblies differ only in which occurrences are shown,
@@ -160,7 +210,7 @@ fn alike_but_shown(from: &crate::assembly::Assembly, to: &crate::assembly::Assem
     for (occurrence, before) in shown.occurrences.iter_mut().zip(&from.occurrences) {
         occurrence.visible = before.visible;
     }
-    shown == *from
+    shown.same_but_counters(from)
 }
 
 /// Gives `to` the looks that bindings settle as `from` has them, which no
@@ -281,6 +331,8 @@ fn neutralize(state: &mut DocState) {
     // The formulas names follow (mitcad#3861).
     state.name_formulas = super::NameFormulas::default();
     state.next_uid = 0;
+    // Entries of made and copied components (mitcad#6671).
+    state.timeline_entries = Default::default();
     let assembly = &mut state.assembly;
     assembly.root_name.clear();
     assembly.active = ComponentUid::ROOT;
@@ -534,5 +586,20 @@ mod tests {
         b.doc.undo();
         assert_eq!(b.doc.recompute_count(), recomputes + 4);
         assert_eq!(b.doc.assembly().name(made), "Bracket");
+    }
+
+    /// An undo past a save keeps the saved occurrence's number from new
+    /// ones (mitcad#6877): that number alone is read by no evaluation, so
+    /// the next recompute still goes on after the results there are.
+    #[test]
+    fn a_number_kept_after_an_undo_leaves_the_results_resumable() {
+        let (mut doc, made) = populated();
+        let at = Transform::translation([0.0, 200.0, 0.0]);
+        let saved = doc.add_occurrence(made[0], ComponentUid::ROOT, at).unwrap();
+        doc.mark_saved();
+        doc.undo();
+        assert!(doc.assembly().occurrence(saved).is_none());
+        assert_eq!(doc.assembly().next_occurrence, saved.0 + 1);
+        assert!(resumes(&doc));
     }
 }

@@ -31,7 +31,7 @@
 //! segment beside it, two corners whose arcs together need more than the
 //! segment between them, and a corner where the path turns straight back.
 //!
-//! The curve is the feature's [`FeatureOutput::curve`], its pieces named
+//! The curve is the feature's [`Extras::curve`], its pieces named
 //! `F7:curve1`, `F7:curve2`, ... in order along it (the spline is one
 //! piece; the straight form a line per segment and an arc per rounded
 //! corner): a path, a rail or a centre line for the features after it,
@@ -40,7 +40,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::geom_ref::{GeomRef, Want};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References,
+};
 use crate::kernel::{Curve3, Kernel};
 use crate::notice::{NoticePlace, said, said_after, said_at};
 use crate::parameters::ParamId;
@@ -237,6 +240,15 @@ impl FeatureInfo for CurveThroughPointsDef {
             }
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
     }
 }
 
@@ -523,7 +535,7 @@ impl<K: Kernel> Evaluate<K> for CurveThroughPointsDef {
         };
         let uid = ctx.uid;
         Ok(FeatureOutput {
-            curve: Some(
+            extras: Extras::of_curve(
                 pieces
                     .into_iter()
                     .enumerate()

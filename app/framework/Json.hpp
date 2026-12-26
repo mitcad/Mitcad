@@ -4,10 +4,12 @@
 // Passing JSON between Qt and the model's bridge.
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
 
+#include "framework/QueryAnswer.hpp"
 #include "framework/UserText.hpp"
 #include "rust/cxx.h"
 
@@ -23,6 +25,13 @@ inline rust::Str rustStr(const QByteArray& text) {
 
 inline QJsonDocument parseJson(const rust::String& json) {
   return QJsonDocument::fromJson(QByteArray(json.data(), static_cast<qsizetype>(json.size())));
+}
+
+// A query's answer, parsed, with its text.
+inline QueryAnswer answerOf(const rust::String& json) {
+  const QByteArray text(json.data(), static_cast<qsizetype>(json.size()));
+  const QJsonDocument answer = QJsonDocument::fromJson(text);
+  return {answer.isArray() ? QJsonValue(answer.array()) : QJsonValue(answer.object()), text};
 }
 
 inline QJsonObject parseObject(const rust::String& json) { return parseJson(json).object(); }

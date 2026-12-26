@@ -377,6 +377,9 @@ JSON
   export QT_FORCE_STDERR_LOGGING=1
   # Where faces and edges can be clicked, and the bodies' volumes.
   export MITCAD_LOG_PICKS=1
+  # Where things are in the window (mitcad#6626), also in a run without a
+  # script (MITCAD_TEST_INPUT has them logged by itself).
+  export MITCAD_LOG_PLACES=1
   export MITCAD_LOG_VOLUMES=1
   # What typed-in text fields hold ("File dialog Save As: <path>").
   export MITCAD_LOG_TYPED_TEXT=1
@@ -395,6 +398,9 @@ JSON
   # as in ui-test-lib.sh.
   export MITCAD_REMEMBER_PANEL_VALUES=0
   export MITCAD_PANEL_DEFAULTS=0
+  # Each start opens its design as if for the first time, not with the rows
+  # and groups an earlier start folded (mitcad#6572), as in ui-test-lib.sh.
+  export MITCAD_REMEMBER_DESIGN_FOLDS=0
   # No owner file beside designs outside projects (mitcad#5170), as in
   # ui-test-lib.sh; a test of the lock sets it to 1 after ui_init.
   export MITCAD_DESIGN_LOCKS=0

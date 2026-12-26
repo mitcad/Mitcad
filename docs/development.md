@@ -367,7 +367,9 @@ again under new hashes (`<name>-<hash>` in `deps/`, `.fingerprint/`,
   dev profile's `opt-level = 1`, but the model at 0 (mitcad#3754) and
   `mitcad-cam` at 3 (mitcad#6058: its tests and the model's CAM tests plan
   and measure toolpaths), each a `[profile.test.package.<crate>]` of
-  `core/Cargo.toml`. For a crate that computes a lot and that the model or
+  `core/Cargo.toml`, and `mitcad-fea` (mitcad#6549), `mitcad-flow` and
+  `mitcad-airfoil` at 3, in the Debug application too
+  (`[profile.dev.package.<crate>]`). For a crate that computes a lot and that the model or
   its tests are built on, this is cheaper than `RELEASE` in
   `mitcad_cargo_test`: it keeps the overflow checks and debug assertions
   and compiles nothing a second time, while `RELEASE` builds everything
@@ -901,8 +903,8 @@ version read and its run line (a failed run's too, so that a refusal shows
 which read failed), and uninstalls. Every run, and the installer just for
 the current user, is started without administrator rights (Safer's normal
 user level at medium integrity, `run_unelevated`), as a person's start is
-by either route, also in the VM's elevated session; each run's line must
-say `elevated no`. In a build with `MITCAD_UPDATE_TEST_HOOKS` one more
+by either route, also in the VM's elevated session; each started
+process must be at medium integrity. In a build with `MITCAD_UPDATE_TEST_HOOKS` one more
 run of each scope has no web browser component: it accepts the download
 (the build's component, packaged, signed with a key made for the run and
 served by `tools/update-test-server.py`; needs `openssl`) and opens the
@@ -1133,7 +1135,9 @@ instead ([updates.md](updates.md#the-test-hooks)).
 [packaging/linux/make-linux-packages.sh](../packaging/linux/make-linux-packages.sh),
 tested by `tools/linux-packages-test.sh` (the target itself and the
 ctest `app.linux-packages` read their contents; the script installs,
-starts, upgrades and removes them on clean systems in containers). [linux-packages.md](linux-packages.md)
+starts, upgrades and removes them on clean systems in containers, whose
+steps the ctest `repo.linux-packages-clean-system` runs with stand-ins).
+[linux-packages.md](linux-packages.md)
 has the feasibility result (mitcad#5282). The release's Linux step runs
 the clean systems with `tools/linux-packages-release-check.sh` on the
 packages it made (rootless podman), which writes the timing and results
@@ -1190,6 +1194,17 @@ Apple Silicon build is unchanged:
   with dylibs). OCCT, Embree, oneTBB and the other ports build for it
   unchanged; ThinLTO stays off (`cmake/MacOptimization.cmake` turns it on
   for arm64 only).
+- The linker's ad hoc signature (mitcad#6949): Apple's linker signs arm64
+  executables ad hoc by itself, x86_64 ones only with `-adhoc_codesign`,
+  and the `codesign` that seals a bundle after linking refuses one with an
+  unsigned helper in it ("code object is not signed at all").
+  `cmake/MacLinkerSignature.cmake` adds the option for every target of an
+  x86_64 build, also of a configure on an Intel Mac without
+  `CMAKE_OSX_ARCHITECTURES`; an arm64 build's link commands stay as they
+  are. `package-macos.sh` replaces these signatures as it does the arm64
+  ones. `repo.mac_linker_signature` checks which configures get the
+  option, and `ci-macos-intel.sh build` verifies the built bundle's
+  signature.
 - Qt: the same `clang_64` binaries, which are universal;
   `setup-macos.sh` checks that QtCore has the Mac's slice.
 - `setup-macos.sh`: sccache's and Python's `x86_64-apple-darwin`
@@ -1317,6 +1332,18 @@ subprocess helper and CEF's runtime.
   components under their own (FFmpeg's LGPL-2.1 inside libcef, a shared
   library of its own in the package); the package carries its notices and
   CEF's licence. Nothing of CEF is linked into `mitcad`.
+- **The helper's `main` has no stack guard** (mitcad#6810,
+  `NO_STACK_PROTECTOR` in `app/webbrowser/cef/CefHelper.cpp`, as in CEF's
+  own sample programs). On Linux Chromium forks most helpers from one that
+  waits inside `CefExecuteProcess` and gives each fork a new guard value;
+  a function that was already running must then not check the value it
+  saved at its start, or the helper ends on SIGABRT ("stack smashing
+  detected") as it returns. A function put between `main` and
+  `CefExecuteProcess` needs the same. The UI tests that open a tutorial
+  page (`tools/ui-tutorials-test.py`, `tools/ui-tutorial-lessons-test.py`,
+  the tutorial run of `tools/ui-component-web-test.py`) fail when a helper
+  ended on a signal (`tools/ui_web_helpers.py`): by the run's log and, on
+  Linux, by the core dumps that carry the test's tag.
 - **The sandbox** (mitcad#2679, `app/webbrowser/BrowserSandbox.hpp`). CEF's
   helper processes (renderers, GPU, network, utility) run in Chromium's
   sandbox where the platform and the system give one; the module decides
@@ -1439,14 +1466,18 @@ Run in the isolated environments:
   `cli.library`
   makes a small parts library of fasteners with
   `tools/libraries/make-fastener-library.py` in the build tree, then one
-  of every size with the smallest and largest rows inserted (needs git
-  and Python 3; skipped without them); `cli.fastener-tables` checks that
+  of every size with the smallest and largest rows inserted, three parts
+  made at the same time (needs git
+  and Python 3; skipped without them); its log has the seconds at the end
+  of each part of the test; `cli.fastener-tables` checks that
   generator's dimension tables (sizes, pitches, length series, each
   standard's rows, the earlier versions' rows kept), the materials and
   each supplier's article on the rows of its own (Python 3 only);
   `cli.profile-library` likewise one
   of BUILD parts with `tools/libraries/make-profile-library.py` from
-  sections it makes; `cli.library-previews` renders two fasteners'
+  sections it makes, and one part of every machine element kind;
+  `cli.parts-from-standards` compares the group files' machine elements
+  with a list of its own (Python 3 only); `cli.library-previews` renders two fasteners'
   previews with both generators and the render worker (skipped where it
   cannot render).
 - The crates' tests (`core.model`, `core.vcs.*`, ...): the fixtures
@@ -1744,6 +1775,33 @@ so a test is found by its name. Linux UI tests are scripts
 (`cmake/SelectionUiTests.cmake`) stay in their own module: one
 registration there serves Linux, Windows and macOS alike.
 
+**What a geometry test includes** (mitcad#6631): its own headers, not the
+whole geometry, so that a change in one header of
+`geometry/include/mitcad/geometry/` compiles the tests that use it and not
+nearly every one.
+- A test of MitCad's geometry includes `check.hpp` (the checks, the regions
+  and names; it brings `profile.hpp`, `shape.hpp` and `naming.hpp`) and,
+  after it, the `mitcad/geometry/…` header of every operation it calls and
+  every type it names: `boolean.hpp` for `boolean`, `query.hpp` for
+  `volume`.
+- A test that needs only the checks (`CHECK*`, `kPi`, `near`, `guarded`,
+  `throws_with`, `fillet_loss`) includes `check_core.hpp`, which has no
+  header of MitCad's.
+- A test of an OCCT port patch includes `port_test.hpp`, which brings
+  `check_core.hpp` only; the few that use MitCad's geometry include its
+  headers themselves.
+- Not `mitcad/geometry/geometry.hpp`, which includes them all. The light
+  check `geometry-test-headers` refuses it in the shared headers of
+  `geometry/tests`, and any MitCad header in `check_core.hpp` and
+  `port_test.hpp`.
+
+A missing include is a compile error. After a merge that brings tests
+written when `check.hpp` still included everything,
+`python3 -I tools/geometry-test-includes.py` puts in what they lack; it
+compiles nothing, reads OCCT's headers from a configured build
+(`--occt <…/include/opencascade>` for one elsewhere), changes nothing in a
+file that has what it uses, and with `--check` only lists what is missing.
+
 **Known failures in geometry tests** (mitcad#2273): a case the geometry
 kernel or MitCad's dressup does not build right yet can stay in its test
 as a known failure, as in `geometry/tests/test_fillet_bench_cases.cpp`
@@ -1774,7 +1832,7 @@ import definitions of 1 s or more (`mitcad_slow_steps`). Every
 run, the bundle checks' included, then says where the test's time went,
 with no run of its own to measure it. `cli.f3d_stored_profile_face`,
 `cli.chamfer_remnants_reported` and `cli.chamfer_end_wall_reported` do
-this. `cli.fillet_wrapped_text_reported` does it for each of its four
+this. `cli.fillet_wrapped_text_reported` does it for each design's two
 runs (mitcad#4916), with `run --timings` too: each run's log
 (`steps-<script>.log`) holds its output as well, so the script's steps of
 1 s or more are printed beside its features (the `Timing steps[i]` lines),
@@ -1811,8 +1869,14 @@ parameter changes of an imported design and prints each change's time; its
 import hands its results over (`import-f3d --result-store`), as the
 application's does, and the opening takes them from there. What does not fit
 in 100 s goes into a test of its own in the `twice-daily` category.
-`cli.f3d_reported_context_texts` and `cli.f3d_reported_spring_generator` do
-this; `cli.fillet_wrapped_text_reported` joins its letters' scripts. A new
+`cli.f3d_reported_context_texts`, `cli.f3d_reported_spring_generator` and
+`cli.sldprt_history_older_blends` do this;
+`cli.fillet_wrapped_text_reported` joins its letters' scripts, and opens
+each design it saved with the result store of the first opening
+(`run --open --result-store`), so that only the features the script added
+are evaluated again, which it asserts from the `Timing evaluate` lines; its
+two designs run side by side, with `PROCESSORS` for the runner's booking
+(mitcad#6576). A new
 script that only an opened design can run goes into
 `tools/cli/tests/opened-design/`: every script directly in `tests/` gets a
 round trip (`cli.script_round_trip.<script>`), which could only skip it.
@@ -2068,9 +2132,11 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | Variable | Effect |
 |---|---|
 | `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_VOLUMES` the Build tab's commands also log what they placed as the model measures it (`Joints by component: …`, `Timber fastener …`, `Fastener shaft …`, mitcad#6088; no query for them runs without it). With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`; each line written at once, so the app's lines of other threads stay whole, mitcad#2673), the time of the material a cut's preview marks red with its parts (`Timing removed material: 84.20 ms, Extrude2, 1 bodies: amounts …, share of the tool …, around the changed faces …, cut of the whole bodies …`, each part with how many bodies it was tried on and gave; the kernel's own `Timing removed material in the kernel: …` before it where the changed faces were looked at, mitcad#6499) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). With `MITCAD_LOG_TIMING` the 3D view logs each presented frame that drew pointer moves (`Timing pointer to frame: 21.40 ms, drawn after 4.10 ms, 3 move(s)`, mitcad#2997, `app/COMMANDS.md`) and, in sketch mode, each time the places the UI tests read are worked out after a frame (`Timing sketch view places: 0.40 ms`; none for a tool preview's frames). The window title's update at each refresh says what went to the window system (`Timing title: 0.08 ms, unchanged`, or `…, title, modified mark`; mitcad#4322, `app/COMMANDS.md`); a set mark logs its own time and, in a frame of tabs, the frame's parts (`Timing frame tab: 0.05 ms`, `Timing frame title: 0.02 ms, modified mark`, mitcad#4899). Each model job logs the worker's own time apart from the window's wait for it (`Timing worker: 1.10 ms, sketch.drag (began after 0.02 ms)`, mitcad#4603, `app/COMMANDS.md`). Reading or inserting a circuit board logs each of its steps as it ends (`Timing board copper_top: 1234.56 ms`; `file_read`, `outline_and_holes`, each layer's key, `components_and_models`, and in Insert Board `design_built` and `placed`; mitcad#4915, `core/model/src/document/board_design.rs` `BoardSteps`), and each layer's parts before its own line (`Timing board copper_top.union: 1234.56 ms`; `.sweeps`, `.cuts`, `.union_in_plane` (the outlines' caps united in the layer's plane and swept once, mitcad#5994), `.union` (only where that could not be done: the union of the solids), `.inside_check`, `.brep`; mitcad#5043; the two copper sides are built beside each other, so `copper_top` times both sides' building and `copper_bottom` only the adding of its body). The refresh's sketch entities line says what it built of the edited sketch and, in a held drag's step, how many of the other sketches' entities it kept (`Timing refresh sketch entities: 0.31 ms, F2 5 of 8 built, held drag: 8 of other sketches kept`, mitcad#4813, `app/COMMANDS.md`). |
+| `MITCAD_LOG_BODY_LOOKS=1` | Logs the appearance and colour the 3D view draws each body of the design in, when they change (`View body looks: F1.b0@O1 finish_steel #cc3333, 1 faces mark_paint #9933cc; …`, mitcad#6717, `app/COMMANDS.md`), how many bodies each change kept as drawn (`View bodies drawn: 10 kept, 0 placed elsewhere, 0 shown again, 2 anew`), and a body whose object is in another look than it asks for (`View drawn look differs: …`, mitcad#6848). The looks are read after every change of the scene, also without a change of the bodies, and what is drawn over them is logged when it changes (`View over the bodies: a preview #95c3f9, 50% see-through; 2 highlights`, mitcad#6924). |
 | `MITCAD_LOG_REFUSED_PICKS=0` | With `MITCAD_LOG_PICKS`, leaves out the `Pick refused …` lines of a command input with a refused-pick hint (mitcad#4686, `app/COMMANDS-3.md`): their search tries every face, edge and vertex shown twice, minutes on a large design under a software renderer; for a UI test that reads none of them. |
 | `MITCAD_LOG_DATUM_PLACES=0` | With `MITCAD_LOG_PICKS`, leaves out where a click picks the origin's and the construction features' planes, axes and points (`Datum xy at x,y`, `Curve F4 at x,y`, `Drawn joint …`, `Eye origin …`; mitcad#5721): about a hundred picks in the view each time the camera rests or what is shown changes, which a user's window does not make. For a UI test of a large design that reads none of them and measures how the view answers. |
 | `MITCAD_LOG_PICKS_ONLY=<regular expression>` | With `MITCAD_LOG_PICKS`, a command input's and the idle selection's pick places (and the `Pick refused …` places) are searched and logged only for the items whose line, up to its ` at ` (`Pick face F23.b0/<face> at `, `Pick occurrence face F23.b0/<face> in O14/O8 at `), the expression matches; the places of those are the same as without it (mitcad#5736, `app/COMMANDS-3.md`). For a UI test of a large assembly that clicks a few items: searching every face, edge and vertex of about 50 bodies took 26 s and more at each input's activation and each `click-pick`. Every search logs its cost before its `Pick places:` (`Searched pick places: 3 found, 16000 items, 40 wanted, 40 taken; 120 ms, 90 view picks in 80 ms, 30 pixels again, item tests 2 ms (only …)`). |
+| `MITCAD_LOG_PLACES=1` | Logs where things are in the window (`Drawing annotation 3 at x,y`, `Ribbon SOLID/CREATE at x,y`, `View area x y w h`), the lines the UI tests click by, in a run that is no UI test, to debug (mitcad#6626). `MITCAD_TEST_SYNC=1` and `MITCAD_TEST_INPUT` have them logged too, so a UI test sets nothing more; without any of the three they are neither worked out nor logged (`uiPlacesLogged()`, `app/framework/Diagnostics.hpp`; [app/COMMANDS-2.md](../app/COMMANDS-2.md#logs-that-ui-tests-read)). A new function that only makes places starts with that question, after any layout it settles for the user. |
 | `MITCAD_VIEWPORT_LAYER_UPLOAD=whole` | Diagnostic override (mitcad#2997, `app/view/ViewPaintLayer.hpp`): the view's paint layers (sketch mode's overlay, the dimensions shown) upload their whole picture at every paint instead of the changed rows alone, to compare the two with `MITCAD_LOG_TIMING`'s `Timing pointer to frame` on one build and setup. |
 | `MITCAD_MESH_TRACE=1` | Log the view's display meshings (faces kept, reused, meshed, BRepMesh's phases, the slowest faces, planes the final tier triangulated again after Delabella, mitcad#644) and, on standard error, any meshing a presentation does on the UI thread (mitcad#635; also `test_app_view preview_meshing --bench`). |
 | `MITCAD_SETTINGS_DIR` | Settings as an INI file in this folder. |
@@ -2078,9 +2144,9 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_RECOMPUTE_DELAY_MS=n[,job=m...]` | Every feature computed in a job takes n ms longer (`400,undo=800`), to exercise the progress dialog. A live MCP query run as a job (mitcad#2540) is its job by the query's name: `interference=15000` makes the interference check, `assembly_path=…` each probe of an assembly path that long, ending early on a cancel. A live `model_render` (mitcad#5519) is the job `model_render`: `model_render=8000` makes each picture that long, ending early on a cancel. |
 | `MITCAD_COMPUTE_INLINE=1` | Jobs on the UI thread, for a debugger. |
 | `MITCAD_TEST_OCCT_CRASH=<operation>` | That kernel operation (e.g. `fillet`, or Section Analysis' `clip` and `section`) crashes like an access violation in OCCT; also in `mitcad-cli`. |
-| `MITCAD_TEST_KERNEL_HANG=<seconds>` | Every kernel call that may not return (fillets, chamfers, shells and offsets, sweeps, lofts, modelled threads, healing: `core/ffi/src/kernel/abandon.rs`, mitcad#1922) first waits that long, deaf to any cancel and limit, as a call that does not return; with `MITCAD_KERNEL_TIME_LIMIT=<seconds>` (0: none, 300 by default) it is given up at that limit (mitcad#1917; `cli.kernel_time_limit`, `tools/ui-kernel-cancel-test.sh`). |
-| `MITCAD_TEST_BOOLEAN_HANG=<seconds>` | Every boolean of the geometry kernel (join, cut, intersect, unions, the joins of a pattern's copies: `core/ffi/src/kernel/abandon.rs`, mitcad#6181) first waits that long, deaf to any cancel, as one in a stretch that asks nothing. Apart from `MITCAD_TEST_KERNEL_HANG`, which leaves the booleans as they are; a boolean is given up on a cancel only, so `MITCAD_KERNEL_TIME_LIMIT` does not end it (`test_booleans_given_up` in `core/tests/test_bridge.cpp` sets it with `set_test_boolean_hang`). |
-| `MITCAD_TEST_CONTINUED_HANG=<seconds>` | Every kernel call that goes on past a cancel (a body's section for the sketch's section snaps: `core/ffi/src/kernel/abandon.rs`, mitcad#4163) first waits that long, deaf to any cancel, as one slow face of a large assembly: the read gives way to the next edit at once and the next read takes the section (`tools/ui-sketch-section-gives-way-test.sh`). |
+| `MITCAD_TEST_KERNEL_HANG=<seconds>` | Every kernel call that may not return (fillets, chamfers, shells and offsets, sweeps, lofts, modelled threads, healing: `core/ffi-kernel/src/kernel/abandon.rs`, mitcad#1922) first waits that long, deaf to any cancel and limit, as a call that does not return; with `MITCAD_KERNEL_TIME_LIMIT=<seconds>` (0: none, 300 by default) it is given up at that limit (mitcad#1917; `cli.kernel_time_limit`, `tools/ui-kernel-cancel-test.sh`). |
+| `MITCAD_TEST_BOOLEAN_HANG=<seconds>` | Every boolean of the geometry kernel (join, cut, intersect, unions, the joins of a pattern's copies: `core/ffi-kernel/src/kernel/abandon.rs`, mitcad#6181) first waits that long, deaf to any cancel, as one in a stretch that asks nothing. Apart from `MITCAD_TEST_KERNEL_HANG`, which leaves the booleans as they are; a boolean is given up on a cancel only, so `MITCAD_KERNEL_TIME_LIMIT` does not end it (`test_booleans_given_up` in `core/tests/test_bridge.cpp` sets it with `set_test_boolean_hang`). |
+| `MITCAD_TEST_CONTINUED_HANG=<seconds>` | Every kernel call that goes on past a cancel (a body's section for the sketch's section snaps: `core/ffi-kernel/src/kernel/abandon.rs`, mitcad#4163) first waits that long, deaf to any cancel, as one slow face of a large assembly: the read gives way to the next edit at once and the next read takes the section (`tools/ui-sketch-section-gives-way-test.sh`). |
 | `MITCAD_TEST_OCCT_OUT_OF_MEMORY=<operation>` | An allocation in that kernel operation (e.g. `extrude`) fails with `std::bad_alloc`: the operation fails "out of memory" (mitcad#80). |
 | `MITCAD_TEST_OCCT_ALLOCATION_FAILS=<operation>` | An allocation of OCCT's collections fails in that kernel operation (e.g. `extrude`) or in the healing of a body built from B-rep data (`heal`), and is caught there as OCCT's checker catches its failures: only OCCT's count of failed allocations tells, and the operation or the body's build fails "out of memory" (mitcad#132). |
 | `MITCAD_DRAWING_TRACE=1` | Print a line per drawing view projected, sheet drawn and view added on standard error, with the phases of the hidden-line removal (`compare` and `parts` also time the other algorithm and each body alone, `phases` prints each phase as it ends, for a projection that does not finish, `exact` takes the exact algorithm where the quick path would be taken, mitcad#5633, `drawn` prints the lines each sheet drawn or exported draws, mitcad#6056; [performance](performance.md#drawing-views-mitcad962), mitcad#962). |
@@ -2099,6 +2165,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_MESH_INSERTIONS` | The analysis mesher's improvement inserts at most this many vertices (default: half the constrained tetrahedralisation's tetrahedra, at least 1 000, at most 50 000), for comparisons (mitcad#5585). |
 | `MITCAD_MESH_IMPROVE_PASSES` | The analysis mesher's improvement makes at most this many passes (default FieldCraft's 10; 200 tries the later FieldCraft's own end of the schedule), for comparisons (mitcad#5842). |
 | `MITCAD_MESH_STAGES=1` | The analysis mesher says on standard error how long each part of a body's meshing took, as it ends (`mesh stage: volume-mesh 41.3 s`); the comparison with the reference meshes sets it and prints each body's `stages:` line, also for a body stopped at the time limit (mitcad#5949). |
+| `MITCAD_SOLVE_STAGES=1` | A simulation study's solve says on standard error how long each of its stages took, as it ends, and what came between two of them (`solve stage: Assembly 2.1 s`, `solve stage: before Factorisation 3.0 s`); `ui-simulate-owner-design` prints those of 1 s or more (mitcad#6544). A nonlinear study adds a line per load increment with the time of its elements and of its linear solver (`solve stage: increment to 0.1250 % of the load, 5 iterations: elements 1.2 s, linear solver 3.5 s`), which `ui-simulate-nonlinear-progress-reported` prints (mitcad#7009). |
 | `MITCAD_FLOW_BENCHMARKS` | The airflow solver's published cases at the sizes a study uses, minutes to hours each: `all`, or one of `cavity`, `cylinder`, `sphere`, `sphere-fast`, `plates`, `car` (`core.flow`, `core/flow/README.md`, mitcad#6076); unset, they are passed over. |
 | `MITCAD_SIMULATION_CACHE` | The simulation studies' results folder of a design outside a project, instead of `simulation` in the user's cache folder: the Windows and macOS UI tests give each run an empty one of its own (`tools/ui-windows-lib.ps1`, `tools/ui-macos-lib.sh`), as `XDG_CACHE_HOME` does on Linux (mitcad#1335). |
 | `MITCAD_DISPLAY_MESH_WRITER=0` | An open stores its display meshes in its own job instead of after the open on the writer's thread (mitcad#880). |
@@ -2141,7 +2208,8 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_PAINT_LAYER_FAILURE=gl-error\|slow-frame` | The 3D view's overlay layer fails (mitcad#2406, `app/view/ViewPaintLayer.hpp`): `gl-error` reports `GL_OUT_OF_MEMORY` after every texture upload of a paint layer (the BGRA one, then the RGBA one), `slow-frame` counts every upload and draw as taking 5 s; the paint layers (sketch mode's overlay, the dimensions shown outside sketch mode) are then widgets over the view for the session, and every widget paint whose drawing changed logs the pixels it drew (`tools/ui-paint-layer-fallback-test.sh`, `app.ui-windows-paint-layer-fallback`, `app.ui-macos-paint-layer-fallback`). |
 | `MITCAD_TEST_GL_FAILURE=init\|reconnect\|throw\|framebuffer\|lost-context` | The 3D view's attach to the graphics card fails (mitcad#2125, `OcctViewer::initializeGL`): `init` its first attach sees a driver that answers no GL version, as after a driver reset; `reconnect` the attaches after it; `throw` makes those throw `Standard_NullObject` where OCCT's `OpenGl_Context::Init` did. While it is set, a move of the view to another window, or a screen change of its window (the TestDriver's `screen-change`, which tells every shown window that its screen changed), counts as Qt making its surface again on every platform; `throw` also makes Component from Web's screen change (`CefView::screenChanged`) throw, which it catches and logs once. It is read at every attach: the TestDriver's `unset-env MITCAD_TEST_GL_FAILURE` (or `set-env NAME VALUE`, for `MITCAD_TEST_*` variables only) ends the failure while the app runs (`tools/ui-gl-failure-test.sh`, `app.ui-windows-gl-failure`). On Linux through EGL, `start` makes the first start's graphics check fail for every EGL context of Qt's (mitcad#2292, `framework/GraphicsStart.hpp`): MitCad then starts again in the same process on X11 with GLX, where the window draws and the 3D view draws in its own EGL context, read back into the window; `start-view` does the same and makes the 3D view's own EGL context fail in every start, so that the window draws and the 3D view says it cannot start (`tools/ui-gl-start-failure-test.sh`). On Windows (mitcad#3418) `framebuffer` unbinds Qt's framebuffer before each frame's check of it (`OcctViewer::qtFramebufferProblem`), so that the frame fails as one that would not reach the window; `lost-context` releases the thread's context after every attach, as a failing `wglMakeCurrent` inside OCCT does, and Qt's is made current again (`OcctViewer::restoreQtGlContext`; both runs of `app.ui-windows-gl-failure`). |
 | `MITCAD_TEST_GL_RESET=<value>` | A graphics driver reset (mitcad#3319, `OcctViewer::paintView`): each new value, also one set while the app runs with the TestDriver's `set-env MITCAD_TEST_GL_RESET <value>`, makes the 3D view's next frame find its context reset, with the context left working. The view lets go of OCCT's resources (`OpenGl_GraphicDriver::ReleaseContext`), attaches again through `initializeGL`'s reconnect path and logs `Graphics reset detected: simulated by MITCAD_TEST_GL_RESET=<value>; view rebuilt` (`tools/ui-gl-reset-test.sh`, `app.ui-windows-gl-reset`). A value that starts with `lost` (`lost-1`) takes the branch the view cannot recover from (mitcad#5587, `OcctViewer::releaseLostGl`): OCCT's context is taken as one that cannot be made current, so the view is lost until MitCad restarts (`OcctViewer::loseGlForGood`: the message once, the view hidden, no later OpenGL call of the view's) (`tools/ui-gl-reset-lost-test.sh`, `app.ui-windows-gl-reset-lost`). |
-| `MITCAD_SHELL_TRACE=1` | Shell prints `shell trace:` lines on standard error (mitcad#2050, `geometry/src/shell_cavity.cpp`): why the geometry kernel's offset failed, what the cavity it falls back on found (the plates, thin faces and faces under removed ones), each step of it that failed (an inward offset with its `BRepOffset_Error` code, a thin part or rounding that could not be taken away, a kept face the cavity cut into) and a refused result, for a design whose Shell fails. Since mitcad#3628 also the body's face count and the time of each step (`geometry/src/faceops.cpp`, `shell trace: step <what>: <s> s`, or `failed after`): the outward and inward offsets, the inward offset's checks that its faces do not cross and that it meets no face of the body, the hollow body, the thick solid, the result's check, the walls' notes, the cavity and the whole shell, for a shell that takes long (a modelled thread's body). Since mitcad#6054 also the stretches of the cavity (`CavityLaps` in `geometry/src/shell_cavity.cpp`, `shell trace: step cavity: <what>: <s> s`): each inward offset, its check and its crossings, the thin parts and tight roundings taken away and the body measured without them, and the cavity's cut out of the body and its checks; one that ends in `, whole` holds the offset's own lines before it. Since mitcad#6070 also `step whether Rounded builds the wall`, asked by a refused Sharp shell, the ways of the cavity after the body as it is (the cuts along cylinders filled, the balls the body lies in, the body's faces on one plane made one, the parts narrower than the wall taken away at once and the kernel's wall without them), and at the end what the shell worked out once and was asked for again (`shell trace: kept in this shell: <n> bodies without faces (<n> asked for again), <n> moved corners (<n> asked for again)`). Since mitcad#4046, where the wall follows a modelled thread (`threaded_shell` in `geometry/src/thread.cpp`), the grooves', the plain inside's, the solid's reach and the cut spans' extents along the thread's axis, and the step that failed (`shell trace: the wall along the thread failed: <step>`) before "the shell's wall could not be made to follow the thread", which does not tell the steps apart. Since mitcad#4422, where the cavity fills the cuts along cylinders (`shell_by_filled_cuts`), each cut it found (the cylinder's radius, its walls and the angle they span, its extent along the axis and the floors that close it); whether a cut fills exactly is traced by mitcad#4370's line, with the fuzzy value of its second measure (mitcad#4422: 0 first, then a millionth of the body's size). Also the walls of cuts that go with their cut rather than as thin parts, and the body's faces on one plane made one (`cavity: the body's faces on one plane made one: <n> faces of <m>`) where the cavity of the body as it is built nothing. Since mitcad#4486, the closed offset's merge of neighbouring faces on one plane (`merged_on_planes`: how many faces were merged, or that the merge failed), and the faces the walls' notes find without an offset named after them, with the names the inside of the wall has. Since mitcad#5467 also a line as each timed step begins (`shell trace: step <what>: begins`), so that a shell that never ends shows the step it runs in: the steps begun with no end after them (`tools/cli/hang_watch.py` lists them, with the shell's trace, when a watched test with MITCAD_SHELL_TRACE stalls), and the kernel's offset of the shell (the thick solid and the inward offset) traced by its steps as the import's offset is since mitcad#5517 (`shell trace: the kernel's offset: ...`: each step it reports its progress from as it enters it, pieces of a quarter of a second or more, and at its end the steps that took longest). Since mitcad#6070 each of the cavity's own offsets is traced so too (`shell trace: the cavity's offset: ...`, `kernel_offset_ran` in `geometry/src/shell_cavity.cpp`). |
+| `MITCAD_SHELL_TRACE=1` | Shell prints `shell trace:` lines on standard error (mitcad#2050, `geometry/src/shell_cavity.cpp`): why the geometry kernel's offset failed, what the cavity it falls back on found (the plates, thin faces and faces under removed ones), each step of it that failed (an inward offset with its `BRepOffset_Error` code, a thin part or rounding that could not be taken away, a kept face the cavity cut into) and a refused result, for a design whose Shell fails. Since mitcad#3628 also the body's face count and the time of each step (`geometry/src/faceops.cpp`, `shell trace: step <what>: <s> s`, or `failed after`): the outward and inward offsets, the inward offset's checks that its faces do not cross and that it meets no face of the body, the hollow body, the thick solid, the result's check, the walls' notes, the cavity and the whole shell, for a shell that takes long (a modelled thread's body). Since mitcad#6054 also the stretches of the cavity (`CavityLaps` in `geometry/src/shell_cavity.cpp`, `shell trace: step cavity: <what>: <s> s`): each inward offset, its check and its crossings, the thin parts and tight roundings taken away and the body measured without them, and the cavity's cut out of the body and its checks; one that ends in `, whole` holds the offset's own lines before it. Since mitcad#6070 also `step whether Rounded builds the wall`, asked by a refused Sharp shell, the ways of the cavity after the body as it is (the cuts along cylinders filled, the balls the body lies in, the body's faces on one plane made one, the parts narrower than the wall taken away at once, the kernel's wall without them and, where that stands, whether those parts alone were taken away), before the last of them the largest tolerance of the cavity's body after its offsets and of the body as it came, which that way starts from, and at the end what the shell worked out once and was asked for again (`shell trace: kept in this shell: <n> bodies without faces (<n> asked for again), <n> moved corners (<n> asked for again)`). Since mitcad#4046, where the wall follows a modelled thread (`threaded_shell` in `geometry/src/thread.cpp`), the grooves', the plain inside's, the solid's reach and the cut spans' extents along the thread's axis, and the step that failed (`shell trace: the wall along the thread failed: <step>`) before "the shell's wall could not be made to follow the thread", which does not tell the steps apart. Since mitcad#4422, where the cavity fills the cuts along cylinders (`shell_by_filled_cuts`), each cut it found (the cylinder's radius, its walls and the angle they span, its extent along the axis and the floors that close it); whether a cut fills exactly is traced by mitcad#4370's line, with the fuzzy value of its second measure (mitcad#4422: 0 first, then a millionth of the body's size). Also the walls of cuts that go with their cut rather than as thin parts, and the body's faces on one plane made one (`cavity: the body's faces on one plane made one: <n> faces of <m>`) where the cavity of the body as it is built nothing. Since mitcad#4486, the closed offset's merge of neighbouring faces on one plane (`merged_on_planes`: how many faces were merged, or that the merge failed), and the faces the walls' notes find without an offset named after them, with the names the inside of the wall has. Since mitcad#5467 also a line as each timed step begins (`shell trace: step <what>: begins`), so that a shell that never ends shows the step it runs in: the steps begun with no end after them (`tools/cli/hang_watch.py` lists them, with the shell's trace, when a watched test with MITCAD_SHELL_TRACE stalls), and the kernel's offset of the shell (the thick solid and the inward offset) traced by its steps as the import's offset is since mitcad#5517 (`shell trace: the kernel's offset: ...`: each step it reports its progress from as it enters it, pieces of a quarter of a second or more, and at its end the steps that took longest). Since mitcad#6070 each of the cavity's own offsets is traced so too (`shell trace: the cavity's offset: ...`, `kernel_offset_ran` in `geometry/src/shell_cavity.cpp`). |
+| `MITCAD_STEP_TIMES=1` | The times alone of the steps `MITCAD_SHELL_TRACE` times (`TracedStep` in `geometry/src/shell_cavity.hpp`, `shell trace: step <what>: <s> s`), without the rest of that trace, whose checks of each step's shape lengthen the run (mitcad#6822). Beside the shell's steps those of the region Replace Face and a draft from a parting line trim with (`region: ...`: space divided, each cell's volume, whether it lies on one side of the body's surface, its share inside the body, the join, the cut, their faces merged, the result's check) and of that draft (`parting: ...`: the drafted surfaces, the faces drafted at once or one chain alone, the checks); a step's time holds that of the steps inside it. `cli.draft_parting_pocket_walls_reported` prints them for each draft of its session as `measured:` lines (`evaluation_steps` in `tools/cli/reported_designs.py`). |
 | `MITCAD_SHELL_DUMP=<folder>` | Shell writes the geometry kernel's thick-solid input and result as `shell-<stamp>-<n>-thick-input.brep` and `shell-<stamp>-<n>-thick-result.brep` (the stamp per process) into the folder (mitcad#2462, `geometry/src/shell_cavity.cpp`), and where it falls back on the cavity, that route's input and its result before the result's check as `…-cavity-input.brep` and `…-cavity-result.brep` (mitcad#2494, `geometry/src/faceops.cpp`), the input of each of the cavity's offsets as `…-cavity-offset-input.brep` and, with `MITCAD_SHELL_TRACE`, an offset that comes out invalid as `…-cavity-offset.brep` (mitcad#2968), so that a failing or invalid result can be taken apart in DRAW or the OCCT lab; with `MITCAD_SHELL_TRACE` the trace names the files. |
 | `MITCAD_TEST_3DXWARE=1` | Windows: the 3DxWare runtime's stand-in (mitcad#2152, `app/platform/windows/SpaceMouse3DxWare.cpp`) loads in place of the installed `siappdll.dll` and reports one device, `Test 3D mouse`, so the 3D mouse's backend asks for MitCad's window at the moment a real driver start does; it opens the device only for a window and sends no events (`app.ui-windows-space-mouse-3dxware`). The test driver's `space-mouse-test-driver driver-stopped|device-closed|device-gone|back` stops its driver, closes or removes its device and brings it back (mitcad#5138); it logs its initialization, `SiTerminate`, its unloading and any call on a closed or lost session, which the test counts. |
 | `MITCAD_TEST_LINK_SCHEME=<name or folder>` | In a run of a UI test script (`MITCAD_TEST_INPUT`): where the `mitcad://` scheme is checked and registered (mitcad#2450, `app/cloud/LinkScheme.hpp`) instead of the system: on Windows the key `HKEY_CURRENT_USER\Software\MitcadTest\<name>\Classes` (a name of letters, digits, `-` and `_`), on Linux the folders `<folder>/data`, `config`, `data-dirs` and `config-dirs` as the XDG folders, on macOS the file `<folder>/handler` in place of NSWorkspace. It also lets the start ask about the links in a test run (`tools/ui-link-scheme-test.sh`, `app.ui-windows-link-scheme`, `app.ui-macos-link-scheme`). |
@@ -2152,10 +2220,11 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_KEEP_DOCUMENT_WINDOWS=1\|0` | `1`: emptied document windows are kept hidden and used again for the next window, and the run ends without destroying them, as on native Wayland with NVIDIA's EGL (mitcad#4344, `keepsDocumentWindows` in `app/framework/DisplayPlatform.hpp`), on Linux's X11 too (`tools/ui-kept-document-windows-test.sh`); `0`: never, there too. Read at start on Linux only. |
 | `MITCAD_OFFSET_DUMP=<folder>` | Offset Face's and Move Face's offset of the body (`move_faces` in `geometry/src/faceops.cpp`) writes the geometry kernel's exact input, after MitCad's own preparation of it (seams as lines, creases lowered or split), as `offset-<stamp>-<n>-input.brep` (the stamp per process) into the folder (mitcad#4470), and prints `offset faces trace: wrote <path>, moved faces (explode f, distance): <number> <distance> …` on standard error, each moved face numbered as DRAW's `explode <shape> f` numbers it, so that the offset can be run alone in DRAW (`offsetparameter 1e-6 p i`, `offsetload <shape> 0`, `offsetonface`, `offsetperform`). The same input is also written in the binary format as `offset-<stamp>-<n>-input.bin`, with an `offset faces trace: wrote <path> (the same input, every number exact: DRAW's binrestore)` line: the text format writes the edges' and their curves' ranges and the tolerances with 15 digits, and an offset of a body read back from it can fail in its first steps where MitCad's went on (mitcad#5517); read it with `binrestore <path> <shape>`. An offset carrying its tangent chain also writes the body each removal of its roundings starts from as `rounds-<stamp>-<n>-input.brep` and traces the removed faces' numbers the same way, each with its first name up to its parenthesis (`offset faces trace: carrying the tangent chain: wrote <path>, the roundings of F<k> (explode f): 12=F24:fillet …`), so that the removal can be run alone with `removefeatures` (mitcad#4600). |
 | `MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder` | The view's display meshing (`meshForView` in `app/framework/DisplayMeshes.cpp`) leaves every face on a cylinder without a triangulation, as OCCT's mesher leaves a face it fails on: the body is drawn without those faces and the view never meshes them itself, highlights included (mitcad#4562, `tools/ui-highlight-unmeshed-faces-test.sh`). |
-| `MITCAD_DRESSUP_TRIES=1` | Every fillet and chamfer prints a `dressup-tries:` line on standard error as each of its tries ends (`TryTime` in `geometry/src/dressup.cpp`, mitcad#4855): the whole outermost fillet or chamfer, each way `dress` takes (as asked, tight, edge pieces merged, faces of one surface joined, narrow strips collapsed, narrow faces sewn into edges), each kernel rounding (defaults, walked finer or tight, with how the kernel's build ended and when) and bevel, and the result's joins, piece removal and check, indented by how deep each runs inside the others, with whether it returned or was left by an exception and its time. A fillet's search past the narrow faces, its groups of edges apart, its rings and its build over the cut-outs are tries of their own, and so is the fillet run again at its exact size without the ways round a failure (no rings, smaller retry, ways past narrow faces or over cut-outs), after every other way failed, on the body with its chains turned (`chains from their other ends`: the selected edges rebuilt on their curves running the other way, so the kernel starts the contours from their other ends, first with only those edges rebuilt and, where that does not build, with the skewed edges of their faces also rebuilt with their parameter along their length, mitcad#5706; with `MITCAD_DRESSUP_TRACE` `chains from their other ends:` lines say for each of the two whether the body was turned, or why not, and how the fillet on it ended), and so is putting a fillet's walked faces on their analytic surfaces after its build (`fillet's faces put on their surfaces`, mitcad#4916). Helpers without a try of their own mark the end of each step, with its time, in the line of the try they run in (`mark_try`): ending a rounding where it ran past a chain's end (the end planes found, whether it ran past one, each extent), each way past the narrow faces, and the walked faces put on their surfaces. A way a fillet leaves out because it would only build again what failed before is marked too (mitcad#5445): in the groups of edges apart, `a group's way past the narrow faces left out: run with all the edges` for the only group beside narrow faces; with `MITCAD_DRESSUP_TRACE`, a try past the narrow faces with walls whose search took no wall says `left out: no wall, the body filled is the one try N built on`; and a kernel rounding whose same contours, at the same radii and tolerances, failed in the same fillet on the same body before says `the kernel's build left out: the same contours failed on this body before` (mitcad#6069). With `MITCAD_LOG_TIMING` it says which tries of which feature take a slow design's time. A try left while its operation's cancel was asked for says `left by an exception (cancelled)`, and a kernel rounding stopped by a cancel marks how the kernel took it (mitcad#5376): when its build last asked for a user break and was answered no, when it first was answered yes, where its progress stood each time (in which contour, in its corners, in its reconstruction or after it, the rounding over slot mouths) and when it came back; a long time between the last no and the yes, or between the yes and the return, is a stretch of the build that asks nothing. Nothing is timed without it. With `MITCAD_DRESSUP_TRIES=starts` a `dressup-tries-start:` line is also written at once as each try begins, and a `dressup-tries-step:` line at a kernel rounding's steps (corners that meet, foot corners, the contours set up, the kernel's build started and how it ended or was stopped by a cancel), so that a try that never ends still shows where it runs (mitcad#5380; `tools/cli/hang_watch.py` sets it and lists the tries still running when a watched test stalls). |
+| `MITCAD_DRESSUP_TRIES=1` | Every fillet and chamfer prints a `dressup-tries:` line on standard error as each of its tries ends (`TryTime` in `geometry/src/dressup.cpp`, mitcad#4855): the whole outermost fillet or chamfer, each way `dress` takes (as asked, tight, edge pieces merged, faces of one surface joined, narrow strips collapsed, narrow faces sewn into edges), each kernel rounding (defaults, walked finer or tight, with how the kernel's build ended and when) and bevel, and the result's joins, piece removal and check, indented by how deep each runs inside the others, with whether it returned or was left by an exception and its time. A fillet's search past the narrow faces, its groups of edges apart, its rings and its build over the cut-outs are tries of their own, and so is the fillet run again at its exact size without the ways round a failure (no rings, smaller retry, ways past narrow faces or over cut-outs), after every other way failed, on the body with its chains turned (`chains from their other ends`: the selected edges rebuilt on their curves running the other way, so the kernel starts the contours from their other ends, first with only those edges rebuilt and, where that does not build, with the skewed edges of their faces also rebuilt with their parameter along their length, mitcad#5706; with `MITCAD_DRESSUP_TRACE` `chains from their other ends:` lines say for each of the two whether the body was turned, or why not, and how the fillet on it ended), and so is putting a fillet's walked faces on their analytic surfaces after its build (`fillet's faces put on their surfaces`, mitcad#4916) and the checks of its result (`fillet's checks: edges left sharp, a clean result`, mitcad#6753). Helpers without a try of their own mark the end of each step, with its time, in the line of the try they run in (`mark_try`): ending a rounding where it ran past a chain's end (the end planes found, whether it ran past one, each extent), each way past the narrow faces, and the walked faces put on their surfaces. A way a fillet leaves out because it would only build again what failed before is marked too (mitcad#5445): in the groups of edges apart, `a group's way past the narrow faces left out: run with all the edges` for the only group beside narrow faces; with `MITCAD_DRESSUP_TRACE`, a try past the narrow faces with walls whose search took no wall says `left out: no wall, the body filled is the one try N built on`; and a kernel rounding whose same contours, at the same radii and tolerances, failed in the same fillet on the same body before says `the kernel's build left out: the same contours failed on this body before` (mitcad#6069). With `MITCAD_LOG_TIMING` it says which tries of which feature take a slow design's time. A try left while its operation's cancel was asked for says `left by an exception (cancelled)`, and a kernel rounding stopped by a cancel marks how the kernel took it (mitcad#5376): when its build last asked for a user break and was answered no, when it first was answered yes, where its progress stood each time (in which contour, in its corners, in its reconstruction or after it, the rounding over slot mouths) and when it came back; a long time between the last no and the yes, or between the yes and the return, is a stretch of the build that asks nothing. Nothing is timed without it. With `MITCAD_DRESSUP_TRIES=starts` a `dressup-tries-start:` line is also written at once as each try begins, and a `dressup-tries-step:` line at a kernel rounding's steps (corners that meet, foot corners, the contours set up, the kernel's build started and how it ended or was stopped by a cancel), so that a try that never ends still shows where it runs (mitcad#5380; `tools/cli/hang_watch.py` sets it and lists the tries still running when a watched test stalls). |
 | `MITCAD_TAPER_TRACE=1` | A tapered extrusion (`tapered` in `geometry/src/sweep.cpp`) prints a `taper-trace:` line on standard error as it enters each of its steps, with the seconds since it began: the closing routes, the profile's near cap (its loops, each edge's curve type and length), the taper of a profile of lines from its moving front (`front taper`, then `front taper: <n> walls, <n> events on the way` and `front taper: built`, or `front taper: not built: <why>`, mitcad#5995), the vanishing-edge check, the event check, the resolved taper and the draft, and after a draft that failed or came out invalid the taper built from its leaned planes and the explanation of the failure (mitcad#4778, mitcad#4915: which step a slow taper is in). The explanation's parts (`closure: …`, `explanation: its words and places`, `draft failed: explained, thrown`) and the resolved taper's (`resolved taper: the bands and mitres`, each boolean, `its result checked`, `the points inside the bands`) have lines of their own, counted from the first traced line (`taper_trace` in `geometry/src/taper_events.hpp`, mitcad#5043). Each of the resolved taper's refusals says why in a line `resolved taper (<n> loops): rejected: <why>` (the boolean that threw, with its text; gave no shape or no solid; the checker's first finding on an invalid result; how many points inside the bands the result does not hold and where the first lies; how far the result reaches of the extrusion's height; a band, mitre or piece not built or not valid; `every attempt` when nothing was taken), `<n>` telling the outline's own resolved taper from the holed profile's made beside it (mitcad#5995). A holed profile's taper whose draft fails or is skipped has `outline's taper less the holes', the resolved taper beside it` and `…: done` around the two made beside each other (mitcad#5043), their lines mixed between them. Each tapered extrusion's own steps count from its own start (the outline's and the holes' tapers of a holed profile too); `timed_run` in `tools/cli/reported_designs.py` times the lines as they come. |
 | `MITCAD_DRESSUP_DUMP=<folder>` | Every outermost fillet (`fillet` in `geometry/src/dressup.cpp`) writes its input body as `fillet-<stamp>-<n>-<feature>.brep` (the stamp per process), with a DRAW script of the same name (`.tcl`) beside it. The script restores the body, numbers its edges (`explode b e`) and rounds each constant set's edges with the geometry kernel's own fillet (`blend`, then `checkshape`). Sets of other sizes are listed in comments. A `dressup-dump:` line on standard error names the files (mitcad#4993: a rounding of an import's replay run again in the OCCT lab on the body it was given). `MITCAD_DRESSUP_DUMP_ONLY=<ids>` (feature ids separated by commas, e.g. `F152`) writes only those features' fillets. A fillet whose sets are all weighted tangent ones also writes its rolling ball result before the re-cut with the conics as `fillet-rolled-<stamp>-<n>-<feature>.brep` (mitcad#5074). |
 | `MITCAD_TEST_CHAT_POLL_MS=<ms>` | How often the chat panel looks for a missing agent (one installed, a custom command set or a local model's server started meanwhile), instead of every 3 s; 50 ms at least (`pollMs` in `app/agent/ChatPanel.cpp`). The chat's UI test uses 250 ms (mitcad#5330). |
+| `MITCAD_TEST_STEP_PARTS=1` | The UI test driver logs `TestDriver: parts of line <n> (<step>): <part> <ms> ms[, <n> times]; …` at each step's end: all its timed parts, however short the step and they are, where a slow step's line names only those of 50 ms or more ([Slow steps](#slow-steps-mitcad5740), mitcad#6552). |
 | `MITCAD_TEST_STEP_TIMES=1` | The UI test driver logs `TestDriver: time <s> s`, the seconds since it started, before each step's echo and before `TestDriver: done`; the echo itself is unchanged (`app/framework/TestDriver.hpp`). The chat's UI test sets it and prints, and writes to `run-times.txt` beside its logs, each run's seconds from start to exit (its steps, the application's start and exit, its slowest step) and each part of the test (its runs and the harness's own time between them) (mitcad#5330). |
 | `MITCAD_PATTERN_TRACE=1` | A pattern's or mirror's copies of features print `pattern-trace: <pattern> place <feature> [<thread>]: …` lines on standard error (mitcad#4911, `pattern_trace_on` in `core/model/src/features/pattern.rs`): each place's compute option, operation and definition (an extrusion's start, extents and participants), each copy Adjust built again at its place or moved there, the copies of a moved tool or of a run of cuts, each shape by its box, volume and face count, the participant bodies, how many copies were kept as near a participant and whether the operation reached a body, each fillet's or chamfer's copies with their outcome, a pattern that goes on element by element after its places failed, and the place whose copies reached no body. An `.f3d` import tries a pattern on the replay's state and again on the file's: the lines of the two tries show where a "no copy of … reaches a body" parts from the file. `cli.f3d_cusp_profile_rounding_chain` prints C-Pattern11's lines where that pattern is not verified on the replay's own state. Nothing is measured without it. |
 | `MITCAD_DRESSUP_DUMP_BUILDS=<seconds>` | With `MITCAD_DRESSUP_DUMP` (and `MITCAD_DRESSUP_DUMP_ONLY`): each of the fillet's kernel builds that took at least that many seconds (`round_edges` in `geometry/src/dressup.cpp`: a foot corners' pass, a retry in the body's order; built, failed or stopped by a cancel) writes, once it ends, the body it was given as `build-<stamp>-<n>-<feature>-<edges>.brep`, with a DRAW script of the same name (`.tcl`, restoring the body from its own folder) that builds that very rounding with `mitcadblend` (the edges in the order they were added, the contours stopped at their turns and carried across notches) and times it (`dchrono`). Its first line says how the build ended and how long it took. What `mitcadblend` does not set (tight or finer walks, the kernel's ends, vanishing ends, slivers, edges of other sizes) is listed in the script's comments. A `dressup-dump:` line on standard error names the files (mitcad#5461: a slow build of an import timed and profiled alone in the OCCT lab; `cli.f3d_edit_reported` writes Fillet1's builds of 5 s or more into its work folder's `dump`). |
@@ -2190,11 +2259,14 @@ visibly on a desktop in use.
 
 - **No fixed sleeps.** `ui_sync` sends Pause; the app (started with
   `MITCAD_TEST_SYNC=1`) answers `Sync <n>` once preceding input and
-  delayed logs are handled
+  delayed logs are handled; the variable also has the places logged that
+  the tests click by, which a user's run does not work out (mitcad#6626)
   ([app/COMMANDS-2.md](../app/COMMANDS-2.md#logs-that-ui-tests-read),
-  `app/framework/TestSync.hpp`). Fixed pauses only where a test checks
-  that nothing happens, lets a long operation start before cancelling,
-  paces drags, or avoids a double-click (`ui_apart`).
+  `app/framework/TestSync.hpp`); with `MITCAD_LOG_TIMING=1` it also logs
+  how long after the key the answer came (`Sync waited: …`, mitcad#6088),
+  which a test that times a step takes off. Fixed pauses only where a test
+  checks that nothing happens, lets a long operation start before
+  cancelling, paces drags, or avoids a double-click (`ui_apart`).
 - **Typed text is confirmed.** A path or a value typed into a dialog goes
   through `ui_type_path "<title>" <path>` (focus the dialog, select all,
   type, Enter) or `ui_type_field "<title>" <text>` / `ui_type_text <text>`
@@ -2231,6 +2303,13 @@ visibly on a desktop in use.
   application's focus; opened again`. A list that closes for any other
   reason fails the step, and the message says what had the focus
   (mitcad#6104).
+- **A searchable picker early in a driver script.** `ui_start_app` gives
+  the main window the keyboard while the driver already runs its first
+  steps. A picker that is a window of its own closes when it loses the
+  activation, so a script that opens one soon after the start waits until
+  `ui_start_app` has returned: the test writes a file then, and the script
+  starts with `expect-file` for it (`tools/ui-new-design-material-test.sh`,
+  mitcad#6570).
 - `ui_step` waits until no job runs (`ui_wait_idle`), since the window
   takes no input while the progress dialog shows; a test that cancels a
   job sends Esc without a step.
@@ -2284,6 +2363,14 @@ visibly on a desktop in use.
   script (`.mitcad-ui`) says `reveal-widget <objectName>` itself.
   `tools/check-ui-palette-reveal.sh` (the ctest `repo.ui-palette-reveal`)
   checks this without the app.
+- An input of a command panel (`ui_click_logged "Panel <command> input
+  <id>"`, `ui_type_in`) is wheeled into the panel's view first
+  (`ui_panel_reveal`). The first notch tells how far a notch scrolls, and
+  the notches still missing go at once: each round waits for the panel's
+  places logged whole, about 0.4 s, and one notch a round took 6 s for a
+  check box far down Rectangular Pattern's panel (mitcad#6805).
+  `tools/check-ui-panel-reveal.sh` (the ctest `repo.ui-panel-reveal`)
+  checks this without the app.
 - A failure leaves a picture of the screen at that moment beside the
   test's log (mitcad#5742), so that what the screen showed can be read
   without running the test again. With `MITCAD_UI_LOG_DIR` (check-all
@@ -2335,7 +2422,9 @@ visibly on a desktop in use.
   when the test fails. A test the test runner starts (on a node, or as a
   ctest) has the runner's tag, and the runner does the same there
   ([tools/testrun/README.md](../tools/testrun/README.md#a-crashs-backtrace-mitcad5742)).
-  A large program's file names every frame without lines and arguments;
+  The file of a large program, or of a program that loads a large library
+  (the geometry tests and `libmitcad-core.so`, mitcad#6809), names every
+  frame, the large ones' without lines and arguments;
   the full backtrace of the first crash of each kind in a check is
   `ui-<name>.crash-full-<kind>.txt`, where its memory (7.7 GiB for the
   application) can be had, and the other crashes' files name it
@@ -2346,7 +2435,9 @@ visibly on a desktop in use.
   mitcad#5782) proves it the whole way: a child that crashes on purpose
   runs as a ctest and as a UI test, on this machine and on each cluster
   node, and each run must leave its file with both threads' backtraces,
-  named by its failure line. A node that keeps no dump fails it, with
+  named by its failure line. `repo.crash-backtraces-library` proves it
+  for a small program that loads the kernel's large library. A node that
+  keeps no dump fails the first, with
   the node and what is missing there. On a machine whose plain
   `core_pattern` cannot write a dump into the source tree (the nodes'
   `core`, which the folder `core/` blocks), `ui_start_app` starts the app
@@ -2598,11 +2689,21 @@ check log shows where its time went:
   holder question`, a pick's `pick waited for the model`); parts under
   50 ms in all are left out, at most six, the costliest first. A new
   `ScopedTiming` is all it takes to name another part.
+- The queries of the design's snapshot (mitcad#6624,
+  `DocumentSnapshot::read`), about 28 at a refresh, follow the timed parts
+  when they took over 20 ms on the window's thread, each by its name:
+  ` (snapshot queries: sheet_bodies 822 ms; profiles 69 ms)`. The part
+  `refresh snapshot` is their sum.
 - A frame's part (mitcad#5877) says what it drew: `frame of the whole
   scene` (the view invalidated: a display, a camera move, `sceneChanged`)
   or `frame over the kept scene` (a hover's highlight, an immediate
   layer); the log's `Timing frame:` line keeps its name
-  (`ScopedTiming::setStepPart`). A pick place search no longer asks for a
+  (`ScopedTiming::setStepPart`). The view is asked after its redraw
+  (mitcad#6552, `BodyStencilView::lastFullRedraw`), as a drag's pan, zoom
+  or orbit moves the camera only while the frame handles its events; a
+  frame that drew nothing stays `frame`. `tools/ui-frame-parts-test.sh`
+  checks both names with `MITCAD_TEST_STEP_PARTS=1`. A pick place search
+  no longer asks for a
   frame of the whole scene: it changes nothing drawn, and asks for one
   only when it cleared a hover's highlight (the context's detection, which
   its picks leave stale).
@@ -2625,7 +2726,10 @@ been copied from one script into the next without a reason;
 `tools/default-ui-tick.py` removes it from `tools/ui-*.sh` (the tests,
 their libraries and the look scripts) and is run again at a merge, like a
 generated file, so that a branch cut before the change cannot bring it
-back. A test that really needs the slower tick keeps it with a comment
+back. What it changes depends on every script of the tree, so where only
+some of the merged branches go on to dev, it is run on that tree and its
+whole result committed; another tree's result is not carried over file by
+file (mitcad#6537). A test that really needs the slower tick keeps it with a comment
 that names the tick (on the same line or in the comment lines directly
 above), saying why: an xdotool gesture that comes too fast under load, an
 app timer the steps must not outrun. Waiting for a state (`wait-log`,
@@ -2722,6 +2826,16 @@ host and parent chain. This distinguishes an open popup or a hidden
 duplicate from a command field that the presenter has not shown. The
 diagnostics do not dismiss popups, change visibility or bypass the existing
 visible/enabled checks.
+
+`focus-widget` makes the widget's window the target of the next keys: with
+several designs in tabs, the frame of them all. A `key` step runs only the
+shortcuts of widgets that are shown, as Qt does
+(`app/framework/ShortcutShown.hpp`, mitcad#6770), so a hidden tab's design
+never takes one. An action counts as shown while one of the widgets that
+have it is, or while the menu it is in is reached from a shown one. When only
+something that is not shown has the key, the log says so (`TestDriver: key
+F7: only what is not shown has it (…)`) and the key goes to the widget with
+the keyboard.
 
 `qt-choice` sends real pointer move, press and release events to a populated
 combo popup. A combo below its panel's fold is first scrolled into the
@@ -3045,14 +3159,16 @@ mm, and `<mm>` lies within the row's `surface deviation:`; mitcad#5907),
 the design's own run: it runs as a child `cmake -P` with `TEXT`, `REPORT`
 and `TRACE`, the run's text, JSON report and standard error; its lines are
 printed and its failure fails the design) with `check traces: <switches>`
-(the trace switches that script reads, only ones that change no result;
-mitcad#6053);
+(the trace switches that script reads, only ones that change no result)
+and `check saved: yes` (the import also saves the design, which the script
+gets as `SAVED`; mitcad#6053);
 [tools/cli/f3d-design-rows.cmake](../tools/cli/f3d-design-rows.cmake)
 says what each means.
 A row may also give `after the replay:` (mitcad#5256): whole seconds, the
 design's target on an idle machine for the time from the trace's
 "comparing the final bodies" to its last time stamp, which covers the
-final bodies' comparison and the trace's cuts. Each cut that stopped or
+final bodies' comparison and the trace's cuts (made only of bodies not
+measured to lie within 0.01 mm of each other). Each cut that stopped or
 failed must say why in words, else the design fails. A time over the
 target, times the time scale, is a note naming the slowest comparisons
 with their faces and the cuts, not a failure, as the comparison's and the
@@ -3324,7 +3440,10 @@ import, each as a child `cmake -P`. Each part keeps its own failure
 message, and the test names the failing part and its ticket. Where the
 design has a row in `tools/cli/f3d-designs/`, `f3d.corpus_designs`
 imports it in every bundle: name the script in the row's `check script:`,
-and no test imports the design for it (mitcad#6053). Use one
+and no test imports the design for it (mitcad#6053). A part of the
+`.sldprt` corpus is likewise imported by `sldprt.corpus.*` alone: its exact
+expectations go into `tools/cli/sldprt-corpus-expected.txt`
+([.sldprt corpus](#sldprt-corpus)). Use one
 ctest, not a `FIXTURES_SETUP` test: the test runner always runs a
 fixture's setup on the check machine and never on a node
 (`tools/testrun/README.md`).
@@ -3487,7 +3606,8 @@ part has a time limit (`MITCAD_SLDPRT_FILE_TIMEOUT`, 360 s by default,
 times `MITCAD_TEST_TIME_SCALE`); one over it is counted as "over its time
 limit". Each prints how many of its parts pass and the others by their
 first failing check (no file names). It fails when an import ends
-without a report otherwise (a crash), or when fewer pass than the share
+without a report otherwise (a crash), when a part listed with its expected
+outcome does not come in so (below), or when fewer pass than the share
 `MITCAD_SLDPRT_MIN_PASS` (0 to 1). Both skip without the variable; not
 one of the release's required corpora. A part whose file holds the same
 bytes as another's (a copy in another folder: about one part in six, 13 %
@@ -3496,7 +3616,23 @@ that one's outcome (mitcad#4853). Each also prints every part's
 parametric sketches of those read and every sketch of a replayed history
 that did not come in parametric, with the replay's notes of it, so that
 two checks' logs name the parts whose counts moved (mitcad#5581,
-`cli.sldprt_corpus_sketch_lines`). `sldprt.history_files`
+`cli.sldprt_corpus_sketch_lines`).
+
+`tools/cli/sldprt-corpus-expected.txt` lists single parts by content id and
+size with what their import must show: the features read by kind, a full
+replay to the stored bodies, lines its output must or must not have, a time
+limit, a sketch that holds an offset MitCad computes (its head has the
+format). The test that imports a listed part checks it on that import
+(`sldprt-corpus-expected.cmake`). A miss fails the test, names the id and
+prints the import's output with the trace of a second import; a part over
+its time limit is a miss too. A new check of a corpus part is a line there,
+not a test that imports the part again. `sldprt.corpus.1` prints a listed
+part that the corpus does not hold as `not found <id>`, and keeps these
+lines in `expected-not-found.txt` of the tests' work folder; that fails
+nothing. A listed part of 30 s or more is checked by `sldprt.corpus_slow.*`,
+so twice a day only. `cli.sldprt_corpus_deal` tests the table's use too.
+
+`sldprt.history_files`
 (`tools/cli/sldprt-history-files-test.cmake`, the corpus's parts with
 exact expectations) imports its parts in children too, labelled `corpus`
 so that the test runner gives it children from its files' history.
@@ -3534,7 +3670,8 @@ in the distro only:
   `MITCAD_CORPUS_JOBS=1` checks them in the script's process). The ctest
   `freecad.corpus_designs` (`tools/cli/fcstd-designs.cmake`) checks single
   documents, found by their content ids under those folders and their
-  parent folders, against their expectations (no fallback, the volume).
+  parent folders, against their expectations (no fallback, the volume, the
+  outcomes of listed objects).
   Neither lets an object or a history feature fall back; a file that
   does waits in the corpus folder's
   [lab queue](#the-lab-queue-files-that-fall-back) (`freecad.corpus` names
@@ -3780,7 +3917,7 @@ in the distro only:
   span (mitcad#2531; with the first end found within the tolerance, before
   mitcad#2499, the profile ran only from Z -212.8 to -255); skipped with a
   message without it. The outline tests of `mitcad-model`
-  (`core/model/src/cam/outline.rs`, pieces shorter than the tolerance in
+  (`core/model-cam/src/cam/outline.rs`, pieces shorter than the tolerance in
   reversed and shuffled order) cover the rule without the file.
   ctest `cli.cam_reported` (`tools/cli/cam-reported-test.py`) finds the
   archives in `github-745/` and `github-749/` by their content ids,
@@ -3857,6 +3994,16 @@ in the distro only:
   by cuts of no width) with the clearances in them (mitcad#3009); skipped
   with a message without it. The reader's tests (`core.pcb`) cover the
   cuts without the file.
+- `MITCAD_LIBRARY_PACKAGES` (a folder): packages of component libraries,
+  one library a subfolder with its `mitcad-library.json`, never committed;
+  without the variable the folder `library-packages` under
+  `MITCAD_MITCAD_REPORTED`. `tools/ui-placed-packages-looks-test.sh`
+  (mitcad#6924) places components of two of them one on another and checks
+  that each keeps its appearance; `tools/ui-placed-packages-plan.py` finds
+  the components by what they are (a socket, a nipple of the same thread
+  and a screw of another library, each with a second Material) and ends the
+  test with a message when the packages have none. Skipped with a message
+  without the folder.
 
 ### SolidCraft designs
 
@@ -3933,7 +4080,7 @@ in a virtual environment):
 ```
 python3 -m venv ~/usd-check && ~/usd-check/bin/pip install usd-core
 MITCAD_USDZ_ANIMATED_SAMPLE=$HOME/animated.usdz \
-  cargo test --manifest-path core/Cargo.toml -p mitcad-usdz animated_sample_for_validators
+  cargo test --manifest-path core/Cargo.toml -p mitcad-usdz animated_sample_for_validators -- --ignored
 ~/usd-check/bin/python tools/usdz-check/check-animation.py \
   ~/animated.usdz tools/usdz-check/animated-sample.json
 # The CLI's two-box design with OCCT (ctest cli.export_usdz_animation):
@@ -4136,7 +4283,7 @@ do not count as the fix.
 | guide | The user guide's table of contents in its start `docs/user-guide.md` against the `##` and `###` headings of its chapter files `docs/user-guide/*.md` (`tools/check-guide-contents.py`, mitcad#1032, mitcad#5699): its self-test, then the guide; a table that differs, a heading in the start or a chapter file that does not begin with its `##` heading fails the step, which prints the expected table. After a heading changes or a chapter file is added, `tools/check-guide-contents.py --write` writes the table. Then each guide file's size (`tools/user-guide/check-guide-size.py`, mitcad#5699; also the ctest `repo.guide-size`): its self-test, then every file of the guide under 500,000 bytes, so that GitHub shows it. Then the self-test of `tools/user-guide/split-guide.py`, which splits a one-file guide into the chapter files (also the ctest `repo.guide-split-self-test`). Beside the ctest step with fmt, clippy and deps. |
 | root-compile | On a host whose GCC is newer than the Linux release's [build root](#linux-on-a-newer-host)'s, the C and C++ files the change touches compiled with the root's GCC, `-fsyntax-only` (`tools/check-root-compile.py`, mitcad#1551), so that code the host's compiler accepts and the release's refuses fails here rather than in the release (0.53.0-rc1 and 0.54.0-rc1 failed on an OCCT handle of a derived class copy-initialized or returned as a handle of its base, which GCC 15 accepts and GCC 13 refuses). The files: those that differ from the merge base with the nearest of `origin/dev`, `origin/features` and `origin/main` (committed or not) and have compile commands, and for a changed header the sources whose dependencies name it (`ninja -t deps`); with `--full` every source file of `geometry/`, `core/cpp/` and `app/`. Each runs in the root (`build-root.sh run`) with the dev build's `compile_commands.json` flags, so the tree, its generated headers and the build's packages are the same and only the compiler and its system headers are the root's; include folders outside `/usr`, `/etc` and `/var` (a Qt installation, the render prefix) are bound in at their real paths. An error or a warning fails the row (the release's build fails on warnings too) and its log, `check-logs/root-compile.log`, shows the compiler's output per file. The root is `MITCAD_LINUX_BUILD_ROOT`, the variable the release reads: export it in the login profile of a machine that has a root. The row is `skipped`, with the reason as its line, without that variable or root, when the build's compiler is not GCC or not newer than the root's (inside the root itself, as in the release's own check), or without `bwrap`. Beside the ctest step with fmt, clippy, deps and guide. `tools/check-root-compile.py --list` names the files without compiling; `--base REF` measures the change from another ref. |
 | ctest | The tests whose sources changed (below), without the corpus group, through the test runner (below); `cli.perf_*` run serially. `core.cargo_build` and `core.cargo_build_release` find their build done beside the build step, or wait for the rest of it (below); a failure of that build shows in this row as before. The Linux UI ctests (`app.ui-linux-*`, each on a hidden X server of its own) run beside the others, within the runner's UI entries at once (mitcad#832). The geometry suite runs as one ctest per part (`geometry.suite.<part>`). |
-| corpus | `f3d.corpus*`, `f3d.models_loft`, `freecad.corpus*`, `freecad.reported`, `ipt.corpus`, `iam.corpus*`, `ifc.corpus`, `solidcraft.corpus`, several at once (`--corpus-tests`), each importing several files at once (`--corpus-jobs`, `MITCAD_CORPUS_JOBS`). By default the test runner gives each corpus test its files at once from its profile (`mitcad-testrun --corpus-children`, mitcad#832; [tools/testrun/README.md](../tools/testrun/README.md#corpus-tests)): every run records each file's time and peak, and the next starts the longest files first and shares the machine's cores and the run's memory budget among the corpus tests by their work, a long test more children and a short one fewer, each child's memory limit twice its test's largest file's peak, never below `MITCAD_CORPUS_MEMORY` (1536M). A test without that history yet, every test with `--corpus-jobs`, and ctest -j without the runner take the fixed plan: all their children together fit the run's memory limit less 1G at `MITCAD_CORPUS_MEMORY` each, and the cores of a test slot; about the square root of that many tests run at once (12G, 32 cores and three slots: two tests, three files each). Each child runs within 300 s (`MITCAD_CORPUS_TIMEOUT`); `f3d.corpus_designs` checks its designs one after another in one process since 0.32.0 (at once, under the full check's load in the Linux release's build root, an item ran out of its item time), and a debug build's imports try an item from its own start, the route tried first, three times as long (`--own-start-time-scale`, mitcad#847); the runner then plans it by its own history, not by children (mitcad#872). With the budget from the free memory (`--memory auto` on bare metal, below) a child beside others starts only while the memory available exceeds the reserve by the child's file's last peak (`MITCAD_CORPUS_RESERVE`). The corpus step runs beside the UI tests (`--overlap auto`). Every corpus test is a row of the table. `auto` runs them only when `CORPUS_SOURCES` or the corpus files differ from every passing run on the machine (`~/.cache/mitcad/corpus-passed`). `CORPUS_SOURCES`: the readers and the import, the bridge's kernel and import files (`core/ffi/src/kernel`, `*_import.rs`, `ipt_history.rs`, `exchange.rs`, `memory.rs`, `core/cpp`; not `lib.rs` or other families' files), the geometry, `mitcad-cli`'s imports (`tools/cli/import.cpp`, not `main.cpp`), the build files, the OCCT port, and the resolved dependencies of the import's crates (`cargo tree` of `CORPUS_CRATES`, instead of `Cargo.toml` and `Cargo.lock`, so a crate added for something else does not count). Every input of a corpus test counts (mitcad#5134): every script that registers or runs one and every repository file it reads (the reference models' scripts under `tools/freecad-export/models`, the time scale of `tools/test-bundle/test_time_scale.hpp` and `cmake/TestTimeScale.cmake`) is in `CORPUS_SOURCES`, and every folder of designs one reads is in `corpus_folders`, which the script's comment lists test by test: the folders of `MITCAD_F3D_CORPUS` (else `~/f3d-corpus`), `MITCAD_F3D_BACKUP` and the `*-reported` folders beside them, `MITCAD_F3D_MODELS` (else `~/f3d-models`), `MITCAD_F3D_DESIGN_REF`, `MITCAD_FCSTD_CORPUS` (and the FreeCAD documents under each folder's parent, where `freecad.corpus_designs` and `freecad.reported` look), `MITCAD_IPT_CORPUS`, `MITCAD_IAM_CORPUS`, `MITCAD_IFC_CORPUS` and `MITCAD_SOLIDCRAFT_CORPUS`, each once. Changes in `core/model` alone don't trigger it: use `--corpus always` when they may affect imports. |
+| corpus | `f3d.corpus*`, `f3d.models_loft`, `freecad.corpus*`, `freecad.reported`, `ipt.corpus`, `iam.corpus*`, `ifc.corpus`, `solidcraft.corpus`, several at once (`--corpus-tests`), each importing several files at once (`--corpus-jobs`, `MITCAD_CORPUS_JOBS`). By default the test runner gives each corpus test its files at once from its profile (`mitcad-testrun --corpus-children`, mitcad#832; [tools/testrun/README.md](../tools/testrun/README.md#corpus-tests)): every run records each file's time and peak, and the next starts the longest files first and shares the machine's cores and the run's memory budget among the corpus tests by their work, a long test more children and a short one fewer, each child's memory limit twice its test's largest file's peak, never below `MITCAD_CORPUS_MEMORY` (1536M). A test without that history yet, every test with `--corpus-jobs`, and ctest -j without the runner take the fixed plan: all their children together fit the run's memory limit less 1G at `MITCAD_CORPUS_MEMORY` each, and the cores of a test slot; about the square root of that many tests run at once (12G, 32 cores and three slots: two tests, three files each). Each child runs within 300 s (`MITCAD_CORPUS_TIMEOUT`); `f3d.corpus_designs` checks its designs one after another in one process since 0.32.0 (at once, under the full check's load in the Linux release's build root, an item ran out of its item time), and a debug build's imports try an item from its own start, the route tried first, three times as long (`--own-start-time-scale`, mitcad#847); the runner then plans it by its own history, not by children (mitcad#872). With the budget from the free memory (`--memory auto` on bare metal, below) a child beside others starts only while the memory available exceeds the reserve by the child's file's last peak (`MITCAD_CORPUS_RESERVE`). The corpus step runs beside the UI tests (`--overlap auto`). Every corpus test is a row of the table. `auto` runs them only when `CORPUS_SOURCES` or the corpus files differ from every passing run on the machine (`~/.cache/mitcad/corpus-passed`). `CORPUS_SOURCES`: the readers and the import, the bridges' kernel and import crates (`core/ffi-kernel/src`, `core/ffi-imports/src`, `core/cpp`; not `core/ffi`), the geometry, `mitcad-cli`'s imports (`tools/cli/import.cpp`, not `main.cpp`), the build files, the OCCT port, and the resolved dependencies of the import's crates (`cargo tree` of `CORPUS_CRATES`, instead of `Cargo.toml` and `Cargo.lock`, so a crate added for something else does not count). Every input of a corpus test counts (mitcad#5134): every script that registers or runs one and every repository file it reads (the reference models' scripts under `tools/freecad-export/models`, the time scale of `tools/test-bundle/test_time_scale.hpp` and `cmake/TestTimeScale.cmake`) is in `CORPUS_SOURCES`, and every folder of designs one reads is in `corpus_folders`, which the script's comment lists test by test: the folders of `MITCAD_F3D_CORPUS` (else `~/f3d-corpus`), `MITCAD_F3D_BACKUP` and the `*-reported` folders beside them, `MITCAD_F3D_MODELS` (else `~/f3d-models`), `MITCAD_F3D_DESIGN_REF`, `MITCAD_FCSTD_CORPUS` (and the FreeCAD documents under each folder's parent, where `freecad.corpus_designs` and `freecad.reported` look), `MITCAD_IPT_CORPUS`, `MITCAD_IAM_CORPUS`, `MITCAD_IFC_CORPUS` and `MITCAD_SOLIDCRAFT_CORPUS`, each once. Changes in `core/model` alone don't trigger it: use `--corpus always` when they may affect imports. |
 | `ui-<name>` | The `tools/ui-*-test.sh` whose sources changed (below), `--ui-jobs` at a time (below), longest first, 30 min limit each (`UI_TIMEOUT`), or the smaller limit of a test's own header line `# check-all time limit: SECONDS` (mitcad#4802: from its known-good time, a quarter more and 60 s, times the time scale; a test stopped by it names the limit and its last `---` part); with the test runner `MITCAD_UI_JOBS` (the machine's cap, which contention failures never lower, mitcad#2124), and each test's learnt room (`mitcad-testrun --ui-rooms`: the most other UI tests it may have beside it after it failed beside more and passed with fewer) is kept: such a test waits until few enough run, while the others go on (mitcad#872). The tests' waits for a log line (`ui_expect_log`, `ui_expect_new`) do not count the time the application computes (a job logged `Computing ... started` and not its end), up to 60 s more, so that a preview that takes longer under load is not a failure. `ui-compute` runs alone at the end (flaky under load), after the corpus step that ran beside the others. With cluster nodes the UI tests run beside the ctest step (below). A test that fails among the others without crashing runs once more after them (and after `ui-compute`), with fewer UI tests beside it: the retries run `--ui-retry-jobs` at once (`MITCAD_UI_RETRY_JOBS`, else 3; 1 runs them one at a time as before mitcad#2177), longest first, each with fewer other UI tests beside it than its failure had (alone when that had none) and within its room, so that a pass still tells the test runner the failure came from the load; a pass shows as `ok-again` and counts, so load flakiness stays visible without failing the check; a second failure, or a crash, fails it (mitcad#657). The step's log names the round (`== UI tests failed among the others, again, 3 at once, ...`). The command walk runs in parts (`ui-command-walk-<part>`, mitcad#4802), which hand their translation lookups over (with `MITCAD_UI_LOG_DIR`, which check-all gives every UI test); once every part has passed, check-all refreshes the lookup list from all of them, and a list it wrote does not fail the step: the row `translation-lookups list` says `written` (it passes) and the step's log names the new lookups, the list to be committed with the change (mitcad#3036, docs/translations.md, "The lookup check"). A test whose header has the line `# check-all here only: <why>` runs only on the check's own machine, never on a cluster node, in the test queue too (mitcad#5171: `ui-document-tab-close-view-xwayland` needs Weston, XWayland and the NVIDIA driver, which the nodes lack); a test that exits 77 could not run (its last `skipped: …` line says why) and its row says `skipped`, which passes and keeps no pass, so it runs again next time. |
 
 ctests by what changed (`--ctest auto`, the default; mitcad#134): each
@@ -4209,7 +4356,12 @@ runs no ctest, one in `core/vcs` the vcs tests and what links the bridge
 (`cli.*`, `core.bridge`, ...), one in `geometry/` the geometry tests and
 what links it, and one in a cli test's JSON only that test (and the tests
 whose fixtures it sets up). `FULL_ONLY` tests (`app.appimage`,
-`core.doctests_release`) run only with `--ctest all`. A test named in
+`core.doctests_release`) run only with `--ctest all`. A test labelled
+`every-check` (`LABELS every-check`, mitcad#5411) is not skipped for
+having passed with its fingerprint (reason `every check`): a test that
+follows an open ticket's goal by what each run prints and writes, and
+passes meanwhile (`cli.f3d_plate_feet_rounding.*`); its category and the
+extra-slow label still leave it out. A test named in
 `--only` (`--only ctest:core.model`) always runs; `--only ctest:<name>`
 without `ctest` runs only the tests named. ctest still brings in the
 fixtures a test needs (`core.cargo_build` before a crate's test), and
@@ -4426,7 +4578,12 @@ why it stopped (its time limit with the part it was in, the app's crash,
 no window), else the first other line naming a failure, else its exit
 status with its output's last line; the graphics driver's notices that
 every test's app prints at its end (`Unhandled GL error`, a window without
-an EGL surface, a replaced font) are never the line. The tests that
+an EGL surface, a replaced font) are never the line. The `goal: …` lines
+of a UI test (its stages' times against their goals, such as
+`tools/ui-dense-dxf-test.sh`'s) are in the check's output below the result
+of each of its runs, a pass and a first run that a second one made good
+too (`ui_goal_lines`, mitcad#6489): the next check in the slot overwrites
+the test's own log. The tests that
 failed in the end have a row each in `check-logs/ui-failures.tsv` (test,
 result, line, crash reports, first frames, pictures of the screen at the
 failure, crashes' backtraces), which the check history reads. Those
@@ -4920,8 +5077,10 @@ the 20 a node had the room later in the same build step):
   node held for it, stopped when the build step ends. The node that takes
   it marks `rust-on-node`.
 - **No node by the build step's end:** the check marks `rust-later` right
-  after `links-done`, which gives `compile-done`: the lock is free, and the
-  build then runs on the check's machine at the compile gate's check
+  after `links-done`, which gives `compile-done`: the lock is free. Only then
+  is the crates' build told that the build step has passed (`build_passed`),
+  so its `rust-done` never comes in the place of `rust-later`, and it runs on
+  the check's machine at the compile gate's check
   priority (`MITCAD_GATE_PRIO=check`), so it yields to the next check's
   build, and starts nothing while a release holds the lock
   (`MITCAD_GATE_HOLD_WAIT=1`). A ctest plan still being made at the build
@@ -4949,7 +5108,10 @@ The self-test `repo.check-step-order` runs these functions of the check
 script with stand-ins for the node and the build: no node, a node later in
 the build step, a node lost before and after the lock was freed, a build
 step that fails during the wait, a late plan, a caller that keeps its lock,
-and two checks side by side.
+two checks side by side, and a build step whose marks come late. No case
+waits for a time: each side goes on when the other has written that it got
+there (a phase, a request, its next look at the build step's state), so a
+busy machine does not change the order (mitcad#6847).
 
 ### A slower machine
 
@@ -5118,8 +5280,15 @@ The ctest `repo.check-configured` checks both with a stand-in cmake.
 - The Linux `dev` preset builds MitCad as Debug but links OCCT's release
   libraries (`MITCAD_OCCT_RELEASE_IN_DEBUG`, default on; not on Windows,
   where debug and release runtimes don't mix). Set it `OFF` to step into
-  OCCT. Cargo's dev profile optimises dependencies at `opt-level = 2` and
-  MitCad crates at 1 (`core/Cargo.toml`), with `lto = "off"` (mitcad#3010):
+  OCCT. vcpkg's debug OCCT has the same file names, so the release folder
+  is also written first in every program's RUNPATH (`CMAKE_BUILD_RPATH`):
+  CMake alone orders `lib` and `debug/lib` by the link order, and a library
+  added to a test bundle once made its tests load the debug OCCT, three to
+  eight times slower (mitcad#7017). The ctest `repo.occt_release_loaded`
+  checks the built programs. Cargo's dev profile optimises dependencies at `opt-level = 2` and
+  MitCad crates at 1 (`core/Cargo.toml`; the solvers `mitcad-fea` and
+  `mitcad-flow`, the analysis mesher and the section model
+  `mitcad-airfoil` at 3), with `lto = "off"` (mitcad#3010):
   without it rustc runs ThinLTO between the codegen units of each optimised
   crate, and an incremental build reuses a unit's post-LTO object while its
   imports look unchanged. On the check slots such reused objects named
@@ -5128,6 +5297,15 @@ The ctest `repo.check-configured` checks both with a stand-in cmake.
   symbols (`anon.….llvm.…`, drop glue, generic functions of the crate's own
   types), with mold and with GNU ld alike. The release profile keeps its
   settings.
+- Without LTO only `#[inline]` functions are inlined from one codegen unit
+  into another, and an incremental build makes a unit or two of every module
+  (path dependencies such as `third_party/fieldcraft` included). A crate
+  that computes a lot over small functions of several modules then runs
+  mostly calls: the analysis mesher took two minutes for a lid
+  (mitcad#6539). Such a crate gets `opt-level = 3` in `core/Cargo.toml`, a
+  vendored one also `codegen-units = 1` (one of ours would compile whole at
+  every change), and small functions other crates call in their loops get
+  `#[inline]`, as `mitcad-vec3`'s have.
 - C++ and macOS Objective-C++ go through ccache when installed (`MITCAD_COMPILER_CACHE`, default
   on). Paths are hashed relative to the checkout, so side-by-side
   checkouts share the cache. MSVC uses `/Z7` (CMP0141) because ccache
@@ -5281,13 +5459,32 @@ metrics, as the label test draws it), a CMake script that uses
 `cmake_minimum_required`, a settings key of the application without a
 class in the settings catalogue, a UI test's "this was not logged" check
 that can pass although the line is there (`tail … | grep -q … && ui_fail`
-under `pipefail`; `ui_expect_none` is the form to use), and a file outside
-`core/` that a crate's tests open without `READS` in their registration.
+under `pipefail`; `ui_expect_none` is the form to use), a file outside
+`core/` that a crate's tests open without `READS` in their registration,
+a geometry kernel of a test's own beside the mock kernel,
+a shared header of the geometry tests that brings the whole geometry
+API, or any MitCad header into the checks the port's tests include,
+and a `.rs` file below a crate's `src/` that no `mod` line names, whose
+tests would never run.
+Four of them (mitcad#6777, mitcad#6881) read what would not compile, link or
+configure: a path that leads nowhere, a struct literal without a field, a name
+or a test's name twice, a call in the old way, a missing header or `use`, a
+`match` without a variant, a field or tuple in the shape it had before dev
+changed it, a `#[path]` line without its module, the properties of a test that
+is not there; and a test that expects a plain space between a number and its
+unit where the program shows U+00A0.
+After the last merge of a bundle `run-all.sh <worktree> --merged [--head
+REV]` reads the same on the merged tree and names the two branches of each
+finding.
 Each prints
 `file:line: what is wrong` and exits 1 on a finding (3 and a `WARN` line
 with warnings only, no failure); `--all` checks the whole tree. What each one reads and why:
 [tools/light-checks/README.md](../tools/light-checks/README.md). Each has
 its fixture test, the ctests `repo.light-checks-<name>`.
+They run two at a time at the lowest priority. The slip checks keep
+an index of the trees' words in `~/.cache/mitcad/light-checks`, for every
+worktree of the machine, so that a run reads only what no run has read; it
+may be deleted at any time.
 
 ## Code conventions
 
@@ -5341,6 +5538,13 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   (mitcad#1644): a message that puts an id or a source into its text is
   refused unless `notice::said`, `said_at`, `said_after` or
   `said_around` pairs it with plain words.
+- A log line of the application that writes a design's, project's,
+  component's or file's name marks it for the reports' masker:
+  `logname::design(name)`, `project`, `component`, `file`
+  (`app/mcp/LogNames.hpp`), in a statement with `noquote()`. The log shows
+  the name as before; a report's log has `<file>`, `<project>` or
+  `<component>` there. The light check `log-names` finds a line without the
+  mark ([log-names.md](../app/command-notes/log-names.md), mitcad#6885).
 - A color the user sees is a role of the role table
   (`themeColor`, `viewColor` in `app/framework/Theme.hpp`), never a
   literal: the ctest `repo.ui-colors` (`tools/ui-colors-check`) fails on
@@ -5367,7 +5571,9 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   instructions, no parenthesised asides, no lists of exceptions; a short
   shortcut hint ("Place timber members (Enter places)") is allowed and
   counts. The detail goes into the [user guide](user-guide.md). The ctest
-  `repo.tooltips` (`tools/tooltip-check`) checks the texts in `app/`.
+  `repo.tooltips` (`tools/tooltip-check`) checks the texts in `app/`, and in
+  the files its `kKeptTogether` lists that no ordinary space stands between a
+  number and its unit (`\u00a0` keeps them on one line, mitcad#6613).
   Every command panel row has one (`InputDef::tooltip`): the ctest
   `repo.panel-tooltips` (`tools/panel-help`, mitcad#4943) lists the rows
   without one; its exceptions are in
@@ -5406,7 +5612,12 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   while its menu is open (mitcad#3341): `execMenu` then returns nullptr
   and `menuReleased` is true for it, the closing window no longer owns the
   menu, and code after `execMenu` leaves its owner alone (a `QPointer`
-  check), which may be gone. (With the AppKit frontend paused,
+  check), which may be gone. A closed document window or frame is deleted
+  with `deleteAfterMenus`, never `deleteLater` directly (mitcad#6568): it
+  goes once every `execMenu` running for a menu of it has returned, not in
+  the menu's own event loop, where the functions below still have stack
+  objects that are the window's children. A design replaced in its window
+  (`MainWindow::installDocument`) closes its open menus too. (With the AppKit frontend paused,
   `repo.native-coverage` and `native-coverage.txt` are not checked; they
   return with it, [coverage](native-macos-ui.md#coverage).)
 - Metric defaults everywhere ([architecture](architecture.md#units)).
@@ -5430,7 +5641,7 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   (`third_party/vcpkg-ports/opencascade`) only when nothing else works.
 - New geometry operation: a `Kernel` method with a default
   `Err(Unsupported)` in `core/model-base/src/kernel.rs`, grouped by family;
-  bridges per family (`core/ffi/src/kernel/<family>.rs`,
+  bridges per family (`core/ffi-kernel/src/kernel/<family>.rs`,
   `core/cpp/bridge/<family>.{hpp,cpp}`, `geometry/src/<family>.cpp`).
   The trait and the data it takes and gives live below the model's core
   in `mitcad-model-base` (mitcad#777): a type a `Kernel` method uses goes
@@ -5440,6 +5651,30 @@ its fixture test, the ctests `repo.light-checks-<name>`.
 - New plain data or helpers that need nothing of the model's core (ids,
   names, specifications, value types): into `core/model-base`, re-exported
   by the model; the rest into `core/model`.
+- New calculations and tables that know no document and no feature (mesh
+  and point cloud tools, materials, print profiles, standard parts' sizes,
+  tooth and thread profiles): into `core/model-leaves` (mitcad#6408), at the
+  path the module would have in the model, which re-exports it with one
+  `pub use mitcad_model_leaves::...` line. Not on `mitcad-sketch`: plane
+  curves come from `mitcad-geom2d`.
+- A new command of the document that nothing in the model calls and that
+  needs no private part of the document: into `core/model-commands`
+  (`mitcad-model-commands`, above the model, below the api, mitcad#6410),
+  so that an edit of it does not compile the model again. A file there is
+  the document's methods as an extension trait, `<File>Commands` (public,
+  one line in the crate's `prelude`) and `<File>Ops` (the crate's own, one
+  line in `ops`), with `<File>StateCommands` and `<File>StateOps` for
+  `DocState`; its unit tests stay beside it (`core.model_commands`). A new
+  method needs its signature in the trait. The crate reads the model at the
+  paths the model has (`crate::features::…`, `crate::document::…`): what is
+  not the model's API is listed in
+  `mitcad_model::internal::for_model_commands` and in the module of the
+  same name in the crate. A command belongs in `core/model` when a feature,
+  the recompute, the design file or another command there calls it, or when
+  it keeps an invariant of the document that nothing outside may see: do
+  not open a private part of the document only to write a command above it.
+  When something in the model starts to need a command that is above it, its
+  file moves back.
 - Sketch code (2D geometry, constraints, the solve, regions, projections,
   offsets, patterns, texts, SVG, the sketch edits and the sketch
   definition `SketchDef`): into the crate `core/sketch` (`mitcad-sketch`,
@@ -5453,20 +5688,20 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   `features/mod.rs`, documented in the API reference's topic file of its
   subject (`core/model-api/src/reference/<topic>.md`, listed in
   [reference/README.md](../core/model-api/src/reference/README.md)): a new
-  section at the end of that file, and a row for each of its headings in
-  `tools/reference-move/manifest.tsv` (see
+  section at the end of that file (see
   [The API reference's topic files](#the-api-references-topic-files)). Its
   `map_params` comes from `map_params!` (`features/mapping.rs`) when every
   value maps under its field's name; the fields are listed in the order
   the values are visited ([Adding to the
   API](../core/model-api/src/reference/core.md#adding-to-the-api)). UI
-  commands: [app/COMMANDS.md](../app/COMMANDS.md) (a new section at its
-  end; its older sections continue in
+  commands: a new section is a file of its own,
+  `app/command-notes/<name>.md`, listed nowhere
+  ([its README](../app/command-notes/README.md)), so that branches that
+  each add one do not conflict (mitcad#6632). The older sections stay in
+  [app/COMMANDS.md](../app/COMMANDS.md),
   [COMMANDS-2.md](../app/COMMANDS-2.md) and
-  [COMMANDS-3.md](../app/COMMANDS-3.md), read with it as one text, so
-  that no file comes near the repository's 3 MB limit for one file;
-  `tools/move-command-sections.py` moves the oldest sections on when it
-  fills up).
+  [COMMANDS-3.md](../app/COMMANDS-3.md), which change only where one of
+  their sections is edited.
 - New command or query: a variant of a `named_enum!` enum
   (`core/model-api/src/dispatch.rs`) with its name on the wire; a family
   with an enum of its own is one row of `Document::command_families`.
@@ -5489,6 +5724,17 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   BUILD (sources, records, the libraries' `build` blocks) and what the
   features use stays in `core/model/src/build/`; the BUILD tests go
   into `core/model-tests/build-*`.
+- CAM: a command or query of the document's CAM goes into
+  `core/model-cam` (`mitcad-model-cam`, above the model, below the api,
+  mitcad#6409), so that a change in it does not compile the model; its
+  methods on `Document` are extension traits (`Cam<File>Commands` public,
+  `Cam<File>Ops` the crate's; `mitcad_model_cam::prelude`), a new method
+  in the trait and in its `impl`. What the design file keeps of CAM (a new
+  field of `CamState`, an operation or a tool, and its check) goes into
+  `core/model/src/cam/`, a toolpath or a post into `core/cam`. The light
+  check `model-layers` finds a CAM command in the model. Tests through the
+  api go into `core/model-tests/cam`, the crate's own beside the code
+  (`core.model_cam`).
 - Design comparison (`diff`): `core/model-diff` (`mitcad-model-diff`),
   above the model; model items it reads that are not the model's API
   come from `mitcad_model::internal`; its tests go into
@@ -5508,9 +5754,12 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   `core/CMakeLists.txt`. Tests of the model's own code that do not need the
   api stay in `core/model` (`core.model`), the api's unit tests in its
   files (`core.model_api`), the base's in its files (`core.model_base`),
-  the drawing layout's in its files (`core.model_drawing`), the sketch's
-  in its files (`core.sketch`). The bridges' crate (`core/ffi`,
-  `mitcad-ffi-bridges`) has no test binary (mitcad#4433): its programs
+  the drawing layout's in its files (`core.model_drawing`), the CAM
+  commands' in theirs (`core.model_cam`), those of the commands above the
+  model in theirs (`core.model_commands`), the sketch's
+  in its files (`core.sketch`). The bridges' crates (`core/ffi`,
+  `core/ffi-kernel`, `core/ffi-queries`, `core/ffi-commands`,
+  `core/ffi-imports`) have no test binary (mitcad#4433): their programs
   link only with the C++ bridge and OCCT, so a `#[test]` there never
   runs. Logic of the bridges that a unit test checks goes into a crate
   below them, with its test (the private file of `model_import`'s inline
@@ -5533,10 +5782,10 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   kernel is therefore compiled once in `core/model-tests/support`
   (`api.rs`) and shared by every test crate (each depends on it and names
   it with `use mitcad_model_tests_support as _;`, without which rustc
-  does not load it); a crate with a kernel of its own (the construction
-  tests' `GeoKernel`, the comparison tests' `Measured`) keeps that
-  kernel's tests together in one crate. Helpers shared by tests of two
-  crates go into `core/model-tests/support`, not copied.
+  does not load it). A test has no kernel of its own: what it needs of one
+  is a setting of the mock kernel, off by default (mitcad#6630; the light
+  check `test-kernels` refuses another `impl Kernel for`). Helpers shared
+  by tests of two crates go into `core/model-tests/support`, not copied.
 - The same shared instances serve the unit tests of `core/model-api`,
   `core/vcs` and `core/import` (mitcad#3741): each has
   `mitcad-model-tests-support` (the import also
@@ -5546,7 +5795,9 @@ its fixture test, the ctests `repo.light-checks-<name>`.
   replay for the mock kernel again. The instances are a chain of small
   crates (`support-queries`, `support`, `support-import`), each compiling
   only what the one below it lacks, so that none of them needs as much
-  memory as one crate with all of it. The model's own unit tests cannot
+  memory as one crate with all of it; the application's instances for
+  the OCCT kernel are split the same way (mitcad#6633,
+  [architecture.md](architecture.md#the-bridges-crates)). The model's own unit tests cannot
   share them (a crate compiled as a test makes its own types); its test
   build is kept smaller by building the model without debug information
   in the `test` profile (`core/Cargo.toml`: a panic's message keeps its
@@ -5573,10 +5824,12 @@ that `core.mcp`'s tests run again when one changes.
 - A new command, query or feature type, or a new section about one, goes
   at the end of the topic file of its subject. Appending at the end keeps
   a merge of two branches that both added sections a "keep both".
-- Each new heading gets a row in `tools/reference-move/manifest.tsv`: its
-  file (`-` for a section written in a topic file), `1`, its level, its
-  topic, `hand` and the heading. `core.mcp` checks that every heading of
-  the topic files has one, that every link to a heading of the reference
+- A new heading is listed nowhere else. `tools/reference-move/manifest.tsv`
+  holds the headings of the old files and their topics, and gets no rows for
+  new ones (mitcad#6632). `core.mcp` checks that a heading that has a row
+  there (the same title and level) is in its row's topic, so a new section
+  takes no title of another topic's old one ("Material classes", not
+  "Classes"); that every link to a heading of the reference
   resolves and that every section the tools' descriptions name
   (`model_reference {"section": …}`) exists; also that every name
   `model_reference` permits has exactly one main entry (a command's or a
@@ -5588,7 +5841,8 @@ that `core.mcp`'s tests run again when one changes.
   section to one of them brings the file back in its merge (keep the
   branch's file in the modify/delete conflict): run
   `python3 -I tools/reference-move/move.py`, which moves the section to the
-  end of its topic file (add its heading to `manifest.tsv` first) and
+  end of its topic file (add its heading to `manifest.tsv` first, with the
+  old file as its source) and
   rewrites the links to it, then `git rm` the file. A branch that changed
   existing text there makes that change again in the topic file.
 - [tools/reference-move/README.md](../tools/reference-move/README.md)
@@ -5851,7 +6105,7 @@ publishing.
   (`licenses/airfoil-model`, the bundle's `AirfoilModel-MIT.txt`) and the
   third-party notices name it.
 - The woods and panels beside the material dataset (mitcad#1552,
-  `core/model/data/wood_materials.json`): MitCad's own data under MIT,
+  `core/model-leaves/data/wood_materials.json`): MitCad's own data under MIT,
   single published figures (densities, the woods' Young's moduli), each
   credited to its source in its `reference`; the sources and why their
   terms allow it are in

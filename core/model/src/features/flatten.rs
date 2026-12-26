@@ -18,7 +18,8 @@ use super::geom_ref::{GeomRef, PathRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo,
+    FeatureOutput, References,
 };
 use crate::datum::{PathParameter, Vec3};
 use crate::ids::BodyUid;
@@ -148,6 +149,15 @@ impl FeatureInfo for FlattenDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its folds are found again with its body.
+        false
+    }
 }
 
 impl FlattenDef {
@@ -200,7 +210,10 @@ impl<K: Kernel> Evaluate<K> for FlattenDef {
             .map_err(kernel_error)?;
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(ctx.new_body(), net.shape)],
-            folds: net.folds,
+            extras: Extras {
+                folds: net.folds,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }

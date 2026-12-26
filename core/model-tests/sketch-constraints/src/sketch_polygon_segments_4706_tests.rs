@@ -371,7 +371,7 @@ fn segments_a_spline_does_not_have_are_refused_in_words() {
                "dimension": {"type": "segment_length", "segment": seg(&c, &p[0], &p[1])},
                "value": -5}),
     );
-    assert!(!e.is_empty());
+    assert!(e.contains("must be greater than zero"), "{e}");
     // Nothing was added.
     let s = sketch(&d);
     assert!(s["constraints"].as_array().unwrap().is_empty(), "{s}");

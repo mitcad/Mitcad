@@ -546,7 +546,7 @@ links *Projected outlines and their offsets*).
 3. **`detach_reference` and `link_reference` refusals.** The old text gave
    the cases (another feature, already detached or linked, no result at
    the marker) and the words of two; the code
-   (`core/model/src/document/reference_links.rs:25-60` and `:90-115`,
+   (`core/model-commands/src/document/reference_links.rs:25-60` and `:90-115`,
    `:149`) has a message for each. Written with the code's messages.
 4. **`sketch.set_projection_link`'s `linked`.** The MCP schema
    (`core/mcp/src/schemas/sketch.rs:1298-1307`) declares it with

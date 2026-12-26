@@ -64,16 +64,22 @@
 #   <state>-sketch-text            Sketch tab, Create › Text: QR Code
 #   <state>-start-page             the Start page: the User Guide tile
 # where <state> is <layout>-<theme> (floating-light, floating-dark,
-# docked-light, docked-dark), each a .png in <dir>, with the app's log of
-# each start as <state>-<part>.log and the driver's scripts in
+# docked-light, docked-dark), each a .png in <dir>, with the app's logs as
+# <state>-parts.log and <state>-start-page.log and the driver's script in
 # <dir>/scripts. A window's icon is the window manager's (the hidden display
 # has none, so the window pictures show the window without its frame).
 # A place that fails is reported at the end and the others are still
 # taken; the run fails when any did.
 #
+# Two starts a state (mitcad#6532): the places come in parts (toolbar,
+# menus, sketch, …) that share one start with the design open, and the Start
+# page has its own. A part that fails ends its start, and the parts after it
+# go on in a new one (<state>-parts-2.log, …). Each part's time is printed
+# with its result.
+#
 # What each picture shows (mitcad#5577): a submenu's pictures show it
 # beside the menus it was opened from (the test driver draws every open
-# menu); each part starts with nothing selected, and each menu of the
+# menu); each part begins with nothing selected, and each menu of the
 # Browser and the view is closed with the selection its right-click made
 # cleared, so no selection card of an earlier place shows; Autoselect is
 # not offered (Preferences › Sketch › Show Autoselect after sketching off
@@ -218,11 +224,11 @@ mkdir -p "$MITCAD_PROJECTS_DIR" "$WORK/remotes"
 pcli() { "$CLI" "$@" >> "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli $*"; }; }
 [ -d "$WORK/remotes/icons.git" ] || git init -q --bare "$WORK/remotes/icons.git"
 [ -d "$PROJECT" ] || pcli project create "$PROJECT" --author "$AUTHOR" --url "$WORK/remotes/icons.git"
-# Without edit locks (mitcad#5490): every part is a start of its own,
-# which the test driver ends without closing the window (TestDriver::leave),
-# so the lock the first start took on the remote stayed, and every later
-# start found the design open elsewhere (the Edit Lock dialog over the
-# window). Also on a <dir> an earlier run left a lock in.
+# Without edit locks (mitcad#5490): the test driver ends a start without
+# closing the window (TestDriver::leave), so the lock the first start took
+# on the remote stayed, and every later start (another state's, the one
+# after a failed part) found the design open elsewhere (the Edit Lock dialog
+# over the window). Also on a <dir> an earlier run left a lock in.
 pcli project settings "$PROJECT" --set '{"shared": {"edit_locks": {"enabled": false}}}' --author "$AUTHOR"
 # Bracket first, in the project beside the design, so that the design's
 # link finds it there (and the app reads it again as the design opens).
@@ -244,51 +250,156 @@ settings() {
 
 FAILED=()
 
-# run_part state part layout steps: a start in the layout with the driver
-# running the steps (after the design is open, with nothing selected), its
-# log kept; a failing part is noted and the run goes on.
-run_part() {
-  local state=$1 part=$2 layout=$3 steps=$4 script status
-  script=$DIR/scripts/$state-$part.mitcad-ui
-  {
-    echo "# SPDX-License-Identifier: MIT"
-    echo "# $state: $part (tools/ui-icon-review-look.sh)"
-    echo "expect-ever 'View area' 30"
-    echo "wait-idle"
-    no_selection
-    printf '%s\n' "$steps"
-  } > "$script"
-  settings
-  export MITCAD_TEST_INPUT=$script
-  echo "--- $state: $part"
-  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome="$layout" --open "$DESIGN"
-  for _ in $(seq 1 900); do
-    kill -0 "$UI_RUNNER" 2> /dev/null || break
-    sleep 0.2
+# The parts of a state in the order they run: each one's name, the window
+# size it begins in and the one it leaves, and its driver steps.
+PART_NAMES=()
+PART_BEGINS=()
+PART_LEAVES=()
+PART_STEPS=()
+
+# part name begins leaves steps: a part of the state, for run_parts, which
+# begins it in the window size `begins` ("1280 800") with nothing selected.
+# It leaves no menu or window open, the Design workspace shown and the
+# window size `leaves`.
+part() {
+  PART_NAMES+=("$1")
+  PART_BEGINS+=("$2")
+  PART_LEAVES+=("$3")
+  PART_STEPS+=("$4")
+}
+
+# resize_window width height: the window in another size, and the view drawn
+# again at rest in it (its two log lines, which come in either order).
+resize_window() {
+  printf "mark\nwindow-resize %s %s\n" "$1" "$2"
+  printf "wait-log '^View: resized to '\nwait-log '^View resize: [0-9]+ size step'\nwait-idle\n"
+}
+
+# part_at line: PART_AT, the part that the script's line belongs to by
+# PART_LINES, each part's first line (the steps before them, the design's
+# opening, count to the first part).
+part_at() {
+  local i
+  PART_AT=$FIRST_PART
+  for ((i = FIRST_PART; i < ${#PART_NAMES[@]}; i++)); do
+    if [ "$1" -ge "${PART_LINES[$i]}" ]; then
+      PART_AT=$i
+    fi
   done
-  if kill -0 "$UI_RUNNER" 2> /dev/null; then
-    ui_stop_app
-    status=124
-  else
-    wait "$UI_RUNNER"
-    status=$?
-  fi
-  UI_RUNNER=""
-  unset MITCAD_TEST_INPUT
-  cp -f "$UI_LOG" "$DIR/$state-$part.log"
-  if [ "$status" = 0 ]; then
-    echo "ok   $state: $part"
-  else
-    echo "FAIL $state: $part (exit $status; $DIR/$state-$part.log)"
-    grep -F "TestDriver: FAIL" "$UI_LOG" | tail -3
-    FAILED+=("$state-$part")
-  fi
+}
+
+# part_seconds part: the part's time by the log of the start that ran it,
+# from its first step to the next part's, or to the driver's end
+# (MITCAD_TEST_STEP_TIMES logs the time before each step).
+part_seconds() {
+  awk -v from="${PART_LINES[$1]}" -v to="${PART_LINES[$(($1 + 1))]:-0}" '
+    /^TestDriver: time [0-9.]+ s$/ { time = $3; next }
+    /^TestDriver: line [0-9]+: / {
+      line = $3 + 0
+      if (line >= from && began == "") began = time
+      if (to > 0 && line >= to && ended == "") ended = time
+    }
+    END {
+      if (ended == "") ended = time
+      if (began != "") printf "%.1f s", ended - began
+    }
+  ' "$UI_LOG"
+}
+
+# run_parts state layout: the state's parts one after the other in one start
+# in the layout with the design open (mitcad#6532: a start for each was most
+# of the run), its log kept. A failing part is noted, and the parts after it
+# go on in a new start. A part may take 180 s, as in a start of its own.
+run_parts() {
+  local state=$1 layout=$2 count=${#PART_NAMES[@]} starts=0
+  local name script size i status running deadline place failed
+  FIRST_PART=0
+  while [ "$FIRST_PART" -lt "$count" ]; do
+    starts=$((starts + 1))
+    name=$state-parts
+    [ "$starts" = 1 ] || name=$name-$starts
+    script=$DIR/scripts/$name.mitcad-ui
+    {
+      echo "# SPDX-License-Identifier: MIT"
+      echo "# $state (tools/ui-icon-review-look.sh)"
+      echo "expect-ever 'View area' 30"
+      echo "wait-idle"
+    } > "$script"
+    PART_LINES=()
+    size="1280 800"
+    for ((i = FIRST_PART; i < count; i++)); do
+      PART_LINES[i]=$(($(wc -l < "$script") + 1))
+      {
+        echo "# ${PART_NAMES[$i]}"
+        if [ "${PART_BEGINS[$i]}" != "$size" ]; then
+          resize_window "${PART_BEGINS[$i]% *}" "${PART_BEGINS[$i]#* }"
+        fi
+        no_selection
+        printf '%s\n' "${PART_STEPS[$i]}"
+      } >> "$script"
+      size=${PART_LEAVES[$i]}
+    done
+    settings
+    export MITCAD_TEST_INPUT=$script MITCAD_TEST_STEP_TIMES=1
+    echo "--- $state: ${PART_NAMES[*]:$FIRST_PART}"
+    ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome="$layout" --open "$DESIGN"
+    # The part in progress, by the driver's file with its step (UI_STEP).
+    running=-1
+    deadline=$((SECONDS + 180))
+    while kill -0 "$UI_RUNNER" 2> /dev/null && [ "$SECONDS" -lt "$deadline" ]; do
+      place=""
+      { IFS=$'\t' read -r _ place _ < "$UI_STEP"; } 2> /dev/null
+      if [[ ${place##*:} =~ ^[0-9]+$ ]]; then
+        part_at "${place##*:}"
+        if [ "$PART_AT" != "$running" ]; then
+          running=$PART_AT
+          deadline=$((SECONDS + 180))
+        fi
+      fi
+      sleep 0.2
+    done
+    if kill -0 "$UI_RUNNER" 2> /dev/null; then
+      ui_stop_app
+      status=124
+    else
+      wait "$UI_RUNNER"
+      status=$?
+    fi
+    UI_RUNNER=""
+    unset MITCAD_TEST_INPUT MITCAD_TEST_STEP_TIMES
+    cp -f "$UI_LOG" "$DIR/$name.log"
+    # The part that failed, crashed or hung: the last step's that began.
+    failed=$count
+    if [ "$status" != 0 ]; then
+      place=$(sed -n 's/^TestDriver: line \([0-9]*\): .*/\1/p' "$UI_LOG" | tail -1)
+      part_at "${place:-0}"
+      failed=$PART_AT
+    fi
+    for ((i = FIRST_PART; i < failed; i++)); do
+      echo "ok   $state: ${PART_NAMES[$i]} ($(part_seconds "$i"))"
+    done
+    if [ "$failed" -lt "$count" ]; then
+      echo "FAIL $state: ${PART_NAMES[$failed]} (exit $status; $DIR/$name.log)"
+      grep -F "TestDriver: FAIL" "$UI_LOG" | tail -3
+      FAILED+=("$state-${PART_NAMES[$failed]}")
+    fi
+    FIRST_PART=$((failed + 1))
+  done
 }
 
 # shots name: the main window with what is open over it, and the open
-# menu by itself.
+# menu by itself. No pause before them (mitcad#6532): the driver takes a
+# picture only while nothing computes and at least 250 ms after the last
+# input, and the picture draws the window, the view and the menus anew.
 shots() {
-  printf "sleep 500\nscreenshot '%s'\nscreenshot-popup '%s'\n" "$DIR/$1.png" "$DIR/$1-menu.png"
+  printf "screenshot '%s'\nscreenshot-popup '%s'\n" "$DIR/$1.png" "$DIR/$1-menu.png"
+}
+
+# card_shots name: shots with something selected, whose selection card
+# comes and fills in a moment after the selection (mitcad#6529).
+card_shots() {
+  printf "sleep 500\n"
+  shots "$1"
 }
 
 # hover: the open menu's first command row highlighted (mitcad#5606), as
@@ -330,51 +441,55 @@ context_menu() {
     printf "expect-popup-entries '%s'\n" "$3"
   fi
   hover
-  shots "$1"
+  card_shots "$1"
   printf "key Escape\nwait-idle\n"
   no_selection
 }
 
 # The main menus by the ☰ button: the menu, then each submenu given
-# ("File" "Share": ☰ › File, then its Share), each saved; Escape closes
-# them all.
+# ("File" "Share": ☰ › File, then its Share), saved with all of them open;
+# an Escape for each menu closes them all, which is checked, as the next
+# place opens its own.
 main_menu() {
-  local name=$1
+  local name=$1 entry escapes=Escape
   shift
   printf "mark\nclick-logged '^Menu bar button at '\nwait-log '^Context menu: File'\n"
   for entry in "$@"; do
     printf "popup '%s'\n" "$entry"
+    escapes+=" Escape"
   done
   shots "$name"
-  printf "key Escape Escape Escape Escape\nwait-idle\n"
+  printf "key %s\nwait-idle\nexpect-no-qt-popup\n" "$escapes"
 }
 
-# picture layout theme: every part in the layout and theme.
+# picture layout theme: every part in the layout and theme. Their order:
+# the window is resized as seldom as the sizes allow, and the parts that
+# run something (Annotations…, Property Sets…, the sketch opened) come
+# after the menus, which show what was run lately.
 picture() {
   local layout=$1 theme=$2 state=$1-$2 steps
   export MITCAD_TEST_COLOR_SCHEME=$theme
+  PART_NAMES=()
+  PART_BEGINS=()
+  PART_LEAVES=()
+  PART_STEPS=()
 
   # The toolbar: the Design workspace's groups. The Solid tab's Insert menu
   # in a window as wide as the screen (mitcad#5606: in Floating, at 1280
   # its right border lay outside the window and the whole-window picture
   # cut it there), the Manage tab's groups at 1280 again, as before.
   steps=$(
-    echo "window-resize 1600 800"
-    echo "wait-idle"
-    echo "sleep 500"
     echo "show-workspace DESIGN"
     echo "click-logged '^Ribbon tab SOLID at '"
     echo "wait-idle"
     group_menu "$state-toolbar-solid-insert" SOLID/INSERT
-    echo "window-resize 1280 800"
-    echo "wait-idle"
-    echo "sleep 500"
+    resize_window 1280 800
     echo "click-logged '^Ribbon tab MANAGE at '"
     echo "wait-idle"
     group_menu "$state-toolbar-manage-share" MANAGE/SHARE
     group_menu "$state-toolbar-manage-design" MANAGE/DESIGN
   )
-  run_part "$state" toolbar "$layout" "$steps"
+  part toolbar "1600 800" "1280 800" "$steps"
 
   # The families compared side by side (mitcad#5503), once per theme (the
   # icons are the same in both layouts): each command's icon at 16, at 24
@@ -388,7 +503,7 @@ picture() {
       echo "screenshot-command-icons '$DIR/$state-family-manage-design.png'" \
         "manage.recompute_all manage.units file.design_properties file.optimize_design"
     )
-    run_part "$state" families "$layout" "$steps"
+    part families "1280 800" "1280 800" "$steps"
     # The icons mitcad#5640's review compares (a part of its own, so that a
     # command missing here leaves the families above taken): Fit beside
     # Zoom to Scale… (mitcad#5625), Move/Copy beside Pose Component… and the
@@ -403,7 +518,7 @@ picture() {
       echo "screenshot-command-icons '$DIR/$state-family-help.png'" \
         "help.diagnostics help.send_feedback help.my_reports help.discord"
     )
-    run_part "$state" families-review "$layout" "$steps"
+    part families-review "1280 800" "1280 800" "$steps"
   fi
 
   # The Make workspace's 3D Print tab, the workspace chosen by the selector
@@ -417,8 +532,16 @@ picture() {
     echo "click-logged '^Ribbon tab MAKE_PRINT at '"
     echo "wait-idle"
     group_menu "$state-toolbar-make-annotate" MAKE_PRINT/ANNOTATE
+    # Back to Design's Solid tab, as a start shows it, for the parts after
+    # this one (the workspace comes back with the tab it showed last).
+    echo "mark"
+    echo "workspace DESIGN"
+    echo "wait-log '^Ribbon workspace: DESIGN ' 10"
+    echo "wait-log '^Ribbon tab SOLID at ' 10"
+    echo "click-logged '^Ribbon tab SOLID at '"
+    echo "wait-idle"
   )
-  run_part "$state" toolbar-make "$layout" "$steps"
+  part toolbar-make "1280 800" "1280 800" "$steps"
 
   # The menus.
   steps=$(
@@ -428,14 +551,20 @@ picture() {
     main_menu "$state-menu-view-camera" View Camera
     main_menu "$state-menu-help" Help
   )
-  run_part "$state" menus "$layout" "$steps"
-  # File › Project, titled by the project ("Project menu: " logged as the
-  # design opens).
+  part menus "1280 800" "1280 800" "$steps"
+  # File › Project, titled by the project ("Project menu: Project: Icons
+  # (Git)" logged as the design opens). `capture` reads the log since the
+  # mark, long after that line here, so the title is taken from the File
+  # menu's own entries as it opens.
   steps=$(
-    echo "capture project '^Project menu: (.*)\$' 30"
-    main_menu "$state-menu-file-project" File '${project}'
+    echo "expect-ever '^Project menu: Project: ' 30"
+    printf "mark\nclick-logged '^Menu bar button at '\nwait-log '^Context menu: File'\npopup File\n"
+    echo "capture project '^Context menu File: .*[|] (Project: [^|]*[^| ])'"
+    echo "popup '\${project}'"
+    shots "$state-menu-file-project"
+    printf "key Escape Escape Escape\nwait-idle\n"
   )
-  run_part "$state" menu-project "$layout" "$steps"
+  part menu-project "1280 800" "1280 800" "$steps"
 
   # The Browser's and the view's menus, in a window as tall as the screen
   # (mitcad#5577: the component's and the body's menus reach below a
@@ -446,9 +575,6 @@ picture() {
   # what is selected keeps the selection (MainWindow::showContextMenu), so
   # the menu is the body's, not its top face's.
   steps=$(
-    echo "window-resize 1280 1200"
-    echo "wait-idle"
-    echo "sleep 500"
     context_menu "$state-browser-root" '^Browser Root at '
     context_menu "$state-browser-component" '^Browser Root/Part:1 at '
     context_menu "$state-browser-body" '^Browser Root/Bodies/Body1 at '
@@ -461,16 +587,17 @@ picture() {
     # Not the face's menu: no Create Sketch at Face Center.
     echo "expect-popup-entries '^(?!.*Face Center)'"
     # In one column inside the screen (mitcad#5601: it wrapped Recent
-    # Commands into a second column).
+    # Commands into a second column). The parts that run commands (windows,
+    # sketch) come after this one, so that none is in the menu.
     echo "expect-popup-fits"
     hover
-    shots "$state-view-body"
+    card_shots "$state-view-body"
     echo "key Escape"
     echo "wait-idle"
     no_selection
     context_menu "$state-view-annotation" '^Annotation label Offset1 at '
   )
-  run_part "$state" context-menus "$layout" "$steps"
+  part context-menus "1280 1200" "1280 1200" "$steps"
 
   # The linked design's and the imported mesh's menus (mitcad#5606), a
   # part of their own so that a missing entry leaves the other places
@@ -481,22 +608,19 @@ picture() {
   # mesh is the base feature's body in Bodies beside Body1: Find Repeated
   # Parts (its body menu).
   steps=$(
-    echo "window-resize 1280 1200"
-    echo "wait-idle"
-    echo "sleep 500"
     printf "mark\ncontext-menu-logged '%s' keep-open\nwait-log '^Context menu: '\n" '^Browser Root/Bracket:1 at '
     echo "expect-log '^Context menu Link: (?=.*Show as Envelope…)(?=.*Show in Full)(?=.*Choose Linked Parts…)'"
     echo "expect-popup-entries '[|] Link [|]'"
     # In one column inside the screen (mitcad#5640, as the body's menu).
     echo "expect-popup-fits"
     echo "popup 'Link'"
-    shots "$state-browser-linked"
+    card_shots "$state-browser-linked"
     printf "key Escape Escape\nwait-idle\n"
     no_selection
     context_menu "$state-browser-mesh" '^Browser Root/Bodies/(?!Body1 at )[^/]+ at ' \
       'Find Repeated Parts'
   )
-  run_part "$state" links "$layout" "$steps"
+  part links "1280 1200" "1280 1200" "$steps"
 
   # The windows, each with a row selected (mitcad#5606), so that the
   # selected row's band can be judged: Offset1's row of the Annotations
@@ -511,7 +635,6 @@ picture() {
     echo "wait-log '^Annotations row Offset1 at ' 10"
     echo "dialog-click-logged '^Annotations row Offset1 at '"
     echo "wait-idle"
-    echo "sleep 500"
     echo "screenshot-dialog '$DIR/$state-window-annotations-window.png'"
     echo "key Escape"
     echo "focus-main"
@@ -522,16 +645,17 @@ picture() {
     echo "wait-log '^Property sets [a-z]+ Computed/[^ ]+ value at ' 10"
     echo "dialog-click-logged '^Property sets [a-z]+ Computed/[^ ]+ value at '"
     echo "wait-idle"
-    echo "sleep 500"
     echo "screenshot-dialog '$DIR/$state-window-property-sets-window.png'"
     echo "key Escape"
     echo "focus-main"
     echo "wait-idle"
+    # What the row and the Browser's menu selected.
+    no_selection
   )
-  run_part "$state" windows "$layout" "$steps"
+  part windows "1280 800" "1280 800" "$steps"
 
   # Sketch2: its step list and the Sketch Palette, then the Sketch tab's
-  # menus.
+  # menus. The last part, as it leaves the sketch open.
   steps=$(
     echo "mark"
     echo "dblclick-logged '^Timeline Sketch2 at '"
@@ -553,7 +677,8 @@ picture() {
     echo "key Escape Escape"
     echo "wait-idle"
   )
-  run_part "$state" sketch "$layout" "$steps"
+  part sketch "1280 800" "1280 800" "$steps"
+  run_parts "$state" "$layout"
 
   # The Start page, saved from the display as its window (mitcad#5577: the
   # whole screen, larger than the window, had black bands at the right and

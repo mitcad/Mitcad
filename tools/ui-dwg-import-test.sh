@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/framework app/view app/OcctViewer.cpp core/dwg core/ffi/src/dwg_import.rs
+# check-all sources: app/files app/framework app/view app/OcctViewer.cpp core/dwg core/ffi-imports/src/dwg_import.rs
 # check-all sources: core/model-api/src/drafting_dwg.rs core/drafting/src/dwg.rs
 # A drawing's import never holds the window (mitcad#589), on the reader's
 # test drawing (mitcad-cli import-dwg --write-test):

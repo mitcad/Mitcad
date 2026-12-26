@@ -46,6 +46,7 @@ use super::component_options::{
 };
 use super::link_tree_options::{as_inputs, configure_tree, is_bound, option_text, release_texts};
 use super::mounts::{Inserted, MountFrame, SourceMount};
+use super::timeline_entries::TimelineEntryKind;
 use super::{
     ComponentOptions, DocState, Document, Form, InsertOptions, LibraryPart, ModelError,
     OptionsChange, OptionsChanged, ReplaceOptions, ReplaceWith, invalid,
@@ -56,6 +57,7 @@ use crate::features::{FeatureDef, ValueInput};
 use crate::ids::{ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::library::{LibraryRef, LibraryRequest};
+use crate::modeled_threads::DesignThreads;
 use crate::parameters::Parameter;
 use crate::part_options::{self, BrokenRule, OptionMove, PartValue};
 use crate::transform::Transform;
@@ -76,6 +78,8 @@ pub(crate) struct ProductKey {
     pub bound: BTreeMap<String, String>,
     /// The values of the parameters kept per occurrence.
     pub per_occurrence: BTreeMap<String, PartValue>,
+    /// Its threads are modeled (mitcad#6716).
+    pub modeled_threads: bool,
 }
 
 /// Whether two values are the same: numbers within rounding.
@@ -240,13 +244,22 @@ impl ProductKey {
             values,
             bound,
             per_occurrence,
+            modeled_threads: false,
         }
+    }
+
+    /// The key of the same product with its threads modeled, or not
+    /// (mitcad#6716).
+    pub(crate) fn with_modeled_threads(mut self, modeled: bool) -> Self {
+        self.modeled_threads = modeled;
+        self
     }
 
     /// The same product but for the values kept per occurrence: variants
     /// of one component.
     pub(crate) fn same_product(&self, other: &Self) -> bool {
         self.source == other.source
+            && self.modeled_threads == other.modeled_threads
             && self.bound == other.bound
             && same_values(&self.values, &other.values)
     }
@@ -307,6 +320,10 @@ pub struct ComponentForm {
     /// An inserted component's variants: the components of the same source
     /// and values but for those kept per occurrence.
     pub variants: Vec<ComponentUid>,
+    /// The source's threads in the values, and whether the component has
+    /// them modeled (mitcad#6716).
+    pub threads: DesignThreads,
+    pub modeled_threads: bool,
 }
 
 impl<K: Kernel> Document<K> {
@@ -345,12 +362,15 @@ impl<K: Kernel> Document<K> {
         let source = self.options_source(component)?;
         let options = self.component_options(component)?;
         let configured = options.configured.as_ref()?;
-        Some(ProductKey::of(
-            source,
-            &configured.state,
-            &options.parameters,
-            &options.bound,
-        ))
+        Some(
+            ProductKey::of(
+                source,
+                &configured.state,
+                &options.parameters,
+                &options.bound,
+            )
+            .with_modeled_threads(options.modeled_threads),
+        )
     }
 
     /// The components with options of `key`'s source, but `except` and
@@ -445,7 +465,8 @@ impl<K: Kernel> Document<K> {
                 &configured.state,
                 &options.parameters,
                 &options.bound,
-            );
+            )
+            .with_modeled_threads(options.modeled_threads);
             if key.per_occurrence.is_empty() {
                 continue;
             }
@@ -595,6 +616,20 @@ impl<K: Kernel> Document<K> {
                 )?),
                 None => None,
             };
+            // Another placement: no feature says when (mitcad#6671); a
+            // mount shows as its joint.
+            if joint.is_none() {
+                let library = state
+                    .assembly
+                    .component(made)
+                    .is_some_and(|c| c.library.is_some());
+                let kind = if library {
+                    TimelineEntryKind::InsertFromLibrary
+                } else {
+                    TimelineEntryKind::InsertComponent
+                };
+                state.record_timeline_entry(state.marker, kind, occurrence);
+            }
             let inserted = Inserted {
                 component: made,
                 occurrence,
@@ -696,7 +731,12 @@ impl<K: Kernel> Document<K> {
             broken,
             ..
         } = configured;
-        let key = ProductKey::of(options.source, &state, &parameters, &bound);
+        let modeled_threads = change.modeled_threads.unwrap_or(options.modeled_threads);
+        if refusing && change.modeled_threads == Some(true) {
+            super::check_modeled_threads(&state, &label)?;
+        }
+        let key = ProductKey::of(options.source, &state, &parameters, &bound)
+            .with_modeled_threads(modeled_threads);
         Ok(WouldBe {
             key,
             parameters,
@@ -935,7 +975,7 @@ impl<K: Kernel> Document<K> {
                 "{name} is a BUILD part: its occurrences share its options"
             )));
         }
-        if change.parameters.is_empty() && change.config.is_none() {
+        if change.is_empty() {
             return Err(invalid("set_component_parameters: nothing to change"));
         }
         let count = a.occurrences_of(component).count();
@@ -1002,6 +1042,7 @@ impl<K: Kernel> Document<K> {
                 name: None,
                 parameters: None,
                 config: None,
+                modeled_threads: false,
             },
             None => ReplaceOptions {
                 occurrence,
@@ -1012,6 +1053,7 @@ impl<K: Kernel> Document<K> {
                 name,
                 parameters: Some(as_inputs(&wanted.parameters)),
                 config: if file { wanted.config.clone() } else { None },
+                modeled_threads: wanted.key.modeled_threads,
             },
         };
         let label = format!("Change Options of {place}");
@@ -1103,6 +1145,7 @@ impl<K: Kernel> Document<K> {
                 name: None,
                 parameters: None,
                 config: None,
+                modeled_threads: false,
             })?;
             removed.push(component);
         }
@@ -1171,6 +1214,7 @@ impl<K: Kernel> Document<K> {
             parameters: parameters.clone(),
             config: None,
             occurrence: Some(occurrence),
+            modeled_threads: None,
         };
         self.set_occurrence_options(&change, occurrence, true)
     }
@@ -1201,6 +1245,8 @@ impl<K: Kernel> Document<K> {
         })?;
         Ok(ComponentForm {
             form: configured.state.form(),
+            threads: options.threads,
+            modeled_threads: options.modeled_threads,
             parameters: options.parameters.clone(),
             bound: options.bound.clone(),
             config: options.config.clone(),
@@ -1261,6 +1307,7 @@ impl<K: Kernel> Document<K> {
                 .collect(),
             config: config.map(str::to_owned),
             occurrence: None,
+            modeled_threads: None,
         };
         let wanted = self.would_be(component, &options, &change, false)?;
         let combination = part_options::combination(
@@ -1277,6 +1324,8 @@ impl<K: Kernel> Document<K> {
             .collect();
         Ok(ComponentForm {
             form: wanted.state.form(),
+            threads: self.state.component_threads(component, &wanted.state),
+            modeled_threads: options.modeled_threads,
             parameters: wanted.parameters,
             bound,
             config: wanted.config,
@@ -1341,6 +1390,8 @@ impl<K: Kernel> Document<K> {
         }
         Ok(ComponentForm {
             form: configured.state.form(),
+            threads: DesignThreads::of(&configured.state),
+            modeled_threads: false,
             parameters,
             bound: pinned,
             config: part.config.clone(),

@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for Airfoil (mitcad#6184): two fixed points that frame the view's fit around a section of 400 mm chord. No parameters: the test names its own in the panel."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-30,-100],"fixed":true},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[380,100],"fixed":true}
+]

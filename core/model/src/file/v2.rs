@@ -22,7 +22,7 @@ use crate::document::{
     NamedView, TimelineGroup, check_components,
 };
 use crate::expr::{
-    DEFAULT_DECIMALS, EvalContext, ParamId, ParamSpec, TableError, Unit, format_number,
+    DEFAULT_DECIMALS, EvalContext, ParamId, ParamKind, ParamSpec, TableError, Unit, format_number,
     is_newly_reserved, rename_names, value_to_expression,
 };
 use crate::expr::{ParamLimits, ParamType};
@@ -57,6 +57,9 @@ struct FileOut<'a> {
     // largest listed (the largest was deleted, mitcad#1320).
     #[serde(skip_serializing_if = "Option::is_none")]
     next_occurrence: Option<u32>,
+    // As that, for components (mitcad#6879).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_component: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     active_component: Option<ComponentUid>,
     features: Vec<FeatureOut<'a>>,
@@ -67,10 +70,20 @@ struct FileOut<'a> {
     // (mitcad#4547), for a tie a later sketch change leaves.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     edge_places: BTreeMap<FeatureUid, &'a BTreeMap<EdgeName, [f64; 3]>>,
+    // The features that make the library components with Modeled Threads
+    // (mitcad#6716), when there are any: here and not in the features and
+    // links they are of, so that a MitCad without the choice opens the
+    // design.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    modeled_threads: Vec<FeatureUid>,
     // The number the next feature takes where it is not one past the
     // largest listed (mitcad#1320).
     #[serde(skip_serializing_if = "Option::is_none")]
     next_feature: Option<u64>,
+    // The number the next parameter takes (mitcad#6566), when it is not one
+    // past the last one's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_parameter: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     bodies: Vec<BodyOut<'a>>,
     // Named views (U5), when there are any.
@@ -181,6 +194,11 @@ struct FileOut<'a> {
     // Filament changes at print heights (mitcad#1596), when there are any.
     #[serde(skip_serializing_if = "<[crate::print_changes::ChangeSchedule]>::is_empty")]
     filament_changes: &'a [crate::print_changes::ChangeSchedule],
+    // Nozzles assigned to filaments by hand (mitcad#6676), when there are
+    // any, apart from the plates so that a build without them still opens
+    // the design.
+    #[serde(skip_serializing_if = "<[crate::print_nozzles::PlateNozzles]>::is_empty")]
+    nozzle_assignments: &'a [crate::print_nozzles::PlateNozzles],
     // The direction of gravity (mitcad#1713), when the design has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     gravity: &'a Option<crate::gravity::Gravity>,
@@ -280,6 +298,13 @@ struct FileOut<'a> {
     // bodies, components and occurrences the file has.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     mass_overrides: Vec<crate::document::MassOverrideFile>,
+    // When components were made and copied, where no feature says so
+    // (mitcad#6671), when there are any, and the entry right after the
+    // marker when both are after the same feature.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    timeline_entries: Vec<crate::document::TimelineEntryFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    marker_before_entry: Option<OccurrenceUid>,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -422,6 +447,13 @@ struct UnitsOut {
 #[derive(Serialize)]
 struct ParameterOut<'a> {
     name: &'a str,
+    /// Its number (mitcad#6566), where it is not one past the one before:
+    /// designs that link this one as a skeleton know the parameter by it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<u32>,
+    /// The linked design's parameter it follows (mitcad#6566).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linked: Option<&'a crate::document::LinkedParameter>,
     expression: &'a str,
     unit: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -581,7 +613,8 @@ struct BodyOut<'a> {
     print_appearance: Option<&'a crate::document::PrintAppearance>,
 }
 
-pub(super) fn save(state: &DocState) -> String {
+#[doc(hidden)]
+pub fn save(state: &DocState) -> String {
     save_with(state, &super::DesignStatistics::default(), None)
 }
 
@@ -678,7 +711,9 @@ fn write_file<T>(
     // A parameter's form properties (mitcad#2691), the defaults for one
     // without.
     let no_form = FieldProperties::default();
+    let (timeline_entries, marker_before_entry) = state.timeline_entries_file();
     let form_of = |id: ParamId| state.parameter_forms.get(&id).unwrap_or(&no_form);
+    let (parameter_ids, next_parameter) = parameter_ids_out(parameters);
     let file = FileOut {
         format: FORMAT,
         // Version 3 only when base features refer to a project's B-rep store.
@@ -693,8 +728,11 @@ fn write_file<T>(
         },
         parameters: parameters
             .iter()
-            .map(|p| ParameterOut {
+            .zip(parameter_ids)
+            .map(|(p, id)| ParameterOut {
                 name: p.name(),
+                id,
+                linked: state.linked_parameters.get(&p.id()),
                 expression: p.expression(),
                 unit: p.unit().to_string(),
                 expression_units: p.expression_context().map(|context| UnitsOut {
@@ -764,6 +802,7 @@ fn write_file<T>(
             })
             .collect(),
         next_occurrence: next_occurrence_out(assembly),
+        next_component: next_component_out(assembly),
         active_component: (!assembly.active.is_root()).then_some(assembly.active),
         features: state
             .features
@@ -784,10 +823,17 @@ fn write_file<T>(
                 import_note: state.import_notes.get(&f.uid).map(String::as_str),
                 acknowledged_warning: state.acknowledged_warnings.get(&f.uid).map(String::as_str),
                 split_pieces: state.split_pieces.get(&f.uid).map(|g| &g[..]),
-                def: f
-                    .def
-                    .map_params(&mut |_, id| Ok::<_, ()>(parameters.name(*id)))
-                    .expect("names never fail"),
+                def: {
+                    let mut def = f
+                        .def
+                        .map_params(&mut |_, id| Ok::<_, ()>(parameters.name(*id)))
+                        .expect("names never fail");
+                    // At the top level (mitcad#6716).
+                    if let FeatureDef::DerivedPart(part) = &mut def {
+                        part.modeled_threads = false;
+                    }
+                    def
+                },
             })
             .collect(),
         found_edges: state
@@ -800,7 +846,9 @@ fn write_file<T>(
             .iter()
             .filter_map(|f| state.edge_places.get(&f.uid).map(|places| (f.uid, places)))
             .collect(),
+        modeled_threads: modeled_threads_out(state),
         next_feature: next_feature_out(state),
+        next_parameter,
         bodies: state
             .body_names
             .iter()
@@ -903,6 +951,7 @@ fn write_file<T>(
         next_comment_attachment: crate::document::next_attachment_out(state),
         print_plates: &state.print_plates,
         filament_changes: &state.filament_changes,
+        nozzle_assignments: &state.nozzle_assignments,
         gravity: &state.gravity,
         cam: &state.cam,
         sketch_blocks: &state.sketch_blocks,
@@ -958,6 +1007,8 @@ fn write_file<T>(
             .filter(|(target, _)| state.mass_target_exists(target))
             .map(|(target, value)| crate::document::MassOverrideFile::of(target, value))
             .collect(),
+        timeline_entries,
+        marker_before_entry,
         statistics,
         written_by: super::origin::WrittenBy::this_program(),
         preview,
@@ -982,6 +1033,28 @@ fn next_feature_out(state: &DocState) -> Option<u64> {
     (state.next_uid > largest.saturating_add(1)).then_some(state.next_uid)
 }
 
+/// The numbers the parameters keep in a file (mitcad#6566) and the one the
+/// next parameter takes. A user parameter, or a linked design's, has its
+/// number where it is not one past the parameter's before it; a feature's
+/// own parameter, which nothing outside the design knows, is numbered
+/// after the one before it when read. The next one's is given where it is
+/// not one past the last one's, so that a deleted parameter's is not given
+/// again.
+pub(super) fn parameter_ids_out(parameters: &Parameters) -> (Vec<Option<u32>>, Option<u32>) {
+    let mut next = 0u32;
+    let ids = parameters
+        .iter()
+        .map(|p| {
+            let raw = p.id().raw();
+            let kept = matches!(p.kind(), ParamKind::User | ParamKind::Linked) && raw != next;
+            next = if kept { raw } else { next }.saturating_add(1);
+            kept.then_some(raw)
+        })
+        .collect();
+    let after = parameters.table().next_id();
+    (ids, (after > next).then_some(after))
+}
+
 /// The `next_occurrence` a file keeps (mitcad#1320), as [`next_feature_out`]
 /// for occurrences.
 fn next_occurrence_out(assembly: &Assembly) -> Option<u32> {
@@ -992,6 +1065,18 @@ fn next_occurrence_out(assembly: &Assembly) -> Option<u32> {
         .max()
         .unwrap_or(0);
     (assembly.next_occurrence > largest.saturating_add(1)).then_some(assembly.next_occurrence)
+}
+
+/// The `next_component` a file keeps (mitcad#6879), as [`next_feature_out`]
+/// for components.
+fn next_component_out(assembly: &Assembly) -> Option<u32> {
+    let largest: u32 = assembly
+        .components
+        .iter()
+        .map(|c| c.uid.0)
+        .max()
+        .unwrap_or(0);
+    (assembly.next_component > largest.saturating_add(1)).then_some(assembly.next_component)
 }
 
 fn no_appearances(appearances: &[Appearance]) -> bool {
@@ -1193,6 +1278,12 @@ fn appearance_in(
 #[serde(deny_unknown_fields)]
 struct ParameterIn {
     name: String,
+    // Its number (mitcad#6566); left out, one past the one before.
+    #[serde(default)]
+    id: Option<u32>,
+    // The linked design's parameter it follows (mitcad#6566).
+    #[serde(default)]
+    linked: Option<crate::document::LinkedParameter>,
     #[serde(default)]
     expression: Option<String>,
     #[serde(default)]
@@ -1423,7 +1514,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 77] = [
+const TOP_FIELDS: [&str; 83] = [
     "format",
     "version",
     "units",
@@ -1435,6 +1526,8 @@ const TOP_FIELDS: [&str; 77] = [
     "features",
     "found_edges",
     "edge_places",
+    // The library components with Modeled Threads (mitcad#6716).
+    "modeled_threads",
     "bodies",
     "marker",
     "views",
@@ -1494,8 +1587,14 @@ const TOP_FIELDS: [&str; 77] = [
     // The numbers the next feature and occurrence take (mitcad#1320).
     "next_feature",
     "next_occurrence",
+    // The number the next component takes (mitcad#6879).
+    "next_component",
+    // The number the next parameter takes (mitcad#6566).
+    "next_parameter",
     // Filament changes at print heights (mitcad#1596).
     "filament_changes",
+    // Nozzles assigned to filaments by hand (mitcad#6676).
+    "nozzle_assignments",
     // The direction of gravity (mitcad#1713).
     "gravity",
     // CAM setups, operations and machines (mitcad#1013).
@@ -1553,6 +1652,9 @@ const TOP_FIELDS: [&str; 77] = [
     "mass_overrides",
     // This Design's symbols (mitcad#6225).
     "symbols",
+    // When components were made and copied (mitcad#6671).
+    "timeline_entries",
+    "marker_before_entry",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -1585,6 +1687,59 @@ fn array(
         Some(_) => Err(schema(format!("\"{field}\" must be an array"))),
         None if required => Err(schema(format!("missing field `{field}`"))),
         None => Ok(Vec::new()),
+    }
+}
+
+/// The features that make the library components with Modeled Threads
+/// (mitcad#6716): their derived parts, and the base features of those linked
+/// with their components.
+fn modeled_threads_out(state: &DocState) -> Vec<FeatureUid> {
+    let linked: BTreeSet<FeatureUid> = state
+        .assembly
+        .components
+        .iter()
+        .filter_map(|c| c.link.as_ref())
+        .filter(|link| {
+            link.tree
+                .as_ref()
+                .and_then(|tree| tree.options.as_ref())
+                .is_some_and(|options| options.modeled_threads)
+        })
+        .map(|link| link.feature)
+        .collect();
+    state
+        .features
+        .iter()
+        .filter(|f| {
+            matches!(&f.def, FeatureDef::DerivedPart(part) if part.modeled_threads)
+                || linked.contains(&f.uid)
+        })
+        .map(|f| f.uid)
+        .collect()
+}
+
+/// Gives the components the features `made` make their Modeled Threads
+/// ([`modeled_threads_out`]).
+fn take_modeled_threads(
+    entries: &mut [Arc<FeatureEntry>],
+    assembly: &mut Assembly,
+    made: &BTreeSet<FeatureUid>,
+) {
+    for entry in entries.iter_mut().filter(|entry| made.contains(&entry.uid)) {
+        if matches!(entry.def, FeatureDef::DerivedPart(_))
+            && let FeatureDef::DerivedPart(part) = &mut Arc::make_mut(entry).def
+        {
+            part.modeled_threads = true;
+        }
+    }
+    let linked = assembly
+        .components
+        .iter_mut()
+        .filter_map(|c| c.link.as_mut())
+        .filter(|link| made.contains(&link.feature))
+        .filter_map(|link| link.tree.as_mut()?.options.as_mut());
+    for options in linked {
+        options.modeled_threads = true;
     }
 }
 
@@ -1813,6 +1968,15 @@ fn assembly_in(
             .ok_or_else(|| schema("\"next_occurrence\" must be a number from 1"))?;
         assembly.next_occurrence = assembly.next_occurrence.max(next);
     }
+    // The next component's alike (mitcad#6879).
+    if let Some(value) = top.remove("next_component") {
+        let next: u32 = value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| schema("\"next_component\" must be a number from 1"))?;
+        assembly.next_component = assembly.next_component.max(next);
+    }
     match top.remove("active_component") {
         None => {}
         Some(value) => {
@@ -1897,7 +2061,10 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut straightened = Vec::new();
-    let (assembly, occurrence_visible_when) = assembly_in(&mut top, &mut straightened)?;
+    let (mut assembly, occurrence_visible_when) = assembly_in(&mut top, &mut straightened)?;
+    // Two occurrences of one component with one number, as an older Replace
+    // Component left them (mitcad#6555).
+    let renumbered = assembly.renumber_repeated();
     let features = array(&mut top, "features", true)?
         .into_iter()
         .enumerate()
@@ -2322,6 +2489,34 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         {
             return Err(invalid(format!(
                 "filament_changes[{i}]: there is no print plate {plate}"
+            )));
+        }
+    }
+    // Nozzles assigned to filaments by hand (mitcad#6676): each entry
+    // valid, one per plate, of a plate the design has. A material the
+    // design no longer has is kept (nothing prints with it).
+    let nozzle_assignments = array(&mut top, "nozzle_assignments", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let own = serde_json::from_value::<crate::print_nozzles::PlateNozzles>(n)
+                .map_err(|e| schema(format!("nozzle_assignments[{i}]: {e}")))?;
+            own.check()
+                .map_err(|e| invalid(format!("nozzle_assignments[{i}]: {e}")))?;
+            Ok(own)
+        })
+        .collect::<Result<Vec<_>, FileError>>()?;
+    for (i, own) in nozzle_assignments.iter().enumerate() {
+        if nozzle_assignments[..i].iter().any(|n| n.plate == own.plate) {
+            return Err(invalid(format!(
+                "nozzle_assignments[{i}]: a plate is listed more than once"
+            )));
+        }
+        if let Some(plate) = own.plate.as_deref()
+            && !print_plates.iter().any(|p| p.id == plate)
+        {
+            return Err(invalid(format!(
+                "nozzle_assignments[{i}]: there is no print plate {plate}"
             )));
         }
     }
@@ -2793,6 +2988,21 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 .ok_or_else(|| schema("\"marker\" must be a feature count"))?,
         ),
     };
+    // When components were made and copied (mitcad#6671): none in designs
+    // saved before; their features and occurrences are checked below.
+    let timeline_entries = array(&mut top, "timeline_entries", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            serde_json::from_value::<crate::document::TimelineEntryFile>(value)
+                .map_err(|e| schema(format!("timeline_entries[{i}]: {e}")))
+        })
+        .collect::<Result<Vec<_>, FileError>>()?;
+    let marker_before_entry: Option<OccurrenceUid> = match top.remove("marker_before_entry") {
+        None => None,
+        Some(value) => serde_json::from_value(value)
+            .map_err(|e| schema(format!("marker_before_entry: {e}")))?,
+    };
     // The number the next feature takes, kept where the largest was
     // deleted (mitcad#1320); older files have none.
     let next_feature: u64 = match top.remove("next_feature") {
@@ -2838,7 +3048,29 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             ),
         }
     }
-    let renamed = load_parameters(&mut state, context, &parameters, &features, &mut warnings)?;
+    // The number the next parameter takes (mitcad#6566); older files have
+    // none.
+    let next_parameter: u32 = match top.remove("next_parameter") {
+        None => 0,
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .filter(|n| crate::ids::leaves_reserve(*n))
+            .ok_or_else(|| {
+                damaged(
+                    "the numbering of the parameters is damaged".to_owned(),
+                    format!("next_parameter: {value}"),
+                )
+            })?,
+    };
+    let renamed = load_parameters(
+        &mut state,
+        context,
+        &parameters,
+        next_parameter,
+        &features,
+        &mut warnings,
+    )?;
     load_group_properties(&mut state, group_properties, &renamed, &mut warnings)?;
 
     // Uids first, so references can tell a missing feature from a later
@@ -2951,6 +3183,11 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         places.retain(|uid, places| feature_uids.contains(uid) && !places.is_empty());
         state.edge_places = Arc::new(places);
     }
+    if let Some(value) = top.remove("modeled_threads") {
+        let made: BTreeSet<FeatureUid> =
+            serde_json::from_value(value).map_err(|e| schema(format!("modeled_threads: {e}")))?;
+        take_modeled_threads(&mut entries, &mut assembly, &made);
+    }
     assembly.check(&feature_uids).map_err(invalid)?;
     // Placements a little off a rotation, straightened (mitcad#1664).
     for uid in straightened {
@@ -2959,6 +3196,18 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
              to a rotation and a translation",
             assembly.occurrence_name(uid)
         ));
+    }
+    match renumbered {
+        0 => {}
+        1 => warnings.push(
+            "an occurrence had the same number as an earlier one of its component \
+             and has been given the next free number"
+                .to_owned(),
+        ),
+        plural_count => warnings.push(format!(
+            "{plural_count} occurrences had the same numbers as earlier ones of their components \
+             and have been given the next free numbers"
+        )),
     }
     // (The features by uid: a search per check made loading a large
     // design quadratic in its features, mitcad#841.)
@@ -3132,6 +3381,15 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         Some(m) => m,
         None => state.features.len(),
     };
+    state
+        .take_timeline_entries_file(timeline_entries, marker_before_entry)
+        .map_err(|detail| {
+            damaged(
+                "the timeline's entries of made and copied components do not fit the design"
+                    .to_owned(),
+                detail,
+            )
+        })?;
     // One past the largest uid listed, or the file's `next_feature` when it
     // is past that (mitcad#1320): a deleted last feature's uid stays unused.
     state.next_uid = state
@@ -3308,6 +3566,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.purge_volumes = purge_volumes;
     state.print_plates = print_plates;
     state.filament_changes = filament_changes;
+    state.nozzle_assignments = nozzle_assignments;
     state.gravity = gravity;
     state.cam = cam;
     state.sketch_blocks = sketch_blocks;
@@ -3315,8 +3574,11 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.selection_sets = selection_sets;
     state.prune_selection_sets();
     state.decals = decals;
-    // Explode views (mitcad#2113): of components that exist, their steps'
-    // occurrences where their paths say.
+    // Explode views (mitcad#2113): of components that exist, the
+    // occurrences their steps move where their paths say. What a step takes
+    // its direction or axis from may be gone (deleted, or moved out of the
+    // view's component): the edits keep such a path, and the step says that
+    // its geometry is gone (mitcad#6658).
     for (i, view) in explode_views.iter().enumerate() {
         if !state.assembly.exists(view.component) {
             return Err(invalid(format!(
@@ -3325,12 +3587,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             )));
         }
         for step in &view.steps {
-            for path in step
-                .occurrences
-                .iter()
-                .chain(step.direction.iter().map(|d| &d.occurrence))
-                .chain(step.axis.iter().map(|d| &d.occurrence))
-            {
+            for path in step.moved_paths() {
                 crate::joints::path_component(&state.assembly, view.component, &path.0)
                     .map_err(|e| invalid(format!("explode_views[{i}] ({}): {e}", view.name)))?;
             }
@@ -3773,6 +4030,7 @@ fn load_parameters(
     state: &mut DocState,
     context: EvalContext,
     parameters: &[ParameterIn],
+    next_parameter: u32,
     features: &[FeatureIn],
     warnings: &mut Vec<String>,
 ) -> Result<HashMap<String, String>, FileError> {
@@ -3789,8 +4047,20 @@ fn load_parameters(
     let mut renamed = HashMap::new();
     let mut seen = HashSet::new();
     let mut specs = Vec::with_capacity(parameters.len());
+    // The number the next one takes when it has none of its own
+    // (mitcad#6566). One that does not increase (a file put together from
+    // two) is numbered on from the one before it.
+    let mut next_id = 0u32;
     for (i, p) in parameters.iter().enumerate() {
         let at = |message: String| invalid(format!("parameters[{i}]: {message}"));
+        let id = p.id.map_or(next_id, |id| id.max(next_id));
+        if !crate::ids::leaves_reserve(id) {
+            return Err(damaged(
+                "the numbering of the parameters is damaged".to_owned(),
+                format!("parameters[{i}].id: {id}"),
+            ));
+        }
+        next_id = id + 1;
         if p.name.is_empty() {
             return Err(at("the name is empty".to_owned()));
         }
@@ -3864,16 +4134,18 @@ fn load_parameters(
             values: p.values.clone(),
             value_type,
         };
-        specs.push((
-            spec.with_comment(&p.comment)
-                .with_expression_context(expression_context)
-                .with_limits(limits),
-            p.owner,
-        ));
+        let mut spec = spec
+            .with_comment(&p.comment)
+            .with_expression_context(expression_context)
+            .with_limits(limits);
+        if p.linked.is_some() && p.owner.is_none() {
+            spec.kind = ParamKind::Linked;
+        }
+        specs.push((ParamId::from_raw(id), spec, p.owner));
     }
     // The expressions use the new names.
     if !renamed.is_empty() {
-        for (spec, _) in &mut specs {
+        for (_, spec, _) in &mut specs {
             spec.expression = rename_names(&spec.expression, &renamed);
         }
     }
@@ -3884,7 +4156,8 @@ fn load_parameters(
     };
     // They look values up in the design's tables (mitcad#667).
     let tables = state.tables.source();
-    state.parameters = Parameters::build_with_tables(context, specs, tables).map_err(|e| {
+    let built = Parameters::build_saved(context, specs, next_parameter, tables);
+    state.parameters = built.map_err(|e| {
         let name = match &e {
             TableError::InvalidName(name)
             | TableError::ReservedName(name)
@@ -3901,6 +4174,16 @@ fn load_parameters(
             None => invalid(format!("parameters: {e}")),
         }
     })?;
+    // The linked designs' parameters (mitcad#6566) with what they follow.
+    for p in parameters.iter().filter(|p| p.owner.is_none()) {
+        if let Some(linked) = &p.linked
+            && let Some(id) = state
+                .parameters
+                .find(renamed.get(&p.name).unwrap_or(&p.name))
+        {
+            state.linked_parameters.insert(id, linked.clone());
+        }
+    }
     // The form properties (mitcad#2691); a favourite of an older file
     // (P9) is published.
     for (i, p) in parameters.iter().enumerate() {

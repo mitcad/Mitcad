@@ -22,6 +22,10 @@ mitcad-airfoil = { path = "../airfoil" }
 # The GPU backend: compute shaders over Vulkan, Metal and DX12.
 mitcad-gpu = { path = "../gpu", optional = true }
 
+# The available memory from the system's page counts (memory.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.190"
+
 [dev-dependencies]
 # The kernels parsed and validated without a GPU (wgpu's own shader
 # compiler, MIT OR Apache-2.0, already a dependency of wgpu).

@@ -12,6 +12,7 @@
 #include <QStringList>
 
 #include "../framework/Command.hpp"
+#include "SketchCurvePicks.hpp"
 
 namespace mitcad::cmd {
 namespace {
@@ -44,15 +45,13 @@ bool isFace(const SelectionItem& item) { return item.kind == SelectKind::Face; }
 // The planar `sketch` query's answer for the sketch of an automatic
 // profile; empty for a 3D sketch, which that query refuses (mitcad#2087:
 // Helix after Convert to 3D Sketch threw out of the command's start), and
-// for a sketch the model cannot answer for. The kind is read from the
-// `feature` query first, as sketchCurveType does with isSpatialSketch.
+// for a sketch the model cannot answer for. The kind is read first, without
+// what the sketch draws (isSpatialSketch, mitcad#6639).
 QJsonObject planarSketchOf(const QString& uid, const CommandContext& context) {
+  if (isSpatialSketch(uid, context)) {
+    return QJsonObject();
+  }
   try {
-    if (context.queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
-            .value(QStringLiteral("type"))
-            .toString() == QStringLiteral("spatial_sketch")) {
-      return QJsonObject();
-    }
     return context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), uid}});
   } catch (const std::exception&) {
     return QJsonObject(); // not a feature, or one just taken back

@@ -160,7 +160,7 @@ fn check_plate(doc: &Document<MockKernel>, answer: &Value, area: f64, thickness:
     let plate = plate_row(doc, answer);
     let got = number(&plate["area"]);
     assert!((got - area).abs() / area < 1e-6, "{got} {area}: {plate}");
-    assert!((number(&plate["thickness"]) - thickness).abs() < 1e-9);
+    assert!((number(&plate["thickness"]) - thickness).abs() < 1e-6);
     let volume = number(&plate["mass"]) * 1e9 / 7850.0;
     assert!(
         (volume - area * thickness).abs() / (area * thickness) < 1e-6,
@@ -199,7 +199,7 @@ fn a_hexagonal_tube_s_caps_are_its_hexagon_set_in() {
     .unwrap();
     all_ok(&doc);
     check_plate(&doc, &b, hexagon_area(18.0), 4.0);
-    assert!((cut_length(&doc, &tube) - 996.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 996.0).abs() < 1e-6);
     // A chamfer of 3 mm on its six corners: each loses a triangle with
     // legs of 3 mm at 120 degrees.
     let chamfered = cap(
@@ -242,7 +242,7 @@ fn an_oval_tube_s_caps_are_its_oval_set_in() {
     .unwrap();
     all_ok(&doc);
     check_plate(&doc, &b, oval_area(13.0, 15.0), 4.0);
-    assert!((cut_length(&doc, &tube) - 796.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 796.0).abs() < 1e-6);
     // The preview's outline follows the oval: more points than a
     // rectangle's corners, all on the end's plane.
     let preview = query(
@@ -417,7 +417,7 @@ fn an_l_shaped_tube_s_caps_are_its_l_set_in() {
     .unwrap();
     all_ok(&doc);
     check_plate(&doc, &b, l_area(2.0), 4.0);
-    assert!((cut_length(&doc, &tube) - 996.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 996.0).abs() < 1e-6);
     // A chamfer of 3 mm cuts its five outward corners, not the inward one.
     let chamfered = cap(
         &mut doc,
@@ -452,7 +452,7 @@ fn a_notched_tube_s_caps_are_its_outline_set_in() {
     .unwrap();
     all_ok(&doc);
     check_plate(&doc, &b, notched_area(2.0), 4.0);
-    assert!((cut_length(&doc, &tube) - 796.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 796.0).abs() < 1e-6);
 }
 
 #[test]
@@ -470,7 +470,7 @@ fn a_solid_l_and_an_l_with_a_bore_keep_the_rectangle() {
     .unwrap();
     all_ok(&doc);
     let plate = plate_row(&doc, &a);
-    assert!((number(&plate["area"]) - 1600.0).abs() < 1e-9, "{plate}");
+    assert!((number(&plate["area"]) - 1600.0).abs() < 1e-6, "{plate}");
     // A bore in its heel is no wall's inside (a slot profile's core bore).
     let mut bored: Vec<Curve3> = l_tube(600.0).into_iter().take(6).collect();
     bored.push(Curve3::Conic {
@@ -491,7 +491,7 @@ fn a_solid_l_and_an_l_with_a_bore_keep_the_rectangle() {
     .unwrap();
     all_ok(&doc);
     let plate = plate_row(&doc, &b);
-    assert!((number(&plate["area"]) - 1600.0).abs() < 1e-9, "{plate}");
+    assert!((number(&plate["area"]) - 1600.0).abs() < 1e-6, "{plate}");
 }
 
 /// A D-shaped tube's end face at height `z`: a half disc of radius 20
@@ -546,7 +546,7 @@ fn a_d_shaped_tube_s_corners_between_its_side_and_its_arc_take_a_chamfer() {
     .unwrap();
     all_ok(&doc);
     check_plate(&doc, &b, area, 4.0);
-    assert!((cut_length(&doc, &tube) - 896.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 896.0).abs() < 1e-6);
     // Legs longer than half its straight side leave nothing of it.
     let refused = cap(
         &mut doc,

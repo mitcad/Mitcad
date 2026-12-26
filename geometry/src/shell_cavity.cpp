@@ -2977,11 +2977,11 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
               }
             }
             std::vector<History> own_offsets;
-            const TopoDS_Shape own = foot.IsEmpty()
-                                         ? TopoDS_Shape()
-                                         : offset_inside(part_solid, thickness, join, foot, thickness + margin,
-                                                         ShapeMap(), thickness, Depths(), false, own_offsets);
-            if (own.IsNull()) {
+            const TopoDS_Shape part_cavity =
+                foot.IsEmpty() ? TopoDS_Shape()
+                               : offset_inside(part_solid, thickness, join, foot, thickness + margin, ShapeMap(),
+                                               thickness, Depths(), false, own_offsets);
+            if (part_cavity.IsNull()) {
               shell_trace("cavity: the part " + named(part) + " (" + std::to_string(foot.Extent()) +
                           " faces of its foot) could not be hollowed alone");
               undo();
@@ -2989,7 +2989,7 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
             }
             std::vector<History> to_part = steps_before;
             to_part.push_back(less.History());
-            part_hollows.push_back(PartHollow{own, part_solid, to_part, own_offsets});
+            part_hollows.push_back(PartHollow{part_cavity, part_solid, to_part, own_offsets});
             // Hollowed, not left solid.
             cavity_stop_now.left_solid = left_before;
             shell_trace("cavity: the part " + named(part) + " hollowed alone");
@@ -3152,10 +3152,10 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         }
       }
       for (std::size_t i = 0; i < part_hollows.size(); ++i) {
-        const PartHollow& own = part_hollows[i];
+        const PartHollow& part_hollow = part_hollows[i];
         BRepAlgoAPI_Cut added;
         NCollection_List<TopoDS_Shape> hollows;
-        hollows.Append(own.hollow);
+        hollows.Append(part_hollow.hollow);
         NCollection_List<TopoDS_Shape> cavities;
         cavities.Append(cavity);
         added.SetArguments(hollows);
@@ -3179,7 +3179,7 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         NCollection_List<TopoDS_Shape> arguments;
         arguments.Append(cavity);
         NCollection_List<TopoDS_Shape> tools;
-        tools.Append(own.hollow);
+        tools.Append(part_hollow.hollow);
         joined.SetArguments(arguments);
         joined.SetTools(tools);
         joined.SetNonDestructive(true);
@@ -3234,15 +3234,15 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
     }
     // (mitcad#5269) The faces of the parts' own hollows named the same way,
     // through the part's solid and its offset.
-    for (const PartHollow& own : part_hollows) {
-      const ShapeMap part_faces = faces_of(own.part);
+    for (const PartHollow& part_hollow : part_hollows) {
+      const ShapeMap part_faces = faces_of(part_hollow.part);
       for (int f = 0; f < body.face_count(); ++f) {
         const NameList& names = body.face_names(f);
         if (removed.count(f) > 0 || names.empty()) {
           continue;
         }
-        for (const TopoDS_Shape& image : face_images(own.steps, body.face(f), part_faces)) {
-          for (const History& offset : own.offsets) {
+        for (const TopoDS_Shape& image : face_images(part_hollow.steps, body.face(f), part_faces)) {
+          for (const History& offset : part_hollow.offsets) {
             std::vector<TopoDS_Shape> made;
             for (const TopoDS_Shape& s : offset->Generated(image)) {
               made.push_back(s);
@@ -4267,8 +4267,23 @@ std::vector<int> narrow_beside_concave_edges(const Shape& body, const std::set<i
   return found;
 }
 
-NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed, double thickness) {
+bool narrow_parts_gone(const Shape& body, const NarrowParts& narrow) {
+  if (!narrow.shape) {
+    return false;
+  }
+  CavityLaps laps;
+  const bool gone = !(volume_change(body.occt(), narrow.shape->occt(), narrow.allowed) > narrow.allowed);
+  laps.mark("the body without all the narrow parts measured");
+  if (!gone) {
+    shell_trace("the parts narrower than the wall beside a concave edge taken away change the body by more than "
+                "the wall times their area");
+  }
+  return gone;
+}
+
+NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed, double thickness, bool measure) {
   NarrowParts out;
+  CavityLaps laps;
   const std::vector<int> narrow_faces = narrow_beside_concave_edges(body, removed, thickness);
   if (narrow_faces.empty()) {
     return out;
@@ -4290,11 +4305,10 @@ NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed
     area += face_area(body.face(f));
   }
   History history;
+  laps.mark("all the narrow parts looked for");
   const TopoDS_Shape plain = without_faces(body.occt(), faces, history);
-  // As in cavity_shell_of: a part no thicker than twice the wall holds less
-  // than the wall times the area of its faces.
-  const double allowed = thickness * area + kTolerance;
-  if (plain.IsNull() || volume_change(body.occt(), plain, allowed) > allowed) {
+  laps.mark("all the narrow parts taken away by the kernel");
+  if (plain.IsNull()) {
     shell_trace("the parts narrower than the wall beside a concave edge could not be taken away");
     return out;
   }
@@ -4321,7 +4335,13 @@ NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed
   if (removed_in.size() < removed.size()) {
     return out;
   }
+  // As in cavity_shell_of: a part no thicker than twice the wall holds less
+  // than the wall times the area of its faces.
+  out.allowed = thickness * area + kTolerance;
   out.shape = std::move(shape);
+  if (measure && !narrow_parts_gone(body, out)) {
+    return NarrowParts();
+  }
   out.removed = std::move(removed_in);
   out.parts.assign(part_faces.begin(), part_faces.end());
   return out;
@@ -5041,35 +5061,71 @@ std::vector<std::string> ShellTraceCapture::lines() const {
   return trace_capture_lines;
 }
 
-bool shell_tracing() {
-  if (trace_captured.load()) {
-    return true;
-  }
-  static const bool on = [] {
+namespace {
+
+// Whether the environment has the variable.
+bool in_environment(const char* name) {
 #ifdef _MSC_VER
-    char* value = nullptr;
-    std::size_t length = 0;
-    if (_dupenv_s(&value, &length, "MITCAD_SHELL_TRACE") != 0 || value == nullptr) {
-      return false;
-    }
-    std::free(value);
-    return true;
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) {
+    return false;
+  }
+  std::free(value);
+  return true;
 #else
-    return std::getenv("MITCAD_SHELL_TRACE") != nullptr;
+  return std::getenv(name) != nullptr;
 #endif
-  }();
-  return on;
 }
 
-void shell_trace(const std::string& line) {
+// The line to the capture in effect, else to stderr when `on`.
+void write_trace(const std::string& line, bool on) {
   if (trace_captured.load()) {
     const std::lock_guard<std::mutex> lock(trace_capture_mutex);
     trace_capture_lines.push_back(line);
     return;
   }
-  if (shell_tracing()) {
+  if (on) {
     std::fprintf(stderr, "shell trace: %s\n", line.c_str());
     std::fflush(stderr);
+  }
+}
+
+} // namespace
+
+bool shell_tracing() {
+  if (trace_captured.load()) {
+    return true;
+  }
+  static const bool on = in_environment("MITCAD_SHELL_TRACE");
+  return on;
+}
+
+void shell_trace(const std::string& line) { write_trace(line, shell_tracing()); }
+
+bool step_timing() {
+  static const bool on = in_environment("MITCAD_STEP_TIMES");
+  return on || shell_tracing();
+}
+
+void step_trace(const std::string& line) { write_trace(line, step_timing()); }
+
+TracedStep::TracedStep(std::string what) : m_what(std::move(what)), m_start(std::chrono::steady_clock::now()) {
+  try {
+    step_trace("step " + m_what + ": begins");
+  } catch (...) {
+    // A trace line never ends the operation.
+  }
+}
+
+TracedStep::~TracedStep() {
+  try {
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - m_start;
+    char seconds[32];
+    std::snprintf(seconds, sizeof seconds, "%.3f s", took.count());
+    step_trace("step " + m_what + (m_done ? ": " : ": failed after ") + seconds);
+  } catch (...) {
+    // A trace line never ends the operation.
   }
 }
 

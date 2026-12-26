@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The UI test simulate-meshing (mitcad#6747): a block 100 x 40 x 20 (Box1, F1) whose study Block, held at one end and pressed at the other, is meshed at 2.5 mm: some 40 000 elements, so its one body is meshed for some seconds."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
+    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
+  {"cmd": "add_simulation_study", "name": "Block", "bodies": ["F1.b0"],
+    "materials": [{"body": "F1.b0", "material": "shop_steel"}],
+    "supports": [{"name": "Wall", "faces": ["F1:side3"], "type": "fixed"}],
+    "loads": [{"name": "Push", "faces": ["F1:side1"], "type": "force", "force": [-100, 0, 0]}],
+    "mesh": {"max_size": 2.5}}
+]

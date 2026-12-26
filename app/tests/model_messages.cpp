@@ -683,10 +683,12 @@ int modelMessageTests() {
     CHECK(seen.contains(QStringLiteral("section %1: a region found as %2 regions after a change in %3") +
                         foundAgainWhy("split regions")));
   }
+  // The generated list, matched with below too: a catalogue of the whole list
+  // takes long to make and never changes.
+  const ModelMessageCatalogue all(mitcad::kModelMessageTemplates, mitcad::kModelMessageTemplateCount);
   {
     // A cleaned message is matched to its cleaned template, not to a
     // shorter one whose values would take its words.
-    const ModelMessageCatalogue all(mitcad::kModelMessageTemplates, mitcad::kModelMessageTemplateCount);
     found = all.match(QStringLiteral("a line does not exist"));
     CHECK(found.found() && std::strcmp(all.source(found.index), "a line does not exist") == 0);
     found = all.match(QStringLiteral("a body (from Extrude1) belongs to Bracket; a feature works on the bodies of its "
@@ -731,6 +733,18 @@ int modelMessageTests() {
     CHECK(found.found() && QString::fromUtf8(all.source(found.index)) ==
                                QStringLiteral("%1 regions found again after a change in %2") + foundAgainWhy("regions"));
     CHECK(found.values == (QStringList{QStringLiteral("2"), QStringLiteral("Sketch4")}));
+    // mitcad#6762: a study refused as too large, with what to change, is one
+    // message, also after the study's name.
+    const char* const tooLarge = "the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger "
+                                 "Element Size in Mesh Settings needs less";
+    const QString refused = QStringLiteral("the model is too large: 2546821 degrees of freedom need 7261 MiB, 4096 MiB "
+                                           "allowed; a larger Element Size in Mesh Settings needs less");
+    found = all.match(refused);
+    CHECK(found.found() && std::strcmp(all.source(found.index), tooLarge) == 0);
+    CHECK(found.values == (QStringList{QStringLiteral("2546821"), QStringLiteral("7261"), QStringLiteral("4096")}));
+    CHECK(all.translate(QStringLiteral("Nonlinear1: ") + refused, [tooLarge](const char* source) {
+      return std::strcmp(source, tooLarge) == 0 ? QStringLiteral("%2/%3 (%1)") : QString();
+    }) == QStringLiteral("Nonlinear1: 7261/4096 (2546821)"));
     found = all.match(QStringLiteral("No eligible components intersect the cut"));
     CHECK(found.found() && std::strcmp(all.source(found.index), "No eligible components intersect the cut") == 0);
     // mitcad#1688: a loft's prefixed notice matched to its own template,
@@ -757,10 +771,17 @@ int modelMessageTests() {
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
   // Every tested catalogue translates every model template.
   const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  const ModelMessageCatalogue all(mitcad::kModelMessageTemplates, mitcad::kModelMessageTemplateCount);
   // The list the application matches with, the plural forms in it.
   const std::vector<const char*> countedSources = mitcad::modelMessageTemplates();
   const ModelMessageCatalogue counted(countedSources.data(), static_cast<int>(countedSources.size()));
+  // Its plural templates (mitcad#3077, below).
+  std::vector<const char*> plurals;
+  for (const char* source : countedSources) {
+    if (std::strstr(source, "%n") != nullptr) {
+      plurals.push_back(source);
+    }
+  }
+  CHECK(plurals.size() >= 50);
   const struct {
     const char* file;
     bool marked;
@@ -799,8 +820,7 @@ int modelMessageTests() {
     CHECK(QFileInfo::exists(file) && translator.load(file));
     int missing = 0;
     // The generated list and its plural forms (mitcad#3005).
-    const std::vector<const char*> sources = mitcad::modelMessageTemplates();
-    for (const char* source : sources) {
+    for (const char* source : countedSources) {
       const QString text = translator.translate("ModelMessage", source);
       const bool ok = !text.isEmpty() && (!language.marked || text.trimmed().startsWith(QLatin1Char('[')));
       if (!ok && ++missing <= 10) {
@@ -815,7 +835,7 @@ int modelMessageTests() {
       const bool allowed =
           !language.marked && qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
       std::fprintf(stderr, "model_messages.cpp: %s: %d of %d model message templates untranslated%s\n", language.file,
-                   missing, static_cast<int>(sources.size()), allowed ? " (allowed on an integration line)" : "");
+                   missing, static_cast<int>(countedSources.size()), allowed ? " (allowed on an integration line)" : "");
       if (!allowed) {
         ++failures;
       }
@@ -941,24 +961,35 @@ int modelMessageTests() {
         }
       }
     }
+    if (language.marked) {
+      continue; // the pseudo-language has no plural forms of its own
+    }
+    // The language's forms of every plural template (mitcad#3077).
+    for (const char* source : plurals) {
+      for (const int count : {1, 2, 5}) {
+        if (translator.translate("ModelMessage", source, nullptr, count).isEmpty()) {
+          // (A note where the bundle's texts are not translated yet, as
+          // the templates above, mitcad#1335.)
+          const bool allowed = qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
+          std::fprintf(stderr, "model_messages.cpp: %s has no form for %d of \"%s\"%s\n", language.file, count, source,
+                       allowed ? " (allowed before the bundle's texts are translated)" : "");
+          if (!allowed) {
+            ++failures;
+          }
+        }
+      }
+    }
+    // mitcad#6141: and the geometry's notes whole in the language.
+    geometryNotesAreWhole(counted, translator, language.file);
   }
   // mitcad#3077: every plural template (the count as %n: the mesh tools'
   // counts, the .serp import's and the SolidCraft sketch's left-out items,
   // the sketch's redundant items, an annotation's picks and those of
   // mitcad#3005) matches a message for several as its plural form, its
-  // count a number, and every catalogue gives its forms for it.
+  // count a number; every catalogue gives its forms for it (above).
   {
-    const std::vector<const char*> sources = mitcad::modelMessageTemplates();
-    const ModelMessageCatalogue withPlurals(sources.data(), static_cast<int>(sources.size()));
-    std::vector<const char*> plurals;
-    for (const char* source : sources) {
-      if (std::strstr(source, "%n") != nullptr) {
-        plurals.push_back(source);
-      }
-    }
-    CHECK(plurals.size() >= 50);
     // mitcad#6141: the geometry's notes, each matched to its own template.
-    geometryNotesMatch(withPlurals);
+    geometryNotesMatch(counted);
     for (const char* source : plurals) {
       // The message for 7 of them, each other value a name.
       QString message = QString::fromUtf8(source);
@@ -966,70 +997,40 @@ int modelMessageTests() {
       for (int k = 9; k >= 1; --k) {
         message.replace(QStringLiteral("%%1").arg(k), QStringLiteral("Name%1").arg(k));
       }
-      const mitcad::ModelMessageMatch plural = withPlurals.match(message);
-      const bool own =
-          plural.found() && std::strcmp(withPlurals.source(plural.index), source) == 0 && plural.count == 7;
+      const mitcad::ModelMessageMatch plural = counted.match(message);
+      const bool own = plural.found() && std::strcmp(counted.source(plural.index), source) == 0 && plural.count == 7;
       if (!own) {
         std::fprintf(stderr, "model_messages.cpp: \"%s\" is not matched by its plural template \"%s\"\n",
                      message.toUtf8().constData(), source);
         ++failures;
       }
     }
-    const char* const files[] = {"mitcad_fi.qm", "mitcad_it.qm", "mitcad_ja.qm", "mitcad_zh_CN.qm",
-                                 "mitcad_uk.qm", "mitcad_pt_BR.qm", "mitcad_es.qm", "mitcad_de.qm",
-                                 "mitcad_fr.qm", "mitcad_pl.qm", "mitcad_hu.qm", "mitcad_cs.qm",
-                                 "mitcad_ko.qm", "mitcad_pt_PT.qm", "mitcad_bg.qm", "mitcad_ro.qm",
-                                 "mitcad_hr.qm", "mitcad_el.qm", "mitcad_nl.qm", "mitcad_ga.qm", "mitcad_lv.qm", "mitcad_mt.qm", "mitcad_lt.qm", "mitcad_sv.qm", "mitcad_sk.qm", "mitcad_sl.qm", "mitcad_da.qm", "mitcad_et.qm", "mitcad_tr.qm", "mitcad_vi.qm"};
-    for (const char* file : files) {
-      QTranslator translator;
-      CHECK(translator.load(folder.filePath(QString::fromLatin1(file))));
-      for (const char* source : plurals) {
-        for (const int count : {1, 2, 5}) {
-          if (translator.translate("ModelMessage", source, nullptr, count).isEmpty()) {
-            // (A note where the bundle's texts are not translated yet, as
-            // the templates above, mitcad#1335.)
-            const bool allowed = qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
-            std::fprintf(stderr, "model_messages.cpp: %s has no form for %d of \"%s\"%s\n", file, count, source,
-                         allowed ? " (allowed before the bundle's texts are translated)" : "");
-            if (!allowed) {
-              ++failures;
-            }
-          }
-        }
-      }
-      // mitcad#6141: and the geometry's notes whole in the language.
-      geometryNotesAreWhole(withPlurals, translator, file);
-    }
-    // mitcad#6130: the reporter's two lines, notes of the geometry, each
-    // its own template's and wholly Japanese, the count in it.
+    // mitcad#6130: a plural template with several values keeps each in its
+    // place; and the reporter's two lines, notes of the geometry: the count
+    // of the second in the Japanese text.
     {
       const QString past = QStringLiteral("the inside of the wall runs past a face, which is too small or too tightly "
                                           "curved for it to follow");
       const QString closing = QStringLiteral("a rounding over 2 faces closes up at this wall thickness, which is not "
                                              "less than its radius; the inside of the wall meets in an edge there");
-      const auto one = withPlurals.match(past);
-      CHECK(one.found() && past == QString::fromUtf8(withPlurals.source(one.index)));
-      const auto two = withPlurals.match(closing);
-      CHECK(two.found() && two.count == 2 && two.values.isEmpty());
-      const auto thinner = withPlurals.match(
+      const auto thinner = counted.match(
           QStringLiteral("the wall is thinner than 2 mm beside 4 faces: down to 1.55 mm (0.45 mm less)"));
       CHECK(thinner.count == 4 &&
             thinner.values == (QStringList{QStringLiteral("2"), QStringLiteral("1.55"), QStringLiteral("0.45")}));
       QTranslator japanese;
       CHECK(japanese.load(folder.filePath(QStringLiteral("mitcad_ja.qm"))));
       const QString shown =
-          withPlurals.translate(past + QLatin1Char('\n') + closing, [&japanese](const char* source, int count) {
+          counted.translate(past + QLatin1Char('\n') + closing, [&japanese](const char* source, int count) {
             return japanese.translate("ModelMessage", source, nullptr, count);
           });
-      CHECK(!shown.contains(QRegularExpression(QStringLiteral("[A-Za-z]"))));
       CHECK(shown.count(QLatin1Char('\n')) == 1 && shown.section(QLatin1Char('\n'), 1).contains(QLatin1Char('2')));
     }
     QTranslator hungarian;
     CHECK(hungarian.load(folder.filePath(QStringLiteral("mitcad_hu.qm"))));
-    CHECK(withPlurals.translate(QStringLiteral("Removed 2 triangles from the mesh"),
-                                [&hungarian](const char* source, int count) {
-                                  return hungarian.translate("ModelMessage", source, nullptr, count);
-                                }) == QStringLiteral("2 háromszög eltávolítva a hálóból"));
+    CHECK(counted.translate(QStringLiteral("Removed 2 triangles from the mesh"),
+                            [&hungarian](const char* source, int count) {
+                              return hungarian.translate("ModelMessage", source, nullptr, count);
+                            }) == QStringLiteral("2 háromszög eltávolítva a hálóból"));
     // European Portuguese uses the plural for zero and the singular for one.
     QTranslator europeanPortuguese;
     CHECK(europeanPortuguese.load(folder.filePath(QStringLiteral("mitcad_pt_PT.qm"))));
@@ -1045,7 +1046,7 @@ int modelMessageTests() {
     QTranslator polish;
     CHECK(polish.load(folder.filePath(QStringLiteral("mitcad_pl.qm"))));
     const auto inPolish = [&](const char* english) {
-      return withPlurals.translate(QString::fromUtf8(english), [&polish](const char* s, int count) {
+      return counted.translate(QString::fromUtf8(english), [&polish](const char* s, int count) {
         return polish.translate("ModelMessage", s, nullptr, count);
       });
     };

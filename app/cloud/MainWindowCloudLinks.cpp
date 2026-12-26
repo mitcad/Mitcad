@@ -110,6 +110,7 @@
 #include "CloudLinkPanel.hpp"
 #include "CommunityData.hpp"
 #include "CommunityPart.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -347,7 +348,7 @@ void MainWindow::confirmLink(const QJsonObject& target, bool ask) {
   const bool copy = kind == QLatin1String("copy");
   // A lesson of a tutorial course (mitcad#2401).
   const bool lesson = kind == QLatin1String("tutorial");
-  qInfo().noquote() << QStringLiteral("Cloud link: target %1, title %2").arg(kind, title);
+  qInfo().noquote() << QStringLiteral("Cloud link: target %1, title %2").arg(kind, logname::design(title));
   if (target.value(QStringLiteral("version_left_out")).toBool()) {
     qInfo().noquote() << QStringLiteral("Cloud link: version left out: a copy is of the design as published");
   }
@@ -665,7 +666,7 @@ void MainWindow::answerLinkCopyPanel(int design) {
       target.insert(QStringLiteral("title"), name.isEmpty() ? QFileInfo(path).completeBaseName() : name);
     }
     qInfo().noquote() << QStringLiteral("Cloud link: answer: open, design %1")
-                             .arg(chosen.value(QStringLiteral("path")).toString());
+                             .arg(logname::file(chosen.value(QStringLiteral("path")).toString()));
   } else {
     qInfo().noquote() << QStringLiteral("Cloud link: answer: open");
   }
@@ -732,7 +733,8 @@ void MainWindow::openLinkWorkingCopy(const QJsonObject& target) {
                      target->setCurrentProject(projectOfInspection(inspectFolder(root)), false);
                      target->openProjectDesign(root, design);
                      qInfo().noquote() << QStringLiteral("Cloud link: opened the working copy %1, design %2")
-                                              .arg(id, design.isEmpty() ? QStringLiteral("none") : design);
+                                              .arg(id,
+                                                   design.isEmpty() ? QStringLiteral("none") : logname::file(design));
                      // The project in the Projects panel (openProjectDesign
                      // shows and expands it), the link's design selected
                      // (mitcad#2459).
@@ -849,7 +851,7 @@ void MainWindow::openLinkCopy(const QJsonObject& target) {
       }
       qInfo().noquote() << QStringLiteral("Cloud link: opened a copy of %1 from the Community, license %2, design %3")
                                .arg(projectId, part.licence.isEmpty() ? QStringLiteral("none") : part.licence,
-                                    QFileInfo(path).fileName());
+                                    logname::file(QFileInfo(path).fileName()));
       if (self != nullptr) {
         self->reportLinkHandoff(handoff, QStringLiteral("opened"));
       }

@@ -131,6 +131,15 @@ struct Range {
   bool last_cap = true;
 };
 
+// (mitcad#6993) The place `at` of the profile on the path within the part
+// `range` covers: on a closed path a part that runs on over the path's start
+// is measured from before the start (`range.from` negative), and so is a
+// profile before it.
+double place_in_part(const Range& range, const Spine& spine, double at) {
+  const double length = spine.length();
+  return spine.closed() && at > range.to + 1e-9 * std::max(1.0, length) ? at - length : at;
+}
+
 Range swept_range(const Spine& spine, double at, double extent1, double extent2) {
   for (const double extent : {extent1, extent2}) {
     if (!(extent >= 0.0 && extent <= 1.0)) {
@@ -162,7 +171,7 @@ Range swept_range(const Spine& spine, double at, double extent1, double extent2)
   if (range.to - range.from <= tolerance) {
     throw std::invalid_argument("the sweep covers none of the path");
   }
-  range.at_start = std::abs(at - range.from) <= tolerance;
+  range.at_start = std::abs(place_in_part(range, spine, at) - range.from) <= tolerance;
   return range;
 }
 
@@ -1705,6 +1714,19 @@ TopoDS_Compound binormal_support(const TopoDS_Wire& wire, const gp_Dir& binormal
 // with corners to keep its angle to that axis all round (mitcad#2863).
 constexpr double kWindingClearance = 0.2;
 
+// How far (radians) a closed path turns at most where its curves meet and
+// where it closes.
+double greatest_turn(const Spine& spine) {
+  double turn = 0.0;
+  const int edges = spine.edge_count();
+  for (int i = 0; i < edges; ++i) {
+    const gp_Dir out = spine.edge_tangent(i, spine.edge_length(i));
+    const gp_Dir in = spine.edge_tangent((i + 1) % edges, 0.0);
+    turn = std::max(turn, out.Angle(in));
+  }
+  return turn;
+}
+
 // (mitcad#2863) The axis a whole closed path in no plane winds round: the
 // direction of the loop's vector area (half the sum of p x dp over it),
 // where the path is smooth where its curves meet (and where it closes) and
@@ -1720,13 +1742,8 @@ std::optional<gp_Dir> winding_axis(const Spine& spine) {
   if (!spine.closed() || spine.plane_normal() || length <= Precision::Confusion()) {
     return std::nullopt;
   }
-  const int edges = spine.edge_count();
-  for (int i = 0; i < edges; ++i) {
-    const gp_Dir out = spine.edge_tangent(i, spine.edge_length(i));
-    const gp_Dir in = spine.edge_tangent((i + 1) % edges, 0.0);
-    if (out.Angle(in) > kBinormalKink) {
-      return std::nullopt;
-    }
+  if (greatest_turn(spine) > kBinormalKink) {
+    return std::nullopt;
   }
   constexpr std::size_t kStations = 1024;
   std::vector<gp_XYZ> points;
@@ -1753,6 +1770,90 @@ std::optional<gp_Dir> winding_axis(const Spine& spine) {
     }
   }
   return axis;
+}
+
+// A second method for circles about a whole closed path in no plane, where
+// the sweep along the corrected Frenet frame is unsound: that frame can come
+// back turned about the path where it closes. A circle about the path sweeps
+// the same solid along any frame, so frames that close there are taken.
+// `whole` sweeps the circles, lying at the path's start, along a wire with a
+// mode. Empty for a path it has no method for. `path` outlives the result.
+std::function<ShapePtr()> closing_circles(const Path& curves, const Spine& path,
+                                          const std::function<ShapePtr(const TopoDS_Wire&, const PipeMode&)>& whole) {
+  if (curves.size() == 1 && curves.front().curve.kind == ModelCurveKind::BSpline) {
+    // The corrected frame can return rotated at the seam of a spatial
+    // spline. The Frenet frame changes the seam's orientation without
+    // changing the circular cross-section.
+    return [&path, whole] {
+      PipeMode frenet;
+      frenet.kind = PipeMode::Kind::ClosedCircularFrenet;
+      return whole(path.wire(), frenet);
+    };
+  }
+  if (curves.size() > 1) {
+    // (mitcad#6788) The same round a loop in several pieces (a crossing
+    // cut where it runs over a face's seam). Their curvatures agree only
+    // within their approximation where they meet, so the Frenet frame can
+    // come back turned as well. The frames square to the axis the loop
+    // winds round, as a section with corners has (mitcad#2863), depend on
+    // the tangent alone, which the pieces share there.
+    return [&path, whole] {
+      const std::optional<gp_Dir> winding = winding_axis(path);
+      if (!winding) {
+        throw std::runtime_error("the closed path winds round no axis");
+      }
+      TopoDS_Wire carrier;
+      PipeMode level_mode;
+      level_mode.kind = PipeMode::Kind::Support;
+      level_mode.support = binormal_support(path.wire(), *winding, carrier);
+      level_mode.check_fit = true;
+      return whole(carrier, level_mode);
+    };
+  }
+  return {};
+}
+
+// (mitcad#6896) The profiles of a sweep round a whole closed path carried
+// from arc length `at` along it, where they lie, to its start, when each of
+// their loops is a circle about the path within `tolerance` (its centre and
+// its rim); none for any other profile. Such circles sweep the same solid
+// from either point. None either where the path turns a corner, one that
+// moves the rims by more than `tolerance`: such a sweep is built in pieces
+// at its corners (pipe_folds.hpp).
+std::optional<std::vector<detail::SweptProfile>> circles_at_start(const std::vector<detail::SweptProfile>& profiles,
+                                                                  const Spine& path, double at, double tolerance) {
+  const gp_Pnt centre = path.point(at);
+  const gp_Dir tangent = path.tangent(at);
+  const gp_Dir along = path.tangent(0.0);
+  const gp_Ax3 start(path.point(0.0), along, detail::any_normal(along));
+  const double half_turn = std::tan(greatest_turn(path) / 2.0);
+  std::vector<detail::SweptProfile> carried;
+  for (const detail::SweptProfile& profile : profiles) {
+    detail::SweptProfile at_start;
+    at_start.first = profile.first;
+    at_start.last = profile.last;
+    for (const NamedWire& loop : profile.loops) {
+      TopExp_Explorer edges(loop.wire, TopAbs_EDGE);
+      if (!edges.More()) {
+        return std::nullopt;
+      }
+      const BRepAdaptor_Curve curve(TopoDS::Edge(edges.Current()));
+      edges.Next();
+      if (edges.More() || curve.GetType() != GeomAbs_Circle) {
+        return std::nullopt;
+      }
+      const gp_Circ rim = curve.Circle();
+      const double lean = gp_Vec(rim.Axis().Direction()).Crossed(gp_Vec(tangent)).Magnitude() * rim.Radius();
+      if (rim.Location().Distance(centre) > tolerance || lean > tolerance || rim.Radius() * half_turn > tolerance) {
+        return std::nullopt;
+      }
+      gp_Trsf motion;
+      motion.SetDisplacement(gp_Ax3(rim.Position()), start);
+      at_start.loops.push_back(moved(loop, gp_GTrsf(motion), false));
+    }
+    carried.push_back(at_start);
+  }
+  return carried;
 }
 
 // The faces of a sweep's guide surfaces (every piece of each name).
@@ -2438,6 +2539,10 @@ ShapePtr sweep(const SweepSpec& requested) {
     if (spec.start_tip || spec.end_tip) {
       return detail::finished(*tipped_sweep(spec, faces, path, at, range), "the sweep");
     }
+    // From here on the profile's place is measured as the part is
+    // (mitcad#6993), `on_path` its place on the path itself.
+    const double on_path = at;
+    at = place_in_part(range, path, at);
     const TopoDS_Wire part = path.part(range.from, range.to);
     const bool guided = !spec.rail.empty();
     const bool on_surface = !spec.guide.empty();
@@ -2552,7 +2657,7 @@ ShapePtr sweep(const SweepSpec& requested) {
     } else if (spec.orientation == SweepOrientation::Parallel) {
       PipeMode mode;
       mode.kind = PipeMode::Kind::Fixed;
-      mode.fixed = gp_Ax2(path.point(at), path.tangent(at));
+      mode.fixed = gp_Ax2(path.point(on_path), path.tangent(on_path));
       result = parallel_sweep(spec, faces, part, mode, at, range);
     } else {
       if (on_surface) {
@@ -2589,25 +2694,56 @@ ShapePtr sweep(const SweepSpec& requested) {
                                                detail::cap_names(spec.feature, "end", face));
           profiles.push_back({detail::face_loops(face.face, face.edges), first, last});
         }
-        const auto whole = [&] {
+        const auto swept_along = [&](const std::vector<detail::SweptProfile>& sections, const TopoDS_Wire& along,
+                                     const PipeMode& frame) {
           std::vector<ShapePtr> parts;
-          for (const detail::SweptProfile& profile : profiles) {
+          for (const detail::SweptProfile& profile : sections) {
             const std::vector<NamedWire>& loops = profile.loops;
             const ShapePtr outer =
-                detail::pipe_shell(loops.front(), spine, mode, profile.first, profile.last, tolerance);
+                detail::pipe_shell(loops.front(), along, frame, profile.first, profile.last, tolerance);
             std::vector<ShapePtr> holes;
             for (std::size_t l = 1; l < loops.size(); ++l) {
-              holes.push_back(detail::pipe_shell(loops[l], spine, mode, {}, {}, tolerance));
+              holes.push_back(detail::pipe_shell(loops[l], along, frame, {}, {}, tolerance));
             }
             // (Along an auxiliary curve, a Flex item's frames, the holes'
             // sides lie inside the outer sides all along: joined without a
             // boolean, which took minutes at the framed tolerance.)
-            parts.push_back(mode.kind == PipeMode::Kind::Auxiliary
+            parts.push_back(frame.kind == PipeMode::Kind::Auxiliary
                                 ? detail::with_holes_joined(outer, holes, profile.first, profile.last, "the sweep")
                                 : detail::with_holes(outer, holes, "the sweep"));
           }
           return detail::fused(parts, "the sweep");
         };
+        const auto whole = [&] { return swept_along(profiles, spine, mode); };
+        // (mitcad#6896) Where that is unsound round a whole closed path in
+        // no plane, circles about the path are swept as a circular pipe is:
+        // from the path's start, with frames that close there.
+        std::optional<std::vector<detail::SweptProfile>> circles;
+        std::function<ShapePtr()> closing;
+        if (range.around && mode.kind == PipeMode::Kind::CorrectedFrenet) {
+          circles = circles_at_start(profiles, path, at, tolerance);
+        }
+        if (circles) {
+          closing = closing_circles(spec.path, path, [&](const TopoDS_Wire& along, const PipeMode& frame) {
+            return swept_along(*circles, along, frame);
+          });
+        }
+        detail::UnfoldedSweep closed;
+        std::function<ShapePtr()> close_circles;
+        if (closing) {
+          close_circles = [&] {
+            // (Looked at for folds here too: profiles that are circles about
+            // the path only within the tolerance were not looked at before.)
+            detail::FoldedSweep tube;
+            tube.spine = &path;
+            tube.around = true;
+            tube.mode = mode;
+            tube.tolerance = tolerance;
+            tube.what = "the sweep";
+            closed = detail::swept_resolving_folds(tube, *circles, closing);
+            return closed.shape;
+          };
+        }
         // (mitcad#1697) Where the sweep passes through itself, in pieces.
         const Spine swept(spine);
         detail::FoldedSweep folded;
@@ -2617,9 +2753,10 @@ ShapePtr sweep(const SweepSpec& requested) {
         folded.mode = mode;
         folded.tolerance = tolerance;
         folded.what = "the sweep";
-        const detail::UnfoldedSweep unfolded = detail::swept_resolving_folds(folded, profiles, whole);
+        const detail::UnfoldedSweep unfolded =
+            detail::swept_resolving_folds(folded, profiles, whole, close_circles);
         result = unfolded.shape;
-        resolved = unfolded.resolved;
+        resolved = unfolded.resolved || (closed.resolved && closed.shape == result);
         // (mitcad#5958) The sides along the path's lines and arcs on their
         // exact surfaces (cylinders, tori, planes, cones): in the carried
         // and corrected Frenet modes OCCT approximates them as B-splines.
@@ -2781,10 +2918,10 @@ ShapePtr pipe(const PipeSpec& spec) {
     profile.last = last;
     // (Along the spine's copy whose curves lie on the support's faces round
     // a closed path winding round an axis, else along the part itself.)
-    const auto whole = [&](const PipeMode& frame) {
-      ShapePtr result = detail::pipe_shell(outer, spine, frame, first, last, kPipeTolerance, spec.corners);
+    const auto whole = [&](const TopoDS_Wire& along, const PipeMode& frame) {
+      ShapePtr result = detail::pipe_shell(outer, along, frame, first, last, kPipeTolerance, spec.corners);
       if (profile.loops.size() > 1) {
-        const ShapePtr inner = detail::pipe_shell(profile.loops[1], spine, frame, {}, {}, kPipeTolerance, spec.corners);
+        const ShapePtr inner = detail::pipe_shell(profile.loops[1], along, frame, {}, {}, kPipeTolerance, spec.corners);
         result = detail::with_holes(result, {inner}, "the pipe");
       }
       return result;
@@ -2799,20 +2936,13 @@ ShapePtr pipe(const PipeSpec& spec) {
     folded.tolerance = kPipeTolerance;
     folded.corners = spec.corners;
     folded.what = "the pipe";
+    // (Where the first sweep is unsound, frames that close round the path.)
     std::function<ShapePtr()> close_circular_spline;
-    if (range.around && spec.section == PipeSection::Circular && mode.kind == PipeMode::Kind::CorrectedFrenet &&
-        spec.path.size() == 1 && spec.path.front().curve.kind == ModelCurveKind::BSpline) {
-      // The corrected frame can return rotated at the seam of a spatial
-      // spline. The Frenet frame changes the seam's orientation without
-      // changing the circular cross-section.
-      close_circular_spline = [&] {
-        PipeMode frenet;
-        frenet.kind = PipeMode::Kind::ClosedCircularFrenet;
-        return whole(frenet);
-      };
+    if (range.around && spec.section == PipeSection::Circular && mode.kind == PipeMode::Kind::CorrectedFrenet) {
+      close_circular_spline = closing_circles(spec.path, path, whole);
     }
     const detail::UnfoldedSweep result =
-        detail::swept_resolving_folds(folded, {profile}, [&] { return whole(mode); }, close_circular_spline);
+        detail::swept_resolving_folds(folded, {profile}, [&] { return whole(spine, mode); }, close_circular_spline);
     // (mitcad#5958) The sides along the path's lines and arcs on their
     // exact surfaces, as a sweep's.
     ShapePtr built = result.shape;

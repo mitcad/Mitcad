@@ -30,6 +30,7 @@
 #include <QPainter>
 #include <QStringList>
 
+#include "../framework/Diagnostics.hpp"
 #include "DraftingCanvas.hpp"
 #include "DrawingSheetView.hpp"
 
@@ -249,6 +250,9 @@ void DrawingWorkspace::paintSheetConstraintMarks(QPainter& painter,
   if (placed.text != m_loggedSheetMarks) {
     m_loggedSheetMarks = placed.text;
     qDebug().noquote() << QStringLiteral("Drafting sheet constraints: %1").arg(placed.text);
+  }
+  if (!uiPlacesLogged()) {
+    return;
   }
   // Each mark's place in the window, for the UI tests' clicks.
   QStringList places;

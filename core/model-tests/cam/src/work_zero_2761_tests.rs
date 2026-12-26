@@ -151,9 +151,9 @@ fn f(v: &Value) -> f64 {
     v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
 }
 
-/// What a lathe setup computes, in its work coordinates.
+/// Where a lathe setup has its work zero, and its stock and part from it.
 #[derive(Debug)]
-struct Turning {
+struct Frame {
     /// The work zero's design Z (the axis is the design's Z).
     origin_z: f64,
     stock_face: f64,
@@ -161,6 +161,12 @@ struct Turning {
     stock_radius: f64,
     /// The outside profile's points `[x, z]`.
     profile: Vec<[f64; 2]>,
+}
+
+/// What a lathe setup computes, in its work coordinates.
+#[derive(Debug)]
+struct Turning {
+    frame: Frame,
     /// Each operation's moves `[x, z]`.
     paths: Vec<Vec<[f64; 2]>>,
     /// The program with every Z word blanked, and the Z words.
@@ -201,6 +207,28 @@ fn program_words(text: &str) -> (String, Vec<f64>) {
     (rest, zs)
 }
 
+/// Reads the first setup's frame.
+fn frame(doc: &Document<MockKernel>, case: &str) -> Frame {
+    let setups = query(doc, json!({"query": "cam_setups"}));
+    let work = &setups["setups"][0]["work"];
+    let part = &work["turning"]["part"];
+    assert!(part.is_object(), "{case}: {work}");
+    // The stock the view draws is the turning's.
+    assert_eq!(work["stock_max"][2], part["stock_face"], "{case}");
+    assert_eq!(
+        work["stock_min"][2], work["turning"]["stock_back"],
+        "{case}"
+    );
+    let outside = part["outside"].as_array().unwrap().iter();
+    Frame {
+        origin_z: f(&work["origin"][2]),
+        stock_face: f(&part["stock_face"]),
+        stock_back: f(&work["turning"]["stock_back"]),
+        stock_radius: f(&part["stock_radius"]),
+        profile: outside.map(|v| [f(&v["x"]), f(&v["z"])]).collect(),
+    }
+}
+
 /// Generates the first setup and reads what it computes.
 fn turning(doc: &mut Document<MockKernel>, case: &str) -> Turning {
     let generated = command(doc, json!({"cmd": "cam_generate", "setup": 1}));
@@ -216,22 +244,6 @@ fn turning(doc: &mut Document<MockKernel>, case: &str) -> Turning {
                 .collect()
         })
         .unwrap_or_default();
-    let setups = query(doc, json!({"query": "cam_setups"}));
-    let work = &setups["setups"][0]["work"];
-    let part = &work["turning"]["part"];
-    assert!(part.is_object(), "{case}: {work}");
-    // The stock the view draws is the turning's.
-    assert_eq!(work["stock_max"][2], part["stock_face"], "{case}");
-    assert_eq!(
-        work["stock_min"][2], work["turning"]["stock_back"],
-        "{case}"
-    );
-    let profile = part["outside"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| [f(&v["x"]), f(&v["z"])])
-        .collect();
     let paths = query(doc, json!({"query": "cam_toolpaths", "setup": 1}))["operations"]
         .as_array()
         .unwrap()
@@ -249,11 +261,7 @@ fn turning(doc: &mut Document<MockKernel>, case: &str) -> Turning {
     let (program, program_z) = program_words(post["text"].as_str().unwrap());
     let sim = query(doc, json!({"query": "cam_simulate", "setup": 1}));
     Turning {
-        origin_z: f(&work["origin"][2]),
-        stock_face: f(&part["stock_face"]),
-        stock_back: f(&work["turning"]["stock_back"]),
-        stock_radius: f(&part["stock_radius"]),
-        profile,
+        frame: frame(doc, case),
         paths,
         program,
         program_z,
@@ -268,46 +276,38 @@ fn near(a: f64, b: f64, tolerance: f64) -> bool {
     (a - b).abs() <= tolerance
 }
 
+/// Whether `a` are `b`'s points `[x, z]`, every Z `d` less.
+fn shifted_points(a: &[[f64; 2]], b: &[[f64; 2]], d: f64, tolerance: f64) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(p, q)| near(p[0], q[0], tolerance) && near(p[1], q[1] - d, tolerance))
+}
+
 /// `got` is `reference` with its work zero `d` further away from the
-/// chuck: every work Z `d` less, the work zero's design Z `d` more,
-/// everything across the axis as it was.
+/// chuck: the stock and the part `d` less in Z, the work zero's design Z
+/// `d` more, everything across the axis as it was.
+fn assert_frame_shifted(reference: &Frame, got: &Frame, d: f64, case: &str) {
+    assert!(
+        near(got.origin_z, reference.origin_z + d, 1e-9)
+            && near(got.stock_face, reference.stock_face - d, 1e-9)
+            && near(got.stock_back, reference.stock_back - d, 1e-9)
+            && near(got.stock_radius, reference.stock_radius, 1e-9)
+            && shifted_points(&got.profile, &reference.profile, d, 1e-9),
+        "{case} (shift {d}):\n{got:?}\nthe part's front as the zero:\n{reference:?}"
+    );
+}
+
+/// The whole turning of `got` is `reference`'s with its work zero `d`
+/// further away from the chuck: its frame, and every work Z `d` less in
+/// the toolpaths and the program, the checks and the simulation the same.
 fn assert_shifted(reference: &Turning, got: &Turning, d: f64, case: &str) {
     let show =
         || format!("{case} (shift {d}):\n{got:?}\nthe part's front as the zero:\n{reference:?}");
-    assert!(
-        near(got.origin_z, reference.origin_z + d, 1e-9),
-        "{}",
-        show()
-    );
-    assert!(
-        near(got.stock_face, reference.stock_face - d, 1e-9),
-        "{}",
-        show()
-    );
-    assert!(
-        near(got.stock_back, reference.stock_back - d, 1e-9),
-        "{}",
-        show()
-    );
-    assert!(
-        near(got.stock_radius, reference.stock_radius, 1e-9),
-        "{}",
-        show()
-    );
-    let same_points = |a: &[[f64; 2]], b: &[[f64; 2]], tolerance: f64| {
-        a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(p, q)| near(p[0], q[0], tolerance) && near(p[1], q[1] - d, tolerance))
-    };
-    assert!(
-        same_points(&got.profile, &reference.profile, 1e-9),
-        "{}",
-        show()
-    );
+    assert_frame_shifted(&reference.frame, &got.frame, d, case);
     assert_eq!(got.paths.len(), reference.paths.len(), "{}", show());
     for (g, r) in got.paths.iter().zip(&reference.paths) {
-        assert!(same_points(g, r, 1e-6), "{}", show());
+        assert!(shifted_points(g, r, d, 1e-6), "{}", show());
     }
     // The program: the same words, its Z words d less (to the written
     // thousandth).
@@ -323,6 +323,28 @@ fn assert_shifted(reference: &Turning, got: &Turning, d: f64, case: &str) {
     assert!(near(got.left, reference.left, 0.01), "{}", show());
 }
 
+/// Every one of `cases` (a work zero, its lathe values and its shift)
+/// moves the setup's frame by its shift, and the first case of each shift
+/// the whole turning with it: a work zero of a shift already generated,
+/// posted and simulated differs only in how its frame is found.
+fn assert_zeros(
+    doc: &mut Document<MockKernel>,
+    reference: &Turning,
+    cases: &[(Value, Value, f64)],
+) {
+    let mut run = vec![0.0];
+    for (origin, lathe_values, d) in cases {
+        set_zero(doc, origin, lathe_values);
+        let case = format!("{origin} {lathe_values}");
+        if run.contains(d) {
+            assert_frame_shifted(&reference.frame, &frame(doc, &case), *d, &case);
+        } else {
+            assert_shifted(reference, &turning(doc, &case), *d, &case);
+            run.push(*d);
+        }
+    }
+}
+
 /// Every work zero on a bar: the stock corners and the front of the part
 /// put Z 0 at the part's front; the front of the stock 1 mm in front of
 /// it, the back of the part 10 mm behind it; Origin Z gives that place
@@ -335,12 +357,12 @@ fn every_lathe_work_zero_moves_the_whole_turning_with_it() {
     let reference = turning(&mut doc, "the default work zero");
     // The part's front at Z 0, 20 from the axis; the bar 22, 1 mm in
     // front of it and 5 behind the part's back.
-    assert_eq!(reference.origin_z, 10.0);
-    assert_eq!(reference.stock_face, 1.0);
-    assert_eq!(reference.stock_back, -15.0);
-    assert_eq!(reference.stock_radius, 22.0);
-    assert_eq!(reference.profile.first().unwrap()[1], 0.0);
-    assert_eq!(reference.profile.last().unwrap()[1], -10.0);
+    assert_eq!(reference.frame.origin_z, 10.0);
+    assert_eq!(reference.frame.stock_face, 1.0);
+    assert_eq!(reference.frame.stock_back, -15.0);
+    assert_eq!(reference.frame.stock_radius, 22.0);
+    assert_eq!(reference.frame.profile.first().unwrap()[1], 0.0);
+    assert_eq!(reference.frame.profile.last().unwrap()[1], -10.0);
 
     let with_z = |z: Value| json!({"program_number": 2001, "origin_z": z});
     let cases = [
@@ -380,12 +402,7 @@ fn every_lathe_work_zero_moves_the_whole_turning_with_it() {
             -8.0,
         ),
     ];
-    for (origin, lathe_values, d) in cases {
-        set_zero(&mut doc, &origin, &lathe_values);
-        let case = format!("{origin} {lathe_values}");
-        let got = turning(&mut doc, &case);
-        assert_shifted(&reference, &got, d, &case);
-    }
+    assert_zeros(&mut doc, &reference, &cases);
 
     // Origin Z is kept when it is given and left out when it is not.
     set_zero(&mut doc, &json!({"kind": "part_back"}), &with_z(json!(-10)));
@@ -427,10 +444,10 @@ fn a_stock_body_moves_with_the_lathe_work_zero() {
     let plain = json!({"program_number": 2001});
     let mut doc = turned(plain.clone(), true);
     let reference = turning(&mut doc, "the default work zero");
-    assert_eq!(reference.stock_face, 10.0);
-    assert_eq!(reference.stock_back, -10.0);
-    assert_eq!(reference.stock_radius, 30.0);
-    for (origin, lathe_values, d) in [
+    assert_eq!(reference.frame.stock_face, 10.0);
+    assert_eq!(reference.frame.stock_back, -10.0);
+    assert_eq!(reference.frame.stock_radius, 30.0);
+    let cases = [
         (json!({"kind": "part_front"}), plain.clone(), 0.0),
         (json!({"kind": "stock_front"}), plain.clone(), 10.0),
         (json!({"kind": "part_back"}), plain.clone(), -10.0),
@@ -440,12 +457,8 @@ fn a_stock_body_moves_with_the_lathe_work_zero() {
             7.0,
         ),
         (json!({"kind": "point", "at": "xy"}), plain.clone(), -10.0),
-    ] {
-        set_zero(&mut doc, &origin, &lathe_values);
-        let case = format!("{origin} {lathe_values}");
-        let got = turning(&mut doc, &case);
-        assert_shifted(&reference, &got, d, &case);
-    }
+    ];
+    assert_zeros(&mut doc, &reference, &cases);
 }
 
 /// The spun target (mitcad#2629) keeps the block's corners, 25 mm from
@@ -456,9 +469,14 @@ fn the_spun_target_moves_with_the_lathe_work_zero() {
     let mut doc = turned(spun.clone(), false);
     let reference = turning(&mut doc, "the default work zero");
     let corner = 20.0_f64.hypot(15.0);
-    let reach = reference.profile.iter().map(|p| p[0]).fold(0.0, f64::max);
+    let reach = reference
+        .frame
+        .profile
+        .iter()
+        .map(|p| p[0])
+        .fold(0.0, f64::max);
     assert!(reach >= corner && reach < corner + 0.01, "{reference:?}");
-    for (origin, lathe_values, d) in [
+    let cases = [
         (json!({"kind": "stock_front"}), spun.clone(), 1.0),
         (json!({"kind": "part_back"}), spun.clone(), -10.0),
         (
@@ -466,12 +484,8 @@ fn the_spun_target_moves_with_the_lathe_work_zero() {
             json!({"program_number": 2001, "spun_target": true, "origin_z": 5}),
             -5.0,
         ),
-    ] {
-        set_zero(&mut doc, &origin, &lathe_values);
-        let case = format!("{origin} {lathe_values}");
-        let got = turning(&mut doc, &case);
-        assert_shifted(&reference, &got, d, &case);
-    }
+    ];
+    assert_zeros(&mut doc, &reference, &cases);
 }
 
 /// A slanted plane is refused in the setup's work, in words; the setup

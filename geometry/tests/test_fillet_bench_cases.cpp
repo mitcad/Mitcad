@@ -29,7 +29,8 @@
 // right side out, whose volume and area are within relative 1e-6 of the
 // exact ones for the planar chamfers and within 1e-4 for the curved blends,
 // which OCCT may build as approximated surfaces (the benchmark's own
-// grading asks 1e-6 of both; no case states a tolerance of its own).
+// grading asks 1e-6 of both; no case states a tolerance of its own); the
+// octahedron's also 26 planar faces.
 // MitCad's 0.1 % smaller retry is thus a wrong answer, not a pass.
 //
 // Known failures. Each path of a case has an expectation, `Expect{}` (it
@@ -52,6 +53,7 @@
 #include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -103,12 +105,14 @@ struct Expect {
 // A case's exact answer: volume and area with the relative tolerance they
 // are checked to, and where given (not 0) the volume the dressup adds
 // (positive) or removes (negative), checked to 1e-3 of itself, for a case
-// whose change is smaller than the tolerance on the volume.
+// whose change is smaller than the tolerance on the volume; and where given
+// (not 0) the faces, every one a plane.
 struct Answer {
   double volume = 0.0;
   double area = 0.0;
   double relative = 1e-6;
   double change = 0.0;
+  int planar_faces = 0;
 };
 
 // What a path made: the shape (null when it failed) with why it failed, and
@@ -138,6 +142,16 @@ int count_of(const TopoDS_Shape& shape, TopAbs_ShapeEnum type) {
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> all;
   TopExp::MapShapes(shape, type, all);
   return all.Extent();
+}
+
+// The faces, or -1 when one of them is no plane.
+int planar_faces_of(const TopoDS_Shape& shape) {
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+    if (BRepAdaptor_Surface(TopoDS::Face(faces.Current())).GetType() != GeomAbs_Plane) {
+      return -1;
+    }
+  }
+  return count_of(shape, TopAbs_FACE);
 }
 
 // Every edge but a degenerated one bounds two faces (a seam its face twice).
@@ -184,6 +198,10 @@ void judge(const char* name, const char* path, const Outcome& made, const Answer
       std::snprintf(buffer, sizeof buffer, ", volume changed by %.9g (exact %.9g)", change, answer.change);
       what += buffer;
     }
+    const bool faces_right = answer.planar_faces == 0 || planar_faces_of(made.shape) == answer.planar_faces;
+    if (!faces_right) {
+      what += ", not " + std::to_string(answer.planar_faces) + " planar faces";
+    }
     for (const std::string& info : made.infos) {
       what += "; info: " + info;
     }
@@ -191,7 +209,7 @@ void judge(const char* name, const char* path, const Outcome& made, const Answer
       what += "; note: " + note;
     }
     right = valid && solids == 1 && shut && volume > 0.0 && volume_error <= answer.relative &&
-            area_error <= answer.relative && change_right;
+            area_error <= answer.relative && change_right && faces_right;
   }
   if (expect.known_failure == nullptr) {
     std::printf("%s [%s]: %s -> %s\n", name, path, what.c_str(), right ? "pass" : "FAIL");
@@ -564,6 +582,7 @@ void test_chamfer_octahedron_all_edges() {
   Answer answer;
   answer.volume = 2752.0 / 3.0;
   answer.area = 64.0 * std::sqrt(3.0) + 192.0 * std::sqrt(2.0) + 96.0;
+  answer.planar_faces = 26;
   chamfer_case("chamfer/octahedron-all-edges", body, edges, 12, std::sqrt(6.0), answer, Expect{}, Expect{});
 }
 

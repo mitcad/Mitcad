@@ -11,7 +11,9 @@
 # background; Model space background #202020 and Sheet paper #fff0c0
 # chosen in Preferences › Display, the line's ink white along it and the
 # chosen background beside it, the sheet's paper in its color; both back
-# to their defaults, the line in black again.
+# to their defaults, the line in black again; the Theme changed to Dark
+# and back with the sheet shown, the area round its paper following
+# (mitcad#6869).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-background-test.sh
@@ -41,5 +43,6 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Drafting background #202020 (chosen), ink #ffffff' 'the dark model space background drawn, the ink white'
 ui_expect_log 'Drawing sheet backgrounds: paper #fff0c0' 'the paper in the chosen color'
 ui_expect_log 'Preferences: drafting backgrounds model theme, paper white, workspace theme' 'the defaults again'
+ui_expect_log 'Drawing sheet painted (theme): ' 'the sheet painted again when the theme changed'
 ui_expect_log 'TestDriver: done' 'the drafting areas followed the backgrounds'
 ui_finish 'UI drafting background'

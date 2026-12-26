@@ -16,6 +16,9 @@ pub struct Progress {
     pub seconds_left: Option<f64>,
     /// The mean drag so far (N).
     pub drag: Option<f64>,
+    /// The hottest body's highest temperature so far (°C), of a cooling
+    /// solve.
+    pub hottest: Option<f64>,
 }
 
 /// What the caller passes to a solve; everything is optional.
@@ -48,7 +51,8 @@ impl<'a> Control<'a> {
         self
     }
 
-    /// Hands over the flow so far every few seconds, as it develops.
+    /// Hands over the flow so far after a second and then every few
+    /// seconds, as it develops.
     pub fn with_live(mut self, live: &'a dyn Fn(Results)) -> Self {
         self.live = Some(live);
         self
@@ -101,19 +105,21 @@ impl<'a> Control<'a> {
 }
 
 /// The cells a device steps in a second, as the last solve on it measured:
-/// the CPU's and the GPU's (0: none yet in this session).
-static SPEEDS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// the CPU's and the GPU's, of an airflow and then of a cooling, whose steps
+/// do more (0: none yet in this session).
+static SPEEDS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
 /// Keeps a device's measured speed.
-pub(crate) fn measured(gpu: bool, updates_per_second: f64) {
+pub(crate) fn measured(gpu: bool, warm: bool, updates_per_second: f64) {
     if updates_per_second.is_finite() && updates_per_second > 0.0 {
-        SPEEDS[usize::from(gpu)].store(updates_per_second as u64, Ordering::Relaxed);
+        SPEEDS[usize::from(gpu) + 2 * usize::from(warm)]
+            .store(updates_per_second as u64, Ordering::Relaxed);
     }
 }
 
 /// A device's cell updates a second as the last solve on it in this
 /// session measured, none before one.
-pub fn speed(gpu: bool) -> Option<f64> {
-    let speed = SPEEDS[usize::from(gpu)].load(Ordering::Relaxed);
+pub fn speed(gpu: bool, warm: bool) -> Option<f64> {
+    let speed = SPEEDS[usize::from(gpu) + 2 * usize::from(warm)].load(Ordering::Relaxed);
     (speed > 0).then_some(speed as f64)
 }

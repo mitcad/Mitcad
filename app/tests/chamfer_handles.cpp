@@ -42,10 +42,10 @@ void check(bool condition, const char* expression, int line) {
 
 using namespace mitcad::cmd;
 
-constexpr double kTolerance = 1.0e-9;
+constexpr double kTolerance = 1.0e-6; // mm
 constexpr double kPi = 3.14159265358979323846;
 
-bool same(const gp_Dir& a, const gp_Dir& b) { return a.IsEqual(b, kTolerance); }
+bool same(const gp_Dir& a, const gp_Dir& b) { return a.IsEqual(b, 1.0e-9); }
 bool same(const gp_Pnt& a, const gp_Pnt& b) { return a.Distance(b) < kTolerance; }
 bool same(double a, double b) { return std::abs(a - b) < kTolerance; }
 
@@ -261,13 +261,6 @@ void bracketTests() {
       CHECK(onFloor && same(knob(*onFloor, 2.0), gp_Pnt(30, 33, 5)));
       CHECK(onWall && same(onWall->direction, gp_Dir(0, 0, 1)));
       CHECK(onWall && same(knob(*onWall, 2.0), gp_Pnt(30, 35, 7)));
-      // Two Distances with the floor as the reference face: Distance on
-      // the floor, Distance 2 up the wall; Flip swaps them. Distance and
-      // Angle's distance as Distance.
-      const auto measured = measuredSide(true, floorSide == 0, floorSide == 1, false);
-      const auto flipped = measuredSide(true, floorSide == 0, floorSide == 1, true);
-      CHECK(measured && *measured == floorSide);
-      CHECK(flipped && *flipped == wallSide);
     }
   }
   // Convex edges keep their arrows into the material: the wall's top

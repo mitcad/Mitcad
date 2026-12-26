@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/PatternCommands.cpp app/commands/CommandSupport.cpp app/OcctViewer.cpp
-# check-all sources: geometry/src/datum.cpp core/model/src/features/mirror.rs core/model/src/sheet tools/cli
+# check-all sources: geometry/src/datum.cpp core/model/src/features/mirror.rs core/model/src/sheet core/model-leaves/src/sheet tools/cli
 # Mirror about a flat face of a sheet body through the real UI
 # (mitcad#1554). Design (mitcad-cli, as cli.sheet_face_planes): rules
 # t = 2, r = 3, K = 0.3, the reference side the front;

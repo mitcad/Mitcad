@@ -202,6 +202,7 @@ corpus setup: [docs/development.md](docs/development.md#the-check-script).
 | `core/dxf`, `core/3mf`, `core/usdz` | DXF, 3MF and USDZ |
 | `core/vcs`, `core/update` | Version history in git; automatic updates |
 | `core/ffi`, `core/cpp` | CXX bridges between Rust and C++ |
+| `core/ffi-kernel`, `core/ffi-queries`, `core/ffi-commands`, `core/ffi-imports` | The bridges' parts: the OCCT kernel, the API's queries and commands for it, the file imports ([The bridges' crates](docs/architecture.md#the-bridges-crates)) |
 | `core/ffi-staticlib` | The bridges' static library that the application links |
 | `geometry` | C++ facade over OCCT |
 | `app` | Qt application ([app/COMMANDS.md](app/COMMANDS.md)) |

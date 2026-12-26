@@ -619,11 +619,24 @@ mod surface_offset_tests {
             ]],
             ..StoredFace::default()
         };
-        let detail = surface_offset(&d, (0, d.len()), 0.0, &[face], &[]).unwrap();
+        let stored = [face];
+        // 3 mm in the file's metres, in centimetres.
+        let detail = surface_offset(&d, (0, d.len()), 0.003, &stored, &[]).unwrap();
         let faces = detail["faces"].as_array().unwrap();
         assert_eq!(faces.len(), 1);
         assert_eq!(faces[0]["geometry"]["type"], "Plane");
-        assert_eq!(detail["distance"]["value"], 0.0);
+        let p: Vec<f64> = faces[0]["point_on_face"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap())
+            .collect();
+        assert!(p[2].abs() < 1e-7, "{p:?}");
+        assert!(p[..2].iter().all(|x| *x > 0.0 && *x < 1.0), "{p:?}");
+        let distance = detail["distance"]["value"].as_f64().unwrap();
+        assert!((distance - 0.3).abs() < 1e-7, "{distance}");
+        let copy = surface_offset(&d, (0, d.len()), 0.0, &stored, &[]).unwrap();
+        assert_eq!(copy["distance"]["value"], 0.0);
         assert!(surface_offset(&[0; 64], (0, 64), 0.0, &[], &[]).is_err());
     }
 }

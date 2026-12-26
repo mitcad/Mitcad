@@ -214,6 +214,8 @@ fn points_of(entities: &[Ref], index: &EntityIndex<'_>) -> Vec<EntityUid> {
             Ref::Curve(u) | Ref::Mid(u) => {
                 index.get(*u).map(|e| e.kind.points()).unwrap_or_default()
             }
+            // An entity names no handle's tip (mitcad#6707).
+            Ref::Tip(_) => Vec::new(),
         };
         for p in own {
             if !points.contains(&p) {
@@ -1191,6 +1193,7 @@ impl SketchPattern<ParamId> {
                             by: increment * factor * copies,
                         }));
                     }
+                    Ref::Tip(_) => {}
                     Ref::Curve(_) | Ref::Mid(_) => {
                         if let Some(e) = index.get(a)
                             && matches!(
@@ -1306,6 +1309,7 @@ impl SketchPattern<ParamId> {
                         Some(_) => {}
                     }
                 }
+                Ref::Tip(_) => {}
                 Ref::Curve(_) | Ref::Mid(_) => {
                     if let Some(e) = index.get(a)
                         && matches!(
@@ -1528,6 +1532,9 @@ impl SketchEdit<'_> {
                     "{r} is a copy of a pattern; pattern its original or edit that pattern"
                 ));
             }
+            // A pattern ties each control point to its copies; an airfoil's
+            // come and go with its shape (mitcad#6184).
+            self.airfoil_editable(r.uid())?;
         }
         Ok(())
     }
@@ -2451,6 +2458,12 @@ impl SketchEdit<'_> {
             {
                 // A kept copy takes its original's own tangents, turned.
                 tangents.clone_from(want);
+            } else if let EntityKind::Conic { rho: want, .. } = &expected
+                && let Some(EntityKind::Conic { rho, .. }) =
+                    self.def.entity_mut(made.uid()).map(|e| &mut e.kind)
+            {
+                // And its Rho (mitcad#6468).
+                *rho = *want;
             }
         }
         // Curves take their ids first, as the drawing tools number them.

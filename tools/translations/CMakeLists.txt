@@ -4,6 +4,10 @@
 # makes the tests' pseudo-language with this tool (cmake/Translations.cmake);
 # the ctest repo.translations checks the .ts files against their baselines.
 add_executable(mitcad-translations mitcad-translations.cpp)
+# Optimized in a Debug build too: a bundle's light check counts the entries of
+# every catalogue with it, two minutes of CPU without this.
+target_compile_options(mitcad-translations PRIVATE
+                       $<$<AND:$<CONFIG:Debug>,$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>>:-O1>)
 mitcad_utf8_code_page(mitcad-translations)
 # The check reads the languages' catalogues side by side (mitcad#5990).
 find_package(Threads REQUIRED)

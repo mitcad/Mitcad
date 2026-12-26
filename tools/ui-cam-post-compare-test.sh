@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamMachinesDialog.cpp app/cam/CamMachinesDialog.hpp
-# check-all sources: core/cam/src/my_post core/model/src/document/cam core/model-api/src/cam.rs tools/cli
+# check-all sources: core/cam/src/my_post core/model-cam/src/document/cam core/model-api/src/cam.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-post-compare.mitcad-ui tools/ui-scripts/cam-post-compare.json
 # Save as My Post from Edit Machine's Controller and the comparison of a
 # repeat post (mitcad#2880, follow-up of mitcad#2838; app/COMMANDS.md "The

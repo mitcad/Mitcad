@@ -113,6 +113,7 @@ pub enum Change {
     Scale,
     BlendCurve,
     EquationCurve,
+    Airfoil,
     /// A spline's end tangent.
     Tangent,
     AutoConstrain,
@@ -147,6 +148,7 @@ impl Change {
             Change::Scale => "the scale",
             Change::BlendCurve => "the blend curve",
             Change::EquationCurve => "the equation curve",
+            Change::Airfoil => "the airfoil",
             Change::Tangent => "the tangent",
             Change::AutoConstrain => "Auto Constrain",
             Change::CoordinateExpressions => "the coordinates written as expressions",
@@ -239,6 +241,9 @@ impl Change {
                 "the equation curve can't hold with other constraints of the sketch (in conflict: \
                  {n})"
             ),
+            Change::Airfoil => format!(
+                "the airfoil can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
             Change::Tangent => format!(
                 "the tangent can't hold with other constraints of the sketch (in conflict: {n})"
             ),
@@ -279,6 +284,7 @@ impl Change {
             Change::Scale => "the scale can't hold with projected geometry",
             Change::BlendCurve => "the blend curve can't hold with projected geometry",
             Change::EquationCurve => "the equation curve can't hold with projected geometry",
+            Change::Airfoil => "the airfoil can't hold with projected geometry",
             Change::Tangent => "the tangent can't hold with projected geometry",
             Change::AutoConstrain => "Auto Constrain can't hold with projected geometry",
             Change::CoordinateExpressions => {
@@ -311,6 +317,7 @@ impl Change {
             Change::Scale => "the scale can't hold with fixed geometry",
             Change::BlendCurve => "the blend curve can't hold with fixed geometry",
             Change::EquationCurve => "the equation curve can't hold with fixed geometry",
+            Change::Airfoil => "the airfoil can't hold with fixed geometry",
             Change::Tangent => "the tangent can't hold with fixed geometry",
             Change::AutoConstrain => "Auto Constrain can't hold with fixed geometry",
             Change::CoordinateExpressions => {
@@ -343,6 +350,7 @@ impl Change {
             Change::Scale => "the scale can't hold",
             Change::BlendCurve => "the blend curve can't hold",
             Change::EquationCurve => "the equation curve can't hold",
+            Change::Airfoil => "the airfoil can't hold",
             Change::Tangent => "the tangent can't hold",
             Change::AutoConstrain => "Auto Constrain can't hold",
             Change::CoordinateExpressions => "the coordinates written as expressions can't hold",
@@ -429,6 +437,10 @@ impl Change {
             Change::EquationCurve => {
                 "the equation curve would over-constrain the sketch: it takes no freedom away, the \
                  others already fix all it constrains"
+            }
+            Change::Airfoil => {
+                "the airfoil would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
             }
             Change::Tangent => {
                 "the tangent would over-constrain the sketch: it takes no freedom away, the others \
@@ -555,7 +567,14 @@ impl Context<'_> {
     /// The entities in words: "a line", "two lines", "a point and a
     /// circle", "4 points".
     fn things(&self, refs: &[Ref]) -> String {
-        let nouns: Vec<(String, String)> = refs.iter().map(|r| noun(self.entity(*r))).collect();
+        // A handle's tip as a spline handle (mitcad#6707).
+        let nouns: Vec<(String, String)> = refs
+            .iter()
+            .map(|r| match r {
+                Ref::Tip(_) => ("a spline handle".to_owned(), "spline handles".to_owned()),
+                _ => noun(self.entity(*r)),
+            })
+            .collect();
         match nouns.as_slice() {
             [] => String::new(),
             [(one, _)] => one.clone(),
@@ -599,6 +618,12 @@ impl Context<'_> {
             K::SegmentParallel { .. } => "Parallel",
             K::SegmentPerpendicular { .. } => "Perpendicular",
             K::SegmentEqual { .. } => "Equal",
+            K::SegmentCoincident { .. } => "Coincident",
+            K::SegmentMidpoint { .. } => "Midpoint",
+            K::SegmentCollinear { .. } => "Collinear",
+            // On tangent handles (mitcad#6707).
+            K::HandleCollinear { .. } => "Collinear",
+            K::HandleTangent { .. } => "Tangent",
         };
         // A handle is named as one (mitcad#3619): "the Horizontal on a
         // spline handle", "the Parallel between a spline handle and a line".
@@ -611,7 +636,8 @@ impl Context<'_> {
             }
             K::SegmentParallel { to, .. }
             | K::SegmentPerpendicular { to, .. }
-            | K::SegmentEqual { to, .. } => {
+            | K::SegmentEqual { to, .. }
+            | K::SegmentCollinear { to, .. } => {
                 return match to {
                     crate::polygon_segments::SegmentTo::Segment(_) => {
                         format!("the {name} between two control polygon segments")
@@ -622,11 +648,33 @@ impl Context<'_> {
                     ),
                 };
             }
+            // "the Coincident between a control polygon segment and a point"
+            // (mitcad#6573).
+            K::SegmentCoincident { point, .. } => {
+                return format!(
+                    "the {name} between a control polygon segment and {}",
+                    self.things(&[*point])
+                );
+            }
+            K::SegmentMidpoint { point, .. } => {
+                return format!(
+                    "the {name} between a control polygon segment and {}",
+                    noun(self.entity(Ref::Point(*point))).0
+                );
+            }
             K::HandleHorizontal { .. } | K::HandleVertical { .. } => {
                 return format!("the {name} on a spline handle");
             }
-            K::HandleEqual { .. } => return format!("the {name} between two spline handles"),
-            K::HandleParallel { to, .. } | K::HandlePerpendicular { to, .. } => {
+            K::HandleTangent { curve, .. } => {
+                return format!(
+                    "the {name} between a spline handle and {}",
+                    noun(self.entity(Ref::Curve(*curve))).0
+                );
+            }
+            K::HandleParallel { to, .. }
+            | K::HandlePerpendicular { to, .. }
+            | K::HandleCollinear { to, .. }
+            | K::HandleEqual { b: to, .. } => {
                 return match to {
                     crate::spline_handles::HandleTo::Handle(_) => {
                         format!("the {name} between two spline handles")
@@ -652,7 +700,7 @@ impl Context<'_> {
                 // A line, or a centre point (mitcad#3394).
                 let about = match axis {
                     Ref::Mid(_) => format!("the midpoint of {}", noun(self.entity(*axis)).0),
-                    _ => noun(self.entity(*axis)).0,
+                    _ => self.things(&[*axis]),
                 };
                 return format!(
                     "the {name} between {} about {about}",
@@ -660,7 +708,7 @@ impl Context<'_> {
                 );
             }
             K::EqualSpacing { anchors, .. } => anchors.clone(),
-            other => other.refs(),
+            other => other.operands(),
         };
         let things = self.things(&refs);
         match refs.len() {
@@ -721,6 +769,9 @@ impl Context<'_> {
                     | ConstraintKind::Tangent { .. }
                     | ConstraintKind::Smooth { .. }
                     | ConstraintKind::Midpoint { .. }
+                    | ConstraintKind::SegmentCoincident { .. }
+                    | ConstraintKind::SegmentMidpoint { .. }
+                    | ConstraintKind::HandleTangent { .. }
             );
             return Some((if incidence { 2 } else { 0 }, self.constraint(&c.kind)));
         }
@@ -772,6 +823,12 @@ impl Context<'_> {
                 K::SegmentParallel { .. } => Kind::Parallel,
                 K::SegmentPerpendicular { .. } => Kind::Perpendicular,
                 K::SegmentEqual { .. } => Kind::Equal,
+                K::SegmentCoincident { .. } => Kind::Coincident,
+                K::SegmentMidpoint { .. } => Kind::Midpoint,
+                K::SegmentCollinear { .. } => Kind::Collinear,
+                // On tangent handles (mitcad#6707).
+                K::HandleCollinear { .. } => Kind::Collinear,
+                K::HandleTangent { .. } => Kind::Tangent,
             });
         }
         let d = self.dimensions.iter().find(|d| d.id == id)?;
@@ -1580,6 +1637,7 @@ mod tests {
             Change::Scale,
             Change::BlendCurve,
             Change::EquationCurve,
+            Change::Airfoil,
             Change::Tangent,
             Change::AutoConstrain,
             Change::CoordinateExpressions,

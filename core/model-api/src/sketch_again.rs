@@ -49,7 +49,7 @@ fn again_json(source: &Ref, one: &ProjectedAgain) -> Value {
 
 /// Writes Project Sketch Again's result into a sketch command's `value`:
 /// `sketch_again`, and its `notes` and `warnings` (added to those there).
-pub(super) fn describe(done: &mitcad_model::SketchAgain, value: &mut Value) {
+pub(super) fn describe(done: &mitcad_model_commands::SketchAgain, value: &mut Value) {
     let added: Vec<Value> = done
         .added
         .iter()

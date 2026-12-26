@@ -97,7 +97,7 @@ type Before<S> = (RolledEmbedding, Vec<MaterialRegion>, S);
 
 /// The sheet of `body` as the last feature before `before` that set it
 /// left it, if one did; the read covers that feature's result.
-fn sheet_before<K: Kernel>(
+pub(super) fn sheet_before<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     before: FeatureUid,
     body: BodyUid,

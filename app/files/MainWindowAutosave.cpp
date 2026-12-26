@@ -45,8 +45,10 @@
 #include "F3dImport.hpp"
 #include "LiveController.hpp"
 #include "LockController.hpp"
+#include "NewDesignMaterial.hpp"
 #include "Recovery.hpp"
 #include "RemoteController.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -183,6 +185,12 @@ void MainWindow::createAutosave() {
   m_viewController->newDesignUnitsChanged = [this] {
     QTimer::singleShot(0, this, [this] { newDesignUnitsChanged(); });
   };
+  // Default material (mitcad#6570): Preferences, Restore Defaults, an
+  // import, and the Materials manager's Use for New Designs.
+  connect(&NewDesignMaterialNotifier::instance(), &NewDesignMaterialNotifier::changed, this,
+          [this] { QTimer::singleShot(0, this, [this] { newDesignUnitsChanged(); }); });
+  // Lost as this window's own design was made: said once it shows.
+  QTimer::singleShot(0, this, &MainWindow::showNewDesignMaterialNotice);
 }
 
 int MainWindow::autosaveMarker() const {
@@ -270,7 +278,7 @@ void MainWindow::closeForSessionEnd(QCloseEvent* event) {
     qInfo().noquote() << QStringLiteral("Session ends while computing: cancelling");
     return;
   }
-  qInfo().noquote() << QStringLiteral("Session end closes %1 without asking").arg(documentName());
+  qInfo().noquote() << QStringLiteral("Session end closes %1 without asking").arg(logname::design(documentName()));
   // What a normal close releases, without waiting for answers.
   m_locks->sessionEnding();
   m_cloud->windowClosing();
@@ -372,7 +380,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
   const bool saved = maybeSave();
   if (!owner) return false;
   if (!saved) {
-    qInfo().noquote() << QStringLiteral("Recovery of %1 cancelled").arg(name);
+    qInfo().noquote() << QStringLiteral("Recovery of %1 cancelled").arg(logname::design(name));
     return false;
   }
   QFile file(session.designFile());
@@ -420,14 +428,14 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
     if (!owner) return false;
     if (!installed && error.isEmpty()) {
       // Cancelled: the window's document stays, the session for later.
-      qInfo().noquote() << QStringLiteral("Recovering %1 cancelled").arg(name);
+      qInfo().noquote() << QStringLiteral("Recovering %1 cancelled").arg(logname::design(name));
       showHint(tr("Recovering %1 canceled; it can be recovered later.").arg(name));
       return false;
     }
   }
   if (!error.isEmpty()) {
     const QString message = tr("Could not recover %1:\n%2").arg(name, error);
-    qWarning().noquote() << QStringLiteral("Recovery of %1 failed: %2").arg(name, error);
+    qWarning().noquote() << QStringLiteral("Recovery of %1 failed: %2").arg(logname::design(name), error);
     sheetWarning(this, tr("Recover Designs"), message);
     return false;
   }
@@ -445,7 +453,7 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
     qInfo().noquote() << agentText(message.toString()); // the agents' detail (mitcad#3920)
   }
   qInfo().noquote() << QStringLiteral("Recovered %1 from autosave of %2")
-                           .arg(name, session.savedAt.toString(Qt::ISODate));
+                           .arg(logname::design(name), session.savedAt.toString(Qt::ISODate));
   showHint(tr("Recovered %1. Its changes are not saved yet.").arg(name));
   // The linked files read again (mitcad#1416), after the hint.
   showLinkMessages(messages);
@@ -479,8 +487,10 @@ std::optional<bool> MainWindow::settleOwnFile(OverwriteConsent& consent, bool co
       return true;
     }
     const bool recovered = m_recoveredDigest.has_value();
-    const DiskLook look = lookAtDisk(m_filePath, recovered ? *m_recoveredDigest : m_autosave->baseDigest());
+    const DiskLook look = lookAtDisk(m_filePath, recovered ? *m_recoveredDigest : m_autosave->baseDigest(),
+                                     m_cloud->holds(m_filePath));
     if (consent.covers(look)) {
+      consent.goesOver(look);
       return true;
     }
     const std::optional<bool> overwrite = askOverwrite(recovered, look.state == DiskState::Changed);

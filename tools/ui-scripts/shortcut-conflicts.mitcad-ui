@@ -47,7 +47,7 @@ wait-log '^Editing sketch F1 \(Sketch1\)' 30
 wait-idle
 mark
 key a
-wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-log '^Sketch dimensions hidden, constraints hidden$' 10
 wait-idle
 expect-no-log '^Disabled shortcut pressed: '
 command sketch.finish

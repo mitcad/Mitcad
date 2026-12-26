@@ -81,7 +81,7 @@ mark
 button '.' paletteSettingsButton
 wait-log '^Preference page sketch opened$'
 focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
-wait-log '^Preferences opened: '
+wait-idle
 expect-no-log '^Preferences setting shown: '
 expect-widget-property showProfilesOnOpen visible true
 expect-widget-property showProfilesOnOpen checked true
@@ -103,7 +103,7 @@ mark
 key space
 wait-log '^Preference page sketch opened$'
 focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
-wait-log '^Preferences opened: '
+wait-idle
 expect-widget-property showProfilesOnOpen visible true
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
@@ -279,6 +279,11 @@ expect-no-log '^Command .* cancelled$'
 mark
 key Escape
 wait-log '^Command .* cancelled$'
+# The cancellation hint moves the Selection card when it fades. Wait for
+# the space it occupies to be released before recording the button position.
+# The hint is in the interface's language: its text is read from the log.
+capture canceled '^Message band full: hint (.*)$'
+wait-log '^Message band (freed|stub): hint ${canceled:re} ' 30
 wait-idle
 
 # 7. The Selection card (mitcad#6009): with Extrude2 selected on the
@@ -340,10 +345,13 @@ expect-focus-widget selectionCardSettings
 wait-idle
 expect-focus-ring selectionCardSettings
 screenshot '${MITCAD_TEST_WORK}/selection-card-settings-focus.png'
-# Shift+Tab goes back, Tab comes again.
+# Backtab returns to Home with all-controls focus and to the model view
+# with text-only focus. Home has one extra stop before the card button.
+tab-focus-value selectionBacktabDestination viewHome modelView
+tab-focus-value selectionForwardBeforeTab Tab Shift
 key backtab
-expect-focus-widget viewHome
-key Tab
+expect-focus-widget ${selectionBacktabDestination}
+key ${selectionForwardBeforeTab}
 key Tab
 expect-focus-widget selectionCardSettings
 # Space.

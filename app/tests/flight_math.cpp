@@ -3,6 +3,8 @@
 // simulate/FlightMath.hpp).
 #include "UnitTests.hpp"
 #include "simulate/FlightMath.hpp"
+#include "simulate/FlowScene.hpp"
+#include "simulate/FlowStudy.hpp"
 #include "simulate/SimulationUnits.hpp"
 
 #include <algorithm>
@@ -11,6 +13,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 
 namespace {
 
@@ -178,17 +181,76 @@ void motionTests() {
 }
 
 void textTests() {
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
   const Units metric = unitsFor(QStringLiteral("mm"));
   const Units inch = unitsFor(QStringLiteral("in"));
-  CHECK(flightSpeedText(8.24, metric) == QStringLiteral("8.2 m/s"));
-  CHECK(flightSpeedText(3.048, inch) == QStringLiteral("10.0 ft/s"));
-  CHECK(flightHeightText(29.4, metric) == QStringLiteral("29 m"));
-  CHECK(flightHeightText(2.44, metric) == QStringLiteral("2.4 m"));
+  CHECK(flightSpeedText(8.24, metric) == QStringLiteral("8.2\u00a0m/s"));
+  CHECK(flightSpeedText(3.048, inch) == QStringLiteral("10.0\u00a0ft/s"));
+  CHECK(flightHeightText(29.4, metric) == QStringLiteral("29\u00a0m"));
+  CHECK(flightHeightText(2.44, metric) == QStringLiteral("2.4\u00a0m"));
   CHECK(flightAngleText(0.0541) == QString::fromUtf8("3.1°"));
+  CHECK(flightThrottleText(0.452) == QStringLiteral("Throttle 45\u00a0%"));
   CHECK(flightStallText(0.05).isEmpty());
   CHECK(!flightStallText(0.4).isEmpty());
-  CHECK(flightEndText(9.2, metric).contains(QStringLiteral("9 m/s")));
+  CHECK(flightEndText(9.2, metric) == QStringLiteral("The aircraft hit the ground at 9\u00a0m/s."));
+  CHECK(flightEndText(3.048, inch) == QStringLiteral("The aircraft hit the ground at 10\u00a0ft/s."));
+  // The log has ordinary spaces: the UI tests read it.
+  CHECK(loggedText(flightEndText(9.2, metric)) == QStringLiteral("The aircraft hit the ground at 9 m/s."));
   CHECK(!flightEndText(-1.0, metric).contains(QStringLiteral("ground")));
+  QLocale::setDefault(before);
+}
+
+// The number left of a text pasted into a start field, or nothing when the
+// field refuses it. Qt puts the suffix after a text that does not end with it
+// before it calls validate; the field then takes one suffix off and reads the
+// rest as a number (mitcad#6813).
+QString startNumber(QString text, const QString& unit) {
+  const QString suffix = withUnit(QString(), unit);
+  if (!text.endsWith(suffix)) {
+    text += suffix;
+  }
+  joinTypedUnit(text, suffix);
+  CHECK(text.endsWith(suffix)); // the nonbreaking space stays the field's
+  const QString number = text.chopped(suffix.size()).trimmed();
+  bool read = false;
+  number.toDouble(&read);
+  return read ? number : QString();
+}
+
+void startFieldTests() {
+  const auto unitOf = [](const char* quantity, const char* length) {
+    return flowUnit(QString::fromLatin1(quantity), unitsFor(QString::fromLatin1(length))).name;
+  };
+  // Height's and Speed's (and Wind's) in a metric and in an inch design.
+  const QString units[] = {unitOf("m", "mm"), unitOf("m/s", "mm"), unitOf("m", "in"), unitOf("m/s", "in")};
+  CHECK(units[0] == QStringLiteral("m") && units[1] == QStringLiteral("m/s"));
+  CHECK(units[2] == QStringLiteral("ft") && units[3] == QStringLiteral("ft/s"));
+  const QString number = QStringLiteral("30");
+  const QChar joint(0x00A0);
+  for (const QString& unit : units) {
+    const QString spaced = QLatin1Char(' ') + unit;
+    const QString joined = joint + unit;
+    CHECK(startNumber(number, unit) == number);
+    CHECK(startNumber(number + spaced, unit) == number);
+    CHECK(startNumber(number + joined, unit) == number);
+    // Pasted over the number alone, before the suffix that stays (Tab and
+    // Select All select no suffix).
+    CHECK(startNumber(number + spaced + joined, unit) == number);
+    CHECK(startNumber(number + joined + joined, unit) == number);
+    // The unit twice.
+    CHECK(startNumber(number + spaced + spaced, unit).isEmpty());
+    CHECK(startNumber(number + joined + spaced, unit).isEmpty());
+    CHECK(startNumber(number + joined + joined + joined, unit).isEmpty());
+    // Another unit.
+    for (const QString& other : units) {
+      if (other != unit) {
+        CHECK(startNumber(number + QLatin1Char(' ') + other, unit).isEmpty());
+        CHECK(startNumber(number + joint + other, unit).isEmpty());
+      }
+    }
+    CHECK(startNumber(number + QStringLiteral(" kg"), unit).isEmpty());
+  }
 }
 
 } // namespace
@@ -201,6 +263,7 @@ int flightMathTests() {
   controlTests();
   motionTests();
   textTests();
+  startFieldTests();
   return failures;
 }
 

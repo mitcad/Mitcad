@@ -15,6 +15,11 @@
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/datum.hpp"
+#include "mitcad/geometry/hole.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/reference.hpp"
 
 namespace test {
 namespace {

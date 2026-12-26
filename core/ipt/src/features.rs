@@ -184,7 +184,8 @@ impl Context<'_> {
 /// An extrusion: slots 0 operation, 1 profiles, 2 direction, 3 reversed,
 /// 4 distance, 5 taper, 6 extent, 7 symmetric *(verified on the test
 /// files' extrusions)*. Operations 1 new body, 2 cut, 3 join, 4
-/// intersection; extents 1 distance, 2 symmetric, 5 through all, 4 up to
+/// intersection, 5 a surface (the profile's walls as a surface body of
+/// their own; mitcad#6209, *seen*); extents 1 distance, 2 symmetric, 5 through all, 4 up to
 /// the next face (slot 24: the body it reaches), 7 up to a face or work
 /// plane (slot 11 a work plane, slot 18 the face's surface; slot 13 not
 /// decoded). The extrusion goes along the direction, against it when
@@ -204,12 +205,20 @@ pub fn extrude(
         Some(2) => "CutFeatureOperation",
         Some(3) => "JoinFeatureOperation",
         Some(4) => "IntersectFeatureOperation",
+        Some(5) => "NewBodyFeatureOperation",
         other => return Err(format!("operation {other:?} is not known")),
     };
+    let surface = cx.enumeration(slot(0), &ENUM_OPERATION) == Some(5);
     let extent = cx.enumeration(slot(6), &ENUM_EXTENT);
     let distance = cx.parameter(slot(4), &mut t.parameters);
     let taper = cx.parameter(slot(5), &mut t.parameters);
-    let mut d = json!({"operation": operation, "isSolid": true});
+    let mut d = json!({"operation": operation, "isSolid": !surface});
+    // A surface through all spans the part from end to end, on both sides
+    // of a sketch inside it, slot 7 or not *(seen: a pitch cylinder drawn
+    // on a gear blank's middle plane)*; the import finds the part's ends.
+    if surface && extent == Some(5) {
+        d["_ipt_spans_part"] = json!(true);
+    }
     participants(cx, &slots, operation, &mut d);
     // Two sides: slots 27 the second side's distance, 28 its taper and 29
     // its extent (1 a distance) *(seen: both such extrusions of the test
@@ -1142,6 +1151,23 @@ pub fn hole(
         }
         d["position"] = json!(points[0]);
         d["_f3d_positions"] = json!(points);
+        // The sketch and its points by their ids: a hole may start on its
+        // sketch's plane where no face lies (mitcad#6209: drilled from a
+        // shaft's axis plane out through its wall).
+        if let (Some((index, _)), Some(ids)) =
+            (cx.sketches.get(&sketch), cx.sketch_ids.get(&sketch))
+        {
+            let named: Option<Vec<&String>> = cx
+                .list(Some(list))
+                .unwrap_or_default()
+                .iter()
+                .filter(|&&p| crate::sketch::point(cx.dc, p).is_some())
+                .map(|p| ids.get(p))
+                .collect();
+            if let Some(named) = named {
+                d["_ipt_sketch"] = json!({"timeline_index": index, "points": named});
+            }
+        }
     } else if let Some(m) = slot(8)
         .filter(|&r| cx.dc.is(r, &TRANSFORM))
         .and_then(|r| crate::sketch::matrix(cx.dc, r).ok())

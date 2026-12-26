@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # The Model tab's ribbon of 2D drafting (mitcad#5348): the Model tab shows
 # the Drafting tab with its groups, Line and Rectangle draw from their
-# buttons by picks, and a sheet's tab brings the Drawing tab back.
+# buttons by picks, and a sheet's tab brings the sheet's two tabs back.
 add_test(NAME app.ui-windows-drafting-ribbon
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-drafting-ribbon-test.ps1"

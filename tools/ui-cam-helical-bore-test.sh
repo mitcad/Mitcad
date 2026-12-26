@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamOperationSections.cpp
-# check-all sources: core/model/src/document/cam/bore.rs core/cam/src/ops/helical_bore.rs
+# check-all sources: core/model-cam/src/document/cam/bore.rs core/cam/src/ops/helical_bore.rs
 # check-all sources: tools/ui-scripts/cam-helical-bore.mitcad-ui tools/cli/tests/cam_helical_bore.json
 # Helical Bore's panel (mitcad#6014; app/COMMANDS.md "Helical Bore's
 # panel"), the input script tools/ui-scripts/cam-helical-bore.mitcad-ui on

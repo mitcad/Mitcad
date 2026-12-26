@@ -971,9 +971,9 @@ private:
   // The 3D mouse's tab (mitcad#951): what is connected, a hint while the
   // vendor's driver runs (mitcad#1981) and one while its own Dominant could
   // not be turned off (mitcad#5095), on or off, its speed, its Navigation
-  // mode, each axis on and reversed, the locks, the dominant axis, its
-  // Lock horizon (mitcad#978), the cross-talk filter (mitcad#1720) and its
-  // buttons' commands.
+  // mode, each axis's action (mitcad#6563), on and reversed, the locks, the
+  // dominant axis, its Lock horizon (mitcad#978), the cross-talk filter
+  // (mitcad#1720) and its buttons' commands.
   void addSpaceMouse(QVBoxLayout* layout) {
     auto* group = new QWidget;
     group->setObjectName(QStringLiteral("navigationSpaceMouse"));
@@ -1076,26 +1076,44 @@ private:
       notify();
     });
     connect(speedReset, &QPushButton::clicked, slider, [slider] { slider->setValue(100); });
-    // One row per axis: whether it moves the view, and its direction.
+    // One row per axis: the motion of the view it drives (mitcad#6563, its
+    // own by default), whether it moves the view, and its direction. The
+    // rows stand closer, since the lists are higher than the check boxes,
+    // so that the tab still fits a low screen.
     auto* axes = new QGridLayout;
+    axes->setVerticalSpacing(4);
     axes->addWidget(new QLabel(tr("Axis")), 0, 0);
-    axes->addWidget(new QLabel(tr("On")), 0, 1);
-    axes->addWidget(new QLabel(tr("Reverse")), 0, 2);
+    axes->addWidget(new QLabel(tr("Action")), 0, 1);
+    axes->addWidget(new QLabel(tr("On")), 0, 2);
+    axes->addWidget(new QLabel(tr("Reverse")), 0, 3);
     const QString axisNames[6] = {tr("Pan left and right"), tr("Pan up and down"), tr("Zoom (pull and push)"),
                                   tr("Tilt forward and back"), tr("Spin"), tr("Roll sideways")};
     for (int axis = 0; axis < 6; ++axis) {
       const auto index = static_cast<std::size_t>(axis);
       axes->addWidget(new QLabel(axisNames[axis]), axis + 1, 0);
+      auto* action = new QComboBox;
+      action->setObjectName(QStringLiteral("navigationSpaceMouseAction%1").arg(axis));
+      action->setAccessibleName(tr("%1 action").arg(axisNames[axis]));
+      action->setToolTip(tr("How the view moves when you move the cap along this axis"));
+      for (int motion = 0; motion < 6; ++motion) {
+        action->addItem(axisNames[motion], motion);
+      }
+      action->setCurrentIndex(std::max(0, action->findData(int(m_settings.spaceMouse.actions[index]))));
+      axes->addWidget(action, axis + 1, 1);
       auto* axisOn = new QCheckBox;
       axisOn->setObjectName(QStringLiteral("navigationSpaceMouseAxis%1").arg(axis));
       axisOn->setAccessibleName(tr("%1 on").arg(axisNames[axis]));
       axisOn->setChecked(m_settings.spaceMouse.axisOn[index]);
-      axes->addWidget(axisOn, axis + 1, 1);
+      axes->addWidget(axisOn, axis + 1, 2);
       auto* reverse = new QCheckBox;
       reverse->setObjectName(QStringLiteral("navigationSpaceMouseReverse%1").arg(axis));
       reverse->setAccessibleName(tr("%1 reversed").arg(axisNames[axis]));
       reverse->setChecked(m_settings.spaceMouse.reversed[index]);
-      axes->addWidget(reverse, axis + 1, 2);
+      axes->addWidget(reverse, axis + 1, 3);
+      connect(action, &QComboBox::currentIndexChanged, this, [this, index, action] {
+        m_settings.spaceMouse.actions[index] = static_cast<SpaceMouseMotion>(action->currentData().toInt());
+        notify();
+      });
       connect(axisOn, &QCheckBox::toggled, this, [this, index](bool value) {
         m_settings.spaceMouse.axisOn[index] = value;
         notify();

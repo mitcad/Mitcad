@@ -20,6 +20,9 @@
 // - A solve's steps in the log and, when it stopped short of the full
 //   load, the reason in the message band; Results' Animate Steps: the load
 //   steps shown one after another (simulate/NonlinearSteps.hpp).
+// - While a study is solved (mitcad#6969): the load steps kept so far in the
+//   view and in an open Results panel, the last one unless another was chosen
+//   (app/command-notes/simulation-steps-so-far.md).
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -450,7 +453,7 @@ CommandDef MainWindow::simulationConvergenceCommand() {
                              .arg(simulationStudy())
                              .arg(nonlinear.value(QStringLiteral("history")).toArray().size());
     for (const QString& line : simulate::convergenceLines(nonlinear)) {
-      qInfo().noquote() << QStringLiteral("Simulation convergence: %1").arg(line);
+      qInfo().noquote() << QStringLiteral("Simulation convergence: %1").arg(simulate::loggedText(line));
     }
   };
   def.build = [this](const CommandState& state, const CommandContext&) -> Built {
@@ -574,8 +577,9 @@ CommandDef MainWindow::simulationCurveCommand() {
       qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
     }
     qInfo().noquote() << QStringLiteral("Simulation load-displacement of %1: %2")
-                             .arg(simulationStudy(), simulate::curveLines(curve, {QStringLiteral("mm"), 1.0})
-                                                         .join(QStringLiteral("; ")));
+                             .arg(simulationStudy(),
+                                  simulate::loggedText(simulate::curveLines(curve, {QStringLiteral("mm"), 1.0})
+                                                           .join(QStringLiteral("; "))));
     return true;
   };
   return def;
@@ -655,8 +659,8 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
   }
   QJsonArray cases;
   try {
-    cases = query({{QStringLiteral("query"), QStringLiteral("simulation_results")},
-                   {QStringLiteral("study"), str(field, "study")}})
+    cases = query(withStepsSoFar({{QStringLiteral("query"), QStringLiteral("simulation_results")},
+                                  {QStringLiteral("study"), str(field, "study")}}))
                 .toObject()
                 .value(QStringLiteral("cases"))
                 .toArray();
@@ -674,10 +678,11 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
     step.insert(QStringLiteral("load_case"), name);
     step.insert(QStringLiteral("scale"), m_simulationShown.scale);
     try {
-      simulate::ResultsMesh mesh = simulate::ResultsMesh::of(query(step).toObject());
+      simulate::ResultsMesh mesh = simulate::ResultsMesh::of(query(withStepsSoFar(step)).toObject());
       simulate::showInUnits(mesh, simulate::unitsFor(lengthUnit()));
       mesh.title = tr("%1, %2").arg(quantity, name);
       mesh.current = m_simulationShown.current;
+      mesh.colorScale = m_simulationShown.colorScale;
       steps.push_back(std::move(mesh));
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1").arg(QString::fromUtf8(e.what()));
@@ -702,7 +707,100 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
   }
   m_simulationStepTick = 0;
   qInfo().noquote() << m_simulationSteps.log();
+  // The first step at once, not after the still picture (mitcad#6728).
+  m_viewer->setSimulationResults(m_simulationSteps.frame(m_simulationStepTick));
   m_simulationStepTimer->start();
+}
+
+// ---------------------------------------------------------------------------
+// The load steps kept so far while a study is solved (mitcad#6969)
+
+QJsonObject MainWindow::withStepsSoFar(QJsonObject request) const {
+  const QString study = str(request, "study");
+  if (!study.isEmpty() && study == m_simulationSolveStudy && isNonlinear(m_snapshot.simulationStudy(study))) {
+    request.insert(QStringLiteral("so_far"), true);
+  }
+  return request;
+}
+
+bool MainWindow::showStepsSoFar(const QString& study) {
+  if (m_session) {
+    // Only into the study's Results panel, whose preview owns the view, and
+    // not under its running animation; other panels keep the view.
+    return !m_session->state().checked(QStringLiteral("animate_steps")) && refreshStepsPanel(study);
+  }
+  // Never over another study's results, nor while results are off.
+  if (!m_simulationResultsOn || study != simulationStudy()) {
+    return false;
+  }
+  if (!m_simulationShown.empty() && m_simulationShown.study == study) {
+    // What the user chose to look at stays: a mesh, an earlier step, the
+    // steps one after another.
+    const QJsonObject display = m_simulationDisplays.value(study);
+    const bool mesh = display.contains(QStringLiteral("mesh")) &&
+                      (display.contains(simulate::kMeshOverSteps) ||
+                       !display.value(QStringLiteral("before_solve")).toBool());
+    if (mesh || str(display, "step_so_far") == simulate::kChosenStep || !m_simulationSteps.empty()) {
+      return true;
+    }
+  }
+  showSimulationStudy(study);
+  return true;
+}
+
+bool MainWindow::refreshStepsPanel(const QString& study) {
+  if (!m_session || m_session->def().id != QStringLiteral("simulate.results") || study != simulationStudy()) {
+    return false;
+  }
+  QJsonObject results;
+  try {
+    results = query(withStepsSoFar({{QStringLiteral("query"), QStringLiteral("simulation_results")},
+                                    {QStringLiteral("study"), study}}))
+                  .toObject();
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
+    return true;
+  }
+  return m_session->changeInputs(
+      [results](CommandState& state, const CommandContext&) {
+        const auto reached = [](const QJsonObject& of) {
+          return of.value(QStringLiteral("so_far")).toObject().value(QStringLiteral("load")).toDouble(1.0) * 100.0;
+        };
+        // At the last step the slider goes on with it. An earlier step stays,
+        // and so does what is typed: a load past the last step shows that
+        // one, and "10" on its way to "100" is not taken away.
+        const double load = state.value(QStringLiteral("load"));
+        const bool last = std::abs(load - reached(state.object(QStringLiteral("results")))) <= 1e-3;
+        state.setObject(QStringLiteral("results"), results);
+        if (last) {
+          state.setText(QStringLiteral("load"), QString::number(reached(results), 'g', 6));
+          state.setValue(QStringLiteral("load"), reached(results));
+        }
+        return true;
+      },
+      QStringLiteral("load steps"));
+}
+
+void MainWindow::forgetStepsSoFar(const QString& study) {
+  const auto display = m_simulationDisplays.find(study);
+  if (display != m_simulationDisplays.end()) {
+    display->remove(simulate::kStepSoFar);
+    display->remove(simulate::kMeshOverSteps);
+  }
+}
+
+void MainWindow::endStepsSoFar(const QString& study) {
+  if (!isNonlinear(m_snapshot.simulationStudy(study))) {
+    return;
+  }
+  // The solve gave nothing: the steps so far go, and what the study had
+  // before comes back.
+  if (!m_simulationShown.empty() && m_simulationShown.study == study && m_simulationShown.soFar > 0.0) {
+    m_simulationFollowed.clear();
+    clearSimulationShown();
+    followSimulationResults();
+  }
+  refreshStepsPanel(study);
 }
 
 } // namespace mitcad

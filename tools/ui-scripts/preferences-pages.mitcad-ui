@@ -16,7 +16,8 @@
 #      Default distance is; Selection card's page holds the card's lines.
 #   4. A setting split off Display's rows: Small circles on 3D View, Sketch
 #      pen pointer on Sketch, the render device's place on Graphics; Ground
-#      first component on Design (mitcad#6108).
+#      first component on Design (mitcad#6108); Drag the Timeline out by its
+#      edge on Browser and Timeline, on (mitcad#6989).
 # Run by tools/ui-preferences-pages-test.sh (Linux),
 # tools/ui-windows-preferences-pages-test.ps1 (Windows) and
 # tools/ui-macos-preferences-pages-test.sh (macOS).
@@ -81,6 +82,12 @@ click-row preferencesPages 2
 expect-widget-property preferencesPageTitle text '3D View'
 expect-widget-property preferencesSmallCircles visible true
 expect-widget-property preferencesCamera visible true
+# Drag the Timeline out by its edge in the Timeline section, on (mitcad#6989).
+click-row preferencesPages 3
+expect-widget-property preferencesPageTitle text 'Browser and Timeline'
+expect-widget-property timelinePresentation visible true
+expect-widget-property timelineDragOut visible true
+expect-widget-property timelineDragOut checked true
 click-row preferencesPages 8
 expect-widget-property preferencesPageTitle text Sketch
 expect-widget-property sketchPenPointer visible true
@@ -92,6 +99,8 @@ expect-widget-property activePickPriority visible true
 # Ground first component beside Default design preset (mitcad#6108).
 expect-widget-property newDesignPreset visible true
 expect-widget-property groundFirstComponent visible true
+# Default material under it (mitcad#6570).
+expect-widget-property newDesignMaterial visible true
 
 # 5. The look of every page (mitcad#5812's look check): a picture of the
 # window on each page in MITCAD_TEST_LOOK_DIR, nothing without it. The

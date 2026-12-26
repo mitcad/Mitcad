@@ -10,6 +10,9 @@
 #include <QJsonArray>
 #include <QtLogging>
 
+#include "MoveProject.hpp"
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -283,7 +286,8 @@ void CloudSpaces::fill(const QString& folderId) {
     }
     const QVector<spaces::Item> items = spaces::readItems(answer);
     store(folderId, items);
-    qInfo().noquote() << QStringLiteral("Cloud spaces: filled %1 (%2)").arg(placeName(folderId)).arg(items.size());
+    qInfo().noquote() << QStringLiteral("Cloud spaces: filled %1 (%2)").arg(logname::project(placeName(folderId)))
+                             .arg(items.size());
     emit changed();
   });
 }
@@ -321,7 +325,8 @@ void CloudSpaces::rename(const QString& id, const QString& name, Done done) {
     m_last.entries << spaces::Change::Entry{id, old, parent};
     m_last.newName = m_items.value(id).name;
     m_canUndo = true;
-    qInfo().noquote() << QStringLiteral("Cloud spaces: renamed %1 to %2").arg(old, m_last.newName);
+    qInfo().noquote() << QStringLiteral("Cloud spaces: renamed %1 to %2")
+                             .arg(logname::project(old), logname::project(m_last.newName));
     emit changed();
     emit notice(spaces::noticeText(m_last), true, false);
     done(QString(), false);
@@ -343,7 +348,7 @@ void CloudSpaces::setTags(const QString& id, const QStringList& tags, Done done,
       it->tags = changedItem.tags;
     }
     qInfo().noquote() << QStringLiteral("Cloud spaces: tags of %1: %2")
-                             .arg(name, changedItem.tags.isEmpty() ? QStringLiteral("none")
+                             .arg(logname::project(name), changedItem.tags.isEmpty() ? QStringLiteral("none")
                                                                    : changedItem.tags.join(QStringLiteral(" | ")));
     emit changed();
     done(QString(), false);
@@ -365,7 +370,7 @@ void CloudSpaces::setDescription(const QString& id, const QString& description, 
       it->description = changedItem.description;
     }
     qInfo().noquote() << QStringLiteral("Cloud spaces: description of %1: %2")
-                             .arg(name, changedItem.description.isEmpty()
+                             .arg(logname::project(name), changedItem.description.isEmpty()
                                             ? QStringLiteral("none")
                                             : QString::number(changedItem.description.size()) +
                                                   QStringLiteral(" characters"));
@@ -406,7 +411,7 @@ void CloudSpaces::publish(const QString& projectId, const QJsonObject& fields, c
   }
   const QString name = found->name;
   qInfo().noquote() << QStringLiteral("Cloud spaces: publishing %1 with %2 pictures and %3")
-                           .arg(name)
+                           .arg(logname::project(name))
                            .arg(images.size())
                            .arg(viewer.isEmpty() ? QStringLiteral("no 3D view")
                                                  : QStringLiteral("a 3D view of %1 designs").arg(viewer.size()));
@@ -419,7 +424,7 @@ void CloudSpaces::publish(const QString& projectId, const QJsonObject& fields, c
     }
     const QJsonObject publication = answer.value(QStringLiteral("publication")).toObject();
     qInfo().noquote() << QStringLiteral("Cloud spaces: published %1 as %2")
-                             .arg(name, publication.value(QStringLiteral("short_id")).toString());
+                             .arg(logname::project(name), publication.value(QStringLiteral("short_id")).toString());
     done(QString(), publication);
   });
 }
@@ -478,7 +483,8 @@ void CloudSpaces::move(const QStringList& ids, const QString& toId, Done done) {
     }
     m_canUndo = !m_last.entries.isEmpty();
     for (const spaces::Change::Entry& entry : std::as_const(m_last.entries)) {
-      qInfo().noquote() << QStringLiteral("Cloud spaces: moved %1 to %2").arg(entry.name, toName);
+      qInfo().noquote() << QStringLiteral("Cloud spaces: moved %1 to %2")
+                               .arg(logname::project(entry.name), logname::project(toName));
     }
     emit changed();
     QString refusal;
@@ -532,7 +538,8 @@ void CloudSpaces::newFolder(const QString& parentId, const QString& name,
     m_items.insert(folder.id, folder);
     // A new folder is empty: nothing to fetch when it opens.
     m_filled.insert(folder.id);
-    qInfo().noquote() << QStringLiteral("Cloud spaces: folder made %1 in %2").arg(folder.name, placeName(parentId));
+    qInfo().noquote() << QStringLiteral("Cloud spaces: folder made %1 in %2")
+                             .arg(logname::project(folder.name), logname::project(placeName(parentId)));
     emit changed();
     done(QString(), false, folder.id);
   });
@@ -571,7 +578,7 @@ void CloudSpaces::remove(const QString& id, Done done) {
     forget(id);
     m_last = change;
     m_canUndo = !change.removed.isEmpty();
-    qInfo().noquote() << QStringLiteral("Cloud spaces: deleted %1").arg(name);
+    qInfo().noquote() << QStringLiteral("Cloud spaces: deleted %1").arg(logname::project(name));
     emit changed();
     emit notice(spaces::noticeText(m_last), m_canUndo, false);
     done(QString(), false);
@@ -597,7 +604,8 @@ void CloudSpaces::setPrivate(const QString& id, bool makePrivate, const QString&
            }
          }
          qInfo().noquote() << QStringLiteral("Cloud spaces: made %1 %2")
-                                  .arg(name, makePrivate ? QStringLiteral("private") : QStringLiteral("public"));
+                                  .arg(logname::project(name),
+                                       makePrivate ? QStringLiteral("private") : QStringLiteral("public"));
          emit changed();
          emit notice(makePrivate ? tr("%1 is private now: it moved to My private projects, in the same folder.").arg(name)
                                  : tr("%1 is public now: it moved to My public projects, in the same folder.").arg(name),
@@ -709,7 +717,8 @@ void CloudSpaces::createProject(const QString& parentId, const QString& name, co
            project.access = QStringLiteral("manager");
          }
          m_items.insert(project.id, project);
-         qInfo().noquote() << QStringLiteral("Cloud spaces: made project %1 in %2").arg(project.name, placeName(parentId));
+         qInfo().noquote() << QStringLiteral("Cloud spaces: made project %1 in %2")
+                                  .arg(logname::project(project.name), logname::project(placeName(parentId)));
          emit changed();
          done(QString(), false);
          // Its tags with it: set once the project exists.
@@ -771,7 +780,8 @@ void CloudSpaces::publishDesign(const QString& parentId, const QString& name, co
          }
          m_items.insert(project.id, project);
          qInfo().noquote() << QStringLiteral("Cloud spaces: published a copy of %1 as %2 in %3")
-                                  .arg(QFileInfo(design).fileName(), project.name, placeName(parentId));
+                                  .arg(logname::file(QFileInfo(design).fileName()), logname::project(project.name),
+                                       logname::project(placeName(parentId)));
          emit changed();
          // Its tags with it, set once the project exists; the end told once
          // they are.
@@ -800,7 +810,7 @@ void CloudSpaces::open(const QString& id, Done done) {
       done(error, false);
       return;
     }
-    qInfo().noquote() << QStringLiteral("Cloud spaces: opened %1").arg(name);
+    qInfo().noquote() << QStringLiteral("Cloud spaces: opened %1").arg(logname::project(name));
     done(QString(), false);
     if (m_host.openWorkingCopy) {
       m_host.openWorkingCopy(answer.value(QStringLiteral("root")).toString());
@@ -818,7 +828,7 @@ void CloudSpaces::downloadCopy(const QString& id, const QString& dir,
       done(error, QString());
       return;
     }
-    qInfo().noquote() << QStringLiteral("Cloud spaces: downloaded a copy of %1").arg(name);
+    qInfo().noquote() << QStringLiteral("Cloud spaces: downloaded a copy of %1").arg(logname::project(name));
     done(QString(), answer.value(QStringLiteral("root")).toString());
   });
 }
@@ -841,7 +851,7 @@ void CloudSpaces::moveLocal(const QString& source, const QString& name, const QS
                   done(error, taken, 0, {}, {});
                   return;
                 }
-                movePart(source, folderId, licence, allHistory, parts, 0, {}, tags, done);
+                movePart(source, folderId, licence, allHistory, parts, 0, {}, tags, {}, done);
               });
     return;
   }
@@ -880,7 +890,8 @@ void CloudSpaces::moveLocal(const QString& source, const QString& name, const QS
     if (!project.id.isEmpty()) {
       m_items.insert(project.id, project);
     }
-    qInfo().noquote() << QStringLiteral("Cloud spaces: moved the local project %1 to MitCad Cloud").arg(name.trimmed());
+    qInfo().noquote() << QStringLiteral("Cloud spaces: moved the local project %1 to MitCad Cloud")
+                             .arg(logname::project(name.trimmed()));
     emit changed();
     // Its tags with it, set once the project exists; the end told once they
     // are.
@@ -896,17 +907,18 @@ void CloudSpaces::moveLocal(const QString& source, const QString& name, const QS
 
 void CloudSpaces::movePart(const QString& source, const QString& folderId, const QString& licence, bool allHistory,
                            const QVector<spaces::Part>& parts, int at, const QStringList& madeIds,
-                           const QStringList& tags, Moved done) {
+                           const QStringList& tags, const QJsonObject& versions, Moved done) {
   const int made = static_cast<int>(madeIds.size());
   if (at >= parts.size()) {
-    qInfo().noquote() << QStringLiteral("Cloud spaces: moved %1 parts to %2").arg(made).arg(placeName(folderId));
+    qInfo().noquote() << QStringLiteral("Cloud spaces: moved %1 parts to %2").arg(made)
+                             .arg(logname::project(placeName(folderId)));
     emit changed();
     if (tags.isEmpty()) {
-      done(QString(), false, made, {}, QString());
+      done(QString(), false, made, versions, QString());
       return;
     }
     tagEach(madeIds, tags, 0, QString(),
-            [done, made](const QString& failure) { done(QString(), false, made, {}, failure); });
+            [done, made, versions](const QString& failure) { done(QString(), false, made, versions, failure); });
     return;
   }
   const spaces::Part part = parts.at(at);
@@ -914,13 +926,15 @@ void CloudSpaces::movePart(const QString& source, const QString& folderId, const
   QJsonObject command =
       spaces::moveToCloudCommand(service(), folderId, part.name, dir, licence, source, part.part, allHistory);
   command.insert(QStringLiteral("client"), QStringLiteral("MitCad %1").arg(QCoreApplication::applicationVersion()));
-  send(command, [this, source, folderId, licence, allHistory, parts, at, madeIds, tags, part, made,
+  send(command, [this, source, folderId, licence, allHistory, parts, at, madeIds, tags, versions, part, made,
                  done](const QJsonObject& answer) {
     const QString error = spaces::failureText(answer, spaces::Action::Create, part.name, whereOf(folderId));
     if (!error.isEmpty()) {
       logFailure(answer);
       emit changed();
-      done(error, false, made, {}, {});
+      // What the projects made before it still wait for goes with it.
+      const QString waits = moving::savedVersionsText(versions);
+      done(waits.isEmpty() ? error : error + QLatin1Char(' ') + waits, false, made, {}, {});
       return;
     }
     spaces::Item project = spaces::readItem(answer.value(QStringLiteral("project")).toObject());
@@ -935,8 +949,9 @@ void CloudSpaces::movePart(const QString& source, const QString& folderId, const
       m_items.insert(project.id, project);
       ids << project.id;
     }
-    qInfo().noquote() << QStringLiteral("Cloud spaces: moved the part %1").arg(part.name);
-    movePart(source, folderId, licence, allHistory, parts, at + 1, ids, tags, done);
+    qInfo().noquote() << QStringLiteral("Cloud spaces: moved the part %1").arg(logname::project(part.name));
+    movePart(source, folderId, licence, allHistory, parts, at + 1, ids, tags,
+             moving::withSavedVersions(versions, answer), done);
   });
 }
 

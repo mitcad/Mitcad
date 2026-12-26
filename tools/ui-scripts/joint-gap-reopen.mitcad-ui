@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# The Gap of a joint of two threaded parts in a design opened again
+# (mitcad#6756), the design joint-gap.mitcad-ui saved with Joint1 (F9) at
+# Gap 3 mm:
+#   1. Edited, the panel shows Gap 3 mm and the plug stands where it stood.
+#   2. An expression, 2 * 2 mm: the plug follows, OK keeps it.
+#   3. Edited again, the expression is there; emptied, the joint takes the
+#      plug's default of 1 mm again.
+# Run by tools/ui-joint-gap-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-model-text '{"query": "joints"}' joints.0.threads.gap '^3$'
+expect-model-text '{"query": "components"}' 'occurrences.name=Plug:1.world.2.3' '^(28([.]0000[0-9]*)?|27[.]9999[0-9]*)$'
+
+# 1. The value is found.
+mark
+dblclick-logged '^Timeline Joint1 at '
+expect-log '^Editing F9 with Joint'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+expect-input-text gap '^3( mm)?$'
+
+# 2. An expression.
+mark
+type-in '^Panel Joint input gap at ' '2 * 2 mm'
+wait-log '^Preview bodies: .*F1[.]b0 in O1 at 0,0,29(;| |$)' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-idle
+expect-model-text '{"query": "joints"}' joints.0.threads.gap '^4$'
+
+# 3. The expression kept; emptied, the default.
+mark
+dblclick-logged '^Timeline Joint1 at '
+expect-log '^Editing F9 with Joint'
+wait-log '^Preview Joint: ok' 60
+wait-idle
+expect-input-text gap '^2 [*] 2 mm$'
+mark
+focus-widget input_gap
+key ctrl+a
+key Backspace
+wait-log '^Preview bodies: .*F1[.]b0 in O1 at 0,0,26(;| |$)' 60
+wait-idle
+expect-widget-property input_gap placeholderText 'Auto (1 mm)'
+mark
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-idle
+expect-model-text '{"query": "joints"}' joints.0.threads.gap '^1$'
+expect-never 'TestDriver: FAIL'

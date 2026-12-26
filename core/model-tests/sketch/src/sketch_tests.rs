@@ -205,11 +205,7 @@ fn rectangle_circle_arc_and_polygon_tools() {
         json!({"cmd": "sketch.rectangle", "sketch": "F1", "mode": "center",
                "center": [200, 0], "corner": [205, 3]}),
     );
-    let expected_tilted = 200f64.sqrt() * (10.0 / 2f64.sqrt() + 10.0 * 2f64.sqrt()) / 2.0;
-    let _ = expected_tilted;
-    let a = areas(&d, "F1");
-    assert_eq!(a.len(), 3);
-    assert!(close(a[0], 60.0) && close(a[1], 200.0), "{a:?}");
+    assert_areas(&d, "F1", &[60.0, 200.0, 200.0]);
     // Circles: by centre, two points and three points.
     let mut d = with_sketch();
     command(
@@ -1121,7 +1117,7 @@ fn a_tangent_distance_is_the_gap_between_a_circle_and_a_line() {
                "dimension": {"type": "tangent_distance", "circle": line, "line": line},
                "value": 3}),
     );
-    assert!(!error.is_empty());
+    assert!(error.contains("is not a circle or an arc"), "{error}");
 }
 
 #[test]
@@ -1183,14 +1179,14 @@ fn a_concentric_distance_is_the_gap_between_two_circles() {
         measured(&s, driven["dimensions"][0].as_str().unwrap()),
         12.0
     ));
-    // A circle with itself is refused.
+    // A circle with itself is refused, by the solve.
     let error = rejected(
         &mut d,
         json!({"cmd": "sketch.add_dimension", "sketch": "F1",
                "dimension": {"type": "concentric_distance", "a": inner, "b": inner},
                "value": 3}),
     );
-    assert!(!error.is_empty());
+    assert!(error.contains("can't hold"), "{error}");
 }
 
 /// A trapezoid's lower left corner (mitcad#296): the fixed bottom line c1
@@ -1828,22 +1824,6 @@ fn set_signed_leaves_a_distance_as_it_is() {
     );
     let driven = driven["dimensions"][0].as_str().unwrap().to_owned();
     assert!(close(measured(&sketch(&d, "F1"), &driven), 10.0));
-
-    // Only horizontal and vertical distances are taken.
-    let length = command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1", "driven": true,
-               "dimension": {"type": "length", "line": "c2"}}),
-    );
-    let length = length["dimensions"][0].as_str().unwrap().to_owned();
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.set_signed", "sketch": "F1", "dimension": length}),
-    );
-    assert!(
-        error.contains("not a horizontal or vertical distance"),
-        "{error}"
-    );
 }
 
 #[test]

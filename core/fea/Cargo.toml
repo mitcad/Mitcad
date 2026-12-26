@@ -21,6 +21,10 @@ faer = { version = "0.24.4", default-features = false, features = ["std", "spars
 # The voxel grid of topology optimisation, shared with the airflow solver
 # (mitcad#6076).
 mitcad-voxel = { path = "../voxel" }
+# The threads an iterative solve keeps from its first iteration to its last
+# (mitcad#7015): a work-stealing pool (MIT OR Apache-2.0), which the analysis
+# mesher uses already.
+rayon = "1.12"
 # The GPU backend (mitcad#3282): wgpu's compute shaders over Vulkan, Metal
 # and DX12, opened by the crate the solvers share (mitcad#6076).
 mitcad-gpu = { path = "../gpu", optional = true }

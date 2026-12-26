@@ -811,13 +811,30 @@ std::optional<std::string>& chosen_language() {
   return language;
 }
 
+// The environment variable's value, empty when it is not set.
+std::string environment_value(const char* name) {
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  std::string out;
+  if (_dupenv_s(&value, &length, name) == 0 && value != nullptr) {
+    out = value;
+    std::free(value);
+  }
+  return out;
+#else
+  const char* value = std::getenv(name);
+  return value != nullptr ? std::string(value) : std::string();
+#endif
+}
+
 // The locale of the environment that names a language: the first of
 // LC_ALL, LC_CTYPE and LANG that is set and is not "C" or "POSIX" (with or
 // without an encoding, "C.UTF-8").
 std::string environment_language() {
   for (const char* name : {"LC_ALL", "LC_CTYPE", "LANG"}) {
-    const char* value = std::getenv(name);
-    if (value == nullptr || *value == '\0') {
+    const std::string value = environment_value(name);
+    if (value.empty()) {
       continue;
     }
     const std::string_view locale(value);

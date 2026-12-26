@@ -39,17 +39,18 @@ pub mod document {
     #[cfg(any(test, feature = "testing"))]
     pub use crate::document::ResultVersions;
     pub use crate::document::{
-        Carried, DEFAULT_DRAFT_ANGLE, DocResolver, FrameAt, MaterialWrite, MoveDestination,
-        MovedDestination, MovedOccurrence, ReparentPlan, TimelineBefore, check_draft_angle,
-        check_minimum_wall, check_overhang_angle, deleted_views, feature_level, feature_notices,
-        feature_notices_placed, library_kind, normalized_color, noted_message, noted_status,
-        print_material, purge_defaults_json, status_message, status_text, with_warnings,
-        writable_library,
+        Carried, DEFAULT_DRAFT_ANGLE, DocResolver, FrameAt, MaterialWrite, MovedOccurrence,
+        ReparentPlan, check_draft_angle, check_minimum_wall, check_overhang_angle, deleted_views,
+        feature_level, feature_notices, feature_notices_placed, library_kind, normalized_color,
+        noted_message, noted_status, print_material, purge_defaults_json, status_message,
+        status_text, with_warnings, writable_library,
     };
     // Remarks (mitcad#1914).
     pub use crate::document::remark_notices;
     // Minimum Radius (mitcad#2518).
     pub use crate::document::check_min_radius_limit;
+    // Draft Analysis' refinement (mitcad#6673).
+    pub use crate::document::check_draft_refinement;
 }
 
 /// The drawing definitions' sizes and checks, and a date from days.
@@ -134,4 +135,265 @@ pub mod recompute {
         Cache, CacheStats, CacheUsage, Change, FeatureResult, Flag, Output, Read, Recomputed,
         Versioned,
     };
+}
+
+/// Value inputs' texts (mitcad#6184): `name = value` taken apart.
+pub mod values {
+    pub use mitcad_model_base::internal::values::split_named;
+}
+
+/// What the CAM crate (`mitcad-model-cam`, mitcad#6409) reads of the model's
+/// insides.
+pub mod model_cam {
+    pub use crate::cam::part_table::{pack, unpack};
+    pub use crate::document::invalid;
+    pub use crate::file::project::write_atomically;
+    pub use crate::file::{load_state_at, single_file};
+}
+
+pub mod for_model_commands {
+    // The model's own items that `mitcad_model_commands` reads (tools/model-commands-move/move.py).
+    pub mod assembly {
+        pub use crate::assembly::{Assembly, inverse};
+    }
+    pub mod build {
+        pub mod geometry {
+            pub use crate::build::geometry::parts;
+        }
+        pub mod meta {
+            pub use crate::build::meta::BuildMeta;
+        }
+    }
+    pub mod def_json {
+        pub use crate::def_json::{
+            PARAM, Place, edit_def, read_references, to_json, walk_references,
+        };
+    }
+    pub mod document {
+        pub use crate::document::{
+            Added, DocState, Document, PreviewReport, Projecting, ProjectionTarget, PushGroup,
+            display_names, invalid, push_group, same_placement,
+        };
+        pub mod annotations {
+            pub use crate::document::annotations::Annotation;
+        }
+        pub mod assembly_projection_cycles {
+            pub use crate::document::assembly_projection_cycles::{Designs, made_from};
+        }
+        pub mod bodies {
+            pub use crate::document::bodies::BodyAttributes;
+        }
+        pub mod bom {
+            pub use crate::document::bom::BomNeed;
+        }
+        pub mod components {
+            pub use crate::document::components::{
+                InsertOptions, InstanceView, followed_link, link_root, normalized,
+                recorded_link_path, relative_path, resolve_path,
+            };
+        }
+        pub mod configuration_tables {
+            pub use crate::document::configuration_tables::add_new_parameters;
+        }
+        pub mod copy {
+            pub use crate::document::copy::{
+                CopySource, Ids, TopologyCopy, copy_def, keep_measurement_sides,
+            };
+            pub mod beside {
+                pub use crate::document::copy::beside::Standing;
+            }
+        }
+        pub mod follow_paths {
+            pub use crate::document::follow_paths::Follow;
+        }
+        pub mod image_references {
+            pub use crate::document::image_references::EmbeddedImage;
+        }
+        pub mod kept_placements {
+            pub use crate::document::kept_placements::{KeptPlacement, StandIns};
+        }
+        pub mod library_items {
+            pub use crate::document::library_items::{
+                FileWrite, MaterialWrite, free_name, library_folder, library_item, with_warnings,
+            };
+        }
+        pub mod library_parts {
+            pub use crate::document::library_parts::PartsListRow;
+        }
+        pub mod link_copies {
+            pub use crate::document::link_copies::{LinkedCopies, designs_to_bring};
+        }
+        pub mod mass_overrides {
+            pub use crate::document::mass_overrides::{
+                AppliedMass, MassOverride, overridden_properties,
+            };
+        }
+        pub mod materials {
+            pub use crate::document::materials::MaterialSource;
+        }
+        pub mod mesh_convert {
+            pub use crate::document::mesh_convert::hidden_mesh;
+        }
+        pub mod move_features {
+            pub use crate::document::move_features::{
+                MoveGroup, MovePlan, PlannedGroup, follow_cut_scopes, has_origins, set_component,
+            };
+        }
+        pub mod point_clouds {
+            pub use crate::document::point_clouds::{
+                CloudData, CloudInsert, CloudSource, PointCloud, rigid_inverse,
+            };
+        }
+        pub mod print_import {
+            pub use crate::document::print_import::IMPORT_ORIGIN;
+        }
+        pub mod properties {
+            pub use crate::document::properties::PART_NUMBER_KEY;
+        }
+        pub mod save_component {
+            pub use crate::document::save_component::{
+                Renames, edit_def, occurrence_path, relink, subtree,
+            };
+        }
+        pub mod setback_refusal {
+            pub use crate::document::setback_refusal::{lists_setbacks, refuse_failed_setbacks};
+        }
+        pub mod taken_in {
+            pub use crate::document::taken_in::TakenBody;
+        }
+    }
+    pub mod exchange {
+        pub use crate::exchange::{BaseInput, body_failure, invalid, kernel_error, unique_name};
+    }
+    pub mod features {
+        pub use crate::features::{FeatureDef, FeatureEntry, FeatureInfo};
+        pub mod base {
+            pub use crate::features::base::{BaseBody, BaseDef, Brep};
+        }
+        pub mod cage {
+            pub use crate::features::cage::ControlCage;
+        }
+        pub mod component_pattern {
+            pub use crate::features::component_pattern::{ReleasedCopy, is_released, released_mut};
+        }
+        pub mod construction {
+            pub use crate::features::construction::datum_kind;
+            pub mod plane {
+                pub use crate::features::construction::plane::{ConstructionPlaneDef, PlaneRebase};
+            }
+        }
+        pub mod derived_part {
+            pub use crate::features::derived_part::{
+                Tilt, bounds_of, end_faces, end_plane, evaluate_source, evaluate_source_modeled,
+            };
+        }
+        pub mod extrude {
+            pub use crate::features::extrude::{
+                Extent, ExtrudeDef, Operation, ProfileRef, Side, Start,
+            };
+        }
+        pub mod extrude_scope {
+            pub use crate::features::extrude_scope::ComponentMove;
+        }
+        pub mod feature_links {
+            pub use crate::features::feature_links::{
+                FeatureLink, FeatureLinkMut, LinkKey, LinkPlaceMut,
+            };
+        }
+        pub mod form {
+            pub use crate::features::form::FormDef;
+        }
+        pub mod geom_ref {
+            pub use crate::features::geom_ref::{GeomRef, Want, parse_mount};
+        }
+        pub mod joint {
+            pub use crate::features::joint::mount_of;
+        }
+        pub mod kerf_cuts {
+            pub use crate::features::kerf_cuts::KerfCutsOutput;
+        }
+        pub mod moves {
+            pub use crate::features::moves::{MoveDef, MoveSpec};
+        }
+        pub mod occurrence {
+            pub use crate::features::occurrence::ComponentFromBodiesDef;
+        }
+        pub mod path {
+            pub use crate::features::path::samples;
+        }
+        pub mod pattern {
+            pub use crate::features::pattern::PatternObjects;
+        }
+        pub mod reference_geometry {
+            pub use crate::features::reference_geometry::{
+                detached_def, linked_def, reference_detached,
+            };
+        }
+        pub mod remove_body {
+            pub use crate::features::remove_body::RemoveBodyDef;
+        }
+        pub mod sketch {
+            pub use crate::features::sketch::projected_curves;
+        }
+        pub mod surface_bodies {
+            pub use crate::features::surface_bodies::is_mesh;
+        }
+        pub mod thread {
+            pub mod fit {
+                pub use crate::features::thread::fit::ThreadFitMiss;
+            }
+        }
+        pub mod thread_conversion {
+            pub use crate::features::thread_conversion::{
+                ThreadConversionDef, TriedConversions, plain_face,
+            };
+        }
+    }
+    pub mod file {
+        pub use crate::file::{
+            DesignError, FileError, FileFormat, brep_references, drafting_references, linked_paths,
+            load_state, needs_store, not_read_from_store, refuse_not_read, viewed_paths,
+        };
+        pub mod project {
+            pub use crate::file::project::{
+                BlobStore, PROJECT_MARKER, Project, brep_path, write_atomically,
+            };
+        }
+        pub mod v2 {
+            pub use crate::file::v2::save;
+        }
+    }
+    pub mod joints {
+        pub use crate::joints::{
+            JointKind, Motion, applies, path_component, referenced_occurrences,
+        };
+    }
+    pub mod links {
+        pub use crate::links::{OccurrenceLinkExt, first_path};
+    }
+    pub mod part_options {
+        pub use crate::part_options::{configure, options_json, part_values};
+    }
+    pub mod policy {
+        pub use crate::policy::{Setting, containment, feature_links, is_datum};
+    }
+    pub mod print_files {
+        pub use crate::print_files::{
+            ImportReport, Imported, is_own_colour, own_colour_again, read_file,
+        };
+    }
+    pub mod recompute {
+        pub use crate::recompute::{ChangeHead, FeatureResult, FeatureStatus, Read, Recomputed};
+        pub mod final_bodies {
+            pub use crate::recompute::final_bodies::{Writes, writes};
+        }
+    }
+    pub mod sheet {
+        pub mod rederive {
+            pub use crate::sheet::rederive::regions;
+        }
+    }
+    pub mod symbol_library {
+        pub use crate::symbol_library::check_symbols;
+    }
 }

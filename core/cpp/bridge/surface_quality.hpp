@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_quality.rs (mitcad#2517): the
+// C++ half of core/ffi-kernel/src/kernel/surface_quality.rs (mitcad#2517): the
 // surface quality analyses' samples of a body's faces, a triangulation with
 // each vertex's outward normal and principal curvatures (Zebra, Curvature
 // Map, Environment Map), and the faces' u and v iso curves trimmed to them

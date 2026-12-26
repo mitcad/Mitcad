@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: MIT
+# The Weld panel's figure and sizes (mitcad#6571; app/COMMANDS.md "Figures
+# in panels"), the shared input script of tools/ui-weld-figure-test.sh
+# (Linux), tools/ui-windows-weld-figure-test.ps1 (Windows) and
+# tools/ui-macos-weld-figure-test.sh (macOS), in the Floating and the Docked
+# layout, on weld-figure.json saved as weld-figure.mitcad in the work folder:
+# a tee (Body1 F1.b0, Body2 F2.b0) and a butt joint with a groove weld saved
+# with its included angle and one root gap of 2 (Weld1 F5, WeldBody5). ASCII
+# only: the Windows runner copies it as ASCII.
+#   1. Build > Weld: the figure under Type changes with it, in the light and
+#      the dark colours; the reference values are a fillet's and a groove's
+#      only, Root Gap g1 and g2 a groove's only (mitcad#6702). Cancelled.
+#   2. A fillet weld with z1 = 6, z2 = 4 and s = 1 on the tee: Alpha, Beta
+#      and the throat follow the fields. Its bead 3000 mm3, on each side a
+#      triangle 5 wide and 6 high along 100; the stem loses 600 of 80000.
+#      The bead's body is WeldBody6.
+#   3. The groove weld edited: it opens with half of its angle in each
+#      bevel field and half of its root gap in g1 and in g2; s = 8, Beta1 =
+#      30 and Beta2 = 15 degrees, g1 = 1 and g2 = 2 make the uneven V with a
+#      root 3 wide, 5104.958 mm3.
+#   4. The Browser lists WeldBody5 and WeldBody6.
+expect-ever 'View area' 600
+wait-idle 600
+# High enough for the panel to show the whole figure in its pictures.
+window-resize 1280 990
+wait-idle 30
+color-scheme light
+command view.fit
+wait-idle 30
+
+# --- 1. The figure by the type, light and dark.
+mark
+command build.weld
+wait-log '^Command Weld started' 30
+wait-log '^Panel Weld figure figure: fillet: z1, z2, s; reference a, Alpha, Beta$' 30
+wait-log '^Panel Weld table reference: Alpha: 45[.]0.*; Beta: 90[.]0.*; Throat a: 3[.]5' 30
+wait-log '^Panel Weld input root_gap1 at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Weld input root_gap2 at [-0-9,]+ [(]hidden[)]$' 30
+wait-idle 30
+expect-widget-theme note_figure light
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-fillet-light.png'
+screenshot '${MITCAD_TEST_WORK}/weld-figure-panel-light.png'
+mark
+qt-choice input_type 'Groove'
+wait-log '^Panel Weld figure figure: groove: s, g1, g2, Beta1, Beta2; reference n1, n2, Groove Angle$' 30
+wait-log '^Panel Weld table reference: Groove Angle: 60[.]0.*; n1: 2[.]9.*; n2: 2[.]9' 30
+wait-log '^Panel Weld input root_gap1 at [-0-9,]+$' 30
+wait-log '^Panel Weld input root_gap2 at [-0-9,]+$' 30
+wait-idle 30
+expect-widget-theme note_figure light
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-groove-light.png'
+color-scheme dark
+wait-idle 30
+expect-widget-theme note_figure dark
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-groove-dark.png'
+mark
+qt-choice input_type 'Spot'
+wait-log '^Panel Weld figure figure: spot: Diameter, Spot Pitch$' 30
+wait-log '^Panel Weld input root_gap1 at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Weld input root_gap2 at [-0-9,]+ [(]hidden[)]$' 30
+wait-idle 30
+expect-no-log '^Panel Weld table reference: '
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-spot-dark.png'
+mark
+qt-choice input_type 'Stake'
+wait-log '^Panel Weld figure figure: stake: Width, Width$' 30
+wait-log '^Panel Weld input root_gap1 at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Weld input root_gap2 at [-0-9,]+ [(]hidden[)]$' 30
+wait-idle 30
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-stake-dark.png'
+mark
+qt-choice input_type 'Fillet'
+wait-log '^Panel Weld figure figure: fillet: ' 30
+wait-idle 30
+expect-widget-theme note_figure dark
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-fillet-dark.png'
+screenshot '${MITCAD_TEST_WORK}/weld-figure-panel-dark.png'
+focus-main
+mark
+key Escape
+wait-log '^Command Weld cancelled$' 30
+color-scheme light
+wait-idle 30
+
+# --- 2. A fillet by z1, z2 and s.
+mark
+command build.weld
+wait-log '^Command Weld started' 30
+wait-idle 30
+click-pick 'body F2[.]b0/ at '
+wait-log '^Weld Part: 1 body [[]body F2[.]b0[]]' 20
+wait-idle 30
+mark
+click-pick 'body F1[.]b0/ at '
+wait-log '^Weld Other Part: 1 body [[]body F1[.]b0[]]' 20
+wait-log '^Preview Weld: ok' 60
+wait-idle 30
+mark
+type-in '^Panel Weld input size at ' '6 mm'
+wait-log '^Panel Weld table reference: Alpha: 50[.]2.*; Beta: 90[.]0.*; Throat a: 3[.]8' 30
+type-in '^Panel Weld input leg2 at ' '4 mm'
+wait-log '^Panel Weld table reference: Alpha: 56[.]3.*; Beta: 90[.]0.*; Throat a: 3[.]3' 30
+type-in '^Panel Weld input penetration at ' '1 mm'
+wait-log '^Panel Weld table reference: Alpha: 56[.]3.*; Beta: 80[.]5.*; Throat a: 3[.]3' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/weld-figure-fillet-sizes.png'
+mark
+button '^OK$'
+wait-log '^Added weld [(]Fillet[)]' 60
+wait-idle 60
+capture bead 'New body WeldBody6 [(]F6[.]b0[)]: volume ([0-9.]+) mm3' 30
+expect-near ${bead} 3000 1e-6 0.01
+capture stem 'Body Body2 [(]F2[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${stem} 79400 1e-6 0.01
+
+# --- 3. The groove weld saved with its included angle and one root gap, by
+# its bevels and the gap on each side.
+mark
+dblclick-logged '^Timeline Weld1 at '
+wait-log '^Editing F5 with Weld' 30
+wait-log '^Panel Weld table reference: Groove Angle: 60[.]0.*; n1: 4[.]5.*; n2: 4[.]5' 30
+wait-idle 30
+expect-input-text bevel1 '^30 deg$'
+expect-input-text bevel2 '^30 deg$'
+expect-input-text root_gap1 '^1 mm$'
+expect-input-text root_gap2 '^1 mm$'
+mark
+type-in '^Panel Weld input size at ' '8 mm'
+type-in '^Panel Weld input bevel2 at ' '15 deg'
+wait-log '^Panel Weld table reference: Groove Angle: 45[.]0.*; n1: 5[.]6.*; n2: 3[.]1' 30
+type-in '^Panel Weld input root_gap2 at ' '2 mm'
+wait-log '^Panel Weld table reference: Groove Angle: 45[.]0.*; n1: 5[.]6.*; n2: 4[.]1' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/weld-figure-groove-sizes.png'
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+capture groove 'Body WeldBody5 [(]F5[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${groove} 5104.958 1e-6 0.01
+
+# --- 4. The beads' names in the Browser. In the Docked layout it opens
+# folded, so the folder is opened as a person does: its row clicked and
+# Right, which in an open one only goes to its first row (no mark: in the
+# Floating layout the rows are logged already).
+expect-ever '^Browser Root/Bodies at ' 30
+click-logged '^Browser Root/Bodies at '
+wait-idle 30
+focus-widget modelBrowserTree
+key Right
+expect-ever '^Browser Root/Bodies/WeldBody5 at ' 30
+expect-ever '^Browser Root/Bodies/WeldBody6 at ' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/weld-figure-browser.png'
+expect-never 'Recompute failed|TestDriver: FAIL'
+quit

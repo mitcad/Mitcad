@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <QAbstractItemView>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QHideEvent>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -105,9 +106,15 @@ int cutTargetsFailedTests() {
     check(hovers == 1 && hovered.size() == 1 &&
               hovered.at(0).toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("point"),
           "the pointer over the row gives its places");
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(tree->viewport(), &leave);
+    check(hovered.isEmpty(), "leaving gives none");
+    // The panel hidden while the pointer is over the row: none either.
+    emit tree->entered(tree->model()->index(0, 0));
+    check(hovered.size() == 1, "the pointer over the row again gives its places");
     QHideEvent hide;
     QCoreApplication::sendEvent(&panel, &hide);
-    check(hovered.isEmpty(), "leaving gives none");
+    check(hovered.isEmpty(), "a hidden panel gives none");
   }
   return failures;
 }

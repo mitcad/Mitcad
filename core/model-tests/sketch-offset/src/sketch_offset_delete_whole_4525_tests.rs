@@ -354,6 +354,7 @@ fn held_points_and_other_geometry_stay_when_the_result_goes() {
     // The held point stays where it was, free; its Coincident went with
     // the curve.
     assert!(find(&s, &point).is_some(), "{s}");
+    assert!(dist(at(&s, &point), at(&held, &point)) < 1e-6, "{s}");
     assert!(
         list(&s["constraints"])
             .iter()

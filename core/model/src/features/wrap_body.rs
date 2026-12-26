@@ -38,8 +38,8 @@ use super::mapping::map_params;
 use super::moves::check_bodies;
 use super::pattern::none;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::datum::Vec3;
 use crate::ids::BodyUid;
@@ -275,6 +275,14 @@ impl FeatureInfo for WrapBodyDef {
         check_bodies(ctx, &self.bodies)?;
         self.neutral.check(ctx, Want::Plane)?;
         self.axis.check(ctx, Want::Axis)
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied()).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

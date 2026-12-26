@@ -7,8 +7,9 @@
 # input script tools/ui-scripts/sketch-spline-handles.mitcad-ui as
 # tools/ui-sketch-spline-handles-test.sh runs it on Linux: a handle's
 # length and angle, one handle level, two handles equal; the sketch fully
-# constrained without construction lines; Undo and Redo. In the Floating
-# and the Docked layout.
+# constrained without construction lines; Undo and Redo; a handle's tip on a
+# point, a handle as long as a line and the tip's distance from a line
+# (mitcad#6707). In the Floating and the Docked layout.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-spline-handles-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -39,6 +40,9 @@ function Run-Layout([string]$Layout) {
   Ui-ExpectLog ' on c4:p1:after' "Horizontal/Vertical takes one handle ($Layout)"
   Ui-ExpectLog ' handle_angle d' "Sketch Dimension takes a handle's angle to a line ($Layout)"
   Ui-ExpectLog ' on c4:p2:after, c4:p1:after' "Equal takes two handles ($Layout)"
+  Ui-ExpectLog ' on c4:p3:before, p10' "Coincident takes a handle's tip and a point ($Layout)"
+  Ui-ExpectLog ' on c4:p3:before, c13' "Equal takes a handle and a line ($Layout)"
+  Ui-ExpectLog ' point_line_distance d' "Sketch Dimension takes a tip's distance from a line ($Layout)"
   Ui-ExpectLog 'TestDriver: done' "the handle picks, the model checks and the undo ran ($Layout)"
   Ui-StopApp
 }

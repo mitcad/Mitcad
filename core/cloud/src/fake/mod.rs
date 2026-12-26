@@ -9,8 +9,12 @@
 //! account [`World::sign_in_as`] names (no sign-in page); blobs are
 //! uploaded through the API only;
 //! quotas are per space. `/fake/…` (no sign-in) drives it from a test
-//! script: another account saves, takes or releases a lock, the service
-//! goes offline or its storage fills up. The installed app as an identity
+//! script: another account saves, takes, asks for or releases a lock, gets a
+//! role on a file (`lock-request`, `grant`, mitcad#6900), the service
+//! goes offline or its storage fills up, or it leaves the edit locks'
+//! releases without an answer (`hold-releases`, mitcad#6469) or the
+//! designs' uploads (`hold-uploads`, mitcad#6484) or any request named by a
+//! part of its method and path (`hold-answers`, mitcad#6498). The installed app as an identity
 //! (mitcad-cloud#36): installation accounts made by a key behind a bot
 //! check of a trivial difficulty, key sign-ins, notices and the one-time
 //! web link (`world/identity.rs`). The community's gallery, public, the
@@ -37,7 +41,7 @@ use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub use world::{
     Action, Rule, Trigger, World, seeded, seeded_activity, seeded_community, seeded_feedback,
@@ -47,6 +51,10 @@ pub use world::{
 };
 
 use self::http::{Response, read_request};
+
+/// The longest a held release or answer waits ([`World::hold_releases`],
+/// [`World::hold_uploads`], [`World::hold_answers`]).
+const HOLD_LIMIT: Duration = Duration::from_secs(60);
 
 /// The fake service, serving until it is dropped.
 pub struct FakeService {
@@ -148,7 +156,31 @@ fn handle(mut stream: TcpStream, world: &Arc<Mutex<World>>, stop: &Arc<AtomicBoo
         world::events_connection(stream, &request, world, stop);
         return;
     }
+    // A release that is slow to be answered (mitcad#6469): it waits outside
+    // the world, which goes on answering the others.
+    if request.method == "DELETE" && request.path.ends_with("/lock") {
+        let since = Instant::now();
+        while lock(world).hold_releases
+            && !stop.load(Ordering::SeqCst)
+            && since.elapsed() < HOLD_LIMIT
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
     let response = lock(world).route(&request);
+    // An upload whose answer is slow to come (mitcad#6484), or another
+    // request (mitcad#6498): it is carried out, its sender does not know
+    // yet.
+    let since = Instant::now();
+    while lock(world).holds_answer(&request.method, &request.path)
+        && !stop.load(Ordering::SeqCst)
+        && since.elapsed() < HOLD_LIMIT
+        // A refusal is answered at once: on "saving needs the edit lock"
+        // the client takes the lock and sends the version again.
+        && response.status < 400
+    {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     write_response(&mut stream, &response);
 }
 

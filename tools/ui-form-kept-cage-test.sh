@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowForm.cpp app/MainWindowContextMenu.cpp app/browser/BrowserController.cpp
 # check-all sources: app/commands/FormCommands.cpp app/commands/FormCage.cpp app/view/FormCageOverlay.cpp
-# check-all sources: core/model/src/document/kept_cages.rs core/model/src/features/cage.rs
+# check-all sources: core/model-commands/src/document/kept_cages.rs core/model/src/features/cage.rs
 # check-all sources: core/model/src/features/base.rs core/model-api/src/form.rs core/subdiv tools/cli
 # check-all sources: tools/ui-scripts/form-kept-cage.mitcad-ui
 # Open Cage as Form (mitcad#1757, mitcad#1810) through the real UI, the

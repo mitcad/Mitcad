@@ -11,7 +11,9 @@
 //! that cannot be read or taken leaves its component as it was, with a
 //! message. An unchanged file whose purchased items its components do not
 //! keep as it gives them (a link saved before mitcad#2941) gives them their
-//! rows alone (mitcad#2950).
+//! rows alone (mitcad#2950). A design linked as a skeleton gives its user
+//! parameters with its geometry (mitcad#6566, `linked_parameters.rs`), also
+//! from an unchanged file to a link that has not taken them yet.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,6 +23,7 @@ use super::copy::CopySource;
 use super::library_parts::LinkUpdate;
 use super::link_tree::TreeUpdate;
 use super::link_tree_options::FileOptions;
+use super::linked_policy::{LinkedPolicies, policy_to_take};
 use super::purchased_items::StaleRows;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{ExternalLink, LinkReferences};
@@ -245,12 +248,17 @@ impl<K: Kernel> Document<K> {
         let base = self.link_base(base);
         let only = |c: ComponentUid| component.is_none_or(|uid| uid == c);
         let mut messages = Vec::new();
-        let sources = self.options_file_updates(base.as_deref(), &only, &mut messages)?;
+        // The design policies linked components take (mitcad#6600).
+        let mut policies = LinkedPolicies::new();
+        let sources =
+            self.options_file_updates(base.as_deref(), &only, &mut messages, &mut policies)?;
         let mut trees = Vec::new();
         let mut rows = Vec::new();
         let mut layers_left_out = Vec::new();
         // The properties of linked designs that changed (mitcad#4504).
         let mut linked_properties = Vec::new();
+        // The user parameters skeleton designs give (mitcad#6566).
+        let mut linked_parameters = Vec::new();
         let mut updates = self.file_link_updates(
             base.as_deref(),
             &only,
@@ -259,6 +267,8 @@ impl<K: Kernel> Document<K> {
             &mut rows,
             &mut layers_left_out,
             &mut linked_properties,
+            &mut policies,
+            &mut linked_parameters,
         )?;
         // An unchanged file read only so that its bodies record their
         // faces' names (mitcad#3643) is left to the design's next opening,
@@ -289,6 +299,12 @@ impl<K: Kernel> Document<K> {
                 updated.push(*c);
             }
         }
+        // Those that take their design's user parameters (mitcad#6566).
+        for (c, _) in &linked_parameters {
+            if !updated.contains(c) {
+                updated.push(*c);
+            }
+        }
         // Those that took the purchased items of their unchanged file
         // (mitcad#2950).
         for (c, _) in &rows {
@@ -299,6 +315,13 @@ impl<K: Kernel> Document<K> {
                 .is_some_and(|d| d.link.is_some());
             if linked && !updated.contains(c) {
                 updated.push(*c);
+            }
+        }
+        // Those that took the design policy of their unchanged file
+        // (mitcad#6600).
+        for c in self.state.policies_changing(&policies) {
+            if !updated.contains(&c) {
+                updated.push(c);
             }
         }
         if updated.is_empty() && rows.is_empty() {
@@ -335,7 +358,7 @@ impl<K: Kernel> Document<K> {
             None => "Update All Links".to_owned(),
         };
         let before = self.state.clone();
-        let mut next = self.state.clone();
+        let mut next = self.state_to_edit();
         next.take_purchased_rows(rows);
         let known = super::linked_looks::part_sources(&self.result);
         super::component_options::apply_file_updates(&mut next, sources, &known)?;
@@ -344,6 +367,10 @@ impl<K: Kernel> Document<K> {
         let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
         // Their designs' properties now (mitcad#4504).
         next.take_linked_properties(linked_properties);
+        // And their design policies.
+        next.take_linked_policies(policies);
+        // And their user parameters, in the same step (mitcad#6566).
+        next = next.with_linked_parameters(linked_parameters, &mut more);
         // A file read again leaves its old source unused (mitcad#801).
         next.prune_library_sources(&before);
         // The references to the linked bodies' faces stay on their faces
@@ -394,7 +421,10 @@ impl<K: Kernel> Document<K> {
     /// not be built goes into `layers_left_out` with those layers, its
     /// lines saying why (mitcad#3161). The stored properties a changed
     /// design gives the component linking it go into `linked`
-    /// (mitcad#4504).
+    /// (mitcad#4504), its design policy into `policies` (mitcad#6600: also
+    /// an unchanged design's, for a link that did not take it yet), and the
+    /// user parameters a design gives a component that takes its sketches
+    /// and construction geometry into `parameters` (mitcad#6566).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn file_link_updates(
         &self,
@@ -405,6 +435,8 @@ impl<K: Kernel> Document<K> {
         rows: &mut Vec<StaleRows>,
         layers_left_out: &mut Vec<BoardLayersLeftOut>,
         linked: &mut super::linked_properties::LinkedProperties,
+        policies: &mut LinkedPolicies,
+        parameters: &mut super::linked_parameters::LinkedParameters,
     ) -> Result<Vec<LinkUpdate>, ModelError> {
         let links: Vec<(ComponentUid, ExternalLink)> = self
             .state
@@ -425,6 +457,7 @@ impl<K: Kernel> Document<K> {
                 Ok(resolved) => resolved,
                 Err(why) => {
                     messages.push(why.kept_bodies(&name));
+                    messages.extend(self.state.kept_parameters_line(component));
                     continue;
                 }
             };
@@ -439,6 +472,7 @@ impl<K: Kernel> Document<K> {
                          construction geometry could not be read; it keeps those saved with the \
                          project"
                     ));
+                    messages.extend(self.state.kept_parameters_line(component));
                     continue;
                 }
                 // A design without bodies keeps its sketches and
@@ -449,6 +483,7 @@ impl<K: Kernel> Document<K> {
                          geometry saved with the project",
                         link.path
                     ));
+                    messages.extend(self.state.kept_parameters_line(component));
                     continue;
                 }
                 Err(e) => {
@@ -490,6 +525,16 @@ impl<K: Kernel> Document<K> {
                 None
             };
             if up_to_date && switching.is_none() {
+                // A link saved before it took its design's policy
+                // (mitcad#6600) takes it, without its bodies read again.
+                if !link.policy
+                    && link.board.is_none()
+                    && let Ok((design, _)) = crate::file::load_state_at(&text, &resolved)
+                    && let Some(taken) = policy_to_take(&design, component, &link, false)
+                {
+                    messages.extend(self.state.taken_policy_line(taken, &link.path));
+                    policies.push(taken);
+                }
                 // A link saved before its components kept the design's
                 // purchased items (mitcad#2941) takes them, without its
                 // bodies read again (mitcad#2950). A file without any keeps
@@ -505,6 +550,15 @@ impl<K: Kernel> Document<K> {
                 // What a design without bodies no longer has, said again
                 // until it is repaired (mitcad#3537).
                 messages.extend(self.state.gone_reference_lines(component, &link));
+                // Its user parameters, for a link that has not taken them
+                // (mitcad#6566); else those it no longer has, said again.
+                if self.state.wants_parameters(component)
+                    && let Some(given) = unchanged_parameters(&text, &resolved)
+                {
+                    parameters.push((component, given));
+                } else {
+                    messages.extend(self.state.gone_parameter_lines(component));
+                }
                 continue;
             }
             // The board's layers that could not be built (mitcad#3161).
@@ -546,6 +600,32 @@ impl<K: Kernel> Document<K> {
                     super::linked_properties::design_properties(design, top),
                 ));
             }
+            // And its design policy (mitcad#6600): a changed design's once
+            // it is taken, below; that of an unchanged one now, for a link
+            // that did not take it yet.
+            let mut policy = source
+                .as_ref()
+                .ok()
+                .and_then(|design| policy_to_take(design, component, &link, !once));
+            if once && let Some(taken) = policy.take() {
+                messages.extend(self.state.taken_policy_line(taken, &link.path));
+                policies.push(taken);
+            }
+            // Its user parameters, when it is taken as a skeleton
+            // (mitcad#6566): of an unchanged file only while the link has
+            // not taken them.
+            let given = match &source {
+                Ok(design)
+                    if link.board.is_none()
+                        && link.parts.is_none()
+                        && (!once
+                            || link.references.is_none()
+                            || self.state.wants_parameters(component)) =>
+                {
+                    Some(super::linked_parameters::design_parameters(design, &text))
+                }
+                _ => None,
+            };
             let read = LinkRead {
                 component,
                 source,
@@ -555,6 +635,20 @@ impl<K: Kernel> Document<K> {
             };
             let taken = (trees.len(), updates.len());
             self.read_linked_design(link, read, messages, trees, &mut updates)?;
+            // With its sketches and construction geometry (an update with
+            // references), never without them.
+            let skeleton = updates.len() > taken.1 && updates.last().is_some_and(|u| u.7.is_some());
+            match given {
+                Some(given) if skeleton => parameters.push((component, given)),
+                _ if taken == (trees.len(), updates.len()) => {
+                    messages.extend(self.state.kept_parameters_line(component));
+                }
+                _ => {}
+            }
+            // A design that could not be taken leaves the policy too.
+            if taken != (trees.len(), updates.len()) {
+                policies.extend(policy);
+            }
             // Reported only for a board that took its file: one that could
             // not be taken keeps its bodies, layers and all.
             if !left_out.is_empty() && taken != (trees.len(), updates.len()) {
@@ -646,6 +740,7 @@ impl<K: Kernel> Document<K> {
                     let none = LinkReferences {
                         top: read.top,
                         items: Vec::new(),
+                        parameters: false,
                     };
                     let (update, lines) = self
                         .state
@@ -932,16 +1027,28 @@ fn unchanged_switch(link: &ExternalLink, text: &str, resolved: &Path) -> Option<
     super::link_references::plain_link_switches(link, &source).then_some(source)
 }
 
+/// The user parameters of the unchanged design file `text` (read from
+/// `resolved`) for a skeleton link that has not taken them (mitcad#6566);
+/// None when it has none, or cannot be read, which leaves the link as it is.
+fn unchanged_parameters(
+    text: &str,
+    resolved: &Path,
+) -> Option<super::linked_parameters::ReadParameters> {
+    let (source, _) = crate::file::load_state_at(text, resolved).ok()?;
+    let given = super::linked_parameters::design_parameters(&source, text);
+    (!given.is_empty()).then_some(given)
+}
+
 /// What [`Document::read_linked_design`] reads a linked design from: its
 /// definition (or why it could not be read), the file it is followed to,
 /// the digest the link takes, and whether the file is unchanged (read only
 /// for the materials of a link made before them, mitcad#1923).
 pub(super) struct LinkRead<'a> {
-    pub(super) component: ComponentUid,
-    pub(super) source: Result<DocState, ModelError>,
-    pub(super) resolved: &'a Path,
+    pub component: ComponentUid,
+    pub source: Result<DocState, ModelError>,
+    pub resolved: &'a Path,
     pub(super) digest: String,
-    pub(super) once: bool,
+    pub once: bool,
 }
 
 /// Puts linked designs read again into a state (`update_links`,

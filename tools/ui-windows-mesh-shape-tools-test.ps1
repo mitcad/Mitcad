@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/MeshShapeCommands.cpp core/model/src/mesh_tools core/model/src/features/mesh_shape_tools.rs tools/cli
+# check-all sources: app/commands/MeshShapeCommands.cpp core/model-leaves/src/mesh_tools core/model/src/features/mesh_shape_tools.rs tools/cli
 # Mesh tools that change a mesh's shape (mitcad#2515) in the build VM: the
 # shared steps tools/ui-scripts/mesh-shape-tools.mitcad-ui (also run by
 # tools/ui-mesh-shape-tools-test.sh and tools/ui-macos-mesh-shape-tools-test.sh)

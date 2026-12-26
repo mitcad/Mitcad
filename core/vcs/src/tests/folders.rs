@@ -548,6 +548,19 @@ fn a_deleted_design_or_folder_stays_in_the_history() {
     .unwrap();
     let recorded = repo.resolve("HEAD").unwrap();
 
+    // A dry run says what would go and changes nothing (mitcad#6695).
+    let before = super::project_files::files_of(repo.root());
+    let planned = run(
+        &repo,
+        json!({"cmd": "delete", "path": "parts/a.mitcad", "dry_run": true, "author": AUTHOR}),
+    );
+    assert_eq!(planned["error"], Value::Null, "{planned}");
+    assert_eq!(planned["commit"], Value::Null, "{planned}");
+    assert_eq!(planned["dry_run"], true);
+    assert_eq!(planned["deleted_designs"], json!(["parts/a.mitcad"]));
+    assert_eq!(super::project_files::files_of(repo.root()), before);
+    assert_eq!(repo.resolve("HEAD").unwrap(), recorded);
+
     // The only design of a folder: the folder stays, kept by its
     // placeholder.
     let deleted = done(&repo, json!({"cmd": "delete", "path": "parts/a.mitcad"}));
@@ -855,6 +868,12 @@ fn designs_locked_by_someone_else_are_not_moved_or_deleted() {
         json!({"cmd": "delete", "path": "part.mitcad", "session": SA}),
         "locked",
     );
+    refused(
+        &a,
+        json!({"cmd": "delete", "path": "part.mitcad", "session": SA, "force": true,
+               "dry_run": true}),
+        "locked",
+    );
     // B moves its own locked design.
     done(
         &b,
@@ -883,4 +902,64 @@ fn designs_locked_by_someone_else_are_not_moved_or_deleted() {
         &a,
         json!({"cmd": "move", "from": "part.mitcad", "to": "moved.mitcad", "session": SA}),
     );
+}
+
+#[test]
+fn a_new_design_can_start_with_a_default_material() {
+    // mitcad#6570: the application's Default material for new designs.
+    let scratch = Scratch::new("folders-start-material");
+    let repo = empty_project(&scratch);
+    let opened = |name: &str| {
+        let text = fs::read_to_string(repo.root().join(name)).unwrap();
+        Document::from_json(&text, MockKernel::default()).unwrap()
+    };
+    let root = mitcad_model::ids::ComponentUid::ROOT;
+    // Each preset, with the other preferences or without them.
+    for (name, preset, ground_first) in [
+        ("hybrid.mitcad", "hybrid", true),
+        ("assembly.mitcad", "assembly", false),
+        ("part.mitcad", "part", false),
+    ] {
+        done(
+            &repo,
+            json!({"cmd": "new_design", "path": name, "preset": preset, "units": "mm",
+                   "ground_first": ground_first, "material": "mitcad/pla"}),
+        );
+        let doc = opened(name);
+        assert_eq!(doc.component_material(root), Some("pla"), "{name}");
+        assert!(doc.custom_materials().is_empty(), "{name}");
+        assert!(
+            doc.assembly()
+                .occurrences
+                .iter()
+                .all(|o| o.grounded == ground_first)
+        );
+    }
+    // Steel, the built-in default, names nothing: the file as without it.
+    done(
+        &repo,
+        json!({"cmd": "new_design", "path": "steel.mitcad", "material": "mitcad/steel"}),
+    );
+    done(&repo, json!({"cmd": "new_design", "path": "plain.mitcad"}));
+    assert_eq!(
+        fs::read_to_string(repo.root().join("steel.mitcad")).unwrap(),
+        fs::read_to_string(repo.root().join("plain.mitcad")).unwrap()
+    );
+    // No such material, no key, or with a design's own text: refused,
+    // nothing written.
+    for command in [
+        json!({"cmd": "new_design", "path": "a.mitcad", "author": AUTHOR,
+               "material": "mitcad/no-such-material"}),
+        json!({"cmd": "new_design", "path": "b.mitcad", "author": AUTHOR, "material": 7}),
+        json!({"cmd": "new_design", "path": "c.mitcad", "author": AUTHOR,
+               "material": "mitcad/pla", "text": mitcad_model::file::empty_design()}),
+    ] {
+        assert!(repo.command(&command.to_string()).is_err(), "{command}");
+    }
+    for name in ["a", "b", "c"] {
+        assert!(
+            !repo.root().join(format!("{name}.mitcad")).exists(),
+            "{name}"
+        );
+    }
 }

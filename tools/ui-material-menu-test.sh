@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/print app/MainWindowContextMenu.cpp app/framework/TestDriver.cpp app/commands/MaterialCommands.cpp core/model tools/cli app/files/FileCommands.cpp app/framework/QuickAccessGroup.cpp
+# check-all sources: app/browser app/print app/MainWindowContextMenu.cpp app/framework/TestDriver.cpp app/commands/MaterialCommands.cpp core/model core/model-commands core/model-leaves core/model-cam tools/cli app/files/FileCommands.cpp app/framework/QuickAccessGroup.cpp
 # Material ▸ of the context menus (mitcad#1046) through the real UI, on
 # three boxes of the default material (Steel) in a design with a material
 # of its own (Acme PETG) and a user library with Shop PETG:

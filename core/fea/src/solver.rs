@@ -3,7 +3,8 @@
 //! automatically by the memory they need:
 //!
 //! - **Direct:** a sparse LDLᵀ factorisation by faer (MIT, mitcad#3331):
-//!   an approximate minimum degree ordering keeps the factor's fill small,
+//!   an approximate minimum degree ordering of the nodes (rows of one
+//!   pattern, mitcad#6544) keeps the factor's fill small,
 //!   a symbolic analysis gives the factor's pattern and so its exact size
 //!   before any number of it is computed, and the numeric factorisation
 //!   runs column by column or by supernodes (dense blocks), whichever faer
@@ -28,6 +29,8 @@ use std::sync::Arc;
 
 use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
 use faer::linalg::cholesky::ldlt::factor::{LdltError, LdltRegularization};
+use faer::perm::PermRef;
+use faer::sparse::linalg::amd;
 use faer::sparse::linalg::cholesky::supernodal::SupernodalLdltRef;
 use faer::sparse::linalg::cholesky::{
     CholeskySymbolicParams, LdltRef, SymbolicCholesky, SymbolicCholeskyRaw, SymmetricOrdering,
@@ -131,9 +134,7 @@ impl Prepared {
     pub fn memory(&self) -> u64 {
         match self {
             Prepared::Direct(ldlt) => ldlt.memory(),
-            Prepared::Iterative(pcg) => {
-                (pcg.a.nnz() as u64) * 16 + (pcg.a.n as u64) * 8 * 9 + pcg.amg.memory()
-            }
+            Prepared::Iterative(pcg) => (pcg.amg.matrix().rows as u64) * 8 * 9 + pcg.amg.memory(),
         }
     }
 
@@ -148,10 +149,14 @@ impl Prepared {
 }
 
 fn iterative_memory(a: &CsrMatrix) -> u64 {
-    // The matrix (values and columns), the multigrid hierarchy (its coarse
-    // matrices and prolongators, about one and a half times the matrix for
-    // elasticity) and nine vectors.
-    (a.nnz() as u64) * 16 * 5 / 2 + (a.n as u64) * 8 * 9
+    // For each of the matrix' stored entries: the matrix, which is the
+    // multigrid hierarchy's finest level (a value and a column, 12 bytes),
+    // the coarse matrices and the prolongators both ways (about one and a
+    // half times it for elasticity, 16 to 20) and the smoothers' copies (6
+    // to 8); and nine vectors (mitcad#6544). The hierarchy's set-up holds a
+    // product (`A P`) for a while instead of the smoothers, which this does
+    // not count.
+    (a.nnz() as u64) * 40 + (a.n as u64) * 8 * 9
 }
 
 /// The same of a matrix that is not there yet, by its stored entries and
@@ -198,41 +203,74 @@ pub fn prepare_with(
     name: &dyn Fn(usize) -> (usize, usize),
     near: Option<&NearNullSpace>,
 ) -> Result<Prepared, FeaError> {
-    let iterative_bytes = iterative_memory(&a);
-    let limit = settings.memory_limit;
-    let too_large = |needed| FeaError::TooLarge {
-        dofs: a.n,
-        needed,
-        limit,
-    };
-    // The symbolic analysis (the ordering and the factor's pattern) needs
-    // memory of the matrix' size only, so it is run whenever the direct
-    // solver may be chosen.
-    let symbolic = match settings.choice {
-        SolverChoice::Iterative if iterative_bytes > limit => {
-            return Err(too_large(iterative_bytes));
-        }
-        SolverChoice::Iterative => None,
-        SolverChoice::Direct | SolverChoice::Auto => {
-            control.check()?;
-            let symbolic = SymbolicLdlt::analyse(&a)?;
-            let direct_bytes = symbolic.factor_memory();
-            match method_for(settings.choice, direct_bytes, iterative_bytes, limit) {
-                Some(Method::Direct) => Some(symbolic),
-                Some(Method::Iterative) => None,
-                None if settings.choice == SolverChoice::Auto => {
-                    return Err(too_large(direct_bytes.min(iterative_bytes)));
+    let plan = Plan::of(&a, settings, control)?;
+    prepare_planned(a, &plan, settings, control, name, near)
+}
+
+/// How the matrices of one pattern are solved: the method chosen and, for
+/// the direct solver, their symbolic analysis. An analysis that solves the
+/// same pattern again and again (Newton's iterations, mitcad#7009) chooses
+/// once; nothing in it depends on the matrix' values.
+pub(crate) enum Plan {
+    /// Factorised, by this analysis.
+    Direct(Arc<SymbolicLdlt>),
+    /// Conjugate gradients.
+    Iterative,
+}
+
+impl Plan {
+    /// The plan for matrices of `a`'s pattern by `settings`; refused when
+    /// neither solver fits in the memory allowed.
+    pub(crate) fn of(
+        a: &CsrMatrix,
+        settings: &SolverSettings,
+        control: &Control,
+    ) -> Result<Self, FeaError> {
+        let iterative_bytes = iterative_memory(a);
+        let limit = settings.memory_limit;
+        let too_large = |needed| FeaError::TooLarge {
+            dofs: a.n,
+            needed,
+            limit,
+        };
+        // The symbolic analysis (the ordering and the factor's pattern) needs
+        // memory of the matrix' size only, so it is run whenever the direct
+        // solver may be chosen.
+        match settings.choice {
+            SolverChoice::Iterative if iterative_bytes > limit => Err(too_large(iterative_bytes)),
+            SolverChoice::Iterative => Ok(Plan::Iterative),
+            SolverChoice::Direct | SolverChoice::Auto => {
+                control.check()?;
+                let symbolic = SymbolicLdlt::analyse(a)?;
+                let direct_bytes = symbolic.factor_memory();
+                match method_for(settings.choice, direct_bytes, iterative_bytes, limit) {
+                    Some(Method::Direct) => Ok(Plan::Direct(Arc::new(symbolic))),
+                    Some(Method::Iterative) => Ok(Plan::Iterative),
+                    None if settings.choice == SolverChoice::Auto => {
+                        Err(too_large(direct_bytes.min(iterative_bytes)))
+                    }
+                    None => Err(too_large(direct_bytes)),
                 }
-                None => return Err(too_large(direct_bytes)),
             }
         }
-    };
+    }
+}
+
+/// [`prepare_with`] by the `plan` of the matrix' pattern.
+pub(crate) fn prepare_planned(
+    a: CsrMatrix,
+    plan: &Plan,
+    settings: &SolverSettings,
+    control: &Control,
+    name: &dyn Fn(usize) -> (usize, usize),
+    near: Option<&NearNullSpace>,
+) -> Result<Prepared, FeaError> {
     control.report(Stage::Factorisation, 0.0);
-    let prepared = match symbolic {
-        Some(symbolic) => {
-            Prepared::Direct(SparseLdlt::factor(&a, Arc::new(symbolic), control, name)?)
+    let prepared = match plan {
+        Plan::Direct(symbolic) => {
+            Prepared::Direct(SparseLdlt::factor(&a, Arc::clone(symbolic), control, name)?)
         }
-        None => {
+        Plan::Iterative => {
             let scalar;
             let near = match near {
                 Some(near) => near,
@@ -246,6 +284,28 @@ pub fn prepare_with(
     };
     control.report(Stage::Factorisation, 1.0);
     Ok(prepared)
+}
+
+/// The symbolic analysis of `a` when [`prepare_with`] would factorise it:
+/// none when the settings, the factor's size or the memory allowed take the
+/// iterative solver, or refuse the model.
+pub(crate) fn analyse_direct(
+    a: &CsrMatrix,
+    settings: &SolverSettings,
+    control: &Control,
+) -> Result<Option<SymbolicLdlt>, FeaError> {
+    if settings.choice == SolverChoice::Iterative {
+        return Ok(None);
+    }
+    control.check()?;
+    let symbolic = SymbolicLdlt::analyse(a)?;
+    let method = method_for(
+        settings.choice,
+        symbolic.factor_memory(),
+        iterative_memory(a),
+        settings.memory_limit,
+    );
+    Ok((method == Some(Method::Direct)).then_some(symbolic))
 }
 
 /// The symbolic analysis of a symmetric matrix' sparse LDLᵀ factorisation
@@ -289,10 +349,18 @@ impl SymbolicLdlt {
             col_ptr.push(row_idx.len());
         }
         let pattern = SymbolicSparseColMatRef::new_checked(n, n, &col_ptr, None, &row_idx);
+        let by_blocks = order_by_blocks(a)?;
         let symbolic = factorize_symbolic_cholesky(
             pattern,
             Side::Lower,
-            SymmetricOrdering::Amd,
+            match &by_blocks {
+                Some((order, place)) => {
+                    let order =
+                        PermRef::<usize, usize>::new_checked(order.as_slice(), place.as_slice(), n);
+                    SymmetricOrdering::Custom(order)
+                }
+                None => SymmetricOrdering::Amd,
+            },
             CholeskySymbolicParams::default(),
         )
         .map_err(|_| no_memory())?;
@@ -325,6 +393,29 @@ impl SymbolicLdlt {
     /// The entries of the factor L, its diagonal (D) included.
     pub fn factor_entries(&self) -> usize {
         self.symbolic.len_val()
+    }
+
+    /// The multiplications (each with its addition) of a numeric
+    /// factorisation, about: the sum of the squares of the factor's column
+    /// lengths.
+    pub(crate) fn factor_work(&self) -> f64 {
+        let square = |length: usize| (length as f64).powi(2);
+        match self.symbolic.raw() {
+            SymbolicCholeskyRaw::Simplicial(raw) => raw
+                .col_ptr()
+                .windows(2)
+                .map(|column| square(column[1] - column[0]))
+                .sum(),
+            // A supernode's columns: its dense block's triangle and the
+            // rows below it.
+            SymbolicCholeskyRaw::Supernodal(raw) => (0..raw.n_supernodes())
+                .map(|index| {
+                    let columns = raw.supernode_end()[index] - raw.supernode_begin()[index];
+                    let below = raw.supernode(index).pattern().len();
+                    (1..=columns).map(|k| square(below + k)).sum::<f64>()
+                })
+                .sum(),
+        }
     }
 
     /// The bytes the direct solver needs: the factor's values, its
@@ -372,6 +463,89 @@ impl SymbolicLdlt {
             }
         }
     }
+}
+
+/// The first row of each block of `a`, then its rows: neighbouring rows of
+/// one pattern that are coupled to each other (a node's displacement
+/// components) are one block.
+fn pattern_blocks(a: &CsrMatrix) -> Vec<usize> {
+    let mut start = vec![0];
+    for row in 1..a.n {
+        let (above, cols) = (a.row_cols(row - 1), a.row_cols(row));
+        let one = above.len() == cols.len()
+            && cols.binary_search(&(row - 1)).is_ok()
+            && cols.binary_search(&row).is_ok()
+            && above == cols;
+        if !one {
+            start.push(row);
+        }
+    }
+    if a.n > 0 {
+        start.push(a.n);
+    }
+    start
+}
+
+/// An ordering of a matrix' rows: the old row at each new place, and the new
+/// place of each old row.
+type RowOrder = (Vec<usize>, Vec<usize>);
+
+/// The approximate minimum degree ordering of the blocks of `a`
+/// ([`pattern_blocks`]), each block's rows one after another
+/// (`order[new]` is the old row, `place[old]` the new one); none when every
+/// row is a block of its own, which the library orders as it is.
+///
+/// Rows of one pattern are eliminated together by the ordering anyway; told
+/// so beforehand, it reads a graph of a node for every three unknowns and
+/// one entry for nine, where reading the whole matrix took a large study's
+/// solve longer than its iterations (mitcad#6544).
+fn order_by_blocks(a: &CsrMatrix) -> Result<Option<RowOrder>, FeaError> {
+    let start = pattern_blocks(a);
+    let blocks = start.len() - 1;
+    if blocks == a.n || blocks == 0 {
+        return Ok(None);
+    }
+    let mut block_of = vec![0usize; a.n];
+    for block in 0..blocks {
+        block_of[start[block]..start[block + 1]].fill(block);
+    }
+    // The lower triangle by columns, as the matrix' own: a block couples
+    // with all of another or with none of it, so its first row says which.
+    let mut col_ptr = Vec::with_capacity(blocks + 1);
+    let mut row_idx = Vec::new();
+    col_ptr.push(0);
+    for block in 0..blocks {
+        for &col in a.row_cols(start[block]) {
+            let other = block_of[col];
+            if other >= block && start[other] == col {
+                row_idx.push(other);
+            }
+        }
+        col_ptr.push(row_idx.len());
+    }
+    let (mut order, mut place) = (vec![0usize; blocks], vec![0usize; blocks]);
+    let mut workspace = MemBuffer::try_new(amd::order_maybe_unsorted_scratch::<usize>(
+        blocks,
+        row_idx.len(),
+    ))
+    .map_err(|_| no_memory())?;
+    amd::order_maybe_unsorted(
+        &mut order,
+        &mut place,
+        SymbolicSparseColMatRef::new_checked(blocks, blocks, &col_ptr, None, &row_idx),
+        amd::Control::default(),
+        MemStack::new(&mut workspace),
+    )
+    .map_err(|_| no_memory())?;
+    let rows: Vec<usize> = order
+        .iter()
+        .flat_map(|&block| start[block]..start[block + 1])
+        .collect();
+    let mut places = vec![0usize; a.n];
+    for (new, &old) in rows.iter().enumerate() {
+        places[old] = new;
+    }
+    Ok(Some((rows, places)))
 }
 
 fn no_memory() -> FeaError {
@@ -497,20 +671,44 @@ impl SparseLdlt {
         self.symbolic.factor_memory()
     }
 
+    /// The analysis it was factorised by.
+    #[cfg(test)]
+    pub(crate) fn symbolic(&self) -> &Arc<SymbolicLdlt> {
+        &self.symbolic
+    }
+
     /// Solves `A x = b`.
     pub fn solve(&self, b: &[f64], control: &Control) -> Result<Vec<f64>, FeaError> {
+        let mut x = b.to_vec();
+        self.solve_columns(&mut x, 1, control)?;
+        Ok(x)
+    }
+
+    /// Solves `A X = B` in place for `columns` right-hand sides, one after
+    /// another in `x`: together they cost much less than one by one.
+    pub(crate) fn solve_columns(
+        &self,
+        x: &mut [f64],
+        columns: usize,
+        control: &Control,
+    ) -> Result<(), FeaError> {
         control.check()?;
         let symbolic = &self.symbolic;
-        let mut x = b.to_vec();
-        let mut workspace = MemBuffer::try_new(symbolic.solve_scratch).map_err(|_| no_memory())?;
+        let scratch = if columns == 1 {
+            symbolic.solve_scratch
+        } else {
+            symbolic
+                .symbolic
+                .solve_in_place_scratch::<f64>(columns, Par::Seq)
+        };
+        let mut workspace = MemBuffer::try_new(scratch).map_err(|_| no_memory())?;
         LdltRef::new(&symbolic.symbolic, &self.values).solve_in_place_with_conj(
             Conj::No,
-            MatMut::from_column_major_slice_mut(&mut x, symbolic.n, 1),
+            MatMut::from_column_major_slice_mut(x, symbolic.n, columns),
             Par::Seq,
             MemStack::new(&mut workspace),
         );
-        control.check()?;
-        Ok(x)
+        control.check()
     }
 }
 
@@ -519,7 +717,7 @@ impl SparseLdlt {
 /// in f64, or on the GPU in f32 inside the CPU's outer method in f64
 /// ([`crate::compute`]).
 pub struct AmgPcg {
-    a: Arc<CsrMatrix>,
+    /// The hierarchy, whose finest level is the system's matrix.
     amg: Arc<Amg>,
     inner: Box<dyn InnerSolver>,
     precision: Precision,
@@ -538,15 +736,14 @@ impl AmgPcg {
         settings: &SolverSettings,
         control: &Control,
     ) -> Result<Self, FeaError> {
-        let amg = Arc::new(Amg::new(&a, near, control)?);
-        let a = Arc::new(a);
-        let max_iterations = settings.max_iterations.unwrap_or((10 * a.n).max(1000));
+        let n = a.n;
+        let amg = Arc::new(Amg::new(a, near, control)?);
+        let max_iterations = settings.max_iterations.unwrap_or((10 * n).max(1000));
         let (inner, precision, device) =
-            compute::prepare(a.n, settings.compute, control, |backend| {
-                backend.sparse(&a, &amg, control)
+            compute::prepare(n, settings.compute, control, |backend| {
+                backend.sparse(&amg, control)
             })?;
         Ok(Self {
-            a,
             amg,
             inner,
             precision,
@@ -584,9 +781,9 @@ impl AmgPcg {
         start: Option<&[f64]>,
         control: &Control,
     ) -> Result<(Vec<f64>, usize), FeaError> {
-        let a = &self.a;
+        let a = self.amg.matrix();
         compute::solve(
-            &|x, y| compute::mul_parallel(a, x, y),
+            &|x, y| a.mul(x, y),
             b,
             start,
             self.inner.as_ref(),
@@ -753,4 +950,107 @@ pub fn solve_gmres(
 
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `k` by `k` by `k` grid of nodes of three components, each coupled
+    /// to itself and its six neighbours, the first node's first component
+    /// held (it has two unknowns).
+    fn elastic_grid(k: usize) -> CsrMatrix {
+        let nodes = k * k * k;
+        let first = |node: usize| (3 * node).saturating_sub(1);
+        let components = |node: usize| first(node)..3 * node + 2;
+        let mut rows = Vec::new();
+        for node in 0..nodes {
+            let (x, y, z) = (node % k, node / k % k, node / (k * k));
+            let mut near = vec![node];
+            for (at, step) in [(x, 1), (y, k), (z, k * k)] {
+                if at > 0 {
+                    near.push(node - step);
+                }
+                if at + 1 < k {
+                    near.push(node + step);
+                }
+            }
+            near.sort_unstable();
+            let cols: Vec<usize> = near.into_iter().flat_map(components).collect();
+            for _ in components(node) {
+                rows.push(cols.clone());
+            }
+        }
+        let mut a = CsrMatrix::from_pattern(rows);
+        for row in 0..a.n {
+            for entry in a.row_start[row]..a.row_start[row + 1] {
+                let col = a.cols[entry];
+                a.vals[entry] = if col == row { 30.0 } else { -1.0 };
+            }
+        }
+        a
+    }
+
+    #[test]
+    fn a_nodes_components_are_one_block() {
+        let a = elastic_grid(3);
+        assert_eq!(a.n, 80);
+        let blocks = pattern_blocks(&a);
+        assert_eq!(blocks.len(), 28);
+        assert_eq!(blocks[..4], [0, 2, 5, 8]);
+        assert_eq!(blocks[27], 80);
+    }
+
+    #[test]
+    fn ordering_the_blocks_is_a_permutation_and_keeps_the_factor_small() {
+        let a = elastic_grid(8);
+        let (order, place) = order_by_blocks(&a).expect("ordered").expect("blocks");
+        assert_eq!(order.len(), a.n);
+        for (new, &old) in order.iter().enumerate() {
+            assert_eq!(place[old], new);
+        }
+        // Against the ordering of every unknown on its own: the same rule on
+        // the same graph, so about the same factor.
+        let symbolic = SymbolicLdlt::analyse(&a).expect("analysed");
+        let single = factorize_symbolic_cholesky(
+            SymbolicSparseColMatRef::new_checked(
+                a.n,
+                a.n,
+                &symbolic.col_ptr,
+                None,
+                &symbolic.row_idx,
+            ),
+            Side::Lower,
+            SymmetricOrdering::Amd,
+            CholeskySymbolicParams::default(),
+        )
+        .expect("analysed");
+        let (blocks, single) = (symbolic.factor_entries() as f64, single.len_val() as f64);
+        assert!(blocks < 1.5 * single, "{blocks} entries, {single} singly");
+        // And the factor solves.
+        let control = Control::none();
+        let ldlt = SparseLdlt::factor(&a, Arc::new(symbolic), &control, &|k| (k, 0))
+            .expect("positive definite");
+        let wanted: Vec<f64> = (0..a.n).map(|k| (k as f64 * 0.3).sin()).collect();
+        let mut b = vec![0.0; a.n];
+        a.mul(&wanted, &mut b);
+        let x = ldlt.solve(&b, &control).expect("solves");
+        for (x, wanted) in x.iter().zip(&wanted) {
+            assert!((x - wanted).abs() < 1e-10, "{x} for {wanted}");
+        }
+    }
+
+    #[test]
+    fn single_unknowns_are_ordered_as_they_are() {
+        // A chain: no two rows have one pattern.
+        let n = 20;
+        let rows = (0..n)
+            .map(|k: usize| (k.saturating_sub(1)..(k + 2).min(n)).collect())
+            .collect();
+        let a = CsrMatrix::from_pattern(rows);
+        assert_eq!(pattern_blocks(&a).len(), n + 1);
+        assert!(order_by_blocks(&a).expect("ordered").is_none());
+        let empty = CsrMatrix::from_pattern(Vec::new());
+        assert!(order_by_blocks(&empty).expect("ordered").is_none());
+    }
 }

@@ -231,10 +231,11 @@ void readableTests() {
     checkRows(where, rows);
     CHECK(under(countersink), QStringLiteral("%1: the countersink's field at %2, its label at %3")
                                   .arg(where, rectText(countersink.box), rectText(countersink.label)));
-    if (depth.label->sizeHint().width() + kSpacing + depth.box->readableWidth() <= narrow &&
-        rows[0].label->sizeHint().width() + kSpacing + rows[0].box->readableWidth() <= narrow) {
-      CHECK(sideBySide(depth), QStringLiteral("%1: Depth's field at %2, beside it fits").arg(where, rectText(depth.box)));
-    }
+    // Diameter and Depth have shorter labels: their fields still fit beside.
+    CHECK(depth.label->sizeHint().width() + kSpacing + depth.box->readableWidth() <= narrow &&
+              rows[0].label->sizeHint().width() + kSpacing + rows[0].box->readableWidth() <= narrow,
+          QStringLiteral("%1: Diameter and Depth fit beside their labels").arg(where));
+    CHECK(sideBySide(depth), QStringLiteral("%1: Depth's field at %2, beside it fits").arg(where, rectText(depth.box)));
   }
 
   // The mark hidden: the field needs less, and still shows its value whole.

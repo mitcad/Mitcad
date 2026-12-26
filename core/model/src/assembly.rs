@@ -28,7 +28,7 @@ use std::sync::{PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, LARGEST_U32_ID, OccurrenceUid};
 use crate::policy::Policy;
 use crate::transform::Transform;
 
@@ -148,6 +148,13 @@ pub struct ExternalLink {
     /// None: a design linked for its bodies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub references: Option<LinkReferences>,
+    /// The linked component took the design policy of its design, as the
+    /// file with this `digest` has it (mitcad#6600,
+    /// `document/linked_policy.rs`). False in a design saved before: its
+    /// next update takes it once, even when the file is unchanged. Never
+    /// set for a board, whose file has no policy.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub policy: bool,
 }
 
 /// The sketches and construction planes, axes and points of a linked
@@ -165,6 +172,13 @@ pub struct LinkReferences {
     pub top: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<LinkedReference>,
+    /// The link took the design's user parameters (mitcad#6566,
+    /// `document/linked_parameters.rs`), all of them. False in a design
+    /// saved before, or while one of them is refused here: the design is
+    /// read for them when its links are next updated, also when its file
+    /// is unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parameters: bool,
 }
 
 /// One sketch, construction plane, axis or point of a linked design without
@@ -354,6 +368,11 @@ pub struct TreeOptions {
     /// last read as.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// A library part's threads modeled (mitcad#6716, Modeled Threads,
+    /// `crate::modeled_threads`). A design file has it at its top level, so
+    /// that a MitCad without the choice opens the design.
+    #[serde(skip)]
+    pub modeled_threads: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -887,7 +906,8 @@ impl Assembly {
     /// body that went. While the link records none (saved before
     /// mitcad#6301, a BUILD part, which has no link) they are numbered by
     /// their places.
-    pub(crate) fn part_numbers(
+    #[doc(hidden)]
+    pub fn part_numbers(
         &self,
         component: ComponentUid,
         part: FeatureUid,
@@ -1103,7 +1123,8 @@ impl Assembly {
     }
 
     /// The next free `<base><n>` component name.
-    pub(crate) fn unused_name(&self, base: &str) -> String {
+    #[doc(hidden)]
+    pub fn unused_name(&self, base: &str) -> String {
         (1..)
             .map(|n| format!("{base}{n}"))
             .find(|name| *name != self.root_name && self.components.iter().all(|c| &c.name != name))
@@ -1135,6 +1156,30 @@ impl Assembly {
         uid
     }
 
+    /// Whether both hold the same but for the numbers the next component
+    /// and occurrence take, which no evaluation reads: after an undo they
+    /// can be larger than they were (mitcad#6877,
+    /// `document/parameter_numbers.rs`).
+    pub(crate) fn same_but_counters(&self, other: &Self) -> bool {
+        let Self {
+            root_name,
+            components,
+            occurrences,
+            active,
+            next_component: _,
+            next_occurrence: _,
+            root_policy,
+            poses,
+            index: _,
+        } = self;
+        *active == other.active
+            && *root_name == other.root_name
+            && *root_policy == other.root_policy
+            && *poses == other.poses
+            && *occurrences == other.occurrences
+            && *components == other.components
+    }
+
     /// A component's policy (the general defaults for one that does not
     /// exist).
     pub fn policy(&self, uid: ComponentUid) -> Policy {
@@ -1145,7 +1190,8 @@ impl Assembly {
     }
 
     /// Sets a component's policy; false when it does not exist.
-    pub(crate) fn set_policy(&mut self, uid: ComponentUid, policy: Policy) -> bool {
+    #[doc(hidden)]
+    pub fn set_policy(&mut self, uid: ComponentUid, policy: Policy) -> bool {
         if uid.is_root() {
             self.root_policy = policy;
             return true;
@@ -1222,7 +1268,8 @@ impl Assembly {
 
     /// Occurrences available at a recomputed timeline position. Definition
     /// state retains inactive pattern IDs for edits, undo and file round trips.
-    pub(crate) fn at_placements(&self, placements: &BTreeMap<OccurrenceUid, Transform>) -> Self {
+    #[doc(hidden)]
+    pub fn at_placements(&self, placements: &BTreeMap<OccurrenceUid, Transform>) -> Self {
         let mut assembly = self.clone();
         assembly
             .occurrences
@@ -1370,6 +1417,40 @@ impl Assembly {
         paths
     }
 
+    /// The paths through which a flexible occurrence of `outer` moves the
+    /// joints of `inner` (mitcad#1805, mitcad#6507): from `outer` down
+    /// through flexible occurrences only, to one that places `inner`; an
+    /// empty one when the two are the same.
+    pub(crate) fn flexible_paths(
+        &self,
+        outer: ComponentUid,
+        inner: ComponentUid,
+    ) -> Vec<Vec<OccurrenceUid>> {
+        self.index.count(self.occurrences.len());
+        let flexible: Vec<&Occurrence> = self
+            .occurrences
+            .iter()
+            .filter(|o| o.flexible.is_some())
+            .collect();
+        let mut found = Vec::new();
+        let mut todo = vec![(outer, Vec::new())];
+        while let Some((component, path)) = todo.pop() {
+            if component == inner {
+                found.push(path);
+                continue;
+            }
+            if path.len() == MAX_DEPTH {
+                continue;
+            }
+            for o in flexible.iter().filter(|o| o.parent == component) {
+                let mut below = path.clone();
+                below.push(o.uid);
+                todo.push((o.component, below));
+            }
+        }
+        found
+    }
+
     /// Text of a path: occurrence names joined by `/` (`Arm:1/Pin:2`).
     pub fn path_name(&self, path: &[OccurrenceUid]) -> String {
         path.iter()
@@ -1397,8 +1478,43 @@ impl Assembly {
         Some(path)
     }
 
+    /// Gives each occurrence whose number an earlier one of its component
+    /// has the next free number, and tells how many there were
+    /// (mitcad#6555): an older Replace Component could keep a replaced
+    /// occurrence's number beside an equal one of the replacement. The
+    /// next free number is one past the component's largest, as for a new
+    /// occurrence; where a design file may not have that one, the smallest
+    /// that is free.
+    pub(crate) fn renumber_repeated(&mut self) -> usize {
+        let mut taken = BTreeSet::new();
+        let repeated: Vec<usize> = self
+            .occurrences
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| !taken.insert((o.component, o.number)))
+            .map(|(i, _)| i)
+            .collect();
+        for i in &repeated {
+            let o = &mut self.occurrences[*i];
+            let largest = taken
+                .range((o.component, 0)..=(o.component, u32::MAX))
+                .next_back()
+                .map_or(0, |(_, number)| *number);
+            o.number = if largest < LARGEST_U32_ID {
+                largest + 1
+            } else {
+                (1..=LARGEST_U32_ID)
+                    .find(|number| !taken.contains(&(o.component, *number)))
+                    .expect("fewer occurrences than numbers")
+            };
+            taken.insert((o.component, o.number));
+        }
+        repeated.len()
+    }
+
     /// Checks the structure read from a file: known components, parents
-    /// and features, no cycles, unique names and numbers.
+    /// and features, no cycles, unique component names. Occurrences'
+    /// numbers are unique after [`Assembly::renumber_repeated`].
     pub(crate) fn check(&self, features: &BTreeSet<FeatureUid>) -> Result<(), String> {
         let mut names = BTreeSet::from([self.root_name.as_str()]);
         for c in &self.components {
@@ -1444,7 +1560,6 @@ impl Assembly {
                 ));
             }
         }
-        let mut numbers = BTreeMap::new();
         for o in &self.occurrences {
             if let Some(pattern) = &o.pattern
                 && !features.contains(&pattern.feature)
@@ -1472,13 +1587,6 @@ impl Assembly {
                 return Err(format!(
                     "occurrence {}: the transform must be a rotation and a translation",
                     o.uid
-                ));
-            }
-            if numbers.insert((o.component, o.number), o.uid).is_some() {
-                return Err(format!(
-                    "occurrence {}: {} is used more than once",
-                    o.uid,
-                    self.occurrence_name(o.uid)
                 ));
             }
         }

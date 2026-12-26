@@ -1,0 +1,129 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A half ball cut by a plane along its axis, the edge between the two rounded:
+no rounding with the seam of the ball at some turns and radii, a right one
+beside them (mitcad#6419).
+
+ChFi3d_Builder::StartSol tries places along the edge for the walk's first
+section, each solved and tested by BRepBlend_Walking::PerformFirstSection.
+Two faults there left no right start:
+
+- A root has the contact in any turn of a periodic surface. It was classified
+  on the face as it was, so a contact a little before the surface's first turn
+  (-0.009 to -0.531 on a face from 0 to 2 pi) counted as outside the face it
+  lies in, and the place was passed over. A contact that is not inside the
+  face as found, but is a whole number of periods on, in the turns that begin
+  at the surface's first parameters, is now moved there
+  (BRepBlend_ClassifyInTurns). It is the same point in space; one that is
+  inside as found stays as it was.
+- The root search also ends where the distance it lessens has a least value
+  other than none. At the tip of a surface of revolution, where a turn moves
+  no point, it stopped off the ball's contact, and that was taken as the start:
+  the answer of the test of the section (TestArret) was not read. The walk's
+  own Perform makes the same test of its first point and makes no path from
+  such a start, so no rounding is lost by refusing it: the next place is tried,
+  and where no place has a section, the neighbouring faces (an edge beside an
+  earlier rounding of the new one's radius, between which and the edge's other
+  face the ball does not fit: it touches the face beyond that rounding).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6419.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 1c0e68fb5a..70106ae0df 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -32,6 +32,7 @@
+ #include <CSLib.hxx>
+ #include <CSLib_NormalStatus.hxx>
+ #include <ChFiDS_ElSpine.hxx>
++#include <ElCLib.hxx>
+ #include <Extrema_ExtPC.hxx>
+ #include <Extrema_ExtPS.hxx>
+ #include <IntSurf.hxx>
+@@ -608,6 +609,48 @@ void BRepBlend_Walking::Perform(Blend_Function&    Func,
+   InternalPerform(Func, FuncInv, Pmax);
+ }
+ 
++//=======================================================================
++// function : BRepBlend_ClassifyInTurns
++// purpose  : Where the contact (theU, theV) lies on theDomain's face. A root
++//            has it in any turn of a periodic surface: one that is not inside
++//            the face there, but in the turns that begin at the surface's
++//            first parameters, is moved into them. It is the same point in
++//            space (a half ball rounded along its cut, its seam a little
++//            before the contact at the edge's start: contacts at -0.009 to
++//            -0.531 of a face from 0 to 2 pi, no start found, mitcad#6419).
++//=======================================================================
++static TopAbs_State BRepBlend_ClassifyInTurns(const occ::handle<Adaptor3d_TopolTool>& theDomain,
++                                              const occ::handle<Adaptor3d_Surface>&   theSurf,
++                                              const double                            theTol,
++                                              double&                                 theU,
++                                              double&                                 theV)
++{
++  const TopAbs_State aState = theDomain->Classify(gp_Pnt2d(theU, theV), theTol, false);
++  if (aState == TopAbs_IN)
++  {
++    return aState;
++  }
++  double aU = theU, aV = theV;
++  if (theSurf->IsUPeriodic())
++  {
++    const double aFirst = theSurf->FirstUParameter();
++    aU                  = ElCLib::InPeriod(theU, aFirst, aFirst + theSurf->UPeriod());
++  }
++  if (theSurf->IsVPeriodic())
++  {
++    const double aFirst = theSurf->FirstVParameter();
++    aV                  = ElCLib::InPeriod(theV, aFirst, aFirst + theSurf->VPeriod());
++  }
++  if ((aU == theU && aV == theV)
++      || theDomain->Classify(gp_Pnt2d(aU, aV), theTol, false) != TopAbs_IN)
++  {
++    return aState;
++  }
++  theU = aU;
++  theV = aV;
++  return TopAbs_IN;
++}
++
+ bool BRepBlend_Walking::PerformFirstSection(Blend_Function& Func,
+                                             const double    Pdep,
+                                             math_Vector&    ParDep,
+@@ -639,15 +682,30 @@ bool BRepBlend_Walking::PerformFirstSection(Blend_Function& Func,
+     return false;
+   }
+   rsnld.Root(sol);
++  Pos1 =
++    BRepBlend_ClassifyInTurns(domain1, surf1, std::min(tolerance(1), tolerance(2)), sol(1), sol(2));
++  Pos2 =
++    BRepBlend_ClassifyInTurns(domain2, surf2, std::min(tolerance(3), tolerance(4)), sol(3), sol(4));
+   ParDep = sol;
+-  Pos1   = domain1->Classify(gp_Pnt2d(sol(1), sol(2)), std::min(tolerance(1), tolerance(2)), false);
+-  Pos2   = domain2->Classify(gp_Pnt2d(sol(3), sol(4)), std::min(tolerance(3), tolerance(4)), false);
+   if (Pos1 != TopAbs_IN || Pos2 != TopAbs_IN)
+   {
+     return false;
+   }
+ 
+-  TestArret(Func, Blend_OK, false);
++  // The search also ends where the distance it lessens has a least value that
++  // is not none, as at the tip of a surface of revolution, where a turn moves
++  // no point: the ball does not touch the faces there, and it is no section
++  // (Perform's own test of its first point, mitcad#6419).
++  if (TestArret(Func, Blend_OK, false) != Blend_OK)
++  {
++    if (BRepBlend_TracingWalk())
++    {
++      std::fprintf(stderr,
++                   "fillet walk: the search at w %.9g ends off the contact: no section\n",
++                   param);
++    }
++    return false;
++  }
+ #ifdef OCCT_DEBUG
+   if (Blend_GettraceDRAWSECT())
+   {

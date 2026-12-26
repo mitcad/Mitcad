@@ -9,8 +9,8 @@
 
 namespace mitcad {
 
-int endProcess(int code) {
-  if (abandoned_imports() > 0 || io::abandoned_faces() > 0) {
+int endProcess(int code, bool threadsLeft) {
+  if (threadsLeft || abandoned_imports() > 0 || io::abandoned_faces() > 0) {
     std::fflush(nullptr);
     std::_Exit(code);
   }

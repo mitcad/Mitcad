@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Generate Mesh on the reported design of the private test files
+# (MITCAD_MITCAD_REPORTED, github-1941/; never committed), a lattice of thin
+# struts whose one body its study Nonlinear1 meshes at 0.5 mm, for minutes
+# (mitcad#6747): the status line said 0% all the while. The first line now
+# says how large the mesh will be, the ones after it name the body and what
+# is done to it. Stopped there with Cancel Solve: the run to its end is
+# simulate-meshing-reported-whole.mitcad-ui's, twice a day. A count's word is
+# "element(s)" until the catalogue of English plurals has its forms.
+expect-ever 'View area' 60
+wait-idle 120
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-idle
+mark
+command simulate.generate_mesh
+wait-log '^Simulation mesh of Nonlinear1 started$' 60
+# The body's 14,310 cubic millimeters alone take so many elements of 0.5 mm.
+wait-log '^Message log entry [0-9]+: progress Meshing Nonlinear1, more than 97[0-9.,]+ element(s|[(]s[)]).$'
+wait-log '^Message log entry [0-9]+: progress Meshing Nonlinear1, (more than|about) [0-9.,]+ element(s|[(]s[)]): Body1, [a-z]+ the ' 30
+command simulate.cancel
+wait-log '^Simulation mesh of Nonlinear1 stopped: .*cancelled$' 60
+wait-log '^Message log entry [0-9]+: .*Meshing Nonlinear1 was canceled[.]$'
+wait-idle
+expect-never 'progress Meshing .*%'
+expect-never 'TestDriver: FAIL|Simulation mesh of Nonlinear1 refused'

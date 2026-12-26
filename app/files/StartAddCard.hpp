@@ -279,8 +279,6 @@ private:
   // The publish form's line under the subtitle (mitcad#2777): made at once,
   // with no review, unlike Submit to Community Library.
   QLabel* m_reviewNote = nullptr;
-  // The parts that keep their own licence (mitcad#6093), hidden for none.
-  QLabel* m_partsNote = nullptr;
   QWidget* m_ways = nullptr;
   QAbstractButton* m_wayNew = nullptr;
   QAbstractButton* m_wayOpen = nullptr;
@@ -344,6 +342,7 @@ private:
   QLabel* m_moveCount = nullptr;
   QListWidget* m_moveDesigns = nullptr;
   QLabel* m_moveOthers = nullptr;
+  QLabel* m_moveReleases = nullptr; // releases that stay here (mitcad#6480)
   QLabel* m_moveRemote = nullptr;
   QWidget* m_moveChoices = nullptr;
   QRadioButton* m_moveNewest = nullptr;

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 #include <vector>
 
 #include <QDebug>
@@ -435,8 +436,51 @@ QString activeComponent(const CommandContext& context) {
   }
 }
 
+// Which occurrence of its component a move of bodies or faces is seen at,
+// the definition's `context` (mitcad#6481), kept in a hidden input: for a
+// new move the one its first body or face is picked at (mitcad#6494), before
+// a pick the shown one when the component's first is hidden, so that the
+// handles are drawn there and the model takes the move's points through it;
+// an edit keeps what its feature says, none for one that says nothing (the
+// first occurrence). A move of components has its picked parent instead
+// (`parent_occurrence`).
+const QString kMoveContext = QStringLiteral("context");
+
+// The component a new move of bodies or faces started in, in the state; an
+// edit has none (CommandDef::init does not run).
+const QString kNewMove = QStringLiteral("new_move");
+
+QJsonArray occurrenceTree(const CommandContext& context);
+bool movesComponents(const CommandState& state);
+
+// A new move is seen at the occurrence its first body or face is picked at
+// (mitcad#6494, pickedContextOf); an edit stays where its feature says.
+void seeNewMoveAtPicks(CommandState& state, const CommandContext& context) {
+  const QString component = str(state.object(kNewMove), "component");
+  if (component.isEmpty()) {
+    return;
+  }
+  QStringList paths;
+  const QString key = movesComponents(state) ? QStringLiteral("bodies") : movedKey(state);
+  for (const SelectionItem& item : std::as_const(state).items(key)) {
+    paths << item.occurrence;
+  }
+  state.setText(kMoveContext, pickedContextOf(paths, component, occurrenceTree(context)));
+}
+
 void initMoveComponent(CommandState& state, const CommandContext& context) {
-  state.setText(kMoveComponent, activeComponent(context));
+  const QString component = activeComponent(context);
+  state.setText(kMoveComponent, component);
+  state.setObject(kNewMove, {{QStringLiteral("component"), component}});
+  seeNewMoveAtPicks(state, context);
+}
+
+// The definition's `context`, as the move started with it or was loaded.
+void addMoveContext(QJsonObject& def, const CommandState& state) {
+  const QString context = state.text(kMoveContext);
+  if (!context.isEmpty()) {
+    def.insert(QStringLiteral("context"), context);
+  }
 }
 
 // The active component when a new Move/Copy starts, kept in its hidden
@@ -1362,9 +1406,12 @@ QJsonObject transformOf(const CommandState& state, const CommandContext& context
   return picked(position, QStringLiteral("point"), state.items(QStringLiteral("point")).first());
 }
 
-bool loadTransform(const QJsonObject& transform, CommandState& state, const QJsonObject& feature,
-                   const CommandContext& context) {
-  // The component the edited move works in (mitcad#699).
+// The component an edited move works in (mitcad#699), and for bodies or faces
+// the occurrence of it the move is seen at (mitcad#6481), before its picks
+// and motion are loaded. The occurrence its loaded bodies or faces are at:
+// empty when the feature says none, so that they are where the view shows
+// them.
+QString loadMoveComponent(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
   if (feature.contains(QStringLiteral("uid"))) {
     try {
       state.setText(kMoveComponent, context
@@ -1375,6 +1422,13 @@ bool loadTransform(const QJsonObject& transform, CommandState& state, const QJso
     } catch (const std::exception&) {
     }
   }
+  const QString at = str(feature, "context");
+  state.setText(kMoveContext, at);
+  return !at.isEmpty() && moveFrameOccurrence(state, context) == at ? at : QString();
+}
+
+bool loadTransform(const QJsonObject& transform, CommandState& state, const QJsonObject& feature,
+                   const CommandContext& context) {
   const QString type = str(transform, "type");
   if (type == QStringLiteral("free")) {
     state.setChoice(QStringLiteral("type"), type);
@@ -1750,17 +1804,20 @@ InputDef pivotInput() {
   return textInput(QStringLiteral("pivot"), QObject::tr("Pivot")).withVisible([](const CommandState&) { return false; });
 }
 
-// The hidden component the move works in (mitcad#699).
-InputDef moveComponentInput() {
-  return textInput(kMoveComponent, QObject::tr("Component")).withVisible([](const CommandState&) { return false; });
+// The hidden component the move works in (mitcad#699) and the occurrence of
+// it the move is seen at (mitcad#6481).
+QVector<InputDef> moveComponentInputs() {
+  return {textInput(kMoveComponent, QObject::tr("Component")).withVisible([](const CommandState&) { return false; }),
+          textInput(kMoveContext, QString()).withVisible([](const CommandState&) { return false; })};
 }
 
 // Where the coordinates of the component a move works in are in the
 // design (the identity in the root): the placement of the occurrence of it
 // that Components' picks are placed in, on their picked paths (mitcad#2302:
 // a component picked inside a sub-assembly moves in its parent, drawn at
-// the parent's occurrence it was picked under), else of its first
-// occurrence.
+// the parent's occurrence it was picked under), else, for bodies and faces,
+// of the occurrence the move is seen at (kMoveContext, mitcad#6481), else
+// of its first occurrence.
 gp_Trsf moveFrame(const CommandState& state, const CommandContext& context) {
   const QString at = moveFrameOccurrence(state, context);
   if (at.isEmpty()) {
@@ -1777,8 +1834,10 @@ QString moveFrameOccurrence(const CommandState& state, const CommandContext& con
   if (component.isEmpty() || component == QStringLiteral("C0")) {
     return QString();
   }
-  return frameOccurrenceOf(movesComponents(state) ? componentPaths(state) : QStringList(), component,
-                           occurrenceTree(context));
+  if (movesComponents(state)) {
+    return frameOccurrenceOf(componentPaths(state), component, occurrenceTree(context));
+  }
+  return frameOccurrenceOf({}, component, occurrenceTree(context), state.text(kMoveContext));
 }
 
 // Move/Copy's provisional drag motion (CommandDef::dragMotion, mitcad#838):
@@ -1893,7 +1952,8 @@ CommandDef moveCommand(const CommandContext& context) {
                   takeComponentOf(item, state, context);
                 }
               },
-              false);
+              false)
+          .withOnChange(seeNewMoveAtPicks);
   const InputDef componentObjects =
       selectionInput(QStringLiteral("components"), QObject::tr("Objects"), SelectKind::Component | SelectKind::Body, 1, 0)
           .withTooltip(QObject::tr("Components in the browser, or a body a component's occurrence places"))
@@ -2013,7 +2073,7 @@ CommandDef moveCommand(const CommandContext& context) {
   def.inputs << checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
                     .withTooltip(QObject::tr("Move copies of the bodies; the originals stay"))
                     .withVisible(bodies)
-             << pivotInput() << moveComponentInput()
+             << pivotInput() << moveComponentInputs()
              << textInput(kMoveHome, QObject::tr("Active Component")).withVisible([](const CommandState&) {
                   return false;
                 });
@@ -2101,6 +2161,7 @@ CommandDef moveCommand(const CommandContext& context) {
     if (state.checked(QStringLiteral("copy"))) {
       result.def.insert(QStringLiteral("copy"), true);
     }
+    addMoveContext(result.def, state);
     return result;
   };
 
@@ -2120,8 +2181,13 @@ CommandDef moveCommand(const CommandContext& context) {
         items.append(item);
       }
       state.setItems(QStringLiteral("components"), items);
+      loadMoveComponent(feature, state, context);
     } else {
+      const QString at = loadMoveComponent(feature, state, context);
       Selection objects = bodiesOf(feature.value(QStringLiteral("bodies")).toArray());
+      for (SelectionItem& item : objects) {
+        item.occurrence = at;
+      }
       // The curves it moves (mitcad#3223).
       for (const QJsonValue& curve : feature.value(QStringLiteral("curves")).toArray()) {
         objects.append(featureCurveItem(curve.toString()));
@@ -2326,12 +2392,13 @@ CommandDef moveFaceCommand(const CommandContext& context) {
   def.inputs = {
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
           .withoutMeshes()
-          .withTooltip(QObject::tr("Faces of one body; they move together")),
+          .withTooltip(QObject::tr("Faces of one body; they move together"))
+          .withOnChange(seeNewMoveAtPicks),
   };
   // The motion, as Move/Copy's, with Translate Along, and To Object
   // (mitcad#2548).
   def.inputs << motionInputs(kMoveFaceTypes, true) << moveFaceObjectInput() << pivotInput()
-             << moveComponentInput();
+             << moveComponentInputs();
   def.enabled = [&context] { return hasBodies(context); };
   def.init = [](CommandState& state, const CommandContext& context) { initMoveComponent(state, context); };
   def.build = [](const CommandState& state, const CommandContext& context) {
@@ -2350,6 +2417,7 @@ CommandDef moveFaceCommand(const CommandContext& context) {
                     {QStringLiteral("body"), body},
                     {QStringLiteral("faces"), names(faces, SelectKind::Face)},
                     {kToObject, objectOf(state, QString())}};
+      addMoveContext(result.def, state);
       return result;
     }
     const QJsonObject transform = transformOf(state, context, result);
@@ -2360,12 +2428,20 @@ CommandDef moveFaceCommand(const CommandContext& context) {
                   {QStringLiteral("body"), body},
                   {QStringLiteral("faces"), names(faces, SelectKind::Face)},
                   {QStringLiteral("transform"), transform}};
+    addMoveContext(result.def, state);
     return result;
   };
   // An edit (made here or by the .f3d import) opens with its faces first:
   // a free move turns about their middle.
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    state.setItems(QStringLiteral("faces"), movedFacesOf(feature, context));
+    const QString at = loadMoveComponent(feature, state, context);
+    Selection faces = movedFacesOf(feature, context);
+    if (!at.isEmpty()) {
+      for (SelectionItem& face : faces) {
+        face.occurrence = at;
+      }
+    }
+    state.setItems(QStringLiteral("faces"), faces);
     if (feature.contains(kToObject)) {
       state.setChoice(QStringLiteral("type"), kToObject);
       loadObject(feature.value(kToObject).toObject(), state, QString(), context);
@@ -2552,7 +2628,7 @@ Built combineScopeCut(const CommandState& state, const QJsonObject& scope);
 
 // A cut across the components of an assembly (mitcad#3176): no target body,
 // the scope of the Affected components in the combine's component, seen at
-// its first occurrence (combineScopeCut).
+// its first shown occurrence (combineScopeCut).
 Built combineScopedBuild(const CommandState& state, const CommandContext& model) {
   QJsonObject scope = state.object(QStringLiteral("cut_scope"));
   QJsonObject context = scope.value(QStringLiteral("context")).toObject();
@@ -2561,8 +2637,8 @@ Built combineScopedBuild(const CommandState& state, const CommandContext& model)
       context.value(QStringLiteral("occurrence")).toString().isEmpty()) {
     try {
       context.insert(QStringLiteral("occurrence"),
-                     firstOccurrencePath(model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
-                                         component));
+                     seenOccurrencePath(model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
+                                        component));
     } catch (const std::exception&) {
     }
     scope.insert(QStringLiteral("context"), context);
@@ -2574,10 +2650,10 @@ Built combineScopedBuild(const CommandState& state, const CommandContext& model)
 // A cut of the Target Bodies picked one by one (mitcad#3230): an explicit
 // scope in the combine's component (an edited one's, else the active one)
 // that includes the occurrences of the picked bodies and names them. Its
-// context is where a picked body of its own component was picked, else the
-// component's first occurrence; its own bodies are cut in its definition,
-// so they are named there. The frames of the occurrences an edited cut
-// machines stay as they were (mitcad#2131).
+// context is where a picked body of its own component was picked, else an
+// edited cut's stored one, else where the component is seen; its own bodies
+// are cut in its definition, so they are named there. The frames of the
+// occurrences an edited cut machines stay as they were (mitcad#2131).
 Built combineBodiesBuild(const CommandState& state, const CommandContext& model) {
   QJsonObject components;
   try {
@@ -2614,7 +2690,9 @@ Built combineBodiesBuild(const CommandState& state, const CommandContext& model)
     }
   }
   if (!own) {
-    here = firstOccurrencePath(components, component);
+    here = cutContextPath(components, component,
+                          str(state.object(QStringLiteral("cut_scope")).value(QStringLiteral("context")).toObject(),
+                              "occurrence"));
   }
   QJsonArray included;
   QJsonArray bodies;

@@ -5,6 +5,7 @@
 //! library; a section draws such a part whole while it cuts the others,
 //! and a sheet's choice sections it again.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 

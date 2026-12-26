@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/framework/TestDriver.cpp tools/cli core/ffi/src/serp_test.rs
-# check-all sources: core/serp core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: app/files app/framework/TestDriver.cpp tools/cli core/ffi-imports/src/serp_test.rs
+# check-all sources: core/serp core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: tools/ui-scripts/serp.mitcad-ui
 # .serp files (mitcad#1870) through the real UI, the shared input script
 # tools/ui-scripts/serp.mitcad-ui (also run by tools/ui-windows-serp-test.ps1

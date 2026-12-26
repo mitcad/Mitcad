@@ -229,6 +229,13 @@ impl<K: Kernel> Document<K> {
         self.side_cache::<AirflowSession>().get(name)
     }
 
+    /// Gives a copy of the design ([`Document::fork`]) the results the study
+    /// has in the design it was made of: they are current there as long as
+    /// the study's key is theirs.
+    pub(super) fn take_airflow_results(&self, name: &str, results: AirflowResults) {
+        self.side_cache::<AirflowSession>().put(name, results);
+    }
+
     /// A study's current airflow results: from this session, else from
     /// `folder` (then kept in the session).
     pub fn current_airflow_results(

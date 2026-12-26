@@ -17,7 +17,11 @@
 # drag steps more than 5 ms. --check exits 1 when any did. The drop's
 # modified mark counts as the drag's title line (mitcad#4603: the steps
 # leave it to the drop), and the worker's own time ("Timing worker") is
-# among a step's parts.
+# among a step's parts. A step above 5 ms is listed with where its time went
+# (mitcad#4899): the command, the worker's part of it, the refresh, and how
+# long the window's thread and the worker waited for a processor, which a
+# loaded machine takes and not the step's work; the steps above 5 ms without
+# that wait are counted too. --check goes by the whole time.
 #
 # Numbers are a release build's: a debug build's model is many times slower.
 #   UI_APP=build/rel/app/mitcad tools/sketch-drag-timing.sh --platform both --check
@@ -219,6 +223,31 @@ if [ -n "$MARK_MS" ] && awk -v v="$MARK_MS" 'BEGIN { exit !(v > 1) }'; then
   TITLES_OVER=$((TITLES_OVER + 1))
 fi
 STEPS_OVER=$(over 'sketch drag step' 5)
+# slow_steps: each step above 5 ms with its parts, and last how many are above
+# 5 ms without the waits for a processor ("own <n>"). The parts of a step are
+# logged before its own line.
+slow_steps() {
+  awk '
+    function after(text, words,  at) {
+      at = index(text, words)
+      return at ? substr(text, at + length(words)) + 0 : 0
+    }
+    /^Timing worker: / { worker = $3; began = after($0, "began after "); held = after($0, "waited for a processor ") }
+    /^Timing command: / { command = $3 }
+    /^Timing refresh: / { refresh = $3 }
+    /^Timing sketch drag step: / {
+      n++
+      waited = after($0, "waited for a processor ")
+      if ($5 > 5) {
+        printf "    step %d: %.2f ms: command %.2f (the worker %.2f, begun after %.2f), refresh %.2f; waited for a processor: window %.2f, worker %.2f\n",
+          n, $5, command, worker, began, refresh, waited, held
+        if ($5 - waited - held > 5) own++
+      }
+      worker = began = held = command = refresh = 0
+    }
+    END { print "own " own + 0 }' "$DRAG"
+}
+SLOW=$(slow_steps)
 {
   echo "=== Sketch drag timings on $PLATFORM ($STEPS moves)"
   grep -m 1 '^Display platform: ' "$UI_LOG" | sed 's/^/  /'
@@ -261,7 +290,8 @@ STEPS_OVER=$(over 'sketch drag step' 5)
   # spent its time on.
   sed -n "${last},\$p" "$UI_LOG" | sed -n '1,/^Timing title: .*modified mark/p' |
     grep -E '^Timing frame (tab|title): ' | sed 's/^Timing /    /'
-  echo "Title lines above 1 ms: $TITLES_OVER; drag steps above 5 ms: $STEPS_OVER"
+  echo "Title lines above 1 ms: $TITLES_OVER; drag steps above 5 ms: $STEPS_OVER, without the waits for a processor: ${SLOW##*own }"
+  printf '%s\n' "$SLOW" | sed '$d'
 } | tee "$OUT/summary.txt"
 cp -f "$UI_LOG" "$OUT/app.log"
 echo "the application's log: $OUT/app.log"

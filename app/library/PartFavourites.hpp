@@ -9,6 +9,7 @@
 // gone from the library is dropped from Favourites by the picker, its star
 // kept.
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -58,6 +59,13 @@ public:
   // Several groups at once (a group and its subgroups, mitcad#527): one
   // `changed` when any star changed.
   void setGroupsStarred(const QStringList& groups, bool on);
+  // Every starred group, in the order they were starred; also those no
+  // library has now.
+  QStringList starredGroups() const { return m_groups; }
+  // The stars of groups that moved (mitcad#6930), `moved`: a group's key
+  // before with its key now. Each star goes to its group's key now, in its
+  // place; one `changed` when any star moved.
+  void moveGroups(const QHash<QString, QString>& moved);
   // Every star, in the order they were starred.
   QList<PartStar> starredParts() const;
 

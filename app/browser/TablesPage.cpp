@@ -40,6 +40,7 @@
 #include <QtLogging>
 
 #include "../framework/Application.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
@@ -52,6 +53,7 @@
 #include "DecimalAlignDelegate.hpp"
 #include "DocumentHost.hpp"
 #include "../framework/InputTurn.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -460,7 +462,7 @@ private:
       m_summary->setText(tr("%1: %2").arg(m_file, problem));
       m_import->setEnabled(false);
       qDebug().noquote() << QStringLiteral("Table import preview of %1 as %2 refused: %3")
-                                .arg(m_file, m_previewed, problem);
+                                .arg(logname::file(m_file), m_previewed, problem);
       return;
     }
     const QString summary = answer.value(QStringLiteral("summary")).toString();
@@ -470,7 +472,8 @@ private:
                                      .arg(m_previewed)
                                : tr("Makes a new table %1.").arg(m_previewed);
     m_summary->setText(tr("%1: %2 %3").arg(m_file, target, summary));
-    qDebug().noquote() << QStringLiteral("Table import preview of %1 as %2: %3").arg(m_file, m_previewed, summary);
+    qDebug().noquote() << QStringLiteral("Table import preview of %1 as %2: %3")
+                              .arg(logname::file(m_file), m_previewed, summary);
 
     const QJsonArray columns = answer.value(QStringLiteral("columns")).toArray();
     QStringList labels;
@@ -1472,7 +1475,7 @@ void TablesPage::importCsv() {
   if (!input.open(QIODevice::ReadOnly)) {
     const QString problem = tr("Could not read %1: %2").arg(QDir::toNativeSeparators(path), input.errorString());
     m_message->setText(problem);
-    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2").arg(file, problem);
+    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2").arg(logname::file(file), problem);
     return;
   }
   const QString csv = QString::fromUtf8(input.readAll());
@@ -1486,7 +1489,7 @@ void TablesPage::importCsv() {
   TableImportDialog dialog(m_host, csv, file, nameFromFile(QFileInfo(path).completeBaseName()), existing, this);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
-    qDebug().noquote() << QStringLiteral("Import of a table from %1 cancelled").arg(file);
+    qDebug().noquote() << QStringLiteral("Import of a table from %1 cancelled").arg(logname::file(file));
     return;
   }
   const QString name = dialog.name();
@@ -1508,13 +1511,13 @@ void TablesPage::importCsv() {
         configurations::movesNotice(configurations::readMoves(result.value(QStringLiteral("moves"))));
     const QString imported = tr("Imported the table %1 from %2: %3.").arg(name, file, summary);
     m_host.showStatus(moves.isEmpty() ? imported : QStringLiteral("%1 %2").arg(imported, moves), NoticeLevel::Information);
-    qDebug().noquote() << QStringLiteral("Imported table %1 from %2: %3").arg(name, file, summary);
+    qDebug().noquote() << QStringLiteral("Imported table %1 from %2: %3").arg(name, logname::file(file), summary);
     if (!moves.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(moves);
     }
   } else {
     m_message->setText(QStringLiteral("%1: %2").arg(file, problem));
-    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2").arg(file, problem);
+    qDebug().noquote() << QStringLiteral("Import of a table from %1 refused: %2").arg(logname::file(file), problem);
   }
   emit changed(); // the dialog shows the tables and the parameters again
 }
@@ -1636,6 +1639,9 @@ void TablesPage::showEvent(QShowEvent* event) {
 }
 
 void TablesPage::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

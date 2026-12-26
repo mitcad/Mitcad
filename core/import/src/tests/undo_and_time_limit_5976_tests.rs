@@ -106,18 +106,18 @@ fn items_replayed_keep_one_items_undo_steps() {
 
 /// With the time limit over, the items are not walked: none has a time of
 /// its own, every one says the limit was reached, the sketch comes in
-/// skipped and the modelling items take the file's last history state
+/// skipped and the modeling items take the file's last history state
 /// together, one base feature for all of them.
 #[test]
 fn after_the_time_limit_the_items_left_take_the_last_state_at_once() {
     wall_clock();
     let (mut items, mut geometry) = block_history(Vec::new());
-    // Many more modelling items after the block's: each was walked, taking
+    // Many more modeling items after the block's: each was walked, taking
     // its own state, before.
     for k in 0..MANY as i64 {
         items.push(extrude(3 + k, 0, "JoinFeatureOperation", "d2"));
     }
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let options = Options {
         time_limit: Some(0.0),
         ..one_step()

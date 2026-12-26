@@ -19,9 +19,11 @@
 # torus of 9 by 9. OCCT's fillet ends them against the end wall: 4797.3 mm3
 # of change against the file's 4914.8 (-2.4 %), the file's faces at the
 # rib's ends up to 0.655 mm off. Fillet44 (radius 10, on the file's body
-# after Fillet34) makes the same run on at the channels' other ends; OCCT
-# fails it (the rounding wider than the face beside it, which it would take
-# away), and its one-edge definition does not finish in the item's time.
+# after Fillet34) rounds two edges of the slot's top at the channels' other
+# ends. The kernel failed it until the OCCT port patches of 0.97.0; now its
+# first definition builds in about two seconds and matches the file's state
+# (volume, area and centre within 1e-5 of their size, as many faces), so it
+# is parametric and verified.
 # The stored states show that the file's run on is not a rolling ball
 # (mitcad#5026): the outer rounding's cylinder runs straight through the
 # end wall's material, and the rib-side torus is the section turned a whole
@@ -33,17 +35,7 @@
 # turned end round the rib is not built: by the owner's
 # decision it waits for a second case that shows how such an end is built,
 # and the item takes the file's stored body until then. So Fillet34 still
-# falls back, and Fillet44 after it. Fillet44's one-edge definition is its
-# two-edge one (the tangent chain takes the other edge in); it finishes,
-# past its share (34 to 38 s against 20 s), and fails: the kernel's
-# rounding of 10 is wider than the torus face beside its edge, and each
-# recovery cannot end the rounding at the chain's ends. The file's state
-# after it also differs beyond its edges, by Fillet34's cylinders run on
-# 0.134 mm into the start wall: the same merged fill
-# (core/import/docs/f3d-history.md). Its definitions stop at the item's
-# deadline; the retry on the file's state before it exactly, which kept the
-# rounded body and so repeated them for another half of the item's time, is
-# not made (mitcad#5498).
+# falls back, the only item that does (core/import/docs/f3d-history.md).
 #
 # Extrude16 (item 79) is asked for with its profile as decoded and
 # verified (mitcad#4920). The import's report is kept beside the test as
@@ -104,7 +96,7 @@ if(NOT WHOLE)
       string(APPEND failed "\n  replayed and fell back: ${r}")
     endif()
   endforeach()
-elseif(NOT out MATCHES "199 timeline items: 190 parametric, 0 partial, 2 fallback, 7 skipped")
+elseif(NOT out MATCHES "199 timeline items: 191 parametric, 0 partial, 1 fallback, 7 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
   string(APPEND failed "\n  the summary: ${summary}")
 endif()
@@ -163,42 +155,46 @@ endif()
 if(NOT ring_inputs STREQUAL "read")
   string(APPEND failed "\n  Extrude54's inputs (wanted read, verified): ${ring_inputs}")
 endif()
-# Fillet34 and Fillet44: the file's stored bodies until the rounding runs on
-# past a channel's end (mitcad#5061); parametric is better, and this test is
-# to be changed with it. The fallback's cause text is not checked: it depends
-# on the item's time share ("fillet failed", or "no definition gave the
-# file's result" when the definitions were cut short).
-set(stored_rows "137:Fillet34")
-if(WHOLE)
-  list(APPEND stored_rows "191:Fillet44")
+# Fillet34: the file's stored body until the rounding runs on past a
+# channel's end (mitcad#5061); parametric is better, and this test is to be
+# changed with it. The fallback's cause text is not checked: it depends on
+# the item's time share ("fillet failed", or "no definition gave the file's
+# result" when the definitions were cut short).
+string(REGEX MATCH "\n +137 [^\n]*" row "${out}")
+string(STRIP "${row}" row)
+if(NOT row MATCHES "Fillet34 " OR NOT row MATCHES " fallback +-> F[0-9]+: "
+   OR row MATCHES "${left_out}")
+  string(SUBSTRING "${row}" 0 400 row)
+  string(APPEND failed "\n  Fillet34 (wanted the file's stored body): ${row}")
 endif()
-foreach(row_item IN LISTS stored_rows)
-  string(REPLACE ":" ";" row_item "${row_item}")
-  list(GET row_item 0 index)
-  list(GET row_item 1 feature)
-  string(REGEX MATCH "\n +${index} [^\n]*" row "${out}")
-  string(STRIP "${row}" row)
-  if(NOT row MATCHES "${feature} " OR NOT row MATCHES " fallback +-> F[0-9]+: "
-     OR row MATCHES "${left_out}")
-    string(SUBSTRING "${row}" 0 400 row)
-    string(APPEND failed "\n  ${feature}: ${row}")
-  endif()
-endforeach()
-# Fillet44 ends at the end of its item's time (mitcad#5498). Its two
-# definitions fail or are cut short at the item's deadline (60 s) without
-# building a result, on the body as the file's state before it has it. The
-# retry on that state exactly kept that body and brought in only bodies the
-# rounding does not touch: the same definitions on the same body, in half
-# the time again (the item took 91.6 s in bundle-dev-1059). That retry is no
-# longer made, so the report has no exact retry for the item, and its
-# seconds stay within the item's time and a margin for its checks (75 s;
-# not checked where MITCAD_TEST_TIME_SCALE lengthens the times). Where
-# every body before it is the state's within the tolerance (the pattern of
-# Fillet35 and Fillet36 since port patch 4255, mitcad#4255), there is
-# nothing to bring and no retry either: the report then notes the bodies
-# kept and none replaced ("nothing to replace: not tried again"). A retry
-# that was made replaced some body.
+# Fillet44: its own rounding, verified against the file's state, its two
+# edges found by their names and its inputs read. It fell back until 0.97.0.
 # (Only in the whole import: Fillet44 is left out otherwise.)
+if(WHOLE)
+  string(REGEX MATCH "\n +191 [^\n]*" row "${out}")
+  string(STRIP "${row}" row)
+  if(NOT row MATCHES "Fillet44 "
+     OR NOT row MATCHES " parametric +-> F[0-9]+ \\(verified\\): edges found by their names in the file")
+    string(SUBSTRING "${row}" 0 400 row)
+    string(APPEND failed "\n  Fillet44 (wanted parametric and verified): ${row}")
+  endif()
+  set(fillet44_inputs "no report")
+  if(EXISTS "${REPORT}")
+    string(JSON fillet44_inputs ERROR_VARIABLE no_inputs GET "${report}" designs 0 items 191 input_provenance)
+    if(no_inputs)
+      set(fillet44_inputs "no inputs")
+    endif()
+  endif()
+  if(NOT fillet44_inputs STREQUAL "read")
+    string(APPEND failed "\n  Fillet44's inputs (wanted read): ${fillet44_inputs}")
+  endif()
+endif()
+# Fillet44 within its item's time and without an exact retry (mitcad#5498):
+# while it fell back, its definitions ran to the item's deadline (60 s) and
+# a retry on the file's state repeated them (91.6 s in bundle-dev-1059). At
+# most 75 s, the item's time and a margin for its checks; not checked where
+# MITCAD_TEST_TIME_SCALE lengthens the times. A retry that was made replaced
+# some body.
 set(fillet44_time "no report")
 if(NOT WHOLE)
   set(fillet44_time "")

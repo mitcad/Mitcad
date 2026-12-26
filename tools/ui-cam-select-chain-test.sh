@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/MainWindow.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/document/cam/chain.rs core/model-api/src/cam.rs
+# check-all sources: core/model-cam/src/document/cam/chain.rs core/model-api/src/cam.rs
 # check-all sources: tools/ui-scripts/cam-select-chain.mitcad-ui tools/ui-scripts/cam-select-chain.json
 # Select Chain in the milling Contour panel (mitcad#3013, GitHub
 # mitcad/Mitcad#1025; app/COMMANDS.md "The CNC group"), the input script

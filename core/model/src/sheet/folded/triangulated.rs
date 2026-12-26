@@ -2500,6 +2500,8 @@ pub(crate) fn fold_bends<S>(
                 }],
                 tangents: Vec::new(),
                 slits: Vec::new(),
+                crease: Vec::new(),
+                curved: false,
             }
         })
         .collect()

@@ -6,6 +6,9 @@ The tests that drive the MitCad model through its JSON api
 that a test added to one area recompiles only that area's crate, not the
 model, the api or the other tests. Each crate is a library whose only
 content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
+A test that changes the state of the process (My Library's folder) is a
+group of its own in the crate's `tests/<group>/main.rs`
+(`api/tests/my_library`), run in a process of its own.
 
 | Crate folder | ctest | What it tests |
 |---|---|---|
@@ -28,7 +31,7 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 | `features-holes` | `core.model.features-holes` | Holes (clearance holes by screw size, press-fit holes, print shapes, nut pockets and inserts, print bridging) and threads (fit, Auto Fix, mirrored taps and threads) (mitcad#2867) |
 | `features-solid` | `core.model.features-solid` | Patterns, mirrors, combine, moves, alignments, scales and primitives, dressups' picked edges, Dogbone, thread ends |
 | `features-patterns` | `core.model.features-patterns` | Renamed references, automatic operations and Auto Fix, patterns about two axes, of a pattern's element and of identical copies, mirrors that rebuild, runs of cuts (mitcad#2867) |
-| `features-construction` | `core.model.features-construction` | Construction geometry (with a kernel of its own, `GeoKernel`), Coordinate System, Cone, Point to Point along an axis (mitcad#2867) |
+| `features-construction` | `core.model.features-construction` | Construction geometry, Coordinate System, Cone, Point to Point along an axis (mitcad#2867) |
 | `features-flex` | `core.model.features-flex` | Flex items, gravity, a Flex item let hang (mitcad#2867) |
 | `features-surface` | `core.model.features-surface` | Surface modelling, Boundary Surface's guides, Midsurface, Panelize, Fill Cavity, Press Pull, Split Body keeping pieces, Cell Grid (mitcad#2867) |
 | `parts` | `core.model.parts` | Place At, plastic part features, printable bearings, pulleys, gears, seats, point patterns |
@@ -42,7 +45,7 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 | `files` | `core.model.files` | The design file: its summary and preview, unknown fields, hostile sizes, occurrence placements, the design packed for a report, recovered work, import notes, stopped imports |
 | `files-exchange` | `core.model.files-exchange` | Import and export, colours of faces and bodies in STEP, IGES and 3MF files, 3MF files as mesh bodies (mitcad#2867) |
 | `files-formats` | `core.model.files-formats` | glTF and .serp files, animated USDZ and its explode views, URDF (mitcad#2867) |
-| `files-designs` | `core.model.files-designs` | Design comparison (with a kernel of its own, `Measured`) and tables in it, Reorient Design, a sketch's points in its DXF, the reporters' designs (mitcad#2867) |
+| `files-designs` | `core.model.files-designs` | Design comparison and tables in it, Reorient Design, a sketch's points in its DXF, the reporters' designs (mitcad#2867) |
 | `build-frames` | `core.model.build-frames` | BUILD: frames, placement, closing, sides and ends, junctions |
 | `build-timber` | `core.model.build-timber` | BUILD: timber, wall bearings and splices, fasteners, profiled boards, the cut list, bound lengths, library sources |
 | `imports` | `core.model.imports` | The imports' tests that need the api (mitcad#831): the `.ipt` reader's test designs replayed by the import, the IFC import's property set levels, the `.solidcraft` import's contact sets, motion studies and motion links |
@@ -70,14 +73,27 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 - A test that opens a file outside `core/` (`CARGO_MANIFEST_DIR`): the path
   after `READS` in that line, or a check skips the test when only that file
   changed (mitcad#6474).
-- A kernel of a test's own (a wrapper of the mock kernel with some
-  geometry) compiles the whole api once more for that kernel: keep the
-  tests that use it in one crate (`features-construction`'s `GeoKernel`,
-  `files-designs`' `Measured`). Helpers that the tests of two crates share
-  go into `support`, not copied.
+- No kernel of a test's own: a new `impl Kernel for` in a test crate is
+  not allowed, as the whole api (and for the import the replay) would be
+  compiled once more for that kernel (mitcad#6630). Extend the mock kernel
+  (`core/model-testkit`) with a setting that is off by default, so that no
+  other test's result changes: volumes and areas of the bounding boxes
+  (`measures`), the geometry of extruded rectangles and circles
+  (`prism_geometry`), the import's measures by history with their hooks
+  (`replays`). The light check `test-kernels` refuses another kernel; the
+  few it lists make no document.
+- Helpers that the tests of two crates share go into `support`, not
+  copied.
+- A test that changes the process's state (an environment variable, the
+  working folder, My library by `set_user_library`): not into a crate's
+  `src`, whose tests run in one process, but into a group of its own,
+  `tests/<group>/main.rs` with its files as modules (`print`'s
+  `my_library`), whose tests get a process each
+  ([docs/development.md](../../docs/development.md), "Adding a Rust test").
 - Without the api (a module's own logic): beside the code in
   `core/model` (`core.model`); the drawing layout's beside its code in
-  `core/model-drawing` (`core.model_drawing`); the sketch's beside its
+  `core/model-drawing` (`core.model_drawing`); the CAM commands' beside
+  their code in `core/model-cam` (`core.model_cam`); the sketch's beside its
   code in `core/sketch` (`core.sketch`).
 - BUILD: through the api into `build-frames` or `build-timber`; BUILD's
   planning itself lives in `core/model-build`, which has no tests of its

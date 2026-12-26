@@ -299,6 +299,7 @@ impl SketchEdit<'_> {
             let mut entity = self.curve(id)?.clone();
             entity.id = copy;
             self.push(entity);
+            self.note_piece(id, copy);
             let end = splits.get(k).map(|s| s.point);
             self.reshape(
                 copy,
@@ -400,8 +401,11 @@ impl SketchEdit<'_> {
                     Some(after.point),
                     Some(before.point),
                 )?;
+                // One whose own two ends met has them no more.
+                self.drop_met_ends(kind.ends());
             }
         }
+        self.note_piece(id, copy);
         let pieces = vec![
             Piece {
                 id,

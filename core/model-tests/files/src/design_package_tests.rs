@@ -6,13 +6,16 @@
 //! project's store, its textures' images, the project's marker and the
 //! caller's files; nothing from other designs, no link it does not follow,
 //! no file outside the project. The zip unpacked opens as a project again:
-//! the design reads its linked designs from it.
+//! the design reads its linked designs from it. The designs that drawings
+//! show by their file alone go in too (mitcad#6501).
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 
+use mitcad_model::expr::LengthUnit;
 use mitcad_model::features::SketchPlane;
+use mitcad_model::policy::DesignPreset;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::{MockKernel, remove_temp, unique_temp_dir};
 use mitcad_model::{Document, FileFormat, InsertOptions};
@@ -347,5 +350,218 @@ fn the_zip_keeps_the_marker_an_open_edit_restores() {
     )
     .unwrap_err();
     assert!(error.contains("past the end of the timeline"), "{error}");
+    remove_temp(&dir);
+}
+
+/// `doc` with a drawing D1 of one sheet.
+fn with_drawing(mut doc: Document<MockKernel>, name: &str) -> Document<MockKernel> {
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing", "name": name, "size": "A3"}),
+    );
+    doc
+}
+
+/// The text of `doc` with views of other designs' drawings on its drawing's
+/// sheet that name no linked component, as a view copied from another
+/// design with its component is saved: each shows view 1 of D1 of its file.
+fn with_views_by_file(doc: &Document<MockKernel>, sources: &[&str]) -> String {
+    let mut saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let views: Vec<Value> = sources
+        .iter()
+        .enumerate()
+        .map(|(i, source)| {
+            json!({"id": i + 1, "source": source, "drawing": "D1", "view": 1,
+                   "place": [100.0, 100.0]})
+        })
+        .collect();
+    saved["drawings"][0]["sheets"][0]["linked"] = json!(views);
+    saved.to_string()
+}
+
+/// The names in the answer's `files`, sorted.
+fn packed_files(answer: &Value) -> Vec<String> {
+    let mut names: Vec<String> = answer["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_str().unwrap().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Views found by their file alone (mitcad#6501): the design they show goes
+/// in once, with the design it links and the one its own drawing shows; a
+/// file that is gone is missing, one outside the project is not followed.
+#[test]
+fn the_designs_that_drawings_show_by_their_file_alone_are_packed() {
+    let dir = unique_temp_dir("6501-by-file");
+    let project = dir.join("project");
+    mitcad_model::Project::init(&project).unwrap();
+    let designs = project.join("designs");
+    let parts = project.join("parts");
+    let elsewhere = dir.join("elsewhere");
+    for folder in [&designs, &parts, &elsewhere] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let bolt = parts.join("bolt.mitcad");
+    design(1).save_file(&bolt, FileFormat::Single).unwrap();
+    design(1)
+        .save_file(&parts.join("unused.mitcad"), FileFormat::Single)
+        .unwrap();
+    let outside = elsewhere.join("outside.mitcad");
+    design(1).save_file(&outside, FileFormat::Single).unwrap();
+    // The plate links the bolt and shows the cover, which shows the plate.
+    let mut plate = design(1);
+    link(&mut plate, &bolt, &parts);
+    let plate = with_views_by_file(&with_drawing(plate, "Plate"), &["cover.mitcad"]);
+    std::fs::write(parts.join("plate.mitcad"), &plate).unwrap();
+    let cover = with_views_by_file(&with_drawing(design(1), "Cover"), &["plate.mitcad"]);
+    std::fs::write(parts.join("cover.mitcad"), cover).unwrap();
+
+    let holder_path = designs.join("holder.mitcad");
+    let outside = outside.to_string_lossy();
+    let text = with_views_by_file(
+        &with_drawing(design(1), "Holder"),
+        &[
+            "../parts/plate.mitcad",
+            "../parts/plate.mitcad",
+            "../parts/gone.mitcad",
+            outside.as_ref(),
+        ],
+    );
+    std::fs::write(&holder_path, &text).unwrap();
+    let holder = Document::from_json_at(&text, &holder_path, MockKernel::default()).unwrap();
+    assert!(holder.assembly().components.is_empty(), "it links nothing");
+
+    let zip = dir.join("feedback.zip");
+    let answer = query(
+        &holder,
+        json!({"query": "design_package", "file": holder_path.to_string_lossy(),
+               "zip": zip.to_string_lossy()}),
+    )
+    .unwrap();
+    assert_eq!(
+        packed_files(&answer),
+        [
+            ".mitcad/project.json",
+            "designs/holder.mitcad",
+            "parts/bolt.mitcad",
+            "parts/cover.mitcad",
+            "parts/plate.mitcad",
+        ],
+        "{answer}"
+    );
+    assert_eq!(answer["missing"], json!(["parts/gone.mitcad"]), "{answer}");
+    assert_eq!(answer["left_out"], json!([]), "{answer}");
+    let archive = mitcad_zip::Archive::open(&zip).unwrap();
+    assert_eq!(
+        archive.read_by_name("parts/plate.mitcad").unwrap(),
+        plate.as_bytes(),
+        "the plate as its file is"
+    );
+    remove_temp(&dir);
+}
+
+/// A view of the assembly that uses the design (`containing`, mitcad#5815),
+/// placed with the command the application gives (mitcad#6501): the assembly
+/// goes in, though the design does not link it, and the unpacked design
+/// draws the view.
+#[test]
+fn the_assembly_a_containing_view_shows_is_packed() {
+    // Lists the bodies' geometry, which a drawing's views are drawn from.
+    let kernel = || {
+        let kernel = MockKernel::default();
+        kernel.measures_selections.set(true);
+        kernel.lists_geometry.set(true);
+        kernel
+    };
+    let dir = unique_temp_dir("6501-containing");
+    let project = dir.join("project");
+    mitcad_model::Project::init(&project).unwrap();
+    let assemblies = project.join("assemblies");
+    let schematics = project.join("schematics");
+    for folder in [&assemblies, &schematics] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let schematic_path = schematics.join("schematic.mitcad");
+    // Drawing Only: linked though it has no bodies.
+    let mut schematic = with_drawing(
+        Document::new_design_from_preset(
+            kernel(),
+            LengthUnit::Millimetre,
+            DesignPreset::DrawingOnly,
+        ),
+        "Wiring",
+    );
+    schematic
+        .save_file(&schematic_path, FileFormat::Single)
+        .unwrap();
+    let mut frame = Document::new(kernel());
+    let sketch = frame.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = frame
+        .add_rectangle(sketch, [0.0, 0.0], &num(40.0), &num(30.0))
+        .unwrap()
+        .region;
+    frame
+        .add_feature(&extrude(sketch, &[&region], 20.0, "new_body", &[]), None)
+        .unwrap();
+    link(&mut frame, &schematic_path, &assemblies);
+    let mut frame = with_drawing(frame, "Frame");
+    command(
+        &mut frame,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base",
+               "direction": "front", "at": [150, 120], "scale": "1:1"}),
+    );
+    frame
+        .save_file(&assemblies.join("frame.mitcad"), FileFormat::Single)
+        .unwrap();
+    let placed = command(
+        &mut schematic,
+        json!({"cmd": "add_linked_drawing_view", "drawing": "D1",
+               "source": "../assemblies/frame.mitcad", "containing": true,
+               "source_drawing": "D1", "source_view": 1, "at": [120, 150],
+               "base": schematics.to_string_lossy()}),
+    );
+    assert!(
+        schematic.assembly().components.is_empty(),
+        "no link to the assembly"
+    );
+
+    let zip = dir.join("feedback.zip");
+    let answer = query(
+        &schematic,
+        json!({"query": "design_package", "file": schematic_path.to_string_lossy(),
+               "zip": zip.to_string_lossy()}),
+    )
+    .unwrap();
+    assert_eq!(
+        packed_files(&answer),
+        [
+            ".mitcad/project.json",
+            "assemblies/frame.mitcad",
+            "schematics/schematic.mitcad",
+        ],
+        "{answer}"
+    );
+    assert_eq!(answer["missing"], json!([]), "{answer}");
+    assert_eq!(answer["left_out"], json!([]), "{answer}");
+
+    let unpacked = dir.join("unpacked");
+    unpack(&zip, &unpacked);
+    let opened_path = unpacked.join("schematics").join("schematic.mitcad");
+    let text = std::fs::read_to_string(&opened_path).unwrap();
+    let mut opened = Document::from_json_at(&text, &opened_path, kernel()).unwrap();
+    opened.recompute();
+    let drawing = query(&opened, json!({"query": "drawing", "drawing": "D1"})).unwrap();
+    let view = drawing["sheets"][0]["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == placed["view"])
+        .unwrap_or_else(|| panic!("no view: {drawing}"));
+    assert_eq!(view["containing"], true, "{view}");
+    assert_ne!(view["broken"], true, "{view}");
     remove_temp(&dir);
 }

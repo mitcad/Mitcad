@@ -14,5 +14,17 @@ the import and the readers name the mock kernel as
 `mitcad_model::testing::MockKernel`. The fixtures that need the model's
 `Document` stay in the model (`mitcad_model::test_support`).
 
+What a test needs of a kernel is a setting of `MockKernel`, off by
+default, never a kernel type of the test's own, which would compile the
+model and its api once more (mitcad#6630,
+[core/model-tests/README.md](../model-tests/README.md)). Two settings
+stand for smaller kernels with a geometry of their own, each in its
+module, and leave every operation they do not name unsupported:
+`prism_geometry` (`src/prisms.rs`: the places of extruded rectangles' and
+circles' faces, edges and vertices, for the construction tests) and
+`replays` (`src/replay.rs`: measures from a shape's history, deviating,
+slow and failing operations, for the design import's tests). They are not
+set together.
+
 An edit here rebuilds only the test binaries, not the model. The crate has
 no tests of its own; its ctest `core.model_testkit` checks that it builds.

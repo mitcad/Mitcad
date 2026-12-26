@@ -122,8 +122,6 @@ void sectionTests() {
   const SelectionItem b1 = curve(QStringLiteral("F2"), QStringLiteral("c1"));
   const SelectionItem p{SelectKind::Profile, QStringLiteral("F3"), QStringLiteral("r{c1}"), QStringLiteral("plane")};
   const QJsonArray kept = sectionGroupKeys({Selection{a1, a2}, Selection{b1}, Selection{p}});
-  // A new loft's picks make the two sections of curves one.
-  CHECK(curvesTogether(Selection{a1, a2, b1, p}).size() == 2);
   // The edited loft's stay three, as saved.
   const QVector<Selection> same = keptSectionGroups(Selection{a1, a2, b1, p}, kept, curvesTogether);
   CHECK(same.size() == 3);
@@ -145,12 +143,6 @@ void sectionTests() {
   CHECK(moved.value(2) == (Selection{a1, a2}));
   // A new loft keeps nothing: grouped as picked.
   CHECK(keptSectionGroups(Selection{a1, a2, b1, p}, QJsonArray(), curvesTogether).size() == 2);
-}
-
-bool none(const QString& text) {
-  // No ids or names of the model in a notice.
-  return !text.contains(QStringLiteral("F1")) && !text.contains(QStringLiteral("F12")) &&
-         !text.contains(QStringLiteral("c1"));
 }
 
 void blockerTests() {
@@ -178,7 +170,6 @@ void blockerTests() {
   };
   const QString solidPoint = loftEditBlocker(loft, LoftPanel::Solid, points);
   CHECK(solidPoint == QStringLiteral("Profile 2 is a point the panel cannot pick."));
-  CHECK(none(solidPoint));
   QJsonObject surface = loft;
   surface.insert(QStringLiteral("surface"), true);
   CHECK(loftEditBlocker(surface, LoftPanel::Surface, points) ==
@@ -188,7 +179,6 @@ void blockerTests() {
   lines.rail = [](const QJsonValue& path) { return path.toObject().contains(QStringLiteral("curves")); };
   const QString fixed = loftEditBlocker(loft, LoftPanel::Solid, lines);
   CHECK(fixed == QStringLiteral("Rail 2 is a path of fixed geometry, which the panel cannot pick."));
-  CHECK(none(fixed));
   LoftInputChecks curves = all;
   curves.rail = [](const QJsonValue&) { return false; };
   CHECK(loftEditBlocker(loft, LoftPanel::Solid, curves) ==

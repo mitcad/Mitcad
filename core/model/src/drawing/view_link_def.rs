@@ -252,7 +252,7 @@ pub fn item_frame(drafting: &Drafting, entity: Handle) -> Result<Placement, Stri
 /// A model space viewport's window middle, scale and the drawing's
 /// millimetres per unit: a model point `p` lies on the sheet at
 /// `place + (p - middle) × scale × mm`.
-fn model_space_of(
+pub(super) fn model_space_of(
     drawing: &Drawing,
     view: &DrawingView,
 ) -> Option<(mitcad_drafting::Rect, f64, f64)> {
@@ -302,7 +302,7 @@ impl Drawing {
         Ok((found, window, scale, mm))
     }
 
-    fn drafting_read(&self) -> Result<&Drafting, String> {
+    pub(super) fn drafting_read(&self) -> Result<&Drafting, String> {
         if self.drafting.is_unread() {
             return Err("the drawing's 2D drafting is not read: its files are missing".to_owned());
         }

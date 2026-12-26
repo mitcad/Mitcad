@@ -123,7 +123,8 @@ pub(crate) fn corner_chamfer<K: Kernel>(
 /// through the thickness rounded or bevelled square to the facet or flat
 /// region it lies on, and the sheet re-derived from the result
 /// (`lofted_cut.rs`, `trimmed_corners`). A roll joined to a sheet's edge
-/// too: its sheet's corners on the roll and on the sheet's flat faces.
+/// too: its sheet's corners on the roll and on the sheet's flat faces; so
+/// are a sheet's with a formed Swept Flange (mitcad#6670).
 /// None for any other sheet.
 fn developed_body_corners<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -134,7 +135,8 @@ fn developed_body_corners<K: Kernel>(
     let Ok(state) = ctx.require_sheet(body) else {
         return Ok(None);
     };
-    let rolled = super::roll::rolled_panel(&state).is_some();
+    let rolled =
+        super::roll::rolled_panel(&state).is_some() || super::swept::swept_chart(&state).is_some();
     if !rolled && super::lofted::lofted_panel(&state).is_none() {
         return Ok(None);
     }

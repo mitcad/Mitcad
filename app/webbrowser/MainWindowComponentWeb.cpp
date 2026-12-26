@@ -38,6 +38,7 @@
 #include <QProgressDialog>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QThread>
 #include <QTimer>
 #include <QtLogging>
@@ -65,6 +66,7 @@
 #include "ComponentBrowserHost.hpp"
 #include "ComponentWebFiles.hpp"
 #include "TutorialPageRules.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -479,13 +481,15 @@ void MainWindow::registerComponentWebCommand() {
     const QString file = QFileInfo(testFile).fileName();
     const WebFileCheck check = checkWebFileName(file);
     if (check.kind != WebFileKind::Component && check.kind != WebFileKind::Document) {
-      qWarning().noquote() << QStringLiteral("Component from Web: the test file %1 is refused: %2").arg(file, check.note);
+      qWarning().noquote() << QStringLiteral("Component from Web: the test file %1 is refused: %2")
+                                  .arg(logname::file(file), check.note);
       return;
     }
     QString note;
     const WebImportResult result = importWebDownload(testFile, check.kind, &note);
     if (result == WebImportResult::Failed) {
-      qWarning().noquote() << QStringLiteral("Component from Web: the test file %1 was not imported: %2").arg(file, note);
+      qWarning().noquote() << QStringLiteral("Component from Web: the test file %1 was not imported: %2")
+                                  .arg(logname::file(file), note);
     } else if (result == WebImportResult::Waiting) {
       // The note the browser shows under its page.
       qInfo().noquote() << QStringLiteral("Component from Web: the test file's note: %1").arg(note);
@@ -877,17 +881,23 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   // the last one brought in): grounded where it came in, before this one
   // (mitcad#5831).
   groundWebBase();
-  const QString name = webComponentName(file);
-  const QString partNumber = webPartNumber(name);
+  const QString fileName = webComponentName(file);
+  const QString partNumber = webPartNumber(fileName);
+  const QJsonObject before = queryObject({{QStringLiteral("query"), QStringLiteral("components")}});
+  // A name the design has already gets the next free number (mitcad#6698:
+  // a second download of a bearing was refused its name, with an error in
+  // the message band, and came in as Component2).
+  QStringList taken;
+  for (const QJsonValue& value : before.value(QStringLiteral("components")).toArray()) {
+    taken << value.toObject().value(QStringLiteral("name")).toString();
+  }
+  const QString name = webFreeComponentName(fileName, taken);
   const QString absolute = QFileInfo(path).absoluteFilePath();
+  beforeCountedSteps();
   const int depth = undoDepth();
   // Hidden parents the insert shows (mitcad#1995) and the isolation it
   // joins (mitcad#4050), said again with Move.
   m_shownParentsNote.clear();
-  const auto undoBack = [this, depth] {
-    while (undoDepth() > depth && runModelCommand(cmd("undo"))) {
-    }
-  };
   QJsonObject made;
   qsizetype bodies = 0;
   if (fileKind(path) == FileKind::Design) {
@@ -908,10 +918,10 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   } else {
     // A new component of the active one holding the file's bodies (a STEP
     // assembly's parts as components inside it), as Import reads the file.
-    const QString active =
-        queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("active")).toString();
-    if (!runModelCommand(cmd("create_component", {{QStringLiteral("name"), name}}), &made) &&
-        !runModelCommand(cmd("create_component"), &made)) {
+    const QString active = before.value(QStringLiteral("active")).toString();
+    if (!runModelCommand(name.isEmpty() ? cmd("create_component")
+                                        : cmd("create_component", {{QStringLiteral("name"), name}}),
+                         &made)) {
       *error = m_lastError;
       return false;
     }
@@ -929,7 +939,8 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
       runModelCommand(cmd("activate_component", {{QStringLiteral("component"), active}}));
     }
     if (!ok) {
-      undoBack();
+      takeBack(undoSteps(depth));
+      refreshScene();
       *error = importError;
       return false;
     }
@@ -956,7 +967,7 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
   }
   qInfo().noquote() << QStringLiteral("Component from Web: inserted %1 as component %2 (%3, occurrence %4, %5 body(ies)), "
                                       "part number %6")
-                           .arg(file, shownName, component, occurrence)
+                           .arg(logname::file(file), shownName, component, occurrence)
                            .arg(bodies)
                            .arg(storedNumber.isEmpty() ? QStringLiteral("none") : storedNumber);
   // For Mount Component the view stays: the component comes to its middle
@@ -1161,7 +1172,8 @@ void MainWindow::placeWebDownload(const WebPlacement& placement) {
     return;
   }
   // The Move taken back and the placement set instead, as Paste does
-  // (BrowserController::paste).
+  // (BrowserController::paste); kept for Redo, which brings it back below
+  // when the placement is refused.
   if (!runModelCommand(cmd("undo"))) {
     qInfo().noquote() << QStringLiteral("Component from Web: the Move of %1 stays in the timeline: %2")
                              .arg(name, m_lastError);
@@ -1246,6 +1258,7 @@ void MainWindow::startWebDownloadMove() {
     if (m_mode != Mode::Command) {
       endMountIsolation();
     }
+    showMountIsolationHint(item.occurrence);
     return;
   }
   // A base the preference grounded is free while Move places it, as it is
@@ -1289,12 +1302,20 @@ void MainWindow::openComponentWebForMount() {
     cancelCommands();
     m_webMountNext = true;
     qInfo().noquote() << QStringLiteral("Mount Component: Component from Web opened for a mount");
+    // For tests (mitcad#6698): MITCAD_TEST_WEB_FILE stands for what the
+    // browser would download.
+    if (const CommandDef* test = m_registry->find(QStringLiteral("test.component_web_file")); test != nullptr) {
+      test->run();
+      return;
+    }
     openComponentBrowser();
   });
 }
 
 QString MainWindow::insertLibraryCopyForMount() {
-  LibraryBrowser browser(this);
+  // Its size and options chosen in the window: Mount Component takes the
+  // part at once, no card follows (mitcad#6923).
+  LibraryBrowser browser(LibrarySizes::InWindow, this);
   prepareModal(&browser);
   if (execDialog(&browser) != QDialog::Accepted || !browser.choice()) {
     return QString();
@@ -1318,6 +1339,9 @@ QString MainWindow::insertLibraryCopyForMount() {
   if (!choice.parameters.isEmpty()) {
     command.insert(QStringLiteral("parameters"), choice.parameters);
   }
+  if (choice.modeledThreads) {
+    command.insert(QStringLiteral("modeled_threads"), true); // mitcad#6716
+  }
   QJsonObject made;
   if (!runModelCommand(command, &made)) {
     qInfo().noquote() << QStringLiteral("Mount Component: the library part %1 was not inserted: %2")
@@ -1332,8 +1356,28 @@ QString MainWindow::insertLibraryCopyForMount() {
   if (!path.isEmpty()) {
     arriveForMount(made.value(QStringLiteral("component")).toString(), made.value(QStringLiteral("occurrence")).toString(),
                    path);
+    // After the panel has taken the part as its Component and asked for its
+    // Mount Face, which would replace the hint in the message band.
+    QTimer::singleShot(0, this, [this, path] { showMountIsolationHint(path); });
   }
   return path;
+}
+
+void MainWindow::showMountIsolationHint(const QString& path) {
+  // Nothing isolated: a component with its mount setup, one whose isolation
+  // was refused, or a panel that has ended or has its picks already.
+  if (!m_mountIsolated || m_mode != Mode::Command || m_isolation.isEmpty()) {
+    return;
+  }
+  const QJsonObject node = occurrenceNode(
+      queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("occurrences")).toArray(),
+      path.section(QLatin1Char('/'), -1));
+  const QString name = node.value(QStringLiteral("name")).toString();
+  if (name.isEmpty()) {
+    return;
+  }
+  showHint(tr("Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.")
+               .arg(name));
 }
 
 void MainWindow::arriveForMount(const QString& component, const QString& occurrence, const QString& path) {

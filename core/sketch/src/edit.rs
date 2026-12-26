@@ -6,6 +6,7 @@
 //! and the solution is stored. A sketch that no longer solves rejects the
 //! edit, as an over-constraining constraint is refused.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::conflict;
@@ -20,6 +21,7 @@ use crate::def::SketchDef;
 /// one to find those that block it (mitcad#1566); more are all named.
 const MAX_TRIED: usize = 24;
 use crate::ids::{EntityUid, FeatureUid};
+use crate::known_solve::{KnownSolve, solve_reading};
 use crate::parameters::{ParamId, Parameters};
 use crate::values::ValueInput;
 use mitcad_model_base::internal::values::{resolve_value, value_uses_parameter};
@@ -190,7 +192,7 @@ pub struct SketchEdit<'a> {
     pub(crate) params: &'a mut Parameters,
     owner: FeatureUid,
     owner_name: String,
-    next_entity: u32,
+    pub(crate) next_entity: u32,
     /// The result ids an offset made again gives its source curves
     /// (mitcad#1234: a curve kept before and after keeps its id).
     pub(crate) reuse_results: std::collections::BTreeMap<EntityUid, EntityUid>,
@@ -203,9 +205,11 @@ pub struct SketchEdit<'a> {
     /// Solve and store when finishing (false for edits that set positions
     /// themselves, like a drag).
     pub solve: bool,
-    /// The last drag's solve with the definition it left (mitcad#679):
+    /// The last solve with the definition and the values it was made for
+    /// (mitcad#6627): the same asked again is answered from it. A drag's
+    /// solve is kept with the definition the drag left (mitcad#679), and
     /// finishing takes it instead of solving that definition again.
-    pub(crate) dragged: Option<Box<(SketchDef, Parameters, Solved)>>,
+    pub(crate) last_solve: RefCell<Option<Box<KnownSolve>>>,
     /// What the edit does, as a refusal for a conflict names it ("the
     /// fillet", mitcad#1566; a whole message for each, mitcad#3159);
     /// [`conflict::Change::Other`] unless the command says.
@@ -241,10 +245,21 @@ impl<'a> SketchEdit<'a> {
         if !def.text_numbers.is_empty() {
             def.refresh_text_numbers(params);
         }
+        // Conics' Rho as their parameters put it now, for what the edit
+        // leaves with the value it has (mitcad#6468).
+        if !def.conic_rhos.is_empty() {
+            def.refresh_conic_rhos(params);
+        }
+        // Airfoils where their values put them now (mitcad#6184), which may
+        // have changed since the last edit. Values that give no valid
+        // section are told when the edit ends, or changed by it.
+        let mut next_entity = def.next_entity().0;
+        let _ = super::sketch_airfoil::follow_from(&mut def, &mut next_entity, &mut |id| {
+            params.value(id).ok_or_else(String::new)
+        });
         // The horizontal and vertical distances without a stored direction
         // (an import's, mitcad#5804) take it from where their points are.
         def.settle_directions();
-        let next_entity = def.next_entity().0;
         let next_constraint = def.next_constraint().0;
         let mut edit = Self {
             def,
@@ -258,7 +273,7 @@ impl<'a> SketchEdit<'a> {
             next_constraint,
             report: EditReport::default(),
             solve: true,
-            dragged: None,
+            last_solve: RefCell::new(None),
             change: conflict::Change::Other,
             changing: Vec::new(),
             space: None,
@@ -310,6 +325,11 @@ impl<'a> SketchEdit<'a> {
         self.owner
     }
 
+    /// The document's parameters as the edit has them.
+    pub fn parameters(&self) -> &Parameters {
+        self.params
+    }
+
     /// The sketch's name, for parameter comments.
     pub fn owner_name(&self) -> &str {
         &self.owner_name
@@ -333,6 +353,12 @@ impl<'a> SketchEdit<'a> {
     /// block in place made since it opened).
     pub(crate) fn next_entity_number(&self) -> u32 {
         self.next_entity
+    }
+
+    /// The number the next new constraint, dimension or pattern gets
+    /// (mitcad#6916, as [`SketchEdit::next_entity_number`]).
+    pub(crate) fn next_constraint_number(&self) -> u32 {
+        self.next_constraint
     }
 
     /// Adds an entity whose id came from [`SketchEdit::ids`].
@@ -424,9 +450,12 @@ impl<'a> SketchEdit<'a> {
     }
 
     /// The position of a point, or of the midpoint of a line or an arc
-    /// (`c4:mid`, mitcad#4587) where its points are stored.
+    /// (`c4:mid`, mitcad#4587) where its points are stored; a handle's tip
+    /// (`c4:p3:after`, mitcad#6707) where the solve has it.
     pub fn position(&self, r: crate::Ref) -> Result<[f64; 2], String> {
         match r {
+            crate::Ref::Tip(h) => crate::spline_handles::handle_tip(&self.solved()?.fit_handles, h)
+                .ok_or_else(|| format!("{r} is not a handle of a fit point spline")),
             crate::Ref::Point(id) => self.at(id),
             crate::Ref::Mid(curve) => {
                 let e = self.curve(curve)?;
@@ -507,33 +536,46 @@ impl<'a> SketchEdit<'a> {
         ConstraintKind::Perpendicular { a, b, at: Some(t) }
     }
 
-    /// The current geometry solved with the current values. A conflict is
-    /// told as [`SketchEdit::refusal`] tells it, every user constraint and
-    /// dimension of it named.
+    /// The current geometry solved with the current values; the last solve
+    /// again while neither changed (mitcad#6627). A conflict is told as
+    /// [`SketchEdit::refusal`] tells it, every user constraint and dimension
+    /// of it named.
     pub fn solved(&self) -> Result<Solved, String> {
-        self.solve_def(&self.def)
-            .map_err(|e| self.refusal(&e, false))
+        self.solve_now().map_err(|e| self.refusal(&e, false))
+    }
+
+    /// The edit's definition solved with its values: the last solve when it
+    /// was made for them, else a new one, kept as the last.
+    fn solve_now(&self) -> Result<Solved, SolveError> {
+        let known = self
+            .last_solve
+            .borrow()
+            .as_deref()
+            .filter(|k| k.is_settled() && k.is_of(&self.def, self.params))
+            .map(|k| k.solved().clone());
+        if let Some(solved) = known {
+            return Ok(solved);
+        }
+        let (solved, reads) = solve_reading(&self.def, self.params, &[]);
+        let solved = solved?;
+        let known = KnownSolve::new(self.def.clone(), reads, solved.clone());
+        *self.last_solve.borrow_mut() = Some(Box::new(known));
+        Ok(solved)
     }
 
     /// Whether the sketch solves now; a conflict told by what blocks the
     /// change ([`SketchEdit::refusal`], narrowed).
     pub fn check_solves(&self) -> Result<(), String> {
-        self.solve_def(&self.def)
+        self.solve_now()
             .map(|_| ())
             .map_err(|e| self.refusal(&e, true))
     }
 
-    /// A definition solved with the edit's values.
-    fn solve_def(&self, def: &SketchDef) -> Result<Solved, SolveError> {
-        let params = &*self.params;
-        def.solve_with(
-            &mut |id| {
-                params
-                    .value(id)
-                    .ok_or_else(|| format!("parameter {} does not exist", params.name(id)))
-            },
-            &|id| params.name(id),
-        )
+    /// Another definition than the edit's own (one with something left
+    /// out, to see whether that solves) solved with the edit's values; the
+    /// last solve stays the edit's.
+    pub(crate) fn solve_def(&self, def: &SketchDef) -> Result<Solved, SolveError> {
+        solve_reading(def, self.params, &[]).0
     }
 
     /// Why the edit does not solve (mitcad#1566): a conflict in the user's
@@ -774,7 +816,7 @@ impl<'a> SketchEdit<'a> {
     /// tells it as information that it partly repeats the others, not as a
     /// warning (mitcad#1992, `SketchDef::freedom_taken`).
     pub fn require_needed(&self, before: Freedom) -> Result<(), String> {
-        let now = match self.solve_def(&self.def) {
+        let now = match self.solve_now() {
             Ok(solved) => Freedom::of(&solved.status),
             Err(error) => return Err(self.refusal(&error, true)),
         };
@@ -962,15 +1004,45 @@ impl<'a> SketchEdit<'a> {
     /// [`SketchEdit::refusal`] with the constraints that block the change
     /// narrowed down (mitcad#1566); any other as it is.
     fn narrowed(&self, error: String) -> String {
-        match self.solve_def(&self.def) {
+        match self.solve_now() {
             Err(e) if !e.status.conflicts.is_empty() => self.refusal(&e, true),
             _ => error,
         }
     }
 
+    /// Whether the offsets made by constraints start the next solve where
+    /// the stored positions have them ([`crate::offset::seeds_in_place`]).
+    fn offsets_seeded(&self) -> bool {
+        if self.def.offsets.iter().all(|o| o.derived) {
+            return true;
+        }
+        let params = &*self.params;
+        let held = crate::offset::held_points(&self.def.constraints, &self.def.dimensions);
+        crate::offset::seeds_in_place(&self.def.offsets, &self.def.entities, &held, &mut |id| {
+            params.value(id).ok_or_else(|| params.name(id))
+        })
+    }
+
     /// Checks the values, solves from the edited positions and stores the
     /// solution.
-    pub fn finish(mut self) -> Result<(SketchDef, EditReport), String> {
+    pub fn finish(self) -> Result<(SketchDef, EditReport), String> {
+        self.finish_with_solve()
+            .map(|(def, report, _)| (def, report))
+    }
+
+    /// [`SketchEdit::finish`] with the solve whose solution it stored, as
+    /// the solve of the definition it gives (mitcad#6627): the recompute
+    /// takes it instead of solving from the stored solution. None for an
+    /// edit that does not solve, and where a solve of the stored definition
+    /// is not that solve: after a drag of a sketch with offsets, or where the
+    /// free end of an offset lags behind its solved source, as the next
+    /// solve places those ends; and when a linked Convert to Curve spline got
+    /// other control points from the solution.
+    #[allow(clippy::type_complexity)]
+    pub fn finish_with_solve(
+        mut self,
+    ) -> Result<(SketchDef, EditReport, Option<Box<KnownSolve>>), String> {
+        let mut known = None;
         // Patterns follow structural edits of their originals.
         if !self.def.patterns.is_empty() {
             self.sync_patterns()?;
@@ -990,6 +1062,9 @@ impl<'a> SketchEdit<'a> {
         if !self.def.equations.is_empty() {
             let _ = super::equation::follow_formulas(&mut self.def, self.params.table());
         }
+        // An airfoil is whole or the edit is refused, and drawn as its
+        // values put it now (mitcad#6184).
+        self.follow_airfoils()?;
         self.def.check_definition()?;
         let params = &*self.params;
         self.def
@@ -1003,14 +1078,19 @@ impl<'a> SketchEdit<'a> {
             // the same. Derived offsets refit first, which solves anyway,
             // and an offset whose curves that vanish changed with the drag
             // is made again (mitcad#1234).
-            let dragged = self.dragged.take().filter(|dragged| {
-                dragged.0 == self.def
-                    && dragged.1 == *self.params
-                    && !self.def.offsets.iter().any(|o| o.derived)
-                    && !self.offsets_stale(&dragged.2)
-            });
+            let dragged = self
+                .last_solve
+                .borrow()
+                .as_deref()
+                .filter(|k| {
+                    k.is_drag()
+                        && k.is_of(&self.def, self.params)
+                        && !self.def.offsets.iter().any(|o| o.derived)
+                        && !self.offsets_stale(k.solved())
+                })
+                .map(|k| k.solved().clone());
             let solved = match dragged {
-                Some(dragged) => dragged.2,
+                Some(solved) => solved,
                 // A conflict names what blocks the change (mitcad#1566).
                 None => self.settle_offsets().map_err(|e| self.narrowed(e))?,
             };
@@ -1022,11 +1102,22 @@ impl<'a> SketchEdit<'a> {
             } else {
                 self.refit_solved(fitted, solved)?
             };
+            // The solve just stored is the last one made.
+            known = self
+                .last_solve
+                .get_mut()
+                .take()
+                .filter(|k| k.is_settled() && *k.solved() == solved)
+                .filter(|_| self.offsets_seeded());
             // Linked Convert to Curve splines stored as fitted again from
             // their pieces, or their records marked out of date
             // (mitcad#4153).
             if !self.def.curve_fits.is_empty() {
+                let before = self.def.entities.clone();
                 self.settle_curve_fits(&solved);
+                if self.def.entities != before {
+                    known = None;
+                }
             }
             // Guided copies stay within their guide line or arc
             // (mitcad#3525).
@@ -1050,11 +1141,14 @@ impl<'a> SketchEdit<'a> {
             status,
         )?;
         self.report.parameters.extend(created);
+        // With the source joins it was solved with: an evaluation that
+        // resolves others solves anew.
+        let known = known.map(|k| Box::new(k.stored_in(self.def.clone())));
         // The next evaluation resolves aliases from the projection sources.
         for offset in &mut self.def.offsets {
             offset.point_aliases = Default::default();
         }
-        Ok((self.def, self.report))
+        Ok((self.def, self.report, known))
     }
 
     // V0's tools, used by the current application.

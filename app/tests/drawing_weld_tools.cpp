@@ -113,7 +113,24 @@ int drawingWeldToolsTests() {
   CHECK(symbol.value(QStringLiteral("arrow_side")).toObject().value(QStringLiteral("measure")).toString() ==
         QStringLiteral("leg"));
   CHECK(symbol.value(QStringLiteral("arrow_side")).toObject().value(QStringLiteral("size")).toDouble() == 4.5);
+  // A second leg (mitcad#6571), gone with a size that measures the throat,
+  // without a size and with another symbol; given to a throat, the size
+  // measures the first leg.
+  symbol = weldEdit(symbol, QStringLiteral("leg2"), QStringLiteral("3"));
+  {
+    const auto arrowOf = [](const QJsonObject& w) { return w.value(QStringLiteral("arrow_side")).toObject(); };
+    const QString leg2 = QStringLiteral("leg2");
+    CHECK(arrowOf(symbol).value(leg2).toDouble() == 3.0);
+    CHECK(weldFields(symbol).value(leg2) == QStringLiteral("3"));
+    CHECK(weldOf(weldFields(symbol)) == symbol);
+    CHECK(arrowOf(weldEdit(symbol, QStringLiteral("size"), QStringLiteral("6"))).value(leg2).toDouble() == 3.0);
+    CHECK(!arrowOf(weldEdit(symbol, QStringLiteral("size"), QString())).contains(leg2));
+    const QJsonObject throat = weldEdit(symbol, QStringLiteral("measure"), QStringLiteral("throat"));
+    CHECK(!arrowOf(throat).contains(leg2));
+    CHECK(arrowOf(weldEdit(throat, leg2, QStringLiteral("3"))) == arrowOf(symbol));
+  }
   symbol = weldEdit(symbol, QStringLiteral("arrow_symbol"), QStringLiteral("v"));
+  CHECK(!symbol.value(QStringLiteral("arrow_side")).toObject().contains(QStringLiteral("leg2")));
   CHECK(symbol.value(QStringLiteral("arrow_side")).toObject().value(QStringLiteral("symbol")).toString() ==
         QStringLiteral("v"));
   CHECK(!symbol.value(QStringLiteral("arrow_side")).toObject().contains(QStringLiteral("measure")));

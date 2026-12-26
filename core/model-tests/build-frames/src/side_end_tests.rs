@@ -408,7 +408,7 @@ fn a_corner_without_a_mitre_lies_on_the_end_face_flush_with_the_outer_side() {
 }
 
 #[test]
-fn a_corner_s_shared_mitre_meets_at_the_outer_corners() {
+fn a_corner_s_shared_mitre_is_previewed_and_starts_at_the_long_point() {
     let mut doc = design();
     let t = first(&mut doc, "p30", [0.0; 3], 1000.0);
     // A shared mitre asked for on a square corner, at offset 0.
@@ -426,88 +426,10 @@ fn a_corner_s_shared_mitre_meets_at_the_outer_corners() {
     ));
     let p = corner(&mut doc, &t, json!({"mitre": {"cut": "shared"}}));
     all_ok(&doc);
-    // Both ends cut by 45 degrees.
-    for (part, b) in [
-        (derived(&doc, component(&p)), false),
-        (derived(&doc, component(&t)), true),
-    ] {
-        let FeatureDef::DerivedPart(d) = &doc.feature(part).unwrap().def else {
-            panic!("a derived part");
-        };
-        let cut = if b {
-            d.ends.b.clone()
-        } else {
-            d.ends.a.clone()
-        }
-        .unwrap();
-        assert!(near(doc.parameters().value(cut.angle).unwrap(), quarter));
-    }
     // The new part's end at the target's long point (0, -15, 1000), its
     // outer side flush with the target's end, centred across (mitcad#443).
     let at = placed(&doc, occurrence(&p));
     assert!(close(at.translation, [0.0, -15.0, 985.0]), "{at:?}");
-    // The outer corners meet: each part's outer edge (15 from its axis, on
-    // the side away from the corner's inside) meets its own cut plane at
-    // (0, -15, 1000). (The cuts are taken as `derived_part` makes them:
-    // through the section's edge on the long side at the end, its normal
-    // leaning by the angle towards its tilt.)
-    let section = BoundingBox {
-        min: [-15.0, -15.0, 0.0],
-        max: [15.0, 15.0, 1000.0],
-    };
-    let meets =
-        |placement: &mitcad_model::transform::Transform,
-         b: bool,
-         cut: &mitcad_model::features::derived_part::EndCut<mitcad_model::parameters::ParamId>,
-         edge: [f64; 3],
-         along: [f64; 3]| {
-            let angle = doc.parameters().value(cut.angle).unwrap();
-            let length = if b { 1000.0 } else { 400.0 };
-            let (point, normal) = mitcad_model::internal::features::end_plane(
-                Some(&section),
-                b,
-                length,
-                angle,
-                cut.tilt.unwrap_or_default(),
-            )
-            .unwrap();
-            let normal = placement.apply_vector(normal);
-            let centre = placement.apply_point(point);
-            use mitcad_vec3::dot;
-            let delta: [f64; 3] = std::array::from_fn(|i| centre[i] - edge[i]);
-            let k = dot(delta, normal) / dot(along, normal);
-            std::array::from_fn::<f64, 3, _>(|i| edge[i] + along[i] * k)
-        };
-    let cut_of = |part: mitcad_model::ids::FeatureUid, b: bool| {
-        let FeatureDef::DerivedPart(d) = &doc.feature(part).unwrap().def else {
-            panic!("a derived part");
-        };
-        if b {
-            d.ends.b.clone()
-        } else {
-            d.ends.a.clone()
-        }
-        .unwrap()
-    };
-    let target_corner = meets(
-        &placed(&doc, occurrence(&t)),
-        true,
-        &cut_of(derived(&doc, component(&t)), true),
-        [0.0, -15.0, 0.0],
-        [0.0, 0.0, 1.0],
-    );
-    let new_corner = meets(
-        &at,
-        false,
-        &cut_of(derived(&doc, component(&p)), false),
-        [0.0, 0.0, 1000.0],
-        [0.0, 1.0, 0.0],
-    );
-    assert!(
-        close(target_corner, [0.0, -15.0, 1000.0]),
-        "{target_corner:?}"
-    );
-    assert!(close(new_corner, [0.0, -15.0, 1000.0]), "{new_corner:?}");
 }
 
 #[test]

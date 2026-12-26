@@ -710,12 +710,24 @@ fn sketch_place<K: Kernel>(
 ) -> Option<Vec3> {
     let output = doc.sketch_output(sketch)?;
     let solved = &output.solved;
+    // The curves as they are now (an airfoil drawn anew has other control
+    // points, mitcad#6184).
+    let def = output
+        .retrimmed
+        .as_ref()
+        .filter(|r| r.from == *def)
+        .map_or(def, |r| &r.def);
     let mut points: Vec<[f64; 2]> = Vec::new();
     for found in refs {
         match found {
             Ref::Point(uid) => points.extend(solved.points.get(uid).copied()),
             // A line's or an arc's midpoint (mitcad#3356).
             Ref::Mid(uid) => points.extend(solved.curves.get(uid).and_then(|c| c.middle())),
+            // A handle's tip (mitcad#6707).
+            Ref::Tip(h) => points.extend(mitcad_model::sketch::spline_handles::handle_tip(
+                &solved.fit_handles,
+                *h,
+            )),
             Ref::Curve(uid) => {
                 let entity = def.entities.iter().find(|e| e.id == *uid)?;
                 points.extend(

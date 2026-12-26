@@ -230,4 +230,11 @@ QString compareLog(const QString& setup, const QJsonObject& compare);
 // 3 place(s)": the material left (`remaining` of the query) for the log.
 QString remainingLog(const QString& setup, const QJsonObject& remaining);
 
+// The same in words, under Simulate's slider, in the design's length `unit`:
+// "Material is left over the part: up to 0.5 mm, 0.12 mm on average.", the
+// deepest cut into the part and what is left beside it. A text to read: each
+// number and its unit are joined with a nonbreaking space (mitcad#6779,
+// framework/LengthUnits.hpp).
+QString remainingText(const QJsonObject& remaining, const QString& unit);
+
 } // namespace mitcad::cam

@@ -345,7 +345,7 @@ fn a_bare_number_of_more_than_one_turn_in_a_rotation_warns() {
 }
 
 #[test]
-fn only_a_typed_number_of_more_than_one_turn_warns() {
+fn a_computed_angle_of_more_than_one_turn_does_not_warn() {
     // mitcad#1092: the warning is for a number read in the wrong unit; an
     // angle computed from parameters may pass a turn.
     let mut doc = box_document();
@@ -359,36 +359,21 @@ fn only_a_typed_number_of_more_than_one_turn_warns() {
     };
     let added = command(
         &mut doc,
-        json!({"cmd": "add_feature", "def": rotate(json!("450 deg"))}),
+        json!({"cmd": "add_feature", "def": rotate(json!("step"))}),
     );
-    let name = added["name"].as_str().unwrap().to_owned();
     let uid = added["uid"].as_str().unwrap().to_owned();
-    assert_eq!(
-        added["warnings"],
-        json!([format!("{name} angle: 450° is more than one turn")]),
-        "{added}"
-    );
-    let plain = command(
+    let quiet = |doc: &Document<MockKernel>, answer: &Value| {
+        assert!(answer.get("warnings").is_none(), "{answer}");
+        let feature = query(doc, json!({"query": "feature", "uid": uid}));
+        assert_eq!(feature["status"], "ok", "{feature}");
+        assert!(feature.get("warnings").is_none(), "{feature}");
+    };
+    quiet(&doc, &added);
+    let edited = command(
         &mut doc,
-        json!({"cmd": "edit_feature", "uid": uid, "def": rotate(json!(90))}),
+        json!({"cmd": "edit_feature", "uid": uid, "def": rotate(json!("step + 30 deg"))}),
     );
-    assert_eq!(
-        plain["warnings"],
-        json!([format!(
-            "{name} angle: 90 is read as radians (5156.6°); write \"90 deg\" for degrees"
-        )]),
-        "{plain}"
-    );
-    for computed in ["step", "step + 30 deg"] {
-        let edited = command(
-            &mut doc,
-            json!({"cmd": "edit_feature", "uid": uid, "def": rotate(json!(computed))}),
-        );
-        assert!(edited.get("warnings").is_none(), "{computed}: {edited}");
-        let feature = query(&doc, json!({"query": "feature", "uid": uid}));
-        assert_eq!(feature["status"], "ok", "{computed}: {feature}");
-        assert!(feature.get("warnings").is_none(), "{computed}: {feature}");
-    }
+    quiet(&doc, &edited);
 }
 
 #[test]

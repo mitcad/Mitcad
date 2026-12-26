@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include <QByteArray>
 #include <QString>
 #include <QtGlobal>
 
@@ -16,9 +17,23 @@ namespace mitcad::mcp {
 constexpr qsizetype kEchoChars = 200;
 // The most characters of a refusal that its log line keeps.
 constexpr qsizetype kRefusalLogChars = 2000;
-// Connections that authenticated (agents and the bridge's probes), apart
-// from the chat panel's own bridges (mitcad#5208, clientAdmitted).
+// Connections that authenticated (agents, not the bridge's probes,
+// mitcad#6605), apart from the chat panel's own bridges (mitcad#5208,
+// clientAdmitted).
 constexpr int kMaxClients = 8;
+// How long a client that has used MitCad goes without another call before
+// it can give way to a new one when all slots are taken (mitcad#6605).
+constexpr qint64 kIdleReleaseMs = 5 * 60 * 1000;
+// What the listener tells a bridge as it lets it go (mitcad#6605): a
+// message of the bridge's own, not the client's. Its params say which tools
+// the window listed (`input_tools`, `cloud_tools`).
+constexpr const char* kReleasedMethod = "notifications/mitcad/released";
+// How long the bridge has to close its end after that before the listener
+// closes the connection.
+constexpr int kReleaseCloseMs = 5000;
+// The longest chat marker and bridge id the listener takes.
+constexpr qsizetype kMaxChatMarker = 64;
+constexpr qsizetype kMaxBridgeId = 64;
 // The refusal's error past kMaxClients; the bridge tells it in words
 // (mitcad#5208).
 constexpr const char* kTooManyClients = "too many clients";
@@ -62,6 +77,46 @@ bool clientSlotFree(int authenticated, int most = kMaxClients);
 // with at most one live chat process each; every other client needs a
 // free slot.
 bool clientAdmitted(int counted, bool ownChat, int most = kMaxClients);
+
+// A client that holds a slot, as clientToRelease sees it (mitcad#6605).
+struct SlotUse {
+  // It is a bridge that understands kReleasedMethod: one that does not
+  // would take the end of its connection for MitCad's.
+  bool canBeTold = false;
+  // Its handshake is done (notifications/initialized).
+  bool ready = false;
+  // The chat panel's own bridge.
+  bool ownChat = false;
+  // A call of it runs, or waits for the user's answer.
+  bool running = false;
+  bool waiting = false;
+  // Input of it the listener has not handled yet.
+  bool unread = false;
+  // Its stream of camera poses moves a view.
+  bool moving = false;
+  // It has made a tools/call or a resources/read.
+  bool used = false;
+  // Since the last of these ended, or since its handshake without one.
+  qint64 idleMs = 0;
+};
+
+// For a new client with no free slot: the index of the client to let go,
+// the one unused the longest among those that may be (the first of equals);
+// -1 when none may. One that has used MitCad may be only once `releaseMs`
+// have passed without another use.
+int clientToRelease(const std::vector<SlotUse>& clients, qint64 releaseMs = kIdleReleaseMs);
+
+// A connection's first line, read (LocalEndpoint.hpp's encodeAuth and
+// encodeProbe write it). Not valid with a field it does not know or one of
+// the wrong form; the token is still to be compared.
+struct AuthLine {
+  bool valid = false;
+  QString token;
+  QString chat;       // the chat panel's marker (mitcad#947)
+  QString bridge;     // the id of a bridge that can be released (mitcad#6605)
+  bool probe = false; // asks only whether the listener runs and has room
+};
+AuthLine parseAuthLine(const QByteArray& line);
 
 // Whether `given` is the endpoint's token, in a time that does not depend
 // on where they differ: fixed-length digests of both compared byte by

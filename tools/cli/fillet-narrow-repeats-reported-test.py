@@ -22,7 +22,12 @@ fillet built nothing twice (mitcad#5445):
   face beside them that counts as narrow: that group's way past the narrow
   faces, which all 34 edges ran, is left out (GROUP_LEFT_OUT in the line
   of the groups of edges apart), and no search for a narrow face runs in
-  that line.
+  that line;
+- with edges whose roundings only touch in groups of their own (the line of
+  the touching edges apart, mitcad#6209), every group beside narrow faces
+  has its way past them left out too (TOUCHING_LEFT_OUT).
+  It ran for a group of 21 edges until the 300 s a feature may take were
+  over (mitcad#6216).
 Before mitcad#5445 both ran again, failing as before (87 s of the fillet's
 time on a check machine where it now takes about 30 s, 36 s in 0.89.0).
 The result stays: the fillet ok with the info that it is built 0.1 %
@@ -55,6 +60,7 @@ INFO = ("the fillet is built 0.1 % smaller than asked: at its exact size it take
 TRY_LEFT_OUT = "(walls, each edge at a corner apart): filled in "
 LEFT_OUT_WORDS = ", left out: no wall, the body filled is the one try "
 GROUP_LEFT_OUT = "a group's way past the narrow faces left out: run with all the edges"
+TOUCHING_LEFT_OUT = "a group's way past the narrow faces left out: run before the touching edges came apart"
 SKIP = "fillet narrow repeats reported: skipped"
 
 
@@ -154,6 +160,13 @@ def main():
           "a search for the narrow faces ran in the groups of edges apart:\n  " +
           "\n  ".join(line[:400] for line in groups))
     print("ok   the group's way past the narrow faces left out")
+
+    touching = [line for line in lines if f"{FEATURE} touching edges apart:" in line]
+    check(touching, f"no line of the touching edges apart (trace in {trace})")
+    check(all(TOUCHING_LEFT_OUT in line for line in touching),
+          "a group beside the narrow faces ran its way past them with the touching edges apart:\n  " +
+          "\n  ".join(line[:400] for line in touching))
+    print("ok   with the touching edges apart too")
     return 0
 
 

@@ -274,17 +274,32 @@ bool inFileDialog(const QWidget* widget) {
   return false;
 }
 
+// The texts read before that hold no identifier (mitcad#6577): each sync
+// reads the same widgets and rows again (the command search alone lists every
+// command with its place), and what a text holds depends on the text only.
+// At most this many, and none longer than this.
+constexpr qsizetype kCleanTexts = 50000;
+constexpr qsizetype kCleanTextLength = 1000;
+
+QSet<QString>& cleanTexts() {
+  static QSet<QString> clean;
+  return clean;
+}
+
 class Reader {
 public:
   int found = 0;
 
   void look(const QWidget* widget, const QString& raw) {
-    if (raw.isEmpty()) {
+    if (raw.isEmpty() || cleanTexts().contains(raw)) {
       return;
     }
     const QString text = visible_text::plainText(raw);
     const QStringList tokens = visible_text::identifiersIn(text);
     if (tokens.isEmpty()) {
+      if (raw.size() <= kCleanTextLength && cleanTexts().size() < kCleanTexts) {
+        cleanTexts().insert(raw);
+      }
       return;
     }
     QString shown = text.simplified();

@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "Diagnostics.hpp"
 #include "TestSync.hpp"
 #include "UiSizes.hpp"
 
@@ -210,6 +211,9 @@ void SelectionFilterPanel::changeEvent(QEvent* event) {
 }
 
 void SelectionFilterPanel::logPlaces() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_window.isNull() || !isVisible()) {
     return;
   }

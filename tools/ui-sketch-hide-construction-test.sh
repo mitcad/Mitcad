@@ -3,6 +3,7 @@
 # check-all sources: app/MainWindowFinishedConstruction.cpp app/sketch/FinishedConstruction.cpp
 # check-all sources: app/sketch/FinishedConstruction.hpp app/sketch/SketchPreferences.cpp app/view/ViewController.cpp
 # check-all sources: app/MainWindow.cpp app/OcctViewer.cpp app/framework/ModelShapes.cpp
+# check-all sources: app/MainWindowBrowserHover.cpp
 # check-all sources: tools/ui-scripts/sketch-hide-construction.mitcad-ui tools/ui-scripts/sketch-hide-construction.json
 # Preferences › Sketch › Hide construction geometry of finished sketches
 # (mitcad#5841, GitHub mitcad/Mitcad#1835) through the real UI, on a design
@@ -10,7 +11,9 @@
 # sketch with a construction line and a rectangle). Turned on, the finished
 # sketch shows only the rectangle; Edit Sketch shows the construction line
 # again and Finish Sketch hides it; Revolve's Axis still picks it in the
-# view; turned off, it is drawn again.
+# view; turned off, it is drawn again. The hover of the sketch's Browser
+# row leaves the line out with the preference off and on, and draws it
+# while Revolve's Axis takes sketch curves (mitcad#6768).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-hide-construction-test.sh

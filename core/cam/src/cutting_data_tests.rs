@@ -71,7 +71,7 @@ fn every_material_has_its_row_and_word() {
     }
     assert_eq!(TABLE.len(), WorkMaterial::ALL.len());
     assert_eq!(WorkMaterial::from_word("unobtainium"), None);
-    // The shop's own carbide numbers in steel (user, 2026-12-13).
+    // The shop's own carbide numbers in steel.
     assert_eq!(WorkMaterial::Steel1040.row().carbide.vc, 150.0);
     assert_eq!(WorkMaterial::Steel4140.row().carbide.vc, 130.0);
     // HSS / HSS-Co drills: 30 soft steel, 23 4140, 10 stainless, 40 the rest.
@@ -385,7 +385,13 @@ fn a_small_spindle_cuts_the_stepdown_back() {
     own.stepdown = Some(8.0);
     let r2 = calculate(&own).unwrap();
     assert_eq!(r2.stepdown, Some(8.0));
-    assert!(r2.feed < r.feed * 1.01 || r2.feed < 600.0);
+    // Both come down to the same power: by the same share, the stepdown
+    // rounded to 0.1 mm and the feeds to 1 mm/min.
+    let (feed, stepdown) = (r2.feed / r.feed, r.stepdown.unwrap() / 8.0);
+    assert!(
+        r2.feed < r.feed && (feed - stepdown).abs() <= 0.1 / 8.0 + 2.0 / r.feed,
+        "the feed to {feed}, the stepdown to {stepdown}"
+    );
     assert!(
         r2.notes
             .iter()

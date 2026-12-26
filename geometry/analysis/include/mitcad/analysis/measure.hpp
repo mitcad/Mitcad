@@ -38,6 +38,13 @@ struct Distance {
 Distance min_distance(const TopoDS_Shape& a, const TopoDS_Shape& b,
                       const Message_ProgressRange& range = Message_ProgressRange());
 
+// The point of a shape nearest `to` (mitcad#6677: where an annotation's
+// arrow meets its pick after the model changed): a vertex' point, a point of
+// an edge between its ends, of a face within its boundary, of a solid on its
+// faces, for a point inside it too; of a mesh's face on its triangles
+// (mitcad#6849). Throws Error when there is none.
+Vec3 nearest_point(const TopoDS_Shape& shape, const Vec3& to);
+
 // Throws Error "<measurement> cannot be measured: <what is wrong>" when a
 // curve or surface the shape stores has a definition the geometry kernel
 // cannot evaluate (mitcad#4095): an edge's parameter range that is not

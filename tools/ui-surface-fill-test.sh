@@ -15,7 +15,7 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-fill-test.sh
-# check-all sources: tools/cli core/model
+# check-all sources: tools/cli core/model core/model-commands core/model-leaves core/model-cam
 
 source "$(dirname "$0")/ui-test-lib.sh"
 

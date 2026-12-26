@@ -102,12 +102,15 @@ yielding](#nonlinear-studies-large-displacements-and-yielding).
 
 1. In the Simulate workspace, on the Static tab, click **New Study**
    (Study group). Pick the
-   bodies to analyze, or none for every shown body, and click OK. The study
-   is of the tab's type; its name is offered as the type and the next free
+   bodies to analyze, in the view or by their rows in the Browser, or none
+   for every shown body, and click OK. When the tab has a study already, the
+   new one starts with the same bodies. The study is of the tab's type; its name is offered as the type and the next free
    number (Static1, Static2; Thermal1 on the Thermal tab), which you can
    change.
 2. Hold the bodies with supports (Supports group): pick faces, edges or
-   vertices first, or in the panel, and click OK.
+   vertices first, or in the panel, and click OK. The view shows the support
+   as you pick, before OK, and so it does a load with its arrows. Leave
+   **Name** empty to take the name shown in it.
    - **Fixed** holds them in place.
    - **Frictionless** holds faces along their normal and lets them slide
      along the face. Use it on a symmetry plane when you model half a
@@ -337,6 +340,11 @@ profile, whatever the mesh, and the mesh is made finer there. The area is
 hatched in the view. It follows the sketch when you change it; the results
 are then out of date. Profiles of one load must be in one sketch, and Check
 tells you when the sketch does not lie on a flat face of the study's bodies.
+When the sketch goes because you replace its component with a link or discard
+the component's history, the load keeps the outline the sketch had and acts
+on the same part of the face. The panel says so under **Area**: pick other
+profiles to replace the outline, or select **Clear Area** to load the whole
+faces.
 
 Where they can be used:
 
@@ -468,7 +476,9 @@ and each bolt's force.
 
 These contacts assume that the faces slide much less than an element's
 size along each other, and that the bodies move little, as in the rest of
-the analysis. The contact pressure is accurate within a few percent where
+the analysis; a [nonlinear
+study](#rubber-and-tpu-seals-feet-and-grips)'s may slide as far as they
+need. The contact pressure is accurate within a few percent where
 the mesh is fine near the contact: refine the mesh there to see it settle.
 
 ### Mesh settings
@@ -516,7 +526,10 @@ bodies are meshed all the same. The results' brief (in
 against the body's, how far its nodes on the faces are from the faces,
 and the shape of its elements. Results warns when a mesh's volume is more
 than 1 % off the body's, when it left out a face or when it ran out of
-elements before it was as fine as its sizes ask.
+elements before it was as fine as its sizes ask. It also warns when a body's
+largest stress is read at an element that is nearly flat: the stress may
+then read too high and the safety factor too low. Give the faces there a
+local size.
 
 **Local sizes.** Pick faces, edges or vertices in **Local Size On** and
 type a **Local Size**: the mesh is that fine there, and grows to the
@@ -536,8 +549,10 @@ element size, with a local size where the stress is high.
 **Generate Mesh** (Mesh group's menu) makes the mesh without solving, and
 opens Show Mesh on it. The study needs no supports or loads yet. **Solve**
 then uses this mesh as it is, unless you changed a body, a mesh size or the
-area of a load.
-**Cancel Solve** stops it.
+area of a load. A fine mesh takes minutes. The status line shows which body is
+being meshed and what is done to it, and for a mesh of more than 500,000
+elements about how many it will have. **Cancel Solve** stops it; a larger
+element size makes a smaller mesh.
 
 **Show Mesh** (Mesh group's menu) shows the study's mesh, generated or
 solved, on the bodies, the element edges drawn over it. **Color by Quality** colors
@@ -549,13 +564,15 @@ with their quality and listed in the panel with their angles, after each
 body's numbers: its elements, the angles between their faces, its volume
 against the body's, how long it took to mesh and any face the mesh left out. A few poor elements in
 a corner are harmless; many, or poor elements where the stress is high,
-call for a smaller element size there (a local size).
+call for a smaller element size there (a local size). OK keeps the mesh in
+the view; **Hide Results** takes it off.
 
 ### Solve and read the results
 
 **Solve** (Solve group) meshes the bodies and solves the study. You can
 go on modeling while it runs: the status line shows how far it is
-(meshing, then the solver's stages), and **Cancel Solve** stops it. When you change the design meanwhile, the
+(the body being meshed, then the solver's stages; the step and the
+iteration where a study is solved in steps), and **Cancel Solve** stops it. When you change the design meanwhile, the
 results that arrive are marked out of date. The results are kept in the project's cache (`.mitcad/cache/simulation`), or
 in your user cache folder for a design outside a project, not in the
 design file. A study solved before with the same design, materials and
@@ -566,7 +583,10 @@ The solver picks its method by the memory it has: the direct solver (a
 sparse factorisation that solves every load case at once) when its
 factor fits, which it knows before it starts, and otherwise the
 iterative solver, which needs far less memory and may take longer. A
-model too large for both is refused, with the memory it would need.
+model too large for both is refused, with the memory it would need:
+a larger **Element Size** in Mesh Settings needs less. The solver may
+use half of the memory your computer has free, so closing other programs
+helps too.
 Modal and buckling studies always use the direct solver. Cancel Solve
 stops the direct solver when its
 factorisation ends, which on a very large model may take a moment.
@@ -591,13 +611,20 @@ colors run from blue (the lowest value) through teal to violet (the
 highest), the same colors on the bodies as in the legend, with the bodies'
 sharp edges drawn; a legend card in the view's lower left corner (right of
 the Browser's rows when they reach that far down) and the panel say which
-values those are. **Deformation** shows the
+values those are. **Color Scale** chooses other colors: **Green to Red**
+(green, yellow, orange, red), or **Thermal**, dark to bright as a thermal
+camera shows heat. The colors say only how high a value is on the scale: red is
+the highest value shown, not a warning. The legend and the report's pictures
+use the same scale. **Deformation** shows the
 bodies moved by the displacement: exaggerated so that the shape is easy
 to see (the panel says by how much), at its actual size, **Times N** (N
 times the actual displacements, the number you type in **Times**), or not
 moved; **Undeformed Outline** draws the bodies' edges dashed where they
 are at rest. OK keeps the colors in the view; **Hide Results** takes them
-off.
+off. While results are shown, a right-click in the view offers **Hide
+Results** too, and **Mesh Edges**, which draws the edges of the mesh's
+elements over the colors or takes them away. Tools › Keyboard Shortcuts gives
+Hide Results, as any command, a key of your own.
 
 The view shows one study's results at a time, and the Browser says
 which: every study under Simulation Studies has an eye, and the eye of
@@ -610,8 +637,10 @@ move between the Simulate tabs: each tab shows its study's results, a
 study that has not been solved shows none, and going back shows the
 first study's results again, with the result, load case, deformation and
 legend you chose for that study last. An open Results or Show Mesh panel
-closes as Cancel when you change the tab. A study without results says
-so when you click its eye. After you open a design again, a study whose
+closes as Cancel when you change the tab. The eye of a study without
+results shows its mesh when you have generated one, also while the study
+is being solved; with no mesh either, it says that there are no results
+yet. After you open a design again, a study whose
 results are still in the results cache shows them from its eye without a
 new solve.
 
@@ -645,7 +674,18 @@ highest value (for a safety factor the lowest) is not on what is shown,
 the legend and the panel say how much it is, and a mark shows where: use
 **Section** to see it. **Animate** moves the bodies from their
 rest to the deformed shape and back, to show how they bend (a mode shape
-swings to both sides).
+swings to both sides). The marks are away while it moves.
+
+Three more can be drawn over the colors, and all move with the deformed
+bodies:
+
+- **Supports and Loads**: the study's supports and the shown load case's loads.
+- **Mesh Edges**: the edges of the mesh's elements, as Show Mesh draws them.
+- **Grid**: lines spaced evenly on the bodies before they deform, **Grid Size**
+  apart. Where the lines bend or their distances change, the bodies do.
+
+MitCad keeps these choices and the color scale for each study while the design
+is open.
 
 **Probes** read the value at a point: while the Results panel is open,
 click the bodies where you want a value; each click adds a probe (P1, P2,
@@ -665,8 +705,11 @@ In the Simulate workspace the study's supports, loads and contacts are drawn on
 the bodies: a support as small cones standing on its faces (a fixed
 support's with a bar across), a load as arrows scaled to its value (a
 moment with two heads), a pressure's faces hatched, and a contact's two
-sides tinted in two colors. They are hidden while results or the mesh are
-shown.
+sides tinted in two colors. They are spread evenly over the faces, a larger
+face with more of them, and a held face has them at its corners and its
+middle. They are hidden while results or the mesh are shown, unless Supports
+and Loads is on in Results. To draw them as shaded cones and arrows instead of
+lines, choose **Shaded** in Preferences › Graphics › **Simulation Glyphs**.
 
 What the values mean and where they are not reliable:
 
@@ -709,12 +752,24 @@ Report…** prints the same page.
 
 To choose the report's pictures, show a result the way you want it (its
 quantity, the deformation's scale, the camera, a section) and click **Add
-View to Report** (Results group's menu); do it again for each further
+View to Report** (Results group's menu). The panel's **Include** checks say
+what the picture has besides the shaded shape: the **Mesh Edges**, the
+**Color Bar** with values between its ends, in the **Corner** and at the
+**Size** you choose, the **Min and Max** marks, and a **Value Table** under
+the picture with the lowest and highest values and those of your probes. The
+choices are remembered, and a report without chosen views follows them too. OK
+adds the picture; do it again for each further
 view. Each view becomes a numbered picture with its caption and its
 legend: the range shown with its unit, the bands and the deformation's
 scale. **Clear Report Views** takes the chosen views off again. The views
 are kept while the design is open; solving the study again drops them,
 since they showed the old results.
+
+To use the pictures in a document of your own, choose **Web page, and each
+view as PDF and SVG** (or the PDF one) as the file type in Save Report…: each
+view is then also saved beside the report as a PDF and an SVG, cropped to the
+picture. Their text, color bar, labels and mesh edges stay sharp at any size;
+the shaded surface is an image in them.
 
 When you change the design after solving, the results stay on screen but
 are marked out of date (in the legend and the report). Solve the same
@@ -786,6 +841,9 @@ What the values mean and their limits:
   about each axis) says how much of the bodies' mass moves with that mode
   when the supports shake. Modes with a large effective mass matter most
   for a shaken part.
+- How far the part moves and how large its stress gets while something shakes
+  it is the answer of a [vibration
+  study](#vibration-studies-how-strongly-a-part-shakes).
 - Modes that move across a **Frictionless** support are not found. Half a
   frame on its symmetry plane does not sway to the side, and its lowest
   frequency and multiplier can then be several times too high: model the
@@ -998,7 +1056,10 @@ Nonlinear tab) drops both where you ask it to:
   `0.0012 250; 0.01 280; 0.05 320` in MPa), which takes the place of the
   material's. The stress is the true one, the force over the section as it
   has become, and the strain the logarithm of the stretch, not percent. The
-  other bodies stay elastic.
+  other bodies stay elastic. When a curve's strains look like percent (its
+  first strain is far beyond what its stress gives), the study's check notes
+  it. It can still be solved, but the material then hardens a hundred times
+  less than it does: type `0.0044` for 0.44 %.
 
   Each plastic body is a row under its study in the Browser, its tooltip
   saying how it hardens (`Body1: plastic, hardening along the material's
@@ -1025,7 +1086,17 @@ section yields through. A perfectly plastic material reaches this at its
 limit load, and a bar that hardens at its largest force, where it would begin
 to neck.
 
-Solve it as a static study. In **Results**, drag the **Load (%)** slider
+Solve it as a static study. While it runs, the status line says where it
+is: `step 2 of 100, 1.5% of the load, iteration 7 of 50`, and `halved 3
+times` when the step is being tried in smaller parts. The share of the load
+grows each time a part converges; a solve that is halved often and gains
+little load is slow, not stuck. You need not wait for the end to look: each
+load step can be seen as soon as it is done. Turn on the study's eye, or
+open **Results**, and the view shows the last step so far, with its share of
+the load under the legend (`load 30 % of the full load, still solving`). The
+**Load (%)** slider reaches the steps done so far. The final results take
+their place at the end; when you cancel the solve, its steps go. In
+**Results**, drag the **Load (%)** slider
 to see the bodies at a share of the load: the step nearest it is shown
 (the full load at first), and **Equivalent plastic strain** shows where and how much the
 material has flowed (0 where it is still elastic). **Animate Steps** plays
@@ -1063,9 +1134,9 @@ What the values mean and their limits:
   tensile test. With small ones its section stays, so a part in tension
   carries too much: 5 % at a strain of 5 %. Leave large displacements on
   when a part yields by more than a percent or two.
-- Rubber and other materials that stretch far have a law of their own that
-  a study does not have: past about 10 % of strain the results of such a
-  part are rough.
+- Rubber and TPU stretch far and need a law of their own: give the
+  material one (below). Without it the study calculates them as elastic,
+  and past about 10 % of strain the results of such a part are rough.
 - A body does not break in the calculation, however far it stretches. When
   one stretches more than its material's **elongation at break**, or past
   the last point of its stress–strain curve (the stress stays at that
@@ -1083,6 +1154,79 @@ What the values mean and their limits:
 - The verification cases (a bar pulled past yield, a cantilever turned
   about 45° at its tip) agree with the bilinear law and the elastica
   within 1 %.
+
+#### Rubber and TPU: seals, feet and grips
+
+A body whose material has a **rubber law** follows it in a nonlinear
+study: an O-ring squeezed into its groove, a rubber foot, a TPU grip or
+bumper. The law says how the material resists when it is stretched to
+many times what a metal stands, and that it keeps its volume.
+
+- **The law** is one of three. *Neo-Hookean* has one constant (C10) and
+  holds to a stretch of about 1.5 (half as long again), *Mooney–Rivlin*
+  two (C10, C01), to about 2, and *Yeoh* three (C10, C20, C30), which also
+  follow the stiffening of a rubber stretched far.
+- **Its constants** come from your supplier; or from the curve of a tensile
+  test (the stretch, and the force over the section before it was pulled),
+  to which MitCad fits them, saying how far they lie from the points and up
+  to which stretch they hold; or from the **Shore A** hardness, which gives
+  only a rough neo-Hookean estimate and is marked as one.
+- MitCad brings **no rubber values of its own**: no public source of them
+  with a license that lets them be passed on was found, neither for a TPU
+  95A nor for a sealing rubber. Ask the supplier.
+- Give the law in the **Rubber** group of the [Materials
+  window](appearances-and-rendering.md#mechanical-and-thermal-properties),
+  which draws it over the measured points; or bring it in with a [materials
+  file](../material-files.md) (**Import…**), or have an AI assistant or a
+  script set it (the material's `rubber`).
+
+In the study, give each contact of the rubber part its **Type** in the
+Contact panel: *Friction*, with a low coefficient (0.1 or 0.2) for a greased
+seal. A round seal between *Frictionless* contacts is free to roll in its
+groove, and the study may stop on its way for it; they suit a part that is
+held against rolling, as half a section on its symmetry plane is.
+In a nonlinear study these contacts may slide and roll as far as they need,
+and a part may be held by its contacts alone, as an O-ring is by its groove
+and its lid. Move the lid with a **Displacement** support. Draw the seal
+round and touching, or as it is without the lid; drawn into the lid a
+little, it is pressed out over the load steps.
+
+**Results** open on the contact pressure when the study has contacts that
+open and slide, else on the stretch. Besides the stresses they have:
+
+- **Contact pressure:** a seal holds a pressure as long as it presses on
+  its groove harder than that pressure all the way around. Compare the
+  largest contact pressure on each side of the seal with the pressure to
+  hold.
+- **The stretch** (**Stretch** in the panel's **Result**): how many times its
+  length the rubber is, 1 where it is undeformed. The panel says the largest
+  one of the shown step, and warns when it passes what the material's data
+  reaches: past that the law is a guess.
+- **The force over the movement** of each Displacement support, step by
+  step: how hard the lid has to be pressed. The Results panel has it as a
+  table and as a chart, in the design's units; solve again after changing the
+  study to see it. The report has the chart too, and a measured curve with
+  the law fitted to it.
+
+Its limits, in plain words:
+
+- **A linear study** (Static and the others) of a rubber part takes the
+  stiffness at a small stretch. It holds only where the rubber stretches by
+  a few percent; Check says so.
+- **Printed TPU** is calculated as solid: the infill, the walls and the
+  layers are not in this study. A part with 20 % infill is much softer than
+  its result.
+- Not in the study: rubber that goes on giving way under a steady load
+  (creep), that loses its squeeze over months, that is softer after its first
+  stretches than before them, heat, ageing and swelling, and the pressure
+  behind a seal pushing it into its gap.
+- Rubber needs **large displacements** on and the solver on Automatic or
+  Direct, and it cannot be plastic too. Bolts stay a static study's.
+- A coarse mesh in the contact shows too low or an uneven pressure: give
+  the rubber at least eight elements across its thickness.
+- The verification cases (a bar pulled to twice its length, a sheet
+  stretched both ways, a tube under pressure, a strip glued between plates,
+  an O-ring at a small squeeze) agree with their closed solutions within 2 %.
 
 ### Fatigue studies: how long a part lasts
 
@@ -1176,6 +1320,8 @@ before the 100 000 asked for". **Quantity** chooses the bodies' colors:
 - **Equivalent alternating stress**: the fully reversed stress that does the same
   as the cycle with its mean stress.
 
+**Color Scale** chooses the colors, as in the other studies' Results.
+
 Under them are the numbers, the S-N curve with a ring for each row of Load
 Cycles, and what each row does where the part cracks first: the row with the
 largest damage is the one to change. Its **Life** is that of the row alone.
@@ -1209,6 +1355,123 @@ Limits (the results and the report say what the life leaves out, too):
 
 A real part's life varies much from one to the next. Use the result to compare
 designs and to find the weak place, and test a part that people depend on.
+
+### Vibration studies: how strongly a part shakes
+
+A modal study tells at which frequencies a part vibrates. A **vibration** study
+tells how much it moves and how large its stress gets when something shakes it: a
+motor, a fan, a road.
+
+It has no tab in the Simulate workspace yet. Ask an assistant connected to MitCad
+to make and solve it ([Connect an AI
+assistant](connect-an-ai-assistant.md)), or solve one
+that a design holds with `mitcad-cli simulate`. The study is then in the Browser
+like the others, and the eye on its row shows the largest stress on the bodies.
+Its **report** has the numbers below.
+
+What shakes the part is one of these:
+
+- **Its loads.** Each force, pressure and moment swings between its size and its
+  opposite, all at the same frequency. A load can be ahead of the others by an
+  angle, as two forces of one turning shaft are.
+- **Its supports**, all together in one direction, with an acceleration (g), a
+  displacement or a speed: a part on a shaker, or in a machine that vibrates.
+- **Its supports at random**, by a power spectrum (g²/Hz): transport, a rocket.
+  Standards for tests give such a spectrum.
+
+The study goes through a range of frequencies, 10 to 1000 Hz unless you say
+otherwise, and looks more closely around each natural frequency by itself.
+
+**Damping** decides how large the peaks are: at a natural frequency half the
+damping doubles the movement and the stress. It is given as a share of the damping
+at which the part no longer swings at all (critical damping), 2 % when you say
+nothing, or for each mode by itself. Usual values:
+
+| Part | Damping |
+|---|---|
+| One piece of metal | 0.2 to 1 % |
+| Bolted or riveted metal | 2 to 5 % |
+| Printed or molded plastic | 1 to 4 % |
+
+Take the low end when you do not know it, or measure it.
+
+The results say it in words first, such as "The stress is the largest at 209 Hz, a
+natural frequency (mode 1): 34 % of the yield strength". They give:
+
+- the largest stress, displacement and acceleration, at which frequency and
+  where;
+- each peak with the mode that makes it;
+- for a picked point its displacement and acceleration over the frequencies;
+- under random shaking the **RMS** of each, its size on the average, and three
+  times it. The part stays within three times the RMS for 99.7 % of the time.
+
+The displacement is against the supports. The acceleration is the place's own.
+Every value is from the middle to the end of the swing, not from end to end.
+
+A [fatigue study](#fatigue-studies-how-long-a-part-lasts) can take the stress of a
+vibration study in the place of a static one's, as a load that is fully reversed:
+100 Hz for an hour is 360 000 cycles.
+
+Limits:
+
+- The part behaves linearly: contacts are bonded, and nothing rattles, slides or
+  yields. When the stress passes the yield strength, the results say so, and the
+  numbers above it are not real.
+- The shaking is steady. A quick run through the frequencies, a start or a single
+  shock gives less or something else.
+- All supports move alike.
+- The stress of steady loads, such as weight and bolts, is not in it. Calculate it
+  in a static study and add it.
+- A sharp inner corner and the edge of a support give a stress that grows with a
+  finer mesh and is not real.
+
+### Drop studies: what a fall or a knock does
+
+A **drop** study lets bodies fall on a hard floor, or strikes them with a hard
+ball, and follows what happens in thousandths of a second: where the stress is
+highest and when, what stays bent, how hard the floor is hit and how fast each
+body is slowed down.
+
+**The Simulate workspace has no tab for it yet.** A drop study is made and read
+with the AI assistant or with a script
+([Command line](command-line.md#command-line)); it is kept in the design like
+the other studies, and `mitcad-cli simulate` solves it and writes its report.
+
+What you give:
+
+- **How it falls**: the height, or the speed at the impact, and the face, edge
+  or corner that hits the floor first, or a direction.
+- **Or a knock**: the mass and the speed of a ball and the place it hits. The
+  bodies can be held, or stand on the floor.
+- **Materials** with a density. A material with a stress–strain curve yields and
+  stays bent. One without it is calculated as elastic, and the results then say
+  where its strength was passed. A body breaks only when its material gives its
+  elongation at break.
+
+MitCad finds the time to solve by itself and tells how long the solve takes
+before it starts. Small elements make it slow: half the size takes about
+sixteen times as long.
+
+Read the results with care:
+
+- **Look at the energies first.** They show whether the solve can be trusted.
+  The results warn when more than 5 % of the energy is missing.
+- **The floor and the ball do not give.** On wood or a carpet the blow is
+  softer than calculated.
+- **Most plastics and metals are stronger, and some plastics more brittle, when
+  they are strained fast.** This is left out unless you give the numbers.
+- **Cracks are as wide as an element.** The results tell where a body starts to
+  break, not how it falls to pieces.
+- **Thin walls need at least two elements through them.** With one they bend
+  too little.
+- **A body does not touch itself**, so a wall that folds onto another wall of
+  the same body goes through it.
+- A material is calculated as equally strong in every direction. A printed part
+  is weaker between its layers.
+- Beams, shells and bolts cannot be dropped yet; MitCad says so.
+
+Use the result to compare designs and to find the weak place, and drop a real
+part before people depend on it.
 
 ### Topology studies: the stiffest shape for less material
 
@@ -1755,6 +2018,57 @@ Limits:
 - Walls and gaps thinner than two or three cells are not seen as they are.
 - The lift and the stall of a wing at flying speeds are not for this study.
 
+### Cooling: how warm parts get in air
+
+A **cooling** study tells how warm bodies get that give their heat to the air: a
+heat sink, a case with a board in it, a motor's housing. The air may stand still,
+so that only the warm air's own rise moves it, or a wind or a fan moves it.
+
+The Simulate workspace has no tab for it yet. You can set one up and solve it
+through an [assistant connected to MitCad](connect-an-ai-assistant.md#connect-an-ai-assistant) or a script, and
+solve a study a design already has with `mitcad-cli simulate`.
+
+What you give:
+
+- **The heat**: how many watts a body makes, or the temperature it is held at.
+- **The air**: its temperature, the height above the sea, a wind if there is one,
+  and which way is down. A heat sink on its side cools differently.
+- **Fans and vents**: a flat face of the case for each. A fan needs its curve from
+  the data sheet: the pressure at each flow. A vent needs the share of its face
+  that is open. Model the case's wall closed there; the study opens it.
+- **The materials**: every body needs one with a thermal conductivity.
+- **The surface**: bare metal radiates little heat, painted or anodized metal and
+  plastic a lot. MitCad goes by the material; give the emissivity yourself for
+  painted or anodized metal (about 0.9).
+
+What you get: each body's highest and mean temperature, the temperatures on the
+surfaces and in the air, the way the air goes, the heat through each face, the
+fan's flow and pressure, and the **thermal resistance** in K/W: how many degrees
+warmer the hottest spot gets for each watt. You can also give the found heat
+transfer coefficients to a thermal study, in place of a guess for its
+convection.
+
+**What the temperatures are worth.** They have not been compared with measured
+heat sinks yet, so every result says "Not checked against measured heat sinks of
+this size and warmth." Use them to see where the heat goes and which of two
+shapes is likely better, leave room, and measure the real thing.
+
+Thin fins and narrow gaps need small cells: two cells through a fin and four
+across a gap. A warning says when they are missing.
+
+Limits:
+
+- You get the temperatures at the end, not how long the warming takes.
+- Bodies that touch pass their heat on as if they were one piece. A real joint
+  without thermal paste or a pad is worse.
+- Surfaces radiate to the surroundings, but not to each other, nor inside a case.
+- Nothing stands near the bodies but what the study has, and walls and tables
+  around have the air's temperature.
+- Above about 120 °C over the air's temperature the results are rough.
+- Eddies smaller than the cells are left out. In a fast wind or behind a fan the
+  real cooling is often better.
+- A fan blows evenly and straight, without swirl or a hub.
+
 ### Propeller studies: thrust, torque and power
 
 A **propeller** study estimates the thrust, the torque and the shaft power
@@ -1917,11 +2231,12 @@ until you close the design; keep the results you need.
 `mitcad-cli simulate <design> <study>` solves a study without the window
 and prints the results in brief; `--cache <folder>` keeps them in a
 results folder, `--vtk <file.vtu>` writes a load case's results (an
-airflow study's flow: `--vtk <file.vtm>`),
+airflow or a cooling study's air: `--vtk <file.vtm>`),
 `--report <file.html>` the study's report in millimeters, newtons and
 megapascals (see [Command line](command-line.md#command-line)).
 `--time <seconds>` chooses the time of the VTK file of a thermal study over
-time; without it the file has the end.
+time (without it the file has the end) or the moment of a drop study (without
+it the highest stress of the whole time).
 `--range "Pitch=120 mm:180 mm:5"` solves a propeller, pump, airflow or
 aerodynamics study for five values of a parameter it lists, and prints the
 numbers of each.

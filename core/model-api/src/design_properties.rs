@@ -4,13 +4,15 @@
 //! `design_properties` query and the `set_design_summary` command. See
 //! `reference/parameters.md`, "Design properties".
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, SUMMARY_SET};
+use mitcad_model_commands::SUMMARY_SET;
 
 named_enum! {
     #[derive(Debug, Deserialize)]

@@ -57,6 +57,7 @@
 #include "Projects.hpp"
 #include "PublicationFiles.hpp"
 #include "RemoteTask.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -289,10 +290,6 @@ void StartAddCard::build() {
   m_reviewNote->setObjectName(QStringLiteral("startAddReviewNote"));
   m_reviewNote->hide();
   column->addWidget(m_reviewNote);
-  m_partsNote = dimLine();
-  m_partsNote->setObjectName(QStringLiteral("startAddPartsNote"));
-  m_partsNote->hide();
-  column->addWidget(m_partsNote);
 
   // Add Project's three ways side by side.
   m_ways = new QWidget;
@@ -335,6 +332,9 @@ void StartAddCard::build() {
   m_moveOthers = dimLine();
   m_moveOthers->setObjectName(QStringLiteral("startAddMoveOthers"));
   moveList->addWidget(m_moveOthers);
+  m_moveReleases = dimLine();
+  m_moveReleases->setObjectName(QStringLiteral("startAddMoveReleases"));
+  moveList->addWidget(m_moveReleases);
   m_moveRemote = new QLabel;
   m_moveRemote->setObjectName(QStringLiteral("startAddMoveRemote"));
   m_moveRemote->setWordWrap(true);
@@ -672,14 +672,6 @@ void StartAddCard::showPublish(const spaces::Group& group, Publish publish) {
   m_subtitle->setText(m_publish.untitled ? moving::publishSaveText() : moving::publishCopyText());
   // How it differs from Submit to Community Library (mitcad#2777).
   m_reviewNote->show();
-  // The design's parts that keep their own licence (mitcad#6093).
-  m_partsNote->hide();
-  publication::readLicensedParts(this, {m_publish.design}, [this, design = m_publish.design](const QStringList& parts) {
-    if (m_publish.design == design) {
-      m_partsNote->setText(moving::licensedPartsText(parts));
-      m_partsNote->setVisible(!parts.isEmpty());
-    }
-  });
   m_name->setText(name);
   m_name->selectAll();
   m_create->setText(tr("Publish"));
@@ -701,7 +693,7 @@ void StartAddCard::showPublish(const spaces::Group& group, Publish publish) {
   // "Start page add card: Publish Bench.mitcad to My public projects" (the
   // file's name only).
   qInfo().noquote() << QStringLiteral("Start page add card: Publish %1 to %2")
-                           .arg(QFileInfo(m_publish.design).fileName(), group.title);
+                           .arg(logname::file(QFileInfo(m_publish.design).fileName()), group.title);
   if (m_host.placesChanged) {
     m_host.placesChanged();
   }
@@ -751,6 +743,10 @@ void StartAddCard::fillMove() {
   }
   m_moveOthers->setToolTip(named.join(QLatin1Char('\n')));
   m_moveOthers->setVisible(!others.isEmpty());
+  // Releases marked in the project stay in it (mitcad#6480).
+  const QString releases = moving::releasesText(listing);
+  m_moveReleases->setText(releases);
+  m_moveReleases->setVisible(!releases.isEmpty());
   const QString remoteHost = spaces::remoteHost(m_move.remoteUrl);
   m_moveRemote->setText(m_move.remoteUrl.isEmpty()
                             ? QString()
@@ -778,7 +774,7 @@ void StartAddCard::fillMove() {
   m_create->setText(tr("Move"));
   // "Start page add card: Move Lamp to My public projects", then what goes
   // (the designs' project paths only) for the UI tests.
-  qInfo().noquote() << QStringLiteral("Start page add card: Move %1 to %2").arg(shown, m_group.title);
+  qInfo().noquote() << QStringLiteral("Start page add card: Move %1 to %2").arg(logname::project(shown), m_group.title);
   QString remoteNote;
   if (!m_move.remoteUrl.isEmpty()) {
     remoteNote = QStringLiteral(", a git remote at %1").arg(remoteHost.isEmpty() ? QStringLiteral("a folder")
@@ -788,7 +784,7 @@ void StartAddCard::fillMove() {
                            .arg(listing.designs.size())
                            .arg(listing.folders().size())
                            .arg(listing.others.size())
-                           .arg(remoteNote, listing.designs.join(QStringLiteral(" | ")));
+                           .arg(remoteNote, logname::file(listing.designs).join(QStringLiteral(" | ")));
   if (folders > 0) {
     qInfo().noquote() << QStringLiteral("Start page add card move: %1 parts, %2 by default")
                              .arg(m_moveParts.size())
@@ -820,7 +816,6 @@ void StartAddCard::fill(const spaces::Group& group, const QString& parentId, Way
   // shows them), and its progress only while it publishes.
   m_suggestNote->hide();
   m_reviewNote->hide();
-  m_partsNote->hide();
   m_description->clear();
   m_descriptionRow->hide();
   m_categoryRow->hide();
@@ -937,7 +932,8 @@ void StartAddCard::chooseGroup(int index) {
   }
   qInfo().noquote() << QStringLiteral("Start page add card group: %1 (folders: %2)")
                            .arg(group.title,
-                                folders.isEmpty() ? QStringLiteral("none") : folders.join(QStringLiteral(" | ")));
+                                folders.isEmpty() ? QStringLiteral("none")
+                                    : logname::project(folders).join(QStringLiteral(" | ")));
   update();
   if (m_host.placesChanged) {
     m_host.placesChanged();
@@ -1115,7 +1111,8 @@ void StartAddCard::create() {
                              refuse(error, taken);
                              return;
                            }
-                           qInfo().noquote() << QStringLiteral("Start page add card: made %1").arg(name);
+                           qInfo().noquote() << QStringLiteral("Start page add card: made %1")
+                                                    .arg(logname::project(name));
                            if (m_host.closed) {
                              m_host.closed();
                            }
@@ -1129,7 +1126,8 @@ void StartAddCard::create() {
       refuse(tr("Choose a folder on this computer."), false);
       return;
     }
-    qInfo().noquote() << QStringLiteral("Start page add card: open %1").arg(QFileInfo(folder).fileName());
+    qInfo().noquote() << QStringLiteral("Start page add card: open %1")
+                             .arg(logname::project(QFileInfo(folder).fileName()));
     if (m_host.closed) {
       m_host.closed();
     }
@@ -1191,7 +1189,8 @@ void StartAddCard::create() {
              false);
       return;
     }
-    qInfo().noquote() << QStringLiteral("Start page add card: made %1").arg(QFileInfo(dir).fileName());
+    qInfo().noquote() << QStringLiteral("Start page add card: made %1")
+                             .arg(logname::project(QFileInfo(dir).fileName()));
     if (m_host.closed) {
       m_host.closed();
     }
@@ -1205,7 +1204,7 @@ void StartAddCard::create() {
   });
   qInfo().noquote() << QStringLiteral("Start page add card: %1 %2")
                            .arg(clone ? QStringLiteral("cloning into") : QStringLiteral("making"),
-                                QFileInfo(dir).fileName());
+                                logname::project(QFileInfo(dir).fileName()));
   task->start();
 }
 
@@ -1295,7 +1294,7 @@ void StartAddCard::publish() {
   m_progress->setText(tr("Making the project…"));
   m_progress->show();
   qInfo().noquote() << QStringLiteral("Start page add card: publishing %1 as %2")
-                           .arg(QFileInfo(m_publish.design).fileName(), name);
+                           .arg(logname::file(QFileInfo(m_publish.design).fileName()), logname::project(name));
   const QPointer<StartAddCard> alive(this);
   // What follows it, kept with the request: the copy is made and published
   // even when the card was canceled or shown again meanwhile.
@@ -1410,12 +1409,13 @@ void StartAddCard::publishEnded(const Publish& request, const QString& name, con
                                 const QJsonObject& project, const QString& tagsError, const QJsonObject& publication,
                                 const QString& publishError) {
   if (!publishError.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Start page add card: %1 not in the gallery: %2").arg(name, publishError);
+    qInfo().noquote() << QStringLiteral("Start page add card: %1 not in the gallery: %2")
+                             .arg(logname::project(name), publishError);
   } else if (!publication.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Start page add card: %1 in the gallery as %2")
-                             .arg(name, publication.value(QStringLiteral("short_id")).toString());
+                             .arg(logname::project(name), publication.value(QStringLiteral("short_id")).toString());
   }
-  qInfo().noquote() << QStringLiteral("Start page add card: published %1").arg(name);
+  qInfo().noquote() << QStringLiteral("Start page add card: published %1").arg(logname::project(name));
   if (m_publish.design == request.design) {
     setBusy(false);
     m_progress->hide();
@@ -1465,7 +1465,7 @@ void StartAddCard::move() {
   const QString kind = split ? QStringLiteral("a project per folder") : QStringLiteral("one project");
   const QString versions = allHistory ? QStringLiteral("all saved history") : QStringLiteral("the newest versions");
   qInfo().noquote() << QStringLiteral("Start page add card: moving %1 as %2 (%3, %4)")
-                           .arg(m_move.name, name, kind, versions);
+                           .arg(logname::project(m_move.name), logname::project(name), kind, versions);
   const QPointer<StartAddCard> alive(this);
   // What follows it, kept with the request: the move goes on even when the
   // card was canceled or shown again meanwhile.
@@ -1485,7 +1485,7 @@ void StartAddCard::move() {
           }
           return;
         }
-        qInfo().noquote() << QStringLiteral("Start page add card: moved %1").arg(name);
+        qInfo().noquote() << QStringLiteral("Start page add card: moved %1").arg(logname::project(name));
         if (shown) {
           m_move = Move();
           if (m_host.closed) {

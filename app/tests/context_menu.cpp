@@ -208,6 +208,15 @@ int contextMenuTests() {
   openings.withOpenings();
   CHECK(openings.accepts(edge) && openings.accepts(opening));
 
+  // A drafted line of a model space view (mitcad#6831): an edge of no body
+  // that says what the view's query named; an edge or an opening is none.
+  const QJsonObject segment{{QStringLiteral("entity"), QStringLiteral("2F")}, {QStringLiteral("segment"), 1}};
+  const SelectionItem drafted = draftedCurveItem(segment, QStringLiteral("line"));
+  CHECK(drafted.isValid() && drafted.kind == SelectKind::Edge && !isOpeningEdge(drafted) && edges.accepts(drafted));
+  CHECK(draftedCurveOf(drafted) == segment && drafted == draftedCurveItem(segment, QStringLiteral("line")));
+  CHECK(isDraftedCurve(drafted) && !isDraftedCurve(edge) && !isDraftedCurve(opening));
+  CHECK(draftedCurveOf(edge).isEmpty() && draftedCurveOf(opening).isEmpty());
+
   // A single free edge (mitcad#1955): the opening and a point on the edge;
   // taken by the same inputs, kept as its whole opening while their Whole
   // Opening is on, and back as the edge when it goes off.

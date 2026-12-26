@@ -135,13 +135,41 @@ impl Places {
         (array, offset)
     }
 
+    /// Where the population that left a cell along `i` at its last collision
+    /// lies: the array and the place's offset from the cell.
+    #[inline]
+    pub fn left(&self, odd: bool, i: usize) -> (usize, isize) {
+        let array = if odd { opposite(i) } else { i };
+        let offset = if i < 13 { self.offsets[i] } else { 0 };
+        (array, offset)
+    }
+
     /// The place of the population leaving `x` along `i` after its last
     /// collision.
     #[inline]
     pub fn leaving(&self, odd: bool, x: usize, i: usize) -> usize {
-        let array = if odd { opposite(i) } else { i };
-        let at = if i < 13 { self.neighbour(x, i) } else { x };
-        array * self.count() + at
+        let (array, offset) = self.left(odd, i);
+        array * self.count() + x.wrapping_add_signed(offset)
+    }
+
+    /// [`Places::leaving`] for every direction at once: the place for cell
+    /// `x` is the direction's number here and `x`, added wrapping.
+    pub fn leaving_from(&self, odd: bool) -> [usize; Q] {
+        std::array::from_fn(|i| {
+            let array = if odd { opposite(i) } else { i };
+            let offset = if i < 13 { self.offsets[i] } else { 0 };
+            (array * self.count()).wrapping_add_signed(offset)
+        })
+    }
+
+    /// [`Self::leaving`] of every direction, to be added to the cell
+    /// (`wrapping_add`: a direction that points down is less than nothing).
+    pub fn leaves(&self, odd: bool) -> [usize; Q] {
+        std::array::from_fn(|i| {
+            let array = if odd { opposite(i) } else { i };
+            let offset = if i < 13 { self.offsets[i] } else { 0 };
+            (array * self.count()).wrapping_add_signed(offset)
+        })
     }
 }
 
@@ -192,6 +220,8 @@ mod tests {
         let n = places.count();
         for odd in [false, true] {
             let mut taken = vec![false; n * Q];
+            let from_cell = places.leaving_from(odd);
+            let leaves = places.leaves(odd);
             for z in 1..6 {
                 for y in 1..5 {
                     for x in 1..4 {
@@ -206,6 +236,8 @@ mod tests {
                             // What leaves the upwind neighbour along i.
                             let from = places.neighbour(c, opposite(i));
                             assert_eq!(place, places.leaving(odd, from, i));
+                            assert_eq!(place, from_cell[i].wrapping_add(from));
+                            assert_eq!(place, leaves[i].wrapping_add(from));
                             stored.push(places.leaving(!odd, c, i));
                         }
                         read.sort_unstable();

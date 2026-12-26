@@ -5,8 +5,9 @@
 //!
 //! An **explode view** belongs to an assembly component (the root, or any
 //! component with occurrences) and is an ordered list of **steps**. A step
-//! moves a set of occurrences (paths from the view's component) and of
-//! the component's own bodies by a distance along a direction and/or
+//! moves a set of occurrences (paths from the view's component), of
+//! the component's own bodies and of single bodies of components placed
+//! below it (mitcad#6653) by a distance along a direction and/or
 //! turns them by an angle about an axis. The values are expressions
 //! (`40`, `40 mm`, `2 * gap`, `90 deg`) read with the design's
 //! parameters, so they follow them; a plain number is millimetres or
@@ -28,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::datum::Vec3;
 use crate::features::{GeomRef, OccurrencePath, is_false};
-use crate::ids::{BodyUid, ComponentUid};
+use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 
 /// A step's time in the animation when it has none of its own (seconds).
 pub const DEFAULT_STEP_SECONDS: f64 = 1.0;
@@ -39,6 +40,12 @@ pub const MAX_STEP_SECONDS: f64 = 3600.0;
 pub const DEFAULT_AUTO_FACTOR: f64 = 1.0;
 /// The most steps a view may have.
 pub const MAX_STEPS: usize = 10_000;
+/// Why a step cannot be given a direction whose occurrence is not in the
+/// view's component (mitcad#6667).
+pub const DIRECTION_ELSEWHERE: &str =
+    "the geometry of its direction is not in the explode view's component";
+/// The same of an axis.
+pub const AXIS_ELSEWHERE: &str = "the geometry of its axis is not in the explode view's component";
 
 fn yes() -> bool {
     true
@@ -67,6 +74,18 @@ pub struct ExplodeView {
     pub steps: Vec<ExplodeStep>,
 }
 
+/// One body of a component placed below an explode view's (mitcad#6653),
+/// which a step moves without the rest of what the occurrence places.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExplodedBody {
+    pub body: BodyUid,
+    /// The occurrence that places its component: a path from the view's
+    /// component, never empty (the component's own bodies are the step's
+    /// `bodies`).
+    pub occurrence: OccurrencePath,
+}
+
 /// One step of an explode view.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,6 +100,9 @@ pub struct ExplodeStep {
     /// Bodies of the view's component itself that it moves.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<BodyUid>,
+    /// Single bodies of components placed below it that it moves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub placed_bodies: Vec<ExplodedBody>,
     /// How far it moves them along `direction`: an expression of a length
     /// (a plain number in millimetres).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,6 +188,7 @@ impl ExplodeStep {
             name: String::new(),
             occurrences,
             bodies: Vec::new(),
+            placed_bodies: Vec::new(),
             distance: Some(distance.to_owned()),
             direction: Some(ExplodeAxis::along(direction)),
             angle: None,
@@ -173,6 +196,74 @@ impl ExplodeStep {
             trails: true,
             point: None,
             seconds: None,
+        }
+    }
+
+    /// Its values' expressions: the distance and the angle it has.
+    pub fn values(&self) -> impl Iterator<Item = &str> {
+        [&self.distance, &self.angle]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
+
+    /// Every occurrence path of what it moves, the bodies' included.
+    pub fn moved_paths(&self) -> impl Iterator<Item = &OccurrencePath> {
+        let bodies = self.placed_bodies.iter().map(|placed| &placed.occurrence);
+        self.occurrences.iter().chain(bodies)
+    }
+
+    /// It moves `body` at `path` from now on, one of the view's component
+    /// itself when the path is empty.
+    pub(crate) fn add_body(&mut self, body: BodyUid, path: &[OccurrenceUid]) {
+        if path.is_empty() {
+            if !self.bodies.contains(&body) {
+                self.bodies.push(body);
+            }
+            return;
+        }
+        let placed = ExplodedBody {
+            body,
+            occurrence: OccurrencePath(path.to_vec()),
+        };
+        if !self.placed_bodies.contains(&placed) {
+            self.placed_bodies.push(placed);
+        }
+    }
+
+    /// Whether an occurrence it moves places what lies at `path`.
+    pub(crate) fn carries(&self, path: &[OccurrenceUid]) -> bool {
+        self.occurrences
+            .iter()
+            .any(|o| !o.is_empty() && path.starts_with(&o.0))
+    }
+
+    /// The bodies `moved` of the view's component went to `path` below it:
+    /// it moves there those it moved, each by itself unless an occurrence
+    /// it moves places it there (mitcad#6660).
+    pub(crate) fn follow_bodies(&mut self, moved: &[BodyUid], path: &[OccurrenceUid]) {
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.bodies)
+            .into_iter()
+            .partition(|body| moved.contains(body));
+        self.bodies = kept;
+        if self.carries(path) {
+            return;
+        }
+        for body in gone {
+            self.add_body(body, path);
+        }
+    }
+
+    /// Rewrites each placed body: where it is now, or None when it is
+    /// gone. Two that became one are listed once.
+    pub(crate) fn follow_placed_bodies(
+        &mut self,
+        follow: &mut dyn FnMut(ExplodedBody) -> Option<ExplodedBody>,
+    ) {
+        for placed in std::mem::take(&mut self.placed_bodies) {
+            if let Some(now) = follow(placed) {
+                self.add_body(now.body, &now.occurrence.0);
+            }
         }
     }
 
@@ -205,6 +296,17 @@ impl ExplodeStep {
         for (i, body) in self.bodies.iter().enumerate() {
             if self.bodies[..i].contains(body) {
                 return Err(format!("{body} is listed more than once"));
+            }
+        }
+        for (i, placed) in self.placed_bodies.iter().enumerate() {
+            if placed.occurrence.is_empty() {
+                return Err(
+                    "a placed body needs the occurrence that places it; the component's own bodies go in bodies"
+                        .to_owned(),
+                );
+            }
+            if self.placed_bodies[..i].contains(placed) {
+                return Err("a placed body is listed more than once".to_owned());
             }
         }
         match (&self.distance, &self.direction) {

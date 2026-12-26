@@ -282,7 +282,7 @@ fn selig(points: &[P2]) -> Result<Airfoil, String> {
 /// The Lednicer layout: the counts line, then the upper and the lower
 /// surface from the leading edge to the trailing edge; the profile in the
 /// Selig order.
-fn lednicer(numeric: &[P2]) -> Result<Airfoil, String> {
+pub(crate) fn lednicer(numeric: &[P2]) -> Result<Airfoil, String> {
     let Some(&[upper, lower]) = numeric.first() else {
         return Err("it has no points".to_owned());
     };
@@ -312,7 +312,7 @@ fn lednicer(numeric: &[P2]) -> Result<Airfoil, String> {
 }
 
 /// The index of the leading edge: the first point of the smallest x.
-fn leading_edge(points: &[P2]) -> usize {
+pub(crate) fn leading_edge(points: &[P2]) -> usize {
     let mut best = 0;
     for (i, p) in points.iter().enumerate() {
         if p[0] < points[best][0] {

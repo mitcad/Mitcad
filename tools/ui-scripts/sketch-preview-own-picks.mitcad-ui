@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# What a sketch command's applied preview made is not picked and looks not
+# yet made (mitcad#6690, GitHub mitcad/Mitcad#1927) on
+# sketch-preview-own-picks.json: Sketch1 with a fully constrained circle of
+# radius 5 about (-22, -10) and a free one of radius 3 about (20, 14).
+#   1. The reported case: Offset, the circle picked, a click on the
+#      previewed copy (radius 10) before OK. The click is refused with its
+#      reason, Curves keeps the one circle and the preview is not built
+#      again. The copy and its dimension are drawn in the preview's colour,
+#      none of the copy in the constrained colour; after OK the other way
+#      round, and the copy is picked as any curve.
+#   2. Mirror about the y axis: the previewed copy's circle and its center
+#      point are refused alike; the sketch's own other circle still goes in
+#      and out of Objects; OK makes the one copy.
+# The clicks on the circles of 1 are at 225 degrees, away from their
+# dimensions. The wrapper replaces ENTER_SKETCH with the frontend's timeline
+# activation. Run by tools/ui-sketch-preview-own-picks-test.sh.
+wait-idle
+command view.environment.dark
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. Offset: a click on the previewed copy.
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-idle
+mark
+sketch-click -25.536 -13.536
+wait-log '^Offset Curves: 1 sketch curve \[sketch curve c4 of F1\]$'
+wait-log '^Preview Offset: ok'
+# The copy, and the construction line across the gap that holds its distance.
+wait-log '^Sketch entities of the preview: 1 curves in #266ee8, 1 construction, 2 points$'
+wait-log '^Sketch dimensions of the preview: k[0-9]+ in #266ee8$'
+wait-idle
+expect-view-color-absent SketchFixed:dark -30.6,-18.6,0 -27.6,-18.6,0 -27.6,-15.6,0 -30.6,-15.6,0
+screenshot '${MITCAD_TEST_WORK}/sketch-preview-own-picks-offset.png'
+mark
+sketch-click -29.071 -17.071
+wait-log '^Offset Curves: sketch curve c[0-9]+ of F1 not taken: Offset: this sketch curve is part of the preview\. It can be picked once OK has made it\.$'
+wait-idle
+expect-no-log '^Offset Curves: ([0-9]|nothing)'
+expect-no-log '^Preview Offset: '
+mark
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 5( mm)?$'
+wait-log '^Sketch entities of the preview: none$'
+wait-log '^Sketch dimensions of the preview: none$'
+wait-idle
+expect-view-color-absent SketchPreview -30.6,-18.6,0 -27.6,-18.6,0 -27.6,-15.6,0 -30.6,-15.6,0
+mark
+sketch-click -29.071 -17.071
+wait-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+
+# 2. Mirror: clicks on the previewed copy's circle and center.
+mark
+sketch-click 20 17
+wait-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+mark
+command sketch.mirror
+wait-log '^Command Mirror started'
+wait-idle
+mark
+sketch-click 0 22
+wait-log '^Sketch axis picked for the command: y_axis \(y axis\)'
+wait-log '^Preview Mirror: ok'
+wait-log '^Sketch entities of the preview: 1 curves in #266ee8, 0 construction, [12] points$'
+wait-idle
+mark
+click-logged '^Panel Mirror input entities at '
+wait-idle
+mark
+sketch-click -20 17
+wait-log '^Mirror Objects: sketch curve c[0-9]+ of F1 not taken: Mirror: this sketch curve is part of the preview\.'
+wait-idle
+expect-no-log '^Mirror Objects: ([0-9]|nothing)'
+expect-no-log '^Preview Mirror: '
+mark
+sketch-click -20 14
+wait-log '^Mirror Objects: sketch point p[0-9]+ of F1 not taken: Mirror: this sketch point is part of the preview\.'
+wait-idle
+expect-no-log '^Mirror Objects: ([0-9]|nothing)'
+expect-no-log '^Preview Mirror: '
+# The sketch's own circle goes in and out as before.
+mark
+sketch-click -25.536 -13.536
+wait-log '^Mirror Objects: 2 sketch curves '
+wait-log '^Preview Mirror: ok'
+wait-log '^Sketch entities of the preview: 2 curves in #266ee8, '
+wait-idle
+mark
+sketch-click -25.536 -13.536
+wait-log '^Mirror Objects: 1 sketch curve '
+wait-log '^Preview Mirror: ok'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Mirrored 1 object\(s\) about the y axis$'
+wait-log '^Sketch entities of the preview: none$'
+wait-idle
+mark
+sketch-click -20 17
+wait-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|Preview (Offset|Mirror): failed|TestDriver: FAIL'

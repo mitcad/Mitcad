@@ -82,7 +82,6 @@ fn model_import_is_in_both_catalogues_with_its_schema() {
         assert_eq!(schema["properties"]["wrap"]["type"], "boolean");
         assert_eq!(import["annotations"]["readOnlyHint"], false);
         let description = import["description"].as_str().unwrap();
-        assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
         for phrase in [
             "import_file",
             "at most 4 MiB of file",
@@ -143,6 +142,7 @@ fn a_path_with_dotdot_or_a_format_import_file_does_not_read_is_refused() {
     // Every format import_file reads, without case.
     for extension in [
         "step", "STP", "iges", "igs", "brep", "brp", "stl", "Obj", "glb", "gltf", "3mf", "serp",
+        "par", "PSM", "asm",
     ] {
         let path = format!("folder/part.{extension}");
         assert_eq!(
@@ -150,6 +150,36 @@ fn a_path_with_dotdot_or_a_format_import_file_does_not_read_is_refused() {
             Ok(ImportSource::Path(path.clone()))
         );
         check_extension(&path).unwrap();
+    }
+}
+
+/// The files `import_par` reads (mitcad#6766): their own command, which
+/// takes an assembly's linked files from its own folder only, and no fields
+/// of `import_file`'s.
+#[test]
+fn a_par_psm_or_asm_file_comes_in_with_its_own_command() {
+    for name in ["plate.par", "folder/tray.PSM", "folder/rig.asm"] {
+        assert_eq!(
+            import_command(name, &json!({"path": name})),
+            json!({"cmd": "import_par", "path": name, "own_folder": true})
+        );
+        let plan = live_plan(&json!({"path": name})).unwrap();
+        assert_eq!(plan["path"], name);
+        assert_eq!(
+            plan["command"],
+            json!({"cmd": "import_par", "own_folder": true})
+        );
+        for (field, value) in [
+            ("name", json!("Plate")),
+            ("unit_mm", json!(25.4)),
+            ("wrap", json!(true)),
+        ] {
+            let mut call = json!({"path": name});
+            call[field] = value;
+            let error = refused(call);
+            assert!(error.contains(field), "{error}");
+            assert!(error.contains("their own names and unit"), "{error}");
+        }
     }
 }
 

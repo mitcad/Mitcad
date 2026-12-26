@@ -28,6 +28,13 @@ namespace mitcad {
 // key waits too, and once the progress dialog shows, ui_wait_idle waits
 // for the job.
 //
+// With MITCAD_LOG_TIMING the answer says how long after the key it comes
+// (mitcad#6088): "Sync waited: 312 ms from the key to its answer, 40 ms of
+// them reading the visible texts", so that a test that times a step can
+// tell the application's work before it took the key from what the sync
+// itself waits for. A key sent straight to a window (ui_sync's second one,
+// when the first was not taken) is named.
+//
 // Linux (X11), and Windows, where the Windows UI test library posts the
 // Pause key to a window (tools/ui-windows-lib.ps1, Ui-Sync; Qt's event loop
 // keeps it with the other input while a job waits, mitcad#271); elsewhere,
@@ -65,12 +72,14 @@ public:
 
 private:
   explicit TestSync(unsigned keycode);
-  void request();
+  // `sent`: by XSendEvent, straight to a window.
+  void request(bool sent = false);
   void poll();
 
   [[maybe_unused]] unsigned m_keycode; // read by the X11 key synthesis only
   int m_count = 0;
   int m_answered = 0;
+  bool m_sent = false; // the oldest request not answered came `sent`
   QElapsedTimer m_since; // since the oldest request not answered
   QElapsedTimer m_last;  // since the latest request
   QTimer m_poll;

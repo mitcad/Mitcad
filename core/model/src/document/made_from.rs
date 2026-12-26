@@ -129,7 +129,8 @@ impl<K: Kernel> Document<K> {
     /// from the bodies it was made from written as its own: for a copy
     /// that leaves the feature that made it behind (pasted as bodies,
     /// frozen into a base feature), which no longer knows its source.
-    pub(crate) fn body_attributes_made_own(&self, uid: BodyUid) -> super::BodyAttributes {
+    #[doc(hidden)]
+    pub fn body_attributes_made_own(&self, uid: BodyUid) -> super::BodyAttributes {
         let mut attributes = self.body_attributes(uid);
         if attributes.material.is_none() {
             attributes.material = self

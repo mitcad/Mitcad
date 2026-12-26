@@ -87,6 +87,7 @@ fn v_bit() -> Tool {
         length: 30.0,
         flutes: 2,
         cutting: None,
+        shank: None,
     }
 }
 

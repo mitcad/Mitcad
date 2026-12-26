@@ -407,14 +407,9 @@ void putBackTests() {
   CHECK(wrap.position(QPointF(700, 450), QPointF(800, 500), 7024) == QPointF(700, 450));
 
   // As OcctViewer sees it, asking the cursor while the jump is to arrive
-  // (mitcad#4234): the move from the old edge and the cursor there too, or
-  // beyond it (held at the edge), is put back; the same move with the
-  // cursor on the far side only waited in the queue.
-  wrap.reset();
-  wrap.jumped(from, to, 7100);
-  CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 7108, QPointF(1919, 500)) == QPointF(1819, 450));
-  CHECK(wrap.takeUndone());
-  CHECK(wrap.stopped());
+  // (mitcad#4234): the move from the old edge with the cursor beyond it
+  // (held at the edge) is put back, as with the cursor at the edge above;
+  // the same move with the cursor on the far side only waited in the queue.
   wrap.reset();
   wrap.jumped(from, to, 7200);
   CHECK(wrap.position(QPointF(1819, 450), QPointF(1919, 500), 7208, QPointF(1925, 500)) == QPointF(1819, 450));

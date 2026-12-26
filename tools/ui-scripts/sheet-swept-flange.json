@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Swept Flange through the panel (mitcad#6670; tools/ui-sheet-swept-flange-test.sh), the stepped plate of cli.sheet_swept_flange_stepped: rules F1 (t 2, bend radius 3, K 0.5), Sketch F2 on XY with the plate's outline, its lower edge 50 straight, up 20 over a straight 40 at 30 degrees, 50 straight; the sheet Face F3 with its Flat Pattern; Sketch F4 on YZ, the flange profile at the lower edge's start: 10 out in the plate's plane, 20 down. The Home view looks up at the lower edge from the front and the left, its side faces and the profile well clear of the floating panel."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.5}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]}, {"id": "p2", "type": "point", "at": [50, 0]},
+    {"id": "p3", "type": "point", "at": [84.641016151378, 20]}, {"id": "p4", "type": "point", "at": [134.641016151378, 20]},
+    {"id": "p5", "type": "point", "at": [134.641016151378, 60]}, {"id": "p6", "type": "point", "at": [0, 60]},
+    {"id": "c7", "type": "line", "start": "p1", "end": "p2"}, {"id": "c8", "type": "line", "start": "p2", "end": "p3"},
+    {"id": "c9", "type": "line", "start": "p3", "end": "p4"}, {"id": "c10", "type": "line", "start": "p4", "end": "p5"},
+    {"id": "c11", "type": "line", "start": "p5", "end": "p6"}, {"id": "c12", "type": "line", "start": "p6", "end": "p1"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c7[c12,c8],c8[c7,c9],c9[c8,c10],c10[c9,c11],c11[c10,c12],c12[c11,c7]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "yz", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0]}, {"id": "p2", "type": "point", "at": [0, -10]}, {"id": "p3", "type": "point", "at": [20, -10]},
+    {"id": "c4", "type": "line", "start": "p1", "end": "p2"}, {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0"},
+  {"cmd": "add_named_view", "name": "Home", "eye": [-60, -200, -90], "target": [67, 15, 0], "up": [0, 0, 1], "height": 220},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1, "body": "F3.b0"}}
+]

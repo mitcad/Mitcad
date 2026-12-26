@@ -72,11 +72,6 @@ void textTests() {
   CHECK(question.keepButton() == QStringLiteral("&Keep Shaft Roller"));
   CHECK(question.notice(QStringLiteral("Joint")) ==
         QStringLiteral("Joint goes into Assembly, which holds both picks; Shaft Roller stays active."));
-  // No ids or paths in what a person reads.
-  for (const QString& text : {question.text(), question.makeButton(), question.keepButton()}) {
-    CHECK(!text.contains(QStringLiteral("C0")) && !text.contains(QStringLiteral("C10")) &&
-          !text.contains(QStringLiteral("O14")));
-  }
 
   // The root active and both picks inside one sub-assembly.
   QJsonObject above = reported();

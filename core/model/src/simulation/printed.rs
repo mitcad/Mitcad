@@ -530,7 +530,7 @@ pub fn solve_printed(
             zoned_materials(&problem.mesh, &inputs.layout, &inputs.bodies, &infills)?;
         let solution =
             mitcad_fea::solve_static_with_materials(&problem, &materials, &settings, control)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| problem::solve_error(e, problem::SizedBy::Elements))?;
         (solution, printed)
     };
     Ok(StoredResults {
@@ -546,6 +546,8 @@ pub fn solve_printed(
         structural: None,
         topology: None,
         printed: Some(printed),
+        vibration: None,
+        impact: None,
     })
 }
 
@@ -769,7 +771,7 @@ mod tests {
     }
 
     /// The printing materials' values across the layers, each from a named
-    /// data sheet (`core/model/data/tensile_strength_z.json`,
+    /// data sheet (`core/model-leaves/data/tensile_strength_z.json`,
     /// `youngs_modulus_z.json`): PLA, ABS, PETG and ASA have every value a
     /// printed part needs, each a stable material; nylon has none across
     /// the layers, which the check names.

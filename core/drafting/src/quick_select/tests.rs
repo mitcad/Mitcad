@@ -637,7 +637,9 @@ fn chunks_passed_over_find_what_a_walk_finds() {
             .iter()
             .map(|e| &**e)
             .filter(|&e| {
-                selectable_on(e, &blocked) && kind.is_none_or(|k| e.kind.dxf_name() == k) && keep(e)
+                selectable_on(e, &blocked, None)
+                    && kind.is_none_or(|k| e.kind.dxf_name() == k)
+                    && keep(e)
             })
             .map(|e| e.handle)
             .collect()

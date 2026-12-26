@@ -4,8 +4,7 @@ The model API reference, one file per topic. `model_reference` (MCP) and the
 generated API reference (`tools/api-reference`) read the files in this order
 (`core/mcp/src/lib.rs`, `REFERENCE_FILES`).
 
-A new section goes at the end of its topic's file, and its headings get rows in
-`tools/reference-move/manifest.tsv` (a test checks that every heading has one).
+A new section goes at the end of its topic's file; no list names its headings.
 
 | Topic file | Holds |
 |---|---|

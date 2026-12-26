@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/exception_probe.rs: a test of how C++
+// C++ half of core/ffi-kernel/src/kernel/exception_probe.rs: a test of how C++
 // exceptions cross the bridges (mitcad#937, bridge/trycatch.hpp).
 
 #include "rust/cxx.h"

@@ -29,9 +29,19 @@
 # regions the stored bodies show emptied besides, or not taken), and each
 # not taken is listed with why (mitcad#5733).
 #
+# The parts of the table EXPECTED names (sldprt-corpus-expected.txt, by
+# content id) must come in as it says (mitcad#2930): each is checked after
+# its import on the import's output, its report and, where a check reads it,
+# its saved design (sldprt-corpus-expected.cmake), once for a content with
+# copies. A miss fails the test that imports the part, naming the id, also
+# when the part is over its time limit, with the lines of a second import
+# with the trace. A listed part that is not in the corpus fails nothing: the
+# first test (or the only one) prints it as `not found <id>` and keeps the
+# list in the work folder (`expected-not-found.txt`).
+#
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DRUNNER=<mitcad_run_parallel>]
 #         [-DSHARD=<k> -DSHARDS=<n> [-DTIMES=<file>] [-DSLOW=ON]]
-#         -P sldprt-corpus.cmake
+#         [-DEXPECTED=<file>] -P sldprt-corpus.cmake
 #
 # With SHARD and SHARDS, only the k-th of n shares of the parts: the corpus
 # is n ctests that run beside each other, each within the ctest's time.
@@ -74,6 +84,13 @@ set(over_limit "over its time limit")
 # its time limit.
 include("${CMAKE_CURRENT_LIST_DIR}/sldprt-corpus-deal.cmake")
 set(slow ${SLDPRT_SLOW_SECONDS})
+# What the listed parts must come in as (`expected_<id>`: part <id> of this
+# test is one of them).
+set(sldprt_expected "")
+if(DEFINED EXPECTED)
+  include("${CMAKE_CURRENT_LIST_DIR}/sldprt-corpus-expected.cmake")
+  sldprt_corpus_expected_read("${EXPECTED}")
+endif()
 
 # Whether a part was slow in the run before this one (mitcad#5048): its
 # marker (`<WORK>/<id>.slow`, written by that run) says so, or its report
@@ -102,29 +119,45 @@ function(was_slow id out)
 endfunction()
 
 # Imports one part; writes its outcome (`pass`, the first failing check,
-# `over its time limit` or `no report`) to <WORK>/<id>.outcome.
+# `over its time limit` or `no report`) to <WORK>/<id>.outcome and, of a
+# listed part, what is not as the table says to <WORK>/<id>.missed.
 function(check_part part id)
   set(report "${WORK}/${id}.json")
   was_slow("${id}" traced)
+  # A listed part whose checks read its design is saved too.
+  set(save "")
+  if(expected_${id})
+    sldprt_corpus_expected_saves("${id}" saves)
+    if(saves)
+      set(save --save "${WORK}/${id}.mitcad")
+      file(REMOVE "${WORK}/${id}.mitcad")
+    endif()
+  endif()
   # The report of this run is the one the import writes into the file
   # emptied here; an earlier run's never counts. (Not by comparing the
   # report's time with the start's in whole seconds: a fast import that
   # began late in one second and wrote its report before the next one was
   # taken for an earlier run's and counted without a report.)
   file(WRITE "${report}" "")
+  string(TIMESTAMP began "%s")
   if(traced)
     execute_process(
       COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
-              "${CLI}" import-sldprt "${part}" --check --report "${report}"
+              "${CLI}" import-sldprt "${part}" --check --report "${report}" ${save}
       TIMEOUT ${LIMIT}
       OUTPUT_VARIABLE out ERROR_FILE "${WORK}/${id}.trace.log" RESULT_VARIABLE status)
   else()
     execute_process(
-      COMMAND "${CLI}" import-sldprt "${part}" --check --report "${report}"
+      COMMAND "${CLI}" import-sldprt "${part}" --check --report "${report}" ${save}
       TIMEOUT ${LIMIT}
       OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE status)
   endif()
+  string(TIMESTAMP ended "%s")
+  math(EXPR took "${ended} - ${began}")
   if(status MATCHES "timeout")
+    if(expected_${id})
+      file(WRITE "${WORK}/${id}.missed" "its import was ${over_limit} (${LIMIT} s)")
+    endif()
     file(WRITE "${WORK}/${id}.slow" "${over_limit}")
     file(WRITE "${WORK}/${id}.outcome" "${over_limit}")
     message("== ${id}: ${over_limit}")
@@ -212,10 +245,20 @@ function(check_part part id)
   endif()
   file(WRITE "${WORK}/${id}.outcome" "${outcome}")
   message("== ${id}: ${outcome}")
+  # A listed part's own checks, last: a miss imports it again with the
+  # trace, within what is left of the part's time limit, so that the runner
+  # does not end the child.
+  if(expected_${id})
+    math(EXPR left "${LIMIT} - ${took}")
+    sldprt_corpus_expected_part("${part}" "${id}" "${out}" "${status}" ${took} ${left})
+  endif()
 endfunction()
 
-# A child of the parallel run: one part.
+# A child of the parallel run: one part (with EXPECTED, a listed one).
 if(DEFINED PART)
+  if(DEFINED EXPECTED)
+    set(expected_${ID} TRUE)
+  endif()
   check_part("${PART}" "${ID}")
   return()
 endif()
@@ -278,6 +321,19 @@ endforeach()
 foreach(id IN LISTS timed_ids)
   set(of_size_${sldprt_bytes_${id}} 2)
 endforeach()
+# One test looks for every listed part, whichever test imports it: the
+# first of sldprt.corpus.*, or the only one. (It reads the files of the
+# listed sizes for that, apart from the hashes the parts are dealt by, which
+# must be the same in every test.)
+set(finds_expected FALSE)
+if(sldprt_expected AND NOT SLOW)
+  if(NOT sharing OR SHARD EQUAL 1)
+    set(finds_expected TRUE)
+    foreach(id IN LISTS sldprt_expected)
+      set(expected_size_${sldprt_expected_bytes_${id}} TRUE)
+    endforeach()
+  endif()
+endif()
 # The distinct contents: each one's first part, with its hash where it was
 # read (`-` where not) and its copies.
 set(distinct "")
@@ -297,8 +353,25 @@ foreach(part IN LISTS parts)
   set(copies_at_${n} 1)
   list(APPEND distinct "${part}")
   list(APPEND hashes "${hash}")
+  if(finds_expected AND DEFINED expected_size_${bytes})
+    if(hash STREQUAL "-")
+      file(SHA256 "${part}" hash)
+    endif()
+    string(SUBSTRING "${hash}" 0 8 id)
+    set(bytes_of_${id} ${bytes})
+  endif()
   math(EXPR n "${n} + 1")
 endforeach()
+if(finds_expected)
+  set(not_found "")
+  foreach(id IN LISTS sldprt_expected)
+    if(NOT "${bytes_of_${id}}" STREQUAL "${sldprt_expected_bytes_${id}}")
+      message("sldprt corpus: not found ${id} (listed in sldprt-corpus-expected.txt, its checks not made)")
+      string(APPEND not_found "not found ${id}\n")
+    endif()
+  endforeach()
+  file(WRITE "${WORK}/expected-not-found.txt" "${not_found}")
+endif()
 # This share's parts, by their places among the distinct ones: the timed
 # ones dealt to it, the longest first, then its share of the others.
 set(places "")
@@ -333,6 +406,7 @@ set(places ${first_places} ${places})
 # of this share whose ids meet keep ids of their own.
 set(share_parts "")
 set(ids "")
+set(expected_ids "")
 foreach(place IN LISTS places)
   list(GET distinct ${place} part)
   list(GET hashes ${place} hash)
@@ -345,6 +419,13 @@ foreach(place IN LISTS places)
     set(id "${id}-${n}")
   endif()
   set(copies_${id} ${copies_at_${place}})
+  if("${id}" IN_LIST sldprt_expected)
+    file(SIZE "${part}" bytes)
+    if("${bytes}" STREQUAL "${sldprt_expected_bytes_${id}}")
+      set(expected_${id} TRUE)
+      list(APPEND expected_ids "${id}")
+    endif()
+  endif()
   list(APPEND ids "${id}")
   list(APPEND share_parts "${part}")
 endforeach()
@@ -377,6 +458,11 @@ foreach(id IN LISTS ids)
   file(WRITE "${WORK}/${id}.replay" "not replayed")
   file(WRITE "${WORK}/${id}.why" "")
 endforeach()
+foreach(id IN LISTS expected_ids)
+  file(WRITE "${WORK}/${id}.missed" "its import ended before it was checked")
+  file(WRITE "${WORK}/${id}.missed.txt" "")
+  file(WRITE "${WORK}/${id}.offsets" "")
+endforeach()
 # (A slow part's trace of this run is no older than this.)
 string(TIMESTAMP run_started "%s")
 math(EXPR step_dealing "${run_started} - ${step_began}")
@@ -392,7 +478,11 @@ if(DEFINED RUNNER AND NOT jobs STREQUAL "1")
   foreach(i RANGE ${last})
     list(GET ids ${i} id)
     list(GET parts ${i} part)
-    file(APPEND "${list}" "${id}\t${CMAKE_COMMAND}\t-DCLI=${CLI}\t-DWORK=${WORK}\t-DLIMIT=${LIMIT}\t-DPART=${part}\t-DID=${id}\t-P\t${CMAKE_CURRENT_LIST_FILE}\n")
+    set(table "")
+    if(expected_${id})
+      set(table "\t-DEXPECTED=${EXPECTED}")
+    endif()
+    file(APPEND "${list}" "${id}\t${CMAKE_COMMAND}\t-DCLI=${CLI}\t-DWORK=${WORK}\t-DLIMIT=${LIMIT}\t-DPART=${part}\t-DID=${id}${table}\t-P\t${CMAKE_CURRENT_LIST_FILE}\n")
   endforeach()
   # The child keeps the part's limit; the runner ends one that does not, a
   # minute later.
@@ -875,8 +965,45 @@ math(EXPR own_seconds "${own_tenths} / 10")
 string(TIMESTAMP step_counted "%s")
 math(EXPR step_counting "${step_counted} - ${step_imported}")
 message("sldprt corpus: step times: dealt in ${step_dealing} s, imported in ${step_imports} s (${own_seconds} s of imports), counted in ${step_counting} s")
+# The listed parts of this test: each miss's output and trace first, then
+# the misses by id, the last lines before the failure.
+set(missed_ids "")
+foreach(id IN LISTS expected_ids)
+  file(READ "${WORK}/${id}.offsets" offsets)
+  if(NOT "${offsets}" STREQUAL "")
+    message("sldprt corpus: part ${id}: sketches with derived offsets, and how many: ${offsets}")
+  endif()
+  file(READ "${WORK}/${id}.missed" missed)
+  if(NOT "${missed}" STREQUAL "")
+    list(APPEND missed_ids "${id}")
+    file(READ "${WORK}/${id}.missed.txt" details)
+    message("sldprt corpus: part ${id}, not as expected, its import's output:\n${details}")
+  endif()
+endforeach()
+foreach(id IN LISTS missed_ids)
+  file(READ "${WORK}/${id}.missed" missed)
+  message("sldprt corpus: part ${id} did not come in as expected: ${missed}")
+endforeach()
+list(LENGTH expected_ids expected_n)
+list(LENGTH missed_ids missed_n)
+if(expected_n GREATER 0)
+  math(EXPR met_n "${expected_n} - ${missed_n}")
+  list(JOIN expected_ids ", " expected_text)
+  message("sldprt corpus: ${met_n} of ${expected_n} listed parts came in as expected (listed here: ${expected_text})")
+endif()
+set(failure "")
 if(no_report GREATER 0)
-  message(FATAL_ERROR "sldprt corpus: ${no_report_imports} of ${count} imports ended without a report (${no_report} of ${files} parts)")
+  set(failure "sldprt corpus: ${no_report_imports} of ${count} imports ended without a report (${no_report} of ${files} parts)")
+endif()
+if(missed_n GREATER 0)
+  if(NOT "${failure}" STREQUAL "")
+    string(APPEND failure "\n")
+  endif()
+  list(JOIN missed_ids ", " missed_text)
+  string(APPEND failure "sldprt corpus: listed parts not as expected: ${missed_text}")
+endif()
+if(NOT "${failure}" STREQUAL "")
+  message(FATAL_ERROR "${failure}")
 endif()
 set(count ${files})
 set(min "$ENV{MITCAD_SLDPRT_MIN_PASS}")

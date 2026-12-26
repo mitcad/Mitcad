@@ -15,8 +15,8 @@
 #      gives a room at the top of the timeline's place, the card in it above
 #      the buttons; docked again, the card and the room are gone.
 #   5. The strip and In place of the timeline again.
-# Run by tools/ui-sketch-steps-above-test.sh, after
-# sketch-steps-above-list.mitcad-ui.
+# Run by tools/ui-sketch-steps-above-docked-test.sh, after
+# sketch-steps-above-docked.mitcad-ui.
 expect-ever 'View area'
 wait-idle
 window-resize 1260 860

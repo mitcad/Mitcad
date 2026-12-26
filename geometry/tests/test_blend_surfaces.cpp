@@ -48,6 +48,8 @@
 #include "check.hpp"
 #include "bundled_test.hpp"
 
+using test::kPi;
+
 namespace {
 
 using mitcad::brep::BlendSupport;
@@ -647,7 +649,6 @@ void approximation_measured_against_its_sections() {
 // out the major ones. The section at 0 is the minor arc: its middle 2 from
 // the centre towards the crotch, at (19.05, 11, 0), not at (22.52, 13, 0).
 void a_blend_from_where_its_supports_touch() {
-  constexpr double kPi = 3.14159265358979323846;
   BlendSupport along_x;
   along_x.surface = new Geom_CylindricalSurface(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 10.0);
   BlendSupport across;

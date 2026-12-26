@@ -292,6 +292,41 @@ fn a_version_fetched_before_comes_from_the_cache() {
     assert_eq!(missing["error"]["class"], "not_found", "{missing}");
 }
 
+/// The account's downloads of the day used up (mitcad#6917): the refusal
+/// names the limit and keeps the service's own words, nothing is kept; a
+/// version on this computer still answers, and the next day it is got.
+#[test]
+fn a_used_up_daily_download_limit_is_named_in_the_services_words() {
+    let fake = FakeService::start(seeded_libraries());
+    let cache = scratch("library-daily-limit").within("libraries");
+    let fetch = || {
+        cmd(
+            json!({"cmd": "community_library_fetch", "service": fake.address,
+                   "library": "example-bolts", "version": "1.0.0",
+                   "cache": cache.to_string_lossy()}),
+        )
+    };
+    control(&fake, "library-downloads", &json!({"used_up": true}));
+    let refused = fetch();
+    let error = &refused["error"];
+    assert_eq!(error["class"], "too_many_requests", "{refused}");
+    assert_eq!(error["detail"]["details"]["limit"], "download.account");
+    assert_eq!(
+        error["detail"]["message"],
+        "Your daily download allowance is used up. It starts again at midnight UTC."
+    );
+    // Its page is no download.
+    let info = ok(json!({"cmd": "library_info", "service": fake.address,
+                         "library": "example-bolts"}));
+    assert_eq!(info["approved"], "1.0.0", "{info}");
+
+    control(&fake, "library-downloads", &json!({"used_up": false}));
+    let got = fetch();
+    assert_eq!(got["cached"], false, "nothing was kept: {got}");
+    control(&fake, "library-downloads", &json!({"used_up": true}));
+    assert_eq!(fetch()["cached"], true);
+}
+
 #[test]
 fn a_catalogue_component_names_its_preview() {
     let fake = FakeService::start(seeded_libraries());
@@ -379,6 +414,51 @@ fn a_preview_is_sent_again_only_when_it_changed() {
     assert_eq!(get(Some(&second)).0, 304, "the new picture unchanged");
     let missing = control(&fake, "library-previews", &json!({"library": "nothing"}));
     assert_eq!(missing["code"], "not_found", "{missing}");
+}
+
+/// A newer version with other pictures (mitcad#6793): the catalogue names it
+/// and its preview is the new picture, the older version stays; the pictures
+/// refused, nothing else is.
+#[test]
+fn a_newer_version_has_pictures_of_its_own() {
+    let fake = FakeService::start(seeded_libraries());
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::blocking::Client::new();
+    let get = |path: &str| {
+        let answer = client
+            .get(format!("{}/api/v1/{path}", fake.address))
+            .send()
+            .expect("an answer");
+        (
+            answer.status().as_u16(),
+            answer.bytes().expect("body").to_vec(),
+        )
+    };
+    let preview = "libraries/example-bolts/components/hex-bolt/preview";
+    let (status, first) = get(preview);
+    assert_eq!(status, 200);
+    let newer = json!({"library": "example-bolts", "version": "1.1.0", "width": 200});
+    let added = control(&fake, "library-newer", &newer);
+    assert_eq!(added["previews"], 1, "{added}");
+    let (status, second) = get(preview);
+    assert_eq!(status, 200);
+    assert_ne!(second, first);
+    // The PNG header's width and height.
+    assert_eq!(second[16..24], [0, 0, 0, 200, 0, 0, 0, 150]);
+    let (_, page) = get("library-components?library=example-bolts");
+    let page: Value = serde_json::from_slice(&page).expect("a page");
+    assert_eq!(page["items"][0]["library"]["version"], "1.1.0", "{page}");
+    let (_, info) = get("libraries/example-bolts");
+    let info: Value = serde_json::from_slice(&info).expect("a library");
+    assert_eq!(info["versions"].as_array().map(Vec::len), Some(2), "{info}");
+
+    control(&fake, "library-previews", &json!({"refuse": true}));
+    assert_eq!(get(preview).0, 503);
+    assert_eq!(get("libraries/example-bolts").0, 200);
+    control(&fake, "library-previews", &json!({"refuse": false}));
+    assert_eq!(get(preview).1, second);
+    let taken = control(&fake, "library-newer", &newer);
+    assert_eq!(taken["code"], "version_taken", "{taken}");
 }
 
 /// The web page's insert links (mitcad#6182): the component at the link's

@@ -1089,12 +1089,19 @@ fn what_adaptive_clearing_leaves_for_a_smaller_tool_is_said() {
     let left = by_name(ops, "Tool 1");
     let notes = left["notes"].as_array().unwrap_or_else(|| panic!("{left}"));
     assert_eq!(notes.len(), 1, "{left}");
-    let note = notes[0].as_str().unwrap();
-    assert!(
-        note.starts_with("Left for a smaller tool: 1 place too tight for this one, ")
-            && note.contains(" the largest up to 4."),
-        "{note}"
-    );
+    let note = FeatureError::from_text(notes[0].as_str().unwrap());
+    let started = "Left for a smaller tool: 1 place too tight for this one, ";
+    for text in [note.message.as_str(), note.agent_text()] {
+        assert!(
+            text.starts_with(started) && text.contains(" the largest up to 4."),
+            "{text}"
+        );
+    }
+    // Where it is: the note's place, its X and Y only in the detail for
+    // agents and the log (mitcad#6644).
+    assert!(note.message.contains(" mm wide. To clear it,"), "{note:?}");
+    assert!(note.agent_text().contains(" mm wide at X"), "{note:?}");
+    assert_eq!(note.places.len(), 1, "{note:?}");
     let round = by_name(ops, "Tool 2");
     assert!(round.get("notes").is_none(), "{round}");
 }

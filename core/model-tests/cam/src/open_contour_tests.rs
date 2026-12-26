@@ -149,7 +149,7 @@ fn at_the_foot_of_a_wall_the_part_is_the_wall_and_the_tool_runs_on_the_ledge() {
     // A block 20 wide and 10 high on the box, its wall at x = 20: the edge
     // along its foot has material on both sides at its height, the wall
     // rising on one and the ledge on the other (the bend of a customer
-    // job, 2026-12-12).
+    // job).
     let kernel = MockKernel::default();
     kernel.box_faces.set(true);
     kernel.named_curves.borrow_mut().insert(

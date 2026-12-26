@@ -45,8 +45,9 @@ constexpr double kHeight = 10.0;
 // chamfered with 1. With `spread`, a copy whose plane-cone creases have
 // their curve on the cone turned about the boss's axis so that it lies
 // `spread` off the curve on the plane at the boss's radius 5.7 (where the
-// roundings end), the edges' tolerance 1e-4.
-TopoDS_Shape chamfered_slot_through_a_boss(double spread) {
+// roundings end), the edges' tolerance 1e-4; with a spread of 0 (and
+// `loosened`) the curves exact and that tolerance all the same.
+TopoDS_Shape chamfered_slot_through_a_boss(double spread, bool loosened) {
   const TopoDS_Shape boss =
     BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ(), gp::DX()), 6, kHeight).Shape();
   const TopoDS_Shape bar = BRepPrimAPI_MakeBox(gp_Pnt(-1.5, -15, 0), 3, 30, kHeight).Shape();
@@ -66,7 +67,7 @@ TopoDS_Shape chamfered_slot_through_a_boss(double spread) {
   }
   const TopoDS_Shape chamfered = port::built(chamfer, "chamfer");
   CHECK(!chamfered.IsNull());
-  if (chamfered.IsNull() || spread == 0.0) {
+  if (chamfered.IsNull() || !loosened) {
     return chamfered;
   }
   const TopoDS_Shape copy = BRepBuilderAPI_Copy(chamfered).Shape();
@@ -142,9 +143,9 @@ double max_edge_tolerance(const TopoDS_Shape& shape) {
 // 1e-7), within twice that: joined along the intersection, no plate, the
 // edges within the crease's tolerance, the same material as the exact body.
 void test_corner_ends_within_twice_the_curves_spread_are_joined() {
-  const TopoDS_Shape exact_body = chamfered_slot_through_a_boss(0.0);
+  const TopoDS_Shape exact_body = chamfered_slot_through_a_boss(0.0, false);
   const TopoDS_Shape exact      = round_chamfers_lower_edges(exact_body, 1.0, 1.0);
-  const TopoDS_Shape body       = chamfered_slot_through_a_boss(2e-7);
+  const TopoDS_Shape body       = chamfered_slot_through_a_boss(2e-7, true);
   const TopoDS_Shape rounded    = round_chamfers_lower_edges(body, 1.0, 1.0);
   CHECK(!exact.IsNull());
   CHECK(!rounded.IsNull());
@@ -168,13 +169,14 @@ void test_corner_ends_within_twice_the_curves_spread_are_joined() {
 // boss's rounding 1e-6 larger than the wall's, so that its ends lie about
 // 4e-7 from the wall's on both creases: not one point, the corner the plate
 // it was before the patch (or no result), never the joined intersection.
+// The creases' tolerance is 1e-4, far more than the ends' distance: the
+// limit is the curves' spread, not the tolerance.
 void test_corner_ends_beyond_the_curves_spread_are_not_joined() {
-  const TopoDS_Shape body    = chamfered_slot_through_a_boss(0.0);
+  const TopoDS_Shape body    = chamfered_slot_through_a_boss(0.0, true);
   const TopoDS_Shape rounded = round_chamfers_lower_edges(body, 1.0, 1.0 + 1e-6);
   const int          n       = rounded.IsNull() ? -1 : plates(rounded);
-  if (n == 0) {
-    std::fprintf(stderr, "corner ends 4e-7 apart on exact curves: joined, no plate\n");
-  }
+  std::printf("corner ends 4e-7 apart on exact curves of tolerance 1e-4: %s, %d plates\n",
+              rounded.IsNull() ? "no result" : "built", n);
   CHECK(rounded.IsNull() || n > 0);
 }
 

@@ -296,7 +296,7 @@ impl DocState {
                 && plane_def.links.is_empty()
                 && plane_def.datum_links.is_empty();
             let shared = self.features.iter().any(|other| {
-                other.uid != sketch && other.def.references().features.contains(&plane)
+                other.uid != sketch && other.def.info().references().features.contains(&plane)
             });
             if own && !shared {
                 planes.push(plane);

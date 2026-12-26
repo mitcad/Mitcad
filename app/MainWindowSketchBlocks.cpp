@@ -3,7 +3,8 @@
 // from the Browser's Sketch Blocks opens the block in a sketch of its own
 // (the model's `edit_sketch_block` without an instance makes it), its
 // geometry in the block's frame; Finish Sketch or Finish Block there takes
-// the edit and the sketch goes (MainWindow::finishSketch).
+// the edit and the sketch goes; refused, both stay open
+// (MainWindow::finishSketch).
 #include "MainWindow.hpp"
 
 #include <QJsonObject>

@@ -16,7 +16,8 @@ use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -107,6 +108,14 @@ impl FeatureInfo for MatchSurfaceDef {
             &self.openings,
             &self.target_face,
         )
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).using([self.target])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

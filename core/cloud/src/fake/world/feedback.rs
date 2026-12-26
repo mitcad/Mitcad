@@ -55,6 +55,8 @@ pub struct ReportRow {
     pub platform: String,
     pub contact: Option<String>,
     pub submitted: bool,
+    /// How many times the reporter's program submitted it.
+    pub submits: u32,
     pub created: u64,
     pub attachments: Vec<AttachmentRow>,
 }
@@ -383,6 +385,7 @@ impl World {
                     return refusal;
                 }
                 self.feedback.reports[index].submitted = true;
+                self.feedback.reports[index].submits += 1;
                 let issue = self.feedback.reports[index].issue.clone();
                 let reply = self.feedback.auto_reply.clone();
                 let mut answered = None;
@@ -783,6 +786,7 @@ impl World {
             platform: body["platform"].as_str().unwrap_or("").to_owned(),
             contact: body["contact"].as_str().map(str::to_owned),
             submitted: false,
+            submits: 0,
             created: now(),
             attachments,
         };
@@ -864,6 +868,7 @@ impl World {
                             "number": issue.map(|i| i.number),
                             "key": issue.and_then(|i| i.key.clone()),
                             "submitted": r.submitted,
+                            "submits": r.submits,
                             "visibility": r.text_visibility,
                             "organisation": r.organisation,
                             "text": r.text,
@@ -968,6 +973,7 @@ pub fn seeded_feedback() -> World {
         platform: String::new(),
         contact: None,
         submitted: true,
+        submits: 1,
         created: now(),
         attachments: Vec::new(),
     });

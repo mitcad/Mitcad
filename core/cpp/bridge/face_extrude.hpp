@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_extrude.rs (mitcad#535).
+// C++ half of core/ffi-kernel/src/kernel/face_extrude.rs (mitcad#535).
 
 #include <memory>
 

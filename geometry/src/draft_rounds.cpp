@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
@@ -13,6 +14,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -24,6 +26,11 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepCheck.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepCheck_Result.hxx>
+#include <BRepCheck_Status.hxx>
+#include <BRepCheck_Wire.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -35,8 +42,11 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom2dAPI_InterCurveCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -299,15 +309,22 @@ std::optional<double> rounding_radius(const TopoDS_Face& face, const TopoDS_Edge
   return radius;
 }
 
-// The name without its piece mark: `F1:top` of `F1:top#1` (a face a boolean
-// or a notch split; mitcad#3080).
+// The name without its piece marks: `F1:top` of `F1:top#1` (a face a boolean
+// or a notch split; mitcad#3080) and of `F1:top#0#1`, a piece of a piece
+// (mitcad#5411: the offset of a tangent chain on the body without its
+// roundings, whose taking away split a face, splits it again where the
+// regions route builds the moved faces; a name refers to every piece of
+// the face, Shape::find_faces).
 std::string whole_name(const std::string& name) {
-  const std::size_t mark = name.rfind('#');
-  if (mark == std::string::npos || mark + 1 == name.size() ||
-      name.find_first_not_of("0123456789", mark + 1) != std::string::npos) {
-    return name;
+  std::string whole = name;
+  for (;;) {
+    const std::size_t mark = whole.rfind('#');
+    if (mark == std::string::npos || mark + 1 == whole.size() ||
+        whole.find_first_not_of("0123456789", mark + 1) != std::string::npos) {
+      return whole;
+    }
+    whole.erase(mark);
   }
-  return name.substr(0, mark);
 }
 
 // Whether the two name lists share a name; with `pieces`, pieces of one
@@ -1279,6 +1296,48 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
         }
       }
     }
+    // With them, the rest of each one's run (mitcad#5411): the faces of
+    // the same rounding feature it runs on into smoothly, away from the
+    // chain. On a reported plate one feature rounded each pocket's foot
+    // all round, along the moved side walls, round the earlier corner
+    // roundings and along the end chamfer, which does not move. With the
+    // run along the chamfer kept, the corner roundings were made again
+    // ending on it, a state the history never had (they came before the
+    // foot rounding), and the foot rounding made again ended at their edge
+    // on the kept piece: the kernel could not make those four corners
+    // (bundle dev-1218). Taken away whole, the run is made again in one
+    // piece after the corner roundings, at the feature's radius, as the
+    // history made it.
+    {
+      const std::set<int> chosen_faces(faces.begin(), faces.end());
+      std::vector<int> grow(taken_rounds.begin(), taken_rounds.end());
+      while (!grow.empty()) {
+        const int r = grow.back();
+        grow.pop_back();
+        const int k = rounding_feature_of(primary_name(body, r));
+        if (k < 0) {
+          continue;
+        }
+        for (TopExp_Explorer e(body.face(r), TopAbs_EDGE); e.More(); e.Next()) {
+          const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+          const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+          if (BRep_Tool::Degenerated(edge) || around == nullptr) {
+            continue;
+          }
+          for (const TopoDS_Shape& other : *around) {
+            const int g = body.face_index(other);
+            if (g < 0 || g == r || taken_rounds.count(g) > 0 || chain.count(g) > 0 || chosen_faces.count(g) > 0 ||
+                rounding_feature_of(primary_name(body, g)) != k || !is_smooth(edge, body.face(r), body.face(g))) {
+              continue;
+            }
+            taken_rounds.insert(g);
+            grow.push_back(g);
+            offset_carried_trace("a rounding its feature's run carries on into, taken away and made again with it: " +
+                                 primary_name(body, g));
+          }
+        }
+      }
+    }
     for (const int r : taken_rounds) {
       const std::string name = primary_name(body, r);
       const std::size_t colon = name.find(':');
@@ -1372,6 +1431,39 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
                                                      {NameList{edge->faces[0]}, NameList{edge->faces[1]}}, 0});
     }
     if (all && !named.empty()) {
+      // One radius for each feature's roundings (mitcad#5411). A rounding
+      // feature has one radius, but its faces on approximated surfaces
+      // measure a few micrometres off it (the plate's 2 mm roundings by
+      // F23: 1.999991 and 2.000001 beside 2.000000), and the kernel makes a
+      // run of tangent edges given radii that differ as a rounding whose
+      // radius changes along the run, not the feature's. Where a feature's
+      // measured radii lie within kRadiusSpread of each other, all its
+      // roundings are made at their median, the radius most of its faces
+      // measure; a feature whose radii differ more keeps each.
+      {
+        std::map<int, std::vector<double>> radii_of;
+        for (const auto& [feature, round] : named) {
+          radii_of[feature].push_back(round.radius);
+        }
+        std::map<int, double> one_radius;
+        for (auto& [feature, radii] : radii_of) {
+          std::sort(radii.begin(), radii.end());
+          const double median = radii[radii.size() / 2];
+          if (radii.back() - radii.front() <= kRadiusSpread * median) {
+            one_radius[feature] = median;
+          }
+        }
+        for (auto& [feature, round] : named) {
+          const auto one = one_radius.find(feature);
+          if (one == one_radius.end() || round.radius == one->second) {
+            continue;
+          }
+          offset_carried_trace("made at its feature's radius " + std::to_string(one->second) + ", measured " +
+                               std::to_string(round.radius) + ": " +
+                               (round.names.empty() ? std::string("a rounding") : round.names.front()));
+          round.radius = one->second;
+        }
+      }
       std::set<int> features;
       for (const auto& entry : named) {
         features.insert(entry.first);
@@ -1725,6 +1817,438 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
 
 namespace {
 
+// With MITCAD_OFFSET_DUMP naming a folder (dump_removal_input), writes the
+// body a layer of roundings that failed was made on, and the edges the
+// layer was given as a compound in the order they were added, and traces
+// the paths and each edge's radius, so that the layer can be run alone in
+// DRAW (`explode e e` and `blend r body` with each radius and edge;
+// mitcad#5411). MITCAD_LAYER_DUMP names a folder for these files alone, under
+// names without a time (`layer-1-body.brep`), so that a test run again
+// writes over them (the plate feet test sets it: bundle dev-1239 refused the
+// layer at one corner and the kernel's run there is to be run alone).
+void dump_layer_input(const Shape& drafted,
+                      const std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>>& added) {
+  const auto variable = [](const char* name) {
+    std::string text;
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, name) == 0 && value != nullptr) {
+      text = value;
+      std::free(value);
+    }
+#else
+    if (const char* value = std::getenv(name)) {
+      text = value;
+    }
+#endif
+    return text;
+  };
+  std::string folder = variable("MITCAD_LAYER_DUMP");
+  const bool fixed_names = !folder.empty();
+  if (folder.empty()) {
+    folder = variable("MITCAD_OFFSET_DUMP");
+  }
+  if (folder.empty()) {
+    return;
+  }
+  static int count = 0;
+  ++count;
+  const std::string stamp =
+      fixed_names ? std::to_string(count)
+                  : std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::system_clock::now().time_since_epoch())
+                                       .count()) +
+                        "-" + std::to_string(count);
+  const std::string body_path = folder + "/layer-" + stamp + "-body.brep";
+  const std::string edges_path = folder + "/layer-" + stamp + "-edges.brep";
+  TopoDS_Compound edges;
+  BRep_Builder builder;
+  builder.MakeCompound(edges);
+  std::string radii;
+  for (const auto& [edge, round] : added) {
+    builder.Add(edges, edge);
+    radii += " " + std::to_string(round->radius);
+  }
+  const bool written =
+      BRepTools::Write(drafted.occt(), body_path.c_str()) && BRepTools::Write(edges, edges_path.c_str());
+  offset_carried_trace(std::string(written ? "wrote " : "could not write ") + body_path + " and " + edges_path +
+                       ", a layer's input and the edges it rounds, their radii in order:" + radii);
+}
+
+// The runs of edges the kernel made a layer's roundings along (mitcad#5411;
+// bundle dev-1239 refused the plate's fourth layer at one end of a run, and
+// the run's mirrored twin passed): for each run its number of edges, how
+// many of them the layer gave (the others the kernel took on along smooth
+// edges), and its ends (or that it is closed); each edge taken on with the
+// first names of its two faces, up to their parenthesis.
+std::string layer_runs(BRepFilletAPI_MakeFillet& fillet, const Shape& drafted,
+                       const std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>>& added) {
+  const auto short_name = [&](int face) {
+    if (face < 0 || drafted.face_names(face).empty()) {
+      return std::string("an unnamed face");
+    }
+    const std::string& name = drafted.face_names(face).front();
+    return name.substr(0, name.find('('));
+  };
+  const auto point = [](const TopoDS_Vertex& vertex) {
+    const gp_Pnt at = BRep_Tool::Pnt(vertex);
+    char text[64];
+    std::snprintf(text, sizeof text, "(%.4f, %.4f, %.4f)", at.X(), at.Y(), at.Z());
+    return std::string(text);
+  };
+  std::string text;
+  for (int run = 1; run <= fillet.NbContours(); ++run) {
+    const int count = fillet.NbEdges(run);
+    int given = 0;
+    std::string taken_on;
+    for (int e = 1; e <= count; ++e) {
+      const TopoDS_Edge& edge = fillet.Edge(run, e);
+      if (std::any_of(added.begin(), added.end(), [&](const auto& a) { return a.first.IsSame(edge); })) {
+        ++given;
+        continue;
+      }
+      std::string between = "an edge not of the body";
+      for (int i = 0; i < drafted.edge_count(); ++i) {
+        if (drafted.edge(i).IsSame(edge)) {
+          const std::array<int, 2> at = drafted.edge_faces(i);
+          between = short_name(at[0]) + "|" + short_name(at[1]);
+          break;
+        }
+      }
+      taken_on += " " + between;
+    }
+    text += "; run " + std::to_string(run) + ": " + std::to_string(count) + " edges, " + std::to_string(given) +
+            " given, " +
+            (fillet.Closed(run) ? std::string("closed")
+                                : "from " + point(fillet.FirstVertex(run)) + " to " + point(fillet.LastVertex(run)));
+    if (!taken_on.empty()) {
+      text += ", taken on:" + taken_on;
+    }
+  }
+  return text;
+}
+
+// What the checker refuses in a layer's roundings made again (mitcad#5411;
+// bundle dev-1222: the plate's fourth layer was made but not valid, and
+// nothing said where): each face it refuses, by what the layer made it from
+// (a rounding along an edge of the body before the layer, a corner at a
+// vertex, or that body's face, by their first names), with its kind of
+// surface, its bounds and the checker's words for the face, its outlines,
+// edges and vertices on it; an outline that crosses itself also with the
+// place where its two crossing edges come closest, the faces beyond them
+// and where their curves on the face meet (bundle dev-1232 gave only their
+// shared vertex); an outline not closed with its ends. Then the shells' and
+// solids' own words. Up to kMostRefused faces.
+std::string refused_in_layer(BRepFilletAPI_MakeFillet& fillet, const Shape& drafted) {
+  constexpr int kMostRefused = 12;
+  const TopoDS_Shape& result = fillet.Shape();
+  const BRepCheck_Analyzer analyzer(result, true, true);
+  const auto words = [](BRepCheck_Status status) {
+    std::ostringstream text;
+    BRepCheck::Print(status, text);
+    std::string said = text.str();
+    while (!said.empty() && std::isspace(static_cast<unsigned char>(said.back()))) {
+      said.pop_back();
+    }
+    return said;
+  };
+  // Each status of a checked shape (on `on`, or its own), but none.
+  const auto statuses = [&](const TopoDS_Shape& shape, const TopoDS_Shape* on, std::set<std::string>& into) {
+    const occ::handle<BRepCheck_Result>& checked = analyzer.Result(shape);
+    if (checked.IsNull()) {
+      return;
+    }
+    if (on != nullptr && !checked->IsStatusOnShape(*on)) {
+      return;
+    }
+    for (const BRepCheck_Status status : on != nullptr ? checked->StatusOnShape(*on) : checked->Status()) {
+      if (status != BRepCheck_NoError) {
+        into.insert(words(status));
+      }
+    }
+  };
+  const auto cut = [](const std::string& name) { return name.size() > 120 ? name.substr(0, 120) + "..." : name; };
+  const auto first_name = [&](int face) {
+    return face >= 0 && !drafted.face_names(face).empty() ? cut(drafted.face_names(face).front())
+                                                          : std::string("an unnamed face");
+  };
+  // What each face of the result was made from.
+  std::vector<std::pair<TopoDS_Shape, std::string>> made_from;
+  for (int i = 0; i < drafted.edge_count(); ++i) {
+    for (const TopoDS_Shape& made : fillet.Generated(drafted.edge(i))) {
+      if (made.ShapeType() == TopAbs_FACE) {
+        const std::array<int, 2> at = drafted.edge_faces(i);
+        made_from.emplace_back(made, "a rounding between " + first_name(at[0]) + " and " + first_name(at[1]));
+      }
+    }
+  }
+  for (int i = 0; i < drafted.vertex_count(); ++i) {
+    for (const TopoDS_Shape& made : fillet.Generated(drafted.vertex(i))) {
+      if (made.ShapeType() == TopAbs_FACE) {
+        const gp_Pnt at = BRep_Tool::Pnt(drafted.vertex(i));
+        char text[96];
+        std::snprintf(text, sizeof text, "a corner at (%.4f, %.4f, %.4f)", at.X(), at.Y(), at.Z());
+        made_from.emplace_back(made, text);
+      }
+    }
+  }
+  for (int i = 0; i < drafted.face_count(); ++i) {
+    for (const TopoDS_Shape& made : fillet.Modified(drafted.face(i))) {
+      made_from.emplace_back(made, "of " + first_name(i));
+    }
+    made_from.emplace_back(drafted.face(i), "as it was: " + first_name(i));
+  }
+  const auto described = [&](const TopoDS_Shape& face) {
+    const auto from = std::find_if(made_from.begin(), made_from.end(),
+                                   [&](const auto& m) { return m.first.IsSame(face); });
+    return from != made_from.end() ? from->second : std::string("made new");
+  };
+  // The face on an edge's other side from `face`, described.
+  Ancestors faces_at;
+  TopExp::MapShapesAndUniqueAncestors(result, TopAbs_EDGE, TopAbs_FACE, faces_at);
+  const auto beyond = [&](const TopoDS_Edge& edge, const TopoDS_Face& face) {
+    const NCollection_List<TopoDS_Shape>* around = faces_at.Seek(edge);
+    if (around != nullptr) {
+      for (const TopoDS_Shape& other : *around) {
+        if (!other.IsSame(face)) {
+          return "(the face beyond: " + described(other) + ")";
+        }
+      }
+    }
+    return std::string("(no face beyond)");
+  };
+  std::string text;
+  int refused = 0;
+  for (TopExp_Explorer it(result, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    std::set<std::string> found;
+    statuses(face, nullptr, found);
+    std::string crossing;
+    for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+      std::set<std::string> wire_found;
+      statuses(w.Current(), &face, wire_found);
+      for (const std::string& said : wire_found) {
+        found.insert("outline: " + said);
+      }
+      if (wire_found.count(words(BRepCheck_SelfIntersectingWire)) > 0 && crossing.empty()) {
+        try {
+          OCC_CATCH_SIGNALS
+          const occ::handle<BRepCheck_Wire> again = new BRepCheck_Wire(TopoDS::Wire(w.Current()));
+          TopoDS_Edge one;
+          TopoDS_Edge two;
+          again->SelfIntersect(face, one, two, false);
+          if (!one.IsNull() && !two.IsNull()) {
+            BRepExtrema_DistShapeShape closest(one, two);
+            if (closest.IsDone() && closest.NbSolution() > 0) {
+              const gp_Pnt at = closest.PointOnShape1(1);
+              char where[96];
+              std::snprintf(where, sizeof where, ", crossing about (%.4f, %.4f, %.4f)", at.X(), at.Y(), at.Z());
+              crossing = where;
+            }
+            // (bundle dev-1232: the crossing's closest point was the two
+            // edges' shared vertex) Each crossing edge by the face on its
+            // other side, and where their curves on this face cross, each
+            // place with its distance from the nearest end of the two
+            // edges and that end's tolerance.
+            crossing += ", between " + beyond(one, face) + " and " + beyond(two, face);
+            double f1 = 0.0, l1 = 0.0, f2 = 0.0, l2 = 0.0;
+            const occ::handle<Geom2d_Curve> c1 = BRep_Tool::CurveOnSurface(one, face, f1, l1);
+            const occ::handle<Geom2d_Curve> c2 = BRep_Tool::CurveOnSurface(two, face, f2, l2);
+            if (!c1.IsNull() && !c2.IsNull()) {
+              const occ::handle<Geom2d_Curve> trimmed_one = new Geom2d_TrimmedCurve(c1, f1, l1);
+              const occ::handle<Geom2d_Curve> trimmed_two = new Geom2d_TrimmedCurve(c2, f2, l2);
+              const Geom2dAPI_InterCurveCurve meet(trimmed_one, trimmed_two, 1.0e-9);
+              const BRepAdaptor_Surface surface(face, false);
+              for (int k = 1; k <= meet.NbPoints() && k <= 4; ++k) {
+                const gp_Pnt2d uv = meet.Point(k);
+                const gp_Pnt p = surface.Value(uv.X(), uv.Y());
+                double nearest = -1.0;
+                double tolerance = 0.0;
+                for (const TopoDS_Edge* edge : {&one, &two}) {
+                  for (TopExp_Explorer v(*edge, TopAbs_VERTEX); v.More(); v.Next()) {
+                    const TopoDS_Vertex& end = TopoDS::Vertex(v.Current());
+                    const double d = BRep_Tool::Pnt(end).Distance(p);
+                    if (nearest < 0.0 || d < nearest) {
+                      nearest = d;
+                      tolerance = BRep_Tool::Tolerance(end);
+                    }
+                  }
+                }
+                char place[200];
+                std::snprintf(place, sizeof place,
+                              "; their curves meet at (%.5f, %.5f, %.5f), %.6f mm from an end of tolerance %.6f mm",
+                              p.X(), p.Y(), p.Z(), nearest, tolerance);
+                crossing += place;
+              }
+              if (meet.NbSegments() > 0) {
+                crossing += "; their curves overlap in " + std::to_string(meet.NbSegments()) + " pieces";
+              }
+            }
+          }
+        } catch (const Standard_Failure&) {
+        }
+      }
+      // An outline not closed: its ends, each vertex only one of its edges
+      // uses, with its point, tolerance and the face beyond that edge.
+      if (wire_found.count(words(BRepCheck_NotClosed)) > 0) {
+        std::vector<std::pair<TopoDS_Shape, int>> uses;
+        std::vector<TopoDS_Edge> by;
+        for (TopExp_Explorer e(w.Current(), TopAbs_EDGE); e.More(); e.Next()) {
+          const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+          if (BRep_Tool::Degenerated(edge)) {
+            continue;
+          }
+          for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
+            const auto seen = std::find_if(uses.begin(), uses.end(),
+                                           [&](const auto& u) { return u.first.IsSame(v.Current()); });
+            if (seen == uses.end()) {
+              uses.emplace_back(v.Current(), 1);
+              by.push_back(edge);
+            } else {
+              ++seen->second;
+            }
+          }
+        }
+        int ends = 0;
+        for (std::size_t k = 0; k < uses.size() && ends < 4; ++k) {
+          if (uses[k].second % 2 == 0) {
+            continue;
+          }
+          ++ends;
+          const TopoDS_Vertex& end = TopoDS::Vertex(uses[k].first);
+          const gp_Pnt p = BRep_Tool::Pnt(end);
+          char place[160];
+          std::snprintf(place, sizeof place, "; its outline ends at (%.5f, %.5f, %.5f), tolerance %.6f mm, beside ",
+                        p.X(), p.Y(), p.Z(), BRep_Tool::Tolerance(end));
+          crossing += place + beyond(by[k], face);
+        }
+        if (ends == 0) {
+          crossing += "; each vertex of its outline used by two of its edges";
+        }
+      }
+    }
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      std::set<std::string> edge_found;
+      statuses(e.Current(), &face, edge_found);
+      statuses(e.Current(), nullptr, edge_found);
+      for (const std::string& said : edge_found) {
+        found.insert("an edge: " + said);
+      }
+    }
+    for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+      std::set<std::string> vertex_found;
+      statuses(v.Current(), &face, vertex_found);
+      for (const std::string& said : vertex_found) {
+        found.insert("a vertex: " + said);
+      }
+    }
+    if (found.empty()) {
+      continue;
+    }
+    if (++refused > kMostRefused) {
+      continue;
+    }
+    const auto from = std::find_if(made_from.begin(), made_from.end(),
+                                   [&](const auto& m) { return m.first.IsSame(face); });
+    Bnd_Box box;
+    BRepBndLib::Add(face, box);
+    char bounds[160] = "";
+    if (!box.IsVoid()) {
+      double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+      box.Get(x0, y0, z0, x1, y1, z1);
+      std::snprintf(bounds, sizeof bounds, "x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f", x0, x1, y0, y1, z0, z1);
+    }
+    text += "; refused, " + (from != made_from.end() ? from->second : std::string("made new")) + " (surface type " +
+            std::to_string(static_cast<int>(BRepAdaptor_Surface(face, false).GetType())) + ", " + bounds + "):";
+    for (const std::string& said : found) {
+      text += " " + said + ",";
+    }
+    text.pop_back();
+    text += crossing;
+  }
+  for (const TopAbs_ShapeEnum kind : {TopAbs_SHELL, TopAbs_SOLID}) {
+    for (TopExp_Explorer s(result, kind); s.More(); s.Next()) {
+      std::set<std::string> found;
+      statuses(s.Current(), nullptr, found);
+      for (const std::string& said : found) {
+        text += std::string("; a ") + (kind == TopAbs_SHELL ? "shell" : "solid") + ": " + said;
+      }
+    }
+  }
+  return std::to_string(refused) + " faces refused" + text;
+}
+
+// The edges a layer made that end short of their vertices (mitcad#5411):
+// the plate's layer of F20 (bundle dev-1278) was valid to the checker, but
+// where the rounding ends against the offset's strip at one pocket's corner
+// the kernel trimmed the edge between them at the middle of its span (the
+// edge's 3D curve and its curve on the rounding alike), 0.39 mm short of the
+// wall, and widened the vertex to 0.8 mm to reach it; the next layer (F23)
+// was refused there. The mirrored corner ends on its vertex. For each end of
+// a new edge farther than kGapTolerance from its vertex: the edge's faces,
+// its curve's kind and parameters, where it ends, the vertex and its
+// tolerance. Up to kMostShort ends; empty when every edge reaches its
+// vertices.
+std::string edges_short_of_vertices(const Shape& made, const Shape& before) {
+  constexpr int kMostShort = 8;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> old_edges;
+  TopExp::MapShapes(before.occt(), TopAbs_EDGE, old_edges);
+  const auto face_name = [&](int face) {
+    if (face < 0 || made.face_names(face).empty()) {
+      return std::string("no face");
+    }
+    const std::string& name = made.face_names(face).front();
+    return name.substr(0, name.find('('));
+  };
+  std::string text;
+  int found = 0;
+  for (int i = 0; i < made.edge_count(); ++i) {
+    const TopoDS_Edge& edge = made.edge(i);
+    if (old_edges.Contains(edge) || BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+    if (curve.IsNull()) {
+      continue;
+    }
+    TopoDS_Vertex at_first;
+    TopoDS_Vertex at_last;
+    TopExp::Vertices(edge, at_first, at_last);
+    for (int k = 0; k < 2; ++k) {
+      const TopoDS_Vertex& vertex = k == 0 ? at_first : at_last;
+      if (vertex.IsNull()) {
+        continue;
+      }
+      const gp_Pnt end = curve->Value(k == 0 ? first : last);
+      const gp_Pnt point = BRep_Tool::Pnt(vertex);
+      const double gap = end.Distance(point);
+      if (gap <= kGapTolerance) {
+        continue;
+      }
+      ++found;
+      if (found > kMostShort) {
+        continue;
+      }
+      const std::array<int, 2> faces = made.edge_faces(i);
+      char line[480];
+      std::snprintf(line, sizeof line,
+                    "%san edge between %s and %s (curve type %d, parameters %.6f to %.6f) ends at its %s at "
+                    "(%.4f, %.4f, %.4f), %.4f mm from its vertex at (%.4f, %.4f, %.4f), tolerance %.6f mm",
+                    text.empty() ? "" : "; ", face_name(faces[0]).c_str(), face_name(faces[1]).c_str(),
+                    static_cast<int>(BRepAdaptor_Curve(edge).GetType()), first, last, k == 0 ? "start" : "end",
+                    end.X(), end.Y(), end.Z(), gap, point.X(), point.Y(), point.Z(), BRep_Tool::Tolerance(vertex));
+      text += line;
+    }
+  }
+  if (found > kMostShort) {
+    text += "; and " + std::to_string(found - kMostShort) + " more";
+  }
+  return text;
+}
+
 // The roundings of one layer made again on `drafted` (round_again).
 ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::Round*>& layer, const Words& words) {
   BRepFilletAPI_MakeFillet fillet(drafted.occt());
@@ -1781,7 +2305,41 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
             faces += " " + name;
           }
         }
+        // Where each side lies on the drafted body (mitcad#5411): how many
+        // faces carry it (pieces counted) and the first names of the faces
+        // next to them, before the list of every face, so that a side gone
+        // from the body can be told from two sides that no longer touch.
+        const auto where = [&](const NameList& side) {
+          std::vector<int> on;
+          for (int i = 0; i < drafted.face_count(); ++i) {
+            if (share(drafted.face_names(i), side, true)) {
+              on.push_back(i);
+            }
+          }
+          if (on.empty()) {
+            return std::string(" on no face");
+          }
+          const auto carries = [&](int f) { return std::find(on.begin(), on.end(), f) != on.end(); };
+          std::set<std::string> next;
+          for (int e = 0; e < drafted.edge_count(); ++e) {
+            const std::array<int, 2> at = drafted.edge_faces(e);
+            for (int k = 0; k < 2; ++k) {
+              const int other = at[1 - k];
+              if (at[k] >= 0 && other >= 0 && carries(at[k]) && !carries(other) &&
+                  !drafted.face_names(other).empty()) {
+                next.insert(drafted.face_names(other).front());
+              }
+            }
+          }
+          std::string text = " on " + std::to_string(on.size()) + (on.size() == 1 ? " face" : " faces") +
+                             ", next to " + std::to_string(next.size()) + " others:";
+          for (const std::string& name : next) {
+            text += " " + name;
+          }
+          return text;
+        };
         draft_trace("no edge between " + round.sides[0].front() + " and " + round.sides[1].front() +
+                    "; the first" + where(round.sides[0]) + "; the second" + where(round.sides[1]) +
                     "; the drafted body's faces:" + faces);
       }
       throw std::runtime_error(words.no_meeting);
@@ -1789,12 +2347,46 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
   }
   build(fillet);
   if (!fillet.IsDone() || fillet.Shape().IsNull()) {
+    // Which roundings the kernel could not make (mitcad#5411): each faulty
+    // run of edges with the kernel's status and the roundings along it, and
+    // the corners it could not make.
+    std::string why = "the layer's roundings not made: " + std::to_string(fillet.NbFaultyContours()) +
+                      " runs of edges and " + std::to_string(fillet.NbFaultyVertices()) + " corners faulty";
+    for (int k = 1; k <= fillet.NbFaultyContours(); ++k) {
+      const int contour = fillet.FaultyContour(k);
+      why += "; run " + std::to_string(contour) + " (status " +
+             std::to_string(static_cast<int>(fillet.StripeStatus(contour))) + ", " +
+             std::to_string(fillet.NbEdges(contour)) + " edges):";
+      for (int e = 1; e <= fillet.NbEdges(contour); ++e) {
+        const TopoDS_Edge& edge = fillet.Edge(contour, e);
+        const auto along =
+            std::find_if(added.begin(), added.end(), [&](const auto& a) { return a.first.IsSame(edge); });
+        why += " " + (along != added.end() && !along->second->names.empty() ? along->second->names.front()
+                                                                              : std::string("an edge of none"));
+      }
+    }
+    for (int k = 1; k <= fillet.NbFaultyVertices(); ++k) {
+      const gp_Pnt at = BRep_Tool::Pnt(fillet.FaultyVertex(k));
+      char text[96];
+      std::snprintf(text, sizeof text, "; a corner at (%.4f, %.4f, %.4f)", at.X(), at.Y(), at.Z());
+      why += text;
+    }
+    draft_trace(why);
+    dump_layer_input(drafted, added);
     throw std::runtime_error(words.not_made_again);
   }
   // Where a feature stands at the drafted edge (a boss joined again over
   // the tilted side, mitcad#3080), the rounding made again runs into it and
   // its faces' bounds cross themselves there.
   if (!is_valid(fillet.Shape())) {
+    // What the checker refuses (mitcad#5411), with the layer's first
+    // rounding.
+    const std::string first = layer.empty() || layer.front()->names.empty() ? std::string("a rounding")
+                                                                              : layer.front()->names.front();
+    draft_trace("the layer's roundings made but not valid (the layer of " + first.substr(0, first.find('(')) +
+                ", " + std::to_string(fillet.NbContours()) + " runs of edges): " +
+                refused_in_layer(fillet, drafted) + layer_runs(fillet, drafted, added));
+    dump_layer_input(drafted, added);
     throw std::runtime_error(words.crosses_itself);
   }
   FaceNamer namer(fillet.Shape());
@@ -1811,7 +2403,19 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
     }
   }
   namer.finish();
-  return namer.shape();
+  ShapePtr made = namer.shape();
+  // A layer valid to the checker with an edge short of its vertex
+  // (mitcad#5411): where and the layer's input written, so that the
+  // kernel's step can be made again alone.
+  const std::string short_ends = edges_short_of_vertices(*made, drafted);
+  if (!short_ends.empty()) {
+    const std::string first = layer.empty() || layer.front()->names.empty() ? std::string("a rounding")
+                                                                              : layer.front()->names.front();
+    draft_trace("the layer's roundings made with an edge short of its vertex (the layer of " +
+                first.substr(0, first.find('(')) + "): " + short_ends);
+    dump_layer_input(drafted, added);
+  }
+  return made;
 }
 
 } // namespace

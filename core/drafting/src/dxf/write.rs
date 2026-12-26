@@ -156,6 +156,8 @@ pub struct ViewportOut {
     pub center: P2,
     pub width: f64,
     pub height: f64,
+    /// The model space's point in its middle; written from the view target
+    /// its `VIEWPORT` has (mitcad#6841).
     pub view_center: P2,
     pub view_height: f64,
     pub frozen_layers: Vec<Handle>,

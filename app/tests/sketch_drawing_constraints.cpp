@@ -5,8 +5,7 @@
 // - off and on saved and read back as the next start reads them, also as
 //   an ini file has them (text);
 // - Restore Defaults (no saved value) turns it on again;
-// - the settings transfer (export and import) carries the key with the
-//   other preferences, off and on alike.
+// - in the preferences group, which Export Settings carries.
 #include "UnitTests.hpp"
 
 #include <cstdio>
@@ -36,33 +35,6 @@ void check(bool condition, const char* expression, int line) {
 using namespace mitcad;
 
 const QString kKey = QStringLiteral("sketch/addConstraintsWhileDrawing");
-
-// Exported from one settings file and imported into another, as Export
-// Settings and Import Settings do with the Preferences group.
-void transferTests(const QString& folder) {
-  for (const bool on : {false, true}) {
-    QSettings from(folder + QStringLiteral("/from.ini"), QSettings::IniFormat);
-    from.clear();
-    from.setValue(kKey, on);
-    from.sync();
-    const QString path = folder + QStringLiteral("/out.mitcad-settings");
-    QString error;
-    int count = 0;
-    CHECK(writeSettingsFile(from, {QStringLiteral("preferences")}, path, &error, &count));
-    CHECK(error.isEmpty());
-    CHECK(count == 1);
-    const SettingsFileContents read = readSettingsFile(path);
-    CHECK(read.problem == SettingsFileContents::Problem::None);
-    CHECK(read.values.contains(kKey));
-
-    QSettings to(folder + QStringLiteral("/to.ini"), QSettings::IniFormat);
-    to.clear();
-    to.setValue(kKey, !on);
-    const SettingsImportPlan plan = planSettingsImport(read, {QStringLiteral("preferences")}, to);
-    applySettingsImport(to, plan);
-    CHECK(to.value(kKey).toBool() == on);
-  }
-}
 
 } // namespace
 
@@ -106,9 +78,8 @@ int sketchDrawingConstraintsTests() {
   CHECK(!QSettings().contains(kKey));
   CHECK(sketch::addConstraintsWhileDrawing());
 
-  // Exported and imported with the preferences.
+  // In the group Export Settings carries (settings_transfer.cpp).
   CHECK(settingsGroupOf(kKey) == QStringLiteral("preferences"));
-  transferTests(directory.path());
 
   if (before.isValid()) {
     QSettings().setValue(kKey, before);

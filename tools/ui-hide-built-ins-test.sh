@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/browser/LibraryPicker.cpp app/framework/CommandPanel.cpp
-# check-all sources: app/framework/Dialogs.cpp core/model/src/print_library.rs core/model/src/document/library_items.rs
+# check-all sources: app/framework/Dialogs.cpp core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs
 # check-all sources: tools/cli tools/libraries/print-library
 # Hidden built-ins (mitcad#1270) through the real UI. The base library is
 # a local one of the test's own (MITCAD_LIBRARIES_DIR) with two of

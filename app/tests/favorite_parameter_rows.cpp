@@ -153,8 +153,12 @@ void sliderTests() {
   // Only a minimum, a reference and a text: no slider.
   QJsonObject low = parameter(QStringLiteral("low"), QStringLiteral("mm"), QStringLiteral("5 mm"),
                               QStringLiteral("5 mm"), 5.0, true);
-  QJsonObject minimum = limits(1.0, 0.0, 0.0);
+  // (The missing maximum as the model gives it; the minimum below zero, so
+  // that a null read as 0 would be a maximum above it.)
+  QJsonObject minimum = limits(-5.0, 0.0, 0.0);
   minimum.insert(QStringLiteral("max_value"), QJsonValue::Null);
+  minimum.insert(QStringLiteral("max_number"), QJsonValue::Null);
+  minimum.insert(QStringLiteral("max_text"), QJsonValue::Null);
   low.insert(QStringLiteral("limits"), minimum);
   CHECK(!favoriteSlider(low).has_value());
   QJsonObject reference = parameter(QStringLiteral("d7"), QStringLiteral("mm"), QStringLiteral("12 mm"),

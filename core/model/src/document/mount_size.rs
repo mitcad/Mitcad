@@ -1,36 +1,59 @@
 // SPDX-License-Identifier: MIT
-//! A part's size chosen by the hole it is placed in (mitcad#6398;
-//! `reference/linked-designs.md`, "Placing on a hole frame"): a placement's
-//! `size` `by_diameter`. The part's own frame (a `shaft` one) gives its
-//! diameter in each size, the hole its mount frame's diameter, else its
-//! round wall's or its rim's. The size is the largest one that goes into
-//! the hole with at most [`HOLE_CLEARANCE`] to spare, the clearance Mount
-//! Component lets a shaft have without a warning.
+//! A part's size chosen by the hole it is placed in (mitcad#6398,
+//! mitcad#6920; `reference/linked-designs.md`, "The size by the hole"): a
+//! placement's `size`, `by_diameter` or `by_hole`. What the hole asks for,
+//! its thread or its diameter, is read in `hole_way.rs`; here the part's
+//! sizes are looked through for it. Three kinds of part have sizes a hole
+//! can choose ([`Kind`]):
 //!
-//! Only what sets the diameter is chosen: in a closed table the row with
-//! that diameter whose other options (a length) are the ones asked for, in
-//! an open one the value of the option that sets it. No size, or none with
-//! the other options, is refused in words; nothing else is tried. The size
-//! is chosen when the part is placed: it is then the component's row and
-//! options, which Edit Options changes as any other's.
+//! - a **pipe's end** (a mount frame on a threaded end, or whose diameter is
+//!   a pipe thread's of the part's thread features): the size whose thread
+//!   goes with the hole's as `thread_mates` pairs them; for a hole without a
+//!   thread the size whose inside thread's bore or outside diameter it has,
+//!   or anything between, the nearer bore of two;
+//! - a **pin** (a `shaft` frame with a diameter): the largest size that goes
+//!   into the hole with at most [`HOLE_CLEARANCE`] to spare, the clearance
+//!   Mount Component lets a shaft have without a warning;
+//! - a **screw** (a `shaft` frame with an outside metric or inch thread on
+//!   its axis): the screw of the thread it goes to, diameter and pitch, else
+//!   the largest one that goes through.
+//!
+//! Only what sets the size is chosen: in a closed table the row with that
+//! size whose other options (a length) are the ones asked for, in an open
+//! one the value of the option that sets it. `by_diameter`, which a person
+//! asks for, is refused in words when there is no such size; `by_hole`,
+//! which follows the hole, then leaves the size and says why
+//! ([`SizeChoice::problem`]). Nothing else is tried. The size is chosen when
+//! the part is placed: it is then the component's row and options, which
+//! Edit Options changes as any other's.
 
-use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
 
 use super::component_options::trial_values_in;
+use super::hole_way::{Goes, HoleFrom, HoleIs};
 use super::library_parts::LibraryPart;
 use super::mount_setup::{MOUNT_TOLERANCE, same_hole_diameter};
-use super::mounts::{MountInput, MountOptions, MountSource, listed_mounts};
+use super::mounts::{MountInput, MountOptions, MountSource, evaluated_mounts, listed_mounts};
 use super::{DocState, Document, ModelError, invalid};
 use crate::configurations::{ConfigurationRow, Configurations, Domain, constant_text_in};
-use crate::features::joint::{MountKind, evaluated_mount_of};
-use crate::features::{FeatureDef, ValueInput};
+use crate::features::joint::{MountKind, MountSpec, evaluated_mount_of};
+use crate::features::{
+    FeatureDef, MountThreadSide, NominalThread, ThreadData, ThreadStandard, ValueInput,
+    thread_table,
+};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
 use crate::library::LibraryRequest;
 use crate::parameters::Parameters;
 use crate::part_options::configure_state;
+use crate::simulation::bolt_finder::fastener_size;
+use crate::thread_bore::{Line, NEAR, plain_fits, plain_range};
+use crate::thread_mates::{SAME_SIZE, differing};
 use mitcad_model_base::internal::configurations::apply_values;
 
 /// How much smaller than its hole a shaft may be, mm: more is a warning in
@@ -41,36 +64,159 @@ pub const HOLE_CLEARANCE: f64 = 0.5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MountSize {
-    /// By the diameter of the hole it goes into.
+    /// By the hole it goes into, its thread or its diameter; refused when
+    /// no size fits it.
     ByDiameter,
+    /// The same, following the hole: when no size fits, the part keeps the
+    /// size its options give, and the placement says why (mitcad#6920).
+    ByHole,
 }
 
-/// The size a hole's diameter chose: both diameters, mm, the row and the
-/// options the part is then inserted with, and the options that set the
-/// diameter with their values as texts (`Size`, `8`).
+/// What of the hole chose a size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SizedBy {
+    Thread,
+    Diameter,
+}
+
+impl SizedBy {
+    /// Its name in the queries' answers.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Thread => "thread",
+            Self::Diameter => "diameter",
+        }
+    }
+}
+
+/// The size a hole chose: by its thread or its diameter, the hole's
+/// diameter (when known) and its thread's designation, the part's own
+/// diameter, mm (a thread's outside one), the row and the options the part
+/// is then inserted with, the options that set the size with their values as
+/// texts (`Size`, `8`), and which hole it was.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FittedSize {
-    pub hole: f64,
+    pub by: SizedBy,
+    pub hole: Option<f64>,
+    pub thread: Option<String>,
     pub diameter: f64,
     pub config: Option<String>,
     pub parameters: Option<BTreeMap<String, ValueInput>>,
     pub options: Vec<(String, String)>,
+    pub from: Option<HoleFrom>,
 }
+
+/// What a placement's `size` chose: the size, or with `by_hole` why the
+/// hole chose none; neither where it was not asked for or the part has no
+/// size a hole can choose.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct SizeChoice {
+    pub size: Option<FittedSize>,
+    pub problem: Option<String>,
+}
+
+/// A mount frame of a part whose size a hole can choose
+/// ([`Document::sized_frames`]): its name, whether by a hole's thread too or
+/// by its diameter alone, and the options that set the size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SizedFrame {
+    pub frame: String,
+    pub by: SizedBy,
+    pub options: Vec<String>,
+}
+
+/// What a part's mount frame puts in a hole.
+#[derive(Debug, Clone, PartialEq)]
+enum Kind {
+    Pin,
+    /// A frame on a threaded end, whose size it gives.
+    End(MountThreadSide),
+    /// A pipe's end, whose frame gives the diameter of its thread; the
+    /// standards of the part's thread features.
+    Pipe(MountThreadSide, Vec<ThreadStandard>),
+    /// A screw, with the thread feature on its shank.
+    Screw(FeatureUid),
+}
+
+impl Kind {
+    fn goes(&self) -> Goes {
+        match self {
+            Self::Pin => Goes::Pin,
+            Self::End(side) | Self::Pipe(side, _) => Goes::Pipe(*side),
+            Self::Screw(_) => Goes::Screw,
+        }
+    }
+
+    fn by(&self) -> SizedBy {
+        match self {
+            Self::Pin => SizedBy::Diameter,
+            _ => SizedBy::Thread,
+        }
+    }
+}
+
+/// A size of the part: its diameter, mm, and its thread, for a pipe's end by
+/// its diameter alone each its standards have.
+#[derive(Debug, Clone, PartialEq)]
+struct Measure {
+    diameter: f64,
+    threads: Vec<NominalThread>,
+}
+
+impl Measure {
+    fn of_thread(thread: NominalThread) -> Self {
+        Self {
+            diameter: thread.major,
+            threads: vec![thread],
+        }
+    }
+
+    fn pitch(&self) -> f64 {
+        self.threads.first().map_or(0.0, |thread| thread.pitch)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        same_hole_diameter(self.diameter, other.diameter)
+            && (self.pitch() - other.pitch()).abs() <= SAME_SIZE
+    }
+}
+
+/// How a part's sizes are set: what its frame puts in a hole, and each row's
+/// size (None where the row gives none).
+#[derive(Debug)]
+struct Sizes {
+    kind: Option<Kind>,
+    rows: Vec<Option<Measure>>,
+}
+
+impl Sizes {
+    /// Whether the rows have more than one size to choose from: screws of
+    /// one thread in several lengths have not.
+    fn differ(&self) -> bool {
+        let mut known = self.rows.iter().flatten();
+        let first = known.next();
+        first.is_some_and(|first| known.any(|size| !first.same(size)))
+    }
+}
+
+/// The [`Sizes`] of library parts, by their design and the frame: a side
+/// cache, for a pointer that moves over holes.
+#[derive(Default)]
+struct PartSizes(Mutex<HashMap<(u64, FeatureUid), Arc<Sizes>>>);
 
 /// A diameter for a message: to a hundredth of a millimetre.
 fn mm(value: f64) -> String {
     format!("{}", (value * 100.0).round() / 100.0)
 }
 
-/// The diameter a design's mount frame gives with `parameters`.
-fn diameter_with(design: &DocState, frame: FeatureUid, parameters: &Parameters) -> Option<f64> {
+/// A design's mount frame with `parameters`, whether its features are
+/// suppressed as in `design`.
+fn spec_with(design: &DocState, frame: FeatureUid, parameters: &Parameters) -> Option<MountSpec> {
     let entry = design.entry(frame)?;
     let FeatureDef::JointOrigin(def) = &entry.def else {
         return None;
     };
-    evaluated_mount_of(&entry.name, def, parameters)?
-        .ok()?
-        .diameter_mm()
+    evaluated_mount_of(&entry.name, def, parameters, &design.features)?.ok()
 }
 
 /// The text of an option's value with `parameters`, as a row's is compared
@@ -88,42 +234,258 @@ fn row_text(row: &ConfigurationRow, parameters: &Parameters, option: &str) -> Op
     constant_text_in(row.values.get(option)?, unit)
 }
 
-/// The options of a closed table's rows that set the diameter: each value
-/// of the option has one diameter, and not every value the same.
-fn size_options(table: &Configurations, rows: &[(&ConfigurationRow, f64)]) -> Vec<String> {
+/// The options of a closed table's rows that set the size: each value of
+/// the option has one size, and not every value the same.
+fn size_options(table: &Configurations, rows: &[(&ConfigurationRow, &Measure)]) -> Vec<String> {
     let sets_it = |option: &String| {
-        let mut seen: BTreeMap<&str, f64> = BTreeMap::new();
-        for (row, diameter) in rows {
+        let mut seen: BTreeMap<&str, &Measure> = BTreeMap::new();
+        for (row, size) in rows {
             let Some(value) = row.values.get(option) else {
                 return false;
             };
-            let first = *seen.entry(value.as_str()).or_insert(*diameter);
-            if !same_hole_diameter(first, *diameter) {
+            let first = *seen.entry(value.as_str()).or_insert(size);
+            if !first.same(size) {
                 return false;
             }
         }
-        let mut diameters = seen.into_values();
-        let first = diameters.next();
-        first.is_some_and(|first| diameters.any(|d| !same_hole_diameter(first, d)))
+        let mut sizes = seen.into_values();
+        let first = sizes.next();
+        first.is_some_and(|first| sizes.any(|size| !first.same(size)))
     };
     table.row_options().into_iter().filter(sets_it).collect()
 }
 
+/// Whether a size of a standard is a pipe thread's.
+fn is_pipe(standard: ThreadStandard, designation: &str) -> bool {
+    match standard {
+        ThreadStandard::Npt | ThreadStandard::IsoTaper | ThreadStandard::IsoParallel => true,
+        ThreadStandard::Whitworth => designation.trim_start().starts_with(['G', 'g']),
+        _ => false,
+    }
+}
+
+fn nominal(data: &ThreadData) -> NominalThread {
+    NominalThread {
+        basis: data.family,
+        major: data.major,
+        pitch: data.pitch,
+        starts: data.starts,
+        right_handed: true,
+    }
+}
+
+/// The pipe threads of an outside diameter in the standards given.
+fn pipe_threads(standards: &[ThreadStandard], diameter: f64) -> Vec<NominalThread> {
+    standards
+        .iter()
+        .filter_map(|standard| {
+            thread_table::sizes(*standard)
+                .iter()
+                .filter(|size| same_hole_diameter(size.major, diameter))
+                .flat_map(|size| &size.designations)
+                .find(|name| is_pipe(*standard, name))
+                .and_then(|name| thread_table::lookup(*standard, name).ok())
+        })
+        .map(|data| nominal(&data))
+        .collect()
+}
+
+/// The metric or inch thread an option's text names (`M8`, `M8x1`, `M10 DIN
+/// 933`, `M5x16`, `1/4-20 UNC`).
+fn thread_named(text: &str) -> Option<NominalThread> {
+    let lookup = |name: &str| {
+        [ThreadStandard::IsoMetric, ThreadStandard::Unified]
+            .into_iter()
+            .find_map(|standard| thread_table::lookup(standard, name).ok())
+            .map(|data| nominal(&data))
+    };
+    let first = text.split_whitespace().next()?;
+    lookup(text.trim()).or_else(|| lookup(first)).or_else(|| {
+        let (_, diameter, _, pitch) = fastener_size(text)?;
+        lookup(&match pitch {
+            Some(pitch) => format!("M{diameter}x{pitch}"),
+            None => format!("M{diameter}"),
+        })
+    })
+}
+
+/// The size a design's mount frame has with `parameters`; the suppression of
+/// its features as in `design`.
+fn measure(
+    design: &DocState,
+    kind: &Kind,
+    frame: FeatureUid,
+    parameters: &Parameters,
+) -> Option<Measure> {
+    match kind {
+        Kind::Pin => Some(Measure {
+            diameter: spec_with(design, frame, parameters)?.diameter_mm()?,
+            threads: Vec::new(),
+        }),
+        Kind::End(_) => {
+            let thread = spec_with(design, frame, parameters)?.thread?;
+            thread.nominal().map(Measure::of_thread)
+        }
+        Kind::Pipe(_, standards) => {
+            let diameter = spec_with(design, frame, parameters)?.diameter_mm()?;
+            let threads = pipe_threads(standards, diameter);
+            (!threads.is_empty()).then_some(Measure { diameter, threads })
+        }
+        Kind::Screw(feature) => {
+            // The size as its table names it: a screw's cosmetic thread may
+            // stand at one size in every row.
+            let texts = design.configurations.designation_values(parameters);
+            let named = design
+                .configurations
+                .options
+                .iter()
+                .find_map(|option| thread_named(texts.get(option)?));
+            named
+                .or_else(|| {
+                    let mut thread = crate::thread_bore::unsized_thread(MountThreadSide::Outside);
+                    thread.features = vec![*feature];
+                    thread.read(&design.features, parameters);
+                    thread.nominal()
+                })
+                .map(Measure::of_thread)
+        }
+    }
+}
+
+/// The best of the part's sizes for the hole; None when none fits.
+fn best_for<'m>(
+    kind: &Kind,
+    hole: &HoleIs,
+    now: Option<&'m Measure>,
+    sizes: impl Iterator<Item = &'m Measure>,
+) -> Option<&'m Measure> {
+    // (The size it has first, so that it stays among equal ones.)
+    let sizes = now.into_iter().chain(sizes);
+    let goes_with = |size: &Measure, thread: &NominalThread, inside: bool| {
+        size.threads.iter().any(|own| {
+            if inside {
+                differing(thread, own).is_empty()
+            } else {
+                differing(own, thread).is_empty()
+            }
+        })
+    };
+    // The nearest of those that fit, the first of equal ones.
+    let nearest = |found: Vec<(&'m Measure, f64)>| {
+        found
+            .into_iter()
+            .reduce(|best, one| if one.1 < best.1 - NEAR { one } else { best })
+            .map(|(size, _)| size)
+    };
+    match (kind, hole) {
+        (Kind::Pin, HoleIs::Plain(hole)) => nearest(
+            sizes
+                .filter(|size| {
+                    size.diameter <= hole + MOUNT_TOLERANCE
+                        && hole - size.diameter <= HOLE_CLEARANCE + MOUNT_TOLERANCE
+                })
+                .map(|size| (size, -size.diameter))
+                .collect(),
+        ),
+        // (A plain pin asks for no thread.)
+        (Kind::Pin, HoleIs::Threaded(..)) => None,
+        (Kind::End(side) | Kind::Pipe(side, _), HoleIs::Threaded(thread, _)) => {
+            let thread = thread.nominal()?;
+            let mut sizes = sizes;
+            sizes.find(|size| goes_with(size, &thread, *side == MountThreadSide::Inside))
+        }
+        (Kind::End(side) | Kind::Pipe(side, _), HoleIs::Plain(hole)) => {
+            let into = *side == MountThreadSide::Outside;
+            nearest(
+                sizes
+                    .filter_map(|size| {
+                        let off = size
+                            .threads
+                            .iter()
+                            .map(|own| plain_range(own.basis, own.major, own.pitch))
+                            .filter(|range| plain_fits(*range, *hole, into))
+                            .map(|(bore, outside)| (hole - if into { bore } else { outside }).abs())
+                            .reduce(f64::min)?;
+                        Some((size, off))
+                    })
+                    .collect(),
+            )
+        }
+        (Kind::Screw(_), HoleIs::Threaded(thread, _)) => {
+            let thread = thread.nominal()?;
+            let mut sizes = sizes;
+            sizes.find(|size| goes_with(size, &thread, false))
+        }
+        (Kind::Screw(_), HoleIs::Plain(hole)) => {
+            // Of one diameter the size the part has now, else the coarse
+            // pitch.
+            sizes
+                .filter(|size| size.diameter <= hole + MOUNT_TOLERANCE)
+                .reduce(|best, one| {
+                    let same = same_hole_diameter(one.diameter, best.diameter);
+                    let coarser = same
+                        && one.pitch() > best.pitch() + SAME_SIZE
+                        && !now.is_some_and(|now| std::ptr::eq(now, best));
+                    if coarser || (!same && one.diameter > best.diameter) {
+                        one
+                    } else {
+                        best
+                    }
+                })
+        }
+    }
+}
+
+/// The hole's thread for a message and an answer: `M8x1`, `G 1 LH`.
+fn thread_text(thread: &NominalThread) -> String {
+    let mut text = thread_table::size_name(thread.basis, thread.major, thread.pitch);
+    if thread.starts > 1 {
+        text.push_str(&format!(" {}-start", thread.starts));
+    }
+    if !thread.right_handed {
+        text.push_str(" LH");
+    }
+    text
+}
+
 impl<K: Kernel> Document<K> {
     /// The size a placement's `size` chooses for the part `source` with
-    /// the row and options asked for; None without `size` (or when the part
-    /// has not the frame asked for: the placement says so). Refused in
-    /// words when the part has no size for the hole.
+    /// the row and options asked for; none without `size` (or when the part
+    /// has not the frame asked for: the placement says so). `by_diameter` is
+    /// refused in words when the part has no size for the hole; `by_hole`
+    /// gives the words.
     pub(super) fn size_by_hole(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,
         input: &MountInput,
-    ) -> Result<Option<FittedSize>, ModelError> {
-        let Some(MountSize::ByDiameter) = input.size else {
-            return Ok(None);
+    ) -> Result<SizeChoice, ModelError> {
+        let follows = match input.size {
+            None => return Ok(SizeChoice::default()),
+            Some(MountSize::ByDiameter) => false,
+            Some(MountSize::ByHole) => true,
         };
-        let (design, label, config) = match source {
+        match self.size_for_hole(source, options, input, follows) {
+            Ok(size) => Ok(SizeChoice {
+                size,
+                problem: None,
+            }),
+            Err(why) if follows => Ok(SizeChoice {
+                size: None,
+                problem: Some(why.to_string()),
+            }),
+            Err(why) => Err(why),
+        }
+    }
+
+    /// The design of a part whose size is chosen, its label for messages, its
+    /// row and what its sizes are kept by.
+    fn sized_design(
+        &self,
+        source: MountSource<'_>,
+        options: Option<MountOptions<'_>>,
+    ) -> Result<(DocState, String, Option<String>, Option<u64>), ModelError> {
+        Ok(match source {
             MountSource::Library(part) => {
                 let request = LibraryRequest {
                     library: part.library.clone(),
@@ -132,14 +494,275 @@ impl<K: Kernel> Document<K> {
                     component: part.component.clone(),
                 };
                 let (read, design) = self.library_options_design(&request)?;
-                (design, read.name, part.config.clone())
+                let mut hasher = DefaultHasher::new();
+                read.text.hash(&mut hasher);
+                (
+                    design,
+                    read.name,
+                    part.config.clone(),
+                    Some(hasher.finish()),
+                )
             }
             MountSource::File { path, base } => {
                 let (design, name) = self.file_design(path, base)?;
                 let config = options.and_then(|o| o.config).map(str::to_owned);
-                (design, name, config)
+                (design, name, config, None)
             }
+        })
+    }
+
+    /// What the mount frame `frame` of the part's design puts in a hole;
+    /// None for one no hole gives a size (a wood screw, a nail, a rivet nut,
+    /// a nut, a washer).
+    fn kind_of(
+        &self,
+        design: &DocState,
+        label: &str,
+        frame: FeatureUid,
+        spec: &MountSpec,
+    ) -> Option<Kind> {
+        if let Some(thread) = &spec.thread {
+            return Some(Kind::End(thread.side));
+        }
+        let side = match spec.kind {
+            MountKind::Shaft => MountThreadSide::Outside,
+            MountKind::Hole => MountThreadSide::Inside,
+            _ => return None,
         };
+        let threads = || {
+            design.features.iter().filter_map(|entry| match &entry.def {
+                FeatureDef::Thread(def) => Some((entry, def)),
+                _ => None,
+            })
+        };
+        // (Every row's feature, suppressed in the others.)
+        if let Some(diameter) = spec.diameter_mm() {
+            let mut standards: Vec<ThreadStandard> = Vec::new();
+            for (_, def) in threads() {
+                let standard = def.thread.standard;
+                if is_pipe(standard, &def.thread.designation) && !standards.contains(&standard) {
+                    standards.push(standard);
+                }
+            }
+            if !pipe_threads(&standards, diameter).is_empty() {
+                return Some(Kind::Pipe(side, standards));
+            }
+            return (side == MountThreadSide::Outside).then_some(Kind::Pin);
+        }
+        if side == MountThreadSide::Inside || threads().next().is_none() {
+            return None;
+        }
+        // An outside metric or inch thread on the frame's axis; nothing on
+        // it past the frame wider than the thread, which would be what goes
+        // into the hole (a shoulder screw's).
+        let result = self.recompute_linked(design, label).ok()?;
+        let at = evaluated_mounts(design, &result)
+            .into_iter()
+            .find(|mount| mount.feature == frame)?
+            .frame;
+        let line = Line::new(at.translation, at.apply_vector([0.0, 0.0, 1.0]))?;
+        let kernel = self.kernel();
+        threads()
+            .filter(|(entry, _)| !entry.suppressed)
+            .find_map(|(entry, def)| {
+                let mut size = crate::thread_bore::unsized_thread(MountThreadSide::Outside);
+                size.features = vec![entry.uid];
+                size.read(&design.features, &design.parameters);
+                let size = size.nominal()?;
+                if !matches!(
+                    size.basis,
+                    ThreadStandard::IsoMetric | ThreadStandard::Unified
+                ) {
+                    return None;
+                }
+                def.faces.iter().find_map(|threaded| {
+                    let shape = &result.bodies.get(&threaded.body)?.value;
+                    let round = crate::thread_bore::round_faces(kernel, shape);
+                    let walls =
+                        crate::thread_bore::walls_among(kernel, shape, &round, &line, false);
+                    let own = kernel.face_cylinder(shape, &threaded.face).ok();
+                    let on_axis = match &own {
+                        Some(cylinder) => {
+                            !cylinder.internal
+                                && line.has(cylinder.axis.direction, &[cylinder.axis.origin])
+                        }
+                        // (A modelled thread took its face.)
+                        None => walls
+                            .iter()
+                            .any(|wall| wall.radius <= size.major / 2.0 + NEAR),
+                    };
+                    let wider = walls.iter().any(|wall| {
+                        wall.from >= -NEAR
+                            && wall.to > size.pitch
+                            && wall.radius > size.major / 2.0 + size.pitch / 2.0
+                    });
+                    (on_axis && !wider).then_some(Kind::Screw(entry.uid))
+                })
+            })
+    }
+
+    /// The sizes of the part's design at its mount frame `frame`, kept by
+    /// `key`.
+    fn sizes_of(
+        &self,
+        design: &DocState,
+        label: &str,
+        key: Option<u64>,
+        frame: FeatureUid,
+        spec: &MountSpec,
+    ) -> Arc<Sizes> {
+        let cache = self.side_cache::<PartSizes>();
+        let kept = || {
+            cache
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(known) = key.and_then(|key| kept().get(&(key, frame)).cloned()) {
+            return known;
+        }
+        let table = &design.configurations;
+        let kind = self.kind_of(design, label, frame, spec);
+        let rows = match &kind {
+            Some(kind) if table.closed || table.options.is_empty() => {
+                // A row's own thread feature follows its conditions.
+                let settles =
+                    matches!(kind, Kind::End(_)) && !design.bindings.suppressed_when.is_empty();
+                table
+                    .rows
+                    .iter()
+                    .map(|row| {
+                        let mut parameters = design.parameters.clone();
+                        apply_values(&mut parameters, row).ok()?;
+                        if !settles {
+                            return measure(design, kind, frame, &parameters);
+                        }
+                        let mut state = design.clone();
+                        state.parameters = parameters;
+                        state.settle_bindings();
+                        measure(&state, kind, frame, &state.parameters)
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let sizes = Arc::new(Sizes { kind, rows });
+        // (Not what a cancel stopped.)
+        if let Some(key) = key.filter(|_| !self.monitor().is_some_and(|m| m.is_cancelled())) {
+            kept().insert((key, frame), Arc::clone(&sizes));
+        }
+        sizes
+    }
+
+    /// The mount frames of the part `source` whose size a hole can choose
+    /// (mitcad#6920), with the options that set it; empty for a part without
+    /// one.
+    pub fn sized_frames(
+        &self,
+        source: MountSource<'_>,
+        options: Option<MountOptions<'_>>,
+    ) -> Result<Vec<SizedFrame>, ModelError> {
+        let (design, label, _, key) = self.sized_design(source, options)?;
+        let mut found = Vec::new();
+        for (frame, spec) in listed_mounts(&design) {
+            if !matches!(spec.kind, MountKind::Shaft | MountKind::Hole) {
+                continue;
+            }
+            let sizes = self.sizes_of(&design, &label, key, frame, &spec);
+            let Some(kind) = &sizes.kind else {
+                continue;
+            };
+            let table = &design.configurations;
+            let by_rows = table.closed || table.options.is_empty();
+            if by_rows && !sizes.differ() {
+                continue;
+            }
+            let options = if !by_rows {
+                let listed = self.listed_sizes(&design, kind, frame, &design.parameters)?;
+                listed
+                    .first()
+                    .map(|(name, _, _)| name.clone())
+                    .into_iter()
+                    .collect()
+            } else {
+                let rows: Vec<(&ConfigurationRow, &Measure)> = table
+                    .rows
+                    .iter()
+                    .zip(&sizes.rows)
+                    .filter_map(|(row, size)| Some((row, size.as_ref()?)))
+                    .collect();
+                size_options(table, &rows)
+            };
+            // (Rows alone set it where the table has no option that does.)
+            if !by_rows && options.is_empty() {
+                continue;
+            }
+            found.push(SizedFrame {
+                frame: spec.name,
+                by: kind.by(),
+                options,
+            });
+        }
+        Ok(found)
+    }
+
+    /// The listed values of an open table's option that sets the size, each
+    /// with its size: the option's name, the value's expression.
+    fn listed_sizes(
+        &self,
+        design: &DocState,
+        kind: &Kind,
+        frame: FeatureUid,
+        base: &Parameters,
+    ) -> Result<Vec<(String, String, Measure)>, ModelError> {
+        let reports = design
+            .configurations
+            .option_reports(base)
+            .map_err(invalid)?;
+        for report in reports.iter().filter(|r| !r.driven) {
+            let (Domain::List(domain), Some(id)) = (&report.domain, base.find(&report.name)) else {
+                continue;
+            };
+            let mut sizes: Vec<(String, String, Measure)> = Vec::with_capacity(domain.len());
+            for value in domain {
+                let mut parameters = base.clone();
+                if parameters.set_expression(id, &value.expression).is_err() {
+                    continue;
+                }
+                let size = if matches!(kind, Kind::End(_)) {
+                    let mut state = design.clone();
+                    state.parameters = parameters;
+                    state.settle_bindings();
+                    measure(&state, kind, frame, &state.parameters)
+                } else {
+                    measure(design, kind, frame, &parameters)
+                };
+                if let Some(size) = size {
+                    sizes.push((report.name.clone(), value.expression.clone(), size));
+                }
+            }
+            if sizes.iter().any(|(_, _, size)| !size.same(&sizes[0].2)) {
+                return Ok(sizes);
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// [`Document::size_by_hole`], refused in words. `follows`: the size
+    /// follows the hole, asked for of every part, so that one without sizes
+    /// a hole can choose is no failure.
+    fn size_for_hole(
+        &self,
+        source: MountSource<'_>,
+        options: Option<MountOptions<'_>>,
+        input: &MountInput,
+        follows: bool,
+    ) -> Result<Option<FittedSize>, ModelError> {
+        let (design, label, config, key) = self.sized_design(source, options)?;
+        // In a shaft groove the part takes the groove's size (mitcad#6397).
+        if self.sized_by_groove(&design, input) {
+            return Ok(None);
+        }
         let listed = listed_mounts(&design);
         let own = match &input.frame {
             Some(name) => listed.iter().find(|(_, spec)| spec.name == *name),
@@ -148,17 +771,42 @@ impl<K: Kernel> Document<K> {
         let Some((frame, spec)) = own else {
             return Ok(None);
         };
-        if spec.kind != MountKind::Shaft {
-            return Err(invalid(format!(
-                "By Diameter sizes a component that goes into a hole, and {label} does not go \
-                 into one by this mount frame"
-            )));
+        let sizes = self.sizes_of(&design, &label, key, *frame, spec);
+        let kind = match &sizes.kind {
+            Some(kind) => kind,
+            None if follows => return Ok(None),
+            None if spec.kind != MountKind::Shaft => {
+                return Err(invalid(format!(
+                    "By Diameter sizes a component that goes into a hole, and {label} does not go \
+                     into one by this mount frame"
+                )));
+            }
+            None => {
+                return Err(invalid(format!(
+                    "{label} does not give its diameter, so By Diameter cannot choose its size: \
+                     choose the size"
+                )));
+            }
+        };
+        let table = &design.configurations;
+        let by_rows = table.closed || table.options.is_empty();
+        if follows && by_rows && !sizes.differ() {
+            return Ok(None);
         }
-        let hole = self.hole_diameter_at(input, &label)?.ok_or_else(|| {
-            invalid(
+        // (A pick that takes no frame at all is the placement's to refuse.)
+        let found = match self.hole_for(input, &label, kind.goes()) {
+            Ok(found) => found,
+            Err(_) if follows => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let found = found.ok_or_else(|| {
+            invalid(if follows {
+                "The hole's diameter is not known, so the size stays: click the hole's rim or \
+                 choose the size."
+            } else {
                 "the hole's diameter is not known, so By Diameter cannot choose a size: click \
-                 the hole's rim or choose the size",
-            )
+                 the hole's rim or choose the size"
+            })
         })?;
         let given = options.map(|o| o.parameters);
         let none = BTreeMap::new();
@@ -171,65 +819,54 @@ impl<K: Kernel> Document<K> {
         let base = configure_state(&design, &label, config.as_deref(), &values, &pinned)
             .map_err(invalid)?
             .state;
-        let now = diameter_with(&design, *frame, &base.parameters).ok_or_else(|| {
-            invalid(format!(
+        let now = measure(&base, kind, *frame, &base.parameters);
+        if now.is_none() && !follows {
+            return Err(invalid(format!(
                 "{label} does not give its diameter, so By Diameter cannot choose its size: \
                  choose the size"
-            ))
-        })?;
-        let fits =
-            |d: f64| d <= hole + MOUNT_TOLERANCE && hole - d <= HOLE_CLEARANCE + MOUNT_TOLERANCE;
-        let table = &design.configurations;
-        let by_rows = table.closed || table.options.is_empty();
-        // The sizes there are: a table's rows, or the listed values of an
-        // open table's option that sets the diameter.
-        let mut rows: Vec<(&ConfigurationRow, f64)> = Vec::new();
-        let mut listed_values: Vec<(String, String, f64)> = Vec::new();
-        if by_rows {
-            for row in &table.rows {
-                let mut parameters = design.parameters.clone();
-                if apply_values(&mut parameters, row).is_ok()
-                    && let Some(d) = diameter_with(&design, *frame, &parameters)
-                {
-                    rows.push((row, d));
-                }
-            }
-        } else {
-            let reports = table.option_reports(&base.parameters).map_err(invalid)?;
-            for report in reports.iter().filter(|r| !r.driven) {
-                let (Domain::List(domain), Some(id)) =
-                    (&report.domain, base.parameters.find(&report.name))
-                else {
-                    continue;
-                };
-                let mut sizes = Vec::with_capacity(domain.len());
-                for value in domain {
-                    let mut parameters = base.parameters.clone();
-                    if parameters.set_expression(id, &value.expression).is_ok()
-                        && let Some(d) = diameter_with(&design, *frame, &parameters)
-                    {
-                        sizes.push((report.name.clone(), value.expression.clone(), d));
-                    }
-                }
-                if sizes.iter().any(|(_, _, d)| !same_hole_diameter(*d, now)) {
-                    listed_values = sizes;
-                    break;
-                }
-            }
+            )));
         }
-        let best = rows
+        // The sizes there are: a table's rows, or the listed values of an
+        // open table's option that sets the size.
+        let rows: Vec<(&ConfigurationRow, &Measure)> = table
+            .rows
             .iter()
-            .map(|(_, d)| *d)
-            .chain(listed_values.iter().map(|(_, _, d)| *d))
-            .chain([now])
-            .filter(|d| fits(*d))
-            .max_by(f64::total_cmp)
-            .ok_or_else(|| {
-                invalid(format!(
+            .zip(&sizes.rows)
+            .filter_map(|(row, size)| Some((row, size.as_ref()?)))
+            .collect();
+        let listed_values = if by_rows {
+            Vec::new()
+        } else {
+            self.listed_sizes(&design, kind, *frame, &base.parameters)?
+        };
+        if follows && !by_rows && listed_values.is_empty() {
+            return Ok(None);
+        }
+        let best = best_for(
+            kind,
+            &found.hole,
+            now.as_ref(),
+            rows.iter()
+                .map(|(_, size)| *size)
+                .chain(listed_values.iter().map(|(_, _, size)| size)),
+        )
+        .cloned()
+        .ok_or_else(|| {
+            invalid(match &found.hole {
+                HoleIs::Plain(hole) => format!(
                     "no size of {label} fits the hole, which is {} mm in diameter",
-                    mm(hole)
-                ))
-            })?;
+                    mm(*hole)
+                ),
+                HoleIs::Threaded(thread, _) => format!(
+                    "no size of {label} fits the hole's thread {}",
+                    thread
+                        .nominal()
+                        .as_ref()
+                        .map(thread_text)
+                        .unwrap_or_default()
+                ),
+            })
+        })?;
         let sizing = if by_rows {
             size_options(table, &rows)
         } else {
@@ -239,12 +876,23 @@ impl<K: Kernel> Document<K> {
                 .into_iter()
                 .collect()
         };
+        let (by, hole, thread) = match &found.hole {
+            HoleIs::Plain(diameter) => (SizedBy::Diameter, Some(*diameter), None),
+            HoleIs::Threaded(thread, diameter) => (
+                SizedBy::Thread,
+                *diameter,
+                thread.nominal().as_ref().map(thread_text),
+            ),
+        };
         let mut chosen = FittedSize {
+            by,
             hole,
-            diameter: best,
+            thread,
+            diameter: best.diameter,
             config,
             parameters: given.cloned(),
             options: Vec::new(),
+            from: found.from,
         };
         let others = || {
             invalid(format!(
@@ -252,23 +900,25 @@ impl<K: Kernel> Document<K> {
                  them or choose the size"
             ))
         };
-        if !same_hole_diameter(now, best) {
+        if !now.is_some_and(|now| now.same(&best)) {
             if by_rows {
                 let kept: Vec<String> = table
                     .row_options()
                     .into_iter()
                     .filter(|o| !sizing.contains(o))
                     .collect();
-                let mut found = rows.iter().filter(|(row, d)| {
-                    same_hole_diameter(*d, best)
+                let mut fitting = rows.iter().filter(|(row, size)| {
+                    size.same(&best)
                         && kept.iter().all(|option| {
                             row_text(row, &design.parameters, option).is_none_or(|text| {
                                 option_now(table, &base.parameters, option) == Some(text)
                             })
                         })
                 });
-                let (row, _) = found.next().ok_or_else(others)?;
-                if found.next().is_some() {
+                let (row, _) = fitting.next().ok_or_else(others)?;
+                // (Screws of one thread by another name, `M10 DIN 933`: the
+                // table's first.)
+                if fitting.next().is_some() && !matches!(kind, Kind::Screw(_)) {
                     return Err(invalid(format!(
                         "more than one size of {label} fits this hole: choose the size"
                     )));
@@ -283,9 +933,8 @@ impl<K: Kernel> Document<K> {
                         }
                     }
                 }
-            } else if let Some((name, expression, _)) = listed_values
-                .iter()
-                .find(|(_, _, d)| same_hole_diameter(*d, best))
+            } else if let Some((name, expression, _)) =
+                listed_values.iter().find(|(_, _, size)| size.same(&best))
             {
                 chosen
                     .parameters
@@ -293,8 +942,8 @@ impl<K: Kernel> Document<K> {
                     .insert(name.clone(), ValueInput::Name(expression.clone()));
             }
         }
-        // The part in that size, as the insert makes it: the diameter found
-        // and no rule broken.
+        // The part in that size, as the insert makes it: the size found and
+        // no rule broken.
         let (values, pinned) = trial_values_in(
             &self.state.parameters,
             &design,
@@ -303,8 +952,8 @@ impl<K: Kernel> Document<K> {
         )?;
         let made = configure_state(&design, &label, chosen.config.as_deref(), &values, &pinned)
             .map_err(invalid)?;
-        let sized = diameter_with(&design, *frame, &made.state.parameters);
-        if made.broken.is_some() || !sized.is_some_and(|d| same_hole_diameter(d, best)) {
+        let sized = measure(&made.state, kind, *frame, &made.state.parameters);
+        if made.broken.is_some() || !sized.is_some_and(|size| size.same(&best)) {
             return Err(others());
         }
         chosen.options = sizing
@@ -317,15 +966,17 @@ impl<K: Kernel> Document<K> {
         Ok(Some(chosen))
     }
 
-    /// [`Document::mount_source`] in the size a hole chose, when one did.
+    /// [`Document::mount_source`] in the size a hole chose, when one did;
+    /// else in the size of the shaft groove `input` places it in, if any.
     pub(super) fn sized_source(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,
         size: Option<&FittedSize>,
+        input: Option<&MountInput>,
     ) -> Result<(DocState, String), ModelError> {
         let Some(size) = size else {
-            return self.mount_source(source, options);
+            return self.mount_source(source, options, input);
         };
         match source {
             MountSource::Library(part) => {
@@ -337,7 +988,7 @@ impl<K: Kernel> Document<K> {
                     parameters,
                     config: None,
                 });
-                self.mount_source(MountSource::Library(&part), options)
+                self.mount_source(MountSource::Library(&part), options, None)
             }
             MountSource::File { .. } => {
                 let none = BTreeMap::new();
@@ -345,8 +996,72 @@ impl<K: Kernel> Document<K> {
                     parameters: size.parameters.as_ref().unwrap_or(&none),
                     config: size.config.as_deref(),
                 };
-                self.mount_source(source, Some(options))
+                self.mount_source(source, Some(options), None)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn size(standard: ThreadStandard, name: &str) -> Measure {
+        Measure::of_thread(nominal(&thread_table::lookup(standard, name).unwrap()))
+    }
+
+    fn best(kind: &Kind, hole: f64, sizes: &[Measure], now: usize) -> Option<usize> {
+        let found = best_for(kind, &HoleIs::Plain(hole), Some(&sizes[now]), sizes.iter())?;
+        sizes.iter().position(|size| std::ptr::eq(size, found))
+    }
+
+    #[test]
+    fn an_options_text_names_a_screws_thread() {
+        let named = |text| thread_named(text).map(|t| (t.major, t.pitch));
+        assert_eq!(named("M8"), Some((8.0, 1.25)));
+        assert_eq!(named("M8x1"), Some((8.0, 1.0)));
+        assert_eq!(named("M10 DIN 933"), Some((10.0, 1.5)));
+        assert_eq!(named("M5x16"), Some((5.0, 0.8)));
+        let (major, pitch) = named("1/4-20 UNC").unwrap();
+        assert!((major - 6.35).abs() < 1e-9 && (pitch - 1.27).abs() < 1e-9);
+        for text in ["ST3.5", "3.5x40", "8", "", "Zinc"] {
+            assert_eq!(named(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_plain_hole_takes_the_largest_screw_that_goes_through() {
+        let kind = Kind::Screw("F1".parse().unwrap());
+        let metric = |name| size(ThreadStandard::IsoMetric, name);
+        let sizes = [metric("M6"), metric("M8x1"), metric("M8"), metric("M10")];
+        assert_eq!(best(&kind, 9.0, &sizes, 0), Some(2));
+        // The fine one stays when it is the one chosen.
+        assert_eq!(best(&kind, 9.0, &sizes, 1), Some(1));
+        assert_eq!(best(&kind, 30.0, &sizes, 0), Some(3));
+        assert_eq!(best(&kind, 5.0, &sizes, 0), None);
+    }
+
+    #[test]
+    fn a_plain_hole_takes_the_pipe_whose_bore_is_nearest() {
+        let kind = Kind::End(MountThreadSide::Outside);
+        let pipe = |name| size(ThreadStandard::Whitworth, name);
+        let sizes = [pipe("G 1/2"), pipe("G 3/4"), pipe("G 1"), pipe("G 1 1/4")];
+        for (hole, found) in [(30.3, Some(2)), (33.25, Some(2)), (28.0, None)] {
+            assert_eq!(best(&kind, hole, &sizes, 0), found, "{hole}");
+        }
+        // Onto a pipe before its thread is cut.
+        let socket = Kind::End(MountThreadSide::Inside);
+        assert_eq!(best(&socket, 33.7, &sizes, 0), Some(2));
+    }
+
+    #[test]
+    fn a_pin_takes_the_largest_size_with_little_to_spare() {
+        let pin = |diameter| Measure {
+            diameter,
+            threads: Vec::new(),
+        };
+        let sizes = [pin(6.0), pin(8.0), pin(10.0)];
+        assert_eq!(best(&Kind::Pin, 8.3, &sizes, 0), Some(1));
+        assert_eq!(best(&Kind::Pin, 9.0, &sizes, 0), None);
     }
 }

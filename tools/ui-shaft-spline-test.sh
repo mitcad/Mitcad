@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model-leaves/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/shaft-spline.mitcad-ui tools/ui-scripts/shaft-spline.json
 # Shaft Spline (mitcad#2646) through the real UI: the shared input script
 # tools/ui-scripts/shaft-spline.mitcad-ui (also run by

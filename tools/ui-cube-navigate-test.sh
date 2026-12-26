@@ -20,17 +20,26 @@
 #   - Docked (tools/ui-scripts/cube-navigate-docked.mitcad-ui): the same
 #     controls, drags, a click, 150 % and the moved cube.
 #
+# Its time (mitcad#6550: over 110 s on a loaded machine) went into some 350
+# frames of the software renderer, four samples each, and into the driver's
+# ticks and pauses: hence the settings below.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cube-navigate-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
-# The screenshots stay in the git-ignored build folder.
-work=$root/build/ui-cube-navigate
-mkdir -p "$work"
 trap 'ui_cleanup' EXIT
-export MITCAD_TEST_WORK=$work
+# No multisampling (as mitcad#5989): the test reads logged places, the
+# camera and the widgets' geometry, never the view's pixels. The samples are
+# drawn by the UI tests that read pixels.
+export MITCAD_VIEWPORT_AA=off
+# A 10 ms tick and a 60 ms settle after an input, in place of 50 and 250 ms
+# (as tools/ui-cube-body-test.sh): the scripts wait for what each step shows
+# (a logged place, the view at rest), not for a time.
+export MITCAD_TEST_STEP_MS=10 MITCAD_TEST_SETTLE_MS=60
+# Four moves a drag instead of eight, a window frame each.
+export MITCAD_TEST_DRAG_STEPS=4
 export MITCAD_LOG_ORIENTATION_CUBE=1
 ui_start_display
 

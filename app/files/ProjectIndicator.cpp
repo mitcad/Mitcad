@@ -13,12 +13,14 @@
 #include <QStringList>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CompactCaret.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ProjectStorage.hpp"
 #include "SyncState.hpp"
 
@@ -186,17 +188,17 @@ void ProjectIndicator::refresh() {
   case ProjectState::Kind::NoHistory:
     if (m_project.outer.isEmpty()) {
       shown << name << projectKindName(m_project.kind);
-      logged << name << QStringLiteral("no versions");
+      logged << logname::project(name) << QStringLiteral("no versions");
     } else {
       shown << tr("No versions: inside the git repository %1").arg(QDir::toNativeSeparators(m_project.outer));
-      logged << name << QStringLiteral("no versions (inside %1)").arg(m_project.outer);
+      logged << logname::project(name) << QStringLiteral("no versions (inside %1)").arg(m_project.outer);
     }
     tip << tr("The project %1 keeps no versions: it has no repository of its own")
                .arg(QDir::toNativeSeparators(m_project.root));
     break;
   case ProjectState::Kind::MitCadCloud:
     shown << name << projectKindName(m_project.kind);
-    logged << name << QStringLiteral("mitcad cloud");
+    logged << logname::project(name) << QStringLiteral("mitcad cloud");
     tip << tr("MitCad Cloud project %1 in %2").arg(name, m_project.cloudSpace);
     if (!m_cloud.shown.isEmpty()) {
       shown << m_cloud.shown;
@@ -210,13 +212,13 @@ void ProjectIndicator::refresh() {
     if (!m_project.unfollowedRemotes.isEmpty()) {
       // Remotes, none followed (mitcad#89): Project Settings asks which.
       shown << name << projectKindName(m_project.kind, true) << tr("No remote chosen");
-      logged << name << QStringLiteral("cloud") << QStringLiteral("no remote chosen");
+      logged << logname::project(name) << QStringLiteral("cloud") << QStringLiteral("no remote chosen");
       tip << tr("The repository of %1 has the remotes %2 and follows none of them: choose one in Project Settings")
                  .arg(QDir::toNativeSeparators(m_project.root), m_project.unfollowedRemotes.join(QStringLiteral(", ")));
       break;
     }
     shown << name << projectKindName(m_project.kind);
-    logged << name << QStringLiteral("local");
+    logged << logname::project(name) << QStringLiteral("local");
     if (m_versions > 0) {
       shown << tr("v%1").arg(m_versions);
       logged << QStringLiteral("v%1").arg(m_versions);
@@ -225,7 +227,7 @@ void ProjectIndicator::refresh() {
     break;
   case ProjectState::Kind::Cloud: {
     shown << name << projectKindName(m_project.kind);
-    logged << name << QStringLiteral("cloud");
+    logged << logname::project(name) << QStringLiteral("cloud");
     tip << tr("Git project %1, shared through %2").arg(QDir::toNativeSeparators(m_project.root), m_project.remoteUrl);
     const Remote& remote = m_remote;
     {
@@ -367,6 +369,9 @@ void ProjectIndicator::resizeEvent(QResizeEvent* event) {
 }
 
 void ProjectIndicator::logPlace() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_placePending) {
     return;
   }

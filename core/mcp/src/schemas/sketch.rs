@@ -95,6 +95,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.fit_lines_and_arcs",
     "sketch.check",
     "sketch.clean_up",
+    "sketch.airfoil",
+    "sketch.edit_airfoil",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -200,6 +202,12 @@ const CONSTRAINTS: &[&str] = &[
     "segment_parallel",
     "segment_perpendicular",
     "segment_equal",
+    "segment_coincident",
+    "segment_midpoint",
+    "segment_collinear",
+    // On fit point spline handles, with other geometry (mitcad#6707).
+    "handle_collinear",
+    "handle_tangent",
 ];
 
 /// The planar sketch's dimension types (`DimensionKind`).
@@ -634,7 +642,7 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.edit_text", "sketch": "F1", "id": "t5", "text": "v2", "bold": true}]
         }),
         "sketch.add_constraint" => json!({
-            "description": "Adds a constraint; a coincident between two curves' end points merges them into one point. A point of coincident, horizontal_points, vertical_points and symmetric may be a line's or an arc's midpoint \"c<n>:mid\" (no point is made; it follows the curve).",
+            "description": "Adds a constraint; a coincident between two curves' end points merges them into one point. A point of coincident, horizontal_points, vertical_points and symmetric may be a line's or an arc's midpoint \"c<n>:mid\" (no point is made; it follows the curve), or the tip of a Fit Point Spline's tangent handle \"c<n>:p<m>:after\" or \"c<n>:p<m>:before\" (spline, fit point, side), as may a distance's.",
             "properties": {
                 "sketch": sketch(),
                 "constraint": constraint(),
@@ -798,7 +806,7 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.insert_spline_point", "sketch": "F1", "curve": "c3", "at": [5, 2]}]
         }),
         "sketch.remove_spline_point" => json!({
-            "description": "Removes a point of a spline; the spline stays, fitted again through the rest or with one control point and one knot fewer. sketch.remove of the point deletes the spline instead.",
+            "description": "Removes a point of a spline; the spline stays, fitted again through the rest or with one control point and one knot fewer. Constraints and dimensions on the point, and on a tangent handle a new end loses, go too (removed). sketch.remove of the point deletes the spline instead.",
             "properties": {"sketch": sketch(), "curve": id("The spline (c<n>)"), "point": id("Its fit or control point (p<n>)")},
             "required": ["sketch", "curve", "point"],
             "examples": [{"cmd": "sketch.remove_spline_point", "sketch": "F1", "curve": "c3", "point": "p5"}]
@@ -847,7 +855,7 @@ fn planar(name: &str) -> Option<Value> {
                 "direction": json!({"type": "string", "enum": ["one_side", "two_sides", "symmetric"], "default": "one_side", "description": "two_sides: a second offset on the other side by distance2; symmetric: by the same distance (mitcad#3215)"}),
                 "distance2": value_input("two_sides: the other side's distance, above zero"),
                 "keep_construction": json!({"type": "boolean", "default": false, "description": "Maintain Source Construction Mode (mitcad#3835): each copy takes its source curve's construction flag; off: every copy is an ordinary curve"}),
-                "constrained": flag(true, "Constrain to Source: the curves stay an offset of the source; false: the same curves as plain, freely editable sketch geometry, without the offset's record, dimensions, helpers or tangents (mitcad#3860)"),
+                "constrained": flag(true, "Constrain to Source: the curves stay an offset of the source; false: the same curves as plain, freely editable sketch geometry, without the offset's record, dimensions, helpers or tangents (mitcad#3860); with drawing_sketch give false, the only value taken there"),
                 "construction": flag(false, "Geometry Type: the curves made are construction geometry, which bounds no profile (mitcad#3860)")
             },
             "required": ["sketch", "curves", "distance"],
@@ -1010,7 +1018,7 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.project_again", "sketch": "F2"}]
         }),
         "sketch.convert_projected" => json!({
-            "description": "Makes projected curves and points ordinary free sketch geometry; of profiles, the projected curves of their boundaries and the face's edges that bound them.",
+            "description": "Makes projected curves and points ordinary free sketch geometry, and an airfoil one of whose curves is given (whole, without its values); of profiles, the projected curves of their boundaries and the face's edges that bound them.",
             "properties": {"sketch": sketch(), "entities": ids("The curves and points (c<n>, p<n>)"),
                            "profiles": ids("Region keys of the sketch's profiles (r{...})")},
             "required": ["sketch"],
@@ -1380,7 +1388,7 @@ fn planar(name: &str) -> Option<Value> {
         // Sketch repair for imported outlines (mitcad#5835): each worked
         // out on a copy first, one undo step when it changes something.
         "sketch.join_open_ends" => json!({
-            "description": "Join Open Ends: loose ends of the sketch's own profile curves (not construction, projected, offset, pattern or block geometry) at most tolerance apart become one point, nearest pairs first; a line's or spline's end moves onto an arc's, two of one kind meet halfway. Wider gaps up to bridge are closed with lines only when bridge is given. No change: changed false, no undo step. Result: changed, repair {before, after ({open, closed, loose_ends}), joined [{point, gone, gap, at, place}], bridged (lines), wider (gaps still open up to the larger of 1 mm and 20 tolerances, [{width, at, place, ends}]), tolerance, bridge}.",
+            "description": "Join Open Ends: loose ends of the sketch's own profile curves (not construction, projected, offset, pattern or block geometry) at most tolerance apart become one point, nearest pairs first; a line's or spline's end moves onto an arc's, two of one kind meet halfway. A fitted spline's own two ends, one with its own tangent, stay two points held by a coincident (gone null, held its id). Wider gaps up to bridge are closed with lines only when bridge is given. No change: changed false, no undo step. Result: changed, repair {before, after ({open, closed, loose_ends}), joined [{point, gone, held, gap, at, place}], bridged (lines), wider (gaps still open up to the larger of 1 mm and 20 tolerances, [{width, at, place, ends}]), tolerance, bridge}.",
             "properties": {
                 "sketch": sketch(),
                 "curves": ids("Only these curves (c<n>); all the sketch's own profile curves when left out"),
@@ -1460,9 +1468,89 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.clean_up", "sketch": "F1"},
                          {"cmd": "sketch.clean_up", "sketch": "F1", "merge_regions": true, "fit": true}]
         }),
+        // Airfoils drawn from their values (mitcad#6184).
+        "sketch.airfoil" => {
+            let mut properties = airfoil_fields();
+            properties["sketch"] = sketch();
+            json!({
+                "description": "Airfoil: a NACA airfoil section (four-digit, five-digit, modified four-digit, 6-series or 6A-series), or the section of an airfoil file given by its text (profile {type: file, text}), drawn from its values and kept as one object of the sketch. Give designation (NACA 2412, 23012, 0012-64, 63-212, 63A210) or profile, or both (profile's values win). Every value becomes a parameter of the sketch, a number too: it can be renamed, take an expression and be used by one elsewhere. The curves follow the values before every solve and keep their ids: upper and lower surface (splines from the leading edge), the trailing edge's line (none when sharp), the chord (construction), the pivot and the quarter chord (points). They close one region. Refused in words, nothing made: a code or value out of range, an unknown parameter, a wrong unit, a cycle, a section that crosses itself. Result: the editing commands' fields, made (the curves), airfoil {id (k<n>), upper, lower, trailing_edge, chord, leading_edge, upper_end, lower_end, chord_end, pivot, quarter_chord, deviation (mm)}, and for a file's text file {name, points, deviation (a share of the chord), layout, warnings}. Insert Points (sketch.import_points) draws an airfoil file once, as ordinary geometry.",
+                "properties": properties,
+                "required": ["sketch"],
+                "examples": [{"cmd": "sketch.airfoil", "sketch": "F1", "designation": "NACA 2412", "chord": 300},
+                             {"cmd": "sketch.airfoil", "sketch": "F1", "designation": "0012", "chord": "Chord = 300 mm", "profile": {"thickness_ratio": "Thickness = 12 %"}, "incidence_angle": "3 deg", "pivot_ratio": "25 %", "trailing_edge": {"type": "sharp"}},
+                             {"cmd": "sketch.airfoil", "sketch": "F1", "designation": "NACA 63A210", "chord": 300, "profile": {"design_lift_coefficient": "Lift = 0.25"}},
+                             {"cmd": "sketch.airfoil", "sketch": "F1", "chord": "Chord = 300 mm", "profile": {"type": "file", "text": "ROOT SECTION\n1.0000 0.0010\n0.7500 0.0540\n0.5000 0.0890\n0.2500 0.1000\n0.1000 0.0780\n0.0250 0.0410\n0.0000 0.0000\n0.0250 -0.0300\n0.1000 -0.0440\n0.2500 -0.0490\n0.5000 -0.0400\n0.7500 -0.0220\n1.0000 -0.0010\n"}}]
+            })
+        }
+        "sketch.edit_airfoil" => {
+            let mut properties = airfoil_fields();
+            properties["sketch"] = sketch();
+            properties["airfoil"] = id("The airfoil (k<n>, the sketch query's airfoils)");
+            properties["replace_formulas"] = flag(
+                false,
+                "The designation's numbers, or with another profile type alone the numbers the formulas give now, in place of formulas; without it they stay and the result's kept names those of another value",
+            );
+            json!({
+                "description": "Edit Airfoil: changes the values given, the others stay. Each value keeps its parameter with its name and what uses it, and every curve and point its id, so constraints, dimensions, profiles and features that use them stay. Only a trailing edge that becomes sharp loses its line and the lower surface's own end, with the constraints and dimensions on them. An airfoil file's text in profile replaces the section alone: the trailing edge and the placement keep their parameters. A designation or a profile type of another family changes the family: values both have keep their parameters and formulas, and the others take the family's first ones. Refused as sketch.airfoil refuses, the airfoil unchanged. Result: the editing commands' fields, airfoil and file (as sketch.airfoil's), kept (formulas a designation left: field, formula, value, text, preset, preset_text), dropped (formulas of values that the new family or a file does not have, also with replace_formulas: field, formula).",
+                "properties": properties,
+                "required": ["sketch", "airfoil"],
+                "examples": [{"cmd": "sketch.edit_airfoil", "sketch": "F1", "airfoil": "k7", "designation": "NACA 0015"},
+                             {"cmd": "sketch.edit_airfoil", "sketch": "F1", "airfoil": "k7", "chord": 400, "trailing_edge": {"type": "custom", "thickness": 1}},
+                             {"cmd": "sketch.edit_airfoil", "sketch": "F1", "airfoil": "k7", "profile": {"type": "naca_six_series", "series": "64"}}]
+            })
+        }
         _ => return None,
     };
     Some(spec)
+}
+
+/// A share of an airfoil's chord (mitcad#6184).
+fn ratio(description: &str) -> Value {
+    json!({
+        "type": ["number", "string"],
+        "description": format!("{description}: a share of the chord (0.12, \"12 %\"), a parameter's name or an expression")
+    })
+}
+
+/// A plain number of an airfoil's profile (mitcad#6187).
+fn number_input(description: &str) -> Value {
+    json!({
+        "type": ["number", "string"],
+        "description": format!("{description}: a number, a parameter's name or an expression")
+    })
+}
+
+/// The fields `sketch.airfoil` and `sketch.edit_airfoil` share
+/// (mitcad#6184).
+fn airfoil_fields() -> Value {
+    json!({
+        "designation": text("A NACA code with its leading zeros, letter and hyphen: 2412, 0012, 23012, 23112 (reflexed), 0012-64, 63-212, 65-415 a=0.5, 63A210; sets the profile's family and values"),
+        "profile": {"type": "object", "description": "The profile's values, shares of the chord: 0.12, \"12 %\", a parameter's name or an expression. An edit takes only those that change", "properties": {
+            "type": choice(&["naca_four_digit", "naca_five_digit", "naca_four_digit_modified", "naca_six_series", "naca_six_a_series", "file"], "The family of profiles, each with values of its own, or file: the section of an airfoil file, kept in the design"),
+            "camber_ratio": ratio("Four-digit and modified: the greatest camber, 0 to 0.5; 0 is symmetric"),
+            "camber_position_ratio": ratio("Four-digit, modified and five-digit: where the greatest camber is from the leading edge, 0.01 to 0.99, five-digit 0.05 to 0.25, reflexed 0.1 to 0.25; of no meaning without camber"),
+            "thickness_ratio": ratio("Every family: the greatest thickness, 0.001 to 1, 6-series and 6A-series 0.01 to 0.3"),
+            // The other NACA families (mitcad#6187).
+            "design_lift_coefficient": number_input("Five-digit, 6-series and 6A-series: the lift coefficient the mean line is designed for, 0 to 2; 0 is symmetric"),
+            "reflexed": flag(false, "Five-digit: the mean line turned up at the rear, for no pitching moment"),
+            "leading_edge_index": number_input("Modified: the leading edge's roundness, 0.1 to 10; 6 is the four-digit profile's, less is sharper"),
+            "thickness_position_ratio": ratio("Modified: where the profile is thickest, 0.2 to 0.6"),
+            "series": choice(&["63", "64", "65", "66", "63A", "64A", "65A"], "6-series (63 to 66) and 6A-series (63A to 65A): the family of thickness forms"),
+            "uniform_load_ratio": ratio("6-series: how far back the mean line's load is even (a), 0 to 0.99, or 1"),
+            // An airfoil file's section (mitcad#6186).
+            "text": text("file: the text of the airfoil file (.dat, .txt, .csv), x and y on a line, x from 0 to 1, in the Selig or the Lednicer layout; no file is read later"),
+            "name": text("file: what to call it instead of the file's first line")
+        }},
+        "trailing_edge": {"type": "object", "description": "standard (the default): as the profile's definition gives it, closed by a line; sharp: the surfaces meet in a point; custom: thickness, whatever the chord is", "properties": {
+            "type": choice(&["standard", "sharp", "custom"], "How the section ends"),
+            "thickness": value_input("custom: the trailing edge's thickness, a length")
+        }, "required": ["type"]},
+        "chord": value_input("The chord length (100 mm for a new airfoil)"),
+        "incidence_angle": value_input("The incidence about the pivot (0); a positive one raises the leading edge"),
+        "pivot_ratio": ratio("The point of the chord that lies at x and y and that the incidence turns about: 0 (the default) the leading edge, 0.25 the quarter chord, 1 the trailing edge"),
+        "x": value_input("The pivot's x in the sketch (0)"),
+        "y": value_input("The pivot's y in the sketch (0)")
+    })
 }
 
 /// A 3D sketch command's schema (fields without `cmd`).

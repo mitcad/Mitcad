@@ -20,12 +20,8 @@ use crate::fixture::ObjectWriter;
 use super::common::{cmc, color_of, cp1252, object_common, tv, xdata};
 use super::{Cx, Gs, Rec, hex_handle, unhex};
 
-/// Writes an object.
-pub(super) fn write(cx: &mut Cx, rec: &Rec) {
-    let handle = match rec.handle {
-        0 => cx.handle(),
-        h => h,
-    };
+/// Writes an object under its handle.
+pub(super) fn write(cx: &mut Cx, rec: &Rec, handle: u64) {
     if let Some(stored) = &rec.stored {
         // The viewport entity headers' control, as groups made before
         // mitcad#6406 keep it: the tables' writer has made the file's.
@@ -44,7 +40,7 @@ pub(super) fn write(cx: &mut Cx, rec: &Rec) {
         cx.leave(kind, super::table::BEFORE_R2004);
         return;
     }
-    if super::refused(kind, cx.v) && !cx.refused_too {
+    if cx.refuses(kind) {
         cx.leave(kind, super::REFUSED);
         return;
     }

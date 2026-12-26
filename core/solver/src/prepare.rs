@@ -2205,10 +2205,24 @@ fn constraint_equations(
             a: x.direction(v, to),
             b: x.handle(v, h),
         }),
-        HandleEqual(h, other) => b.push(z, |v, x| EqKind::ArrowEqual {
+        HandleEqual(h, to) => b.push(z, |v, x| EqKind::ArrowEqual {
             a: x.handle(v, h),
-            b: x.handle(v, other),
+            b: x.direction(v, to),
         }),
+        HandleTip(h, tip) => {
+            let EntityData::Fitted { fit, .. } = ent(h.spline) else {
+                return;
+            };
+            let from = fit[h.fit];
+            for axis in 0..2 {
+                b.push(z, |v, x| EqKind::ArrowTip {
+                    p: x.p(v, tip.index()),
+                    from: x.p(v, from),
+                    a: x.handle(v, h),
+                    axis,
+                });
+            }
+        }
         HandleLength { handle, .. } => b.push(dim, |v, x| EqKind::ArrowLength {
             a: x.handle(v, handle),
         }),

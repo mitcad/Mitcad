@@ -263,7 +263,7 @@ impl<K: ImportKernel> Importer<'_, K> {
         if let Some(pairs) = &self.exact_pairs {
             return pairs.clone();
         }
-        let pairs = self.match_state(q).unwrap_or_else(|e| {
+        let pairs = self.pairs_with_file(q).unwrap_or_else(|e| {
             trace!("exact retry: state {q} not matched: {e}");
             Vec::new()
         });
@@ -275,7 +275,7 @@ impl<K: ImportKernel> Importer<'_, K> {
     /// component: the same solid ([`Sig::same`]), else one near it
     /// ([`Sig::matches`]) whose faces lie on its faces within the geometric
     /// tolerance ([`geometric::body_distance`]).
-    fn match_state(&mut self, q: usize) -> Result<Vec<Pair>, String> {
+    fn pairs_with_file(&mut self, q: usize) -> Result<Vec<Pair>, String> {
         let kernel = self.doc.kernel();
         let state: Vec<(StoredBody<K::Shape>, Sig)> = self.oracle.state(kernel, q)?.to_vec();
         let current: Vec<(BodyUid, Sig, ComponentUid)> = self

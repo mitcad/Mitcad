@@ -17,10 +17,17 @@
 //!   unlinks one);
 //! - construction geometry on other components' geometry becomes fixed
 //!   geometry where it is now;
+//! - a 3D sketch's plane and kept projections as a planar sketch's; its
+//!   points attached outside are fixed where they are and its reference
+//!   curves of outside geometry become kept curves in the component
+//!   (mitcad#6459, `spatial_links.rs`);
+//! - a reference of other components' faces or edges keeps its shape, as
+//!   Detach from Source does (mitcad#6459);
 //! - bodies of other components that a feature reads (a combine's tools,
 //!   an extrusion's or revolution's objects, a sweep's path and guides, a
-//!   split's tools, a derive's bodies, a seat's shaft, the bodies moved in
-//!   by a body transfer) become hidden copies of those bodies as they are
+//!   split's tools, a derive's bodies, a seat's shaft, a weld's parts, the
+//!   faces a 3D sketch's points lie on, the bodies moved in by a body
+//!   transfer) become hidden copies of those bodies as they are
 //!   now, in a base feature of the component before the feature; the
 //!   references to their faces, edges and vertices follow the copies;
 //! - bodies another component's feature made in it (a new-component
@@ -32,6 +39,9 @@
 //!   Move/Copy frame's (mitcad#3432) only where they are outside, its
 //!   references inside staying parametric (mitcad#3450), the frame fixed
 //!   whole when nothing of it is inside;
+//! - a hub's Shaft Spline that mates another component's (mitcad#6486)
+//!   takes the mate's standard, sizes and angle as its own values
+//!   (`spline_mate.rs`), and so does its keyway (mitcad#6886);
 //! - an assembly cut of other components drops those targets, and joints
 //!   of other components to it stay in this design.
 //!
@@ -60,13 +70,14 @@ use serde_json::Value;
 use super::components::{design_digest, file_label, recorded_link_path, resolve_path};
 use super::copy::{CopySource, copy_geometry};
 use super::linked_looks::linked_face;
-use super::{
-    Annotation, BodyAttributes, ComponentCopy, DocState, Document, Follow, ModelError, invalid,
-};
+use super::taken_in::TakenBody;
+use super::{Annotation, BodyAttributes, ComponentCopy, DocState, Document, ModelError, invalid};
 use crate::assembly::{Assembly, EnvelopeFrame, ExternalLink, inverse};
 use crate::datum::Datum;
+use crate::def_json::{self, PARAM, Place};
 use crate::exchange::ImportBody;
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
+use crate::features::feature_links::{LinkKey, LinkPlaceMut};
 use crate::features::geom_ref::GeomRef;
 use crate::features::moves::{MotionBasis, MoveFrame, MoveSpec};
 use crate::features::{
@@ -109,6 +120,10 @@ pub enum CutKind {
     /// A Pipe, a Sweep or a Loft runs along a curve of another component
     /// (mitcad#5438).
     Path,
+    /// A hub's Shaft Spline mates with the spline of a shaft in another
+    /// component (mitcad#6486), or its keyway with the shaft's
+    /// (mitcad#6886).
+    Mate,
 }
 
 impl CutKind {
@@ -125,6 +140,7 @@ impl CutKind {
             Self::Axis => "axis",
             Self::Profile => "profile",
             Self::Path => "path",
+            Self::Mate => "mate",
         }
     }
 }
@@ -171,6 +187,7 @@ impl CutReference {
             CutKind::Axis => format!("{name}: its axis on {target}, {done}"),
             CutKind::Profile => format!("{name}: its profiles of {target}, {done}"),
             CutKind::Path => format!("{name}: its path along {target}, {done}"),
+            CutKind::Mate => format!("{name}: its mate in {target}, {done}"),
         };
         // Why it is left out (mitcad#5456).
         match &self.reason {
@@ -212,6 +229,8 @@ struct ComponentDesign {
 /// the component's coordinates, with the names of its faces.
 struct LinkedBody<S> {
     body: BodyUid,
+    /// The occurrences below the component that place it.
+    below: Vec<OccurrenceUid>,
     name: String,
     shape: S,
     faces: Vec<Vec<String>>,
@@ -292,6 +311,8 @@ impl<K: Kernel> Document<K> {
                 tree: None,
                 board: None,
                 references: None,
+                // The new design has the component's policy (mitcad#6600).
+                policy: true,
             };
             self.replace_with_link(component, link, bodies, rows)?;
             saved.link = Some(recorded);
@@ -380,7 +401,9 @@ impl<K: Kernel> Document<K> {
         let mut names = super::display_names(&self.state, &self.result);
         names.extend(frozen.body_names.iter().map(|(b, n)| (*b, n.clone())));
         keep_body_names(&mut design, &names, &copy);
-        keep_links(&mut design, &frozen, &copy, directory.as_deref(), folder);
+        keep_links(&mut design, &frozen, &copy, directory.as_deref(), folder)?;
+        name_linked_views(&mut design, &copy);
+        design.record_linked_views(0, folder);
         design
             .assembly
             .set_policy(ComponentUid::ROOT, a.policy(component));
@@ -429,7 +452,8 @@ impl<K: Kernel> Document<K> {
     /// every feature of the components `inside`: Freeze in Place of a
     /// construction plane, axis or point (mitcad#3657,
     /// `assembly_policy.rs`).
-    pub(super) fn freeze_features(
+    #[doc(hidden)]
+    pub fn freeze_features(
         &self,
         state: &mut DocState,
         made_in: Option<ComponentUid>,
@@ -478,6 +502,9 @@ impl<K: Kernel> Document<K> {
                                 let frame = &output.base;
                                 sketch.plane = SketchPlane::Xy;
                                 sketch.plane_link = None;
+                                // The frame lies at the origin chosen on
+                                // the plane already (mitcad#6661).
+                                sketch.origin = None;
                                 sketch.frame = Some(Box::new(FrameDef {
                                     origin: frame.origin,
                                     x_axis: frame.x_axis,
@@ -710,6 +737,16 @@ impl<K: Kernel> Document<K> {
                         );
                     }
                 }
+                // A 3D sketch's plane, projections, attachments and
+                // reference curves outside (mitcad#6459).
+                FeatureDef::SpatialSketch(sketch) => {
+                    self.freeze_spatial_sketch(state, &entry, sketch, &outside, references)?;
+                }
+                // A reference of faces or edges outside keeps its shape
+                // (mitcad#6459), as Detach does.
+                reference @ (FeatureDef::ReferenceFaces(_) | FeatureDef::ReferenceEdges(_)) => {
+                    self.freeze_reference(&entry, reference, &outside, references);
+                }
                 _ => {}
             }
             // The cut targets outside of an Extrude's, a Revolve's or a
@@ -732,6 +769,8 @@ impl<K: Kernel> Document<K> {
             self.freeze_profiles(state, &entry, &mut def, &outside, &mut copied, references)?;
             // Paths along curves outside (mitcad#5438): fixed curves.
             self.freeze_paths(&entry, &mut def, &outside, references)?;
+            // A mate outside (mitcad#6486): its sizes and angle.
+            self.freeze_mate(state, &entry, &mut def, &outside, references)?;
             // The renames of this feature, and of the copies made for it by
             // body (for the features after it).
             let mut renames = Renames::default();
@@ -870,6 +909,9 @@ impl<K: Kernel> Document<K> {
         // The picked geometry as this design names it (the frozen copy's
         // definition may name frozen bodies already).
         let original = self.state.entry(entry.uid).map(|e| &e.def);
+        // The occurrence of its component a move takes its points through
+        // (mitcad#6481).
+        let seen = original.and_then(FeatureDef::move_context);
         // Coordinate System to Coordinate System's frames (mitcad#3432): a
         // frame with geometry picked outside becomes a fixed frame, whole,
         // where it is at the timeline marker, when nothing of it stays
@@ -897,8 +939,8 @@ impl<K: Kernel> Document<K> {
                     .any(|(_, path)| !path.is_some_and(outside));
                 let picked = picked.get(k).copied();
                 if frame.coordinate_system.is_none() && any_inside {
-                    let parts =
-                        picked.and_then(|picked| self.frame_parts_now(picked, entry.component));
+                    let parts = picked
+                        .and_then(|picked| self.frame_parts_now(picked, entry.component, seen));
                     let origin = parts.map(|(origin, _, _)| origin);
                     let axis = |direction: Option<[f64; 3]>| {
                         Some(GeomRef::FixedAxis {
@@ -960,7 +1002,7 @@ impl<K: Kernel> Document<K> {
                         .map(|p| (kind, p.clone()))
                 })
                 .collect();
-                let fixed = picked.and_then(|picked| self.frame_now(picked, entry.component));
+                let fixed = picked.and_then(|picked| self.frame_now(picked, entry.component, seen));
                 let frozen = fixed.is_some();
                 if let Some(fixed) = fixed {
                     *frame = MoveFrame {
@@ -1021,7 +1063,7 @@ impl<K: Kernel> Document<K> {
                 let fixed = recorded
                     .get(k)
                     .cloned()
-                    .or_else(|| self.placed_now(picked.get(k)?, &at, entry.component, axes));
+                    .or_else(|| self.placed_now(picked.get(k)?, &at, entry.component, seen, axes));
                 let frozen = fixed.is_some();
                 if let Some(fixed) = fixed {
                     *reference = fixed;
@@ -1064,7 +1106,7 @@ impl<K: Kernel> Document<K> {
                 };
                 let fixed = recorded
                     .map(GeomRef::FixedPoint)
-                    .or_else(|| self.placed_now(picked.get(k)?, &at, entry.component, false));
+                    .or_else(|| self.placed_now(picked.get(k)?, &at, entry.component, None, false));
                 let frozen = fixed.is_some();
                 if let Some(fixed) = fixed {
                     point.point = fixed;
@@ -1094,12 +1136,14 @@ impl<K: Kernel> Document<K> {
     /// A point or an axis of the component the occurrence path `at` (from
     /// the root) ends in, as the geometry is at the timeline marker and
     /// where the occurrence places it now, in `component`'s coordinates
-    /// (where its first occurrence places it).
+    /// (where `seen`, the occurrence of it a move is seen at, places it, or
+    /// without one that places it its first occurrence).
     fn placed_now(
         &self,
         reference: &GeomRef,
         at: &OccurrencePath,
         component: ComponentUid,
+        seen: Option<&OccurrencePath>,
         axis: bool,
     ) -> Option<GeomRef> {
         let a = &self.state.assembly;
@@ -1109,7 +1153,7 @@ impl<K: Kernel> Document<K> {
                 Some(t.after(&self.placement(*o)?))
             })
         };
-        let own = crate::links::first_path(a, component, None).ok()?;
+        let own = crate::links::first_path(a, component, seen.map(|p| p.0.as_slice())).ok()?;
         let transform = inverse(&placed(own.as_slice())?).after(&placed(at.0.as_slice())?);
         if axis {
             let x = self.resolve_axis(reference).ok()?;
@@ -1128,8 +1172,13 @@ impl<K: Kernel> Document<K> {
     /// place them, in `component`'s coordinates (as [`Self::placed_now`]):
     /// a fixed plane with its X, after the flips, before the offset and
     /// the angle.
-    fn frame_now(&self, frame: &MoveFrame, component: ComponentUid) -> Option<GeomRef> {
-        let from = self.transforms_into(component)?;
+    fn frame_now(
+        &self,
+        frame: &MoveFrame,
+        component: ComponentUid,
+        seen: Option<&OccurrencePath>,
+    ) -> Option<GeomRef> {
+        let from = self.transforms_into(component, seen)?;
         let (origin, x, z) = match (&frame.coordinate_system, &frame.origin) {
             (Some(whole), _) => {
                 let t = from(frame.coordinate_system_occurrence.as_ref())?;
@@ -1151,7 +1200,7 @@ impl<K: Kernel> Document<K> {
                 )
             }
             (None, Some(_)) => {
-                let (origin, z, x) = self.frame_parts_now(frame, component)?;
+                let (origin, z, x) = self.frame_parts_now(frame, component, seen)?;
                 crate::features::coordinate_system::frame_of(
                     origin,
                     z,
@@ -1177,8 +1226,13 @@ impl<K: Kernel> Document<K> {
     /// away from the point), before the flips; `None` for an axis left out.
     /// Save as Component fixes the parts of it picked outside the saved
     /// component from these (mitcad#3450).
-    fn frame_parts_now(&self, frame: &MoveFrame, component: ComponentUid) -> Option<FrameParts> {
-        let from = self.transforms_into(component)?;
+    fn frame_parts_now(
+        &self,
+        frame: &MoveFrame,
+        component: ComponentUid,
+        seen: Option<&OccurrencePath>,
+    ) -> Option<FrameParts> {
+        let from = self.transforms_into(component, seen)?;
         let t = from(frame.origin_occurrence.as_ref())?;
         let origin = t.apply_point(self.resolve_point(frame.origin.as_ref()?).ok()?);
         let direction = |axis: &Option<GeomRef>, at: &Option<OccurrencePath>| {
@@ -1197,13 +1251,14 @@ impl<K: Kernel> Document<K> {
     }
 
     /// From where an occurrence path (absolute, from the root) places
-    /// geometry into `component`'s coordinates (where its first occurrence
-    /// places it, as [`Self::placed_now`]); geometry of the component
+    /// geometry into `component`'s coordinates (where `seen` or its first
+    /// occurrence places it, as [`Self::placed_now`]); geometry of the component
     /// itself (no path) as it is. `None` when the component or a path is
     /// not placed.
     fn transforms_into(
         &self,
         component: ComponentUid,
+        seen: Option<&OccurrencePath>,
     ) -> Option<impl Fn(Option<&OccurrencePath>) -> Option<Transform> + '_> {
         let a = &self.state.assembly;
         let placed = move |path: &[OccurrenceUid]| {
@@ -1211,7 +1266,7 @@ impl<K: Kernel> Document<K> {
                 Some(t.after(&self.placement(*o)?))
             })
         };
-        let own = crate::links::first_path(a, component, None).ok()?;
+        let own = crate::links::first_path(a, component, seen.map(|p| p.0.as_slice())).ok()?;
         let into = inverse(&placed(own.as_slice())?);
         Some(move |path: Option<&OccurrencePath>| match path {
             None => Some(Transform::IDENTITY),
@@ -1568,46 +1623,47 @@ impl<K: Kernel> Document<K> {
             if entry.component == component || only.contains(&entry.component) {
                 continue;
             }
+            // What a link names by its feature (mitcad#6459: of every
+            // feature alike).
+            let on = entry
+                .def
+                .links()
+                .into_iter()
+                .filter(|l| l.is_read() && seen_in(l.link))
+                .find_map(|l| match l.key {
+                    LinkKey::Feature(uid) => Some(uid),
+                    LinkKey::Body(_) | LinkKey::Geometry(_) | LinkKey::Origin => None,
+                });
+            let Some(on) = on else {
+                continue;
+            };
+            let on = self
+                .state
+                .entry(on)
+                .map_or_else(|| on.to_string(), |e| e.name.clone());
             // A hub's spline mating a shaft's in it (mitcad#6500): the
             // shaft's sizes and teeth are its spline's, which goes.
-            if let FeatureDef::ShaftSpline(hub) = &entry.def
-                && let (Some(mate), Some(link)) = (hub.mate, &hub.mate_link)
-                && seen_in(link)
-            {
-                let mate = self
-                    .state
-                    .entry(mate)
-                    .map_or_else(|| mate.to_string(), |e| e.name.clone());
+            if matches!(entry.def, FeatureDef::ShaftSpline(_)) {
                 return Err(invalid(format!(
-                    "{name} cannot be replaced by a link while {} mates with {mate} in it: a \
+                    "{name} cannot be replaced by a link while {} mates with {on} in it: a \
                      linked component keeps no splines to mate with; give {} its own sizes first",
                     entry.name, entry.name
                 )));
             }
-            let datum_links = match &entry.def {
-                FeatureDef::ConstructionPlane(p) => &p.datum_links,
-                FeatureDef::ConstructionAxis(x) => &x.datum_links,
-                FeatureDef::ConstructionPoint(p) => &p.datum_links,
-                FeatureDef::Flex(f) => &f.datum_links,
-                // A Curve on Face's ends (mitcad#4183).
-                FeatureDef::CurveOnFace(c) => &c.datum_links,
-                // A path along its curves (mitcad#5438).
-                def => match def.path_links() {
-                    Some(links) => links,
-                    None => continue,
-                },
-            };
-            if let Some((datum, _)) = datum_links.iter().find(|&(_, link)| seen_in(link)) {
-                let datum = self
-                    .state
-                    .entry(*datum)
-                    .map_or_else(|| datum.to_string(), |e| e.name.clone());
+            // And a hub's keyway mating a shaft's (mitcad#6886).
+            if matches!(entry.def, FeatureDef::ShaftGroove(_)) {
                 return Err(invalid(format!(
-                    "{name} cannot be replaced by a link while {} is on {datum} in it: a linked \
-                     component keeps no sketches or construction geometry; edit {} first",
+                    "{name} cannot be replaced by a link while {} mates with {on} in it: a \
+                     linked component keeps no keyways to mate with; give {} its own size and \
+                     angle first",
                     entry.name, entry.name
                 )));
             }
+            return Err(invalid(format!(
+                "{name} cannot be replaced by a link while {} is on {on} in it: a linked \
+                 component keeps no sketches or construction geometry; edit {} first",
+                entry.name, entry.name
+            )));
         }
         let path = crate::links::first_path(a, component, None).map_err(invalid)?;
         let world = path.iter().fold(Transform::IDENTITY, |t, o| {
@@ -1660,6 +1716,7 @@ impl<K: Kernel> Document<K> {
             bodies.push(LinkedBody {
                 print: self.placed_print_appearance(instance.body),
                 body: instance.body,
+                below: instance.path[path.len()..].to_vec(),
                 name: instance.name,
                 shape,
                 faces,
@@ -1690,7 +1747,8 @@ impl<K: Kernel> Document<K> {
     /// feature of another component that made it and the occurrences
     /// placed in it go; what refers to its bodies from outside follows the
     /// base feature's bodies and faces, and occurrence paths through it end
-    /// at its occurrence. One undo step.
+    /// at its occurrence, also beside the timeline ([`super::taken_in`]).
+    /// One undo step.
     fn replace_with_link(
         &mut self,
         component: ComponentUid,
@@ -1712,6 +1770,15 @@ impl<K: Kernel> Document<K> {
         let inside = subtree(&a, component);
         let name = a.name(component);
         let label = format!("Replace {name} with a Link to {}", file_label(&link.path));
+        // Images on its bodies keep where they lie, and what is about an
+        // occurrence in it is about it from now on (mitcad#6508).
+        let shown: Vec<BodyUid> = bodies.iter().map(|b| b.body).collect();
+        let images = self.images_on(&BTreeSet::new(), &shown);
+        let taken_in = self.taken_in(component, &BTreeSet::new(), &|body, _| {
+            shown.contains(&body)
+        })?;
+        let turning = self.turning_taken(&taken_in);
+        let standing = self.standing();
         self.apply(|state| {
             // The components only it holds go with it.
             let only = only_held(&a, component, &inside);
@@ -1801,6 +1868,8 @@ impl<K: Kernel> Document<K> {
             if let Some(c) = state.assembly.component_mut(component) {
                 c.created_by = None;
             }
+            // The link's bodies take the bindings of its bodies (mitcad#6713).
+            state.keep_carried_binding_params(&removed, bodies.iter().map(|b| &b.attributes));
             state.remove_features(&removed);
             for c in &only {
                 state.assembly.remove(*c);
@@ -1813,7 +1882,10 @@ impl<K: Kernel> Document<K> {
             }
             // Its bodies' attributes on the base feature's bodies, and what
             // refers to them from outside renamed to them.
+            // What is seen in it is its body with every face, also those a
+            // feature that stays made: of a part placed outside it too.
             let mut renames = Renames::default();
+            let mut inside_names = Renames::default();
             let mut first = 0u32;
             for (index, body) in (0u32..).zip(&bodies) {
                 let linked = BodyUid::new(uid, index);
@@ -1829,6 +1901,7 @@ impl<K: Kernel> Document<K> {
                         print.named(|f| Some(linked_face(uid, first.checked_add(f)?)))
                     }),
                 );
+                inside_names.add_faces(uid, first, &body.faces, &|_| true)?;
                 first = renames.add_faces(uid, first, &body.faces, &|f| removed.contains(&f))?;
                 if !attributes.is_default() {
                     state.body_attributes.insert(linked, attributes);
@@ -1893,18 +1966,163 @@ impl<K: Kernel> Document<K> {
                 };
                 state.features[position] = Arc::new(renamed);
             }
-            // The annotations on its bodies follow them too.
-            let rename = |text: &str| through(text).or_else(|| renames.text(text));
+            inside_names.bodies.clone_from(&renames.bodies);
+            // The annotations on its bodies follow them too; one on a part
+            // placed outside it stays there (mitcad#6512).
+            let seen = SeenThrough {
+                a: &a,
+                component,
+                only: &only,
+                through: &through,
+                renames: &renames,
+                inside: &inside_names,
+            };
+            let rename = |value: &mut Value| seen.value(value, Seen::Unsaid);
             for annotation in &mut state.annotations {
-                rename_picks(annotation, &rename)?;
+                change_picks(annotation, &rename)?;
             }
-            // And the print plate items, comments and drawings' recorded
-            // bodies and picks (mitcad#1318).
-            state.follow(&Follow::Renamed(&|value: &mut Value| {
-                rename_value(value, &rename)
-            }));
+            // And what is kept beside the timeline (mitcad#1318,
+            // mitcad#6508).
+            let taken: Vec<TakenBody> = (0u32..)
+                .zip(&bodies)
+                .map(|(index, body)| TakenBody {
+                    below: body.below.clone(),
+                    sources: vec![body.body],
+                    body: BodyUid::new(uid, index),
+                })
+                .collect();
+            state.take_in(&taken_in, &taken);
+            // (Another component's drawing shows none of its bodies.)
+            let shows = |drawn: ComponentUid| subtree(&a, drawn).contains(&component);
+            state.follow_renamed(&rename, &shows, &standing);
             Ok((label, ()))
+        })?;
+        self.hold_images(&images);
+        self.hold_turns(&turning);
+        Ok(())
+    }
+}
+
+/// Renames what is kept beside the timeline when a component is replaced
+/// by a link (mitcad#6508), each reference by the occurrence path beside
+/// it: a body of a component that was inside the replaced one and stays in
+/// the design, placed elsewhere too, is still itself there.
+struct SeenThrough<'a> {
+    /// The assembly before the change.
+    a: &'a Assembly,
+    component: ComponentUid,
+    /// The components that go with it.
+    only: &'a BTreeSet<ComponentUid>,
+    /// A path's text into it, ending at its occurrence.
+    through: &'a dyn Fn(&str) -> Option<String>,
+    /// Its bodies, and the faces whose features go with it.
+    renames: &'a Renames,
+    /// Its bodies with every face of them.
+    inside: &'a Renames,
+}
+
+/// Where the path beside a reference has it seen.
+#[derive(Clone, Copy)]
+#[doc(hidden)]
+pub enum Seen {
+    /// In the component: what is there is the link's now.
+    Inside,
+    /// Outside it: a body is still itself, and a face it took from the
+    /// component has the link's name.
+    Outside,
+    /// No path.
+    Unsaid,
+}
+
+impl SeenThrough<'_> {
+    fn seen(&self, path: &[OccurrenceUid]) -> Seen {
+        if self.leads_in(path) {
+            Seen::Inside
+        } else {
+            Seen::Outside
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn text(&self, text: &str, seen: Seen) -> Option<String> {
+        (self.through)(text).or_else(|| match seen {
+            Seen::Inside => self.inside.text(text),
+            Seen::Outside => self.renames.name(text),
+            Seen::Unsaid => self.renames.text(text),
         })
+    }
+
+    /// Whether a path leads to or into the component: through its
+    /// occurrence, or from it (its own drawings').
+    fn leads_in(&self, path: &[OccurrenceUid]) -> bool {
+        let through = path.iter().any(|o| {
+            self.a
+                .occurrence(*o)
+                .is_none_or(|o| o.component == self.component)
+        });
+        through || self.leads_from(path)
+    }
+
+    /// Whether it starts in the component or in one that goes with it.
+    fn leads_from(&self, path: &[OccurrenceUid]) -> bool {
+        path.first()
+            .and_then(|o| self.a.occurrence(*o))
+            .is_some_and(|o| o.parent == self.component || self.only.contains(&o.parent))
+    }
+
+    /// Renames the references in a JSON value, `seen` there unless a path
+    /// beside them says otherwise; whether any changed.
+    fn value(&self, value: &mut Value, seen: Seen) -> bool {
+        self.walk(value, seen, Place::default())
+    }
+
+    /// [`Self::value`] of what stands at `at` in it.
+    fn walk(&self, value: &mut Value, seen: Seen, at: Place) -> bool {
+        match value {
+            Value::String(text) if !text.starts_with(PARAM) => match self.text(text, seen) {
+                Some(new) if new != *text => {
+                    *text = new;
+                    true
+                }
+                _ => false,
+            },
+            Value::Array(items) => {
+                let path = items
+                    .iter()
+                    .find_map(|item| item.as_str().and_then(occurrence_path));
+                let seen = path.map_or(seen, |path| self.seen(&path));
+                let mut changed = false;
+                for item in items {
+                    changed |= self.walk(item, seen, at);
+                }
+                changed
+            }
+            Value::Object(fields) => {
+                let at = at.within(fields);
+                let path = fields
+                    .get("occurrence")
+                    .and_then(Value::as_str)
+                    .and_then(occurrence_path);
+                let mut changed = false;
+                // A body its own drawing shows inside it is its own now, and
+                // so is the geometry its explode view takes a direction from.
+                if path.as_ref().is_some_and(|path| self.leads_from(path))
+                    && (fields.get("body").is_some_and(Value::is_string)
+                        || fields.contains_key("geometry"))
+                {
+                    fields.insert("occurrence".to_owned(), Value::String(String::new()));
+                    changed = true;
+                }
+                let seen = path.map_or(seen, |path| self.seen(&path));
+                for (key, item) in fields.iter_mut() {
+                    if let Some(at) = at.field(key, item) {
+                        changed |= self.walk(item, seen, at);
+                    }
+                }
+                changed
+            }
+            _ => false,
+        }
     }
 }
 
@@ -1914,6 +2132,16 @@ pub(super) fn rename_picks(
     annotation: &mut Annotation,
     rename: &dyn Fn(&str) -> Option<String>,
 ) -> Result<(), ModelError> {
+    change_picks(annotation, &|value| rename_value(value, rename))
+}
+
+/// An annotation's picks with the references `change` renames in the JSON
+/// form of each, its occurrence beside the names; it tells whether any
+/// changed.
+pub(super) fn change_picks(
+    annotation: &mut Annotation,
+    change: &dyn Fn(&mut Value) -> bool,
+) -> Result<(), ModelError> {
     let name = annotation.name.clone();
     let picks = [
         Some(&mut annotation.a),
@@ -1922,7 +2150,7 @@ pub(super) fn rename_picks(
     ];
     for pick in picks.into_iter().flatten() {
         let mut value = serde_json::to_value(&*pick).map_err(|e| invalid(e.to_string()))?;
-        if rename_value(&mut value, rename) {
+        if change(&mut value) {
             *pick = serde_json::from_value(value)
                 .map_err(|e| invalid(format!("rename {name}: {e}")))?;
         }
@@ -1931,7 +2159,8 @@ pub(super) fn rename_picks(
 }
 
 /// The component and every component placed in it, through any depth.
-pub(super) fn subtree(a: &Assembly, component: ComponentUid) -> BTreeSet<ComponentUid> {
+#[doc(hidden)]
+pub fn subtree(a: &Assembly, component: ComponentUid) -> BTreeSet<ComponentUid> {
     let mut inside = BTreeSet::from([component]);
     let mut todo = vec![component];
     while let Some(c) = todo.pop() {
@@ -1976,7 +2205,8 @@ pub(super) fn only_held(
 /// the path `cut` gives (through the replaced component: ending at its
 /// occurrence). True when anything changed. Discard History re-points
 /// its outer links so too (mitcad#3720, `discard_history.rs`).
-pub(super) fn relink(
+#[doc(hidden)]
+pub fn relink(
     def: &mut FeatureDef,
     body: &dyn Fn(BodyUid, &OccurrenceLink) -> Option<BodyUid>,
     cut: &dyn Fn(&[OccurrenceUid]) -> Option<Vec<OccurrenceUid>>,
@@ -1991,89 +2221,32 @@ pub(super) fn relink(
         }
         changed
     };
-    let rekey = |map: &mut BTreeMap<BodyUid, OccurrenceLink>| {
-        let mut changed = false;
-        for (key, mut link) in std::mem::take(map) {
-            let renamed = body(key, &link).unwrap_or(key);
-            changed |= renamed != key;
-            changed |= shorten(&mut link);
-            map.insert(renamed, link);
+    let mut changed = false;
+    // Every link of every feature alike (mitcad#6459).
+    for place in def.link_places_mut() {
+        match place {
+            LinkPlaceMut::Bodies(links) => {
+                for (key, mut link) in std::mem::take(links) {
+                    let renamed = body(key, &link).unwrap_or(key);
+                    changed |= renamed != key;
+                    changed |= shorten(&mut link);
+                    links.insert(renamed, link);
+                }
+            }
+            LinkPlaceMut::Features(links) => {
+                for link in links.values_mut() {
+                    changed |= shorten(link);
+                }
+            }
+            LinkPlaceMut::Origins(links) => {
+                for link in links.values_mut() {
+                    changed |= shorten(link);
+                }
+            }
+            LinkPlaceMut::One(_, link) => changed |= shorten(link),
         }
-        changed
-    };
-    let datums = |map: &mut BTreeMap<FeatureUid, OccurrenceLink>| {
-        let mut changed = false;
-        for link in map.values_mut() {
-            changed |= shorten(link);
-        }
-        changed
-    };
-    if let Some((_, link)) = def.seat_link_mut() {
-        return shorten(link);
     }
-    // Curves of other components a path runs along (mitcad#5438).
-    let paths = def.path_links_mut().is_some_and(datums);
-    let changed = match def {
-        FeatureDef::Extrude(x) => rekey(&mut x.object_links),
-        FeatureDef::Revolve(r) => rekey(&mut r.object_links),
-        FeatureDef::Sweep(s) => rekey(&mut s.body_links),
-        FeatureDef::IsoparametricCurve(i) => rekey(&mut i.links),
-        FeatureDef::BlendCurve(b) => rekey(&mut b.links),
-        // And its ends at what other components hold (mitcad#4183).
-        FeatureDef::CurveOnFace(c) => {
-            let changed = rekey(&mut c.links);
-            datums(&mut c.datum_links) || changed
-        }
-        FeatureDef::SplitBody(s) => rekey(&mut s.tool_links),
-        FeatureDef::Derive(d) => rekey(&mut d.links),
-        FeatureDef::Combine(c) => {
-            let mut changed = rekey(&mut c.tool_links);
-            for link in c.tools.iter_mut().filter_map(|t| t.link.as_mut()) {
-                changed |= shorten(link);
-            }
-            changed
-        }
-        FeatureDef::ConstructionPlane(p) => {
-            let changed = rekey(&mut p.links);
-            datums(&mut p.datum_links) || changed
-        }
-        FeatureDef::ConstructionAxis(x) => {
-            let changed = rekey(&mut x.links);
-            datums(&mut x.datum_links) || changed
-        }
-        FeatureDef::ConstructionPoint(p) => {
-            let changed = rekey(&mut p.links);
-            datums(&mut p.datum_links) || changed
-        }
-        // A Flex item's nodes on other components' geometry (mitcad#1713).
-        FeatureDef::Flex(f) => {
-            let changed = rekey(&mut f.links);
-            datums(&mut f.datum_links) || changed
-        }
-        FeatureDef::BodyTransfer(t) => shorten(&mut t.link),
-        // A Shaft Spline mating another component's spline (mitcad#2708).
-        FeatureDef::ShaftSpline(s) => s.mate_link.as_mut().is_some_and(shorten),
-        FeatureDef::Sketch(s) => {
-            let mut changed = false;
-            for link in s
-                .plane_link
-                .iter_mut()
-                .chain(s.projections.iter_mut().filter_map(|p| p.link.as_mut()))
-                // Remembered sources of Projection Link off (mitcad#3836).
-                .chain(
-                    s.unlinked_projections
-                        .iter_mut()
-                        .filter_map(|p| p.link.as_mut()),
-                )
-            {
-                changed |= shorten(link);
-            }
-            changed
-        }
-        // A primitive on another component's face (mitcad#4306).
-        def => def.primitive_links_mut().is_some_and(rekey),
-    };
-    changed || paths
+    changed
 }
 
 /// The features of the components `inside`.
@@ -2115,6 +2288,17 @@ fn unfreezable(
                     .collect(),
                 _ => Vec::new(),
             },
+            // A mate that could not be frozen (mitcad#6486).
+            FeatureDef::ShaftSpline(s) => s
+                .mate_link
+                .iter()
+                .flat_map(|link| link.source.0.iter().copied())
+                .collect(),
+            FeatureDef::ShaftGroove(g) => g
+                .mate_link
+                .iter()
+                .flat_map(|link| link.source.0.iter().copied())
+                .collect(),
             def => crate::joints::occurrences_used(def),
         };
         if let Some(o) = used.into_iter().find(|o| !within(*o)) {
@@ -2127,8 +2311,10 @@ fn unfreezable(
 /// The bodies of other components a definition reads (those whose links
 /// are `outside`), taken out of it: a seat's shaft, an extrusion's or a
 /// revolution's objects, a sweep's bodies, a split's and a combine's tools,
-/// a derive's bodies, and the bodies a body transfer moves in, with that
-/// transfer's own conversion (`Some`).
+/// a derive's bodies, a weld's parts, the faces a 3D sketch's points lie on
+/// and its relations take as planes, and the bodies a body transfer moves
+/// in, with that transfer's own conversion (`Some`). Construction geometry,
+/// Flex items and references are frozen as they are instead.
 fn take_outside_bodies(
     def: &mut FeatureDef,
     outside: &dyn Fn(&OccurrenceLink) -> bool,
@@ -2142,18 +2328,13 @@ fn take_outside_bodies(
         clear_seat_link(def);
     }
     match def {
-        FeatureDef::Extrude(extrude) => take_links(&mut extrude.object_links, outside, &mut bodies),
-        FeatureDef::Revolve(revolve) => {
-            take_links(&mut revolve.object_links, outside, &mut bodies);
-        }
-        FeatureDef::Sweep(sweep) => take_links(&mut sweep.body_links, outside, &mut bodies),
-        FeatureDef::IsoparametricCurve(iso) => take_links(&mut iso.links, outside, &mut bodies),
-        FeatureDef::BlendCurve(blend) => take_links(&mut blend.links, outside, &mut bodies),
-        FeatureDef::CurveOnFace(curve) => take_links(&mut curve.links, outside, &mut bodies),
-        FeatureDef::SplitBody(split) => take_links(&mut split.tool_links, outside, &mut bodies),
-        FeatureDef::Derive(derive) => take_links(&mut derive.links, outside, &mut bodies),
+        FeatureDef::ConstructionPlane(_)
+        | FeatureDef::ConstructionAxis(_)
+        | FeatureDef::ConstructionPoint(_)
+        | FeatureDef::Flex(_)
+        | FeatureDef::ReferenceFaces(_)
+        | FeatureDef::ReferenceEdges(_) => return (bodies, transfer),
         FeatureDef::Combine(combine) => {
-            take_links(&mut combine.tool_links, outside, &mut bodies);
             for tool in &mut combine.tools {
                 if let Some(link) = tool.link.clone().filter(|l| outside(l)) {
                     bodies.push((tool.body, link));
@@ -2167,11 +2348,15 @@ fn take_outside_bodies(
             }
             transfer = Some(moved.transform);
         }
-        // A primitive on another component's face (mitcad#4306).
-        def => {
-            if let Some(links) = def.primitive_links_mut() {
-                take_links(links, outside, &mut bodies);
-            }
+        FeatureDef::SpatialSketch(sketch) => {
+            super::spatial_links::take_outside_faces(sketch, outside, &mut bodies);
+        }
+        _ => {}
+    }
+    // Every map of links by body, of every feature alike (mitcad#6459).
+    for place in def.link_places_mut() {
+        if let LinkPlaceMut::Bodies(links) = place {
+            take_links(links, outside, &mut bodies);
         }
     }
     (bodies, transfer)
@@ -2314,7 +2499,7 @@ fn keep_links(
     copy: &ComponentCopy,
     from: Option<&Path>,
     to: Option<&Path>,
-) {
+) -> Result<(), ModelError> {
     for (original, copied) in &copy.occurrences {
         let (Some(o), Some(c)) = (
             source.assembly.occurrence(*original),
@@ -2373,6 +2558,8 @@ fn keep_links(
                     .references
                     .as_ref()
                     .map(|r| super::link_references::copied(r, &copy.features)),
+                // Its component is copied with its policy (mitcad#6600).
+                policy: l.policy,
             }
         });
         if let Some(c) = design.assembly.component_mut(target) {
@@ -2386,11 +2573,42 @@ fn keep_links(
                 c.build = def.build.clone();
             }
         }
+        // The user parameters a skeleton gives (mitcad#6566) follow it in
+        // the new design too.
+        design.copy_linked_parameters(source, o.component, target, copy)?;
+    }
+    Ok(())
+}
+
+/// The copied views of linked designs' drawings name the copies of their
+/// linked components again (mitcad#6487), which stay linked here
+/// ([`keep_links`]).
+fn name_linked_views(design: &mut DocState, copy: &ComponentCopy) {
+    for (drawing, view, component) in &copy.linked_views {
+        let linked = design
+            .assembly
+            .component(*component)
+            .is_some_and(|c| c.link.is_some());
+        if !linked {
+            continue;
+        }
+        let Some(drawing) = design.drawings.iter_mut().find(|d| d.uid == *drawing) else {
+            continue;
+        };
+        let kept = drawing
+            .sheets
+            .iter_mut()
+            .flat_map(|s| s.linked.iter_mut())
+            .find(|l| l.id == *view);
+        if let Some(kept) = kept {
+            kept.component = Some(*component);
+        }
     }
 }
 
 /// `O1/O4`: an occurrence path's text; None for any other text.
-pub(super) fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
+#[doc(hidden)]
+pub fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
     if text.is_empty() {
         return None;
     }
@@ -2402,8 +2620,9 @@ pub(super) fn occurrence_path(text: &str) -> Option<Vec<OccurrenceUid>> {
 /// New names of bodies and faces: bodies by their uid's text, faces by
 /// their canonical name.
 #[derive(Debug, Default, Clone)]
-pub(super) struct Renames {
-    pub(super) bodies: HashMap<String, String>,
+#[doc(hidden)]
+pub struct Renames {
+    pub bodies: HashMap<String, String>,
     faces: HashMap<String, FaceName>,
 }
 
@@ -2427,7 +2646,8 @@ impl Renames {
     /// The faces of a body of the base feature `uid`, named from
     /// `first`, by the names they had; names of features `keep` refuses
     /// stay. Returns the next body's first face.
-    pub(super) fn add_faces(
+    #[doc(hidden)]
+    pub fn add_faces(
         &mut self,
         uid: FeatureUid,
         first: u32,
@@ -2508,10 +2728,17 @@ impl Renames {
 
     /// The new text of a reference: a body's uid, a face's, an edge's or a
     /// vertex's name; None when it stays.
-    pub(super) fn text(&self, text: &str) -> Option<String> {
+    #[doc(hidden)]
+    pub fn text(&self, text: &str) -> Option<String> {
         if let Some(body) = self.bodies.get(text) {
             return Some(body.clone());
         }
+        self.name(text)
+    }
+
+    /// The new text of a face's, an edge's or a vertex's name; None when it
+    /// stays, and for a body.
+    fn name(&self, text: &str) -> Option<String> {
         let name = text.parse::<TopoName>().ok()?;
         self.topo(&name).map(|n| n.to_string())
     }
@@ -2538,78 +2765,35 @@ impl Renames {
     }
 }
 
-/// Marks a parameter in the JSON form of a renamed definition.
-pub(super) const PARAM: char = '\u{1}';
-
-/// Fields of definitions that are texts, not references.
-pub(super) const TEXT_FIELDS: [&str; 5] = ["name", "source", "text", "font", "brep"];
-
 /// A definition with the references `rename` renames, in its JSON form
 /// (as `copy.rs` maps a copy's); None when none changed.
 fn rename_def(
     def: &FeatureDef,
     rename: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<FeatureDef>, ModelError> {
-    edit_def(def, &mut |value| Ok(rename_value(value, rename)))
+    edit_def(def, &mut |value| rename_value(value, rename))
 }
 
-/// A definition with its JSON form edited by `edit` (its parameters kept
-/// aside), when `edit` says it changed it; None otherwise. Replace
-/// Component re-points other features' picks so (mitcad#2677).
-pub(super) fn edit_def(
+/// [`def_json::edit_def`] for a rename. Replace Component re-points other
+/// features' picks so (mitcad#2677).
+#[doc(hidden)]
+pub fn edit_def(
     def: &FeatureDef,
-    edit: &mut dyn FnMut(&mut Value) -> Result<bool, ModelError>,
+    edit: &mut dyn FnMut(&mut Value) -> bool,
 ) -> Result<Option<FeatureDef>, ModelError> {
-    let mut slots = Vec::new();
-    let marked = def
-        .map_params(&mut |_, id: &ParamId| {
-            slots.push(*id);
-            Ok::<_, ()>(format!("{PARAM}{}", slots.len() - 1))
-        })
-        .expect("never fails");
-    let mut value = serde_json::to_value(&marked).map_err(|e| invalid(e.to_string()))?;
-    if !edit(&mut value)? {
-        return Ok(None);
-    }
-    let renamed: FeatureDef<String> =
-        serde_json::from_value(value).map_err(|e| invalid(format!("rename: {e}")))?;
-    let renamed = renamed.map_params(&mut |slot, marker: &String| {
-        marker
-            .strip_prefix(PARAM)
-            .and_then(|i| i.parse::<usize>().ok())
-            .and_then(|i| slots.get(i).copied())
-            .ok_or_else(|| invalid(format!("rename: {slot} lost its parameter")))
-    })?;
-    Ok(Some(renamed))
+    def_json::edit_def(def, edit).map_err(|e| invalid(format!("rename: {e}")))
 }
 
+/// Renames the references in a JSON value (a definition's, a pick's) in
+/// place ([`def_json::walk_references`]); whether any changed.
 pub(super) fn rename_value(value: &mut Value, rename: &dyn Fn(&str) -> Option<String>) -> bool {
-    match value {
-        Value::String(text) if !text.starts_with(PARAM) => match rename(text) {
-            Some(new) if new != *text => {
-                *text = new;
-                true
-            }
-            _ => false,
-        },
-        Value::Array(items) => {
-            let mut changed = false;
-            for item in items {
-                changed |= rename_value(item, rename);
-            }
-            changed
-        }
-        Value::Object(fields) => {
-            let mut changed = false;
-            for (key, item) in fields.iter_mut() {
-                if !TEXT_FIELDS.contains(&key.as_str()) {
-                    changed |= rename_value(item, rename);
-                }
-            }
-            changed
+    def_json::walk_references(value, &mut |text| match rename(text) {
+        Some(new) if new != *text => {
+            *text = new;
+            true
         }
         _ => false,
-    }
+    })
 }
 
 #[cfg(test)]

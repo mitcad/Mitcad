@@ -43,6 +43,9 @@ mkdir -p "$MITCAD_PROJECTS_DIR" "$work/Lamp/parts"
   exit 1
 }
 [ -f "$work/Lamp/.gitignore" ] || printf 'build/\n' > "$work/Lamp/.gitignore"
+# A release marked in it (mitcad#6480): its file stays here.
+mkdir -p "$work/Lamp/.mitcad/releases"
+printf '{}\n' > "$work/Lamp/.mitcad/releases/0123456789ab.json"
 
 # The stand-in service.
 rm -f "$work/address"
@@ -73,7 +76,7 @@ else
   echo "$files" >&2
   ui_fail 'the design did not reach the stand-in'
 fi
-if echo "$files" | grep -qE '/Lamp/(\.gitignore|\.gitattributes)$'; then
+if echo "$files" | grep -qE '/Lamp/(\.gitignore|\.gitattributes|\.mitcad/releases/.*)$'; then
   echo "$files" >&2
   ui_fail 'a file that is not a design was uploaded'
 else

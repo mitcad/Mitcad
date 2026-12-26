@@ -20,6 +20,7 @@
 
 #include <gp_Pnt.hxx>
 
+#include "../simulate/SimulationUnits.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
@@ -59,9 +60,12 @@ CommandDef infillZonesCommand() {
                              QStringLiteral("20"))
                       .withRowNote([zone](const CommandState& state, const CommandContext&) {
                         const QJsonValue share = zonesOf(state).at(zone).toObject().value(QStringLiteral("share"));
-                        return share.isDouble() ? QObject::tr("%1 % of the infill")
-                                                      .arg(std::lround(100.0 * share.toDouble()))
-                                                : QString();
+                        if (!share.isDouble()) {
+                          return QString();
+                        }
+                        const QString number = QString::number(std::lround(100.0 * share.toDouble()));
+                        //: %1 a zone's share of the infill's volume with its percent sign ("52 %").
+                        return QObject::tr("%1 of the infill").arg(simulate::withUnit(number, QStringLiteral("%")));
                       })
                       .withVisible([zone](const CommandState& state) { return zone < zonesOf(state).size(); })
                       .withTooltip(QObject::tr("The infill density this zone is printed with, 0 to 100"));
@@ -85,7 +89,10 @@ CommandDef infillZonesCommand() {
     for (int zone = 0; zone < kShownZones && zone < static_cast<int>(zones.size()); ++zone) {
       const double density = state.value(zoneInput(zone));
       if (!std::isfinite(density) || density < 0.0 || density > 100.0) {
-        return Built::failure(QObject::tr("An infill density is from 0 to 100 %."), zoneInput(zone));
+        //: %1 the highest density with its percent sign ("100 %").
+        return Built::failure(QObject::tr("An infill density is from 0 to %1.")
+                                  .arg(simulate::withUnit(QStringLiteral("100"), QStringLiteral("%"))),
+                              zoneInput(zone));
       }
       QJsonObject entry = zones.at(zone).toObject();
       entry.insert(QStringLiteral("density"), density);

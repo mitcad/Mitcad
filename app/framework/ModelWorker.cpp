@@ -10,7 +10,7 @@ namespace mitcad {
 namespace {
 
 // OCCT's algorithms recurse deeply on large models; the .f3d import's
-// threads have as much (core/ffi/src/f3d_import.rs).
+// threads have as much (core/ffi-imports/src/f3d_import.rs).
 constexpr unsigned kStackSize = 256u << 20;
 
 } // namespace

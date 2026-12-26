@@ -7,6 +7,7 @@
 //! `body_timeline` query, Show in Timeline Only on a body) lists the
 //! shared steps through the copy and the steps of its own branch.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;

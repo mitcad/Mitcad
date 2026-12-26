@@ -1051,6 +1051,34 @@ pub fn resolve_edge_where<K: Kernel>(
     Some((b, e))
 }
 
+/// Nine points (mm) spread evenly along the one curve a fillet's or
+/// chamfer's edge input stores (`_f3d.curves`), its ends included; None
+/// without one such curve.
+pub(crate) fn stored_curve_points(fp: &Fingerprint) -> Option<Vec<Vec3>> {
+    use mitcad_f3d_design::curve::StoredCurve;
+    let [geometry] = fp.f3d.as_ref()?.curves.as_deref()? else {
+        return None;
+    };
+    let curve = StoredCurve::from_geometry(geometry)?;
+    let range = match &curve {
+        StoredCurve::Line { .. } => [0.0, 1.0],
+        StoredCurve::Arc { range, .. }
+        | StoredCurve::Ellipse { range, .. }
+        | StoredCurve::Spline { range, .. } => *range,
+    };
+    let points = (0..9)
+        .map(|i| {
+            let t = range[0] + (range[1] - range[0]) * f64::from(i) / 8.0;
+            curve.eval(t).map(mm3)
+        })
+        .collect::<Option<Vec<Vec3>>>()?;
+    points
+        .iter()
+        .flatten()
+        .all(|v| v.is_finite())
+        .then_some(points)
+}
+
 /// The faces (by their names' text) of the given bodies whose surfaces
 /// carry the one curve a fillet's or chamfer's edge input stores
 /// (`_f3d.curves`, [`by_stored_curve`]): nine points along it lie on the
@@ -1064,31 +1092,9 @@ pub(crate) fn faces_carrying_stored_curve<K: Kernel>(
     bodies: &[BodyUid],
     fp: &Fingerprint,
 ) -> Vec<String> {
-    use mitcad_f3d_design::curve::StoredCurve;
-    let Some([geometry]) = fp.f3d.as_ref().and_then(|f| f.curves.as_deref()) else {
+    let Some(points) = stored_curve_points(fp) else {
         return Vec::new();
     };
-    let Some(curve) = StoredCurve::from_geometry(geometry) else {
-        return Vec::new();
-    };
-    let range = match &curve {
-        StoredCurve::Line { .. } => [0.0, 1.0],
-        StoredCurve::Arc { range, .. }
-        | StoredCurve::Ellipse { range, .. }
-        | StoredCurve::Spline { range, .. } => *range,
-    };
-    let Some(points) = (0..9)
-        .map(|i| {
-            let t = range[0] + (range[1] - range[0]) * f64::from(i) / 8.0;
-            curve.eval(t).map(mm3)
-        })
-        .collect::<Option<Vec<Vec3>>>()
-    else {
-        return Vec::new();
-    };
-    if !points.iter().flatten().all(|v| v.is_finite()) {
-        return Vec::new();
-    }
     let kernel = doc.kernel();
     let mut surfaces = Vec::new();
     for body in crate::body_scope::bodies(doc) {
@@ -1960,7 +1966,8 @@ fn ran_on(took: f64, budget: f64) -> bool {
 /// gets tight (`stops`); bodies of more than [`COMPARE_FACES`] faces are not
 /// cut (mitcad#4793: on a few designs cuts without limits took minutes after
 /// the replay, or ran out of memory). A cut stopped says which of them
-/// stopped it, in that one's words ([`CutStop`], mitcad#5394).
+/// stopped it, in that one's words ([`CutStop`], mitcad#5394). Bodies
+/// measured to lie on each other are not cut ([`not_cut_as_coincident`]).
 pub(crate) struct TraceCuts {
     /// What stops a cut early besides its time.
     stops: Vec<CutStop>,
@@ -2167,6 +2174,18 @@ impl TraceCuts {
 /// take the bodies as apart; the deviation says enough. (The stored
 /// geometry's own approximations, spline fits, lie within it.)
 const BOOLEANS_ABOVE: f64 = 0.01;
+
+/// The deviation of two final bodies that were measured to lie on each
+/// other, which the trace does not cut ([`TraceCuts`]): every point of both
+/// was measured and lies within [`BOOLEANS_ABOVE`], as for the comparison's
+/// own boolean differences. None where they are to be cut: farther apart,
+/// not measured, or measured in part (mitcad#6589: the cut of two walls of
+/// 139 faces 0.006 mm apart always ran to the end of its 4 s on the
+/// import's clock, 14 s on a loaded machine, and the boolean given up then
+/// ran on beside the comparison. It told no piece in the traces read).
+fn not_cut_as_coincident(deviation: Option<f64>, in_part: bool) -> Option<f64> {
+    deviation.filter(|mm| !in_part && *mm <= BOOLEANS_ABOVE)
+}
 
 /// The variable by which a design check accepts a known deviation of one
 /// stored body (mitcad#5907): `<faces>:<mm>`, the stored body of that many
@@ -2378,6 +2397,8 @@ pub(crate) fn compare_bodies<K: Kernel>(
                 }
                 tick();
             }
+            // (Whether the trace cuts the two bodies once they are measured.)
+            let mut to_cut = false;
             // Which faces make a face count or a volume differ
             // (`MITCAD_IMPORT_TRACE`): those of either body with no face of the
             // other of the same surface kind and area (mitcad#2930).
@@ -2420,9 +2441,10 @@ pub(crate) fn compare_bodies<K: Kernel>(
                 );
                 // Where they differ: the pieces of each body outside the
                 // other, each with its volume and centre (or why not), within
-                // the trace's time and face limits (mitcad#4793). (Only where
-                // the face counts agree: a body of many faces that differs in
-                // them is not cut for the trace.)
+                // the trace's time and face limits (mitcad#4793): below, once
+                // they are measured (mitcad#6589). (Only where the face counts
+                // agree: a body of many faces that differs in them is not cut
+                // for the trace.)
                 // Nor when the bodies are not compared (over the time limit,
                 // stopped, low on memory).
                 if mine.faces == sig.faces && !compare {
@@ -2437,16 +2459,8 @@ pub(crate) fn compare_bodies<K: Kernel>(
                     eprintln!(
                         "import: {uid}: material only in the replay and only in the file not known: its deviation up to {mm} mm is accepted by the design's row (mitcad#5907)"
                     );
-                } else if mine.faces == sig.faces {
-                    tick();
-                    let cut_from = crate::now();
-                    eprintln!(
-                        "import: {uid}: {}",
-                        cuts.differences(kernel, shape, &body.shape, sig.faces)
-                    );
-                    // (Not counted in the comparisons' minute, mitcad#4796.)
-                    started += crate::since(cut_from);
-                    tick();
+                } else {
+                    to_cut = mine.faces == sig.faces;
                 }
             }
             report.volume_difference = Some((mine.volume - sig.volume) / sig.volume);
@@ -2563,6 +2577,28 @@ pub(crate) fn compare_bodies<K: Kernel>(
                 );
                 if identical {
                     identical_spent += crate::since(measured_from).as_secs_f64();
+                }
+            }
+            // The trace's cut (above), after the measure: none of bodies
+            // that lie on each other (mitcad#6589).
+            if to_cut {
+                if let Some(mm) =
+                    not_cut_as_coincident(report.max_deviation, report.deviation_in_part.is_some())
+                {
+                    // (No commas before the why's end, as above.)
+                    eprintln!(
+                        "import: {uid}: material only in the replay and only in the file not known: the bodies' surfaces lie within {mm:.4} mm of each other and bodies within {BOOLEANS_ABOVE} mm are not cut"
+                    );
+                } else {
+                    tick();
+                    let cut_from = crate::now();
+                    eprintln!(
+                        "import: {uid}: {}",
+                        cuts.differences(kernel, shape, &body.shape, sig.faces)
+                    );
+                    // (Not counted in the comparisons' minute, mitcad#4796.)
+                    started += crate::since(cut_from);
+                    tick();
                 }
             }
         }
@@ -6040,6 +6076,7 @@ mod gone_edge_tests {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 
@@ -6262,6 +6299,7 @@ mod trace_cut_tests {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 
@@ -6320,6 +6358,22 @@ mod trace_cut_tests {
         assert!(told.starts_with(words), "{told}");
         assert!(told.ends_with(" s where they had 0.05 s"), "{told}");
         assert_eq!(kernel.calls.load(Ordering::Relaxed), 1);
+    }
+
+    /// Bodies measured in full to lie within 0.01 mm of each other are not
+    /// cut (mitcad#6589: two walls 0.0062 mm apart); bodies farther apart,
+    /// not measured or measured in part are.
+    #[test]
+    fn bodies_that_lie_on_each_other_are_not_cut() {
+        assert_eq!(not_cut_as_coincident(Some(0.0062), false), Some(0.0062));
+        assert_eq!(
+            not_cut_as_coincident(Some(BOOLEANS_ABOVE), false),
+            Some(BOOLEANS_ABOVE)
+        );
+        assert_eq!(not_cut_as_coincident(Some(0.0101), false), None);
+        assert_eq!(not_cut_as_coincident(Some(0.0062), true), None);
+        assert_eq!(not_cut_as_coincident(None, false), None);
+        assert_eq!(not_cut_as_coincident(Some(f64::NAN), false), None);
     }
 
     /// Cuts that run out of memory or fail are told in words and return;

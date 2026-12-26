@@ -13,8 +13,9 @@ use super::geom_ref::{GeomRef, Resolver, Want, resolve_axis, resolve_point};
 use super::mapping::map_params;
 use super::pattern::{Combine, ComputeOption, Element, PatternObjects, check_join, repeat};
 use super::{
-    CheckContext, Datum, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    OccurrencePath, PlacementChange, References, SketchOutput, is_false,
+    ChangedBodies, CheckContext, Datum, EvalContext, Evaluate, FeatureDef, FeatureInfo,
+    FeatureOutput, OccurrencePath, PlacementChange, RecomputeRole, References, SketchOutput,
+    is_false,
 };
 use mitcad_vec3::sub;
 
@@ -453,6 +454,19 @@ impl FeatureInfo for PointPatternDef {
 
     fn creates_bodies(&self) -> bool {
         !matches!(self.objects, PatternObjects::Components { .. })
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::repeating(&self.objects, self.combine)
+    }
+
+    fn stored(&self) -> bool {
+        // Copies of components are placed again: they depend on the assembly.
+        self.objects.creates_bodies()
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 

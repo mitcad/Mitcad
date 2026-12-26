@@ -1,0 +1,474 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_RemoveFeatures (BRepAlgoAPI_Defeaturing): several features beside
+one face on a B-spline surface are removed each as it is alone, whatever the
+others and the order they are given in (mitcad#6436).
+
+Such a face is extended once, by the longest extension any of the features
+asks for, so that its pieces stay on one surface (mySharedExtensions). Every
+feature was closed with the whole of it: a sliver 0.1 mm wide with a loft's
+side extended by a plate's length, and the faces met far away decided the
+result, which then depended on what had been removed before.
+
+Each feature now takes of the shared extension the part it would extend the
+face by alone (PartOfExtension): the same surface, ended where the face has
+grown by the feature's own length on the sides the feature grows it over
+(SidesToGrow), and at the face's own bounds on the others. Where a feature
+can be removed neither so nor with the faces beyond the adjacent ones, the
+whole extension is taken, as before.
+
+That part is the whole where the shared extension reaches at most twice as
+far as the feature's own.
+
+JoinPieces then puts all pieces of one face of the input on one surface: its
+own where they all lie within it, as before, and the extension where one lies
+beyond. Pieces within were always put back, which parted them from those
+beyond, and the merge does not join faces of two surfaces: the loft's side
+stayed in four pieces, two of them as narrow as the slivers taken away.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6436.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index cc0b4c80..2fc61790 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -37,12 +37,14 @@
+ 
+ #include <BRepBuilderAPI_Copy.hxx>
+ #include <BRepLib.hxx>
++#include <BRepLib_MakeFace.hxx>
+ 
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_DynamicArray.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRepTools.hxx>
+ #include <BRepTools_ReShape.hxx>
++#include <Geom_BSplineSurface.hxx>
+ #include <Geom_Surface.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom2d_Curve.hxx>
+@@ -611,6 +613,123 @@ void BOPAlgo_RemoveFeatures::PrepareFeatures(const Message_ProgressRange& theRan
+   BOPTools_AlgoTools::MakeConnexityBlocks(aCFToRemove, TopAbs_EDGE, TopAbs_FACE, myFeatures);
+ }
+ 
++//=======================================================================
++// function: PartOfExtension
++// purpose: Of a face's extension <theShared>, made once for the longest of
++//          the features beside the face <theF>, the part that one feature
++//          needs (mitcad#6436): on the same surface, ended where the face
++//          has grown by the feature's own length <theLength> on the sides
++//          <theGrow> (UMin, UMax, VMin, VMax) it grows the face over, and at
++//          the face's own bounds on the others. Null where that is the
++//          whole extension, or not much less, or where the surface does not
++//          keep the parameters of the face's own.
++//=======================================================================
++static TopoDS_Face PartOfExtension(const TopoDS_Face& theShared,
++                                   const TopoDS_Face& theF,
++                                   const double       theLength,
++                                   const bool (&theGrow)[4])
++{
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theShared, aLoc);
++  if (aS.IsNull() || !aLoc.IsIdentity() || theLength <= Precision::Confusion())
++  {
++    return TopoDS_Face();
++  }
++  // UMin, UMax, VMin, VMax of the extension and of the face
++  double aFull[4], aFace[4];
++  BRepTools::UVBounds(theShared, aFull[0], aFull[1], aFull[2], aFull[3]);
++  BRepTools::UVBounds(theF, aFace[0], aFace[1], aFace[2], aFace[3]);
++  const bool isClosed[2] = {aS->IsUPeriodic() || aS->IsUClosed(),
++                            aS->IsVPeriodic() || aS->IsVClosed()};
++  for (int i = 0; i < 4; ++i)
++  {
++    if (Precision::IsInfinite(aFull[i]) || Precision::IsInfinite(aFace[i]))
++    {
++      return TopoDS_Face();
++    }
++    const double aPast = (i % 2 == 0) ? aFace[i] - aFull[i] : aFull[i] - aFace[i];
++    if (!isClosed[i / 2] && aPast < -Precision::PConfusion())
++    {
++      return TopoDS_Face();
++    }
++  }
++  const BRepAdaptor_Surface anOwn(theF, false);
++  for (int k = 0; k < 3; ++k)
++  {
++    const double aU = aFace[0] + (aFace[1] - aFace[0]) * (0.25 + 0.25 * k);
++    const double aV = aFace[2] + (aFace[3] - aFace[2]) * (0.75 - 0.25 * k);
++    if (aS->Value(aU, aV).Distance(anOwn.Value(aU, aV)) > Precision::Confusion())
++    {
++      return TopoDS_Face();
++    }
++  }
++  double aPart[4]  = {aFull[0], aFull[1], aFull[2], aFull[3]};
++  bool   isSmaller = false;
++  for (int i = 0; i < 4; ++i)
++  {
++    const bool isU = i < 2;
++    // Round a closed direction the extension is the whole surface.
++    if (isClosed[i / 2] || std::abs(aFull[i] - aFace[i]) <= Precision::PConfusion())
++    {
++      continue;
++    }
++    if (!theGrow[i])
++    {
++      aPart[i]  = aFace[i];
++      isSmaller = true;
++      continue;
++    }
++    // How far the surface is at a parameter from the face's side, at the
++    // place along that side where it is the least
++    const int  anOther = isU ? 2 : 0;
++    const auto grownBy = [&](const double theParam) {
++      const int aNbAlong = 16;
++      double    aLeast   = RealLast();
++      for (int k = 0; k <= aNbAlong; ++k)
++      {
++        const double anAlong =
++          aFace[anOther] + (aFace[anOther + 1] - aFace[anOther]) * k / aNbAlong;
++        const gp_Pnt aSide = isU ? aS->Value(aFace[i], anAlong) : aS->Value(anAlong, aFace[i]);
++        const gp_Pnt aPnt  = isU ? aS->Value(theParam, anAlong) : aS->Value(anAlong, theParam);
++        aLeast             = std::min(aLeast, aSide.Distance(aPnt));
++      }
++      return aLeast;
++    };
++    if (grownBy(aFull[i]) <= 2.0 * theLength)
++    {
++      continue;
++    }
++    // aFar is always at least <theLength> away.
++    double aNear = aFace[i], aFar = aFull[i];
++    for (int aStep = 0; aStep < 40 && std::abs(aFar - aNear) > Precision::PConfusion(); ++aStep)
++    {
++      const double aMiddle = 0.5 * (aNear + aFar);
++      if (grownBy(aMiddle) < theLength)
++      {
++        aNear = aMiddle;
++      }
++      else
++      {
++        aFar = aMiddle;
++      }
++    }
++    aPart[i]  = aFar;
++    isSmaller = true;
++  }
++  if (!isSmaller)
++  {
++    return TopoDS_Face();
++  }
++  BRepLib_MakeFace aMF(aS, aPart[0], aPart[1], aPart[2], aPart[3], BRep_Tool::Tolerance(theShared));
++  if (!aMF.IsDone())
++  {
++    return TopoDS_Face();
++  }
++  TopoDS_Face aFPart = aMF.Face();
++  aFPart.Orientation(theShared.Orientation());
++  return aFPart;
++}
++
+ //=======================================================================
+ // Adjacent faces extension block
+ 
+@@ -626,6 +745,8 @@ public: //! @name Constructors
+   FillGap()
+       : myRunParallel(false),
+         myTrimByFacesBeyond(false),
++        myTakePartsOfShared(false),
++        myHasPartsOfShared(false),
+         myHasAdjacentFaces(false)
+   {
+   }
+@@ -682,6 +803,13 @@ public: //! @name Setters/Getters
+   //! may have to grow until it meets one of them to close the gap.
+   void SetTrimByFacesBeyond(const bool theTrim) { myTrimByFacesBeyond = theTrim; }
+ 
++  //! Defines whether of an extension shared with other features only the
++  //! part is taken that this feature would extend the face by on its own.
++  void SetTakePartsOfShared(const bool theToTake) { myTakePartsOfShared = theToTake; }
++
++  //! Shows whether such a part was taken
++  bool HasPartsOfShared() const { return myHasPartsOfShared; }
++
+   //! Shows whether faces beyond the adjacent faces have been found
+   bool HasFacesBeyond() const { return myFacesBeyond.Extent() > 0; }
+ 
+@@ -879,9 +1007,22 @@ private: //! @name Private methods performing the operation
+         mySharedExtensions != nullptr ? mySharedExtensions->Seek(aF) : nullptr;
+       if (aShared != nullptr)
+       {
+-        // A copy of its topology, its surface the same
+-        BRepBuilderAPI_Copy aCopy(*aShared, false);
+-        aFExt = TopoDS::Face(aCopy.Shape());
++        // Made for the longest of the features, it can reach many times
++        // farther than this one's gap: the faces met out there would decide
++        // how the gap is closed.
++        if (myTakePartsOfShared)
++        {
++          bool aGrow[4];
++          SidesToGrow(aF, *myEFMap, myFeatureFacesMap, aGrow);
++          aFExt              = PartOfExtension(TopoDS::Face(*aShared), aF, anExtLength, aGrow);
++          myHasPartsOfShared = myHasPartsOfShared || !aFExt.IsNull();
++        }
++        if (aFExt.IsNull())
++        {
++          // A copy of its topology, its surface the same
++          BRepBuilderAPI_Copy aCopy(*aShared, false);
++          aFExt = TopoDS::Face(aCopy.Shape());
++        }
+       }
+       else
+       {
+@@ -1201,6 +1342,8 @@ private: //! @name Fields
+   double myMaximumFaceExtension = 0.0;    //!< Optional limit based on the gap width
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>* mySharedExtensions = nullptr; //!< Extensions shared by several features
+   bool myTrimByFacesBeyond;               //!< Trim the extended faces also by the faces beyond the adjacent ones
++  bool myTakePartsOfShared;               //!< Take of a shared extension only the part this feature needs
++  bool myHasPartsOfShared;                //!< Flag to show whether such a part was taken
+   TopoDS_Shape myFeature;                             //!< Feature to remove
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>* myEFMap; //!< EF Connection map to find adjacent faces
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>* myFSMap; //!< FS Connection map to find solids participating in the feature removal
+@@ -1254,6 +1397,9 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+   // from a copy of that face: extended on its own for each feature, the
+   // face put back together of the features' pieces kept them apart (each
+   // on a surface of its own), with edges across it where the gaps were.
++  // Each feature takes of it what it would extend the face by on its own
++  // (PartOfExtension), so that it is removed as it is alone, whatever the
++  // other features and their order; the whole where that closes no gap.
+   mySharedExtensions.Clear();
+   {
+     NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>    aNbFeatures;
+@@ -1355,6 +1501,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     aFG.SetRunParallel(myRunParallel);
+     aFG.SetMaximumFaceExtension(myMaximumFaceExtension);
+     aFG.SetSharedExtensions(&mySharedExtensions);
++    aFG.SetTakePartsOfShared(true);
+   }
+ 
+   const int             aNbF = aVFG.Length();
+@@ -1410,10 +1557,10 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     // requested and the current feature is the last one.
+     bool isSolidsHistoryNeeded = HasHistory() || (i < (aNbF - 1));
+ 
+-    // Perform removal of the single feature (its range in two: the removal,
+-    // then the removal with the faces beyond the adjacent ones, so that a
+-    // user break stops both)
+-    Message_ProgressScope aPSOne(aPSLoop.Next(), nullptr, 2);
++    // Perform removal of the single feature (its range in three: the
++    // removal, the removal with the faces beyond the adjacent ones, then both
++    // with the shared extensions whole, so that a user break stops all)
++    Message_ProgressScope aPSOne(aPSLoop.Next(), nullptr, 3);
+     bool                  isRemoved = RemoveFeature(aFG.Feature(),
+                                    aFG.Solids(),
+                                    aFG.FeatureFacesMap(),
+@@ -1440,6 +1587,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       aFGBeyond.SetRunParallel(myRunParallel);
+       aFGBeyond.SetMaximumFaceExtension(myMaximumFaceExtension);
+       aFGBeyond.SetSharedExtensions(&mySharedExtensions);
++      aFGBeyond.SetTakePartsOfShared(true);
+       aFGBeyond.SetTrimByFacesBeyond(true);
+       aFGBeyond.SetRange(aPSBeyond.Next());
+       aFGBeyond.Perform();
+@@ -1460,6 +1608,47 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+                                   false);
+       }
+     }
++    if (!isRemoved && aFG.HasPartsOfShared())
++    {
++      // Extended as for this feature alone the faces do not close its gap:
++      // extended as far as the longest of the features needs them, first
++      // without the faces beyond the adjacent ones, then with them.
++      Message_ProgressScope aPSWhole(aPSOne.Next(), nullptr, 4);
++      for (int aTry = 0; aTry < 2 && !isRemoved; ++aTry)
++      {
++        if (UserBreak(aPSLoop))
++        {
++          return;
++        }
++        FillGap aFGWhole;
++        aFGWhole.SetFeature(aFG.Feature());
++        aFGWhole.SetEFConnectionMap(anEFMap);
++        aFGWhole.SetFSConnectionMap(anFSMap);
++        aFGWhole.SetRunParallel(myRunParallel);
++        aFGWhole.SetMaximumFaceExtension(myMaximumFaceExtension);
++        aFGWhole.SetSharedExtensions(&mySharedExtensions);
++        aFGWhole.SetTrimByFacesBeyond(aTry == 1);
++        aFGWhole.SetRange(aPSWhole.Next());
++        aFGWhole.Perform();
++        if (UserBreak(aPSLoop))
++        {
++          return;
++        }
++        if (aTry == 1 && !aFGWhole.HasFacesBeyond())
++        {
++          break;
++        }
++        isRemoved = RemoveFeature(aFGWhole.Feature(),
++                                  aFGWhole.Solids(),
++                                  aFGWhole.FeatureFacesMap(),
++                                  aFGWhole.HasAdjacentFaces(),
++                                  aFGWhole.Faces(),
++                                  aFGWhole.History(),
++                                  isSolidsHistoryNeeded,
++                                  aPSWhole.Next(),
++                                  false);
++      }
++    }
+     if (!isRemoved)
+     {
+       AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(aFG.Feature()));
+@@ -2132,7 +2321,9 @@ static TopoDS_Shape MergeStraightChains(const TopoDS_Shape&                   th
+ //! filling left them apart, so that the merge makes one face of them:
+ //! - a piece on the shared extension of a face's surface that lies within
+ //!   that surface's bounds is put on that surface (the extension keeps the
+-//!   surface's parameters, so its curves on the surface stay as they are);
++//!   surface's parameters, so its curves on the surface stay as they are),
++//!   unless another piece of the face lies beyond them: then the pieces on
++//!   the face's own surface are put on the extension;
+ //! - an edge of the input between two pieces of the same face of the input
+ //!   (which the merge keeps, as an input's edge) becomes a copy of its own,
+ //!   as do the edges of the pieces moved (the input's edges are not touched).
+@@ -2149,8 +2340,29 @@ static TopoDS_Shape JoinPieces(
+   BRep_Builder                                                  aBB;
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aResFaces;
+   TopExp::MapShapes(theShape, TopAbs_FACE, aResFaces);
++  // The face of the input each face of the result comes from.
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> anOrigin;
++  for (TopExp_Explorer anExpF(theInput, TopAbs_FACE); anExpF.More(); anExpF.Next())
++  {
++    const TopoDS_Shape& anIF = anExpF.Current();
++    if (aResFaces.Contains(anIF))
++    {
++      anOrigin.Bind(anIF, anIF);
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itM(theHistory->Modified(anIF)); itM.More();
++         itM.Next())
++    {
++      if (aResFaces.Contains(itM.Value()) && !anOrigin.IsBound(itM.Value()))
++      {
++        anOrigin.Bind(itM.Value(), anIF);
++      }
++    }
++  }
+   // The faces to put on the surface of the face of the input they extend.
+-  NCollection_IndexedDataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aMoved;
++  // Where a piece of that face lies beyond its surface's bounds, none is: the
++  // pieces would be parted between the two surfaces (mitcad#6436).
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aGrown;
++  NCollection_IndexedDataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aMoved, aWithin;
+   for (int i = 1; i <= aResFaces.Extent(); ++i)
+   {
+     const TopoDS_Face&        aF = TopoDS::Face(aResFaces(i));
+@@ -2185,11 +2397,83 @@ static TopoDS_Shape JoinPieces(
+       }
+       if (isIn)
+       {
+-        aMoved.Add(aF, itS.Key());
++        aWithin.Add(aF, itS.Key());
++      }
++      else
++      {
++        aGrown.Add(itS.Key());
+       }
+       break;
+     }
+   }
++  for (int i = 1; i <= aWithin.Extent(); ++i)
++  {
++    if (!aGrown.Contains(aWithin(i)))
++    {
++      aMoved.Add(aWithin.FindKey(i), aWithin(i));
++    }
++  }
++  // A piece of a face of the input on a spline surface beside others of the
++  // same face on that surface's extension: put on the extension. (A face an
++  // earlier feature's removal rebuilt goes with the next one's extension of
++  // it into the solid, on the surface it had.)
++  for (int i = 1; i <= aResFaces.Extent(); ++i)
++  {
++    const TopoDS_Face&  aF  = TopoDS::Face(aResFaces(i));
++    const TopoDS_Shape* aOF = anOrigin.Seek(aF);
++    TopLoc_Location     aL;
++    const occ::handle<Geom_BSplineSurface> aS =
++      occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(aF, aL));
++    if (aS.IsNull() || aOF == nullptr || aMoved.Contains(aF))
++    {
++      continue;
++    }
++    double aSU1, aSU2, aSV1, aSV2;
++    aS->Bounds(aSU1, aSU2, aSV1, aSV2);
++    for (int j = 1; j <= aResFaces.Extent(); ++j)
++    {
++      const TopoDS_Face&  aFB = TopoDS::Face(aResFaces(j));
++      const TopoDS_Shape* aOB = j != i ? anOrigin.Seek(aFB) : nullptr;
++      if (aOB == nullptr || !aOB->IsSame(*aOF) || aMoved.Contains(aFB))
++      {
++        continue;
++      }
++      TopLoc_Location                        aLB;
++      const occ::handle<Geom_BSplineSurface> aSB =
++        occ::down_cast<Geom_BSplineSurface>(BRep_Tool::Surface(aFB, aLB));
++      if (aSB.IsNull() || aSB == aS)
++      {
++        continue;
++      }
++      // The one whose range holds the other's and more
++      double aBU1, aBU2, aBV1, aBV2;
++      aSB->Bounds(aBU1, aBU2, aBV1, aBV2);
++      const double aEps   = Precision::PConfusion();
++      const bool   isHeld = aBU1 <= aSU1 + aEps && aBU2 >= aSU2 - aEps && aBV1 <= aSV1 + aEps
++                          && aBV2 >= aSV2 - aEps;
++      const bool isMore = aBU1 < aSU1 - aEps || aBU2 > aSU2 + aEps || aBV1 < aSV1 - aEps
++                          || aBV2 > aSV2 + aEps;
++      if (!isHeld || !isMore)
++      {
++        continue;
++      }
++      // The same points at the same parameters all over the smaller one
++      bool isSame = true;
++      for (int k = 0; k < 25 && isSame; ++k)
++      {
++        const double aU = aSU1 + (aSU2 - aSU1) * (k % 5) / 4.0;
++        const double aV = aSV1 + (aSV2 - aSV1) * (k / 5) / 4.0;
++        isSame          = aS->Value(aU, aV).Transformed(aL.Transformation()).Distance(
++                   aSB->Value(aU, aV).Transformed(aLB.Transformation()))
++                 <= Precision::Confusion();
++      }
++      if (isSame)
++      {
++        aMoved.Add(aF, aFB);
++        break;
++      }
++    }
++  }
+   // A face on a trimmed surface whose basis surface another face lies on
+   // (the piece the gap filling put on the basis surface of a face of the
+   // input stored on a trimmed one): put on the basis surface, whose
+@@ -2275,24 +2559,6 @@ static TopoDS_Shape JoinPieces(
+     NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+       anEF;
+     TopExp::MapShapesAndAncestors(theShape, TopAbs_EDGE, TopAbs_FACE, anEF);
+-    // The face of the input each face of the result comes from.
+-    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> anOrigin;
+-    for (TopExp_Explorer anExpF(theInput, TopAbs_FACE); anExpF.More(); anExpF.Next())
+-    {
+-      const TopoDS_Shape& anIF = anExpF.Current();
+-      if (aResFaces.Contains(anIF))
+-      {
+-        anOrigin.Bind(anIF, anIF);
+-      }
+-      for (NCollection_List<TopoDS_Shape>::Iterator itM(theHistory->Modified(anIF)); itM.More();
+-           itM.Next())
+-      {
+-        if (aResFaces.Contains(itM.Value()) && !anOrigin.IsBound(itM.Value()))
+-        {
+-          anOrigin.Bind(itM.Value(), anIF);
+-        }
+-      }
+-    }
+     for (int i = 1; i <= anEF.Extent(); ++i)
+     {
+       const TopoDS_Shape&                   aE  = anEF.FindKey(i);

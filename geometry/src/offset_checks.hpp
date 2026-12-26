@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include <BRepOffset_MakeOffset.hxx>
 #include <Bnd_Box.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
@@ -40,6 +41,14 @@ bool box_inside(const Bnd_Box& inner, const Bnd_Box& outer);
 // reaching further is one OCCT left at the size it extends faces to while
 // it trims them (about 10^7 mm): untrimmed.
 constexpr double kOffsetReach = 23.0;
+
+// Whether the kernel's offset has a shape and a history to read: it is done,
+// or not done only because faces of it are left untrimmed (port patch 6514,
+// mitcad#6514). The latter is no result: it tells which side the kernel took
+// and which face the distance closes, and is refused after that.
+inline bool offset_readable(const BRepOffset_MakeOffset& maker) {
+  return maker.IsDone() || (maker.IsLeftUntrimmed() && !maker.Shape().IsNull());
+}
 
 // The words of a refusal of the kernel's offset for a face whose surface
 // is only C0 continuous (BRepOffset_C0Geometry, mitcad#5969): `said` (the

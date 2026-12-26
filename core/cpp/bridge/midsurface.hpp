@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/midsurface.rs (mitcad#2643): the
+// C++ half of core/ffi-kernel/src/kernel/midsurface.rs (mitcad#2643): the
 // mid-surface of a thin-walled solid.
 
 #include <memory>

@@ -247,7 +247,7 @@ fact kept, so that each keeps one entry in its own topic.
    follow-up may widen it).
 3. **The parameters CSV's `skip`.** "no row is skipped since mitcad#664;
    kept for clients". The code's `CsvAction::Skip`
-   (`core/model/src/document/parameters_csv.rs:59`, its comment says a text
+   (`core/model-commands/src/document/parameters_csv.rs:59`, its comment says a text
    parameter) is never made: it is only matched and counted (`:419`,
    `:450`). The row says no row is skipped and `skip` and `skipped` stay
    for clients.

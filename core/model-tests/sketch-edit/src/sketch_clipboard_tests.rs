@@ -3,9 +3,11 @@
 //! dimensions a copy keeps, where a paste puts the geometry, expressions
 //! and values, and pasting into another design, with the mock kernel.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -481,4 +483,46 @@ fn copies_and_pastes_that_cannot_be_are_refused() {
         json!({"cmd": "sketch.paste", "sketch": "F1", "fragment": newer}),
     );
     assert!(refused.contains("newer version"), "{refused}");
+}
+
+/// Geometry of a newer version is refused when the blocks it brings are in
+/// the design: they go, and Redo offers the user's step, not the blocks
+/// (mitcad#6778).
+#[test]
+fn a_paste_with_blocks_that_fails_leaves_redo() {
+    let mut source = Document::new(MockKernel::default());
+    command(&mut source, json!({"cmd": "sketch.create"}));
+    command(
+        &mut source,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [10, 10],
+               "width": 20, "height": 10}),
+    );
+    command(
+        &mut source,
+        json!({"cmd": "add_sketch_block", "sketch": "F1", "name": "Nut",
+               "items": ["c1", "c2", "c3", "c4"]}),
+    );
+    let drawn = sketch(&source, "F1");
+    let items: Vec<&str> = drawn["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    let mut fragment = copy(&source, "F1", &items)["fragment"].clone();
+    for part in ["instances", "blocks"] {
+        assert_eq!(fragment[part].as_array().map(Vec::len), Some(1), "{part}");
+    }
+    fragment["version"] = json!(999);
+
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    undo_a_step(&mut doc);
+    let error = fails_and_leaves_redo(&mut doc, |doc| {
+        doc.command(
+            &json!({"cmd": "sketch.paste", "sketch": "F1", "fragment": fragment}).to_string(),
+        )
+    });
+    assert!(error.contains("newer version"), "{error}");
+    assert!(doc.sketch_blocks().is_empty());
 }

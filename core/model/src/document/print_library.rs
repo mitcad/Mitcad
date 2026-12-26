@@ -56,7 +56,8 @@ impl DocState {
     /// Adds an appearance a library material carries: one of the library's
     /// appearances is used as it is, one the design has as it is too;
     /// another of the same id gets a free id. The id it has here.
-    pub(crate) fn add_item_appearance(&mut self, appearance: &Appearance) -> String {
+    #[doc(hidden)]
+    pub fn add_item_appearance(&mut self, appearance: &Appearance) -> String {
         if library_appearance(&appearance.id).is_some() {
             return appearance.id.clone();
         }
@@ -88,7 +89,8 @@ impl DocState {
     /// in the place of the design's of the same id when `replace` (or when
     /// that one is the same), else under a free id and a free name. The id
     /// it has here.
-    pub(crate) fn put_material(
+    #[doc(hidden)]
+    pub fn put_material(
         &mut self,
         mut material: Material,
         appearances: &[Appearance],
@@ -574,8 +576,7 @@ impl<K: Kernel> Document<K> {
                         material,
                         appearances,
                     } => {
-                        let mut value =
-                            serde_json::to_value(material).expect("materials serialize");
+                        let mut value = super::materials::material_fields(material);
                         if let Some(color) = carried(appearances, material.appearance.as_deref())
                             .map(|a| a.display_color())
                             .or_else(|| {
@@ -594,6 +595,7 @@ impl<K: Kernel> Document<K> {
                         let mut value = serde_json::to_value(profile).expect("profiles serialize");
                         if let Value::Object(fields) = &mut value {
                             fields.remove("raw");
+                            fields.remove("user_presets");
                         }
                         value
                     }

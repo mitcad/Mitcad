@@ -46,13 +46,19 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
     return;
   }
   m_valueTyped = false; // nothing typed in the field with the keyboard now (mitcad#1421)
+  // The keyboard went there by itself: the session is giving it now, or the
+  // field has it only since the panel gave it. A panel that is a window of
+  // its own gets it a moment after moveKeyboardToValues, when the platform
+  // activates that window, and it comes back so from a drop-down's list or
+  // another window (mitcad#6689). Not the user's choice of the field.
+  const bool given = m_autoFocusing || (focused && m_presenter != nullptr && m_presenter->keyboardGiven(key));
   // The preview of the field with the keyboard (CommandDef::previewFocused,
   // mitcad#5096): it shows the field's value while the field has it, and
   // what the panel has once it lost it (another field, a click elsewhere).
   // Not a field the keyboard went to by itself (as the panel opened, after
   // a pick) until it is typed into (setPresenter's textEdited).
   if (focused) {
-    setFocusedValue(!m_autoFocusing && !m_openFocusPending ? key : QString());
+    setFocusedValue(!given && !m_openFocusPending ? key : QString());
   } else if (key == m_focusedValue) {
     setFocusedValue(QString());
   }
@@ -71,7 +77,7 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
   if (focused) {
     m_valueKeyboard = true;
     const bool onOpen = std::exchange(m_openFocusPending, false);
-    if (!m_autoFocusing && !onOpen) {
+    if (!given && !onOpen) {
       m_valueTouched = true;
       // The user's click (or Tab) into the field: the names are wanted,
       // also while a selection still takes the picks (mitcad#4699).
@@ -85,10 +91,17 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
     // the keyboard went here by itself as the panel opened (mitcad#587), nor
     // after a pick when the selection takes more items: the next click in
     // the view is its next pick, not a label's name (mitcad#467), nor while
-    // a selection made active takes the picks (mitcad#4699). A click in
-    // the field (CommandPanel) or typing in it shows them.
-    if (!same && !onOpen && !(m_autoFocusing && activeTakesMore()) && !labelsHeld()) {
+    // a selection made active takes the picks (mitcad#4699), nor after any
+    // pick of a sketch command (mitcad#6689): a pick in the edited sketch
+    // leaves the dimensions drawn as they are. A click in the field
+    // (CommandPanel) or typing in it shows them.
+    const bool waits = given && (activeTakesMore() || m_def.mode == CommandDef::Mode::Sketch);
+    if (!same && !onOpen && !waits && !labelsHeld()) {
       showParameterLabels();
+    } else if (!same && !onOpen && waits) {
+      // For UI tests: the keyboard has arrived, and no labels with it.
+      qDebug().noquote()
+          << QStringLiteral("Parameter labels for %1 wait for a click or typing in %2").arg(m_def.name, key);
     }
     return;
   }
@@ -315,9 +328,13 @@ QString CommandSession::limitHint(const QString& key, const QString& text) {
   QString hint;
   QString about;
   try {
-    const QJsonObject answer = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("evaluate")},
-                                                   {QStringLiteral("expression"), text},
-                                                   {QStringLiteral("parameter"), own}});
+    QJsonObject query{{QStringLiteral("query"), QStringLiteral("evaluate")},
+                      {QStringLiteral("expression"), text},
+                      {QStringLiteral("parameter"), own}};
+    if (const auto slot = slotOf(key); slot && slot->def->valueKind == ValueKind::Ratio) {
+      query.insert(QStringLiteral("kind"), QStringLiteral("ratio")); // "12 %" (mitcad#6184)
+    }
+    const QJsonObject answer = m_host.queryObject(query);
     const QString limited = answer.value(QStringLiteral("limited")).toString();
     if (!limited.isEmpty()) {
       const QString mark = limited == QStringLiteral("max")   ? QStringLiteral("▲max")

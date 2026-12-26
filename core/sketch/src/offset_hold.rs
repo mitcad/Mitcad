@@ -367,7 +367,7 @@ impl<'a> Holds<'a> {
         let (s, place) = match target {
             Ref::Curve(c) => self.on_curve(now, c, p, at, ids)?,
             Ref::Point(q) => self.on_point(id, now, q, p, ids)?,
-            Ref::Mid(_) => return Err(refusal(id, target)),
+            Ref::Mid(_) | Ref::Tip(_) => return Err(refusal(id, target)),
         };
         Ok((s, place.map(|at| (user, at)).into_iter().collect()))
     }

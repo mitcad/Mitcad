@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/tangent_chain.rs.
+// C++ half of core/ffi-kernel/src/kernel/tangent_chain.rs.
 
 #include "bridge/shape.hpp"
 #include "mitcad/geometry/shape.hpp"

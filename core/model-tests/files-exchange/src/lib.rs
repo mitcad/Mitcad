@@ -58,3 +58,7 @@ mod import_to_origin_5435_tests;
 // Bodies packed for a manufacturing service's online quote
 // (mitcad#2043).
 mod quote_package_2043_tests;
+// An import_file that fails after its first step leaves the user's Redo step
+// and none of its own: Move to origin, Find Repeated Parts, STL and STEP
+// bodies, a STEP assembly and a 3MF file (mitcad#6775).
+mod import_failed_redo_6775_tests;

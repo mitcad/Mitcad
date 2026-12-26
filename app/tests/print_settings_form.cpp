@@ -200,11 +200,9 @@ int printSettingsFormTests() {
   CHECK(printValueOf(*walls, QStringLiteral("4"), &error) == QJsonValue(4.0));
   CHECK(printValueOf(*walls, QStringLiteral("3.5"), &error).isNull() && !error.isEmpty());
   CHECK(printValueOf(*height, QString(), &error).isNull() && error.isEmpty());
-  // Real ranges (mitcad#655): no negative lengths or counts, a
-  // percentage up to 100.
+  // Real ranges (mitcad#655): no negative lengths (a count and a
+  // percentage below, with the words of their refusals).
   CHECK(printValueOf(*height, QStringLiteral("-0.2"), &error).isNull() && !error.isEmpty());
-  CHECK(printValueOf(*walls, QStringLiteral("-1"), &error).isNull() && !error.isEmpty());
-  CHECK(printValueOf(*density, QStringLiteral("150"), &error).isNull() && !error.isEmpty());
   CHECK(printValueOf(*width, QStringLiteral("-0.4"), &error).isNull() && !error.isEmpty());
 
   // mitcad#746: the model's ranges, not guesses from the key's name: a
@@ -240,7 +238,7 @@ int printSettingsFormTests() {
 
   // The form: Advanced off hides an advanced key unless it is set; a tab
   // with nothing to show is hidden; the search finds every key.
-  QSettings().setValue(QStringLiteral("print/advancedSettings"), false);
+  QSettings().remove(QStringLiteral("print/advancedSettings")); // off by default
   SettingsForm form;
   form.setKeys(table, QStringLiteral("process"));
   form.setValues(QJsonObject{{QStringLiteral("layer_height"), 0.2}});

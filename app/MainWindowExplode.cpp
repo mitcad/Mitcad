@@ -31,6 +31,7 @@
 #include "commands/CommandFactories.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/CommandSession.hpp"
+#include "framework/DesignWindows.hpp"
 #include "framework/DocumentSession.hpp"
 #include "framework/Json.hpp"
 #include "framework/ModelShapes.hpp"
@@ -83,6 +84,7 @@ void MainWindow::openExplodeView(const QString& name) {
   };
   auto* dialog = new ExplodeViewDialog(std::move(host), name, this);
   m_explodeDialog = dialog;
+  markDesignWindow(dialog, QStringLiteral("explode"));
   // The design changed (a step made, Undo): followExplodePanel, after each
   // refresh. (Not on the session's busyChanged: Explode Step's OK ends
   // its job while its panel is still open.)
@@ -185,10 +187,12 @@ int MainWindow::placeExploded(const QJsonObject& explode, std::vector<BodyDispla
   int moved = 0;
   for (BodyDisplay& body : bodies) {
     const QString occurrence = QString::fromStdString(body.occurrence);
-    auto at = placed.constFind(occurrence);
-    if (at == placed.cend()) {
-      at = placedBodies.constFind(occurrence + QLatin1Char('|') + QString::fromStdString(body.uid));
-      if (at == placedBodies.cend()) {
+    // A body that moves by itself is where its own entry says, also in an
+    // occurrence that moves (mitcad#6653).
+    auto at = placedBodies.constFind(occurrence + QLatin1Char('|') + QString::fromStdString(body.uid));
+    if (at == placedBodies.cend()) {
+      at = placed.constFind(occurrence);
+      if (at == placed.cend()) {
         continue;
       }
     }

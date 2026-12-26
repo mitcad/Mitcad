@@ -104,7 +104,7 @@ wait-idle
 # line its own.
 mark
 key a
-wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-log '^Sketch dimensions hidden, constraints hidden$' 10
 wait-idle
 mark
 sketch-move -7.071 17.071
@@ -126,7 +126,11 @@ sketch-move 18 8
 wait-log '^Sketch hover reveal of c7 ended' 10
 mark
 key a
-wait-log '^Sketch dimensions and constraints shown$' 10
+wait-log '^Sketch dimensions shown, constraints hidden$' 10
+key a
+wait-log '^Sketch dimensions hidden, constraints shown$' 10
+key a
+wait-log '^Sketch dimensions shown, constraints shown$' 10
 wait-idle
 mark
 key ctrl+Return

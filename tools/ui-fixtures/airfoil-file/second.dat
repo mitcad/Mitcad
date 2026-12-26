@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Another made-up section for the airfoil file tests (mitcad#6186), in the
+# Lednicer layout: both surfaces from the leading edge.
+SECOND SECTION
+7.  7.
+
+0.0000   0.0000
+0.0250   0.0320
+0.1000   0.0560
+0.2500   0.0730
+0.5000   0.0650
+0.7500   0.0390
+1.0000   0.0010
+
+0.0000   0.0000
+0.0250  -0.0320
+0.1000  -0.0560
+0.2500  -0.0730
+0.5000  -0.0650
+0.7500  -0.0390
+1.0000  -0.0010

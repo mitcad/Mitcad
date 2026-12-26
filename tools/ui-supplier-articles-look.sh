@@ -77,17 +77,21 @@ for theme in light dark; do
   ui_focus_dialog '^Insert from Library$'
   ui_step "search 4762"                      xdotool type --delay 40 "4762"
   ui_expect_new "Library browser selected mitcad-parts/iso4762: version " "the socket head cap screw"
-  ui_expect_new ", size M5x16, " "its default size M5x16"
   ui_mark
-  ui_step "Supplier Articles (Alt+A)"        ui_key alt+a
+  ui_step "Insert (Alt+I)"                   ui_key alt+i
+  ui_focus_main
+  # Its size and articles are Place Component's (mitcad#6923).
+  ui_expect_new "Placing options of mitcad-parts/iso4762: M5x16" "its default size M5x16"
+  ui_expect_new "Placing options articles at " "its Supplier Articles"
+  ui_mark
+  ui_step "Supplier Articles (click)"        ui_click_logged "Placing options articles"
   ui_focus_dialog '^Supplier Articles - '
   ui_expect_new "Supplier parts of M5x16: " "the table of M5x16's articles"
   grep "^Supplier parts of M5x16: " "$UI_LOG" | tail -1
   shot "$theme"
   ui_step "close the table (Escape)"         ui_key Escape
-  ui_focus_dialog '^Insert from Library$'
-  ui_step "close (Escape)"                   ui_key Escape
   ui_focus_main
+  ui_step "close Place Component (Escape)"   ui_key Escape
   cp -f "$UI_LOG" "$DIR/look-$theme.log"
   ui_crashed && ui_fail "the application crashed"
   ui_stop_app

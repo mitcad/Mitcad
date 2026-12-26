@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MIT
+//! A feature's definition through its JSON form (mitcad#6460): what a copy,
+//! a rename or a repair does to the references of any feature type without
+//! knowing the type. The parameters ride along as markers, so that the
+//! strings of the JSON are references and texts only, and [`Place`] tells
+//! which of them are texts: the one place that knows it.
+
+use serde_json::{Map, Value};
+
+use crate::features::FeatureDef;
+use crate::parameters::ParamId;
+
+/// Marks a parameter in the JSON form of a definition: `\u{1}<n>`, the
+/// n-th parameter.
+#[doc(hidden)]
+pub const PARAM: char = '\u{1}';
+
+/// Fields that are texts wherever they are, never references. `source` is
+/// one in some places and a reference in others ([`Place::field`]).
+pub(crate) const TEXT_FIELDS: [&str; 4] = ["name", "text", "font", "brep"];
+
+/// The lists of a sketch whose items name what they project in `source`.
+const PROJECTIONS: [&str; 2] = ["projections", "unlinked_projections"];
+
+/// A sketch's projections linked to an assembly's file: their bodies, faces
+/// and occurrences are that design's, whatever this one names the same.
+const FOREIGN: &str = "assembly_projections";
+
+/// A definition with a marker for each parameter, and the parameters by
+/// marker.
+pub(crate) fn marked(def: &FeatureDef) -> (FeatureDef<String>, Vec<ParamId>) {
+    let mut slots = Vec::new();
+    let marked = def
+        .map_params(&mut |_, id: &ParamId| {
+            slots.push(*id);
+            Ok::<_, ()>(format!("{PARAM}{}", slots.len() - 1))
+        })
+        .expect("never fails");
+    (marked, slots)
+}
+
+/// The JSON form of a definition with its parameters as markers, and the
+/// parameters by marker.
+#[doc(hidden)]
+pub fn to_json(def: &FeatureDef) -> Result<(Value, Vec<ParamId>), String> {
+    let (marked, slots) = marked(def);
+    let value = serde_json::to_value(&marked).map_err(|e| e.to_string())?;
+    Ok((value, slots))
+}
+
+/// The definition of a JSON form of [`to_json`], its markers the parameters
+/// `slots` again.
+pub(crate) fn from_json(value: Value, slots: &[ParamId]) -> Result<FeatureDef, String> {
+    let marked: FeatureDef<String> = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    marked.map_params(&mut |slot, marker: &String| {
+        marker
+            .strip_prefix(PARAM)
+            .and_then(|i| i.parse::<usize>().ok())
+            .and_then(|i| slots.get(i).copied())
+            .ok_or_else(|| format!("{slot} lost its parameter"))
+    })
+}
+
+/// A definition with its JSON form edited by `edit`, when `edit` says that
+/// it changed it; None otherwise.
+#[doc(hidden)]
+pub fn edit_def(
+    def: &FeatureDef,
+    edit: &mut dyn FnMut(&mut Value) -> bool,
+) -> Result<Option<FeatureDef>, String> {
+    let (mut value, slots) = to_json(def)?;
+    if !edit(&mut value) {
+        return Ok(None);
+    }
+    from_json(value, &slots).map(Some)
+}
+
+/// Where a walk through a definition's JSON form is, as far as it decides
+/// what is a text: [`Place::default`] at its root.
+#[derive(Debug, Clone, Copy, Default)]
+#[doc(hidden)]
+pub struct Place {
+    /// In a base feature, whose sources are records of where its bodies
+    /// come from (a file, the names in a linked design).
+    base: bool,
+    /// In a list of a sketch's projections, or an item of it.
+    projections: bool,
+}
+
+impl Place {
+    /// Within the object `fields` that stands here.
+    #[doc(hidden)]
+    pub fn within(self, fields: &Map<String, Value>) -> Self {
+        let base = fields.get("type").and_then(Value::as_str) == Some("base");
+        Self {
+            base: self.base || base,
+            ..self
+        }
+    }
+
+    /// The place of the field `key` of the object here ([`Place::within`]);
+    /// None when it is a text, not a reference, or names another design's
+    /// geometry.
+    ///
+    /// `source` is a text in a base feature and where it is a plain string
+    /// (the file a body or a cage comes from, a library's id; an occurrence
+    /// link's, whose path those that follow links rewrite themselves), but
+    /// for a projection's, which names the edge or the face projected.
+    /// Where it is an object it names geometry (a curve to offset, what a
+    /// 3D sketch's point is attached to).
+    #[doc(hidden)]
+    pub fn field(self, key: &str, item: &Value) -> Option<Self> {
+        if TEXT_FIELDS.contains(&key) || key == FOREIGN {
+            return None;
+        }
+        if key == "source" && (self.base || (item.is_string() && !self.projections)) {
+            return None;
+        }
+        Some(Self {
+            base: self.base,
+            projections: PROJECTIONS.contains(&key),
+        })
+    }
+}
+
+/// Every string of a definition's JSON form that can be a reference (no
+/// text, no parameter), for `visit` to change; whether it changed any. Each
+/// is visited, also after one that changed.
+#[doc(hidden)]
+pub fn walk_references(value: &mut Value, visit: &mut dyn FnMut(&mut String) -> bool) -> bool {
+    fn walk(value: &mut Value, at: Place, visit: &mut dyn FnMut(&mut String) -> bool) -> bool {
+        match value {
+            Value::String(text) if !text.starts_with(PARAM) => visit(text),
+            Value::Array(items) => {
+                let mut changed = false;
+                for item in items {
+                    changed |= walk(item, at, visit);
+                }
+                changed
+            }
+            Value::Object(fields) => {
+                let at = at.within(fields);
+                let mut changed = false;
+                for (key, item) in fields.iter_mut() {
+                    if let Some(at) = at.field(key, item) {
+                        changed |= walk(item, at, visit);
+                    }
+                }
+                changed
+            }
+            _ => false,
+        }
+    }
+    walk(value, Place::default(), visit)
+}
+
+/// The strings [`walk_references`] visits, read only.
+#[doc(hidden)]
+pub fn read_references(value: &Value, visit: &mut dyn FnMut(&str)) {
+    fn walk(value: &Value, at: Place, visit: &mut dyn FnMut(&str)) {
+        match value {
+            Value::String(text) if !text.starts_with(PARAM) => visit(text),
+            Value::Array(items) => {
+                for item in items {
+                    walk(item, at, visit);
+                }
+            }
+            Value::Object(fields) => {
+                let at = at.within(fields);
+                for (key, item) in fields {
+                    if let Some(at) = at.field(key, item) {
+                        walk(item, at, visit);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(value, Place::default(), visit);
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// The references of `value`, sorted, and each made `x` in it.
+    fn references(value: &Value) -> (Vec<String>, Value) {
+        let mut found = Vec::new();
+        read_references(value, &mut |text| found.push(text.to_owned()));
+        found.sort();
+        let mut changed = value.clone();
+        let mut visited = Vec::new();
+        walk_references(&mut changed, &mut |text| {
+            visited.push(std::mem::replace(text, "x".to_owned()));
+            true
+        });
+        visited.sort();
+        assert_eq!(found, visited);
+        (found, changed)
+    }
+
+    /// mitcad#6460: `source` is a text of a base feature and a reference of
+    /// a projection.
+    #[test]
+    fn a_projection_s_source_is_a_reference_and_a_file_s_a_text() {
+        let (found, changed) = references(&json!({
+            "type": "sketch", "plane": "xy",
+            "projections": [
+                {"source": "E{F2:a|F3:b}", "body": "F2.b0", "entities": ["c1"],
+                 "link": {"source": "O1", "target": "O2"}},
+                {"source": {"feature": "F5"}, "entities": []}],
+            "unlinked_projections": [{"source": "F4:end", "entities": []}],
+            "assembly_projections": [{"assembly": "a", "body": "F2.b0", "source": "F2:a"}],
+            "texts": [{"text": "F2:a", "font": "F2:a", "height": "\u{1}0"}],
+        }));
+        assert_eq!(
+            found,
+            [
+                "E{F2:a|F3:b}",
+                "F2.b0",
+                "F4:end",
+                "F5",
+                "O2",
+                "c1",
+                "sketch",
+                "xy"
+            ]
+        );
+        // The path a link's source is stays with those that follow links.
+        assert_eq!(changed["projections"][0]["link"]["source"], "O1");
+        assert_eq!(changed["texts"][0]["height"], "\u{1}0");
+
+        let (found, _) = references(&json!({
+            "type": "base", "source": "F2:a",
+            "bodies": [{"name": "F2:a", "brep": "F2:a",
+                        "source": {"body": "F2.b0", "faces": [["F2:a"]]}}],
+            "participants": ["F1.b0"],
+        }));
+        assert_eq!(found, ["F1.b0", "base"]);
+    }
+
+    #[test]
+    fn a_source_that_holds_geometry_is_read_through() {
+        let (found, _) = references(&json!({
+            "type": "offset_curve",
+            "source": {"edges": ["E{F2:a|F3:b}"], "body": "F2.b0"},
+        }));
+        assert_eq!(found, ["E{F2:a|F3:b}", "F2.b0", "offset_curve"]);
+    }
+}

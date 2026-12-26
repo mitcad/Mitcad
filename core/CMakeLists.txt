@@ -51,17 +51,31 @@ endif()
 # C++ side of the bridges: the generated mitcad_bridge/*.h and the adapters
 # in cpp/bridge/, one per kernel family. Rust calls the geometry library
 # through them, so the target links mitcad_geometry.
-# The bridges are the rlib mitcad-ffi-bridges in ffi/, linked into the
-# static library mitcad_ffi (ffi-staticlib/, mitcad#792). Corrosion reads
-# the FILES from the src/ folder of the manifest that the CRATE target
-# names, and imports only the static library, so this target names the
-# rlib's manifest; the links below are the ones Corrosion makes for an
-# imported CRATE.
+# The bridges are in two rlibs, linked into the static library mitcad_ffi
+# (ffi-staticlib/, mitcad#792): the document's in mitcad-ffi-bridges (ffi/),
+# the kernel's in mitcad-ffi-kernel (ffi-kernel/, mitcad#6633), whose list
+# is the second one below. Corrosion reads the FILES from the src/ folder of
+# the manifest that the CRATE target names, and imports only the static
+# library, so these targets name the rlibs' manifests; the links below are
+# the ones Corrosion makes for an imported CRATE.
 add_library(mitcad_ffi_bridges_sources INTERFACE)
 set_target_properties(mitcad_ffi_bridges_sources PROPERTIES
   INTERFACE_COR_PACKAGE_MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/ffi/Cargo.toml")
 corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   lib.rs
+  # Automatic updates (mitcad#9).
+  update.rs
+  # A trial package's identity (mitcad#5973).
+  appinfo.rs
+  # The view's display normals of mesh bodies (mitcad#2795; Rust only).
+  mesh_shading.rs)
+
+# The kernel's bridges. The target only generates them (nothing builds it);
+# mitcad_bridge compiles them, after the list.
+add_library(mitcad_ffi_kernel_sources INTERFACE)
+set_target_properties(mitcad_ffi_kernel_sources PROPERTIES
+  INTERFACE_COR_PACKAGE_MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/ffi-kernel/Cargo.toml")
+corrosion_add_cxxbridge(mitcad_kernel_bridge CRATE mitcad_ffi_kernel_sources FILES
   kernel/boolean.rs
   kernel/dressup.rs
   kernel/exchange.rs
@@ -87,10 +101,6 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   kernel/persist.rs
   # Cancellation inside an operation (P7e).
   kernel/cancel.rs
-  # Automatic updates (mitcad#9).
-  update.rs
-  # A trial package's identity (mitcad#5973).
-  appinfo.rs
   # Triangle meshes for 3D printing (3MF export, mitcad#13).
   kernel/mesh.rs
   # The process's memory against its limits (mitcad#80).
@@ -183,8 +193,6 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   kernel/surface_quality.rs
   # Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
   kernel/midsurface.rs
-  # The view's display normals of mesh bodies (mitcad#2795; Rust only).
-  mesh_shading.rs
   # Solid offsets: a Combine cut's clearance grows its tools (mitcad#2928).
   kernel/solid_offset.rs
   # Check Geometry: what is wrong with a body's B-rep (mitcad#3113).
@@ -224,7 +232,41 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Surface types of faces: Surface Type Analysis (mitcad#5960).
   kernel/surface_types.rs
   # Flatten: faces laid flat as one net (mitcad#6260).
-  kernel/flatten.rs)
+  kernel/flatten.rs
+  # Solids given face by face: a board folded along a curved line (mitcad#6787).
+  kernel/exact_body.rs)
+set_target_properties(mitcad_kernel_bridge PROPERTIES
+  EXCLUDE_FROM_ALL ON
+  EXPORT_COMPILE_COMMANDS OFF)
+# mitcad_bridge stays the one library of the C++ side: it compiles the
+# kernel's generated sources too, and its users wait for the headers.
+get_target_property(mitcad_kernel_bridge_sources mitcad_kernel_bridge SOURCES)
+list(FILTER mitcad_kernel_bridge_sources INCLUDE REGEX "\\.cpp$")
+get_target_property(mitcad_kernel_bridge_headers mitcad_kernel_bridge INTERFACE_SOURCES)
+target_sources(mitcad_bridge
+  PRIVATE ${mitcad_kernel_bridge_sources}
+  PUBLIC ${mitcad_kernel_bridge_headers})
+# The kernel's headers keep their paths, mitcad_bridge/kernel/shape.h: one
+# line each that includes the generated header, whose folder has its
+# target's name. In front of mitcad_bridge's own headers: a build folder
+# from before the split still holds the kernel's there, no longer generated.
+set(mitcad_kernel_bridge_forwards "${CMAKE_CURRENT_BINARY_DIR}/kernel_bridge_headers")
+set(mitcad_kernel_bridge_folder "/include/mitcad_kernel_bridge/")
+foreach(header IN LISTS mitcad_kernel_bridge_headers)
+  string(FIND "${header}" "${mitcad_kernel_bridge_folder}" at REVERSE)
+  if(at EQUAL -1)
+    # rust/cxx.h, the same for both.
+    continue()
+  endif()
+  string(LENGTH "${mitcad_kernel_bridge_folder}" length)
+  math(EXPR at "${at} + ${length}")
+  string(SUBSTRING "${header}" ${at} -1 path)
+  file(CONFIGURE OUTPUT "${mitcad_kernel_bridge_forwards}/mitcad_bridge/${path}"
+    CONTENT "#pragma once\n#include \"mitcad_kernel_bridge/${path}\"\n" @ONLY)
+endforeach()
+target_include_directories(mitcad_bridge BEFORE PUBLIC "${mitcad_kernel_bridge_forwards}")
+target_include_directories(mitcad_bridge PUBLIC
+  "${CMAKE_CURRENT_BINARY_DIR}/corrosion_generated/cxxbridge/mitcad_kernel_bridge/include")
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -554,6 +596,11 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/flatten.cpp
   cpp/bridge/flatten.hpp)
+
+# Solids given face by face: a board folded along a curved line (mitcad#6787).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/exact_body.cpp
+  cpp/bridge/exact_body.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -835,7 +882,11 @@ if(BUILD_TESTING)
   endfunction()
 
   mitcad_cargo_test(core.model mitcad-model
-    READS app/browser/DocumentSnapshot.hpp tools/libraries/profiles/linear-belts.json)
+    READS app/browser/DocumentSnapshot.hpp)
+  # Commands above the MitCad model that nothing in the model calls (docs/development.md).
+  mitcad_cargo_test(core.model_commands mitcad-model-commands)
+  # CAM's commands above the model (mitcad#6409).
+  mitcad_cargo_test(core.model_cam mitcad-model-cam)
   # The general sketch below the model's core (mitcad#780).
   mitcad_cargo_test(core.sketch mitcad-sketch)
   # The Kernel trait and the base data below the model, and the mock
@@ -843,6 +894,9 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.model_base mitcad-model-base
     READS app/framework/ModelMessageTemplates.cpp docs/user-guide/*.md)
   mitcad_cargo_test(core.model_testkit mitcad-model-testkit)
+  # Taken out of the model (mitcad#6408).
+  mitcad_cargo_test(core.model_leaves mitcad-model-leaves
+    READS tools/libraries/profiles/linear-belts.json)
   # The JSON api above the model (mitcad#777).
   mitcad_cargo_test(core.model_api mitcad-model-api)
   # The drawing layout and writers above the model (mitcad#777).
@@ -1014,10 +1068,11 @@ if(BUILD_TESTING)
   # also model_import's private file of inline bytes and its live plan,
   # which the bridges call (mitcad#4433).
   mitcad_cargo_test(core.mcp mitcad-mcp)
-  # The bridges' crate (mitcad-ffi-bridges, core/ffi) has no ctest here and
-  # no test binary (mitcad#4433, core/ffi/Cargo.toml): its programs link
-  # only with the C++ bridge, the geometry library and OCCT, which the
-  # crates' test builds do not wait for. Its logic with unit tests lives in
+  # The bridges' crates (mitcad-ffi-bridges, core/ffi, and those it is split
+  # into, core/ffi-kernel, -queries, -commands and -imports) have no ctest
+  # here and no test binary (mitcad#4433, core/ffi/Cargo.toml): their
+  # programs link only with the C++ bridge, the geometry library and OCCT,
+  # which the crates' test builds do not wait for. Their logic with unit tests lives in
   # the crates below it, tested above.
 
   # The USDZ writer and its checking reader (mitcad#123; no OCCT).
@@ -1115,10 +1170,10 @@ if(BUILD_TESTING)
   # cases, the pre-check's messages, the direct and iterative solvers.
   # Topology optimisation's benchmarks against the published values and its
   # manufacturing constraints (tests/topology/benchmarks.rs and
-  # constraints.rs, mitcad#4810) run full optimisations: minutes each in a
-  # debug build, more than the default timeout together. They are parts of
-  # their own with a longer timeout, beside the rest; ctest runs the parts
-  # at the same time.
+  # constraints.rs, mitcad#4810) run full optimisations, each up to hundreds
+  # of designs solved. They are parts of their own with a longer timeout,
+  # beside the rest; ctest runs the parts at the same time. The budget of
+  # each is 100 s in a bundle check (mitcad#6549, core/fea/README.md).
   mitcad_cargo_test(core.fea mitcad-fea
     PARTS topology_benchmarks benchmarks:: topology_constraints constraints::)
   set_tests_properties(core.fea.topology_benchmarks core.fea.topology_constraints PROPERTIES TIMEOUT 3600)
@@ -1127,7 +1182,7 @@ if(BUILD_TESTING)
   # refused in words, the cantilever and Lamé's tube solved on generated
   # meshes, and FieldCraft's linear static verification cases on our solver.
   mitcad_cargo_test(core.tetmesh mitcad-tetmesh
-    READS third_party/fieldcraft)
+    READS third_party/fieldcraft third_party/fieldcraft/*.md)
   # The test flight of a model aircraft (mitcad#6077; no OCCT, no kernel):
   # the equations against closed solutions, two published aircraft's
   # motions, wings against the lifting line and past stall, a glider that is
@@ -1214,6 +1269,10 @@ if(BUILD_TESTING)
   # the sides found by their names; moved from the bridges' crate, which
   # has no test binary (mitcad#4444).
   mitcad_cargo_test(core.import-sldprt mitcad-import-sldprt)
+  # The .par, .psm and .asm reader (mitcad#6766; no OCCT) on documents of
+  # its writer: bodies with their names and colours, a flat pattern, a base
+  # and its changes, damaged and unknown files, an assembly's references.
+  mitcad_cargo_test(core.par mitcad-par)
   # The steps and the stop of a long read (mitcad#6090; no OCCT): the count,
   # the end of a stopped read and of its threads.
   mitcad_cargo_test(core.reading mitcad-reading)
@@ -1244,6 +1303,10 @@ if(BUILD_TESTING)
   # sliding lid, the rod in a channel and the sphere against their
   # published values. The long benchmarks need MITCAD_FLOW_BENCHMARKS.
   mitcad_cargo_test(core.flow mitcad-flow)
+  if(APPLE)
+    # The long sphere check can hit the test timeout under parallel load.
+    set_tests_properties(core.flow PROPERTIES RUN_SERIAL TRUE)
+  endif()
   # Its GPU steps against the CPU's on a real adapter, as core.fea_gpu.
   add_test(NAME core.flow_gpu
     COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"

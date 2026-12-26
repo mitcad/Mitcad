@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_types.rs (mitcad#5960): each
+// C++ half of core/ffi-kernel/src/kernel/surface_types.rs (mitcad#5960): each
 // face's surface type for Surface Type Analysis.
 
 #include "mitcad/geometry/shape.hpp"

@@ -10,6 +10,9 @@
 #include <QJsonArray>
 #include <QStringList>
 
+#include "../framework/UserText.hpp"
+#include "CamMessages.hpp"
+
 namespace mitcad::cam {
 namespace {
 
@@ -17,10 +20,11 @@ QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam",
 
 } // namespace
 
-QString holeSelectionWords(const QJsonObject& answer, const std::function<QString(double)>& length) {
+QString holeSelectionWords(const QJsonObject& answer, const std::function<QString(double)>& length,
+                           const QString& unit) {
   const QJsonObject drilled = answer.value(QStringLiteral("drilled")).toObject();
   if (drilled.contains(QStringLiteral("error"))) {
-    return drilled.value(QStringLiteral("error")).toString();
+    return camMessage(userText(drilled.value(QStringLiteral("error")).toString()), unit);
   }
   const QJsonArray holes = answer.value(QStringLiteral("holes")).toArray();
   const QJsonArray picked = drilled.value(QStringLiteral("picked")).toArray();

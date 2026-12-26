@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# One key that starts two-key shortcuts (mitcad#6711, GitHub
+# mitcad/Mitcad#1935) on shortcut-one-key-start.json, as reported: D is the
+# drawing's Dimension by default (the 3D View context, enabled only with a
+# drawing open), and D, F for Fillet, D, C for Chamfer and D, S for Shell
+# are saved (the wrapper writes the settings).
+#   1. Keyboard Shortcuts marks no conflict; D, S recorded again for Shell,
+#      and OK saves the keys.
+#   2. In the 3D view D, F starts Fillet, D, C Chamfer and D, S Shell; D
+#      alone starts nothing, as no Dimension has it there.
+#   3. In the drawing D starts Dimension at once: the model's D, F, which
+#      would leave the drawing, does not hold it back.
+# shortcut-one-key-start-pause.mitcad-ui has D for the 3D view's Dimension.
+# Run by tools/ui-shortcut-one-key-start-test.sh.
+wait-idle 30
+expect-ever '^Timeline Extrude1 at '
+
+# 1. No conflict in the window, and OK saves the keys.
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Keyboard Shortcuts marked conflicts: none$'
+focus-widget shortcutSearch
+type "D, S"
+key Down
+wait-log '^Keyboard Shortcuts row: Shell \| [^|]+ \| D, S$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Shell \| '
+key d s Return
+wait-log '^Keyboard Shortcuts key: Shell \| [^|]+ = D, S$'
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-no-log '^Keyboard Shortcuts conflict'
+
+# 2. The two-key shortcuts in the 3D view, and D alone.
+focus-widget modelView
+mark
+key d f
+wait-log '^Command Fillet started$'
+key Escape
+wait-log '^Command Fillet cancelled$'
+wait-idle
+focus-widget modelView
+mark
+key d c
+wait-log '^Command Chamfer started$'
+key Escape
+wait-log '^Command Chamfer cancelled$'
+wait-idle
+focus-widget modelView
+mark
+key d s
+wait-log '^Command Shell started$'
+key Escape
+wait-log '^Command Shell cancelled$'
+wait-idle
+focus-widget modelView
+mark
+key d
+sleep 1500
+wait-idle
+expect-no-log '^Command .+ started$|^Drawing tool: '
+key Escape
+wait-idle
+
+# 3. D in the drawing.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+focus-widget drawingSheet
+mark
+key d
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+expect-no-log '^Shortcut sequence '
+expect-never 'Conflicting saved shortcuts are disabled|Disabled shortcut pressed|TestDriver: FAIL'

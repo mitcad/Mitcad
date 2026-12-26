@@ -4,7 +4,7 @@ Part of the [import documents](../README.md#documents).
 
 mitcad#60, stage 4. [core/ipt](../../ipt/README.md#assemblies) reads the
 assembly (referenced files, occurrences, placements, the range boxes and
-display transforms the file stores); `core/ffi/src/iam_import.rs` makes
+display transforms the file stores); `core/ffi-imports/src/iam_import.rs` makes
 MitCad's components and occurrences of them and imports each part with
 the `.ipt` import above, in a document of its own: its bodies become a
 base feature of a component, or with `--history` its replayed design is

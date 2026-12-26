@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The `hole_sizes` query (mitcad#903): the clearance holes of ISO 273 and
 //! the head recesses (counterbore, countersink, counterdrill) of the ISO
-//! metric screw sizes, from `core/model/data/hole_sizes.json`, which the
+//! metric screw sizes, from `core/model-leaves/data/hole_sizes.json`, which the
 //! Hole panel fills its fields from; with a thread's `major` diameter, also
 //! a tapped hole's countersink, and with its `thread` the screw size its
 //! counterbore and counterdrill come from (mitcad#980). For printed parts

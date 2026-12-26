@@ -6123,11 +6123,16 @@ mod tests {
         assert!(!structural("mullion"));
         let p = plan(&model, &e).unwrap();
         let (position, depth, areas) = extrusion_of(&p.solid);
-        assert!((depth - 8.0 * FOOT_MM).abs() < 1e-9);
+        assert!((depth - 8.0 * FOOT_MM).abs() < 1e-6);
         assert_eq!(areas, 1);
         // Along -z from the instance's origin.
         assert!((math::column(&position, 2)[2] + 1.0).abs() < 1e-9);
-        assert!((math::origin(&position)[0] - 10.0 * FOOT_MM).abs() < 0.5 * FOOT_MM);
+        // At a border: all of its width on one side of the path at x = 10,
+        // not on the other side nor centred on it.
+        let (lo, hi) = mitcad_import_ifc::transform::bounds(&p.solid).unwrap();
+        for (at, want) in [(lo[0], 9.8), (hi[0], 10.0), (lo[1], -0.2), (hi[1], 0.2)] {
+            assert!((at / FOOT_MM - want).abs() < 1e-6, "{lo:?} {hi:?}: {want}");
+        }
     }
 
     #[test]

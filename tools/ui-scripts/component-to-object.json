@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/component-to-object.mitcad-ui (mitcad#6559). Part:1 (C1, O1): a 10 mm cube F1.b0 at the origin, its F1:side1 at x = 10. Rail:1 (C2, O2) at x = 90: the construction plane Plane1 (F2), 12 mm along its X axis, at x = 102 in the design. The root is active."},
+  {"cmd": "create_component", "name": "Part"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Rail", "transform": {"translation": [90, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "yz", "distance": 12}}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"feature": "F1", "status": "ok", "bodies": 1, "instances": 1}},
+  {"expect": {"feature": "F2", "status": "ok"}}
+]

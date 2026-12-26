@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamTracePanel.cpp app/cam/CamOperationSections.cpp
-# check-all sources: core/model/src/document/cam/trace.rs core/cam/src/ops/trace.rs
+# check-all sources: core/model-cam/src/document/cam/trace.rs core/cam/src/ops/trace.rs
 # check-all sources: tools/ui-scripts/cam-trace.mitcad-ui tools/cli/tests/cam_trace.json
 # Trace's panel (app/COMMANDS.md "Trace's panel"), the input script
 # tools/ui-scripts/cam-trace.mitcad-ui on the design of

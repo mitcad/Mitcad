@@ -360,7 +360,8 @@ fn only_a_library_look_with_embedded_images_takes_a_set() {
 }
 
 // GitHub mitcad/Mitcad#1699 (mitcad#5142): a body given a textured library
-// look and then Default again saves as it was before, without the set.
+// look and then Default again saves as it was before, without the set, and
+// Optimize Design has nothing to list at any step.
 #[test]
 fn a_body_back_to_default_saves_without_the_set() {
     let mut doc = block();
@@ -372,6 +373,9 @@ fn a_body_back_to_default_saves_without_the_set() {
     embed(&mut doc, "wood_walnut", walnut_set());
     let used = doc.to_json();
     assert_eq!(kept_sets(&used), ["wood_walnut"]);
+    let unused = |doc: &Document<MockKernel>| query(doc, json!({"query": "unused_resources"}));
+    let nothing = json!({"kinds": [], "bytes": 0});
+    assert_eq!(unused(&doc), nothing);
     for tag in 1..=4 {
         assert_eq!(used.matches(&base64(&png(tag))).count(), 1, "image {tag}");
     }
@@ -389,6 +393,7 @@ fn a_body_back_to_default_saves_without_the_set() {
         assert!(!saved.contains(&base64(&png(tag))), "image {tag}");
     }
     assert_eq!(saved, before);
+    assert_eq!(unused(&doc), nothing);
     let loaded = round_trips(&saved);
     assert!(loaded.library_looks().is_empty());
 
@@ -405,6 +410,7 @@ fn a_body_back_to_default_saves_without_the_set() {
     );
     assert_eq!(listed(&doc, "wood_walnut")["texture"]["embedded"], true);
     assert_eq!(doc.to_json(), used);
+    assert_eq!(unused(&doc), nothing);
     round_trips(&used);
 }
 

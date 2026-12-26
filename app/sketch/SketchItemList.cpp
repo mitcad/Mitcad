@@ -276,6 +276,12 @@ QString curveIcon(const CurveData& curve) {
 
 // A constraint's icon: its constraint command's.
 QString constraintIcon(const QString& type) {
+  // On a spline handle or a control polygon segment (mitcad#6573).
+  for (const QString& on : {QStringLiteral("handle_"), QStringLiteral("segment_")}) {
+    if (type.startsWith(on)) {
+      return constraintIcon(type.mid(on.size()));
+    }
+  }
   if (type == QStringLiteral("horizontal") || type == QStringLiteral("vertical") ||
       type == QStringLiteral("horizontal_points") || type == QStringLiteral("vertical_points")) {
     return QStringLiteral("horizontal-vertical");
@@ -743,6 +749,9 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"fit_lines_and_arcs", "polyline", tr("Fit to Lines and Arcs")},
       {"check", "check-geometry", tr("Check Sketch")},
       {"clean_up", "mesh-repair", tr("Clean Up")},
+      // Airfoils (mitcad#6184).
+      {"airfoil", "airfoil", tr("Airfoil")},
+      {"edit_airfoil", "airfoil", tr("Edit Airfoil")},
   };
   cell.name = tr("Sketch Step");
   cell.icon = QStringLiteral("sketch");
@@ -1025,6 +1034,9 @@ void SketchItemList::schedulePlaces() {
 }
 
 void SketchItemList::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || !showing()) {
     return;
   }
@@ -1295,6 +1307,9 @@ void SketchItemList::placeHoverList(const QRect& cellRect) {
   }
   // A tool window is placed on the screen, a child in its window.
   m_hover->move(m_hover->isWindow() || parent == nullptr ? at : parent->mapFromGlobal(at));
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Logged in the coordinates the cells' places are logged in.
   QWidget* host = GlassCard::hostWindow(this);
   const auto place = [host](const QRect& area) {
@@ -1434,6 +1449,9 @@ void SketchItemList::addDeleteAction(QMenu& menu, const QString& constraint, QSt
 }
 
 void SketchItemList::logRowPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!m_hover || !m_hover->isVisible() || m_hoverRows == nullptr) {
     return;
   }
@@ -1766,13 +1784,13 @@ QString SketchItemList::word() const {
   return m_mode == Mode::Preview ? QStringLiteral("Sketch preview step") : QStringLiteral("Sketch step");
 }
 
-bool SketchItemList::showPreview(const QString& sketch, const QJsonObject& data) {
+bool SketchItemList::showPreview(const QString& sketch, const QJsonObject& sketchData) {
   if (m_mode != Mode::Preview) {
     return false;
   }
   hoverPreviewStep(QString());
   auto model = std::make_unique<SketchModel>();
-  if (sketch.isEmpty() || !model->load(data)) {
+  if (sketch.isEmpty() || !model->load(sketchData)) {
     clearPreview();
     return false;
   }

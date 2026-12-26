@@ -40,6 +40,10 @@
 #include "../src/thread_options.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/hole.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/thread.hpp"
 
 namespace test {
 namespace {

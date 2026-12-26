@@ -83,6 +83,12 @@ struct ProjectSettingsHost {
 // host then refreshes the panel.
 void showProjectSettings(QWidget* parent, const QString& root, const ProjectSettingsHost& host);
 
+// The name the project in `root` (Local or Git) is shown by on this
+// computer, the dialog's Display name ("" the default name comes back):
+// written by the dialog and by the Start page's Rename… (mitcad#6695).
+// set_project_settings' answer, with the core's `error` when refused.
+QJsonObject setProjectDisplayName(const QString& root, const QString& name);
+
 // Project Settings of a MitCad Cloud project's working copy (mitcad#2628):
 // its folder, the Storage (MitCad Cloud; a MitCad Cloud project is not
 // moved back here, so Local and Git are off), where it is in MitCad Cloud

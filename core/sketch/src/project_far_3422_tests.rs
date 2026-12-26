@@ -165,6 +165,11 @@ fn ends_that_meet_within_rounding_far_from_the_origin_share_points() {
         let made = entities(&project(&curves, &SketchFrame::XY), &mut fresh_ids());
         let points = made.iter().filter(|e| e.is_point()).count();
         assert_eq!(points, 4, "at {x0}: {made:?}");
+        assert_eq!(made.len() - points, 4, "at {x0}: {made:?}");
+        assert!(
+            made.iter().all(|e| e.fixed && e.reference),
+            "at {x0}: {made:?}"
+        );
     }
 }
 

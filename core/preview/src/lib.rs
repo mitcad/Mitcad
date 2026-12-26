@@ -43,3 +43,10 @@ pub use shading::{
 };
 #[cfg(test)]
 mod shading_tests;
+
+// A mesh's border and sharp edges as lines (mitcad#6849): what the view
+// outlines of a mesh body.
+pub mod mesh_outline;
+pub use mesh_outline::mesh_outline;
+#[cfg(test)]
+mod mesh_outline_tests;

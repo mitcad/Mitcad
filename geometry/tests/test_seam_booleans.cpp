@@ -67,6 +67,7 @@
 
 #include "bundled_test.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/query.hpp"
 
 namespace {

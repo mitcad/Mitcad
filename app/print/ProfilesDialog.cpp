@@ -31,6 +31,8 @@
 #include <QtLogging>
 
 #include "../browser/DocumentHost.hpp"
+#include "../framework/DesignWindows.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
@@ -178,6 +180,9 @@ void ProfilesDialog::refresh() {
 
 void ProfilesDialog::hideEvent(QHideEvent* event) {
   QDialog::hideEvent(event);
+  if (hiddenWithDesign(this)) {
+    return; // it comes back with its design's tab (mitcad#6691)
+  }
   qDebug().noquote() << QStringLiteral("%1 closed%2").arg(m_log, m_changed ? QStringLiteral(" after changes")
                                                                           : QString());
   if (m_changed) {
@@ -1150,6 +1155,9 @@ void ProfilesPanel::scheduleLogPlaces() {
 }
 
 void ProfilesPanel::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // In the main window's coordinates (the parent of the panel's window), as
   // the other logged places.
   if (!isVisible() || window()->parentWidget() == nullptr) {

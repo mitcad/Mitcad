@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/point_clouds.rs (mitcad#2240): the exact
+// C++ half of core/ffi-kernel/src/kernel/point_clouds.rs (mitcad#2240): the exact
 // distance of points from a body's faces and the nearest points of them,
 // for Point Cloud Deviation.
 

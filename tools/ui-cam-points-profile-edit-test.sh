@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/MainWindowCamTurning.cpp app/cam/CamToolpaths.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/view/CamToolpathOverlay.cpp
-# check-all sources: core/model/src/cam core/model/src/document/cam.rs
+# check-all sources: core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs
 # check-all sources: tools/ui-scripts/cam-points-profile-edit.mitcad-ui tools/ui-scripts/cam-turning.json
 # A lathe setup's points profiles edited from the operation, copied and
 # shown (mitcad#2767, app/COMMANDS.md "Points profiles edited, copied and

@@ -155,11 +155,7 @@ impl Numbers {
 pub struct Tunnel {
     pub frame: Frame,
     pub numbers: Numbers,
-    /// The outermost box in the finest cells, and each finer box in the
-    /// cells of the one around it.
-    cells: [usize; 3],
-    boxes: Vec<([usize; 3], [usize; 3])>,
-    origin: Vec3,
+    laid: Laid,
     /// The wind in cells per step.
     pub speed: f64,
     viscosity: f64,
@@ -311,11 +307,103 @@ impl Tunnel {
             .map(|body| body as u32);
         let speed = SPEED.min(MOST_VISCOSITY * reynolds / across);
 
+        let floor = problem.ground.map(|gap| -half[2] - gap);
+        let (laid, laid_low) = Laid::around(length, half, h, floor);
+        Ok(Self {
+            frame,
+            numbers: Numbers {
+                length,
+                frontal_area: frontal_area(&bodies),
+                reynolds,
+                mach,
+                cells_across: across,
+                cell_size: h,
+                checked: held && thin.is_none(),
+                thin,
+            },
+            laid,
+            speed,
+            viscosity: speed * across / reynolds,
+            bodies,
+            // A ground below the tunnel is too far to be felt.
+            ground: floor.is_some() && laid_low == 0,
+            low: half.map(|v| -v),
+            high: half,
+        })
+    }
+
+    /// The cells the solve keeps, with the layers around the boxes.
+    pub fn cells(&self) -> usize {
+        self.laid.count()
+    }
+
+    /// The bytes a solve needs: the populations, what each cell is and the
+    /// mean.
+    pub fn memory(&self) -> u64 {
+        const BYTES: usize = 27 * 4 + 4 + 16;
+        (self.cells() * BYTES) as u64
+    }
+
+    /// The cell updates in one step of the outermost box.
+    pub fn updates(&self) -> f64 {
+        self.laid.updates()
+    }
+
+    /// The finest box's steps in one of the outermost.
+    pub fn substeps(&self) -> usize {
+        self.laid.substeps()
+    }
+
+    /// Lengths of the body the wind travels in one step of the outermost
+    /// box.
+    pub fn travel(&self) -> f64 {
+        self.speed * self.substeps() as f64 / self.numbers.cells_across
+    }
+
+    /// The boxes ready to step.
+    pub fn tank(&self) -> Result<Tank, FlowError> {
+        let wind = [self.speed, 0.0, 0.0];
+        let far = || Side::Far(wind);
+        let floor = if self.ground {
+            Side::Wall(std::sync::Arc::new(move |_| wind))
+        } else {
+            far()
+        };
+        let bodies = |grid: &mitcad_voxel::VoxelGrid| cuts(grid, &self.bodies);
+        Tank::new(&Layout {
+            origin: self.laid.origin,
+            size: self.numbers.cell_size * self.substeps() as f64,
+            cells: self.laid.cells,
+            boxes: self.laid.boxes.clone(),
+            sides: [[far(), Side::Outlet], [far(), far()], [floor, far()]],
+            viscosity: self.viscosity,
+            bodies: &bodies,
+            start: stirred(self.speed, self.low, self.high, self.numbers.length),
+            centre: [0.0; 3],
+        })
+    }
+}
+
+/// Boxes of cells laid around bodies.
+#[derive(Clone, Debug)]
+pub(crate) struct Laid {
+    /// The outermost box in its cells, and each finer box in the cells of the
+    /// one around it.
+    pub cells: [usize; 3],
+    pub boxes: Vec<([usize; 3], [usize; 3])>,
+    /// The outermost box's lowest corner (mm from the bodies' middle).
+    pub origin: Vec3,
+}
+
+impl Laid {
+    /// The boxes around bodies of middle dimension `length` and half sizes
+    /// `half`, with cells of `h` at them, down to a ground at `floor`; and the
+    /// lowest layer along Z, counted from the bodies' middle or the ground.
+    pub fn around(length: f64, half: Vec3, h: f64, floor: Option<f64>) -> (Self, i64) {
         // The boxes in the finest cells from the bodies' middle (from the
         // ground upwards), each on the cells of the box around it, which
         // leaves it two of them.
         let wide = length.max((4.0 * half[1] * half[2]).sqrt());
-        let floor = problem.ground.map(|gap| -half[2] - gap);
         let base = [0.0, 0.0, floor.unwrap_or(0.0)];
         let mut spans: Vec<([i64; 3], [i64; 3])> = Vec::with_capacity(ROOM.len());
         for (k, [ahead, behind, beside]) in ROOM.iter().enumerate() {
@@ -367,33 +455,19 @@ impl Tunnel {
                 )
             })
             .collect();
-        Ok(Self {
-            frame,
-            numbers: Numbers {
-                length,
-                frontal_area: frontal_area(&bodies),
-                reynolds,
-                mach,
-                cells_across: across,
-                cell_size: h,
-                checked: held && thin.is_none(),
-                thin,
+        let origin = [0, 1, 2].map(|d| base[d] + outer_low[d] as f64 * h);
+        (
+            Self {
+                cells,
+                boxes,
+                origin,
             },
-            cells,
-            boxes,
-            origin: [0, 1, 2].map(|d| base[d] + outer_low[d] as f64 * h),
-            speed,
-            viscosity: speed * across / reynolds,
-            bodies,
-            // A ground below the tunnel is too far to be felt.
-            ground: floor.is_some() && outer_low[2] == 0,
-            low: half.map(|v| -v),
-            high: half,
-        })
+            outer_low[2],
+        )
     }
 
     /// The cells the solve keeps, with the layers around the boxes.
-    pub fn cells(&self) -> usize {
+    pub fn count(&self) -> usize {
         let mut cells = self.cells;
         let mut total = cells.iter().map(|c| c + 2).product::<usize>();
         for (low, high) in &self.boxes {
@@ -401,13 +475,6 @@ impl Tunnel {
             total += cells.iter().map(|c| c + 6).product::<usize>();
         }
         total
-    }
-
-    /// The bytes a solve needs: the populations, what each cell is and the
-    /// mean.
-    pub fn memory(&self) -> u64 {
-        const BYTES: usize = 27 * 4 + 4 + 16;
-        (self.cells() * BYTES) as u64
     }
 
     /// The cell updates in one step of the outermost box.
@@ -423,35 +490,6 @@ impl Tunnel {
     /// The finest box's steps in one of the outermost.
     pub fn substeps(&self) -> usize {
         1 << self.boxes.len()
-    }
-
-    /// Lengths of the body the wind travels in one step of the outermost
-    /// box.
-    pub fn travel(&self) -> f64 {
-        self.speed * self.substeps() as f64 / self.numbers.cells_across
-    }
-
-    /// The boxes ready to step.
-    pub fn tank(&self) -> Result<Tank, FlowError> {
-        let wind = [self.speed, 0.0, 0.0];
-        let far = || Side::Far(wind);
-        let floor = if self.ground {
-            Side::Wall(std::sync::Arc::new(move |_| wind))
-        } else {
-            far()
-        };
-        let bodies = |grid: &mitcad_voxel::VoxelGrid| cuts(grid, &self.bodies);
-        Tank::new(&Layout {
-            origin: self.origin,
-            size: self.numbers.cell_size * self.substeps() as f64,
-            cells: self.cells,
-            boxes: self.boxes.clone(),
-            sides: [[far(), Side::Outlet], [far(), far()], [floor, far()]],
-            viscosity: self.viscosity,
-            bodies: &bodies,
-            start: stirred(self.speed, self.low, self.high, self.numbers.length),
-            centre: [0.0; 3],
-        })
     }
 }
 
@@ -481,7 +519,7 @@ pub fn stirred(speed: f64, low: Vec3, high: Vec3, length: f64) -> Start {
 
 /// The volume a closed surface encloses, positive with its triangles
 /// counter-clockwise seen from outside.
-fn volume(surface: &[[Vec3; 3]]) -> f64 {
+pub(crate) fn volume(surface: &[[Vec3; 3]]) -> f64 {
     let Some(first) = surface.first() else {
         return 0.0;
     };

@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: MIT
+# Airfoil and Edit Airfoil (mitcad#6184) on sketch-airfoil.json's Sketch1
+# (two fixed framing points at (-30, -100) and (380, 100), no parameters):
+#   1. Airfoil starts at a NACA 2412; its section Position folds; with the named values Chord = 300 mm
+#      and Thickness = 12 % and Cancel, no curve, no parameter and no undo
+#      step is left.
+#   2. The same with an incidence of 4 deg about the quarter chord at
+#      (75, 0): the preview has the chord from (0.183, 5.232) to
+#      (299.452, -15.695); OK, Undo and Redo.
+#   3. A parameter outside the sketch, Depth = Chord * Thickness, is 36 mm;
+#      the section's area is 0.0822821 of the chord squared, 7405.4 mm^2. A
+#      Chord of 400 mm: 48 mm and 13165.1 mm^2.
+#   4. A double-click on the upper surface opens Edit Airfoil with its
+#      values. NACA 0012 with a sharp trailing edge, then Cancel: the
+#      section is as it was.
+#   5. A thickness of 15 % and a sharp trailing edge, OK: Depth is 60 mm
+#      and the area 16355.5 mm^2; Undo gives the trailing edge back.
+# The areas are integrated from the profile's formulas (docs/airfoils.md).
+# The wrappers replace ENTER_SKETCH with the frontend's ordinary timeline
+# activation and run it in the Floating and the Docked layout:
+# tools/ui-sketch-airfoil-test.sh (Linux), tools/ui-macos-sketch-airfoil-test.sh
+# (macOS) and tools/ui-windows-sketch-airfoil-test.ps1 (Windows).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth before
+
+# 1. Cancelled: nothing stays.
+mark
+command sketch.airfoil
+wait-log '^Command Airfoil started'
+wait-log '^Preview Airfoil drawn: k[0-9]+, upper c[0-9]+, lower c[0-9]+, trailing edge c[0-9]+, chord from \(0\.000, 0\.000\) to \(100\.000, 0\.000\), pivot \(0\.000, 0\.000\)$'
+wait-idle
+expect-input-text designation '^NACA 2412$'
+button '^Position$' headingButton_chord
+wait-log '^Panel Airfoil section Position folded$'
+button '^Position$' headingButton_chord
+wait-log '^Panel Airfoil section Position shown$'
+wait-idle
+type-in '^Panel Airfoil input thickness_ratio at ' 'Thickness = 12 %'
+type-in '^Panel Airfoil input chord at ' 'Chord = 300 mm'
+wait-log '^Preview Airfoil drawn: .* chord from \(0\.000, 0\.000\) to \(300\.000, 0\.000\), '
+wait-idle
+mark
+button '^Cancel$'
+wait-log '^Command Airfoil cancelled'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0' '^null$'
+expect-model-parameter Chord absent
+expect-model-parameter Thickness absent
+expect-model-parameter d1 absent
+
+# 2. Made, undone and made again.
+mark
+command sketch.airfoil
+wait-log '^Command Airfoil started'
+wait-log '^Preview Airfoil drawn: '
+wait-idle
+type-in '^Panel Airfoil input thickness_ratio at ' 'Thickness = 12 %'
+type-in '^Panel Airfoil input chord at ' 'Chord = 300 mm'
+type-in '^Panel Airfoil input incidence_angle at ' '4 deg'
+type-in '^Panel Airfoil input pivot_ratio at ' '25 %'
+type-in '^Panel Airfoil input x at ' '75 mm'
+wait-log '^Preview Airfoil drawn: .*, trailing edge c[0-9]+, chord from \(0\.183, 5\.232\) to \(299\.452, -15\.695\), pivot \(75\.000, 0\.000\)$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-airfoil-preview.png'
+button '^OK$'
+wait-log '^Added airfoil .*trailing edge standard, chord .*300 mm, incidence 4 deg, pivot 25 %, at 75 mm, 0 mm$'
+wait-log '^Added Airfoil'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 2412$'
+capture-model-text edge '{"query":"sketch","uid":"F1"}' 'airfoils.0.trailing_edge'
+expect-model-parameter Chord 300 model
+mark
+command edit.undo
+wait-log '^Undo: Add Airfoil to Sketch1$'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0' '^null$'
+expect-model-parameter Chord absent
+command edit.redo
+wait-log '^Redo: Add Airfoil to Sketch1$'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.trailing_edge' '^${edge}$'
+expect-model-parameter Thickness 0.12 model
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 3. The named values used elsewhere, and a longer chord.
+model-command '{"cmd":"add_parameter","name":"Depth","unit":"mm","expression":"Chord * Thickness"}'
+wait-idle
+expect-model-parameter Depth 36
+capture-model-number area '{"query":"profiles","sketch":"F1","point":[100,0],"measures":true}' 0.area
+expect-near ${area} 7405.388 0.0001
+model-command '{"cmd":"set_parameter","name":"Chord","expression":"400 mm"}'
+wait-idle
+expect-model-parameter Depth 48
+capture-model-number area '{"query":"profiles","sketch":"F1","point":[100,0],"measures":true}' 0.area
+expect-near ${area} 13165.135 0.0001
+
+# 4. Opened again by a double-click on the upper surface (at 42 % of the
+# chord, 25 mm from the chord line), changed and cancelled.
+mark
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture-undo-depth before
+mark
+sketch-dblclick 146.040 25.943
+wait-log '^Command Edit Airfoil started'
+wait-log '^Preview Edit Airfoil drawn: .*, trailing edge ${edge}, chord from \(-24\.756, 6\.976\) to \(374\.269, -20\.927\), '
+wait-idle
+expect-input-text designation '^NACA 2412$'
+expect-input-text thickness_ratio '^12 %$'
+expect-input-text chord '^400 mm$'
+expect-input-text incidence_angle '^4 deg$'
+expect-input-text pivot_ratio '^25 %$'
+expect-choice-text trailing_edge '^Standard$'
+mark
+type-in '^Panel Edit Airfoil input designation at ' 'NACA 0012'
+qt-choice input_trailing_edge 'Sharp'
+wait-log '^Preview Edit Airfoil drawn: .*, trailing edge none, '
+wait-idle
+expect-input-text camber_ratio '^0 %$'
+mark
+button '^Cancel$'
+wait-log '^Command Edit Airfoil cancelled'
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 2412$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.trailing_edge' '^${edge}$'
+
+# 5. Thicker and sharp.
+mark
+sketch-dblclick 146.040 25.943
+wait-log '^Command Edit Airfoil started'
+wait-log '^Preview Edit Airfoil drawn: '
+wait-idle
+mark
+type-in '^Panel Edit Airfoil input thickness_ratio at ' '15 %'
+qt-choice input_trailing_edge 'Sharp'
+wait-log '^Preview Edit Airfoil drawn: .*, trailing edge none, '
+wait-idle
+expect-input-text designation '^NACA 2415$'
+screenshot '${MITCAD_TEST_WORK}/sketch-airfoil-edited.png'
+button '^OK$'
+wait-log '^Edited airfoil k[0-9]+, NACA 2415, trailing edge sharp, chord 400 mm, '
+wait-log '^Added Edit Airfoil'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.trailing_edge' '^null$'
+expect-model-parameter Depth 60
+capture-model-number area '{"query":"profiles","sketch":"F1","point":[100,0],"measures":true}' 0.area
+expect-near ${area} 16355.489 0.0001
+mark
+command edit.undo
+wait-log '^Undo: Edit Airfoil in Sketch1$'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.trailing_edge' '^${edge}$'
+expect-model-parameter Depth 48
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

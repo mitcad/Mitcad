@@ -2,7 +2,9 @@
 //! The tool changes of a program: a macro changer's trip to the rack
 //! through a zone, flagged at its line; the same trip clear, the rack
 //! itself not counted; the travel after a manual change from the park
-//! position, and from above the last cut without one.
+//! position, and from above the last cut without one; the changer's moves
+//! that start where the program does not say, which are not checked and
+//! said so, a T line among them where T alone changes the tool.
 
 use serde_json::json;
 
@@ -384,4 +386,276 @@ fn a_change_contact_goes_before_its_operations_own() {
             (1, None),
         ]
     );
+}
+
+/// A program posted for LinuxCNC, which takes manual G-code and a work
+/// offset per copy.
+fn posted_linuxcnc(p: &Program, m: &Machine) -> Posted {
+    post_with_lines(
+        p,
+        dialect("linuxcnc").unwrap().as_ref(),
+        &PostSettings::default(),
+        Some(m),
+    )
+    .unwrap()
+}
+
+/// The check of a program posted for LinuxCNC, with these spindles for its
+/// operations.
+fn report(p: &Program, m: &Machine, models: &[SpindleModel]) -> CollisionReport {
+    check_tool_changes_per_operation(
+        p,
+        m,
+        &AT,
+        models,
+        &obstacles(m),
+        &posted_linuxcnc(p, m),
+        &CollisionOptions::default(),
+    )
+    .unwrap()
+}
+
+fn checked(p: &Program, m: &Machine, models: &[SpindleModel]) -> Vec<Collision> {
+    report(p, m, models).collisions
+}
+
+#[test]
+fn the_spindle_going_back_to_the_rack_is_the_operation_befores() {
+    // The extractor up to Z -4 reaches the collet nut (from Z -5 up) of
+    // the tool put away; the other operation has no nut.
+    let m = machine(rack(), rack_zones_with_extractor(-4.0), None);
+    let nut_on_the_way_back = |models: &[SpindleModel]| {
+        checked(&program(), &m, models)
+            .iter()
+            .any(|c| c.part == PartKind::Nut && matches!(c.change, Some(ChangeMove::Unload { .. })))
+    };
+    let none = SpindleModel::default();
+    assert!(nut_on_the_way_back(&[spindle(), none.clone()]));
+    assert!(!nut_on_the_way_back(&[none, spindle()]));
+}
+
+#[test]
+fn a_copy_in_its_own_work_offset_is_read_where_it_cuts() {
+    // The pocket written in G55, 30 mm along X from G54: the way back to
+    // the rack starts where it ends all the same.
+    let m = machine(rack(), rack_zones_with_extractor(-20.0), None);
+    let plain = checked(&program(), &m, &[spindle()]);
+    let mut p = program();
+    p.operations[0].copy = Some(crate::pattern::ProgramCopy {
+        work_offset: 2,
+        shift: [30.0, 0.0],
+    });
+    let copied = checked(&p, &m, &[spindle()]);
+    assert_eq!(plain.len(), 1, "{plain:?}");
+    assert_eq!(copied.len(), 1, "{copied:?}");
+    assert_eq!(copied[0].message, plain[0].message);
+    for k in 0..3 {
+        assert!(
+            (copied[0].at[k] - plain[0].at[k]).abs() < 0.01,
+            "{copied:?}"
+        );
+    }
+}
+
+#[test]
+fn manual_g_code_is_not_read_and_the_changes_after_it_are() {
+    // The block's lines are the user's own: a parameter in them stops no
+    // check. The tool is taken again after it, and the travel from the
+    // rack to the hole runs over a box half way.
+    let zones = vec![zone(
+        "the dust extractor",
+        [370.0, 430.0, -200.0],
+        [410.0, 470.0, -20.0],
+    )];
+    let m = machine(rack(), zones, None);
+    let mut p = program();
+    p.manual.push(crate::turning::ManualBlock {
+        name: "Clamp change".into(),
+        at: 1,
+        lines: vec!["#100=1".into(), "M0".into()],
+    });
+    let hits = checked(&p, &m, &[spindle()]);
+    assert!(
+        hits.iter()
+            .any(|c| c.operation == 1 && c.change == Some(ChangeMove::Travel)),
+        "{hits:?}"
+    );
+}
+
+/// What was not checked: the operation, the step and why.
+fn not_checked(r: &CollisionReport) -> Vec<(usize, ChangeMove, UnknownPosition)> {
+    r.unchecked
+        .iter()
+        .map(|u| (u.operation, u.change, u.why))
+        .collect()
+}
+
+const LOAD_1: ChangeMove = ChangeMove::Load { line: 1 };
+
+#[test]
+fn the_first_way_to_the_rack_is_reported_as_not_checked() {
+    // The program goes up in Z first; X and Y come with the changer's own
+    // first line. The second change starts from the pocket's end: known.
+    let m = machine(rack(), rack_zones_with_extractor(-40.0), None);
+    let p = program();
+    let r = report(&p, &m, &[spindle()]);
+    assert_eq!(
+        not_checked(&r),
+        vec![(0, LOAD_1, UnknownPosition::ProgramStart)]
+    );
+    let posted = posted_linuxcnc(&p, &m);
+    let line = r.unchecked[0].line.unwrap();
+    assert_eq!(text_of(&posted, line), "G53 G0 X20 Y750");
+    assert!(r.collisions.is_empty(), "{:?}", r.collisions);
+    // The whole program's check says the same.
+    let whole = check_with_tool_changes(
+        &p,
+        &m,
+        &AT,
+        &spindle(),
+        &obstacles(&m),
+        &posted,
+        &CollisionOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(whole.unchecked, r.unchecked);
+}
+
+#[test]
+fn the_way_to_the_rack_after_manual_g_code_is_reported_as_not_checked() {
+    let m = machine(rack(), rack_zones_with_extractor(-40.0), None);
+    let mut p = program();
+    p.manual.push(crate::turning::ManualBlock {
+        name: "Clamp change".into(),
+        at: 1,
+        lines: vec!["M0".into()],
+    });
+    assert_eq!(
+        not_checked(&report(&p, &m, &[spindle()])),
+        vec![
+            (0, LOAD_1, UnknownPosition::ProgramStart),
+            (1, LOAD_1, UnknownPosition::ManualCode),
+        ]
+    );
+}
+
+#[test]
+fn a_changers_line_that_goes_where_the_program_does_not_say_is_reported() {
+    // A home move and a subprogram: neither they, nor the way up after
+    // them, nor the travel start or end where the program says.
+    for command in ["G28", "M98 P100"] {
+        let ToolChanger::Macro(mut mc) = rack() else {
+            unreachable!();
+        };
+        mc.load = vec![
+            "G53 G0 X{x} Y{y}".into(),
+            command.into(),
+            "G53 G0 Z{safe_z}".into(),
+        ];
+        let m = machine(
+            ToolChanger::Macro(mc),
+            rack_zones_with_extractor(-40.0),
+            None,
+        );
+        let lost = |operation: usize| {
+            [
+                ChangeMove::Load { line: 2 },
+                ChangeMove::Load { line: 3 },
+                ChangeMove::Travel,
+            ]
+            .map(|step| (operation, step, UnknownPosition::Command))
+        };
+        let mut wanted = vec![(0, LOAD_1, UnknownPosition::ProgramStart)];
+        wanted.extend(lost(0));
+        wanted.extend(lost(1));
+        assert_eq!(
+            not_checked(&report(&program(), &m, &[spindle()])),
+            wanted,
+            "{command}"
+        );
+    }
+}
+
+/// What is not checked of the program posted for `controller`, with this
+/// line in the changer's `load` lines, over the slot before its way up.
+fn not_checked_with(controller: &str, line: &str) -> Vec<(usize, ChangeMove, UnknownPosition)> {
+    let ToolChanger::Macro(mut mc) = rack() else {
+        unreachable!();
+    };
+    mc.load = vec![
+        "G53 G0 X{x} Y{y}".into(),
+        line.into(),
+        "G53 G0 Z{safe_z}".into(),
+    ];
+    let m = machine(
+        ToolChanger::Macro(mc),
+        rack_zones_with_extractor(-40.0),
+        None,
+    );
+    let p = program();
+    let posted = post_with_lines(
+        &p,
+        dialect(controller).unwrap().as_ref(),
+        &PostSettings::default(),
+        Some(&m),
+    )
+    .unwrap();
+    let r = check_tool_changes(
+        &p,
+        &m,
+        &AT,
+        &spindle(),
+        &obstacles(&m),
+        &posted,
+        &CollisionOptions::default(),
+    )
+    .unwrap_or_else(|e| panic!("{controller}, {line}: line {}: {e}", e.line));
+    not_checked(&r)
+}
+
+#[test]
+fn a_t_line_of_the_changers_is_reported_where_t_alone_changes_the_tool() {
+    let first = (0, LOAD_1, UnknownPosition::ProgramStart);
+    // The T line, the way up after it and the travel, in both changes.
+    let mut lost = vec![first];
+    for operation in [0, 1] {
+        for step in [
+            ChangeMove::Load { line: 2 },
+            ChangeMove::Load { line: 3 },
+            ChangeMove::Travel,
+        ] {
+            lost.push((operation, step, UnknownPosition::Command));
+        }
+    }
+    for controller in ["reprapfirmware", "millenniumos", "richauto_dsp"] {
+        assert_eq!(
+            not_checked_with(controller, "T{tool}"),
+            lost,
+            "{controller}"
+        );
+    }
+    assert_eq!(not_checked_with("reprapfirmware", "T-1"), lost);
+    // T names the next tool only; and the forms that run no macro.
+    for (controller, line) in [
+        ("linuxcnc", "T{tool}"),
+        ("grbl", "T{tool}"),
+        ("reprapfirmware", "T{tool} P0"),
+        ("reprapfirmware", "T"),
+        ("millenniumos", "T{tool} P0"),
+    ] {
+        assert_eq!(
+            not_checked_with(controller, line),
+            vec![first],
+            "{controller}, {line}"
+        );
+    }
+}
+
+#[test]
+fn nothing_is_reported_of_a_change_the_program_does_not_drive() {
+    for changer in [ToolChanger::Manual, ToolChanger::Controller] {
+        let m = machine(changer, Vec::new(), Some([700.0, 780.0, -2.0]));
+        let r = report(&program(), &m, &[spindle()]);
+        assert!(r.unchecked.is_empty(), "{:?}", r.unchecked);
+    }
 }

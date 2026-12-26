@@ -90,8 +90,15 @@ void giveViewEdgePolygons(const std::vector<TopoDS_Shape>& own) {
   // Each edge once, unlocated (the map's key is the edge and its place):
   // two tasks never write the same edge.
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  edges.ReSize(own.size());
   for (const TopoDS_Shape& shape : own) {
-    if (shape.IsNull()) {
+    if (shape.IsNull() || shape.ShapeType() == TopAbs_VERTEX) {
+      continue;
+    }
+    // A dense drawing's curves are an edge each (mitcad#6489: a map of its
+    // own was made for each of its 50 192 curves and points).
+    if (shape.ShapeType() == TopAbs_EDGE) {
+      edges.Add(shape.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD));
       continue;
     }
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> ofShape;

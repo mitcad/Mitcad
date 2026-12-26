@@ -18,8 +18,10 @@ class OcctViewer;
 // and cards. It lets the mouse through itself; it watches the view's mouse
 // instead and takes only what lands on an annotation's text or dimension
 // line: a click (OcctViewer::AnnotationActions::clicked), a drag of the
-// text or the line (moved, once released; drawn where it goes meanwhile),
-// a double-click (opened) and a right click (menu).
+// text or the line (moved, once released; drawn where it goes meanwhile, a
+// length's line and arrows with its text, mitcad#6677, its line past two
+// faces' edges as the release puts it, mitcad#6683), a double-click
+// (opened) and a right click (menu).
 class MeasurementOverlay : public QWidget {
 public:
   explicit MeasurementOverlay(OcctViewer* viewer);

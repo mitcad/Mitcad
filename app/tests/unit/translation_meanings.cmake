@@ -7,3 +7,5 @@ target_sources(test_app PRIVATE tests/translation_meanings.cpp framework/RibbonL
                build/ListTables.cpp build/ListTables.hpp build/CutListTables.cpp build/CutListTables.hpp
                build/TimberSections.cpp build/TimberSections.hpp framework/LengthUnits.cpp
                framework/LengthUnits.hpp)
+target_compile_definitions(test_app PRIVATE
+  MITCAD_TEST_LANGUAGES_LIST="${CMAKE_CURRENT_SOURCE_DIR}/translations/languages.txt")

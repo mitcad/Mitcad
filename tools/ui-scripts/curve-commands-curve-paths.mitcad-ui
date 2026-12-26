@@ -1,0 +1,269 @@
+# SPDX-License-Identifier: MIT
+# Each kind of open sketch curve as Sweep's and Pipe's path (mitcad#2730),
+# on curve-commands-curve-types.json: a spline through points (Sketch1 c1),
+# an elliptical arc (Sketch2 c1), a conic (Sketch3 c1), an equation curve
+# (Sketch4 c9) and an offset curve (Sketch5 c5), each clicked in the view
+#   - as Sweep's path, with the circle where Plane1 crosses that curve as
+#     its profile (Sweep takes the newest circle, Sketch13's, by itself; for
+#     the other curves it is clicked away and the curve's own clicked): the
+#     sweep previews;
+#   - as Pipe's path (Size 1 mm): the pipe previews.
+# A part of curve-commands-curve-types.mitcad-ui (Rib, Web and Emboss) until
+# mitcad#5993 split it in three (the third: curve-commands-curve-surfaces).
+# Each round ends with Escape (nothing is added). Each part starts with a
+# line `# --- <what>`.
+# Run by tools/ui-curve-commands-curve-paths-test.sh (Linux), and after
+# curve-commands-curve-types.mitcad-ui by
+# tools/ui-windows-curve-commands-curve-types-test.ps1 (Windows) and
+# tools/ui-macos-curve-commands-curve-types-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# --- The bar hidden: Sweep's and Pipe's paths take body edges too, and in
+# the view the bar's edges lie over the curves' middles where they are
+# clicked
+model-command '{"cmd":"set_body_visible","uid":"F9.b0","visible":false}'
+wait-idle
+
+# --- Sweep along the spline (Sketch1 c1), Sketch9's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F11/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F11\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the elliptical arc (Sketch2 c1), Sketch10's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F12/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F12\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the conic (Sketch3 c1), Sketch11's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F13/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F13\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the equation curve (Sketch4 c9), Sketch12's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F14/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F14\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the offset curve (Sketch5 c5), Sketch13's circle, taken
+# by itself
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Pipe along the spline (Sketch1 c1)
+# Each Pipe waits for its path's preview before the size is typed: that
+# preview's message box (the elliptical arc's bend warning) scrolls the panel,
+# and a type-in aimed before the scroll clicked the Operation box instead
+# (mitcad#5993, on the driver's default tick).
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the elliptical arc (Sketch2 c1)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Pipe: ok, warning: ' 60
+wait-log '^Panel Pipe message revealed: ' 30
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the conic (Sketch3 c1)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the equation curve (Sketch4 c9)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the offset curve (Sketch5 c5)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+
+expect-never 'Preview (Rib|Web|Sweep|Pipe|Surface Extrude|Surface Revolve|Surface Sweep): failed'
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed'

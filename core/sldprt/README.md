@@ -1,7 +1,7 @@
 # mitcad-sldprt: the .sldprt and .sldasm reader
 
 `core/sldprt` reads `.sldprt` parts and `.sldasm` assemblies for the
-import (mitcad#2929; `core/ffi/src/sldprt_import.rs`, the
+import (mitcad#2929; `core/ffi-imports/src/sldprt_import.rs`, the
 [`import_sldprt` command](../model-api/src/reference/README.md)): the
 containers, a part's configurations and the bodies each keeps (XT data,
 read and converted by [core/xt](../xt/README.md)), an assembly's
@@ -15,7 +15,7 @@ mitcad#2930).
 | `part` | Configurations; each one's bodies (its partition, else its imported features' bodies, else its imploded body stream). |
 | `implode` | The "implode" compression of the oldest saves' body streams, decompressed. |
 | `assembly` | The instance tree: files, models, references with their placements. |
-| `write` | Both containers, parts and assemblies, for tests. |
+| `write` | Both containers, parts (a layout part too) and assemblies, for tests. |
 | `mates` | An assembly's mates: kinds, each side's component placement and geometry ([Mates](#mates), mitcad#2930). |
 
 ## Containers
@@ -77,7 +77,7 @@ references are relative to it.
 
 `history` (mitcad#2930) reads a configuration's feature tree,
 `Contents/Config-<id>-ResolvedFeatures`, into the import's design dump
-(`core/import/SCHEMA.md`); `core/ffi/src/sldprt_history.rs` replays it.
+(`core/import/SCHEMA.md`); `core/ffi-imports/src/sldprt_history.rs` replays it.
 The import's report (`mitcad-cli import-sldprt`) gives the features by
 kind (translated of read), the features not translated with their notes,
 and the replay's own report as the `.ipt` import prints it: the line of
@@ -89,7 +89,8 @@ report and the corpus test's count) only when its replay is a full one:
 every stored body agrees within the import's tolerance. A replay the
 stored bodies replace (`replaced`: an item fell back, or the last step
 brought a stored body in for a replayed one that differed) is undone and
-the stored bodies come in, though every body then matches the file's.
+the stored bodies come in, though every body then matches the file's; the
+undone replay leaves no step on Redo (mitcad#6674).
 A part that keeps no body has its history replayed only where the
 history holds sketches and no feature that makes or changes a body, its
 other features (construction planes) all translated, every sketch read
@@ -1074,7 +1075,7 @@ with`).
 - **Imported bodies** (`moBaseBody_c`): the history starts from the
   bodies the part's imported feature keeps (`Config-<id>-FeatureBodies`,
   `PartFile::imported_bodies`), as the file's base feature: the replay
-  takes them as they are (`core/ffi/src/sldprt_history.rs`, a state of
+  takes them as they are (`core/ffi-imports/src/sldprt_history.rs`, a state of
   their own). Where no partition keeps the part's bodies, its final
   bodies were read from those same streams
   (`PartBodies::are_imported_features_of`): the bodies already built are
@@ -2083,7 +2084,9 @@ for where the list does not agree.
   The check reads the first; where the stored bodies agree with it, which
   they can when a later hole may have emptied the rest, the last
   (`contours::fuller`, `_profile_listed_fuller`) is checked too and taken
-  where they agree with it as well.
+  where they agree with it as well. The first lists that
+  sample counted were mostly entries of the sketch's own table of regions,
+  which are no longer read as lists (mitcad#6490, FTC 10's too).
 
 **The 1044-face sign** (three contents): the plate's extrusion is a first
 use of the sketch its three cuts share, and lists one contour, an outline
@@ -2902,7 +2905,9 @@ above). All three of the sign's cuts list contours after their regions:
   regions are the letters' cut's three contours, which the reader dropped
   before mitcad#5733. The trace also shows 22 later choosers in that
   cut's span, each listing one region and no contour (the last one of the
-  letters' regions again).
+  letters' regions again). Those 22 are no choosers but
+  entries of the sketch's own table of regions
+  ([mitcad#6490](#the-sketchs-own-table-of-regions-and-the-walls-of-a-listed-cut-mitcad6490)).
 
 Since a later use keeps its regions alone (above), the letters' cut still
 adds the three regions through the stored bodies, as before. Taking its
@@ -3375,18 +3380,18 @@ tests `records_of_a_part_of_2006_name_faces_without_the_zero_words`,
 `a_sketched_bend_is_listed_as_not_translated_with_its_bend` (on a body no
 base flange made), and the cli
 test `cli.sldprt_history_older_blends` (the first block replayed and
-kept; each radius and the chamfer's distance and angle edited on its own,
-saved, reopened and set back to the imported volume).
+kept; each radius and the chamfer's distance and angle edited on its own
+and undone, back to the imported volume, and one edit saved and reopened).
 
 The shelled block replays too (mitcad#6107; the same cli test: its stored
-volume, the wall and the 2 mm fillet under it edited on their own, saved,
-reopened and set back). Its body before the shell was right, and so was the
-wall the geometry kernel built of it. In a 2 mm wall the 2 mm fillet closes
-up to its centre line, and measuring how far the wall is from such a fillet,
-for the shell's notes, raised an error of the geometry kernel's without a
-message: the shell was refused as "the geometry kernel's offset raised an
-error without a message", and the block's stored body came in alone. Port
-patch 6107 gives that distance (`geometry.port.6107`,
+volume, the wall and the 2 mm fillet under it edited on their own and
+undone, the wall's edit saved and reopened). Its body before the shell was
+right, and so was the wall the geometry kernel built of it. In a 2 mm wall
+the 2 mm fillet closes up to its centre line, and measuring how far the wall
+is from such a fillet, for the shell's notes, raised an error of the
+geometry kernel's without a message: the shell was refused as "the geometry
+kernel's offset raised an error without a message", and the block's stored
+body came in alone. Port patch 6107 gives that distance (`geometry.port.6107`,
 `geometry.shell_rounding_closing_up_at_a_corner`).
 
 ## Sketched bends of a plate (mitcad#6212)
@@ -3436,7 +3441,7 @@ Tests: `tests/read/history_older_blends.rs`
 `a_sketched_bend_the_stored_bodies_do_not_show`, the replay's
 `a_fold_s_fixed_side_direction_and_position` (`core/import-sheet`), and
 `cli.sldprt_history_older_blends` (replayed to the stored body, the angle
-edited, saved, reopened and set back).
+edited and undone, and the edit saved and reopened).
 
 ## The slow parts back among the others (mitcad#6195)
 
@@ -3476,3 +3481,67 @@ there only with a slow part.
 Tests: `cli.sldprt_corpus_deal` (the real times dealt to the tests, at most
 30 s of listed parts each; the number of slow tests for 0, 1, 2, 3 and 12
 slow parts; the categories' lines there only with a slow part).
+
+## The sketch's own table of regions, and the walls of a listed cut (mitcad#6490)
+
+Three corpus parts that replayed on 2026-12-14 no longer did: two bars of one
+family (`368a8836`, `a78511df`) and a harvester bar (`013f9b4e`).
+
+**The two bars: the sketch's table read as the cut's list.** A sketch keeps a
+table of its regions before the extrusion's chooser: per region a u16 1, the
+region's number (a u32 from 100000 on) and the region object. The number's
+bytes, `a0 86 01 00`, look like a class tag and a count of 1, so the reader
+took the table's first region for a chooser of one region, and the extrusion
+takes the first chooser of its span. In the 1,313 corpus parts looked at (a
+study script, not kept) 3,789 such numbers, 100000 to 100022, looked like
+choosers; each has a u16 1 before it, and none of the 929 real choosers behind
+a class tag has (`contours::region_number` tells them). Where a sketch has more than one region, a first use's list was
+so mostly one region too short, or another region than the file's. NIST's FTC
+10 shows the same: the entry 100000 of Cut-Extrude2's sketch holds one of the
+two slots its own list names. mitcad#2930 had read the two as one list that
+grew (`contours::fuller`); without the table no first use of the parts looked
+at (1,359 contents) has a last list that holds its first one's regions and
+more, while with it 704 of 1,412 had, so that second check finds nothing now.
+
+The bars' tip pocket is split in two by a line of its sketch. Its cut
+(timeline item 12) lists both halves; read as one, the check against the
+stored bodies (mitcad#5499) accepted it, as the walls of two later slots lie
+in the other half and may have emptied it. So the replay cut half the pocket,
+the first place it differs from the file, and the 10 mm fillet after it (item
+13) lacked an edge at a corner of the other half (`missing_in_replay`). The
+check came with mitcad#5499 (2026-12-18); before it the regions the stored
+bodies show emptied were taken.
+
+A region box the file lists that fits no region of the sketch is still not
+used, but the list is then known to be short, so a later cut no longer excuses
+an unlisted region the stored bodies show emptied: the regions are then chosen
+by the stored bodies ("a region it lists is not found in the sketch").
+The same where the unlisted region shows no material at the tested points but
+holds one of the cut's own walls: a bearing mount (`95422818`) whose cut lists
+two caps and four corner pieces beside the bore's edge, an edge the sketch does
+not draw. Only the caps are regions of the sketch; the corners belong to its
+large middle region, nearly all of it the open bore. The cut then took the caps
+alone and left the corners standing.
+
+**The harvester bar: a listed cut without walls.** Its cut of the bar's end
+(item 8) empties a piece between a slot and a round end, no wall of which is
+left on the stored body. Such a piece goes with the cut only where no later
+item may have emptied material anywhere. Since mitcad#5199 (2026-12-16) a
+later use that takes the regions its file lists (item 12, five 5 mm holes at
+the bar's other end) was sent without its walls on the stored bodies, and a
+cut without walls may have reached anywhere: the piece stayed, a body of its
+own the file does not store. A cut now keeps its walls (`_cut_wall_points`)
+also where it takes its listed regions, and the replay reads both
+(`LaterRemovals::listed`, `listed_unwalled`).
+
+Counts of this README's earlier sections (the listed regions' census of
+mitcad#5499 and mitcad#5733, the boxes of mitcad#5774) were made with the
+table's regions read as choosers; a corpus run's `listed-census` files give
+the new ones.
+
+Tests: `contours::tests::a_sketch_s_own_table_of_regions_is_no_chooser`;
+`tests/read/history_contours.rs` (`a_pocket_lists_both_halves_of_its_sketch`,
+`a_cut_that_takes_its_listed_regions_keeps_its_walls`); the replay's
+`a_cut_s_listed_regions_must_be_emptied_or_empty_before_it`; and
+`sldprt.history_files`, whose rows of the four parts hold each to a full
+replay.

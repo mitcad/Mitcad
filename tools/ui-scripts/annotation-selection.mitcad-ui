@@ -1,0 +1,253 @@
+# SPDX-License-Identifier: MIT
+# An annotation selected in the view or in the Annotations window
+# (mitcad#6677, GitHub mitcad/Mitcad#1806), on the design of
+# annotation-selection.json: the reported ring with its Height, the note Rim
+# on its outer top rim and the hole callout Bore on the bore's; the note Pin
+# on the second of two placed pins. Seen from the front on a light
+# background, the outlines read from the view's own pixels (the annotations
+# themselves are drawn over it, not in it):
+#   1. Without the window: Rim clicked, the outer rim alone is outlined;
+#      Bore, the bore's rim alone; Pin, the rim of the pin it is on, not the
+#      other one's; Height, both faces' rims, no face filled. A click on
+#      empty space takes the outlines away, with nothing else selected.
+#   2. The ring 35 mm high made 15, undone and made again: Rim's outline and
+#      the arrows of Rim and Bore go with the rims.
+#   3. Delete, Body1 selected before: Rim alone goes, one undo step.
+#   4. With the window: a row outlines its rim, a click on empty space takes
+#      the row's selection too; Bore clicked in the view selects its row, and
+#      Delete there removes it alone.
+#   5. Height's text dragged, face on and obliquely: line, arrows and text
+#      together in one undo step; undone and made again; saved. The next
+#      layout's run opens the design saved here. Before that Height's line
+#      itself dragged across the ring (mitcad#6683): it stays where it is
+#      released past the other side, and at the nearer edge when released
+#      inside; each undone.
+# Run by tools/ui-annotation-selection-test.sh (Linux),
+# tools/ui-windows-annotation-selection-test.ps1 (Windows) and
+# tools/ui-macos-annotation-selection-test.sh (macOS), each in the Floating
+# and the Docked layout.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Annotations in view: Height, Rim, Bore, Pin$'
+command view.environment.light
+wait-idle
+command view.front
+wait-log '^View front$'
+view-frame-box -16,-13,-8 74,13,54
+
+# The line, the arrows and the text of Height at one distance: as opened,
+# also as the run before this one saved it.
+capture-model-number arrow '{"query":"annotations"}' 'name=Height.drawing.arrows.0.tip.0'
+capture-model-number text '{"query":"annotations"}' 'name=Height.drawing.text.at.0'
+expect-near ${text} ${arrow} 0 0.000001
+
+# 1. In the view.
+expect-view-color-absent Select -13.5,0,-1 13.5,0,-1 13.5,0,36 -13.5,0,36
+mark
+click-logged '^Annotation label Rim at '
+wait-log '^Annotations highlighted: Rim$'
+wait-log '^Annotation picks highlighted: Rim: edge '
+expect-view-line-solid -12.5,0,35 12.5,0,35 Select '#303030'
+expect-view-color-absent Select -13.5,0,-1 13.5,0,-1 13.5,0,33 -13.5,0,33
+expect-no-log '^Selected: [1-9]'
+mark
+click-logged '^Annotation label Bore at '
+wait-log '^Annotation picks highlighted: Bore: edge '
+expect-view-line-solid -5,0,35 5,0,35 Select '#303030'
+expect-view-color-absent Select 7,0,34 13.5,0,34 13.5,0,36 7,0,36
+mark
+click-logged '^Annotation label Pin at '
+wait-log '^Annotation picks highlighted: Pin: edge '
+expect-view-line-solid 55,0,20 65,0,20 Select '#303030'
+expect-view-color-absent Select 34,0,-1 46,0,-1 46,0,21 34,0,21
+mark
+click-logged '^Annotation label Height at '
+wait-log '^Annotation picks highlighted: Height: face .*; face '
+expect-view-line-solid -12.5,0,35 12.5,0,35 Select '#303030'
+expect-view-line-solid -12.5,0,0 12.5,0,0 Select '#303030'
+expect-view-color-absent Select -13.5,0,2 13.5,0,2 13.5,0,33 -13.5,0,33
+mark
+click-view-point 31,0,5
+wait-log '^Annotations highlighted: none$'
+wait-log '^Annotation picks highlighted: none$'
+expect-view-color-absent Select -13.5,0,-1 13.5,0,-1 13.5,0,36 -13.5,0,36
+
+# 2. The reported edit.
+click-logged '^Annotation label Rim at '
+expect-view-line-solid -12.5,0,35 12.5,0,35 Select '#303030'
+capture-model-number x '{"query":"annotations"}' 'name=Rim.drawing.arrows.0.tip.0'
+mark
+model-command '{"cmd":"set_parameter","name":"height","value":15}'
+wait-idle
+capture-model-number z '{"query":"annotations"}' 'name=Rim.drawing.arrows.0.tip.2'
+expect-near ${z} 15 0 0.000001
+capture-model-number moved '{"query":"annotations"}' 'name=Rim.drawing.arrows.0.tip.0'
+expect-near ${moved} ${x} 0 0.000001
+capture-model-number z '{"query":"annotations"}' 'name=Bore.drawing.arrows.0.tip.2'
+expect-near ${z} 15 0 0.000001
+expect-view-line-solid -12.5,0,15 12.5,0,15 Select '#303030'
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+capture-model-number z '{"query":"annotations"}' 'name=Rim.drawing.arrows.0.tip.2'
+expect-near ${z} 35 0 0.000001
+command edit.redo
+wait-log '^Redo: '
+wait-idle
+capture-model-number z '{"query":"annotations"}' 'name=Bore.drawing.arrows.0.tip.2'
+expect-near ${z} 15 0 0.000001
+command edit.undo
+wait-idle
+expect-view-line-solid -12.5,0,35 12.5,0,35 Select '#303030'
+
+# 3. Deleted by the key, a body selected before it. The Browser opens folded
+# where its rows would not fit: its Bodies folder opened by its arrow. (The
+# right click selects Root: a click on empty space puts it down.)
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at '
+wait-idle
+click-view-point 31,0,5
+wait-idle
+mark
+click-logged '^Annotation label Rim at '
+wait-log '^Annotations highlighted: Rim$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Selected: 1 body'
+wait-log '^Annotations highlighted: none$'
+mark
+click-logged '^Annotation label Rim at '
+wait-log '^Annotations highlighted: Rim$'
+capture-undo-depth before
+key Delete
+wait-log '^Annotation command: \{"cmd":"delete_annotation","name":"Rim"\}$'
+wait-log '^Annotations in view: Height, Bore, Pin$'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"bodies"}' '0.uid' '^F2\.b0$'
+expect-model-text '{"query":"timeline"}' 'features.3.uid' '^F4$'
+wait-log '^Annotation picks highlighted: none$'
+mark
+command edit.undo
+wait-log '^Undo: Delete Rim$'
+wait-log '^Annotations in view: Height, Rim, Bore, Pin$'
+wait-idle
+expect-undo-depth ${before} 0
+# Back, but no longer active.
+expect-no-log '^Annotation picks highlighted: Rim'
+click-view-point 31,0,5
+wait-idle
+
+# 4. With the Annotations window.
+mark
+command view.annotations
+wait-log '^Annotations window opened: 4 annotation'
+wait-log '^Annotations row Rim at '
+focus-dialog '^Annotations$'
+dialog-click-logged '^Annotations row Rim at '
+wait-log '^Annotations selected: Rim$'
+wait-log '^Annotation picks highlighted: Rim: edge '
+expect-view-line-solid -12.5,0,35 12.5,0,35 Select '#303030'
+focus-main
+mark
+click-view-point 31,0,5
+wait-log '^Annotations selected: none$'
+wait-log '^Annotation picks highlighted: none$'
+expect-view-color-absent Select -13.5,0,-1 13.5,0,-1 13.5,0,36 -13.5,0,36
+mark
+click-logged '^Annotation label Bore at '
+wait-log '^Annotations selected: Bore$'
+wait-log '^Annotation picks highlighted: Bore: edge '
+capture-undo-depth before
+key Delete
+wait-log '^Annotation command: \{"cmd":"delete_annotation","name":"Bore"\}$'
+wait-log '^Annotations shown rows: Height, Rim, Pin$'
+wait-log '^Annotations selected: none$'
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"bodies"}' '0.uid' '^F2\.b0$'
+command edit.undo
+wait-log '^Annotations shown rows: Height, Rim, Bore, Pin$'
+wait-idle
+focus-dialog '^Annotations$'
+key Escape
+focus-main
+
+# 5. Height's line dragged from the right of the ring to 2 mm past its left
+# side: there it is after the release, the text on it (mitcad#6683).
+capture-model-number offset '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+capture-undo-depth before
+mark
+drag-logged-to-view-point '^Annotation line Height at ' -14.5,0,26
+wait-log '^Annotation Height dragged: line by '
+wait-log '^Annotation Height moved: .*"line_offset":'
+wait-idle
+expect-undo-depth ${before} 1
+capture-model-number arrow '{"query":"annotations"}' 'name=Height.drawing.arrows.0.tip.0'
+expect-near ${arrow} -14.5 0 0.4
+capture-model-number text '{"query":"annotations"}' 'name=Height.drawing.text.at.0'
+expect-near ${text} ${arrow} 0 0.000001
+command edit.undo
+wait-idle
+# Released inside the ring, nearer its right side: at that side's edge.
+mark
+drag-logged-to-view-point '^Annotation line Height at ' 8,0,26
+wait-log '^Annotation Height dragged: line by '
+wait-log '^Annotation Height moved: .*"line_offset":'
+wait-idle
+capture-model-number arrow '{"query":"annotations"}' 'name=Height.drawing.arrows.0.tip.0'
+expect-near ${arrow} 12.5 0 0.01
+command edit.undo
+wait-idle
+capture-model-number back '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+expect-near ${back} ${offset} 0 0.000001
+# Its text dragged, face on: 30 pixels nearer and 40 up.
+capture-model-number offset '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+capture-model-number along '{"query":"annotations"}' 'name=Height.drawing.text_offset.0'
+capture-undo-depth before
+mark
+drag-from '^Annotation label Height at ' -30 -40
+wait-log '^Annotation Height dragged: text by '
+wait-log '^Annotation Height moved: .*"line_offset":.*"text_offset":'
+wait-idle
+expect-undo-depth ${before} 1
+capture-model-number front '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+expect-less ${front} ${offset}
+# (The plane's x runs down, along the length from the top.)
+capture-model-number slid '{"query":"annotations"}' 'name=Height.drawing.text_offset.0'
+expect-less ${slid} ${along}
+capture-model-number arrow '{"query":"annotations"}' 'name=Height.drawing.arrows.0.tip.0'
+capture-model-number text '{"query":"annotations"}' 'name=Height.drawing.text.at.0'
+expect-near ${text} ${arrow} 0 0.000001
+command edit.undo
+wait-idle
+capture-model-number back '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+expect-near ${back} ${offset} 0 0.000001
+command edit.redo
+wait-idle
+capture-model-number again '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+expect-near ${again} ${front} 0 0.000001
+# Obliquely, a little to the right: out again along the plane.
+mark
+command view.iso
+wait-log '^View iso$'
+view-frame-box -16,-13,-8 74,13,54
+capture-undo-depth before
+drag-from '^Annotation label Height at ' 15 5
+wait-log '^Annotation Height moved: .*"line_offset":.*"text_offset":'
+wait-idle
+expect-undo-depth ${before} 1
+capture-model-number oblique '{"query":"annotations"}' 'name=Height.drawing.line_offset'
+expect-less ${front} ${oblique}
+capture-model-number arrow '{"query":"annotations"}' 'name=Height.drawing.arrows.0.tip.0'
+capture-model-number text '{"query":"annotations"}' 'name=Height.drawing.text.at.0'
+expect-near ${text} ${arrow} 0 0.000001
+mark
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -139,6 +139,22 @@ fn a_cancelled_meshing_stops_in_words() {
     assert_eq!(error.to_string(), "the meshing was canceled");
 }
 
+/// Bodies meshed at the same time have a control each, so that each tells
+/// its own step, and one cancel stops them all (mitcad#6747).
+#[test]
+fn a_cancel_reaches_the_control_of_every_body() {
+    let run = MeshControl::new();
+    let (first, second) = (run.for_body(), run.for_body());
+    let surface = box_surface([10.0, 10.0, 10.0]);
+    mesh_body(&surface, &sizes(5.0), &first).expect("meshes");
+    assert_ne!(first.step(), second.step(), "the second has not begun");
+    run.cancel();
+    assert!(first.is_cancelled() && second.is_cancelled());
+    assert!(run.for_body().is_cancelled(), "one made after it too");
+    let error = mesh_body(&surface, &sizes(5.0), &second).unwrap_err();
+    assert_eq!(error, MeshError::Cancelled);
+}
+
 #[test]
 fn a_quarter_tube_keeps_its_curved_faces_and_edges() {
     let surface = quarter_tube(10.0, 20.0, 5.0, [2, 6, 1]);

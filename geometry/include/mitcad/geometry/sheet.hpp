@@ -149,6 +149,11 @@ struct SheetChartSolid {
 struct SheetChartGeometry {
   std::vector<SheetChartSolid> solids;
   std::vector<std::string> diagnostics;
+  // How many material regions no plane was found to keep apart from the rest
+  // of their shell, whose faces the self-interference check then compared (0:
+  // it did not run). That check is most of a folded sheet's time where it
+  // runs, so the tests hold this count (mitcad#6782).
+  std::size_t regions_checked = 0;
 };
 
 // Build the present configuration from immutable named material charts.

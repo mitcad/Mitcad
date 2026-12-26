@@ -64,7 +64,7 @@ int cutTargetsWallsTests() {
   check(tree->topLevelItem(1)->text(0) == QStringLiteral("Root/Part C3\n") + lost,
         "the fused weldment says why under its name");
   check(tree->topLevelItem(1)->toolTip(0).contains(QStringLiteral("No longer sheet metal")), "and in its tooltip");
-  check(!tree->topLevelItem(1)->text(0).contains(QStringLiteral("F10")), "no ids in what a person reads");
+  check(!tree->topLevelItem(1)->toolTip(0).contains(QStringLiteral("F10")), "no ids in what a person reads");
   return failures;
 }
 

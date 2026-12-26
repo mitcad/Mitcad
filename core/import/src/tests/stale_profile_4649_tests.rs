@@ -31,7 +31,7 @@ fn a_profile_whose_curve_is_gone_keeps_the_stored_bodies_and_says_why() {
         items: HashMap::from([(1, 1)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),

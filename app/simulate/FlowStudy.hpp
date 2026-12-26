@@ -139,7 +139,8 @@ QString rangeEstimateText(const QJsonObject& estimate);
 // A range's progress (SimulationRange::progress) in words: "step 2 of 5,
 // about 12 s left".
 QString rangeProgressText(const QJsonObject& progress);
-// A duration in words: "less than a second", "12 s", "3 min", "1 h 20 min".
+// A duration in words: "less than a second", "12 s", "3 min", "1 h 20 min",
+// a number and its unit kept on one line (keptTogether).
 QString durationText(double seconds);
 
 } // namespace mitcad::simulate

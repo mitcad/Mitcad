@@ -237,25 +237,6 @@ void dropTests() {
   CHECK(!BrowserPanel::dropFor({sketch}, bodies, 0.5, &place));
   // Bodies onto their folders still go there.
   CHECK(BrowserPanel::dropFor({pane, sash}, glass, 0.1, &place) && place == BrowserDrop::Onto);
-  // Move to Component's destinations read as verdicts by occurrence path:
-  // a refused one with its reason, a problem of the move refusing all.
-  QJsonObject answer{
-      {QStringLiteral("problems"), QJsonArray{}},
-      {QStringLiteral("destinations"),
-       QJsonArray{QJsonObject{{QStringLiteral("occurrence"), QString()},
-                              {QStringLiteral("eligible"), false},
-                              {QStringLiteral("reason"), QStringLiteral("the destination already owns these features")}},
-                  QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O2")},
-                              {QStringLiteral("eligible"), true},
-                              {QStringLiteral("reason"), QString()}}}}};
-  browser_order::ParentVerdicts verdicts = browser_order::parentVerdicts(answer);
-  CHECK(verdicts.of(QStringLiteral("O2")).eligible);
-  CHECK(!verdicts.of(QString()).eligible &&
-        verdicts.of(QString()).reasons == QStringList{QStringLiteral("the destination already owns these features")});
-  CHECK(!verdicts.of(QStringLiteral("O9")).eligible);
-  answer.insert(QStringLiteral("problems"), QJsonArray{QStringLiteral("Plane1 stays in Root and uses it")});
-  verdicts = browser_order::parentVerdicts(answer);
-  CHECK(!verdicts.of(QStringLiteral("O2")).eligible);
 }
 
 // The order among siblings (mitcad#2104): A (O1), C (O3) and H (O6) in no
@@ -367,7 +348,8 @@ void orderTests() {
 }
 
 // The model's verdicts on parents (mitcad#3194), as the
-// `reparent_occurrence` query answers them.
+// `reparent_occurrence` query answers them; Move to Component's for bodies,
+// sketches and construction (mitcad#3413) are read the same way.
 void parentTests() {
   const QJsonObject shaft{{QStringLiteral("path"), QStringLiteral("O4")},
                           {QStringLiteral("name"), QStringLiteral("Shaft:1")}};

@@ -18,6 +18,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QObject>
 #include <QPointF>
@@ -181,6 +182,14 @@ public:
   // field's cursor (true when it went in).
   virtual bool sketchDimensionsInsertable() const { return false; }
   virtual bool insertSketchDimension(const QString& /*dimension*/, const QString& /*parameter*/) { return false; }
+  // Whether the edited sketch's item `id` is one that the applied preview
+  // of the running command made (CommandSession::previewMade, mitcad#6690):
+  // drawn as not yet made, and nothing the command's points snap to.
+  virtual bool sketchItemPreviewed(const QString& /*id*/) const { return false; }
+  // A click for the panel's value field on a dimension that preview made
+  // (mitcad#6714): nothing is inserted, as the next preview takes the
+  // dimension and its parameter back, and the status line says why.
+  virtual void refusePreviewedDimension(const QString& /*dimension*/) {}
 };
 
 namespace sketch {
@@ -231,9 +240,12 @@ enum EntityFilter : unsigned {
   // ids (SketchModel::midpointId), as close as the snaps take a midpoint;
   // a point at the same place wins.
   PickMidpoints = 1u << 4,
+  // Not a point an offset computes where a point of the sketch is held on it
+  // (mitcad#6424, OffsetPoints.hpp): the sketch's own point there instead.
+  PickOwnPoints = 1u << 5,
   // Not the points a derived offset computes: what lies at their place
   // instead (mitcad#6428).
-  PickNoOffsetPoints = 1u << 5,
+  PickNoOffsetPoints = 1u << 6,
 };
 
 class SketchController;
@@ -388,6 +400,8 @@ private:
   bool m_relabel = false; // setLabel() named the step
   QString m_error;
   bool m_leftOut = false; // an attempt() was refused
+  // The steps after `depth` taken back, kept for no Redo (mitcad#6469).
+  void takeBackTo(int depth);
   bool m_conflicted = false;
   ConflictText m_conflict;
   // What the action is to tell when it ends: refused attempts, constraints
@@ -440,7 +454,12 @@ public:
   // nothing of the bodies is offered to pick or snap to.
   void enterDrawing(const QJsonObject& address, const QString& uid);
   bool isDrawingSketch() const { return !m_drawingSketch.isEmpty(); }
+  // The open drawing sketch's address, a command's `drawing_sketch`
+  // (mitcad#6318); empty for a sketch of the design.
   const QJsonObject& drawingSketch() const { return m_drawingSketch; }
+  // A `sketch.*` command of the open sketch: its uid in `sketch`, a drawing
+  // sketch's address in `drawing_sketch` (mitcad#6318).
+  QJsonObject sketchCommand(const char* command) const;
   // The query that reads the open sketch: `sketch` with its uid, or a
   // drawing sketch's `drawing_sketch` in the sketch query's form.
   QJsonObject sketchQuery() const;
@@ -469,6 +488,12 @@ public:
   void setPaused(bool paused);
   // Turns the view to look at the sketch plane.
   void lookAt();
+  // The palette's Flip Sketch (mitcad#6971): turns the open sketch over on
+  // its plane, one undo step, as Redefine Sketch Plane's Flip with nothing
+  // else changed, and looks at it from its new side. The running tool ends,
+  // as that command ends it. Not for a sketch on a curved face, whose side
+  // the face gives, nor for a drawing sketch.
+  void flipSketch();
   // Logs where the sketch origin and axes are in the window, when that
   // changed ("Sketch view x,y x,y x,y" for (0, 0), (100, 0) and (0, 100)).
   void logView();
@@ -687,6 +712,11 @@ public:
   // whether its Finish asked to leave the block as it was (read once by
   // MainWindow::finishSketch).
   bool openBlockIsTemporary() const;
+  // "Editing block Slot: …" while a block is edited in place here, for the
+  // view's banner, which no tool's prompt replaces (mitcad#6569); empty
+  // otherwise, also in a sketch made for a block's edit.
+  QString blockInPlaceText() const;
+  static QString editingBlockText(const QString& block);
   bool takeBlockCancel() {
     const bool cancel = m_cancelBlock;
     m_cancelBlock = false;
@@ -762,6 +792,7 @@ public:
   void flashConstraints(const QStringList& ids);
   bool constraintFlashed(const QString& id) const { return m_flashed.contains(id); }
   bool flashing() const { return !m_flashed.isEmpty(); }
+  const QStringList& flashedConstraints() const { return m_flashed; }
   // The grid's fixed spacing (mm), or 0: snap steps follow the zoom (U5).
   void setGridStep(double step) { m_gridStep = step; }
   // Show dimensions and Show constraints: not in the design; saved in the
@@ -820,6 +851,13 @@ public:
   }
   // Filled regions are rebuilt after a geometry drag, while curves stay live.
   bool draggingGeometry() const { return m_dragging && m_dragDimension.isEmpty(); }
+  // The button is down on this sketch's geometry: before such a drag starts
+  // (or none does) too.
+  bool holdingGeometry() const { return m_pressed || draggingGeometry(); }
+  // The scene is refreshed for a step of such a drag, which changed this
+  // sketch only (applyDrag, mitcad#6624): not a refresh after another
+  // command that came while the button is held (an agent's).
+  bool refreshingHeldDrag() const { return m_refreshingDrag && draggingGeometry(); }
   // A tip of a fit point spline's tangent handle (mitcad#2627): the
   // spline, its fit point, whether the tip is after the point (else before
   // it), where the tip and the point are, whether the point has a tangent
@@ -834,6 +872,8 @@ public:
     bool own = false;
     bool lengthOnly = false;
   };
+  // The radius of the round grip drawn at a tip.
+  static constexpr double kHandleGripPixels = 3.5;
   // The handle tips of the selected fit point splines of this sketch,
   // shown and dragged when no tool runs; a smooth join's end has none.
   std::vector<HandleTip> splineHandleTips() const;
@@ -947,6 +987,22 @@ public:
   // on a sketch's curved face (mitcad#1768) with points put between them,
   // so that it bends with the face.
   QPolygonF screenPath(const std::vector<V2>& points, bool closed = false) const;
+  // The same as the view draws it where it leaves parts out (a drawing
+  // view's breaks, mitcad#6318): cut there, one polyline for each piece
+  // shown; the one path where nothing is left out.
+  std::vector<QPolygonF> screenPieces(const std::vector<V2>& points, bool closed = false) const;
+  // Whether the view leaves a place of the sketch out (mitcad#6318): it is
+  // neither drawn nor hit.
+  bool leftOut(const V2& p) const;
+  // Whether nothing of a point or a curve is shown, by its id.
+  bool entityLeftOut(const QString& id) const;
+  // The sketch's axis `x` or `y` across the view, in the pieces the view
+  // shows, from its negative to its positive end; only in a view that
+  // leaves parts out.
+  std::vector<QLineF> axisPieces(const QString& axis) const;
+  // Where a snap measures from: the place in the view; one that is left
+  // out is nowhere near the pointer.
+  std::function<QPointF(const V2&)> snapPlaces() const;
   // The longest piece of a line the view draws straight on a sketch's
   // curved face (SketchSurface::step: the dimensions' Projection::bend,
   // mitcad#1853); 0 on a plane.
@@ -1012,6 +1068,9 @@ public:
   const QString& pointerText() const { return m_pointerText; }
   // The point or curve under a view position.
   QString entityAt(const QPointF& screen, unsigned filter = PickAll) const;
+  // How far a view position is from a curve as the view draws it where it
+  // leaves parts out (screenPieces), in pixels.
+  double drawnDistance(const Curve2& curve, const QPointF& screen) const;
   // Highlights for picking tools.
   void setHover(const QString& entity);
   const QString& hover() const { return m_hover; }
@@ -1041,6 +1100,7 @@ public:
   // Whether the constraint or dimension `id`, or a fixed point's or
   // curve's Fix symbol by the entity's id, is among them.
   bool annotationRevealed(const QString& id) const { return !id.isEmpty() && m_revealedIds.contains(id); }
+  const QSet<QString>& revealedIds() const { return m_revealedIds; }
   // The step list's reveal of a hidden constraint (mitcad#3647, GitHub
   // mitcad/Mitcad#1241, StepReveal in HoverReveal.hpp): while Show
   // constraints hides the constraints, the symbol of the constraint the
@@ -1059,13 +1119,14 @@ public:
   void setStepHover(const QString& constraint);
   bool stepRevealed(const QString& id) const { return m_stepReveal.shows(id); }
   bool stepRevealing() const { return !m_stepReveal.empty(); }
+  const StepReveal& stepReveal() const { return m_stepReveal; }
   // The constraint `id` alone deleted with the sketch's Delete
   // (sketch.delete), whatever else was selected: the step list's Delete
   // on a step of one constraint or on a constraint's row (mitcad#3647).
   void deleteStepConstraint(const QString& id);
   // Show dimensions and Show constraints together (mitcad#3205, the
-  // command sketch.toggle_annotations): both on when either is off, else
-  // both off; the Sketch Palette's boxes follow.
+  // command sketch.toggle_annotations), one step on from what they are now
+  // (toggledAnnotations, mitcad#6970); the Sketch Palette's boxes follow.
   void toggleAnnotations();
   // The constraints and dimensions that block a refused edit (mitcad#1566,
   // SketchConflict.hpp), painted in the view while its message shows:
@@ -1514,8 +1575,11 @@ private:
   // for an input that takes them (mitcad#876); with no tool running
   // (`selecting`), on the axes and the origin, which a click selects like
   // construction geometry and a drag never moves (mitcad#899). True when
-  // the event was taken.
-  bool axisPickEvent(QEvent* event, bool selecting);
+  // the event was taken. `annotationThere`: whether a dimension's value or
+  // a symbol lies at the event's place, where the caller has asked the
+  // overlay already (a pointer move asks once, mitcad#6625); none: asked
+  // here.
+  bool axisPickEvent(QEvent* event, bool selecting, std::optional<bool> annotationThere = std::nullopt);
   // A click on a dimension's value while a command's panel runs, for an
   // input that takes dimensions (mitcad#3525): the press picks it, and
   // the press and the release are not the view's. True when the event was
@@ -1541,8 +1605,8 @@ private:
   // dimension, constraint symbol or sketch entity wins it, nor anything
   // precise the view picks itself (OcctViewer::claimsClick: a text, a body
   // edge or vertex in sight or behind faces) (mitcad#899); empty
-  // otherwise.
-  QString axisSelectionAt(const QPointF& screen);
+  // otherwise. `annotationThere` as axisPickEvent's.
+  QString axisSelectionAt(const QPointF& screen, std::optional<bool> annotationThere = std::nullopt);
   // Whether the hover is an axis or the origin's pick.
   bool axisHovered() const;
   // While a command's panel runs (SketchCommandPicks.cpp, mitcad#1563):
@@ -1813,6 +1877,7 @@ private:
   // view, pressed where it began.
   bool m_badgePressed = false;
   bool m_dragging = false;
+  bool m_refreshingDrag = false; // refreshingHeldDrag
   bool m_forwarding = false;
   QPointF m_pressPosition;
   QPointF m_rightPressPosition;

@@ -32,6 +32,10 @@ qt_add_executable(mitcad
   # Show used sketches under their features (mitcad#1699).
   browser/BrowserPreferences.cpp
   browser/BrowserPreferences.hpp
+  # The Browser's and the timeline's folds kept (mitcad#6572).
+  browser/DesignFolds.cpp
+  browser/DesignFolds.hpp
+  browser/MainWindowDesignFolds.cpp
   browser/DocumentHost.hpp
   browser/DocumentSnapshot.cpp
   browser/DocumentSnapshot.hpp
@@ -403,6 +407,8 @@ qt_add_executable(mitcad
   files/LibraryPaths.cpp
   files/LibraryDialogs.cpp
   files/LibraryDialogs.hpp
+  files/LibraryWindowSize.cpp
+  files/LibraryWindowSize.hpp
   files/MainWindowLibraries.cpp
   # Edit locks of Cloud projects' designs and read-only windows (mitcad#89).
   files/LockController.cpp
@@ -1707,7 +1713,9 @@ target_sources(mitcad PRIVATE
   commands/MountCommands.cpp
   commands/MountCommands.hpp
   library/MountFrames.cpp
-  library/MountFrames.hpp)
+  library/MountFrames.hpp
+  library/PlacedLooks.cpp
+  library/PlacedLooks.hpp)
 # A timber frame's openings (mitcad#519, app/COMMANDS.md "Timber"): their
 # rows, text form and checks, and the Openings window that edits them
 # beside Wall's, Floor / Roof's and Timber Frame's panels.
@@ -1919,6 +1927,14 @@ target_sources(mitcad PRIVATE
   print/SlicerPresetsDialog.cpp
   print/SlicerPresetsDialog.hpp)
 
+# The nozzle each filament of a print plate prints with (mitcad#6676): Plate
+# Settings' rows, and the plate asked for after an import.
+target_sources(mitcad PRIVATE
+  print/NozzleAssignments.cpp
+  print/NozzleAssignments.hpp
+  print/NozzlePlatesDialog.cpp
+  print/NozzlePlatesDialog.hpp)
+
 # Purge volumes on filament changes (mitcad#705): 3D Print's table of the
 # filament slots.
 target_sources(mitcad PRIVATE
@@ -2108,11 +2124,12 @@ if(MITCAD_HEIF)
     message(FATAL_ERROR "libheif (LGPL) must be a shared library, not ${mitcad_heif_type}: use a dynamic vcpkg triplet")
   endif()
   # A Debug build links libheif's release library, as OCCT's (the top
-  # CMakeLists.txt, MITCAD_OCCT_RELEASE_IN_DEBUG). Its debug one would put
-  # vcpkg's debug/lib before lib in the executable's RUNPATH, and the loader
-  # would then take OCCT's debug libraries, which have the same names as
-  # the release ones: every OCCT computation several times slower (the UI
-  # tests' previews and recomputes ran out of time, mitcad#850).
+  # CMakeLists.txt, MITCAD_OCCT_RELEASE_IN_DEBUG). Its debug one put vcpkg's
+  # debug/lib before lib in the executable's RUNPATH, and the loader then
+  # took OCCT's debug libraries, which have the same names as the release
+  # ones: every OCCT computation several times slower (the UI tests'
+  # previews and recomputes ran out of time, mitcad#850). Since mitcad#7017
+  # OCCT's release folder is first in every RUNPATH, whatever is linked.
   if(MITCAD_OCCT_RELEASE_IN_DEBUG AND NOT WIN32)
     get_target_property(mitcad_heif_imported ${mitcad_heif_target} ALIASED_TARGET)
     if(NOT mitcad_heif_imported)
@@ -2251,6 +2268,9 @@ target_sources(mitcad PRIVATE agent/AccountCheck.hpp)
 target_sources(mitcad PRIVATE agent/ApiAgent.cpp agent/ApiAgent.hpp)
 # A custom command over the Agent Client Protocol in the chat (mitcad#1198).
 target_sources(mitcad PRIVATE agent/AcpAgent.cpp agent/AcpAgent.hpp)
+# What Claude Code, Codex and a custom command share (mitcad#6469): the
+# program started, read, given its time to end and ended.
+target_sources(mitcad PRIVATE agent/ProgramAgent.cpp agent/ProgramAgent.hpp)
 # Sign in Again (mitcad#1585): the agent's own sign-out and sign-in in a
 # terminal window, the terminal and the script chosen by plain functions.
 target_sources(mitcad PRIVATE agent/SignInCommands.hpp agent/SignInTerminal.cpp agent/SignInTerminal.hpp)
@@ -2313,6 +2333,13 @@ target_sources(mitcad PRIVATE commands/DogboneCommands.cpp)
 # Kerf Cuts in the Solid tab's Modify group (mitcad/Mitcad#964): kerfs cut
 # into a board so that it bends to a radius.
 target_sources(mitcad PRIVATE commands/KerfCutsCommands.cpp)
+# Bend Board, right after Kerf Cuts: bends a board the Kerf Cuts cut around
+# each kerf.
+target_sources(mitcad PRIVATE commands/BendBoardCommands.cpp)
+# Flatten Board and Bend Again, right after Bend Board: a bent board
+# switched between its two shapes, also from its row in the Browser.
+target_sources(mitcad PRIVATE commands/BoardSwitchCommands.cpp commands/BoardSwitchCommands.hpp
+               browser/BrowserBoard.hpp)
 # Mortise and Tenon: a tenon on one body's end face and its mortise in
 # another body (mitcad#1012).
 target_sources(mitcad PRIVATE commands/MortiseTenonCommands.cpp)
@@ -2484,6 +2511,10 @@ target_sources(mitcad PRIVATE mcp/ScreenshotBudget.cpp mcp/ScreenshotBudget.hpp)
 # the bundled material dataset's browser (mitcad#1213): the Materials
 # window's General tab and New ▾ › Browse Material Dataset….
 target_sources(mitcad PRIVATE print/MaterialProperties.cpp print/MaterialProperties.hpp)
+# Their Rubber group (mitcad#6862): a rubber's law, the values it is given by
+# and what the model makes of them.
+target_sources(mitcad PRIVATE print/RubberLaw.cpp print/RubberLaw.hpp print/RubberProperties.cpp
+               print/RubberProperties.hpp)
 
 # The layout grid in the design's length unit (mitcad#1210, app/COMMANDS.md
 # "Layout grid"): the automatic spacing's metric and inch series, the major
@@ -2593,7 +2624,7 @@ target_sources(mitcad PRIVATE framework/TestDriverDocks.cpp)
 
 # The interface walked in another language (mitcad#1473): the test steps
 # walk-commands, walk-menus and walk-context-menus.
-target_sources(mitcad PRIVATE framework/TestDriverWalk.cpp)
+target_sources(mitcad PRIVATE framework/TestDriverWalk.cpp framework/WalkSettle.hpp)
 
 # A pick on a feature's preview names the face, edge or vertex of the body
 # before the feature that a changed one comes from; one the preview made is
@@ -2799,6 +2830,11 @@ target_sources(mitcad PRIVATE
   cam/CamMachineTable.hpp
   cam/CamPlayerDock.cpp
   cam/CamPlayerDock.hpp
+  cam/CamLengthBox.hpp
+  cam/CamMessages.cpp
+  cam/CamMessages.hpp
+  cam/CamUnitTexts.cpp
+  cam/CamUnitTexts.hpp
   cam/CamSimulateDialog.cpp
   cam/CamSimulateDialog.hpp
   cam/CamToolpaths.cpp
@@ -2810,6 +2846,8 @@ target_sources(mitcad PRIVATE
 target_sources(mitcad PRIVATE
   cam/CamStock.cpp
   cam/CamStock.hpp
+  cam/CamStockWords.cpp
+  cam/CamStockWords.hpp
   cam/MainWindowCamPlayer.cpp
   cam/MainWindowCamStock.cpp
   cam/MainWindowCamTurning.cpp
@@ -2838,7 +2876,7 @@ target_sources(mitcad PRIVATE cam/MainWindowCamPattern.cpp)
 # Machines and Tools…' libraries edited in place and its tool table
 # (mitcad#2839, app/COMMANDS.md "The CNC group"): search, sort, several
 # tools copied, moved, renumbered and edited at once, tool files.
-target_sources(mitcad PRIVATE cam/CamToolTable.cpp cam/CamMachinesShared.hpp)
+target_sources(mitcad PRIVATE cam/CamToolTable.cpp cam/CamMachinesShared.cpp cam/CamMachinesShared.hpp)
 # Live MCP's input tools (mitcad#1735, docs/mcp.md "Clicks, keys and
 # dialogs"): ui_click and ui_type post mouse and key events to the window,
 # ui_dialog opens a window ui_command refuses for viewing, reads it and
@@ -2930,6 +2968,10 @@ target_sources(mitcad PRIVATE files/VersionQueue.cpp files/VersionQueue.hpp file
 target_sources(mitcad PRIVATE
   framework/HangWatchdog.cpp
   framework/HangWatchdog.hpp
+  framework/HangDumpHelper.cpp
+  framework/HangDumpHelper.hpp
+  framework/TestLoaderLock.cpp
+  framework/TestLoaderLock.hpp
   framework/SessionLog.cpp
   framework/SessionLog.hpp)
 
@@ -3165,6 +3207,7 @@ target_sources(mitcad PRIVATE browser/SelectionSets.cpp browser/SelectionSets.hp
 # test that declares TestDriver.cpp only the area files whose steps it uses.
 target_sources(mitcad PRIVATE
   framework/TestDriverSupport.hpp
+  framework/LinePixels.hpp
   framework/TestDriverDocumentWindows.cpp
   framework/TestDriverModel.cpp
   framework/TestDriverViewShapes.cpp
@@ -3241,6 +3284,8 @@ target_sources(mitcad PRIVATE
 target_sources(mitcad PRIVATE
   cloud/CloudClient.cpp
   cloud/CloudClient.hpp
+  cloud/CloudChoice.cpp
+  cloud/CloudChoice.hpp
   cloud/CloudController.cpp
   cloud/CloudController.hpp
   cloud/CloudDialogs.cpp
@@ -3259,6 +3304,11 @@ target_sources(mitcad PRIVATE
   cloud/CloudService.cpp
   cloud/CloudService.hpp
   cloud/CloudServiceAddress.cpp)
+# The secrets on their way into the keychain, also while MitCad quits
+# (mitcad#6839).
+target_sources(mitcad PRIVATE
+  cloud/CloudSecrets.cpp
+  cloud/CloudSecrets.hpp)
 # MitCad Cloud off until turned on (mitcad#2322): the preference, the
 # terms' acceptance and the notifier.
 target_sources(mitcad PRIVATE
@@ -3604,8 +3654,12 @@ target_sources(mitcad PRIVATE MainWindowInvertSelection.cpp)
 target_sources(mitcad PRIVATE
   forms/FormData.cpp
   forms/FormData.hpp
+  forms/FormPage.cpp
+  forms/FormPage.hpp
   forms/FormPropertiesDialog.cpp
   forms/FormPropertiesDialog.hpp
+  forms/HeldEdits.cpp
+  forms/HeldEdits.hpp
   forms/ParameterForm.cpp
   forms/ParameterForm.hpp)
 # The forms of configurable designs where they are inserted (mitcad#2691,
@@ -3628,6 +3682,10 @@ target_sources(mitcad PRIVATE projects/ProjectFolds.cpp projects/ProjectFolds.hp
 # Shaft Spline in Solid › Create › Machine Elements (mitcad#2646): ISO 4156,
 # DIN 5480 and ISO 14 splines on shafts and in bores (shaft_spline features).
 target_sources(mitcad PRIVATE commands/ShaftSplineCommands.cpp)
+
+# Shaft Groove after it (mitcad#6397): retaining ring grooves and keyways cut
+# to the size of the shaft or the bore (shaft_groove features).
+target_sources(mitcad PRIVATE commands/ShaftGrooveCommands.cpp)
 
 # A component's variants in the Browser (mitcad#2691,
 # docs/parameter-forms.md "Per-occurrence options"): their occurrences
@@ -3656,9 +3714,9 @@ target_sources(mitcad PRIVATE files/IamMissingFiles.cpp files/IamMissingFiles.hp
 # as plain data (read by the unit test cloud_library_data), the tree
 # placement picker, the manager with its Submit dialog, and the window's
 # commands.
-target_sources(mitcad PRIVATE cloud/CloudLibraryData.cpp cloud/CloudLibraryData.hpp library/GroupPicker.cpp
-               library/GroupPicker.hpp library/LibraryManager.cpp library/LibraryManager.hpp
-               files/MainWindowLibraryManager.cpp)
+target_sources(mitcad PRIVATE cloud/CloudLibraryData.cpp cloud/CloudLibraryData.hpp cloud/CommunityCatalogue.cpp
+               cloud/CommunityCatalogue.hpp library/GroupPicker.cpp library/GroupPicker.hpp
+               library/LibraryManager.cpp library/LibraryManager.hpp files/MainWindowLibraryManager.cpp)
 # Insert from Library's Community components (mitcad#4070): their pictures
 # before the library is fetched, kept on this computer (Qt Network).
 target_sources(mitcad PRIVATE cloud/LibraryPreviews.cpp cloud/LibraryPreviews.hpp)
@@ -3671,7 +3729,8 @@ target_sources(mitcad PRIVATE cloud/ComponentReportDialog.cpp cloud/ComponentRep
 # gear and Edit Options…, and a configurable part's options on Place
 # Component's card.
 target_sources(mitcad PRIVATE MainWindowComponentOptions.cpp commands/EditOptionsCommand.cpp
-               commands/EditOptionsCommand.hpp library/PlacingOptions.cpp library/PlacingOptions.hpp)
+               commands/EditOptionsCommand.hpp library/PlacingOptions.cpp library/PlacingOptions.hpp
+               library/RowDetails.cpp library/RowDetails.hpp library/SupplierPartsRequest.hpp)
 # Measure over a modeling command (mitcad#2769, GitHub mitcad/Mitcad#823,
 # app/COMMANDS.md "Measure during a command"): the command set aside with its
 # inputs and preview until Measure closes.
@@ -4916,6 +4975,10 @@ target_sources(mitcad PRIVATE MainWindowMovement.cpp motion/MovementLevels.cpp m
 # rows ask the system's icon once per file type (projects/FileTypeIcon.hpp).
 target_sources(mitcad PRIVATE framework/BusyTurns.cpp framework/BusyTurns.hpp
   projects/FileTypeIcon.cpp projects/FileTypeIcon.hpp)
+# A file or a link from outside waits while a design opens, and a step that
+# meets a computing model is dropped in MitCad's own frame (mitcad#6763).
+target_sources(mitcad PRIVATE framework/DeliveryWait.cpp framework/DeliveryWait.hpp
+  framework/ModelBusyDrop.hpp)
 
 # The window selection's box while it is dragged (mitcad#5419, app/COMMANDS.md
 # "The window selection's outline in the 3D view"): one look, solid to the
@@ -5336,11 +5399,19 @@ target_sources(mitcad PRIVATE commands/SurfaceTypeAnalysis.cpp commands/SurfaceT
 # sketch is edited in as an interface (sketch/SketchView.hpp) that the 3D view
 # and the sheet provide, the sheet's sketch controller and host, the map of a
 # drawing sketch onto the sheet (read by the unit test sketch_sheet_map), and
-# the window's Sketch tab and Sketch Palette for it; the UI test
-# tools/ui-drawing-sketch-editor-test.sh.
+# the window's Sketch tab and Sketch Palette for it; the UI tests
+# tools/ui-drawing-sketch-editor-test.sh and, for a broken view, the keys and
+# the commands with a panel (mitcad#6318), ui-drawing-sketch-broken-view and
+# ui-drawing-sketch-panels; the drawing's other tools beside it (mitcad#6819),
+# ui-drawing-sketch-other-tools, and its own sketch tools (mitcad#6816),
+# ui-drawing-sketch-line-types.
 target_sources(mitcad PRIVATE sketch/SketchView.hpp view/OcctViewerSketchView.cpp drawings/DrawingSketchEditor.cpp
                drawings/DrawingSketchEditor.hpp drawings/SketchSheetMap.cpp drawings/SketchSheetMap.hpp
                drawings/MainWindowDrawingSketch.cpp)
+# The open drawing sketch's own commands and undo steps (mitcad#6820), read
+# by the unit test drawing_sketch_session; the UI tests
+# ui-drawing-sketch-other-edits and ui-drawing-sketch-two-windows.
+target_sources(mitcad PRIVATE drawings/SketchSession.cpp)
 
 # Input while a job holds the model (mitcad#6114): the presses of a sketch
 # and the drafting command line's inputs wait for it in their order, the
@@ -5581,3 +5652,141 @@ target_sources(mitcad PRIVATE sketch/OffsetPointPick.cpp sketch/OffsetPointPick.
 # The orientation cube's logged places asked at few of the corner's cells
 # (mitcad#6429, MITCAD_LOG_ORIENTATION_CUBE in app/COMMANDS-2.md).
 target_sources(mitcad PRIVATE view/PickGrid.hpp)
+
+# The joints' free motions as Drive Joint and Motion Link read them, without
+# the degrees of freedom (mitcad#6427); read by the unit test
+# joint_motions_6427.
+target_sources(mitcad PRIVATE commands/JointMotions.cpp commands/JointMotions.hpp)
+
+# The sketch's own point held where a derived offset computes one, taken by
+# the constraint tools, Sketch Dimension and Equal Spacing (mitcad#6424);
+# read by the unit test sketch_offset_points.
+target_sources(mitcad PRIVATE sketch/OffsetPoints.cpp sketch/OffsetPoints.hpp)
+
+# A body refused as the orientation cube (mitcad#6510, app/COMMANDS.md "A
+# body as the orientation cube"): why it was refused and the error the user
+# is told; read by the unit test cube_body_choice.
+target_sources(mitcad PRIVATE view/CubeBodyChoice.cpp view/CubeBodyChoice.hpp)
+
+# The control polygon segments of Control Point Splines: the constraint
+# tools' picks and the sketch snaps (mitcad#6573, app/COMMANDS.md "Snaps and
+# point constraints on control polygon segments").
+target_sources(mitcad PRIVATE sketch/PolygonSegments.cpp)
+
+# A direction marker's arrow over the view and the normal of a selected or
+# hovered construction plane (mitcad#6564, GitHub mitcad/Mitcad#1910,
+# app/COMMANDS.md "The plane normal marker"); the drawing is read by the unit
+# test pointing_marker.
+target_sources(mitcad PRIVATE framework/PointingMarker.cpp framework/PointingMarker.hpp
+               view/PlaneNormalMarkers.cpp view/PlaneNormalMarkers.hpp)
+
+# The Copy and Paste keys of components and bodies (mitcad#6585,
+# app/COMMANDS.md "The Copy and Paste keys of components and bodies"), from
+# the 3D view and the Browser; run by the UI test model-clipboard-keys.
+target_sources(mitcad PRIVATE MainWindowClipboardKeys.cpp)
+
+# The sketch overlay's laid out dimensions and symbols, kept while nothing
+# they depend on changes (mitcad#6625); read by the unit test
+# sketch_overlay_layouts.
+target_sources(mitcad PRIVATE sketch/OverlayLayouts.hpp)
+
+# Which sketch curves the commands' inputs take (mitcad#6628, app/COMMANDS.md
+# "Sketch curves under the pointer"): the sketch's type and the curves that
+# bound its profiles, read once for each state of the model; read by the
+# unit test sketch_curve_picks.
+target_sources(mitcad PRIVATE commands/SketchCurvePicks.cpp commands/SketchCurvePicks.hpp)
+
+# The undo steps of an action taken back without a trace on Redo, or joined
+# into one (mitcad#6469, app/COMMANDS.md "Taking back a half-done action").
+target_sources(mitcad PRIVATE framework/UndoSteps.cpp framework/UndoSteps.hpp)
+
+# The Weld panel's figure and reference values (mitcad#6571, app/COMMANDS.md
+# "Figures in panels"): a note row's dimensioned figure and the weld's
+# sections by its type; read by the unit test weld_figure.
+target_sources(mitcad PRIVATE framework/NoteFigure.cpp framework/NoteFigure.hpp
+               commands/WeldFigure.cpp commands/WeldFigure.hpp)
+
+# The default material for new designs (mitcad#6570, app/COMMANDS.md "Default
+# material for new designs"): the setting, given up when its material is gone,
+# read by the unit test new_design_material, and Preferences' box.
+target_sources(mitcad PRIVATE files/NewDesignMaterial.cpp files/NewDesignMaterial.hpp
+               view/NewDesignMaterialBox.cpp view/NewDesignMaterialBox.hpp)
+
+# How far a study's meshing is, in the status line's words (mitcad#6747,
+# app/COMMANDS.md "The Simulate workspace: how far a meshing is"); read by
+# the unit test meshing_text.
+target_sources(mitcad PRIVATE simulate/MeshingText.cpp simulate/MeshingText.hpp)
+
+# The name Make Parameter… asks for in Measure, checked while it is typed
+# (mitcad#6560, GitHub mitcad/Mitcad#1916, app/COMMANDS.md "Make Parameter
+# from Measure"); read by the unit test parameter_name_dialog.
+target_sources(mitcad PRIVATE framework/ParameterNameDialog.cpp framework/ParameterNameDialog.hpp)
+
+# An airfoil's profile rows (mitcad#6184, app/COMMANDS.md "Airfoil profile
+# rows"): designation, values in percent and trailing edge, shared by the
+# sketch's Airfoil and a wing's root and tip; read by the unit test
+# airfoil_inputs.
+target_sources(mitcad PRIVATE commands/AirfoilInputs.cpp commands/AirfoilInputs.hpp)
+# The other NACA families in them (mitcad#6187); read by the unit test
+# airfoil_families.
+target_sources(mitcad PRIVATE commands/AirfoilFamilies.cpp commands/AirfoilFamilies.hpp)
+
+# Wing (mitcad#6185, app/COMMANDS.md "Wing"): Solid › Create after Pipe, a
+# solid wing panel from a root and a tip airfoil (wing features).
+target_sources(mitcad PRIVATE commands/WingCommand.cpp)
+
+# Airfoil and Edit Airfoil in sketches (mitcad#6184, app/COMMANDS.md
+# "Airfoils in sketches").
+target_sources(mitcad PRIVATE commands/SketchAirfoilCommands.cpp)
+
+# The memory a large selection's highlights leave behind, given back to the
+# system once they are gone (mitcad#6488).
+target_sources(mitcad PRIVATE view/SelectionMemory.cpp view/SelectionMemory.hpp)
+
+# The snapshot's key from the answers' own text (mitcad#6624, app/COMMANDS.md
+# "The window waits less after an edit"); read by the unit test snapshot_key.
+target_sources(mitcad PRIVATE browser/SnapshotKey.hpp framework/QueryAnswer.hpp)
+
+# Cosmetic threads in the view, a part's rings made once and placed for its
+# occurrences, those of linked designs and library components read off the UI
+# thread (mitcad#6716, app/COMMANDS.md "Cosmetic threads of linked
+# components"); view/ThreadRings is read by the unit test thread_rings.
+target_sources(mitcad PRIVATE
+  MainWindowThreads.cpp
+  view/ThreadRings.cpp
+  view/ThreadRings.hpp
+  view/ThreadRingsOverlay.cpp)
+
+# A design's modeless windows hidden and shown with its tab (mitcad#6691,
+# GitHub mitcad/Mitcad#1932, app/COMMANDS.md "A design's windows go with its
+# tab"); read by the unit test design_windows.
+target_sources(mitcad PRIVATE framework/DesignWindows.cpp framework/DesignWindows.hpp)
+
+# A value field's text and commits while the model computes (mitcad#6850,
+# app/COMMANDS.md "Typing opens the value editor at the handle"); read by
+# the unit test value_field_text.
+target_sources(mitcad PRIVATE framework/ValueFieldText.hpp)
+
+# Parts of a group that write no depth (mitcad#6673): Draft Analysis' shaded
+# classes and the hidden edges' dashes, which the bodies' edges are drawn over
+# (view/PrintOverlay.cpp, view/HiddenEdgeLines.cpp).
+target_sources(mitcad PRIVATE view/DepthWrite.cpp view/DepthWrite.hpp)
+
+# A check box and its label on one line where a command panel's rows are
+# under their labels (mitcad#6893, app/COMMANDS.md "The card's own rows laid
+# out as its options form's"); read by the unit test check_row.
+target_sources(mitcad PRIVATE framework/CheckRow.cpp framework/CheckRow.hpp)
+
+# A mesh's count of elements in words (mitcad#6951, app/COMMANDS.md "The
+# Simulate workspace: load cases, forces by geometry, reactions and the mesh
+# before the solve"), read by the unit test mesh_count_text, and the status
+# line of a solve (app/command-notes/solve-status-line.md), read by the unit
+# test solving_text.
+target_sources(mitcad PRIVATE simulate/MeshCountText.cpp simulate/MeshCountText.hpp simulate/SolvingText.cpp
+               simulate/SolvingText.hpp)
+
+# The pictures of a simulation study's report (mitcad#6974,
+# app/command-notes/simulate-report-pictures.md): what they include, the color
+# bar with its values, and a view as a PDF or an SVG; read by the unit test
+# report_picture.
+target_sources(mitcad PRIVATE simulate/ReportPicture.cpp simulate/ReportPicture.hpp)

@@ -418,7 +418,11 @@ fn least_squares_tangent(
 /// Solves `a x = b` for both right-hand sides by Cholesky; `a` (n × n,
 /// symmetric positive definite) is overwritten. None when it is not
 /// positive definite.
-fn cholesky_solve(a: &mut [f64], n: usize, b: &mut [Vec<f64>; 2]) -> Option<[Vec<f64>; 2]> {
+pub(crate) fn cholesky_solve(
+    a: &mut [f64],
+    n: usize,
+    b: &mut [Vec<f64>; 2],
+) -> Option<[Vec<f64>; 2]> {
     for j in 0..n {
         let mut d = a[j * n + j];
         for k in 0..j {
@@ -461,7 +465,7 @@ fn cholesky_solve(a: &mut [f64], n: usize, b: &mut [Vec<f64>; 2]) -> Option<[Vec
 
 /// Moves each point's parameter (not the ends') to where the curve comes
 /// nearest it, by a few Newton steps from where it was.
-fn correct_parameters(points: &[P2], t: &mut [f64], nurbs: &Nurbs) {
+pub(crate) fn correct_parameters(points: &[P2], t: &mut [f64], nurbs: &Nurbs) {
     let last = points.len() - 1;
     for i in 1..last {
         let p = points[i];

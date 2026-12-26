@@ -648,6 +648,9 @@ bool SketchModel::load(const QJsonObject& sketch) {
     b.open = k.value(QStringLiteral("open")).toBool();
     b.temporary = k.value(QStringLiteral("temporary")).toBool();
     b.since = k.value(QStringLiteral("since")).toInt();
+    for (const QJsonValue& e : k.value(QStringLiteral("beside")).toArray()) {
+      b.beside << e.toString();
+    }
     b.lost = k.value(QStringLiteral("lost")).toInt();
     blocks.push_back(b);
   }
@@ -717,6 +720,34 @@ bool SketchModel::load(const QJsonObject& sketch) {
     f.outOfDate = k.value(QStringLiteral("state")).toString() == QStringLiteral("out_of_date");
     f.reason = k.value(QStringLiteral("reason_message")).toString();
     curveFits.push_back(f);
+  }
+  // Airfoils drawn from their values (mitcad#6184).
+  airfoils.clear();
+  for (const QJsonValue& value : sketch.value(QStringLiteral("airfoils")).toArray()) {
+    const QJsonObject k = value.toObject();
+    AirfoilData a;
+    a.id = k.value(QStringLiteral("id")).toString();
+    a.upper = k.value(QStringLiteral("upper")).toString();
+    for (const char* member : {"upper", "lower", "trailing_edge", "chord", "leading_edge", "upper_end", "lower_end",
+                               "chord_end", "pivot", "quarter_chord"}) {
+      const QString id = k.value(QLatin1String(member)).toString(); // none: a sharp trailing edge
+      if (!id.isEmpty() && !a.members.contains(id)) {
+        a.members << id;
+      }
+    }
+    // The points between the ends are the airfoil's too, as the model
+    // counts them: a click on a surface often lands on one.
+    for (const char* side : {"upper", "lower"}) {
+      if (const CurveData* c = curve(k.value(QLatin1String(side)).toString()); c != nullptr) {
+        for (const QString& point : c->points) {
+          if (!a.members.contains(point)) {
+            a.members << point;
+          }
+        }
+      }
+    }
+    a.section = k.value(QStringLiteral("section")).toObject();
+    airfoils.push_back(a);
   }
 
   for (const QJsonValue& set : sketch.value(QStringLiteral("conflicts")).toArray()) {
@@ -841,6 +872,15 @@ const EquationData* SketchModel::equationOf(const QString& curve) const {
   return nullptr;
 }
 
+const AirfoilData* SketchModel::airfoilOf(const QString& entity) const {
+  for (const AirfoilData& a : airfoils) {
+    if (a.members.contains(entity)) {
+      return &a;
+    }
+  }
+  return nullptr;
+}
+
 const CurveFitData* SketchModel::curveFitOf(const QString& curve) const {
   for (const CurveFitData& f : curveFits) {
     if (f.splines.contains(curve)) {
@@ -886,6 +926,9 @@ std::optional<V2> SketchModel::pointAt(const QString& id) const {
   if (const CurveData* c = curve(midpointCurve(id))) {
     return c->curve.middle();
   }
+  if (const auto h = handle(id)) {
+    return h->tip;
+  }
   return std::nullopt;
 }
 
@@ -924,47 +967,6 @@ std::optional<SketchModel::HandlePick> SketchModel::handle(const QString& id) co
       return std::nullopt;
     }
     return HandlePick{c->id, h.point, after, h.at, *tip};
-  }
-  return std::nullopt;
-}
-
-QString SketchModel::segmentId(const QString& curve, const QString& a, const QString& b) {
-  return QStringLiteral("%1:%2-%3").arg(curve, a, b);
-}
-
-std::vector<SketchModel::SegmentPick> SketchModel::segmentsOf(const CurveData& c) const {
-  std::vector<SegmentPick> out;
-  if (c.type != QStringLiteral("spline")) {
-    return out;
-  }
-  for (int i = 0; i + 1 < c.points.size(); ++i) {
-    const PointData* a = point(c.points[i]);
-    const PointData* b = point(c.points[i + 1]);
-    if (a == nullptr || b == nullptr || a->id == b->id) {
-      continue;
-    }
-    out.push_back({c.id, a->id, b->id, a->at, b->at});
-  }
-  return out;
-}
-
-std::optional<SketchModel::SegmentPick> SketchModel::segment(const QString& id) const {
-  const int colon = id.indexOf(QLatin1Char(':'));
-  if (colon <= 0) {
-    return std::nullopt;
-  }
-  const QStringList span = id.mid(colon + 1).split(QLatin1Char('-'));
-  if (span.size() != 2) {
-    return std::nullopt;
-  }
-  const CurveData* c = curve(id.left(colon));
-  if (c == nullptr) {
-    return std::nullopt;
-  }
-  for (const SegmentPick& s : segmentsOf(*c)) {
-    if (s.a == span[0] && s.b == span[1]) {
-      return s;
-    }
   }
   return std::nullopt;
 }

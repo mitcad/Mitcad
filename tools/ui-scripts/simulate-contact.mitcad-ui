@@ -111,9 +111,9 @@ wait-log '^Simulation check Static1: ready$'
 
 # 6. Solve: the preload, then the load case with the bolt locked; Results
 # shows the preload's contact pressure, kept by OK, then hidden. The solve
-# factorizes its system again for each change of the contact, about 100 s of
-# one core in all; a loaded machine had done 38 % of it in 300 s. Its limit
-# is for all of it at that pace, and a little more.
+# factorizes the bodies once and solves each change of the contact from that
+# (mitcad#6543). Its limit is from when each change was factorized, on a
+# loaded machine.
 mark
 command simulate.solve
 wait-log '^Simulation solve Static1 started$' 60

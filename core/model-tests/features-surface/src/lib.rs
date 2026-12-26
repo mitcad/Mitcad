@@ -63,3 +63,5 @@ mod curve_feature_sheets_5021_tests;
 mod curve_feature_cut_5358_tests;
 // Flatten: faces laid flat as one net (mitcad#6260).
 mod flatten_6260_tests;
+// Tapers on surface extrusions of curves (mitcad#6980).
+mod curve_tapers_6980_tests;

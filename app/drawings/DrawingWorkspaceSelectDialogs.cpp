@@ -51,10 +51,13 @@
 #include <QTimer>
 
 #include "../browser/DocumentHost.hpp"
+#include "../framework/Diagnostics.hpp"
+#include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Theme.hpp"
+#include "../framework/UndoSteps.hpp"
 #include "DraftCommandLine.hpp"
 #include "DraftImageAdjustDialog.hpp"
 #include "DraftQuickSelectDialog.hpp"
@@ -87,7 +90,7 @@ void DrawingWorkspace::setUpDraftDialogs() {
   // Its middle logged where it is, for the UI tests' context menu there.
   auto logged = std::make_shared<QString>();
   new PlaceWatcher(m_draftCanvas, [this, logged] {
-    if (m_draftCanvas == nullptr || !m_draftCanvas->isVisible()) {
+    if (!uiPlacesLogged() || m_draftCanvas == nullptr || !m_draftCanvas->isVisible()) {
       return;
     }
     const QPoint middle = m_draftCanvas->mapTo(window(), m_draftCanvas->rect().center());
@@ -179,7 +182,7 @@ void DrawingWorkspace::draftContextMenu(const QPoint& at) {
   }
   addSymbolActions(menu, entries); // mitcad#6225
   qDebug().noquote() << QStringLiteral("Drafting context menu: %1").arg(entries.join(QStringLiteral(", ")));
-  const QAction* chosen = menu.exec(m_draftCanvas->mapToGlobal(at));
+  const QAction* chosen = execMenu(&menu, m_draftCanvas->mapToGlobal(at));
   if (chosen == nullptr) {
     return;
   }
@@ -306,6 +309,9 @@ void DrawingWorkspace::openDraftImageAdjust(bool pdf) {
               true);
     return;
   }
+  // An open drawing sketch is finished before the previews' steps are
+  // counted (mitcad#6820).
+  leaveOpenSketch(pdf ? QStringLiteral("PDF Adjust") : QStringLiteral("Image Adjust"));
   ImageAdjustSession session;
   session.handles = handles;
   session.pdf = pdf;
@@ -392,13 +398,10 @@ void DrawingWorkspace::endImageAdjust(bool keep) {
   }
   // Cancel: the previews' steps taken back, the redo steps left as they
   // were.
-  int undone = 0;
-  for (int guard = 0; guard < 10000 && draftUndoDepth() > session.depth; ++guard) {
-    if (!run(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("undo")}, {QStringLiteral("keep_redo"), false}})) {
-      break;
-    }
-    ++undone;
-  }
+  const UndoSteps previews(
+      session.depth, [this](const QJsonObject& command) { return run(command); }, [this] { return draftUndoDepth(); },
+      [this] { return m_host.lastCancelled(); });
+  const int undone = previews.rollBack();
   qDebug().noquote() << QStringLiteral("Image Adjust closed by Cancel: %1 step(s) taken back").arg(undone);
 }
 

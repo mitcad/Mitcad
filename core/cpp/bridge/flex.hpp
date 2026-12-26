@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/flex.rs (mitcad#1713): the routes of
+// C++ half of core/ffi-kernel/src/kernel/flex.rs (mitcad#1713): the routes of
 // Flex items, the solids of their sections that are not round and the end
 // ports of pipes and Flex items (mitcad/geometry/flex.hpp).
 

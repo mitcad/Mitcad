@@ -373,16 +373,15 @@ popup 'Restore Orientation Cube'
 wait-log '^Orientation cube restored \(from the menu\)$'
 wait-log '^Orientation cube body: none \(the cube\)$'
 wait-idle
+# The other window looks from the right (its click above): one turn, to the
+# front, logs its cube's places.
 focus-document-window second
 expect-document-window-active second
 wait-idle
 mark
-command view.top
-wait-log '^Camera direction -?0 -?0 -1 up ' 30
-wait-idle
-mark
-command view.iso
-wait-log '^Camera direction -0\.577 0\.577 -0\.577 up ' 30
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-log '^Orientation cube front at ' 30
 wait-idle
 mark
 pointer-logged press '^Orientation cube front at ' right

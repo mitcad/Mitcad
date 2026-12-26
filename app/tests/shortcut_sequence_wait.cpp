@@ -13,6 +13,10 @@
 // one-key shortcut by its place included; a text field types the letter, a
 // widget that keeps the Latin key from the shortcuts keeps it too, and a
 // Latin layout's key is never matched by its place.
+// mitcad#6711: a one-key shortcut that starts two-key ones (D and D, F) waits
+// the same way; a held key runs its command once, a widget that keeps the key
+// from the shortcuts keeps it, and a sequence with such a key further on
+// (H, D) still runs.
 #include "UnitTests.hpp"
 #include "framework/KeyPosition.hpp"
 #include "framework/ShortcutSequenceWait.hpp"
@@ -373,6 +377,188 @@ void russianLayoutTests() {
   CHECK(!latin.isAccepted());
 }
 
+// The reporter's keys (GitHub mitcad/Mitcad#1935): D for Dimension, D, F for
+// Fillet, D, C for Chamfer and D, S for Shell, beside C for Circle.
+struct OneKeyWindow : Window {
+  QAction* dimension = add("dimension", "D");
+  QAction* fillet = add("fillet", "D, F");
+  QAction* chamfer = add("chamfer", "D, C");
+  QAction* shell = add("shell", "D, S");
+};
+
+void oneKeyTests() {
+  OneKeyWindow w;
+  mitcad::ShortcutSequenceWait wait(w.hooks(), nullptr);
+  // The second key: only the two-key command.
+  const auto second = [&w, &wait](Qt::Key key, const char* ran) {
+    w.ran.clear();
+    CHECK(press(wait, w.view, Qt::Key_D));
+    CHECK(wait.pending() == keys("D"));
+    CHECK(wait.waiting());
+    settle();
+    CHECK(w.ran.isEmpty());
+    CHECK(press(wait, w.view, key));
+    CHECK(wait.pending().isEmpty());
+    CHECK(!wait.waiting());
+    settle();
+    CHECK(w.ran == QStringList{QString::fromLatin1(ran)});
+  };
+  second(Qt::Key_F, "fillet");
+  second(Qt::Key_C, "chamfer");
+  second(Qt::Key_S, "shell");
+  // A pause that ends later finds nothing to run.
+  wait.pauseElapsed();
+  CHECK(w.ran == QStringList{QStringLiteral("shell")});
+  // The pause: only the one-key command.
+  w.ran.clear();
+  CHECK(press(wait, w.view, Qt::Key_D, Qt::NoModifier, true));
+  CHECK(wait.pending() == keys("D"));
+  CHECK(wait.waiting());
+  wait.pauseElapsed();
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("dimension")});
+  CHECK(wait.pending().isEmpty());
+  // Another key: the one-key command, and Q is left to Qt.
+  w.ran.clear();
+  CHECK(press(wait, w.view, Qt::Key_D));
+  CHECK(!press(wait, w.view, Qt::Key_Q));
+  CHECK(w.ran == QStringList{QStringLiteral("dimension")});
+  CHECK(wait.pending().isEmpty());
+  // D again: the first D's command, and the second waits.
+  w.ran.clear();
+  CHECK(press(wait, w.view, Qt::Key_D));
+  CHECK(press(wait, w.view, Qt::Key_D));
+  CHECK(w.ran == QStringList{QStringLiteral("dimension")});
+  CHECK(wait.pending() == keys("D"));
+  CHECK(wait.waiting());
+  // Esc and cancel(): nothing.
+  w.ran.clear();
+  CHECK(press(wait, w.view, Qt::Key_Escape));
+  CHECK(wait.pending().isEmpty());
+  CHECK(!wait.waiting());
+  CHECK(press(wait, w.view, Qt::Key_D));
+  wait.cancel(QStringLiteral("the sketch or command changed"));
+  wait.pauseElapsed();
+  settle();
+  CHECK(w.ran.isEmpty());
+  // The two-then-three-key pair beside it, as before.
+  CHECK(press(wait, w.view, Qt::Key_G));
+  CHECK(!wait.waiting());
+  CHECK(press(wait, w.view, Qt::Key_R));
+  CHECK(wait.waiting());
+  CHECK(press(wait, w.view, Qt::Key_R));
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("rounded")});
+}
+
+// The one-key shortcut left to Qt, a widget or a field.
+void oneKeyLeftTests() {
+  OneKeyWindow w;
+  mitcad::ShortcutSequenceWait wait(w.hooks(), nullptr);
+  CHECK(!press(wait, w.field, Qt::Key_D));
+  CHECK(!press(wait, &w.other, Qt::Key_D));
+  CHECK(!press(wait, w.view, Qt::Key_D, Qt::ShiftModifier));
+  // A started D and a key in a text field: given up, the key the field's.
+  CHECK(press(wait, w.view, Qt::Key_D));
+  CHECK(!press(wait, w.field, Qt::Key_F));
+  CHECK(wait.pending().isEmpty());
+  // Dimension not available: Qt's shortcut map waits after D by itself.
+  w.dimension->setEnabled(false);
+  CHECK(!press(wait, w.view, Qt::Key_D));
+  w.dimension->setEnabled(true);
+  // None of the two-key commands available: D is Qt's, at once.
+  for (QAction* action : {w.fillet, w.chamfer, w.shell}) action->setEnabled(false);
+  CHECK(!press(wait, w.view, Qt::Key_D));
+  // A widget that keeps C from the shortcuts keeps it from C and C, X too.
+  w.add("cx", "C, X");
+  CHECK(press(wait, w.view, Qt::Key_C));
+  CHECK(wait.waiting());
+  wait.cancel(QStringLiteral("done"));
+  auto* keeps = new KeepsC(&w.window);
+  CHECK(!press(wait, keeps, Qt::Key_C));
+  CHECK(wait.pending().isEmpty());
+  settle();
+  CHECK(w.ran.isEmpty());
+}
+
+// A drawing open: its commands alone count for a one-key pair, so that D is
+// Qt's, at once, beside the model's D, F; closed, D waits again.
+void oneKeyActionsTests() {
+  OneKeyWindow w;
+  bool drawing = true;
+  mitcad::ShortcutSequenceWait::Hooks hooks = w.hooks();
+  hooks.oneKeyActions = [&w, &drawing] { return drawing ? QList<QAction*>{w.dimension} : w.window.actions(); };
+  mitcad::ShortcutSequenceWait wait(hooks, nullptr);
+  CHECK(!press(wait, w.view, Qt::Key_D));
+  CHECK(wait.pending().isEmpty());
+  drawing = false;
+  CHECK(press(wait, w.view, Qt::Key_D));
+  CHECK(wait.waiting());
+  wait.cancel(QStringLiteral("done"));
+  settle();
+  CHECK(w.ran.isEmpty());
+}
+
+// D held past the pause: its command once, the repeats nothing.
+void heldOneKeyTests() {
+  OneKeyWindow w;
+  mitcad::ShortcutSequenceWait wait(w.hooks(), nullptr);
+  const auto repeat = [&w, &wait] {
+    QKeyEvent offer(QEvent::ShortcutOverride, Qt::Key_D, Qt::NoModifier, QStringLiteral("d"), true);
+    offer.ignore();
+    CHECK(wait.handle(w.view, &offer));
+    CHECK(offer.isAccepted());
+    QKeyEvent down(QEvent::KeyPress, Qt::Key_D, Qt::NoModifier, QStringLiteral("d"), true);
+    CHECK(wait.handle(w.view, &down));
+  };
+  QKeyEvent offer(QEvent::ShortcutOverride, Qt::Key_D, Qt::NoModifier);
+  offer.ignore();
+  CHECK(wait.handle(w.view, &offer));
+  QKeyEvent down(QEvent::KeyPress, Qt::Key_D, Qt::NoModifier);
+  CHECK(wait.handle(w.view, &down));
+  repeat();
+  CHECK(wait.pending() == keys("D"));
+  wait.pauseElapsed();
+  CHECK(w.ran == QStringList{QStringLiteral("dimension")});
+  repeat();
+  CHECK(wait.pending().isEmpty());
+  CHECK(!wait.waiting());
+  QKeyEvent up(QEvent::KeyRelease, Qt::Key_D, Qt::NoModifier);
+  CHECK(wait.handle(w.view, &up));
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("dimension")});
+}
+
+// H, D beside D and D, F: its D is the sequence's, not the start of D, F.
+void oneKeyInsideSequenceTests() {
+  OneKeyWindow w;
+  w.add("hide", "H, D");
+  mitcad::ShortcutSequenceWait wait(w.hooks(), nullptr);
+  CHECK(press(wait, w.view, Qt::Key_H));
+  CHECK(wait.pending() == keys("H"));
+  CHECK(!wait.waiting());
+  CHECK(press(wait, w.view, Qt::Key_D));
+  CHECK(wait.pending().isEmpty());
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("hide")});
+}
+
+void oneKeyRussianTests() {
+  OneKeyWindow w;
+  mitcad::ShortcutSequenceWait wait(w.hooks(), nullptr);
+  CHECK(pressRussian(wait, w.view, Qt::Key_D));
+  CHECK(wait.pending() == keys("D"));
+  CHECK(wait.waiting());
+  CHECK(pressRussian(wait, w.view, Qt::Key_F));
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("fillet")});
+  w.ran.clear();
+  CHECK(pressRussian(wait, w.view, Qt::Key_D));
+  wait.pauseElapsed();
+  settle();
+  CHECK(w.ran == QStringList{QStringLiteral("dimension")});
+}
+
 } // namespace
 
 int shortcutSequenceWaitTests() {
@@ -384,6 +570,12 @@ int shortcutSequenceWaitTests() {
   offeredTwiceTests();
   placeTests();
   russianLayoutTests();
+  oneKeyTests();
+  oneKeyLeftTests();
+  oneKeyActionsTests();
+  heldOneKeyTests();
+  oneKeyInsideSequenceTests();
+  oneKeyRussianTests();
   return failures;
 }
 MITCAD_UNIT_TEST(shortcutSequenceWaitTests);

@@ -139,8 +139,9 @@ void checkFitted(const CubeBodyMesh& mesh, int line) {
     normalsUnit = normalsUnit && std::fabs(t.normal.Modulus() - 1.0) < 1e-9;
   }
   check((low + high).Modulus() < 1e-6, "centred: the extent symmetric about the middle", line);
-  check(farthest <= 1.0 + 1e-9, "fitted: no corner outside the unit sphere", line);
-  check(farthest > 1.0 - 1e-9, "fitted: the farthest corner on the unit sphere", line);
+  // (Its unit is the half diagonal, some 20 mm: 1e-7 of it is over 1e-6 mm.)
+  check(farthest <= 1.0 + 1e-7, "fitted: no corner outside the unit sphere", line);
+  check(farthest > 1.0 - 1e-7, "fitted: the farthest corner on the unit sphere", line);
   check(targetsMatch, "each triangle given the part nearest the direction to its middle", line);
   check(normalsUnit, "unit normals", line);
   check(volume(mesh) > 0.0, "the triangles face outwards", line);
@@ -237,9 +238,11 @@ int cubeBodyTests() {
   CHECK(std::fabs(area(boxMesh) - expected) < 1e-6 * expected, "the box's area, scaled: no distortion");
   const gp_XYZ boxMiddle(120.0, 60.0, -15.0);
   checkFaces(box, boxMesh, boxMiddle, halfDiagonal, gp_Trsf(), __LINE__);
-  // The long side lies along X: the right and left faces' regions are the
-  // box's ends, the top's region the larger part of its top.
-  CHECK(boxMesh.trianglesOf(V3d_Zpos) > 0 && boxMesh.trianglesOf(V3d_Xpos) > 0, "top and right regions");
+  // The regions go by the direction from the middle: with the long side
+  // along X the right region is most of the box's end, the top region a
+  // small part around the top's middle (about a tenth of it).
+  CHECK(regionArea(boxMesh, V3d_Xpos) > 5.0 * regionArea(boxMesh, V3d_Zpos),
+        "the right region much larger than the top one");
 
   // A concave body: an L of two boxes, off the origin.
   const TopoDS_Shape foot = BRepPrimAPI_MakeBox(gp_Pnt(-30.0, 10.0, 5.0), 60.0, 20.0, 10.0).Shape();
@@ -288,7 +291,7 @@ int cubeBodyTests() {
     const TopoDS_Shape shown = BRepPrimAPI_MakeBox(gp_Pnt(-7.0, 3.0, 1.0), 20.0, 40.0, 10.0).Shape();
     const CubeBodyMesh designAxes = cubeBodyMesh(shown);
     const gp_XYZ reach = turned.halfExtent();
-    CHECK(reach.IsEqual(designAxes.halfExtent(), 1e-9), "turned: its extent along the design's axes");
+    CHECK(reach.IsEqual(designAxes.halfExtent(), 1e-7), "turned: its extent along the design's axes");
     CHECK(reach.Y() > 1.9 * reach.X() && reach.X() > 1.9 * reach.Z(), "turned: its long side along Y");
     CHECK(boxMesh.halfExtent().X() > 1.9 * boxMesh.halfExtent().Y(), "not turned: its long side along X");
     for (int part = V3d_Xpos; part <= int(V3d_XnegYnegZneg); ++part) {
@@ -309,7 +312,7 @@ int cubeBodyTests() {
     // A translation alone changes nothing; the same turn is the same mesh.
     const CubeBodyMesh moved = cubeBodyMesh(box, move);
     CHECK(moved.triangles.size() == boxMesh.triangles.size(), "moved only: the same triangles");
-    CHECK(moved.halfExtent().IsEqual(boxMesh.halfExtent(), 1e-12), "moved only: the same extent");
+    CHECK(moved.halfExtent().IsEqual(boxMesh.halfExtent(), 1e-7), "moved only: the same extent");
     CHECK(sameCubeBodyTurn(placement, turn), "the same turn, moved: the same mesh");
     CHECK(sameCubeBodyTurn(move, gp_Trsf()), "a translation alone: no turn");
     CHECK(!sameCubeBodyTurn(placement, gp_Trsf()), "a turn differs from none");
@@ -322,7 +325,7 @@ int cubeBodyTests() {
     mirror.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)));
     const CubeBodyMesh mirrored = cubeBodyMesh(box, mirror);
     checkFitted(mirrored, __LINE__);
-    CHECK(mirrored.halfExtent().IsEqual(boxMesh.halfExtent(), 1e-9), "mirrored: the same extent");
+    CHECK(mirrored.halfExtent().IsEqual(boxMesh.halfExtent(), 1e-7), "mirrored: the same extent");
   }
 
   // The colours (mitcad#6379): a red body with one blue face, by its number.

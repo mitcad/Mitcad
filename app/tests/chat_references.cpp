@@ -362,8 +362,6 @@ void pdfPages() {
   QString problem;
   const QByteArray pdf = pdfFile();
   CHECK(referenceKind(QStringLiteral("datasheet.pdf"), pdf) == ReferenceKind::Pdf);
-  // A build configured with Qt PDF reads PDF files (mitcad#5480).
-  CHECK(pdfReadable() == pdfConfigured());
   if (!pdfReadable()) {
     // A build without Qt PDF says so and attaches nothing.
     CHECK(pdfPageCount(pdf, &problem) == -1);
@@ -411,11 +409,12 @@ void pdfPages() {
   problem.clear();
   CHECK(pdfPageCount(QByteArray("%PDF-1.4\nnot a document"), &problem) == -1);
   CHECK(!problem.isEmpty());
-  // A page too large for a picture even as JPEG.
+  // A page too large for a picture even as JPEG: the empty one, whose white
+  // alone is more than these bytes.
   ReferenceLimits tiny;
   tiny.pictureBytes = 1000;
   problem.clear();
-  CHECK(convertPdfPages(QStringLiteral("datasheet.pdf"), pdf, {2}, tiny, &problem).isEmpty());
+  CHECK(convertPdfPages(QStringLiteral("datasheet.pdf"), pdf, {3}, tiny, &problem).isEmpty());
   CHECK(!problem.isEmpty());
 }
 

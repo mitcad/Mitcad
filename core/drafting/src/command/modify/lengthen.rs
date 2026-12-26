@@ -142,7 +142,7 @@ fn lengthen(cx: &mut Context<'_>, pick: Picked, how: How) -> Result<(), String> 
             } else {
                 change_end(&path.reversed(), change)?.reversed()
             };
-            polyline_of(&changed, p.width)
+            polyline_of(&changed, p.width, p.linetype_gen)
         }
         _ => return Err("Lengthen takes lines, arcs and open polylines.".to_string()),
     };

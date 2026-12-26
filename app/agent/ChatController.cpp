@@ -19,6 +19,7 @@
 
 #include "../framework/ModelMessages.hpp"
 #include "../mcp/AssistantSetup.hpp"
+#include "../mcp/EndpointLimits.hpp"
 #include "AccountCheck.hpp"
 #include "AcpAgent.hpp"
 #include "ApiAgent.hpp"
@@ -905,9 +906,10 @@ void ChatController::notice(const QString& text, NoticeLevel level, bool keep) {
 void ChatController::bridgeFailed(const QJsonObject& event, const QString& bridge) {
   if (event.value(QStringLiteral("bridge_full")).toBool()) {
     // MitCad's listener took no more assistants (mitcad#5208): the cause in
-    // words, and what the user can do.
-    notice(tr("MitCad's tools did not start in %1: MitCad has too many assistants connected. Close some of them, or "
-              "disconnect them in the assistant indicator's menu, then start a new conversation.")
+    // words, and what the user can do. Idle ones give way (mitcad#6605).
+    notice(tr("MitCad's tools did not start in %1: %n assistant(s) are working in MitCad, the most it takes at once. "
+              "Start a new conversation when one of them has finished.",
+              nullptr, mcp::kMaxClients)
                .arg(m_agent->name()),
            NoticeLevel::Error);
     return;

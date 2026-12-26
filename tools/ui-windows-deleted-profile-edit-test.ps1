@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model core/model-api tools/cli
+# check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model core/model-commands core/model-leaves core/model-cam core/model-api tools/cli
 param(
   [string]$App,
   [string]$Cli,

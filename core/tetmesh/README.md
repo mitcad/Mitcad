@@ -58,7 +58,13 @@ licence.
    on the faces that are not analytic, and on the edges between them, go
    onto the reference triangulation; an element that would not be valid
    then has its moved nodes backed off half, a quarter, then all the way
-   (counted as straightened).
+   (counted as straightened). Not valid is also an element that is nearly
+   flat: its Jacobian somewhere below a tenth of its straight-sided shape's
+   (`mitcad_fea::element::NEARLY_FLAT`, mitcad#6764; a stress read there was
+   80 times too high). FieldCraft's placement and the improvement take any
+   positive Jacobian, so the elements they left nearly flat have their curved
+   edges backed off the same way last; `snap_vertices` and the splits of
+   `chords.rs` make none.
 4. **Edges and vertices** (`entities.rs`): a boundary edge between
    triangles of two faces lies on an edge of the body; the segments of a
    pair of faces are cut into chains at the nodes where three or more
@@ -68,11 +74,16 @@ licence.
    boundary node from its face's exact surface (or the reference), the
    faces with no boundary triangle, and the quality: dihedral angles,
    radius ratio (its least, mean and distribution in tenths), scaled
-   Jacobian, slivers, straightened edges and nodes left short of their
+   Jacobian, the curved elements' smallest Jacobian over their straight
+   shape's, slivers, straightened edges and nodes left short of their
    surface.
 
-Cancel: a `MeshControl` shared by the bodies meshed at the same time; the
-volume mesher's loops check it. The model meshes each body of a study on a
+Cancel and progress: a `MeshControl`, whose cancel flag the volume mesher's
+loops check. Bodies meshed at the same time each have one of their own from
+the run's (`for_body`), which cancels them all; `step` says which of the
+mesher's stages a body is in (`MeshStep`: its surface read and divided, the
+volume filled, the elements sized, refined, improved, fitted to the surface
+and smoothed) and its round, for the user who waits (mitcad#6747). The model meshes each body of a study on a
 thread of its own (as many at a time as the machine has cores).
 
 ## Tests
@@ -235,6 +246,18 @@ FieldCraft's `quality_mesh` makes its field itself and takes none from
 outside. `quality.rs` runs its public stages in its order on this field,
 the vendored copy unchanged. The smallest element, a fiftieth of the
 largest unless the study sets it, is still a floor under the curvature.
+
+One the study sets gives way on hollow curved faces with an exact surface
+(holes, inside roundings; `hollow_sizes`, mitcad#6764): they get at least
+three elements per 90° (`sizes::HOLLOW_LEAST`), as long as those are not
+smaller than a fiftieth of the largest. On a plate with a 4.5 mm hole meshed at 12 / 4 mm one edge
+spanned 111° of the rim and the largest stress read 19 % low. Three per 90°
+read the peak round a hole in a stretched plate at least 0.91 of the exact
+one, two as little as 0.80. `chords.rs` splits an edge across such a face
+below the smallest element by the same rule. Outside roundings, which raise
+no stress, free-form faces and a study that asks for fewer than three per
+90° itself keep the smallest element.
+
 A finer mesh (`MeshSizes::finer`, mesh convergence's "everywhere") has
 every size smaller by the factor: `refined` carries it to the sizes the
 mesher takes from the body itself, along its short edges and on thin
@@ -242,7 +265,8 @@ walls' concave faces, which stayed as they were (5 mm at a sharp corner
 cut in a 5 mm plate in every solve, so that its rising peak seemed
 settled), and the growth falls with them.
 Tests: `field.rs` (the fillet's size on three bodies, a finer setting,
-local sizes, the ring), `tests/mesher/bends.rs` (a mesh's triangles on
+local sizes, the ring, hollow faces), `fieldcraft.rs` (a hole smaller than
+the smallest element), `tests/mesher/bends.rs` (a mesh's triangles on
 such a fillet).
 
 ## The surface remeshed and the elements optimised (mitcad#5558)
@@ -325,6 +349,34 @@ Tests: `src/optimize.rs`, `src/optimize/`, `tests/mesher/`.
 (`"surface": true`) without the model and compares it with the reference
 mesh: the quality and count against the reference's, the stages, and the
 finished mesh's worst elements with where their corners lie.
+
+### The crossing test on a plate (mitcad#6539)
+
+With the exact sizes at small faces ("The size field near small faces")
+the 1 mm roundings of a lid of 200 x 250 x 3 mm (`cli.simulate_owner_design`)
+get elements of 1 mm all round the plate, and sizing its surface took 38 s
+of a solve's 95. Not the field: a look-up opens 19 nodes of its tree and
+tries 13 sources on average. A move of a point on
+an edge or a curved face is tested against the triangles round it
+(`Work::crosses`), and on that mesh 24 pairs of triangles a move reached
+FieldCraft's exact test: those of one plane that share a corner, which
+`one_side` cannot tell apart and for which the exact test is slowest, as its
+quick filter never certifies a zero.
+
+`beyond_a_side` now tells such pairs apart first, by the planes standing on
+the sides of the two triangles; two triangles of one plane that do not meet
+are always apart by one of them, and 0.02 pairs a move are left for the
+exact test. It says "apart" only by more than round-off could hide, so the
+exact test would have said the same and the surface is the same. The grid of
+the triangles' boxes lists a moved triangle only in the cells new to it, and
+the edges' sizes are looked up in parallel. The counts are of the finished
+mesh's surface. `MITCAD_MESH_STAGES` says how long each step of the sizing
+took (`surface-sized/collapses`, `flips`, `smoothing`, `snapping`, `field`,
+`check`, and `look-ups` of sizes, those of the collapses in both).
+
+Test: `surface_sizing.rs`
+(`triangles_of_one_plane_are_told_apart_by_a_side`: 3 000 pairs in a plane,
+each told apart exactly when the exact test finds that they do not meet).
 
 ## Thin walls' concave faces sized to their chords (mitcad#5951)
 
@@ -463,7 +515,9 @@ What the comparison of 4c0df99a93 showed (`tools/mesher-reference/README.md`,
   The mesh is the one that trying them again gives. The improvement's maps use
   the hash for the mesh's own numbers.
 
-`MITCAD_MESH_STAGES=1` prints the time of each part (`stages.rs`). The checks
+`MITCAD_MESH_STAGES=1` prints the time of each part (`stages.rs`), the volume
+mesher's own as `coarsened`, `refined`, `improved` and `volume-mesh` (the
+surfaces and the quadratic elements after them; mitcad#6544). The checks
 name the smallest angle's element beside the three with the lowest radius
 ratio, with their edge lengths, and count the elements under 0.3 by what their
 corners lie on (`optimize/weakest.rs`, `poor`).
@@ -651,3 +705,51 @@ sphere: 0.0054 to 0.071 with its node slid along the curve),
 `src/optimize/collapse/tests.rs`
 (`the_middle_node_of_a_flat_triangle_goes`, 0.0022 to 0.080),
 `src/optimize/goal.rs`.
+
+## The mesher's speed in a debug build (mitcad#6539)
+
+`cli.simulate_owner_design` spent 120 of each solve's 185 s meshing a lid
+of 200 x 250 x 3 mm (111 730 elements), and `cli.mesher_reference`'s
+`stages:` lines put nearly all of a body's time in FieldCraft's mesher
+(`volume-mesh`). It was compiled in some 250 codegen units without LTO, so
+its loops called the small functions of its other modules, as this crate's
+and `mitcad-fea`'s called those of `mitcad-vec3`. Now FieldCraft's crate is
+compiled as one unit, all three at `opt-level = 3` (`core/Cargo.toml`), and
+`mitcad-vec3`'s functions are `#[inline]`. No vendored file and no step of
+the meshing changed, so the mesh is the same. Release builds compile without
+incremental units and keep their settings. The test prints the parts of the
+meshing of 1 s or more.
+
+## A round's refusals found at once (mitcad#6539)
+
+After the crossing test ("The crossing test on a plate") the lid's surface
+still took 26 s to size, 16 of them collapses and 7 smoothing. Counted on a
+sample of the finished mesh's edges, about nine tries in ten to collapse a
+short edge are refused before the crossing test: most because a triangle
+would get a worse angle, the others because a point may not leave its edge, a
+triangle would turn too far or a new edge would be too long. Up to 24 rounds
+made each of these tries again, one after another.
+
+- **Collapses** (`Work::may_collapse`, `collapse_each`): whether an edge may
+  be collapsed depends on the triangles and edges of its two points alone,
+  the crossing test aside. That is found for every short edge in parallel at
+  the start of a round. The collapses are then made in the same order as
+  before, and an edge refused beforehand is asked again only when a collapse
+  has changed a triangle of one of its points since.
+- **Smoothing** (`Work::smooth_by`, `smoothed`): where a point goes depends
+  on its own place and its neighbours'. That is found for 2 048 points at a
+  time in parallel; they then move in their order, and one whose neighbour
+  has moved in between is found again.
+- The points' roles are found in parallel, and the smallest angle a ring had
+  is only worked out when the new one is under 30°.
+
+The answers and their order are the old ones, so the surface is the same to
+the bit on any number of threads. The crate is compiled as one unit in debug
+builds, as FieldCraft's is (`core/Cargo.toml`).
+`cli.simulate_owner_design` prints the volume mesher's own parts and, with
+`MITCAD_SOLVE_STAGES`, the solve's stages of 1 s or more.
+
+Tests: `surface_sizing.rs`
+(`collapses_refused_beforehand_are_those_refused_in_their_turn`,
+`points_smoothed_at_once_move_as_one_after_another`, on a cube of uneven
+triangles with one curved face).

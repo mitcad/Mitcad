@@ -40,6 +40,10 @@ pub enum Quantity {
     /// The von Mises equivalent strain (mitcad#5178),
     /// √(⅔ e′ᵢⱼ e′ᵢⱼ) of the deviatoric strain e′.
     EquivalentStrain,
+    /// The largest principal stretch (mitcad#6434): the length over the
+    /// undeformed length in the direction it is largest, `√(1 + 2 E)` of
+    /// the Green–Lagrange strain a study with large displacements keeps.
+    Stretch,
 }
 
 /// The components' names after `stress_` and `strain_`.
@@ -49,7 +53,8 @@ impl Quantity {
     /// The quantity of a name: `displacement`, `displacement_x` (`_y`,
     /// `_z`), `von_mises`, `max_principal`, `mid_principal`,
     /// `min_principal`, `tresca`, `stress_xx` (`_yy`, `_zz`, `_xy`, `_yz`,
-    /// `_zx`), `strain_xx` (and the others) and `equivalent_strain`.
+    /// `_zx`), `strain_xx` (and the others), `equivalent_strain` and
+    /// `stretch`.
     pub fn named(name: &str) -> Option<Self> {
         if let Some(component) = name.strip_prefix("stress_") {
             return COMPONENTS
@@ -74,6 +79,7 @@ impl Quantity {
             "min_principal" => Self::MinPrincipal,
             "tresca" => Self::Tresca,
             "equivalent_strain" => Self::EquivalentStrain,
+            "stretch" => Self::Stretch,
             _ => return None,
         })
     }
@@ -85,7 +91,10 @@ impl Quantity {
 
     /// Whether it is a strain (no unit).
     pub fn is_strain(self) -> bool {
-        matches!(self, Self::StrainComponent(_) | Self::EquivalentStrain)
+        matches!(
+            self,
+            Self::StrainComponent(_) | Self::EquivalentStrain | Self::Stretch
+        )
     }
 
     /// Its unit: `mm`, `MPa`, or none for a strain.
@@ -120,6 +129,7 @@ impl Quantity {
                 }
             }
             Self::EquivalentStrain => strain.equivalent_strain(),
+            Self::Stretch => (1.0 + 2.0 * strain.principal()[0]).max(0.0).sqrt(),
         }
     }
 }

@@ -67,8 +67,10 @@
 #include <math_Vector.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "../src/sweep.hpp"
 
@@ -1642,6 +1644,88 @@ void test_to_an_object_behind_the_start() {
   CHECK(throws_with([&] { extrude_feature(slot); }, "behind the start"));
 }
 
+void test_to_an_object_behind_with_a_longer_offset() {
+  // An object behind the start with an offset longer than the way to it
+  // (mitcad#6978): the extrusion goes toward the object and on past it by the
+  // offset, whichever way it was set to go. Set to go away from the object it
+  // ended 5 mm in front of the start.
+  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
+  ExtrudeFeatureSpec post;
+  post.feature = "F4";
+  post.frame.origin = gp_Pnt(0, 0, 30);
+  post.regions = {rectangle(5, 20, 10, 20, 8)};
+  // A plane, a planar face (extended or not) and a body, each 10 mm behind
+  // the start with an offset of 15 mm: 25 mm long, down to z = 5.
+  Target plane;
+  plane.plane = gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1));
+  Target top;
+  top.kind = Target::Kind::Face;
+  top.body = block;
+  top.face = end_cap("F2", 1);
+  Target face_only = top;
+  face_only.extend = false;
+  Target body;
+  body.kind = Target::Kind::Body;
+  body.body = block;
+  for (Target target : {plane, top, face_only, body}) {
+    target.offset = 15;
+    post.side1.target = target;
+    for (const gp_Dir& way : {gp_Dir(0, 0, 1), gp_Dir(0, 0, -1)}) {
+      post.direction = way;
+      const ShapePtr solid = extrude_feature(post);
+      CHECK(near(volume(*solid), 20 * 8 * 25));
+      CHECK(face_at_z(*solid, end_cap("F4", 5), 5) && face_at_z(*solid, start_cap("F4", 5), 30));
+    }
+  }
+  // Through the body: 15 mm past its far side.
+  body.offset = 15;
+  body.through = true;
+  post.side1.target = body;
+  post.direction = gp_Dir(0, 0, 1);
+  const ShapePtr through = extrude_feature(post);
+  CHECK(near(volume(*through), 20 * 8 * 45));
+  CHECK(near(bounding_box(*through).min.Z(), -15) && near(bounding_box(*through).max.Z(), 30));
+
+  // A curved face: a 4 x 4 bar from x = 30, set to go along +x, to a cylinder
+  // of radius 10 on the z axis, offset 25 mm.
+  ExtrudeFeatureSpec bar;
+  bar.feature = "F7";
+  bar.frame.origin = gp_Pnt(30, 0, 0);
+  bar.frame.x_axis = gp_Dir(0, 1, 0);
+  bar.frame.y_axis = gp_Dir(0, 0, 1);
+  bar.regions = {rectangle(1, -2, 8, 4, 4)};
+  bar.direction = gp_Dir(1, 0, 0);
+  Target pillar;
+  pillar.kind = Target::Kind::Face;
+  pillar.body = extrude("F6", {circle(9, 0, 0, 10)}, 0, 20);
+  pillar.face = "F6:side(c9)";
+  pillar.offset = 25;
+  bar.side1.target = pillar;
+  const double chord = 2 * std::sqrt(96.0) + 100 * std::asin(0.2);
+  CHECK(near(volume(*extrude_feature(bar)), 4 * (4 * (30 + 25) - chord), 1e-6));
+
+  // Unchanged: an object in the profile's own plane lies neither way, so its
+  // offset goes the way the extrusion is set.
+  plane.plane = gp_Pln(gp_Pnt(0, 0, 30), gp_Dir(0, 0, 1));
+  plane.offset = 15;
+  post.side1.target = plane;
+  for (const double way : {1.0, -1.0}) {
+    post.direction = gp_Dir(0, 0, way);
+    const ShapePtr solid = extrude_feature(post);
+    CHECK(near(volume(*solid), 20 * 8 * 15));
+    CHECK(face_at_z(*solid, end_cap("F4", 5), 30 + way * 15));
+  }
+  // Two sides keep their directions: side one from the plane 10 mm behind
+  // moved 15 mm its way, 5 mm ahead of the start, side two 3 mm back.
+  plane.plane = gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1));
+  post.side1.target = plane;
+  post.side2 = distance(3);
+  post.direction = gp_Dir(0, 0, 1);
+  const ShapePtr both = extrude_feature(post);
+  CHECK(near(volume(*both), 20 * 8 * 8));
+  CHECK(near(bounding_box(*both).min.Z(), 27) && near(bounding_box(*both).max.Z(), 35));
+}
+
 // Every face of `shape` gets a triangulation (a copy meshed at sizes like
 // the 3D view's): a joined body whose face could not be meshed is drawn
 // without it (mitcad#4925). The faces left without one are printed.
@@ -2436,6 +2520,8 @@ void extrude_feature_tests() {
   traced("test_to_body_from_inside", test_to_body_from_inside);
   // Up to an object behind the start (mitcad#2118).
   traced("test_to_an_object_behind_the_start", test_to_an_object_behind_the_start);
+  // The same with an offset longer than the way to it (mitcad#6978).
+  traced("test_to_an_object_behind_with_a_longer_offset", test_to_an_object_behind_with_a_longer_offset);
   traced("test_clockwise_loops", test_clockwise_loops);
   traced("test_circles_touching_at_a_point", test_circles_touching_at_a_point);
   traced("test_several_regions", test_several_regions);

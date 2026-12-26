@@ -497,29 +497,48 @@ fn crib_groups_never_join_two_tools_of_one_machine_or_other_names() {
                "project": folder}),
     )["machine"]
         .clone();
-    // T7 as T1 (an up-cut beside a down-cut bit), T8 as T1 named otherwise.
+    // T7 as T1 (an up-cut beside a down-cut bit); a second machine with the
+    // same tools, its T1 named otherwise.
     let mut machine = read.clone();
     let mut twin = machine["tools"]["tools"][0].clone();
     twin["number"] = json!(7);
-    machine["tools"]["tools"]
-        .as_array_mut()
-        .unwrap()
-        .push(twin.clone());
-    twin["number"] = json!(8);
-    twin["name"] = json!("Something else");
     machine["tools"]["tools"].as_array_mut().unwrap().push(twin);
-    command(
-        &mut doc,
-        json!({"cmd": "cam_library_put", "library": "project", "project": folder,
-               "machine": machine}),
-    );
+    let mut second = read;
+    second["id"] = json!("router2");
+    second["tools"]["tools"][0]["name"] = json!("Something else");
+    for machine in [machine, second] {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_library_put", "library": "project", "project": folder,
+                   "machine": machine}),
+        );
+    }
     let groups = query(
         &doc,
         json!({"query": "cam_crib_groups", "library": "project", "project": folder}),
     );
-    for group in groups["groups"].as_array().unwrap() {
-        assert_eq!(group["members"].as_array().unwrap().len(), 1, "{group}");
-    }
+    let members: Vec<Vec<Value>> = groups["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|group| {
+            let members = group["members"].as_array().unwrap().iter();
+            members
+                .map(|m| json!([m["machine"], m["number"]]))
+                .collect()
+        })
+        .collect();
+    // T2, alike in both, is the one tool joined.
+    assert_eq!(
+        members,
+        vec![
+            vec![json!(["router", 1])],
+            vec![json!(["router", 2]), json!(["router2", 2])],
+            vec![json!(["router", 7])],
+            vec![json!(["router2", 1])],
+        ],
+        "{groups}"
+    );
     assert!(
         refused(
             &mut doc,

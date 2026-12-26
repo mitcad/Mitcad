@@ -178,7 +178,8 @@ impl DocState {
     /// Places the component `feature` made, when it made one that `before`
     /// was not, in `beside` instead of the feature's own component
     /// ([`Document::component_parent_beside`], mitcad#292).
-    pub(crate) fn place_made_beside(
+    #[doc(hidden)]
+    pub fn place_made_beside(
         &mut self,
         feature: FeatureUid,
         before: Option<ComponentUid>,
@@ -211,7 +212,8 @@ impl DocState {
     }
 
     /// Why a new violation is refused, in words.
-    pub(super) fn refusal(&self, v: &Violation) -> String {
+    #[doc(hidden)]
+    pub fn refusal(&self, v: &Violation) -> String {
         let a = &self.assembly;
         let owner = a.name(v.owner);
         let object = self.object_name(v.object);
@@ -590,7 +592,8 @@ impl<K: Kernel> Document<K> {
     /// path from the root) that takes them, with the placement of `owner`
     /// in it, so that nothing moves. None when `owner` takes components,
     /// and when no owner above it does (the command is then refused).
-    pub(crate) fn component_parent_beside(
+    #[doc(hidden)]
+    pub fn component_parent_beside(
         &self,
         owner: ComponentUid,
     ) -> Option<(ComponentUid, Transform)> {
@@ -615,7 +618,8 @@ impl<K: Kernel> Document<K> {
     /// For an edit of `feature`: the component it made before, and where a
     /// component the edit makes goes instead of its own component
     /// ([`Document::component_parent_beside`]).
-    pub(crate) fn made_and_beside(
+    #[doc(hidden)]
+    pub fn made_and_beside(
         &self,
         feature: FeatureUid,
     ) -> (Option<ComponentUid>, Option<(ComponentUid, Transform)>) {

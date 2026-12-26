@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-// The Model tab's ribbon (mitcad#5348, app/COMMANDS.md "2D drafting: the
-// Model tab's ribbon"): while the Model tab shows the model space the
-// window's ribbon shows its DRAFTING tab (Draw, Modify, Annotate, Layers,
-// Blocks), whose buttons start the drafting commands on the command line as
-// they are typed; the Layers group's Current Layer menu lists the drawing's
-// layers and makes the one chosen current.
+// The DRAFTING tab of the ribbon (mitcad#5348, app/COMMANDS.md "2D
+// drafting: the Model tab's ribbon"; on a sheet beside DRAWING, mitcad#6208,
+// "2D drafting: the Drafting tab on a sheet"): its buttons (Draw, Modify,
+// Annotate, Layers, Blocks) start the drafting commands on the command line
+// as they are typed, in the model space or on the sheet's paper; the Layers
+// group's Current Layer menu lists the drawing's layers and makes the one
+// chosen current.
 #include "DrawingWorkspace.hpp"
 
 #include <QDebug>
@@ -12,6 +13,7 @@
 #include <QLineEdit>
 
 #include "DraftCommandLine.hpp"
+#include "DrawingSheetView.hpp"
 
 namespace mitcad::drawings {
 
@@ -24,6 +26,9 @@ void DrawingWorkspace::startDraftCommand(const QString& command, const QString& 
   if (!m_draftLine->runningCommand().isEmpty()) {
     m_draftLine->cancel();
   }
+  // So does a tool of the sheet (the DRAWING tab's, mitcad#6208): it would
+  // take the command's clicks.
+  endSheetTool();
   if (option.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Drafting command from the toolbar: %1").arg(command);
   } else {
@@ -37,6 +42,24 @@ void DrawingWorkspace::startDraftCommand(const QString& command, const QString& 
   }
   // Values typed next go to the command line, as after the command typed.
   m_draftLine->field()->setFocus(Qt::OtherFocusReason);
+}
+
+void DrawingWorkspace::endSheetTool() {
+  if (m_tool != nullptr && !m_modelShown) {
+    setTool(nullptr);
+  }
+}
+
+bool DrawingWorkspace::tellModelLine(QPointF at) {
+  const int view = m_sheetView != nullptr ? m_sheetView->viewAt(at) : 0;
+  if (view == 0 || edgeAt(view, at).isEmpty()) {
+    return false;
+  }
+  qDebug().noquote() << QStringLiteral("Drafting pick on a line of the model in view %1").arg(view);
+  // A click that picks nothing it can change is no error (mitcad#1174).
+  setStatus(tr("This line comes from the 3D model: the drafting commands change only what is drawn on the paper."),
+            false);
+  return true;
 }
 
 QJsonArray DrawingWorkspace::draftLayers() const {

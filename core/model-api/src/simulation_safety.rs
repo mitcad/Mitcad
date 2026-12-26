@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::simulation_report::number;
+use super::simulation_rubber::{self, Motion};
 
 /// A body's strengths, MPa; none: its material does not give it.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -28,6 +29,10 @@ pub(super) struct BodyStrength {
     pub curve_end: Option<f64>,
     /// The highest temperature its material is meant for, °C.
     pub hottest: Option<f64>,
+    /// Whether it is of rubber, and the largest stretch its material's data
+    /// holds for (mitcad#6434).
+    pub rubber: bool,
+    pub holds_to: Option<f64>,
 }
 
 /// The strengths of a study's bodies (their materials').
@@ -41,6 +46,10 @@ pub(super) struct Strengths {
     pub material_notes: Vec<String>,
     /// The one temperature the study gives every body, °C.
     uniform: Option<f64>,
+    /// The supports that move their faces, and the key of the results they
+    /// are of (mitcad#6434).
+    motions: Vec<Motion>,
+    key: Option<String>,
 }
 
 /// The strengths in the results' order.
@@ -70,6 +79,11 @@ impl Strengths {
                     breaks_at: properties.elongation.map(|a| (a / 100.0).ln_1p()),
                     curve_end: None,
                     hottest: properties.max_service_temperature,
+                    rubber: properties.rubber.is_some(),
+                    holds_to: doc
+                        .simulation_rubber(study, body)
+                        .and_then(Result::ok)
+                        .and_then(|rubber| rubber.holds_to),
                 };
                 // A plastic body yields where the study's law begins: the
                 // study's own yield strength or its curve's first point,
@@ -83,15 +97,38 @@ impl Strengths {
                     strength.yields = Some(curve.initial());
                     strength.curve_end = curve.end();
                 }
+                // So does a drop study's (mitcad#6432).
+                if study.kind == StudyKind::Drop
+                    && let Some(limit) = laws.drop.body(body.body).yields_at()
+                {
+                    strength.yields = Some(limit);
+                }
                 (body.clone(), strength)
             })
             .collect();
+        let motions = if study.kind == StudyKind::Nonlinear {
+            simulation_rubber::motions(&laws)
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             bodies,
             probes: study.probes.clone(),
             material_notes: doc.simulation_material_notes(study),
             uniform: study.temperatures.as_ref().and_then(|t| t.uniform),
+            key: if motions.is_empty() {
+                None
+            } else {
+                Some(doc.simulation_key(&study.name)?)
+            },
+            motions,
         })
+    }
+
+    /// The supports that move their faces, as they did in `results`; none
+    /// when the study has changed since.
+    pub fn motions_of(&self, results: &StoredResults) -> Option<&[Motion]> {
+        (self.key.as_ref() == Some(&results.key)).then_some(self.motions.as_slice())
     }
 
     /// The strengths of the results' bodies. A body the study has no more

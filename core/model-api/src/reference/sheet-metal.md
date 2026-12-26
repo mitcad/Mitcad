@@ -31,8 +31,11 @@ operation kept geometry but stops it being used as valid material. A sheet
 feature on an invalid sheet (Unfold, a flange) fails naming the feature that
 took the sheet meaning away and its reason in words, without internal ids,
 and points to Sheet Cut; on a blocked sheet it names the failed feature. A
-failed operation blocks only its intended sheet targets; suppression,
-rollback and Undo remove that failure when it does not apply any more. An automatic
+failed operation blocks only its intended sheet targets, whatever its type (a
+Dogbone, a Finger Joint or a Move Face as a Fillet or a Hole), not the bodies
+a Thicken thickens or the tools of a Combine's cut across components;
+suppression, rollback and Undo remove that failure when it does not apply any
+more. An automatic
 participant set is a dependency even when empty. Assembly-scoped cuts track
 target BodyUid ownership and exclusions. A design without sheet features
 keeps ordinary solids. The sheet feature types are MCP model commands
@@ -506,12 +509,12 @@ need a K-factor with either method.
 offer **Bend Table** and **Equation** under **Allowance**
 ([app/COMMANDS.md](../../../../app/COMMANDS-3.md#sheet-rules-bend-table-and-equation-mitcad3122)).
 
-Code: `core/model/src/sheet/allowance_table.rs` (rows, interpolation, CSV,
+Code: `core/model-leaves/src/sheet/allowance_table.rs` (rows, interpolation, CSV,
 shipped tables, the equation), `core/model/src/features/sheet.rs`
 (`Allowance::BendTable`, `Allowance::Equation`, `settle`, `fold_allowance`,
 `sample_angle`), `core/model/src/document.rs` (`resolve`),
 `app/commands/SheetCommands.cpp` (the panel). Tests:
-`core/model/src/sheet/allowance_table_tests.rs` and
+`core/model-leaves/src/sheet/allowance_table_tests.rs` and
 `core/model/src/features/sheet_allowance_tests.rs` (`core.model`),
 `core/model-tests/sheet/src/sheet_bend_allowance_tests.rs` (mock kernel:
 refusals when entered, presets, CSV, the query, the browser's method),
@@ -853,7 +856,9 @@ boundary at more than 90 degrees, followed while it runs straight inward,
 also past a short side before it), so the side runs on to the line at its
 own angle, and the bend and its wall span the panel's material along that
 line, wider or narrower than the boundary by how far the side leans over
-the setback. An end with an offset keeps its relief and its place.
+the setback. An end with an offset keeps its relief and its place. With
+`keep_width` the wall keeps the boundary's width where a side leans outward
+([a wall that keeps the edge's width](#flange-a-wall-that-keeps-the-edges-width)).
 
 **Reliefs.** Endpoints inside material get bend reliefs, the flange's
 `relief` in place of the rules' `bend_relief` (the bend reliefs:
@@ -875,7 +880,7 @@ is added in that component ([sheet_contour](#sheet_contour)). A Glue Flap is
 a Flange with a tapered profile ([add_glue_flap](#add_glue_flap)).
 
 The optional fields are left out of a saved definition when not used
-(`run` and `relieve_ends` when false).
+(`run`, `relieve_ends` and `keep_width` when false).
 
 | Field | Meaning |
 |---|---|
@@ -897,6 +902,7 @@ The optional fields are left out of a saved definition when not used
 | `profile` | A sketch before the flange whose closed region on the bend line is the wall's outline ([profile sketch](#flange-profile-sketch)). |
 | `run` | `true`: the edge is the straight run of the boundary ([run and reliefs](#flange-a-straight-run-and-the-reliefs-at-the-edges-ends)). |
 | `relieve_ends` | `true`: the bend relief at each end where the panel goes on along the bend line. |
+| `keep_width` | `true`: beside a side of the panel that leans outward the wall keeps the edge's own width ([a wall that keeps the edge's width](#flange-a-wall-that-keeps-the-edges-width)). |
 | `length.to`, `angle_from`, `width` `between` | Sizes from picked geometry ([picked sizes](#flange-sizes-from-picked-geometry)). |
 | `boundary.at` | A point on the picked stretch of an edge in several pieces ([an edge in pieces](#flange-an-edge-in-several-pieces)). |
 
@@ -1986,7 +1992,8 @@ moves, Full Radius of inside radius 3).
 
 Fold bends a flat panel along a straight sketch line: the line's finite
 interval divides the panel into stationary material, a finite allowance
-strip and moving material.
+strip and moving material. Board also folds along arcs:
+[along a curved line](#sheet_fold-along-a-curved-line).
 
 ```json
 {"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},
@@ -1999,6 +2006,7 @@ strip and moving material.
 |---|---|
 | `body`, `panel` | The sheet body and its flat panel. |
 | `line` | `{sketch, curve}`: a directed straight sketch line on the panel's front or back surface (on the back surface it lies across the thickness at the same place). |
+| `chain` | The further curves of a line of several, ids of the same sketch ([along a curved line](#sheet_fold-along-a-curved-line)). |
 | `stationary_side` | `left` or `right` of the directed line, always given. |
 | `angle` | The signed angle, nonzero and at most 180 degrees. |
 | `position` | Where the bend lies against the line: `inside`, `outside`, `bend_line` (default), as a flange's position ([sheet_flange](#sheet_flange)). |
@@ -3771,7 +3779,7 @@ In the application: Punch (`app/commands/SheetCommands.cpp`), with Form From
 Component, its options, and vertices picked as points.
 
 Code: `core/model/src/features/sheet_punch.rs` (the definition; `tool`,
-`cutter`, `vertices`, the optional `sketch`), `core/model/src/sheet/punch.rs`
+`cutter`, `vertices`, the optional `sketch`), `core/model-leaves/src/sheet/punch.rs`
 (the forms' sections, footprints and drawings; `PunchShape::Component`,
 `SheetPunch::outline`), `core/model/src/sheet/folded/punch.rs` (the solids,
 the checks, the rebuild, Fold; `place`, `component_tools`),
@@ -3913,7 +3921,7 @@ Refused, in words:
   bead`).
 
 Code: `core/model/src/features/sheet_bead.rs` (the definition),
-`core/model/src/sheet/bead.rs` (the section, the centre lines, the outline),
+`core/model-leaves/src/sheet/bead.rs` (the section, the centre lines, the outline),
 `core/model/src/sheet/folded/bead.rs` (the solid, the checks, the rebuild),
 `core/model/src/sheet/folded/bead_bend.rs` (across bends),
 `app/commands/SheetCommands.cpp` (Bead). Tests: `core.model`
@@ -5776,7 +5784,7 @@ profiles](#sheet-process-profiles).
 
 Code: `sheet_process_json` in `core/model/src/document/flat_patterns.rs`,
 `PROCESS_COMMANDS`, `fits` and `BOARD_PRESETS` in
-`core/model/src/sheet/process.rs`.
+`core/model-leaves/src/sheet/process.rs`.
 
 ## Sheet Walls of cuts by other features
 
@@ -6151,7 +6159,7 @@ without a file.
 A sheet part's **process profile** says what it is made of and how. Its
 sheet rules hold it, together with the rules that go with it: the allowance
 method, the kerf and the flute. The logic that depends on the process is in
-the profile (`core/model/src/sheet/process.rs`): the commands it offers
+the profile (`core/model-leaves/src/sheet/process.rs`): the commands it offers
 (the [sheet_process](#sheet_process) query), its output layers and its
 joint defaults.
 
@@ -6771,7 +6779,9 @@ hand in between, as Extrude's profiles are picked in a sketch:
   pointer's tooltip ("This outline does not close: its end is 0.05 mm from
   the nearest loose end. A Gap Tolerance of at least that closes it.").
   Such an outline makes no profile.
-- One undo step; the panel's Cancel takes it back. A file IO command:
+- One undo step; the panel's Cancel takes it back. When the drawing cannot
+  be inserted into the new sketch, or a cancel stops it, the sketch goes
+  too: the design, Undo and Redo are as before the command. A file IO command:
   refused to external clients, as `sketch.import_dxf`.
 
 ### Insert Sheet Parts: the parts
@@ -6824,7 +6834,8 @@ For each chosen profile (its outline with its holes):
 
 The source sketch is hidden: it keeps the drawing's layout. The parts are
 one undo step; a feature that fails refuses the command, naming the part,
-and nothing of it is kept. Refused in words: no profile, a profile chosen
+and nothing of it is kept, nor of one that is cancelled: the design, Undo
+and Redo are as before it. Refused in words: no profile, a profile chosen
 twice or no longer in the sketch, a part without a thickness ("Give a
 thickness for every layer of the chosen profiles, or one for all of them."),
 a bend line that is no straight line.
@@ -7133,3 +7144,215 @@ profiles across two bends and three flat faces, both legs of a roof cut from
 one sketch, a mirror), `cli.sheet_cut_projected_beside` (an edge on a
 flange's surface refused, a slot past the flange, a sketch in the middle of
 the thickness) and `cli.sheet_cut_projected_reported`.
+
+#### Flange: a wall that keeps the edge's width
+
+`"keep_width": true` on a `sheet_flange` is for an edge beside a side of the
+panel that leans outward, such as a chamfered corner: at the setback line the
+panel is wider than the edge (by the setback for a chamfer of 45 degrees).
+The trim follows that side as without it, and the bend starts on the panel
+as wide as the panel is there. The wall, and with it the bend's moving
+tangent line, keeps the edge's own width; the bend's end runs from the
+panel's corner on the fixed tangent line to the wall's corner on the moving
+one, straight in the flat pattern. Without `keep_width` the bend and its
+wall are both as wide as the panel at the setback line.
+
+It acts at each end of the whole edge on its own, and only at a free end
+whose side leans outward: a square or narrowing side, an end with an offset,
+an overhang or a bend relief, an end at a corner with another wall of the
+flange and an edge flanged At Edge are as without it. It goes with several
+edges, a corner gap, a run and hems (the first bend's ends).
+
+```json
+{"type":"sheet_flange","body":"F3.b0",
+ "boundary":{"panel":{"feature":"F3","slot":0},
+             "curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},
+ "angle":"30 deg","length":{"mode":"outer","value":5},
+ "position":"inside","keep_width":true}
+```
+
+On an edge of 34 mm beside a 6 mm chamfer, with a thickness and an inside
+radius of 1 mm, the setback is 0.536 mm: the bend is 34.536 mm wide on the
+face and 34 mm on the wall. The `.ipt` import sets it on its flanges. The
+Flange panel does not show it and keeps it when the flange is edited.
+
+Code: `kept_span`, `slanted_strip` and `flange_built` in
+`core/model/src/sheet/folded/bends.rs`; `edge_flange` in
+`core/model/src/sheet/folded/flange_edges.rs`; `sheet_flange` in
+`core/import-sheet/src/sheet.rs`. Tests: `cli.sheet_flange_beside_chamfer`
+(`tools/cli/tests/sheet_flange_beside_chamfer.json`: one chamfered corner
+and both, on one edge and with a corner gap, the wall's corners rounded
+after it, and the flange without it, with the exact volumes and Flat
+Pattern areas), `core/model/src/sheet/folded/keep_width_6439_tests.rs`.
+
+### sheet_fold: along a curved line
+
+A sheet of board folds along one smooth line of arcs and straight parts,
+with one angle all along it. The definition is
+[`sheet_fold`](#sheet_fold)'s; `chain` names the line's further curves:
+
+```json
+{"type":"sheet_fold","body":"F3.b0","panel":{"feature":"F3","slot":0},
+ "line":{"sketch":"F4","curve":"c6"},"chain":["c3","c8"],
+ "stationary_side":"left","angle":"60 deg"}
+```
+
+| Field | Meaning |
+|---|---|
+| `line` | `{sketch, curve}`: the first curve, a line or an arc. The whole line runs the way this curve does (an arc counter-clockwise), which says what is `left` and `right`. |
+| `chain` | The other curves of the same sketch, in any order and direction; left out for one curve. |
+| `angle` | The angle between the two sides' planes across the crease, more than 0 and less than 180 degrees, signed as a straight fold's; the same all along the line. |
+| `position`, `radius`, `relief`, `allowance` | Not used: a crease has no bend radius and takes no length from the blank. |
+
+A chain whose curves are all on one straight line is an ordinary fold along
+that line. With an arc in it the fold is a crease:
+
+- **The shape.** Every length on the middle of the sheet is kept. Along a
+  straight part the sides are planes, along an arc of radius R the two sides
+  are cones that meet in an arc of radius R cos(angle / 2), as long as the
+  drawn one. The front and the back are each half the thickness from the
+  middle and meet in a sharp edge, so the solid's volume is the blank's area
+  times its thickness. The walls stand square to the sheet: planes and cones
+  where the blank's edge is straight across the line or parallel to it,
+  otherwise surfaces ruled between the front's and the back's edge.
+- **What stays.** The middle of the drawn line and the direction of the
+  fixed side there.
+- **Beyond the line's ends** the sheet folds on as the end piece runs: a
+  straight part straight on, an arc on round its circle.
+- **Names.** The faces are the panel's: `F3:sheet_front(0)#13`,
+  `F3:sheet_back(0)#12` and `F3:sheet_side0(…)#13`, numbered by the line's
+  curve they lie along (twice the number of its id, one more on the right of
+  the line), so they stay when the angle, the thickness or a size changes.
+  Where an edge of the blank crosses the crease at a slant its two walls end
+  a little apart, and the strips of the joint between them are the fold's,
+  `F5:sheet_crease(0)`.
+- **Holes** across the line are drawn in the blank or cut between a
+  [sheet_unfold](#sheet_unfold) and a [sheet_refold](#sheet_refold), both
+  with no `bends`: Unfold with the panel as `stationary` lays the whole
+  sheet flat where the blank was drawn, Refold folds it back.
+- **Flat outputs.** The [flat_pattern](#flat_pattern) is the drawn blank. Its
+  one bend has `crease`, the line's pieces on the material (`{"type":"arc",
+  "center","radius","start_angle","end_angle"}` and `{"type":"line","start",
+  "end"}`), in place of `centerlines`. The die line, the Flat Pattern's DXF
+  and a cut sheet draw them as arcs and lines on the crease layers (`CREASE`,
+  `CREASE_REVERSE`); the `cut_sheet` query's bend line of an arc has `arc`
+  (`center`, `radius`, `start`, `sweep`), a drawing's Flat Pattern view's
+  `arc` (`center`, `middle`, on the sheet). The bend order and the bend table
+  leave a crease out: they are for a press brake.
+
+**Refused**, in words and where a place says it with the places marked, also
+when a later edit of the sketch, the angle or the rules brings it about:
+
+| Case | The message says |
+|---|---|
+| Sheet rules of metal or laser sheet, or without a Process | `A press brake folds along straight lines only: …`; the Process Board is chosen in the [sheet_rules](#sheet_rules) (`"process":"board"`) |
+| A corner between two curves, curves that do not join, three at one point | the bend line has a corner; its curves do not join end to end |
+| A spline or an ellipse; a closed line; one that crosses itself | what to draw instead |
+| A line that ends inside the sheet, or leaves it and comes back | draw it from edge to edge |
+| A side wider than the inside of an arc has room for, a side narrower than the joint | which side, and what to change |
+| A sheet that would turn 360 degrees round or more, sides that would run into each other | the turn in degrees; the angle, the line or the sides to make smaller |
+| An edge of a hole along the line, or crossing it at a slant where an arc ends | move the edge |
+| A face with bends, beads or punched forms, a sheet of several faces or pieces, a second fold along a curved line | make the fold on one flat face |
+| Any other sheet metal feature or cut on the folded sheet | make it before the fold, or between an Unfold and a Refold |
+
+Splines, closed lines, different angles at the two ends and several curved
+folds on one sheet are not made.
+
+Code: `core/model-base/src/sheet_creased.rs` (the folded shape in closed
+form), `core/model/src/sheet/folded/creased.rs` (the line and the feature),
+`creased_blank.rs` (the blank beside the line), `creased_body.rs` (the
+solid's faces), `Kernel::exact_body` (`geometry/src/exact_body.cpp`). Tests:
+`sheet_creased_tests.rs`, `creased_tests.rs`, `core.model.sheet`
+(`sheet_curved_fold_6787_tests.rs`), `geometry.exact_body`,
+`cli.sheet_curved_fold` (`tools/cli/sheet-curved-fold-test.py`).
+
+### sheet_swept_flange
+
+A flange of an open profile carried along connected edges of one flat face
+of a sheet, joined to it. The edges may be lines, arcs and other curves; a sharp corner between two straight ones is rounded, in the
+flange and in the face.
+
+```json
+{"type":"sheet_swept_flange","body":"F3.b0","sketch":"F4","curves":["c4","c5"],
+ "path":[{"panel":{"feature":"F3","slot":0},
+          "curve":{"type":"sketch","sketch":"F2","segment":"c7[c12,c8]"}},
+         {"panel":{"feature":"F3","slot":0},
+          "curve":{"type":"sketch","sketch":"F2","segment":"c8[c7,c9]"}}],
+ "tangent_chain":true,"radius":"4 mm","k_factor":0.4,
+ "transverse_radius":"6 mm","transverse_k_factor":0.3}
+```
+
+- `sketch`, `curves`: the flange profile, sketch lines and arcs joined end
+  to end, in a plane square to the path at one of its ends. It starts on
+  the edge's corner there, on the face's front or back, and is that surface
+  of the sheet carried on. A corner between two lines is a bend. Where the
+  first line leaves the face at an angle the bend starts at the edge.
+- `path`: free edges of one flat face that follow each other along its
+  outline, in any order; two ends are needed. `tangent_chain` (default
+  false) goes on along the edges that run on tangent.
+- `radius`, `k_factor`: the inside radius and the K-factor of the bends
+  along the flange (longitudinal). `k_factor` lays the profile's arcs flat
+  too.
+- `transverse_radius`: the least radius the flange has where a sharp corner
+  of the path is rounded. A picked arc or curve stays as it is.
+  `transverse_k_factor`: the K-factor through the thickness where the path
+  turns.
+
+Each of the four left out is the sheet's rules' (their bend radius, their
+K-factor). Radii are positive, K-factors from 0 to 1. Rules that develop by
+a table, an equation or measured allowances give no K-factor, so the flange
+needs its own.
+
+**The sheet** stays one body and gets the panel `{"feature":F,"slot":0}`,
+whose chart (`"type":"swept"`) is the blank beside the face in the face's own
+coordinates. Its boundary references are `{"type":"generated","feature":F,
+"slot":n}`: 1 across the path's start, 2 across its end, `1000 + i` along the
+path's run `i`, and `2000 + 4 i + p` on the free edge, `p` 1 for the straight
+part of a straight run, 0 and 2 for its parts before and after that which a
+turn is laid flat over, 0 for a curved run. The arcs that round the face are
+`5001`, `5002`, …. The first free corner is `1` to `2001`.
+
+**The Flat Pattern** keeps the area of the formed neutral surface where the
+path turns, and the profile's developed length beside straight edges. The
+latter is exact. A flange that turns cannot be laid flat without stretching,
+so `flat_pattern` (and a drawing's flat view in `drawing`) then has
+
+```json
+"approximation":{"method":"area","transitions":[
+ {"bend":{"feature":"F5","slot":1},"turn":-0.5236,"inside_radius":6,
+  "formed_area":1217.906,"blank_area":1217.906,
+  "formed_edge":42.261,"blank_edge":51.238,"strain":-0.1752}]}
+```
+
+one entry for each turn: `turn` in radians (positive about a center on the
+flange's side), the area of the neutral surface over it and of the blank
+there, and the free edge's length formed and on the blank; `strain` is how
+far that edge is stretched (negative: shrunk). The pattern's `bends` are the
+profile's arcs (slots from 0, along the flange) and then the path's turns
+(across it), each with its own radius, K-factor and allowance. A bend along a
+path that turns has `"curved":true`: its center line is a curve drawn as
+short lines, with one note in a drawing.
+
+**Sheet features on it.** `sheet_cut` on a flat part of the flange or on the
+sheet's flat faces (also across the edge between them, where the profile
+starts in the face's plane), `sheet_corner_round`, `sheet_corner_chamfer`, and
+holes and cuts through the thickness by other features. `sheet_unfold` lays
+the flange flat whole: `bends` empty or any of its bends, together with other
+bends of the sheet that are listed; `stationary` a face of the sheet or the
+flange's panel, with `stationary_at` the point of it that stays.
+`sheet_refold` forms it again as it was; it is refused if the sheet was
+changed while the flange lay flat.
+
+**Refused, in words:** a closed path; edges of several faces, or ones that do
+not follow each other; a sharp corner beside an arc or a curve; radii the
+path has no room for; a flange that reaches past the center of a turn; a
+blank that would run over itself or over the face; a profile that stays in
+the face's plane; a second swept flange on the sheet; other sheet metal
+features while the flange is formed; a cut across the flange's bends. A free
+edge stretched by more than 40 % is a warning.
+
+Code: `core/model/src/features/sheet_swept_flange.rs`,
+`core/model/src/sheet/folded/swept.rs`, `swept_map.rs`,
+`core/model-base/src/sheet_swept.rs`. Tests: `swept_tests.rs`,
+`swept_map_tests.rs`, `cli.sheet_swept_flange_straight`, `_curved`,
+`_stepped`, `_edits` and `_edits_reopen` (OCCT).

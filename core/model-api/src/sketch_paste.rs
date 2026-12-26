@@ -3,6 +3,7 @@
 //! see `reference/sketch-geometry.md`, "Paste a sketch as a new sketch"): the command
 //! `paste_sketch`, run by `Document::paste_sketch`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

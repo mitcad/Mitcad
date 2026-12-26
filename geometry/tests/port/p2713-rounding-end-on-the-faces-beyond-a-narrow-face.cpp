@@ -3,7 +3,7 @@
 // narrower than the ball away whole, ended on the faces beyond that face,
 // grown up to it (mitcad#2713), and in general (mitcad#2726: several faces
 // beyond, faces beyond meeting neither face the rounding rolls on, variable
-// roundings; the tests after test_four_at_once).
+// roundings; the tests after test_one_corner_and_the_four).
 //
 // A block 30 x 8 x 40 (y up, from -4 to 4) with a recess from its top down
 // to y = 1, its floor x 5..25, its sides sloped 45 degrees (x 2..28 at the
@@ -31,8 +31,7 @@
 //   z = 7 where 1 + ((y - 1 - 3 sqrt 2) / sqrt 2)^2 = 9, at
 //   y = 3 sqrt 2 - 3: the wall grows up to there.
 // The face count stays (each rounding adds a face and takes the triangle
-// away), the four corners add the same volume, and the four at once four
-// times that.
+// away), and the four corners at once add four times what one adds alone.
 
 #include <algorithm>
 #include <cmath>
@@ -96,14 +95,6 @@ TopoDS_Shape recess_over_pocket() {
   return solids.More() ? solids.Current() : TopoDS_Shape();
 }
 
-// The four concave edges between the end walls and the slopes.
-std::vector<TopoDS_Edge> corner_edges(const TopoDS_Shape& body) {
-  return port::edges_where(body, [](const gp_Pnt& p) {
-    return std::abs(p.Y() - 2.5) < 1e-9 && (std::abs(p.Z() - 5) < 1e-9 || std::abs(p.Z() - 35) < 1e-9)
-           && (std::abs(p.X() - 3.5) < 1e-9 || std::abs(p.X() - 26.5) < 1e-9);
-  });
-}
-
 // The highest point of the faces of a kind (the pocket's corner cylinders
 // of radius 2, or the pocket's side wall x = 5) within a box about the
 // corner at (5, 1, 5).
@@ -131,65 +122,6 @@ double top_of(const TopoDS_Shape& shape, bool cylinder) {
     }
   }
   return top;
-}
-
-void test_each_corner_alone() {
-  const TopoDS_Shape body = recess_over_pocket();
-  CHECK(port::valid(body));
-  if (body.IsNull()) {
-    return;
-  }
-  const double                   before = port::volume_of(body);
-  const int                      faces  = port::count_of(body, TopAbs_FACE);
-  const std::vector<TopoDS_Edge> edges  = corner_edges(body);
-  CHECK(edges.size() == 4);
-  double first = 0.0;
-  for (const TopoDS_Edge& edge : edges) {
-    const TopoDS_Shape shape = port::rounded(body, {edge}, 3.0);
-    CHECK(port::valid(shape));
-    if (shape.IsNull()) {
-      continue;
-    }
-    // One face more (the rounding), one less (the floor's triangle).
-    CHECK(port::count_of(shape, TopAbs_FACE) == faces);
-    const double added = port::volume_of(shape) - before;
-    std::printf("p2713: one corner adds %.9f\n", added);
-    CHECK(added > 0.0);
-    if (first == 0.0) {
-      first = added;
-    } else {
-      CHECK_NEAR_TOL(added, first, 1e-7);
-    }
-  }
-  // The corner at (5, 1, 5): the corner cylinder and the wall grown up to
-  // the rounding.
-  const std::vector<TopoDS_Edge> at = port::edges_where(body, [](const gp_Pnt& p) {
-    return std::abs(p.X() - 3.5) < 1e-9 && std::abs(p.Y() - 2.5) < 1e-9 && std::abs(p.Z() - 5) < 1e-9;
-  });
-  CHECK(at.size() == 1);
-  const TopoDS_Shape shape = at.size() == 1 ? port::rounded(body, at, 3.0) : TopoDS_Shape();
-  if (!shape.IsNull()) {
-    CHECK(std::abs(top_of(shape, true) - (1.0 + 3.0 * kS2 - 2.0)) < 1e-6);
-    CHECK(std::abs(top_of(shape, false) - (3.0 * kS2 - 3.0)) < 1e-6);
-  }
-}
-
-void test_four_at_once() {
-  const TopoDS_Shape body = recess_over_pocket();
-  if (body.IsNull()) {
-    return;
-  }
-  const double                   before = port::volume_of(body);
-  const std::vector<TopoDS_Edge> edges  = corner_edges(body);
-  CHECK(edges.size() == 4);
-  const TopoDS_Shape one = port::rounded(body, {edges.front()}, 3.0);
-  const TopoDS_Shape all = port::rounded(body, edges, 3.0);
-  CHECK(port::valid(all));
-  if (one.IsNull() || all.IsNull()) {
-    return;
-  }
-  CHECK(port::count_of(all, TopAbs_FACE) == port::count_of(body, TopAbs_FACE));
-  CHECK_NEAR_TOL(port::volume_of(all) - before, 4.0 * (port::volume_of(one) - before), 1e-7);
 }
 
 // mitcad#2726: the kinds the first version left to the old intersection at
@@ -325,11 +257,13 @@ bool has_vertex_at(const TopoDS_Shape& shape, const gp_Pnt& p) {
   return false;
 }
 
-// Rounds each corner alone and the four at once: each valid with the
-// body's faces (the rounding one more, the floor's triangle one less), the
-// corners adding the same volume within `same`, the four at once four times
-// one corner's within `same`. The first corner's result in `first`.
+// Rounds the first `alone` corners one by one and the four at once: each
+// valid with the body's faces (the rounding one more, the floor's triangle
+// one less), the corners adding the same volume within `same`, the four at
+// once four times one corner's within `same`. The first corner's result in
+// `first`.
 void corners_alone_and_at_once(const char* what, const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& edges,
+                               std::size_t alone,
                                const std::function<TopoDS_Shape(const std::vector<TopoDS_Edge>&)>& round,
                                double same, TopoDS_Shape& first) {
   CHECK(port::valid(body));
@@ -340,8 +274,8 @@ void corners_alone_and_at_once(const char* what, const TopoDS_Shape& body, const
   const double before = port::volume_of(body);
   const int    faces  = port::count_of(body, TopAbs_FACE);
   double       one    = 0.0;
-  for (const TopoDS_Edge& edge : edges) {
-    const TopoDS_Shape shape = round({edge});
+  for (std::size_t i = 0; i < alone && i < edges.size(); ++i) {
+    const TopoDS_Shape shape = round({edges[i]});
     CHECK(port::valid(shape));
     if (shape.IsNull()) {
       continue;
@@ -368,6 +302,22 @@ void corners_alone_and_at_once(const char* what, const TopoDS_Shape& body, const
   CHECK_NEAR_TOL(added, 4.0 * one, same);
 }
 
+// The first version's corner: the corner at (5, 1, 5) alone, the corner
+// cylinder and the wall grown up to its rounding, and the four, each the
+// other's mirror image, at once.
+void test_one_corner_and_the_four() {
+  const TopoDS_Shape body = recess_over_pocket();
+  TopoDS_Shape       first;
+  corners_alone_and_at_once("rounded corners", body, corners_at(body, 5.0), 1,
+                            [&body](const std::vector<TopoDS_Edge>& e) { return port::rounded(body, e, 3.0); }, 1e-7,
+                            first);
+  if (first.IsNull()) {
+    return;
+  }
+  CHECK(std::abs(top_of(first, true) - (1.0 + 3.0 * kS2 - 2.0)) < 1e-6);
+  CHECK(std::abs(top_of(first, false) - (3.0 * kS2 - 3.0)) < 1e-6);
+}
+
 // Two faces beyond the floor's triangle: the pocket's corners cut by two
 // facets each. Without the extension the old intersection at the end gives
 // an invalid solid of two shells for one corner and fails for the four.
@@ -380,7 +330,7 @@ void corners_alone_and_at_once(const char* what, const TopoDS_Shape& body, const
 void test_two_faces_beyond() {
   const TopoDS_Shape body = block_less(recess_upright_ends(), pocket_faceted(2.0));
   TopoDS_Shape       first;
-  corners_alone_and_at_once("facets", body, corners_at(body, 5.0),
+  corners_alone_and_at_once("facets", body, corners_at(body, 5.0), 4,
                             [&body](const std::vector<TopoDS_Edge>& e) { return port::rounded(body, e, 3.0); }, 1e-7,
                             first);
   if (first.IsNull()) {
@@ -420,7 +370,7 @@ void test_faces_beyond_meeting_neither() {
   for (const bool faceted : {false, true}) {
     const TopoDS_Shape body = block_less(recess_sloped_all_round(), faceted ? pocket_faceted(1.5) : pocket_rounded(1.5));
     TopoDS_Shape       first;
-    corners_alone_and_at_once(faceted ? "slopes, facets" : "slopes", body, corners_at(body, 3.5),
+    corners_alone_and_at_once(faceted ? "slopes, facets" : "slopes", body, corners_at(body, 3.5), 4,
                               [&body](const std::vector<TopoDS_Edge>& e) { return port::rounded(body, e, 3.0); },
                               1e-7, first);
     if (first.IsNull()) {
@@ -444,7 +394,7 @@ void test_faces_beyond_meeting_neither() {
 void test_variable_rounding() {
   const TopoDS_Shape body = recess_over_pocket();
   TopoDS_Shape       first;
-  corners_alone_and_at_once("variable", body, corners_at(body, 5.0),
+  corners_alone_and_at_once("variable", body, corners_at(body, 5.0), 4,
                             [&body](const std::vector<TopoDS_Edge>& e) { return rounded_variable(body, e); }, 1e-6,
                             first);
   if (first.IsNull()) {
@@ -458,8 +408,7 @@ void test_variable_rounding() {
 
 } // namespace
 
-MITCAD_PORT_TEST("2713", test_each_corner_alone);
-MITCAD_PORT_TEST("2713", test_four_at_once);
+MITCAD_PORT_TEST("2713", test_one_corner_and_the_four);
 MITCAD_PORT_TEST("2713", test_two_faces_beyond);
 MITCAD_PORT_TEST("2713", test_faces_beyond_meeting_neither);
 MITCAD_PORT_TEST("2713", test_variable_rounding);

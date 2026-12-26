@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/datum.rs.
+// C++ half of core/ffi-kernel/src/kernel/datum.rs.
 
 #include <cstdint>
 #include <memory>

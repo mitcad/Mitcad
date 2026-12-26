@@ -7,8 +7,9 @@
 // center and apex points (mitcad#4297, GitHub mitcad/Mitcad#1457: a line
 // whose end is held on a circle and vertically level with the origin), but
 // not the origin's other relations, a spline's inner control points' or an
-// axis line's origin. And Hide/Show Constraints and Dimensions in
-// all four starting combinations of Show dimensions and Show constraints.
+// axis line's origin. And Hide/Show Constraints and Dimensions
+// stepping through the four combinations of Show dimensions and Show
+// constraints and round again (mitcad#6970, GitHub mitcad/Mitcad#1978).
 // And the step list's reveal of a hidden constraint (mitcad#3647, GitHub
 // mitcad/Mitcad#1241): a step of one constraint or a constraint's row
 // reveals it, a step of several items or a geometry row nothing; the hover
@@ -212,7 +213,6 @@ void curveEnds() {
   CHECK(c6 == ids({"k7", "k8", "k9", "k13", "k20", "k23", "k10"}));
   CHECK(relatedConstraintIds(model, QStringLiteral("c6"), c6) == listOf({"k7", "k8", "k9", "k13", "k20", "k23"}));
   CHECK(relatedDimensionIds(model, c6) == listOf({"k10"}));
-  CHECK(!c6.contains(QStringLiteral("p5")));
   // Its end point alone: the same two constraints, nothing of the line.
   const QSet<QString> p4 = relatedAnnotations(model, QStringLiteral("p4"));
   CHECK(p4 == ids({"k7", "k8"}));
@@ -234,7 +234,6 @@ void curveEnds() {
   // A spline: what is on its end, not on its inner control point.
   const QSet<QString> c18 = relatedAnnotations(model, QStringLiteral("c18"));
   CHECK(c18 == ids({"k20"}));
-  CHECK(!c18.contains(QStringLiteral("k19")));
   // The x axis line: what refers to it (and its Fix), nothing of the
   // origin it starts at.
   CHECK(relatedAnnotations(model, QStringLiteral("c22")) == ids({"c22", "k23"}));
@@ -246,18 +245,21 @@ void curveEnds() {
 }
 
 void toggle() {
-  // Both shown: both hidden. Either or both hidden: both shown.
-  const AnnotationDisplay both = toggledAnnotations({true, true});
-  CHECK(!both.dimensions && !both.constraints);
-  const AnnotationDisplay noConstraints = toggledAnnotations({true, false});
-  CHECK(noConstraints.dimensions && noConstraints.constraints);
-  const AnnotationDisplay noDimensions = toggledAnnotations({false, true});
-  CHECK(noDimensions.dimensions && noDimensions.constraints);
-  const AnnotationDisplay none = toggledAnnotations({false, false});
-  CHECK(none.dimensions && none.constraints);
-  // Twice from both shown: back as it was.
+  // The four steps from both shown (mitcad#6970, GitHub mitcad/Mitcad#1978):
+  // both hidden, dimensions only, constraints only, both shown. Each is
+  // taken from the state alone, so it is the same after a change in the
+  // palette.
+  const AnnotationDisplay none = toggledAnnotations({true, true});
+  CHECK(!none.dimensions && !none.constraints);
+  const AnnotationDisplay dimensionsOnly = toggledAnnotations(none);
+  CHECK(dimensionsOnly.dimensions && !dimensionsOnly.constraints);
+  const AnnotationDisplay constraintsOnly = toggledAnnotations(dimensionsOnly);
+  CHECK(!constraintsOnly.dimensions && constraintsOnly.constraints);
+  const AnnotationDisplay both = toggledAnnotations(constraintsOnly);
+  CHECK(both.dimensions && both.constraints);
+  // And round again.
   const AnnotationDisplay again = toggledAnnotations(both);
-  CHECK(again.dimensions && again.constraints);
+  CHECK(!again.dimensions && !again.constraints);
   // The rest's timing: a short rest, and a linger long enough to reach a
   // symbol beside the curve.
   CHECK(kRevealDelayMs == 500);

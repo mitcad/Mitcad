@@ -2460,6 +2460,10 @@ impl<'a> Ctx<'a> {
         let (surface, flip) = self.surface(surface_rec);
         let mut loops = Vec::new();
         let mut point_loops = Vec::new();
+        // Loops that were slits only, and those of them left empty for
+        // another reason (an edge not read).
+        let mut slit_loops = 0;
+        let mut lost_loops = 0;
         let mut lp = ptr_index(self.file, first_loop);
         let mut guard = 0;
         while let Some(l) = lp {
@@ -2508,6 +2512,7 @@ impl<'a> Ctx<'a> {
             match point {
                 Some(v) if coedges.is_empty() => point_loops.push(v),
                 _ => {
+                    let stored = coedges.len();
                     let (tidy, spurs, pinches) = tidy_loop(
                         coedges,
                         &self.body.edges,
@@ -2515,6 +2520,13 @@ impl<'a> Ctx<'a> {
                     );
                     self.tidied.spurs += spurs;
                     self.tidied.pinches += pinches;
+                    if tidy.is_empty() {
+                        if stored == n && stored > 0 {
+                            slit_loops += 1;
+                        } else {
+                            lost_loops += 1;
+                        }
+                    }
                     loops.extend(tidy);
                 }
             }
@@ -2524,8 +2536,21 @@ impl<'a> Ctx<'a> {
         // read) would be its whole surface, unbounded on a plane or a
         // cylinder (mitcad#589: a body of such faces came in as a solid of
         // infinite planes). A face the file stores without loops is its
-        // whole (closed) surface, as before.
-        if ptr_index(self.file, first_loop).is_some() && loops.is_empty() && point_loops.is_empty()
+        // whole (closed) surface, as before, and so is a face of a sphere
+        // or a torus whose loops are slits only (mitcad#6209: a ball that
+        // touches the groove it runs in along an arc on either side keeps
+        // each arc as a loop out and back, which bounds nothing; the balls
+        // of a bearing were left out).
+        let whole = slit_loops > 0
+            && lost_loops == 0
+            && matches!(
+                self.body.surfaces[surface],
+                Surface::Sphere { .. } | Surface::Torus { .. }
+            );
+        if ptr_index(self.file, first_loop).is_some()
+            && loops.is_empty()
+            && point_loops.is_empty()
+            && !whole
         {
             self.issue(format!("face {record}: none of its loops could be read"));
             return Ok(None);
@@ -5293,5 +5318,128 @@ mod tests {
         );
         let shells: usize = body.body.lumps.iter().map(|l| l.shells.len()).sum();
         assert!(shells <= file.records.len(), "{shells} shells");
+    }
+
+    /// A body of one face on `surface` whose only loop runs along an arc
+    /// of the unit circle and straight back (a ball touching a groove
+    /// along the arc keeps it so).
+    fn face_with_a_slit(surface: impl Fn(&mut crate::asm::writer::Writer)) -> ConvertedBody {
+        // 0 asmheader, 1 body, 2 lump, 3 shell, 4 face, 5 loop, coedges 6
+        // and 7, 8 edge, vertices 9 and 10, points 11 and 12, 13 circle,
+        // 14 surface.
+        let mut w = crate::asm::writer::Writer::new(2, 2);
+        w.record("asmheader")
+            .ptr(-1)
+            .int(-1)
+            .str("231.6.3.65535")
+            .end();
+        w.record("body").head().ptr(2).ptr(-1).ptr(-1).end();
+        w.record("lump").head().ptr(-1).ptr(3).ptr(1).end();
+        w.record("shell")
+            .head()
+            .ptr(-1)
+            .ptr(-1)
+            .ptr(4)
+            .ptr(-1)
+            .ptr(2)
+            .end();
+        w.record("face")
+            .head()
+            .ptr(-1)
+            .ptr(5)
+            .ptr(3)
+            .ptr(-1)
+            .ptr(14)
+            .bool(false)
+            .bool(false)
+            .end();
+        w.record("loop").head().ptr(-1).ptr(6).ptr(4).end();
+        for (other, reversed) in [(7, false), (6, true)] {
+            w.record("coedge")
+                .head()
+                .ptr(other)
+                .ptr(other)
+                .ptr(other)
+                .ptr(8)
+                .bool(reversed)
+                .ptr(5)
+                .int(0)
+                .ptr(-1)
+                .end();
+        }
+        w.record("edge")
+            .head()
+            .ptr(9)
+            .dbl(0.0)
+            .ptr(10)
+            .dbl(1.0)
+            .ptr(6)
+            .ptr(13)
+            .bool(false)
+            .str("tangent")
+            .end();
+        w.record("vertex").head().ptr(8).int(0).ptr(11).end();
+        w.record("vertex").head().ptr(8).int(1).ptr(12).end();
+        w.record("point").head().pos([1.0, 0.0, 0.0]).end();
+        w.record("point")
+            .head()
+            .pos([1f64.cos(), 1f64.sin(), 0.0])
+            .end();
+        w.record("ellipse-curve")
+            .head()
+            .pos([0.0; 3])
+            .vec([0.0, 0.0, 1.0])
+            .vec([1.0, 0.0, 0.0])
+            .dbl(1.0);
+        w.bool(false).bool(false).end();
+        surface(&mut w);
+        let file = AsmFile::parse(&w.finish()).unwrap();
+        convert_file(&file, &Options::default()).remove(0)
+    }
+
+    /// mitcad#6209: the balls of a bearing, each touching its grooves along
+    /// arcs, were left out as faces whose loops could not be read.
+    #[test]
+    fn a_ball_with_a_slit_as_its_only_loop_is_whole() {
+        let b = face_with_a_slit(|w| {
+            w.record("sphere-surface")
+                .head()
+                .pos([0.0; 3])
+                .dbl(1.0)
+                .vec([1.0, 0.0, 0.0])
+                .vec([0.0, 0.0, 1.0]);
+            w.bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .end();
+        });
+        assert!(b.issues.is_empty(), "{:?}", b.issues);
+        assert_eq!((b.tidied.spurs, b.skipped_faces), (1, 0));
+        assert_eq!(b.body.faces.len(), 1);
+        let face = &b.body.faces[0];
+        assert!(face.loops.is_empty() && face.point_loops.is_empty());
+        assert_eq!(b.body.surfaces[face.surface].kind(), "sphere");
+        // On a cylinder the same loop bounds nothing either, but the whole
+        // surface has no end: the face stays out, said in the report.
+        let b = face_with_a_slit(|w| {
+            w.record("cone-surface")
+                .head()
+                .pos([0.0; 3])
+                .vec([0.0, 0.0, 1.0])
+                .vec([1.0, 0.0, 0.0])
+                .dbl(1.0);
+            w.bool(false).bool(false).dbl(0.0).dbl(1.0).dbl(1.0);
+            w.bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .bool(false)
+                .end();
+        });
+        assert!(b.body.faces.is_empty());
+        assert_eq!(b.skipped_faces, 1);
+        assert_eq!(b.issues.len(), 1, "{:?}", b.issues);
     }
 }

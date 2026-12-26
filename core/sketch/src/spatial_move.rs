@@ -522,7 +522,7 @@ impl SpatialEdit<'_> {
                     taken.points.extend(curve.points());
                     taken.curves.insert(*c);
                 }
-                Ref::Mid(_) => {
+                Ref::Mid(_) | Ref::Tip(_) => {
                     return Err(said(
                         "Move/Copy takes points and curves, not a midpoint",
                         format!("{r} is a midpoint"),

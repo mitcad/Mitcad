@@ -28,6 +28,12 @@ void prepareModal(QDialog* dialog);
 // Shared dialog/menu dispatch. The native frontend uses AppKit controls;
 // the other frontends retain their existing Qt presentations.
 int execDialog(QDialog* dialog);
+// Whether execDialog shows the system's own file dialog for it, not Qt's
+// (Windows: Explorer's, with its shell extensions, on the UI thread). While
+// it runs, a hang's line has kSystemFileDialogStep (mitcad#6553,
+// HangWatchdog::UiStep). Elsewhere false: their hang lines name no step.
+bool systemFileDialog(const QDialog* dialog);
+inline constexpr char kSystemFileDialogStep[] = "the system's file dialog";
 // Call before selecting a file or name filter. AppKit panels read the
 // hidden widget presenter's initial values before QFileDialog is shown.
 void prepareFileDialog(QFileDialog* dialog);
@@ -54,6 +60,13 @@ QAction* execMenu(QMenu* menu, const QPoint& position);
 // and the menus' own actions are disabled, since the native presenter
 // triggers its choice itself. Logs "Context menu closed: <why>" for each.
 void releaseMenusOf(QWidget* owner, const QString& why, bool ownerGoes);
+// Deletes a closed window (deleteLater), but not while an execMenu runs for
+// a menu of it (mitcad#6568): asked for in that menu's own event loop, Qt
+// would delete the window there, under the functions that show the menu
+// and those that wait below them, whose stack objects (a menu, a dialog)
+// may be the window's children, freed twice then. The window goes once
+// each such execMenu has returned. For a document window and its frame.
+void deleteAfterMenus(QWidget* window);
 // Whether releaseMenusOf released this menu while execMenu showed it: the
 // caller's code after execMenu leaves the menu's owner alone, which may be
 // gone.

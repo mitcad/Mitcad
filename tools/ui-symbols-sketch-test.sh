@@ -3,7 +3,7 @@
 # check-all sources: app/symbols app/sketch/SketchSymbols.cpp app/sketch/SketchController.cpp app/MainWindow.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/GlassCard.cpp app/resources/layout/default.json tools/cli
 # check-all sources: core/drafting/src/symbols core/drafting/src/symbols.rs core/sketch/src/symbol_blocks.rs core/model/src/symbol_library.rs
-# check-all sources: core/model/src/document/symbols.rs core/model-api/src/symbols.rs
+# check-all sources: core/model-commands/src/document/symbols.rs core/model-api/src/symbols.rs
 # check-all sources: tools/ui-scripts/symbols-sketch.mitcad-ui tools/ui-scripts/symbols-sketch.json
 # The Symbol Library in a sketch (mitcad#6225) through the real UI, the shared input
 # script tools/ui-scripts/symbols-sketch.mitcad-ui (also run by

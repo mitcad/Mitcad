@@ -77,7 +77,12 @@ fn a_member_goes_on_a_face_side_anywhere_along_it() {
         t.translation
     );
     // Flush with the top: its far face along the post (148 wide along it
-    // when not turned) at the post's top.
+    // when not turned) at the post's top, its axis half of that below.
+    assert!(
+        (t.translation[2] - (2400.0 - 74.0)).abs() < 1e-6,
+        "{:?}",
+        t.translation
+    );
     let record = &parts_of(&doc)
         .into_iter()
         .find(|p| p["component"] == beam["component"])
@@ -93,6 +98,9 @@ fn a_member_goes_on_a_face_side_anywhere_along_it() {
                "length": 800}),
     );
     assert_eq!(other["place"], "side");
+    let local = doc.part_bounds(component(&other)).unwrap();
+    let along = mitcad_model::internal::build::moved_box(&local, &placed(&doc, occurrence(&other)));
+    assert!((along.min[2] - 333.3).abs() < 1e-6, "{along:?}");
     // The junction: the beam's end on the post's face.
     let junctions = query(&doc, json!({"query": "build_junctions"}))["junctions"].clone();
     let j = junctions
@@ -134,7 +142,7 @@ fn a_member_by_two_points_lies_on_the_plane_flat_or_on_edge() {
     );
     assert_eq!(beam["place"], "points");
     all_ok(&doc);
-    assert!((length_of(&doc, beam["component"].as_str().unwrap()) - 3000.0).abs() < 1e-9);
+    assert!((length_of(&doc, beam["component"].as_str().unwrap()) - 3000.0).abs() < 1e-6);
     let t = placed(&doc, occurrence(&beam));
     // Along +X, on edge: its 148 (X) up, lifted by half of it.
     assert!(close(t.apply_vector([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]));
@@ -167,7 +175,7 @@ fn a_member_by_two_points_lies_on_the_plane_flat_or_on_edge() {
     .unwrap();
     assert_eq!(edited["changed"], json!(["points", "length"]));
     all_ok(&doc);
-    assert!((length_of(&doc, beam["component"].as_str().unwrap()) - 4000.0).abs() < 1e-9);
+    assert!((length_of(&doc, beam["component"].as_str().unwrap()) - 4000.0).abs() < 1e-6);
     let t = placed(&doc, occurrence(&beam));
     assert!(
         close(t.translation, [0.0, 0.0, 24.0]),
@@ -475,14 +483,22 @@ fn a_small_frame_of_posts_beams_joists_hangers_a_half_lap_and_screws() {
         assert_eq!(screws_of(&doc), count, "{answer}");
         all_ok(&doc);
     }
-    // A hanger for another section is refused.
     let post_corner = junction_of(&doc, &b2, &p3);
+    // A post base is refused on a junction: it goes on a member's end.
     let refused = command(
         &mut doc,
         json!({"cmd": "build_connect", "junction": corner["id"], "part": part("postbase98")}),
     )
     .unwrap_err();
     assert!(refused.contains("post base"), "{refused}");
+    // One for another section (98 x 98 on a 48 x 148 beam's end) is refused.
+    let refused = command(
+        &mut doc,
+        json!({"cmd": "build_connect", "end": {"component": b1c, "end": "a"},
+               "part": part("postbase98")}),
+    )
+    .unwrap_err();
+    assert!(refused.contains("fits 98 × 98"), "{refused}");
     // Screws at the beams' corners, sized from the members: through the
     // 98 post, 6 mm (98 / 7 = 14 would allow more; 48 / 7 = 6.86), the
     // longest 6 mm is 120: short of 98 + 8 x 6, it embeds 22 mm, and the
@@ -1024,7 +1040,7 @@ fn a_member_from_a_point_towards_another_runs_its_length_or_to_what_it_meets() {
     request["query"] = json!("build_preview");
     let answer = query(&doc, request);
     assert!(
-        (answer["length"]["value"].as_f64().unwrap() - 500.0).abs() < 1e-9,
+        (answer["length"]["value"].as_f64().unwrap() - 500.0).abs() < 1e-6,
         "{answer}"
     );
     let target = answer["length"]["target"].clone();
@@ -1033,7 +1049,7 @@ fn a_member_from_a_point_towards_another_runs_its_length_or_to_what_it_meets() {
     // A typed length runs that long along the direction.
     let typed = place(&mut doc, towards(json!({"length": 1200})));
     all_ok(&doc);
-    assert!((length_of(&doc, typed["component"].as_str().unwrap()) - 1200.0).abs() < 1e-9);
+    assert!((length_of(&doc, typed["component"].as_str().unwrap()) - 1200.0).abs() < 1e-6);
     let t = placed(&doc, occurrence(&typed));
     assert!(close(t.apply_vector([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]));
     // An auto length binds to the post's face: to it, or through it.

@@ -345,7 +345,7 @@ gives that type): the developed blank as a body, with a design segment and
 a body history of its own. No body record of the design names these
 bodies and no timeline item makes them. Until mitcad#4318 the stored
 geometry read every asset's body blobs (`StoredFile::new`,
-`core/ffi/src/f3d_import.rs`), so the flat patterns' bodies were among
+`core/ffi-imports/src/f3d_import.rs`), so the flat patterns' bodies were among
 the history's states and the stored design's final bodies; the replay
 makes nothing for them, and the last fallback brought them in as stored
 bodies at the end, so a design whose every item replayed counted as

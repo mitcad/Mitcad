@@ -6,6 +6,7 @@
 // the wall stay solid. Internal to the geometry library; faceops.cpp's
 // shell falls back on it.
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
@@ -373,6 +374,48 @@ bool shell_tracing();
 // Writes "shell trace: <line>" to stderr when shell_tracing().
 void shell_trace(const std::string& line);
 
+// Whether the steps' times are written (mitcad#6822): with
+// MITCAD_SHELL_TRACE, and with MITCAD_STEP_TIMES the times alone, without
+// the rest of the trace, whose checks of every step's shape make the run
+// longer than the one it is to explain.
+bool step_timing();
+
+// Writes "shell trace: <line>" to stderr when step_timing().
+void step_trace(const std::string& line);
+
+// When step_timing() (mitcad#3628): the time a step took, "shell trace:
+// step <what>: <seconds> s" (also when it fails: "failed after"), so that a
+// shell over a body of thousands of faces (a modelled thread's) shows which
+// step takes its time, and so do Replace Face's region and a draft from a
+// parting line (mitcad#6822). (mitcad#5467) Also a line as the step begins,
+// "shell trace: step <what>: begins", so that a shell that never ends shows
+// the step it runs in (the steps begun and not ended).
+class TracedStep {
+public:
+  explicit TracedStep(std::string what);
+  TracedStep(const TracedStep&) = delete;
+  TracedStep& operator=(const TracedStep&) = delete;
+  void done() { m_done = true; }
+  ~TracedStep();
+
+private:
+  std::string m_what;
+  std::chrono::steady_clock::time_point m_start;
+  bool m_done = false;
+};
+
+// Runs `step` (which returns a value), timed as `what` when the steps are.
+template <class Step>
+auto traced(const std::string& what, Step&& step) {
+  if (!step_timing()) {
+    return step();
+  }
+  TracedStep timer(what);
+  auto result = step();
+  timer.done();
+  return result;
+}
+
 // The shell trace kept in memory (mitcad#4427: a test that prints the trace
 // of one case only when that case fails, so that the check's log names the
 // first failing face without a traced run of its own): while one lives,
@@ -448,14 +491,25 @@ std::vector<int> narrow_beside_concave_edges(const Shape& body, const std::set<i
 // bottom), its faces named as those they came from. `shape` is null where
 // there are none, or they cannot be taken away (the body would change by
 // more than the wall times their area).
+//
+// (mitcad#6070) How much the body changes is measured here (`measure`), or by
+// narrow_parts_gone once the caller has a use for the answer: two booleans of
+// the whole body, about a quarter of this step's time on a reported body
+// whose wall without the parts then failed all the same.
 struct NarrowParts {
   ShapePtr shape;
   // The removed faces' indices in it.
   std::set<int> removed;
   // The parts' faces, indices into the body.
   std::vector<int> parts;
+  // How much of the body may go with them (mm3).
+  double allowed = 0.0;
 };
-NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed, double thickness);
+NarrowParts without_narrow_parts(const Shape& body, const std::set<int>& removed, double thickness,
+                                 bool measure = true);
+// Whether `narrow.shape` is `body` without the parts and nothing more: it
+// differs from the body by no more than `narrow.allowed`.
+bool narrow_parts_gone(const Shape& body, const NarrowParts& narrow);
 
 // (mitcad#5367) The kept faces of `body` (by index) whose offset inward by
 // the wall `thickness` vanishes: narrower than the wall (every point within

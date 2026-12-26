@@ -245,8 +245,6 @@ void compactRowTest() {
 
   const GlyphRowPlace full = glyphRowPlace(row, up, {}, {}, crowded, small);
   CHECK(!full.nearby);
-  const QPointF sameOffset = glyphRowOffset(row, up, {}, {}, crowded, small);
-  CHECK(same(sameOffset.x(), full.offset.x()) && same(sameOffset.y(), full.offset.y()));
   const std::optional<QPointF> offset = compactMarkOffset(full, symbols, mark, up, {}, {}, crowded, small);
   CHECK(offset.has_value());
   if (offset) {

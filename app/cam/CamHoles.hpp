@@ -16,12 +16,14 @@ namespace mitcad::cam {
 // The line under Drill's Selection Mode from cam_holes' answer with its
 // `drilled`: "3 holes: 1 picked, 2 found, Ø5 and Ø6", "4 holes found: Ø4,
 // Ø5 and Ø6" (none picked), "No more holes found: 1 picked, Ø5", "No holes
-// found", or the rule's refusal. `length` writes a
+// found", or the rule's refusal in the interface language, its lengths in
+// `unit`, the design's length unit (mitcad#6495). `length` writes a
 // diameter (mm) as the design shows lengths.
-QString holeSelectionWords(const QJsonObject& answer, const std::function<QString(double)>& length);
+QString holeSelectionWords(const QJsonObject& answer, const std::function<QString(double)>& length,
+                           const QString& unit);
 
-// A hole lit in the view while a Drill panel is open (idea A3,
-// 2026-12-13): a disc at the hole's top, in work coordinates, coloured by
+// A hole lit in the view while a Drill panel is open (idea A3): a disc at the
+// hole's top, in work coordinates, coloured by
 // its group of alike holes; `drilled` when the drilling picks it or its
 // Hole Selection adds it.
 struct HoleMark {

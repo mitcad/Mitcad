@@ -22,6 +22,7 @@
 #include "ClearOfOrigin.hpp"
 #include "Diagnostics.hpp"
 #include "HandleStep.hpp"
+#include "PointingMarker.hpp"
 #include "Theme.hpp"
 #include "ViewHintPlace.hpp"
 
@@ -93,7 +94,7 @@ constexpr double kPi = 3.14159265358979323846;
 const double kEdgeOnSine = std::sin(15.0 * kPi / 180.0);
 const double kEdgeOnCosine = std::cos(15.0 * kPi / 180.0);
 constexpr double kFaintOpacity = 0.4; // a handle seen edge-on, not hovered
-constexpr double kPointerLength = 30.0; // a pointing marker's arrow (mitcad#2048)
+constexpr double kPointerLength = kPointingMarkerLength; // a pointing marker's arrow (mitcad#2048)
 // A pointing toggle's arrow (a Contour's outline flipped by a click,
 // mitcad#3018): longer, and grabbed along its length.
 constexpr double kTogglePointerLength = 40.0;
@@ -142,14 +143,6 @@ template <typename Draw> void haloed(QPainter& painter, const QPen& pen, Draw dr
   draw();
 }
 
-// A marker's label box: near white, for the ink drawn on it (markerLabel,
-// pointerCaption).
-void labelBox(QPainter& painter, const QRectF& box) {
-  painter.setPen(Qt::NoPen);
-  painter.setBrush(QColor(0xff, 0xf7, 0xe8, 235));
-  painter.drawRoundedRect(box, 3, 3);
-}
-
 // A marker's label right of its point: the ink on a near-white box; with
 // a valid `swatch`, a pick's marker's (mitcad#3467), a strip of its input's
 // colour at the box's left, as the panel's swatch beside the input.
@@ -158,7 +151,7 @@ void markerLabel(QPainter& painter, const QPointF& at, const QString& text, cons
   const double strip = swatch.isValid() ? kSwatch : 0.0;
   const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5 + strip, 3);
   const QRectF box(at + QPointF(15, -label.height() / 2), label.size());
-  labelBox(painter, box);
+  markerLabelBox(painter, box);
   if (swatch.isValid()) {
     painter.setBrush(swatch);
     painter.drawRect(QRectF(box.topLeft(), QSizeF(strip, box.height())));
@@ -181,35 +174,6 @@ QString loggedKey(const ManipulatorOverlay::Handle& handle) {
 QPointF unit(const QPointF& p) {
   const double n = std::hypot(p.x(), p.y());
   return n > 1e-9 ? QPointF(p.x() / n, p.y() / n) : QPointF(0, -1);
-}
-
-// A pointing marker's caption (Manipulator::text, mitcad#3529: Plane Along
-// Path's "Plane normal"): in the markers' label box, ink on near white, so
-// that it reads on a light and a dark view alike, beside the dot the arrow
-// starts from on the side away from the arrow, so that it never covers the
-// arrow; seen end-on (no arrow), right of the ring. With a valid `swatch`
-// (a pick's marker that points, mitcad#4350: a joint origin's), the strip
-// of its input's colour at the box's left, as markerLabel's, and further
-// out, clear of the pick's ring (8 px).
-void pointerCaption(QPainter& painter, const QPointF& origin, const QPointF& tip, const QString& text,
-                    const QColor& swatch = QColor()) {
-  constexpr double kSwatch = 4.0; // the strip's width
-  const double strip = swatch.isValid() ? kSwatch : 0.0;
-  const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5 + strip, 3);
-  const QPointF away = tip != origin ? -unit(tip - origin) : QPointF(1, 0);
-  // Clear of the dot (and of the end-on ring, 7 px) by a gap, the box's
-  // half extent along `away` beyond that.
-  const double gap = swatch.isValid() ? 15.0 : 14.0;
-  const double reach = gap + 0.5 * (std::abs(away.x()) * label.width() + std::abs(away.y()) * label.height());
-  QRectF box(QPointF(0, 0), label.size());
-  box.moveCenter(origin + away * reach);
-  labelBox(painter, box);
-  if (swatch.isValid()) {
-    painter.setBrush(swatch);
-    painter.drawRect(QRectF(box.topLeft(), QSizeF(strip, box.height())));
-  }
-  painter.setPen(kInk);
-  painter.drawText(box.adjusted(strip, 0, 0, 0), Qt::AlignCenter, text);
 }
 
 // Whether a handle's points are on the screen at all: a model point with
@@ -654,6 +618,9 @@ QRectF ManipulatorOverlay::dragBoxRect() const {
 }
 
 void ManipulatorOverlay::logDragBox() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_drag < 0 || !isVisible() || m_held) {
     return;
   }
@@ -805,6 +772,9 @@ void ManipulatorOverlay::placeHint() {
   }
   if (box.isEmpty()) {
     m_hintLogged.clear(); // logged again when a hint shows
+    return;
+  }
+  if (!uiPlacesLogged()) {
     return;
   }
   // Where it is in the window, for UI tests: below the cards over the
@@ -1783,38 +1753,12 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
     const bool lined = !m_handles[i].manipulator.quiet || isActive(static_cast<int>(i));
     if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker && m_handles[i].manipulator.pointing &&
         !m_handles[i].tint.isValid()) {
-      // A construction plane's normal (mitcad#2048): a short arrow from a
-      // small dot; seen end-on, a dot in a ring towards the viewer, a
-      // cross in a ring away from it.
-      const QPointF at = drawn.origin;
-      painter.setBrush(Qt::NoBrush);
-      if (drawn.tip != drawn.origin) {
-        haloed(painter, QPen(kInk, 2.0, Qt::SolidLine, Qt::RoundCap),
-               [&painter, &drawn] { painter.drawLine(drawn.origin, drawn.tip); });
-        const QPointF along = unit(drawn.tip - drawn.origin);
-        const QPointF across(-along.y(), along.x());
-        QPolygonF head;
-        head << drawn.tip + along * 8.0 << drawn.tip + across * 4.5 << drawn.tip - across * 4.5;
-        painter.setPen(QPen(kHalo, 1.5));
-        painter.setBrush(kInk);
-        painter.drawPolygon(head);
-        painter.drawEllipse(at, 3.0, 3.0);
-      } else {
-        haloed(painter, QPen(kInk, 1.5), [&painter, &at] { painter.drawEllipse(at, 7.0, 7.0); });
-        const bool away = gp_Vec(m_handles[i].manipulator.direction).Dot(gp_Vec(m_viewer.viewDirection())) > 0.0;
-        if (away) {
-          painter.setPen(QPen(kInk, 1.5));
-          painter.drawLine(at + QPointF(-4.5, -4.5), at + QPointF(4.5, 4.5));
-          painter.drawLine(at + QPointF(-4.5, 4.5), at + QPointF(4.5, -4.5));
-        } else {
-          painter.setPen(Qt::NoPen);
-          painter.setBrush(kInk);
-          painter.drawEllipse(at, 2.5, 2.5);
-        }
-      }
-      if (!m_handles[i].manipulator.text.isEmpty()) {
-        pointerCaption(painter, drawn.origin, drawn.tip, m_handles[i].manipulator.text);
-      }
+      // A construction plane's normal (mitcad#2048), a path's or a slide's
+      // direction: an arrow in the view's marker ink, by its background
+      // (mitcad#6564).
+      const bool away = gp_Vec(m_handles[i].manipulator.direction).Dot(gp_Vec(m_viewer.viewDirection())) > 0.0;
+      drawPointingMarker(painter, {drawn.origin, drawn.tip, away, m_handles[i].manipulator.text},
+                         m_viewer.backgroundDark());
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker && m_handles[i].tint.isValid()) {
       // A pick's marker (mitcad#3467): a dot in its input's colour in a
       // white ring over the dark halo, so that it reads on a light and a
@@ -2046,7 +1990,10 @@ void ManipulatorOverlay::logPlaces() {
   if (!isVisible()) {
     return;
   }
-  layoutBoxes();
+  layoutBoxes(); // for every user; the rest only makes the places
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList lines;
   for (std::size_t index = 0; index < m_handles.size(); ++index) {
     const Handle& handle = m_handles[index];
@@ -2094,8 +2041,9 @@ void ManipulatorOverlay::logPlaces() {
     }
     if (handle.manipulator.kind == Manipulator::Kind::Marker) {
       const gp_Pnt& point = handle.manipulator.origin;
+      const QString& name = handle.logged.isEmpty() ? handle.label : handle.logged;
       lines << QStringLiteral("Preview marker %1 %2 world %3,%4,%5 at %6,%7")
-                   .arg(m_command, handle.label).arg(point.X()).arg(point.Y()).arg(point.Z()).arg(at.x()).arg(at.y());
+                   .arg(m_command, name).arg(point.X()).arg(point.Y()).arg(point.Z()).arg(at.x()).arg(at.y());
       if (handle.manipulator.pointing) {
         // Which way it points in the design, for UI tests (mitcad#2048: a
         // construction plane's normal turned over by Reverse Normal).
@@ -2104,11 +2052,16 @@ void ManipulatorOverlay::logPlaces() {
         };
         const gp_Dir& way = handle.manipulator.direction;
         lines << QStringLiteral("Preview marker direction %1 %2: %3,%4,%5")
-                     .arg(m_command, handle.label, rounded(way.X()), rounded(way.Y()), rounded(way.Z()));
+                     .arg(m_command, name, rounded(way.X()), rounded(way.Y()), rounded(way.Z()));
         // Its caption beside the arrow (mitcad#3529), for UI tests.
         if (!handle.manipulator.text.isEmpty()) {
           lines << QStringLiteral("Preview marker caption %1: %2").arg(m_command, handle.manipulator.text);
         }
+        // Its ink on which background (mitcad#6564), for UI tests.
+        const bool dark = m_viewer.backgroundDark();
+        lines << QStringLiteral("Preview marker color %1 %2: %3 on a %4 view")
+                     .arg(m_command, name, pointingMarkerInk(dark).name(),
+                          dark ? QStringLiteral("dark") : QStringLiteral("light"));
       }
       continue;
     }
@@ -2163,6 +2116,18 @@ void ManipulatorOverlay::logPlaces() {
       // the way the pointer does from here (mitcad#1459).
       const QPoint centre = mapTo(window(), m_viewer.toWidgetF(handle.manipulator.origin).toPoint());
       lines << QStringLiteral("Ring centre %1 %2 at %3,%4").arg(m_command, key).arg(centre.x()).arg(centre.y());
+      // Which way its knob lies from there in the design (mitcad#6581).
+      const Manipulator& ring = handle.manipulator;
+      const gp_Vec cross = gp_Vec(ring.direction).Crossed(gp_Vec(ring.reference));
+      if (cross.Magnitude() > 1e-9) {
+        const double turned = ringTurn(ring, handle.value);
+        const gp_Vec way = gp_Vec(ring.reference) * std::cos(turned) + cross.Normalized() * std::sin(turned);
+        const auto rounded = [](double value) {
+          return QString::number(std::abs(value) < 5e-4 ? 0.0 : value, 'f', 3);
+        };
+        lines << QStringLiteral("Ring knob direction %1 %2: %3,%4,%5")
+                     .arg(m_command, key, rounded(way.X()), rounded(way.Y()), rounded(way.Z()));
+      }
     }
     if (handle.manipulator.kind == Manipulator::Kind::Arrow || handle.manipulator.kind == Manipulator::Kind::Ring) {
       // Where it is in the design and its color, for UI tests (mitcad#1580,

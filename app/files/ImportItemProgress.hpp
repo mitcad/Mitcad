@@ -61,4 +61,13 @@ private:
   QString m_lastDone;
 };
 
+// What the worker's trace says of the import's tries and memory, for the
+// application's log (mitcad#6684): a try of the design opened starting,
+// ending or given up ("try 2 starts; memory 4.9 GiB of 20.0 GiB (…)"), and
+// the import's peak memory with the phase it was in ("peak memory 9.5 GiB
+// resident at [640.12] in Package.f3z: try 1 at timeline item 120 (…)").
+// Empty for every other line, a document's own tries among them. `file`:
+// the name of the file imported, as the trace names its design.
+QString importRunNote(const QString& line, const QString& file);
+
 } // namespace mitcad

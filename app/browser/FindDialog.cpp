@@ -26,6 +26,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../platform/MacDialogs.hpp"
@@ -340,6 +341,9 @@ void FindDialog::moveEvent(QMoveEvent* event) {
 }
 
 void FindDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

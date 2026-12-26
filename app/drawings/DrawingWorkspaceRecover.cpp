@@ -5,6 +5,7 @@
 // `recover` names the file, which the main window opens as a new design
 // read with Recover (recoverRequested, files/MainWindowDraftRecover.cpp).
 #include "DrawingWorkspace.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <QDebug>
 #include <QFileInfo>
@@ -21,7 +22,7 @@ void DrawingWorkspace::takeDraftRecover(const QJsonObject& response) {
   if (path.isEmpty()) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Drafting Recover asked: %1").arg(QFileInfo(path).fileName());
+  qDebug().noquote() << QStringLiteral("Drafting Recover asked: %1").arg(logname::file(QFileInfo(path).fileName()));
   emit recoverRequested(path);
 }
 

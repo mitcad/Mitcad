@@ -76,6 +76,20 @@ struct Cutouts {
   // dressup is not; in one cut the geometry kernel would work those
   // intersections out as well.
   bool one_by_one = false;
+  // The flats the regions end on where a face keeps to its own stretch of a
+  // chain that goes straight on past it (fill_overflow, mitcad#5873): the
+  // plane square to the chain at that vertex, and the vertex's name. What
+  // is left of such a flat in the result is a face the dressup made, its
+  // corner at that vertex, named `corner_prefix` + vertex + ")" where the
+  // prefix ("<feature>:corner(") is given, and not after the nearest face
+  // of the input (mitcad#6450: named after the revolved top beside it, its
+  // edges were taken for the top's).
+  struct Flat {
+    gp_Pln plane;
+    std::string vertex;
+  };
+  std::vector<Flat> flats;
+  std::string corner_prefix;
 };
 
 // The body with the cut-outs filled and the protrusions taken away that a
@@ -263,7 +277,9 @@ std::optional<Cutouts> fill_overflow(const Shape& body, const std::vector<int>& 
 // apart every edge of every face is looked for in one and the same box, and
 // the part was cut out of the whole body again for each. A part is taken
 // where its box holds the box asked for; a region lies wholly within that, so
-// its boolean with the part is that with the body.
+// its boolean with the part is that with the body. Kept for one body, its
+// working copies (the same faces and edges in the same order) included, and
+// one `reach` and owner of its edges.
 struct OverflowParts {
   struct Part {
     // (Min x, y, z, max x, y, z.)
@@ -275,6 +291,97 @@ struct OverflowParts {
   // the tests).
   int asked = 0;
   int kept = 0;
+
+  // The other steps of the search that come again with the same input,
+  // kept so too (mitcad#6557). Each is told by all it is made from, a box
+  // by its exact numbers, so a kept one is what would be made again.
+
+  // A box's part on one side of a face's surface. The faces at the chains'
+  // ends bound the regions of every face there, in the same box where each
+  // edge at a corner is apart.
+  struct Side {
+    int face;
+    bool outer;
+    std::array<double, 6> within;
+    // (None where the surface has no sides, side_of.)
+    std::optional<TopoDS_Shape> shape;
+  };
+  std::vector<Side> sides;
+  // Which side of a face holds a point; none where neither does.
+  struct Holding {
+    int face;
+    std::array<double, 3> point;
+    std::array<double, 6> within;
+    std::optional<bool> outer;
+  };
+  std::vector<Holding> holdings;
+  // What several sides have in common, by their faces and sides in order
+  // (2 * face, one more for the outer side): both faces of an edge at a
+  // corner have the same.
+  struct Clip {
+    std::vector<int> sides;
+    std::array<double, 6> within;
+    TopoDS_Shape shape;
+  };
+  std::vector<Clip> clips;
+  // The spaces past a face's far edges that one way of looking found: a try
+  // with walls looks for them just as the try without walls before it did.
+  struct Spaces {
+    int face;
+    // (The selected edge looked at alone at a corner, or -1.)
+    int edge;
+    bool sectors;
+    bool short_ends;
+    double contact;
+    // (Which of the face's ways.)
+    std::size_t way;
+    // (None where the way has no region to look in.)
+    std::optional<TopoDS_Shape> found;
+  };
+  std::vector<Spaces> spaces;
+  // A wall found in a region (below), by its number among the region's solids,
+  // continued `depth` under the narrow face (mitcad#6440).
+  struct Continued {
+    int solid;
+    double depth;
+    TopoDS_Shape shape;
+  };
+  // What the body has in, or leaves of, a region on one side of a face,
+  // whichever try or edge looked there (mitcad#6440): with each edge at a
+  // corner apart the region of an edge is often the one the try with all the
+  // edges looked in, or another edge's. Told by the face, whether a wall is
+  // looked for (the region then lies on the face's outer side), whether it
+  // keeps to the slab under the face's plane (concave edges: at a corner an
+  // edge may be concave where the face's edges together are not), the
+  // dressup's reach, the box and the sides that clip it (as in Clip, but
+  // sorted, each once: their order does not change what they have in common).
+  struct Region {
+    int face;
+    bool wall;
+    bool slab;
+    double contact;
+    std::array<double, 6> within;
+    std::vector<int> sides;
+    // (None where the face gives no region.)
+    std::optional<TopoDS_Shape> found;
+    std::vector<Continued> continued;
+  };
+  std::vector<Region> regions;
+  // The body's volume and each face's box, measured by the first search.
+  std::optional<double> body_volume;
+  std::vector<std::array<double, 6>> face_boxes;
+  // How many times each was asked for, and found among those kept (for the
+  // tests).
+  int sides_asked = 0;
+  int sides_kept = 0;
+  int clips_asked = 0;
+  int clips_kept = 0;
+  int spaces_asked = 0;
+  int spaces_kept = 0;
+  int regions_asked = 0;
+  int regions_kept = 0;
+  int continued_asked = 0;
+  int continued_kept = 0;
 };
 
 // What fill_overflow found on a body (mitcad#4855). Each try past the
@@ -337,10 +444,28 @@ struct OverflowFound {
   // walls taken away, its faces joined, and the rest (the pieces apart, the
   // checker). A step not reached is 0.
   double seconds_regions = 0.0;
+  // (Of the regions' time: the body cut with them, and the walls found
+  // continued under the narrow face, mitcad#6440.)
+  double seconds_regions_cut = 0.0;
+  double seconds_walls_continued = 0.0;
   double seconds_booleans = 0.0;
   double seconds_joined = 0.0;
   double seconds_checked = 0.0;
+  // What was not looked for because it cannot be there (mitcad#6557), for
+  // the try's line in the trace and the tests: the walls past narrow faces
+  // under whose plane the whole body near by lies, and the clipped regions
+  // of faces whose region unclipped holds nothing within reach.
+  int walls_left_out = 0;
+  int clips_left_out = 0;
 };
+
+// Whether two bodies are the same one for a build (mitcad#6557): as many
+// vertices, edges and faces, each the same as the other's of its number (its
+// place, its curve or surface, its tolerance, the edges round a face) and
+// named the same. The same build on both, of edges of the same numbers, ends
+// the same way. Two bodies alike but for the order of their parts do not
+// count. Never throws.
+bool same_in_order(const Shape& a, const Shape& b);
 
 // Where a chamfer (or a fillet: `role`) of the selected edges (`owner`)
 // reaching `contact` along its faces is wider than a face beside an edge (a
@@ -434,8 +559,14 @@ bool put_walls_back(Cutouts& cutouts, const Shape& chamfered, const std::string&
 // The dressup's vertices whose tolerance reaches across a gap of 1e-5 mm or
 // more to a region's edge are first cut down, on a copy, to what their
 // edges need (vertices_reaching_across, mitcad#6087), where that builds.
+// `times`, where given, gets the seconds of its steps (for the trace).
+struct CutAgainTimes {
+  double booleans = 0.0;
+  double merged = 0.0; // (the faces of one surface merged, the body checked)
+  double named = 0.0;
+};
 ShapePtr cut_out_again(const ShapePtr& rounded, const Cutouts& cutouts, const Shape& input,
-                       ShapePtr* unmerged = nullptr);
+                       ShapePtr* unmerged = nullptr, CutAgainTimes* times = nullptr);
 
 // A rounding of a concave edge wider than a narrow face beside it whose far
 // edge goes on tangentially into a convex face beyond (a step's riser that

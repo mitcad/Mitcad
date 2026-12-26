@@ -27,8 +27,11 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPalette>
+#include <QPen>
 #include <QPixmap>
 #include <QRect>
+#include <QRectF>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QSignalBlocker>
@@ -48,6 +51,7 @@
 #include <QtLogging>
 
 #include "../browser/ConfigurationsData.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
@@ -202,6 +206,15 @@ public:
     }
   }
   bool warned() const { return m_warned; }
+  // The field's value is not applied to the design yet (mitcad#6708): a dot
+  // of the accent color where the warning's icon is, on that icon's corner
+  // when both show.
+  void setUnapplied(bool unapplied) {
+    if (unapplied != m_unapplied) {
+      m_unapplied = unapplied;
+      update();
+    }
+  }
   // The tooltip (the help, a warning); an elided label (the last resort of
   // a narrow form, mitcad#2868) has its whole text first in it.
   void setTip(const QString& tip) {
@@ -256,6 +269,18 @@ protected:
     if (m_warned) {
       noticeIcon(NoticeLevel::Warning).paint(&painter, mark);
     }
+    if (m_unapplied) {
+      const qreal size = side / 2.0;
+      const QRectF dot = m_warned ? QRectF(mark.right() + 1 - size, mark.top(), size, size)
+                                  : QRectF(mark.left() + size / 2, mark.top() + size / 2, size, size);
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      // A ring of the background keeps it apart from the icon under it.
+      painter.setPen(m_warned ? QPen(palette().color(backgroundRole()), 1.0) : QPen(Qt::NoPen));
+      painter.setBrush(accentColor());
+      painter.drawEllipse(dot);
+      painter.restore();
+    }
     area.setRight(mark.left() - 4);
     if (m_wrapHeight > 0) {
       area.setTop(area.top() + m_wrapInset);
@@ -283,6 +308,7 @@ private:
   int m_wrapHeight = 0;
   int m_wrapInset = 0;
   bool m_warned = false;
+  bool m_unapplied = false;
   bool m_elided = false;
   QString m_tip;
 };
@@ -881,6 +907,33 @@ public:
   QToolButton* fx() const { return m_fx; }
   QSlider* slider() const { return m_slider; }
   QLineEdit* bindingField() const { return m_field.binding.isEmpty() ? nullptr : m_edit; }
+  // What is typed in the row's field or spin box and not sent yet
+  // (ParameterForm::typing, commitTyped, dropTyped); none of a binding's.
+  bool typing() const {
+    return m_field.binding.isEmpty() &&
+           ((m_edit != nullptr && !m_edit->isReadOnly() && m_edit->isModified()) ||
+            (m_spin != nullptr && !m_spin->isReadOnly() && m_spin->typing()));
+  }
+  void commitTyped() {
+    if (!typing()) {
+      return;
+    }
+    if (m_spin != nullptr) {
+      m_spin->interpretText();
+      commitSpin();
+    } else {
+      commitText();
+    }
+  }
+  void dropTyped() {
+    if (typing()) {
+      if (m_spin != nullptr) {
+        m_spin->sent();
+      } else {
+        m_edit->setModified(false);
+      }
+    }
+  }
 
   // The field's value, visibility and reset button as the form has them now.
   void setField(const Field& field) {
@@ -1048,11 +1101,16 @@ private:
     const QString warned =
         warnings.isEmpty() ? QString() : noticeLevelText(NoticeLevel::Warning, warnings.join(QLatin1Char(' ')));
     m_label->setWarned(!warnings.isEmpty());
-    const auto joined = [&warned](const QString& tip) {
-      if (warned.isEmpty()) {
-        return tip;
-      }
-      return tip.isEmpty() ? warned : QStringLiteral("%1\n%2").arg(warned, tip);
+    m_label->setUnapplied(m_field.unapplied);
+    QStringList first;
+    if (m_field.unapplied) {
+      first << ParameterForm::tr("Not applied: the design has %1").arg(m_field.applied);
+    }
+    if (!warned.isEmpty()) {
+      first << warned;
+    }
+    const auto joined = [&first](const QString& tip) {
+      return (tip.isEmpty() ? first : first + QStringList{tip}).join(QLatin1Char('\n'));
     };
     m_label->setTip(joined(m_field.help));
     QString tip = m_field.help;
@@ -1067,7 +1125,7 @@ private:
                          !m_field.maxText.isEmpty();
       control->setToolTip(
           joined(range ? ParameterForm::tr("%1 to %2").arg(m_field.minText, m_field.maxText) : tip));
-      control->setAccessibleDescription(warned);
+      control->setAccessibleDescription(first.join(QLatin1Char('\n')));
     }
   }
 
@@ -1107,6 +1165,7 @@ private:
     edit->installEventFilter(this);
     edit->setAccessibleName(m_field.shownLabel());
     connect(edit, &QLineEdit::editingFinished, this, [this] { commitText(); });
+    connect(edit, &QLineEdit::textEdited, m_form, &ParameterForm::typed);
     return edit;
   }
 
@@ -1216,6 +1275,7 @@ private:
       m_spin->installEventFilter(this);
       m_spin->stepped = [this] { commitSpin(); };
       connect(m_spin, &QSpinBox::editingFinished, this, [this] { commitSpin(); });
+      connect(m_spin->findChild<QLineEdit*>(), &QLineEdit::textEdited, m_form, &ParameterForm::typed);
       m_control = m_spin;
       addControl(m_spin);
       break;
@@ -1521,6 +1581,25 @@ using forms::kLabelMost;
 using forms::kLabelShare;
 using forms::kRowSpacing;
 
+namespace {
+
+// A field's value as the form shows it, for the mark of one that is not
+// applied (mitcad#6708).
+QString shownValue(const forms::Field& field) {
+  if (field.control() == forms::Control::CheckBox) {
+    return field.checked() ? ParameterForm::tr("on") : ParameterForm::tr("off");
+  }
+  const int index = field.choiceIndex();
+  return index >= 0 ? field.choices.at(index).shown() : field.text;
+}
+
+// parameterExpression's value as a text, for the log.
+QString expressionText(const QJsonValue& expression) {
+  return expression.isDouble() ? forms::numberText(expression.toDouble()) : expression.toString();
+}
+
+} // namespace
+
 ParameterForm::ParameterForm(Sink sink, QWidget* parent) : QWidget(parent), m_sink(std::move(sink)) {
   setObjectName(QStringLiteral("parameterForm"));
   // The form's content at most kWidth wide, at the left of whatever room
@@ -1740,19 +1819,22 @@ void ParameterForm::setForm(const QJsonObject& json) {
   }
   m_rowLine->setVisible(chooser);
   const forms::Row* chosen = choice == forms::RowChoice::Shown ? m_form.findRow(m_form.row) : nullptr;
-  if (chosen != nullptr) {
-    m_shownRow->setText(forms::shownRow(chosen->name, chosen->designation));
+  const QString shownText = chosen == nullptr  ? QString()
+                            : m_designationOnly ? forms::cardDesignation(m_form)
+                                                : forms::shownRow(chosen->name, chosen->designation);
+  if (!shownText.isEmpty()) {
+    m_shownRow->setText(shownText);
     m_shownRow->setToolTip(forms::shownRowTip(chosen->name));
     m_shownRow->setAccessibleName(m_shownRow->text());
   } else {
     m_shownRow->clear();
   }
-  m_shownRow->setVisible(chosen != nullptr);
+  m_shownRow->setVisible(!shownText.isEmpty());
   const QString rowsLog =
       QStringLiteral("%1%2").arg(forms::rowChoiceName(choice),
-                                 chosen != nullptr ? QStringLiteral(" ") + m_shownRow->text()
-                                 : chooser         ? QStringLiteral(" ") + m_rowLabel->text()
-                                                   : QString());
+                                 !shownText.isEmpty() ? QStringLiteral(" ") + shownText
+                                 : chooser            ? QStringLiteral(" ") + m_rowLabel->text()
+                                                      : QString());
   if (rowsLog != m_loggedRows) {
     m_loggedRows = rowsLog;
     qDebug().noquote() << QStringLiteral("%1 rows: %2").arg(m_logName, rowsLog);
@@ -1821,6 +1903,9 @@ void ParameterForm::annotate(QVector<forms::Field>& fields, QVector<forms::Secti
       // A binding just started: the value to type the formula over.
       field.binding = field.expression.trimmed().isEmpty() ? field.text : field.expression;
     }
+    const forms::Field* own = m_applied ? m_applied->field(field.name) : nullptr;
+    field.unapplied = own != nullptr && (own->expression != field.expression || own->text != field.text);
+    field.applied = field.unapplied ? shownValue(*own) : QString();
   }
   for (forms::Section& section : sections) {
     annotate(section.fields, section.sections);
@@ -2333,11 +2418,60 @@ void ParameterForm::showEvent(QShowEvent* event) {
   updateLabelColumn();
 }
 
+void ParameterForm::setApplied(const QJsonObject& design) {
+  if (design.isEmpty()) {
+    m_applied.reset();
+  } else {
+    m_applied = forms::readForm(design);
+  }
+}
+
+void ParameterForm::commitTyped() {
+  for (FieldRow* row : std::as_const(m_fieldRows)) {
+    row->commitTyped();
+  }
+}
+
+void ParameterForm::dropTyped() {
+  for (FieldRow* row : std::as_const(m_fieldRows)) {
+    row->dropTyped();
+  }
+}
+
+bool ParameterForm::typing() const {
+  return std::any_of(m_fieldRows.cbegin(), m_fieldRows.cend(), [](const FieldRow* row) { return row->typing(); });
+}
+
 void ParameterForm::send(const QJsonObject& command) {
+  const QJsonObject values = command.value(QStringLiteral("values")).toObject();
+  if (m_holding && !values.isEmpty()) {
+    for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
+      const forms::Field* field = m_form.field(it.key());
+      const QString expression = field == nullptr       ? QString()
+                                 : it.value().isNull() ? field->formula
+                                                       : expressionText(forms::parameterExpression(*field, it.value()));
+      qDebug().noquote() << QStringLiteral("%1 held: %2 = %3").arg(m_logName, it.key(), expression);
+    }
+    nameSent(command);
+  } else {
+    noteSent(command);
+  }
+  if (m_sink) {
+    m_sink(command);
+  }
+}
+
+void ParameterForm::noteSent(const QJsonObject& command) {
   qDebug().noquote() << QStringLiteral("%1 sent: %2").arg(m_logName, forms::compact(command));
+  nameSent(command);
+}
+
+void ParameterForm::nameSent(const QJsonObject& command) {
   // What a refusal names: "Width = 9", as the Configuration bar says it.
   const QJsonObject values = command.value(QStringLiteral("values")).toObject();
-  if (!values.isEmpty()) {
+  if (values.size() > 1) {
+    m_sentWhat.clear(); // several at once: "The changes are refused"
+  } else if (!values.isEmpty()) {
     const QString name = values.begin().key();
     const QJsonValue value = values.begin().value();
     const forms::Field* field = m_form.field(name);
@@ -2355,15 +2489,14 @@ void ParameterForm::send(const QJsonObject& command) {
     m_sentWhat = command.value(QStringLiteral("name")).toString();
   }
   clearNotice();
-  if (m_sink) {
-    m_sink(command);
-  }
 }
 
 void ParameterForm::showResult(const QJsonObject& result) {
   if (const std::optional<configurations::Refusal> refused =
           configurations::readRefusal(result.value(QStringLiteral("refused")))) {
-    showNotice(tr("%1 is refused: %2").arg(m_sentWhat, refused->describe()), forms::kError);
+    showNotice(m_sentWhat.isEmpty() ? tr("The changes are refused: %1").arg(refused->describe())
+                                    : tr("%1 is refused: %2").arg(m_sentWhat, refused->describe()),
+               forms::kError);
     return;
   }
   showNotice(configurations::movesNotice(configurations::readMoves(result.value(QStringLiteral("moves")))),
@@ -2469,6 +2602,9 @@ QWidget* ParameterForm::bindButton(const QString& name) const {
 QWidget* ParameterForm::section(const QString& group) const { return m_sections.value(group); }
 
 void ParameterForm::logPlaces(const QWidget* origin) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

@@ -161,7 +161,7 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
     def.name = tr("Radiation");
     def.tooltip = tr("Heat radiated from faces to their surroundings");
   }
-  def.inputs.push_back(textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: its type and a number")));
+  def.inputs.push_back(simulationNameInput(stem));
   if (generation) {
     def.inputs.push_back(selectionInput(QStringLiteral("bodies"), tr("Bodies"), SelectKind::Body, 0, 0)
                              .withTooltip(tr("The bodies that make the heat; none: every body of the study")));
@@ -286,7 +286,7 @@ CommandDef MainWindow::simulationThermalCommand(const QString& type) {
     const QString study = edited.isEmpty() ? simulationStudy() : str(edited, "study");
     QString name = state.text(QStringLiteral("name")).trimmed();
     if (name.isEmpty()) {
-      name = edited.isEmpty() ? simulationItemName(study, stem) : str(edited, "name");
+      name = simulationDefaultName(state, stem);
     }
     const simulate::Units units = simulate::unitsFor(lengthUnit());
     const auto thermalValue = [&state, &units](const QString& key, double fallback) {

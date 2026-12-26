@@ -17,15 +17,7 @@ use super::{Cx, Doc, Gs, Rec, TABLES};
 
 /// Writes the controls and the entries.
 pub(super) fn write(cx: &mut Cx, doc: &Doc) {
-    // The objects a view or viewport may name (its background, visual
-    // style, sun, live section): those written, not one kept as stored of
-    // another version.
-    let objects: HashSet<u64> = doc
-        .objects
-        .iter()
-        .filter(|o| o.stored.is_none() || cx.kept_version == cx.v)
-        .map(|o| o.handle)
-        .collect();
+    let objects = nameable(cx, doc);
     for (t, (name, control_code, entry_code)) in TABLES.iter().enumerate() {
         let control = cx.controls.get(name).copied().unwrap_or(0);
         let entries: Vec<&Rec> = doc
@@ -125,6 +117,18 @@ pub(super) fn write(cx: &mut Cx, doc: &Doc) {
     }
 }
 
+/// The objects a view or viewport may name (its background, visual style,
+/// sun, live section): not one kept as stored of another version, which
+/// the file has as a proxy at most. One left out for another reason is
+/// known after the objects are written ([`super::belongings`]).
+fn nameable(cx: &Cx, doc: &Doc) -> HashSet<u64> {
+    doc.objects
+        .iter()
+        .filter(|o| o.stored.is_none() || cx.kept_version == cx.v)
+        .map(|o| o.handle)
+        .collect()
+}
+
 /// Whether a table's entry is written: every one (views and viewports
 /// too, mitcad#4877) but the viewport entity headers', which DXF has no
 /// records of.
@@ -141,6 +145,20 @@ pub(super) fn head(w: &mut ObjectWriter, name: &str, flags: i64) {
         w.data.bs(0);
     }
     w.data.bit(flags & 16 != 0);
+}
+
+/// Writes an entry of the table at `at` of [`TABLES`] again from the groups
+/// `rec` ([`super::belongings`]: those of its drawing without what the file
+/// does not have, mitcad#6535, mitcad#6548).
+pub(super) fn again(cx: &mut Cx, doc: &Doc, at: usize, rec: &Rec, handle: u64) {
+    let (name, _, code) = TABLES[at];
+    let control = cx.controls.get(name).copied().unwrap_or(0);
+    let objects = if matches!(name, "VIEW" | "VPORT") {
+        nameable(cx, doc)
+    } else {
+        HashSet::new()
+    };
+    entry(cx, doc, &objects, (name, code), rec, handle, control);
 }
 
 /// Writes a table's entry (`table`: its table and object type).

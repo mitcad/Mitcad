@@ -19,6 +19,7 @@ use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 

@@ -113,6 +113,7 @@ void stepTests() {
   CHECK(g_lines.size() == before);
 
   // The module's steps by name, through the application's object.
+  CHECK(QCoreApplication::instance() != nullptr);
   if (QCoreApplication* app = QCoreApplication::instance()) {
     auto* object = new shutdown::StepsObject(app);
     { const shutdown::ModuleStep step(QStringLiteral("component browser: CEF shuts down")); }

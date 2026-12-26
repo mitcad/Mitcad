@@ -21,7 +21,10 @@
 #      selected point as a ball over them (mitcad#946).
 #   1. Tangent: the spline picked near its start and the first line, then
 #      near its end and the second line: each tangent records the end it
-#      was picked at (p2, p4), so one spline is tangent at both ends.
+#      was picked at (p2, p4), so one spline is tangent at both ends. The
+#      tips of the spline's handles lie beside the curve there: a click on
+#      the curve takes the curve, one on a tip's grip the handle
+#      (mitcad#6707).
 #   2. Fit Point Spline: four points and a click on the first one close it
 #      into one smooth (periodic) spline, one profile.
 #   3. Remove Point (mitcad#2326): the context menu's Remove Point takes p13
@@ -112,6 +115,13 @@ ui_step "pick the spline near its end"   ui_sketch_click 2 -24.32
 ui_step "pick the second line"           ui_sketch_click 30 -45
 ui_expect_new "Tangent would apply at p4" "while picking, the glyph is at the other end"
 ui_expect_new " on c1, c7 at p4" "at the spline's end: tangent at both ends"
+# The start's handle tip is a third of the first chord along the tangent, at
+# (-23.33, -25): under 1 px from the curve and 6 px from the first click
+# above, which took the curve. On the grip itself the handle is picked.
+ui_mark
+ui_step "pick the handle on its grip"    ui_sketch_click -23.33 -25
+ui_expect_new "Sketch overlay picks: c1:p2:after in " "a click on the grip takes the handle, not the curve"
+ui_step "drop the pick (Esc)"            ui_key Escape
 ui_step "end the tool (Esc)"             ui_key Escape
 grep -q "Constraint tangent refused" "$UI_LOG" && ui_fail "a tangent was refused"
 

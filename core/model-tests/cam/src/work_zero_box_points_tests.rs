@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Work zero on a point of the stock's box or of the model's own (no
 //! margins): any corner, edge middle or face middle; the Setup panel shows
-//! them as dots on the box (2026-12-12, a customer job).
+//! them as dots on the box.
 
 use serde_json::{Value, json};
 

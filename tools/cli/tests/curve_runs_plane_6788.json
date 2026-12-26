@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A plane lengthwise through a tube (mitcad#6788), with the geometry kernel: Extrude1 (F2), a tube of radius 8 about X as a surface, x -60 to 60; IntersectionCurve1 (F3) of XZ and the tube, the two lines z = +-8 on y = 0."},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 8},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve", "first": {"geometry": ["xz"]}, "second": {"geometry": [{"body": "F2.b0"}]}}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+
+  {"comment": "Pipe1 (F4), 2 mm along it, is refused; with a keep point above the axis it runs along the line at z = 8, V = pi 120."},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"feature": "F3"}, "size": 2, "operation": "new_body"}},
+  {"expect": {"feature": "Pipe1", "status": "error", "error_contains": "is in 2 separate runs", "explain": [{"query": "feature", "uid": "F4"}, {"query": "feature_curves"}]}},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "intersection_curve", "first": {"geometry": ["xz"]}, "second": {"geometry": [{"body": "F2.b0"}]}, "keep": [0, 0, 3]}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "explain": [{"query": "feature", "uid": "F4"}, {"query": "feature_curves"}]}},
+  {"expect": {"body": "F4.b0", "volume": 376.99111843077515, "tolerance": 1e-6}},
+  {"expect": {"body": "F4.b0", "min": [-60, -1, 7], "max": [60, 1, 9], "tolerance": 1e-5}}
+]

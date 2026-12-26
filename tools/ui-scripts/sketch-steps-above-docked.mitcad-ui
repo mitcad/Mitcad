@@ -2,9 +2,8 @@
 # A sketch's work steps above the timeline (mitcad#5214, GitHub
 # mitcad/Mitcad#1705) in the Docked layout, on
 # tools/ui-scripts/sketch-steps-above.json (Sketch1 with the steps s1 Line,
-# s2 Circle and s3 Tangent; Base; Plane1). sketch-steps-above.mitcad-ui,
-# run before it, leaves the strip and In place of the timeline in the
-# settings the runs share.
+# s2 Circle and s3 Tangent; Base; Plane1), starting from the strip and In
+# place of the timeline (the fresh settings' defaults).
 #   1. Preferences › Browser and Timeline › Sketch steps: Above the timeline.
 #   2. Editing Sketch1: the Timeline dock keeps its height (the view's height
 #      unchanged), Sketch1's cell marked, read-only; the steps over the view
@@ -18,7 +17,8 @@
 #   5. The History list: editing Sketch1 puts the steps at the top of the
 #      timeline's place, above the rows.
 #   6. Strip and In place of the timeline again.
-# Run by tools/ui-sketch-steps-above-test.sh.
+# Run by tools/ui-sketch-steps-above-docked-test.sh, on fresh settings,
+# before sketch-steps-above-list-docked.mitcad-ui.
 expect-ever 'View area'
 wait-idle
 window-resize 1260 860

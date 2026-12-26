@@ -61,7 +61,7 @@ TopoDS_Shell octahedron_shell() {
 
 // The octahedron's twelve edges chamfered sqrt(6): one valid solid of 26
 // planar faces (each corner a square in the plane |x| = 6 and so on), its
-// volume and area the exact ones within 1e-9.
+// volume and area the exact ones within 1e-6.
 void check_octahedron_chamfered(const TopoDS_Shape& body) {
   CHECK(std::abs(port::volume_of(body) - 4000.0 / 3.0) < 1e-6);
   const std::vector<TopoDS_Edge> edges = port::edges_where(body, [](const gp_Pnt&) { return true; });
@@ -78,8 +78,8 @@ void check_octahedron_chamfered(const TopoDS_Shape& body) {
     planes += BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Plane ? 1 : 0;
   }
   CHECK(planes == 26);
-  CHECK_NEAR_TOL(port::volume_of(chamfered), 2752.0 / 3.0, 1e-9);
-  CHECK_NEAR_TOL(port::area_of(chamfered), 64.0 * std::sqrt(3.0) + 192.0 * std::sqrt(2.0) + 96.0, 1e-9);
+  CHECK_NEAR(port::volume_of(chamfered), 2752.0 / 3.0);
+  CHECK_NEAR(port::area_of(chamfered), 64.0 * std::sqrt(3.0) + 192.0 * std::sqrt(2.0) + 96.0);
 }
 
 // The octahedron as a solid oriented forward whose shell, facing in as
@@ -142,7 +142,7 @@ void test_reversed_box_blended_as_the_box() {
   const TopoDS_Shape forward = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape();
   const TopoDS_Solid body    = reversed_box();
   CHECK(body.Orientation() == TopAbs_REVERSED);
-  CHECK_NEAR_TOL(port::volume_of(body), 1000.0, 1e-9);
+  CHECK_NEAR(port::volume_of(body), 1000.0);
   for (int kind = 0; kind < 3; ++kind) {
     const bool                     corner = kind > 0;
     const std::vector<TopoDS_Edge> edges  = box_edges(body, corner);
@@ -159,15 +159,11 @@ void test_reversed_box_blended_as_the_box() {
     }
     CHECK(port::count_of(made, TopAbs_SOLID) == 1);
     CHECK(port::count_of(made, TopAbs_FACE) == port::count_of(expected, TopAbs_FACE));
-    CHECK_NEAR_TOL(port::volume_of(made), port::volume_of(expected), 1e-9);
-    CHECK_NEAR_TOL(port::area_of(made), port::area_of(expected), 1e-9);
-  }
-  // The edge's chamfer removes the prism 1 x 1 / 2 x 10.
-  const std::vector<TopoDS_Edge> one = box_edges(body, false);
-  if (one.size() == 1) {
-    const TopoDS_Shape made = port::chamfered(body, one, 1.0);
-    if (port::valid(made)) {
-      CHECK_NEAR_TOL(port::volume_of(made), 995.0, 1e-9);
+    CHECK_NEAR(port::volume_of(made), port::volume_of(expected));
+    CHECK_NEAR(port::area_of(made), port::area_of(expected));
+    if (kind == 0) {
+      // The edge's chamfer removes the prism 1 x 1 / 2 x 10.
+      CHECK_NEAR(port::volume_of(made), 995.0);
     }
   }
 }

@@ -21,7 +21,9 @@ use mitcad_fea::{
 };
 
 use super::contacts::{StudyContact, solver_contacts_of};
-use super::problem::{BodyInput, JoinedMeshes, join_bodies, solver_settings, static_problem};
+use super::problem::{
+    BodyInput, JoinedMeshes, SizedBy, join_bodies, solve_error, solver_settings, static_problem,
+};
 use super::{Entities, SimulationStudy, StudyKind};
 use crate::fingerprint::Fingerprint;
 use crate::ids::BodyUid;
@@ -577,6 +579,8 @@ pub fn solve_thermal_meshed(
                 structural: None,
                 topology: None,
                 printed: None,
+                vibration: None,
+                impact: None,
             })
         }
         StudyKind::ThermalStress => {
@@ -594,7 +598,7 @@ pub fn solve_thermal_meshed(
                     &settings,
                     control,
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| solve_error(e, SizedBy::Elements))?;
                 let thermal = thermal.map(|mut heat| {
                     for &(node, copy) in &solved.copies {
                         if heat.temperature.len() == copy {
@@ -624,11 +628,13 @@ pub fn solve_thermal_meshed(
                     structural: None,
                     topology: None,
                     printed: None,
+                    vibration: None,
+                    impact: None,
                 });
             }
             let problem = static_problem(study, joined)?;
             let solution = solve_static_with_temperature(&problem, &strain, &settings, control)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| solve_error(e, SizedBy::Elements))?;
             let coarse = coarse_for_heat(&problem, &strain, &mesh, &solution, false);
             Ok(StoredResults {
                 key,
@@ -643,6 +649,8 @@ pub fn solve_thermal_meshed(
                 structural: None,
                 topology: None,
                 printed: None,
+                vibration: None,
+                impact: None,
             })
         }
         _ => Err("only a thermal or thermal stress study solves heat".to_owned()),

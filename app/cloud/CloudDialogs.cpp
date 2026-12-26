@@ -8,11 +8,9 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEventLoop>
-#include <QFileInfo>
 #include <QFormLayout>
 #include <QHash>
 #include <QHBoxLayout>
@@ -20,7 +18,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QLocale>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
@@ -33,14 +30,17 @@
 #include <QtLogging>
 
 #include "../files/RemoteTask.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "CloudChoice.hpp"
 #include "CloudClient.hpp"
 #include "CloudService.hpp"
 #include "SpaceData.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -60,6 +60,9 @@ constexpr int kNameRole = Qt::UserRole + 3;
 // main window's coordinates, as the test driver's dialog-click-logged and
 // tools/ui-test-lib.sh take them, once the layout has placed them.
 void logPlaces(QWidget* dialog, const QString& prefix) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   TestSync::singleShot(80, dialog, [dialog, prefix] {
     if (!dialog->isVisible()) {
       return;
@@ -509,7 +512,7 @@ private:
       return;
     }
     m_chosen = CloudChoice{item->data(kIdRole).toString(), kind, item->data(kNameRole).toString(), m_spaceName};
-    qInfo().noquote() << QStringLiteral("%1: chose %2").arg(m_prefix, m_chosen->name);
+    qInfo().noquote() << QStringLiteral("%1: chose %2").arg(m_prefix, logname::project(m_chosen->name));
     accept();
   }
 
@@ -746,12 +749,13 @@ std::optional<CloudNewProject> askCloudNewProject(QWidget* parent, const QString
         return;
       }
       chosen.parentId = made.value(QStringLiteral("resource")).toObject().value(QStringLiteral("id")).toString();
-      qInfo().noquote() << QStringLiteral("%1: made the folder %2").arg(prefix, folderName);
+      qInfo().noquote() << QStringLiteral("%1: made the folder %2").arg(prefix, logname::project(folderName));
       if (chosen.parentId.isEmpty()) {
         chosen.parentId = root;
       }
     }
-    qInfo().noquote() << QStringLiteral("%1: %2 in %3").arg(prefix, chosen.name, space->currentText());
+    qInfo().noquote() << QStringLiteral("%1: %2 in %3")
+                             .arg(prefix, logname::project(chosen.name), space->currentText());
     result = chosen;
     dialog.accept();
   });
@@ -765,47 +769,15 @@ std::optional<CloudNewProject> askCloudNewProject(QWidget* parent, const QString
 // A5 Someone saved first (and a file gone or not editable)
 
 std::optional<QString> askCloudChoice(QWidget* parent, const QJsonObject& waiting) {
-  const QString path = waiting.value(QStringLiteral("path")).toString();
-  const QString file = QFileInfo(path).completeBaseName();
-  const QString state = waiting.value(QStringLiteral("state")).toString();
-  const QJsonObject newer = waiting.value(QStringLiteral("newer")).toObject();
-  const QDateTime first =
-      QDateTime::fromSecsSinceEpoch(static_cast<qint64>(waiting.value(QStringLiteral("first_saved")).toDouble()));
+  const HeldChoice choice = heldChoice(waiting);
   QDialog dialog(parent);
   auto* layout = new QVBoxLayout(&dialog);
-  QString heading;
-  QString words;
-  struct Option {
-    QString id;
-    QString text;
-  };
-  QVector<Option> options;
-  const QString copyName = QStringLiteral("%1 (mine)").arg(file);
-  if (state == QLatin1String("conflict")) {
-    const QString who = newer.value(QStringLiteral("author_name")).toString();
-    const QDateTime when = QDateTime::fromString(newer.value(QStringLiteral("created_at")).toString(), Qt::ISODate);
-    heading = Text::tr("%1 was saved by %2 at %3").arg(file, who, QLocale().toString(when.toLocalTime().time(), QLocale::ShortFormat));
-    words = Text::tr("Your changes since %1 are not in that version.").arg(QLocale().toString(first.time(), QLocale::ShortFormat));
-    options = {{QStringLiteral("keep_mine"), Text::tr("Keep mine as the newest version (%1's stays in history)").arg(who)},
-               {QStringLiteral("take_theirs"), Text::tr("Take %1's version (yours is kept as a copy on this computer)").arg(who)},
-               {QStringLiteral("save_copy"), Text::tr("Save mine as a new file “%1”").arg(copyName)}};
-  } else if (state == QLatin1String("gone")) {
-    heading = Text::tr("%1 is no longer in MitCad Cloud for you").arg(file);
-    words = Text::tr("It was deleted, or your access to it was removed. Your copy is not saved there.");
-    options = {{QStringLiteral("save_copy"), Text::tr("Save mine as a new file “%1”").arg(copyName)},
-               {QStringLiteral("keep_local"), Text::tr("Keep mine on this computer only")}};
-  } else {
-    heading = Text::tr("You can read %1 but not change it").arg(file);
-    words = Text::tr("Your save is kept on this computer. Ask for edit access, or keep your changes as a new file.");
-    options = {{QStringLiteral("save_copy"), Text::tr("Save mine as a new file “%1”").arg(copyName)},
-               {QStringLiteral("keep_local"), Text::tr("Keep mine on this computer only")}};
-  }
-  dialog.setWindowTitle(heading);
-  layout->addWidget(title(heading));
-  layout->addWidget(wrapped(words));
+  dialog.setWindowTitle(choice.heading);
+  layout->addWidget(title(choice.heading));
+  layout->addWidget(wrapped(choice.words));
   auto* group = new QButtonGroup(&dialog);
-  for (int i = 0; i < options.size(); ++i) {
-    auto* radio = new QRadioButton(options[i].text);
+  for (int i = 0; i < choice.options.size(); ++i) {
+    auto* radio = new QRadioButton(choice.options.at(i).text);
     group->addButton(radio, i);
     layout->addWidget(radio);
   }
@@ -819,13 +791,13 @@ std::optional<QString> askCloudChoice(QWidget* parent, const QJsonObject& waitin
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  qInfo().noquote() << QStringLiteral("Cloud choice: %1. %2").arg(heading, words);
+  qInfo().noquote() << QStringLiteral("Cloud choice: %1. %2").arg(choice.heading, choice.words);
   logPlaces(&dialog, QStringLiteral("Cloud choice"));
   if (dialog.exec() != QDialog::Accepted) {
     qInfo().noquote() << QStringLiteral("Cloud choice: canceled");
     return std::nullopt;
   }
-  const QString id = options[group->checkedId()].id;
+  const QString id = choice.options.at(group->checkedId()).id;
   qInfo().noquote() << QStringLiteral("Cloud choice: %1").arg(id);
   return id;
 }
@@ -946,7 +918,8 @@ void showCloudRights(QWidget* parent, const QString& root, const QString& path) 
     }
     list->resizeColumnToContents(0);
     list->resizeColumnToContents(1);
-    qInfo().noquote() << QStringLiteral("%1: %2: %3").arg(prefix, name, logged.join(QStringLiteral(", ")));
+    qInfo().noquote() << QStringLiteral("%1: %2: %3")
+                             .arg(prefix, logname::project(name), logged.join(QStringLiteral(", ")));
     logPlaces(&dialog, prefix);
   };
   QObject::connect(addButton, &QPushButton::clicked, &dialog, [&] {
@@ -1047,7 +1020,7 @@ std::optional<QString> askCloudMakePublic(QWidget* parent, const QString& name) 
   layout->addWidget(buttons);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-  qInfo().noquote() << QStringLiteral("%1: shown for %2").arg(prefix, name);
+  qInfo().noquote() << QStringLiteral("%1: shown for %2").arg(prefix, logname::project(name));
   logPlaces(&dialog, prefix);
   if (dialog.exec() != QDialog::Accepted) {
     qInfo().noquote() << QStringLiteral("%1: kept private").arg(prefix);

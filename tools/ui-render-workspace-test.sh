@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/render app/MainWindowRender.cpp app/MainWindow.cpp app/framework/Ribbon.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/render_settings.rs core/model-base/src/render_settings.rs tools/cli
+# check-all sources: core/model-commands/src/document/render_settings.rs core/model-base/src/render_settings.rs tools/cli
 # check-all sources: tools/ui-scripts/render-workspace.mitcad-ui tools/ui-scripts/render-workspace.json
 # The Render workspace (mitcad#2013) through the real UI: the shared input
 # script tools/ui-scripts/render-workspace.mitcad-ui (also run by

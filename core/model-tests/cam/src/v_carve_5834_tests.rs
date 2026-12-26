@@ -502,3 +502,54 @@ fn an_area_by_a_wall_does_not_hide_the_cut_into_it() {
         );
     }
 }
+
+/// Saved as a template with its V-Carve, a clearance is put in for the copy
+/// of the V-Carve, which comes after it; alone, its V-Carve is chosen again.
+#[test]
+fn a_template_s_clearance_follows_the_copy_of_its_v_carve() {
+    use mitcad_model::cam::library::set_user_cam_library;
+    let _library = crate::USER_LIBRARY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let folder = mitcad_model::testing::unique_temp_dir("cam-templates-v-carve");
+    set_user_cam_library(Some(folder));
+    let mut doc = design();
+    let carve = add_v_carve(&mut doc, json!({}));
+    let first = command(&mut doc, clearance(carve, 1, 0))["operation"].clone();
+    for (operations, name, both) in [
+        (json!([first, carve]), "Both", true),
+        (json!([first]), "Alone", false),
+    ] {
+        let saved = command(
+            &mut doc,
+            json!({"cmd": "cam_template_save", "name": name, "operations": operations}),
+        );
+        let plan = query(
+            &doc,
+            json!({"query": "cam_template_plan", "template": saved["id"], "setup": 1}),
+        );
+        let picks = if both { "none" } else { "needs_operation" };
+        assert_eq!(plan["operations"][0]["picks"], json!(picks), "{plan}");
+        let made = command(
+            &mut doc,
+            json!({"cmd": "cam_template_insert", "template": saved["id"], "setup": 1}),
+        );
+        let ops = query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"].clone();
+        let copy = ops
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["id"] == made["operations"][0])
+            .unwrap();
+        let follows = &copy["kind"]["v_carve"];
+        let needs = made["needs_picks"].as_array().unwrap();
+        if both {
+            assert_eq!(*follows, made["operations"][1], "{copy}");
+            assert!(!needs.contains(&copy["name"]), "{made}");
+        } else {
+            assert!(follows.is_null(), "{copy}");
+            assert_eq!(*needs, [copy["name"].clone()], "{made}");
+        }
+    }
+    set_user_cam_library(None);
+}

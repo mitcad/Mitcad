@@ -98,7 +98,7 @@ pub enum SegmentGeometry {
 
 impl SegmentGeometry {
     /// Points on the curve (ends and samples), for bounds.
-    pub(crate) fn sample(&self) -> Vec<[f64; 2]> {
+    pub fn sample(&self) -> Vec<[f64; 2]> {
         let on_ellipse = |center: [f64; 2], a: f64, b: f64, rotation: f64, t: f64| {
             let (x, y) = (a * t.cos(), b * t.sin());
             [
@@ -168,30 +168,35 @@ impl ProfileLoop {
     /// direction (mitcad#1587): each segment is joined to the end of the
     /// one before it, the first one runs toward the second.
     pub fn reversed(&self) -> Vec<bool> {
+        let curves: Vec<&SegmentGeometry> = self.segments.iter().map(|s| &s.geometry).collect();
+        SegmentGeometry::reversed_round(&curves)
+    }
+}
+
+impl SegmentGeometry {
+    /// [`ProfileLoop::reversed`] of the curves of a loop, in order.
+    pub fn reversed_round(curves: &[&Self]) -> Vec<bool> {
         let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
-        let ends = |segment: &ProfileSegment| {
-            let samples = segment.geometry.sample();
+        let ends = |curve: &Self| {
+            let samples = curve.sample();
             samples.first().copied().zip(samples.last().copied())
         };
-        let mut reversed = Vec::with_capacity(self.segments.len());
+        let mut reversed = Vec::with_capacity(curves.len());
         let mut end: Option<[f64; 2]> = None;
-        for (i, segment) in self.segments.iter().enumerate() {
-            let Some((first, last)) = ends(segment) else {
+        for (i, curve) in curves.iter().enumerate() {
+            let Some((first, last)) = ends(curve) else {
                 reversed.push(false);
                 continue;
             };
             let reverse = match end {
                 Some(end) => distance(end, last) < distance(end, first),
-                None => self
-                    .segments
-                    .get(i + 1)
-                    .is_some_and(|next| match ends(next) {
-                        Some((a, b)) => {
-                            let near = |p: [f64; 2]| distance(p, a).min(distance(p, b));
-                            near(first) < near(last)
-                        }
-                        None => false,
-                    }),
+                None => curves.get(i + 1).is_some_and(|next| match ends(next) {
+                    Some((a, b)) => {
+                        let near = |p: [f64; 2]| distance(p, a).min(distance(p, b));
+                        near(first) < near(last)
+                    }
+                    None => false,
+                }),
             };
             end = Some(if reverse { first } else { last });
             reversed.push(reverse);

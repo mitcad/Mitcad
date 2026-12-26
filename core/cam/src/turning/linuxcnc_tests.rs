@@ -447,9 +447,11 @@ fn canned_cycles_are_written_as_moves() {
     }
     let read = check_program_as(&text, &MillTurn::default(), Control::LinuxCnc).unwrap();
     assert!(read.cycles.is_empty());
-    // Every move of the three toolpaths, and the two change rapids.
-    let moves: usize = program.operations.iter().map(|o| o.path.moves.len()).sum();
-    assert!(read.moves.len() <= moves + 2 && read.moves.len() > moves / 2);
+    // Every move of the three toolpaths: the program without cycles asked
+    // for, and the line that says so.
+    let plain = turning_post(&program, &LinuxCncTurning, &PostSettings::default()).unwrap();
+    let note = "(TURNING CYCLES ARE WRITTEN AS MOVES FOR THIS CONTROL)\n";
+    assert_eq!(text.replacen(note, "", 1), plain);
     // The same settings on a Fanuc control write its cycles.
     let fanuc = turning_post(&program, &FanucTurning, &settings).unwrap();
     assert!(fanuc.contains("G71 ") && fanuc.contains("G70 "), "{fanuc}");

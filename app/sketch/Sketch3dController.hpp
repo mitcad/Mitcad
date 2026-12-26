@@ -63,6 +63,7 @@
 
 #include "../commands/CurvatureComb.hpp"
 #include "../framework/Selection.hpp"
+#include "../framework/UndoSteps.hpp"
 #include "Sketch3dDraw.hpp"
 #include "Sketch3dEdit.hpp"
 #include "Sketch3dFillet.hpp"
@@ -596,6 +597,8 @@ private:
   std::optional<Ray3> rayAt(const QPointF& position) const;
   QPointF onScreen(const Xyz& local) const;
   int undoDepth() const;
+  // The undo steps made from now on (mitcad#6469).
+  UndoSteps undoSteps();
 
   // The manipulator's rotation (Sketch3dTools.cpp, mitcad#1661).
   // The placement the tool places by (the manipulator's, rotated or not).

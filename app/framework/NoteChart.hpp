@@ -21,6 +21,8 @@ namespace mitcad {
 // legend under the chart, by its name; an empty name has no legend line.
 struct NoteChartSeries {
   QString name;
+  // Empty for measured points without a line between them (mitcad#6862):
+  // the marks are then the curve's points.
   std::vector<QPointF> points;
   // Places set apart on the curve by a ring (the operating point).
   std::vector<QPointF> marks;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework app/browser core/model
+# check-all sources: app/framework app/browser core/model core/model-commands core/model-leaves core/model-cam
 # Body transfers (mitcad#465) through the real UI: a block modelled in the
 # root and an empty component Bracket placed 40 mm along x. Move to
 # Component on the block's browser row, with "Move only the bodies", into

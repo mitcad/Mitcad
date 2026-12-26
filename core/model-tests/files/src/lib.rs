@@ -36,3 +36,5 @@ mod import_stopped_2032_tests;
 mod recovered_fields_not_read_2587_tests;
 // The conversation saved with a single-file design (mitcad#3289).
 mod design_conversation_3289_tests;
+// Two occurrences of a component saved with one number (mitcad#6555).
+mod occurrence_numbers_6555_tests;

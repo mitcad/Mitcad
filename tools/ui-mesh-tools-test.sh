@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MeshToolsCommands.cpp app/commands/ModifyCommands.cpp
-# check-all sources: core/model/src/mesh_tools core/model/src/features/mesh_tools.rs
+# check-all sources: core/model-leaves/src/mesh_tools core/model/src/features/mesh_tools.rs
 # check-all sources: core/model/src/document/mesh_sections.rs core/model-api/src/mesh_tools.rs tools/cli
 # check-all sources: tools/ui-scripts/mesh-tools.mitcad-ui tools/ui-scripts/mesh-tools.json
 # check-all sources: app/resources/layout/default.json app/framework/Ribbon.cpp

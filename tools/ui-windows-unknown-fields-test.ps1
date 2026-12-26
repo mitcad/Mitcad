@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model/src/document.rs
+# check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model-leaves/src/file core/model/src/document.rs
 # check-all sources: core/model-api/src/lib.rs
 # Input-driven Windows UI test of a design a newer MitCad wrote
 # (mitcad#1132) in the build VM (tools/ui-windows-lib.ps1 says how the input

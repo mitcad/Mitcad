@@ -129,7 +129,7 @@ fn the_regions_of_many_circles_are_fast() {
         Duration::from_millis(100)
     };
     let time = median_time(20, 3);
-    assert!(time < limit, "400 circles took {time:?}");
+    mitcad_test_time::assert_within("the regions of 400 circles", time, limit);
 }
 
 /// Prints the times of 25, 100 and 400 circles:

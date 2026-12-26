@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/DesignWindows.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
 
@@ -267,6 +268,9 @@ void FilamentChangeDialog::extentChanged() {
 
 void FilamentChangeDialog::hideEvent(QHideEvent* event) {
   QDialog::hideEvent(event);
+  if (hiddenWithDesign(this)) {
+    return; // it comes back with its design's tab (mitcad#6691)
+  }
   // Closed: the view's picks go back to the panel.
   emit picksWanted(false);
 }

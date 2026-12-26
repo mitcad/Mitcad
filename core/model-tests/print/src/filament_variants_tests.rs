@@ -14,6 +14,7 @@
 //!   are offered for a merge and merged by the import; an item file from
 //!   before variants reads as it was.
 
+use mitcad_model_commands::prelude::*;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};

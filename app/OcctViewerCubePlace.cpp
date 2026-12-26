@@ -36,6 +36,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "framework/Diagnostics.hpp"
 #include "framework/Theme.hpp"
 #include "view/ViewCube.hpp"
 
@@ -346,7 +347,7 @@ void OcctViewer::placeCubeHandle() {
     m_cubeHandle->raise();
   }
   // Where it shows, for UI tests (not each step of a move).
-  if (!m_cubeMove) {
+  if (!m_cubeMove && uiPlacesLogged()) {
     const QPoint inWindow = mapTo(window(), m_cubeHandle->geometry().center());
     const QString line = shown ? QStringLiteral("Orientation cube handle at %1,%2").arg(inWindow.x()).arg(inWindow.y())
                                : QStringLiteral("Orientation cube handle hidden");
@@ -362,7 +363,10 @@ void OcctViewer::logCubePlace() {
   if (m_cubeMove) {
     return; // logged where it is dropped
   }
-  m_cubePlacement = resolvedCubePlacement();
+  m_cubePlacement = resolvedCubePlacement(); // for every user
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QRect square = m_cubePlacement.square;
   const QPoint at = mapTo(window(), square.topLeft());
   QString line = QStringLiteral("Orientation cube place: %1 %2,%3; shown at %4,%5 %6x%7")

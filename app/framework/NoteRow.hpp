@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include "NoteChart.hpp"
+#include "NoteFigure.hpp"
 #include "NoteTable.hpp"
 #include "NoticeLevel.hpp"
 
@@ -50,6 +51,10 @@ public:
   // mitcad#3354); an empty one hides it. False when it shows it already.
   bool setChart(const NoteChart& chart);
   const NoteChart& chart() const { return m_chart; }
+  // Draws `figure` under them (InputNote::figure, mitcad#6571); an empty one
+  // hides it. False when it shows it already.
+  bool setFigure(const NoteFigure& figure);
+  const NoteFigure& figure() const { return m_figure; }
   // Shows `table` under the text and the notice, over the chart
   // (InputNote::table, mitcad#6123); an empty one hides it. False when it
   // shows it already.
@@ -58,6 +63,10 @@ public:
   // The middle of a line of the table in the row's coordinates, for the
   // places logged; null while the line is not in sight.
   QPoint tableLineCenter(int line) const;
+  // Where the numbers of a column of the table stand on its decimal axis
+  // (NoteTable::decimalAxis), a point for each line that has one there, in
+  // the row's coordinates: the decimal separator, an integer's end.
+  std::vector<QPoint> tableDecimalAxis(int column) const;
   // The tooltip of the text and link buttons (InputDef::tooltip of the row,
   // mitcad#2222: the Plates panel's Take Off Plate); an icon button keeps
   // its action as its tooltip. Set before setNote makes the buttons.
@@ -99,6 +108,8 @@ private:
   QLabel* m_noticeLabel = nullptr; // the notice under the text's line
   QWidget* m_chartView = nullptr;  // the chart under the notice (mitcad#3354)
   NoteChart m_chart;
+  QWidget* m_figureView = nullptr; // the figure under the chart (mitcad#6571)
+  NoteFigure m_figure;
   QWidget* m_tableView = nullptr;  // the table over the chart (mitcad#6123)
   NoteTable m_table;
   QHBoxLayout* m_textRow = nullptr;

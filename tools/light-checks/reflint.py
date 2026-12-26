@@ -18,6 +18,8 @@ ALSO_IN = 20
 INTERNAL_MARKER = "<!-- mcp: internal -->"
 
 PARAGRAPH, ITEM, TABLE, CODE = "paragraph", "item", "table", "code"
+# A command or query in a code block's line, also where two overlap.
+NAMED = re.compile(r'(?="(query|cmd)": ?"([^"]*)")')
 
 
 def size(text):
@@ -212,6 +214,7 @@ class Reference:
         self.headings = headings
         self.blocks = split_blocks(lines, code, headings)
         self._starts = [h.line for h in headings]
+        self._tables = self._named = None
 
     @classmethod
     def parse(cls, files):
@@ -384,33 +387,43 @@ class Reference:
                 return self.headings[index] if index is not None else None
         return None
 
+    def tables(self):
+        """The rows of every table by the names of their first cell, looked
+        through once: ([the header lines], [each header's first cell], {name:
+        [(table, row)]}, {a whole first cell: [(table, row)]})."""
+        if self._tables is None:
+            headers, kinds, by_name, by_cell = [], [], {}, {}
+            i = 0
+            count = len(self.lines)
+            while i < count:
+                starts = (self.lines[i].startswith("|") and not self.code[i]
+                          and (i == 0 or not self.lines[i - 1].startswith("|")))
+                if not starts:
+                    i += 1
+                    continue
+                end = i + 1
+                while end < count and self.lines[end].startswith("|"):
+                    end += 1
+                for row in range(i + 2, end):
+                    cell = first_cell(self.lines[row])
+                    for name in {t.strip() for t in cell.split("`")[1::2]}:
+                        by_name.setdefault(name, []).append((len(headers), row))
+                    by_cell.setdefault(normal(cell), []).append((len(headers), row))
+                kinds.append(normal(first_cell(self.lines[i])))
+                headers.append(i)
+                i = end
+            self._tables = headers, kinds, by_name, by_cell
+        return self._tables
+
     def row_lines(self, kind, name):
         """`Reference::row_lines`."""
-        labelled = f"{kind} {name}"
-        tables = []
-        i = 0
-        count = len(self.lines)
-        while i < count:
-            starts = (self.lines[i].startswith("|") and not self.code[i]
-                      and (i == 0 or not self.lines[i - 1].startswith("|")))
-            if not starts:
-                i += 1
-                continue
-            header = i
-            end = i + 1
-            while end < count and self.lines[end].startswith("|"):
-                end += 1
-            of_kind = kind in normal(first_cell(self.lines[header]))
-            rows = []
-            for row in range(header + 2, end):
-                cell = first_cell(self.lines[row])
-                names = any(t.strip() == name for t in cell.split("`")[1::2])
-                if (of_kind and names) or normal(cell) == labelled:
-                    rows.append(row)
-            if rows:
-                tables.append((header, rows))
-            i = end
-        return tables
+        headers, kinds, by_name, by_cell = self.tables()
+        found = {at for at in by_name.get(name, ()) if kind in kinds[at[0]]}
+        found.update(by_cell.get(f"{kind} {name}", ()))
+        rows = {}
+        for table, row in sorted(found):
+            rows.setdefault(table, []).append(row)
+        return [(headers[table], held) for table, held in rows.items()]
 
     def rows(self, kind, name):
         out = []
@@ -420,17 +433,28 @@ class Reference:
                        + "\n".join(self.lines[r] for r in rows))
         return out
 
-    def block_names(self, block, kind, name):
-        lines = self.lines[block.start:block.end]
-        if block.kind == CODE:
-            key = "query" if kind == "query" else "cmd"
-            spaced, tight = f'"{key}": "{name}"', f'"{key}":"{name}"'
-            return any(spaced in line or tight in line for line in lines)
-        quoted = f"`{name}`"
-        return any(quoted in line for line in lines)
+    def named(self):
+        """{(key, name): [the blocks that name it]}: in a code block as
+        `"query": "<name>"` or `"cmd": "<name>"` (the space may be left out;
+        key "query" or "cmd"), in another block between two backticks (key
+        None)."""
+        if self._named is None:
+            self._named = {}
+            for k, block in enumerate(self.blocks):
+                found = set()
+                for line in self.lines[block.start:block.end]:
+                    if block.kind == CODE:
+                        if '"query"' in line or '"cmd"' in line:
+                            found.update(NAMED.findall(line))
+                    elif "`" in line:
+                        found.update((None, part) for part in line.split("`")[1:-1])
+                for at in found:
+                    self._named.setdefault(at, []).append(k)
+        return self._named
 
     def naming(self, kind, name):
-        return [k for k, block in enumerate(self.blocks) if self.block_names(block, kind, name)]
+        named = self.named()
+        return sorted(named.get(("query" if kind == "query" else "cmd", name), []) + named.get((None, name), []))
 
     def owner(self, block):
         return self.heading_index_of(self.blocks[block].start)

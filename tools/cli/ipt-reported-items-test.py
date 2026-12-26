@@ -22,7 +22,9 @@ each test names the group of mitcad#6011 it stands for:
   which the part has no face, and taper pipe tapped holes (mitcad#6193).
 
 The groups of its follow-up mitcad#6194 are in
-`ctests/ipt-reported-6194.cmake`, each with its cause.
+`ctests/ipt-reported-6194.cmake`, each with its cause; the parts of the
+last list of failing parts that had no test (mitcad#6709) in
+`ctests/ipt-reported-6709.cmake`.
 
 `mitcad-cli import-ipt` imports it with the replay's trace on
 (MITCAD_IMPORT_TRACE, and MITCAD_SHELL_TRACE for the face moves'
@@ -34,8 +36,10 @@ definitions came to. Every rectangular pattern's symmetric settings must be
 read from the file, not tried (mitcad#6193), and the inputs of each item of
 `--read` too. Where the replay's bodies are not the file's
 (`replay_result` other than `matching`), the trace lines of what they
-differ in and of faces left apart are printed, not asserted. No timing is
-asserted.
+differ in and of faces left apart are printed; with `--matching` the
+replay's own bodies must match the file's too, face for face. With
+`--last-item` the replay stops after that item (a long timeline whose later
+items are not asked about). No timing is asserted.
 
 Skipped when the folder or the part is not there.
 
@@ -123,6 +127,8 @@ def main():
     parser.add_argument("--items", required=True)
     parser.add_argument("--label", required=True)
     parser.add_argument("--read", default="", help="the items whose inputs are all read")
+    parser.add_argument("--matching", action="store_true")
+    parser.add_argument("--last-item", type=int)
     options = parser.parse_args()
     label = options.label
     wanted = [int(i) for i in options.items.split(",") if i.strip()]
@@ -137,6 +143,8 @@ def main():
     env = dict(os.environ, MITCAD_IMPORT_TRACE="1", MITCAD_SHELL_TRACE="1")
     command = [options.cli, "import-ipt", part, "--hang-limit", str(HANG_LIMIT),
                "--report", report_path]
+    if options.last_item is not None:
+        command += ["--last-item", str(options.last_item)]
     try:
         result = subprocess.run(command, capture_output=True, text=True, env=env,
                                 timeout=TIMEOUT)
@@ -173,7 +181,9 @@ def main():
         name = by_index[i].get("name")
         print(f"timeline item {i}, what its definitions came to:")
         lines = [line for line in item_lines(trace, name)
-                 if " -> " in line or " failed: " in line or "material it changes" in line]
+                 if " -> " in line or " failed: " in line or "material it changes" in line
+                 # A definition not tried as one before it failed (mitcad#6219).
+                 or line.endswith(" has the edges of one that failed")]
         # Why its decoded definition gave no candidate (mitcad#6020).
         lines += [line for line in trace if f" {name}: the decoded inputs give none" in line]
         # What a moved face's edges and vertices could not follow (mitcad#6194).
@@ -197,6 +207,9 @@ def main():
     if guessed:
         fail(label, "the inputs of timeline item(s) " + ", ".join(
             f"{i} ({by_index.get(i, {}).get('input_provenance')})" for i in guessed) + " were not read")
+    if options.matching and report.get("replay_result") != "matching":
+        fail(label, f"the replay's bodies are not the file's: {report.get('replay_result')}: "
+                    f"{report.get('replay_message')}")
     print(f"ok: {label}: timeline items {wanted} parametric")
 
 

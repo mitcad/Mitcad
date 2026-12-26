@@ -19,7 +19,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "timeline",
-        "Lists the features in timeline order with their status, errors, warnings and notices, the timeline marker and the groups: what the timeline shows.",
+        "Lists the features in timeline order with their status, errors, warnings and notices, the timeline marker and the groups, and the entries that say when components were made and copied: what the timeline shows.",
     ),
     (
         "evaluate",
@@ -91,7 +91,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "interference",
-        "Finds the pairs of bodies that pass through each other and the volume each pair shares, each body once per occurrence that shows it, so that occurrences of one component are checked against each other. Pairs whose overlap could not be computed are listed apart, in uncomputed.",
+        "Finds the pairs of bodies that pass through each other and the volume each pair shares, each body once per occurrence that shows it. Pairs that could not be computed are in uncomputed; threads that fit, one or both cosmetic, are no interference (kind thread), and threads that differ are told.",
     ),
     (
         "section",
@@ -103,7 +103,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "threads",
-        "Lists the threads on the bodies (thread features and tapped holes) with their standards, sizes, diameters, pitches and the faces they are on.",
+        "Lists the threads on the bodies (thread features and tapped holes) with their standards, sizes, diameters, pitches and the faces they are on; with `linked`, the cosmetic threads of linked bodies and library components instead.",
     ),
     (
         "sketch",
@@ -544,7 +544,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "print_plates",
-        "Lists the print plates with their items, values and the bodies they print, and the bodies on no plate.",
+        "Lists the print plates with their items, values, nozzle assignments and the bodies they print, and the bodies on no plate.",
     ),
     (
         "plate_layout",
@@ -629,7 +629,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ("cam_operations", "Lists the operations of a CAM setup."),
     (
         "cam_toolpaths",
-        "Gives the toolpaths of a CAM setup's operations: their moves, tools, spindle speeds and cut lengths.",
+        "Gives the toolpaths of a CAM setup's operations: their moves (or only how many there are), tools, spindle speeds and cut lengths.",
     ),
     (
         "cam_post",
@@ -825,7 +825,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "form",
-        "Gives a form: the published parameters as fields in sections by group, with labels, help, widgets, allowed values, whether each is shown, the rows and the problems; of the design, of an inserted component in its values, or of a library's component before it is inserted.",
+        "Gives a form: the published parameters as fields in sections by group, with labels, help, widgets, allowed values, whether each is shown, the rows and the problems; of the design (also with values to try), of an inserted component in its values, or of a library's component before it is inserted.",
     ),
     (
         "mount_preview",
@@ -885,11 +885,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "simulation_results",
-        "Gives a solved study's results: the mesh and its checks, the solver, and each load case's largest displacement and stress, lowest safety factor and reactions; also the values at a point. Flow, propeller, pump and aircraft studies give their own numbers, a thermal one over time its probes' curves.",
+        "Gives a solved study's results: the mesh and its checks, the solver, each load case's largest displacement and stress, lowest safety factor and reactions, and the values at a point. Each kind of study adds its own numbers and curves.",
     ),
     (
         "simulation_field",
-        "Gives the outside of a solved study's mesh colored by a result, with the lowest and highest values, the probes labeled and, when asked, a section. For an airflow study: the pressure or the air's speed, also in a plane. For a thermal study over time: a chosen time, or when a temperature is reached.",
+        "Gives the outside of a solved study's mesh colored by a result (a stress, a temperature, the air's speed or pressure), with the lowest and highest values, the probes labeled and, when asked, a section; a study solved over time at a chosen time.",
     ),
     (
         "board_options",
@@ -965,7 +965,15 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "kerf_cuts",
-        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
+        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target, the bend's radii, angle and arc, the board's thickness, length and cut depth, and a slanted kerf's helix.",
+    ),
+    (
+        "bend_board",
+        "Gives a Bend Board feature's bend, or the previewed one's: for each Kerf Cuts it bends the Amount, the angle turned of its target, its hinges and their angle, how open its kerfs are at the face and the radius reached, the hinges along the board and the axis they turn about.",
+    ),
+    (
+        "board_states",
+        "Lists the boards a Bend Board bent: each one's body, whether it is flat or bent at the timeline marker, and its last switch between the two.",
     ),
     // Blend Curve's picks (mitcad#3116).
     (
@@ -1057,7 +1065,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // What inserts, moves or joins the picks (mitcad#3536).
     (
         "placement_features",
-        "Lists, in timeline order, the features that insert, move or join the given occurrences and bodies: what made, links or patterns an occurrence, Move/Copy and Capture Position of it or of the body, and the joints and rigid groups that use it. Nothing changes.",
+        "Lists, in timeline order, the features that insert, move or join the given occurrences and bodies: what made, links or patterns an occurrence, Move/Copy and Capture Position of it or of the body, joints and rigid groups that use it; and the timeline's entries of the occurrences. Nothing changes.",
     ),
     // What Save as Single Body would take (mitcad#3421).
     (
@@ -1302,6 +1310,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "joint_offset_snaps",
         "Lists the values of a joint's offset at which a planar face of one side lies flush with a parallel face of the other, with the faces.",
     ),
+    // Joints of threaded ends (mitcad#6756).
+    (
+        "joint_gap",
+        "Tells whether two joint origins are an outside and an inside threaded end, and then the default Gap, the length the threads share and whether they fit.",
+    ),
     // A new drawing view's preview while it is placed (mitcad#5931).
     (
         "drawing_view_preview",
@@ -1384,6 +1397,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "drawing_body_at",
         "Tells which body of a drawing view lies under a point on the sheet, with the component that places it and how many other views of the drawing draw them, as edit_drawing_view hides them in views.",
     ),
+    // Shaft Groove (mitcad#6397).
+    (
+        "shaft_groove_sizes",
+        "Lists the retaining ring grooves and keyways the standards have for a shaft's or a bore's face, or for a diameter: each standard's sizes with their width, bottom diameter or depth, margin, key lengths and tolerances, and the size that follows the diameter, as a shaft_groove feature reads them.",
+    ),
     // A print strength study's print values (mitcad#5986).
     (
         "simulation_print",
@@ -1396,11 +1414,16 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "simulation_flow_lines",
-        "Gives streamlines of a solved airflow study for drawing: the paths the air takes past the bodies, with its speed and the time at each point, spread ahead of the bodies or around a point.",
+        "Gives streamlines of a solved airflow or cooling study for drawing: the paths the air takes past the bodies, with its speed and the time at each point, spread over the bodies or around a point.",
     ),
     (
         "simulation_vortices",
         "Gives the vortices of a solved airflow study as surfaces for drawing, colored by the air's speed, at a strength.",
+    ),
+    // Cooling studies (mitcad#6431).
+    (
+        "simulation_cooling_estimate",
+        "Tells what solving a cooling study will take before it is solved: its cells and their size, the memory, the time and the device, about how warm the bodies get, and in words what the cells are too large to show.",
     ),
     // The blades found on a propeller study's bodies (mitcad#6074).
     (
@@ -1451,7 +1474,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // A study's mesh before its solve (mitcad#6149).
     (
         "simulation_mesh_estimate",
-        "Tells before a study is meshed about how many elements its mesh sizes, or the sizes you ask about, give each body, how much memory the solve needs for them, and whether that fits in what the solver may use.",
+        "Tells before a study is meshed about how many elements its mesh sizes, or the sizes you ask about, give each body, how much memory the solve needs and whether that fits; for a drop study also how long the solve takes.",
     ),
     // Fatigue studies (mitcad#6150).
     (
@@ -1479,6 +1502,26 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "print_appearance",
         "Tells what a print appearance, the body's own or one asked about, does on a body's faces: how many get relief and how many stay smooth and why, how many each kind of feature leaves out, the depth its appearances offer and about how many triangles it makes, with the relief's mesh when asked.",
+    ),
+    // A sheet being edited when Undo or Redo takes it away (mitcad#6420).
+    (
+        "drawing_sheet_after",
+        "Tells, before undo or redo runs, whether that step would take a drawing or one of its sheets away, and otherwise which place the sheet would have among the drawing's sheets; nothing is changed.",
+    ),
+    // A drawing sketch on a model space view (mitcad#6831).
+    (
+        "drafting_viewport_curve",
+        "Gives the line, arc, circle or polyline segment of the 2D drafting that a click on a model space view of a sheet picks, a block reference's contents too, as projecting it into a drawing sketch takes it, and where the sheet shows it.",
+    ),
+    // An airfoil's profile fields (mitcad#6184).
+    (
+        "airfoil_profile",
+        "Applies an airfoil designation (NACA 2412, 23012, 63-212) or another family to a profile's inputs, naming the formulas kept or left out; or names what the inputs give; or reads an airfoil file's text into a profile. Nothing changes: the airfoil and wing commands take the answer's profile.",
+    ),
+    // A rubber's constants (mitcad#6434).
+    (
+        "rubber_fit",
+        "Gives a rubber's constants for a nonlinear study, of a material or of values to try: fitted to a tensile test's curve, with the law drawn over the measured points, the stretches it holds for and how the other laws fit, or estimated from a Shore A hardness.",
     ),
 ];
 

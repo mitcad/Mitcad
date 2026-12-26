@@ -239,7 +239,9 @@ void TimelineHistoryList::rebuild() {
     row->setData(0, kFirstRole, i);
     row->setData(0, kLastRole, i);
     row->setData(0, kUidRole, feature.uid);
-    row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
+    // An entry of a made or copied component (mitcad#6671) is not renamed.
+    row->setFlags(feature.isEntry() ? Qt::ItemIsEnabled | Qt::ItemIsSelectable
+                                    : Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
     QIcon icon = themeIcon(featureIcon(feature.type));
     // An acknowledged warning is shown as ok (mitcad#1935).
     const FeatureState state = featureState(feature.shownStatus());
@@ -344,9 +346,10 @@ void TimelineHistoryList::rebuild() {
         run->setToolTip(0, tr("Features of components the timeline's filter does not show"));
         runCount = 0;
       }
-      ++runCount;
+      runCount += m_owner.itemIsEntry(i) ? 0 : 1;
       run->setData(0, kLastRole, i);
-      run->setText(0, tr("%n feature(s) hidden by the filter", nullptr, runCount));
+      run->setText(0, runCount == 0 ? tr("Hidden by the filter")
+                                    : tr("%n feature(s) hidden by the filter", nullptr, runCount));
       topRow(i, run);
       continue;
     }
@@ -410,6 +413,7 @@ void TimelineHistoryList::updateMarks() {
   }
   const QStringList selected = m_owner.selectedFeatures();
   const QSet<QString> chosen(selected.cbegin(), selected.cend());
+  const QString entry = m_owner.selectedEntry(); // mitcad#6671
   QColor found = themeColor(ColorRole::SearchMatch, palette());
   found.setAlphaF(0.22f);
   QStringList names;
@@ -424,7 +428,7 @@ void TimelineHistoryList::updateMarks() {
         continue;
       }
       const QString uid = uidOf(row);
-      const bool on = chosen.contains(uid);
+      const bool on = chosen.contains(uid) || (!uid.isEmpty() && uid == entry);
       // The sketch sketch mode edits, selected as its mark (mitcad#5214);
       // not logged as selected.
       const bool edited = !uid.isEmpty() && uid == m_owner.editedFeature();
@@ -1007,8 +1011,9 @@ void TimelineHistoryList::mouseMoveEvent(QMouseEvent* event) {
     return;
   }
   if (m_press >= 0 && (event->buttons() & Qt::LeftButton)) {
-    // A Build mount's row is not dragged (mitcad#4578), as the strip's cell.
-    if (m_owner.itemIsMountHead(m_press)) {
+    // A Build mount's row is not dragged (mitcad#4578), as the strip's cell,
+    // nor an entry's (mitcad#6671).
+    if (m_owner.itemIsMountHead(m_press) || m_owner.itemIsEntry(m_press)) {
       return;
     }
     if (!m_dragItem && (at - m_pressAt).manhattanLength() > kDragPixels) {
@@ -1115,7 +1120,7 @@ void TimelineHistoryList::mouseDoubleClickEvent(QMouseEvent* event) {
     }
     return;
   }
-  if (kindOf(row) == Kind::Feature) {
+  if (kindOf(row) == Kind::Feature && !m_owner.itemIsEntry(firstOf(row))) {
     emit m_owner.editRequested(uidOf(row));
   }
 }
@@ -1208,7 +1213,8 @@ bool TimelineHistoryList::viewportEvent(QEvent* event) {
       // Folded: the strip's folded cell's tooltip; open: its name and size.
       tip = !row->isExpanded() && current
                 ? m_owner.itemToolTip(first)
-                : tr("<b>%1</b><br>%n feature(s)", nullptr, lastOf(row) - first + 1).arg(row->text(0).toHtmlEscaped());
+                : tr("<b>%1</b><br>%n feature(s)", nullptr, m_owner.itemFeatures(first, lastOf(row)))
+                      .arg(row->text(0).toHtmlEscaped());
       break;
     case Kind::Run:
       tip = row->toolTip(0);

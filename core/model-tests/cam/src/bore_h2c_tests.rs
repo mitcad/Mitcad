@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! H2c reaming and boring in the model: Auto picks Reaming for a reamer
-//! and Boring for a boring head; LinuxCNC writes G85 and G89, never G86
-//! (user 2026-12-15); a reamer or a boring head is not checked for a
-//! drilled hole (user 2026-12-15); elsewhere they are refused.
+//! and Boring for a boring head; LinuxCNC writes G85 and G89, never G86; a
+//! reamer or a boring head is not checked for a
+//! drilled hole; elsewhere they are refused.
 
 use super::*;
 
@@ -93,7 +93,7 @@ fn a_boring_head_bores_with_g89_never_g86() {
     // Boring without a dwell is G85.
     let doc = boring_doc(json!({"type": "drill"}), 5);
     assert!(post_text(&doc).unwrap().contains("G85 X20 Y15 Z-8"));
-    // Stop Boring: never G86 (user 2026-12-15), its moves.
+    // Stop Boring: never G86, its moves.
     let mut doc = boring_doc(json!({"type": "drill", "cycle": "stop_boring"}), 5);
     let text = post_text(&doc).unwrap();
     assert!(!text.contains("G86"), "{text}");
@@ -119,8 +119,7 @@ fn a_boring_head_bores_with_g89_never_g86() {
 
 #[test]
 fn a_reamer_is_not_checked_for_a_drilled_hole() {
-    // No drilled-first check for a reamer or a boring head (user
-    // 2026-12-15: "don't check this stuff it's going too far").
+    // No drilled-first check for a reamer or a boring head.
     let mut doc = boring_doc(json!({"type": "drill", "cycle": "reaming"}), 4);
     let drill = op_id(&doc, 2);
     command(

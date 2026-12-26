@@ -13,7 +13,7 @@ namespace mitcad::simulate {
 
 QString percentText(double factor) {
   const double value = std::round(factor * 10000.0) / 100.0;
-  return QCoreApplication::translate("SimulationSteps", "%1 %").arg(QString::number(value, 'g', 6));
+  return withUnit(QString::number(value, 'g', 6), QStringLiteral("%"));
 }
 
 QString stepLabel(const QJsonObject& step) {
@@ -64,9 +64,9 @@ QStringList curveLines(const QJsonArray& curve, const QuantityUnit& length) {
   for (const QJsonValue& value : curve) {
     const QJsonObject point = value.toObject();
     const double size = toShown(point.value(QStringLiteral("magnitude")).toDouble(), length);
-    lines << QCoreApplication::translate("SimulationSteps", "%1: %2 %3")
-                 .arg(percentText(point.value(QStringLiteral("factor")).toDouble()), QString::number(size, 'g', 4),
-                      length.name);
+    lines << QCoreApplication::translate("SimulationSteps", "%1: %2")
+                 .arg(percentText(point.value(QStringLiteral("factor")).toDouble()),
+                      withUnit(QString::number(size, 'g', 4), length.name));
   }
   return lines;
 }
@@ -87,16 +87,145 @@ NoteChart curveChart(const QJsonArray& curve, const QuantityUnit& length) {
   return chart;
 }
 
+QString firstRubberQuantity(const QJsonObject& results) {
+  const QJsonArray steps =
+      results.value(QStringLiteral("nonlinear")).toObject().value(QStringLiteral("steps")).toArray();
+  if (steps.isEmpty() || !steps.last().toObject().value(QStringLiteral("max_stretch")).isObject()) {
+    return QString();
+  }
+  const QJsonArray cases = results.value(QStringLiteral("cases")).toArray();
+  const bool contacts =
+      !cases.isEmpty() && !cases.last().toObject().value(QStringLiteral("contacts")).toArray().isEmpty();
+  return contacts ? QStringLiteral("contact_pressure") : QStringLiteral("stretch");
+}
+
+QString stretchLine(const QJsonObject& nonlinear, const QString& step) {
+  for (const QJsonValue& value : nonlinear.value(QStringLiteral("steps")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    const QJsonObject largest = entry.value(QStringLiteral("max_stretch")).toObject();
+    if (largest.isEmpty() || entry.value(QStringLiteral("name")).toString() != step) {
+      continue;
+    }
+    //: %1 how many times its length the rubber is stretched, %2 the body.
+    return QCoreApplication::translate("SimulationSteps", "Largest stretch %1 in %2 (1 is the undeformed length)")
+        .arg(QString::number(largest.value(QStringLiteral("value")).toDouble(), 'g', 4),
+             largest.value(QStringLiteral("body")).toString());
+  }
+  return QString();
+}
+
+namespace {
+
+// A number with four significant digits, never as a power of ten, without
+// trailing zeros: "1.27", "104.6", "0.00787", "12346".
+QString fourDigits(double value) {
+  int decimals = 0;
+  if (value != 0.0 && std::isfinite(value)) {
+    decimals = std::clamp(3 - static_cast<int>(std::floor(std::log10(std::abs(value)))), 0, 6);
+  }
+  QString text = localNumber(value, decimals);
+  if (decimals > 0) {
+    while (text.endsWith(QLatin1Char('0'))) {
+      text.chop(1);
+    }
+    if (!text.isEmpty() && !text.back().isDigit()) {
+      text.chop(1); // the separator
+    }
+  }
+  return text;
+}
+
+// The supports with points in the results' `nonlinear` part.
+std::vector<QJsonObject> squeezes(const QJsonObject& nonlinear) {
+  std::vector<QJsonObject> supports;
+  for (const QJsonValue& value : nonlinear.value(QStringLiteral("squeeze")).toArray()) {
+    const QJsonObject support = value.toObject();
+    if (!support.value(QStringLiteral("points")).toArray().isEmpty()) {
+      supports.push_back(support);
+    }
+  }
+  return supports;
+}
+
+} // namespace
+
+QString squeezeSupport(const QJsonObject& nonlinear) {
+  const std::vector<QJsonObject> supports = squeezes(nonlinear);
+  return supports.size() == 1 ? supports.front().value(QStringLiteral("support")).toString() : QString();
+}
+
+NoteTable squeezeTable(const QJsonObject& nonlinear, const QuantityUnit& length, const QuantityUnit& force) {
+  NoteTable table;
+  const std::vector<QJsonObject> supports = squeezes(nonlinear);
+  if (supports.empty()) {
+    return table;
+  }
+  table.decimalAxis = true;
+  table.columns = {QCoreApplication::translate("SimulationSteps", "Movement (%1)").arg(length.name),
+                   QCoreApplication::translate("SimulationSteps", "Force (%1)").arg(force.name)};
+  for (const QJsonObject& support : supports) {
+    const QJsonArray points = support.value(QStringLiteral("points")).toArray();
+    for (const QJsonValue& place : points) {
+      const QJsonObject point = place.toObject();
+      const QString step = point.value(QStringLiteral("step")).toString();
+      NoteTable::Line line;
+      line.name = supports.size() == 1 ? step
+                                       : QCoreApplication::translate("SimulationSteps", "%1: %2")
+                                             .arg(support.value(QStringLiteral("support")).toString(), step);
+      line.cells = {fourDigits(toShown(point.value(QStringLiteral("distance")).toDouble(), length)),
+                    fourDigits(toShown(point.value(QStringLiteral("force")).toDouble(), force))};
+      table.lines.push_back(std::move(line));
+    }
+  }
+  return table;
+}
+
+NoteChart squeezeChart(const QJsonObject& nonlinear, const QuantityUnit& length, const QuantityUnit& force) {
+  NoteChart chart;
+  for (const QJsonValue& value : nonlinear.value(QStringLiteral("squeeze")).toArray()) {
+    const QJsonObject support = value.toObject();
+    const QJsonArray points = support.value(QStringLiteral("points")).toArray();
+    if (points.isEmpty()) {
+      continue;
+    }
+    NoteChartSeries line;
+    line.name = support.value(QStringLiteral("support")).toString();
+    line.points.emplace_back(0.0, 0.0);
+    for (const QJsonValue& place : points) {
+      const QJsonObject point = place.toObject();
+      line.points.emplace_back(toShown(point.value(QStringLiteral("distance")).toDouble(), length),
+                               toShown(point.value(QStringLiteral("force")).toDouble(), force));
+    }
+    chart.series.push_back(std::move(line));
+  }
+  if (chart.series.empty()) {
+    return chart;
+  }
+  chart.xTitle = QCoreApplication::translate("SimulationSteps", "Movement (%1)").arg(length.name);
+  chart.yTitle = QCoreApplication::translate("SimulationSteps", "Force (%1)").arg(force.name);
+  // One support: its points marked, as the load–displacement curve's; its
+  // name stands over the table.
+  if (chart.series.size() == 1) {
+    chart.points = std::move(chart.series.front().points);
+    chart.series.clear();
+  }
+  return chart;
+}
+
 QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& stress) {
   QStringList lines;
   const QJsonObject largest = resultsCase.value(QStringLiteral("max_von_mises")).toObject();
   const QJsonValue strength = largest.value(QStringLiteral("tensile_strength"));
   const double value = largest.value(QStringLiteral("value")).toDouble();
   if (strength.isDouble() && strength.toDouble() > 0.0) {
-    const auto shown = [&stress](double model) { return QString::number(toShown(model, stress), 'g', 4); };
+    const auto shown = [&stress](double model) {
+      return withUnit(QString::number(toShown(model, stress), 'g', 4), stress.name);
+    };
+    //: %1 the stress and %3 the strength with their unit ("264.7 MPa"), %2 their ratio with its percent sign ("66.2 %").
     lines << QCoreApplication::translate("SimulationSteps",
-                                         "Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)")
-                 .arg(shown(value), stress.name, QString::number(100.0 * value / strength.toDouble(), 'f', 1),
+                                         "Largest von Mises stress %1: %2 of the tensile strength there (%3)")
+                 .arg(shown(value),
+                      withUnit(QString::number(100.0 * value / strength.toDouble(), 'f', 1), QStringLiteral("%")),
                       shown(strength.toDouble()));
   }
   const QJsonValue factor = resultsCase.value(QStringLiteral("min_tensile_factor")).toObject().value(QStringLiteral("value"));
@@ -105,6 +234,92 @@ QStringList strengthLines(const QJsonObject& resultsCase, const QuantityUnit& st
                  .arg(QString::number(factor.toDouble(), 'g', 3));
   }
   return lines;
+}
+
+namespace {
+
+// A share in % for the status line: two decimals, or as many as the first
+// digit of a smaller one needs; cut, not rounded, so that 100 is all of it.
+QString shareText(double share) {
+  const double percent = share * 100.0;
+  int decimals = 2;
+  double scale = 100.0;
+  while (percent > 0.0 && percent * scale < 1.0 && decimals < 9) {
+    ++decimals;
+    scale *= 10.0;
+  }
+  QString text = QString::number(std::floor(percent * scale + 1e-6) / scale, 'f', decimals);
+  while (text.endsWith(QLatin1Char('0'))) {
+    text.chop(1);
+  }
+  if (text.endsWith(QLatin1Char('.'))) {
+    text.chop(1);
+  }
+  return text;
+}
+
+} // namespace
+
+QString loopSolvingText(const QString& study, const QJsonObject& progress) {
+  const auto count = [](const QJsonObject& part, QLatin1String key) { return QString::number(part.value(key).toInt()); };
+  const QJsonObject load = progress.value(QStringLiteral("nonlinear")).toObject();
+  if (!load.isEmpty()) {
+    const int halvings = load.value(QStringLiteral("halvings")).toInt();
+    const QString sentence =
+        halvings == 0
+            //: %1 the study, %2 of %3 the load steps, %4 the share of the load carried, %5 of %6 the iterations
+            //: within the step.
+            ? QCoreApplication::translate("SimulationSteps",
+                                          "Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6")
+            //: %1 the study, %2 of %3 the load steps, %4 the share of the load carried, %5 of %6 the iterations
+            //: within the step, %n how many times the load step was halved.
+            : QCoreApplication::translate(
+                  "SimulationSteps",
+                  "Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time(s)", nullptr,
+                  halvings);
+    return sentence.arg(study, count(load, QLatin1String("step")), count(load, QLatin1String("steps")),
+                        shareText(load.value(QStringLiteral("reached")).toDouble()),
+                        count(load, QLatin1String("iteration")), count(load, QLatin1String("max_iterations")));
+  }
+  const QJsonObject contact = progress.value(QStringLiteral("contact")).toObject();
+  if (!contact.isEmpty()) {
+    const QString name = contact.value(QStringLiteral("load_case")).toString();
+    const QString step = count(contact, QLatin1String("step"));
+    const QString steps = count(contact, QLatin1String("steps"));
+    const QString iteration = count(contact, QLatin1String("iteration"));
+    if (name.isEmpty()) {
+      //: %1 the study, %2 of %3 the steps in which the bolts are tightened.
+      return QCoreApplication::translate("SimulationSteps", "Solving %1: Bolt preload, step %2 of %3, iteration %4")
+          .arg(study, step, steps, iteration);
+    }
+    //: %1 the study, %2 the load case, %3 of %4 its steps.
+    return QCoreApplication::translate("SimulationSteps", "Solving %1: %2, step %3 of %4, iteration %5")
+        .arg(study, name, step, steps, iteration);
+  }
+  const QJsonObject radiation = progress.value(QStringLiteral("radiation")).toObject();
+  if (!radiation.isEmpty()) {
+    //: %1 the study, %2 of %3 the iterations.
+    return QCoreApplication::translate("SimulationSteps", "Solving %1: iteration %2 of %3")
+        .arg(study, count(radiation, QLatin1String("iteration")), count(radiation, QLatin1String("max_iterations")));
+  }
+  return QString();
+}
+
+QString incrementLog(const QString& study, qsizetype number, const QJsonObject& increment) {
+  const auto percent = [&increment](QLatin1String key) {
+    return QString::number(increment.value(key).toDouble() * 100.0, 'g', 6);
+  };
+  const QString line = QStringLiteral("Simulation increment %1 of %2: %3 % to %4 %: ")
+                           .arg(QString::number(number), study, percent(QLatin1String("from")),
+                                percent(QLatin1String("to")));
+  const int iterations = increment.value(QStringLiteral("iterations")).toInt();
+  if (increment.value(QStringLiteral("converged")).toBool()) {
+    return line + QStringLiteral("converged in %1 iteration(s)").arg(iterations);
+  }
+  return line + QStringLiteral("not converged after %1 iteration(s) (%2), %3")
+                    .arg(QString::number(iterations), increment.value(QStringLiteral("reason")).toString(),
+                         increment.value(QStringLiteral("halved")).toBool() ? QStringLiteral("halved")
+                                                                            : QStringLiteral("stopped"));
 }
 
 QString stepsLog(const QString& study, const QJsonObject& nonlinear) {

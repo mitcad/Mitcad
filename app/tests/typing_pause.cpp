@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QString>
 #include <QStringList>
+#include <QThread>
 
 namespace {
 
@@ -29,12 +30,17 @@ void check(bool condition, const char* expression, int line) {
 
 using namespace mitcad;
 
+// The test's pause, and a window three of them long in which nothing runs.
+constexpr int kPauseMs = 150;
+constexpr int kQuietMs = 3 * kPauseMs;
+
 // The events for `ms` milliseconds.
 void wait(int ms) {
   QElapsedTimer clock;
   clock.start();
   while (clock.elapsed() < ms) {
     QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    QThread::msleep(1);
   }
 }
 
@@ -44,6 +50,7 @@ template <typename Done> void waitFor(Done done, int ms) {
   clock.start();
   while (!done() && clock.elapsed() < ms) {
     QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    QThread::msleep(1);
   }
 }
 
@@ -51,7 +58,7 @@ template <typename Done> void waitFor(Done done, int ms) {
 
 int typingPauseTests() {
   QStringList runs;
-  TypingPause pause([&runs](const QString& text) { runs << text; }, nullptr, 300);
+  TypingPause pause([&runs](const QString& text) { runs << text; }, nullptr, kPauseMs);
 
   // "M5x2" typed key by key, quicker than the pause: one search.
   for (const char* text : {"M", "M5", "M5x", "M5x2"}) {
@@ -71,7 +78,7 @@ int typingPauseTests() {
   pause.now(QStringLiteral("washer"));
   CHECK(runs == QStringList({QStringLiteral("washer")}));
   CHECK(!pause.waiting());
-  wait(800);
+  wait(kQuietMs);
   CHECK(runs.size() == 1);
 
   // Flush: a waiting one now, nothing when none waits.
@@ -81,7 +88,7 @@ int typingPauseTests() {
   pause.typed(QStringLiteral("din 912"));
   pause.flush();
   CHECK(runs == QStringList({QStringLiteral("din 912")}));
-  wait(800);
+  wait(kQuietMs);
   CHECK(runs.size() == 1);
 
   // Cleared: the empty search runs too.

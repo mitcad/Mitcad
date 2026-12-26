@@ -25,6 +25,7 @@
 #include "CutContext.hpp"
 #include "PathSources.hpp"
 #include "ProfilePicks.hpp"
+#include "SketchCurvePicks.hpp"
 
 namespace mitcad::cmd {
 
@@ -53,12 +54,11 @@ QJsonArray refsOf(const Selection& items);
 Selection profilesOf(const QJsonArray& refs);
 // Profile references for a definition (mitcad#3553): refsOf(), and for a
 // region of a sketch of another component than the feature's, the `link`
-// of the occurrence it was picked at (`source`; the sketch component's
-// first occurrence when the pick's does not place it) to where the
+// of the occurrence it was picked at (`source`, linkSource()) to where the
 // feature's component is seen (`target`: an edited feature's kept by
 // loadProfiles(); for an edited feature with its own component's profiles,
-// that sketch component's first occurrence; else, a new feature, the
-// active component's first occurrence).
+// where that sketch's component is seen; else, a new feature, where the
+// active component is: seenOccurrence()).
 QJsonArray profileRefsOf(const Selection& items, const CommandState& state, const CommandContext& context);
 // Fills a profiles input from a definition's references (profilesOf()) and
 // keeps their links' target, or the sketch of unlinked ones, for
@@ -123,10 +123,6 @@ bool sketchCurvesAlone(const Selection& items);
 // has none). Loft's sketch curves picked one after another are one section
 // while they do (mitcad#3447).
 bool sketchesOnOnePlane(const QString& a, const QString& b, const CommandContext& context);
-// Whether a feature is a 3D sketch (mitcad#1524), by the `feature` query.
-bool isSpatialSketch(const QString& uid, const CommandContext& context);
-// The `sketch3d` query's answer for a 3D sketch; empty for anything else.
-QJsonObject spatialSketchOf(const QString& uid, const CommandContext& context);
 // Whether a value is a reference itemOf can show.
 bool isShowable(const QJsonValue& ref, const CommandContext& context);
 
@@ -202,8 +198,8 @@ bool objectShowable(const QJsonObject& object, const CommandContext& context);
 // another occurrence already (one link per body).
 bool addObjectLink(QJsonObject& links, const SelectionItem& item, const QString& here);
 // Where the profiles (or a feature's other picks of its own sketch) are
-// seen: the first pick's occurrence, else the first occurrence path to
-// its sketch's component, as the model's links take it; empty in the
+// seen: the first pick's occurrence, else the one the view draws its
+// sketch at (linkSource()), as the model's links take it; empty in the
 // root.
 QString profilesOccurrence(const Selection& profiles, const CommandContext& context);
 // A loaded face or body object back in the occurrence its link names.
@@ -213,7 +209,7 @@ void linkObject(SelectionItem& item, const QJsonObject& links);
 void keepLinksTarget(CommandState& state, const QJsonObject& links);
 // Where the feature is seen for its objects' links: for profiles of another
 // component's sketch, where their links see the feature's component (the
-// active one's first occurrence for a new feature, an edited feature's kept
+// active one's seenOccurrence() for a new feature, an edited feature's kept
 // target; mitcad#3553, mitcad#3585); else an edited feature's kept target
 // while that occurrence places the profiles' sketch's component (the
 // session resets a profile's occurrence to the first one), else
@@ -222,6 +218,20 @@ QString linksOccurrence(const Selection& profiles, const CommandState& state, co
 // The component an occurrence path ("O1/O4") places, "C0" for the root's
 // empty path; empty when the path leads nowhere.
 QString occurrenceComponent(const QString& path, const CommandContext& context);
+// Where the view shows a component (seenOccurrencePath(), mitcad#6471): its
+// first occurrence that is shown, else its first; empty for the root and
+// when the model cannot say. A new feature's links lead there.
+QString seenOccurrence(const QString& component, const CommandContext& context);
+// contextPathToWrite() (mitcad#6481) from the model: seenOccurrence() when
+// it is not the component's first occurrence; empty otherwise and when the
+// model cannot say.
+QString contextToWrite(const QString& component, const CommandContext& context);
+// Where a pick of a feature's geometry (a sketch's, a datum's, a curve
+// feature's) of `component` is linked from: the pick's occurrence while it
+// places the component, else where the view draws the feature (a sketch
+// where it was made: CommandContext::profileOccurrence()), else where the
+// component is seen.
+QString linkSource(const SelectionItem& item, const QString& component, const CommandContext& context);
 
 // --- Construction planes of other components (mitcad#772)
 
@@ -380,12 +390,8 @@ QString spatialOwner(const Selection& items, const CommandContext& context);
 // A whole sketch as a pick (its Browser row, its timeline entry), not an
 // Intersection Curve's curve.
 bool wholeSketchPick(const SelectionItem& item);
-// Whether a path input takes an item: a 3D sketch's curve only when it can
-// be a path piece, a whole 3D sketch only when it is one route, a feature
-// only when it is an Intersection Curve's curve; anything else as it is.
-bool spatialPathTakes(const SelectionItem& item, const CommandContext& context);
-// Why a click on a 3D sketch's curve or a whole sketch is not taken; empty
-// when it is.
+// Why a click on a 3D sketch's curve or a whole sketch is not taken by a
+// path input (spatialPathTakes, SketchCurvePicks.hpp); empty when it is.
 QString spatialPathRefusal(const SelectionItem& item, const CommandContext& context);
 // The listing of a 3D sketch's picked curves as the route the model finds
 // (the `sketch3d` query's `route`, routeText) with `chain` and `reversed`;
@@ -418,18 +424,6 @@ void takeWholeRoute(const SelectionItem& item, CommandState& state, const Comman
 void keepPathDirection(const QJsonValue& path, CommandState& state, const QString& id);
 bool keptPathReversed(const CommandState& state, const QString& id);
 
-// --- Curves that grow walls and surfaces from their sketch's plane
-// (mitcad#1550): Rib and Web, Thin Extrude's curves and the curves of
-// Surface Extrude, Surface Revolve and Surface Sweep take a 3D sketch's
-// curves in its sketch plane (the `sketch3d` query's `plane_curves`), as
-// a 2D sketch's.
-
-// Whether such an input takes an item: anything but a 3D sketch's curve
-// out of its sketch plane or a reference curve of it.
-bool planeCurveTakes(const SelectionItem& item, const CommandContext& context);
-// Why a click on a 3D sketch's curve is not taken; empty when it is.
-QString planeCurveRefusal(const SelectionItem& item, const CommandContext& context);
-
 // --- Assembly cut scopes (mitcad#200; Revolve and Hole since mitcad#2160):
 // the Affected components list of Extrude, Revolve (Operation Cut) and
 // Hole, and the state behind it: `cut_scope` (the scope the list edits),
@@ -461,8 +455,9 @@ bool cutTargetsReported(QJsonObject& report, CommandState& state, bool cutting, 
 // feature cuts, so that one without a scope is a legacy cut of its own
 // component's bodies, as one with `participants` (`objects`) is.
 void loadCutScope(const QJsonObject& feature, CommandState& state, const CommandContext& context, bool cutting);
-// firstOccurrencePath, cutContextPath and repairCutContext (mitcad#5413):
-// CutContext.hpp, included above.
+// firstOccurrencePath, seenOccurrencePath, cutContextPath and
+// repairCutContext (mitcad#5413, mitcad#6471): CutContext.hpp, included
+// above.
 // The components that have components placed in them (assemblies; "C0"
 // for the root), from the `components` query.
 QJsonArray assemblyComponents(const QJsonObject& components);
@@ -614,11 +609,13 @@ QString solidCurveFeatureHint(const QString& surfaceCommand);
 // The links of a path's curves of another component than the active one: a
 // curve feature, or a sketch's or a 3D sketch's curves, picked in an
 // occurrence of that component, linked from that occurrence to where the
-// active component is seen (its first occurrence; none in the root), into
+// active component is seen (seenOccurrence(); none in the root), into
 // `datumLinks` (the model's `datum_links` of a Pipe, a Sweep, a Loft, a
-// Surface Sweep or a Surface Loft). Edges, faces and the active
-// component's own curves add none.
-void addPathLinks(const Selection& items, const CommandContext& context, QJsonObject& datumLinks);
+// Surface Sweep or a Surface Loft). An edited feature's saved links
+// (`keptLinks`, empty for a new one) keep their target (pathLinkHome()).
+// Edges, faces and the feature's own component's curves add none.
+void addPathLinks(const Selection& items, const CommandContext& context, const QJsonObject& keptLinks,
+                  QJsonObject& datumLinks);
 // The picks of input `id` back in the occurrences their links (an edited
 // feature's `datum_links`) were made from, so that the feature shows them
 // there and links them again as they were.

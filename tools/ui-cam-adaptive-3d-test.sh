@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCam.cpp app/cam/CamOperationSections.cpp core/model/src/document/cam.rs core/model/src/cam/mod.rs core/cam/src/ops/roughing.rs
+# check-all sources: app/cam/MainWindowCam.cpp app/cam/CamOperationSections.cpp core/model-cam/src/document/cam.rs core/model/src/cam/mod.rs core/cam/src/ops/roughing.rs
 # check-all sources: tools/ui-scripts/cam-adaptive-3d.mitcad-ui tools/ui-scripts/cam-adaptive-ramp.json
 # check-all sources: tools/cli/tests/cam_auto_bottom.json
 # 3D Adaptive Clearing (app/COMMANDS.md "3D Adaptive Clearing"), the input

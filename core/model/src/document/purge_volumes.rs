@@ -44,7 +44,8 @@ impl DocState {
     /// free `custom{n}`) starts computed; undo brings them back with the
     /// material. A built-in material of that id is still there and keeps
     /// them, as the bodies that named the deleted one take it.
-    pub(crate) fn drop_purge_overrides_of(&mut self, id: &str) {
+    #[doc(hidden)]
+    pub fn drop_purge_overrides_of(&mut self, id: &str) {
         if crate::material::built_in_material(id).is_none() {
             self.purge_volumes.retain(|p| p.from != id && p.to != id);
         }

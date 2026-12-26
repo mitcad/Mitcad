@@ -1764,17 +1764,22 @@ impl<K: ImportKernel> Joints<K> for Importer<'_, K> {
         }
         let mut uids = Vec::new();
         let mut last = None;
-        for (component, positions) in groups {
-            let def = json!({"type": "capture_position", "positions": positions});
-            match self.add_in(&def, item.name(), component) {
-                Ok(uid) => uids.push(uid),
-                Err(e) => {
-                    let name = self.doc.assembly().name(component);
-                    left_out.push(format!("the positions in {name}: {e}"));
-                    last = Some(e);
+        // (A command per component, each keeping a copy of the whole
+        // definition to be taken back: one step as they are made,
+        // mitcad#6475.)
+        self.in_one_step(|importer| {
+            for (component, positions) in groups {
+                let def = json!({"type": "capture_position", "positions": positions});
+                match importer.add_in(&def, item.name(), component) {
+                    Ok(uid) => uids.push(uid),
+                    Err(e) => {
+                        let name = importer.doc.assembly().name(component);
+                        left_out.push(format!("the positions in {name}: {e}"));
+                        last = Some(e);
+                    }
                 }
             }
-        }
+        });
         if uids.is_empty() {
             return Err(last.unwrap_or_else(|| "it places no occurrence".to_owned()));
         }

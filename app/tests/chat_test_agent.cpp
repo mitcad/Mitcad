@@ -36,8 +36,10 @@
 // replaces one it could not resume (`handoff`, mitcad#2927); a session it
 // was given once (--session-id) can be resumed (--resume), an unknown one
 // cannot, and none can while the work folder has a file sessions-gone (as
-// when the agent's own data of its sessions was removed). Never installed
-// or linked into the application.
+// when the agent's own data of its sessions was removed). With the work
+// folder's chat-ends-slowly every agent takes 700 ms for its own ending
+// once its input is closed, and records it in chat-ends.jsonl (mitcad#6469).
+// Never installed or linked into the application.
 //
 // Copied as `codex` it stands in for Codex the same way: `--version`,
 // `login status` and `login` (the file codex-signed-in), and `app-server`,
@@ -56,7 +58,8 @@
 // that is not read-only and is marked destructive (by the bridge's
 // tools/list) without passing it on, unless the thread gives the bridge
 // default_tools_approval_mode "approve"; each such call is recorded in
-// codex-declined.jsonl.
+// codex-declined.jsonl. While the file codex-bridge-full.png is there, its
+// bridge fails as one refused by a full MitCad does (mitcad#6712).
 //
 // Copied as `acp-test-agent` it is a custom command that speaks the Agent
 // Client Protocol (mitcad#1198, core/mcp/src/chat/acp.rs) in the shapes of
@@ -181,6 +184,17 @@ void appendLine(const QString& name, const QJsonObject& value) {
   if (file.open(QIODevice::WriteOnly | QIODevice::Append)) {
     file.write(QJsonDocument(value).toJson(QJsonDocument::Compact) + '\n');
   }
+}
+
+// The input ended: with the work folder's chat-ends-slowly the agent takes a
+// moment for its own ending, as a real one writes its session file, and
+// records it (mitcad#6469). A killed one records nothing.
+void recordEnd(const QString& agent) {
+  if (!QFileInfo::exists(QDir(work()).filePath(QStringLiteral("chat-ends-slowly")))) {
+    return;
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(700));
+  appendLine(QStringLiteral("chat-ends.jsonl"), {{QStringLiteral("agent"), agent}});
 }
 
 // Sign in Again's commands (mitcad#1585): recorded with this copy's path.
@@ -692,6 +706,7 @@ int printMode(const QStringList& args) {
       conversation.end(false, QStringLiteral("success"), reply);
     }
   }
+  recordEnd(QStringLiteral("claude"));
   return 0;
 }
 
@@ -1024,7 +1039,10 @@ int appServer(const QStringList& args) {
       } else {
         thread = QStringLiteral("thr_") + QUuid::createUuid().toString(QUuid::Id128);
       }
-      if (!bridgeStarted) {
+      // A MitCad whose places are all taken (mitcad#6712): the bridge is
+      // refused, in the words Codex reports for it.
+      const bool full = QFileInfo::exists(QDir(work()).filePath(QStringLiteral("codex-bridge-full.png")));
+      if (!bridgeStarted && !full) {
         bridgeStarted = true;
         connected = bridge.start(program, arguments, QStringLiteral("codex-mcp-client"));
       }
@@ -1034,7 +1052,11 @@ int appServer(const QStringList& args) {
                          {QStringLiteral("threadId"), thread},
                          {QStringLiteral("status"), connected ? QStringLiteral("ready") : QStringLiteral("failed")}};
       if (!connected) {
-        status.insert(QStringLiteral("error"), QStringLiteral("test agent: the bridge did not start"));
+        status.insert(QStringLiteral("error"),
+                      full ? QStringLiteral("MCP client for `mitcad` failed to start: handshaking with MCP server "
+                                            "failed: Mcp error: -32001: 8 assistants are working in MitCad, the most "
+                                            "it takes at once: try again when one of them has finished")
+                           : QStringLiteral("test agent: the bridge did not start"));
       }
       notify(QStringLiteral("mcpServer/startupStatus/updated"), status);
       // A server of Codex's own that the thread did not turn off
@@ -1151,6 +1173,7 @@ int appServer(const QStringList& args) {
       replyError(id, QStringLiteral("test agent: %1 is not handled").arg(method));
     }
   }
+  recordEnd(QStringLiteral("codex"));
   return 0;
 }
 
@@ -1492,6 +1515,7 @@ int acpAgent(const QStringList& args) {
       acpError(id, -32601, QStringLiteral("test agent: %1 is not handled").arg(method));
     }
   }
+  recordEnd(QStringLiteral("acp"));
   return 0;
 }
 

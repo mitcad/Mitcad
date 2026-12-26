@@ -33,8 +33,8 @@ use serde::{Deserialize, Serialize};
 use super::base::apply_tool;
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{
@@ -442,6 +442,14 @@ impl FeatureInfo for FingerJointDef {
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         FingerSizes::new(self, &mut |id| Ok(value(id))).map(|_| ())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied()).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

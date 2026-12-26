@@ -338,7 +338,8 @@ fn placing_mut(def: &mut FeatureDef) -> Option<&mut SketchPlane> {
 /// output's plane (a 3D sketch has one when it solved). A 3D sketch whose
 /// sketch plane gave no profiles (it did not solve, or its curves in the
 /// plane did not make regions) takes its frame when it is the support's:
-/// without an own frame or a placement on the support (mitcad#2465).
+/// without an own frame, an origin or a placement on the support
+/// (mitcad#2465).
 fn found_plane<S>(
     def: &FeatureDef,
     uid: FeatureUid,
@@ -350,10 +351,17 @@ fn found_plane<S>(
     let FeatureDef::SpatialSketch(def) = def else {
         return None;
     };
-    if def.frame.is_some() || def.planar.placement.is_some() {
+    if def.frame.is_some() || def.planar.origin.is_some() || def.planar.placement.is_some() {
         return None;
     }
-    result.result(uid)?.output.as_ref()?.spatial.as_ref()?.frame
+    result
+        .result(uid)?
+        .output
+        .as_ref()?
+        .extras
+        .spatial
+        .as_ref()?
+        .frame
 }
 
 impl DocState {

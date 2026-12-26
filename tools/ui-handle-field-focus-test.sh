@@ -45,7 +45,9 @@
 #      the Distance arrow dragged and released while its last value still
 #      waits for the model: the field takes the keyboard once that value is
 #      in it, and typing then opens the editor with the typed value, which
-#      replaces the dragged one.
+#      replaces the dragged one. Enter in the editor while 24's preview
+#      computes: 24 mm comes to the field after the keyboard, and 23 mm
+#      typed there replaces it whole (mitcad#6850).
 # In the Floating and the Docked layout. The other handles and cases
 # (Surface Extrude, Revolve's Angle 2, Free Move, Edit Form, signed and
 # zero distances, a modal dialog, disabled, hidden and folded fields, the
@@ -222,7 +224,9 @@ handles() {
   ui_mark
   ui_key ctrl+a
   xdotool type --delay 40 -- "10 mm +"
-  ui_sync
+  # Refused once the model has evaluated it; Enter before that closes the
+  # editor and the panel shows the error (valueBoxRefuses).
+  ui_expect_new "Extrude Distance: 10 mm + is invalid: " "the text evaluated: no value" 30
   ui_step "Enter"                          ui_key Return
   ui_expect_new "Value box Extrude distance refused: 10 mm +" "a text that is no value is refused"
   no_new "Value box Extrude distance closed" "the editor stays open"
@@ -371,10 +375,28 @@ delayed() {
   typed_at_handle Extrude distance "22 mm" "Extrude Distance: 22 mm = 22 mm" "22 mm"
   ui_expect_new "Preview Extrude: ok" "22 mm previewed" 30
   ui_wait_idle
+  # Enter in the editor while its value's preview computes (mitcad#6850):
+  # the kept 24 mm comes to the panel's field after the field has the
+  # keyboard, and typing still replaces it whole.
+  ui_focus_main
+  editor Extrude distance
+  ui_mark
+  ui_key ctrl+a
+  xdotool type --delay 40 -- "24"
+  ui_expect_new "Computing preview started" "the preview computes" 30
+  ui_key Return
+  ui_expect_new "Value box Extrude distance closed: 24 mm" "Enter kept 24 mm while the preview computed"
+  ui_expect_new "Value box Extrude distance: its panel field has the keyboard" "the Distance field has the keyboard"
+  ui_expect_new "Extrude Distance: 24 mm = 24 mm" "24 mm taken after the preview" 30
+  ui_expect_new "Preview Extrude: ok" "24 mm previewed" 30
+  ui_wait_idle
+  typed_into distance "23 mm"
+  ui_expect_new "Extrude Distance: 23 mm = 23 mm" "23 mm typed in the panel" 30
+  ui_wait_idle
   ui_mark
   ui_step "OK (Enter)"                     ui_key Return
   ui_expect_new "Added extrude" "OK added the extrusion" 30
-  ui_expect_new ", distance 22" "the typed 22 mm, not the dragged value"
+  ui_expect_new ", distance 23" "the typed 23 mm, not the value kept before it"
   ui_stop_app
 }
 

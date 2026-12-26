@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The Clamp Height (user 2026-12-15): ticked, every move across that is
+//! The Clamp Height: ticked, every move across that is
 //! not a cut goes at or above it; the cuts the same; a Clearance Height
 //! below it raised with a note; a drilling without its low hops; unset,
 //! the program as before.
 
 use super::*;
+use mitcad_model::notice::FeatureError;
 
 /// The heights the tool goes across at in a program: for every rapid
 /// that moves in X or Y, the higher of the Z before and after it.
@@ -144,6 +145,23 @@ fn a_clearance_height_below_the_clamp_height_is_raised_with_a_note() {
             .to_string()
             .contains("Clearance Height Z5 is below the setup's Clamp Height: raised to Z30"),
         "{op:#}"
+    );
+    // For the person each height with its unit, for agents and the log as
+    // before (mitcad#6648).
+    let raised = op["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| FeatureError::from_text(n.as_str().unwrap()))
+        .find(|n| n.message.starts_with("Its Clearance Height"))
+        .unwrap();
+    assert_eq!(
+        raised.message,
+        "Its Clearance Height Z5 mm is below the setup's Clamp Height: raised to Z30 mm."
+    );
+    assert_eq!(
+        raised.agent_text(),
+        "Its Clearance Height Z5 is below the setup's Clamp Height: raised to Z30."
     );
     for (z, line) in rapids_across(&text) {
         assert!(z >= 30.0 - 1e-6, "across at Z{z}: {line}\n{text}");

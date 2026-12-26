@@ -1671,6 +1671,18 @@ std::vector<MeasurementDisplay> measurementDisplays(const QJsonArray& measuremen
       d.lineOffset = drawing.value(QStringLiteral("line_offset")).toDouble();
       const QJsonArray offset = drawing.value(QStringLiteral("text_offset")).toArray();
       d.textOffset = {offset.at(0).toDouble(), offset.at(1).toDouble()};
+      const QJsonObject reach = drawing.value(QStringLiteral("line_reach")).toObject();
+      const QJsonArray sides = reach.value(QStringLiteral("sides")).toArray();
+      if (sides.size() == 2) {
+        d.lineSides = {sides.at(0).toDouble(), sides.at(1).toDouble()};
+      }
+      const QJsonArray outlines = reach.value(QStringLiteral("outlines")).toArray();
+      for (std::size_t i = 0; i < d.lineOutlines.size(); ++i) {
+        const QJsonArray outline = outlines.at(static_cast<qsizetype>(i)).toArray();
+        if (outline.size() == 2) {
+          d.lineOutlines[i] = std::array<double, 2>{outline.at(0).toDouble(), outline.at(1).toDouble()};
+        }
+      }
       const QString terminator = drawing.value(QStringLiteral("terminator")).toString();
       d.datumTerminator = terminator == QLatin1String("datum");
       d.dotTerminator = terminator == QLatin1String("dot");
@@ -1946,6 +1958,121 @@ std::optional<std::array<double, 2>> measurementDragMillimetres(const Measuremen
   const double a = (delta.x() * y.y() - delta.y() * y.x()) / det;
   const double b = (x.x() * delta.y() - x.y() * delta.x()) / det;
   return std::array<double, 2>{a, b};
+}
+
+std::optional<MovedLength> movedLength(const MeasurementDisplay& measurement, double alongX, double alongY) {
+  const bool length = measurement.kind == QLatin1String("distance") || measurement.kind == QLatin1String("offset") ||
+                      measurement.kind == QLatin1String("axis_distance") ||
+                      measurement.kind == QLatin1String("center_distance");
+  if (!length || !measurement.planar || measurement.dimensionLines.empty() ||
+      measurement.extensionLines.size() != 2 || measurement.planeX.Magnitude() < 1e-12 ||
+      measurement.planeY.Magnitude() < 1e-12) {
+    return std::nullopt;
+  }
+  const gp_Vec x = measurement.planeX.Normalized();
+  const gp_Vec y = measurement.planeY.Normalized();
+  // Where the line goes, from the zero in use; and its offset from the zero
+  // of the side it is then on. Two planes picked have a zero on each side,
+  // at their edge there, and no line in between: it stays at the nearer one
+  // (against y the least offset there is, 0 being the other side's).
+  constexpr double kLeastAgainst = -0.001;
+  const auto [against, along] = measurement.lineSides;
+  const double line = measurement.lineOffset + alongY;
+  double zero = along;
+  double offset = line - along;
+  if (offset < 0.0) {
+    if (line < against) {
+      zero = against;
+      offset = line - against;
+    } else if (line - against < along - line) {
+      zero = against;
+      offset = kLeastAgainst;
+    } else {
+      offset = 0.0;
+    }
+  }
+  const gp_Vec shift = y * (zero + offset - measurement.lineOffset);
+  const gp_Pnt oldA = measurement.dimensionLines.front().from;
+  const gp_Pnt oldB = measurement.dimensionLines.front().to;
+  const std::array<gp_Pnt, 2> ends{oldA.Translated(shift), oldB.Translated(shift)};
+
+  MovedLength moved{measurement, offset, {measurement.textOffset[0] + alongX, measurement.textOffset[1]}};
+  MeasurementDisplay& display = moved.display;
+  display.lineOffset = offset;
+  display.textOffset = moved.textOffset;
+  display.lineSides = {against - zero, along - zero};
+  for (std::size_t i = 0; i < ends.size(); ++i) {
+    // The extension line from the pick, a plane's from its outline on the
+    // line's side, as far as the line at most.
+    double from = 0.0;
+    if (std::optional<std::array<double, 2>>& outline = display.lineOutlines[i]) {
+      outline = std::array<double, 2>{(*outline)[0] - zero, (*outline)[1] - zero};
+      from = offset >= 0.0 ? std::clamp((*outline)[1], 0.0, offset) : std::clamp((*outline)[0], offset, 0.0);
+    }
+    display.extensionLines[i] = {ends[i].Translated(y * (from - offset)), ends[i]};
+  }
+  // The line runs on under a text past an end.
+  const gp_Pnt middle((ends[0].XYZ() + ends[1].XYZ()) / 2.0);
+  const gp_Pnt foot = middle.Translated(x * moved.textOffset[0]);
+  display.dimensionLines = {{ends[0], ends[1]}};
+  if (std::abs(moved.textOffset[0]) > ends[0].Distance(ends[1]) / 2.0) {
+    display.dimensionLines.push_back({moved.textOffset[0] > 0.0 ? ends[1] : ends[0], foot});
+  }
+  for (MeasurementDisplay::Arrow& arrow : display.arrows) {
+    arrow.tip.Translate(shift);
+  }
+  display.textAt = foot.Translated(y * moved.textOffset[1]);
+  return moved;
+}
+
+std::optional<MovedLength> movedLengthLine(const MeasurementDisplay& measurement, double alongY) {
+  if (!measurement.lineOutlines[0] && !measurement.lineOutlines[1]) {
+    return std::nullopt;
+  }
+  return movedLength(measurement, 0.0, alongY);
+}
+
+namespace {
+
+// withLineDragged (`line`) and withTextDragged.
+std::vector<MeasurementDisplay> withLengthDragged(std::vector<MeasurementDisplay> measurements, const QString& name,
+                                                  bool line, const MeasurementProjection& project,
+                                                  const QPointF& delta) {
+  const auto dragged = std::find_if(measurements.begin(), measurements.end(),
+                                    [&name](const MeasurementDisplay& m) { return m.name == name; });
+  if (dragged == measurements.end()) {
+    return measurements;
+  }
+  const std::optional<std::array<double, 2>> along =
+      measurementDragMillimetres(layoutMeasurement(*dragged, project), delta);
+  std::optional<MovedLength> moved;
+  if (along) {
+    moved = line ? movedLengthLine(*dragged, (*along)[1]) : movedLength(*dragged, (*along)[0], (*along)[1]);
+  }
+  if (!moved) {
+    return measurements;
+  }
+  const gp_Vec shift(dragged->textAt, moved->display.textAt);
+  *dragged = moved->display;
+  // A frame stands under its dimension's text.
+  for (MeasurementDisplay& frame : measurements) {
+    if (frame.attached == name) {
+      frame.textAt.Translate(shift);
+    }
+  }
+  return measurements;
+}
+
+} // namespace
+
+std::vector<MeasurementDisplay> withTextDragged(std::vector<MeasurementDisplay> measurements, const QString& name,
+                                                const MeasurementProjection& project, const QPointF& delta) {
+  return withLengthDragged(std::move(measurements), name, false, project, delta);
+}
+
+std::vector<MeasurementDisplay> withLineDragged(std::vector<MeasurementDisplay> measurements, const QString& name,
+                                                const MeasurementProjection& project, const QPointF& delta) {
+  return withLengthDragged(std::move(measurements), name, true, project, delta);
 }
 
 MeasurementShape draggedMeasurement(const MeasurementShape& shape, bool line, const QPointF& delta) {

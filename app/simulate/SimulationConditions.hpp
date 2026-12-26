@@ -21,8 +21,10 @@ namespace mitcad::simulate {
 // Whether a support's or load's type takes an area.
 bool takesArea(const QString& type);
 
-// Area: profiles of one sketch, none for the whole faces.
-InputDef areaInput();
+// Area: profiles of one sketch, none for the whole faces. The load edited
+// may have the outline of a sketch that is gone instead (mitcad#6653): a
+// note says so, and it stays until profiles are picked or it is cleared.
+QVector<InputDef> areaInputs();
 void loadArea(const QJsonObject& item, CommandState& state);
 void putArea(const CommandState& state, QJsonObject& item);
 

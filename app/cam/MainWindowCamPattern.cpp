@@ -33,6 +33,7 @@
 #include "../browser/BrowserPanel.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "CamPatterns.hpp"
+#include "CamUnitTexts.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -138,7 +139,7 @@ QString autoSpacing(const CommandState& state, const CommandContext& context, co
 }
 
 // The spacings typed closer than the stock is wide (their copies' stock
-// overlaps), each with its fix (idea A1, 2026-12-13): the field cleared,
+// overlaps), each with its fix (idea A1): the field cleared,
 // so it takes the automatic spacing, the stock's size plus 10 mm.
 QStringList overlappingSpacings(const CommandState& state) {
   QStringList ids;
@@ -169,8 +170,8 @@ void loadSpacing(CommandState& state, const QString& id, const QJsonValue& value
 }
 
 // The pattern as cam_setup_edit's `patterns` takes it; empty with `why`
-// (and the input it is about) when not complete.
-QJsonObject patternFields(const CommandState& state, QString* why, QString* input) {
+// (and the input it is about; its lengths in `unit`) when not complete.
+QJsonObject patternFields(const CommandState& state, const QString& unit, QString* why, QString* input) {
   if (setupOf(state).isEmpty() || operationsOf(state).isEmpty()) {
     *why = MainWindow::tr("Select operations of a milling setup in the Browser (none in a pattern), then New Pattern.");
     return {};
@@ -201,9 +202,7 @@ QJsonObject patternFields(const CommandState& state, QString* why, QString* inpu
     const double value = state.value(id);
     if (!std::isfinite(value) || value <= 0.0) {
       if (why->isEmpty()) {
-        *why = MainWindow::tr("%1: give a distance more than zero, or leave it empty for the stock's size "
-                              "plus 10 mm.")
-                   .arg(label);
+        *why = cam::spacingProblem(label, unit);
         *input = id;
       }
       return QJsonValue(QJsonValue::Null);
@@ -284,7 +283,7 @@ CommandDef MainWindow::camPatternCommand() {
                                              "then New Pattern.")
                             : names.join(QStringLiteral(", "));
             // What is not in the pattern is cut
-            // once; said plainly, not a warning (the user, 2026-12-10).
+            // once; said plainly, not a warning.
             if (!names.isEmpty()) {
               note.notice = MainWindow::tr("Operations outside the pattern cut the first part only.");
             }
@@ -301,7 +300,8 @@ CommandDef MainWindow::camPatternCommand() {
           .withAuto([](const CommandState& state, const CommandContext& context) {
             return autoSpacing(state, context, QStringLiteral("direction"), "direction");
           })
-          .withTooltip(tr("From one copy to the next; empty: the stock's size along it plus 10 mm")),
+          .withTooltip(cam::copySpacingTooltip(QStringLiteral("mm")))
+          .withTooltipFor([this](const CommandState&) { return cam::copySpacingTooltip(lengthUnit()); }),
       checkInput(QStringLiteral("second"), tr("Second Direction"))
           .withTooltip(tr("Copies along a second direction too: a grid of parts")),
       choiceInput(QStringLiteral("direction2"), tr("Direction 2"), {}, QStringLiteral("y"))
@@ -315,7 +315,8 @@ CommandDef MainWindow::camPatternCommand() {
           .withAuto([](const CommandState& state, const CommandContext& context) {
             return autoSpacing(state, context, QStringLiteral("direction2"), "direction2");
           })
-          .withTooltip(tr("From one row to the next; empty: the stock's size along it plus 10 mm"))
+          .withTooltip(cam::rowSpacingTooltip(QStringLiteral("mm")))
+          .withTooltipFor([this](const CommandState&) { return cam::rowSpacingTooltip(lengthUnit()); })
           .withVisible(shownWithSecond),
       noteInput(
           QStringLiteral("spacing_fix"),
@@ -423,10 +424,10 @@ CommandDef MainWindow::camPatternCommand() {
       state.setObject(kSetup, now);
     }
   };
-  def.build = [](const CommandState& state, const CommandContext&) -> Built {
+  def.build = [](const CommandState& state, const CommandContext& context) -> Built {
     QString why;
     QString input;
-    const QJsonObject fields = patternFields(state, &why, &input);
+    const QJsonObject fields = patternFields(state, context.lengthUnit(), &why, &input);
     if (!why.isEmpty()) {
       return Built::failure(why, input);
     }
@@ -440,7 +441,7 @@ CommandDef MainWindow::camPatternCommand() {
 bool MainWindow::acceptCamPattern(const CommandState& state) {
   QString why;
   QString input;
-  const QJsonObject pattern = patternFields(state, &why, &input);
+  const QJsonObject pattern = patternFields(state, lengthUnit(), &why, &input);
   if (!why.isEmpty()) {
     showHint(why);
     return false;

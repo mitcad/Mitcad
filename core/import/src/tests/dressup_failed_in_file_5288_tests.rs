@@ -31,7 +31,7 @@ fn run(in_file: InFile, options: &Options) -> (DesignReport, usize) {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -67,9 +67,9 @@ fn run(in_file: InFile, options: &Options) -> (DesignReport, usize) {
         },
         ..TestGeometry::default()
     };
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let roundings = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&roundings);

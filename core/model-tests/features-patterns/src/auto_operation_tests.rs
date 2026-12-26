@@ -6,6 +6,7 @@
 //! its component; bodies whose boxes the tool's does not reach never get
 //! the kernel's contact test.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::features::SketchPlane;

@@ -4,6 +4,7 @@
 // the selection's code (test_drag_proxy) link Command.cpp alone.
 #include "framework/Command.hpp"
 #include "framework/Selection.hpp"
+#include "library/MountFrames.hpp"
 #include "view/OriginPlaneNames.hpp"
 
 #include <exception>
@@ -153,7 +154,9 @@ QString CommandContext::itemText(const SelectionItem& item) const {
         return ofOtherOrigin(item, originPlaneLabel(item.owner, QCoreApplication::translate("Selection", "Origin %1")
                                                                     .arg(item.owner.toUpper())));
       }
-      return named(featureName(item.owner), item.owner);
+      // A joint origin named after its mount frame: the frame in words
+      // (mitcad#6920).
+      return named(mountOriginWords(featureName(item.owner)), item.owner);
     case SelectKind::Sketch:
     case SelectKind::Feature:
       return named(featureName(item.owner), item.owner);

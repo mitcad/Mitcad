@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/MainWindowDocks.cpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs core/model-drawing/src core/model/src/drawing
+# check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs core/model-drawing/src core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-sheet-items.mitcad-ui tools/ui-scripts/drawing-sheet-items.json
 # A sheet's contents in the Drawings card (mitcad#2620, GitHub #679)
 # through the real UI, the input script

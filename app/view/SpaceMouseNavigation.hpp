@@ -86,6 +86,53 @@ inline SpaceMouseOrbitCenter spaceMouseOrbitCenterFromId(const QString& id) {
              : SpaceMouseOrbitCenter::Model;
 }
 
+// The view's six motions, in the order of the cap's axes that drive them
+// by default (tx, ty, tz, rx, ry, rz): the two pans, the zoom, and the
+// turns about the view's x (tilt), y (spin) and z (roll). Which one an axis
+// drives is its Action on the 3D Mouse tab (mitcad#6563).
+enum class SpaceMouseMotion { PanX, PanY, Zoom, Tilt, Spin, Roll };
+
+// The motion each of the cap's axes drives, in the axes' order.
+using SpaceMouseActions = std::array<SpaceMouseMotion, 6>;
+constexpr SpaceMouseActions kSpaceMouseOwnMotions{{SpaceMouseMotion::PanX, SpaceMouseMotion::PanY,
+                                                   SpaceMouseMotion::Zoom, SpaceMouseMotion::Tilt,
+                                                   SpaceMouseMotion::Spin, SpaceMouseMotion::Roll}};
+
+// The motions' names in the settings and the log.
+inline const char* spaceMouseMotionId(SpaceMouseMotion motion) {
+  switch (motion) {
+  case SpaceMouseMotion::PanX:
+    return "pan-x";
+  case SpaceMouseMotion::PanY:
+    return "pan-y";
+  case SpaceMouseMotion::Zoom:
+    return "zoom";
+  case SpaceMouseMotion::Tilt:
+    return "tilt";
+  case SpaceMouseMotion::Spin:
+    return "spin";
+  case SpaceMouseMotion::Roll:
+    break;
+  }
+  return "roll";
+}
+
+// The motion of an id; `otherwise` for one of no motion.
+inline SpaceMouseMotion spaceMouseMotionFromId(const QString& id, SpaceMouseMotion otherwise) {
+  for (const SpaceMouseMotion motion : kSpaceMouseOwnMotions) {
+    if (id == QLatin1String(spaceMouseMotionId(motion))) {
+      return motion;
+    }
+  }
+  return otherwise;
+}
+
+// Whether a motion turns the view (the tilt, the spin and the roll), what
+// the rotation locks stop; the others pan and zoom it.
+inline bool spaceMouseMotionTurns(SpaceMouseMotion motion) {
+  return motion == SpaceMouseMotion::Tilt || motion == SpaceMouseMotion::Spin || motion == SpaceMouseMotion::Roll;
+}
+
 struct SpaceMouseSettings {
   bool enabled = true;
   double speed = 1.0;
@@ -100,6 +147,10 @@ struct SpaceMouseSettings {
   // whether its direction is reversed.
   std::array<bool, 6> axisOn{{true, true, true, true, true, true}};
   std::array<bool, 6> reversed{{false, false, false, false, false, false}};
+  // Per axis: the view's motion it drives (mitcad#6563), by default its
+  // own. Several axes may drive one motion, and a motion none drives does
+  // not happen.
+  SpaceMouseActions actions = kSpaceMouseOwnMotions;
   bool lockRotation = false;
   // A 2D sketch starts with the rotation locked, whatever Lock rotation
   // says (mitcad#1910); off, it starts as Lock rotation says (mitcad#4963).
@@ -186,10 +237,18 @@ inline void loadSpaceMouseSettings(const QSettings& store, SpaceMouseSettings& s
   settings.speed = ok ? sanitizeSpaceMouseSpeed(speed) : 1.0;
   const QStringList off = store.value(prefix + QStringLiteral("AxesOff")).toStringList();
   const QStringList reversed = store.value(prefix + QStringLiteral("AxesReversed")).toStringList();
+  // Six motions' ids in the axes' order (mitcad#6563), a text with commas
+  // (joined again where the store read it as a list); without the key, or
+  // where an entry is missing or names none, the axis drives its own.
+  const QStringList actions = store.value(prefix + QStringLiteral("AxesAction"))
+                                  .toStringList()
+                                  .join(QLatin1Char(','))
+                                  .split(QLatin1Char(','));
   for (std::size_t axis = 0; axis < 6; ++axis) {
     const QString key = QLatin1String(spaceMouseAxisKey(axis));
     settings.axisOn[axis] = !off.contains(key);
     settings.reversed[axis] = reversed.contains(key);
+    settings.actions[axis] = spaceMouseMotionFromId(actions.value(int(axis)), kSpaceMouseOwnMotions[axis]);
   }
   settings.mode = spaceMouseModeFromId(store.value(prefix + QStringLiteral("Mode")).toString());
   settings.orbitCenter = spaceMouseOrbitCenterFromId(store.value(prefix + QStringLiteral("OrbitCenter")).toString());
@@ -253,6 +312,7 @@ inline void saveSpaceMouseSettings(QSettings& store, const SpaceMouseSettings& s
   store.setValue(prefix + QStringLiteral("Speed"), sanitizeSpaceMouseSpeed(settings.speed));
   QStringList off;
   QStringList reversed;
+  QStringList actions;
   for (std::size_t axis = 0; axis < 6; ++axis) {
     const QString key = QLatin1String(spaceMouseAxisKey(axis));
     if (!settings.axisOn[axis]) {
@@ -261,9 +321,12 @@ inline void saveSpaceMouseSettings(QSettings& store, const SpaceMouseSettings& s
     if (settings.reversed[axis]) {
       reversed.append(key);
     }
+    actions.append(QLatin1String(spaceMouseMotionId(settings.actions[axis])));
   }
   store.setValue(prefix + QStringLiteral("AxesOff"), off);
   store.setValue(prefix + QStringLiteral("AxesReversed"), reversed);
+  // One text, as the settings sync's table of defaults has it.
+  store.setValue(prefix + QStringLiteral("AxesAction"), actions.join(QLatin1Char(',')));
   store.setValue(prefix + QStringLiteral("Mode"), QLatin1String(spaceMouseModeId(settings.mode)));
   store.setValue(prefix + QStringLiteral("OrbitCenter"), QLatin1String(spaceMouseOrbitCenterId(settings.orbitCenter)));
   store.setValue(prefix + QStringLiteral("LockHorizon"), settings.lockHorizon);
@@ -510,27 +573,33 @@ inline double spaceMouseResponse(double value) {
 }
 
 // The curve for the axes moved together (mitcad#5095, GitHub
-// mitcad/Mitcad#1689): each kind's axes (the translations tx, ty, tz; the
-// rotations rx, ry, rz) take one gain, the curve's at the kind's whole
-// deflection past the dead zone (the length of its axes' deflections), so
-// that a blend keeps its direction. The curve taken axis by axis gave a
-// weaker axis a smaller gain than the stronger one beside it: a tilt of
-// 0.6 with a spin of 0.2 turned the view 6.4 times as much about the one
-// as the other, not 3 times, and the blend read as a tilt alone. An axis
+// mitcad/Mitcad#1689): each kind's axes (those whose `actions` pan or zoom
+// the view; those whose actions turn it: by default the translations tx,
+// ty, tz and the rotations rx, ry, rz) take one gain, the curve's at the
+// kind's whole deflection past the dead zone (the length of its axes'
+// deflections), so that a blend keeps its direction. The curve taken axis
+// by axis gave a weaker axis a smaller gain than the stronger one beside
+// it: a tilt of 0.6 with a spin of 0.2 turned the view 6.4 times as much
+// about the one as the other, not 3 times, and the blend read as a tilt
+// alone. An axis
 // moved alone, or alone of its kind, gets exactly spaceMouseResponse; an
 // axis in the dead zone stays at none. `past` holds the axes'
 // spaceMousePastDeadzone values (0 for an axis that does not move the
 // view, which then adds nothing to the gain).
-inline SpaceMouseAxes spaceMouseBlendedResponse(const SpaceMouseAxes& past) {
+inline SpaceMouseAxes spaceMouseBlendedResponse(const SpaceMouseAxes& past,
+                                                const SpaceMouseActions& actions = kSpaceMouseOwnMotions) {
   std::array<double, 2> squares{};
+  const auto kind = [&actions](std::size_t axis) -> std::size_t {
+    return spaceMouseMotionTurns(actions[axis]) ? 1 : 0;
+  };
   for (std::size_t axis = 0; axis < 6; ++axis) {
     const double value = std::isfinite(past[axis]) ? std::clamp(past[axis], -1.0, 1.0) : 0.0;
-    squares[axis / 3] += value * value;
+    squares[kind(axis)] += value * value;
   }
   SpaceMouseAxes result{};
   for (std::size_t axis = 0; axis < 6; ++axis) {
     const double value = std::isfinite(past[axis]) ? std::clamp(past[axis], -1.0, 1.0) : 0.0;
-    result[axis] = value * spaceMouseCurveGain(std::sqrt(squares[axis / 3]));
+    result[axis] = value * spaceMouseCurveGain(std::sqrt(squares[kind(axis)]));
   }
   return result;
 }
@@ -690,11 +759,16 @@ inline SpaceMouseAxes spaceMouseWithoutCrossTalk(const SpaceMouseAxes& axes, int
   return result;
 }
 
-// The axes that move the view: the cross-talk filter (unless the dominant
-// axis alone moves it), the response curve, the axes switched off, the
-// locks (a flat view has its rotation locked), the reversed directions and
-// the dominant axis. `memory` (the controller's) learns the device's reach
-// and holds the dominant axis; without it the frame stands alone.
+// What each of the cap's axes gives the motion it drives, in the axes'
+// order (spaceMouseRates adds them to the motions): the cross-talk filter
+// (unless the dominant axis alone moves the view), the response curve, the
+// axes switched off, the locks (a flat view has its rotation locked), the
+// reversed directions and the dominant axis. The filters judge the device,
+// so they compare the cap's own axes; the locks and the curve's kinds go by
+// the motion an axis drives (mitcad#6563): Lock rotation stops a push set
+// to Spin, and a twist set to Pan moves a flat view. `memory` (the
+// controller's) learns the device's reach and holds the dominant axis;
+// without it the frame stands alone.
 inline SpaceMouseAxes spaceMouseFiltered(const SpaceMouseSettings& settings, const SpaceMouseAxes& axes, bool flat,
                                          SpaceMouseMemory* memory = nullptr) {
   SpaceMouseReach nominal;
@@ -708,7 +782,7 @@ inline SpaceMouseAxes spaceMouseFiltered(const SpaceMouseSettings& settings, con
   }
   std::array<bool, 6> eligible{};
   for (std::size_t axis = 0; axis < 6; ++axis) {
-    const bool rotation = axis >= 3;
+    const bool rotation = spaceMouseMotionTurns(settings.actions[axis]);
     eligible[axis] = settings.axisOn[axis] && !(rotation && (settings.lockRotation || flat)) &&
                      !(!rotation && settings.lockTranslation);
   }
@@ -729,7 +803,7 @@ inline SpaceMouseAxes spaceMouseFiltered(const SpaceMouseSettings& settings, con
     }
     past[axis] = spaceMousePastDeadzone(device[axis]);
   }
-  SpaceMouseAxes result = spaceMouseBlendedResponse(past);
+  SpaceMouseAxes result = spaceMouseBlendedResponse(past, settings.actions);
   for (std::size_t axis = 0; axis < 6; ++axis) {
     if (settings.reversed[axis] && result[axis] != 0.0) {
       result[axis] = -result[axis];
@@ -754,21 +828,52 @@ struct SpaceMouseRates {
   bool turning() const { return pitch != 0.0 || yaw != 0.0 || roll != 0.0; }
 };
 
-// `memory` as in spaceMouseFiltered.
+// How many of the cap's axes move the view (mitcad#5095), from what
+// spaceMouseFiltered gives: each not zero, whichever motion it drives.
+inline int spaceMouseMovingAxes(const SpaceMouseAxes& moved) {
+  return static_cast<int>(std::count_if(moved.begin(), moved.end(), [](double value) { return value != 0.0; }));
+}
+
+// The view's rates for the cap's axes: each axis adds to the motion it
+// drives (SpaceMouseSettings::actions, mitcad#6563), so the amounts of
+// several axes set to one motion add up. `memory` as in spaceMouseFiltered;
+// `movingAxes` gets how many axes move the view (spaceMouseMovingAxes).
 inline SpaceMouseRates spaceMouseRates(const SpaceMouseSettings& settings, const SpaceMouseAxes& axes, bool flat,
-                                       SpaceMouseMemory* memory = nullptr) {
+                                       SpaceMouseMemory* memory = nullptr, int* movingAxes = nullptr) {
+  if (movingAxes != nullptr) {
+    *movingAxes = 0;
+  }
   if (!settings.enabled) {
     return {};
   }
   const SpaceMouseAxes moved = spaceMouseFiltered(settings, axes, flat, memory);
+  if (movingAxes != nullptr) {
+    *movingAxes = spaceMouseMovingAxes(moved);
+  }
   const double speed = sanitizeSpaceMouseSpeed(settings.speed);
   SpaceMouseRates rates;
-  rates.panX = moved[0] * kSpaceMousePanRate * speed;
-  rates.panY = moved[1] * kSpaceMousePanRate * speed;
-  rates.zoom = moved[2] * kSpaceMouseZoomRate * speed;
-  rates.pitch = moved[3] * kSpaceMouseTurnRate * speed;
-  rates.yaw = moved[4] * kSpaceMouseTurnRate * speed;
-  rates.roll = moved[5] * kSpaceMouseTurnRate * speed;
+  for (std::size_t axis = 0; axis < 6; ++axis) {
+    switch (settings.actions[axis]) {
+    case SpaceMouseMotion::PanX:
+      rates.panX += moved[axis] * kSpaceMousePanRate * speed;
+      break;
+    case SpaceMouseMotion::PanY:
+      rates.panY += moved[axis] * kSpaceMousePanRate * speed;
+      break;
+    case SpaceMouseMotion::Zoom:
+      rates.zoom += moved[axis] * kSpaceMouseZoomRate * speed;
+      break;
+    case SpaceMouseMotion::Tilt:
+      rates.pitch += moved[axis] * kSpaceMouseTurnRate * speed;
+      break;
+    case SpaceMouseMotion::Spin:
+      rates.yaw += moved[axis] * kSpaceMouseTurnRate * speed;
+      break;
+    case SpaceMouseMotion::Roll:
+      rates.roll += moved[axis] * kSpaceMouseTurnRate * speed;
+      break;
+    }
+  }
   return rates;
 }
 
@@ -779,7 +884,9 @@ inline SpaceMouseRates spaceMouseRates(const SpaceMouseSettings& settings, const
 // from the log alone whether each motion of the cap follows it. For
 // example "3D mouse axes: tx 0.00, ty 0.00, tz 0.00, rx -0.62, ry 0.03,
 // rz 0.00; strongest rx: in Object mode the model tilts its top away from
-// the user".
+// the user". An axis set to another motion than its own (mitcad#6563) names
+// it, and the model does that one: "…; strongest rz, set to pan-x: in
+// Object mode the model moves right".
 //
 // With how many axes a frame came (mitcad#5095, GitHub
 // mitcad/Mitcad#1689), a second line, "3D mouse axes at once: up to 3
@@ -835,9 +942,9 @@ public:
         .arg(m_movingTogether);
   }
 
-  // What each axis, positive and negative, does to the model in Object
+  // What each motion, positive and negative, does to the model in Object
   // mode.
-  static const char* objectMotion(std::size_t axis, bool positive) {
+  static const char* objectMotion(SpaceMouseMotion motion, bool positive) {
     static const char* const motions[6][2] = {
         {"moves left", "moves right"},
         {"moves down", "moves up"},
@@ -845,12 +952,13 @@ public:
         {"tilts its top away from the user", "tilts its top toward the user"},
         {"turns clockwise seen from above", "turns counter-clockwise seen from above"},
         {"rolls clockwise as the user sees it", "rolls counter-clockwise as the user sees it"}};
-    return axis < 6 ? motions[axis][positive ? 1 : 0] : "";
+    return motions[static_cast<std::size_t>(motion)][positive ? 1 : 0];
   }
 
   // The line once the cap has come to rest after a motion (empty when
   // nothing moved since the last one); starts the next motion afresh.
-  QString take() {
+  // `actions`: the motion each axis drives (SpaceMouseSettings::actions).
+  QString take(const SpaceMouseActions& actions = kSpaceMouseOwnMotions) {
     if (!m_moved) {
       return QString();
     }
@@ -866,9 +974,13 @@ public:
       }
     }
     if (m_peak[strongest] != 0.0) {
-      text += QStringLiteral("; strongest %1: in Object mode the model %2")
-                  .arg(QLatin1String(spaceMouseAxisKey(strongest)),
-                       QLatin1String(objectMotion(strongest, m_peak[strongest] > 0.0)));
+      const SpaceMouseMotion motion = actions[strongest];
+      const QString set = motion == kSpaceMouseOwnMotions[strongest]
+                              ? QString()
+                              : QStringLiteral(", set to %1").arg(QLatin1String(spaceMouseMotionId(motion)));
+      text += QStringLiteral("; strongest %1%2: in Object mode the model %3")
+                  .arg(QLatin1String(spaceMouseAxisKey(strongest)), set,
+                       QLatin1String(objectMotion(motion, m_peak[strongest] > 0.0)));
     }
     m_peak = SpaceMouseAxes{};
     m_moved = false;
@@ -885,16 +997,6 @@ private:
   int m_movingTogether = 0;
   bool m_counted = false;
 };
-
-// How many of the rates' six axes move the view (mitcad#5095): pan x and
-// y, zoom, pitch, yaw and roll, each not zero.
-inline int spaceMouseMovingAxes(const SpaceMouseRates& rates) {
-  int count = 0;
-  for (const double rate : {rates.panX, rates.panY, rates.zoom, rates.pitch, rates.yaw, rates.roll}) {
-    count += rate != 0.0 ? 1 : 0;
-  }
-  return count;
-}
 
 // Whether the device's driver keeps only the axis moved most (mitcad#5095,
 // GitHub mitcad/Mitcad#1689), read from the motions themselves: a motion

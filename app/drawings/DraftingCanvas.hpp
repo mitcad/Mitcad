@@ -82,7 +82,8 @@ public:
   QString drawing() const { return m_drawing; }
   // Where the keys it does not use go (the command line's field, which
   // then takes the keys): what is typed after a click goes on to the
-  // command.
+  // command. Not the keys a field open over the drawing leaves (Shift
+  // alone): that field keeps the keyboard (mitcad#6765).
   void setKeyTarget(QWidget* target) { m_keyTarget = target; }
   // The drawing's grid step and whether it is shown (Snap to Grid).
   void setGrid(bool shown, double step);
@@ -111,13 +112,16 @@ public:
   // distance (no `clicked` then), `band` a left drag past it from where it
   // was pressed to where it was let go (a window from left to right, a
   // crossing from right to left), `cycle` Tab over the drawing area (true
-  // when it took it) and `paint` the selection and its grips over the
-  // drawing, under the snap. The drag's band is drawn here.
+  // when it took it), `erase` Delete or Backspace (mitcad#6791; true when
+  // it took it, otherwise the key goes on to the command line) and `paint`
+  // the selection and its grips over the drawing, under the snap. The
+  // drag's band is drawn here.
   struct SelectHooks {
     std::function<bool(const QPointF& at, double unitsPerPixel)> press;
     std::function<void(const QPointF& at, double unitsPerPixel, Qt::KeyboardModifiers modifiers)> click;
     std::function<void(const QPointF& from, const QPointF& to, Qt::KeyboardModifiers modifiers)> band;
     std::function<bool()> cycle;
+    std::function<bool()> erase;
     std::function<void(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget)> paint;
   };
   void setSelectHooks(SelectHooks hooks) { m_selectHooks = std::move(hooks); }

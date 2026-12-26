@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic peg of tools/ui-mount-size-by-hole-test.sh (mitcad#6920): a cylinder of 6, 8 or 10 mm, 40 or 50 mm long, its shaft frame `outside` at its first end. Size and Length are published and are the options of a closed table, whose rows have no designation."},
+  {"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'6'", "values": ["'6'", "'8'", "'10'"]},
+  {"cmd": "set_parameter", "name": "Size", "published": true},
+  {"cmd": "add_parameter", "name": "Length", "expression": "40 mm"},
+  {"cmd": "set_parameter", "name": "Length", "published": true},
+  {"cmd": "add_parameter", "name": "Peg_D", "expression": "6 mm"},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": "Peg_D",
+    "height": "Length", "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
+    "mount": {"name": "outside", "kind": "shaft", "diameter": "Peg_D"}}},
+  {"cmd": "set_configurations", "configurations": {"options": ["Size", "Length"], "closed": true,
+    "parameters": ["Peg_D"], "default": "6x40", "rows": [
+      {"name": "6x40", "values": {"Size": "'6'", "Length": "40 mm", "Peg_D": "6 mm"}},
+      {"name": "6x50", "values": {"Size": "'6'", "Length": "50 mm", "Peg_D": "6 mm"}},
+      {"name": "8x40", "part_number": "PEG-840", "values": {"Size": "'8'", "Length": "40 mm", "Peg_D": "8 mm"}},
+      {"name": "8x50", "values": {"Size": "'8'", "Length": "50 mm", "Peg_D": "8 mm"}},
+      {"name": "10x40", "values": {"Size": "'10'", "Length": "40 mm", "Peg_D": "10 mm"}},
+      {"name": "10x50", "values": {"Size": "'10'", "Length": "50 mm", "Peg_D": "10 mm"}}]}},
+  {"expect": {"bodies": 1}}
+]

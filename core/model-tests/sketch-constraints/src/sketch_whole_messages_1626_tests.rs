@@ -73,12 +73,16 @@ fn a_curve_that_is_no_line_is_named_by_its_kind_in_the_message() {
         ),
         "curves",
     );
+    let command = json!({"cmd": "sketch.set_centerline", "sketch": "F1", "lines": [circle]});
+    let error = d.command(&command.to_string()).unwrap_err().to_string();
     assert_eq!(
-        refused(
-            &mut d,
-            json!({"cmd": "sketch.set_centerline", "sketch": "F1", "lines": [circle]}),
-        ),
+        FeatureError::from_text(&error).message,
         "the curve is a circle, not a line"
+    );
+    // The agents' detail names the curve and says what is wanted.
+    assert!(
+        error.contains(&format!("{circle} is not a line")),
+        "{error}"
     );
 }
 

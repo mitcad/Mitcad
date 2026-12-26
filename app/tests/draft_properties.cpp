@@ -95,12 +95,13 @@ int draftPropertiesTests() {
           "an attribute's value is set by its row's key");
   }
 
-  // On a locked layer every row is shown only.
+  // On a locked layer every row is there, shown only.
+  const QList<DraftPropertyRow> locked = draftPropertyRows(answer, true);
   bool allShown = true;
-  for (const DraftPropertyRow& row : draftPropertyRows(answer, true)) {
+  for (const DraftPropertyRow& row : locked) {
     allShown = allShown && row.field == DraftPropertyRow::Field::Shown;
   }
-  check(allShown, "a locked layer's rows are shown only");
+  check(locked.size() == 6 && allShown, "a locked layer's rows are shown only");
 
   // One entity of an answer without rows: its geometry.
   const QJsonObject one{{QStringLiteral("count"), 1},

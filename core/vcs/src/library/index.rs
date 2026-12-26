@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 
 use gix::ObjectId;
 use mitcad_model::DocState;
+use mitcad_model::modeled_threads::DesignThreads;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -52,6 +53,34 @@ pub struct IndexedDesign {
     /// Its mount frames, for a design of several parts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frames: Option<Vec<DesignFrame>>,
+    /// Its threads (mitcad#6716); none in an index written before it kept
+    /// them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<IndexedThreads>,
+}
+
+/// The threads of a design as the index keeps them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexedThreads {
+    /// It has a thread.
+    pub any: bool,
+    /// It has a cosmetic thread, which Modeled Threads builds modeled.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub choice: bool,
+    /// Its other rows or options may have other threads: the design says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conditional: bool,
+}
+
+impl IndexedThreads {
+    fn of(state: &DocState) -> Self {
+        let threads = DesignThreads::of(state);
+        Self {
+            any: threads.any,
+            choice: threads.choice,
+            conditional: DesignThreads::conditional(state),
+        }
+    }
 }
 
 /// `mitcad-library-index.json`.
@@ -74,7 +103,8 @@ impl IndexedDesign {
     /// `with_frames`.
     pub fn of(data: &[u8], with_frames: bool) -> Result<Self, String> {
         let text = std::str::from_utf8(data).map_err(|_| "it is not text".to_owned())?;
-        let choices = mitcad_model::file::design_choices(text).map_err(|e| e.to_string())?;
+        let choices =
+            mitcad_model_commands::file::design_choices(text).map_err(|e| e.to_string())?;
         let frames = if with_frames {
             let design: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
                 .map_err(|e| e.to_string())?;
@@ -82,10 +112,12 @@ impl IndexedDesign {
         } else {
             None
         };
+        let (state, _) = mitcad_model::file::load_state(text).map_err(|e| e.to_string())?;
         Ok(Self {
             design: blob_id(data)?.to_string(),
             choices,
             frames,
+            threads: Some(IndexedThreads::of(&state)),
         })
     }
 
@@ -97,6 +129,8 @@ impl IndexedDesign {
             ),
             text: None,
             frames: self.frames.clone(),
+            threads: self.threads,
+            state: OnceCell::new(),
         }
     }
 }
@@ -193,6 +227,10 @@ pub(super) struct DesignRead {
     text: Option<String>,
     /// Its mount frames, when they are the index's.
     frames: Option<Vec<DesignFrame>>,
+    /// Its threads, when they are the index's.
+    threads: Option<IndexedThreads>,
+    /// Read when it is first asked for.
+    state: OnceCell<Option<DocState>>,
 }
 
 impl DesignRead {
@@ -205,16 +243,35 @@ impl DesignRead {
             json: serde_json::from_str(&text).ok()?,
             text: Some(text),
             frames: None,
+            threads: None,
+            state: OnceCell::new(),
         })
     }
 
     /// The design's state (of an index: its parameters and table).
     pub fn state(&self) -> Option<DocState> {
-        let state = match &self.text {
-            Some(text) => mitcad_model::file::load_state(text),
-            None => mitcad_model::file::load_state(&self.json.to_string()),
+        let read = || {
+            let state = match &self.text {
+                Some(text) => mitcad_model::file::load_state(text),
+                None => mitcad_model::file::load_state(&self.json.to_string()),
+            };
+            state.ok().map(|(state, _)| state)
         };
-        state.ok().map(|(state, _)| state)
+        self.state.get_or_init(read).clone()
+    }
+
+    /// The design's threads as it is saved (mitcad#6716); None when an
+    /// index that does not keep them is all that was read.
+    pub fn threads(&self) -> Option<IndexedThreads> {
+        if self.text.is_none() {
+            return self.threads;
+        }
+        self.state().as_ref().map(IndexedThreads::of)
+    }
+
+    /// Whether the design itself was read, with its features.
+    pub fn is_whole(&self) -> bool {
+        self.text.is_some()
     }
 
     /// The design's mount frames.
@@ -263,6 +320,11 @@ impl<'a> Designs<'a> {
         {
             return Some(entry.read());
         }
+        self.whole(component)
+    }
+
+    /// A component's design read from its file, whatever the index has.
+    pub fn whole(&self, component: &ManifestComponent) -> Option<DesignRead> {
         DesignRead::of(&self.repo.read(self.commit, &component.path).ok()??)
     }
 }
@@ -327,12 +389,21 @@ pub(super) fn folder_problem(dir: &Path, manifest: &Manifest) -> Option<String> 
         )),
         // A design that cannot be indexed is the rest of the check's to
         // name; it has no entry in either.
-        Ok(index) if index != LibraryIndex::of(manifest, &|p| folder_design(dir, p)).0 => Some(
-            "the library's index does not match its designs: write it again with mitcad-cli \
-             library index"
-                .to_owned(),
-        ),
-        Ok(_) => None,
+        Ok(index) => {
+            let mut whole = LibraryIndex::of(manifest, &|p| folder_design(dir, p)).0;
+            // An index written before it kept the threads (mitcad#6716)
+            // still answers for the rest.
+            for (path, entry) in &mut whole.designs {
+                if index.designs.get(path).is_some_and(|e| e.threads.is_none()) {
+                    entry.threads = None;
+                }
+            }
+            (index != whole).then(|| {
+                "the library's index does not match its designs: write it again with mitcad-cli \
+                 library index"
+                    .to_owned()
+            })
+        }
     }
 }
 

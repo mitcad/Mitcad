@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files app/framework/MessageBand.cpp app/framework/MessageLog.cpp
-# check-all sources: core/model core/model-api core/3mf core/zip tools/cli
+# check-all sources: core/model core/model-commands core/model-leaves core/model-cam core/model-api core/3mf core/zip tools/cli
 # A send's warnings counted on its last line, the details behind it
 # (mitcad#4397), through the real UI. The design's print settings were
 # imported before their templates were read: its printer keeps a Bambu

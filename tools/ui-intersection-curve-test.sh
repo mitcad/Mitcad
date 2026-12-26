@@ -35,7 +35,7 @@
 # check-all sources: tools/cli
 # check-all sources: app/commands/SketchCommands.cpp app/framework/SelectionScope.cpp app/framework/Selection.cpp
 # check-all sources: app/framework/CommandSession.cpp core/model/src/features/sketch.rs
-# check-all sources: core/model/src/document/intersection_curves.rs app/sketch
+# check-all sources: core/model-commands/src/document/intersection_curves.rs app/sketch
 # check-all sources: core/model/src/document/datums.rs app/framework/ModelShapes.cpp app/framework/CommandSessionHold.cpp
 
 source "$(dirname "$0")/ui-test-lib.sh"

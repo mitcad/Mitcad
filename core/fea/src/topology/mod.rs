@@ -32,8 +32,8 @@
 //! - **Densities** ([`design`]): the design variables, the density filter,
 //!   the Heaviside projection, the milling and overhang constraints.
 //! - **Analysis** ([`multigrid`]): every load case solved matrix-free by
-//!   multigrid-preconditioned conjugate gradients, started from the last
-//!   iteration's displacements.
+//!   multigrid-preconditioned conjugate gradients, started from the best
+//!   combination of the last iterations' displacements.
 //! - **Stress constraint** ([`stress`], mitcad#4810): with a minimum
 //!   safety factor, the design voxels' stresses (relaxed, their P-norm)
 //!   are held under the material's yield strength over the factor during
@@ -58,6 +58,7 @@
 //! - **Shape** ([`iso`]): the densities' iso-surface at a threshold,
 //!   smoothed.
 
+mod band;
 pub mod design;
 pub mod grid;
 pub mod hex;
@@ -65,9 +66,11 @@ pub mod infill;
 pub mod iso;
 pub mod mma;
 pub mod multigrid;
+mod operator;
 pub mod stress;
 #[cfg(test)]
 mod tests;
+mod wide;
 
 use mitcad_vec3::Vec3;
 
@@ -1052,6 +1055,10 @@ pub fn optimise_model(
     let mut since_beta = 0;
     let mut displacements: Vec<Vec<f64>> =
         vec![vec![0.0; 3 * grid.node_count()]; model.forces.len()];
+    // Each load case's displacements of the designs before the last.
+    let mut earlier = vec![multigrid::Earlier::default(); model.forces.len()];
+    // The solver's roughest vectors, from one design to the next.
+    let mut roughest = multigrid::Roughest::default();
     let mut history: Vec<TopologyIteration> = Vec::new();
     let mut kept_density: Vec<f64> = Vec::new();
     let mut status = TopologyStatus::IterationLimit;
@@ -1093,13 +1100,14 @@ pub fn optimise_model(
                 _ => e_min + rho.clamp(0.0, 1.0).powf(PENALTY) * (e0 - e_min),
             })
             .collect();
-        let hierarchy = match multigrid::Hierarchy::new(
+        let hierarchy = match multigrid::Hierarchy::following(
             &grid,
             model.plan.halvings,
             &k0,
             &modulus,
             &model.supports,
             held_scale,
+            &mut roughest,
             control,
         ) {
             Ok(hierarchy) => hierarchy,
@@ -1109,9 +1117,11 @@ pub fn optimise_model(
         let mut compliance = 0.0;
         let mut solver_iterations = 0;
         let mut energy = vec![0.0; count];
-        for (f, u) in model.forces.iter().zip(displacements.iter_mut()) {
+        let cases = displacements.iter_mut().zip(&mut earlier);
+        for (f, (u, earlier)) in model.forces.iter().zip(cases) {
             let mut b = f.clone();
             model.supports.project(&mut b);
+            hierarchy.start(&b, u, earlier);
             match hierarchy.solve(&b, u, settings.solver_tolerance, 2000, control) {
                 Ok(taken) => solver_iterations += taken,
                 Err(FeaError::Cancelled) => return stopped(&history, &kept_density),
@@ -1230,6 +1240,7 @@ pub fn optimise_model(
                 target_volume,
                 roles,
                 move_limit,
+                volume,
             ),
         };
         let change = new_x
@@ -1331,7 +1342,8 @@ pub fn compliance_of(
     Ok(compliance)
 }
 
-/// Each voxel's `uᵀ K₀ u` (the reference voxel's matrix, modulus 1).
+/// Each design voxel's `uᵀ K₀ u` (the reference voxel's matrix, modulus 1),
+/// 0 for the others.
 pub(crate) fn cell_energies(
     grid: &VoxelGrid,
     k0: &hex::HexMatrix,
@@ -1339,36 +1351,12 @@ pub(crate) fn cell_energies(
     roles: &[Role],
     threads: usize,
 ) -> Vec<f64> {
-    let count = grid.cell_count();
-    let energy_of = |cell: usize| {
-        if roles[cell] != Role::Design {
-            return 0.0;
+    let mut out = operator::energies(grid.cells, &hex::HexModes::of(k0), threads, u);
+    for (energy, role) in out.iter_mut().zip(roles) {
+        if *role != Role::Design {
+            *energy = 0.0;
         }
-        let nodes = grid.cell_nodes(grid.cell_coords(cell));
-        let mut ue = [0.0; 24];
-        for (a, &n) in nodes.iter().enumerate() {
-            ue[3 * a..3 * a + 3].copy_from_slice(&u[3 * n..3 * n + 3]);
-        }
-        hex::energy(k0, &ue)
-    };
-    let mut out = vec![0.0; count];
-    if threads <= 1 || count < 8192 {
-        for (cell, value) in out.iter_mut().enumerate() {
-            *value = energy_of(cell);
-        }
-        return out;
     }
-    let per = count.div_ceil(threads);
-    std::thread::scope(|scope| {
-        for (t, chunk) in out.chunks_mut(per).enumerate() {
-            let energy_of = &energy_of;
-            scope.spawn(move || {
-                for (i, value) in chunk.iter_mut().enumerate() {
-                    *value = energy_of(t * per + i);
-                }
-            });
-        }
-    });
     out
 }
 
@@ -1414,7 +1402,7 @@ fn settled(history: &[TopologyIteration], since_beta: usize) -> bool {
 
 /// The optimality criteria update: `x √(−∂c/∂x / (λ ∂V/∂x))` within the
 /// move limit and [0, 1], `λ` by bisection (on its logarithm) so that the
-/// projected densities' volume is the target.
+/// projected densities' volume is the target. `volume` is that of `x`.
 #[allow(clippy::too_many_arguments)]
 fn optimality_criteria(
     pipeline: &design::Pipeline,
@@ -1425,21 +1413,37 @@ fn optimality_criteria(
     target: f64,
     roles: &[Role],
     move_limit: f64,
+    volume: f64,
 ) -> Vec<f64> {
     let c_scale = dc.iter().map(|v| v.abs()).fold(0.0, f64::max).max(1e-300);
     let v_scale = dv.iter().copied().fold(0.0, f64::max).max(1e-300);
+    // Each variable's candidate at λ = 1.
+    let whole: Vec<f64> = x
+        .iter()
+        .zip(dc.iter().zip(dv))
+        .map(|(&xi, (&c, &v))| {
+            let gain = (-c / c_scale).max(0.0);
+            let cost = (v / v_scale).max(1e-9);
+            xi * (gain / cost).sqrt()
+        })
+        .collect();
     let update = |lambda: f64| -> Vec<f64> {
+        let share = 1.0 / lambda.sqrt();
         x.iter()
-            .zip(dc.iter().zip(dv))
-            .map(|(&xi, (&c, &v))| {
-                let gain = (-c / c_scale).max(0.0);
-                let cost = (v / v_scale).max(1e-9);
-                let candidate = xi * (gain / (lambda * cost)).sqrt();
-                candidate.clamp((xi - move_limit).max(0.0), (xi + move_limit).min(1.0))
+            .zip(&whole)
+            .map(|(&xi, &whole)| {
+                (whole * share).clamp((xi - move_limit).max(0.0), (xi + move_limit).min(1.0))
             })
             .collect()
     };
+    let linear = pipeline.is_linear(beta);
     let volume_of = |candidate: &[f64]| -> f64 {
+        // The filter alone is linear: its sensitivities give the volume of
+        // every candidate exactly, without filtering it (mitcad#6549).
+        if linear {
+            let moved = candidate.iter().zip(x).zip(dv);
+            return volume + moved.map(|((new, old), v)| v * (new - old)).sum::<f64>();
+        }
         pipeline
             .forward(candidate, beta)
             .physical

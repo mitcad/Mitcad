@@ -514,42 +514,41 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         let label = format!("Place {designation} x{count}");
         let fastener = def.spacing.fastener.clone();
         let fastener_count = def.spacing.fastener_count;
-        let depth = self.undo_depth();
-        let mut placed = self.apply(|state| {
-            let mut placed: Option<Placed> = None;
-            let mut members = Vec::new();
-            for plan in &set.plans {
-                let made = make_part(state, plan, active)?;
-                members.push(made.component.expect("made"));
-                match &mut placed {
-                    None => placed = Some(made),
-                    Some(p) => {
-                        p.features.extend(made.features);
-                        p.warnings.extend(made.warnings);
+        self.all_or_nothing(|doc| {
+            let depth = doc.undo_depth();
+            let mut placed = doc.apply(|state| {
+                let mut placed: Option<Placed> = None;
+                let mut members = Vec::new();
+                for plan in &set.plans {
+                    let made = make_part(state, plan, active)?;
+                    members.push(made.component.expect("made"));
+                    match &mut placed {
+                        None => placed = Some(made),
+                        Some(p) => {
+                            p.features.extend(made.features);
+                            p.warnings.extend(made.warnings);
+                        }
                     }
                 }
+                let lead = members[0];
+                mark_set(state, &members, lead, &def)?;
+                if let (Some(rip), Some(last)) = (&set.rip, members.last()) {
+                    add_rip(state, *last, rip.clone())?;
+                }
+                let mut placed = placed.expect("one member at least");
+                placed.set = members;
+                placed.warnings.extend(set.warnings.iter().cloned());
+                Ok((label.clone(), placed))
+            })?;
+            // Each member fastened to its hosts (mitcad#497), in the same step.
+            if let (Some(part), Some(lead)) = (&fastener, placed.set.first().copied()) {
+                let mut warnings = Vec::new();
+                doc.fasten_set(lead, part, fastener_count, &mut warnings)?;
+                placed.warnings.extend(warnings);
+                doc.merge_undo(depth, &label);
             }
-            let lead = members[0];
-            mark_set(state, &members, lead, &def)?;
-            if let (Some(rip), Some(last)) = (&set.rip, members.last()) {
-                add_rip(state, *last, rip.clone())?;
-            }
-            let mut placed = placed.expect("one member at least");
-            placed.set = members;
-            placed.warnings.extend(set.warnings.iter().cloned());
-            Ok((label.clone(), placed))
-        })?;
-        // Each member fastened to its hosts (mitcad#497), in the same step.
-        if let (Some(part), Some(lead)) = (&fastener, placed.set.first().copied()) {
-            let mut warnings = Vec::new();
-            if let Err(e) = self.fasten_set(lead, part, fastener_count, &mut warnings) {
-                self.take_back(depth);
-                return Err(e);
-            }
-            placed.warnings.extend(warnings);
-            self.merge_undo(depth, &label);
-        }
-        Ok(placed)
+            Ok(placed)
+        })
     }
 
     fn fasten_set(
@@ -627,36 +626,35 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         let label = format!("Edit {}", lead_info.name);
         let fastener = def.spacing.fastener.clone();
         let fastener_count = def.spacing.fastener_count;
-        let depth = self.undo_depth();
-        let changed = self.apply(|state| {
-            let mut all = Vec::new();
-            for (i, plan) in set.plans.iter().enumerate() {
-                if i < keep {
-                    replace_member(state, plan, active, members[i])?;
-                    all.push(members[i]);
-                } else {
-                    let made = make_part(state, plan, active)?;
-                    all.push(made.component.expect("made"));
+        self.all_or_nothing(|doc| {
+            let depth = doc.undo_depth();
+            let changed = doc.apply(|state| {
+                let mut all = Vec::new();
+                for (i, plan) in set.plans.iter().enumerate() {
+                    if i < keep {
+                        replace_member(state, plan, active, members[i])?;
+                        all.push(members[i]);
+                    } else {
+                        let made = make_part(state, plan, active)?;
+                        all.push(made.component.expect("made"));
+                    }
                 }
+                for removal in &removals {
+                    crate::connect::apply_remove(state, removal)?;
+                }
+                mark_set(state, &all, all[0], &def)?;
+                if let (Some(rip), Some(last)) = (&set.rip, all.last()) {
+                    add_rip(state, *last, rip.clone())?;
+                }
+                Ok((label.clone(), changed))
+            })?;
+            if let Some(part) = &fastener {
+                let mut warnings = Vec::new();
+                doc.fasten_set(lead, part, fastener_count, &mut warnings)?;
+                doc.merge_undo(depth, &label);
             }
-            for removal in &removals {
-                crate::connect::apply_remove(state, removal)?;
-            }
-            mark_set(state, &all, all[0], &def)?;
-            if let (Some(rip), Some(last)) = (&set.rip, all.last()) {
-                add_rip(state, *last, rip.clone())?;
-            }
-            Ok((label.clone(), changed))
-        })?;
-        if let Some(part) = &fastener {
-            let mut warnings = Vec::new();
-            if let Err(e) = self.fasten_set(lead, part, fastener_count, &mut warnings) {
-                self.take_back(depth);
-                return Err(e);
-            }
-            self.merge_undo(depth, &label);
-        }
-        Ok(changed)
+            Ok(changed)
+        })
     }
 }
 

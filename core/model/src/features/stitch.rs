@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use super::face_refs::kernel_error;
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -83,6 +83,14 @@ impl FeatureInfo for StitchDef {
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         check_tolerance(value(self.tolerance))
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

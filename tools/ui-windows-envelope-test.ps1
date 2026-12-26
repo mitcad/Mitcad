@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser core/model/src/document/envelope.rs core/model/src/features/envelope
+# check-all sources: app/browser core/model/src/document/envelope.rs core/model/src/features/envelope core/model-leaves/src/features/envelope
 # check-all sources: core/model/src/features/envelope.rs core/model-api/src/components.rs tools/cli
 # Input-driven Windows UI test of a linked component shown by its envelope
 # (mitcad#1271) in the build VM (tools/ui-windows-lib.ps1 says how the

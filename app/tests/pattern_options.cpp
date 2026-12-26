@@ -221,12 +221,15 @@ void operationTests() {
   CHECK(def.size() == 1);
   CHECK(patternOperationOf(def) == newBodyOperation());
 
-  // Join applies to bodies only: a pattern of features or faces with the
-  // hidden choice left at Join has no `combine`.
+  // Join applies to bodies only: a pattern of features, faces or components
+  // with the hidden choice left at Join has no `combine`.
   setPatternOperation(def, QStringLiteral("features"), joinOperation());
   CHECK(!def.contains(QStringLiteral("combine")));
   def.insert(QStringLiteral("combine"), true);
   setPatternOperation(def, QStringLiteral("faces"), joinOperation());
+  CHECK(!def.contains(QStringLiteral("combine")));
+  def.insert(QStringLiteral("combine"), true);
+  setPatternOperation(def, QStringLiteral("components"), joinOperation());
   CHECK(!def.contains(QStringLiteral("combine")));
 
   // Older designs and imports: a definition already carrying the flag
@@ -238,13 +241,9 @@ void operationTests() {
   CHECK(newBodyOperation() == QStringLiteral("new_body"));
 }
 
-// The Operation row of every pattern of bodies (mitcad#5483): Rectangular
-// Pattern, Pattern on Path, Pattern at Points and Table Pattern take the
-// row Circular Pattern and Mirror have. New Body by default, then Join;
-// shown for the Pattern Type Bodies only, hidden for Features, Faces and
-// Components. Join of bodies saves `combine: true` and loads back as Join
-// for each pattern's definition; New Body leaves the definition as a
-// design made before saved it.
+// The Operation row the patterns of bodies share (mitcad#5483): New Body by
+// default, then Join; shown for the Pattern Type Bodies only, hidden for
+// Features, Faces and Components.
 void operationRowTests() {
   const mitcad::InputDef row = patternOperationInput(QStringLiteral("Join the copies"));
   CHECK(row.id == QStringLiteral("operation"));
@@ -263,22 +262,6 @@ void operationRowTests() {
       state.setChoice(QStringLiteral("object_type"), QString::fromLatin1(type));
       CHECK(row.visible(state) == (QString::fromLatin1(type) == QStringLiteral("bodies")));
     }
-  }
-
-  for (const char* kind : {"rectangular_pattern", "path_pattern", "pattern_at_points", "table_pattern"}) {
-    const QJsonObject made{{QStringLiteral("type"), QString::fromLatin1(kind)}};
-    QJsonObject joined = made;
-    setPatternOperation(joined, QStringLiteral("bodies"), joinOperation());
-    CHECK(joined.value(QStringLiteral("combine")) == QJsonValue(true));
-    CHECK(patternOperationOf(joined) == joinOperation());
-    // New Body: the definition as before, and it loads as New Body.
-    setPatternOperation(joined, QStringLiteral("bodies"), newBodyOperation());
-    CHECK(joined == made);
-    CHECK(patternOperationOf(made) == newBodyOperation());
-    // Components keep no `combine` (their copies are not joined).
-    QJsonObject components = made;
-    setPatternOperation(components, QStringLiteral("components"), joinOperation());
-    CHECK(components == made);
   }
 }
 

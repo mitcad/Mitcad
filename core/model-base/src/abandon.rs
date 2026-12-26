@@ -25,7 +25,7 @@
 //! after the import's given-up tries, mitcad#82).
 //!
 //! What a call's thread needs of the kernel comes as [`KernelCalls`]
-//! (mitcad#4444): the bridges' OCCT kernel (`core/ffi/src/kernel/abandon.rs`,
+//! (mitcad#4444): the bridges' OCCT kernel (`core/ffi-kernel/src/kernel/abandon.rs`,
 //! which lists the calls run here) gives its cancel scopes, its crash
 //! handlers and the import's worker stack, so that the time limit, the
 //! cancel and the count of calls given up live here, below the bridges,

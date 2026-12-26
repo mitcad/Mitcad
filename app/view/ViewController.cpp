@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "ViewController.hpp"
 #include "NavigationPreferences.hpp"
+#include "NewDesignMaterialBox.hpp"
 #include "GridSpacing.hpp"
 #include "DefaultView.hpp"
 #include "FaceProjection.hpp"
@@ -16,6 +17,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -91,8 +93,10 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/DesignSwitch.hpp"
 #include "../framework/DesignTags.hpp"
+#include "../framework/DesignWindows.hpp"
 #include "../framework/DocumentSession.hpp"
 #include "../files/BoardModelFolders.hpp"
+#include "../files/NewDesignMaterial.hpp"
 #include "../files/IamMissingFiles.hpp"
 #include "../files/NewDesignPreset.hpp"
 #include "../files/NewDesignSave.hpp"
@@ -123,6 +127,7 @@
 #include "../framework/PreferencesSearch.hpp"
 #include "../framework/CommandSearch.hpp"
 #include "../framework/CompactView.hpp"
+#include "CubeBodyChoice.hpp"
 #include "CubeBodyKeep.hpp"
 #include "CubePlace.hpp"
 #include "QuickSnapshot.hpp"
@@ -988,6 +993,11 @@ ViewController::ViewController(OcctViewer& viewer, CommandRegistry& registry, Do
   // hidden-edge styles draw the edges behind faces as chosen in any of them.
   connect(&HiddenEdgeStyleNotifier::instance(), &HiddenEdgeStyleNotifier::changed, this,
           [this] { m_viewer.setHiddenEdgeStyle(savedHiddenEdgeStyle()); });
+  // Preferences' Simulation Glyphs (mitcad#6728): the supports and loads of
+  // every open window's study.
+  connect(&simulate::GlyphStyleNotifier::instance(), &simulate::GlyphStyleNotifier::changed, this, [this] {
+    m_viewer.setSimulationGlyphsShaded(simulate::glyphStyle() == simulate::GlyphStyle::Shaded);
+  });
   // Preferences' Anti-aliasing (mitcad#5002): every open window's view
   // draws with the choice made, or previewed, in any of them.
   connect(&ViewportAntialiasingNotifier::instance(), &ViewportAntialiasingNotifier::changed, this,
@@ -1520,6 +1530,7 @@ void ViewController::apply() {
   m_viewer.setSketchPenPointer(savedSketchPenPointer());       // mitcad#3911
   m_viewer.setSketchPrecisionCross(savedSketchPrecisionCross()); // mitcad#4442
   m_viewer.setHiddenEdgeStyle(savedHiddenEdgeStyle());         // mitcad#3313
+  m_viewer.setSimulationGlyphsShaded(simulate::glyphStyle() == simulate::GlyphStyle::Shaded); // mitcad#6728
   m_viewer.setViewportAntialiasing(savedViewportAntialiasing()); // mitcad#5002
   m_viewer.setBodyEdgeLook(savedBodyEdgeLook());               // mitcad#3839
   m_viewer.setPlaneColor(savedPlaneColor());                   // mitcad#4680
@@ -1864,6 +1875,7 @@ void ViewController::showRenderImage() {
   if (!m_renderImage) {
     auto* dialog = new RenderImageDialog(m_host, m_viewer, m_window);
     m_renderImage = dialog;
+    markDesignWindow(dialog, QStringLiteral("render image"));
     // The live rendered view rests while the dialog renders (mitcad#5741).
     connect(dialog, &RenderImageDialog::busyChanged, this, [this, dialog](bool busy) {
       if (m_render != nullptr) {
@@ -1891,6 +1903,7 @@ void ViewController::showRenderEnvironment() {
   if (!m_renderEnvironment) {
     m_renderEnvironment =
         new RenderEnvironmentDialog(m_host, m_viewer, [this](bool on) { setRendered(on); }, m_window);
+    markDesignWindow(m_renderEnvironment, QStringLiteral("render environment"));
   }
   showDialog(m_renderEnvironment);
   if (!m_renderEnvironment->testAttribute(Qt::WA_DontShowOnScreen)) {
@@ -2087,9 +2100,9 @@ void ViewController::setCubeSize(int percent) {
 
 void ViewController::chooseCubeBody() {
   if (m_host.modelBusy()) {
-    m_host.showStatus(tr("The design is still being computed. Choose the body for the orientation cube when it is "
-                         "done."),
-                      NoticeLevel::Information);
+    if (const std::optional<CubeBodyNotice> refused = cubeBodyNotice(CubeBodyResult::Computing)) {
+      m_host.showStatus(refused->message, refused->level);
+    }
     return;
   }
   QJsonArray bodies;
@@ -2097,6 +2110,9 @@ void ViewController::chooseCubeBody() {
     bodies = m_host.model().queryArray(QStringLiteral("bodies"));
   } catch (const std::exception& e) {
     qWarning().noquote() << "Orientation cube bodies not read:" << e.what();
+    m_host.showStatus(tr("The design's bodies could not be read, so the orientation cube stays as it is. Try again."),
+                      NoticeLevel::Error);
+    return;
   }
   // The bodies by name; a name that repeats (bodies of several components)
   // numbered from its second one on.
@@ -2147,9 +2163,8 @@ void ViewController::chooseCubeBody() {
   if (index < 0 || index >= uids.size()) {
     return;
   }
-  if (!drawCubeBody(uids.at(index))) {
-    m_host.showStatus(tr("The chosen body has no faces to draw, so the orientation cube stays as it is."),
-                      NoticeLevel::Information);
+  if (const std::optional<CubeBodyNotice> refused = cubeBodyNotice(drawCubeBody(uids.at(index)))) {
+    m_host.showStatus(refused->message, refused->level);
     return;
   }
   qDebug().noquote() << QStringLiteral("Orientation cube body chosen: %1").arg(labels.at(index));
@@ -2189,28 +2204,19 @@ void ViewController::followCubeBody() {
     return;
   }
   const QString uid = CubeBodyKeeper::instance().kept()->body;
-  drawCubeBody(uid); // deleted, undone or without faces: the last copy stays
+  drawCubeBody(uid); // deleted, undone, not read or without faces: the last copy stays, without a message
 }
 
-bool ViewController::drawCubeBody(const QString& uid) {
-  std::shared_ptr<geometry::Shape> shape;
+CubeBodyResult ViewController::drawCubeBody(const QString& uid) {
+  const CubeBodyFound chosen = findCubeBody(m_host.model(), uid);
+  if (chosen.result != CubeBodyResult::Drawn) {
+    return chosen.result;
+  }
+  const QJsonObject& body = chosen.body;
+  const std::shared_ptr<geometry::Shape>& shape = chosen.shape;
   CubeBodyColors colors;
   gp_Trsf placement;
   try {
-    QJsonObject body;
-    for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("bodies"))) {
-      if (value.toObject().value(QStringLiteral("uid")).toString() == uid) {
-        body = value.toObject();
-        break;
-      }
-    }
-    if (body.isEmpty()) {
-      return false;
-    }
-    shape = m_host.model().bodyShape(uid);
-    if (!shape) {
-      return false;
-    }
     // Its appearance's colour and its faces' own (mitcad#6379), as the 3D
     // view draws them without textures (MainWindow::modelBodies); an
     // appearance the design does not have is the default look.
@@ -2261,15 +2267,19 @@ bool ViewController::drawCubeBody(const QString& uid) {
       }
     }
   } catch (const std::exception& e) {
-    qWarning().noquote() << "Orientation cube body not read:" << e.what();
-    return false;
+    return cubeBodyReadFailure(e);
   }
-  if (!m_viewer.setCubeBody(shape->occt(), placement, colors)) {
-    return false;
+  try {
+    if (!m_viewer.setCubeBody(shape->occt(), placement, colors)) {
+      return cubeBodyWithoutTriangles(shape->occt());
+    }
+  } catch (const std::exception& e) { // OCCT's copy or mesh of it failed
+    qWarning().noquote() << "Orientation cube body not drawn:" << e.what();
+    return CubeBodyResult::NotDrawn;
   }
   CubeBodyKeeper::instance().keep(KeptCubeBody{m_viewer.cubeBodyShown(), colors, uid,
                                                designSettingsKey(m_host.designFile()), m_host.designId()});
-  return true;
+  return CubeBodyResult::Drawn;
 }
 
 // ---------------------------------------------------------------------------
@@ -2761,6 +2771,12 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   groundFirstComponent->setToolTip(
       tr("Grounds a new design's Component1 and a first component you make; an inserted one always is"));
   control(generalForm, groundFirstComponent);
+  // Default material (mitcad#6570): the material new designs start with,
+  // of the built-in ones and My library's; also set by the Materials
+  // manager's Use for New Designs.
+  auto* newDesignMaterial = new NewDesignMaterialBox;
+  newDesignMaterial->setToolTip(tr("The material bodies of new designs are made of until you give them another"));
+  generalForm->addRow(tr("Default material:"), newDesignMaterial);
   // What an ordinary launch does (mitcad#3546, files/StartAction.hpp): the
   // Start page (the default), New design, Open last design or Browse for a
   // file; saved for the next launch, nothing to restart.
@@ -3066,6 +3082,28 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(simulationGpu, &QCheckBox::toggled, host, saving(applySimulationGpu));
   } else {
     connect(dialog.get(), &QDialog::accepted, simulationGpu, applySimulationGpu);
+  }
+  // How a study's supports and loads are drawn (mitcad#6728): lines by
+  // default, or lit cones and shafts. Saved when the dialog is accepted, at
+  // once in the Settings window; every open window draws them again. No
+  // mnemonic: the page's letters are taken.
+  auto* simulationGlyphs = new QComboBox;
+  simulationGlyphs->setObjectName(QStringLiteral("simulationGlyphs"));
+  simulationGlyphs->addItem(tr("Lines"), simulate::glyphStyleId(simulate::GlyphStyle::Lines));
+  simulationGlyphs->addItem(tr("Shaded"), simulate::glyphStyleId(simulate::GlyphStyle::Shaded));
+  simulationGlyphs->setCurrentIndex(simulationGlyphs->findData(simulate::glyphStyleId(simulate::glyphStyle())));
+  simulationGlyphs->setToolTip(tr("Draws a study's supports and loads as lines or as shaded cones and arrows"));
+  generalForm->addRow(tr("Simulation Glyphs:"), simulationGlyphs);
+  const auto applySimulationGlyphs = [simulationGlyphs] {
+    const simulate::GlyphStyle chosen = simulate::glyphStyleFromId(simulationGlyphs->currentData().toString());
+    if (simulate::setGlyphStyle(chosen)) {
+      qDebug().noquote() << QStringLiteral("Preferences: simulation glyphs %1").arg(simulate::glyphStyleId(chosen));
+    }
+  };
+  if (window != nullptr) {
+    connect(simulationGlyphs, &QComboBox::currentIndexChanged, host, saving(applySimulationGlyphs));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, simulationGlyphs, applySimulationGlyphs);
   }
   // The Browser's Features folder with the sketches each feature uses under
   // it (mitcad#1699), off by default. Saved when the dialog is accepted, at
@@ -6099,6 +6137,44 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, stepsChoice, applyStepsPlace);
   }
+  // Drag the Timeline out by its edge (mitcad#6989), in a row of its own in
+  // the page's Timeline section: on by default; off, a drag on the edge of
+  // the Floating layout's strip leaves it at the bottom, and View › Panels ›
+  // Timeline in Separate Window still puts it in its window. Applied to
+  // every window when the dialog is accepted, at once in the Settings
+  // window. No mnemonic, as the section's other rows.
+  auto* dragOut = new QCheckBox(tr("Drag the Timeline out by its edge"));
+  dragOut->setObjectName(QStringLiteral("timelineDragOut"));
+  dragOut->setChecked(timelineDragOut());
+  dragOut->setToolTip(tr("Off: the Floating layout's strip stays at the bottom when its edge is dragged"));
+  {
+    if (window != nullptr) {
+      // macOS sizes a check box a few pixels short of its text.
+      dragOut->ensurePolished();
+      dragOut->setMinimumWidth(dragOut->sizeHint().width() + 8);
+    }
+    auto* dragOutRow = new QHBoxLayout;
+    dragOutRow->addWidget(dragOut);
+    dragOutRow->addStretch(1);
+    if (window != nullptr) {
+      display->addRow(QString(), dragOutRow);
+    } else {
+      display->addRow(dragOutRow);
+    }
+  }
+  const auto applyDragOut = [dragOut] {
+    const bool on = dragOut->isChecked();
+    if (on != timelineDragOut()) {
+      qDebug().noquote() << QStringLiteral("Preferences: timeline drag-out %1")
+                                .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+    }
+    setTimelineDragOut(on);
+  };
+  if (window != nullptr) {
+    connect(dragOut, &QCheckBox::toggled, host, saving(applyDragOut));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, dragOut, applyDragOut);
+  }
   const auto applyRowSpacing = [rowSpacingChoice] {
     const BrowserRowSpacing chosen = browserRowSpacingFromId(rowSpacingChoice->currentData().toString());
     if (chosen != browserRowSpacing()) {
@@ -7406,8 +7482,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   *commit = [this, general, top, bottom, navigation, camera, cubeProjection, background,
              autosave, minutes, toleranceMillimetres, newDesignUnits, sketchPlaces, temperatureUnit, openInCurrent,
              openDesignsIn, designSwitchOrderChoice,
-             quitOnLastClose, lockDesigns, idleMinutes, newDesignSave, newDesignPreset, groundFirstComponent, startAction,
-             warnAfterDrag,
+             quitOnLastClose, lockDesigns, idleMinutes, newDesignSave, newDesignPreset, groundFirstComponent,
+             newDesignMaterial, startAction, warnAfterDrag,
              cacheBox, updatesBox, slicerBox, remoteBox, renderWorker,
              renderDevice, debugLog, debugLogApplied, texturesBox, agentsBox, chatBox, fontsBox, layoutChoice,
              layoutApplied, themeChoice, languageChoice] {
@@ -7561,6 +7637,19 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
       qDebug().noquote() << QStringLiteral("Preferences: ground first component %1")
                                 .arg(chosen.groundFirstComponent ? QStringLiteral("on") : QStringLiteral("off"));
     }
+    // Default material (mitcad#6570): one the box was not changed from
+    // stays as it is saved now, as the Materials manager may have set
+    // another while the Settings window is open.
+    const QString materialSaved = savedNewDesignMaterial();
+    chosen.newDesignMaterial = newDesignMaterial->chosen();
+    if (chosen.newDesignMaterial == general->newDesignMaterial) {
+      chosen.newDesignMaterial = materialSaved;
+      newDesignMaterial->showSaved(materialSaved);
+    }
+    const bool newDesignMaterialChanged = chosen.newDesignMaterial != materialSaved;
+    if (newDesignMaterialChanged) {
+      qDebug().noquote() << QStringLiteral("Preferences: default material %1").arg(chosen.newDesignMaterial);
+    }
     chosen.startAction = startAction->currentData().toString();
     if (chosen.startAction != general->startAction) {
       qDebug().noquote() << QStringLiteral("Preferences: start action %1").arg(chosen.startAction);
@@ -7650,6 +7739,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     // first component too (mitcad#6033).
     if (newDesignUnitsChanged && (chosen.newDesignUnits != general->newDesignUnits || groundFirstChanged)) {
       newDesignUnitsChanged();
+    }
+    if (newDesignMaterialChanged) {
+      emit NewDesignMaterialNotifier::instance().changed(); // mitcad#6570
     }
     *general = chosen;
     qDebug().noquote() << QStringLiteral("Preferences: navigation %1, zoom to cursor %2, reverse zoom %3, "
@@ -7885,6 +7977,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(newDesignSave, &QComboBox::currentIndexChanged, host, changed);
     connect(newDesignPreset, &QComboBox::currentIndexChanged, host, changed);
     connect(groundFirstComponent, &QCheckBox::toggled, host, changed);
+    connect(newDesignMaterial, &QComboBox::currentIndexChanged, host, changed);
     connect(startAction, &QComboBox::currentIndexChanged, host, changed);
     connect(warnAfterDrag, &QCheckBox::toggled, host, changed);
     connect(cacheBox, &CachePreferencesBox::changed, host, changed);
@@ -8507,6 +8600,10 @@ void ViewController::showShortcutOverview() {
                   QKeySequence(QKeySequence::Save).toString(QKeySequence::NativeText),
                   QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S).toString(QKeySequence::NativeText)}
           .join(QStringLiteral(", "));
+  // Copy and Paste outside sketches (mitcad#6585).
+  const QString clipboardKeys = QStringList{QKeySequence(QKeySequence::Copy).toString(QKeySequence::NativeText),
+                                            QKeySequence(QKeySequence::Paste).toString(QKeySequence::NativeText)}
+                                    .join(QStringLiteral(", "));
 #ifdef Q_OS_MACOS
   const QString deleteKeys = tr("Delete, Backspace");
 #else
@@ -8519,7 +8616,8 @@ void ViewController::showShortcutOverview() {
                                         {tr("Tab"), tr("The next value box of a sketch tool")},
                                         {deleteKeys, tr("Delete the selection")},
                                         {tr("F2"), tr("Rename in the Browser or history; Return activates")},
-                                        {fileKeys, tr("Open, Save, Save As")}}) {
+                                        {fileKeys, tr("Open, Save, Save As")},
+                                        {clipboardKeys, tr("Copy and paste the selected components and bodies")}}) {
     fixedKeys.rows.append({key, what, QStringLiteral("key.%1").arg(fixedKeys.rows.size()), QString()});
   }
   groups.append(fixedKeys);

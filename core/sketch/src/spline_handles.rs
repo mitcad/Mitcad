@@ -21,9 +21,24 @@
 //!   refused. An end a tangency holds keeps its direction (only the
 //!   length is free); an end a smooth join holds follows the join, so a
 //!   handle constraint there is redundant or in conflict as any other.
+//! - A merge of points and the repairs keep a relation of the handles of two
+//!   fit points; it goes when both are then at one fit point
+//!   (`share_fit_point`) or the spline no longer has one (`any_lost`,
+//!   mitcad#6584). Remove Point drops what names a handle it takes away
+//!   (`SketchEdit::drop_lost_handles`, mitcad#6586), and so do Trim, Break
+//!   and Split at Point, whose pieces are splines by control points without
+//!   handles (`reshape` in `modify.rs`, mitcad#6891).
 //! - Handle lengths are in sketch millimetres (fit point to tip, as drawn);
 //!   angles go from the handle to a line's direction (start to end,
 //!   reversed with `reverse`), a sketch axis's, or another handle's.
+//! - With other geometry (mitcad#6707): a handle as long as a line
+//!   (`handle_equal`), on one line with one (`handle_collinear`) and
+//!   tangent to a circle or an arc (`handle_tangent`); and its tip as a
+//!   point ([`crate::Ref::Tip`], written as the handle) in the point slots
+//!   of Coincident, Horizontal, Vertical, Symmetry and the distances. In
+//!   the solve a point of its own stands at the tip
+//!   ([`mitcad_solver::Constraint::HandleTip`]) and a line from the fit
+//!   point to it for the handle; neither adds freedom.
 //!
 //! [`Solved::store`]: crate::solve::Solved::store
 
@@ -32,13 +47,13 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use super::geometry::{Curve2, P2, add, cross, dot, scale, sub};
+use super::geometry::{Curve2, Nurbs, P2, add, cross, dot, scale, sub};
 use super::spline_tangents::HandleSide;
 use crate::ids::{EntityUid, IdError};
 
 /// A tangent handle of a fit point spline: the tip on `side` of its fit
 /// point `point`. Written `"c4:p3:after"` or `"c4:p3:before"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HandleRef {
     pub curve: EntityUid,
     pub point: EntityUid,
@@ -119,6 +134,75 @@ impl HandleRef {
     /// The fit point it is at, the same for both sides.
     pub fn fit_point(self) -> (EntityUid, EntityUid) {
         (self.curve, self.point)
+    }
+
+    /// Whether a spline through `points` (in order; `closed` for a closed
+    /// one) has it: an open spline has no handle before its start or after
+    /// its end.
+    pub fn is_in(self, points: &[EntityUid], closed: bool) -> bool {
+        let Some(j) = points.iter().position(|p| *p == self.point) else {
+            return false;
+        };
+        closed
+            || match self.side {
+                HandleSide::Before => j > 0,
+                HandleSide::After => j + 1 < points.len(),
+            }
+    }
+}
+
+/// Whether two of the handles a constraint or dimension names are at one
+/// fit point of one spline, so that it says nothing (mitcad#6584): the same
+/// handle twice, or its two sides, which share one tangent and which
+/// [`check_two`] refuses. The handles of two fit points of one spline are
+/// two, as are those of two splines that share a fit point.
+pub(crate) fn share_fit_point(handles: &[HandleRef]) -> bool {
+    handles
+        .iter()
+        .enumerate()
+        .any(|(i, h)| handles[..i].iter().any(|o| o.fit_point() == h.fit_point()))
+}
+
+/// Whether a spline no longer has one of the `handles` a constraint or
+/// dimension names (mitcad#6584): a spline whose own two ends a repair
+/// joined, or one a removed duplicate that ran the other way went into, has
+/// no handle where one of its ends had it.
+pub(crate) fn any_lost(index: &crate::EntityIndex<'_>, handles: &[HandleRef]) -> bool {
+    handles
+        .iter()
+        .any(|h| match index.get(h.curve).map(|e| &e.kind) {
+            Some(crate::EntityKind::FittedSpline { points, closed, .. }) => {
+                !h.is_in(points, *closed)
+            }
+            _ => true,
+        })
+}
+
+impl crate::edit::SketchEdit<'_> {
+    /// Drops the constraints and dimensions that name a tangent handle its
+    /// spline no longer has ([`any_lost`], mitcad#6586). The fit point's own
+    /// tangent stays, so the curve keeps its direction there. Returns what
+    /// it dropped.
+    pub(crate) fn drop_lost_handles(&mut self) -> std::collections::BTreeSet<crate::ConstraintUid> {
+        let index = crate::EntityIndex::new(&self.def.entities);
+        let lost: std::collections::BTreeSet<crate::ConstraintUid> = self
+            .def
+            .constraints
+            .iter()
+            .filter(|c| any_lost(&index, &c.kind.handles()))
+            .map(|c| c.id)
+            .chain(
+                self.def
+                    .dimensions
+                    .iter()
+                    .filter(|d| any_lost(&index, &d.kind.handles()))
+                    .map(|d| d.id),
+            )
+            .collect();
+        if !lost.is_empty() {
+            self.drop_constraints(&lost);
+        }
+        lost
     }
 }
 
@@ -262,6 +346,48 @@ pub fn handle_vector(
     Some(sub(tip, fit.at))
 }
 
+/// Where a handle's tip is in `handles` (a solve's, mitcad#6707), none for
+/// a handle it does not have.
+pub fn handle_tip(
+    handles: &std::collections::BTreeMap<EntityUid, Vec<FitHandle>>,
+    h: HandleRef,
+) -> Option<P2> {
+    let fit = handles.get(&h.curve)?.iter().find(|f| f.point == h.point)?;
+    match h.side {
+        HandleSide::Before => fit.before,
+        HandleSide::After => fit.after,
+    }
+}
+
+/// Where a handle's tip is by a spline as stored (mitcad#6707): the curve
+/// the solve makes through its fit points where `at` has them, with their
+/// own tangents. None for another curve and a side it has no handle on.
+pub(crate) fn stored_tip(
+    kind: &crate::EntityKind,
+    h: HandleRef,
+    at: impl Fn(EntityUid) -> Option<P2>,
+) -> Option<P2> {
+    let crate::EntityKind::FittedSpline {
+        points,
+        closed,
+        tangents,
+    } = kind
+    else {
+        return None;
+    };
+    let places: Vec<P2> = points.iter().map(|p| at(*p)).collect::<Option<_>>()?;
+    let own = super::spline_tangents::by_point(points, tangents);
+    let made = mitcad_solver::fitted_spline_2d(&places, *closed, &own)?;
+    let curve = Curve2::Nurbs(Nurbs {
+        degree: made.degree,
+        control: made.control_points,
+        weights: made.weights,
+        knots: made.knots,
+    });
+    let handles = fit_handles(points, *closed, &at, &curve)?;
+    handle_tip(&[(h.curve, handles)].into_iter().collect(), h)
+}
+
 /// The angle from a handle's vector `a` to the direction `b` (reversed
 /// with `reverse`), 0 to pi.
 pub fn handle_angle(a: P2, b: P2, reverse: bool) -> f64 {
@@ -349,9 +475,10 @@ pub(crate) fn check_two(what: &str, a: HandleRef, b: HandleRef) -> Result<(), St
     Ok(())
 }
 
-/// Checks the handles of a handle constraint (`what` names it) against the
-/// sketch: [`check_handle`] for each and [`check_handle_to`] or
-/// [`check_two`] for what it relates them to. Nothing for another kind.
+/// Checks the handles of a constraint (`what` names it) against the
+/// sketch: [`check_handle`] for each and [`check_handle_to`] for what it
+/// relates them to, and the handles whose tips it takes as points
+/// (mitcad#6707). Nothing for a kind that names none.
 pub(crate) fn check_constraint(
     index: &crate::EntityIndex<'_>,
     equations: &[crate::equation::EquationCurve],
@@ -363,17 +490,92 @@ pub(crate) fn check_constraint(
         K::HandleHorizontal { handle } | K::HandleVertical { handle } => {
             check_handle(index, equations, what, *handle)
         }
-        K::HandleParallel { handle, to } | K::HandlePerpendicular { handle, to } => {
+        K::HandleParallel { handle, to }
+        | K::HandlePerpendicular { handle, to }
+        | K::HandleCollinear { handle, to }
+        | K::HandleEqual { a: handle, b: to } => {
             check_handle(index, equations, what, *handle)?;
             check_handle_to(index, equations, what, *handle, *to)
         }
-        K::HandleEqual { a, b } => {
-            check_handle(index, equations, what, *a)?;
-            check_handle(index, equations, what, *b)?;
-            check_two(what, *a, *b)
+        K::HandleTangent { handle, curve } => {
+            check_handle(index, equations, what, *handle)?;
+            let name = curve.curve_name();
+            let e = index
+                .get(*curve)
+                .ok_or_else(|| format!("{what}: {name} does not exist"))?;
+            if !matches!(
+                e.kind,
+                crate::EntityKind::Circle { .. } | crate::EntityKind::Arc { .. }
+            ) {
+                return Err(format!("{what}: {name} is not a circle or an arc"));
+            }
+            Ok(())
         }
-        _ => Ok(()),
+        _ => {
+            check_tips(index, equations, what, &kind.tips())?;
+            let K::Coincident { point, entity } = kind else {
+                return Ok(());
+            };
+            // The tip on what it hangs on says nothing it could keep.
+            for (tip, other) in [(point, entity), (entity, point)] {
+                let Some(h) = tip.tip() else {
+                    continue;
+                };
+                if *other == crate::Ref::Point(h.point) {
+                    return Err(format!(
+                        "{what}: a handle's tip cannot be at the handle's own fit point"
+                    ));
+                }
+                if *other == crate::Ref::Curve(h.curve) {
+                    return Err(format!(
+                        "{what}: a handle's tip cannot be held on its own spline"
+                    ));
+                }
+            }
+            Ok(())
+        }
     }
+}
+
+/// Checks the handles whose tips a constraint or dimension takes as points
+/// (mitcad#6707): each one its spline has, and not the two sides of one
+/// fit point.
+fn check_tips(
+    index: &crate::EntityIndex<'_>,
+    equations: &[crate::equation::EquationCurve],
+    what: &str,
+    tips: &[HandleRef],
+) -> Result<(), String> {
+    for (i, h) in tips.iter().enumerate() {
+        check_handle(index, equations, what, *h)?;
+        for other in &tips[..i] {
+            check_two(what, *other, *h)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether a constraint or dimension that names these handles says nothing
+/// (mitcad#6707): one fit point's handles twice, or, for a `coincident`, a
+/// tip at its own fit point or on its own spline. `operands` are its
+/// references with a tip as itself.
+pub(crate) fn names_twice(
+    operands: &[crate::Ref],
+    handles: &[HandleRef],
+    coincident: bool,
+) -> bool {
+    let shared = handles.iter().enumerate().any(|(i, h)| {
+        handles[..i]
+            .iter()
+            .any(|other| other.fit_point() == h.fit_point())
+    });
+    shared
+        || (coincident
+            && operands.iter().any(|r| match *r {
+                crate::Ref::Point(p) => handles.iter().any(|h| h.point == p),
+                crate::Ref::Curve(c) => handles.iter().any(|h| h.curve == c),
+                crate::Ref::Mid(_) | crate::Ref::Tip(_) => false,
+            }))
 }
 
 /// [`check_constraint`] for a handle dimension.
@@ -390,6 +592,97 @@ pub(crate) fn check_dimension(
             check_handle(index, equations, what, *handle)?;
             check_handle_to(index, equations, what, *handle, *to)
         }
-        _ => Ok(()),
+        _ => check_tips(index, equations, what, &kind.tips()),
+    }
+}
+
+impl crate::edit::SketchEdit<'_> {
+    /// How many degrees of freedom the constraint `id` just added gives the
+    /// sketch before it takes any (mitcad#6707): two for each fit point it
+    /// is the first to name a handle of, whose tangent the solve `before`
+    /// took as given, one where a tangency holds the direction there, none
+    /// where a smooth join holds the end. With them in the freedom before,
+    /// a constraint that is redundant only in part (Collinear with a line
+    /// the fit point lies on already) still takes some away
+    /// ([`crate::edit::Freedom::implied_in_full`]).
+    pub fn freed_by(&self, id: crate::ConstraintUid, before: &crate::solve::Solved) -> usize {
+        use super::spline_tangents::{HandleDrag, held_ends};
+        let Some(c) = self.def.constraints.iter().find(|c| c.id == id) else {
+            return 0;
+        };
+        let mut fit_points: Vec<(EntityUid, EntityUid)> =
+            c.kind.handles().iter().map(|h| h.fit_point()).collect();
+        fit_points.sort();
+        fit_points.dedup();
+        fit_points
+            .into_iter()
+            .filter(|(curve, point)| {
+                let free = before.tangents.get(curve);
+                !free.is_some_and(|f| f.iter().any(|(p, _)| p == point))
+            })
+            .map(|(curve, point)| {
+                let Some(crate::EntityKind::FittedSpline { points, closed, .. }) =
+                    self.def.entity(curve).map(|e| &e.kind)
+                else {
+                    return 0;
+                };
+                let ends = held_ends(&self.def, before, curve, points, *closed);
+                let held = if points.first() == Some(&point) {
+                    ends[0]
+                } else if points.last() == Some(&point) {
+                    ends[1]
+                } else {
+                    HandleDrag::Free
+                };
+                match held {
+                    HandleDrag::Held => 0,
+                    HandleDrag::Length => 1,
+                    _ => 2,
+                }
+            })
+            .sum()
+    }
+
+    /// For the constraint `id` just added between a handle or its tip and
+    /// other geometry (mitcad#6707): the sketch's positions set to its
+    /// solution with everything but the handles' own splines held still
+    /// (fixes the definition does not keep), the splines' points held too,
+    /// so that the handle goes to the geometry. That solution is the start
+    /// of the edit's own solve, which then has nothing to move. Whether it
+    /// did: nothing changes for any other constraint, nor where the handle
+    /// cannot meet the geometry as it is, when the solve moves both.
+    pub fn place_handle(&mut self, id: crate::ConstraintUid) -> bool {
+        use crate::ConstraintKind as K;
+        let Some(kind) = self
+            .def
+            .constraints
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.kind.clone())
+        else {
+            return false;
+        };
+        let with_geometry = match &kind {
+            K::HandleCollinear { to, .. } | K::HandleEqual { b: to, .. } => to.handle().is_none(),
+            K::HandleTangent { .. } => true,
+            _ => !kind.tips().is_empty(),
+        };
+        if !with_geometry {
+            return false;
+        }
+        let handles = kind.handles();
+        let mut held = self.def.clone();
+        for e in &mut held.entities {
+            if !handles.iter().any(|h| h.curve == e.id) {
+                e.fixed = true;
+            }
+        }
+        match self.solve_def(&held) {
+            Ok(solved) if solved.status.conflicts.is_empty() => {
+                solved.store(&mut self.def.entities);
+                true
+            }
+            _ => false,
+        }
     }
 }

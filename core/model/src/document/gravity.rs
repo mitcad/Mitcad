@@ -11,7 +11,8 @@ use crate::gravity::{Gravity, GravitySource, unit};
 use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
 
-type Vec3 = [f64; 3];
+#[doc(hidden)]
+pub type Vec3 = [f64; 3];
 
 impl<K: Kernel> Document<K> {
     /// The design's direction of gravity, None without one.

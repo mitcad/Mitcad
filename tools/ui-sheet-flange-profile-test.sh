@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/MainWindowSheet.cpp app/MainWindow.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSession.hpp app/browser/DocumentHost.hpp
-# check-all sources: core/model/src/sheet core/model/src/features/sheet_folded.rs core/model/src/document/flange_profile.rs
+# check-all sources: core/model/src/sheet core/model-leaves/src/sheet core/model/src/features/sheet_folded.rs core/model/src/document/flange_profile.rs
 # check-all sources: tools/ui-scripts/sheet-flange-profile.mitcad-ui tools/ui-scripts/sheet-flange-profile.json tools/cli
 # A Flange's profile sketch edited from its panel (mitcad#1648, GitHub
 # mitcad/Mitcad#237) through the real UI, the shared input script

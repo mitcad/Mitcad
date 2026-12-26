@@ -18,3 +18,5 @@ serde_json.workspace = true
 # The api's queries for the mock kernel, compiled there once, below this
 # crate (mitcad#3741).
 mitcad-model-tests-support-queries = { path = "../support-queries" }
+# Its count of the operations computed, for the CAM tests (mitcad#6409).
+mitcad-model-cam = { path = "../../model-cam", features = ["testing"] }

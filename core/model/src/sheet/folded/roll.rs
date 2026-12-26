@@ -91,7 +91,7 @@ const CHART_CURVES: u32 = 50;
 /// Ends of curves this near are joined; a turn this small between pieces is
 /// none (they run on tangent).
 const JOINED: f64 = 1e-6;
-const TANGENT: f64 = 1e-6;
+pub(super) const TANGENT: f64 = 1e-6;
 
 fn sub2(a: P2, b: P2) -> P2 {
     [a[0] - b[0], a[1] - b[1]]
@@ -130,7 +130,7 @@ fn unit2(a: P2) -> Option<P2> {
 /// from the angle `start` turning through `sweep` (counter-clockwise
 /// positive).
 #[derive(Debug, Clone, Copy)]
-enum Piece {
+pub(super) enum Piece {
     Line {
         a: P2,
         b: P2,
@@ -149,14 +149,14 @@ impl Piece {
         [c[0] + rho * co, c[1] + rho * s]
     }
 
-    fn start(&self) -> P2 {
+    pub(super) fn start(&self) -> P2 {
         match *self {
             Piece::Line { a, .. } => a,
             Piece::Arc { c, rho, start, .. } => Self::on_arc(c, rho, start),
         }
     }
 
-    fn end(&self) -> P2 {
+    pub(super) fn end(&self) -> P2 {
         match *self {
             Piece::Line { b, .. } => b,
             Piece::Arc {
@@ -169,7 +169,7 @@ impl Piece {
     }
 
     /// The unit direction of travel at the fraction `f` along the piece.
-    fn direction(&self, f: f64) -> P2 {
+    pub(super) fn direction(&self, f: f64) -> P2 {
         match *self {
             Piece::Line { a, b } => unit2(sub2(b, a)).unwrap_or([1.0, 0.0]),
             Piece::Arc { start, sweep, .. } => {
@@ -187,7 +187,7 @@ impl Piece {
         }
     }
 
-    fn reversed(&self) -> Piece {
+    pub(super) fn reversed(&self) -> Piece {
         match *self {
             Piece::Line { a, b } => Piece::Line { a: b, b: a },
             Piece::Arc {
@@ -212,7 +212,7 @@ impl Piece {
 
     /// The piece moved `d` to the left (`to_left`) or the right of its
     /// travel; none where an arc's radius would vanish.
-    fn offset(&self, d: f64, to_left: bool) -> Option<Piece> {
+    pub(super) fn offset(&self, d: f64, to_left: bool) -> Option<Piece> {
         match *self {
             Piece::Line { a, b } => {
                 let n = left(unit2(sub2(b, a))?);
@@ -315,6 +315,27 @@ impl Piece {
         }
     }
 
+    /// The piece moved by `d` (mitcad#6670).
+    pub(super) fn moved(&self, d: P2) -> Piece {
+        match *self {
+            Piece::Line { a, b } => Piece::Line {
+                a: add2(a, d),
+                b: add2(b, d),
+            },
+            Piece::Arc {
+                c,
+                rho,
+                start,
+                sweep,
+            } => Piece::Arc {
+                c: add2(c, d),
+                rho,
+                start,
+                sweep,
+            },
+        }
+    }
+
     /// The greatest first coordinate of the piece (mitcad#5243).
     fn greatest_r(&self) -> f64 {
         -self.mirrored().least_r()
@@ -346,11 +367,11 @@ impl Piece {
 }
 
 /// The words of [`chain`]'s refusals for a profile or (mitcad#5243) a path.
-struct ChainWords {
-    not_line_or_arc: &'static str,
-    gone: &'static str,
-    no_length: &'static str,
-    not_joined: &'static str,
+pub(super) struct ChainWords {
+    pub(super) not_line_or_arc: &'static str,
+    pub(super) gone: &'static str,
+    pub(super) no_length: &'static str,
+    pub(super) not_joined: &'static str,
 }
 
 const PROFILE_WORDS: ChainWords = ChainWords {
@@ -371,7 +392,7 @@ const PATH_WORDS: ChainWords = ChainWords {
 
 /// The profile's curves as pieces in sketch coordinates, each turned to run
 /// on from the one before it: the first runs away from the second.
-fn chain(
+pub(super) fn chain(
     solved: &crate::sketch::solve::Solved,
     curves: &[crate::ids::EntityUid],
     words: &ChainWords,
@@ -424,12 +445,12 @@ fn chain(
 
 /// Sketch coordinates to the half-plane's `[r, h]`: `r` from the axis
 /// towards the profile, `h` along the axis line.
-struct HalfPlane {
-    origin: P2,
-    r: P2,
-    h: P2,
+pub(super) struct HalfPlane {
+    pub(super) origin: P2,
+    pub(super) r: P2,
+    pub(super) h: P2,
     /// The map turns the sketch over (left and right swap).
-    flipped: bool,
+    pub(super) flipped: bool,
 }
 
 impl HalfPlane {
@@ -444,7 +465,7 @@ impl HalfPlane {
         dot2(v, self.h).atan2(dot2(v, self.r))
     }
 
-    fn piece(&self, p: &Piece) -> Piece {
+    pub(super) fn piece(&self, p: &Piece) -> Piece {
         match *p {
             Piece::Line { a, b } => Piece::Line {
                 a: self.point(a),
@@ -468,7 +489,7 @@ impl HalfPlane {
 /// The profile with a bend of the inside radius `radius` at every corner
 /// between two lines (the corner its virtual sharp, the lines set back from
 /// it as a Contour Flange's are); a corner beside an arc is refused.
-fn with_bends(
+pub(super) fn with_bends(
     pieces: &[Piece],
     material_left: bool,
     t: f64,
@@ -549,7 +570,7 @@ fn with_bends(
 
 /// The inside radius of an arc of the front (`material_left` the side of
 /// the material behind it).
-fn inside_radius(rho: f64, sweep: f64, material_left: bool, t: f64) -> f64 {
+pub(super) fn inside_radius(rho: f64, sweep: f64, material_left: bool, t: f64) -> f64 {
     if Piece::towards_centre(sweep, material_left) {
         rho - t
     } else {
@@ -559,7 +580,7 @@ fn inside_radius(rho: f64, sweep: f64, material_left: bool, t: f64) -> f64 {
 
 /// The section turned into the body: the front, its end, the back run
 /// backwards, its start.
-fn section(front: &[Piece], back: &[Piece]) -> Result<ProfileRegion, String> {
+pub(super) fn section(front: &[Piece], back: &[Piece]) -> Result<ProfileRegion, String> {
     let mut geometry: Vec<SegmentGeometry> = front.iter().map(Piece::geometry).collect();
     let (front_start, front_end) = (front[0].start(), front[front.len() - 1].end());
     let (back_start, back_end) = (back[0].start(), back[back.len() - 1].end());
@@ -683,7 +704,7 @@ fn built_section(
 
 /// The front developed across the blank: its pieces with their chart y,
 /// and the blank's width.
-fn across(front: &[Piece], front_left: bool, t: f64, k: f64) -> (Vec<RolledPiece>, f64) {
+pub(super) fn across(front: &[Piece], front_left: bool, t: f64, k: f64) -> (Vec<RolledPiece>, f64) {
     let mut width = 0.0;
     let mut pieces = Vec::with_capacity(front.len());
     for piece in front {
@@ -707,7 +728,7 @@ fn across(front: &[Piece], front_left: bool, t: f64, k: f64) -> (Vec<RolledPiece
 
 /// The least and the greatest first coordinate of the section, its
 /// thickness with it (mitcad#5243).
-fn radial_extent(front: &[Piece], back: &[Piece]) -> (f64, f64) {
+pub(super) fn radial_extent(front: &[Piece], back: &[Piece]) -> (f64, f64) {
     front
         .iter()
         .chain(back)
@@ -1463,7 +1484,7 @@ pub(super) struct RollEdge {
 }
 
 /// Whether a boundary edge of a domain is joined to another domain already.
-fn joined_edge(state: &SheetState, domain: SheetDomainRef, edge: &MaterialEdge) -> bool {
+pub(super) fn joined_edge(state: &SheetState, domain: SheetDomainRef, edge: &MaterialEdge) -> bool {
     state.joins.iter().any(|p| {
         [&p.first, &p.second]
             .iter()

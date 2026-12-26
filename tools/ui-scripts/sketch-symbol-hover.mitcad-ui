@@ -116,7 +116,7 @@ wait-idle
 # Vertical the preview shows c5 alone.
 mark
 key a
-wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-log '^Sketch dimensions hidden, constraints hidden$' 10
 wait-idle
 mark
 sketch-move 10 16

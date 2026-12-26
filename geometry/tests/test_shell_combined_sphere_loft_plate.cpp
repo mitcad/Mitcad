@@ -795,6 +795,46 @@ void test_narrow_parts_kept() {
   CHECK(std::abs(volume_of(again.shape->occt()) - volume) <= 1.0e-9 * volume);
 }
 
+// (mitcad#6070) The body without its narrow parts with how much it changes
+// left for later, as the kernel's wall without them asks for it: the same
+// body and parts, and the answer is the one given at once. A body that
+// changes by more than its parts may hold is not the body without them.
+void test_narrow_parts_measured_later() {
+  const ShapePtr body = combined_body();
+  if (!body) {
+    return;
+  }
+  const std::vector<std::string> open = removed_faces();
+  std::set<int> removed;
+  for (int f = 0; f < body->face_count(); ++f) {
+    for (const std::string& name : body->face_names(f)) {
+      if (std::find(open.begin(), open.end(), name) != open.end()) {
+        removed.insert(f);
+      }
+    }
+  }
+  const g::detail::NarrowParts at_once = g::detail::without_narrow_parts(*body, removed, 2.0);
+  g::detail::NarrowParts later = g::detail::without_narrow_parts(*body, removed, 2.0, false);
+  CHECK(at_once.shape != nullptr);
+  CHECK(later.shape != nullptr);
+  if (!at_once.shape || !later.shape) {
+    return;
+  }
+  CHECK(later.parts == at_once.parts);
+  CHECK(later.removed == at_once.removed);
+  CHECK(later.allowed == at_once.allowed);
+  CHECK(later.allowed > 0.0);
+  const double volume = volume_of(at_once.shape->occt());
+  const double changed = std::abs(volume_of(body->occt()) - volume);
+  std::printf("the narrow parts: %.6f mm3 of the %.6f allowed\n", changed, later.allowed);
+  CHECK(std::abs(volume_of(later.shape->occt()) - volume) <= 1.0e-9 * volume);
+  CHECK(g::detail::narrow_parts_gone(*body, later));
+  CHECK(changed > 0.01);
+  later.allowed = 0.1 * changed;
+  CHECK(!g::detail::narrow_parts_gone(*body, later));
+  CHECK(!g::detail::narrow_parts_gone(*body, g::detail::NarrowParts()));
+}
+
 void test_rounded_1() { check_rounded(1.0, true); }
 void test_rounded_2() { check_rounded(2.0, true); }
 void test_rounded_2_without_tangent_chain() { check_rounded(2.0, false); }
@@ -824,6 +864,7 @@ MITCAD_BUNDLED_TEST_ARGS(shell_combined_sphere_loft_plate) {
   }
   if (part.empty() || part == "narrow_parts_kept") {
     test::guarded("test_narrow_parts_kept", test::test_narrow_parts_kept);
+    test::guarded("test_narrow_parts_measured_later", test::test_narrow_parts_measured_later);
   }
   if (!part.empty() && part != "rounded_1" && part != "rounded_2" && part != "sharp_1" && part != "sharp_2" &&
       part != "narrow_parts_kept") {

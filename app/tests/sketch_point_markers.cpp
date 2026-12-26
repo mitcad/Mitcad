@@ -135,7 +135,6 @@ void orderTests() {
     // Strokes, then markers, then balls, as highlightPassOrder says (the
     // overlay's log reads it there).
     CHECK(markersOverHighlights(order));
-    CHECK(order == highlightPassOrder());
     CHECK(order.size() == 3 && order.front() == HighlightPass::Strokes && order.back() == HighlightPass::Balls);
     // The highlight between the points is the selection's blue.
     CHECK(alike(image.pixelColor(10, 20), kSelection, 8));

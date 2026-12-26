@@ -6,11 +6,13 @@
 # the reference models), imported with mitcad-cli import-fcstd. Per
 # document: no fallback, and the volume of the last feature checked (the
 # Body's tip: all the Body's solids together) within the bounds given,
-# FreeCAD's stored volume within 1e-6 of it relative. No object and no
-# feature of the history may fall back to FreeCAD's stored shape: a document
-# known to fall back is listed by its id in the lab queue of the
-# MITCAD_FCSTD_CORPUS folders and skipped (lab-queue.cmake, mitcad#2739; the
-# fourth field that allowed fallbacks is gone).
+# FreeCAD's stored volume within 1e-6 of it relative; and, where they are
+# listed (`outcomes`), the outcomes of the objects a report was about, read
+# from the same import's report. No object and no feature of the history may
+# fall back to FreeCAD's stored shape: a document known to fall back is
+# listed by its id in the lab queue of the MITCAD_FCSTD_CORPUS folders and
+# skipped (lab-queue.cmake, mitcad#2739; the fourth field that allowed
+# fallbacks is gone).
 #
 # Skipped when none of the documents is found.
 #
@@ -42,6 +44,23 @@ set(designs
     # counterpart, a Body starting from a union of scripted profiles. The
     # last feature, a revolution: FreeCAD's volume 2460698.195 mm3.
     "c903cbb0|2460695.735|2460700.656"
+)
+
+# "<content id> <object> <outcome>" each: the outcome of a sketch or a
+# feature of a document above (`parametric`, `partial`, ...).
+set(outcomes
+    # mitcad#1195 (FreeCAD 26.3): a hole at chosen circles of its sketch,
+    # one at chosen points, pockets of chosen faces of a sketch
+    # (InternalFace), a hole at a pad's far circles (fixed places), a tapered
+    # tap hole without its cosmetic thread, and a sketch whose external
+    # geometry's link FreeCAD lost (kept fixed in place).
+    "bb41188f Hole parametric"
+    "bb41188f Hole001 parametric"
+    "bb41188f Pocket006 parametric"
+    "bb41188f Pocket007 parametric"
+    "bb41188f Hole002 partial"
+    "bb41188f Hole003 partial"
+    "bb41188f Sketch011 partial"
 )
 
 foreach(var CLI WORK)
@@ -166,6 +185,43 @@ foreach(design IN LISTS designs)
   elseif(volume LESS least OR volume GREATER greatest)
     string(APPEND problems "\n    ${object}: volume ${volume} mm3, not within ${least} to ${greatest}")
   endif()
+  # The outcomes of its listed objects, from the same report.
+  foreach(line IN LISTS outcomes)
+    if(NOT EXISTS "${report}" OR NOT line MATCHES "^${id} ([^ ]+) ([^ ]+)$")
+      continue()
+    endif()
+    set(reported "${CMAKE_MATCH_1}")
+    set(want "${CMAKE_MATCH_2}")
+    set(outcome "")
+    set(notes "")
+    foreach(group IN ITEMS sketches features)
+      string(JSON count ERROR_VARIABLE none LENGTH "${json}" "${group}")
+      if(none OR count EQUAL 0)
+        continue()
+      endif()
+      math(EXPR last "${count} - 1")
+      foreach(i RANGE ${last})
+        string(JSON name GET "${json}" "${group}" ${i} object)
+        if(name STREQUAL reported)
+          string(JSON outcome GET "${json}" "${group}" ${i} outcome)
+          string(JSON notes ERROR_VARIABLE no_notes GET "${json}" "${group}" ${i} notes)
+          string(JSON dropped ERROR_VARIABLE no_dropped GET "${json}" "${group}" ${i} dropped)
+          if(NOT no_dropped)
+            string(APPEND notes " ${dropped}")
+          endif()
+          break()
+        endif()
+      endforeach()
+      if(outcome)
+        break()
+      endif()
+    endforeach()
+    if(outcome STREQUAL want)
+      message("ok     ${id} ${reported}: ${outcome}")
+    else()
+      string(APPEND problems "\n    ${reported}: ${outcome}, not ${want}: ${notes}")
+    endif()
+  endforeach()
   if(problems)
     message("FAILED ${id}: ${summary}${problems}")
     list(APPEND failed "${id}")

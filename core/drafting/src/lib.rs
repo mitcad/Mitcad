@@ -304,3 +304,10 @@ mod wide;
 pub mod symbols;
 
 pub use symbols::{Symbol, SymbolLabel, SymbolLibrary, SymbolMark, SymbolSize};
+
+// The lines, arcs and circles a view of the model space shows, each with
+// what finds it again, for a drawing sketch on a model space view
+// (mitcad#6831).
+pub mod drafted_curves;
+
+pub use drafted_curves::{CurveView, DraftedItem, ReferenceCopy};

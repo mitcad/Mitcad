@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files tools/cli tools/ui-import-test.sh
 # check-all sources: core/import core/f3d core/freecad core/ipt core/zip core/tests
-# check-all sources: core/ffi/src/f3d_import.rs core/ffi/src/fcstd_import.rs core/ffi/src/ipt_import.rs
-# check-all sources: core/ffi/src/ipt_history.rs core/ffi/src/iam_import.rs core/ffi/src/ifc_import.rs
-# check-all sources: core/ffi/src/solidcraft_import.rs core/ffi/src/dwg_import.rs core/ifc core/solidcraft core/dwg
+# check-all sources: core/ffi-imports/src/f3d_import.rs core/ffi-imports/src/fcstd_import.rs core/ffi-imports/src/ipt_import.rs
+# check-all sources: core/ffi-imports/src/ipt_history.rs core/ffi-imports/src/iam_import.rs core/ffi-imports/src/ifc_import.rs
+# check-all sources: core/ffi-imports/src/solidcraft_import.rs core/ffi-imports/src/dwg_import.rs core/ifc core/solidcraft core/dwg
 # check-all sources: core/dump core/asm core/f3d-names core/f3d-file core/f3d-design core/f3d-decode
 # check-all sources: core/import-base core/import-ifc core/import-fcstd core/import-solidcraft core/import-replay
 # check-all sources: core/import-joints core/import-sheet core/import-primitives core/import-appearances

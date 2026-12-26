@@ -15,7 +15,7 @@ use crate::ids::{ID_RESERVE, LARGEST_U32_ID, LARGEST_U64_ID, leaves_reserve};
 /// components, occurrences and features, occurrences' numbers, sketch
 /// entities and constraints, library sources, drawings and their views,
 /// annotations, cut-sheet parts, export counts and comments, and the
-/// numbers the next feature, occurrence and comment take.
+/// numbers the next feature, occurrence, component and comment take.
 pub(super) fn check(state: &DocState) -> Result<(), FileError> {
     let assembly = &state.assembly;
     for (i, c) in assembly.components.iter().enumerate() {
@@ -162,8 +162,9 @@ pub(super) fn check(state: &DocState) -> Result<(), FileError> {
             format!("C{LARGEST_U32_ID}"),
         ));
     }
-    // The numbers the next feature and occurrence count on from, which a
-    // file keeps where the largest was deleted (mitcad#1320).
+    // The numbers the next feature, occurrence and component count on from,
+    // which a file keeps where the largest was deleted (mitcad#1320,
+    // mitcad#6879).
     if !leaves_reserve(state.next_uid.saturating_sub(1)) {
         return Err(refused(
             "next_feature",
@@ -178,6 +179,14 @@ pub(super) fn check(state: &DocState) -> Result<(), FileError> {
             "occurrence id",
             format!("O{}", assembly.next_occurrence),
             format!("O{LARGEST_U32_ID}"),
+        ));
+    }
+    if !leaves_reserve(assembly.next_component.saturating_sub(1)) {
+        return Err(refused(
+            "next_component",
+            "component id",
+            format!("C{}", assembly.next_component),
+            format!("C{LARGEST_U32_ID}"),
         ));
     }
     Ok(())

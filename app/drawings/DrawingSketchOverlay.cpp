@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include <QJsonArray>
 #include <QJsonValue>
@@ -32,6 +33,14 @@ QVector<QPointF> curvePoints(const QJsonObject& curve) {
   const QJsonArray line = curve.value(QStringLiteral("line")).toArray();
   if (line.size() == 2) {
     points << pointOf(line.at(0)) << pointOf(line.at(1));
+    return points;
+  }
+  // A piece of a curve cut at a view's break (mitcad#6318).
+  const QJsonArray polyline = curve.value(QStringLiteral("polyline")).toArray();
+  if (!polyline.isEmpty()) {
+    for (const QJsonValue& p : polyline) {
+      points << pointOf(p);
+    }
     return points;
   }
   const QJsonObject arc = curve.value(QStringLiteral("arc")).toObject();
@@ -77,12 +86,25 @@ DrawingSketchOverlay parseDrawingSketchOverlay(const QJsonObject& answer) {
     curve.hidden = o.value(QStringLiteral("hidden")).toBool();
     curve.reference = o.value(QStringLiteral("reference")).toBool();
     curve.free = free.contains(curve.id);
+    if (o.contains(QStringLiteral("pieces"))) {
+      for (const QJsonValue& p : o.value(QStringLiteral("pieces")).toArray()) {
+        const QVector<QPointF> piece = curvePoints(p.toObject());
+        if (piece.size() >= 2) {
+          curve.pieces.append(piece);
+        }
+      }
+    } else {
+      curve.pieces.append(curve.points);
+    }
     if (curve.points.size() >= 2) {
       out.curves.append(curve);
     }
   }
   for (const QJsonValue& v : answer.value(QStringLiteral("points")).toArray()) {
     const QJsonObject o = v.toObject();
+    if (o.value(QStringLiteral("in_break")).toBool()) {
+      continue; // in a part the view's breaks leave out (mitcad#6318)
+    }
     DrawingSketchHandle handle;
     handle.id = o.value(QStringLiteral("id")).toString();
     handle.at = pointOf(o.value(QStringLiteral("sheet")));
@@ -118,11 +140,17 @@ QVector<DrawingSketchHandleHit> placeDrawingSketchOverlay(QPainter* painter, con
     // The curves the sheet leaves out or draws as the view's, dimmed, and
     // those not yet held in place over the sheet's own lines.
     for (const DrawingSketchCurve& curve : overlay.curves) {
-      QPolygonF line;
-      for (const QPointF& p : curve.points) {
-        line.append(toWidget(p));
+      QVector<QPolygonF> lines;
+      for (const QVector<QPointF>& piece : curve.pieces) {
+        QPolygonF line;
+        for (const QPointF& p : piece) {
+          line.append(toWidget(p));
+        }
+        if (line.boundingRect().adjusted(-1.0, -1.0, 1.0, 1.0).intersects(area)) {
+          lines.append(line);
+        }
       }
-      if (!line.boundingRect().adjusted(-1.0, -1.0, 1.0, 1.0).intersects(area)) {
+      if (lines.isEmpty()) {
         continue;
       }
       QPen pen;
@@ -147,7 +175,9 @@ QVector<DrawingSketchHandleHit> placeDrawingSketchOverlay(QPainter* painter, con
         continue;
       }
       painter->setPen(pen);
-      painter->drawPolyline(line);
+      for (const QPolygonF& line : std::as_const(lines)) {
+        painter->drawPolyline(line);
+      }
     }
   }
   // The handles over the curves; the dragged one where the pointer is.

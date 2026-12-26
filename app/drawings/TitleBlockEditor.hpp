@@ -275,6 +275,12 @@ public:
   // False when it was so already.
   bool setShowFrame(bool shown);
   bool setShowTitleBlock(bool shown);
+  // Whether the template marks its frame with zones (mitcad#6959: the
+  // panel's Zones, from the query's `template`): never without the frame.
+  // The choice is kept while the frame is off, for when it is on again.
+  bool zones() const { return m_zones && m_showFrame; }
+  // False when it was so already, and without the frame.
+  bool setZones(bool shown);
   // The template's revision table (mitcad#5159: the panel's Revision table
   // and Revision Rows, the columns of its Columns… dialog), from the
   // `drawing` query's `revision_table_layout`. Cleared, it keeps its rows
@@ -348,6 +354,7 @@ private:
   QVector<BlockProperty> m_properties;
   bool m_showFrame = true;
   bool m_showTitleBlock = true;
+  bool m_zones = false;
   // The revision table (mitcad#5159): whether there is one, the layout it
   // started from (its other keys kept), its rows, place and columns, and
   // whether its columns are the template's own (or typed).

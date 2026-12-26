@@ -38,6 +38,7 @@ use serde_json::{Value, json};
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Service, answer, client, network};
 use crate::session;
+use crate::turns;
 use crate::types::{Account, KeySignIn};
 
 /// The purposes of a signed challenge.
@@ -238,12 +239,20 @@ pub(crate) fn key_sign_in(service: &Service, pkcs8: &[u8]) -> Result<KeySignIn> 
 
 /// Registers a new key: the app's own identity at `service`. The session
 /// starts with it; the answer has the account and the key for the
-/// application's keychain.
+/// application's keychain. One that had to wait for another registration
+/// (one a closed window left, mitcad#6498) takes the identity that one
+/// made: this computer gets one, not two.
 pub fn register(
     service: &Service,
     display_name: Option<&str>,
     control: Option<&Control>,
 ) -> Result<(Account, InstallationKey)> {
+    let turn = turns::take(&["identity", &service.address].join(" "), control)?;
+    if turn.waited()
+        && let Some((account, key)) = session::key_session(service)
+    {
+        return Ok((account, InstallationKey::from_pkcs8(&key)?));
+    }
     let key = InstallationKey::generate()?;
     let mut attempt = 0;
     loop {

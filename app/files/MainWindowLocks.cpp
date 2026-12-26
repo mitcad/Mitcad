@@ -31,6 +31,7 @@
 #include "ManufacturingServices.hpp"
 #include "ProjectIndicator.hpp"
 #include "RemoteController.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -157,6 +158,9 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       QStringLiteral("assemble.pose"), QStringLiteral("assemble.mode"), QStringLiteral("assemble.mode_play"),
       QStringLiteral("assemble.mode_joints"), QStringLiteral("assemble.mode_full"),
       QStringLiteral("assemble.mode_cycle"),
+      // Opens the linked design in a tab of its own (mitcad#6574), as the
+      // context menus do in a read-only window.
+      QStringLiteral("assemble.open_linked_design"),
   };
   // Send to a manufacturing service writes a Zip, never the design
   // (mitcad#2043).
@@ -351,7 +355,7 @@ std::optional<bool> MainWindow::readOnlySave(bool closing) {
   QPushButton* discard = closing ? box.addButton(tr("&Don't Save"), QMessageBox::DestructiveRole) : nullptr;
   box.setDefaultButton(copy);
   prepareModal(&box);
-  qInfo().noquote() << QStringLiteral("Read-only: unsaved changes of %1 asked about").arg(name);
+  qInfo().noquote() << QStringLiteral("Read-only: unsaved changes of %1 asked about").arg(logname::design(name));
   execDialog(&box);
   if (box.clickedButton() == copy) {
     return saveAs();

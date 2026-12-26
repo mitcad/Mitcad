@@ -4,10 +4,12 @@
 // triangles, segments or points left out), the log line the UI tests
 // read, and the lines that draw them: a support's cone (a fixed one with
 // its bar), an arrow's shaft and head (a moment's two heads) and a
-// pressure's hatching inside its faces.
+// pressure's hatching inside its faces; the same as lit solids, and the
+// glyphs of a shape between its rest and its deformed places (mitcad#6728).
 #include "UnitTests.hpp"
 #include "simulate/SimulationGlyphs.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -201,11 +203,92 @@ void rotationTests() {
   }
 }
 
+// The largest and the smallest of every third number from `first`.
+float most(const std::vector<float>& xyz, std::size_t first) {
+  float value = xyz.at(first);
+  for (std::size_t i = first; i < xyz.size(); i += 3) {
+    value = std::max(value, xyz[i]);
+  }
+  return value;
+}
+float least(const std::vector<float>& xyz, std::size_t first) {
+  float value = xyz.at(first);
+  for (std::size_t i = first; i < xyz.size(); i += 3) {
+    value = std::min(value, xyz[i]);
+  }
+  return value;
+}
+
+// Shaded glyphs (mitcad#6728): cones, plates and arrows as triangles with a
+// unit normal per point, and the lines that stay beside them.
+void solidTests() {
+  const GlyphSet set = GlyphSet::of(answer());
+  const mitcad::simulate::GlyphSolids solids = mitcad::simulate::glyphSolids(set);
+  for (const mitcad::simulate::GlyphSolid* solid : {&solids.support, &solids.load}) {
+    CHECK(!solid->points.empty() && solid->points.size() % 9 == 0);
+    CHECK(solid->normals.size() == solid->points.size());
+    for (std::size_t i = 0; i + 2 < solid->normals.size(); i += 3) {
+      const float size = std::sqrt(solid->normals[i] * solid->normals[i] +
+                                   solid->normals[i + 1] * solid->normals[i + 1] +
+                                   solid->normals[i + 2] * solid->normals[i + 2]);
+      CHECK(std::abs(size - 1.0f) < 1e-4f);
+    }
+  }
+  // The fixed support stands on its face x = 0 by its tip, out of the body,
+  // its plate on top.
+  const float size = set.symbolSize();
+  CHECK(std::abs(most(solids.support.points, 0)) < 1e-4f);
+  CHECK(std::abs(least(solids.support.points, 0) + 1.2f * size) < 1e-4f);
+  // The arrows from their tails above the top to their tips on it.
+  CHECK(std::abs(most(solids.load.points, 2) - 12.0f) < 1e-4f);
+  CHECK(std::abs(least(solids.load.points, 2) - 8.0f) < 1e-4f);
+  // Of the lines the pressure's hatching alone is left.
+  const mitcad::simulate::GlyphLines plain = mitcad::simulate::glyphLines(set);
+  const mitcad::simulate::GlyphLines beside = mitcad::simulate::glyphLines(set, true);
+  CHECK(beside.support.empty());
+  CHECK(!beside.load.empty());
+  CHECK(beside.load.size() + (5 + 9) * 6 == plain.load.size());
+}
+
+// A shape in motion (mitcad#6728): each place between its rest and its
+// deformed one, the symbols' size kept.
+void motionTests() {
+  const GlyphSet rest = GlyphSet::of(answer());
+  GlyphSet moved = rest;
+  for (StudyGlyph& glyph : moved.glyphs) {
+    for (StudyGlyph::Anchor& anchor : glyph.anchors) {
+      anchor.at[2] += 4.0f;
+    }
+    for (StudyGlyph::Arrow& arrow : glyph.arrows) {
+      arrow.at[2] += 4.0f;
+    }
+    for (std::size_t i = 2; i < glyph.triangles.size(); i += 3) {
+      glyph.triangles[i] += 4.0f;
+    }
+  }
+  const GlyphSet half = moved.between(rest, 0.5f);
+  CHECK(half.glyphs.size() == rest.glyphs.size());
+  CHECK(std::abs(half.glyphs[0].anchors[0].at[2] - 5.0f) < 1e-5f);
+  CHECK(std::abs(half.glyphs[1].arrows[0].at[2] - 12.0f) < 1e-5f);
+  CHECK(std::abs(half.glyphs[1].triangles[2] - 12.0f) < 1e-5f);
+  CHECK(std::abs(moved.between(rest, 0.0f).glyphs[0].anchors[0].at[2] - 3.0f) < 1e-5f);
+  CHECK(std::abs(moved.between(rest, -1.0f).glyphs[0].anchors[0].at[2] + 1.0f) < 1e-5f);
+  // Another set of glyphs is not mixed in.
+  CHECK(std::abs(moved.between(GlyphSet(), 0.5f).glyphs[0].anchors[0].at[2] - 7.0f) < 1e-5f);
+  // A size given stands, whatever the places.
+  GlyphSet sized = rest;
+  sized.size = 3.0f;
+  CHECK(std::abs(sized.symbolSize() - 3.0f) < 1e-6f);
+  CHECK(std::abs(sized.between(rest, 0.5f).symbolSize() - 3.0f) < 1e-6f);
+}
+
 } // namespace
 
 int simulationGlyphsTests() {
   failures = 0;
   readTests();
+  solidTests();
+  motionTests();
   rotationTests();
   conditionTests();
   lineTests();

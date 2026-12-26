@@ -12,17 +12,20 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::path::Path;
 
 use roxmltree::Document;
 use serde_json::Value;
 
-use super::source::IniSource;
+use super::source::{self, IniSource};
+use super::user_preset::UserPreset;
 use super::{
     ExportOutput, Filled, Imported, Layers, Shared, defs_in, dialect_texts, fill_overrides,
-    filled_warnings, read_flat, slot_values, xml_escape,
+    filled_warnings, parents, profile_id_key, read_flat, slot_values, xml_escape,
 };
 use crate::document::PrintFrom;
 use crate::print_keys::{self, Dialect, Kind, PrintSet};
+use crate::print_profile::ProfileKind;
 
 pub(super) const PROJECT_FILE: &str = "Metadata/Slic3r_PE.config";
 pub(super) const MODEL_SETTINGS: &str = "Metadata/Slic3r_PE_model.config";
@@ -35,6 +38,13 @@ const INHERITS: &str = "inherits_cummulative";
 pub(super) const NAMESPACE: (&str, &str) = ("slic3rpe", "http://schemas.slic3r.org/3mf/2017/06");
 
 const DIALECT: Dialect = Dialect::PrusaSlicer;
+
+/// A filament's colour as PrusaSlicer's files have it: `#RRGGBB`, without
+/// the alpha of one kept with it (mitcad#6675).
+pub(super) fn rgb_colour(mut colour: String) -> String {
+    colour.truncate(7);
+    colour
+}
 
 /// A line's key and value, `key = value` (a 3MF's `; key = value`).
 fn key_value(line: &str) -> Option<(&str, &str)> {
@@ -204,8 +214,125 @@ fn resolved(sections: &[Section], index: usize, depth: usize) -> BTreeMap<String
     values
 }
 
-/// Reads a configuration: a config bundle's presets, or one configuration.
-pub(super) fn read_config(text: &str) -> Result<Imported, String> {
+/// The presets an `inherits` names: `Shop PLA`, or a vendor's several,
+/// `*PLA*; Shop PLA`.
+fn inherited(text: &str) -> impl Iterator<Item = &str> {
+    text.split(';')
+        .map(|name| name.trim().trim_matches('"'))
+        .filter(|name| !name.is_empty())
+}
+
+/// Whether a bundle's preset is one that only others inherit from.
+fn is_abstract(name: &str) -> bool {
+    name.starts_with('*') && name.ends_with('*')
+}
+
+/// The user preset a section of a bundle the user exported is
+/// (mitcad#6767), with its system preset: the one its `inherits` names,
+/// past the bundle's own user presets. PrusaSlicer writes the key into
+/// every user preset, empty when it has no system preset; a section
+/// without it, or built on abstract presets as a vendor's are, is none.
+fn section_user_preset(sections: &[Section], index: usize) -> Option<UserPreset> {
+    let mut at = index;
+    let mut system = None;
+    for _ in 0..8 {
+        let Some(text) = sections[at].values.get("inherits") else {
+            // A section others inherit from that says nothing itself.
+            if at == index {
+                return None;
+            }
+            break;
+        };
+        system = inherited(text).next();
+        let Some(name) = system else {
+            break;
+        };
+        if is_abstract(name) {
+            return None;
+        }
+        match sections
+            .iter()
+            .position(|s| s.kind == sections[at].kind && s.name == name)
+        {
+            Some(i) => at = i,
+            None => break,
+        }
+    }
+    Some(UserPreset {
+        inherits: system.map(str::to_owned),
+        ..UserPreset::default()
+    })
+}
+
+/// The layer of a user preset's own file (`print/My preset.ini`), which
+/// has an `inherits` (empty without a system preset): the one its settings
+/// are of; none for a configuration of every layer.
+fn preset_file_layer(map: &BTreeMap<String, String>) -> Option<PrintSet> {
+    if !map.contains_key("inherits") || map.contains_key(INHERITS) {
+        return None;
+    }
+    let count = |set: PrintSet| {
+        source::layer_keys(DIALECT, set)
+            .into_iter()
+            .filter(|key| map.contains_key(*key))
+            .count()
+    };
+    let layer = PrintSet::ALL.into_iter().max_by_key(|set| count(*set))?;
+    let others: usize = PrintSet::ALL
+        .into_iter()
+        .filter(|set| *set != layer)
+        .map(count)
+        .sum();
+    // A layer's preset may set a few keys the map has in another.
+    (count(layer) > 3 * others).then_some(layer)
+}
+
+/// Reads a user preset's own file (mitcad#6767): one layer, named as the
+/// slicer names it, by its file (`name`) unless it says.
+fn read_preset_file(name: &str, mut map: BTreeMap<String, String>, set: PrintSet) -> Imported {
+    let mut out = Imported {
+        dialect: Some(DIALECT),
+        ..Imported::default()
+    };
+    let id_key = match set {
+        PrintSet::Printer => profile_id_key(ProfileKind::Printer),
+        PrintSet::Process => profile_id_key(ProfileKind::Process),
+        PrintSet::Filament => "filament_settings_id",
+    };
+    let preset = single(&map, id_key).unwrap_or_else(|| {
+        Path::new(name)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
+    let id = match set {
+        PrintSet::Filament => print_keys::join_list(std::slice::from_ref(&preset), true),
+        PrintSet::Printer | PrintSet::Process => preset.clone(),
+    };
+    map.insert(id_key.to_owned(), id);
+    let user = UserPreset {
+        inherits: map
+            .get("inherits")
+            .and_then(|text| inherited(text).next())
+            .map(str::to_owned),
+        ..UserPreset::default()
+    };
+    let read = out.count();
+    read_flat(
+        DIALECT,
+        &IniSource(&map),
+        1,
+        Layers::only(set),
+        (Some(preset.clone()), Some(preset)),
+        &mut out,
+    );
+    out.set_user_preset(read, Some(&user));
+    out
+}
+
+/// Reads a configuration: a config bundle's presets, one preset's own file
+/// (`name`, the file's name, is the preset's) or one configuration.
+pub(super) fn read_config(name: &str, text: &str) -> Result<Imported, String> {
     let mut out = Imported {
         dialect: Some(DIALECT),
         ..Imported::default()
@@ -217,6 +344,9 @@ pub(super) fn read_config(text: &str) -> Result<Imported, String> {
         let map = parse_lines(text);
         if map.is_empty() {
             return Err("the file has no settings".to_owned());
+        }
+        if let Some(set) = preset_file_layer(&map) {
+            return Ok(read_preset_file(name, map, set));
         }
         read_flat(
             DIALECT,
@@ -234,10 +364,13 @@ pub(super) fn read_config(text: &str) -> Result<Imported, String> {
     }
     let mut sections: Vec<Section> = Vec::new();
     let mut current: Option<usize> = None;
+    // A vendor's own bundle, whose presets are system presets.
+    let mut vendor = false;
     for line in text.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with('[') && trimmed.ends_with(']') {
             let header = &trimmed[1..trimmed.len() - 1];
+            vendor |= header == "vendor";
             current = match header.split_once(':') {
                 Some((kind, name)) if matches!(kind, "print" | "filament" | "printer") => {
                     sections.push(Section {
@@ -259,7 +392,7 @@ pub(super) fn read_config(text: &str) -> Result<Imported, String> {
     for i in 0..sections.len() {
         let name = sections[i].name.clone();
         // A preset only others inherit from.
-        if name.starts_with('*') && name.ends_with('*') {
+        if is_abstract(&name) {
             abstract_presets += 1;
             continue;
         }
@@ -276,6 +409,10 @@ pub(super) fn read_config(text: &str) -> Result<Imported, String> {
                 print_keys::join_list(std::slice::from_ref(&name), true),
             );
         }
+        let user = (!vendor)
+            .then(|| section_user_preset(&sections, i))
+            .flatten();
+        let read = out.count();
         read_flat(
             DIALECT,
             &IniSource(&values),
@@ -284,6 +421,7 @@ pub(super) fn read_config(text: &str) -> Result<Imported, String> {
             (Some(name.clone()), Some(name)),
             &mut out,
         );
+        out.set_user_preset(read, user.as_ref());
     }
     if abstract_presets > 0 {
         out.report.left_out.push(format!(
@@ -366,7 +504,10 @@ pub(super) fn export(shared: &Shared<'_>, on_plates: bool) -> ExportOutput {
                 dialect_texts(DIALECT, def, &value, &context, &mut warnings)
                     .into_iter()
                     .find(|(k, _)| *k == dk.key)
-                    .map(|(_, t)| t)
+                    .map(|(_, t)| match def.key {
+                        "filament_colour" => rgb_colour(t),
+                        _ => t,
+                    })
             })
             .collect();
         for (slot, entry) in entries.iter_mut().enumerate() {
@@ -458,26 +599,16 @@ pub(super) fn export(shared: &Shared<'_>, on_plates: bool) -> ExportOutput {
     // extruder's filament, then the printer (`PresetBundle::full_fff_config`,
     // split again by `load_config_file_config`), and leaves it out when all
     // are empty. A filament inherits from the material's PrusaSlicer preset,
-    // the process and printer from the presets the design names for it.
-    let mut inherits = vec![
-        first
-            .and_then(|f| f.dialect_text("print_settings_id", DIALECT))
-            .unwrap_or_default(),
-    ];
-    inherits.extend((0..slots).map(|slot| {
+    // the process and printer from the presets the design names for it; one
+    // of the user's from its system preset (mitcad#6767).
+    let mut inherits = vec![parents::parent(first, PrintSet::Process, DIALECT)];
+    inherits.extend(
         shared
-            .filament(slot)
-            .get("filament_settings_id")
-            .and_then(|(v, _)| crate::print_profile::dialect_value(v, DIALECT))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    }));
-    inherits.push(
-        first
-            .and_then(|f| f.dialect_text("printer_settings_id", DIALECT))
-            .unwrap_or_default(),
+            .slot_settings
+            .iter()
+            .map(|settings| parents::parent(Some(settings), PrintSet::Filament, DIALECT)),
     );
+    inherits.push(parents::parent(first, PrintSet::Printer, DIALECT));
     if inherits.iter().any(|e| !e.is_empty()) {
         lines.insert(INHERITS.to_owned(), print_keys::join_list(&inherits, true));
     } else {

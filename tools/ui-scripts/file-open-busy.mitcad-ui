@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# mitcad#6763 (GitHub mitcad/Mitcad#1943): the system asks MitCad to open a
+# second file and a link while the first file's design is shown, in a turn of
+# the event loop inside that open. Both wait for it: the designs open one
+# after the other, each in its window, then the link is read. The runner
+# (tools/ui-file-open-busy-test.sh, tools/ui-macos-file-open-busy-test.sh)
+# made first.mitcad and second.mitcad (a box each) in ${MITCAD_TEST_WORK},
+# lets an open turn the event loop at every point (MITCAD_BUSY_TURN_MS=0)
+# and checks the lines' order in the log afterwards.
+expect-ever 'View area'
+wait-idle
+mark
+system-open '${MITCAD_TEST_WORK}/second.mitcad' turn
+system-open 'mitcad://nowhere/open' turn
+system-open '${MITCAD_TEST_WORK}/first.mitcad'
+wait-log '^File open event waits: [12] to open$' 60
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/first\.mitcad$' 60
+wait-log '^Opened ${MITCAD_TEST_WORK:re}/second\.mitcad$' 60
+wait-log '^Cloud link from system: [0-9]+ bytes; parser: refused ' 60
+# A message box: by its title, or by its text on macOS, which drops it.
+focus-dialog '^MitCad Cloud Link$|^This link cannot be opened: ' 30
+key Return
+focus-main
+wait-idle 30
+expect-log '^Event loop during open first\.mitcad: turned [1-9][0-9]* times'
+expect-document-windows 2
+expect-model-bodies 1 120
+focus-document-path '${MITCAD_TEST_WORK}/first.mitcad'
+expect-model-bodies 1 6000
+expect-never '^Input dropped while the model computes'
+expect-never '^Could not open '

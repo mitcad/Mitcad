@@ -57,8 +57,15 @@ void recognizeThreads(DocumentHost& host, QWidget* parent, const QString& body, 
   }
   QJsonObject found;
   try {
-    found = host.model().queryObject(
-        {{QStringLiteral("query"), QStringLiteral("recognize_threads")}, {QStringLiteral("body"), body}});
+    // The query tries each conversion (mitcad#6561), so it may take as long
+    // as they do.
+    if (!host.queryWithProgress(
+            QStringLiteral("recognize threads"), Text::tr("Recognizing threads"),
+            {{QStringLiteral("query"), QStringLiteral("recognize_threads")}, {QStringLiteral("body"), body}},
+            found)) {
+      qDebug().noquote() << QStringLiteral("Recognize Threads in %1 cancelled").arg(body);
+      return;
+    }
   } catch (const std::exception& e) {
     const QString error = QString::fromUtf8(e.what());
     qDebug().noquote() << QStringLiteral("Recognize Threads in %1 refused: %2").arg(body, error);

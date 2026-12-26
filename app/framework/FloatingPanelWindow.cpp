@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "framework/FloatingPanelWindow.hpp"
+#include "framework/ShortcutShown.hpp"
 
 #include <QAction>
 #include <QDockWidget>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QMenu>
-#include <QMenuBar>
 #include <QRect>
 #include <QSet>
 #include <QStringList>
@@ -233,16 +233,6 @@ void collectShortcuts(const QList<QAction*>& actions, QList<QAction*>& found, QS
       collectShortcuts(menu->actions(), found, seen);
     }
   }
-}
-
-// Shown as Qt's shortcuts count it: a menu bar the system shows (macOS)
-// counts as shown while it belongs to a window.
-bool shownForShortcuts(const QWidget* widget) {
-  if (widget->isVisible()) {
-    return true;
-  }
-  const auto* bar = qobject_cast<const QMenuBar*>(widget);
-  return bar != nullptr && bar->isNativeMenuBar() && bar->parentWidget() != nullptr;
 }
 
 } // namespace

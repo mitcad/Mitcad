@@ -40,14 +40,14 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::face_refs::{
-    Resolved, check_tool, extended_tools, kernel_error, map_offset, resolve_tool,
+    Resolved, check_tool, extended_tools, kernel_error, map_offset, resolve_split_tool,
 };
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::datum::Vec3;
 use crate::ids::BodyUid;
@@ -234,6 +234,14 @@ impl FeatureInfo for SplitBodyDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }
@@ -636,8 +644,8 @@ pub(super) fn inside_point<K: Kernel>(
 }
 
 /// A tool evaluated: one on a body of another component is read there and
-/// moved into the split's coordinates, the rest as [`resolve_tool`] (open
-/// sketch curves swept through the bodies `around`, lengthened with
+/// moved into the split's coordinates, the rest as [`resolve_split_tool`]
+/// (open sketch curves swept through the bodies `around`, lengthened with
 /// `extend`, mitcad#4509).
 fn split_tool<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -649,13 +657,13 @@ fn split_tool<K: Kernel>(
     extend: bool,
 ) -> Result<Resolved<K::Shape>, String> {
     let Some(body) = tool_body(tool) else {
-        return resolve_tool(ctx, tool, offset, direction, around, extend);
+        return resolve_split_tool(ctx, tool, offset, direction, around, extend);
     };
     let Some(link) = links.get(&body) else {
         // A tool of another component without its link (mitcad#2299): said
         // in words, not as a body id and an activation that cannot help
         // (the split is in the component of the bodies it splits).
-        return resolve_tool(ctx, tool, offset, direction, around, extend)
+        return resolve_split_tool(ctx, tool, offset, direction, around, extend)
             .map_err(|e| unlinked_tool(ctx, body).unwrap_or(e));
     };
     let (component, transform) = ctx.linked(link).map_err(|e| format!("tool {body}: {e}"))?;

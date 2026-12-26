@@ -6,7 +6,8 @@
 // paper white; the choice saved, read back and told to the open drawings
 // once per change; its keys carried by Export Settings with the other
 // preferences; the Model tab's drawing area and the sheet taking a
-// background. The repaint without a new tile request is in drafting_tiles.
+// background, and the sheet's following a change of the theme (mitcad#6869).
+// The repaint without a new tile request is in drafting_tiles.
 // Plain Qt Widgets on the offscreen platform.
 #include "UnitTests.hpp"
 #include "drawings/DraftBackground.hpp"
@@ -16,8 +17,10 @@
 #include "framework/Theme.hpp"
 
 #include <QCoreApplication>
+#include <QImage>
 #include <QObject>
 #include <QPalette>
+#include <QPixmap>
 #include <QSettings>
 #include <QTemporaryDir>
 
@@ -188,6 +191,29 @@ int draftBackgroundTests() {
     sheet.setDraftBackgrounds(QColor(Qt::white), std::nullopt);
     check(sheet.surroundingsColor() == mitcad::drawings::DrawingSheetView::backgroundColor(sheet.palette()),
           "its surroundings follow the theme again");
+  }
+
+  // The sheet's kept picture after a change of the theme (mitcad#6869): the
+  // color round the paper follows it at once, one chosen stays.
+  {
+    using mitcad::drawings::DrawingSheetView;
+    const QPalette light = paletteOf(QColor(0xf0, 0xf0, 0xf0));
+    const QPalette dark = paletteOf(QColor(0x20, 0x20, 0x20));
+    DrawingSheetView sheet;
+    sheet.resize(600, 400);
+    sheet.setPalette(light);
+    sheet.fit();
+    const auto corner = [&sheet] { return sheet.grab().toImage().pixelColor(1, 1); };
+    check(corner() == DrawingSheetView::backgroundColor(light), "light round the paper in the light theme");
+    sheet.setPalette(dark);
+    check(corner() == DrawingSheetView::backgroundColor(dark), "dark round it once the theme is dark");
+    sheet.setPalette(light);
+    check(corner() == DrawingSheetView::backgroundColor(light), "light again with the light theme");
+    const QColor chosen(0x50, 0x60, 0x70);
+    sheet.setDraftBackgrounds(QColor(Qt::white), chosen);
+    check(corner() == chosen, "a chosen color round the paper");
+    sheet.setPalette(dark);
+    check(corner() == chosen, "a chosen color stays when the theme changes");
   }
   return failures;
 }

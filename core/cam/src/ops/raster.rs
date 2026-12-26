@@ -301,7 +301,7 @@ impl<'a> Linker<'a> {
 
 /// The toolpath of a raster finishing.
 pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath, CamError> {
-    let cutter = SurfaceCutter::of_tool(tool)?;
+    let cutter = SurfaceCutter::of_tool(tool)?.under_shank_of(tool);
     op.cutting.validate().map_err(CamError::new)?;
     op.heights.validate(op.top)?;
     if !(op.bottom.is_finite() && op.bottom <= op.top) {
@@ -369,6 +369,7 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
     };
     let mut linker = Linker::new(&probe, &area, op.heights, &op.cutting, stepover);
     for k in 0..=passes {
+        crate::stop::check()?;
         let v = vmin + (vmax - vmin) * k as f64 / passes as f64;
         let edge = 1e-9_f64.min((vmax - vmin) / 4.0);
         let mut pieces = stretches(&polygons, v.clamp(vmin + edge, vmax - edge));
@@ -460,12 +461,11 @@ pub(crate) mod tests {
     }
 
     /// A ball end mill's passes 1 mm apart either side of a sphere's top
-    /// leave the scallop of two balls on a sphere: the passes rest on the
-    /// sphere where their balls touch a corner of the mesh (the ring at
-    /// the passes' contact), and the material between them is cut down to
-    /// where the two balls meet.
+    /// rest on it: exactly where their balls touch a corner of the mesh
+    /// (the ring at the passes' contact), and everywhere else neither above
+    /// the sphere nor deeper than the mesh's facets lie below it.
     #[test]
-    fn raster_over_a_hemisphere_leaves_the_expected_scallop() {
+    fn raster_passes_over_a_hemisphere_rest_on_it() {
         let (s, r, p) = (20.0_f64, 3.0_f64, 1.0_f64);
         let center = [0.0, 0.0, -s];
         // The ring whose corners at 90 and 270 degrees the passes touch.
@@ -503,15 +503,8 @@ pub(crate) mod tests {
         for z in [below[0], above[0]] {
             assert!((z + r - want).abs() < 1e-6, "{} not {want}", z + r);
         }
-        // Where the two balls meet above the sphere's top (z = 0).
-        let cusp = (below[0] + above[0]) / 2.0 + r - (r * r - (p / 2.0).powi(2)).sqrt();
-        let scallop = (s + r).powi(2) - (p / 2.0).powi(2);
-        let expected = scallop.sqrt() - (r * r - (p / 2.0).powi(2)).sqrt() - s;
-        assert!((cusp - expected).abs() < 1e-6, "{cusp} not {expected}");
-        // Lower than on a flat surface: the sphere falls away under it.
-        assert!(expected < r - (r * r - (p / 2.0).powi(2)).sqrt() - 1e-3);
-        // Every cutting point of the passes on or above the ball's offset
-        // of the mesh: the path between its points within the tolerance.
+        // Every cutting point of the passes on the ball's offset of the
+        // mesh, whose facets lie some hundredths of a mm inside the sphere.
         for m in &path.moves {
             if let Move::Line { to, .. } = m
                 && to[2] < 4.0
@@ -522,6 +515,7 @@ pub(crate) mod tests {
                     + (c[2] - center[2]).powi(2))
                 .sqrt();
                 assert!(d <= s + r + 1e-6, "above the sphere at {to:?}");
+                assert!(d >= s + r - 0.1, "into the sphere at {to:?}");
             }
         }
     }
@@ -565,6 +559,9 @@ pub(crate) mod tests {
                 // The tip `stock` off the sphere grown by the ball.
                 let rho = ((s + r + 0.5).powi(2) - d * d).sqrt();
                 assert!(to[2] + r <= center[2] + rho + 1e-6);
+                // Nor deeper than the mesh's facets lie inside it.
+                let out = d.hypot(to[2] + r - center[2]);
+                assert!(out >= s + r + 0.5 - 0.1, "into the stock at {to:?}");
             }
         }
         let limit = (s + r + 0.5) * 35.0_f64.to_radians().sin();
@@ -609,5 +606,75 @@ pub(crate) mod tests {
         let mut drill = ball(2, 4.0);
         drill.shape = ToolShape::Drill { point_angle: 118.0 };
         assert!(raster(&op, &surface, &drill).is_err());
+    }
+
+    /// A floor 20 mm down beside a wall: a 2 mm ball goes to the wall, one
+    /// under a 6 mm shank is held up where the shank would touch the wall,
+    /// and by how much of the cut is told. Every other finishing and 3D
+    /// Roughing drop the same cutter.
+    #[test]
+    fn a_wide_shank_is_held_off_a_wall() {
+        let quad = |p: [P3; 4]| [[p[0], p[1], p[2]], [p[0], p[2], p[3]]];
+        let up = |x: f64, z: f64| [[x, 0.0, z], [x, 10.0, z]];
+        let strip = |[a, b]: [P3; 2], [d, c]: [P3; 2]| quad([a, d, c, b]);
+        let mesh = crate::ops::surface::tests::mesh_of(
+            &[
+                strip(up(-10.0, 0.0), up(0.0, 0.0)),
+                strip(up(0.0, 0.0), up(0.0, -20.0)),
+                strip(up(0.0, -20.0), up(20.0, -20.0)),
+            ]
+            .concat(),
+        );
+        let surface = Surface::new(&mesh).unwrap();
+        let op = RasterOp {
+            boundary: Some(Region::new(
+                Contour::rectangle([-5.0, 4.0], [15.0, 6.0]),
+                Vec::new(),
+            )),
+            angle: 0.0,
+            stepover: Some(1.0),
+            max_slope: None,
+            top: 0.0,
+            bottom: -20.0,
+            heights: Heights {
+                clearance: 10.0,
+                retract: 5.0,
+                feed: None,
+            },
+            stock_to_leave: 0.0,
+            cutting: cutting(),
+            tolerance: None,
+        };
+        let lowest_at = |path: &Toolpath, x: [f64; 2]| {
+            let tips = path.moves.iter().map(Move::to);
+            tips.filter(|p| p[0] > x[0] && p[0] < x[1])
+                .map(|p| p[2])
+                .fold(f64::INFINITY, f64::min)
+        };
+        let mut tool = ball(1, 2.0);
+        (tool.flute_length, tool.length) = (4.0, 40.0);
+        let held = |path: &Toolpath, tool: &Tool| {
+            crate::ops::held_by_shank(&surface, tool, [0.0; 2], path).unwrap()
+        };
+        let path = raster(&op, &surface, &tool).unwrap();
+        assert!((lowest_at(&path, [1.0, 2.9]) + 20.0).abs() < 0.02);
+        assert_eq!(held(&path, &tool), 0.0);
+        tool.shank = Some(crate::tool::Shank {
+            diameter: 6.0,
+            neck: None,
+        });
+        let path = raster(&op, &surface, &tool).unwrap();
+        // The shank starts 4 mm over the tip.
+        assert!(lowest_at(&path, [0.0, 3.19]) >= -4.0);
+        assert!((lowest_at(&path, [3.2, 16.0]) + 20.0).abs() < 1e-6);
+        assert!(held(&path, &tool) > 2.0, "{}", held(&path, &tool));
+        // Under a neck as long as the wall is high, nothing is held.
+        tool.shank = Some(crate::tool::Shank {
+            diameter: 6.0,
+            neck: Some([1.8, 20.0]),
+        });
+        let path = raster(&op, &surface, &tool).unwrap();
+        assert!((lowest_at(&path, [1.0, 2.9]) + 20.0).abs() < 0.02);
+        assert_eq!(held(&path, &tool), 0.0);
     }
 }

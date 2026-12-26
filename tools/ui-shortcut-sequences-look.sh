@@ -10,7 +10,7 @@
 #   keyboard-shortcuts-all-<look>.png      every row at the default size (mitcad#2096)
 #   keyboard-shortcuts-smallest-<look>.png every row at the smallest size
 #   keyboard-shortcuts-extrude-<look>.png  Extrude's row with its default E
-#   keyboard-shortcuts-clash-<look>.png    the message of E, X clashing with E
+#   keyboard-shortcuts-clash-<look>.png    the message of E, X, C clashing with E
 #   overview-<look>.png                    the Keyboard and Mouse Overview with its buttons
 #   cheat-sheet-<look>-<page>.png          the cheat sheet's pages (pdftoppm, 100 dpi)
 #   cheat-sheet-search-<look>-<page>.png   the cheat sheet of the search "Sketch"

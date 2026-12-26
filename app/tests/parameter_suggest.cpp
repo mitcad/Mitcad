@@ -51,6 +51,7 @@
 #include <QPlainTextEdit>
 #include <QPoint>
 #include <QPointF>
+#include <QProxyStyle>
 #include <QRect>
 #include <QString>
 #include <QStringList>
@@ -378,6 +379,38 @@ void matchTests() {
   CHECK(newNameProblem(parameters, QStringLiteral("depth")).isEmpty());
 }
 
+// Why a name cannot be a parameter's (mitcad#6560, GitHub
+// mitcad/Mitcad#1916): the model's words (core/expr/src/names.rs, the same
+// names in its test), and what Make Parameter's field holds.
+void nameProblemTests() {
+  const auto problem = [](const char* name) { return parameterNameProblem(QString::fromUtf8(name)); };
+  CHECK(problem("Pattern Extent") ==
+        QStringLiteral("Pattern Extent is not a parameter name: a name has no spaces, use letters, digits and _"));
+  CHECK(problem("1a") == QStringLiteral("1a is not a parameter name: a name starts with a letter or _"));
+  CHECK(problem("Pattern-Extent 2") ==
+        QStringLiteral("Pattern-Extent 2 is not a parameter name: a name has no “-”, use letters, digits and _"));
+  CHECK(problem("mm") == QStringLiteral("mm is a unit, not a parameter name"));
+  CHECK(problem("Max") == QStringLiteral("Max is a function, not a parameter name"));
+  CHECK(problem("pi") == QStringLiteral("pi is a constant, not a parameter name"));
+  CHECK(problem("E") == QStringLiteral("E is a constant, not a parameter name"));
+  CHECK(problem("random") == QStringLiteral("random is a reserved word, not a parameter name"));
+  CHECK(!problem("").isEmpty());
+  for (const char* name : {"PatternExtent", "_a1", "breite_ä", "MM", "Left", "Index"}) {
+    CHECK(problem(name).isEmpty());
+  }
+
+  const QSet<QString> taken{QStringLiteral("PatternExtent"), QStringLiteral("distance1")};
+  CHECK(parameterNameProblem(QStringLiteral("PatternExtent"), taken) ==
+        QStringLiteral("PatternExtent is taken: give another name"));
+  CHECK(parameterNameProblem(QStringLiteral("patternextent"), taken).isEmpty()); // case counts
+  TypedParameterName typed = typedParameterName(QStringLiteral(" gap = 12 mm"), taken);
+  CHECK(typed.isUsable() && typed.name == QStringLiteral("gap")); // the value part is not read
+  typed = typedParameterName(QStringLiteral("Pattern Extent = 12 mm"), taken);
+  CHECK(!typed.isUsable() && typed.problem == problem("Pattern Extent"));
+  typed = typedParameterName(QStringLiteral("  "), taken);
+  CHECK(!typed.isUsable() && typed.problem.isEmpty()); // not typed yet
+}
+
 // Linked parameters (mitcad#5898, cloud report #2286): the query's two
 // fields read into the suggestions, the text beside the name and the
 // sentence, only for a driven dimension the model names a source of; the
@@ -411,6 +444,20 @@ void linkedSourceTests() {
   for (const SuggestedParameter& p : suggestedParameters(designParameters())) {
     CHECK(linkedSourceLabel(p).isEmpty());
   }
+  // A linked skeleton's parameter (mitcad#6566): among the user parameters,
+  // with its component beside its name.
+  QJsonObject skeleton = parameter("Common_Width", "400 mm", "400 mm", "mm", "linked", "Frame width");
+  skeleton.insert(QStringLiteral("source_parameter"), QStringLiteral("Width"));
+  skeleton.insert(QStringLiteral("source_component"), QStringLiteral("Common"));
+  QJsonArray skeletonRows;
+  skeletonRows.append(skeleton);
+  const std::vector<SuggestedParameter> fromSkeleton = suggestedParameters(skeletonRows);
+  CHECK(fromSkeleton.size() == 1 && fromSkeleton.front().linked && !fromSkeleton.front().reference);
+  CHECK(fromSkeleton.front().group == SuggestedParameter::Group::User);
+  CHECK(linkedSourceName(fromSkeleton.front()) == QStringLiteral("Common"));
+  CHECK(linkedSourceLabel(fromSkeleton.front()) == QStringLiteral("from Common"));
+  CHECK(linkedSourceSentence(fromSkeleton.front()) ==
+        QStringLiteral("Common_Width follows Width of the linked component Common"));
   CHECK(parameterNamed(parameters, QStringLiteral("D1")) == nullptr); // names are case-sensitive
   CHECK(parameterNamed(parameters, QString()) == nullptr);
   // Search, sorting and the list's choices as before: the names alone.
@@ -1251,7 +1298,9 @@ void stepTests() {
   // The wheel over a field without the keyboard changes nothing.
   edit->setText(QStringLiteral("4"));
   edits = 0;
-  if (!edit->hasFocus()) {
+  other->setFocus(Qt::OtherFocusReason);
+  CHECK(!edit->hasFocus());
+  {
     const QPointF at(5, 12);
     QWheelEvent wheel(at, edit->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
                       Qt::NoScrollPhase, false);
@@ -1278,6 +1327,23 @@ void clickAt(QWidget* widget, const QPoint& at, Qt::KeyboardModifiers modifiers)
   QApplication::sendEvent(widget, &release);
 }
 
+// The step buttons' repeat delay and rate, shorter than the platform's
+// (500 ms and 150 ms offscreen; as in step_button_hold.cpp): the buttons
+// read both from their own style.
+class QuickRepeatStyle : public QProxyStyle {
+public:
+  int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
+                QStyleHintReturn* returnData = nullptr) const override {
+    if (hint == SH_SpinBox_ClickAutoRepeatThreshold) {
+      return 200;
+    }
+    if (hint == SH_SpinBox_ClickAutoRepeatRate) {
+      return 50;
+    }
+    return QProxyStyle::styleHint(hint, option, widget, returnData);
+  }
+};
+
 // The event loop run for `ms` milliseconds (a held button's repeats).
 void runFor(int ms) {
   QEventLoop loop;
@@ -1301,6 +1367,7 @@ void stepButtonTests() {
   const Qt::KeyboardModifier fine = Qt::ControlModifier;
   const bool macKeys = false;
 #endif
+  QuickRepeatStyle quickRepeat; // before the window: its buttons use it
   QWidget window;
   window.resize(640, 480);
   setParameterSource(&window, {[] { return designParameters(); },
@@ -1365,13 +1432,17 @@ void stepButtonTests() {
   const QPoint down = ParameterField::stepButtonCentre(buttons, false);
   CHECK(up.y() < down.y() && buttons->rect().contains(up) && buttons->rect().contains(down));
 
+  // Another field has the keyboard before the first click.
+  window.activateWindow();
+  QApplication::processEvents();
+  other->setFocus(Qt::OtherFocusReason);
+  CHECK(other->hasFocus());
+
   stepLog().clear();
   const QtMessageHandler previous = qInstallMessageHandler(keepStepLog);
   clickAt(buttons, up, Qt::NoModifier);
   CHECK(edit->text() == QStringLiteral("11 mm") && edits == 1);
-  if (window.isActiveWindow()) {
-    CHECK(edit->hasFocus()); // the field takes the keyboard on the first click
-  }
+  CHECK(edit->hasFocus()); // the field takes the keyboard on the first click
   clickAt(buttons, up, Qt::ShiftModifier);
   CHECK(edit->text() == QStringLiteral("21 mm"));
   clickAt(buttons, down, fine);
@@ -1383,6 +1454,7 @@ void stepButtonTests() {
   CHECK(stepLog().contains(QStringLiteral("Value field test step distance: Down button stepped 20.9 mm to 19.9 mm")));
 
   // Held: a step at once, then repeats after the delay until let go.
+  buttons->setStyle(&quickRepeat);
   edit->setText(QStringLiteral("10 mm"));
   const int delay = buttons->style()->styleHint(QStyle::SH_SpinBox_ClickAutoRepeatThreshold, nullptr, buttons);
   const int rate = buttons->style()->styleHint(QStyle::SH_SpinBox_ClickAutoRepeatRate, nullptr, buttons);
@@ -1708,6 +1780,7 @@ int parameterSuggestTests() {
   insertionTests();
   nameTests();
   matchTests();
+  nameProblemTests();
   linkedSourceTests();
   fieldTests();
   formulaPrefixTests();

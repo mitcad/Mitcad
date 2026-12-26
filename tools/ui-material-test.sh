@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/print app/MainWindowContextMenu.cpp app/commands/MaterialCommands.cpp core/model tools/cli
+# check-all sources: app/browser app/print app/MainWindowContextMenu.cpp app/commands/MaterialCommands.cpp core/model core/model-commands core/model-leaves core/model-cam tools/cli
 # Material ▸ More… (mitcad#640; the Material tool since mitcad#1059; the
 # submenu Material, mitcad#1046, is tools/ui-material-menu-test.sh) through
 # the real UI, on three boxes (F1.b0 with an appearance set by hand, F2.b0

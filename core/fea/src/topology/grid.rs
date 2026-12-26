@@ -8,6 +8,7 @@
 
 use mitcad_vec3::Vec3;
 
+use super::multigrid::halvings_to_factor;
 use crate::error::FeaError;
 use crate::mesh::{Mesh, TET10_FACES};
 
@@ -97,7 +98,7 @@ pub fn plan(low: Vec3, high: Vec3, size: f64, symmetry: &[(usize, f64)]) -> Resu
             size,
             cells,
         },
-        halvings,
+        halvings: halvings_to_factor(cells, halvings),
         mirror,
     })
 }

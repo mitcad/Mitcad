@@ -9,9 +9,9 @@
 // reads on both themes; the solid features keep none of it; and with the
 // colours muted (the disabled drawing, one colour) the sketches' outlines
 // still differ from Extrude's, Hole's and Shell's at the timeline's size with
-// its thin outline and at the History list's. The pencil keeps the blue
-// pencil's faint fill and the common line weight, so that the Sketch button
-// sits calmly beside its neighbours.
+// its thin outline and at the History list's. (The violet itself and the
+// pencil's faint fill: icon_colours.cpp.) The pencil keeps the common line
+// weight, so that the Sketch button sits calmly beside its neighbours.
 #include "UnitTests.hpp"
 #include "browser/DocumentSnapshot.hpp"
 #include "framework/Icons.hpp"
@@ -169,11 +169,9 @@ int pixelsNear(const QImage& image, const QColor& colour) {
   return count;
 }
 
-// The timeline strip and the History list both take the sketches' icons
-// from the one feature-icon mapping.
+// The timeline strip and the History list both take their icons from the
+// one feature-icon mapping (the sketches' own: document_snapshot.cpp).
 void mappingTests() {
-  CHECK(featureIcon(QStringLiteral("sketch")) == QStringLiteral("sketch-feature"));
-  CHECK(featureIcon(QStringLiteral("spatial_sketch")) == QStringLiteral("sketch-3d-feature"));
   CHECK(featureIcon(QStringLiteral("extrude")) == QStringLiteral("extrude"));
   CHECK(featureIcon(QStringLiteral("hole")) == QStringLiteral("hole"));
   CHECK(featureIcon(QStringLiteral("shell")) == QStringLiteral("shell"));
@@ -223,13 +221,6 @@ void accentUseTests() {
 void accentColourTests() {
   for (const bool dark : {false, true}) {
     const QColor accent = iconRoleColour(IconRole::SketchAccent, dark, true);
-    CHECK(accent.alphaF() > 0.99f);
-    // The pencil's fill is the accent at the blue pencil's faint opacity
-    // (mitcad#2869), so that its outline carries the hue.
-    const QColor fill = iconRoleColour(IconRole::SketchAccent, dark, false);
-    CHECK((fill.rgb() & 0xffffff) == (accent.rgb() & 0xffffff));
-    CHECK(std::abs(fill.alphaF() - iconRoleColour(IconRole::Pencil, dark, false).alphaF()) < 0.01f);
-    CHECK(fill.alphaF() < 0.5f);
     const QColor others[] = {
         iconRoleColour(IconRole::Action, dark, true),  iconRoleColour(IconRole::Sketch, dark, true),
         iconRoleColour(IconRole::ConstructionLine, dark, true), themeColor(ColorRole::Select, dark),

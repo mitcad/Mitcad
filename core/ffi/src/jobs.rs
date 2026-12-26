@@ -66,6 +66,12 @@ impl JobControl {
         self.0.set_test_delay(ms);
     }
 
+    /// For tests: cancel once `evaluations` evaluations of the job were
+    /// kept, as between two features (`RecomputeMonitor::cancel_after`).
+    pub fn set_test_cancel_after(&self, evaluations: usize) {
+        self.0.cancel_after(evaluations);
+    }
+
     /// The job's question to the user waiting for an answer, empty when
     /// none waits (`RecomputeMonitor::ask`; the `.f3d` import asks what to
     /// do with the bodies it imported, mitcad#283).
@@ -96,17 +102,14 @@ impl Document {
         self.0.set_monitor(None);
     }
 
-    /// Runs `f` without the job's monitor, attached again afterwards (to
-    /// the document `f` leaves, which may be a new one). The imports of
-    /// .f3d designs build their documents in several steps and are not
-    /// undone as a whole when cancelled, so a job does not cancel them;
-    /// the timeline import takes the job's cancel as a request to stop
-    /// early instead (T1e, `f3d_import.rs`).
-    pub(crate) fn without_job<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let monitor = self.0.monitor().cloned();
-        self.0.set_monitor(None);
-        let result = f(self);
-        self.0.set_monitor(monitor);
-        result
+    /// The Flat Patterns the job changed, worked out and kept for the
+    /// queries after it (mitcad#6624); a cancelled job keeps none.
+    pub(crate) fn keep_flat_patterns(&self) -> usize {
+        mitcad_ffi_queries::keep_flat_patterns(&self.0)
+    }
+
+    /// How many sheets were unfolded so far (mitcad#6624).
+    pub(crate) fn flat_unfolds(&self) -> u64 {
+        self.0.flat_unfolds()
     }
 }

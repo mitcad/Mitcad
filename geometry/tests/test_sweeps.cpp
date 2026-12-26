@@ -52,6 +52,12 @@
 
 #include "../src/util.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/dressup.hpp"
+#include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/loft.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/rib.hpp"
 
 namespace test {
 namespace {

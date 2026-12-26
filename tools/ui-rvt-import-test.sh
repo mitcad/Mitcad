@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files core/rvt core/cfb core/import-rvt core/import-ifc core/import-base core/ffi/src/rvt_import.rs core/tests tools/cli
+# check-all sources: app/files core/rvt core/cfb core/import-rvt core/import-ifc core/import-base core/ffi-imports/src/rvt_import.rs core/tests tools/cli
 # check-all time limit: 113 (mitcad#4802: the known-good 42 s of all but the corpus project's import, at the most in the checks of December 2026; a quarter more and 60 s)
 # The .rvt import through File > Open (mitcad#274):
 #   - the reader's test project (test_exchange --write-rvt: two levels, a

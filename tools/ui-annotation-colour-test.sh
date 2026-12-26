@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands app/framework app/view core/model-api/src core/model/src/document core/model/src/file tools/cli
+# check-all sources: app/commands app/framework app/view core/model-api/src core/model/src/document core/model/src/file core/model-leaves/src/file tools/cli
 # check-all sources: app/MainWindowAnnotations.cpp app/MainWindowMeasurements.cpp app/MainWindowVisibility.cpp
 # check-all sources: app/MainWindow.cpp
 # Edit Annotation's Colour through the real UI (mitcad#764), in the Docked

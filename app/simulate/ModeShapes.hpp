@@ -18,7 +18,8 @@ namespace mitcad::simulate {
 
 // "Mode 1: 52.2 Hz", "Mode 1: 0 Hz, rigid" (modal); "Mode 1: ×2.7",
 // "Mode 1: ×-2.7, reversed" (buckling): one of the `modes` the results
-// queries answer with. Empty for an entry without a name.
+// queries answer with, a frequency kept with its unit on one line
+// (withUnit). Empty for an entry without a name.
 QString modeLabel(const QJsonObject& mode);
 
 // What a buckling study's multipliers do not say themselves, a line each,
@@ -38,6 +39,8 @@ public:
   ModeAnimation(const ResultsMesh& rest, const ResultsMesh& deformed, bool swing = true);
 
   bool empty() const { return m_deformed.empty(); }
+  // Whether it moves to both sides.
+  bool swings() const { return m_swing; }
   // The mesh at `phase` (0 to 1 a full swing): its points at rest plus
   // sin(2π phase) times the displacement shown, or (1 - cos(2π phase)) / 2
   // times it when it does not swing; values and legend those of the
@@ -49,6 +52,7 @@ public:
 
 private:
   std::vector<float> m_rest;
+  GlyphSet m_restGlyphs; // the supports and loads at rest (mitcad#6728)
   ResultsMesh m_deformed;
   bool m_swing = true;
 };

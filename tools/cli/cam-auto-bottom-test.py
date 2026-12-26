@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: core/model/src/document/cam.rs core/model/src/document/cam core/model-api/src/cam.rs
+# check-all sources: core/model-cam/src/document/cam.rs core/model-cam/src/document/cam core/model-api/src/cam.rs
 # check-all sources: core/cam/src tools/cli/tests/cam_auto_bottom.json
 """Auto Bottom of milling Contour and Drill on the geometry kernel
 (mitcad#2792, the follow-up of mitcad#2702; GitHub mitcad/Mitcad#807).

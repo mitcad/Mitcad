@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SketchCommands.cpp app/framework/SelectionScope.cpp app/sketch/SketchModel.cpp
-# check-all sources: core/sketch/src/datum_project.rs core/model/src/document/datum_projections.rs tools/cli
+# check-all sources: core/sketch/src/datum_project.rs core/model-commands/src/document/datum_projections.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-datum-references.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-datum-references.json
 # Construction planes, axes and points as sketch references (mitcad#3238,

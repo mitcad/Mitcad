@@ -12,6 +12,7 @@ feature inputs it names in the ASM history of the body blobs
 |---|---|
 | `build` | The decoded data shaped as the dump IR. |
 | `inputs` | Feature inputs named as the bodies name their entities, found in the bodies' history. |
+| `f3d_links` | Which component each history blob is of, by the items that name its operations or the bodies it shares: one rule for the inputs here and for the import's states (mitcad#6090, mitcad#6465). |
 | `appearance` | Appearances and materials of bodies and faces (mitcad#228). |
 | `derive_sources` | Where derives' placements without a matrix are (mitcad#324). |
 | `package` | What an `.f3z` package says about its designs (mitcad#229). |

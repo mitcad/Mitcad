@@ -7,8 +7,8 @@
 //! support, load and contact names: the triangles of its faces, the
 //! segments of its edges (the triangulation's sides between the edge's
 //! two faces) and the points of its vertices. On them it puts what the
-//! view draws: a support's symbols at sample points with the surface's
-//! outward normal, a load's arrows (a force along its direction, a
+//! view draws: a support's symbols at places spread over its faces
+//! (`glyph_places.rs`) with the surface's outward normal, a load's arrows (a force along its direction, a
 //! pressure along the faces' normals pushing in, a moment as a double
 //! arrow along its axis, gravity at each body's middle), each arrow's
 //! length scaled to its load's value among the study's loads of the same
@@ -18,6 +18,7 @@
 
 use mitcad_vec3::{self as v3, Vec3};
 
+use super::glyph_places::{self, Placing};
 use super::{Entities, LoadSpec, SimulationStudy, StudyLoad, StudySupport, SupportSpec};
 use crate::topo::FaceName;
 
@@ -151,7 +152,8 @@ pub struct Glyph {
     pub hatched: bool,
 }
 
-/// At most this many symbols or arrows per support or load and body.
+/// At most this many symbols or arrows per face of a support or load, and
+/// per body on its edges and on its vertices.
 pub const SAMPLES: usize = 12;
 
 /// The longest arrow, as a share of the bodies' box diagonal.
@@ -230,8 +232,8 @@ fn middle(points: &[Vec3]) -> Option<Vec3> {
     Some(v3::scale(sum, 1.0 / points.len() as f64))
 }
 
-/// The middle of a body's points (its box's centre).
-fn body_middle(body: &GlyphBody) -> Option<Vec3> {
+/// The box around a body's points: its lowest and its highest corner.
+fn body_box(body: &GlyphBody) -> Option<[Vec3; 2]> {
     let first = *body.points.first()?;
     let (mut low, mut high) = (first, first);
     for p in &body.points {
@@ -240,29 +242,29 @@ fn body_middle(body: &GlyphBody) -> Option<Vec3> {
             high[k] = high[k].max(p[k]);
         }
     }
-    Some(v3::scale(v3::add(low, high), 0.5))
+    Some([low, high])
 }
 
-/// Up to [`SAMPLES`] places on what a support or load names, each with
-/// the outward normal there: triangles' middles (spread over the list),
-/// segments' middles and vertices, the normal of an edge's or a vertex's
-/// place pointing away from the body's middle.
+/// The middle of a body's points (its box's centre).
+fn body_middle(body: &GlyphBody) -> Option<Vec3> {
+    body_box(body).map(|[low, high]| v3::scale(v3::add(low, high), 0.5))
+}
+
+/// The places on what a support or load names, each with the outward normal
+/// there: on its faces as `placing` spreads them, its edges' segments'
+/// middles and its vertices, the normal of an edge's or a vertex's place
+/// pointing away from the body's middle.
 fn samples(
     body: &GlyphBody,
     triangles: &[usize],
     segments: &[[Vec3; 2]],
     points: &[Vec3],
+    placing: Placing,
 ) -> Vec<GlyphAnchor> {
-    let centre = body_middle(body).unwrap_or([0.0; 3]);
+    let [low, high] = body_box(body).unwrap_or_default();
+    let centre = v3::scale(v3::add(low, high), 0.5);
     let away = |p: Vec3| v3::unit(v3::sub(p, centre)).unwrap_or([0.0, 0.0, 1.0]);
-    let mut out = Vec::new();
-    let stride = triangles.len().div_ceil(SAMPLES).max(1);
-    for &t in triangles.iter().step_by(stride) {
-        let [a, b, c] = corners(body, t);
-        let at = v3::scale(v3::add(v3::add(a, b), c), 1.0 / 3.0);
-        let normal = v3::unit(v3::cross(v3::sub(b, a), v3::sub(c, a))).unwrap_or_else(|| away(at));
-        out.push(GlyphAnchor { at, normal });
-    }
+    let mut out = glyph_places::places(body, triangles, v3::distance(low, high), placing);
     let stride = segments.len().div_ceil(SAMPLES).max(1);
     for [a, b] in segments.iter().step_by(stride) {
         let at = v3::scale(v3::add(*a, *b), 0.5);
@@ -585,7 +587,7 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
         let anchors = bodies
             .iter()
             .zip(&per_body)
-            .flat_map(|(body, (t, s, p))| samples(body, t, s, p))
+            .flat_map(|(body, (t, s, p))| samples(body, t, s, p, Placing::Whole))
             .collect();
         glyphs.push(Glyph {
             kind: GlyphKind::Support,
@@ -651,7 +653,7 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
             // lies on (mitcad#6151).
             let anchors = match area {
                 Some(area) => area_anchors(area, body, t),
-                None => samples(body, t, s, p),
+                None => samples(body, t, s, p, Placing::Even),
             };
             let named: Vec<Vec3> = anchors.iter().map(|a| a.at).collect();
             arrows.extend(load_arrows(load, body, &anchors, &named, length));
@@ -681,7 +683,8 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
             // and its weight.
             LoadSpec::PointMass { point, .. } => {
                 for (body, (t, s, p)) in bodies.iter().zip(&per_body) {
-                    segments.extend(samples(body, t, s, p).iter().map(|a| [*point, a.at]));
+                    let carried = samples(body, t, s, p, Placing::Even);
+                    segments.extend(carried.iter().map(|a| [*point, a.at]));
                 }
                 points.push(*point);
                 let weighs = study
@@ -810,7 +813,18 @@ mod tests {
         assert_eq!(wall.kind, GlyphKind::Support);
         assert_eq!(wall.type_name, "fixed");
         assert_eq!(wall.triangles.len(), 2);
-        assert_eq!(wall.anchors.len(), 2);
+        // Its four corners and its centre at least (mitcad#6728).
+        assert!((5..=SAMPLES).contains(&wall.anchors.len()));
+        for corner in [
+            [0.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [0.0, 0.0, 10.0],
+            [0.0, 10.0, 10.0],
+            [0.0, 5.0, 5.0],
+        ] {
+            let stands = |a: &GlyphAnchor| v3::distance(a.at, corner) < 1e-9;
+            assert!(wall.anchors.iter().any(stands), "none at {corner:?}");
+        }
         for anchor in &wall.anchors {
             assert!(anchor.at[0].abs() < 1e-12, "on the face x = 0");
             assert!(v3::distance(anchor.normal, [-1.0, 0.0, 0.0]) < 1e-12);
@@ -841,6 +855,16 @@ mod tests {
             assert!(
                 (arrow.at[2] - 10.0).abs() < 1e-12,
                 "the tip on the top face"
+            );
+        }
+        // All over the top, not on its diagonal (mitcad#6728).
+        assert_eq!(squeeze.arrows.len(), SAMPLES);
+        for (x, y) in [(5.0, 5.0), (-5.0, 5.0), (-5.0, -5.0), (5.0, -5.0)] {
+            assert!(
+                squeeze
+                    .arrows
+                    .iter()
+                    .any(|a| (a.at[0] - 5.0) * x > 0.0 && (a.at[1] - 5.0) * y > 0.0)
             );
         }
         let longest = ARROW_SHARE * v3::distance([0.0; 3], [10.0; 3]);

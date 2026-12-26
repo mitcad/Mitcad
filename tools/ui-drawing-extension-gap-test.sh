@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs core/model-drawing/src
-# check-all sources: core/model/src/drawing
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-extension-gap.mitcad-ui tools/ui-scripts/drawing-extension-gap.json
 # A drawing's Extension Line Gap (mitcad#4359) through the real UI, the
 # input script tools/ui-scripts/drawing-extension-gap.mitcad-ui on a design

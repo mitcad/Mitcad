@@ -12,7 +12,8 @@
 //! separated, the file relative to the manifest's folder), for the probe
 //! of `mitcad_private/tools/drafting-2d/probe-dxf.ps1` to open in turn;
 //! a file of an earlier run not in it is not probed. Each file written
-//! must read back in its version. Skipped without the variable.
+//! must read back in its version. Ignored in the checks: run by hand with
+//! `--ignored` and the variable.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -142,6 +143,7 @@ fn run(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> 
 }
 
 #[test]
+#[ignore = "writes the strict reader's probe set; run by hand with MITCAD_DXF_PROBE_DIR (--ignored)"]
 fn the_2d_test_files_are_exported_in_every_version_for_the_probe() {
     let Some(probe) = std::env::var_os("MITCAD_DXF_PROBE_DIR") else {
         eprintln!("MITCAD_DXF_PROBE_DIR is not set: the probe set is not written");

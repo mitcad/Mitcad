@@ -33,13 +33,13 @@ QString messageBandTimeText(MessageBandTime time) {
   // In Preferences' context, where the texts have their translations.
   switch (time) {
   case MessageBandTime::Long:
-    return QCoreApplication::translate("mitcad::ViewController", "15 s (warnings 25 s)");
+    return QCoreApplication::translate("mitcad::ViewController", "15\u00a0s (warnings 25\u00a0s)");
   case MessageBandTime::UntilClosed:
     return QCoreApplication::translate("mitcad::ViewController", "Until closed");
   case MessageBandTime::Standard:
     break;
   }
-  return QCoreApplication::translate("mitcad::ViewController", "6 s (warnings 10 s)");
+  return QCoreApplication::translate("mitcad::ViewController", "6\u00a0s (warnings 10\u00a0s)");
 }
 
 QString messageBandTimeKey() { return QStringLiteral("view/messageBandTime"); }

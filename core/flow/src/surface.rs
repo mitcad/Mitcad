@@ -69,6 +69,15 @@ impl Surface {
         }
     }
 
+    /// Its points and normals as the results' file keeps them ([`crate::store`]):
+    /// in single precision. Results made with them equal those read back.
+    pub(crate) fn into_stored(mut self) -> Self {
+        for v in self.points.iter_mut().chain(&mut self.normals).flatten() {
+            *v = f64::from(*v as f32);
+        }
+        self
+    }
+
     /// The flow beside each point; none where the cells there hold no air (a
     /// gap narrower than they are).
     pub fn beside(&self, field: &Field, when: When) -> Vec<Option<At>> {

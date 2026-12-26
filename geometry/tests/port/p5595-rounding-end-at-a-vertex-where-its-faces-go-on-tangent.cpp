@@ -17,8 +17,10 @@
 // contacts lie within it. Without the patch the corner at V takes one of the
 // rounding's own two faces for the face at the end, and no valid solid comes
 // out. With it the rounding vanishes at V.
-// Outside: V's tolerance is 0.95 times that distance. The end is not the
-// patch's and the corner is made as before it: no valid solid.
+// Outside: V's tolerance is 0.95 times that distance. With patch 5595 alone
+// the corner was made as before it: no valid solid. Patch 6382 ends the walk
+// at V itself, whatever V's tolerance, so that this end is a point as well
+// (mitcad#6382).
 //
 // Two bodies, each with a concave and a convex edge: a flat face meeting a
 // ruled one along a parabola, and a ball's cap whose rim is the first
@@ -278,10 +280,6 @@ void check_end(const Case& c, double radius, bool inside) {
   // The input as it was.
   CHECK(port::valid(body));
   CHECK(std::abs(port::volume_of(body) - before) <= 1.0e-9 * before);
-  if (!inside) {
-    CHECK(!valid);
-    return;
-  }
   CHECK(valid);
   if (!valid) {
     return;

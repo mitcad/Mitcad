@@ -19,6 +19,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "MeasurementDrawing.hpp"
 
 namespace mitcad {
@@ -79,6 +80,9 @@ void OcctViewer::setMeasurementPreview(const std::vector<MeasurementDisplay>& pr
 }
 
 void OcctViewer::logAnnotationPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const MeasurementProjection project = [this](const gp_Pnt& p) -> std::optional<QPointF> { return toWidgetF(p); };
   QStringList places;
   // The shown ones, then a panel's preview (mitcad#1097), named so.
@@ -482,12 +486,22 @@ void MeasurementOverlay::paintEvent(QPaintEvent* /*event*/) {
   };
   const QStringList& highlighted = m_viewer->highlightedAnnotations();
   std::vector<MeasurementShape> shapes;
-  for (const MeasurementDisplay& m : m_viewer->measurements()) {
+  // A length whose text is dragged is laid out as the edit will have it
+  // (mitcad#6677): its line and arrows go with the text. So is one with a
+  // planar pick whose line is dragged (mitcad#6683): past the faces' edge
+  // its offset is measured from their other one.
+  const bool lineDragged = m_part == 2;
+  std::vector<MeasurementDisplay> dragged;
+  if (m_dragging) {
+    dragged = lineDragged ? withLineDragged(m_viewer->measurements(), m_pressed, project, m_delta)
+                          : withTextDragged(m_viewer->measurements(), m_pressed, project, m_delta);
+  }
+  for (const MeasurementDisplay& m : m_dragging ? dragged : m_viewer->measurements()) {
     MeasurementShape shape = layoutMeasurement(m, project);
     shape.highlighted = highlighted.contains(m.name);
     shape.hovered = !shape.highlighted && m.name == m_hovered;
-    if (m_dragging && m.name == m_pressed) {
-      shape = draggedMeasurement(shape, m_part == 2, m_delta);
+    if (m_dragging && m.name == m_pressed && !(lineDragged ? movedLengthLine(m, 0.0) : movedLength(m, 0.0, 0.0))) {
+      shape = draggedMeasurement(shape, lineDragged, m_delta);
     }
     shapes.push_back(shape);
   }

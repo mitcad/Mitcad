@@ -13,6 +13,7 @@
 //! (`update_library_parts`) changes it. A part whose library is not on
 //! this computer keeps the bodies saved with the design.
 
+pub use mitcad_model_leaves::supplier_part::SupplierPart;
 use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
@@ -20,9 +21,11 @@ use serde::{Deserialize, Serialize};
 use crate::file::MemoryStore;
 
 /// The licence of MitCad's libraries for Pro and Enterprise subscribers
-/// (mitcad#6093): the design a part of one is in may be shared with it, the
-/// part keeps this licence, and the library is not passed on. A design
-/// records it as any part's licence ([`LibraryRef::license`]).
+/// and of its free ones under the same licence (mitcad#6093): a user has
+/// full rights to a component in a design of theirs, and it asks nothing of
+/// that design (mitcad#6936); the library, and its components on their own,
+/// are not passed on. A design records it as any part's licence
+/// ([`LibraryRef::license`]), which updates and the library check read.
 pub const PART_LIBRARY_LICENSE: &str = "LicenseRef-MitCad-Part-Library-1.0";
 /// The licence's name for people.
 pub const PART_LIBRARY_LICENSE_NAME: &str = "MitCad Part Library Licence 1.0";
@@ -43,6 +46,13 @@ pub fn license_name(license: &str) -> &str {
     } else {
         license
     }
+}
+
+/// The licence a bill of materials names for a part of the design: none
+/// for one under the Part Library Licence, which asks nothing of a design
+/// its components are in (mitcad#6936); any other as it is.
+pub fn listed_license(license: &str) -> Option<&str> {
+    (!is_part_library_license(license)).then_some(license)
 }
 
 /// Where a component came from when it came from a library: the
@@ -184,71 +194,6 @@ pub fn part_name(whole: &str, part: &str) -> String {
 /// The standard tag of a row made to no standard (mitcad#949): a
 /// supplier's length outside every standard's table.
 pub const NON_STANDARD: &str = "non-standard";
-
-/// A supplier's article of a configuration row (mitcad#949, the manifest's
-/// `supplier_parts`): the supplier's id in the library's `suppliers`, its
-/// part number in the supplier's own form, the material and finish, and
-/// the date it was checked (`2026-10-30`). No price and no address.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SupplierPart {
-    pub supplier: String,
-    /// The supplier's name for people (`Würth`): from the library's
-    /// `suppliers`, filled in where the part is read (not in a manifest).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub supplier_name: String,
-    #[serde(default)]
-    pub part_number: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub material: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub finish: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub checked: String,
-    /// The one region the article is sold under this part number in
-    /// (mitcad#950: an ISO 3166-1 alpha-2 code, `FI`), only where the
-    /// supplier's part numbers differ by country; empty: every region.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub region: String,
-    /// A number of the user's own list (mitcad#6168,
-    /// [`crate::part_numbers`]), put beside the library's when the articles
-    /// are shown: never in a library or a design. With it, the pieces in a
-    /// pack and the product's page (https) the list gives.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub own: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pack: Option<u32>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub product_page: String,
-}
-
-impl SupplierPart {
-    /// `Würth 0084 6 8 (8.8 zinc-plated)`: the supplier's name (else its
-    /// id), the part number, the material and finish in brackets; a number
-    /// of the user's own list says so: `Acme 12 34 (A2, my number)`.
-    pub fn text(&self) -> String {
-        let who = if self.supplier_name.trim().is_empty() {
-            self.supplier.trim()
-        } else {
-            self.supplier_name.trim()
-        };
-        let mut text = format!("{who} {}", self.part_number.trim());
-        let what: Vec<&str> = [self.material.trim(), self.finish.trim()]
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .collect();
-        let mut notes = Vec::new();
-        if !what.is_empty() {
-            notes.push(what.join(" "));
-        }
-        if self.own {
-            notes.push("my number".to_owned());
-        }
-        if !notes.is_empty() {
-            text.push_str(&format!(" ({})", notes.join(", ")));
-        }
-        text.trim().to_owned()
-    }
-}
 
 /// The suppliers' articles as one text: each [`SupplierPart::text`],
 /// separated by `; ` (the parts list's column).
@@ -546,6 +491,9 @@ pub struct InstalledComponent {
     pub rows: Vec<String>,
     pub default_row: Option<String>,
     pub published: Vec<String>,
+    /// Whether its design has a thread (mitcad#6716); None when that was
+    /// not read.
+    pub threads: Option<bool>,
 }
 
 static RESOLVER: RwLock<Option<Arc<dyn LinkResolver>>> = RwLock::new(None);

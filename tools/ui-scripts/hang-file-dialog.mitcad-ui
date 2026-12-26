@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# A hang while the system's own file dialog is open (mitcad#6553, GitHub
+# mitcad/Mitcad#1903): Open, Browse..., and the UI thread stops inside the
+# dialog's loop. Windows only (tools/ui-windows-hang-dump-test.ps1, which
+# starts MitCad without --no-native-dialogs and checks the hang's line).
+expect-ever 'View area'
+wait-idle
+mark
+command file.open
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+button '^Browse'
+wait-log '^Open dialog: chose browse$' 10
+wait-log '^Dialog folder open: ' 10
+# The dialog has no line of its own in the log: time to come up. Its loop
+# runs this script's timer.
+sleep 2000
+freeze-ui 6000
+wait-log '^UI not responding for [0-9]+ s ' 10
+wait-log '^UI responding again after [0-9]+\.[0-9] s$' 10
+# The dialog stays open: the runner looks at it and ends MitCad.
+stay

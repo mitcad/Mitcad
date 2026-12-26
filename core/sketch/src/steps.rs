@@ -176,10 +176,16 @@ pub fn record<P>(
     prune(def);
     let kind = kind?;
     let now = Items::of(def);
+    // The inner control points of an airfoil come and go with its shape
+    // (mitcad#6184): no step's.
+    let inner = crate::sketch_airfoil::inner_control_points(
+        &def.airfoils,
+        &crate::EntityIndex::new(&def.entities),
+    );
     let entities: Vec<Ref> = def
         .entities
         .iter()
-        .filter(|e| !before.entities.contains(&e.id))
+        .filter(|e| !before.entities.contains(&e.id) && !inner.contains(&e.id))
         .map(|e| e.as_ref())
         .collect::<BTreeSet<Ref>>()
         .into_iter()

@@ -74,7 +74,9 @@ discovery and chat folders:
             "approve" (mitcad#2757: the stand-in declines a destructive
             call without it, as Codex does under approval policy never)
   codex-again  the next start: Codex and its model are still chosen; the
-            oldest supported Codex (0.80.0) starts the chat and adds a cube
+            oldest supported Codex (0.80.0) starts the chat and adds a cube;
+            a new conversation whose bridge a full MitCad refuses says how
+            many assistants are working in MitCad (mitcad#6712)
   agents    every agent found (mitcad#1289): two Claude Codes (the clients
             folder's, signed in as an account, and the test home's
             .local/bin one, signed out) and a local model, each with its
@@ -98,8 +100,9 @@ discovery and chat folders:
             fix names the shared sign-in, Open Claude Desktop opens its link,
             and the other entry chosen shows the same error and line
   full      MitCad's listener full (mitcad#5208): eight assistants
-            connected through the real bridge; a ninth one's tool call is
-            answered "too many assistants", not "not running"; the chat's
+            connected and at work through the real bridge; a ninth one's
+            tool call is answered "8 assistants are working", not "not
+            running", and none of the eight is let go; the chat's
             Codex still connects its own bridge and adds two boxes; a
             server Codex started beside it is named once; MitCad quitting
             with the idle chat deletes no running process
@@ -1364,6 +1367,7 @@ def agent_runs(app, stub, out, claude_guidance):
         if len({m["session"] for m in messages}) != 1:
             raise RuntimeError("Codex's thread changed within the conversation")
 
+        bridge_full = work / "codex-bridge-full.png"
         again = [
             "wait-idle",
             "expect-ever 'Chat: agent Codex \\(found: claude, codex\\)'",
@@ -1378,6 +1382,21 @@ def agent_runs(app, stub, out, claude_guidance):
             "wait-log 'Chat: Codex started' 30",
             "wait-log 'Chat: tool model_command done' 60",
             "wait-log 'Chat: turn ended \\(completed\\)' 60",
+            # MitCad's places are all taken (mitcad#6712): the picture tells
+            # the stand-in to report its bridge as refused, and the panel's
+            # notice counts the assistants. The English plural form comes
+            # from mitcad_en.ts, translated at the merge; before it the text
+            # shows "assistant(s)".
+            "screenshot '" + str(bridge_full) + "'",
+            "expect-file '" + str(bridge_full) + "' 30",
+            "mark", "button '^New Conversation$' chatNew",
+            "focus-dialog '^New Conversation$|^Start a new conversation'",
+            "button '^Start New Conversation$'",
+            *send("hello to a full MitCad"),
+            "wait-log '^Chat notice \\(error\\): MitCad.s tools did not start in Codex: "
+            "8 assistant(?:s|[(]s[)]) are working in MitCad, the most it takes at once[.] "
+            "Start a new conversation when one of them has finished[.]$' 60",
+            "wait-log 'Chat: turn ended' 60",
         ]
         run(app, "codex-again", work, out, "floating", again,
             extra_env={"MITCAD_TEST_CODEX_VERSION": "0.80.0"})
@@ -1746,19 +1765,24 @@ def bridge_program(app):
     raise RuntimeError("mitcad-cli was not found beside " + str(app))
 
 
-def connect_client(cli, work, label, log_path):
+def connect_client(cli, work, label, log_path, works=False):
     """An assistant connected to the window (mitcad#1297): the real bridge,
     initialized with `label` as its client's name, connected until its input
-    closes."""
+    closes. With `works` it also makes a call, so that it is not idle and
+    keeps its place when MitCad is full (mitcad#6605)."""
     env = dict(os.environ, MITCAD_MCP_DISCOVERY_DIR=str(work / "mitcad_mcp_discovery_dir"))
     log = log_path.open("wb")
     process = subprocess.Popen([str(cli), "mcp", "--connect"], env=env, stdin=subprocess.PIPE, stdout=log,
                                stderr=subprocess.STDOUT)
-    for message in ({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                     "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                                "clientInfo": {"name": label, "version": "test"}}},
-                    {"jsonrpc": "2.0", "method": "notifications/initialized"}):
-        process.stdin.write(json.dumps(message).encode("utf-8") + b"\n")
+    messages = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                 "params": {"protocolVersion": "2025-11-25", "capabilities": {},
+                            "clientInfo": {"name": label, "version": "test"}}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"}]
+    if works:
+        messages.append({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                         "params": {"name": "document_list", "arguments": {}}})
+    # In one write: the call is with MitCad as soon as the client is shown.
+    process.stdin.write(b"".join(json.dumps(message).encode("utf-8") + b"\n" for message in messages))
     process.stdin.flush()
     return process, log
 
@@ -1864,12 +1888,14 @@ def desktop_connected_runs(app, stub, out):
 
 def full_listener_runs(app, stub, out):
     """A full listener (mitcad#5208): eight assistants connected through the
-    real bridge take every client slot of MitCad's listener. A ninth
-    bridge answers its tool call with "too many assistants", never "MitCad
-    is not running"; the chat's Codex still gets its own bridge in, and its
-    calls change the design; a server of Codex's own that the thread did
-    not turn off is named once; MitCad quitting with the idle chat leaves
-    Codex its time to end (no QProcess warning)."""
+    real bridge, each with a call made (idle ones would give way,
+    mitcad#6605), take every client slot of MitCad's listener. A ninth
+    bridge answers its tool call with "8 assistants are working in MitCad",
+    never "MitCad is not running", and none of the eight is let go; the
+    chat's Codex still gets its own bridge in, and its calls change the
+    design; a server of Codex's own that the thread did not turn off is named
+    once; MitCad quitting with the idle chat leaves Codex its time to end (no
+    QProcess warning)."""
     cli = bridge_program(app)
     with tempfile.TemporaryDirectory(prefix="chat-full-", dir=out) as temporary:
         work = Path(temporary)
@@ -1946,7 +1972,7 @@ def full_listener_runs(app, stub, out):
                 if shown >= len(clients):
                     number = len(clients) + 1
                     clients.append(connect_client(cli, work, "assistant-%d" % number,
-                                                  out / ("full-client-%d.log" % number)))
+                                                  out / ("full-client-%d.log" % number), works=True))
                 return False
             if shown < 8:
                 return False
@@ -1977,9 +2003,11 @@ def full_listener_runs(app, stub, out):
             raise RuntimeError("full: the ninth assistant's bridge did not answer its tool call")
         result = answer.get("result", {})
         words = result.get("content", [{}])[0].get("text", "")
-        if not result.get("isError") or "MitCad has too many assistants connected (8 at most)" not in words or \
+        if not result.get("isError") or "8 assistants are working in MitCad" not in words or \
                 "not running" in words:
             raise RuntimeError("full: the ninth assistant was not told that MitCad is full: " + repr(answer))
+        if "was idle and gave its place" in text:
+            raise RuntimeError("full: an assistant at work was let go for another one")
         if "Chat: Codex's conversation closed" not in text:
             raise RuntimeError("full: the chat's Codex was not ended as MitCad quit")
         destroyed = [line for line in text.splitlines() if "QProcess: Destroyed while process" in line]

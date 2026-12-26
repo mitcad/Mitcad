@@ -96,18 +96,10 @@ impl<S: Clone> ContactPairs<S> {
                 .or_else(|| assembly.occurrence(o).map(|o| o.transform))
                 .unwrap_or(Transform::IDENTITY)
         };
-        let owners = &result.owners;
         // A machined occurrence touches with its pieces (mitcad#2131).
         let machined = &result.machined;
         let bodies = |path: &[OccurrenceUid], c: ComponentUid| -> Vec<BodyUid> {
-            machined.shown(
-                path,
-                owners
-                    .iter()
-                    .filter(|(_, owner)| **owner == c)
-                    .map(|(b, _)| *b)
-                    .collect(),
-            )
+            machined.shown(path, result.bodies_of(c))
         };
         // Inside flexible occurrences where they are for them (mitcad#1793).
         let instances: Vec<_> = assembly

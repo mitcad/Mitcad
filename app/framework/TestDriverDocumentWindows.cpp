@@ -67,6 +67,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QScrollArea>
+#include <QSet>
 #include <QSettings>
 #include <QShortcut>
 #include <QStyleHints>
@@ -101,6 +102,7 @@
 #include "../sketch/SketchTool.hpp"
 #include "../browser/TimelineWidget.hpp"
 #include "GlassCard.hpp"
+#include "MenuBarReveal.hpp"
 #include "Ribbon.hpp"
 #include "TestSync.hpp"
 #include "HangWatchdog.hpp"
@@ -152,6 +154,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // it in its title and has none (mitcad#2095).
     {"expect-system-menu-item", 1, 2, TestDriver::kIdle},
 #endif
+    {"expect-window-key", 3, 3, TestDriver::kIdle},
     {"expect-document-windows", 1, 1, TestDriver::kIdle},
     {"expect-document-window-gone", 1, 1, TestDriver::kIdle},
     {"expect-document-window-active", 1, 1, TestDriver::kIdle},
@@ -169,8 +172,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The close button of this test's Qt document window (mitcad#3341).
     {"window-close", 0, 0, TestDriver::kInputOfMain},
     // A captured design closed as its tab's × closes it, without input to
-    // any window (mitcad#4641: closed while a design list is open).
-    {"close-document", 1, 1, TestDriver::kInputOfMain},
+    // any window (mitcad#4641: closed while a design list is open;
+    // mitcad#6498: while a dialog of its own blocks it, as Exit in another
+    // window closes it).
+    {"close-document", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace
@@ -224,6 +229,46 @@ void TestDriver::runDocumentWindowStep(const QString& name, const QStringList& a
       m_waitDetail = error;
       return dispatched;
     }, 6, QStringLiteral("the owned document's system Window menu could not dispatch '%1'").arg(a.at(0)));
+  } else if (name == QLatin1String("expect-window-key")) {
+    int key = 0;
+    Qt::KeyboardModifiers modifiers;
+    QString text;
+    QString error;
+    if (!parseKeySpec(a.at(0), key, modifiers, text, error)) { fail(line, error); return; }
+    const QRegularExpression entries(a.at(2));
+    if (!entries.isValid()) {
+      fail(line, QStringLiteral("bad regular expression '%1': %2").arg(a.at(2), entries.errorString())); return;
+    }
+    const QKeySequence wanted(QKeyCombination(modifiers, static_cast<Qt::Key>(key)));
+    const QPointer<MainWindow> window = qobject_cast<MainWindow*>(mainWindow);
+    whenReady([this, window, wanted, entries, object = a.at(1)] {
+      const QMenu* menu = window ? window->menuBar()->findChild<QMenu*>(object) : nullptr;
+      if (menu == nullptr) {
+        m_waitDetail = QStringLiteral("no such menu");
+        return false;
+      }
+      // Every shown action of the design window with the key, once each: the
+      // window's own, its menus' and its other widgets'.
+      QSet<QAction*> found;
+      QList<QWidget*> widgets = window->findChildren<QWidget*>();
+      widgets.prepend(window.data());
+      for (const QWidget* widget : std::as_const(widgets)) {
+        const QList<QAction*> actions = widget->actions();
+        for (QAction* action : actions) {
+          if (action->isVisible() && action->shortcuts().contains(wanted)) found.insert(action);
+        }
+      }
+      const QString shown = menuEntries(*menu).join(QStringLiteral(" | "));
+      QAction* only = found.size() == 1 ? *found.cbegin() : nullptr;
+      const bool inMenu = only != nullptr && menu->actions().contains(only);
+      // With the menu bar hidden the key works only as the window's own.
+      const bool reached = only != nullptr && (!MenuBarReveal::instance().keepsHidden(window->menuBar()) ||
+                                               window->actions().contains(only));
+      m_waitDetail = QStringLiteral("%1 shown actions with the key, in the menu: %2, the window's: %3, the menu: %4")
+                         .arg(QString::number(found.size()), inMenu ? QStringLiteral("yes") : QStringLiteral("no"),
+                              reached ? QStringLiteral("yes") : QStringLiteral("no"), shown);
+      return inMenu && reached && entries.match(shown).hasMatch();
+    }, 5, QStringLiteral("%1 is not the key of exactly one shown action, the one now in %2").arg(a.at(0), a.at(1)));
   } else if (name == QLatin1String("expect-document-windows")) {
     bool valid = false;
     const int expected = a.at(0).toInt(&valid);

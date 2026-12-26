@@ -9,6 +9,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::gcode::ToolWord;
 use crate::machine::{Bounds, MacroChanger, RackSlot, Spindle, ToolChanger};
 use crate::post::{
     CommentStyle, Grbl, Job, Output, PostProcessor, PostSettings, ToolChange, Units, dialect,
@@ -999,6 +1000,50 @@ fn the_first_move_up_choices_are_kept_and_refused_when_they_do_not_hold_together
     assert_eq!(
         endless.validate().unwrap_err(),
         "The post's length offset height must be a number."
+    );
+}
+
+/// What T alone does (mitcad#6883): as the dialect the post was copied from
+/// says, else as the post's own tool change does.
+#[test]
+fn a_copy_knows_whether_t_alone_changes_the_tool() {
+    let p = program(Coolant::Off);
+    let word = |post: &MillTemplate, base: &str| {
+        post_milling_with_lines(
+            &p,
+            post,
+            base,
+            &PostSettings::default(),
+            Some(&machine(ToolChanger::Controller)),
+        )
+        .unwrap_or_else(|e| panic!("{base}: {e}"))
+        .tool_word
+    };
+    for d in dialects() {
+        let id = d.id();
+        if MyPost::from_builtin(id, "").is_err() {
+            continue;
+        }
+        assert_eq!(word(&copy_of(id), id), d.tool_word(), "{id}");
+        // By its own lines alone, as when its base is not known here.
+        assert_eq!(
+            word(&copy_of(id), "") != ToolWord::Names,
+            d.tool_word() != ToolWord::Names,
+            "{id}"
+        );
+    }
+    // The tool change edited: to T alone, to T and M06 on two lines, and
+    // away from T on a controller that runs its macros on it.
+    let edited = |id: &str, change: &[&str]| {
+        let mut post = copy_of(id);
+        post.tool_change = change.iter().map(|l| (*l).to_owned()).collect();
+        word(&post, id)
+    };
+    assert_eq!(edited("grbl", &["T{tool} (M6)"]), ToolWord::Changes);
+    assert_eq!(edited("grbl", &["T{tool}", "M06"]), ToolWord::Names);
+    assert_eq!(
+        edited("reprapfirmware", &["M98 P{tool}"]),
+        ToolWord::RunsMacros
     );
 }
 

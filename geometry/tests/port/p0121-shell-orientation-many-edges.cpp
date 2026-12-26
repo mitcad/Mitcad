@@ -47,10 +47,10 @@ BRepCheck_Status orientation_of(const TopoDS_Shell& shell) {
   return check.Orientation();
 }
 
-// 81 holes put the top and bottom faces past the 64 edges from which the
-// patch lists a face's edges; the shell's orientation is right.
+// 64 holes put the top and bottom faces just past the 64 edges from which
+// the patch lists a face's edges; the shell's orientation is right.
 void test_shell_of_a_plate_with_many_holes_is_oriented() {
-  const TopoDS_Shape plate = holed_plate(9); // 81 holes, 85 edges per cap
+  const TopoDS_Shape plate = holed_plate(8); // 64 holes, 68 edges per cap
   CHECK(port::valid(plate));
   CHECK(orientation_of(first_shell(plate)) == BRepCheck_NoError);
 }
@@ -59,7 +59,7 @@ void test_shell_of_a_plate_with_many_holes_is_oriented() {
 // find the bad orientation (the cap and every hole's wall disagree at their
 // common edges).
 void test_reversed_face_of_many_edges_is_found() {
-  const TopoDS_Shell shell = first_shell(holed_plate(9));
+  const TopoDS_Shell shell = first_shell(holed_plate(8));
   TopoDS_Shell       broken;
   BRep_Builder       builder;
   builder.MakeShell(broken);

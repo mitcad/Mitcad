@@ -64,8 +64,10 @@ fn a_square_corner_on_an_end_gets_the_corner_placement_s_shared_miter() {
     assert!((number(&meets["lengthen"]) - 30.0).abs() < 1e-6, "{end}");
     assert!(number(&meets["other_lengthen"]).abs() < 1e-6, "{end}");
     assert_eq!(meets["problem"], Value::Null, "{end}");
-    // The four tilts of the panel: towards the part it meets first.
-    assert_ne!(meets["tilt"], meets["away"]);
+    // Two of the panel's tilts: towards the part it meets (along +Y, a cut
+    // about the section's x axis) and away from it.
+    assert_eq!(meets["tilt"], "x", "{end}");
+    assert_eq!(meets["away"], "-x", "{end}");
     // Taken: one undo step, both cut, the outer corners meeting.
     let answer = command(
         &mut doc,

@@ -168,9 +168,15 @@ fn pieces_of(points: &[[f64; 2]], keep: &[bool], closed: bool) -> Vec<Piece> {
 }
 
 /// Constant Z: the loops of each level one after another, top to bottom.
-fn level_by_level(b: &mut PathBuilder, op: &WaterlineOp, levels: &[f64], walls: &Walls) {
+fn level_by_level(
+    b: &mut PathBuilder,
+    op: &WaterlineOp,
+    levels: &[f64],
+    walls: &Walls,
+) -> Result<(), CamError> {
     let tolerance = walls.tolerance;
     for &z in levels {
+        crate::stop::check()?;
         let mut pieces = Vec::new();
         for chain in walls.chains(z, &walls.blocked_nodes(z)) {
             // The surface where the cutter rests just inside each point.
@@ -229,11 +235,12 @@ fn level_by_level(b: &mut PathBuilder, op: &WaterlineOp, levels: &[f64], walls: 
             }
         }
     }
+    Ok(())
 }
 
 /// The toolpath of a waterline finishing.
 pub fn waterline(op: &WaterlineOp, surface: &Surface, tool: &Tool) -> Result<Toolpath, CamError> {
-    let cutter = SurfaceCutter::of_tool(tool)?;
+    let cutter = SurfaceCutter::of_tool(tool)?.under_shank_of(tool);
     op.cutting.validate().map_err(CamError::new)?;
     op.heights.validate(op.depths.top)?;
     let levels = op.depths.levels()?;
@@ -258,21 +265,23 @@ pub fn waterline(op: &WaterlineOp, surface: &Surface, tool: &Tool) -> Result<Too
         None => None,
     };
     let (smin, smax) = surface.bounds();
-    let reach = grown.radius;
+    let reach = grown.widest();
     let grid = Grid::covering(
         [smin[0] - reach, smin[1] - reach],
         [smax[0] + reach, smax[1] + reach],
         grid_step(grown.radius, tolerance),
     )?;
-    let rests: Vec<f64> = grid
-        .nodes()
-        .into_iter()
-        .map(|p| {
+    let mut rests: Vec<f64> = Vec::with_capacity(grid.nx * grid.ny);
+    for (k, p) in grid.nodes().into_iter().enumerate() {
+        if k.is_multiple_of(grid.nx) {
+            crate::stop::check()?;
+        }
+        rests.push(
             surface
                 .drop_cutter(&grown, p)
-                .map_or(f64::NEG_INFINITY, |c| c.z + lift)
-        })
-        .collect();
+                .map_or(f64::NEG_INFINITY, |c| c.z + lift),
+        );
+    }
     let walls = Walls {
         surface,
         cutter,
@@ -288,7 +297,7 @@ pub fn waterline(op: &WaterlineOp, surface: &Surface, tool: &Tool) -> Result<Too
     let mut b = PathBuilder::new();
     match &op.ramp {
         Some(r) => ramp::ramp_down(&mut b, op, r, &levels, &walls)?,
-        None => level_by_level(&mut b, op, &levels, &walls),
+        None => level_by_level(&mut b, op, &levels, &walls)?,
     }
     let Some(end) = b.at() else {
         return Err(CamError::new(

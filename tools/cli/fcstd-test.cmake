@@ -223,6 +223,11 @@ expect("import-fcstd history"
   "feature Pad \\(F2\\): parametric extrude PartDesign::Pad, volume 6000\\.000 mm3 against FreeCAD's 6000\\.000, 1 solids, off by (0\\.0e0|[0-9]\\.[0-9]e-1[0-9])"
   "feature Helix \\(F3\\): fallback base PartDesign::AdditiveHelix"
   "body Plate \\(F2\\.b0\\): solid, volume 7200\\.000 mm3")
+# Stopped by the memory guard at its second step (mitcad#6464,
+# tools/cli/ctests/import-memory-low.cmake): an error that says why.
+run(fail "${CMAKE_COMMAND}" -E env MITCAD_TEST_IMPORT_MEMORY_LOW_AT=2 "${CLI}" import-fcstd "${WORK}/history.FCStd")
+expect("import-fcstd with the memory low"
+  "the file could not be imported because it needs more memory than the system has left")
 run(ok "${CLI}" info "${WORK}/history.mitcad")
 # The fallback is a warning standing in for the helix (mitcad#170).
 expect("info history" "F2 Pad \\(extrude\\): ok" "F3 Helix \\(base\\): warning: Stands in for Helix \\(not replayed: "

@@ -778,9 +778,9 @@ Skin knurled_skin(const Band& band, KnurlTrace& trace) {
         ++made.runs;
         made.forward += forward ? 1 : 0;
         if (made.rim) {
-          const int end = at_level(a, 0.0) ? 0 : 1;
-          rims[end].push_back({found->second, forward, ga, gb});
-          skin.rim_edges[end].push_back({made.edge, skin.faces.size(), pieces[i].flat});
+          const int rim_end = at_level(a, 0.0) ? 0 : 1;
+          rims[rim_end].push_back({found->second, forward, ga, gb});
+          skin.rim_edges[rim_end].push_back({made.edge, skin.faces.size(), pieces[i].flat});
         }
       }
       wire.Closed(true);

@@ -48,8 +48,8 @@ use serde::{Deserialize, Serialize};
 use super::joint::OccurrencePath;
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, Kernel};
@@ -375,6 +375,24 @@ impl FeatureInfo for CombineDef {
 
     fn new_component(&self) -> bool {
         self.new_component
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        if self.active_cut_scope().is_some() {
+            // (Its tools are no targets: `scoped_cut` leaves them out.)
+            ChangedBodies::by_scope().leaving_out(self.tool_bodies())
+        } else {
+            // (The tools are used up in the target.)
+            ChangedBodies::these(self.target).using(self.tool_bodies())
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn names_its_bodies(&self) -> bool {
+        self.target.is_some()
     }
 }
 

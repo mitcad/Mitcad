@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverWalk.cpp
+# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverWalk.cpp app/framework/WalkSettle.hpp
 # check-all sources: app/commands app/files/FileCommands.cpp tools/ui-scripts/command-walk.mitcad-ui
 # The command walk in the shared Qt UI on macOS (mitcad#1473; a command smoke
 # test since mitcad#2793, in place of the language walks): the menus, the

@@ -2122,7 +2122,17 @@ ShapePtr patches_turned_off_seams(const Shape& body) {
 }
 
 bool seam_turn_tracing() {
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_SEAM_TURN_TRACE") != 0 || value == nullptr) {
+    return false;
+  }
+  std::free(value);
+  return true;
+#else
   return std::getenv("MITCAD_SEAM_TURN_TRACE") != nullptr;
+#endif
 }
 
 void seam_turn_trace(const std::string& line) {

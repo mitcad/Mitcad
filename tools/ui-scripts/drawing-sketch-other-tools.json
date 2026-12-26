@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sketch-other-tools.mitcad-ui (mitcad#6819): a 40 x 30 x 5 plate with a hole of 20 through its middle, Drawing1 (D1, A3) with its top view at 2:1 whose middle is placed at 150,150 (the plate 110 to 190 by 120 to 180 on the sheet, the hole's circle 20 mm around 150,150), without its automatic center marks, and the view's empty Sketch1."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [20, 15], "diameter": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1}"}], "extent": {"type": "through_all"}, "operation": "cut"}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [150, 150], "scale": "2:1"},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "center_marks": false},
+  {"cmd": "add_drawing_sketch", "drawing": "D1", "view": 1}
+]

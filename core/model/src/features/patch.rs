@@ -31,8 +31,8 @@ use super::mapping::map_params;
 use super::path::SketchCurves;
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -221,6 +221,18 @@ impl FeatureInfo for PatchDef {
 
     fn profiles(&self) -> &[ProfileRef] {
         &self.profiles
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        match &self.boundary {
+            Some(boundary) if boundary.stitch => ChangedBodies::these([boundary.body]),
+            Some(boundary) => ChangedBodies::uses([boundary.body]),
+            None => ChangedBodies::none(),
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

@@ -424,6 +424,7 @@ fn rest_stock_levels(
     let step = (r * 0.05).min(fine / 2.0).max(1e-3);
     let mut out = Vec::new();
     for z in levels {
+        crate::stop::check()?;
         let here: Vec<bool> = inside
             .iter()
             .zip(&stock.z)
@@ -712,10 +713,7 @@ mod tests {
                 .iter()
                 .map(|c| dist2(*p, *c))
                 .fold(f64::INFINITY, f64::min);
-            assert!(
-                to_corner < 6.0 * 6.0,
-                "a cut away from the corners at {p:?}"
-            );
+            assert!(to_corner < 12.0, "a cut away from the corners at {p:?}");
         }
         let after = cut(&[(&big, &first), (&small, &rest)]);
         let left = left_above(&after, &region, 1.0, 0.3, -3.0);

@@ -6,6 +6,7 @@
 
 use serde_json::{Value, json};
 
+use mitcad_model::datum::Datum;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::BoundingBox;
@@ -486,4 +487,49 @@ fn a_revolution_takes_each_row_s_radius() {
     assert_eq!(status(&doc, pattern), FeatureStatus::Ok);
     let (r, _) = radius(&doc);
     assert!((r - 15.0).abs() < 1e-9, "{r}");
+}
+
+/// Where the joint origin `uid` lies: its origin and its x axis.
+fn origin_frame(doc: &Document<MockKernel>, uid: FeatureUid) -> ([f64; 3], [f64; 3]) {
+    match doc.datum(uid) {
+        Some(Datum::Plane(plane)) => (plane.origin, plane.x_axis),
+        other => panic!("no frame of {uid}: {other:?}"),
+    }
+}
+
+#[test]
+fn a_joint_origin_on_a_row_s_frame_follows_the_row() {
+    let mut rows = vec![[100.0, 0.0, 30.0, 10.0], [200.0, 50.0, 40.0, 20.0]];
+    let (mut doc, block) = blocks(&rows);
+    let pattern = add(&mut doc, block_pattern(block));
+    let on = |frame: &str| {
+        json!({"type": "joint_origin",
+               "geometry": {"mount": format!("{pattern}:mount({frame})")}})
+    };
+    let joint = add(&mut doc, on("row2"));
+    assert_eq!(status(&doc, joint), FeatureStatus::Ok);
+    let near = |a: [f64; 3], e: [f64; 3]| (0..3).all(|i| (a[i] - e[i]).abs() < 1e-9);
+    let (origin, x) = origin_frame(&doc, joint);
+    assert!(near(origin, [200.0, 50.0, 0.0]), "{origin:?}");
+    assert!(near(x, [1.0, 0.0, 0.0]), "{x:?}");
+
+    // The row moves, and the joint origin with it.
+    rows[1][0] = 220.0;
+    doc.set_table(table("Blocks", &rows)).unwrap();
+    let (origin, _) = origin_frame(&doc, joint);
+    assert!(near(origin, [220.0, 50.0, 0.0]), "{origin:?}");
+
+    // A name that is no row's is refused at once; a row the table does not
+    // have, when the joint origin is evaluated.
+    for name in ["row0", "row02", "row+2", "row", "end"] {
+        let error = doc.add_feature(&def(on(name)), None).unwrap_err();
+        assert!(error.to_string().contains("row1, row2"), "{name}: {error}");
+    }
+    let absent = add(&mut doc, on("row3"));
+    assert_ne!(status(&doc, absent), FeatureStatus::Ok);
+
+    // The row taken out of the table: the joint origin on it says so.
+    rows.pop();
+    doc.set_table(table("Blocks", &rows)).unwrap();
+    assert_ne!(status(&doc, joint), FeatureStatus::Ok);
 }

@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sketch-model-space.mitcad-ui (mitcad#6831): Drawing1 (D1) with one A3 sheet and in its model space a line from 20,20 to 60,20, a circle of radius 10 about 90,50 and a reference of the block Mark (a line from 20,60 to 50,60) where the block was made; a model space view at 1:1 of the window 0,0 to 120,80 about 200,150 (a model point p lies at p + 140,110 on the sheet: the line from 160,130 to 200,130, the circle about 230,160, the block's line from 160,170 to 190,170) with the empty Sketch1."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "entities": [
+    {"type": "LINE", "start": [20, 20], "end": [60, 20]},
+    {"type": "CIRCLE", "center": [90, 50], "radius": 10},
+    {"type": "LINE", "start": [20, 60], "end": [50, 60]}
+  ]},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "b"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "Mark"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "20,60"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "window"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "15,55"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "55,65"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
+   "window": [[0, 0], [120, 80]], "place": [200, 150], "scale": 1},
+  {"cmd": "add_drawing_sketch", "drawing": "D1", "view": 1},
+  {"expect": {"query": {"query": "drafting_viewport_curve", "drawing": "D1", "view": 1, "at": [175, 170]},
+    "result": {"seen": "line", "items": [{"line": [[160, 170], [190, 170]]}]}}}
+]

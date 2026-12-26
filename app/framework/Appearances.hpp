@@ -241,4 +241,13 @@ QString shownOwnMaterialName(const QString& name);
 QString shownLibraryMaterialName(const QString& place, const QString& sourcePlace, const QString& id,
                                  const QString& name);
 
+// The appearance a body shows, from its row of the `bodies` query: its own
+// (or its source's), else the one chosen with the default material of its
+// component or the root (`component_appearance`, mitcad#6570); empty for the
+// default look.
+inline QString shownBodyAppearance(const QJsonObject& body) {
+  const QString own = body.value(QLatin1String("appearance")).toString();
+  return own.isEmpty() ? body.value(QLatin1String("component_appearance")).toString() : own;
+}
+
 } // namespace mitcad

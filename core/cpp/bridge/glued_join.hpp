@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/glued_join.rs (mitcad#3815): copies of
+// C++ half of core/ffi-kernel/src/kernel/glued_join.rs (mitcad#3815): copies of
 // added material glued onto a body.
 
 #include <memory>

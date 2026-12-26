@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/ResultRows.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
-# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_purge.rs core/drafting/src/command core/drafting/src/purge.rs core/drafting/src/audit.rs core/drafting/src/overkill.rs core/model/src/drawing
+# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_purge.rs core/drafting/src/command core/drafting/src/purge.rs core/drafting/src/audit.rs core/drafting/src/overkill.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-purge.mitcad-ui tools/ui-scripts/drafting-purge.json
 # Purge, Audit and Overkill of 2D drafting (mitcad#4757) through the real
 # UI, the shared input script tools/ui-scripts/drafting-purge.mitcad-ui

@@ -4,6 +4,18 @@
 The version of the next build is `library_version` in `designs.json`; its
 section here is the text of the published version's notes.
 
+## 0.1.3
+
+- The threads are threads: the rod's end, the ISO 6432 nose and its nut,
+  the mounting holes, the ports, and the holes of the rod clevis and the
+  rod eye each have a cosmetic thread of their size, which the view draws
+  and Modeled Threads cuts. Before, they were plain cylinders and holes.
+- The holes of the ISO 6432 nut, the rod clevis and the rod eye are bored
+  at their thread's minor diameter, as threaded holes are. The rod in them
+  overlaps by the thread, which the interference check knows as a thread.
+- Names, options, rows, the other dimensions, frames and joints are
+  unchanged.
+
 ## 0.1.2
 
 - Every body has a physical material with its density, Young's modulus

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# A sheet's zones and the zone in a detail's label (mitcad#6959, cloud
+# report #2489) on drawing-zones.json: Drawing1 (D1) on ISO A3 with a front
+# view, a section A-A (view 2) and a detail B (view 3) of it, whose circle
+# is at 115,125 on the sheet, in zone D3.
+#   1. Edit Title Block: Zones is off. Frame turned off greys it; Frame on
+#      again gives it back. Zones on and Done: one command, the sheet's
+#      frame marked.
+#   2. The detail selected by its label: Show Zone in Label names the zone
+#      its circle is in, D3.
+#   3. The circle dragged 15 mm to the left, into the next field: D2. One
+#      Undo: D3 again.
+# Run by tools/ui-drawing-zones-test.sh (Linux), Floating and Docked.
+expect-ever '^View home at ' 30
+window-resize 1280 800
+wait-idle
+
+# 1. The zones on the frame.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1$'
+wait-log '^Drawing Sheet tab 1 at '
+wait-log '^Drawing view 3 label at '
+wait-idle
+expect-no-log '^Drawing sheet zones: '
+expect-no-log '^Drawing view [23] zone '
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 1: '
+wait-log '^Title block zones: off$'
+wait-idle
+expect-widget-property titleBlockZones checked false
+expect-widget-property titleBlockZones enabled true
+focus-widget titleBlockShowFrame
+key Space
+wait-log '^Title block option: frame off$'
+wait-idle
+expect-widget-property titleBlockZones enabled false
+focus-widget titleBlockShowFrame
+key Space
+wait-log '^Title block option: frame on$'
+wait-idle
+expect-widget-property titleBlockZones enabled true
+expect-widget-property titleBlockZones checked false
+focus-widget titleBlockZones
+key Space
+wait-log '^Title block option: zones on$'
+wait-idle
+mark
+focus-widget titleBlockDone
+key Space
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"show_frame":true)(?=.*"zones":true)'
+wait-log '^Title block editor: done '
+wait-log '^Drawing sheet zones: yes$'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 2. The zone in the detail's label.
+mark
+click-logged '^Drawing view 3 label at '
+wait-log '^Drawing view 3 selected$'
+wait-idle
+expect-widget-property drawingViewShowZone checked false
+focus-widget drawingViewShowZone
+key Space
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"show_zone":true)(?=.*"view":3)'
+wait-log '^Drawing view 3 zone D3$'
+wait-idle
+expect-widget-property drawingViewShowZone checked true
+expect-widget-property drawingViewLabel text 'DETAIL B (2:1)'
+
+# 3. The circle moved to the next field, and back.
+mark
+drawing-sheet-drag 115 125 100 125
+wait-log '^Drawing detail 3 circle dragged by '
+wait-log '^Drawing view 3 zone D2$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+command edit.undo
+wait-log '^Drawing view 3 zone D3$'
+wait-idle
+expect-never 'TestDriver: FAIL'

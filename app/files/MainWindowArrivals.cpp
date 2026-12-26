@@ -40,6 +40,7 @@
 #include "../webbrowser/ComponentBrowserHost.hpp"
 #include "../webbrowser/ComponentWebFiles.hpp"
 #include "FileFormats.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -106,7 +107,7 @@ QString MainWindow::arrivalWaitsFor() const {
 WebImportResult MainWindow::importWebDownload(const QString& path, WebFileKind kind, QString* note) {
   const QString file = QFileInfo(path).fileName();
   if (kind == WebFileKind::Document) {
-    qInfo().noquote() << QStringLiteral("Component from Web: %1 opens as a design of its own").arg(file);
+    qInfo().noquote() << QStringLiteral("Component from Web: %1 opens as a design of its own").arg(logname::file(file));
     openPath(path);
     return WebImportResult::Imported;
   }
@@ -150,12 +151,13 @@ WebImportResult MainWindow::keepWebArrival(const QString& path, ArrivalGate gate
       copy_web_gltf_resources(rustStr(source), rustStr(target));
     } catch (const std::exception& error) {
       qWarning().noquote() << QStringLiteral("Component from Web: %1 could not keep its resources: %2")
-                                 .arg(file, errorText(error));
+                                 .arg(logname::file(file), errorText(error));
       copied = false;
     }
   }
   if (!copied) {
-    qWarning().noquote() << QStringLiteral("Component from Web: %1 could not be kept to come in later").arg(file);
+    qWarning().noquote() << QStringLiteral("Component from Web: %1 could not be kept to come in later")
+                                .arg(logname::file(file));
     if (!folder.isEmpty()) {
       m_arrivalFolders->remove(folder);
     }
@@ -171,10 +173,11 @@ WebImportResult MainWindow::keepWebArrival(const QString& path, ArrivalGate gate
   *note = waitingWebNote();
   if (gate == ArrivalGate::Wait) {
     qInfo().noquote() << QStringLiteral("Component from Web: %1 waits until %2 is finished or canceled")
-                             .arg(file, arrival.waitedFor);
+                             .arg(logname::file(file), arrival.waitedFor);
     return WebImportResult::Waiting;
   }
-  qInfo().noquote() << QStringLiteral("Component from Web: %1 comes in after the model and the files before it").arg(file);
+  qInfo().noquote() << QStringLiteral("Component from Web: %1 comes in after the model and the files before it")
+                           .arg(logname::file(file));
   if (modelBusy()) {
     whenIdle(this, [this] { scheduleArrivals(); });
   } else {
@@ -270,7 +273,8 @@ void MainWindow::arriveDropped(const QStringList& paths, const std::optional<Vie
   const QString hint = names.size() == 1
                            ? tr("%1 comes in when %2 is finished or canceled.").arg(list, arrival.waitedFor)
                            : tr("%1 come in when %2 is finished or canceled.").arg(list, arrival.waitedFor);
-  qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled").arg(list, arrival.waitedFor);
+  qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled")
+                           .arg(logname::file(list), arrival.waitedFor);
   showHint(hint);
 }
 
@@ -302,7 +306,8 @@ void MainWindow::arriveProjectDesign(const Arrival& given) {
     }
     return;
   }
-  qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled").arg(list, arrival.waitedFor);
+  qInfo().noquote() << QStringLiteral("Dropped %1 waits until %2 is finished or canceled")
+                           .arg(logname::file(list), arrival.waitedFor);
   showHint(names.size() == 1 ? tr("%1 comes in when %2 is finished or canceled.").arg(list, arrival.waitedFor)
                              : tr("%1 come in when %2 is finished or canceled.").arg(list, arrival.waitedFor));
 }
@@ -310,7 +315,7 @@ void MainWindow::arriveProjectDesign(const Arrival& given) {
 void MainWindow::sayDropWaitsForModel(const QStringList& paths) {
   const QStringList names = fileNames(paths);
   const QString list = names.join(QStringLiteral(", "));
-  qInfo().noquote() << QStringLiteral("Dropped %1 waits until the design is computed").arg(list);
+  qInfo().noquote() << QStringLiteral("Dropped %1 waits until the design is computed").arg(logname::file(list));
   showHint(names.size() == 1 ? tr("%1 comes in when the design is computed.").arg(list)
                              : tr("%1 come in when the design is computed.").arg(list));
 }
@@ -320,7 +325,7 @@ void MainWindow::sayDropWaitsForModel(const QStringList& paths) {
 
 void MainWindow::bringInBeside(const QString& what, const std::function<void()>& insert) {
   const QString inspection = m_session ? m_session->def().name : QString();
-  qInfo().noquote() << QStringLiteral("%1 comes in beside %2, which stays open").arg(what, inspection);
+  qInfo().noquote() << QStringLiteral("%1 comes in beside %2, which stays open").arg(logname::file(what), inspection);
   m_insertingBeside = true;
   {
     const auto done = qScopeGuard([this] { m_insertingBeside = false; });
@@ -336,7 +341,7 @@ void MainWindow::bringInBeside(const QString& what, const std::function<void()>&
 void MainWindow::bringIn(const Arrival& arrival, ArrivalGate gate) {
   const QString list = fileNames(arrival.paths).join(QStringLiteral(", "));
   if (!arrival.waitedFor.isEmpty() && gate == ArrivalGate::Now) {
-    qInfo().noquote() << QStringLiteral("%1 comes in now that %2 closed").arg(list, arrival.waitedFor);
+    qInfo().noquote() << QStringLiteral("%1 comes in now that %2 closed").arg(logname::file(list), arrival.waitedFor);
   }
   if (arrival.web) {
     const QString path = arrival.paths.first();
@@ -353,7 +358,8 @@ void MainWindow::bringIn(const Arrival& arrival, ArrivalGate gate) {
       m_arrivalFolders->remove(arrival.folder);
     }
     if (!inserted) {
-      qInfo().noquote() << QStringLiteral("Component from Web: could not import %1: %2").arg(list, error);
+      qInfo().noquote() << QStringLiteral("Component from Web: could not import %1: %2")
+                               .arg(logname::file(list), error);
     }
     showWebNote(inserted ? tr("Imported %1.").arg(list) : tr("Could not import %1: %2").arg(list, error), !inserted);
     return;
@@ -452,7 +458,7 @@ void MainWindow::dropArrivals(bool closing) {
   m_arrivalFolders.reset();
   const QString list = names.join(QStringLiteral(", "));
   qInfo().noquote() << QStringLiteral("Waiting files dropped: %1: the design they waited for was %2")
-                           .arg(list, closing ? QStringLiteral("closed with its window")
+                           .arg(logname::file(list), closing ? QStringLiteral("closed with its window")
                                               : QStringLiteral("replaced in its window"));
   const QString note = names.size() == 1
                            ? tr("%1 did not come in: the design it waited for was closed.").arg(list)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/MeshToolsCommands.cpp core/model/src/mesh_tools core/model/src/features/mesh_tools.rs tools/cli
+# check-all sources: app/commands/MeshToolsCommands.cpp core/model-leaves/src/mesh_tools core/model/src/features/mesh_tools.rs tools/cli
 # Mesh tools for reverse engineering (mitcad#1871) in the build VM: the
 # shared steps tools/ui-scripts/mesh-tools.mitcad-ui (also run by
 # tools/ui-mesh-tools-test.sh and tools/ui-macos-mesh-tools-test.sh) on the

@@ -426,6 +426,11 @@ fn the_cut_list_lists_the_panels_as_cut_with_their_grain() {
     assert_eq!(l["grain"], "height");
     assert_eq!(l["machining"][0]["kind"], "dado", "{l}");
     assert_eq!(l["machining"][0]["with"], standing["component"]);
+    // Without a nest each says so with an empty `nested` (mitcad#2604). A
+    // panel laid out by Nest Parts is `cli.build_panel_nest`'s, on the
+    // geometry kernel.
+    assert_eq!(s["nested"], json!([]), "{s}");
+    assert_eq!(l["nested"], json!([]), "{l}");
     // Not among the other parts.
     assert!(
         !list["other"].as_array().unwrap().iter().any(

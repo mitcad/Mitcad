@@ -405,6 +405,7 @@ void MainWindow::followMeasurements() {
   }
   m_measurementNames = names;
   followAnnotationPick(); // a pick of an annotation that is gone ends
+  followAnnotationHighlight(); // so does the highlight of one gone or hidden
   // The Annotations window follows the model.
   if (auto* window = static_cast<AnnotationsWindow*>(m_annotationsWindow.data())) {
     window->setAnnotations(window->isVisible() ? measuredAnnotations() : m_snapshot.measurements);

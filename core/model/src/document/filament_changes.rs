@@ -18,7 +18,7 @@ use std::str::FromStr;
 
 use serde_json::{Value, json};
 
-use super::print_settings::hex_color;
+use super::print_settings::{filament_presets, hex_color};
 use super::{Document, EffectivePrint, ModelError, PrintFrom, PrintTarget, invalid};
 use crate::exchange::{Exported, MeshTolerance};
 use crate::features::geom_ref::GeomRef;
@@ -217,6 +217,7 @@ impl<K: Kernel> Document<K> {
         out.appearance = look.map(str::to_owned);
         out.variant = variant;
         out.filament = self.filament_values(material, index, look);
+        out.user_presets.filament = filament_presets(material, &out.filament);
         for keys in out.slicer.values_mut() {
             keys.retain(|_, (_, from)| !matches!(from, PrintFrom::Material(_)));
         }
@@ -1278,7 +1279,8 @@ impl<K: Kernel> Document<K> {
     /// The events of every schedule whose faces an edit renamed: (the
     /// schedule's index, the event's, the face's name now), which Auto Fix
     /// writes into the schedules (mitcad#1643).
-    pub(crate) fn renamed_change_faces(&self) -> Vec<(usize, usize, FaceName)> {
+    #[doc(hidden)]
+    pub fn renamed_change_faces(&self) -> Vec<(usize, usize, FaceName)> {
         let mut out = Vec::new();
         for (s, schedule) in self.state.filament_changes.iter().enumerate() {
             for (e, change) in schedule.changes.iter().enumerate() {

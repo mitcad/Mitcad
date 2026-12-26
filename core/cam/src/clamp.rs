@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The Clamp Height (user 2026-12-15, `docs/cam.md`, "Clamp Height"): a
+//! The Clamp Height (`docs/cam.md`, "Clamp Height"): a
 //! setup's height that every move across that is not a cut goes at or
 //! above, for clamps, screws and anything else on the table that is not
 //! modelled, wherever it stands, the cuts assumed to keep off them.

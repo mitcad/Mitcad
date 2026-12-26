@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowSaveAsMesh.cpp app/files/SaveAsMesh.cpp app/files/Print3d.cpp
-# check-all sources: app/MainWindowContextMenu.cpp app/browser core/model/src/exchange core/3mf geometry/io tools/cli
+# check-all sources: app/MainWindowContextMenu.cpp app/browser core/model/src/exchange core/model-leaves/src/exchange core/3mf geometry/io tools/cli
 # check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp
 # Input-driven Windows UI test of Save As Mesh (mitcad#734) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted), as

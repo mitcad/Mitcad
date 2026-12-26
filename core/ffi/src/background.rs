@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The rolled-back features evaluated in the background (mitcad#1267):
 //! the application's side of `mitcad_model::RolledBackRun`
-//! (`core/model/src/document/rolled_back.rs`).
+//! (`core/model-commands/src/document/rolled_back.rs`).
 //!
 //! When the window's session is idle with the marker before the end of the
 //! timeline, the application makes a [`BackgroundRun`] of its document on
@@ -14,6 +14,7 @@
 use crate::Document;
 use crate::jobs::JobControl;
 use crate::kernel::OcctKernel;
+use mitcad_model_commands::prelude::*;
 
 /// A fork of a document that evaluates the features after its marker, or
 /// nothing (no feature after the marker to evaluate).
@@ -28,7 +29,7 @@ use crate::kernel::OcctKernel;
 /// triangulates them while it runs: the jobs mesh the bodies the view
 /// draws, and the application starts no run after a job whose meshing was
 /// asked to stop (the view meshes what such a job left).
-pub struct BackgroundRun(Option<mitcad_model::RolledBackRun<OcctKernel>>);
+pub struct BackgroundRun(Option<mitcad_model_commands::RolledBackRun<OcctKernel>>);
 
 impl Document {
     /// A run of the features after the marker, reporting to `control` (and
@@ -60,7 +61,9 @@ impl BackgroundRun {
 
     /// Runs it to the end of the timeline; false when cancelled (or empty).
     pub(crate) fn run(&mut self) -> bool {
-        self.0.as_mut().is_some_and(|run| run.run())
+        self.0
+            .as_mut()
+            .is_some_and(mitcad_ffi_commands::run_rolled_back)
     }
 
     /// The features it evaluated, also those of a cancelled run.

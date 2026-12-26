@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/ParametersDialog.hpp
-# check-all sources: core/model/src/parameters_csv.rs core/model/src/document/parameters_csv.rs
+# check-all sources: core/model-leaves/src/parameters_csv.rs core/model-commands/src/document/parameters_csv.rs
 # check-all sources: core/model-api/src/parameters_csv.rs app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/parameters-export-user.mitcad-ui tools/ui-scripts/parameters-export-user.json
 # check-all sources: tools/ui-scripts/parameters-import-user.mitcad-ui tools/ui-scripts/parameters-import-user.json

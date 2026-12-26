@@ -78,9 +78,9 @@
 //! read by two of them. The chains the cache lacks something of are dealt
 //! out to the component's share of the workers, each worker's in timeline
 //! order. It is done only where every feature of the component in the
-//! window names the bodies it reads ([`names_its_bodies`]); a component
-//! with another one stays one job. The condition above holds for each
-//! result as before, so the split changes the time only.
+//! window names the bodies it reads (`FeatureInfo::names_its_bodies`); a
+//! component with another one stays one job. The condition above holds for
+//! each result as before, so the split changes the time only.
 //!
 //! **Threads and memory.** At most `Cache::workers` threads evaluate at
 //! once (OCCT's booleans use every core inside an operation already),
@@ -114,10 +114,8 @@ use super::{
     never_cached, output_bytes, step,
 };
 use crate::document::DocState;
-use crate::features::extrude::Operation;
-use crate::features::loft::LoftSectionDef;
-use crate::features::{Env, FeatureDef, FeatureEntry, SketchPlane};
-use crate::ids::{BodyUid, ComponentUid, FeatureUid};
+use crate::features::{Env, FeatureDef, FeatureEntry, RecomputeRole as Role};
+use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::monitor::{Cancelled, RecomputeMonitor};
 use crate::parameters::{ParamId, Parameters};
@@ -152,19 +150,6 @@ thread_local! {
 /// workers.
 pub(super) fn on_worker() -> bool {
     ON_WORKER.with(Cell::get)
-}
-
-/// How a feature takes part in a window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Role {
-    /// Evaluated ahead on its component's worker.
-    Ahead,
-    /// Reads other components: evaluated in order by the recompute, and
-    /// the later features of its component in the window too.
-    Waits,
-    /// Ends the window: evaluated by the recompute once all before it is
-    /// taken.
-    Barrier,
 }
 
 /// A stretch of the timeline whose components' features are evaluated
@@ -238,6 +223,10 @@ impl<S> Cache<S> {
             e.def == entry.def
                 && e.output.reads.iter().all(|read| match read {
                     Read::Param(id, bits) => walk.params.read_bits(*id) == *bits,
+                    // How it follows the values of copies (mitcad#6729).
+                    Read::Formula(id, set, formula) => {
+                        walk.params.formula_from(*id, set) == *formula
+                    }
                     Read::JoinTolerance(bits) => state.join_tolerance.map(f64::to_bits) == *bits,
                     Read::Source(id, version) => state.library_sources.version(*id) == *version,
                     Read::PrintBed(uid, face) => {
@@ -377,7 +366,7 @@ fn chains(state: &DocState, features: &[(usize, bool)], start: usize) -> Option<
     let mut named: HashMap<FeatureUid, usize> = HashMap::new();
     for (i, (position, _)) in features.iter().enumerate() {
         let entry = &state.features[*position];
-        if !names_its_bodies(&entry.def) {
+        if !entry.def.info().names_its_bodies() {
             return None;
         }
         let references = entry.def.info().references().features;
@@ -429,45 +418,6 @@ fn dealt(chains: Vec<Vec<usize>>, jobs: usize) -> Vec<Vec<usize>> {
     dealt
 }
 
-/// Whether every body the feature reads or changes is one its definition
-/// names ([`crate::features::FeatureInfo::references`]): the features an
-/// import builds its elements of. Any other feature is taken as reading
-/// every body of its component.
-fn names_its_bodies(def: &FeatureDef) -> bool {
-    let named = |operation: Operation, participants: &[BodyUid]| {
-        operation == Operation::NewBody || !participants.is_empty()
-    };
-    match def {
-        FeatureDef::Sketch(s) => {
-            s.projections.is_empty()
-                && s.origin.is_none()
-                && s.plane_link.is_none()
-                && matches!(
-                    s.plane,
-                    SketchPlane::Xy
-                        | SketchPlane::Xz
-                        | SketchPlane::Yz
-                        | SketchPlane::Construction(_)
-                )
-        }
-        FeatureDef::Extrude(e) => named(e.operation, &e.participants) && !e.reads_unnamed_bodies(),
-        FeatureDef::Revolve(r) => named(r.operation, &r.participants),
-        FeatureDef::Sweep(s) => named(s.operation, &s.participants),
-        // (A section of a sketch's curves may search every body for the
-        // curved face the sketch lies on.)
-        FeatureDef::Loft(l) => {
-            named(l.operation, &l.participants)
-                && l.sections
-                    .iter()
-                    .all(|s| matches!(s, LoftSectionDef::Profile { .. }))
-        }
-        FeatureDef::Pipe(p) => named(p.operation, &p.participants),
-        FeatureDef::Base(b) => named(b.operation, &b.participants),
-        FeatureDef::Combine(c) => c.target.is_some(),
-        _ => false,
-    }
-}
-
 /// How the feature `entry` takes part in the window that begins at
 /// `start`, by its definition and its newest kept result (`newest`).
 fn role<S>(
@@ -477,33 +427,16 @@ fn role<S>(
     start: usize,
 ) -> Role {
     let def = &entry.def;
+    // What its type answers (mitcad#6462).
+    let own = def.info().role();
     let changes_others = crate::joints::applies(def)
         || never_cached(def)
         || state.assembly.created_by(entry.uid).is_some()
-        || matches!(
-            def,
-            FeatureDef::ComponentFromBodies(_)
-                | FeatureDef::MoveOccurrence(_)
-                | FeatureDef::CapturePosition(_)
-                | FeatureDef::JointOrigin(_)
-                | FeatureDef::PatternAtPoints(_)
-                | FeatureDef::BoundLength(_)
-                // A Measured Parameter sets its parameter (mitcad#4708).
-                | FeatureDef::MeasuredParameter(_)
-                | FeatureDef::EdgeFrame(_)
-                | FeatureDef::BodyTransfer(_)
-                // A Flex item measures its length (mitcad#1713).
-                | FeatureDef::Flex(_)
-        )
-        // A wood joint or a mortise and tenon between parts placed in
-        // other components changes their bodies (mitcad#2825).
-        || matches!(def, FeatureDef::WoodJoint(w) if w.reaches_other_components())
-        || matches!(def, FeatureDef::MortiseTenon(m) if m.reaches_other_components())
+        || own == Role::Barrier
         || def.active_cut_scope().is_some()
-        || matches!(def, FeatureDef::Sketch(s) if s.dimensions.iter().any(|d| d.reference.is_some()))
         || newest.is_some_and(|output| {
             !output.placements.is_empty()
-                || !output.measured.is_empty()
+                || !output.extras.measured.is_empty()
                 || output.owners.values().any(|c| *c != entry.component)
         });
     if changes_others {
@@ -516,12 +449,9 @@ fn role<S>(
             .is_some_and(|p| p >= start && state.features[p].component != entry.component)
     };
     let reads_others = crate::policy::links_other_components(def)
-        // An Envelope reads the bodies of the occurrences placed in its
-        // source (mitcad#1271), from its first evaluation on.
-        || matches!(def, FeatureDef::Envelope(_))
-        // An end cap reads its member's body in another component
-        // (mitcad#2243), from its first evaluation on.
-        || matches!(def, FeatureDef::EndCap(_))
+        // An Envelope or an end cap, whose definition holds no link, from
+        // its first evaluation on (mitcad#1271, mitcad#2243).
+        || own == Role::Waits
         || newest.is_some_and(|output| {
             output.reads.iter().any(|read| match read {
                 // A body the feature changes is recorded with the component

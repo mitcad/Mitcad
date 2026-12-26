@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowPlates.cpp app/files/MainWindowPrint.cpp app/files/Print3d.cpp
 # check-all sources: app/print/OwnSettingsDialog.cpp app/OcctViewer.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/exchange core/model/src/print_files core/model-api/src/print_plates.rs tools/cli
+# check-all sources: core/model/src/exchange core/model-leaves/src/exchange core/model/src/print_files core/model-leaves/src/print_files core/model-api/src/print_plates.rs tools/cli
 # Plates… (mitcad#1050) on macOS in Qt, light and dark, the shared input
 # script tools/ui-scripts/print-plates.mitcad-ui as
 # tools/ui-print-plates-test.sh runs it on Linux: Plates… adds Plate 1 and

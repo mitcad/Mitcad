@@ -26,7 +26,12 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
+use super::copy::CopySource;
+use super::grooves::{GroovePlace, groove_frame};
+use super::linked_looks::SourceLook;
+use super::mount_size::SizeChoice;
 use super::{ComponentCopy, DocState, Document, ModelError, invalid};
+use crate::appearance::Appearance;
 use crate::assembly::{Assembly, inverse};
 use crate::build::value_in;
 use crate::datum::{Datum, SurfaceGeometry, Vec3};
@@ -36,14 +41,16 @@ use crate::features::joint::{
     FrameOverride, JointDef, JointOrigin, JointOriginDef, MOUNT_PREFIX, MountKind, MountSpec,
     OccurrencePath, evaluated_mount_of,
 };
-use crate::features::{FeatureDef, ValueInput};
+use crate::features::{FeatureDef, MountThread, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::joints::{
     JointKind, SlideAxis, alignment, apply_override, find_path_from, frame, frame_parts,
-    origin_frame, path_component,
+    joint_origin_frame, origin_frame, path_component,
 };
 use crate::kernel::{BoundingBox, Cylinder, Kernel};
 use crate::recompute::Recomputed;
+use crate::thread_bore;
+use crate::thread_seat::{self, ThreadSeat, ThreadedEnd};
 use crate::transform::Transform;
 use mitcad_vec3::dot;
 use mitcad_vec3::{add, distance, scale, sub, unit};
@@ -51,7 +58,8 @@ use mitcad_vec3::{add, distance, scale, sub, unit};
 /// A mount frame of a design: its joint origin and where it is in the
 /// design's root coordinates.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct SourceMount {
+#[doc(hidden)]
+pub struct SourceMount {
     pub spec: MountSpec,
     pub feature: FeatureUid,
     pub frame: Transform,
@@ -71,7 +79,8 @@ pub(crate) struct SourceMount {
 /// made for that one, so that the frame moves with it (a rod's end with
 /// the rod when its slider is driven).
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FrameInside {
+#[doc(hidden)]
+pub struct FrameInside {
     pub path: Vec<OccurrenceUid>,
     pub local: Transform,
 }
@@ -153,8 +162,7 @@ pub struct MountInput {
     #[serde(default)]
     pub flip: bool,
     /// How the part's size is chosen (mitcad#6398, `mount_size.rs`): by
-    /// the diameter of the hole it goes into; left out: as its row and
-    /// options say.
+    /// the hole it goes into; left out: as its row and options say.
     #[serde(default)]
     pub size: Option<super::mount_size::MountSize>,
 }
@@ -222,8 +230,14 @@ pub struct MountPlan {
     /// (mitcad#6398).
     pub target_frame: Option<String>,
     pub target_diameter: Option<f64>,
-    /// The size chosen by the hole's diameter (mitcad#6398).
+    /// The size chosen by the hole (mitcad#6398, mitcad#6920), or why the
+    /// hole chose none and the part stays as its options say.
     pub size: Option<super::mount_size::FittedSize>,
+    pub size_problem: Option<String>,
+    /// Where its threaded end stands in the target's (mitcad#6756).
+    pub seat: Option<ThreadSeat>,
+    /// The shaft groove a ring or a key goes into (mitcad#6397).
+    pub groove: Option<GroovePlace>,
 }
 
 /// An edge placement (mitcad#3997): a part with a grid placed beside a
@@ -292,6 +306,19 @@ pub struct MountPreview {
     /// A foot aimed at a grid (mitcad#3997): the grid's cells, fitting or
     /// not, for Place Component to draw.
     pub zones: Option<GridZones>,
+    /// What each body of the part shows, in the order of
+    /// [`Document::mount_preview_shapes`], when asked for (mitcad#6717).
+    pub looks: Vec<PlacedLook>,
+}
+
+/// What a body of a part shows once it is placed (mitcad#6717), for the
+/// picture shown while it is placed: its appearance (None: the default
+/// look) and those of its faces painted in the part's design, each with the
+/// faces' places among the body's faces.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlacedLook {
+    pub appearance: Option<Appearance>,
+    pub faces: Vec<(Appearance, Vec<u32>)>,
 }
 
 /// What Place Component draws of a grid a foot is aimed at (mitcad#3997):
@@ -364,7 +391,7 @@ pub(crate) fn listed_mounts(state: &DocState) -> Vec<(FeatureUid, MountSpec)> {
         .filter(|entry| !entry.suppressed)
         .filter_map(|entry| match &entry.def {
             FeatureDef::JointOrigin(def) => {
-                let spec = evaluated_mount_of(&entry.name, def, params)?.ok()?;
+                let spec = evaluated_mount_of(&entry.name, def, params, &state.features)?.ok()?;
                 Some((entry.uid, spec))
             }
             _ => None,
@@ -452,14 +479,7 @@ fn shown_boxes<K: Kernel>(
             .copied()
             .unwrap_or(Transform::IDENTITY)
     };
-    let owned = |c: ComponentUid| {
-        result
-            .owners
-            .iter()
-            .filter(|(_, owner)| **owner == c)
-            .map(|(b, _)| *b)
-            .collect::<Vec<_>>()
-    };
+    let owned = |c: ComponentUid| result.bodies_of(c);
     let a = state.assembly.at_placements(&result.placements);
     let mut out = Vec::new();
     for instance in a.instances(&placement, &owned) {
@@ -836,6 +856,7 @@ pub(crate) fn attach_mount(
         position,
         start: BTreeMap::new(),
         offset_from: Default::default(),
+        gap: None,
     };
     if let Some(o) = state.assembly.occurrence_mut(occurrence) {
         o.transform = plan.placement;
@@ -1002,6 +1023,20 @@ struct AxisPlace {
     diameter: Option<f64>,
 }
 
+/// What a placement on an axis picked ([`Document::hole_picked`]), in the
+/// design's coordinates: where the component goes in with the way out of
+/// the hole, the occurrences from the root to it, the body picked (none for
+/// a mount frame), the mount frame it goes on, the diameter of that frame or
+/// of the wall or the rim picked, and the frame's thread.
+pub(super) struct HolePicked {
+    pub axis: thread_bore::Line,
+    pub path: Vec<OccurrenceUid>,
+    pub body: Option<crate::ids::BodyUid>,
+    pub frame: Option<String>,
+    pub diameter: Option<f64>,
+    pub thread: Option<MountThread>,
+}
+
 /// A hole's mount frame (mitcad#6398): its component, its joint origin,
 /// where it is in that component (its z out of the hole's face) and its
 /// diameter when it gives one.
@@ -1020,6 +1055,42 @@ fn frame_there(frame: &Transform, origin: Vec3, out: Vec3) -> bool {
     distance(at, origin) <= super::mount_setup::MOUNT_TOLERANCE && dot(z, out) >= 1.0 - 1e-9
 }
 
+impl DocState {
+    /// The threaded ends (mitcad#6756) that read their size from a feature
+    /// of `going` have it as their own from now on.
+    #[doc(hidden)]
+    pub fn keep_thread_sizes(&mut self, going: &BTreeSet<FeatureUid>) {
+        for position in 0..self.features.len() {
+            let FeatureDef::JointOrigin(def) = &self.features[position].def else {
+                continue;
+            };
+            let reads = def
+                .mount
+                .as_ref()
+                .and_then(|mount| mount.thread.as_ref())
+                .is_some_and(|thread| thread.features.iter().any(|f| going.contains(f)));
+            if !reads {
+                continue;
+            }
+            let mut entry = (*self.features[position]).clone();
+            if let FeatureDef::JointOrigin(def) = &mut entry.def
+                && let Some(thread) = def.mount.as_mut().and_then(|m| m.thread.as_mut())
+            {
+                thread.keep_size(&self.features, &self.parameters);
+            }
+            self.features[position] = Arc::new(entry);
+        }
+    }
+}
+
+/// Whether a hole's frame is at `origin` ([`frame_there`]), or its thread's
+/// rim is (mitcad#6756: a socket whose frame lies at its thread's end).
+fn rim_there(found: &FrameAt, origin: Vec3, out: Vec3) -> bool {
+    let rim = ThreadedEnd::of(&found.frame.spec, found.at).map_or(0.0, |end| end.rim());
+    let at = found.at.after(&Transform::translation([0.0, 0.0, rim]));
+    frame_there(&found.at, origin, out) || frame_there(&at, origin, out)
+}
+
 /// A placement's context: the part, what was picked (its geometry, a named
 /// frame's joint origin), the inputs' values.
 struct Aim<'a> {
@@ -1036,6 +1107,22 @@ struct Aim<'a> {
     rotate: f64,
     offset: f64,
     flip: bool,
+}
+
+/// What a placed body shows of what its design gives it (mitcad#6717): the
+/// appearance the body takes, and its painted faces' by appearance.
+fn placed_look(look: SourceLook) -> PlacedLook {
+    let mut faces: Vec<(Appearance, Vec<u32>)> = Vec::new();
+    for (face, appearance) in look.face_looks {
+        match faces.iter_mut().find(|(a, _)| *a == appearance) {
+            Some((_, painted)) => painted.push(face),
+            None => faces.push((appearance, vec![face])),
+        }
+    }
+    PlacedLook {
+        appearance: look.appearance,
+        faces,
+    }
 }
 
 impl<K: Kernel> Document<K> {
@@ -1092,8 +1179,12 @@ impl<K: Kernel> Document<K> {
                 continue;
             };
             // Its values as the parameters give them now (mitcad#2691).
-            let Some(Ok(spec)) = evaluated_mount_of(&entry.name, def, &self.state.parameters)
-            else {
+            let Some(Ok(spec)) = evaluated_mount_of(
+                &entry.name,
+                def,
+                &self.state.parameters,
+                &self.state.features,
+            ) else {
                 continue;
             };
             let Some(path) = path_down(a, component, entry.component) else {
@@ -1262,7 +1353,50 @@ impl<K: Kernel> Document<K> {
                 target_frame: None,
                 target_diameter: None,
                 size: None,
+                size_problem: None,
+                seat: None,
+                groove: None,
             });
+        }
+        // A ring's or a key's frame on a shaft groove (mitcad#6397).
+        if let Some((feature, standard)) = self.standard_groove(&aim.geometry) {
+            let own = match &input.frame {
+                Some(_) => own,
+                None => groove_frame(mounts, |m| &m.spec, standard).unwrap_or(own),
+            };
+            if let Some(made_for) = &own.spec.groove {
+                if made_for.standard != standard {
+                    return Err(invalid(format!(
+                        "{label} is made for a groove of {}, and this groove is of {}: select a groove of its standard",
+                        made_for.standard.name(),
+                        standard.name()
+                    )));
+                }
+                let (b, at_local) = self.groove_target(&aim, feature)?;
+                let at = placement.after(&at_local);
+                let placed = at
+                    .after(&alignment(rotate, offset, true))
+                    .after(&inverse(&own.frame));
+                return Ok(MountPlan {
+                    frame: own.spec.name.clone(),
+                    kind: own.spec.kind,
+                    joint: own.spec.joint,
+                    target: b,
+                    target_name: aim.target_name,
+                    at,
+                    placement: placed,
+                    rotate: input.rotate.clone(),
+                    offset: input.offset.clone(),
+                    grid: None,
+                    edge: None,
+                    target_frame: None,
+                    target_diameter: None,
+                    size: None,
+                    size_problem: None,
+                    seat: None,
+                    groove: self.groove_place(feature, standard, made_for),
+                });
+            }
         }
         // A foot away from a baseplate grid stands by the part's face frame
         // when it has one (a bin's base: its foot frame is at the height it
@@ -1276,7 +1410,7 @@ impl<K: Kernel> Document<K> {
             own
         };
         let (mut target_frame, mut target_diameter) = (None, None);
-        let (b, at_local, grid) = match own.spec.kind {
+        let (mut b, at_local, grid) = match own.spec.kind {
             MountKind::Face | MountKind::Grid => {
                 let (b, at) = self.face_target(&aim, &aim.geometry)?;
                 (b, at, None)
@@ -1301,8 +1435,12 @@ impl<K: Kernel> Document<K> {
             }
         };
         let at = placement.after(&at_local);
+        // Threaded ends (mitcad#6756): as deep as the joint puts them, at
+        // the ends' default gap.
+        let seat = self.mount_seat(own, &mut b, offset);
+        let depth = offset + seat.as_ref().map_or(0.0, |s| s.shift);
         let placed = at
-            .after(&alignment(rotate, offset, true))
+            .after(&alignment(rotate, depth, true))
             .after(&inverse(&own.frame));
         Ok(MountPlan {
             frame: own.spec.name.clone(),
@@ -1319,20 +1457,127 @@ impl<K: Kernel> Document<K> {
             target_frame,
             target_diameter,
             size: None,
+            size_problem: None,
+            seat,
+            groove: None,
         })
     }
 
-    /// The diameter of the hole a placement goes into (mitcad#6398): its
-    /// mount frame's, else its round wall's or its rim's; None when the
-    /// pick gives none. Refused as [`Document::plan_mount`] refuses it.
-    pub(super) fn hole_diameter_at(
+    /// Where a part placed by its frame `own` on the target `b` stands when
+    /// both are threaded ends (mitcad#6756), at their default gap. A
+    /// threaded end on an ordinary body goes in or on by the body's hole or
+    /// round end, when that has a thread or fits its own (mitcad#6920):
+    /// `b` then says so, for the joint.
+    fn mount_seat(
+        &self,
+        own: &SourceMount,
+        b: &mut JointOrigin,
+        offset: f64,
+    ) -> Option<ThreadSeat> {
+        let a = ThreadedEnd::of(&own.spec, own.frame)?;
+        let (b, local_b) = match self.threaded_end(b) {
+            Some(end) => end,
+            None => {
+                let (found, local) = self
+                    .body_end(b, &a.thread)
+                    .filter(|(found, _)| found.takes)?;
+                b.frame_override
+                    .get_or_insert_with(FrameOverride::default)
+                    .thread_end = true;
+                (found.end, local)
+            }
+        };
+        thread_seat::seat((&a, &own.frame), (&b, &local_b), true, None, offset)
+    }
+
+    /// The threaded end a joint's origin is on (mitcad#6756) and the
+    /// origin's frame, both in the component its path ends in.
+    pub(super) fn threaded_end(&self, origin: &JointOrigin) -> Option<(ThreadedEnd, Transform)> {
+        let end = self.marker_features();
+        let point = thread_seat::threaded_point(end, &self.state.parameters, &origin.geometry)?;
+        let at = origin_frame(&mut self.resolver(), &origin.geometry).ok()?;
+        let local = joint_origin_frame(&mut self.resolver(), origin).ok()?;
+        Some((ThreadedEnd::of(&point, at)?, local))
+    }
+
+    /// What the ordinary body at a joint's origin `origin` offers the
+    /// threaded end `other` (mitcad#6920) and the origin's frame, both in the
+    /// component its path ends in, and whether the end goes there: it has a
+    /// thread, or a diameter that thread is for.
+    fn body_end(
+        &self,
+        origin: &JointOrigin,
+        other: &MountThread,
+    ) -> Option<(thread_bore::BodyEnd, Transform)> {
+        let local = joint_origin_frame(&mut self.resolver(), origin).ok()?;
+        let design = thread_bore::Design {
+            features: self.marker_features(),
+            params: &self.state.parameters,
+            sources: &self.state.library_sources,
+        };
+        let found = thread_bore::body_end(&mut self.resolver(), &design, origin, &local, other)?;
+        Some((found, local))
+    }
+
+    /// [`Document::body_end`] of an origin that says a threaded end stands
+    /// there, as the recompute takes it; None for any other origin.
+    pub(super) fn body_end_kept(
+        &self,
+        origin: &JointOrigin,
+        other: &MountThread,
+    ) -> Option<(ThreadedEnd, Transform)> {
+        if !origin.frame_override.is_some_and(|o| o.thread_end) {
+            return None;
+        }
+        if let Some((found, local)) = self.body_end(origin, other) {
+            return Some((found.end, local));
+        }
+        let local = joint_origin_frame(&mut self.resolver(), origin).ok()?;
+        Some((thread_bore::unknown_end(&local, other), local))
+    }
+
+    /// The features before the timeline marker.
+    pub(super) fn marker_features(&self) -> &[Arc<crate::features::FeatureEntry>] {
+        &self.state.features[..self.state.marker.min(self.state.features.len())]
+    }
+
+    /// The hole a placement picked for a frame of the kind `own`
+    /// (mitcad#6398, mitcad#6920), or for a `hole` frame the round end it
+    /// goes onto. Refused as [`Document::plan_mount`] refuses it.
+    pub(super) fn hole_picked(
         &self,
         input: &MountInput,
         label: &str,
-    ) -> Result<Option<f64>, ModelError> {
-        let (aim, _) = self.mount_aim(input, label)?;
-        self.axis_target(&aim, &aim.geometry, MountKind::Shaft)
-            .map(|place| place.diameter)
+        own: MountKind,
+    ) -> Result<HolePicked, ModelError> {
+        let (aim, placement) = self.mount_aim(input, label)?;
+        let place = self.axis_target(&aim, &aim.geometry, own)?;
+        let a = &self.state.assembly;
+        let mut path = crate::links::first_path(a, a.active, None).unwrap_or_default();
+        path.extend(place.b.occurrence.0.iter().copied());
+        let at = self.host_world().after(&placement).after(&place.at);
+        let axis = thread_bore::Line::new(at.translation, at.apply_vector([0.0, 0.0, 1.0]))
+            .ok_or_else(|| invalid("the hole picked has no axis".to_owned()))?;
+        let body = match &aim.geometry {
+            GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } => Some(*body),
+            _ => None,
+        };
+        let thread = place.frame.as_ref().and_then(|_| {
+            let point = thread_seat::threaded_point(
+                self.marker_features(),
+                &self.state.parameters,
+                &place.b.geometry,
+            )?;
+            point.thread
+        });
+        Ok(HolePicked {
+            axis,
+            path,
+            body,
+            frame: place.frame,
+            diameter: place.diameter,
+            thread,
+        })
     }
 
     /// The hole mount frame a reference names (mitcad#6398): its joint
@@ -1784,7 +2029,7 @@ impl<K: Kernel> Document<K> {
             && matches!(geometry, GeomRef::Face { .. } | GeomRef::Edge { .. })
             && let Some(found) = frames
                 .iter()
-                .find(|f| f.frame.spec.kind == MountKind::Hole && frame_there(&f.at, rim, out))
+                .find(|f| f.frame.spec.kind == MountKind::Hole && rim_there(f, rim, out))
         {
             let mut place = self.on_axis_frame(aim, found, false)?;
             place.diameter = place.diameter.or(diameter);
@@ -1806,6 +2051,29 @@ impl<K: Kernel> Document<K> {
             frame: None,
             diameter,
         })
+    }
+
+    /// A ring's or a key's target (mitcad#6397): the frame of the shaft
+    /// groove `feature`, which follows the groove when it moves or changes
+    /// its size. Returns side b and the frame in the target component's
+    /// coordinates.
+    fn groove_target(
+        &self,
+        aim: &Aim<'_>,
+        feature: FeatureUid,
+    ) -> Result<(JointOrigin, Transform), ModelError> {
+        if aim.flip {
+            return Err(invalid(format!(
+                "{} sits in its groove one way: turn off Flip",
+                aim.label
+            )));
+        }
+        let geometry = GeomRef::Mount {
+            feature,
+            name: crate::features::shaft_groove::MOUNT.to_owned(),
+        };
+        let at = origin_frame(&mut self.resolver(), &geometry).map_err(invalid)?;
+        Ok((self.side_b(aim, &geometry, FrameOverride::default()), at))
     }
 
     fn side_b(&self, aim: &Aim<'_>, geometry: &GeomRef, over: FrameOverride) -> JointOrigin {
@@ -2059,7 +2327,12 @@ impl<K: Kernel> Document<K> {
                 continue;
             }
             // Its footprint as the parameters give it now (mitcad#2691).
-            let Some(Ok(spec)) = evaluated_mount_of(&foot.name, def, &self.state.parameters) else {
+            let Some(Ok(spec)) = evaluated_mount_of(
+                &foot.name,
+                def,
+                &self.state.parameters,
+                &self.state.features,
+            ) else {
                 continue;
             };
             let angle = joint.angle.and_then(|id| params.value(id)).unwrap_or(0.0);
@@ -2095,22 +2368,30 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A placement's preview (`mount_preview`): the part's name and frames
-    /// and, with `input`, the plan or why it is refused; nothing changes.
+    /// and, with `input`, the plan or why it is refused; with `looks` what
+    /// its bodies show too (mitcad#6717); nothing changes.
     pub fn mount_preview(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
+        looks: bool,
     ) -> Result<MountPreview, ModelError> {
         // The size the hole asks for (mitcad#6398); refused as a placement
         // is, the part then shown as its row and options say.
-        let sized = input.map_or(Ok(None), |input| self.size_by_hole(source, options, input));
-        let (size, refused) = match sized {
-            Ok(size) => (size, None),
-            Err(e) => (None, Some(e.to_string())),
+        let sized = input.map_or(Ok(SizeChoice::default()), |input| {
+            self.size_by_hole(source, options, input)
+        });
+        let (SizeChoice { size, problem }, refused) = match sized {
+            Ok(choice) => (choice, None),
+            Err(e) => (SizeChoice::default(), Some(e.to_string())),
         };
-        let (state, name) = self.sized_source(source, options, size.as_ref())?;
-        let mounts = self.design_mounts(&state, &name)?;
+        let (state, name) = self.sized_source(source, options, size.as_ref(), input)?;
+        let (mounts, looks) = if looks {
+            self.mounts_and_looks(source, &state, &name)?
+        } else {
+            (self.design_mounts(&state, &name)?, Vec::new())
+        };
         let plan = input.map(|input| {
             if let Some(refused) = refused {
                 return Err(refused);
@@ -2119,6 +2400,7 @@ impl<K: Kernel> Document<K> {
                 .plan_mount(&mounts, input, &name)
                 .map_err(|e| e.to_string())?;
             plan.size = size;
+            plan.size_problem = problem;
             Ok(plan)
         });
         let zones = input.and_then(|input| self.foot_zones(&mounts, input, &name));
@@ -2128,7 +2410,45 @@ impl<K: Kernel> Document<K> {
             plan,
             host: self.host_world(),
             zones,
+            looks,
         })
+    }
+
+    /// The mount frames of the part's design `state`, as
+    /// [`Document::design_mounts`] gives them, and what each of its bodies
+    /// shows (mitcad#6717): what `insert_component` gives the body, read
+    /// where the insert reads it.
+    fn mounts_and_looks(
+        &self,
+        source: MountSource<'_>,
+        state: &DocState,
+        name: &str,
+    ) -> Result<(Vec<SourceMount>, Vec<PlacedLook>), ModelError> {
+        let resolver;
+        let request;
+        let folder;
+        let origin = match source {
+            MountSource::Library(part) => {
+                request = part.request();
+                resolver = self.link_resolver();
+                match &resolver {
+                    Some(resolver) => CopySource::Library {
+                        resolver: &**resolver,
+                        request: &request,
+                    },
+                    None => CopySource::Document(None),
+                }
+            }
+            MountSource::File { path, base } => {
+                folder = std::path::absolute(super::components::resolve_path(path, base))
+                    .ok()
+                    .and_then(|file| file.parent().map(Path::to_path_buf));
+                CopySource::Document(folder.as_deref())
+            }
+        };
+        let shapes = self.design_shapes_chosen(state, name, Some(&origin), None)?;
+        let looks = shapes.looks.into_iter().map(placed_look).collect();
+        Ok((shapes.mounts, looks))
     }
 
     /// The shapes of a part placed as a mount placement would place it, in
@@ -2143,10 +2463,10 @@ impl<K: Kernel> Document<K> {
         input: Option<&MountInput>,
     ) -> Result<Vec<K::Shape>, ModelError> {
         let size = match input {
-            Some(input) => self.size_by_hole(source, options, input)?,
+            Some(input) => self.size_by_hole(source, options, input)?.size,
             None => None,
         };
-        let (state, name) = self.sized_source(source, options, size.as_ref())?;
+        let (state, name) = self.sized_source(source, options, size.as_ref(), input)?;
         let (bodies, mounts) = self.design_shapes(&state, &name)?;
         let world = match input {
             Some(input) => {
@@ -2167,15 +2487,24 @@ impl<K: Kernel> Document<K> {
 
     /// The part's design, in `options` when it is inserted with options: in
     /// its row, with the values set and its rules' cascade run, as
-    /// `insert_component` configures it.
+    /// `insert_component` configures it; on a shaft groove also with the
+    /// groove's size and length (mitcad#6397).
     pub(super) fn mount_source(
         &self,
         source: MountSource<'_>,
         options: Option<MountOptions<'_>>,
+        input: Option<&MountInput>,
     ) -> Result<(DocState, String), ModelError> {
-        let (state, name) = match source {
-            MountSource::Library(part) => self.library_design(part)?,
-            MountSource::File { path, base } => self.file_design(path, base)?,
+        let (state, name) = self.mount_design(source)?;
+        let bound = input.and_then(|input| {
+            self.groove_values(&state, input, options.as_ref().map(|o| o.parameters))
+        });
+        let options = match &bound {
+            Some(parameters) => Some(MountOptions {
+                parameters,
+                config: options.and_then(|o| o.config),
+            }),
+            None => options,
         };
         let Some(options) = options else {
             return Ok((state, name));
@@ -2195,6 +2524,17 @@ impl<K: Kernel> Document<K> {
         let configured = crate::part_options::configure_state(&state, &name, row, &values, &pinned)
             .map_err(invalid)?;
         Ok((configured.state, name))
+    }
+
+    /// The design of a part to place, as it is.
+    pub(super) fn mount_design(
+        &self,
+        source: MountSource<'_>,
+    ) -> Result<(DocState, String), ModelError> {
+        match source {
+            MountSource::Library(part) => self.library_design(part),
+            MountSource::File { path, base } => self.file_design(path, base),
+        }
     }
 
     /// Where the active component is in the design: its first placement.

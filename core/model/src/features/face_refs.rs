@@ -12,7 +12,7 @@
 //! an OCCT counterpart); the .f3d importer then falls back to the body
 //! the file stores.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -30,7 +30,7 @@ use crate::parameters::ParamId;
 use crate::profile::{ProfileRegion, SketchFrame};
 use crate::recompute::FeatureStatus;
 use crate::sweeps::PathCurve;
-use crate::topo::FaceName;
+use crate::topo::{FaceName, SegmentKey};
 use mitcad_vec3::{add, dot, scale, sub, unit};
 
 /// The start of the message of a feature that failed because the geometry
@@ -223,6 +223,90 @@ pub(crate) fn resolve_tool<K: Kernel>(
             }
         }
     })
+}
+
+/// A body split's tool ([`resolve_tool`]). Chosen curves that bound regions
+/// cut as the regions' edges, and a region ends where another curve crosses
+/// the chosen one: where such an edge ends inside a body and the curve goes
+/// on past it (drawn on, or lengthened by `extend`), the edges can leave the
+/// body whole though the curve crosses it (mitcad#6282: a line across a
+/// face's projected outline, the body a little wider than that face). Where
+/// the edges do not divide one of the bodies `around`, the chosen curves
+/// themselves are swept, as curves that bound no region are. A split the
+/// edges make stays as it is.
+pub(crate) fn resolve_split_tool<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    tool: &GeomRef,
+    offset: Option<ParamId>,
+    direction: Option<Vec3>,
+    around: &[&K::Shape],
+    extend: bool,
+) -> Result<Resolved<K::Shape>, String> {
+    let resolved = resolve_tool(ctx, tool, offset, direction, around, extend)?;
+    let (
+        GeomRef::SketchCurves { sketch, .. },
+        Resolved::Curves {
+            frame,
+            regions,
+            curves,
+            direction,
+        },
+    ) = (tool, &resolved)
+    else {
+        return Ok(resolved);
+    };
+    if curves.is_empty() {
+        return Ok(resolved);
+    }
+    let pieces = SketchCurves {
+        sketch: *sketch,
+        curves: curves.clone(),
+        chain: false,
+        reversed: false,
+    }
+    .curves_on(ctx, frame)?;
+    // The chosen curves' edges of the regions, each once (two regions beside
+    // each other share theirs).
+    let edges: BTreeMap<&SegmentKey, Vec<[f64; 3]>> = regions
+        .iter()
+        .flat_map(|region| &region.loops)
+        .flat_map(|l| &l.segments)
+        .filter(|s| s.key.curve.entity().is_some_and(|c| curves.contains(&c)))
+        .map(|s| {
+            let points = s.geometry.sample().into_iter().map(|p| frame.point(p));
+            (&s.key, points.collect())
+        })
+        .collect();
+    let edges: Vec<Vec<[f64; 3]>> = edges.into_values().collect();
+    let mut reach = KernelReach {
+        kernel: ctx.kernel,
+        feature: ctx.uid,
+        frame,
+        targets: around,
+        direction: *direction,
+        length: sweep_length(ctx.kernel, around, &pieces, *direction),
+    };
+    if !super::tool_curves::edges_stop_inside(&edges, &pieces, extend, &mut reach) {
+        return Ok(resolved);
+    }
+    let whole = around.iter().any(|shape| {
+        ctx.kernel
+            .split_body(ctx.uid, shape, &resolved.input(), extend)
+            .is_err()
+    });
+    if !whole {
+        return Ok(resolved);
+    }
+    let shape = curves_sheet(
+        ctx,
+        *sketch,
+        frame,
+        curves.clone(),
+        *direction,
+        around,
+        extend,
+    )?;
+    Ok(Resolved::Sheet { shape })
 }
 
 /// The curves a sketch tool sweeps itself (GitHub mitcad/Mitcad#1450): the

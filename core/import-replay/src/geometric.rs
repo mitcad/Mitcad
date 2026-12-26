@@ -1635,6 +1635,7 @@ mod tests {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 
@@ -1949,6 +1950,8 @@ mod tests {
         assert!(faces_asked(2.0 * history::UNSETTLED, None));
         let rel = history::RELATIVE;
         assert_eq!(crate::loose_distance(Some(6.3e-5), 0.0, rel), Some(6.3e-5));
+        // (mitcad#4959: 1.9e-5 off its state, not exact.)
+        assert_eq!(crate::loose_distance(Some(1.9e-5), 0.0, rel), Some(1.9e-5));
         assert_eq!(crate::loose_distance(Some(5e-6), 0.0, rel), None);
         assert_eq!(crate::loose_distance(Some(6.3e-5), 5e-5, rel), None);
         assert_eq!(crate::loose_distance(None, 0.0, rel), None);
@@ -2025,7 +2028,8 @@ mod tests {
     }
 
     /// A result evaluated ahead, on a worker, is taken into the document
-    /// before its faces are asked (mitcad#4965): they are measured on the
+    /// before its faces are asked (mitcad#4965; a loose match within
+    /// UNSETTLED by volume too, mitcad#4959): they are measured on the
     /// document's bodies, which a result still on its worker left as they
     /// were before the item.
     #[test]

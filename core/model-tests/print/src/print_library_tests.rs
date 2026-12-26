@@ -62,6 +62,7 @@ fn petg(version: u32) -> ItemData {
             ]),
             slicer: BTreeMap::new(),
             variants: Vec::new(),
+            user_presets: Default::default(),
             appearances: Vec::new(),
             based_on: Some("petg".to_owned()),
             class: None,

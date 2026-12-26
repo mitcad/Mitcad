@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/sheet_grid.rs (mitcad#2442): a face
+// C++ half of core/ffi-kernel/src/kernel/sheet_grid.rs (mitcad#2442): a face
 // sampled over its surface's parameters, for an approximate development by
 // triangulation.
 

@@ -4,6 +4,7 @@
 //! file, and `remove_unused_resources` takes the chosen items out in one
 //! undo step that recomputes nothing.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};

@@ -27,6 +27,7 @@
 #include "../files/CloudAddress.hpp"
 #include "../files/Projects.hpp"
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "ProjectsReadCache.hpp"
 #include "mitcad_bridge/lib.h"
 
@@ -430,6 +431,9 @@ QVector<ProjectRow> projectRows(const QJsonObject& answer) {
     row.folderName = QFileInfo(row.root).fileName();
     row.name = row.folderName;
     row.known = entry.value(QStringLiteral("known")).toBool();
+    // The panel, the pages and the pickers log their rows by these names: a
+    // report masks them (mitcad#6885).
+    logname::remember(logname::Kind::Project, row.folderName);
     if (entry.value(QStringLiteral("missing")).toBool()) {
       row.kind = ProjectRow::Kind::Missing;
       rows << row;
@@ -473,6 +477,7 @@ QVector<ProjectRow> projectRows(const QJsonObject& answer) {
     }
     row.displayName = tree.value(QStringLiteral("display_name")).toString().trimmed();
     row.name = row.displayName.isEmpty() ? defaultProjectName(row.root, row.remoteUrl) : row.displayName;
+    logname::remember(logname::Kind::Project, row.name);
     row.ahead = tree.value(QStringLiteral("ahead")).isDouble() ? tree.value(QStringLiteral("ahead")).toInt() : -1;
     row.behind = tree.value(QStringLiteral("behind")).isDouble() ? tree.value(QStringLiteral("behind")).toInt() : -1;
     row.truncated = tree.value(QStringLiteral("truncated")).toBool();
@@ -483,6 +488,7 @@ QVector<ProjectRow> projectRows(const QJsonObject& answer) {
       const QJsonObject design = item.toObject();
       ProjectDesignRow d;
       d.path = design.value(QStringLiteral("path")).toString();
+      logname::remember(logname::Kind::File, d.path.section(QLatin1Char('/'), -1));
       d.recorded = design.value(QStringLiteral("recorded")).toBool();
       d.changed = design.value(QStringLiteral("changed")).toBool();
       d.modified = QDateTime::fromString(design.value(QStringLiteral("modified")).toString(), Qt::ISODate);
@@ -510,6 +516,7 @@ QVector<ProjectRow> projectRows(const QJsonObject& answer) {
       const QJsonObject file = item.toObject();
       ProjectFileRow f;
       f.path = file.value(QStringLiteral("path")).toString();
+      logname::remember(logname::Kind::File, f.path.section(QLatin1Char('/'), -1));
       f.size = file.value(QStringLiteral("size")).toInteger();
       f.recorded = file.value(QStringLiteral("recorded")).toBool();
       f.changed = file.value(QStringLiteral("changed")).toBool();

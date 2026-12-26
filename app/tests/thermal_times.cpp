@@ -55,10 +55,11 @@ void units() {
   CHECK(timeUnitFor(7200.0).name == QStringLiteral("h"));
   CHECK(timeUnit(QStringLiteral("h")).size == 3600.0);
   CHECK(timeUnit(QStringLiteral("days")).name == QStringLiteral("s"));
-  CHECK(timeText(750.0, timeUnit(QStringLiteral("min"))) == QStringLiteral("12.5 min"));
-  CHECK(timeText(0.0, timeUnit(QStringLiteral("h"))) == QStringLiteral("0 h"));
+  // A time and its unit stay on one line (mitcad#6612).
+  CHECK(timeText(750.0, timeUnit(QStringLiteral("min"))) == QStringLiteral("12.5\u00a0min"));
+  CHECK(timeText(0.0, timeUnit(QStringLiteral("h"))) == QStringLiteral("0\u00a0h"));
   // No exponent for a long one.
-  CHECK(timeText(123456.0 * 3600.0, timeUnit(QStringLiteral("h"))) == QStringLiteral("123456 h"));
+  CHECK(timeText(123456.0 * 3600.0, timeUnit(QStringLiteral("h"))) == QStringLiteral("123456\u00a0h"));
   CHECK(timeNumber(45.0, timeUnit(QStringLiteral("min"))) == QStringLiteral("0.75"));
 }
 
@@ -94,6 +95,18 @@ void tables() {
   CHECK(broken.problem == QStringLiteral("Line 4 of the file is not a time and a factor."));
   CHECK(timeTableOfCsv(QStringLiteral("t,f\n"), minutes).problem ==
         QStringLiteral("The file has no lines with a time and a factor."));
+  // The whole message of a file that is no table (mitcad#6591): what was not
+  // done, why, and what the file needs. A % in the file's name stays.
+  const TimeTable prose =
+      timeTableOfCsv(QStringLiteral("Heater on at noon\nOff after ten minutes\n"), minutes);
+  CHECK(prose.rows.isEmpty());
+  CHECK(timesNotImported(QStringLiteral("notes.csv"), prose.problem, minutes) ==
+        QStringLiteral("Could not import notes.csv. Line 2 of the file is not a time and a factor. "
+                       "The file needs a column of times (min) and one of factors."));
+  CHECK(timesNotImported(QStringLiteral("50%2.csv"), timeTableOfCsv(QString(), minutes).problem,
+                         timeUnit(QStringLiteral("h"))) ==
+        QStringLiteral("Could not import 50%2.csv. The file has no lines with a time and a factor. "
+                       "The file needs a column of times (h) and one of factors."));
 }
 
 void switches() {
@@ -123,10 +136,12 @@ void results() {
   const QuantityUnit fahrenheit{QStringLiteral("°F"), 5.0 / 9.0, 32.0};
   QStringList lines = overTimeLines(cooling(), celsius);
   CHECK(lines.size() == 3);
-  CHECK(lines.value(0) == QStringLiteral("Highest of the whole time: 60 °C at 10 min"));
-  CHECK(lines.value(1) == QStringLiteral("Lowest of the whole time: 20 °C at 0 min"));
+  // A temperature and its unit stay on one line (mitcad#6603), a time and its
+  // unit too (mitcad#6612).
+  CHECK(lines.value(0) == QStringLiteral("Highest of the whole time: 60\u00a0°C at 10\u00a0min"));
+  CHECK(lines.value(1) == QStringLiteral("Lowest of the whole time: 20\u00a0°C at 0\u00a0min"));
   CHECK(lines.value(2).contains(QStringLiteral("142")) && lines.value(2).contains(QStringLiteral("3 times kept")));
-  CHECK(overTimeLines(cooling(), fahrenheit).value(0).contains(QStringLiteral("140 °F")));
+  CHECK(overTimeLines(cooling(), fahrenheit).value(0).contains(QStringLiteral("140\u00a0°F")));
   CHECK(overTimeLog(QStringLiteral("Cooling"), cooling()) ==
         QStringLiteral("Simulation over time of Cooling: 142 steps, 3 times kept to 1800 of 1800 s, completed"));
   CHECK(lastTime(cooling()) == 1800.0 && lastTime(QJsonObject()) == 0.0);
@@ -138,7 +153,7 @@ void results() {
   stopped.insert(QStringLiteral("times"), QJsonArray{0.0, 600.0});
   lines = overTimeLines(stopped, celsius);
   CHECK(lines.size() == 4);
-  CHECK(lines.value(3).startsWith(QStringLiteral("Canceled at 10 min of 30 min.")));
+  CHECK(lines.value(3).startsWith(QStringLiteral("Canceled at 10\u00a0min of 30\u00a0min.")));
   CHECK(overTimeLog(QStringLiteral("Cooling"), stopped).endsWith(QStringLiteral("to 600 of 1800 s, canceled")));
 
   // A curve for each probe inside the bodies, a column for every one.
@@ -156,9 +171,9 @@ void results() {
   CHECK(table.columns == QStringList({QStringLiteral("P1"), QStringLiteral("Outside"), QStringLiteral("P2")}));
   CHECK(table.lines.size() == 3);
   if (table.lines.size() == 3) {
-    CHECK(table.lines[1].name == QStringLiteral("10 min"));
+    CHECK(table.lines[1].name == QStringLiteral("10\u00a0min"));
     CHECK(table.lines[1].cells ==
-          QStringList({QStringLiteral("60 °C"), QStringLiteral("–"), QStringLiteral("58 °C")}));
+          QStringList({QStringLiteral("60\u00a0°C"), QStringLiteral("–"), QStringLiteral("58\u00a0°C")}));
   }
 }
 

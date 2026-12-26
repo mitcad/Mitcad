@@ -82,13 +82,9 @@ int sketchIntersectionCurveEntryTests() {
                               QStringLiteral("sketch.project_again"), QStringLiteral("sketch.project_sketch_again"),
                               QStringLiteral("sketch.trace_image")}));
   }
-  // Its home stays Solid › Create › Curves; the Surface tab's Curves group
-  // and the Sketch tab are among its repeats.
-  CHECK(layout.home(kCommand).tab == QStringLiteral("SOLID"));
-  CHECK(layout.home(kCommand).group == QStringLiteral("CREATE"));
+  // Beside its home and the Surface tab's Curves group
+  // (surface_curves_group.cpp), the Sketch tab is among its places.
   const QStringList places = layout.placesOf(kCommand);
-  CHECK(!places.isEmpty() && places.first() == QStringLiteral("SOLID/CREATE/Curves"));
-  CHECK(places.contains(QStringLiteral("SURFACE/CURVES")));
   CHECK(places.contains(QStringLiteral("SKETCH/CREATE/References")));
   // Written back with its mark (a user's layout layer keeps it a repeat).
   const CommandLayout again = CommandLayout::fromJson(layout.toJson(), &error);

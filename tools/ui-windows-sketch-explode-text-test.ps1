@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch/SketchController.cpp app/commands/SketchCommands.cpp app/MainWindow.cpp
-# check-all sources: core/sketch core/model/src/document/sketch_explode_text.rs tools/cli
+# check-all sources: core/sketch core/model-commands/src/document/sketch_explode_text.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-explode-text.mitcad-ui tools/ui-scripts/sketch-explode-text.json
 # Explode Text (mitcad#2163) in the build VM, as
 # tools/ui-sketch-explode-text-test.sh on Linux: the shared steps

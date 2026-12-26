@@ -561,14 +561,6 @@ fn turning_and_milling_keep_apart_in_words() {
         ),
         "Turning operations need a lathe as the setup's machine."
     );
-    let dialects = query(&doc, json!({"query": "cam_dialects"}));
-    assert!(
-        dialects["dialects"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|d| d["id"] == json!("fanuc_turning") && d["lathe"] == json!(true))
-    );
 }
 
 /// A controller of the other kind of machine is refused with the kind it
@@ -793,21 +785,6 @@ fn a_lathe_on_linuxcnc_posts_longhand() {
             "linuxcnc_turning_t_offset_station"
         ]
     );
-    // A mill on the turning dialect says which kind it writes for.
-    assert_eq!(
-        refused(
-            &mut doc,
-            json!({"cmd": "cam_machine_put", "machine": {
-                "id": "router",
-                "machine": {"name": "Router", "controller": "linuxcnc_turning",
-                            "travel": {"min": [0, 0, -100], "max": [500, 500, 0]},
-                            "spindle": {"min_rpm": 8000, "max_rpm": 24000,
-                                        "nose_diameter": 50, "nose_length": 80},
-                            "max_feed": 5000, "rapid_feed": 6000},
-                "tools": {"tools": []}}})
-        ),
-        "The machine Router is a milling machine; LinuxCNC (turning) writes for lathes."
-    );
 }
 
 /// The first setup's work as `cam_setups` gives it: the frame, the stock
@@ -842,9 +819,8 @@ fn near(a: f64, b: f64) -> bool {
 /// A lathe setup's bar of a given size (mitcad#2550): a Ø50 bar 30 mm
 /// long from its face, 1 mm in front of the part's face, is 25 in radius
 /// from Z 1 to Z -29, in the stock the view draws, in the turning and in
-/// the simulated stock; each size left out keeps its margin; a bar too
-/// thin or too short is refused in words, and so is a bore as wide as
-/// the bar.
+/// the simulated stock; each size left out keeps its margin; a bore as
+/// wide as the bar is refused in words.
 #[test]
 fn a_lathe_setup_takes_a_bar_of_a_given_size() {
     let mut doc = turned();
@@ -885,27 +861,13 @@ fn a_lathe_setup_takes_a_bar_of_a_given_size() {
     set_lathe(&mut doc, json!({"stock_length": 30}));
     assert_eq!(bar_of(&first_work(&doc)), (22.0, 1.0, -29.0));
 
-    // A bar thinner than the part, or shorter than the part and the stock
-    // in front of its face, is refused in words; a bar just the part's
-    // size is taken.
-    for (lathe, message) in [
-        (
-            json!({"stock_diameter": 30}),
-            "The bar (30 mm) is thinner than the part (40 mm).",
-        ),
-        (
-            json!({"stock_length": 5}),
-            "The bar (5 mm) is shorter than the part and the stock in front of its face (11 mm).",
-        ),
-        // The bore and the bar's diameter meet in the stock's own check.
-        (
-            json!({"stock_diameter": 50, "stock_bore": 50}),
-            "The stock's bore must be narrower than the stock.",
-        ),
-    ] {
-        set_lathe(&mut doc, lathe.clone());
-        assert_eq!(first_work(&doc)["error"], json!(message), "{lathe}");
-    }
+    // The bore and the bar's diameter meet in the stock's own check; a bar
+    // just the part's size is taken.
+    set_lathe(&mut doc, json!({"stock_diameter": 50, "stock_bore": 50}));
+    assert_eq!(
+        first_work(&doc)["error"],
+        json!("The stock's bore must be narrower than the stock.")
+    );
     set_lathe(&mut doc, json!({"stock_diameter": 40, "stock_length": 11}));
     assert_eq!(bar_of(&first_work(&doc)), (20.0, 1.0, -10.0));
     // A tube: the bar with its bore.

@@ -30,10 +30,10 @@ fn a_face_on_another_one_is_the_one_facing_the_files_way() {
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
         extrude(2, 0, "NewBodyFeatureOperation", "d4"),
     ];
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         face_listing: true,
         facing_back: vec!["F2:".to_owned()],
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     import_design(
         &mut doc,

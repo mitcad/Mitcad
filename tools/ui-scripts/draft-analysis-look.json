@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The part of tools/ui-draft-analysis-look-test.sh (mitcad#6673), like the reported comparison's: a stepped round part (F1.b0, Body1) of a ring of diameter 80 from z 0 to 30 with a hollow of diameter 56 open at its rim, a tapered lower wall from radius 30 at z 0 to 26 at z -40 (against +Z by 5.7 degrees), a rounded slot 28 x 8 through the ring's wall from z 5 to 13 and a hole of diameter 8 through it at z 20; and beside it a 20 mm block (F8.b0, Body2) from (100, 0, 0), whose straight edges the test follows on the screen."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 80, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cone", "plane": "xy", "center": [0, 0], "radius": 30, "top_radius": 26, "height": -40, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 56, "height": 30, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xz", "corner": [-10, -13], "length": 20, "width": 8, "height": 120, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xz", "center": [-10, -9], "diameter": 8, "height": 120, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xz", "center": [10, -9], "diameter": 8, "height": 120, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "yz", "center": [-20, 0], "diameter": 8, "height": 120, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [100, 0], "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"expect": {"feature": "F8", "status": "ok"}},
+  {"expect": {"body": "Body2", "volume": 8000, "tolerance": 1e-6}}
+]

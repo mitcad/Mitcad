@@ -25,6 +25,10 @@
 #include <gp_Pln.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/revolve.hpp"
+#include "mitcad/geometry/thread.hpp"
 #include "mitcad/analysis/properties.hpp"
 #include "mitcad/analysis/section.hpp"
 

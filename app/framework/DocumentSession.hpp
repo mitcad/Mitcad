@@ -26,6 +26,7 @@
 #include "DisplayMeshes.hpp"
 #include "MacroRecorder.hpp"
 #include "ModelWorker.hpp"
+#include "QueryAnswer.hpp"
 #include "Command.hpp"
 #include "Selection.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -175,8 +176,11 @@ public:
   // document (the selection card's reads, mitcad#4944).
   bool readsGiveWay() const;
   // A job holds the model that does not give way at once: busy, except
-  // while only readsGiveWay's job runs (a window's modelBusy).
-  bool holdsModel() const { return busy() && !readsGiveWay(); }
+  // while only readsGiveWay's job runs (a window's modelBusy). One that is
+  // giving way already holds it: what comes from the event loop while the
+  // first caller waits for it (a panel's preview timer) waits for the idle
+  // point, as during any job (mitcad#6716).
+  bool holdsModel() const;
   // A read of the document would be refused now: a job runs that does not
   // give way (yieldBackgroundJob), or one that is giving way already
   // (mitcad#6114, a window's modelHeld).
@@ -295,6 +299,9 @@ public:
   // by its own completion, and a second caller (a timer, a queued call)
   // meets a busy model (false) instead of waiting inside the first one.
   bool yieldBackgroundJob();
+  // Whether the job waited for is a model command whose bodies the view
+  // draws when it ends (command(), mitcad#6088).
+  bool jobDrawsBodies() const { return m_jobDrawsBodies; }
   // Meshes `bodies` (refinableShapes of a preview's stand-ins) in the
   // view's final tier in a job of their own, which computes nothing in the
   // model and changes no revision and no undo step (DisplayMeshes.hpp,
@@ -340,9 +347,14 @@ public:
   // anything may have changed the document (a job of any kind starts, a
   // background evaluation's results are adopted, the preview is cleared,
   // the document is another). Only for reads whose answer depends on
-  // nothing but the document: profilesRead.
-  std::optional<QJsonValue> keptRead(const QByteArray& request) const;
-  void keepRead(const QByteArray& request, const QJsonValue& answer);
+  // nothing but the document: profilesRead, and a dense sketch's `sketch`
+  // query (MainWindow::query, for its edit's prepareSketch; mitcad#6489).
+  std::optional<QueryAnswer> keptRead(const QByteArray& request) const;
+  void keepRead(const QByteArray& request, const QueryAnswer& answer);
+  // The state those reads are of, for what else is worked out from the
+  // model's answers and kept (CommandContext::modelState, mitcad#6628);
+  // none while a job runs.
+  std::optional<CommandContext::ModelState> modelState() const;
   // The `profiles` read with each region's hash, which a refresh makes
   // twice (the snapshot and the profiles shown, MainWindow::showProfiles):
   // kept (keptRead), and read in the job of a command that rolls the
@@ -350,10 +362,43 @@ public:
   // window refreshes everything after it (a dense design's edit: 0.3 to
   // 0.45 s on the window's thread after its roll-back).
   static const QJsonObject& profilesRead();
+  // What the caller does once a command has run (mitcad#6624), so that the
+  // command's job reads ahead for a refresh that comes at once, and only
+  // for that one:
+  // - Unsaid: by the command's name. The refresh is read after a roll of
+  //   the timeline (set_marker, undo, redo) and an edit (add_feature,
+  //   edit_feature, merge_undo), whose callers refresh the window next.
+  // - Refresh: the caller refreshes the window next, whatever the command
+  //   (MainWindow::runModelCommand).
+  // - Step: another command follows, so nothing is read ahead, nor are the
+  //   Flat Patterns worked out, which that one may change again.
+  // - LastStep: the last of several steps, which merge_undo may join: the
+  //   Flat Patterns only.
+  // A sketch's own commands, gravity's and a hanging item's never read
+  // ahead (meshesForDisplay).
+  enum class AfterCommand { Unsaid, Refresh, Step, LastStep };
+  // Says it for the commands run while this lives.
+  class AfterCommandScope {
+  public:
+    AfterCommandScope(DocumentSession& session, AfterCommand after)
+        : m_session(session), m_before(std::exchange(session.m_afterCommand, after)) {}
+    ~AfterCommandScope() { m_session.m_afterCommand = m_before; }
+    AfterCommandScope(const AfterCommandScope&) = delete;
+    AfterCommandScope& operator=(const AfterCommandScope&) = delete;
+
+  private:
+    DocumentSession& m_session;
+    AfterCommand m_before;
+  };
+  // Whether the job of the command `name` reads the refresh after it, and
+  // whether it works out the Flat Patterns it changed.
+  static bool readsRefreshAfter(const QString& name, AfterCommand after);
+  static bool keepsFlatPatterns(const QString& name, AfterCommand after);
   // What else that refresh reads, read in the same job (mitcad#5714: a
   // dense design's edit spent 0.14 s of its refresh on the window's thread
   // on them, framework/RollReads.hpp). `reads` is asked on the session's
-  // thread before the job of set_marker, undo and redo; its parts run in
+  // thread before the job of a command a refresh follows
+  // (readsRefreshAfter), with the command's name; its parts run in
   // the job after the command, each with the profiles' answer, and keep
   // what they read themselves: `besideMeshing` on the profiles' thread
   // while the job meshes the bodies, so it must read no body's shape (the
@@ -362,10 +407,12 @@ public:
   // could not be read, nor the second in a cancelled job. What a part
   // throws never fails the command: the refresh reads what is missing.
   struct RefreshReads {
-    std::function<void(const Document& document, const QJsonArray& profiles)> besideMeshing;
-    std::function<void(const Document& document, const QJsonArray& profiles)> afterMeshing;
+    std::function<void(const Document& document, const QueryAnswer& profiles)> besideMeshing;
+    std::function<void(const Document& document, const QueryAnswer& profiles)> afterMeshing;
   };
-  void setRefreshReads(std::function<RefreshReads()> reads) { m_refreshReads = std::move(reads); }
+  void setRefreshReads(std::function<RefreshReads(const QString& command)> reads) {
+    m_refreshReads = std::move(reads);
+  }
   // Whether they read the document as it is now: they ran to their end in
   // the last job, nothing may have changed the document since (as
   // keptRead), and the event loop has not turned since, so that only the
@@ -463,17 +510,19 @@ private:
   // with each.
   void noteModelChange();
   quint64 m_modelChanges = 0;
+  bool m_jobDrawsBodies = false; // jobDrawsBodies()
   QString m_jobLabel; // runJob's job (jobLabel)
   bool m_nextJobReads = false; // runReadJob's, for the runJob it calls
   struct KeptReads {
     quint64 changes = 0;
     const Document* document = nullptr;
-    QHash<QByteArray, QJsonValue> answers;
+    QHash<QByteArray, QueryAnswer> answers;
   };
   KeptReads m_keptReads;
   // setRefreshReads, and m_modelChanges as the last ones ended (0: none
   // that a refresh may take), with their document.
-  std::function<RefreshReads()> m_refreshReads;
+  std::function<RefreshReads(const QString& command)> m_refreshReads;
+  AfterCommand m_afterCommand = AfterCommand::Unsaid; // AfterCommandScope
   quint64 m_refreshReadsAt = 0;
   const Document* m_refreshReadsOf = nullptr;
 };

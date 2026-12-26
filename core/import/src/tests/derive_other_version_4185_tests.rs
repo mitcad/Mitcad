@@ -68,7 +68,7 @@ fn marked(dump: &Dump) -> bool {
 #[test]
 fn a_derive_made_in_a_version_of_its_source_not_at_hand_is_its_stored_bodies() {
     // The block at hand, found and imported as the derive's document.
-    let mut block = Document::new(TestKernel::default());
+    let mut block = Document::new(replay_kernel());
     let block_report = import_design(
         &mut block,
         &block_dump(),
@@ -98,7 +98,7 @@ fn a_derive_made_in_a_version_of_its_source_not_at_hand_is_its_stored_bodies() {
             items: HashMap::from([(0, 1)]),
             ..TestGeometry::default()
         };
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         let report = crate::import_design_with(
             &mut doc,
             dump,

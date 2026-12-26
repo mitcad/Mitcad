@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/framework/TestDriver.cpp tools/cli app/browser/LibraryPicker.cpp app/framework/CommandPanel.cpp
-# check-all sources: core/model/src/material.rs core/model/src/print_files core/model/src/document/slicer_presets.rs
-# check-all sources: core/model/src/document/material_variants.rs core/model/src/document/print_settings.rs
+# check-all sources: core/model-leaves/src/material.rs core/model/src/print_files core/model-leaves/src/print_files core/model-commands/src/document/slicer_presets.rs
+# check-all sources: core/model-commands/src/document/material_variants.rs core/model/src/document/print_settings.rs
 # One filament, its variants per printer and nozzle (mitcad#1054), on a
 # private Xvfb display: the test driver's script
 # tools/ui-scripts/filament-variants.mitcad-ui (shared with the Windows and

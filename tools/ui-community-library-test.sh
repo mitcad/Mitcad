@@ -10,13 +10,25 @@
 # tools/ui-scripts/community-library.mitcad-ui: signed in, Community Library
 # opens Insert from Library with the Source Community; the catalogue's Hex
 # bolt is listed before its library is got, with its picture and its
-# library's versions; 1.0.0 chosen, Insert asks, gets it and selects the
-# Hex bolt as an installed component to configure, a second Insert places
+# library's versions, and the main button is Download (mitcad#6917); 1.0.0
+# chosen, a download the service refuses leaves Download, the next one gets
+# it without a question and selects the Hex bolt as an installed component
+# to configure, and the same button, now Insert, places
 # it; Components in This Design's Check for Newer Versions names 1.1.0,
-# getting nothing; opened again, the library is listed as installed once,
-# its Version row offers 1.1.0 as not downloaded and chooses it; Insert
-# gets it, a second Insert places it; the first part keeps 1.0.0. Then the
+# getting nothing; the group moved once more in the service, opened again,
+# the library is listed as installed once,
+# its Version row offers 1.1.0 as not downloaded and chooses it (Download;
+# Insert on 1.0.0); a double-click downloads it and places nothing, Insert
+# places it; the first part keeps 1.0.0. Then the
 # library cache holds the got library with both versions.
+#
+# The curators have the Hex bolt's group elsewhere than its manifest
+# (mitcad#6930, /fake/library-group-move): it stays in the group it was
+# selected in when its library is got; after another move, the group shown
+# and its star go where the group is.
+#
+# UI_PICTURES=<folder> keeps the pictures of the window with Download and
+# with Insert (tools/ui-library-download-look.sh).
 #
 # git's configuration, HOME and the caches are the test's own.
 # Usage: tools/ui-community-library-test.sh
@@ -57,6 +69,13 @@ done
 SERVICE=$(cat "$work/address")
 echo "ok   the stand-in service at $SERVICE"
 
+# move_group FROM TO: the curators move a group of the tree.
+move_group() {
+  curl -sf -o /dev/null -H 'Content-Type: application/json' -d "{\"from\": \"$1\", \"to\": \"$2\"}" \
+    "$SERVICE/fake/library-group-move" || ui_fail "the stand-in did not move the group $1"
+}
+move_group Fasteners/Screws Workshop/Bolts
+
 export MITCAD_CLOUD_SERVICE=$SERVICE
 export MITCAD_TEST_CLOUD_ENABLED=1
 export MITCAD_TEST_KEYCHAIN=off
@@ -65,8 +84,27 @@ export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/community-library.mitcad-ui
 ui_start_display
 ui_start_app --ui=qt --no-mcp --demo
+# control used_up: the stand-in's downloads of the day used up, or not.
+control() {
+  curl -sf -o /dev/null -H 'Content-Type: application/json' -d "{\"used_up\": $1}" \
+    "$SERVICE/fake/library-downloads" || ui_fail "the stand-in's control library-downloads failed"
+}
 for _ in $(seq 1 900); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
+  # Step 5: the script's picture asks for the group's second move.
+  if [ -e "$work/move-group.png" ] && [ ! -e "$work/moved-group" ]; then
+    move_group Workshop/Bolts Workshop/Screws
+    : > "$work/moved-group"
+  fi
+  # Step 3: the script's pictures ask for a refused download, then not.
+  if [ -e "$work/step-refused.png" ] && [ ! -e "$work/did-refused" ]; then
+    control true
+    : > "$work/did-refused"
+  fi
+  if [ -e "$work/step-allowed.png" ] && [ ! -e "$work/did-allowed" ]; then
+    control false
+    : > "$work/did-allowed"
+  fi
   sleep 0.2
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the driver timed out"
@@ -87,5 +125,10 @@ find "$MITCAD_LIBRARIES_DIR" -mindepth 1 -maxdepth 1 | grep -q . ||
   ui_fail "the library cache is empty after the get"
 echo "ok   the library cache holds the got library"
 grep -qE 'refresh_token|access_token|Bearer ' "$UI_LOG" && ui_fail 'a token is in the log'
+if [ -n "${UI_PICTURES:-}" ]; then
+  mkdir -p "$UI_PICTURES"
+  cp "$work/step-allowed.png" "$UI_PICTURES/download.png"
+  cp "$work/look-insert.png" "$UI_PICTURES/insert.png"
+fi
 
 ui_finish "UI Community Library in Insert from Library test"

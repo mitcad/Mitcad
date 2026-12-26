@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# The reported Symmetry (mitcad#6424, GitHub mitcad/Mitcad#1898) on the
+# reporter's design: its Sketch1 has a construction ellipse with a symmetric
+# derived offset, and a construction line c288 from p287 (0, 49), held on
+# the end p140 of the inner offset, to p289 (0, 54) at a circle's bottom;
+# the free ellipse c297 has its major end p298 at (1.12, 52.26) beside it.
+#   1. The cause: a click on the line's lower end finds p140, which the
+#      offset computes; Coincident, which takes it, still does.
+#   2. The reported clicks: Symmetry, p289, the lower end, p298: added on
+#      p287, p298 at the line's middle (0, 51.5).
+#   3. It stays there as the ellipse's rim is dragged, after undo and redo,
+#      and in the design saved, closed and opened again.
+# Run by tools/ui-sketch-offset-held-picks-test.sh when the private test
+# files have the design.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+# The line in the middle of the view, clear of the cards over it: 100 px
+# long at 20 px per mm, p298 22 px beside it.
+view-scale 0.05 0,51.5,0
+wait-idle
+
+# 1. What a click on the line's lower end finds.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 0 49
+sketch-click 0 49
+wait-log '^Coincident pick p140 refused: it is picked already$' 10
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+wait-idle
+
+# 2. The reported clicks.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 0 54
+sketch-click 0 49
+sketch-click 1.119838 52.259788
+wait-log '^Added constraint symmetric k[0-9]+ on p289, p287, p298$' 30
+wait-idle
+expect-no-log '^Constraint symmetric refused: '
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-end-picks-reported.png'
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+wait-idle
+
+# 3. The ellipse's rim dragged, from x = 20 on it (major radius 51.5, minor
+# radius 44.5): 250 px beside the middle, the next curve 3 mm (36 px) away.
+view-scale 0.08 0,50,0
+wait-idle
+mark
+sketch-drag 20 46.0044 18 45
+wait-log '^Dragged c297 to ' 30
+wait-idle
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p298.type '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p298.type '^symmetric$'
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${y} 51.5 0 0.001
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*offset-end-picks-reported[.]mitcad$' 30
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/offset-end-picks-reported.mitcad'
+wait-log '^Open offset-end-picks-reported[.]mitcad: [0-9]+ ms' 60
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p298.b '^p287$'
+capture-model-number x '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.0
+capture-model-number y '{"query": "sketch", "uid": "F1"}' entities.id=p298.at.1
+expect-near ${x} 0 0 0.001
+expect-near ${y} 51.5 0 0.001
+expect-never 'TestDriver: FAIL'

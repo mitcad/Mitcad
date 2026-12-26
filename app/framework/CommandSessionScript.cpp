@@ -33,6 +33,7 @@ QJsonValue tutorialQuantity(double value, ValueKind kind) {
   case ValueKind::Angle:
     return plainDecimal(value * 180.0 / kPi, kDecimals) + QStringLiteral(" deg");
   case ValueKind::Unitless:
+  case ValueKind::Ratio:
     break;
   }
   return value;
@@ -202,7 +203,8 @@ bool CommandSession::scriptBusy() const {
   // A value waiting for the model to take it (numericInputAction) too: its
   // preview follows its drain (mitcad#2189).
   return !m_done && (m_previewTimer.isActive() || m_asyncPending || m_commitRequested || m_committing ||
-                     m_cancelRequested || m_host.modelBusy() || !m_pendingNumbers.isEmpty());
+                     m_cancelRequested || m_host.modelBusy() || !m_pendingNumbers.isEmpty() ||
+                     !m_inspectionWaits.isEmpty());
 }
 
 QJsonObject CommandSession::scriptState() {

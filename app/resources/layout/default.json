@@ -1,5 +1,5 @@
 {
-  "comment": "The toolbar's tabs and groups and the menu bar's menus (mitcad#1951, app/COMMANDS.md \"The layout file\"). Keys only: captions are translated in code. \"-\" is a separator; a text is a command without a button; {\"command\", \"button\": true} one with a button of its own; a group with \"keep\": true never collapses to its name in a narrow window (Simulate's Solve); {\"submenu\"} a submenu (on the toolbar its first command with a button is a split button); {\"extra\"} entries the code provides. \"unplaced\": commands on no toolbar or menu here; \"optional\": commands a build or run may lack.",
+  "comment": "The toolbar's tabs and groups and the menu bar's menus (mitcad#1951, app/COMMANDS.md \"The layout file\"). Keys only: captions are translated in code. \"-\" is a separator; a text is a command without a button; {\"command\", \"button\": true} one with a button of its own; a group with \"keep\": true never collapses to its name in a narrow window (Simulate's Solve); {\"submenu\"} a submenu (on the toolbar its first command with a button is a split button); {\"extra\"} entries the code provides; \"space\" \"model\" or \"sheet\" an entry shown only on a drawing's Model tab or only on its sheets. \"unplaced\": commands on no toolbar or menu here; \"optional\": commands a build or run may lack.",
   "version": 1,
   "tabs": [
     {"tab": "START", "groups": []},
@@ -32,6 +32,7 @@
             "solid.torus",
             "solid.coil",
             "solid.pipe",
+            "solid.wing",
             "-",
             {
               "submenu": "Pattern",
@@ -54,7 +55,7 @@
             "-",
             {
               "submenu": "Machine Elements",
-              "entries": ["solid.gear", "solid.gear_pair", "solid.pulley", "solid.belt_drive", "solid.bearing", "solid.shaft_spline"]
+              "entries": ["solid.gear", "solid.gear_pair", "solid.pulley", "solid.belt_drive", "solid.bearing", "solid.shaft_spline", "solid.shaft_groove"]
             }
           ]
         },
@@ -104,6 +105,9 @@
             "solid.align",
             "-",
             "solid.kerf_cuts",
+            "solid.bend_board",
+            "solid.flatten_board",
+            "solid.bend_again",
             {
               "submenu": "Joinery",
               "entries": ["solid.dogbone", "solid.mortise_tenon"]
@@ -442,6 +446,7 @@
             "sheet.insert_parts",
             "sheet.lofted_flange",
             "sheet.contour_roll",
+            "sheet.swept_flange",
             "-",
             {"command": "sheet.bend", "button": true},
             "sheet.fold",
@@ -1859,7 +1864,8 @@
                 "sketch.slot_arc_center",
                 "sketch.spline",
                 "sketch.spline_control",
-                "sketch.equation_curve"
+                "sketch.equation_curve",
+                "sketch.airfoil"
               ]
             },
             {"submenu": "Text", "entries": ["sketch.text", "sketch.add_code"]},
@@ -1920,11 +1926,15 @@
             "sketch.projection_link",
             "sketch.projection_position",
             "sketch.create_block",
-            "sketch.edit_block",
-            "sketch.explode_block",
-            "sketch.finish_block",
-            "sketch.cancel_block",
-            "sketch.parameters"
+            {
+              "submenu": "Blocks",
+              "entries": ["sketch.edit_block", "sketch.explode_block", "sketch.finish_block", "sketch.cancel_block"]
+            },
+            "sketch.parameters",
+            {"command": "drawing.sketch_line_type", "while": "sheet_sketch"},
+            {"command": "drawing.sketch_hide", "while": "sheet_sketch"},
+            {"command": "drawing.sketch_hatch", "while": "sheet_sketch"},
+            {"command": "drawing.sketch_delete", "while": "sheet_sketch"}
           ]
         },
         {
@@ -1973,7 +1983,9 @@
           "group": "FINISH SKETCH",
           "entries": [
             {"command": "sketch.finish", "button": true},
-            {"command": "sketch.cancel", "button": true}
+            {"command": "sketch.cancel", "button": true},
+            {"command": "sketch.finish_block", "button": true, "repeat": true, "while": "block"},
+            {"command": "sketch.cancel_block", "button": true, "repeat": true, "while": "block"}
           ]
         }
       ]
@@ -2029,16 +2041,6 @@
             "drawing.center_pattern",
             "drawing.edge_extension",
             {"command": "drawing.sketch", "button": true},
-            "drawing.sketch_line",
-            "drawing.sketch_circle",
-            "drawing.sketch_rectangle",
-            "drawing.sketch_project",
-            "drawing.sketch_constraint",
-            "drawing.sketch_dimension",
-            "drawing.sketch_line_type",
-            "drawing.sketch_hide",
-            "drawing.sketch_hatch",
-            "drawing.sketch_delete",
             "drawing.sketch_finish",
             "-",
             "drawing.sketch_cancel"
@@ -2153,7 +2155,7 @@
             "drafting.text",
             "drafting.mtext",
             "-",
-            {"command": "drafting.sketch_mode", "button": true}
+            {"command": "drafting.sketch_mode", "button": true, "space": "model"}
           ]
         },
         {
@@ -2180,6 +2182,7 @@
           "entries": [
             {
               "submenu": "Dimensions",
+              "space": "model",
               "entries": [
                 {"command": "drafting.dim_linear", "button": true},
                 "drafting.dim_aligned",
@@ -2192,6 +2195,7 @@
                 "drafting.dim_continue"
               ]
             },
+            {"command": "drawing.dimension", "button": true, "repeat": true, "space": "sheet"},
             "-",
             {"command": "drafting.leader", "button": true},
             "drafting.mleader",
@@ -2230,7 +2234,7 @@
         {
           "group": "OUTPUT",
           "entries": [
-            {"command": "drafting.plot_to_sheet", "button": true}
+            {"command": "drafting.plot_to_sheet", "button": true, "space": "model"}
           ]
         }
       ]
@@ -2723,7 +2727,9 @@
     "sketch.update_symbol",
     "drafting.symbol_search",
     "drafting.export_symbol",
-    "drafting.update_symbol"
+    "drafting.update_symbol",
+    "assemble.open_linked_design",
+    "sketch.edit_airfoil"
   ],
   "optional": [
     "file.render_image",

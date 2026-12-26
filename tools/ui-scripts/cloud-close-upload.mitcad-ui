@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# Closing a MitCad Cloud design while its upload has no answer
+# (mitcad#6484), against the stand-in service, which stores the design's
+# new version and holds the answer (/fake/hold-uploads) until the runner
+# sees open-waits.png:
+#   1. Signed in, Gearbox opened from MitCad Cloud, a box added and saved:
+#      the upload runs. ${MITCAD_TEST_WORK}/part.mitcad opens in a tab
+#      beside it.
+#   2. The cloud design's tab closed: it is gone and the other window works
+#      while the answer is still held.
+#   3. Gearbox opened again from that window: the opening waits for the
+#      upload that still writes the working copy.
+#   4. The answer comes: the design opens with the box in it, nothing more
+#      to fetch or to send, and its edit lock is taken again.
+# Run by tools/ui-cloud-close-upload-test.sh.
+wait-idle
+
+# 1. The design saved, its upload under way.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+wait-log '^Cloud: saved [a-z-]+[.]mitcad, 1 waiting$' 30
+wait-log '^Version queue: upload started in ' 30
+mark
+open-file '${MITCAD_TEST_WORK}/part.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+
+# 2. The close waits for nothing.
+mark
+document-tab-close 0
+wait-log '^Document tab closed: ' 10
+wait-log '^Cloud: upload goes on without its window$' 10
+expect-document-windows 1
+wait-idle
+command view.fit
+wait-idle
+expect-no-log '^Cloud: upload of a closed window: '
+screenshot ${MITCAD_TEST_WORK}/window-gone.png
+
+# 3. Opened again: it waits for the upload. This window signs in first (the
+#    test's keychain is off) and takes the design itself, signed in.
+set-setting documents/openInCurrentWindow true
+command cloud.open
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Version queue: open waits for upload in ' 10
+expect-no-log '^Cloud: upload of a closed window: '
+expect-no-log '^Cloud: opened Gearbox'
+screenshot ${MITCAD_TEST_WORK}/open-waits.png
+
+# 4. The answer, then the design, whole.
+wait-log '^Cloud: upload of a closed window: 2 sent, 0 held, done$' 30
+wait-log '^Cloud: opened Gearbox, 0 files fetched, 0 without access$' 60
+wait-log '^Cloud: design [a-z-]+[.]mitcad, role editor$' 60
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-log '^Project indicator: Gearbox, mitcad cloud, saved'
+wait-idle
+expect-model-bodies 1 1000
+expect-document-modified no
+expect-never 'TestDriver: FAIL'

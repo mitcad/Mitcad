@@ -29,6 +29,7 @@
 #include "StaleView.hpp"
 #include "browser/BrowserPreferences.hpp"
 #include "browser/BrowserRows.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/InputTurn.hpp"
 #include "framework/NoticeLevel.hpp"
@@ -780,6 +781,9 @@ bool DrawingsPanel::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void DrawingsPanel::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || window() == nullptr) {
     return;
   }

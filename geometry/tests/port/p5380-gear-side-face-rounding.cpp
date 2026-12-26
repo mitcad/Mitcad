@@ -7,7 +7,7 @@
 //
 // The gear: module 1.5, 34 teeth, pressure angle 20 degrees, backlash 0.2,
 // 10 wide, a bore of 10.5, its outline as MitCad's gear makes it
-// (core/model/src/features/gear_profile.rs): per tooth the root rounding
+// (core/model-leaves/src/features/gear_profile.rs): per tooth the root rounding
 // the generating rack's tip cuts, the involute flank (cubic B-splines
 // through the curves within 1e-7, C1 Hermite pieces), the tip arc, the
 // other flank and rounding, and the root arc. Every edge of its bottom side

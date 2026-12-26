@@ -33,6 +33,10 @@
 //! `subscription_required`. A version in the library cache is answered from
 //! there and never asked about, whatever became of the subscription.
 //!
+//! The curated placement of a library got is kept beside its clone
+//! (mitcad#6930, `mitcad_vcs::library::placement`), so its components stay
+//! in the groups the catalogue lists them in, also offline.
+//!
 //! The JSON commands (`core/model-api/src/reference/linked-designs.md`, "Library Manager
 //! and the Community library"): `community_groups`, `library_components`,
 //! `library_info`, `my_libraries`, `library_placement`, `library_changes`,
@@ -46,6 +50,7 @@ use std::path::{Path, PathBuf};
 use mitcad_vcs::library::edit::{place_text, submit_problems};
 use mitcad_vcs::library::index::LIBRARY_INDEX;
 use mitcad_vcs::library::manifest::{LIBRARY_MANIFEST, Manifest, read_json};
+use mitcad_vcs::library::placement::Placement;
 use mitcad_vcs::library::snapshot::is_closed;
 use mitcad_vcs::library::{LibraryCache, LibraryRepo};
 use mitcad_vcs::remote::Control;
@@ -55,6 +60,7 @@ use crate::community::{has_account, json_of, public};
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Service, encode};
 use crate::session;
+use crate::turns;
 use crate::types::Role;
 use crate::workcopy::{self, Origin, WorkingCopy};
 
@@ -342,6 +348,35 @@ pub fn placement(service: &Service, library: &str) -> Result<Value> {
         }
         other => other,
     }
+}
+
+/// Keeps a placement read (mitcad#6930) beside the library's clone in the
+/// library cache `cache`, so that its components stay in the curated groups
+/// once it is got: whether it changed what was kept; None when it was not
+/// kept, what was kept before standing.
+fn keep_placement(
+    cache: &LibraryCache,
+    service: &Service,
+    library: &str,
+    answer: &Value,
+) -> Option<bool> {
+    let placement = Placement::of_answer(answer)?;
+    cache
+        .keep_placement(&library_url(service, library), &placement)
+        .ok()
+}
+
+/// `library_placement`: the placement; with `cache`, the library cache's
+/// folder, it is kept there too, `changed` telling whether the groups of the
+/// library's components changed.
+fn placement_command(service: &Service, command: &Value) -> Result<Value> {
+    let library = needed(command, "library")?;
+    let mut answer = placement(service, library)?;
+    if let Some(cache) = text(command, "cache") {
+        let kept = keep_placement(&LibraryCache::new(cache), service, library, &answer);
+        answer["changed"] = json!(kept == Some(true));
+    }
+    Ok(answer)
 }
 
 /// `GET /libraries/{ref}/versions/{version}`: a version's manifest and
@@ -758,8 +793,8 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
         .project_id
         .clone()
         .ok_or_else(|| CloudError::invalid("the library's working copy has no project"))?;
-    // The library's files as they are now; the B-rep files its designs
-    // refer to, when it has a store.
+    // The library's files as they are now; the B-rep and drafting files its
+    // designs refer to, when it has them.
     let paths = library_files(&dir, &manifest);
     for path in &paths {
         let data = std::fs::read(dir.join(path))
@@ -767,7 +802,7 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
         mitcad_model::file::write_atomically(&stage.join(path), &data)
             .map_err(|e| CloudError::io(&format!("cannot write {path}"), &e))?;
     }
-    workcopy::copy_brep_store(&dir, &stage)?;
+    crate::stores::copy_stores(&dir, &stage)?;
     // Copies of the library's files, which keep their own.
     let queued = copy.save_copies(&paths)?;
     let client = mitcad_appinfo::program();
@@ -807,8 +842,12 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
 /// cache without downloading its files again (mitcad#4070, `cached`);
 /// the current one is asked of the library's page first. A Pro or
 /// Enterprise version without a subscription that covers it is refused by
-/// its file list, before anything is downloaded (mitcad#6093).
-fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
+/// its file list, before anything is downloaded (mitcad#6093). One fetch
+/// writes a library's clone at a time (mitcad#6498): a second one waits and
+/// finds the version kept. Cancelled, nothing is kept. The curated placement
+/// is read with a version downloaded and kept beside it (mitcad#6930,
+/// `placed`); without it the version is usable all the same.
+fn fetch_command(service: &Service, command: &Value, control: Option<&Control>) -> Result<Value> {
     let library = needed(command, "library")?;
     let cache = PathBuf::from(needed(command, "cache")?);
     let asked = text(command, "version").unwrap_or("latest");
@@ -819,6 +858,7 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
         version_segment(asked)?;
         asked.to_owned()
     };
+    let _turn = turns::take(&format!("library {url} in {}", cache.display()), control)?;
     if let Some(cached) = LibraryCache::new(&cache).kept_snapshot(&url, &wanted) {
         return Ok(json!({
             "library": library,
@@ -834,6 +874,7 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
             "tag": cached.kept.tag,
             "files": cached.files,
             "cached": true,
+            "placed": false,
         }));
     }
     let snapshot = snapshot(
@@ -861,12 +902,16 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
         let Some(content) = blobs.first().and_then(|b| b["sha256"].as_str()) else {
             continue;
         };
+        turns::stop_when_cancelled(control)?;
         files.push((path.to_owned(), blob(service, library, &version, content)?));
-        // The B-rep files a design refers to, named by their own hash.
+        // The stored files a design refers to, each named as a B-rep file:
+        // the service computes the version's commit with these paths, so a
+        // drawing's drafting stays under them too (mitcad#6461).
         for reference in blobs.iter().skip(1) {
             let Some(sha) = reference["sha256"].as_str() else {
                 continue;
             };
+            turns::stop_when_cancelled(control)?;
             let data = blob(service, library, &version, sha)?;
             let name = workcopy::brep_name(&data)?;
             let brep = mitcad_model::file::brep_path(&name);
@@ -875,6 +920,7 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
             }
         }
     }
+    turns::stop_when_cancelled(control)?;
     let library_cache = LibraryCache::new(&cache);
     let kept = library_cache
         .keep_snapshot(&url, &version, time, &files)
@@ -883,6 +929,10 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
     // then on; the version is kept and usable also when that fails.
     let access = access_of(&snapshot["version"]).to_owned();
     let _ = library_cache.keep_access(&url, &version, &access);
+    let placed = placement(service, library)
+        .ok()
+        .and_then(|answer| keep_placement(&library_cache, service, library, &answer))
+        .is_some();
     Ok(json!({
         "library": library,
         "name": snapshot["name"],
@@ -894,6 +944,7 @@ fn fetch_command(service: &Service, command: &Value) -> Result<Value> {
         "tag": kept.tag,
         "files": files.len(),
         "cached": false,
+        "placed": placed,
     }))
 }
 
@@ -933,10 +984,10 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
             }
             session::with_api(&service, |api| api.get_json("account/libraries"))
         }
-        "library_placement" => placement(&service, needed(command, "library")?),
+        "library_placement" => placement_command(&service, command),
         "library_changes" => changes_command(&service, command),
         "library_submit" => submit_command(&service, command, control),
-        "community_library_fetch" => fetch_command(&service, command),
+        "community_library_fetch" => fetch_command(&service, command, control),
         _ => Err(CloudError::invalid(format!(
             "not a MitCad Cloud command: {name}"
         ))),

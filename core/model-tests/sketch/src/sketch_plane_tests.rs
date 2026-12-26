@@ -254,6 +254,39 @@ fn a_flip_turns_the_sketch_over() {
     assert!(sketch_def(&doc, "F1").get("placement").is_none());
 }
 
+/// The sketch palette's Flip Sketch (mitcad#6971): `flip` alone turns the
+/// sketch over where it lies, the placement's other values kept, and back
+/// again.
+#[test]
+fn a_flip_alone_keeps_the_rest_of_the_placement() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.redefine_plane", "sketch": "F1",
+               "offset": "5 mm", "x": 10, "y": "2 * 3 mm", "angle": "90 deg"}),
+    );
+    let placed = sketch_def(&doc, "F1");
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.redefine_plane", "sketch": "F1", "flip": true}),
+    );
+    assert_eq!(undo_label(&doc), "Redefine Plane of Sketch1");
+    assert_frame(
+        frame(&doc, "F1"),
+        [10.0, 6.0, 5.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 0.0, 0.0],
+    );
+    let mut flipped = placed.clone();
+    flipped["placement"]["flip"] = json!(true);
+    assert_eq!(sketch_def(&doc, "F1"), flipped);
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.redefine_plane", "sketch": "F1", "flip": false}),
+    );
+    assert_eq!(sketch_def(&doc, "F1"), placed);
+}
+
 /// Block, then Plane1 (F3) 25 above XY, Sketch2 (F4) on XY with a 30 x 20
 /// rectangle and Extrude2 (F5) 3 up: Body (F5.b0).
 fn two_sketches() -> Document<MockKernel> {

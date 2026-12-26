@@ -1,0 +1,180 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Geom_OsculatingSurface: several threads may evaluate one offset surface at
+the same time, also where a side of its basis is one point (mitcad#6808).
+
+Where a side of a B-spline surface is one point, the offset takes its normal
+from an osculating surface, one for each span along the side. They were kept
+in an NCollection_Sequence, whose Value() const stores the place it found
+last, node and index, in the sequence itself and walks on from there the next
+time. The threads of a boolean's edge/face and vertex/face steps evaluate the
+offset surface of one face at the same time. A thread that read the node of
+one lookup and the index of another came out at another span's surface, with
+no error, or walked past the end of the list: signal 11 in
+Geom_OsculatingSurface::UOsculatingSurface or VOsculatingSurface
+(NCollection_BaseSequence::Find in them). The surfaces and their steps are now
+in an NCollection_DynamicArray, whose Value() const changes nothing.
+
+An array does not have the sequence's answer to an index past its end (the
+last item, where the checks are off), and the lists could be too short: where
+a span at the second of two such sides has no osculating surface, nothing was
+added, so that it and the spans after it got another span's. The span now has
+its place in the list, empty, and the lookup says that it has none: the normal
+then comes from the surface's own derivatives there (surfaceOfSpan new).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6808.
+
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx
+index 6885490b..31b823a1 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.cxx
+@@ -255,11 +255,9 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+                   VKnot   = 1;
+                   S       = L;
+                 }
+-                if (OsculSurf)
+-                {
+-                  myOsculSurf2.Append(L);
+-                  myKdeg.Append(k);
+-                }
++                // (mitcad#6808) A span without one has its place in the list too.
++                myOsculSurf2.Append(OsculSurf ? L : occ::handle<Geom_BSplineSurface>());
++                myKdeg.Append(k);
+               }
+             }
+             else
+@@ -355,11 +353,9 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+                   VKnot   = 1;
+                   S       = L;
+                 }
+-                if (OsculSurf)
+-                {
+-                  myOsculSurf2.Append(L);
+-                  myKdeg.Append(k);
+-                }
++                // (mitcad#6808) A span without one has its place in the list too.
++                myOsculSurf2.Append(OsculSurf ? L : occ::handle<Geom_BSplineSurface>());
++                myKdeg.Append(k);
+               }
+             }
+             else
+@@ -412,6 +408,20 @@ void Geom_OsculatingSurface::Init(const occ::handle<Geom_Surface>& theBS, double
+ 
+ //=================================================================================================
+ 
++bool Geom_OsculatingSurface::surfaceOfSpan(const SurfacesOfSide&             theSurfaces,
++                                           int                               theSpan,
++                                           occ::handle<Geom_BSplineSurface>& theL)
++{
++  if (theSpan < 1 || theSpan > theSurfaces.Length() || theSurfaces.Value(theSpan - 1).IsNull())
++  {
++    return false;
++  }
++  theL = theSurfaces.Value(theSpan - 1);
++  return true;
++}
++
++//=================================================================================================
++
+ bool Geom_OsculatingSurface::UOsculatingSurface(double                            theU,
+                                                 double                            theV,
+                                                 bool&                             theT,
+@@ -461,20 +471,18 @@ bool Geom_OsculatingSurface::UOsculatingSurface(double
+ 
+     if (myAlong[0] && NV == 1)
+     {
+-      theL  = myOsculSurf1.Value(NU);
+-      along = true;
++      along = surfaceOfSpan(myOsculSurf1, NU, theL);
+     }
+     if (myAlong[1] && (NV == NbVK - 1) && !isToSkipSecond)
+     {
+       // theT means that derivative vector of osculating surface is opposite
+       // to the original. This happens when (v-t)^k is negative, i.e.
+       // difference between degrees (k) is odd and t is the last parameter
+-      if (myKdeg.Value(NU) % 2)
++      if (surfaceOfSpan(myOsculSurf2, NU, theL))
+       {
+-        theT = true;
++        theT  = myKdeg.Value(NU - 1) % 2 != 0;
++        along = true;
+       }
+-      theL  = myOsculSurf2.Value(NU);
+-      along = true;
+     }
+   }
+   return along;
+@@ -531,17 +539,15 @@ bool Geom_OsculatingSurface::VOsculatingSurface(double
+ 
+     if (myAlong[2] && NU == 1)
+     {
+-      theL  = myOsculSurf1.Value(NV);
+-      along = true;
++      along = surfaceOfSpan(myOsculSurf1, NV, theL);
+     }
+     if (myAlong[3] && (NU == NbUK - 1) && !isToSkipSecond)
+     {
+-      if (myKdeg.Value(NV) % 2)
++      if (surfaceOfSpan(myOsculSurf2, NV, theL))
+       {
+-        theT = true;
++        theT  = myKdeg.Value(NV - 1) % 2 != 0;
++        along = true;
+       }
+-      theL  = myOsculSurf2.Value(NV);
+-      along = true;
+     }
+   }
+   return along;
+diff --git a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx
+index 95e799a4..7bf7bb2d 100644
+--- a/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx
++++ b/src/ModelingData/TKG3d/Geom/Geom_OsculatingSurface.pxx
+@@ -19,7 +19,7 @@
+ 
+ #include <GeomAbs_IsoType.hxx>
+ #include <Geom_BSplineSurface.hxx>
+-#include <NCollection_Sequence.hxx>
++#include <NCollection_DynamicArray.hxx>
+ #include <Standard_Integer.hxx>
+ #include <Standard_Real.hxx>
+ #include <NCollection_Array1.hxx>
+@@ -103,6 +103,17 @@ public:
+                           occ::handle<Geom_BSplineSurface>& theL) const;
+ 
+ private:
++  //! The osculating surfaces of one side, one per span along it. (mitcad#6808) An array, not a sequence:
++  //! NCollection_Sequence::Value() const keeps the place it found last in the sequence, and the threads of
++  //! a boolean evaluate one offset surface at the same time.
++  using SurfacesOfSide = NCollection_DynamicArray<occ::handle<Geom_BSplineSurface>>;
++
++  //! Sets theL to the osculating surface of the span theSpan (from 1).
++  //! Returns false, with theL as it was, if the span has none.
++  static bool surfaceOfSpan(const SurfacesOfSide&             theSurfaces,
++                            int                               theSpan,
++                            occ::handle<Geom_BSplineSurface>& theL);
++
+   //! Returns false if the osculating surface can't be built.
+   //! theStep is the number of steps taken before this one (the surface theBS is their result).
+   bool buildOsculatingSurface(double                                  theParam,
+@@ -132,12 +143,12 @@ private:
+   void clearOsculFlags();
+ 
+ private:
+-  occ::handle<Geom_Surface>                              myBasisSurf;
+-  double                                                 myTol;
+-  NCollection_Sequence<occ::handle<Geom_BSplineSurface>> myOsculSurf1;
+-  NCollection_Sequence<occ::handle<Geom_BSplineSurface>> myOsculSurf2;
+-  NCollection_Sequence<int>                              myKdeg;
+-  std::array<bool, 4>                                    myAlong;
++  occ::handle<Geom_Surface>     myBasisSurf;
++  double                        myTol;
++  SurfacesOfSide                myOsculSurf1{16};
++  SurfacesOfSide                myOsculSurf2{16};
++  NCollection_DynamicArray<int> myKdeg{16}; //!< the steps to each surface of myOsculSurf2
++  std::array<bool, 4>           myAlong;
+ };
+ 
+ #endif // _Geom_OsculatingSurface_HeaderFile

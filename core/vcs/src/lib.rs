@@ -36,7 +36,9 @@
 //!   design between two versions, or a version and the saved file
 //!   (`mitcad_model_diff`), without computing them.
 //! - **Restore** ([`ProjectRepo::restore`]): an older version written back
-//!   and recorded as a new version; history is never rewritten.
+//!   and recorded as a new version; history is never rewritten. The design
+//!   goes on numbering its parameters, features, occurrences and
+//!   components after those it had (mitcad#6878, mitcad#6880).
 //! - **Remote repositories** ([`remote`], P12 remote): the history shared
 //!   through a git server or a folder, with the system's git program for
 //!   the network (fetch, push, clone); local history works without it. A
@@ -530,11 +532,12 @@ impl ProjectRepo {
             .map_err(|e| VcsError::File(format!("{path}: {e}")))
     }
 
-    /// Writes `file` as it was in version `rev` (and the B-rep files it
-    /// refers to that the project's store lacks) and records it as a new
-    /// version: `message`, or `Restore <path> from <id>`. An older version
-    /// is read under the path the file had there (through the renames its
-    /// history follows) and written to the file's path now.
+    /// Writes `file` as it was in version `rev` (and the B-rep files and the
+    /// drawings' 2D drafting files it refers to that the project's stores
+    /// lack) and records it as a new version: `message`, or `Restore <path>
+    /// from <id>`. An older version is read under the path the file had
+    /// there (through the renames its history follows) and written to the
+    /// file's path now.
     ///
     /// A design file in the folder that holds a chat conversation saved in
     /// it (mitcad#3289: a single-file design copied over it, not recorded)
@@ -542,6 +545,12 @@ impl ProjectRepo {
     /// before the restored version replaces it (mitcad#3620, as recording
     /// does, mitcad#3472): a warning of the outcome names the copy. When no
     /// copy can be written, nothing is restored and the error says why.
+    ///
+    /// The restored design is the version's, but for the numbers its next
+    /// parameter, feature, occurrence and component take: those are after
+    /// every one that the design's had before the restore, in the folder or
+    /// in the latest version, since the designs that link it follow them by
+    /// their numbers (mitcad#6878, mitcad#6880).
     pub fn restore(
         &self,
         file: &Path,
@@ -560,6 +569,7 @@ impl ProjectRepo {
         // with the session of the version's author (mitcad#5718: the
         // command line's `--author`, else git's configured author).
         if is_design_file(&path) {
+            use mitcad_model::BlobStore;
             mitcad_model::file::check_design_write_by(
                 &self.root.join(&path),
                 Some(&author.to_string()),
@@ -572,7 +582,6 @@ impl ProjectRepo {
             let store = GitTreeStore::new(&self.repo, commit)?;
             let project = mitcad_model::FsStore::new(self.root.join(mitcad_model::file::BREP_DIR));
             for sha256 in references {
-                use mitcad_model::BlobStore;
                 if !project.contains(&sha256).unwrap_or(false)
                     && let Ok(Some(content)) = store.get(&sha256)
                 {
@@ -581,12 +590,34 @@ impl ProjectRepo {
                         .map_err(|e| io_error("write", &project.path(&sha256), e))?;
                 }
             }
+            // The drawings' 2D drafting beside it (mitcad#6461): a later
+            // version may have dropped the chunk files from the folder.
+            let drafting = std::str::from_utf8(&data)
+                .ok()
+                .and_then(|text| mitcad_model::file::drafting_references(text).ok())
+                .unwrap_or_default();
+            if let (Some(then), Some(now)) = (store.drafting_chunks(), project.drafting_chunks()) {
+                for sha256 in drafting {
+                    if !now.contains(&sha256).unwrap_or(false)
+                        && let Ok(Some(content)) = then.get(&sha256)
+                    {
+                        let path = self.root.join(mitcad_model::file::chunk_path(&sha256));
+                        now.put(&sha256, &content)
+                            .map_err(|e| io_error("write", &path, e))?;
+                    }
+                }
+            }
         }
         let target = self.root.join(&path);
         let kept = if is_design_file(&path) {
             Self::keep_conversation_before_restore(&target, &path)?
         } else {
             None
+        };
+        let data = if is_design_file(&path) {
+            self.after_numbers_had(&target, &path, data)?
+        } else {
+            data
         };
         mitcad_model::file::write_atomically(&target, &data)
             .map_err(|e| io_error("write", &target, e))?;
@@ -604,6 +635,35 @@ impl ProjectRepo {
             );
         }
         Ok(outcome)
+    }
+
+    /// The design file `data`, about to replace the design at `target` (the
+    /// project path `path`): its next parameter, feature, occurrence and
+    /// component take no number that one of the file there, or of the latest
+    /// version, has had (mitcad#6878, mitcad#6880). `data` as it is when they
+    /// take none anyway.
+    fn after_numbers_had(
+        &self,
+        target: &Path,
+        path: &str,
+        data: Vec<u8>,
+    ) -> Result<Vec<u8>, VcsError> {
+        use mitcad_model::file::parameter_numbers::{numbers_had, with_next_numbers};
+        let had = |file: &[u8]| {
+            std::str::from_utf8(file)
+                .map(numbers_had)
+                .unwrap_or_default()
+        };
+        let mut next = fs::read(target).map(|file| had(&file)).unwrap_or_default();
+        if let Some(head) = self.head_commit()?
+            && let Some(latest) = self.entry_at(head, path)?
+        {
+            next = next.or_later(had(&self.repo.find_blob(latest)?.take_data()));
+        }
+        let kept = std::str::from_utf8(&data)
+            .ok()
+            .and_then(|text| with_next_numbers(text, next));
+        Ok(kept.map_or(data, String::into_bytes))
     }
 
     /// The chat conversation saved in the design file `target` (the

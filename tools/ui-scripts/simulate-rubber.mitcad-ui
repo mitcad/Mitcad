@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MIT
+# Rubber in the Materials window and the Results panel (mitcad#6862,
+# app/command-notes/rubber.md), the input script of tools/ui-simulate-rubber-test.sh,
+# app.ui-windows-simulate-rubber and app.ui-macos-simulate-rubber, on
+# tools/ui-scripts/simulate-rubber.json:
+#
+#   1. Edit Materials: Test rubber, which is no rubber, gets the
+#      Mooney-Rivlin law: its constants are asked for one after another and
+#      saved once both are there;
+#   2. by a Shore A hardness: one out of the range refused with the material
+#      as it was, then a rough estimate, marked with its source;
+#   3. by a tensile test's points: the constants fitted, the range they hold
+#      for and the law drawn over the points; the material has the curve;
+#   4. Pull solved: Results open on the stretch, with the largest one and the
+#      force over the movement as a chart and a table, the movements and the
+#      forces each on one decimal axis (mitcad#6998);
+#   5. Squeeze solved: the picture the study shows by itself and its Results
+#      are the contact pressure; the stretch is there to choose;
+#   6. the design in inches: the chart and the table in inches and pounds, on
+#      their decimal axes too, and the material's constants and curve in psi.
+# The Rubber group's controls are read by their visible labels (mitcad#6998).
+expect-ever 'View area' 30
+window-resize 1280 900
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Typed constants.
+mark
+command solid.materials
+focus-dialog '^Materials$'
+wait-log '^Materials design item Test rubber at ' 20
+dialog-click-logged '^Materials design item Test rubber at '
+wait-log '^Material selected: Test rubber [(]design[)]$'
+# Only the Rubber group of the General tab.
+focus-widget settingsSearch
+type 'Rubber law'
+wait-log '^Materials rubber law at '
+wait-idle
+mark
+qt-choice rubberLaw 'Mooney–Rivlin'
+wait-log '^Material rubber: missing: Type the constants this law takes: C10, C01[.]$'
+wait-log '^Materials rubber c01 at '
+expect-accessible-name rubberLaw '^Law$'
+expect-accessible-name rubberSource '^Given by$'
+focus-widget rubber_c10
+type '0.4'
+key Return
+wait-log '^Material rubber: missing: Type the constants this law takes: C01[.]$'
+expect-no-log '^Material Test rubber [(]design[)] rubber = '
+focus-widget rubber_c01
+type '0.1'
+key Return
+wait-log '^Material Test rubber [(]design[)] rubber = mooney_rivlin, constants$'
+wait-log '^Material rubber: mooney_rivlin, constants: Not known to which stretch it holds'
+wait-idle
+expect-model-text '{"query":"rubber_fit","material":"test_rubber"}' 'source' '^constants$'
+
+# 2. A Shore A hardness: refused past the range, then an estimate.
+mark
+qt-choice rubberSource 'Shore A hardness'
+wait-log '^Material rubber: missing: Type the Shore A hardness[.]$'
+focus-widget rubber_shore_a
+type '98'
+key Return
+wait-log '^Material rubber: refused: The rubber.s values cannot be used: the Shore A hardness must be from 20 to 95'
+wait-idle
+expect-no-log '^Material Test rubber [(]design[)] rubber = '
+expect-model-text '{"query":"rubber_fit","material":"test_rubber"}' 'source' '^constants$'
+focus-widget rubber_shore_a
+key ctrl+a
+type '70'
+key Return
+wait-log '^Material Test rubber [(]design[)] rubber = neo_hookean, shore_a$'
+wait-log '^Material rubber: neo_hookean, shore_a: C10 = 0[.]9[0-9]* MPa; .*[(]warning: A rough estimate from the hardness [(]A[.] N[.] Gent'
+wait-idle
+
+# 3. A tensile test's points of a neo-Hookean rubber of C10 = 0.5 MPa.
+mark
+qt-choice rubberSource 'Tensile test curve'
+wait-log '^Material rubber: missing: Add the points of a tensile test'
+wait-log '^Materials rubber add at '
+expect-accessible-name rubberCurve '^Measured points$'
+button '^Add Point$' rubberCurveAdd
+type '1.25'
+key Tab
+type '0.61'
+key Return
+wait-log '^Material Test rubber [(]design[)] rubber = neo_hookean, curve$'
+wait-idle
+button '^Add Point$' rubberCurveAdd
+type '1.5'
+key Tab
+type '1.0556'
+key Return
+wait-log '^Material rubber chart: Stretch / Nominal stress [(]MPa[)]: curves Measured, Neo-Hookean; 63 points, x 1 to 1[.]5, '
+wait-idle
+button '^Add Point$' rubberCurveAdd
+type '2'
+key Tab
+type '1.75'
+key Return
+wait-log '^Material rubber: neo_hookean, curve: C10 = 0[.](5|49)[0-9]* MPa; At most 0[.][0-9] % from the measured points; .*Holds to a stretch of 2; '
+wait-log '^Material rubber chart: Stretch / Nominal stress [(]MPa[)]: curves Measured, Neo-Hookean; 64 points, x 1 to 2, y [-0-9.e]+ to 1[.]7[0-9]*$'
+wait-idle
+expect-model-text '{"query":"rubber_fit","material":"test_rubber"}' 'range.1' '^2([.]0)?$'
+button '^Close$'
+focus-main
+wait-idle
+
+# 4. The last study, Pull: no contacts, so the stretch first.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+ribbon-tab SIMULATE_NONLINEAR
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve Pull started$' 60
+wait-log '^Simulation steps of Pull: 4 kept to 100 %, completed$' 120
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Pull, solved$'
+wait-log '^Simulation results overlay: Pull Step 4 stretch, '
+expect-choice-text quantity '^Stretch$'
+wait-log '^Panel Results note stretch: Largest stretch 1[.](5|49|50)[0-9]* in Body3 '
+wait-log '^Panel Results chart squeeze: Movement [(]mm[)] / Force [(]N[)]: 5 points, x 0 to 5, y 0 to 10[4-7]([.][0-9]+)?$'
+wait-log '^Panel Results table squeeze: Movement [(]mm[)] [|] Force [(]N[)]; Step 1: 1[.]25 [|] 3[0-9]([.][0-9]+)?; Step 2: 2[.]5 [|] .*; Step 4: 5 [|] 10[4-7]([.][0-9]+)?$'
+wait-log '^Panel Results decimal axis squeeze: Movement [(]mm[)] x [0-9]+, 4 of 4 lines; Force [(]N[)] x [0-9]+, 4 of 4 lines$'
+key Return
+wait-idle
+
+# 5. Squeeze: contacts, so their pressure first, after the solve (as the
+# study's eye shows it) and in Results.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser Root/Simulation Studies/Squeeze at ' 30
+wait-idle
+context-menu-logged '^Browser Root/Simulation Studies/Squeeze at ' 'Solve'
+wait-log '^Simulation solve Squeeze started$' 60
+wait-log '^Simulation steps of Squeeze: 4 kept to 100 %, completed$' 120
+wait-log '^Simulation results shown: Squeeze contact_pressure$' 20
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Squeeze, solved$'
+expect-choice-text quantity '^Contact pressure$'
+wait-log '^Panel Results chart squeeze: Movement [(]mm[)] / Force [(]N[)]: 5 points, x 0 to 0[.]8, y 0 to [0-9]+([.][0-9]+)?$'
+mark
+qt-choice input_quantity 'Stretch'
+wait-log '^Simulation results overlay: Squeeze Step 4 stretch, '
+key Return
+wait-idle
+
+# 6. In inches: 0.8 mm is 0.0315 in, 0.5 MPa is 72.5 psi.
+mark
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+command simulate.results
+wait-log '^Panel Results chart squeeze: Movement [(]in[)] / Force [(]lbf[)]: 5 points, x 0 to 0[.]0315, y 0 to [0-9]+([.][0-9]+)?$'
+wait-log '^Panel Results table squeeze: Movement [(]in[)] [|] Force [(]lbf[)]; Step 1: 0[.]007874 [|] .*; Step 4: 0[.]0315 [|] [0-9.]+$'
+wait-log '^Panel Results decimal axis squeeze: Movement [(]in[)] x [0-9]+, 4 of 4 lines; Force [(]lbf[)] x [0-9]+, 4 of 4 lines$'
+key Escape
+wait-idle
+mark
+command solid.materials
+focus-dialog '^Materials$'
+wait-log '^Materials design item Test rubber at ' 20
+dialog-click-logged '^Materials design item Test rubber at '
+wait-log '^Material rubber: neo_hookean, curve: C10 = 7[23]([.][0-9]+)? psi; ' 20
+wait-log '^Material rubber chart: Stretch / Nominal stress [(]psi[)]: curves Measured, Neo-Hookean; 64 points, '
+button '^Close$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation solve [^ ]+ (refused|stopped)|Simulation results of [^ ]+ not shown|Materials: edit_material refused'

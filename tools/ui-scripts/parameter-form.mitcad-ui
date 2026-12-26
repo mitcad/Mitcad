@@ -30,7 +30,7 @@ wait-log '^Parameters tab Form at '
 wait-idle
 dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$'
-wait-log '^Parameters bottom row: OK$'
+wait-log '^Parameters bottom row: Update at once, OK$'
 wait-log '^Parameter form: \[Size\] Width = 2 \(spin\), Finish = Matte finish \(dropdown\); \[Holes\] Holes = on \(checkbox\), Hole_D = 5 mm \(field, overridden\)$'
 wait-log '^Parameter form Hole_D reset at '
 wait-idle

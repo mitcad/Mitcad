@@ -46,10 +46,12 @@
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/InputTurn.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -743,7 +745,7 @@ void CamToolLibraryDialog::fillTable() {
 
 void CamToolLibraryDialog::filterTools() {
   const QString kind = m_kindFilter->currentData().toString();
-  const QString search = m_search->text().trimmed();
+  const QString search = withPlainSpaces(m_search->text()).trimmed(); // "6 mm" as typed finds the sizes shown
   int shown = 0;
   for (int i = 0; i < m_table->topLevelItemCount(); ++i) {
     QTreeWidgetItem* item = m_table->topLevelItem(i);
@@ -751,7 +753,7 @@ void CamToolLibraryDialog::filterTools() {
     if (match && !search.isEmpty()) {
       match = false;
       for (int column = 0; column < m_table->columnCount(); ++column) {
-        if (item->text(column).contains(search, Qt::CaseInsensitive)) {
+        if (withPlainSpaces(item->text(column)).contains(search, Qt::CaseInsensitive)) {
           match = true;
           break;
         }
@@ -951,9 +953,9 @@ QString CamToolLibraryDialog::valueText(const QString& field, const QJsonValue& 
   }
   if (field == QStringLiteral("cutting")) {
     const QJsonObject cutting = value.toObject();
-    return tr("%1 rpm, feed %2 mm/min, plunge %3 mm/min")
-        .arg(plain(numberOf(cutting, "spindle_rpm")), plain(numberOf(cutting, "feed")),
-             plain(numberOf(cutting, "plunge_feed")));
+    return unitsJoined(tr("%1 rpm, feed %2, plunge %3"), "1")
+        .arg(plain(numberOf(cutting, "spindle_rpm")), feedInUnit(numberOf(cutting, "feed"), m_host.lengthUnit),
+             feedInUnit(numberOf(cutting, "plunge_feed"), m_host.lengthUnit));
   }
   if (field == QStringLiteral("insert")) {
     const QJsonObject insert = value.toObject();
@@ -1139,6 +1141,7 @@ void CamToolLibraryDialog::newTool() {
   options.title = tr("New Tool");
   options.library = true;
   options.query = m_host.query;
+  options.lengthUnit = m_host.lengthUnit;
   options.machines = calculatorMachines();
   const std::optional<QJsonObject> tool = editCamTool(this, QJsonObject(), options);
   if (!tool) {
@@ -1170,6 +1173,7 @@ void CamToolLibraryDialog::editTool() {
   options.title = tr("Edit Tool");
   options.library = true;
   options.query = m_host.query;
+  options.lengthUnit = m_host.lengthUnit;
   options.machines = calculatorMachines();
   const std::optional<QJsonObject> tool = editCamTool(this, stored, options);
   if (!tool) {
@@ -1561,7 +1565,7 @@ void CamToolLibraryDialog::tableMenu(const QPoint& at) {
     more->setObjectName(QStringLiteral("camToolLibraryMachineToolsSub"));
     fillMachineToolsMenu(more);
   }
-  menu.exec(m_table->viewport()->mapToGlobal(at));
+  execMenu(&menu, m_table->viewport()->mapToGlobal(at));
 }
 
 // This Design's tool (its own copy, not the crib's): edited as Machines and
@@ -1601,6 +1605,7 @@ void CamToolLibraryDialog::editDesignTool() {
   options.lathe = isLathe(body);
   options.mills = latheMills(body);
   options.query = m_host.query;
+  options.lengthUnit = m_host.lengthUnit;
   options.machines = calculatorMachines();
   const std::optional<QJsonObject> changed = editCamTool(this, tool, options);
   if (!changed) {
@@ -1644,6 +1649,7 @@ void CamToolLibraryDialog::editCribTool() {
     options.lathe = m_cribLathe;
     options.mills = latheMills(body);
     options.query = m_host.query;
+    options.lengthUnit = m_host.lengthUnit;
     options.machines = calculatorMachines();
     for (const QJsonValue& field : tool.value(QStringLiteral("own")).toArray()) {
       options.own << field.toString();
@@ -2284,13 +2290,18 @@ void CamToolLibraryDialog::importTools() {
     tell(tr("Could not read %1: %2").arg(QFileInfo(path).fileName(), modelMessage(userText(reason))));
     return;
   }
-  QStringList skipped;
-  for (const QJsonValue& value : read.value(QStringLiteral("skipped")).toArray()) {
-    const QJsonObject left = value.toObject();
-    skipped << QStringLiteral("• %1: %2")
+  const auto reasons = [&read](const QString& key) {
+    QStringList lines;
+    for (const QJsonValue& value : read.value(key).toArray()) {
+      const QJsonObject left = value.toObject();
+      lines << QStringLiteral("• %1: %2")
                    .arg(text(left, "name").isEmpty() ? tr("A tool without a name") : text(left, "name"),
                         modelMessage(userText(text(left, "reason"))));
-  }
+    }
+    return lines;
+  };
+  const QStringList skipped = reasons(QStringLiteral("skipped"));
+  const QStringList toCheck = reasons(QStringLiteral("to_check"));
   QJsonArray tools;
   for (const QJsonValue& value : read.value(QStringLiteral("tools")).toArray()) {
     const QJsonObject tool = value.toObject();
@@ -2300,7 +2311,7 @@ void CamToolLibraryDialog::importTools() {
     tools.append(input);
   }
   qInfo().noquote() << QStringLiteral("CAM tool library: import read %1: %2 tool(s), %3 skipped")
-                           .arg(QFileInfo(path).fileName())
+                           .arg(logname::file(QFileInfo(path).fileName()))
                            .arg(tools.size())
                            .arg(skipped.size());
   const QString notRead = skipped.isEmpty() ? QString()
@@ -2311,10 +2322,14 @@ void CamToolLibraryDialog::importTools() {
     sheetInformation(this, tr("Import Tools"), tr("The file has no tool.") + notRead);
     return;
   }
+  const QString check = toCheck.isEmpty() ? QString()
+                                          : QStringLiteral("\n\n") +
+                                                tr("To check (%n):", nullptr, static_cast<int>(toCheck.size())) +
+                                                QStringLiteral("\n") + listed(toCheck);
   if (sheetQuestion(this, tr("Import Tools"),
                     tr("Add %n tool(s) of %1 to %2?", nullptr, static_cast<int>(tools.size()))
                             .arg(QFileInfo(path).fileName(), text(entry, "name")) +
-                        notRead,
+                        check + notRead,
                     QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes) {
     return;
   }

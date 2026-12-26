@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/browser app/files app/MainWindow.cpp core/model/src/drawing core/model-drawing/src
+# check-all sources: app/drawings app/browser app/files app/MainWindow.cpp core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing.rs core/model/src/document/drawings.rs tools/cli
 # check-all sources: core/model-api/src/drawing_annotations.rs core/model-api/src/annotations.rs app/view/AnnotationDialogs.cpp
 # check-all sources: core/model/src/document/properties.rs core/model/src/document/library_parts.rs core/model-api/src/drawing_tables.rs
@@ -17,7 +17,7 @@
 #     root's Drawings folder, its sheet over the 3D view, its title block
 #     the design's, the tools in captioned groups; Base View on at once.
 #     The drawing takes the whole workspace (mitcad#1008): the ribbon's
-#     DRAWING tab alone (Solid and Build hidden) with Close Drawing and the
+#     DRAWING and DRAFTING tabs (Solid and Build hidden) with Close Drawing and the
 #     tools' groups, the drawing's area the 3D view's; Close Drawing brings
 #     back Solid and Build with the tab the drawing was opened from shown
 #     (Solid, then Build).
@@ -330,8 +330,9 @@ for group in Create Geometry Dimensions Text Symbols Tables Export; do
 done
 ui_expect_new "Drawing sheet view " "the sheet placed"
 # The drawing takes the whole workspace (mitcad#1008): the ribbon's DRAWING
-# tab alone, Close Drawing on it, the sheet's area the 3D view's.
-ui_expect_new "Ribbon tabs: DRAWING (shown DRAWING)" "the DRAWING tab alone: Solid and Build hidden"
+# tab, DRAFTING beside it (mitcad#6208), Close Drawing on it, the sheet's
+# area the 3D view's.
+ui_expect_new "Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)" "the DRAWING and DRAFTING tabs, DRAWING shown: Solid and Build hidden"
 ui_expect_new "Ribbon tab DRAWING at" "the DRAWING tab shown"
 ui_expect_new "Ribbon button drawing.close at" "Close Drawing on the ribbon"
 ui_expect_new "Drawing Close Drawing at" "its place logged as the drawing's"
@@ -791,7 +792,7 @@ ui_expect_new "Ribbon BUILD/PLACE at" "the Build tab shown"
 ui_mark
 ui_step "open Drawing1 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing1"
 ui_expect_new "Drawing opened: D1 Drawing1, sheet 1 of 1" "the drawing opened again"
-ui_expect_new "Ribbon tabs: DRAWING (shown DRAWING)" "the DRAWING tab alone"
+ui_expect_new "Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)" "the DRAWING and DRAFTING tabs, DRAWING shown"
 ui_expect_new "Drawing sheet drawn: 5 views" "its five views"
 ui_expect_new "Drawing view 1 at" "the front view placed"
 after=$(view_y 1)
@@ -925,7 +926,7 @@ ui_expect_new "Drawing tool: Base View" "Base View on for the new drawing"
 # In the Floating layout too (mitcad#1008): the DRAWING tab's group cards,
 # the sheet over the whole view, of the cards only the Drawings card
 # (mitcad#1990: the design's drawings in place of the model's Browser).
-ui_expect_new "Ribbon tabs: DRAWING (shown DRAWING)" "the DRAWING tab alone"
+ui_expect_new "Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)" "the DRAWING and DRAFTING tabs, DRAWING shown"
 area_is_view
 floating_cards without timelineDock
 floating_cards with drawingsDock

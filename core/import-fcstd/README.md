@@ -2,7 +2,7 @@
 
 The FreeCAD document import (`.FCStd`, read by
 [`mitcad-freecad`](../freecad/README.md)), generic over the model's
-`Kernel` (`mitcad-ffi` runs it with OCCT: `core/ffi/src/fcstd_import.rs`,
+`Kernel` (`mitcad-ffi` runs it with OCCT: `core/ffi-imports/src/fcstd_import.rs`,
 the `import_fcstd` command, `mitcad-cli import-fcstd`). The crate docs
 (`src/lib.rs`) describe what comes in how; [docs/freecad.md](docs/freecad.md)
 holds the notes, stage by stage, and the corpus test (`freecad.corpus`).

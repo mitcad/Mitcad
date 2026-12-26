@@ -9,7 +9,7 @@ the other topics.
 
 **Time limit.** `time_limit` (`--time-limit`) seconds after the start, the
 remaining items are no longer walked one by one (mitcad#5976): the
-modelling items left take the file's last history state together, as one
+modeling items left take the file's last history state together, as one
 base feature at the end, the other items left (sketches, planes, joints)
 come in skipped, each with the note "the import's time limit was reached",
 and the final bodies are compared by volume only. The application sets none:
@@ -202,7 +202,7 @@ yet) are replayed, the rest given up.
 
 **Hangs.** A kernel call cannot be interrupted. With `hang_limit`
 (`--hang-limit`; `test_f3d_import --corpus` defaults to 600 s) the import
-runs on its own thread (`core/ffi/src/f3d_import.rs`) with a 256 MiB stack
+runs on its own thread (`core/ffi-imports/src/f3d_import.rs`) with a 256 MiB stack
 (OCCT recurses deeply; on a default 2 MiB stack features failed from
 overflows) and shares its progress (`Options::progress`: a step counter and
 the current item). The step moves between kernel calls, also in the
@@ -297,12 +297,12 @@ holds a second copy of it beside the abandoned one (mitcad#80).
 
 An allocation that fails ends the process: Rust's cannot be caught, and
 the import used to lose everything, also the items done (mitcad#80). So
-the import guards its memory (`core/ffi/src/f3d_import.rs`,
+the import guards its memory (`core/ffi-imports/src/f3d_import.rs`,
 `MemoryGuard`, over `mitcad_import_base::memory_guard`), on the
 watchdog's loop or, without one, on a thread of its own, every 0.02 s as
 the guard of model commands does (mitcad#1493, mitcad#1505): it measures
 the process against the
-tightest limit it runs under (`core/ffi/src/memory.rs`,
+tightest limit it runs under (`core/ffi-kernel/src/memory.rs`,
 `core/cpp/bridge/memory.cpp`): an address-space (`ulimit -v`) or data
 limit, the memory the system has left (available memory and free swap)
 or a cgroup's memory limit (`memory.max` of the process's cgroup v2 and
@@ -404,6 +404,9 @@ or not.
   (`CACHE_AFTER_LOW_MEMORY`). A definition's own memory goes when it is
   cut short, so the import usually goes on with the next item (a
   rectangular pattern of a thousand copies took 8 GB in one definition).
+  Where it stays low for 100 items in a row the walk over the timeline
+  ends and the items left take the file's last state together (*What still
+  grew after the undo steps were merged*, mitcad#6475).
   The final bodies are compared by volume only if the memory is still
   low then. The report says where it first ran low, how much was in use
   and how many items it gave up (`low_memory`, and a warning).
@@ -483,6 +486,9 @@ mitcad#95), and the import is the same as with one thread, only faster:
   (A definition given a share goes to a worker of its own itself, the
   first one too, so that it can go on past its share, mitcad#874: the
   import waits for it as it would evaluate it.)
+  A fillet's or chamfer's next edge guesses are found and evaluated ahead
+  the same way ([*A fillet's next guesses found while the one before them
+  runs*](#a-fillets-next-guesses-found-while-the-one-before-them-runs-mitcad6804)).
   When
   it comes to a candidate a worker has evaluated (or waits for it), it
   takes the worker's result instead of evaluating it again. So candidate
@@ -1122,7 +1128,7 @@ blade 15.9 s; the top design's own replay a few seconds.
 
 **What keeps it serial.** The documents a design refers to are imported
 before the design is replayed (`Document::load_references`,
-`core/ffi/src/f3d_references.rs`), outside the import's watched tries,
+`core/ffi-imports/src/f3d_references.rs`), outside the import's watched tries,
 and each in a document of its own (`import_reference`: a new model
 document with its own kernel calls on its own shapes, its own import
 thread and watchdog, its own progress). They share only:
@@ -4029,11 +4035,11 @@ What the code did, and what it does now:
   it was; under an address-space or data limit (`ulimit -v`, `ulimit -d`)
   it counts resident memory only, so the smaller stacks of mitcad#58 still
   start the next try
-  (`room_beside_abandoned`, `core/ffi/src/f3d_import.rs`).
+  (`room_beside_abandoned`, `core/ffi-imports/src/f3d_import.rs`).
 - **Documents imported side by side** (as many as `threads`; eight in
   the application) each read their file's bodies and replay beside the
   others: from 70 % of memory on, the next document waits for one to end
-  (`wait_for_room`, `core/ffi/src/f3d_references.rs`).
+  (`wait_for_room`, `core/ffi-imports/src/f3d_references.rs`).
 - **Swap counted as memory left**: the guard measured against the memory
   the system had left with its free swap, so it could let the
   application's import grow into 16 GB of swap before it gave anything up. The `.f3d` import's guard now also
@@ -4083,7 +4089,7 @@ design's own replay began. What the code held there, read from the code
 
 - **Every document's whole evaluated history.** Each document the design
   refers to is imported into a model document of its own
-  (`import_reference`, `core/ffi/src/f3d_references.rs`), kept in the
+  (`import_reference`, `core/ffi-imports/src/f3d_references.rs`), kept in the
   import's reference cache and, for the documents of the design opened, in
   its `References` to the end of the import, its tries included. Such a
   document kept what a design open for editing keeps: each feature's
@@ -4207,6 +4213,8 @@ Changed, so that the next bundle check says which of those steps it is:
   for the OCCT lab. `item_time_lines` (`tools/cli/f3d-designs.cmake`) now
   also prints each offset way's end (built or failed, its seconds), the
   kernel offset's end with its longest steps, and the regions' steps line.
+  (The checks of 23.12.2026 showed definitions 2 and 3 in 1.5 to 3.0 s of
+  their 6 s: the row has no probe any more.)
 
 | Wanted (mitcad#5946) | achieved / target | gap and cause |
 |---|---|---|
@@ -4222,7 +4230,7 @@ The second holder named above, read from the code (the package's runs
 under its cap are still to be made, as above): reading a design converted
 the bodies of every history state the replay asks for by the timeline
 (each item's state and the state its operations start from) to the
-neutral model (`StoredFile::link_bases`, `core/ffi/src/f3d_import.rs`),
+neutral model (`StoredFile::link_bases`, `core/ffi-imports/src/f3d_import.rs`),
 and each conversion stayed in the file's `StoredFile` to the end of the
 import (`Variant::body`, once set never released). The `StoredFile` is
 read before the documents the design refers to are imported and is
@@ -4603,13 +4611,15 @@ Now:
   memory guard keeps the highest resident memory it measures (every
   `MEMORY_POLL`, 0.1 s, also between the phase lines and in the documents
   imported side by side) with the phase the trace named last
-  (`mitcad_import::memory_guard::PeakMemory`, `core/ffi/src/f3d_import.rs`).
+  (`mitcad_import::memory_guard::PeakMemory`, `core/ffi-imports/src/f3d_import.rs`).
   The import of the design opened starts it and, at its end (also when it
   fails), traces one line: `import: [812.40] peak memory 9.5 GiB resident
   at [640.12] in Package.f3z: try 1 at timeline item 120 (9.5 GiB of
   20.0 GiB (…), 47 %); the process's own peak: 9.8 GiB`. The process's own
   peak (`VmHWM`, Linux) counts every moment the guard did not measure. In
-  the application the line is in the import process's trace.
+  the application the line is in the import process's trace, and the
+  application's log has it as `Import run of <file>: peak memory …`
+  (mitcad#6684).
 - **The CLI runs** (`tools/cli/f3d-reported-package-memory.py`): a
   diagnosis script, not a ctest (as `f3d-reported-package-test.py`,
   mitcad#2738: hours and up to 20 GB). It finds the package by its content
@@ -4620,15 +4630,17 @@ Now:
   the tries of the design opened, its phase lines, what the documents and
   the replay released, the saved design reopened (`mitcad-cli info`) and
   the items of every design that fell back. It fails only when a run is
-  killed, does not end, or its peak reaches the cap.
+  killed, does not end, or its peak reaches the cap, or when the saved
+  design does not open as the import left it (mitcad#6684, below).
 - **The desktop runs** (`tools/f3d-package-memory-desktop.sh`, not a UI
   test either): File > Open of the package and File > Import of it into
   the demo design on a hidden Xvfb display, the whole run in a scope with
   the reported cap. It measures the application and its import process
-  every 30 s with the phase the application logged last, how long the
-  application takes to answer, and the scope's peak and out-of-memory
-  kills, and checks that each way finishes, or ends with a failure the
-  application reports while the design open stays as it was.
+  every second with the phase the application logged last, every 30 s how
+  long the application takes to answer, and the scope's peak and
+  out-of-memory kills, answers the import's dialogs, and checks that each
+  way finishes, or ends with a failure the application reports while the
+  design open stays as it was.
 
 ```sh
 python3 tools/cli/f3d-reported-package-memory.py --cli build/dev/tools/cli/mitcad-cli \
@@ -4769,10 +4781,11 @@ and counted in `abandoned_imports()`, as a try given up is.
 and when it ended, with the time and how many histories the items and the
 bodies linked; and every 30 s how many steps the reading has made.
 
-Tests: `core.import-replay` (`f3d_links`: the same rows and links as the
-old rule on thousands of small made-up designs, and 160 000 rows looked at
-a few times each, by count; `read_watch`: each limit, the room after it, a
-slow reading that is no hang, nothing left of an ended one),
+Tests: `core.f3d-design` (`f3d_links`, there since mitcad#6465: the same
+rows and links as the old rule on thousands of small made-up designs, and
+160 000 rows looked at a few times each, by count), `core.import-replay`
+(`read_watch`: each limit, the room after it, a slow reading that is no
+hang, nothing left of an ended one),
 `core.reading` (the steps, the end of a read and its threads) and
 `core.f3d_import` (`test_reading_ended`: the time limit, the hang limit
 and a cancel end a stalled reading with the error, the open design
@@ -4853,7 +4866,7 @@ What a feature remembers of the pieces it split bodies into comes along with
 the copy, so that the pieces keep the ids the document's later features name.
 
 `Document::keep_for_copies(true)` keeps the results until the copies are made
-(`import_reference`, `core/ffi/src/f3d_references.rs`). The copies share
+(`import_reference`, `core/ffi-imports/src/f3d_references.rs`). The copies share
 their B-reps, so a document and its copy hold them once. From 70 % of the
 memory limit on (`MEMORY_TIGHT`) they are dropped as before, when the
 document is imported or once a copy of it is made.
@@ -5236,20 +5249,20 @@ run: 2 threads, `--hang-limit 90 --time-limit 300`, a 20 GiB cgroup limit.
     - The import then holds the state before it, the state now and one
       item's steps, whatever the number of occurrences and items. Undo
       takes the whole import back in one step, as before.
-- **The time limit.** At 300 s every modelling item said "the import's
+- **The time limit.** At 300 s every modeling item said "the import's
   time limit was reached", but every item left was still walked one by
   one. Each took its own history state, and the sketches, planes and
   joints were imported. That went on 17 more minutes (capped) and 12
   (default threads), until the hang limit or the memory ended it.
   - **Now** the replay stops walking at the first item after the limit
-    (`Importer::after_time_limit`). Every item left gets its report entry
+    (`Importer::end_walk`). Every item left gets its report entry
     with the reason ("the import's time limit was reached", or the
     memory, the stop or the hang that the import checks first).
-  - The modelling items left take the file's last history state together,
+  - The modeling items left take the file's last history state together,
     as one base feature that stands in for them all (`Importer::finish`).
     The other items left come in skipped. No fallback is added, and none
     is silent: each item says why it was not tried, as before.
-  - Without fallbacks (`--no-fallback`) the modelling items left are
+  - Without fallbacks (`--no-fallback`) the modeling items left are
     skipped too.
   - The linked documents imported after the limit end the same way: one
     base feature each.
@@ -5267,10 +5280,437 @@ designs with the mock kernel):
 - 60 sketches hold no more undo steps than 3 do.
 - 63 items after the time limit: none is walked (no item has a time of its
   own), every one names the limit, the sketch comes in skipped and the
-  modelling items take the last state as one base feature.
+  modeling items take the last state as one base feature.
 
 `DesignReport::undo_steps_held` (not in the report's JSON) gives the most
 steps held. The time-limit cases of `fallback_tests.rs` now expect the
 sketch skipped. `timeline_note_tests.rs` makes its fallbacks with items
 that hung in an earlier try instead of the time limit, so that its sketch
 is still imported.
+
+## What still grew after the undo steps were merged (mitcad#6475)
+
+Read from the traces of 23.12.2026 (made before the section above), without
+a new run. They rule out two suspects and name what the merging did not
+reach.
+
+- **Not the holders.** Filling the root design's copies of its documents
+  added about 0.1 GiB (19.3 to 19.4 GiB in the capped run, 565 to 575 s).
+  The result cache held 110 to 123 MiB in both runs. The fill took 10 to
+  16 s and the comparison of the final bodies at most 3 s in each design, so
+  neither is what ran on for minutes after the time limit.
+- **The commands after the timeline.** A linked design with 1757 bodies had
+  its final bodies compared at 335.6 s and ended at 344.7 s, some 1.7 GiB
+  larger. The merging ended with the timeline, and after it every body's
+  name, folder, material and appearance, every light bulb and every position
+  inside a copy is a command, each with a copy of the whole definition.
+  - **Now** they join the import's step as they are made
+    (`replay_design`).
+- **One captured position.** Four captured positions of two linked designs
+  took 14 to 30 s and 1.1 to 1.2 GiB each. The steps were merged between the
+  items, not inside one. The positions inside a copy go in as one step
+  (mitcad#5920), but where a single component's were refused every component
+  got a step and a recompute of its own. That this is what happened there
+  is inferred: one of the four was reported as skipped, so its growth came
+  from the positions inside, and the trace has no line of a refusal.
+  - **Now** the refused component is left out with its reason and the others
+    still go in together (`capture_inside`, which traces how many were
+    refused). A captured position's own components are one undo step as they
+    are made (`Importer::in_one_step`).
+- **The newest command stays a step of its own** while they are merged
+  (`Document::merge_undo_as_made`), so that an importer that takes a failed
+  feature back takes back that one, not everything merged before it.
+
+**Memory that stays low.** In the capped run the memory was low at the root
+design's first item. The import then walked 1000 items, each taking its own
+history state, for ten minutes, until the kernel did not return and the
+import ended with an error and nothing saved.
+
+- **Now** the walk ends once the memory has been low for 100 items in a row
+  (`ITEMS_LOW_ON_MEMORY`), as at the time limit (`Importer::end_walk`): the
+  modeling items left take the file's last history state together, the
+  sketches, planes and joints left come in skipped with "the import ran low
+  on memory", and the report's warning names the item it stopped at. The
+  import ends with what it has.
+- One definition that needed too much memory is still only its own item's
+  loss: the memory recovers once it is cut short, and the count starts again.
+
+**Where the occurrences stand.** They start where the file has them at the
+end of its timeline. A captured position or a joint replayed before the walk
+ended can have moved them, and the later one that moved them on is left out:
+they stood where the file had them in the middle of its timeline.
+
+- **Now** the end of the walk puts those that are away back
+  (`Importer::place_at_file_ends`): a captured position in each component
+  concerned, with the file's own placements. Any that still do not stand
+  there are counted in a warning.
+
+Tests: `core/import/src/tests/large_import_6475_tests.rs` (light bulbs and a
+captured position in many components hold as few undo steps for 60 as for 3;
+an import whose memory stays low ends after 100 items with the file's body
+and the occurrence at the file's last position),
+`core/import-replay/src/references.rs` (one refused component among 40: one
+step, one recompute) and `core/model/src/merged_undo_6475_tests.rs` (the
+newest merged command is taken back alone).
+
+## The shell design's import in the bundle checks (mitcad#6589)
+
+`cli.f3d_rounded_shell_wall` imports the shell design (`cb878d35`) with the
+document it inserts. In 23 passing checks of 23 and 24 December 2026 on the
+machine of the check runs it took 136 s on average, 266 s at most. The same
+import took 46 s on a cluster node in bundle-dev-1229. Two causes:
+
+**It ran on the machine of the check runs only.** Since mitcad#6179 it was
+the setup test of a fixture, as it writes the two walls that
+`cli.f3d_rounded_shell_wall_cut` reads, and the test runner never gives a
+fixture's setup to a cluster node. That machine builds the next bundle
+meanwhile: the import used 199 s of processor time there against 108 s on
+the node, and it mostly waited for a processor (an evaluation of 2.1 s on
+the import's clock took 8.2 s). The cut's test now runs after it by
+`DEPENDS`, without a fixture, and the import is labelled `node-only`.
+
+**The trace cut two walls that lie on each other.** The final wall and the
+stored one are up to 0.0062 mm apart. The import trace cut the one by the
+other before it measured them. The cut told no piece in either trace read: it
+ran to the end of its 4 s, which are seconds of the import's clock, about 14
+and 20 s of the wall clock in those two checks (22 and 30 s for the whole
+comparison). The boolean given up then ran on beside the comparison. The
+trace now cuts a body after it is measured, and only where its surfaces are
+not known to lie within 0.01 mm of the stored one's
+(`not_cut_as_coincident`, `core/import-replay/src/refs.rs`), the limit the
+comparison's own boolean differences have. The line `material only in the
+replay ...` then gives the distance. An import without the trace makes no
+such cut and is as before.
+
+| Where the time went (bundle-dev-1257c, 128 s) | Wall clock |
+|---|---|
+| the inserted document, its suppressed roundings among its items | 63 s |
+| the design's own 15 items | 41 s |
+| the final comparison: the trace's cut | about 14 s |
+| the final comparison: the bodies measured | 7 s |
+
+Tests: `bodies_that_lie_on_each_other_are_not_cut` (mitcad-import-replay) and
+`cli.f3d_rounded_shell_wall`, which asks for the trace's words. That a cut
+stops at its time stays tested by `cli.f3d_rounded_shell_wall_cut`,
+`core.bridge` and the other tests of `trace_cut_tests`.
+
+## The same clips and spaces looked for again past the narrow faces (mitcad#6557)
+
+`cli.f3d_stored_profile_face` took mostly 61 to 80 s on the nodes until
+22.12.2026, and 106 to 132 s from that evening on (one run 150 s), with half
+as much processor time again. Of the changes that came to dev between the two,
+mitcad#5873's is the one in this search: a face that ends in a point where
+the chain goes straight on keeps its regions to its own stretch, so that a
+space past it is found where none was before. That it is the cause is read
+from the code; no run without it was made. Four checks since then took 64 to
+71 s: all four, and none of the slow ones, carried the branches of
+mitcad#6209, mitcad#6216, mitcad#6219 and mitcad#6220, not on dev yet.
+
+The kept `steps.log` of four imports (two checks, both versions of the
+design) says where the time goes:
+
+- One chamfer, item #22, takes 38 to 42 s of the import's 40 to 44 s. Its
+  first four definitions are built and refused; the fifth, with every edge
+  the state lost, is its state and takes 0.15 s.
+- Those four make 116 searches past the narrow faces, 31 to 40 s together,
+  nearly all of it looking for the regions. The body has 65 faces: the time
+  is many small booleans, not a few large ones.
+- 6 to 9 s of that is a try with walls looking for the spaces past the far
+  edges exactly as the try without walls before it did.
+
+The search made much of this again from the same input. `OverflowParts`,
+which already kept the parts of the body cut out for the tries of one body,
+now keeps these too:
+
+- **The spaces past the far edges**, for each face (or each edge at a
+  corner) and each way of looking. The try with walls takes those of the try
+  without walls and looks for the walls only.
+- **A box's part on one side of a face.** With each edge at a corner apart,
+  every edge is looked at in one box, and the faces at a corner were cut
+  into that box anew for each edge and each of its two faces.
+- **The clip by the faces at an edge's ends**, the same for both faces of
+  the edge.
+
+Two more steps are left out: the side of a plane that cannot hold the
+edge's middle is no longer made and then dropped, and a clip is made only
+when the try that needs it comes (often the one before it has found the
+space). The regions, their order and the bodies built on them are the same.
+
+The definitions tried and their order are as they were: the import takes the
+first that gives the state, and which that is does not depend on the time.
+
+Tests: `geometry.overflow_found` (the spaces kept fill the same body, with
+the volumes worked out by hand; one clip and four sides for a nose narrow on
+both sides of its edge). The next bundle check's `steps.log` shows the time
+of the searches (`regions`).
+
+### The second round
+
+With that on dev the test took 111 s in a check of 24.12.2026 (102 and 109 s
+in two before it), against 63 and 66 s in two checks that also carried the
+branches of mitcad#6216 and mitcad#6219. Their logs side by side:
+
+| | Slow check | Quick check |
+|---|---|---|
+| Definition 1 | 5.7 and 5.8 s | 2.7 and 2.6 s |
+| Definition 2 | 24.0 and 23.9 s | 24.6 and 20.8 s |
+| Definition 3 | 8.4 and 7.3 s, refused | 2.9 and 3.6 s, taken |
+| Definition 4 | 22.0 and 21.6 s | not waited for |
+
+The difference is one bevel along six edges, two of them on one face with a
+notch between. The geometry kernel refused it ("the bevel along an edge and
+the bevel of another edge intersect each other"), and the search past the
+narrow faces followed. In the quick checks the kernel builds it at once, and
+definition 3 is the state. That is the case of mitcad#6219's port patch
+(bevels on both sides of a notch in one side face joined over it).
+mitcad#6216's patch is for roundings, and its change that leaves out a
+group's way past the narrow faces is in the fillet's groups
+(`groups_apart`), which a chamfer never enters: definition 2 takes as long
+in both checks.
+
+A chamfer's searches are repeated on bodies cleared to 1.5, 2.2 and 3 times
+its reach at an end. These are different bodies (their faces are split
+otherwise), so none of those ways can be left out as run already. What can be
+told without looking is now left out:
+
+- **Walls past a plane the whole body near by lies under.** Told by the
+  edges and vertices of the body's part near the edge.
+- **The clipped regions of a face whose whole region holds nothing within
+  reach** of the far edge and the selected edges: a part of it holds nothing
+  there either.
+- **The chamfer or fillet on a filled body an earlier try failed on**, where
+  the two bodies are the same, part by part (`same_in_order`).
+
+The try's line in the trace counts the first two (`walls left out`, `clips
+left out`) and names the earlier try for the third. Tests:
+`geometry.overflow_found` (left out, same in order).
+
+### The third round
+
+With both rounds the test took 113 s in a check of 24.12.2026 (108 to 111 s
+in the three before it), so the skips did not shorten it. The kept `steps.log` shows
+waiting, not only work: definition 2 of the chamfer ran alone for 23 s, since
+definitions 3 to 5 (the edges the history state lost) were looked for only
+once it had given way, and definition 4 took as long again after it.
+mitcad#6804 ([below](#a-fillets-next-guesses-found-while-the-one-before-them-runs-mitcad6804))
+finds them while definition 2 runs. With it the test took 61 to 73 s in six
+checks of 25.12.2026, with as much processor time as before.
+
+## The package's diagnosis scripts tested on a small one (mitcad#6684)
+
+The two scripts that import the reported package
+([above](#the-imports-peak-memory-and-the-packages-diagnosis-runs-mitcad5976))
+had never been run. Reading them against the program before their runs of
+hours found faults that would have spoiled those runs:
+
+| Script | Fault | Now |
+|---|---|---|
+| CLI | The reopened design's report was read under a key that `info --json` does not have, so every design would have had "no bodies" | The text report is read, and its bodies, components and placed bodies are compared with those the import printed (names, volumes, areas, centers, boxes) |
+| CLI | One body that cannot be placed ends the JSON report with an error | The text report names it and goes on |
+| CLI | Only the opened design's fallbacks were listed; a package's are in its documents | Every document at any depth: linked or not, its items by outcome, its stored solids matched, its fallbacks |
+| Desktop | The application's memory was the import process's, counted twice (`ui_app_pid` gives the first child) | The application and every process it started, each once, every second |
+| Desktop | Nobody answered Keep the Imported Bodies? or the dialog for a document that is not in the package: the import would have waited for hours | Both answered with their defaults and printed |
+| Desktop | An import process killed for memory passed as "a controlled failure" | A failure, by the application's words and by the scope's count of kills |
+| Desktop | A design made but not read or not inserted was no end | It is one, with its message |
+| Desktop | The import's tries and its peak with its phase stayed in the import process's trace | The application logs them, and the script prints them |
+| Desktop | The application's memory before the import counted: a small package, imported between two measurements, had its peak before the import's first line and no phase (mitcad#6557) | Measured from the import's first line on, and also when the import asks about its bodies |
+| Desktop | The peak's line counted as a try when its phase was a try's start: one try read as two (mitcad#6557) | Only the lines of the tries count |
+
+Tests: `cli.f3d_package_memory_script` and
+`tools/ui-package-memory-desktop-test.sh` run the two scripts on the
+synthetic package of `test_exchange` (an assembly of two documents), and
+app.unit's `importItemProgressTests` reads the trace's lines. The reported
+package's own figures come from its runs only.
+
+## A fillet's next guesses found while the one before them runs (mitcad#6804)
+
+`cli.f3d_reported_symmetric_extent` took 68 to 85 s until its design's second
+rounding came in parametric (mitcad#6518), and 118 to 141 s in every check
+after it. The kept output of one check (127.6 s) says where the time went:
+
+| part | time |
+|---|---|
+| the last rounding (Fillet5) | 62.7 s |
+| the saved design opened, every feature evaluated again | 27.7 s |
+| Fillet2 | 14.6 s |
+| Fillet1 | 10.8 s |
+| the other items and the import's own work | about 12 s |
+
+Fillet5 fails on the replay's body with the edges the file names, at once
+(8.8 s) and one chain at a time (11 s), and only then were the edges its
+history state lost looked for: their four definitions ran side by side
+(24.8 s) after 11 s in which the workers had nothing to do. On the state's
+body exactly the same three steps came again (6.0, 6.2 and 12.6 s), and there
+one of the guesses is taken.
+
+- **The next guesses while a definition runs.** While the import waits for a
+  fillet's or chamfer's definition on its worker and another worker would
+  have nothing to evaluate, it finds the next edge guesses (`Guesses`, one
+  history state at a time as before) and gives them to the workers. It comes
+  to them only where it would have looked for them: when every definition
+  before them was tried and none was taken. So the definition taken and the
+  report are those of one thread; where a definition before them is taken,
+  the guesses' workers are cut short like any others.
+- **A retry on the state exactly** (mitcad#283) evaluates the definitions
+  after the first beside it from the start. In a first try the first
+  definition is usually the one taken and has the processors for itself; in a
+  retry of a fillet or chamfer every definition, the first too, has just
+  failed.
+
+The saved design is opened with the results the import handed over
+(`import-f3d --result-store`), as the application opens an import;
+`cli.f3d_reported_symmetric_extent_opened` keeps the opening that evaluates
+every feature.
+
+In the first check with this Fillet5 took 30.1 s on the import's clock
+(62.7 s before) and the opening with the import's results 1.6 s. The check
+ran on a loaded node (its tests took a median of 2.4 times their usual wall
+time), so the import's own wall time (254 s) does not measure the change.
+
+Not changed: why Fillet5 builds on the state's body only, and the search for a
+closer definition after Fillet2's first one, which is the one taken (about
+11 s).
+
+Tests: `guesses_ahead_6804_tests` (a guess begins while the definition before
+it runs; the same import with one and eight threads) and
+`a_retry_with_workers_gives_the_same_import`.
+
+## The nut's roundings again: concave ends, and regions cut twice (mitcad#6440)
+
+`cli.chamfer_remnants_reported` took 82.9 to 88.5 s in four checks of
+24.12.2026 (91.9 and 95.9 s in two others of that day); its target is 62 to
+80 s. Two kept `steps.log` of that day (features' 76 and 87 s) give:
+
+| Step | Seconds | What it did |
+|---|---|---|
+| F173 Fillet33, F223 Fillet37, carried on past concave ends | 10.9 and 12.3 together | 24 ends: 6.7 and 7.7 s for the points past them, 3.9 and 4.3 s for 24 corners cut with the whole body; nothing filled on |
+| F150 Fillet5, four tries past the narrow faces | 7.8 and 9.7 | nothing to fill; 5.4 and 6.8 s of it the walls' regions of tries 2 and 4 |
+| F224 Chamfer8, the pieces of the end face removed | 3.5 | not changed here; its line now says whether they were defeatured or the bevels mitred |
+
+**The way of concave edges past a chain's end** (`filled_on_past_ends`,
+`geometry/src/dressup.cpp`) now looks at the body's part near the ends, as
+the way of convex edges does since mitcad#4855:
+
+- Of a body of more than 60 faces a small part is cut out round each end's
+  corner, all the parts by one boolean (`BodyPartsNear`; boxes that meet are
+  taken as one). The points behind the two faces, the faces that reach into
+  the corner, the corner's cut and the slabs behind the faces all work on it.
+- The corner is cut a stretch past the end first. That settles the end where
+  no air touches its plane, where neither face goes on there, or where the
+  air ends well before the stretch does. Where the air goes on, an edge on
+  the line or a gap behind a face within the stretch rules the end out.
+  Only what is left is cut over the whole run.
+- An edge of the body that starts on the edge's line at the end itself rules
+  it out before any look at the material: it lies within every run.
+- What is put back after the rounding is still cut out of the whole body, so
+  that the bodies built are as before.
+
+**The tries past the narrow faces** (`fill_overflow`,
+`geometry/src/cutouts.cpp`). That tries 1 and 2 find nothing does not say
+that tries 3 and 4 find nothing: with each edge apart the regions are clipped
+by other faces, and a far edge that meets one edge counts for another. So
+the later tries are not left out; they take what is the same:
+
+- **A region is cut out of the body once** (`OverflowParts::Region`), told by
+  its face, the box, the reach, the slab under the face and the sides that
+  clip it in whichever order, whichever try or edge asks for it.
+- **A wall is continued under the narrow face once** (`OverflowParts::Continued`)
+  for the same region and depth.
+- **The body's volume and its faces' boxes** are measured by the first try
+  only.
+- **The faces a region meets** are looked for after the check that the body
+  has not fallen apart, which is where both of F150's tries with walls end.
+
+A search's line now splits the regions' time: the body cut with them, and the
+walls continued under the face.
+
+**The first round was not enough.** A bundle check with it took 84.5 s (229.5 s
+of processor time, against 223 to 249 s in the checks before). Its log said
+why, and the second round answers the first two:
+
+| Step | Seconds in that check | Cause, and what was done |
+|---|---|---|
+| F173, F223, the points past 24 ends | 6.2, and 2.4 for the corners' cuts | the part round each end was a cube 16 times the cleared corner's width across, cut out of the whole body for each end; now a box round the corner's wedge, one boolean for all of them |
+| F150, the walls continued under the face | 2.6 in try 2 and 2.5 in try 4 | made again for each try, and the regions of an edge alone listed their sides in the order of addresses, so that a kept one could be missed; now sorted, and the continuation kept |
+| F224, the bevels mitred | 3.6 | not changed: the next cause to look at |
+
+**The third round: what the test evaluates.** With the second round
+`cli.chamfer_remnants_reported` took 90.4, 93.9 and 92.5 s in three checks (232
+to 241 s of processor time), no gain that shows: checks without it on the same
+night took 84.4 to 112.0 s. The logs of the runs that held it were overwritten.
+In a kept log of a run without it the features take 81.3 s, one after another:
+
+| Components | Seconds | Read by an expectation |
+|---|---|---|
+| the two with the rounding F150 and the chamfer F224 | 33.5 | yes |
+| the one whose geometry they take | 19.6 | no, but needed |
+| four others (two nuts, a plug, a tool) | 28.2 | no |
+
+`cli.chamfer_end_wall_reported` and `cli.dressup_blend_remnants_reported` open
+earlier states of the same design and evaluate those four components too: all
+their fillets and chamfers but the last rounding of one nut (0.3 s). The test
+now suppresses the 83 features of the four in its copy of the design, and
+fails where it does not find that many. Its expectations are unchanged. The
+rounding F173 is one of the 83, so its line is in the other two tests' logs
+only; F223's, which goes the same way, stays in this one.
+
+The mitring of F224's bevels is the largest step no log explains (3.0 to 3.9 s).
+The chamfer's line now gives the time of each of its steps: the corners'
+bevels, their refill, the body's cut, the join, the check and the names.
+
+`cli.f3d_stored_profile_face` is another matter. It took 101 to 111 s in four
+checks of the same day and 63 and 66 s in two. The slow logs have 116 searches
+past the narrow faces, the fast ones 52. Of the branches in the fast checks,
+those of mitcad#6216 and mitcad#6219 are the ones named above that were not on
+dev yet.
+
+Tests: `geometry.fillet_filled_past_end` (the volume exact on a body with a
+part cut out round the ends, and on a run longer than the stretch; no rounding
+looks at more than one end over the whole run), `geometry.overflow_found` (a
+region kept fills the same) and the three tests of the nut, their
+expectations unchanged.
+
+## One search for the definitions of one body (mitcad#6804)
+
+With the guesses found ahead `cli.f3d_reported_symmetric_extent` still took
+257 and 220 s in its first two checks. Both ran on the machine the checks
+start from, beside other work (about two processors for the test, 2.9 on the
+nodes before), but the import's own work had not become less: 457 and 459 s
+of processor time. The trace of the second says what it was, in seconds on
+all threads together:
+
+| step | seconds |
+|---|---|
+| the spaces past the narrow faces looked for (`regions`), 69 searches | 282 |
+| the fillet on the bodies filled | 76 |
+| the last rounding along one chain, as asked, failing in 5 s or more each time | about 43 |
+| Fillet1's results cut out again and named | about 25, in no line of the trace |
+
+Most of the 69 searches were the same few. Fillet5's definitions differ in
+some of their edges, but nearly all hold the same group of edges: each worker
+looked for the spaces past the same faces of the same body, 17 s of tries, and
+failed with the same error.
+
+- **One search for all of them.** `shared_overflow`
+  (`geometry/src/overflow_search.hpp`) keeps what `fill_overflow` found by all
+  that it asks: the body (`same_in_order`), the edges selected, the distance
+  and the way of looking. A worker that needs a search another one is making
+  waits for it, and does it itself where that one is stopped
+  (`geometry/src/shared_work.hpp`).
+- **One failure of the kernel for all of them.** A rounding that failed in a
+  contour's own computation was not made again within one fillet
+  (mitcad#6069); now not in another fillet of the same body either, by the same
+  measure: the contours, their radii and the settings, exactly.
+
+The definitions tried, their order, the bodies built and the errors stay the
+same; nothing is searched for more coarsely. At most 256 searches and bodies
+of 20000 faces together are kept, the least recently used dropped first.
+
+Not mended: the 25 s of Fillet1. Twice, 12 s pass between the fillet built on
+the filled body and the finished one, where the regions are cut out again, the
+faces merged and checked, and named. The trace now has a line for it, with the
+seconds of each of those steps, and the test prints the processor time and the
+searches made and taken.
+
+Tests: `geometry.shared_overflow`, `geometry.fillet_failed_build_left_out`
+(the same fillet on a copy of the body).

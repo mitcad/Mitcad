@@ -78,6 +78,14 @@ void dotTests() {
   const std::vector<float> between = airflowDots(lines, 0.5, 0.5);
   CHECK(!between.empty() && isNear(static_cast<double>(between[0]), 2.5, 1e-4));
   CHECK(airflowDots(lines, 0.0, 0.0).empty());
+  // 25 pictures a second where drawing is quick; where one takes a second,
+  // two thirds of the time are the user's (mitcad#6867).
+  CHECK(airflowDotPause(0) == 40 && airflowDotPause(5) == 40);
+  CHECK(airflowDotPause(1000) == 3000);
+  // As fast at any rate of pictures, but never so far that the dots seem to
+  // stand or to move back.
+  CHECK(isNear(airflowDotAdvance(40), 0.08) && isNear(airflowDotAdvance(80), 0.16));
+  CHECK(isNear(airflowDotAdvance(3000), 0.25) && airflowDotAdvance(-1) == 0.0);
 }
 
 void vortexTests() {
@@ -129,33 +137,41 @@ void probeTests() {
 
 void wordTests() {
   const Units metric = unitsFor(QStringLiteral("mm"));
-  CHECK(memoryText(2.72e9) == QStringLiteral("2.7 GB"));
-  CHECK(memoryText(2.13e8) == QStringLiteral("210 MB"));
+  CHECK(memoryText(2.72e9) == QStringLiteral("2.7\u00a0GB"));
+  CHECK(memoryText(2.13e8) == QStringLiteral("210\u00a0MB"));
   CHECK(cellsText(3.14e6) == QStringLiteral("3.1 million cells"));
   QJsonObject estimate{{QStringLiteral("cells"), 3.14e6},   {QStringLiteral("cell_size"), 0.3125},
                        {QStringLiteral("memory"), 7.1e8},   {QStringLiteral("device"), QStringLiteral("CPU")},
                        {QStringLiteral("seconds"), QJsonValue()}};
   const QStringList unknown = airflowEstimateLines(estimate, metric);
   CHECK(unknown.size() == 2 && unknown.first().startsWith(QStringLiteral("3.1 million cells of 0.31")));
+  CHECK(unknown.size() == 2 && unknown.first().endsWith(QStringLiteral(", 710\u00a0MB of memory")));
   CHECK(unknown.size() == 2 && unknown.last().contains(QStringLiteral("after the first solve")));
+  // The cell size and its unit stay on one line (mitcad#6603).
+  CHECK(unknown.size() == 2 && unknown.first().contains(QStringLiteral("\u00a0mm, ")));
   estimate.insert(QStringLiteral("seconds"), 300.0);
   CHECK(airflowEstimateLines(estimate, metric).last().startsWith(QStringLiteral("At most ")));
   CHECK(airflowEstimateLines({}, metric).isEmpty());
 
   // Before the wind blows there is nothing to say of it.
-  CHECK(airflowProgressText({}, metric).isEmpty());
+  CHECK(airflowSolvingText(QStringLiteral("Wind"), {}, metric).isEmpty());
   const QString progress =
-      airflowProgressText({{QStringLiteral("travel"), 12.3}, {QStringLiteral("seconds_left"), 180.0}}, metric);
-  CHECK(progress.startsWith(QStringLiteral("the wind has traveled 12 body lengths")));
-  CHECK(progress.endsWith(QStringLiteral(" left")));
+      airflowSolvingText(
+          QStringLiteral("Wind"), {{QStringLiteral("travel"), 12.3}, {QStringLiteral("seconds_left"), 180.0}}, metric);
+  CHECK(progress.startsWith(QStringLiteral("Solving Wind: the wind has traveled 12 body length")));
+  CHECK(progress.endsWith(QStringLiteral(", at most 3\u00a0min left")));
 
   QJsonObject airflow{{QStringLiteral("ended"), QStringLiteral("settled")}, {QStringLiteral("settled"), true},
                       {QStringLiteral("spread"), 0.004},                      {QStringLiteral("drag"), 0.000264},
                       {QStringLiteral("checked"), false},                     {QStringLiteral("cells"), 34000},
                       {QStringLiteral("device"), QStringLiteral("CPU")}};
-  CHECK(airflowEndText(airflow) == QStringLiteral("The drag settled: its last averages differ by 0.4 %."));
+  CHECK(airflowEndText(airflow) == QStringLiteral("The drag settled: its last averages differ by 0.4\u00a0%."));
   CHECK(airflowLog(QStringLiteral("Airflow1"), airflow) ==
         QStringLiteral("Simulation airflow of Airflow1: settled, drag 0.000264 N, not checked, 34000 cells on CPU"));
+  airflow.insert(QStringLiteral("ended"), QStringLiteral("longest"));
+  airflow.insert(QStringLiteral("settled"), false);
+  CHECK(airflowEndText(airflow) ==
+        QStringLiteral("The drag had not settled when the solve ended: its last averages differ by 0.4\u00a0%."));
   airflow.insert(QStringLiteral("ended"), QStringLiteral("stopped"));
   CHECK(airflowEndText(airflow).startsWith(QStringLiteral("The solve was stopped")));
   airflow.insert(QStringLiteral("ended"), QStringLiteral("running"));
@@ -164,7 +180,7 @@ void wordTests() {
   const QuantityUnit speed{QStringLiteral("m/s"), 1.0};
   const QuantityUnit pressure{QStringLiteral("Pa"), 1.0};
   CHECK(airProbeText(QStringLiteral("P1"), {{QStringLiteral("air_speed"), 12.3}, {QStringLiteral("pressure"), -14.2}},
-                     speed, pressure) == QStringLiteral("P1: 12.3 m/s, -14.2 Pa"));
+                     speed, pressure) == QStringLiteral("P1: 12.3\u00a0m/s, -14.2\u00a0Pa"));
   CHECK(airProbeText(QStringLiteral("P2"), {{QStringLiteral("outside"), true}}, speed, pressure)
             .startsWith(QStringLiteral("P2: in a body")));
 }

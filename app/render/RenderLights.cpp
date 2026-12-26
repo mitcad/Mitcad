@@ -18,6 +18,7 @@
 #include <gp_Trsf.hxx>
 
 #include "OcctViewer.hpp"
+#include "framework/Diagnostics.hpp"
 
 namespace mitcad::render {
 
@@ -286,6 +287,9 @@ void RenderLightsOverlay::paintEvent(QPaintEvent*) {
     painter.drawText(centre + QPointF(9, -9), name);
     const QPoint inWindow = mapTo(window, centre.toPoint());
     logged << QStringLiteral("Render light glyph %1 at %2,%3").arg(id).arg(inWindow.x()).arg(inWindow.y());
+  }
+  if (!uiPlacesLogged()) {
+    return;
   }
   const QString text = logged.join(QLatin1Char('\n'));
   if (text != m_logged) {

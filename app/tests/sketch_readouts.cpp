@@ -86,7 +86,6 @@ void widthTests() {
   CHECK(top.pointer == QRectF(14.0, 500.0, 220.0, 22.0));
   CHECK(top.size == QRectF(14.0, 526.0, 220.0, 22.0));
   CHECK(top.badge == QRectF(14.0, 552.0, 220.0, 22.0));
-  CHECK(near(top.badge.bottom(), 500.0 + 3 * 22.0 + 2 * 4.0));
   const ReadoutRows topTwo = readoutRowsFromTop(QPointF(14.0, 500.0), 220.0, 22.0, false, 4.0);
   CHECK(topTwo.size.isEmpty());
   CHECK(topTwo.badge == QRectF(14.0, 526.0, 220.0, 22.0));

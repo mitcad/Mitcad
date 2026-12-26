@@ -20,47 +20,56 @@ pub type Vec2 = [f64; 2];
 pub const MIN_LENGTH: f64 = 1e-12;
 
 /// `a + b`.
+#[inline]
 pub fn add(a: Vec2, b: Vec2) -> Vec2 {
     [a[0] + b[0], a[1] + b[1]]
 }
 
 /// `a - b`.
+#[inline]
 pub fn sub(a: Vec2, b: Vec2) -> Vec2 {
     [a[0] - b[0], a[1] - b[1]]
 }
 
 /// `a * s`, both components multiplied.
+#[inline]
 pub fn scale(a: Vec2, s: f64) -> Vec2 {
     [a[0] * s, a[1] * s]
 }
 
 /// The point at `t` from `a` to `b`: `a + (b - a) * t` per component.
+#[inline]
 pub fn lerp(a: Vec2, b: Vec2, t: f64) -> Vec2 {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 
 /// The dot product, the first component's product first.
+#[inline]
 pub fn dot(a: Vec2, b: Vec2) -> f64 {
     a[0] * b[0] + a[1] * b[1]
 }
 
 /// The scalar cross product (the z of the 3D one): positive when `b` turns
 /// counter-clockwise from `a`.
+#[inline]
 pub fn cross(a: Vec2, b: Vec2) -> f64 {
     a[0] * b[1] - a[1] * b[0]
 }
 
 /// `a` rotated a quarter turn counter-clockwise.
+#[inline]
 pub fn perp(a: Vec2) -> Vec2 {
     [-a[1], a[0]]
 }
 
 /// The length: `a[0].hypot(a[1])`.
+#[inline]
 pub fn norm(a: Vec2) -> f64 {
     a[0].hypot(a[1])
 }
 
 /// The distance between two points: the length of `a - b`.
+#[inline]
 pub fn distance(a: Vec2, b: Vec2) -> f64 {
     norm(sub(a, b))
 }
@@ -68,12 +77,14 @@ pub fn distance(a: Vec2, b: Vec2) -> f64 {
 /// The unit vector along `v`, `None` unless its length is greater than
 /// [`MIN_LENGTH`]. The components are multiplied by the reciprocal of the
 /// length (see [`unit_div`] for the division).
+#[inline]
 pub fn unit(v: Vec2) -> Option<Vec2> {
     unit_above(v, MIN_LENGTH)
 }
 
 /// Like [`unit`] with a cut-off of your own: `None` unless the length is
 /// greater than `min`.
+#[inline]
 pub fn unit_above(v: Vec2, min: f64) -> Option<Vec2> {
     let n = norm(v);
     (n > min).then(|| scale(v, 1.0 / n))
@@ -82,11 +93,13 @@ pub fn unit_above(v: Vec2, min: f64) -> Option<Vec2> {
 /// Like [`unit`], but both components are divided by the length instead of
 /// multiplied by its reciprocal. The two differ in the last bit for some
 /// vectors; a caller keeps the one its results were made with.
+#[inline]
 pub fn unit_div(v: Vec2) -> Option<Vec2> {
     unit_div_above(v, MIN_LENGTH)
 }
 
 /// [`unit_div`] with a cut-off of your own.
+#[inline]
 pub fn unit_div_above(v: Vec2, min: f64) -> Option<Vec2> {
     let n = norm(v);
     (n > min).then(|| [v[0] / n, v[1] / n])

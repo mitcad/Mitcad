@@ -35,8 +35,9 @@
 //!   time of the view's animation, the same at every placement of the
 //!   view's component (its offsets are in its coordinates); and the meshes
 //!   of the component's own bodies the view moves (the root's, or a
-//!   sub-component's at each of its placements), by their motions in the
-//!   component.
+//!   sub-component's at each of its placements), and of the single bodies
+//!   of components placed below it that it moves (mitcad#6653), by their
+//!   motions in their component.
 //! - Millimetres and the design's Z up, as the still export: the root's
 //!   quarter turn (Z up to Y up) applies to the samples too.
 //! - Sampling changes nothing in the document: not its pose, not its undo
@@ -90,13 +91,14 @@ pub enum AnimationPoses {
     /// occurrences' placements in their parents
     /// ([`Document::explode_parent_placements`]; one per occurrence, the
     /// same at every placement of the view's component) and the motions
-    /// of the view component's own bodies in its coordinates
-    /// ([`Document::explode_body_motions`]; each mesh of such a body moves
-    /// by it, at every placement of the component).
+    /// of the bodies it moves by themselves in their components'
+    /// coordinates, by the path from the root and the body
+    /// ([`Document::explode_body_motions`]; the mesh of such a body moves
+    /// by it at that placement).
     Explode {
         name: String,
         placements: Vec<BTreeMap<OccurrenceUid, Transform>>,
-        bodies: Vec<BTreeMap<BodyUid, Transform>>,
+        bodies: Vec<BTreeMap<(Vec<OccurrenceUid>, BodyUid), Transform>>,
     },
 }
 
@@ -373,25 +375,31 @@ impl<K: Kernel> Document<K> {
                     )));
                 }
                 self.sample_placements(name, placements, nodes, &mut moved)?;
-                // The view component's own bodies: each of their meshes,
-                // at every placement of the component written.
-                let moving: BTreeSet<BodyUid> = bodies
-                    .iter()
-                    .flat_map(|frame| frame.keys().copied())
-                    .collect();
-                for body in moving {
-                    let Some(places) = meshes.get(&body) else {
+                // The bodies it moves by themselves: the mesh of each at
+                // each placement that is written.
+                let moving: BTreeSet<&(Vec<OccurrenceUid>, BodyUid)> =
+                    bodies.iter().flat_map(BTreeMap::keys).collect();
+                let mut targets = moved.len();
+                let mut named: BTreeSet<BodyUid> = BTreeSet::new();
+                for at in moving {
+                    let (placed, body) = at;
+                    let Some(places) = meshes.get(body) else {
                         continue; // not written (hidden, outside the export)
                     };
+                    let places = places.iter().filter(|(path, _)| path == placed);
                     let poses: Vec<Transform> = bodies
                         .iter()
-                        .map(|frame| frame.get(&body).copied().unwrap_or(Transform::IDENTITY))
+                        .map(|frame| frame.get(at).copied().unwrap_or(Transform::IDENTITY))
                         .collect();
                     if poses.iter().all(|p| same(p, &Transform::IDENTITY)) {
                         continue;
                     }
-                    let samples = places.len().saturating_mul(frames);
-                    if moved.len().saturating_mul(frames).saturating_add(samples) > MAX_SAMPLES {
+                    let written = places.clone().count();
+                    if written == 0 {
+                        continue;
+                    }
+                    targets = targets.saturating_add(written);
+                    if targets.saturating_mul(frames) > MAX_SAMPLES {
                         return Err(invalid(format!(
                             "{name} moves too many occurrences and bodies over {frames} frames: \
                              more than {MAX_SAMPLES} samples"
@@ -409,7 +417,9 @@ impl<K: Kernel> Document<K> {
                             mesh.samples = poses.iter().map(placement).collect();
                         }
                     }
-                    moved.push(self.body_name(body));
+                    if named.insert(*body) {
+                        moved.push(self.body_name(*body));
+                    }
                 }
                 if moved.is_empty() {
                     return Err(invalid(format!(

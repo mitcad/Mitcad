@@ -614,14 +614,16 @@ fn own_process_values_are_listed_with_slicer_default() {
         json!({"cmd": "set_property", "owner": "F2.b0", "set": "Print Process",
                "key": "perimeters", "value": 4}),
     );
-    let rows = query(&doc, json!({"query": "library_items", "kind": "process"}));
-    assert!(
-        rows["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|r| r["chosen"] == false && r.get("overrides").is_none())
+    command(
+        &mut doc,
+        json!({"cmd": "create_print_profile", "kind": "process", "name": "Not chosen",
+               "choose": false, "values": {"perimeters": 2}}),
     );
+    let rows = query(&doc, json!({"query": "library_items", "kind": "process"}));
+    let items = rows["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{rows}");
+    assert_eq!(items[0]["chosen"], false, "{rows}");
+    assert!(items[0].get("overrides").is_none(), "{rows}");
     let owners = rows["print_overrides"].as_array().unwrap();
     assert_eq!(owners.len(), 1, "{owners:?}");
     assert_eq!(owners[0]["owner"], "F2.b0");

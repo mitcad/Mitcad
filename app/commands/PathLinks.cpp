@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "PathLinks.hpp"
 
+#include <QJsonArray>
+
+#include "CutContext.hpp"
+#include "MoveTarget.hpp"
+
 namespace mitcad::cmd {
 
 QString pathLinkKey(const QJsonValue& path) {
@@ -12,6 +17,23 @@ QString pathLinkKey(const QJsonValue& path) {
     }
   }
   return QString();
+}
+
+PathLinkHome pathLinkHome(const QJsonObject& components, const QJsonObject& keptLinks) {
+  PathLinkHome home;
+  home.component = components.value(QStringLiteral("active")).toString(QStringLiteral("C0"));
+  if (!keptLinks.isEmpty()) {
+    const QString target = keptLinks.constBegin().value().toObject().value(QStringLiteral("target")).toString();
+    if (target.isEmpty()) {
+      return home; // the links name none: written again without one
+    }
+    const QString placed = componentAtPath(components.value(QStringLiteral("occurrences")).toArray(), target);
+    if (!placed.isEmpty()) {
+      return {placed, target};
+    }
+  }
+  home.occurrence = seenOccurrencePath(components, home.component);
+  return home;
 }
 
 void addPickLinks(const Selection& items, const QString& active, const QString& home,

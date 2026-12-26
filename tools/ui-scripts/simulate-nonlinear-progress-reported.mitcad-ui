@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# The status line and the session log while a nonlinear study is solved
+# (mitcad#6789), the input script of
+# tools/ui-simulate-nonlinear-progress-reported-test.sh on the reported design:
+#
+#   1. Solve: the status line has the load step, the share of the load and the
+#      iteration from the first increment on;
+#   2. each increment has a line in the session log, and the share moves past
+#      0 % once the first one has converged;
+#   3. Cancel Solve stops it; the solver's own stages were never the line.
+wait-idle
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+
+# 1. The step, the load and the iteration.
+mark
+command simulate.solve
+wait-log '^Simulation solve Nonlinear1 started$' 60
+wait-log '^Message band: progress Solving Nonlinear1: step 1 of 100, 0% of the load, iteration [0-9]+ of 50' 60
+
+# 2. The increments, and the load past 0.
+wait-log '^Simulation increment 1 of Nonlinear1: 0 % to 1 %: (converged in|not converged after) [0-9]+ iteration' 90
+wait-log '^Simulation increment [0-9]+ of Nonlinear1: 0 % to [0-9.e-]+ %: converged in [0-9]+ iteration' 90
+wait-log '^Message band: progress Solving Nonlinear1: step [0-9]+ of 100, (0[.]0*[1-9][0-9]*|[1-9][0-9.]*)% of the load, iteration [0-9]+ of 50' 30
+
+# 3. Cancel Solve.
+mark
+command simulate.cancel
+wait-log '^Simulation solve Nonlinear1 stopped: .*the analysis was cancelled$' 30
+expect-never 'TestDriver: FAIL|Solving Nonlinear1: (assembling|factorizing|solving|computing)|Simulation solve Nonlinear1 refused'

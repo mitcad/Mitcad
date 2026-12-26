@@ -4,7 +4,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/framework/Command.hpp app/framework/TestDriver.cpp
 # check-all sources: app/sketch/SketchController.cpp app/sketch/SketchCommandPicks.cpp app/sketch/SketchOverlay.cpp
 # check-all sources: app/MainWindowSelection.cpp app/resources/layout/default.json
-# check-all sources: core/image-trace core/sketch/src/trace_fit.rs core/model/src/document/image_trace.rs
+# check-all sources: core/image-trace core/sketch/src/trace_fit.rs core/model-commands/src/document/image_trace.rs
 # check-all sources: core/model-api/src/image_references.rs tools/cli
 # check-all sources: tools/ui-scripts/trace-image.mitcad-ui tools/ui-scripts/trace-image.json
 # Trace Image (mitcad#2674) through the real UI on a design that mitcad-cli

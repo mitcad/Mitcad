@@ -258,7 +258,7 @@ void nameTests() {
   CHECK(holePresetNameProblem(QStringLiteral("printed m3"), names) ==
         QStringLiteral("Another preset has this name; choose another"));
   // Renaming a preset to its own name in other capitals.
-  CHECK(holePresetNameProblem(QStringLiteral("Printed M3"), names, QStringLiteral("Printed M3")).isEmpty());
+  CHECK(holePresetNameProblem(QStringLiteral("PRINTED M3"), names, QStringLiteral("Printed M3")).isEmpty());
   CHECK(holePresetNameProblem(QStringLiteral("__none"), names) ==
         QStringLiteral("Start the name with a letter or a digit"));
   CHECK(holePresetNameProblem(QString(61, QLatin1Char('x')), names).startsWith(QStringLiteral("Use a shorter name")));

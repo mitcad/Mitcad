@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the test of a component brought in for Mount Component (mitcad#6698, tools/ui-build-mount-web-test.sh): Upright (C1, its body F1.b0), the side-middle test library's 20x40 profile (LIBRARY_URL, replaced by the test) placed by BUILD standing at the origin, 500 long: its x+ side at x = 10 from y = -20 to 20. All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-two-slot-test"},
+   "at": {"point": [0, 0, 0]}, "length": 500, "name": "Upright"},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 1}}
+]

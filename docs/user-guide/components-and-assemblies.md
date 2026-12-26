@@ -84,12 +84,19 @@ and choose Paste. Chosen on the row of a component that is not active,
 Paste and Paste New make nothing, and the status says to activate that
 component first.
 
+You can also use the keys. Select a component or a body in the view or in
+the browser and press Ctrl+C (Cmd+C on macOS), then Ctrl+V (Cmd+V).
+Ctrl+V always does Paste, not Paste New, and always pastes into the
+active component, whichever row is selected. Move/Copy opens on the copy,
+as after Paste in the menu.
+
 In the browser, the copy's row and the rows inside it are folded or open
 as those of the component you copied are when you paste.
 
 You can copy several components at once: select their rows (Ctrl+click
 adds a row) or the components in the view, and choose **Copy** on one of
-them or on the selection card's Component row. Paste then places each of
+them or on the selection card's Component row, or press Ctrl+C. Paste
+then places each of
 them again as an occurrence of its component, and Paste New makes a new
 component of each. They go into the active component where their
 originals are, so they stay where they were relative to one another.
@@ -103,9 +110,10 @@ from one open design and paste them into another, for example a screw
 and its nut from your design of standard hardware. Select the body rows
 and component rows in the browser (Ctrl+click adds a row), or the bodies
 and components in the view. Then right-click one of them and choose
-**Copy**. Open the other design, activate the component that gets the
-copy, right-click its row and choose **Paste**. You can also right-click
-empty space in the view and choose **Paste**. A pasted component comes
+**Copy**, or press Ctrl+C. Open the other design, activate the component
+that gets the copy, right-click its row and choose **Paste**. You can also
+right-click empty space in the view and choose **Paste**, or press Ctrl+V.
+A pasted component comes
 in as its visible bodies. The pasted bodies are bodies of one base
 feature: they have no link to the design you copied from and no history.
 They have their names, materials and appearances, and they stay where
@@ -131,6 +139,12 @@ ones, such as Extrude3, alike. The same is true for a component made
 unique, and for a design inserted as a copy with its history. Features
 of the copy and of the original can have the same name. Renaming a
 feature of the copy does not rename the original's.
+
+A component made by Paste New keeps the Property Sets values of the
+component you copied and of its bodies. This is true also for a linked
+component and for one made with Create Components from Bodies, which are
+copied as their bodies without a history. A bill of materials shows the
+same values for the copy.
 
 **Sketches of a component placed several times.** A component has one
 set of sketches, and the view draws each of them on one of the
@@ -401,6 +415,14 @@ message band says "board.mitcad changed" with **Update**. Nothing is
 updated on its own; the message stays until you press Update or close it.
 In the Docked layout the message and its button are in the status bar.
 
+**Open Linked Design with a key.** **Open Linked Design** is also a command
+of its own, in the command search and in Tools › Keyboard Shortcuts. It has
+no key until you give it one there. Select a linked component or a body of
+it, in the view or in the Browser, and run it: the linked design opens in a
+tab of its own. For a component inside a linked subassembly, the
+subassembly's design opens. When nothing linked is selected, or more than
+one item, MitCad says what to select. It works outside sketches.
+
 **Joints on a linked design stay on their faces.** When the linked design
 changes (a flange added to a bracket, a hole cut), its faces may come in
 another order. Update Link finds each face that a joint, a sketch or
@@ -439,8 +461,10 @@ extensions), healthy or broken, has **Re-attach…** in its panel and its
 right-click menu: click the edge, circle or corner it should use instead,
 and it keeps its format, tolerance, texts and place. An annotation with
 several picks asks for them in turn, starting with a lost one; the pick
-asked for is highlighted and the hint says which it is: click to replace
-it, press Enter to keep it. After the last, all are changed in one step
+asked for is highlighted with a dashed line and the hint says which it
+is: click to replace it, press Enter to keep it. The picks you have
+clicked or kept stay highlighted with a solid line until you finish or
+cancel. After the last, all are changed in one step
 that Undo takes back; Esc stops with nothing changed. While it waits,
 the edge, circle, arc or corner under the pointer is highlighted and
 named as the Dimension tool does. A dimension's panel shows its **Type**,
@@ -453,8 +477,15 @@ pick). The Type lists the Dimension tool's types: with *Parallel to Edge*
 or *Perpendicular to Edge* a third click takes the edge that sets the
 direction, and *Tangent Near* and *Tangent Far* measure to the near or
 far side of a round, as the tool does. Choose another Type to keep
-the old one or make a particular one. The settings the new type has stay
-(format, tolerance, texts, the text's place). The first click may be on
+the old one or make a particular one; the picks are then asked from the
+start. A right click offers the same without starting again, as in the
+Dimension tool: over a circle, an arc or a rounded face **Center**,
+**Tangent Near** and **Tangent Far** (near and far once the other pick is
+made), elsewhere on the view **Parallel to Edge** and **Perpendicular to
+Edge**, which keep the picks made so far and ask for the edge last.
+**Cancel** there, or a right click beside the view, cancels Re-attach.
+The settings the new type has stay (format, tolerance, texts, the text's
+place). The first click may be on
 another view of the sheet: the annotation then moves to that view, and
 its other picks are clicked there. A balloon moved to
 another component shows that component's item number, and the status bar
@@ -482,10 +513,10 @@ appearance of the body it was copied from there shows it here too.
 
 When you insert, update or replace a component, its material is the same
 material as one of this design only when the name, the density and all
-other values agree, for example the yield strength. If a value is
-different, the design gets a second material with a number in its name.
-For example, a thin component and a thick component of S355J2 have
-different yield strengths: the materials are then "S355J2" and
+other values agree, for example the yield strength and the S-N curve. If
+a value is different, the design gets a second material with a number in
+its name. For example, a thin component and a thick component of S355J2
+have different yield strengths: the materials are then "S355J2" and
 "S355J2 (2)", and each component keeps its own strength.
 
 **Body names of a linked design.** The bodies of a linked component
@@ -730,7 +761,8 @@ values.
 of a design, for example one bracket of a board. In Insert Component,
 select **Linked**, then **Choose parts…** instead of **Whole design**,
 and click **OK**. For a design outside the project, select **Choose
-parts…** in the question that offers **Copy into the Project and Link**.
+parts…** in the question that offers **Copy into the Project and Link**
+(**Copy into the Parts Folder and Link** without a project).
 The list shows the design's components as its browser
 shows them and the bodies of its root, each with a check box. Tick what
 you want. A ticked component comes with the components in it, where the
@@ -826,6 +858,28 @@ other geometry or restore it in the skeleton. One that nothing uses
 goes. If the skeleton's file cannot be read, the component keeps what it
 has, with a message. No body is made for a skeleton. A skeleton inserted
 as a **Copy** comes in with its history, as any copy.
+
+**One set of values for every design.** The user parameters of a linked
+skeleton come with it, so a skeleton can hold the main sizes of a whole
+product. With `Width` and `Height` in the skeleton, type `Height / 2` in any
+value field of the design that links it, in a sketch dimension, in your own
+parameters or in the options of another component; `{param:Width}` works in
+properties and drawing texts. **Edit Parameters** shows them in a group with
+the linked component's name, and `from Common` beside each name. They are
+changed in the skeleton only: change `Height` there and save, and **Update
+Link**, **Update All Links** or opening the design brings the new value to
+everything that uses it. One Undo takes the update back.
+
+A parameter renamed in the skeleton is renamed in your design and its
+formulas too. One deleted there that your design uses keeps its last value,
+and the message band names it each time the links are read. When your design
+or another skeleton has a parameter of the same name, the new one gets the
+component's name before it (`Common_Width`), and the message band says so.
+Delete the linked component, or replace it with a design that lacks the
+parameter, and each parameter you use becomes your own with its last value.
+The skeleton's file is not needed to open or build your design. A design
+linked for its bodies only, with options or with chosen parts, brings no
+parameters.
 
 A skeleton can be laid out in 3D, for example the geometry of a
 suspension: parametric points made with **Points from Coordinates**,
@@ -977,6 +1031,9 @@ library components in it stay linked. A linked subassembly whose options
 are bound to parameters of this design keeps those bindings: the
 parameters come along, so the new design reads the subassembly with the
 same values, and changing the parameter there changes the subassembly.
+The component's drawings come along too, with the parameters and tables
+that their texts, drawing sketches and dimensional constraints use. The same is true when you insert
+a design as a **Copy**.
 
 A component can refer to things outside it: a sketch on another
 component's face, a projection of another component's edges, a body of
@@ -986,16 +1043,18 @@ skeleton's curves). The new design cannot carry these references. The
 dialog lists them before you save. In the new design, each one keeps its
 current geometry, as a broken link keeps the geometry that it had: such a
 path becomes fixed curves where the curves are now. A path whose curves
-have no result is left out, and the dialog says why. Joints to other
+have no result is left out, and the dialog says why. A hub's shaft spline
+or keyway that mates a shaft in another component gets the shaft's
+standard, sizes and angle as its own, and no longer follows the shaft. Joints to other
 components stay in this design. This design does not change.
 
 Select **Replace with a link to the new file** (off by default) to make
 the component in this design a linked component of the new file. Its
 occurrences keep their places, joints and grounding. The replacement is
-one step of Undo. A linked component keeps no splines to mate with: if
-the shaft spline of a hub in another component mates with a shaft in this
-component, MitCad names the hub's spline and changes nothing. Give that
-spline its own sizes first. Click **Save…** to choose the file: the
+one step of Undo. A linked component keeps no splines or keyways to mate
+with: if the shaft spline or the keyway of a hub in another component mates
+with a shaft in this component, MitCad names the hub's feature and changes
+nothing. Give that feature its own sizes first. Click **Save…** to choose the file: the
 project and folder as Save As asks, with the component's name as the
 file's name.
 MitCad does not write the component over the design's own file or over
@@ -1005,10 +1064,12 @@ differs only in case: choose another file.
 MitCad follows a link only to a file in the design's project (without a
 project: in the design's folder and the folders in it). If you select
 **Replace with a link to the new file** and choose a file outside the
-project, MitCad says so before it saves. **Save into the Project and
-Link** saves the file into the project's `parts` folder (a name that is
-taken gets a number) and links that file, so that the link is followed
-when the design opens again. **Save There and Link** saves the file
+project, MitCad asks what to do before it saves. **Save into the Project
+and Link** saves the file into the project's `parts` folder (a name that
+is taken gets a number) and links that file, so that the link is followed
+when the design opens again. If your design is in a folder without a
+project, the button is **Save into the Parts Folder and Link**, and the
+`parts` folder is beside the design. **Save There and Link** saves the file
 where you chose; the link to it is not followed, and the component
 keeps the bodies saved with this design. **Cancel** saves nothing.
 
@@ -1077,13 +1138,22 @@ The view shows the replacement at once, and the dialog lists each joint,
 constraint, bound length and motion link that was on the component, and
 each other feature that used its geometry in the place replaced: a
 sketch on its face or projecting its edges, a derived body, construction
-geometry, a tool body. Each one stays on the replacement's face, edge or
-point of the same name, as when a part was edited and saved under
+geometry, a tool body, the axis, path or plane of a Circular Pattern, a
+Pattern on Path or a Mirror of components. Each one stays on the
+replacement's face, edge or point of the same name, as when a part was edited and saved under
 another name, or else on the one at the same place: a plane in the same
 plane, a hole on the same axis, a corner at the same point. A body, a
 sketch and construction geometry stay on the replacement's of the same
-name. If the replacement has nothing to match it (a face, a body, a
-sketch or a construction plane it does not have), the dialog says so.
+name. A joint on a mount frame goes to the replacement's mount frame of
+the same name, such as End B of a pipe fitting, also when that frame is on
+a component inside the replacement. If the replacement has no
+frame of that name, the joint goes to the next frame that is left, and the
+dialog tells you to check that it is the right one. A construction plane or
+a mirror on a mount frame goes the same way. A hub's shaft spline mates
+with the replacement's shaft spline, and a hub's keyway with the
+replacement's keyway. If the replacement has nothing to match it (a face,
+a body, a sketch or a construction plane it does not have), the dialog
+says so.
 The feature is not deleted: it stays on the timeline, marked as broken,
 until you edit it and pick new geometry. A joint origin aimed along an
 edge, an axis or a round face of the component keeps its direction the
@@ -1098,6 +1168,13 @@ replaced go to the replacement, the others stay. A derived body of the
 component takes the replacement's body, and what you made on its faces
 further down the timeline (a sketch on a face, a fillet of its edges)
 follows it to the replacement's faces.
+
+Components that follow a pattern of the old component (Follow Pattern,
+such as a bolt in every hole of a plate) follow the replacement's
+pattern of the same name or kind, and go to its holes. If the
+replacement has no such pattern, the dialog says so, and the pattern of
+components stays on the timeline, marked as broken and without its
+copies, until you edit it and pick another pattern to follow.
 
 A joint or constraint on a component inside the old one, such as a
 footprint of a board or a component of a linked design, goes to the
@@ -1311,6 +1388,11 @@ A blocked setting shows how many existing objects break it. A policy
 never changes or removes anything that exists. It only refuses new
 work, and gives the reason. A design that you save with a policy keeps
 the policy.
+
+A linked component has the policy of its design. When you change the
+policy there and save the design, Update Link brings the change, and so
+does opening the design that holds the link. A policy that you set on the
+linked component itself stays until its design changes.
 
 **Movement.** Under Movement, **Components move** sets how the
 component's own components may be moved:
@@ -1554,6 +1636,29 @@ component and lists them: select **Move** to move them all, or Cancel.
 The move is checked once more before it is made, and it is one undo
 step.
 
+**Keep a move as the placement.** When you move or turn a component with
+Move/Copy, the timeline gets a step for it, for example Move1. Deleting
+that step puts the component back. To remove the step and keep the
+component where it is, right-click the step in the timeline and choose
+**Keep as Placement**. The place that the move gave the component becomes
+its own placement, as if you had put it there from the start. A step that
+moves several components keeps all of them in place. One Undo brings the
+step back.
+
+MitCad tells you why, and changes nothing, when it cannot do this:
+
+- Another step places the component too: another move, a captured
+  position or a pattern. The message names that step.
+- An earlier step uses where the component is, and would change without
+  the move: a joint, a constraint or a rigid group on it, a cut that can
+  reach from one component into another, or geometry taken from another
+  component. The message names these steps.
+- The component is grounded, or it is part of a linked design.
+- The component is posed. Reset its pose first.
+
+A step that is suppressed or after the timeline marker does not have the
+entry.
+
 ### Pocket Insert
 
 **Assemble › Pocket Insert** seats a placed part and cuts a pocket and a
@@ -1683,6 +1788,33 @@ arrow also snaps where another face of each component lies 5 mm apart,
 and let go there, the row takes those two faces at 5 mm. Faces that are
 not square to the offset's axis, or a round face, are refused with a
 message that says why.
+
+**Threaded parts and Gap.** Some components know that a connection point
+is a threaded end: how long the thread is and where its shoulder or its rim
+is. Pick the connection points of a plug and a socket, for example, and the
+plug goes in until its shoulder stands at the socket's rim. The lengths of
+the two threads do not matter, and the joint keeps this when you choose
+another size of either component. **Gap**, below Z Offset, then says how far
+the joint is left open: at 0 mm the shoulder stands against the rim, at 3 mm
+the plug stays 3 mm out. Leave it empty to use the components' own default,
+which the field shows, for example `Auto (1 mm)`. Gap takes an expression as
+the other values do, and the component follows while you type. The field
+shows only when both ends are threaded, or when Place Component put a
+threaded end in a hole or on a pipe's end of any other body, and not while Z
+Offset is measured between faces: the faces then say how deep the plug goes. A pipe without a
+shoulder goes in by the smaller of the two thread lengths.
+
+The joint tells you when something does not fit, and is made all the same:
+
+- the gap is so large that the threads no longer meet;
+- the end reaches the bottom of the inside thread or of the hole;
+- the hole that the end was placed in has another diameter now, so that the
+  thread does not fit in it;
+- the two threads differ in size, pitch, hand or starts. A tapered or a
+  parallel outside pipe thread (R or G) fits a parallel inside one (Rp) of
+  the same size.
+
+When you select the joint, its card shows the Gap.
 
 The offsets go along the joint's own axes, not the design's. On a round
 face the joint's Z axis is the face's axis, so on a shaft that lies
@@ -2147,7 +2279,10 @@ and **Reset Pose** when they apply:
   Assembly Pose turns on. This way you can pull components you inserted
   out of a pile at the origin, without Move/Copy. Esc while you drag puts
   it back. A drag on a body of a subassembly that no joint holds moves the
-  whole subassembly. With several such components selected, a drag on one
+  whole subassembly. Inside the active component each component moves on
+  its own: the components you insert into the Component1 of a new design
+  drag one by one. To move Component1 with all of them, activate the root
+  component first. With several such components selected, a drag on one
   of them poses all of them together.
 - **Pose Component…** opens the Move/Copy panel with its arrows and
   rings for the component, to move or turn it exactly. OK poses it where
@@ -2477,6 +2612,14 @@ shows a warning icon with the reason in its tooltip. A value cannot
 refer back to itself: `A` with `{B}` while `B` has `{A}` is refused, and
 the message says why. When you rename a parameter, the values that
 refer to it follow the new name.
+
+A copied component keeps its values. When you insert a design as a
+**Copy** or save a component as a design, the parameters that the
+properties name come along. If the design already has another parameter of
+the name, the one that comes along gets a free name, such as `Length_1`,
+and the copied values name that one. After Paste New, a value that names
+a dimension of the component shows the copy's own dimension, so you can
+change the copy without changing what the original shows.
 
 The Sheet Rules' thickness is a parameter, not a property: type a user
 parameter as the thickness in Edit Sheet Rules, and refer to the same
@@ -2867,6 +3010,13 @@ Open **Assemble › Explode…**. The Explode panel opens beside the window:
    remove it. Each step starts where the earlier ones left the
    components: a component moved in two steps ends at the sum of both.
    Distances and angles may be expressions of parameters (`2 * gap`).
+   When you rename a parameter, the steps use the new name, and a
+   parameter that a step uses cannot be deleted.
+   When a component becomes a link or loses its history with **Flatten**, a
+   step that moved one of its parts moves that part's body as before. So
+   does a step that moved bodies you move into another component: what that
+   component already had stays where the view showed it. The list then
+   names the body with the component it is in.
 4. **Play** runs the steps in order, from the design assembled to
    exploded; **Play Back** runs them back. **Previous Step** and **Next
    Step** go a step at a time, and the slider goes to any moment.
@@ -2885,7 +3035,9 @@ and the design is shown exploded again after them. If you move a
 component into another component (**Move to…**), the steps keep moving
 it while it stays in the view's component; if you delete a component
 that a view moves, or move it out of the view's component, the view no
-longer moves it, and MitCad says so.
+longer moves it, and MitCad says so. If a step takes its direction or axis
+from such a component, the step stays and says that its geometry is gone;
+you can still rename the view and change its other steps.
 
 **In drawings.** Choose an exploded view in **Exploded View** of a Base
 View, or in the panel of a base view on the sheet. The view draws the

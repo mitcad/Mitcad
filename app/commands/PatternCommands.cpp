@@ -22,6 +22,7 @@
 #include "../build/BuildModel.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "MoveTarget.hpp"
 #include "PatternFollow.hpp"
 #include "PatternOptions.hpp"
 #include "PatternPlaces.hpp"
@@ -88,6 +89,8 @@ bool patternsToObject(const CommandState& state) {
 // A direction's From and To Object picks of Distance Type To Object
 // (mitcad#3316): a planar face, a plane, an edge (its middle, a circle's
 // centre) or a point; the model measures along the direction between them.
+// For Components they may be on any occurrence (mitcad#6559): From usually
+// on the one patterned, To Object anywhere in the assembly.
 InputDef toObjectPick(const QString& id, const QString& name, const QString& tooltip,
                       std::function<bool(const CommandState&)> shown) {
   return selectionInput(id, name, kPlaneKinds | kPointKinds | SelectKind::Edge, 1, 1)
@@ -190,43 +193,133 @@ QVector<InputDef> patternObjects() {
           .withTooltip(QObject::tr("Adjust computes each copy where it is; Identical moves the "
                                    "original's result"))
           .withVisible(computed),
-      // The occurrence that places the pattern's component, kept from a
-      // loaded pattern of components (its `context`).
+      // The occurrence that places the pattern's component: where a new
+      // pattern's is seen (setPatternHome), a loaded pattern of
+      // components' own `context`.
       textInput(QStringLiteral("context"), QString()).withVisible([](const CommandState&) { return false; }),
   };
 }
 
-// The first occurrence that places `component` ("O1/O4"), as the viewport
-// shows its sketches; empty for the root.
-QString firstPlacement(const CommandContext& context, const QString& component) {
-  if (component.isEmpty() || component == QStringLiteral("C0")) {
+// The pattern's own component (an edit's feature's, else the active one),
+// kept in the state beside the hidden input `context`.
+const QString kPatternHome = QStringLiteral("pattern_home");
+
+// Where a pattern in `component` that is not one of components yet would be
+// seen (mitcad#6481): the shown occurrence when the component's first is
+// hidden. The definition's `context` once it repeats components: the model
+// carries the picks into the component through it.
+void setPatternHome(CommandState& state, const QString& component, const CommandContext& context) {
+  state.setObject(kPatternHome, {{QStringLiteral("component"), component}});
+  state.setText(QStringLiteral("context"), contextToWrite(component, context));
+}
+
+// The component of a feature, from the `feature` query (an edited
+// pattern's); the root's when the model cannot say.
+QString featureComponent(const QJsonValue& uid, const CommandContext& context) {
+  try {
+    return context
+        .queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
+        .value(QStringLiteral("component"))
+        .toString(QStringLiteral("C0"));
+  } catch (const std::exception&) {
+    return QStringLiteral("C0");
+  }
+}
+
+// A new pattern goes into the active component (CommandDef::init, which an
+// edit does not run).
+void startInActiveComponent(CommandDef& def) {
+  def.init = [](CommandState& state, const CommandContext& context) {
+    try {
+      setPatternHome(state, componentsOf(context).value(QStringLiteral("active")).toString(QStringLiteral("C0")),
+                     context);
+    } catch (const std::exception&) {
+      // The model cannot say: no context, its first occurrence.
+    }
+  };
+}
+
+// The occurrences a loaded pattern's definition names with its picks, by
+// their inputs (null for a pick without one), while the picks stay as they
+// were loaded (mitcad#6494): OK writes them back as they are. The panel
+// shows a pick without one where the view shows its component, which must
+// not become a part of the definition.
+const QString kLoadedPicks = QStringLiteral("loaded_picks");
+
+void keepLoadedPick(CommandState& state, const QString& input, const QJsonValue& occurrence) {
+  QJsonObject kept = state.object(kLoadedPicks);
+  kept.insert(input, occurrence.isString() ? occurrence : QJsonValue(QJsonValue::Null));
+  state.setObject(kLoadedPicks, kept);
+}
+
+// Each pick of another component's geometry forgets how it was loaded when
+// the user changes it.
+void forgetChangedPicks(CommandDef& def) {
+  static const QStringList picks = {
+      QStringLiteral("direction1"), QStringLiteral("direction2"), QStringLiteral("direction3"), QStringLiteral("axis"),
+      QStringLiteral("axis2"),      QStringLiteral("path"),       QStringLiteral("plane"),      QStringLiteral("follow")};
+  for (InputDef& input : def.inputs) {
+    if (!picks.contains(input.id)) {
+      continue;
+    }
+    input.withOnChange([id = input.id](CommandState& state, const CommandContext&) {
+      QJsonObject kept = state.object(kLoadedPicks);
+      kept.remove(id);
+      state.setObject(kLoadedPicks, kept);
+    });
+  }
+}
+
+// The occurrence a pick is written with that names none itself
+// (mitcad#6494): "" for geometry of the root and a pattern in a component
+// below it, which the model would else read as the pattern's own
+// component's; where the component is seen for another one's; none for the
+// pattern's own geometry (its origin's axes and planes too).
+std::optional<QString> unnamedPickOccurrence(const SelectionItem& item, const CommandState& state,
+                                             const CommandContext& context) {
+  const QString started = str(state.object(kPatternHome), "component");
+  const QString home = started.isEmpty() ? QStringLiteral("C0") : started;
+  // Faces and edges come from the view and the Browser with the occurrence
+  // that places their body, unless that is the root's. A sketch or a
+  // construction feature is in the component it was made in.
+  const bool ofBody = item.kind == SelectKind::Face || item.kind == SelectKind::Edge;
+  if (!ofBody && !item.owner.startsWith(QLatin1Char('F'))) {
+    return std::nullopt;
+  }
+  const QString component = ofBody ? QStringLiteral("C0") : featureComponent(item.owner, context);
+  if (component == home) {
+    return std::nullopt;
+  }
+  if (component == QStringLiteral("C0")) {
     return QString();
   }
-  const QJsonObject assembly = context.queryObject({{"query", "components"}});
-  std::function<QString(const QJsonArray&, const QString&)> find = [&](const QJsonArray& level, const QString& parent) {
-    for (const QJsonValue& value : level) {
-      const QJsonObject occurrence = value.toObject();
-      const QString uid = occurrence.value(QStringLiteral("uid")).toString();
-      const QString path = parent.isEmpty() ? uid : parent + QLatin1Char('/') + uid;
-      if (occurrence.value(QStringLiteral("component")).toString() == component) {
-        return path;
-      }
-      const QString child = find(occurrence.value(QStringLiteral("children")).toArray(), path);
-      if (!child.isEmpty()) {
-        return child;
-      }
-    }
-    return QString();
-  };
-  return find(assembly.value(QStringLiteral("occurrences")).toArray(), QString());
+  const QString seen = seenOccurrence(component, context);
+  return seen.isEmpty() ? std::nullopt : std::optional<QString>(seen);
 }
 
 // A pick of a pattern of components picked on another occurrence
 // (mitcad#3111): its occurrence goes to the definition's `key`, so that
-// the model carries the axis, path or plane into the pattern's component.
-void addPickOccurrence(QJsonObject& def, const QString& key, const Selection& picked, const CommandState& state) {
-  if (componentsMode(state) && !picked.isEmpty() && !picked.first().occurrence.isEmpty()) {
-    def.insert(key, picked.first().occurrence);
+// the model carries the axis, path or plane into the pattern's component;
+// "" for the root's (mitcad#6494). An unchanged pick of a loaded pattern
+// keeps what it was stored with.
+void addPickOccurrence(QJsonObject& def, const QString& key, const QString& input, const CommandState& state,
+                       const CommandContext& context) {
+  const Selection& picked = state.items(input);
+  if (!componentsMode(state) || picked.isEmpty()) {
+    return;
+  }
+  const QJsonObject loaded = state.object(kLoadedPicks);
+  if (loaded.contains(input)) {
+    if (loaded.value(input).isString()) {
+      def.insert(key, loaded.value(input));
+    }
+    return;
+  }
+  const SelectionItem& item = picked.first();
+  const std::optional<QString> occurrence =
+      item.occurrence.isEmpty() ? unnamedPickOccurrence(item, state, context) : std::optional<QString>(item.occurrence);
+  if (occurrence) {
+    def.insert(key, *occurrence);
   }
 }
 
@@ -239,7 +332,96 @@ SelectionItem pickOf(const QJsonValue& reference, const QJsonValue& occurrence, 
   return item;
 }
 
-// The kept `context` of a loaded pattern of components.
+// The component a Rectangular Pattern works in, kept in a hidden input
+// (mitcad#6559): the active one for a new pattern, the feature's own in an
+// edit.
+const QString kPatternComponent = QStringLiteral("pattern_component");
+
+InputDef patternComponentInput() {
+  return textInput(kPatternComponent, QString()).withVisible([](const CommandState&) { return false; });
+}
+
+// The component of the edited pattern `feature`; the root's when the model
+// cannot say.
+QString componentOfPattern(const QJsonObject& feature, const CommandContext& context) {
+  if (!feature.contains(QStringLiteral("uid"))) {
+    return QStringLiteral("C0");
+  }
+  try {
+    return context
+        .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                      {QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}})
+        .value(QStringLiteral("component"))
+        .toString(QStringLiteral("C0"));
+  } catch (const std::exception&) {
+    return QStringLiteral("C0");
+  }
+}
+
+// An origin plane, axis or point. Picked without an occurrence it is the
+// active component's own (component_origin::originComponent), not the
+// root's as other geometry without one.
+bool isOriginGeometry(const QString& uid) {
+  static const QStringList origin{QStringLiteral("xy"), QStringLiteral("xz"), QStringLiteral("yz"),
+                                  QStringLiteral("x"),  QStringLiteral("y"),  QStringLiteral("z"),
+                                  QStringLiteral("origin")};
+  return origin.contains(uid);
+}
+
+// The assembly's occurrences; empty when the model cannot say.
+QJsonArray occurrencesOf(const CommandContext& context) {
+  try {
+    return context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+        .value(QStringLiteral("occurrences"))
+        .toArray();
+  } catch (const std::exception&) {
+    return QJsonArray();
+  }
+}
+
+// The occurrence that places the pattern's component: its `context`, else
+// the component's first placement; empty for the root.
+QString patternFrame(const CommandState& state, const QJsonArray& tree) {
+  const QString context = state.text(QStringLiteral("context"));
+  const QString component = state.text(kPatternComponent);
+  if (!context.isEmpty() || component.isEmpty() || component == QStringLiteral("C0")) {
+    return context;
+  }
+  return frameOccurrenceOf(QStringList(), component, tree);
+}
+
+// The occurrence a From or a To Object of a pattern of components was
+// picked on (mitcad#6559), as Move/Copy writes its points': the picked
+// occurrence's path, "" for geometry of the root while the pattern works in
+// a deeper component, none for geometry of the pattern's own component.
+void addObjectOccurrence(QJsonObject& direction, const QString& key, const SelectionItem& picked,
+                         const CommandState& state, const CommandContext& context) {
+  if (!componentsMode(state) || (picked.occurrence.isEmpty() && isOriginGeometry(picked.owner))) {
+    return;
+  }
+  const QJsonArray tree = occurrencesOf(context);
+  const std::optional<QString> path = pickedOccurrenceToWrite(picked.occurrence, state.text(kPatternComponent),
+                                                              patternFrame(state, tree), tree);
+  if (path) {
+    direction.insert(key + QStringLiteral("_occurrence"), *path);
+  }
+}
+
+// A loaded From or To Object on the occurrence it was picked on; one of a
+// pattern of components without a path is the pattern's own component's.
+SelectionItem objectOf(const QJsonObject& direction, const QString& key, const CommandState& state,
+                       const CommandContext& context) {
+  const QJsonValue occurrence = direction.value(key + QStringLiteral("_occurrence"));
+  SelectionItem item = pickOf(direction.value(key), occurrence, context);
+  if (componentsMode(state) && !occurrence.isString()) {
+    item.occurrence = patternFrame(state, occurrencesOf(context));
+  }
+  return item;
+}
+
+// The `context` of a pattern of components: a new one's where its component
+// is seen when that is not the first occurrence (setPatternHome), a loaded
+// one's as it was, none when it had none.
 void addContext(QJsonObject& def, const CommandState& state) {
   const QString context = state.text(QStringLiteral("context"));
   if (componentsMode(state) && !context.isEmpty()) {
@@ -285,8 +467,10 @@ QVector<InputDef> followInputs(const CommandContext& context, const QString& own
 }
 
 // The pattern followed, with the occurrence that places its component
-// (where it is picked, else its component's first placement); a failure
-// when none is picked.
+// (where it is picked, else where its component is seen, "" for the root's:
+// unnamedPickOccurrence()); a failure when none is picked. A pattern of the
+// own component is followed without one; an unchanged loaded one keeps what
+// it was stored with.
 void addFollow(QJsonObject& def, const CommandState& state, const CommandContext& model, Built& result) {
   if (!follows(state)) {
     return;
@@ -296,22 +480,8 @@ void addFollow(QJsonObject& def, const CommandState& state, const CommandContext
     result = Built::failure(QObject::tr("Select the pattern the components follow."), QStringLiteral("follow"));
     return;
   }
-  const SelectionItem& item = picked.first();
-  QJsonObject follow{{QStringLiteral("feature"), item.owner}};
-  QString occurrence = item.occurrence;
-  if (occurrence.isEmpty()) {
-    const QString component = model.queryObject({{"query", "feature"}, {"uid", item.owner}})
-                                  .value(QStringLiteral("component"))
-                                  .toString(QStringLiteral("C0"));
-    const QString active =
-        model.queryObject({{"query", "components"}}).value(QStringLiteral("active")).toString(QStringLiteral("C0"));
-    if (component != active) {
-      occurrence = firstPlacement(model, component);
-    }
-  }
-  if (!occurrence.isEmpty()) {
-    follow.insert(QStringLiteral("occurrence"), occurrence);
-  }
+  QJsonObject follow{{QStringLiteral("feature"), picked.first().owner}};
+  addPickOccurrence(follow, QStringLiteral("occurrence"), QStringLiteral("follow"), state, model);
   def.insert(QStringLiteral("follow"), follow);
 }
 
@@ -326,6 +496,7 @@ void loadFollow(const QJsonObject& feature, CommandState& state) {
   state.setItems(QStringLiteral("follow"),
                  {SelectionItem{SelectKind::Feature, follow.value(QStringLiteral("feature")).toString(), QString(),
                                 QString(), follow.value(QStringLiteral("occurrence")).toString()}});
+  keepLoadedPick(state, QStringLiteral("follow"), follow.value(QStringLiteral("occurrence")));
 }
 
 // The Pattern Type from the selection made before the command
@@ -385,6 +556,8 @@ void loadObjects(const QJsonObject& feature, CommandState& state, const CommandC
   const QJsonObject objects = feature.value(QStringLiteral("objects")).toObject();
   const QString type = str(objects, "type");
   state.setChoice(QStringLiteral("object_type"), type);
+  // Its component; the context of one of components is its own, below.
+  setPatternHome(state, featureComponent(feature.value(QStringLiteral("uid")), context), context);
   if (type == QStringLiteral("bodies")) {
     state.setItems(type, bodiesOf(objects.value(QStringLiteral("bodies")).toArray()));
   } else if (type == QStringLiteral("features")) {
@@ -394,7 +567,7 @@ void loadObjects(const QJsonObject& feature, CommandState& state, const CommandC
     }
     state.setItems(type, items);
   } else if (type == QStringLiteral("components")) {
-    // Components (mitcad#3111), with the kept context.
+    // Components (mitcad#3111), with the kept context, or none.
     Selection items;
     for (const QJsonValue& path : objects.value(QStringLiteral("occurrences")).toArray()) {
       items.append(SelectionItem{SelectKind::Component, QString(), QString(), QString(), path.toString()});
@@ -905,6 +1078,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   const auto always = [](const CommandState& s) { return ownRows(s); };
   def.inputs = patternObjects();
   choosePatternTypeOnPreselection(def);
+  startInActiveComponent(def);
   // The hover text names the Pattern Type first (mitcad#1235).
   def.keyInputs = {QStringLiteral("object_type")};
   // Components: along the directions or Follow Pattern (mitcad#3111).
@@ -1037,8 +1211,14 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
                         layoutIn(s.whole()) != twoSidedLayout();
                })},
           placed),
+      patternComponentInput(),
   };
+  forgetChangedPicks(def); // the inputs are complete here
   def.enabled = [&context] { return hasBodies(context); };
+  def.init = [started = def.init](CommandState& state, const CommandContext& model) {
+    started(state, model); // startInActiveComponent, above
+    state.setText(kPatternComponent, activeComponentUid(model));
+  };
 
   // The model keeps one signed distance per direction (mitcad#447): Flip
   // negates the distance that is built, and a loaded pattern shows its
@@ -1058,24 +1238,29 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       return result;
     }
     // Components that follow a pattern (mitcad#3111) keep the hidden
-    // direction rows as they are, spaced (a pattern of components is not
-    // to an object), Direction 1 the X axis when none is picked.
+    // direction rows as they are, spaced (To Object would ask for hidden
+    // picks), Direction 1 the X axis when none is picked.
     const bool toObject = patternsToObject(state) && !follows(state);
     // A parameter step without its parameter (mitcad#5440).
     QString missing;
-    const auto direction = [&state, toObject, &missing](const char* suffix) {
+    const auto direction = [&state, &model, toObject, &missing](const char* suffix) {
       const QString n = QString::fromLatin1(suffix);
       const QString type = builtDirectionType(state, QStringLiteral("direction_type") + n);
       const Selection& picked = state.items(QStringLiteral("direction") + n);
       QJsonObject d{{QStringLiteral("axis"), picked.isEmpty() ? QJsonValue(QStringLiteral("x")) : picked.first().reference()},
                     {QStringLiteral("quantity"), state.expression(QStringLiteral("quantity") + n)}};
       // An axis picked on another occurrence (mitcad#3111).
-      addPickOccurrence(d, QStringLiteral("occurrence"), picked, state);
+      addPickOccurrence(d, QStringLiteral("occurrence"), QStringLiteral("direction") + n, state, model);
       if (toObject) {
         // Measured from From to To Object (mitcad#3316); the build checks
-        // both are picked.
-        d.insert(QStringLiteral("from"), state.items(QStringLiteral("from") + n).first().reference());
-        d.insert(QStringLiteral("to"), state.items(QStringLiteral("to") + n).first().reference());
+        // both are picked. Those of a pattern of components with the
+        // occurrences they are picked on (mitcad#6559).
+        for (const char* key : {"from", "to"}) {
+          const QString name = QString::fromLatin1(key);
+          const SelectionItem& object = state.items(name + n).first();
+          d.insert(name, object.reference());
+          addObjectOccurrence(d, name, object, state, model);
+        }
         if (nonZero(state, QStringLiteral("offset") + n)) {
           d.insert(QStringLiteral("offset"), state.expression(QStringLiteral("offset") + n));
         }
@@ -1162,7 +1347,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
     addCompute(result.def, state);
     addSuppressed(result.def, state);
     setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
-    // Components (mitcad#3111): the kept context and the pattern followed.
+    // Components (mitcad#3111): the context and the pattern followed.
     addContext(result.def, state);
     addFollow(result.def, state, model, result);
     return mountedOr(result, state, model, "Rectangular Pattern");
@@ -1172,6 +1357,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   // Distance Type (mitcad#545), and its Layout (mitcad#3209).
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadObjects(feature, state, context);
+    // The component the edited pattern works in (mitcad#6559).
+    state.setText(kPatternComponent, componentOfPattern(feature, context));
     state.setChoice(QStringLiteral("distance_type"),
                     feature.value(QStringLiteral("distance_type")).toString(QStringLiteral("spacing")));
     state.setChoice(QStringLiteral("layout"), layoutOf(feature));
@@ -1184,6 +1371,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       // With the occurrence it is picked on (mitcad#3111).
       state.setItems(QStringLiteral("direction") + suffix,
                      {pickOf(d.value(QStringLiteral("axis")), d.value(QStringLiteral("occurrence")), context)});
+      keepLoadedPick(state, QStringLiteral("direction") + suffix, d.value(QStringLiteral("occurrence")));
       state.setChoice(QStringLiteral("direction_type") + suffix, directionTypeOf(d));
       loadCount(state, QStringLiteral("quantity") + suffix, d.value(QStringLiteral("quantity")), feature, context);
       loadValue(state, QStringLiteral("distance") + suffix, d.value(QStringLiteral("distance")), feature, context);
@@ -1191,9 +1379,10 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       // To Object (mitcad#3316): the objects measured from and to, and
       // the offset.
       for (const char* key : {"from", "to"}) {
-        const QJsonValue reference = d.value(QLatin1String(key));
+        const QString name = QString::fromLatin1(key);
+        const QJsonValue reference = d.value(name);
         if (!reference.isUndefined() && !reference.isNull()) {
-          state.setItems(QLatin1String(key) + suffix, {itemOf(reference, context)});
+          state.setItems(name + suffix, {objectOf(d, name, state, context)});
         }
       }
       loadValue(state, QStringLiteral("offset") + suffix, d.value(QStringLiteral("offset")), feature, context);
@@ -1229,6 +1418,13 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       for (const char* pick : {"from", "to"}) {
         const QJsonValue reference = d.value(QLatin1String(pick));
         if (!reference.isUndefined() && !reference.isNull() && !isShowable(reference, context)) {
+          return false;
+        }
+        // The root's origin in a pattern of a deeper component
+        // (mitcad#6559): the row would show that component's own.
+        const QJsonValue occurrence = d.value(QLatin1String(pick) + QStringLiteral("_occurrence"));
+        if (occurrence.isString() && occurrence.toString().isEmpty() && isOriginGeometry(reference.toString()) &&
+            componentOfPattern(feature, context) != QStringLiteral("C0")) {
           return false;
         }
       }
@@ -1268,6 +1464,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
   };
   def.inputs = patternObjects();
   choosePatternTypeOnPreselection(def);
+  startInActiveComponent(def);
   // The hover text names the Pattern Type first (mitcad#1235).
   def.keyInputs = {QStringLiteral("object_type")};
   // Components: about the axis or Follow Pattern (mitcad#3111).
@@ -1344,6 +1541,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
            .withTooltip(QObject::tr("Turns the copy further about the second axis from its even place"))
            .withVisible([](const CommandState& s) { return !s.whole().items(QStringLiteral("axis2")).isEmpty(); })},
       placed);
+  forgetChangedPicks(def); // the inputs are complete here
   def.enabled = [&context] { return hasBodies(context); };
   // A mounted component's pattern is Build's mount of each copy
   // (mitcad#4374): its own component, joint, holes and screws.
@@ -1365,7 +1563,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
                   {QStringLiteral("quantity"), state.expression(QStringLiteral("quantity"))},
                   {QStringLiteral("angle"), state.expression(QStringLiteral("angle"))}};
     // An axis picked on another occurrence (mitcad#3111).
-    addPickOccurrence(result.def, QStringLiteral("axis_occurrence"), axis, state);
+    addPickOccurrence(result.def, QStringLiteral("axis_occurrence"), QStringLiteral("axis"), state, model);
     if (state.checked(QStringLiteral("symmetric"))) {
       result.def.insert(QStringLiteral("symmetric"), true);
     }
@@ -1378,7 +1576,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
       if (state.checked(QStringLiteral("symmetric2"))) {
         axis2.insert(QStringLiteral("symmetric"), true);
       }
-      addPickOccurrence(axis2, QStringLiteral("occurrence"), state.items(QStringLiteral("axis2")), state);
+      addPickOccurrence(axis2, QStringLiteral("occurrence"), QStringLiteral("axis2"), state, model);
       // Its increments (mitcad#5440).
       if (!componentsMode(state)) {
         const QString missing = addIncrements(axis2, state, QStringLiteral("2"), QStringLiteral("angle_step"), true);
@@ -1407,7 +1605,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
     addCompute(result.def, state);
     addSuppressed(result.def, state);
     setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
-    // Components (mitcad#3111): the kept context and the pattern followed.
+    // Components (mitcad#3111): the context and the pattern followed.
     addContext(result.def, state);
     addFollow(result.def, state, model, result);
     return mountedOr(result, state, model, "Circular Pattern");
@@ -1418,6 +1616,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
     loadFollow(feature, state);
     state.setItems(QStringLiteral("axis"), {pickOf(feature.value(QStringLiteral("axis")),
                                                    feature.value(QStringLiteral("axis_occurrence")), context)});
+    keepLoadedPick(state, QStringLiteral("axis"), feature.value(QStringLiteral("axis_occurrence")));
     loadCount(state, QStringLiteral("quantity"), feature.value(QStringLiteral("quantity")), feature, context);
     loadValue(state, QStringLiteral("angle"), feature.value(QStringLiteral("angle")), feature, context);
     state.setChecked(QStringLiteral("symmetric"), feature.value(QStringLiteral("symmetric")).toBool());
@@ -1425,6 +1624,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
     if (!axis2.isEmpty()) {
       state.setItems(QStringLiteral("axis2"), {pickOf(axis2.value(QStringLiteral("axis")),
                                                       axis2.value(QStringLiteral("occurrence")), context)});
+      keepLoadedPick(state, QStringLiteral("axis2"), axis2.value(QStringLiteral("occurrence")));
       loadCount(state, QStringLiteral("quantity2"), axis2.value(QStringLiteral("quantity")), feature, context);
       loadValue(state, QStringLiteral("angle2"), axis2.value(QStringLiteral("angle")), feature, context);
       state.setChecked(QStringLiteral("symmetric2"), axis2.value(QStringLiteral("symmetric")).toBool());
@@ -1475,6 +1675,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
   def.featureType = QStringLiteral("path_pattern");
   def.inputs = patternObjects();
   choosePatternTypeOnPreselection(def);
+  startInActiveComponent(def);
   // The hover text names the Pattern Type first (mitcad#1235).
   def.keyInputs = {QStringLiteral("object_type")};
   // Components: along the path or Follow Pattern (mitcad#3111); following,
@@ -1568,6 +1769,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
     increments.first().withHeading(QObject::tr("Increments"));
     def.inputs += increments;
   }
+  forgetChangedPicks(def); // the inputs are complete here
   def.enabled = [&context] { return hasBodies(context); };
   // A mounted component's pattern is Build's mount of each copy
   // (mitcad#4374); along its own side, evenly, Build's repeat.
@@ -1664,8 +1866,8 @@ CommandDef pathPatternCommand(const CommandContext& context) {
     addSuppressed(result.def, state);
     setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
     // Components (mitcad#3111): a sketch path picked on another
-    // occurrence, the kept context and the pattern followed.
-    addPickOccurrence(result.def, QStringLiteral("path_occurrence"), curves, state);
+    // occurrence, the context and the pattern followed.
+    addPickOccurrence(result.def, QStringLiteral("path_occurrence"), QStringLiteral("path"), state, context);
     addContext(result.def, state);
     addFollow(result.def, state, context, result);
     return mountedOr(result, state, context, "Pattern on Path");
@@ -1697,6 +1899,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
       }
       state.setItems(QStringLiteral("path"), items);
     }
+    keepLoadedPick(state, QStringLiteral("path"), pathOccurrence);
     // A 3D sketch's path keeps its direction (mitcad#1550).
     keepPathDirection(path, state, QStringLiteral("path"));
     state.setChoice(QStringLiteral("distance_type"),
@@ -1741,6 +1944,7 @@ CommandDef mirrorCommand(const CommandContext& context) {
   def.featureType = QStringLiteral("mirror");
   def.inputs = patternObjects();
   choosePatternTypeOnPreselection(def);
+  startInActiveComponent(def);
   def.inputs.first().label = QObject::tr("Type");
   def.inputs += {
       selectionInput(QStringLiteral("plane"), QObject::tr("Mirror Plane"), kPlaneKinds, 1, 1)
@@ -1748,6 +1952,7 @@ CommandDef mirrorCommand(const CommandContext& context) {
           .withAccepts(isPlanar),
       operationInput(QObject::tr("Join a mirrored body to its original where they touch")),
   };
+  forgetChangedPicks(def); // the inputs are complete here
   def.enabled = [&context] { return hasBodies(context); };
   // Mirror across several planes one after another (mitcad#3095, GitHub
   // mitcad/Mitcad#896): Shift + click on OK adds this mirror and opens the
@@ -1773,8 +1978,8 @@ CommandDef mirrorCommand(const CommandContext& context) {
                         state.choice(QStringLiteral("operation")));
     addCompute(result.def, state);
     // Components (mitcad#3111): a plane picked on another occurrence, and
-    // the kept context.
-    addPickOccurrence(result.def, QStringLiteral("plane_occurrence"), state.items(QStringLiteral("plane")), state);
+    // the context.
+    addPickOccurrence(result.def, QStringLiteral("plane_occurrence"), QStringLiteral("plane"), state, model);
     addContext(result.def, state);
     return mountedOr(result, state, model, "Mirror");
   };
@@ -1783,6 +1988,7 @@ CommandDef mirrorCommand(const CommandContext& context) {
     loadObjects(feature, state, context);
     state.setItems(QStringLiteral("plane"), {pickOf(feature.value(QStringLiteral("plane")),
                                                     feature.value(QStringLiteral("plane_occurrence")), context)});
+    keepLoadedPick(state, QStringLiteral("plane"), feature.value(QStringLiteral("plane_occurrence")));
     state.setChoice(QStringLiteral("operation"), patternOperationOf(feature));
   };
 

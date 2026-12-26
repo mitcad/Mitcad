@@ -55,9 +55,15 @@
 #include "../src/face_join.hpp"
 #include "../src/history.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/hole.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
+#include "mitcad/geometry/pattern.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/revolve.hpp"
 
 namespace test {
 namespace {
@@ -1156,6 +1162,37 @@ void test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film() {
   CHECK(!detail::lies_within(beyond, tool));
 }
 
+// A source that says yes from its n-th question on and counts them.
+class YesFrom final : public CancelSource {
+public:
+  explicit YesFrom(int from) : m_from(from) {}
+  bool cancel_requested() const noexcept override { return ++m_asked >= m_from; }
+  int asked() const { return m_asked; }
+
+private:
+  int m_from;
+  mutable int m_asked = 0;
+};
+
+void test_cut_away_check_stops_for_a_cancel() {
+  // (mitcad#6337) A cut that left nothing goes on to look whether its target
+  // lay within the tool. A cancel that comes once the two volumes are known
+  // stops that look: it asked nothing more before.
+  const Shape tool(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 10)).Shape());
+  const Shape inner(BRepPrimAPI_MakeBox(gp_Pnt(1, 1, 1), gp_Pnt(9, 9, 9)).Shape());
+  // (The volumes are kept by the shapes from here on.)
+  CHECK(detail::lies_within(inner, tool));
+  const YesFrom never(1000000);
+  {
+    const CancelScope scope(never);
+    volume(tool);
+    mass_properties(inner);
+  }
+  const YesFrom after_volumes(never.asked() + 1);
+  const CancelScope scope(after_volumes);
+  CHECK(throws_with([&] { detail::lies_within(inner, tool); }, "cancelled"));
+}
+
 } // namespace
 
 void boolean_tests() {
@@ -1196,6 +1233,7 @@ void boolean_tests() {
   // Points 0.00014 mm outside a round tool count as within the tolerance
   // (mitcad#5505).
   test_cut_away_round_body_proud_of_the_tool_by_a_micrometre_film();
+  test_cut_away_check_stops_for_a_cancel();
 }
 
 } // namespace test

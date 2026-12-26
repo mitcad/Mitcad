@@ -116,6 +116,12 @@ fn the_corpus_reads() {
     for (k, v) in &counts {
         println!("{v:6} {k}");
     }
+    // (No file names: the count of each reason.)
+    let not_read: Vec<_> = counts
+        .iter()
+        .filter(|(k, _)| k.starts_with("part not read: ") || k.starts_with("assembly not read: "))
+        .collect();
+    assert!(not_read.is_empty(), "files not read: {not_read:?}");
     assert!(
         xt_errors.is_empty(),
         "XT data not read: {:?}",

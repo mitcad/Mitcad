@@ -208,7 +208,8 @@ fn equal_handles_and_handles_parallel_to_lines() {
         value: 3.0,
     })
     .unwrap();
-    s.add_constraint(HandleEqual(start, inner)).unwrap();
+    s.add_constraint(HandleEqual(start, HandleDir::Handle(inner)))
+        .unwrap();
     s.add_constraint(HandleParallel(start, HandleDir::Line(line)))
         .unwrap();
     s.add_constraint(HandlePerpendicular(inner, HandleDir::Line(line)))
@@ -221,6 +222,14 @@ fn equal_handles_and_handles_parallel_to_lines() {
     let b = s.free_tangent(e, 1).unwrap();
     assert_near(a[1], 0.0, "the start's handle along the line");
     assert_near(b[0], 0.0, "the inner handle across it");
+    // Measured as it was solved: as long as the start's.
+    let length = s
+        .add_constraint(HandleLength {
+            handle: inner,
+            value: 3.0,
+        })
+        .unwrap();
+    assert_near(s.measure(length).unwrap(), 3.0, "the inner handle's length");
 }
 
 #[test]

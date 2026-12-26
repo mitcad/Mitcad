@@ -125,7 +125,8 @@ bool publishEndpoint(const Endpoint& endpoint, QString* error) {
                                                   {QStringLiteral("instance"), endpoint.instance},
                                                   {QStringLiteral("pid"), endpoint.pid},
                                                   {QStringLiteral("port"), endpoint.port},
-                                                  {QStringLiteral("token"), endpoint.token}})
+                                                  {QStringLiteral("token"), endpoint.token},
+                                                  {QStringLiteral("idle_release"), true}})
                                .toJson(QJsonDocument::Compact);
   if (file.write(bytes) != bytes.size() || !file.commit()) {
     return fail(error, QStringLiteral("Could not publish the MCP discovery record"));
@@ -222,6 +223,7 @@ QList<Endpoint> discover(QString* error) {
       continue;
     }
     endpoint.port = static_cast<quint16>(port);
+    endpoint.idleRelease = object.value(QStringLiteral("idle_release")).toBool();
     if (!processRunning(endpoint.pid)) {
       // Left by a killed app: probing its port would only time out (a
       // closed loopback port is retried, not refused, on Windows).
@@ -240,11 +242,22 @@ QList<Endpoint> discover(QString* error) {
   return endpoints;
 }
 
-QByteArray encodeAuth(const Endpoint& endpoint, const QString& chat) {
+QByteArray encodeAuth(const Endpoint& endpoint, const QString& chat, const QString& bridge) {
   QJsonObject authentication{{QStringLiteral("mitcadAuth"), endpoint.token}};
   if (!chat.isEmpty()) {
     // The chat panel's own bridge connection (mitcad#947).
     authentication.insert(QStringLiteral("mitcadChat"), chat);
+  }
+  if (!bridge.isEmpty() && endpoint.idleRelease) {
+    authentication.insert(QStringLiteral("mitcadBridge"), bridge);
+  }
+  return QJsonDocument(authentication).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QByteArray encodeProbe(const Endpoint& endpoint) {
+  QJsonObject authentication{{QStringLiteral("mitcadAuth"), endpoint.token}};
+  if (endpoint.idleRelease) {
+    authentication.insert(QStringLiteral("mitcadProbe"), true);
   }
   return QJsonDocument(authentication).toJson(QJsonDocument::Compact) + '\n';
 }

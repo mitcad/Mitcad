@@ -87,7 +87,7 @@ void check_rounded_foot(double radius) {
   if (!port::valid(filled)) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(filled), port::volume_of(stepped) + fill(radius), 1e-7);
+  CHECK_NEAR(port::volume_of(filled), port::volume_of(stepped) + fill(radius));
   CHECK(port::count_of(filled, TopAbs_FACE) == port::count_of(stepped, TopAbs_FACE));
 }
 

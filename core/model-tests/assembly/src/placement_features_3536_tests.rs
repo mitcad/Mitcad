@@ -4,10 +4,11 @@
 //! occurrences of one component each get their own Move/Copy and joint,
 //! the sibling's stay out; the insertion that made the component and a
 //! Move/Copy of its body apply to both; a joint matches on either side and
-//! on a body of the root; a placement without an insertion row gets its
-//! other features; repeated nested subassemblies are told apart by their
-//! full paths; several picks give the union in Timeline order. Nothing in
-//! the design changes.
+//! on a body of the root; a placement without an insertion feature gets its
+//! other features and the Timeline entry of when it was made or copied
+//! (mitcad#6671), its own alone; repeated nested subassemblies are told
+//! apart by their full paths; several picks give the union in Timeline
+//! order. Nothing in the design changes.
 
 use serde_json::{Value, json};
 
@@ -84,6 +85,18 @@ fn marked(doc: &Document<MockKernel>, picks: Value) -> Vec<FeatureUid> {
         .unwrap_or_else(|| panic!("{answer}"))
         .iter()
         .map(|f| f.as_str().unwrap().parse().unwrap())
+        .collect()
+}
+
+/// The Timeline entries `placement_features` answers for the picks: the
+/// occurrences made or copied without a feature (mitcad#6671).
+fn entries(doc: &Document<MockKernel>, picks: Value) -> Vec<OccurrenceUid> {
+    let answer = query(doc, json!({"query": "placement_features", "picks": picks}));
+    answer["entries"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"))
+        .iter()
+        .map(|o| o.as_str().unwrap().parse().unwrap())
         .collect()
 }
 
@@ -210,6 +223,20 @@ fn one_of_two_occurrences_marks_its_own_moves_and_joints_and_the_shared_insertio
         ),
         [d.insert, d.move1, d.joint1, d.body_move]
     );
+    // Block:2's own Paste is its alone (mitcad#6671): Block:1 is the one
+    // the extrude made, with the extrude for its mark and no entry.
+    let block2 = json!([{"occurrence": d.block2.to_string()}]);
+    assert_eq!(entries(&d.doc, block2), [d.block2]);
+    let body = json!([{"occurrence": d.block2.to_string(), "body": d.block_body}]);
+    assert_eq!(entries(&d.doc, body), [d.block2]);
+    let block1 = json!([{"occurrence": d.block1.to_string()}]);
+    assert!(entries(&d.doc, block1).is_empty());
+    // Both picked: the union, each once.
+    let both = json!([{"occurrence": d.block2.to_string()},
+                      {"occurrence": d.base.to_string()},
+                      {"occurrence": d.block1.to_string()},
+                      {"occurrence": d.block2.to_string()}]);
+    assert_eq!(entries(&d.doc, both), [d.base, d.block2]);
     // Nothing changed.
     assert_eq!(d.doc.to_json(), saved);
     assert_eq!(d.doc.undo_depth(), depth);
@@ -218,7 +245,12 @@ fn one_of_two_occurrences_marks_its_own_moves_and_joints_and_the_shared_insertio
 #[test]
 fn a_placement_without_an_insertion_row_marks_its_joints_and_a_root_body_its_own() {
     let d = design();
-    // Base was made empty: no insertion row; its three joints.
+    // Base was made empty: no insertion feature but its New Component
+    // entry (mitcad#6671); its three joints.
+    assert_eq!(
+        entries(&d.doc, json!([{"occurrence": d.base.to_string()}])),
+        [d.base]
+    );
     assert_eq!(
         marked(&d.doc, json!([{"occurrence": d.base.to_string()}])),
         [d.joint1, d.joint2, d.joint3]
@@ -320,6 +352,18 @@ fn repeated_nested_subassemblies_are_told_apart_by_their_full_paths() {
         ),
         [n.pin_move, n.as_built]
     );
+    // Pin's own entry through either Sub, not that of the Sub it is in
+    // (mitcad#6671), and each Sub its own.
+    for sub in [n.sub1, n.sub2] {
+        assert_eq!(
+            entries(&n.doc, json!([{"occurrence": format!("{sub}/{}", n.pin)}])),
+            [n.pin]
+        );
+        assert_eq!(
+            entries(&n.doc, json!([{"occurrence": sub.to_string()}])),
+            [sub]
+        );
+    }
     // A Sub: the joints on it or on geometry inside it, not the Move/Copy
     // of the Pin inside it.
     assert_eq!(

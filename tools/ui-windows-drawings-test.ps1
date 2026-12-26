@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/browser app/files app/MainWindow.cpp core/model/src/drawing core/model-drawing/src
+# check-all sources: app/drawings app/browser app/files app/MainWindow.cpp core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing.rs core/model/src/document/drawings.rs tools/cli
 # check-all sources: core/model-api/src/drawing_annotations.rs core/model-api/src/drawing_tables.rs
 # check-all sources: core/model-api/src/drawing_templates.rs
@@ -11,8 +11,8 @@
 # mitcad-cli makes (Body1, F2.b0):
 #   1. Create Drawing (a shortcut of the test's): its dialog (the ISO
 #      template), Drawing1 in the root's Drawings folder, its sheet over
-#      the 3D view: the whole of it, with the ribbon's DRAWING tab alone
-#      (Solid and Build hidden, mitcad#1008).
+#      the 3D view: the whole of it, with the ribbon's DRAWING and DRAFTING
+#      tabs (Solid and Build hidden, mitcad#1008, mitcad#6208).
 #   2. Base View at a click (the front at 2:1), a projected view right of
 #      it (each view's projection logged, the kernel's or the cache's,
 #      mitcad#1033), a section across it and a detail of its corner,
@@ -202,8 +202,9 @@ Ui-ExpectNew 'Drawing opened: D1 Drawing1, sheet 1 of 1' 'its sheet over the vie
 Ui-ExpectNew 'Drawing area ' 'the tools laid out'
 Ui-ExpectNew 'Drawing sheet view ' 'the sheet placed'
 # The drawing takes the whole workspace (mitcad#1008): the ribbon's DRAWING
-# tab alone, Close Drawing on it, the drawing's area the 3D view's.
-Ui-ExpectNew 'Ribbon tabs: DRAWING (shown DRAWING)' 'the DRAWING tab alone: Solid and Build hidden'
+# tab, DRAFTING beside it (mitcad#6208), Close Drawing on it, the drawing's
+# area the 3D view's.
+Ui-ExpectNew 'Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)' 'the DRAWING and DRAFTING tabs, DRAWING shown: Solid and Build hidden'
 Ui-ExpectNew 'Ribbon button drawing.close at' 'Close Drawing on the ribbon'
 Area-IsView
 
@@ -317,7 +318,7 @@ Ui-ExpectNew 'Ribbon BUILD/PLACE at' 'the Build tab shown'
 Ui-Mark
 Ui-Step 'open Drawing1 (double-click)'    { Ui-DoubleClickLogged 'Browser Root/Drawings/Drawing1' }
 Ui-ExpectNew 'Drawing opened: D1 Drawing1, sheet 1 of 2' 'the drawing opened again'
-Ui-ExpectNew 'Ribbon tabs: DRAWING (shown DRAWING)' 'the DRAWING tab alone'
+Ui-ExpectNew 'Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)' 'the DRAWING and DRAFTING tabs, DRAWING shown'
 Ui-ExpectNew 'Drawing sheet drawn: 4 views' 'its four views'
 Ui-ExpectNew 'Drawing view 1 at' 'the front view placed'
 $after = View-Y 1

@@ -17,9 +17,9 @@
 # (other.mitcad) opens with both unchecked, and a change in either window is
 # followed by the other. Second start, Docked
 # (sketch-show-annotations-restart.mitcad-ui): both still unchecked, no
-# value and no symbol drawn; A checks both again and saves them. Third
-# start, Floating (sketch-show-annotations-reopen.mitcad-ui): both checked,
-# drawn.
+# value and no symbol drawn; A steps through dimensions only, constraints
+# only and both (mitcad#6970), each saved. Third start, Floating
+# (sketch-show-annotations-reopen.mitcad-ui): both checked, drawn.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-show-annotations-test.sh
@@ -62,7 +62,9 @@ echo "=== Second start (Docked)"
 run sketch-show-annotations-restart docked
 ui_expect_log 'Sketch Sketch1 opens with Show dimensions off' 'the next start keeps the dimensions hidden'
 ui_expect_log 'Sketch Sketch1 opens with Show constraints off' 'the next start keeps the constraints hidden'
-ui_expect_log 'Sketch dimensions and constraints shown' 'A shows both again'
+ui_expect_log 'Sketch dimensions shown, constraints hidden' 'A shows the dimensions only'
+ui_expect_log 'Sketch dimensions hidden, constraints shown' 'the next A the constraints only'
+ui_expect_log 'Sketch dimensions shown, constraints shown' 'the next A both'
 ui_expect_log 'TestDriver: done' 'saved: unchecked at the next start, nothing of them drawn; A saved'
 
 echo "=== Third start (Floating)"

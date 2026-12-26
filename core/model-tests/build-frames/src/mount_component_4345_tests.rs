@@ -539,8 +539,7 @@ fn screws_of_a_given_part_go_in_every_hole() {
 
 #[test]
 fn a_component_without_bodies_or_setup_is_refused_in_words() {
-    let (mut doc, profile, made) = setup(5.5);
-    let _ = made;
+    let (mut doc, profile, _) = setup(5.5);
     let plain = bracket(&mut doc, "Plain", 5.5, false);
     let error = command(&mut doc, mount_fields(&profile, plain, 100.0, json!({}))).unwrap_err();
     assert!(error.contains("no mount setup"), "{error}");
@@ -568,6 +567,9 @@ fn the_screw_size_and_length_follow_the_hole() {
     // A 4 mm plate, a 1 mm washer and 1.5 d of an M5 thread: 12.5, so 16.
     assert_eq!(screw_length(4.0 + 1.0 + 7.5), Some(16.0));
     assert_eq!(screw_length(20.0), Some(20.0));
+    // A 10 mm plate on an M5 rivet nut of the 3-5.5 grip (1 mm head, 14 mm
+    // body): 25.
+    assert_eq!(screw_length(10.0 + 15.0), Some(25.0));
 }
 
 // mitcad#4533.
@@ -628,6 +630,7 @@ fn the_previews_move_starts_where_a_turned_component_is() {
     .unwrap();
     let preview = query(&doc, fields);
     let moved = preview["moved"].as_array().expect("moved");
+    assert_eq!(moved.len(), 3, "{preview}");
     let row = |r: usize, c: usize| moved[r][c].as_f64().unwrap();
     // Its origin, now at (10, 20, 30), goes to the placement's.
     for r in 0..3 {

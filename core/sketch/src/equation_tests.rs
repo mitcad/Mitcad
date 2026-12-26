@@ -419,6 +419,16 @@ fn renames_and_failing_formulas() {
     // The variable is not renamed inside the formulas.
     let mut p = def.equations[0].clone();
     assert!(!p.rename_parameter("t", "u"));
+    // A renamed table, then its column, in the formula and the range; a
+    // table named as the variable is no variable (mitcad#6687).
+    p.r = "INDEX(t.Rise; 1) * t".to_owned();
+    p.end = "INDEX(t.Rise; 2) / 1 mm".to_owned();
+    p.rename_table("t", None, "Sizes");
+    p.rename_table("Sizes", Some("Rise"), "Lift");
+    assert_eq!(
+        (p.r.as_str(), p.end.as_str()),
+        ("INDEX(Sizes.Lift; 1) * t", "INDEX(Sizes.Lift; 2) / 1 mm")
+    );
     // r = 0 makes the range empty: the curve keeps its last shape.
     params.set_expression(r, "0 mm").unwrap();
     let mut followed = def.clone();
@@ -710,4 +720,24 @@ fn an_equation_curve_has_no_tangent_handles() {
         EntityKind::FittedSpline { tangents, .. } => assert!(tangents.is_empty()),
         other => panic!("not a fit point spline: {other:?}"),
     }
+}
+
+/// The tables the formulas and the range look values up in, each once, not
+/// the parameters; a table named as the variable is no variable
+/// (mitcad#6696).
+#[test]
+fn the_tables_a_sketch_reads() {
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    edit.equation_curve(&input(EquationMode::Polar, &[("r", "10 + t")], "0", "90"))
+        .unwrap();
+    let (mut def, _) = edit.finish().unwrap();
+    assert!(used_tables(&def).is_empty());
+    let q = &mut def.equations[0];
+    q.r = "INDEX(t.Rise; 1) * t + INDEX(t.Lift; 1) + Width".to_owned();
+    q.end = "INDEX(Turns.Count; 2) * 90".to_owned();
+    assert_eq!(
+        used_tables(&def),
+        BTreeSet::from(["Turns".to_owned(), "t".to_owned()])
+    );
 }

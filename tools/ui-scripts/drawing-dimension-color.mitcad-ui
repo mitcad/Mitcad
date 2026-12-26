@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT
+# New Dimension Color (mitcad#6704, GitHub mitcad/Mitcad#1928) on
+# drawing-dimension-color.json: Drawing1 with a block's front view at 1:1
+# and no annotations.
+#   1. The sheet's panel (nothing selected), Drawing settings: New Dimension
+#      Color Auto; Blue is one edit_drawing and one undo step, Ctrl+Z gives
+#      Auto back, Redo Blue.
+#   2. Dimension between the block's sides: drawn blue (its text, lines,
+#      extension lines and arrows are one group in one color).
+#   3. Its own Color in the Drawing panel: Blue shown, Red chosen; Ctrl+Z
+#      gives Blue back, Redo Red.
+#   4. A leader note: Auto, nothing but the dimension colored.
+#   5. Save as Template… from the sheet's tab to the user's library.
+#   6. Create Drawing with that template: Drawing2's New Dimension Color is
+#      Blue; a dimension on its view is drawn blue, and Ctrl+Z takes it
+#      away.
+# "Drawing annotation colors: <id> <color> [text <text color>], …" is what
+# the sheet draws. Run by tools/ui-drawing-dimension-color-test.sh (Linux),
+# in the Docked and the Floating layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing settings New Dimension Color: auto$'
+wait-idle
+
+# 1. New Dimension Color: Blue, undone and done again.
+expect-widget-property drawingDefaultDimensionColor currentText 'Auto'
+expect-widget-property drawingDefaultDimensionColor count 8
+capture-undo-depth start
+mark
+qt-choice drawingDefaultDimensionColor 'Blue'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"dimension_color":"blue")'
+wait-log '^Drawing settings New Dimension Color: blue$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-widget-property drawingDefaultDimensionColor currentText 'Blue'
+expect-undo-depth ${start} 1
+mark
+key ctrl+z
+wait-log '^Drawing settings New Dimension Color: auto$'
+wait-idle
+expect-widget-property drawingDefaultDimensionColor currentText 'Auto'
+expect-undo-depth ${start} 0
+mark
+command edit.redo
+wait-log '^Drawing settings New Dimension Color: blue$'
+wait-idle
+
+# 2. A dimension between the block's sides: blue.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+mark
+drawing-sheet-click 130 145
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+drawing-sheet-click 170 145
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 150 125
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"dimension")(?!.*"color")'
+wait-log '^Drawing annotations drawn: 1 = 40([.,]0+)?$'
+wait-log '^Drawing annotation colors: 1 #0000ff$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 3. Its own Color: Red over the drawing's Blue.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel Color: blue$'
+wait-log '^Drawing panel Text Color: same$'
+wait-idle
+mark
+qt-choice drawingAnnotationColor 'Red'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"color":"red")'
+wait-log '^Drawing annotation colors: 1 #ff0000$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing annotation colors: 1 #0000ff$'
+wait-idle
+mark
+command edit.redo
+wait-log '^Drawing annotation colors: 1 #ff0000$'
+wait-idle
+
+# 4. A leader note on the top edge: Auto.
+mark
+command drawing.note
+wait-log '^Drawing tool: Note'
+wait-idle
+focus-widget drawingOption_text
+key ctrl+a
+type 'DEBURR'
+wait-log '^Drawing option text: DEBURR$'
+wait-idle
+mark
+drawing-sheet-click 140 160
+wait-log '^Drawing picked [a-z ]+ [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 115 185
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"note")'
+wait-log '^Drawing annotations drawn: .*[|: ]2 = DEBURR( [|]|$)'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-no-log '^Drawing annotation colors: '
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-log '^Drawing panel Color: auto$'
+wait-idle
+
+# 5. Save as Template… to the user's library.
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Save as Template…'
+wait-log '^Drawing save template dialog opened: sheet 1$'
+focus-dialog '^Save as Template$'
+type 'Blue Dimensions'
+key Return
+focus-main
+wait-log '^Drawing template saved: user:blue-dimensions '
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 6. A new drawing with the template: Blue from the start.
+mark
+command file.create_drawing
+focus-dialog '^Create Drawing$'
+wait-log '^Create Drawing dialog opened'
+qt-choice drawingTemplate 'Blue Dimensions (User)'
+button '^OK$'
+focus-main
+wait-log '^Drawing created: D2 '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
+wait-log '^Drawing tool: Base View'
+wait-idle
+mark
+key Escape
+wait-log '^Drawing tool: selection'
+wait-log '^Drawing settings New Dimension Color: blue$'
+wait-idle
+expect-widget-property drawingDefaultDimensionColor currentText 'Blue'
+mark
+model-command '{"cmd":"add_drawing_view","drawing":"D2","type":"base","direction":"front","at":[150,150],"scale":"1:1"}'
+wait-log '^Drawing view 1 at '
+wait-idle
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+mark
+drawing-sheet-click 130 145
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+drawing-sheet-click 170 145
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 150 125
+wait-log '^Drawing annotations drawn: 1 = 40([.,]0+)?$'
+wait-log '^Drawing annotation colors: 1 #0000ff$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing annotation colors: none$'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -95,7 +95,7 @@ echo "ok   no frame drawn while a drag step waited for its job, no progress dial
 
 WORKER=$(count_since_mark '^Computing sketch\.drag: the worker began it after [0-9.]+ ms and took [0-9.]+ ms$')
 [ "$WORKER" -ge 1 ] || ui_fail "the worker's own time of a slow drag step was not logged"
-TIMED=$(count_since_mark '^Timing worker: [0-9.]+ ms, sketch\.drag \(began after [0-9.]+ ms\)$')
+TIMED=$(count_since_mark '^Timing worker: [0-9.]+ ms, sketch\.drag \(began after [0-9.]+ ms(, waited for a processor [0-9.]+ ms)?\)$')
 [ "$TIMED" -ge 1 ] || ui_fail "no \"Timing worker\" line of sketch.drag"
 echo "ok   the worker's own time logged ($WORKER slow step(s), $TIMED timing line(s))"
 

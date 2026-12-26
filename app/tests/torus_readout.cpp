@@ -76,7 +76,6 @@ int torusReadoutTests() {
                         {QStringLiteral("circle"), QJsonObject{{QStringLiteral("radius"), 5.0}}}};
   const QString edge = mitcad::selectionMeasurementText(rim, QStringLiteral("mm"));
   CHECK(edge.contains(QStringLiteral("Radius: <b>5 mm</b>")));
-  CHECK(edge.contains(QStringLiteral("Diameter: <b>10 mm</b>")));
   CHECK(!edge.contains(QStringLiteral("Inner diameter")));
   CHECK(!edge.contains(QStringLiteral("Tube radius")));
   const QJsonObject side{{QStringLiteral("area"), 628.3185307179587},

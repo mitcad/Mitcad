@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "CodexAgent.hpp"
 
-#include <cstddef>
-#include <string>
+#include <memory>
 #include <utility>
 
-#include <QCoreApplication>
-#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -17,7 +14,6 @@
 #include <QTimer>
 #include <QtLogging>
 
-#include "../framework/ShutdownSteps.hpp"
 #include "../mcp/AssistantSetup.hpp"
 #include "ChatLogic.hpp"
 #include "ChatSettings.hpp"
@@ -25,40 +21,13 @@
 namespace mitcad::agent {
 namespace {
 
-// The longest output line read: a tool result with a picture of the view
-// is a few megabytes.
-constexpr qsizetype kMaxLine = 32 * 1024 * 1024;
-constexpr qsizetype kErrorTail = 4096;
 constexpr int kProbeMs = 20000;
-constexpr int kStopMs = 5000;
 // The settings key of the models Codex offered last ("id\tname" each).
 const char* const kModelsKey = "chat/models/codex";
-
-QString lastLines(const QByteArray& errors) {
-  QStringList lines = QString::fromUtf8(errors).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-  while (lines.size() > 3) {
-    lines.removeFirst();
-  }
-  return lines.join(QLatin1Char(' ')).simplified();
-}
-
-QJsonArray eventsOf(const std::string& text) {
-  const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromStdString(text));
-  if (document.isArray()) {
-    return document.array();
-  }
-  // A refused control: {"error": ...} as one status event.
-  QJsonArray events;
-  events.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("refused")},
-                            {QStringLiteral("text"), document.object().value(QStringLiteral("error")).toString()}});
-  return events;
-}
 
 // The most of the user's Codex configuration read for its MCP servers
 // (mitcad#5208).
 constexpr qint64 kMaxUserConfig = 1024 * 1024;
-// How long an app server whose input ended has to end itself.
-constexpr int kEndMs = 3000;
 
 // The user's Codex configuration (CODEX_HOME's config.toml, the one Codex
 // reads): the chat's thread turns off the MCP servers it names
@@ -71,55 +40,10 @@ QString userCodexConfiguration() {
   return QString::fromUtf8(file.read(kMaxUserConfig));
 }
 
-// An app server whose input was closed, given its time to end after its
-// agent is gone (mitcad#5208): a window closed with an idle chat deletes
-// the agent at once, and a QProcess deleted while its process runs kills
-// it ("QProcess: Destroyed while process ... is still running"). While
-// MitCad runs on, the application owns it until it ends or is ended after
-// kEndMs; MitCad quitting meanwhile waits for what is left of that time.
-// While MitCad quits (its windows go after the event loop), it is waited
-// for here.
-void letEnd(QProcess* process) {
-  QCoreApplication* const application = QCoreApplication::instance();
-  if (application == nullptr || mitcad::shutdown::running()) {
-    if (!process->waitForFinished(kEndMs)) {
-      process->kill();
-      process->waitForFinished(1000);
-    }
-    process->setParent(nullptr);
-    delete process;
-    return;
-  }
-  QDeadlineTimer deadline(kEndMs);
-  process->setParent(application);
-  QObject::connect(process, &QProcess::finished, process, &QObject::deleteLater);
-  QTimer::singleShot(kEndMs, process, [process] {
-    if (process->state() != QProcess::NotRunning) {
-      process->kill();
-    }
-  });
-  QObject::connect(application, &QCoreApplication::aboutToQuit, process, [process, deadline] {
-    if (process->state() != QProcess::NotRunning &&
-        !process->waitForFinished(static_cast<int>(qMax<qint64>(deadline.remainingTime(), 0)))) {
-      process->kill();
-      process->waitForFinished(1000);
-    }
-  });
-}
-
 } // namespace
 
-CodexAgent::CodexAgent(QObject* parent) : ChatAgent(parent) {
-  m_stopTimer = new QTimer(this);
-  m_stopTimer->setSingleShot(true);
-  connect(m_stopTimer, &QTimer::timeout, this, [this] {
-    if (running()) {
-      qInfo().noquote() << QStringLiteral("Chat: Codex did not stop its turn in %1 ms; ending it").arg(kStopMs);
-      emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
-                       {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
-      m_process->kill();
-    }
-  });
+CodexAgent::CodexAgent(QObject* parent)
+    : ProgramAgent({QStringLiteral("Codex"), QStringLiteral("Codex"), QStringLiteral("turn")}, parent) {
   // The models it offered last, before it runs again; with their effort
   // levels and whether it is the default model (mitcad#3311), when kept.
   for (const QString& entry : QSettings().value(QLatin1String(kModelsKey)).toStringList()) {
@@ -146,11 +70,6 @@ QList<ChatAgent::Effort> CodexAgent::efforts(const QString& model) const {
 }
 
 CodexAgent::~CodexAgent() {
-  if (m_process != nullptr) {
-    m_process->disconnect(this);
-    m_process->kill();
-    m_process->waitForFinished(1000);
-  }
   if (m_signIn != nullptr) {
     m_signIn->disconnect(this);
   }
@@ -339,26 +258,8 @@ void CodexAgent::signIn() {
   m_signIn->start();
 }
 
-bool CodexAgent::running() const { return m_process != nullptr && m_process->state() != QProcess::NotRunning; }
-
-bool CodexAgent::control(const QJsonObject& request, QString* error) {
-  if (!m_stream) {
-    if (error != nullptr) {
-      *error = tr("Codex is not running.");
-    }
-    return false;
-  }
-  const QByteArray text = QJsonDocument(request).toJson(QJsonDocument::Compact);
-  const std::string answer((*m_stream)->control(rust::Str(text.constData(), static_cast<std::size_t>(text.size()))));
-  const QJsonArray events = eventsOf(answer);
-  if (events.size() == 1 && events.at(0).toObject().value(QStringLiteral("kind")).toString() == QStringLiteral("refused")) {
-    if (error != nullptr) {
-      *error = events.at(0).toObject().value(QStringLiteral("text")).toString();
-    }
-    return false;
-  }
-  handle(events);
-  return true;
+bool CodexAgent::tell(const QJsonObject& request, QString* error) {
+  return control(request, tr("Codex is not running."), error);
 }
 
 bool CodexAgent::start(const Start& start, QString* error) {
@@ -371,11 +272,8 @@ bool CodexAgent::start(const Start& start, QString* error) {
       return false;
     }
   }
-  const QString folder = agentWorkDirectory();
-  if (folder.isEmpty() || !QDir().mkpath(folder)) {
-    if (error != nullptr) {
-      *error = tr("The chat's working folder could not be made.");
-    }
+  const QString folder = workFolder(error);
+  if (folder.isEmpty()) {
     return false;
   }
   const QJsonObject command = chatRequest({{QStringLiteral("op"), QStringLiteral("codex_arguments")}});
@@ -383,70 +281,27 @@ bool CodexAgent::start(const Start& start, QString* error) {
   for (const QJsonValue& argument : command.value(QStringLiteral("arguments")).toArray()) {
     arguments << argument.toString();
   }
-  try {
-    m_stream.emplace(new_chat_stream("codex"));
-  } catch (const std::exception& failure) {
-    if (error != nullptr) {
-      *error = QString::fromUtf8(failure.what());
-    }
+  if (!startProgram("codex", m_program, arguments, folder,
+                    start.resume ? QStringLiteral("Chat: Codex started (resuming thread %1)").arg(start.session)
+                                 : QStringLiteral("Chat: Codex started (new thread)"),
+                    error)) {
     return false;
   }
-  m_pending.clear();
-  m_errors.clear();
-  m_stopping = false;
-  m_process = new QProcess(this);
-  m_process->setProgram(m_program);
-  m_process->setArguments(arguments);
-  m_process->setWorkingDirectory(folder);
-  m_process->setProcessChannelMode(QProcess::SeparateChannels);
-  QProcess* process = m_process;
-  connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
-    if (process == m_process) {
-      readOutput();
-    }
-  });
-  connect(process, &QProcess::readyReadStandardError, this, [this, process] {
-    if (process == m_process) {
-      m_errors += m_process->readAllStandardError();
-      if (m_errors.size() > kErrorTail) {
-        m_errors = m_errors.right(kErrorTail);
-      }
-    }
-  });
-  connect(process, &QProcess::finished, this, [this, process](int code, QProcess::ExitStatus status) {
-    if (process == m_process) {
-      processEnded(status == QProcess::NormalExit ? code : -1);
-    }
-  });
-  connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError failure) {
-    if (process == m_process && failure == QProcess::FailedToStart) {
-      m_errors = m_process->errorString().toUtf8();
-      processEnded(-1);
-    }
-  });
-  qInfo().noquote() << (start.resume ? QStringLiteral("Chat: Codex started (resuming thread %1)").arg(start.session)
-                                     : QStringLiteral("Chat: Codex started (new thread)"));
-  m_process->start();
   // The handshake and the thread: written once the process reads.
-  const bool started = control({{QStringLiteral("op"), QStringLiteral("start")},
-                                {QStringLiteral("session"), start.session},
-                                {QStringLiteral("resume"), start.resume},
-                                {QStringLiteral("bridge"), start.bridge},
-                                {QStringLiteral("instance"), start.instance},
-                                {QStringLiteral("chat"), start.chat},
-                                {QStringLiteral("model"), start.model},
-                                {QStringLiteral("handoff"), start.handoff},
-                                // Its MCP servers stay out of the thread (mitcad#5208).
-                                {QStringLiteral("codex_config"), userCodexConfiguration()},
-                                {QStringLiteral("cwd"), QDir::toNativeSeparators(folder)}},
-                               error);
+  const bool started = tell({{QStringLiteral("op"), QStringLiteral("start")},
+                             {QStringLiteral("session"), start.session},
+                             {QStringLiteral("resume"), start.resume},
+                             {QStringLiteral("bridge"), start.bridge},
+                             {QStringLiteral("instance"), start.instance},
+                             {QStringLiteral("chat"), start.chat},
+                             {QStringLiteral("model"), start.model},
+                             {QStringLiteral("handoff"), start.handoff},
+                             // Its MCP servers stay out of the thread (mitcad#5208).
+                             {QStringLiteral("codex_config"), userCodexConfiguration()},
+                             {QStringLiteral("cwd"), QDir::toNativeSeparators(folder)}},
+                            error);
   if (!started) {
-    QProcess* failed = m_process;
-    m_process = nullptr;
-    m_stream.reset();
-    failed->disconnect(this);
-    failed->kill();
-    failed->deleteLater();
+    dropProgram();
     return false;
   }
   return true;
@@ -467,20 +322,15 @@ bool CodexAgent::submit(const QString& op, const QString& id, const Message& mes
     }
     return false;
   }
-  QJsonArray pictures;
-  for (const Picture& picture : message.pictures) {
-    pictures.append(QJsonObject{{QStringLiteral("media_type"), picture.mediaType},
-                                {QStringLiteral("data"), QString::fromLatin1(picture.base64)}});
-  }
-  return control({{QStringLiteral("op"), op},
-                  {QStringLiteral("id"), id},
-                  {QStringLiteral("text"), message.text},
-                  {QStringLiteral("context"), message.context},
-                  {QStringLiteral("handoff"), message.handoff},
-                  {QStringLiteral("images"), pictures},
-                  {QStringLiteral("effort"), message.effort},
-                  {QStringLiteral("restore_effort"), message.restoreEffort}},
-                 error);
+  return tell({{QStringLiteral("op"), op},
+               {QStringLiteral("id"), id},
+               {QStringLiteral("text"), message.text},
+               {QStringLiteral("context"), message.context},
+               {QStringLiteral("handoff"), message.handoff},
+               {QStringLiteral("images"), picturesOf(message)},
+               {QStringLiteral("effort"), message.effort},
+               {QStringLiteral("restore_effort"), message.restoreEffort}},
+              error);
 }
 
 void CodexAgent::setModels(const QJsonArray& listed) {
@@ -528,26 +378,7 @@ void CodexAgent::handle(const QJsonArray& events) {
     }
     const QJsonObject item = value.toObject();
     const QString kind = item.value(QStringLiteral("kind")).toString();
-    if (kind == QStringLiteral("write")) {
-      const QByteArray line = item.value(QStringLiteral("line")).toString().toUtf8();
-      if (m_process->write(line) != line.size()) {
-        qWarning().noquote() << QStringLiteral("Chat: a line could not be given to Codex");
-        const QString id = item.value(QStringLiteral("steeringId")).toString();
-        if (!id.isEmpty()) {
-          emit panelEvent({{QStringLiteral("kind"), QStringLiteral("steering")},
-                           {QStringLiteral("id"), id},
-                           {QStringLiteral("state"), QStringLiteral("uncertain")}});
-        }
-      }
-      continue;
-    }
-    if (kind == QStringLiteral("end")) {
-      // The conversation cannot go on: the process ends with this reason.
-      const QString text = item.value(QStringLiteral("text")).toString();
-      qInfo().noquote() << QStringLiteral("Chat: Codex's conversation cannot go on: %1").arg(text);
-      m_errors = text.toUtf8();
-      m_process->closeWriteChannel();
-      m_process->kill();
+    if (carryOut(item)) {
       continue;
     }
     if (kind == QStringLiteral("models")) {
@@ -562,56 +393,6 @@ void CodexAgent::handle(const QJsonArray& events) {
   }
 }
 
-void CodexAgent::readOutput() {
-  QProcess* const reading = m_process;
-  m_pending += reading->readAllStandardOutput();
-  qsizetype from = 0;
-  for (qsizetype newline = m_pending.indexOf('\n'); newline >= 0; newline = m_pending.indexOf('\n', from)) {
-    const qsizetype length = newline - from;
-    if (length <= kMaxLine) {
-      const QByteArray line = QString::fromUtf8(m_pending.constData() + from, length).toUtf8();
-      const std::string events((*m_stream)->feed_line(rust::Str(line.constData(), static_cast<std::size_t>(line.size()))));
-      handle(eventsOf(events));
-      if (m_process != reading) {
-        return; // the conversation was ended meanwhile
-      }
-    } else {
-      qWarning().noquote() << QStringLiteral("Chat: an output line of Codex of %1 bytes was skipped").arg(length);
-    }
-    from = newline + 1;
-  }
-  m_pending.remove(0, from);
-  if (m_pending.size() > kMaxLine) {
-    qWarning().noquote() << QStringLiteral("Chat: an output line of Codex over %1 bytes was skipped").arg(kMaxLine);
-    m_pending.clear();
-  }
-}
-
-void CodexAgent::processEnded(int code) {
-  QProcess* process = m_process;
-  if (process == nullptr) {
-    return;
-  }
-  m_stopTimer->stop();
-  if (process->bytesAvailable() > 0) {
-    readOutput();
-    if (m_process != process) {
-      return;
-    }
-  }
-  const bool stopped = m_stopping;
-  const QString errors = lastLines(m_errors);
-  m_process = nullptr;
-  m_stream.reset();
-  m_stopping = false;
-  process->deleteLater();
-  qInfo().noquote() << QStringLiteral("Chat: Codex ended (exit %1%2)%3")
-                           .arg(code)
-                           .arg(stopped ? QStringLiteral(", stopped") : QString())
-                           .arg(errors.isEmpty() ? QString() : QStringLiteral(": ") + errors);
-  emit exited(code, errors, stopped);
-}
-
 void CodexAgent::stop() {
   if (!running()) {
     return;
@@ -620,32 +401,12 @@ void CodexAgent::stop() {
   qInfo().noquote() << QStringLiteral("Chat: stopping Codex (turn/interrupt)");
   m_stopTimer->start(kStopMs);
   QString error;
-  if (!control({{QStringLiteral("op"), QStringLiteral("interrupt")}}, &error)) {
+  if (!tell({{QStringLiteral("op"), QStringLiteral("interrupt")}}, &error)) {
     qInfo().noquote() << QStringLiteral("Chat: Codex's turn could not be interrupted (%1); ending it").arg(error);
     emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
                      {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
     m_process->kill();
   }
-}
-
-void CodexAgent::shutdown() {
-  if (m_process == nullptr) {
-    return;
-  }
-  QProcess* process = m_process;
-  m_process = nullptr;
-  m_stream.reset();
-  m_stopTimer->stop();
-  process->disconnect(this);
-  if (process->state() == QProcess::NotRunning) {
-    process->deleteLater();
-    return;
-  }
-  // The end of its input ends the app server; one that does not end soon
-  // is ended, also when this agent is deleted meanwhile (mitcad#5208).
-  process->closeWriteChannel();
-  letEnd(process);
-  qInfo().noquote() << QStringLiteral("Chat: Codex's conversation closed");
 }
 
 } // namespace mitcad::agent

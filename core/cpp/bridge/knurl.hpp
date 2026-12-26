@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/knurl.rs (mitcad#4614): knurls.
+// C++ half of core/ffi-kernel/src/kernel/knurl.rs (mitcad#4614): knurls.
 
 #include <cstdint>
 #include <memory>

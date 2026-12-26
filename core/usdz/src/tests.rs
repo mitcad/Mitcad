@@ -296,6 +296,7 @@ fn checks_the_animation() {
 /// `tools/usdz-check/animated-sample.json`; `docs/development.md`, *USDZ
 /// files*).
 #[test]
+#[ignore = "writes a file for OpenUSD: docs/development.md, USDZ files"]
 fn animated_sample_for_validators() {
     if let Ok(path) = std::env::var("MITCAD_USDZ_ANIMATED_SAMPLE") {
         std::fs::write(path, write(&animated_scene()).unwrap()).unwrap();

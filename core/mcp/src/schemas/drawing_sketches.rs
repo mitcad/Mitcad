@@ -22,7 +22,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
     let sketch = json!({"type": "integer", "minimum": 1, "description": "The sketch's number in the view (the add_drawing_sketch result's sketch)"});
     let spec = match name {
         "add_drawing_sketch" => json!({
-            "description": "Adds an empty parametric sketch under a drawing view, in true size (the view's scale, place and turn are applied when it is drawn); nothing of it drives the design. With project, the lines, circles and arcs the view draws come in as linked reference curves that follow their edges. One undo step. Result: the new sketch's number and name.",
+            "description": "Adds an empty parametric sketch under a drawing view, in true size (the view's scale, place and turn are applied when it is drawn); nothing of it drives the design. With project, the lines, circles and arcs the view draws come in as linked reference curves that follow their edges; on a model space view the lines, arcs, circles and polyline segments of its 2D drafting, block references' contents too. One undo step. Result: the new sketch's number and name.",
             "properties": {
                 "drawing": drawing,
                 "view": view,
@@ -35,14 +35,14 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "edit_drawing_sketch" => json!({
-            "description": "Edits a sketch under a drawing view: the edits in order, then the sketch solved in true size. One undo step, refused as a whole when the sketch no longer solves or a new constraint contradicts or repeats the others. Points are sheet points in millimetres, or a sketch point's id (p3). Result: what was made and removed, the freedom left and warnings (a projected line whose edge the view no longer shows).",
+            "description": "Edits a sketch under a drawing view: the edits in order, then the sketch solved in true size. One undo step, refused as a whole when the sketch no longer solves or a new constraint contradicts or repeats the others. Points are sheet points in millimetres, or a sketch point's id (p3). Result: what was made and removed, the freedom left and warnings (a projected line whose edge or drafted line the view no longer shows).",
             "properties": {
                 "drawing": drawing,
                 "view": view,
                 "sketch": sketch,
                 "edits": {
                     "type": "array",
-                    "description": "The edits, each an object with its op: line {points, construction}, circle {center, through}, arc {center, start, end}, rectangle {corners}, project {at or pick}, constraint {constraint}, dimension {dimension, value, driven, text}, set_value {dimension, value}, move {point, to}, delete {items or at}, pen {curves or at, width, pattern}, hide {curves or at, hidden}, construction {curves or at, construction}, constrain {kind, at}, dimension_at {at, value, text}, hatch {at, angle, spacing}",
+                    "description": "The edits, each an object with its op: line {points, construction}, circle {center, through}, arc {center, start, end}, rectangle {corners}, project {at or pick; on a model space view at or drafted, as the drafting_viewport_curve query gives it}, constraint {constraint}, dimension {dimension, value, driven, text}, set_value {dimension, value}, move {point, to}, delete {items or at}, pen {curves or at, width, pattern}, hide {curves or at, hidden}, construction {curves or at, construction}, constrain {kind, at}, dimension_at {at, value, text}, hatch {at, angle, spacing}",
                     "items": {
                         "type": "object",
                         "properties": {

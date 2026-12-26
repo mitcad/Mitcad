@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/motion_contact.rs.
+// C++ half of core/ffi-kernel/src/kernel/motion_contact.rs.
 
 #include "bridge/shape.hpp"
 #include "rust/cxx.h"

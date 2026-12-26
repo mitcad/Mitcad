@@ -72,8 +72,10 @@
 
 #include <functional>
 
+#include <QHash>
 #include <QImage>
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -114,6 +116,12 @@ public:
     std::function<void()> saveAsCopy;
     // The window's project now (its folder, its kind).
     std::function<ProjectState()> project;
+    // Whether a window has the design file `path` open (its edit lock is
+    // that window's, not an upload's to release).
+    std::function<bool(const QString& path)> designOpen;
+    // Finish Edit in Place, asking about unsaved changes: the band's button
+    // when someone asks for the edit lock the mode holds.
+    std::function<void()> finishInPlace;
   };
 
   CloudController(QMainWindow& window, ProjectIndicator& indicator, Host host, QObject* parent = nullptr);
@@ -205,31 +213,87 @@ public:
   // page in MitCad Cloud, signed in through a one-time link where it can.
   void openProjectPage();
 
-  // The window's project and design.
+  // The window's project and design. A design that leaves the window which
+  // stays open (mitcad#6925) releases its edit lock as windowClosing does,
+  // and takes its band and read-only state with it: another design shown, a
+  // project other than its own, or designClosed, an untitled design in its
+  // place (the last design closed to the Start page).
   void projectChanged(const ProjectState& project);
   void designShown(const QString& path);
+  void designClosed();
   // A save of `path`, queued and uploaded. `picture`: the 3D view for the
   // project's `.mitcad/preview.png` (mitcad#2357, CloudPreview.hpp; null:
   // none), made into its PNG and written on a thread when it changed; the
   // upload waits for it, so the picture goes with the save. Logs "Cloud:
   // preview written: .mitcad/preview.png (<w> x <h>, <n> kB), <n> waiting",
   // "Cloud: preview unchanged" or "Cloud: preview not written: <why>".
-  void designSaved(const QString& path, const QImage& picture = QImage());
+  // `over`: the SHA-256 of what the file was when the window last compared
+  // it before the write ("": no file, or not compared). A newer version an
+  // update put there since is not taken for the save's own: the upload asks
+  // (mitcad#6895). Returns what the user was told when the save could not be
+  // queued ("" otherwise).
+  QString designSaved(const QString& path, const QImage& picture = QImage(), const QString& over = QString());
+  // Whether `path` is in this window's MitCad Cloud project, so that
+  // designSaved queues it.
+  bool holds(const QString& path) const;
   // Designs written into the MitCad Cloud working copy at `root` without
   // opening them (Duplicate Design, mitcad#6254; `paths`: the linked ones
   // it brings along first, mitcad#6383): queued and uploaded in that order;
-  // this window's project as designSaved does.
-  void designsAdded(const QString& root, const QStringList& paths);
+  // this window's project as designSaved does. Also a linked design of
+  // another project that this window wrote (Edit in Place, mitcad#6898):
+  // `over` as in designSaved, with one path; the answer as there. A save
+  // there that needs a choice is said in the status bar: that project's own
+  // window asks.
+  QString designsAdded(const QString& root, const QStringList& paths, const QString& over = QString());
   // The working copy whose picture a save of `path` writes: this window's
   // MitCad Cloud project while MitCad Cloud is on ("" any other project or
   // file, cloudpreview::rootFor).
   QString previewRoot(const QString& path) const;
-  // The window closes: the design's lock is released.
+  // The window closes: the design's lock is released, by a task of the
+  // application's own that the window does not wait for (mitcad#6469), after
+  // an upload still under way. The destructor leaves that upload, and the
+  // other work on the working copy, to end by itself too (mitcad#6484), and
+  // so every other task (mitcad#6498): a report, a registration, a copy of a
+  // Community project and a sign-out go on, the rest is stopped.
   void windowClosing();
+  // What came of work a closed window left, in the status bar of a window
+  // still open (the active one first); nothing without one.
+  static void tellOpenWindow(const QString& text, bool warning);
 
   // A link of the open design (its path as saved) to a file of the project
   // the user cannot read (A7).
   bool linkWithoutAccess(const QString& link) const;
+
+  // Another design written from this window (mitcad#6900): a linked design
+  // edited in place without a tab of its own, or one the Bill of Materials
+  // of the project sets a cell of. holdLock takes its edit lock as its own
+  // tab does and holds it, renewed as the window's own, until releaseHeld.
+  // Not `allowed`, with `refusal` in words ("" canceled), when someone else
+  // holds it or the user can only read the design. Allowed without a lock
+  // where a design opens without one: outside a MitCad Cloud project, not
+  // uploaded yet, signed out, or the service out of reach (then asked for
+  // again at each renewal). It waits for the answer, with a dialog that
+  // Cancel ends. A request for a lock held for Edit in Place shows in the
+  // band; a lock someone took over is said in the status bar. Logs "Cloud:
+  // holds the edit lock of <file> for Edit in Place" (or "the Bill of
+  // Materials"), "Cloud: <file> not taken for ...: <why>" and "Cloud:
+  // released the edit lock of <file> taken for ...".
+  enum class LockUse { EditInPlace, BillOfMaterials };
+  struct WriteLock {
+    bool allowed = true;
+    QString refusal;
+  };
+  WriteLock holdLock(const QString& path, LockUse use);
+  // Released after the work under way on the working copy, such as the
+  // upload of what was saved; nothing when this window holds none for `use`
+  // (the list may set a design that is edited in place, whose lock stays).
+  void releaseHeld(const QString& path, LockUse use);
+  // Why the designs `files` (absolute paths) of the working copy at `root`
+  // cannot be set from the Bill of Materials, by path, those that can be
+  // left out: someone else holds the edit lock, or the user can only read
+  // them. Asks the service once per design, with a dialog that Cancel ends;
+  // out of reach, only the user's right counts.
+  QHash<QString, QString> readOnlyDesigns(const QString& root, const QStringList& files);
 
   bool isReadOnly() const { return !m_readOnlyReason.isEmpty(); }
   const QString& readOnlyReason() const { return m_readOnlyReason; }
@@ -277,8 +341,18 @@ private:
   // While off it answers "MitCad Cloud is off" without sending, unless
   // `connecting`: the step that connects (the app's identity registered)
   // or the sign-out's revocation right after turning off.
+  // `queue`: the version queue the task waits in ("" the command's own,
+  // writtenCopy).
   RemoteTask* run(const QJsonObject& command, std::function<void(const QJsonObject& answer)> done,
-                  bool connecting = false);
+                  bool connecting = false, const QString& queue = QString());
+  // run() waited for, under a progress dialog `label`. Canceled there, the
+  // answer has the class "cancelled" and `late` gets the task's own when it
+  // comes.
+  QJsonObject ask(const QJsonObject& command, const QString& label, const QString& queue,
+                  std::function<void(const QJsonObject& answer)> late);
+  // Waits, under a progress dialog `label` once it takes longer, until
+  // `completed`; false when it was canceled first.
+  bool waitUntil(const std::function<bool()>& completed, const QString& label);
   void keepSession(const QJsonObject& answer);
   void storeToken(const QString& token);
   void resume();
@@ -306,14 +380,58 @@ private:
   // then the upload (designSaved).
   void savePreview(const QString& root, const QImage& picture);
   void upload();
+  // The edit locks an upload took for designs open in no window
+  // (`uploaded`'s `locks`), released: a linked design saved from the design
+  // that links it has no window to do it (mitcad#6898).
+  void releaseUploadLocks(const QString& root, const QJsonObject& uploaded);
   void afterUpload(const QJsonObject& answer);
   void askChoices();
   void setStatus(const QJsonObject& status);
   void refreshStatus();
   void updateIndicator();
+  // A window closed while an upload, an update or a choice ran in this
+  // working copy left it to end by itself (mitcad#6484): this window's own
+  // tasks wait for it in the copy's queue, and once it has ended the state
+  // is read again, and the design when its file was replaced.
+  void followLeftTasks();
+  void leftTaskEnded(const QJsonObject& answer);
 
+  // The design leaves the window: its lock released, all that is known of
+  // it forgotten (the band is the caller's).
+  void letDesignGo();
+  // Whether a window shows `design` now.
+  static bool shownInWindow(const QString& design);
+  // An upload stored saves of designs closed meanwhile, which took their
+  // locks again: released.
+  void releaseSent(const QString& root, const QJsonObject& answer);
   void checkLock();
   void showLock(const QJsonObject& answer);
+  // The answer about the lock of `design` of the working copy `root`: shown
+  // while the design is, else a lock it gave is released.
+  void showLockOf(const QString& root, const QString& design, const QJsonObject& answer);
+
+  // An edit lock held for another design than the window's (holdLock).
+  struct HeldLock {
+    QString root;   // its working copy
+    QString fileId; // its file, for the live events
+    LockUse use = LockUse::EditInPlace;
+    bool mine = false; // the service said so; false: not reached yet, or lost
+    QString holder;    // who has it instead, as told to the user
+    QJsonObject state; // the service's LockState while `mine`
+  };
+  // The working copy `file` is in: this window's or another one ("" none,
+  // or MitCad Cloud is off).
+  QString workingCopyOf(const QString& file) const;
+  // The window's controller that holds `file` with holdLock (null none).
+  static CloudController* holderOf(const QString& file);
+  // Every held lock asked for again: its renewal, and the way one that was
+  // out of reach is taken.
+  void renewHeld();
+  void heldAnswered(const QString& file, const QString& root, const QJsonObject& answer);
+  // The lock is the held design's: a renewal, an event or an upload that
+  // took it said so. Then the one that someone else has.
+  void heldTaken(HeldLock& held, const QString& file, const QJsonObject& state);
+  void heldLost(const QString& file, const QString& holder);
   void pollEvents();
   void handleEvent(const QJsonObject& event);
   void updateBand();
@@ -365,6 +483,9 @@ private:
   QStringList m_linkedNoAccess;  // linked files the user cannot read
   QString m_readOnlyReason;
   QString m_letButton; // the band's "Let … Edit" while a request is shown
+  QMap<QString, HeldLock> m_held; // holdLock's, by the design's path
+  QTimer* m_heldTimer = nullptr;
+  QString m_heldAsked; // the held design whose request the band shows ("" none)
   bool m_movedShown = false; // the band shows a moved project's notice (mitcad#2467)
   // A design published from this window (mitcad#2470): the band's notice
   // ("" none) and its project's page, until Dismiss.

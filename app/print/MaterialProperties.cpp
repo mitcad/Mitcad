@@ -30,6 +30,7 @@
 
 #include "../framework/AppSettings.hpp"
 #include "../framework/Command.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/Numbers.hpp"
@@ -38,6 +39,7 @@
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "PrintLibrary.hpp"
+#include "RubberProperties.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -178,6 +180,11 @@ MaterialPropertiesBox::MaterialPropertiesBox(QWidget* parent) : QWidget(parent) 
   box->setContentsMargins(0, 0, 0, 0);
   m_rows = new QWidget;
   box->addWidget(m_rows);
+  // A rubber's law (mitcad#6862), under the other groups.
+  m_rubber = new RubberBox;
+  box->addWidget(m_rubber);
+  connect(m_rubber, &RubberBox::changeRequested, this, &MaterialPropertiesBox::changeRequested);
+  connect(m_rubber, &RubberBox::fieldsChanged, this, &MaterialPropertiesBox::fieldsChanged);
   // Where the values came from, and that they are typical (mitcad#1213).
   m_reference = new QLabel;
   m_reference->setObjectName(QStringLiteral("materialReference"));
@@ -197,6 +204,10 @@ MaterialPropertiesBox::MaterialPropertiesBox(QWidget* parent) : QWidget(parent) 
   rebuild();
 }
 
+void MaterialPropertiesBox::setQuery(std::function<QJsonObject(const QJsonObject&)> query) {
+  m_rubber->setQuery(std::move(query));
+}
+
 void MaterialPropertiesBox::setUnits(const MaterialUnits& units) {
   const bool same = units.system == m_units.system && units.temperature == m_units.temperature &&
                     units.properties == m_units.properties && units.curves == m_units.curves &&
@@ -204,6 +215,7 @@ void MaterialPropertiesBox::setUnits(const MaterialUnits& units) {
   m_units = units;
   if (!same) {
     rebuild();
+    m_rubber->setUnits(units);
   }
   setMaterial(m_fieldsShown, m_editable, m_printing);
 }
@@ -453,6 +465,18 @@ void MaterialPropertiesBox::applyVisibility() {
     }
     label->setVisible(any);
   }
+  const bool rubber = m_search.isEmpty() || RubberBox::matches(m_search);
+  m_rubber->setVisible(rubber);
+  anyShown = anyShown || rubber;
+  // Its labels in one column with those above.
+  int labels = 0;
+  for (const Field& field : std::as_const(m_fields)) {
+    labels = std::max(labels, field.label->isVisibleTo(this) ? field.label->sizeHint().width() : 0);
+  }
+  for (const Curve& curve : std::as_const(m_curves)) {
+    labels = std::max(labels, curve.label->isVisibleTo(this) ? curve.label->sizeHint().width() : 0);
+  }
+  m_rubber->setLabelWidth(labels);
   // Where the values came from and that they are typical: with the values.
   const bool lines = m_search.isEmpty() || anyShown;
   m_reference->setVisible(lines && !m_reference->text().isEmpty());
@@ -488,6 +512,7 @@ void MaterialPropertiesBox::setMaterial(const QJsonObject& fields, bool editable
                                                 QAbstractItemView::AnyKeyPressed | QAbstractItemView::SelectedClicked
                                           : QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
   }
+  m_rubber->setRubber(text(fields, "id"), properties, editable);
   const QString reference = materialReferenceText(fields);
   m_reference->setText(reference.isEmpty() ? QString() : tr("Source: %1").arg(reference));
   applyVisibility();
@@ -569,6 +594,7 @@ QStringList MaterialPropertiesBox::places(const QString& prefix,
       lines << QStringLiteral("%1 %2 remove at %3").arg(prefix, named, at(curve.remove, curve.remove->rect().center()));
     }
   }
+  lines << m_rubber->places(prefix, at);
   return lines;
 }
 
@@ -819,6 +845,9 @@ void MaterialDatasetDialog::showEvent(QShowEvent* event) {
 }
 
 void MaterialDatasetDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

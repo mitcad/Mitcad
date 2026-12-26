@@ -9,9 +9,10 @@
 # 1280 x 800 window:
 #
 #   1. Thermal Settings: Over Time, 30 minutes from 20 °C;
-#   2. Heat Generation, opened from its Browser row: a table from the CSV
-#      file heater.csv (on for ten minutes, then off); opened again it is
-#      On for a Time;
+#   2. Heat Generation, opened from its Browser row: a table from a file
+#      that is none, notes.csv, refused with the reason (mitcad#6591), then
+#      from the CSV file heater.csv (on for ten minutes, then off); opened
+#      again it is On for a Time;
 #   3. Solve: the steps in the log;
 #   4. Results: the last time, 10 minutes typed into Time, Time to reach a
 #      temperature (30 °C, and 50 °C that no place reaches), Animate over
@@ -22,9 +23,14 @@
 #
 # The block's temperature is known (simulate-thermal-over-time.json): 41.0 °C
 # at 10 minutes, 30 °C after 2.6 minutes, 20.3 °C at the end.
+# A panel's note and table are logged as shown, a temperature or a time and its
+# unit kept together with a no-break space (mitcad#6603, mitcad#6612); the
+# "Simulation ..." lines have ordinary ones.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
+# The quoted character is a no-break space.
+set nbsp ' '
 command view.fit
 wait-idle
 
@@ -78,6 +84,18 @@ wait-log '^Panel Heat Generation action time_file[.]0 at '
 click-logged '^Panel Heat Generation action time_file[.]0 at '
 focus-dialog '^Import Times and Factors$'
 key ctrl+a
+type "${MITCAD_TEST_WORK}/notes.csv"
+sleep 300
+key Return
+focus-main
+wait-log '^Status error: Could not import notes[.]csv[.] Line 2 of the file is not a time and a factor[.] The file needs a column of times [(]min[)] and one of factors[.]$' 20
+expect-input-text time_table '^$'
+wait-idle
+expect-no-log '^Simulation times imported'
+mark
+click-logged '^Panel Heat Generation action time_file[.]0 at '
+focus-dialog '^Import Times and Factors$'
+key ctrl+a
 type "${MITCAD_TEST_WORK}/heater.csv"
 sleep 300
 key Return
@@ -114,6 +132,7 @@ command simulate.results
 wait-log '^Simulation results panel: Thermal1, solved$'
 wait-log '^Simulation whole time: Highest of the whole time: 41([.][0-9])? °C at 10 min$'
 wait-log '^Simulation whole time: Lowest of the whole time: 20 °C at 0 min$'
+wait-log '^Panel Results note whole_time: Highest of the whole time: 41([.][0-9])?${nbsp}°C at 10${nbsp}min\s+Lowest of the whole time: 20${nbsp}°C at 0${nbsp}min\s'
 wait-log '^Simulation legend: Temperature at 30 min: 20[.][34] °C to 20[.][34] °C; '
 mark
 type-in '^Panel Results input time at ' '10'
@@ -150,7 +169,7 @@ mark
 command simulate.temperature_history
 wait-log '^Simulation temperature over time panel: Thermal1, Time [(]min[)] / Temperature [(]°C[)]: curves P1, P2; [0-9]+ points, x 0 to 30, y 20 to 41'
 wait-log '^Panel Temperature over Time chart curves: Time [(]min[)] / Temperature [(]°C[)]: curves P1, P2; '
-wait-log '^Panel Temperature over Time table values: P1 [|] P2; 0 min: 20 °C [|] 20 °C; '
+wait-log '^Panel Temperature over Time table values: P1 [|] P2; 0${nbsp}min: 20${nbsp}°C [|] 20${nbsp}°C; '
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/simulate-thermal-over-time-curves-${MITCAD_TEST_LAYOUT}.png'
 button '^Close$'
@@ -188,4 +207,4 @@ mark
 button '^OK$'
 wait-log '^Simulation thermal settings of Thermal1: steady$'
 wait-idle
-expect-never 'TestDriver: FAIL|Simulation study refused|Simulation thermal condition refused|Simulation times not imported|Simulation time animation: ended|Simulation solve [^ ]+ (refused|stopped)'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation thermal condition refused|Simulation time animation: ended|Simulation solve [^ ]+ (refused|stopped)'

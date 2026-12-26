@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print/MaterialProperties.cpp app/print/MaterialsDialog.cpp app/view/ViewController.cpp
-# check-all sources: core/model/src/material.rs core/model/src/material_units.rs core/model/src/material_exchange.rs
-# check-all sources: core/model/src/material_dataset.rs core/model/src/document/material_import.rs
+# check-all sources: core/model-leaves/src/material.rs core/model-leaves/src/material_units.rs core/model-leaves/src/material_exchange.rs
+# check-all sources: core/model-leaves/src/material_dataset.rs core/model-commands/src/document/material_import.rs
 # check-all sources: core/model-api/src/materials.rs third_party/material-properties tools/cli
 # Materials' mechanical and thermal properties (mitcad#1213) through the
 # real UI, in an inch design of one box with a material of its own, Shop

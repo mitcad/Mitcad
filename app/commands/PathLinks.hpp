@@ -26,6 +26,19 @@ namespace mitcad::cmd {
 // of the path; empty for edges, fixed curves and a helix.
 QString pathLinkKey(const QJsonValue& path);
 
+// The component a path's links lead to and the occurrence it is seen at.
+struct PathLinkHome {
+  QString component = QStringLiteral("C0");
+  QString occurrence; // empty: the root
+};
+
+// Where the links of a feature's path lead (mitcad#6471), from the
+// `components` query: an edited feature's saved target (`keptLinks`, its
+// `datum_links`; empty for a new feature) while that occurrence is in the
+// design, none when its links name none; else the active component where the
+// view shows it (seenOccurrencePath).
+PathLinkHome pathLinkHome(const QJsonObject& components, const QJsonObject& keptLinks);
+
 // Adds to `datumLinks` the link of each pick of `items` that is a curve
 // feature, a sketch or a sketch curve of another component than `active`
 // (`componentOf` gives an occurrence path's component): from the

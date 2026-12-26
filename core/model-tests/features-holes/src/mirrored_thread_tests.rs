@@ -5,7 +5,8 @@
 //! part, as it lists a tapped hole's (mitcad#2501). A copy of the
 //! cylinder alone (a mirror of the boss without the thread, a mirror of
 //! the body made before the thread) has none, and a copy a Thread of its
-//! own threads is listed under that Thread only.
+//! own threads is listed under that Thread only. The copies of a Move with
+//! Copy and of a Derive have it alike (mitcad#6635).
 
 use serde_json::{Value, json};
 
@@ -333,4 +334,114 @@ fn a_copy_with_a_thread_of_its_own_is_listed_under_it_only() {
     assert_eq!(threads[1]["feature"], own.to_string(), "{threads:?}");
     assert_eq!(threads[1]["face"], copy, "{threads:?}");
     assert_eq!(threads[1]["designation"], "M10x1.25", "{threads:?}");
+}
+
+/// A Move with Copy of `body`, `x` along X.
+fn copy_along_x(body: &str, x: f64) -> Value {
+    json!({"type": "move", "bodies": [body], "copy": true,
+           "transform": {"type": "translate_xyz", "x": x, "y": 0, "z": 0}})
+}
+
+/// The listed threads as (feature, body, face), in the order of the faces.
+fn listed(threads: &[Value]) -> Vec<(String, String, String)> {
+    let text = |thread: &Value, key: &str| thread[key].as_str().unwrap().to_owned();
+    let mut listed: Vec<_> = threads
+        .iter()
+        .map(|t| (text(t, "feature"), text(t, "body"), text(t, "face")))
+        .collect();
+    listed.sort_by(|a, b| a.2.cmp(&b.2));
+    listed
+}
+
+fn entry(feature: &str, body: &str, face: &str) -> (String, String, String) {
+    (feature.to_owned(), body.to_owned(), face.to_owned())
+}
+
+#[test]
+fn copies_of_a_move_and_a_derive_after_the_thread_have_it() {
+    let (mut b, _) = threaded(json!({"length": 4, "offset": 1}));
+    let moved = "F6:inst1(F4:side(c1))";
+    let again = "F7:inst1(F6:inst1(F4:side(c1)))";
+    let derived = "F8:inst1(F7:inst1(F6:inst1(F4:side(c1))))";
+    for (face, x) in [(moved, 50.0), (again, 90.0), (derived, 90.0)] {
+        cylinder(&b.doc, face, [x, 10.0]);
+    }
+    // Moved with Copy, that copy again, and the last one derived.
+    add(&mut b.doc, copy_along_x("F2.b0", 40.0));
+    add(&mut b.doc, copy_along_x("F6.b0", 40.0));
+    add(&mut b.doc, json!({"type": "derive", "bodies": ["F7.b0"]}));
+    let threads = cosmetic(&b.doc);
+    assert_eq!(
+        listed(&threads),
+        [
+            entry("F5", "F2.b0", SIDE),
+            entry("F5", "F6.b0", moved),
+            entry("F5", "F7.b0", again),
+            entry("F5", "F8.b0", derived),
+        ],
+        "{threads:?}"
+    );
+    // Each measured on the copy, with the thread's part.
+    for (face, x) in [(SIDE, 10.0), (moved, 50.0), (again, 90.0), (derived, 90.0)] {
+        let thread = threads.iter().find(|t| t["face"] == face).unwrap();
+        assert_eq!(thread["designation"], "M10x1.5", "{threads:?}");
+        assert_eq!(thread["class"], "6g", "{threads:?}");
+        assert!(near(&thread["start"], [x, 10.0, 25.0]), "{threads:?}");
+        assert!(near(&thread["end"], [x, 10.0, 21.0]), "{threads:?}");
+    }
+}
+
+#[test]
+fn copies_of_a_move_and_a_derive_before_the_thread_have_none() {
+    let mut b = bossed();
+    add(&mut b.doc, copy_along_x("F2.b0", 40.0));
+    add(&mut b.doc, json!({"type": "derive", "bodies": ["F2.b0"]}));
+    let thread = add(
+        &mut b.doc,
+        json!({"type": "thread", "faces": [{"body": "F2.b0", "face": SIDE}],
+               "thread": {"designation": "M10x1.5", "class": "6g"}}),
+    );
+    // Nor has a copy made after the thread of the plain copy.
+    add(&mut b.doc, copy_along_x("F5.b0", 40.0));
+    assert!(
+        faces(&b.doc, "F8.b0")
+            .iter()
+            .any(|f| f == "F8:inst1(F5:inst1(F4:side(c1)))")
+    );
+    let threads = cosmetic(&b.doc);
+    assert_eq!(
+        listed(&threads),
+        [entry(&thread.to_string(), "F2.b0", SIDE)],
+        "{threads:?}"
+    );
+}
+
+#[test]
+fn a_copy_of_a_copy_has_the_nearer_thread_only() {
+    // The threaded boss moved with Copy (F6) and that copy again (F7); then
+    // the first copy threaded by hand (Thread2, F8) and copied once more
+    // (F9): that one has Thread2's thread, the copy made before it the
+    // boss'.
+    let (mut b, _) = threaded(json!({}));
+    let copy = "F6:inst1(F4:side(c1))";
+    add(&mut b.doc, copy_along_x("F2.b0", 40.0));
+    add(&mut b.doc, copy_along_x("F6.b0", 40.0));
+    let own = add(
+        &mut b.doc,
+        json!({"type": "thread", "faces": [{"body": "F6.b0", "face": copy}],
+               "thread": {"designation": "M10x1.25", "class": "6g"}}),
+    );
+    assert_eq!(own, FeatureUid(8));
+    add(&mut b.doc, copy_along_x("F6.b0", 80.0));
+    let threads = cosmetic(&b.doc);
+    assert_eq!(
+        listed(&threads),
+        [
+            entry("F5", "F2.b0", SIDE),
+            entry("F8", "F6.b0", copy),
+            entry("F5", "F7.b0", "F7:inst1(F6:inst1(F4:side(c1)))"),
+            entry("F8", "F9.b0", "F9:inst1(F6:inst1(F4:side(c1)))"),
+        ],
+        "{threads:?}"
+    );
 }

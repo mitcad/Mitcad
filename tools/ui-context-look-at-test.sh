@@ -8,7 +8,10 @@
 # makes (tools/ui-scripts/context-look-at.json): a right click on the
 # cylindrical side of a cylinder offers no Look At; on the planar top of a
 # block in a component it offers Look At before Measure, which turns the
-# camera to look down the face's normal (logged).
+# camera to look down the face's normal (logged). The navigation bar's
+# Look At then shows the block's faces from orbited views, a turned
+# occurrence's face, a construction plane and the origin planes upright: the
+# camera's up is checked with its direction (mitcad#6565).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-context-look-at-test.sh
@@ -31,5 +34,5 @@ for _ in $(seq 1 600); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'context Look At driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' "Look At in a planar face's context menu, not in a cylindrical one's"
+ui_expect_log 'TestDriver: done' "Look At in a planar face's context menu, not in a cylindrical one's; faces and planes upright"
 ui_finish 'UI Look At in the context menu'

@@ -28,14 +28,17 @@
 //! the design's parameters that breaks a rule fails the part with the
 //! rule's name.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
 use super::extrude::Operation;
-use super::{BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput};
-use super::{FeatureDef, References};
+use super::{
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo,
+    FeatureOutput,
+};
+use super::{FeatureDef, References, is_false};
 use crate::build::{BuildMeta, LibrarySourceDef, SourceId};
 use crate::datum::Datum;
 use crate::document::DocState;
@@ -169,6 +172,11 @@ pub struct DerivedPartDef<P = ParamId> {
     /// manifest's `parts`); every body when empty.
     #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<String>,
+    /// The source's cosmetic threads built modeled (mitcad#6716, Modeled
+    /// Threads, `crate::modeled_threads`). A design file has it at its top
+    /// level, so that a MitCad without the choice opens the design.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub modeled_threads: bool,
 }
 
 /// How far an end is cut back (mitcad#2243), mm; a missing end is not.
@@ -295,6 +303,7 @@ impl<P> DerivedPartDef<P> {
             cuts,
             cut_back,
             bodies: self.bodies.clone(),
+            modeled_threads: self.modeled_threads,
         })
     }
 }
@@ -349,6 +358,16 @@ impl FeatureInfo for DerivedPartDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its source's bodies and names and its cuts'
+        // directions are read again.
+        false
+    }
 }
 
 /// An end's angle: from 0 up to (not including) 90 degrees.
@@ -392,6 +411,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
 /// A source's design evaluated: its visible bodies placed in its
 /// coordinates, their names, and its mount frames.
 #[doc(hidden)]
+#[derive(Clone)]
 pub struct Evaluated<S> {
     pub bodies: Vec<S>,
     /// Each body's id in the source, when it is a body of the source's
@@ -409,6 +429,66 @@ pub struct Evaluated<S> {
     /// of several parts gives them as frames of its own, on which a joint
     /// between two of its parts joins them where they are inserted.
     pub joints: BTreeMap<String, Transform>,
+}
+
+/// A source's design in a part's row with the part's values, what it
+/// evaluates to, and how many of its threads stayed cosmetic where they were
+/// to be modeled (mitcad#6716).
+#[doc(hidden)]
+pub type SourceEvaluation<S> = (
+    Arc<crate::part_options::ConfiguredSource>,
+    Arc<Evaluated<S>>,
+    usize,
+);
+
+/// All that a source's design in a part depends on within one recompute,
+/// where a source id names one design.
+#[derive(PartialEq)]
+#[doc(hidden)]
+pub struct SourceKey {
+    source: SourceId,
+    config: Option<String>,
+    values: Vec<(String, PartValue)>,
+    pinned: BTreeSet<String>,
+    modeled_threads: bool,
+}
+
+/// The evaluations of sources one recompute keeps at the most: a frame's
+/// fasteners are of a few rows and its members of a few lengths.
+const KEPT_SOURCES: usize = 64;
+
+/// The library sources one recompute has evaluated, the newest last
+/// (mitcad#6088): a wall's 88 screws are one design in one row, evaluated
+/// once for all of them. Shapes are never modified, so the parts share
+/// them, each with face names of its own. Workers share it too
+/// (`recompute/ahead.rs`); two that ask for the same design at the same
+/// time may both evaluate it.
+#[doc(hidden)]
+pub struct SourceEvaluations<S>(Mutex<VecDeque<(SourceKey, SourceEvaluation<S>)>>);
+
+impl<S> Default for SourceEvaluations<S> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+impl<S> SourceEvaluations<S> {
+    fn known(&self, key: &SourceKey) -> Option<SourceEvaluation<S>> {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, (configured, evaluated, cosmetic))| {
+                (Arc::clone(configured), Arc::clone(evaluated), *cosmetic)
+            })
+    }
+
+    fn keep(&self, key: SourceKey, evaluation: SourceEvaluation<S>) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.push_back((key, evaluation));
+        while kept.len() > KEPT_SOURCES {
+            kept.pop_front();
+        }
+    }
 }
 
 /// The name of the frame of a source's joint `joint` at its origin `a`
@@ -477,6 +557,32 @@ pub fn evaluate_source<K: Kernel>(
 ) -> Result<Evaluated<K::Shape>, String> {
     let result = crate::recompute::recompute(kernel, state, &mut Cache::default(), None)
         .map_err(|e| e.to_string())?;
+    evaluated_as(kernel, state, &result)
+}
+
+/// [`evaluate_source`] with the source's threads modeled (mitcad#6716,
+/// `crate::modeled_threads`): the design as it was evaluated, what it makes,
+/// and how many of its threads stayed cosmetic.
+#[doc(hidden)]
+pub fn evaluate_source_modeled<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+) -> Result<(DocState, Evaluated<K::Shape>, usize), String> {
+    let mut cache = Cache::default();
+    let modeled = crate::modeled_threads::modeled(state, &mut |state| {
+        crate::recompute::recompute(kernel, state, &mut cache, None)
+    })
+    .map_err(|e| e.to_string())?;
+    let evaluated = evaluated_as(kernel, &modeled.state, &modeled.result)?;
+    Ok((modeled.state, evaluated, modeled.cosmetic))
+}
+
+/// What a source's state evaluated as `result` gives a part.
+fn evaluated_as<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    result: &crate::recompute::Recomputed<K::Shape>,
+) -> Result<Evaluated<K::Shape>, String> {
     let assembly = state.assembly.at_placements(&result.placements);
     let placement = |o: OccurrenceUid| {
         result
@@ -485,20 +591,13 @@ pub fn evaluate_source<K: Kernel>(
             .copied()
             .unwrap_or(Transform::IDENTITY)
     };
-    let owned = |c: ComponentUid| {
-        result
-            .owners
-            .iter()
-            .filter(|(_, owner)| **owner == c)
-            .map(|(b, _)| *b)
-            .collect::<Vec<_>>()
-    };
+    let owned = |c: ComponentUid| result.bodies_of(c);
     let mut bodies = Vec::new();
     let mut ids = Vec::new();
     let mut names = Vec::new();
     let mut sources = Vec::new();
     // Named as the design names them (its stored names, else `Body<n>`).
-    let display = crate::document::display_names(state, &result);
+    let display = crate::document::display_names(state, result);
     for instance in assembly.instances(&placement, &owned) {
         let shown = state
             .body_attributes
@@ -584,7 +683,7 @@ pub fn evaluate_source<K: Kernel>(
             let Ok(local) = crate::joints::resolved_origin_frame(
                 kernel,
                 state,
-                &result,
+                result,
                 entry.component,
                 origin,
             ) else {
@@ -627,13 +726,14 @@ pub(crate) fn mount_frame<S>(
     result
         .output
         .as_ref()
-        .and_then(|o| o.mounts.as_ref())
+        .and_then(|o| o.extras.mounts.as_ref())
         .and_then(|m| crate::build::frame_or_side_middle(m, name))
         .ok_or_else(|| format!("{label} has no frame {name}"))
 }
 
 /// The box of all the shapes, None when the kernel cannot tell.
-pub(crate) fn bounds_of<K: Kernel>(kernel: &K, shapes: &[K::Shape]) -> Option<BoundingBox> {
+#[doc(hidden)]
+pub fn bounds_of<K: Kernel>(kernel: &K, shapes: &[K::Shape]) -> Option<BoundingBox> {
     let mut all: Option<BoundingBox> = None;
     for shape in shapes {
         let b = kernel.bounding_box(shape).ok()??;
@@ -647,12 +747,8 @@ pub(crate) fn bounds_of<K: Kernel>(kernel: &K, shapes: &[K::Shape]) -> Option<Bo
 
 /// The faces of `shape` on the plane at height `z` facing `normal` (+z or
 /// −z): a square end's faces.
-pub(crate) fn end_faces<K: Kernel>(
-    kernel: &K,
-    shape: &K::Shape,
-    z: f64,
-    up: bool,
-) -> Vec<FaceName> {
+#[doc(hidden)]
+pub fn end_faces<K: Kernel>(kernel: &K, shape: &K::Shape, z: f64, up: bool) -> Vec<FaceName> {
     let Ok(faces) = kernel.faces(shape) else {
         return Vec::new();
     };
@@ -833,18 +929,38 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             ));
         }
         let label = format!("{} ({})", source.label(), source.id);
-        let configured =
-            crate::part_options::configure(source, self.config.as_deref(), &values, &pinned)
-                .map_err(|e| format!("{label}: {e}"))?;
+        // The same design in the same row with the same values, evaluated
+        // for another part of this recompute already (mitcad#6088).
+        let evaluations = ctx.env.source_evaluations;
+        let key = SourceKey {
+            source: self.source,
+            config: self.config.clone(),
+            values,
+            pinned,
+            modeled_threads: self.modeled_threads,
+        };
+        let known = evaluations.known(&key);
+        let configured = match &known {
+            Some((configured, ..)) => Arc::clone(configured),
+            None => Arc::new(
+                crate::part_options::configure(
+                    source,
+                    key.config.as_deref(),
+                    &key.values,
+                    &key.pinned,
+                )
+                .map_err(|e| format!("{label}: {e}"))?,
+            ),
+        };
         // The source's rules (mitcad#801): a constant moved is a warning,
         // a bound value that breaks a rule fails the part.
-        if let Some(broken) = configured.broken {
+        if let Some(broken) = &configured.broken {
             return Err(format!("{label}: {}", broken.text));
         }
         for moved in &configured.moves {
             ctx.warn(format!("{label}: {}", moved.text));
         }
-        let state = configured.state;
+        let state = &configured.state;
         let length = match &length_name {
             Some(name) => {
                 let id = state.parameters.find(name).ok_or_else(|| {
@@ -867,7 +983,29 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             None => None,
         };
         let kernel = ctx.kernel;
-        let mut at_length = evaluate_source(kernel, &state).map_err(|e| format!("{label}: {e}"))?;
+        let (evaluated, cosmetic) = match known {
+            Some((_, evaluated, cosmetic)) => (evaluated, cosmetic),
+            None => {
+                let made = if self.modeled_threads {
+                    evaluate_source_modeled(kernel, state)
+                        .map(|(_, evaluated, cosmetic)| (evaluated, cosmetic))
+                } else {
+                    evaluate_source(kernel, state).map(|evaluated| (evaluated, 0))
+                };
+                let (evaluated, cosmetic) = made.map_err(|e| format!("{label}: {e}"))?;
+                let evaluated = Arc::new(evaluated);
+                evaluations.keep(
+                    key,
+                    (Arc::clone(&configured), Arc::clone(&evaluated), cosmetic),
+                );
+                (evaluated, cosmetic)
+            }
+        };
+        // Its threads that stay cosmetic (mitcad#6716).
+        if let Some(kept) = crate::modeled_threads::kept_text(cosmetic) {
+            ctx.warn(kept);
+        }
+        let mut at_length = Evaluated::clone(&evaluated);
         // One part of a library design of several parts (mitcad#2909).
         let missing = at_length.keep_named(&self.bodies);
         if !self.bodies.is_empty() && at_length.bodies.is_empty() {
@@ -969,10 +1107,12 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
         }
         Ok(FeatureOutput {
             changes,
-            source_bodies: at_length.sources,
-            mounts: at_length.mounts,
-            end_tilts: tilts,
-            source_names: at_length.names,
+            extras: Extras {
+                source_bodies: at_length.sources,
+                end_tilts: tilts,
+                source_names: at_length.names,
+                ..Extras::of_mounts(at_length.mounts)
+            },
             ..FeatureOutput::default()
         })
     }

@@ -41,7 +41,7 @@ const Choices kFits = {{QStringLiteral("h"), QStringLiteral("h: No Clearance")},
                        {QStringLiteral("e"), QStringLiteral("e: Easy")},
                        {QStringLiteral("d"), QStringLiteral("d: Loose")}};
 
-// ISO 14's light and medium series (core/model/src/features/shaft_spline/
+// ISO 14's light and medium series (core/model-leaves/src/features/shaft_spline/
 // profile.rs, ISO_14): keys x minor diameter x major diameter.
 Choices iso14Sizes() {
   static const char* const sizes[] = {

@@ -33,7 +33,8 @@ class ImportProgress;
 // a SolidCraft design with its history (import_solidcraft, mitcad#450), or
 // a .dwg drawing's 3D content (import_dwg, mitcad#453), a .3dm model's
 // bodies and blocks (import_3dm, mitcad#1715), an XT file's bodies or
-// assembly (import_xt, mitcad#5979),
+// assembly (import_xt, mitcad#5979), a .par or .psm component's bodies or
+// an .asm assembly (import_par, mitcad#6766),
 // in a process of its own: the application runs itself with
 // --import-worker, and a crash of the geometry kernel cannot take the
 // window with it. The import runs to its end; a progress dialog shows the

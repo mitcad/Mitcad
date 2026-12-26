@@ -1,0 +1,41 @@
+[
+  {"comment": "One board from its Kerf Cuts to a hole seen in both of its shapes (mitcad#6988), alone in the design as a user makes it. Volumes and boxes by hand: 400 x 100 x 18 less a 90° V-fold's kerf at 200, 32 wide and 16 deep, 720000 - 25600 = 694400, still flat."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0], "length": 400, "width": 100, "height": 18, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "kerf_cuts", "body": "F1.b0", "face": "F1:top", "from_face": "F1:side3", "measure_to": "middle", "distance": 200, "radius": 18, "angle": "90 deg", "tool": "tapered_flat", "diameter": 40, "included_angle": "90 deg", "min_thickness": 2}},
+  {"expect": {"body": "F1.b0", "volume": 694400}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [400, 100, 18]}, "tolerance": 1e-06}},
+  {"expect": {"query": {"query": "board_states"}, "none": {"body": "F1.b0"}}},
+
+  {"comment": "Bend Board at 100 %: a corner 202 by 202, the sector of radius 2 under the kerf filled over its 100: 694400 + 100π."},
+  {"cmd": "add_feature", "def": {"type": "bend_board", "bends": [{"kerf_cuts": "F2", "amount": 100}]}},
+  {"expect": {"body": "F1.b0", "volume": 694714.1592653589}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [202, 100, 202]}, "tolerance": 1e-06}},
+
+  {"comment": "Bent, a 10 mm hole through the board 100 from its fixed end, 25π * 18 = 450π less."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [100, 50, 9], "normal": [0, 0, 1]}, "center": [0, 0], "diameter": 10, "height": 30, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"body": "F1.b0", "volume": 693300.4425712435}},
+
+  {"comment": "Switched flat: the board of the Kerf Cuts with the hole in it, 694400 - 450π, and FlattenBoard1 in the timeline."},
+  {"cmd": "switch_board", "body": "F1.b0", "to": "flat"},
+  {"expect": {"body": "F1.b0", "volume": 692986.2833058846, "has_face": "F4:side0", "unique_faces": true}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [400, 100, 18]}, "tolerance": 1e-06}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "some": {"name": "FlattenBoard1", "type": "flatten_board", "status": "ok"}}},
+  {"expect": {"query": {"query": "board_states"}, "some": {"body": "F1.b0", "shape": "flat"}}},
+
+  {"comment": "Switched bent: the board with the hole as it was, and no step of either switch left."},
+  {"cmd": "switch_board", "body": "F1.b0", "to": "bent"},
+  {"expect": {"body": "F1.b0", "volume": 693300.4425712435, "has_face": "F4:side0", "unique_faces": true}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [202, 100, 202]}, "tolerance": 1e-06}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "flatten_board"}}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "bend_again"}}},
+  {"expect": {"query": {"query": "board_states"}, "some": {"body": "F1.b0", "shape": "bent", "last_switch": null}}},
+
+  {"comment": "A block of 20 x 20 joined into the inside corner touches both legs, 40000 more: there is no flat board with it. The switch is refused with the reason and the design stays as it was."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, 18], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "corner": [164, 0], "length": 20, "width": 100, "height": 20, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"body": "F1.b0", "volume": 733300.4425712435}},
+  {"expect": {"command": {"cmd": "switch_board", "body": "F1.b0", "to": "flat"}, "error_contains": "Box2 joins wood across the bend of KerfCuts1: join it to one side of the bend"}},
+  {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"type": "flatten_board"}}},
+  {"expect": {"query": {"query": "board_states"}, "some": {"body": "F1.b0", "shape": "bent", "last_switch": null}}},
+  {"expect": {"body": "F1.b0", "volume": 733300.4425712435}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [202, 100, 202]}, "tolerance": 1e-06}}
+]

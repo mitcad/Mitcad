@@ -49,8 +49,8 @@ use super::mapping::map_params;
 use super::path::{self, SketchCurves};
 use super::sheet_edges::{self, OpeningEdgesRef, ResolvedChain};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -488,6 +488,14 @@ impl FeatureInfo for BoundarySurfaceDef {
     fn creates_bodies(&self) -> bool {
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 /// The continuity of a network's curves of one way (mitcad#4571): only the
@@ -634,8 +642,10 @@ fn one_feature_curve<K: Kernel>(
                 role.not_continuous(),
                 format!(
                     "the curve of {name} is not one continuous curve: {} and {} do not join \
-                     end to end",
-                    pair[0].name, pair[1].name
+                     end to end (separate runs: {})",
+                    pair[0].name,
+                    pair[1].name,
+                    super::intersection_curve::run_count(&pieces)
                 ),
             ));
         }

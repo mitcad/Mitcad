@@ -54,7 +54,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::reference::FaceRef;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    ToolUse, is_false,
 };
 use crate::datum::rotate;
 use crate::ids::BodyUid;
@@ -298,6 +299,14 @@ impl FeatureInfo for EmbossDef {
 
     fn new_component(&self) -> bool {
         self.mode == EmbossMode::NewComponent
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.mode.operation(), &self.default_participants())
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

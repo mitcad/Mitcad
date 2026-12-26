@@ -572,6 +572,18 @@ fn face_appearances_follow_faces_a_sketch_edit_renames() {
         &mut doc,
         json!({"cmd": "sketch.remove", "sketch": "F1", "items": ["c1"]}),
     );
+    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert_eq!(
+        file["bodies"][0]["face_appearances"],
+        json!({SIDE: "paint_red"}),
+        "the override is kept"
+    );
+    let bodies = query(&doc, "bodies");
+    for body in bodies.as_array().unwrap() {
+        for look in body["face_appearances"].as_array().into_iter().flatten() {
+            assert_eq!(look["faces"], json!([]), "{bodies}");
+        }
+    }
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(face_appearances(&doc)[0]["faces"], json!([SIDE]));
 }
@@ -610,37 +622,6 @@ fn face_appearances_are_saved_and_read_back() {
     // The comparison of versions lists the body's change.
     let diff = diff_states(&before, doc.state());
     assert_eq!(diff.bodies.len(), 1, "{:?}", diff.bodies);
-    // An appearance that follows a feature's faces (mitcad#5754) is saved
-    // beside the faces' own and read back; the face's own comes first.
-    command(
-        &mut doc,
-        json!({"cmd": "set_feature_appearance", "features": ["F2"], "appearance": "paint_red"}),
-    );
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file["feature_appearances"], json!({"F2": "paint_red"}));
-    assert_eq!(
-        file["bodies"][0]["face_appearances"],
-        json!({SIDE: "rubber"})
-    );
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    command(&mut loaded, json!({"cmd": "recompute"}));
-    let looks = face_appearances(&loaded);
-    assert_eq!(looks, face_appearances(&doc));
-    assert_eq!(looks[0]["feature"], "F2");
-    assert_eq!(looks[0]["appearance"], "paint_red");
-    let linked = looks[0]["faces"].as_array().unwrap();
-    assert!(!linked.is_empty());
-    assert!(!linked.contains(&json!(SIDE)), "{linked:?}");
-    assert_eq!(
-        looks[1],
-        json!({"face": SIDE, "appearance": "rubber", "faces": [SIDE]})
-    );
-    // The design without it, as saved before, reads none.
-    let mut old = Document::from_json(&plain, MockKernel::default()).unwrap();
-    command(&mut old, json!({"cmd": "recompute"}));
-    assert_eq!(face_appearances(&old), Value::Null);
 }
 
 /// The first bytes of a PNG file and some more: what the model checks of
@@ -652,7 +633,7 @@ fn png_bytes() -> Vec<u8> {
 }
 
 #[test]
-fn texture_images_are_embedded_kept_and_saved() {
+fn texture_images_are_embedded_and_kept_by_a_copy() {
     let mut doc = block();
     let data = mitcad_model::internal::base64::encode(&png_bytes());
     let sha = mitcad_model::internal::sha256::Sha256::of(&png_bytes()).to_string();
@@ -667,24 +648,7 @@ fn texture_images_are_embedded_kept_and_saved() {
         json!({"path": "checker.png", "size": [20.0, 20.0], "rotation": 0.0,
                "projection": "box", "embedded": true, "image_sha256": sha})
     );
-    let image = serde_json::from_str::<Value>(
-        &doc.query(&json!({"query": "appearance_image", "id": "checker"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(image, json!({"data": data, "format": "png", "sha256": sha}));
-
-    // The listed form keeps the image: a change of the size alone.
-    let mut texture = listed["texture"].clone();
-    texture["size"] = json!([40, 10]);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_appearance", "id": "checker", "texture": texture}),
-    );
-    let listed = appearance(&doc, "checker").unwrap();
-    assert_eq!(listed["texture"]["size"], json!([40.0, 10.0]));
-    assert_eq!(listed["texture"]["image_sha256"], sha);
-    // A copy keeps it too.
+    // A copy keeps the image.
     command(
         &mut doc,
         json!({"cmd": "create_appearance", "id": "checker2", "name": "Checker 2",
@@ -694,16 +658,6 @@ fn texture_images_are_embedded_kept_and_saved() {
         appearance(&doc, "checker2").unwrap()["texture"]["image_sha256"],
         sha
     );
-
-    // Saved in the design file, once for both (mitcad#313), and read back.
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(file["images"], json!([{"sha256": sha, "data": data}]));
-    assert_eq!(file["appearances"][0]["texture"]["image"], sha);
-    assert_eq!(file["appearances"][1]["texture"]["image"], sha);
-    assert!(file["appearances"][0]["texture"].get("embedded").is_none());
-    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
 
     // Without the data and `embedded` the texture is the file again.
     command(

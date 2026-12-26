@@ -41,6 +41,7 @@
     "category": "linear",
     "source": "dynamic-m/Shaft-collars-for-sheet-fixation-d25mm-steel/Motedis_50505ST.stp",
     "make": "solid",
+    "threads": [{"designation": "M5"}],
     "supplier": "Motedis",
     "part_number": "50505ST",
     "supplier_url": "https://www.motedis.com/en/Shaft-collars-for-sheet-fixation-d25mm-steel",
@@ -227,6 +228,7 @@
     "category": "linear",
     "source": "dynamic-m/Housing-roller-bearings-for-shaft-10mm2-rollers/WJRM_21_10.stp",
     "make": "solid",
+    "threads": [{"designation": "M6"}],
     "supplier": "Motedis",
     "part_number": "2416",
     "supplier_url": "https://www.motedis.com/en/Housing-roller-bearings-for-shaft-10mm2-rollers",
@@ -248,6 +250,7 @@
     "category": "linear",
     "source": "dynamic-m/Housing-roller-bearings-for-shaft-16mm2-rollers/WJRM_21_16.stp",
     "make": "solid",
+    "threads": [{"designation": "M8"}],
     "supplier": "Motedis",
     "part_number": "2417",
     "supplier_url": "https://www.motedis.com/en/Housing-roller-bearings-for-shaft-16mm2-rollers",
@@ -267,13 +270,18 @@
     "id": "kfl000",
     "name": "Flange bearing KFL000, 10 mm",
     "category": "linear",
-    "source": "dynamic-m/Flange-Bearing-10mm-die-cast-KFL000/Motedis_KFL000.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flange_bearing","bore":10,"length":60,"width":36,"flange_thickness":5.5,"height":11.5,"ring_height":15,"hole_spacing":45,"hole_diameter":7,"color":[192,192,192]},
     "supplier": "Motedis",
     "part_number": "KFL000",
     "supplier_url": "https://www.motedis.com/en/Flange-Bearing-10mm-die-cast-KFL000",
+    "checked": "2026-10-16",
     "designation": "Flange bearing KFL000, 10 mm",
-    "rows": [],
+    "no_standard": "no standard has bearing units this small; the makers agree on their sizes",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own",
+    "rows": [
+      {"name":"10 mm","values":{"Bore":"10 mm"},"part_number":"KFL000"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -288,13 +296,18 @@
     "id": "kfl001",
     "name": "Flange bearing KFL001, 12 mm",
     "category": "linear",
-    "source": "dynamic-m/Flange-Bearing-12mm-die-cast-KFL001/Motedis_KFL001.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flange_bearing","bore":12,"length":63,"width":38,"flange_thickness":5.5,"height":11.5,"ring_height":15,"hole_spacing":48,"hole_diameter":7,"color":[192,192,192]},
     "supplier": "Motedis",
     "part_number": "KFL001",
     "supplier_url": "https://www.motedis.com/en/Flange-Bearing-12mm-die-cast-KFL001",
+    "checked": "2026-10-16",
     "designation": "Flange bearing KFL001, 12 mm",
-    "rows": [],
+    "no_standard": "no standard has bearing units this small; the makers agree on their sizes",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own",
+    "rows": [
+      {"name":"12 mm","values":{"Bore":"12 mm"},"part_number":"KFL001"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -309,13 +322,18 @@
     "id": "kfl08",
     "name": "Flange bearing KFL08, 8 mm",
     "category": "linear",
-    "source": "dynamic-m/Flange-Bearing-8mm-die-cast-KFL08/Motedis_KFL08.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"flange_bearing","bore":8,"length":48,"width":27,"flange_thickness":4.5,"height":8.5,"ring_height":11.5,"hole_spacing":37,"hole_diameter":4.8,"color":[192,192,192]},
     "supplier": "Motedis",
     "part_number": "KFL08",
     "supplier_url": "https://www.motedis.com/en/Flange-Bearing-8mm-die-cast-KFL08",
+    "checked": "2026-10-16",
     "designation": "Flange bearing KFL08, 8 mm",
-    "rows": [],
+    "no_standard": "no standard has bearing units this small; the makers agree on their sizes",
+    "data_source": "the makers' published dimensions (two sources agree); one maker lists the holes 36.5 mm apart; the body round them is MitCad's own",
+    "rows": [
+      {"name":"8 mm","values":{"Bore":"8 mm"},"part_number":"KFL08"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -330,13 +348,18 @@
     "id": "kp000",
     "name": "Pillow block KP000, 10 mm",
     "category": "linear",
-    "source": "dynamic-m/Pillow-blocks-10mm-KP000/KP000.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"pillow_block","bore":10,"axis_height":18,"length":67,"height":35,"width":16,"foot_height":6,"hole_spacing":53,"hole_diameter":7,"ring_length":14,"color":[192,192,192],"place":{"origin":[5.3,18.0,-14.5],"z":[1,0,0],"x":[0,0,-1]}},
     "supplier": "Motedis",
     "part_number": "KP000",
     "supplier_url": "https://www.motedis.com/en/Pillow-blocks-10mm-KP000",
+    "checked": "2026-10-16",
     "designation": "Pillow block KP000, 10 mm",
-    "rows": [],
+    "no_standard": "no standard has bearing units this small; the makers agree on their sizes",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own",
+    "rows": [
+      {"name":"10 mm","values":{"Bore":"10 mm"},"part_number":"KP000"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -351,20 +374,25 @@
     "id": "kp001",
     "name": "Pillow block KP001, 12 mm",
     "category": "linear",
-    "source": "dynamic-m/Pillow-blocks-12mm-KP001/Motedis_KP001.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"pillow_block","bore":12,"axis_height":19,"length":71,"height":38,"width":16,"foot_height":6,"hole_spacing":56,"hole_diameter":7,"ring_length":14.5,"color":[192,192,192],"place":{"origin":[5.0,19.0,-14.5],"z":[1,0,0],"x":[0,0,-1]}},
     "supplier": "Motedis",
     "part_number": "KP001",
     "supplier_url": "https://www.motedis.com/en/Pillow-blocks-12mm-KP001",
+    "checked": "2026-10-16",
     "designation": "Pillow block KP001, 12 mm",
-    "rows": [],
+    "no_standard": "no standard has bearing units this small; the makers agree on their sizes",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own",
+    "rows": [
+      {"name":"12 mm","values":{"Bore":"12 mm"},"part_number":"KP001"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
-      {"name":"bore","origin":[5,18,-14.5],"z":[1,0,0],"x":[0,1,0],"kind":"bore"},
+      {"name":"bore","origin":[5,19,-14.5],"z":[1,0,0],"x":[0,1,0],"kind":"bore"},
       {"name":"mount","origin":[5,0,-14.5],"z":[0,-1,0],"x":[1,0,0],"kind":"face"}
     ]
   },
@@ -372,20 +400,25 @@
     "id": "kp08",
     "name": "Pillow block KP08, 8 mm",
     "category": "linear",
-    "source": "dynamic-m/Pillow-blocks-8mm-KP08/Motedis_KP08.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"pillow_block","bore":8,"axis_height":15,"length":55,"height":29,"width":13,"foot_height":5,"hole_spacing":42,"hole_diameter":5,"ring_length":11.5,"color":[192,192,192],"place":{"origin":[-11.5,15.0,9.0]}},
     "supplier": "Motedis",
     "part_number": "KP08",
     "supplier_url": "https://www.motedis.com/en/Pillow-blocks-8mm-KP08",
+    "checked": "2026-10-16",
     "designation": "Pillow block KP08, 8 mm",
-    "rows": [],
+    "no_standard": "no standard has bearing units this small; the makers agree on their sizes",
+    "data_source": "the makers' published dimensions (two sources agree); the inner ring's length and the foot's thickness are not confirmed by a second source; the body round them is MitCad's own",
+    "rows": [
+      {"name":"8 mm","values":{"Bore":"8 mm"},"part_number":"KP08"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
     "frames": [
-      {"name":"bore","origin":[-11.5,14.3,9],"z":[0,0,1],"x":[1,0,0],"kind":"bore"},
+      {"name":"bore","origin":[-11.5,15,9],"z":[0,0,1],"x":[1,0,0],"kind":"bore"},
       {"name":"mount","origin":[-11.5,0,9],"z":[0,-1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
@@ -393,415 +426,576 @@
     "id": "lm8uu",
     "name": "Linear ball bearing LM8UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-8mm-LM8UU/Motedis_LM8-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":8,"outside_diameter":15,"length":24,"groove_span":17.5,"groove_width":1.1,"groove_diameter":14.3,"color":[192,192,192],"place":{"origin":[0,0,12.0]}},
     "supplier": "Motedis",
     "part_number": "LM8UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-8mm-LM8UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LM8UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"8x15x24","values":{"Bore":"8 mm"},"part_number":"LM8UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"8 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,12],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,12],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lm10uu",
     "name": "Linear ball bearing LM10UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-10mm-LM10UU/Motedis_LM10-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":10,"outside_diameter":19,"length":29,"groove_span":22,"groove_width":1.3,"groove_diameter":18,"color":[192,192,192],"place":{"origin":[0,0,14.5]}},
     "supplier": "Motedis",
     "part_number": "LM10UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-10mm-LM10UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LM10UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"10x19x29","values":{"Bore":"10 mm"},"part_number":"LM10UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"10 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,14.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,14.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lm10uuaj",
     "name": "Linear ball bearing LM10UUAJ, adjustable clearance",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-10mm-LM10UUAJ-with-adjustable-clearance/Motedis_LM10-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":10,"outside_diameter":19,"length":29,"groove_span":22,"groove_width":1.3,"groove_diameter":18,"slit":1,"color":[192,192,192],"place":{"origin":[0,0,14.5]}},
     "supplier": "Motedis",
     "part_number": "LM10UUAJ",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-10mm-LM10UUAJ-with-adjustable-clearance",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LM10UUAJ, adjustable clearance",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them and so the slit; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"10x19x29","values":{"Bore":"10 mm"},"part_number":"LM10UUAJ"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"10 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,14.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,14.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lm12uu",
     "name": "Linear ball bearing LM12UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-12mm-LM12UU/Motedis_LM12-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":12,"outside_diameter":21,"length":30,"groove_span":23,"groove_width":1.3,"groove_diameter":20,"color":[192,192,192],"place":{"origin":[0,0,15.0]}},
     "supplier": "Motedis",
     "part_number": "LM12UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-12mm-LM12UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LM12UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"12x21x30","values":{"Bore":"12 mm"},"part_number":"LM12UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"12 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,15],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,15],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lm16uu",
     "name": "Linear ball bearing LM16UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-16mm-LM16UU/Motedis_LM16-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":16,"outside_diameter":28,"length":37,"groove_span":26.5,"groove_width":1.6,"groove_diameter":27,"color":[192,192,192],"place":{"origin":[0,0,18.5]}},
     "supplier": "Motedis",
     "part_number": "LM16UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-16mm-LM16UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LM16UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"16x28x37","values":{"Bore":"16 mm"},"part_number":"LM16UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"16 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,18.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,18.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lm20uu",
     "name": "Linear ball bearing LM20UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-20mm-LM20UU/Motedis_LM20-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":20,"outside_diameter":32,"length":42,"groove_span":30.5,"groove_width":1.6,"groove_diameter":30.5,"color":[192,192,192],"place":{"origin":[0,0,21.0]}},
     "supplier": "Motedis",
     "part_number": "LM20UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-20mm-LM20UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LM20UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"20x32x42","values":{"Bore":"20 mm"},"part_number":"LM20UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"20 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,21],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,21],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lme8uu",
     "name": "Linear ball bearing LME8UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-8mm-LME8UU/LME8-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":8,"outside_diameter":16,"length":25,"groove_span":16.5,"groove_width":1.1,"groove_diameter":15.2,"color":[192,192,192],"place":{"origin":[0,0,12.5]}},
     "supplier": "Motedis",
     "part_number": "LME8UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-8mm-LME8UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LME8UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"8x16x25","values":{"Bore":"8 mm"},"part_number":"LME8UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"8 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,12.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,12.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lme10uu",
     "name": "Linear ball bearing LME10UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-10mm-LME10UU/LME10-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":10,"outside_diameter":19,"length":29,"groove_span":22,"groove_width":1.3,"groove_diameter":18,"color":[192,192,192],"place":{"origin":[0,0,14.5]}},
     "supplier": "Motedis",
     "part_number": "LME10UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-10mm-LME10UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LME10UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"10x19x29","values":{"Bore":"10 mm"},"part_number":"LME10UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"10 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,14.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,14.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lme12uu",
     "name": "Linear ball bearing LME12UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-12mm-LME12UU/LME12-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":12,"outside_diameter":22,"length":32,"groove_span":22.9,"groove_width":1.3,"groove_diameter":21,"color":[192,192,192],"place":{"origin":[0,0,16.0]}},
     "supplier": "Motedis",
     "part_number": "LME12UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-12mm-LME12UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LME12UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"12x22x32","values":{"Bore":"12 mm"},"part_number":"LME12UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"12 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,16],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,16],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lme16uu",
     "name": "Linear ball bearing LME16UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-16mm-LME16UU/LME16-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":16,"outside_diameter":26,"length":36,"groove_span":24.9,"groove_width":1.3,"groove_diameter":24.9,"color":[192,192,192],"place":{"origin":[0,0,18.0]}},
     "supplier": "Motedis",
     "part_number": "LME16UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-16mm-LME16UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LME16UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"16x26x36","values":{"Bore":"16 mm"},"part_number":"LME16UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"16 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,18],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,18],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lme20uu",
     "name": "Linear ball bearing LME20UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-20mm-LME20UU/LME20-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":20,"outside_diameter":32,"length":45,"groove_span":31.5,"groove_width":1.6,"groove_diameter":30.4,"color":[192,192,192],"place":{"origin":[0,0,22.5]}},
     "supplier": "Motedis",
     "part_number": "LME20UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-20mm-LME20UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LME20UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them (the makers' groove diameters differ by up to half a millimetre); the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"20x32x45","values":{"Bore":"20 mm"},"part_number":"LME20UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"20 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,22.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,22.5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "lme25uu",
     "name": "Linear ball bearing LME25UU",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-25mm-LME25UU/LME25-UU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":25,"outside_diameter":40,"length":58,"groove_span":44.1,"groove_width":1.85,"groove_diameter":38,"color":[192,192,192],"place":{"origin":[0,0,29.0]}},
     "supplier": "Motedis",
     "part_number": "LME25UU",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-25mm-LME25UU",
+    "checked": "2026-10-16",
     "designation": "Linear ball bearing LME25UU",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them (the makers' groove diameters differ by up to half a millimetre); the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"25x40x58","values":{"Bore":"25 mm"},"part_number":"LME25UU"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"size":"25 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,29],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,29],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rj4jp-01-10",
     "name": "Linear plain bearing RJ4JP-01-10",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJ4JP-01-10/Motedis_Linear_plain_bearing_IGUS_RJ4JP_01_10_2.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":10,"outside_diameter":19,"length":29,"groove_span":22,"groove_width":1.3,"groove_diameter":18,"tracks":6,"color":[189,186,171],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJ4JP-01-10",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJ4JP-01-10",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJ4JP-01-10",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them for the ball bearing of the size, which this one's are not confirmed for; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"10x19x29","values":{"Bore":"10 mm"},"part_number":"RJ4JP-01-10"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rj4jp-01-12",
     "name": "Linear plain bearing RJ4JP-01-12",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJ4JP-01-12/Motedis_Linear_plain_bearing_IGUS_RJ4JP_01_12_3.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":12,"outside_diameter":21,"length":30,"groove_span":23,"groove_width":1.3,"groove_diameter":20,"tracks":6,"color":[189,186,171],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJ4JP-01-12",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJ4JP-01-12",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJ4JP-01-12",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"12x21x30","values":{"Bore":"12 mm"},"part_number":"RJ4JP-01-12"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rj4jp-01-16",
     "name": "Linear plain bearing RJ4JP-01-16",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJ4JP-01-16/Motedis_Linear_plain_bearing_IGUS_RJ4JP_01_16_4.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":16,"outside_diameter":28,"length":37,"groove_span":26.5,"groove_width":1.6,"groove_diameter":27,"tracks":6,"color":[189,186,171],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJ4JP-01-16",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJ4JP-01-16",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJ4JP-01-16",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"16x28x37","values":{"Bore":"16 mm"},"part_number":"RJ4JP-01-16"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rj4jp-01-20",
     "name": "Linear plain bearing RJ4JP-01-20",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJ4JP-01-20/Motedis_Linear_plain_bearing_IGUS_RJ4JP_01_20_5.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":20,"outside_diameter":32,"length":42,"groove_span":30.5,"groove_width":1.6,"groove_diameter":30.5,"tracks":6,"color":[189,186,171],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJ4JP-01-20",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJ4JP-01-20",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJ4JP-01-20",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"20x32x42","values":{"Bore":"20 mm"},"part_number":"RJ4JP-01-20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-08",
     "name": "Linear plain bearing RJMP-01-08",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-08/RJMP-01-08.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":8,"outside_diameter":16,"length":25,"groove_span":16.2,"groove_width":1.1,"groove_diameter":15.2,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-08",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-08",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-08",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"8x16x25","values":{"Bore":"8 mm"},"part_number":"RJMP-01-08"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-10",
     "name": "Linear plain bearing RJMP-01-10",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-10/RJMP-01-10.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":10,"outside_diameter":19,"length":29,"groove_span":21.6,"groove_width":1.3,"groove_diameter":17.5,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-10",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-10",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-10",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"10x19x29","values":{"Bore":"10 mm"},"part_number":"RJMP-01-10"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-12",
     "name": "Linear plain bearing RJMP-01-12",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-12/RJMP-01-12.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":12,"outside_diameter":22,"length":32,"groove_span":22.6,"groove_width":1.3,"groove_diameter":20.5,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-12",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-12",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-12",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"12x22x32","values":{"Bore":"12 mm"},"part_number":"RJMP-01-12"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-16",
     "name": "Linear plain bearing RJMP-01-16",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-16/RJMP-01-16.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":16,"outside_diameter":26,"length":36,"groove_span":24.6,"groove_width":1.3,"groove_diameter":24.2,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-16",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-16",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-16",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"16x26x36","values":{"Bore":"16 mm"},"part_number":"RJMP-01-16"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-20",
     "name": "Linear plain bearing RJMP-01-20",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-20/RJMP-01-20.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":20,"outside_diameter":32,"length":45,"groove_span":31.2,"groove_width":1.6,"groove_diameter":29.6,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-20",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-20",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-20",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"20x32x45","values":{"Bore":"20 mm"},"part_number":"RJMP-01-20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-25",
     "name": "Linear plain bearing RJMP-01-25",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-25/RJMP-01-25.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":25,"outside_diameter":40,"length":58,"groove_span":43.7,"groove_width":1.85,"groove_diameter":36.5,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-25",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-25",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-25",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"25x40x58","values":{"Bore":"25 mm"},"part_number":"RJMP-01-25"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rjmp-01-30",
     "name": "Linear plain bearing RJMP-01-30",
     "category": "linear",
-    "source": "dynamic-m/Linear-plain-bearing-Igus-RJMP-01-30/RJMP-01-30.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"linear_bearing","bore":30,"outside_diameter":47,"length":68,"groove_span":51.7,"groove_width":1.85,"groove_diameter":43.5,"tracks":6,"color":[255,255,128],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "RJMP-01-30",
     "supplier_url": "https://www.motedis.com/en/Linear-plain-bearing-Igus-RJMP-01-30",
+    "checked": "2026-10-16",
     "designation": "Linear plain bearing RJMP-01-30",
-    "rows": [],
+    "standard": "ISO 10285",
+    "data_source": "the bore, the outside diameter and the length of ISO 10285, the circlip grooves as the makers publish them; the ends and the inside are MitCad's own",
+    "rows": [
+      {"name":"30x47x68","values":{"Bore":"30 mm"},"part_number":"RJMP-01-30"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"slider","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "roller-lfr14",
@@ -825,13 +1019,18 @@
     "id": "sbr20uu",
     "name": "Linear bearing housing SBR20UU, open",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-20mm-SBR20UU-open/Motedis-1022/Motedis_1022.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"bearing_housing","axis_height":23,"width":48,"length":50,"height":39,"block_height":11,"hole_spacing":[35,35],"tapped":"M6","thread_depth":12,"open":true,"bearing":{"bore":20,"outside_diameter":32,"length":42,"groove_span":30.5,"groove_width":1.6,"groove_diameter":30.5},"color":[191,191,191],"place":{"origin":[0,27,0]}},
     "supplier": "Motedis",
     "part_number": "1022",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-20mm-SBR20UU-open",
+    "checked": "2026-10-16",
     "designation": "Linear bearing housing SBR20UU, open",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed (the bearing in it is ISO 10285's)",
+    "data_source": "the makers' published dimensions (two sources agree), the bearing ISO 10285's; the body round them is MitCad's own",
+    "rows": [
+      {"name":"20 mm","values":{"BearingBore":"20 mm"},"part_number":"1022"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -846,13 +1045,18 @@
     "id": "scj8uu",
     "name": "Linear bearing housing SCJ8UU, adjustable clearance",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-8mm-SCJ8UU-adjustable-clearance/SC8AJUU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"bearing_housing","axis_height":11,"width":34,"length":30,"height":22,"block_height":18,"hole_spacing":[24,18],"tapped":"M4","thread_depth":8,"through_hole":3.4,"clamp_screw":"M3","bearing":{"bore":8,"outside_diameter":15,"length":24,"groove_span":17.5,"groove_width":1.1,"groove_diameter":14.3},"color":[192,192,192],"place":{"origin":[0.0,0.0,15.0]}},
     "supplier": "Motedis",
     "part_number": "SC-AJ8",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-8mm-SCJ8UU-adjustable-clearance",
+    "checked": "2026-10-16",
     "designation": "Linear bearing housing SCJ8UU, adjustable clearance",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed (the bearing in it is ISO 10285's)",
+    "data_source": "the makers' published dimensions (two sources agree), the bearing ISO 10285's; the body round them is MitCad's own, and so the slit and its two screws",
+    "rows": [
+      {"name":"8 mm","values":{"BearingBore":"8 mm"},"part_number":"SC-AJ8"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -860,20 +1064,25 @@
     },
     "frames": [
       {"name":"bore","origin":[0,0,15],"z":[0,0,1],"x":[1,0,0],"kind":"bore"},
-      {"name":"mount","origin":[16.55,0,15],"z":[1,0,0],"x":[0,0,1],"kind":"face"}
+      {"name":"mount","origin":[0,11,15],"z":[0,1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
   {
     "id": "scj10uu",
     "name": "Linear bearing housing SCJ10UU, adjustable clearance",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-10mm-SCJ10UU-adjustable-clearance/SC10AJUU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"bearing_housing","axis_height":13,"width":40,"length":35,"height":26,"block_height":21,"hole_spacing":[28,21],"tapped":"M5","thread_depth":12,"through_hole":4.3,"clamp_screw":"M3","bearing":{"bore":10,"outside_diameter":19,"length":29,"groove_span":22,"groove_width":1.3,"groove_diameter":18},"color":[192,192,192],"place":{"origin":[0.0,0.0,17.5]}},
     "supplier": "Motedis",
     "part_number": "SC-AJ10",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-10mm-SCJ10UU-adjustable-clearance",
+    "checked": "2026-10-16",
     "designation": "Linear bearing housing SCJ10UU, adjustable clearance",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed (the bearing in it is ISO 10285's)",
+    "data_source": "the makers' published dimensions (two sources agree), the bearing ISO 10285's; the body round them is MitCad's own, and so the slit and its two screws",
+    "rows": [
+      {"name":"10 mm","values":{"BearingBore":"10 mm"},"part_number":"SC-AJ10"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -888,13 +1097,18 @@
     "id": "scj12uu",
     "name": "Linear bearing housing SCJ12UU, adjustable clearance",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-12mm-SCJ12UU-adjustable-clearance/SC12AJUU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"bearing_housing","axis_height":15,"width":42,"length":36,"height":28,"block_height":24,"hole_spacing":[30.5,26],"tapped":"M5","thread_depth":12,"through_hole":4.3,"clamp_screw":"M3","bearing":{"bore":12,"outside_diameter":21,"length":30,"groove_span":23,"groove_width":1.3,"groove_diameter":20},"color":[192,192,192],"place":{"origin":[0.0,0.0,18.0]}},
     "supplier": "Motedis",
     "part_number": "SC-AJ12",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-12mm-SCJ12UU-adjustable-clearance",
+    "checked": "2026-10-16",
     "designation": "Linear bearing housing SCJ12UU, adjustable clearance",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed (the bearing in it is ISO 10285's)",
+    "data_source": "the makers' published dimensions (two sources agree), the bearing ISO 10285's; the body round them is MitCad's own, and so the slit and its two screws",
+    "rows": [
+      {"name":"12 mm","values":{"BearingBore":"12 mm"},"part_number":"SC-AJ12"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -909,13 +1123,18 @@
     "id": "scj16uu",
     "name": "Linear bearing housing SCJ16UU, adjustable clearance",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-16mm-SCJ16UU-adjustable-clearance/SC16AJUU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"bearing_housing","axis_height":19,"width":50,"length":44,"height":38.5,"block_height":32.5,"hole_spacing":[36,34],"tapped":"M5","thread_depth":12,"through_hole":4.3,"clamp_screw":"M4","bearing":{"bore":16,"outside_diameter":28,"length":37,"groove_span":26.5,"groove_width":1.6,"groove_diameter":27},"color":[192,192,192],"place":{"origin":[0.0,0.0,22.0]}},
     "supplier": "Motedis",
     "part_number": "SC-AJ16",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-16mm-SCJ16UU-adjustable-clearance",
+    "checked": "2026-10-16",
     "designation": "Linear bearing housing SCJ16UU, adjustable clearance",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed (the bearing in it is ISO 10285's)",
+    "data_source": "the makers' published dimensions (two sources agree), the bearing ISO 10285's; the body round them is MitCad's own, and so the slit and its two screws",
+    "rows": [
+      {"name":"16 mm","values":{"BearingBore":"16 mm"},"part_number":"SC-AJ16"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -930,13 +1149,18 @@
     "id": "scj20uu",
     "name": "Linear bearing housing SCJ20UU, adjustable clearance",
     "category": "linear",
-    "source": "dynamic-m/Linear-bearing-20mm-SCJ20UU-adjustable-clearance/SC20AJUU.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"bearing_housing","axis_height":21,"width":54,"length":50,"height":41,"block_height":35,"hole_spacing":[40,40],"tapped":"M6","thread_depth":12,"through_hole":5.2,"clamp_screw":"M4","bearing":{"bore":20,"outside_diameter":32,"length":42,"groove_span":30.5,"groove_width":1.6,"groove_diameter":30.5},"color":[192,192,192],"place":{"origin":[0.0,0.0,25.0]}},
     "supplier": "Motedis",
     "part_number": "SC-AJ20",
     "supplier_url": "https://www.motedis.com/en/Linear-bearing-20mm-SCJ20UU-adjustable-clearance",
+    "checked": "2026-10-16",
     "designation": "Linear bearing housing SCJ20UU, adjustable clearance",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed (the bearing in it is ISO 10285's)",
+    "data_source": "the makers' published dimensions (two sources agree), the bearing ISO 10285's; the body round them is MitCad's own, and so the slit and its two screws",
+    "rows": [
+      {"name":"20 mm","values":{"BearingBore":"20 mm"},"part_number":"SC-AJ20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -951,13 +1175,18 @@
     "id": "shf8",
     "name": "Shaft support flange SHF8",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF8/Motedis-SHF8-3/Motedis_SHF8.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":8,"width":43,"length":10,"flange_thickness":5,"height":24,"flange_height":20,"hole_spacing":32,"hole_diameter":5.5,"clamp_screw":"M4","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF8",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF8",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF8",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions of the 10 mm size, which has the same body; not confirmed by a second source for this one; the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"8 mm","values":{"Bore":"8 mm"},"part_number":"SHF8"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -972,13 +1201,18 @@
     "id": "shf10",
     "name": "Shaft support flange SHF10",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF10/Motedis-SHF10-2/Motedis_SHF10.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":10,"width":43,"length":10,"flange_thickness":5,"height":24,"flange_height":20,"hole_spacing":32,"hole_diameter":5.5,"clamp_screw":"M4","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF10",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF10",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF10",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"10 mm","values":{"Bore":"10 mm"},"part_number":"SHF10"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -993,13 +1227,18 @@
     "id": "shf12",
     "name": "Shaft support flange SHF12",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF12/Motedis-SHF12-3/Motedis_SHF12.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":12,"width":47,"length":13,"flange_thickness":7,"height":28,"flange_height":25,"hole_spacing":36,"hole_diameter":5.5,"clamp_screw":"M4","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF12",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF12",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF12",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"12 mm","values":{"Bore":"12 mm"},"part_number":"SHF12"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1014,13 +1253,18 @@
     "id": "shf16",
     "name": "Shaft support flange SHF16",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF16/Motedis-SHF16-2/Motedis_SHF16.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":16,"width":50,"length":16,"flange_thickness":8,"height":31,"flange_height":28,"hole_spacing":40,"hole_diameter":5.5,"clamp_screw":"M4","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF16",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF16",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF16",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"16 mm","values":{"Bore":"16 mm"},"part_number":"SHF16"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1035,13 +1279,18 @@
     "id": "shf25",
     "name": "Shaft support flange SHF25",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF25/Motedis-SHF25-1/Motedis_SHF25.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":25,"width":70,"length":25,"flange_thickness":10,"height":42,"flange_height":40,"hole_spacing":56,"hole_diameter":7,"clamp_screw":"M5","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF25",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF25",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF25",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"25 mm","values":{"Bore":"25 mm"},"part_number":"SHF25"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1056,13 +1305,18 @@
     "id": "shf30",
     "name": "Shaft support flange SHF30",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF30/Motedis-SHF30-1/Motedis_SHF30.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":30,"width":80,"length":30,"flange_thickness":12,"height":50,"flange_height":46,"hole_spacing":64,"hole_diameter":9,"clamp_screw":"M6","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF30",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF30",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF30",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"30 mm","values":{"Bore":"30 mm"},"part_number":"SHF30"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1077,13 +1331,18 @@
     "id": "shf40",
     "name": "Shaft support flange SHF40",
     "category": "linear",
-    "source": "dynamic-m/Shaft-Supports-SHF40/Motedis-SHF40-1/Motedis_SHF40.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_flange","bore":40,"width":102,"length":40,"flange_thickness":16,"height":67,"flange_height":56,"hole_spacing":80,"hole_diameter":12,"clamp_screw":"M10","color":[191,191,191],"place":{"z":[0,1,0],"x":[-1,0,0]}},
     "supplier": "Motedis",
     "part_number": "SHF40",
     "supplier_url": "https://www.motedis.com/en/Shaft-Supports-SHF40",
+    "checked": "2026-10-16",
     "designation": "Shaft support flange SHF40",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"40 mm","values":{"Bore":"40 mm"},"part_number":"SHF40"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1098,13 +1357,18 @@
     "id": "sk8",
     "name": "Shaft support SH8/SK8",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH8-SK8/Motedis_SH8.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":8,"axis_height":20,"width":42,"length":14,"height":32.8,"foot_height":6,"block_width":18,"hole_spacing":32,"hole_diameter":5.5,"clamp_screw":"M4","color":[192,192,192],"place":{"origin":[0.0,20.0,7.0]}},
     "supplier": "Motedis",
     "part_number": "SH8/SK8",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH8-SK8",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH8/SK8",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"8 mm","values":{"Bore":"8 mm"},"part_number":"SH8/SK8"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1119,13 +1383,18 @@
     "id": "sk10",
     "name": "Shaft support SH10/SK10",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH10-SK10/Motedis_SH10.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":10,"axis_height":20,"width":42,"length":14,"height":32.8,"foot_height":6,"block_width":18,"hole_spacing":32,"hole_diameter":5.5,"clamp_screw":"M4","color":[192,192,192],"place":{"origin":[0.0,20.0,7.0]}},
     "supplier": "Motedis",
     "part_number": "SH10",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH10-SK10",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH10/SK10",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"10 mm","values":{"Bore":"10 mm"},"part_number":"SH10"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1140,13 +1409,18 @@
     "id": "sk12",
     "name": "Shaft support SH12/SK12",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH12-SK12/Motedis_SH12.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":12,"axis_height":23,"width":42,"length":14,"height":37.5,"foot_height":6,"block_width":20,"hole_spacing":32,"hole_diameter":5.5,"clamp_screw":"M4","color":[192,192,192],"place":{"origin":[0.0,23.0,7.0]}},
     "supplier": "Motedis",
     "part_number": "SH12/SK12",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH12-SK12",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH12/SK12",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"12 mm","values":{"Bore":"12 mm"},"part_number":"SH12/SK12"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1161,13 +1435,18 @@
     "id": "sk16",
     "name": "Shaft support SH16/SK16",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH16-SK16/Motedis_SH16.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":16,"axis_height":27,"width":48,"length":16,"height":44,"foot_height":8,"block_width":25,"hole_spacing":38,"hole_diameter":5.5,"clamp_screw":"M4","color":[192,192,192],"place":{"origin":[0.0,27.0,8.0]}},
     "supplier": "Motedis",
     "part_number": "SH16/SK16",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH16-SK16",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH16/SK16",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"16 mm","values":{"Bore":"16 mm"},"part_number":"SH16/SK16"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1182,13 +1461,18 @@
     "id": "sk25",
     "name": "Shaft support SH25/SK25",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH25-SK25/Motedis_SH25.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":25,"axis_height":35,"width":70,"length":24,"height":60,"foot_height":12,"block_width":38,"hole_spacing":56,"hole_diameter":6.6,"clamp_screw":"M6","color":[192,192,192],"place":{"origin":[0.0,35.0,12.0]}},
     "supplier": "Motedis",
     "part_number": "SH25/SK25",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH25-SK25",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH25/SK25",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"25 mm","values":{"Bore":"25 mm"},"part_number":"SH25/SK25"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1203,13 +1487,18 @@
     "id": "sk30",
     "name": "Shaft support SH30/SK30",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH30-SK30/Motedis_SH30.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":30,"axis_height":42,"width":84,"length":28,"height":70,"foot_height":12,"block_width":44,"hole_spacing":64,"hole_diameter":9,"clamp_screw":"M6","color":[192,192,192],"place":{"origin":[0.0,42.0,14.0]}},
     "supplier": "Motedis",
     "part_number": "SH30/SK30",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH30-SK30",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH30/SK30",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"30 mm","values":{"Bore":"30 mm"},"part_number":"SH30/SK30"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
@@ -1224,20 +1513,25 @@
     "id": "sk40",
     "name": "Shaft support SH40/SK40",
     "category": "linear",
-    "source": "dynamic-m/Shaft-supports-SH40-SK40/Motedis_SH40.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"shaft_support","bore":40,"axis_height":60,"width":114,"length":36,"height":96,"foot_height":15,"block_width":60,"hole_spacing":90,"hole_diameter":11,"clamp_screw":"M8","color":[192,192,192],"place":{"origin":[0.0,60.0,18.0]}},
     "supplier": "Motedis",
     "part_number": "SH40/SK40",
     "supplier_url": "https://www.motedis.com/en/Shaft-supports-SH40-SK40",
+    "checked": "2026-10-16",
     "designation": "Shaft support SH40/SK40",
-    "rows": [],
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree); the body round them is MitCad's own, and so the clamp screw's place",
+    "rows": [
+      {"name":"40 mm","values":{"Bore":"40 mm"},"part_number":"SH40/SK40"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"},{"name":"mount","kind":"face"}],
       "linear": {"size":"40 mm","kind":"bearing","mate":{"frame":"bore","on":"shaft","joint":"rigid"}}
     },
     "frames": [
-      {"name":"bore","origin":[0,50,18],"z":[0,0,1],"x":[1,0,0],"kind":"bore"},
+      {"name":"bore","origin":[0,60,18],"z":[0,0,1],"x":[1,0,0],"kind":"bore"},
       {"name":"mount","origin":[0,0,18],"z":[0,-1,0],"x":[0,0,1],"kind":"face"}
     ]
   }

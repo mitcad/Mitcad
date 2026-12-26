@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files core/import-replay/src/deviations.rs core/import-replay/src/report.rs
-# check-all sources: core/import-replay/src/lib.rs core/ffi/src/f3d_import.rs core/ffi/src/kernel/exchange.rs
+# check-all sources: core/import-replay/src/lib.rs core/ffi-imports/src/f3d_import.rs core/ffi-kernel/src/kernel/exchange.rs
 # check-all sources: core/asm/src/testdata.rs core/tests/test_exchange.cpp
 # Results that deviate from the file's, kept at the user's choice
 # (mitcad#379): an item of an .f3d design whose decoded definition builds a
@@ -94,10 +94,12 @@ close_report
 the_question
 ui_step "keep the rounding (Space)"         ui_key space
 ui_expect_new "Import deviation choice: $NAME: Fillet1 keep" "the row's choice is keep"
+# The mark before Apply: the import that runs again takes 0.1 s, and its
+# report may be in the log before the next look at it.
+ui_mark
 ui_step "apply (Enter)"                     ui_key Return
 ui_expect_new "Import deviations answer: $NAME: keep Fillet1 (2)" "the rounding is kept"
 ui_expect_new "Import of $NAME runs again keeping 1 items parametric" "the import runs again"
-ui_mark
 ui_expect_new "Import report: $NAME: 3 items (3 parametric, 0 partial, 0 fallback, 0 skipped)" \
   "the rounding is parametric" 300
 ui_expect_new "Import report deviation: $NAME: Fillet1: kept parametric; volume change -8.584 mm³ against the file's -20.000" \

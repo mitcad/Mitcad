@@ -63,7 +63,11 @@ std::optional<geometry::Target> target(const TargetInput& input, const ShapeList
 
 geometry::ExtrudeSide side(const ExtrudeSideInput& input, const ShapeList& bodies) {
   geometry::ExtrudeSide result;
-  result.target = target(input.target, bodies);
+  // Side two as side one mirrored (mitcad#6958) has neither.
+  result.mirrored = is_mirrored(input.target);
+  if (!result.mirrored) {
+    result.target = target(input.target, bodies);
+  }
   result.distance = input.distance;
   result.taper = input.taper;
   if (input.thin) {
@@ -89,6 +93,8 @@ AxisOutput axis_output(const gp_Ax1& axis) {
 std::optional<geometry::Target> target_of(const TargetInput& input, const ShapeList& bodies) {
   return target(input, bodies);
 }
+
+bool is_mirrored(const TargetInput& input) { return input.kind == TargetKind::Mirrored; }
 
 std::optional<geometry::WallTapers> wall_tapers(bool selected, const rust::Vec<rust::String>& faces,
                                                 const rust::Vec<double>& tapers) {

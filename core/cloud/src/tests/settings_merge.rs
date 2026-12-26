@@ -187,6 +187,10 @@ fn stored_values_are_told_from_a_default_as_settings() {
         ("view/spaceMouse", json!("true")),
         ("view/spaceMouseAxesOff", json!([])),
         (
+            "view/spaceMouseAxesAction",
+            json!("pan-x,pan-y,zoom,tilt,spin,roll"),
+        ),
+        (
             "view/spaceMouseButtons",
             json!(r#"["view.fit","view.home"]"#),
         ),

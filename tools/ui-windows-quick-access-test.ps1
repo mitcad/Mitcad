@@ -27,16 +27,21 @@
 #   6. Hide Quick-Access Toolbar hides only Measure, the default items stay;
 #      Preferences (Docked) or Show Quick-Access Toolbar (Floating) shows it
 #      again.
-#   7. Redo removed by its right-click while it is disabled (or, when the
+#   7. Open moved one place left with Move Button Left in its right-click
+#      menu (mitcad#6694): before New Design; File, the first item, has no
+#      Move Button Left, the last item in sight no Move Button Right. Then
+#      Redo removed by its right-click while it is disabled (or, when the
 #      window folded it, the last default item in sight); a drawing opened
 #      (Create Drawing, F12 here): Print shows in the group.
-#   8. A restart: the removed item stays removed.
+#   8. A restart: the removed item stays removed, Open its place; Reset to
+#      Default gives the default order back.
 #   9. A profile with an earlier version's quickAccess/commands: those
 #      commands after the defaults, once, Preferences left out.
 #  10. Two designs open (Ctrl+N) in the 1028 px window, Measure and Look At
 #      added (the defaults alone fit there): the group folds its last items
 #      into its add button, Look At first in the add button's menu, and
-#      both document tabs stay in sight.
+#      both document tabs stay in sight. File moved right moves in both
+#      designs' windows.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-quick-access-test.ps1 [-App build\dev\mitcad.exe] [-Cli build\dev\tools\cli\mitcad-cli.exe] [-Out dir] [-QtBin dir]
 param(
@@ -207,31 +212,66 @@ function Choose-Top([string]$Entry) {
   }
 }
 
-# Remove-QuickItem "id": the item's right-click menu, Remove from Quick
-# Access (its one entry: Up, Return).
-function Remove-QuickItem([string]$Id) {
+# Last-InSight ids: the last of the items with a button in sight.
+function Last-InSight([string[]]$Ids) {
+  Ui-Sync
+  $last = $null
+  foreach ($id in $Ids) {
+    $place = "$(Ui-LastMatch ('^Quick access ' + [regex]::Escape($id) + ' (at \d+,\d+|out of sight)$'))"
+    if ($place.StartsWith('at ')) { $last = $id }
+  }
+  return $last
+}
+
+# Open-ItemMenu "id" ids: the item's right-click menu, its entries by the
+# item's place among those of the ids in sight (mitcad#6694): the first has
+# no Move Button Left, the last no Move Button Right.
+function Open-ItemMenu([string]$Id, [string[]]$Ids) {
+  $entries = @('Move Button Left', 'Move Button Right', 'Remove from Quick Access')
+  if ($Id -eq $Ids[0]) { $entries = @($entries | Where-Object { $_ -ne 'Move Button Left' }) }
+  if ($Id -eq (Last-InSight $Ids)) { $entries = @($entries | Where-Object { $_ -ne 'Move Button Right' }) }
+  $entries = $entries -join ' | '
   Ui-Mark
   Ui-Step "right-click $Id"                { Ui-ClickLogged "Quick access $Id" 3 }
   Ui-ExpectNew "Quick access item menu: $Id" "${Id}'s right-click menu"
-  Ui-ExpectNew 'Context menu: Remove from Quick Access' 'its Remove from Quick Access'
+  Ui-ExpectNew "Context menu: $entries" "its entries: $entries"
+}
+
+# Move-QuickItem "id" Left|Right ids: Move Button Left or Right in the
+# item's right-click menu. Up from the menu's end: Remove from Quick
+# Access, Move Button Right (where the item has it), Move Button Left.
+function Move-QuickItem([string]$Id, [string]$Way, [string[]]$Ids) {
+  Open-ItemMenu $Id $Ids
+  $presses = @('Up', 'Up')
+  if ($Way -eq 'Left' -and $Id -ne (Last-InSight $Ids)) { $presses += 'Up' }
+  Ui-Mark
+  Ui-Step "Move Button $Way"               { Ui-Key ($presses + @('Return')) }
+  Ui-ExpectNew "Quick access moved ${Id}: " "$Id moved ($Way)"
+  Ui-ExpectNew 'Quick access: ' 'the group made again'
+}
+
+# Remove-QuickItem "id" ids: the item's right-click menu, Remove from Quick
+# Access (its last entry: Up, Return).
+function Remove-QuickItem([string]$Id, [string[]]$Ids) {
+  Open-ItemMenu $Id $Ids
   Ui-Step 'Remove from Quick Access (Up, Enter)' { Ui-Key 'Up', 'Return' }
   Ui-ExpectNew "Quick access removed $Id" "$Id removed"
   Ui-ExpectNew 'Quick access: ' 'the group made again'
 }
 
 # No-Remove "name": a leading widget's right-click (the menu button or Home) offers no
-# Remove from Quick Access. Its parameter is not $Name: the step's action
+# Remove from Quick Access and no move. Its parameter is not $Name: the step's action
 # runs inside Ui-Step, whose own $Name ("right-click ...") it would see.
 function No-Remove([string]$Leading) {
   Ui-Mark
   Ui-Step "right-click $Leading"           { Ui-ClickLogged "Quick access leading $Leading" 3 }
   Ui-Sync
   Start-Sleep -Milliseconds 500
-  $offered = @(Ui-NewLines | Where-Object { $_ -like 'Quick access item menu: *' -or $_ -like 'Context menu: Remove from Quick Access*' })
-  if ($offered.Count -gt 0) { Ui-Fail "$Leading offers Remove from Quick Access: $($offered[0])" }
+  $offered = @(Ui-NewLines | Where-Object { $_ -like 'Quick access item menu: *' -or $_ -like 'Context menu: *Remove from Quick Access*' -or $_ -like 'Context menu: *Move Button*' })
+  if ($offered.Count -gt 0) { Ui-Fail "$Leading offers Remove from Quick Access or a move: $($offered[0])" }
   Ui-Key 'Escape'
   Ui-Sync
-  Write-Host "ok   $Leading offers no Remove from Quick Access"
+  Write-Host "ok   $Leading offers no Remove from Quick Access and no move"
 }
 
 # Toggle-Preference "layout" shown|hidden: Preferences on its Appearance
@@ -289,7 +329,7 @@ function Layout-Steps([string]$Layout) {
   No-Remove 'titleHome'
 
   Write-Host "--- $Layout 3. File removed and added back"
-  Remove-QuickItem 'menu.file'
+  Remove-QuickItem 'menu.file' $defaults
   Expect-Group "${Layout}: without File" @($defaults[1..7])
   Open-Menu
   Ui-Mark
@@ -338,20 +378,27 @@ function Layout-Steps([string]$Layout) {
   Ui-ExpectNew 'Quick access: ' "${Layout}: the group made again"
   Expect-Group "${Layout}: Measure in sight again" ($defaults + @('inspect.measure'))
 
-  Write-Host "--- $Layout 7. Redo (or the last default item in sight) removed; Print with a drawing"
+  Write-Host "--- $Layout 7. Open moved left; Redo (or the last default item in sight) removed; Print with a drawing"
+  $order = $defaults + @('inspect.measure')
+  $end = Last-InSight $order
+  Open-ItemMenu $end $order
+  Ui-Key 'Escape'
+  Move-QuickItem 'file.open' 'Left' $order
+  $order = @('menu.file', 'file.open', 'file.new_design') + @($order[3..8])
+  Expect-Group "${Layout}: Open before New Design" $order
   # Redo, disabled with nothing to redo (its right press opens its menu),
   # unless session 0's narrow window folded it: then the last default item
   # still in sight, as an item folded into the add button has no
   # right-click.
   Ui-Sync
   $removed = $null
-  foreach ($id in @('edit.redo', 'edit.undo', 'file.design_properties', 'file.save', 'file.open')) {
+  foreach ($id in @('edit.redo', 'edit.undo', 'file.design_properties', 'file.save')) {
     $place = "$(Ui-LastMatch ('^Quick access ' + [regex]::Escape($id) + ' (at \d+,\d+|out of sight)$'))"
     if ($place.StartsWith('at ')) { $removed = $id; break }
   }
   if (-not $removed) { Ui-Fail "${Layout}: no default item in sight to remove" }
-  $withoutRedo = @($defaults + @('inspect.measure') | Where-Object { $_ -ne $removed })
-  Remove-QuickItem $removed
+  $withoutRedo = @($order | Where-Object { $_ -ne $removed })
+  Remove-QuickItem $removed $order
   Expect-Group "${Layout}: without $removed" $withoutRedo
   Ui-Mark
   Ui-Step 'Create Drawing (F12)'             { Ui-Key 'F12' }
@@ -362,13 +409,19 @@ function Layout-Steps([string]$Layout) {
   In-Sight 'file.print' 'yes'
   Ui-StopApp
 
-  Write-Host "--- $Layout 8. a restart: $removed stays removed"
+  Write-Host "--- $Layout 8. a restart: $removed stays removed, the order stays; Reset to Default"
   Ui-StartApp "quick-access-$Layout-again" ($chrome + @('--open', $file))
   Ui-ExpectLog 'Opened ' "${Layout}: opened again" | Out-Null
   Expect-Group "${Layout}: $removed still removed after a restart" $withoutRedo
   if (Select-String -Path $ini -Pattern ('^items=.*' + [regex]::Escape($removed)) -Quiet) {
     Ui-Fail "${Layout}: $removed is in quickAccess/items again ($ini)"
   }
+  Open-Menu
+  Ui-Mark
+  Choose-Top 'Reset to Default'
+  Ui-ExpectNew 'Quick access reset to the default' "${Layout}: Reset to Default"
+  Ui-ExpectNew 'Quick access: ' "${Layout}: the group made again"
+  Expect-Group "${Layout}: the default items in their order again" $defaults
   Ui-StopApp
 
   Write-Host "--- $Layout 9. an earlier version's quickAccess/commands"
@@ -417,6 +470,11 @@ function Layout-Steps([string]$Layout) {
   $whole = @(($tabs -split ';') | Where-Object { $_.Trim() -match ' elided no$' })
   if ($whole.Count -ne 2) { Ui-Fail "${Layout}: the two document tabs are not both whole in sight: '$tabs'" }
   Expect-Place "${Layout}: the left group with two designs"
+  # A move is every open window's: each design has a group of its own.
+  Move-QuickItem 'menu.file' 'Right' ($defaults + @('inspect.measure', 'view.look_at'))
+  Ui-Sync
+  $groups = @(Ui-NewLines | Where-Object { $_ -like '*Quick access: file.new_design, menu.file, file.open, *' })
+  if ($groups.Count -lt 2) { Ui-Fail "${Layout}: $($groups.Count) groups made again after the move, expected both designs'" }
   Write-Host "ok   ${Layout}: folded ($folded), both document tabs in sight"
   Ui-StopApp
 }

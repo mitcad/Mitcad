@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <map>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -17,12 +16,14 @@
 #include <Graphic3d_ZLayerId.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
+#include <Quantity_Color.hxx>
 #include <SelectMgr_Selection.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 
 namespace mitcad {
 
+class SketchEntityBatch;
 class SketchEntityBatches;
 
 // A shown sketch entity in the view, or its copy through the bodies, drawn
@@ -78,9 +79,24 @@ public:
   // batches nothing: redraw() after it.
   void displayWithoutPresentation() { myHasOwnPresentations = false; }
 
-  // The batches that draw it, set by SketchEntityBatches::add (null: none).
+  // Drawn with the very style `styled` was given: its color, its width and
+  // its aspects themselves, not copies of them (mitcad#6489). A style is
+  // some 12 aspects of over half a kilobyte each, and a dense drawing's
+  // 77 813 entities and copies, nearly all drawn alike, each had their own.
+  // The dashes are each line's own (SketchDashLines::setDash). Writes both
+  // objects: one thread at a time for the objects that share a style while
+  // they are given it.
+  void shareStyle(const occ::handle<SketchEntityShape>& styled);
+  // Whether its aspects may be another's too. A change of its style
+  // (SetColor and SetWidth, where every one of the view's begins) first
+  // gives it copies of its own, so that it changes no other's.
+  bool sharesStyle() const { return m_sharesStyle; }
+  void SetColor(const Quantity_Color& color) override;
+  void SetWidth(const double width) override;
+
+  // The batches that draw it (null: none), from SketchEntityBatches::add
+  // to its remove.
   SketchEntityBatches* batches() const { return m_batches; }
-  void setBatches(SketchEntityBatches* batches) { m_batches = batches; }
 
   // What it draws changed (its style, its dashes, its shape): taken again
   // by prepare() at its batches' next update, which it tells.
@@ -110,10 +126,51 @@ protected:
   virtual void computeSegments(std::vector<gp_Pnt>& segments);
 
 private:
+  friend class SketchEntityBatches;
+  void ownStyle();
+
+  // Where it is drawn, kept here by its batches (mitcad#6489: in a map by
+  // object before, a node and several lookups per member): its batch, that
+  // batch's bin, and the update() that last found it in the batch's list.
   SketchEntityBatches* m_batches = nullptr;
+  SketchEntityBatch* m_batch = nullptr;
+  std::pair<int, int> m_bin;
+  std::size_t m_listed = 0;
+  bool m_sharesStyle = false;
   bool m_stale = true;
   std::vector<gp_Pnt> m_segments;
   std::vector<gp_Pnt> m_points;
+};
+
+// A whole sketch's highlight: the shown sketch's own curves and points as
+// one object, with one owner for all its picks. AIS_Shape made its lines and
+// picks one entity after the other on the window's thread (mitcad#6489: a
+// quarter of a second for a dense drawing's 50 192, at the click on its row
+// before sketch mode). Here each entity's are made by OCCT's own calls on
+// all cores and added in the order AIS_Shape adds them: the points, then the
+// curves. Anything but loose points and curves with their polylines (a
+// text's outline), or another display mode, is AIS_Shape's.
+class WholeSketchShape : public AIS_Shape {
+public:
+  explicit WholeSketchShape(const TopoDS_Shape& shape);
+
+  // Whether the shape is a compound of points and curves alone, each curve
+  // with its polyline (giveViewEdgePolygons).
+  bool loose() const { return m_loose; }
+
+  // What its wireframe draws: the curves' segments (their end points in
+  // pairs) and the points. False when they could not be made.
+  bool drawn(std::vector<gp_Pnt>& segments, std::vector<gp_Pnt>& points) const;
+
+protected:
+  void Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
+               const occ::handle<Prs3d_Presentation>& presentation, const int mode) override;
+  void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override;
+
+private:
+  bool m_loose = false;
+  std::vector<TopoDS_Shape> m_parts; // the points, then the curves
+  std::size_t m_pointCount = 0;      // how many of them are points
 };
 
 // One batch object (SketchEntityBatches): its members' segments and points
@@ -130,6 +187,9 @@ public:
   // this batch belongs to; a member taken away or erased is not drawn.
   std::vector<occ::handle<SketchEntityShape>> members;
   bool dirty = true;
+  // A member of the list was taken away or moved to another batch since the
+  // last update: the list is gone through for it then.
+  bool thinned = false;
 
   // Its groups' looks and arrays made from its members now, for its next
   // presentation (mitcad#5392). Reads only its members, their drawers and
@@ -182,15 +242,12 @@ public:
   // nothing (an entity displayed in kBatchedMode, a copy not displayed).
   void add(const occ::handle<SketchEntityShape>& member, Graphic3d_ZLayerId layer,
            Graphic3d_DisplayPriority priority = Graphic3d_DisplayPriority_Normal);
-  // Room for `more` members to come (mitcad#5910): a dense drawing's
-  // entities and copies (77 813) added one by one grew the members' map
-  // step by step, each step placing every member again.
-  void reserve(std::size_t more) { m_where.reserve(m_where.size() + more); }
-  // No longer drawn; its batch computed again. Unknown objects are ignored.
-  void remove(const AIS_InteractiveObject* member);
+  // No longer drawn; its batch computed again. Objects these batches do not
+  // draw are ignored.
+  void remove(AIS_InteractiveObject* member);
   // Its look or shape changed: its batch is computed again at the next
-  // update(). Unknown objects are ignored.
-  void changed(const AIS_InteractiveObject* member);
+  // update(). Objects these batches do not draw are ignored.
+  void changed(AIS_InteractiveObject* member);
   // Computes the batches whose members changed (before a frame or a fit),
   // the changed members' lines and points taken first on all cores; true
   // when any was.
@@ -201,7 +258,7 @@ public:
 
   // For the log: the batch objects shown and the members they draw.
   std::size_t objects() const;
-  std::size_t members() const { return m_where.size(); }
+  std::size_t members() const { return m_members; }
   // For the timing log: the members whose drawing the last update()
   // took again, and the batches it computed.
   std::size_t lastPrepared() const { return m_lastPrepared; }
@@ -214,21 +271,17 @@ private:
     std::vector<occ::handle<SketchEntityBatch>> chunks;
   };
 
+  // `member` as one these batches draw, else null.
+  SketchEntityShape* drawnHere(AIS_InteractiveObject* member) const;
+  // The members drawn here told that they no longer are: they may outlive
+  // the batches (the view's lists).
+  void letGo();
+
   occ::handle<AIS_InteractiveContext> m_context;
-  // Keyed by layer and priority.
+  // Keyed by layer and priority. A batch's list holds each of its members,
+  // and until the next update those taken away from it.
   std::map<std::pair<int, int>, Bin> m_bins;
-  // Each member's batch and bin; `listed` is the update() that last found
-  // it in its batch's list, so that one listed twice is kept once
-  // (mitcad#5392: a set per batch before, its node per member).
-  struct Place {
-    SketchEntityBatch* batch = nullptr;
-    std::pair<int, int> bin;
-    SketchEntityShape* member = nullptr;
-    std::size_t listed = 0;
-  };
-  // Looked up for each member of each changed batch (some 78 000 at a
-  // dense drawing's open): hashed (mitcad#5392); nothing reads it in order.
-  std::unordered_map<const AIS_InteractiveObject*, Place> m_where;
+  std::size_t m_members = 0;
   std::size_t m_updates = 0;
   bool m_dirty = false;
   std::size_t m_lastPrepared = 0;

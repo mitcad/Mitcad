@@ -1,0 +1,38 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Rectangular Pattern of components with Distance Type To Object (mitcad#6559, GitHub mitcad/Mitcad#1914) with the real kernel. Part (C1, O1): a 10 mm cube F1.b0 at the origin, its F1:side1 at x = 10. Rail (C2, O2) at x = 90: the construction plane F2, 12 mm along its X axis, at x = 102 in the design. Wide (C3, O3) 200 mm along Y: a 25 x 10 x 10 block F3.b0."},
+  {"cmd": "create_component", "name": "Part"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Rail", "transform": {"translation": [90, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "yz", "distance": 12}}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Wide", "transform": {"translation": [0, 200, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 25, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+
+  {"comment": "RectangularPattern1 (F4): Part along X from its side to Rail's plane, 4 with an offset of 2 mm: 102 - 10 - 2 = 90 mm in three steps of 30, the last copy (O6) at x 90 to 100, 2 mm before the plane."},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+    "objects": {"type": "components", "occurrences": ["O1"]},
+    "direction1": {"axis": "x", "quantity": 4,
+                   "from": {"body": "F1.b0", "face": "F1:side1"}, "from_occurrence": "O1",
+                   "to": "F2", "to_occurrence": "O2", "offset": 2},
+    "distance_type": "to_object"}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 2, "instances": 5}},
+  {"expect": {"occurrence": "O4", "body": "F1.b0", "bbox": {"min": [30, 0, 0], "max": [40, 10, 10]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "O5", "body": "F1.b0", "bbox": {"min": [60, 0, 0], "max": [70, 10, 10]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "O6", "body": "F1.b0", "bbox": {"min": [90, 0, 0], "max": [100, 10, 10]}, "tolerance": 1e-6}},
+
+  {"comment": "The plane 30 mm farther, at x = 132: steps of 40, the last copy 2 mm before it."},
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "yz", "distance": 42}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"occurrence": "O4", "body": "F1.b0", "bbox": {"min": [40, 0, 0], "max": [50, 10, 10]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "O6", "body": "F1.b0", "bbox": {"min": [120, 0, 0], "max": [130, 10, 10]}, "tolerance": 1e-6}},
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "yz", "distance": 12}}},
+
+  {"comment": "Part replaced by the wider Wide in all its places: measured from Wide's side now, 102 - 25 - 2 = 75 mm in steps of 25, the same occurrences."},
+  {"cmd": "replace_component", "occurrence": "O1", "with": "C3"},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1, "instances": 5}},
+  {"expect": {"occurrence": "O1", "body": "F3.b0", "bbox": {"min": [0, 0, 0], "max": [25, 10, 10]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "O4", "body": "F3.b0", "bbox": {"min": [25, 0, 0], "max": [50, 10, 10]}, "tolerance": 1e-6}},
+  {"expect": {"occurrence": "O6", "body": "F3.b0", "bbox": {"min": [75, 0, 0], "max": [100, 10, 10]}, "tolerance": 1e-6}}
+]

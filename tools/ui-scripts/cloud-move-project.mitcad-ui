@@ -5,13 +5,15 @@
 # MITCAD_TEST_KEYCHAIN=off set by the wrapper). The wrapper makes the
 # project ${MITCAD_TEST_WORK}/Lamp with mitcad-cli: its design
 # parts/shade.mitcad in a folder, beside the .gitattributes and .gitignore
-# its project creation writes, and starts MitCad with that design open:
+# its project creation writes and a release marked in it, and starts MitCad
+# with that design open:
 #   1. Sign In to MitCad Cloud.
 #   2. Move Project to MitCad Cloud…: the Start page shows My public
 #      projects' add card in its move form (mitcad#2486), titled after the
 #      project; the list shows the design with its folder, the count says 1
 #      design in 1 folder, the other files are said to stay on this
-#      computer; Name the project's, License the first one, the newest
+#      computer, the release in the local project (mitcad#6480); Name the
+#      project's, License the first one, the newest
 #      versions and one project chosen, its button Move; its Group lists
 #      Example Machines too, whose choice reads its folders, hides License
 #      and shows its private note (then back to My public projects).
@@ -51,6 +53,8 @@ wait-log '^Start page add card create at ' 30
 wait-idle
 expect-widget-property startAddCardTitle text 'Move the project “Lamp” to MitCad Cloud'
 expect-widget-property startAddMoveCount text '1 design in 1 folder'
+expect-widget-property startAddMoveReleases visible true
+expect-widget-property startAddMoveReleases text '1 release stays marked only in the local project: MitCad Cloud keeps no releases.'
 expect-widget-property startAddName text 'Lamp'
 expect-widget-property startAddCreate text 'Move'
 expect-widget-property startAddLicense currentData 'CC-BY-4.0'

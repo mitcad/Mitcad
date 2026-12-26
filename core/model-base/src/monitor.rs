@@ -805,3 +805,82 @@ fn sample_threads(threads: &mut std::collections::HashMap<u64, (u64, u64)>) -> (
         (0, 0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use crate::monitor::{self, RecomputeMonitor};
+
+    #[test]
+    fn a_job_asks_its_user_and_takes_the_answer_once() {
+        // mitcad#283: the import asks; the thread that shows the progress sees
+        // the question until it answers; the job takes the answer once.
+        let job = RecomputeMonitor::new();
+        assert_eq!(job.question(), None);
+        // An answer without a question is dropped.
+        job.answer("keep");
+        assert_eq!(job.take_answer(), None);
+        job.ask("Keep the bodies?");
+        assert_eq!(job.question().as_deref(), Some("Keep the bodies?"));
+        assert_eq!(job.take_answer(), None);
+        job.answer("replace");
+        assert_eq!(job.question(), None);
+        assert_eq!(job.take_answer().as_deref(), Some("replace"));
+        assert_eq!(job.take_answer(), None);
+        // A new question drops an answer not taken.
+        job.ask("First?");
+        job.answer("keep");
+        job.ask("Second?");
+        assert_eq!(job.take_answer(), None);
+        assert_eq!(job.question().as_deref(), Some("Second?"));
+    }
+
+    #[test]
+    fn the_import_s_clock_moves_at_the_share_of_the_processors_the_process_gets() {
+        // (mitcad#874) All the time wanted ran: the wall clock's pace; half of
+        // it waited for a processor: half the pace; nothing wanted (the
+        // threads blocked): the wall clock's; never stopped altogether.
+        assert_eq!(monitor::pace_rate(1_000, 0), 1.0);
+        assert_eq!(monitor::pace_rate(500, 500), 0.5);
+        assert_eq!(monitor::pace_rate(0, 0), 1.0);
+        assert!(monitor::pace_rate(0, 1_000) > 0.0);
+        // A core shared with another busy thread: no slower while no more
+        // logical processors are busy than there are cores, at the shared
+        // speed when all are busy, and between them in between.
+        assert_eq!(monitor::core_speed(16.0, 32.0, 16.0), 1.0);
+        assert_eq!(
+            monitor::core_speed(32.0, 32.0, 16.0),
+            monitor::SHARED_CORE_SPEED
+        );
+        let half = monitor::core_speed(24.0, 32.0, 16.0);
+        assert!(half > monitor::SHARED_CORE_SPEED && half < 1.0);
+        assert_eq!(monitor::core_speed(8.0, 8.0, 8.0), 1.0);
+        // It never goes back, and moves with the wall clock on a machine with
+        // processors to spare.
+        let start = monitor::now();
+        let wall = Instant::now();
+        let mut last = start;
+        while wall.elapsed() < 2 * monitor::PACE_STEP {
+            let now = monitor::now();
+            assert!(now >= last);
+            last = now;
+        }
+        assert!(monitor::since(start) > Duration::ZERO);
+        // Its pace against the wall clock (mitcad#4917): a share of the
+        // processors, never none.
+        let pace = monitor::pace();
+        assert!(pace > 0.0 && pace <= 1.0, "{pace}");
+        // A test's pace on its own thread.
+        monitor::pace_for_tests(Some(0.25));
+        assert_eq!(monitor::pace(), 0.25);
+        let start = monitor::now();
+        std::thread::sleep(Duration::from_millis(200));
+        let paced = monitor::since(start);
+        monitor::pace_for_tests(None);
+        assert!(
+            paced >= Duration::from_millis(45) && paced < Duration::from_millis(150),
+            "{paced:?}"
+        );
+    }
+}

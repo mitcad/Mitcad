@@ -32,7 +32,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/ui-test-lib.sh"
 
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-WORK=$(mktemp -d /tmp/mitcad-ui-cam-edges-first.XXXXXX)
+mkdir -p "$here/../build"
+WORK=$(mktemp -d "$(cd "$here/../build" && pwd)/ui-cam-edges-first.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_CAM_LIBRARY_DIR=$WORK/cam-library

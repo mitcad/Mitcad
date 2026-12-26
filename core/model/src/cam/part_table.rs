@@ -9,7 +9,8 @@ const UNREADABLE: &str = "The table's shape cannot be read: choose its file agai
 
 /// The mesh as the machine keeps it.
 #[allow(clippy::cast_possible_truncation)]
-pub(crate) fn pack(vertices: &[[f64; 3]], triangles: &[[u32; 3]]) -> PackedMesh {
+#[doc(hidden)]
+pub fn pack(vertices: &[[f64; 3]], triangles: &[[u32; 3]]) -> PackedMesh {
     let v: Vec<u8> = vertices
         .iter()
         .flatten()
@@ -28,7 +29,8 @@ pub(crate) fn pack(vertices: &[[f64; 3]], triangles: &[[u32; 3]]) -> PackedMesh 
 
 /// The mesh's vertices (x, y, z one after another) and its triangles'
 /// corners, checked.
-pub(crate) fn unpack(mesh: &PackedMesh) -> Result<(Vec<f32>, Vec<u32>), String> {
+#[doc(hidden)]
+pub fn unpack(mesh: &PackedMesh) -> Result<(Vec<f32>, Vec<u32>), String> {
     let words = |text: &str| -> Result<Vec<[u8; 4]>, String> {
         let bytes = crate::base64::decode(text).map_err(|_| UNREADABLE.to_owned())?;
         if bytes.len() % 12 != 0 {

@@ -25,6 +25,7 @@
 #include "ExperimentalNotice.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
+#include "SolvingText.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -149,6 +150,20 @@ QJsonValue placedValue(const SelectionItem& item) {
 
 const char* const kAxes[] = {"x", "y", "z"};
 
+// The numbers of the texts below, each kept on one line with its unit: a
+// compliance, a stress in the design's unit and a percentage.
+QString complianceText(double value) {
+  return simulate::withUnit(QString::number(value, 'g', 4), QStringLiteral("N·mm"));
+}
+
+QString stressText(double value, const simulate::QuantityUnit& unit) {
+  return simulate::withUnit(QString::number(simulate::toShown(value, unit), 'g', 4), unit.name);
+}
+
+QString percentText(double percent) {
+  return simulate::withUnit(QString::number(percent, 'f', 1), QStringLiteral("%"));
+}
+
 // "converged after 87 iterations", in words for the log and the message
 // band.
 QString topologyEnd(const QJsonObject& topology) {
@@ -173,15 +188,16 @@ QStringList historyLines(const QJsonObject& topology, const simulate::QuantityUn
   for (const QJsonValue& value : topology.value(QStringLiteral("history")).toArray()) {
     const QJsonObject step = value.toObject();
     ++index;
-    QString line = MainWindow::tr("%1: compliance %2 N·mm, volume %3 %")
-                       .arg(index)
-                       .arg(step.value(QStringLiteral("compliance")).toDouble(), 0, 'g', 4)
-                       .arg(100.0 * step.value(QStringLiteral("volume_fraction")).toDouble(), 0, 'f', 1);
+    //: %1 the iteration's number, %2 the compliance with its unit ("1230 N·mm"), %3 the volume with its percent sign ("35.2 %").
+    QString line = MainWindow::tr("%1: compliance %2, volume %3")
+                       .arg(QString::number(index),
+                            complianceText(step.value(QStringLiteral("compliance")).toDouble()),
+                            percentText(100.0 * step.value(QStringLiteral("volume_fraction")).toDouble()));
     if (limit.isDouble()) {
-      line += MainWindow::tr(", stress %1 %3 of %2 %3")
-                  .arg(simulate::toShown(step.value(QStringLiteral("stress")).toDouble(), stress), 0, 'g', 4)
-                  .arg(simulate::toShown(limit.toDouble(), stress), 0, 'g', 4)
-                  .arg(stress.name);
+      //: %1 the largest stress and %2 its limit, both with their unit ("118 MPa").
+      line += MainWindow::tr(", stress %1 of %2")
+                  .arg(stressText(step.value(QStringLiteral("stress")).toDouble(), stress),
+                       stressText(limit.toDouble(), stress));
     }
     lines << line;
   }
@@ -197,9 +213,10 @@ QString checkLine(const QJsonObject& topology) {
   if (check.contains(QStringLiteral("error"))) {
     return MainWindow::tr("The shape could not be checked: %1").arg(str(check, "error"));
   }
-  return MainWindow::tr("Checked as a body: compliance %1 N·mm, %2 % from the voxels'")
-      .arg(check.value(QStringLiteral("compliance")).toDouble(), 0, 'g', 4)
-      .arg(100.0 * check.value(QStringLiteral("difference")).toDouble(), 0, 'f', 1);
+  //: %1 the compliance with its unit ("1310 N·mm"), %2 how far it is from the voxels', with its percent sign ("6.2 %").
+  return MainWindow::tr("Checked as a body: compliance %1, %2 from the voxels'")
+      .arg(complianceText(check.value(QStringLiteral("compliance")).toDouble()),
+           percentText(100.0 * check.value(QStringLiteral("difference")).toDouble()));
 }
 
 // How far the voxels' volume is from the bodies' when that is more than
@@ -215,11 +232,14 @@ QString designSpaceLine(const QJsonObject& topology) {
   if (std::abs(percent) <= 2.0) {
     return {};
   }
-  return (percent > 0.0 ? MainWindow::tr("The voxels hold %1 % more than the bodies, so the shape comes out too stiff. "
-                                         "Choose a Voxel Size that divides the thinnest side evenly.")
-                        : MainWindow::tr("The voxels hold %1 % less than the bodies, so the shape comes out too weak. "
-                                         "Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh."))
-      .arg(std::abs(percent), 0, 'f', 1);
+  return (percent > 0.0
+              //: %1 how much more, with its percent sign ("8.3 %").
+              ? MainWindow::tr("The voxels hold %1 more than the bodies, so the shape comes out too stiff. "
+                               "Choose a Voxel Size that divides the thinnest side evenly.")
+              //: %1 how much less, with its percent sign ("8.3 %").
+              : MainWindow::tr("The voxels hold %1 less than the bodies, so the shape comes out too weak. "
+                               "Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh."))
+      .arg(percentText(std::abs(percent)));
 }
 
 } // namespace
@@ -574,11 +594,12 @@ CommandDef MainWindow::simulationTopologyHistoryCommand() {
                   InputNote note;
                   const QJsonObject topology = topologyOf(state);
                   if (!topology.isEmpty()) {
-                    note.text = MainWindow::tr("The optimization %1; volume %2 % of the design space.\n%3")
-                                    .arg(topologyEnd(topology))
-                                    .arg(100.0 * topology.value(QStringLiteral("volume_fraction")).toDouble(), 0,
-                                         'f', 1)
-                                    .arg(checkLine(topology));
+                    //: %1 how it ended, %2 the volume with its percent sign ("35.2 %"), %3 the check of the shape.
+                    note.text = MainWindow::tr("The optimization %1; volume %2 of the design space.\n%3")
+                                    .arg(topologyEnd(topology),
+                                         percentText(100.0 *
+                                                     topology.value(QStringLiteral("volume_fraction")).toDouble()),
+                                         checkLine(topology));
                     const QString space = designSpaceLine(topology);
                     if (!space.isEmpty()) {
                       note.text += QLatin1Char('\n') + space;
@@ -670,15 +691,14 @@ void MainWindow::showTopologyShape(const QString& study, const QJsonObject& shap
                            .arg(iteration.isEmpty() ? QString() : QStringLiteral(", ") + iteration);
 }
 
-QString MainWindow::topologyProgressText(const QJsonObject& topology) const {
+QString MainWindow::topologyProgressText(const QString& study, const QJsonObject& topology) const {
   const QJsonArray compliance = topology.value(QStringLiteral("compliance")).toArray();
   if (compliance.isEmpty()) {
-    return QString();
+    return tr("Solving %1…").arg(study);
   }
-  return tr("iteration %1, compliance %2 N·mm, volume %3 %")
-      .arg(topology.value(QStringLiteral("iteration")).toInt())
-      .arg(compliance.last().toDouble(), 0, 'g', 4)
-      .arg(100.0 * topology.value(QStringLiteral("volume_fraction")).toDouble(), 0, 'f', 1);
+  return simulate::topologySolvingText(
+      study, topology.value(QStringLiteral("iteration")).toInt(), complianceText(compliance.last().toDouble()),
+      percentText(100.0 * topology.value(QStringLiteral("volume_fraction")).toDouble()));
 }
 
 bool MainWindow::reportTopologySolve(const QString& study, const QJsonObject& result) {

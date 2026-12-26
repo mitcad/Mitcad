@@ -15,6 +15,8 @@
 
 #include "../src/face_select.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/dressup.hpp"
+#include "mitcad/geometry/query.hpp"
 
 namespace test {
 namespace {

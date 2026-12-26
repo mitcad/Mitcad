@@ -5,8 +5,9 @@
 //! results' key, and Make Body: the optimised shape (the densities'
 //! iso-surface, smoothed) added as a mesh body and turned into a solid by
 //! Convert Mesh's Faceted solid (mitcad#1082), which hides the mesh body;
-//! one undo step. A conversion that fails is refused with its reason and
-//! nothing changes.
+//! one undo step. A conversion that fails is refused with its reason, and
+//! the design, Undo and Redo are as before the command, also when a cancel
+//! made it fail (mitcad#6792).
 
 use super::{Document, ModelError, invalid};
 use crate::exchange::{BaseInput, ImportBody, MeshTolerance};
@@ -218,32 +219,32 @@ impl<K: Kernel> Document<K> {
                 face_colors: Vec::new(),
             }])
         };
-        let mut added = self.add_base_features(&label, vec![input])?;
-        let imported = added.remove(0);
-        let mesh_body = imported
-            .bodies
-            .first()
-            .map(|b| b.uid)
-            .ok_or_else(|| invalid(format!("{name}: the shape's mesh body was not kept")))?;
         // Vertices welded within a thousandth of a voxel.
         let tolerance = (result.grid.size * 1e-3).clamp(MIN_TOLERANCE, MAX_TOLERANCE);
-        let convert = FeatureDef::<ValueInput>::MeshConvert(MeshConvertDef {
-            body: mesh_body,
-            tolerance: ValueInput::Number(tolerance),
-            mode: ConvertMode::Faceted,
-            angle: None,
-        });
-        let converted = match self.add_feature(&convert, Some(&format!("{name} Body"))) {
-            Ok(converted) => converted,
-            Err(e) => {
-                // Nothing stays of the command.
-                let _ = self.try_undo();
-                return Err(invalid(format!(
-                    "{name}: the shape cannot be made a solid: {e}"
-                )));
-            }
-        };
-        self.merge_undo(depth, &label);
+        // Nothing stays of the command when a step of it fails.
+        let (imported, converted) = self.taken_back_if_failed(|doc| {
+            let mut added = doc.add_base_features(&label, vec![input])?;
+            let imported = added.remove(0);
+            let mesh_body =
+                imported.bodies.first().map(|b| b.uid).ok_or_else(|| {
+                    invalid(format!("{name}: the shape's mesh body was not kept"))
+                })?;
+            let convert = FeatureDef::<ValueInput>::MeshConvert(MeshConvertDef {
+                body: mesh_body,
+                tolerance: ValueInput::Number(tolerance),
+                mode: ConvertMode::Faceted,
+                angle: None,
+            });
+            let converted = doc
+                .add_feature(&convert, Some(&format!("{name} Body")))
+                .map_err(|e| match e {
+                    // A cancel says nothing about the shape.
+                    ModelError::Cancelled => e,
+                    e => invalid(format!("{name}: the shape cannot be made a solid: {e}")),
+                })?;
+            doc.merge_undo(depth, &label);
+            Ok::<_, ModelError>((imported, converted))
+        })?;
         let body = BodyUid::new(converted.uid, 0);
         Ok(TopologyBody {
             mesh_feature: imported.feature.name,
@@ -254,5 +255,98 @@ impl<K: Kernel> Document<K> {
             volume,
             dropped: shape.dropped,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use mitcad_fea::store::StoredResults;
+    use mitcad_fea::topology::{Role, TopologyResult, TopologyStatus, UpdateMethod, VoxelGrid};
+    use mitcad_fea::{Mesh, Method, StaticSolution};
+    use serde_json::json;
+
+    use crate::Document;
+    use crate::SimulationResults;
+    use crate::test_support::{block, cancelled_leaves_redo, fails_and_leaves_redo, undo_a_step};
+    use crate::testing::MockKernel;
+
+    /// The block with the topology study Arm and results made up here (the
+    /// optimiser is tested in `core/fea`): a cube of 4 x 4 x 4 full voxels.
+    fn optimised() -> Document<MockKernel> {
+        let block = block();
+        let mut doc = block.doc;
+        let study = json!({"name": "Arm", "kind": "topology", "bodies": [{"body": block.body}]});
+        doc.add_simulation_study(serde_json::from_value(study).unwrap())
+            .unwrap();
+        let grid = VoxelGrid {
+            origin: [0.0; 3],
+            size: 2.5,
+            cells: [4; 3],
+        };
+        let results = StoredResults {
+            key: doc.simulation_key("Arm").unwrap(),
+            mesh: Mesh::default(),
+            bodies: vec!["Body1".to_owned()],
+            mesh_info: String::new(),
+            solution: StaticSolution {
+                cases: Vec::new(),
+                method: Method::Direct,
+                dofs: 0,
+                memory: 0,
+                device: String::new(),
+            },
+            eigen: None,
+            thermal: None,
+            nonlinear: None,
+            contact: None,
+            structural: None,
+            topology: Some(TopologyResult {
+                grid,
+                roles: vec![Role::Design; 64],
+                density: vec![1.0; 64],
+                history: Vec::new(),
+                status: TopologyStatus::Converged,
+                update: UpdateMethod::OptimalityCriteria,
+                penalty: 3.0,
+                design_volume: 1000.0,
+                target: 0.3,
+                verification: None,
+                anchors: vec![0],
+                stress_limit: None,
+            }),
+            printed: None,
+            vibration: None,
+            impact: None,
+        };
+        doc.side_cache::<SimulationResults>()
+            .put("Arm", Arc::new(results));
+        doc
+    }
+
+    /// Make Body whose mesh cannot be made a solid: the mesh body's step
+    /// goes, not kept for Redo, which offers the user's step
+    /// (mitcad#6792).
+    #[test]
+    fn make_body_that_fails_leaves_redo() {
+        let mut doc = optimised();
+        undo_a_step(&mut doc);
+        doc.kernel().fail.borrow_mut().insert("boundary_body");
+        let error =
+            fails_and_leaves_redo(&mut doc, |doc| doc.make_topology_body("Arm", None, None));
+        assert!(
+            error.starts_with("Arm: the shape cannot be made a solid"),
+            "{error}"
+        );
+    }
+
+    /// Cancelled between the mesh body and its conversion: the mesh body
+    /// goes, though the monitor is cancelled (mitcad#6792).
+    #[test]
+    fn make_body_that_is_cancelled_leaves_redo() {
+        cancelled_leaves_redo(1, optimised, |doc| {
+            doc.make_topology_body("Arm", None, None)
+        });
     }
 }

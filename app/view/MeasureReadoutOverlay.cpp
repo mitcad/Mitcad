@@ -27,6 +27,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../framework/AlignedValues.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
 #include "ViewToolTip.hpp"
@@ -652,6 +653,9 @@ void MeasureReadoutOverlay::logReadout() const {
 }
 
 void MeasureReadoutOverlay::logPlaces(const Layout& laid) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList places;
   for (const LaidCallout& callout : laid.callouts) {
     const QPoint at = mapTo(window(), callout.box.center().toPoint());

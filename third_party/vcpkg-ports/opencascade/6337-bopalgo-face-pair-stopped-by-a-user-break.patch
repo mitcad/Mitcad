@@ -1,0 +1,360 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk, IntPatch, IntTools, BOPAlgo: the intersection of one pair of faces
+in a boolean does not run away over faces that lie on each other, and
+answers a user break while it runs (mitcad#6337, a follow-up of
+mitcad#6181).
+
+The cut of two walls of a design up to 0.006 mm apart stood for over 40 s
+in one pair of faces: two B-spline faces with a side that is one point (to
+rounding), the same surface with its inner knots written once more. Alone
+in the OCCT lab the pair took 62.8 s.
+
+- IntWalk_PWalking::ExtendLineInCommonZone follows a line across a stretch
+  where the surfaces are tangent. TestDeflection returns there at once
+  (ArretSurPoint), before it controls the step, so the step stayed what it
+  was when the stretch began. Beside the side that is one point it had been
+  halved 11 times (4e-4 to 2e-7), and the walk crossed the whole face with
+  it: 5 119 999 points (9 s), and 53 s more for the curve through them. Once
+  a stretch has more points than the walk's own step (pasInit) needs across
+  the whole surface, the step now grows back to it, after each five points by
+  a tenth at most, as the walk's own loop does outside such a stretch. Every
+  point is found on both surfaces as before, with the same tolerances; a
+  shorter stretch is walked as before. The pair takes 0.1 s.
+- BOPAlgo_FaceFace::Perform names the pair's progress scope as the one of
+  the thread that intersects it (Message_ThreadUserBreak::Sentry, port patch
+  5237), so that the walk along a line (IntWalk_PWalking::Perform) and the
+  projections on a surface (Extrema_GenExtPS), which ask it already, answer
+  a break in a boolean too. ExtendLineInCommonZone asks before each point,
+  IntPatch_PrmPrmIntersection before each start point, and
+  IntTools_FaceFace before each curve it makes of a line: not done. The
+  boolean asks after all pairs and never reads a pair left early.
+- DRAW: mitcadbopbreak seconds common|fuse|cut result s1 s2 runs a boolean in
+  a progress range whose user break is asked for once the seconds have
+  passed (never when negative) and prints its time and the longest time
+  between two questions.
+
+With no progress range nothing asks: UserBreak is false.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6337.
+diff --git a/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx b/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx
+index 7221d08a..e10b53b2 100644
+--- a/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx
++++ b/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx
+@@ -13,6 +13,7 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <BOPAlgo_Alerts.hxx>
+ #include <BOPAlgo_BOP.hxx>
+ #include <BOPAlgo_MakerVolume.hxx>
+ #include <BOPAlgo_Operation.hxx>
+@@ -37,8 +38,11 @@
+ #include <TopoDS_Shape.hxx>
+ #include <NCollection_List.hxx>
+ #include <Draw_ProgressIndicator.hxx>
++#include <Message_ProgressIndicator.hxx>
+ 
++#include <chrono>
+ #include <cstdio>
++#include <mutex>
+ //
+ //
+ static BOPAlgo_PaveFiller* pPF = nullptr;
+@@ -63,6 +67,7 @@ static int bcommon(Draw_Interpretor&, int, const char**);
+ //
+ static int bopcurves(Draw_Interpretor&, int, const char**);
+ static int mkvolume(Draw_Interpretor&, int, const char**);
++static int mitcadbopbreak(Draw_Interpretor&, int, const char**);
+ 
+ //=================================================================================================
+ 
+@@ -109,6 +114,114 @@ void BOPTest::BOPCommands(Draw_Interpretor& theCommands)
+                   __FILE__,
+                   mkvolume,
+                   g);
++  theCommands.Add("mitcadbopbreak",
++                  "mitcadbopbreak seconds common|fuse|cut result s1 s2: the boolean in a progress "
++                  "range whose user break is asked for once the seconds have passed (never when "
++                  "negative; mitcad#6337)",
++                  __FILE__,
++                  mitcadbopbreak,
++                  g);
++}
++
++namespace
++{
++// A progress indicator whose user break is asked for once the seconds given
++// have passed since it was made, never when they are negative
++// (mitcadbopbreak, mitcad#6337). It keeps the longest time between two
++// questions, whichever thread asks, and when that time began.
++class BOPTest_BreakAfter : public Message_ProgressIndicator
++{
++public:
++  explicit BOPTest_BreakAfter(const double theSeconds)
++      : mySeconds(theSeconds),
++        myStart(std::chrono::steady_clock::now())
++  {
++  }
++
++  bool UserBreak() override
++  {
++    const std::lock_guard<std::mutex> aLock(myMutex);
++    const double                      aNow = Seconds();
++    if (aNow - myLastAsk > myLongestGap)
++    {
++      myLongestGap = aNow - myLastAsk;
++      myGapStart   = myLastAsk;
++    }
++    myLastAsk = aNow;
++    return mySeconds >= 0. && aNow >= mySeconds;
++  }
++
++  void Show(const Message_ProgressScope&, const bool) override {}
++
++  double Seconds() const
++  {
++    return std::chrono::duration<double>(std::chrono::steady_clock::now() - myStart).count();
++  }
++
++  double LongestGap() const { return myLongestGap; }
++
++  double GapStart() const { return myGapStart; }
++
++private:
++  double                                mySeconds;
++  std::chrono::steady_clock::time_point myStart;
++  std::mutex                            myMutex;
++  double                                myLastAsk    = 0.;
++  double                                myLongestGap = 0.;
++  double                                myGapStart   = 0.;
++};
++} // namespace
++
++//=======================================================================
++// mitcadbopbreak seconds common|fuse|cut result s1 s2 (mitcad#6337): the
++// boolean with the options of the DRAW session, in a progress range whose
++// user break is asked for once the seconds have passed since it started.
++// Printed: its time, the longest time between two questions for the break
++// and "stopped" where it stopped so (then no result is set).
++//=======================================================================
++int mitcadbopbreak(Draw_Interpretor& di, int n, const char** a)
++{
++  if (n != 6)
++  {
++    di << "usage: mitcadbopbreak seconds common|fuse|cut result s1 s2\n";
++    return 1;
++  }
++  const TCollection_AsciiString anOp(a[2]);
++  const BOPAlgo_Operation       anOperation = anOp == "common" ? BOPAlgo_COMMON
++                                              : anOp == "fuse" ? BOPAlgo_FUSE
++                                              : anOp == "cut"  ? BOPAlgo_CUT
++                                                               : BOPAlgo_UNKNOWN;
++  const TopoDS_Shape            aS1         = DBRep::Get(a[4]);
++  const TopoDS_Shape            aS2         = DBRep::Get(a[5]);
++  if (anOperation == BOPAlgo_UNKNOWN || aS1.IsNull() || aS2.IsNull())
++  {
++    di << "no such operation or shape\n";
++    return 1;
++  }
++  BOPAlgo_BOP aBOP;
++  aBOP.AddArgument(aS1);
++  aBOP.AddTool(aS2);
++  aBOP.SetOperation(anOperation);
++  aBOP.SetRunParallel(BOPTest_Objects::RunParallel());
++  aBOP.SetNonDestructive(BOPTest_Objects::NonDestructive());
++  aBOP.SetFuzzyValue(BOPTest_Objects::FuzzyValue());
++  const occ::handle<BOPTest_BreakAfter> aProgress = new BOPTest_BreakAfter(Draw::Atof(a[1]));
++  aBOP.Perform(aProgress->Start());
++  di << "boolean " << aProgress->Seconds() << " s, the longest time between two questions "
++     << aProgress->LongestGap() << " s from " << aProgress->GapStart() << " s\n";
++  if (aBOP.HasErrors())
++  {
++    const bool isStopped =
++      aBOP.GetReport()->HasAlert(STANDARD_TYPE(BOPAlgo_AlertUserBreak), Message_Fail);
++    di << (isStopped ? "stopped\n" : "failed\n");
++    if (!isStopped)
++    {
++      BOPTest::ReportAlerts(aBOP.GetReport());
++    }
++    return 0;
++  }
++  DBRep::Set(a[3], aBOP.Shape());
++  return 0;
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 12d47ca6..0e647c44 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -76,6 +76,7 @@
+ #include <TopoDS_Shape.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ 
++#include <Message_ThreadUserBreak.hxx>
+ #include <NCollection_Array1.hxx>
+ 
+ #include <algorithm>
+@@ -428,6 +429,10 @@ public:
+     {
+       return;
+     }
++    // The computations of this pair ask its scope for the user break on
++    // this worker thread (mitcad#6337); PerformFF asks after all pairs, so
++    // that a pair left early is never read.
++    const Message_ThreadUserBreak::Sentry aBreakSentry(aPS);
+     try
+     {
+       OCC_CATCH_SIGNALS
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+index 67582969..0514a7a0 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+@@ -48,6 +48,7 @@
+ #include <IntTools_Tools.hxx>
+ #include <IntTools_TopolTool.hxx>
+ #include <IntTools_WLineTool.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <ProjLib_Plane.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+@@ -586,6 +587,13 @@ void IntTools_FaceFace::Perform(const TopoDS_Face& aF1,
+     const int aNbLinIntersector = myIntersector.NbLines();
+     for (int i = 1; i <= aNbLinIntersector; ++i)
+     {
++      // A user break of the computation this one runs in: not done
++      // (mitcad#6337).
++      if (Message_ThreadUserBreak::UserBreak())
++      {
++        myIsDone = false;
++        return;
++      }
+       MakeCurve(i, dom1, dom2, TolArc);
+     }
+     //
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+index ef7c740e..ea2d1357 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+@@ -32,6 +32,7 @@
+ #include <IntSurf_PntOn2S.hxx>
+ #include <NCollection_List.hxx>
+ #include <IntWalk_PWalking.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Standard_OutOfRange.hxx>
+ #include <StdFail_NotDone.hxx>
+ #include <NCollection_Array1.hxx>
+@@ -2608,7 +2609,7 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+       //----------------------------------------
+       // 1.2 For the line "ls" get 2D-bounds U,V for surfaces 1,2
+       //
+-      for (int ls = 1; ls <= nbLigSec; ++ls)
++      for (int ls = 1; ls <= nbLigSec && !Message_ThreadUserBreak::UserBreak(); ++ls)
+       {
+         int nbp = Interference.NbPointsInLine(TabL[ls]);
+         if (!nbp)
+@@ -2936,7 +2937,7 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+             } // HasStartPoint
+           } // if TabPtDep[nbps2] == 0
+         } while (
+-          nbp > 5
++          nbp > 5 && !Message_ThreadUserBreak::UserBreak()
+           && (NombreDePointsDeDepartDuCheminement < NbDePointsDeDepartDuChmLimit || !lignetrouvee)
+           && (NombreDePointsDeDepartDuCheminement - 3 < nbp || !(!lignetrouvee)));
+         delete[] TabPtDep;
+@@ -3006,7 +3007,7 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+       //}
+     }
+ 
+-    for (z = 1; z <= nbTanZon; z++)
++    for (z = 1; z <= nbTanZon && !Message_ThreadUserBreak::UserBreak(); z++)
+     {
+       // int NbPointsInTangentZone=Interference.NbPointsInTangentZone(z);
+       // for(int pz=1; pz<=NbPointsInTangentZone; pz++) {
+@@ -3199,6 +3200,8 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+       pInterference = nullptr;
+     }
+ 
++    // Left early for a user break: not done (mitcad#6337).
++    done = !Message_ThreadUserBreak::UserBreak();
+     return;
+   } // if((NbU1*NbV1<=Limit && NbV2*NbU2<=Limit)) {
+ 
+@@ -3244,6 +3247,13 @@ void IntPatch_PrmPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+   int nbTanZon = LOn2S->NbPoints();
+   for (int z = 1; z <= nbTanZon; z++)
+   {
++    // A user break of the computation this one runs in stops it before its
++    // next start point: not done (mitcad#6337).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      done = false;
++      return;
++    }
+     const IntSurf_PntOn2S& POn2S = LOn2S->Value(z);
+     POn2S.Parameters(U1, V1, U2, V2);
+     StartParams(1) = U1;
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index 6c78a168..d15b1f27 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -1938,6 +1938,7 @@ bool IntWalk_PWalking::ExtendLineInCommonZone(const IntImp_ConstIsoparametric th
+   int                                   nbEqualPoints       = 0;
+   int                                   parit               = 0;
+   int                                   uvit                = 0;
++  int                                   nbPointsAtStep      = 0;
+   NCollection_Sequence<IntSurf_PntOn2S> aSeqOfNewPoint;
+ 
+   previousPoint.Parameters(Param(1), Param(2), Param(3), Param(4));
+@@ -1976,8 +1977,20 @@ bool IntWalk_PWalking::ExtendLineInCommonZone(const IntImp_ConstIsoparametric th
+     return bOutOfTangentZone;
+   }
+ 
++  // The points that cross the whole range of the parameter the walk advances
++  // in with the walk's own step (mitcad#6337, below).
++  const double aRanges[4]      = {UM1 - Um1, VM1 - Vm1, UM2 - Um2, VM2 - Vm2};
++  const int    anAdvancing     = static_cast<int>(theChoixIso);
++  const double aNbPointsAcross = aRanges[anAdvancing] / pasInit[anAdvancing];
++
+   while (!bStop)
+   {
++    // A user break of the computation this walk runs in: no extension; the
++    // walk itself then stops before its next point (mitcad#6337).
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      return false;
++    }
+     nbIterWithoutAppend++;
+ 
+     if ((nbIterWithoutAppend > 20) || (nbEqualPoints > 20))
+@@ -2190,6 +2203,27 @@ bool IntWalk_PWalking::ExtendLineInCommonZone(const IntImp_ConstIsoparametric th
+               {
+                 aSeqOfNewPoint.Append(previousPoint);
+                 nbIterWithoutAppend = 0;
++                // mitcad#6337: where the surfaces are tangent, TestDeflection
++                // stops at the point and leaves the step as it is, so that a
++                // step made small before the zone (beside a side of a surface
++                // that is one point) stayed so all across it: 5 million points
++                // over two faces that lie on each other. Once the zone has more
++                // points than the walk's own step needs across the whole
++                // surface, the step grows back to it as outside the zone
++                // (Perform): after each five points, by a tenth at most. A
++                // shorter zone is walked with the step it began with.
++                if (aSeqOfNewPoint.Length() > aNbPointsAcross && ++nbPointsAtStep >= 5)
++                {
++                  nbPointsAtStep = 0;
++                  for (uvit = 0; uvit < 4; uvit++)
++                  {
++                    if (pasuv[uvit] < pasInit[uvit])
++                    {
++                      pasuv[uvit] +=
++                        std::min((pasInit[uvit] - pasuv[uvit]) * 0.25, 0.1 * pasuv[uvit]);
++                    }
++                  }
++                }
+               }
+             }
+ 

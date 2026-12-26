@@ -21,6 +21,7 @@ use mitcad_model::test_support::{Block, block, def, num, top_edge};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::FaceName;
 use mitcad_model::{Document, FeatureStatus};
+use mitcad_model_api::DocumentApi;
 
 fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
     doc.add_feature(&def(value), None).unwrap().uid
@@ -183,6 +184,17 @@ fn symmetric_counts_as_two_sides_and_other_changes_keep_the_names() {
     c.b.doc.edit_feature(extrude, &def(edit)).unwrap();
     on_cap(&c, "start");
     all_ok(&c.b.doc);
+    // Up to an object is one side, or two with `both_sides` (mitcad#6958).
+    for (both_sides, cap) in [(false, "end"), (true, "start")] {
+        let edit = block_extrude(
+            &c.b,
+            json!({"type": "to_object", "both_sides": both_sides,
+                   "object": {"type": "plane", "plane": {"origin": [0, 0, 20], "normal": [0, 0, 1]}}}),
+        );
+        c.b.doc.edit_feature(extrude, &def(edit)).unwrap();
+        on_cap(&c, cap);
+        all_ok(&c.b.doc);
+    }
 }
 
 #[test]
@@ -254,4 +266,55 @@ fn a_revolve_given_a_second_angle_keeps_the_references_to_its_caps() {
     b.doc.edit_feature(turn, &def(edit)).unwrap();
     names(&b.doc, &end, &start);
     all_ok(&b.doc);
+}
+
+/// The looks of the block's faces: the appearance by the face's name.
+fn looks(b: &Block) -> Vec<(String, String)> {
+    b.doc
+        .body_attributes(b.body)
+        .face_appearances
+        .into_iter()
+        .collect()
+}
+
+/// A cap whose colour follows a parameter keeps following it, and the
+/// other cap stays without one (mitcad#6473).
+#[test]
+fn a_cap_whose_colour_follows_a_parameter_keeps_it_through_two_sides() {
+    let mut b = block();
+    let (start, end) = (
+        format!("F2:start({})", b.region),
+        format!("F2:end({})", b.region),
+    );
+    let run = |b: &mut Block, command: Value| {
+        b.doc
+            .command(&command.to_string())
+            .unwrap_or_else(|e| panic!("{command}: {e}"));
+    };
+    run(
+        &mut b,
+        json!({"cmd": "add_parameter", "name": "Color", "expression": "'paint_red'"}),
+    );
+    run(
+        &mut b,
+        json!({"cmd": "set_face_appearance", "uid": "F2.b0", "faces": [end],
+               "expression": "Color"}),
+    );
+    assert_eq!(looks(&b), [(end.clone(), "paint_red".to_owned())]);
+
+    // Two sides: the far cap is `start` now, the only coloured one.
+    let edit = block_extrude(&b, two_sides(20.0, 15.0));
+    b.doc.edit_feature(b.extrude, &def(edit)).unwrap();
+    assert_eq!(looks(&b), [(start.clone(), "paint_red".to_owned())]);
+    let set_blue = json!({"cmd": "set_parameter", "name": "Color", "expression": "'paint_blue'"});
+    run(&mut b, set_blue);
+    assert_eq!(looks(&b), [(start, "paint_blue".to_owned())]);
+
+    // One side again: back on `end`, still following.
+    let edit = block_extrude(&b, distance(20.0));
+    b.doc.edit_feature(b.extrude, &def(edit)).unwrap();
+    assert_eq!(looks(&b), [(end.clone(), "paint_blue".to_owned())]);
+    let set_red = json!({"cmd": "set_parameter", "name": "Color", "expression": "'paint_red'"});
+    run(&mut b, set_red);
+    assert_eq!(looks(&b), [(end, "paint_red".to_owned())]);
 }

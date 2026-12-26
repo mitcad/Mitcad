@@ -189,7 +189,7 @@ struct NativeMacCubeArrow {
 };
 
 // The quick-access group (mitcad#1113, the Qt QuickAccessGroup of
-// mitcad#1090): its commands in the menus' order, each button's tooltip
+// mitcad#1090): its commands in the saved order, each button's tooltip
 // (the command's name, its key and, while disabled, why), the commands its
 // menu offers as checks (File, Edit, View and Tools, their submenus as
 // submenus; a leaf's action is the command's id) and the checked ones.
@@ -323,6 +323,9 @@ struct NativeMacWindowCallbacks {
   // unchecked, and Reset to Default; after the menu has closed.
   std::function<void(const QString&, bool)> quickAccessChosen;
   std::function<void()> quickAccessReset;
+  // Its Move Button Left (-1) and Move Button Right (+1, mitcad#6694): the
+  // command, the commands shown in order, the step; after the menu closed.
+  std::function<void(const QString&, const QStringList&, int)> quickAccessMoved;
   // Its Hide Quick-Access Toolbar (mitcad#1189), after the menu has closed.
   std::function<void()> quickAccessHidden;
   // The message band (mitcad#1098): its × closed the message shown in full;

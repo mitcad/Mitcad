@@ -84,7 +84,8 @@ impl ChunkStore for HeldFiles {
 /// A project's B-rep store (with its drafting chunks' store beside it)
 /// whose new files wait for [`HeldStore::write`].
 #[derive(Debug)]
-pub(crate) struct HeldStore {
+#[doc(hidden)]
+pub struct HeldStore {
     brep: HeldFiles,
     drafting: Option<HeldFiles>,
 }

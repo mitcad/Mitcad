@@ -80,8 +80,12 @@ for number, r in enumerate(rows, 1):
     notes = [r["family"]] + ([r["note"]] if r["note"] else [])
     if r["min_bore"]:
         notes.append(f'smallest bore {r["min_bore"]} mm')
-    if r["check"].strip() == "?":
+    # The check column names the source the sizes were compared with; "?" and
+    # the reason where none was found.
+    if r["check"].startswith("?"):
         notes.append("sizes are typical: check against your tool")
+    elif r["check"]:
+        notes.append("overhang is typical: set it as you clamp the tool")
     t = {"number": number, "name": r["name"], "shape": shape(r), "diameter": float(r["D"]),
          "flute_length": float(r["deepest_cut"]), "length": float(r["overhang"]),
          "catalog": {"vendor": "", "part_number": codes, "notes": "; ".join(notes)}}

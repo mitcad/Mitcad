@@ -15,8 +15,6 @@
 //      end), and the placeholder of a design without a picture (the
 //      component icon, muted, centred, at least 3:1 on both themes) told
 //      apart from a loading tile;
-//   mitcad#5651: a whole library's tile without a picture shows the library
-//      icon in the same way, apart from the component icon.
 //   mitcad#5851: a stored picture on the library's light tile colour (or
 //      white) shows no light square on the dark theme's tile: its plain
 //      background and an opening in the design see-through, the design's

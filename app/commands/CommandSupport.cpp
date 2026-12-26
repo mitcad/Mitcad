@@ -82,27 +82,6 @@ QString curveType(const TopoDS_Edge& edge) {
   }
 }
 
-QString sketchCurveType(const QString& sketch, const QString& curve, const CommandContext& context) {
-  // A 3D sketch's curve in the planar form (a rib's, thin walls', a
-  // surface's curves, mitcad#1550): its type in the `sketch3d` query.
-  if (const QJsonObject spatial = spatialSketchOf(sketch, context); !spatial.isEmpty()) {
-    return spatialCurve(spatial, curve).value(QStringLiteral("type")).toString();
-  }
-  try {
-    const QJsonObject answer = context.queryObject(
-        {{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), sketch}});
-    for (const QJsonValue& value : answer.value(QStringLiteral("entities")).toArray()) {
-      const QJsonObject entity = value.toObject();
-      if (entity.value(QStringLiteral("id")).toString() == curve) {
-        return entity.value(QStringLiteral("type")).toString();
-      }
-    }
-  } catch (const std::exception&) {
-    // An unknown sketch: no finer type.
-  }
-  return QString();
-}
-
 } // namespace
 
 QString label(const Choices& choices, const QString& value) {
@@ -156,23 +135,6 @@ namespace {
 // its component (`target`, mitcad#3553), for profileRefsOf().
 const QString kProfileTarget = QStringLiteral("profile_links_target");
 
-// The first occurrence path of a component ("" for the root's, and for a
-// component placed nowhere).
-QString firstPathOf(const QString& component, const CommandContext& context) {
-  if (component == QStringLiteral("C0")) {
-    return QString();
-  }
-  QString path;
-  bool found = false;
-  eachOccurrence(context, [&component, &path, &found](const QJsonObject& node, const QString& at) {
-    if (!found && str(node, "component") == component) {
-      path = at;
-      found = true;
-    }
-  });
-  return path;
-}
-
 // The component of the feature a profiles input builds and where it is
 // seen (an occurrence path, "" for the root).
 struct FeatureHome {
@@ -183,8 +145,8 @@ struct FeatureHome {
 // Where the feature's component is seen (mitcad#3553, mitcad#3585): an
 // edited feature's kept target; for an edited feature whose profiles were
 // its own component's, that sketch's component, where the view shows it
-// first (the feature need not be in the active component); else, a new
-// feature, the active component's first occurrence. None when the model
+// (seenOccurrence(); the feature need not be in the active component);
+// else, a new feature, the active component there. None when the model
 // cannot say.
 std::optional<FeatureHome> featureHome(const CommandState& state, const CommandContext& context) {
   QString home;
@@ -200,7 +162,7 @@ std::optional<FeatureHome> featureHome(const CommandState& state, const CommandC
                                {QStringLiteral("uid"), str(kept, "sketch")}})
                  .value(QStringLiteral("component"))
                  .toString(QStringLiteral("C0"));
-      homePath = firstPathOf(home, context);
+      homePath = seenOccurrence(home, context);
     } catch (const std::exception&) {
       home.clear(); // the sketch is gone: as for a new feature
     }
@@ -211,7 +173,7 @@ std::optional<FeatureHome> featureHome(const CommandState& state, const CommandC
     } catch (const std::exception&) {
       return std::nullopt;
     }
-    homePath = firstPathOf(home, context);
+    homePath = seenOccurrence(home, context);
   }
   return FeatureHome{home, homePath};
 }
@@ -246,12 +208,7 @@ QJsonArray profileRefsOf(const Selection& items, const CommandState& state, cons
       }
       const QString component = sketchComponents.value(item.owner);
       if (!component.isEmpty() && component != home) {
-        // The pick's occurrence while it places the sketch's component,
-        // else the component's first one (where the view shows it).
-        QString source = item.occurrence;
-        if (occurrenceComponent(source, context) != component) {
-          source = firstPathOf(component, context);
-        }
+        const QString source = linkSource(item, component, context);
         // Empty paths (the root) are left out, as the model saves them.
         QJsonObject link;
         if (!source.isEmpty()) {
@@ -474,30 +431,6 @@ QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QStrin
     path.insert(QStringLiteral("chain"), true);
   }
   return path;
-}
-
-bool isSpatialSketch(const QString& uid, const CommandContext& context) {
-  if (uid.isEmpty()) {
-    return false;
-  }
-  try {
-    return context.queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
-               .value(QStringLiteral("type"))
-               .toString() == QStringLiteral("spatial_sketch");
-  } catch (const std::exception&) {
-    return false; // not a feature
-  }
-}
-
-QJsonObject spatialSketchOf(const QString& uid, const CommandContext& context) {
-  if (!isSpatialSketch(uid, context)) {
-    return QJsonObject();
-  }
-  try {
-    return context.queryObject({{QStringLiteral("query"), QStringLiteral("sketch3d")}, {QStringLiteral("uid"), uid}});
-  } catch (const std::exception&) {
-    return QJsonObject();
-  }
 }
 
 QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QString& input,
@@ -981,20 +914,12 @@ QString profilesOccurrence(const Selection& profiles, const CommandContext& cont
     return first.occurrence;
   }
   // A profile the command took itself (the newest one) or loaded: where
-  // its sketch's component is seen first.
+  // the view draws its sketch.
   const QString component = sketchComponentOf(profiles, context);
   if (component.isEmpty() || component == QStringLiteral("C0")) {
     return QString();
   }
-  QString path;
-  bool found = false;
-  eachOccurrence(context, [&component, &path, &found](const QJsonObject& node, const QString& at) {
-    if (!found && str(node, "component") == component) {
-      path = at;
-      found = true;
-    }
-  });
-  return path;
+  return linkSource(first, component, context);
 }
 
 void keepLinksTarget(CommandState& state, const QJsonObject& links) {
@@ -1042,6 +967,30 @@ QString occurrenceComponent(const QString& path, const CommandContext& context) 
     }
   });
   return component;
+}
+
+QString seenOccurrence(const QString& component, const CommandContext& context) {
+  try {
+    return seenOccurrencePath(componentsOf(context), component);
+  } catch (const std::exception&) {
+    return QString(); // no occurrences then
+  }
+}
+
+QString contextToWrite(const QString& component, const CommandContext& context) {
+  try {
+    return contextPathToWrite(componentsOf(context), component);
+  } catch (const std::exception&) {
+    return QString(); // the model takes the first occurrence
+  }
+}
+
+QString linkSource(const SelectionItem& item, const QString& component, const CommandContext& context) {
+  if (occurrenceComponent(item.occurrence, context) == component) {
+    return item.occurrence;
+  }
+  const QString drawn = context.profileOccurrence(item.owner);
+  return occurrenceComponent(drawn, context) == component ? drawn : seenOccurrence(component, context);
 }
 
 // Construction planes of other components (mitcad#772).
@@ -1376,8 +1325,14 @@ std::optional<std::pair<gp_Pnt, gp_Dir>> axisOf(const SelectionItem& item,
                                                  const CommandContext& context) {
   if (item.kind == SelectKind::Axis) {
     try {
-      const QJsonObject datum = context.queryObject(
-          {{QStringLiteral("query"), QStringLiteral("datum")}, {QStringLiteral("uid"), item.owner}});
+      // A definition's fixed axis has its line in itself (mitcad#6685).
+      const QJsonObject datum =
+          isFixedAxis(item) ? fixedAxisDatum(item.reference().toObject())
+                            : context.queryObject({{QStringLiteral("query"), QStringLiteral("datum")},
+                                                   {QStringLiteral("uid"), item.owner}});
+      if (datum.isEmpty()) {
+        return std::nullopt;
+      }
       return std::make_pair(pointOf(datum.value(QStringLiteral("origin"))),
                             gp_Dir(vectorOf(datum.value(QStringLiteral("direction")))));
     } catch (const std::exception&) {
@@ -1880,30 +1835,6 @@ bool wholeSketchPick(const SelectionItem& item) {
   return item.kind == SelectKind::Sketch || (item.kind == SelectKind::Feature && !isFeatureCurve(item));
 }
 
-// A line, an arc or a spline is a piece in any sketch: no query for those
-// while the pointer moves over them.
-bool spatialPathTakes(const SelectionItem& item, const CommandContext& context) {
-  switch (item.kind) {
-  case SelectKind::SketchCurve: {
-    if (item.geometry == QStringLiteral("line") || item.geometry == QStringLiteral("arc") ||
-        item.geometry == QStringLiteral("spline")) {
-      return true;
-    }
-    const QJsonObject sketch = spatialSketchOf(item.owner, context);
-    return sketch.isEmpty() || notAPiece(spatialCurve(sketch, item.name)).isEmpty();
-  }
-  case SelectKind::Feature:
-    if (isFeatureCurve(item)) {
-      return true;
-    }
-    return !wholeRoute(spatialSketchOf(item.owner, context)).isEmpty();
-  case SelectKind::Sketch:
-    return !wholeRoute(spatialSketchOf(item.owner, context)).isEmpty();
-  default:
-    return true;
-  }
-}
-
 QString spatialPathRefusal(const SelectionItem& item, const CommandContext& context) {
   const QJsonObject sketch = spatialSketchOf(item.owner, context);
   const QString name = sketch.value(QStringLiteral("name")).toString(item.owner);
@@ -2035,39 +1966,6 @@ bool keptPathReversed(const CommandState& state, const QString& id) {
 }
 
 // ---------------------------------------------------------------------------
-// Curves that grow walls and surfaces from their sketch's plane (mitcad#1550)
-
-bool planeCurveTakes(const SelectionItem& item, const CommandContext& context) {
-  return planeCurveRefusal(item, context).isEmpty();
-}
-
-QString planeCurveRefusal(const SelectionItem& item, const CommandContext& context) {
-  if (item.kind != SelectKind::SketchCurve) {
-    return QString();
-  }
-  const QJsonObject sketch = spatialSketchOf(item.owner, context);
-  // A 2D sketch's curve, or a 3D sketch that did not solve: the model says
-  // what is wrong with it.
-  if (sketch.isEmpty() || !sketch.contains(QStringLiteral("plane_curves"))) {
-    return QString();
-  }
-  const QString name = sketch.value(QStringLiteral("name")).toString(item.owner);
-  if (spatialCurve(sketch, item.name).value(QStringLiteral("type")).toString() == QStringLiteral("reference")) {
-    // In words: the curve's id is not for the person (mitcad#1612).
-    return QObject::tr("This curve of %1 is a reference curve, geometry from outside the sketch: draw a curve "
-                       "on it.")
-        .arg(name);
-  }
-  const QJsonArray inPlane = sketch.value(QStringLiteral("plane_curves")).toArray();
-  if (inPlane.contains(QJsonValue(item.name))) {
-    return QString();
-  }
-  return QObject::tr("This curve of %1 does not lie in its sketch plane: walls and surfaces grow from a 3D "
-                     "sketch's curves in its sketch plane.")
-      .arg(name);
-}
-
-// ---------------------------------------------------------------------------
 // Assembly cut scopes (mitcad#200; Revolve and Hole since mitcad#2160)
 
 void initializeCutScope(CommandState& state, const CommandContext& model, bool ownerOnly) {
@@ -2093,7 +1991,7 @@ void initializeCutScope(CommandState& state, const CommandContext& model, bool o
     targets = {{QStringLiteral("type"), QStringLiteral("explicit")},
                {QStringLiteral("included"),
                 QJsonArray{QJsonObject{{QStringLiteral("component"), component},
-                                       {QStringLiteral("occurrence"), firstOccurrencePath(components, owner)}}}},
+                                       {QStringLiteral("occurrence"), seenOccurrencePath(components, owner)}}}},
                {QStringLiteral("excluded_bodies"), QJsonArray()}};
   }
   state.setObject(QStringLiteral("cut_scope"),
@@ -2225,7 +2123,8 @@ void loadCutScope(const QJsonObject& feature, CommandState& state, const Command
   }
 }
 
-// firstOccurrencePath, cutContextPath and repairCutContext: CutContext.cpp.
+// firstOccurrencePath, seenOccurrencePath, cutContextPath and
+// repairCutContext: CutContext.cpp.
 
 QJsonArray assemblyComponents(const QJsonObject& components) {
   QJsonArray found;
@@ -2354,12 +2253,12 @@ void loadPartsPlacement(const QJsonObject& feature, CommandState& state, const C
                                   {QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}})
                     .value(QStringLiteral("component"))
                     .toString(QStringLiteral("C0"));
-    prefix = firstOccurrencePath(componentsOf(context), component);
+    prefix = seenOccurrencePath(componentsOf(context), component);
   } catch (const std::exception&) {
     // The root's then.
   }
   state.setText(kPartsComponent, component);
-  // Each pick where the feature's component is first placed, down its path.
+  // Each pick where the feature's component is seen, down its path.
   const auto place = [&](const QString& input, const char* key) {
     const QString path = str(feature, key);
     Selection items = state.items(input);

@@ -93,6 +93,7 @@
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Dir2d.hxx>
@@ -618,9 +619,52 @@ void test_case(const char* file, const gp_Pnt& foot) {
   check_against_mesh(std::string(file) + ", the rib's edge rounded", result, known);
 }
 
+// A block of 5 x 5 x 5 curved faces, upright and tilted (mitcad#6594): the
+// box is exactly the one all the faces' own boxes make, and with the block
+// tilted only the faces near its corners are measured, not those inside.
+void test_many_faces() {
+  const TopoDS_Face one =
+      polygon_face(surface({0.0, 0.3, 0.0}),
+                   {gp_Pnt2d(0.2, 0.2), gp_Pnt2d(0.8, 0.2), gp_Pnt2d(0.8, 0.8), gp_Pnt2d(0.2, 0.8)});
+  BRep_Builder builder;
+  TopoDS_Compound block;
+  builder.MakeCompound(block);
+  int faces = 0;
+  for (int i = 0; i < 5; ++i) {
+    for (int j = 0; j < 5; ++j) {
+      for (int k = 0; k < 5; ++k) {
+        gp_Trsf place;
+        place.SetTranslation(gp_Vec(1.1 * i, 1.1 * j, 1.1 * k));
+        builder.Add(block, one.Moved(TopLoc_Location(place)));
+        ++faces;
+      }
+    }
+  }
+  gp_Trsf tilt;
+  tilt.SetRotation(gp_Ax1(gp_Pnt(1.0, 2.0, 3.0), gp_Dir(1.0, 0.7, 0.2)), 0.75);
+  for (const bool tilted : {false, true}) {
+    const std::string name = tilted ? "a tilted block of faces" : "a block of faces";
+    const TopoDS_Shape shape = tilted ? block.Moved(TopLoc_Location(tilt)) : TopoDS_Shape(block);
+    Bnd_Box all;
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      const Sides s = sides_of(mitcad::geometry::trimmed_face_box(TopoDS::Face(it.Current())));
+      all.Update(s[0], s[1], s[2], s[3], s[4], s[5]);
+    }
+    int measured = 0;
+    const Sides got = sides_of(mitcad::geometry::trimmed_box(shape, &measured));
+    std::printf("%s: %d of %d faces measured\n", name.c_str(), measured, faces);
+    check_near(got, sides_of(all), 1e-12, name);
+    check(measured > 0 && measured <= faces, name + ": the faces measured are counted");
+    if (tilted) {
+      check(measured <= faces / 2, name + ": the faces inside it are not measured");
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(trimmed_box) {
+  timed("the block of faces", test_many_faces);
   timed("the synthetic faces", test_synthetic);
   timed("the ruled face", test_ruled);
   timed("the faces of many edges", test_many_edges);

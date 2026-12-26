@@ -56,7 +56,8 @@ pub fn writable_library(text: &str) -> Result<LibraryKind, ModelError> {
 }
 
 /// An item of a library by kind and id.
-pub(crate) fn library_item<'a>(
+#[doc(hidden)]
+pub fn library_item<'a>(
     libraries: &'a Libraries,
     library: LibraryKind,
     kind: ItemKind,
@@ -72,10 +73,8 @@ pub(crate) fn library_item<'a>(
 }
 
 /// The folder of the user's or the project's library.
-pub(crate) fn library_folder(
-    libraries: &Libraries,
-    library: LibraryKind,
-) -> Result<PathBuf, ModelError> {
+#[doc(hidden)]
+pub fn library_folder(libraries: &Libraries, library: LibraryKind) -> Result<PathBuf, ModelError> {
     if library == LibraryKind::Base {
         return Err(invalid(
             "the base library is MitCad's component library: save to the user's or the project's",
@@ -98,7 +97,8 @@ pub(crate) fn library_folder(
 /// what the other side left: a file another design saved since stays as
 /// it is.
 #[derive(Clone, Debug)]
-pub(crate) struct FileWrite {
+#[doc(hidden)]
+pub struct FileWrite {
     path: PathBuf,
     before: Option<Vec<u8>>,
     after: Option<Vec<u8>>,
@@ -120,7 +120,8 @@ impl FileWrite {
 
     /// An edit based on a snapshot of the item's content. Keep the actual
     /// bytes for Undo, including any formatting from outside MitCad.
-    pub(super) fn reviewed_item(
+    #[doc(hidden)]
+    pub fn reviewed_item(
         path: PathBuf,
         relative: &str,
         expected: &ItemData,
@@ -139,12 +140,14 @@ impl FileWrite {
     }
 
     /// Writing an item's file into a library folder, at the item's place.
-    pub(super) fn item(folder: &Path, data: &ItemData) -> Self {
+    #[doc(hidden)]
+    pub fn item(folder: &Path, data: &ItemData) -> Self {
         let path = folder.join(crate::print_library::item_path(data.kind(), data.id()));
         Self::new(path, Some(data.text().into_bytes()))
     }
 
-    pub(super) fn path(&self) -> &Path {
+    #[doc(hidden)]
+    pub fn path(&self) -> &Path {
         &self.path
     }
 }
@@ -246,7 +249,8 @@ fn copied_from(origin: Option<&material::MaterialOrigin>, library: LibraryKind, 
 
 /// `name`, else `name 2`, `name 3`, ... the first that `taken` does not
 /// hold.
-pub(super) fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+#[doc(hidden)]
+pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(name) {
         return name.to_owned();
     }
@@ -337,7 +341,8 @@ fn item_appearances(
 
 impl DocState {
     /// The ids of the design's copies of a library's item.
-    pub(crate) fn copies_of(&self, library: LibraryKind, kind: ItemKind, id: &str) -> Vec<String> {
+    #[doc(hidden)]
+    pub fn copies_of(&self, library: LibraryKind, kind: ItemKind, id: &str) -> Vec<String> {
         match kind {
             ItemKind::Material => self
                 .materials
@@ -427,7 +432,8 @@ impl<K: Kernel> Document<K> {
     /// Writes library files and makes `edit` one undo step named `label`
     /// (mitcad#655): undo writes the files back, redo writes them again.
     /// When the design refuses the edit, the files go back.
-    pub(super) fn with_files<T>(
+    #[doc(hidden)]
+    pub fn with_files<T>(
         &mut self,
         label: String,
         files: Vec<FileWrite>,
@@ -842,13 +848,12 @@ impl<K: Kernel> Document<K> {
             (None, false) => "design",
         };
         let fields = match data {
-            ItemData::Material { material, .. } => {
-                serde_json::to_value(material).expect("materials serialize")
-            }
+            ItemData::Material { material, .. } => super::materials::material_fields(material),
             ItemData::Profile(profile) => {
                 let mut value = serde_json::to_value(profile).expect("profiles serialize");
                 if let Value::Object(fields) = &mut value {
                     fields.remove("raw");
+                    fields.remove("user_presets");
                 }
                 value
             }
@@ -1017,6 +1022,7 @@ impl<K: Kernel> Document<K> {
                     filament: Default::default(),
                     slicer: Default::default(),
                     variants: Vec::new(),
+                    user_presets: Default::default(),
                     appearances: Vec::new(),
                     based_on: None,
                     class: None,
@@ -1135,7 +1141,8 @@ impl<K: Kernel> Document<K> {
     /// those its list names that it does not carry. The design's copies of
     /// the item take the change too, so when it has any, `given` must be
     /// the design's appearance of that id.
-    pub(crate) fn edit_library_material_carrying(
+    #[doc(hidden)]
+    pub fn edit_library_material_carrying(
         &mut self,
         libraries: &Libraries,
         library: LibraryKind,
@@ -1321,6 +1328,7 @@ impl<K: Kernel> Document<K> {
                 // The removed copies' purge volumes set by hand (mitcad#758).
                 for id in &gone {
                     state.drop_purge_overrides_of(id);
+                    state.drop_nozzles_of_material(id);
                 }
                 Ok(())
             },

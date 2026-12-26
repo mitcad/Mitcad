@@ -28,6 +28,7 @@ file's history.
 | `.serp` (format versions 1 to 9) | Open, Import. Solids and surfaces become bodies, meshes become mesh bodies, layers become folders, blocks become components with their occurrences | None | None: a `.serp` file keeps no history MitCad reads |
 | `.sldprt` (parts), `.sldasm` (assemblies) | Open, Import. A part's bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences, its mates joints | None | A part's sketches, extrusions, revolutions, sweeps, holes, fillets, chamfers, shells, drafts, ribs, split lines, mirrors, linear and circular patterns of features and sketch-driven patterns when it has no other features and the replayed history gives the bodies stored in the file. Otherwise the bodies only |
 | XT (`.x_t` text, `.x_b` binary) | Open, Import. Exact bodies with their colors; an assembly's parts and sub-assemblies become components with their occurrences | None | None: an XT file keeps no history |
+| `.par` (components), `.psm` (sheet metal), `.asm` (assemblies) | Open, Import. Exact bodies with their names and colors; an assembly's files become components with their occurrences | None | None: the bodies come in as they were last saved |
 | STEP (`.step`, `.stp`) | Bodies with their colors as their appearances; faces of another color get appearances in it. An assembly: its parts become components, each placed by an occurrence per instance | Bodies (AP214 or AP242) with their colors and the colors of faces with appearances of their own. Components as an assembly | None |
 | IGES (`.iges`, `.igs`) | Bodies with their colors as their appearances; faces of another color get appearances in it | Bodies with their colors and the colors of faces with appearances of their own | None |
 | BRep (`.brep`, `.brp`) | Bodies | Bodies | None |
@@ -144,15 +145,17 @@ Each format is imported in its own way:
   Insert Component tells you before it inserts that a link to the file
   would not be followed, so changes to the file would not come in. Select
   **Copy into the Project and Link** (the default) to copy the file into
-  the project's *parts* folder (without a project: a *parts* folder beside
-  the design) and link the copy. The designs that the file links from
+  the project's *parts* folder and link the copy. If your design is in a
+  folder without a project, the button is **Copy into the Parts Folder and
+  Link**, and the *parts* folder is beside the design. The designs that the file links from
   outside the project are copied too, and a name that is taken gets a
-  number (*plate_2.mitcad*). The component keeps the file's name. Later
-  changes to the copy come in with Update Link. When the design has
+  number (*plate_2.mitcad*). The component keeps the file's name. The
+  status line tells you where the copy is: in the project or in the parts
+  folder. Later changes to the copy come in with Update Link. When the design has
   configuration rows, Insert Component then asks which row (or preset) to
   link the copy in. To link only some
   components or bodies of the copy, select **Choose parts…** before you
-  click **Copy into the Project and Link**, then tick them in the list
+  click that button, then tick them in the list
   (see *Link part of a design*); **Cancel** in the list copies nothing.
   Select **Insert as a
   Copy** to make the design a component that you can edit here, or
@@ -184,6 +187,9 @@ box. The drawing follows the pointer in the sketch plane, and Lower left
 at X and Y change with the drag. The scale stays as it is. Thus you can
 line the drawing up with another sketch on the same plane by eye.
 **OK** inserts the drawing in one undo step. **Cancel** inserts nothing.
+
+A damaged drawing can have a group that repeats itself without end. The
+repetition is left out, and the import tells you so.
 
 Curves are imported exactly. Texts are imported as sketch texts. The
 regions that the drawing fills are selected after the import. Thus
@@ -217,6 +223,9 @@ profiles, airfoils.
   trailing edge**), so the profile can be extruded at once; a sharp one
   ends in one point. A sketch point marks the leading edge. Clear
   **Airfoil** to read the file as plain points.
+  The curve does not follow values later. For a section that does,
+  standard or from such a file, use the sketch's
+  [Airfoil](sketches.md#an-airfoil-from-a-file).
 - Without **Airfoil**, **Scale** multiplies the file's numbers, which
   are in the design's length unit, and you give where the file's origin
   goes.
@@ -247,10 +256,13 @@ Design files open as new designs:
   import](#sldprt-and-sldasm-import)).
 - XT files (`.x_t`, `.x_b`) open as new designs of their bodies and
   components ([XT import](#xt-import-x_t-x_b)).
+- `.par` and `.psm` components and `.asm` assemblies open as new designs
+  of their bodies and components ([.par, .psm and .asm
+  import](#par-psm-and-asm-import)).
 
 To build an assembly from `.ipt` parts, `.iam` assemblies, `.f3d`
-designs or FreeCAD documents, import them into the open design as
-components. You can select several files in the Import file dialog.
+designs, FreeCAD documents, `.par` or `.psm` components or `.asm`
+assemblies, import them into the open design as components. You can select several files in the Import file dialog.
 When the design already has content, or when you select more than one
 file, MitCad asks **Where to Import**:
 
@@ -270,8 +282,8 @@ file, MitCad asks **Where to Import**:
 - **A New Design** opens each file as a new design in a tab of its own,
   as before.
 
-An `.ipt`, `.iam`, `.f3d` or FreeCAD file that you drop on the 3D view
-of a design with content comes in as a component without a question:
+An `.ipt`, `.iam`, `.f3d`, FreeCAD, `.par`, `.psm` or `.asm` file that
+you drop on the 3D view of a design with content comes in as a component without a question:
 the first one at the point of the face under the pointer, the others
 beside it.
 
@@ -383,7 +395,9 @@ When you download a file, MitCad does these steps:
 3. It checks the contents of the file. If a site sends a web page (for
    example a sign-in page) in place of the model, MitCad refuses it.
 4. It brings the model into the active component as a new component.
-   The component's name is the file's name without its extension.
+   The component's name is the file's name without its extension. If
+   your design already has a component with that name, a number is added:
+   the second one ends in `(2)`.
 5. It sets the component's **Part number** property from the first part
    of the name, up to the first underscore or space, if that part has
    only letters and digits and at least one digit. For example,
@@ -1395,6 +1409,10 @@ An `.ipt` part file opens as a new design with its history. Use File
   mirrors, as MitCad features
 - Ribs as MitCad's Rib, and boundary patches of sketch regions or of a
   closed boundary of sketch curves as MitCad's Patch
+- The straight teeth of a generated spur gear, as the sketch of the gap
+  between two teeth, its cut and a Circular Pattern of the cut. The
+  sketch follows the gear's parameters: the number of teeth and the tip
+  and root diameters. Helical teeth come in as the stored bodies.
 
 Each feature is compared with the bodies that the file stored after it.
 Some features cannot be replayed: a face draft, a shell, sheet metal,
@@ -1527,6 +1545,11 @@ file's bodies for that feature. File › Open and Import take the kernel
 to hang after 90 seconds without progress. `mitcad-cli import-iam
 --history` waits without a limit unless you give it one with
 `--hang-limit <seconds>`.
+
+If the assembly needs more memory than the computer has left, the import
+stops with a message, and your design stays as it was before the import.
+This is also true for **Locate Missing File…**. Close the designs and
+the applications that you do not need, then import the file again.
 
 The import report lists every file and how MitCad found it: as saved
 (or relative to the assembly, or by the saved path's end), by name in
@@ -1954,9 +1977,12 @@ the parts that MitCad can rebuild:
   becomes the joint's offset. Mates that do not hold there, that MitCad
   has no joint for (tangent, slot) or that leave a motion no joint has
   are listed in the import report.
-- The assembly's parts are found where the assembly saved them, beside
-  it, in the folders as they were relative to it, or by name in its
-  folders and in the folders you searched before. When some are not
+- The assembly's parts are found where the assembly saved them, in the
+  folders as they were relative to it, beside it, or by name in its
+  folders and in the folders you searched before. If the search by name
+  finds several files with the same name, MitCad takes the file whose
+  folders are most like the saved path. The import report then shows a
+  warning: check that the part is the correct one. When some are not
   found, the **Missing Files** dialog opens before the import, as for an
   `.iam` assembly ([.iam import](#iam-import)). A part still missing is
   an empty component. Fill it later with **Locate Missing File…**.
@@ -1999,6 +2025,57 @@ varying radius) and the bodies that could not be built or are not valid.
 A file that cannot be read says why, for example one saved in the
 machine-dependent binary form (save it as text or as neutral binary
 instead). The import runs in a process of its own.
+
+### .par, .psm and .asm import
+
+A `.par` component, a `.psm` sheet metal component or an `.asm` assembly
+opens as a new design. Use File › Open or Import, drop the file on the
+window, or use `mitcad-cli import-par`. When the design already has
+content, File › Import asks **Where to Import**: into this design as a
+component, or as a new design.
+
+What comes in is the geometry as it was last saved, and the assembly's
+structure:
+
+- The bodies as exact solids and surfaces (not meshes), in one base
+  feature named after the file, with their names and colors. Faces of
+  another color than their body get appearances of their own. Bodies that
+  are hidden in the file are hidden.
+- The material, when the file names one that MitCad has. The import
+  report tells when it names another one.
+- Sheet metal as it is folded. The flat pattern does not come in.
+- An assembly's files become components. Each file is one component with
+  its bodies, and each placement of it is an occurrence where the
+  assembly puts it. Sub-assemblies become components with their own
+  occurrences. Hidden components are hidden. Suppressed ones are left
+  out.
+
+What does not come in:
+
+- The feature history. You cannot edit the file's sketches and features.
+- The relationships that hold an assembly's components in place. The
+  components come in where the assembly has them.
+- Features of the assembly itself, such as a cut through several
+  components. The components come in as their own files have them.
+- Transparency. A see-through body comes in opaque.
+- A family of assemblies in one `.asm` file. Save the member that you
+  need as an assembly of its own.
+
+The assembly's files are found where the assembly saved them, in the
+folders as they were relative to it, beside it, or by name in its folders
+and in the folders you searched before. When some are not found, the
+**Missing Files** dialog opens before the import, as for an `.iam`
+assembly ([.iam import](#iam-import)). A file that is still missing is an
+empty component. Fill it later with **Locate Missing File…**.
+
+The import report lists each body with its face count and whether it is a
+valid solid, or each of the assembly's files with how it came in. It says
+once what did not come in, and names each body and file that could not be
+read. The import has been tested with files of version 219. Files of
+other versions open when their data can be read. Otherwise a message says
+which version the file is of. Other programs use the ending `.asm` for
+other kinds of files, such as assembler source. MitCad tells you so and
+opens nothing.
 
 ### Circuit boards (.kicad_pcb)
 

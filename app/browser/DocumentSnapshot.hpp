@@ -118,6 +118,11 @@ struct DocumentSnapshot {
     // under the body; empty for any other feature.
     QString infillBody;
     QVector<double> infillDensities;
+    // The occurrence of an entry of the timeline that is no feature
+    // (mitcad#6671, timelineItems()): a component made or copied there;
+    // empty for a feature.
+    QString entryOccurrence;
+    bool isEntry() const { return !entryOccurrence.isEmpty(); }
 
     // Whether it has something to tell as information: an import note, or
     // infos of a feature that built (mitcad#1106: a fillet built 0.1 %
@@ -368,6 +373,49 @@ struct DocumentSnapshot {
     bool folded = false;
   };
   QVector<Group> groups;
+  // When components were made and copied, where no feature says so
+  // (mitcad#6671: the timeline's `entries`), in timeline order: the
+  // operation (`new_component`, `paste`, `paste_new`, ...), the occurrence
+  // it placed with its name as the Browser shows it, its component and the
+  // one it is placed in, and how many features are before it. They lie
+  // between the features and count as none: `marker` and a feature's
+  // `index` are feature counts.
+  struct TimelineEntry {
+    QString occurrence;
+    QString kind;
+    QString name;
+    QString component;
+    QString parent;
+    int position = 0;
+    bool beforeMarker = true;
+    // Its uid among the timeline's items: "entry:O5".
+    QString uid() const { return QStringLiteral("entry:") + occurrence; }
+    // The operation and the name: "Paste Bolt:2".
+    QString title() const;
+  };
+  QVector<TimelineEntry> timelineEntries;
+  // An entry by its uid as an item, or null.
+  const TimelineEntry* timelineEntry(const QString& uid) const;
+  // What the timeline shows, in order: the features and, between them, the
+  // entries as items of their own (Feature::isEntry; `component` the one
+  // the occurrence is placed in, `madeComponent` its own).
+  QVector<Feature> timelineItems() const;
+  // The marker among those items, and an item's index (-1: none).
+  int markerPlace() const;
+  int timelineIndex(const QString& uid) const;
+  // The uid of the item right before the marker; empty at the start.
+  QString itemBeforeMarker() const;
+  // A place among the items as commands take it: the features before it
+  // and, of the `there` entries between those and the next feature, how
+  // many are before it.
+  struct TimelinePlace {
+    int position = 0;
+    int entries = 0;
+    int there = 0;
+  };
+  TimelinePlace timelinePlace(int place) const;
+  // The same for a feature moved to an index among the items.
+  TimelinePlace reorderPlace(const QString& uid, int index) const;
   QVector<Component> components; // the root first
   QString activeComponent = QStringLiteral("C0");
   // The preset the design is by its root's policy and structure
@@ -405,6 +453,9 @@ struct DocumentSnapshot {
   // Sheet-metal bodies (mitcad#210): the `sheet_bodies` query's entries
   // (body, rules and their name and values, Flat Pattern state).
   QJsonArray sheets;
+  // Boards that a Bend Board bent: the `board_states` query's entries
+  // (body, shape, last switch between flat and bent).
+  QJsonArray boardStates;
   // Motion studies and contact sets (mitcad#454): the `motion_studies` and
   // `contact_sets` queries' entries.
   QJsonArray motionStudies;
@@ -680,6 +731,9 @@ struct DocumentSnapshot {
   // The first occurrence of a component ("" for the root), depth first:
   // the first one shown (with every occurrence above it), else the first.
   QString firstOccurrence(const QString& component) const;
+  // The path from the root to an occurrence ("O1/O4" for O4), depth first;
+  // empty when it is not placed.
+  QString occurrencePath(const QString& occurrence) const;
   // Whether an occurrence path and every occurrence above it are shown.
   bool isOccurrenceShown(const QString& path) const;
   // The component an occurrence path leads to (the root's for ""), or
@@ -711,6 +765,9 @@ struct DocumentSnapshot {
   int occurrenceDof(const QString& uid) const;
   // A sheet-metal body's entry of `sheets`, or an empty object.
   QJsonObject sheet(const QString& body) const;
+  // The shape a board that a Bend Board bent has now, "flat" or "bent";
+  // empty for every other body.
+  QString boardShape(const QString& body) const;
   // A motion study or a contact set by name (mitcad#454), or an empty
   // object.
   QJsonObject motionStudy(const QString& name) const;

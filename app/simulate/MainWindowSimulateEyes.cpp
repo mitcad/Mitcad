@@ -9,8 +9,9 @@
 // Results, turns it off. While the switch is on the results follow the
 // current study: a tab change, a row picked, a new, copied or edited study
 // shows that study's results as it showed them last (else its type's
-// default), none for a study without results. View state only: no model
-// command, no undo step.
+// default), none for a study without results. A study without results shows
+// its mesh, when one was made, and one that is being solved the load steps
+// kept so far (mitcad#6969). View state only: no model command, no undo step.
 #include "../MainWindow.hpp"
 #include "../OcctViewer.hpp"
 #include "../browser/BrowserController.hpp"
@@ -18,6 +19,7 @@
 #include "../framework/CommandSession.hpp"
 #include "../framework/Json.hpp"
 #include "FlowStudy.hpp"
+#include "NonlinearSteps.hpp"
 #include "SimulationResults.hpp"
 
 #include <exception>
@@ -42,9 +44,13 @@ bool resultsPanel(const QString& id) {
 
 } // namespace
 
-void MainWindow::setSimulationShown(const simulate::ResultsMesh& mesh) {
+void MainWindow::setSimulationShown(const simulate::ResultsMesh& mesh, bool drawn) {
   m_simulationShown = mesh;
-  m_viewer->setSimulationResults(m_simulationShown);
+  // showSimulationField sets it after this; no other picture has one.
+  m_simulationShownField = QJsonObject();
+  if (drawn) {
+    m_viewer->setSimulationResults(m_simulationShown);
+  }
   // An airflow's vortices and moving dots (mitcad#6076).
   m_viewer->setAirflowPicture(m_simulationShown);
   followAirflowDots();
@@ -93,7 +99,10 @@ bool MainWindow::simulationStudySolved(const QString& study) {
 }
 
 bool MainWindow::showSimulationStudy(const QString& study) {
-  if (!simulationStudySolved(study)) {
+  // The load steps kept so far of a study that is being solved
+  // (mitcad#6969).
+  const bool soFar = simulationStepsKept(study) > 0;
+  if (!soFar && !simulationStudySolved(study)) {
     // A mesh made before any solve (mitcad#6149), when it was shown last.
     const QJsonObject mesh = m_simulationDisplays.value(study).value(QStringLiteral("mesh")).toObject();
     return !mesh.isEmpty() && showSimulationMesh(mesh).isEmpty();
@@ -105,7 +114,10 @@ bool MainWindow::showSimulationStudy(const QString& study) {
   if (simulate::isFlowKind(kindOf(m_snapshot.simulationStudy(study))) || flowStudyKind(study) != nullptr) {
     return showFlowStudy(study);
   }
-  const QJsonObject last = m_simulationDisplays.value(study);
+  QJsonObject last = m_simulationDisplays.value(study);
+  if (soFar && last.value(QStringLiteral("before_solve")).toBool() && !last.contains(simulate::kMeshOverSteps)) {
+    last = QJsonObject(); // the mesh from before the solve gives way to them
+  }
   if (last.contains(QStringLiteral("mesh"))) {
     return showSimulationMesh(last.value(QStringLiteral("mesh")).toObject()).isEmpty();
   }
@@ -132,8 +144,8 @@ bool MainWindow::showSimulationStudy(const QString& study) {
     // study's temperatures.
     QJsonObject results;
     try {
-      results = queryObject({{QStringLiteral("query"), QStringLiteral("simulation_results")},
-                             {QStringLiteral("study"), study}});
+      results = queryObject(withStepsSoFar({{QStringLiteral("query"), QStringLiteral("simulation_results")},
+                                            {QStringLiteral("study"), study}}));
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(errorText(e));
       return false;
@@ -143,7 +155,8 @@ bool MainWindow::showSimulationStudy(const QString& study) {
     if (cases.isEmpty() && results.value(QStringLiteral("thermal")).isObject()) {
       field.insert(QStringLiteral("quantity"), QStringLiteral("temperature"));
     } else {
-      field.insert(QStringLiteral("quantity"), QStringLiteral("von_mises"));
+      const QString rubber = simulate::firstRubberQuantity(results); // mitcad#6862
+      field.insert(QStringLiteral("quantity"), rubber.isEmpty() ? QStringLiteral("von_mises") : rubber);
       if (!cases.isEmpty()) {
         const bool steps = results.value(QStringLiteral("nonlinear")).isObject();
         field.insert(QStringLiteral("load_case"), str((steps ? cases.last() : cases.first()).toObject(), "name"));
@@ -151,6 +164,10 @@ bool MainWindow::showSimulationStudy(const QString& study) {
     }
     field.insert(QStringLiteral("probes"), definition.value(QStringLiteral("probes")).toArray());
   }
+  if (soFar && str(field, "step_so_far") != simulate::kChosenStep) {
+    field.remove(QStringLiteral("load_case")); // the last step kept
+  }
+  field.remove(simulate::kStepSoFar);
   m_simulationMarkers = field.value(QStringLiteral("markers")).toBool(true);
   m_simulationView = field.value(QStringLiteral("view")).toObject();
   field.remove(QStringLiteral("markers"));
@@ -159,6 +176,33 @@ bool MainWindow::showSimulationStudy(const QString& study) {
   if (!why.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Simulation results of %1 not shown: %2").arg(study, why);
     return false;
+  }
+  return true;
+}
+
+bool MainWindow::simulationMeshToShow(const QString& study) {
+  // Studies without a mesh of their own.
+  if (simulate::isFlowKind(kindOf(m_snapshot.simulationStudy(study))) || flowStudyKind(study) != nullptr) {
+    return false;
+  }
+  try {
+    if (!queryObject({{QStringLiteral("query"), QStringLiteral("simulation_mesh")},
+                      {QStringLiteral("study"), study},
+                      {QStringLiteral("brief"), true}})
+             .value(QStringLiteral("meshed"))
+             .toBool()) {
+      return false;
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Simulation mesh of %1 not read: %2").arg(study, errorText(e));
+    return false;
+  }
+  if (!m_simulationDisplays.value(study).contains(QStringLiteral("mesh"))) {
+    // Never looked at: as Show Mesh opens.
+    const QJsonObject mesh{
+        {QStringLiteral("study"), study}, {QStringLiteral("worst"), 10}, {QStringLiteral("quality"), true}};
+    m_simulationDisplays.insert(
+        study, QJsonObject{{QStringLiteral("mesh"), mesh}, {QStringLiteral("before_solve"), true}});
   }
   return true;
 }
@@ -180,7 +224,7 @@ void MainWindow::simulationStudyEye(const QString& study) {
     qInfo().noquote() << QStringLiteral("Simulation study eye %1: off; results switch off").arg(study);
     return;
   }
-  if (!simulationStudySolved(study)) {
+  if (simulationStepsKept(study) == 0 && !simulationStudySolved(study) && !simulationMeshToShow(study)) {
     // Nothing else changes: the other eyes, the switch and the tab stay.
     showHint(tr("%1 has no results yet: solve it first.").arg(study));
     qInfo().noquote() << QStringLiteral("Simulation study eye %1: no results").arg(study);

@@ -64,7 +64,7 @@ impl<K: Kernel> Document<K> {
         if output.result.is_err() {
             return None;
         }
-        output.curve.clone()
+        output.extras.curve.clone()
     }
 
     /// The curves of the features that make one before the marker
@@ -124,7 +124,7 @@ impl<K: Kernel> Document<K> {
         let fitted = self
             .feature_result(uid)
             .and_then(|result| result.output.as_deref())
-            .and_then(|output| output.drawn);
+            .and_then(|output| output.extras.drawn);
         drawn_at(&datum, fitted, self.datum_display_size(uid))
     }
 
@@ -144,7 +144,7 @@ impl<K: Kernel> Document<K> {
             .result
             .result(preview.uid)
             .and_then(|result| result.output.as_deref())
-            .and_then(|output| output.drawn);
+            .and_then(|output| output.extras.drawn);
         let stored = pending.unwrap_or_else(|| self.datum_display_size(preview.uid));
         drawn_at(&datum, fitted, stored)
     }
@@ -159,7 +159,7 @@ impl<K: Kernel> Document<K> {
         if output.result.is_err() {
             return None;
         }
-        output.path_limits
+        output.extras.path_limits
     }
 
     /// The datum of the previewed construction feature.
@@ -178,7 +178,7 @@ impl<K: Kernel> Document<K> {
         if output.result.is_err() {
             return None;
         }
-        output.curve.clone()
+        output.extras.curve.clone()
     }
 
     /// How the previewed Composite Curve runs (mitcad#3866): its length,

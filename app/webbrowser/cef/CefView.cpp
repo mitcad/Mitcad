@@ -222,7 +222,17 @@ public:
                                 CefRefPtr<CefProcessMessage> message) override {
     return m_router && m_router->OnProcessMessageReceived(browser, frame, source, message);
   }
-  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int, const CefString&) override {
+  // A page's process that ended by itself, not by its browser's closing: named
+  // in the log, where the UI tests read it (tools/ui_web_helpers.py,
+  // mitcad#6810).
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int code,
+                                 const CefString& reason) override {
+    const bool onSignal =
+        status == TS_PROCESS_CRASHED || status == TS_PROCESS_WAS_KILLED || status == TS_PROCESS_OOM;
+    qInfo().noquote() << QStringLiteral("Component browser: a page's process ended %1 (code %2, %3)")
+                             .arg(onSignal ? QStringLiteral("on a signal") : QStringLiteral("unexpectedly"))
+                             .arg(code)
+                             .arg(QString::fromStdString(reason.ToString()));
     if (m_router) {
       m_router->OnRenderProcessTerminated(browser);
     }

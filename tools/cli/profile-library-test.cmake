@@ -10,7 +10,8 @@
 # its manifest's BUILD fields and frames, a profile's design cut to another
 # length with end B following it, the library fetched, searched by role,
 # system and part number, and the connectors that fit a junction; a
-# profile of aluminium's density alone (mitcad#3660). Nothing
+# profile of aluminium's density alone (mitcad#3660); one part of every
+# machine element kind (mitcad#6750, profile-library-kinds-test.py). Nothing
 # goes over the network.
 #
 # cmake -DCLI=<mitcad-cli> -DGIT=<git> -DPYTHON=<python3> -DGENERATOR=<make-profile-library.py>
@@ -413,3 +414,14 @@ expect("not mitcad-parts/bracket-20-i5  Bracket 20 I-type slot 5: it is made for
        "the bracket greyed for B8")
 cli(ok library candidates --role panel)
 expect("mitcad-parts/panel-generic" "the panel picker")
+
+# 7. One part of every machine element kind drawn from dimensions
+#    (mitcad#6750): its bodies valid, its fitting dimensions, tapped holes
+#    and mount frames, and a supplier's article number on a row.
+execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/profile-library-kinds-test.py" --cli "${CLI}"
+                        --generator "${GENERATOR}" --work "${WORK}/kinds"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "the machine elements (${status}):\n${out}${err}")
+endif()
+message(STATUS "${out}")

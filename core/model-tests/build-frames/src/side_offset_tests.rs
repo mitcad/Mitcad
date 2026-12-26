@@ -200,13 +200,14 @@ fn a_turned_part_keeps_its_offset() {
     let (t, slot) = upright(&mut doc);
     let end_a = end_face(&doc, &t, "end_a");
     let end_b = end_face(&doc, &t, "end_b");
+    // A 20 x 40 part: how far it reaches along the slot goes with its turn.
     for rotate in ["90 deg", "180 deg", "270 deg"] {
         let b = on_side(
             &mut doc,
             &t,
             &slot,
             json!({"offset": 100, "from": "b"}),
-            json!({"rotate": rotate}),
+            json!({"part": part("p20x40"), "rotate": rotate}),
         );
         assert_near_face(&parallel_faces(&doc, &end_b, &b)[0], LENGTH, 400.0);
         let a = on_side(
@@ -214,7 +215,7 @@ fn a_turned_part_keeps_its_offset() {
             &t,
             &slot,
             json!({"offset": 100, "from": "a"}),
-            json!({"rotate": rotate}),
+            json!({"part": part("p20x40"), "rotate": rotate}),
         );
         assert_near_face(&parallel_faces(&doc, &end_a, &a)[0], 0.0, 100.0);
     }

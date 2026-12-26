@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! M36x1 in the ISO metric thread table (mitcad#3908), and a large
-//! diameter at a fine pitch the table does not list as a custom thread,
-//! with the mock kernel: the `thread_sizes` query that fills the Thread and
+//! diameter at a fine pitch as a custom thread, with the mock kernel: the `thread_sizes` query that fills the Thread and
 //! Hole panels lists M36x1 after size 36's ISO 261 pitches, M36x4 still
 //! first; an M36x1 thread on a Ø36 rod and an M36x1 tapped hole keep their
 //! designation, pitch and class through save, reopen and edit, cosmetic
@@ -153,13 +152,14 @@ fn the_panels_size_table_lists_m36x1_after_the_coarse_pitches() {
         size("36")["designations"],
         json!(["M36x4", "M36x3", "M36x2", "M36x1.5", "M36x1"])
     );
-    // M30x1 and the sizes around 36 are as they were.
+    // M30x1 and the sizes around 36 are as they were, but for the finer
+    // pitches of mitcad#7006.
     assert_eq!(
         size("30")["designations"],
-        json!(["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1"])
+        json!(["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1", "M30x0.75"])
     );
     assert_eq!(size("35")["designations"], json!(["M35x1.5"]));
-    assert_eq!(size("38")["designations"], json!(["M38x1.5"]));
+    assert_eq!(size("38")["designations"], json!(["M38x1.5", "M38x1"]));
     let names: Vec<&str> = sizes.iter().filter_map(|s| s["size"].as_str()).collect();
     let at = names.iter().position(|n| *n == "36").unwrap();
     assert_eq!(names[at - 2..at + 3], ["33", "35", "36", "38", "39"]);
@@ -291,7 +291,8 @@ fn a_fine_pitch_the_table_does_not_list_is_a_custom_thread() {
     assert_eq!(status(&opened, 3), FeatureStatus::Ok);
     assert_modeled(&opened, SIDE, 36.0, 0.75);
 
-    // A custom 45 x 1 tapped hole, bored at its minor diameter.
+    // A custom 45 x 1 tapped hole, bored at its minor diameter: custom
+    // still, though the table lists M45x1 (mitcad#7006).
     let mut doc = rod(60.0);
     command(
         &mut doc,

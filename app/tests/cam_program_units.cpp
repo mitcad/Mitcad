@@ -30,6 +30,12 @@ int camProgramUnitsTests() {
   CHECK(programUnitsFor(QStringLiteral("cm")) == QStringLiteral("millimetres"));
   CHECK(programUnitsFor(QStringLiteral("m")) == QStringLiteral("millimetres"));
   CHECK(programUnitsFor(QString()) == QStringLiteral("millimetres"));
+  // The unit Simulate's readouts are in (mitcad#6456); a setup without
+  // chosen units writes millimetres.
+  using mitcad::cam::programLengthUnit;
+  CHECK(programLengthUnit(QStringLiteral("inches")) == QStringLiteral("in"));
+  CHECK(programLengthUnit(QStringLiteral("millimetres")) == QStringLiteral("mm"));
+  CHECK(programLengthUnit(QString()) == QStringLiteral("mm"));
   return failures;
 }
 MITCAD_UNIT_TEST(camProgramUnitsTests);

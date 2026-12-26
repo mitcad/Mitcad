@@ -39,48 +39,35 @@ fn region(s: &Value, key: &str) -> (f64, [f64; 2]) {
 
 /// An `A` that is a triangle 0.5 wide and 0.7 high with advance 0.6 and a
 /// `B` that is a 0.4 x 0.7 box 0.1 from its pen (units of the height), in
-/// the mock's installed font, as the file drew them or not.
-fn stored_ab(as_drawn: bool) -> Value {
-    let mut glyphs = json!({"text": "AB", "font": "Mock Sans", "glyphs": [
+/// the mock's installed font, as the file drew them.
+fn stored_ab() -> Value {
+    json!({"text": "AB", "font": "Mock Sans", "as_drawn": true, "glyphs": [
         {"advance": 0.6, "contours": [[[[0, 0], [0.5, 0]], [[0.5, 0], [0.25, 0.7]],
                                        [[0.25, 0.7], [0, 0]]]]},
         {"advance": 0.5, "contours": [[[[0.1, 0], [0.5, 0]], [[0.5, 0], [0.5, 0.7]],
                                        [[0.5, 0.7], [0.1, 0.7]], [[0.1, 0.7], [0.1, 0]]]]}
-    ]});
-    if as_drawn {
-        glyphs["as_drawn"] = json!(true);
-    }
-    glyphs
+    ]})
 }
 
-/// In the installed font the stored outlines are the shapes only where the
-/// file drew the text with them: the box of the `B` 6 mm on at 10 mm a
-/// unit (28 mm², its middle at (14, 8.5)); else the font's own `B`.
+/// In the installed font the stored outlines are the shapes where the file
+/// drew the text with them: the box of the `B` 6 mm on at 10 mm a unit
+/// (28 mm², its middle at (14, 8.5)).
 #[test]
 fn outlines_the_file_drew_a_text_with_stand_for_its_installed_font() {
-    for as_drawn in [true, false] {
-        let mut d = Document::new(MockKernel::default());
-        command(&mut d, json!({"cmd": "sketch.create"}));
-        let made = command(
-            &mut d,
-            json!({"cmd": "sketch.add_text", "sketch": "F1", "text": "AB", "at": [5, 5],
-                   "height": 10, "font": "Mock Sans", "glyphs": stored_ab(as_drawn)}),
-        );
-        let t = made["texts"][0].as_str().unwrap().to_owned();
-        let s = sketch(&d);
-        // (The query gives `stored_outlines` only where it is true.)
-        assert_eq!(
-            s["texts"][0].get("stored_outlines").cloned(),
-            as_drawn.then_some(json!(true)),
-            "{as_drawn}"
-        );
-        if as_drawn {
-            let (area, at) = region(&s, &format!("r{{{t}.g1.c0}}"));
-            assert!((area - 28.0).abs() < 1e-9, "{area}");
-            assert!(
-                (at[0] - 14.0).abs() < 1e-7 && (at[1] - 8.5).abs() < 1e-7,
-                "{at:?}"
-            );
-        }
-    }
+    let mut d = Document::new(MockKernel::default());
+    command(&mut d, json!({"cmd": "sketch.create"}));
+    let made = command(
+        &mut d,
+        json!({"cmd": "sketch.add_text", "sketch": "F1", "text": "AB", "at": [5, 5],
+               "height": 10, "font": "Mock Sans", "glyphs": stored_ab()}),
+    );
+    let t = made["texts"][0].as_str().unwrap().to_owned();
+    let s = sketch(&d);
+    assert_eq!(s["texts"][0]["stored_outlines"], true, "{s}");
+    let (area, at) = region(&s, &format!("r{{{t}.g1.c0}}"));
+    assert!((area - 28.0).abs() < 1e-6, "{area}");
+    assert!(
+        (at[0] - 14.0).abs() < 1e-6 && (at[1] - 8.5).abs() < 1e-6,
+        "{at:?}"
+    );
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/extrude_curves.rs: thin extrusions along
+// C++ half of core/ffi-kernel/src/kernel/extrude_curves.rs: thin extrusions along
 // chains of sketch curves (mitcad#463).
 
 #include <cstddef>

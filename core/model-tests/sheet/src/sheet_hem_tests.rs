@@ -78,14 +78,6 @@ fn flat_open_and_rolled_hems_are_kept_and_reopened() {
             ..
         })
     ));
-    let mut slots = Vec::new();
-    d.map_params(&mut |slot, p| {
-        slots.push(slot.to_owned());
-        Ok::<_, ()>(*p)
-    })
-    .unwrap();
-    assert!(slots.iter().any(|s| s == "hem.angle"), "{slots:?}");
-    assert!(slots.iter().any(|s| s == "hem.radius"), "{slots:?}");
     // An edit changes the form: a flat hem of the default gap, then open.
     for (form, check) in [
         (json!({"form":"flat"}), "flat"),

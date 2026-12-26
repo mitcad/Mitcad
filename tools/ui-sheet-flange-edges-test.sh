@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model/src/features/sheet_folded.rs
+# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model-leaves/src/sheet core/model/src/features/sheet_folded.rs
 # check-all sources: tools/ui-scripts/sheet-flange-edges.mitcad-ui tools/ui-scripts/sheet-flange-edges.json tools/cli
 # check-all sources: core/model/src/document/flat_patterns.rs core/model-api/src/lib.rs app/MainWindowNoticeHover.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp

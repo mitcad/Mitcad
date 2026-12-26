@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ConvertToFeatures.cpp app/browser/BrowserController.cpp app/MainWindowContextMenu.cpp tools/cli
-# check-all sources: core/model/src/document/convert_derived.rs core/model-api/src/convert_derived.rs core/model/src/build core/vcs/src/library
+# check-all sources: core/model-commands/src/document/convert_derived.rs core/model-api/src/convert_derived.rs core/model/src/build core/vcs/src/library
 # Convert to Features (mitcad#1815) in the build VM, as
 # tools/ui-convert-features-test.sh on Linux: the shared steps
 # tools/ui-scripts/convert-features.mitcad-ui on the design that mitcad-cli

@@ -21,7 +21,7 @@ fn an_item_on_a_stored_state_runs_without_its_narrow_faces_and_says_so() {
         fillet_item(2),
         extrude(3, 0, "JoinFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -72,7 +72,7 @@ fn an_item_on_a_stored_state_runs_without_its_narrow_faces_and_says_so() {
         ..TestGeometry::default()
     };
 
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -152,7 +152,7 @@ fn a_stored_state_without_narrow_faces_comes_in_as_it_is() {
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
         fillet_item(2),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -178,7 +178,7 @@ fn a_stored_state_without_narrow_faces_comes_in_as_it_is() {
         items: HashMap::from([(1, 1), (2, 2)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),

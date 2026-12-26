@@ -4,4 +4,5 @@
 # computed, with their bodies as places. Qt Core and OCCT shapes.
 target_sources(test_app PRIVATE tests/interference_result.cpp commands/InterferenceResult.cpp
                commands/InterferenceResult.hpp
-               framework/LengthUnits.cpp framework/LengthUnits.hpp)
+               framework/LengthUnits.cpp framework/LengthUnits.hpp framework/ModelMessages.cpp
+               framework/ModelMessages.hpp framework/ModelMessageTemplates.cpp)

@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use super::finger_joint::{FingerCut, FingerSizes, box_shape, plan};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, BoundingBox, Kernel};
@@ -142,6 +142,14 @@ impl FeatureInfo for FlatPackDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

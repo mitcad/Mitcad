@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: MIT
+# Which copy of a component picks and handles are at (mitcad#6494), on
+# copy-of-a-component-picks.json: Frame active, Frame:1 (O1) hidden 100 mm
+# above the root's origin, Frame:2 (O6) shown, turned a quarter, so that
+# Frame's X is the design's Y there and its (x, y, z) is (-y, x + 60, z).
+#   1. Joint, Rigid Group and Joint Origin edited: their loaded picks and
+#      handles at the shown copy (before, at the hidden one); the stored
+#      paths stay.
+#   2. Explode Step: a step along Frame's X edited, its arrow at the shown
+#      copy; a new step along an edge picked there, kept as the edge's
+#      reference (before, as a fixed vector).
+#   3. Circular Pattern of Pin about an edge of the root's box: the axis is
+#      written as the root's and the copy is round that edge (before, the
+#      edge was read in Frame's coordinates); edited, it stays the root's.
+#   4. Both copies shown: Move/Copy of the box and Move Face of its top
+#      picked at the second copy are seen there (before, at the first: the
+#      turn was about a point beside the box).
+# Run by tools/ui-copy-of-a-component-picks-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-shown-body F4.b0 O6/O4 500 -10 85 0 0 95 5
+
+# 1a. Slide1: its ring at the middle of Base's top, (45, 5, 5) in Frame.
+mark
+dblclick-logged '^Timeline Slide1 at '
+wait-log '^Editing F6 with Joint' 30
+wait-log '^Preview Joint: ok' 30
+wait-log '^Handle world Joint angle: center -5[.]000000,105[.]000000,5[.]000000,' 30
+wait-idle
+mark
+type-in '^Panel Joint input angle at ' '90 deg'
+wait-log '^Preview Joint: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.a.occurrence' '^O3$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.b.occurrence' '^O2$'
+expect-shown-body F3.b0 O6/O3 500 -10 100 5 0 110 10
+
+# 1b. RigidGroup1: Cap added beside the two loaded at the shown copy.
+mark
+dblclick-logged '^Timeline RigidGroup1 at '
+wait-log '^Editing F7 with Rigid Group' 30
+wait-idle
+mark
+click-logged '^Panel Rigid Group input occurrences at '
+wait-idle
+click-pick 'occurrence body F5[.]b0/ in O6/O5 at '
+wait-log '^Rigid Group Components: 3 .* in O6/O2; .* in O6/O4; .* in O6/O5' 30
+wait-log '^Preview Rigid Group: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F7' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.occurrences.0' '^O2$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.occurrences.1' '^O4$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.occurrences.2' '^O5$'
+
+# 1c. Seat1: its ring at the middle of the box's top, (10, 5, 5) in Frame.
+mark
+dblclick-logged '^Timeline Seat1 at '
+wait-log '^Editing F8 with Joint Origin' 30
+wait-log '^Handle world Joint Origin angle: center -5[.]000000,70[.]000000,5[.]000000,' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Joint Origin cancelled' 30
+wait-idle
+
+# 2a. Step 1 edited: its arrow from Cap's middle, (65, 5, 2.5) in Frame.
+mark
+command assemble.explode
+wait-log '^Explode panel Explode1: 1 step'
+focus-dialog '^Explode$'
+wait-idle
+click-row explodeSteps 0
+wait-idle
+mark
+button '^Edit Step$' explodeEditStep
+wait-log '^Explode Step for Explode1, step 1$'
+wait-log '^Editing explode view Explode1 with Explode Step$'
+focus-main
+wait-log '^Arrow direction Explode Step distance: 0[.]000,1[.]000,0[.]000$' 30
+wait-log '^Handle world Explode Step distance: origin -5[.]000000,125[.]000000,2[.]500000,' 30
+wait-idle
+mark
+type-in '^Panel Explode Step input distance at ' '30 mm'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Explode view Explode1: Step 1 [(]Cap:1[)]$' 30
+wait-idle
+expect-model-text '{"query":"explode_views"}' '0.steps.0.occurrences.0.path' '^O5$'
+expect-model-text '{"query":"explode_views"}' '0.steps.0.direction.vector.0' '^1([.]0+)?$'
+
+# 2b. A step of Pin along its own top edge, which runs along Frame's X.
+mark
+focus-dialog '^Explode$'
+button '^Add Step$' explodeAddStep
+wait-log '^Explode Step for Explode1, a new step$'
+wait-log '^Editing explode view Explode1 with Explode Step$'
+focus-main
+wait-idle
+click-pick 'occurrence body F4[.]b0/ in O6/O4 at '
+wait-log '^Explode Step Components: 1 ' 30
+wait-idle
+mark
+qt-choice input_direction 'Picked Geometry'
+wait-log '^Explode Step: Direction = Picked Geometry'
+wait-idle
+click-logged '^Panel Explode Step input direction_geometry at '
+wait-idle
+mark
+click-pick 'edge F4[.]b0/E[{]F4:side0[|]F4:top[}] in O6/O4 at '
+wait-log '^Explode Step Direction Geometry: 1 edge' 30
+wait-log '^Arrow direction Explode Step distance: 0[.]000,-?1[.]000,0[.]000$' 30
+wait-idle
+mark
+type-in '^Panel Explode Step input distance at ' '10 mm'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Explode view Explode1: Step 1 [(]Cap:1[)]; Step 2 [(]Pin:1[)]$' 30
+wait-idle
+expect-model-text '{"query":"explode_views"}' '0.steps.1.occurrences.0.path' '^O4$'
+expect-model-text '{"query":"explode_views"}' '0.steps.1.direction.occurrence' '^O4$'
+expect-model-text '{"query":"explode_views"}' '0.steps.1.direction.geometry.body' '^F4[.]b0$'
+mark
+focus-dialog '^Explode$'
+key Escape
+wait-log '^Explode panel Explode1 closed$'
+focus-main
+wait-idle
+
+# 3. Circular Pattern of Pin:1 about the root's edge along Y at x = 60, z = 10.
+mark
+command solid.circular_pattern
+wait-log '^Command Circular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Circular Pattern: Pattern Type = Components$'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input components at '
+wait-idle
+click-pick 'occurrence body F4[.]b0/ in O6/O4 at '
+wait-log '^Circular Pattern Objects: 1 component' 30
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input axis at '
+wait-idle
+click-pick 'edge F9[.]b0/E[{]F9:side1[|]F9:top[}]'
+wait-log '^Circular Pattern Axis: 1 edge' 30
+wait-log '^Preview Circular Pattern: ok' 30
+wait-idle
+mark
+type-in '^Panel Circular Pattern input quantity at ' '2'
+wait-log '^Preview Circular Pattern: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added circular pattern of 1 components' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.axis_occurrence' '^$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.context' '^O6$'
+expect-shown-body F4.b0 O6/O7 500 120 85 15 130 95 20
+mark
+dblclick-logged '^Timeline CircularPattern1 at '
+wait-log '^Editing F10 with Circular Pattern' 30
+wait-log '^Preview Circular Pattern: ok' 30
+wait-idle
+mark
+type-in '^Panel Circular Pattern input quantity at ' '4'
+wait-log '^Preview Circular Pattern: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F10' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.axis_occurrence' '^$'
+
+# 4a. Both copies shown; the box picked at the second, its middle
+#     (10, 5, 2.5) in Frame, and turned about it.
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"O1","visible":true}'
+wait-idle
+command view.fit
+wait-idle
+mark
+command solid.move
+wait-log '^Command Move/Copy started' 30
+wait-idle
+click-pick 'occurrence body F1[.]b0/ in O6 at '
+wait-log '^Move/Copy Objects: 1 body' 30
+wait-log '^Arrow direction Move/Copy tx: 0[.]000,1[.]000,0[.]000$' 30
+wait-log '^Handle world Move/Copy tx: origin -5[.]000000,70[.]000000,2[.]500000,' 30
+wait-idle
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Moved 1 bodies' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.context' '^O6$'
+expect-shown-body F1.b0 O6 1000 -15 65 0 5 75 5
+
+# 4b. Move Face of the box's top at the second copy, 2 mm up.
+mark
+command solid.move_face
+wait-log '^Command Move Face started' 30
+wait-idle
+click-pick 'occurrence face F1[.]b0/F1:top in O6 at '
+wait-log '^Move Face Faces: 1 face' 30
+wait-log '^Arrow direction Move Face tx: 0[.]000,1[.]000,0[.]000$' 30
+wait-idle
+mark
+type-in '^Panel Move Face input tz at ' '2 mm'
+wait-log '^Preview Move Face: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Moved faces: ' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.context' '^O6$'
+expect-shown-body F1.b0 O6 1400 -15 65 0 5 75 7
+expect-never 'Recompute failed|TestDriver: FAIL'

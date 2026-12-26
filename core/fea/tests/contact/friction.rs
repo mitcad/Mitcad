@@ -9,8 +9,8 @@
 
 use mitcad_fea::contact_analysis::ContactSolution;
 use mitcad_fea::{
-    ContactKind, ContactSettings, Control, Load, LoadKind, StaticProblem, SupportKind,
-    solve_contact_static,
+    ContactKind, ContactSettings, Control, Load, LoadKind, LoopProgress, Stage, StaticProblem,
+    SupportKind, solve_contact_static,
 };
 
 use crate::blocks::{block, join};
@@ -143,4 +143,47 @@ fn frictionless_and_separating_contacts() {
     assert!(push > 0.05 * normal, "pushing force {push}");
     assert!(summary.sliding_area < 1e-12, "{summary:?}");
     assert!(summary.touching_area > 0.9 * AREA, "{summary:?}");
+}
+
+/// Each step and iteration of the contacts' solve is told (mitcad#6789),
+/// not the assembly's and the linear solver's stages in it.
+#[test]
+fn the_steps_and_iterations_are_told() {
+    let told = std::cell::RefCell::new(Vec::new());
+    let on_loop = |progress: LoopProgress| told.borrow_mut().push(progress);
+    let on_stage = |stage: Stage, _: f64| {
+        assert!(!matches!(stage, Stage::Assembly | Stage::Factorisation));
+    };
+    let control = Control::none()
+        .with_progress(&on_stage)
+        .with_loops(&on_loop);
+    let solved = solve_contact_static(
+        &slider(ContactKind::Friction { coefficient: MU }, 0.2, false),
+        &[],
+        None,
+        &ContactSettings::default(),
+        &direct(),
+        &control,
+    )
+    .expect("solves");
+    let mut told = told.into_inner();
+    assert_eq!(told.pop(), Some(LoopProgress::Done));
+    // The last iteration of each of the four steps.
+    let mut last = [0; 4];
+    for progress in told {
+        let LoopProgress::Contact(at) = progress else {
+            panic!("{progress:?}");
+        };
+        let case = &solved.contact.cases[0];
+        assert_eq!(at.steps, 4);
+        assert_eq!(at.load_case.as_ref(), Some(&case.load_case));
+        let so_far = &mut last[at.step - 1];
+        // The step's start and its first iteration are one.
+        assert!(at.iteration == *so_far + 1 || (at.iteration, *so_far) == (1, 1));
+        *so_far = at.iteration;
+    }
+    assert_eq!(
+        last.iter().sum::<usize>(),
+        solved.contact.cases[0].iterations
+    );
 }

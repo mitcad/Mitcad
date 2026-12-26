@@ -77,6 +77,8 @@ constexpr FieldLabel kFieldLabels[] = {
     {"belt_width", QT_TRANSLATE_NOOP("WhereUsedField", "Belt Width")},
     {"bend_radius", QT_TRANSLATE_NOOP("WhereUsedField", "Bend Radius")},
     {"bend_radius_edge", QT_TRANSLATE_NOOP("WhereUsedField", "Bend Radius on Edge")},
+    {"bevel1", QT_TRANSLATE_NOOP("WhereUsedField", "Bevel Angle Beta1")},
+    {"bevel2", QT_TRANSLATE_NOOP("WhereUsedField", "Bevel Angle Beta2")},
     {"body_depth", QT_TRANSLATE_NOOP("WhereUsedField", "Body Depth")},
     {"catch_depth", QT_TRANSLATE_NOOP("WhereUsedField", "Catch Depth")},
     {"catch_length", QT_TRANSLATE_NOOP("WhereUsedField", "Catch Length")},
@@ -95,6 +97,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"detail", QT_TRANSLATE_NOOP("WhereUsedField", "Detail")},
     {"developed_length", QT_TRANSLATE_NOOP("WhereUsedField", "Developed Length")},
     {"diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Diameter")},
+    {"dihedral_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Dihedral Angle")},
     {"distance", QT_TRANSLATE_NOOP("WhereUsedField", "Distance")},
     {"distance1", QT_TRANSLATE_NOOP("WhereUsedField", "Distance 1")},
     {"distance2", QT_TRANSLATE_NOOP("WhereUsedField", "Distance 2")},
@@ -127,6 +130,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"hole_depth", QT_TRANSLATE_NOOP("WhereUsedField", "Hole Depth")},
     {"hole_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Hole Diameter")},
     {"hole_draft_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Hole Draft Angle")},
+    {"incidence_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Incidence Angle")},
     {"included_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Included Angle")},
     {"inner_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Inner Diameter")},
     {"inset", QT_TRANSLATE_NOOP("WhereUsedField", "Inset")},
@@ -137,6 +141,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"kerf", QT_TRANSLATE_NOOP("WhereUsedField", "Kerf")},
     {"kerf_width", QT_TRANSLATE_NOOP("WhereUsedField", "Kerf Width")},
     {"knife_edge", QT_TRANSLATE_NOOP("WhereUsedField", "Knife Edge")},
+    {"leg2", QT_TRANSLATE_NOOP("WhereUsedField", "Leg z2")},
     {"length", QT_TRANSLATE_NOOP("WhereUsedField", "Length")},
     {"lift", QT_TRANSLATE_NOOP("WhereUsedField", "Lift")},
     {"major", QT_TRANSLATE_NOOP("WhereUsedField", "Major Diameter")},
@@ -165,6 +170,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"own_inside", QT_TRANSLATE_NOOP("WhereUsedField", "Face Inside")},
     {"own_outside", QT_TRANSLATE_NOOP("WhereUsedField", "Face Outside")},
     {"passes", QT_TRANSLATE_NOOP("WhereUsedField", "Passes")},
+    {"penetration", QT_TRANSLATE_NOOP("WhereUsedField", "Penetration s")},
     {"pilot_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Pilot Diameter")},
     {"pitch", QT_TRANSLATE_NOOP("WhereUsedField", "Pitch")},
     {"position", QT_TRANSLATE_NOOP("WhereUsedField", "Position")},
@@ -189,7 +195,10 @@ constexpr FieldLabel kFieldLabels[] = {
     {"ribs", QT_TRANSLATE_NOOP("WhereUsedField", "Ribs")},
     {"roof_sag", QT_TRANSLATE_NOOP("WhereUsedField", "Roof Sag")},
     {"root", QT_TRANSLATE_NOOP("WhereUsedField", "Root")},
+    {"root_chord", QT_TRANSLATE_NOOP("WhereUsedField", "Root Chord")},
     {"root_gap", QT_TRANSLATE_NOOP("WhereUsedField", "Root Gap")},
+    {"root_gap1", QT_TRANSLATE_NOOP("WhereUsedField", "Root Gap g1")},
+    {"root_gap2", QT_TRANSLATE_NOOP("WhereUsedField", "Root Gap g2")},
     {"rotation_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Rotation Angle")},
     {"run_out", QT_TRANSLATE_NOOP("WhereUsedField", "Runout")},
     {"scale", QT_TRANSLATE_NOOP("WhereUsedField", "Scale")},
@@ -209,11 +218,13 @@ constexpr FieldLabel kFieldLabels[] = {
     {"slit_width", QT_TRANSLATE_NOOP("WhereUsedField", "Slit Width")},
     {"slot", QT_TRANSLATE_NOOP("WhereUsedField", "Slot")},
     {"slot_length", QT_TRANSLATE_NOOP("WhereUsedField", "Slot Length")},
+    {"span", QT_TRANSLATE_NOOP("WhereUsedField", "Span")},
     {"start", QT_TRANSLATE_NOOP("WhereUsedField", "Start")},
     {"start_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Start Angle")},
     {"start_offset", QT_TRANSLATE_NOOP("WhereUsedField", "Start Offset")},
     {"start_radius", QT_TRANSLATE_NOOP("WhereUsedField", "Start Radius")},
     {"starts", QT_TRANSLATE_NOOP("WhereUsedField", "Starts")},
+    {"sweep_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Sweep Angle")},
     {"tab_width", QT_TRANSLATE_NOOP("WhereUsedField", "Tab Width")},
     {"tabs", QT_TRANSLATE_NOOP("WhereUsedField", "Tabs")},
     {"tangency_weight", QT_TRANSLATE_NOOP("WhereUsedField", "Tangency Weight")},
@@ -225,12 +236,14 @@ constexpr FieldLabel kFieldLabels[] = {
     {"thickness_variation", QT_TRANSLATE_NOOP("WhereUsedField", "Thickness Variation")},
     {"tip", QT_TRANSLATE_NOOP("WhereUsedField", "Tip")},
     {"tip_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Angle")},
+    {"tip_chord", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Chord")},
     {"tolerance", QT_TRANSLATE_NOOP("WhereUsedField", "Tolerance")},
     {"tool_diameter", QT_TRANSLATE_NOOP("WhereUsedField", "Tool Diameter")},
     {"top_radius", QT_TRANSLATE_NOOP("WhereUsedField", "Top Radius")},
     {"transition_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Transition Angle")},
     {"triangles", QT_TRANSLATE_NOOP("WhereUsedField", "Triangles")},
     {"twist_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Twist Angle")},
+    {"twist_axis_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Twist Axis")},
     {"value", QT_TRANSLATE_NOOP("WhereUsedField", "Value")},
     {"web", QT_TRANSLATE_NOOP("WhereUsedField", "Web")},
     {"weight", QT_TRANSLATE_NOOP("WhereUsedField", "Weight")},
@@ -253,6 +266,38 @@ constexpr FieldLabel kSketchValueLabels[] = {
     {"patterns.spacing1", QT_TRANSLATE_NOOP("WhereUsedField", "Pattern Spacing 1")},
     {"patterns.spacing2", QT_TRANSLATE_NOOP("WhereUsedField", "Pattern Spacing 2")},
     {"texts.text", QT_TRANSLATE_NOOP("WhereUsedField", "Text")},
+    // A wing's root and tip airfoil (mitcad#6185).
+    {"root_profile.camber_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Root Camber")},
+    {"root_profile.camber_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Root Camber Position")},
+    {"root_profile.thickness_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Root Thickness")},
+    {"tip_profile.camber_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Camber")},
+    {"tip_profile.camber_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Camber Position")},
+    {"tip_profile.thickness_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Thickness")},
+    {"trailing_edge.thickness", QT_TRANSLATE_NOOP("WhereUsedField", "Edge Thickness")},
+    // A sketch airfoil's (mitcad#6184), as its panel names them; the last
+    // two parts of `airfoils[k1].profile.camber_ratio`.
+    {"placement.chord", QT_TRANSLATE_NOOP("WhereUsedField", "Chord Length")},
+    {"placement.incidence_angle", QT_TRANSLATE_NOOP("WhereUsedField", "Incidence Angle")},
+    {"placement.pivot_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Pivot")},
+    {"placement.x", QT_TRANSLATE_NOOP("WhereUsedField", "Position X")},
+    {"placement.y", QT_TRANSLATE_NOOP("WhereUsedField", "Position Y")},
+    {"profile.camber_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Camber Position")},
+    {"profile.camber_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Camber")},
+    {"profile.thickness_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Thickness")},
+    // The other NACA families at a wing's ends, and a sketch's airfoil
+    // (mitcad#6187).
+    {"root_profile.design_lift_coefficient", QT_TRANSLATE_NOOP("WhereUsedField", "Root Design Lift Coefficient")},
+    {"root_profile.leading_edge_index", QT_TRANSLATE_NOOP("WhereUsedField", "Root Leading Edge Index")},
+    {"root_profile.thickness_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Root Thickness Position")},
+    {"root_profile.uniform_load_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Root Uniform Load")},
+    {"tip_profile.design_lift_coefficient", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Design Lift Coefficient")},
+    {"tip_profile.leading_edge_index", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Leading Edge Index")},
+    {"tip_profile.thickness_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Thickness Position")},
+    {"tip_profile.uniform_load_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Tip Uniform Load")},
+    {"profile.design_lift_coefficient", QT_TRANSLATE_NOOP("WhereUsedField", "Design Lift Coefficient")},
+    {"profile.leading_edge_index", QT_TRANSLATE_NOOP("WhereUsedField", "Leading Edge Index")},
+    {"profile.thickness_position_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Thickness Position")},
+    {"profile.uniform_load_ratio", QT_TRANSLATE_NOOP("WhereUsedField", "Uniform Load")},
 };
 
 // A sketch dimension's kind (core/sketch: DimensionKind and a 3D sketch's
@@ -535,6 +580,8 @@ void WhereUsedDialog::refresh() {
   const QString expression = text(answer, "expression");
   if (kind == QStringLiteral("user")) {
     m_summary->setText(tr("User parameter %1 = %2").arg(name, expression));
+  } else if (kind == QStringLiteral("linked")) {
+    m_summary->setText(tr("Linked parameter %1 = %2").arg(name, expression));
   } else if (kind == QStringLiteral("reference")) {
     m_summary->setText(tr("Measured value %1 of a driven dimension").arg(name));
   } else {

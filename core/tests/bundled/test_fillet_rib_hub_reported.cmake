@@ -15,12 +15,15 @@
 # own; the two orders' volumes are compared by a third that needs both.
 # core.fillet_rib_hub_reported evaluates the design once and hands its
 # results before Fillet8 over to them (each opened it twice, some 20 s of
-# evaluation each time, 47 to 77 s under a check's load). The rounding added
-# second takes most of what is left, some 40 s of processor time a build
-# across the plane first and 64 s the saved pick's first, once for its
-# preview and once as the design is opened again: an order writes its design,
-# and <order>_reopened opens it. The saved pick's first and the comparison,
-# which needs both, run twice a day (tools/test-categories.tsv).
+# evaluation each time, 47 to 77 s under a check's load). The rounding
+# across the plane takes most of what is left: the saved pick's first builds
+# it for its preview and for its commit, across the plane first once, and
+# each once more as the design is opened again, so an order writes its
+# design, and <order>_reopened opens it. Since mitcad#6377 made that rounding
+# faster, the saved pick's first takes some 67 s of processor time and its
+# reopening 18 s, across the plane first some 40 s and 21 s
+# (bundle-dev-1237's second check and bundle-dev-1245; docs/performance.md,
+# last section), so all of them run in every check.
 target_sources(test_core_bridge PRIVATE tests/test_fillet_rib_hub_reported.cpp)
 set(mitcad_fillet_rib_hub "${CMAKE_CURRENT_BINARY_DIR}/fillet-rib-hub-reported")
 add_test(NAME core.fillet_rib_hub_reported

@@ -1305,7 +1305,6 @@ QObject	A face, edge, point, axis or plane of the active component itself		-
 QObject	A face, edge, point, axis or plane of the component that moves		-
 QObject	A face, edge, point, axis or plane of the component that moves onto B		-
 QObject	A file per plate		-
-QObject	A fillet's leg, a groove's depth, a spot's diameter or a stake weld's width		-
 QObject	A fillet, groove, spot or stake weld between two parts, its bead in the model		-
 QObject	A fixed count, spread evenly over the span; 0: from the distance		-
 QObject	A flat face of the cam, or a curve of the sketch profile it is cut from		-
@@ -2619,7 +2618,6 @@ QObject	How far a region may lie from the plane or cylinder it is taken for		-
 QObject	How far above the hole's circle the flat roof is printed, so that its bridge sags onto it		-
 QObject	How far along the axis the grooves take to taper out		-
 QObject	How far along the edge from the point		-
-QObject	How far apart the parts are at the groove's root		-
 QObject	How far apart the rows of slits are across the bend		-
 QObject	How far apart two places may be and still count as one, and how far a point may move		-
 QObject	How far before the object the last copy stops		-
@@ -2867,7 +2865,6 @@ QObject	Left + right drag		-
 QObject	Left drag		-
 QObject	Left-Handed		-
 QObject	Left-handed		-
-QObject	Leg		-
 QObject	Length		-
 QObject	Length (mm)		-
 QObject	Length Along		-
@@ -3577,7 +3574,6 @@ QObject	Roof		-
 QObject	Roof Sag		-
 QObject	Root		-
 QObject	Root Fillet		-
-QObject	Root Gap		-
 QObject	Rotate		-
 QObject	Rotate 90°		-
 QObject	Rotation		-
@@ -3720,7 +3716,6 @@ QObject	Show the values in the design's units, in metric or in imperial units		-
 QObject	Shows only the points inside the box or near the plane; off shows every point		-
 QObject	Shows the bodies cut at a plane, with the cut's area		-
 QObject	Shows the component's origin and mount frames; hidden, they still work for placing and joints		-
-QObject	Shows the constraints and dimensions when either is hidden, else hides both		-
 QObject	Si&ze:		-
 QObject	Side		-
 QObject	Side 1 lies away from the profile's material, or right of an open curve		-
@@ -3840,6 +3835,7 @@ QObject	Start from the face's other end		-
 QObject	Start on the other side of the start plane: reverses the sign of Offset		-
 QObject	Start the insertion sweep at the axis or at the back of the seated part		-
 QObject	Starts		-
+QObject	Steps through: both hidden, dimensions only, constraints only, both shown		-
 QObject	Stitch		-
 QObject	Stock		-
 QObject	Stock Length (mm)		-
@@ -4282,7 +4278,6 @@ QObject	The point that stays: a point, an end, a middle or a center; none: the s
 QObject	The point that stays; the origin at first		-
 QObject	The point to turn about; none: the middle of the objects		-
 QObject	The points taken out: those far from their neighbors, or with few within a radius		-
-QObject	The preparation's included angle; 0 for a square groove		-
 QObject	The profile system: type, slot width and grid (B8 30: B-type slot 8, 30 mm)		-
 QObject	The profile's size at the end of the sweep, reached evenly along the path (0.01 to 100)		-
 QObject	The projection follows its source when the design changes		-
@@ -6265,7 +6260,6 @@ mitcad::MainWindow	Flipped Outlines		-
 mitcad::MainWindow	Focused See-Through		-
 mitcad::MainWindow	Format		-
 mitcad::MainWindow	From an Open Design…		-
-mitcad::MainWindow	From one copy to the next; empty: the stock's size along it plus 10 mm		-
 mitcad::MainWindow	From the image		-
 mitcad::MainWindow	From the work zero, minus towards the chuck; empty: from X and the angle		-
 mitcad::MainWindow	Full Screen		-
@@ -6829,7 +6823,6 @@ mitcad::MainWindow	Text		-
 mitcad::MainWindow	The G-code the program is written in		-
 mitcad::MainWindow	The Libraries window: tool libraries and cribs, machines and holders		-
 mitcad::MainWindow	The Router Edge whose cut is milled: its edges or path, its depth and its bit		-
-mitcad::MainWindow	The Z the work zero's place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it		-
 mitcad::MainWindow	The bodies as a drawing with views, sizes and a hole table: PDF, SVG, DXF or DWG		-
 mitcad::MainWindow	The bodies it machines; none: every body		-
 mitcad::MainWindow	The bodies whose surfaces are machined; none: the setup's bodies		-
@@ -8826,6 +8819,7 @@ mitcad::build::BuildListsDialog	The cut sheet the Flat Patterns go onto: a new o
 mitcad::build::BuildListsDialog	The design has no welds.		-
 mitcad::build::BuildListsDialog	Welds		-
 mitcad::build::BuildListsDialog	What each saw cut takes from the stock, for the stock pieces needed		-
+mitcad::cam	From one copy to the next; empty: the stock's size along it plus %1		-
 mitcad::drawings::DrawingBookDialog	&Cover page		-
 mitcad::drawings::DrawingBookDialog	&Print…		-
 mitcad::drawings::DrawingBookDialog	&Title:		-

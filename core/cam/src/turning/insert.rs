@@ -929,6 +929,7 @@ mod tests {
         let o = left.outline(0.8, false, 25.0);
         assert!(o.insert.iter().all(|p| p[1] <= 0.01));
         assert!(o.insert.iter().all(|p| p[0] >= -0.01));
+        assert!(o.holder.iter().all(|p| p[1] <= 0.01));
         // A neutral tool's holder stands over the nose, on both sides of it.
         let neutral = read("VNMG 160404", "SVVBN").unwrap().geometry;
         let o = neutral.outline(0.4, false, 25.0);

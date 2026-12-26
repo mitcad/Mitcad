@@ -4,14 +4,16 @@
 //! their warnings say were found under other names, as one undo step. See
 //! `reference/core.md`, "Auto Fix".
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{AutoFixFit, Document, SharedChoice};
+use mitcad_model_commands::{AutoFixFit, SharedChoice};
 
 named_enum! {
     #[derive(Debug, Deserialize)]

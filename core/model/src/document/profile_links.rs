@@ -4,9 +4,10 @@
 //! names the occurrence its region was picked at and the one the feature's
 //! component is seen at; the operations that move occurrences, features or
 //! components rewrite those paths for every feature that takes profiles,
-//! through [`FeatureDef::profile_slots_mut`]:
+//! with its other links ([`FeatureDef::links_mut`], mitcad#6459):
 //!
-//! - a copy of the component (Paste New, Insert Component as a copy):
+//! - a copy of the component (Paste New, Insert Component as a copy), with
+//!   the sketch and the region ([`FeatureDef::profile_slots_mut`]):
 //!   `CopyReferences::profile_links` in `copy.rs`;
 //! - an occurrence moved to another parent: `Rewrite::feature` in
 //!   `reparent.rs`;
@@ -239,6 +240,7 @@ impl<K: Kernel> Document<K> {
             &self.state,
             &[&original],
             &uids,
+            &BTreeSet::new(),
             &BTreeSet::new(),
             true,
             &HashMap::new(),

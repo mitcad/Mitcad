@@ -465,7 +465,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "template": template(),
                 "decimals": {"type": "integer", "minimum": 0, "description": "The decimals of its dimensions and annotations without their own"},
                 "text_height": number("The letters' height of its annotations without their own, mm"),
-                "standard": standard("; the template's when left out (ANSI's asme), else iso")
+                "standard": standard("; the template's when left out (ANSI's asme), else iso"),
+                "dimension_color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "New Dimension Color: the color of dimensions added without their own; the template's when left out, null for none"})
             },
             "required": [],
             "examples": [
@@ -497,7 +498,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "thick_width": nullable("Custom Line Widths' Thick Line Width, paper mm, 0.05 to 2; null: 0.35", "number"),
                 "extra_thick_width": nullable("Custom Line Widths' Extra Thick Line Width, paper mm, 0.05 to 2; null: 0.7", "number"),
                 "length_display": json!({"type": "string", "enum": ["decimal", "fractional_inches", "feet_inches"], "description": "Length Display: the lengths its dimensions, hole callouts and tables write on its inch and foot sheets, as decimals (the default), fractional inches (122 1/2\") or feet and fractional inches (10' 2 1/2\"); metric sheets stay decimal"}),
-                "fraction_precision": json!({"type": ["integer", "null"], "enum": [2, 4, 8, 16, 32, 64, null], "description": "Fraction Precision: the denominator its fractions are rounded to (1/2 to 1/64 inch); null: 64"})
+                "fraction_precision": json!({"type": ["integer", "null"], "enum": [2, 4, 8, 16, 32, 64, null], "description": "Fraction Precision: the denominator its fractions are rounded to (1/2 to 1/64 inch); null: 64"}),
+                "dimension_color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "New Dimension Color: the color a dimension (linear, angle, radius, diameter, ordinate) added from now on without its own takes; dimensions there keep theirs, other annotations stay Auto; null: none, new dimensions are Auto"})
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]
@@ -644,6 +646,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "inherit_breaks": json!({"type": "boolean", "description": "Inherit Break of a projected view in line with its parent: on, its own breaks across the shared axis give way to the parent's; off, the parent's bands it took stay as its own"}),
                 "edit_break": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "from": {"type": "number"}, "to": {"type": "number"}, "gap": {"type": "number", "minimum": 0}}, "required": ["index"], "additionalProperties": false, "description": "One of its own breaks (by its index in breaks) edited in place: from and to in view mm along its direction (model mm from the component's origin), gap in paper mm; what is left out stays; an overlapping band is refused"}),
                 "thread_symbols": json!({"type": "boolean", "description": "Thread Symbols: its threads drawn by the drawing convention (on) or as their edges show them (off); the view's own, kept through style and orientation changes"}),
+                "show_zone": json!({"type": "boolean", "description": "Show Zone in Label, of a section or a detail view (others are refused): its label also names the sheet and the zone of its line's middle or its circle's center on its parent view, DETAIL A (4:1) (SHEET 1 A2), while the sheet's frame has zones"}),
                 "hidden_placements": hidden_placements("The bodies and components this view alone hides, all of them (an empty list shows them all again); each must be in the view"),
                 "hide_placements": hidden_placements("Bodies and components hidden in the view, or in the views in_views says; they stay in its Bill of Materials"),
                 "show_placements": hidden_placements("Hidden bodies and components shown again, a component with what is hidden within it"),
@@ -703,7 +706,10 @@ fn drawings(name: &str) -> Option<Value> {
                 "style": described("A text's or a note's Bold, Italic and Underline (bold, italic, underline: true; Normal when left out)", "Text styles and custom tables on drawings"),
                 "custom_table": described("With type custom_table (on a sheet, at its upper left corner): its columns (width mm, align), rows (height mm) and cells (text, align, style); 2 x 2 empty cells, 40 mm by 8 mm, when left out", "Text styles and custom tables on drawings"),
                 "reference": reference(false),
-                "hide_end": json!({"type": "string", "enum": ["first", "second"], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (a radius: the centre's end first; a diameter seen end on: the end away from its value first); the line runs from the other arrow to the value and 2 mm past it. Both shown when left out"})
+                "hide_end": json!({"type": "string", "enum": ["first", "second"], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (a radius: the centre's end first; a diameter seen end on: the end away from its value first); the line runs from the other arrow to the value and 2 mm past it. Both shown when left out"}),
+                "pitch_circle": flag(false, "A hole callout's extra line with the diameter of the circle its holes lie on (@ Ø190 PCD; Ø190 B.C. under ASME), worked out on every draw"),
+                "angular_spacing": flag(false, "On that line, how the holes are spaced: EQSP all the way round, else the angle between neighbors"),
+                "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "Its own color; null: Auto, the sheet's ink. Left out: a dimension takes the drawing's dimension_color, anything else is Auto. A line, an arc, a hatch or a text drawn in a view takes none"})
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -759,7 +765,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "style": json!({"type": ["object", "null"], "description": "A text's or a note's Bold, Italic and Underline as a whole (bold, italic, underline: true); null: Normal (model_reference {\"section\": \"Text styles and custom tables on drawings\"})"}),
                 "custom_table_edit": described("A custom table's change in one undo step: insert_row, insert_column, remove_row or remove_column (one, by index), then columns [{index, width, align}], rows [{index, height}] and cells [{row, column, text, align (null: the column's), style (null: Normal)}]", "Text styles and custom tables on drawings"),
                 "reference": reference(true),
-                "hide_end": json!({"type": ["string", "null"], "enum": ["first", "second", null], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (the drawing query's end_names names them as the sheet shows them); null: both shown again"})
+                "hide_end": json!({"type": ["string", "null"], "enum": ["first", "second", null], "description": "One end hidden, its arrow and extension line: a linear's, a diameter's or a radius's seen from the side, by the picks' order (the drawing query's end_names names them as the sheet shows them); null: both shown again"}),
+                "pitch_circle": json!({"type": "boolean", "description": "A hole callout's extra line with the diameter of the circle its holes lie on (@ Ø190 PCD; Ø190 B.C. under ASME)"}),
+                "angular_spacing": json!({"type": "boolean", "description": "On that line, how the holes are spaced: EQSP all the way round, else the angle between neighbors"})
             },
             "required": ["drawing", "annotation"],
             "examples": [
@@ -906,6 +914,7 @@ fn drawings(name: &str) -> Option<Value> {
                 },
                 "show_frame": {"type": "boolean", "description": "Whether the sheet's template draws its frame (mitcad#2325); as it is when left out"},
                 "show_title_block": {"type": "boolean", "description": "Whether the sheet's template draws its title block, its fields and the revision table (mitcad#2325); as it is when left out. A sheet without a title block is refused unless this is true"},
+                "zones": {"type": "boolean", "description": "Whether the sheet's template marks its frame with zones, letters and numbers along the edges that name the fields of the sheet (ISO 5457 on A sizes and custom sizes, ASME Y14.1 on ANSI sizes); none without the frame; as it is when left out"},
                 "revision_table": {
                     "type": ["object", "null"],
                     "description": "The template's revision table (mitcad#5159), drawn once the drawing has a revision; null removes it, as it is when left out. Its rows and its header (5 mm each) must fit in the frame above the block, or in the frame's upper right corner without overlapping what the block draws",

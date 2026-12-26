@@ -7,6 +7,7 @@
 //! travel, chuck and speeds; the live tools' maps and the stock in 3D on
 //! the sub-spindle.
 
+use super::axes_tests::HAND_OVER;
 use super::check::LiveMode;
 use super::live::{LiveOp, LiveSide, simulate_live};
 use super::*;
@@ -198,13 +199,6 @@ fn live_tools_may_follow_the_hand_over() {
     program.operations.remove(1);
     program.validate().unwrap();
     assert_eq!(program.hand_over_at(), Some(0));
-    // The sub-spindle's operations still come after the main spindle's.
-    let mut program = sub_program();
-    program.operations[3].sub = false;
-    assert_eq!(
-        program.validate().unwrap_err().message,
-        "Back flat is on the main spindle after the hand-over: put it before the sub-spindle's operations."
-    );
 }
 
 /// The reference program: after the back is faced the sub-spindle stops,
@@ -216,40 +210,8 @@ fn live_tools_on_the_sub_spindle_post_as_fanuc_code() {
     let program = sub_program();
     let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
     let (_, body) = text.split_once("G54\n").expect("the header's work offset");
-    let expected = "\
-(HAND-OVER TO THE SUB-SPINDLE)
-G0 X100. Z50.
-G97 S500 M3
-M213
-M79
-G0 A25.
-G98
-G1 A-5. F1000.
-G99
-M78
-(PART OFF)
-G0 X100. Z50.
-T0202
-G97 S800 M3
-M8
-G0 X24. Z-23.
-G1 X0. F0.05
-G0 X24.
-M9
-G0 A25.
-M212
-M5
-M205
-G55
-(BACK FACE)
-G0 X100. Z50.
-T0101
-G50 S3000
-G96 S200 M203
-M8
-G0 X24. Z0.
-G1 X0. F0.1
-G0 X4. Z2.
+    let expected = format!(
+        "{HAND_OVER}\
 (BACK HOLE)
 M9
 G0 X100. Z50.
@@ -292,7 +254,8 @@ G99
 G0 X100. Z50.
 M30
 %
-";
+"
+    );
     assert_eq!(body, expected);
     // Read back: the flat's cuts on its plane with the sub-spindle's C
     // axis at 0, the hole's cut per minute with the sub-spindle stopped.

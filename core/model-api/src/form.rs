@@ -13,6 +13,7 @@
 //! negative id is the mirror image of the stored element on a symmetric
 //! cage; an edge is its two vertices.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

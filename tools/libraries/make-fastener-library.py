@@ -18,11 +18,13 @@ before anything is made (library_tags.py, mitcad#1372).
     python3 make-fastener-library.py --cli build/dev/tools/cli/mitcad-cli \
         --out ../libraries/mitcad-parts [--sizes M3,M5] \
         [--standards iso4762,iso4032] [--version 1.0.0] [--merge] [--commit] \
-        [--render-worker build/dev/app/mitcad-render] [--no-render] [--rerender]
+        [--render-worker build/dev/app/mitcad-render] [--no-render] [--rerender] \
+        [--jobs 4]
 
 The geometry is simplified for assemblies: heads, shanks, sockets and hex
 flats at their nominal sizes; a screw's head has its top edge rounded or
-chamfered and its shank a cosmetic thread chamfered at the tip (DRESS),
+chamfered, its shank and a nut's or a rivet nut's bore a cosmetic thread
+of the row's size, the shank's chamfered at the tip (DRESS, INSIDE),
 no other chamfers or fillets. Lengths are measured as the standards do
 (ISO 10642 includes the head). Each part has a mount frame `seat`
 (mitcad#1197, MOUNT_KIND), listed in the manifest's `mounts`, so that
@@ -45,7 +47,7 @@ inch). --sizes takes them as `1/4`, `5/16`, ...
 The blind rivet nuts (mitcad#4346): open end, round body, a flat head
 (rivet-nut-flat) and a reduced head (rivet-nut-reduced), M4 to M10, each
 size's grip ranges in steel and aluminum as rows (`M5 0.5-3 Steel`),
-from the model's rivet nut table (core/model/data/hole_sizes.json), with
+from the model's rivet nut table (core/model-leaves/data/hole_sizes.json), with
 mount frames `seat` (shaft, into the mounting hole) and `screw` (hole, on
 the head's top, for the screw).
 
@@ -87,6 +89,7 @@ are in mcmaster_articles.py.
 """
 
 import argparse
+import concurrent.futures
 import json
 import math
 import os
@@ -520,7 +523,7 @@ ISO7379_OTHER_LENGTHS = {
 }
 
 # Tapping screws with cross recess H (Phillips), C point, on the forming
-# screw threads of ISO 1478 (core/model/data/threads.json,
+# screw threads of ISO 1478 (core/model-leaves/data/threads.json,
 # `forming_screw`): ISO 7049 pan head (DIN 7981) and ISO 7050 countersunk
 # head (DIN 7982). The sizes, the pitches and the C point's length y (ISO
 # 7049, reference); per standard the head diameter dk and height k and the
@@ -850,7 +853,7 @@ LEGACY_ROWS = [("iso4762", "M6", 8), ("iso4762", "M8", 10), ("iso4017", "M6", 10
 # heads' and nuts' width across flats F and height H, the washers' inside
 # diameter, outside diameter and thickness. A size is the nominal size
 # of the Unified thread (ASME B1.1), named as the thread table names it
-# (core/model/data/threads.json), with its UNC and UNF threads per inch.
+# (core/model-leaves/data/threads.json), with its UNC and UNF threads per inch.
 INCH_SIZES = ["1/4", "5/16", "3/8", "7/16", "1/2", "5/8", "3/4"]
 UNIFIED_TPI = {"1/4": (20, 28), "5/16": (18, 24), "3/8": (16, 24), "7/16": (14, 20), "1/2": (13, 20),
                "5/8": (11, 18), "3/4": (10, 16)}
@@ -1092,12 +1095,13 @@ def countersunk(first, comments=None):
 
 
 def nut(first, comments=None):
-    """ISO 4032: on the XY plane, the hole through."""
+    """ISO 4032: on the XY plane, the hole through, bored at the thread's
+    minor diameter for its inside thread (INSIDE, mitcad#6716)."""
     return parameters(first, comments or COMMENTS) + [
         {"cmd": "sketch.create", "plane": "xy", "name": "Nut sketch"},
     ] + hexagon("F1", "s") + [
         extrude("Nut", "F1", "mn", "new_body"),
-        cylinder("Hole", "d", "mn", "cut"),
+        cylinder("Hole", previews.minor_diameter(), "mn", "cut"),
     ]
 
 
@@ -1748,6 +1752,11 @@ def material_commands(item, body_uids):
     return commands
 
 
+def tapping_thread(size):
+    """The forming screw thread of ISO 1478 of a size `ST3.5`."""
+    return {"standard": "forming_screw", "designation": f"{size}x{TAPPING_PITCH[size]:g}"}
+
+
 def standards(sizes):
     """Each standard: id, category, path, name, standard, keywords,
     designation, design commands, selectors, parameters, rows, default
@@ -1874,8 +1883,10 @@ def standards(sizes):
             "{standard} {Size}x{Length}", build, "screws", profile, ["Size", "Length"],
             # The forming screw thread of ISO 1478 of the default row, over
             # the whole shank down to the point.
-            thread={"standard": "forming_screw", "designation": f"{size}x{TAPPING_PITCH[size]:g}"},
-            thread_length=None)
+            # The other sizes have a feature of their own each: the table's
+            # size cannot follow the row, as a forming screw thread cannot
+            # be a custom one (mitcad#6716).
+            thread=tapping_thread(size), thread_length=None, sized_threads=True)
     for sid, table, name, build, words, values in [
             ("din464", DIN464, "Knurled thumb screw, high", thumb_screw(True), ["high", "collar"],
              lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "ds": e[2],
@@ -2000,12 +2011,12 @@ def inch_standards(sizes):
           "ASME B18.2.1"],
          "{standard} hex cap screw {Size} x {Length}", ["Size", "Length"], screws,
          f"{default_thread} x {inch_text(inches(default_length))} in", hex_head, "hex",
-         # The thread's designation is the default row's (as the metric
-         # screws'); its length the standard's, from the tip.
-         thread={"standard": "unified", "designation": default_thread}, thread_length=INCH_THREAD_LENGTH)
+         # The thread's length is the standard's, from the tip.
+         thread=previews.row_thread("unified"), thread_length=INCH_THREAD_LENGTH)
     item(INCH_NUT, "nuts", "nuts", "Hex nut, inch",
          ["hex nut", "nut", "inch", "imperial", "SAE", "UNC", "UNF", "ASME B18.2.2"],
-         "{standard} hex nut {Size}", ["Size"], nuts, default_thread, nut, "nut")
+         "{standard} hex nut {Size}", ["Size"], nuts, default_thread, nut, "nut",
+         thread=previews.row_thread("unified"))
     item(INCH_WASHER, "washers", "washers", "Plain washer, inch",
          ["washer", "flat washer", "plain washer", "type A", "SAE", "USS", "inch", "imperial", "ASME B18.22.1"],
          "{standard} type A plain washer {Size} {Series}", ["Size", "Series"], washers,
@@ -2015,7 +2026,7 @@ def inch_standards(sizes):
 
 # Blind rivet nuts (mitcad#4346): open end, round body, a component for the
 # flat head and one for the reduced head, their rows the sizes, grips and
-# materials of the model's rivet nut table (core/model/data/hole_sizes.json,
+# materials of the model's rivet nut table (core/model-leaves/data/hole_sizes.json,
 # `rivet_nut`), the one the Hole's Rivet Nut option and Mount Component's
 # rivet-nut holes read, so that the library's rivet nut is the hole's. A
 # row is named as the model's RivetNut::row names it (`M5 0.5-3 Steel`);
@@ -2024,13 +2035,14 @@ def inch_standards(sizes):
 # (shaft) on the axis under the head, z along the body, as a screw's, for
 # the nut set in its hole; `screw` (hole) on the head's top, z out of it,
 # as a nut's, for the screw that goes into it.
-RIVET_NUT_TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "model", "data",
+RIVET_NUT_TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "core", "model-leaves", "data",
                                "hole_sizes.json")
 RIVET_NUT_HEADS = (("rivet-nut-flat", "flat_head", "Blind rivet nut, flat head", "flat head"),
                    ("rivet-nut-reduced", "reduced_head", "Blind rivet nut, reduced head", "reduced head"))
 RIVET_NUT_MATERIALS = ("Steel", "Aluminum")
 RIVET_NUT_COMMENTS = {
     "d": "Nominal thread diameter",
+    "P": "Thread pitch",
     "dh": "Mounting hole diameter",
     "d1": "Body diameter",
     "dk": "Head diameter",
@@ -2056,13 +2068,18 @@ def grip_text(grip):
 def rivet_nut(first, comments=None):
     """A blind rivet nut: the head on the XY plane (its underside the
     bearing face on the wall), the body down into the hole, the thread's
-    bore through both, and the plane of the head's top."""
+    bore through both at its minor diameter, and the plane of the head's
+    top. The bore is one face, so that its thread is one: cut to both
+    sides, where the head is thinner than the body is long. The plane keeps
+    the uid it had when the head's bore was a feature of its own, and the
+    mount frames after it theirs."""
     return parameters(first, comments or RIVET_NUT_COMMENTS) + [
         cylinder("Head", "dk", "k", "new_body"),
         cylinder("Body", "d1", "-L", "join"),
-        cylinder("Bore", "d", "-L", "cut"),
-        cylinder("Bore through the head", "d", "k", "cut"),
-        {"cmd": "add_feature", "name": "Head top",
+        {"cmd": "add_feature", "name": "Bore", "def": {
+            "type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": previews.minor_diameter(),
+            "height": "2 * L", "symmetric": True, "operation": "cut"}},
+        {"cmd": "add_feature", "uid": "F5", "name": "Head top",
          "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": "k"}}},
     ]
 
@@ -2082,7 +2099,7 @@ def rivet_nut_items(sizes):
             head = entry[head_key]
             for grip in entry["grips"]:
                 for material in RIVET_NUT_MATERIALS:
-                    values = {"d": DIAMETER[size], "dh": entry["hole"], "d1": entry["body"],
+                    values = {"d": DIAMETER[size], "P": PITCH[size], "dh": entry["hole"], "d1": entry["body"],
                               "dk": head["diameter"], "k": head["height"], "L": grip["length"],
                               "gmin": grip["min"], "gmax": grip["max"]}
                     rows.append({"name": f"{size} {grip_text(grip)} {material}",
@@ -2220,9 +2237,9 @@ def preview(item):
 # ISO 10642) or chamfered (ISO 4017's hexagon), and a cosmetic ISO metric
 # thread on the shank, over the standard's thread length b (2d + 12 mm
 # for these lengths, the whole shank when it is shorter; ISO 4017 is
-# threaded to the head), whose cone chamfers the tip. The thread's size is
-# the default row's: a configuration row changes parameters only, so the
-# other rows keep its designation (their shank follows their size).
+# threaded to the head), whose cone chamfers the tip. The thread's size
+# follows the row (row_thread, mitcad#6716); a tapping screw's is a feature
+# for each size, of which a row has its own.
 DRESS = {
     # The edge of the head's top face (a circle of the head's diameter),
     # rounded.
@@ -2244,30 +2261,47 @@ DRESS = {
 # countersunk head screw of mitcad#6122. ISO 4014's length is its own.
 THREAD_LENGTH = {"socket": "min(L, 2 * d + 12 mm)", "countersunk": "min(L - k, 2 * d + 12 mm)", "hex": None,
                  "set": None, "button": None, "pan": None, "shoulder": None, "thumb": None, "flat": None}
+# The parts with an inside thread (mitcad#6716): the feature whose bore it is
+# in, over all of it.
+INSIDE = {"nut": "Hole", "rivet_nut": "Bore"}
+
+
+def is_threaded(item):
+    """Whether the part has a thread in reality: all but the washers."""
+    return item["profile"] in THREAD_LENGTH or item["profile"] in INSIDE
 
 
 def feature_uid(commands, name):
     """The uid the named feature gets: features are numbered F1, F2, …
-    in the order the commands add them (sketches too)."""
+    in the order the commands add them (sketches too), on from the uid a
+    command gives."""
     number = 0
     for command in commands:
         if command.get("cmd") in ("add_feature", "sketch.create"):
-            number += 1
+            number = int(command["uid"][1:]) if "uid" in command else number + 1
             if command.get("name") == name:
                 return f"F{number}"
     return None
 
 
-def dress_screw(cli, item, commands, target, scratch):
+def body_of(commands):
+    """The uid of the part's one body: the first of the feature that makes
+    it."""
+    maker = next(c for c in commands if c.get("cmd") == "add_feature" and c["def"].get("operation") == "new_body")
+    return f"{feature_uid(commands, maker['name'])}.b0"
+
+
+def dress_screw(cli, item, commands, target, scratch, head_edges):
     """The screw's head edge and thread (DRESS); the cosmetic threads made,
-    for its preview to model."""
+    for its preview to model. `head_edges`: the edges of the body as the
+    commands made it (the `edges` query)."""
     kind = item["profile"]
     if kind not in THREAD_LENGTH:
         return []
     body = previews.design_bodies(cli, target)[0]["uid"]
     dress = DRESS.get(kind)
     want = dress["length"](item["first"]) if dress else 0
-    edges = [e["name"] for e in (previews.design_edges(cli, target).get(body, []) if dress else [])
+    edges = [e["name"] for e in (head_edges if dress else [])
              if e.get("curve") == dress["curve"] and dress["name"] in e.get("name", "")
              and abs(float(e.get("length") or 0) - want) < 1e-3 * want]
     if dress is None:
@@ -2292,9 +2326,9 @@ def dress_screw(cli, item, commands, target, scratch):
     # The tip's chamfer from the row's own size: its minor diameter (ISO
     # 68-1, d - 1.082532 P; the Unified threads' basic profile is the
     # same) less a tenth of a pitch, as the thread's default for its
-    # designation (the default row's) would be. An inch screw names its
-    # Unified thread and its thread length (mitcad#3195).
-    size = item.get("thread") or previews.metric_thread(item["first"]["d"])
+    # size would be. An inch screw names its Unified thread and its thread
+    # length (mitcad#3195).
+    size = item.get("thread") or previews.row_thread()
     length = item.get("thread_length", THREAD_LENGTH[kind])
     thread = previews.thread_command([{"body": body, "face": f"{shank}:side0"}], size, length,
                                      None if length is None else "low_end",
@@ -2304,6 +2338,51 @@ def dress_screw(cli, item, commands, target, scratch):
         previews.warn(f"{item['id']}: no thread on the shank ({failed})")
         return []
     return [thread]
+
+
+def size_condition(options):
+    """The condition that leaves a feature out of the rows of the other
+    sizes: `options` are the values of the option Size that have it."""
+    return " and ".join(f"Size <> '{option}'" for option in options)
+
+
+def more_threads(cli, item, commands, target, scratch, threads):
+    """The threads added after the mount frames, whose uids so stay what
+    they were (mitcad#6716): a nut's and a rivet nut's in its bore, and a
+    tapping screw's of the sizes that the default row has not, each left
+    out of the other sizes' rows. All the part's threads."""
+    body = previews.design_bodies(cli, target)[0]["uid"]
+    if item["profile"] in INSIDE:
+        bore = feature_uid(commands, INSIDE[item["profile"]])
+        threads = [previews.thread_command([{"body": body, "face": f"{bore}:side0"}],
+                                           item.get("thread") or previews.row_thread(), inside=True)]
+        failed = previews.apply_checked(cli, target, threads, scratch)
+        if failed:
+            previews.warn(f"{item['id']}: no thread in the bore ({failed})")
+            return []
+    elif item.get("sized_threads") and threads:
+        # Each size's values of the option: `ST3.5`, `ST3.5 DIN 7981`.
+        sizes = {}
+        for option in dict.fromkeys(row["select"]["Size"] for row in item["rows"]):
+            sizes.setdefault(option.partition(" ")[0], []).append(option)
+        own = next(s for s in sizes if tapping_thread(s) == item["thread"])
+        used = {f.get("name"): f.get("uid") for f in previews.design_features(cli, target)}
+        # The default row's left out meanwhile: the others are made on the
+        # shank as it is, without its chamfer.
+        steps = [{"cmd": "suppress_feature", "uid": used["Thread"], "suppressed": True}]
+        number = max(int(uid[1:]) for uid in used.values() if uid) + 1
+        for size, options in sizes.items():
+            if size == own:
+                continue
+            step = dict(threads[0], name=f"Thread {size}", uid=f"F{number}")
+            step["def"] = dict(step["def"], thread=tapping_thread(size))
+            steps += [step, {"cmd": "suppress_feature", "uid": step["uid"], "expression": size_condition(options)}]
+            number += 1
+        steps.append({"cmd": "suppress_feature", "uid": used["Thread"], "expression": size_condition(sizes[own])})
+        failed = previews.apply_checked(cli, target, steps, scratch)
+        if failed:
+            previews.warn(f"{item['id']}: the threads of the other sizes were left out ({failed})")
+    return threads
 
 
 # A row's fields that the manifest keeps (mitcad#949, docs/libraries.md,
@@ -2375,7 +2454,7 @@ copied):
   mounting hole, body and head diameters, head heights, grip ranges and
   body lengths are MitCad's own tabulation of the values rivet nut makers'
   catalogues commonly publish, the table the Hole's Rivet Nut option reads
-  (core/model/data/hole_sizes.json, `rivet_nut`). Check a maker's data
+  (core/model-leaves/data/hole_sizes.json, `rivet_nut`). Check a maker's data
   sheet for critical work.
 - ISO 12474, ISO 8676, ISO 8673 and ISO 8765, the fine pitch socket head
   cap screws, hexagon head screws threaded to the head, nuts and hexagon
@@ -2482,11 +2561,13 @@ Etra, McMaster-Carr) were read from their public catalogue pages on the
 date each entry names (`checked`); no prices or product texts are kept.
 A part number of McMaster-Carr is one pack; the pack's size is not kept.
 
-The geometry is simplified for assemblies: the screws' threads are
-cosmetic (a thread feature without geometry but the chamfer at the tip),
-their heads' top edges rounded or chamfered, no other chamfers, fillets
-or under-head radii. Check critical dimensions against the standard you
-work to.
+The geometry is simplified for assemblies: the threads of the screws, the
+nuts and the rivet nuts are cosmetic (a thread feature of the row's size,
+without geometry but the chamfer at a screw's tip; Modeled Threads, chosen
+where a part is inserted, cuts them), the nuts bored at the thread's minor
+diameter, the screws' heads' top edges rounded or chamfered, no other
+chamfers, fillets or under-head radii. Check critical dimensions against
+the standard you work to.
 
 The generator: tools/libraries/make-fastener-library.py in Mitcad's
 repository.
@@ -2527,6 +2608,22 @@ under Creative Commons Zero v1.0 Universal.
 """
 
 
+def kept_suppliers(out, components, suppliers):
+    """`suppliers`, then those of the manifest in `out` that an article of
+    the `components` names and the list has not."""
+    try:
+        with open(os.path.join(out, "mitcad-library.json"), encoding="utf-8") as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        return suppliers
+    listed = old.get("suppliers") if isinstance(old, dict) else None
+    named = {part.get("supplier") for c in components for row in (c.get("rows") or {}).values()
+             for part in row.get("supplier_parts") or []}
+    known = {s["id"] for s in suppliers}
+    return suppliers + [s for s in listed or [] if isinstance(s, dict) and s.get("id") in named
+                        and s["id"] not in known]
+
+
 def merged(out, components, categories, sources):
     """This run's components, categories and sources, then those of the
     manifest in `out` that this run does not make."""
@@ -2546,6 +2643,105 @@ def merged(out, components, categories, sources):
             if isinstance(c, dict) and c.get("id") in used and c.get("id") not in names]
     extra = [s for s in old.get("sources") or [] if s not in sources]
     return components + kept, categories + more, sources + extra
+
+
+def make_part(args, item, out, scratch, worker, render):
+    """Makes one part of the library, its design and its preview, in the
+    library's folder `out`; `scratch` is a folder of the part's own for its
+    intermediate files. (Its component in the manifest, the lines to
+    print.)"""
+    lines = []
+    # The inch fasteners' parameters in inches (mitcad#3195).
+    commands = item["build"](item.get("expressions") or item["first"], item.get("comments"))
+    parameters_used = list(item["first"].keys())
+    # A row's standards and suppliers' articles (mitcad#949) go into
+    # the manifest's `rows`, not the design's table.
+    commands.append({"cmd": "set_configurations", "configurations": {
+        "selectors": item["selectors"], "parameters": parameters_used, "default": item["default"],
+        "rows": [{k: v for k, v in row.items() if k not in ROW_MANIFEST_FIELDS} for row in item["rows"]]}})
+    # The features an option leaves out (mitcad#6003: the pan head
+    # screw's other drives), suppressed by its condition.
+    for feature, condition in item.get("suppress", {}).items():
+        commands.append({"cmd": "suppress_feature", "uid": feature_uid(commands, feature),
+                         "expression": condition})
+    commands.append({"expect": {"bodies": 1}})
+    target = os.path.join(out, item["path"])
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    # The library's design, kept when the new one holds the same
+    # (mitcad#4270: a rewritten copy stays in every Fetch).
+    old_design = library_keep.read_old(target)
+    # The rivet nuts have no option Material of these.
+    look = MATERIALS[OWN_MATERIAL[item["id"]]][2] if "materials" in item else "zinc_plated"
+    try:
+        # The head's edges to dress, asked of the design as it is made
+        # (mitcad#7010).
+        ask = {"query": "edges", "body": body_of(commands)} if item["profile"] in DRESS else None
+        head_edges = previews.run_commands(args.cli, commands, target, scratch, name=item["id"], ask=ask)
+        threads = dress_screw(args.cli, item, commands, target, scratch, head_edges)
+        # The mount frame after the dressing, whose uids stay.
+        failed = previews.apply_checked(args.cli, target, mount_frames(item, commands), scratch)
+        if failed:
+            sys.exit(f"{item['id']}: no mount frame ({failed})")
+        threads = more_threads(args.cli, item, commands, target, scratch, threads)
+        missing = previews.without_thread(is_threaded(item), threads)
+        if missing:
+            previews.warn(f"{item['id']}: {missing}")
+        if "materials" in item:
+            # The body's material and appearance follow the Material
+            # (mitcad#6242).
+            uids = [b["uid"] for b in previews.design_bodies(args.cli, target) if b.get("uid")]
+            failed = previews.apply_checked(args.cli, target, material_commands(item, uids), scratch)
+            if failed:
+                sys.exit(f"{item['id']}: the materials could not be set ({failed})")
+        else:
+            previews.apply_appearance(args.cli, target, look, scratch, item["name"])
+    except previews.PreviewError as e:
+        sys.exit(f"{item['id']}: {e}")
+    if library_keep.keep_design(args.cli, target, old_design, scratch):
+        lines.append(f"design {item['id']}: kept (the same design)")
+    preview_path = f"previews/{item['id']}.png"
+    os.makedirs(os.path.join(out, "previews"), exist_ok=True)
+    old_preview = previews.read_old(os.path.join(out, preview_path))
+    image, how = None, "drawn"
+    if render:
+        try:
+            image, how = previews.render_preview(
+                args.cli, target, scratch, worker, up=[0, 0, 1],
+                old=old_preview, force=args.rerender,
+                threads=threads)
+        except previews.PreviewError as e:
+            previews.warn(f"{item['id']}: the preview was not rendered ({e}); drawn instead")
+    if image is None:
+        image = preview(item)
+    # A render that shows the same picture keeps the library's
+    # (mitcad#4270; also with --rerender).
+    image, same = library_keep.keep_picture(old_preview, image)
+    if same and how != "kept":
+        how = f"kept, the same picture as {how}"
+    with open(os.path.join(out, preview_path), "wb") as f:
+        f.write(image)
+    lines.append(f"preview {item['id']}: {how} ({look})")
+    if "rendered without" in how:
+        previews.PROBLEMS.append(f"{item['id']}: {how}")
+    count, first_row, last_row = item.get("one_material") or (len(item["rows"]), item["rows"][0]["name"],
+                                                               item["rows"][-1]["name"])
+    made_of = item.get("materials") or []
+    in_materials = (f", in {len(made_of)} materials" if len(made_of) > 1
+                    else f", in {made_of[0]}" if made_of else "")
+    component = {
+        "id": item["id"], "path": item["path"], "category": item["category"], "name": item["name"],
+        "standard": item["standard"], "keywords": item["keywords"], "preview": preview_path,
+        "license": LICENSE, "designation": item["designation"],
+        "description": f"{count} sizes, {first_row} to {last_row}{in_materials}.",
+        "mounts": manifest_mounts(item),
+        # Screws, nuts and washers are drawn whole in sections
+        # (ISO 128-44, mitcad#3135).
+        "not_sectioned": True,
+    }
+    rows = manifest_rows(item["rows"])
+    if rows:
+        component["rows"] = rows
+    return component, lines
 
 
 def main():
@@ -2573,8 +2769,12 @@ def main():
                         help="render every preview, also those whose design did not change")
     parser.add_argument("--strict", action="store_true",
                         help="fail (after making the library) when a preview was drawn instead of rendered, "
-                             "rendered without its thread, or a screw's thread or head rounding was left out")
+                             "rendered without its thread, or a part's thread or head rounding was left out")
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="parts made at the same time, each by a mitcad-cli of its own (default 1)")
     args = parser.parse_args()
+    if args.jobs < 1:
+        sys.exit("--jobs needs a number from 1")
 
     sizes = [s.strip() for s in args.sizes.split(",") if s.strip()]
     unknown = [s for s in sizes if s not in SIZES + INCH_SIZES + TAPPING_SIZES]
@@ -2603,93 +2803,17 @@ def main():
             previews.PROBLEMS.append(f"no render worker ({reason})")
     components = []
     with tempfile.TemporaryDirectory(prefix=".fastener-work-", dir=work) as scratch:
-        for item in items:
-            # The inch fasteners' parameters in inches (mitcad#3195).
-            commands = item["build"](item.get("expressions") or item["first"], item.get("comments"))
-            parameters_used = list(item["first"].keys())
-            # A row's standards and suppliers' articles (mitcad#949) go into
-            # the manifest's `rows`, not the design's table.
-            commands.append({"cmd": "set_configurations", "configurations": {
-                "selectors": item["selectors"], "parameters": parameters_used, "default": item["default"],
-                "rows": [{k: v for k, v in row.items() if k not in ROW_MANIFEST_FIELDS} for row in item["rows"]]}})
-            # The features an option leaves out (mitcad#6003: the pan head
-            # screw's other drives), suppressed by its condition.
-            for feature, condition in item.get("suppress", {}).items():
-                commands.append({"cmd": "suppress_feature", "uid": feature_uid(commands, feature),
-                                 "expression": condition})
-            commands.append({"expect": {"bodies": 1}})
-            script = os.path.join(scratch, item["id"] + ".json")
-            write(script, json.dumps(commands, indent=1))
-            target = os.path.join(out, item["path"])
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            # The library's design, kept when the new one holds the same
-            # (mitcad#4270: a rewritten copy stays in every Fetch).
-            old_design = library_keep.read_old(target)
-            run([args.cli, "run", script, "--save", target])
-            # The rivet nuts have no option Material of these.
-            look = MATERIALS[OWN_MATERIAL[item["id"]]][2] if "materials" in item else "zinc_plated"
-            try:
-                threads = dress_screw(args.cli, item, commands, target, scratch)
-                # The mount frame after the dressing, whose uids stay.
-                failed = previews.apply_checked(args.cli, target, mount_frames(item, commands), scratch)
-                if failed:
-                    sys.exit(f"{item['id']}: no mount frame ({failed})")
-                if "materials" in item:
-                    # The body's material and appearance follow the Material
-                    # (mitcad#6242).
-                    uids = [b["uid"] for b in previews.design_bodies(args.cli, target) if b.get("uid")]
-                    failed = previews.apply_checked(args.cli, target, material_commands(item, uids), scratch)
-                    if failed:
-                        sys.exit(f"{item['id']}: the materials could not be set ({failed})")
-                else:
-                    previews.apply_appearance(args.cli, target, look, scratch, item["name"])
-            except previews.PreviewError as e:
-                sys.exit(f"{item['id']}: {e}")
-            if library_keep.keep_design(args.cli, target, old_design, scratch):
-                print(f"design {item['id']}: kept (the same design)")
-            preview_path = f"previews/{item['id']}.png"
-            os.makedirs(os.path.join(out, "previews"), exist_ok=True)
-            old_preview = previews.read_old(os.path.join(out, preview_path))
-            image, how = None, "drawn"
-            if render:
-                try:
-                    image, how = previews.render_preview(
-                        args.cli, target, scratch, worker, up=[0, 0, 1],
-                        old=old_preview, force=args.rerender,
-                        threads=threads)
-                except previews.PreviewError as e:
-                    previews.warn(f"{item['id']}: the preview was not rendered ({e}); drawn instead")
-            if image is None:
-                image = preview(item)
-            # A render that shows the same picture keeps the library's
-            # (mitcad#4270; also with --rerender).
-            image, same = library_keep.keep_picture(old_preview, image)
-            if same and how != "kept":
-                how = f"kept, the same picture as {how}"
-            with open(os.path.join(out, preview_path), "wb") as f:
-                f.write(image)
-            print(f"preview {item['id']}: {how} ({look})")
-            if "rendered without" in how:
-                previews.PROBLEMS.append(f"{item['id']}: {how}")
-            count, first_row, last_row = item.get("one_material") or (len(item["rows"]), item["rows"][0]["name"],
-                                                                       item["rows"][-1]["name"])
-            made_of = item.get("materials") or []
-            in_materials = (f", in {len(made_of)} materials" if len(made_of) > 1
-                            else f", in {made_of[0]}" if made_of else "")
-            component = {
-                "id": item["id"], "path": item["path"], "category": item["category"], "name": item["name"],
-                "standard": item["standard"], "keywords": item["keywords"], "preview": preview_path,
-                "license": LICENSE, "designation": item["designation"],
-                "description": f"{count} sizes, {first_row} to {last_row}{in_materials}.",
-                "mounts": manifest_mounts(item),
-                # Screws, nuts and washers are drawn whole in sections
-                # (ISO 128-44, mitcad#3135).
-                "not_sectioned": True,
-            }
-            rows = manifest_rows(item["rows"])
-            if rows:
-                component["rows"] = rows
-            components.append(component)
+        def make(item):
+            own = os.path.join(scratch, item["id"])
+            os.makedirs(own)
+            return make_part(args, item, out, own, worker, render)
+
+        # The parts do not depend on each other (mitcad#7010); the manifest
+        # and the output have them in the tables' order.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            for component, lines in pool.map(make, items):
+                print("\n".join(lines), flush=True)
+                components.append(component)
     made = len(components)
     # Under the main group General fasteners (mitcad#527: the groups' tree).
     # The screws' head types are groups under Screws (mitcad#6003).
@@ -2718,6 +2842,9 @@ def main():
     # The suppliers the rows' articles name (mitcad#949), when the tables
     # have any.
     suppliers = list(globals().get("SUPPLIERS") or [])
+    if args.merge:
+        # Those the other parts' articles name stay (mitcad#6750).
+        suppliers = kept_suppliers(out, components, suppliers)
     if suppliers:
         manifest["suppliers"] = suppliers
     try:

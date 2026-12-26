@@ -277,6 +277,30 @@ fn a_dashed_line_type_dashes_the_width() {
     );
 }
 
+/// With its pattern running on over the vertices the area is dashed as one
+/// however short the segments (mitcad#6468); without it each starts anew
+/// and is filled whole.
+#[test]
+fn a_pattern_over_the_vertices_dashes_the_width_as_one() {
+    let points: Vec<P2> = (0..=60).map(|i| [f64::from(i), 0.0]).collect();
+    let draw = |on: bool| {
+        let mut d = Drafting::new();
+        let mut common = Common::on(d.tables.current_layer);
+        common.linetype = LinetypeRef::Handle(d.tables.linetypes.by_name("DASHED").unwrap().handle);
+        let mut kind = chain(&points, false, 4.0);
+        if let EntityKind::Polyline(p) = &mut kind {
+            p.linetype_gen = on;
+        }
+        d.add(&SpaceId::Model, common, kind).unwrap();
+        groups(&d, 0.1)
+    };
+    // DASHED: 12.7 drawn, 6.35 left out.
+    let drawn = [[5.3, 1.9], [12.6, -1.9], [19.2, 0.0], [31.5, 1.9]];
+    let gaps = [[12.8, 0.0], [15.5, 0.0], [18.9, 0.0], [32.3, 0.0]];
+    check(&draw(true), &drawn, &gaps);
+    check(&draw(false), &[&drawn[..], &gaps[..]].concat(), &[]);
+}
+
 /// A reference's scale scales the width with the rest, turned and mirrored
 /// too; an unequal scale scales it across the segment.
 #[test]

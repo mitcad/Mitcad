@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model/src/cam
+# check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model-leaves/src/file core/model/src/cam core/model-cam/src/cam
 # check-all sources: core/model-api/src/lib.rs tools/cli
 # A design whose CAM section this MitCad cannot read (mitcad#2581; here two
 # setups with one id) opens without its CAM instead of being refused.

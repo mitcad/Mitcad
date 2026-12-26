@@ -17,6 +17,8 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 
 #include "util.hpp"
 
@@ -376,6 +378,44 @@ Shape::~Shape() {
   if (m_checked) {
     detail::shape_gone(*this);
   }
+}
+
+namespace {
+
+// The measures {volume, area, x, y, z} of the shape moved by `motion`.
+std::array<double, 5> moved_measures(const std::array<double, 5>& values, const gp_Trsf& motion) {
+  const gp_Pnt centre = gp_Pnt(values[2], values[3], values[4]).Transformed(motion);
+  return {values[0], values[1], centre.X(), centre.Y(), centre.Z()};
+}
+
+} // namespace
+
+std::optional<std::array<double, 5>> Shape::measured() const {
+  if (const auto own = m_measured.get()) {
+    return own;
+  }
+  const auto common = m_common ? m_common->get() : std::nullopt;
+  if (!common) {
+    return std::nullopt;
+  }
+  const std::array<double, 5> values = moved_measures(*common, m_fromCommon);
+  m_measured.set(values);
+  return values;
+}
+
+void Shape::set_measured(const std::array<double, 5>& values) const {
+  m_measured.set(values);
+  if (m_common) {
+    m_common->set(moved_measures(values, m_fromCommon.Inverted()));
+  }
+}
+
+void Shape::share_measures(const Shape& source, const gp_Trsf& motion) {
+  if (!source.m_common) {
+    return;
+  }
+  m_common = source.m_common;
+  m_fromCommon = motion * source.m_fromCommon;
 }
 
 void Shape::keep_measures_of(const Shape& other) const {

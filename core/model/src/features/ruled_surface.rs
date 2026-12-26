@@ -13,8 +13,8 @@ use super::face_refs::{add_faces, kernel_error};
 use super::mapping::map_params;
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -136,6 +136,14 @@ impl FeatureInfo for RuledSurfaceDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

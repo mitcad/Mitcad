@@ -7,7 +7,7 @@
 # script tools/ui-scripts/drafting-ribbon.mitcad-ui of
 # tools/ui-drafting-ribbon-test.sh in the Qt frontend: the Model tab shows
 # the Drafting tab with its groups, Line and Rectangle draw from their
-# buttons by picks, and a sheet's tab brings the Drawing tab back.
+# buttons by picks, and a sheet's tab brings the sheet's two tabs back.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"

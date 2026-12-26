@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 use super::ApiError;
 use mitcad_model::Document;
 use mitcad_model::expr::{self, DEFAULT_DECIMALS, Dims, Expr, Limited, Unit};
+use mitcad_model::features::ValueInput;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::unit_for;
+use mitcad_model::ratio::{format_percent, ratio_input, ratio_text};
 
 /// What a value input holds; bare numbers take the document's unit of it.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -21,6 +23,9 @@ pub(super) enum ValueKind {
     Length,
     Angle,
     Unitless,
+    /// A unitless share entered and shown as a percentage (mitcad#6184): an
+    /// airfoil's thickness, `12 %` or `0.12`.
+    Ratio,
     /// A text (mitcad#664): a sketch text's value input.
     Text,
 }
@@ -65,7 +70,7 @@ impl<K: Kernel> EvaluateOps<K> for Document<K> {
         let dims = match query.kind {
             ValueKind::Length => Dims::LENGTH,
             ValueKind::Angle => Dims::ANGLE,
-            ValueKind::Unitless | ValueKind::Text => Dims::NONE,
+            ValueKind::Unitless | ValueKind::Ratio | ValueKind::Text => Dims::NONE,
         };
         let mut unit = match query.kind {
             ValueKind::Text => Unit::TEXT,
@@ -82,7 +87,19 @@ impl<K: Kernel> EvaluateOps<K> for Document<K> {
             }
             None => None,
         };
-        let parsed = Expr::parse(&query.expression)
+        // `12 %` is a ratio's 0.12, as its slot reads it (mitcad#6184).
+        let ratio = query.kind == ValueKind::Ratio;
+        let percentage = if ratio {
+            ratio_input(&query.expression).map_err(ApiError)?
+        } else {
+            None
+        };
+        let expression = match percentage {
+            Some(ValueInput::Number(fraction)) => expr::value_to_expression(fraction, Unit::NONE),
+            Some(ValueInput::Name(text)) => text,
+            None => query.expression.clone(),
+        };
+        let parsed = Expr::parse(&expression)
             .map_err(|e| ApiError(super::words_with_detail(e.message(), e.to_string())))?;
         // The table columns it looks values up in (mitcad#667): `Screws.dk`.
         let table_references: Vec<String> = parsed
@@ -111,30 +128,34 @@ impl<K: Kernel> EvaluateOps<K> for Document<K> {
                 query.expression
             )));
         }
+        let shown = |value: f64| {
+            if ratio {
+                format_percent(value, DEFAULT_DECIMALS)
+            } else {
+                expr::format_value(value, unit, DEFAULT_DECIMALS)
+            }
+        };
+        let typed = expr::with_decimal_points(&query.expression).into_owned();
         let mut out = json!({
             "value": value.value,
-            "text": expr::format_value(value.value, unit, DEFAULT_DECIMALS),
+            "text": shown(value.value),
             "references": parsed.references(),
             "table_references": table_references,
-            "expression": expr::with_decimal_points(&query.expression),
+            "expression": if ratio { ratio_text(&typed) } else { typed },
         });
         if let Some(id) = parameter {
             // What its limits make of it; a strict parameter's refusal
             // rejects the query with its reason.
             let (limited_value, _, limited) = params
                 .table()
-                .try_expression(id, &query.expression)
+                .try_expression(id, &expression)
                 .map_err(|e| match params.table().refusal_message(&e) {
                     Some(words) => ApiError(super::words_with_detail(words, e.to_string())),
                     None => ApiError(e.to_string()),
                 })?;
             out["limited"] = json!(limited.map(Limited::as_str));
             out["limited_value"] = json!(limited_value.value);
-            out["limited_text"] = json!(expr::format_value(
-                limited_value.value,
-                unit,
-                DEFAULT_DECIMALS
-            ));
+            out["limited_text"] = json!(shown(limited_value.value));
         }
         Ok(out)
     }
@@ -244,6 +265,52 @@ mod tests {
         let error =
             evaluate(&doc, json!({"query": "evaluate", "expression": "Label"})).unwrap_err();
         assert!(error.contains("text where a number is expected"), "{error}");
+    }
+
+    #[test]
+    fn a_ratio_is_read_and_shown_in_percent() {
+        // mitcad#6184: what an airfoil's thickness field asks.
+        let mut doc = Document::new(MockKernel::default());
+        doc.command(r#"{"cmd": "add_parameter", "name": "Thick", "expression": "0.24"}"#)
+            .unwrap();
+        let ratio = |text: &str| {
+            evaluate(
+                &doc,
+                json!({"query": "evaluate", "expression": text, "kind": "ratio"}),
+            )
+        };
+        for (typed, value, text, expression) in [
+            ("12 %", 0.12, "12 %", "12 %"),
+            ("12,5%", 0.125, "12.5 %", "12.5%"),
+            // A bare number is the fraction, shown as what it means.
+            ("0.12", 0.12, "12 %", "12 %"),
+            ("12", 12.0, "1200 %", "1200 %"),
+            ("Thick / 2", 0.12, "12 %", "Thick / 2"),
+        ] {
+            let result = ratio(typed).unwrap();
+            assert_eq!(result["value"], json!(value), "{typed}");
+            assert_eq!(result["text"], json!(text), "{typed}");
+            assert_eq!(result["expression"], json!(expression), "{typed}");
+        }
+        assert_eq!(ratio("Thick / 2").unwrap()["references"], json!(["Thick"]));
+        assert!(
+            ratio("Thick %")
+                .unwrap_err()
+                .contains("write a formula as a fraction")
+        );
+        assert!(ratio("12 mm").is_err());
+        // Another kind reads no percentage.
+        for kind in ["unitless", "length"] {
+            let query = json!({"query": "evaluate", "expression": "12 %", "kind": kind});
+            assert!(evaluate(&doc, query).is_err(), "{kind}");
+        }
+        // As a parameter's new value, with its limits.
+        let result = evaluate(
+            &doc,
+            json!({"query": "evaluate", "expression": "15 %", "kind": "ratio", "parameter": "Thick"}),
+        )
+        .unwrap();
+        assert_eq!(result["limited_text"], json!("15 %"));
     }
 
     #[test]

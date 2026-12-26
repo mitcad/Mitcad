@@ -1,7 +1,10 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "Bracket.mitcad of tools/ui-scripts/replace-component.mitcad-ui (mitcad#2640): a 10 x 10 x 5 box in the root, 500 mm3."},
+  {"comment": "Bracket.mitcad of tools/ui-scripts/replace-component.mitcad-ui (mitcad#2640): a 10 x 10 x 5 box in the root, 500 mm3, and a mount frame, end_b, on its top (mitcad#6931)."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
     "length": 10, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 5], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "end_b", "kind": "face"}}},
   {"expect": {"bodies": 1, "world_volume": 500}}
 ]

@@ -435,7 +435,7 @@ ui_expect_new "Parameters d6 expression at" "the parameters' cells are logged"
 ui_mark
 ui_double_click_logged "Parameters d6 expression"
 ui_sync
-# The window's own title, "Parameters — <design>" (mitcad#5185).
+# The window's own title is "Parameters" (mitcad#6769).
 ui_type_text "25 mm"
 ui_key Return
 ui_expect_new "Parameter d6 expression: 25 mm" "the small box's extrusion is 25 mm"

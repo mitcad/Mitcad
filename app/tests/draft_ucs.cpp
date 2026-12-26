@@ -140,7 +140,22 @@ int draftUcsTests() {
     }
     check(inked(image, QPoint(130, 300)), "the x axis painted");
     check(inked(image, QPoint(100, 270)), "the y axis painted");
+    // The square's far corner, beyond the cross at the origin.
+    check(inked(image, QPoint(106, 294)), "the world's square painted");
     check(!inked(image, QPoint(300, 100)), "nothing far from the icon");
+    // Another UCS at the same place: its axes, no square.
+    const DraftingUcs other = mitcad::drawings::parseDraftingUcs(ucsJson(0.0, 0.0, 0.0, false));
+    const std::optional<DraftingUcsIcon> plain =
+        mitcad::drawings::draftingUcsIcon(other, toDevice, QRectF(0.0, 0.0, 400.0, 400.0));
+    check(plain && !plain->world && plain->atOrigin, "another UCS's icon at its origin");
+    if (plain) {
+      image.fill(Qt::white);
+      QPainter painter(&image);
+      mitcad::drawings::paintDraftingUcsIcon(painter, *plain, QColor(Qt::black));
+      painter.end();
+    }
+    check(inked(image, QPoint(130, 300)), "another UCS's x axis painted");
+    check(!inked(image, QPoint(106, 294)), "no square in another UCS's icon");
   }
   return failures;
 }

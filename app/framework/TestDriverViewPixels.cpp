@@ -6,6 +6,7 @@
 #include "TestDriver.hpp"
 #include "TestDriverSupport.hpp"
 #include "Diagnostics.hpp"
+#include "LinePixels.hpp"
 
 #include <algorithm>
 #include <array>
@@ -232,6 +233,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A line drawn solid all along a segment between two model points
     // (mitcad#3035).
     {"expect-view-line-solid", 4, 4, TestDriver::kIdle},
+    // A thin line's own colour between two model points, over the face at a
+    // third (mitcad#6972).
+    {"expect-view-line-color", 5, 5, TestDriver::kIdle},
     // Point clouds' sizes in the framebuffer (mitcad#3761): the size handed
     // to the renderer, a point's footprint and two frames' difference.
     {"view-point-size", 1, 1, TestDriver::kIdle},
@@ -252,6 +256,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // No pixel of a colour inside a polygon of model points on the screen
     // (mitcad#5779: a region's outline along a curve of another colour).
     {"expect-view-color-absent", 4, -1, TestDriver::kIdle},
+    // Every body's object in the look the body asks for (mitcad#6848).
+    {"expect-drawn-looks", 1, 2, TestDriver::kIdle},
+    // That comparison and the view's own tried on objects given another
+    // colour (mitcad#6848).
+    {"stain-drawn-looks", 2, 2, TestDriver::kIdle},
+    {"expect-drawn-looks-differ", 2, 2, TestDriver::kIdle},
 };
 
 // A colour written #rrggbb, or a view colour role's name: its colour on a
@@ -266,6 +276,41 @@ QColor namedViewColor(const QString& text) {
     }
   }
   return dark ? QColor() : QColor(text);
+}
+
+// A colour in linear light, where the view's samples are averaged.
+std::array<double, 3> linearColor(const QColor& color) {
+  const auto channel = [](int value) {
+    const double c = static_cast<double>(value) / 255.0;
+    return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+  };
+  return {channel(color.red()), channel(color.green()), channel(color.blue())};
+}
+
+// A pixel read as `line` covering a share of it over `under`
+// (expect-view-line-color, mitcad#6972): the share, 0 to 1, that comes
+// nearest the pixel, and how far the pixel is from it, squared.
+struct LineCover {
+  double share = 0.0;
+  double off = 0.0;
+};
+LineCover lineCover(const QColor& pixel, const QColor& under, const QColor& line) {
+  const std::array<double, 3> p = linearColor(pixel);
+  const std::array<double, 3> u = linearColor(under);
+  const std::array<double, 3> l = linearColor(line);
+  double along = 0.0;
+  double whole = 0.0;
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    along += (p[i] - u[i]) * (l[i] - u[i]);
+    whole += (l[i] - u[i]) * (l[i] - u[i]);
+  }
+  LineCover cover;
+  cover.share = whole > 0.0 ? std::clamp(along / whole, 0.0, 1.0) : 0.0;
+  for (std::size_t i = 0; i < p.size(); ++i) {
+    const double rest = p[i] - (u[i] + (l[i] - u[i]) * cover.share);
+    cover.off += rest * rest;
+  }
+  return cover;
 }
 
 // A model point written x,y,z (mm).
@@ -1121,16 +1166,14 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             // three.
             QPoint pixel;
             QColor seen;
-            for (const int side : {0, -1, 1}) {
-              const QPointF there = at + across * side;
-              const QPoint candidate(static_cast<int>(std::floor(there.x())), static_cast<int>(std::floor(there.y())));
+            for (const QPoint& candidate : pixelsAcrossLine(at, across)) {
               if (!frame.rect().contains(candidate)) {
                 m_waitDetail =
                     QStringLiteral("%1,%2 is outside the view's frame").arg(candidate.x()).arg(candidate.y());
                 return false;
               }
               const QColor colour = frame.pixelColor(candidate);
-              if (side == 0 || off(colour, lineColor) < off(seen, lineColor)) {
+              if (!seen.isValid() || off(colour, lineColor) < off(seen, lineColor)) {
                 pixel = candidate;
                 seen = colour;
               }
@@ -1438,6 +1481,120 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
           }
           qDebug().noquote() << QStringLiteral("TestDriver: view luminance %1").arg(m_waitDetail);
         });
+  } else if (name == QLatin1String("expect-view-line-color")) {
+    // expect-view-line-color <x,y,z> <x,y,z> <beside x,y,z> <line colour>
+    // <other colour> (mitcad#6972): the line the view draws between the
+    // first two model points is in the line's colour. A line one pixel wide
+    // covers only some of a pixel's samples, and a pale share of one colour
+    // over a gray face can be nearer another, grayer colour than its own.
+    // So each pixel along the segment (but for 8 logical pixels at each
+    // end) is read as either colour covering a share of it over the face,
+    // whose own colour is the pixel at the third point; of the pixel the
+    // point lies in and its neighbours one pixel across the line, the one
+    // least like the face. Three in four must be covered by two fifths or
+    // more (a sloping line passes between two pixels now and then), and none
+    // of those may fit the other colour better.
+    gp_Pnt from;
+    gp_Pnt to;
+    gp_Pnt beside;
+    const QColor lineColor = namedViewColor(a.at(3));
+    const QColor otherColor = namedViewColor(a.at(4));
+    if (!modelPoint(a.at(0), from) || !modelPoint(a.at(1), to) || !modelPoint(a.at(2), beside) ||
+        !lineColor.isValid() || !otherColor.isValid() || lineColor == otherColor) {
+      fail(line, QStringLiteral("expect-view-line-color <x,y,z> <x,y,z> <beside x,y,z> <line colour> <other colour>"));
+      return;
+    }
+    whenReady(
+        [this, from, to, beside, lineColor, otherColor] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          const auto pixelAt = [](const QPointF& at) {
+            return QPoint(static_cast<int>(std::floor(at.x())), static_cast<int>(std::floor(at.y())));
+          };
+          const QPointF start = view->toWidgetF(from) * ratio;
+          const QPointF span = view->toWidgetF(to) * ratio - start;
+          const QPoint facePixel = pixelAt(view->toWidgetF(beside) * ratio);
+          const double length = std::hypot(span.x(), span.y());
+          const double skip = 8.0 * ratio;
+          if (frame.isNull() || length < 2.0 * skip + 4.0) {
+            m_waitDetail = QStringLiteral("the segment is %1 device pixels long on the screen").arg(length, 0, 'f', 1);
+            return false;
+          }
+          if (!frame.rect().contains(facePixel)) {
+            m_waitDetail = QStringLiteral("the point beside the line is outside the view's frame");
+            return false;
+          }
+          const QColor face = frame.pixelColor(facePixel);
+          const std::array<double, 3> faceLight = linearColor(face);
+          const auto unlikeFace = [&faceLight](const QColor& seen) {
+            const std::array<double, 3> light = linearColor(seen);
+            double off = 0.0;
+            for (std::size_t i = 0; i < light.size(); ++i) {
+              off += (light[i] - faceLight[i]) * (light[i] - faceLight[i]);
+            }
+            return off;
+          };
+          const QPointF across(-span.y() / length, span.x() / length);
+          const int steps = static_cast<int>(std::floor(length - 2.0 * skip));
+          int samples = 0;
+          int covered = 0;
+          int others = 0;
+          QString firstOther;
+          QColor strongest = face;
+          for (int step = 0; step <= steps; ++step) {
+            const QPointF at = start + span * ((skip + step) / length);
+            QColor seen;
+            double most = -1.0;
+            QPoint pixel;
+            for (const QPoint& candidate : pixelsAcrossLine(at, across)) {
+              if (!frame.rect().contains(candidate)) {
+                m_waitDetail =
+                    QStringLiteral("%1,%2 is outside the view's frame").arg(candidate.x()).arg(candidate.y());
+                return false;
+              }
+              const QColor colour = frame.pixelColor(candidate);
+              if (const double off = unlikeFace(colour); off > most) {
+                most = off;
+                seen = colour;
+                pixel = candidate;
+              }
+            }
+            ++samples;
+            if (unlikeFace(seen) > unlikeFace(strongest)) {
+              strongest = seen;
+            }
+            const LineCover own = lineCover(seen, face, lineColor);
+            const LineCover other = lineCover(seen, face, otherColor);
+            constexpr double kCovered = 0.4;
+            if (other.off <= own.off && other.share >= kCovered) {
+              if (others == 0) {
+                firstOther = QStringLiteral("%1 at %2,%3").arg(seen.name()).arg(pixel.x()).arg(pixel.y());
+              }
+              ++others;
+            } else if (own.off < other.off && own.share >= kCovered) {
+              ++covered;
+            }
+          }
+          m_waitDetail = QStringLiteral("%1 of %2 pixels in %3, %4 in %5, over the face's %6; the strongest %7")
+                             .arg(covered)
+                             .arg(samples)
+                             .arg(lineColor.name())
+                             .arg(others)
+                             .arg(otherColor.name(), face.name(), strongest.name());
+          if (others > 0) {
+            m_waitDetail += QStringLiteral("; the first of those %1").arg(firstOther);
+          }
+          return others == 0 && covered * 4 >= samples * 3;
+        },
+        6,
+        QStringLiteral("the line from %1 to %2 is not drawn in %3").arg(a.at(0), a.at(1), a.at(3)),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view line color: %1").arg(m_waitDetail); });
   } else if (name == QLatin1String("expect-view-line-beside")) {
     // expect-view-line-beside <x,y,z> <x,y,z> <x,y,z> <line colour> <other
     // colour> (mitcad#5450): the line the view draws between the first two
@@ -1555,6 +1712,76 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                               .arg(preview.width())
                               .arg(preview.height())
                               .arg(a.at(0));
+  } else if (name == QLatin1String("expect-drawn-looks")) {
+    // expect-drawn-looks <least bodies> [<least instanced copies>]
+    // (mitcad#6848): each body of the design drawn in the look it asks for,
+    // read from the object that draws it (a copy's: its set's); a body that
+    // is not is named. At once, not waited for: a body that comes right
+    // later was wrong on the screen.
+    double bodies = 0;
+    double copies = 0;
+    if (!toNumber(a.at(0), bodies) || (a.size() > 1 && !toNumber(a.at(1), copies)) || bodies < 1) {
+      fail(line, QStringLiteral("expect-drawn-looks <least bodies> [<least instanced copies>]"));
+      return;
+    }
+    const auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (!view) { fail(line, QStringLiteral("OCCT viewport missing")); return; }
+    const OcctViewer::DrawnLooks drawn = view->drawnLooks();
+    qDebug().noquote() << QStringLiteral("TestDriver: drawn looks: %1 bodies, %2 of them instanced copies: %3")
+                              .arg(drawn.bodies)
+                              .arg(drawn.copies)
+                              .arg(drawn.looks.join(QStringLiteral("; ")));
+    qDebug().noquote() << QStringLiteral("TestDriver: drawn over the bodies: %1").arg(drawn.over);
+    if (!drawn.shaded) {
+      fail(line, QStringLiteral("the visual style draws no faces in their colors"));
+      return;
+    }
+    if (!drawn.faults.isEmpty()) {
+      fail(line, QStringLiteral("drawn in another look than its own: %1").arg(drawn.faults.join(QStringLiteral("; "))));
+      return;
+    }
+    if (drawn.bodies < bodies || drawn.copies < copies) {
+      fail(line, QStringLiteral("%1 bodies and %2 instanced copies drawn, fewer than %3 and %4")
+                     .arg(drawn.bodies)
+                     .arg(drawn.copies)
+                     .arg(bodies)
+                     .arg(copies));
+      return;
+    }
+  } else if (name == QLatin1String("stain-drawn-looks")) {
+    // stain-drawn-looks <regex of bodies> <#rrggbb> (mitcad#6848).
+    auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (!view) { fail(line, QStringLiteral("OCCT viewport missing")); return; }
+    const QRegularExpression bodies(a.at(0));
+    const QColor color(a.at(1));
+    if (!bodies.isValid() || !color.isValid()) {
+      fail(line, QStringLiteral("stain-drawn-looks <regex of bodies> <#rrggbb>"));
+      return;
+    }
+    if (view->stainDrawnLooks(bodies, color) == 0) {
+      fail(line, QStringLiteral("no body matches %1").arg(a.at(0)));
+      return;
+    }
+  } else if (name == QLatin1String("expect-drawn-looks-differ")) {
+    // expect-drawn-looks-differ <count> <regex> (mitcad#6848): that many
+    // bodies, no more, named as drawn in another look, each as the regex.
+    double count = 0;
+    const QRegularExpression named(a.at(1));
+    if (!toNumber(a.at(0), count) || !named.isValid()) {
+      fail(line, QStringLiteral("expect-drawn-looks-differ <count> <regex>"));
+      return;
+    }
+    const auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (!view) { fail(line, QStringLiteral("OCCT viewport missing")); return; }
+    const QStringList faults = view->drawnLooks().faults;
+    qDebug().noquote() << QStringLiteral("TestDriver: drawn looks that differ: %1")
+                              .arg(faults.isEmpty() ? QStringLiteral("none") : faults.join(QStringLiteral("; ")));
+    if (faults.size() != count || faults.filter(named).size() != faults.size()) {
+      fail(line, QStringLiteral("not %1 bodies named as %2: %3")
+                     .arg(count)
+                     .arg(a.at(1), faults.isEmpty() ? QStringLiteral("none") : faults.join(QStringLiteral("; "))));
+      return;
+    }
   } else if (name == QLatin1String("expect-view-face-unstepped")) {
     // expect-view-face-unstepped <picture> <x,y,z> <half> <most %>
     // (mitcad#5809): a selected face filled without a pattern of its

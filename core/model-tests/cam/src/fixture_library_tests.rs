@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::cam::library::set_user_cam_library;
+use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
 
@@ -208,4 +209,30 @@ fn a_damaged_fixture_is_told_and_leaves_the_design_as_it_was() {
         assert_eq!(doc.redo_label(), None);
     }
     set_user_cam_library(None);
+}
+
+/// A fixture that shows no body is found when its copy is in: the copy
+/// goes, and Redo, which was emptied then, offers the user's step
+/// (mitcad#6778).
+#[test]
+fn a_fixture_that_cannot_be_inserted_leaves_redo() {
+    let _library = crate::USER_LIBRARY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let user = unique_temp_dir("cam-fixture-redo");
+    set_user_cam_library(Some(user.clone()));
+    let folder = user.join("cam/fixtures");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("Empty.mitcad"),
+        Document::new(MockKernel::default()).to_json(),
+    )
+    .unwrap();
+    let mut doc = job();
+    undo_a_step(&mut doc);
+    let error = fails_and_leaves_redo(&mut doc, |doc| {
+        doc.command(&json!({"cmd": "cam_fixture_insert", "name": "Empty", "setup": 1}).to_string())
+    });
+    set_user_cam_library(None);
+    assert!(error.contains("shows no solid body"), "{error}");
 }

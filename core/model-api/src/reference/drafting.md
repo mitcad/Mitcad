@@ -127,7 +127,9 @@ annotation number, so a sheet item's number is its entity's handle.
   files are missing or damaged opens with a warning and its drafting
   stays as saved, not editable. A design of one file keeps the entities
   inline. A version takes the chunk files its designs refer to, as it
-  takes the B-rep files, and drops those none refers to.
+  takes the B-rep files, and drops those none refers to; restoring a
+  version brings its chunk files back. MitCad Cloud gets them with the
+  design ([MitCad Cloud](documents.md#mitcad-cloud)).
 
 ### `drafting_add`
 
@@ -329,9 +331,9 @@ it is written back as it was read (`core/drafting/src/raw.rs`,
   `content`: `{"kind": "nothing"}`, `{"kind": "text", …}` or
   `{"kind": "block", …}`), `ACAD_TABLE` (`at`, `direction`, `style`,
   `row_heights`, `column_widths`, `cells`) and `VIEWPORT` (`center`,
-  `width`, `height`, `id`, `status`, the view's `view_center`,
-  `view_height`, `twist`, `view_direction`, `view_target`, `flags`,
-  `frozen_layers`, `clip`, other groups in `extra`).
+  `width`, `height`, `id`, `status`, the view's `view_center` (measured
+  from its `view_target`), `view_height`, `twist`, `view_direction`,
+  `view_target`, `flags`, `frozen_layers`, `clip`, other groups in `extra`).
 - `UNKNOWN`: an entity MitCad does not read,
   `{"handle": "C2", "layer": "A0", "type": "UNKNOWN", "dxf_type": "WIDGET",
   "groups": [[100, "AcDbWidget"], [10, "1"], …], "followers": […]}`:
@@ -708,6 +710,9 @@ nearest first), whatever the size of the drawing.
   English, the guide's distance and angle in the drawing's formats:
   `Polar: 100.5000 < 0°`), `acquired` (the tracking points, `at` and
   `snap`) and `looked_at` (how many entities were tested).
+- Only what is drawn is snapped to: not an invisible entity, one whose
+  layer is off or frozen (in a block too), nor the reference a block is
+  edited in place through. A locked layer's entities are snapped to.
 - The acquired points are kept per drawing and space for the session,
   not saved.
 
@@ -736,7 +741,8 @@ drafting meaning:
 - **frozen**: not drawn and not regenerated; the current layer cannot be
   frozen and a frozen layer cannot be made current;
 - **locked**: drawn faded, snapped to, but not edited (the commands
-  below refuse an entity on a locked layer);
+  below refuse an entity on a locked layer), unlike what is not drawn,
+  which no snap takes ([`drafting_snap`](#drafting_snap));
 - **plot**: its entities are plotted;
 - **frozen in a viewport**: a model space viewport's own
   `frozen_layers`; the layer stays thawed elsewhere.
@@ -1006,7 +1012,8 @@ edit only the tiles of the chunks it touched come again.
   line weights only with `$LWDISPLAY`. Colors, line types and line
   weights by layer and by block resolved; block references, dimensions
   (their blocks), hatches (filled, or their pattern lines clipped to
-  their boundary), texts (as runs), construction lines clipped to the
+  their boundary and the window; filled too where the lines lie closer
+  than a pixel and a half), texts (as runs), construction lines clipped to the
   window. A sheet's own items (the sheet's sketch) are left to the
   `drawing` query.
 - Answer: `drawing`, `units` (the drawing's `DrawingUnits`), `style` (a
@@ -2292,7 +2299,8 @@ own data and the further kinds" above say of paper space).
 as the layout, its paper space the layout's; each plain `VIEWPORT` of it
 (seen from above, not turned, not the layout's own) becomes a model
 space viewport (a base view with the subject `model_space`: the window
-the viewport shows, its scale, its frozen layers; its own UCS kept). A
+the viewport shows, about its view center from its view target, DXF 12
+and 17 together, its scale, its frozen layers; its own UCS kept). A
 file without a layout gets one sheet, `Sheet1`, as before. The answer
 adds `sheets`, their names. `fit_model` (false): a sheet with no model
 space viewport and an empty paper space gets one in its middle showing
@@ -3088,7 +3096,25 @@ constraints, and an edit solves only the groups of what it changed.
   with what they held.`).
 - **Parameters:** a parameter's new value works the expressions using it
   out again and solves their groups in the same undo step; a renamed
-  parameter is renamed in them.
+  parameter is renamed in them. A parameter one reads is not deleted
+  (`delete_parameter`: `parameter reach is used by a dimensional
+  constraint of the drawing Drawing1`), a feature's stays as a user
+  parameter when the feature goes, and a sketch's radius made a diameter
+  leaves the drawing's size as it was; a name that one of the drawing's
+  own constraints has is that constraint, not the design's parameter
+  (`core/model-tests/drawing/src/drawing_parameter_users_6738_tests.rs`).
+  A table of the design an expression looks a value up in
+  (`INDEX(Sizes.Long; 1)`) drives it the same way: an edited cell is
+  followed, a renamed table or column is renamed, and a table or column
+  one reads is not deleted (`delete_table`, `set_table`).
+- **Copies:** a component copied into another design with its drawings
+  (`insert_component` with `link` false, `save_component_as_design`)
+  brings the parameters and tables their dimensional constraints read. One
+  whose name that design has for another takes a free name (`width_1`,
+  `Sizes_1`), and the copied expressions use it. A copy within the design
+  (`paste_new`, `make_unique`) reads the copied features' parameters. A
+  constraint of the drawing that has a parameter's new name already takes
+  the next free name of its kind.
 - **Saved** with the drawing's drafting (form 4, chunked as the entities
   are; form 3 drawings still load). DXF and DWG: a `.dwg`
   drawing of R2010's constraint group in a space is read as MitCad's
@@ -3153,6 +3179,10 @@ stands (`Fully constrained.`, `3 degrees of freedom.`).
 - `sheet` (from 0): its paper space; else the model space. `expression`,
   `name`, `form`, `style` (an annotational one's dimension style, by
   name or handle), `text_at`: a dimensional one's.
+- The `expression` follows the design's parameters, and the tables it
+  looks values up in itself (`INDEX(Sizes.Value; 1)`): an edit of a cell
+  or an import of the table's CSV gives the constraint its new value and
+  solves its group again, in the edit's undo step.
 - One undo step, `Add Aligned constraint to Drawing1`. Answer: `drawing`,
   `constraint` (`handle`, `kind`, `refs`, `dimensional` with `name`,
   `expression`, `value`: drawing unit or radians, `form`), `groups` (as
@@ -3210,7 +3240,9 @@ following edits and parameters), `core/drafting/src/constraint/build.rs`
 `core/mcp/src/schemas/drafting_constraints.rs`. Tests:
 `core/drafting/src/constraint/tests.rs`,
 `core/drafting/src/command/constraint_cmds_tests.rs`,
-`core/model-tests/api/src/drafting_constraints_4753_tests.rs`, the UI test
+`core/model-tests/api/src/drafting_constraints_4753_tests.rs`,
+`core/model-tests/drawing/src/copied_constraints_6726_tests.rs`,
+`core/model-tests/api/src/drafting_table_constraints_6715_tests.rs`, the UI test
 `tools/ui-scripts/drafting-constraints.mitcad-ui`.
 
 ### 2D drafting: constraints drawn and plotted
@@ -4185,6 +4217,8 @@ what they find is that command's selection, which Enter gives it.
   not have.
 - Answer: as for the other ways (`count`, `handles`, `previous`,
   `selecting`) and `found`, how many they found.
+- What cannot be selected is never found: while an external reference is
+  edited in place, nothing of the locked drawing round it.
 - **Scale**: each chunk of the space's store is summarized once by its
   content token (the kinds of its entities and their layers,
   `core/drafting/src/quick_select/summary.rs`); a chunk without the type,
@@ -4868,6 +4902,9 @@ A polyline keeps besides its vertices:
 
 - `linetype_gen` (true): its line type's pattern runs on over the
   vertices as one (DXF 70 bit 128), not starting again at each vertex.
+  Views and plots draw it so, a dash going round a corner; Trim, Extend,
+  Fillet, Chamfer, Break, Lengthen and Offset leave it as it is, and Join
+  takes the first object's.
 - `curve`, of a fitted polyline or one whose vertices have tangents:
   `fit` (`curve`: two arcs on each frame segment, tangent where they
   meet and at the frame's vertices; `quadratic` or `cubic`: the points
@@ -5476,7 +5513,7 @@ Code: `core/drafting/src/recover.rs`, `core/drafting/src/dxf/recover.rs`,
 `core/model-tests/api/src/drafting_recover_5229_tests.rs` (a cut DXF
 and DWG file refused then recovered, a whole file, one beyond recovery,
 MCP's refusal, the command line, the autosave's form of a drawing of
-100 000 entities with an edit after the last save),
+5 000 entities with an edit after the last save),
 `cli.drafting_recover`.
 
 ### 2D drafting: dynamic block grips, versions and constraint values
@@ -6400,7 +6437,8 @@ A new sheet for it is `add_drawing_sheet` (`{"cmd": "add_drawing_sheet",
   Model Space View Frame`, and nothing when it is as given; a display
   locked allows it.
 - The view's `VIEWPORT` follows (its middle, width, height, view middle
-  and view height); a view without one (a sheet whose `VIEWPORT`s were
+  and view height; a file's own view target stays, the `view_center`
+  measured from it); a view without one (a sheet whose `VIEWPORT`s were
   erased) gets one, as `drafting_add_viewport` makes it.
 - One undo step, `Edit Model Space View`. Answer as
   `drafting_add_viewport`'s. Refused in words as it is, and for a view

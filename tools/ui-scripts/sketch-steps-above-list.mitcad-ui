@@ -23,7 +23,7 @@
 #      in the design window, the card and the room are gone.
 #   6. All components, the strip and In place of the timeline again.
 # Run by tools/ui-sketch-steps-above-test.sh, after
-# sketch-steps-above-docked.mitcad-ui.
+# sketch-steps-above.mitcad-ui.
 expect-ever 'View area'
 wait-idle
 window-resize 1260 860
@@ -177,15 +177,17 @@ wait-log '^Sketch steps above the timeline hidden$' 10
 wait-idle
 
 # 5. The Timeline in a window of its own: a room at the top of its place.
+#    Rows 13 and 14 are Plane11 and Sketch3: the first row is New Component
+#    Base:1 (mitcad#6671).
 mark
 command view.timeline_window
 wait-idle
 sleep 500
 mark
-click-row timelineHistoryList 12
+click-row timelineHistoryList 13
 wait-idle
 mark
-click-row timelineHistoryList 13
+click-row timelineHistoryList 14
 wait-log '^Sketch steps of Sketch3 above the timeline \(selected\)$' 10
 wait-log '^Sketch steps preview room [0-9]+ px at the top of the timeline.s place$' 10
 wait-idle

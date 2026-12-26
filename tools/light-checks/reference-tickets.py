@@ -167,7 +167,7 @@ def main():
                 shown = line.strip()
                 shown = shown if len(shown) <= 160 else shown[:157] + "..."
                 findings.append(f"{name}:{number}: {shown}: names a ticket; say what MitCad does without it "
-                                "(a heading renamed gets its row in tools/reference-move/manifest.tsv and its links)")
+                                "(a heading renamed: its links too)")
     return lclib.report(CHECK, findings, "ticket references in the API reference")
 
 

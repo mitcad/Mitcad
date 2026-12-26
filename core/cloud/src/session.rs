@@ -128,6 +128,17 @@ pub fn is_key_session(service: &Service) -> bool {
         .is_some_and(|session| matches!(session.credential, Credential::Key(_)))
 }
 
+/// The account and the key (PKCS#8) of the session of `service` when it is
+/// the app's own identity.
+pub(crate) fn key_session(service: &Service) -> Option<(Account, Vec<u8>)> {
+    sessions()
+        .get(&service.address)
+        .and_then(|session| match &session.credential {
+            Credential::Key(key) => Some((session.account.clone(), key.clone())),
+            Credential::Refresh(_) => None,
+        })
+}
+
 fn expiry(seconds: u64) -> Instant {
     Instant::now() + Duration::from_secs(seconds.clamp(1, 7 * 24 * 3600))
 }

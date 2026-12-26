@@ -208,6 +208,8 @@ TopoDS_Shape moved(const TopoDS_Shape& shape, double distance, const char* what)
   return maker.Shape();
 }
 
+// The body's post's wall moved: one valid solid of the expected body's
+// volume.
 void check_moved(const TopoDS_Shape& body, const TopoDS_Shape& expected, double distance, const char* what) {
   CHECK(port::valid(body) && port::valid(expected));
   const TopoDS_Shape result = moved(body, distance, what);
@@ -232,16 +234,17 @@ void check_moved(const TopoDS_Shape& body, const TopoDS_Shape& expected, double 
 }
 
 void test_rib_beside_drafted_boss() {
-  // Before, out: no shape at 0 and 261 degrees, the boss and rib alone at
-  // 90, an invalid shape at 141; in: right at every angle. DRAW: 3582.43
-  // mm3 out, 3375.83 in, at every angle.
-  for (const double angle : {0.0, 90.0, 141.0, 261.0}) {
+  // Before, out: no shape at 0 degrees (nor at 261, the box's second rib),
+  // the boss and rib alone at 90, an invalid shape at 141; in: right at every
+  // angle. DRAW: 3582.43 mm3 out, 3375.83 in, at every angle, so that one
+  // expected body does for the three.
+  const TopoDS_Shape grown = plate_body(90.0, 0.6);
+  for (const double angle : {0.0, 90.0, 141.0}) {
     char what[64];
     std::snprintf(what, sizeof what, "a rib at %.0f degrees", angle);
-    for (const double distance : {0.6, -0.6}) {
-      check_moved(plate_body(angle, 0.0), plate_body(angle, distance), distance, what);
-    }
+    check_moved(plate_body(angle, 0.0), grown, 0.6, what);
   }
+  check_moved(plate_body(90.0, 0.0), plate_body(90.0, -0.6), -0.6, "a rib at 90 degrees");
 }
 
 void test_box_with_ribs() {

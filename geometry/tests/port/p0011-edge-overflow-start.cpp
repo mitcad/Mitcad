@@ -138,14 +138,14 @@ void test_rounding_within_the_side_is_as_stock() {
   const TopoDS_Shape rounded = port::rounded(body, {nearest_edge(body, gp_Pnt(20, 6, 12))}, 1.9);
   CHECK(port::valid(rounded));
   if (port::valid(rounded)) {
-    CHECK_NEAR_TOL(port::volume_of(rounded), port::volume_of(body) - test::fillet_loss(1.9) * 40.0, 1e-7);
+    CHECK_NEAR(port::volume_of(rounded), port::volume_of(body) - test::fillet_loss(1.9) * 40.0);
     CHECK(faces_in_plane(rounded, kSide) == 1);
     CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
   }
   const TopoDS_Shape filled = port::rounded(body, {nearest_edge(body, gp_Pnt(20, 6, 10))}, 1.9);
   CHECK(port::valid(filled));
   if (port::valid(filled)) {
-    CHECK_NEAR_TOL(port::volume_of(filled), port::volume_of(body) + test::fillet_loss(1.9) * 40.0, 1e-7);
+    CHECK_NEAR(port::volume_of(filled), port::volume_of(body) + test::fillet_loss(1.9) * 40.0);
     CHECK(faces_in_plane(filled, kSide) == 1);
   }
 }
@@ -153,11 +153,11 @@ void test_rounding_within_the_side_is_as_stock() {
 // The other boundary: an edge of a bar 2 x 2 rounded with 5. Both contacts
 // leave their faces, and past each far edge lies a face parallel to the
 // other side's: the ball could only roll on both far edges, touching no
-// face. Not made, as stock.
+// face. Not made, as stock: no result, not an invalid one.
 void test_rounding_wider_than_both_faces_fails_as_stock() {
   const TopoDS_Shape bar     = BRepPrimAPI_MakeBox(40, 2, 2).Shape();
   const TopoDS_Shape rounded = port::rounded(bar, {nearest_edge(bar, gp_Pnt(20, 0, 2))}, 5.0);
-  CHECK(!port::valid(rounded));
+  CHECK(rounded.IsNull());
 }
 
 } // namespace

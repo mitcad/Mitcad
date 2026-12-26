@@ -162,13 +162,7 @@ void MainWindow::registerGravityCommands() {
     // Cancel: the direction changes the panel made go too, once the
     // panel's own call has returned.
     whenIdle(this, [this, depth] {
-      int undone = 0;
-      for (int guard = undoDepth() - depth + 4; undoDepth() > depth && guard > 0; --guard) {
-        if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-          break;
-        }
-        ++undone;
-      }
+      const int undone = undoSteps(depth).rollBack();
       if (undone > 0) {
         qDebug().noquote() << QStringLiteral("Let It Hang: %1 direction change(s) taken back").arg(undone);
         refreshScene();

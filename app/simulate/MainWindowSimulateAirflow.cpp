@@ -12,8 +12,9 @@
 // - Airflow Results: the bodies by pressure with plain streamlines, or the
 //   streamlines by the air's speed with plain bodies, one legend; vortices, a
 //   section through the air, probes in the air, dots moving with it.
-// - A solve shows the flow as it develops, about every five seconds, its
-//   travel and time left in the status line; Cancel Solve keeps what there is.
+// - A solve shows the flow as it develops, after a second or two and then
+//   about every five seconds, its travel and time left in the status line;
+//   Cancel Solve keeps what there is.
 #include "../MainWindow.hpp"
 #include "../OcctViewer.hpp"
 #include "../framework/Command.hpp"
@@ -69,13 +70,14 @@ const QString kAirSpeed = QStringLiteral("air_speed");
 // them while the flow develops (each picture is traced anew).
 constexpr int kLines = 40;
 constexpr int kLiveLines = 40;
-// The least time between two looks for a new picture of a running solve, and
-// how many times the last one's own time (ms): the window stays quick.
+// The least time between two looks for a new picture of a running solve (ms),
+// before its first picture and after it, and how many times the last look's
+// own time: the window stays quick.
+constexpr qint64 kFirstLookAfter = 1000;
 constexpr qint64 kLookAfter = 2000;
 constexpr qint64 kLookShare = 10;
-// The dots' frames (ms), and the share of the way to the next dot each moves.
-constexpr int kDotFrame = 40;
-constexpr double kDotShare = 0.08;
+// How often it is asked whether the dots' next picture is due (ms).
+constexpr int kDotTick = 10;
 
 // The choices' labels, given in English to the panels, which translate them
 // in the "Choice" context.
@@ -874,7 +876,7 @@ void MainWindow::addAirflowProbe(const SelectionItem& item, CommandState& state)
   const QString text = airflowProbeText(study, name, at);
   texts.insert(name, text);
   state.setObject(QStringLiteral("probe_texts"), texts);
-  qInfo().noquote() << QStringLiteral("Simulation air probe picked: %1").arg(text);
+  qInfo().noquote() << QStringLiteral("Simulation air probe picked: %1").arg(simulate::loggedText(text));
 }
 
 QString MainWindow::showAirflow(const QString& study, const QJsonObject& display) {
@@ -1011,46 +1013,76 @@ void MainWindow::followAirflowDots() {
   }
   if (m_airflowDotTimer == nullptr) {
     m_airflowDotTimer = new QTimer(this);
-    m_airflowDotTimer->setInterval(kDotFrame);
+    m_airflowDotTimer->setInterval(kDotTick);
+    // Shown: the frame with the dots is on the window.
+    connect(m_viewer, &QOpenGLWidget::frameSwapped, this, [this] {
+      if (m_airflowDotWaiting) {
+        m_airflowDotWaiting = false;
+        m_airflowDotDrawn = m_airflowDotShown.elapsed();
+      }
+    });
     connect(m_airflowDotTimer, &QTimer::timeout, this, [this] {
       const std::shared_ptr<const simulate::AirflowPicture>& picture = m_simulationShown.airflow;
       if (!picture || !picture->animate) {
         m_airflowDotTimer->stop();
         return;
       }
-      m_airflowDotPhase = std::fmod(m_airflowDotPhase + kDotShare, 1.0);
-      m_viewer->setAirflowDots(simulate::airflowDots(picture->lines, picture->dotStep, m_airflowDotPhase));
+      // Not before the last picture was shown and stayed a while: a frame that
+      // takes long to draw leaves the window time for the user's input
+      // (mitcad#6867). A hidden window shows none, and its dots stand.
+      if (m_airflowDotWaiting || (m_airflowDotShown.isValid() &&
+                                  m_airflowDotShown.elapsed() < simulate::airflowDotPause(m_airflowDotDrawn))) {
+        return;
+      }
+      const qint64 since = m_airflowDotShown.isValid() ? m_airflowDotShown.elapsed() : 0;
+      m_airflowDotShown.start();
+      m_airflowDotPhase = std::fmod(m_airflowDotPhase + simulate::airflowDotAdvance(since), 1.0);
+      const std::vector<float> dots = simulate::airflowDots(picture->lines, picture->dotStep, m_airflowDotPhase);
+      m_airflowDotWaiting = !dots.empty();
+      m_viewer->setAirflowDots(dots);
     });
   }
-  m_airflowDotTimer->start();
+  // A new picture took the dots away: they come back at once.
+  m_airflowDotShown.invalidate();
+  m_airflowDotWaiting = false;
+  if (!m_airflowDotTimer->isActive()) {
+    m_airflowDotTimer->start();
+  }
 }
 
 // ---------------------------------------------------------------------------
 // The flow while it is solved, and its end
 
+void MainWindow::beginAirflowSolve(const QString& study) {
+  if (str(m_snapshot.simulationStudy(study), "kind") != kAirflow) {
+    return;
+  }
+  // The flow is shown as it develops, so the results' switch goes on (Hide
+  // Results turns it off again, for this solve too). As the solve starts,
+  // not with its first progress: results from the cache end before any
+  // (mitcad#6554).
+  m_airflowSolve = AirflowSolve();
+  m_airflowSolve.study = study;
+  m_airflowSolve.looked.start();
+  if (!m_simulationResultsOn) {
+    m_simulationResultsOn = true;
+    qInfo().noquote() << QStringLiteral("Simulation results switch: on by the airflow's Solve");
+  }
+}
+
 bool MainWindow::airflowSolving(const QString& study, const QJsonObject& progress) {
   const QJsonObject airflow = progress.value(kAirflow).toObject();
-  if (m_airflowSolve.study != study) {
-    // A new solve: its flow shown as it develops, so the results' switch
-    // goes on (Hide Results turns it off again, for this solve too).
-    m_airflowSolve = AirflowSolve();
-    m_airflowSolve.study = study;
-    m_airflowSolve.looked.start();
-    if (!m_simulationResultsOn) {
-      m_simulationResultsOn = true;
-      qInfo().noquote() << QStringLiteral("Simulation results switch: on by the airflow's Solve");
-    }
-  }
-  const QString text = simulate::airflowProgressText(airflow, simulate::unitsFor(lengthUnit()));
+  const QString text = simulate::airflowSolvingText(study, airflow, simulate::unitsFor(lengthUnit()));
   if (text.isEmpty()) {
     return false;
   }
-  showStatus(tr("Solving %1: %2").arg(study, text), NoticeLevel::Progress);
+  showStatus(text, NoticeLevel::Progress);
   // Not over a panel, whose preview owns the view (the results' own follows
   // the flow), nor over another study's results.
   const bool panel = m_session && m_session->def().id == QStringLiteral("simulate.airflow_results");
   if ((m_session && !panel) || !m_simulationResultsOn || study != simulationStudy() ||
-      m_airflowSolve.looked.elapsed() < std::max(kLookAfter, kLookShare * m_airflowSolve.cost)) {
+      m_airflowSolve.looked.elapsed() < std::max(m_airflowSolve.travel < 0.0 ? kFirstLookAfter : kLookAfter,
+                                                 kLookShare * m_airflowSolve.cost)) {
     return true;
   }
   m_airflowSolve.looked.restart();
@@ -1061,6 +1093,7 @@ bool MainWindow::airflowSolving(const QString& study, const QJsonObject& progres
                                   .toObject();
     const double travel = sofar.value(QStringLiteral("travel")).toDouble();
     if (str(sofar, "ended") != QStringLiteral("running") || !(travel > m_airflowSolve.travel)) {
+      m_airflowSolve.cost = m_airflowSolve.looked.restart();
       return true; // no new picture yet
     }
     if (panel) {

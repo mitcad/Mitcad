@@ -34,8 +34,8 @@ use super::extrude::check_participants;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Operation, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Operation,
+    References, is_false,
 };
 use crate::datum::{DatumPlane, Vec3};
 use crate::exchange::BodyKind;
@@ -161,6 +161,20 @@ impl FeatureInfo for BoundaryFillDef {
 
     fn new_component(&self) -> bool {
         self.operation == Operation::NewComponent
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        let filled = ChangedBodies::by_operation(self.operation, &self.participants);
+        let tools = self.tools.iter().copied();
+        if self.remove_tools {
+            filled.with(tools)
+        } else {
+            filled.using(tools)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

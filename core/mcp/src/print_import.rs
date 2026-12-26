@@ -80,10 +80,7 @@ impl PrintImportReader for PreparedPrintImport {
                     .map_or(bytes.as_slice(), |text| text.as_bytes());
                 let mut imported = print_files::read_file(name, data, dialect).map_err(invalid)?;
                 if let Some(resolved) = resolved {
-                    for note in &mut imported.report.filaments {
-                        note.inherits.clone_from(&resolved.chain);
-                        note.missing.clone_from(&resolved.missing);
-                    }
+                    imported.resolved_from(resolved);
                 }
                 Ok(imported)
             },

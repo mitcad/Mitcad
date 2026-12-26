@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/CellGridCommands.cpp app/commands/CreateCommands.cpp core/model/src/features/cell_grid.rs core/model/src/features/cell_grid app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/commands/CellGridCommands.cpp app/commands/CreateCommands.cpp core/model/src/features/cell_grid.rs core/model-leaves/src/features/cell_grid app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/cell-grid.mitcad-ui tools/ui-scripts/cell-grid.json
 # Cell Grid (mitcad#2238) through the real UI: the shared input script
 # tools/ui-scripts/cell-grid.mitcad-ui (also run by

@@ -241,7 +241,9 @@ fn tangent_arc_chain_is_smooth() {
     })
     .unwrap();
     solve_ok(&mut s);
-    assert_eq!(s.analyze().dof, 1, "the sweep of the first arc is free");
+    let an = s.analyze();
+    assert_eq!(an.dof, 1, "the sweep of the first arc is free");
+    assert!(an.redundant.is_empty(), "{an:?}");
     let v = s
         .add_constraint(VerticalDistance {
             a: p1,
@@ -462,5 +464,7 @@ fn a_point_on_a_long_spline_stays_put() {
     let (mut s, p) = build(on);
     solve_ok(&mut s);
     let moved = dist(pt(&s, p), on);
+    // Tighter than 1e-6 on purpose: the fault this guards moved the point
+    // by 1.3e-6 mm.
     assert!(moved < 1e-7, "moved {moved}");
 }

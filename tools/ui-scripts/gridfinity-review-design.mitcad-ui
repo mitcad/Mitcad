@@ -63,6 +63,9 @@ dialog-click-logged '^Parameters tab Form at '
 wait-log '^Parameters tab shown: Form$' 30
 # The form was made as the window opened; shown, it is laid out.
 wait-log '^Parameter form layout: ' 30
+# Whether the tab shows its scroll bar (mitcad#6527), which the look script
+# checks.
+wait-log '^Parameters Form tab scroll bar ' 30
 wait-idle
 sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/edit-parameters-form-${REVIEW_VARIANT}.png'

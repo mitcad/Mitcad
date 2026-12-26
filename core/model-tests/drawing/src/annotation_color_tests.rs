@@ -19,32 +19,32 @@ use mitcad_model_api::DocumentApi;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(super) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
+pub(super) fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
     match doc.command(&command.to_string()) {
         Ok(result) => panic!("{command} was accepted: {result}"),
         Err(e) => e.to_string(),
     }
 }
 
-fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+pub(super) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
     serde_json::from_str(&answer).unwrap()
 }
 
-fn undo_label(doc: &Document<MockKernel>) -> Value {
+pub(super) fn undo_label(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "document"}))["undo"].clone()
 }
 
-fn undo_depth(doc: &Document<MockKernel>) -> u64 {
+pub(super) fn undo_depth(doc: &Document<MockKernel>) -> u64 {
     query(doc, json!({"query": "document"}))["undo_depth"]
         .as_u64()
         .unwrap()
@@ -55,7 +55,7 @@ fn sheet(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone()
 }
 
-fn annotation(doc: &Document<MockKernel>, id: u64) -> Value {
+pub(super) fn annotation(doc: &Document<MockKernel>, id: u64) -> Value {
     sheet(doc)["annotations"]
         .as_array()
         .unwrap()
@@ -67,7 +67,7 @@ fn annotation(doc: &Document<MockKernel>, id: u64) -> Value {
 
 /// The color the sheet draws annotation `id`'s group in (`#rrggbb`), None
 /// for the sheet's ink.
-fn drawn_color(doc: &Document<MockKernel>, id: u64) -> Option<String> {
+pub(super) fn drawn_color(doc: &Document<MockKernel>, id: u64) -> Option<String> {
     let groups = sheet(doc)["groups"].clone();
     let group = groups
         .as_array()
@@ -81,7 +81,7 @@ fn drawn_color(doc: &Document<MockKernel>, id: u64) -> Option<String> {
 
 /// A fresh folder of a test's own beside the test program in the build
 /// tree, not in the system's temporary folder.
-fn own_folder(name: &str) -> std::path::PathBuf {
+pub(super) fn own_folder(name: &str) -> std::path::PathBuf {
     let exe = std::env::current_exe().expect("the test program's path");
     let dir = exe
         .parent()
@@ -94,7 +94,7 @@ fn own_folder(name: &str) -> std::path::PathBuf {
 }
 
 /// The drawing written to a file of this name in `dir`.
-fn export(doc: &mut Document<MockKernel>, dir: &std::path::Path, name: &str) -> String {
+pub(super) fn export(doc: &mut Document<MockKernel>, dir: &std::path::Path, name: &str) -> String {
     let path = dir.join(name).to_string_lossy().into_owned();
     command(
         doc,
@@ -127,7 +127,7 @@ fn color_selection(doc: &mut Document<MockKernel>, ids: &[u64], color: Value) {
 /// front's sides (1 and 2), a diameter (3) and a center mark (4) on the
 /// circle. Returns the block's edges by name: the sides first, then the
 /// circle.
-fn plate() -> (Document<MockKernel>, Vec<String>) {
+pub(super) fn plate() -> (Document<MockKernel>, Vec<String>) {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
@@ -487,7 +487,7 @@ fn colored_annotations_are_exported_in_their_colors() {
 /// A 20 x 20 x 20 block (F2.b0) with a counterbored 6.6 mm hole through it
 /// at (10, 10) (F3); a drawing with the top view at 1:1 and on it a hole
 /// callout on the hole (1), as hole_callout_export_tests makes it.
-fn called_out() -> Document<MockKernel> {
+pub(super) fn called_out() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     doc.kernel().measures_selections.set(true);
     command(
@@ -619,7 +619,7 @@ fn set(doc: &mut Document<MockKernel>, id: u64, field: &str, value: Value, label
 }
 
 /// The group annotation `id` is drawn in.
-fn group_of(doc: &Document<MockKernel>, id: u64) -> Value {
+pub(super) fn group_of(doc: &Document<MockKernel>, id: u64) -> Value {
     sheet(doc)["groups"]
         .as_array()
         .unwrap()
@@ -631,7 +631,7 @@ fn group_of(doc: &Document<MockKernel>, id: u64) -> Value {
 
 /// The ink annotation `id`'s texts are drawn in apart from its lines
 /// (`#rrggbb`), None while they are in its color.
-fn drawn_text_color(doc: &Document<MockKernel>, id: u64) -> Option<String> {
+pub(super) fn drawn_text_color(doc: &Document<MockKernel>, id: u64) -> Option<String> {
     group_of(doc, id)["text_color"].as_str().map(str::to_owned)
 }
 
@@ -659,7 +659,7 @@ fn colored_and_back(doc: &mut Document<MockKernel>, id: u64, what: &str) {
 }
 
 /// The id an add answered.
-fn added(answer: &Value) -> u64 {
+pub(super) fn added(answer: &Value) -> u64 {
     answer["annotation"].as_u64().unwrap()
 }
 
@@ -917,7 +917,7 @@ fn a_dimension_and_a_note_have_red_lines_and_a_black_text() {
 
 /// A component Block of one block 12 x 8 x 5, placed once, seen from the
 /// top at 1:1 on D1 with a parts list (1) and a balloon on the block (2).
-fn ballooned() -> Document<MockKernel> {
+pub(super) fn ballooned() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     let occurrence = command(
         &mut doc,

@@ -63,6 +63,8 @@ wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, dri
 # The ghost's bracket is not also drawn where it is (mitcad#4533, item 29).
 wait-log '^Occurrences left out for the preview: O2$' 30
 wait-log '^Bodies shown: (?!.*F2[.]b0 in O2)' 30
+# The ghost in the bracket's own colour, not the preview's (mitcad#6717).
+wait-log '^View placing look: bracket_red #cc3333$' 30
 # Nor the bracket's picks' highlight (mitcad#4533: the component's blue
 # and its mount face's colour stayed where it was).
 wait-log '^Mount Component picks left out with the component the preview hides: [1-9]' 30

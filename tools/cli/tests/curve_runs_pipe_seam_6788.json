@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A pipe along a crossing in two loops (mitcad#6788), with the geometry kernel, refused and then built round the loop a keep point keeps: the report's two tubes, of radius 20 about Z (Extrude1, F2) and of radius 8 about X (Extrude2, F4), and IntersectionCurve1 (F5) of the two. The loop at +X runs across the big tube's seam (y = 0, x = 20), so it comes in two pieces. Their curvatures agree only within their approximation where they meet, so the pipe is swept with the frames square to the axis the loop winds round."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.circle", "sketch": "F3", "mode": "center", "center": [0, 0], "radius": 8},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]}, "second": {"geometry": [{"body": "F4.b0"}]}}},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"feature": "F5"}, "size": 1, "operation": "new_body"}},
+  {"expect": {"feature": "Pipe1", "status": "error", "error_contains": "is in 2 separate runs"}},
+
+  {"comment": "The keep point beside the loop at +X: Pipe1 (F6) runs round it, V = pi 0.5^2 L with L = 50.808491439188806, its box from x = sqrt(336) - 0.5 to 20.5."},
+  {"cmd": "edit_feature", "uid": "F5", "def": {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]}, "second": {"geometry": [{"body": "F4.b0"}]}, "keep": [15, 2, 6]}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "explain": [{"query": "feature", "uid": "F6"}, {"query": "feature_curves"}]}},
+  {"expect": {"body": "F6.b0", "volume": 39.90489586133386, "tolerance": 1e-3}},
+  {"expect": {"body": "F6.b0", "min": [17.83030277982336, -8.5, -8.5], "max": [20.5, 8.5, 8.5], "tolerance": 2e-3, "no_face": "F6:start"}},
+
+  {"comment": "Hollow with a wall of 0.2: the bore runs round the same loop, V = pi (0.5^2 - 0.3^2) L."},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "pipe", "path": {"feature": "F5"}, "size": 1, "thickness": 0.2, "operation": "new_body"}},
+  {"expect": {"feature": "Pipe1", "status": "ok"}},
+  {"expect": {"body": "F6.b0", "volume": 25.539133351253675, "tolerance": 1e-3, "no_face": "F6:end"}}
+]

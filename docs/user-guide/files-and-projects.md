@@ -291,6 +291,13 @@ nothing. **Save** while you edit a linked design in place asks the same,
 without Save As. You can then set up the CAM again in this MitCad, or
 open the old file in the MitCad that wrote it.
 
+**A design with an occurrence number used twice.** In an older MitCad,
+**Replace Component…** in all occurrences could leave two occurrences of
+one component with the same number, for example **Plate:1** twice. MitCad
+opens such a design and gives the later occurrence the next free number.
+A warning says so. Save the design to keep the new number; it then opens
+without the warning.
+
 A design restored after a crash (see **Autosave** below) still knows what
 its file has that this MitCad did not read, a newer MitCad's things or a
 CAM it could not read: the warning shows again, and **Save** over the file
@@ -647,8 +654,19 @@ Start page. **Add Existing Project Folder…** (in the panel's Projects
 menu) opens a project from another place. The Start page and Open
 Project still list all the projects that you made, opened or cloned on
 this computer, and the projects in the projects folder (Documents/Mitcad).
-**Remove from List** is on the Start page: it takes a project out of
-those lists and deletes nothing.
+**Remove from List** is on the Start page, in the menu of a project. It
+takes the project off this list; its folder and designs stay on this
+computer.
+
+**Rename a project.** On the Start page, right-click a project on this
+computer or a Git project and choose **Rename…**. Type the name in place
+and press Enter. This changes the **Display name** in Project Settings:
+the Start page and the Projects panel show the new name, and the folder
+keeps its name. If you clear the name, the default name comes back. A
+MitCad Cloud project is renamed in its group under MitCad Cloud. While you
+are signed out, the project is listed with those on this computer, and its
+**Rename…** is off. Its **Move Project to MitCad Cloud…** is off too, as the
+project is in MitCad Cloud already.
 
 **Remove Project.** **Remove Project…** makes a project's folder an
 ordinary folder again. It is on the project's context menu, in the
@@ -753,7 +771,25 @@ a folder) renames a design or a folder in its project. A **drag** onto
 another folder or onto the project moves a design or a folder in its
 project. Each rename or move is one version, for example `Move
 parts/a.mitcad to old/a.mitcad`. A design that is open follows its new
-name. You cannot move a design between projects.
+name. A folder stays in its project.
+
+**Move a design to another project.** Choose **Move to Project…** in the
+context menu of a design in the Projects panel, or of a design's card on
+the Start page. Select the project and the folder, and click **Move**. You
+can also drag the design in the panel onto another project or onto one of
+its folders. MitCad asks before it moves the design:
+
+- The design leaves its project as a new version, and the history of that
+  project keeps it. In the other project the design starts a version
+  history of its own.
+- If other designs in the project use the design, the question names them.
+  After the move their components keep the bodies saved with them and do
+  not update.
+- If the design links designs that stay behind, MitCad asks what to do with
+  them, as **Duplicate Design…** does (below).
+- If the design is open, it closes. MitCad asks about unsaved changes first.
+- If another person has the design locked, or a design of that name is in
+  the folder already, MitCad tells you so and moves nothing.
 
 **Duplicate a design.** **Duplicate Design…** (the context menu of a
 design) makes a separate copy of the design. Select the project and the
@@ -770,7 +806,10 @@ does not open; the panel selects it.
   project. Before it writes the copy, MitCad asks what to do with them:
   - **Copy into the Project and Link** copies the linked designs, and the
     designs that they link, into the `parts` folder of that project. The
-    copy links these copies. The original designs do not change.
+    copy links these copies. The original designs do not change. If you
+    copy the design into a folder without a project, the button is **Copy
+    into the Parts Folder and Link**, and the `parts` folder is beside the
+    copy.
   - **Keep Saved Bodies** copies only the design. The linked components keep
     the bodies that they had and do not update. A warning tells you so.
   - **Cancel** writes nothing.
@@ -790,6 +829,9 @@ Browser folded.
 
 To insert several designs at once, select them with Ctrl+click or
 Shift+click (Cmd+click on macOS) and drag any one of them onto the view.
+While you drag over the view, a hint says how many designs the drop
+inserts, for example "Drop to insert 3 designs". After the drop only the
+design you dragged stays selected, so the next drag takes that one alone.
 MitCad inserts them as **Insert from a Project** does with several
 designs: it asks **Linked** or **Copy** once, the design you dragged goes
 to the drop point, and the others go beside it. One progress window
@@ -1403,7 +1445,10 @@ rights per file. You need no git program.
   public projects, titled after the project. The card lists the designs
   that go, with their folders and how many there are; only designs are
   uploaded, and every other file of the folder, such as `.gitignore` or
-  notes, stays on this computer, as the card says. A project whose
+  notes, stays on this computer, as the card says. MitCad Cloud keeps no
+  releases: a release that you marked in Version History stays marked only
+  in the local project, and the card says how many there are. In the
+  MitCad Cloud copy, a drawing's `{release}` field is empty. A project whose
   versions are also in a git remote (on github.com, say) is told that its
   copy in MitCad Cloud is public; a project without a design cannot be
   moved. You choose the group (My public projects, or an organization
@@ -1415,7 +1460,12 @@ rights per file. You need no git program.
   Cloud copy, and a notice says where the project went: in My public
   projects as a draft, public from its first save, and listed in the
   gallery once you publish it; **View on the Web** opens its page. The
-  local folder stays as it is. Enter in the card's **Tags** field never
+  local folder stays as it is. If the upload of the saved history is
+  interrupted (no connection, a full storage), the notice names the designs
+  whose saved versions are not all in MitCad Cloud yet, and the project's
+  next upload goes on with them: keep the local folder until then. If they
+  cannot be read there any more, MitCad Cloud gets only the newest version
+  of those designs, and MitCad names them. Enter in the card's **Tags** field never
   makes, moves or publishes anything: click the button (or press Enter
   in the name). The Projects panel lists MitCad Cloud projects with their space and
   the saves that wait.
@@ -1432,9 +1482,7 @@ rights per file. You need no git program.
   and the gallery's category of its publication, and click **Publish**;
   nothing else of the design's folder or project is uploaded. The copy
   is published in the Community gallery at once, with the design's
-  picture and a 3D view of it. If the design contains components of
-  MitCad's libraries for subscribers, the card names them: they keep their
-  own license ([Community library](libraries.md#community-library)).
+  picture and a 3D view of it.
   MitCad then goes back to your design, and
   a notice says the copy is in the gallery; **View on the Web** opens its
   page. If the gallery refuses it, the copy stays a draft and MitCad says
@@ -1493,8 +1541,7 @@ rights per file. You need no git program.
   publication's title, description (the project's), tags, category and
   pictures in the card; **Publish** makes the publication with the
   designs' pictures and a 3D view of the designs for the web, and the
-  project is then Published. The card names the components that keep their
-  own license, as above. A publication holds the MitCad project, its
+  project is then Published. A publication holds the MitCad project, its
   pictures and that 3D view: no STEP, 3MF, STL or drawing files. The
   pictures and the 3D view are made from the designs on this computer, so
   open the project here first to include them.
@@ -1509,18 +1556,26 @@ at once and uploaded in the background; the project indicator says
 wait**. Offline, saves wait and upload when MitCad Cloud can be reached
 again (**Retry Uploads Now** in the indicator's menu). When the storage
 is full, the save stays on your computer and the bar under the toolbar
-says so.
+says so. A linked design that you save with **Edit in Place**, or change
+in the project's **Bill of Materials**, is uploaded in the same way.
 
 If someone else saved the same design first, MitCad asks what to do with
 your whole file: keep yours as the newest version (theirs stays in the
 history), take theirs (yours is kept as a copy), or save yours as a new
-file "… (mine)". MitCad never merges two versions of a design.
+file "… (mine)". A new file is offered only where the project can take
+one: not for the project's own settings file, a file shared with you alone
+or a project you can only read. The status bar then says where your version
+is kept. MitCad never merges two versions of a design.
 
 **Edit locks:** opening a design you may edit takes its edit lock, as in
 a Git project. When someone else is editing it, the bar under the
 toolbar says who; you can look and measure, **Ask to Edit**, or **Open a
 Copy**. When they finish, the bar says so and **Start Editing** takes the
-lock. With the Reader right you can read a design but not change it. A
+lock. **Edit in Place** takes the linked design's edit lock too and keeps
+it until you finish; it does not start when someone else is editing that
+design or you can only read it. When someone asks to edit it meanwhile, the
+bar offers **Finish Edit in Place** and **Not Now**. With the Reader right
+you can read a design but not change it. A
 linked component from a file you cannot open is shown as it was saved;
 you cannot update or open it.
 

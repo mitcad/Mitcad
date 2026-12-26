@@ -118,7 +118,7 @@ void check_cut_by_the_top(double a, double r) {
   if (!port::valid(rounded)) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(rounded), port::volume_of(body) + torus_fill(a, r, false), 1e-7);
+  CHECK_NEAR(port::volume_of(rounded), port::volume_of(body) + torus_fill(a, r, false));
   // The blend ends in a point on the edge between W's rounding and the
   // top, r from N.
   CHECK(has_vertex_at(rounded, gp_Pnt(-a, r, 0)));
@@ -159,8 +159,8 @@ void test_walked_corner_rounding_below_a_higher_wall_is_as_stock() {
   if (!port::valid(rounded)) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(rounded),
-                 port::volume_of(body) + torus_fill(a, r, true) + test::fillet_loss(r) * (20.0 - a), 1e-7);
+  CHECK_NEAR(port::volume_of(rounded),
+             port::volume_of(body) + torus_fill(a, r, true) + test::fillet_loss(r) * (20.0 - a));
 }
 
 } // namespace

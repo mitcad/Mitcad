@@ -262,6 +262,7 @@ pub(super) fn assert_y_kept(
     what: &str,
 ) {
     let (lo, hi) = y.bounds().unwrap();
+    let outline = path::RegionIndex::of(&Region::new(y.clone(), vec![]));
     let points = cut_points(p);
     assert!(!points.is_empty(), "{what}: nothing cut");
     for q in &points {
@@ -273,8 +274,8 @@ pub(super) fn assert_y_kept(
         {
             continue;
         }
-        assert!(!y.contains(xy), "{what}: a cut through the y at {q:?}");
-        let d = y.distance_to(xy);
+        assert!(!outline.inside(xy), "{what}: a cut through the y at {q:?}");
+        let d = outline.distance(xy);
         assert!(d >= wall - NEAR, "{what}: a cut {d} mm from the y at {q:?}");
     }
     // The fork's middle, 98 font units below the top of the y: 538 units

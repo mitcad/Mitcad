@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp app/commands/SheetProcessCommands.cpp core/model/src/sheet/process.rs app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/commands/SheetCommands.cpp app/commands/SheetProcessCommands.cpp core/model-leaves/src/sheet/process.rs app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/sheet-process.mitcad-ui tools/ui-scripts/sheet-process.json
 # Sheet process profiles (mitcad#1939) through the real UI: the shared input script
 # tools/ui-scripts/sheet-process.mitcad-ui (also run by

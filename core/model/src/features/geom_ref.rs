@@ -62,7 +62,7 @@ use crate::notice::NoticePlace;
 use crate::profile::SegmentGeometry;
 use crate::recompute::Read;
 use crate::sketch::geometry::Curve2;
-use crate::topo::{EdgeName, FaceName, VertexName};
+use crate::topo::{EdgeName, FaceName, REPLACED_ROLE, VertexName};
 use crate::transform::Transform;
 use mitcad_model_base::internal::datum::{LINEAR, canonical_axis};
 use mitcad_vec3::dot;
@@ -626,7 +626,8 @@ pub(crate) fn valid_mount_name(name: &str) -> bool {
 }
 
 /// Reads a mount frame's reference, `F7:mount(slot_x+_1)`.
-pub(crate) fn parse_mount(text: &str) -> Result<(FeatureUid, String), String> {
+#[doc(hidden)]
+pub fn parse_mount(text: &str) -> Result<(FeatureUid, String), String> {
     let bad = || {
         format!(
             "invalid mount frame “{text}”: expected a derived part's frame like \"F7:mount(end_a)\""
@@ -743,7 +744,11 @@ impl GeomRef {
             Self::Datum(uid) => {
                 references.features.insert(*uid);
             }
-            Self::Mount { feature, .. } | Self::FeatureCurve(feature) => {
+            Self::Mount { feature, .. } => {
+                references.features.insert(*feature);
+                references.frames.insert(*feature);
+            }
+            Self::FeatureCurve(feature) => {
                 references.features.insert(*feature);
             }
             Self::Face { body, face } => {
@@ -910,6 +915,28 @@ impl GeomRef {
                     super::FeatureDef::EndCap(_) => Err(format!(
                         "an end cap has one mount frame, {}",
                         super::end_cap::SEAT
+                    )),
+                    // A table pattern's frame at each row's place
+                    // (mitcad#6473); whether the row makes a copy is told
+                    // when it is evaluated.
+                    super::FeatureDef::TablePattern(_)
+                        if super::table_pattern::is_row_frame(name) =>
+                    {
+                        Ok(())
+                    }
+                    super::FeatureDef::TablePattern(_) => Err(
+                        "a table pattern's mount frames are row1, row2 and so on, one for each \
+                         row of its table"
+                            .to_owned(),
+                    ),
+                    // A shaft groove's frame its ring or key goes on
+                    // (mitcad#6397).
+                    super::FeatureDef::ShaftGroove(_) if name == super::shaft_groove::MOUNT => {
+                        Ok(())
+                    }
+                    super::FeatureDef::ShaftGroove(_) => Err(format!(
+                        "a shaft groove has one mount frame, {}",
+                        super::shaft_groove::MOUNT
                     )),
                     _ => Err(format!(
                         "{} ({feature}) is not a derived part: it has no mount frames",
@@ -1150,6 +1177,18 @@ impl AxisRef {
 }
 
 impl PathRef {
+    /// Whether it is a path Replace Component marked (mitcad#6580): its
+    /// sketch had no counterpart on the replacement, so it runs along an
+    /// edge of the replacement's body that no edge is.
+    pub(crate) fn is_replaced(&self) -> bool {
+        matches!(self, Self::Edges { edges, openings, .. }
+            if openings.is_empty()
+                && !edges.is_empty()
+                && edges
+                    .iter()
+                    .all(|e| e.faces().iter().all(|f| f.role == REPLACED_ROLE)))
+    }
+
     pub fn add_to(&self, references: &mut References) {
         match self {
             Self::Edges {
@@ -1976,7 +2015,7 @@ pub(crate) fn resolve_path(
         }
         // Along an Intersection Curve (mitcad#1405), measured along it.
         PathRef::FeatureCurve(feature) => {
-            let curve = r.feature_curve(*feature)?;
+            let curve = continuous_feature_curve(r, *feature)?;
             Ok(super::intersection_curve::CurveChain::new(&curve)?.path_point(at))
         }
         // Along a 3D sketch's curves (mitcad#1550), measured the same way.
@@ -1986,6 +2025,17 @@ pub(crate) fn resolve_path(
         }
         _ => Ok(path_curve(r, path)?.path_point(at)),
     }
+}
+
+/// The curve of a curve feature as a path to measure along: one in several
+/// runs apart is refused in words (mitcad#6788).
+fn continuous_feature_curve(
+    r: &mut impl Resolver,
+    feature: FeatureUid,
+) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
+    let curve = r.feature_curve(feature)?;
+    super::intersection_curve::check_continuous(&curve, &r.name(feature))?;
+    Ok(curve)
 }
 
 /// The length (mm) of a path as [`resolve_path`] measures it, resolved the
@@ -2036,7 +2086,7 @@ pub(crate) fn resolve_path_length(r: &mut impl Resolver, path: &PathRef) -> Resu
             Ok(path_curve(r, path)?.length())
         }
         PathRef::FeatureCurve(feature) => {
-            let curve = r.feature_curve(*feature)?;
+            let curve = continuous_feature_curve(r, *feature)?;
             Ok(super::intersection_curve::CurveChain::new(&curve)?.length())
         }
         PathRef::Spatial(spatial) => {
@@ -2665,7 +2715,13 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
     }
 
     fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
-        EvalContext::mount(self, feature, name)
+        let frame = EvalContext::mount(self, feature, name)?;
+        // A frame of another component's part by its link (mitcad#6939): as
+        // a datum, moved into the feature's coordinates.
+        Ok(match self.datum_placement(feature)? {
+            Some(transform) => transform.after(&frame),
+            None => frame,
+        })
     }
 
     fn feature_curve(
@@ -2745,11 +2801,12 @@ pub(crate) fn spatial_entity_in<K: Kernel>(
 }
 
 impl<K: Kernel> EvalContext<'_, K> {
-    /// The placement of a construction datum or a sketch of another
-    /// component by the feature's `datum_links` (mitcad#1035, mitcad#1039):
-    /// from that component's coordinates into the feature's. None without
-    /// a link; an error when the link's source shows another component than
-    /// the datum's or sketch's.
+    /// The placement of a construction datum, a sketch or a part's mount
+    /// frames of another component by the feature's `datum_links`
+    /// (mitcad#1035, mitcad#1039, mitcad#6939): from that component's
+    /// coordinates into the feature's. None without a link; an error when
+    /// the link's source shows another component than the datum's, sketch's
+    /// or part's.
     pub(crate) fn datum_placement(&mut self, uid: FeatureUid) -> Result<Option<Transform>, String> {
         let Some(link) = self.datum_links.get(&uid).cloned() else {
             return Ok(None);
@@ -2757,8 +2814,10 @@ impl<K: Kernel> EvalContext<'_, K> {
         let name = self.feature_name(uid);
         let (component, transform) = self.linked(&link).map_err(|e| format!("{name}: {e}"))?;
         match self.env.feature(uid).map(|f| f.component) {
-            Some(own) if own != component => Err(format!(
-                "{name} is in component {own}, not in {component} where its link leads"
+            Some(own) if own != component => Err(crate::notice::said(
+                "the link of the picked geometry leads to another component than the one it is \
+                 in: pick it again",
+                format!("{name} is in component {own}, not in {component} where its link leads"),
             )),
             _ => Ok(Some(transform)),
         }
@@ -2925,7 +2984,7 @@ impl<K: Kernel> EvalContext<'_, K> {
             });
         }
         let failed = result.is_some_and(|r| !r.status.is_ok());
-        let curve = match output.and_then(|o| o.curve.clone()) {
+        let curve = match output.and_then(|o| o.extras.curve.clone()) {
             Some(curve) if !failed => curve,
             _ => return Err(format!("{name} has no curve at this point of the timeline")),
         };
@@ -2946,13 +3005,15 @@ impl<K: Kernel> EvalContext<'_, K> {
     /// A mount frame of a derived part before this one (mitcad#375), in
     /// the coordinates of that part's component; or the middle of one of
     /// its sides between its slots (mitcad#2002, `build/side_middle.rs`).
+    /// The feature's own references ([`Self::plane`], [`Self::axis`],
+    /// [`Self::point`]) also move it by its link.
     pub fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
         let result = self.env.result_of(feature);
         let output = result.and_then(|r| r.output.clone());
         self.reads
             .push(Read::Output(feature, output.as_ref().map(|o| o.version)));
         let failed = result.is_some_and(|r| !r.status.is_ok());
-        let frames = output.as_ref().and_then(|o| o.mounts.clone());
+        let frames = output.as_ref().and_then(|o| o.extras.mounts.clone());
         match frames {
             Some(frames) if !failed => crate::build::frame_or_side_middle(&frames, name)
                 .ok_or_else(|| format!("{} has no frame {name}", self.feature_name(feature))),

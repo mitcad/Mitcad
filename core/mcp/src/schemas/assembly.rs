@@ -55,6 +55,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "update_assembly_projections",
     // Re-attach's Use Proposed (mitcad#3643).
     "reattach_feature",
+    // Keep as Placement (mitcad#6688).
+    "fold_occurrence_move",
 ];
 
 /// MCP's form of `insert_component` (`command_class_with` in
@@ -255,9 +257,10 @@ fn components(name: &str) -> Option<Value> {
                 "component": component(),
                 "parameters": {"type": "object", "default": {}, "additionalProperties": {"type": ["number", "string", "boolean", "null"]}, "description": "{option: an expression of this design's parameters or a number; true or false for a boolean option}; null removes the component's own value, so the configuration row's holds"},
                 "config": text("Another configuration row to start from (not for a BUILD part: build_edit sets its row)"),
-                "occurrence": text("One occurrence of the component only (uid, name or path); component may then be left out")
+                "occurrence": text("One occurrence of the component only (uid, name or path); component may then be left out"),
+                "modeled_threads": {"type": "boolean", "description": "A library component's threads modeled (true) or thread data only (false); left out: as they are. For a component whose configure answer has modeled_threads other than null"}
             },
-            "examples": [{"cmd": "set_component_parameters", "component": "Shelf board", "parameters": {"length": "600 mm", "holes": null}}, {"cmd": "set_component_parameters", "occurrence": "Shelf board:2", "parameters": {"length": "800 mm"}}]
+            "examples": [{"cmd": "set_component_parameters", "component": "Shelf board", "parameters": {"length": "600 mm", "holes": null}}, {"cmd": "set_component_parameters", "occurrence": "Shelf board:2", "parameters": {"length": "800 mm"}}, {"cmd": "set_component_parameters", "component": "ISO 4762 M6x20", "modeled_threads": true}]
         }),
         "set_occurrence_parameters" => json!({
             "description": "Sets the values an occurrence of an inserted component keeps of its own: its source's user parameters marked per_occurrence (a label's text). The occurrence moves to the variant of its component in those values (one the design has, else a new one named after them); a component left without occurrences goes. Result: as set_component_parameters' with occurrence.",
@@ -360,14 +363,15 @@ fn components(name: &str) -> Option<Value> {
                 "link": flag(true, "Linked (read only, its bodies read again from the version recorded); false: a copy of its design with its history"),
                 "transform": transform("Where it is placed; default at the origin"),
                 "name": text("The component's name; default its designation"),
-                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\", \"at\": {\"occurrence\", \"geometry\" or \"frame\" (the name of a mount frame there, a hole's for a pin), \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\", \"size\": \"by_diameter\" (a pin's size from its hole's diameter)}; model_reference {\"section\": \"Mount frames\"} and {\"section\": \"Placing on a hole frame\"}. The mount_preview query with the same fields shows the placement first"},
+                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\", \"at\": {\"occurrence\", \"geometry\" or \"frame\" (the name of a mount frame there, a hole's for a pin), \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\", \"size\": \"by_hole\" (the size of a pin, a pipe's end or a screw follows the hole: its thread, else its diameter; no size that fits leaves the size and says why in size_problem) or \"by_diameter\" (the same, refused when no size fits); left out: the size the options give. The answer's mount.size says by what it was chosen (by: thread or diameter) and which hole gave it (from)}; model_reference {\"section\": \"Mount frames\"} and {\"section\": \"Placing on a hole frame\"}. The mount_preview query with the same fields shows the placement first"},
                 "path": text("A design file instead of library (refused through MCP)"),
                 "base": text("The folder of a relative path (refused through MCP)"),
                 "copy_into_project": flag(false, "A design file copied into the project first (refused through MCP)"),
                 "parts": {"type": "object", "description": "Chosen parts of a linked design file (refused through MCP)"},
                 "config": text("The configuration row of a linked design file (path) to start from (refused through MCP); a library's row is library.config"),
                 "show_origins": {"type": "boolean", "description": "The new component's origin and joint origins shown; left out: hidden for a library's component, shown for a design file's"},
-                "ground_first": flag(false, "As the application's own inserts: a free placement (no mount) into an active component with no occurrences yet is grounded as the base, in the insert's undo step; the answer's grounded names it")
+                "ground_first": flag(false, "As the application's own inserts: a free placement (no mount) into an active component with no occurrences yet is grounded as the base, in the insert's undo step; the answer's grounded names it"),
+                "modeled_threads": flag(false, "A library component's threads modeled in its bodies instead of thread data only (Modeled Threads); refused for a component without a cosmetic thread, which configure's modeled_threads: null says. A thread that cannot be modeled stays cosmetic, and a warning of its feature or the answer's link_messages says so")
             },
             "required": [],
             "examples": [
@@ -407,6 +411,16 @@ fn components(name: &str) -> Option<Value> {
             },
             "required": ["uid"],
             "examples": [{"cmd": "reattach_feature", "uid": "F12"}]
+        }),
+        // Keep as Placement (mitcad#6688).
+        "fold_occurrence_move" => json!({
+            "description": "Keep as Placement: deletes a Move of components (move_occurrence) and keeps the place it gives each of them as the component's own placement, all in one undo step; nothing moves. Result: deleted (the Move), occurrences (occurrence, name, transform).",
+            "properties": {
+                "feature": feature_uid("The Move (move_occurrence)")
+            },
+            "required": ["feature"],
+            "examples": [{"cmd": "fold_occurrence_move", "feature": "F7"}],
+            "restrictions": ["Refused, naming it, while another feature places a component too or a feature before the Move uses where one is (a joint, a constraint, a rigid group, a cut or geometry linked across components), and for a grounded component."]
         }),
         _ => return None,
     };

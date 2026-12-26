@@ -117,6 +117,7 @@ fn an_elliptical_arc_is_tangent_to_lines_and_splines_only_at_its_ends() {
     let b = s.add_point(12.0, 5.0);
     let line = s.add_line(a, b).unwrap();
     assert!(s.add_constraint(Tangent(line, arc)).is_err());
+    assert!(s.add_constraint(Tangent(arc, line)).is_err());
     // A circle or circular arc touches an elliptical arc anywhere, also
     // where it shares no end with it (mitcad#3235); the circle's own
     // tangency is tested in ellipse_round_tangent_3235.

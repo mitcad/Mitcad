@@ -68,6 +68,7 @@
 #include "render/RenderWorkerFailure.hpp"
 #include "webbrowser/BrowserDiagnostics.hpp"
 #include "webbrowser/BrowserModuleLoad.hpp"
+#include "../mcp/LogNames.hpp"
 
 // The Rust panic hook's sink (core/ffi/src/panic_note.rs).
 extern "C" void mitcad_set_panic_sink(void (*sink)(const char* message, std::size_t length));
@@ -79,8 +80,6 @@ namespace {
 constexpr int kKeptReports = 20;
 // Recent actions kept for reports.
 constexpr int kActions = 32;
-// The log ring's newest lines a report offers (mitcad#269).
-constexpr int kReportLogLines = 150;
 // The log ring's lines a design's zip takes (mitcad#1795): all it keeps.
 constexpr int kZipLogLines = 5000;
 // Whether the start offers the crashes of earlier runs.
@@ -180,6 +179,19 @@ void keepBeside(QWidget* form, const QRect& chat) {
   }
   form->move(x, frame.top());
   qInfo().noquote() << QStringLiteral("Send Feedback: the form moved beside the chat");
+}
+
+// The names a report's log is masked for (mitcad#6885): those this run has
+// read, the recent files and the projects MitCad knows (mitcad#3072: Open
+// Recent, the Open dialog and the Projects panel list them by their
+// folders' names).
+report::KnownNames knownNames() {
+  report::KnownNames names = report::rememberedNames();
+  names.files << QSettings().value(recent::recentFilesKey()).toStringList();
+  for (const QString& root : ProjectsSettings::load().known) {
+    names.projects << QFileInfo(QDir::cleanPath(root)).fileName();
+  }
+  return names;
 }
 
 } // namespace
@@ -871,14 +883,12 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
   }
   // The log ring's newest lines (mitcad#269), left out unless the user
   // checks them; the debug log's latest file likewise.
-  const std::vector<mcp::LogLine> recent = mcp::logLines(0, kReportLogLines);
+  const std::vector<mcp::LogLine> recent = mcp::logLines(0, mcp::kReportLogLines);
   if (!recent.empty()) {
-    QStringList lines;
-    for (const mcp::LogLine& line : recent) {
-      lines << mcp::formatLogLine(line);
-    }
+    // Its designs', projects', components' and files' names too, as in the
+    // design's zip (mitcad#6885).
     masked.sections << report::Section{QStringLiteral("log"), QStringLiteral("Recent log"),
-                                       report::mask(lines.join(QLatin1Char('\n')), context), false, true, true};
+                                       report::maskedLog(recent, knownNames(), context), false, true, true};
   }
   const QString logFile = DebugLog::instance().latestFile();
   // Include the logs (mitcad#1896): this session's file and the previous
@@ -922,6 +932,13 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
                                       shotFile, sessionLogs, true, importedFile);
   }
   report::CloudPreview cloud = toCloud ? cloudPreview(files) : report::CloudPreview();
+  if (m_windowClosed) {
+    // Closed while the policy was read (mitcad#6498): nothing is asked.
+    if (!design.path.isEmpty() && design.error.isEmpty()) {
+      QFile::remove(design.path);
+    }
+    return false;
+  }
   // A region's screenshot is for the developers only (mitcad#2616): its
   // Who Sees It starts private unless an organisation's policy decides.
   if (toCloud && screenshotPrivate && cloud.organisation.isEmpty()) {
@@ -937,7 +954,8 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
   if (!design.path.isEmpty() && design.error.isEmpty() && !withDesign) {
     // Made for the preview only.
     QFile::remove(design.path);
-    qInfo().noquote() << QStringLiteral("Report design zip removed: %1").arg(QFileInfo(design.path).fileName());
+    qInfo().noquote() << QStringLiteral("Report design zip removed: %1")
+                             .arg(logname::file(QFileInfo(design.path).fileName()));
   }
   if (!sent) {
     qInfo().noquote() << QStringLiteral("Report not sent: the preview was cancelled");
@@ -972,38 +990,13 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
   }
   // The bundled run log (when asked for) is always redacted. The separately requested
   // session logs below still come from disk.
-  std::vector<mcp::LogLine> ringLines = withRunLog ? mcp::logLines(0, kZipLogLines) : std::vector<mcp::LogLine>();
-  QStringList knownFiles = QSettings().value(recent::recentFilesKey()).toStringList();
-  // The projects' names (mitcad#3072): the ones MitCad knows (Open Recent,
-  // the Open dialog and the Projects panel list them by their folders'
-  // names) and the ones this run opened.
-  QStringList knownProjects;
-  for (const QString& root : ProjectsSettings::load().known) {
-    knownProjects << QFileInfo(QDir::cleanPath(root)).fileName();
-  }
-  for (const mcp::LogLine& line : ringLines) {
-    if (line.text.startsWith(QLatin1String("Opened ")) || line.text.startsWith(QLatin1String("Saved "))) {
-      // Also cover paths since dropped from the menu during this run.
-      const QString logged = line.text.mid(line.text.indexOf(QLatin1Char(' ')) + 1);
-      if (QDir::isAbsolutePath(logged)) {
-        knownFiles << logged;
-      }
+  if (withRunLog) {
+    const std::vector<mcp::LogLine> lines = mcp::logLines(0, kZipLogLines);
+    if (!lines.empty()) {
+      const QString text = report::maskedLog(lines, knownNames(), report::currentMaskContext());
+      extra.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("mitcad-report/log.txt")},
+                               {QStringLiteral("text"), text + QLatin1Char('\n')}});
     }
-    const QString project = report::loggedProjectName(line.text);
-    if (!project.isEmpty()) {
-      knownProjects << project;
-    }
-  }
-  const report::DesignZipLogMasker masker(knownFiles, knownProjects);
-  QStringList lines;
-  for (mcp::LogLine& line : ringLines) {
-    line.text = masker.maskMessage(line.text);
-    lines << mcp::formatLogLine(line);
-  }
-  if (!lines.isEmpty()) {
-    const QString text = report::mask(lines.join(QLatin1Char('\n')), report::currentMaskContext());
-    extra.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("mitcad-report/log.txt")},
-                             {QStringLiteral("text"), text + QLatin1Char('\n')}});
   }
   // The session logs asked for (mitcad#1896), as they are on disk.
   for (const QString& log : sessionLogs) {
@@ -1041,16 +1034,17 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
                     : entry);
     }
     qInfo().noquote() << QStringLiteral("Report design zip: %1, %2 bytes; files %3")
-                             .arg(path)
+                             .arg(logname::file(path))
                              .arg(zip.size)
-                             .arg(files.join(QStringLiteral(", ")));
+                             .arg(logname::file(files).join(QStringLiteral(", ")));
     for (const QString& kind : {QStringLiteral("missing"), QStringLiteral("left_out")}) {
       QStringList names;
       for (const QJsonValue& name : answer.value(kind).toArray()) {
         names << name.toString();
       }
       if (!names.isEmpty()) {
-        qInfo().noquote() << QStringLiteral("Report design zip %1: %2").arg(kind, names.join(QStringLiteral(", ")));
+        qInfo().noquote() << QStringLiteral("Report design zip %1: %2")
+                                 .arg(kind, logname::file(names).join(QStringLiteral(", ")));
       }
     }
   } catch (const std::exception& e) {
@@ -1340,16 +1334,7 @@ report::Report ReportCenter::crashReport(const report::CrashReport& crash, int e
                      ? QStringLiteral("Crash: %1%2 [mitcad-%3]").arg(crash.signal, where, report.key)
                      : QStringLiteral("Crash of the %1: %2%3 [mitcad-%4]")
                            .arg(processLabel(crash.process), crash.signal, where, report.key);
-  QStringList what;
-  what << QStringLiteral("MitCad %1 (%2, %3) crashed: %4 at address %5.")
-              .arg(crash.version, processLabel(crash.process), crash.platform, crash.signal, crash.address);
-  what << QStringLiteral("Time: %1").arg(QDateTime::fromSecsSinceEpoch(crash.time).toUTC().toString(Qt::ISODate));
-  if (!crash.message.isEmpty()) {
-    what << crash.message;
-  }
-  if (earlier > 0) {
-    what << QStringLiteral("(%1 earlier crash(es) not reported)").arg(earlier);
-  }
+  const QStringList what = report::crashWhatHappened(crash, processLabel(crash.process), earlier);
   report.sections << report::Section{QStringLiteral("description"), QStringLiteral("What I was doing"), QString(),
                                      true, false, true};
   report.sections << report::Section{QStringLiteral("error"), QStringLiteral("What happened"),
@@ -1441,6 +1426,9 @@ void ReportCenter::offerNext() {
   m_offering = true;
   const Offer offer = m_offers.takeFirst();
   showOffer(offer);
+  if (m_windowClosed) {
+    return; // not seen: offered again at the next start
+  }
   markOffered(offer.files);
   m_offering = false;
 }
@@ -1458,6 +1446,9 @@ bool ReportCenter::showOffer(const Offer& offer) {
   box.setText(offer.message);
   // MitCad Cloud (mitcad#1961): the issue of the same fault, when known.
   const QJsonObject known = cloudOn() ? knownIssue(offer.report.key) : QJsonObject();
+  if (m_windowClosed) {
+    return false;
+  }
   if (!known.isEmpty()) {
     box.setInformativeText(knownIssueText(known) + QLatin1Char(' ') +
                            tr("You will see everything the report contains, choose who sees each part, and can "

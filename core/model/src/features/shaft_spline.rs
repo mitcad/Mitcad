@@ -37,7 +37,7 @@
 //! segments (`F7:flank_a(3)`), the sweep's ends `start` and `end`.
 
 /// The standards' sizes and the splines' outlines.
-pub mod profile;
+pub use mitcad_model_leaves::features::shaft_spline::profile;
 
 use serde::{Deserialize, Serialize};
 
@@ -49,8 +49,8 @@ use super::geom_ref::GeomRef;
 use super::mapping::map_params;
 use super::seat::Seat;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::datum::{DatumPlane, Vec3};
 use crate::ids::{BodyUid, FeatureUid};
@@ -515,7 +515,13 @@ fn mate_def<K: Kernel>(
         .cloned()
         .ok_or("the shaft's spline it mates with no longer exists")?;
     let FeatureDef::ShaftSpline(def) = &entry.def else {
-        return Err("the mate is not a shaft spline".to_owned());
+        // Another component's: also a mate Replace Component found nothing
+        // for (mitcad#6486).
+        return Err(if link.is_some() {
+            "the component it mates with has no such spline: pick the shaft's spline".to_owned()
+        } else {
+            "the mate is not a shaft spline".to_owned()
+        });
     };
     if def.mate.is_some() {
         return Err("the mate is itself a mating spline: pick the shaft's spline".to_owned());
@@ -548,7 +554,7 @@ fn mate_def<K: Kernel>(
             let made = result.is_some_and(|r| r.status.is_ok());
             let own = output
                 .as_ref()
-                .and_then(|o| o.mounts.as_ref())
+                .and_then(|o| o.extras.mounts.as_ref())
                 .and_then(|m| m.get(MOUNT).copied())
                 .filter(|_| made)
                 .ok_or(
@@ -568,6 +574,17 @@ fn angle_about(axis_up: Vec3, x_axis: Vec3, direction: Vec3) -> Option<f64> {
     let y_axis = cross(axis_up, x_axis);
     let (x, y) = (dot(direction, x_axis), dot(direction, y_axis));
     (x.hypot(y) > 1.0e-9).then(|| y.atan2(x))
+}
+
+/// The `angle` that puts tooth 1 (space 1) of a spline cut about `axis`
+/// along the x axis of `frame`, a spline's frame ([`MOUNT`]) in the same
+/// coordinates; None when that runs along the axis.
+pub(crate) fn tooth_angle(axis: Vec3, frame: &Transform) -> Option<f64> {
+    let (axis_up, _) = canonical(axis);
+    let x_axis = DatumPlane::from_normal([0.0; 3], axis_up, None)
+        .frame()
+        .x_axis;
+    angle_about(axis_up, x_axis, std::array::from_fn(|r| frame.linear[r][0]))
 }
 
 /// A spline's frame ([`MOUNT`]): at `origin` on the axis, x through tooth 1
@@ -654,6 +671,10 @@ impl FeatureInfo for ShaftSplineDef {
                         "the mate is itself a mating spline: pick the shaft's spline".to_owned(),
                     );
                 }
+                // Another component's fails on the timeline, as its other
+                // faults do: so a mate Replace Component found nothing for
+                // stays, naming the replacement (mitcad#6486).
+                _ if self.mate_link.is_some() => {}
                 _ => return Err("the mate is not a shaft spline".to_owned()),
             }
         }
@@ -668,6 +689,14 @@ impl FeatureInfo for ShaftSplineDef {
             return own_lengths(&def).map(|_| ());
         }
         Values::new(&def, &def).map(|_| ())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 
@@ -716,8 +745,7 @@ impl<K: Kernel> Evaluate<K> for ShaftSplineDef {
         if let Some(mate) = mate_frame {
             // Another component's shaft: its tooth 1 where the two are
             // assembled, measured about this bore's axis.
-            let tooth = std::array::from_fn(|r| mate.linear[r][0]);
-            values.angle = angle_about(axis_up, x_axis, tooth).ok_or(
+            values.angle = tooth_angle(frame.axis, &mate).ok_or(
                 "the shaft's spline lies across the bore where the two are assembled: place the hub on the shaft",
             )?;
         }
@@ -818,8 +846,8 @@ impl<K: Kernel> Evaluate<K> for ShaftSplineDef {
         };
         // Tooth 1's frame, which a mating spline of another component
         // reads (mitcad#2708).
-        output.mounts.insert(
-            MOUNT.to_owned(),
+        output.extras.mount(
+            MOUNT,
             spline_frame(frame.origin, frame.axis, axis_up, x_axis, values.angle),
         );
         Ok(output)
@@ -946,6 +974,35 @@ mod tests {
         assert!((column(0)[1] - 1.0).abs() < 1e-15 && column(0)[0].abs() < 1e-15);
         assert_eq!(column(2), [0.0, 0.0, -1.0]);
         assert!((angle_about(up, x, column(0)).unwrap() - a).abs() < 1e-15);
+    }
+
+    #[test]
+    fn a_splines_frame_gives_its_angle_back() {
+        // Whichever way the axis runs (mitcad#6486): the angle is written
+        // into a hub's spline whose mate goes.
+        for axis in [
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0],
+            [1.0, 0.0, 0.0],
+            [0.0, -0.6, 0.8],
+        ] {
+            let (up, _) = canonical(axis);
+            let x = DatumPlane::from_normal([0.0; 3], up, None).frame().x_axis;
+            for angle in [0.0, 0.7, -2.5] {
+                let frame = spline_frame([3.0, 4.0, 5.0], axis, up, x, angle);
+                let back = tooth_angle(axis, &frame).unwrap();
+                assert!((back - angle).abs() < 1e-14, "{axis:?} {angle}: {back}");
+            }
+        }
+        // Tooth 1 along the axis: none.
+        let across = spline_frame(
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            0.0,
+        );
+        assert_eq!(tooth_angle([1.0, 0.0, 0.0], &across), None);
     }
 
     #[test]

@@ -31,7 +31,8 @@ use mitcad_model::Project;
 use mitcad_model::file::settings::ProjectSettings;
 use mitcad_model::file::{
     brep_references, empty_design, empty_design_for, empty_design_from_preset, empty_design_in,
-    empty_design_start, parse_length_unit, rename_retrying, write_atomically,
+    empty_design_start, empty_design_with_material, parse_length_unit, rename_retrying,
+    write_atomically,
 };
 use mitcad_model::project_policy::StartPreset;
 use serde_json::{Value, json};
@@ -522,7 +523,25 @@ impl ProjectRepo {
                 ));
             }
         };
+        // `material`: the empty design's root starts with this default
+        // material (mitcad#6570, the application's Default material for new
+        // designs), `mitcad/<id>` or `user/<id>`; not with `text`.
+        let material = match command.get("material") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(key)) => mitcad_model::StartMaterial::find(key)
+                .map_err(|e| VcsError::Command(format!("\"material\": {e}")))?,
+            Some(_) => {
+                return Err(VcsError::Command(
+                    "\"material\" is a material's place and id".to_owned(),
+                ));
+            }
+        };
         let design = match command.get("text").and_then(Value::as_str) {
+            Some(_) if command.get("material").is_some_and(|m| !m.is_null()) => {
+                return Err(VcsError::Command(
+                    "\"material\" is for an empty design, not with \"text\"".to_owned(),
+                ));
+            }
             Some(_) if ground_first => {
                 return Err(VcsError::Command(
                     "\"ground_first\" is for an empty design, not with \"text\"".to_owned(),
@@ -548,6 +567,15 @@ impl ProjectRepo {
                     .map_err(|e| VcsError::Command(format!("\"text\" is not a design: {e}")))?;
                 design.to_owned()
             }
+            None if material.is_some() => empty_design_with_material(
+                units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
+                preset.unwrap_or(StartPreset::BuiltIn(
+                    mitcad_model::policy::DesignPreset::Hybrid,
+                )),
+                display.as_ref(),
+                ground_first,
+                material.as_ref(),
+            ),
             None if ground_first => empty_design_start(
                 units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
                 preset.unwrap_or(StartPreset::BuiltIn(
@@ -911,6 +939,19 @@ impl ProjectRepo {
             }
         }
         let author = self.ready(command)?;
+        // Only whether it would be refused (mitcad#6695: asked before the
+        // design's copy is written into another project).
+        if command
+            .get("dry_run")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            let mut value = refused_answer();
+            value["path"] = json!(path);
+            value["deleted_designs"] = json!(designs);
+            value["dry_run"] = json!(true);
+            return Ok((value, None));
+        }
         if let Some(project) = Project::open(&root) {
             for design in &designs {
                 let _ = project.remove_local_state(&root.join(design));
@@ -949,6 +990,10 @@ pub(crate) fn describe(name: &str, answer: &Value) -> Option<String> {
         "create_folder" => writeln!(out, "Made the folder {}", field("path")),
         "new_design" => writeln!(out, "Made the design {}", field("path")),
         "move" => writeln!(out, "Moved {} to {}", field("from"), field("to")),
+        "delete" if answer["dry_run"] == true => {
+            let _ = writeln!(out, "Would delete {}", field("path"));
+            return Some(out);
+        }
         "delete" => writeln!(out, "Deleted {}", field("path")),
         // Other files of a project (mitcad#2204).
         "add_files" => {

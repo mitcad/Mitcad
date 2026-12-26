@@ -15,9 +15,10 @@
 # line or point included (a line's also those of its end points), and draws those the Sketch Palette hides; the
 # pointer reaches a revealed value, which a click selects and a
 # double-click edits; leaving them, a tool, a drag and Finish Sketch end
-# the reveal, and the palette's boxes stay as they were; A shows both from
-# each of the three states with one hidden and hides both when both are
-# shown, the boxes following, while a value field takes the letter as text.
+# the reveal, and the palette's boxes stay as they were; A steps
+# through both hidden, dimensions only, constraints only and both shown
+# (mitcad#6970, GitHub mitcad/Mitcad#1978), also on from a change in the
+# palette, the boxes following, while a value field takes the letter as text.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-hover-reveal-test.sh

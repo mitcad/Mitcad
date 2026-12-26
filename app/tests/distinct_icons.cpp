@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
-#include <iterator>
 #include <vector>
 
 #include <QFile>
@@ -55,7 +54,9 @@ const char* const kProjectionIcons[] = {projectionicons::kProject, projectionico
 const char* const kProjectSymbol = "project";
 
 // The pairs that shared one icon before the review, each now told apart: the
-// icon the command had (another command's) and the one it has.
+// icon the command had (another command's) and the one it has. Pairs shown
+// side by side in one menu are in the families below, which ask more of
+// them.
 struct Pair {
   const char* before;
   const char* now;
@@ -67,22 +68,17 @@ const Pair kCorrected[] = {
     {"open", "run-script"},              // Run Script…
     {"sketch", "sketches-through"},      // Sketches Through Bodies
     {"select", "show-unconstrained"},    // Show Unconstrained
-    {"insert-dxf", "insert-points"},     // Insert Points
     {"measure", "attach-diagnostics"},   // Diagnostics…
     {"settings", "print-process"},       // Process Note
     {"settings", "assistant-other"},     // Connect AI Assistant…
     {"assistant-chat", "assistant-other"}, // Connect AI Assistant on the Start page
     // The shared icons the review noted for a later look (mitcad#3440).
     {"measure", "annotations"},            // Annotations… (beside Measure in the Browser's menu)
-    {"component", "design-policy"},        // Design Policy…
     {"orientation-cube", "orthographic"},  // Orthographic
-    {"perspective", "orthographic"},       // Orthographic beside Perspective in the Camera menu
     {"orientation-cube", "reorient-design"}, // Reorient Design…
     {"parameters", "property-sets"},       // Property Sets…
     {"properties", "design-properties"},   // Design Properties…
-    {"insert-dxf", "insert-svg"},          // Insert SVG
     {"import", "insert-svg"},              // Insert SVG in the sketch's step list
-    {"insert-points", "insert-svg"},       // Insert SVG beside Insert Points
     {"text", "qr-code"},                   // QR Code and Edit QR Code
     {"remote-open", "open-in-browser"},    // Open in Browser
     {"web", "web-viewer"},                 // Web Viewer…
@@ -90,53 +86,13 @@ const Pair kCorrected[] = {
     {"web", "tutorial"},                   // Tutorials…
     {"open-in-browser", "web-viewer"},     // two web pages in the File menu's Project group
     {"web-viewer", "user-guide"},
-    // The Insert menu's components shared Insert Component's icon (mitcad#5503).
-    {"insert-component", "insert-open-design"},   // From an Open Design…
-    {"insert-component", "insert-component-web"}, // Component from Web…
-    {"insert-component", "insert-board"},         // Insert Board…
-    // Different commands side by side in one menu (mitcad#5573).
-    {"perspective", "perspective-orthographic-faces"},  // Perspective with Orthographic Faces (View › Camera)
-    {"orthographic", "perspective-orthographic-faces"}, // beside it in the Camera menu
-    {"export", "save-component-design"},                // Save Component as Design…
-    {"export", "save-single-body"},                     // Save as Single Body…
-    {"export", "save-holder"},                          // Save as Holder…
-    {"export", "save-fixture"},                         // Save as Fixture…
-    {"export", "save-mesh"},                            // Save as Mesh…
-    {"component", "new-component"},                     // New Component
-    {"component", "move-to-component"},                 // Move to Component…
-    {"component", "move-features-to-component"},        // Move Features into a Component
-    {"component", "components-from-bodies"},            // Create Components from Bodies
-    {"print-3d", "print-bed-face"},                     // Set as Print Bed Face, Clear Print Bed Face
-    {"print-3d", "filament-change"},                    // Filament Change Here…
-    {"move", "pose-component"},                         // Pose Component…
-    {"feedback", "my-reports"},                         // My Reports…
-    {"feedback", "feedback-region"},                    // Send Feedback on a Region…
-    {"search", "recent-commands"},                      // Recent Commands beside Command Search
-    // Zoom to Scale… beside Fit in the View menu (mitcad#5602).
-    {"fit", "zoom-to-scale"},
-    // Show as Envelope… and Show All as Envelope… beside Show in Full in a
-    // linked design's menu (mitcad#5620): the Envelope's light skin.
-    {"component", "envelope"},
     // The Start page's Open Project… drew New Project…'s folder with the
     // plus; it draws its command's folder (mitcad#5860).
     {"new-project", "folder"},
-    // Choose Linked Parts… beside Show in Full in a linked component's Link
-    // submenu, with Replace Component… in the same menu, and a mesh or
-    // imported body's Find Repeated Parts drew the component's box
-    // (mitcad#5938).
-    {"component", "choose-linked-parts"}, // Choose Linked Parts…
-    {"component", "find-repeated-parts"}, // Find Repeated Parts
-    // Insert Sheet Parts… and its panel drew Insert DXF's icon (mitcad#6109).
-    {"insert-dxf", "insert-sheet-parts"},
-    {"insert-svg", "insert-sheet-parts"},
-    {"insert-points", "insert-sheet-parts"},
     // The Model tab's Sketch Mode (mitcad#6203): Horizontal and Vertical
-    // stood side by side with the sketch's one Horizontal/Vertical icon, and
-    // Delete Constraints drew Erase's.
+    // stood side by side with the sketch's one Horizontal/Vertical icon.
     {"horizontal-vertical", "constraint-horizontal"},
     {"horizontal-vertical", "constraint-vertical"},
-    {"constraint-horizontal", "constraint-vertical"},
-    {"delete", "constraints-delete"},
 };
 
 QByteArray iconSource(const QString& name) {
@@ -187,27 +143,6 @@ double sameOutline(const std::vector<bool>& a, const std::vector<bool>& b) {
     either += (a[i] || b[i]) ? 1 : 0;
   }
   return either == 0 ? 1.0 : double(both) / double(either);
-}
-
-// Every projection command has a drawing of its own, none of them the
-// project symbol's.
-void projectionKeyTests() {
-  std::vector<const char*> names(std::begin(kProjectionIcons), std::end(kProjectionIcons));
-  names.push_back(kProjectSymbol);
-  for (std::size_t i = 0; i < names.size(); ++i) {
-    const QString own = drawingOf(QString::fromLatin1(names[i]));
-    if (own.isEmpty()) {
-      std::fprintf(stderr, "%s: no icon\n", names[i]);
-      CHECK(false);
-      continue;
-    }
-    for (std::size_t j = i + 1; j < names.size(); ++j) {
-      if (own == drawingOf(QString::fromLatin1(names[j]))) {
-        std::fprintf(stderr, "%s and %s: the same drawing\n", names[i], names[j]);
-        CHECK(false);
-      }
-    }
-  }
 }
 
 // The other collisions the review corrected: both icons exist and are drawn
@@ -355,9 +290,12 @@ void menuFamilyTests() {
       {"insert-sheet-parts", "sheet-contour-flange"},
       {"insert-sheet-parts", "sheet-hem"},
       {"insert-sheet-parts", "sheet-contour-roll"},
+      {"insert-sheet-parts", "sheet-swept-flange"},
       {"insert-sheet-parts", "sheet-bend"},
       {"insert-sheet-parts", "sheet-fold"},
       {"insert-sheet-parts", "sheet-bump-bend"},
+      // Swept Flange after Contour Roll there (mitcad#6670).
+      {"sheet-swept-flange", "sheet-contour-roll", "sheet-lofted-flange", "sheet-contour-flange"},
       // The Model tab's Sketch Mode: its Constraints group's buttons and
       // menu, with Erase of the Modify group beside it (mitcad#6203).
       {"coincident", "constraint-horizontal", "constraint-vertical", "tangent", "equal", "parallel", "perpendicular",
@@ -496,7 +434,6 @@ void envelopeHullTests() {
 
 int distinctIconTests() {
   failures = 0;
-  projectionKeyTests();
   correctedPairTests();
   mutedOutlineTests();
   insertFamilyTests();

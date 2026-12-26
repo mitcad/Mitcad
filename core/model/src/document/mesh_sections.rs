@@ -108,30 +108,22 @@ impl<K: Kernel> Document<K> {
                 "sections in a series need a spacing other than 0".to_owned(),
             ));
         }
-        let depth = self.undo_depth();
-        let result = match target {
-            SectionTarget::WholeMesh(plane) => self.sections_across(&plane, body, tolerance, count),
-            target => self.sections_into(target, body, tolerance, count, spacing),
-        };
-        match result {
-            Ok(made) => {
-                let label = if made.sketches.len() > 1 {
-                    "Mesh Sections"
-                } else {
-                    "Mesh Section"
-                };
-                self.merge_undo(depth, label);
-                Ok(made)
-            }
-            Err(e) => {
-                while self.undo_depth() > depth {
-                    if self.undo().is_none() {
-                        break;
-                    }
+        self.all_or_nothing(|doc| {
+            let depth = doc.undo_depth();
+            let made = match target {
+                SectionTarget::WholeMesh(plane) => {
+                    doc.sections_across(&plane, body, tolerance, count)
                 }
-                Err(e)
-            }
-        }
+                target => doc.sections_into(target, body, tolerance, count, spacing),
+            }?;
+            let label = if made.sketches.len() > 1 {
+                "Mesh Sections"
+            } else {
+                "Mesh Section"
+            };
+            doc.merge_undo(depth, label);
+            Ok(made)
+        })
     }
 
     fn sections_into(

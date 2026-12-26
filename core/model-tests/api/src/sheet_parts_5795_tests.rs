@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::{ComponentUid, OccurrenceUid};
+use mitcad_model::test_support::cancelled_leaves_redo;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -394,13 +395,14 @@ fn parts_of_one_shape_are_occurrences_of_one_component() {
     let path = file(&drawing, "sheet-parts-same", "ells.dxf");
     let mut doc = Document::new(MockKernel::default());
     let made = command(&mut doc, source(&path));
-    let chosen: Vec<Value> = made["automatic"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| json!({"region": r, "layer": "ELL"}))
-        .collect();
-    assert_eq!(chosen.len(), 3, "{made}");
+    assert_eq!(made["automatic"].as_array().unwrap().len(), 3, "{made}");
+    // By their boxes, the unturned L first: the others are its copies.
+    let (first, turned, mirrored) = (
+        region_at(&made, [0.0, 0.0], 1),
+        region_at(&made, [160.0, 0.0], 1),
+        region_at(&made, [340.0, 0.0], 1),
+    );
+    let chosen = profiles(&[&first, &turned, &mirrored]);
     let parts = |same: bool| {
         json!({"cmd": "sheet.parts_from_sketch", "sketch": made["sketch"], "profiles": chosen,
                "layers": [{"name": "ELL", "thickness": 6, "material": "steel"}],
@@ -419,10 +421,15 @@ fn parts_of_one_shape_are_occurrences_of_one_component() {
         "{answer}"
     );
     // Each copy lies on its own drawn L: its corner where the drawing has
-    // one, on the sheet's plane (a mirrored one turned over in place).
-    for occurrence in occurrences {
+    // it, on the sheet's plane (the mirrored one turned over in place).
+    let corners = [[0.0, 0.0, 0.0], [200.0, 0.0, 0.0], [400.0, 0.0, 6.0]];
+    for (occurrence, corner) in occurrences.iter().zip(corners) {
         let t = placed_at(&doc, &occurrence["occurrence"]);
-        assert!(t[2].abs() < 1e-9 || (t[2] - 6.0).abs() < 1e-9, "{t:?}");
+        assert!(
+            (0..3).all(|k| (t[k] - corner[k]).abs() < 1e-6),
+            "{t:?}, drawn at {corner:?}"
+        );
+        assert_eq!(occurrence["mirrored"], corner[2] > 0.0, "{answer}");
     }
     command(&mut doc, json!({"cmd": "undo"}));
     // Kept apart when asked.
@@ -489,6 +496,42 @@ fn cancel_leaves_nothing() {
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(doc.features().count(), 0);
     assert_eq!(component_count(&doc), 0);
+}
+
+/// Cancelled when the source sketch is made and the drawing goes into it:
+/// the sketch goes, though the monitor is cancelled, and Redo offers the
+/// step the user had undone (mitcad#6786).
+#[test]
+fn a_source_whose_drawing_is_cancelled_leaves_redo() {
+    let path = file(&panels(), "sheet-parts-cancelled", "panels.dxf");
+    let command = source(&path).to_string();
+    cancelled_leaves_redo(
+        4,
+        || Document::new(MockKernel::default()),
+        |doc| doc.command(&command),
+    );
+}
+
+/// Cancelled while the parts are made, as the panel makes them (in one step
+/// with the source sketch's): the components and parameters made so far go,
+/// though the monitor is cancelled, the source sketch stays, and Redo offers
+/// the step the user had undone (mitcad#6792).
+#[test]
+fn parts_that_are_cancelled_leave_redo() {
+    let path = file(&panels(), "sheet-parts-parts-cancelled", "panels.dxf");
+    let sketched = || {
+        let mut doc = Document::new(MockKernel::default());
+        let made = command(&mut doc, source(&path));
+        (doc, made)
+    };
+    let (_, made) = sketched();
+    let side = region_at(&made, [0.0, 0.0], 3);
+    let lid = region_at(&made, [0.0, 150.0], 1);
+    let parts = json!({"cmd": "sheet.parts_from_sketch", "sketch": made["sketch"],
+                       "profiles": profiles(&[&side, &lid]), "layers": layers(),
+                       "texts": made["texts"], "with_source_step": true})
+    .to_string();
+    cancelled_leaves_redo(4, || sketched().0, |doc| doc.command(&parts));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/emboss.rs. The profile types are the
+// C++ half of core/ffi-kernel/src/kernel/emboss.rs. The profile types are the
 // ones the profile bridge generates.
 
 #include <memory>

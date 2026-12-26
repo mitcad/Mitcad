@@ -10,27 +10,29 @@
 // the open and is said, instead of ending MitCad.
 
 #include <exception>
+#include <utility>
 
 #include <QDebug>
 #include <QString>
 
 #include "framework/Json.hpp"
-#include "framework/ModelBusy.hpp"
+#include "framework/ModelBusyDrop.hpp"
 
 namespace mitcad {
 
 // Runs `step`. Returns empty when it ran; else the error a model command
 // threw out of it, logged with `what` (the step, in English) and returned
-// as a person reads it (errorText). ModelBusy is not caught: the input
-// guard (Application::notify) drops the input as for every other access
-// while a job computes.
+// as a person reads it (errorText). A ModelBusy drops the step, as the input
+// guard drops the input of every other access while a job computes: logged,
+// nothing said, empty returned, so what the step sets on its way tells the
+// caller that it did not run to its end, as for a cancelled open. It is
+// caught here because on macOS it does not reach Application::notify
+// (ModelBusyDrop.hpp, mitcad#6763).
 template <typename Step>
 QString runOpenStep(const QString& what, Step&& step) {
   try {
-    step();
+    dropWhenModelBusy(what, std::forward<Step>(step));
     return {};
-  } catch (const ModelBusy&) {
-    throw;
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Open: %1 stopped by an error: %2").arg(what, modelText(error));
     return errorText(error);

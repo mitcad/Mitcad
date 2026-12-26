@@ -56,7 +56,7 @@ QJsonObject DrawingWorkspace::viewPreviewCommand(ToolPicks picks) const {
       picks.camera = namedViewCamera(namedViews(), name);
     }
   }
-  QJsonObject command = m_tool->command(m_drawing, m_sheet, picks, options);
+  QJsonObject command = toolCommand(*m_tool, picks, options);
   // Only a view added (Section View's Local Section edits its view).
   if (command.value(QStringLiteral("cmd")).toString() != QStringLiteral("add_drawing_view") ||
       !command.contains(QStringLiteral("at"))) {

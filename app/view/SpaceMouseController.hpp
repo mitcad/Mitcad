@@ -113,7 +113,8 @@ private:
 // process), "3D mouse: button <n> runs <command>" (debug;
 // "3D mouse: button <n> has no command"), "3D mouse axes: tx …, ty …, tz …,
 // rx …, ry …, rz …; strongest <axis>: in Object mode the model …" (debug,
-// when the cap comes to rest; mitcad#1720) and after it "3D mouse axes at
+// when the cap comes to rest; mitcad#1720; "strongest <axis>, set to
+// <motion>" for an axis set to another motion, mitcad#6563) and after it "3D mouse axes at
 // once: up to <n> sent, <n> moved the view" (debug, mitcad#5095),
 // "3D mouse: the device's axes came one at a time in 2 motions along
 // several axes; its driver may keep only the axis moved most (its

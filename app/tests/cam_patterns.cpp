@@ -76,6 +76,14 @@ int camPatternsTests() {
   QJsonObject byTool = plates;
   byTool.insert(QStringLiteral("order"), QStringLiteral("by_tool"));
   CHECK(cam::patternWords(byTool) == QStringLiteral("3 copies, 50 mm apart along X, order by tool"));
+  // In the design's length unit (mitcad#6478).
+  CHECK(cam::patternWords(plates, QStringLiteral("mm")) ==
+        QStringLiteral("3 copies, 50 mm apart along X, order by operation"));
+  CHECK(cam::patternWords(plates, QStringLiteral("in")) ==
+        QStringLiteral("3 copies, 1.9685 in apart along X, order by operation"));
+  CHECK(cam::patternWords(grid, QStringLiteral("in")) ==
+        QStringLiteral("2 × 3 copies, 1.9685 in along X and 1.5945 in along Y, preserve order, copies 3, 5 skipped, a "
+                       "work offset each"));
 
   // Which pattern an operation is in; its operations in the setup's order.
   CHECK(cam::patternOfOperation(s, 9) == 0);
@@ -93,7 +101,10 @@ int camPatternsTests() {
   CHECK(added.size() == 2);
   CHECK(cam::patternsWithout(s, 0).isEmpty());
   CHECK(cam::patternsSuppressed(s, 0, true).at(0).toObject().value(QStringLiteral("suppressed")).toBool());
-  CHECK(!cam::patternsSuppressed(s, 0, false).at(0).toObject().contains(QStringLiteral("suppressed")));
+  // Unsuppress takes the mark off a suppressed one.
+  QJsonObject off = s;
+  off.insert(QStringLiteral("patterns"), cam::patternsSuppressed(s, 0, true));
+  CHECK(!cam::patternsSuppressed(off, 0, false).at(0).toObject().contains(QStringLiteral("suppressed")));
 
   // Out of its pattern: the first or the last only, never the only one.
   CHECK(cam::canLeavePattern(s, 8));

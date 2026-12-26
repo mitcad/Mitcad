@@ -40,6 +40,8 @@ applied in turn on the design opened once, check_design). Its
 manifest entry is made by `mitcad-cli library add` in a library of the
 work folder, so that the mount frames are listed as the application
 lists them, and copied with the design and its preview into --out; the
+threads that the script adds are modelled in the picture (mitcad#6716),
+and a design that `threaded` names as having one must have it. The
 description, the categories and the folder's sources are this file's.
 Nothing here knows what the designs are.
 """
@@ -115,6 +117,14 @@ def no_failed_feature():
     reads a report), with the timeline in the message when it fails."""
     return {"expect": {"query": {"query": "timeline"}, "at": "features", "none": {"status": "error"},
                        "explain": [{"query": "timeline"}]}}
+
+
+def check_threads(entry, threads):
+    """A design that has a thread in reality (`threaded`) has a thread
+    feature (mitcad#6716)."""
+    missing = previews.without_thread(entry.get("threaded"), threads)
+    if missing:
+        raise DesignError(f"{entry['id']}: {missing}")
 
 
 def check_design(cli, design, scratch, rows=True):
@@ -200,6 +210,8 @@ def build(cli, folder, out, work, render_worker=None, render=True, rows=True):
             design = os.path.join(scratch, f"{cid}.mitcad")
             run([cli, "run", os.path.join(folder, script), "--save", design], f"the script {script}", cwd=scratch)
             checked = check_design(cli, design, scratch, rows)
+            threads = previews.thread_commands(read_json(os.path.join(folder, script), script))
+            check_threads(entry, threads)
             command = [cli, "library", "add", staging, design, "--id", cid]
             for key in ADD_OPTIONS:
                 if entry.get(key):
@@ -209,7 +221,10 @@ def build(cli, folder, out, work, render_worker=None, render=True, rows=True):
             if studio:
                 try:
                     image, how = previews.render_preview(cli, picture_design(cli, design, entry, scratch), scratch,
-                                                         render_worker, up=(entry.get("preview") or {}).get("up"))
+                                                         render_worker, up=(entry.get("preview") or {}).get("up"),
+                                                         threads=threads)
+                    if "rendered without" in how:
+                        raise DesignError(f"{cid}: its picture was {how}")
                     png = os.path.join(scratch, f"{cid}.png")
                     with open(png, "wb") as f:
                         f.write(image)

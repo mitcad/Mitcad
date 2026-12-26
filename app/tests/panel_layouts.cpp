@@ -18,7 +18,9 @@
 //   eight apart from one another, off the status hues and the accent's
 //   blue; a tag chosen by its name shown in the theme's value, an override
 //   logged by its tag's name or as custom; a design's settings key and its
-//   kept tab color.
+//   kept tab color;
+// - the row naming a window's design (the Parameters window's, mitcad#6769)
+//   painted as a floated panel's title row, in both themes.
 // Qt Widgets on the offscreen platform.
 #include "UnitTests.hpp"
 #include "framework/DesignTags.hpp"
@@ -49,6 +51,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QVBoxLayout>
 
 namespace {
 
@@ -506,7 +509,7 @@ void tagTests(const QString& folder) {
   saveDesignTabColor(settings, QString(), custom);
   CHECK(settings.allKeys().isEmpty());
 
-  // A window's title naming its design (mitcad#5185): the floated panels'
+  // A title naming its design (mitcad#4330): the frameless floated panels'
   // separator, its own title alone without a name.
   CHECK(designCueTitle(text("Parameters"), text("Bracket")) == QStringLiteral("Parameters — Bracket"));
   CHECK(designCueTitle(text("Browser"), text("Untitled 2")) == QStringLiteral("Browser — Untitled 2"));
@@ -529,6 +532,64 @@ bool containsColor(const QImage& image, const QColor& color) {
     }
   }
   return false;
+}
+
+// The row naming a window's design (mitcad#6769, the Parameters window's)
+// beside the title row of `dock`, a floated panel with the system's title
+// bar: the same height and, in both themes and with a tag's color and a
+// custom one, the same dot and name at the same place.
+void designRowTests(QDockWidget& dock, QWidget& title) {
+  QWidget holder;
+  auto* layout = new QVBoxLayout(&holder);
+  auto* row = new DesignCueRow;
+  layout->setMenuBar(row);
+  auto* content = new QLabel(text("Contents"));
+  layout->addWidget(content);
+  holder.resize(480, 200);
+  holder.show();
+  QCoreApplication::processEvents();
+  CHECK(row->isHidden()); // no name, no row
+  const int without = content->geometry().top();
+
+  CHECK(row->setDesignCue(text("Bracket"), 1, QColor()));
+  CHECK(!row->setDesignCue(text("Bracket"), 1, QColor()));
+  for (int i = 0; i < 3; ++i) {
+    QCoreApplication::processEvents();
+  }
+  CHECK(row->isVisible());
+  CHECK(row->accessibleName() == text("Bracket"));
+  // Across the window from its top left corner, the contents below it.
+  CHECK(row->geometry().topLeft() == QPoint(0, 0));
+  CHECK(row->width() == holder.width());
+  CHECK(row->height() == title.height());
+  CHECK(content->geometry().top() == without + row->height());
+
+  // The part of both rows left of the panel's buttons.
+  const QRect part(0, 0, 300, title.height());
+  const QColor custom(0x12, 0x34, 0x56);
+  QImage last;
+  for (const bool dark : {false, true}) {
+    title.setPalette(themePalette(dark));
+    row->setPalette(themePalette(dark));
+    for (const QColor& override : {QColor(), custom}) {
+      dock.setProperty(kDesignNameProperty, text("Bracket"));
+      dock.setProperty(kDesignTagProperty, 1);
+      dock.setProperty(kDesignColorProperty, override);
+      row->setDesignCue(text("Bracket"), 1, override);
+      const QImage shown = renderTitle(*row).copy(part);
+      CHECK(shown == renderTitle(title).copy(part));
+      CHECK(containsColor(shown, override.isValid() ? override : designTagColor(1, dark)));
+      CHECK(shown != last);
+      last = shown;
+    }
+  }
+  title.setPalette(QPalette());
+
+  // Another name is another picture; the name gone, so is the row.
+  row->setDesignCue(text("Renamed design"), 1, custom);
+  CHECK(renderTitle(*row).copy(part) != last);
+  row->setDesignCue(QString(), 1, custom);
+  CHECK(row->isHidden());
 }
 
 void timelineTitleTests() {
@@ -569,6 +630,8 @@ void timelineTitleTests() {
   const QImage renamed = renderTitle(*title);
   CHECK(renamed != bracket);
   CHECK(containsColor(renamed, dot));
+
+  designRowTests(*dock, *title);
 
   const auto* close = title->findChild<QAbstractButton*>(text("panelClose"));
   auto* floatButton = title->findChild<QAbstractButton*>(text("panelFloat"));

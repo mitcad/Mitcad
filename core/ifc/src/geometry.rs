@@ -3025,10 +3025,10 @@ mod tests {
         let d = Decoder::new(&file, &units);
         let started = std::time::Instant::now();
         let item = d.item(140);
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(1),
-            "{:?}",
-            started.elapsed()
+        mitcad_test_time::assert_within(
+            "decoding the item",
+            started.elapsed(),
+            std::time::Duration::from_secs(1),
         );
         let Item::Unsupported { id, kind, why } = &item else {
             panic!("unsupported: {item:?}");

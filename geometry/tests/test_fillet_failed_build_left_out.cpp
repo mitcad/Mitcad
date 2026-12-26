@@ -18,6 +18,9 @@
 //   - A build left out stands for one made: the two counts together are the
 //     builds of the run that makes them all again.
 //   - The error, or the result, is the same.
+// And once more on a copy of the plate, as another definition of the same
+// fillet (mitcad#6804): the builds that failed are not made there either,
+// with the same outcome.
 // How the kernel failed (its failure's number) is in the ctest's
 // MITCAD_DRESSUP_TRIES lines: 1, 2, 3 and 5 are a contour's own.
 
@@ -26,6 +29,7 @@
 #include <string>
 
 #include "../src/dressup_words.hpp"
+#include "../src/history.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
@@ -68,6 +72,7 @@ Outcome rounded(const Shape& body, double radius) {
 void test_a_failed_build_is_not_made_again() {
   const ShapePtr body = tongue_pocket::plate(15.0, tongue_pocket::Ends::Free);
   int left_out = 0;
+  int left_out_on_copies = 0;
   for (const double radius : {3.0, 4.0, 6.0, 10.0}) {
     Outcome again;
     {
@@ -87,8 +92,19 @@ void test_a_failed_build_is_not_made_again() {
       CHECK_NEAR(volume(*once.result), volume(*again.result));
     }
     left_out += once.left_out;
+    const Outcome other = rounded(*detail::working_copy(*body), radius);
+    CHECK(other.made + other.left_out == again.made);
+    CHECK(other.left_out >= once.left_out);
+    CHECK((other.result != nullptr) == (again.result != nullptr));
+    CHECK(other.error == again.error);
+    if (other.result && again.result) {
+      CHECK(other.result->face_count() == again.result->face_count());
+      CHECK_NEAR(volume(*other.result), volume(*again.result));
+    }
+    left_out_on_copies += other.left_out;
   }
   CHECK(left_out > 0);
+  CHECK(left_out_on_copies > left_out);
 }
 
 } // namespace

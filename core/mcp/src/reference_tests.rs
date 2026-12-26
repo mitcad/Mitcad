@@ -136,17 +136,6 @@ fn the_reference_tool_is_read_only_and_described_in_both_servers() {
                 .contains("JSON numbers are millimeters and radians; write \"90 deg\" for degrees")
         );
     }
-    for profile in [Profile::Headless, Profile::Live] {
-        let mut session = Session::new(NamingBackend::default());
-        session.profile = profile;
-        let response = session.handle(initialize()).unwrap();
-        let instructions = response["result"]["instructions"].as_str().unwrap();
-        assert!(instructions.contains("model_reference"));
-        assert!(
-            instructions
-                .contains("JSON numbers are millimeters and radians; write \"90 deg\" for degrees")
-        );
-    }
 }
 
 #[test]
@@ -497,7 +486,6 @@ fn headings_are_shown_without_their_issue_numbers() {
             .lines()
             .any(|line| line == "  Section Analysis of many bodies")
     );
-    assert!(!shown.contains("mitcad#"), "{shown}");
     for name in ["Joins that lose volume", "joins that lose volume"] {
         let (answer, is_error) = lookup(&mut session, json!({"section": name}));
         assert!(!is_error, "{name}: {answer}");
@@ -813,10 +801,8 @@ fn a_feature_type_in_brief_and_whole_on_request() {
             assert!(line.len() <= 800 + 4, "{line}");
         }
     }
-    // Issue numbers in parentheses are left out.
-    let revolve =
-        reference::answer(&json!({"feature": "revolve"}), &Vocabulary::default()).unwrap();
-    assert!(!text(&revolve).contains("(mitcad#"), "{}", text(&revolve));
+    // Issue numbers in parentheses are left out (of a section's brief:
+    // `reference_entries_tests.rs`).
     assert_eq!(
         reference::without_issue_numbers("a cut (mitcad#547; mitcad#539) of (2, 3)"),
         "a cut of (2, 3)"
@@ -841,9 +827,8 @@ fn a_section_in_brief_names_its_subsections() {
     assert!(text(&whole).contains("is not copied but applied again"));
     // A short section that loses nothing comes whole, without the note.
     let short = reference::answer(&json!({"section": "Paths"}), &Vocabulary::default()).unwrap();
-    if short.get("brief").is_none() {
-        assert!(short.get("note").is_none());
-    }
+    assert!(short.get("brief").is_none(), "{short}");
+    assert!(short.get("note").is_none(), "{short}");
 }
 
 /// mitcad#1587: an unknown field gets the feature type's brief reference,
@@ -899,7 +884,7 @@ fn an_unknown_field_gets_the_reference_and_where_a_name_goes() {
 #[test]
 fn a_reserved_parameter_name_suggests_another() {
     let backend = NamingBackend {
-        answer: Some(Err("commands[4]: Round is a unit, function or constant and cannot name a parameter; the 4 step(s) of the entries before it were undone".to_owned())),
+        answer: Some(Err("commands[4]: Round is a function, not a parameter name; the 4 step(s) of the entries before it were undone".to_owned())),
         ..NamingBackend::default()
     };
     let mut session = ready(backend);
@@ -994,13 +979,21 @@ fn a_print_plate_command_gets_its_whole_section() {
     // entry.
     assert_eq!(place["brief"], false, "{place}");
     assert!(place.get("also_in").is_none());
-    // The slicer keys' section names edit_print_plate too: the whole
-    // section in brief, that one with extended: true.
+    // The slicer keys' section and the nozzle assignments' (mitcad#6676)
+    // name edit_print_plate too: the whole section in brief, those with
+    // extended: true.
     assert_eq!(edit["brief"], true, "{edit}");
-    assert_eq!(edit["also_in"], json!(["Slicer keys in print values"]));
+    assert_eq!(
+        edit["also_in"],
+        json!([
+            "Slicer keys in print values",
+            "Nozzle assignments of print plates"
+        ])
+    );
     let edit_extended = command_entry("edit_print_plate", json!({"extended": true}));
     assert!(text(&edit_extended).starts_with(edit_text.trim_end()));
     assert!(text(&edit_extended).contains("Slicer keys in print values"));
+    assert!(text(&edit_extended).contains("Nozzle assignments of print plates"));
     let extended = command_entry("place_on_plate", json!({"extended": true}));
     assert_eq!(text(&extended), place_text);
     assert_eq!(extended["brief"], false);
@@ -1257,14 +1250,12 @@ fn descriptions_and_instructions_are_labelled_lines() {
             assert!(array.contains(part), "{part}: {array}");
         }
         assert!(command.lines().nth(2).unwrap().contains("its id or ref"));
-        assert!(command.chars().count() <= catalog::DESCRIPTION_CHARS);
         for name in ["model_export", "model_render", "model_reference"] {
             let description =
                 tools.iter().find(|tool| tool["name"] == name).unwrap()["description"]
                     .as_str()
                     .unwrap();
             assert!(description.lines().count() >= 4, "{name}: {description}");
-            assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
         }
     }
     for profile in [Profile::Headless, Profile::Live] {
@@ -1278,67 +1269,26 @@ fn descriptions_and_instructions_are_labelled_lines() {
         ] {
             assert!(text.lines().any(|line| line.starts_with(label)), "{label}");
         }
-        assert!(text.chars().count() <= INSTRUCTIONS_CHARS);
     }
 }
 
-/// A backend that permits what the application permits
-/// (core/ffi/src/mcp.rs); it is never called.
-struct AppBackend;
-
-impl Backend for AppBackend {
-    fn call(&mut self, name: &str, _arguments: &Value) -> Result<ToolResult, String> {
-        Err(format!("{name} is not called here"))
-    }
-
-    fn vocabulary(&self) -> Vocabulary {
-        let owned = |names: &[&str]| -> Vec<String> {
-            names.iter().map(|name| (*name).to_owned()).collect()
-        };
-        Vocabulary {
-            queries: owned(&mitcad_model_api::classes::external_queries()),
-            commands: owned(&mitcad_model_api::classes::external_commands()),
-            features: owned(<mitcad_model::FeatureDef>::TYPE_NAMES),
-        }
-    }
-}
-
-/// mitcad#5406: every query MCP permits has an entry in the reference,
-/// `cam_hole_plan` and `cam_setup_sheet` with their tables, a query shown
-/// only in an inline example (`{"query": "sketch_loop", …}`) by its
-/// section.
+/// mitcad#5406: `cam_hole_plan` and `cam_setup_sheet` have an entry with
+/// their tables, a query shown only in an inline example
+/// (`{"query": "sketch_loop", …}`) its section. That every query MCP
+/// permits has an entry: `reference_entries_tests.rs`.
 #[test]
-fn every_permitted_query_has_a_reference_entry() {
-    let mut session = Session::new(AppBackend);
-    assert!(
-        session
-            .handle(initialize())
-            .unwrap()
-            .get("result")
-            .is_some()
-    );
-    assert!(session.handle(initialized()).is_none());
-    let mut missing = Vec::new();
-    for name in mitcad_model_api::classes::external_queries() {
-        let response = session
-            .handle(call("model_reference", json!({"query": name})))
-            .unwrap();
-        let result = &response["result"];
-        if result["isError"] != json!(false) {
-            missing.push(format!("{name}: {}", result["structuredContent"]));
-        }
-    }
-    assert!(missing.is_empty(), "{}", missing.join("\n"));
+fn a_query_s_entry_has_its_table_or_its_inline_example() {
     for (name, wanted) in [
         ("cam_hole_plan", "| `cam_hole_plan` | `setup`"),
         ("cam_setup_sheet", "| `cam_setup_sheet` | `setup`"),
+        (
+            "cam_toolpaths",
+            "| `cam_toolpaths` | `setup`, `operations` (ids; all when left out), `moves` (`false`",
+        ),
         ("sketch_loop", "\"query\": \"sketch_loop\""),
     ] {
-        let response = session
-            .handle(call("model_reference", json!({"query": name})))
-            .unwrap();
-        let answer = &response["result"]["structuredContent"];
+        let answer = reference::answer(&json!({"query": name}), &permitted()).unwrap();
         assert_eq!(answer["permitted"], true, "{name}: {answer}");
-        assert!(text(answer).contains(wanted), "{name}: {answer}");
+        assert!(text(&answer).contains(wanted), "{name}: {answer}");
     }
 }

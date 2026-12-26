@@ -984,7 +984,9 @@ fn warnings_of(result: &Value) -> Vec<String> {
 /// printer block keeps), the flushing matrix is their 2 x 2 (the import's
 /// purge volumes of their pairs, mitcad#705) and the vector their two
 /// pairs (their colours'). Bambu Studio's -1 stays in its own file, and is left
-/// out of OrcaSlicer's and PrusaSlicer's with a warning.
+/// out of OrcaSlicer's and PrusaSlicer's with a warning. How the filaments
+/// are mapped to the extruders stays the project's one text beside them
+/// (mitcad#6656; more in `filament_map_mode_6656_tests`).
 #[test]
 fn bambu_lists_across_filaments_have_one_entry_per_written_slot() {
     let matrix: Vec<String> = (0..16)
@@ -1000,7 +1002,7 @@ fn bambu_lists_across_filaments_have_one_entry_per_written_slot() {
     let vector: Vec<String> = (0..8)
         .map(|k| ((k / 2 + 1) * 10 + k % 2).to_string())
         .collect();
-    for self_index in [true, false] {
+    for (self_index, mode) in [(true, "Auto For Flush"), (false, "Manual")] {
         let mut settings = json!({
             "printer_settings_id": "Bench Mini 0.4 nozzle",
             "printable_area": ["0x0", "180x0", "180x180", "0x180"],
@@ -1013,6 +1015,7 @@ fn bambu_lists_across_filaments_have_one_entry_per_written_slot() {
             "filament_type": ["PETG", "PLA", "PETG", "TPU"],
             "filament_colour": ["#FF0000", "#00FF00", "#0000FF", "#FFFFFF"],
             "filament_map": ["1", "1", "1", "1"],
+            "filament_map_mode": mode,
             "default_filament_colour": ["#111111", "#222222", "#333333", "#444444"],
             "volumetric_speed_coefficients":
                 ["1 0 0 0 0 0", "2 0 0 0 0 0", "3 0 0 0 0 0", "4 0 0 0 0 0"],
@@ -1050,6 +1053,7 @@ fn bambu_lists_across_filaments_have_one_entry_per_written_slot() {
             json!(["2 0 0 0 0 0", "4 0 0 0 0 0"])
         );
         assert_eq!(written["filament_map"], json!(["1", "1"]));
+        assert_eq!(written["filament_map_mode"], Value::String(mode.to_owned()));
         // From the second to the fourth filament and back: the project's
         // table became the design's purge volumes of those materials
         // (mitcad#705), and each slot's values are its colour's (out, in).

@@ -31,63 +31,37 @@ doctest = false
 [dependencies]
 cxx.workspace = true
 mitcad-model.workspace = true
+mitcad-model-commands = { path = "../model-commands" }
 mitcad-model-api = { path = "../model-api" }
+# The crates below, which hold the OCCT kernel and the model compiled for it
+# (mitcad#6633): this one calls their plain functions and compiles no
+# command, query or import itself.
+mitcad-ffi-kernel = { path = "../ffi-kernel" }
+mitcad-ffi-queries = { path = "../ffi-queries" }
+mitcad-ffi-commands = { path = "../ffi-commands" }
+mitcad-ffi-imports = { path = "../ffi-imports" }
 # Comparison of two documents (P12c, mitcad#777).
 mitcad-model-diff = { path = "../model-diff" }
-# The .f3d reader's crates (mitcad#781): the ASM B-rep reader, the dump
-# IR, the document of the file and the design segment; the facade only for
-# the test references (`mitcad_f3d::testreferences`) the C++ tests write.
-mitcad-asm = { path = "../asm" }
-mitcad-dump = { path = "../dump" }
-mitcad-f3d-file = { path = "../f3d-file" }
-mitcad-f3d-design = { path = "../f3d-design" }
-mitcad-f3d = { path = "../f3d" }
-# The zip writer of the test files.
+# The web browser's downloads: archives, and glTF companions through the
+# reader.
 mitcad-zip = { path = "../zip" }
-# The web browser resolves glTF companions through the reader.
 mitcad-gltf = { path = "../gltf" }
-# The .f3d import with the timeline (T1).
+# An import report's status line, when a cleared selection's memory goes back
+# to the system and the .solidcraft files' extension.
 mitcad-import = { path = "../import" }
-# The IFC import (mitcad#273, mitcad#775).
-mitcad-import-ifc = { path = "../import-ifc" }
-# The .rvt import (mitcad#274, mitcad#775).
-mitcad-import-rvt = { path = "../import-rvt" }
-# The FreeCAD .FCStd import (mitcad#775).
-mitcad-import-fcstd = { path = "../import-fcstd" }
 # Version history (P12b).
 mitcad-vcs = { path = "../vcs" }
 serde.workspace = true
 serde_json.workspace = true
 # Automatic updates (mitcad#9).
 mitcad-update = { path = "../update" }
-# The .ipt import (mitcad#60).
-mitcad-ipt = { path = "../ipt" }
-# The .rvt/.rfa import (mitcad#274).
-mitcad-rvt = { path = "../rvt" }
 # Local headless MCP tools (mitcad#124).
 mitcad-mcp = { path = "../mcp" }
-# The IFC import (mitcad#273).
-mitcad-ifc = { path = "../ifc" }
-# The .dwg import (mitcad#453): its 3D content (the feature `solids`).
-mitcad-dwg = { path = "../dwg", features = ["solids"] }
-# The .3dm import (mitcad#1715): B-reps, extrusions, meshes and blocks.
-mitcad-3dm = { path = "../3dm" }
-# The .serp import's test file with B-reps OCCT wrote (mitcad#1870).
-mitcad-serp = { path = "../serp" }
 # MitCad Cloud projects (mitcad#1957); the fake service serves mitcad-cli's
 # cloud-test-server for the UI tests.
 mitcad-cloud = { path = "../cloud", features = ["fake-server"] }
 # The view's display normals of mesh bodies (mitcad#2795).
 mitcad-preview = { path = "../preview" }
-# The .sldprt and .sldasm import (mitcad#2929): the containers, the XT
-# bodies and the component tree.
-mitcad-sldprt = { path = "../sldprt" }
-mitcad-xt = { path = "../xt" }
-# The .sldasm import's mates as joints, below the bridges where their tests
-# run (mitcad#4444).
-mitcad-import-sldprt = { path = "../import-sldprt" }
-# The steps and the stop of a long read of an .f3d file (mitcad#6090).
-mitcad-reading = { path = "../reading" }
 # A trial package's identity (mitcad#5973).
 mitcad-appinfo = { path = "../appinfo" }
 # Test flights of a model aircraft for the 3D view (mitcad#6077).

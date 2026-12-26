@@ -42,7 +42,7 @@ fn run(notched: bool) -> DesignReport {
         items: HashMap::from([(1, 1)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     import_design(
         &mut doc,
         &timeline_dump(items),

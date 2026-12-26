@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/FilletCommands.cpp app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
-# check-all sources: core/model/src/features/chamfer.rs core/ffi/src/kernel/vertex_chamfer.rs geometry/src/vertex_chamfer.cpp
+# check-all sources: core/model/src/features/chamfer.rs core/ffi-kernel/src/kernel/vertex_chamfer.rs geometry/src/vertex_chamfer.cpp
 # check-all sources: app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/vertex-chamfer-panel.mitcad-ui tools/ui-scripts/vertex-chamfer-panel.json tools/cli
 # Chamfer's Type Vertex in the panel (mitcad#4022, after mitcad#3943)

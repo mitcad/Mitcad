@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/HoleCommands.cpp app/commands/HoleSizes.cpp app/commands/HoleSizes.hpp
 # check-all sources: app/commands/HolePresets.cpp app/commands/HolePresets.hpp app/framework/NoteRow.cpp
-# check-all sources: core/model/data/hole_sizes.json core/model/src/features/hole_sizes.rs
+# check-all sources: core/model-leaves/data/hole_sizes.json core/model-leaves/src/features/hole_sizes.rs
 # check-all sources: core/model/src/features/hole.rs core/model-api/src/hole_sizes.rs tools/cli
 # check-all sources: tools/ui-scripts/hole-presets-a.mitcad-ui tools/ui-scripts/hole-presets-a.json
 # check-all sources: tools/ui-scripts/hole-presets-b.mitcad-ui tools/ui-scripts/hole-presets-b.json

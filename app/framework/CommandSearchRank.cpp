@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <climits>
+#include <functional>
 #include <initializer_list>
 #include <tuple>
 
 #include <QChar>
+#include <QHash>
 #include <QSettings>
 
 #include "CommandLayout.hpp"
@@ -276,26 +278,23 @@ QStringList withOtherNames(const QString& id, const QStringList& keywords) {
   return all;
 }
 
-QStringList placeTexts(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions) {
-  const auto ribbon = [&captions](const QString& key) { return captions.ribbon ? captions.ribbon(key) : key; };
-  const auto menu = [&captions](const QString& key) {
-    return withoutMnemonic(captions.menu ? captions.menu(key) : key);
-  };
+namespace {
+
+// The texts of a command's places (CommandLayout::placesOf: its home first,
+// whatever order the user's layer gave the others), each once: the toolbar
+// groups, then the menus. `ribbon` and `menu`: a key's caption.
+QStringList textsOfPlaces(const QStringList& places, const std::function<QString(const QString&)>& ribbon,
+                          const std::function<QString(const QString&)>& menu, const QString& menuBar) {
   const QString arrow = QStringLiteral(" › ");
   QStringList groups;
   QStringList menus;
-  // The home first, whatever order the user's layer gave the others.
-  const LayoutPlace home = layout.home(id);
-  if (!home.isEmpty()) {
-    groups.append(ribbon(home.tab) + arrow + ribbon(home.group));
-  }
-  for (const QString& place : layout.placesOf(id)) {
+  for (const QString& place : places) {
     const QStringList keys = place.split(QLatin1Char('/'));
     if (keys.size() < 2) {
       continue;
     }
     if (keys.front() == QLatin1String("menu")) {
-      const QString text = captions.menuBar + arrow + menu(keys.at(1));
+      const QString text = menuBar + arrow + menu(keys.at(1));
       if (!menus.contains(text)) {
         menus.append(text);
       }
@@ -309,9 +308,55 @@ QStringList placeTexts(const CommandLayout& layout, const QString& id, const Pla
   return groups + menus;
 }
 
+QString ribbonCaption(const PlaceCaptions& captions, const QString& key) {
+  return captions.ribbon ? captions.ribbon(key) : key;
+}
+
+QString menuCaption(const PlaceCaptions& captions, const QString& key) {
+  return withoutMnemonic(captions.menu ? captions.menu(key) : key);
+}
+
+} // namespace
+
+QStringList placeTexts(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions) {
+  return textsOfPlaces(
+      layout.placesOf(id), [&captions](const QString& key) { return ribbonCaption(captions, key); },
+      [&captions](const QString& key) { return menuCaption(captions, key); }, captions.menuBar);
+}
+
 QString placeLine(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions) {
   const QStringList texts = placeTexts(layout, id, captions);
   return texts.isEmpty() ? captions.nowhere : texts.join(QStringLiteral(", "));
+}
+
+QHash<QString, QString> placeLines(const CommandLayout& layout, const PlaceCaptions& captions) {
+  // Several hundred commands share some dozens of keys.
+  QHash<QString, QString> ribbonNames;
+  QHash<QString, QString> menuNames;
+  const std::function<QString(const QString&)> ribbon = [&](const QString& key) {
+    auto name = ribbonNames.find(key);
+    if (name == ribbonNames.end()) {
+      name = ribbonNames.insert(key, ribbonCaption(captions, key));
+    }
+    return name.value();
+  };
+  const std::function<QString(const QString&)> menu = [&](const QString& key) {
+    auto name = menuNames.find(key);
+    if (name == menuNames.end()) {
+      name = menuNames.insert(key, menuCaption(captions, key));
+    }
+    return name.value();
+  };
+  QHash<QString, QString> lines;
+  const QHash<QString, QStringList> places = layout.placesOfAll();
+  lines.reserve(places.size());
+  for (auto it = places.cbegin(); it != places.cend(); ++it) {
+    const QStringList texts = textsOfPlaces(it.value(), ribbon, menu, captions.menuBar);
+    if (!texts.isEmpty()) {
+      lines.insert(it.key(), texts.join(QStringLiteral(", ")));
+    }
+  }
+  return lines;
 }
 
 } // namespace mitcad::search

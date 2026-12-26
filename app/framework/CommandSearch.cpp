@@ -8,17 +8,21 @@
 #include <algorithm>
 
 #include <QAbstractButton>
+#include <QAbstractItemModel>
 #include <QAction>
+#include <QBrush>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QFont>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPalette>
@@ -40,6 +44,7 @@
 #include "CommandRegistry.hpp"
 #include "CommandSearchPlace.hpp"
 #include "CommandSearchRank.hpp"
+#include "Diagnostics.hpp"
 #include "Dialogs.hpp"
 #include "Icons.hpp"
 #include "Language.hpp"
@@ -88,6 +93,8 @@ QRect areaOf(const QScreen* screen) {
 // The widest cell of `column` over the listed rows, as the view sizes a
 // column to its contents (a row spanning the columns counts for none); -1
 // without rows. Public through QAbstractItemView, protected in QTreeView.
+// Every row is measured: for the UI tests' checks; the columns are fitted
+// with CommandSearch::widestListed.
 int widestCell(const QTreeWidget* list, int column) {
   return static_cast<const QAbstractItemView*>(list)->sizeHintForColumn(column);
 }
@@ -256,6 +263,8 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
   m_edge->setCursor(Qt::SizeHorCursor);
   m_edge->installEventFilter(this);
   connect(m_edit, &QLineEdit::textChanged, this, &CommandSearch::fill);
+  // The place lines are made again after the user changed the layout.
+  connect(&CommandLayoutStore::instance(), &CommandLayoutStore::changed, this, [this] { m_placeLines.clear(); });
   connect(m_list, &QTreeWidget::itemActivated, this, &CommandSearch::choose);
   connect(m_list, &QTreeWidget::itemClicked, this, &CommandSearch::choose);
   m_list->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -581,6 +590,9 @@ void CommandSearch::refreshKept() {
 // the design's command instead of reaching R (mitcad#3849). R claims the
 // keys it handles itself, as a popup gets them.
 bool CommandSearch::event(QEvent* event) {
+  if (event->type() == QEvent::LanguageChange) {
+    m_placeLines.clear();
+  }
   if (event->type() == QEvent::ShortcutOverride && m_recent && m_keepVisible &&
       static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
     event->accept();
@@ -719,10 +731,16 @@ search::PlaceCaptions CommandSearch::placeCaptions() const {
   return captions;
 }
 
+QString CommandSearch::placeOf(const QString& id) const {
+  if (m_placeLines.isEmpty()) {
+    m_placeLines = search::placeLines(commandLayout(), placeCaptions());
+  }
+  const auto line = m_placeLines.constFind(id);
+  return line != m_placeLines.cend() ? line.value() : tr("No toolbar place");
+}
+
 std::vector<CommandIconGrid::Entry> CommandSearch::gridEntries(const QStringList& ids) const {
   std::vector<CommandIconGrid::Entry> entries;
-  const search::PlaceCaptions captions = placeCaptions();
-  const CommandLayout& layout = commandLayout();
   for (const QString& id : ids) {
     const CommandDef* def = m_registry.find(id);
     QAction* action = def != nullptr ? m_registry.action(def->id) : nullptr;
@@ -745,7 +763,7 @@ std::vector<CommandIconGrid::Entry> CommandSearch::gridEntries(const QStringList
         why = reason.isEmpty() ? tr("Cannot run now") : tr("Cannot run now: %1").arg(reason);
       }
     }
-    entry.tip = search::iconToolTip(def->name, search::placeLine(layout, def->id, captions), why);
+    entry.tip = search::iconToolTip(def->name, placeOf(def->id), why);
     entries.push_back(std::move(entry));
   }
   return entries;
@@ -954,7 +972,10 @@ void CommandSearch::open(const QPoint& globalCenter, bool recent) {
   m_edit->setAccessibleName(accessibleName());
   // The handle and Keep visible are Recent Commands' (mitcad#3849).
   m_header->setVisible(recent);
+  // The list is filled below, once.
+  m_opening = true;
   m_edit->clear();
+  m_opening = false;
   // The width the user dragged it to (mitcad#4112), read on each opening as
   // the pins are; within the screen it opens on.
   const QRect openArea = areaOf(QGuiApplication::screenAt(globalCenter));
@@ -1049,6 +1070,10 @@ void CommandSearch::hideEvent(QHideEvent* event) {
 }
 
 void CommandSearch::fill(const QString& rawText) {
+  if (m_opening) {
+    return;
+  }
+  ScopedTiming timing("command search list");
   const QString text = search::normalizedText(rawText);
   // Recent Commands' list, the newest first (mitcad#3492); in a sketch the
   // sketch's (mitcad#4127).
@@ -1101,24 +1126,30 @@ void CommandSearch::fill(const QString& rawText) {
     hint->setFirstColumnSpanned(true);
     qDebug().noquote() << QStringLiteral("Command search hint: %1").arg(listing.hint);
   }
-  const search::PlaceCaptions captions = placeCaptions();
-  const CommandLayout& layout = commandLayout();
+  // Quieter than the command's name, as the shortcut is on macOS.
+  const QBrush quiet = m_list->palette().brush(QPalette::Active, QPalette::PlaceholderText);
+  // The rows made whole and added together (mitcad#6577): a row added alone,
+  // and each of its changes in the list, has the view look at it, several
+  // thousand times for every command, on every letter typed.
+  QList<QTreeWidgetItem*> rows;
+  rows.reserve(static_cast<qsizetype>(listing.rows.size()));
   for (const int index : listing.rows) {
     const CommandDef* def = defs[static_cast<size_t>(index)];
     QAction* action = m_registry.action(def->id);
-    const QString place = search::placeLine(layout, def->id, captions);
+    const QString place = placeOf(def->id);
     auto* item = new QTreeWidgetItem(
-        m_list, {def->name, place, action->shortcut().toString(QKeySequence::NativeText)});
+        QStringList{def->name, place, action->shortcut().toString(QKeySequence::NativeText)});
     item->setIcon(0, action->icon());
     item->setData(0, Qt::UserRole, def->id);
     item->setToolTip(0, action->toolTip());
     item->setToolTip(1, place);
-    // Quieter than the command's name, as the shortcut is on macOS.
-    item->setForeground(1, m_list->palette().brush(QPalette::Active, QPalette::PlaceholderText));
+    item->setForeground(1, quiet);
     if (!action->isEnabled()) {
       item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
     }
+    rows.append(item);
   }
+  m_list->addTopLevelItems(rows);
   if (listing.current >= 0) {
     const int row = listing.current + (listing.hint.isEmpty() ? 0 : 1);
     m_list->setCurrentItem(m_list->topLevelItem(row));
@@ -1166,11 +1197,46 @@ void CommandSearch::choose() {
   emit chosen(id);
 }
 
+int CommandSearch::widestListed(int column) {
+  if (m_textFont != m_list->font()) {
+    m_textFont = m_list->font();
+    m_textWidths.clear();
+  }
+  const QFontMetricsF metrics(m_textFont);
+  // A cell is its text, its icon and the style's margins: the widest text
+  // among the rows with an icon, and among those without one.
+  int widest[2] = {-1, -1};
+  qreal widths[2] = {-1.0, -1.0};
+  for (int row = 0; row < m_list->topLevelItemCount(); ++row) {
+    const QTreeWidgetItem* item = m_list->topLevelItem(row);
+    if (item->data(0, Qt::UserRole).toString().isEmpty()) {
+      continue; // the mode hint's row spans the columns and counts for none
+    }
+    const QString text = item->text(column);
+    auto width = m_textWidths.constFind(text);
+    if (width == m_textWidths.cend()) {
+      width = m_textWidths.insert(text, metrics.horizontalAdvance(text));
+    }
+    const size_t kind = item->icon(column).isNull() ? 0 : 1;
+    if (width.value() > widths[kind]) {
+      widths[kind] = width.value();
+      widest[kind] = row;
+    }
+  }
+  int cell = -1;
+  for (const int row : widest) {
+    if (row >= 0) {
+      cell = std::max(cell, m_list->sizeHintForIndex(m_list->model()->index(row, column)).width());
+    }
+  }
+  return cell;
+}
+
 void CommandSearch::fitColumns() {
   // The widest name and shortcut of all the listed rows (the hint's row,
   // spanning the columns, counts for none).
   const CommandSearchColumns columns =
-      commandSearchColumns(m_list->viewport()->width(), widestCell(m_list, 0), widestCell(m_list, 2));
+      commandSearchColumns(m_list->viewport()->width(), widestListed(0), widestListed(2));
   QHeaderView* header = m_list->header();
   if (header->sectionSize(2) != columns.shortcut) {
     header->resizeSection(2, columns.shortcut);

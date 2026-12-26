@@ -822,8 +822,9 @@ fn extrusions_both_ways_keep_their_second_depth() {
 
 /// FTC 10's Sketch4 holds the outlines of two bosses (mitcad#2930): its
 /// first use, Boss-Extrude4, lists the slot (8 mm high), its later one,
-/// Boss-Extrude5, the rectangle (4 mm). Cut-Extrude2's span keeps two lists,
-/// the first with one of the two slots it cuts, the last with both.
+/// Boss-Extrude5, the rectangle (4 mm). Cut-Extrude2 lists the two slots it
+/// cuts; its sketch's own table of regions, whose first entry holds one of
+/// them, is no list of the cut's (mitcad#6490).
 #[test]
 fn ftc_10_s_extrusions_list_their_own_outlines() {
     let Some((design, items)) = design_of("nist_ftc_10") else {
@@ -859,9 +860,8 @@ fn ftc_10_s_extrusions_list_their_own_outlines() {
         "{later:#}"
     );
     let cut = &item(&design, &items, "Cut-Extrude2")["detail"];
-    let regions = |key: &str| cut[key]["value"].as_array().map(Vec::len);
-    assert_eq!(regions("_profile_listed_check"), Some(1), "{cut:#}");
-    assert_eq!(regions("_profile_listed_fuller"), Some(2), "{cut:#}");
+    let slots = cut["_profile_listed_check"]["value"].as_array();
+    assert_eq!(slots.map(Vec::len), Some(2), "{cut:#}");
 }
 
 /// FTC 10's through holes (mitcad#2930): three of its features end in a

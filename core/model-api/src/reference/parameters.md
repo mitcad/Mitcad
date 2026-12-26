@@ -90,7 +90,8 @@ not applied to the parameter (the feature refuses the value). Known ones
 `direction1.quantity`), a pattern's or mirror's `scale_copies` and
 `scales[i].copies` (1 to 10000, whole), a gear's `teeth` (at least 5,
 whole), `pressure_angle` (10 to 35 degrees) and `profile_shift` (-1 to
-0.8).
+0.8), and an airfoil profile's values ([their
+ranges](sketch-geometry.md#an-airfoils-profile-values)).
 
 **Elsewhere.** The `document` query lists the parameters a limit changed in
 `limited_parameters` (`name`, `limited`, `text`, `unclamped_text`,
@@ -308,8 +309,8 @@ parameters](core.md#timeline-and-parameters).
 Edit Parameters shows the groups under User Parameters (`app/COMMANDS.md`,
 "Edit Parameters, groups").
 
-Code: `core/model/src/parameter_groups.rs` (`ParameterGroups`, the paths),
-`core/model/src/document/parameter_groups.rs` (the commands),
+Code: `core/model-leaves/src/parameter_groups.rs` (`ParameterGroups`, the paths),
+`core/model-commands/src/document/parameter_groups.rs` (the commands),
 `core/model-api/src/parameter_groups.rs` (the commands and the query).
 Tests: `core.model` (`parameter_groups.rs`' own), `core.model.api`
 (`core/model-tests/api/src/parameter_groups_tests.rs`: nested paths,
@@ -420,7 +421,7 @@ is; [Values](core.md#values)).
   Parameters").
 
 Code: `Document::move_to_user_parameters` in
-`core/model/src/document/parameter_moves.rs`;
+`core/model-commands/src/document/parameter_moves.rs`;
 `core/model-api/src/parameter_moves.rs`. Tests:
 `core/model-tests/api/src/move_to_user_parameters_4788_tests.rs`; the UI
 test `tools/ui-move-to-user-parameters-test.sh`.
@@ -447,8 +448,11 @@ reference parameter. Each use is an object with `kind`, `direct` and
   has none, its formula is that field's value;
 - `other`: another stored use, in `text` as the model names it when it
   refuses a delete (`the CAM setup Setup 1`, `the suppression of
-  Extrude2`, `the condition of the field Hole_size`, `the rule Rule1`,
-  `the configurations`).
+  Extrude2`, `the condition of the field Hole_size`, `the name of the
+  component Panel Oak`, `an Equation Curve of Sketch1`, `EquationCurve1`,
+  `the option Length of slide`, `the explode view Explode1`, `a sketch
+  dimension of the drawing Drawing1`, `a dimensional constraint of the
+  drawing Drawing1`, `the rule Rule1`, `the configurations`).
 
 A `dimension` or `field` use has `owner` (the feature's name),
 `owner_type`, `slot` (its place in the definition, for agents and logs:
@@ -485,14 +489,16 @@ An unknown name is refused (`unknown parameter w`); an unused parameter
 has an empty `uses`. The application's **Where Used…** shows the answer
 (app/COMMANDS.md, "Where Used of a parameter").
 
-Code: `core/model/src/document/parameter_uses.rs` (`parameter_uses`,
+Code: `core/model-commands/src/document/parameter_uses.rs` (`parameter_uses`,
 `expression_parameter_names`), `core/model-api/src/parameter_uses.rs`.
 Tests: `core/model-tests/api/src/parameter_uses_3112_tests.rs` (a direct
 sketch dimension, an Extrude's distance through a formula, the formula
 and a suppression condition as another use, an expression's parameters
 to choose from, an unused and an unknown parameter, a dimension's model
 parameter, and nothing changed; an Extrude's two sides as two uses told
-apart, a use inside a component with its name).
+apart, a use inside a component with its name) and
+`core/model-tests/links/src/parameter_readers_6697_tests.rs` (the formulas
+of names, Equation Curves and a linked design's option).
 
 ### Parameters by model location
 
@@ -560,7 +566,7 @@ none for a component.
    {"name": "free", "references": []}]}
 ```
 
-Code: `core/model/src/document/parameter_locations.rs`
+Code: `core/model-commands/src/document/parameter_locations.rs`
 (`Document::parameter_locations`, the paths from
 `DocState::sketches_used_by`, the results' change heads and
 `Assembly::paths_to`; the uses' words shared with `parameter_uses.rs`),
@@ -623,7 +629,7 @@ command: the application reads and writes the file.
 
 | Query | Fields | Result |
 |---|---|---|
-| `parameters_csv` | `kinds` (optional: a list of `user`, `model` and `reference`; only the parameters of these kinds, all when left out) | `csv`: MitCad's table of the parameters, `parameters`: the number of rows written; with `kinds` also `use_left_out`: how many of the written parameters use, in their expression or limits, a parameter the table leaves out |
+| `parameters_csv` | `kinds` (optional: a list of `user`, `model`, `reference` and `linked`; only the parameters of these kinds, all when left out) | `csv`: MitCad's table of the parameters, `parameters`: the number of rows written; with `kinds` also `use_left_out`: how many of the written parameters use, in their expression or limits, a parameter the table leaves out |
 | `parameters_csv_preview` | `csv` | what `import_parameters_csv` would do (the answer below); nothing changes |
 
 | Command | Fields | Result |
@@ -641,7 +647,7 @@ Columns are found by their names in the header (any case, any order);
 - **MitCad's table**, header
   `name,kind,unit,expression,value,comment,favorite,min,max,step,strict`:
   one row per parameter in creation order, its kind (`user`, `model`,
-  `reference`), its unit as the `parameters` query gives it (`""` for
+  `reference`, `linked`), its unit as the `parameters` query gives it (`""` for
   unitless, `Text` for a [text parameter](#text-parameters), whose value
   column is its text as it is), its expression, its value as a number in
   its unit (the shortest decimal that gives the value back: `12.5`, `90`
@@ -685,7 +691,8 @@ parameters (`core/import-replay/src/params.rs`):
   expression and limits: its unit, comment and favourite stay, and the
   row notes what it kept. A reference parameter (a driven dimension's) is
   read-only and has no limits: a row with another expression or with
-  limits is refused.
+  limits is refused. So is a row that changes a [linked skeleton's
+  parameter](linked-designs.md#the-user-parameters-of-a-linked-skeleton).
 - **Limits** ([Parameter limits](#parameter-limits)). The `min`, `max`,
   `step` and `strict` columns the table has replace the parameter's
   limits: an empty cell removes that limit, an empty or missing `strict`
@@ -779,9 +786,9 @@ HeadDia = XLOOKUP(Size; Screws.Size; Screws.dk)   → 8.5 mm
 | Command | Fields | Result |
 |---|---|---|
 | `set_table` | `name`, `table`: `comment`, `columns` [{`name`, `unit`}], `rows` (arrays of cells: numbers in the column's unit, texts, null) | `changed`: the parameters whose values changed; `moves`: the configuration options it moved ([Configurations and tables](#configurations-and-tables)); creates the table or replaces it; one undo step `Edit Table <name>`, none for the same table |
-| `rename_table` | `name`, `new_name` | `{}`; the expressions, limits, configuration values and rules that use it follow; undo step `Rename Table <name> to <new_name>` |
+| `rename_table` | `name`, `new_name` | `{}`; the expressions, limits, configuration values and rules that use it follow, and so do the distances and angles of explode steps and the values of CAM setups and operations; undo step `Rename Table <name> to <new_name>` |
 | `rename_table_column` | `table`, `name`, `new_name` | `{}`; the same; undo step `Rename Column <table>.<name> to <new_name>` |
-| `delete_table` | `name` | `{}`; refused while something uses it, naming each (`table Made is used by the rule Made sizes`): a parameter (its expression, a limit, or a column as its allowed values), a table pattern, a configuration row, or a rule (`in_table`, or a list of its column); undo step `Delete Table <name>` |
+| `delete_table` | `name` | `{}`; refused while something uses it, naming each (`table Made is used by the rule Made sizes`): a parameter (its expression, a limit, or a column as its allowed values), a table pattern, a configuration row, a rule (`in_table`, or a list of its column), an explode view with a step that reads it (`the explode view Explode1`), a CAM setup or operation with a value that does (`the CAM operation Pocket 1 of Setup 1`), or a dimension of a drawing sketch (`table Sizes is used by a sketch dimension of the drawing Drawing1`); undo step `Delete Table <name>` |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -804,21 +811,52 @@ HeadDia = XLOOKUP(Size; Screws.Size; Screws.dk)   → 8.5 mm
   uses the table, and the parameters that depend on them, in one step.
   When one of them would fail (a key the table does not have, a column of another
   kind) the command is refused with that parameter and its error, and
-  nothing changes; a column a parameter uses cannot be left out
-  (`column Screws.dk is used by HeadDia`). The features then recompute by
+  nothing changes; a column that a parameter, a table pattern, an explode
+  step, a CAM value or a dimension of a drawing sketch uses cannot be left
+  out (`column Screws.dk is used by HeadDia`). The features then recompute by
   the usual rule: only those whose parameters changed value, so an edit
-  that changes no used value recomputes nothing. An edit that takes an
+  that changes no used value recomputes nothing. What reads the table
+  itself, without a parameter between, follows in the same undo step: table
+  patterns, Equation Curves of sketches and 3D Equation Curves (their
+  formulas and ranges) with the features after them, and the options of a
+  linked design (`link_messages` in the answer, as for a parameter edit); an
+  edit of another table evaluates none of them. A pattern whose rows or
+  parameter steps give copies values of their own is made again when
+  those are looked up in the table. An edit that takes an
   option's value out of its column moves the option ([Configurations and
   tables](#configurations-and-tables)).
 - **Renames** rewrite every expression and limit that uses the table or
   the column, keeping the rest of their text, and the configuration rows'
-  values and the rules' actions; values do not change.
+  values, the rules' actions, the distances and angles of explode steps,
+  the values of CAM setups and operations (a toolpath pattern's spacings
+  too) and the drawing sketches' dimensions; values do not change, and
+  toolpaths stay up to date.
 - **Copies.** Copying parameters into another design (Paste New, inserting
   a design's copy) brings the tables they use: the same table there is
   used as it is, a different one of the same name gets a free name
-  (`Screws_1`), and the copied expressions follow.
+  (`Screws_1`), and the copied expressions follow. So do the tables that
+  the dimensional constraints and the drawing sketches of the copied
+  components' drawings read.
+- **Formulas beside the parameters** count as uses too
+  (`document/table_readers.rs`): the expressions of bindings (appearance,
+  material, visibility, suppression), of purchased items and of the form,
+  the formulas of names, the formulas and ranges of Equation Curves in
+  sketches and of 3D Equation Curves, and the options of linked designs
+  bound to this design's values. A rename rewrites them in its undo step.
+  `delete_table`, and `set_table` without a column they read, are refused
+  naming each in words (`table Looks is used by the appearance of Body1`,
+  `… by the formula of Wall`, `… by the name of the component Panel Oak`,
+  `… by an Equation Curve of Sketch1`, `… by EquationCurve1`, `… by the
+  option Length of slide`).
 - **Configurations** stay separate otherwise: a row can set only the key
   (`Size = 'M5'`), and the lookups follow when it is applied.
+- **Drawings.** The expression of a 2D drafting's dimensional constraint
+  can look a value up itself. A rename of the table or the column is
+  written into it in the same undo step, a changed cell gives the
+  constraint its new size in that step, and `delete_table`, and
+  `set_table` without the column, are refused with the drawing (`table
+  Sizes is used by a dimensional constraint of the drawing Drawing1`; one
+  of another component than the root: `… Drawing1 in Bracket`).
 
 The other queries:
 
@@ -842,7 +880,8 @@ Classes: all of them are the model's own. Tests: `tables::tests` (the
 file form, refused tables), `tables_tests` in the model (recompute only
 what a changed value reaches, refused edits, renames, deletes, undo,
 copies, configurations), `api::tables_tests` in `core.model.api` (the
-commands and queries) and `tables_tests` in `core.model.files-designs`
+commands and queries), `table_steps_and_cam_6682_tests` there (explode
+steps and CAM values) and `tables_tests` in `core.model.files-designs`
 (saved and read back, the diff's rows).
 
 ### Tables as CSV
@@ -905,10 +944,11 @@ semicolons and no comma is read with `;` between fields.
 An import goes through the same atomic check as a table edit: the
 parameters that name the table, and their dependents, are evaluated again
 with the new one in one step, and features recompute only when a value
-changed. It is refused, and nothing changes, while a cell of the file is
-refused, while a parameter would fail with the new table (a key the table
-does not have, a column gone or of another kind), and for a name no table can
-have (a parameter's, a reserved one).
+changed or they read the table themselves. It is refused, and nothing
+changes, while a cell of the file is refused, while a parameter would fail
+with the new table (a key the table does not have, a column gone or of
+another kind), and for a name no table can have (a parameter's, a reserved
+one).
 
 The preview and the import answer:
 
@@ -1457,7 +1497,7 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_component_parameters` | `component` (an inserted component with options), or `occurrence` (uid, name or path; `component` may then be left out); `parameters` ({option: expression or number, or `true`/`false` for 1/0; null removes the component's own value, so that the row's holds, and is no error when there is none}); `config` (another row to start from; not for a BUILD part, whose row is `build_edit`'s) | `component`, `name`, `part`, `moves`, `refused` and the component's options as `library_parts` gives them; with `occurrence` also `occurrence`, `reused`, `removed`. Undo step `Change Options of Shelf board` |
+| `set_component_parameters` | `component` (an inserted component with options), or `occurrence` (uid, name or path; `component` may then be left out); `parameters` ({option: expression or number, or `true`/`false` for 1/0; null removes the component's own value, so that the row's holds, and is no error when there is none}); `config` (another row to start from; not for a BUILD part, whose row is `build_edit`'s); `modeled_threads` (a library component's threads modeled or not, [Modeled Threads](linked-designs.md#modeled-threads-of-a-library-component); left out: as they are) | `component`, `name`, `part`, `moves`, `refused` and the component's options as `library_parts` gives them; with `occurrence` also `occurrence`, `reused`, `removed`. Undo step `Change Options of Shelf board` |
 | `set_occurrence_parameters` | `occurrence`, `parameters` (only the source's `per_occurrence` user parameters; null: the row's value) | as `set_component_parameters` with `occurrence`: the occurrence moves to the variant of those values |
 
 | Query | Fields | Result |
@@ -1778,11 +1818,14 @@ properties as `properties`, one entry per owner (`owner`, `sets`: `name`,
 component's are left out). Copies of components, and a design placed as a
 component, bring their components', occurrences' and bodies' properties
 (another design's root's become the new component's) with the own types
-they use.
+they use. A component that `paste_new` copies as its bodies keeps them
+too, each body's on the body that stands for it, and its values refer to
+the same parameters.
 
 Code: `core/model/src/document/properties.rs` (`Thickness`, the
 filled-in values in `property_json`, the searches and the lists).
 Tests: `core/model-tests/appearance/src/properties_tests.rs`,
+`core/model-tests/assembly/src/pasted_properties_6739_tests.rs`,
 `core/model-tests/sheet/src/sheet_thickness_4504_tests.rs`,
 `tools/ui-property-sets-test.sh`,
 `tools/ui-windows-property-sets-test.ps1`.
@@ -1853,15 +1896,27 @@ then its component's; its computed ones are its component's. Only a
 - **Renames.** `rename_parameter` (and a value slot's `name =
   expression`) renames the references to the parameter in every stored
   property value, in the same undo step, as in drawings' texts.
+- **Copies.** A component copied into another design (`insert_component`
+  with `link` false, `save_component_as_design`) brings the parameters
+  that its properties, its occurrences' and its bodies' refer to, also
+  those nothing else reads. One whose name that design has for another
+  parameter takes a free name (`Length_1`), and the copied values refer to
+  it. In a copy within the design (`paste_new`, making an occurrence
+  unique) a reference to a dimension of the component names the copy's
+  own dimension, and a user parameter is shared as before; the
+  occurrence made unique follows with its own values too.
 
 Code: `core/model/src/document/property_references.rs`
 (`fill_property_text`, `check_reference_circle`,
 `rename_parameter_in_properties`, `property_reference_text`;
 `number_reference_text`, `parameter_as_value` for a number written as
-one parameter), `parameter_reference` in
+one parameter; `parameters_in_properties`, `follow_copied_parameters` for
+copies, with `DocState::copy_parameters` and `DocState::copy_properties`),
+`parameter_reference` in
 `core/model-base/src/properties.rs`. Tests:
 `core/model-tests/drawing/src/property_references_4504_tests.rs`,
-`core/model-tests/drawing/src/parameter_formats_5434_tests.rs` and the
+`core/model-tests/drawing/src/parameter_formats_5434_tests.rs`,
+`core/model-tests/appearance/src/copied_properties_6735_tests.rs` and the
 unit tests of `property_references.rs`.
 
 ### Linked designs' properties
@@ -1889,7 +1944,9 @@ design's as its source value (the same value: the design's); a value the
 design stops giving goes unless the user changed it. An
 unchanged file is not read for them, so a design opens with the values it
 was saved with. Chosen parts of a design do not take them so; a Copy insert copies
-the properties as they are (`copy_properties`); a linked board's
+the properties as they are written, with the parameters they refer to
+(`copy_properties`, [Values that refer to other
+values](#values-that-refer-to-other-values)); a linked board's
 properties (`pcb`) follow its file.
 
 Code: `core/model/src/document/linked_properties.rs`
@@ -2293,10 +2350,18 @@ title block and its exports follow Edit Parameters.
 - **Renamed** (`rename_parameter`, a value slot's `name = expression`,
   Remove Name): the references in every drawing's notes, texts and title
   block fields follow in the same undo step, written `{param:NewName}`.
+- **Copied** with the drawing's component into another design
+  (`insert_component` with `link` false, `save_component_as_design`): the
+  parameters the texts name come along. One whose name that design has for
+  another takes a free name (`Length_1`), and the copied texts name it. In
+  a copy within the design (`paste_new`, `make_unique`) they name the
+  copied features' own parameters, and the shared ones as before.
 
 Code: `core/model/src/drawing/parameter_text.rs` (`fill_references`,
 `references`, `rename_references`, `Drawing::rename_parameter`, called
 from `Document::apply_inner` with the configurations' renames),
+`core/model/src/drawing/design_names.rs` (a copy's, called from
+`DocState::copy_parameters` and `DocState::copy_drawings`),
 `Document::parameter_shown_text` (`property_references.rs`), `with_parameters` and
 `missing_title_parameters` and the title block's `param:` names
 (`core/model-api/src/drawing_templates.rs`), the notes and texts laid out
@@ -2309,6 +2374,7 @@ a number with its unit, an angle in degrees and a text parameter, follow
 rename; two drawings follow their own parameters and keep them through
 saving and opening; a template saved with references opens in a design
 that lacks one, shows it as written with the warning and can be edited;
+the copies in `core/model-tests/drawing/src/drawing_names_6731_tests.rs`;
 and the reading rules in `parameter_text.rs`'s own tests.
 
 ### Properties in drawings' notes and texts
@@ -2471,3 +2537,26 @@ spaces at their ends, several dots and symbols, given, saved, saved as,
 opened and linked; a file renamed on disk) and the unit tests
 of `file_names.rs`.
 
+
+## Ratios in percent
+
+A slot whose name ends in `_ratio` (an airfoil's `thickness_ratio`, its
+pivot's `pivot_ratio`) holds a share as an ordinary unitless parameter,
+0.12 for 12 %. Commands take `"12 %"`, `"Thick = 12 %"`, `0.12` or a
+formula (`"Thick / 2"`) there. The percent sign follows a plain number
+only: in a formula `%` is the remainder, and `"Thick %"` is refused with
+how to write it. A bare number is never taken for a percentage: 12 is
+1200 %. The `parameters` query gives the fraction.
+
+`evaluate` and `formula_help` read and show a value as such a slot does
+with `"kind": "ratio"`: `value` is the fraction, `text` the percentage, and
+`evaluate`'s `expression` a plain number in percent (`0.12` comes back as
+`12 %`), a formula as it was given.
+
+```json
+{"query": "evaluate", "expression": "12,5 %", "kind": "ratio"}
+→ {"value": 0.125, "text": "12.5 %", "expression": "12.5 %", "references": [], "table_references": []}
+```
+
+Code: `core/model-base/src/ratio.rs`, `core/model-api/src/evaluate.rs`,
+`formula_help.rs`. Tests: their own unit tests.

@@ -54,19 +54,6 @@ fn the_agents_reference_leaves_out_what_they_cannot_use() {
         include_str!("../../../model-api/src/reference/app-and-agents.md"),
         include_str!("../../../model-api/src/reference/simulation.md")
     );
-    let sections = |text: &str| {
-        text.lines()
-            .filter(|line| line.starts_with("## ") || line.starts_with("### "))
-            .count()
-    };
-    // The sizes for the change's notes: `cargo test -- --nocapture`.
-    println!(
-        "the reference: {} bytes, {} sections; as agents see it: {} bytes, {} sections",
-        whole.len(),
-        sections(whole),
-        agents.len(),
-        sections(&agents),
-    );
     assert!(agents.len() < whole.len());
     for heading in [
         "### Files",
@@ -96,5 +83,4 @@ fn the_agents_reference_leaves_out_what_they_cannot_use() {
         assert!(agents.contains(&format!("\n{heading}\n")), "{heading}");
     }
     assert!(!agents.contains(INTERNAL_MARKER));
-    assert!(!agents.contains("(mitcad#1416)\n"));
 }

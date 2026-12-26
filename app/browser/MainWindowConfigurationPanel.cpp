@@ -26,6 +26,7 @@
 #include <QToolButton>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/PlaceWatcher.hpp"
@@ -144,7 +145,7 @@ void MainWindow::addConfigurationCard() {
   // x,y" (main window coordinates) when it moved.
   if (auto* chevron = card->findChild<QToolButton*>(QStringLiteral("cardChevron"))) {
     new PlaceWatcher(chevron, [chevron, logged = QString()]() mutable {
-      if (!chevron->isVisible()) {
+      if (!uiPlacesLogged() || !chevron->isVisible()) {
         return;
       }
       const QPoint at = GlassCard::mapToHost(chevron, chevron->rect().center());

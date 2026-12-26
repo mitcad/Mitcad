@@ -18,8 +18,7 @@ use mitcad_model::preview::{Inline, LineArt, Preview, RenderArgs, views};
 use serde_json::{Value, json};
 
 use super::{path_text, save_bytes};
-
-type Model = mitcad_model::Document<crate::kernel::OcctKernel>;
+use crate::Model;
 
 /// The most bytes of SVG text a result holds, and the default budget: the
 /// answer carries the text twice (its JSON text and structuredContent),

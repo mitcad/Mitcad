@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/GearCommands.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
-# check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
-# check-all sources: core/model/src/features/gear_profile/crown.rs core/model/src/features/gear_profile/lantern.rs
-# check-all sources: core/model/src/features/gear_profile/hypocycloid.rs core/model/src/features/gear_profile/spherical.rs
+# check-all sources: core/model/src/features/gear.rs core/model-leaves/src/features/gear_profile.rs geometry/src/gear.cpp
+# check-all sources: core/model-leaves/src/features/gear_profile/cycloid.rs core/model-leaves/src/features/gear_profile/worm.rs
+# check-all sources: core/model-leaves/src/features/gear_profile/crown.rs core/model-leaves/src/features/gear_profile/lantern.rs
+# check-all sources: core/model-leaves/src/features/gear_profile/hypocycloid.rs core/model-leaves/src/features/gear_profile/spherical.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
-# check-all sources: core/model/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
+# check-all sources: core/model-leaves/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
 # Gear (mitcad#472) through the real UI; the Windows counterpart is
 # tools/ui-windows-gear-test.ps1 (ctest app.ui-windows-gear). The Backlash
 # and the Bore Clearance start as the printed-fit parameters gear_backlash

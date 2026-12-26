@@ -346,9 +346,6 @@ cli.drawing_shaft_outlines_reported.browser-rescaled-5	twice-daily	2026-12-22	mi
 cli.drawing_tube_bare_edges_reported	twice-daily	2026-12-22	mitcad#6056: the tangent edges without stored continuity, split from cli.drawing_tube_reported
 cli.f3d_compare_booleans_probe	twice-daily	2026-12-22	mitcad#5994: a probe that prints figures and never fails; its ticket mitcad#5280 is done, kept twice a day for following regressions
 cli.f3d_compare_booleans_bodies	twice-daily	2026-12-22	mitcad#5994: the import whose final bodies cli.f3d_compare_booleans_probe probes, split from it
-core.fillet_rib_hub_reported.saved_first	twice-daily	2026-12-23	mitcad#5994: the second of two orders of one rounding (about 64 s of processor time a build); core.fillet_rib_hub_reported.across_first stays in the bundles
-core.fillet_rib_hub_reported.saved_first_reopened	twice-daily	2026-12-23	mitcad#5994: that order's design opened again, split from it
-core.fillet_rib_hub_reported.orders	twice-daily	2026-12-23	mitcad#5994: both orders' volumes compared; it needs core.fillet_rib_hub_reported.saved_first
 ui-flex-docked	twice-daily	2026-12-23	mitcad#6235: the Docked pass, split from ui-flex
 ui-handle-field-focus-cases-docked	twice-daily	2026-12-23	mitcad#6235: the Docked passes, split from ui-handle-field-focus-cases (231 s in both layouts on a loaded machine)
 ui-build-linear	twice-daily	2026-12-23	mitcad#6235: ui-build's Linear Component (rail, carriage, slider) and brace by Tilt, moved out of the bundles for the 100 s limit; ui-build keeps the frame, connector, panel, ends and Cut List
@@ -356,3 +353,6 @@ ui-modify-fillets	twice-daily	2026-12-23	mitcad#6062: the fillet options, miter 
 ui-import-assembly	twice-daily	2026-12-23	mitcad#6062: the export of placed bodies and the STEP assembly of ui-import (139 s in bundle-dev-1226), split off so that it stays under 100 s; cli.exchange, core.exchange and the model tests cover them in every check
 cli.f3d_floor_loop_design_whole.a9e82a9a	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.a9e82a9a replays the items its parts read in every bundle
 cli.f3d_floor_loop_design_whole.de7b8b9d	twice-daily	2026-12-23	mitcad#5992: the design imported whole, four to five minutes; cli.f3d_floor_loop_design.de7b8b9d replays the items its parts read in every bundle
+cli.wrap_body_again_recompute_reported	twice-daily	2026-12-24	mitcad#6594: split off cli.wrap_body_again_reported, whose longest step it was; the preview, the wrap and its checks stay in the bundles, its reopening in cli.wrap_ring_pattern_reopen_reported
+ui-gear-panel-fit-docked	twice-daily	2026-12-25	the docked half of ui-gear-panel-fit: median 105 s, 19 runs, no failure; its other half is in the category already
+ui-simulate-meshing-reported-whole	twice-daily	2026-12-25	mitcad#6941: the reported design meshed to its end, about a million elements, minutes; ui-simulate-meshing-reported reads its first lines and ui-simulate-meshing the steps to the end on a small body in every bundle

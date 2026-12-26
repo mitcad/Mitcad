@@ -172,6 +172,8 @@ fn results_file_keeps_the_contacts_and_bolts() {
         structural: None,
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     };
     let bytes = encode(&results);
     assert_eq!(decode(&bytes).expect("reads back"), results);

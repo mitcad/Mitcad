@@ -66,7 +66,10 @@ the face into the face beyond the edge before the spine's end (a pocket
 whose floor is a lens narrower than the radius between its wall and a post's
 rim), the blend is walked on, still rolling on the edge, until the ball
 reaches that face, and cut by it (`RolledCutToEnd`); the stripe ends in a
-point on the edge. Before, the corner at the lens's tip was invalid.
+point on the edge. Before, the corner at the lens's tip was invalid. Where the
+ball's contact on the edge turns back before that (a wall that widens
+upwards), the walk ends there, its section tangent to that face, if that face
+bends away from the ball (6340).
 
 ### 0173-chfi3d-stripe-computed-again-with-occt-inverse-where-rolling-walk-fails
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The Hole panel's fields that follow a screw size (mitcad#980), with a
-// model that answers the `hole_sizes` query as core/model/data/
+// model that answers the `hole_sizes` query as core/model-leaves/data/
 // hole_sizes.json has it (M6, M8, M10, M20, M24): a tapped hole's
 // counterbore and counterdrill come from DIN 974-1 for its thread's screw
 // (M6: 11 mm, 6.4 deep) as a clearance hole's do; a typed field (or one

@@ -2,6 +2,7 @@
 #include "CamMachineTable.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include <QCheckBox>
@@ -17,23 +18,28 @@
 #include <QSpinBox>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/LengthUnits.hpp"
+#include "CamMachinesShared.hpp"
 
 namespace mitcad {
 namespace {
 
-QString mm(double value) { return QString::number(value, 'g', 10) + QStringLiteral(" mm"); }
+QString lengthText(double value, const QString& unit) {
+  return millimetreUnit(unit) ? QString::number(value, 'g', 10) + QStringLiteral(" mm") : fieldLengthInUnit(value, unit);
+}
 
 // A value of the kept table, or the one a new table starts with.
 double kept(const QJsonValue& value, double fallback) { return value.isDouble() ? value.toDouble() : fallback; }
 
 } // namespace
 
-CamMachineTablePage::CamMachineTablePage(const QJsonObject& table, FromFile fromFile)
-    : m_fromFile(std::move(fromFile)) {
+CamMachineTablePage::CamMachineTablePage(const QJsonObject& table, const QString& unit, FromFile fromFile)
+    : m_unit(unit), m_fromFile(std::move(fromFile)) {
   setObjectName(QStringLiteral("camMachineTablePage"));
   m_form = new QFormLayout(this);
   const auto field = [this](const char* name, const QString& label, double value, const QString& tip = QString()) {
-    auto* edit = new QLineEdit(mm(value));
+    auto* edit = new QLineEdit;
+    cammachines::showLength(edit, lengthText(value, m_unit), value);
     edit->setObjectName(QString::fromLatin1(name));
     edit->setToolTip(tip);
     m_form->addRow(label, edit);
@@ -190,9 +196,14 @@ void CamMachineTablePage::showPart(const QString& problem) {
     return;
   }
   const QJsonArray size = m_part.value(QStringLiteral("size")).toArray();
-  const auto shown = [&size](int axis) { return QString::number(size.at(axis).toDouble(), 'f', 1); };
-  m_partLabel->setText(tr("%1: top %2 × %3 mm, %4 mm thick")
-                           .arg(m_part.value(QStringLiteral("file")).toString(), shown(0), shown(1), shown(2)));
+  const auto shown = [this, &size](int axis) {
+    return QString::number(size.at(axis).toDouble() / lengthUnitSize(m_unit), 'f', decimalsInUnit(1, m_unit));
+  };
+  // The whole size stays together, "900 × 400 mm".
+  const QString words = unitsJoined(tr("%1: top %2 × %3 %5, %4 %5 thick"), "234")
+                            .replace(QStringLiteral("× "), QStringLiteral("×\u00a0"));
+  m_partLabel->setText(
+      words.arg(m_part.value(QStringLiteral("file")).toString(), shown(0), shown(1), shown(2), m_unit));
 }
 
 bool CamMachineTablePage::read(const Length& length, QJsonObject* table, QString* problem) const {
@@ -203,8 +214,11 @@ bool CamMachineTablePage::read(const Length& length, QJsonObject* table, QString
   }
   // A row's length: above zero, or any for a place.
   const auto value = [&](QLineEdit* edit, bool anywhere, QJsonArray* into) {
-    double v = 0.0;
-    if (!length(edit->text(), &v) || (!anywhere && v <= 0.0)) {
+    // The stored length when the field is left as shown.
+    const std::optional<double> stored = cammachines::shownLength(edit);
+    double v = stored.value_or(0.0);
+    const bool isLength = stored.has_value() || length(edit->text(), &v);
+    if (!isLength || (!anywhere && v <= 0.0)) {
       const auto* label = qobject_cast<QLabel*>(m_form->labelForField(edit));
       const QString name = label != nullptr ? label->text() : QString();
       *problem = anywhere ? tr("%1: a length.").arg(name) : tr("%1: a length above zero.").arg(name);

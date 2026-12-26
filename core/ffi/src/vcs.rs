@@ -8,7 +8,6 @@ use std::path::Path;
 use mitcad_vcs::{ProjectRepo, VcsError, api};
 
 use crate::Document;
-use crate::kernel::OcctKernel;
 
 /// A project with version history.
 pub struct Project(pub(crate) ProjectRepo);
@@ -32,10 +31,7 @@ pub fn git_repository_root(path: &str) -> String {
 }
 
 pub fn load_version(project: &Project, rev: &str, path: &str) -> Result<Box<Document>, VcsError> {
-    project
-        .0
-        .load_version(rev, Path::new(path), OcctKernel)
-        .map(|document| Box::new(Document(document)))
+    mitcad_ffi_commands::load_version(&project.0, rev, Path::new(path)).map(Document::boxed)
 }
 
 impl Project {

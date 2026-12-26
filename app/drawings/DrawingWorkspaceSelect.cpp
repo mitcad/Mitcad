@@ -10,13 +10,15 @@
 // selection's highlight and grips are drawn from drafting_selection, asked
 // again after each change and when the view leaves the window it was asked
 // for; a press on a grip with no command running starts Grip Edit there.
-// On a sheet, clicks and windows select at a selection prompt. Logs (for
+// On a sheet, clicks and windows select at a selection prompt. Delete (and
+// Backspace) with no command running and nothing typed on the command line
+// erases the selection by the Erase command (mitcad#6791). Logs (for
 // the UI tests): "Drafting selection: <n> selected by <how>…" after each
 // drafting_select, "Drafting selection shown: <n> selected, <g> grips,
 // <d> drawn" when what is drawn changes, "Drafting selection asked in
 // <ms> ms, <n> selected" each time the highlight and grips are asked
 // (mitcad#5315), "Drafting grip edit at <x>,<y> (<kind>)" when a grip is
-// pressed.
+// pressed, "Drafting Delete: <n> selected" when Delete is the selection's.
 #include "DrawingWorkspace.hpp"
 
 #include "../browser/DocumentHost.hpp"
@@ -64,6 +66,7 @@ void DrawingWorkspace::setUpDraftSelection() {
     }
   };
   hooks.cycle = [this] { return draftCycle(); };
+  hooks.erase = [this] { return m_draftLine->askErase(); };
   hooks.paint = [this](QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget) {
     paintModelSelection(painter, toWidget);
   };
@@ -72,6 +75,28 @@ void DrawingWorkspace::setUpDraftSelection() {
   // Each answer of the command line: a command took the selection, Grip
   // Edit moved what is selected, an edit changed it.
   connect(m_draftLine, &DraftCommandLine::responded, this, [this] { draftSelectionChanged(); });
+  // Delete in the drawing area or in the empty field (mitcad#6791).
+  connect(m_draftLine, &DraftCommandLine::eraseAsked, this, [this] { eraseDraftSelection(); });
+}
+
+void DrawingWorkspace::eraseDraftSelection() {
+  // On a sheet not while one of its tools or the title block editor is on.
+  if (!isOpen() || m_cutSheet || !m_draftLine->runningCommand().isEmpty() ||
+      (!m_modelShown && (m_tool != nullptr || m_blockEditor)) || draftInputWaits([this] { eraseDraftSelection(); })) {
+    return;
+  }
+  // Asked now: what is drawn follows a change later, and a sheet's
+  // selection is not kept here. With nothing selected Erase would ask for a
+  // selection, so it is not started.
+  const DraftSelectSpace space{m_drawing, m_modelShown ? std::nullopt : std::optional<int>(m_sheet)};
+  const int count = DraftSelectionState::fromAnswer(draftingQuery(draftSelectionQuery(space, QRectF(), 0.0))).count;
+  qDebug().noquote() << QStringLiteral("Drafting Delete: %1 selected").arg(count);
+  if (count == 0) {
+    return;
+  }
+  m_draftClick.reset();
+  // Erase takes the selection at once (noun-verb): one undo step.
+  m_draftLine->giveText(QStringLiteral("erase"));
 }
 
 bool DrawingWorkspace::draftSelects() const {
@@ -134,6 +159,9 @@ void DrawingWorkspace::draftSelectAt(QPointF at, double pixel, Qt::KeyboardModif
   click.modifiers = modifiers;
   click.onSheet = onSheet;
   m_draftClick = click;
+  if (onSheet && click.picked.isEmpty()) {
+    tellModelLine(at);
+  }
 }
 
 void DrawingWorkspace::draftSelectBand(QPointF from, QPointF to, Qt::KeyboardModifiers modifiers, bool onSheet) {

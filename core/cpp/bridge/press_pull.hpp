@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/press_pull.rs (mitcad#1850).
+// C++ half of core/ffi-kernel/src/kernel/press_pull.rs (mitcad#1850).
 
 #include <memory>
 

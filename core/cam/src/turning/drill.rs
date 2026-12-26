@@ -353,9 +353,12 @@ pub fn in_drilled(
         return Ok(part.clone());
     }
     if let Some(hole) = short {
+        let z = crate::post::number(hole.z, 3);
         return Err(err(format!(
-            "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z {}. Drill deeper, or stop the boring there.",
-            crate::post::number(hole.z, 3)
+            "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z {z} mm. Drill deeper, or stop the boring there."
+        ))
+        .detailed(format!(
+            "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z {z}. Drill deeper, or stop the boring there."
         )));
     }
     Ok(refused.unwrap_or_else(|| part.clone()))

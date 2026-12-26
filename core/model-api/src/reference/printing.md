@@ -10,7 +10,7 @@ overhang angle) or **support blockers** (it adds none there), written by
 the 3MF export for a slicer as that slicer's per-triangle support
 painting. The feature changes no geometry: the body stays as it is, a
 solid stays a solid. Code: `core/model/src/features/support_regions.rs`
-(the feature), `core/model/src/mesh_tools/support_marks.rs` (the marks
+(the feature), `core/model-leaves/src/mesh_tools/support_marks.rs` (the marks
 on a mesh's triangles, the outlines), `core/model/src/exchange/support_marks.rs`
 (the export), `core/3mf/src/paint.rs` (the slicers' format); the panel in
 [app/COMMANDS.md](../../../../app/COMMANDS.md) "Support Regions".
@@ -123,7 +123,7 @@ triangles, both read back by MitCad's 3MF reader; the body unchanged;
 a plain 3MF, Cura, STL and OBJ without marks; the feature suppressed marks
 nothing; a profile marks the bottom triangle under it and, its circle
 made larger, both after the recompute; the preview's `support_outlines`;
-the refusals), `core/model/src/mesh_tools/support_marks.rs` (faces, a
+the refusals), `core/model-leaves/src/mesh_tools/support_marks.rs` (faces, a
 later region, profiles above, below and through a box, a hole, faces
 with profiles, the outlines), `core/model/src/features/support_regions.rs`
 (the definition's checks and file form), `core/3mf/src/paint.rs` (the
@@ -235,8 +235,8 @@ fields, defaults, cuts and messages are in
   lists it, and one set on a piece replaces it. Setting or clearing the
   body's orientation splits again.
 - Tests: `core/model-tests/print/src/split_for_bed_tests.rs` (a board
-  standing on its end cut by the bed's height, its pieces and pins laid
-  so on a plate; a top face's pieces with its normal as their direction).
+  standing on its end cut by the bed's height, its pieces and pins taking
+  its direction down; a top face's pieces with its normal as their direction).
 
 ## Print Regions: print_regions
 
@@ -325,11 +325,11 @@ mesh edits do
   appearances, as STEP's face colours). A body without faces of their
   own colour is written with its own material alone.
 - Code: `core/model/src/features/print_regions.rs` (the definition),
-  `core/model/src/mesh_tools/print_regions.rs` (painting and the split),
+  `core/model-leaves/src/mesh_tools/print_regions.rs` (painting and the split),
   `core/model/src/document/print_region_looks.rs` (the appearances),
   `Document::obj_mesh_body` in `core/model/src/exchange.rs` and
   `geometry/io/src/obj.cpp` (OBJ colours).
-- Tests: `core/model/src/mesh_tools/print_regions_tests.rs` (a box and a
+- Tests: `core/model-leaves/src/mesh_tools/print_regions_tests.rs` (a box and a
   sloped solid: bands, angle growths, lassos, brushes, adding, taking out,
   painting over, merging, splits into closed pieces whose volumes add up,
   the refusals), `core/model/src/features/print_regions_tests.rs` (the
@@ -525,7 +525,7 @@ a slicer: overhangs, walls thinner than the printer makes,
 and an estimate of the filament, its mass and its cost. It is an analysis
 only: no body, feature, timeline or export changes, and the bed face only
 sets the analysis' print direction (no body moves; 3D Print's files stay
-as they are). The work is done in Rust (`core/model/src/print_analysis.rs`,
+as they are). The work is done in Rust (`core/model-leaves/src/print_analysis.rs`,
 the queries in `api/print.rs`) on what the kernel already gives: each
 body's `Kernel::triangle_mesh` (the 3MF export's mesh, the one a slicer
 gets) and `Kernel::physical_properties`.
@@ -728,7 +728,7 @@ the layout as the enums), `material_tests`
 
 Printer and process profiles, the print settings of components,
 occurrences and bodies, the libraries of materials and profiles, and
-slicers' files (`core/model/src/print_profile.rs`,
+slicers' files (`core/model-leaves/src/print_profile.rs`,
 `document/print_settings.rs`, `print_library.rs`,
 `document/print_library.rs`, `print_files/`, `document/print_import.rs`,
 `api/print_profiles.rs`).
@@ -744,7 +744,10 @@ slicer's own preset, `printer_settings_id`, `print_settings_id`,
 slicer's settings the map does not have, by slicer id: its keys as text,
 written back only to that slicer), `raw` (a printer's whole block from a
 Bambu-family project, by slicer id: not shown, not edited, written back
-to that slicer only; the queries list only `raw_slicers`), `based_on`,
+to that slicer only; the queries list only `raw_slicers`),
+`user_presets` (the slicers' user presets it was imported from: not
+shown, not edited, not in the queries; see [A user preset's system
+preset](#a-user-presets-system-preset)), `based_on`,
 `version` and `origin` (as a material's). A printer carries only what
 MitCad uses: the bed (`bed_shape`, `bed_exclude_area`), the printable
 height, the nozzle, the filament slots, the printer model and the
@@ -1037,14 +1040,17 @@ light grey plastic (`#BFBFBF`) named for the material (`<name> color`).
 The material's colour is its appearance's: the material
 keeps no `filament_colour` of its own, and the export writes the
 appearance's colour ([A filament's colour is its
-appearance](#a-filaments-colour-is-its-appearance)). A Bambu-family preset
+appearance](#a-filaments-colour-is-its-appearance)). A colour with an
+alpha (`#RRGGBBAA`, a translucent filament) gives the appearance the
+opacity alpha/255 and is written back with it
+([Translucent filament colours](#translucent-filament-colours)). A Bambu-family preset
 file that `inherits` from
 another is read with every value of the chain filled in, as an installed
 slicer's presets are (below): from the slicer data folder the file lies
 in, else from the installed slicers' system presets (those of the
 dialect first); when none has its base, the values it inherits are
 reported as left out. The report's `log` has a line per filament,
-`Slicer import: <preset> inherits <chain>, colour <#RRGGBB|none>` (the
+`Slicer import: <preset> inherits <chain>, colour <#RRGGBB|#RRGGBBAA|none>` (the
 chain the nearest first, `A > B`, a base not found as `C (missing)`,
 `nothing` when it inherits nothing); the application writes them to its
 log. Keys the map has become MitCad's values; other keys are
@@ -1055,7 +1061,11 @@ is a Bambu-family printer preset's (its lists per extruder
 and per nozzle variant keep their shape). A preset's bookkeeping is
 neither read nor kept (see *A preset's metadata in a project* below).
 Per-object settings, plates and height ranges do not target MitCad's
-bodies: the report counts them as left out. The presets of one filament
+bodies: the report counts them as left out, but for the nozzles a Bambu
+Studio plate assigns to its filaments by hand ([Nozzle assignments of
+print plates](#nozzle-assignments-of-print-plates)). A user preset keeps
+the system preset it is based on and what it sets itself ([A user preset's
+system preset](#a-user-presets-system-preset)). The presets of one filament
 merge into one material with
 [variants](#a-filaments-variants-per-printer-and-nozzle), and a project's
 purge table becomes [purge volumes](#purge-volumes) set by hand.
@@ -1121,7 +1131,7 @@ undo step; an update with no differences leaves both untouched.
 
 | Command | Fields | Result |
 |---|---|---|
-| `import_print_profile` | `path`, `dialect`, `into` (`design` the default, `user`, `project`), `project`, `choose` (into the design: the root chooses the printer and process read; true by default) | into the design (one undo step `Import Print Settings plate.3mf`): `printers`, `processes` (`id`, `name`), `materials` (`id`, `name`: a name the design already holds is numbered, `PLA (2)`, `PLA (3)`, ...; `colour`: its appearance's `#RRGGBB`; `source`: the file it came from), `chosen`; into a library: `items` (`kind`, `id`, `name`, `version`, `path`); both `dialect` and `report`: `mapped`, `mapped_keys`, `kept`, `kept_keys`, `left_out`, `problems`, `log` |
+| `import_print_profile` | `path`, `dialect`, `into` (`design` the default, `user`, `project`), `project`, `choose` (into the design: the root chooses the printer and process read; true by default) | into the design (one undo step `Import Print Settings plate.3mf`): `printers`, `processes` (`id`, `name`), `materials` (`id`, `name`: a name the design already holds is numbered, `PLA (2)`, `PLA (3)`, ...; `colour`: its appearance's `#RRGGBB`, or `#RRGGBBAA` for one kept with its alpha; `source`: the file it came from), `chosen`, `nozzle_assignments` (a project whose plates assign nozzles by hand: [Nozzle assignments of print plates](#nozzle-assignments-of-print-plates)); into a library: `items` (`kind`, `id`, `name`, `version`, `path`); both `dialect` and `report`: `mapped`, `mapped_keys`, `kept`, `kept_keys`, `left_out`, `problems`, `log` |
 | `import_slicer_presets` | `dialect` (`bambu_studio`, `orcaslicer`, `qidi_studio`), `folder` (the slicer's data folder, `slicer_presets`' `folder`), `presets` (`[{path, same_name, review}]`, `same_name` `copy`, `override` or `update_print_settings` with its `review`; may be empty with `merge_separate`), `into` (`design` the default, `user`, `project`), `project`, `printers` (`[{"printer", "nozzle"}]`, a nozzle null or left out for any: only the presets and variants of those printers and nozzles come in, a preset for any printer always; all when left out), `merge_separate` (merge the target's [materials kept apart](#a-filaments-variants-per-printer-and-nozzle) first, in the same undo step) | as `import_print_profile`'s (into the design `printers`, `processes`, `materials`, each `id` and `name`; into a library `items`), the overridden items among them, with `overridden` (`kind`, `id`, `name`; in a library `version`, `path`), `copied` (`kind`, `name`, `from`: the preset's name), `updated` (with `update_print_settings`), `merged` (`[{"id", "name", "from"}]`, `from` the ids merged; with `merge_separate`), `dialect`, `into`, `report` |
 
 A 3MF project's settings into the design, and a filament preset of an
@@ -1201,10 +1211,19 @@ slots' materials keep is left to the slicer for every slot, and a
 slot's list of several values (a filament preset's values per nozzle
 variant, `filament_extruder_variant`) gives the entry of the printer's
 variant (its first extruder's type and nozzle volume type, `Direct Drive
-Standard`), else the first; both are warnings. These are checks of the
+Standard`), else the first; both are warnings. One key named as a
+filament's is the project's instead: how the filaments are mapped to the
+extruders (`filament_map_mode`, one text beside the list `filament_map`).
+The import keeps it with the process, never with the materials, and a list
+of one mode throughout (an older export's) as that mode; a list of
+different modes is left out, which the report says. The export writes it
+as one text: the design's or a profile's value, else the one the materials
+agree on (an older import copied it into each); materials with different
+modes leave it out, with a warning. A material's own value has no effect
+where the process has one. These are checks of the
 file: whether the slicer slices it is a check in the slicer itself.
-Tests: `slicer_project_form_tests` (`core/model-tests/print`) and the
-`installed.rs` unit tests.
+Tests: `slicer_project_form_tests` and `filament_map_mode_6656_tests`
+(`core/model-tests/print`) and the `installed.rs` unit tests.
 
 ### Export to a slicer
 
@@ -1306,12 +1325,15 @@ placement in its part, as they are put on the bed.
   from 1; the printer's and process's preset names, the
   slicer's names the profiles keep, else theirs; `inherits_group` and
   `different_settings_to_system` as the loader reads them, see the key
-  map's documentation; a printer block kept for this slicer first; a
+  map's documentation and [A user preset's system
+  preset](#a-user-presets-system-preset); a printer block kept for this slicer first; a
   design that sets only the bed temperature writes it to every plate's
   key), `Metadata/model_settings.config` (the object, each part's
   filament and values of its own) and the model's `Application`
   (`BambuStudio-02.00.00.00`, QIDI Studio `QIDIStudio-02.00.00.00`) and
-  `BambuStudio:3mfVersion`.
+  `BambuStudio:3mfVersion`; OrcaSlicer's geometry-only file names no
+  slicer ([geometry
+  only](#print-jobs-geometry-only-or-a-print-project)).
 - **PrusaSlicer**: `Metadata/Slic3r_PE.config` (`; key = value`; the
   printer's values once per filament slot, so that it has as many
   extruders; lists as PrusaSlicer writes them: strings `;`-separated and
@@ -1320,7 +1342,8 @@ placement in its part, as they are put on the bed.
   PrusaSlicer refuses a quoted choice; `inherits_cummulative` (PrusaSlicer's
   spelling) names the presets the process, each filament and the printer
   inherit from: the process's and printer's PrusaSlicer preset names the
-  profiles keep and each material's PrusaSlicer filament preset, empty
+  profiles keep and each material's PrusaSlicer filament preset, for a
+  user preset [its system preset](#a-user-presets-system-preset), empty
   where there is none, left out when all are) and
   `Metadata/Slic3r_PE_model.config` (PrusaSlicer makes each
   mesh object an object of its own: each its extruder, its own values and
@@ -1349,7 +1372,7 @@ read back after an export; `docs/development.md`), `core.3mf`
 ## Purge volumes
 
 How much the printer purges when it changes from one filament to another
-(`core/model/src/print_purge.rs`, `document/purge_volumes.rs`,
+(`core/model-leaves/src/print_purge.rs`, `document/purge_volumes.rs`,
 `api/purge_volumes.rs`, `print_files/`): a table of the filament slots, a
 row per filament changed from and a column per filament changed to, in
 mm³, which the 3MF export writes for the slicers that keep one.
@@ -1614,7 +1637,7 @@ brims](#spacing-beyond-the-brims). A piece neither turned nor moved has
 no `transform`; with `plan` the transform is the turn alone (null for a
 piece not turned).
 
-**The automatic orientation** (`core/model/src/exchange/orient.rs`)
+**The automatic orientation** (`core/model-leaves/src/exchange/orient.rs`)
 looks at the piece as a whole, its printed bodies' faces where its
 placements put them (the kernel's `face_meshes` at the `low`
 refinement):
@@ -1666,7 +1689,7 @@ a face picked stored, its highlight).
 
 ## A filament's variants per printer and nozzle
 
-One filament is one material (`core/model/src/material.rs`,
+One filament is one material (`core/model-leaves/src/material.rs`,
 `print_files/filaments.rs`, `document/material_variants.rs`). Its settings
 for different printers and nozzles are the material's **variants**, not
 separate materials: the user picks "this filament", and the right values
@@ -1754,7 +1777,7 @@ and `app.ui-macos-filament-variants`.
 ## A filament's colour is its appearance
 
 A filament gets its colour from its appearance
-(`core/model/src/material.rs`, `document/materials.rs`,
+(`core/model-leaves/src/material.rs`, `document/materials.rs`,
 `document/print_settings.rs`, `print_files/mod.rs`): filaments are matte,
 glossy or translucent, so the appearance is the colour, and a colour
 alone does not exist. A material offers several appearances, and a body
@@ -1975,7 +1998,8 @@ uid or name (a printed body at the marker: a solid or a mesh body), an
 occurrence by its path of uids or names; `count` is 1 to 999, left out the
 count the item has (here or on the plate it leaves), else 1. What is on a
 deleted plate goes on no plate (the first one's). Nothing changing is no
-undo step.
+undo step. `nozzles` assigns the plate's filaments to nozzles ([Nozzle
+assignments of print plates](#nozzle-assignments-of-print-plates)).
 
 `remove_from_plates` takes items off: what it takes off goes back to the
 first plate in its shown placements. A body or occurrence that is no
@@ -2030,7 +2054,9 @@ Queries:
   the export makes them (a body item's first shown placement, an
   occurrence item's bodies by their paths, `occurrence` empty for a body
   not placed; `print_settings` of each gives the settings
-  the export gives it), `unplaced` the placements on no plate.
+  the export gives it), `unplaced` the placements on no plate. Nozzle
+  assignments add `nozzles`, `filaments` and `printer_nozzles` ([Nozzle
+  assignments of print plates](#nozzle-assignments-of-print-plates)).
 - `{"query": "plate_layout", "plate": "Vase"}` → `{"plate", "name",
   "index", "bed": [[x, y], …], "shift": [x, y], "pieces", "bodies":
   [{"body", "name", "transforms": [[[a, b, c, t] × 3], …]}], "warnings"}`:
@@ -2324,7 +2350,8 @@ plates' order):
   element per bed (`bed_idx`; bed 0 always, the others with events), a
   `code` per event and the `mode`. A change is a colour change (`type`
   0, M600 from the printer profile) of the plate's extruder (`extruder` 1
-  in a project of one filament) with the filament's `color`; a pause is
+  in a project of one filament) with the filament's `color`
+  (`#RRGGBB`); a pause is
   `type` 1 with its message as `extra`. A colour change keeps the first
   filament's settings: a warning says so when the two differ in type or
   temperatures. The export writes a colour change and no second filament.
@@ -2334,7 +2361,8 @@ plates' order):
   plate (`plate_info id` from 1), a `layer` per event (`top_z`) and the
   `mode`. Their G-code export leaves colour changes out, so a change is a
   filament change (`type` 2) to the filament's own slot (`extruder` from
-  1), which the export adds to the project's filaments, in
+  1), which the export adds to the project's filaments, with the slot's
+  `color` (its alpha too, when it is kept with one), in
   `MultiAsSingle` mode; a pause is `type` 1. A change to the filament
   already printing changes nothing there: left out with a warning (a
   pause stops for a new spool).
@@ -2553,7 +2581,12 @@ of two ways, decided by what is chosen, not by a switch:
   `project_settings.config` or `Slic3r_PE.config`, no stand-in printer,
   process or filament, no machine G-code. The receiver keeps its own
   printer, process and filaments. Cura's parts carry `cura:extruder_nr`
-  0 and nothing else.
+  0 and nothing else. OrcaSlicer's file names MitCad as its `Application`
+  instead of the Bambu family's and has the metadata `orca_published` `1`
+  (a 3MF that brings no settings on purpose), as OrcaSlicer announces a
+  file of the family without settings as one of an older version. Bambu
+  Studio and QIDI Studio say so of every 3MF without settings, whatever
+  it names.
 - **Print project** (`"delivery": "project"`): anything chosen sends the
   printer, process and materials chosen with their overrides, as
   [Export to a slicer](#export-to-a-slicer) describes. A project names
@@ -2574,7 +2607,7 @@ The **`print_job`** query answers what a job sends, before Send:
 
 | query | fields | answer |
 |---|---|---|
-| `print_job` | `bodies` (uid or name, in the list's order), `dialect` (the slicer), optional `materials` (the job's choices so far per body: a material id or `null`; bodies not listed take the design's material, their own or their component's, else `null`; unless every body is listed, a mixed list is made sendable: the bodies without a material take the first body's, so that the list shows what is sent), optional `choose` (`{"body", "material"}`: a choice in the list; without `body` it is Set to all) | `delivery`, `status`, `bodies`, `common`, `printer`, `process`, `notes`, `left_out`, `capabilities`, and `refused` for a refused choice (below) |
+| `print_job` | `bodies` (uid or name, in the list's order), `dialect` (the slicer), optional `materials` (the job's choices so far per body: a material id or `null`; bodies not listed take the design's material, their own or their component's, else `null`; unless every body is listed, a mixed list is made sendable: the bodies without a material take the first body's, so that the list shows what is sent), optional `choose` (`{"body", "material"}`: a choice in the list; without `body` it is Set to all), optional `occurrences` (per body the occurrences picked, as the export takes them; else those shown), optional `plates` (`true`: the design's print plates are sent, not `bodies`, below) | `delivery`, `status`, `bodies`, `common`, `printer`, `process`, `notes`, `left_out`, `settings_notice`, `capabilities`, and `refused` for a refused choice (below) |
 
 The rules of `choose`: Set to all gives every body the material (or
 `null`: the way back to geometry only). A material chosen for one body
@@ -2592,8 +2625,26 @@ receiver's defaults, or the destination leaves chosen settings out),
 has or `mixed`), `printer` and `process` (`{"chosen", "name"}`), `notes`
 (in words, what comes from the receiver's defaults: no printer, a printer
 with only MitCad's own settings, no process), `left_out` (in words, the
-chosen settings the destination does not take) and `capabilities`
-(`project`, `printer`, `materials`, `sends`, `note`).
+chosen settings the destination does not take), `settings_notice` and
+`capabilities` (`project`, `printer`, `materials`, `sends`, `note`).
+
+`settings_notice` is true for geometry only to Bambu Studio and QIDI
+Studio: they say themselves, whenever they open a 3MF without settings,
+that they load only its geometry, and nothing in the file prevents it.
+Tell the user that this is expected. It is false for every other slicer
+and for a print project.
+
+The delivery is by the export's rule on the settings the export reads
+(`Document::job_settings`): each body at the occurrences it is sent at,
+and the design's filament changes and pauses, which make a project too.
+With `plates` it is that of an export of the plates: every body the
+plates print, with its plate's own values and filament changes; its
+material is the design's unless `materials` gives it one (`null` for
+every body the plates print after None and Set to all), and `bodies`,
+`common` and `choose` stay about the bodies listed. One case differs: a
+filament change above the top of the print is left out only when the
+export has made the meshes, so that a file with nothing else chosen is
+then geometry only.
 
 ```json
 [{"query": "print_job", "bodies": ["Body1", "Body2"], "dialect": "bambu_studio"},
@@ -2614,9 +2665,13 @@ are listed in `left_out` and in the export's `warnings`.
 
 Tests: `core/model/src/print_files/delivery.rs` (the list's rules, the
 status, Cura's capabilities), `core/model-tests/print/src/print_send_tests.rs`
-(geometry only for every slicer, a job's material making a project with
-the stand-in printer's warning, the mixed job refused, the `print_job`
-query's rules, Cura's subset, a plate sent as geometry).
+(geometry only for every slicer, what OrcaSlicer's file names as its
+writer, a job's material making a project with the stand-in printer's
+warning, the mixed job refused, the `print_job` query's rules, Cura's
+subset, a plate sent as geometry, the query's delivery the same as the
+export's for bodies, occurrences and plates),
+`tools/ui-print-send-material-test.sh` (what the panel says of the
+slicer's notice).
 
 ## Print service check
 
@@ -2782,7 +2837,7 @@ overhang query without a direction), `tools/ui-make-card-lay-flat-test.sh`,
 The Thread, Gear, Pulley, Bearing, Hole and Split for Print Bed panels
 offer ordinary user parameters for different printed fits. Their names,
 defaults, fields and comments come from one table in
-`core/model/src/print_fits.rs`:
+`core/model-leaves/src/print_fits.rs`:
 
 | Parameter | Panel field | Default |
 |---|---|---|
@@ -3039,8 +3094,9 @@ undefined (a nozzle of hardness 0); a key the file leaves out is not
 always filled from the printer's installed preset (the slicer's command
 line left it at the default), and a filament whose `required_nozzle_HRC`
 is above 0 is then reported on every plate as harder than the nozzle.
-Bambu Studio up to 02.08.03 reads the key; from 02.08.04 on it ignores it,
-and its printer presets do not have it.
+Bambu Studio up to 02.08.03 reads the key; from 02.08.04.57 on it is an
+obsolete key the loader drops, and its printer presets do not have it. The
+key stays written when the design's printer or the preset has it.
 
 - A printer that keeps `nozzle_type` (in its kept block, `raw`, or its
   Bambu Studio keys, `slicer`) writes its own.
@@ -3055,7 +3111,9 @@ and its printer presets do not have it.
   way are `print_files::PRESET_PRINTER_KEYS`.
 - Neither, and a filament needs a harder nozzle than 0: a warning with the
   key `nozzle_type` ("the printer's settings do not say its nozzle type,
-  …: import the printer from the slicer again").
+  …: import the printer from the slicer again"), only when no installed
+  preset of the printer is found. A preset found without the key is a
+  slicer version that does not read it: no key and no warning.
 
 OrcaSlicer and QIDI Studio projects are not changed.
 
@@ -3074,12 +3132,15 @@ surface, objects and their places, filaments and nozzles).
 What a project leaves to the slicer, by the loader of Bambu Studio
 02.09.02.65 (`BambuStudio.cpp`, `PrintConfig.cpp` and `bbs_3mf.cpp`; read
 23.12.2026, not yet confirmed by a run). An imported project's own
-`filament_map` is kept and written back:
+`filament_map` (a list) and `filament_map_mode` (one text) are kept and
+written back:
 
 - `filament_map` (an extruder per filament, from 1), `filament_volume_map`
   (each filament's nozzle volume type, by number) and
   `filament_nozzle_map`: the slicer fills in a missing list, and in its
   automatic modes it chooses each filament's extruder and nozzle itself.
+  A plate's own lists go before them ([Nozzle assignments of print
+  plates](#nozzle-assignments-of-print-plates)).
 - `filament_map_mode` (`Auto For Flush`, `Auto For Match`, `Manual`,
   `Nozzle Manual` or `Default`): `Auto For Flush` when missing, so no
   extruder is claimed that the design does not name.
@@ -3122,8 +3183,8 @@ it.
 | Kind | The faces |
 |---|---|
 | `holes` | of Hole features, and every hollow cylinder or cone that goes half way round its axis or more, whatever made it |
-| `threads` | of modeled threads, and faces with a cosmetic one, outside threads too |
-| `machine_elements` | of gears, pulleys, bearings and shaft splines |
+| `threads` | of modeled threads, and faces with a cosmetic one, outside threads too, and the copies of such a face that the `threads` query lists |
+| `machine_elements` | of gears, pulleys, bearings, shaft splines and shaft grooves |
 | `fits_and_joints` | of snap fits, lips and grooves, finger joints, mortises and tenons, T-nut slots and wood joints |
 | `print_bed_face` | the body lies on as the export lays it on the bed |
 | `fillets_and_chamfers` | of fillets and chamfers |
@@ -3156,8 +3217,12 @@ it.
 - **`print_appearance`** (query) says what a setting does, before or after
   it is set: `body`; optional `setting` (in place of the body's own),
   `appearance` (an id: the picked faces asked about in another
-  appearance), `design_folder` (for images beside the design) and `mesh`
-  (the most triangles of the mesh wanted; none without it). It answers
+  appearance), `design_folder` (for images beside the design), `mesh`
+  (the most triangles of the mesh wanted; none without it) and `check`
+  (default false; true: the relief is also made at the setting's `detail`,
+  as an export with `print_textures` makes it, and refused in the same
+  words when it is open, crosses itself or has too many triangles). It
+  answers
   `body`, `name`, `on`, `setting`, the numbers of faces `faces`, `picked`,
   `relief`, `left_out` (excluded), `curved` (neither plane nor cylinder),
   `no_image` and `flat`, `kinds` (picked faces of each kind, excluded or
@@ -3187,10 +3252,209 @@ it.
 
 Code: `core/model/src/document/print_appearance.rs` (the setting),
 `core/model/src/exchange/print_textures.rs` (the faces and heights),
-`core/model/src/mesh_tools/relief.rs` (the mesh),
+`core/model-leaves/src/mesh_tools/relief.rs` (the mesh),
 `core/model-api/src/print_appearances.rs`. Tests:
 `core/model-tests/print/src/print_appearance_6169_tests.rs`,
 `core/model-tests/links/src/inserted_print_appearance_6169_tests.rs`
 (copies, saving, links), the unit tests beside the code and
 `cli.print_appearance` (the kernel's bodies: each kind alone, smooth faces
 to the last bit, the files byte for byte).
+
+## Translucent filament colours
+
+A slicer of the Bambu family keeps a translucent filament's colour with an
+alpha, `#RRGGBBAA`. The [import](#import-from-a-slicer) keeps it on the
+filament's appearance:
+
+- **Import.** `filament_colour` (else `default_filament_colour`)
+  `#F5DBAB80` gives the appearance the colour `#F5DBAB`, the `opacity`
+  128/255 and `filament_rgba` true
+  ([Appearance parameters](app-and-agents.md#appearance-parameters)); the
+  rendered view shows the body translucent, `00` invisible. `#F5DBABFF` is
+  opaque with `filament_rgba` true, `#F5DBAB` opaque without it. A
+  `filament_colour` a material is given or loads with, and a library
+  material's own colour made again, are read the same.
+- **Export.** `filament_colour` is the appearance's `display_color`; with
+  `filament_rgba` its `opacity` follows as the alpha byte, `FF` and `00`
+  too. An unchanged filament is written as it was read. After an edit of
+  the appearance the colour and opacity it then has are written, in the
+  form it has: `filament_rgba` changes only when a command sets it, so an
+  appearance without it stays `#RRGGBB` whatever its opacity. The slots of
+  one preset come in with appearances of one name; `edit_appearance`
+  changes one of them as long as its name stays.
+- **Different filaments.** One colour in two alphas, or with and without
+  one, is two filaments: the import keeps them as two materials, a
+  material's list as two appearances, and the export as two slots, for
+  bodies, for
+  [faces coloured on their own](app-and-agents.md#faces-coloured-on-their-own-as-a-slicers-filament-painting)
+  and for bodies sent as one part (`merge`). A face in its body's colour
+  and another alpha is painted on its own slot, its triangles' core colour
+  `#RRGGBB` as every geometry colour.
+- **Slicers.** `bambu_studio`, `orcaslicer` and `qidi_studio` get the
+  alpha, also as the `color` of a filament change at a print height.
+  `prusaslicer` gets `#RRGGBB`, and faces that differ from their body in
+  the alpha alone are not painted there; `cura` keeps no filament colours.
+- Export, `model_export` and Send to Slicer write the same.
+
+```json
+{"cmd": "edit_appearance", "id": "acme_pla_translucent_colour", "opacity": 0.25}
+```
+
+Code: `Appearance::filament_colour` and `filament_alpha`
+(`core/model-base/src/appearance.rs`), `print_files::filament_appearance`
+and `keeps_alpha`, `FacePrint` (`core/model/src/exchange.rs`). Tests:
+`slicer_colour_tests`, `filament_appearance_tests`,
+`library_own_colour_tests`, `filament_change_tests`,
+`painted_faces_tests`, `merge_one_part_5564_tests`
+(`core/model-tests/print`), app.unit `filament_alpha_look`.
+
+## Nozzle assignments of print plates
+
+`core/model/src/print_nozzles.rs`, `document/print_nozzles.rs`,
+`print_files/bambu.rs`: on a printer of several nozzles, the nozzle each
+filament of a [print plate](#print-plates) prints with, chosen by hand (so
+that a nozzle stays free, say). Without assignments the slicer chooses, by
+the project's own mode.
+
+- **Whose:** a plate's own, or, while the design has no print plates, those
+  of the one build that an export of bodies makes. The first plate added
+  takes over the build's; the last plate deleted gives its own back.
+- **An assignment** is `{"material", "appearance", "nozzle", "volume"}`:
+  the material by id (or name in a command); `appearance` (an id) only when
+  it is for that one, left out for every appearance of the material without
+  one of its own; `nozzle` from 1 to 16; `volume`, the nozzle's volume type
+  by the slicer's number (0 standard, the default, 1 high flow, 2 hybrid, 3
+  TPU high flow; at most 15). They name filaments, not slots: an export
+  numbers its filament slots by the bodies, and both lists follow.
+- **Set** with `edit_print_plate`'s `nozzles`, the whole list; `null` or
+  `[]` clears it, and the project's own mode decides again. `plate` is left
+  out only for the build of a design without plates, with `nozzles` alone.
+  One undo step, `Set Nozzle Assignments of Vase` or `Clear Nozzle
+  Assignments of Vase` (without `of` for the build). Refused: an unknown
+  material or appearance, a filament listed twice, a number out of range.
+- **Kept** in the design file as `"nozzle_assignments": [{"plate",
+  "filaments": [assignment]}]` (`plate` left out for the build). A material
+  deleted from the design takes its assignments along; one merged into
+  another gives them to it.
+
+```json
+{"cmd": "edit_print_plate", "plate": "Vase", "nozzles": [{"material": "pla-white", "nozzle": 1}, {"material": "pla-red", "nozzle": 2, "volume": 1}]}
+{"cmd": "edit_print_plate", "plate": "Vase", "nozzles": null}
+{"cmd": "edit_print_plate", "nozzles": [{"material": "pla-white", "nozzle": 1}]}
+```
+
+The `print_plates` query gives a plate's `nozzles` (each assignment with the
+material's `name`, which a command does not take; the field is absent
+without any), the build's beside `plates`, and `printer_nozzles` when the
+design's printer has more than one. With `"filaments": true` each plate (the
+answer itself without plates) also lists the filaments it prints with, in
+the order of their first use, then the assigned ones nothing there prints
+with: `{"assignment", "name", "color", "nozzle", "volume", "printed"}`,
+`nozzle` and `volume` null without an assignment, `assignment` the fields
+that name the filament in one.
+
+**Import.** `import_print_profile` of a Bambu Studio project reads each
+plate of `Metadata/model_settings.config` whose `filament_map_mode` is
+`Manual`: `filament_maps` (a nozzle per filament of the project) and
+`filament_volume_maps`; a number out of range is taken as the slicer takes
+it (nozzle 1, volume type 0). Into the design, with `choose`, plates that
+all assign alike go to the build, or to the design's one plate, in the
+import's undo step: `"nozzle_assignments": {"plate": id or null,
+"nozzles"}`. Plates that differ, a design of several plates and `choose`
+false change nothing and answer `{"choose": [{"number", "name",
+"nozzles"}], "message"}`, each `nozzles` ready to set on a plate once it is
+chosen; the application asks for it. Into a library only the
+report's `left_out` names them.
+
+**Export.** For Bambu Studio a plate with assignments has
+`filament_map_mode` `Manual`, `filament_maps` and `filament_volume_maps` in
+its `<plate>` block, an entry per filament slot of the file; the project's
+own `filament_map_mode` stays, as one text. The build of a design without
+plates gets one `<plate>` with these and its objects
+(`model_instance`); without assignments it has none, as before. An export
+of bodies from a design with plates takes the assignments of the plates
+they print on when those are alike. Warnings:
+
+- a filament printed without a nozzle beside others that have one: sent to
+  nozzle 1;
+- assignments of other filaments than the bodies print with: not sent;
+- a nozzle the printer does not have;
+- bodies on plates that assign differently, sent without their plates: not
+  sent;
+- another slicer: not sent, only a Bambu Studio project keeps them.
+
+Tests: `core/model-tests/print/src/nozzle_assignments_6676_tests.rs` (mock
+kernel), the unit tests of `core/model/src/print_nozzles.rs`,
+`test_nozzle_assignments_of_plates_are_kept_and_edited` in
+`tools/cli/mcp-test.py`, and the UI test `tools/ui-plate-nozzles-test.sh`
+(`app.ui-windows-plate-nozzles`, `app.ui-macos-plate-nozzles`). Whether the
+slicer then prints with these nozzles is a run by hand where Bambu Studio is
+installed, not a ctest: `tools/cli/plate-nozzles-slice-test.py`. No such run
+has been made yet.
+
+What the slicer does with them by the source of Bambu Studio 02.09.02.65
+(`bbs_3mf.cpp`, `PartPlate.cpp`, `BambuStudio.cpp`, `ToolOrdering.cpp` and
+`MultiNozzleUtils.cpp`; read 25.12.2026, not yet confirmed by a run): slicing
+every plate from the command line (`--slice 0`), it puts a plate's own mode
+and both lists over the project's, so a plate's `Manual` holds in a project
+whose own mode is `Auto For Flush`. The sliced file's
+`Metadata/slice_info.config` gives each filament a `group_id`, the slicer's
+own number of a nozzle from 0, and each `<nozzle>` there names a number's
+extruder (`id`, and `extruder_id` from 1). On a printer with one nozzle per
+extruder a filament assigned by hand gets its nozzle's number less one, so
+`group_id` 0 for nozzle 1.
+
+## A user preset's system preset
+
+A slicer lays a project's process, filaments and printer over its **system**
+presets: for each block the project names the system preset it is based on
+and, in the Bambu Studio family, the keys that differ from it; every other
+key takes the system preset's value. A preset of the user's own is no system
+preset. Named as its own base, the slicer shows it as modified, and saving
+it there lost what it inherited.
+
+**Import.** A profile or material made of a user preset keeps in
+`user_presets`, by slicer id and the preset's name:
+
+| Field | Meaning |
+|---|---|
+| `inherits` | the system preset it is based on, past the user presets between; left out when it names none or the import did not find it |
+| `own` | the slicer's keys the preset sets itself, those of the user presets between too |
+| `values`, `slicer` | the values and the slicer's own keys it came in with: what the design's are compared with |
+
+A user preset is one under the slicer's `user/` folder, a file elsewhere
+whose `from` is not `system`, or that inherits and has no `instantiation`; a
+section of a PrusaSlicer config bundle the user exported (without
+`[vendor]`) that has an `inherits`; and a PrusaSlicer preset's own `.ini`,
+which is read as its one layer, named after its file unless it says its
+name. PrusaSlicer's keep `inherits` alone. Imports over an existing item
+(`same_name: override`) and merges of a filament's presets carry them. The
+queries do not list them. Designs and library files from before have none
+and load as they are: import the preset again to keep its system preset.
+
+**Export.** An entry counts while the item still names that preset for the
+slicer (`printer_settings_id`, `print_settings_id`,
+`filament_settings_id`); the names written stay the user preset's.
+
+- `inherits_group` (PrusaSlicer's `inherits_cummulative`) names the system
+  preset, or nothing when it is not known, never the user preset itself.
+- `different_settings_to_system` lists the preset's own keys and those
+  written with another value than the preset came in with, the slicer's own
+  keys too. The colour and the density an import gives a filament whose
+  preset has none are not changes.
+- Every key written is listed when the system preset is not known, and when
+  another member of the family lends the preset's name: its system preset of
+  that name may hold other values.
+- A user printer preset with a known system preset counts as a preset of the
+  slicer's own for the relative extrusion reset and the filament change
+  G-code ([Filament changes at print
+  heights](#filament-changes-at-print-heights)); without one the file's
+  G-code counts.
+
+A system preset chosen or typed directly is its own base and lists every key
+written, and a printer read from a 3MF project keeps the base and the keys
+of that project.
+
+Tests: `core/model-tests/print/src/user_preset_parent_6767_tests.rs` (mock
+kernel) and the unit tests of `core/model-leaves/src/print_files/user_preset.rs`
+and `installed.rs`.

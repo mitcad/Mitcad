@@ -7,7 +7,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
-#include <QEventLoop>
+#include <QElapsedTimer>
 #include <QFont>
 #include <QImage>
 #include <QJsonArray>
@@ -24,7 +24,7 @@
 #include <QTextCharFormat>
 #include <QTextDocument>
 #include <QTextLayout>
-#include <QTimer>
+#include <QThread>
 #include <QTreeWidget>
 
 #include "framework/FormulaEditor.hpp"
@@ -33,7 +33,7 @@
 namespace {
 int failures=0;
 void check(bool value,const char* expression,int line) {
-  if (!value) { std::fprintf(stderr,"formula_editor.cpp:%d: %s\n",line,expression); ++failures; }
+  if (!value) { std::fprintf(stderr,"formula_editor.cpp:%d: check failed: %s\n",line,expression); ++failures; }
 }
 #define CHECK(value) check((value),#value,__LINE__)
 
@@ -48,14 +48,6 @@ void press(QWidget* widget,int key,const QString& text=QString()) {
 
 void typeText(QWidget* widget,const QString& text) {
   for (const QChar c:text) press(widget,0,QString(c));
-}
-
-// The event loop for `ms` milliseconds: the editor's help follows the
-// caret after a short pause.
-void runFor(int ms) {
-  QEventLoop loop;
-  QTimer::singleShot(ms,&loop,&QEventLoop::quit);
-  loop.exec();
 }
 
 QJsonObject token(const char* kind,int start,int end) {
@@ -149,7 +141,10 @@ void linkedCompletionTests() {
                       row("d8","25.7 mm","25.7 mm","reference",nullptr)};
   };
   source.addParameter=[](const QJsonObject&,QString*) { return false; };
-  source.query=[](const QJsonObject& asked) {
+  // The caret's place the editor's help last asked for.
+  int askedAt=-1;
+  source.query=[&askedAt](const QJsonObject& asked) {
+    if (asked.contains(QStringLiteral("cursor"))) askedAt=asked.value(QStringLiteral("cursor")).toInt();
     QJsonObject answer{{QStringLiteral("functions"),QJsonArray()},
                        {QStringLiteral("result"),QJsonObject{{QStringLiteral("text"),QStringLiteral("41.55 mm")}}}};
     if (asked.value(QStringLiteral("expression")).toString()!=QStringLiteral("d1/2+3+d1")) return answer;
@@ -217,14 +212,24 @@ void linkedCompletionTests() {
   // Each d1 inspected: its value and the source it measures, with the list
   // closed; the number between them its value only.
   const QString named=QStringLiteral("d1 → 25.7 mm\nd1 measures Rør_Ydre_Diameter of the linked component CommonThings");
-  caretAt(1);
-  runFor(300);
+  // The help follows the caret after a short pause: until it has asked for
+  // the caret's place, at most 5 s.
+  const auto helpAt=[&askedAt,&caretAt](int position) {
+    askedAt=-1;
+    caretAt(position);
+    QElapsedTimer clock;
+    clock.start();
+    while (askedAt!=position && clock.elapsed()<5000) {
+      QApplication::processEvents();
+      QThread::msleep(1);
+    }
+    return askedAt==position;
+  };
+  CHECK(helpAt(1));
   CHECK(part->text()==named);
-  caretAt(8);
-  runFor(300);
+  CHECK(helpAt(8));
   CHECK(part->text()==named);
-  caretAt(5);
-  runFor(300);
+  CHECK(helpAt(5));
   CHECK(part->text()==QStringLiteral("3 → 3 mm"));
   // The formula as written.
   CHECK(editor.expression()==QStringLiteral("d1/2+3+d1"));

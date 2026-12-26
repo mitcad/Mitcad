@@ -5,7 +5,7 @@
 //! that rewrite references) and the feature that owns each model parameter.
 //! Values are millimetres and radians.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -15,6 +15,7 @@ use crate::expr::{
 };
 use crate::expr::{Bounds, ParamLimits};
 pub use crate::expr::{ChangeSet, ParamId, Parameter};
+use crate::fingerprint::Fingerprint;
 use crate::ids::FeatureUid;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +42,9 @@ pub enum ParameterError {
     },
     /// A driven dimension's reference parameter: read-only (mitcad#231).
     ReadOnly(String),
+    /// A linked skeleton design's user parameter: read-only here
+    /// (mitcad#6566).
+    Linked(String),
 }
 
 impl fmt::Display for ParameterError {
@@ -57,6 +61,11 @@ impl fmt::Display for ParameterError {
                 f,
                 "parameter {name} is the value a driven dimension measures: it cannot be set \
                  (make the dimension driving to set it)"
+            ),
+            Self::Linked(name) => write!(
+                f,
+                "parameter {name} is a linked design's: change it in that design, then update \
+                 the link"
             ),
             Self::Table(error) => error.fmt(f),
             Self::UnitInUse {
@@ -100,6 +109,16 @@ fn text_bits(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })
+}
+
+/// How a parameter's value is worked out from other parameters
+/// ([`Parameters::formula_from`], mitcad#6729): the parameters its
+/// expression and limits name, and the fingerprint of the two without the
+/// names ([`Parameter::formula`]), so that a rename changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Formula {
+    pub named: Vec<ParamId>,
+    pub text: u128,
 }
 
 /// Parameters in creation order, with their owners.
@@ -159,6 +178,35 @@ impl Parameters {
         })
     }
 
+    /// [`Parameters::build_with_tables`] with the ids a file keeps
+    /// (mitcad#6566), which must increase; new parameters take ids from
+    /// `next` on.
+    pub fn build_saved(
+        context: EvalContext,
+        specs: Vec<(ParamId, ParamSpec, Option<FeatureUid>)>,
+        next: u32,
+        tables: Option<Arc<dyn TableSource>>,
+    ) -> Result<Self, TableError> {
+        let mut owners = BTreeMap::new();
+        let mut table_specs = Vec::with_capacity(specs.len());
+        for (id, mut spec, owner) in specs {
+            if let Some(owner) = owner {
+                owners.insert(id, owner);
+                spec.kind = ParamKind::Model;
+            }
+            table_specs.push((id, spec));
+        }
+        let mut table = ParameterTable::build_with_tables(context, table_specs, tables)?;
+        table.reserve_ids(next);
+        Ok(Self { table, owners })
+    }
+
+    /// Keeps the ids below `next` from new parameters (mitcad#6876: those
+    /// a saved file has had, after an undo).
+    pub fn reserve_ids(&mut self, next: u32) {
+        self.table.reserve_ids(next);
+    }
+
     /// The expression table.
     pub fn table(&self) -> &ParameterTable {
         &self.table
@@ -198,6 +246,34 @@ impl Parameters {
         })
     }
 
+    /// How `id` follows the parameters `set` when these are given other
+    /// values (mitcad#6729: a pattern's copy sets them): its formula when it
+    /// is one of them or depends on one, directly or through others; None
+    /// when its value stays whatever theirs are, and for a missing
+    /// parameter.
+    pub fn formula_from(&self, id: ParamId, set: &[ParamId]) -> Option<Formula> {
+        let param = self.get(id)?;
+        let mut seen = BTreeSet::from([id]);
+        let mut todo = vec![id];
+        while let Some(next) = todo.pop() {
+            if set.contains(&next) {
+                return Some(Formula {
+                    named: param.dependencies().to_vec(),
+                    text: Fingerprint::new("formula").str(&param.formula()).finish(),
+                });
+            }
+            let Some(next) = self.get(next) else {
+                continue;
+            };
+            for named in next.dependencies() {
+                if seen.insert(*named) {
+                    todo.push(*named);
+                }
+            }
+        }
+        None
+    }
+
     /// The name of a parameter, or a placeholder for a missing one.
     pub fn name(&self, id: ParamId) -> String {
         self.get(id).map_or_else(
@@ -230,13 +306,59 @@ impl Parameters {
     }
 
     /// [`Parameters::require`] of a parameter whose value may be set: not a
-    /// driven dimension's reference.
+    /// driven dimension's reference nor a linked design's.
     fn require_settable(&self, id: ParamId) -> Result<&Parameter, ParameterError> {
-        let param = self.require(id)?;
+        let param = self.require_own(id)?;
         if param.kind() == ParamKind::Reference {
             return Err(ParameterError::ReadOnly(param.name().to_owned()));
         }
         Ok(param)
+    }
+
+    /// [`Parameters::require`] of a parameter of this design: not a linked
+    /// design's (mitcad#6566), which only its link changes.
+    fn require_own(&self, id: ParamId) -> Result<&Parameter, ParameterError> {
+        let param = self.require(id)?;
+        if param.kind() == ParamKind::Linked {
+            return Err(ParameterError::Linked(param.name().to_owned()));
+        }
+        Ok(param)
+    }
+
+    /// Whether a parameter is a linked design's (mitcad#6566).
+    pub fn is_linked(&self, id: ParamId) -> bool {
+        self.get(id).is_some_and(|p| p.kind() == ParamKind::Linked)
+    }
+
+    /// Gives linked designs' parameters (mitcad#6566) the values, units and
+    /// comments they have there now, `(parameter, expression, unit,
+    /// comment)`, together; returns the parameters whose values changed. On
+    /// failure (a parameter that uses one refuses the value) nothing
+    /// changes.
+    pub fn follow_linked(
+        &mut self,
+        values: &[(ParamId, &str, Unit, &str)],
+    ) -> Result<ChangeSet, ParameterError> {
+        let updates: Vec<(ParamId, &str, Unit)> = values
+            .iter()
+            .map(|(id, expression, unit, _)| (*id, *expression, *unit))
+            .collect();
+        let changed = self.table.update_together(&updates)?;
+        for (id, _, _, comment) in values {
+            self.table.set_comment(*id, comment)?;
+        }
+        Ok(changed)
+    }
+
+    /// Renames a linked design's parameter (mitcad#6566) as
+    /// [`Parameters::rename`] renames this design's own.
+    pub fn rename_linked(
+        &mut self,
+        id: ParamId,
+        name: &str,
+    ) -> Result<Vec<ParamId>, ParameterError> {
+        self.require(id)?;
+        Ok(self.table.rename(id, name)?)
     }
 
     /// Whether a parameter is a driven dimension's reference.
@@ -351,11 +473,12 @@ impl Parameters {
     }
 
     pub fn rename(&mut self, id: ParamId, name: &str) -> Result<Vec<ParamId>, ParameterError> {
-        self.require(id)?;
+        self.require_own(id)?;
         Ok(self.table.rename(id, name)?)
     }
 
     pub fn set_comment(&mut self, id: ParamId, comment: &str) -> Result<(), ParameterError> {
+        self.require_own(id)?;
         Ok(self.table.set_comment(id, comment)?)
     }
 
@@ -419,32 +542,42 @@ impl Parameters {
             .collect()
     }
 
-    /// Removes the parameters `owner` owned that neither a feature
+    /// Every owned parameter with its feature, in creation order.
+    pub fn owned(&self) -> Vec<(ParamId, FeatureUid)> {
+        self.owners.iter().map(|(id, o)| (*id, *o)).collect()
+    }
+
+    /// Removes the parameters `owners` owned that neither a feature
     /// (`used`) nor another parameter uses, repeatedly, so a dimension only
-    /// referenced by another removed one goes too. Used ones become user
-    /// parameters when the owner is gone (`owner_exists` false).
+    /// referenced by another removed one goes too, whichever of the owners
+    /// had it (mitcad#6722). Used ones become user parameters when the
+    /// owners are gone (`owners_exist` false).
     pub fn release(
         &mut self,
-        owner: FeatureUid,
-        owner_exists: bool,
+        owners: &BTreeSet<FeatureUid>,
+        owners_exist: bool,
         used: &dyn Fn(ParamId) -> bool,
     ) {
+        let mut left: Vec<ParamId> = self
+            .owners
+            .iter()
+            .filter(|(id, owner)| owners.contains(*owner) && !used(**id))
+            .map(|(id, _)| *id)
+            .collect();
+        // Mostly a later one uses an earlier one: the last first.
+        left.reverse();
         loop {
-            let removable: Vec<ParamId> = self
-                .owned_by(owner)
-                .into_iter()
-                .filter(|id| !used(*id) && self.table.dependents(*id).is_empty())
-                .collect();
-            if removable.is_empty() {
+            let before = left.len();
+            left.retain(|id| !self.table.dependents(*id).is_empty() || self.remove(*id).is_err());
+            if left.len() == before {
                 break;
             }
-            for id in removable {
-                let _ = self.remove(id);
-            }
         }
-        if !owner_exists {
-            for id in self.owned_by(owner) {
-                self.set_owner(id, None);
+        if !owners_exist {
+            for (id, owner) in self.owned() {
+                if owners.contains(&owner) {
+                    self.set_owner(id, None);
+                }
             }
         }
     }
@@ -493,8 +626,9 @@ impl Parameters {
 
 /// The unit of a feature value slot: slots whose name has `angle` in it
 /// (`size.angle`, `extent.angle`, `extent.angle2`, `dimensions[k3].angle`)
-/// or ends in `taper` (`extent.taper`, `side1.taper`), and a Punch's
-/// `draft`, hold angles; counts (a Punch's `tabs` too),
+/// or ends in `taper` (`extent.taper`, `side1.taper`), a Punch's `draft`
+/// and a groove weld's `bevel1` and `bevel2`, hold angles; counts (a
+/// Punch's `tabs` too),
 /// factors and ratios (`helix.revolutions`, `extent.fraction`,
 /// `start_condition.weight`, `tangency_weight`, `direction1.quantity`,
 /// `scale.factor`, a thread's `starts`, a Flatten's `seam_position`) are
@@ -512,7 +646,11 @@ pub fn slot_unit(slot: &str) -> Unit {
         return Unit::NONE;
     }
     // A mount frame's system and a foot's systems (mitcad#3997).
-    if slot == "mount.system" || slot.starts_with("mount.systems[") {
+    // A threaded end's designation (mitcad#6756).
+    if slot == "mount.system"
+        || slot.starts_with("mount.systems[")
+        || slot == "mount.thread.designation"
+    {
         return Unit::TEXT;
     }
     // A triangulated sheet development's triangles (mitcad#2442): a count,
@@ -520,8 +658,12 @@ pub fn slot_unit(slot: &str) -> Unit {
     if slot == "triangles" {
         return Unit::NONE;
     }
-    // A Punch's dimple or collar draft (mitcad#3121, mitcad#3265).
-    if field.contains("angle") || field.ends_with("taper") || slot == "draft" {
+    // A Punch's dimple or collar draft (mitcad#3121, mitcad#3265), a groove
+    // weld's bevel angles (mitcad#6571).
+    if field.contains("angle")
+        || field.ends_with("taper")
+        || matches!(slot, "draft" | "bevel1" | "bevel2")
+    {
         Unit::DEG
     } else if field == "revolutions"
         // A Punch's knockout tabs (mitcad#3121, mitcad#3265).
@@ -539,6 +681,10 @@ pub fn slot_unit(slot: &str) -> Unit {
         || slot == "set_screws.count"
         // A printable bearing's elements (mitcad#577).
         || slot == "element_count"
+        // A Kerf Cuts helix's turns.
+        || slot == "turns"
+        // A Bend Board's Amounts, per cent.
+        || (slot.starts_with("bends.") && field == "amount")
         // A thread's or a tapped hole's starts (mitcad#893).
         || matches!(slot, "starts" | "thread.starts")
         // A press-fit hole's crush ribs (mitcad#1517).
@@ -568,6 +714,12 @@ pub fn slot_unit(slot: &str) -> Unit {
         // Where Flatten's seam runs through its edge, a share of the edge's
         // length (mitcad#6260).
         || slot == "seam_position"
+        // An airfoil's shares of its chord (shown as percentages,
+        // `crate::ratio`) and a family's coefficients and index
+        // (mitcad#6183).
+        || field.ends_with("_ratio")
+        || field.ends_with("_coefficient")
+        || field.ends_with("_index")
     {
         Unit::NONE
     } else {
@@ -602,7 +754,8 @@ pub fn one_turn_slot(feature: &str, slot: &str) -> bool {
         ),
         "construction_plane" => slot == "definition.angle",
         // A sketch's rotation on its plane (mitcad#787).
-        "sketch" => slot == "placement.angle",
+        // and its airfoils' incidence (mitcad#6184).
+        "sketch" => slot == "placement.angle" || field == "incidence_angle",
         // An emboss's wrap turned about the axis and on the face (mitcad#1259)
         // and its taper (mitcad#1547).
         "emboss" => matches!(slot, "around_angle" | "rotation_angle" | "taper_angle"),
@@ -610,6 +763,8 @@ pub fn one_turn_slot(feature: &str, slot: &str) -> bool {
         "coordinate_system" => slot == "angle",
         // A press pull's draft taper (mitcad#1850).
         "press_pull" => slot == "taper_angle",
+        // A wing's sweep, dihedral, incidence and twist (mitcad#6185).
+        "wing" => field.ends_with("_angle"),
         // A cell grid's turn about its anchor (mitcad#2238).
         "cell_grid" => slot == "angle",
         _ => false,
@@ -736,6 +891,52 @@ pub fn slot_limits(feature_type: &str, slot: &str) -> Option<Bounds> {
         // A shaft spline's teeth (`shaft_spline/profile.rs`, 6 to 100,
         // mitcad#2646).
         ("shaft_spline", "teeth") if slot == "teeth" => whole(6.0, Some(100.0)),
+        // An airfoil profile's camber and thickness, shares of its chord
+        // (`mitcad-sketch`'s `airfoil/four_digit.rs`, mitcad#6184).
+        (_, "camber_ratio") => Some(Bounds {
+            min: Some(0.0),
+            max: Some(0.5),
+            step: None,
+        }),
+        (_, "thickness_ratio") => Some(Bounds {
+            min: Some(0.001),
+            max: None,
+            step: None,
+        }),
+        // The other families' values (`airfoil/five_digit.rs`,
+        // `four_digit_modified.rs`, `six_series.rs`, mitcad#6187).
+        (_, "design_lift_coefficient") => Some(Bounds {
+            min: Some(0.0),
+            max: Some(2.0),
+            step: None,
+        }),
+        (_, "leading_edge_index") => Some(Bounds {
+            min: Some(0.1),
+            max: Some(10.0),
+            step: None,
+        }),
+        (_, "thickness_position_ratio") => Some(Bounds {
+            min: Some(0.2),
+            max: Some(0.6),
+            step: None,
+        }),
+        (_, "uniform_load_ratio") => Some(Bounds {
+            min: Some(0.0),
+            max: Some(1.0),
+            step: None,
+        }),
+        // A wing's angles up to a right one and its twist axis on the chord
+        // (`features/wing/panel.rs`, mitcad#6185).
+        ("wing", "sweep_angle" | "dihedral_angle" | "incidence_angle") => Some(Bounds {
+            min: Some(-std::f64::consts::FRAC_PI_2),
+            max: Some(std::f64::consts::FRAC_PI_2),
+            step: None,
+        }),
+        ("wing", "twist_axis_ratio") => Some(Bounds {
+            min: Some(0.0),
+            max: Some(1.0),
+            step: None,
+        }),
         _ => None,
     }
 }
@@ -762,6 +963,57 @@ mod tests {
         assert_eq!(params.value(d1), None);
         assert_eq!(params.owner(d2), None);
         assert_eq!(params.owner(d1_again), None);
+    }
+
+    #[test]
+    fn a_formula_tells_how_a_parameter_follows_others() {
+        let mut params = Parameters::default();
+        let mut add = |name: &str, expression: &str| {
+            let spec = ParamSpec::user(name, expression, Unit::MM);
+            params.add(spec, None).unwrap()
+        };
+        let size = add("Size", "10 mm");
+        let other = add("Other", "10 mm");
+        let width = add("Width", "Size * 2 + Size");
+        let outer = add("Outer", "Width + Other");
+        // The one set, and those that depend on it through others.
+        let formula = |params: &Parameters, id| params.formula_from(id, &[size]);
+        assert!(formula(&params, size).is_some());
+        assert_eq!(formula(&params, other), None);
+        let before = formula(&params, width).expect("it follows Size");
+        assert_eq!(before.named, [size]);
+        let through = formula(&params, outer).expect("it follows Size through Width");
+        assert_eq!(through.named, [width, other]);
+        assert_eq!(params.formula_from(outer, &[]), None);
+
+        // Another value of what it names and a rename change nothing.
+        params.set_value(size, 15.0).unwrap();
+        params.rename(size, "Diameter").unwrap();
+        assert_eq!(
+            params.get(width).unwrap().expression(),
+            "Diameter * 2 + Diameter"
+        );
+        assert_eq!(formula(&params, width).as_ref(), Some(&before));
+        assert_eq!(formula(&params, outer), Some(through));
+
+        // Another expression of the same value does, also the same words of
+        // another parameter; so does a limit.
+        params.set_expression(width, "Other * 2 + Other").unwrap();
+        assert_eq!(formula(&params, width), None);
+        let other_s = params.formula_from(width, &[other]).unwrap();
+        assert_eq!(other_s.text, before.text);
+        assert_ne!(other_s, before);
+        params.set_expression(width, "Diameter * 3").unwrap();
+        let tripled = formula(&params, width).unwrap();
+        assert_ne!(tripled, before);
+        let limits = ParamLimits {
+            max: Some("Other * 9".to_owned()),
+            ..ParamLimits::default()
+        };
+        params.set_limits(width, limits).unwrap();
+        let limited = formula(&params, width).unwrap();
+        assert_eq!(limited.named, [size, other]);
+        assert_ne!(limited.text, tripled.text);
     }
 
     #[test]
@@ -809,10 +1061,39 @@ mod tests {
             .add_dimension("5", Unit::MM, "", Some(owner))
             .unwrap();
         // c is still used by a feature; a only by b, which goes first.
-        params.release(owner, false, &|id| id == c);
+        params.release(&BTreeSet::from([owner]), false, &|id| id == c);
         assert!(params.get(a).is_none() && params.get(b).is_none());
         assert_eq!(params.owner(c), None);
         assert_eq!(params.get(c).unwrap().kind(), ParamKind::User);
+    }
+
+    #[test]
+    fn owners_released_together_take_what_they_use_of_each_other() {
+        // mitcad#6722: each uses one of the other's, so neither order of
+        // releasing them one by one would do.
+        let (first, second) = (FeatureUid(3), FeatureUid(4));
+        let owners = BTreeSet::from([first, second]);
+        let mut params = Parameters::default();
+        let mut add = |text: &str, owner: FeatureUid| {
+            params
+                .add_dimension(text, Unit::MM, "", Some(owner))
+                .unwrap()
+        };
+        let a = add("10", first);
+        let b = add("d1 / 2", second);
+        let c = add("d2 + 1 mm", first);
+        let mut kept = params.clone();
+        params.release(&owners, false, &|_| false);
+        assert_eq!(params.iter().count(), 0);
+
+        // One that something else uses stays, with what it uses.
+        kept.release(&owners, false, &|id| id == b);
+        assert!(kept.get(c).is_none());
+        for (id, value) in [(a, 10.0), (b, 5.0)] {
+            assert_eq!(kept.owner(id), None);
+            assert_eq!(kept.get(id).unwrap().kind(), ParamKind::User);
+            assert_eq!(kept.value(id), Some(value));
+        }
     }
 
     #[test]
@@ -824,6 +1105,12 @@ mod tests {
         // (mitcad#3265: the panel's 30 deg was refused as no length).
         assert_eq!(slot_unit("draft"), Unit::DEG);
         assert_eq!(slot_unit("tabs"), Unit::NONE);
+        // A groove weld's two bevels are angles, a fillet's second leg and
+        // penetration lengths (mitcad#6571).
+        assert_eq!(slot_unit("bevel1"), Unit::DEG);
+        assert_eq!(slot_unit("bevel2"), Unit::DEG);
+        assert_eq!(slot_unit("leg2"), Unit::MM);
+        assert_eq!(slot_unit("penetration"), Unit::MM);
         assert!(fits_slot(Unit::NONE, Unit::MM));
         assert!(fits_slot(Unit::IN, Unit::MM));
         assert!(!fits_slot(Unit::DEG, Unit::MM));

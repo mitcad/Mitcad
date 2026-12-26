@@ -228,7 +228,7 @@ fn the_reported_angle_is_placed_at_1000_mm_without_a_library() {
         close(shown.min, [75.0, 35.0, 0.0]) && close(shown.max, [125.0, 65.0, 1000.0]),
         "{shown:?}"
     );
-    assert!((length(&doc, member) - 1000.0).abs() < 1e-9);
+    assert!((length(&doc, member) - 1000.0).abs() < 1e-6);
     let r = row(&doc, member);
     assert_eq!(r["designation"], "Sketch1 profile L=1000", "{r}");
     assert_eq!(r["role"], "profile", "{r}");

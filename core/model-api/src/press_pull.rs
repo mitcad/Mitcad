@@ -40,6 +40,14 @@ pub(crate) fn moving_end_input(def: &FeatureDef, role: &str) -> Option<&'static 
         FeatureDef::Extrude(e) => match (&e.extent, role) {
             (Extent::Distance { .. }, "end") => Some("distance"),
             (Extent::Symmetric { .. }, "start" | "end") => Some("distance"),
+            // Up to an object both ways (mitcad#6958): neither end by a
+            // value of its own.
+            (
+                Extent::ToObject {
+                    both_sides: true, ..
+                },
+                "start",
+            ) => Some(""),
             (Extent::TwoSides { .. }, "start") => Some("distance"),
             (Extent::TwoSides { .. }, "end") => Some("distance2"),
             (

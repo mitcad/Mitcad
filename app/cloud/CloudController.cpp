@@ -2,6 +2,7 @@
 #include "CloudController.hpp"
 #include "framework/AppSettings.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include <QCoreApplication>
@@ -14,12 +15,15 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMainWindow>
+#include <QProgressDialog>
 #include <QPushButton>
+#include <QSet>
 #include <QSettings>
 #include <QTimer>
 #include <QToolBar>
 #include <QtLogging>
 
+#include <algorithm>
 #include <exception>
 #include <memory>
 
@@ -27,34 +31,53 @@
 
 #include "../files/ProjectIndicator.hpp"
 #include "../files/RemoteTask.hpp"
+#include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../projects/ProjectsTree.hpp"
 #include "CloudActivity.hpp"
+#include "CloudChoice.hpp"
 #include "CloudClient.hpp"
 #include "CloudCommunity.hpp"
 #include "CloudConsent.hpp"
 #include "CloudPreview.hpp"
+#include "CloudSecrets.hpp"
 #include "CloudSpaces.hpp"
 #include "CloudDialogs.hpp"
 #include "CloudService.hpp"
 #include "MoveProject.hpp"
 #include "mitcad_bridge/lib.h"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
 
-// The keychain's service; entries per MitCad Cloud address and secret
-// (CloudService.hpp).
-// The release's, or a trial's own (mitcad#5973): each refresh of the sign-in
-// replaces its token, and a token used twice ends the whole sign-in, so a
-// trial and a release running at once must not share one.
-QString keychainService() { return keychainServiceName(QStringLiteral("MitCad Cloud")); }
 // How often the live events are taken, and saves that wait retried.
 constexpr int kEventsMs = 2000;
 constexpr int kRetryMs = 60 * 1000;
+
+// The releases of closed designs' edit locks still under way, by design
+// (mitcad#6469).
+QHash<QString, QPointer<RemoteTask>>& lockReleases() {
+  static QHash<QString, QPointer<RemoteTask>> releases;
+  return releases;
+}
+
+// The designs closed in this run and not shown since (mitcad#6925): the
+// upload of a save made at the close takes the edit lock again, which is
+// released once more after it.
+QSet<QString>& closedDesigns() {
+  static QSet<QString> designs;
+  return designs;
+}
+
+// Whether a waiting save (the status' `waiting`) needs the user's choice.
+bool needsChoice(const QJsonObject& waiting) {
+  const QString state = waiting.value(QStringLiteral("state")).toString();
+  return state == QLatin1String("conflict") || state == QLatin1String("gone") || state == QLatin1String("forbidden");
+}
 
 bool keychainOff() { return qEnvironmentVariable("MITCAD_TEST_KEYCHAIN") == QLatin1String("off"); }
 
@@ -96,6 +119,208 @@ QString keptConversationsText(const QJsonArray& kept) {
                    .arg(QFileInfo(path).fileName(), QDir::toNativeSeparators(copy));
   }
   return notices.join(QLatin1Char(' '));
+}
+
+// The version queue (files/VersionQueue.hpp) a working copy's tasks wait
+// in: its folder, one name for it however it was reached.
+QString copyQueue(const QString& folder) {
+  if (folder.isEmpty()) {
+    return {};
+  }
+  const QString canonical = QFileInfo(folder).canonicalFilePath();
+  return canonical.isEmpty() ? QDir::cleanPath(folder) : canonical;
+}
+
+// Whether the role lets the user change a design.
+bool mayEdit(const QString& role) { return role == QLatin1String("editor") || role == QLatin1String("manager"); }
+
+// The first request for a lock (the service's LockState) that waits for its
+// holder's answer; empty for none.
+QJsonObject openRequest(const QJsonObject& state) {
+  for (const QJsonValue& value : state.value(QStringLiteral("requests")).toArray()) {
+    const QJsonObject request = value.toObject();
+    const QString answer = request.value(QStringLiteral("state")).toString();
+    if (answer == QLatin1String("sent") || answer == QLatin1String("received")) {
+      return request;
+    }
+  }
+  return {};
+}
+
+QString lockClient() { return QStringLiteral("MitCad %1").arg(QCoreApplication::applicationVersion()); }
+
+// The folder of the working copy that a command's task writes over the
+// network, "" for none: two of them never run at once on one copy
+// (mitcad#6484).
+QString writtenCopy(const QJsonObject& command) {
+  const QString name = command.value(QStringLiteral("cmd")).toString();
+  if (name == QLatin1String("upload") || name == QLatin1String("pull") || name == QLatin1String("resolve")) {
+    return copyQueue(command.value(QStringLiteral("root")).toString());
+  }
+  if (name == QLatin1String("open") || name == QLatin1String("create_project")) {
+    return copyQueue(command.value(QStringLiteral("dir")).toString());
+  }
+  return {};
+}
+
+// Releases the edit lock of `design`, of the working copy at `root`, which
+// no window shows any more. Nobody waits for the answer (mitcad#6469): the
+// release is the application's, which gives it a moment as MitCad ends
+// (WindowManager's destructor). One that does not get through is a crashed
+// MitCad's lock, which the service frees when nobody renews it. A sign-in
+// renewed meanwhile stays for the next command that hands it over.
+void releaseEditLock(const QString& root, const QString& design) {
+  RemoteTask* release = cloudTask({{QStringLiteral("cmd"), QStringLiteral("lock_release")},
+                                   {QStringLiteral("root"), root},
+                                   {QStringLiteral("path"), design},
+                                   {QStringLiteral("leave_session"), true}},
+                                  nullptr);
+  // After an upload still under way, which needs the lock (mitcad#6484).
+  release->setProject(copyQueue(root));
+  release->endOnItsOwn(nullptr);
+  lockReleases().insert(design, release);
+  QObject::connect(release, &RemoteTask::finished, release, [release, design] {
+    if (lockReleases().value(design) == release) {
+      lockReleases().remove(design);
+    }
+    const QString failure = cloudErrorClass(release->answer());
+    qInfo().noquote() << QStringLiteral("Cloud: released the edit lock at closing%1")
+                             .arg(failure.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(failure));
+  });
+  qInfo().noquote() << QStringLiteral("Cloud: releasing the edit lock of %1")
+                           .arg(logname::file(QFileInfo(design).fileName()));
+  release->start();
+}
+
+// A task that is worth its end after its window closed: the save reaches
+// MitCad Cloud, the user's choice is carried out, the report the user sent
+// goes, this computer's identity and the copy of a Community project are
+// kept, the sign-in is revoked (mitcad#6498). The others are cancelled: a
+// question nobody hears the answer of, and a download, which the core ends
+// without a half-made folder.
+bool goesOnWithoutWindow(const QString& name) {
+  static const QSet<QString> names{
+      QStringLiteral("upload"),         QStringLiteral("resolve"),  QStringLiteral("feedback_send"),
+      QStringLiteral("feedback_retry"), QStringLiteral("sign_out"), QStringLiteral("installation_register"),
+      QStringLiteral("publication_fork")};
+  return names.contains(name);
+}
+
+// The tasks that closed windows left, to stop when MitCad Cloud is turned
+// off (not a report the user sent: stopping it would drop it, and signed
+// out it waits in the outbox by itself).
+QList<QPointer<RemoteTask>>& leftTasks() {
+  static QList<QPointer<RemoteTask>> tasks;
+  return tasks;
+}
+
+// The windows' controllers, the newest last.
+QList<CloudController*>& controllers() {
+  static QList<CloudController*> all;
+  return all;
+}
+
+// The identity a closed window registered (mitcad#6498): its key goes into
+// the keychain as that window would have kept it. `connecting`: the
+// registration was the step that turns MitCad Cloud on; the other windows
+// then find the key.
+void keepLeftIdentity(const QJsonObject& answer, const QString& service, bool connecting) {
+  const QString key = answer.value(QStringLiteral("installation_key")).toString();
+  qInfo().noquote() << QStringLiteral("Cloud: the identity a closed window asked for: %1")
+                           .arg(key.isEmpty() ? cloudErrorClass(answer) : QStringLiteral("registered"));
+  if (key.isEmpty()) {
+    return;
+  }
+  const auto kept = [connecting] {
+    if (connecting) {
+      setCloudEnabled(true);
+    }
+  };
+  if (keychainOff()) {
+    kept();
+    return;
+  }
+  // Also when the keychain refused it.
+  keepSecret(service, CloudSecret::InstallationKey, key, nullptr, [kept](const QString&) { kept(); });
+}
+
+// How a report ended that a closed window was sending, in the log and in
+// words for a window still open (`warning`: it was not sent).
+QString leftReportText(const QJsonObject& answer, bool* warning) {
+  const QString failure = cloudErrorClass(answer);
+  const int waiting = answer.value(QStringLiteral("waiting")).toInt();
+  *warning = !failure.isEmpty();
+  if (failure.isEmpty()) {
+    const qint64 number =
+        answer.value(QStringLiteral("report")).toObject().value(QStringLiteral("number")).toInteger();
+    qInfo().noquote() << QStringLiteral("Cloud: report of a closed window: sent as issue %1").arg(number);
+    return QCoreApplication::translate("CloudController", "Your report is in MitCad Cloud as issue %1.").arg(number);
+  }
+  qInfo().noquote() << QStringLiteral("Cloud: report of a closed window: not sent (%1), %2 waiting")
+                           .arg(failure)
+                           .arg(waiting);
+  static const QSet<QString> passing{QStringLiteral("network"), QStringLiteral("too_many_requests"),
+                                     QStringLiteral("timed_out"), QStringLiteral("signed_out"),
+                                     QStringLiteral("sign_in_ended")};
+  if (passing.contains(failure)) {
+    return QCoreApplication::translate("CloudController",
+                                       "Your report waits on this computer and is sent when MitCad Cloud is "
+                                       "reachable and you are signed in.");
+  }
+  return QCoreApplication::translate("CloudController", "Could not send the report: %1").arg(cloudErrorText(answer));
+}
+
+// Leaves a closing window's task to end as the application's own: nobody
+// waits for it but the next task of its working copy, and MitCad as it ends
+// (RemoteTask::finishOwn). What its answer says that no window hears:
+// a sign-in renewed on the way is kept (its old token is used up), a
+// registered identity too (`connecting`: keepLeftIdentity), both also while
+// MitCad quits (keepSecret holds its end, mitcad#6839), an upload's and
+// a report's end are logged. What a download or the outbox keeps here the
+// core itself keeps whole (mitcad#6498).
+void leaveToEnd(RemoteTask* task, const QString& service, bool connecting) {
+  task->endOnItsOwn(nullptr);
+  leftTasks().removeIf([](const QPointer<RemoteTask>& left) { return left == nullptr; });
+  if (task->name() != QLatin1String("feedback_send")) {
+    leftTasks().append(task);
+  }
+  QObject::connect(task, &RemoteTask::finished, task, [task, service, connecting] {
+    const QJsonObject answer = task->answer();
+    const QString token =
+        answer.value(QStringLiteral("session")).toObject().value(QStringLiteral("refresh_token")).toString();
+    if (!token.isEmpty() && cloudEnabled() && !keychainOff()) {
+      keepSecret(service, CloudSecret::RefreshToken, token, nullptr, {});
+    }
+    if (task->name() == QLatin1String("installation_register")) {
+      // Turned off meanwhile in another window, it stays off.
+      keepLeftIdentity(answer, service, connecting && !task->isCancelled());
+      return;
+    }
+    if (task->name() == QLatin1String("feedback_send")) {
+      bool warning = false;
+      const QString text = leftReportText(answer, &warning);
+      CloudController::tellOpenWindow(text, warning);
+      return;
+    }
+    if (task->name() == QLatin1String("feedback_retry")) {
+      qInfo().noquote() << QStringLiteral("Cloud: waiting reports of a closed window: %1 sent, %2 waiting")
+                               .arg(answer.value(QStringLiteral("sent")).toArray().size())
+                               .arg(answer.value(QStringLiteral("waiting")).toInt());
+      return;
+    }
+    if (task->name() != QLatin1String("upload")) {
+      return;
+    }
+    const QJsonObject uploaded = answer.value(QStringLiteral("uploaded")).toObject();
+    const QString stopped = uploaded.value(QStringLiteral("stopped")).toObject().value(QStringLiteral("class")).toString();
+    const QString failure = stopped.isEmpty() ? cloudErrorClass(answer) : stopped;
+    qInfo().noquote() << QStringLiteral("Cloud: upload of a closed window: %1 sent, %2 held, %3")
+                             .arg(uploaded.value(QStringLiteral("sent")).toArray().size())
+                             .arg(uploaded.value(QStringLiteral("held")).toArray().size())
+                             .arg(failure.isEmpty() ? QStringLiteral("done") : failure);
+    // Logged: the conversations it kept outside the project.
+    keptConversationsText(uploaded.value(QStringLiteral("kept")).toArray());
+  });
 }
 
 } // namespace
@@ -182,6 +407,7 @@ private:
 
 CloudController::CloudController(QMainWindow& window, ProjectIndicator& indicator, Host host, QObject* parent)
     : QObject(parent), m_window(window), m_indicator(indicator), m_host(std::move(host)) {
+  controllers().append(this);
   m_service = cloudServiceAddress();
   m_enabled = cloudEnabled();
   connect(&CloudConsent::instance(), &CloudConsent::enabledChanged, this, &CloudController::followConsent);
@@ -200,20 +426,58 @@ CloudController::CloudController(QMainWindow& window, ProjectIndicator& indicato
   connect(m_renewTimer, &QTimer::timeout, this, [this] {
     if (m_lockMine && !m_design.isEmpty()) {
       run(withRoot({{QStringLiteral("cmd"), QStringLiteral("lock_acquire")}, {QStringLiteral("path"), m_design}}),
-          [this](const QJsonObject& answer) {
+          [this, root = m_root, design = m_design](const QJsonObject& answer) {
             if (cloudErrorClass(answer).isEmpty()) {
-              showLock(answer);
+              showLockOf(root, design, answer);
             }
           });
     }
   });
+  m_heldTimer = new QTimer(this);
+  m_heldTimer->setInterval(m_renewTimer->interval());
+  connect(m_heldTimer, &QTimer::timeout, this, &CloudController::renewHeld);
 }
 
 CloudController::~CloudController() {
-  for (const QPointer<RemoteTask>& task : std::as_const(m_tasks)) {
-    if (task != nullptr) {
+  controllers().removeAll(this);
+  const QList<QPointer<RemoteTask>> tasks = m_tasks;
+  for (const QPointer<RemoteTask>& task : tasks) {
+    if (task == nullptr) {
+      continue;
+    }
+    // The window does not wait for the network (mitcad#6469, mitcad#6484,
+    // mitcad#6498). What writes a working copy ends in the queue of its
+    // folder, where the design opened again waits for it; what keeps
+    // something else here is one at a time in the core, where another
+    // window that asks for the same waits for it.
+    const bool goesOn = goesOnWithoutWindow(task->name());
+    const bool connecting = !m_enabled && !task->isCancelled();
+    if (!goesOn) {
       task->cancel();
     }
+    if (task->isRunning()) {
+      leaveToEnd(task, m_service, connecting);
+      if (goesOn) {
+        qInfo().noquote() << QStringLiteral("Cloud: %1 goes on without its window").arg(task->name());
+      }
+    }
+  }
+}
+
+void CloudController::tellOpenWindow(const QString& text, bool warning) {
+  CloudController* window = nullptr;
+  int best = -1;
+  for (CloudController* controller : std::as_const(controllers())) {
+    // The tab shown in the active window, else one that is shown.
+    const bool shown = controller->m_window.isVisible();
+    const int rank = !shown ? 0 : controller->m_window.isActiveWindow() ? 2 : 1;
+    if (rank >= best) {
+      best = rank;
+      window = controller;
+    }
+  }
+  if (window != nullptr && !text.isEmpty()) {
+    window->m_host.status(text, warning);
   }
 }
 
@@ -258,7 +522,7 @@ void CloudController::migrate() {
   auto answers = std::make_shared<Answers>();
   const QPointer<CloudController> self(this);
   for (const CloudSecret secret : {CloudSecret::RefreshToken, CloudSecret::InstallationKey}) {
-    auto* job = new QKeychain::ReadPasswordJob(keychainService());
+    auto* job = new QKeychain::ReadPasswordJob(cloudKeychainService());
     job->setAutoDelete(true);
     job->setInsecureFallback(false);
     job->setKey(cloudKeychainEntry(m_service, secret));
@@ -320,9 +584,18 @@ void CloudController::stopAll() {
       task->cancel();
     }
   }
+  // What closed windows left too.
+  const QList<QPointer<RemoteTask>> left = leftTasks();
+  for (const QPointer<RemoteTask>& task : left) {
+    if (task != nullptr && task->isRunning()) {
+      task->cancel();
+    }
+  }
   m_eventsTimer->stop();
   m_retryTimer->stop();
   m_renewTimer->stop();
+  m_heldTimer->stop();
+  m_held.clear();
   // The live events stop here (the core's events::stop: no request).
   cloudCommandNow({{QStringLiteral("cmd"), QStringLiteral("unwatch")}, {QStringLiteral("service"), m_service}});
   // Signed out on this computer: the sign-in kept goes, as Sign Out removes
@@ -392,6 +665,14 @@ CloudCommunity* CloudController::community() {
     };
     host.openWorkingCopy = [this](const QString& root) { m_host.openWorkingCopy(root, QString()); };
     host.caller = [this] { return m_accountId; };
+    host.runCancellable = [this](const QJsonObject& command, CloudCommunity::Answer done) -> std::function<void()> {
+      const QPointer<RemoteTask> task = run(command, std::move(done));
+      return [task] {
+        if (task != nullptr) {
+          task->cancel();
+        }
+      };
+    };
     m_community = new CloudCommunity(std::move(host), this);
   }
   return m_community;
@@ -426,7 +707,7 @@ CloudActivity* CloudController::activity() {
 }
 
 RemoteTask* CloudController::run(const QJsonObject& command, std::function<void(const QJsonObject& answer)> done,
-                                 bool connecting) {
+                                 bool connecting, const QString& queue) {
   // While off, allow connecting and reading the public feedback limit
   // (mitcad#5194). The public request carries no identity.
   const bool publicFeedbackPolicy =
@@ -446,6 +727,8 @@ RemoteTask* CloudController::run(const QJsonObject& command, std::function<void(
     task = RemoteTask::custom(command.value(QStringLiteral("cmd")).toString(),
                               [off](const SyncControl&) { return off; }, this);
   }
+  // One after another on one working copy, a closed window's included.
+  task->setProject(queue.isEmpty() ? writtenCopy(command) : queue);
   m_tasks << task;
   connect(task, &RemoteTask::progressed, this, [this, task](const QString&, int percent) {
     if (task->name() == QLatin1String("upload")) {
@@ -491,26 +774,17 @@ void CloudController::storeToken(const QString& token) {
     qInfo().noquote() << QStringLiteral("Cloud: keychain off (test); the sign-in is kept for this run");
     return;
   }
-  auto* job = token.isEmpty() ? static_cast<QKeychain::Job*>(new QKeychain::DeletePasswordJob(keychainService()))
-                              : static_cast<QKeychain::Job*>(new QKeychain::WritePasswordJob(keychainService()));
-  job->setAutoDelete(true);
-  job->setInsecureFallback(false);
-  job->setKey(cloudKeychainEntry(m_service, CloudSecret::RefreshToken));
-  if (auto* writing = qobject_cast<QKeychain::WritePasswordJob*>(job)) {
-    writing->setTextData(token);
-  }
-  connect(job, &QKeychain::Job::finished, this, [this, erase = token.isEmpty()](QKeychain::Job* finished) {
-    if (finished->error() == QKeychain::NoError || (erase && finished->error() == QKeychain::EntryNotFound)) {
+  const bool erase = token.isEmpty();
+  keepSecret(m_service, CloudSecret::RefreshToken, token, this, [this, erase](const QString& error) {
+    if (error.isEmpty()) {
       qInfo().noquote() << (erase ? QStringLiteral("Cloud: sign-in removed from the keychain")
                                   : QStringLiteral("Cloud: sign-in kept in the keychain"));
       return;
     }
-    qWarning().noquote() << QStringLiteral("Cloud: keychain: %1").arg(finished->errorString());
     if (!erase) {
       m_host.status(tr("Could not store the sign-in in the system keychain. MitCad will ask again next time."), true);
     }
   });
-  job->start();
 }
 
 void CloudController::resume() {
@@ -525,7 +799,7 @@ void CloudController::resume() {
   // Until the keychain and the service have answered, a MitCad link that
   // started MitCad waits instead of asking to sign in (mitcad#2458).
   m_resumingSignIn = true;
-  auto* job = new QKeychain::ReadPasswordJob(keychainService());
+  auto* job = new QKeychain::ReadPasswordJob(cloudKeychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(cloudKeychainEntry(m_service, CloudSecret::RefreshToken));
@@ -577,28 +851,19 @@ void CloudController::storeInstallationKey(const QString& key) {
     qInfo().noquote() << QStringLiteral("Cloud: keychain off (test); the app's key is kept for this run");
     return;
   }
-  auto* job = key.isEmpty() ? static_cast<QKeychain::Job*>(new QKeychain::DeletePasswordJob(keychainService()))
-                            : static_cast<QKeychain::Job*>(new QKeychain::WritePasswordJob(keychainService()));
-  job->setAutoDelete(true);
-  job->setInsecureFallback(false);
-  job->setKey(cloudKeychainEntry(m_service, CloudSecret::InstallationKey));
-  if (auto* writing = qobject_cast<QKeychain::WritePasswordJob*>(job)) {
-    writing->setTextData(key);
-  }
-  connect(job, &QKeychain::Job::finished, this, [this, erase = key.isEmpty()](QKeychain::Job* finished) {
-    if (finished->error() == QKeychain::NoError || (erase && finished->error() == QKeychain::EntryNotFound)) {
+  const bool erase = key.isEmpty();
+  keepSecret(m_service, CloudSecret::InstallationKey, key, this, [this, erase](const QString& error) {
+    if (error.isEmpty()) {
       qInfo().noquote() << (erase ? QStringLiteral("Cloud: the app's key removed from the keychain")
                                   : QStringLiteral("Cloud: the app's key kept in the keychain"));
       return;
     }
-    qWarning().noquote() << QStringLiteral("Cloud: keychain: %1").arg(finished->errorString());
     if (!erase) {
       m_host.status(tr("Could not keep this computer's MitCad Cloud key in the system keychain. Your reports are "
                        "sent; after a restart MitCad makes a new identity."),
                     true);
     }
   });
-  job->start();
 }
 
 void CloudController::resumeInstallation() {
@@ -637,7 +902,7 @@ void CloudController::resumeInstallation() {
     }
     return;
   }
-  auto* job = new QKeychain::ReadPasswordJob(keychainService());
+  auto* job = new QKeychain::ReadPasswordJob(cloudKeychainService());
   job->setAutoDelete(true);
   job->setInsecureFallback(false);
   job->setKey(cloudKeychainEntry(m_service, CloudSecret::InstallationKey));
@@ -738,6 +1003,7 @@ void CloudController::setAccount(const QJsonObject& account, bool installation) 
     upload();
     checkLock();
   }
+  renewHeld();
   emit accountChanged();
 }
 
@@ -867,7 +1133,7 @@ void CloudController::openFromCloud() {
                                                                           : choice->name),
                                                 choice->id);
   m_host.status(tr("Getting %1 from MitCad Cloud…").arg(choice->name), false);
-  qInfo().noquote() << QStringLiteral("Cloud: opening %1 into %2").arg(choice->name, folder);
+  qInfo().noquote() << QStringLiteral("Cloud: opening %1 into %2").arg(logname::project(choice->name), folder);
   run({{QStringLiteral("cmd"), QStringLiteral("open")},
        {QStringLiteral("service"), m_service},
        {QStringLiteral("id"), choice->id},
@@ -881,7 +1147,7 @@ void CloudController::openFromCloud() {
         const int files = pulled.value(QStringLiteral("added")).toArray().size() +
                           pulled.value(QStringLiteral("updated")).toArray().size();
         qInfo().noquote() << QStringLiteral("Cloud: opened %1, %2 files fetched, %3 without access")
-                                 .arg(choice.name)
+                                 .arg(logname::project(choice.name))
                                  .arg(files)
                                  .arg(pulled.value(QStringLiteral("no_access")).toArray().size());
         m_host.status(tr("Opened %1 from MitCad Cloud.").arg(choice.name), false);
@@ -936,7 +1202,7 @@ void CloudController::newProject() {
       return;
     }
     qInfo().noquote() << QStringLiteral("Cloud: made %1, %2 saved versions, licence %3")
-                             .arg(name)
+                             .arg(logname::project(name))
                              .arg(answer.value(QStringLiteral("history_versions")).toInt())
                              .arg(answer.value(QStringLiteral("project"))
                                       .toObject()
@@ -951,13 +1217,23 @@ void CloudController::newProject() {
 void CloudController::projectMoved(const QString& name, const QString& where, bool publicCopy, int made,
                                    const QJsonObject& answer, const QString& tagsError) {
   const QString root = answer.value(QStringLiteral("root")).toString();
+  // All saved history, interrupted: which designs' versions wait for the
+  // next upload (mitcad#6491), said here and in the band that stays.
+  const QString versions = mitcad::moving::savedVersionsText(answer);
+  if (!versions.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Cloud: the move of %1 was interrupted: %2")
+                             .arg(logname::project(name), versions);
+  }
   if (root.isEmpty()) {
     // A project per folder (mitcad#2336): a folder named after the project,
     // a project for each part in it; nothing opens.
-    qInfo().noquote() << QStringLiteral("Cloud: moved %1 as %2 projects").arg(name).arg(made);
-    const QString moved = mitcad::moving::movedFolderText(name, where, publicCopy, made);
+    qInfo().noquote() << QStringLiteral("Cloud: moved %1 as %2 projects").arg(logname::project(name)).arg(made);
+    QString moved = mitcad::moving::movedFolderText(name, where, publicCopy, made);
+    if (!versions.isEmpty()) {
+      moved += QLatin1Char(' ') + versions;
+    }
     if (tagsError.isEmpty()) {
-      m_host.status(moved, false);
+      m_host.status(moved, !versions.isEmpty());
     } else {
       m_host.status(moved + QLatin1Char(' ') + tr("Their tags were not kept: %1").arg(tagsError), true);
     }
@@ -965,10 +1241,12 @@ void CloudController::projectMoved(const QString& name, const QString& where, bo
   }
   const QJsonObject project = answer.value(QStringLiteral("project")).toObject();
   qInfo().noquote() << QStringLiteral("Cloud: moved %1, %2 saved versions, licence %3")
-                           .arg(name)
+                           .arg(logname::project(name))
                            .arg(answer.value(QStringLiteral("history_versions")).toInt())
                            .arg(project.value(QStringLiteral("licence")).toString(QStringLiteral("none")));
-  if (tagsError.isEmpty()) {
+  if (tagsError.isEmpty() && !versions.isEmpty()) {
+    m_host.status(versions, true);
+  } else if (tagsError.isEmpty()) {
     m_host.status(tr("%1 is in MitCad Cloud; MitCad works in its MitCad Cloud copy from now on.").arg(name), false);
   } else {
     m_host.status(tr("%1 is in MitCad Cloud without its tags: %2").arg(name, tagsError), true);
@@ -977,6 +1255,9 @@ void CloudController::projectMoved(const QString& name, const QString& where, bo
   // with View on the Web.
   MovedNotice notice;
   notice.text = mitcad::moving::movedText(name, where, publicCopy);
+  if (!versions.isEmpty()) {
+    notice.text += QLatin1Char(' ') + versions;
+  }
   notice.page = mitcad::moving::projectPage(project.value(QStringLiteral("id")).toString());
   movedNotices().insert(QDir::cleanPath(root), notice);
   m_host.openWorkingCopy(root, QString());
@@ -988,7 +1269,8 @@ void CloudController::designPublished(const QString& design, const QString& name
                                       const QJsonObject& publication, const QString& publishError, bool saved) {
   const QString file = mitcad::moving::designName(design);
   qInfo().noquote() << QStringLiteral("Cloud: published %1 as %2, licence %3")
-                           .arg(file, name, project.value(QStringLiteral("licence")).toString(QStringLiteral("none")));
+                           .arg(logname::file(file), logname::project(name),
+                                project.value(QStringLiteral("licence")).toString(QStringLiteral("none")));
   const QString shortId = publication.value(QStringLiteral("short_id")).toString();
   if (!publishError.isEmpty()) {
     // The project was made, its publication refused: a draft, which the
@@ -1016,7 +1298,7 @@ void CloudController::designPublished(const QString& design, const QString& name
   // The window's own design stays open; its band says where the copy is:
   // in the gallery, with the publication's page, or a draft.
   if (!publication.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Cloud: %1 in the gallery as %2").arg(name, shortId);
+    qInfo().noquote() << QStringLiteral("Cloud: %1 in the gallery as %2").arg(logname::project(name), shortId);
     m_publishedText = saved ? mitcad::moving::savedGalleryText(name, where) : mitcad::moving::galleryText(name, where);
     m_publishedPage = mitcad::moving::publicationPage(shortId);
   } else {
@@ -1064,6 +1346,10 @@ void CloudController::pullNow() {
         m_host.reload(path);
       }
     }
+    // Saved here while the update ran: the save's own upload asks (mitcad#6889).
+    for (const QJsonValue& value : pulled.value(QStringLiteral("kept")).toArray()) {
+      qInfo().noquote() << QStringLiteral("Cloud: %1 was saved here meanwhile and stays").arg(value.toString());
+    }
     for (const QJsonValue& value : pulled.value(QStringLiteral("removed")).toArray()) {
       if (QDir::cleanPath(QDir(m_root).filePath(value.toString())) == QDir::cleanPath(m_design)) {
         m_host.status(tr("%1 was deleted in MitCad Cloud. Your open copy is not saved there: Save As keeps it.")
@@ -1102,7 +1388,7 @@ void CloudController::projectChanged(const ProjectState& project) {
     if (workingCopy && QDir::cleanPath(project.root) != m_notedRoot) {
       m_notedRoot = QDir::cleanPath(project.root);
       qInfo().noquote() << QStringLiteral("Cloud: %1 opened as a local folder: MitCad Cloud is off")
-                               .arg(project.cloudProject);
+                               .arg(logname::project(project.cloudProject));
       m_host.status(tr("MitCad Cloud is off: this project's saves stay on this computer until you turn it on."),
                     false);
     }
@@ -1110,13 +1396,13 @@ void CloudController::projectChanged(const ProjectState& project) {
   if (root == m_root) {
     return;
   }
+  // The design of the working copy left goes, its edit lock and its
+  // read-only state with it (mitcad#6925).
+  letDesignGo();
   m_root = root;
   m_status = {};
   m_projectId.clear();
-  m_design.clear();
-  m_lock = {};
-  m_lockMine = false;
-  m_readOnlyReason.clear();
+  setReadOnly(QString());
   if (m_root.isEmpty()) {
     m_eventsTimer->stop();
     m_retryTimer->stop();
@@ -1124,13 +1410,60 @@ void CloudController::projectChanged(const ProjectState& project) {
     updateBand();
     return;
   }
-  qInfo().noquote() << QStringLiteral("Cloud: project %1 in %2").arg(project.cloudProject, project.cloudSpace);
+  qInfo().noquote() << QStringLiteral("Cloud: project %1 in %2")
+                           .arg(logname::project(project.cloudProject), logname::project(project.cloudSpace));
   refreshStatus();
   m_eventsTimer->start();
   m_retryTimer->start();
+  followLeftTasks();
   if (signedIn()) {
     upload();
   }
+}
+
+void CloudController::followLeftTasks() {
+  const QString copy = copyQueue(m_root);
+  if (copy.isEmpty()) {
+    return;
+  }
+  const QList<QPointer<RemoteTask>> left = leftTasks();
+  for (const QPointer<RemoteTask>& task : left) {
+    if (task == nullptr || !task->isRunning() || task->project() != copy) {
+      continue;
+    }
+    qInfo().noquote() << QStringLiteral("Cloud: the %1 of a closed window still runs here").arg(task->name());
+    connect(task.data(), &RemoteTask::finished, this, [this, task = task.data(), root = m_root] {
+      if (root == m_root) {
+        leftTaskEnded(task->answer());
+      }
+    });
+  }
+}
+
+void CloudController::leftTaskEnded(const QJsonObject& answer) {
+  refreshStatus();
+  if (m_design.isEmpty() || !cloudErrorClass(answer).isEmpty()) {
+    return;
+  }
+  // The design's file is another version now: an update, or a choice that
+  // took the service's (it kept a copy of the user's own).
+  const QString design = QDir(m_root).relativeFilePath(m_design);
+  const QJsonObject resolved = answer.value(QStringLiteral("resolved")).toObject();
+  const bool replaced =
+      answer.value(QStringLiteral("pulled")).toObject().value(QStringLiteral("updated")).toArray().contains(design) ||
+      (resolved.value(QStringLiteral("path")).toString() == design && fileReplaced(resolved));
+  if (!replaced) {
+    return;
+  }
+  if (m_host.modified()) {
+    m_host.status(tr("%1 has a newer version from MitCad Cloud on this computer now. Your open design has changes that "
+                     "are not in it: Save As keeps them.")
+                      .arg(fileName(m_design)),
+                  true);
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Cloud: took the newer version of %1").arg(logname::file(design));
+  m_host.reload(m_design);
 }
 
 void CloudController::refreshStatus() {
@@ -1171,18 +1504,26 @@ QString CloudController::previewRoot(const QString& path) const {
   return cloudpreview::rootFor(m_project, m_enabled, path);
 }
 
-void CloudController::designSaved(const QString& path, const QImage& picture) {
-  if (m_root.isEmpty() || !QDir::cleanPath(path).startsWith(m_root + QLatin1Char('/'))) {
-    return;
+bool CloudController::holds(const QString& path) const {
+  return !m_root.isEmpty() && QDir::cleanPath(path).startsWith(m_root + QLatin1Char('/'));
+}
+
+QString CloudController::designSaved(const QString& path, const QImage& picture, const QString& over) {
+  if (!holds(path)) {
+    return QString();
   }
-  const QJsonObject answer = cloudCommandNow(
-      withRoot({{QStringLiteral("cmd"), QStringLiteral("save")}, {QStringLiteral("paths"), QJsonArray{path}}}));
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("save")}, {QStringLiteral("paths"), QJsonArray{path}}};
+  if (!over.isEmpty()) {
+    command.insert(QStringLiteral("from"), over);
+  }
+  const QJsonObject answer = cloudCommandNow(withRoot(command));
   if (!cloudErrorClass(answer).isEmpty()) {
-    m_host.status(tr("Saved on this computer; MitCad Cloud cannot take it: %1").arg(cloudErrorText(answer)), true);
-    return;
+    const QString failure = tr("Saved on this computer; MitCad Cloud cannot take it: %1").arg(cloudErrorText(answer));
+    m_host.status(failure, true);
+    return failure;
   }
   qInfo().noquote() << QStringLiteral("Cloud: saved %1, %2 waiting")
-                           .arg(QFileInfo(path).fileName())
+                           .arg(logname::file(QFileInfo(path).fileName()))
                            .arg(answer.value(QStringLiteral("status")).toObject().value(QStringLiteral("waiting_files")).toInt());
   setStatus(answer.value(QStringLiteral("status")).toObject());
   m_quotaDismissed.clear();
@@ -1195,40 +1536,46 @@ void CloudController::designSaved(const QString& path, const QImage& picture) {
   // The project's picture (mitcad#2357): the upload follows it.
   if (!picture.isNull()) {
     savePreview(m_root, picture);
-    return;
+    return QString();
   }
   upload();
+  return QString();
 }
 
-void CloudController::designsAdded(const QString& root, const QStringList& paths) {
+QString CloudController::designsAdded(const QString& root, const QStringList& paths, const QString& over) {
   if (paths.isEmpty()) {
-    return;
+    return QString();
   }
   const bool own = !m_root.isEmpty() && QDir::cleanPath(root) == m_root;
   if (own && paths.size() == 1) {
-    designSaved(paths.constFirst());
-    return;
+    return designSaved(paths.constFirst(), QImage(), over);
   }
-  const QJsonObject saved = cloudCommandNow({{QStringLiteral("cmd"), QStringLiteral("save")},
-                                             {QStringLiteral("root"), root},
-                                             {QStringLiteral("paths"), QJsonArray::fromStringList(paths)}});
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("save")},
+                      {QStringLiteral("root"), root},
+                      {QStringLiteral("paths"), QJsonArray::fromStringList(paths)}};
+  if (!over.isEmpty()) {
+    command.insert(QStringLiteral("from"), over);
+  }
+  const QJsonObject saved = cloudCommandNow(command);
   if (!cloudErrorClass(saved).isEmpty()) {
-    m_host.status(tr("Saved on this computer; MitCad Cloud cannot take it: %1").arg(cloudErrorText(saved)), true);
-    return;
+    const QString failure = tr("Saved on this computer; MitCad Cloud cannot take it: %1").arg(cloudErrorText(saved));
+    m_host.status(failure, true);
+    return failure;
   }
   QStringList names;
   for (const QString& path : paths) {
     names << QFileInfo(path).fileName();
   }
-  qInfo().noquote() << QStringLiteral("Cloud: added %1 to %2").arg(names.join(QStringLiteral(", ")), root);
+  qInfo().noquote() << QStringLiteral("Cloud: added %1 to %2")
+                           .arg(logname::file(names).join(QStringLiteral(", ")), root);
   if (own) {
     setStatus(saved.value(QStringLiteral("status")).toObject());
     m_quotaDismissed.clear();
     upload();
-    return;
+    return QString();
   }
   if (!m_enabled || !signedIn()) {
-    return; // it waits in the working copy until the project is opened signed in
+    return QString(); // it waits in the working copy until the project is opened signed in
   }
   run({{QStringLiteral("cmd"), QStringLiteral("upload")},
        {QStringLiteral("root"), root},
@@ -1240,7 +1587,67 @@ void CloudController::designsAdded(const QString& root, const QStringList& paths
         if (!failure.isEmpty() && failure != QLatin1String("sign_in_ended")) {
           m_host.status(cloudErrorText(answer), true);
         }
+        if (failure.isEmpty()) {
+          releaseUploadLocks(root, answer.value(QStringLiteral("uploaded")).toObject());
+          // The project's own window asks (askChoices); this one says so.
+          QStringList choices;
+          for (const QJsonValue& value :
+               answer.value(QStringLiteral("status")).toObject().value(QStringLiteral("waiting")).toArray()) {
+            const QJsonObject waiting = value.toObject();
+            if (needsChoice(waiting)) {
+              choices << QFileInfo(waiting.value(QStringLiteral("path")).toString()).fileName();
+            }
+          }
+          if (!choices.isEmpty()) {
+            m_host.status(tr("The save of %1 needs your choice: open its MitCad Cloud project and use Retry Uploads "
+                             "Now.")
+                              .arg(choices.join(QStringLiteral(", "))),
+                          true);
+          }
+        }
       });
+  return QString();
+}
+
+// Releases the edit lock of `design` in the working copy at `root` by a task
+// of the application's own, after the work under way on the copy (an upload
+// needs the lock, mitcad#6484). A window that opens the design meanwhile
+// asks for the lock after it (lockReleases). `logged` is said at its end.
+static void startLockRelease(const QString& root, const QString& design, const QString& logged) {
+  RemoteTask* release = cloudTask({{QStringLiteral("cmd"), QStringLiteral("lock_release")},
+                                   {QStringLiteral("root"), root},
+                                   {QStringLiteral("path"), design},
+                                   {QStringLiteral("leave_session"), true}},
+                                  nullptr);
+  release->setProject(copyQueue(root));
+  release->endOnItsOwn(nullptr);
+  lockReleases().insert(design, release);
+  QObject::connect(release, &RemoteTask::finished, release, [release, design, logged] {
+    if (lockReleases().value(design) == release) {
+      lockReleases().remove(design);
+    }
+    const QString failure = cloudErrorClass(release->answer());
+    qInfo().noquote() << logged + (failure.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(failure));
+  });
+  release->start();
+}
+
+void CloudController::releaseUploadLocks(const QString& root, const QJsonObject& uploaded) {
+  for (const QJsonValue& value : uploaded.value(QStringLiteral("locks")).toArray()) {
+    const QString path = QDir::cleanPath(QDir(root).filePath(value.toString()));
+    if (m_host.designOpen && m_host.designOpen(path)) {
+      continue; // its window holds it from now on
+    }
+    if (CloudController* holder = holderOf(path)) {
+      // Edit in Place started while the service was out of reach: the lock
+      // is the mode's now, released when it ends.
+      holder->heldTaken(holder->m_held[path], path, {});
+      continue;
+    }
+    startLockRelease(root, path,
+                     QStringLiteral("Cloud: released the edit lock of %1 after its upload")
+                         .arg(logname::file(QFileInfo(path).fileName())));
+  }
 }
 
 void CloudController::savePreview(const QString& root, const QImage& picture) {
@@ -1267,7 +1674,7 @@ void CloudController::savePreview(const QString& root, const QImage& picture) {
     if (!problem.isEmpty()) {
       qWarning().noquote() << QStringLiteral("Cloud: preview not written: %1").arg(problem);
     } else if (!answer.value(QStringLiteral("changed")).toBool()) {
-      qInfo().noquote() << QStringLiteral("Cloud: preview unchanged: %1").arg(name);
+      qInfo().noquote() << QStringLiteral("Cloud: preview unchanged: %1").arg(logname::file(name));
     } else {
       const QJsonObject saved = cloudCommandNow(withRoot({{QStringLiteral("cmd"), QStringLiteral("save")},
                                                           {QStringLiteral("paths"),
@@ -1277,7 +1684,7 @@ void CloudController::savePreview(const QString& root, const QImage& picture) {
       } else {
         const QJsonObject status = saved.value(QStringLiteral("status")).toObject();
         qInfo().noquote() << QStringLiteral("Cloud: preview written: %1 (%2 x %3, %4 kB), %5 waiting")
-                                 .arg(name)
+                                 .arg(logname::file(name))
                                  .arg(answer.value(QStringLiteral("width")).toInt())
                                  .arg(answer.value(QStringLiteral("height")).toInt())
                                  .arg(static_cast<qint64>(answer.value(QStringLiteral("bytes")).toDouble() + 999) / 1000)
@@ -1310,7 +1717,30 @@ void CloudController::upload() {
   updateIndicator();
   run(withRoot({{QStringLiteral("cmd"), QStringLiteral("upload")},
                 {QStringLiteral("client"), QStringLiteral("MitCad %1").arg(QCoreApplication::applicationVersion())}}),
-      [this](const QJsonObject& answer) { afterUpload(answer); });
+      [this, root = m_root](const QJsonObject& answer) {
+        releaseSent(root, answer);
+        afterUpload(answer);
+      });
+}
+
+void CloudController::releaseSent(const QString& root, const QJsonObject& answer) {
+  if (!m_enabled) {
+    return; // signed out: nothing can be released
+  }
+  const QJsonArray sent =
+      answer.value(QStringLiteral("uploaded")).toObject().value(QStringLiteral("sent")).toArray();
+  for (const QJsonValue& path : sent) {
+    const QString design = QDir::cleanPath(QDir(root).filePath(path.toString()));
+    // One edited in place meanwhile keeps its lock (mitcad#6900).
+    if (!closedDesigns().contains(design) || shownInWindow(design) || holderOf(design) != nullptr) {
+      continue;
+    }
+    // A release that waited for this upload follows it anyway.
+    const QPointer<RemoteTask> release = lockReleases().value(design);
+    if (release == nullptr || !release->isRunning()) {
+      releaseEditLock(root, design);
+    }
+  }
 }
 
 void CloudController::afterUpload(const QJsonObject& answer) {
@@ -1329,12 +1759,23 @@ void CloudController::afterUpload(const QJsonObject& answer) {
                            .arg(stopped.isEmpty() ? (cloudErrorClass(answer).isEmpty() ? QStringLiteral("done")
                                                                                        : cloudErrorClass(answer))
                                                   : stopped);
+  releaseUploadLocks(m_root, uploaded);
   // A chat conversation a design file held, kept outside the project before
   // the file was uploaded without it (mitcad#3620).
   const QString kept = keptConversationsText(uploaded.value(QStringLiteral("kept")).toArray());
+  // An interrupted move with all saved history went on (mitcad#6491).
+  const int versions = uploaded.value(QStringLiteral("history_versions")).toInt();
+  const QString leftOut = mitcad::moving::versionsLeftOutText(answer);
+  if (versions > 0 || !leftOut.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Cloud: the move's saved versions are done: %1 stored%2")
+                             .arg(versions)
+                             .arg(leftOut.isEmpty() ? QString() : QStringLiteral("; ") + leftOut);
+  }
   if (!cloudErrorClass(answer).isEmpty() && cloudErrorClass(answer) != QLatin1String("sign_in_ended")) {
     m_host.status(cloudErrorText(answer), true);
-  } else if (!sent.isEmpty() && stopped.isEmpty()) {
+  } else if (!leftOut.isEmpty()) {
+    m_host.status(kept.isEmpty() ? leftOut : leftOut + QLatin1Char(' ') + kept, true);
+  } else if ((!sent.isEmpty() || versions > 0) && stopped.isEmpty()) {
     m_host.status(kept.isEmpty() ? tr("Saved to MitCad Cloud.") : tr("Saved to MitCad Cloud.") + QLatin1Char(' ') + kept,
                   false);
   } else if (!kept.isEmpty()) {
@@ -1342,6 +1783,8 @@ void CloudController::afterUpload(const QJsonObject& answer) {
   }
   if (m_uploadAgain) {
     m_uploadAgain = false;
+    // The save made meanwhile, maybe after the answer was put together.
+    refreshStatus();
     upload();
     return;
   }
@@ -1354,8 +1797,7 @@ void CloudController::askChoices() {
   }
   for (const QJsonValue& value : m_status.value(QStringLiteral("waiting")).toArray()) {
     const QJsonObject waiting = value.toObject();
-    const QString state = waiting.value(QStringLiteral("state")).toString();
-    if (state != QLatin1String("conflict") && state != QLatin1String("gone") && state != QLatin1String("forbidden")) {
+    if (!needsChoice(waiting)) {
       continue;
     }
     m_choosing = true;
@@ -1367,24 +1809,26 @@ void CloudController::askChoices() {
     const QString path = waiting.value(QStringLiteral("path")).toString();
     run(withRoot({{QStringLiteral("cmd"), QStringLiteral("resolve")},
                   {QStringLiteral("path"), path},
-                  {QStringLiteral("choice"), *choice}}),
-        [this, path, choice = *choice](const QJsonObject& answer) {
+                  {QStringLiteral("choice"), *choice},
+                  // The saves the user was asked about: a later one stays (mitcad#6838).
+                  {QStringLiteral("saves"), waiting.value(QStringLiteral("saves"))}}),
+        [this, path](const QJsonObject& answer) {
           if (!cloudErrorClass(answer).isEmpty()) {
             m_host.status(cloudErrorText(answer), true);
             return;
           }
           setStatus(answer.value(QStringLiteral("status")).toObject());
+          const QJsonObject resolved = answer.value(QStringLiteral("resolved")).toObject();
           const QString full = QDir(m_root).filePath(path);
-          if (choice != QLatin1String("keep_mine") && QDir::cleanPath(full) == QDir::cleanPath(m_design)) {
+          if (fileReplaced(resolved) && QDir::cleanPath(full) == QDir::cleanPath(m_design)) {
             m_host.reload(full);
           }
-          const QString copy = answer.value(QStringLiteral("resolved")).toObject().value(QStringLiteral("copy")).toString();
-          if (choice == QLatin1String("save_copy")) {
-            m_host.status(tr("Your changes are saved as %1.").arg(QFileInfo(copy).fileName()), false);
-          } else if (choice == QLatin1String("take_theirs") || choice == QLatin1String("keep_local")) {
-            m_host.status(tr("Your version is kept on this computer in the project's folder %1.")
-                              .arg(QDir::toNativeSeparators(QFileInfo(QDir(m_root).filePath(copy)).path())),
-                          false);
+          if (resolved.value(QStringLiteral("saved_again")).toBool()) {
+            qInfo().noquote() << QStringLiteral("Cloud: %1 was saved again since the choice; that save waits").arg(path);
+          }
+          const QString kept = resolvedText(resolved, m_root);
+          if (!kept.isEmpty()) {
+            m_host.status(kept, false);
           }
           upload();
         });
@@ -1464,29 +1908,54 @@ void CloudController::designShown(const QString& path) {
     return;
   }
   // The previous design's lock is released.
-  if (m_lockMine && !m_design.isEmpty()) {
-    run(withRoot({{QStringLiteral("cmd"), QStringLiteral("lock_release")}, {QStringLiteral("path"), m_design}}),
-        [](const QJsonObject&) {});
-  }
+  letDesignGo();
   m_design = clean;
-  m_lock = {};
-  m_lockMine = false;
-  m_asked = false;
-  m_finishedBy.clear();
+  closedDesigns().remove(clean);
   const QJsonObject file = cloudCommandNow(withRoot({{QStringLiteral("cmd"), QStringLiteral("file")},
                                                      {QStringLiteral("path"), m_design}}));
   m_designFile = file.value(QStringLiteral("file_id")).toString();
   m_role = file.value(QStringLiteral("role")).toString();
-  m_linkedNoAccess.clear();
   for (const QJsonValue& value : file.value(QStringLiteral("linked_no_access")).toArray()) {
     m_linkedNoAccess << value.toString();
   }
   qInfo().noquote() << QStringLiteral("Cloud: design %1, role %2%3")
-                           .arg(QFileInfo(m_design).fileName(), m_role.isEmpty() ? QStringLiteral("none") : m_role,
+                           .arg(logname::file(QFileInfo(m_design).fileName()),
+                                m_role.isEmpty() ? QStringLiteral("none") : m_role,
                                 m_linkedNoAccess.isEmpty() ? QString()
                                                            : QStringLiteral(", %1 linked without access")
                                                                  .arg(m_linkedNoAccess.size()));
   checkLock();
+}
+
+void CloudController::designClosed() {
+  if (m_design.isEmpty()) {
+    return;
+  }
+  letDesignGo();
+  updateBand();
+}
+
+void CloudController::letDesignGo() {
+  m_renewTimer->stop();
+  if (!m_design.isEmpty()) {
+    closedDesigns().insert(m_design);
+    if (m_lockMine) {
+      releaseEditLock(m_root, m_design);
+    }
+  }
+  m_design.clear();
+  m_designFile.clear();
+  m_role.clear();
+  m_lock = {};
+  m_lockMine = false;
+  m_asked = false;
+  m_finishedBy.clear();
+  m_linkedNoAccess.clear();
+}
+
+bool CloudController::shownInWindow(const QString& design) {
+  return std::any_of(controllers().cbegin(), controllers().cend(),
+                     [&design](const CloudController* window) { return window->m_design == design; });
 }
 
 void CloudController::checkLock() {
@@ -1494,10 +1963,24 @@ void CloudController::checkLock() {
     updateBand();
     return;
   }
+  // Closed and opened again at once: its lock is asked for only after the
+  // release of its close has ended, which would free the new one.
+  if (const QPointer<RemoteTask> release = lockReleases().value(m_design); release != nullptr && release->isRunning()) {
+    connect(release.data(), &RemoteTask::finished, this, [this, design = m_design] {
+      if (m_design == design) {
+        checkLock();
+      }
+    });
+    updateBand();
+    return;
+  }
   const bool editor = m_role == QLatin1String("editor") || m_role == QLatin1String("manager");
   // An Editor takes the lock when it is free; others only look at it.
   run(withRoot({{QStringLiteral("cmd"), QStringLiteral("lock")}, {QStringLiteral("path"), m_design}}),
-      [this, editor](const QJsonObject& answer) {
+      [this, editor, root = m_root, design = m_design](const QJsonObject& answer) {
+        if (m_design != design) {
+          return; // closed meanwhile: its lock is not taken
+        }
         if (!cloudErrorClass(answer).isEmpty()) {
           updateBand();
           return;
@@ -1508,10 +1991,10 @@ void CloudController::checkLock() {
                         {QStringLiteral("path"), m_design},
                         {QStringLiteral("client"),
                          QStringLiteral("MitCad %1").arg(QCoreApplication::applicationVersion())}}),
-              [this](const QJsonObject& taken) {
+              [this, root, design](const QJsonObject& taken) {
                 if (cloudErrorClass(taken).isEmpty()) {
-                  showLock(taken);
-                } else {
+                  showLockOf(root, design, taken);
+                } else if (m_design == design) {
                   checkLock();
                 }
               });
@@ -1521,6 +2004,18 @@ void CloudController::checkLock() {
       });
 }
 
+void CloudController::showLockOf(const QString& root, const QString& design, const QJsonObject& answer) {
+  if (m_design == design) {
+    showLock(answer);
+    return;
+  }
+  // Closed before the answer came: a lock taken or renewed after the
+  // design went is released (mitcad#6925), unless it is edited in place now.
+  if (answer.value(QStringLiteral("mine")).toBool() && !shownInWindow(design) && holderOf(design) == nullptr) {
+    releaseEditLock(root, design);
+  }
+}
+
 void CloudController::showLock(const QJsonObject& answer) {
   m_lock = answer.value(QStringLiteral("lock_state")).toObject();
   const bool mine = answer.value(QStringLiteral("mine")).toBool();
@@ -1528,7 +2023,7 @@ void CloudController::showLock(const QJsonObject& answer) {
     m_lockMine = mine;
     qInfo().noquote() << QStringLiteral("Cloud: %1 the edit lock of %2")
                              .arg(mine ? QStringLiteral("holds") : QStringLiteral("does not hold"),
-                                  QFileInfo(m_design).fileName());
+                                  logname::file(QFileInfo(m_design).fileName()));
   }
   if (m_lockMine) {
     m_renewTimer->start();
@@ -1555,6 +2050,7 @@ void CloudController::updateBand() {
     return;
   }
   m_movedShown = false;
+  m_heldAsked.clear();
   const auto show = [this](const QString& icon, const QString& text, const QStringList& buttons) {
     m_band->present(icon, text, buttons, [this](const QString& button) { bandClicked(button); });
     m_bar->show();
@@ -1612,16 +2108,26 @@ void CloudController::updateBand() {
   }
   if (!m_design.isEmpty() && m_lockMine) {
     // A request to the holder.
-    for (const QJsonValue& value : m_lock.value(QStringLiteral("requests")).toArray()) {
-      const QJsonObject request = value.toObject();
-      const QString state = request.value(QStringLiteral("state")).toString();
-      if (state == QLatin1String("sent") || state == QLatin1String("received")) {
-        const QString who = request.value(QStringLiteral("requester_name")).toString();
-        m_letButton = tr("Let %1 Edit").arg(who.section(QLatin1Char(' '), 0, 0));
-        show(QStringLiteral("lock"), tr("%1 asked to edit %2.").arg(who, file), {m_letButton, tr("Not Now")});
-        return;
-      }
+    if (const QJsonObject request = openRequest(m_lock); !request.isEmpty()) {
+      const QString who = request.value(QStringLiteral("requester_name")).toString();
+      m_letButton = tr("Let %1 Edit").arg(who.section(QLatin1Char(' '), 0, 0));
+      show(QStringLiteral("lock"), tr("%1 asked to edit %2.").arg(who, file), {m_letButton, tr("Not Now")});
+      return;
     }
+  }
+  // A request for the design edited in place here (mitcad#6900): its lock is
+  // free once the mode ends.
+  for (auto held = m_held.cbegin(); held != m_held.cend(); ++held) {
+    const QJsonObject request = openRequest(held->state);
+    if (!held->mine || held->use != LockUse::EditInPlace || request.isEmpty()) {
+      continue;
+    }
+    show(QStringLiteral("lock"),
+         tr("%1 asked to edit %2, which you are editing in place. They can edit it when you finish.")
+             .arg(request.value(QStringLiteral("requester_name")).toString(), fileName(held.key())),
+         {tr("Finish Edit in Place"), tr("Not Now")});
+    m_heldAsked = held.key();
+    return;
   }
   if (!m_design.isEmpty() && reader) {
     show(QStringLiteral("lock"), readOnly, {tr("Who Has Access")});
@@ -1712,7 +2218,10 @@ void CloudController::bandClicked(const QString& button) {
   }
   if (button == tr("Ask to Edit")) {
     run(withRoot({{QStringLiteral("cmd"), QStringLiteral("lock_request")}, {QStringLiteral("path"), m_design}}),
-        [this](const QJsonObject& answer) {
+        [this, design = m_design](const QJsonObject& answer) {
+          if (m_design != design) {
+            return; // closed meanwhile
+          }
           if (!cloudErrorClass(answer).isEmpty()) {
             m_host.status(cloudErrorText(answer), true);
             return;
@@ -1729,27 +2238,35 @@ void CloudController::bandClicked(const QString& button) {
   }
   if (button == tr("Take Over Editing…")) {
     run(withRoot({{QStringLiteral("cmd"), QStringLiteral("lock_take_over")}, {QStringLiteral("path"), m_design}}),
-        [this](const QJsonObject& answer) {
+        [this, root = m_root, design = m_design](const QJsonObject& answer) {
           if (!cloudErrorClass(answer).isEmpty()) {
             m_host.status(cloudErrorText(answer), true);
             return;
           }
-          showLock(answer);
+          showLockOf(root, design, answer);
         });
     return;
   }
-  if (button == tr("Not Now") || button == QString(m_letButton).remove(QLatin1Char('&'))) {
-    QString request;
-    QString requester;
-    for (const QJsonValue& value : m_lock.value(QStringLiteral("requests")).toArray()) {
-      const QJsonObject entry = value.toObject();
-      const QString state = entry.value(QStringLiteral("state")).toString();
-      if (state == QLatin1String("sent") || state == QLatin1String("received")) {
-        request = entry.value(QStringLiteral("id")).toString();
-        requester = entry.value(QStringLiteral("requester_id")).toString();
-        break;
-      }
+  if (!m_heldAsked.isEmpty() && button == tr("Finish Edit in Place")) {
+    if (m_host.finishInPlace) {
+      m_host.finishInPlace();
     }
+    return;
+  }
+  if (!m_heldAsked.isEmpty() && button == tr("Not Now")) {
+    const HeldLock held = m_held.value(m_heldAsked);
+    run({{QStringLiteral("cmd"), QStringLiteral("lock_answer")},
+         {QStringLiteral("root"), held.root},
+         {QStringLiteral("path"), m_heldAsked},
+         {QStringLiteral("request_id"), openRequest(held.state).value(QStringLiteral("id")).toString()},
+         {QStringLiteral("answer"), QStringLiteral("keep")}},
+        [this, file = m_heldAsked, root = held.root](const QJsonObject& answer) { heldAnswered(file, root, answer); });
+    return;
+  }
+  if (button == tr("Not Now") || button == QString(m_letButton).remove(QLatin1Char('&'))) {
+    const QJsonObject open = openRequest(m_lock);
+    const QString request = open.value(QStringLiteral("id")).toString();
+    const QString requester = open.value(QStringLiteral("requester_id")).toString();
     if (request.isEmpty()) {
       return;
     }
@@ -1758,14 +2275,14 @@ void CloudController::bandClicked(const QString& button) {
                     {QStringLiteral("path"), m_design},
                     {QStringLiteral("request_id"), request},
                     {QStringLiteral("answer"), QStringLiteral("keep")}}),
-          [this](const QJsonObject& answer) { showLock(answer); });
+          [this, root = m_root, design = m_design](const QJsonObject& answer) { showLockOf(root, design, answer); });
       return;
     }
     // Let … Edit: saved first, then handed over.
     run(withRoot({{QStringLiteral("cmd"), QStringLiteral("lock_release")},
                   {QStringLiteral("path"), m_design},
                   {QStringLiteral("hand_to"), requester}}),
-        [this](const QJsonObject& answer) { showLock(answer); });
+        [this, root = m_root, design = m_design](const QJsonObject& answer) { showLockOf(root, design, answer); });
   }
 }
 
@@ -1807,6 +2324,25 @@ void CloudController::handleEvent(const QJsonObject& event) {
       m_spaces != nullptr && m_spaces->loaded() && m_spaces->item(resource) != nullptr) {
     m_spaces->load();
   }
+  if (type.startsWith(QLatin1String("lock."))) {
+    // A design held for Edit in Place (mitcad#6900). An event may be older
+    // than the lock: one that names another holder, or none, has the lock
+    // asked for again, whose answer tells.
+    const QJsonObject state = event.value(QStringLiteral("lock")).toObject();
+    const QString holder =
+        state.value(QStringLiteral("lock")).toObject().value(QStringLiteral("holder_id")).toString();
+    for (auto held = m_held.begin(); held != m_held.end(); ++held) {
+      if (held->fileId != resource || resource.isEmpty()) {
+        continue;
+      }
+      if (holder == m_accountId && !holder.isEmpty()) {
+        heldTaken(*held, held.key(), state);
+      } else {
+        renewHeld();
+      }
+      break;
+    }
+  }
   if (resource != m_designFile || m_designFile.isEmpty()) {
     return;
   }
@@ -1841,16 +2377,374 @@ bool CloudController::linkWithoutAccess(const QString& link) const {
   return m_linkedNoAccess.contains(QDir(m_root).relativeFilePath(target));
 }
 
-void CloudController::windowClosing() {
-  if (m_lockMine && !m_design.isEmpty() &&
-      m_status.value(QStringLiteral("last_failure")).toString() != QLatin1String("network")) {
-    const QJsonObject answer = cloudCommandNow(
-        withRoot({{QStringLiteral("cmd"), QStringLiteral("lock_release")}, {QStringLiteral("path"), m_design}}));
-    qInfo().noquote() << QStringLiteral("Cloud: released the edit lock at closing%1")
-                             .arg(cloudErrorClass(answer).isEmpty() ? QString()
-                                                                    : QStringLiteral(" (%1)").arg(cloudErrorClass(answer)));
-    m_lockMine = false;
+// ---------------------------------------------------------------------------
+// Another design written from this window (Edit in Place, the project's Bill
+// of Materials): its edit lock held meanwhile (mitcad#6900)
+
+namespace {
+
+// What a lock is held for, in the log.
+QString lockUseName(CloudController::LockUse use) {
+  return use == CloudController::LockUse::EditInPlace ? QStringLiteral("Edit in Place")
+                                                      : QStringLiteral("the Bill of Materials");
+}
+
+QJsonObject lockCommand(const char* name, const QString& root, const QString& file) {
+  return {{QStringLiteral("cmd"), QLatin1String(name)},
+          {QStringLiteral("root"), root},
+          {QStringLiteral("path"), file},
+          {QStringLiteral("client"), lockClient()}};
+}
+
+// Who holds the lock of a lock command's answer ("" nobody).
+QString lockHolder(const QJsonObject& answer) {
+  return answer.value(QStringLiteral("lock_state"))
+      .toObject()
+      .value(QStringLiteral("lock"))
+      .toObject()
+      .value(QStringLiteral("holder_name"))
+      .toString();
+}
+
+} // namespace
+
+QString CloudController::workingCopyOf(const QString& file) const {
+  if (!m_enabled) {
+    return {};
   }
+  if (holds(file)) {
+    return m_root;
+  }
+  const ProjectState place = projectOfFile(file);
+  return place.kind == ProjectState::Kind::MitCadCloud ? QDir::cleanPath(place.root) : QString();
+}
+
+CloudController* CloudController::holderOf(const QString& file) {
+  for (CloudController* controller : std::as_const(controllers())) {
+    if (controller->m_held.contains(file)) {
+      return controller;
+    }
+  }
+  return nullptr;
+}
+
+bool CloudController::waitUntil(const std::function<bool()>& completed, const QString& label) {
+  QProgressDialog dialog(label, tr("Cancel"), 0, 0, &m_window);
+  dialog.setWindowTitle(tr("Edit Lock"));
+  dialog.setWindowModality(Qt::WindowModal);
+  prepareProgressDialog(&dialog);
+  dialog.setMinimumDuration(400);
+  dialog.setAutoReset(false);
+  dialog.setAutoClose(false);
+  bool canceled = false;
+  connect(&dialog, &QProgressDialog::canceled, &dialog, [&canceled] { canceled = true; });
+  waitDialogUntil([&] { return canceled || completed(); });
+  const bool done = completed();
+  dialog.reset();
+  return done;
+}
+
+QJsonObject CloudController::ask(const QJsonObject& command, const QString& label, const QString& queue,
+                                 std::function<void(const QJsonObject& answer)> late) {
+  struct Reply {
+    bool come = false;
+    bool left = false; // nobody waits for it any more
+    QJsonObject answer;
+  };
+  const auto reply = std::make_shared<Reply>();
+  const QPointer<RemoteTask> task = run(
+      command,
+      [reply, late = std::move(late)](const QJsonObject& answer) {
+        reply->answer = answer;
+        reply->come = true;
+        if (reply->left && late) {
+          late(answer);
+        }
+      },
+      false, queue);
+  if (waitUntil([reply] { return reply->come; }, label)) {
+    return reply->answer;
+  }
+  reply->left = true;
+  if (task != nullptr) {
+    task->cancel(); // one that waits in its queue does not run any more
+  }
+  return {{QStringLiteral("error"), QJsonObject{{QStringLiteral("class"), QStringLiteral("cancelled")}}}};
+}
+
+CloudController::WriteLock CloudController::holdLock(const QString& path, LockUse use) {
+  WriteLock result;
+  const QString file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+  const QString root = workingCopyOf(file);
+  if (root.isEmpty() || holderOf(file) != nullptr) {
+    return result;
+  }
+  const QString name = QFileInfo(file).fileName();
+  const bool forMode = use == LockUse::EditInPlace;
+  const auto refuse = [&](const QString& refusal, const QString& why) {
+    qInfo().noquote() << QStringLiteral("Cloud: %1 not taken for %2: %3")
+                             .arg(logname::file(name), lockUseName(use), why);
+    result.allowed = false;
+    result.refusal = refusal;
+    return result;
+  };
+  const auto readOnly = [&] {
+    return refuse(forMode ? tr("You can read %1 but not change it: it cannot be edited in place.").arg(name)
+                          : tr("You can read %1 but not change it.").arg(name),
+                  QStringLiteral("read only"));
+  };
+  const QJsonObject known = cloudCommandNow(
+      {{QStringLiteral("cmd"), QStringLiteral("file")}, {QStringLiteral("root"), root}, {QStringLiteral("path"), file}});
+  if (!known.value(QStringLiteral("in_cloud")).toBool()) {
+    return result; // its first upload makes it there
+  }
+  const QString role = known.value(QStringLiteral("role")).toString();
+  if (!role.isEmpty() && !mayEdit(role)) {
+    return readOnly();
+  }
+  HeldLock held;
+  held.root = root;
+  held.fileId = known.value(QStringLiteral("file_id")).toString();
+  held.use = use;
+  if (signedIn()) {
+    // After a release of this lock still under way, which would free the new
+    // one, and after an update that may bring a newer version of the file.
+    const QPointer<RemoteTask> release = lockReleases().value(file);
+    const QString copy = copyQueue(root);
+    const bool updating = std::any_of(m_tasks.cbegin(), m_tasks.cend(), [&copy](const QPointer<RemoteTask>& task) {
+      return task != nullptr && task->isRunning() && task->name() == QLatin1String("pull") && task->project() == copy;
+    });
+    const QString queue = updating || (release != nullptr && release->isRunning()) ? copy : QString();
+    const QString label = tr("Taking the edit lock of %1…").arg(name);
+    // Canceled while the service was taking it: let go again.
+    const auto late = [this, file, root](const QJsonObject& answer) { heldAnswered(file, root, answer); };
+    QString cls;
+    // A lock that was freed while its holder was asked for is taken again.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+      const QJsonObject taken = ask(lockCommand("lock_acquire", root, file), label, queue, late);
+      cls = cloudErrorClass(taken);
+      if (cls.isEmpty()) {
+        held.mine = true;
+        held.state = taken.value(QStringLiteral("lock_state")).toObject();
+        break;
+      }
+      if (cls == QLatin1String("forbidden")) {
+        return readOnly(); // the right was taken away since the last update
+      }
+      if (cls == QLatin1String("cancelled")) {
+        return refuse(QString(), QStringLiteral("canceled"));
+      }
+      if (cls != QLatin1String("locked")) {
+        break;
+      }
+      const QJsonObject state = ask(lockCommand("lock", root, file), label, QString(), {});
+      if (cloudErrorClass(state) == QLatin1String("cancelled")) {
+        return refuse(QString(), QStringLiteral("canceled"));
+      }
+      const QString holder = lockHolder(state);
+      if (cloudErrorClass(state).isEmpty() && holder.isEmpty()) {
+        continue;
+      }
+      if (holder.isEmpty()) {
+        return refuse(forMode ? tr("Someone else is editing %1: it cannot be edited in place.").arg(name)
+                              : tr("Someone else is editing %1.").arg(name),
+                      QStringLiteral("someone else holds it"));
+      }
+      return refuse(forMode ? tr("%1 is being edited by %2: it cannot be edited in place. To ask for it, open the "
+                                 "linked design and choose Ask to Edit.")
+                                  .arg(name, holder)
+                            : tr("%1 is being edited by %2.").arg(name, holder),
+                    QStringLiteral("held by %1").arg(holder));
+    }
+    if (cls == QLatin1String("locked")) {
+      return refuse(tr("The edit lock of %1 changed while it was taken: try again.").arg(name),
+                    QStringLiteral("changed meanwhile"));
+    }
+    if (!cls.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Cloud: the edit lock of %1 is not confirmed for %2 (%3)")
+                               .arg(logname::file(name), lockUseName(use), cls);
+    }
+  } else {
+    qInfo().noquote() << QStringLiteral("Cloud: the edit lock of %1 is not confirmed for %2 (signed out)")
+                             .arg(logname::file(name), lockUseName(use));
+  }
+  if (held.mine) {
+    qInfo().noquote() << QStringLiteral("Cloud: holds the edit lock of %1 for %2")
+                             .arg(logname::file(name), lockUseName(use));
+  }
+  m_held.insert(file, held);
+  m_heldTimer->start();
+  updateBand();
+  return result;
+}
+
+void CloudController::releaseHeld(const QString& path, LockUse use) {
+  const QString file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+  const auto found = m_held.constFind(file);
+  if (found == m_held.constEnd() || found->use != use) {
+    return;
+  }
+  const HeldLock held = *found;
+  m_held.erase(found);
+  if (m_held.isEmpty()) {
+    m_heldTimer->stop();
+  }
+  updateBand();
+  if (held.mine) {
+    startLockRelease(held.root, file,
+                     QStringLiteral("Cloud: released the edit lock of %1 taken for %2")
+                         .arg(logname::file(QFileInfo(file).fileName()), lockUseName(held.use)));
+  }
+}
+
+void CloudController::renewHeld() {
+  if (!signedIn()) {
+    return;
+  }
+  for (auto held = m_held.cbegin(); held != m_held.cend(); ++held) {
+    run(lockCommand("lock_acquire", held->root, held.key()),
+        [this, file = held.key(), root = held->root](const QJsonObject& answer) { heldAnswered(file, root, answer); });
+  }
+}
+
+void CloudController::heldAnswered(const QString& file, const QString& root, const QJsonObject& answer) {
+  const QString cls = cloudErrorClass(answer);
+  const auto held = m_held.find(file);
+  if (held == m_held.end()) {
+    // Released, or canceled, before the answer: the lock taken since goes,
+    // unless a window has the design by now.
+    if (cls.isEmpty() && answer.value(QStringLiteral("mine")).toBool() && holderOf(file) == nullptr &&
+        !(m_host.designOpen && m_host.designOpen(file))) {
+      startLockRelease(root, file,
+                       QStringLiteral("Cloud: released the edit lock of %1, taken too late")
+                           .arg(logname::file(QFileInfo(file).fileName())));
+    }
+    return;
+  }
+  if (cls.isEmpty()) {
+    if (answer.value(QStringLiteral("mine")).toBool()) {
+      heldTaken(*held, file, answer.value(QStringLiteral("lock_state")).toObject());
+    }
+    return;
+  }
+  if (cls != QLatin1String("locked")) {
+    return; // out of reach: the next renewal asks again
+  }
+  run(lockCommand("lock", root, file), [this, file](const QJsonObject& state) {
+    if (cloudErrorClass(state).isEmpty() && !state.value(QStringLiteral("mine")).toBool()) {
+      heldLost(file, lockHolder(state));
+    }
+  });
+}
+
+void CloudController::heldTaken(HeldLock& held, const QString& file, const QJsonObject& state) {
+  if (!held.mine) {
+    qInfo().noquote() << QStringLiteral("Cloud: holds the edit lock of %1 for %2")
+                             .arg(logname::file(QFileInfo(file).fileName()), lockUseName(held.use));
+  }
+  held.mine = true;
+  held.holder.clear();
+  held.state = state;
+  updateBand();
+}
+
+void CloudController::heldLost(const QString& file, const QString& holder) {
+  const auto held = m_held.find(file);
+  if (held == m_held.end() || holder.isEmpty() || held->holder == holder) {
+    return; // free again: the next renewal takes it
+  }
+  held->mine = false;
+  held->holder = holder;
+  held->state = {};
+  const QString name = QFileInfo(file).fileName();
+  qInfo().noquote() << QStringLiteral("Cloud: %1 has the edit lock of %2").arg(holder, logname::file(name));
+  updateBand();
+  m_host.status(tr("%1 is editing %2 now: what you save to it in place stays on this computer until they finish.")
+                    .arg(holder, name),
+                true);
+}
+
+QHash<QString, QString> CloudController::readOnlyDesigns(const QString& root, const QStringList& files) {
+  QHash<QString, QString> reasons;
+  if (!m_enabled || files.isEmpty() || workingCopyOf(files.constFirst()).isEmpty()) {
+    return reasons;
+  }
+  // One task for all of them; a sign-in renewed on the way stays in the core
+  // for the next command that hands it over.
+  RemoteTask* task = RemoteTask::custom(
+      QStringLiteral("project_locks"),
+      [root, files, online = signedIn()](const SyncControl& control) {
+        QJsonObject found;
+        bool reached = online;
+        for (const QString& file : files) {
+          if (control.is_cancelled()) {
+            break;
+          }
+          const QJsonObject known = cloudCommandNow({{QStringLiteral("cmd"), QStringLiteral("file")},
+                                                     {QStringLiteral("root"), root},
+                                                     {QStringLiteral("path"), file}});
+          if (!known.value(QStringLiteral("in_cloud")).toBool()) {
+            continue;
+          }
+          const QString role = known.value(QStringLiteral("role")).toString();
+          if (!role.isEmpty() && !mayEdit(role)) {
+            found.insert(file, QJsonObject{{QStringLiteral("role"), role}});
+            continue;
+          }
+          if (!reached) {
+            continue;
+          }
+          QJsonObject command = lockCommand("lock", root, file);
+          command.insert(QStringLiteral("leave_session"), true);
+          const QJsonObject state = cloudCommandNow(command);
+          const QString cls = cloudErrorClass(state);
+          if (cls == QLatin1String("network") || cls == QLatin1String("signed_out") ||
+              cls == QLatin1String("sign_in_ended")) {
+            reached = false; // the others are not waited for either
+          } else if (cls.isEmpty() && !state.value(QStringLiteral("mine")).toBool() && !lockHolder(state).isEmpty()) {
+            found.insert(file, QJsonObject{{QStringLiteral("holder"), lockHolder(state)}});
+          }
+        }
+        return found;
+      },
+      this);
+  m_tasks << task;
+  bool finished = false;
+  QObject waiting;
+  connect(task, &RemoteTask::finished, &waiting, [&finished] { finished = true; });
+  task->start();
+  const bool done = waitUntil([&finished] { return finished; }, tr("Looking for who edits the project's designs…"));
+  m_tasks.removeAll(task);
+  if (!done) {
+    qInfo().noquote() << QStringLiteral("Cloud: the edit locks of the project were not read: canceled");
+    task->cancel();
+    task->endOnItsOwn(nullptr);
+    return reasons;
+  }
+  const QJsonObject found = task->answer();
+  task->deleteLater();
+  for (auto entry = found.constBegin(); entry != found.constEnd(); ++entry) {
+    const QJsonObject why = entry.value().toObject();
+    const QString holder = why.value(QStringLiteral("holder")).toString();
+    reasons.insert(entry.key(),
+                   holder.isEmpty()
+                       ? tr("You can read this design but not change it (%1).")
+                             .arg(cloudRoleText(why.value(QStringLiteral("role")).toString()))
+                       : tr("%1 is editing this design: its rows can be set when they finish.").arg(holder));
+  }
+  return reasons;
+}
+
+void CloudController::windowClosing() {
+  // Edit in Place has ended by now; what is left of its locks goes too.
+  const QStringList held = m_held.keys();
+  for (const QString& file : held) {
+    releaseHeld(file, m_held.value(file).use);
+  }
+  if (m_status.value(QStringLiteral("last_failure")).toString() == QLatin1String("network")) {
+    m_lockMine = false; // out of reach: MitCad's end does not wait for a release
+  }
+  letDesignGo();
 }
 
 } // namespace mitcad

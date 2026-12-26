@@ -10,6 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use mitcad_model::ids::ComponentUid;
+use mitcad_model::test_support::{cancelled_leaves_redo, fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, RecomputeMonitor};
 use mitcad_model_build::prelude::*;
@@ -583,9 +584,51 @@ fn a_frames_fasteners_are_computed_once_however_many_junctions_it_has() {
     }
 }
 
+/// mitcad#6088: every screw evaluated the library's screw for itself, 88
+/// times for a wall of 44 junctions.
+#[test]
+fn parts_of_one_design_and_size_evaluate_it_once() {
+    let extruded = |count: u32| {
+        let mut doc = design();
+        doc.set_recompute_workers(1);
+        let made = wall(
+            &mut doc,
+            3600.0,
+            json!({"fastener": part("wood-screw"), "fastener_count": count}),
+        );
+        assert_eq!(made["fasteners"], 14, "{made}");
+        assert_eq!(fasteners(&doc).len(), 14 * count as usize);
+        let before = doc.kernel().count("extrude");
+        command(&mut doc, json!({"cmd": "recompute", "all": true})).unwrap();
+        all_ok(&doc);
+        // Each part's faces are its own, though the shape is shared.
+        let bodies = doc.bodies();
+        assert!(
+            bodies.len() >= 14 * count as usize,
+            "{} bodies",
+            bodies.len()
+        );
+        for body in &bodies {
+            let own = body.uid.feature;
+            assert!(
+                !body.shape.faces.is_empty() && body.shape.faces.iter().all(|f| f.feature == own),
+                "{}: {:?}",
+                body.uid,
+                body.shape.faces
+            );
+        }
+        doc.kernel().count("extrude") - before
+    };
+    let (one, two) = (extruded(1), extruded(2));
+    // Another 14 screws of the same row take no evaluation of their own.
+    assert_eq!(one, two);
+    assert!(one < 14, "{one} evaluations");
+}
+
 /// Runs `place` on a design `prepare` makes, cancelled a few evaluations
 /// before its end, which are its fasteners': nothing of it stays
-/// (mitcad#6088), and it can be placed after that.
+/// (mitcad#6088), Redo offers the step the user had undone (mitcad#6778),
+/// and it can be placed after that.
 fn cancelled_among_the_fasteners(
     prepare: impl Fn() -> Document<MockKernel>,
     place: impl Fn(&mut Document<MockKernel>) -> Result<Value, String>,
@@ -600,20 +643,19 @@ fn cancelled_among_the_fasteners(
     let whole = place(&mut doc).unwrap();
     let evaluated = monitor.progress().evaluated;
     let mut doc = prepare();
-    let (parts, depth) = (parts_of(&doc).len(), doc.undo_depth());
-    let label = doc.undo_label().map(str::to_owned);
-    let components = doc.assembly().components.len();
-    let monitor = watch(&mut doc);
-    monitor.cancel_after(evaluated - 4);
-    place(&mut doc).unwrap_err();
-    assert!(monitor.is_cancelled());
-    assert!(doc.monitor().is_some(), "the job's monitor stays");
-    assert_eq!(parts_of(&doc).len(), parts);
-    assert_eq!(doc.assembly().components.len(), components);
-    assert_eq!(doc.undo_depth(), depth);
-    assert_eq!(doc.undo_label().map(str::to_owned), label);
-    assert_eq!(doc.redo_label(), None);
-    doc.set_monitor(None);
+    let depth = doc.undo_depth();
+    undo_a_step(&mut doc);
+    fails_and_leaves_redo(&mut doc, |doc| {
+        let parts = parts_of(doc).len();
+        let monitor = watch(doc);
+        monitor.cancel_after(evaluated - 4);
+        let answer = place(doc);
+        assert!(monitor.is_cancelled());
+        assert!(doc.monitor().is_some(), "the job's monitor stays");
+        assert_eq!(parts_of(doc).len(), parts);
+        answer
+    });
+    doc.undo().expect("the user's step");
     let made = place(&mut doc).unwrap();
     all_ok(&doc);
     assert_eq!(made["fasteners"], whole["fasteners"], "{made}");
@@ -661,6 +703,32 @@ fn a_spacing_set_cancelled_while_its_fasteners_are_computed_leaves_nothing() {
                    "length": {"bind": {"occurrence": second, "geometry": to}},
                    "spacing": {"mode": "centre", "distance": 600,
                                "fastener": part("wood-screw"), "fastener_count": 2}}),
+        )
+    });
+}
+
+#[test]
+fn a_spacing_set_whose_edit_is_cancelled_stays_and_leaves_redo() {
+    let member_of_set = std::cell::RefCell::new(Value::Null);
+    let placed = || {
+        let mut doc = design();
+        let b1 = member(&mut doc, [0.0, 0.0, 0.0], [1500.0, 0.0, 0.0]);
+        let b2 = member(&mut doc, [0.0, 2000.0, 0.0], [1500.0, 2000.0, 0.0]);
+        let set = joists(
+            &mut doc,
+            &b1,
+            &b2,
+            json!({"mode": "centre", "distance": 1200, "fastener": part("wood-screw"),
+                   "fastener_count": 1}),
+        );
+        *member_of_set.borrow_mut() = set["set"][0].clone();
+        doc
+    };
+    cancelled_leaves_redo(1, placed, |doc| {
+        let component = member_of_set.borrow().clone();
+        command(
+            doc,
+            json!({"cmd": "build_edit", "component": component, "spacing": {"distance": 600}}),
         )
     });
 }

@@ -999,6 +999,24 @@ its other end, which builds here, stays the last: an earlier rounding of the
 same design is built past its narrow faces, and would come out by another way
 if it were tried first.
 
+The tests' times in the bundle checks, wall time with the processor time in
+parentheses. The rounding across the plane is the slow one in either order.
+`saved_first` builds it twice, for the preview and for the commit (which the
+test sends with an id of its own, so it does not take the preview's result),
+`across_first` once, and each reopening once more:
+
+| Test (`core.fillet_rib_hub_reported.*`) | Before (bundle-dev-1242) | Now |
+|---|---|---|
+| `saved_first` | 110.5 s (102.9 s) | 47.0 s (66.9 s) |
+| `saved_first_reopened` | 22.7 s (31.5 s) | 8.6 s (17.8 s) |
+| `across_first` | 59.3 s (56.4 s) | 27.0 s (39.4 s), 36.2 s (37.3 s) |
+| `across_first_reopened` | 19.7 s (28.4 s) | 13.1 s (21.4 s) |
+
+"Now" is bundle-dev-1237's second check, which held the change before
+bundle-dev-1242 ran without it, and bundle-dev-1245 (the second time of
+`across_first`, and `across_first_reopened`). In `saved_first_reopened` the
+whole test, with one build of the slow rounding, took less than 9 s.
+
 Tests: `geometry.overflow_found` (one far edge measured for the first try,
 none for the tries after it, a copy, another size and the words),
 `geometry.proximity` (the boxes never tell apart shapes within the limit; a

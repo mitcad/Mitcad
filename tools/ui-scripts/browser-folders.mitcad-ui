@@ -6,13 +6,16 @@
 #      step, the folder's row renamed in place (Folder1 typed over: Frame),
 #      closed, before Post:1.
 #   2. The folder's eye hides both (one undo step, the row grayed); Undo.
-#   3. Rename (Frame to Rails) and Undo; Ungroup (both out of it, nothing
-#      deleted) and Undo.
+#   3. Rename (Frame to Rails) and Undo; Dissolve Folder (mitcad#6606:
+#      both out of it, nothing deleted) and Undo.
 #   4. Post:1 dragged onto the folder's row goes into it; Undo. Dragged onto
 #      the root's Bodies folder: refused, nothing changes.
 #   5. Pane and Sash into a New Folder (Glass), then dragged out of it onto
 #      the Bodies folder; Undo of each step.
-#   6. Saved: Rail:1 and Panel:1 in Frame, the bodies in no folder (the
+#   6. A construction set (Guides): Dissolve Construction Set in its menu,
+#      then the Delete key, the same undo step (mitcad#6606); Undo.
+#   7. A timeline group's menu and its feature's still say Ungroup; Undo.
+#   8. Saved: Rail:1 and Panel:1 in Frame, the bodies in no folder (the
 #      wrapper checks the file with browser-folders-check.json).
 # Run by tools/ui-browser-folders-test.sh (Linux),
 # tools/ui-windows-browser-folders-test.ps1 (Windows) and
@@ -87,7 +90,7 @@ command edit.undo
 wait-log '^Undo: Hide Frame$'
 wait-log '^Browser row colours: (?!.*Root/Frame(,|;|$))'
 
-# 3. Rename and Ungroup from the folder's menu, each undone.
+# 3. Rename and Dissolve Folder from the folder's menu, each undone.
 mark
 context-menu-logged '^Browser Root/Frame at ' 'Rename'
 wait-log '^Renaming Root/Frame$'
@@ -103,14 +106,16 @@ command edit.undo
 wait-log '^Undo: Rename Frame to Rails$'
 wait-log '^Browser Root/Frame at '
 mark
-context-menu-logged '^Browser Root/Frame at ' 'Ungroup'
-wait-log '^Ungrouped Frame$'
+context-menu-logged '^Browser Root/Frame at ' 'Dissolve Folder'
+expect-log '^Dissolve Folder tooltip: Removes the folder only; everything in it stays in the design$'
+wait-log '^Dissolved folder Frame$'
+expect-no-log '^Context menu: .*Ungroup'
 wait-log '^Browser Root/Rail:1 at '
 wait-log '^Browser Root/Panel:1 at '
 wait-log '^Browser Root/Frame out of sight$'
 mark
 command edit.undo
-wait-log '^Undo: Ungroup Frame$'
+wait-log '^Undo: Dissolve Folder Frame$'
 wait-log '^Browser Root/Frame at '
 expect-undo-depth ${start} 2
 
@@ -179,7 +184,78 @@ wait-log '^Undo: Move 2 Bod'
 wait-log '^Browser Root/Bodies/Pane at '
 expect-undo-depth ${start} 2
 
-# 6. Saved.
+# 6. A construction set, renamed Guides in place: dissolved from its menu,
+# then by the Delete key, the same undo step (mitcad#6606); each undone.
+mark
+command surface.construction_set
+wait-log '^Created construction set ConstructionSet1 in Root$'
+wait-log '^Renaming Root/ConstructionSet1$'
+wait-idle
+expect-focus-widget treeRenameEditor
+key Ctrl+a
+type 'Guides'
+key Return
+wait-log '^Renamed ConstructionSet1 to Guides$'
+wait-log '^Browser Root/Guides at '
+expect-undo-depth ${start} 4
+mark
+context-menu-logged '^Browser Root/Guides at ' 'Dissolve Construction Set'
+expect-log '^Dissolve Construction Set tooltip: Removes the set only; everything in it stays in the design$'
+wait-log '^Dissolved construction set Guides$'
+wait-log '^Browser Root/Guides out of sight$'
+expect-no-log '^Context menu: .*Ungroup'
+expect-undo-depth ${start} 5
+mark
+command edit.undo
+wait-log '^Undo: Dissolve Construction Set Guides$'
+wait-log '^Browser Root/Guides at '
+expect-undo-depth ${start} 4
+mark
+click-logged '^Browser Root/Guides at '
+wait-idle
+focus-main
+focus-widget modelBrowserTree
+mark
+key Delete
+wait-log '^Deleted construction set Guides$'
+wait-log '^Browser Root/Guides out of sight$'
+expect-undo-depth ${start} 5
+mark
+command edit.undo
+wait-log '^Undo: Dissolve Construction Set Guides$'
+wait-log '^Browser Root/Guides at '
+mark
+command edit.undo
+wait-log '^Undo: Rename Construction Set ConstructionSet1$'
+mark
+command edit.undo
+wait-log '^Undo: Add Construction Set ConstructionSet1$'
+expect-undo-depth ${start} 2
+
+# 7. The timeline's groups keep Ungroup: in the group's own menu, and in
+# its feature's, which ungroups it; undone.
+mark
+context-menu-logged '^Timeline Box1 at ' 'Create Group'
+wait-log '^Grouped .* as Group1$'
+wait-log '^Timeline group Group1 at '
+wait-idle
+mark
+context-menu-logged '^Timeline group Group1 at ' cancel
+wait-log '^Context menu: .*Rename Group \| Ungroup( \||$)'
+wait-idle
+mark
+context-menu-logged '^Timeline Box1 at ' 'Ungroup'
+wait-log '^Ungrouped Group1$'
+expect-undo-depth ${start} 4
+mark
+command edit.undo
+wait-log '^Undo: Ungroup Group1$'
+mark
+command edit.undo
+wait-log '^Undo: Create Group Group1$'
+expect-undo-depth ${start} 2
+
+# 8. Saved.
 command file.save
 wait-log '^Saved '
 expect-never 'Recompute failed|TestDriver: FAIL'

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 // 2D drafting on the sheet (mitcad#4737, app/COMMANDS.md "2D drafting: the
 // Model tab and the drafting view"): the drafting overlay painted into the
-// sheet's picture over its items, and the drafting command line's Zoom and
-// Pan on the sheet.
+// sheet's picture over its items, the picture's backgrounds, and the
+// drafting command line's Zoom and Pan on the sheet.
 #include "DrawingSheetView.hpp"
 
 #include <algorithm>
 #include <utility>
 
 #include <QDebug>
+#include <QEvent>
 #include <QPainter>
 #include <QTransform>
 
@@ -39,6 +40,17 @@ void DrawingSheetView::setDraftBackgrounds(const QColor& paper, const std::optio
 
 QColor DrawingSheetView::surroundingsColor() const {
   return m_surroundings ? QColor(m_surroundings->rgb()) : backgroundColor(palette());
+}
+
+void DrawingSheetView::changeEvent(QEvent* event) {
+  QWidget::changeEvent(event);
+  // The theme changed (mitcad#6869): the kept picture has the color round
+  // the paper in it, which follows the theme unless one is chosen.
+  if (event->type() == QEvent::PaletteChange && m_sheetPainted && !m_surroundings) {
+    m_sheetPainted = false;
+    m_paintWhy = QStringLiteral("theme");
+    update();
+  }
 }
 
 void DrawingSheetView::draftingChanged() {

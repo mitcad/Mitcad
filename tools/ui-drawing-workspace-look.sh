@@ -85,7 +85,7 @@ picture() {
   ui_expect_log "block-$layout-$theme.mitcad" "$layout, $theme: the design opened"
   ui_expect_log "Browser Root/Drawings/Drawing1 at" "the browser lists Drawing1"
   open_drawing Drawing1
-  ui_expect_new "Ribbon tabs: DRAWING (shown DRAWING)" "$layout, $theme: the Drawing tab alone"
+  ui_expect_new "Ribbon tabs: DRAWING, DRAFTING (shown DRAWING)" "$layout, $theme: the Drawing and Drafting tabs, Drawing shown"
   # The drawing's places (from "Drawing area" on): Base View's button where
   # the Create group shows it, else the group's name, whose menu has it
   # (ui_drawing_tool; mitcad#2066: in Floating at 1280 px the groups had

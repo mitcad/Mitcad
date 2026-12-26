@@ -24,6 +24,7 @@
 #include <functional>
 #include <initializer_list>
 #include <optional>
+#include <utility>
 
 #include <QApplication>
 #include <QColor>
@@ -577,10 +578,9 @@ QJsonObject balloonGroup(const QPointF& by) {
   return {{QStringLiteral("id"), QStringLiteral("A2")}, {QStringLiteral("items"), items}};
 }
 
-// A dragged balloon (mitcad#4659): Esc during the drag ends it where it
-// began, its release moves nothing and the selection stays (no toolCancelled);
-// a drag dropped moves it once; a drag on its arrowhead slides its tip
-// instead.
+// A dragged balloon (mitcad#4659): Esc with no drag is the tool's (during
+// one: drawing_balloon_drag.cpp); a drag dropped moves it once; a drag on
+// its arrowhead slides its tip instead.
 void balloonDragTests() {
   using mitcad::drawings::DrawingSheetView;
   DrawingSheetView sheet;
@@ -603,13 +603,11 @@ void balloonDragTests() {
     return;
   }
   CHECK(!balloon->tip.isEmpty());
-  int dragged = 0;
   int moved = 0;
   int slid = 0;
   int cancelled = 0;
   int toolEsc = 0;
   QPointF movedBy;
-  QObject::connect(&sheet, &DrawingSheetView::annotationDragged, [&dragged](int, QPointF, bool) { ++dragged; });
   QObject::connect(&sheet, &DrawingSheetView::annotationMoved, [&moved, &movedBy](int id, QPointF delta) {
     if (id == 2) {
       ++moved;
@@ -629,24 +627,9 @@ void balloonDragTests() {
     QApplication::sendEvent(&sheet, &release);
   };
 
-  // Dragged, its preview shown where it goes, then Esc: nothing moves.
-  mouse(sheet, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
-  mouse(sheet, QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
-  CHECK(dragged >= 1);
-  sheet.setDragSnap(false, by, {}, QJsonObject{{QStringLiteral("group"), balloonGroup(by)}});
-  escape();
-  CHECK(cancelled == 1);
-  CHECK(toolEsc == 0);
-  // Moves after it drag nothing, its release moves nothing.
-  const int draggedBefore = dragged;
-  mouse(sheet, QEvent::MouseMove, to + QPointF(10.0, 0.0), Qt::NoButton, Qt::LeftButton);
-  CHECK(dragged == draggedBefore);
-  mouse(sheet, QEvent::MouseButtonRelease, to + QPointF(10.0, 0.0), Qt::LeftButton, Qt::NoButton);
-  CHECK(moved == 0);
-  CHECK(slid == 0);
   // Esc with no drag under way is the workspace's as before.
   escape();
-  CHECK(cancelled == 1);
+  CHECK(cancelled == 0);
   CHECK(toolEsc == 1);
 
   // Dragged and dropped: moved once, by the drag.
@@ -863,6 +846,51 @@ int drawingSheetViewTests() {
     CHECK(qGray(colourAt(onLine).rgb()) < 128);
     sheet.setPickMarks(QJsonArray());
     CHECK(qGray(colourAt(beside).rgb()) > 192);
+    // The pick Re-attach asks for next (mitcad#6962) is dashed, those made
+    // solid: along the row beside the line a made pick is orange all the
+    // way, an asked one orange and paper in turn; both listed as given.
+    const auto orangeAlong = [&sheet, &beside, drawn] {
+      const QImage image = sheet.grab().toImage();
+      const int reach = static_cast<int>(3.0 * (drawn + 4.0)); // two dashes and their gaps
+      int orange = 0;
+      int paper = 0;
+      for (int x = beside.x() - reach; x <= beside.x() + reach; ++x) {
+        const QColor colour(image.pixel(x, beside.y()));
+        orange += colour.red() > colour.blue() + 40 ? 1 : 0;
+        paper += qGray(colour.rgb()) > 192 && colour.red() <= colour.blue() + 40 ? 1 : 0;
+      }
+      return std::make_pair(orange, paper);
+    };
+    sheet.setPickMarks(markedItems);
+    const auto [madeOrange, madePaper] = orangeAlong();
+    CHECK(madeOrange > 0 && madePaper == 0);
+    QJsonObject askedItem = marked;
+    askedItem.insert(QStringLiteral("asked"), true);
+    QJsonArray askedItems;
+    askedItems.append(askedItem);
+    sheet.setPickMarks(askedItems);
+    CHECK(sheet.pickMarks() == askedItems);
+    const auto [askedOrange, askedPaper] = orangeAlong();
+    CHECK(askedOrange > 0 && askedPaper > 0);
+    CHECK(askedOrange > askedPaper);
+    // A point beside the line, on the paper: filled when made, a ring when
+    // asked.
+    const QPoint cornerAt = beside + QPoint(0, 40);
+    const QPointF cornerOn = sheet.toSheet(QPointF(cornerAt) + QPointF(0.5, 0.5));
+    QJsonObject corner{{QStringLiteral("point"), xy(cornerOn.x(), cornerOn.y())}};
+    QJsonArray madeCorner;
+    madeCorner.append(corner);
+    sheet.setPickMarks(madeCorner);
+    const QColor filled = colourAt(cornerAt);
+    CHECK(filled.red() > filled.blue() + 40);
+    corner.insert(QStringLiteral("asked"), true);
+    QJsonArray askedCorner;
+    askedCorner.append(corner);
+    sheet.setPickMarks(askedCorner);
+    CHECK(qGray(colourAt(cornerAt).rgb()) > 240);
+    const QColor ring = colourAt(cornerAt + QPoint(static_cast<int>(DrawingSheetView::kCornerMarkerRadius), 0));
+    CHECK(ring.red() > ring.blue() + 40);
+    sheet.setPickMarks(QJsonArray());
     sheet.fit();
   }
 

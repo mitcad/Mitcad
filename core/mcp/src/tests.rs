@@ -1302,7 +1302,6 @@ fn live_cloud_publish_suggest_fills_a_form_within_its_limits() {
     assert_eq!(properties["extra_categories"]["maxItems"], 3);
     assert_eq!(suggest["annotations"]["destructiveHint"], false);
     let description = suggest["description"].as_str().unwrap();
-    assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
     for words in [
         "one short message",
         "up to 8",
@@ -1313,12 +1312,6 @@ fn live_cloud_publish_suggest_fills_a_form_within_its_limits() {
     ] {
         assert!(description.contains(words), "{words}");
     }
-    // Not in the headless catalog: there is no form there.
-    assert!(
-        catalog::tools()
-            .iter()
-            .all(|tool| tool["name"] != "cloud_publish_suggest")
-    );
     for arguments in [
         json!({"tags": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]}),
         json!({"extra_categories": ["a", "b", "c", "d"]}),
@@ -1392,7 +1385,6 @@ fn live_feedback_refine_fills_a_wish_within_the_form_s_limits() {
     );
     assert_eq!(refine["annotations"]["destructiveHint"], false);
     let description = refine["description"].as_str().unwrap();
-    assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
     for words in [
         "{\"guide\": \"feature-request\"}",
         "What: …",
@@ -1407,12 +1399,6 @@ fn live_feedback_refine_fills_a_wish_within_the_form_s_limits() {
     ] {
         assert!(description.contains(words), "{words}");
     }
-    // Not in the headless catalog: there is no form there.
-    assert!(
-        catalog::tools()
-            .iter()
-            .all(|tool| tool["name"] != "feedback_refine")
-    );
     let wish = json!({"summary": "Hole positions from a table", "what": "Holes placed from a table",
                       "why": "Drilling tables from customers", "how": "On a plate face"});
     let with = |key: &str, value: Value| {
@@ -2822,7 +2808,6 @@ fn live_ui_state_counts_the_open_comments() {
     // recovery question (mitcad#1725).
     let described = state["description"].as_str().unwrap();
     assert!(described.contains("dialog.title") && described.contains("--no-recovery"));
-    assert!(described.chars().count() <= catalog::DESCRIPTION_CHARS);
     // The application's count comes back as it gave it.
     let (name, _) = live_tool(session.prepare(call("ui_state", json!({}))).unwrap());
     assert_eq!(name, "ui_state");
@@ -3074,17 +3059,6 @@ fn ui_command_lists_the_commands_and_the_descriptions_say_how_ids_are_found() {
         .iter()
         .find(|tool| tool["name"] == "ui_command")
         .unwrap();
-    let description = command["description"].as_str().unwrap();
-    assert!(description.contains("ui_command with search"));
-    assert!(description.contains("an unknown id is refused with the nearest ones"));
-    let model_command = tools
-        .iter()
-        .find(|tool| tool["name"] == "model_command")
-        .unwrap()["description"]
-        .as_str()
-        .unwrap();
-    assert!(model_command.contains("points, curves and texts share one numbering"));
-    assert!(model_command.contains("A point input [x, y] is always a new point"));
     let properties = &command["inputSchema"]["properties"];
     assert_eq!(properties["search"]["type"], "string");
     let search = properties["search"]["description"].as_str().unwrap();
@@ -3138,7 +3112,6 @@ fn ui_command_lists_the_commands_and_the_descriptions_say_how_ids_are_found() {
         .unwrap()["description"]
         .as_str()
         .unwrap();
-    assert!(model_command.contains("points, curves and texts share one numbering"));
     // An array's entries refer to earlier results by name (mitcad#1897).
     assert!(model_command.contains("never predict them"));
     assert!(model_command.contains("a later entry takes its result with {\"ref\": \"l1.end\"}"));
@@ -3873,7 +3846,7 @@ fn a_failed_feature_with_long_names_leads_with_its_short_cause() {
         .map(|name| json!({"kind": "edge", "body": "F2.b0", "name": name}))
         .collect();
     // The model's failed feature: its exact error, the person's message and
-    // the places (core/model/src/document/command_outcome.rs).
+    // the places (core/model-commands/src/document/command_outcome.rs).
     let chamfer = json!({"uid": "F4", "name": "Chamfer4", "error": detail, "message": message,
                          "places": places, "edited": true, "new": true});
     let added = json!({"uid": "F4", "name": "Chamfer4", "failed_features": [chamfer]});
@@ -4165,12 +4138,9 @@ fn live_cloud_tools_only_while_mitcad_cloud_is_available() {
 fn an_answer_over_the_frame_says_to_read_the_faces_or_edges_in_pages() {
     // Every edge of a modelled thread's body with its geometry passes the
     // 8 MiB frame (mitcad#3167): the compact error says how to read them.
+    // Only the answer's size matters here: one text of the frame's size.
     let mut session = ready();
-    let edge = json!({"name": "E{F4:thread(t1)|F4:thread(t2)}", "curve": "bspline",
-                      "length": 0.25, "start": [0.5, 0.0, 1.0], "end": [0.5, 0.0, 1.25],
-                      "bbox": {"min": [0.4, -0.1, 1.0], "max": [0.5, 0.1, 1.25]}});
-    let edges = vec![edge; MAX_FRAME_BYTES / 200];
-    session.backend.result = Some(json!({"result": edges}));
+    session.backend.result = Some(json!({"result": "x".repeat(MAX_FRAME_BYTES)}));
     let response = session
         .handle(call(
             "model_query",

@@ -3,6 +3,7 @@
 //! `clone_body`, run by `Document::clone_body`, and the query
 //! `body_timeline`, by `Document::body_timeline`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

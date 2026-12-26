@@ -109,7 +109,8 @@ TopoDS_Shape thread_body(const double crest, const double top) {
   profile.Add(gp_Pnt(kRoot + kHeight, 0, 0.5 * crest));
   profile.Add(gp_Pnt(kRoot - foot, 0, half0));
   profile.Close();
-  const int    turns = 8;
+  // (From z = -3 to 15: room for a thread from z = 3 to 12, its ends cut off.)
+  const int    turns = 6;
   const occ::handle<Geom_CylindricalSurface> cylinder =
     new Geom_CylindricalSurface(gp_Ax3(gp::XOY()), kRoot - foot);
   const double length = turns * std::sqrt(4.0 * test::kPi * test::kPi + kPitch * kPitch);

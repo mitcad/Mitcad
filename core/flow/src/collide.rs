@@ -2,7 +2,7 @@
 //! The collision: the cumulant method on 27 directions of Geier, Schoenherr,
 //! Pasquali and Krafczyk, "The cumulant lattice Boltzmann equation in three
 //! dimensions: Theory and validation", Comput. Math. Appl. 70 (2015)
-//! 507-547. The rest of the solver only calls [`collide`] with a cell's
+//! 507-547. The rest of the solver only calls `collide` with a cell's
 //! arriving populations and gets the leaving ones, so another collision can
 //! take its place.
 //!
@@ -25,7 +25,7 @@
 //!   arriving populations at all; the moments follow from the lower ones
 //!   by (81) to (84), written for the populations less their weights.
 
-use crate::lanes::Lanes;
+use crate::lanes::{Eight, Lanes};
 use crate::lattice::Q;
 
 /// The third-order cumulant at which the limiter is halfway: smooth flow
@@ -68,7 +68,7 @@ const MOMENT: [f32; 3] = [1.0, 0.0, 1.0 / 3.0];
 
 /// One axis' moments in the frame of speed `u` from its three values.
 #[inline(always)]
-fn forward(m: &mut [Lanes; Q], [n, z, p]: [usize; 3], u: Lanes, k: f32) {
+fn forward<V: Eight>(m: &mut [Lanes<V>; Q], [n, z, p]: [usize; 3], u: Lanes<V>, k: f32) {
     let sum = m[p] + m[n];
     let difference = m[p] - m[n];
     let zeroth = sum + m[z];
@@ -80,7 +80,7 @@ fn forward(m: &mut [Lanes; Q], [n, z, p]: [usize; 3], u: Lanes, k: f32) {
 
 /// The inverse of [`forward`].
 #[inline(always)]
-fn backward(m: &mut [Lanes; Q], [n, z, p]: [usize; 3], u: Lanes, k: f32) {
+fn backward<V: Eight>(m: &mut [Lanes<V>; Q], [n, z, p]: [usize; 3], u: Lanes<V>, k: f32) {
     let (zeroth, first, second) = (m[n], m[z], m[p]);
     let whole = k + zeroth;
     let square = u * u * whole + 2.0 * (u * first) + second;
@@ -90,41 +90,134 @@ fn backward(m: &mut [Lanes; Q], [n, z, p]: [usize; 3], u: Lanes, k: f32) {
     m[p] = 0.5 * (square + odd);
 }
 
+/// What moves along `i` and against it together.
+#[inline(always)]
+fn both<V: Eight>(f: &[Lanes<V>; Q], i: usize) -> Lanes<V> {
+    f[i] + f[26 - i]
+}
+
+/// What moves along `i` less what moves against it.
+#[inline(always)]
+fn along<V: Eight>(f: &[Lanes<V>; Q], i: usize) -> Lanes<V> {
+    f[i] - f[26 - i]
+}
+
 /// The density less 1 and the velocity of populations less their weights.
 #[inline(always)]
-pub fn macros(f: &[Lanes; Q]) -> (Lanes, [Lanes; 3]) {
+fn macros<V: Eight>(f: &[Lanes<V>; Q]) -> (Lanes<V>, [Lanes<V>; 3]) {
     // Opposite directions together, so that the small differences are not
-    // lost in the sums (appendix J).
-    let mut drho = f[13];
-    let mut j = [Lanes::ZERO; 3];
-    for i in 14..Q {
-        let (p, n) = (f[i], f[26 - i]);
-        drho = drho + (p + n);
-        let d = p - n;
-        match i % 3 {
-            0 => j[0] = j[0] - d,
-            2 => j[0] = j[0] + d,
-            _ => {}
-        }
-        match i / 3 % 3 {
-            0 => j[1] = j[1] - d,
-            2 => j[1] = j[1] + d,
-            _ => {}
-        }
-        if i / 9 == 2 {
-            j[2] = j[2] + d;
-        }
-    }
+    // lost in the sums (appendix J). Written out: a loop over the directions
+    // is not unrolled, and each step of it would look its axes up again.
+    let drho = f[13]
+        + both(f, 14)
+        + both(f, 15)
+        + both(f, 16)
+        + both(f, 17)
+        + both(f, 18)
+        + both(f, 19)
+        + both(f, 20)
+        + both(f, 21)
+        + both(f, 22)
+        + both(f, 23)
+        + both(f, 24)
+        + both(f, 25)
+        + both(f, 26);
+    let x = along(f, 14) - along(f, 15) + along(f, 17) - along(f, 18) + along(f, 20) - along(f, 21)
+        + along(f, 23)
+        - along(f, 24)
+        + along(f, 26);
+    let y = along(f, 15) + along(f, 16) + along(f, 17) - along(f, 18) - along(f, 19) - along(f, 20)
+        + along(f, 24)
+        + along(f, 25)
+        + along(f, 26);
+    let z = along(f, 18)
+        + along(f, 19)
+        + along(f, 20)
+        + along(f, 21)
+        + along(f, 22)
+        + along(f, 23)
+        + along(f, 24)
+        + along(f, 25)
+        + along(f, 26);
     let inverse = (1.0 + drho).inverse();
-    (drho, j.map(|v| v * inverse))
+    (drho, [x * inverse, y * inverse, z * inverse])
+}
+
+/// A third-order cumulant relaxed at a rate, with the limiter.
+#[inline(always)]
+fn relaxed<V: Eight>(value: Lanes<V>, rate: f32) -> Lanes<V> {
+    let limited = rate + (1.0 - rate) * value.share(LIMIT);
+    value - limited * value
+}
+
+/// Two third-order cumulants, their sum and their difference relaxed at rates
+/// of their own.
+#[inline(always)]
+fn relaxed_pair<V: Eight>(p: Lanes<V>, q: Lanes<V>, rates: &Rates) -> (Lanes<V>, Lanes<V>) {
+    let sum = relaxed(p + q, rates.third_sum);
+    let difference = relaxed(p - q, rates.third_difference);
+    (0.5 * (sum + difference), 0.5 * (sum - difference))
 }
 
 /// Collides the cells: the arriving populations less their weights become
 /// the leaving ones. Returns the density less 1 and the velocity, which the
 /// collision does not change.
 #[inline(always)]
-pub fn collide(m: &mut [Lanes; Q], rates: &Rates) -> (Lanes, [Lanes; 3]) {
-    let (drho, [u, v, w]) = macros(m);
+pub(crate) fn collide<V: Eight>(m: &mut [Lanes<V>; Q], rates: &Rates) -> (Lanes<V>, [Lanes<V>; 3]) {
+    let (drho, u) = macros(m);
+    relax(m, rates, drho, u, [Lanes::zero(); 3]);
+    (drho, u)
+}
+
+/// What pushes the cells' air (mitcad#6431): warm air's lift, a fan, and
+/// the resistance of a vent.
+#[derive(Clone, Copy)]
+pub(crate) struct Push<V> {
+    /// Cells per step squared.
+    pub along: [Lanes<V>; 3],
+    /// The resistance slows the air by this times its speed squared; none
+    /// where no cell has one.
+    pub resistance: Option<Lanes<V>>,
+}
+
+/// [`collide`] with a push. The velocity is the one halfway through the step
+/// (Guo, Zheng and Shi, Phys. Rev. E 65 (2002) 046308): half the push before
+/// the collision, half after it, which the first moments in the frame of that
+/// velocity are. The resistance follows the velocity it makes, solved for
+/// exactly (Guo and Zhao, Phys. Rev. E 66 (2002) 036304), so a strong one
+/// stays stable.
+#[inline(always)]
+pub(crate) fn collide_pushed<V: Eight>(
+    m: &mut [Lanes<V>; Q],
+    rates: &Rates,
+    push: &Push<V>,
+) -> (Lanes<V>, [Lanes<V>; 3]) {
+    let (drho, before) = macros(m);
+    let mut u: [Lanes<V>; 3] = std::array::from_fn(|d| before[d] + 0.5 * push.along[d]);
+    if let Some(resistance) = push.resistance {
+        let (r, along) = (resistance.values(), u.map(Lanes::values));
+        let share = Lanes::load(&std::array::from_fn(|lane| {
+            let speed = along.iter().map(|v| v[lane] * v[lane]).sum::<f32>().sqrt();
+            1.0 / (0.5 + (0.25 + 0.5 * r[lane] * speed).sqrt())
+        }));
+        u = u.map(|v| v * share);
+    }
+    let rho = 1.0 + drho;
+    let half = std::array::from_fn(|d| rho * (u[d] - before[d]));
+    relax(m, rates, drho, u, half);
+    (drho, u)
+}
+
+/// The collision in the frame of velocity `u`; `first_moments`: the first moments
+/// after it.
+#[inline(always)]
+fn relax<V: Eight>(
+    m: &mut [Lanes<V>; Q],
+    rates: &Rates,
+    drho: Lanes<V>,
+    [u, v, w]: [Lanes<V>; 3],
+    first_moments: [Lanes<V>; 3],
+) {
     let rho = 1.0 + drho;
     let over = rho.inverse();
     // Forwards: Z, Y, X; no moment above the third order is needed.
@@ -175,18 +268,9 @@ pub fn collide(m: &mut [Lanes; Q], rates: &Rates) -> (Lanes, [Lanes; 3]) {
     let c = a - ac;
 
     // Third order.
-    let relaxed = |value: Lanes, rate: f32| {
-        let limited = rate + (1.0 - rate) * value.share(LIMIT);
-        value - limited * value
-    };
-    let pair = |p: Lanes, q: Lanes| {
-        let sum = relaxed(p + q, rates.third_sum);
-        let difference = relaxed(p - q, rates.third_difference);
-        (0.5 * (sum + difference), 0.5 * (sum - difference))
-    };
-    let (xyy, xzz) = pair(m[at(1, 2, 0)], m[at(1, 0, 2)]);
-    let (xxy, yzz) = pair(m[at(2, 1, 0)], m[at(0, 1, 2)]);
-    let (xxz, yyz) = pair(m[at(2, 0, 1)], m[at(0, 2, 1)]);
+    let (xyy, xzz) = relaxed_pair(m[at(1, 2, 0)], m[at(1, 0, 2)], rates);
+    let (xxy, yzz) = relaxed_pair(m[at(2, 1, 0)], m[at(0, 1, 2)], rates);
+    let (xxz, yyz) = relaxed_pair(m[at(2, 0, 1)], m[at(0, 2, 1)], rates);
     let xyz = relaxed(m[at(1, 1, 1)], rates.third_mixed);
 
     // Fourth to sixth order from the lower ones, their cumulants zero.
@@ -215,36 +299,32 @@ pub fn collide(m: &mut [Lanes; Q], rates: &Rates) -> (Lanes, [Lanes; 3]) {
     let xxyyzz = over * (first - over * (second - rest));
 
     m[at(0, 0, 0)] = drho;
-    for (i, value) in [
-        (at(1, 0, 0), Lanes::ZERO),
-        (at(0, 1, 0), Lanes::ZERO),
-        (at(0, 0, 1), Lanes::ZERO),
-        (at(2, 0, 0), a),
-        (at(0, 2, 0), b),
-        (at(0, 0, 2), c),
-        (at(1, 1, 0), xy),
-        (at(1, 0, 1), xz),
-        (at(0, 1, 1), yz),
-        (at(1, 2, 0), xyy),
-        (at(1, 0, 2), xzz),
-        (at(2, 1, 0), xxy),
-        (at(0, 1, 2), yzz),
-        (at(2, 0, 1), xxz),
-        (at(0, 2, 1), yyz),
-        (at(1, 1, 1), xyz),
-        (at(2, 1, 1), xxyz),
-        (at(1, 2, 1), xyyz),
-        (at(1, 1, 2), xyzz),
-        (at(2, 2, 0), xxyy),
-        (at(2, 0, 2), xxzz),
-        (at(0, 2, 2), yyzz),
-        (at(1, 2, 2), xyyzz),
-        (at(2, 1, 2), xxyzz),
-        (at(2, 2, 1), xxyyz),
-        (at(2, 2, 2), xxyyzz),
-    ] {
-        m[i] = value;
-    }
+    m[at(1, 0, 0)] = first_moments[0];
+    m[at(0, 1, 0)] = first_moments[1];
+    m[at(0, 0, 1)] = first_moments[2];
+    m[at(2, 0, 0)] = a;
+    m[at(0, 2, 0)] = b;
+    m[at(0, 0, 2)] = c;
+    m[at(1, 1, 0)] = xy;
+    m[at(1, 0, 1)] = xz;
+    m[at(0, 1, 1)] = yz;
+    m[at(1, 2, 0)] = xyy;
+    m[at(1, 0, 2)] = xzz;
+    m[at(2, 1, 0)] = xxy;
+    m[at(0, 1, 2)] = yzz;
+    m[at(2, 0, 1)] = xxz;
+    m[at(0, 2, 1)] = yyz;
+    m[at(1, 1, 1)] = xyz;
+    m[at(2, 1, 1)] = xxyz;
+    m[at(1, 2, 1)] = xyyz;
+    m[at(1, 1, 2)] = xyzz;
+    m[at(2, 2, 0)] = xxyy;
+    m[at(2, 0, 2)] = xxzz;
+    m[at(0, 2, 2)] = yyzz;
+    m[at(1, 2, 2)] = xyyzz;
+    m[at(2, 1, 2)] = xxyzz;
+    m[at(2, 2, 1)] = xxyyz;
+    m[at(2, 2, 2)] = xxyyzz;
 
     // Backwards: X, Y, Z.
     for c in 0..3 {
@@ -269,5 +349,56 @@ pub fn collide(m: &mut [Lanes; Q], rates: &Rates) -> (Lanes, [Lanes; 3]) {
             backward(m, [at(i, j, 0), at(i, j, 1), at(i, j, 2)], w, k);
         }
     }
-    (drho, [u, v, w])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lanes::{Base, LANES, plain};
+    use crate::lattice::equilibrium;
+
+    /// The leaving populations, the density and the velocity, as bits.
+    fn collided<V: Eight>(arriving: &[[f32; LANES]; Q], rates: &Rates) -> Vec<[u32; LANES]> {
+        let mut m = [Lanes::<V>::zero(); Q];
+        for i in 0..Q {
+            m[i] = Lanes::load(&arriving[i]);
+        }
+        let (drho, [u, v, w]) = collide(&mut m, rates);
+        let bits = |lanes: Lanes<V>| lanes.values().map(f32::to_bits);
+        m.into_iter().chain([drho, u, v, w]).map(bits).collect()
+    }
+
+    /// Every kind of register gives the same flow, to the last bit, and the
+    /// collision keeps each cell's mass and momentum.
+    #[test]
+    fn the_registers_do_not_change_the_flow() {
+        // Eight cells' air, each with a velocity and a disturbance of its own.
+        let arriving: [[f32; LANES]; Q] = std::array::from_fn(|i| {
+            std::array::from_fn(|cell| {
+                let k = cell as f64;
+                let u = [0.01 * k, 0.03 - 0.008 * k, -0.05 + 0.011 * k];
+                let off = 1e-3 * ((7 * i + 3 * cell) as f64).sin();
+                (equilibrium(i, 0.002 * k - 0.005, u) + off) as f32
+            })
+        });
+        let rates = Rates::of_viscosity(0.01);
+        let expected = collided::<plain::Array>(&arriving, &rates);
+        assert!(collided::<Base>(&arriving, &rates) == expected);
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx") {
+            assert!(collided::<crate::lanes::Wide>(&arriving, &rates) == expected);
+        }
+        for cell in 0..LANES {
+            let mass = |of: &dyn Fn(usize) -> f32| (0..Q).map(|i| f64::from(of(i))).sum::<f64>();
+            let before = mass(&|i| arriving[i][cell]);
+            let after = mass(&|i| f32::from_bits(expected[i][cell]));
+            assert!((after - before).abs() < 5e-6, "{before} to {after}");
+            for d in 0..3 {
+                let along = |i: usize| crate::lattice::direction(i)[d] as f32;
+                let before = mass(&|i| along(i) * arriving[i][cell]);
+                let after = mass(&|i| along(i) * f32::from_bits(expected[i][cell]));
+                assert!((after - before).abs() < 5e-6, "{before} to {after}");
+            }
+        }
+    }
 }

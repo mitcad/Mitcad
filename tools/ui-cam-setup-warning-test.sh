@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/MainWindow.cpp app/framework/Command.hpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandPanel.cpp app/framework/MessageBand.cpp
-# check-all sources: core/model/src/document/cam.rs core/model/src/document/cam tools/cli
+# check-all sources: core/model-cam/src/document/cam.rs core/model-cam/src/document/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-setup-warning.mitcad-ui tools/ui-scripts/cam-turning.json
 # A CAM setup that cannot be machined says why (mitcad#2837, app/COMMANDS.md
 # "Turning in the CNC group"), the input script

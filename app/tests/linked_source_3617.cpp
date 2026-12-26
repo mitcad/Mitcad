@@ -7,7 +7,11 @@
 // file are never told apart by a guess), the source commands offered for it
 // (Open Linked Design and Edit in Place; no Edit in Place in a read-only
 // window, nothing for a MitCad Cloud file without access, a library part or
-// a component that is gone), the owner read from the model's refusal of a
+// a component that is gone), what Open Linked Design opens for a selection,
+// by its command and the context menus alike (mitcad#6574: a linked
+// component, a body, face, edge or vertex of it, a component or body inside
+// a design linked with its components; nothing for no selection, several
+// items or an unlinked one), the owner read from the model's refusal of a
 // component of a design linked with its components, and the preference
 // that starts Edit in Place from a linked component's row (off without a
 // saved choice, saved and read back, the windows told once per change,
@@ -17,6 +21,7 @@
 #include "browser/DocumentSnapshot.hpp"
 #include "files/LinkedFiles.hpp"
 #include "files/LinkedSource.hpp"
+#include "framework/Selection.hpp"
 #include "framework/SettingsTransfer.hpp"
 
 #include <cstdio>
@@ -171,6 +176,61 @@ void commandTests() {
   }
 }
 
+SelectionItem picked(SelectKind kind, const QString& owner, const QString& name = QString()) {
+  SelectionItem item;
+  item.kind = kind;
+  item.owner = owner;
+  item.name = name;
+  return item;
+}
+
+// Open Linked Design on a selection (mitcad#6574).
+void openSelectionTests() {
+  DocumentSnapshot s = snapshot();
+  const auto addBody = [&s](const char* uid, const char* component) {
+    DocumentSnapshot::Body body;
+    body.uid = QString::fromLatin1(uid);
+    body.component = QString::fromLatin1(component);
+    s.bodies.insert(body.uid, body);
+  };
+  addBody("F1.b0", "C1"); // of the linked part
+  addBody("F2.b0", "C4"); // of pin, inside frame
+  addBody("F3.b0", "C5"); // of the plain component
+  addBody("F4.b0", "C2"); // of the library part
+  addBody("F5.b0", "C0"); // of the root
+  const auto opened = [&s](const Selection& selection) {
+    return linkedDesignToOpen(s, selectedComponent(s, selection), [](const QString&) { return false; });
+  };
+  const QString part = QStringLiteral("C1");
+  const QString frame = QStringLiteral("C3");
+  // The linked component, a body of it, and what lies on that body.
+  CHECK(opened(Selection{picked(SelectKind::Component, part)}) == part);
+  CHECK(opened(Selection{picked(SelectKind::Body, QStringLiteral("F1.b0"))}) == part);
+  for (const SelectKind kind : {SelectKind::Face, SelectKind::Edge, SelectKind::Vertex}) {
+    CHECK(opened(Selection{picked(kind, QStringLiteral("F1.b0"), QStringLiteral("F1:top"))}) == part);
+  }
+  // Inside a design linked with its components: that design.
+  CHECK(opened(Selection{picked(SelectKind::Component, QStringLiteral("C4"))}) == frame);
+  CHECK(opened(Selection{picked(SelectKind::Body, QStringLiteral("F2.b0"))}) == frame);
+  // Nothing: no selection, several items, a plain component, the root, a
+  // library part and their bodies, a body that is gone, another kind.
+  CHECK(opened(Selection()).isEmpty());
+  const Selection two{picked(SelectKind::Component, part), picked(SelectKind::Component, frame)};
+  CHECK(opened(two).isEmpty());
+  for (const char* uid : {"C0", "C2", "C5", "C9", "C99"}) {
+    CHECK(opened(Selection{picked(SelectKind::Component, QString::fromLatin1(uid))}).isEmpty());
+  }
+  for (const char* uid : {"F3.b0", "F4.b0", "F5.b0", "F99.b0"}) {
+    CHECK(opened(Selection{picked(SelectKind::Body, QString::fromLatin1(uid))}).isEmpty());
+  }
+  CHECK(opened(Selection{picked(SelectKind::Sketch, QStringLiteral("F1"))}).isEmpty());
+  // A MitCad Cloud file the user cannot read, also from inside it.
+  const auto locked = [](const QString& link) { return link == QStringLiteral("../frame.mitcad"); };
+  CHECK(linkedDesignToOpen(s, frame, locked).isEmpty());
+  CHECK(linkedDesignToOpen(s, QStringLiteral("C4"), locked).isEmpty());
+  CHECK(linkedDesignToOpen(s, part, locked) == part);
+}
+
 void preferenceTests() {
   const QString key = QStringLiteral("browser/linkedRowEditInPlace");
   int told = 0;
@@ -203,6 +263,7 @@ int linkedSource3617Tests() {
   refusalOwnerTests();
   refusalPartTests();
   commandTests();
+  openSelectionTests();
 
   const QSettings::Format format = QSettings::defaultFormat();
   const QString organization = QCoreApplication::organizationName();

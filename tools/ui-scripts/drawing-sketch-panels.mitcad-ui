@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: MIT
+# The Design sketch editor on the sheet (mitcad#6318): keys, the checked
+# tool, commands with a panel and another sheet chosen, on
+# drawing-sketch-panels.json: Drawing1's top view at 2:1, its origin at
+# 110,120 on the sheet, Sketch1 with a rectangle (110 to 190 by 200 to 240
+# on the sheet) and an empty Sheet2.
+#   1. L starts Line and D Sketch Dimension (the drawing's own D with no
+#      sketch open), each with its button checked.
+#   2. A side of the rectangle selected, O: Offset opens beside the sheet
+#      with it, previews and makes four plain curves 3 mm from it.
+#   3. Sketch Fillet with two sides clicked on the sheet, Enter on the sheet
+#      its OK.
+#   4. P: Project takes the plate's edge clicked in the view, Esc closes it.
+#      Its title row has no settings button, as the setting is for sketches
+#      on a face of the design (mitcad#6815).
+#   5. A side of the offset curves selected, where no constraint symbol
+#      covers it, and Offset's preview open, Sheet2's tab clicked: the
+#      preview is taken back, the sketch finished as one undo step and Sheet2
+#      shown; one Undo takes the whole edit back.
+# Sheet points are in sheet millimetres (y up).
+# Run by tools/ui-drawing-sketch-panels-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-idle
+
+# 1. Keys and the checked tool.
+focus-widget drawingSheet
+mark
+key l
+wait-log '^Sketch tool Line'
+expect-command-checked sketch.line true
+focus-widget drawingSheet
+key Escape
+wait-idle
+mark
+key d
+wait-log '^Sketch tool Sketch Dimension'
+expect-command-checked sketch.dimension true
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-never '^Drawing shortcut ignored: '
+
+# 2. Offset of the selected side, by its key.
+mark
+drawing-sheet-click 125 200
+wait-log '^Drawing sketch editor picked c[0-9]+$'
+focus-widget drawingSheet
+mark
+key o
+wait-log '^Command Offset started$'
+wait-log '^Drawing sketch editor: Offset beside the sheet$'
+wait-log '^Preview Offset: ok'
+wait-idle
+mark
+type-in '^Panel Offset input distance at ' '3 mm'
+wait-log '^Preview Offset made: .*[(](-3[.]000, 37[.]000|3[.]000, 43[.]000)[)]'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/panels-1.png'
+mark
+button '^OK$'
+wait-log '^Offset 1 curve[(]s[)] by 3 mm, unlinked$'
+wait-log '^Added Offset$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.7.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.8.id' '^null$'
+
+# 3. Sketch Fillet, its picks on the sheet.
+mark
+command sketch.fillet
+wait-log '^Command Sketch Fillet started$'
+drawing-sheet-click 150 200
+wait-log '^Drawing sketch editor command pick: c[0-9]+$'
+wait-idle
+drawing-sheet-click 190 220
+wait-log '^Preview Sketch Fillet: ok'
+wait-idle
+focus-widget drawingSheet
+key Return
+wait-log '^Sketch fillet of c[0-9]+ and c[0-9]+, radius 2( mm)?$'
+wait-log '^Added Sketch Fillet$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.8.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.9.id' '^null$'
+
+# 4. Project, an edge of the view.
+focus-widget drawingSheet
+mark
+key p
+wait-log '^Command Project started$'
+wait-log '^Panel Project title row: help$'
+wait-idle
+expect-no-log '^Panel Project settings button: '
+drawing-sheet-click 150 180
+wait-log '^Drawing sketch editor command pick: an edge of the view$'
+wait-log '^Projected 1 item[(]s[)]$'
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-log '^Closed Project after 1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.9.id' '^c[0-9]+$'
+screenshot '${MITCAD_TEST_WORK}/panels-2.png'
+
+# 5. Another sheet with a panel and the sketch open. The left side of the
+# offset curves: the symbols the fillet moved lie over the first side.
+mark
+drawing-sheet-click 116 218
+wait-log '^Drawing sketch editor picked c[0-9]+$'
+focus-widget drawingSheet
+mark
+key o
+wait-log '^Preview Offset: ok'
+wait-idle
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sketch left for another sheet: Sketch1$'
+wait-log '^Offset canceled: the drawing sketch closes$'
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.9.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.10.id' '^null$'
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/panels-3.png'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.4.id' '^null$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

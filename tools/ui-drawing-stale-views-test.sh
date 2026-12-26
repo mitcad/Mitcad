@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/framework/NoticeLevel.cpp core/model/src/drawing core/model/src/document/drawings.rs
+# check-all sources: app/drawings app/framework/NoticeLevel.cpp core/model/src/drawing core/model-leaves/src/drawing core/model/src/document/drawings.rs
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing.rs core/model-api/src/drawing_review.rs
 # check-all sources: app/resources/layout/default.json tools/cli
 # Out-of-date whole-assembly views (mitcad#3649, GitHub mitcad/Mitcad#1244)

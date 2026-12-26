@@ -6,7 +6,8 @@
 //! shaft at its major diameter. A cosmetic Thread on that face, added in the
 //! same step by `Document::convert_threads`, then stands for it.
 //!
-//! The grooves' faces (flanks, crests and roots) are replaced with a
+//! The grooves' faces (flanks, crests, roots and the ends where the grooves
+//! stop inside the material, which recognition lists) are replaced with a
 //! cylinder about the thread's axis, as Replace Face replaces faces with a
 //! face of any surface type: the region between the faces and the cylinder,
 //! closed by the neighbouring faces continued along their surfaces, is
@@ -24,16 +25,20 @@
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::datum::SurfaceGeometry;
-use crate::ids::BodyUid;
+use crate::fingerprint::Fingerprint;
+use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Kernel, ToolInput};
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
@@ -47,7 +52,8 @@ use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 #[serde(deny_unknown_fields)]
 pub struct ThreadConversionDef<P = ParamId> {
     pub body: BodyUid,
-    /// The thread's faces: its flanks, crests and roots.
+    /// The thread's faces: its flanks, crests and roots, and its grooves'
+    /// ends.
     pub faces: Vec<FaceName>,
     /// The thread's axis where its span starts, and the unit direction
     /// along it to where it ends.
@@ -84,7 +90,7 @@ impl<P> ThreadConversionDef<P> {
 }
 
 /// The plain face's name: `<feature>:plain`.
-pub fn plain_face(feature: crate::ids::FeatureUid) -> FaceName {
+pub fn plain_face(feature: FeatureUid) -> FaceName {
     FaceName::new(feature, "plain", None)
 }
 
@@ -211,13 +217,179 @@ impl FeatureInfo for ThreadConversionDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
-        let before = ctx.kernel.face_geometries(&shape).map_err(kernel_error)?;
+        // The body Recognize Threads made when it tried this conversion
+        // (mitcad#6806): the same faces of the same body replaced the same
+        // way, for this feature.
+        let tried = ctx
+            .env
+            .bodies
+            .get(&self.body)
+            .filter(|_| faces == self.faces)
+            .and_then(|b| {
+                let key = self.tried_key(ctx.uid, b.version);
+                ctx.env.tried_conversions.plain(key)
+            });
+        let plain = match tried {
+            Some((plain, took)) => {
+                ctx.kept_time += took;
+                plain
+            }
+            None => self.with_plain_face(ctx.kernel, ctx.uid, &shape, &faces)?,
+        };
+        Ok(FeatureOutput {
+            changes: vec![BodyChange::Set(self.body, plain)],
+            ..FeatureOutput::default()
+        })
+    }
+}
+
+/// The memory the bodies of tried conversions may take besides the first
+/// one's, estimated ([`Kernel::shape_memory`]).
+const TRIED_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The conversions Recognize Threads tried on a body and could make
+/// (mitcad#6806, `recompute::Cache::tried_conversions`), so that the dialog
+/// opened again on the body, and the conversion itself, do not replace the
+/// same grooves again: each by all it depends on
+/// ([`ThreadConversionDef::tried_key`]), with the body it made. Those of one
+/// state of one body: a conversion tried on another takes their place. The
+/// first body is kept (a conversion of the thread makes it anyway), the
+/// others while they take little memory; without its body a conversion is
+/// known to be possible, and is made again. A refused one is not kept.
+#[doc(hidden)]
+pub struct TriedConversions<S>(Mutex<Tried<S>>);
+
+#[doc(hidden)]
+pub struct Tried<S> {
+    /// The version of the body they were tried on.
+    on: u128,
+    /// What the bodies after the first take in memory, estimated.
+    bytes: u64,
+    made: Vec<TriedConversion<S>>,
+}
+
+struct TriedConversion<S> {
+    key: u128,
+    /// The body with the plain face, and how long it took to make.
+    plain: Option<(S, Duration)>,
+}
+
+impl<S> Default for TriedConversions<S> {
+    fn default() -> Self {
+        Self(Mutex::new(Tried {
+            on: 0,
+            bytes: 0,
+            made: Vec::new(),
+        }))
+    }
+}
+
+impl<S> TriedConversions<S> {
+    fn tried(&self) -> MutexGuard<'_, Tried<S>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the conversion was tried and could be made.
+    #[doc(hidden)]
+    pub fn known(&self, key: u128) -> bool {
+        self.tried().made.iter().any(|t| t.key == key)
+    }
+
+    /// Keeps a conversion made on the body of version `on`, its result
+    /// `plain` of `bytes` made in `took`.
+    #[doc(hidden)]
+    pub fn keep(&self, on: u128, key: u128, plain: S, bytes: u64, took: Duration) {
+        let mut tried = self.tried();
+        if tried.on != on {
+            tried.on = on;
+            tried.bytes = 0;
+            tried.made.clear();
+        }
+        if tried.made.iter().any(|t| t.key == key) {
+            return;
+        }
+        let first = tried.made.is_empty();
+        let room = first || tried.bytes.saturating_add(bytes) <= TRIED_BYTES;
+        if room && !first {
+            tried.bytes += bytes;
+        }
+        tried.made.push(TriedConversion {
+            key,
+            plain: room.then_some((plain, took)),
+        });
+    }
+
+    /// Lets go of all of them.
+    pub(crate) fn clear(&self) {
+        let mut tried = self.tried();
+        tried.bytes = 0;
+        tried.made.clear();
+    }
+}
+
+impl<S: Clone> TriedConversions<S> {
+    /// The body the conversion made and how long that took, when it is
+    /// kept.
+    #[doc(hidden)]
+    pub fn plain(&self, key: u128) -> Option<(S, Duration)> {
+        self.tried()
+            .made
+            .iter()
+            .find(|t| t.key == key)
+            .and_then(|t| t.plain.clone())
+    }
+}
+
+impl ThreadConversionDef {
+    /// What the conversion depends on (mitcad#6806): the feature its new
+    /// faces are named after, the version of its body and all it is given.
+    #[doc(hidden)]
+    pub fn tried_key(&self, feature: FeatureUid, version: u128) -> u128 {
+        let mut key = Fingerprint::new("tried-thread-conversion");
+        key.u64(feature.0)
+            .str(&self.body.to_string())
+            .u128(version)
+            .u64(self.faces.len() as u64);
+        for face in &self.faces {
+            key.str(&face.to_string());
+        }
+        for value in self.origin.iter().chain(&self.direction).chain([
+            &self.length,
+            &self.diameter,
+            &self.groove_diameter,
+        ]) {
+            key.f64(*value);
+        }
+        key.finish()
+    }
+
+    /// The body `shape` with the thread's `faces` replaced by the plain
+    /// face, named as `feature`'s; an error in words when the replacement
+    /// is not safe (see the module). What the feature evaluates to, and
+    /// what Recognize Threads tries beforehand (mitcad#6561).
+    #[doc(hidden)]
+    pub fn with_plain_face<K: Kernel>(
+        &self,
+        kernel: &K,
+        feature: FeatureUid,
+        shape: &K::Shape,
+        faces: &[FaceName],
+    ) -> Result<K::Shape, String> {
+        let before = kernel.face_geometries(shape).map_err(kernel_error)?;
         let (start, axis, radius) = self.plain_cylinder(&before);
         // The cylinder past both ends of the span by its depth and a
         // little; Replace Face continues the target along its surface
@@ -229,10 +401,9 @@ impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
             x_axis,
             y_axis: cross(axis, x_axis),
         };
-        let cylinder = ctx
-            .kernel
+        let cylinder = kernel
             .primitive(&PrimitiveSpec {
-                feature: ctx.uid,
+                feature,
                 frame,
                 shape: PrimitiveShape::Cylinder {
                     radius,
@@ -240,13 +411,12 @@ impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
                 },
             })
             .map_err(kernel_error)?;
-        let side = FaceName::new(ctx.uid, "side0", None);
-        let replaced = ctx
-            .kernel
+        let side = FaceName::new(feature, "side0", None);
+        let replaced = kernel
             .replace_faces(
-                ctx.uid,
-                &shape,
-                &faces,
+                feature,
+                shape,
+                faces,
                 &ToolInput::Face {
                     shape: &cylinder,
                     face: &side,
@@ -270,17 +440,14 @@ impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
             }
             _ => false,
         };
-        let after = ctx
-            .kernel
-            .face_geometries(&replaced)
-            .map_err(kernel_error)?;
+        let after = kernel.face_geometries(&replaced).map_err(kernel_error)?;
         let mut renames = Vec::new();
         for (names, surface) in &after {
             for name in names {
                 let Ok(parsed) = name.parse::<FaceName>() else {
                     continue;
                 };
-                if parsed.feature != ctx.uid || parsed.role != "replace" {
+                if parsed.feature != feature || parsed.role != "replace" {
                     continue;
                 }
                 if !on_cylinder(surface) {
@@ -288,7 +455,7 @@ impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
                         "the grooves' faces would not become one plain cylinder",
                     ));
                 }
-                let mut plain = plain_face(ctx.uid);
+                let mut plain = plain_face(feature);
                 plain.split = parsed.split.clone();
                 renames.push((parsed, plain));
             }
@@ -324,12 +491,12 @@ impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
         // the grooves' far diameter holds along the span (with a margin for
         // the ends' run-outs).
         let volume = |s: &K::Shape| {
-            ctx.kernel
+            kernel
                 .mass_properties(s)
                 .map(|m| m.volume)
                 .map_err(kernel_error)
         };
-        let (old, new) = (volume(&shape)?, volume(&replaced)?);
+        let (old, new) = (volume(shape)?, volume(&replaced)?);
         let outer = self.diameter.max(self.groove_diameter) / 2.0;
         let inner = self.diameter.min(self.groove_diameter) / 2.0;
         let band = std::f64::consts::PI
@@ -340,14 +507,9 @@ impl<K: Kernel> Evaluate<K> for ThreadConversionDef {
                 "it would change more of the body than the grooves hold",
             ));
         }
-        let renamed = ctx
-            .kernel
+        kernel
             .rename_faces(&replaced, "", &renames)
-            .map_err(kernel_error)?;
-        Ok(FeatureOutput {
-            changes: vec![BodyChange::Set(self.body, renamed)],
-            ..FeatureOutput::default()
-        })
+            .map_err(kernel_error)
     }
 }
 

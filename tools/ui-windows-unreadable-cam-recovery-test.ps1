@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/MainWindowMcp.cpp app/framework/TestDriverCommands.cpp app/framework/TestDriverModel.cpp
-# check-all sources: core/model/src/file core/model-api/src/lib.rs core/model-api/src/classes.rs tools/cli
+# check-all sources: core/model/src/file core/model-leaves/src/file core/model-api/src/lib.rs core/model-api/src/classes.rs tools/cli
 # check-all sources: tools/ui-scripts/unreadable-cam-recovery-change.mitcad-ui tools/ui-scripts/unreadable-cam-recovery.mitcad-ui tools/ui-scripts/edit-in-place-part.json
 # A design whose CAM section this MitCad cannot read and with a field a
 # newer MitCad wrote, recovered from an autosave (mitcad#2587) in the build

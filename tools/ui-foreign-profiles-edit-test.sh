@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
 # check-all sources: app/commands/CommandSupport.cpp app/commands/CommandSupport.hpp app/commands/ExtrudeCommands.cpp
-# check-all sources: core/model core/model-api tools/cli
+# check-all sources: core/model core/model-commands core/model-leaves core/model-cam core/model-api tools/cli
 # Editing an Extrude of the active component whose profile is a region of
 # another component's sketch, picked at that component's second
 # occurrence: the edit loads it there and keeps its link (mitcad#3553).

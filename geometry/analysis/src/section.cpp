@@ -48,6 +48,7 @@
 
 #include "convert.hpp"
 #include "failed_pairs.hpp"
+#include "left_beyond.hpp"
 #include "mesh_section.hpp"
 
 namespace mitcad::analysis {
@@ -72,6 +73,11 @@ void build_keeping_inputs(BRepAlgoAPI_BooleanOperation& operation, const TopoDS_
 // plane cuts one of the shape's faces (mitcad#6115): OCCT calls that a
 // warning and goes on, and what it gave could lack faces or be empty.
 constexpr const char* kCrossingLost = "the plane could not be intersected with one of the faces";
+
+// Why a clip is refused whose boolean reported nothing and left material
+// beyond the plane (mitcad#6830): the body came back whole, and Section
+// Analysis showed it uncut without a word, whichever side was cut away.
+constexpr const char* kNotCut = "the cut left material beyond the plane";
 
 gp_Dir direction(const Plane& plane) {
   const gp_Vec normal(plane.normal.x, plane.normal.y, plane.normal.z);
@@ -530,7 +536,9 @@ TopoDS_Shape whole(const TopoDS_Shape& shape, bool kept, std::vector<ClippedFace
 // `box`) on the normal side, with the fuzzy value (0: none), and with
 // `faces` what became of each face; Error when the boolean fails. With a
 // strip, the slab is the strip's prism (mitcad#2479); with a region, the
-// region's (mitcad#3519).
+// region's (mitcad#3519). Error too when the whole slab left some of the
+// shape beyond the plane, farther than the tolerances the boolean worked
+// with (mitcad#6830).
 TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& plane, double fuzzy,
                     std::vector<ClippedFace>* faces, const Strip* strip, const Region* region) {
   double size = 0.0;
@@ -556,6 +564,10 @@ TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& p
     throw Error("the boolean failed");
   }
   const TopoDS_Shape& result = cut.Shape();
+  if (strip == nullptr && region == nullptr &&
+      detail::left_beyond(result, plane, kFuzzyFactor * largest_tolerance(result) + fuzzy)) {
+    throw Error(kNotCut);
+  }
   if (faces) {
     // Each face's images; a face the cut leaves as it is is its own.
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> kept;

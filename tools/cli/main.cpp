@@ -56,6 +56,9 @@
 #include "update/InstallationCheck.hpp"
 // No design open in a running MitCad replaced (mitcad#5703).
 #include "write-guard.hpp"
+// A hung MitCad's dump (mitcad#6553).
+#include "framework/HangDumpHelper.hpp"
+#include "hang-dump.hpp"
 
 namespace {
 
@@ -169,7 +172,8 @@ const char* const kUsage = R"(usage:
       load case written as a VTK file. A study that cannot be solved yet is
       refused with what it lacks.
       --time writes the VTK file of a thermal study over time at that time
-      (the last one solved without it).
+      (the last one solved without it), or of a drop study (the highest
+      stress of the whole time without it).
       --report writes the study's report as an HTML page: its set-up, mesh
       and results in millimetres, newtons and megapascals. --cpu keeps the
       iterative solver off the GPU, which it otherwise uses for a large
@@ -306,8 +310,8 @@ const char* const kUsage = R"(usage:
   mitcad-cli import-ipt <file.ipt> [--save <out.mitcad>] [--report <report.json>]
                         [--reference <file.step> [--max-relative X] [--deviation]] [--json]
                         [--bodies-only] [--no-verify] [--no-fallback] [--no-compare]
-                        [--time-limit S] [--hang-limit S] [--dump <design.json>]
-                        [--design <design.json>]
+                        [--time-limit S] [--hang-limit S] [--last-item <index>]
+                        [--dump <design.json>] [--design <design.json>]
       Imports an .ipt part file: its parameters with their expressions and
       its features, each checked against the ASM history stored with the
       bodies, those that are not translated as the bodies of their history
@@ -321,7 +325,8 @@ const char* const kUsage = R"(usage:
       --design replays such a dump instead of the decoded design.
       With --hang-limit the replay runs again when the geometry kernel does
       not return for S seconds, the item it hung on taking the file's
-      bodies (as import-f3d's).
+      bodies (as import-f3d's). --last-item replays the features up to the
+      item with that index, as import-f3d's.
       --reference compares the solids with the solids of a STEP file of the
       same part: volume and area of each, relatively, within --max-relative
       (default 1e-6), and every imported solid valid; --deviation also
@@ -451,7 +456,9 @@ const char* const kUsage = R"(usage:
       another of the file's forms; block-hidden-layer: a block with a member
       on a switched-off layer, placed twice; block-scaled: a block placed
       once at scale 2).
-  mitcad-cli serp-test-file <out.serp> [--case newer]
+)"
+                          // A literal of its own again, for the same limit.
+                          R"(  mitcad-cli serp-test-file <out.serp> [--case newer]
       Writes the .serp import's test file (tests): the reader's sample scene
       in centimetres around B-reps OCCT wrote in its binary format (a box, a
       B-spline surface, a block placed twice), a mesh, a hidden object, a
@@ -493,6 +500,23 @@ const char* const kUsage = R"(usage:
       volume, faces and colours, each component and occurrence, what the
       reader did not read, and the checks; --check exits with 1 when a
       check fails. --write-test writes the import's test files.
+  mitcad-cli import-par <file.par|file.psm|file.asm> [--save <out.mitcad>] [--report <report.json>]
+                        [--search <folder>] [--json] [--check]
+  mitcad-cli import-par <file.asm> --list-files [--search <folder>]
+  mitcad-cli import-par --write-test <folder>
+      Imports a .par or .psm component's bodies as they were last saved, as
+      exact B-rep in one base feature with their names, colours and
+      material, or an .asm assembly's components: each linked file a
+      component with its bodies, sub-assemblies nested, each reference an
+      occurrence placed as the file places it (suppressed ones left out,
+      hidden ones hidden). Linked files are found where the assembly saved
+      them, from its folder, beside it, by name in its folders and then in
+      the --search folder; a file not found is an empty component. No
+      feature history. Prints the import report: each body built, valid,
+      its volume, box and colours, each file and occurrence, what did not
+      come in, and the checks; --check exits with 1 when a check fails.
+      --list-files lists the linked files and how each is found, importing
+      nothing. --write-test writes the import's test files.
   mitcad-cli export<file.mitcad> <out> [--bodies <b>,...] [--schema ap214|ap242]
                     [--unit mm|cm|m|in|ft] [--refinement low|medium|high]
                     [--deviation MM --angle DEG] [--ascii] [--print-textures]
@@ -1233,7 +1257,8 @@ int simulate(const std::vector<std::string>& args) {
       command += std::string(R"(, ")") + field + R"(": )" + json_string(*value);
     }
   }
-  // The VTK file's time of a thermal study over time (mitcad#6152).
+  // The VTK file's time of a thermal study over time (mitcad#6152) or a
+  // drop study (mitcad#6432).
   if (const std::string* time = a.option("--time")) {
     if (!is_number(*time)) {
       return usage("--time needs a number of seconds");
@@ -1941,6 +1966,13 @@ int run(int argc, char* argv[]) {
     return 0;
   }
   const std::string mode = args[0];
+#ifdef _WIN32
+  // Started by MitCad only and not in the help (mitcad#6553). Before the
+  // check below: a hang's dump needs no OCCT.
+  if (mode == MITCAD_HANG_DUMP_COMMAND) {
+    return mitcad::cli::write_hang_dump(args);
+  }
+#endif
   // OCCT DLLs of another build beside this program (mitcad#1454): an update
   // could not replace them while they were in use. Nothing runs with them.
   if (const std::string problem = mitcad::installation::mixedInstallationProblem(MITCAD_VERSION);
@@ -2027,6 +2059,9 @@ int run(int argc, char* argv[]) {
     }
     if (mode == "import-xt") {
       return mitcad::cli::import_xt(args);
+    }
+    if (mode == "import-par") {
+      return mitcad::cli::import_par(args);
     }
     if (mode == "export") {
       return export_bodies(args);

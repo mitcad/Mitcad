@@ -6,7 +6,10 @@
 # there, comes in as an empty component beside the three parts and the
 # sub-assembly that are; its Browser row's context menu offers Locate
 # Missing File..., which imports a part of another name
-# (moved/renamed/Spare.sldprt) into the component.
+# (moved/renamed/Spare.sldprt) into the component. Before that the same
+# file is refused with the memory low (mitcad#6464, the driver's
+# command-memory-limit): the import runs in the application itself, which
+# says why and keeps the design, the component still empty.
 # With MITCAD_TEST_WORK the folder of files/ and moved/ (forward slashes).
 # ASCII only.
 wait-log '^Import report verdict: Top\.SLDASM: ' 300
@@ -17,9 +20,26 @@ key Escape
 wait-idle 60
 focus-main
 
-# The empty component's row: Locate Missing File... from its context menu.
+# The empty component's row: Locate Missing File... from its context menu,
+# refused while the memory is low.
 expect-ever '^Browser [^/]+/Gone:1 at ' 60
 wait-idle
+command-memory-limit 1
+mark
+context-menu-logged '^Browser [^/]+/Gone:1 at ' 'Locate Missing File'
+wait-log '^Locate Missing File of Gone: Gone\.sldprt$' 20
+focus-dialog '^Locate Gone\.sldprt$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved/renamed/Spare.sldprt"
+sleep 300
+key Return
+wait-log '^Message band: .*file could not be imported because it needs more memory than the system has left' 60
+expect-no-log '^Locate Missing File of Gone: part '
+command-memory-limit 0
+wait-idle 60
+focus-main
+
+# With memory enough the same file fills it.
 mark
 context-menu-logged '^Browser [^/]+/Gone:1 at ' 'Locate Missing File'
 wait-log '^Locate Missing File of Gone: Gone\.sldprt$' 20

@@ -267,9 +267,53 @@ mod drawing_sketch_5832_tests;
 mod drawing_sketch_5837_tests;
 // Mass overrides in a drawing's title block (mitcad#6172).
 mod mass_override_6172_tests;
+// A drawing sketch in a view with a break, and the sketch commands with a
+// panel on it (mitcad#6318).
+mod drawing_sketch_6318_tests;
 // A revision table in the frame's upper right corner, and what a refused
 // one says would fit (mitcad#6259).
 mod revision_place_6259_tests;
 // Bodies and components a drawing's view alone hides: this view, all views
 // or all others, shown again, exports, the Bill of Materials (mitcad#6258).
 mod hidden_placements_6258_tests;
+// Section hatching, local section depths and cut sheet parts follow the model:
+// moved, copied, renamed and replaced (mitcad#6460).
+mod model_refs_6460_tests;
+// Where Undo or Redo would leave a drawing's sheet, asked before the step
+// runs (mitcad#6420).
+mod sheet_after_step_6420_tests;
+// The hatch choices and the links between views of a copied component's
+// drawing are on the copy (mitcad#6507).
+mod copied_hatches_links_6507_tests;
+// Hatch choices and links between views follow the moves and Save Component
+// as Design with Replace (mitcad#6508).
+mod moved_hatches_links_6508_tests;
+// New Dimension Color: the color of a drawing's new dimensions, kept in
+// sheet templates (mitcad#6704).
+mod dimension_color_6704_tests;
+// A chain of lines drawn in a view on each other's ends: each found once per
+// draw of the sheet (mitcad#6724).
+mod drawn_line_chain_6724_tests;
+// Which lines of such a chain lead back to themselves: each looked at once
+// per draw of the sheet (mitcad#6825).
+mod drawn_line_loops_6825_tests;
+// The parameters and tables that the dimensional constraints of a copied
+// component's drawing read are the copy's (mitcad#6726).
+mod copied_constraints_6726_tests;
+// Drawing sketches on a model space view: the drafted lines, arcs, circles
+// and polyline segments projected, held to and followed (mitcad#6831).
+mod drawing_sketch_6831_tests;
+// The parameters and tables that the texts and the drawing sketches of a
+// copied component's drawing read are the copy's, and the sketches'
+// dimensions follow renames (mitcad#6731).
+mod drawing_names_6731_tests;
+// A parameter, a table and a column that only a drawing sketch's dimension
+// reads are not deleted, and the refusal names the drawing (mitcad#6734).
+mod drawing_sketch_users_6734_tests;
+// A parameter that a drawing's dimensional constraint or sketch dimension
+// reads: its delete, its feature's delete, a radius made a diameter
+// (mitcad#6738).
+mod drawing_parameter_users_6738_tests;
+// The zones of a sheet's frame, and the zone in a section's and a detail's
+// label (mitcad#6959).
+mod zones_6959_tests;

@@ -45,6 +45,8 @@
 //!   dimensions, which the renderer draws and plots.
 
 pub mod build;
+// What a copied drawing's constraints read of the design (mitcad#6726).
+pub mod copied;
 pub mod expression;
 pub mod marks;
 // How the groups stand, kept between views (mitcad#5132).
@@ -1558,6 +1560,17 @@ pub fn follow_parameters(drafting: &Drafting, parameters: &dyn Lookup) -> Option
     Some(d)
 }
 
+/// Whether a dimensional constraint's expression looks a value up in a
+/// table of the design that `table` picks by its name (mitcad#6715): such
+/// a drawing follows an edit of the table ([`follow_parameters`]).
+pub fn reads_table(drafting: &Drafting, table: &dyn Fn(&str) -> bool) -> bool {
+    drafting.constraints.iter().any(|c| {
+        c.dimensional
+            .as_ref()
+            .is_some_and(|d| expression::reads_table(&d.expression, table))
+    })
+}
+
 /// A design parameter renamed: the dimensional constraints' expressions
 /// that use it follow. Whether any changed.
 pub fn rename_parameter(drafting: &mut Drafting, old: &str, new: &str) -> bool {
@@ -1576,6 +1589,38 @@ pub fn rename_parameter(drafting: &mut Drafting, old: &str, new: &str) -> bool {
     }
     expression::rename_in(drafting, old, new);
     true
+}
+
+/// Whether a dimensional constraint's expression reads the design's
+/// parameter `name` (mitcad#6738). A constraint of that name is what the
+/// drawing's expressions mean by it: then none does.
+pub fn uses_parameter(drafting: &Drafting, name: &str) -> bool {
+    let named = drafting.constraints.iter().any(|c| {
+        c.dimensional.as_ref().is_some_and(|d| {
+            // Only a text with the name in it is read token by token.
+            d.expression.contains(name) && expression::uses(&d.expression, name)
+        })
+    });
+    named && !drafting.constraints.iter().any(|c| c.name() == Some(name))
+}
+
+/// Whether a dimensional constraint's expression looks a value up in the
+/// design's table `table`, in its column `column` when given (mitcad#6720).
+/// A constraint named as the table hides nothing: a column is always the
+/// design's.
+pub fn looks_up(drafting: &Drafting, table: &str, column: Option<&str>) -> bool {
+    drafting.constraints.iter().any(|c| {
+        c.dimensional
+            .as_ref()
+            .is_some_and(|d| expression::looks_up(&d.expression, table, column))
+    })
+}
+
+/// A table of the design (`column` None) or one of its columns renamed: the
+/// dimensional constraints' expressions that read it follow (mitcad#6720).
+/// Whether any changed.
+pub fn rename_table(drafting: &mut Drafting, table: &str, column: Option<&str>, new: &str) -> bool {
+    expression::rename_table_in(drafting, table, column, new)
 }
 
 #[cfg(test)]

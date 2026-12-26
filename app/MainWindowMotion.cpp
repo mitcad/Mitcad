@@ -18,6 +18,7 @@
 #include <QtLogging>
 
 #include "framework/CommandRegistry.hpp"
+#include "framework/DesignWindows.hpp"
 #include "framework/Json.hpp"
 #include "framework/ModelShapes.hpp"
 #include "motion/MotionStudyDialog.hpp"
@@ -106,6 +107,7 @@ void MainWindow::openMotionStudy(const QString& name) {
   host.refusal = [this] { return lastError(); };
   auto* dialog = new MotionStudyDialog(std::move(host), name, this);
   m_motionStudy = dialog;
+  markDesignWindow(dialog, QStringLiteral("motion study"));
   // The design changed while it was open (a key, Keep): the bodies shown
   // as they are now are the next frames' base.
   connect(m_documentSession, &DocumentSession::busyChanged, dialog, [this](bool busy) {

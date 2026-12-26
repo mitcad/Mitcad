@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/ResultRows.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
-# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_region.rs core/drafting/src/command core/drafting/src/region.rs core/drafting/src/region core/drafting/src/inquiry.rs core/model/src/drawing
+# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_region.rs core/drafting/src/command core/drafting/src/region.rs core/drafting/src/region core/drafting/src/inquiry.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-region.mitcad-ui tools/ui-scripts/drafting-region.json
 # Boundary, Region, Subtract and Area of 2D drafting (mitcad#5218): the
 # shared input script tools/ui-scripts/drafting-region.mitcad-ui of

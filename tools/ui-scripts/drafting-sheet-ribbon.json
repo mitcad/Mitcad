@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-sheet-ribbon.mitcad-ui (mitcad#6208): a 100 x 60 x 10 plate; Drawing1 (D1, A3) with its top view at 1:2 around 120,220 on Sheet1 (the plate's bottom edge, 100 mm, on the sheet from 95,205 to 145,205), the view's empty Sketch1, and an empty Sheet2; the drawing has the layer Walls and the block Door, a line 20 long from its base point."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 100, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top", "at": [120, 220], "scale": "1:2"},
+  {"cmd": "add_drawing_sketch", "drawing": "D1", "view": 1},
+  {"cmd": "add_drawing_sheet", "drawing": "D1"},
+  {"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls"},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [0, 0], "end": [20, 0]}]},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "b"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "Door"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "0,0"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "window"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "-1,-1"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "text", "text": "21,1"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}},
+  {"cmd": "drafting_command_line", "drawing": "D1", "input": {"input": "enter"}}
+]

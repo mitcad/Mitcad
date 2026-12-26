@@ -17,6 +17,7 @@
 #include "../framework/Dialogs.hpp"
 
 #include "../platform/MacDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -117,9 +118,9 @@ QSet<qint64> askDeviations(QWidget* parent, const QString& file, const std::vect
   if (rows.empty()) {
     return keep;
   }
-  qInfo().noquote() << QStringLiteral("Import deviations: %1: %2 items").arg(file).arg(rows.size());
+  qInfo().noquote() << QStringLiteral("Import deviations: %1: %2 items").arg(logname::file(file)).arg(rows.size());
   for (const DeviationRow& row : rows) {
-    qInfo().noquote() << QStringLiteral("Import deviation: %1: %2").arg(file, describe(row));
+    qInfo().noquote() << QStringLiteral("Import deviation: %1: %2").arg(logname::file(file), describe(row));
   }
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("importDeviations"));
@@ -201,7 +202,8 @@ QSet<qint64> askDeviations(QWidget* parent, const QString& file, const std::vect
                                        static_cast<int>(row->faces.size()))
                                .arg(row->name));
       qInfo().noquote()
-          << QStringLiteral("Import deviation shown: %1: %2, %3 faces").arg(file, row->name).arg(row->faces.size());
+          << QStringLiteral("Import deviation shown: %1: %2, %3 faces").arg(logname::file(file), row->name)
+                 .arg(row->faces.size());
     } else {
       faces->clear();
     }
@@ -216,7 +218,7 @@ QSet<qint64> askDeviations(QWidget* parent, const QString& file, const std::vect
     const bool kept = item->checkState() == Qt::Checked;
     item->setText(kept ? QObject::tr("Keep parametric") : QObject::tr("Use stored"));
     qInfo().noquote() << QStringLiteral("Import deviation choice: %1: %2 %3")
-                             .arg(file, rows[static_cast<std::size_t>(item->row())].name,
+                             .arg(logname::file(file), rows[static_cast<std::size_t>(item->row())].name,
                                   kept ? QStringLiteral("keep") : QStringLiteral("stored"));
   });
   auto* buttons = new QDialogButtonBox(&dialog);
@@ -272,7 +274,7 @@ QSet<qint64> askDeviations(QWidget* parent, const QString& file, const std::vect
     }
   }
   qInfo().noquote() << QStringLiteral("Import deviations answer: %1: %2")
-                           .arg(file, kept.isEmpty() ? QStringLiteral("stored for all")
+                           .arg(logname::file(file), kept.isEmpty() ? QStringLiteral("stored for all")
                                                      : QStringLiteral("keep %1").arg(kept.join(QStringLiteral(", "))));
   return keep;
 }

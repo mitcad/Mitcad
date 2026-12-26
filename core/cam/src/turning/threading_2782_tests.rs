@@ -101,13 +101,18 @@ fn a_bore_taper_narrows_into_the_part_and_comes_away_inwards() {
     assert!(path.cycle.is_none(), "{path:?}");
     // Inside the smaller end less the clearance.
     assert_eq!(path.moves[0], TurnMove::Rapid { to: [8.5, 2.0] });
-    for (from, to, away, back) in passes(&path) {
+    let passes = passes(&path);
+    assert!(passes.len() > 3, "{passes:?}");
+    let mut deepest: f64 = 0.0;
+    for (from, to, away, back) in passes {
         // The bore's crest at the run-in is 10.0625; the passes go out.
         let depth = from[0] - 10.0625;
         assert!(depth > 0.0 && near(to[0] - 9.5, depth), "{from:?} {to:?}");
+        deepest = deepest.max(depth);
         assert_eq!(away, [8.5, -16.0]);
         assert_eq!(back, [8.5, 2.0]);
     }
+    assert!(near(deepest, 0.6), "{deepest}");
 }
 
 #[test]

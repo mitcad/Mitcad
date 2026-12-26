@@ -41,8 +41,7 @@ export MITCAD_LOG_ORIENTATION_CUBE=1
 for chrome in floating docked; do
   echo "--- $chrome"
   export MITCAD_SETTINGS_DIR=$UI_ROOT/settings-$chrome
-  export MITCAD_TEST_WORK=$UI_OUT/$chrome
-  mkdir -p "$MITCAD_SETTINGS_DIR" "$MITCAD_TEST_WORK"
+  mkdir -p "$MITCAD_SETTINGS_DIR"
   if [ "$chrome" = floating ]; then
     script=$here/ui-scripts/cube-navigate.mitcad-ui
   else

@@ -509,6 +509,16 @@ pub fn bend_note_text(up: bool, angle_degrees: f64, radius: f64, units: Units) -
     )
 }
 
+/// The note of a curved fold's crease on a Flat Pattern (mitcad#6787): its
+/// direction and angle; it is sharp and has no radius: `UP 60°`.
+pub fn crease_note_text(up: bool, angle_degrees: f64, units: Units) -> String {
+    format!(
+        "{} {}°",
+        if up { "UP" } else { "DOWN" },
+        units.number(angle_degrees.abs(), 2)
+    )
+}
+
 /// A model edge as a view sees it, to find its lines among the projected
 /// ones (mitcad#1546): a line or a circle as a pick sees it, or a curve of
 /// another kind by its two ends.
@@ -2409,7 +2419,7 @@ pub fn render(
 
     // The frame and the title block: a template's, or the simple one.
     match &title.template {
-        Some(filled) => groups.extend(super::template::draw(filled, width, height)),
+        Some(filled) => groups.extend(super::template::draw(filled, setup.size, width, height)),
         None => {
             let mut frame_group = Group::new("frame");
             frame_group.rect(Pen::Frame, frame_min, frame_max);
@@ -2575,6 +2585,27 @@ pub const ARROW_REACH: f64 = super::def::ARROW_REACH;
 pub fn section_letters(views: &[PlacedView], mark: &SectionMark) -> Option<[P2; 2]> {
     let line = mark_line(views, mark)?;
     Some(section_letters_at(&line, mark))
+}
+
+/// The middle of a section's line as it is drawn on its parent, halfway
+/// along it from arrow to arrow (mitcad#6959: the zone its label names);
+/// None when no view sees its plane edge on.
+pub fn section_middle(views: &[PlacedView], mark: &SectionMark) -> Option<P2> {
+    let points = mark_line(views, mark)?.points;
+    let mut left = points
+        .windows(2)
+        .map(|w| len2(sub2(w[1], w[0])))
+        .sum::<f64>()
+        / 2.0;
+    for w in points.windows(2) {
+        let leg = sub2(w[1], w[0]);
+        let length = len2(leg);
+        if left <= length {
+            return Some(add2(w[0], mul2(unit2(leg), left)));
+        }
+        left -= length;
+    }
+    points.last().copied()
 }
 
 /// The box of a section's letter `height` high on the sheet whose anchor

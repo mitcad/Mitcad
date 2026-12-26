@@ -32,6 +32,7 @@
 #include "../framework/DocumentSession.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/MacroRecorder.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -221,7 +222,7 @@ void MainWindow::runScriptFile() {
   }
   const int ran = result.value(QStringLiteral("steps")).toInt(static_cast<int>(steps.size()));
   qInfo().noquote() << QStringLiteral("Script: ran %1 from %2 as one undo step (Run %3)")
-                           .arg(stepsText(ran), path, name);
+                           .arg(stepsText(ran), path, logname::file(name));
   showHint(tr("Ran %1: one undo step takes it back.").arg(QFileInfo(path).fileName()));
 }
 

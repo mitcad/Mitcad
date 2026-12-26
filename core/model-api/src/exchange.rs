@@ -2,6 +2,7 @@
 //! Commands for data exchange: `import_file`, `export` and `export_sketch`
 //! (see `reference/import-export.md`).
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -771,11 +772,100 @@ pub(super) trait ExchangeOps<K: Kernel> {
     ) -> Result<Value, ApiError>;
 }
 
+/// `import_file` once its options are checked: the file into the design,
+/// then Move to origin or Find Repeated Parts, one undo step. The caller
+/// takes back what a failure leaves.
+fn import_file<K: Kernel>(
+    doc: &mut Document<K>,
+    command: &ImportFileCommand,
+) -> Result<Value, ApiError> {
+    let options = ReadOptions {
+        unit_mm: command.unit_mm.unwrap_or(1.0),
+    };
+    let depth = doc.undo_depth();
+    let active = doc.active_component();
+    // A file into a design with content: in a component of its own
+    // named after the file (mitcad#1629).
+    let wrap = command
+        .wrap
+        .unwrap_or_else(|| doc.import_wraps_by_default(&command.path));
+    let (imported, wrapper) = if wrap {
+        let (imported, wrapper) = doc.import_file_wrapped(
+            &command.path,
+            &options,
+            command.name.as_deref(),
+            command.structure,
+        )?;
+        (imported, Some(wrapper))
+    } else {
+        let imported = doc.import_file_structured(
+            &command.path,
+            &options,
+            command.name.as_deref(),
+            command.structure,
+        )?;
+        (imported, None)
+    };
+    // The base features Find Repeated Parts runs on (mitcad#1277): the
+    // one base feature, or each part's of the components.
+    let bases: Vec<FeatureUid> = match &imported {
+        ImportedFile::Base(imported) => vec![imported.feature.uid],
+        ImportedFile::Components {
+            components, loose, ..
+        } => components
+            .iter()
+            .filter_map(|c| c.feature.as_ref())
+            .chain(loose)
+            .map(|f| f.feature.uid)
+            .collect(),
+    };
+    let mut out = match &imported {
+        ImportedFile::Base(imported) => imported_json(imported),
+        ImportedFile::Components {
+            components,
+            warnings,
+            loose,
+        } => components_json(components, warnings, loose.as_ref()),
+    };
+    if let Some(wrapper) = &wrapper {
+        out["component"] = json!({
+            "uid": wrapper.component.to_string(),
+            "name": wrapper.name,
+            "occurrence": wrapper.occurrence.to_string(),
+        });
+    }
+    // Move to origin (mitcad#5435): the moves in the import's undo
+    // step.
+    if command.to_origin {
+        let label = doc.undo_label().unwrap_or("Import").to_owned();
+        let here = ImportedHere::of(doc, &imported, wrapper.as_ref(), active);
+        out["to_origin"] = move_to_origin(doc, &here)?;
+        doc.merge_undo(depth, &label);
+    }
+    // Repeated parts (mitcad#1277): the copies among the imported
+    // bodies made occurrences of one component, in the import's undo
+    // step.
+    if command.repeated_parts {
+        let label = doc.undo_label().unwrap_or("Import").to_owned();
+        let mut found = mitcad_model::RepeatedParts {
+            parts: Vec::new(),
+            kept: Vec::new(),
+            combines: Vec::new(),
+        };
+        for base in bases {
+            let mut one = doc.find_repeated_parts(base, None)?;
+            found.parts.append(&mut one.parts);
+            found.kept.append(&mut one.kept);
+            found.combines.append(&mut one.combines);
+        }
+        doc.merge_undo(depth, &label);
+        out["repeated_parts"] = super::components::repeated_parts_json(&found);
+    }
+    Ok(out)
+}
+
 impl<K: Kernel> ExchangeOps<K> for Document<K> {
     fn import_file_command(&mut self, command: ImportFileCommand) -> Result<Value, ApiError> {
-        let options = ReadOptions {
-            unit_mm: command.unit_mm.unwrap_or(1.0),
-        };
         // Move to origin moves the bodies the import made; Find Repeated
         // Parts makes some of them occurrences (mitcad#5435).
         if command.to_origin && command.repeated_parts {
@@ -784,101 +874,9 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
                     .to_owned(),
             ));
         }
-        let depth = self.undo_depth();
-        let active = self.active_component();
-        // A file into a design with content: in a component of its own
-        // named after the file (mitcad#1629).
-        let wrap = command
-            .wrap
-            .unwrap_or_else(|| self.import_wraps_by_default(&command.path));
-        let (imported, wrapper) = if wrap {
-            let (imported, wrapper) = self.import_file_wrapped(
-                &command.path,
-                &options,
-                command.name.as_deref(),
-                command.structure,
-            )?;
-            (imported, Some(wrapper))
-        } else {
-            let imported = self.import_file_structured(
-                &command.path,
-                &options,
-                command.name.as_deref(),
-                command.structure,
-            )?;
-            (imported, None)
-        };
-        // The base features Find Repeated Parts runs on (mitcad#1277): the
-        // one base feature, or each part's of the components.
-        let bases: Vec<FeatureUid> = match &imported {
-            ImportedFile::Base(imported) => vec![imported.feature.uid],
-            ImportedFile::Components {
-                components, loose, ..
-            } => components
-                .iter()
-                .filter_map(|c| c.feature.as_ref())
-                .chain(loose)
-                .map(|f| f.feature.uid)
-                .collect(),
-        };
-        let mut out = match &imported {
-            ImportedFile::Base(imported) => imported_json(imported),
-            ImportedFile::Components {
-                components,
-                warnings,
-                loose,
-            } => components_json(components, warnings, loose.as_ref()),
-        };
-        if let Some(wrapper) = &wrapper {
-            out["component"] = json!({
-                "uid": wrapper.component.to_string(),
-                "name": wrapper.name,
-                "occurrence": wrapper.occurrence.to_string(),
-            });
-        }
-        // Move to origin (mitcad#5435): the moves in the import's undo
-        // step; a failure takes the import back.
-        if command.to_origin {
-            let label = self.undo_label().unwrap_or("Import").to_owned();
-            let here = ImportedHere::of(self, &imported, wrapper.as_ref(), active);
-            let moved = move_to_origin(self, &here);
-            self.merge_undo(depth, &label);
-            match moved {
-                Ok(moved) => out["to_origin"] = moved,
-                Err(error) => {
-                    self.undo();
-                    return Err(error);
-                }
-            }
-        }
-        // Repeated parts (mitcad#1277): the copies among the imported
-        // bodies made occurrences of one component, in the import's undo
-        // step; a failure takes the import back.
-        if command.repeated_parts {
-            let label = self.undo_label().unwrap_or("Import").to_owned();
-            let mut found = mitcad_model::RepeatedParts {
-                parts: Vec::new(),
-                kept: Vec::new(),
-                combines: Vec::new(),
-            };
-            for base in bases {
-                match self.find_repeated_parts(base, None) {
-                    Ok(mut one) => {
-                        found.parts.append(&mut one.parts);
-                        found.kept.append(&mut one.kept);
-                        found.combines.append(&mut one.combines);
-                    }
-                    Err(error) => {
-                        self.merge_undo(depth, &label);
-                        self.undo();
-                        return Err(error.into());
-                    }
-                }
-            }
-            self.merge_undo(depth, &label);
-            out["repeated_parts"] = super::components::repeated_parts_json(&found);
-        }
-        Ok(out)
+        // A failure after the file came in takes the import back, and Redo
+        // offers what it did before the import (mitcad#6775).
+        self.taken_back_if_failed(|doc| import_file(doc, &command))
     }
 
     fn export_command(&mut self, command: ExportCommand) -> Result<Value, ApiError> {
@@ -1335,7 +1333,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             }
             colors.insert(self.body_by_uid_or_name(body)?, *color);
         }
-        let options = mitcad_model::exchange::UrdfOptions {
+        let options = mitcad_model_commands::exchange::UrdfOptions {
             package: command.package.clone(),
             refinement: command.refinement,
             effort: command.effort,

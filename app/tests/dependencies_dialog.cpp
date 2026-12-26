@@ -30,7 +30,7 @@ int failures = 0;
 
 void check(bool value, const char* expression, int line) {
   if (!value) {
-    std::fprintf(stderr, "dependencies_dialog.cpp:%d: %s\n", line, expression);
+    std::fprintf(stderr, "dependencies_dialog.cpp:%d: check failed: %s\n", line, expression);
     ++failures;
   }
 }

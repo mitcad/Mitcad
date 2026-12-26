@@ -25,6 +25,10 @@
 #     Animate still a drop-down.
 # tools/ui-joint-hover-origin-test.sh keeps Face center elsewhere on a face.
 #
+# Its time (mitcad#6803: 86 to 275 s on a loaded machine) went into the
+# software renderer's frames of the whole scene, four samples each, and into
+# the driver's ticks and pauses: hence the settings below.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-joint-face-offsets-test.sh
 set -uo pipefail
@@ -36,6 +40,22 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-joint-face-offsets.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/joint-face-offsets.json" --save "$work/joints.mitcad" || exit 1
+# No multisampling (as mitcad#5989): the test reads logged places, colors by
+# name, values and widgets, never the view's pixels. The samples are drawn by
+# the UI tests that read pixels.
+export MITCAD_VIEWPORT_AA=off
+# A 10 ms tick and a 60 ms settle after an input, in place of 50 and 250 ms
+# (as tools/ui-cube-navigate-test.sh): the script waits for what each step
+# shows (a logged line, no job computing), not for a time.
+export MITCAD_TEST_STEP_MS=10 MITCAD_TEST_SETTLE_MS=60
+# Four moves a drag instead of eight, a frame or more each: every check of a
+# drag is of where it ends.
+export MITCAD_TEST_DRAG_STEPS=4
+# Smooth view transitions off: Top and Fit move the camera at once, not in a
+# glide of frames. Joint's Animate, which the script plays, has frames of its
+# own and does not follow the setting.
+mkdir -p "$UI_CONFIG/Mitcad"
+printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 ui_start_display
 
 for layout in floating docked; do

@@ -4,7 +4,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/framework/Command.hpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/CommandSessionHover.cpp app/framework/ManipulatorOverlay.cpp
 # check-all sources: app/view/PointClouds.cpp app/view/PointClouds.hpp
-# check-all sources: core/model/src/point_cloud_tools core/model/src/document/point_cloud_tools.rs
+# check-all sources: core/model-leaves/src/point_cloud_tools core/model-commands/src/document/point_cloud_tools.rs
 # check-all sources: core/model-api/src/point_clouds.rs
 # check-all sources: tools/ui-scripts/point-cloud-pairs.mitcad-ui tools/ui-scripts/point-cloud-pairs.json tools/cli
 # Point pairs and the crop box of the point cloud tools (mitcad#2565)

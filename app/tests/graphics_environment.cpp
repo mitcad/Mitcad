@@ -62,10 +62,11 @@ void cardsTests() {
   QTemporaryDir folder;
   CHECK(folder.isValid());
   const QDir root(folder.path());
-  // The NVIDIA card first by name but second by number: listed by number.
+  // Made in another order than listed.
   CHECK(addCard(root, QStringLiteral("card1"), "0x10de\n", "DRIVER=nvidia\nPCI_ID=10DE:1C8D\n", "0\n"));
   CHECK(addCard(root, QStringLiteral("card0"), "0x8086\n", "DRIVER=i915\nPCI_ID=8086:3E9B\n", "1\n"));
-  // No vendor file: the vendor from uevent's PCI_ID.
+  // No vendor file: the vendor from uevent's PCI_ID. First by name before
+  // card2, but listed by number.
   CHECK(addCard(root, QStringLiteral("card12"), QByteArray(), "DRIVER=amdgpu\nPCI_ID=1002:73BF\n", QByteArray()));
   // No PCI: told by its driver.
   CHECK(addCard(root, QStringLiteral("card2"), QByteArray(), "DRIVER=vc4\n", QByteArray()));

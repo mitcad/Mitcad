@@ -8,7 +8,8 @@
 //! component and occurrence, moved by the same `at`. The sketches are one
 //! undo step `Insert <file>`; a layer that cannot be inserted, also one with
 //! nothing a sketch can take, is named in the refusal and every sketch made
-//! before it goes again, so nothing of the file is left.
+//! before it goes again, so nothing of the file is left and Undo and Redo
+//! are as before the command.
 //!
 //! Each layer's geometry is inserted on its own, so no end of one layer is
 //! joined to an end of another (`insert_drawing`'s shared points work within
@@ -86,41 +87,34 @@ pub(super) fn import_dxf_layers<K: Kernel>(
     let mut sketches = Vec::new();
     let mut warnings = drawing.warnings.clone();
     let (mut curves, mut points, mut texts) = (0usize, 0usize, 0usize);
-    for (layer, part) in chosen.iter().zip(&parts) {
-        let inserted = insert_layer(
-            doc,
-            &plane,
-            occurrence.as_ref(),
-            context.as_ref(),
-            layer,
-            part,
-            at,
-        );
-        match inserted {
-            Ok(layer_import) => {
-                curves += layer_import.curves;
-                points += layer_import.points;
-                texts += layer_import.texts;
-                warnings.extend(layer_import.skipped.iter().cloned());
-                sketches.push(layer_import.json(layer));
-            }
-            Err(error) => {
-                let refusal = format!(
+    // A layer that cannot be inserted, or a cancel, takes every sketch made
+    // for the file back and leaves Redo as it was (mitcad#6786).
+    doc.taken_back_if_failed(|doc| {
+        for (layer, part) in chosen.iter().zip(&parts) {
+            let inserted = insert_layer(
+                doc,
+                &plane,
+                occurrence.as_ref(),
+                context.as_ref(),
+                layer,
+                part,
+                at,
+            )
+            .map_err(|error| {
+                ApiError(format!(
                     "The layer {layer} could not be inserted, so no sketch of the drawing was \
                      made: {error}"
-                );
-                // Everything made for the file goes, kept for no redo.
-                if doc.undo_depth() > depth {
-                    doc.merge_undo(depth, &label);
-                    if let Err(undo) = doc.try_undo_dropping() {
-                        return Err(ApiError(format!("{refusal} ({})", ApiError::from(undo).0)));
-                    }
-                }
-                return Err(ApiError(refusal));
-            }
+                ))
+            })?;
+            curves += inserted.curves;
+            points += inserted.points;
+            texts += inserted.texts;
+            warnings.extend(inserted.skipped.iter().cloned());
+            sketches.push(inserted.json(layer));
         }
-    }
-    doc.merge_undo(depth, &label);
+        doc.merge_undo(depth, &label);
+        Ok::<_, ApiError>(())
+    })?;
     Ok(json!({
         "sketches": sketches,
         "curves": curves,

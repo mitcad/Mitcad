@@ -853,10 +853,12 @@ fn active_joint<'a>(
 
 /// Applies a motion link at its point of the recompute: works out its
 /// relation and solves its joints together (see the module
-/// documentation).
+/// documentation). `params` are the parameters at this point, as
+/// [`crate::joints::apply`] takes them.
 pub(crate) fn apply<K: Kernel>(
     kernel: &K,
     state: &DocState,
+    params: &Parameters,
     entry: &FeatureEntry,
     link: &MotionLinkDef,
     components: &BTreeMap<ComponentUid, Arc<BodyState<K::Shape>>>,
@@ -891,7 +893,7 @@ pub(crate) fn apply<K: Kernel>(
                 renamed: Vec::new(),
             },
         };
-        relation(&mut geo, &state.parameters, link, (&ja, &jb))?
+        relation(&mut geo, params, link, (&ja, &jb))?
     };
     let offset = match &relation {
         Relation::Linear { offset, .. } | Relation::Table { offset, .. } => *offset,

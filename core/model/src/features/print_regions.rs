@@ -33,8 +33,8 @@ use serde::{Deserialize, Serialize};
 use super::mapping::map_params;
 use super::mesh_tools::{AS_STORED, MeshLasso, check_range, mesh_body};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::exchange::{BodyKind, Refinement, RefinementPreset, TriangleMesh};
 use crate::ids::BodyUid;
@@ -288,6 +288,14 @@ impl FeatureInfo for PrintRegionsDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

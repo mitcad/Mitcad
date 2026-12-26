@@ -85,7 +85,16 @@ fn dof_removed_by_single_constraints() {
         .collect();
     let sp = s.add_bspline(3, &ctrl, None, None).unwrap();
     s.add_constraint(FixEntity(sp)).unwrap();
-    assert_eq!(s.analyze().dof, 0);
+    let arc = {
+        let centre = s.add_point(40.0, 0.0);
+        let start = s.add_point(50.0, 0.0);
+        let end = s.add_point(40.0, 10.0);
+        s.add_arc(centre, start, end).unwrap()
+    };
+    s.add_constraint(FixEntity(arc)).unwrap();
+    let a = s.analyze();
+    assert_eq!(a.dof, 0);
+    assert!(a.is_entity_fully_constrained(arc));
     for e in [line, circle, sp] {
         let p = s.add_point(5.0, 5.0);
         s.add_constraint(PointOnCurve(p, e)).unwrap();
@@ -111,7 +120,7 @@ fn dof_removed_by_single_constraints() {
 }
 
 #[test]
-fn symmetric_arc_follows_its_mirror_image() {
+fn a_symmetric_arc_adds_no_freedom_and_nothing_redundant() {
     let mut s = System::new();
     let p = s.add_point(0.0, 0.0);
     let q = s.add_point(0.0, 10.0);
@@ -407,27 +416,32 @@ fn coincident_with_itself_is_redundant() {
 }
 
 #[test]
-fn no_solution_without_contradiction_reports_not_converged() {
-    // Triangle inequality violated: |ab| = 10, |bc| = 1, |ca| = 1.
+fn distances_no_triangle_has_conflict() {
+    // Triangle inequality violated: |ab| = 10, |bc| = 1, |ca| = 1. Where
+    // the solve ends the points lie on one line, and there the third
+    // distance depends on the other two.
     let mut s = System::new();
     let a = s.add_point(0.0, 0.0);
     let b = s.add_point(10.0, 0.0);
     let c = s.add_point(5.0, 1.0);
-    s.add_constraint(Distance { a, b, value: 10.0 }).unwrap();
-    s.add_constraint(Distance {
-        a: b,
-        b: c,
-        value: 1.0,
-    })
-    .unwrap();
-    s.add_constraint(Distance {
-        a: c,
-        b: a,
-        value: 1.0,
-    })
-    .unwrap();
+    let ab = s.add_constraint(Distance { a, b, value: 10.0 }).unwrap();
+    let bc = s
+        .add_constraint(Distance {
+            a: b,
+            b: c,
+            value: 1.0,
+        })
+        .unwrap();
+    let ca = s
+        .add_constraint(Distance {
+            a: c,
+            b: a,
+            value: 1.0,
+        })
+        .unwrap();
     let r = s.solve(&opts());
-    assert_ne!(r.status, SolveStatus::Converged);
+    assert_eq!(r.status, SolveStatus::Conflicting);
+    assert_eq!(r.conflicting(), vec![ab, bc, ca]);
     assert!(r.residual > 1e-3);
     assert_eq!(pt(&s, c), [5.0, 1.0], "left where it was");
 }

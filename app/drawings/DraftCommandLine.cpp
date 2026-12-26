@@ -16,6 +16,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "drawings/DraftTypedKey.hpp"
 #include "framework/Icons.hpp"
 #include "framework/UiSizes.hpp"
 
@@ -100,6 +101,10 @@ void DraftCommandLine::setWaits(Waits waits) {
   waits_ = std::move(waits);
 }
 
+void DraftCommandLine::setHistoryKeys(HistoryKeys keys) {
+  historyKeys_ = std::move(keys);
+}
+
 void DraftCommandLine::setCommandNames(const QStringList& names) {
   commandNames_ = names;
   updateCompletion();
@@ -131,6 +136,14 @@ void DraftCommandLine::giveText(const QString& text) {
 void DraftCommandLine::cancel() {
   field_->clear();
   send(QJsonObject{{QStringLiteral("input"), QStringLiteral("cancel")}});
+}
+
+bool DraftCommandLine::askErase() {
+  if (!command_.isEmpty() || !field_->text().isEmpty()) {
+    return false;
+  }
+  emit eraseAsked();
+  return true;
 }
 
 QStringList DraftCommandLine::optionIds() const {
@@ -393,7 +406,63 @@ void DraftCommandLine::updateCompletion() {
   completions_->setStringList(names);
 }
 
+DraftCommandLine::HistoryKey DraftCommandLine::historyKey(const QKeyEvent* key) const {
+  const int code = key->key();
+  // A typed character is the line's (mitcad#5739), and Delete and Backspace
+  // have their own rules here, whatever they are bound to.
+  if (code == 0 || code == Qt::Key_unknown || code == Qt::Key_Shift || code == Qt::Key_Control ||
+      code == Qt::Key_Alt || code == Qt::Key_Meta || drawings::isDraftTypedKey(key->modifiers(), key->text())) {
+    return HistoryKey::None;
+  }
+  Qt::KeyboardModifiers modifiers = key->modifiers();
+  modifiers.setFlag(Qt::KeypadModifier, false);
+  if (modifiers == Qt::NoModifier && (code == Qt::Key_Delete || code == Qt::Key_Backspace)) {
+    return HistoryKey::None;
+  }
+  if (historyKeys_) {
+    const QKeySequence pressed(QKeyCombination(modifiers, static_cast<Qt::Key>(code)));
+    if (historyKeys_(true).contains(pressed)) {
+      return HistoryKey::Undo;
+    }
+    if (historyKeys_(false).contains(pressed)) {
+      return HistoryKey::Redo;
+    }
+  }
+  // The keys a text field takes for its own text, also where the window has
+  // them for another command: an empty field has no use for them.
+  if (key->matches(QKeySequence::Undo)) {
+    return HistoryKey::Undo;
+  }
+  if (key->matches(QKeySequence::Redo)) {
+    return HistoryKey::Redo;
+  }
+  return HistoryKey::None;
+}
+
 bool DraftCommandLine::eventFilter(QObject* watched, QEvent* event) {
+  // Undo and Redo (mitcad#6791). The drawing area gives the field the focus
+  // with the Ctrl of Ctrl+Z already. With nothing typed the key and its
+  // shortcut offer are left alone, which the field would take for its own
+  // text (and bring back the command typed last): the window's Undo or Redo
+  // runs. With text in the field the key edits it.
+  if (watched == field_ && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
+    const HistoryKey step = historyKey(static_cast<QKeyEvent*>(event));
+    if (step != HistoryKey::None) {
+      if (field_->text().isEmpty()) {
+        event->ignore();
+        return true;
+      }
+      event->accept();
+      if (event->type() == QEvent::KeyPress) {
+        if (step == HistoryKey::Undo) {
+          field_->undo();
+        } else {
+          field_->redo();
+        }
+      }
+      return true;
+    }
+  }
   if (watched == field_ && event->type() == QEvent::KeyPress) {
     const auto* key = static_cast<QKeyEvent*>(event);
     // The popup of the completer takes its own keys first.
@@ -423,6 +492,13 @@ bool DraftCommandLine::eventFilter(QObject* watched, QEvent* event) {
     // text it edits the text.
     if (key->key() == Qt::Key_Backspace && field_->text().isEmpty() && !command_.isEmpty()) {
       send(QJsonObject{{QStringLiteral("input"), QStringLiteral("back")}});
+      return true;
+    }
+    // Delete, and Backspace with no command running, in an empty field: the
+    // selection's (mitcad#6791). With text they edit the text; Delete does
+    // nothing while a command runs.
+    if ((key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) &&
+        (key->modifiers() | Qt::KeypadModifier) == Qt::KeyboardModifiers(Qt::KeypadModifier) && askErase()) {
       return true;
     }
     // Up and Down step through what was typed (mitcad#5228), but in the

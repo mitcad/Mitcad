@@ -560,6 +560,173 @@ QColor deviationColor(double distance, double tolerance, double limit, const std
   return QColor(mix(start.red(), end.red()), mix(start.green(), end.green()), mix(start.blue(), end.blue()));
 }
 
+namespace {
+
+// One corner of a draft triangle, sorted beside the others of its face at
+// its place (shadeDraft).
+struct DraftCorner {
+  int body = 0;
+  int face = 0;
+  // The place in thousandths of a millimetre: the two ends of a seam, a
+  // rounding apart, are one.
+  std::array<long long, 3> at{};
+  std::size_t draftClass = 0;
+  std::size_t corner = 0; // of the class' corners
+  bool mesh = false;
+
+  bool sharesPlace(const DraftCorner& other) const {
+    return body == other.body && face == other.face && at == other.at;
+  }
+  bool operator<(const DraftCorner& other) const {
+    if (body != other.body) {
+      return body < other.body;
+    }
+    if (face != other.face) {
+      return face < other.face;
+    }
+    return at < other.at;
+  }
+};
+
+using Vector3 = std::array<double, 3>;
+
+Vector3 minus(const Vector3& a, const Vector3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+double dotOf(const Vector3& a, const Vector3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+double lengthOf(const Vector3& a) { return std::sqrt(dotOf(a, a)); }
+Vector3 unitOf(const Vector3& a) {
+  const double length = lengthOf(a);
+  return length > 1e-12 ? Vector3{a[0] / length, a[1] / length, a[2] / length} : Vector3{0.0, 0.0, 0.0};
+}
+Vector3 threeOf(const std::vector<float>& numbers, std::size_t corner) {
+  return {numbers[corner * 3], numbers[corner * 3 + 1], numbers[corner * 3 + 2]};
+}
+
+} // namespace
+
+void shadeDraft(PrintOverlay& overlay, const std::array<std::vector<DraftFace>, 3>& faces) {
+  for (std::size_t c = 0; c < 3; ++c) {
+    overlay.draftNormals[c].clear();
+    overlay.draftLifts[c].clear();
+  }
+  for (std::size_t c = 0; c < 3; ++c) {
+    if (faces[c].size() != overlay.draft[c].size() / 9) {
+      return;
+    }
+  }
+  // Each corner with its triangle's normal and its angle there.
+  std::vector<DraftCorner> corners;
+  std::array<std::vector<Vector3>, 3> flat;  // per triangle
+  std::array<std::vector<double>, 3> angles; // per corner
+  for (std::size_t c = 0; c < 3; ++c) {
+    const std::vector<float>& xyz = overlay.draft[c];
+    for (std::size_t t = 0; t < faces[c].size(); ++t) {
+      const Vector3 p[3] = {threeOf(xyz, t * 3), threeOf(xyz, t * 3 + 1), threeOf(xyz, t * 3 + 2)};
+      const Vector3 u = minus(p[1], p[0]);
+      const Vector3 v = minus(p[2], p[0]);
+      flat[c].push_back(
+          unitOf({u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]}));
+      for (std::size_t k = 0; k < 3; ++k) {
+        const Vector3 a = unitOf(minus(p[(k + 1) % 3], p[k]));
+        const Vector3 b = unitOf(minus(p[(k + 2) % 3], p[k]));
+        angles[c].push_back(std::acos(std::clamp(dotOf(a, b), -1.0, 1.0)));
+        DraftCorner corner;
+        corner.body = faces[c][t].body;
+        corner.face = faces[c][t].face;
+        corner.mesh = faces[c][t].mesh;
+        corner.at = {std::llround(p[k][0] * 1e3), std::llround(p[k][1] * 1e3), std::llround(p[k][2] * 1e3)};
+        corner.draftClass = c;
+        corner.corner = t * 3 + k;
+        corners.push_back(corner);
+      }
+    }
+    overlay.draftNormals[c].assign(overlay.draft[c].size(), 0.0f);
+    overlay.draftLifts[c].assign(faces[c].size() * 3, 0.0f);
+  }
+  std::sort(corners.begin(), corners.end());
+  // A mesh's corner with more triangles than this keeps their own normals.
+  constexpr std::size_t kMostCompared = 256;
+  const double crease = std::cos(40.0 * std::acos(-1.0) / 180.0);
+  const auto flatOf = [&flat](const DraftCorner& corner) -> const Vector3& {
+    return flat[corner.draftClass][corner.corner / 3];
+  };
+  const auto keep = [&overlay](const DraftCorner& corner, const Vector3& normal) {
+    float* const out = overlay.draftNormals[corner.draftClass].data() + corner.corner * 3;
+    for (std::size_t i = 0; i < 3; ++i) {
+      out[i] = static_cast<float>(normal[i]);
+    }
+  };
+  for (std::size_t first = 0; first < corners.size();) {
+    std::size_t end = first + 1;
+    while (end < corners.size() && corners[end].sharesPlace(corners[first])) {
+      ++end;
+    }
+    const auto mean = [&](const Vector3* own) {
+      Vector3 sum{0.0, 0.0, 0.0};
+      for (std::size_t i = first; i < end; ++i) {
+        const Vector3& normal = flatOf(corners[i]);
+        if (own != nullptr && dotOf(*own, normal) < crease) {
+          continue;
+        }
+        const double angle = angles[corners[i].draftClass][corners[i].corner];
+        for (std::size_t k = 0; k < 3; ++k) {
+          sum[k] += angle * normal[k];
+        }
+      }
+      return unitOf(sum);
+    };
+    const bool mesh = corners[first].mesh;
+    const Vector3 smooth = mesh ? Vector3{0.0, 0.0, 0.0} : mean(nullptr);
+    for (std::size_t i = first; i < end; ++i) {
+      const Vector3& own = flatOf(corners[i]);
+      Vector3 normal = smooth;
+      if (mesh) {
+        normal = end - first > kMostCompared ? own : mean(&own);
+      }
+      keep(corners[i], lengthOf(normal) > 0.5 ? normal : own);
+    }
+    first = end;
+  }
+  // Between two corners the chord d apart, whose normals differ by e, a
+  // round surface rises d.e / 8 over it; more than twice that, as a corner
+  // at the face's border has the triangles of one side only.
+  std::array<std::vector<double>, 3> rises; // per triangle
+  for (std::size_t c = 0; c < 3; ++c) {
+    for (std::size_t t = 0; t < faces[c].size(); ++t) {
+      double rise = 0.0;
+      for (std::size_t k = 0; k < 3; ++k) {
+        const std::size_t a = t * 3 + k;
+        const std::size_t b = t * 3 + (k + 1) % 3;
+        const Vector3 chord = minus(threeOf(overlay.draft[c], b), threeOf(overlay.draft[c], a));
+        const Vector3 turn = minus(threeOf(overlay.draftNormals[c], b), threeOf(overlay.draftNormals[c], a));
+        rise = std::max(rise, std::abs(dotOf(chord, turn)) / 3.0);
+      }
+      rises[c].push_back(rise);
+    }
+  }
+  // The triangles of a face that meet at a corner move it by one length, the
+  // most any of them needs: moved apart, they would leave a gap along each
+  // edge between them, with the body showing in it as a line. Along the
+  // corner's normal, which leans from a triangle's own, that is longer; no
+  // more than twice, for a sliver whose own normal says little.
+  constexpr double kLeastLean = 0.5;
+  for (std::size_t first = 0; first < corners.size();) {
+    std::size_t end = first;
+    double lift = 0.0;
+    for (; end < corners.size() && corners[end].sharesPlace(corners[first]); ++end) {
+      const DraftCorner& corner = corners[end];
+      const double lean = dotOf(flatOf(corner), threeOf(overlay.draftNormals[corner.draftClass], corner.corner));
+      lift = std::max(lift, rises[corner.draftClass][corner.corner / 3] / std::max(lean, kLeastLean));
+    }
+    // A mesh body's triangles are its faces: nothing rises over them.
+    if (!corners[first].mesh) {
+      for (std::size_t i = first; i < end; ++i) {
+        overlay.draftLifts[corners[i].draftClass][corners[i].corner] = static_cast<float>(lift);
+      }
+    }
+    first = end;
+  }
+}
+
 PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor, const QColor& thinColor,
                             const QColor& gapColor, const std::array<QColor, 3>& draftColors,
                             const std::array<QColor, 3>& deviationColors, const QColor& unmeasuredColor,
@@ -643,10 +810,23 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
     const QString words[3] = {QObject::tr("Draft %1° or more along the pull").arg(angle),
                               QObject::tr("Needs more draft, under %1°").arg(angle),
                               QObject::tr("Draft %1° or more against the pull").arg(angle)};
+    std::array<std::vector<DraftFace>, 3> faces;
+    const QJsonArray meshes = draft.value(QStringLiteral("meshes")).toArray();
     for (std::size_t c = 0; c < 3; ++c) {
       flatten(draft.value(QLatin1String(classes[c])), overlay.draft[c]);
       overlay.legend.emplace_back(draftColors[c], words[c]);
+      // The triangles' faces, for their shading (mitcad#6673).
+      const QJsonArray parts = draft.value(QStringLiteral("%1_faces").arg(QLatin1String(classes[c]))).toArray();
+      for (int body = 0; body < parts.size(); ++body) {
+        for (const QJsonValue& face : parts.at(body).toArray()) {
+          faces[c].push_back({body, face.toInt(), meshes.at(body).toBool()});
+        }
+      }
     }
+    for (const QJsonValue& body : draft.value(QStringLiteral("bodies")).toArray()) {
+      overlay.draftBodies << body.toString();
+    }
+    shadeDraft(overlay, faces);
   }
   // Accessibility Analysis (mitcad#2638): its faces by class in the draft
   // classes' places and colors (accessible, not accessible, partly), the

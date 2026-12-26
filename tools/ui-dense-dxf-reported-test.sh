@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch app/files app/OcctViewer.cpp app/view/SketchEntityBatch.cpp app/MainWindowVisibility.cpp app/view/ViewEdges.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/commands/ExtrudeCommands.cpp app/framework/DisplayMeshes.cpp geometry/src/smooth_seams.cpp app/browser/DocumentSnapshot.cpp app/commands/CommandSupport.cpp core/model/src/document/profile_hashes.rs app/MainWindowBrowserCurves.cpp core/model-api/src/sketch_curves.rs core/model-base/src/topo.rs app/MainWindowRollReads.cpp app/framework/RollReads.cpp app/framework/ProfileFaces.cpp
+# check-all sources: app/sketch app/files app/OcctViewer.cpp app/view/SketchEntityBatch.cpp app/MainWindowVisibility.cpp app/view/ViewEdges.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/commands/ExtrudeCommands.cpp app/commands/SketchCurvePicks.cpp app/framework/DisplayMeshes.cpp geometry/src/smooth_seams.cpp app/browser/DocumentSnapshot.cpp app/commands/CommandSupport.cpp core/model/src/document/profile_hashes.rs app/MainWindowBrowserCurves.cpp core/model-api/src/sketch_curves.rs core/model-base/src/topo.rs app/MainWindowRollReads.cpp app/framework/RollReads.cpp app/framework/ProfileFaces.cpp
 # check-all sources: app/commands/EmbossCommands.cpp app/commands/ProfilePicks.cpp core/model/src/features/emboss.rs core/sketch/src/outlines.rs geometry/src/extrude.cpp tools/cli/dense-dxf-timing-test.py
 # The reporters' files of GitHub mitcad/Mitcad#1285 and #1836 in the
 # window, each stage timed, when the private test files have them
@@ -465,7 +465,7 @@ open_edit() {
     head -80)
   # What the refresh after the roll-back took from its job (mitcad#5714).
   EDIT_ROLL=$(head -n "$to" "$UI_LOG" | tail -n +$((from + 1)) |
-    sed -n 's/^Refresh after a roll took from its job: //p' | awk 'NR == 1')
+    sed -n 's/^Refresh after [a-z_]* took from its job: //p' | awk 'NR == 1')
   # The time of the material its preview marks red, with its parts, and the
   # kernel's own line of it when that was needed (mitcad#6499).
   EDIT_REMOVED=$(head -n "$to" "$UI_LOG" | tail -n +$((from + 1)) | sed -n '/^Timing removed material/p')
@@ -588,6 +588,9 @@ reported_1285() {
   goal "Extrude2's edit in all" "$extrude2_ms" 0 $((1500 * TIME_SCALE))
   edit_steps Extrude2 "$extrude2_steps"
   edit_steps Extrude3 "$extrude3_steps"
+  # The selection's dashed lines drawn ahead (mitcad#5714): then the frame
+  # of Extrude2's timeline click above makes no shader program.
+  echo "Looks drawn ahead: $(grep -c '^View looks drawn ahead: ' "$UI_LOG") time(s)"
   timing_lines "the design"
   body_lines "the design"
   ui_stop_app

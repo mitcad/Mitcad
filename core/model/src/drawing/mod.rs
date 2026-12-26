@@ -20,14 +20,14 @@
 pub mod def;
 // The stored parts of annotations, tables and templates (mitcad#777).
 pub mod annotate_def;
-pub mod tables_def;
+pub use mitcad_model_leaves::drawing::tables_def;
 pub mod template_def;
 // Cut sheets: flat parts at 1:1 for cutting (mitcad#853).
 pub mod cut_sheet_def;
 // Parameters in a drawing's texts, `{param:Length}` (mitcad#2483).
 pub mod parameter_text;
 // Section hatching chosen per body or occurrence (mitcad#3135).
-pub mod hatch_def;
+pub use mitcad_model_leaves::drawing::hatch_def;
 // A local section's freehand, spline and sketched boundaries (mitcad#3589).
 pub mod local_boundary;
 // What a base view's recorded bodies stand for, to tell when it is out of
@@ -40,7 +40,7 @@ pub mod sheet_names;
 // (mitcad#3651).
 pub mod sheet_copy;
 // Edge break symbols, ISO 13715 (mitcad#3793).
-pub mod edge_break_def;
+pub use mitcad_model_leaves::drawing::edge_break_def;
 // Offset and angled sections: cutting lines of more than one leg
 // (mitcad#3954).
 pub mod section_path;
@@ -48,8 +48,8 @@ pub mod section_path;
 pub mod shared;
 // Bold, Italic and Underline of drawn texts, and custom tables filled by
 // hand on a sheet (mitcad#5430).
-pub mod custom_table_def;
-pub mod text_style;
+pub use mitcad_model_leaves::drawing::custom_table_def;
+pub use mitcad_model_leaves::drawing::text_style;
 // Annotations of what is drawn on the sheet (mitcad#5553).
 pub mod drawn_def;
 // 2D drafting (mitcad#4734): a drawing's model space, its sheets' paper
@@ -62,8 +62,19 @@ pub mod view_frames_def;
 pub mod view_sketch_def;
 // Leaders and offsets between a sheet's views (mitcad#5816).
 pub mod view_link_def;
+// Every place where a drawing names the model (mitcad#6460).
+pub(crate) mod model_refs;
 // The model space views counted on their own (mitcad#6105).
 mod view_numbers;
+// The drafted lines, arcs and circles a model space view shows, for the
+// drawing sketches on it (mitcad#6831).
+mod view_drafting_def;
+// The design's parameters and tables that a drawing's texts and drawing
+// sketches read, renamed and in a copy (mitcad#6731).
+mod design_names;
+// The zones a sheet's frame is marked with, and the zone of a place on it
+// (mitcad#6959).
+pub mod zones;
 pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
 
 use serde::{Deserialize, Serialize};

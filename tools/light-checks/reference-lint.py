@@ -31,14 +31,13 @@ seconds and without a build:
   or a section that shows it in an example (`"cmd": "<name>"`) or names it
   in backticks, not cut (bundle-dev-1012: examples written `{"cmd":"x"}`
   in a section that did not otherwise name the command);
-- manifest: every heading of levels 2 to 6 of the topic files, outside
-  code blocks, has its row (heading, level) in
-  tools/reference-move/manifest.tsv, in its own topic unless it is a
+- manifest: a heading of levels 2 to 6 of the topic files, outside code
+  blocks, that has a row (heading, level) in
+  tools/reference-move/manifest.tsv is in that row's topic unless it is a
   context heading (one whose next line is a heading a level deeper), as
-  core/mcp's `every_heading_of_the_topic_files_is_in_the_manifest` reads
-  them (bundle-dev-1148 and seven bundles before it: a heading whose
-  level differed from its row's); a heading whose row has another level
-  is named with the row's level;
+  core/mcp's `every_heading_with_a_row_is_in_its_topic` reads them. The
+  rows are those of the old files: a heading without one is new, and no
+  fault (mitcad#6632);
 - examples: every query an external client may run has an example on
   its page of the generated API reference, by core/mcp's
   `no_name_is_without_an_example` rule (api_reference.rs `item_page`):
@@ -71,6 +70,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(os.path.dirname(HERE), "reference-move"))
 
 import apinames  # noqa: E402
+import kept  # noqa: E402
 import lclib  # noqa: E402
 import reflib  # noqa: E402  (its heading and anchor code)
 import reflint  # noqa: E402
@@ -161,6 +161,27 @@ def file_anchors(path, cache):
         except OSError:
             cache[path] = None
     return cache[path]
+
+
+def with_links(root, names):
+    """The files that may link into the reference: those of the reference,
+    and those with a link and the word `reference/` or an old file's name.
+    What a run read of a text the next one takes by git's name of it."""
+    if len(names) < 100:
+        return names
+    known, texts = kept.blobs(root), kept.Kept("links", [os.path.abspath(__file__)])
+
+    def links(name):
+        try:
+            text = lclib.read_text(root, name)
+        except OSError:
+            return True                 # for check_links to pass over
+        return "](" in text and any(word in text for word in ("reference/",) + OLD_FILES)
+
+    out = [name for name in names if os.path.dirname(name) + "/" == REFERENCE
+           or (texts.of(known[name], lambda: links(name)) if name in known else links(name))]
+    texts.save()
+    return out
 
 
 def check_links(root, names):
@@ -340,12 +361,9 @@ def manifest_rows(root):
 
 
 def check_manifest(root, files):
-    """reference_files_tests.rs `every_heading_of_the_topic_files_is_in_the_manifest`:
-    files are the topic files (name, text)."""
+    """reference_files_tests.rs `headings_of_other_topics`: files are the
+    topic files (name, text)."""
     rows = manifest_rows(root)
-    levels = {}
-    for title, level in rows:
-        levels.setdefault(title, set()).add(level)
     findings = []
     for file, text in files:
         topic = file[:-len(".md")] if file.endswith(".md") else file
@@ -363,14 +381,6 @@ def check_manifest(root, files):
             where = f"{REFERENCE}{file}:{i + 1}: {'#' * level} {title}"
             topics = rows.get((title, level))
             if topics is None:
-                others = sorted(levels.get(title, ()))
-                if others:
-                    findings.append(f"{where}: a heading of level {level}, but {MANIFEST} has it at level "
-                                    f"{', '.join(str(other) for other in others)} (give its row the "
-                                    "heading's level, or the heading its row's)")
-                else:
-                    findings.append(f"{where}: no row in {MANIFEST} (append `-<TAB>1<TAB>{level}<TAB>{topic}"
-                                    f"<TAB>hand<TAB>{title}` at its end)")
                 continue
             # A context heading: another topic's section heading before a
             # subsection of it, with no text of its own.
@@ -378,7 +388,8 @@ def check_manifest(root, files):
             context = following is not None and following.startswith("#" * (level + 1) + " ")
             if topic not in topics and not context:
                 findings.append(f"{where}: {MANIFEST} has it in the topic {', '.join(sorted(topics))}, not in "
-                                f"{topic} (give its row this topic file's topic)")
+                                f"{topic} (move the section to that topic's file; a new section gets a heading "
+                                "of its own)")
     return findings
 
 
@@ -568,7 +579,7 @@ def main():
             name for name in changed if name.endswith(TEXT_SUFFIXES)]
     findings = []
     if "links" in parts:
-        findings += check_links(root, link_files)
+        findings += check_links(root, with_links(root, link_files))
     if relevant and set(parts) & WHOLE_PARTS:
         limits = reflint.constants(lclib.read_text(root, "core/mcp/src/reference.rs")) \
             if os.path.isfile(os.path.join(root, "core/mcp/src/reference.rs")) else {}

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print/MaterialProperties.cpp app/print/MaterialsDialog.cpp app/view/ViewController.cpp
-# check-all sources: core/model/src/material.rs core/model/src/material_units.rs core/model/src/material_exchange.rs
-# check-all sources: core/model/src/material_dataset.rs core/model/src/document/material_import.rs
+# check-all sources: core/model-leaves/src/material.rs core/model-leaves/src/material_units.rs core/model-leaves/src/material_exchange.rs
+# check-all sources: core/model-leaves/src/material_dataset.rs core/model-commands/src/document/material_import.rs
 # check-all sources: core/model-api/src/materials.rs third_party/material-properties tools/cli
 # Input-driven Windows UI test of materials' mechanical and thermal
 # properties (mitcad#1213) in the build VM (tools/ui-windows-lib.ps1 says

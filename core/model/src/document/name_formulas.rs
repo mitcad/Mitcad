@@ -187,6 +187,33 @@ impl DocState {
         });
     }
 
+    /// The components and bodies whose name's formula `uses` holds for, in
+    /// words, by the names they have: `the name of the component Panel 40`,
+    /// `the name of the body Oak top`. The formula of what is no longer in
+    /// the design uses nothing: it goes with the next evaluation
+    /// ([`DocState::follow_name_formulas`]).
+    pub(super) fn name_formula_users(&self, uses: &dyn Fn(&Expr) -> bool) -> Vec<String> {
+        let uses = |text: &str| Expr::parse(text).is_ok_and(|expr| uses(&expr));
+        let mut users = Vec::new();
+        for (uid, formula) in &self.name_formulas.components {
+            if self.assembly.exists(*uid) && uses(formula) {
+                users.push(format!(
+                    "the name of the component {}",
+                    self.assembly.name(*uid)
+                ));
+            }
+        }
+        for (uid, formula) in &self.name_formulas.bodies {
+            if self.position(uid.feature).is_some() && uses(formula) {
+                users.push(match self.body_names.get(uid) {
+                    Some(name) => format!("the name of the body {name}"),
+                    None => "the name of a body".to_owned(),
+                });
+            }
+        }
+        users
+    }
+
     /// Names follow their formulas (in the undo step of the edit that
     /// changed what they read): each formula whose value is a name it may
     /// have gives it; one that cannot keeps the name it has. The formulas

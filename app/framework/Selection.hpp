@@ -137,6 +137,20 @@ bool isFixedPlane(const SelectionItem& item);
 // Whether a definition's reference is a fixed plane.
 bool isFixedPlaneRef(const QJsonValue& ref);
 
+// A fixed axis of a definition (`{"origin", "direction"}`) as an item
+// (mitcad#6685), as a fixed plane is: an axis owned by "fixed" whose name is
+// its reference as compact JSON, so that `reference()` gives it back
+// unchanged. Nothing in the view picks one; a CAM setup's work axis kept as
+// one stays picked so in its panel.
+SelectionItem fixedAxisItem(const QJsonObject& axis, const QString& occurrence = QString());
+bool isFixedAxis(const SelectionItem& item);
+// Whether a definition's reference is a fixed axis.
+bool isFixedAxisRef(const QJsonValue& ref);
+// The pick of a reference that is a fixed plane or a fixed axis, in the
+// coordinates of `occurrence` (mitcad#6685); an invalid item for another
+// reference.
+SelectionItem fixedDirectionItem(const QJsonValue& ref, const QString& occurrence = QString());
+
 // A place clicked, kept as a point of its own (mitcad#6197): a point owned
 // by "fixed" whose name is its reference `{"point": [x, y, z]}` as compact
 // JSON, in the coordinates of its occurrence's component, so that
@@ -245,6 +259,28 @@ inline SelectionItem singleFreeEdgeItem(const SelectionItem& item) {
     return item;
   }
   return freeEdgeItem(item.owner, QJsonDocument::fromJson(item.name.toUtf8()).object(), *item.at, item.occurrence);
+}
+
+// A drafted line, arc, circle or polyline segment a model space view shows
+// (mitcad#6831), as Project of a drawing sketch picks it on the sheet: an
+// edge item owned by "drafting" whose name is "drafted:" and what the
+// `drafting_viewport_curve` query names it by (`{"entity", "segment",
+// "references"}`), compact JSON. Of no body. Inline, as isOpeningEdge.
+inline SelectionItem draftedCurveItem(const QJsonObject& drafted, const QString& geometry) {
+  return {SelectKind::Edge, QStringLiteral("drafting"),
+          QStringLiteral("drafted:") + QString::fromUtf8(QJsonDocument(drafted).toJson(QJsonDocument::Compact)),
+          geometry};
+}
+inline bool isDraftedCurve(const SelectionItem& item) {
+  return item.kind == SelectKind::Edge && item.owner == QLatin1String("drafting") &&
+         item.name.startsWith(QLatin1String("drafted:"));
+}
+// What such an item names; empty for any other item.
+inline QJsonObject draftedCurveOf(const SelectionItem& item) {
+  if (!isDraftedCurve(item)) {
+    return {};
+  }
+  return QJsonDocument::fromJson(item.name.mid(QLatin1String("drafted:").size()).toUtf8()).object();
 }
 
 // Order in which a window selection prefers kinds: it keeps one kind.

@@ -19,7 +19,6 @@
 #include <QApplication>
 #include <QEvent>
 #include <QFocusEvent>
-#include <QInputDialog>
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -32,6 +31,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../library/PlacedLooks.hpp"
 #include "../mcp/LogRing.hpp"
 #include "../sketch/SketchConflict.hpp"
 #include "../sketch/SketchModel.hpp"
@@ -50,9 +50,13 @@
 #include "ModelShapes.hpp"
 #include "ModelWorker.hpp"
 #include "Numbers.hpp"
+#include "Dialogs.hpp"
 #include "ParameterField.hpp"
+#include "ParameterNameDialog.hpp"
+#include "ParameterSuggest.hpp"
 #include "PreviewBodies.hpp"
 #include "PanelDefaults.hpp"
+#include "PointingMarker.hpp"
 #include "RememberedValues.hpp"
 #include "NoticeLevel.hpp"
 #include "KeyPosition.hpp"
@@ -208,6 +212,8 @@ QString kindKey(ValueKind kind) {
     return QStringLiteral("angle");
   case ValueKind::Unitless:
     return QStringLiteral("unitless");
+  case ValueKind::Ratio:
+    return QStringLiteral("ratio");
   case ValueKind::Length:
     break;
   }
@@ -275,6 +281,7 @@ ParameterFieldOptions valueBoxSteps(const QString& command, const InputDef& inpu
   ParameterFieldOptions options;
   options.kind = input.valueKind == ValueKind::Angle      ? ParameterKind::Angle
                  : input.valueKind == ValueKind::Unitless ? ParameterKind::Unitless
+                 : input.valueKind == ValueKind::Ratio    ? ParameterKind::Ratio
                                                           : ParameterKind::Length;
   options.label = QStringLiteral("%1 %2").arg(command, input.label);
   options.steps = true;
@@ -630,7 +637,10 @@ void CommandSession::setDefaults(const InputDef& input, const QString& key) {
       const bool madeDefaults = input.makeDefault && key == input.id && !isEditing() && m_analysis.isEmpty() &&
                                 panelDefaultsUsed();
       if (madeDefaults && input.type == InputDef::Type::Value) {
-        const QString made = madeDefault(m_def.id, input.id);
+        QString made = madeDefault(m_def.id, input.id);
+        if (input.fromKept && !made.isEmpty()) {
+          made = input.fromKept(made);
+        }
         bool evaluates = false;
         if (!made.isEmpty()) {
           try {
@@ -827,7 +837,7 @@ PanelSettings CommandSession::panelSettings(bool kept) const {
     case InputDef::Type::Value: {
       const QString text =
           kept ? rememberedText(m_state.text(input.id), m_state.expression(input.id)) : m_state.text(input.id);
-      settings.values.insert(input.id, text);
+      settings.values.insert(input.id, input.toKept ? input.toKept(text) : text);
       // A kept length with the design's unit and its size (mitcad#3065):
       // a design of another unit starts at the same length.
       if (kept && input.valueKind == ValueKind::Length && !text.trimmed().isEmpty()) {
@@ -926,6 +936,9 @@ void CommandSession::restoreSettings(const PanelSettings& settings, const QSet<Q
     switch (input.type) {
     case InputDef::Type::Value: {
       QString text = settings.values.value(id).trimmed();
+      if (input.fromKept && !text.isEmpty()) {
+        text = input.fromKept(text);
+      }
       QString given;
       if (!text.isEmpty() && input.valueKind == ValueKind::Length) {
         // A length given in a design of another unit, at the same length
@@ -1461,7 +1474,20 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
       logInputText(m_def, *slot->def, text);
       if (slot->def->onChange) {
         // A typed text too (mitcad#375: BUILD's search narrows its picker).
+        // The value fields it sets (mitcad#6184: a designation's shape
+        // values) are evaluated as if typed.
+        QHash<QString, QString> before;
+        for (const Slot& other : slotsOf(true)) {
+          if (other.def->type == InputDef::Type::Value) {
+            before.insert(other.key, m_state.text(other.key));
+          }
+        }
         slot->def->onChange(m_state, m_host);
+        for (const Slot& other : slotsOf(true)) {
+          if (other.def->type == InputDef::Type::Value && m_state.text(other.key) != before.value(other.key)) {
+            evaluate(other.key);
+          }
+        }
       }
     }
     inputsChanged();
@@ -1734,6 +1760,7 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
         // Typing takes over from a drag: nothing provisional of the drag
         // stays (mitcad#636).
         hideDragProxy(QStringLiteral("a value was typed"), true);
+        m_valueCommits.typed(key);
         numericInputAction(key, [action, key, value] { action(key, value); }, true);
       } else if (slot && slot->def->type == InputDef::Type::Text) {
         // A text field's edits too, one pending per field (mitcad#3222): an
@@ -1754,7 +1781,9 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
         auto edited = std::move(*pending);
         *pending = [edited = std::move(edited), action, key] { edited(); action(key); };
       } else {
-        inputAction([action, key] { action(key); }, false);
+        // Of this text only: typed into again before the model is idle, the
+        // input keeps what is typed (mitcad#6850).
+        inputAction(m_valueCommits.ofTyped(key, [action, key] { action(key); }), false);
       }
     };
   }
@@ -3231,18 +3260,15 @@ void CommandSession::applyPicks(const QString& key) {
     if (!added) {
       // Refused (the model's words shown) or nothing new: whatever ran is
       // taken back, and the pick is not taken; the others stay.
-      for (int guard = undoDepth() - depth + 8; undoDepth() > depth && guard > 0; --guard) {
-        if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-          break;
-        }
-      }
+      const QString refusal = ran ? QString() : m_host.lastError();
+      undoSteps(depth).rollBack();
       if (ran) {
         m_host.showHint(tr("%1: %2 is in the sketch already; nothing was added.")
                             .arg(m_def.name, m_host.itemText(item)));
       }
       qDebug().noquote() << QStringLiteral("%1 %2: %3 not taken: %4")
                                 .arg(m_def.name, input->label, item.logDescription(),
-                                     ran ? QStringLiteral("nothing added") : m_host.lastError());
+                                     ran ? QStringLiteral("nothing added") : refusal);
       continue;
     }
     if (undoDepth() > depth + 1) {
@@ -3440,6 +3466,13 @@ void CommandSession::updateHighlights() {
     shown.noThroughCopy = input.noThroughCopy; // mitcad#4533
     if (input.drawsPick) {
       shown.pickable = false; // mitcad#6169
+    }
+    // A definition's fixed plane or axis lies over the part it is of, and
+    // nothing under it in the view is it: a click there is meant for what
+    // is behind it, and would only take it out of the input (mitcad#6685).
+    // Not where a pick clicked again stays and is read (Place On).
+    if ((isFixedPlane(item) || isFixedAxis(item)) && !input.keepOnRepick) {
+      shown.pickable = false;
     }
     // A milling outline pick's edges and curves drawn bolder (AF3b P4).
     shown.outline = input.edgesFirst;
@@ -3708,8 +3741,10 @@ void CommandSession::evaluate(const QString& key) {
   }
   const InputDef& input = *slot->def;
   QString text = m_state.text(key).trimmed();
-  // `name = value` names the slot's parameter (mitcad#231): the value is
-  // evaluated here, the name checked by the model.
+  // `name = value` names the slot's parameter (mitcad#231): the name is
+  // checked and the value evaluated here. A name with a space or another
+  // character no name has is not taken apart: the model's `evaluate` says
+  // why in the same words (mitcad#6560).
   QString rename;
   {
     static const QRegularExpression named(QStringLiteral(R"(^(\w+)\s*=(?!=)\s*(.*)$)"),
@@ -3730,6 +3765,9 @@ void CommandSession::evaluate(const QString& key) {
     shown = QStringLiteral("auto");
   } else if (text.isEmpty()) {
     problem = tr("Enter a value.");
+  } else if (const QString badName = rename.isEmpty() ? QString() : parameterNameProblem(rename);
+             !badName.isEmpty()) {
+    problem = badName;
   } else {
     try {
       const QJsonObject answer = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("evaluate")},
@@ -3742,12 +3780,16 @@ void CommandSession::evaluate(const QString& key) {
       const QString expression = answer.value(QStringLiteral("expression")).toString(text);
       const bool isNumber = parsePlainNumber(text).has_value();
       const int space = static_cast<int>(shown.lastIndexOf(QLatin1Char(' ')));
-      const QString normalized = isNumber && space > 0 ? expression + shown.mid(space) // "20" -> "20 mm"
-                                                       : expression;
+      // A ratio's number comes back in percent already: "0.12" -> "12 %".
+      const bool ratio = input.valueKind == ValueKind::Ratio;
+      const QString normalized = isNumber && space > 0 && !ratio ? expression + shown.mid(space) // "20" -> "20 mm"
+                                                                 : expression;
       m_state.setExpression(key, rename.isEmpty() ? normalized : QStringLiteral("%1 = %2").arg(rename, normalized));
       // Only worth showing when the expression is more than the value: a
       // signed number ("-8 mm", as a drag writes it) is not (mitcad#994).
-      if (valueHintWorthShowing(text, !answer.value(QStringLiteral("references")).toArray().isEmpty())) {
+      // A bare ratio says how many percent it is (mitcad#6184: 12 is 1200 %).
+      if ((ratio && isNumber) ||
+          valueHintWorthShowing(text, !answer.value(QStringLiteral("references")).toArray().isEmpty())) {
         hint = QStringLiteral("= %1").arg(shown);
       }
     } catch (const std::exception& e) {
@@ -3817,6 +3859,11 @@ void CommandSession::inputsChanged() {
     }
     refreshHeadingSummaries();
   }
+  // Off until what the inputs ask for now is there (mitcad#6519); the
+  // preview scheduled below says when.
+  if (m_presenter && m_def.okWaitsForInspection) {
+    m_presenter->setOkEnabled(false);
+  }
   updateManipulators();
   // A light preview that still waits is of the inputs before; the next
   // move asks for its own.
@@ -3853,6 +3900,9 @@ void CommandSession::updateManipulators() {
     return;
   }
   std::vector<ManipulatorOverlay::Handle> handles;
+  // The preview markers an arrow of the command may stand for
+  // (PreviewMarker::unlessArrow), by their place in `handles`.
+  std::vector<std::size_t> unlessArrow;
   if ((m_def.previewMarkers || m_def.previewMarkersIn) && !m_shownReport.isEmpty()) {
     const std::vector<PreviewMarker> markers =
         m_def.previewMarkersIn ? m_def.previewMarkersIn(m_shownReport, m_state) : m_def.previewMarkers(m_shownReport);
@@ -3877,7 +3927,11 @@ void CommandSession::updateManipulators() {
         point.origin.Transform(placed);
         point.direction.Transform(placed);
       }
+      if (marker.unlessArrow && point.pointing) {
+        unlessArrow.push_back(handles.size());
+      }
       handles.push_back({QStringLiteral("preview_anchor"), marker.label, point, 0.0});
+      handles.back().logged = marker.logged;
     }
   }
   // The picks' own markers (mitcad#3467), whatever the preview does, and
@@ -4041,6 +4095,9 @@ void CommandSession::updateManipulators() {
         case ValueKind::Unitless:
           text = plain(value, 4);
           break;
+        case ValueKind::Ratio:
+          text = plain(value * 100.0, 2) + QStringLiteral(" %");
+          break;
         }
       }
       handles.push_back({slot.key, slot.def->label, handle, value, text});
@@ -4072,6 +4129,15 @@ void CommandSession::updateManipulators() {
       m_manipulators->setLines(std::move(lines));
     } catch (const std::exception&) {
       m_manipulators->setLines({});
+    }
+  }
+  // From the last one, so that the places before it stay.
+  for (auto index = unlessArrow.rbegin(); index != unlessArrow.rend(); ++index) {
+    const Manipulator marker = handles[*index].manipulator;
+    if (std::any_of(handles.begin(), handles.end(), [&marker](const ManipulatorOverlay::Handle& handle) {
+          return arrowShowsWay(handle.manipulator, marker.origin, marker.direction);
+        })) {
+      handles.erase(handles.begin() + static_cast<std::ptrdiff_t>(*index));
     }
   }
   m_manipulators->setHandles(std::move(handles));
@@ -4426,7 +4492,8 @@ void CommandSession::closeValueBox(bool keep, bool focusField) {
     // A bare number keeps its unit in the panel ("15" is "15 mm").
     const auto slot = slotOf(key);
     const QString number = typed.trimmed();
-    if (slot && slot->def->valueKind != ValueKind::Unitless && parsePlainNumber(number)) {
+    if (slot && slot->def->valueKind != ValueKind::Unitless && slot->def->valueKind != ValueKind::Ratio &&
+        parsePlainNumber(number)) {
       // An angle with a degree sign, a length as "15 mm" (mitcad#656).
       const QString unit = slot->def->valueKind == ValueKind::Angle ? QString(QChar(0x00B0))
                                                                     : QLatin1Char(' ') + m_host.lengthUnit();
@@ -4590,6 +4657,9 @@ void CommandSession::manipulatorDragged(const QString& key, double value) {
     break;
   case ValueKind::Unitless:
     text = boundedNumber(value, 4, 1.0, minimum, maximum);
+    break;
+  case ValueKind::Ratio:
+    text = boundedNumber(value * 100.0, 2, 0.01, minimum, maximum) + QStringLiteral(" %");
     break;
   }
   m_state.setText(key, text);
@@ -4857,6 +4927,7 @@ void CommandSession::runInspection() {
       m_shownReport = {};
       updateManipulators();
     }
+    setInspectionWaits(QString()); // nothing is asked for
     m_previewOk = true; // OK closes it anyway
     m_shownKey = QByteArrayLiteral("inspection");
     // A command with its own model commands (mitcad#375) has nothing to
@@ -4937,6 +5008,7 @@ void CommandSession::runInspection() {
 
 void CommandSession::showCancelledInspection() {
   if (m_done || !m_presenter) { return; }
+  setInspectionWaits(QString());
   m_previewOk = true; // Close remains available after cancellation.
   m_failed = false;
   m_inspectionAsks = false;
@@ -5004,6 +5076,7 @@ void CommandSession::acceptInspection(const Inspection& result) {
   // (mitcad#2819: Build's next placement before its click).
   m_inspectionAsks = result.asks && !result.error.isEmpty();
   m_failed = !result.error.isEmpty() && !m_inspectionAsks;
+  setInspectionWaits(result.error.isEmpty() ? result.waits : QString());
   m_presenter->setInspection(result);
   // The panel's notice before the answer (mitcad#2769: Measure over a
   // command set aside says which geometry it measures).
@@ -5036,7 +5109,14 @@ void CommandSession::acceptInspection(const Inspection& result) {
   const auto style = result.red ? OcctViewer::PreviewStyle::Interference
                    : result.measurementWire ? OcctViewer::PreviewStyle::MeasurementWire
                                             : OcctViewer::PreviewStyle::Add;
-  m_host.viewer().setPreview(result.shape, style);
+  if (result.placed.empty()) {
+    m_host.viewer().setPreview(result.shape, style);
+  } else {
+    // A component being placed, in its own look (mitcad#6717).
+    std::vector<PlacedBody> placed = result.placed;
+    resolvePlacedTextures(placed, m_host);
+    m_host.viewer().setPlacedPreview(placed);
+  }
   // The emphasis went with the preview (mitcad#5423); drawn again below.
   m_emphasizedResult.clear();
   // What the preview draws elsewhere, left out where it is now (mitcad#4533:
@@ -5176,12 +5256,21 @@ void CommandSession::acceptInspection(const Inspection& result) {
   }
   // Commands with their own model commands (mitcad#375): OK applies only
   // what the model would take.
-  // A waiting one keeps OK off until its input is given (mitcad#2819).
-  const bool okEnabled = !m_def.apply || (!m_failed && !m_inspectionAsks);
+  // A waiting one keeps OK off until its input is given (mitcad#2819), or
+  // until what it waits for is made (mitcad#6519).
+  const bool okEnabled = !m_def.apply || (!m_failed && !m_inspectionAsks && m_inspectionWaits.isEmpty());
   m_presenter->setOkEnabled(okEnabled);
   if (m_inspectionAsks) {
     qDebug().noquote() << QStringLiteral("Inspect %1: OK %2 while it asks")
                               .arg(m_def.name, okEnabled ? QStringLiteral("on") : QStringLiteral("off"));
+  } else if (!m_inspectionWaits.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Inspect %1: OK %2 while it waits: %3")
+                              .arg(m_def.name, okEnabled ? QStringLiteral("on") : QStringLiteral("off"),
+                                   m_inspectionWaits);
+  }
+  // Never while OK commits: what it applies is what was shown before.
+  if (m_def.inspected && !m_committing && !m_finalizing && m_def.inspected(result)) {
+    m_presenter->refresh(m_state);
   }
   // What the inspection points at (BUILD's auto-length target), and its
   // labelled points through previewMarkers (the junctions).
@@ -5195,6 +5284,22 @@ void CommandSession::acceptInspection(const Inspection& result) {
   updateHighlights();
   if (!m_failed && !result.laterQuery.isEmpty() && result.measured) {
     measureInspection(result);
+  }
+}
+
+// The mark beside OK says what the inspection waits for, and an OK pressed
+// meanwhile (applyCommand) goes on at the wait's end, in a turn of its own:
+// a refusal shown then is OK's as well.
+void CommandSession::setInspectionWaits(const QString& what) {
+  if (what.isEmpty() && m_inspectionWaits.isEmpty()) {
+    return;
+  }
+  m_inspectionWaits = what;
+  if (m_presenter) {
+    m_presenter->setBusy(what);
+  }
+  if (what.isEmpty()) {
+    resumePendingCommit();
   }
 }
 
@@ -5698,9 +5803,9 @@ void CommandSession::runPreview(bool timed) {
   } catch (const ComputationCancelled&) {
     showCancelledPreview(key);
     return;
-  } catch (const std::exception& error) {
+  } catch (const std::exception& failure) {
     report = {{QStringLiteral("status"), QStringLiteral("error")},
-              {QStringLiteral("error"), errorText(error)}};
+              {QStringLiteral("error"), errorText(failure)}};
   }
   acceptFeaturePreview(key, built, computedFrom(previewFromReport(namedBatchReport(report, built))), true, leftOut,
                        leftOutRows);
@@ -6055,6 +6160,22 @@ bool CommandSession::refreshRowNotes(bool modelAutoOnly) {
     if (modelAutoOnly && !input.autoFromModel) {
       continue;
     }
+    if (input.placeholderText) {
+      // The same as it is, without "Auto" (mitcad#6728).
+      QString text;
+      try {
+        text = input.placeholderText(m_state, m_host);
+      } catch (const std::exception&) {
+        text.clear();
+      }
+      const QString textKey = QStringLiteral("placeholder:") + input.id;
+      if (m_rowNotes.value(textKey) != text) {
+        m_rowNotes.insert(textKey, text);
+        if (m_presenter) {
+          m_presenter->setPlaceholder(input.id, text);
+        }
+      }
+    }
     if (input.autoText) {
       // An empty field's placeholder: what the model works out.
       QString worked;
@@ -6290,30 +6411,31 @@ void CommandSession::makeParameter(const QString& key) {
   for (const QJsonValue& parameter : m_host.query({{QStringLiteral("query"), QStringLiteral("parameters")}}).toArray()) {
     taken.insert(parameter.toObject().value(QStringLiteral("name")).toString());
   }
+  // Tables share the parameters' names.
+  try {
+    const QJsonObject help = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("formula_help")}});
+    for (const SuggestedTable& table : suggestedTables(help.value(QStringLiteral("tables")).toArray())) {
+      taken.insert(table.name);
+    }
+  } catch (const std::exception&) {
+    // The model says so when the parameter is added.
+  }
   int number = 1;
   while (taken.contains(base + QString::number(number))) {
     ++number;
   }
   const QString proposed = base + QString::number(number);
-  bool accepted = false;
-  const QString typed = QInputDialog::getText(QApplication::activeWindow(), QObject::tr("Make Parameter"),
-                                              QObject::tr("Name"), QLineEdit::Normal, proposed, &accepted)
-                            .trimmed();
+  // A name that cannot be used is refused in the dialog, with its reason
+  // (mitcad#6560). `name = value` as typed in a value field gives the name;
+  // the value is always what Measure measured, kept up to date by the model.
+  ParameterNameDialog dialog(QObject::tr("Make Parameter"), proposed, taken, QApplication::activeWindow());
+  const bool accepted = execDialog(&dialog) == QDialog::Accepted;
   // Measure may have closed meanwhile.
   if (!accepted || m_done) {
     qDebug().noquote() << QStringLiteral("Make Parameter: cancelled");
     return;
   }
-  // `name = value` as typed in a value field: the name; the value is
-  // always what Measure measured, kept up to date by the model.
-  QString name = typed;
-  if (const qsizetype at = typed.indexOf(QLatin1Char('=')); at >= 0) {
-    name = typed.left(at).trimmed();
-  }
-  if (name.isEmpty()) {
-    m_host.showHint(QObject::tr("Type a name for the parameter."));
-    return;
-  }
+  const QString name = dialog.name();
   definition.insert(QStringLiteral("parameter"), QStringLiteral("%1 = %2").arg(name, measured));
   QJsonObject added;
   if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("add_feature")},
@@ -6984,6 +7106,27 @@ int CommandSession::undoDepth() const {
   }
 }
 
+UndoSteps CommandSession::undoSteps(int start) {
+  return UndoSteps(
+      start, [this](const QJsonObject& command) { return m_host.runCommand(command); }, [this] { return undoDepth(); },
+      [this] { return m_host.lastCancelled(); });
+}
+
+void CommandSession::takeBackPreviewSteps(int depth) {
+  const UndoSteps steps(
+      depth,
+      [this](const QJsonObject& command) {
+        try {
+          m_host.modelCommand(command);
+          return true;
+        } catch (const std::exception&) {
+          return false;
+        }
+      },
+      [this] { return undoDepth(); });
+  steps.rollBack();
+}
+
 void CommandSession::showSketchPreview(const Built& built, bool keep) {
   const QByteArray key = compactJson(built.def);
   if (key == m_shownKey && (m_appliedDepth >= 0 || (m_def.previewAsNew && !keep && m_previewOk))) {
@@ -7003,6 +7146,7 @@ void CommandSession::showSketchPreview(const Built& built, bool keep) {
   const QJsonArray commands = built.def.contains(QStringLiteral("commands"))
                                   ? built.def.value(QStringLiteral("commands")).toArray()
                                   : QJsonArray{built.def};
+  noteSketchBeforePreview();
   QJsonObject answer; // the last command's
   const int depth = undoDepth();
   QString problem;
@@ -7129,6 +7273,9 @@ QString CommandSession::sketchStepLabel() const {
   const Built built = m_def.build(m_state, m_host);
   const QString sketch = built.def.value(QStringLiteral("sketch")).toString(
       built.def.value(QStringLiteral("commands")).toArray().first().toObject().value(QStringLiteral("sketch")).toString());
+  if (sketch.isEmpty()) {
+    return m_def.name; // a drawing sketch's, no feature of the timeline (mitcad#6318)
+  }
   return QStringLiteral("%1 in %2").arg(m_def.name, m_host.featureName(sketch));
 }
 
@@ -7183,13 +7330,7 @@ void CommandSession::takeBackSketchPreview(bool previewAfter) {
   const int depth = m_appliedDepth;
   m_appliedDepth = -1;
   m_shownKey.clear();
-  for (int guard = 0; guard < 64 && undoDepth() > depth; ++guard) {
-    try {
-      m_host.modelCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
-    } catch (const std::exception&) {
-      break;
-    }
-  }
+  takeBackPreviewSteps(depth);
   m_host.refreshScene();
 }
 
@@ -7301,13 +7442,7 @@ QString CommandSession::showModelCommandPreview(const Built& built) {
     }
   }
   // Taken back at once: the design as it was, OK applies them again.
-  for (int guard = 0; guard < 64 && undoDepth() > depth; ++guard) {
-    try {
-      m_host.modelCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
-    } catch (const std::exception&) {
-      break;
-    }
-  }
+  takeBackPreviewSteps(depth);
   m_host.refreshScene();
   if (cancelled) {
     m_modelPreviewKey.clear(); // previewed again on the next change
@@ -7458,7 +7593,8 @@ void CommandSession::inputAction(std::function<void()> action, bool invalidatesP
     m_pendingNumbers.clear();
     m_commitRequested = false;
   }
-  if (m_host.modelBusy()) {
+  // Held too while a read in the background is giving way (mitcad#6519).
+  if (m_host.modelBusy() || m_host.modelHeld()) {
     dropLightPreview(); // the input comes first (mitcad#1952)
     if (invalidatesPreview && m_host.asynchronousPreviews() && (m_asyncPending || m_refining)) {
       m_host.cancelModelJob();
@@ -7487,7 +7623,10 @@ void CommandSession::numericInputAction(const QString& key, std::function<void()
     m_presenter->setOkEnabled(false);
     m_presenter->setPreviewReport({});
   }
-  if (!m_host.modelBusy()) {
+  // Not while a read in the background is giving way (mitcad#6519: the
+  // character after the one it stops for): evaluated then, the value was
+  // refused as the model still busy.
+  if (!m_host.modelBusy() && !m_host.modelHeld()) {
     supersedePendingNumbers(key);
     action();
     return;
@@ -7770,7 +7909,8 @@ void CommandSession::undoToDepthAsync(int depth, CommandHost::AsyncCompletion co
     completion({{}, tr("Could not restore the command's undo state."), false});
     return;
   }
-  commandSequenceAsync(QJsonArray{QJsonObject{{QStringLiteral("cmd"), QStringLiteral("undo")}}},
+  // Dropped, as UndoSteps drops them (mitcad#6469).
+  commandSequenceAsync(QJsonArray{UndoSteps::dropCommand()},
       [this, depth, completion, guard](const CommandHost::AsyncResult& result) {
         if (!result.succeeded() && !result.cancelled) {
           completion(result);
@@ -7845,6 +7985,7 @@ void CommandSession::showSketchPreviewAsync(const Built& built) {
   m_presenter->setOkEnabled(false);
   const QJsonArray commands = built.def.contains(QStringLiteral("commands"))
       ? built.def.value(QStringLiteral("commands")).toArray() : QJsonArray{built.def};
+  noteSketchBeforePreview();
   const int depth = undoDepth();
   commandSequenceAsync(commands, [this, generation, key, depth](const CommandHost::AsyncResult& result) {
     if (!asyncPresenterAvailable()) { return; }
@@ -8484,7 +8625,7 @@ bool CommandSession::commit() {
   const QString description =
       m_def.describe && m_def.describeBefore && !isEditing() ? m_def.describe(m_state, m_host) : QString();
   settleVisibility(); // the edit stays one undo step after them (mitcad#295)
-  if (!rollForward()) {
+  if (!rollForward(true)) {
     qDebug().noquote() << QStringLiteral("%1: OK not done").arg(m_def.name);
     return false;
   }
@@ -8501,7 +8642,9 @@ bool CommandSession::commit() {
   }
   const int addDepth = undoDepth();
   QJsonObject result;
-  if (!m_host.runCommand(command, &result)) {
+  // The first of a batch is followed by its others (addFurther).
+  const bool batch = !isEditing() && !built.more.isEmpty();
+  if (!(batch ? m_host.runCommandStep(command, &result) : m_host.runCommand(command, &result))) {
     if (m_host.lastCancelled()) {
       qDebug().noquote() << QStringLiteral("%1: OK cancelled").arg(m_def.name);
     }
@@ -8549,16 +8692,12 @@ bool CommandSession::addFurther(const Built& built, int depth) {
   for (qsizetype index = 0; index < built.more.size(); ++index) {
     const QJsonObject& definition = built.more.at(index);
     QJsonObject result;
-    if (!m_host.runCommand(addFeatureCommand(Built::of(definition)), &result)) {
+    if (!m_host.runCommandStep(addFeatureCommand(Built::of(definition)), &result)) { // merge_undo follows
       const bool cancelled = m_host.lastCancelled();
       // Named by the body it is about (mitcad#3829).
       const QString refusal = namedFailure(built, static_cast<int>(index) + 1, m_host.lastError());
       // Nothing of the batch stays: the design as it was before OK.
-      for (int guard = undoDepth() - depth + 8; undoDepth() > depth && guard > 0; --guard) {
-        if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-          break;
-        }
-      }
+      undoSteps(depth).rollBack();
       m_host.refreshScene();
       if (cancelled) {
         qDebug().noquote() << QStringLiteral("%1: OK cancelled; the batch taken back").arg(m_def.name);
@@ -8753,6 +8892,13 @@ bool CommandSession::applyCommand() {
     qDebug().noquote() << QStringLiteral("%1: OK refused: it asks for an input").arg(m_def.name);
     return false;
   }
+  if (!m_inspectionWaits.isEmpty()) {
+    // Enter while what it applies is still being made (mitcad#6519): done
+    // once it is there (setInspectionWaits), as during a preview.
+    m_commitRequested = true;
+    qDebug().noquote() << QStringLiteral("%1: OK waits: %2").arg(m_def.name, m_inspectionWaits);
+    return true;
+  }
   // What the preview left out is shown again before the model changes
   // (mitcad#4533: Mount Component's component, drawn where Mount puts it
   // by the change's own redraw); a refused OK keeps the preview as it was.
@@ -8774,13 +8920,14 @@ bool CommandSession::applyCommand() {
   }
   // A Shift + click on OK of a panel that keeps itself for the next one
   // (CommandDef::okAgainKeepsPanel, mitcad#4533).
-  const bool keep = m_def.repeats || (m_okAgain && m_def.okAgainKeepsPanel);
+  const bool keep = m_def.staysOpen() || (m_okAgain && m_def.okAgainKeepsPanel);
   if (!keep) {
     qDebug().noquote() << QStringLiteral("Done %1").arg(m_def.name);
     finish(true);
     return true;
   }
   m_okAgain = false;
+  ScopedTiming next("command ready for the next"); // (mitcad#6088)
   // The next one, with the inputs as `apply` left them.
   ++m_applied;
   ++m_generation;
@@ -9356,7 +9503,7 @@ bool CommandSession::choose(const QString& key, const QString& value) {
 
 // Takes an edit's roll-back away: with undo while it is the last step, so
 // that the edit stays one undo step, else by moving the marker back.
-bool CommandSession::rollForward() {
+bool CommandSession::rollForward(bool stepFollows) {
   if (!m_markerMoved) {
     return true;
   }
@@ -9368,10 +9515,11 @@ bool CommandSession::rollForward() {
   } catch (const std::exception&) {
     // Moves the marker back below.
   }
-  const bool done = last == QStringLiteral("Move Timeline Marker")
-                        ? m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})
-                        : m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("set_marker")},
-                                             {QStringLiteral("position"), m_originalMarker}});
+  const QJsonObject forward = last == QStringLiteral("Move Timeline Marker")
+                                  ? UndoSteps::dropCommand()
+                                  : QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_marker")},
+                                                {QStringLiteral("position"), m_originalMarker}};
+  const bool done = stepFollows ? m_host.runCommandStep(forward) : m_host.runCommand(forward);
   m_markerMoved = !done;
   return done;
 }
@@ -9583,6 +9731,12 @@ void CommandSession::previewAgain() {
   schedulePreview(0);
 }
 
+void CommandSession::refreshPanel() {
+  if (!m_done && m_presenter != nullptr) {
+    m_presenter->refresh(m_state);
+  }
+}
+
 // What a panel's button added before the feature goes with Cancel
 // (mitcad#1648: Flange's profile sketch and its edits): undone back to the
 // depth before it, the edit's roll-back then where it was.
@@ -9590,11 +9744,7 @@ void CommandSession::takeBackInserted() {
   if (m_insertedDepth < 0) {
     return;
   }
-  for (int guard = undoDepth() - m_insertedDepth + 8; undoDepth() > m_insertedDepth && guard > 0; --guard) {
-    if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-      break;
-    }
-  }
+  undoSteps(m_insertedDepth).rollBack();
   if (m_markerMoved) {
     m_markerPosition -= m_insertedCount;
     m_originalMarker -= m_insertedCount;

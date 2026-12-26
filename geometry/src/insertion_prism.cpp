@@ -39,6 +39,7 @@
 
 #include "emboss_projection.hpp"
 #include "history.hpp"
+#include "hlr_short_parts.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "util.hpp"
@@ -75,6 +76,9 @@ NCollection_List<TopoDS_Shape> projection_edges(const TopoDS_Shape& part) {
   exact->Update();
   throw_if_cancelled();
   exact->Hide();
+  // (A round edge's seen part of no length would be a whole circle among the
+  // silhouette's edges, mitcad#6790.)
+  detail::join_short_parts(*exact);
   throw_if_cancelled();
   HLRBRep_HLRToShape lines(exact);
   NCollection_List<TopoDS_Shape> edges;

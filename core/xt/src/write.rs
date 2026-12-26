@@ -23,6 +23,9 @@ pub struct Writer {
     /// The text form: every number as text followed by a space, a
     /// character or a logical as one character, pointers as their values.
     text: bool,
+    /// The integers written after each node of a type that has user fields,
+    /// which the block of `**`-lines gives as the file's `USFLD_SIZE`.
+    user_fields: u32,
 }
 
 /// A node of the base schema: its type, index and the values of the
@@ -46,8 +49,9 @@ pub fn base_node(node_type: u16, index: u32, values: &[(&str, Value)]) -> BaseNo
 }
 
 /// The block of `**`-lines an application writes before an XT file's data
-/// (the reader passes over it).
-fn header_block(text: bool) -> Vec<u8> {
+/// (the reader takes from it only the user field size of a text form
+/// without an embedded schema).
+fn header_block(text: bool, user_fields: u32) -> Vec<u8> {
     let mut b = String::new();
     b.push_str(
         "**ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz**************************\n",
@@ -57,7 +61,7 @@ fn header_block(text: bool) -> Vec<u8> {
     } else {
         "**PART1;FORMAT=binary;GUISE=transmit;\n"
     });
-    b.push_str("**PART2;USFLD_SIZE=0;\n**PART3;\n");
+    b.push_str(&format!("**PART2;USFLD_SIZE={user_fields};\n**PART3;\n"));
     b.push_str("**END_OF_HEADER");
     b.push_str(&"*".repeat(65));
     b.push('\n');
@@ -113,6 +117,36 @@ impl Writer {
         )
     }
 
+    /// The start of a deltas transmit (mitcad#6766): its header, the
+    /// partition and its current mark, which `leads_back` from the stored
+    /// state or was made after it.
+    pub fn deltas(leads_back: bool) -> Vec<u8> {
+        let mut w = Writer::with_text(
+            ": TRANSMIT FILE (deltas) created by modeller version 2501213",
+            Some("SCH_2501213_25001_13006"),
+            false,
+        );
+        // The partition: its index, its current mark, the highest id.
+        w.raw_i16(3);
+        w.raw_u8(0xff);
+        w.ptr(1);
+        w.ptr(2);
+        w.raw_i32(100);
+        // The mark: its index, the marks before, after and beside it, three
+        // counts, its change's key and direction, its id.
+        w.raw_i16(4);
+        w.raw_u8(0xff);
+        for index in [2, 3, 0, 0, 0] {
+            w.ptr(index);
+        }
+        for value in [1, 0, 0, 7] {
+            w.raw_i32(value);
+        }
+        w.raw_u8(u8::from(!leads_back));
+        w.raw_i32(1);
+        w.finish()
+    }
+
     /// A part file's header as modeller version 13 wrote it: the base
     /// schema, not embedded (mitcad#2929).
     pub fn version_13_part() -> Writer {
@@ -121,6 +155,19 @@ impl Writer {
             None,
             false,
         )
+    }
+
+    /// [`Writer::version_13_part`] in the text form: its header has no user
+    /// field size, the first node follows the schema's name (mitcad#6693).
+    /// Each node of a type that has them gets `user_fields` user fields.
+    pub fn version_13_text_part(user_fields: u32) -> Writer {
+        let mut w = Writer::with_text(
+            ": TRANSMIT FILE created by modeller version 1300243",
+            None,
+            true,
+        );
+        w.user_fields = user_fields;
+        w
     }
 
     /// A part or partition file's header of a version between 14 and 23
@@ -151,7 +198,8 @@ impl Writer {
         let schema = embedded.unwrap_or("SCH_1300000_13006");
         if text_form {
             // `T`, each string its length, a space and its characters, then
-            // the node types' number and the user field size.
+            // the node types' number and the user field size; without an
+            // embedded schema neither, but a space (mitcad#6693).
             w.out.push(b'T');
             w.number(text.len());
             w.out.extend_from_slice(text.as_bytes());
@@ -159,8 +207,10 @@ impl Writer {
             w.out.extend_from_slice(schema.as_bytes());
             if embedded.is_some() {
                 w.number(240);
+                w.number(0);
+            } else {
+                w.out.push(b' ');
             }
-            w.number(0);
             return w;
         }
         w.out.extend_from_slice(b"PS\0\0");
@@ -459,6 +509,11 @@ impl Writer {
                 n => self.array(f.ty, v, n as usize),
             }
         }
+        if schema::visible(node.node_type) {
+            for k in 0..self.user_fields {
+                self.int(i32::try_from(k + 1).expect("a small number"));
+            }
+        }
         self.types.push(node.node_type);
     }
 
@@ -479,8 +534,8 @@ impl Writer {
     /// text form cut into records of 80 characters.
     pub fn finish_file(self) -> Vec<u8> {
         let text = self.text;
+        let mut file = header_block(text, self.user_fields);
         let data = self.finish();
-        let mut file = header_block(text);
         if text {
             file.extend(records(&data));
         } else {

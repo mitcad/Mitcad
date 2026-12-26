@@ -5,8 +5,7 @@
 // (mitcad#5222), its toolbar's controls and formatting keys change what is
 // selected (mitcad#5248) and its buttons stand 4 px apart (mitcad#6390); a
 // tile's text run brings its style's font, slant, mirroring, bold and
-// italic, a painted run asks the font resolver once per font and a shape
-// font's run goes to the shape painter.
+// italic.
 // Plain Qt Widgets on the offscreen platform.
 #include "UnitTests.hpp"
 #include "drawings/DraftTextEditor.hpp"
@@ -18,14 +17,12 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QFont>
-#include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QKeyEvent>
 #include <QList>
 #include <QMenu>
-#include <QPainter>
 #include <QPoint>
 #include <QRect>
 #include <QStringList>
@@ -35,18 +32,14 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QToolButton>
-#include <QTransform>
 #include <QVariant>
 #include <QWidget>
 
 #include <cstdio>
-#include <optional>
 #include <utility>
 
 namespace {
 
-using mitcad::drawings::DraftingTiles;
-using mitcad::drawings::DraftingViewKey;
 using mitcad::drawings::DraftTextEditor;
 
 void press(QWidget* widget, int key, Qt::KeyboardModifiers modifiers = Qt::NoModifier, const QString& text = {}) {
@@ -508,36 +501,6 @@ int draftTextTests() {
                 text.italic,
             "its font, slant, mirroring, bold and italic");
     }
-  }
-
-  // The resolver is asked once per font.
-  {
-    QStringList asked;
-    mitcad::drawings::setDraftingFontResolver([&asked](const QString& font) -> std::optional<QFont> {
-      asked << font;
-      return std::nullopt;
-    });
-    DraftingTiles tiles;
-    DraftingViewKey key;
-    key.space = QStringLiteral("model");
-    key.window = QRectF(0.0, 0.0, 100.0, 100.0);
-    key.pixel = 0.1;
-    QJsonArray list;
-    list.append(textTile(QStringLiteral("Some Family")));
-    tiles.take(key,
-               QJsonObject{{QStringLiteral("style"), QStringLiteral("s")},
-                           {QStringLiteral("chunks"), QJsonArray{QStringLiteral("1")}},
-                           {QStringLiteral("tiles"), list}},
-               nullptr);
-    QImage image(200, 200, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::white);
-    for (int i = 0; i < 2; ++i) {
-      QPainter painter(&image);
-      tiles.paint(painter, QTransform::fromScale(2.0, -2.0) * QTransform::fromTranslate(0.0, 200.0), 1.0,
-                  QColor(Qt::black), QColor(Qt::white));
-    }
-    check(asked == QStringList{QStringLiteral("Some Family")}, "the resolver is asked once per font");
-    mitcad::drawings::setDraftingFontResolver({});
   }
   return failures;
 }

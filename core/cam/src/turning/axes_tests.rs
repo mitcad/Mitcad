@@ -508,17 +508,9 @@ pub(super) fn hand_over_program() -> TurningProgram {
     program
 }
 
-/// The reference program: the sub-spindle synchronised and gripping before
-/// the part-off, pulled back after it, then the back on the sub-spindle in
-/// its work offset with its own spindle codes.
-#[test]
-fn the_sub_spindle_hand_over_posts_as_fanuc_code() {
-    let program = hand_over_program();
-    program.validate().unwrap();
-    assert_eq!(program.hand_over_at(), Some(0));
-    let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    let (_, body) = text.split_once("G54\n").expect("the header's work offset");
-    let expected = "\
+/// The program of [`hand_over_program`] from the hand-over to the back's
+/// facing: every program with it writes these lines.
+pub(super) const HAND_OVER: &str = "\
 (HAND-OVER TO THE SUB-SPINDLE)
 G0 X100. Z50.
 G97 S500 M3
@@ -552,12 +544,27 @@ M8
 G0 X24. Z0.
 G1 X0. F0.1
 G0 X4. Z2.
+";
+
+/// The reference program: the sub-spindle synchronised and gripping before
+/// the part-off, pulled back after it, then the back on the sub-spindle in
+/// its work offset with its own spindle codes.
+#[test]
+fn the_sub_spindle_hand_over_posts_as_fanuc_code() {
+    let program = hand_over_program();
+    program.validate().unwrap();
+    assert_eq!(program.hand_over_at(), Some(0));
+    let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
+    let (_, body) = text.split_once("G54\n").expect("the header's work offset");
+    let expected = format!(
+        "{HAND_OVER}\
 M9
 X100. Z50.
 M205
 M30
 %
-";
+"
+    );
     assert_eq!(body, expected);
     // Read back: the back's facing per revolution on the sub-spindle.
     let read = check_program(&text).unwrap();

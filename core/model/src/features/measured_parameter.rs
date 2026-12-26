@@ -30,14 +30,17 @@
 //! feature, and the parameter keeps its last value (as a bound length's,
 //! `bound_length.rs`, which this follows).
 
-mod boundary;
+use mitcad_model_leaves::features::measured_parameter::boundary;
 
 use serde::{Deserialize, Serialize};
 
 use super::bound_length::path_placement;
 use super::geom_ref::{GeomRef, Want};
 use super::joint::OccurrencePath;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    RecomputeRole, References,
+};
 use crate::analysis::{Measurement, Selection};
 use crate::constraints::ANGULAR;
 use crate::datum::{
@@ -520,6 +523,19 @@ impl FeatureInfo for MeasuredParameterDef {
             check_pick(ctx, &pick.geometry)?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its value has no stored form.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 
@@ -1241,7 +1257,7 @@ impl<K: Kernel> Evaluate<K> for MeasuredParameterDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let value = self.measure(ctx)?;
         Ok(FeatureOutput {
-            measured: vec![(self.parameter, value)],
+            extras: Extras::of_measured(vec![(self.parameter, value)]),
             ..FeatureOutput::default()
         })
     }

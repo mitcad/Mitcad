@@ -2,10 +2,12 @@
 #include "EditOptionsPanel.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include <QBoxLayout>
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -20,6 +22,7 @@
 #include <QtLogging>
 
 #include "../forms/ParameterForm.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/ParameterField.hpp"
 #include "../framework/TestSync.hpp"
 #include "OptionChooser.hpp"
@@ -145,6 +148,12 @@ EditOptionsPanel::EditOptionsPanel(JsonRunner query, const QString& component, c
     m_chooser->setFilterRows(libraryTable.value(QStringLiteral("rows")).toArray(), standards);
     m_box->addWidget(m_chooser);
   }
+  if (withForm) {
+    offerThreads(formAnswer);
+  } else if (m_query) {
+    offerThreads(m_query(
+        {{QStringLiteral("query"), QStringLiteral("configure")}, {QStringLiteral("component"), m_component}}));
+  }
   // The row's suppliers' articles behind a button that opens their table
   // (mitcad#979).
   m_supplierButton = makeSupplierPartsButton();
@@ -153,8 +162,9 @@ EditOptionsPanel::EditOptionsPanel(JsonRunner query, const QString& component, c
     m_supplierRequest.firstSupplier = m_chooser != nullptr ? m_chooser->rowFilter().supplier : QString();
     ::mitcad::showSupplierParts(this, m_supplierRequest);
   });
+  QLabel* heading = nullptr;
   if (!withForm) {
-    auto* heading = new QLabel(tr("<b>Expressions</b>"));
+    heading = new QLabel(tr("<b>Expressions</b>"));
     m_box->addWidget(heading);
     m_expressionsForm = new QFormLayout;
     m_box->addLayout(m_expressionsForm);
@@ -178,6 +188,15 @@ EditOptionsPanel::EditOptionsPanel(JsonRunner query, const QString& component, c
       m_bound.insert(option.name, option.parameter);
     }
   }
+  if (!m_has && m_modeledThreads != nullptr) {
+    // Nothing to choose but its threads (mitcad#6716).
+    m_has = true;
+    m_intro->setText(tr("%1 has no sizes or options; the choice of its threads is shared by all of its occurrences.")
+                         .arg(name));
+    heading->hide();
+    m_chooser->hide();
+    qInfo().noquote() << QStringLiteral("Edit Options of %1: its threads only").arg(name);
+  }
   if (!m_has) {
     const QString why = m_chooser->answer().ok() ? tr("it has no options") : m_chooser->answer().error;
     m_intro->setText(tr("%1 cannot be configured here: %2.").arg(name, why));
@@ -193,6 +212,28 @@ EditOptionsPanel::EditOptionsPanel(JsonRunner query, const QString& component, c
     showSupplierParts();
     emit changed();
   });
+}
+
+bool EditOptionsPanel::offerThreads(const QJsonObject& answer) {
+  const QJsonValue now = answer.value(QStringLiteral("modeled_threads"));
+  if (!now.isBool()) {
+    return false;
+  }
+  const bool own = now.toBool();
+  m_modeledThreads = new QCheckBox(tr("Modeled threads"));
+  m_modeledThreads->setObjectName(QStringLiteral("editOptionsModeledThreads"));
+  m_modeledThreads->setToolTip(tr("Cuts the grooves of the threads into the body; off, a thread is shown as rings"));
+  m_modeledThreads->setChecked(own);
+  m_box->addWidget(m_modeledThreads);
+  connect(m_modeledThreads, &QCheckBox::toggled, this, [this, own](bool on) {
+    m_edit.modeledThreads = on == own ? std::nullopt : std::optional<bool>(on);
+    qInfo().noquote() << QStringLiteral("Edit Options modeled threads: %1")
+                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+    emit changed();
+  });
+  qInfo().noquote() << QStringLiteral("Edit Options modeled threads: offered, %1")
+                           .arg(own ? QStringLiteral("on") : QStringLiteral("off"));
+  return true;
 }
 
 bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& libraryTable) {
@@ -225,6 +266,7 @@ bool EditOptionsPanel::buildForm(const QJsonObject& answer, const QJsonObject& l
   // A tool card is narrow: the compact form, as the Published Parameters
   // card's (docs/ui-conventions.md, "A parameter form").
   m_form->setCompact(true);
+  m_form->setDesignationOnly(true); // mitcad#6920
   // fx on the component's options (not those kept per occurrence, nor
   // those its own design drives).
   m_form->setBindable([this](const forms::Field& field) {
@@ -439,10 +481,16 @@ QJsonArray EditOptionsPanel::commands() const {
   // Nothing changed yet: nothing to keep, nothing shown as the card's
   // preview (mitcad#2778).
   const QJsonObject expressions = parameters();
-  if (m_startRead && expressions == m_startParameters && config().isEmpty() && !onlyThisOccurrence()) {
+  const bool same = m_startRead && expressions == m_startParameters && config().isEmpty();
+  if (same && !onlyThisOccurrence() && !m_edit.modeledThreads) {
     return {};
   }
-  QJsonObject command = setComponentParametersCommand(m_component, expressions);
+  // The threads alone changed (mitcad#6716): its options stay its row's.
+  QJsonObject command = setComponentParametersCommand(
+      m_component, same && m_edit.modeledThreads ? QJsonObject() : expressions);
+  if (m_edit.modeledThreads) {
+    command.insert(QStringLiteral("modeled_threads"), *m_edit.modeledThreads);
+  }
   if (const QString row = config(); !row.isEmpty()) {
     command.insert(QStringLiteral("config"), row);
   }
@@ -617,6 +665,10 @@ QString EditOptionsPanel::summary() const {
       parts << QStringLiteral("%1 = %2").arg(option, expressions.value(option).toString());
     }
   }
+  if (m_edit.modeledThreads) {
+    parts << QStringLiteral("modeled threads %1")
+                 .arg(*m_edit.modeledThreads ? QStringLiteral("on") : QStringLiteral("off"));
+  }
   QString text = parts.join(QStringLiteral(", "));
   if (onlyThisOccurrence()) {
     text += QStringLiteral(" (only %1)").arg(m_occurrence);
@@ -734,12 +786,19 @@ void EditOptionsPanel::showEvent(QShowEvent* event) {
 }
 
 void EditOptionsPanel::logPlaces() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }
   const QWidget* host = window();
   if (m_form != nullptr) {
     m_form->logPlaces(host);
+  }
+  if (m_modeledThreads != nullptr) {
+    const QPoint at = host->mapFromGlobal(m_modeledThreads->mapToGlobal(QPoint(8, m_modeledThreads->height() / 2)));
+    qDebug().noquote() << QStringLiteral("Edit Options modeled threads at %1,%2").arg(at.x()).arg(at.y());
   }
   for (const QString& option : m_order) {
     const QLineEdit* edit = m_expressions.value(option);

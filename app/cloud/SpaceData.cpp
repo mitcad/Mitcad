@@ -14,6 +14,7 @@
 #include <QUrl>
 
 #include "../files/CloudAddress.hpp"
+#include "../mcp/LogNames.hpp"
 #include "../projects/ProjectRowText.hpp"
 #include "../projects/ProjectsTree.hpp"
 
@@ -474,6 +475,9 @@ QVector<Space> readSpaces(const QJsonObject& answer, QString* plan) {
     space.id = object.value(QStringLiteral("id")).toString();
     space.kind = object.value(QStringLiteral("kind")).toString();
     space.name = object.value(QStringLiteral("name")).toString();
+    // The Start page and the pickers log their rows by these names: a report
+    // masks them (mitcad#6885).
+    logname::remember(logname::Kind::Project, space.name);
     space.rootId = object.value(QStringLiteral("root_id")).toString(space.id);
     space.role = object.value(QStringLiteral("role")).toString();
     space.usage = readUsage(object.value(QStringLiteral("usage")));
@@ -492,6 +496,7 @@ Item readItem(const QJsonObject& resource) {
   item.kind = resource.value(QStringLiteral("kind")).toString() == QLatin1String("folder") ? Item::Kind::Folder
                                                                                             : Item::Kind::Project;
   item.name = resource.value(QStringLiteral("name")).toString();
+  logname::remember(logname::Kind::Project, item.name);
   item.parentId = resource.value(QStringLiteral("parent_id")).toString();
   item.spaceId = resource.value(QStringLiteral("space_id")).toString();
   item.access = resource.value(QStringLiteral("access")).toString();

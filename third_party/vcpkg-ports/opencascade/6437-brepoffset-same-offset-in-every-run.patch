@@ -1,0 +1,199 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_Inter3d, BRepOffset_MakeOffset: the same body gives the same
+offset in every run (mitcad#6437).
+
+A map of shapes (NCollection_Map, NCollection_DataMap) gives its keys in the
+order of their addresses in memory, which differ from run to run. Three
+places of the offset went through such a map where the order decides what
+comes out:
+- BRepOffset_Inter3d::ConnexIntByInt (sharp joins, after 2140 and 2418):
+  where several edges of two faces share the pieces of the section of the
+  faces' offsets, each edge keeps the pieces nearest to it, and some get
+  copies, which go into the two offsets' lists of edges as the edges are
+  visited. The 2D intersections take a face's edges in pairs in the order of
+  its list, and where two edges run along each other their points come out
+  elsewhere the other way round. An offset came out in one of two shapes, 14
+  faces with 52 edges or with 47. The edges are now visited in the order the
+  pieces were made in.
+- BRepOffset_MakeOffset::UpdateFaceOffset: faces joined smoothly take one
+  offset; of two that were given different ones, the first in the map gave
+  its own to the other. Now the first in the shape's order does.
+- BRepOffset_MakeOffset::BuildOffsetByArc: the offsets of the faces, the
+  tubes along the edges and the corners at the vertices were stored, and
+  stand in the result, in the map's order. Now in the shape's: its faces, its
+  edges, its vertices (KeysInOrder new).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6437.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index e967fd17..68721e27 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -3165,12 +3165,19 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+       }
+     }
+     // The edges whose images change: each keeps the pieces nearest to it.
+-    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOwners;
+-    for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itN(aNearest);
+-         itN.More();
+-         itN.Next())
++    // (mitcad#6437) In the order the pieces were made, not in that of a map
++    // of shapes, which is the order of their addresses in memory: the copies
++    // of the pieces below go into the faces' lists of edges as the edges are
++    // visited, and the 2D intersections, which take the edges of a face in
++    // the order of its list, came out differently from run to run.
++    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aOwners;
++    for (int i = 1; i <= aDMIntE.Extent(); ++i)
+     {
+-      for (NCollection_List<TopoDS_Shape>::Iterator itS(aDMIntE.FindFromKey(itN.Key())); itS.More(); itS.Next())
++      if (!aNearest.IsBound(aDMIntE.FindKey(i)))
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itS(aDMIntE(i)); itS.More(); itS.Next())
+       {
+         aOwners.Add(itS.Value());
+       }
+@@ -3183,9 +3190,9 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+     // then stopped where the crease turns.
+     NCollection_DataMap<TopoDS_Shape, NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>, TopTools_ShapeMapHasher>
+       aAlong;
+-    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itO(aOwners); itO.More(); itO.Next())
++    for (int iO = 1; iO <= aOwners.Extent(); ++iO)
+     {
+-      const TopoDS_Shape& aS = itO.Value();
++      const TopoDS_Shape& aS = aOwners(iO);
+       if (aS.ShapeType() != TopAbs_EDGE || !Build.IsBound(aS) || BRep_Tool::Degenerated(TopoDS::Edge(aS)))
+       {
+         continue;
+@@ -3222,9 +3229,9 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         }
+       }
+     }
+-    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itO(aOwners); itO.More(); itO.Next())
++    for (int iO = 1; iO <= aOwners.Extent(); ++iO)
+     {
+-      const TopoDS_Shape& aS = itO.Value();
++      const TopoDS_Shape& aS = aOwners(iO);
+       if (aS.ShapeType() != TopAbs_EDGE || !Build.IsBound(aS))
+       {
+         continue;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index d5ae6ff4..8b33c0c0 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -7471,6 +7471,42 @@ void BRepOffset_MakeOffset::BuildFaceComp()
+   }
+ }
+ 
++//=======================================================================
++// function : KeysInOrder
++// purpose  : (mitcad#6437) The keys of <theMap> (as it holds them) in the
++//            order in which <theShape> has them: its faces, its edges, its
++//            vertices; then any others. A map of shapes gives its keys in
++//            the order of their addresses in memory, which changes from run
++//            to run.
++//=======================================================================
++template <class TheMap>
++static NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> KeysInOrder(const TheMap&       theMap,
++                                                                                 const TopoDS_Shape& theShape)
++{
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aHeld;
++  for (typename TheMap::Iterator anIt(theMap); anIt.More(); anIt.Next())
++  {
++    aHeld.Add(anIt.Key());
++  }
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aKeys;
++  for (const TopAbs_ShapeEnum aType : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
++  {
++    for (TopExp_Explorer anExp(theShape, aType); anExp.More(); anExp.Next())
++    {
++      const int anIndex = aHeld.FindIndex(anExp.Current());
++      if (anIndex > 0)
++      {
++        aKeys.Add(aHeld(anIndex));
++      }
++    }
++  }
++  for (int i = 1; i <= aHeld.Extent(); ++i)
++  {
++    aKeys.Add(aHeld(i));
++  }
++  return aKeys;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeOffset::BuildOffsetByArc(
+@@ -7726,17 +7762,19 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(
+   {
+     RT = ChFiDS_Convex;
+   }
+-  NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>::Iterator It(MapSF);
+-  Message_ProgressScope aPS3(aPSOuter.Next(), nullptr, MapSF.Length());
+-  for (; It.More(); It.Next(), aPS3.Next())
++  // (mitcad#6437) In the order of the shape: the result has its faces in the
++  // order they are stored in.
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aStored = KeysInOrder(MapSF, myFaceComp);
++  Message_ProgressScope aPS3(aPSOuter.Next(), nullptr, aStored.Extent());
++  for (int iS = 1; iS <= aStored.Extent(); ++iS, aPS3.Next())
+   {
+     if (!aPS3.More())
+     {
+       myError = BRepOffset_UserBreak;
+       return;
+     }
+-    const TopoDS_Shape&      SI = It.Key();
+-    const BRepOffset_Offset& SF = It.Value();
++    const TopoDS_Shape&      SI = aStored(iS);
++    const BRepOffset_Offset& SF = MapSF(SI);
+     if (SF.Status() == BRepOffset_Reversed || SF.Status() == BRepOffset_Degenerated)
+     {
+       //------------------------------------------------
+@@ -7771,7 +7809,7 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(
+       }
+     }
+ 
+-    const TopoDS_Face& OF = It.Value().Face();
++    const TopoDS_Face& OF = SF.Face();
+     myInitOffsetFace.Bind(SI, OF);
+     myInitOffsetFace.SetRoot(SI); // Initial<-> Offset
+     myImageOffset.SetRoot(OF);    // FaceOffset root of images
+@@ -7794,9 +7832,9 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(
+                 || (L.First().Type() == OT && MapSF.IsBound(E))))
+         {
+           TopAbs_Orientation OO          = E.Orientation();
+-          TopoDS_Shape       aLocalShape = It.Value().Generated(E);
++          TopoDS_Shape       aLocalShape = SF.Generated(E);
+           TopoDS_Edge        OE          = TopoDS::Edge(aLocalShape);
+-          //          TopoDS_Edge        OE  = TopoDS::Edge(It.Value().Generated(E));
++          //          TopoDS_Edge        OE  = TopoDS::Edge(SF.Generated(E));
+           myAsDes->Add(OF, OE.Oriented(OO));
+         }
+       }
+@@ -8419,7 +8457,9 @@ void BRepOffset_MakeOffset::UpdateFaceOffset()
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>             M;
+   NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> CopiedMap;
+   CopiedMap.Assign(myFaceOffset);
+-  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator it(CopiedMap);
++  // (mitcad#6437) In the order of the shape: of faces joined smoothly that
++  // are given different offsets, the first one's offset goes to all.
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aGiven = KeysInOrder(CopiedMap, myFaceComp);
+ 
+   ChFiDS_TypeOfConcavity RT = ChFiDS_Convex;
+   if (myOffset < 0.)
+@@ -8427,9 +8467,9 @@ void BRepOffset_MakeOffset::UpdateFaceOffset()
+     RT = ChFiDS_Concave;
+   }
+ 
+-  for (; it.More(); it.Next())
++  for (int iF = 1; iF <= aGiven.Extent(); ++iF)
+   {
+-    const TopoDS_Face& F         = TopoDS::Face(it.Key());
++    const TopoDS_Face& F         = TopoDS::Face(aGiven(iF));
+     double             CurOffset = CopiedMap(F);
+     if (!M.Add(F))
+     {

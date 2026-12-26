@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surfaces.rs. The profile and curve
+// C++ half of core/ffi-kernel/src/kernel/surfaces.rs. The profile and curve
 // types are the ones the profile and sweep bridges generate.
 
 #include <memory>

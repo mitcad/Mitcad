@@ -1132,6 +1132,25 @@ impl SpatialSource {
         }
     }
 
+    /// Where its link is kept, to change it; None for the origin, which
+    /// has none (mitcad#6459).
+    pub fn link_slot(&mut self) -> Option<&mut Option<OccurrenceLink>> {
+        match self {
+            Self::Origin => None,
+            Self::Vertex { link, .. }
+            | Self::Edge { link, .. }
+            | Self::Sketch { link, .. }
+            | Self::Curve { link, .. }
+            | Self::Face { link, .. }
+            | Self::Datum { link, .. } => Some(link),
+        }
+    }
+
+    /// [`SpatialSource::link`], to change.
+    pub fn link_mut(&mut self) -> Option<&mut OccurrenceLink> {
+        self.link_slot()?.as_mut()
+    }
+
     /// Which point of a curve it is, when it is one.
     pub fn at(&self) -> Option<SpatialCurvePoint> {
         match self {
@@ -2028,6 +2047,14 @@ impl<P> SpatialDimension<P> {
         format!("dimensions[{}].{field}", self.id)
     }
 
+    /// Gives `f` the value and the reference with their slot, in the order
+    /// of [`SpatialDimension::map_value`], without copying the dimension.
+    pub fn visit_value(&self, f: &mut dyn FnMut(&str, &P)) {
+        for value in self.value.iter().chain(&self.reference) {
+            f(&self.slot(), value);
+        }
+    }
+
     pub fn map_value<Q, E>(
         &self,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
@@ -2095,6 +2122,59 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SpatialDimension<P> {
             reference,
         })
     }
+}
+
+/// The sources in a 3D sketch's curves and constraints, read or to change
+/// ([`sources_of`], [`sources_of_mut`]): one match for both, so that they
+/// give the same sources in the same order.
+macro_rules! sources_in {
+    ($curves:expr, $constraints:expr, $iter:ident, {$($mutable:tt)?}) => {{
+        let mut sources = Vec::new();
+        let mut on_faces = Vec::new();
+        let mut planes = Vec::new();
+        for constraint in $constraints.$iter() {
+            match & $($mutable)? constraint.kind {
+                SpatialConstraintKind::Attach { source, .. } => sources.push(source),
+                SpatialConstraintKind::OnFace { source, .. } => on_faces.push(source),
+                SpatialConstraintKind::Symmetric {
+                    plane: SpatialPlaneRef::Face(source),
+                    ..
+                }
+                | SpatialConstraintKind::OnPlane {
+                    plane: SpatialPlaneRef::Face(source),
+                    ..
+                } => planes.push(source),
+                _ => {}
+            }
+        }
+        for curve in $curves.$iter() {
+            if let SpatialCurveKind::Reference { source, .. } = & $($mutable)? curve.kind {
+                sources.push(source);
+            }
+        }
+        sources.extend(on_faces);
+        sources.extend(planes);
+        sources
+    }};
+}
+
+/// Every source a 3D sketch's curves and constraints name (mitcad#6459):
+/// its attachments', its reference curves', its points' on faces and the
+/// faces its Symmetric and On Plane relations take, in this order.
+pub fn sources_of<'a>(
+    curves: &'a [SpatialCurve],
+    constraints: &'a [SpatialConstraintDef],
+) -> Vec<&'a SpatialSource> {
+    sources_in!(curves, constraints, iter, {})
+}
+
+/// [`sources_of`], to change: what copies the sketch or moves what it
+/// refers to rewrites them.
+pub fn sources_of_mut<'a>(
+    curves: &'a mut [SpatialCurve],
+    constraints: &'a mut [SpatialConstraintDef],
+) -> Vec<&'a mut SpatialSource> {
+    sources_in!(curves, constraints, iter_mut, {mut})
 }
 
 /// The stored definition of a 3D sketch (`spatial_sketch`).
@@ -2367,6 +2447,34 @@ impl<P> SpatialSketchDef<P> {
         }
     }
 
+    /// Gives `f` each value with its slot, in the order of
+    /// [`SpatialSketchDef::map_params`], without copying the sketch
+    /// (mitcad#6623). Every field is named, as in
+    /// [`SketchDef::visit_params`](crate::def::SketchDef::visit_params).
+    pub fn visit_params(&self, f: &mut dyn FnMut(&str, &P)) {
+        let SpatialSketchDef {
+            support: _,
+            frame: _,
+            points: _,
+            curves: _,
+            constraints: _,
+            dimensions,
+            texts: _,
+            planar,
+            patterns,
+        } = self;
+        for d in dimensions {
+            d.visit_value(f);
+        }
+        planar.visit_params(f);
+        for p in patterns {
+            for (slot, value) in p.slots().iter().zip(p.values()) {
+                f(slot, value);
+            }
+        }
+    }
+
+    // A value added here is added to `visit_params` too.
     pub fn map_params<Q, E>(
         &self,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
@@ -2495,6 +2603,16 @@ impl<P> SpatialSketchDef<P> {
         self.constraints
             .iter()
             .filter_map(|c| c.kind.plane().filter(|p| p.is_outside()).map(|p| (c.id, p)))
+    }
+
+    /// Every source its curves and constraints name ([`sources_of`]).
+    pub fn sources(&self) -> Vec<&SpatialSource> {
+        sources_of(&self.curves, &self.constraints)
+    }
+
+    /// [`SpatialSketchDef::sources`], to change.
+    pub fn sources_mut(&mut self) -> Vec<&mut SpatialSource> {
+        sources_of_mut(&mut self.curves, &mut self.constraints)
     }
 
     /// The reference curves: each one's id and source.
@@ -4758,9 +4876,10 @@ impl SpatialModel {
                         .map_err(|e| e.to_string())?;
                     plane.curves.insert(u, id);
                 }
-                // A 3D sketch names no midpoints (mitcad#3356): none takes
-                // in-plane relations.
-                Ref::Mid(u) => {
+                // A 3D sketch names no midpoints (mitcad#3356) and no
+                // handles' tips (mitcad#6707): none takes in-plane
+                // relations.
+                Ref::Mid(u) | Ref::Tip(crate::spline_handles::HandleRef { curve: u, .. }) => {
                     return Err(crate::said(
                         "in-plane relations take lines, and arcs, circles and full ellipses \
                          in their plane (splines in the sketch plane)",
@@ -4801,7 +4920,7 @@ impl SpatialModel {
                     _ => return Err(not_spaced()),
                 }
             }
-            Ref::Mid(_) => return Err(not_spaced()),
+            Ref::Mid(_) | Ref::Tip(_) => return Err(not_spaced()),
         };
         plane.anchors.insert(r, anchor);
         Ok(())
@@ -5229,7 +5348,9 @@ impl SpatialModel {
                 self.shadow_refs(plane, &[*entity]).map_err(failed)?;
                 let row = match *entity {
                     Ref::Point(p) => PlanarRow::FixPoint(plane.point_id(p).map_err(failed)?),
-                    Ref::Curve(e) | Ref::Mid(e) => {
+                    Ref::Curve(e)
+                    | Ref::Mid(e)
+                    | Ref::Tip(crate::spline_handles::HandleRef { curve: e, .. }) => {
                         PlanarRow::FixEntity(plane.curve_id(e).map_err(failed)?)
                     }
                 };
@@ -6458,7 +6579,7 @@ impl SpatialSketchOutput {
         match entity {
             Ref::Point(id) => self.point(id).map(Curve3::Point),
             Ref::Curve(id) => self.curve(id),
-            Ref::Mid(_) => None,
+            Ref::Mid(_) | Ref::Tip(_) => None,
         }
     }
 

@@ -373,7 +373,7 @@ fn undo_takes_an_axis_back_with_the_step_that_made_it() {
 }
 
 #[test]
-fn the_axes_bound_no_profile_and_are_not_exported() {
+fn the_axes_bound_no_profile() {
     let mut d = with_sketch();
     command(
         &mut d,

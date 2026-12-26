@@ -26,6 +26,8 @@ use super::simulation::{ResultsQuery, results_json};
 use super::simulation_experimental::EXPERIMENTAL_NOTICE;
 // Propeller studies' parts (mitcad#6074).
 use super::simulation_airflow;
+// Cooling studies (mitcad#6431).
+use super::simulation_cooling;
 use super::simulation_propeller as propeller;
 // Pump studies' parts (mitcad#6075).
 use super::simulation_pump as pump;
@@ -35,6 +37,12 @@ use super::simulation_aerodynamics as aerodynamics;
 use super::simulation_transient;
 // Fatigue studies' parts (mitcad#6150).
 use super::simulation_fatigue as fatigue;
+// Vibration studies' parts (mitcad#6433).
+use super::simulation_vibration as vibration;
+// Rubber (mitcad#6434).
+use super::simulation_rubber;
+// Drop studies' parts (mitcad#6432).
+use super::simulation_drop;
 use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::material::MaterialProperties;
@@ -70,6 +78,19 @@ pub(crate) struct Picture {
     /// scale ("0.42 MPa to 61.8 MPa; Deformation ×12.5").
     #[serde(default)]
     legend: Option<String>,
+    /// Values in words, a table under the picture (mitcad#6974): the
+    /// lowest and the highest of what it shows, and each probe's.
+    #[serde(default)]
+    values: Vec<PictureValue>,
+}
+
+/// A row of a picture's table: what the value is of, and the value with its
+/// unit ("Highest", "61.8 MPa").
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PictureValue {
+    name: String,
+    value: String,
 }
 
 /// The report's unit system.
@@ -84,8 +105,8 @@ pub(crate) enum ReportUnits {
 /// A shown unit: its name and its size in the model's unit.
 #[derive(Clone, Copy)]
 pub(super) struct Unit {
-    name: &'static str,
-    size: f64,
+    pub(super) name: &'static str,
+    pub(super) size: f64,
 }
 
 impl Unit {
@@ -95,6 +116,11 @@ impl Unit {
 
     pub(super) fn text(self, model: f64) -> String {
         format!("{} {}", number(self.shown(model)), self.name)
+    }
+
+    /// The square of a length unit.
+    pub(super) fn area(self, model: f64) -> String {
+        format!("{} {}²", number(model / (self.size * self.size)), self.name)
     }
 
     pub(super) fn vector(self, model: &[f64]) -> String {
@@ -117,6 +143,17 @@ pub(super) struct Units {
 const NEWTONS_PER_POUND: f64 = 4.448_221_615_260_5;
 
 impl Units {
+    /// A flow of air (m³/h), in the inch system in cubic feet a minute.
+    pub(super) fn air_flow(&self, value: f64) -> String {
+        // Cubic metres an hour in one of them.
+        const CFM: f64 = 1.699_010_795_52;
+        if self.length.size == 1.0 {
+            format!("{} m³/h", number(value))
+        } else {
+            format!("{} CFM", number(value / CFM))
+        }
+    }
+
     pub(super) fn of(system: ReportUnits) -> Self {
         match system {
             ReportUnits::Metric => Units {
@@ -256,9 +293,10 @@ pub(super) fn report_json<K: Kernel>(
     let current = results["current"].as_bool().unwrap_or(false);
     let mut probes = Vec::new();
     // A study without a mesh has nothing to probe (mitcad#6074,
-    // mitcad#6075), but the air of an airflow study (mitcad#6076).
+    // mitcad#6075), but the air of an airflow study (mitcad#6076) and of a
+    // cooling one (mitcad#6431).
     let kind = setup.study.kind;
-    if solved && (kind.is_meshed() || kind == StudyKind::Airflow) {
+    if solved && (kind.is_meshed() || matches!(kind, StudyKind::Airflow | StudyKind::Cooling)) {
         // The study's probes picked in the view (mitcad#3881) by their
         // names, then the points the query gives.
         let kept = doc.simulation_study(&query.study)?.probes.clone();
@@ -682,6 +720,16 @@ fn kind_words(kind: StudyKind) -> &'static str {
         StudyKind::Fatigue => {
             "Fatigue: the life of the bodies under a static study's loads repeated, by the stress life method"
         }
+        // mitcad#6433.
+        StudyKind::Vibration => {
+            "Vibration: how strongly the bodies shake over a range of frequencies, by their modes"
+        }
+        // mitcad#6432.
+        StudyKind::Drop => {
+            "Drop: the bodies fall on a hard floor or are struck by a hard ball, solved in time"
+        }
+        // mitcad#6431.
+        StudyKind::Cooling => "Cooling: the temperatures of the bodies in still or moving air",
     }
 }
 
@@ -761,6 +809,8 @@ pub(crate) fn report_html(
     if airflow {
         let bodies: Vec<String> = setup.bodies.iter().map(|b| b.name.clone()).collect();
         simulation_airflow::setup_html(&mut out, &study.airflow, &bodies);
+    } else if study.kind == StudyKind::Cooling {
+        simulation_cooling::setup_html(&mut out, setup, &units);
     } else if study.kind == StudyKind::Pump {
         pump::setup_html(&mut out, setup, &units);
     } else if study.kind == StudyKind::Fatigue {
@@ -778,6 +828,9 @@ pub(crate) fn report_html(
         if airflow {
             simulation_airflow::results_html(&mut out, results);
             simulation_airflow::probes_html(&mut out, probes);
+        } else if study.kind == StudyKind::Cooling {
+            simulation_cooling::results_html(&mut out, results, &units);
+            simulation_cooling::probes_html(&mut out, probes);
         } else if study.kind == StudyKind::Pump {
             pump::results_html(&mut out, results, &units);
         } else if study.kind == StudyKind::Fatigue {
@@ -794,7 +847,12 @@ pub(crate) fn report_html(
         out.push_str("<h2>Results</h2>\n");
         results_html(&mut out, results, &units);
         convergence_html(&mut out, results, &units);
-        probes_html(&mut out, probes, &units);
+        if study.kind == StudyKind::Vibration {
+            vibration::results_html(&mut out, &results["vibration"], &units);
+            vibration::probes_html(&mut out, probes, &units);
+        } else {
+            probes_html(&mut out, probes, &units);
+        }
     }
     if !pictures.is_empty() {
         out.push_str("<h2>Pictures</h2>\n");
@@ -819,6 +877,14 @@ pub(crate) fn report_html(
                 escape(&picture.title),
                 escape(&caption)
             );
+            if !picture.values.is_empty() {
+                let rows: Vec<Vec<String>> = picture
+                    .values
+                    .iter()
+                    .map(|row| vec![escape(&row.name), escape(&row.value)])
+                    .collect();
+                table(&mut out, &["Place", "Value"], &rows);
+            }
         }
     }
     out.push_str("</body>\n</html>\n");
@@ -877,6 +943,8 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
         })
         .collect();
     table(out, &header, &rows);
+    // Rubber's laws and their fits (mitcad#6434).
+    simulation_rubber::setup_html(out, setup, units);
 
     let items = |list: Vec<Value>| -> Vec<Vec<String>> {
         list.iter()
@@ -946,13 +1014,21 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
             table(out, &header, &items(conditions));
         }
     }
-    if !matches!(study.kind, StudyKind::Thermal) {
+    // A drop study uses no loads (mitcad#6432).
+    simulation_drop::setup_html(out, setup, units);
+    if !matches!(study.kind, StudyKind::Thermal | StudyKind::Drop) {
         out.push_str("<h3>Loads</h3>\n");
         if loads.is_empty() {
             out.push_str("<p>None.</p>\n");
         } else {
             table(out, &header, &items(loads));
         }
+    }
+    // Every load of a vibration study swings at once, or its supports do
+    // (mitcad#6433).
+    if study.kind == StudyKind::Vibration {
+        vibration::setup_html(out, study, units);
+    } else if !matches!(study.kind, StudyKind::Thermal) {
         out.push_str("<h3>Load cases</h3>\n");
         if study.load_cases.is_empty() {
             out.push_str("<p>One load case of every load at its full value.</p>\n");
@@ -1054,6 +1130,8 @@ fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
     rows.push(vec![
         "Solver".to_owned(),
         match solver["method"].as_str() {
+            // No system of equations is solved (mitcad#6432).
+            _ if study.kind == StudyKind::Drop => "in time, step by step",
             Some("direct") => "direct",
             Some("iterative") => "iterative",
             _ => "direct when its factor fits in memory, iterative otherwise",
@@ -1149,7 +1227,7 @@ fn mesh_html(out: &mut String, results: &Value, units: &Units) {
 }
 
 /// "61.8 MPa at (100, 5, 10) mm".
-fn value_at(value: &Value, unit: Unit, length: Unit) -> String {
+pub(super) fn value_at(value: &Value, unit: Unit, length: Unit) -> String {
     let Some(v) = value["value"].as_f64() else {
         return "–".to_owned();
     };
@@ -1284,11 +1362,15 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
     }
     if !cases.is_empty() && modes.is_none() {
         let nonlinear = results["analysis"].as_str() == Some("nonlinear");
+        // The highest stress of the whole time and the end (mitcad#6432).
+        let in_time = results["drop"].is_object();
         let _ = writeln!(
             out,
             "<h3>{}</h3>",
             if nonlinear {
                 "Load steps"
+            } else if in_time {
+                "Moments"
             } else {
                 "Load cases"
             }
@@ -1343,7 +1425,13 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
             })
             .collect();
         let mut headings = vec![
-            if nonlinear { "Load step" } else { "Load case" },
+            if nonlinear {
+                "Load step"
+            } else if in_time {
+                "Moment"
+            } else {
+                "Load case"
+            },
             "Largest displacement",
             "Largest von Mises stress",
         ];
@@ -1364,6 +1452,10 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
             out.push_str("<p class=\"note\">A plastic body's safety factor is measured from the stress its law starts to yield at. At 1 or below the body yields; the factor does not say how much more load the part carries.</p>\n");
         }
         idealised_html(out, results, units);
+        // The rubber's stretch, the contacts and the force over the squeeze
+        // (mitcad#6434).
+        simulation_rubber::results_html(out, results, units);
+        simulation_drop::results_html(out, results, units);
         // A part as printed (mitcad#5986): its two safety factors' minima
         // and its mass.
         let printed = &results["printed"];
@@ -1907,6 +1999,7 @@ mod tests {
             title: "Von Mises stress".to_owned(),
             src: "data:image/png;base64,AAAA".to_owned(),
             legend: None,
+            values: Vec::new(),
         }];
         let html = report_html(
             &setup(ReportUnits::Metric),
@@ -1955,6 +2048,30 @@ mod tests {
                 .unwrap();
         let html = report_html(&setup(ReportUnits::Metric), None, false, &[], &bare);
         assert!(html.contains("<figcaption>Mesh</figcaption>"));
+    }
+
+    #[test]
+    fn a_picture_has_its_values_in_a_table_under_it() {
+        // mitcad#6974: the lowest and highest values and a probe's, right
+        // after the picture they are of; none for a picture without them.
+        let pictures: Vec<Picture> = serde_json::from_value(json!([
+            {"title": "Stress", "src": "a.png", "values": [
+                {"name": "Lowest", "value": "0.42 MPa"},
+                {"name": "Highest", "value": "61.8 MPa"},
+                {"name": "P1 <tip>", "value": "12.3 MPa"}]},
+            {"title": "Mesh", "src": "b.png"}
+        ]))
+        .unwrap();
+        let html = report_html(&setup(ReportUnits::Metric), None, false, &[], &pictures);
+        assert!(html.contains(
+            "<figcaption>Picture 1: Stress</figcaption></figure>\n<table>\n<tr><th>Place</th><th>Value</th></tr>\n\
+             <tr><td>Lowest</td><td>0.42 MPa</td></tr>\n<tr><td>Highest</td><td>61.8 MPa</td></tr>\n\
+             <tr><td>P1 &lt;tip&gt;</td><td>12.3 MPa</td></tr>\n</table>\n<figure><img src=\"b.png\""
+        ));
+        assert!(
+            html.contains("<figcaption>Picture 2: Mesh</figcaption></figure>\n</body>"),
+            "no table without values"
+        );
     }
 
     #[test]

@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Flip Sketch (mitcad#6971, GitHub mitcad/Mitcad#1980)
+# on sketch-flip.json: a bar with Plane1, a Plane Along Path at Distance 0
+# on its end face x = 0, the plane's normal +x into the bar.
+#   1. As reported: Plane1 selected in the Browser, Create Sketch. The
+#      sketch is seen from the bar's side, looking out of the bar (-x).
+#   2. A line drawn, the Line tool still running; Flip Sketch clicked: the
+#      tool ends, the sketch is turned over (its normal -x, its x axis and
+#      origin kept), one undo step, and the view looks from the other side
+#      at the bar's end face (+x).
+#   3. A second click turns it back, the view too; Undo takes that one step
+#      back, the sketch is turned over again.
+#   4. Redefine Sketch Plane shows its Flip checked (the same state);
+#      cleared and OK, the sketch is turned back; with Flip checked again
+#      and OK, the palette's Look At looks from the flipped side.
+#   5. Sketch3 on a cylinder's side: Flip Sketch is disabled, the reason in
+#      its tooltip.
+# Run by tools/ui-sketch-flip-test.sh (Linux), Floating and Docked.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Create Sketch on the plane at the bar's end.
+expect-ever '^Browser Root/Construction/Plane1 at ' 30
+mark
+click-logged '^Browser Root/Construction/Plane1 at '
+expect-selection 1 0
+command sketch.create
+wait-log '^Sketch started on F3, origin ' 20
+wait-log '^Sketch plane seen from RIGHT [(]along -1 0 0[)]$' 20
+wait-idle
+capture-model-number x0 '{"query":"sketch","uid":"F7"}' frame.x_axis.1
+capture-model-number y0 '{"query":"sketch","uid":"F7"}' frame.y_axis.2
+expect-near ${y0} 1
+
+# 2. A line, then Flip Sketch while its tool runs.
+mark
+command sketch.line
+sketch-click 5 -5
+sketch-click 15 -12
+wait-log '^Added line c[0-9]+ from ' 20
+wait-idle
+expect-widget-property paletteFlipSketch enabled true
+expect-widget-property paletteFlipSketch toolTip 'Turns the sketch over: its normal reversed'
+reveal-widget paletteFlipSketch
+wait-idle
+capture-undo-depth depth
+capture-model-number ox '{"query":"sketch","uid":"F7"}' frame.origin.0
+capture-model-number oy '{"query":"sketch","uid":"F7"}' frame.origin.1
+capture-model-number oz '{"query":"sketch","uid":"F7"}' frame.origin.2
+mark
+click-logged '^Palette Flip Sketch at '
+wait-log '^Sketch tool ended: Line' 20
+wait-log '^Flip Sketch: Sketch4 flipped on; frame origin [(]0, [-0-9.e]+, [-0-9.e]+[)], normal [(]-1, 0, 0[)]$' 20
+wait-log '^Sketch plane seen from LEFT [(]along 1 0 0[)]$' 20
+wait-idle
+expect-undo-depth ${depth} 1
+capture-model-number x1 '{"query":"sketch","uid":"F7"}' frame.x_axis.1
+capture-model-number y1 '{"query":"sketch","uid":"F7"}' frame.y_axis.2
+expect-near ${x1} ${x0}
+expect-near ${y1} -1
+capture-model-number px '{"query":"sketch","uid":"F7"}' frame.origin.0
+capture-model-number py '{"query":"sketch","uid":"F7"}' frame.origin.1
+capture-model-number pz '{"query":"sketch","uid":"F7"}' frame.origin.2
+expect-near ${px} ${ox}
+expect-near ${py} ${oy}
+expect-near ${pz} ${oz}
+
+# 3. Back with a second click; Undo takes only that click back.
+mark
+click-logged '^Palette Flip Sketch at '
+wait-log '^Flip Sketch: Sketch4 flipped off; frame origin [(]0, [-0-9.e]+, [-0-9.e]+[)], normal [(]1, 0, 0[)]$' 20
+wait-log '^Sketch plane seen from RIGHT [(]along -1 0 0[)]$' 20
+wait-idle
+expect-undo-depth ${depth} 2
+capture-model-number y2 '{"query":"sketch","uid":"F7"}' frame.y_axis.2
+expect-near ${y2} 1
+mark
+command edit.undo
+wait-log '^Undo: Redefine Plane of Sketch4$' 20
+wait-idle
+expect-undo-depth ${depth} 1
+capture-model-number y3 '{"query":"sketch","uid":"F7"}' frame.y_axis.2
+expect-near ${y3} -1
+
+# 4. Redefine Sketch Plane's Flip is the same state, and Look At follows it.
+mark
+command sketch.redefine_plane
+wait-log '^Command Redefine Sketch Plane started' 20
+wait-log '^Panel Redefine Sketch Plane input flip at ' 20
+wait-idle
+mark
+click-logged '^Panel Redefine Sketch Plane input flip at '
+wait-log '^Preview Redefine Sketch Plane: ok' 20
+wait-idle
+mark
+button '^OK$'
+wait-log '^Redefined the plane of Sketch4: the same plane, offset 0 mm, x 0 mm, y 0 mm, angle 0 deg; frame ' 20
+wait-log '^Sketch plane seen from RIGHT [(]along -1 0 0[)]$' 20
+wait-idle
+mark
+command sketch.redefine_plane
+wait-log '^Command Redefine Sketch Plane started' 20
+wait-log '^Panel Redefine Sketch Plane input flip at ' 20
+wait-idle
+mark
+click-logged '^Panel Redefine Sketch Plane input flip at '
+wait-log '^Preview Redefine Sketch Plane: ok' 20
+wait-idle
+mark
+button '^OK$'
+wait-log '^Redefined the plane of Sketch4: the same plane, .*, flipped; frame ' 20
+wait-log '^Sketch plane seen from LEFT [(]along 1 0 0[)]$' 20
+wait-idle
+command view.iso
+wait-idle
+reveal-widget paletteFlipSketch
+wait-idle
+mark
+click-logged '^Palette Look At at '
+wait-log '^Sketch plane seen from LEFT [(]along 1 0 0[)]$' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$' 20
+wait-idle
+
+# 5. A sketch on a curved face has no other side.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F6 \(Sketch3\)' 30
+wait-idle
+expect-widget-property paletteFlipSketch enabled false
+expect-widget-property paletteFlipSketch toolTip 'A sketch on a curved face cannot be turned over: the face gives its side'
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

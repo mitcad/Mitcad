@@ -1037,6 +1037,12 @@ impl Annotation {
         .flatten()
     }
 
+    /// [`Annotation::picks`], to change them.
+    pub(super) fn picks_mut(&mut self) -> impl Iterator<Item = &mut MeasurePick> {
+        let plane = self.plane.as_mut().and_then(|p| p.pick.as_mut());
+        std::iter::once(&mut self.a).chain(&mut self.b).chain(plane)
+    }
+
     /// Why the annotation cannot be kept, if it cannot (not its geometry).
     pub(crate) fn check(&self) -> Result<(), String> {
         self.check_fields()

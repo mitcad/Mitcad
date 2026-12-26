@@ -14,19 +14,20 @@ use serde::{Deserialize, Serialize};
 
 use super::base::apply_tool;
 use super::curve_loop::{self, ProfileCurves};
+use super::effects::names_participants;
 use super::path::{self, SketchCurves};
 use super::reference::{Across, ExtentObject};
 use super::sheet_curves::SheetCurves;
 // Surface extrusions (mitcad#455).
 use super::surface_sweeps;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    SketchOutput, ToolUse, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, SketchOutput, ToolUse, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{
     BooleanOp, Bound, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, FaceExtrudeSpec, Kernel,
-    SideEnd, Target, ThinWall, WallLocation,
+    SheetLean, SideEnd, Target, ThinWall, WallLocation,
 };
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
@@ -122,11 +123,17 @@ pub enum Extent<P = ParamId> {
         #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
         taper: Option<P>,
     },
-    /// One side, up to an object (moved by `offset`; positive is longer).
+    /// Up to an object (moved by `offset`; positive is longer), on one side
+    /// or, with `both_sides` (mitcad#6958), as far on the other: every line
+    /// of the extrusion is as long behind the start as it is from the start
+    /// to the object, whichever side the object lies on; the same taper
+    /// both ways.
     ToObject {
         object: Box<ExtentObject>,
         #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
         offset: Option<P>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        both_sides: bool,
         #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
         taper: Option<P>,
     },
@@ -502,10 +509,12 @@ impl<P> ExtrudeDef<P> {
             Extent::ToObject {
                 object,
                 offset,
+                both_sides,
                 taper,
             } => Extent::ToObject {
                 object: object.clone(),
                 offset: map_option("extent.offset", offset, f)?,
+                both_sides: *both_sides,
                 taper: map_option("extent.taper", taper, f)?,
             },
             Extent::ThroughAll { both_sides, taper } => Extent::ThroughAll {
@@ -1329,6 +1338,22 @@ impl FeatureInfo for ExtrudeDef {
     fn new_component(&self) -> bool {
         self.operation == Operation::NewComponent
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        if self.active_cut_scope().is_some() {
+            ChangedBodies::by_scope()
+        } else {
+            ChangedBodies::by_operation(self.operation, &self.participants)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn names_its_bodies(&self) -> bool {
+        names_participants(self.operation, &self.participants) && !self.reads_unnamed_bodies()
+    }
 }
 
 /// One side as evaluation sees it, and its taper.
@@ -1338,6 +1363,8 @@ type SideOf<'a> = (SideView<'a>, Option<ParamId>);
 enum SideView<'a> {
     Distance(ParamId),
     ToObject(&'a ExtentObject, Option<ParamId>),
+    /// Side two as far as side one (mitcad#6958).
+    Mirrored,
     ThroughAll,
     ToNext,
 }
@@ -1925,7 +1952,8 @@ impl ExtrudeDef {
 
     /// [`Self::tool`] for the profile frame `sketch_frame` (a sketch's, or
     /// a body face's or body edges' plane, mitcad#3535), or with `sheet` the
-    /// surface the curves sweep ([`Kernel::extrude_sheet`]); with
+    /// surface the curves sweep ([`Kernel::extrude_sheet`], with a taper
+    /// [`Kernel::extrude_leaning_sheet`], mitcad#6980); with
     /// `edge_pieces` thin walls along those body edges' curves (mitcad#3535,
     /// model space where the original found them, moved by `placement`
     /// with the frame) instead of the sketch curves `thin.curves` names.
@@ -2007,8 +2035,12 @@ impl ExtrudeDef {
             Extent::ToObject {
                 object,
                 offset,
+                both_sides,
                 taper,
-            } => ((SideView::ToObject(object, *offset), *taper), None),
+            } => (
+                (SideView::ToObject(object, *offset), *taper),
+                both_sides.then_some((SideView::Mirrored, *taper)),
+            ),
             Extent::ThroughAll { both_sides, taper } => (
                 (SideView::ThroughAll, *taper),
                 both_sides.then_some((SideView::ThroughAll, *taper)),
@@ -2126,6 +2158,7 @@ impl ExtrudeDef {
                         offset,
                     })
                 }
+                SideView::Mirrored => SideEnd::Mirrored,
                 SideView::ThroughAll => {
                     // A saved explicit scope that names nothing reads no
                     // body (mitcad#4588): its own failure, not the length's.
@@ -2229,29 +2262,29 @@ impl ExtrudeDef {
             return Err("the two extrude distances must add up to more than zero".to_owned());
         }
 
+        // The curves as drawn, and the chains they are swept in.
         let sheet = match sheet {
-            // Where they lie (the surface output's placement is none).
-            Some(Sheet::Curves(curves)) if spatial_sheet => Some(path::sheet_chains(
-                curves.in_space(ctx)?,
-                &frame,
-                self.curves_as_drawn,
-            )?),
-            // As drawn (mitcad#3448): its faces face as its curves run.
-            Some(Sheet::Curves(curves)) if self.curves_as_drawn => Some(path::sheet_chains(
-                curves.curves_on(ctx, &frame)?,
-                &frame,
-                true,
-            )?),
-            Some(Sheet::Curves(curves)) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
+            Some(Sheet::Curves(curves)) => {
+                let drawn = if spatial_sheet {
+                    // Where they lie (the surface output's placement is none).
+                    curves.in_space(ctx)?
+                } else {
+                    curves.curves_on(ctx, &frame)?
+                };
+                // As drawn (mitcad#3448): its faces face as its curves run.
+                let chains = path::sheet_chains(drawn.clone(), &frame, self.curves_as_drawn)?;
+                Some((drawn, chains))
+            }
             // A curve feature's curve (mitcad#5021), where the feature has
             // it now.
-            Some(Sheet::Feature(pieces)) => Some(path::sheet_chains(
+            Some(Sheet::Feature(pieces)) => Some((
                 pieces.to_vec(),
-                &frame,
-                self.curves_as_drawn,
-            )?),
+                path::sheet_chains(pieces.to_vec(), &frame, self.curves_as_drawn)?,
+            )),
             // A profile of curves' chains (mitcad#3212), where they lie.
-            Some(Sheet::Chains(chains)) => Some(path::wall_chains(chains.concat(), &frame)?),
+            Some(Sheet::Chains { chains, drawn }) => {
+                Some((drawn.to_vec(), path::wall_chains(chains.concat(), &frame)?))
+            }
             None => None,
         };
         let spec = ExtrudeFeatureSpec {
@@ -2264,7 +2297,24 @@ impl ExtrudeDef {
             side2,
         };
         match (&sheet, &chains) {
-            (Some(sheet), _) => ctx.kernel.extrude_sheet(&spec, sheet),
+            // Leaning walls (mitcad#6980): the side of each chain a taper
+            // leans to, seen against the sketch normal, or against the
+            // direction for curves out of a sketch's plane. Flip turns
+            // neither.
+            (Some((drawn, chains)), _)
+                if spec.side1.leans() || spec.side2.as_ref().is_some_and(ExtrudeSide::leans) =>
+            {
+                let view = if spatial_sheet { along } else { normal };
+                let lean = SheetLean {
+                    view,
+                    left: chains
+                        .iter()
+                        .map(|chain| path::leans_left(chain, drawn, view))
+                        .collect(),
+                };
+                ctx.kernel.extrude_leaning_sheet(&spec, chains, &lean)
+            }
+            (Some((_, chains)), _) => ctx.kernel.extrude_sheet(&spec, chains),
             (None, Some(chains)) => ctx.kernel.extrude_curves(&spec, chains),
             (None, None) => ctx.kernel.extrude_feature(&spec),
         }
@@ -2355,7 +2405,10 @@ impl ExtrudeDef {
                 &[],
                 &Transform::IDENTITY,
                 uid,
-                Some(Sheet::Chains(&chains)),
+                Some(Sheet::Chains {
+                    chains: &chains,
+                    drawn: &assembled.drawn()?,
+                }),
                 None,
                 None,
             )?);
@@ -2377,8 +2430,12 @@ enum Sheet<'a> {
     /// A curve feature's pieces (mitcad#5021), where the feature has them.
     Feature(&'a [crate::sweeps::PathCurve]),
     /// The loops and open chains of a profile of curves (mitcad#3212),
-    /// where they lie.
-    Chains(&'a [Vec<crate::sweeps::PathCurve>]),
+    /// where they lie, and its curves as they were drawn (whichever way
+    /// the chains run them).
+    Chains {
+        chains: &'a [Vec<crate::sweeps::PathCurve>],
+        drawn: &'a [crate::sweeps::PathCurve],
+    },
 }
 
 // A planar body face as the profile (mitcad#535).
@@ -2427,11 +2484,13 @@ fn check_face_profile(
 
 /// One side of a body face's extrusion as evaluation sees it
 /// (mitcad#2033): a distance (> 0, or any but zero with two sides), up to
-/// an object moved by an offset, through all (both ways alike with
-/// `both`) or To Next (GitHub mitcad/Mitcad#674).
+/// an object moved by an offset, as far as the other side (mitcad#6958),
+/// through all (both ways alike with `both`) or To Next (GitHub
+/// mitcad/Mitcad#674).
 enum FaceSide<'a> {
     Distance(f64),
     ToObject(&'a ExtentObject, f64),
+    Mirrored,
     ThroughAll { both: bool },
     ToNext,
 }
@@ -2520,10 +2579,16 @@ impl ExtrudeDef {
             Extent::ToObject {
                 object,
                 offset,
+                both_sides,
                 taper,
             } => {
                 let offset = offset.map(|id| ctx.param(id)).transpose()?.unwrap_or(0.0);
-                (FaceSide::ToObject(object, offset), None, *taper, None)
+                (
+                    FaceSide::ToObject(object, offset),
+                    both_sides.then_some(FaceSide::Mirrored),
+                    *taper,
+                    both_sides.then_some(*taper).flatten(),
+                )
             }
             // Both ways through all: the same length each way.
             Extent::ThroughAll { both_sides, taper } => (
@@ -2616,7 +2681,7 @@ impl ExtrudeDef {
         let mut way: Option<FaceWay> = None;
         let mut ends = Vec::with_capacity(2);
         for (k, side) in [Some(one), two].into_iter().flatten().enumerate() {
-            if !matches!(side, FaceSide::Distance(_)) && way.is_none() {
+            if !matches!(side, FaceSide::Distance(_) | FaceSide::Mirrored) && way.is_none() {
                 way = Some(self.face_way(ctx, &body, &found, direction, reversed, start)?);
             }
             let end = match side {
@@ -2634,6 +2699,7 @@ impl ExtrudeDef {
                         offset,
                     })
                 }
+                FaceSide::Mirrored => SideEnd::Mirrored,
                 FaceSide::ThroughAll { both } => {
                     let way = way.as_ref().expect("the way of a side through all");
                     let along = if k == 0 {
@@ -2671,7 +2737,7 @@ impl ExtrudeDef {
                     };
                     let bodies = through_bodies(ctx, bodies, all);
                     SideEnd::Target(Bound {
-                        target: next_target(ctx.kernel, bodies, &way.from, way.normal, along)?,
+                        target: next_target(ctx.kernel, bodies, &way.level, way.normal, along)?,
                         offset: 0.0,
                     })
                 }
@@ -2713,7 +2779,11 @@ impl ExtrudeDef {
     /// face's normal, a curved face's direction), and the points the face
     /// may start from, `from`, for through all: the middle of a planar face
     /// moved by the start offset, else the corners of its body's box (a face
-    /// along a direction off its normal starts at points further apart).
+    /// along a direction off its normal starts at points further apart). To
+    /// Next asks only which bodies reach past the start across `normal`: from
+    /// `level`, a planar face's plane whatever the direction, so that a body
+    /// behind the face is no target (the kernel would turn round to it,
+    /// mitcad#6987).
     fn face_way<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -2739,10 +2809,12 @@ impl ExtrudeDef {
                 None => return Err("there are no bodies to extrude through".to_owned()),
             },
         };
+        let level = plane.map_or_else(|| from.clone(), |plane| vec![shift(plane.origin)]);
         Ok(FaceWay {
             along,
             normal,
             from,
+            level,
         })
     }
 }
@@ -2752,6 +2824,7 @@ struct FaceWay {
     along: [f64; 3],
     normal: [f64; 3],
     from: Vec<[f64; 3]>,
+    level: Vec<[f64; 3]>,
 }
 
 /// The bodies a side through all reaches past: `bodies` (all bodies when

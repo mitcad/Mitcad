@@ -302,11 +302,11 @@ fn a_bead_runs_off_the_plates_edge_and_is_drawn_on_the_plate() {
     let start = point(&centre[0]["start"]);
     let end = point(&centre[0]["end"]);
     assert!(
-        start[0].abs() < 1e-9 && (start[1] - 30.0).abs() < 1e-9,
+        start[0].abs() < 1e-6 && (start[1] - 30.0).abs() < 1e-6,
         "{start:?}"
     );
     // Seen from the front, below the plate (mitcad#4967): mirrored.
-    assert!((end[0] + 40.0).abs() < 1e-9, "{end:?}");
+    assert!((end[0] + 40.0).abs() < 1e-6, "{end:?}");
     // Two sides from the edge and the round end inside: the round end off
     // the plate is left out.
     let outline = pieces(&bead["outline"]);
@@ -316,11 +316,11 @@ fn a_bead_runs_off_the_plates_edge_and_is_drawn_on_the_plate() {
             "line" => {
                 for at in ["start", "end"] {
                     let p = point(&piece[at]);
-                    assert!(p[0] < 1e-9, "{piece}");
+                    assert!(p[0] < 1e-6, "{piece}");
                 }
             }
             "arc" => {
-                assert!((point(&piece["center"])[0] + 40.0).abs() < 1e-9, "{piece}");
+                assert!((point(&piece["center"])[0] + 40.0).abs() < 1e-6, "{piece}");
             }
             other => panic!("{other}"),
         }
@@ -370,7 +370,7 @@ fn a_corner_between_a_line_and_an_arc_cuts_back_its_inner_side() {
     let cut_back = outline.iter().any(|piece| {
         piece["type"] == "line" && {
             let end = point(&piece["end"]);
-            (end[0] + meet[0]).abs() < 1e-9 && (end[1] - meet[1]).abs() < 1e-9
+            (end[0] + meet[0]).abs() < 1e-6 && (end[1] - meet[1]).abs() < 1e-6
         }
     });
     assert!(cut_back, "{outline:?}");

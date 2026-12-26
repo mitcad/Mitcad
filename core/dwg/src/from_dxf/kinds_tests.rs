@@ -16,7 +16,7 @@ use crate::to_dxf::convert;
 
 /// A square region's modeler data in the text form (10 by 10 at the
 /// origin).
-const SQUARE: &str = "700 0 1 0\n\
+pub(super) const SQUARE: &str = "700 0 1 0\n\
 14 MitCad testing 7 ASM 7.0 24 Mon Jan 01 00:00:00 2024\n\
 1 9.9999999999999995e-007 1e-010\n\
 body $-1 -1 $-1 $1 $-1 $-1 #\n\
@@ -52,7 +52,7 @@ const REVISION: &str = "{0123ABCD-89EF-4567-8899-AABBCCDDEEFF}";
 
 /// A body in the binary form: its magic and bytes of every value (what a
 /// modeller reads in them is not the file's matter).
-fn binary_body() -> Vec<u8> {
+pub(super) fn binary_body() -> Vec<u8> {
     let mut body = b"ASM BinaryFile4".to_vec();
     body.extend((0..5000u32).map(|k| (k * 7 % 256) as u8));
     body

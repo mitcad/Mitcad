@@ -180,6 +180,28 @@ bool MainWindow::isPrintBedFace(const SelectionItem& face, const QStringList& be
   return false;
 }
 
+void MainWindow::addSimulationResultEntries(QMenu& menu, QStringList& entries) {
+  if (m_mode != Mode::Idle || m_session || m_simulationShown.empty()) {
+    return;
+  }
+  menu.addSeparator();
+  if (QAction* hide = m_registry->action(QStringLiteral("simulate.hide_results"))) {
+    menu.addAction(hide);
+    entries << hide->text().remove(QLatin1Char('&'));
+  }
+  if (simulationMeshEdgesOffered()) {
+    QAction* edges = new QAction(themeIcon(QStringLiteral("grid")), tr("Mesh Edges"), &menu);
+    edges->setCheckable(true);
+    edges->setChecked(simulationMeshEdgesShown());
+    connect(edges, &QAction::triggered, &menu, [this] { toggleSimulationMeshEdges(); });
+    menu.addAction(edges);
+    entries << edges->text();
+    if (edges->isChecked()) {
+      qDebug().noquote() << "Context menu checked: Mesh Edges";
+    }
+  }
+}
+
 void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const SelectionItem& picked) {
   const auto add = [&menu, &entries](QAction* action) {
     if (menu.actions().contains(action)) {
@@ -192,6 +214,17 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     QAction* action = new QAction(themeIcon(icon), text, &menu);
     connect(action, &QAction::triggered, &menu, std::move(call));
     add(action);
+  };
+  // The system's key of the entry added last beside it (mitcad#6585); the
+  // window takes the key itself (clipboardKey). Logged as "Context menu
+  // keys: Copy Ctrl+C", for the UI tests.
+  const auto keyOfLast = [&menu](QKeySequence::StandardKey key) {
+    QAction* action = menu.actions().constLast();
+    action->setShortcut(QKeySequence(key));
+    action->setShortcutContext(Qt::WidgetShortcut);
+    action->setShortcutVisibleInContextMenu(true);
+    qDebug().noquote() << QStringLiteral("Context menu keys: %1 %2")
+                              .arg(action->text(), action->shortcut().toString(QKeySequence::PortableText));
   };
   const auto addSubmenu = [&menu, &entries](const Submenu& submenu) {
     menu.addMenu(submenu.menu());
@@ -258,6 +291,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     // Paste.
     if (m_controller != nullptr && !windowReadOnly() && m_controller->offersPaste()) {
       addCall(QStringLiteral("paste"), tr("Paste"), [this] { m_controller->pasteHere(); });
+      keyOfLast(QKeySequence::Paste);
     }
     add(m_registry->action(QStringLiteral("edit.undo")));
     return;
@@ -294,6 +328,14 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     if (def->kind == CommandDef::Kind::Feature && def->offeredAtTop && isAvailable(*def) &&
         def->offeredAtTop(selection)) {
       atTop.append(def.get());
+      continue;
+    }
+    // An action that says which items it takes (Flatten Board and Bend
+    // Again on a bent board): the selection alone completes it.
+    if (def->kind == CommandDef::Kind::Action && def->offeredFor) {
+      if (isAvailable(*def) && def->offeredFor(selection)) {
+        fitting[static_cast<int>(kindOf(*def))].append({def.get(), true});
+      }
       continue;
     }
     const InputDef* input = def->primarySelection();
@@ -750,6 +792,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // are, for a Paste in this design or another open one.
   if (m_controller != nullptr && BrowserController::offersCopy(selection)) {
     addCall(QStringLiteral("copy"), tr("Copy"), [this, selection] { m_controller->copyItems(selection); });
+    keyOfLast(QKeySequence::Copy);
   }
   // A feature selected as its faces (mitcad#28) has no row of its own.
   if (selection.size() == 1 && first.kind != SelectKind::Feature && (onBody(first) || !feature.isEmpty())) {
@@ -757,16 +800,20 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   }
   // A linked design's occurrence, or a body of it (mitcad#1416): opened in
   // a tab of its own, its file read again now, or every linked design's.
-  if (selection.size() == 1 && (first.kind == SelectKind::Component || onBody(first))) {
-    const QString component =
-        first.kind == SelectKind::Component ? first.owner : m_snapshot.bodies.value(first.owner).component;
+  if (const QString component = selectedComponent(m_snapshot, selection); !component.isEmpty()) {
+    // Open Linked Design, as its command decides it (mitcad#6574): also for
+    // a component inside a design linked with its components, below.
+    const QString design = linkedDesignToOpen(m_snapshot, component,
+                                              [this](const QString& link) { return linkWithoutAccess(link); });
+    if (!design.isEmpty()) {
+      addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, design] { openLinkedDesign(design); });
+    }
     for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
-      if (!component.isEmpty() && c.uid == component && c.linked && !c.library) {
+      if (c.uid == component && c.linked && !c.library) {
         // A MitCad Cloud file the user cannot read: as saved (mitcad#1957).
         if (linkWithoutAccess(c.link)) {
           break;
         }
-        addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, component] { openLinkedDesign(component); });
         if (!windowReadOnly()) {
           // Its design edited inside this one (mitcad#2321).
           addCall(QStringLiteral("edit"), tr("Edit in Place"), [this, component] { editInPlace(component); });
@@ -799,14 +846,12 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     }
     // A component inside a design linked with its components, or a body of
     // it (mitcad#3894): the linked design that owns it opened in a tab of
-    // its own, or edited here with this component active (mitcad#3657).
+    // its own (above), or edited here with this component active
+    // (mitcad#3657).
     const QString owner = linkedSourceOwner(m_snapshot, component);
     if (!owner.isEmpty() && owner != component) {
       const LinkedSourceCommands commands = linkedSourceCommands(
           m_snapshot, owner, windowReadOnly(), [this](const QString& link) { return linkWithoutAccess(link); });
-      if (commands.open) {
-        addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, owner] { openLinkedDesign(owner); });
-      }
       if (commands.editInPlace) {
         addCall(QStringLiteral("edit"), tr("Edit in Place"), [this, component] { editInPlace(component); });
       }

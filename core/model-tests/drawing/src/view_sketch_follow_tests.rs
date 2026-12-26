@@ -21,6 +21,10 @@
 //! the hole; a circle stays whole when edited; a rectangle is four lines
 //! in one undo step, a snapped corner's reference kept by its two lines;
 //! circle and rectangle are in the SVG, DXF, PDF and DWG files.
+//!
+//! References that lead back to their own line (mitcad#6719): refused by
+//! the commands, broken in words when a file holds them; a line on another
+//! line's end follows it.
 
 use std::f64::consts::TAU;
 
@@ -38,13 +42,13 @@ use mitcad_model_drawing::annotate::SketchItem;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 /// The plate's width (y) and thickness, the hole's radius, mm.
-const WIDE: f64 = 30.0;
+pub(super) const WIDE: f64 = 30.0;
 const THICK: f64 = 5.0;
 const HOLE: f64 = 3.0;
 
-type Line = ([f64; 2], [f64; 2]);
+pub(super) type Line = ([f64; 2], [f64; 2]);
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(super) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
@@ -65,23 +69,23 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-fn added(doc: &mut Document<MockKernel>, cmd: Value) -> u64 {
+pub(super) fn added(doc: &mut Document<MockKernel>, cmd: Value) -> u64 {
     let result = command(doc, cmd);
     result["annotation"]
         .as_u64()
         .unwrap_or_else(|| panic!("{result}"))
 }
 
-fn point(value: &Value) -> [f64; 2] {
+pub(super) fn point(value: &Value) -> [f64; 2] {
     [value[0].as_f64().unwrap(), value[1].as_f64().unwrap()]
 }
 
 /// Within 0.000001 mm.
-fn at(p: [f64; 2], q: [f64; 2]) -> bool {
+pub(super) fn at(p: [f64; 2], q: [f64; 2]) -> bool {
     (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-6
 }
 
-fn sheet(doc: &Document<MockKernel>) -> Value {
+pub(super) fn sheet(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone()
 }
 
@@ -127,12 +131,12 @@ fn hatch_lines(doc: &Document<MockKernel>, id: Option<u64>) -> Vec<Line> {
 
 /// Where the top view puts the model's origin on the sheet: its place,
 /// which stays when the design changes.
-fn origin(doc: &Document<MockKernel>) -> [f64; 2] {
+pub(super) fn origin(doc: &Document<MockKernel>) -> [f64; 2] {
     point(&sheet(doc)["views"][0]["place"])
 }
 
 /// Where the top view at 1:1 from `origin` puts the model's (x, y).
-fn on(origin: [f64; 2], p: [f64; 2]) -> [f64; 2] {
+pub(super) fn on(origin: [f64; 2], p: [f64; 2]) -> [f64; 2] {
     [origin[0] + p[0], origin[1] + p[1]]
 }
 
@@ -151,7 +155,7 @@ fn hole_def(center: [f64; 2]) -> Value {
         "diameter": 2.0 * HOLE, "extent": {"type": "distance", "depth": THICK}})
 }
 
-fn edge_names(doc: &Document<MockKernel>) -> Vec<String> {
+pub(super) fn edge_names(doc: &Document<MockKernel>) -> Vec<String> {
     let body: BodyUid = "F2.b0".parse().unwrap();
     doc.kernel()
         .edges(doc.body_shape(body).unwrap())
@@ -166,7 +170,7 @@ fn edge_names(doc: &Document<MockKernel>) -> Vec<String> {
 /// (c1 along y 0 from the origin, counter-clockwise), at its top (`end`),
 /// its bottom (`start`) or upright where two sides meet; the hole's edges
 /// its rim.
-fn set_geometry(doc: &Document<MockKernel>, length: f64, hole: [f64; 2]) {
+pub(super) fn set_geometry(doc: &Document<MockKernel>, length: f64, hole: [f64; 2]) {
     let corners = [[0.0, 0.0], [length, 0.0], [length, WIDE], [0.0, WIDE]];
     let names = edge_names(doc);
     let mut curves = doc.kernel().edge_curves.borrow_mut();
@@ -218,7 +222,7 @@ fn set_geometry(doc: &Document<MockKernel>, length: f64, hole: [f64; 2]) {
 /// The plate 40 x 30 x 5 with its hole at (20, 15), the top view of
 /// Drawing1 (view 1) at 1:1; with `drawn_hole` the view draws the hole's
 /// rim too (the mock's projection draws the boxes' edges only).
-fn plate(drawn_hole: bool) -> Document<MockKernel> {
+pub(super) fn plate(drawn_hole: bool) -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     doc.kernel().measures_selections.set(true);
     if drawn_hole {
@@ -255,7 +259,7 @@ fn plate(drawn_hole: bool) -> Document<MockKernel> {
 
 /// A line in the top view from the plate's corner at (0, 30) to the middle
 /// of its edge along y 0, each end snapped: the line and the two snaps.
-fn referenced_line(doc: &mut Document<MockKernel>) -> (u64, Value, Value) {
+pub(super) fn referenced_line(doc: &mut Document<MockKernel>) -> (u64, Value, Value) {
     let o = origin(doc);
     let corner = snap(doc, on(o, [0.4, WIDE - 0.4]));
     let middle = snap(doc, on(o, [20.3, 0.4]));
@@ -1004,4 +1008,167 @@ fn circles_and_rectangles_are_in_the_exported_files() {
     let file = mitcad_dwg::read(&bytes).unwrap();
     assert!(file.failed.is_empty(), "{:?}", file.failed);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A reference to an end (`start` or `end`) of the drawn line `line`, on
+/// the edge `of` refers to.
+fn line_end(line: u64, end: &str, of: &Value) -> Value {
+    json!({"body": of["pick"]["body"], "edge": of["pick"]["edge"], "point": end,
+           "drawn": {"kind": "view_line", "line": line}})
+}
+
+/// The line of [`referenced_line`] and one from its second end, which it
+/// refers to, to a free point; what the first line's ends snapped to.
+fn line_on_a_line(doc: &mut Document<MockKernel>) -> (u64, u64, Value, Value) {
+    let o = origin(doc);
+    let (first, corner, middle) = referenced_line(doc);
+    let second = added(
+        doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
+               "points": [middle["at"], on(o, [30.0, 10.0])],
+               "refs": [line_end(first, "end", &middle), null]}),
+    );
+    (first, second, corner, middle)
+}
+
+/// Whether a message says that a line refers back to itself, in words.
+fn says_back_to_itself(error: &str) -> bool {
+    error.contains("refer")
+        && error.contains("back to itself")
+        && !error.contains("F2")
+        && !error.contains("E{")
+        && !error.chars().any(|c| c.is_ascii_digit())
+}
+
+#[test]
+fn a_line_on_another_lines_end_follows_it() {
+    let mut doc = plate(false);
+    let o = origin(&doc);
+    let (first, second, _, middle) = line_on_a_line(&mut doc);
+    let entry = annotation(&doc, second);
+    assert_eq!(entry["from_ref"], line_end(first, "end", &middle));
+    assert_eq!(entry["broken"], false, "{entry}");
+    // The plate longer: the first line's end on the edge's new middle, the
+    // second line from there.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "length", "value": 60}),
+    );
+    set_geometry(&doc, 60.0, [20.0, 15.0]);
+    for id in [first, second] {
+        let entry = annotation(&doc, id);
+        assert_eq!(entry["broken"], false, "{entry}");
+    }
+    let (from, to) = drawn_line(&doc, second);
+    assert!(at(from, on(o, [30.0, 0.0])), "{from:?}");
+    assert!(at(to, on(o, [30.0, 10.0])), "{to:?}");
+}
+
+#[test]
+fn a_reference_that_leads_back_to_its_own_line_is_refused() {
+    // mitcad#6719: following such a reference had no end.
+    let mut doc = plate(false);
+    let o = origin(&doc);
+    let (first, second, corner, middle) = line_on_a_line(&mut doc);
+    let before = doc.to_json();
+    let to_ref = |to: Value| {
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": first,
+               "points": [corner["at"], middle["at"]], "refs": [corner["pick"], to]})
+    };
+    // Its own end; the start of the line that refers to its end.
+    for to in [
+        line_end(first, "end", &middle),
+        line_end(second, "start", &middle),
+    ] {
+        let error = refused(&mut doc, to_ref(to));
+        assert!(says_back_to_itself(&error), "{error}");
+        assert!(error.contains("second end"), "{error}");
+    }
+    // A new line's own end, and a new rectangle's corner on the end of its
+    // own last side, by the numbers they are about to get.
+    let new = second + 1;
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
+               "points": [middle["at"], on(o, [30.0, 20.0])],
+               "refs": [line_end(new, "start", &middle), null]}),
+    );
+    assert!(says_back_to_itself(&error), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
+               "type": "rectangle", "points": [middle["at"], on(o, [30.0, 20.0])],
+               "refs": [line_end(new + 3, "end", &middle), null]}),
+    );
+    assert!(says_back_to_itself(&error), "{error}");
+    assert_eq!(
+        doc.to_json(),
+        before,
+        "a refused reference changed something"
+    );
+}
+
+/// A design's file with the references of drawn lines set by `edit`, which
+/// gets the first view's drawn items, opened as saved.
+fn opened_with(doc: &Document<MockKernel>, edit: impl Fn(&mut Vec<Value>)) -> Document<MockKernel> {
+    let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    edit(
+        file["drawings"][0]["sheets"][0]["views"][0]["sketch"]
+            .as_array_mut()
+            .unwrap(),
+    );
+    let mut opened = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
+    opened.kernel().measures_selections.set(true);
+    command(&mut opened, json!({"cmd": "recompute"}));
+    opened.kernel().lists_geometry.set(true);
+    set_geometry(&opened, 40.0, [20.0, 15.0]);
+    opened
+}
+
+#[test]
+fn a_file_whose_lines_refer_back_to_themselves_opens_and_says_so() {
+    // mitcad#6719: drawing such a sheet had no end.
+    let mut doc = plate(false);
+    let o = origin(&doc);
+    let (first, second, _, middle) = line_on_a_line(&mut doc);
+    // A third line on the first one's start.
+    let third = added(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
+               "points": [on(o, [0.0, WIDE]), on(o, [10.0, 20.0])],
+               "refs": [line_end(first, "start", &middle), null]}),
+    );
+    let placed = [first, second, third].map(|id| drawn_line(&doc, id));
+    // The first line's second end on itself, then on the second line's
+    // start, which is on it.
+    for (to, broken) in [
+        (line_end(first, "end", &middle), vec![first]),
+        (line_end(second, "start", &middle), vec![first, second]),
+    ] {
+        let opened = opened_with(&doc, |items| {
+            let item = items.iter_mut().find(|i| i["id"] == first).unwrap();
+            item["to_ref"] = to.clone();
+        });
+        assert_eq!(annotation(&opened, first)["to_ref"], to, "read as written");
+        for (id, (a, b)) in [first, second, third].into_iter().zip(placed) {
+            // Each drawn where it was placed; only the loop's are broken.
+            let (from, end) = drawn_line(&opened, id);
+            assert!(at(from, a) && at(end, b), "{id}: {from:?} {end:?}");
+            let entry = annotation(&opened, id);
+            assert_eq!(entry["broken"], broken.contains(&id), "{entry}");
+            if broken.contains(&id) {
+                assert_eq!(entry["level"], "warning", "{entry}");
+                let error = entry["error"].as_str().unwrap();
+                assert!(says_back_to_itself(error), "{error}");
+                assert!(error.contains("drawn where it was placed"), "{error}");
+            }
+        }
+        // A dimension's click near the loop still finds what is there.
+        let near = query(
+            &opened,
+            json!({"query": "drawing_pick", "drawing": "D1", "view": 1, "type": "linear",
+                   "at": on(o, [20.3, 0.4])}),
+        );
+        assert!(near["pick"].is_object(), "{near}");
+    }
 }

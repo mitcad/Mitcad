@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamToolLibraryDialog.cpp app/cam/CamToolEditor.cpp app/cam/CamLibrariesDialog.cpp
-# check-all sources: core/model/src/cam/tool_library.rs core/model/src/cam/tool_files.rs core/model/src/document/cam/tool_libraries.rs
+# check-all sources: core/model/src/cam/tool_library.rs core/model-cam/src/cam/tool_files.rs core/model-cam/src/document/cam/tool_libraries.rs
 # check-all sources: resources/cam/tools/mitcad-turning-metric.json tools/ui-scripts/cam-lathe-tool-library.mitcad-ui
 # Lathe tools in the standard tool libraries (docs/cam.md, "Standard tool
 # libraries and tool cribs"), the input script

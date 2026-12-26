@@ -4,7 +4,6 @@
 #include <memory>
 #include <utility>
 
-#include <QApplication>
 #include <QCheckBox>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -20,6 +19,8 @@
 #include <QtLogging>
 
 #include "../framework/BackgroundCheck.hpp"
+#include "../framework/DeliveryWait.hpp"
+#include "../framework/ModelBusyDrop.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/TrialIdentity.hpp"
 #include "CloudLinkData.hpp"
@@ -179,6 +180,10 @@ void LinkReceiver::setHandler(std::function<void(const QString&, Source)> handle
   schedule();
 }
 
+void LinkReceiver::setBusy(std::function<bool()> busy) {
+  m_busy = std::move(busy);
+}
+
 void LinkReceiver::schedule() {
   if (!m_handler || m_pending.isEmpty() || m_scheduled) {
     return;
@@ -192,15 +197,15 @@ void LinkReceiver::deliverNext() {
   if (!m_handler || m_pending.isEmpty()) {
     return;
   }
-  if (QApplication::activeModalWidget() != nullptr) {
-    // A dialog waits for an answer (another link's question too).
+  if (deliveryWaits(this, m_busy, [this] { deliverNext(); })) {
+    // A dialog waits for an answer (another link's question too), or a
+    // design is opening (mitcad#6763).
     m_scheduled = true;
-    QTimer::singleShot(200, this, [this] { deliverNext(); });
     return;
   }
   const Pending next = m_pending.takeFirst();
   schedule();
-  m_handler(next.link, next.source);
+  dropWhenModelBusy(QStringLiteral("a link to open"), [&] { m_handler(next.link, next.source); });
 }
 
 bool forwardLink(const QString& link, QString* why) {

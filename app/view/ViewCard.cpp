@@ -7,13 +7,6 @@
 #include <cstddef>
 #include <cstring>
 
-#include <QColor>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPalette>
-#include <QPen>
-#include <QRectF>
-
 #include <Graphic3d_AlphaMode.hxx>
 #include <Graphic3d_ArrayOfTriangles.hxx>
 #include <Graphic3d_AspectFillArea3d.hxx>
@@ -28,17 +21,6 @@
 #include <gp_Pnt2d.hxx>
 
 namespace mitcad {
-
-void drawViewCard(QPainter& painter, const QRectF& rect, const QPalette& palette) {
-  QColor background = palette.color(QPalette::Window);
-  background.setAlpha(235);
-  QPainterPath path;
-  path.addRoundedRect(rect, 6.0, 6.0);
-  painter.fillPath(path, background);
-  painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
-  painter.setBrush(Qt::NoBrush); // only its border: not the marker's dot's colour
-  painter.drawPath(path);
-}
 
 void ViewCard::setImage(const QImage& image, const QPoint& origin) {
   const QImage straight = image.convertToFormat(QImage::Format_ARGB32);

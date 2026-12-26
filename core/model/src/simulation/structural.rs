@@ -70,7 +70,9 @@ use serde::{Deserialize, Serialize};
 
 use super::conditions;
 use super::mesher::AnalysisBody;
-use super::problem::{BodyInput, join_bodies, solver_settings, static_problem};
+use super::problem::{
+    BodyInput, SizedBy, join_bodies, solve_error, solver_settings, static_problem,
+};
 use super::{Entities, GLOBAL_AXES, LoadSpec, SimulationStudy, StudyKind, SupportSpec};
 use crate::ids::BodyUid;
 
@@ -2646,7 +2648,7 @@ pub fn solve_structural(
     let names: Vec<String> = solids.iter().map(|b| b.name.clone()).collect();
     let built = build(study, solids, &idealised, control)?;
     let solved = mitcad_fea::solve_structure(&built.problem, &solver_settings(study), control)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| solve_error(e, SizedBy::Elements))?;
     let problem = &built.problem;
     // The solid bodies' cases as a static solution's.
     let mut cases = Vec::with_capacity(solved.cases.len());
@@ -2731,6 +2733,8 @@ pub fn solve_structural(
         // Topology optimisation (mitcad#3281).
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     })
 }
 

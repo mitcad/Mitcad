@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# A click on the distance dimension Offset's own applied preview made, while
+# Offset Position has the keyboard (mitcad#6714), on
+# sketch-preview-dimension-insert.json's Sketch1: a circle of radius 5 about
+# (-22, -10) and a line whose 10 mm length dimension, the sketch's only one,
+# has its value at (-25, 16).
+#   1. Offset on the circle, "6 mm" typed into Offset Position. The sketch's
+#      own dimension under the pointer is highlighted with its tooltip; the
+#      previewed one is not. A click on the previewed one inserts nothing:
+#      the field and the preview stay, and the status line says why.
+#   2. "2*" typed into the field, a click on the sketch's own dimension:
+#      its name goes in as before ("2*d1"), the preview follows, and OK
+#      makes the copy.
+# The wrapper replaces ENTER_SKETCH with the frontend's timeline activation.
+# Run by tools/ui-sketch-preview-dimension-insert-test.sh.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+capture own '^Dimension (k[0-9]+) text at '
+
+# 1. The previewed distance clicked.
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-idle
+mark
+sketch-click -25.536 -13.536
+wait-log '^Offset Curves: 1 sketch curve '
+wait-log '^Preview Offset: ok'
+wait-idle
+mark
+type-in '^Panel Offset input distance at ' '6 mm'
+wait-log '^Parameter labels for Offset: '
+wait-log '^Preview Offset: ok'
+wait-idle
+# The places of the dimensions' values are logged when the view changes: the
+# preview's dimension is the sketch's last.
+mark
+wheel 50 50 -1
+wait-idle
+capture made '^Dimension (k[0-9]+) text at '
+mark
+sketch-move -25 16
+wait-log '^Sketch dimension for the panel.s field hovered: ${own}$'
+wait-log '^Dimension tooltip ${own}: d[0-9]+ = 10'
+mark
+hover-logged '^Dimension ${made} text at '
+wait-log '^Sketch dimension for the panel.s field hovered: none$'
+mark
+click-logged '^Dimension ${made} text at '
+wait-log '^Offset: dimension ${made} of F1 not taken: Offset: this dimension is part of the preview\. It can be picked once OK has made it\.$'
+wait-log '^Message band: hint Offset: this dimension is part of the preview\. It can be picked once OK has made it\.$'
+wait-idle
+expect-no-log '^Sketch dimension k[0-9]+ inserted'
+expect-no-log '^Panel Offset input distance: inserted'
+expect-no-log '^Preview Offset: '
+expect-no-log '^Offset Curves: '
+expect-input-text distance '^6 mm$'
+
+# 2. The sketch's own dimension goes in as before.
+mark
+type-in '^Panel Offset input distance at ' '2*'
+wait-idle
+mark
+sketch-click -25 16
+wait-log '^Sketch dimension ${own} inserted into Offset distance: d[0-9]+$'
+capture name '^Sketch dimension k[0-9]+ inserted into Offset distance: (d[0-9]+)$'
+expect-log '^Panel Offset input distance: inserted ${name}, now 2[*]${name}$'
+wait-log '^Preview Offset: ok'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 2[*]${name}$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|^Dimension tooltip ${made}: |TestDriver: FAIL'

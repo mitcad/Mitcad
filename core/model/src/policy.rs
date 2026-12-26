@@ -20,7 +20,9 @@
 //!   (a linked component's, or a component of a design linked with its
 //!   components) is the link's, not a modelling feature of the owner: a
 //!   linked design whose root or sub-assembly has the Assembly policy
-//!   keeps that policy here.
+//!   keeps that policy here. So is everything else a link brings: the
+//!   features of a linked component, which is read only, and the
+//!   components its design places (mitcad#6600).
 //! - Sketch attachment: a sketch whose plane is another owner's face or
 //!   plane (its `plane_link`) needs both its own owner's
 //!   `attach_to_others` and the other owner's `attachments_from_others`.
@@ -68,6 +70,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::assembly::Assembly;
+use crate::features::feature_links::{FeatureLink, LinkKind};
 use crate::features::{FeatureDef, FeatureEntry, PatternObjects};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::links::{OccurrenceLink, OccurrenceLinkExt};
@@ -527,7 +530,8 @@ pub fn containment<P>(def: &FeatureDef<P>) -> Option<Setting> {
 
 /// Whether a feature is a construction plane, axis or point: an assembly
 /// may hold them (mitcad#3657).
-pub(crate) fn is_datum<P>(def: &FeatureDef<P>) -> bool {
+#[doc(hidden)]
+pub fn is_datum<P>(def: &FeatureDef<P>) -> bool {
     matches!(
         def,
         FeatureDef::ConstructionPlane(_)
@@ -565,111 +569,48 @@ fn holds_linked_bodies(assembly: &Assembly, entry: &FeatureEntry) -> bool {
     }
 }
 
-/// Whether a feature came with its component's link: its base feature, or
-/// a sketch or construction feature of the linked design read with it
-/// (mitcad#3537). A Drawing Only linked component (mitcad#5815) keeps what
-/// its design brings, as the design holds it.
+/// Whether a feature came with its component's link. A linked component is
+/// read only, so everything in it did: its base feature or derived part,
+/// the sketches and construction geometry of the linked design (mitcad#3537),
+/// its joints and mount frames. They come as that design holds them,
+/// whatever policy the linked component has from it (Drawing Only,
+/// mitcad#5815; any, mitcad#6600).
 fn comes_with_link(assembly: &Assembly, entry: &FeatureEntry) -> bool {
     holds_linked_bodies(assembly, entry)
         || assembly
             .component(entry.component)
-            .and_then(|c| c.link.as_ref())
-            .and_then(|link| link.references.as_ref())
-            .is_some_and(|r| r.items.iter().any(|item| item.feature == entry.uid))
+            .is_some_and(|c| c.link.is_some())
 }
 
-/// Whether a link attaches a sketch (its plane) or references geometry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LinkKind {
-    Attachment,
-    Reference,
+/// The occurrences that came with a linked design's components
+/// (mitcad#2209): placed by that design, so the policy the linked
+/// component has from it does not govern them here (mitcad#6600).
+fn placed_by_links(assembly: &Assembly) -> BTreeSet<OccurrenceUid> {
+    assembly
+        .components
+        .iter()
+        .filter_map(|c| c.link.as_ref()?.tree.as_ref())
+        .flat_map(|tree| tree.occurrences.iter().map(|o| o.occurrence))
+        .collect()
 }
 
 /// Whether a feature links to other components' geometry (the recompute's
 /// workers leave it to the recompute, mitcad#842).
 pub(crate) fn links_other_components(def: &FeatureDef) -> bool {
-    !links(def).is_empty()
+    links(def).next().is_some()
 }
 
 /// Every link of a feature to other components' geometry, attachments and
 /// references alike (mitcad#3288: the Browser's geometry link markers).
-pub(crate) fn feature_links(def: &FeatureDef) -> Vec<&OccurrenceLink> {
-    links(def).into_iter().map(|(_, link)| link).collect()
+#[doc(hidden)]
+pub fn feature_links(def: &FeatureDef) -> Vec<&OccurrenceLink> {
+    links(def).map(|link| link.link).collect()
 }
 
-/// The links of a feature to other components' geometry.
-fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
-    let references: Vec<&OccurrenceLink> = match def {
-        FeatureDef::Sketch(s) => s
-            .projections
-            .iter()
-            .filter_map(|p| p.link.as_ref())
-            .collect(),
-        // A 3D sketch's linked reference records (mitcad#1543), its points'
-        // faces too (mitcad#1549).
-        FeatureDef::SpatialSketch(s) => s
-            .attachments()
-            .map(|(_, _, source)| source)
-            .chain(s.reference_curves().map(|(_, source)| source))
-            .chain(s.face_records().map(|(_, _, source)| source))
-            .filter_map(|source| source.link())
-            .collect(),
-        FeatureDef::Combine(c) => c.links().map(|(_, link)| link).collect(),
-        FeatureDef::Sweep(s) => s.body_links.values().collect(),
-        FeatureDef::SplitBody(s) => s.tool_links.values().collect(),
-        FeatureDef::Extrude(x) => x.object_links.values().collect(),
-        FeatureDef::Revolve(r) => r.object_links.values().collect(),
-        FeatureDef::ConstructionPlane(p) => p
-            .links
-            .values()
-            .chain(p.datum_links.values())
-            .chain(p.origin_links.values())
-            .collect(),
-        FeatureDef::ConstructionAxis(a) => a.links.values().chain(a.datum_links.values()).collect(),
-        FeatureDef::ConstructionPoint(p) => {
-            p.links.values().chain(p.datum_links.values()).collect()
-        }
-        FeatureDef::Derive(d) => d.links.values().collect(),
-        FeatureDef::BodyTransfer(t) => vec![&t.link],
-        // A pulley's or gear's seat on another component's shaft (mitcad#578).
-        FeatureDef::Pulley(_) | FeatureDef::Gear(_) | FeatureDef::PrintableBearing(_) => {
-            def.seat_link().map(|(_, link)| link).into_iter().collect()
-        }
-        // A Flex item's nodes on other components' geometry (mitcad#1713).
-        FeatureDef::Flex(f) => f.links.values().chain(f.datum_links.values()).collect(),
-        // An Isoparametric Curve on another component's face (mitcad#2554).
-        FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
-        // A Blend Curve from another component's edge (mitcad#3118).
-        FeatureDef::BlendCurve(b) => b.links.values().collect(),
-        // A Curve on Face on another component's face, and its ends at what
-        // other components hold (mitcad#3532, mitcad#4183).
-        FeatureDef::CurveOnFace(c) => c.links.values().chain(c.datum_links.values()).collect(),
-        // A Shaft Spline mating another component's spline (mitcad#2708).
-        FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
-        // A primitive on another component's face (mitcad#4306).
-        def => def
-            .primitive_links()
-            .map(|links| links.values().collect())
-            .unwrap_or_default(),
-    };
-    let mut out: Vec<(LinkKind, &OccurrenceLink)> = references
-        .into_iter()
-        // Sketch profiles of other components (mitcad#3553).
-        .chain(def.profile_links().into_iter().map(|(_, link)| link))
-        // Curves of other components a path runs along (mitcad#5438).
-        .chain(
-            def.path_links()
-                .into_iter()
-                .flat_map(|links| links.values()),
-        )
-        .map(|link| (LinkKind::Reference, link))
-        .collect();
-    if let FeatureDef::Sketch(s) = def
-        && let Some(link) = &s.plane_link
-    {
-        out.push((LinkKind::Attachment, link));
-    }
-    out
+/// The links a feature reads other components' geometry through
+/// (mitcad#6459).
+fn links(def: &FeatureDef) -> impl Iterator<Item = FeatureLink<'_>> {
+    def.links().into_iter().filter(FeatureLink::is_read)
 }
 
 /// Whether a feature counts for an owner's first sketch: a sketch or a
@@ -729,8 +670,7 @@ pub(crate) fn violations(
         if let Some(setting) =
             containment(&f.def).or_else(|| own.drawing_only.then_some(Setting::Features))
             && !own.allows(setting)
-            && !holds_linked_bodies(assembly, f)
-            && !(own.drawing_only && comes_with_link(assembly, f))
+            && !comes_with_link(assembly, f)
         {
             out.push(Violation {
                 owner,
@@ -739,7 +679,7 @@ pub(crate) fn violations(
                 other: None,
             });
         }
-        for (kind, link) in links(&f.def) {
+        for FeatureLink { kind, link, .. } in links(&f.def) {
             let Ok(source) = link.source_component(assembly) else {
                 continue;
             };
@@ -748,7 +688,9 @@ pub(crate) fn violations(
             }
             let (outgoing, incoming) = match kind {
                 LinkKind::Attachment => (Setting::AttachToOthers, Setting::AttachmentsFromOthers),
-                LinkKind::Reference => (Setting::ReferenceOthers, Setting::ReferencesFromOthers),
+                LinkKind::Reference | LinkKind::Remembered => {
+                    (Setting::ReferenceOthers, Setting::ReferencesFromOthers)
+                }
             };
             let object = PolicyObject::Feature(f.uid);
             if let Some(setting) = refused(&own, outgoing, first) {
@@ -769,8 +711,9 @@ pub(crate) fn violations(
             }
         }
     }
+    let linked = placed_by_links(assembly);
     for o in &assembly.occurrences {
-        if !policy_of(o.parent).allows(Setting::Components) {
+        if !policy_of(o.parent).allows(Setting::Components) && !linked.contains(&o.uid) {
             out.push(Violation {
                 owner: o.parent,
                 setting: Setting::Components,

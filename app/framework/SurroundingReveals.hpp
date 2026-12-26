@@ -17,19 +17,19 @@ namespace mitcad {
 
 // A body where an occurrence places it: its uid and the occurrence's path
 // by ids ("O1/O4"; empty for a body of the root).
-struct PlacedBody {
+struct BodyPlace {
   QString body;
   QString occurrence;
 
-  bool operator==(const PlacedBody& other) const { return body == other.body && occurrence == other.occurrence; }
-  bool operator!=(const PlacedBody& other) const { return !(*this == other); }
+  bool operator==(const BodyPlace& other) const { return body == other.body && occurrence == other.occurrence; }
+  bool operator!=(const BodyPlace& other) const { return !(*this == other); }
 };
 
 // A body the surrounding_bodies query lists (reference/app-and-agents.md, "Surrounding
 // bodies"): where it is placed, and whether the design shows it (its own
 // light bulb and its parents').
 struct NearBody {
-  PlacedBody placed;
+  BodyPlace placed;
   bool visible = true;
   double distance = 0.0;
 };
@@ -45,25 +45,25 @@ public:
   bool isEmpty() const { return m_reveals.isEmpty(); }
   int count() const { return static_cast<int>(m_reveals.size()); }
   // The toggle of this clicked body is on.
-  bool isActive(const PlacedBody& anchor) const;
+  bool isActive(const BodyPlace& anchor) const;
   // The bodies its toggle shows; none while it is off.
-  QVector<PlacedBody> shownBy(const PlacedBody& anchor) const;
+  QVector<BodyPlace> shownBy(const BodyPlace& anchor) const;
   // A toggle that is on shows this body.
   bool isShown(const QString& body, const QString& occurrence) const;
   // Turns the anchor's toggle on with the bodies near it that the design
   // hides (a body given twice, or the anchor itself, counted once or not
   // at all). None to show turns nothing on: false.
-  bool turnOn(const PlacedBody& anchor, const QVector<PlacedBody>& hidden);
+  bool turnOn(const BodyPlace& anchor, const QVector<BodyPlace>& hidden);
   // Turns the anchor's toggle off; the bodies no other toggle shows any
   // more, which the view hides again. Nothing for a toggle that is off.
-  QVector<PlacedBody> turnOff(const PlacedBody& anchor);
+  QVector<BodyPlace> turnOff(const BodyPlace& anchor);
   // Every toggle off (another design's window state, a closed document).
   void clear() { m_reveals.clear(); }
 
 private:
   struct Reveal {
-    PlacedBody anchor;
-    QVector<PlacedBody> shown;
+    BodyPlace anchor;
+    QVector<BodyPlace> shown;
   };
   QVector<Reveal> m_reveals;
 };

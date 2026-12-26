@@ -52,7 +52,7 @@ pub fn light_bulb(dc: &Definitions, record: usize) -> Option<bool> {
 }
 
 /// Feature kinds by their labels' class ids, as the dump's object types.
-const KINDS: [(&str, &str); 25] = [
+const KINDS: [(&str, &str); 27] = [
     ("3111a90cd0118b83000819b00524dc09", "ExtrudeFeature"),
     ("5f015400d211251c600067b79b49ebb0", "RevolveFeature"),
     ("1a7d751fd2119c54a00020803603c8c9", "HoleFeature"),
@@ -90,6 +90,11 @@ const KINDS: [(&str, &str); 25] = [
     ("55dbdf16d3118c9b6000f2b21d6eefb0", "CutFeature"),
     ("f258f74cd3114f24600047a99dccefb0", "BendFeature"),
     ("e8ff374cd411b78700000288149c4721", "FoldFeature"),
+    // (The pitch cylinder of a generated gear: an extrusion's slots, its
+    // operation a surface, mitcad#6209.)
+    ("f0a497e5d411d8841000faa5bba647b5", "ExtrudeFeature"),
+    // (Its teeth, mitcad#6220.)
+    (crate::gear::SPUR_GEAR, "SpurGearFeature"),
 ];
 
 /// Top-level records that are features by their record type (their
@@ -103,6 +108,51 @@ const RECORD_KINDS: [(&str, &str); 3] = [
     ("35c6c6fbba491aa41baaaca1a66851b6", "BaseFeature"),
 ];
 
+/// The label class of a composite: surfaces gathered into one surface body.
+pub(crate) const COMPOSITE: &str = "0843c7c2244c2dee62b95ab01118d108";
+/// A composite's list of its source surfaces (its slot 0).
+pub(crate) const COMPOSITE_SOURCES: [u8; 16] = type_id("1f4102caa041e9f2ffd878825538b1fe");
+/// A source surface that lies in a B-rep record of the definitions: its
+/// last three u32 are that record, 0 and the surface's key there.
+pub(crate) const STORED_SURFACE: [u8; 16] = type_id("21750fccd1112780e38619962259017a");
+/// A B-rep record of the definitions segment.
+pub(crate) const STORED_BREP: [u8; 16] = type_id("5c5945f6d5113313100060a6bba647b5");
+
+/// Whether a composite's sources are all surfaces the file stores as they
+/// are (a converted part's, mitcad#6209), not faces of its features: no
+/// input of the part makes them, so the composite is a base feature of its
+/// stored surfaces, as the part's base body before it is.
+fn composite_of_stored_surfaces(dc: &Definitions, record: usize) -> bool {
+    let read = || -> dc::Result<bool> {
+        let mut r = dc.body(record);
+        r.i32()?;
+        r.u32()?;
+        let slots = r.list()?.1;
+        let Some(list) = slots
+            .first()
+            .and_then(|&v| dc::reference(v))
+            .filter(|&l| dc.is(l, &COMPOSITE_SOURCES))
+        else {
+            return Ok(false);
+        };
+        // (A u32, 0 in every one seen, before the list.)
+        let mut r = dc.fields(list);
+        r.skip(4)?;
+        let sources = r.references()?;
+        let stored = |source: usize| {
+            let bytes = dc.bytes(source);
+            dc.is(source, &STORED_SURFACE)
+                && bytes
+                    .len()
+                    .checked_sub(12)
+                    .and_then(|at| dc::Reader::at(bytes, at).reference().ok().flatten())
+                    .is_some_and(|brep| dc.is(brep, &STORED_BREP))
+        };
+        Ok(!sources.is_empty() && sources.into_iter().all(stored))
+    };
+    read().unwrap_or(false)
+}
+
 /// The object type of a top-level record, when it is a feature.
 fn feature_kind(dc: &Definitions, record: usize, label: Option<&Label>) -> Option<String> {
     let class = label.map(|l| dc::type_text(&l.class));
@@ -110,6 +160,14 @@ fn feature_kind(dc: &Definitions, record: usize, label: Option<&Label>) -> Optio
         && let Some((_, kind)) = KINDS.iter().find(|(c, _)| c == class)
     {
         return Some((*kind).to_owned());
+    }
+    if class.as_deref() == Some(COMPOSITE) {
+        // (By its class in every language, as the kinds above.)
+        return Some(if composite_of_stored_surfaces(dc, record) {
+            "BaseFeature".to_owned()
+        } else {
+            "CompositeFeature".to_owned()
+        });
     }
     let t = dc::type_text(dc.type_of(record)?);
     if let Some((_, kind)) = RECORD_KINDS.iter().find(|(c, _)| *c == t) {
@@ -1454,6 +1512,8 @@ pub fn design_of_file(
                 sketch,
                 sketch_record,
             )),
+            // A generated gear's teeth (mitcad#6220).
+            "SpurGearFeature" => Some(Ok(crate::gear::spur_gear(&cx, record, &item_of))),
             _ => None,
         };
         let kind = as_kind.map_or(kind, str::to_owned);
@@ -3494,6 +3554,45 @@ mod tests {
                 assert_eq!(axis["origin"], json!([1.95, 0.0, 0.0]), "{detail}");
                 assert_eq!(axis["direction"], json!([x, 0.0, 0.0]), "{detail}");
             }
+        }
+    }
+
+    /// A composite of surfaces the file only stores (a converted part's)
+    /// is a base feature, known by its class in every language; one of
+    /// other surfaces stays a composite (mitcad#6209).
+    #[test]
+    fn a_composite_of_stored_surfaces_is_a_base_feature() {
+        for major in [22, 24, 25, 28, 30] {
+            for (stored, kind) in [(true, "BaseFeature"), (false, "CompositeFeature")] {
+                let (records, composite) = crate::testdesign::composite_design(major, stored);
+                let dc = Definitions::from_records(major, &records);
+                let labels = dc.labels();
+                assert_eq!(
+                    feature_kind(&dc, composite, labels.get(&composite)).as_deref(),
+                    Some(kind),
+                    "major {major}"
+                );
+            }
+        }
+    }
+
+    /// Operation 5 is a surface of the profile's walls (mitcad#6209);
+    /// through all it spans the part.
+    #[test]
+    fn an_extrusion_of_operation_five_is_a_surface() {
+        for (operation, extent, solid, spans) in [
+            (5, 5, false, true),
+            (5, 1, false, false),
+            (1, 5, true, false),
+        ] {
+            let records = crate::testdesign::cube_design_operation(24, operation, extent);
+            let dc = Definitions::from_records(24, &records);
+            let d = design(&dc, DisplayUnit::Mm, "cube.ipt", None);
+            let json = serde_json::to_value(&d.dump).unwrap();
+            let detail = &json["timeline"]["items"][1]["detail"];
+            assert_eq!(detail["isSolid"], solid, "{detail}");
+            assert_eq!(detail["operation"], "NewBodyFeatureOperation", "{detail}");
+            assert_eq!(detail["_ipt_spans_part"] == true, spans, "{detail}");
         }
     }
 }

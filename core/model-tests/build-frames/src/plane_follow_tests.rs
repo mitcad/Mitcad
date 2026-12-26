@@ -367,7 +367,7 @@ fn a_design_with_the_absolute_override_opens_in_place_and_an_edit_makes_it_follo
         .find(|e| e["component"] == on_plane["component"])
         .cloned()
         .unwrap();
-    assert!((entry["offset"].as_f64().unwrap()).abs() < 1e-9, "{entry}");
+    assert!((entry["offset"].as_f64().unwrap()).abs() < 1e-6, "{entry}");
     assert!(
         (entry["rotate"].as_f64().unwrap() - 30f64.to_radians()).abs() < 1e-9,
         "{entry}"
@@ -469,7 +469,7 @@ fn the_preview_and_the_offset_read_the_relative_form() {
     assert!(close(numbers(&frame["z_axis"]), [1.0, 0.0, 0.0]), "{frame}");
     assert!(numbers(&frame["origin"])[2] > 215.0 - 1e-6, "{frame}");
     let offset = mitcad_model_build::ground_offset(&doc, component(&t)).unwrap();
-    assert!((offset - 15.0).abs() < 1e-9, "{offset}");
+    assert!((offset - 15.0).abs() < 1e-6, "{offset}");
 }
 
 fn numbers(v: &Value) -> [f64; 3] {

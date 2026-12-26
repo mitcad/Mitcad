@@ -34,6 +34,11 @@ constexpr double kExtensionTiePixels = kAxisTiePixels;
 // And the guides level and plumb with the acquired points (mitcad#4282) a
 // little further still: the extensions and the axes win ties too.
 constexpr double kAlignTiePixels = 1.5;
+// A control polygon segment (mitcad#6573) within half a pixel of a curve
+// of the sketch lies on it (a Degree 1 spline, a line drawn along the
+// segment): the curve wins, as in the constraint tools' picks
+// (SketchController::segmentOr); the axes and the bodies give way to it.
+constexpr double kSegmentTiePixels = 0.5;
 
 double screenDistance(const QPointF& a, const QPointF& b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); }
 
@@ -260,6 +265,32 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
       s.at = onCurve;
       s.curve = c.id;
       best.offer(2, d, s);
+    }
+    // A Control Point Spline's control polygon segments (mitcad#6573, GitHub
+    // mitcad/Mitcad#1920), as lines: their middles and along them. Not one
+    // that moves with what the snap leaves out.
+    for (const SketchModel::SegmentPick& segment : model.editableSegments(c)) {
+      const QString id = SketchModel::segmentId(segment.curve, segment.a, segment.b);
+      if (settings.skipCurves.contains(id) || settings.skipPoints.contains(segment.a) ||
+          settings.skipPoints.contains(segment.b)) {
+        continue;
+      }
+      const Curve2 span = Curve2::line(segment.from, segment.to);
+      Snap s;
+      s.curve = id;
+      s.segment = true;
+      s.at = span.middle();
+      const double dm = screenDistance(toScreen(s.at), screen);
+      if (dm <= kSpecialPixels) {
+        s.kind = Snap::Kind::Midpoint;
+        best.offer(1, dm + kSegmentTiePixels, s);
+      }
+      s.at = span.nearest(raw);
+      const double along = screenDistance(toScreen(s.at), screen);
+      if (along <= kCurvePixels) {
+        s.kind = Snap::Kind::OnCurve;
+        best.offer(2, along + kSegmentTiePixels, s);
+      }
     }
   }
   // Intersections of the curves near the cursor, away from shared points.
@@ -732,6 +763,21 @@ std::optional<QJsonObject> axisHold(const QString& point, const Snap& snap,
                      {QStringLiteral("entity"), line}};
 }
 
+std::optional<QJsonObject> segmentHold(const QString& point, const Snap& snap) {
+  const bool middle = snap.kind == Snap::Kind::Midpoint;
+  if (!snap.segment || point.isEmpty() || !(middle || snap.kind == Snap::Kind::OnCurve)) {
+    return std::nullopt;
+  }
+  const QStringList ends = snap.curve.section(QLatin1Char(':'), 1).split(QLatin1Char('-'));
+  if (ends.contains(point)) {
+    return std::nullopt;
+  }
+  return QJsonObject{
+      {QStringLiteral("type"), middle ? QStringLiteral("segment_midpoint") : QStringLiteral("segment_coincident")},
+      {QStringLiteral("point"), point},
+      {QStringLiteral("segment"), snap.curve}};
+}
+
 // ---------------------------------------------------------------------------
 // What a drawing tool adds automatically (mitcad#1024)
 
@@ -904,13 +950,23 @@ std::optional<Snap> alignedLineSnap(const SketchModel& model, const Snap& snap, 
   if (snap.kind != Snap::Kind::OnCurve || !snap.axis.isEmpty() || snap.onExtension() || snap.aligned()) {
     return std::nullopt;
   }
-  const CurveData* target = curveOf(model, snap.curve);
-  if (target == nullptr || !target->isLine() || !target->axis.isEmpty()) {
-    return std::nullopt;
+  Curve2 line;
+  if (snap.segment) {
+    const auto segment = model.segment(snap.curve);
+    if (!segment) {
+      return std::nullopt;
+    }
+    line = Curve2::line(segment->from, segment->to);
+  } else {
+    const CurveData* target = curveOf(model, snap.curve);
+    if (target == nullptr || !target->isLine() || !target->axis.isEmpty()) {
+      return std::nullopt;
+    }
+    line = target->curve;
   }
   const V2 d = toward - from;
-  const V2 a = target->curve.a;
-  const V2 e = target->curve.b - a;
+  const V2 a = line.a;
+  const V2 e = line.b - a;
   const double denominator = cross(d, e);
   // Parallel (or nearly: sin of the angle between them below 1e-9), or
   // either of them without length: they cross nowhere.

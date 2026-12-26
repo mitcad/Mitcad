@@ -38,11 +38,13 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../projects/ProjectPicker.hpp"
+#include "FileDialogs.hpp"
 #include "NewDesignPreset.hpp"
 #include "OwnDesignPresets.hpp"
 #include "Projects.hpp"
 #include "RemoteController.hpp"
 #include "SaveComponentTarget.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -91,7 +93,7 @@ std::optional<bool> askSaveComponent(QWidget* parent, const QString& name, const
   layout->addWidget(buttons);
   save->setDefault(true);
   qDebug().noquote() << QStringLiteral("Save Component as Design dialog opened: %1; references: %2")
-                            .arg(name, references.isEmpty() ? QStringLiteral("none")
+                            .arg(logname::component(name), references.isEmpty() ? QStringLiteral("none")
                                                             : references.join(QStringLiteral(" | ")));
   if (execDialog(&dialog) != QDialog::Accepted) {
     qDebug().noquote() << "Save Component as Design cancelled";
@@ -128,11 +130,17 @@ std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& 
                               "chose and link it as it is.")
                 : QObject::tr("Save it into the parts folder beside this design and link that file, or save it "
                               "where you chose and link it as it is.");
-  QMessageBox box(QMessageBox::Warning, title, text, QMessageBox::Cancel, parent);
+  // A question, not a warning: no answer loses anything (docs/ui/feedback.md,
+  // "Waiting and confirmation"), as Insert Component's (mitcad#6513).
+  QMessageBox box(QMessageBox::Question, title, text, QMessageBox::Cancel, parent);
   box.setObjectName(QStringLiteral("saveComponentOutsideLink"));
   box.setInformativeText(more);
-  QPushButton* into = box.addButton(QObject::tr("Save into the Project and &Link"), QMessageBox::AcceptRole);
-  into->setToolTip(QObject::tr("The file in the project is linked and followed when the design opens"));
+  QPushButton* into = box.addButton(inProject ? QObject::tr("Save into the Project and &Link")
+                                              : QObject::tr("Save into the Parts Folder and &Link"),
+                                    QMessageBox::AcceptRole);
+  into->setToolTip(inProject
+                       ? QObject::tr("The file in the project is linked and followed when the design opens")
+                       : QObject::tr("The file in the parts folder is linked and followed when the design opens"));
   QPushButton* there = box.addButton(QObject::tr("Save &There and Link"), QMessageBox::AcceptRole);
   there->setToolTip(QObject::tr("The link is not followed: the component keeps the bodies saved with this design"));
   box.setDefaultButton(into);
@@ -140,9 +148,10 @@ std::optional<OutsideSaveChoice> askOutsideSave(QWidget* parent, const QString& 
   QString thereLabel = there->text();
   intoLabel.remove(QLatin1Char('&'));
   thereLabel.remove(QLatin1Char('&'));
-  qDebug().noquote() << QStringLiteral("%1 outside the project: %2 (%3); choices %4 | %5 | Cancel")
-                            .arg(logName, name, inProject ? QStringLiteral("project") : QStringLiteral("folder"),
-                                 intoLabel, thereLabel);
+  qDebug().noquote() << QStringLiteral("%1 outside the project: %2 (%3); choices %4 | %5 | Cancel; icon %6")
+                            .arg(logName, logname::file(name),
+                                 inProject ? QStringLiteral("project") : QStringLiteral("folder"),
+                                 intoLabel, thereLabel, messageIconName(box));
   qDebug().noquote() << QStringLiteral("%1 outside the project text: %2 %3").arg(logName, text, more);
   prepareModal(&box);
   execDialog(&box);
@@ -426,7 +435,7 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
     }
   } else if (names.contains(name)) {
     // Said before the file is asked for: the model would refuse the name.
-    qDebug().noquote() << QStringLiteral("%1 refused: the name %2 is taken").arg(logName, name);
+    qDebug().noquote() << QStringLiteral("%1 refused: the name %2 is taken").arg(logName, logname::component(name));
     sheetWarning(this, title, tr("A component named %1 is in the design already: choose another name.").arg(name));
     return false;
   }
@@ -460,7 +469,8 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
   }
   const QString base = documentFolder();
   const QString label = QStringLiteral("New Component %1 in Its Own File").arg(name);
-  const int depth = undoDepth();
+  beforeCountedSteps();
+  const UndoSteps steps = undoSteps();
   // Not activated: a linked component cannot be active.
   QJsonObject made;
   if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("create_component")},
@@ -484,11 +494,7 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
   if (!runCommand(save)) {
     // Nothing of it stays: the design as it was before OK.
     const QString error = m_lastError;
-    for (int guard = 0; guard < 4 && undoDepth() > depth; ++guard) {
-      if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-        break;
-      }
-    }
+    takeBack(steps);
     refreshScene();
     qDebug().noquote() << QStringLiteral("%1: not written, taken back: %2")
                               .arg(logName, QString(error).replace(QLatin1Char('\n'), QLatin1Char(' ')));
@@ -496,11 +502,7 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
                   tr("Could not save %1 as %2:\n%3").arg(name, QDir::toNativeSeparators(absolute), error));
     return false;
   }
-  if (undoDepth() > depth + 1) {
-    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                {QStringLiteral("depth"), depth},
-                {QStringLiteral("label"), label}});
-  }
+  steps.merge(label);
   refreshScene();
   qInfo().noquote() << QStringLiteral("%1: %2 (%3) written to %4 with the %5 preset and linked")
                            .arg(logName, name, component, absolute, preset);
@@ -631,7 +633,7 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
     return;
   }
   qInfo().noquote() << QStringLiteral("Saved %1 as a single body: %2, %3 solid(s)")
-                           .arg(shown, absolute)
+                           .arg(logname::component(shown), absolute)
                            .arg(result.value(QStringLiteral("solids")).toInt());
   QString status = tr("Saved %1 as one body in %2.").arg(shown, QDir::toNativeSeparators(absolute));
   bool problem = false;

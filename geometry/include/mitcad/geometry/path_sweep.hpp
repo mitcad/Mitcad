@@ -57,7 +57,8 @@ enum class RailPoint { Fraction, Plane };
 //
 // Faces: side(<segment>) from the profile segments (#k pieces), and with
 // caps start(<region>) and end(<region>): start at the profile when it is
-// at an end of the swept part, else at the end of side one. With the
+// at an end of the swept part, else at the end of side one, also where the
+// part of a closed path runs on over the path's start. With the
 // parallel orientation a path turning back through the profile's plane is
 // swept in pieces that are fused; the copy where it turns is the face
 // turn(<region>).

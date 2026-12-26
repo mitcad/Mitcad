@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! The rolled-back features evaluated beside the document and adopted by it
-//! (mitcad#1267, `core/model/src/document/rolled_back.rs`), with the mock
+//! (mitcad#1267, `core/model-commands/src/document/rolled_back.rs`), with the mock
 //! kernel: after an edit before the marker, a run evaluated to the end and
 //! adopted leaves nothing for the next marker move to evaluate; a run of a
 //! state the document no longer has, a cancelled one and one over the
 //! memory budget adopt nothing.
 
+use mitcad_model_commands::prelude::*;
 use std::sync::Arc;
 
 use mitcad_model::RecomputeMonitor;

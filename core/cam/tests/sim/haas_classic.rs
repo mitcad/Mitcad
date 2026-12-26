@@ -1097,6 +1097,7 @@ fn drill_tool() -> Tool {
         length: 60.0,
         flutes: 2,
         cutting: None,
+        shank: None,
     }
 }
 

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Coordinate System (mitcad#1775): frames at a point with axes along
 //! edges, and exports in a frame, with the kernel of the construction tests
-//! (`GeoKernel`: the mock plus the geometry of extruded rectangles).
+//! (the mock with the geometry of extruded rectangles, `prism_kernel`).
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::exchange::read_stl;
+use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
 
 use crate::construction_tests::{
-    BACK, GeoKernel, RIGHT, assert_near, block, command, edge, face, query, side, top, vertex,
+    BACK, RIGHT, assert_near, block, command, edge, face, query, side, top, vertex,
 };
 
 /// The block's corner at (60, 40, 20).
@@ -37,7 +38,7 @@ fn add(fields: &Value) -> Value {
 }
 
 /// Adds a coordinate system that evaluates; returns its uid.
-fn construct(doc: &mut Document<GeoKernel>, fields: Value) -> String {
+fn construct(doc: &mut Document<MockKernel>, fields: Value) -> String {
     let added = command(doc, add(&fields));
     let uid = added["uid"].as_str().unwrap().to_owned();
     let feature = query(doc, json!({"query": "feature", "uid": uid}));
@@ -45,13 +46,13 @@ fn construct(doc: &mut Document<GeoKernel>, fields: Value) -> String {
     uid
 }
 
-fn frame(doc: &mut Document<GeoKernel>, fields: Value) -> Value {
+fn frame(doc: &mut Document<MockKernel>, fields: Value) -> Value {
     let uid = construct(doc, fields);
     query(doc, json!({"query": "datum", "uid": uid}))
 }
 
 /// Why the model refuses a coordinate system of these fields.
-fn refusal(doc: &mut Document<GeoKernel>, fields: Value) -> String {
+fn refusal(doc: &mut Document<MockKernel>, fields: Value) -> String {
     let command = add(&fields);
     doc.command(&command.to_string())
         .map(|r| panic!("{command} succeeded: {r}"))
@@ -62,7 +63,7 @@ fn refusal(doc: &mut Document<GeoKernel>, fields: Value) -> String {
 /// The corner frame: origin at (60, 40, 20), X along the back's top edge
 /// away from the corner (-X), Z down the upright edge (-Z), so Y = Z × X is
 /// +Y.
-fn corner_frame(doc: &mut Document<GeoKernel>) -> String {
+fn corner_frame(doc: &mut Document<MockKernel>) -> String {
     construct(
         doc,
         json!({"origin": corner(), "z_axis": back_right(), "x_axis": back_top()}),
@@ -258,7 +259,6 @@ fn exports_write_the_bodies_in_a_frame() {
         );
         let placements = doc
             .kernel()
-            .mock
             .written_placements
             .borrow()
             .last()

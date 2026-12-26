@@ -6,16 +6,18 @@
 //! threads in one undo step (`Document::recognize_threads` and
 //! `Document::convert_threads`).
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::features::ThreadStandard;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::thread_recognition::{MatchStatus, RecognizedThread};
-use mitcad_model::{Document, ThreadPick};
+use mitcad_model_commands::ThreadPick;
 
 /// A thread to convert: its `index` in the query's list, and a size of its
 /// `sizes` (needed when it matched several).

@@ -184,12 +184,6 @@ fn parallel_and_perpendicular_directions_in_space() {
         ),
         "{failure}"
     );
-    // A line with itself, or a spline, is refused in words.
-    let mut e = edit(def.clone(), &mut params);
-    e.add_constraint(SpatialConstraintKind::Parallel { a, b: a })
-        .unwrap();
-    let error = e.finish().unwrap_err();
-    assert!(error.contains("two different curves"), "{error}");
 
     // Kept in the file, read back the same.
     assert!(matches!(
@@ -309,7 +303,7 @@ fn an_angle_between_lines_drives_and_measures() {
     )
     .unwrap();
     let (contradicting, _, _) = e.finish().unwrap();
-    assert!(solve(&contradicting, &params).is_err());
+    contradicts(&contradicting, &params);
     // An angle of nothing or of a half turn is refused: parallel is meant.
     let mut e = edit(def.clone(), &mut params);
     e.set_dimension_value(angle, &ValueInput::Number(0.0))

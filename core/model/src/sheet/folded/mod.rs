@@ -94,6 +94,16 @@ mod roll_open;
 mod roll_cuts;
 // Those on a cell bent another way, from the blank's cut-outs (mitcad#6201).
 mod roll_bent;
+// Fold along a curved line: a sheet of planes and cones that meet in a sharp
+// crease (mitcad#6787).
+pub(crate) mod creased;
+mod creased_blank;
+mod creased_body;
+// Swept Flange: a profile carried along edges of a flat face (mitcad#6670),
+// and the map between it and its blank.
+pub(crate) mod swept;
+pub(crate) mod swept_map;
+pub(crate) use swept::swept_flange;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;
@@ -173,6 +183,16 @@ fn sheet_of<K: Kernel>(
         }
         .into());
     }
+    // A sheet folded along a curved line (mitcad#6787): Unfold and Refold
+    // take it on their own ([`creased::read_creased`]).
+    if creased::creased_panel(&state).is_some() {
+        return Err(creased::CREASED_REFUSAL.into());
+    }
+    // A formed Swept Flange's sheet is made by its feature (mitcad#6670);
+    // what takes it reads it by [`read_rolled`].
+    if swept::swept_chart(&state).is_some() {
+        return Err(swept::SWEPT_REFUSAL.into());
+    }
     checked(ctx, state)
 }
 
@@ -195,7 +215,8 @@ const JOINED_ROLL_REFUSAL: &str = "a contour roll joined to a sheet's edge takes
 /// [`read_any`] of a Contour Roll's sheet (mitcad#5356: Sheet Cut takes it,
 /// as it takes a Lofted Flange's): a roll of its own, whose sheet the
 /// roll's chart alone is, or one joined to a sheet's edge (mitcad#5792),
-/// whose sheet holds the sheet's flat panels and bend too.
+/// whose sheet holds the sheet's flat panels and bend too. A sheet with a
+/// formed Swept Flange (mitcad#6670) is read the same way.
 pub(super) fn read_rolled<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,
@@ -203,7 +224,7 @@ pub(super) fn read_rolled<K: Kernel>(
     ctx.body(body)?;
     let state = ctx.require_sheet(body)?;
     triangulated::refuse(&state)?;
-    if roll::rolled_panel(&state).is_none() {
+    if roll::rolled_panel(&state).is_none() && swept::swept_chart(&state).is_none() {
         return sheet_of(ctx, body);
     }
     checked(ctx, state)
@@ -282,6 +303,14 @@ pub(super) fn publish_placed<K: Kernel>(
     removed: Option<BodyUid>,
     meeting: &dyn Fn(&[SheetDomainRef]) -> Vec<crate::notice::NoticePlace>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    // A sheet folded along a curved line (mitcad#6787) is built from its
+    // faces, not by the kernel's sheet construction.
+    if creased::creased_panel(&state).is_some() {
+        let shape = creased::solid(ctx, &state)?;
+        let mut output = FeatureOutput::default();
+        finish(&mut output, state, rules, shape)?;
+        return Ok(output);
+    }
     let geometry = ctx
         .kernel
         .sheet_shape(

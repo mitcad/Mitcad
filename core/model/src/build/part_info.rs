@@ -452,7 +452,8 @@ pub fn part_option_values(
 /// What a list says of a BUILD part: its source's library record, its
 /// designation and its article number.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ListEntry {
+#[doc(hidden)]
+pub struct ListEntry {
     pub library: crate::library::LibraryRef,
     pub designation: String,
     pub part_number: String,
@@ -493,9 +494,9 @@ impl<K: Kernel> Document<K> {
             .and_then(|uid| self.last_result().result(uid))
             .filter(|r| r.status.is_ok())
             .and_then(|r| r.output.as_ref());
-        let end_tilts = output.map_or([None; 2], |o| o.end_tilts);
+        let end_tilts = output.map_or([None; 2], |o| o.extras.end_tilts);
         let mut mounts = output
-            .and_then(|o| o.mounts.as_ref())
+            .and_then(|o| o.extras.mounts.as_ref())
             .map(|m| (**m).clone())
             .unwrap_or_default();
         // A part made of no library part (a mounted component, mitcad#4345):

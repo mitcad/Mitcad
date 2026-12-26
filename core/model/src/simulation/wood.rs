@@ -2,7 +2,7 @@
 //! What a study assumes of wood, in words. A study calculates each material
 //! as equally stiff in every direction, and a wood's Young's modulus and
 //! thermal expansion are those along its grain
-//! (`core/model/data/wood_materials.json`, `thermal_expansion.json`). Across
+//! (`core/model-leaves/data/wood_materials.json`, `thermal_expansion.json`). Across
 //! the grain wood is 6 (oak, across the growth rings) to 20 times softer
 //! (birch and Douglas fir, along them): USDA Wood Handbook FPL-GTR-190, Table
 //! 5-1. It expands there 30 to 54 µm/(m·°C) instead of 3: Engineering

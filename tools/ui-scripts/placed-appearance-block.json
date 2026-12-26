@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic library design of the placed appearance UI test (mitcad#6717, tools/ui-placed-appearance-test.sh): a block Side x Side x 10 mm standing centred on the origin, its mount frame base in the middle of its underside, z down. Its option Finish (Steel or Brass) gives it the appearance finish_steel (red) or finish_brass (green), and its front is painted with mark_paint (violet): appearances of the design's own, in colours far from the preview's blue and the default look. The test makes three components of it: Brick (as here), Slab (Side 60 mm) and, for the second library, Tile, whose finish_steel is yellow."},
+  {"cmd": "add_parameter", "name": "Finish", "unit": "Text", "expression": "'steel'", "values": ["'steel'", "'brass'"], "group": "Material"},
+  {"cmd": "set_parameter", "name": "Finish", "published": true, "value_labels": {"'steel'": "Steel", "'brass'": "Brass"}},
+  {"cmd": "add_parameter", "name": "Side", "expression": "20 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": ["-Side / 2", "-Side / 2"], "length": "Side",
+    "width": "Side", "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "base", "kind": "face"}}},
+  {"cmd": "create_appearance", "id": "finish_steel", "name": "Finish steel", "base_color": [0.8, 0.2, 0.2]},
+  {"cmd": "create_appearance", "id": "finish_brass", "name": "Finish brass", "base_color": [0.2, 0.6, 0.2]},
+  {"cmd": "create_appearance", "id": "mark_paint", "name": "Mark paint", "base_color": [0.6, 0.2, 0.8]},
+  {"cmd": "set_body_appearance", "uid": "F1.b0", "expression": "switch(Finish; 'steel'; 'finish_steel'; 'finish_brass')"},
+  {"cmd": "set_face_appearance", "uid": "F1.b0", "faces": ["F1:side0"], "appearance": "mark_paint"},
+  {"cmd": "set_configurations", "configurations": {"options": ["Finish"], "closed": false, "default": "Steel",
+    "rows": [{"name": "Steel", "values": {"Finish": "'steel'"}},
+             {"name": "Brass", "values": {"Finish": "'brass'"}}]}},
+  {"expect": {"bodies": 1}}
+]

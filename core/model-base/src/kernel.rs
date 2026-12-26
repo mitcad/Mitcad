@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The geometry kernel interface. The model never touches B-rep data itself;
 //! features call these operations, and the OCCT implementation lives in the
-//! bridge (`core/ffi/src/kernel/`). Methods are grouped by operation family.
+//! bridge (`core/ffi-kernel/src/kernel/`). Methods are grouped by operation family.
 //! A new family gets methods with a default `Err(KernelError::Unsupported)`,
 //! so test kernels only implement what their tests use.
 
@@ -9,8 +9,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::analysis::{
-    CompareOptions, Comparison, Interference, InterferenceCheck, Measurement, PhysicalProperties,
-    Section, Selection, Separation,
+    CompareOptions, Comparison, EndCone, Interference, InterferenceCheck, Measurement,
+    PhysicalProperties, Ring, Section, Selection, Separation, WithoutRings,
 };
 use crate::datum::{
     CurveGeometry, Datum, DatumPlane, PathParameter, PathPoint, SurfaceGeometry, SurfacePoint, Vec3,
@@ -611,6 +611,12 @@ pub trait Kernel: Send {
     /// signatures).
     fn face_count(&self, shape: &Self::Shape) -> Result<usize, KernelError> {
         self.faces(shape).map(|f| f.len())
+    }
+
+    /// The number of edges of a shape, without measuring them
+    /// (mitcad#6594: a body's row and the report count them).
+    fn edge_count(&self, shape: &Self::Shape) -> Result<usize, KernelError> {
+        self.edges(shape).map(|e| e.len())
     }
 
     /// Every named edge's middle (half its length along it from its
@@ -1425,7 +1431,8 @@ pub trait Kernel: Send {
     /// from the start, side one's
     /// distance along `spec.direction` and side two's against it. The
     /// start is the profile plane moved along the sketch normal; ends at
-    /// targets and tapers are not taken, the regions are not used. Faces
+    /// targets and tapers are not taken (a taper:
+    /// [`Self::extrude_leaning_sheet`]), the regions are not used. Faces
     /// `<feature>:side(<curve>)`.
     fn extrude_sheet(
         &self,
@@ -1433,6 +1440,27 @@ pub trait Kernel: Send {
         _chains: &[Vec<crate::sweeps::PathCurve>],
     ) -> Result<Self::Shape, KernelError> {
         Err(KernelError::Unsupported("surface extrusions of curves"))
+    }
+
+    /// [`Self::extrude_sheet`] with leaning walls (mitcad#6980): at the
+    /// distance `t` along a side the curves lie moved sideways by
+    /// `t tan(taper)` in the plane across `lean.view`, each chain to the
+    /// side `lean.left` gives it; a side's distance may be negative as the
+    /// solid's ([`SideEnd::Distance`]). Lines give planes, arcs in a plane
+    /// across the direction cones, other curves surfaces ruled to their
+    /// offsets. A wall that two sides bend is two pieces (`#0`, `#1`).
+    /// Fails in words where a wall folds, the walls cross each other or a
+    /// corner cannot be made ([`KernelError::SHEET_TAPER_FOLDS`] and those
+    /// after it).
+    fn extrude_leaning_sheet(
+        &self,
+        _spec: &ExtrudeFeatureSpec<'_, Self::Shape>,
+        _chains: &[Vec<crate::sweeps::PathCurve>],
+        _lean: &SheetLean,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "a taper on a surface extrusion of curves",
+        ))
     }
 
     /// A surface body turned from chains of curves about `spec.axis`, by
@@ -3725,6 +3753,78 @@ pub trait Kernel: Send {
     fn second_moments(&self, _shape: &Self::Shape) -> Result<[f64; 6], KernelError> {
         Err(KernelError::Unsupported("second moments"))
     }
+
+    // Mating cosmetic threads in the interference check (mitcad#6575).
+
+    /// `overlap`, two bodies' common solid ([`Interference::shape`]),
+    /// without what of it lies in `rings`: where cosmetic threads that mate
+    /// overlap by design. Rings that lie in each other count once. Each ring
+    /// is taken larger by the overlap's own tolerance and by nothing else;
+    /// an overlap too inexact for that, or one whose two parts do not add up
+    /// to it, is an error, never a guess.
+    fn without_rings(
+        &self,
+        _overlap: &Self::Shape,
+        _rings: &[Ring],
+    ) -> Result<WithoutRings<Self::Shape>, KernelError> {
+        Err(KernelError::Unsupported("overlaps without thread rings"))
+    }
+
+    // Where an annotation's arrow meets its pick (mitcad#6677).
+
+    /// The point of a selection nearest `to`, in its body's coordinates: on
+    /// an edge between its ends, on a face within its boundary, on a body's
+    /// faces (from inside it too), on a mesh's face or body on its triangles
+    /// (mitcad#6849).
+    fn nearest_point(
+        &self,
+        _selection: &Selection<'_, Self::Shape>,
+        _to: Vec3,
+    ) -> Result<Vec3, KernelError> {
+        Err(KernelError::Unsupported("the nearest point of a selection"))
+    }
+
+    // Solids given face by face (mitcad#6787; `crate::exact_body`): a board
+    // folded along a curved line, whose planes, cones and crease the model
+    // works out.
+
+    /// The solid the given faces enclose, each named by its name, its
+    /// surfaces and curves kept as given: nothing is sewn, fitted or
+    /// intersected. An error when an edge lies further than the tolerance
+    /// from a vertex or a face of it, when the faces do not share every
+    /// edge two by two, and when the solid is not valid.
+    fn exact_body(
+        &self,
+        _spec: &crate::exact_body::ExactBodySpec,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("solids of given faces"))
+    }
+
+    // The ends of threads (mitcad#6703).
+
+    /// The cones of `shape` on the axis of `cylinder`, their material on
+    /// its side, that open away from it: a bore's countersink, a shaft's
+    /// chamfer. The pieces of one cone count as one. Only the cylinder's
+    /// axis, radius and side are read, not its length.
+    fn end_cones(
+        &self,
+        _shape: &Self::Shape,
+        _cylinder: &Cylinder,
+    ) -> Result<Vec<EndCone>, KernelError> {
+        Err(KernelError::Unsupported("cones at a cylinder's ends"))
+    }
+
+    /// How far the faces `faces` of `shape` reach along `axis`, from its
+    /// origin: the lowest and the highest place of their edges; None when
+    /// none of them is on it.
+    fn faces_along(
+        &self,
+        _shape: &Self::Shape,
+        _faces: &[FaceName],
+        _axis: &Axis,
+    ) -> Result<Option<[f64; 2]>, KernelError> {
+        Err(KernelError::Unsupported("faces along an axis"))
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,
@@ -4474,6 +4574,18 @@ impl KernelError {
     pub const TAPER_EDGES_NOT_LEANED: &'static str = "the walls of the selected taper edges could not be leaned by their angles; make the angles smaller";
     pub const TAPER_EDGES_CROSSING: &'static str = "the leaned walls of the selected taper edges cross the walls beside them before the end of the extrusion; make the angles or the distance smaller";
 
+    /// The geometry kernel's refusals of a tapered surface extrusion of
+    /// curves (mitcad#6980; geometry/src/leaning_sheet.cpp): a wall that
+    /// folds, walls that cross, a curve along the direction, a corner that
+    /// turns back or whose curves leave one level, and what it cannot build.
+    pub const SHEET_TAPER_FOLDS: &'static str = "a leaning wall folds: its curve bends too tightly or is too short for the taper; make the angle or the distance smaller, or lean the wall the other way";
+    pub const SHEET_TAPER_CROSSES: &'static str = "the leaning walls cross each other before the end of the extrusion; make the angle or the distance smaller";
+    pub const SHEET_TAPER_NO_SIDE: &'static str = "a curve runs along the extrusion's direction, where a taper has no side to lean its wall to; choose another direction or set the taper to 0";
+    pub const SHEET_TAPER_TURNS_BACK: &'static str = "the curves turn back on themselves at a corner, where leaning walls do not meet; set the taper to 0 or change the curves";
+    pub const SHEET_TAPER_OUT_OF_LEVEL: &'static str = "curves that rise or fall along the extrusion's direction meet at a corner, where their leaning walls end at different points; round the corner, or extrude each curve by itself";
+    pub const SHEET_TAPER_NOT_BUILT: &'static str =
+        "the leaning walls could not be built from the curves; make the angle smaller";
+
     /// The geometry kernel's message of a taper it could not lean
     /// (geometry/src/sweep.cpp taper_failure, mitcad#1851): the angle in
     /// degrees and the extrusion's length in millimetres as it writes them.
@@ -4693,6 +4805,12 @@ pub enum SideEnd<S> {
     /// start as without it. Two distances then add up to more than zero.
     Distance(f64),
     Target(Bound<S>),
+    /// Side two only, beside a side one up to a target (mitcad#6958, a
+    /// symmetric extent up to an object): as far as side one along every
+    /// line of the sweep, side one mirrored about the start. The extrusion
+    /// is turned towards the target, whichever side of the start it lies
+    /// on; both sides then have the same taper and wall.
+    Mirrored,
 }
 
 /// One side of an extrusion.
@@ -4709,6 +4827,19 @@ pub struct ExtrudeSide<S> {
     /// listed lean, each by its own angle, the others stay straight and
     /// `taper` leans none. None: every wall leans by `taper`.
     pub walls: Option<Vec<WallTaper>>,
+}
+
+/// Which way the walls of a tapered surface extrusion of curves lean
+/// ([`Kernel::extrude_leaning_sheet`], mitcad#6980).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SheetLean {
+    /// Left and right are seen against this unit vector, and the curves
+    /// move in the plane across it: the sketch normal, or the direction for
+    /// curves that lie in no plane of a sketch.
+    pub view: [f64; 3],
+    /// Per chain, whether a positive taper leans its walls to its left as it
+    /// runs; else to its right.
+    pub left: Vec<bool>,
 }
 
 /// A wall an extrusion leans by its own angle (Taper Edges, mitcad#3910):
@@ -5374,7 +5505,8 @@ pub struct GearLoftSpec<'a> {
 /// to a target instead ([`SideEnd::Target`], mitcad#2033: a plane, a face or
 /// a body, of the same body or another, moved by its offset), as a side of
 /// [`Kernel::extrude_feature`] does; it takes a taper only along the face's
-/// normal. Faces are named after `feature` as an extrusion's:
+/// normal. One side alone of a planar face turns round towards a target
+/// wholly behind its start, told without the target's offset (mitcad#6987). Faces are named after `feature` as an extrusion's:
 /// `side(<edge>)` from each edge of the face, by the edge's name in the
 /// body (an edge without one, a surface body's free edge, by its index
 /// among the face's edges), and the caps `start(<key>)` and `end(<key>)`:

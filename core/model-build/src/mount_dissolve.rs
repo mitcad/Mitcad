@@ -217,7 +217,7 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
         let held: BTreeMap<OccurrenceUid, Transform> =
             self.held_placements(occurrences.iter().copied());
         let label = format!("Remove the mount of {name}");
-        self.apply(move |state| {
+        self.apply_deletion(move |state| {
             state.hold_placements(occurrences.iter().copied(), &held);
             let mut removed: Vec<FeatureUid> = Vec::new();
             for plan in &plans {

@@ -221,7 +221,8 @@ sweeps](#surface-sweeps).
 has several curves; `start(<region>)` and `end(<region>)`: with the
 profile at an end of the swept part `start` is at the profile, otherwise
 `start` ends side one (beyond the profile) and `end` side two, as for
-extrusions. A sweep round a whole closed path has no caps. With the
+extrusions; the same where part of a closed path is swept on over the
+path's start point. A sweep round a whole closed path has no caps. With the
 `parallel` orientation, where the path turns back through the profile's
 plane the copy there is a face of its own, `turn(<region>)` (`#k` when it
 turns back several times).
@@ -1415,11 +1416,16 @@ operations](import-export.md#mesh-bodies-in-surface-operations)).
   loop that winds round no axis (a figure of eight), the section follows
   the corrected Frenet frame as along an open path, which can come back
   turned about the path where it closes. A circle about the path closes
-  along any frame. The warning that the path bends tighter than the pipe
-  reaches takes a square's corner circle (half its diagonal) on a path in
-  no plane, whichever way the square turns; round such a crown a 3 mm
-  square whose sides keep inside the crests' bends is built whole and
-  still warned of. Tests: `tools/cli/tests/sketch3d_pipe.json`,
+  along any frame: where the corrected Frenet frame's sweep is unsound, a
+  circular pipe is swept with the Frenet frame (a path in one piece) or
+  with frames square to that axis (in several), the fit of its surfaces
+  checked. A [sweep](#sweep) of circles about such a path, smooth all
+  round, does the same from the path's start (`closing_circles`,
+  `circles_at_start` in `geometry/src/path_sweep.cpp`). The warning that
+  the path bends tighter than the pipe reaches takes a square's corner
+  circle (half its diagonal) on a path in no plane, whichever way the
+  square turns; round such a crown a 3 mm square whose sides keep inside
+  the crests' bends is built whole and still warned of. Tests: `tools/cli/tests/sketch3d_pipe.json`,
   `cli.pipe_closed_square_reported` (a reported design under
   `MITCAD_MITCAD_REPORTED`; skipped only where the reported designs are
   not there).
@@ -2517,7 +2523,7 @@ The bodies keep their ids; the knurl's faces are
 The feature's tool (the preview) is the knurled bands.
 
 Code: `core/model/src/features/knurl.rs`, `Kernel::knurl`
-(`core/model-base/src/kernel.rs`), `core/ffi/src/kernel/knurl.rs`,
+(`core/model-base/src/kernel.rs`), `core/ffi-kernel/src/kernel/knurl.rs`,
 `core/cpp/bridge/knurl.cpp`, `geometry/src/knurl.cpp`.
 Tests: `geometry.knurl`, `cli.knurls`, `knurl_tests`
 (`core/model-tests/parts`), `app.ui-windows-knurl`, `app.ui-macos-knurl`
@@ -2655,7 +2661,7 @@ for the refusals and the remark, and sets each body to its wrapped
 shape.
 
 Code: `core/model/src/features/wrap_body.rs`, `Kernel::wrap_body`
-(`core/model-base/src/kernel.rs`), `core/ffi/src/kernel/wrap_body.rs`,
+(`core/model-base/src/kernel.rs`), `core/ffi-kernel/src/kernel/wrap_body.rs`,
 `core/cpp/bridge/wrap_body.cpp`, `geometry/src/wrap_body.cpp`,
 `geometry/src/space_map.cpp`.
 Tests: `geometry.wrap_body` (`test_wrap_body.cpp`: the plate above, its
@@ -3220,10 +3226,10 @@ From the stored result, no geometry computed
 failed; a feature that is no Midsurface is refused.
 
 Code: `core/model/src/features/midsurface.rs`,
-`core/model/src/document/midsurface.rs`,
+`core/model-commands/src/document/midsurface.rs`,
 `core/model-api/src/midsurface.rs`, `core/model-base/src/kernel.rs`
 (`Kernel::midsurface`, `Midsurface`, `MidsurfacePatch`),
-`core/ffi/src/kernel/midsurface.rs`, `core/cpp/bridge/midsurface.cpp`,
+`core/ffi-kernel/src/kernel/midsurface.rs`, `core/cpp/bridge/midsurface.cpp`,
 `geometry/src/midsurface.cpp`, `app/commands/MidsurfaceCommands.cpp`.
 Tests: `geometry.midsurface` (`geometry/tests/test_midsurface.cpp`: a
 shelled box, a ribbed plate and an L bracket within 1e-6 mm, a tapered
@@ -4224,7 +4230,7 @@ Continuity** list, a row for each outer curve that meets a face
 Code: `core/model/src/features/boundary_surface.rs`
 (`check_network_continuity`, `CurveFaceRef`, `read_face`),
 `core/model-base/src/surface_modelling.rs` (`CurveFace`,
-`BoundaryCurve::Curves`'s `face`), `core/ffi/src/kernel/surface_fills.rs`
+`BoundaryCurve::Curves`'s `face`), `core/ffi-kernel/src/kernel/surface_fills.rs`
 and `core/cpp/bridge/surface_fills.cpp` (`BoundaryData`'s `face_body` and
 `face`), `geometry/src/surface_fills.cpp` (`meeting_faces`, `meet_side`,
 `check_runs_through`, `check_met`), `app/commands/SurfaceCommands.cpp`
@@ -4322,7 +4328,7 @@ commands edit it, each one undo step, and the features after the Form
 recompute. Fillets, holes, booleans and exports work on the result as on
 any body. The model side is `core/subdiv` (the cage, its edits, the
 subdivision and the patches, no OCCT), `core/model/src/features/form.rs`
-(the feature) and `core/model/src/document/forms.rs` (one edit, one
+(the feature) and `core/model-commands/src/document/forms.rs` (one edit, one
 step); `docs/architecture.md`, "Forms", says how the limit surface
 becomes faces.
 
@@ -4449,7 +4455,7 @@ words (`why`); its text, `control cage of <body>: opens as an editable
 Form` or `… does not open as a Form, the body stays as stored: <why>`.
 
 The model side is `ControlCage::form_cage` (`core/model/src/features/cage.rs`),
-`Document::kept_form_cage` (`core/model/src/document/kept_cages.rs`) and
+`Document::kept_form_cage` (`core/model-commands/src/document/kept_cages.rs`) and
 `mitcad_subdiv::orient` (faces turned to run one way, used by both
 imports).
 
@@ -4496,7 +4502,7 @@ pentagonal prism without gaps, regular patches exact, the edits,
 symmetry, the primitives), `core/subdiv/src/orient.rs`,
 `core/model/src/features/form.rs` (the mock kernel: a box cage's body and
 its face names, refusals), `core/model/src/features/cage.rs` (`cargo test
--p mitcad-model cage`) and `core/model/src/document/kept_cages.rs` (a
+-p mitcad-model cage`) and `core/model-commands/src/document/kept_cages.rs` (a
 kept cage opened and edited on the mock kernel; refusals),
 `core/model-tests/api/src/form_tests.rs` (the commands and queries on the
 mock kernel: edits, symmetry keeping both halves equal, a crease kept,
@@ -4560,8 +4566,9 @@ extrusion is a new body or a new component`).
   sweep's path). A surface extrusion's and revolution's `curves` may
   instead be a curve feature's curve ([Curves of a curve
   feature](#curves-of-a-curve-feature)). An extrusion of curves takes
-  distances (one side, two sides, symmetric, through all) and a start
-  offset, not a taper, a start object or an end at an object; a revolution
+  distances (one side, two sides, symmetric, through all), a taper on each
+  side ([Tapers of curves' walls](#tapers-of-curves-walls)) and a start
+  offset, not a start object or an end at an object; a revolution
   of curves angles, not an object; a sweep of curves its path, extent,
   orientation and flip, not a twist, taper, end scale, guide rail or guide
   surfaces (`Kernel::extrude_sheet`, `revolve_sheet`, `sweep_sheet`). A 3D
@@ -4612,7 +4619,8 @@ path names it, and a surface loft's `feature_curve` section
 - A surface extrusion takes it along its own `direction` only (the curve
   lies in no sketch plane, as a 3D sketch's curves out of their plane);
   each piece is swept straight along it where it lies, with the
-  extrusion's distances, sides and Flip. A surface revolution turns it
+  extrusion's distances, sides, tapers ([Tapers of curves'
+  walls](#tapers-of-curves-walls)) and Flip. A surface revolution turns it
   about its `axis` as the axis is, by the revolution's angles. Profiles of
   any sketch may stand beside it (their walls a body of their own); sketch
   curves may not, as `curves` is one or the other.
@@ -4660,8 +4668,9 @@ sketch plane plays no part, so the direction may also lie in it.
 ```
 
 The distances run along the direction (`flip` and a second side as for
-other surface extrusions of curves; no taper, no end at an object). When
-one or more of the listed curves leave the sketch plane, all of them are
+other surface extrusions of curves; a taper leans the walls across the
+direction, [Tapers of curves' walls](#tapers-of-curves-walls); no end at an
+object). When one or more of the listed curves leave the sketch plane, all of them are
 taken in space, and `"chain": true` adds the curves joined to them at the
 3D sketch's joints (construction curves left out). Curves all in the
 sketch plane are taken in the planar form ([Curves of 3D sketches that
@@ -4748,6 +4757,62 @@ its edges run (the reference comparison's signed volume of the sheet,
 Code: `core/model/src/features/extrude.rs` (`curves_as_drawn`),
 `core/model/src/features/path.rs` (`sheet_chains`). Tests:
 `core/model/src/features/path.rs` (`sheet_chains_run_as_drawn_when_asked`).
+
+#### Tapers of curves' walls
+
+An `extrude` with `surface` and `curves` (also `profile_curves`,
+`profile_edges` or a curve feature's curve) takes `taper` where the solid
+extrusion does: in a `distance` or `symmetric` extent and in each side of
+`two_sides`.
+
+```json
+{"cmd": "add_feature", "def": {"type": "extrude", "surface": true,
+  "curves": {"sketch": "F1", "curves": ["c1"]},
+  "extent": {"type": "distance", "distance": 20, "taper": "3 deg"},
+  "operation": "new_body"}}
+```
+
+- **The shape**: at the distance `t` along a side the curve lies moved
+  sideways by `t tan(taper)`, parallel to itself. A spline extruded 20 mm at
+  3 degrees ends as its offset by 1.048 mm.
+- **The side**: a positive taper leans an open curve's wall to the curve's
+  left as it was drawn, seen against the sketch normal (an arc runs
+  counter-clockwise, so its left is its centre's side); a negative one to
+  its right. In a chain the first listed curve decides, whichever way the
+  chain runs. A closed chain leans as the profile it bounds: outwards for a
+  positive taper. `flip` and side two do not change the side. A curve that
+  lies in no sketch plane is seen against the extrusion's direction.
+- **The faces**: a line gives a plane and an arc a cone, exactly; any other
+  curve the ruled surface between the curve and its offset, within the
+  kernel's tolerance. The names stay `<feature>:side(<curve>)`. Two sides
+  with a taper give each curve two faces, `#0` below the sketch and `#1`
+  above it, unless both go straight on through the sketch plane (tapers of
+  the same size and opposite signs).
+- **Corners** of lines and arcs are where their planes and cones meet, a
+  line or a conic. At a corner with another curve the walls are ruled as
+  the solid extrusion's tapered walls are: where the moved curves part each
+  runs on along its tangent, where they cross both end there.
+- **A direction of its own** (`direction`) slants the walls along it; `t` is
+  then the distance along the direction, and the curves move in planes
+  parallel to the sketch's.
+- **Refused in words**, the agents' detail naming the curve and the place:
+  a wall that folds because its curve bends too tightly for the taper; walls
+  that cross each other before the end; a curve that runs along the
+  direction; curves that turn back on themselves at a corner; curves that
+  rise or fall along the direction and meet at a sharp corner (smooth joints
+  are taken).
+- Without a taper, or with one of 0, the walls are made as before
+  (`Kernel::extrude_sheet`).
+
+Code: `core/model/src/features/extrude.rs` (`ExtrudeDef::tool_with`),
+`core/model/src/features/path.rs` (`leans_left`),
+`Kernel::extrude_leaning_sheet` (`core/model-base/src/kernel.rs`, with the
+messages `KernelError::SHEET_TAPER_*`), `geometry/src/leaning_sheet.cpp`.
+Tests: `geometry/tests/test_leaning_sheet.cpp`,
+`tools/cli/tests/surface_extrude_taper_6980.json` (the reported steps
+first), `core/model-tests/features-surface/src/curve_tapers_6980_tests.rs`,
+`path.rs` (`a_taper_leans_to_the_left_of_the_first_curve_as_drawn`), the UI
+test `tools/ui-surface-extrude-taper-test.sh`.
 
 ### Free edges
 

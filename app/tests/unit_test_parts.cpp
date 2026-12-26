@@ -71,7 +71,8 @@ void partTests() {
   CHECK(unitTestPartIndex("a", 1) == 1);
   CHECK(unitTestPartIndex("a", 0) == 1);
   CHECK(unitTestPartIndex(nullptr, 8) == 1);
-  CHECK(unitTestPartIndex("debugLogTests", 8) == unitTestPartIndex("debugLogTests", 8));
+  // Of a name of several bytes 0x82bce85b: part 0x5b % 8 + 1 = 4.
+  CHECK(unitTestPartIndex("debugLogTests", 8) == 4);
   // Every registered entry point is in exactly one part, inside the range;
   // with hundreds of them no part is empty and none holds more than twice
   // its share.

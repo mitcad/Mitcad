@@ -32,6 +32,7 @@
 #include <QtLogging>
 
 #include "../cloud/CloudCommunity.hpp"
+#include "../cloud/CommunityCatalogue.hpp"
 #include "../cloud/CommunityData.hpp"
 #include "../files/Libraries.hpp"
 #include "../framework/Dialogs.hpp"
@@ -595,7 +596,7 @@ void LibraryManagerDialog::showComponent() {
     if (i == 0) {
       notes << tr("home");
     }
-    if (m_groupsKnown && !isCommunityPlace(places[i], m_groups)) {
+    if (m_groupsKnown && !cloudlibrary::isCommunityPlace(places[i], m_groups)) {
       notes << tr("proposed");
     }
     m_places->addItem(notes.isEmpty() ? places[i]

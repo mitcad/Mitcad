@@ -459,6 +459,20 @@ fn the_all_layers_tools_and_a_layer_s_transparency_are_one_undo_step_each() {
             );
         }
     }
+    let transparency =
+        |doc: &Document<MockKernel>| layer(&layers(doc), "A").unwrap()["transparency"].clone();
+    let before = transparency(&doc);
+    assert_ne!(before, 50);
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "A",
+               "transparency": 50}),
+    );
+    assert_eq!(undo_label(&doc), "Edit layer A of Drawing1");
+    assert_eq!(transparency(&doc), 50);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(transparency(&doc), before);
+    assert_eq!(undo_label(&doc), "Unlock all layers of Drawing1");
     let error = refusal(
         &mut doc,
         json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "A",

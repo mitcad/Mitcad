@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserController.cpp app/framework/HybridAssembly.cpp
 # check-all sources: app/framework/MoveToComponentDialog.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/components.rs core/model/src/document/move_destination.rs tools/cli
+# check-all sources: core/model/src/document/components.rs core/model-commands/src/document/move_destination.rs tools/cli
 # check-all sources: tools/ui-scripts/browser-components-from-bodies.json
 # check-all sources: tools/ui-scripts/browser-components-from-bodies.mitcad-ui
 # The Browser's Create Components from Bodies and Move to Component… on

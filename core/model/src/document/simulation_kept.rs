@@ -92,6 +92,10 @@ impl<K: Kernel> Document<K> {
                 "{name} is measured on the design: change what it measures instead"
             )));
         }
+        // A linked skeleton's is set in that design (mitcad#6566).
+        if parameter.kind() == ParamKind::Linked {
+            return Err(crate::parameters::ParameterError::Linked(name.to_owned()).into());
+        }
         if parameter.is_text() {
             return Err(invalid(format!(
                 "{name} is a text: a study's parameters are numbers"

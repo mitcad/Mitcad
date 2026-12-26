@@ -134,7 +134,7 @@ impl<K: Kernel> Importer<'_, K> {
     }
 
     /// [`Importer::produced_body`] by the producer's index alone.
-    fn produced_by_index(&self, fp: &Fingerprint) -> Option<BodyUid> {
+    pub(crate) fn produced_by_index(&self, fp: &Fingerprint) -> Option<BodyUid> {
         let f3d = fp.f3d.as_ref()?;
         let producer = f3d.producer?;
         let (made, own) = self.made_by(producer);

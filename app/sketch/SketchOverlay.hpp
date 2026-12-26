@@ -33,6 +33,7 @@
 
 #include "../framework/LengthUnits.hpp"
 #include "DimensionHaloCurves.hpp"
+#include "OverlayLayouts.hpp"
 #include "PointMarkers.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchModel.hpp"
@@ -249,6 +250,12 @@ public:
     bool revealed = false;
   };
   std::vector<DrawnAnnotation> drawnAnnotations() const;
+  // How often the dimensions and the symbols were laid out since it was
+  // made, and what the kept layout (laidOut) has other than one worked out
+  // now, empty when they agree (mitcad#6625, for the UI tests): a key that
+  // leaves out something the places come from shows here.
+  OverlayLayoutCounts layoutCounts() const { return m_layouts->counts(); }
+  QString layoutDifference() const;
   // The crowded rows collapsed into a compact mark (mitcad#4575), in the
   // order they are laid out: where the mark is drawn with its frame (view
   // pixels), the point or curve of its row and its symbols' ids. Laid out
@@ -275,6 +282,12 @@ public:
   // Logs "Sketch inactive drawn: k5 constraint, k7 dimension" when what is
   // drawn inactive changes, for the UI tests (mitcad#721).
   void logInactive();
+  // Logs "Sketch dimensions of the preview: k9 in #266ee8" when it changes,
+  // for the UI tests (mitcad#6690): the dimensions a command's applied
+  // preview made and the colour they are drawn in, or "none". Called at each
+  // reload of the sketch: OK ends the preview with one, without a pick, a
+  // selection or a hover that changes.
+  void logPreviewedDimensions();
   // Logs "Sketch dimension halos: <count> dark|light" when it changes, for
   // the UI tests (mitcad#633). Called when the overlay paints, when the
   // background's tone changes and when the sketch's edit starts: a session
@@ -398,23 +411,39 @@ private:
     QPointF origin;
     std::optional<QLineF> x;
     std::optional<QLineF> y;
+    // In a view that leaves parts out (mitcad#6318) the axes in the pieces
+    // shown (then `x` and `y` are the last ones of them), and whether the
+    // origin is.
+    std::vector<QLineF> xPieces;
+    std::vector<QLineF> yPieces;
+    bool originShown = true;
   };
 
   Projection projection() const;
   AxesShape axesShape() const;
+  // The dimensions and symbols as laid out for the camera, the sketch and
+  // the options as they are now (mitcad#6625): kept while none of them
+  // changes, so a pointer move's hit test, the paint after it, the places
+  // and the logs share one. Everything here that reads places takes them
+  // from it; hold it while reading its parts.
+  using Layouts = OverlayLayouts<DimensionLayout, Glyph>;
+  std::shared_ptr<Layouts::Layout> laidOut() const;
+  OverlayLayoutKey layoutKey() const;
   // The symbols laid out in view pixels, those the Sketch Palette's symbol
-  // filter shows (mitcad#3239); glyphEntries: every symbol, not yet laid
-  // out.
-  std::vector<Glyph> glyphs() const;
-  // The same with the dimensions already laid out (`laidOutDimensions`,
-  // dimensions(): every value that can be drawn, also while Show
-  // dimensions hides them, mitcad#3707), which the rows keep clear of: the
-  // paint lays them out once for both (mitcad#2997).
-  std::vector<Glyph> glyphs(const std::vector<DimensionLayout>& laidOutDimensions) const;
+  // filter shows (mitcad#3239), beside the dimensions already laid out
+  // (`laidOutDimensions`: every value that can be drawn, also while Show
+  // dimensions hides them, mitcad#3707), which the rows keep clear of;
+  // glyphEntries: every symbol, not yet laid out. Worked out anew: laidOut()
+  // has the kept ones.
+  std::vector<Glyph> layOutGlyphs(const std::vector<DimensionLayout>& laidOutDimensions) const;
   std::vector<Glyph> glyphEntries() const;
   // A sketch point's place, or a curve as a polyline, in view pixels.
   std::vector<QPointF> entityOutline(const QString& entity) const;
-  std::vector<DimensionLayout> dimensions() const;
+  // The place of a curve nearest `t` that the view shows (`t` itself where
+  // it leaves nothing out); none when it shows nothing of the curve.
+  std::optional<double> shownParameter(const CurveData& c, double t) const;
+  // The dimensions laid out anew, as layOutGlyphs.
+  std::vector<DimensionLayout> layOutDimensions() const;
   QRectF textRect(const QPointF& at, const QString& text) const;
   // The sketch's x and y axes across the view, its origin, and the design
   // origin's place when the sketch's origin is elsewhere (mitcad#254).
@@ -530,7 +559,7 @@ private:
   // or revealed).
   bool glyphRevealed(const Glyph& g) const;
   bool glyphShown(const Glyph& g) const;
-  // Of `laidOut` (glyphs()), those drawn and picked now (mitcad#4575): each
+  // Of `laidOut` (layOutGlyphs), those drawn and picked now (mitcad#4575): each
   // glyphShown, but a collapsed row's mark while Show constraints is on,
   // and its symbols only while one of them is drawn on its own (revealed,
   // by the step list, a snap's alignment), then all of them while Show
@@ -555,6 +584,7 @@ private:
   SketchController& m_c;
   SketchView& m_view;
   std::unique_ptr<SketchViewLayer> m_layer; // what the view draws it in
+  std::unique_ptr<Layouts> m_layouts;       // laidOut()
   QFont m_font;
   // The badge's room last given to the view (OcctViewer::setBadgeWidth).
   int m_badgeRoom = 0;
@@ -589,6 +619,7 @@ private:
   QString m_loggedHover; // "Sketch overlay hover:" (mitcad#3270)
   QString m_loggedPicks; // "Sketch overlay picks:" (mitcad#3648)
   QString m_loggedUnconstrained; // "Sketch overlay unconstrained:" (mitcad#5804)
+  QString m_loggedPreviewed = QStringLiteral("none"); // "Sketch dimensions of the preview:" (mitcad#6690)
   // The last "Sketch overlay lines:" line logged (mitcad#1619).
   QString m_loggedHighlightLines;
   QString m_loggedLaidDashes; // "Sketch overlay laid dashes:" (mitcad#3076)

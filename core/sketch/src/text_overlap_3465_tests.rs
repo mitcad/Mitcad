@@ -237,7 +237,7 @@ fn the_e_is_one_body_with_its_counters_open() {
     // A 5 x 5 mm block with its arch (two thirds of the 5 x 4 mm triangle
     // of its control points) less the counters, 3 x 2 and 3 x 1.5 mm.
     let expected = 25.0 + 2.0 / 3.0 * 10.0 - 6.0 - 4.5;
-    assert!((body.area.abs() - expected).abs() < 0.2, "{}", body.area);
+    assert!((body.area.abs() - expected).abs() < 1e-6, "{}", body.area);
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn the_r_is_whole_with_its_counter_open() {
     let expected =
         100.0 * (0.105 + 0.35 * 0.35 + 2.0 / 3.0 * 0.035 - 0.0525 - 0.0255 + 0.054 - 0.00609375);
     assert!(
-        (r.area.abs() - expected).abs() < 0.2,
+        (r.area.abs() - expected).abs() < 1e-6,
         "{} {expected}",
         r.area
     );

@@ -215,7 +215,10 @@ impl ExtrudeDef {
             &[],
             &Transform::IDENTITY,
             uid,
-            Some(Sheet::Chains(&chains)),
+            Some(Sheet::Chains {
+                chains: &chains,
+                drawn: &chains[0],
+            }),
             None,
             None,
         )

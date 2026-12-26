@@ -47,10 +47,12 @@
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/InputTurn.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -249,8 +251,16 @@ void CamMachinesDialog::fillToolMenu(QMenu* menu, bool context) {
     QAction* action = menu->addAction(label);
     action->setObjectName(QString::fromLatin1(objectName));
     action->setShortcut(keys);
+    action->setShortcutVisibleInContextMenu(true);
     action->setEnabled(enabled);
     connect(action, &QAction::triggered, this, slot);
+    // Qt takes a closed menu's keys through the button that has it, beside
+    // the table's own actions for the same keys, and runs neither of two
+    // (mitcad#6772): a button's menu has its keys only while it is open.
+    // The next opening fills it anew.
+    if (qobject_cast<QPushButton*>(menu->parentWidget()) != nullptr) {
+      connect(menu, &QMenu::aboutToHide, action, [action] { action->setShortcut(QKeySequence()); });
+    }
     return action;
   };
   if (context) {
@@ -888,27 +898,45 @@ void CamMachinesDialog::editTools() {
     return;
   }
   const bool lathe = isLathe(machine.value(QStringLiteral("machine")).toObject());
-  // A value the tools share, as typed back; empty when they differ.
-  const auto shared = [&tools](const std::function<QString(const QJsonObject&)>& of) {
-    const QString first = of(tools.first().toObject());
+  // A value the tools share, as typed back; empty when they differ. A
+  // length or a feed is shown in the design's unit (mitcad#6456) with the
+  // stored one beside it, which the field gives back while it is left as
+  // shown.
+  struct Shared {
+    QString text;
+    std::optional<double> millimetres;
+  };
+  const auto shared = [&tools](const std::function<Shared(const QJsonObject&)>& of) {
+    const Shared first = of(tools.first().toObject());
     for (const QJsonValue& value : tools) {
-      if (of(value.toObject()) != first) {
-        return QString();
+      const Shared other = of(value.toObject());
+      // The stored lengths too: two sizes may round to one text in inches.
+      if (other.text != first.text ||
+          (first.millimetres && other.millimetres && plain(*other.millimetres) != plain(*first.millimetres))) {
+        return Shared{};
       }
     }
     return first;
   };
-  const auto mmOf = [](const char* key) {
-    return [key](const QJsonObject& tool) {
-      return tool.contains(QLatin1String(key)) ? plain(numberOf(tool, key)) + QStringLiteral(" mm") : QString();
+  const QString unit = m_host.lengthUnit;
+  const auto lengthOf = [&unit](const QJsonObject& from, const char* key) {
+    const double value = numberOf(from, key);
+    return Shared{fieldLengthInUnit(value, unit), value};
+  };
+  const auto sizeOf = [&lengthOf](const char* key) {
+    return [&lengthOf, key](const QJsonObject& tool) {
+      return tool.contains(QLatin1String(key)) ? lengthOf(tool, key) : Shared{};
     };
   };
-  const auto cutOf = [](const char* key, bool length) {
-    return [key, length](const QJsonObject& tool) {
+  const auto feedOf = [&lengthOf](const char* key) {
+    return [&lengthOf, key](const QJsonObject& tool) {
       const QJsonObject cutting = tool.value(QStringLiteral("cutting")).toObject();
-      return cutting.isEmpty() ? QString()
-                               : plain(numberOf(cutting, key)) + (length ? QStringLiteral(" mm") : QString());
+      return cutting.isEmpty() ? Shared{} : lengthOf(cutting, key);
     };
+  };
+  const auto speedOf = [](const QJsonObject& tool) {
+    const QJsonObject cutting = tool.value(QStringLiteral("cutting")).toObject();
+    return cutting.isEmpty() ? Shared{} : Shared{plain(numberOf(cutting, "spindle_rpm")), std::nullopt};
   };
   QDialog dialog(this);
   dialog.setObjectName(QStringLiteral("camEditToolsDialog"));
@@ -925,15 +953,19 @@ void CamMachinesDialog::editTools() {
     QList<QLineEdit*> edits;
   };
   QList<Row> rows;
-  const auto row = [&](const QString& label, const char* objectName, const QList<std::pair<QString, QString>>& fields) {
+  const auto row = [&](const QString& label, const char* objectName, const QList<std::pair<QString, Shared>>& fields) {
     auto* tick = new QCheckBox(label);
     tick->setObjectName(QStringLiteral("%1Tick").arg(QLatin1String(objectName)));
     auto* line = new QHBoxLayout;
     QList<QLineEdit*> edits;
     for (int i = 0; i < fields.size(); ++i) {
-      auto* edit = new QLineEdit(fields.at(i).second);
+      const Shared& value = fields.at(i).second;
+      auto* edit = new QLineEdit(value.text);
+      if (value.millimetres) {
+        showLength(edit, value.text, *value.millimetres);
+      }
       edit->setObjectName(QStringLiteral("%1%2").arg(QLatin1String(objectName)).arg(i == 0 ? QString() : QString::number(i)));
-      edit->setPlaceholderText(fields.at(i).second.isEmpty() ? tr("(differs)") : QString());
+      edit->setPlaceholderText(value.text.isEmpty() ? tr("(differs)") : QString());
       if (!fields.at(i).first.isEmpty()) {
         line->addWidget(new QLabel(fields.at(i).first));
       }
@@ -945,19 +977,21 @@ void CamMachinesDialog::editTools() {
     form->addRow(tick, line);
     rows << Row{tick, edits};
   };
-  row(lathe ? tr("Overhang") : tr("Stick-Out"), "camToolsLength", {{QString(), shared(mmOf("length"))}});
-  row(lathe ? tr("Depth of Cut") : tr("Flute Length"), "camToolsFluteLength", {{QString(), shared(mmOf("flute_length"))}});
+  row(lathe ? tr("Overhang") : tr("Stick-Out"), "camToolsLength", {{QString(), shared(sizeOf("length"))}});
+  row(lathe ? tr("Depth of Cut") : tr("Flute Length"), "camToolsFluteLength", {{QString(), shared(sizeOf("flute_length"))}});
   if (!lathe) {
-    row(tr("Flutes"), "camToolsFlutes", {{QString(), shared([](const QJsonObject& tool) {
-                                            return QString::number(tool.value(QStringLiteral("flutes")).toInt(2));
-                                          })}});
-    row(tr("Holder"), "camToolsHolder", {{QString(), shared([](const QJsonObject& tool) { return text(tool, "holder"); })}});
+    row(tr("Flutes"), "camToolsFlutes",
+        {{QString(), shared([](const QJsonObject& tool) {
+            return Shared{QString::number(tool.value(QStringLiteral("flutes")).toInt(2)), std::nullopt};
+          })}});
+    row(tr("Holder"), "camToolsHolder",
+        {{QString(), shared([](const QJsonObject& tool) { return Shared{text(tool, "holder"), std::nullopt}; })}});
     row(tr("Speeds and Feeds"), "camToolsCutting",
-        {{tr("rpm"), shared(cutOf("spindle_rpm", false))},
-         {tr("feed/min"), shared(cutOf("feed", true))},
-         {tr("plunge/min"), shared(cutOf("plunge_feed", true))}});
+        {{tr("rpm"), shared(speedOf)},
+         {tr("feed/min"), shared(feedOf("feed"))},
+         {tr("plunge/min"), shared(feedOf("plunge_feed"))}});
   } else {
-    row(tr("Holder Size"), "camToolsDiameter", {{QString(), shared(mmOf("diameter"))}});
+    row(tr("Holder Size"), "camToolsDiameter", {{QString(), shared(sizeOf("diameter"))}});
   }
   auto* message = new QLabel;
   message->setObjectName(QStringLiteral("camEditToolsMessage"));
@@ -973,8 +1007,8 @@ void CamMachinesDialog::editTools() {
     QJsonObject cleared; // keys taken out (an empty holder or speeds)
     QString problem;
     const auto length = [&](QLineEdit* edit, const QString& what, double* out) {
-      if (!evaluate(edit->text(), QStringLiteral("length"), out) || !std::isfinite(*out) || *out < 0.0) {
-        problem = tr("%1 needs a length, such as 25 mm or 1 in.").arg(what);
+      if (!readLength(edit, out) || !std::isfinite(*out) || *out < 0.0) {
+        problem = lengthRefusal(what, unit);
         return false;
       }
       return true;
@@ -1146,16 +1180,21 @@ void CamMachinesDialog::importTools() {
   }
   const QString kind = text(read, "kind");
   const QJsonArray tools = read.value(QStringLiteral("tools")).toArray();
-  QStringList skipped;
-  for (const QJsonValue& value : read.value(QStringLiteral("skipped")).toArray()) {
-    const QJsonObject left = value.toObject();
-    const int number = left.value(QStringLiteral("number")).toInt();
-    const QString name = text(left, "name").isEmpty() ? tr("A tool without a name") : text(left, "name");
-    skipped << QStringLiteral("• %1: %2")
+  const auto reasons = [&read](const QString& key) {
+    QStringList lines;
+    for (const QJsonValue& value : read.value(key).toArray()) {
+      const QJsonObject left = value.toObject();
+      const int number = left.value(QStringLiteral("number")).toInt();
+      const QString name = text(left, "name").isEmpty() ? tr("A tool without a name") : text(left, "name");
+      lines << QStringLiteral("• %1: %2")
                    .arg(number > 0 ? toolLabel(number, name) : name, modelMessage(userText(text(left, "reason"))));
-  }
+    }
+    return lines;
+  };
+  const QStringList skipped = reasons(QStringLiteral("skipped"));
+  const QStringList toCheck = reasons(QStringLiteral("to_check"));
   qInfo().noquote() << QStringLiteral("CAM tools read: %1 (%2): %3 tool(s), %4 skipped")
-                           .arg(QFileInfo(path).fileName(), kind)
+                           .arg(logname::file(QFileInfo(path).fileName()), kind)
                            .arg(tools.size())
                            .arg(skipped.size());
   if (tools.isEmpty()) {
@@ -1171,6 +1210,10 @@ void CamMachinesDialog::importTools() {
       sheetQuestion(this, windowTitle(),
                     tr("Add %n milling tool(s) of the tool library to %1?", nullptr, static_cast<int>(tools.size()))
                             .arg(text(machine.value(QStringLiteral("machine")).toObject(), "name")) +
+                        (toCheck.isEmpty() ? QString()
+                                           : QStringLiteral("\n\n") +
+                                                 tr("To check (%n):", nullptr, static_cast<int>(toCheck.size())) +
+                                                 QStringLiteral("\n") + listed(toCheck)) +
                         (skipped.isEmpty() ? QString()
                                            : QStringLiteral("\n\n") +
                                                  tr("Not read (%n):", nullptr, static_cast<int>(skipped.size())) +
@@ -1257,7 +1300,8 @@ void CamMachinesDialog::importMachineFile() {
   }
   if (run(command, tr("Could not add the machine"), QStringLiteral("import machine file"))) {
     qInfo().noquote() << QStringLiteral("CAM machine imported: %1 from file %2%3")
-                             .arg(id, QFileInfo(path).fileName(), replacing ? QStringLiteral(", replaced") : QString());
+                             .arg(id, logname::file(QFileInfo(path).fileName()),
+                                  replacing ? QStringLiteral(", replaced") : QString());
     selectMachine(id);
   }
 }

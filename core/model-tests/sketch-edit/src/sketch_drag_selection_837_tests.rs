@@ -205,21 +205,19 @@ fn a_selected_fixed_point_holds_the_set_as_a_single_drag_does() {
     let by = [5.0, 3.0];
 
     let (mut single, c, start, end) = build();
-    let single_ok = single
-        .command(&json!({"cmd": "sketch.drag", "sketch": "F1", "entity": c, "by": by}).to_string())
-        .is_ok();
+    command(
+        &mut single,
+        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": c, "by": by}),
+    );
 
     let (mut together, c, start2, end2) = build();
     assert_eq!((&start, &end), (&start2, &end2));
-    let together_ok = together
-        .command(
-            &json!({"cmd": "sketch.drag", "sketch": "F1", "entities": [c, start], "by": by})
-                .to_string(),
-        )
-        .is_ok();
+    command(
+        &mut together,
+        json!({"cmd": "sketch.drag", "sketch": "F1", "entities": [c, start], "by": by}),
+    );
 
-    // Refused or held, the same as the single drag.
-    assert_eq!(single_ok, together_ok);
+    // Held, the same as the single drag.
     for d in [&single, &together] {
         let s = sketch(d);
         assert_near(at(&s, &start), [0.0, 0.0], &start);

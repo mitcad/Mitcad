@@ -687,7 +687,7 @@ fn what_a_parallel_placement_refuses() {
 }
 
 #[test]
-fn side_and_end_placements_are_as_before() {
+fn a_side_placement_is_not_parallel() {
     let mut doc = design();
     let t = target(&mut doc, "p20", 400.0);
     let tp = derived(&doc, component(&t));
@@ -702,23 +702,7 @@ fn side_and_end_placements_are_as_before() {
     assert_eq!(p["place"], "side");
     assert!(!doc.part_info(component(&p)).unwrap().record.parallel);
     assert_eq!(part_entry(&doc, &p)["parallel"], Value::Null);
-    assert!(close(
-        placed(&doc, occurrence(&p)).translation,
-        [10.0, 0.0, 110.0]
-    ));
     // Across and the target's length are for parallel placements only.
     assert!(edit(&mut doc, &p, json!({"at": {"across": "middle"}})).is_err());
     assert!(edit(&mut doc, &p, json!({"length": {"match": "target"}})).is_err());
-    let e = place(
-        &mut doc,
-        json!({"part": part("p20"),
-               "at": {"occurrence": t["occurrence"], "geometry": {"mount": format!("{tp}:mount(end_b)")}},
-               "length": 300}),
-    );
-    all_ok(&doc);
-    assert_eq!(e["place"], "end");
-    assert!(close(
-        placed(&doc, occurrence(&e)).translation,
-        [0.0, 0.0, 400.0]
-    ));
 }

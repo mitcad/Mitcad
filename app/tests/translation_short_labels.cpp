@@ -9,26 +9,15 @@
 // below shares its term with its command's name, has none of the old
 // sense's words and is not left in English. Whether each label is whole
 // under its icon is ribbon_label_fit's.
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 
-#include <cstdio>
-
-#include <QDir>
 #include <QString>
 #include <QTranslator>
 
 namespace {
 
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-
-int failures = 0;
-
-void check(bool condition, const QString& what) {
-  if (!condition) {
-    std::fprintf(stderr, "translation_short_labels.cpp: %s\n", what.toUtf8().constData());
-    ++failures;
-  }
-}
+mitcad::tests::CatalogueChecks checks("translation_short_labels.cpp");
 
 // A short label in a language: its source in the context RibbonLabel, the
 // context and source of its command's name, the term (in lower case) both
@@ -100,46 +89,37 @@ const ShortLabel kLabels[] = {
 };
 
 void labelTests() {
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
   for (const ShortLabel& entry : kLabels) {
     const QString code = QString::fromLatin1(entry.code);
-    QTranslator catalogue;
-    if (!catalogue.load(folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code)))) {
-      check(false, QStringLiteral("%1: the catalogue loads").arg(code));
+    const QTranslator* catalogue = CATALOGUE(code);
+    if (catalogue == nullptr) {
       continue;
     }
     const QString source = QString::fromUtf8(entry.label);
-    const QString label = catalogue.translate("RibbonLabel", entry.label);
-    const QString name = catalogue.translate(entry.nameContext, entry.name);
+    const QString label = catalogue->translate("RibbonLabel", entry.label);
+    const QString name = catalogue->translate(entry.nameContext, entry.name);
     const QString term = QString::fromUtf8(entry.term);
-    check(!label.isEmpty() && label != source, QStringLiteral("%1: %2's short label is translated").arg(code, source));
-    check(name.toLower().contains(term),
+    CHECK(!label.isEmpty() && label != source, QStringLiteral("%1: %2's short label is translated").arg(code, source));
+    CHECK(name.toLower().contains(term),
           QStringLiteral("%1: %2's name \"%3\" has the term \"%4\"").arg(code, source, name, term));
-    check(label.toLower().contains(term), QStringLiteral("%1: %2's short label \"%3\" has its name's term \"%4\"")
+    CHECK(label.toLower().contains(term), QStringLiteral("%1: %2's short label \"%3\" has its name's term \"%4\"")
                                               .arg(code, source, label, term));
     for (const char* wrong : entry.wrong) {
       if (wrong == nullptr) {
         break;
       }
-      check(!label.toLower().contains(QString::fromUtf8(wrong)),
+      CHECK(!label.toLower().contains(QString::fromUtf8(wrong)),
             QStringLiteral("%1: %2's short label is named for what it does, not \"%3\"").arg(code, source, label));
     }
   }
 }
 
-#endif
-
 } // namespace
 
 int translationShortLabelsTests() {
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  failures = 0;
-  labelTests();
-  return failures;
-#else
-  std::fprintf(stderr, "translation_short_labels.cpp: note: the build has no catalogues; nothing to check\n");
-  return 0;
-#endif
+  return checks.run([] {
+    labelTests();
+  });
 }
 
 MITCAD_UNIT_TEST(translationShortLabelsTests);

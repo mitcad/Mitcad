@@ -75,7 +75,7 @@ struct Data {
 }
 
 /// The next `n` bits of a reader.
-fn copy(r: &mut BitReader, n: usize, v: Version) -> Result<BitWriter, DwgError> {
+pub(super) fn copy(r: &mut BitReader, n: usize, v: Version) -> Result<BitWriter, DwgError> {
     let mut w = BitWriter::new(v);
     for _ in 0..n {
         w.bit(r.bit()?);
@@ -180,7 +180,12 @@ fn data(
 fn proxy_data(cx: &Cx, rec: &Rec, handle: u64, entity: bool) -> Option<Data> {
     let st = rec.stored.as_ref()?;
     let from = cx.stored_in(st);
-    if !cx.refused_too && !checked(from, cx.v, entity) {
+    let beyond = if entity {
+        cx.beyond.kept_entities
+    } else {
+        cx.beyond.kept_objects
+    };
+    if !beyond && !checked(from, cx.v, entity) {
         return None;
     }
     // Its texts' stream has no place in a proxy before R2007.
@@ -193,8 +198,8 @@ fn proxy_data(cx: &Cx, rec: &Rec, handle: u64, entity: bool) -> Option<Data> {
 }
 
 /// Whether an entity kept as stored of another version is written.
-pub(super) fn writes_entity(cx: &Cx, rec: &Rec) -> bool {
-    proxy_data(cx, rec, rec.handle, true).is_some()
+pub(super) fn writes_entity(cx: &Cx, rec: &Rec, handle: u64) -> bool {
+    proxy_data(cx, rec, handle, true).is_some()
 }
 
 /// Writes a kept object, or a kept entity at its place, as a proxy: true

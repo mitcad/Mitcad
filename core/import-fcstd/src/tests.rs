@@ -467,7 +467,7 @@ fn link_arrays_scales_and_grounded_assembly_parts() {
                 prop(
                     "ScaleVector",
                     "App::PropertyVector",
-                    "<PropertyVector valueX=\"2\" valueY=\"2\" valueZ=\"2\"/>"
+                    "<PropertyVector valueX=\"2\" valueY=\"3\" valueZ=\"4\"/>"
                 )
             ),
         ),
@@ -493,7 +493,10 @@ fn link_arrays_scales_and_grounded_assembly_parts() {
         None,
         &[("Pin.brp", b"6 pin"), ("PlacementList", &list)],
     );
-    let (doc, report) = import(file, Vec::new());
+    // The mock keeps the moves of its shapes when it measures selections.
+    let kernel = MockKernel::default();
+    kernel.measures_selections.set(true);
+    let (doc, report) = import_with(file, Vec::new(), kernel, true);
     // The part in place and in two elements (the part's placement replaced
     // by the link's, the second moved by 20 in X and hidden); the pin, which
     // links show, a component of its own, also in the assembly, grounded.
@@ -528,9 +531,26 @@ fn link_arrays_scales_and_grounded_assembly_parts() {
             .unwrap()
             .contains("grounded")
     );
-    // The scaled link: a (scaled) copy of the pin's body.
+    // The scaled link: a copy of the pin's body scaled along each axis by
+    // that axis' factor.
     assert_eq!(item(&report, "Big").outcome, ObjectOutcome::Body);
     assert_eq!(centres(&doc, "Big").len(), 1);
+    let scale = [[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 4.0]];
+    let linears: Vec<[[f64; 3]; 3]> = doc
+        .kernel()
+        .moved
+        .borrow()
+        .iter()
+        .map(|(_, _, t)| t.linear)
+        .collect();
+    let copies = linears
+        .iter()
+        .filter(|linear| {
+            let mut pairs = linear.iter().flatten().zip(scale.iter().flatten());
+            pairs.all(|(a, b)| (a - b).abs() < 1e-9)
+        })
+        .count();
+    assert_eq!(copies, 1, "{linears:?}");
     let elements: Vec<Option<usize>> = report
         .placed
         .iter()
@@ -2348,6 +2368,13 @@ fn a_suppressed_feature_becomes_a_placeholder() {
     let named = |uid: &str| doc.feature(uid.parse().unwrap()).unwrap().name.clone();
     assert!(at(&named(&pad.features[0])) < at("Gear"), "{names:?}");
     assert!(at("Gear") < at(&named(&pad2.features[0])), "{names:?}");
+    // The pad after it joins the first pad's body: no second body.
+    assert_eq!(pad2.outcome, ObjectOutcome::Parametric, "{pad2:?}");
+    let def = def_of(&doc, &pad2.features[0]);
+    assert_eq!(def["operation"], "join", "{def}");
+    let body = format!("{}.b0", pad.features[0]);
+    assert_eq!(def["participants"], json!([body]), "{def}");
+    assert_eq!(doc.bodies().len(), 1);
 }
 
 /// A named reference constraint's parameter (`height`) becomes its driven
@@ -2508,8 +2535,7 @@ fn part_extrusions_of_faces_and_into_faces_become_features() {
                 &format!("{}{}", float("LengthFwd", 5.0), flag("Symmetric", true)),
             ),
         ),
-        // A tapered extrusion of a face (mitcad#541), and a face made by a
-        // face maker Mitcad has not.
+        // A tapered extrusion of a face (mitcad#541).
         (
             "Sketcher::SketchObject",
             "Other",
@@ -2535,42 +2561,6 @@ fn part_extrusions_of_faces_and_into_faces_become_features() {
                 &format!("{}{}", float("LengthFwd", 5.0), float("TaperAngle", 5.0)),
             ),
         ),
-        // Nested wires (a square with a circle in it): the simple face
-        // maker's overlapping faces, one filling each wire (mitcad#548).
-        (
-            "Sketcher::SketchObject",
-            "Nested",
-            format!(
-                "{}{}",
-                geometry(&[
-                    segment([40.0, 0.0], [50.0, 0.0], false),
-                    segment([50.0, 0.0], [50.0, 10.0], false),
-                    segment([50.0, 10.0], [40.0, 10.0], false),
-                    segment([40.0, 10.0], [40.0, 0.0], false),
-                    round([45.0, 5.0], 2.0),
-                ]),
-                constraints(&[
-                    constrain(1, 0.0, &[(0, 2), (1, 1)], "", true),
-                    constrain(1, 0.0, &[(1, 2), (2, 1)], "", true),
-                    constrain(1, 0.0, &[(2, 2), (3, 1)], "", true),
-                    constrain(1, 0.0, &[(3, 2), (0, 1)], "", true),
-                ])
-            ),
-        ),
-        (
-            "Part::Face",
-            "Simple",
-            format!(
-                "{}{}{}",
-                links("Sources", "App::PropertyLinkList", &["Nested"]),
-                prop(
-                    "FaceMakerClass",
-                    "App::PropertyString",
-                    "<String value=\"Part::FaceMakerSimple\"/>",
-                ),
-                shape("Simple.brp")
-            ),
-        ),
         // A plane primitive Mitcad has no translation of, extruded: the
         // plane falls back (missing), its face extruded.
         ("Part::Plane", "Sheet", shape("Sheet.brp")),
@@ -2591,7 +2581,6 @@ fn part_extrusions_of_faces_and_into_faces_become_features() {
             ("BoltExtrusion.brp", b"3 bore"),
             ("Face2.brp", b"1 face2,sheet"),
             ("Face2Extrusion.brp", b"6 tapered"),
-            ("Simple.brp", b"1 simple,sheet"),
             ("Sheet.brp", b"1 sheet,sheet"),
             ("SheetExtrusion.brp", b"6 sheeted"),
         ],
@@ -2660,16 +2649,13 @@ fn part_extrusions_of_faces_and_into_faces_become_features() {
     assert_eq!(extent["type"], "symmetric", "{extent}");
     assert_eq!(extent["full_length"], true, "{extent}");
     assert_eq!(number(&doc, &extent["distance"]), 5.0);
-    // A tapered face (mitcad#541): its taper on the extrusion; a face of
-    // the simple face maker of nested wires: a face filling each wire
-    // (mitcad#548); a plane primitive: missing in Mitcad.
+    // A tapered face (mitcad#541): its taper on the extrusion; a plane
+    // primitive: missing in Mitcad.
     let tapered = feature(&report, "Tapered");
     assert_eq!(tapered.outcome, ObjectOutcome::Parametric, "{tapered:?}");
     let defs = defs_of(&doc, &report, "Tapered");
     assert_eq!(defs[0]["extent"]["type"], "distance", "{defs:?}");
     assert!((number(&doc, &defs[0]["extent"]["taper"]).abs() - 5f64.to_radians()).abs() < 1e-12);
-    let simple = feature(&report, "Simple");
-    assert_eq!(simple.outcome, ObjectOutcome::Parametric, "{simple:?}");
     let sheet = feature(&report, "Sheet");
     assert_eq!(sheet.outcome, ObjectOutcome::Fallback, "{sheet:?}");
     assert_eq!(sheet.fallback_group, Some(FallbackGroup::Missing));
@@ -3555,7 +3541,8 @@ fn pipe_modes_slanted_tapers_and_turns_to_the_last_face_become_features() {
         "{def}"
     );
     assert_eq!(def["extent"]["type"], "distance", "{def}");
-    assert!(def["extent"].get("taper").is_some(), "{def}");
+    let taper = number(&doc, &def["extent"]["taper"]);
+    assert!((taper.abs() - 5f64.to_radians()).abs() < 1e-12, "{taper}");
     // The groove through all: a full turn, cut.
     let def = &defs_of(&doc, &report, "Groove")[0];
     assert_eq!(def["extent"], json!({"type": "full"}), "{def}");
@@ -3831,11 +3818,10 @@ fn a_face_profile_pads_up_to_a_face() {
         "{pad2}"
     );
     assert_eq!(pad2["extent"]["type"], "to_object", "{pad2}");
+    // Up to that same end cap, not the pad's bottom or an origin plane.
     let object = &pad2["extent"]["object"];
-    assert!(
-        matches!(object["type"].as_str(), Some("face" | "plane")),
-        "{pad2}"
-    );
+    assert_eq!(object["type"], "face", "{pad2}");
+    assert!(object["face"].as_str().unwrap().contains(":end("), "{pad2}");
     let offset = &pad2["extent"]["offset"];
     let offset = offset.as_f64().or_else(|| value_of(&doc, offset));
     assert_eq!(offset.map(f64::abs), Some(5.0), "{pad2}");
@@ -4369,14 +4355,11 @@ fn a_spline_in_no_plane_is_extruded_where_it_lies() {
     assert!(curve.get("weights").is_none(), "{curve}");
     let control = curve["control"].as_array().unwrap();
     assert_eq!(control.len(), poles.len(), "{curve}");
+    let points = sketch_def["points"].as_array().unwrap();
     let fixes = sketch_def["constraints"].as_array().unwrap();
-    for ((point, fix), pole) in sketch_def["points"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .zip(fixes)
-        .zip(&poles)
-    {
+    assert_eq!(points.len(), poles.len(), "{sketch_def}");
+    assert_eq!(fixes.len(), poles.len(), "{sketch_def}");
+    for ((point, fix), pole) in points.iter().zip(fixes).zip(&poles) {
         assert_eq!(point["at"], json!(pole), "{point}");
         assert_eq!(fix["type"], "fix", "{fix}");
         assert_eq!(fix["point"], point["id"], "{fix}");
@@ -6782,11 +6765,25 @@ fn binders_of_another_body_s_sketches_are_profiles_and_hole_sketches() {
     );
     // Hidden: the pocket uses it.
     assert_eq!(doc.feature_shown(sketch_uid), Some(false));
-    // The hole at the projection of the circle.
+    // The hole at the projection of the circle: on a sketch of its own
+    // component too, not on `Spots` itself.
+    let spots = report
+        .sketches
+        .iter()
+        .find(|s| s.object == "Spots")
+        .unwrap();
+    let spots_uid = spots.feature.clone().unwrap();
     let bore = &defs_of(&doc, &report, "Bore")[0];
     let placement = &bore["placement"];
-    assert_ne!(placement["sketch"], json!(slot_uid), "{bore}");
+    let sketch = placement["sketch"].as_str().unwrap();
+    assert_ne!(sketch, spots_uid, "{bore}");
     assert_eq!(placement["points"].as_array().unwrap().len(), 1, "{bore}");
+    let binder_sketch = def_json(&doc, sketch);
+    let projections = binder_sketch["projections"].as_array().unwrap();
+    assert!(!projections.is_empty(), "{binder_sketch}");
+    for p in projections {
+        assert_eq!(p["source"]["sketch"], spots_uid, "{binder_sketch}");
+    }
     // On the origin plane, not only parallel to it.
     let attached = report
         .sketches
@@ -7551,9 +7548,9 @@ fn a_hole_and_a_chamfer_on_a_body_of_several_solids_replay() {
     let defs = defs_of(&doc, &report, "Hole");
     let drill = defs.iter().find(|d| d["type"] == "hole").unwrap();
     assert_eq!(sorted(&drill["participants"]), solids, "{drill}");
-    for groove in defs.iter().filter(|d| d["type"] == "helix") {
-        assert_eq!(sorted(&groove["participants"]), solids, "{groove}");
-    }
+    let grooves: Vec<_> = defs.iter().filter(|d| d["type"] == "helix").collect();
+    assert_eq!(grooves.len(), 1, "{defs:?}");
+    assert_eq!(sorted(&grooves[0]["participants"]), solids, "{defs:?}");
     // The chamfer: one per body, each of all its edges.
     let chamfer = feature(&report, "Chamfer");
     assert_eq!(chamfer.outcome, ObjectOutcome::Parametric, "{chamfer:?}");

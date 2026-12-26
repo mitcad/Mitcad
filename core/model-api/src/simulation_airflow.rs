@@ -18,9 +18,9 @@ use super::simulation_report::{escape, number, table};
 use mitcad_flow::results::{LIMITS, SWINGS};
 use mitcad_flow::{Ended, Results, When};
 use mitcad_model::kernel::Kernel;
-use mitcad_model::simulation::SimulationStudy;
 use mitcad_model::simulation::airflow::{NamedFluid, StudyAirflow, StudyFluid};
 use mitcad_model::simulation::cache::ResultsFolder;
+use mitcad_model::simulation::{SimulationStudy, StudyKind};
 use mitcad_model::{AirflowReport, AirflowResults, AirflowSolveJob, Document, PreparedAirflow};
 
 /// The most points of the drag's history an answer has.
@@ -68,16 +68,16 @@ pub(super) struct EstimateQuery {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct LinesQuery {
-    study: String,
+    pub(super) study: String,
     /// How many (1 to 2000).
     #[serde(default)]
     count: Option<usize>,
     /// A point (mm) the lines pass around, up and down the wind; spread
     /// ahead of the bodies when left out.
     #[serde(default)]
-    from: Option<[f64; 3]>,
+    pub(super) from: Option<[f64; 3]>,
     #[serde(default)]
-    moment: FlowMoment,
+    pub(super) moment: FlowMoment,
 }
 
 /// The `simulation_vortices` query.
@@ -132,7 +132,7 @@ pub(super) fn estimate_json<K: Kernel>(
 }
 
 /// The names of a study's bodies, in the solver's order.
-fn body_names<K: Kernel>(doc: &Document<K>, study: &SimulationStudy) -> Vec<String> {
+pub(super) fn body_names<K: Kernel>(doc: &Document<K>, study: &SimulationStudy) -> Vec<String> {
     study
         .bodies
         .iter()
@@ -393,7 +393,7 @@ pub(super) fn field_json<K: Kernel>(
 
 /// Values with the unknown ones taken from the points around them, over and
 /// over; 0 where a whole body has none.
-fn filled(mut values: Vec<Option<f64>>, triangles: &[[u32; 3]]) -> Vec<f64> {
+pub(super) fn filled(mut values: Vec<Option<f64>>, triangles: &[[u32; 3]]) -> Vec<f64> {
     while values.iter().any(Option::is_none) {
         let mut sums = vec![(0.0, 0u32); values.len()];
         for t in triangles {
@@ -422,7 +422,10 @@ fn filled(mut values: Vec<Option<f64>>, triangles: &[[u32; 3]]) -> Vec<f64> {
 }
 
 /// A section's point and unit normal; its `share` runs across the bodies.
-fn plane_of(input: &SectionInput, points: &[[f64; 3]]) -> Result<([f64; 3], [f64; 3]), ApiError> {
+pub(super) fn plane_of(
+    input: &SectionInput,
+    points: &[[f64; 3]],
+) -> Result<([f64; 3], [f64; 3]), ApiError> {
     let length = input.normal.iter().map(|v| v * v).sum::<f64>().sqrt();
     if !(length.is_finite() && length > 1e-12) {
         return Err(ApiError(
@@ -487,6 +490,9 @@ pub(super) fn lines_json<K: Kernel>(
         return Err(ApiError(
             "the point the streamlines pass must be finite".to_owned(),
         ));
+    }
+    if doc.simulation_study(&query.study)?.kind == StudyKind::Cooling {
+        return super::simulation_cooling::lines_json(doc, query, count);
     }
     let Some((found, current)) = flow_of(doc, &query.study)? else {
         return Ok(json!({"study": query.study, "solved": false}));
@@ -563,7 +569,7 @@ fn flow_of<K: Kernel>(
     study: &str,
 ) -> Result<Option<(AirflowResults, bool)>, ApiError> {
     let kind = doc.simulation_study(study)?.kind;
-    if kind != mitcad_model::simulation::StudyKind::Airflow {
+    if kind != StudyKind::Airflow {
         return Err(ApiError(format!("{study} is not an airflow study")));
     }
     let key = doc.simulation_key(study)?;
@@ -657,7 +663,9 @@ impl PreparedFlow {
             answer["file"] = json!(file.to_string_lossy());
         }
         if let Some(path) = vtk {
-            let written = write_vtk(results, Path::new(path))?;
+            let written = write_vtk(Path::new(path), |stem| {
+                mitcad_flow::vtk::files(results, When::Mean, stem)
+            })?;
             answer["vtk"] = json!(path);
             answer["vtk_files"] = json!(written);
         }
@@ -665,7 +673,11 @@ impl PreparedFlow {
     }
 }
 
-fn write_vtk(results: &Results, path: &Path) -> Result<Vec<String>, ApiError> {
+/// Writes the files of a `.vtm` file's stem beside it.
+pub(super) fn write_vtk(
+    path: &Path,
+    files: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>,
+) -> Result<Vec<String>, ApiError> {
     let failed = |path: &Path, e: std::io::Error| ApiError(format!("{}: {e}", path.display()));
     let stem = path
         .file_stem()
@@ -673,10 +685,7 @@ fn write_vtk(results: &Results, path: &Path) -> Result<Vec<String>, ApiError> {
         .ok_or_else(|| ApiError(format!("{} names no file", path.display())))?;
     let folder = path.parent().unwrap_or(Path::new(""));
     let mut written = Vec::new();
-    for (index, (name, bytes)) in mitcad_flow::vtk::files(results, When::Mean, &stem)
-        .into_iter()
-        .enumerate()
-    {
+    for (index, (name, bytes)) in files(&stem).into_iter().enumerate() {
         // The first is the file asked for, under its own name.
         let to: PathBuf = if index == 0 {
             path.to_owned()

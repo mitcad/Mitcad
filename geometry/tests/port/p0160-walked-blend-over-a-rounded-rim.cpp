@@ -102,7 +102,7 @@ void test_blend_short_of_a_rounded_rim_is_as_stock() {
   if (!port::valid(result)) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(result), port::volume_of(body) - test::fillet_loss(kRadius) * 40.0, 1e-7);
+  CHECK_NEAR(port::volume_of(result), port::volume_of(body) - test::fillet_loss(kRadius) * 40.0);
   CHECK(port::count_of(result, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
 }
 

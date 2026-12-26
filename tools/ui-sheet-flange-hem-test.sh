@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model/src/features/sheet_folded.rs tools/cli
+# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model-leaves/src/sheet core/model/src/features/sheet_folded.rs tools/cli
 # The Flange panel edits a flange's width and makes its hem form
 # (mitcad#1383): a flange edited from the timeline keeps its width from the
 # middle (`width`, mitcad#242), a bend past 180 degrees with a length of 0

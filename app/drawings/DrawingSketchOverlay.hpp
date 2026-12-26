@@ -39,6 +39,9 @@ namespace mitcad::drawings {
 struct DrawingSketchCurve {
   QString id;
   QVector<QPointF> points;
+  // What is drawn of it: the whole curve, or what the view's breaks leave
+  // of it (mitcad#6318), nothing when it lies in a part left out.
+  QVector<QVector<QPointF>> pieces;
   bool construction = false;
   bool hidden = false;
   // Projected from the view (a linked reference curve).

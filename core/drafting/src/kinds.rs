@@ -771,7 +771,8 @@ pub struct Viewport {
     /// DXF 68: 0 off; else its place in the stack, from 1.
     #[serde(default, skip_serializing_if = "is_default")]
     pub status: i16,
-    /// DXF 12: the model space point at its middle.
+    /// DXF 12: the point at its middle, in the view's coordinates from
+    /// `view_target` (`dxf::viewport_middle` gives the model space's).
     pub view_center: P2,
     /// DXF 45: how much of the model space its height shows.
     pub view_height: f64,
@@ -781,7 +782,8 @@ pub struct Viewport {
     /// DXF 16: the direction it looks from (0, 0, 1 from above).
     #[serde(default = "z_axis", skip_serializing_if = "is_z_axis")]
     pub view_direction: [f64; 3],
-    /// DXF 17: the point it looks at.
+    /// DXF 17: the model space point it looks at, from which `view_center`
+    /// is measured.
     #[serde(default, skip_serializing_if = "is_default")]
     pub view_target: [f64; 3],
     /// DXF 90: its status bits (16384 locked, 65536 clipped by an entity,

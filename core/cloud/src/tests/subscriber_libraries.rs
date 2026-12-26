@@ -7,9 +7,11 @@
 //! ended, signed out and offline, without anything asked of the service; a
 //! newer one is refused in words and the kept one stays. A design with such
 //! a part opens on a computer without the library with the bodies saved in
-//! it, and publishing a design names the parts that keep their own licence.
+//! it, and publishing a design tells the service which of them it uses.
+//! The catalogue is read page by page to its end, each component once, with
+//! and without the closed libraries (mitcad#6700).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -428,11 +430,11 @@ fn a_design_opens_without_the_subscriber_library() {
     assert_eq!(record(&opened, pin), record(&doc, pin));
 }
 
-/// The service names the parts of a publication that keep the subscriber
-/// licence; the app tells it which components of its libraries the
-/// designs use.
+/// The app tells the service which components of its libraries the
+/// published designs use, and the service answers with those of closed
+/// libraries, which it counts.
 #[test]
-fn publishing_names_the_parts_that_keep_their_licence() {
+fn publishing_tells_the_service_which_library_parts_are_used() {
     let mut world = seeded_groups();
     let libraries = seeded_subscriber_libraries().libraries;
     world.libraries = libraries;
@@ -509,4 +511,117 @@ fn publishing_names_the_parts_that_keep_their_licence() {
         "{published}"
     );
     assert_eq!(published["publication"]["licence"], "CC-BY-4.0");
+}
+
+/// A library of `count` components in the group `group`, as its manifest.
+fn large_manifest(key: &str, group: &str, count: usize) -> Value {
+    let components: Vec<Value> = (1..=count)
+        .map(|n| {
+            json!({"id": format!("{key}-{n:02}"), "path": format!("parts/{key}-{n:02}.mitcad"),
+                   "name": format!("{group} {n:02}"), "category": "all"})
+        })
+        .collect();
+    json!({"format": "mitcad-library", "version": 1, "id": key, "name": group,
+           "license": "MIT", "library_version": "1.0.0",
+           "categories": [{"id": "all", "name": group}], "components": components})
+}
+
+/// Every page of a catalogue question (`fields` beside the command's), as
+/// Insert from Library reads them: the sizes of the pages and the
+/// components, `<library>/<component>`, in the order they came.
+fn read_to_the_end(fake: &FakeService, fields: &Value) -> (Vec<usize>, Vec<String>) {
+    let mut command = json!({"cmd": "library_components", "service": fake.address, "limit": 48});
+    for (name, value) in fields.as_object().expect("fields") {
+        command[name.as_str()] = value.clone();
+    }
+    let (mut pages, mut found) = (Vec::new(), Vec::new());
+    loop {
+        let page = ok(command.clone());
+        let items = page["items"].as_array().expect("items");
+        pages.push(items.len());
+        found.extend(items.iter().map(|item| {
+            format!(
+                "{}/{}",
+                item["library"]["key"].as_str().unwrap_or_default(),
+                item["key"].as_str().unwrap_or_default()
+            )
+        }));
+        assert!(pages.len() < 20, "the pages end: {pages:?}");
+        match page["next_cursor"].as_str() {
+            Some(cursor) => command["cursor"] = json!(cursor),
+            None => return (pages, found),
+        }
+    }
+}
+
+#[test]
+fn the_catalogue_is_read_page_by_page_open_and_closed() {
+    let mut world = seeded_subscriber_libraries();
+    let ben = world
+        .account_by_email("ben@example.invalid")
+        .expect("Ben")
+        .id
+        .clone();
+    for (key, group, count, access) in [
+        ("workshop-grid", "Workshop", 60, "everyone"),
+        ("drive-motors", "Motors", 50, "pro"),
+        ("lifting-gear", "Lifting", 6, "enterprise"),
+        ("round-pages", "Shelves", 48, "everyone"),
+    ] {
+        world.add_approved_library(&ben, &large_manifest(key, group, count), "{}");
+        assert!(world.set_library_access(key, "1.0.0", access));
+    }
+    let fake = FakeService::start(world);
+    let once = |found: &[String]| {
+        let distinct: BTreeSet<&String> = found.iter().collect();
+        assert_eq!(distinct.len(), found.len(), "each comes once: {found:?}");
+    };
+
+    // The open ones: the Hex bolt and the two open libraries.
+    let (pages, open) = read_to_the_end(&fake, &json!({}));
+    assert_eq!(pages, [48, 48, 13]);
+    once(&open);
+    assert!(!open.iter().any(|c| c.starts_with("drive-motors/")));
+    // With the closed ones, Lifting past the first page.
+    let (pages, all) = read_to_the_end(&fake, &json!({"subscriber": true}));
+    assert_eq!(pages, [48, 48, 48, 23]);
+    once(&all);
+    assert!(open.iter().all(|c| all.contains(c)));
+    let lifting = |c: &String| c.starts_with("lifting-gear/");
+    assert!(!all[..48].iter().any(lifting));
+    assert_eq!(all.iter().filter(|c| lifting(c)).count(), 6);
+
+    // A group, a search and a library of more than one page; a last page
+    // that is full is followed by an empty one.
+    let (pages, motors) =
+        read_to_the_end(&fake, &json!({"subscriber": true, "category": "motors"}));
+    assert_eq!(pages, [48, 2]);
+    once(&motors);
+    let (pages, _) = read_to_the_end(&fake, &json!({"category": "motors"}));
+    assert_eq!(pages, [0]);
+    let (pages, found) = read_to_the_end(&fake, &json!({"q": "workshop"}));
+    assert_eq!(pages, [48, 12]);
+    once(&found);
+    let (pages, library) = read_to_the_end(&fake, &json!({"library": "round-pages"}));
+    assert_eq!(pages, [48, 0]);
+    once(&library);
+
+    // The tree counts every one of them, whatever page it is on.
+    let tree = ok(json!({"cmd": "community_groups", "service": fake.address}));
+    let count = |path: &str| {
+        tree["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|group| group["path"] == path)
+            .map(|group| group["components"].clone())
+    };
+    assert_eq!(count("Workshop"), Some(json!(60)), "{tree}");
+    assert_eq!(count("Motors"), Some(json!(50)), "{tree}");
+    assert_eq!(count("Lifting"), Some(json!(6)), "{tree}");
+
+    // A cursor that is none is refused.
+    let refused = cmd(json!({"cmd": "library_components", "service": fake.address,
+                             "cursor": "nowhere"}));
+    assert!(refused["error"].is_object(), "{refused}");
 }

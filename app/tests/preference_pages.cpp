@@ -123,15 +123,20 @@ void tableTests() {
   CHECK(preferencePageOfRow(QStringLiteral("classicDraftSelection")) == QStringLiteral("drawings"));
   CHECK(preferencePageOfRow(QStringLiteral("renderDevice")) == QStringLiteral("graphics"));
   CHECK(preferencePageOfRow(QStringLiteral("simulationGpu")) == QStringLiteral("graphics"));
+  CHECK(preferencePageOfRow(QStringLiteral("simulationGlyphs")) == QStringLiteral("graphics")); // mitcad#6728
   CHECK(preferencePageOfRow(QStringLiteral("preferencesTheme")) == QStringLiteral("appearance"));
   CHECK(preferencePageOfRow(QStringLiteral("preferencesCamera")) == QStringLiteral("view3d"));
   CHECK(preferencePageOfRow(QStringLiteral("timelinePresentation")) == QStringLiteral("browser"));
+  CHECK(preferencePageOfRow(QStringLiteral("timelineDragOut")) == QStringLiteral("browser")); // mitcad#6989
   CHECK(preferencePageOfRow(QStringLiteral("lockDesigns")) == QStringLiteral("files"));
   CHECK(preferencePageOfRow(QStringLiteral("idleMinutes")) == QStringLiteral("files")); // mitcad#6378
   CHECK(preferencePageOfRow(QStringLiteral("preferencesLanguage")) == QStringLiteral("general"));
   // Ground first component stands beside Default design preset (mitcad#6108).
   CHECK(preferencePageOfRow(QStringLiteral("groundFirstComponent")) == QStringLiteral("design"));
   CHECK(preferencePageOfRow(QStringLiteral("newDesignPreset")) == QStringLiteral("design"));
+  CHECK(preferencePageOfRow(QStringLiteral("newDesignMaterial")) == QStringLiteral("design")); // mitcad#6570
+  CHECK(preferencePageKeywords(*findPreferencePage(QStringLiteral("design")))
+            .contains(QStringLiteral("default material")));
   CHECK(preferencePageKeywords(*findPreferencePage(QStringLiteral("design"))).contains(QStringLiteral("grounded")));
   CHECK(preferencePageOfRow(QStringLiteral("noSuchSetting")).isEmpty());
 
@@ -344,11 +349,10 @@ void composeTests(bool pane) {
   CHECK(cache->layout() != nullptr && cache->layout()->contentsMargins() == QMargins());
   // Nor the column's spacing under the header, which has no inset below.
   CHECK(on("cache") != nullptr && on("cache")->layout() != nullptr && on("cache")->layout()->spacing() == 0);
-  if (QWidget* header = on("cache") != nullptr ? on("cache")->findChild<QWidget*>(
-                                                     QStringLiteral("preferencesPageHeader"))
-                                               : nullptr) {
-    CHECK(header->layout() != nullptr && header->layout()->contentsMargins() == QMargins());
-  }
+  const QWidget* header =
+      on("cache") != nullptr ? on("cache")->findChild<QWidget*>(QStringLiteral("preferencesPageHeader")) : nullptr;
+  CHECK(header != nullptr);
+  CHECK(header != nullptr && header->layout() != nullptr && header->layout()->contentsMargins() == QMargins());
   // Tab goes down a composed page as it is drawn, not in the order the
   // forms made the widgets: the orientation cube (made after the
   // background) before the background, the origin planes after both; on

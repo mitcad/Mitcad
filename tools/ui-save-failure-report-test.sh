@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp app/report core/model/src/file core/ffi/src/lib.rs
+# check-all sources: app/MainWindow.cpp app/report core/model/src/file core/model-leaves/src/file core/ffi/src/lib.rs
 # check-all sources: tools/ui-scripts/save-failure-report.mitcad-ui tools/cli/tests/v1_boss.mitcad
 # A save's failure in a feedback report (mitcad#4218) through the real UI,
 # by the driver script tools/ui-scripts/save-failure-report.mitcad-ui:

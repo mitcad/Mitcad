@@ -274,10 +274,13 @@ struct NativeMacWindowState;
 - (void)applyRowCommand:(NSArray*)command;
 // The quick-access group's ⋮ and its menu's checks and Reset to Default
 // (mitcad#1113); applied once the menu has closed: the command and whether
-// it is checked, nothing for the reset, or @"hide" for Hide Quick-Access
-// Toolbar (mitcad#1189).
+// it is checked, nothing for the reset, @"hide" for Hide Quick-Access
+// Toolbar (mitcad#1189), or @"move", the command and the step for a move
+// (mitcad#6694).
 - (void)openQuickAccessMenu:(id)sender;
 - (void)chooseQuickAccess:(id)sender;
+- (void)moveQuickAccessLeft:(id)sender;
+- (void)moveQuickAccessRight:(id)sender;
 - (void)resetQuickAccess:(id)sender;
 - (void)hideQuickAccess:(id)sender;
 - (void)applyQuickAccess:(NSArray*)choice;
@@ -3915,8 +3918,29 @@ struct NativeMacWindowState {
     qDebug().noquote() << (folded ? QStringLiteral("Native quick access folded") : QStringLiteral("Native quick access unfolded"));
   }
 
+  // Move Button Left (step -1) or Move Button Right (+1, mitcad#6694) of
+  // the group's menu: a submenu of the shown commands that have a neighbour
+  // that way. The buttons have no menu of their own.
+  NSMenuItem* quickMoves(const QString& title, int step) {
+    NSMenu* menu = [[NSMenu alloc] initWithTitle:@""];
+    for (qsizetype index = 0; index < quickAccess.shown.size(); ++index) {
+      const NativeMacAction* command = action(quickAccess.shown.at(index));
+      if (index + step < 0 || index + step >= quickAccess.shown.size() || command == nullptr) continue;
+      NSMenuItem* entry = [[NSMenuItem alloc] initWithTitle:ns(command->label)
+                                                     action:(step < 0 ? @selector(moveQuickAccessLeft:) : @selector(moveQuickAccessRight:))
+                                              keyEquivalent:@""];
+      entry.target = delegate;
+      entry.representedObject = ns(command->id);
+      [menu addItem:entry];
+    }
+    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:ns(title) action:nil keyEquivalent:@""];
+    item.submenu = menu;
+    return item;
+  }
+
   // The group's menu: while folded its commands first, then the File,
-  // Edit, View and Tools menus' commands as checks, Reset to Default.
+  // Edit, View and Tools menus' commands as checks, the moves of the
+  // buttons in sight, Reset to Default.
   NSMenu* quickChecks(const QList<NativeMacMenuItem>& entries) {
     NSMenu* menu = [[NSMenu alloc] initWithTitle:@""];
     for (const auto& entry : entries) {
@@ -3953,6 +3977,13 @@ struct NativeMacWindowState {
       top.append(entry.title);
     }
     [menu addItem:NSMenuItem.separatorItem];
+    if (!quickFolded && quickAccess.shown.size() > 1) {
+      for (NSMenuItem* move in @[quickMoves(QObject::tr("Move Button Left"), -1),
+                                 quickMoves(QObject::tr("Move Button Right"), 1)]) {
+        [menu addItem:move];
+        top.append(qt(move.title));
+      }
+    }
     NSMenuItem* reset = [[NSMenuItem alloc] initWithTitle:ns(QObject::tr("Reset to Default"))
                                                    action:@selector(resetQuickAccess:) keyEquivalent:@""];
     reset.target = delegate;
@@ -6014,6 +6045,14 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
   const bool on = item.state != NSControlStateValueOn;
   [self performSelector:@selector(applyQuickAccess:) withObject:@[item.representedObject, @(on)] afterDelay:0];
 }
+- (void)moveQuickAccessLeft:(id)sender {
+  if (!state || !state->callbacks.quickAccessMoved || ![sender isKindOfClass:NSMenuItem.class]) return;
+  [self performSelector:@selector(applyQuickAccess:) withObject:@[@"move", [sender representedObject], @(-1)] afterDelay:0];
+}
+- (void)moveQuickAccessRight:(id)sender {
+  if (!state || !state->callbacks.quickAccessMoved || ![sender isKindOfClass:NSMenuItem.class]) return;
+  [self performSelector:@selector(applyQuickAccess:) withObject:@[@"move", [sender representedObject], @1] afterDelay:0];
+}
 - (void)resetQuickAccess:(id)sender {
   (void)sender;
   if (!state || !state->callbacks.quickAccessReset) return;
@@ -6026,7 +6065,11 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
 }
 - (void)applyQuickAccess:(NSArray*)choice {
   if (!state || state->closing) return;
-  if (choice.count == 2 && state->callbacks.quickAccessChosen) {
+  if (choice.count == 3 && state->callbacks.quickAccessMoved) {
+    // A copy: the move makes the group's presentation again.
+    const QStringList shown = state->quickAccess.shown;
+    state->callbacks.quickAccessMoved(qt(choice[1]), shown, [choice[2] intValue]);
+  } else if (choice.count == 2 && state->callbacks.quickAccessChosen) {
     state->callbacks.quickAccessChosen(qt(choice[0]), [choice[1] boolValue]);
   } else if (choice.count == 1 && state->callbacks.quickAccessHidden) {
     state->callbacks.quickAccessHidden();

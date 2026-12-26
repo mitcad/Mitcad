@@ -2,23 +2,34 @@
 #include "mitcad/analysis/interference.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include <BOPAlgo_Builder.hxx>
+#include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Message_ProgressScope.hxx>
 #include <NCollection_List.hxx>
+#include <Precision.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_OutOfMemory.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
+#include <gp.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Vec.hxx>
 
 #include "convert.hpp"
 #include "shared_room.hpp"
@@ -160,6 +171,100 @@ std::vector<Interference> interferences(const std::vector<TopoDS_Shape>& bodies,
     throw Error("the overlap of two of the bodies could not be computed");
   }
   return std::move(check.pairs);
+}
+
+namespace {
+
+// The largest tolerance an overlap may have for its rings to be taken off
+// it, mm.
+constexpr double kMostInexact = 1.0e-3;
+
+// How far a ring's walls lie past the overlap's own, beyond what the
+// tolerances of the two can bridge, mm: the boolean then meets none of them.
+constexpr double kPastTolerance = 1.0e-6;
+
+double largest_tolerance(const TopoDS_Shape& shape) {
+  return std::max({Precision::Confusion(), BRep_Tool::MaxTolerance(shape, TopAbs_VERTEX),
+                   BRep_Tool::MaxTolerance(shape, TopAbs_EDGE), BRep_Tool::MaxTolerance(shape, TopAbs_FACE)});
+}
+
+// The ring's solid, larger by `pad` to all sides: its section turned about
+// its axis.
+TopoDS_Shape ring_solid(const Ring& ring, double pad) {
+  const gp_XYZ along(ring.axis.x, ring.axis.y, ring.axis.z);
+  if (!(along.Modulus() > gp::Resolution()) || !(ring.length > 0.0) || !(ring.inner >= 0.0) ||
+      !(ring.outer > ring.inner)) {
+    throw Error("a ring without room cannot be taken off an overlap");
+  }
+  const gp_Ax2 frame(detail::pnt(ring.origin), gp_Dir(along));
+  const double inner = std::max(0.0, ring.inner - pad);
+  const double outer = ring.outer + pad;
+  const auto at = [&frame](double radius, double height) {
+    return frame.Location().Translated(gp_Vec(frame.XDirection()) * radius + gp_Vec(frame.Direction()) * height);
+  };
+  BRepBuilderAPI_MakePolygon outline(at(inner, -pad), at(outer, -pad), at(outer, ring.length + pad),
+                                     at(inner, ring.length + pad), true);
+  if (!outline.IsDone()) {
+    throw Error("the ring of a thread could not be made");
+  }
+  BRepBuilderAPI_MakeFace section(outline.Wire(), true);
+  if (!section.IsDone()) {
+    throw Error("the ring of a thread could not be made");
+  }
+  BRepPrimAPI_MakeRevol turned(section.Face(), gp_Ax1(frame.Location(), frame.Direction()));
+  if (!turned.IsDone()) {
+    throw Error("the ring of a thread could not be made");
+  }
+  return oriented_solids(turned.Shape());
+}
+
+} // namespace
+
+WithoutRings without_rings(const TopoDS_Shape& overlap, const std::vector<Ring>& rings,
+                           const Message_ProgressRange& range) {
+  if (overlap.IsNull()) {
+    throw Error("cannot take rings off a null shape");
+  }
+  const double volume = volume_properties(overlap).Mass();
+  if (rings.empty()) {
+    return {0.0, volume, overlap};
+  }
+  const double tolerance = largest_tolerance(overlap);
+  if (tolerance > kMostInexact) {
+    throw Error("the overlap is too inexact to take the threads off it");
+  }
+  NCollection_List<TopoDS_Shape> object;
+  NCollection_List<TopoDS_Shape> tools;
+  object.Append(overlap);
+  for (const Ring& ring : rings) {
+    tools.Append(ring_solid(ring, 2.0 * tolerance + kPastTolerance));
+  }
+  Message_ProgressScope both(range, "Thread rings", 2.0);
+  const auto run = [&](BRepAlgoAPI_BooleanOperation& operation) {
+    operation.SetArguments(object);
+    operation.SetTools(tools);
+    operation.SetNonDestructive(true);
+    operation.SetRunParallel(true);
+    operation.Build(both.Next());
+    if (both.UserBreak()) {
+      stopped();
+    }
+    if (!operation.IsDone() || operation.HasErrors()) {
+      throw Error("the threads could not be taken off the overlap");
+    }
+    return operation.Shape();
+  };
+  BRepAlgoAPI_Cut cut;
+  BRepAlgoAPI_Common common;
+  WithoutRings result;
+  result.shape = run(cut);
+  result.remaining = std::max(0.0, volume_properties(result.shape).Mass());
+  result.excused = std::max(0.0, volume_properties(run(common)).Mass());
+  // Both booleans must tell the same split.
+  if (std::abs(result.remaining + result.excused - volume) > 1.0e-4 + 1.0e-6 * volume) {
+    throw Error("the overlap without the threads does not add up");
+  }
+  return result;
 }
 
 } // namespace mitcad::analysis

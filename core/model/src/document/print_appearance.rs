@@ -105,7 +105,8 @@ impl PrintSmooth {
             FeatureDef::Gear(_)
             | FeatureDef::Pulley(_)
             | FeatureDef::PrintableBearing(_)
-            | FeatureDef::ShaftSpline(_) => Some(Self::MachineElements),
+            | FeatureDef::ShaftSpline(_)
+            | FeatureDef::ShaftGroove(_) => Some(Self::MachineElements),
             FeatureDef::SnapFit(_)
             | FeatureDef::Lip(_)
             | FeatureDef::Groove(_)
@@ -220,7 +221,8 @@ impl PrintAppearance {
 
     /// With the faces it names changed by `rename` (a copy's of a body, a
     /// feature's under another uid); one it gives None for is dropped.
-    pub(crate) fn renamed(&self, rename: impl Fn(&str) -> Option<String>) -> Self {
+    #[doc(hidden)]
+    pub fn renamed(&self, rename: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             faces: self.faces.iter().filter_map(|f| rename(f)).collect(),
             kinds: self
@@ -282,7 +284,8 @@ impl PlacedPrintAppearance {
 }
 
 /// The names of a body's faces, in the kernel's order.
-pub(crate) type FaceNames = Vec<Vec<FaceName>>;
+#[doc(hidden)]
+pub type FaceNames = Vec<Vec<FaceName>>;
 
 /// The faces' names that are face names.
 fn names_of(faces: &[crate::kernel::FaceInfo]) -> FaceNames {
@@ -503,7 +506,7 @@ pub struct PrintAppearanceFaces {
     /// What made each face, as far as its names say.
     pub kinds: Vec<BTreeSet<PrintSmooth>>,
     /// The faces' names.
-    pub(crate) names: FaceNames,
+    pub names: FaceNames,
 }
 
 impl PrintAppearanceFaces {

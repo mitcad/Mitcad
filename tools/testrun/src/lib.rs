@@ -17,6 +17,7 @@ pub mod ctest;
 pub mod fingerprint;
 pub mod gate;
 pub mod macos_policy;
+pub mod objects;
 pub mod options;
 pub mod processor;
 pub mod profile;

@@ -88,6 +88,8 @@ void faceToFaceTests() {
     return body == QStringLiteral("F4.b0") ? QStringLiteral("Body2") : QString();
   });
   CHECK(card == QStringLiteral("<b>Joint1</b>: revolute, a = Pin:1, face of Body2, b = Plate:1, face of a body"));
+  // Two threaded ends: their Gap at the end (mitcad#6756).
+  CHECK(jointCardText(joint, {}, QStringLiteral("3 mm")).endsWith(QStringLiteral(", face of a body, Gap = 3 mm")));
 }
 
 void edgeAndOverrideTests() {

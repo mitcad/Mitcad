@@ -349,6 +349,10 @@ Tests: `core/model-tests/assembly/src/transparency_tests.rs`.
   body that exists, a sketch in the design, an occurrence path that is
   placed), so a deleted body or occurrence leaves no entry, and Undo
   brings it back.
+- The entries stay on the same parts through Make Unique, Reparent
+  Occurrence, Move Features into a Component, Replace with a Link and
+  Discard History ([Links between components in copies and
+  moves](assemblies.md#links-between-components-in-copies-and-moves)).
 - The body geometry in a sketch's plane (`plane_geometry`,
   [Body geometry in a sketch's plane](sketch-projections.md#body-geometry-in-a-sketchs-plane))
   leaves an unselectable body out at that occurrence (every body of an
@@ -395,6 +399,10 @@ step, so that what it added can be seen.
   ("Fairlead:1 was hidden; shown so the new component can be seen."; a
   new body for `add_feature`) and logs `Hidden parents shown: Fairlead:1
   (by insert_component)`.
+- All or nothing: when what the command added cannot be shown (or added
+  to an isolation, below), the command answers with that error and
+  nothing of it stays in the design; Undo and Redo are as before it
+  (`hidden_parents::with_content_shown`).
 
 **New content joins an active isolation.** An isolation (`set_isolation`,
 the document's `display.isolated`) hides the same way: the same commands
@@ -597,7 +605,7 @@ have their own ([Appearances of faces](#appearances-of-faces)).
   its material's`); the component keeps its material.
 - **Older MitCad versions** do not open a design or a library file that
   holds a field they do not know: an appearance's `class` (written only
-  when set), a texture's `uv` or `grain` projection, `channel`, `factor`,
+  when set) and `filament_rgba` (written only when true), a texture's `uv` or `grain` projection, `channel`, `factor`,
   `tint`, texture maps, `displacement`, a texture without `path`, the
   file's `images`.
 
@@ -622,6 +630,7 @@ for `ids`). Tests: `core/model-tests/appearance`
 | `coat`, `coat_roughness` | 0–1 | 0, 0.03 | a clear coat over the base (lacquer, car paint) |
 | `emission`, `emission_color` | 0–1000, sRGB | 0, [1, 1, 1] | emitted light: 1 is the colour's own radiance |
 | `opacity` | 0–1 | 1 | a cut-out (glass transmits instead) |
+| `filament_rgba` | true, false | false | whether a Bambu-family slicer gets the filament's colour with the opacity as its alpha (`#RRGGBBAA`); an imported colour with an alpha sets it ([Translucent filament colours](printing.md#translucent-filament-colours)); listed and written only when true |
 | `texture` | `{"path", "size": [w, h] mm (default 100 x 100), "rotation" rad, "projection", "data", "embedded", "image_sha256", "normal", "roughness", "metalness", "occlusion", "displacement", "source", "tint"}` | none | images laid on the body ([Textures](#textures)) |
 | `class` | `metal`, `plastic` (General Plastic), `fdm_plastic`, `resin`, `wood`, `other` | none: `other` | what it is a look of: a material's Add… and the Appearance tool offer the appearances of the material's class first. Set by the user (`null` or `other` takes it away), or on a filament's colour (`fdm_plastic`: a material's own colour, a printer profile's or a 3MF import's filament); the library's come from their ids and are never written |
 
@@ -950,7 +959,9 @@ prints in several filaments without being split
 ([Faces coloured on their own in 3MF files](import-export.md#faces-coloured-on-their-own-in-3mf-files),
 [Print Regions](printing.md#print-regions-print_regions)):
 
-- **Slots.** Each distinct face colour (to the byte, in the order the
+- **Slots.** Each distinct face colour (to the byte, for the Bambu
+  family also its alpha when it is
+  [kept with one](printing.md#translucent-filament-colours); in the order the
   body's triangles first use them; with a face's own filament material,
   each colour and material, [Filament materials of single faces](#filament-materials-of-single-faces))
   gets a filament slot: the body's (or the face's own) material in the
@@ -1011,7 +1022,7 @@ The writing of the painting itself is `core/3mf`'s
 
 ## Materials
 
-What bodies are made of (`core/model/src/material.rs`,
+What bodies are made of (`core/model-leaves/src/material.rs`,
 `document/materials.rs`, `api/materials.rs`). A material is an object:
 
 | Field | Meaning |
@@ -1020,8 +1031,8 @@ What bodies are made of (`core/model/src/material.rs`,
 | `name` | unique among the materials the design shows |
 | `density` | g/cm³ |
 | `appearance`, `appearances` | the default appearance a body gets with it (an id of the [appearances](#appearances)) and the others it offers, in order ([A body's appearance and its material](#a-bodys-appearance-and-its-material)) |
-| `class` | `metal`, `plastic`, `fdm_plastic`, `resin`, `wood` or `other` ([Classes](#classes)) |
-| `filament` | values of the `Print Filament` set of the [print key map](printing.md#print-settings-key-map) by key: `filament_type`, `temperature`, `bed_temperature`, …; no `filament_colour`, which is its appearance's ([A filament's colour is its appearance](printing.md#a-filaments-colour-is-its-appearance)); the density is the material's own, not a `filament_density`. A key that names a slicer's own preset, `filament_settings_id`, holds `{"<slicer id>": "<name>", ...}`: the slicer's filament preset the material is based on, which a 3MF export writes as the filament's preset and as the preset it inherits from (in `inherits_group` for the Bambu Studio family, in PrusaSlicer's `inherits_cummulative`); a material without one is written under its own name, inheriting from nothing (`print_files_tests`) |
+| `class` | `metal`, `plastic`, `fdm_plastic`, `resin`, `wood` or `other` ([Material classes](#material-classes)) |
+| `filament` | values of the `Print Filament` set of the [print key map](printing.md#print-settings-key-map) by key: `filament_type`, `temperature`, `bed_temperature`, …; no `filament_colour`, which is its appearance's ([A filament's colour is its appearance](printing.md#a-filaments-colour-is-its-appearance)); the density is the material's own, not a `filament_density`. A key that names a slicer's own preset, `filament_settings_id`, holds `{"<slicer id>": "<name>", ...}`: the slicer's filament preset the material is based on, which a 3MF export writes as the filament's preset and as the preset it inherits from (in `inherits_group` for the Bambu Studio family, in PrusaSlicer's `inherits_cummulative`; an imported user preset inherits from its system preset instead, [A user preset's system preset](printing.md#a-user-presets-system-preset)); a material without one is written under its own name, inheriting from nothing (`print_files_tests`) |
 | `slicer` | a slicer's filament settings the key map does not have, by slicer id: its keys as text, written back only to that slicer ([Print profiles](printing.md#print-profiles)) |
 | `variants` | `[{"printer", "nozzle", "filament", "slicer"}]`: its values for other printers and nozzles, each only what differs from the material's own ([A filament's variants per printer and nozzle](printing.md#a-filaments-variants-per-printer-and-nozzle)) |
 | `properties`, `reference` | mechanical and thermal values and where they came from ([Material properties](#material-properties)) |
@@ -1093,7 +1104,7 @@ the comparison), `material::tests`, `tools/ui-material-test.sh`
 | `water` | | | none |
 | `resin_standard` | Resin - Standard | 1.15 | `resin_grey` |
 
-(`core/model-base/src/analysis.rs`, `core/model/src/material.rs`). Each
+(`core/model-base/src/analysis.rs`, `core/model-leaves/src/material.rs`). Each
 has the `properties` and the `reference` of an entry
 (`material::BUILT_IN_DATASET`): `steel` ASTM A36's
 (`carbonsteel/astm_a36/default`), `stainless_steel` AISI 304's,
@@ -1101,7 +1112,7 @@ has the `properties` and the `reference` of an entry
 Ti-6Al-4V's (its density too) and the plastics the dataset's printing
 materials'; `copper`, `brass`, `glass`, `water` and `resin_standard`
 MitCad's own entries of their ids
-(`core/model/data/built_in_materials.json`, values from public sources).
+(`core/model-leaves/data/built_in_materials.json`, values from public sources).
 A value no source gives is not given
 ([material-files.md](../../../../docs/material-files.md), "The built-in
 materials' values"). The
@@ -1109,7 +1120,7 @@ plastics have a `filament_type` (`ABS`, `PLA`, `PA`, `PC`), which makes
 them FDM plastics. After them come common woods and panels of the bundled
 dataset ([Material properties](#material-properties)), of the class `wood`, each with the dataset entry's density, a
 solid wood's Young's modulus (nothing the dataset does not give), its look
-and its `reference`, taken from `core/model/data/wood_materials.json`
+and its `reference`, taken from `core/model-leaves/data/wood_materials.json`
 (`material::BUILT_IN_WOODS`): `wood_pine` (Wood - Pine, `wood/pine`),
 `wood_oak` (Wood - Oak), `wood_birch` (Wood - Birch), `plywood_birch`
 (Plywood - birch, `panel/plywood_birch`) and `mdf_raw` (MDF - raw,
@@ -1119,7 +1130,7 @@ of one of their names (made from the dataset) opens unchanged and keeps
 changing under its name, while a new one of such a name is refused as
 for any built-in one.
 
-### Classes
+### Material classes
 
 `metal`, `plastic` (General Plastic: moulded, cast, machined or sheet
 plastic; the id `plastic` and its group `plastics`), `fdm_plastic` (FDM
@@ -1214,7 +1225,10 @@ in that order.
 - **A component's appearance:** `set_component_material`'s
   `appearance_id` is the appearance that its bodies without one of their
   own show and print with; the design file keeps it in the component's
-  `component_materials` entry (`appearance`).
+  `component_materials` entry (`appearance`). A copy of the component
+  (`paste_new`, `make_unique`) keeps the default material and this
+  appearance, also when `paste_new` copies it as its bodies (a linked
+  component, one made from bodies).
 - **No colour of its own:** a material keeps no `filament_colour`; a
   colour given to `create_material` or `edit_material` (or coming from a
   file, a library item or an import) becomes an appearance of its list
@@ -1302,7 +1316,7 @@ property, reopened; a view showing part of a mixed component).
 
 A material's mechanical and thermal properties, their units, the bundled
 material dataset and materials as JSON and CSV files
-(`core/model/src/material.rs`, `material_units.rs`, `material_dataset.rs`,
+(`core/model-leaves/src/material.rs`, `material_units.rs`, `material_dataset.rs`,
 `material_exchange.rs`, `document/material_import.rs`,
 `api/materials.rs`). Simulation studies use them (the elastic values, the
 expansion and the conductivity, [simulation.md](simulation.md)); they are
@@ -1327,7 +1341,9 @@ libraries and the files below.
   strains growing from point to point, the stress never falling, the
   first above 0, at most 500 points (the form of the nonlinear studies'
   plastic `curve`); an empty list or `null` takes it away, and a change
-  gives it whole. Mechanical too, for fatigue studies:
+  gives it whole. A rubber's law is `rubber` ([Rubber in nonlinear
+  studies](simulation.md#rubber-in-nonlinear-studies)). Mechanical too, for
+  fatigue studies:
   `endurance_limit` (MPa, above 0, the fully reversed stress amplitude a
   smooth specimen stands without end) and `sn_curve`, `[cycles, stress
   amplitude in MPa]` points, the cycles from 1 up and growing, the stress
@@ -1355,7 +1371,7 @@ libraries and the files below.
 - **The dataset** is the bundled material dataset (Apache-2.0,
   `third_party/material-properties`): typical values of 112 metals and 7
   printing materials, offline; and beside it MitCad's own woods and
-  wood-based panels (MIT, `core/model/data/wood_materials.json`): 10 woods
+  wood-based panels (MIT, `core/model-leaves/data/wood_materials.json`): 10 woods
   (`wood/birch`, `wood/cedar`, `wood/cherry`, `wood/douglas_fir`,
   `wood/eucalyptus`, `wood/maple`, `wood/oak`, `wood/pine`, `wood/teak`,
   `wood/walnut`) with their density and Young's modulus at 12 % moisture,
@@ -1369,12 +1385,12 @@ libraries and the files below.
   panels"); a value the source does not give is not given. Both are
   searched and listed as one, the third-party materials first. Their
   thermal conductivities are MitCad's own data (MIT,
-  `core/model/data/thermal_conductivity.json`), by entry id, each from a
+  `core/model-leaves/data/thermal_conductivity.json`), by entry id, each from a
   public source; an entry no public source gives one for has none
   ([material-files.md](../../../../docs/material-files.md), "Thermal
   conductivities"). So are, by entry id, the values of the other
   properties a public source gives where the dataset gives none
-  (`core/model/data/<property>.json`: thermal expansion,
+  (`core/model-leaves/data/<property>.json`: thermal expansion,
   specific heat, maximum service temperature, Young's modulus, Poisson's
   ratio, yield strength, elongation, tensile strength), each value with
   its source and an entry without one listed as missing
@@ -1836,7 +1852,7 @@ same image again does not decode it again.
 Classes: both are the model's own. Code: `core/image-trace` (decoding,
 edges, outlines, middle lines, the live wire, corridors),
 `core/sketch/src/trace_fit.rs` (the fit and its insertion),
-`core/model/src/document/image_trace.rs` (the image's pixels in the
+`core/model-commands/src/document/image_trace.rs` (the image's pixels in the
 sketch, the request), `core/model-api/src/image_references.rs`. Tests:
 `core.image-trace` (synthetic images: a square's and a circle's outlines,
 a thin pen's frame, edges, regions, the live wire, corridors, the
@@ -2443,7 +2459,10 @@ which opens as a project again.
   single file (version 2, its B-rep data inside), at its path in its
   project (in no project: in its folder; never saved: `design.mitcad`).
   Then the designs it links that are followed, and the designs those
-  link, each read from its file and kept as it is; the B-rep files those
+  link, each read from its file and kept as it is; likewise the designs
+  that a drawing of any of these shows by the file alone: a linked view
+  without a `component`, and one of a design that uses this one
+  (`containing`), each file once; the B-rep files those
   refer to in their project's store
   (`.mitcad/brep/<aa>/<sha256>.brep.zlib`); the image files (PNG, JPEG)
   of the appearances' textures that are not embedded; the project's
@@ -2451,7 +2470,8 @@ which opens as a project again.
   is at its path in the project, so the zip unpacked is the project's
   subset that opens the design.
 - **What stays out.** A link the design does not follow brings nothing
-  in (its component keeps the bodies saved with the design); a texture
+  in (its component keeps the bodies saved with the design), and neither
+  does a drawing view of a file outside the project; a texture
   file outside the project, or not an image, is left out (`left_out`);
   so is a file whose real path leaves the project (a symbolic link): a
   design file never chooses which other files of the computer a report
@@ -2470,7 +2490,7 @@ which opens as a project again.
   the edited one not rolled back. The open design does not change.
 - Its class is file IO: external clients (MCP) cannot ask it.
 
-Code: `core/model/src/document/design_package.rs`
+Code: `core/model-commands/src/document/design_package.rs`
 (`Document::write_design_package`), the API in
 `core/model-api/src/design_package.rs`. Tests: `core.model.files`
 (`design_package_tests.rs`), the UI test
@@ -2808,8 +2828,11 @@ versioned with it.
 
 - Applying a state puts back the display as saved and the light bulbs of
   the features, bodies and occurrences that are still there; what was
-  added after the state was saved keeps its own light bulb. A body or an
-  occurrence whose light bulb changes stops following its Show When, as
+  added after the state was saved keeps its own light bulb. The parts of an
+  occurrence made unique are the original's to it: it shows and hides them
+  alike, and its Isolate follows what moves ([Links between components in
+  copies and moves](assemblies.md#links-between-components-in-copies-and-moves)).
+  A body or an occurrence whose light bulb changes stops following its Show When, as
   when its light bulb is clicked. Nothing is recomputed.
 - A named view with `display_state` ([Named views](#named-views)) brings
   the state with its camera: the application applies it when the view is
@@ -3081,3 +3104,31 @@ the store, document switches, revocations, delivery checks, the headless
 server, no approving tool, one design opened without its instructions;
 `agent_content_cli_tests.rs` and `cli.ai_content_6100`: `mitcad-cli
 ai-content`).
+
+## The material new designs start with
+
+The application's preference Default material (Preferences › Design; Steel
+by default) is the default material of a new design's root (`C0`,
+`set_component_material`), set as the design is made.
+
+- **The key** is `mitcad/<id>` (a built-in material, else one of MitCad's
+  library) or `user/<id>` (My library). A built-in material is named by its
+  id; a library's one is copied into the design with its appearances and its
+  `origin`, as `set_component_material` with `library` copies it. Empty and
+  `mitcad/steel` add nothing: the design is as without the preference.
+- **The initial state:** no undo step, and the design is not modified. The
+  material's default appearance is the root's `appearance` in
+  `component_materials`.
+- **A project's new design:** the project command `new_design` takes the key
+  as `material` ([Folders and designs](documents.md#folders-and-designs));
+  refused with `text`, and when there is no such material.
+- **`component_appearance`** in a row of the `bodies` query: the appearance
+  a body shows from the component whose default material it is made of, when
+  one was chosen with it (`set_component_material`'s `appearance_id`, or a
+  new design's default material). Left out for a body with an appearance or
+  a material of its own, and where none was chosen. The design's pictures,
+  shaded drawing views and STEP, IGES, OBJ, USDZ and URDF files show the
+  body in it too (`Document::shown_appearance`).
+
+Tests: `core.model.appearance` (`start_material_6570_tests.rs`) and
+`core.vcs` (`folders.rs`: `a_new_design_can_start_with_a_default_material`).

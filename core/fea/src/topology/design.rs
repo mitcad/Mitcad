@@ -52,6 +52,7 @@ use std::collections::HashMap;
 use mitcad_vec3::Vec3;
 
 use super::grid::{Role, VoxelGrid};
+use super::operator::workers;
 
 /// A direction of a manufacturing constraint: a unit vector.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,6 +95,9 @@ const SMAX_P: f64 = 40.0;
 const SMAX_XI0: f64 = 0.5;
 const SMIN_EPS: f64 = 1e-4;
 const ETA: f64 = 0.5;
+/// The fewest weights the filter adds up that are worth a thread of their
+/// own.
+const WEIGHTS_PER_THREAD: usize = 1 << 19;
 /// The farthest a support may lie across the build direction, in voxels.
 const SUPPORT_REACH: isize = 8;
 
@@ -191,11 +195,48 @@ impl Frame {
     }
 }
 
-/// The overhang filter's set-up: the build direction, the offsets (on the
-/// two other axes) of the supports in the layer below, and the voxels that
-/// rest on the build plate.
+/// The Heaviside projection of one β; β 0: none.
+#[derive(Clone, Copy, Debug)]
+struct Projection {
+    beta: f64,
+    /// `tanh(βη)`.
+    low: f64,
+    denominator: f64,
+}
+
+impl Projection {
+    fn new(beta: f64) -> Self {
+        let low = (beta * ETA).tanh();
+        Self {
+            beta,
+            low,
+            denominator: low + (beta * (1.0 - ETA)).tanh(),
+        }
+    }
+
+    fn value(&self, filtered: f64) -> f64 {
+        if self.beta <= 0.0 {
+            return filtered;
+        }
+        (self.low + (self.beta * (filtered - ETA)).tanh()) / self.denominator
+    }
+
+    /// The derivative of [`Self::value`].
+    fn slope(&self, filtered: f64) -> f64 {
+        if self.beta <= 0.0 {
+            return 1.0;
+        }
+        let t = (self.beta * (filtered - ETA)).tanh();
+        self.beta * (1.0 - t * t) / self.denominator
+    }
+}
+
+/// The overhang filter's set-up: the build direction, the voxels in layers
+/// along it, the offsets (on the two other axes) of the supports in the
+/// layer below, and the voxels that rest on the build plate.
 struct Overhang {
     frame: Frame,
+    layers: Vec<Vec<usize>>,
     offsets: Vec<[isize; 2]>,
     on_plate: Vec<bool>,
 }
@@ -211,7 +252,8 @@ pub struct Pipeline {
     /// The filter's neighbour offsets and weights (the voxel itself
     /// first).
     offsets: Vec<([isize; 3], f64)>,
-    /// Each voxel's sum of weights over the design space (0 off it).
+    /// Each design voxel's sum of weights over the design space (of the
+    /// others, no meaning).
     weight_sums: Vec<f64>,
     /// The lines along the milling direction and whether the tool comes
     /// from both ends.
@@ -325,6 +367,7 @@ impl Pipeline {
             Overhang {
                 offsets: support_offsets(&frame, angle),
                 on_plate: on_plate(&grid, &roles, &frame),
+                layers: frame.layers(&grid),
                 frame,
             }
         });
@@ -340,22 +383,25 @@ impl Pipeline {
             overhang,
             threads,
         };
-        pipeline.weight_sums = pipeline.map_cells(|cell| {
-            if pipeline.roles[cell] == Role::Void {
-                return 0.0;
-            }
-            pipeline
-                .neighbours(cell)
-                .filter(|&(other, _)| pipeline.roles[other] != Role::Void)
-                .map(|(_, w)| w)
-                .sum()
-        });
+        let space: Vec<f64> = pipeline
+            .roles
+            .iter()
+            .map(|role| if *role == Role::Void { 0.0 } else { 1.0 })
+            .collect();
+        pipeline.weight_sums = pipeline.weighted_sums(&space);
         pipeline
     }
 
     /// The number of design variables.
     pub fn variables(&self) -> usize {
         self.variables
+    }
+
+    /// Whether the physical densities are a linear function of the variables
+    /// with the projection's `beta` (but for what the preserved voxels add):
+    /// the filter alone, no projection, milling or overhang.
+    pub fn is_linear(&self, beta: f64) -> bool {
+        beta <= 0.0 && self.milling.is_none() && self.overhang.is_none()
     }
 
     /// The voxels' roles.
@@ -371,45 +417,57 @@ impl Pipeline {
         }
     }
 
-    /// The voxels within the filter radius of `cell` with their weights.
-    fn neighbours(&self, cell: usize) -> impl Iterator<Item = (usize, f64)> + '_ {
-        let ijk = self.grid.cell_coords(cell);
-        let cells = self.grid.cells;
-        self.offsets.iter().filter_map(move |&(offset, w)| {
-            let mut other = [0usize; 3];
-            for d in 0..3 {
-                let v = ijk[d] as isize + offset[d];
-                if v < 0 || v >= cells[d] as isize {
-                    return None;
+    /// The filter's sum `Σ w values` over the voxels within its radius, at
+    /// every design voxel (the others' sums have no meaning). `values` is 0
+    /// where a voxel does not count. A line of voxels along X at a time, an
+    /// offset after the other over the whole line (mitcad#6549).
+    fn weighted_sums(&self, values: &[f64]) -> Vec<f64> {
+        let [nx, ny, nz] = self.grid.cells;
+        let mut sums = vec![0.0; values.len()];
+        let add = |line: usize, sums: &mut [f64]| {
+            let own = line * nx..(line + 1) * nx;
+            if !self.roles[own].contains(&Role::Design) {
+                return;
+            }
+            let (j, k) = ((line % ny) as isize, (line / ny) as isize);
+            for &([di, dj, dk], w) in &self.offsets {
+                let (j, k) = (j + dj, k + dk);
+                if j < 0 || j >= ny as isize || k < 0 || k >= nz as isize {
+                    continue;
                 }
-                other[d] = v as usize;
+                let start = nx * (j as usize + ny * k as usize);
+                let from = &values[start..start + nx];
+                // Voxel i takes the value of i + di.
+                let shift = di.unsigned_abs().min(nx);
+                let (to, from) = if di >= 0 {
+                    (&mut sums[..nx - shift], &from[shift..])
+                } else {
+                    (&mut sums[shift..], &from[..nx - shift])
+                };
+                for (sum, value) in to.iter_mut().zip(from) {
+                    *sum += w * value;
+                }
             }
-            Some((self.grid.cell_index(other), w))
-        })
-    }
-
-    /// `f(cell)` for every voxel, in parallel.
-    fn map_cells(&self, f: impl Fn(usize) -> f64 + Sync) -> Vec<f64> {
-        let count = self.grid.cell_count();
-        let mut out = vec![0.0; count];
-        if self.threads <= 1 || count < 8192 {
-            for (cell, value) in out.iter_mut().enumerate() {
-                *value = f(cell);
+        };
+        let weights = values.len() * self.offsets.len();
+        let per = (ny * nz).div_ceil(workers(self.threads, weights, WEIGHTS_PER_THREAD));
+        if per == ny * nz {
+            for (line, sums) in sums.chunks_mut(nx).enumerate() {
+                add(line, sums);
             }
-            return out;
+            return sums;
         }
-        let per = count.div_ceil(self.threads);
         std::thread::scope(|scope| {
-            for (t, chunk) in out.chunks_mut(per).enumerate() {
-                let f = &f;
+            for (t, part) in sums.chunks_mut(per * nx).enumerate() {
+                let add = &add;
                 scope.spawn(move || {
-                    for (i, value) in chunk.iter_mut().enumerate() {
-                        *value = f(t * per + i);
+                    for (line, sums) in part.chunks_mut(nx).enumerate() {
+                        add(t * per + line, sums);
                     }
                 });
             }
         });
-        out
+        sums
     }
 
     /// Each voxel's value before the filter: its variable, 1 preserved,
@@ -424,38 +482,23 @@ impl Pipeline {
             .collect()
     }
 
-    /// The projection and its derivative; β 0: none.
-    fn projection(&self, value: f64, beta: f64) -> (f64, f64) {
-        if beta <= 0.0 {
-            return (value, 1.0);
-        }
-        let denominator = (beta * ETA).tanh() + (beta * (1.0 - ETA)).tanh();
-        let t = (beta * (value - ETA)).tanh();
-        (
-            ((beta * ETA).tanh() + t) / denominator,
-            beta * (1.0 - t * t) / denominator,
-        )
-    }
-
     /// The densities of the variables `x` with the projection's `beta`.
     pub fn forward(&self, x: &[f64], beta: f64) -> Densities {
         let values = self.cell_values(x);
-        let filtered = self.map_cells(|cell| match self.roles[cell] {
-            Role::Design => {
-                let sum: f64 = self
-                    .neighbours(cell)
-                    .filter(|&(other, _)| self.roles[other] != Role::Void)
-                    .map(|(other, w)| w * values[other])
-                    .sum();
-                sum / self.weight_sums[cell]
-            }
-            _ => values[cell],
-        });
+        // Void voxels have the value 0: they add nothing.
+        let mut filtered = self.weighted_sums(&values);
+        for (cell, sum) in filtered.iter_mut().enumerate() {
+            *sum = match self.roles[cell] {
+                Role::Design => *sum / self.weight_sums[cell],
+                _ => values[cell],
+            };
+        }
+        let projection = Projection::new(beta);
         let projected: Vec<f64> = filtered
             .iter()
             .zip(&self.roles)
             .map(|(&value, role)| match role {
-                Role::Design => self.projection(value, beta).0,
+                Role::Design => projection.value(value),
                 _ => value,
             })
             .collect();
@@ -498,18 +541,20 @@ impl Pipeline {
         let mut physical = milled.clone();
         let mut support = vec![0.0; physical.len()];
         if let Some(overhang) = &self.overhang {
-            let layers = overhang.frame.layers(&self.grid);
+            let layers = &overhang.layers;
+            let mut supports: Vec<f64> = Vec::new();
             for (index, layer) in layers.iter().enumerate().skip(1) {
                 let below = &layers[index - 1];
                 for (position, &cell) in layer.iter().enumerate() {
                     if self.roles[cell] != Role::Design || overhang.on_plate[cell] {
                         continue;
                     }
-                    let supports: Vec<f64> = self
-                        .supporting(overhang, position)
-                        .map(|p| physical[below[p]])
-                        .collect();
-                    let (smax, _) = smooth_max(&supports);
+                    supports.clear();
+                    supports.extend(
+                        self.supporting(overhang, position)
+                            .map(|p| physical[below[p]]),
+                    );
+                    let smax = smooth_max(&supports).0;
                     support[cell] = smax;
                     physical[cell] = smooth_min(milled[cell], smax).0;
                 }
@@ -569,7 +614,7 @@ impl Pipeline {
         // Through the overhang filter, layers from the top down.
         let mut d_milled = d_physical.to_vec();
         if let Some(overhang) = &self.overhang {
-            let layers = overhang.frame.layers(&self.grid);
+            let layers = &overhang.layers;
             let mut d_xi = d_physical.to_vec();
             for index in (0..layers.len()).rev() {
                 let layer = &layers[index];
@@ -592,8 +637,9 @@ impl Pipeline {
                         .iter()
                         .map(|&p| densities.physical[below[p]])
                         .collect();
-                    let (_, d_supports) = smooth_max(&supports);
-                    for (&p, d) in positions.iter().zip(d_supports) {
+                    let (_, common) = smooth_max(&supports);
+                    for (&p, support) in positions.iter().zip(&supports) {
+                        let d = common * support.max(0.0).powf(SMAX_P - 1.0);
                         let under = below[p];
                         if self.roles[under] == Role::Design {
                             d_xi[under] += g * d_y * d;
@@ -610,24 +656,19 @@ impl Pipeline {
             }
         }
         // Through the projection.
+        let projection = Projection::new(densities.beta);
+        // Over each voxel's sum of weights, by which the filter divides.
         let d_filtered: Vec<f64> = (0..count)
             .map(|cell| match self.roles[cell] {
                 Role::Design => {
-                    d_projected[cell] * self.projection(densities.filtered[cell], densities.beta).1
+                    d_projected[cell] * projection.slope(densities.filtered[cell])
+                        / self.weight_sums[cell]
                 }
                 _ => 0.0,
             })
             .collect();
         // Through the filter (its transpose: the weights are symmetric).
-        let d_values = self.map_cells(|cell| {
-            if self.roles[cell] != Role::Design {
-                return 0.0;
-            }
-            self.neighbours(cell)
-                .filter(|&(other, _)| self.roles[other] == Role::Design)
-                .map(|(other, w)| w / self.weight_sums[other] * d_filtered[other])
-                .sum()
-        });
+        let d_values = self.weighted_sums(&d_filtered);
         // Summed over each variable's voxels.
         let mut d_x = vec![0.0; self.variables];
         for cell in 0..count {
@@ -759,21 +800,17 @@ fn other_axes(axis: usize) -> [usize; 2] {
     }
 }
 
-/// Langelaar's smooth maximum and its derivatives.
-fn smooth_max(values: &[f64]) -> (f64, Vec<f64>) {
+/// Langelaar's smooth maximum, and the factor `c` of its derivatives
+/// `c max(vᵢ, 0)^(P − 1)`.
+fn smooth_max(values: &[f64]) -> (f64, f64) {
     let n = values.len().max(1) as f64;
     let q = SMAX_P + n.ln() / SMAX_XI0.ln();
     let sum: f64 = values.iter().map(|v| v.max(0.0).powf(SMAX_P)).sum();
     if sum <= 1e-300 {
-        return (0.0, vec![0.0; values.len()]);
+        return (0.0, 0.0);
     }
     let value = sum.powf(1.0 / q);
-    let common = value / (q * sum) * SMAX_P;
-    let derivatives = values
-        .iter()
-        .map(|v| common * v.max(0.0).powf(SMAX_P - 1.0))
-        .collect();
-    (value, derivatives)
+    (value, value / (q * sum) * SMAX_P)
 }
 
 /// Langelaar's smooth minimum of `x` and `y` and its derivatives.

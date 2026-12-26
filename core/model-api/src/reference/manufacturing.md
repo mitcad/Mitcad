@@ -4,8 +4,9 @@ The model API reference of CAM, router milling, nesting, cut sheets, kerf cuts a
 
 ## CAM: setups, operations and machines
 
-CAM is kept with the design, not on the timeline (`core/model/src/cam/`,
-`core/model/src/document/cam.rs`, `core/model-api/src/cam.rs`; the design
+CAM is kept with the design, not on the timeline (`core/model/src/cam/`;
+its commands are the crate `core/model-cam`:
+`core/model-cam/src/document/cam.rs`, `core/model-api/src/cam.rs`; the design
 is [docs/cam.md](../../../../docs/cam.md)). A **setup** is one clamping of
 the stock: the bodies it machines, the stock, the work coordinate system,
 the work offset, the safe height, the machine (one of the design's
@@ -34,7 +35,9 @@ a lathe's setups and operations in [CAM: turning on a lathe](#cam-turning-on-a-l
   date). `delete_parameter` refuses a parameter a setup's or an
   operation's value uses, naming them (`the CAM setup Setup 1`, `the CAM
   operation Pocket 1 of Setup 1`); a feature's parameter a value uses
-  stays as a user parameter when the feature is deleted.
+  stays as a user parameter when the feature is deleted. The spacings of
+  a setup's [toolpath patterns](#cam-toolpath-patterns-and-sort-by-tool)
+  count as values of the setup.
 - **Program units:** the program is written in millimetres or inches by
   the setup's `post.units` (`millimetres`, `inches`). The choice is
   recorded: `post.units` is stored in the file and reported by
@@ -209,9 +212,9 @@ toolpaths drawn in the view, the Browser's eye, kept in the design.
   with no operations has none. The Browser marks the setup's row with it
   in the error's color.
 
-Code: `core/model/src/document/cam.rs` (`CamFailures`, `generate_cam`,
+Code: `core/model-cam/src/document/cam.rs` (`CamFailures`, `generate_cam`,
 `cam_operation_json`, `cam_setup_json`),
-`core/model/src/document/cam/turning.rs` (`generate_turning`),
+`core/model-cam/src/document/cam/turning.rs` (`generate_turning`),
 `app/browser/BrowserPanel.cpp`, `app/cam/MainWindowCam.cpp`
 (`generateCam`). Tests:
 `core/model-tests/cam/src/generate_failures_2841_tests.rs`,
@@ -227,6 +230,11 @@ its setup (or in another setup), to change and use again:
   tool, inputs, depths, heights, speeds and feeds, stepover, stock to
   leave, direction, entry, tabs, lead, suppressed, a rest machining's
   source) and gets a new id. Editing either leaves the other as it is.
+- A rest machining that follows a chosen operation, and a V-Carve
+  Clearance, follow the same operation as the original; in another
+  `setup` the copy follows none, and the user chooses one there. Several
+  operations that follow each other are copied together by
+  [`cam_operations_paste`](#cam-copies-of-operations-and-setups).
 - Its name is the operation's with the next number no operation of the
   design has: " (2)", " (3)" when " (2)" is taken (compared without
   case). A copy of a copy numbers from the same name: duplicating
@@ -249,7 +257,7 @@ its setup (or in another setup), to change and use again:
 The application's Browser has **Duplicate** on an operation's right-click
 menu; the copy's row comes right below the operation's.
 
-Code: `core/model/src/document/cam.rs` (`duplicate_cam_operation`,
+Code: `core/model-cam/src/document/cam.rs` (`duplicate_cam_operation`,
 `duplicate_name`), `app/browser/BrowserController.cpp` (the operation's
 menu). Tests: `core/model-tests/cam/src/duplicate_3019_tests.rs`.
 
@@ -263,10 +271,10 @@ menu). Tests: `core/model-tests/cam/src/duplicate_3019_tests.rs`.
 | `cam_setup_move` | `setup`, `index` | `{}`; undo `Move CAM Setup` |
 | `cam_setup_sort_by_tool` | `setup` (a mill setup) | `{changed, tool_changes, tool_changes_before, kept: [{operation, after, why}], seconds_before, seconds_after}` ([Sort by Tool](#sort-by-tool)); undo `Sort CAM Operations by Tool`, none when the order stays. Refused on a lathe setup ("Sort by Tool sorts a mill setup's operations: a lathe setup keeps its order.") and when an operation's toolpath fails ("Sort by Tool needs the setup's toolpaths: …") |
 | `cam_operation_add` | `setup`, `operation` (`kind` and `tool` needed; [the operation's fields](#cam-an-operations-fields)), `index` (last when left out) | `{"operation": id}`; named `Pocket 2` and the like unless `name`; undo `Add CAM Operation`. Refused: a tool the setup's machine lacks, an input whose body or sketch is not at the marker, a field on an operation it is not for (in the words of its section), a ramp or helix on facing or drilling |
-| `cam_operation_edit` | `operation`, `changes` (its fields; the optional values null to clear) | `{}`; undo `Edit CAM Operation`. `{"visible"}` alone is the operation's [eye](#the-setups-and-an-operations-eye). A change of `inputs` without `flipped_outlines` carries the flips by outline ([a Contour's outlines](#a-contours-outlines-and-their-sides)) |
+| `cam_operation_edit` | `operation`, `changes` (its fields; the optional values null to clear), `setup` (another setup to move it into with the changes, last there) | `{}`; undo `Edit CAM Operation`. With another `setup` the operation is checked as it will be there: `changes` may name that setup's tool and [points profile](#operations-that-follow-a-points-profile). `{"visible"}` alone is the operation's [eye](#the-setups-and-an-operations-eye). A change of `inputs` without `flipped_outlines` carries the flips by outline ([a Contour's outlines](#a-contours-outlines-and-their-sides)) |
 | `cam_operation_delete` | `operation` | `{}`; undo `Delete CAM Operation` |
-| `cam_operation_move` | `operation`, `index`, `setup` (another setup to move it into) | `{}`; undo `Move CAM Operation`. Refused: a move that splits a toolpath pattern's run |
-| `cam_operation_duplicate` | `operation`, `setup` (another setup to put the copy in, the application's Paste), `index` (its place there; past the end: last) | `{"operation": id}`: [a copy](#duplicating-an-operation) right after it, or in `setup` at `index`; undo `Duplicate CAM Operation` |
+| `cam_operation_move` | `operation`, `index`, `setup` (another setup to move it into) | `{"needs_picks": [name]}`: the operation when it left its [points profile](#operations-that-follow-a-points-profile) behind in the other setup, else empty; undo `Move CAM Operation`. Refused: a move that splits a toolpath pattern's run |
+| `cam_operation_duplicate` | `operation`, `setup` (another setup to put the copy in), `index` (its place there; past the end: last) | `{"operation": id}`: [a copy](#duplicating-an-operation) right after it, or in `setup` at `index`; undo `Duplicate CAM Operation` |
 | `cam_generate` | `setup` (every setup when left out), `operations` (only these operations of one milling setup, each with every earlier operation of it, which it may follow; the later ones are not computed and go out of date where they follow them; the setup is the one they are in when left out) | `{"setups": [{id, name, operations: [{id, name, state (up_to_date, failed, suppressed), cut_length (mm), duration (minutes), moves, notes, resolved_bottom, bottom_source, warnings, error}], findings, spatial_checks_skipped, checks_partial, error}]}`; undo `Generate Toolpaths` when a fingerprint changed. `findings`: the machine check's, then for each operation whose rapids cut the uncut stock when it runs on its own `{kind: alone, message, operation (index in the program), move, at}`, and those of a pattern's copies with `copy`; `spatial_checks_skipped` ([the machine check](#cam-posts-machines-and-tool-libraries)) on a milling setup; `checks_partial` with `operations`, or when an operation failed or the program cannot be built: the checks saw that part of the program only (Simulate and Post check it whole; [the machine check](#cam-machines-and-the-machine-check)); `error`: the setup's own (its work frame, or no machine). An operation's failure stays in `cam_setups` until its inputs change. Refused with `operations`: none named ("Name the operations to generate."), an operation not there ("There is no operation 7.", "The setup Setup 1 has no operation 7."), a lathe setup ("A lathe setup is generated whole: generate the setup.") |
 
 ### CAM setup and operation queries
@@ -276,7 +284,7 @@ menu). Tests: `core/model-tests/cam/src/duplicate_3019_tests.rs`.
 | `cam_setups` | | `setups`: each setup's fields (`visible` always) with `operations` (each with its `state`, `tool_name`: the name of its tool in the setup's machine, left out where the machine has no such tool), `work` (`{origin, x, y, z}` in model coordinates, `stock_min`, `stock_max`, `model_min`, `model_max`, `bodies_top`, `safe_z` in work coordinates; or `{error}`), `effective_dialect`, the toolpath patterns' `count`, `spacings`, `copies` or `error` and `warning`, and, when the setup cannot be computed, its own `error`; `machines`: `[{id, name, controller, tools}]` |
 | `cam_setup_work` | `setup` (id or name; a new setup when left out), `changes` (the fields of `cam_setup_add` / `cam_setup_edit`) | `work`: the work that setup would have with those fields, as `cam_setups` gives it (`{error}` where a setup kept with them cannot be machined: a bar shorter than the part, no spindle axis), or `{error, refused: true}` with the reason the fields would be refused; the design is unchanged (the setup panel draws its work zero from it and warns with the `error`) |
 | `cam_operations` | `setup` | `{setup, operations}` as `cam_setups` gives them |
-| `cam_toolpaths` | `setup`, `operations` (ids; all when left out) | `{setup, work, operations: [{id, name, state, toolpath: {moves: [{kind: rapid \| line \| arc, to, feed, center, ccw}]}, tool, spindle_rpm, cut_length, duration, bounds, work_offset, resolved_bottom, bottom_source, warnings, error}], findings, spatial_checks_skipped, checks_partial, spindle_nose}`: computed when asked, in work coordinates (`work` places them in the model); `findings` the machine check's (`{message, operation, at}`) of the operations that computed, with `checks_partial: true` when an operation failed or the program cannot be built ([the machine check](#cam-machines-and-the-machine-check)); the readouts Simulate shows in [Simulate's readouts](#simulates-readouts) |
+| `cam_toolpaths` | `setup`, `operations` (ids; all when left out), `moves` (`false`: each toolpath's number of moves in place of the list, no findings; true when left out) | `{setup, work, operations: [{id, name, state, toolpath: {moves: [{kind: rapid \| line \| arc, to, feed, center, ccw}]}, tool, spindle_rpm, cut_length, duration, bounds, work_offset, resolved_bottom, bottom_source, warnings, error}], findings, spatial_checks_skipped, checks_partial, spindle_nose}`: computed when asked, in work coordinates (`work` places them in the model); `findings` the machine check's (`{message, operation, at}`) of the operations that computed, with `checks_partial: true` when an operation failed or the program cannot be built ([the machine check](#cam-machines-and-the-machine-check)); with `"moves": false` each `toolpath` is `{moves: <their number>}`, a lathe operation has no `turn_path`, `source_moves`, `work_toolpath` or `live.path`, the checks do not run (no `findings`, no `checks_partial`), and everything else is as in the full answer; the readouts Simulate shows in [Simulate's readouts](#simulates-readouts) |
 | `cam_simulate` | `setup`, `until` (`{operation (id), move (index in its toolpath), copy}`; the end when left out), `frames` (moves to take snapshots after, at most 1000), `resolution` (mm), `max_nodes`, `tolerance` (thicknesses up to it count as none; 0.01 mm), `result` (`heights`, the default, or `remaining`), `alone` (also each operation run on its own from the uncut stock; false) | `{setup, work, grid: {origin, step, nx, ny, bottom, top}, until (the last move cut), rapid_cuts: [{message, operation, move, leg, depth, at}], removed (mm³), lowest}`; with `alone`: `rapid_cuts_alone` (the same fields: each rapid that cuts the stock when its operation is the program's only one, from the uncut stock); with `heights`: `initial` and `heights` (runs before and after), `frames: [{operation, move, runs}]` (each the changes since the snapshot before, the first since `initial`) and `part` (runs; with bodies); with bodies: `remaining: {tolerance, max, mean, volume, area, thickest: [{at, model, thickness}], gouge, gouges, beside, beside_volume, part_nodes, beside_nodes}` (the places in work coordinates and in the model, the thickest first, apart by the smallest tool's diameter); a pattern's operations' rows and places carry `copy`. Refused while an operation fails ([stock simulation](#cam-stock-simulation)) |
 | `cam_auto_bottom` | `setup` (id or name), `operation` (its fields as `cam_operation_add` takes them, `kind` needed; with `edited`, the changes as `cam_operation_edit` takes them), `edited` (the id of the saved operation the fields change; a new operation when left out) | `{resolved_bottom, bottom_source}` (work Z in mm; `explicit`, `picked_floor`, `blind_hole`, `stock_cutout` or `legacy_stock_bottom`, the last with the saved operation's `warnings`); `{error}` when the picks do not establish a depth (the same words as Generate's); `{}` for other operations and on a lathe. Refused: an unknown setup or operation, a new operation without `kind` ([Automatic Bottom](#automatic-bottom-of-a-milling-contour-and-drill)) |
 | `cam_operation_auto` | `setup` (id or name), `operation` (the id of the operation edited; a new one when left out), `changes` (the fields of `cam_operation_add`'s `operation`, a new one's with `kind` and `tool`; of `cam_operation_edit` for an edited one) | `values`: `{field: entry}` for the fields that can be worked out ([Auto values](#auto-values-of-an-operations-empty-fields)). Refused only for a setup or operation that is not there, or a new operation without `kind` or `tool` |
@@ -288,9 +296,9 @@ menu). Tests: `core/model-tests/cam/src/duplicate_3019_tests.rs`.
 | `cam_setup_sheet` | `setup`, `design` (the design's name, to head the page) | `{title, html}`: the setup's sheet for the operator as one HTML page to print ([setup sheet](#cam-the-setup-sheet)). Refused for a setup without a machine ("Choose a machine for the setup: the tools are in its tool library.") |
 | `cam_setup_sheet_labels` | none | `{labels}`: the setup sheet's words in English, each a message the application translates as it does the model's, to send back as `cam_setup_sheet`'s `labels` ([setup sheet](#cam-the-setup-sheet)) |
 
-Code: `core/model/src/cam/` (types, outlines, machine library),
-`core/model/src/document/cam.rs`, `core/model-api/src/cam.rs`. Tests:
-`core/model-tests/cam`, `core/model/src/cam/outline.rs`.
+Code: `core/model/src/cam/` (types, machine library),
+`core/model-cam/src/document/cam.rs`, `core/model-api/src/cam.rs`. Tests:
+`core/model-tests/cam`, `core/model-cam/src/cam/outline.rs`.
 
 ## CAM: an operation's fields
 
@@ -361,7 +369,12 @@ Router Edge milling in [Router Edge](#router-edge-router_edge)):
     (`text_outline_2588_tests`);
   - `{"kind": "point", "at"}`: a hole, a point reference or a cylindrical
     face's axis; for a [Helical Bore](#cam-helical-bore) a hole's wall, a
-    circular edge or a sketch circle;
+    circular edge or a sketch circle. A point on a part's sketch or
+    construction point becomes `{"point": [x, y, z]}` where it was when the
+    part's component is taken in ([Replace with a Link and Flatten](assemblies.md)),
+    with `copies_of`, the bodies the part gave: on a nest's sheet the point
+    goes with their copies. A typed text keeps it too. An edit that gives
+    the same point without `copies_of` keeps it;
   - `{"kind": "body", "body", "occurrence"}`: the 3-axis operations'.
 
   Each but the stock with its `occurrence` ([Occurrences](#occurrences)).
@@ -449,8 +462,13 @@ Router Edge milling in [Router Edge](#router-edge-router_edge)):
   is gone down into there, straight at the plunge feed, with no helix or
   ramp, and cleared from there out. The pick is trusted, no hole is looked
   for. `notes` say of each one used which hole it needs ("The tool goes
-  straight down at X9 Y8: drill a hole there first, at least 6 mm wide and
-  down to Z-8."), and when one is not used, why; on another operation
+  straight down at a predrill position: drill a hole there first, at least
+  6 mm wide and down to Z-8 mm."), with the point as its place and its work
+  X and Y in the detail (a placed tail, as a refusal's raw `error` has), and
+  when one is not used, why, the same way ("A predrill position is not used:
+  it is outside the areas."). A note, a refusal or a tapping's finding with
+  a height gives it in millimeters with the unit ("Starts at Z-2 mm, …");
+  its detail has the height alone ("Starts at Z-2, …"). On another operation
   "Predrill Positions are for Adaptive Clearing.".
 - `tabs` `{count, width, height, shape}`, with `spacing` or `positions` in
   place of `count`: a Contour's holding tabs; on another operation "Holding tabs are for
@@ -523,7 +541,7 @@ the toolpath preview and the post resolve it, for an operation that is
 not added or changed yet; the operation panels show the same depth in the
 empty Bottom field, read with `cam_operation_auto`. Nothing is changed.
 
-Code: `core/model/src/document/cam/depths.rs` (`cam_contour_bottom`,
+Code: `core/model-cam/src/document/cam/depths.rs` (`cam_contour_bottom`,
 `cam_auto_bottom_json`, `cam_auto_bottom`), `core/model-api/src/cam.rs`
 (`AutoBottomQuery`). Tests: `core.model.cam` (`auto_bottom_tests.rs`: the
 query on the plate before each operation is added, a saved operation
@@ -576,8 +594,8 @@ beside the edges, the same in `cam_generate`, the toolpath queries,
   rules above; an explicit Bottom, the Drill's rule and saved operations
   without `auto_bottom_from_selection` are not affected.
 
-Code: `core/model/src/document/cam/depths/edges.rs` (`cam_edges_bottom`),
-called from `cam_contour_bottom` in `core/model/src/document/cam/depths.rs`.
+Code: `core/model-cam/src/document/cam/depths/edges.rs` (`cam_edges_bottom`),
+called from `cam_contour_bottom` in `core/model-cam/src/document/cam/depths.rs`.
 Tests: `core/model-tests/cam/src/auto_bottom_edges_3015_tests.rs` (a
 4 mm pocket's top and floor edges, a through-slot's top and bottom edges,
 a block's outside edges, picks at different depths, a floor that steps
@@ -613,7 +631,8 @@ depths, millimetres per minute for the feeds, rpm for the spindle speed);
 sources of their empty values:
 
 - `top`: `stock_top`. `clearance`: `safe_height` (the setup's).
-  `retract`: `above_top` with `above` (2 mm over the top), or `clearance`
+  `retract`: `above_top` with `above` (2 mm over the top; a rigid tapping three of the
+  tap's pitches when that is more), or `clearance`
   when that is lower. `feed_height`: `retract` (the Retract Height's
   value) when not set.
 - `bottom`: `bodies_top` (Facing: the top of the bodies, when it is below
@@ -685,7 +704,7 @@ it.
 {"query": "cam_height_of", "setup": 1, "at": {"body": "F1.b0", "face": "F1:top"}}
 ```
 
-Code: `core/model/src/document/cam/heights.rs` (`cam_height_of_json`).
+Code: `core/model-cam/src/document/cam/heights.rs` (`cam_height_of_json`).
 Tests: `core/model-tests/cam/src/heights_from_model_tests.rs`.
 
 ### Select Chain: the outline of an edge
@@ -722,7 +741,7 @@ which loop is meant:
 - a loop with an open edge without a lasting name: "The outline round the
   edge has an edge that cannot be picked: pick its edges one by one."
 
-Code: `core/model/src/document/cam/chain.rs` (`cam_edge_chain_json`),
+Code: `core/model-cam/src/document/cam/chain.rs` (`cam_edge_chain_json`),
 `core/model-api/src/cam.rs` (`EdgeChainQuery`); the application's
 `MainWindow::selectCamEdgeChain` (`app/cam/MainWindowCam.cpp`). Tests:
 `core/model-tests/cam/src/edge_chain_3013_tests.rs` (mock kernel: the
@@ -810,8 +829,8 @@ no arrows, and OK saves no flips.
 
 Code: `core/cam/src/ops/contour.rs` (`ContourOp::sides`, `side_of`,
 `clear_of_outlines`), `core/cam/src/geom.rs` (`Contour::halfway`,
-`same_outline`), `core/model/src/document/cam/contour_sides.rs`,
-`core/model/src/document/cam.rs` (`contour_sides`),
+`same_outline`), `core/model-cam/src/document/cam/contour_sides.rs`,
+`core/model-cam/src/document/cam.rs` (`contour_sides`),
 `app/cam/MainWindowCam.cpp` (Flipped Outlines),
 `app/framework/ManipulatorOverlay.cpp` (a pointing toggle). Tests:
 `core/cam/src/ops/contour/sides_tests.rs`,
@@ -905,17 +924,19 @@ itself, not only against the operation's outlines:
   material by its choice: its leads and extension are checked against the
   operation's outlines only. Closed outlines and outlines cut on the line
   are not checked against the part.
-- Such a Contour (beside the line, with a lead or an extension) follows
-  the setup's bodies in its out-of-date mark: editing or moving any of
-  them marks it out of date.
+- A Contour outside or inside that picks edges or sketch curves (an
+  outline that can be open) follows the setup's bodies in its out-of-date
+  mark, with or without a lead: editing or moving any of them marks it out
+  of date. One that picks faces or profiles does not. What counts for every
+  operation: [docs/cam.md](../../../../docs/cam.md#what-puts-a-toolpath-out-of-date).
 
 Code: `core/cam/src/ops/contour.rs` (`contour_loops`, `extended`,
 `beside_open_clear`, `contour`, `PartLevel`, `contour_with_part`,
 `extension_runs`, `into_part`, `PART_TOLERANCE`), `core/cam/src/ops/path.rs`
 (`side_of`), `core/cam/src/lib.rs` (`CamError::at`),
-`core/model/src/document/cam.rs` (`cam_part_on_left`, `run_placed`, the
+`core/model-cam/src/document/cam.rs` (`cam_part_on_left`, `run_placed`, the
 Contour's computation and fingerprint),
-`core/model/src/document/cam/contour_part.rs` (`cam_contour_part`),
+`core/model-cam/src/document/cam/contour_part.rs` (`cam_contour_part`),
 `core/model/src/cam/mod.rs` (`tangential_extension`),
 `app/cam/MainWindowCam.cpp` (the Tangential Extension value). Tests:
 `open_beside_tests` in `core/cam/src/ops/contour.rs` (the line and the
@@ -981,7 +1002,7 @@ used):
 
 Code: `core/cam/src/ops/contour.rs` (`ContourRamp`, `ramp_down`),
 `core/model/src/cam/mod.rs` (`ContourRamp`, `check_operation`),
-`core/model/src/document/cam.rs` (`cam_engine_options`). Tests:
+`core/model-cam/src/document/cam.rs` (`cam_engine_options`). Tests:
 `core/cam/src/ops/contour/ramp_tests.rs`,
 `core/model-tests/cam/src/contour_ramp_3017_tests.rs`,
 `core/model-tests/cam/src/open_contour_3045_tests.rs` (beside an open
@@ -1137,7 +1158,7 @@ of (with the tool angle that would), an edge where the tool would touch the
 part, a fixture or the holder, a rim too narrow for the tool, one below the
 Bottom. It is an error only when nothing is left to cut.
 
-Code: `core/cam/src/ops/deburr.rs`, `core/model/src/document/cam/deburr.rs`.
+Code: `core/cam/src/ops/deburr.rs`, `core/model-cam/src/document/cam/deburr.rs`.
 Tests: `core/cam/src/ops/deburr/tests.rs`,
 `core/model-tests/cam/src/deburr_tests.rs`, `cli.cam_deburr`.
 
@@ -1386,7 +1407,7 @@ Stock Contours the room outside the stock grows with the grid.
 Code: `core/cam/src/ops/adaptive.rs` (the schedule's fronts cut back, the
 replay that keeps them down under a Lift Height, the refusals, the ramp's
 start), `core/cam/src/ops/entry.rs` (`helix_angle`, the cap of a turn),
-`core/model/src/document/cam.rs`, `app/cam/MainWindowCam.cpp` (the
+`core/model-cam/src/document/cam.rs`, `app/cam/MainWindowCam.cpp` (the
 panel). Tests: `core/model-tests/cam/src/adaptive_engagement_2824_tests.rs`
 (`adaptive_clearing_takes_its_maximum_engagement`: the default and an
 explicit 45 give the same toolpath, 90 another, kept through an edit and
@@ -1455,7 +1476,7 @@ The kind's `source`:
   are in the same pattern.
 
 Code: `core/cam/src/ops/rest.rs` (`RestStockOp`, `rest_from_stock`),
-`core/model/src/document/cam.rs` (`rest_upstream`, `cam_rest_stock`),
+`core/model-cam/src/document/cam.rs` (`rest_upstream`, `cam_rest_stock`),
 `core/model/src/cam/mod.rs` (`RestSource`). Tests: `ops::rest` in
 `core/cam`, `core/model-tests/cam/src/rest_2821_tests.rs`; Adaptive
 Clearing's in `adaptive_rest_tests.rs`.
@@ -1498,7 +1519,7 @@ Clearing's in `adaptive_rest_tests.rs`.
 Code: `core/cam/src/ops/drill.rs` (`reduced_levels`, dwells),
 `core/cam/src/toolpath.rs` (`CycleKind::Dwell`, `Toolpath.dwells`),
 `core/cam/src/post/mod.rs` (`cycle_words`, dwells in the write loop),
-`core/model/src/document/cam.rs` (Drill arm, `drill_point_length`).
+`core/model-cam/src/document/cam.rs` (Drill arm, `drill_point_length`).
 Tests: `core/cam/src/post/drill_cycle_tests.rs`,
 `core/model-tests/cam/src/drill_cycle_h2a_tests.rs`.
 
@@ -1604,8 +1625,9 @@ drilling out of date; Generate drills it).
 - With a Bottom given, a found blind hole that the drill's tip would go
   deeper than (the Bottom, lowered by the point and Break-Through Depth
   with Drill Tip Through Bottom) is refused, at Generate and in
-  `cam_holes`' `drilled`: "Hole Selection found a hole 6 mm deep at X45
-  Y30: the drilling's Bottom goes deeper. ..." A drill-pointed hole lets
+  `cam_holes`' `drilled`: "Hole Selection found a hole 6 mm deep: the
+  drilling's Bottom goes deeper. ...", with the hole as its place (a point
+  in the model) and its work X and Y in the detail. A drill-pointed hole lets
   the tip go past its wall by the drill's point length. Picked holes are
   not checked.
 - Refused on a lathe setup. A parameter's rename rewrites `min` and
@@ -1673,8 +1695,8 @@ chosen too short leaves the Spot out (`left_out`, the number of Spots
 left out) with words in `spot`'s `message`, rather than a Spot that fails
 Generate.
 
-Code: `core/model/src/document/cam/holes.rs` (`cam_hole_plan_json`,
-`plan_tool`), `core/model/src/cam/hole_tools.rs` (`HolePlanAsk`,
+Code: `core/model-cam/src/document/cam/holes.rs` (`cam_hole_plan_json`,
+`plan_tool`), `core/model-cam/src/cam/hole_tools.rs` (`HolePlanAsk`,
 `ToolSearch`, `suggest`, `spot_pick`), `core/model-api/src/cam.rs`
 (`HolePlanQuery`). Tests: `core/model-tests/cam/src/holes_h1c_tests.rs`
 (groups, Spot and Drills added and posted, a drill made, the spot tool's
@@ -1698,7 +1720,8 @@ XY, several parts from one program. Each:
   (default [0, 1]), "count2", "spacing2"}` (directions not along each
   other; at most 1000 a direction, 10 000 copies; a spacing more than
   zero, at most 100 m; left out: the stock's size along the direction plus
-  10 mm);
+  10 mm; a spacing's expression follows the rename of a parameter it
+  names, and the toolpaths stay up to date);
 - `order`: `by_operation` (default, Order by Operation: each operation on
   every copy before the next, one tool change each), `preserve_order`
   (Preserve Order: every operation on one copy before the next copy) or
@@ -1745,9 +1768,10 @@ that splits a pattern's run is refused.
   copy}`).
 
 Code: `core/cam/src/pattern.rs`, `core/model/src/cam/pattern.rs`,
-`core/model/src/document/cam/patterns.rs`. Tests:
+`core/model-cam/src/document/cam/patterns.rs`. Tests:
 `core/cam/src/pattern_tests.rs`,
-`core/model-tests/cam/src/pattern_pt1_tests.rs`.
+`core/model-tests/cam/src/pattern_pt1_tests.rs`,
+`core/model-tests/cam/src/pattern_parameters_6686_tests.rs`.
 
 ### Sort by Tool
 
@@ -1773,7 +1797,7 @@ one before, the first counted); `kept`: each operation left apart from the
 others of its tool, with `after` (the operation it stays after) and `why`
 (`cuts_there`, `rest`, `manual_code`, `suppressed`, `rest_previous`).
 
-Code: `core/model/src/document/cam/sort.rs`.
+Code: `core/model-cam/src/document/cam/sort.rs`.
 
 ## CAM: stock simulation
 
@@ -1802,8 +1826,8 @@ The collision check of the spindle assembly (`mitcad_cam::check_collisions`)
 takes the stock as cut by the same simulation unless its options ask for
 the stock before the cut (`"stock": "before_cut"`).
 
-Code: `core/cam/src/stock.rs`, `core/model/src/cam/simulate.rs`,
-`core/model/src/document/cam/simulate.rs`, `core/model-api/src/cam.rs`.
+Code: `core/cam/src/stock.rs`, `core/model-cam/src/cam/simulate.rs`,
+`core/model-cam/src/document/cam/simulate.rs`, `core/model-api/src/cam.rs`.
 Tests: `core/cam/src/stock/tests.rs`, `core/cam/src/collision/tests.rs`,
 `core/model-tests/cam/src/simulate_tests.rs`.
 
@@ -1913,12 +1937,16 @@ machining").
   the cut may go over it, at most 30 %, and the notes say so: "In a tight
   place the cut goes up to 19 % over the load set." Where a wide minimum
   cutting radius leaves no way to keep the load, half of it is taken on
-  that level, or a quarter: "The Minimum Cutting Radius leaves no way to
+  every level, or a quarter: "The Minimum Cutting Radius leaves no way to
   keep the load in places: 1.50 mm is used there." Left out: every level
   whole, from the top, or as `deep_first` says.
 - **`deep_first`** in `kind` (what 3D Adaptive Clearing's button makes): the
   levels deepest first also without `fine_steps`, up again then only at the
-  floors; the slopes keep the steps the deep levels leave.
+  floors; the slopes keep the steps the deep levels leave. A floor smaller
+  than a tenth of the tool's area gets no level, and where more than a
+  quarter of the step down stays on it the notes say so: "Up to 8.5 mm of
+  metal stays on 1 floor too small for a level of its own. Tick Fine
+  Stepdown to take it down in steps, or clear it before the finishing."
 - **`wide_where_shallow`** in `kind`: a level no deeper than a tenth of the
   tool's diameter (the skin on top of the part) is cut half the tool wide,
   where the load asked for is less. Left out: with the load of the others.
@@ -1935,7 +1963,7 @@ and helix entries on the finishing kinds, nothing to cut ("The raster
 finishing has nothing to cut within its boundary.").
 
 Code: `core/cam/src/ops/` (`surface`, `zlevel`, `raster`, `waterline`,
-`roughing`), `core/model/src/document/cam.rs` (`cam_surface`). Tests:
+`roughing`), `core/model-cam/src/document/cam.rs` (`cam_surface`). Tests:
 their own, `core/model-tests/cam`
 (`three_axis_operations_machine_the_bodies_surfaces`;
 `boundary_faces_5415_tests`: a bowl's face as the Boundary of the three
@@ -1957,7 +1985,7 @@ is unchanged. Refused: an unknown setup, a setup without a machine
 ("Choose a machine for the setup: the tools are in its tool library."), a
 setup whose timeline cannot be made (the timeline's words).
 
-Code: `core/model/src/document/cam/setup_sheet.rs`
+Code: `core/model-cam/src/document/cam/setup_sheet.rs`
 (`cam_setup_sheet_json`), `core/model-api/src/cam.rs`
 (`SetupSheetQuery`). Tests:
 `core/model-tests/cam/src/setup_sheet_a9_tests.rs` (the drilled plate
@@ -2005,10 +2033,11 @@ operations with one id, a malformed value and a section that is no object
 open with the model and drawings as written; the warnings, with a newer
 field too; Save As and a save over the file; a controller of another build
 and a valid section keep their CAM; errors elsewhere refused;
-`a_recovered_design_takes_what_its_file_has_not_read_from_the_file`: the
-recovered text flags nothing, taken over from the file with
-`Document::keep_fields_not_read` it flags the CAM and the newer field, a
-missing file keeps nothing, a broken one is an error) and
+`fields_not_read`: what of a file's text is not read, and a missing file
+keeps nothing),
+`core/model-tests/files/src/recovered_fields_not_read_2587_tests.rs` (the
+recovered text flags nothing, taken over from the file it flags the CAM and
+the newer field, a broken file is an error) and
 `tools/ui-unreadable-cam-test.sh` (mitcad-cli's warnings; Floating: the
 warning, Cancel and Save As; Docked: Save and Drop Them). Edit in Place of
 a linked design whose CAM cannot be read and the design recovered from an
@@ -2093,7 +2122,7 @@ posts: [CAM: turning on a lathe](#cam-turning-on-a-lathe).
 | `cam_cutting_calculate` | a tool's row: `tool` (as `cam_tool_put` takes it), `material`, `machine` (a design machine's id, or `{min_rpm, max_rpm, max_feed, power_kw, rigidity}`); an operation's values: `setup`, `operation` (a new one when left out), `changes` (as `cam_operation_auto` takes them), `material` (the setup's `stock_material` when left out) | `{spindle_rpm, feed, plunge_feed, stepdown, stepover, vc, chip_load, power_kw, notes, shop (true when a shop number was used), material, cut}`, and for a tool `row: {material, spindle_rpm, feed, plunge_feed}` (worked out with flood coolant for a full-width cut, so safe in every operation using the tool: the table's chip load, never raised for a light stepover), for an operation `changes` (`cutting`, and where it has them `stepover` and the whole `depths` with `step_down`, as `cam_operation_edit` takes them). The shop's numbers from the user library's cutting data (`cam_cutting_data`) replace the table's; an operation's own `coolant` slows steel and stainless (Mist 0.9, Air or Off 0.8, said in `notes`). Nothing is changed. Refused in words: a tool kind or operation it does not work out (slot, dovetail and lollipop mills, thread mills, counterbores, boring heads, probes, lathe tools and turning), no material, no machine |
 | `cam_cutting_data` | — | The shop's cutting data, the user CAM library's `cam/cutting-data.json`: `{folder, path, version (0: no file yet), mill_materials, router_materials, shop: {<material>: {carbide_vc, carbide_fz10, hss_vc, hss_fz10, carbide_drill_vc, carbide_drill_f10, hss_drill_vc, hss_drill_f10, tap_vc}}, materials: [{material, label, wood, defaults: {the same keys: MitCad's own numbers}}]}`. No file: 8 mill and 6 router materials, no shop numbers; no user library folder: the same with `folder` null. A damaged file is refused in words |
 | `cam_tools_place` | `machine` (whole, as it is now), `tools` (as the machines keep them), `reserved` (numbers not to give) | `{machine, placed: [{from, to, name}], left_out: [{number, name, reason}]}`: the tools added as they would be: a tool keeps its number when it is free, within the machine's slots (a lathe's turret stations, else 1 to 999) and not `reserved`, else takes the next free one above it; a lathe tool is left out on a milling machine ("it is a lathe tool and this machine takes milling tools only"), a milling tool on a lathe without live tools; a live tool's `mount` is dropped on a milling machine. Nothing is kept |
-| `cam_tools_read` | `path` (a tools file, a machine file, a tool library's JSON or `.tools` file; at most 64 MB) | `{kind (tools, machine, library), machine, tools, skipped: [{number, name, reason}]}`: a tools file's tools (`{"format": "mitcad-cam-tools", "version": 1, …, "tools"}`), a machine file's machine (as a library keeps it, under the `id` it names, else the file's name) with its tools, or a tool library's milling tools in millimetres numbered as the records number them (0: none): flat, face and slot mills as flat end mills, ball and lollipop mills, bull nose and radius mills (`RE`), chamfer and engraving mills (twice `TA`, the `tip-diameter`), drills, spot and center drills (`SIG`); the sizes `DC`, `SFDM`, `LCF`, `LB` (else `OAL`), `NOF`, the holder's description and the first preset's `n`, `v_f`, `v_f_plunge`, converted from inches. Skipped with the reason: holders, probes, lathe tools, tapered mills, a record without a cutting diameter. Refused: "The file cannot be read.", "The file is neither a tools file, a machine file nor a tool library." |
+| `cam_tools_read` | `path` (a tools file, a machine file, a tool library's JSON or `.tools` file; at most 64 MB) | `{kind (tools, machine, library), machine, tools, skipped: [{number, name, reason}], to_check: [{number, name, reason}]}` (`to_check`: tools read whose record does not say all of them, a thread mill's hand): a tools file's tools (`{"format": "mitcad-cam-tools", "version": 1, …, "tools"}`), a machine file's machine (as a library keeps it, under the `id` it names, else the file's name) with its tools, or a tool library's milling tools in millimetres numbered as the records number them (0: none): flat, face and slot mills as flat end mills, ball and lollipop mills, bull nose and radius mills (`RE`), chamfer and engraving mills (twice `TA`, the `tip-diameter`), drills, spot and center drills (`SIG`); the sizes `DC`, `SFDM`, `LCF`, `LB` (else `OAL`), `NOF`, the holder's description and the first preset's `n`, `v_f`, `v_f_plunge`, converted from inches. Skipped with the reason: holders, probes, lathe tools, tapered mills, a record without a cutting diameter. Refused: "The file cannot be read.", "The file is neither a tools file, a machine file nor a tool library." |
 | `cam_tools_export` | `machine` (whole), `numbers` (the tools in this order; all when left out), `format` (`csv`, `tsv`, `tools`, `machine`), `version` (a machine file's) | `{text}`: a CSV table (CR LF lines, fields with a comma, a quote or a line break quoted) or a tab-separated one, their headings with the units (`Diameter (mm)`, `Point Angle (deg)`, `Spindle Speed (rpm)`, `Feed (mm/min)`; a lathe's `Station`, `Kind`, `Holder Size (mm)` and its insert columns after), the values as the machine keeps them; a tools file; or the machine file with its `id` |
 | `cam_my_post_template` | `dialect` (a built-in dialect's id, or `my:<id>`), `name` (the copy's name; `My <label>` when left out) | `{id, controller, lathe, post}`: a built-in dialect copied as it writes, with an id made of its name that the design does not use; a post of your own as the design keeps it. Every milling dialect is copied but `haas_pre_ngc` ("MitCad cannot yet copy the post for Haas pre-NGC into a post of your own: it writes more of its program than a post of your own holds."). Refused: an unknown dialect ("MitCad does not write G-code for that controller.") |
 | `cam_timeline` | `setup`; `operations` (ids; the whole setup when left out, as `cam_post` takes them) | `{setup, work_offset ("G54"…), machine_origin ([x, y, z] or null: machine = work + it), rapid_feed, total (s), tool_changes, operator_stops, operations: [{id, name, tool: {number, name}, spindle_rpm, start, link, duration, moves: [[start, duration, kind, feed, x, y, z]]}], events: [{kind: retract (z) / tool_change (tool, name, previous, change: manual/controller/program) / spin_up (rpm) / park, start, duration}], tools: [{number, name, duration, operations}]}`, with `earlier_left_out` for a selection of operations. Seconds to the µs; move kinds `rapid`, `line`, `plunge`, `arc`; work coordinates. An operation's `duration` (its moves after the first) is `cam_generate`'s, its `link` the first rapid from where the tool was (after a tool change: from above its first point at the safe height); no acceleration, tool changes 0 s (docs/cam.md "Simulation timeline"). A lathe setup (two axes; live tools and the sub-spindle refused in words): `turning: true`, `machine_origin` null, moves at `[x radius, 0, z]` with kinds `rapid`, `line`, `arc`, `thread` and two more columns `rpm`, `per_rev` (null for a rapid), feeds per revolution timed at the spindle's speed of the move, events `reposition` (`to`, the tool change position) before each tool change and at the end, the turret's change `controller`. Refused without a machine or while an operation fails |
@@ -2163,11 +2192,11 @@ holders (`cam/holders/<id>.json`), fixtures (`cam/fixtures/<name>.mitcad`)
 and the shop's cutting data (`cam/cutting-data.json`, `cam_cutting_data`,
 `cam_cutting_data_put`, read by `cam_cutting_calculate`).
 
-Code: `core/model/src/cam/tool_files.rs` (`place_tools`, `read_tool_file`,
+Code: `core/model-cam/src/cam/tool_files.rs` (`place_tools`, `read_tool_file`,
 `tools_text`, `tools_table`), `core/model/src/cam/library.rs`
 (`exported_machine_text`, `parse_machine_file`, `remove_machine`,
 `EXAMPLES`, `example_machines`, `read_posts`, `write_post`),
-`core/model/src/document/cam/tools.rs`, `core/model/src/document/cam.rs`
+`core/model-cam/src/document/cam/tools.rs`, `core/model-cam/src/document/cam.rs`
 (`cam_library_json`, `copy_cam_example_machine`,
 `cam_example_machine_json`), `core/model-api/src/cam.rs`. The window:
 `app/cam/CamMachinesDialog.cpp` (`importMachine`: *MitCad example*),
@@ -2179,7 +2208,7 @@ values and units), `core.model.cam` (`tool_library_2839_tests.rs`: a
 library edited in place while designs keep their copies; bulk changes as
 one undo step, operations following a renumber, a renumber onto a
 waited-for number refused unless taken; files read back and the CSV
-agreeing with the tools; `haas_pre_ngc_2901_tests.rs`: the example listed,
+with a row for each tool; `haas_pre_ngc_2901_tests.rs`: the example listed,
 copied, edited) and `tools/ui-cam-tool-library-test.sh`,
 `tools/ui-scripts/cam-machine-controllers.mitcad-ui` (the controller lists,
 the example imported from Import from Library).
@@ -2235,9 +2264,9 @@ every operation of the setup, it is the whole program.
 operation's Browser row has Post Process… (the operations of its setup
 selected with it, else it alone; app/COMMANDS.md "The CNC group").
 
-Code: `core/model/src/document/cam/post_selection.rs` (`PostSelection`),
-`core/model/src/document/cam.rs` (`cam_post_json`),
-`core/model/src/document/cam/turning.rs` (`turning_post_json`,
+Code: `core/model-cam/src/document/cam/post_selection.rs` (`PostSelection`),
+`core/model-cam/src/document/cam.rs` (`cam_post_json`),
+`core/model-cam/src/document/cam/turning.rs` (`turning_post_json`,
 `turn_program`), `core/cam/src/turning/post.rs` (a finish whose roughing is
 not in the program written as moves). Tests:
 `core/model-tests/cam/src/post_selection_2806_tests.rs`,
@@ -2256,9 +2285,30 @@ default).
 - With `write_anyway` (checked whether or not `check` is given): written,
   with `checks` in the answer and the program listing them after the
   experimental notice (docs/cam.md "The post gate").
+- **A rack changer's own moves** (`tool_changer` of `kind` `macro`): read
+  back from the program as posted and checked against the setup's
+  fixtures, the machine's keep-out zones and the stock, with the travel
+  after each change. A contact is a problem of `kind` `tool_change` in
+  `checks` and in `cam_playback`'s `problems`: `message`, `operation` (the
+  one the change is for), `move` 0, `index` and `last` (its first move in
+  the program), `at`, and `change` (`{step: unload | load, line}`, the line
+  in the changer's list from 1, or `{step: travel}`). The checked `cam_post`
+  answer and `cam_playback`'s first one then have `spatial_checks_skipped`:
+  true when the setup has no `placement`, and nothing of the changer was
+  checked. `tool_changes_not_checked` says why in words, for that and for a
+  program with a line the check does not follow. It also says, beside the
+  contacts found, before which operations some of the changer's moves were
+  not checked and why, a line (`\n` between) for each reason: the program's
+  first way to the rack, before it gives X and Y; the way there after manual
+  G-code; a line of the changer's that homes, probes, changes the tool (T
+  alone too, on RepRapFirmware, MillenniumOS and RichAuto DSP; not `T1 P0`
+  on the first two, which runs no macro) or calls a subprogram. Without the field every one of the changer's moves was
+  checked. None of these holds the program. With a manual or a controller's changer there are no such
+  problems and neither field. `cam_generate` does not check tool changes.
 - Neither: written unchecked. Lathe setups are not checked.
 
-Tests: `core/model-tests/cam/src/post_gate_h8_tests.rs`.
+Tests: `core/model-tests/cam/src/post_gate_h8_tests.rs`,
+`core/model-tests/cam/src/rack_changer_6620_tests.rs`.
 
 ### CAM: a repeat post's changed lines
 
@@ -2354,7 +2404,7 @@ Code: `core/cam/src/my_post/` (`MyPost`, `MillTemplate`, `TurnTemplate`,
 `line_numbering`, `PostProcessor::length_offset_height`,
 `Output::assume_z`, `write`), `core/cam/src/turning/post.rs`
 (`TurnDigits`, `TurningPost::digits`, `change_block`),
-`core/model/src/document/cam/my_post.rs` (`cam_my_post_dialects`),
+`core/model-cam/src/document/cam/my_post.rs` (`cam_my_post_dialects`),
 `core/model/src/cam/library.rs` (`read_posts`, `write_post`),
 `core/model-api/src/cam.rs` (`dialects`); the app:
 `app/cam/MainWindowCam.cpp` (`editMyPost`, `saveAsMyPost`),
@@ -2446,7 +2496,7 @@ Code: `core/cam/src/post/haas.rs` (`HaasClassic`), `core/cam/src/post/mod.rs`
 (`PostProcessor::straight_reposition_feed`,
 `PostProcessor::retract_before_first_tool`, `Output::rapid`,
 `cycle_lines`). Tests: `core/cam/src/post/haas_tests.rs` (the whole
-program in millimetres, inches, decimal points and one M code a line,
+program in millimetres, inches, a dwell of a fraction of a second,
 feeds per minute at the start and after drilling, the program read back
 with no rapid across in X and Y, line numbers, the refusals), the golden
 files `core/cam/src/post/golden/haas_pre_ngc-inch.nc` and `-peck.nc`, the
@@ -2584,7 +2634,7 @@ hole for the boring bar: drill it first or give the stock a bore.", "The
 part has no groove there.", "Threading needs a threading tool."
 
 Code: `core/cam/src/turning/` (`lathe`, `tool`, `profile`, `ops`, `post`,
-`check`, `stock`), `core/model/src/document/cam/turning.rs`. Tests:
+`check`, `stock`), `core/model-cam/src/document/cam/turning.rs`. Tests:
 `core/cam/src/turning/` (the exact Fanuc program of a pin; a shaft with a
 groove, a thread and a bore through every operation, both posts, the
 program and lathe checks and the simulation),
@@ -2784,7 +2834,7 @@ Code: `core/cam/src/turning/ops.rs` (`TurnLimits`, `TurnLimits::x`,
 `core/cam/src/turning/spun.rs` (`spun`, `slices`, `upper`),
 `core/model/src/cam/mod.rs` (`TurningInput::limit_from`, `limit_to`,
 `limit_x`, `LatheSetup::spun_target`),
-`core/model/src/document/cam/turning.rs` (`turn_limits`, `turn_limit_x`,
+`core/model-cam/src/document/cam/turning.rs` (`turn_limits`, `turn_limit_x`,
 `turn_spun`), `app/cam/MainWindowCamTurning.cpp`,
 `app/cam/MainWindowCam.cpp`. Tests: `core/cam/src/turning/limits_tests.rs`
 (a shaft of three diameters: limited to the middle one the nose never
@@ -2951,10 +3001,10 @@ and detail), `core/cam/src/turning/stock.rs` (the trailing edge),
 `core/model/src/cam/plunge.rs` (`Plunge`, `PLUNGE_CLEARANCE`,
 `CamTool::back_angle`), `core/model/src/cam/mod.rs`
 (`OperationKind::TurnRough::plunge`),
-`core/model/src/document/cam/turning.rs` (`too_deep_refusal`: the message,
+`core/model-cam/src/document/cam/turning.rs` (`too_deep_refusal`: the message,
 the place and the detail, with its test
 `a_too_deep_undercut_is_refused_in_words_with_its_place`; `turn_rough_op`,
-`turn_compute_operation`'s `earlier`), `core/model/src/document/cam.rs`
+`turn_compute_operation`'s `earlier`), `core/model-cam/src/document/cam.rs`
 (`cam_fingerprint`), `app/cam/MainWindowCamTurning.cpp`. Tests:
 `core/cam/src/turning/plunge.rs` (the contour at each angle, a ball, a
 bore, the depth up to the bridge and along an arc),
@@ -2967,7 +3017,7 @@ one arc, roughed and finished and simulated without gouges or rapids
 through stock, the floors at the stock to leave and only the nose's
 fillets left; the pockets one after the other; what the roughings leave;
 the G71 kept and the moves read back),
-`core/model/src/document/cam/turning_rough_tests.rs` (which roughings
+`core/model-cam/src/document/cam/turning_rough_tests.rs` (which roughings
 count), `core/model-tests/cam/src/plunge_tests.rs` (the choice written
 only when set, the refusal without an insert, Free),
 `core/model-tests/cam/src/rough_plunge_tests.rs` (the choice written only
@@ -3089,7 +3139,7 @@ The profiles are `lathe.profiles` of `cam_setup_add` and `cam_setup_edit`
 ([CAM: turning on a lathe](#cam-turning-on-a-lathe)).
 
 Code: `core/model/src/cam/mod.rs` (`PointsProfile::visible`,
-`check_profiles_kept`), `core/model/src/document/cam.rs`
+`check_profiles_kept`), `core/model-cam/src/document/cam.rs`
 (`cam_fingerprint`, `edit_cam_setup`). Tests: `core/cam`
 (`turning::points`, `turning/solid_section_2816_tests.rs`), `core/model`
 (`turning_rough_tests.rs`: the finish's roughings by geometry, a profile
@@ -3104,9 +3154,12 @@ deleted and undone with its eye and the toolpaths up to date; a profile
 followed by a roughing and a finish refused naming both, the setup and
 the references unchanged, then naming the finish alone, then deleted once
 nothing follows it; a profile and a block of manual G-code taken out by
-one edit, one undo step; `bar_only_2816_tests.rs`: a stepped pin faced,
-roughed, finished, posted and simulated; the tube bored to a counterbore
-profile; the refusals), the Linux UI test `ui-cam-bar-only`.
+one edit, one undo step; `points_profile_6638_tests.rs`: an operation
+pasted, duplicated or moved into another setup follows none, a setup
+pasted whole keeps its profiles and what follows them;
+`bar_only_2816_tests.rs`: a stepped pin faced, roughed, finished, posted
+and simulated; the tube bored to a counterbore profile; the refusals),
+the Linux UI tests `ui-cam-bar-only` and `ui-cam-points-profile-delete`.
 
 ### Points profile rows
 
@@ -3152,6 +3205,14 @@ limits, allowances and plunge, as it follows the model:
   Z](#turning-limits-along-z)): the stock in front is left, the tool comes
   in over it at the clearance and goes down no steeper than its entry
   angle, with that section's refusals.
+- **In another setup** the operation follows no profile: the ids are each
+  setup's own, and another profile may have the same one there.
+  `cam_operation_move`, `cam_operations_paste` and
+  `cam_operation_duplicate` into another setup leave `turning.profile`
+  out, and the first two name the operation in `needs_picks`, to choose
+  its geometry; until then it follows the model. Its other values stay. A
+  setup pasted whole (`cam_setup_paste`) brings its profiles, and its
+  operations keep following them.
 - A finish into undercuts counts only the roughings before it of the same
   side and spindle that **follow the same geometry** (the same profile, or
   both the model), each within its own limits.
@@ -3162,6 +3223,14 @@ limits, allowances and plunge, as it follows the model:
   points profile." A file where the profile is gone opens; the operation
   fails at Generate: "The operation's points profile is no longer in the
   setup: choose another geometry."
+- **Edited into another setup** (`cam_operation_edit` with `setup`), the
+  operation follows the profile `changes` name in `turning.profile`, one of
+  the setup it goes into, else the model: the ids are each setup's own, and
+  the profile it followed stays behind. The tool, the profile and the other
+  changes are checked once, in that setup, so they may be ones the setup it
+  leaves does not have. One undo step. Tests:
+  `core/model-tests/cam/src/points_profile_6641_tests.rs` and the Linux UI
+  test `ui-cam-turning-setup-change`.
 - **What a toolpath depends on:** an operation's fingerprint counts only
   the profile it follows, and of that profile only its rows, with their
   values as the parameters evaluate them; its name and its eye do not
@@ -3491,7 +3560,7 @@ spindle axis.", "A hole of the drilling does not point at the spindle
 axis: drill it on the face, or with a Y axis." and the like.
 
 Code: `core/cam/src/turning/` (`live`, `lathe`, `post`, `check`),
-`core/model/src/document/cam/live.rs`. Tests:
+`core/model-cam/src/document/cam/live.rs`. Tests:
 `core/cam/src/turning/live_tests.rs` (the exact Fanuc program of a
 flange's holes, slots and cross hole; the cycles; the program and lathe
 checks; the simulation), `core/model-tests/cam/src/live_tests.rs`.
@@ -3554,7 +3623,7 @@ sub-spindle".
   vertex indices each)}}`.
 
 Code: `core/cam/src/turning/` (`live`, `post`, `check`, `stock`, `solid`),
-`core/model/src/document/cam/live.rs` and `turning.rs`. Tests:
+`core/model-cam/src/document/cam/live.rs` and `turning.rs`. Tests:
 `core/cam/src/turning/axes_tests.rs` (the exact Fanuc programs of the
 planes and of the hand-over, the checks, the stock),
 `core/model-tests/cam/src/axes_tests.rs`.
@@ -3590,7 +3659,7 @@ turret's body and the sub-spindle's profile".
   up to a maximum, or be left at zero." and the like.
 
 Code: `core/cam/src/turning/` (`lathe`, `live`, `post`, `check`, `stock`,
-`solid`), `core/model/src/document/cam.rs`, `cam/live.rs` and
+`solid`), `core/model-cam/src/document/cam.rs`, `cam/live.rs` and
 `cam/turning.rs`. Tests: `core/cam/src/turning/axes_tests.rs` (the exact
 Fanuc program of the hand-over), `core/cam/src/turning/sub_live_tests.rs`
 (the exact Fanuc program of a pin parted off into the sub-spindle, its
@@ -3809,7 +3878,7 @@ the turret against the main chuck and the fixed zones".
   tool on the face or the diameter), Z along the work Z.
 
 Code: `core/cam/src/turning/` (`turret`, `drawn`, `lathe`, `check`),
-`core/model/src/document/cam/turning.rs`. Tests:
+`core/model-cam/src/document/cam/turning.rs`. Tests:
 `core/cam/src/turning/turret_tests.rs` (the bodies of single stations kept
 and refused; the turret's body against the main chuck and a fixed zone;
 the zones' Y, fixed and moving; the zones and the turret as drawn),
@@ -4010,7 +4079,7 @@ check sees the blocks' moves.
 
 Code: `core/model/src/cam/mod.rs` (`ManualCode`,
 `CamSetup::operation_leaves`, `check_setup`),
-`core/model/src/document/cam/turning.rs` (`turn_program`,
+`core/model-cam/src/document/cam/turning.rs` (`turn_program`,
 `turning_post_json`), `core/cam/src/turning/mod.rs` (`ManualBlock`,
 `MANUAL_BEGIN`, `MANUAL_END`), `post.rs` (`manual_block`,
 `manual_refusal`, `TurningPost::modes`), `check.rs`
@@ -4093,7 +4162,7 @@ machine's table" and "The fixture library".
 | `cam_fixtures` | `setup` | A milling setup's fixtures as Simulate draws them (the setup's `fixtures`, a list of bodies as its `bodies`): `{setup, fixtures: [{body, name, mesh: {vertices, triangles}}]}`, `name` as the findings name it (its component's placement, "Vise:1", else the body's name), the mesh as flat lists in the design's coordinates (mm). The tools are checked against them by `cam_generate` (`findings` of `kind` "fixture") and `cam_playback` (`problems` of `kind` "fixture"), each with `message`, `operation`, `move` and `at`; no toolpath and no program depends on them |
 | `cam_fixture_library` | `name` (optional) | The user's fixture library (docs/cam.md "The fixture library"): `{folder, fixtures: [{name, path}]}`, the design files of `cam/fixtures` in the user's CAM library by name. With `name` (case and spaces free) also `fixture`: `{name, min, max, bodies: [{name, mesh: {vertices, triangles}}]}`, its visible bodies in its own coordinates (mm); refused in words when there is none or it cannot be read |
 | `cam_templates` | `template` (optional, an id) | The user's CAM templates (idea C1, docs/cam.md "Templates"): `{folder, templates: [{id, name, description, kind: operations \| setup, operations, made_on, version, path}], problems}`, the files `cam/templates/<id>.json` of the CAM library's folder, by name; with `template`, also `template`: its summary with `operations: [{name, kind, tool, picks: stock \| holes \| needs_picks \| none}]`, `tools: [{number, name, words}]`, `setup` and `machine` |
-| `cam_template_plan` | `template`, `setup` (the setup its operations would go into; none for a setup's template) | What `cam_template_insert` would do, nothing changed (idea C1): `{template, machine_added, tools: [{tool, name, words, same} or {tool, name, words, make_number, closest: [{number, name, words, differences, warnings}]}], operations: [{name, kind, tool, picks, holes_found, holes_error}]}`: per template tool the machine's same tool (cutter, holder, stick-out), else the number the exact tool would get and the closest tools with what differs and what may crash or cut otherwise; per operation what it picks on this part (`needs_picks`: the user picks again) |
+| `cam_template_plan` | `template`, `setup` (the setup its operations would go into; none for a setup's template) | What `cam_template_insert` would do, nothing changed (idea C1): `{template, machine_added, tools: [{tool, name, words, same} or {tool, name, words, make_number, closest: [{number, name, words, differences, warnings}]}], operations: [{name, kind, tool, picks, holes_found, holes_error}]}`: per template tool the machine's same tool (cutter, holder, stick-out), else the number the exact tool would get and the closest tools with what differs and what may crash or cut otherwise; per operation what it picks on this part (`needs_picks`: the user picks again; `needs_operation`: the operation it follows, a V-Carve Clearance's V-Carve, is not in the template and is chosen again) and `already_drilled` where that is ticked. `manual_code: [{name, after, lines}]`: a setup's template's manual G-code, `after` the operation's name or null at the start; `tool_change`: `{unload, load}`, the lines of the changer of a machine that comes along, else null |
 
 Code: `core/model-api/src/cam.rs` (`tool_shape` and the other queries),
 `core/cam/src/turning/insert.rs`. Tests:
@@ -4377,7 +4446,7 @@ machines](#cam-setups-operations-and-machines)):
 | --- | --- |
 | `kind.feature` | the Router Edge (`router_edge` feature) whose cut is milled |
 | `kind.occurrence` | the occurrence its body was picked in, as an input's (left out: the root's, or a component placed once) |
-| `tool` | a router bit of the setup's machine with the Router Edge's cutting profile and its sizes, including the cutting tip diameter where it shapes the edge, with no guide bearing or one no wider than the modelled guide (within 0.001 mm and 0.001°; the cutting length may differ); left out on `cam_operation_add`, the machine's first such bit whose cutting length reaches the cut's depth (else the first such bit) |
+| `tool` | a router bit of the setup's machine with the Router Edge's cutting profile and its sizes, including the cutting tip diameter where it shapes the edge, with no guide bearing or one no wider than the modelled guide (within 0.001 mm and 0.001°; the cutting length may differ); left out on `cam_operation_add`, and on a `cam_operation_edit` whose `setup` moves the operation into another setup, the machine's first such bit whose cutting length reaches the cut's depth (else the first such bit) |
 | `depths.step_down` | the deepest pass (left out: the tool's flute length, the bit's cutting length: one pass) |
 | `heights`, `cutting`, `spindle`, `coolant`, `suppressed`, `name` | as for every milling operation |
 
@@ -4424,7 +4493,8 @@ feature that is not a Router Edge ("Router Edge milling runs a Router
 Edge: choose one of the design's Router Edges."), inputs ("Router Edge
 milling takes its edges and paths from its Router Edge: it has no picks
 of its own."), Top or Bottom ("… leave Top and Bottom empty."), a stepover
-or stock to leave, a ramp or helix entry; a new operation without a tool
+or stock to leave, a ramp or helix entry; a new operation without a tool,
+or one edited into another setup without one,
 on a setup whose machine has no bit like the Router Edge's ("The setup's
 machine has no router bit like the one the Router Edge cuts with: add it
 to the machine's tool library."). On Generate: a Router Edge that is
@@ -4443,14 +4513,14 @@ Code: `core/cam/src/ops/router.rs` (`RouterOp`, `router_edge`),
 `core/cam/src/router.rs` (`heights_below`, `widens_upwards`,
 `same_cutter`), `core/cam/src/tool.rs` (`ToolShape::Router`),
 `core/model/src/features/router_edge.rs` (`RouterRun`, the centre lines),
-`core/model/src/document/cam/router.rs`, `core/model/src/cam/mod.rs`
+`core/model-cam/src/document/cam/router.rs`, `core/model/src/cam/mod.rs`
 (`OperationKind::RouterEdge`, `CamTool::engine_router`). Tests: the unit
 tests of those files (the cutter seen from below, one pass for a
 dovetail, the same cutter; the moves of open and closed lines; the centre
 line round outside corners, stopped at inside ones, run out past free
 ends and a path's through ends), `core/model-tests/cam/src/router_edge_2604_tests.rs`
-(the mock kernel: the tool taken from the library, the centre line and
-depth along an edge and a path, passes and one pass, the simulation's
+(the mock kernel: the tool taken from the library, also when edited into
+a setup on another machine, the centre line and depth along an edge and a path, passes and one pass, the simulation's
 floor, the refusals), `cli.router_edge_cam`
 (`tools/cli/tests/router_edge_cam.json`: the exact moves on the geometry
 kernel).
@@ -4485,10 +4555,20 @@ and its faces keep their names.
   straight edge of the face to cut`). The kerfs run parallel to it, across
   the whole face and out through the board's sides; the face's outline
   must start at it (`From must be an end of the board`).
-- The thickness `T` is measured along the face's normal from the middle
-  of its outline (`the board's thickness cannot be measured from the
-  face` where no material is there), the board's length from the end
-  along the face.
+- The thickness `T` is measured along the face's normal under the
+  face's centre line at the board's middle or, when the kerfs do not find
+  the same wood under them (the middle lies over a kerf in the opposite
+  face, a step or a fold), at the bend's `distance`, if the wood there is
+  solid (`the board's thickness cannot be measured from the face` where no
+  material is there). On a board a Bend Board bent it ends before another
+  leg that lies past it, and is no more than before (`the board is 200.0 mm
+  thick 292.0 mm from the end, more than before it was bent: Kerf Cuts
+  needs a straight stretch of it`, at a closed fold). The board's length is
+  measured from the end along the face. A kerf may run over a window or a
+  notch cut right through the board: the wood is then measured in the strips
+  beside it, and there must be some (`there is no wood under the kerf 131.4
+  mm from the end`). On a bent board a window with another leg of it behind
+  is refused, as too thick there.
 
 **The bend.** `extent`: `in_longer_board` (default; `measure_to`
 `start`, the default, puts the first kerf `distance` from the end,
@@ -4505,17 +4585,18 @@ one plus `T`. `specify_by`:
 | `width_height` | the chord `width` and `height`: `R = (W²/4 + H²) / (2H)`, `θ = 4·atan(2H / W)` (right past 180°) | the same; the board must be the arc's length within 0.1 mm: `the board is too short for this width and height: it must be at least 471.1 mm long`, `the board is 128.9 mm longer than this width and height need` |
 | `width`, `height` | refused | one of them; the angle solved for the board's length |
 
-The angle is at most 360° (`the bend's angle is more than 360°: the board
-would overlap itself`).
+With square kerfs (ψ = 0) the angle is at most 360° (`the bend's angle is
+more than 360°: the board would overlap itself`); slanted kerfs have no
+such cap (see "Slanted kerfs and helices" below).
 
 The values are checked when the feature is added or edited, and a value
 out of range refuses the command (`the kerf cuts' radius must be greater
 than zero, got -300`): `radius`, `width`, `height`, `kerf_width`,
 `flute_length`, `diameter`, `min_thickness` and a ball's `tip` greater
 than zero; `distance`, a flat `tip` and `glue_gap` not negative; `angle`
-more than 0° and at most 360°; `included_angle` from 0° to less than
-180°. A value a choice needs and the definition leaves out is refused too
-(`the kerf cuts need a radius`).
+more than 0° and, at ψ = 0, at most 360°; `included_angle` from 0° to
+less than 180°. A value a choice needs and the definition leaves out is
+refused too (`the kerf cuts need a radius`).
 
 **The tool.** `tool`:
 
@@ -4571,8 +4652,69 @@ the kerfs.
 `{"query": "kerf_cuts", "uid": "F2"}`, `{"query": "kerf_cuts", "preview":
 true}`. The layout is not kept in the result store.
 
+**Slanted kerfs and helices.** `kerf_angle` ψ (an angle, left out = 0, from
+0° to less than 90°) turns the kerfs from square to the board's edges
+(ψ = 0) to slanted by ψ, so that the bent board winds as a helix instead
+of a ring. It is used by the `radius_angle`, `radius` and `angle` choices
+and ignored by the helix ones, which derive it. `hand` (`right`, default, or
+`left`) is the helix's hand, ignored at ψ = 0. With ψ > 0 the angle is not
+capped at 360° (the turns must not overlap instead, see below). The
+Width and Height choices describe a flat bend and refuse ψ > 0 (`Width and
+Height describe a flat bend: set the kerf angle to 0 or describe the
+helix`).
+
+`specify_by` gains, for an In Longer Board bend (`turns` N required, `the kerf
+cuts need their turns`; End to End takes no `turns`, it is ignored and the
+bend is the board's length):
+
+| `specify_by` | Gives | ψ |
+|---|---|---|
+| `helix_rise` | `radius`, `rise` P (mm a turn, along the helix's axis) | `atan(P / A)` |
+| `helix_gap` | `radius`, `turn_gap` g (mm between one turn and the next) | `atan(g / A) + asin(b / √(A² + g²))` |
+| `helix_height` | `radius`, `helix_height` H (mm, the whole helix) | solves `N·A·tan ψ + b·cos ψ = H` |
+
+with θ = 2π·`turns`.
+
+The values, `R_o` the outside radius, `A = 2π·R_o`, `N = θ / 2π`, `b` the
+board's width on the face (square to its length):
+
+| Quantity | Formula |
+|---|---|
+| rise per turn P | `A·tan ψ` |
+| gap between turns g | `P − b / cos ψ` |
+| height H | `N·P + b·cos ψ` |
+| board length used (on the centre line) | `R_o·θ / cos ψ` |
+| edge offset e | `(b / 2)·tan ψ` |
+
+Distance is measured along the board's centre line. `spacing`, `wood_between`
+and `arc_length` are square to the kerfs (where the board bends), `centers`
+along the centre line (`positions[i] / cos ψ`). The turns must not overlap
+when the angle is over 360° (`the helix's turns overlap by 40.2 mm: at this
+radius it needs a rise of at least 100.6 mm per turn (a kerf angle of at
+least 6.1°)`; `the board is wider than the helix's circumference (…
+mm): a helix this tight cannot pass one turn`). Also refused: `the kerf cuts'
+kerf angle must be from 0° to less than 90°`, `no helix of this radius has
+that gap: the board is too wide for it`, `a helix is at least as high as the
+board is wide (… mm)`, `no helix of this radius and turns is … mm high`,
+`too few turns to give a height: give a rise or a kerf angle instead`, and
+End to End `the board is too short to wind … mm high`.
+
+**The board's ends.** Each kerf's footprint on the centre line
+(`c ± w / (2·cos ψ)`) must lie on the board (`the bend runs 10.0 mm past the
+end of the board`; at ψ = 0 the check there always was). A slanted kerf whose
+corner on a long edge (`c ± (w / (2·cos ψ) + e)`) passes an end cuts out
+through the end face: the feature still cuts and warns (`the first kerf runs
+10.0 mm out through the end of the board: trim the end or move the bend in`,
+and `the last kerf runs … mm out through the far end of the board: …`).
+End to End the whole board's centre line is the bend.
+
+**The `kerf_cuts` query, slanted.** Only when ψ > 0 (at ψ = 0 the answer is
+exactly the one above): `kerf_angle_deg`, `hand`, `positions` (each kerf's
+distance from the end square to the kerfs), `edge_offset`, and with a helix
+`rise`, `turn_gap`, `helix_height`, `turns` and `board_length_used`.
+
 Code: `core/model/src/features/kerf_cuts.rs` (`layout.rs`, `profile.rs`),
-`core/model/src/document/kerf_cuts.rs`, `core/model-api/src/kerf_cuts.rs`.
+`core/model-commands/src/document/kerf_cuts.rs`, `core/model-api/src/kerf_cuts.rs`.
 Tests: `layout.rs` and `profile.rs` (blocklayer's worked examples, vendor
 bits, the refusals), `core/model-tests/features-solid/src/kerf_cuts_tests.rs`
 (mock kernel), `tools/cli/tests/kerf_cuts.json` (ctest `cli.kerf_cuts`,
@@ -4690,7 +4832,11 @@ grows or shrinks stays where it was put. A count adds that many parts
 hand, or nested by `nest_cut_sheet` ([Cut sheets: kerf compensation and
 nesting](sheet-metal.md#nest_cut_sheet)). A part
 whose body (or the occurrence placing it) is gone stays on the sheet,
-marked as missing; one whose face is gone or not planar says why.
+marked as missing; one whose face is gone or not planar says why. A part,
+its face and the sketches marked on it follow the model as a drawing's
+picks do: an occurrence moved to another parent, a component copied with
+its cut sheet, replaced, saved as a design with a link in its place, or
+its history discarded.
 
 A body in `bodies` is its uid or name (`"F2.b0"`, `"Rib 3"`), or
 `{"body", "occurrence", "count"}` with the occurrence that places it (a
@@ -5176,11 +5322,11 @@ from the one nested is refused in words: nest the parts again.
 
 Code: `core/model-drawing/src/nesting.rs` (the packing and the PDF's
 pages), `core/model/src/cam/nest.rs` (the nest as kept),
-`core/model/src/document/cam/nest.rs` (`Document::put_cam_nest`,
+`core/model-cam/src/document/cam/nest.rs` (`Document::put_cam_nest`,
 `delete_cam_nest`, `cam_nests_json`, a nest setup's bodies, stock and
 the moves of its inputs), `core/model-api/src/cut_sheets/nest.rs` (the
 commands: each part's outline, thickness and grain, the stock's
-contours, the layout), `core/model/src/document/cam/router.rs`
+contours, the layout), `core/model-cam/src/document/cam/router.rs`
 (`cam_router_paths`, `cam_router_fingerprint` through `cam_nest_moves`).
 Tests: `core/model-drawing/src/nesting_tests.rs` (spacing and edge
 clearance, a concave offcut filled first saving a new sheet, grain, parts
@@ -5883,7 +6029,8 @@ none and false.
   0). None of them: 0.2 mm below a line on the stock's or the part's top and
   below a text, a V-bit as deep as a 0.3 mm wide line needs; on the line
   itself elsewhere. `line_width` beside `depths.bottom` is refused.
-- `depths.step_down` one pass when left out, at most the flutes. `one_way`
+- `depths.step_down` left out: the tool's diameter, or its flutes when they
+  are shorter. `one_way`
   true: every pass the way the line is drawn (false: back and forth along an
   open line). `repeat` 0 to 20 more passes at the full depth.
   `order_by_depth` true: every line at one depth before the next.
@@ -5904,7 +6051,7 @@ none and false.
 {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "trace", "line_width": 0.4}, "tool": 3, "inputs": [{"kind": "curves", "sketch": "F2", "curves": ["c1", "c2"]}]}}
 ```
 
-Code: `core/cam/src/ops/trace.rs`, `core/model/src/document/cam/trace.rs`.
+Code: `core/cam/src/ops/trace.rs`, `core/model-cam/src/document/cam/trace.rs`.
 Tests: `core/cam/src/ops/trace_tests.rs`,
 `core/model-tests/cam/src/trace_tests.rs`, `cli.cam_trace`.
 
@@ -5927,11 +6074,12 @@ are wide there (docs/cam.md "V-Carve").
   be 0 or more."); Flat Depth more than 0, off when left out ("The Flat
   Depth must be more than 0."); Tolerance from 0.0001 to 1 mm, 0.01 mm
   when left out ("The V-Carve's tolerance must be from 0.0001 to 1
-  mm."); Flat Stepover more than 0 ("The Flat Stepover must be more than
-  0."), 40 % of the width at the Flat Depth when left out, at most a flat
-  tip's width. The Sharp Corner Angle an angle more than 0 and at most
-  180 degrees, 160 when left out ("The Sharp Corner Angle must be more
-  than 0 and at most 180 degrees."). `preserve_order` true: the areas in
+  mm.", which the app shows in the design's length unit); Flat Stepover
+  more than 0 ("The Flat Stepover must be more than 0."), 40 % of the
+  width at the Flat Depth when left out, at most a flat tip's width.
+  The Sharp Corner Angle an angle more than 0 and at most 180 degrees, 160
+  when left out ("The Sharp Corner Angle must be more than 0 and at most
+  180 degrees."). `preserve_order` true: the areas in
   the order of the inputs; left out: nearest first.
 - `depths.step_down` is the Maximum Stepdown (one pass when left out); no
   `depths.bottom`, `stepover` or `stock_to_leave` ("A V-Carve has no
@@ -6042,7 +6190,7 @@ change and simulation (docs/cam.md "V-Carve", clearance tools).
 ```
 
 Code: `core/cam/src/ops/vcarve.rs` (`VCarveClearOp`,
-`vcarve_clearance`, `ClearedBy`), `core/model/src/document/cam/v_carve.rs`.
+`vcarve_clearance`, `ClearedBy`), `core/model-cam/src/document/cam/v_carve.rs`.
 Tests: `core/cam/src/ops/vcarve_5834_tests.rs` (walls and floors in the
 stock simulation with no, one and two clearance tools, residual stock,
 an Allowance, Maximum Stepdown, Corner Sharpen, arcs),
@@ -6130,7 +6278,7 @@ sketch even-odd, live text and whole-sketch edits after save and reopen,
 typed text at a point and along a line, Edit as Sketch and its undo),
 `v_carve_font_file_6177_tests.rs` (beside it: a typed text in a font file,
 without a font and in a missing family),
-`typed_text_tests.rs` (`core/model/src/document/cam`, where a typed text
+`typed_text_tests.rs` (`core/model-cam/src/document/cam`, where a typed text
 runs) and `letters_too_narrow_for_the_tip_are_named_with_the_text_height`
 and `corners_a_flat_tip_cannot_reach_are_no_narrow_strokes`
 (`core/cam/src/ops/vcarve_tests.rs`); the panel in
@@ -6176,7 +6324,7 @@ Left out, it cuts at constant heights. Given with the whole `kind`, by
   larger.").
 
 Code: `core/cam/src/ops/waterline/ramp.rs`,
-`core/model/src/document/cam.rs` (`cam_engine_options`). Tests:
+`core/model-cam/src/document/cam.rs` (`cam_engine_options`). Tests:
 `core/cam/src/ops/waterline/ramp_tests.rs` (a cone, a box with a draft
 angle, two bosses that join, a ledge, a slope limit and a boundary),
 `core/model-tests/cam/src/waterline_ramp_6016_tests.rs` (through Generate,
@@ -6220,7 +6368,7 @@ kind.
   the tool fits onto, none within the boundary; ramp and helix entries.
 
 Code: `core/cam/src/ops/horizontal.rs`, `Surface::level_areas`
-(`surface.rs`), `core/model/src/document/cam/horizontal.rs`. Tests:
+(`surface.rs`), `core/model-cam/src/document/cam/horizontal.rs`. Tests:
 `core/cam/src/ops/horizontal_tests.rs`,
 `core/model-tests/cam/src/horizontal_finish_6015_tests.rs`.
 
@@ -6327,7 +6475,7 @@ Simulate, the collision check and the program check read them as any
 toolpath's.
 
 Code: `core/cam/src/ops/helical_bore.rs`,
-`core/model/src/document/cam/bore.rs`. Tests:
+`core/model-cam/src/document/cam/bore.rs`. Tests:
 `core/cam/src/ops/helical_bore_tests.rs` (blind holes 1.05 and 3 times the
 tool, a through hole, two sizes nearest first, the refusals, the programs),
 `core/model-tests/cam/src/helical_bore_6014_tests.rs` (picks, Hole
@@ -6394,7 +6542,8 @@ left_hand}` (`source` `model`, `table` or `set`), `thread_diameter`,
   holes and bosses together, a taper pipe thread.
 - A tool that is no thread mill, one as wide as the hole, one whose rows are
   of another pitch, one that sticks out less than the thread is deep, and one
-  whose shank is as wide as the hole and starts above less than that depth.
+  whose shank is as wide as the hole, or wider than the thread mill, and
+  starts above less than that depth.
 - Holes not drilled, or a boss's surroundings not cut, by the setup's
   operations before it, unless `already_drilled`.
 - A narrower step above the thread, a round edge or a sketch circle without
@@ -6405,7 +6554,7 @@ hole or boss far from the thread's size, and a shank that can rub on the
 thread.
 
 Code: `core/cam/src/ops/thread_mill.rs`,
-`core/model/src/document/cam/thread_mill.rs`. Tests:
+`core/model-cam/src/document/cam/thread_mill.rs`. Tests:
 `core/cam/src/ops/thread_mill_tests.rs`,
 `core/model-tests/cam/src/thread_mill_tests.rs`.
 
@@ -6453,6 +6602,397 @@ stepover radius not more than 0, nothing to cut ("The round finishing has
 nothing to cut within its boundary."), on a nest's sheet a center on none
 of its parts, or on several copies without a boundary to tell them by.
 
-Code: `core/cam/src/ops/round.rs`, `core/model/src/document/cam/round.rs`.
+Code: `core/cam/src/ops/round.rs`, `core/model-cam/src/document/cam/round.rs`.
 Tests: `core/cam/src/ops/round_tests.rs`,
 `core/model-tests/cam/src/round_finish_6017_tests.rs`.
+
+## CAM: Copies of operations and setups
+
+Copy and Paste of operations and of a whole setup, in one design or
+between two, each as one undo step.
+
+| Command | Fields | Result |
+|---|---|---|
+| `cam_operations_paste` | `setup` (the setup the copies go into), `operations` (ids of this design's operations) or `copied` (another design's operations, each whole as that design's `cam_operations` gives it), `index` (the first copy's place; last when left out), `machine` (put into the design first, as `cam_machine_put` puts it) | `{setup, operations, follows_none, needs_picks, needs_tabs, left_out}`; undo `Paste CAM Operations` |
+| `cam_setup_paste` | `setup` (a setup of this design) or `copied` (another design's, whole as that design's `cam_setups` gives it), `name` (the copy's; the next free one when left out), `machine` | The same, `setup` the copy's id; the copy is the last setup; undo `Paste CAM Setup` |
+
+- **What follows what.** Copies made together keep following each other: a
+  rest machining (Rest Machining, or Adaptive Clearing's and 3D
+  Roughing's) follows the copy of its chosen operation, a V-Carve
+  Clearance clears for the copy of its V-Carve, and a copied setup's
+  toolpath patterns and manual G-code name the copies. A copy put into its
+  original's setup without the operation it follows follows the same one
+  as the original. Otherwise it follows none, its name is in
+  `follows_none`, and Generate refuses it until one is chosen. The same
+  holds for `cam_operation_duplicate`, `cam_template_insert` (where the
+  name is in `needs_picks`) and the setups `nest_parts` makes from a
+  template.
+- **In the same design** the copies keep their picks; into another setup a
+  points profile stays behind (the operation is in `needs_picks`), unless
+  its setup is pasted. `operations` are pasted in the order their setups
+  have them, whatever order they are named in. Into another setup each is
+  checked as a move into it is (its tool on that setup's machine, the
+  flips). Names are the next free ones, as `cam_operation_duplicate` gives
+  them.
+- **From another design** (`copied`) nothing that names something of that
+  design comes along: picks but the stock, entry and predrill positions, a
+  Round Finishing's center (the operation is in `needs_picks`), holding
+  tabs at picked positions (the contour then has none: `needs_tabs`), a
+  points profile unless its setup is pasted. An operation that cuts a
+  Router Edge is not pasted (`left_out`); manual G-code after it follows
+  the operation before it. A setup also leaves its bodies, fixtures, stock
+  body, work zero and axes and `placement`. The ids in `copied` serve only
+  to tell what follows what. `tool` is a number on the machine of the
+  setup pasted into; give `machine` with the tools it lacks. A name the
+  design has becomes the next free one.
+- Refused, the design unchanged: neither or both of the two sources, an
+  operation or setup the design does not have, a place between a toolpath
+  pattern's operations, a full setup, and operations that all cut Router
+  Edges of the other design.
+
+```json
+{"cmd": "cam_operations_paste", "setup": 2, "operations": [3, 4]}
+{"cmd": "cam_setup_paste", "setup": 1, "name": "Setup 1 (copy)"}
+```
+
+Code: `core/model/src/cam/copied.rs` (`NewIds`, the one mapping of ids),
+`core/model-cam/src/document/cam/paste.rs`. Tests:
+`core/model-tests/cam/src/paste_6618_tests.rs`,
+`tools/ui-cam-paste-test.sh`.
+
+## Bend Board: `bend_board`
+
+```json
+{"type": "bend_board", "bends": [{"kerf_cuts": "F2", "amount": 100}]}
+{"type": "bend_board", "fixed": "other_end",
+ "bends": [{"kerf_cuts": "F7", "amount": "bend"}, {"kerf_cuts": "F9", "amount": 50}]}
+```
+
+Bends a board that earlier Kerf Cuts features cut (see [Kerf Cuts](#kerf-cuts-kerf_cuts)),
+treating each kerf as a hinge in the wood left under it. The result is
+real geometry: one solid under the board's body id, later features and
+other components can use it, and the faces keep their names (the pieces of
+a face the bend splits get `#k`), so a face named on the bent board names
+the same face at every Amount. The Kerf Cuts stay as they are: rolling the
+marker back before the Bend Board, or suppressing it, gives the flat board.
+
+**The bends.** `bends`, at least one (`Bend Board needs at least one Kerf
+Cuts to bend`), each `{"kerf_cuts": <uid>, "amount": <value>}`:
+
+- `kerf_cuts`: an earlier Kerf Cuts feature (`Box1 (F1) is not a Kerf Cuts
+  feature`), listed once (`KerfCuts1 is listed more than once`), all of one
+  board (`KerfCuts2 cuts another body than KerfCuts1: a Bend Board bends one
+  board`), and not one an earlier Bend Board bends (`KerfCuts1 is already
+  bent by BendBoard1: change its Amount there`). Of two Bend Boards of one
+  Kerf Cuts, however they came about, the later one in the timeline fails with
+  these words.
+- `amount`: how far that Kerf Cuts' bend is made, in per cent from 0 (flat)
+  to 100 (its target angle), a plain number without a unit (also in a
+  design in inches), and a value slot: a parameter or a Configuration row
+  moves the board between flat and bent. Out of range it is refused when
+  typed, and a parameter later set out of range fails the feature (`the
+  bend board's amount must be from 0 to 100, got 120`).
+
+`fixed` (`from_end`, default, or `other_end`): which end of the row of
+hinges stays where it is. The From end is the first bend's From (the end
+its Kerf Cuts measured from).
+
+**The hinges.** Each kerf of a Kerf Cuts bent by `amount` turns by
+`α = amount / 100 · θ / n` (θ the Kerf Cuts' angle, n its kerfs) about its
+pivot line, closing the kerf: the face cut into ends up inside the bend.
+The pivot line runs along the kerf, where it crosses the board's centre
+line, at a depth that follows the Kerf Cuts' `kerfs_close`, so that the
+kerfs close as the layout counted them:
+
+| `kerfs_close` | Pivot depth |
+|---|---|
+| `touching` | the kerf's depth `d` (the bottom of the kerf) |
+| `glue_gap` with `glue_gap` > 0 | `d` |
+| `glue_gap` without `glue_gap`, or 0 | `T`, the board's outside face |
+
+The board is split at each hinge by a rectangle in the plane of the pivot
+line, just larger than the board there: along the kerf over the board's
+whole width as its Kerf Cuts measured it (its bounding box across the
+board, so that long edges chamfered, rounded or rabbeted are split too),
+across from the face cut into to the far face (never an endless plane,
+which would also cut a leg an earlier bend turned past it), each segment
+between two hinges is moved rigidly (the fixed end's segment stays, each
+further one turns with every hinge between it and that end; a segment that a
+window or a slot parts into strips is all of them), the wood
+under a kerf whose pivot lies inside the board is filled by the board's
+own section there turned about the pivot line by α (an exact sector, its
+edges' chamfers and rounds too), and all is united. Wood across the kerf or
+in it is not stretched: its halves close on each other. With the pivot on the
+outside face there is no fill: the segments overlap a little on the inside
+and the union takes the overlap in.
+
+**Several bends.** One Bend Board bends several Kerf Cuts of a board, each
+by its own Amount, when their kerfs are parallel (`KerfCuts2's kerfs are not
+parallel to KerfCuts1's: bend them with a Bend Board each`); their hinges
+form one row along the board, and the kerfs of one may not lie between two
+of another (`KerfCuts2's kerfs lie between KerfCuts1's`) nor overlap a
+kerf of another, closer to it than half their widths at the face together
+(`KerfCuts2 has a kerf where KerfCuts1 has one`). A Kerf Cuts on
+the opposite face turns the other way, closing its own kerfs: one Bend
+Board makes a Z, up and down. Kerf Cuts left out can be bent by a later Bend
+Board on the already bent board: each Kerf Cuts' kerfs are taken where the
+Bend Boards between it and this one moved them (`KerfCuts2's kerfs cross a
+bend BendBoard1 already made` when an earlier bend split them). A kerf
+reaches as far as the wood it was cut into, not on over a notch, so that a
+tray whose flaps' kerfs were all cut flat bends in any order. Notches and
+windows cut after the Kerf Cuts count as well, as they were on the board
+right before the first bend or switch after it; those cut while the board is
+bent count as they would be on the board made flat. Where it cannot be made
+flat, the message goes on `: a notch where they end has to be cut before the
+board is bent, as it cannot be laid flat now: …` with the reason, and for a
+board scaled since then `: Body1 is no longer the board BendBoard1 bent`.
+Wood joined later never makes a kerf longer. A Kerf Cuts
+made after a Bend Board, on a straight leg of the bent board, is taken as
+it is. The Kerf Cuts of one Bend Board must lie on one straight stretch of
+the board, the first one's face or the face opposite (each pivot no
+farther from the first's face than the board is thick): two on either
+side of a bend an earlier Bend Board made, or one made afterwards on a leg
+it turned, are refused (`KerfCuts1 and KerfCuts3 lie on either side of a
+bend BendBoard1 made: bend them with a Bend Board each`; on a board made
+bent, or bent by several Bend Boards before, `KerfCuts3 is not on the
+board's straight stretch that KerfCuts1 is on: bend them with a Bend Board
+each`).
+
+**Slanted kerfs and helices.** A Kerf Cuts with a kerf angle ψ turns about
+its slanted kerfs, so the bent board winds as a helix. The hinges of one
+Bend Board must be parallel: on the opposite face, slanted kerfs that are
+parallel to the first's have the other hand (the message adds `(on the
+opposite face, parallel kerfs need the other hand)`). A kerf that runs out
+through the board's end is a hinge where it is in the board.
+
+**Moved boards.** A Move/Copy or Align of the board between its Kerf Cuts
+and its Bend Board is followed: the board bends where it is.
+
+**Failures.** A Kerf Cuts that is suppressed, failed or has no result:
+`Bend Board needs KerfCuts1, which failed` (`which is suppressed`, `which
+has no result`). A board changed after its Kerf Cuts so that a kerf is no
+longer where the Kerf Cuts cut it (the Bend Board looks for each kerf's
+void, half its depth under the face, and finds wood): `KerfCuts1's kerfs
+are not where it cut them: the board was changed after it`. A board changed
+after its Kerf Cuts
+so that the rectangle at a kerf no longer divides it (a cut through
+the board across a kerf, a split), or leaves one of its strips undivided (a
+kerf filled up past the face): `the board was changed after KerfCuts1:
+the kerfs no longer divide it`. Wood joined to one leg only may reach over a
+kerf, in its mouth and above the face, and goes with that leg; what stands
+0.5 mm or less over the face there is refused in the same words. Wood added in a kerf after its Kerf Cuts,
+past the pivot line: `the wood under KerfCuts1's kerfs cannot be turned: …`
+with the kernel's reason. A union that is not one solid: `the bent board
+does not come out as one solid`. A Kerf Cuts that cuts another board
+than the first one's when the Bend Board is evaluated says so as `check`
+does (`KerfCuts2 cuts another body than KerfCuts1: a Bend Board bends one
+board`).
+
+**The bend as a query.**
+
+| Query | Fields | Result |
+|---|---|---|
+| `bend_board` | `uid` (a Bend Board feature), or `preview: true` for the previewed `add_feature` or `edit_feature` | `uid`, `name`, `status`, `fixed` and `error` (not with `preview`), and from the last evaluation `bends`, `hinges` and `axis`, below. Refused: `preview` with no Bend Board being previewed (`no Bend Board feature is being previewed`) |
+
+`{"query": "bend_board", "uid": "F3"}`, `{"query": "bend_board",
+"preview": true}`:
+
+- `bends`, one per Kerf Cuts in the order given: `kerf_cuts` (its uid),
+  `amount` (per cent), `turned_deg` (the angle bent, `amount` of
+  `target_deg`), `target_deg` (the Kerf Cuts' angle), `hinges` (its kerfs),
+  `per_hinge_deg` (α), `opening` (how open each kerf still is at the face,
+  `w − 2·p·tan(α / 2)` for a kerf `w` wide at the face pivoting `p` under
+  it, 0 when that is less: closed) and `radius` (the
+  circle through its pivot lines, `spacing / (2·sin(α / 2))`; null for one
+  kerf or a flat board) and `other_way` (`true` only when this Kerf Cuts is
+  on the face opposite to the first bend's, so its hinges turn the other
+  way; no key otherwise);
+- `hinges`, in order along the row: `at` (the pivot's distance from the
+  first bend's From end, where the board is now, measured along its `x′`,
+  square to its kerfs: for square kerfs along the board, for slanted ones
+  the Kerf Cuts' `positions`, not the `centers` on the centre line) and
+  `kerf_cuts`; only `at`, not the pivots nor the segments' motions, which
+  the feature keeps with its result for later Bend Boards and switches;
+- `axis`: the direction the hinges turn about (along the first Kerf Cuts'
+  kerfs, right-handed).
+
+The bend is not kept in the result store; a design opened again bends the
+board again.
+
+Code: `core/model/src/features/bend_board.rs` (`bend_board/hinges.rs`),
+`core/model/src/document/bend_board.rs`, `core/model-api/src/bend_board.rs`.
+Tests: `hinges.rs` (the hinge math),
+`core/model-tests/features-solid/src/bend_board_tests.rs` (mock kernel),
+`tools/cli/tests/bend_board.json` (ctest `cli.bend_board`, OCCT: a V-fold
+at 100, 50 and 0 % and Other End, blocklayer's pivot on the outside face, a
+U in one and in two Bend Boards, a Z, a bounded split of a bent board, a
+hole made flat, a helix and which way it winds, a curled board's lip, a
+board cut apart under a kerf, an L's two legs refused, chamfered long
+edges inside and outside, a Kerf Cuts on a bent board's outside, slanted
+kerfs beside a helix's turns, also on a turned board, a hole on a kerf, two
+legs of two Bend Boards refused, windows and forks cut before the bend) and
+`tools/cli/tests/bend_board_reopened.json` (`cli.bend_board_reopened`, the
+design saved and opened again).
+
+## Flatten Board and Bend Again: `flatten_board`, `bend_again`, `switch_board`
+
+```json
+{"type": "flatten_board", "body": "F1.b0"}
+{"type": "bend_again", "body": "F1.b0", "flatten": "F4"}
+```
+
+A board that Bend Boards bent is one body with two shapes, switched in the
+timeline: a Flatten Board lays it flat, a Bend Again bends it back. The body
+keeps its id, and wood cut or joined in either shape is cut or joined in
+both. `switch_board`, below, adds the right one of the two.
+
+| Feature | Field | Meaning |
+|---|---|---|
+| `flatten_board` | `body` | the bent board: the body the Bend Boards bent, or a copy of it Move/Copy made |
+| `bend_again` | `body` | the flattened board, or a copy of it Move/Copy made |
+| `bend_again` | `flatten` | the Flatten Board it undoes: the board's last switch between flat and bent (`Box2 (F5) is not a Flatten Board feature`) |
+
+**What they do.** All bends in effect open together, and close together to
+their Bend Boards' own Amounts, where the board is then: Move/Copy and Align
+between the switches are followed, and a copy switches on its own. A board
+nothing changed is the very board it was on the other side: flattened, the
+one before its first bend; bent again, the one that was flattened.
+
+Whatever feature changed the board, the wood gone or added goes with the leg
+it lies in: a hole drilled through a bend is on the flat board what bending
+turns into that hole. Bend Again turns a change's section in a hinge's plane
+round the bend with the wood the bend stretches. Only the changes are bent,
+so what was cut from that wood while the board was bent stays cut, except
+where wood put back beside the hinge while the board was flat brings its
+whole section round the bend again. Wood on one side of a bend goes with that
+leg also where it meets the other one's wood in the hinge's plane. A change
+of faces alone, with no wood gone or added (Split Face), is not on the other
+shape; it is there again in the shape it was made in.
+
+**How exact.** A kerf's outside stretches as the board bends. A hole of
+diameter D drilled along a bend's bisector, centred on one hinge turning α,
+is on the flat board, r below the pivot, `(D − 2·r·sin(α/2)) / cos(α/2)` wide
+along the board, its walls leaning α/2:
+
+| Hole of 10 mm | Flat width at the pivot | Flat width at the outside | Lean |
+|---|---|---|---|
+| 10° hinge, 3 mm of wood | 10.04 | 9.51 | 5° |
+| 90° fold, 2 mm of wood | 14.14 | 10.14 | 45° |
+
+That is the shape to machine. The leaning walls are exact in the model; a
+three-axis router cuts them square. Real wood also squeezes on the inside of
+a bend, which the model, pivoting where Bend Board does, leaves out.
+
+Limits at the hinges:
+
+- A cut wholly in the wood a bend stretches has no width on the flat board:
+  Flatten Board warns, and Bend Again brings the cut back.
+- The same pocket at a hinge leaves slightly different stretched wood when
+  it is cut before the Bend Board and when it is cut flat after it.
+- A flat board cut off exactly at a hinge keeps that hinge's stretched wood,
+  a lip, once it is bent.
+- With the pivot on the board's outside face (`kerfs_close` `glue_gap`
+  without `glue_gap`), wood beyond that face under a hinge gets a turned
+  section from Bend Again and none from Bend Board.
+
+**Kerf Cuts and Bend Boards among the switches.** Kerf Cuts measures a
+flattened board as a flat one. A Kerf Cuts made while the board is flat can
+be bent by a Bend Board after Bend Again; before it a Bend Board is refused
+(`Body1 is flattened by FlattenBoard1: bend it again first`). Kerfs cut on
+the **bent** board that a later Bend Board must follow through another bend
+or a switch must be parallel to the face the first bend's kerfs were cut
+into: edge kerfs after a face bend are refused, and so are face kerfs after
+an edgewise bend, and kerfs cut into a raised block or a thicker leg
+(`KerfCuts3's kerfs are not found on the board as it was before BendBoard1
+bent it`). Also refused: `KerfCuts3's kerfs cross a bend BendBoard1 made`,
+and `KerfCuts3's kerfs cannot be followed through BendBoard2: the leg it
+bends is not found on the flat board`.
+
+**Refused.** The feature fails:
+
+- Flatten Board: a board no Bend Board in effect bent, also when its Bend
+  Board failed or is suppressed (`Body1 is not bent by a Bend Board`); a flat
+  one (`Body1 is already flat`); a piece split off a bent board (`Body2 was
+  split off a bent board and cannot be switched: copy the board with Move/Copy
+  and cut each copy instead`); a board cut through at a hinge that held
+  together only where a kerf closed (`the board is cut through under a kerf
+  of KerfCuts1: flat, it would fall apart`).
+- Bend Again: a board that is not flat by this Flatten Board (`Body1 is not
+  flattened by FlattenBoard1`); a Flatten Board that is suppressed, failed or
+  without a result (`Bend Again needs FlattenBoard1, which is suppressed`,
+  `which failed`, `which has no result`); a board that only holds together
+  flat (`Body1 would fall apart once it is bent: the wood of Box2 is joined
+  to nothing there`).
+- Both: a board scaled, mirrored or otherwise changed as a whole, and a
+  mirrored or patterned image of it (`Body1 is no longer the board BendBoard1
+  bent`; a Body Transfer of the board ends its switching with the same words:
+  use Move to Component, which takes its features along); a body that has none of the board's wood left, such as a block that
+  was joined to it, cut off again and kept the body's id (`Body1 has none of
+  the wood of the board BendBoard1 bent`); wood joined across a bend (`Box2
+  joins wood across the bend of KerfCuts1: join it to one side of the bend`;
+  for Bend Again, wood with a part on neither leg, or that the bend would
+  tear off wood that goes with the other leg); changes that cannot be carried
+  exactly (`the changes made to Body1 since BendBoard1 cannot be told apart`,
+  `the wood two parts of the board have in common cannot be told apart`, or
+  the geometry kernel's own words; Bend Again also `the wood under KerfCuts1's
+  kerfs cannot be turned: …`).
+
+**Warnings**, the result standing: `Box2 cuts only the wood stretched by the
+bend of KerfCuts1: there is nothing of it on the flat board`; `the wood Box2
+added overlaps the board once it is flat` (`once it is bent`), the two
+united. Wood joined to one leg that only touches another part of the board on
+the other side, without overlapping it, unites with it without a warning.
+
+**The switch.** `{"cmd": "switch_board", "body": "F1.b0", "to": "flat"}`
+switches the board at the timeline marker; `to` is `flat` or `bent`. It is one
+undo step, `Flatten Board` or `Bend Again`.
+
+- It adds a Flatten Board or a Bend Again to the body's component and answers
+  `{"added": "F5", "status": "ok"}`, with `warnings` as `add_feature` gives
+  them.
+- A switch that would fail adds nothing: the command is refused with the
+  feature's message (`Box2 joins wood across the bend of KerfCuts1: join it to
+  one side of the bend`), and the design and its undo and redo steps stay as
+  they were. Only the switch's own failure refuses it, not that of another
+  feature. (`add_feature` of either type keeps a feature that fails, as of any
+  type.)
+- It removes the board's last switch instead, answering `{"removed": "F5"}`,
+  when nothing has happened to the board since: no feature between that
+  switch and the marker names the board, has looked at it (a cut that misses
+  it, an Envelope of its component) or changes it (a Move/Copy of it counts),
+  and no feature in the timeline depends on the switch. A suppressed or
+  failed feature between them always counts, whatever it is: what it will do
+  is not known. A feature behind the marker counts when it names the board,
+  or when it looked at the board or changed it as it was last built: it was
+  made on the shape this switch gives. A copy's switch that goes on from its original is not removed
+  for the copy. Nor is a switch removed while a CAM operation is `up_to_date`
+  whose toolpath depends on the board itself and not only on the stock's box:
+  for example one with a face or an edge of the board as its input, or one
+  that machines its setup's bodies in 3 axes.
+- So such a toolpath, out of date on the other shape, is `up_to_date` again
+  without computing it once the board is switched back and nothing else
+  changed it. (One that depends only on the stock's box is out of date only
+  where the box is another.) A toolpath computed before the first Bend Board
+  has to be computed once more on the flattened board. With toolpaths on both
+  shapes only the one computed last comes back; where each is computed again
+  after every switch, every switch stays and the timeline gets a new one each
+  time.
+- Refused, nothing added: `Body1 is already flat`, `Body1 is already bent`,
+  `Body1 is not bent by a Bend Board`, `Body2 was split off a bent board and
+  cannot be switched: copy the board with Move/Copy and cut each copy
+  instead`, `body F9.b0 does not exist`.
+
+**The boards as a query.** `{"query": "board_states"}` lists the bodies at
+the timeline marker that a Bend Board bent, copies included:
+`[{"body": "F1.b0", "shape": "flat", "last_switch": "F5"}]`. `shape` is
+`flat` or `bent`; `last_switch` is the board's last Flatten Board or Bend
+Again, a copy's maybe its original's, and null when it was never switched.
+
+Code: `core/model/src/features/flatten_board.rs` and `bend_again.rs`,
+`core/model/src/features/bend_board/pairs.rs` and `sections.rs`,
+`core/model/src/document/board_switch.rs`,
+`core/model-api/src/board_switch.rs`. Tests:
+`core/model-tests/features-solid/src/flatten_board_tests.rs` and
+`bend_again_tests.rs` (mock kernel), `tools/cli/tests/flatten_board.json` and
+`flatten_board_reopened.json` (ctests `cli.flatten_board`,
+`cli.flatten_board_reopened`, OCCT).

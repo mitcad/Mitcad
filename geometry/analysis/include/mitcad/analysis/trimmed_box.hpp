@@ -47,7 +47,17 @@ Bnd_Box trimmed_face_box(const TopoDS_Face& face);
 // optimal boxes of the edges not in faces and the vertices not in edges,
 // as BRepBndLib::AddOptimal(shape, box, false, false) adds them. Void for a
 // shape whose faces have no surfaces (a mesh body: its triangulation's box
-// is the caller's).
-Bnd_Box trimmed_box(const TopoDS_Shape& shape);
+// is the caller's). A face whose quick box (box_holds_face) lies inside the
+// box of the faces measured before it cannot widen that box and is not
+// measured (mitcad#6594); `measured`, when given, is set to the number of
+// faces that were.
+Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured = nullptr);
+
+// Whether OCCT's quick box of the face (BRepBndLib::Add from its geometry,
+// without triangulations) holds all of it: the boxes of analytic and
+// polynomial surfaces over the face's parameters, and a plane's from its
+// edges' curves, are the curves' or surfaces' own or those of their poles;
+// others are sampled. False for a face without a surface.
+bool box_holds_face(const TopoDS_Face& face);
 
 } // namespace mitcad::analysis

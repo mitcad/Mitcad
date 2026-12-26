@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: core/model-base/src/abandon.rs core/ffi/src/kernel/abandon.rs
+# check-all sources: core/model-base/src/abandon.rs core/ffi-kernel/src/kernel/abandon.rs
 # check-all sources: core/model/src/document/plane_geometry/section.rs app/sketch
 # check-all sources: app/framework/DocumentSession.cpp tools/cli
 # check-all sources: tools/ui-scripts/sketch-section-gives-way.mitcad-ui

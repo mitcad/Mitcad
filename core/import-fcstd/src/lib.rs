@@ -79,6 +79,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use mitcad_freecad::{FcstdFile, LinkRef, Object, Placement, Value, version};
+use mitcad_import_base::whole_import;
 use mitcad_model::expr::LengthUnit;
 use mitcad_model::{
     BaseInput, BodyKind, BodyUid, ComponentUid, Document, FeatureUid, ImportBody, Kernel,
@@ -637,6 +638,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             // moves of their occurrences (mitcad#1560).
             self.import_placements();
             self.import_history();
+            whole_import::check()?;
             // Assembly joints between the occurrences (mitcad#1557).
             self.import_joints();
         }
@@ -785,6 +787,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
             Some(c) => self.source(doc).children(c),
         };
         for name in children {
+            // (Stopped by the memory guard: the import is taken back.)
+            if whole_import::stopped() {
+                return;
+            }
             self.place(doc, &name, component, path, record, depth);
         }
     }
@@ -1271,6 +1277,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             if replayed.contains(&index) {
                 continue;
             }
+            whole_import::check()?;
             let shape = match self.read_shape(index) {
                 Ok(shape) => shape,
                 Err(why) => {

@@ -44,8 +44,8 @@ use super::thread::undercut::{
 use super::thread::undercut::UndercutGrooves;
 use super::thread_table::{ThreadData, ThreadStandard};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    ToolUse, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, ToolUse, is_false,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{
@@ -1702,6 +1702,18 @@ impl FeatureInfo for HoleDef {
             operation: Operation::Cut,
             participants: self.participants.clone(),
         })
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        if self.cut_scope.is_some() {
+            ChangedBodies::by_scope()
+        } else {
+            ChangedBodies::by_operation(Operation::Cut, &self.participants)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

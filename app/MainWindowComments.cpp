@@ -39,6 +39,7 @@
 #include "OcctViewer.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/DesignWindows.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/IdleCall.hpp"
 #include "platform/NativeDialogs.hpp"
@@ -48,6 +49,7 @@
 #include "view/CommentsWindow.hpp"
 #include "view/VersionWatermark.hpp"
 #include "view/ViewReveal.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -189,7 +191,7 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
               }
               m_commentImages.append(*image);
               qDebug().noquote() << QStringLiteral("Add Comment image: %1, %2 x %3")
-                                        .arg(image->name)
+                                        .arg(logname::file(image->name))
                                         .arg(image->width)
                                         .arg(image->height);
             }
@@ -509,7 +511,8 @@ void MainWindow::addChatPictureToComment(const QByteArray& bytes, const QString&
     // as the one undo step.
     m_commentImages.append(image);
     qDebug().noquote()
-        << QStringLiteral("Add Comment image: %1, %2 x %3").arg(image.name).arg(image.width).arg(image.height);
+        << QStringLiteral("Add Comment image: %1, %2 x %3").arg(logname::file(image.name)).arg(image.width)
+               .arg(image.height);
     commandInputsChanged();
   });
 }
@@ -519,6 +522,7 @@ void MainWindow::openComments() {
   if (window == nullptr) {
     window = new CommentsWindow(this);
     m_commentsWindow = window;
+    markDesignWindow(window, QStringLiteral("comments"));
     CommentsWindow::Actions actions;
     actions.selected = [this](const QString& id) { showCommentTarget(id); };
     const auto simple = [this](const char* cmd, const QString& label) {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/print app/files/MainWindowPrint.cpp app/MainWindowMake.cpp app/framework/TestDriver.cpp core/model/src/print_profile.rs core/model/src/document/library_items.rs
+# check-all sources: app/print app/files/MainWindowPrint.cpp app/MainWindowMake.cpp app/framework/TestDriver.cpp core/model-leaves/src/print_profile.rs core/model/src/document/library_items.rs
 # Processes grouped by printer (mitcad#1216), in the build VM: the same
 # driver script as the Linux test
 # (tools/ui-scripts/processes-by-printer.mitcad-ui: the Processes

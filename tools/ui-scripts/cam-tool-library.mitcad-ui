@@ -15,7 +15,9 @@
 #   5. Delete T5 (Yes): Facing 2 waits for a tool.
 #   6. Add Tool… offers a free number, not T5; typed T5, Facing 2 is shown
 #      and No adds nothing.
-#   7. A copy of T4 pasted takes T56, never T5.
+#   7. The Tools menu shows its keys; opened and closed, Copy, Duplicate
+#      and Paste with the table focused each have one shortcut, the table's
+#      (mitcad#6772). T4's copies take T56 and T57, never T5.
 #   8. T60 moved to the second router (Facing 1 shown first); Undo takes
 #      the move back as one step.
 #   9. T2 to a CSV file and to a tools file, read into the second router
@@ -127,7 +129,10 @@ button '^No$'
 wait-log '^CAM tools used by operations: cancelled$'
 expect-no-log '^CAM tool set: router T5 '
 
-# 7. Pasted: T4's copy takes T56, never T5.
+# 7. Copied, duplicated and pasted by the table's keys: T4's copies take
+#    T56 and T57, never T5. The Tools menu was open just before; Qt's own
+#    word (MITCAD_LOG_SHORTCUTS) is that one shortcut has each key, the
+#    table's: two would be "(ambiguous)" and run nothing.
 mark
 focus-dialog '^Machines and Tools$'
 focus-widget camToolSearch
@@ -137,13 +142,27 @@ wait-log "^CAM tool filter: 'flat 04' any: 1 of 54 shown$"
 focus-widget camToolTable
 key ctrl+a
 wait-log '^CAM tools selected: T4$'
+button '.*' camMoreTools
+expect-popup-entries '^Duplicate [|] Copy [|] Paste'
+wait-log '^CAM tool menu keys: Duplicate Ctrl[+]D [|] Copy Ctrl[+]C [|] Paste Ctrl[+]V [|] Select All Ctrl[+]A$'
+key Escape
+expect-no-qt-popup
+focus-dialog '^Machines and Tools$'
+focus-widget camToolTable
 key ctrl+c
+wait-log '^Shortcut event Ctrl[+]C to QAction camToolTableCopy$'
 wait-log '^CAM tools copied: 1 tool\(s\) from router$'
+key ctrl+d
+wait-log '^Shortcut event Ctrl[+]D to QAction camToolTableDuplicate$'
+wait-log '^CAM machine shown: router: .* [|] T55 flat 55 [|] T56 flat 04 \(copy\) [|] T60 flat 03$'
+mark
+focus-widget camToolTable
 key ctrl+v
+wait-log '^Shortcut event Ctrl[+]V to QAction camToolTablePaste$'
 wait-log '^CAM tools to router \(This design\): 1 tool\(s\), 1 renumbered, 0 left out$'
 focus-dialog '^Machines and Tools$'
 button '^OK$'
-wait-log '^CAM machine shown: router: .* [|] T55 flat 55 [|] T56 flat 04 [|] T60 flat 03$'
+wait-log '^CAM machine shown: router: .* [|] T55 flat 55 [|] T56 flat 04 \(copy\) [|] T57 flat 04 [|] T60 flat 03$'
 
 # 8. Moved in one step, undone in one step.
 mark
@@ -151,7 +170,7 @@ focus-dialog '^Machines and Tools$'
 focus-widget camToolSearch
 key ctrl+a
 type 'flat 03'
-wait-log "^CAM tool filter: 'flat 03' any: 1 of 55 shown$"
+wait-log "^CAM tool filter: 'flat 03' any: 1 of 56 shown$"
 focus-widget camToolTable
 key ctrl+a
 wait-log '^CAM tools selected: T60$'
@@ -176,7 +195,7 @@ wait-log '^CAM machine operations: router: Facing 1 T60, Facing 2 T5 \(no tool\)
 mark
 focus-widget camToolSearch
 type 'flat 02'
-wait-log "^CAM tool filter: 'flat 02' any: 1 of 55 shown$"
+wait-log "^CAM tool filter: 'flat 02' any: 1 of 56 shown$"
 focus-widget camToolTable
 key ctrl+a
 wait-log '^CAM tools selected: T2$'
@@ -253,7 +272,7 @@ wait-log '^CAM machine import asked: router-2 is here already$'
 focus-dialog '^Machines and Tools$'
 button '^Add as a Copy$'
 wait-log '^CAM machine imported: router-2-2 from file router-2-backup[.]json$'
-wait-log '^CAM machines dialog: 3 machine\(s\): router 55 tool\(s\), router-2 16 tool\(s\), router-2-2 16 tool\(s\)$'
+wait-log '^CAM machines dialog: 3 machine\(s\): router 56 tool\(s\), router-2 16 tool\(s\), router-2-2 16 tool\(s\)$'
 
 # 10. Your library edited in place.
 mark
@@ -334,6 +353,11 @@ button '^OK$'
 wait-log '^CAM tools copied: [0-9]+ tool\(s\) from router-2-2 to router-2 \(This design\)$'
 wait-idle
 focus-dialog '^Libraries$'
+# Its Tools menu, the same one, leaves this table's Copy key alone too
+# (mitcad#6772).
+focus-widget camToolLibraryTable
+key ctrl+c
+wait-log '^Shortcut event Ctrl[+]C to QAction Copy$'
 key Escape
 wait-log '^CAM tool library closed$'
 

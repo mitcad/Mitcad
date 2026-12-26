@@ -17,6 +17,7 @@
 #include <TopoDS_Compound.hxx>
 
 #include "../framework/LengthUnits.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/Selection.hpp"
 
 namespace mitcad {
@@ -117,6 +118,19 @@ std::array<SelectionItem, 2> interferenceSides(const QJsonObject& pair) {
                         occurrences.at(1).toString()}};
 }
 
+// A pair's bodies as a notice's places, each once in `places`.
+void addPlaces(QJsonArray& places, const QJsonObject& pair) {
+  for (const SelectionItem& side : interferenceSides(pair)) {
+    QJsonObject place{{QStringLiteral("kind"), QStringLiteral("body")}, {QStringLiteral("body"), side.owner}};
+    if (!side.occurrence.isEmpty()) {
+      place.insert(QStringLiteral("occurrence"), side.occurrence);
+    }
+    if (!places.contains(place)) {
+      places.append(place);
+    }
+  }
+}
+
 // The warning about the pairs whose overlap could not be computed
 // (mitcad#6392), by the names `labels` gives their bodies, with the bodies
 // as its places: {level, message, places}.
@@ -126,15 +140,7 @@ QJsonObject uncomputedNotice(const QJsonArray& uncomputed, const std::vector<std
   for (qsizetype i = 0; i < uncomputed.size(); ++i) {
     const std::array<QString, 2>& label = labels[static_cast<std::size_t>(i)];
     names << QStringLiteral("%1 × %2").arg(label[0], label[1]);
-    for (const SelectionItem& side : interferenceSides(uncomputed.at(i).toObject())) {
-      QJsonObject place{{QStringLiteral("kind"), QStringLiteral("body")}, {QStringLiteral("body"), side.owner}};
-      if (!side.occurrence.isEmpty()) {
-        place.insert(QStringLiteral("occurrence"), side.occurrence);
-      }
-      if (!places.contains(place)) {
-        places.append(place);
-      }
-    }
+    addPlaces(places, uncomputed.at(i).toObject());
   }
   const QString message =
       uncomputed.size() == 1
@@ -149,10 +155,99 @@ QJsonObject uncomputedNotice(const QJsonArray& uncomputed, const std::vector<std
           {QStringLiteral("places"), places}};
 }
 
+// Threaded joints (mitcad#6575): a pair's `threads`, each the relationship
+// of an external and an internal cosmetic thread.
+
+// A nominal parameter two threads differ in.
+QString threadParameter(const QString& parameter) {
+  if (parameter == QStringLiteral("profile")) {
+    return QObject::tr("profile", "a thread's");
+  }
+  if (parameter == QStringLiteral("major_diameter")) {
+    return QObject::tr("diameter", "a thread's");
+  }
+  if (parameter == QStringLiteral("pitch")) {
+    return QObject::tr("pitch", "a thread's");
+  }
+  if (parameter == QStringLiteral("starts")) {
+    return QObject::tr("starts", "a thread's");
+  }
+  if (parameter == QStringLiteral("hand")) {
+    return QObject::tr("hand", "a thread's");
+  }
+  return parameter;
+}
+
+QString threadText(const QJsonObject& relation, const char* side, const char* key) {
+  return relation.value(QLatin1String(side)).toObject().value(QLatin1String(key)).toString();
+}
+
+// The pair's threads that match, "M10x1.5 6H / M10x1.5 6g" each once.
+QString matchingThreads(const QJsonObject& pair) {
+  QStringList texts;
+  for (const QJsonValue& value : pair.value(QStringLiteral("threads")).toArray()) {
+    const QJsonObject relation = value.toObject();
+    if (relation.value(QStringLiteral("status")).toString() == QStringLiteral("matching")) {
+      texts << QStringLiteral("%1 / %2").arg(threadText(relation, "internal", "text_with_class"),
+                                             threadText(relation, "external", "text_with_class"));
+    }
+  }
+  texts.removeDuplicates();
+  return texts.join(QStringLiteral(", "));
+}
+
+// The pair's threads that differ, "M10x1 in M10x1.5: pitch" each once.
+QString mismatchingThreads(const QJsonObject& pair) {
+  QStringList texts;
+  for (const QJsonValue& value : pair.value(QStringLiteral("threads")).toArray()) {
+    const QJsonObject relation = value.toObject();
+    if (relation.value(QStringLiteral("status")).toString() != QStringLiteral("mismatching")) {
+      continue;
+    }
+    QStringList differs;
+    for (const QJsonValue& parameter : relation.value(QStringLiteral("differs")).toArray()) {
+      differs << threadParameter(parameter.toString());
+    }
+    texts << QObject::tr("%1 in %2: %3", "a thread in another and what differs")
+                 .arg(threadText(relation, "external", "text"), threadText(relation, "internal", "text"),
+                      differs.join(QStringLiteral(", ")));
+  }
+  texts.removeDuplicates();
+  return texts.join(QStringLiteral("; "));
+}
+
+// Why threads of a pair could not be compared or taken off its overlap, in
+// the interface language, each once.
+QStringList threadNotes(const QJsonObject& pair) {
+  QStringList notes;
+  for (const QJsonValue& value : pair.value(QStringLiteral("threads")).toArray()) {
+    const QString explanation = value.toObject().value(QStringLiteral("explanation")).toString();
+    if (!explanation.isEmpty()) {
+      notes << modelMessage(explanation);
+    }
+  }
+  for (const QJsonValue& value : pair.value(QStringLiteral("diagnostics")).toArray()) {
+    notes << modelMessage(value.toString());
+  }
+  notes.removeDuplicates();
+  return notes;
+}
+
+// A row's key is its name: two pairs of the same names apart by a number.
+QString pairName(const std::array<QString, 2>& names, QSet<QString>& keys) {
+  QString name = QStringLiteral("%1 × %2").arg(names[0], names[1]);
+  for (int again = 2; keys.contains(name); ++again) {
+    name = QStringLiteral("%1 × %2 (%3)").arg(names[0], names[1]).arg(again);
+  }
+  keys.insert(name);
+  return name;
+}
+
 } // namespace
 
 Inspection interferenceInspection(const QJsonObject& answer, const QString& unit,
-                                  const std::function<TopoDS_Shape(const QJsonObject& request)>& overlapOf) {
+                                  const std::function<TopoDS_Shape(const QJsonObject& request)>& overlapOf,
+                                  bool showJoints) {
   Inspection result;
   const QJsonArray pairs = answer.value(QStringLiteral("pairs")).toArray();
   const QJsonArray uncomputed = answer.value(QStringLiteral("uncomputed")).toArray();
@@ -174,36 +269,92 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
     QString shownVolume;
     TopoDS_Shape overlap;
     Selection bodies;
+    QString tip;
+  };
+  // Shown in the design's length unit (mitcad#3391); the log stays in mm³,
+  // a mm design's row as it was.
+  const auto shownVolume = [&unit](double volume) {
+    return lengthUnitSize(unit) == 1.0 ? cubicMillimetres(volume) + QStringLiteral(" mm³") : volumeInUnit(volume, unit);
   };
   std::vector<PairRow> found;
+  // The pairs whose threads differ and those that are threaded joints
+  // (mitcad#6575), each group's row names apart.
+  Inspection::Group mismatches{QObject::tr("Thread Mismatches"), {}, {}};
+  Inspection::Group joints{QObject::tr("Threaded Joints"), {}, {}};
+  QSet<QString> mismatchKeys;
+  QSet<QString> jointKeys;
+  int hiddenJoints = 0;
+  QStringList jointLog;
+  // Why threads were not compared, by the message, with the pairs' bodies.
+  std::vector<std::pair<QString, QJsonArray>> notes;
   QStringList log;
   Selection listed; // every body of a listed pair, at its placement (Isolate)
   for (qsizetype i = 0; i < pairs.size(); ++i) {
     const QJsonObject pair = pairs.at(i).toObject();
     PairRow row;
     row.names = labels[static_cast<std::size_t>(i)];
-    row.volume = pair.value(QStringLiteral("volume")).toDouble();
-    const QString volume = cubicMillimetres(row.volume);
-    // Shown in the design's length unit (mitcad#3391); the log stays in
-    // mm³, a mm design's row as it was.
-    row.shownVolume =
-        lengthUnitSize(unit) == 1.0 ? volume + QStringLiteral(" mm³") : volumeInUnit(row.volume, unit);
+    for (const SelectionItem& body : interferenceSides(pair)) {
+      if (!body.owner.isEmpty() && !row.bodies.contains(body)) {
+        row.bodies.append(body);
+      }
+    }
+    for (const QString& note : threadNotes(pair)) {
+      const QString message = QStringLiteral("%1 × %2: %3").arg(row.names[0], row.names[1], note);
+      auto same = std::find_if(notes.begin(), notes.end(),
+                               [&message](const auto& known) { return known.first == message; });
+      if (same == notes.end()) {
+        same = notes.emplace(notes.end(), message, QJsonArray());
+      }
+      addPlaces(same->second, pair);
+    }
+    const QString kind = pair.value(QStringLiteral("kind")).toString();
+    // Only a threaded joint (mitcad#6575): no interference.
+    if (kind == QStringLiteral("thread")) {
+      if (showJoints) {
+        Inspection::Value joint;
+        joint.name = pairName(row.names, jointKeys);
+        joint.value = matchingThreads(pair);
+        joint.marks = row.bodies;
+        jointLog << QStringLiteral("threaded joint %1 x %2: %3").arg(row.names[0], row.names[1], joint.value);
+        joints.values.push_back(std::move(joint));
+      } else {
+        ++hiddenJoints;
+      }
+      continue;
+    }
+    // What is left without the overlap of matching threads; without any, and
+    // with the threads not looked at, the whole overlap.
+    const double whole = pair.value(QStringLiteral("volume")).toDouble();
+    row.volume = pair.value(QStringLiteral("remaining_volume")).toDouble(whole);
+    const double excused = pair.value(QStringLiteral("excused_volume")).toDouble();
+    row.shownVolume = shownVolume(row.volume);
     // In the order the check found the pairs.
-    log << QStringLiteral("%1 x %2: %3").arg(row.names[0], row.names[1], volume);
+    QString entry = QStringLiteral("%1 x %2: %3").arg(row.names[0], row.names[1], cubicMillimetres(row.volume));
+    if (excused > 0.0) {
+      entry += QStringLiteral(" (threads %1)").arg(cubicMillimetres(excused));
+      row.tip = QObject::tr("The threads %1 share %2 more by design").arg(matchingThreads(pair), shownVolume(excused));
+    }
+    if (kind == QStringLiteral("thread_mismatch")) {
+      Inspection::Value mismatch;
+      mismatch.name = pairName(row.names, mismatchKeys);
+      mismatch.value = mismatchingThreads(pair);
+      mismatch.marks = row.bodies;
+      entry += QStringLiteral(" (thread mismatch %1)").arg(mismatch.value);
+      mismatches.values.push_back(std::move(mismatch));
+    }
+    log << entry;
     // Where the two placements meet in the design (mitcad#2685).
-    row.overlap = overlapOf({{QStringLiteral("shape"), QStringLiteral("interference")},
-                             {QStringLiteral("a"), interferencePart(pair, QStringLiteral("a"), 0)},
-                             {QStringLiteral("b"), interferencePart(pair, QStringLiteral("b"), 1)}});
+    QJsonObject request{{QStringLiteral("shape"), QStringLiteral("interference")},
+                        {QStringLiteral("a"), interferencePart(pair, QStringLiteral("a"), 0)},
+                        {QStringLiteral("b"), interferencePart(pair, QStringLiteral("b"), 1)}};
+    if (excused > 0.0) {
+      request.insert(QStringLiteral("threads"), true);
+    }
+    row.overlap = overlapOf(request);
     if (!row.overlap.IsNull()) {
       builder.Add(overlaps, row.overlap);
     }
-    for (const SelectionItem& body : interferenceSides(pair)) {
-      if (body.owner.isEmpty()) {
-        continue;
-      }
-      if (!row.bodies.contains(body)) {
-        row.bodies.append(body);
-      }
+    for (const SelectionItem& body : row.bodies) {
       if (!listed.contains(body)) {
         listed.append(body);
       }
@@ -219,13 +370,9 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
     rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3</td></tr>")
                 .arg(row.names[0].toHtmlEscaped(), row.names[1].toHtmlEscaped(), row.shownVolume);
     Inspection::Value value;
-    // A row's key is its name: two pairs of the same names apart by a number.
-    value.name = QStringLiteral("%1 × %2").arg(row.names[0], row.names[1]);
-    for (int again = 2; keys.contains(value.name); ++again) {
-      value.name = QStringLiteral("%1 × %2 (%3)").arg(row.names[0], row.names[1]).arg(again);
-    }
-    keys.insert(value.name);
+    value.name = pairName(row.names, keys);
     value.value = row.shownVolume;
+    value.tip = row.tip;
     value.emphasis = row.overlap;
     value.marks = row.bodies;
     result.values.push_back(std::move(value));
@@ -239,10 +386,15 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
       log << QStringLiteral("%1 x %2: not computed").arg(pair[0], pair[1]);
     }
   }
+  for (const auto& [message, places] : notes) {
+    result.notices.append(QJsonObject{{QStringLiteral("level"), QStringLiteral("warning")},
+                                      {QStringLiteral("message"), message},
+                                      {QStringLiteral("places"), places}});
+  }
   const int bodies = answer.value(QStringLiteral("bodies")).toInt();
-  if (!pairs.isEmpty()) {
+  if (!found.empty()) {
     // The text too (the panel's state for an agent), in the rows' order.
-    result.text = QObject::tr("%n interference(s):", nullptr, static_cast<int>(pairs.size())) +
+    result.text = QObject::tr("%n interference(s):", nullptr, static_cast<int>(found.size())) +
                   QStringLiteral("<table width='100%'>%1</table>").arg(rows.join(QString()));
     result.shape = overlaps;
     result.red = true;
@@ -258,6 +410,36 @@ Inspection interferenceInspection(const QJsonObject& answer, const QString& unit
   } else if (static_cast<qint64>(bodies) * (bodies - 1) / 2 > uncomputed.size()) {
     result.text = QObject::tr("The other pairs of the %1 bodies do not overlap.").arg(bodies);
   }
+  // The threads' groups (mitcad#6575), in the text too. The joints left out
+  // are counted: in the text where nothing else is listed, else in their
+  // group.
+  const auto addGroup = [&result](Inspection::Group group) {
+    if (group.values.empty()) {
+      return;
+    }
+    QStringList lines;
+    for (const Inspection::Value& value : group.values) {
+      lines << QStringLiteral("<tr><td>%1</td><td>%2</td></tr>")
+                   .arg(value.name.toHtmlEscaped(), value.value.toHtmlEscaped());
+    }
+    result.text += QStringLiteral("<p>%1</p><table width='100%'>%2</table>").arg(group.title, lines.join(QString()));
+    result.groups.push_back(std::move(group));
+  };
+  addGroup(std::move(mismatches));
+  if (hiddenJoints > 0) {
+    log << QStringLiteral("threaded joints: %1 hidden").arg(hiddenJoints);
+    if (found.empty()) {
+      const QString hidden = QObject::tr("%n threaded joint(s) hidden.", nullptr, hiddenJoints);
+      result.text = result.text.isEmpty() ? hidden : result.text + QStringLiteral("<br>") + hidden;
+    } else {
+      Inspection::Value count;
+      count.name = QObject::tr("Hidden", "threaded joints not listed");
+      count.value = QString::number(hiddenJoints);
+      joints.values.push_back(std::move(count));
+    }
+  }
+  log << jointLog;
+  addGroup(std::move(joints));
   result.log = log.join(QStringLiteral("; "));
   return result;
 }

@@ -10,11 +10,10 @@
 # replaced the replay). Every item parametric with no retry on the file's
 # state, every modelling input read, each item within 4.3e-5 of its
 # history state. The body is the file's within 4.3e-5 in volume and 0.0006
-# mm (77 faces against the file's 76: the rim's rounding #9 is split where
-# the replay's disc has its seam, which the file's has elsewhere).
-# Final body against the stored one (mitcad#4794): that seam split is the
-# one face more.
-face difference: 1
+# mm. It had 77 faces against the file's 76 (mitcad#4794): the rim's
+# rounding #9 was split where the replay's disc has its seam, which the
+# file's has elsewhere. It has the file's 76 in the reports of 23.12.2026
+# of both check machines: the row allows no face difference.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14
 volume tolerance: 1e-4
 # Check time (mitcad#4837): the median of its five runs in the bundle

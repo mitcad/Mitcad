@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewCube.cpp app/view/ViewCube.hpp
 # check-all sources: app/view/CubeBody.cpp app/view/CubeBody.hpp app/view/ViewController.cpp
-# check-all sources: app/view/CubeBodyKeep.cpp app/view/CubeBodyKeep.hpp
+# check-all sources: app/view/CubeBodyKeep.cpp app/view/CubeBodyKeep.hpp app/view/CubeBodyChoice.cpp app/view/CubeBodyChoice.hpp
 # check-all sources: app/MainWindow.cpp app/WindowManager.cpp tools/ui-scripts/cube-body-kept.json
 # check-all sources: tools/ui-scripts/cube-body-kept.mitcad-ui
 # check-all sources: tools/ui-scripts/cube-body-kept-restart.mitcad-ui

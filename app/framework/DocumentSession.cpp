@@ -19,8 +19,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
+#include <QScopedValueRollback>
+#include <QStringList>
 #include <QtLogging>
 
+#include "../files/NewDesignMaterial.hpp"
 #include "AppSettings.hpp"
 #include "BusyTurns.hpp"
 #include "CommandSession.hpp"
@@ -151,16 +154,21 @@ rust::Box<Document> newDesignDocument() {
   const QString display = newDesignSketchDisplayText();
   // Its Component1:1 grounded by Ground first component (mitcad#6033).
   const bool groundFirst = GeneralSettings::load().groundFirstComponent;
-  rust::Box<Document> document = [&units, &display, groundFirst] {
+  // Its root's default material (mitcad#6570).
+  const QString material = newDesignMaterialKey();
+  rust::Box<Document> document = [&units, &display, groundFirst, &material] {
     try {
       return new_design_document_with(rustStr(units.toUtf8()), rustStr(QByteArray()), rustStr(display.toUtf8()),
-                                      groundFirst);
+                                      groundFirst, rustStr(material.toUtf8()));
     } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("The new design's sketch display was not taken: %1").arg(errorText(e));
+      qWarning().noquote() << QStringLiteral("The new design's preferences were not taken: %1").arg(errorText(e));
       return new_design_document_in(rustStr(units.toUtf8()));
     }
   }();
   qInfo().noquote() << QStringLiteral("New design sketch display: %1").arg(display);
+  if (material != GeneralSettings::steelMaterial()) {
+    qInfo().noquote() << QStringLiteral("New design with the default material %1").arg(material);
+  }
   showNewDesignOrigin(*document);
   return document;
 }
@@ -414,6 +422,7 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
   const auto posted = std::chrono::steady_clock::now();
   std::chrono::steady_clock::duration workerQueued{};
   std::chrono::steady_clock::duration workerWork{};
+  double workerWaited = -1.0; // for a processor, in ms (mitcad#4899); -1: not known
   if (computeInline()) {
     try {
       job(state);
@@ -425,19 +434,26 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
     // For tests, a job made longer after its work (MITCAD_TEST_JOB_SLEEP_MS).
     const int extraMs = testJobSleep(label);
     const auto hold = label == QStringLiteral("edit_feature") ? m_testHoldEdit : nullptr;
-    m_worker->post([&job, &state, hold, extraMs, posted, &workerQueued, &workerWork] {
+    m_worker->post([&job, &state, hold, extraMs, posted, &workerQueued, &workerWork, &workerWaited] {
       while (hold && hold->load() && !state.control().is_cancelled()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
       const auto began = std::chrono::steady_clock::now();
       workerQueued = began - posted;
+      const double waitedFrom = timingLogged() ? processorWaitMs() : -1.0;
+      const auto worked = [began, waitedFrom, &workerWork, &workerWaited] {
+        workerWork = std::chrono::steady_clock::now() - began;
+        if (const double waitedTo = waitedFrom >= 0.0 ? processorWaitMs() : -1.0; waitedTo >= 0.0) {
+          workerWaited = waitedTo - waitedFrom;
+        }
+      };
       try {
         job(state);
       } catch (...) {
-        workerWork = std::chrono::steady_clock::now() - began;
+        worked();
         throw; // to take()
       }
-      workerWork = std::chrono::steady_clock::now() - began;
+      worked();
       if (extraMs > 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(extraMs));
       }
@@ -496,11 +512,15 @@ bool DocumentSession::runJob(const QString& label, const QString& stage, const J
   }
   if (timingLogged()) {
     // Each job's own time next to the caller's "Timing command" line, which
-    // includes the wait.
-    qDebug().noquote() << QStringLiteral("Timing worker: %1 ms, %2 (began after %3 ms)")
+    // includes the wait; with what a loaded machine kept the worker waiting
+    // for a processor, where the system tells it (mitcad#4899).
+    const QString waited = workerWaited >= 0.0 ? QStringLiteral(", waited for a processor %1 ms").arg(workerWaited, 0, 'f', 2)
+                                               : QString();
+    qDebug().noquote() << QStringLiteral("Timing worker: %1 ms, %2 (began after %3 ms%4)")
                               .arg(inMs(workerWork), 0, 'f', 2)
                               .arg(label)
-                              .arg(inMs(workerQueued), 0, 'f', 2);
+                              .arg(inMs(workerQueued), 0, 'f', 2)
+                              .arg(waited);
   }
   if (error) {
     std::rethrow_exception(error);
@@ -546,7 +566,7 @@ void DocumentSession::noteModelChange() {
   m_keptReads.answers.clear();
 }
 
-std::optional<QJsonValue> DocumentSession::keptRead(const QByteArray& request) const {
+std::optional<QueryAnswer> DocumentSession::keptRead(const QByteArray& request) const {
   if (busy() || m_keptReads.changes != m_modelChanges || m_keptReads.document != &*m_state.document) {
     return std::nullopt;
   }
@@ -557,7 +577,7 @@ std::optional<QJsonValue> DocumentSession::keptRead(const QByteArray& request) c
   return kept.value();
 }
 
-void DocumentSession::keepRead(const QByteArray& request, const QJsonValue& answer) {
+void DocumentSession::keepRead(const QByteArray& request, const QueryAnswer& answer) {
   if (busy()) {
     return; // read while a job may change the document: not kept
   }
@@ -570,21 +590,44 @@ void DocumentSession::keepRead(const QByteArray& request, const QJsonValue& answ
   m_keptReads.answers.insert(request, answer);
 }
 
+std::optional<CommandContext::ModelState> DocumentSession::modelState() const {
+  if (busy()) {
+    return std::nullopt;
+  }
+  return CommandContext::ModelState{&*m_state.document, m_modelChanges};
+}
+
 bool DocumentSession::refreshReadsCurrent() const {
   return !busy() && m_refreshReadsAt != 0 && m_refreshReadsAt == m_modelChanges &&
          m_refreshReadsOf == &*m_state.document;
 }
 
-namespace {
-
-// Whether the window refreshes everything after the command (a roll of the
-// timeline), so that its job reads the profiles the refresh shows
-// (DocumentSession::profilesRead, mitcad#5649).
-bool readsProfilesAfter(const QString& name) {
-  return name == QStringLiteral("set_marker") || name == QStringLiteral("undo") || name == QStringLiteral("redo");
+// Whether the window refreshes everything right after the command (a roll of
+// the timeline, an edit), so that its job reads what the refresh shows
+// (DocumentSession::profilesRead, mitcad#5649; RefreshReads, mitcad#5714,
+// mitcad#6624).
+bool DocumentSession::readsRefreshAfter(const QString& name, AfterCommand after) {
+  if (!meshesForDisplay(name)) {
+    return false;
+  }
+  switch (after) {
+  case AfterCommand::Refresh:
+    return true;
+  case AfterCommand::Step:
+  case AfterCommand::LastStep:
+    return false;
+  case AfterCommand::Unsaid:
+    break;
+  }
+  static const QStringList followed{QStringLiteral("set_marker"),   QStringLiteral("undo"),
+                                    QStringLiteral("redo"),         QStringLiteral("add_feature"),
+                                    QStringLiteral("edit_feature"), QStringLiteral("merge_undo")};
+  return followed.contains(name);
 }
 
-} // namespace
+bool DocumentSession::keepsFlatPatterns(const QString& name, AfterCommand after) {
+  return meshesForDisplay(name) && after != AfterCommand::Step;
+}
 
 QJsonObject DocumentSession::command(const QJsonObject& request) {
   const QString name = request.value(QStringLiteral("cmd")).toString();
@@ -595,13 +638,15 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   timing.setDetail(name);
   // The bodies the view will draw are meshed in the job (meshesForDisplay).
   const bool display = meshesForDisplay(name);
-  // The profiles the refresh after a roll of the timeline reads (mitcad#5649).
-  const bool profiles = readsProfilesAfter(name);
+  // The profiles the refresh after a roll of the timeline or an edit reads
+  // (mitcad#5649, mitcad#6624).
+  const bool profiles = readsRefreshAfter(name, m_afterCommand);
+  const bool flats = keepsFlatPatterns(name, m_afterCommand);
   const QByteArray profilesJson = profiles ? compactJson(profilesRead()) : QByteArray();
-  std::optional<QJsonArray> profilesAnswer;
+  std::optional<QueryAnswer> profilesAnswer;
   // And what else that refresh reads (mitcad#5714), asked while the
   // document is still this thread's.
-  const RefreshReads refreshReads = profiles && m_refreshReads ? m_refreshReads() : RefreshReads{};
+  const RefreshReads refreshReads = profiles && m_refreshReads ? m_refreshReads(name) : RefreshReads{};
   bool refreshRead = false;
   // This job's start counts one change; another one by the time the read is
   // kept (a job started at this one's end) and the read is not kept.
@@ -614,14 +659,22 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
                             ? QStringLiteral("export plan")
                             : name;
   DisplayMeshing meshing;
-  const bool done = runJob(label, commandStage(name), [&document, &json, &answer, display, &meshing, &profilesJson,
-                                                       &profilesAnswer, &refreshReads, &refreshRead](ModelJob& job) {
+  const QScopedValueRollback<bool> drawsBodies(m_jobDrawsBodies, display);
+  const bool done = runJob(label, commandStage(name), [&document, &json, &answer, display, flats, &meshing,
+                                                       &profilesJson, &profilesAnswer, &refreshReads,
+                                                       &refreshRead](ModelJob& job) {
     // The bodies as the view shows them before the command: the meshes of
     // the faces it leaves as they were (mitcad#635).
     const DisplayShapes before = display ? shownBodyShapes(document) : DisplayShapes();
     {
       const AttachedJob attached(document, job);
       answer = document.command(rustStr(json));
+      // The Flat Patterns it changed (mitcad#6624), which the refresh's
+      // `sheet_bodies` query would unfold on the window's thread; a cancel
+      // keeps none, and the query works them out.
+      if (flats) {
+        document.keep_flat_patterns();
+      }
     }
     const DisplayShapes shown = display ? shownBodyShapes(document) : DisplayShapes();
     // The profiles read (mitcad#5649) on a thread of its own while this one
@@ -629,15 +682,15 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
     // shapes only, never the document: from here until the read is taken
     // below, only that thread uses the document. Left unread (empty) when
     // the model refuses it.
-    std::future<std::optional<QJsonArray>> reading;
+    std::future<std::optional<QueryAnswer>> reading;
     if (!profilesJson.isEmpty()) {
       const Document* reader = &document;
-      reading = std::async(std::launch::async, [reader, &profilesJson, &refreshReads]() -> std::optional<QJsonArray> {
-        std::optional<QJsonArray> listed;
+      reading = std::async(std::launch::async, [reader, &profilesJson, &refreshReads]() -> std::optional<QueryAnswer> {
+        std::optional<QueryAnswer> listed;
         try {
-          const QJsonDocument read = parseJson(reader->query(rustStr(profilesJson)));
-          if (read.isArray()) {
-            listed = read.array();
+          QueryAnswer read = answerOf(reader->query(rustStr(profilesJson)));
+          if (read.value.isArray()) {
+            listed = std::move(read);
           }
         } catch (const std::exception&) {
           return std::nullopt;
@@ -681,7 +734,7 @@ QJsonObject DocumentSession::command(const QJsonObject& request) {
   if (profilesAnswer && m_modelChanges == changesBefore + 1) {
     // For the refresh that follows (MainWindow::query), while nothing else
     // changes the document.
-    keepRead(profilesJson, QJsonValue(*profilesAnswer));
+    keepRead(profilesJson, *profilesAnswer);
     if (refreshRead) {
       // Until the event loop turns: only the caller's own refresh takes them.
       m_refreshReadsAt = m_modelChanges;
@@ -745,12 +798,17 @@ bool DocumentSession::commandAsync(const QJsonObject& request, QObject* context,
   auto meshing = std::make_shared<DisplayMeshing>();
   const bool failForTest = !busy() && name == m_testFailCommand;
   if (failForTest) { m_testFailCommand.clear(); }
-  return startAsync(name, commandStage(name), [document, json, result, display, meshing, failForTest](ModelJob& job) {
+  const bool flats = keepsFlatPatterns(name, m_afterCommand);
+  return startAsync(name, commandStage(name), [document, json, result, display, flats, meshing,
+                                               failForTest](ModelJob& job) {
     if (failForTest) { throw std::runtime_error("Injected recovery command failure."); }
     const DisplayShapes before = display ? shownBodyShapes(*document) : DisplayShapes();
     {
       const AttachedJob attached(*document, job);
       result->answer = parseObject(document->command(rustStr(json)));
+      if (flats) {
+        document->keep_flat_patterns(); // as command()'s (mitcad#6624)
+      }
     }
     if (display) {
       const DisplayShapes shown = shownBodyShapes(*document);
@@ -1024,6 +1082,8 @@ bool DocumentSession::queriesAsync(const QString& label, const QVector<QJsonObje
 bool DocumentSession::readsGiveWay() const {
   return m_async && m_async->givesWayToAll && m_job == &m_async->job;
 }
+
+bool DocumentSession::holdsModel() const { return busy() && (!readsGiveWay() || m_async->yielding); }
 
 bool DocumentSession::refusesReads() const {
   if (!busy()) {

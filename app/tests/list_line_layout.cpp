@@ -237,9 +237,15 @@ void layoutTests() {
   }
 
   // A value hidden: left out of every arrangement.
+  const int stackedHeight = line->heightForWidth(stackedWidth);
+  const int underHeight = line->heightForWidth(underWidth);
   values[2].label->hide();
   values[2].field->hide();
   CHECK(line->oneLineWidth() < oneLine, QStringLiteral("%1 with Radius hidden, %2 with it").arg(line->oneLineWidth()).arg(oneLine));
+  CHECK(line->heightForWidth(stackedWidth) < stackedHeight,
+        QStringLiteral("stacked: %1 high with Radius hidden, %2 with it").arg(line->heightForWidth(stackedWidth)).arg(stackedHeight));
+  CHECK(line->heightForWidth(underWidth) < underHeight,
+        QStringLiteral("under: %1 high with Radius hidden, %2 with it").arg(line->heightForWidth(underWidth)).arg(underHeight));
   host.hide();
 }
 

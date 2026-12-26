@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters shows the user parameters of a linked skeleton in a
+# read-only group named after the linked component (mitcad#6566, cloud
+# report #2431), on a part that links Common.mitcad (Width = 400 mm in the
+# group Frame, Height = 300 mm) and has a user parameter Half = Width / 2:
+#   1. User Parameters: the group Common with Frame in it, Half after them
+#      directly under User Parameters; Width and Height name the component
+#      they come from in their tooltips.
+#   2. Height is not edited, renamed or deleted, and Edit Formula is
+#      disabled for it; its row stays as it was.
+#   3. The group closes and opens; F2 does not rename it.
+#   4. The formula of Half: typing He lists Height with its component.
+#   5. OK closes the dialog.
+# Run by tools/ui-parameters-linked-group-test.sh (Linux), once in each
+# layout.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+# 1. The group and its rows.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Common[]] [[]Common/Frame[]] Width [[]Common[]] Height [[]User Parameters[]] Half [[]Model Parameters[]]'
+wait-log '^Parameters group Common at '
+wait-idle
+expect-parameter-cell Width 0 '^Width$' visible
+expect-parameter-cell Width 2 '^400$' visible
+expect-parameter-cell Height 4 '^Overall height$' visible
+expect-parameter-tooltip Width 0 '^Width follows Width of the linked component Common$'
+expect-parameter-tooltip Height 0 '^Height follows Height of the linked component Common$'
+expect-parameter-tooltip Half 0 '^$'
+
+# 2. Read only: its expression, its name, its row.
+mark
+click-parameter Height 2
+expect-widget-property parametersFormula enabled false
+key F2
+wait-log "^Parameter Height is a linked design's: not edited$"
+expect-parameter-cell Height 2 '^300$' visible
+mark
+dblclick-parameter Height 0
+wait-log "^Parameter Height is a linked design's: not edited$"
+focus-widget parametersTable
+key Delete
+wait-idle
+expect-parameter-cell Height 0 '^Height$' visible
+click-parameter Half 2
+expect-widget-property parametersFormula enabled true
+
+# 3. The group closed and opened; not renamed.
+mark
+dialog-click-logged '^Parameters group Common at '
+focus-widget parametersTable
+key F2
+key left
+wait-log '^Parameters group linked group Common collapsed$'
+wait-log '^Parameters order: [^;]+; collapsed Common'
+expect-never '^Editing parameter group '
+mark
+key right
+wait-log '^Parameters group linked group Common expanded$'
+wait-idle
+
+# 4. Suggested by name in a formula, with the component beside it.
+mark
+click-parameter Half 2
+key F2
+wait-log '^Editing parameter Half expression$'
+key ctrl+a
+type 'He'
+wait-log '^Parameter suggestions for Half expression "He": Height \[from Common\]'
+key Escape
+wait-log '^Parameter suggestions closed for Half expression [(]Esc[)]$'
+key Escape
+wait-idle
+expect-parameter-cell Half 2 '^Width / 2$' visible
+
+# 5. Closed.
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+expect-never 'TestDriver: FAIL'
+quit

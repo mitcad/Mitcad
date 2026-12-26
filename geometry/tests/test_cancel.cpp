@@ -23,8 +23,11 @@
 
 #include "../src/util.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/sketch_ref.hpp"
+#include "mitcad/geometry/thread.hpp"
 
 namespace test {
 namespace {

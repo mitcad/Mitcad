@@ -141,7 +141,7 @@ expect-log 'Create Drawing dialog opened'
 native-pointer-button '^OK$'
 focus-main
 expect-log 'Drawing created: D1 '
-expect-log 'Ribbon tabs: DRAWING \(shown DRAWING\)'
+expect-log 'Ribbon tabs: DRAWING, DRAFTING \(shown DRAWING\)'
 expect-log 'Native workspaces: Drawing \(shown Drawing\)'
 expect-log 'Native cards: Browser only \(a drawing is open\)'
 expect-native-visible native.ribbon.drawing.close true

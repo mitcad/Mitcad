@@ -377,6 +377,7 @@ void gestureTests() {
   QMenu popup;
   popup.addAction(QStringLiteral("Entry"));
   popup.popup(QPoint(0, 0));
+  CHECK(QApplication::activePopupWidget() == &popup);
   if (QApplication::activePopupWidget() == &popup) {
     altDown();
     CHECK(!reveal.altPressedAlone());

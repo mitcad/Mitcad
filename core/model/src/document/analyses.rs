@@ -32,6 +32,7 @@ use serde_json::{Value, json};
 use super::{Document, ModelError, invalid};
 use crate::analysis;
 use crate::datum::{ANGULAR, DatumAxis, DatumPlane, OriginDatum, Vec3};
+use crate::exchange::Refinement;
 use crate::features::geom_ref::GeomRef;
 use crate::features::{OccurrencePath, is_false};
 use crate::ids::{BodyUid, ComponentUid};
@@ -153,6 +154,19 @@ pub struct InterferenceAnalysis {
     /// The bodies checked against each other; none: every body.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bodies: Vec<InterferenceBody>,
+    /// Mating cosmetic threads are recognised (mitcad#6575): what they
+    /// overlap by design is no interference. On without it (checks kept
+    /// before it).
+    #[serde(default = "threads_on", skip_serializing_if = "is_on")]
+    pub threads: bool,
+}
+
+fn threads_on() -> bool {
+    true
+}
+
+fn is_on(threads: &bool) -> bool {
+    *threads
 }
 
 /// A body of an interference check (mitcad#2685): `"F2.b0"` in files and
@@ -358,6 +372,16 @@ pub struct DraftAnalysis {
     /// The least draft a face needs, degrees, 0 to less than 90.
     #[serde(default = "default_draft_angle")]
     pub angle: f64,
+    /// How finely the bodies are meshed for the classes (mitcad#6673): a
+    /// preset, or a surface deviation (mm) and a normal deviation
+    /// (radians) of its own ([`check_draft_refinement`]). Medium, the mesh
+    /// every analysis had before it could be chosen, is not written.
+    #[serde(default, skip_serializing_if = "is_medium")]
+    pub refinement: Refinement,
+}
+
+fn is_medium(refinement: &Refinement) -> bool {
+    *refinement == Refinement::default()
 }
 
 impl DraftAnalysis {
@@ -366,8 +390,45 @@ impl DraftAnalysis {
         if self.bodies.is_empty() {
             return Err("the draft analysis needs a body".to_owned());
         }
-        check_draft_angle(self.angle)
+        check_draft_angle(self.angle)?;
+        check_draft_refinement(&self.refinement)
     }
+}
+
+/// The surface deviations a Draft Analysis' own refinement takes, mm, and
+/// its normal deviations, degrees (mitcad#6673): Save As Mesh's.
+pub const DRAFT_DEVIATIONS: (f64, f64) = (0.0001, 100.0);
+pub const DRAFT_NORMAL_DEVIATIONS: (f64, f64) = (0.5, 90.0);
+
+/// Why a refinement is not one a Draft Analysis takes (mitcad#6673): its own
+/// tolerances from [`DRAFT_DEVIATIONS`] and [`DRAFT_NORMAL_DEVIATIONS`], and
+/// nothing else of an exported mesh (its longest edge, a face's triangles).
+pub fn check_draft_refinement(refinement: &Refinement) -> Result<(), String> {
+    let Refinement::Custom(own) = refinement else {
+        return Ok(());
+    };
+    let (least, most) = DRAFT_DEVIATIONS;
+    if !(least..=most).contains(&own.deviation) {
+        return Err(format!(
+            "the surface deviation must be from {least} to {most} mm, got {}",
+            own.deviation
+        ));
+    }
+    // An angle given in degrees comes back from radians a rounding off.
+    let degrees = own.angle.to_degrees();
+    let (least, most) = DRAFT_NORMAL_DEVIATIONS;
+    if !(least - 1e-9..=most + 1e-9).contains(&degrees) {
+        return Err(format!(
+            "the normal deviation must be from {least} to {most} degrees, got {degrees}"
+        ));
+    }
+    if own.max_edge != 0.0 || own.face_triangles != 0 {
+        return Err(
+            "a draft analysis' refinement has a surface deviation and a normal deviation only"
+                .to_owned(),
+        );
+    }
+    Ok(())
 }
 
 /// Why a draft angle (degrees) is not one: from 0 to less than 90.

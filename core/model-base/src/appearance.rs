@@ -102,6 +102,13 @@ pub struct Appearance {
     /// Written only when set: older versions refuse the field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub class: Option<MaterialClass>,
+    /// A filament's colour that a slicer keeps with its alpha
+    /// (`#RRGGBBAA`, mitcad#6675): the slicer gets the display colour and
+    /// the opacity as eight digits ([`Appearance::filament_colour`]), also
+    /// when it is opaque (`FF`). False: six digits, whatever the opacity.
+    /// Written only when true: older versions refuse the field.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub filament_rgba: bool,
 }
 
 /// An image for an appearance's base colour (PNG or JPEG), and the other
@@ -751,11 +758,33 @@ impl Default for Appearance {
             opacity: 1.0,
             texture: None,
             class: None,
+            filament_rgba: false,
         }
     }
 }
 
 impl Appearance {
+    /// The alpha byte a filament of this look has in a slicer's colour
+    /// (mitcad#6675): its opacity, when its colour is kept with one
+    /// ([`Appearance::filament_rgba`]).
+    pub fn filament_alpha(&self) -> Option<u8> {
+        self.filament_rgba
+            .then(|| (self.opacity.clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+
+    /// The colour a filament of this look prints in, as slicers write it:
+    /// `#RRGGBB` of its display colour, or `#RRGGBBAA` with its opacity
+    /// when its colour is kept with an alpha (mitcad#6675).
+    pub fn filament_colour(&self) -> String {
+        let [r, g, b] = self
+            .display_color()
+            .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
+        match self.filament_alpha() {
+            Some(a) => format!("#{r:02X}{g:02X}{b:02X}{a:02X}"),
+            None => format!("#{r:02X}{g:02X}{b:02X}"),
+        }
+    }
+
     /// The colour the shaded view and exports give the body where they do
     /// not draw its texture: its base colour, times its texture's tint
     /// (mitcad#3712) in linear light where it has one.
@@ -850,6 +879,9 @@ pub struct AppearanceChange {
     /// kept as none.
     #[serde(default, deserialize_with = "present")]
     pub class: Option<Option<MaterialClass>>,
+    /// Whether a slicer gets its colour with its opacity as alpha
+    /// ([`Appearance::filament_rgba`], mitcad#6675).
+    pub filament_rgba: Option<bool>,
 }
 
 /// A field that is there, also as null (`Some(None)`).
@@ -894,6 +926,7 @@ impl AppearanceChange {
         if let Some(class) = self.class {
             appearance.class = class.filter(|c| *c != MaterialClass::Other);
         }
+        set(&mut appearance.filament_rgba, &self.filament_rgba);
     }
 }
 
@@ -1309,6 +1342,37 @@ mod tests {
         let stone =
             serde_json::from_value::<AppearanceChange>(serde_json::json!({"class": "stone"}));
         assert!(stone.is_err());
+    }
+
+    /// mitcad#6675: a filament's colour has its alpha only when it is kept
+    /// with one, opaque (`FF`) and invisible (`00`) ones too; the field is
+    /// written only when set.
+    #[test]
+    fn a_filament_colour_has_its_alpha_only_when_it_is_kept_with_one() {
+        let mut look = Appearance {
+            id: "clear".to_owned(),
+            name: "Clear".to_owned(),
+            base_color: [245.0 / 255.0, 219.0 / 255.0, 171.0 / 255.0],
+            opacity: 128.0 / 255.0,
+            ..Appearance::default()
+        };
+        assert_eq!(look.filament_colour(), "#F5DBAB");
+        assert_eq!(look.filament_alpha(), None);
+        let text = serde_json::to_value(&look).unwrap();
+        assert!(text.get("filament_rgba").is_none(), "{text}");
+        let change: AppearanceChange =
+            serde_json::from_value(serde_json::json!({"filament_rgba": true})).unwrap();
+        change.apply_to(&mut look);
+        assert_eq!(look.filament_colour(), "#F5DBAB80");
+        let text = serde_json::to_value(&look).unwrap();
+        assert_eq!(text["filament_rgba"], true);
+        assert_eq!(serde_json::from_value::<Appearance>(text).unwrap(), look);
+        // Every alpha byte is the opacity's again.
+        for alpha in 0..=255u8 {
+            look.opacity = f64::from(alpha) / 255.0;
+            assert_eq!(look.filament_alpha(), Some(alpha));
+        }
+        assert_eq!(look.filament_colour(), "#F5DBABFF");
     }
 
     /// mitcad#1133: the basic filament colours are FDM Plastic, each with

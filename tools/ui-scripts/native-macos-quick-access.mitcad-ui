@@ -6,7 +6,7 @@ wait-idle
 expect-ever 'Native UI: AppKit shell with embedded OCCT viewport'
 native-resize 1440 900
 
-# The default commands in menu order, after the workspace tabs.
+# The default commands in their order, after the workspace tabs.
 expect-ever '^Native quick access: file\.new_design, file\.open, file\.save, file\.design_properties, file\.print, tools\.preferences$'
 expect-native-visible native.quickAccess.file.new_design true
 expect-native-visible native.quickAccessHairline true
@@ -25,15 +25,22 @@ expect-log 'Visibility Root/Origin: shown'
 expect-native-enabled native.quickAccess.file.save true
 wait-log '^Native quick access file\.save enabled: Save \(.+\)$'
 
-# View › Look At checked in the group's menu: a button more, in the menus'
-# order before Preferences, kept in the settings.
+# View › Look At checked in the group's menu: a button more, at the
+# group's end, kept in the settings.
 mark
 native-popup native.quickAccessMenu 'View/Look At'
-wait-log '^Native quick access menu: File \| Edit \| View \| Tools \| Reset to Default \| Hide Quick-Access Toolbar$'
+wait-log '^Native quick access menu: File \| Edit \| View \| Tools \| Move Button Left \| Move Button Right \| Reset to Default \| Hide Quick-Access Toolbar$'
 wait-log '^Quick access added view\.look_at$'
-wait-log '^Native quick access: file\.new_design, .*file\.save, .*view\.look_at, tools\.preferences$'
+wait-log '^Native quick access: file\.new_design, .*file\.save, .*tools\.preferences, view\.look_at$'
 expect-native-visible native.quickAccess.view.look_at true
 screenshot '${MITCAD_TEST_SHOTS}/quick-access.png'
+
+# Look At moved one place left from the group's menu (mitcad#6694): the
+# buttons in the saved order.
+mark
+native-popup native.quickAccessMenu 'Move Button Left/Look At'
+wait-log '^Quick access moved view\.look_at: .*view\.look_at, tools\.preferences$'
+wait-log '^Native quick access: file\.new_design, .*file\.save, .*view\.look_at, tools\.preferences$'
 
 # Reset to Default: the default set again.
 mark
@@ -57,7 +64,7 @@ expect-native-visible native.quickAccess.file.save true
 # group, its ⋮ too, hidden from the shared setting.
 mark
 native-popup native.quickAccessMenu 'Hide Quick-Access Toolbar'
-wait-log '^Native quick access menu: File \| Edit \| View \| Tools \| Reset to Default \| Hide Quick-Access Toolbar$'
+wait-log '^Native quick access menu: File \| Edit \| View \| Tools \| Move Button Left \| Move Button Right \| Reset to Default \| Hide Quick-Access Toolbar$'
 wait-log '^Hide Quick-Access Toolbar chosen$'
 wait-log '^Native quick access hidden$'
 expect-native-visible native.quickAccessMenu false

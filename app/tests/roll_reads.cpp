@@ -13,6 +13,7 @@
 #include <stdexcept>
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -39,6 +40,11 @@ QJsonObject profile(const QString& sketch, const QString& region, const QString&
                      {QStringLiteral("region"), region},
                      {QStringLiteral("hash"), hash},
                      {QStringLiteral("consumed"), consumed}};
+}
+
+// A list as the model's answer, with its text.
+QueryAnswer answered(const QJsonArray& list) {
+  return {list, QJsonDocument(list).toJson(QJsonDocument::Compact)};
 }
 
 // A model with the sketches F1 and F2, the marker before F3: F3's `sketch`
@@ -115,7 +121,8 @@ void readTests() {
   reads.sketches.append({QStringLiteral("F3"), true});
   reads.sketches.append({QStringLiteral("F2"), false});
   QStringList given;
-  reads.read(model, QJsonArray{profile(QStringLiteral("F1"), QStringLiteral("r"), QStringLiteral("h"), false)},
+  reads.read(model,
+             answered(QJsonArray{profile(QStringLiteral("F1"), QStringLiteral("r"), QStringLiteral("h9"), false)}),
              [&given](const QString& uid, const QJsonObject& sketch) {
                given << uid + QLatin1Char('=') + sketch.value(QStringLiteral("uid")).toString();
              });
@@ -123,6 +130,9 @@ void readTests() {
   CHECK(reads.snapshot && reads.snapshot->features.size() == 3 && reads.snapshot->marker == 2);
   // The snapshot took the profiles it was given.
   CHECK(!model.asked.contains(QStringLiteral("profiles")));
+  // Their text among them, without the hashes (mitcad#6624).
+  const QByteArray region = R"("region":"r")";
+  CHECK(reads.snapshot && reads.snapshot->key.contains(region) && !reads.snapshot->key.contains("h9"));
   CHECK((given == QStringList{QStringLiteral("F1=F1"), QStringLiteral("F2=F2")}));
   CHECK(reads.sketchAnswers.size() == 2);
   CHECK(!reads.sketchAnswers.contains(QStringLiteral("F3")));
@@ -132,7 +142,7 @@ void refusedSnapshotTests() {
   const RolledModel model(true);
   RollReads reads;
   reads.sketches.append({QStringLiteral("F1"), false});
-  reads.read(model, QJsonArray(), {});
+  reads.read(model, answered(QJsonArray()), {});
   CHECK(!reads.snapshot.has_value());
   CHECK(reads.sketchAnswers.contains(QStringLiteral("F1")));
 }

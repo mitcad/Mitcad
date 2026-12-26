@@ -9,12 +9,12 @@ use mitcad_model_api::DocumentApi;
 /// hole on the edge between its top and its side at y = 0, and that
 /// hole's definition.
 fn hole_on_the_edge(extra: Value) -> (Value, DesignReport) {
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     // The side faces get their planes (the mock's `side_planes`).
-    kernel.mock.measures_selections.set(true);
+    kernel.measures_selections.set(true);
     let mut detail = json!({
         "holeType": "SimpleHoleType",
         "holeDiameter": param("d6", "2 mm", 0.2, "mm"),
@@ -147,9 +147,10 @@ fn a_hole_up_to_a_face_ends_at_that_face() {
 /// before.
 #[test]
 fn a_flat_hole_up_to_a_face_ends_on_it() {
-    let up_to = |marked: bool, flat: bool| {
+    let up_to = |marked: bool| {
         let mut extra = json!({
             "_ipt_direction": [0.0, 0.0, 1.0],
+            "tipAngle": param("d9", "180 deg", std::f64::consts::PI, "deg"),
             "extentDefinition": {"_type": "ToEntityExtentDefinition", "entity": {
                 "kind": "face", "objectType": "BRepFace",
                 "geometry": {"type": "Plane", "origin": [1.0, 1.0, 0.0],
@@ -158,12 +159,9 @@ fn a_flat_hole_up_to_a_face_ends_on_it() {
         if marked {
             extra["extentDefinition"]["_ipt_end_on_face"] = json!(true);
         }
-        if flat {
-            extra["tipAngle"] = param("d9", "180 deg", std::f64::consts::PI, "deg");
-        }
         extra
     };
-    let (hole, report) = hole_on_the_edge(up_to(true, true));
+    let (hole, report) = hole_on_the_edge(up_to(true));
     assert_eq!(
         report.items[2].outcome,
         Outcome::Parametric,
@@ -172,11 +170,10 @@ fn a_flat_hole_up_to_a_face_ends_on_it() {
     );
     assert_eq!(hole["extent"]["type"], "to_object", "{hole}");
     assert_eq!(hole["extent"]["follow"], true, "{hole}");
-    for (marked, flat) in [(false, true), (true, false)] {
-        let (hole, _) = hole_on_the_edge(up_to(marked, flat));
-        assert_eq!(hole["extent"]["type"], "to_object", "{hole}");
-        assert!(hole["extent"].get("follow").is_none(), "{hole}");
-    }
+    // (The marked hole with a drill point: the test after this one.)
+    let (hole, _) = hole_on_the_edge(up_to(false));
+    assert_eq!(hole["extent"]["type"], "to_object", "{hole}");
+    assert!(hole["extent"].get("follow").is_none(), "{hole}");
 }
 
 /// An `.ipt` hole with a drill point up to a planar face that leans off its
@@ -219,9 +216,9 @@ fn a_pointed_hole_up_to_a_slanted_face_ends_on_it_first() {
 #[test]
 fn an_ipt_pattern_tries_identical_copies_first() {
     let compute = |mark: bool| {
-        let kernel = TestKernel {
+        let kernel = MockKernel {
             face_listing: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         };
         let mut pattern = json!({
             "inputEntities": [{"kind": "feature", "objectType": "HoleFeature",
@@ -274,4 +271,90 @@ fn an_ipt_pattern_tries_identical_copies_first() {
     };
     assert_eq!(compute(true), "identical");
     assert_eq!(compute(false), "adjust");
+}
+
+/// An `.ipt` hole on sketch points where no planar face faces its
+/// direction starts on its sketch (mitcad#6209: drilled from the plane
+/// through a shaft's axis out through its wall, it was taken from a keyway
+/// on its way, and a circular pattern's copy stopped short of the bore):
+/// on the sketch's points by their ids, turned round where the direction
+/// runs against the sketch's normal. A face that faces the direction is
+/// taken first, as before.
+#[test]
+fn a_hole_without_a_face_starts_on_its_sketch() {
+    let on_points = |direction: [f64; 3]| {
+        hole_on_the_edge(json!({
+            "position": [4.0, 2.0, 0.0],
+            "_f3d_positions": [[4.0, 2.0, 0.0]],
+            "_ipt_direction": direction,
+            "_ipt_sketch": {"timeline_index": 0, "points": ["p2"]}
+        }))
+    };
+    // The box's bottom lies in the sketch's plane and faces -z.
+    let (hole, _) = on_points([0.0, 0.0, -1.0]);
+    assert_eq!(hole["placement"]["type"], "face", "{hole}");
+    // Nothing there faces +z, the sketch's normal.
+    let (hole, _) = on_points([0.0, 0.0, 1.0]);
+    let placement = &hole["placement"];
+    assert_eq!(placement["type"], "sketch_points", "{hole}");
+    assert_eq!(placement["sketch"], "F1", "{hole}");
+    assert_eq!(
+        placement["points"].as_array().map(Vec::len),
+        Some(1),
+        "{hole}"
+    );
+    assert_ne!(hole["flip"], json!(true), "{hole}");
+    // Along the sketch's plane: no hole on it; the first face through the
+    // point, as before.
+    let (hole, _) = on_points([0.6, 0.8, 0.0]);
+    assert_eq!(hole["placement"]["type"], "face", "{hole}");
+}
+
+/// An `.ipt` surface extruded through all (`_ipt_spans_part`, mitcad#6209)
+/// reaches from one end of the part to the other: here from its sketch, in
+/// the plane of the box's bottom, up to the box's top face, not past it as
+/// MitCad's own through all.
+#[test]
+fn a_surface_through_all_ends_at_the_parts_ends() {
+    let kernel = MockKernel {
+        face_listing: true,
+        ..replay_kernel()
+    };
+    kernel.measures_selections.set(true);
+    let mut surface = extrude(2, 0, "NewBodyFeatureOperation", "d4");
+    surface["detail"]["isSolid"] = json!(false);
+    surface["detail"]["extentOne"] = json!({"_type": "ThroughAllExtentDefinition"});
+    surface["detail"]["_ipt_spans_part"] = json!(true);
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        surface,
+    ];
+    let mut doc = Document::new(kernel);
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    assert_eq!(
+        report.items[2].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let feature: Value =
+        serde_json::from_str(&doc.query(r#"{"query": "feature", "uid": "F3"}"#).unwrap()).unwrap();
+    let def = &feature["def"];
+    assert_eq!(def["surface"], true, "{def}");
+    assert_eq!(def["operation"], "new_body", "{def}");
+    assert_ne!(def["flip"], json!(true), "{def}");
+    let extent = &def["extent"];
+    assert_eq!(extent["type"], "to_object", "{def}");
+    assert!(
+        extent["object"]["face"]
+            .as_str()
+            .is_some_and(|f| f.starts_with("F2:end")),
+        "{def}"
+    );
 }

@@ -217,8 +217,8 @@ fn a_rolls_cut_edges_are_laid_as_lines_or_splines() {
         start: r.placed([30.0, 0.0], 0.3),
         end: r.placed([50.0, 0.0], 0.3),
     };
-    let points = sampled(&curve).expect("sampled");
-    match charted(&surface, &curve, &points, 1.0).expect("laid") {
+    let points = sampled(&curve, [0.0, 1.0]).expect("sampled");
+    match charted(&surface, &curve, [0.0, 1.0], &points, 1.0).expect("laid") {
         SegmentGeometry::Line { start, end } => {
             assert!(near2(start, [12.0, 10.0]) && near2(end, [12.0, 30.0]));
         }
@@ -236,8 +236,8 @@ fn a_rolls_cut_edges_are_laid_as_lines_or_splines() {
         end: std::f64::consts::TAU,
         closed: true,
     };
-    let points = sampled(&circle).expect("sampled");
-    let laid = charted(&surface, &circle, &points, 1.0).expect("laid");
+    let points = sampled(&circle, [0.0, 1.0]).expect("sampled");
+    let laid = charted(&surface, &circle, [0.0, 1.0], &points, 1.0).expect("laid");
     assert!(!matches!(laid, SegmentGeometry::Line { .. }), "{laid:?}");
     let (a, b) = BoundedCurve2::from_geometry(laid)
         .and_then(|c| c.ends())
@@ -254,4 +254,61 @@ fn laid_points_on_a_line_in_order_are_one() {
     assert!(chart_line(&[[0.0, 0.0], [1.0, 1.1], [3.0, 3.0]]).is_none());
     assert!(chart_line(&[[0.0, 0.0], [2.0, 2.0], [1.0, 1.0], [3.0, 3.0]]).is_none());
     assert!(chart_line(&[[0.0, 0.0], [1.0, 0.0], [0.0, 0.0]]).is_none());
+}
+
+/// mitcad#6670: a round hole across the edge a swept flange starts at is
+/// two halves, each ending on the edge itself. Ends off it by the sheet's
+/// tolerance left an edge of that length, and the sheet had no Flat Pattern.
+#[test]
+fn a_hole_across_a_swept_flanges_edge_is_divided_on_the_edge() {
+    let start = [0.0, 0.0];
+    let flange = SweptEmbedding {
+        base: PanelId {
+            feature: FeatureUid(3),
+            slot: 0,
+        },
+        front_frame: SketchFrame::XY,
+        front_to_back_sign: MaterialParity::Positive,
+        thickness: 2.0,
+        pieces: vec![crate::sheet::RolledPiece {
+            start,
+            end: [10.0, 0.0],
+            centre: None,
+            sweep: 0.0,
+            from: 0.0,
+            to: 10.0,
+        }],
+        k_factor: 0.5,
+        transverse_k_factor: 0.5,
+        runs: vec![crate::sheet::SweptRun {
+            curve: BoundedCurve2::from_geometry(line(start, [50.0, 0.0])).expect("a line"),
+            turn: 0.0,
+            inside: 0.0,
+            outside: 0.0,
+            continued: [false, false],
+            spread: None,
+        }],
+    };
+    let map = SweptMap::new(&flange).expect("a map");
+    let charts = [(flange.base, Developed::Swept(Box::new(map)))];
+    // From a point on the edge round, and from one off it.
+    for (from, count) in [(0.0_f64, 2), (1.0, 3)] {
+        let circle = Curve3::Conic {
+            center: [20.0, 0.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
+            x_axis: [from.cos(), from.sin(), 0.0],
+            major: 4.0,
+            minor: 4.0,
+            start: 0.0,
+            end: std::f64::consts::TAU,
+            closed: true,
+        };
+        let parts = parted(&charts, &circle);
+        assert_eq!(parts.len(), count, "{parts:?}");
+        for pair in parts.windows(2) {
+            assert!((pair[0][1] - pair[1][0]).abs() < 1e-15, "{parts:?}");
+            let p = point_at(&circle, pair[0][1]).expect("a point");
+            assert!(p[1].abs() < 1e-10, "{p:?}");
+        }
+    }
 }

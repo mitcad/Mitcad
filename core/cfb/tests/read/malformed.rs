@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Damaged compound files (mitcad#939): cut short, with a wrong
 //! signature, or with a stream declaring more than the file holds. Each is
-//! an error, never a panic, and a stream that still reads is the stream as
-//! it was written.
+//! an error, never a panic.
 
 use mitcad_cfb::{CfbError, CompoundFile, Writer};
 
@@ -41,22 +40,20 @@ fn entry_at(data: &[u8], name: &str) -> usize {
         .expect("the entry is in the directory's first sector")
 }
 
+/// The writer puts the sector allocation table last: every cut lacks a part
+/// of it.
 #[test]
-fn every_cut_of_a_file_is_refused_or_reads_what_was_written() {
+fn every_cut_of_a_file_is_refused() {
     for version in [3, 4] {
         let full = file(version);
         for cut in (0..full.len()).step_by(3) {
-            let Ok(file) = CompoundFile::parse(full[..cut].to_vec()) else {
-                continue;
-            };
-            if let Ok(data) = file.read_path("Top") {
-                assert_eq!(data, b"small stream", "version {version}, cut at {cut}");
-            }
-            if let Ok(data) = file.read_path("Store/Big") {
-                assert_eq!(data, big(), "version {version}, cut at {cut}");
-            }
+            assert!(
+                CompoundFile::parse(full[..cut].to_vec()).is_err(),
+                "version {version}, cut at {cut}"
+            );
         }
         let whole = CompoundFile::parse(full).unwrap();
+        assert_eq!(whole.read_path("Top").unwrap(), b"small stream");
         assert_eq!(whole.read_path("Store/Big").unwrap(), big());
     }
 }

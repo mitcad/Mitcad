@@ -268,13 +268,23 @@ mod tests {
         }
     }
 
+    /// A reading of 20 steps of 5 ms, long enough for its limits to be
+    /// looked at and with steps at which it would stop.
+    fn short_reading() -> i32 {
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(5));
+            mitcad_reading::step();
+        }
+        7
+    }
+
     #[test]
     fn a_reading_within_its_limits_gives_its_result() {
         let mut limits = limits();
         limits.deadline = ImportDeadline::from_now(Some(600.0));
         limits.stop = Some(Arc::new(RecomputeMonitor::new()));
         limits.hang = Some(60.0);
-        let read = watched(&limits, start, || 7, |_| {});
+        let read = watched(&limits, start, short_reading, |_| {});
         assert!(matches!(read, Ok(7)));
     }
 
@@ -300,14 +310,10 @@ mod tests {
         let mut limits = limits();
         limits.deadline = ImportDeadline::from_now(Some(0.001));
         limits.deadline_room = Duration::from_secs(600);
-        let short = || {
-            for _ in 0..20 {
-                std::thread::sleep(Duration::from_millis(5));
-                mitcad_reading::step();
-            }
-            7
-        };
-        assert!(matches!(watched(&limits, start, short, |_| {}), Ok(7)));
+        assert!(matches!(
+            watched(&limits, start, short_reading, |_| {}),
+            Ok(7)
+        ));
         limits.deadline_room = Duration::from_millis(100);
         let started = Instant::now();
         let (data, _held) = memory();
@@ -333,7 +339,10 @@ mod tests {
         assert_eq!(Arc::strong_count(&held), 1);
         // With room after the request, a reading that ends in it is kept.
         limits.stop_room = Duration::from_secs(600);
-        assert!(matches!(watched(&limits, start, || 7, |_| {}), Ok(7)));
+        assert!(matches!(
+            watched(&limits, start, short_reading, |_| {}),
+            Ok(7)
+        ));
     }
 
     /// Without a step for the hang limit it hangs; a slow reading that goes

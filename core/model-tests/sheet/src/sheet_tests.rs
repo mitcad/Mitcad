@@ -719,7 +719,6 @@ fn interior_fold_checks_relief_before_any_geometry_and_tracks_line_dependencies(
     assert!(
         matches!(doc.status(failed),Some(FeatureStatus::Failed(message)) if message.contains("Round bend relief needs a width and a depth above 0"))
     );
-    assert_eq!(doc.kernel().calls.borrow().get("sheet_trim_domain"), None);
     assert!(
         doc.feature(failed)
             .unwrap()

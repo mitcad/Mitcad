@@ -217,7 +217,10 @@ fn a_free_tangent_gets_a_length_and_an_angle_and_a_level_one_its_angle_to_the_y_
     // Equal handles free both tangents (four unknowns) and take one.
     let a = handle(c, p[1], HandleSide::After);
     let b = handle(c, p[2], HandleSide::After);
-    edit.add_constraint(ConstraintKind::HandleEqual { a, b });
+    edit.add_constraint(ConstraintKind::HandleEqual {
+        a,
+        b: HandleTo::Handle(b),
+    });
     let start = edit.solved().unwrap();
     assert_eq!(start.status.dof, 3, "{:?}", start.status);
     let made = edit.auto_constrain(&dimensions_only()).unwrap();

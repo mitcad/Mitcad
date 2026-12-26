@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# How far the meshing of a study of one body is, in the status line
+# (mitcad#6747, app/COMMANDS.md "The Simulate workspace: how far a meshing
+# is"), the input script of tools/ui-simulate-meshing-test.sh on
+# tools/ui-scripts/simulate-meshing.json:
+#
+#   1. Solve: the line names the body and what is done to it, and changes as
+#      that does; Cancel Solve stops the meshing;
+#   2. Generate Mesh to its end: the same, from step to step, and the
+#      estimate counted beside it, which the meshing does not wait for.
+#
+# A step may pass between two looks at it (four a second), so each wait takes
+# the steps that follow one another as one.
+expect-ever 'View area' 30
+wait-idle
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+
+# 1. The solve's own meshing, stopped.
+mark
+command simulate.solve
+wait-log '^Simulation solve Block started$' 60
+wait-log '^Message log entry [0-9]+: progress Solving Block: meshing Body1, (reading|dividing|filling|sizing|refining) ' 60
+wait-log '^Message log entry [0-9]+: progress Solving Block: meshing Body1, (refining|improving) the elements, round [1-9]' 60
+command simulate.cancel
+wait-log '^Simulation solve Block stopped: .*cancelled$' 60
+wait-idle
+
+# 2. The mesh alone, to its end.
+mark
+command simulate.generate_mesh
+wait-log '^Simulation mesh of Block started$' 60
+wait-log '^Message log entry [0-9]+: progress Meshing Block: Body1, (reading|dividing|filling|sizing|refining) ' 60
+wait-log '^Message log entry [0-9]+: progress Meshing Block: Body1, (refining|improving) the elements, round [1-9]' 60
+wait-log '^Message log entry [0-9]+: progress Meshing Block: Body1, (fitting|smoothing) the elements' 60
+wait-log '^Simulation mesh of Block: [1-9][0-9]* elements, meshed$' 60
+wait-log '^Simulation mesh of Block: [1-9][0-9]* elements estimated$' 60
+wait-log '^Command Show Mesh started'
+key Escape
+wait-idle
+# A percent would stay at 0 until the only body is done.
+expect-never 'progress (Meshing|Solving Block: meshing) .*%'
+expect-never 'TestDriver: FAIL|Simulation mesh of [^ ]+ (refused|stopped|not read)|Simulation solve [^ ]+ refused'

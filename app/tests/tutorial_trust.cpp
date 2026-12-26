@@ -178,17 +178,14 @@ void cloudCourseTests() {
 void outwardTests() {
   // Trust lets a tutorial open without the sandbox, nothing more: the
   // outward commands stay the public repository's (MainWindow's
-  // m_tutorialTrusted is tutorialFromPublicSource, never the user's trust).
+  // m_tutorialTrusted is tutorialFromPublicSource, never the user's trust;
+  // which commands those are: tutorial_sources.cpp).
   QSettings().remove(QStringLiteral("tutorials"));
   TutorialSettings settings = TutorialSettings::load();
   CHECK(settings.add(kOwn));
   CHECK(settings.trust(kOwn));
   CHECK(tutorialSourceTrust(settings, kOwn) == SourceTrust::Trusted);
   CHECK(!tutorialFromPublicSource(kOwn));
-  CHECK(tutorialFromPublicSource(QString::fromLatin1(kPublicTutorials)));
-  CHECK(guideCommandOutward(QStringLiteral("file.export")));
-  CHECK(guideCommandOutward(QStringLiteral("cloud.publish")));
-  CHECK(!guideCommandOutward(QStringLiteral("sketch.create")));
 }
 
 void warningTests() {

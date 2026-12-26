@@ -1156,6 +1156,8 @@ impl SketchEdit<'_> {
                     format!("{named} is a result of a linked Convert to Curve"),
                 ));
             }
+            // An airfoil follows its values (mitcad#6184).
+            self.airfoil_editable(c)?;
             if self.def.instance_of(c).is_some() {
                 return Err(crate::said(
                     "a piece of the path is part of a block instance, which keeps the shape of \

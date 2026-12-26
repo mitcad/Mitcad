@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/annotations.rs core/model-drawing/src
-# check-all sources: core/model/src/drawing
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-decimal-separator.mitcad-ui tools/ui-scripts/drawing-decimal-separator.json
 # A drawing's Decimal Separator (mitcad#4118) through the real UI, the
 # input script tools/ui-scripts/drawing-decimal-separator.mitcad-ui on a

@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Closing a window while its report has no answer (mitcad#6498), against the
+# stand-in service, which takes the report and holds the answer
+# (/fake/hold-answers) until the runner sees second-asked.png:
+#   1. Two designs open in two tabs, both signed in. The second one's Send
+#      Feedback sends a report with the design: its progress is shown.
+#   2. That design closed: it is gone and the other window works while the
+#      answer is still held.
+#   3. The other window's My Reports counts the report as waiting; Send Now
+#      leaves it to the one that sends it.
+#   4. The answer comes: the report is sent, once.
+# Run by tools/ui-cloud-close-report-test.sh.
+wait-idle
+
+# 1. Two windows; the second one sends.
+mark
+open-file '${MITCAD_TEST_WORK}/first.mitcad'
+wait-idle 30
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+open-file '${MITCAD_TEST_WORK}/second.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+capture-document-window sender
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+wait-log '^Cloud feedback policy: community$' 30
+type Left behind
+button '^The design$' feedbackDesign
+wait-log '^Feedback design on$'
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log '^Report to MitCad Cloud as Ada Example: ' 60
+button '^Send$'
+wait-log '^Cloud report progress shown$' 30
+
+# 2. The close waits for nothing.
+mark
+close-document sender
+wait-log '^Cloud report: its sending goes on without the window$' 10
+wait-log '^Cloud: feedback_send goes on without its window$' 10
+expect-document-window-gone sender
+expect-document-windows 1
+focus-main
+wait-idle
+command view.fit
+wait-idle
+expect-no-log '^Cloud: report of a closed window: '
+screenshot ${MITCAD_TEST_WORK}/window-gone.png
+
+# 3. The other window does not send it a second time.
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^My Reports$' feedbackMyReports
+focus-dialog '^My Reports$'
+wait-log '^My reports: 1 waiting$' 30
+button '^Send Now$' myReportsSendNow
+wait-log '^Cloud reports that waited: 0 sent, 0 refused, 1 waiting, 1 being sent$' 30
+expect-no-log '^Cloud: report of a closed window: '
+button '^Close$'
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+screenshot ${MITCAD_TEST_WORK}/second-asked.png
+
+# 4. The answer, told by the window left.
+wait-log '^Cloud: report of a closed window: sent as issue 1$' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

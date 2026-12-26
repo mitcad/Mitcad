@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/browser app/MainWindow.cpp core/model/src/drawing core/model/src/document/drawings.rs
+# check-all sources: app/drawings app/browser app/MainWindow.cpp core/model/src/drawing core/model-leaves/src/drawing core/model/src/document/drawings.rs
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing.rs core/model-api/src/lib.rs tools/cli
 # A drawing keeps what was put into it (mitcad#1293, GitHub #144) through
 # the real UI, on Plate (a 40 x 30 x 5 body, F2.b0) placed twice, Plate:1

@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/CommandSupport.cpp
 # check-all sources: core/model/src/features/profile_offset.rs core/model/src/features/extrude.rs
-# check-all sources: core/model/src/features/revolve.rs core/ffi/src/kernel/profile_offset.rs
+# check-all sources: core/model/src/features/revolve.rs core/ffi-kernel/src/kernel/profile_offset.rs
 # check-all sources: core/cpp/bridge/profile_offset.cpp geometry/src/profile_offset.cpp tools/cli
 # check-all sources: geometry/src/face_extrude.cpp geometry/src/sweep.cpp core/cpp/bridge/face_extrude.cpp
-# check-all sources: core/ffi/src/kernel/face_extrude.rs
+# check-all sources: core/ffi-kernel/src/kernel/face_extrude.rs
 # Profile offsets of a solid Extrude and Revolve (mitcad#3211, GitHub
 # mitcad/Mitcad#975) through the real UI, on designs mitcad-cli makes.
 #   - Extrude of a planar body face (mitcad#3903), in the Docked and the

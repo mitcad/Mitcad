@@ -49,6 +49,11 @@ namespace {
 // and one behind another reads denser.
 constexpr std::uint8_t kVortexAlpha = 96;
 
+// The pictures of the moving dots after which the whole scene is drawn once:
+// only then does OCCT let go of the replaced ones' buffers (as
+// view/ReplacedPictures.hpp says of textures; these are some ten kilobytes each).
+constexpr int kMostDotPictures = 100;
+
 Quantity_Color airColor(const QColor& color) {
   return Quantity_Color(color.redF(), color.greenF(), color.blueF(), Quantity_TOC_sRGB);
 }
@@ -196,10 +201,18 @@ void OcctViewer::setAirflowDots(const std::vector<float>& dots) {
   if (!dots.empty()) {
     m_airflowDots = new AirflowDotsObject(dots, dotImage(viewColor(ColorRole::SimulationLoad, m_backgroundDark),
                                                          palette().color(QPalette::Window), devicePixelRatioF()));
+    // In its layer from the start, never in the scene's own.
+    m_airflowDots->SetZLayer(Graphic3d_ZLayerId_Topmost);
     m_context->Display(m_airflowDots, 0, -1, false);
-    m_context->SetZLayer(m_airflowDots, Graphic3d_ZLayerId_Topmost);
     showUnderNoCards(m_airflowDots);
+    // The topmost layer is an immediate one: a frame draws the moved dots
+    // over the scene it keeps, not the whole scene again (mitcad#6867).
+    if (++m_airflowDotPictures < kMostDotPictures) {
+      requestFrame();
+      return;
+    }
   }
+  m_airflowDotPictures = 0;
   sceneChanged();
 }
 

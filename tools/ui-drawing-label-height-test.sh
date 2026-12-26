@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drawings.rs core/model-drawing/src
-# check-all sources: core/model/src/drawing
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-label-height.mitcad-ui tools/ui-scripts/drawing-label-height.json
 # A drawing's View Label Height (mitcad#4360) through the real UI, the
 # input script tools/ui-scripts/drawing-label-height.mitcad-ui on a design

@@ -12,6 +12,11 @@
 #   5. Multileader (MLD): two points typed, its text in the editor.
 #   6. A double-click on the multiline text starts Edit Text on it; the
 #      editor holds its text; the new text replaces it, one undo step.
+#   7. The Model tab (mitcad#6765): capitals typed as a keyboard gives them,
+#      Shift held or Caps Lock pressed first, show at once in the command
+#      line's field (Text) and in the in-place editor (Leader, Multileader,
+#      Multiline Text, Edit Text), which keeps the keyboard. Before, those
+#      keys alone took it to the command line, where the text went unseen.
 # Run by tools/ui-windows-drafting-text-test.ps1 (Windows),
 # tools/ui-drafting-text-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-text-test.sh (macOS).
@@ -116,7 +121,13 @@ type 60,90
 key Return
 wait-log '^Drafting text editor opened at '
 expect-focus-widget draftTextEditor
-type Weld
+# Shift held for the capital, as a keyboard gives it (mitcad#6765).
+key-down shift
+key shift+w
+key-up shift
+expect-focus-widget draftTextEditor
+expect-text-selection draftTextEditor W ''
+type eld
 key ctrl+Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multileader in the paper space of Sheet1 of Drawing1")'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[40,80],"tolerance":1}' 'entity.type' '^MULTILEADER$'
@@ -133,5 +144,153 @@ type Changed
 key ctrl+Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the paper space of Sheet1 of Drawing1")'
 expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,98],"tolerance":1}' 'entity.text' '^Changed$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 7. The same on the Model tab, whose drawing area passes what is typed
+#    over it on to the command line (mitcad#6765). Notes, the current style,
+#    has a fixed height: none is asked. The screenshot paints the drawing
+#    area in Windows' session 0, for the place of the click below.
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/text-model.png'
+wait-idle
+focus-widget draft_command_field
+expect-focus-widget draft_command_field
+type dt
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Start point")'
+type 10,10
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation angle")'
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text")(?=.*"prompt":"Text")'
+key-down shift
+key shift+a
+key-up shift
+key capslock
+type B
+expect-focus-widget draft_command_field
+expect-text-selection draft_command_field AB ''
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Next line")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Text in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[12,12],"tolerance":1}' 'entity.text' '^AB$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Leader, the reported command.
+mark
+type le
+key Return
+wait-log '^Drafting command line: (?=.*"command":"leader")(?=.*"prompt":"Arrowhead point")'
+type 40,40
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Next point")'
+type 60,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.60,50.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Annotation text")'
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+key-down shift
+key shift+a
+key-up shift
+key capslock
+type B
+expect-focus-widget draftTextEditor
+expect-text-selection draftTextEditor AB ''
+expect-text-selection draft_command_field '' ''
+# Ctrl goes down alone before Enter, as on a keyboard.
+key-down ctrl
+key ctrl+Return
+key-up ctrl
+wait-log '^Drafting text editor gave 1 lines'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Leader in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[66,50],"tolerance":1}' 'entity.type' '^MTEXT$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[66,50],"tolerance":1}' 'entity.text' '^AB$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Multileader.
+mark
+focus-widget draft_command_field
+type mld
+key Return
+wait-log '^Drafting command line: (?=.*"command":"mleader")(?=.*"prompt":"Arrowhead point")'
+type 40,70
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Landing point")'
+type 60,80
+key Return
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+key-down shift
+key shift+a
+key-up shift
+key capslock
+type B
+expect-focus-widget draftTextEditor
+expect-text-selection draftTextEditor AB ''
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multileader in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[40,70],"tolerance":1}' 'entity.content.text' '^AB$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Multiline Text.
+mark
+focus-widget draft_command_field
+type t
+key Return
+wait-log '^Drafting command line: (?=.*"command":"mtext")(?=.*"prompt":"First corner")'
+type 100,100
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Opposite corner")'
+type 180,80
+key Return
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+key-down shift
+key shift+a
+key-up shift
+key capslock
+type B
+expect-focus-widget draftTextEditor
+expect-text-selection draftTextEditor AB ''
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Multiline Text in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[101,98],"tolerance":1}' 'entity.text' '^AB$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# Edit Text on the leader's text, picked with a click: the old text is all
+# selected, what is typed takes its place.
+mark
+focus-widget draft_command_field
+type ed
+key Return
+wait-log '^Drafting command line: (?=.*"command":"text_edit")(?=.*"prompt":"Select a text")'
+drafting-click 66 50
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^1$'
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting text editor opened at '
+expect-focus-widget draftTextEditor
+expect-text-selection draftTextEditor AB AB
+key-down shift
+key shift+c
+key-up shift
+key capslock
+type D
+expect-focus-widget draftTextEditor
+expect-text-selection draftTextEditor CD ''
+key ctrl+Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Edit Text in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[66,50],"tolerance":1}' 'entity.text' '^CD$'
 expect-no-log '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

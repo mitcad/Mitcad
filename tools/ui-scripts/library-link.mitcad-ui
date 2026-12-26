@@ -8,12 +8,14 @@
 #      Start page without a design and without a sign-in: Insert from
 #      Library over the empty design, the Hex bolt at 1.0.0, also once the
 #      catalogue (which names 1.1.0) has answered; nothing got or placed.
-#   2. Signed in, the link again: Insert asks before getting 1.0.0; Yes gets
-#      it and selects it at 1.0.0; a second Insert places it linked.
+#   2. Signed in, the link again: Download (mitcad#6917) gets 1.0.0 without a
+#      question and selects it at 1.0.0; Insert opens Place Component
+#      (mitcad#6923), and Enter there places it linked.
 #   3. The link once more: 1.0.0 is on this computer and chosen, not the
 #      newer 1.1.0 (not downloaded).
 #   4. The Spacer's link with a size, as a copy: once its library is here,
-#      the size is chosen; Insert places a copy.
+#      the window names the size and Place Component starts on it; Enter
+#      there places a copy.
 #   5. A version the service does not have: said in words, no window.
 #   6. A hostile link: refused as any other.
 wait-idle
@@ -40,7 +42,7 @@ wait-idle
 expect-document-windows 1
 expect-model-bodies 0 0
 
-# 2. Signed in, the link again: the question, then got and placed.
+# 2. Signed in, the link again: Download, then Insert.
 mark
 command cloud.sign_in
 focus-dialog '^Sign In to MitCad Cloud$'
@@ -56,11 +58,9 @@ focus-dialog '^Insert from Library$' 30
 wait-log '^Library browser: 2 Community components$' 30
 wait-idle
 sleep 300
+expect-widget-property libraryPrimary text '&Download'
 mark
-button '^Insert$' libraryPrimary
-focus-dialog '^Get Library$'
-button '^Yes$'
-focus-dialog '^Insert from Library$'
+button '^Download$' libraryPrimary
 wait-log '^Library browser: getting example-bolts 1[.]0[.]0 from the Community library$' 10
 wait-log '^Library browser got example-bolts 1[.]0[.]0 from the Community library$' 60
 wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
@@ -72,6 +72,9 @@ sleep 300
 mark
 button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$' 30
+wait-idle
+key Return
 wait-log '^Inserted component .* [(]linked[)] from example-bolts v1[.]0[.]0 ' 60
 wait-idle
 expect-model-bodies 1 1000
@@ -99,20 +102,24 @@ wait-log '^Library browser: 2 Community components$' 30
 wait-idle
 sleep 300
 mark
-button '^Insert$' libraryPrimary
-focus-dialog '^Get Library$'
-button '^Yes$'
-focus-dialog '^Insert from Library$'
+button '^Download$' libraryPrimary
 wait-log '^Library browser got example-spacers 1[.]0[.]0 from the Community library$' 60
 wait-log '^Library browser: the link.s size chosen$' 30
 wait-log '^Library browser selected example-spacers/spacer: version v1[.]0[.]0 .*, size M5 × 16, licence MIT$' 30
-wait-log '^Library browser row M5 × 16: ' 30
+wait-log '^Library browser start size M5 × 16 from the link$' 30
+expect-no-widget librarySize0
 expect-no-log '^Inserted component'
 wait-idle
 sleep 300
 mark
 button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$' 30
+wait-log '^Placing options of example-spacers/spacer: M5 × 16$' 30
+wait-idle
+expect-widget-property librarySize0 currentText 'M5 × 16'
+key Return
+wait-log '^Placed component .* with options .*[(]row M5 × 16[)]$' 60
 wait-log '^Inserted component .* [(]copy[)] from example-spacers v1[.]0[.]0 ' 60
 wait-idle
 # The longer size: 20 x 20 x 16 mm beside the bolt's 1000 mm3.

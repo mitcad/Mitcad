@@ -20,13 +20,14 @@ if [ $# -lt 2 ] || [ $# -gt 3 ]; then
 fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-simulate}"
-export MITCAD_TEST_WORK=$UI_OUT/files
-mkdir -p "$MITCAD_TEST_WORK"
+# Keep reports from earlier runs and avoid their overwrite prompts.
+MITCAD_TEST_WORK=$(mktemp -d "$UI_OUT/files.XXXXXX") || exit 2
+export MITCAD_TEST_WORK
 "$cli" run "$here/ui-scripts/simulate.json" --save "$MITCAD_TEST_WORK/simulate.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || { cat "$UI_OUT/setup.log" >&2; exit 1; }
 UI_TIMEOUT=540
 MITCAD_TEST_INPUT=$here/ui-scripts/simulate.mitcad-ui \
-  ui_run_app simulate --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/simulate.mitcad"
+  ui_run_app simulate --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$MITCAD_TEST_WORK/simulate.mitcad"
 ui_expect_log 'TestDriver: done' "a study set up, checked and solved, its results and the Browser's rows read"
 ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' 'all assertions passed'
 if [ "$UI_FAILURES" -gt 0 ]; then

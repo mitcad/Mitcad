@@ -7,7 +7,8 @@
 //! path, run out of the board at a through end and ending where a stopped
 //! end stops. A bit that widens going up cuts in passes of the step down,
 //! a dovetail in one pass. The tool is taken from the machine's library
-//! when none is given; another bit, a feature that is not a Router Edge
+//! when none is given, also when the operation is edited into a setup on
+//! another machine (mitcad#6642); another bit, a feature that is not a Router Edge
 //! and picks of its own are refused in words.
 
 use serde_json::{Value, json};
@@ -271,13 +272,12 @@ fn another_bit_a_feature_that_is_no_router_edge_and_picks_are_refused() {
         json!({"kind": {"type": "router_edge", "feature": "F4"}, "tool": 1}),
     );
     let ops = generated(&mut doc);
-    for op in &ops {
+    for (op, why) in ops.iter().zip([
+        "not the router bit its Router Edge cuts with",
+        "is not a router bit",
+    ]) {
         let error = op["error"].as_str().unwrap_or_else(|| panic!("{op}"));
-        assert!(
-            error.contains("not the router bit its Router Edge cuts with")
-                || error.contains("is not a router bit"),
-            "{error}"
-        );
+        assert!(error.contains(why), "{error}");
     }
     let box_feature = refused(
         &mut doc,
@@ -299,4 +299,99 @@ fn another_bit_a_feature_that_is_no_router_edge_and_picks_are_refused() {
             "depths": {"bottom": -3}}}),
     );
     assert!(bottom.contains("leave Top and Bottom empty"), "{bottom}");
+}
+
+/// The names, tools and step downs of a setup's operations.
+fn listed(doc: &Document<MockKernel>, setup: u32) -> Vec<Value> {
+    let answer = query(doc, json!({"query": "cam_operations", "setup": setup}));
+    answer["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|op| json!([op["name"], op["tool"], op["depths"]["step_down"]]))
+        .collect()
+}
+
+/// Edited into a setup on a machine whose numbers are others, the
+/// operation takes that machine's bit like its Router Edge's (mitcad#6642).
+#[test]
+fn an_operation_edited_into_another_setup_takes_the_bit_of_its_machine() {
+    let mut doc = routed();
+    let id = add_operation(
+        &mut doc,
+        json!({"kind": {"type": "router_edge", "feature": "F3"}}),
+    );
+    let machine = |id: &str, tools: Value| {
+        json!({"cmd": "cam_machine_put", "machine": {
+            "id": id,
+            "machine": {
+                "name": id,
+                "controller": "grbl",
+                "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+                "spindle": {"min_rpm": 8000, "max_rpm": 24000, "nose_diameter": 50, "nose_length": 80},
+                "max_feed": 5000,
+                "rapid_feed": 6000
+            },
+            "tools": {"tools": tools}
+        }})
+    };
+    let cutting = json!({"spindle_rpm": 16000, "feed": 1500, "plunge_feed": 400});
+    let flat = json!({"number": 11, "shape": {"kind": "flat"}, "diameter": 6,
+                      "flute_length": 18, "length": 25, "cutting": cutting});
+    let roundover = json!({"number": 12, "shape": {"kind": "router",
+                             "bit": {"profile": "roundover", "radius": 6, "bearing": 12.7}},
+                           "diameter": 24.7, "flute_length": 13, "length": 40, "cutting": cutting});
+    command(&mut doc, machine("large", json!([flat, roundover])));
+    command(&mut doc, machine("bare", json!([flat])));
+    for name in ["large", "bare"] {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_setup_add", "setup": {
+                "machine": name, "stock": {"kind": "around_bodies"}}}),
+        );
+    }
+    let setups = query(&doc, json!({"query": "cam_setups"}));
+    let setup = |k: usize| setups["setups"][k]["id"].as_u64().unwrap() as u32;
+    let (first, large, bare) = (setup(0), setup(1), setup(2));
+    let before = listed(&doc, first);
+    assert_eq!(before, [json!(["Router Edge 1", 2, null])]);
+
+    // No tool named, and the other machine's named: its bit 12, one step.
+    for changes in [
+        json!({"depths": {"step_down": 2.5}}),
+        json!({"depths": {"step_down": 2.5}, "tool": 12}),
+    ] {
+        let depth = doc.undo_depth();
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": id, "setup": large, "changes": changes}),
+        );
+        assert!(listed(&doc, first).is_empty(), "{changes}");
+        assert_eq!(listed(&doc, large), [json!(["Router Edge 1", 12, 2.5])]);
+        assert_eq!(doc.undo_depth(), depth + 1);
+        command(&mut doc, json!({"cmd": "undo"}));
+        assert_eq!(listed(&doc, first), before);
+        assert!(listed(&doc, large).is_empty(), "{changes}");
+    }
+
+    // A machine without such a bit: refused, nothing changed.
+    let none = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "setup": bare,
+               "changes": {"depths": {"step_down": 2.5}}}),
+    );
+    assert!(none.contains("has no router bit like the one"), "{none}");
+    assert_eq!(listed(&doc, first), before);
+
+    // Its own setup named: the tool it has stays, here a bit chosen by hand.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {"tool": 4}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "setup": first,
+               "changes": {"depths": {"step_down": 2.5}}}),
+    );
+    assert_eq!(listed(&doc, first), [json!(["Router Edge 1", 4, 2.5])]);
 }

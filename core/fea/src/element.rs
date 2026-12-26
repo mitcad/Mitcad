@@ -15,11 +15,16 @@ use mitcad_vec3::{self as v3, Vec3};
 use crate::material::Elastic;
 use crate::mesh::TET10_EDGES;
 
+/// The integration rule's points in volume coordinates: point k has
+/// `L_k = RULE_A` and the others `RULE_B` (see [`GAUSS4`]).
+const RULE_A: f64 = 0.585_410_196_624_968_5;
+const RULE_B: f64 = 0.138_196_601_125_010_5;
+
 /// The four-point rule of degree 2 on the reference tetrahedron: points
 /// and weights (the weights sum to its volume, 1/6).
 pub const GAUSS4: [([f64; 3], f64); 4] = {
-    const A: f64 = 0.585_410_196_624_968_5;
-    const B: f64 = 0.138_196_601_125_010_5;
+    const A: f64 = RULE_A;
+    const B: f64 = RULE_B;
     const W: f64 = 1.0 / 24.0;
     [
         ([B, B, B], W),
@@ -159,6 +164,117 @@ pub fn jacobian_positive(points: &[Vec3; 10]) -> bool {
 
 fn v3_det(m: [[f64; 3]; 3]) -> f64 {
     v3::dot(m[0], v3::cross(m[1], m[2]))
+}
+
+/// A curved element whose Jacobian falls below this share of its
+/// straight-sided shape's anywhere is nearly flat there (mitcad#6764): the
+/// strain, which divides by the Jacobian, grows without bound where it goes
+/// to zero. The mesher straightens such an element's edges.
+pub const NEARLY_FLAT: f64 = 0.1;
+
+/// From this smallest Jacobian ratio up an element's strain is taken at its
+/// nodes, below it at its integration points ([`nodal_values`]). Against a
+/// fine mesh of the reported plate (mitcad#6764) the values at the nodes are
+/// as near as the extrapolated ones from here up, and farther off below.
+/// Lamé's cylinder on elements of 0.89 and more read the bore's hoop stress
+/// 1.3 % low extrapolated, where its bar is 1 % (the mesher's verification
+/// cases).
+pub const WELL_SHAPED: f64 = 0.6;
+
+/// How near [`smallest_jacobian_ratio`] comes to the smallest ratio, and the
+/// most halvings it takes for it.
+const RATIO_TOLERANCE: f64 = 1e-3;
+const RATIO_HALVINGS: usize = 64;
+
+/// The smallest Jacobian of an element over its straight-sided shape's (the
+/// tetrahedron of its corners): 1 for a straight element, small where a
+/// curved one is nearly folded flat, below 0 where it is turned over; 0 when
+/// its corners lie in a plane. Once the ratio is known to be at least
+/// `enough` everywhere, the search ends and a value of at least `enough` is
+/// returned.
+///
+/// The Jacobian matrix is linear in the element, its determinant a cubic: its
+/// Bernstein coefficients bound it from below and are its values at the
+/// corners, so the element is halved where the bound is lowest until a value
+/// found lies within [`RATIO_TOLERANCE`] of it.
+pub fn smallest_jacobian_ratio(points: &[Vec3; 10], enough: f64) -> f64 {
+    let edge = |k: usize| v3::sub(points[k], points[0]);
+    let straight = v3::dot(edge(1), v3::cross(edge(2), edge(3)));
+    if !straight.is_finite() || straight <= 0.0 {
+        return 0.0;
+    }
+    let whole: [[Vec3; 3]; 4] =
+        std::array::from_fn(|k| jacobian(points, &natural_derivatives(NODE_NATURAL[k])));
+    let (bound, mut found) = determinant_bounds(&whole);
+    let mut parts = vec![(bound, whole)];
+    for _ in 0..RATIO_HALVINGS {
+        let Some(lowest) = (0..parts.len()).min_by(|a, b| parts[*a].0.total_cmp(&parts[*b].0))
+        else {
+            break;
+        };
+        let bound = parts[lowest].0;
+        if bound >= enough * straight || bound >= found - RATIO_TOLERANCE * straight {
+            break;
+        }
+        // Halved at the edge along which the matrix changes the most.
+        let (_, part) = parts.swap_remove(lowest);
+        let change = |[a, b]: [usize; 2]| -> f64 {
+            (0..3)
+                .map(|row| {
+                    let d = v3::sub(part[a][row], part[b][row]);
+                    v3::dot(d, d)
+                })
+                .sum()
+        };
+        let [a, b] = TET10_EDGES
+            .into_iter()
+            .max_by(|x, y| change(*x).total_cmp(&change(*y)))
+            .unwrap_or([0, 1]);
+        let middle: [Vec3; 3] =
+            std::array::from_fn(|row| v3::scale(v3::add(part[a][row], part[b][row]), 0.5));
+        for end in [a, b] {
+            let mut half = part;
+            half[end] = middle;
+            let (bound, least) = determinant_bounds(&half);
+            found = found.min(least);
+            parts.push((bound, half));
+        }
+    }
+    if found.is_finite() {
+        found / straight
+    } else {
+        0.0
+    }
+}
+
+/// A lower bound of the determinant of a matrix that is linear in a
+/// tetrahedron, `rows` its rows at the corners, and its smallest value at
+/// them: the least of the cubic's twenty Bernstein coefficients (each the
+/// mean of the determinants with the rows taken at its three corners, in
+/// every order) and the least of the four that are values.
+fn determinant_bounds(rows: &[[Vec3; 3]; 4]) -> (f64, f64) {
+    let mut sums = [0.0; 64];
+    let mut counts = [0.0; 64];
+    for b in 0..4 {
+        for c in 0..4 {
+            let across = v3::cross(rows[b][1], rows[c][2]);
+            for a in 0..4 {
+                let mut corners = [a, b, c];
+                corners.sort_unstable();
+                let at = 16 * corners[0] + 4 * corners[1] + corners[2];
+                sums[at] += v3::dot(rows[a][0], across);
+                counts[at] += 1.0;
+            }
+        }
+    }
+    let bound = sums
+        .iter()
+        .zip(&counts)
+        .filter(|(_, count)| **count > 0.0)
+        .map(|(sum, count)| sum / count)
+        .fold(f64::INFINITY, f64::min);
+    let least = (0..4).map(|k| sums[21 * k]).fold(f64::INFINITY, f64::min);
+    (bound, least)
 }
 
 /// The element's volume.
@@ -314,6 +430,65 @@ pub fn strain_at(
     ])
 }
 
+/// Values at the four integration points ([`GAUSS4`]) carried to the ten
+/// nodes: the linear field through them at the corners (point k lies nearest
+/// corner k), the mid-edge nodes between their corners. Exact for a
+/// straight-sided element, whose strain is linear.
+pub fn to_nodes(values: &[f64; 4]) -> [f64; 10] {
+    let sum: f64 = values.iter().sum();
+    let mut nodes = [0.0; 10];
+    for k in 0..4 {
+        nodes[k] = (values[k] - RULE_B * sum) / (RULE_A - RULE_B);
+    }
+    for (edge, [a, b]) in TET10_EDGES.iter().enumerate() {
+        nodes[4 + edge] = 0.5 * (nodes[*a] + nodes[*b]);
+    }
+    nodes
+}
+
+/// [`to_nodes`] of each component.
+pub fn components_to_nodes<const N: usize>(values: &[[f64; N]; 4]) -> [[f64; N]; 10] {
+    let mut out = [[0.0; N]; 10];
+    for component in 0..N {
+        let nodes = to_nodes(&values.map(|v| v[component]));
+        for (node, value) in out.iter_mut().zip(nodes) {
+            node[component] = value;
+        }
+    }
+    out
+}
+
+/// A quantity that divides by the Jacobian (a strain, a heat flux) at the ten
+/// nodes of an element: `value` taken at them where the element is straight
+/// or well-shaped ([`WELL_SHAPED`]), else at the integration points and
+/// carried to the nodes ([`components_to_nodes`]). A curved element may be
+/// nearly flat at a corner, where the strain of right displacements grows
+/// without bound, while the integration points, which its stiffness is made
+/// at, are sound (mitcad#6764).
+pub fn nodal_values<const N: usize>(
+    points: &[Vec3; 10],
+    value: impl Fn([f64; 3]) -> Option<[f64; N]>,
+) -> Option<[[f64; N]; 10]> {
+    if smallest_jacobian_ratio(points, WELL_SHAPED) >= WELL_SHAPED {
+        let mut at_nodes = [[0.0; N]; 10];
+        for (node, xi) in at_nodes.iter_mut().zip(NODE_NATURAL) {
+            *node = value(xi)?;
+        }
+        return Some(at_nodes);
+    }
+    let mut at_points = [[0.0; N]; 4];
+    for (point, (xi, _)) in at_points.iter_mut().zip(GAUSS4) {
+        *point = value(xi)?;
+    }
+    Some(components_to_nodes(&at_points))
+}
+
+/// The strain at the ten nodes (as [`strain_at`] gives it), by
+/// [`nodal_values`].
+pub fn nodal_strain(points: &[Vec3; 10], displacements: &[Vec3; 10]) -> Option<[[f64; 6]; 10]> {
+    nodal_values(points, |xi| strain_at(points, displacements, xi))
+}
+
 /// The stress of a strain (both as tensor components, see [`strain_at`]).
 pub fn stress_of(strain: [f64; 6], elastic: Elastic) -> [f64; 6] {
     let Elastic { lambda, mu } = elastic;
@@ -446,4 +621,119 @@ pub fn line_points(x: &[Vec3; 3]) -> impl Iterator<Item = LinePoint> + '_ {
             shape: n,
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A straight tet10 on these corners.
+    fn straight(corners: [Vec3; 4]) -> [Vec3; 10] {
+        let mut points = [[0.0; 3]; 10];
+        points[..4].copy_from_slice(&corners);
+        for (k, [a, b]) in TET10_EDGES.iter().enumerate() {
+            points[4 + k] = v3::scale(v3::add(corners[*a], corners[*b]), 0.5);
+        }
+        points
+    }
+
+    const CORNERS: [Vec3; 4] = [
+        [0.0, 0.0, 0.0],
+        [4.0, 0.0, 0.0],
+        [0.0, 4.0, 0.0],
+        [0.0, 0.0, 4.0],
+    ];
+
+    /// The first edge's mid node moved along it towards corner 0: the row
+    /// along it at that corner is `4 m - 1` of the edge, so the element's
+    /// smallest ratio is `4 m - 1`, there, for `m` the node's place on it.
+    fn towards_a_corner(m: f64) -> [Vec3; 10] {
+        let mut points = straight(CORNERS);
+        points[4] = [4.0 * m, 0.0, 0.0];
+        points
+    }
+
+    #[test]
+    fn extrapolation_is_exact_for_linear_fields() {
+        // A linear field a + b ξ + c η + d ζ at the points and the nodes.
+        let field = |xi: [f64; 3]| 3.0 + 2.0 * xi[0] - 5.0 * xi[1] + 0.5 * xi[2];
+        let at_points = GAUSS4.map(|(xi, _)| field(xi));
+        let nodes = to_nodes(&at_points);
+        for (value, xi) in nodes.iter().zip(NODE_NATURAL) {
+            assert!((value - field(xi)).abs() < 1e-12, "{value} {}", field(xi));
+        }
+    }
+
+    /// Any displacements of a straight element or a well-shaped curved one:
+    /// the strain at its nodes is the one taken there, to the last bit. One
+    /// less well shaped has the integration points' carried to them.
+    #[test]
+    fn a_well_shaped_elements_nodal_strain_is_the_one_at_its_nodes() {
+        let u: [Vec3; 10] =
+            std::array::from_fn(|n| [0, 1, 2].map(|c| 1e-3 * ((7 * n + 3 * c) % 11) as f64));
+        let slanted = straight([
+            [0.0, 0.0, 0.0],
+            [3.0, 0.5, 0.0],
+            [0.4, 2.0, 0.3],
+            [0.2, 0.7, 1.5],
+        ]);
+        for points in [slanted, towards_a_corner(1.7 / 4.0)] {
+            let nodal = nodal_strain(&points, &u).expect("a sound element");
+            let there = NODE_NATURAL.map(|xi| strain_at(&points, &u, xi).expect("sound"));
+            assert_eq!(nodal, there);
+        }
+        let points = towards_a_corner(1.5 / 4.0);
+        let nodal = nodal_strain(&points, &u).expect("a sound element");
+        let carried = GAUSS4.map(|(xi, _)| strain_at(&points, &u, xi).expect("sound"));
+        assert_eq!(nodal, components_to_nodes(&carried));
+    }
+
+    /// The reported element's ratio, 0.0002 at a corner: a small error of
+    /// the displacements there gives a strain thousands of times too large
+    /// at the node itself, not when it is taken from the integration points.
+    #[test]
+    fn a_nearly_flat_corner_does_not_blow_up_the_strain() {
+        let points = towards_a_corner((1.0 + 2e-4) / 4.0);
+        let mut u = points.map(|p| [1e-3 * p[0], 0.0, 0.0]);
+        let uniform = nodal_strain(&points, &u).expect("a sound element");
+        assert!(uniform.iter().all(|e| (e[0] - 1e-3).abs() < 1e-12));
+        u[4][0] += 1e-5;
+        let there = strain_at(&points, &u, NODE_NATURAL[0]).expect("not singular");
+        assert!(there[0] > 0.04, "{there:?}");
+        let nodal = nodal_strain(&points, &u).expect("a sound element");
+        for strain in nodal {
+            assert!((strain[0] - 1e-3).abs() < 1e-4, "{strain:?}");
+        }
+    }
+
+    #[test]
+    fn the_smallest_jacobian_ratio_is_found() {
+        let all = f64::INFINITY;
+        assert!((smallest_jacobian_ratio(&straight(CORNERS), all) - 1.0).abs() < 1e-12);
+        // At a corner: exact, and below 0 for an element turned over there.
+        for ratio in [0.5, 0.1, 2e-4, -0.2] {
+            let found = smallest_jacobian_ratio(&towards_a_corner((1.0 + ratio) / 4.0), all);
+            assert!((found - ratio).abs() < 1e-12, "{ratio}: {found}");
+        }
+        // Away from the corners, where it is 1.224 or more: 0.2256 by a grid
+        // of 80 points along an edge.
+        let mut points = straight(CORNERS);
+        points[4..].copy_from_slice(&[
+            [2.5, -0.5, -0.3],
+            [2.0, 2.1, -0.7],
+            [0.7, 1.6, 0.3],
+            [-0.2, 0.1, 2.5],
+            [1.5, -0.7, 1.3],
+            [0.6, 2.5, 2.7],
+        ]);
+        let found = smallest_jacobian_ratio(&points, all);
+        assert!((found - 0.2256).abs() < 2e-3, "{found}");
+        // Known to be enough: at least that.
+        assert!(smallest_jacobian_ratio(&points, 0.1) >= found - 1e-3);
+        assert!(smallest_jacobian_ratio(&points, 0.25) < 0.25);
+        // Its corners in a plane.
+        let mut flat = CORNERS;
+        flat[3] = [1.0, 1.0, 0.0];
+        assert_eq!(smallest_jacobian_ratio(&straight(flat), all), 0.0);
+    }
 }

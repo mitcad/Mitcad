@@ -16,7 +16,9 @@
 #     to left (so they also take what they cross), each cleared
 #     with Esc: the app answers within a time limit after each, and its
 #     memory does not grow from the first
-#     to the last. A window, another one at once while the first one's
+#     to the last: what a cleared selection's highlights took is given back
+#     to the system (mitcad#6488), logged at the latest after the first Esc.
+#     A window, another one at once while the first one's
 #     highlights are drawn, and Esc: nothing stays selected, also after the
 #     view is navigated.
 #   - A click on the pattern's timeline cell selects its 255 bodies (drawn
@@ -129,6 +131,23 @@ memory() {
   pid=$(xdotool getwindowpid "$UI_WINDOW" 2> /dev/null) || { echo "0 0"; return; }
   awk '/^VmRSS:/ { rss = $2 } /^VmHWM:/ { hwm = $2 } END { printf "%d %d\n", rss / 1024, hwm / 1024 }' \
     "/proc/$pid/status" 2> /dev/null || echo "0 0"
+}
+
+# memory_returned what selected: the memory the app gave back to the system
+# since the mark, after the selection of the log line `selected` ("Selected:
+# 7766 edges ...") was cleared (mitcad#6488), printed and reported: resident
+# before and after, so that a growth names how much of it is in use ("none":
+# it had grown by less than 64 MB). Settled before: the sync waits for it.
+# An app that never gave any back by the time 200 items or more are cleared
+# fails, as the first large selection cleared always does.
+memory_returned() {
+  local line items
+  line=$(last_new '^Memory after a large selection: ')
+  echo "     $1: $line"
+  report "  $line"
+  items=$(sed -nE 's/^Selected: ([0-9]+) .*$/\1/p' <<< "$2")
+  [ "${items:-0}" -lt 200 ] || grep -q '^Memory after a large selection: ' "$UI_LOG" ||
+    ui_fail "$1: the cleared highlights' memory was not given back"
 }
 
 # slow_parts what: the app's timed parts since the mark (its "Timing <part>:
@@ -320,6 +339,7 @@ select_all_and_clear() {
       settled "Esc after the window from $from_x%,$from_y%" "$limit"
       # The cleared scene, and at most a slice of highlights on its way.
       frames_drawn "Esc after the window from $from_x%,$from_y%" 2
+      memory_returned "Esc after the window from $from_x%,$from_y%" "$selected"
     fi
     last=$(memory | cut -d' ' -f1)
     first=${first:-$last}

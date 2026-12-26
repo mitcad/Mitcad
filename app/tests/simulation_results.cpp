@@ -2,7 +2,8 @@
 // The Simulate workspace's results (mitcad#1335, simulate/SimulationResults.hpp):
 // the simulation_field query's answer read (and one whose arrays do not
 // agree refused), the color scale from the lowest to the highest value,
-// the vertex normals and the log line the UI tests read.
+// the vertex normals and the log line the UI tests read; the other color
+// scales and what is drawn over the results (mitcad#6728).
 #include "UnitTests.hpp"
 #include "simulate/SimulationResults.hpp"
 
@@ -26,6 +27,11 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
 bool same(double a, double b) { return std::abs(a - b) < 1e-6; }
+
+// The expected text with its no-break spaces written as underscores: a
+// value and its unit stay on one line (mitcad#6603). The log lines have
+// ordinary spaces, as the UI tests read them.
+QString kept(const char* text) { return QString::fromUtf8(text).replace(QLatin1Char('_'), QChar(0x00A0)); }
 
 using mitcad::simulate::ResultsMesh;
 
@@ -84,7 +90,12 @@ void scaleTests() {
   CHECK(scaleColor(1.0, low, mid, high) == high);
   const QColor quarter = scaleColor(0.25, low, mid, high);
   CHECK(std::abs(quarter.greenF() - 0.5) < 0.01 && std::abs(quarter.blueF() - 0.5) < 0.01);
-  CHECK(mitcad::simulate::legendValue(0.0051234, QStringLiteral("mm")) == QStringLiteral("0.00512 mm"));
+  using mitcad::simulate::legendValue;
+  CHECK(legendValue(0.0051234, QStringLiteral("mm")) == kept("0.00512_mm"));
+  CHECK(legendValue(15.0, QStringLiteral("%")) == kept("15_%"));
+  // An angle's sign stands at its number, and a number alone has no space.
+  CHECK(legendValue(4.5, QStringLiteral("°")) == QStringLiteral("4.5°"));
+  CHECK(legendValue(0.71, QString()) == QStringLiteral("0.71"));
 }
 
 void legendTests() {
@@ -92,16 +103,35 @@ void legendTests() {
   mesh.title = QStringLiteral("Von Mises stress, Service");
   const mitcad::simulate::LegendText text = mitcad::simulate::legendText(mesh);
   CHECK(text.title == QStringLiteral("Von Mises stress, Service"));
-  CHECK(text.low == QStringLiteral("0 MPa") && text.high == QStringLiteral("61.8 MPa"));
+  CHECK(text.low == kept("0_MPa") && text.high == kept("61.8_MPa"));
   CHECK(text.footer == QString::fromUtf8("Deformation \xc3\x97" "12.5"));
   CHECK(mitcad::simulate::legendLog(text) ==
         QString::fromUtf8("Simulation legend: Von Mises stress, Service: 0 MPa to 61.8 MPa; Deformation \xc3\x97" "12.5"));
   // A chosen view's legend under its report picture (mitcad#5179).
-  CHECK(mitcad::simulate::legendWords(text) == QString::fromUtf8("0 MPa to 61.8 MPa; Deformation \xc3\x97" "12.5"));
+  CHECK(mitcad::simulate::legendWords(text) == kept("0_MPa to 61.8_MPa; Deformation \xc3\x97" "12.5"));
+  // Without a deformation (a flow study's), and a title with a value in it.
+  ResultsMesh rigid = mesh;
+  rigid.rigid = true;
+  rigid.title = kept("Time to reach 30_°C");
+  const mitcad::simulate::LegendText plain = mitcad::simulate::legendText(rigid);
+  CHECK(mitcad::simulate::legendWords(plain) == kept("0_MPa to 61.8_MPa"));
+  CHECK(mitcad::simulate::legendLog(plain) ==
+        QStringLiteral("Simulation legend: Time to reach 30 °C: 0 MPa to 61.8 MPa"));
   // Undeformed and out of date.
   mesh.scale = 0.0;
   mesh.current = false;
   CHECK(mitcad::simulate::legendText(mesh).footer == QStringLiteral("Undeformed; out of date: the design changed"));
+  // A load step of a study that is still being solved (mitcad#6969): the
+  // share of the load it carries, not how far the solve is.
+  QJsonObject running = square();
+  running.insert(QStringLiteral("so_far"), QJsonObject{{QStringLiteral("steps"), 4},
+                                                       {QStringLiteral("load"), 0.4},
+                                                       {QStringLiteral("shown"), 0.3}});
+  const mitcad::simulate::LegendText soFar = mitcad::simulate::legendText(ResultsMesh::of(running));
+  CHECK(soFar.footer == QString::fromUtf8("Deformation \xc3\x97" "12.5; load ") +
+                            kept("30_% of the full load, still solving"));
+  CHECK(mitcad::simulate::legendLog(soFar).endsWith(QStringLiteral("; load 30 % of the full load, still solving")));
+  CHECK(!text.footer.contains(QStringLiteral("solving")));
   // Without a title: the quantity's id.
   mesh.title.clear();
   CHECK(mitcad::simulate::legendText(mesh).title == QStringLiteral("von_mises"));
@@ -161,8 +191,8 @@ void markerTests() {
   CHECK(mesh.markers[0].kind == mitcad::simulate::ResultsMarker::Kind::Lowest);
   CHECK(mesh.markers[1].kind == mitcad::simulate::ResultsMarker::Kind::Highest);
   CHECK(same(mesh.markers[1].x, 1.0) && same(mesh.markers[1].y, 1.0));
-  CHECK(mesh.markerLabel(mesh.markers[0]) == QStringLiteral("Min 0 MPa"));
-  CHECK(mesh.markerLabel(mesh.markers[1]) == QStringLiteral("Max 61.8 MPa"));
+  CHECK(mesh.markerLabel(mesh.markers[0]) == kept("Min 0_MPa"));
+  CHECK(mesh.markerLabel(mesh.markers[1]) == kept("Max 61.8_MPa"));
   // Not shown until asked for.
   CHECK(mesh.markersLog() == QStringLiteral("Simulation markers: none"));
   mesh.showMarkers = true;
@@ -223,18 +253,20 @@ void hiddenValueTests() {
   CHECK(mesh.markers.size() == 2);
   CHECK(mesh.markers[1].kind == mitcad::simulate::ResultsMarker::Kind::HiddenHighest);
   CHECK(same(mesh.markers[1].z, -6.0));
-  CHECK(mesh.markerLabel(mesh.markers[1]) == QStringLiteral("Max inside 70 MPa"));
-  CHECK(mesh.hiddenTexts() == QStringList{QStringLiteral("highest inside: 70 MPa")});
+  CHECK(mesh.markerLabel(mesh.markers[1]) == kept("Max inside 70_MPa"));
+  CHECK(mesh.hiddenTexts() == QStringList{kept("highest inside: 70_MPa")});
   CHECK(mitcad::simulate::legendText(mesh).footer ==
-        QString::fromUtf8("Deformation \xc3\x97" "12.5; highest inside: 70 MPa"));
+        kept("Deformation \xc3\x97" "12.5; highest inside: 70_MPa"));
+  CHECK(mitcad::simulate::legendLog(mitcad::simulate::legendText(mesh))
+            .endsWith(QStringLiteral("; highest inside: 70 MPa")));
   // The colors' own range stays the surface's.
   CHECK(same(mesh.max, 46.5));
   mesh.showMarkers = true;
   CHECK(mesh.markersLog() == QStringLiteral("Simulation markers: Bracket max 46.5 MPa, hidden max 70 MPa"));
   // A section that misses it.
   mesh.cutTriangles = 1;
-  CHECK(mesh.markerLabel(mesh.markers[1]) == QStringLiteral("Max not shown 70 MPa"));
-  CHECK(mesh.hiddenTexts() == QStringList{QStringLiteral("highest not shown: 70 MPa")});
+  CHECK(mesh.markerLabel(mesh.markers[1]) == kept("Max not shown 70_MPa"));
+  CHECK(mesh.hiddenTexts() == QStringList{kept("highest not shown: 70_MPa")});
   CHECK(ResultsMesh::of(square()).hiddenTexts().isEmpty());
 }
 
@@ -267,7 +299,7 @@ void probeAndSectionTests() {
   CHECK(mesh.probes[0].hasValue);
   CHECK(same(mesh.probes[0].z, 0.25));
   CHECK(!mesh.probes[1].hasValue);
-  CHECK(mesh.probeLabel(mesh.probes[0]) == QStringLiteral("P1 12.3 MPa"));
+  CHECK(mesh.probeLabel(mesh.probes[0]) == kept("P1 12.3_MPa"));
   CHECK(mesh.probeLabel(mesh.probes[1]) == QStringLiteral("P2 outside the bodies"));
   CHECK(mesh.probeLabel(mesh.probes[2]) == QStringLiteral("P4 no value"));
   CHECK(mesh.probesLog() == QStringLiteral("Simulation probes: Bracket P1 12.3 MPa, P2 outside, P4 no value"));
@@ -316,7 +348,7 @@ void viewerOptionTests() {
   CHECK(same(mesh.colorAt(15.0), 0.375));
   const mitcad::simulate::LegendText text = mitcad::simulate::legendText(mesh);
   CHECK(text.title == QStringLiteral("von_mises; beside: Fine, Service"));
-  CHECK(text.high == QStringLiteral("40 MPa"));
+  CHECK(text.high == kept("40_MPa"));
   CHECK(text.footer == QStringLiteral("Deformation ×12.5; fixed range; 4 bands"));
   CHECK(mesh.optionsLog() ==
         QStringLiteral("Simulation view options: Bracket 1 iso-surfaces, outline 2 segments, beside Fine Service, "
@@ -324,10 +356,91 @@ void viewerOptionTests() {
   CHECK(ResultsMesh::of(square()).optionsLog() == QStringLiteral("Simulation view options: none"));
 }
 
+// What is drawn over the results, and their other colors (mitcad#6728).
+void overlayTests() {
+  using namespace mitcad::simulate;
+  QJsonObject field = square();
+  field.insert(QStringLiteral("mesh_edges"), QJsonArray{0, 1, 1, 2, 2, 3, 3, 0, 0, 2});
+  field.insert(QStringLiteral("grid"), QJsonArray{0, 1, 3, 2});
+  QJsonObject wall{{QStringLiteral("kind"), QStringLiteral("support")},
+                   {QStringLiteral("name"), QStringLiteral("Wall")},
+                   {QStringLiteral("type"), QStringLiteral("fixed")},
+                   {QStringLiteral("triangles"), QJsonArray()},
+                   {QStringLiteral("segments"), QJsonArray()},
+                   {QStringLiteral("points"), QJsonArray()},
+                   {QStringLiteral("anchors"), QJsonArray()},
+                   {QStringLiteral("arrows"), QJsonArray()}};
+  field.insert(QStringLiteral("glyphs"), QJsonArray{wall});
+  ResultsMesh mesh = ResultsMesh::of(field);
+  CHECK(mesh.elementEdges == std::vector<int>({0, 1, 1, 2, 2, 3, 3, 0, 0, 2}));
+  CHECK(mesh.grid == std::vector<int>({0, 1, 3, 2}));
+  CHECK(mesh.glyphs.glyphs.size() == 1);
+  CHECK(mesh.optionsLog() == QStringLiteral("Simulation view options: Bracket mesh edges 5, grid 2, 1 supports, 0 loads"));
+  // A line to a vertex there is not leaves its lines out, not the results.
+  field.insert(QStringLiteral("grid"), QJsonArray{0, 4});
+  CHECK(!ResultsMesh::of(field).empty());
+  CHECK(ResultsMesh::of(field).grid.empty());
+  // Without being asked for there are none.
+  CHECK(ResultsMesh::of(square()).elementEdges.empty() && ResultsMesh::of(square()).glyphs.empty());
+
+  // The scales: their keys, any other text the default.
+  for (const ColorScale scale : {ColorScale::BlueToViolet, ColorScale::GreenToRed, ColorScale::Thermal}) {
+    CHECK(colorScaleOf(colorScaleKey(scale)) == scale);
+  }
+  CHECK(colorScaleKey(ColorScale::GreenToRed) == QStringLiteral("green_to_red"));
+  CHECK(colorScaleOf(QString()) == ColorScale::BlueToViolet);
+  CHECK(colorScaleOf(QStringLiteral("rainbow")) == ColorScale::BlueToViolet);
+  // The default says nothing in the legend and the log; another its name.
+  mesh = ResultsMesh::of(square());
+  CHECK(!legendText(mesh).footer.contains(QStringLiteral("colors")));
+  mesh.colorScale = ColorScale::GreenToRed;
+  CHECK(legendWords(legendText(mesh)).endsWith(QStringLiteral("12.5; colors: Green to Red")));
+  CHECK(mesh.optionsLog() == QStringLiteral("Simulation view options: Bracket colors green_to_red"));
+  // Bodies that do not deform (a fatigue study's life) say it too.
+  mesh.rigid = true;
+  mesh.colorScale = ColorScale::Thermal;
+  CHECK(legendText(mesh).footer == QStringLiteral("Colors: Thermal"));
+
+  // Colors evenly spaced along a scale; three of them as the scale has always
+  // mixed them.
+  const std::vector<QColor> stops = {QColor(0, 0, 0), QColor(255, 0, 0), QColor(255, 255, 0), QColor(255, 255, 255)};
+  CHECK(scaleColor(0.0, stops) == stops.front());
+  CHECK(scaleColor(1.0, stops) == stops.back());
+  CHECK(scaleColor(7.0, stops) == stops.back());
+  CHECK(std::abs(scaleColor(0.5, stops).greenF() - 0.5) < 0.01 && std::abs(scaleColor(0.5, stops).redF() - 1.0) < 0.01);
+  CHECK(!scaleColor(0.5, std::vector<QColor>()).isValid());
+  const std::vector<QColor> three = {QColor(0, 0, 255), QColor(0, 255, 0), QColor(255, 0, 0)};
+  for (int k = 0; k <= 20; ++k) {
+    const QColor now = scaleColor(k / 20.0, three);
+    const QColor before = scaleColor(k / 20.0, three[0], three[1], three[2]);
+    CHECK(std::abs(now.redF() - before.redF()) < 1e-3f && std::abs(now.greenF() - before.greenF()) < 1e-3f &&
+          std::abs(now.blueF() - before.blueF()) < 1e-3f);
+  }
+}
+
+// Grid Size when Grid is first ticked (mitcad#6728): a round length, about a
+// tenth of the longest side, in the design's unit.
+void gridSizeTests() {
+  using mitcad::simulate::gridSizeFor;
+  ResultsMesh mesh;
+  CHECK(same(gridSizeFor(mesh, 1.0), 0.0));
+  mesh.points = {0.0f, 0.0f, 0.0f, 100.0f, 20.0f, 10.0f};
+  CHECK(same(gridSizeFor(mesh, 1.0), 10.0));
+  CHECK(same(gridSizeFor(mesh, 25.4), 0.5)); // 100 mm is 3.94 in
+  mesh.points = {0.0f, 0.0f, 0.0f, 240.0f, 20.0f, 10.0f};
+  CHECK(same(gridSizeFor(mesh, 1.0), 20.0));
+  mesh.points = {-3.0f, 0.0f, 0.0f, 3.0f, 2.0f, 1.0f};
+  CHECK(same(gridSizeFor(mesh, 1.0), 0.5));
+  mesh.points = {5.0f, 5.0f, 5.0f};
+  CHECK(same(gridSizeFor(mesh, 1.0), 0.0));
+}
+
 } // namespace
 
 int simulationResultsTests() {
   failures = 0;
+  overlayTests();
+  gridSizeTests();
   readTests();
   scaleTests();
   legendTests();

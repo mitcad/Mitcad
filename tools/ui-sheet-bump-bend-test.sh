@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/commands/CommandSupport.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/sheet core/model/src/features/sheet_bump.rs tools/cli
+# check-all sources: core/model/src/sheet core/model-leaves/src/sheet core/model/src/features/sheet_bump.rs tools/cli
 # check-all sources: tools/ui-scripts/sheet-bump-bend.mitcad-ui tools/ui-scripts/sheet-bump-bend.json
 # Bump Bending's panel (mitcad#6029, follow-up of mitcad#5823) through the
 # real UI in the Floating and the Docked layout: the input script

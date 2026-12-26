@@ -25,7 +25,7 @@
 //! coordinates by the occurrences' placements, so the curve stays on the
 //! clicked places of the face when either occurrence moves.
 //!
-//! The curve is the feature's [`FeatureOutput::curve`], one piece named
+//! The curve is the feature's [`Extras::curve`], one piece named
 //! `F5:curve1`, as an Isoparametric Curve's: a path for the features after
 //! it (`{"feature": "F5"}`: a Sweep or Surface Sweep path, a Loft rail, a
 //! Pipe), taken by Project and Intersect, drawn by the view and listed in
@@ -59,7 +59,10 @@ use super::geom_ref::PathRef;
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::mapping::map_params;
 use super::path::CurvePath;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References,
+};
 use crate::datum::Vec3;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{FaceCurveEnd, FaceCurveHold, Kernel};
@@ -150,9 +153,9 @@ pub enum EndCondition {
 /// source: sketch curves, edges, a curve feature's curve, a 3D sketch's
 /// curves; `end` which end of it, in its direction, left out: the one
 /// nearer the curve's own end point) or, Coincident only, a point (`point`:
-/// a sketch point, a vertex, a construction point). Read again at each
-/// recompute, so the curve follows what it meets. `flip`: Tangent and
-/// Curvature, the other way along the direction.
+/// a sketch point, a vertex, a construction point, a mount frame). Read
+/// again at each recompute, so the curve follows what it meets. `flip`:
+/// Tangent and Curvature, the other way along the direction.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CurveOnFaceEnd {
@@ -230,13 +233,15 @@ impl CurveOnFaceEnd {
         }
     }
 
-    /// The sketch, 3D sketch, construction point or curve feature it
-    /// meets, which `datum_links` may link (mitcad#4183).
+    /// The sketch, 3D sketch, construction point, curve feature or part
+    /// with the mount frame it meets, which `datum_links` may link
+    /// (mitcad#4183, mitcad#6939).
     fn datum(&self) -> Option<FeatureUid> {
         match (&self.curve, &self.point) {
             (Some(curve), _) => curve.linkable_feature(),
             (_, Some(GeomRef::SketchPoint { sketch, .. })) => Some(*sketch),
             (_, Some(GeomRef::Datum(datum))) => Some(*datum),
+            (_, Some(GeomRef::Mount { feature, .. })) => Some(*feature),
             _ => None,
         }
     }
@@ -415,6 +420,11 @@ fn end_curve<K: Kernel>(
         let shape = Resolver::shape(&mut *ctx, *body)?;
         return super::path::resolve_edges_on(ctx, *body, &shape, edges, openings);
     }
+    // Only the ends are read: a curve in several runs apart has them too, its
+    // first run's start and its last run's end (mitcad#6788).
+    if let CurvePath::Path(PathRef::FeatureCurve(feature)) = curve {
+        return Ok(ctx.feature_curve(*feature)?.as_ref().clone());
+    }
     curve.resolve_linked(ctx)
 }
 
@@ -556,6 +566,15 @@ impl FeatureInfo for CurveOnFaceDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for CurveOnFaceDef {
@@ -619,7 +638,7 @@ impl<K: Kernel> Evaluate<K> for CurveOnFaceDef {
         .map_err(|e| format!("curve on face: {e}"))?;
         let uid = ctx.uid;
         Ok(FeatureOutput {
-            curve: Some(vec![PathCurve {
+            extras: Extras::of_curve(vec![PathCurve {
                 name: format!("{uid}:curve1"),
                 curve,
             }]),

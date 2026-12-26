@@ -746,7 +746,7 @@ impl<K: Kernel> DrivesLocal<K> for Document<K> {
             .result(uid)
             .filter(|r| r.status.is_ok())
             .and_then(|r| r.output.as_ref())
-            .and_then(|o| o.mounts.as_ref())
+            .and_then(|o| o.extras.mounts.as_ref())
             .and_then(|m| m.get(pulley::MOUNT).copied())
             .ok_or_else(|| {
                 ApiError(format!(

@@ -260,7 +260,14 @@ std::string traced(const std::function<void()>& run) {
     path = std::filesystem::current_path();
   }
   path /= "mitcad-p5541-trace-" + std::to_string(static_cast<long long>(stamp)) + ".txt";
-  std::FILE* file = std::fopen(path.string().c_str(), "w+");
+  std::FILE* file = nullptr;
+#ifdef _MSC_VER
+  if (fopen_s(&file, path.string().c_str(), "w+") != 0) {
+    file = nullptr;
+  }
+#else
+  file = std::fopen(path.string().c_str(), "w+");
+#endif
   if (file == nullptr) {
     std::fprintf(stderr, "traced: cannot open %s\n", path.string().c_str());
     return std::string();

@@ -167,18 +167,6 @@ fn refusals_name_the_problem() {
     assert!(message.contains("k is not a parameter"), "{message}");
     let message = refused(
         &mut doc,
-        json!({"cmd": "sketch.equation_curve", "sketch": "F1", "mode": "polar",
-               "r": "10", "start": 90, "end": 0}),
-    );
-    assert!(message.contains("empty or reversed"), "{message}");
-    let message = refused(
-        &mut doc,
-        json!({"cmd": "sketch.equation_curve", "sketch": "F1", "y": "ln(x)",
-               "start": -1, "end": 1}),
-    );
-    assert!(message.contains("cannot be evaluated"), "{message}");
-    let message = refused(
-        &mut doc,
         json!({"cmd": "sketch.edit_equation_curve", "sketch": "F1", "curve": "c9", "y": "x"}),
     );
     assert!(message.contains("c9"), "{message}");

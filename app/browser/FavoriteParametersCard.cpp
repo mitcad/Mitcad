@@ -13,6 +13,7 @@
 
 #include "../forms/FormData.hpp"
 #include "../forms/ParameterForm.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/IdleCall.hpp"
 #include "../framework/ModelMessages.hpp"
@@ -179,6 +180,9 @@ int FavoriteParametersCard::contentHeight() const {
 }
 
 void FavoriteParametersCard::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

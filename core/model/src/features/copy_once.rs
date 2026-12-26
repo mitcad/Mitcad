@@ -57,6 +57,9 @@
 //! - no body is split, made or reached besides the one the features
 //!   changed.
 //!
+//! Copies with values of their own (a pattern's stepped parameters, a table
+//! pattern's rows) never come here: they are not identical (mitcad#6473).
+//!
 //! Otherwise the bodies are as before and the pattern repeats the features
 //! one place after another as it did. Why it did is a line on standard
 //! error with `MITCAD_BOOLEAN_TRACE` set (the feature's log), never a
@@ -287,6 +290,12 @@ fn attempt<K: Kernel>(
         if dressups.contains(uid) {
             if !matches!(entry.def, FeatureDef::Fillet(_) | FeatureDef::Chamfer(_)) {
                 return Err(format!("{uid} is no fillet or chamfer"));
+            }
+            // A copy may have edges the original lacks (mitcad#3375).
+            if let FeatureDef::Fillet(fillet) = &entry.def
+                && fillet.sets.iter().any(|s| !s.optional().is_empty())
+            {
+                return Err(format!("{uid} rounds edges only where the body has them"));
             }
             continue;
         }

@@ -19,7 +19,8 @@ use crate::exchange::BodyKind;
 use crate::features::geom_ref::Resolver;
 use crate::features::place_at::{Form, PlaceAt};
 use crate::features::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -306,6 +307,15 @@ impl FeatureInfo for ConstructionPointDef {
         }
         self.check_face_offset(ctx)
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: a datum, made again.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
@@ -421,7 +431,10 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
         };
         Ok(FeatureOutput {
             datum: Some(finite(Datum::Point(DatumPoint { point }))?),
-            path_limits: limits,
+            extras: Extras {
+                path_limits: limits,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }

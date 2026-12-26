@@ -5,6 +5,7 @@
 # check-all sources: tools/ui-scripts/gridfinity-review-thumbnail.mitcad-ui tools/ui-scripts/gridfinity-review-tiles.mitcad-ui
 # check-all sources: tools/libraries/gridfinity tools/libraries/script_designs.py tools/libraries/view_preview.py
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPanel.hpp
+# check-all sources: app/framework/CommandPanelHeader.cpp app/framework/CheckRow.cpp
 # Every picture of the Gridfinity review's look (mitcad#5767): the Floating
 # and the Docked layout, narrow and wide, light and dark, and the loading
 # tiles, checked as tools/ui-gridfinity-review-pictures-test.sh checks its

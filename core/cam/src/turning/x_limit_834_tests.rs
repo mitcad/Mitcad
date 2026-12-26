@@ -185,6 +185,7 @@ fn an_x_limit_is_not_cut_past_outside() {
     for p in points(&moves) {
         assert!(p[0] >= 10.0 - 1e-6, "below the X limit at {p:?}");
     }
+    assert!(cuts_to(&moves, 10.2, -16.0, 0.0), "{:?}", moves.moves);
 }
 
 /// With a small and a big nose and an arc of the part crossing the limit,
@@ -366,10 +367,6 @@ fn zero_invalid_and_empty_x_limits() {
         face_within(&part, &face_op(), &tool(), &zero).unwrap(),
         face(&part, &face_op(), &tool()).unwrap()
     );
-    assert_eq!(
-        face_within(&part, &face_op(), &tool(), &none).unwrap(),
-        face(&part, &face_op(), &tool()).unwrap()
-    );
     // A limit nowhere past the part changes nothing either.
     assert_eq!(
         finish_within(&part, &finish_op(), &tool(), &x_limit(7.0)).unwrap(),
@@ -503,4 +500,6 @@ fn a_finish_after_a_limited_roughing_sees_what_it_leaves() {
     for p in points(&rough) {
         assert!(p[0] >= 14.0 - 1e-6, "below the X limit at {p:?}");
     }
+    // And comes down to it, its stock to leave over it.
+    assert!(cuts_to(&rough, 14.2, -26.0, -10.0), "{:?}", rough.moves);
 }

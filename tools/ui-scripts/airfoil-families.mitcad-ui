@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: MIT
+# The NACA families in the airfoil rows (mitcad#6187; app/COMMANDS.md "The
+# NACA families in the profile rows"), in an empty design with the
+# parameters Spot = 0.2 and Thick = 0.12.
+#   1. Sketch1's NACA 2212 of 300 mm, its camber position Spot and its
+#      thickness Thick, opened by a double-click. Profile Type Airfoil File
+#      names the formulas, which are there again with NACA 4-Digit. NACA
+#      6-Series names the one it has no row for and keeps the other. The
+#      designation 23012 gives the rows of its family and the formula back;
+#      Replace Formulas sets its values. Cancel leaves the airfoil.
+#   2. The 6-series again: Series 65 and a lift of 0.4 make a NACA 65-412 of
+#      7012.0 mm2. Undo and Redo; a Thick of 0.1 makes it 5865.4 mm2.
+#   3. Wing on XY: a NACA 2412 of 60 mm at the root and, by the Profile Type
+#      and a designation, a NACA 64A212 of 40 mm at the tip: 41 121.8 mm3.
+#   4. Edited: the tip has its family's rows. A designation of no family is
+#      refused in words, and Cancel leaves the wing. A NACA 0012-64 at the
+#      root: 42 594.1 mm3; Undo.
+# The areas and volumes are integrated from the families' formulas
+# (docs/airfoils.md) by a program of its own.
+# Run by tools/ui-airfoil-families-test.sh (Linux),
+# tools/ui-windows-airfoil-families-test.ps1 (Windows) and
+# tools/ui-macos-airfoil-families-test.sh (macOS), each in the Floating and
+# the Docked layout.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+model-command '{"cmd":"add_parameter","name":"Spot","expression":"0.2","unit":""}'
+model-command '{"cmd":"add_parameter","name":"Thick","expression":"0.12","unit":""}'
+model-command '{"cmd":"sketch.create","plane":"xy"}'
+model-command '{"cmd":"sketch.add_point","sketch":"F1","at":[-30,-100],"fixed":true}'
+model-command '{"cmd":"sketch.add_point","sketch":"F1","at":[380,100],"fixed":true}'
+model-command '{"cmd":"sketch.airfoil","sketch":"F1","profile":{"type":"naca_four_digit","camber_ratio":0.02,"camber_position_ratio":"Spot","thickness_ratio":"Thick"},"chord":300}'
+wait-idle
+
+# 1. Another family, by its name and by a designation, by a double-click on
+# the upper surface at the middle of the chord.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+expect-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-undo-depth before
+mark
+sketch-dblclick 150 21.060
+wait-log '^Command Edit Airfoil started' 30
+wait-log '^Preview Edit Airfoil drawn: ' 30
+wait-idle
+expect-choice-text profile_type '^NACA 4-Digit$'
+expect-input-text designation '^NACA 2212$'
+expect-input-text camber_position_ratio '^Spot$'
+mark
+qt-choice input_profile_type 'Airfoil File'
+wait-log '^Panel Edit Airfoil note kept_formulas: Airfoil File does not use Camber Position: its formula Spot is left out[.]' 30
+wait-idle
+qt-choice input_profile_type 'NACA 4-Digit'
+wait-idle
+expect-input-text camber_position_ratio '^Spot$'
+expect-input-text thickness_ratio '^Thick$'
+mark
+qt-choice input_profile_type 'NACA 6-Series'
+wait-log '^Panel Edit Airfoil note kept_formulas: NACA 6-Series does not use Camber Position: its formula Spot is left out[.]' 30
+wait-log '^Preview Edit Airfoil drawn: .*, trailing edge none, ' 30
+wait-idle
+expect-input-text designation '^NACA 63-212$'
+expect-input-text thickness_ratio '^Thick$'
+mark
+type-in '^Panel Edit Airfoil input designation at ' 'NACA 23012'
+wait-log '^Panel Edit Airfoil note kept_formulas: Camber Position keeps its formula Spot: 20.%, not the 15.% of NACA 23012[.]' 30
+wait-log '^Panel Edit Airfoil action kept_formulas[.]0 at ' 10
+wait-log '^Preview Edit Airfoil drawn: .*, trailing edge c[0-9]+, ' 30
+wait-idle
+expect-choice-text profile_type '^NACA 5-Digit$'
+expect-input-text design_lift_coefficient '^0[.]3$'
+expect-input-text camber_position_ratio '^Spot$'
+click-logged '^Panel Edit Airfoil action kept_formulas[.]0 at '
+wait-idle
+expect-input-text camber_position_ratio '^15 %$'
+expect-input-text thickness_ratio '^12 %$'
+expect-input-text designation '^NACA 23012$'
+mark
+button '^Cancel$'
+wait-log '^Command Edit Airfoil cancelled' 30
+wait-idle
+expect-undo-depth ${before} 0
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 2212$'
+
+# 2. A 6-series airfoil by its values.
+mark
+sketch-dblclick 150 21.060
+wait-log '^Command Edit Airfoil started' 30
+wait-log '^Preview Edit Airfoil drawn: ' 30
+wait-idle
+mark
+qt-choice input_profile_type 'NACA 6-Series'
+wait-log '^Preview Edit Airfoil drawn: .*, trailing edge none, ' 30
+wait-idle
+expect-choice-text series '^63$'
+expect-input-text uniform_load_ratio '^100 %$'
+qt-choice input_series '65'
+wait-idle
+expect-input-text designation '^NACA 65-212$'
+type-in '^Panel Edit Airfoil input design_lift_coefficient at ' '0.4'
+wait-idle
+expect-input-text designation '^NACA 65-412$'
+mark
+button '^OK$'
+wait-log '^Edited airfoil k[0-9]+, NACA 65-412, trailing edge standard, chord 300 mm, ' 30
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 65-412$'
+mark
+command edit.undo
+wait-log '^Undo: Edit Airfoil in Sketch1$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 2212$'
+command edit.redo
+wait-log '^Redo: Edit Airfoil in Sketch1$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 65-412$'
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+capture-model-number area '{"query":"profiles","sketch":"F1","point":[100,0],"measures":true}' 0.area
+expect-near ${area} 7011.98 0.0005
+model-command '{"cmd":"set_parameter","name":"Thick","expression":"0.1"}'
+wait-idle
+capture-model-number thinner '{"query":"profiles","sketch":"F1","point":[100,0],"measures":true}' 0.area
+expect-near ${thinner} 5865.35 0.0005
+
+# 3. A wing whose ends are of two families.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+mark
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Wing: .*plane xy' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+qt-choice input_tip_shape 'Own Profile'
+wait-idle
+mark
+qt-choice input_tip_profile_type 'NACA 6A-Series'
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-input-text tip_designation '^NACA 63A212$'
+expect-input-text root_designation '^NACA 2412$'
+mark
+type-in '^Panel Wing input tip_designation at ' 'NACA 64A212'
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-choice-text tip_series '^64A$'
+mark
+button '^OK$'
+wait-log '^Added wing [(]New Body[)], span 200, root NACA 2412, tip NACA 64A212$' 60
+wait-idle
+capture-model-number volume '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${volume} 41121.8 0.0005 0
+
+# 4. Edited: refused, left, and another family at the root.
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F2 with Wing$' 30
+wait-log '^Preview Wing: ok' 60
+wait-idle
+expect-choice-text root_profile_type '^NACA 4-Digit$'
+expect-choice-text tip_profile_type '^NACA 6A-Series$'
+expect-choice-text tip_series '^64A$'
+expect-input-text tip_designation '^NACA 64A212$'
+mark
+type-in '^Panel Wing input tip_designation at ' 'NACA 67-212'
+wait-log '^Panel Wing error: .*families 63, 64, 65 and 66' 30
+wait-idle
+mark
+button '^Cancel$'
+wait-log '^Command Wing cancelled' 30
+wait-idle
+capture-model-number kept '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${kept} ${volume} 1e-9 0
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F2 with Wing$' 30
+wait-log '^Preview Wing: ok' 60
+wait-idle
+mark
+type-in '^Panel Wing input root_designation at ' 'NACA 0012-64'
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-choice-text root_profile_type '^NACA Modified 4-Digit$'
+expect-input-text root_leading_edge_index '^6$'
+expect-input-text root_thickness_position_ratio '^40 %$'
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle
+capture-model-number other '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${other} 42594.1 0.0005 0
+command edit.undo
+wait-idle
+capture-model-number undone '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${undone} ${volume} 1e-9 0
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

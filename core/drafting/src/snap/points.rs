@@ -23,6 +23,7 @@ use super::{GuideLine, Kinds, OnCurve, SnapAsk, SnapKind, Snapped};
 use crate::blocks::{ATTRIBUTE_CONSTANT, Placement, place_kind};
 use crate::entity::{Entity, EntityKind, Insert};
 use crate::handle::Handle;
+use crate::layers::shown_layer;
 use crate::outline::Outline;
 use crate::rect::Rect;
 use crate::render::MAX_DEPTH;
@@ -36,6 +37,27 @@ const MAX_NEAR: usize = 256;
 /// The most entities under the pointer whose crossings are worked out
 /// (every pair of them).
 const MAX_CROSSING: usize = 32;
+
+/// What says which entities are drawn, and so snapped to (mitcad#6468):
+/// the drawing's tables, and the layers the viewport looked through
+/// freezes.
+#[derive(Clone, Copy)]
+pub(super) struct Shown<'a> {
+    pub(super) tables: &'a Tables,
+    pub(super) frozen: &'a [Handle],
+}
+
+impl Shown<'_> {
+    /// The layer an entity of the space draws on; None when it is not
+    /// drawn, as the reference a block is edited in place through.
+    fn layer(&self, e: &Entity) -> Option<Handle> {
+        let edit = self.tables.block_edit.as_ref();
+        if edit.is_some_and(|edit| edit.reference == Some(e.handle)) {
+            return None;
+        }
+        shown_layer(&e.common, self.tables, None, self.frozen)
+    }
+}
 
 /// What an entity near the pointer offers.
 struct Near {
@@ -219,12 +241,12 @@ fn insertion_point(e: &Entity) -> Option<P2> {
     }
 }
 
-/// The entities the index finds near the pointer that are within the
-/// aperture, or whose centre is (with Center snapping), the nearest
+/// The entities the index finds near the pointer that are drawn and within
+/// the aperture, or whose centre is (with Center snapping), the nearest
 /// first.
 fn gather(
     store: &Store<Entity>,
-    tables: Option<&Tables>,
+    shown: Option<Shown<'_>>,
     ask: &SnapAsk<'_>,
     kinds: Kinds,
     aperture: f64,
@@ -232,12 +254,20 @@ fn gather(
     looked_at: &mut usize,
 ) -> Vec<Near> {
     let mut out = Vec::new();
+    let tables = shown.map(|s| s.tables);
     for chunk in store.chunks() {
         for slot in chunk.candidates(near) {
             let Some(e) = chunk.items().get(slot as usize) else {
                 continue;
             };
             *looked_at += 1;
+            let layer = match shown {
+                Some(s) => s.layer(e),
+                None => e.common.visible.then_some(e.common.layer),
+            };
+            let Some(layer) = layer else {
+                continue;
+            };
             out.extend(consider(e, e.handle, ask, kinds, aperture));
             // A PDF underlay's page geometry, while `PDFOSNAP` is on
             // (mitcad#5219).
@@ -249,9 +279,9 @@ fn gather(
                 ));
             }
             // The entities of a block reference's block (mitcad#4747).
-            if let (Some(tables), EntityKind::Insert(insert)) = (tables, &e.kind) {
+            if let (Some(shown), EntityKind::Insert(insert)) = (shown, &e.kind) {
                 let mut inside = Inside {
-                    tables,
+                    shown,
                     ask,
                     kinds,
                     aperture,
@@ -262,7 +292,7 @@ fn gather(
                     regions: Vec::new(),
                 };
                 let clip = e.common.xclip.as_deref();
-                inside.reference(insert, clip, &Placement::IDENTITY, 0);
+                inside.reference(insert, clip, layer, &Placement::IDENTITY, 0);
             }
         }
     }
@@ -523,7 +553,7 @@ fn nearest(n: &Near, cursor: P2) -> Option<(P2, f64)> {
 /// The object snap that holds at the pointer, if any.
 pub(super) fn object_snap(
     store: &Store<Entity>,
-    tables: Option<&Tables>,
+    shown: Option<Shown<'_>>,
     ask: &SnapAsk<'_>,
     kinds: Kinds,
     aperture: f64,
@@ -531,7 +561,7 @@ pub(super) fn object_snap(
     looked_at: &mut usize,
 ) -> Option<Snapped> {
     let cursor = ask.cursor;
-    let near = gather(store, tables, ask, kinds, aperture, near_rect, looked_at);
+    let near = gather(store, shown, ask, kinds, aperture, near_rect, looked_at);
     let mut found: Vec<Candidate> = Vec::new();
     let bonus = |kind: SnapKind| match kind {
         SnapKind::Endpoint | SnapKind::Intersection => 0.15 * aperture,
@@ -803,7 +833,7 @@ const MAX_SNAP_COPIES: u64 = 4096;
 /// followed up to the renderer's depth. A snap on one is on the top-level
 /// reference (its handle).
 struct Inside<'a, 'b> {
-    tables: &'a Tables,
+    shown: Shown<'a>,
     ask: &'a SnapAsk<'b>,
     kinds: Kinds,
     aperture: f64,
@@ -834,18 +864,20 @@ impl Inside<'_, '_> {
     }
 
     /// A reference's copies, `outer` mapping its coordinates into the
-    /// space's, each cut by its clip boundary (`clip`) when it has one.
+    /// space's, each cut by its clip boundary (`clip`) when it has one; its
+    /// block's entities on layer 0 draw on `layer`, the reference's.
     fn reference(
         &mut self,
         insert: &Insert,
         clip: Option<&XClip>,
+        layer: Handle,
         outer: &Placement,
         depth: usize,
     ) {
         if depth >= MAX_DEPTH {
             return;
         }
-        let tables = self.tables;
+        let Shown { tables, frozen } = self.shown;
         let Some(def) = tables.blocks.get(insert.block) else {
             return;
         };
@@ -879,10 +911,13 @@ impl Inside<'_, '_> {
                             continue;
                         };
                         *self.looked_at += 1;
+                        let Some(on) = shown_layer(&be.common, tables, Some(layer), frozen) else {
+                            continue;
+                        };
                         match &be.kind {
                             EntityKind::Insert(inner) => {
                                 let inner_clip = be.common.xclip.as_deref();
-                                self.reference(inner, inner_clip, &m, depth + 1);
+                                self.reference(inner, inner_clip, on, &m, depth + 1);
                             }
                             // A reference's attributes show its own values.
                             EntityKind::AttDef(a) if a.modes & ATTRIBUTE_CONSTANT == 0 => {}

@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# Fold along a curved line (mitcad#6787; app/COMMANDS.md "Fold along a
+# curved line"), on sheet-curved-fold.json (a board sheet F3.b0 with a line,
+# an arc and a line across it in Sketch2, and beside it a metal sheet F7.b0
+# with an arc in Sketch4; 14740.486225 mm3 together):
+#   1. Fold on the board sheet: the arc picked as the Bend Line hides
+#      Position, Own Bend Radius and Own Bend Relief; with both lines picked
+#      too the fold previews, follows a typed Angle, and OK adds it, the
+#      sheet's volume kept.
+#   2. The fold edited from the timeline loads its three curves with
+#      Position still hidden; Esc cancels.
+#   3. Fold on the metal sheet along its arc: refused in the panel in words,
+#      with no names or ids.
+# Run by tools/ui-sheet-curved-fold-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. The chain on the board sheet.
+mark
+command sheet.fold
+wait-log '^Command Fold started' 30
+wait-log '^Pick places:' 30
+wait-log '^Panel Fold input position at (?!.*[(]hidden[)])' 30
+wait-idle
+mark
+click-pick 'face F3[.]b0/F3:sheet_(front|back)[(]0[)] at '
+wait-log '^Fold Face: 1 face' 30
+wait-log '^Sketch entity F4/c6 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c6 at '
+wait-log '^Fold Bend Line: 1 sketch curve ' 30
+wait-log '^Panel Fold input position at .*[(]hidden[)]' 30
+wait-idle
+expect-ever '^Panel Fold input custom_radius at .*[(]hidden[)]'
+expect-ever '^Panel Fold input custom_relief at .*[(]hidden[)]'
+click-logged '^Sketch entity F4/c3 at '
+wait-log '^Fold Bend Line: 2 sketch curves ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c8 at '
+wait-log '^Fold Bend Line: 3 sketch curves ' 30
+wait-log '^Preview Fold: ok' 60
+wait-idle
+mark
+type-in '^Panel Fold input angle at ' '60 deg'
+wait-log '^Preview Fold: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added fold along a curved line, angle 60 deg, left side fixed$' 60
+wait-log '^Added Fold as F9$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-bodies 2 14740.486225
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.line.curve' '^c6$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.chain.1' '^c8$'
+
+# 2. Edited from the timeline.
+mark
+dblclick-logged '^Timeline SheetFold1 at '
+wait-log '^Editing F9 with Fold$' 30
+wait-log '^Fold Bend Line: 3 sketch curves ' 30
+wait-log '^Preview Fold: ok' 60
+wait-log '^Panel Fold input position at .*[(]hidden[)]' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Fold cancelled' 30
+wait-idle
+
+# 3. Metal.
+mark
+command sheet.fold
+wait-log '^Command Fold started' 30
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'face F7[.]b0/F7:sheet_(front|back)[(]0[)] at '
+wait-log '^Fold Face: 1 face' 30
+wait-log '^Sketch entity F8/c4 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F8/c4 at '
+wait-log '^Fold Bend Line: 1 sketch curve ' 30
+wait-log '^Panel Fold error: .*A press brake folds along straight lines only' 60
+wait-idle
+expect-never '^Panel Fold error: .*(F[0-9]|c4)'
+key Escape
+wait-log '^Command Fold cancelled' 30
+wait-idle
+expect-model-bodies 2 14740.486225

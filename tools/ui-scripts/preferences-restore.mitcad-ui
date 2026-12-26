@@ -104,7 +104,7 @@ command tools.preferences.design
 focus-dialog '^(Preferences|Settings)$'
 button '^Click adds to the selection in the 3D view$' viewClickAddsToSelection
 key Return
-wait-log '^Preferences: navigation [a-z-]+, zoom to cursor '
+wait-log '^Preferences: click adds to the selection in the 3D view on$'
 focus-main
 wait-idle
 expect-setting view/clickAddsToSelection true

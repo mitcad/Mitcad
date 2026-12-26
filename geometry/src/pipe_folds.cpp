@@ -2744,7 +2744,20 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
     // before.
     throw_if_cancelled();
     trace.stage("frames not known here, swept in one piece");
-    return {whole(), false};
+    if (!retry_whole) {
+      return {whole(), false};
+    }
+    // (mitcad#6896) Circles about the path only within the surfaces'
+    // tolerance come here too: the other frame, where the sweep is unsound.
+    const Whole one = built_whole(whole);
+    if (!one.sound) {
+      const Whole retry = built_whole(retry_whole);
+      trace.stage(retry.sound ? "alternate frame: sound" : "alternate frame: failed");
+      if (retry.sound) {
+        return {retry.shape, false};
+      }
+    }
+    return one.as_built();
   }
   trace.stage(std::string("path looked at: folds ") + (unfolder->folds() ? "yes" : "no") + ", comes back near itself " +
               (unfolder->returns() ? "yes" : "no") + ", unresolvable " + (unfolder->unresolvable() ? "yes" : "no"));

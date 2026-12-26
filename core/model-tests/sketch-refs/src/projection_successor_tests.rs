@@ -560,7 +560,8 @@ fn a_3d_reference_to_a_gone_edge_follows_the_one_that_took_its_place() {
 /// (mitcad#1794, 4) A planar sketch's linked projection of an arc of the
 /// rim kept by its conversion into a 3D sketch (mitcad#1550) follows the
 /// rim that became one whole circle as the planar sketch follows it: no
-/// warning, the information notice instead.
+/// warning, the information notice instead, and its centre goes with the
+/// disc.
 #[test]
 fn a_converted_sketchs_kept_projection_follows_the_edge_that_took_its_place() {
     let mut d = block();
@@ -582,4 +583,20 @@ fn a_converted_sketchs_kept_projection_follows_the_edge_that_took_its_place() {
         infos.iter().any(|i| i.contains("merged or split")),
         "{infos:?}"
     );
+
+    // The disc moves: the projected centre, and the hole on it, with it.
+    d.kernel()
+        .named_curves
+        .borrow_mut()
+        .insert(rim(), round([40.0, 20.0], 32.0, 0.0, TAU));
+    rebuild(&mut d, 70.0);
+    let s = sketch3d(&d);
+    assert!(s.get("failure").is_none_or(Value::is_null), "{s}");
+    let center = s["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "p1")
+        .unwrap_or_else(|| panic!("no p1 in {s}"));
+    assert!(near(&center["at"], [40.0, 20.0]), "{s}");
 }

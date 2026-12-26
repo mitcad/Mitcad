@@ -28,7 +28,7 @@ key Return
 wait-log '^Keyboard Shortcuts saved$'
 expect-dialog-gone '^Keyboard Shortcuts$'
 focus-main
-# E, X for the overview: the prefix clash message.
+# E, X, C for the overview: the prefix clash message.
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
@@ -56,7 +56,8 @@ key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
 key e
 key x
-key Return
+key c
+wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = E, X, C$'
 focus-widget shortcutSearch
 key Return
 wait-log '^Keyboard Shortcuts conflict: '

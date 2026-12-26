@@ -12,6 +12,7 @@
 
 #include <QAction>
 #include <QBoxLayout>
+#include <QCheckBox>
 #include <QEvent>
 #include <QFormLayout>
 #include <QLabel>
@@ -28,8 +29,10 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "CheckRow.hpp"
 #include "Command.hpp"
 #include "CommandMessage.hpp"
+#include "Diagnostics.hpp"
 #include "GlassCard.hpp"
 #include "TestSync.hpp"
 
@@ -64,7 +67,7 @@ protected:
 
 private:
   void log() {
-    if (m_button == nullptr || !m_button->isVisible()) {
+    if (!uiPlacesLogged() || m_button == nullptr || !m_button->isVisible()) {
       return;
     }
     const QPoint at = GlassCard::mapToHost(m_button, m_button->rect().center());
@@ -192,7 +195,13 @@ int CommandPanel::inputFieldsNeed() {
     }
     const QWidget* field = row->field;
     int least = 0;
-    if (field->minimumWidth() > 0) {
+    const auto* box = row->input->type == InputDef::Type::Check ? qobject_cast<const QCheckBox*>(row->check) : nullptr;
+    if (box != nullptr) {
+      // The box alone, also while it shows its label's text (mitcad#6893):
+      // a need that grew with the text would keep the rows under their
+      // labels where they have room beside them.
+      least = checkBoxAloneWidth(*box);
+    } else if (field->minimumWidth() > 0) {
       least = field->minimumWidth();
     } else if (field->sizePolicy().horizontalPolicy() != QSizePolicy::Ignored) {
       least = (field->sizePolicy().horizontalPolicy() & QSizePolicy::ShrinkFlag) != 0
@@ -270,6 +279,23 @@ void CommandPanel::applyInputColumns() {
   const QFormLayout::RowWrapPolicy policy = wanted && !inLine ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows;
   if (m_form->rowWrapPolicy() != policy) {
     m_form->setRowWrapPolicy(policy);
+  }
+  // A check box never lacks room beside its label: with the rows under
+  // their labels its row is one line, the label's text beside the box
+  // (mitcad#6893: the box stood alone on the line under its label).
+  const bool beside = policy == QFormLayout::WrapAllRows;
+  for (const auto& row : m_rows) {
+    auto* box = row->input->type == InputDef::Type::Check ? qobject_cast<QCheckBox*>(row->check) : nullptr;
+    if (box == nullptr || row->form != m_form || row->label == nullptr || row->label == row->title) {
+      continue;
+    }
+    if (setCheckTextBeside(*m_form, *row->label, *row->field, *box, beside)) {
+      row->labelBeside = beside;
+      if (!beside) {
+        box->setToolTip(row->input->tooltip);
+      }
+      scheduleLogLayout();
+    }
   }
   for (const auto& row : m_rows) {
     if (row->form == m_form && row->label != nullptr && row->label != row->title) {

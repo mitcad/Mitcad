@@ -10,6 +10,8 @@
 #      Sketch2 stays there.
 #   2. Opened, Extrude1 and Extrude2 each have Sketch1 under them, with the
 #      shared mark (used by 2 features); Extrude3 has Sketch3, unmarked.
+#      The pointer over Sketch1 under Extrude1 draws its rectangle's 4
+#      curves, not its construction line (mitcad#6768).
 #   3. A click on Sketch1 under Extrude1 selects Sketch1: both of its rows
 #      and its timeline cell. Its light bulb under Extrude2 shows it.
 #   4. A feature row's menu is the timeline's (Find in Timeline); Edit
@@ -67,6 +69,8 @@ expect-log '^Browser shared Root/Features/Extrude1/Sketch1: used by 2 features$'
 expect-log '^Browser shared Root/Features/Extrude2/Sketch1: used by 2 features$'
 expect-no-log '^Browser shared Root/Features/Extrude3/'
 expect-no-log '^Browser Root/Sketches/Sketch1 at '
+hover-logged '^Browser Root/Features/Extrude1/Sketch1 at '
+wait-log '^Browser hover sketch: Root/Features/Extrude1/Sketch1 \(4 curves, ' 20
 
 # 3. Selection and the light bulb, the same from either row.
 mark

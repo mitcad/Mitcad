@@ -10,7 +10,9 @@
 #include <AIS_DisplayMode.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_Vec3.hxx>
+#include <Poly_Polygon3D.hxx>
 #include <Poly_Triangle.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Select3D_SensitiveEntity.hxx>
@@ -20,6 +22,8 @@
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
@@ -31,19 +35,24 @@
 namespace mitcad {
 namespace {
 
-// The display copy of one face's triangles, or null when none of them has
-// an area. `leftOut` counts the triangles without area.
-occ::handle<Poly_Triangulation> shadedCopy(const TopoDS_Face& face, std::size_t& nodes, std::size_t& leftOut) {
-  // The triangles in the face's own frame: the copy takes the face's place.
+// One face's triangles for the bridge, in the face's own frame: what is
+// made of them takes the face's place.
+struct FaceTriangles {
+  std::vector<double> points;         // x, y and z of each node
+  std::vector<std::uint32_t> corners; // three nodes each, from 0
+};
+
+FaceTriangles trianglesOf(const TopoDS_Face& face) {
+  FaceTriangles triangles;
   TopLoc_Location location;
   const occ::handle<Poly_Triangulation> mesh =
       BRep_Tool::Triangulation(TopoDS::Face(face.Located(TopLoc_Location())), location);
   if (mesh.IsNull() || mesh->NbTriangles() == 0 || mesh->NbNodes() == 0) {
-    return occ::handle<Poly_Triangulation>();
+    return triangles;
   }
   const gp_Trsf frame = location.Transformation();
   const bool moved = !location.IsIdentity();
-  std::vector<double> points;
+  std::vector<double>& points = triangles.points;
   points.reserve(3 * static_cast<std::size_t>(mesh->NbNodes()));
   for (int i = 1; i <= mesh->NbNodes(); ++i) {
     gp_Pnt p = mesh->Node(i);
@@ -54,7 +63,7 @@ occ::handle<Poly_Triangulation> shadedCopy(const TopoDS_Face& face, std::size_t&
     points.push_back(p.Y());
     points.push_back(p.Z());
   }
-  std::vector<std::uint32_t> corners;
+  std::vector<std::uint32_t>& corners = triangles.corners;
   corners.reserve(3 * static_cast<std::size_t>(mesh->NbTriangles()));
   for (int i = 1; i <= mesh->NbTriangles(); ++i) {
     int a = 0;
@@ -62,18 +71,30 @@ occ::handle<Poly_Triangulation> shadedCopy(const TopoDS_Face& face, std::size_t&
     int c = 0;
     mesh->Triangle(i).Get(a, b, c);
     // From 0; a bad index (0 or below) becomes one past the end, which the
-    // shading leaves out.
+    // shading and the outline leave out.
     for (const int node : {a, b, c}) {
       corners.push_back(node >= 1 ? static_cast<std::uint32_t>(node - 1) : static_cast<std::uint32_t>(mesh->NbNodes()));
     }
+  }
+  return triangles;
+}
+
+// The display copy of one face's triangles, or null when none of them has
+// an area. `leftOut` counts the triangles without area.
+occ::handle<Poly_Triangulation> shadedCopy(const TopoDS_Face& face, std::size_t& nodes, std::size_t& leftOut) {
+  const FaceTriangles own = trianglesOf(face);
+  const std::vector<double>& points = own.points;
+  const std::vector<std::uint32_t>& corners = own.corners;
+  if (corners.empty()) {
+    return occ::handle<Poly_Triangulation>();
   }
   const bridge::MeshShading made =
       bridge::mesh_crease_shading(rust::Slice<const double>(points.data(), points.size()),
                                   rust::Slice<const std::uint32_t>(corners.data(), corners.size()));
   const std::size_t vertices = made.sources.size();
   const std::size_t triangles = made.triangles.size() / 3;
-  nodes += static_cast<std::size_t>(mesh->NbNodes());
-  leftOut += static_cast<std::size_t>(mesh->NbTriangles()) - triangles;
+  nodes += points.size() / 3;
+  leftOut += corners.size() / 3 - triangles;
   if (triangles == 0 || vertices == 0) {
     return occ::handle<Poly_Triangulation>();
   }
@@ -152,6 +173,40 @@ private:
 };
 
 } // namespace
+
+TopoDS_Shape meshOutline(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  if (face.IsNull() || !BRep_Tool::Surface(face, location).IsNull()) {
+    return TopoDS_Shape();
+  }
+  const FaceTriangles own = trianglesOf(face);
+  if (own.corners.empty()) {
+    return TopoDS_Shape();
+  }
+  const bridge::MeshOutline made =
+      bridge::mesh_outline(rust::Slice<const double>(own.points.data(), own.points.size()),
+                           rust::Slice<const std::uint32_t>(own.corners.data(), own.corners.size()));
+  if (made.lengths.empty()) {
+    return TopoDS_Shape();
+  }
+  TopoDS_Compound outline;
+  BRep_Builder builder;
+  builder.MakeCompound(outline);
+  std::size_t next = 0;
+  for (const std::uint32_t length : made.lengths) {
+    // One edge a line, not one a triangle's side: a scan has hundreds of
+    // thousands of them.
+    NCollection_Array1<gp_Pnt> places(1, static_cast<int>(length));
+    for (int i = 1; i <= static_cast<int>(length); ++i, ++next) {
+      const std::size_t node = made.nodes[next];
+      places(i) = gp_Pnt(own.points[3 * node], own.points[3 * node + 1], own.points[3 * node + 2]);
+    }
+    TopoDS_Edge edge;
+    builder.MakeEdge(edge, new Poly_Polygon3D(places));
+    builder.Add(outline, edge);
+  }
+  return outline;
+}
 
 std::shared_ptr<const MeshShading> MeshShading::of(const TopoDS_Shape& shape) {
   if (shape.IsNull()) {

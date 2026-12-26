@@ -24,7 +24,9 @@
 //   them again; a recompute and the design opened again keep it.
 // - shaft: a rod 10 across and 30 long threaded M10x1.5 (modelled) over
 //   its whole length: external, M10x1.5, about 30 long; converted, the rod
-//   is a plain cylinder of 10 again.
+//   is a plain cylinder of 10 again. Cancelled first when the grooves are
+//   replaced and the cosmetic thread is not made yet (mitcad#6473): the
+//   design, its Undo and its Redo are as they were.
 // - repeated: the hub as a component placed twice: the component's one
 //   body has the thread, converted once for both placements.
 // - plain: a rod with a plain bore and annular grooves outside and in the
@@ -34,6 +36,19 @@
 //   shorter than a turn left): the thread is 12 or 19.4 long, from its end
 //   of the bore; converted, the block is plain again and the cosmetic
 //   thread covers the thread's span only; one undo takes both back.
+// - partial, partial_step (mitcad#6561, GitHub #1917): a rod 10 across
+//   threaded M10x1.5 over 12 of its 30 mm, as it was made and through STEP:
+//   converted, a plain rod, the cosmetic thread over the 12 mm. run_out: the
+//   same with the grooves fading out along a cone.
+// - shank8, shank10, shank12, stepped12 (mitcad#6561): 12 mm of M10x1.5
+//   beside a shank of 8, 10 and 12, joined to the thread, and of 12 with the
+//   thread cut last: the plain face up to the shoulder, which stays.
+// - tapped, countersunk, blind, counterbore (mitcad#6561): an M6x1 hole
+//   through a block, with a countersink, ending at a floor and in a
+//   counterbore.
+// - refused (mitcad#6561): a thread whose conversion would take faces of the
+//   part with it: the query says it is not convertible and why, the command
+//   refuses it with the same reason, and the body stays.
 
 #include <algorithm>
 #include <cmath>
@@ -47,10 +62,14 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 
 #include "mitcad/geometry/geometry.hpp"
 #include "mitcad_bridge/lib.h"
@@ -665,6 +684,42 @@ void hub(const fs::path& dir) {
   }
 }
 
+// The label Undo and Redo show, as the document query gives them.
+std::string history_of(mitcad::Document& document) {
+  const std::string state = query(document, R"({"query": "document"})");
+  std::string labels;
+  for (const char* key : {"undo", "redo"}) {
+    std::smatch m;
+    CHECK(std::regex_search(state, m, std::regex(std::string("\"") + key + "\":(null|\"[^\"]*\")")));
+    labels += std::string(key) + " " + m[1].str() + "; ";
+  }
+  return labels;
+}
+
+// Convert Threads cancelled after its first evaluation, the conversion:
+// nothing of it stays, and a step undone before it can still be redone.
+void cancelled_conversion(mitcad::Document& document, const std::string& body) {
+  ran("a parameter", document, R"({"cmd": "add_parameter", "name": "Kept", "expression": "5 mm"})");
+  ran("the parameter undone", document, R"({"cmd": "undo"})");
+  const std::string before = std::string(document.to_json());
+  const std::string history = history_of(document);
+  std::printf("before the cancelled conversion: %s\n", history.c_str());
+  CHECK(!contains(history, "redo null"));
+  const double volume = body_volume(document, body);
+  const rust::Box<mitcad::JobControl> control = mitcad::new_job_control();
+  control->set_test_cancel_after(1);
+  document.attach_job(*control);
+  const std::string error =
+      run(document, R"({"cmd": "convert_threads", "body": ")" + body + R"(", "threads": [{"index": 0}]})");
+  document.detach_job();
+  std::printf("the cancelled conversion: %s\n", error.c_str());
+  CHECK(contains(error, "the computation was canceled"));
+  CHECK(control->is_cancelled() && control->progress().evaluated == 1);
+  CHECK(std::string(document.to_json()) == before);
+  CHECK(history_of(document) == history);
+  CHECK(near(body_volume(document, body), volume, 1.0e-9));
+}
+
 void shaft(const fs::path& dir) {
   rust::Box<mitcad::Document> source = mitcad::new_document();
   ran("the rod", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
@@ -683,6 +738,7 @@ void shaft(const fs::path& dir) {
   const double length = number_of(found, "length");
   std::printf("the shaft's thread: %.4f mm long\n", length);
   CHECK(length > 29.0 && length <= 30.0 + 1.0e-6);
+  cancelled_conversion(*document, body);
   const std::string converted = ran("the conversion", *document,
                                     R"({"cmd": "convert_threads", "body": ")" + body +
                                         R"(", "threads": [{"index": 0}]})");
@@ -825,6 +881,212 @@ void stretch(const fs::path& dir, double threaded, const char* file) {
                  R"("index":)") == 1);
 }
 
+// What a thread and its conversion must come to: the thread's span and how
+// far its ends may lie from it, the plain face's radius and the body's
+// volume with that face.
+struct Expected {
+  const char* designation;
+  bool internal;
+  double length;
+  double slack;
+  double radius;
+  double volume;
+};
+
+// Recognises the first body's one thread as convertible, converts it and
+// checks the result: valid, plain, of the expected volume, the cosmetic
+// thread over the thread's span. Returns the body's faces.
+Faces converts(mitcad::Document& document, const Expected& expected) {
+  const std::string body = first_body(document);
+  const std::string found = recognized(document, body);
+  CHECK(count_of(found, R"("index":)") == 1);
+  CHECK(contains(found, R"("status":"matched")"));
+  // Not inside CHECK: MSVC's preprocessor refuses a raw string beside an escaped quote there.
+  const std::string designation = std::string(R"("designation":")") + expected.designation + "\"";
+  CHECK(contains(found, designation));
+  CHECK(contains(found, expected.internal ? R"("internal":true)" : R"("internal":false)"));
+  CHECK(contains(found, R"("convertible":true)"));
+  CHECK(contains(found, R"("problems":[])"));
+  const double length = number_of(found, "length");
+  const auto [low, high] = z_range(point_of(found, "start"), point_of(found, "end"));
+  std::printf("the thread: %.4f mm long (expected %.4f), z %.4f to %.4f\n", length, expected.length, low, high);
+  CHECK(std::abs(length - expected.length) <= expected.slack);
+  print_beside(document, body, found);
+
+  const std::string converted =
+      ran("the conversion", document,
+          R"({"cmd": "convert_threads", "body": ")" + body + R"(", "threads": [{"index": 0}]})");
+  std::printf("convert_threads: %s\n", converted.c_str());
+  std::string conversion;
+  std::smatch made;
+  if (std::regex_search(converted, made, std::regex("\"conversion\":\"(F[0-9]+)\""))) {
+    conversion = made[1].str();
+  }
+  CHECK(!conversion.empty());
+  CHECK(valid(document, body));
+  const double volume = body_volume(document, body);
+  std::printf("the converted body: %.6f mm3 (expected %.6f)\n", volume, expected.volume);
+  CHECK(near(volume, expected.volume, 1.0e-5));
+  Faces faces;
+  if (const auto shape = document.body_shape(body)) {
+    faces = faces_of(*shape, conversion);
+    std::printf("  %d plain faces of radius %.6f, %d spline faces\n", faces.plain, faces.plain_radius,
+                faces.splines);
+    CHECK(faces.plain >= 1);
+    CHECK(std::abs(faces.plain_radius - expected.radius) <= 1.0e-6);
+    CHECK(faces.splines == 0);
+  }
+  const std::string threads = query(document, R"({"query": "threads", "cosmetic": true})");
+  CHECK(contains(threads, designation));
+  const auto [from, to] = z_range(point_of(threads, "start"), point_of(threads, "end"));
+  std::printf("the cosmetic thread: z %.4f to %.4f\n", from, to);
+  CHECK(std::abs(from - low) <= expected.slack && std::abs(to - high) <= expected.slack);
+  CHECK(contains(query(document, R"({"query": "recognize_threads", "body": ")" + body + R"("})"),
+                 R"("threads":[])"));
+  return faces;
+}
+
+// The rod of mitcad#6561, 10 across and 30 long, threaded M10x1.5 over 12
+// of it; `fade` more of the thread's fields.
+void threaded_rod(mitcad::Document& document, const std::string& fade) {
+  ran("the rod", document, R"({"cmd": "add_feature", "name": "Rod", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 10, "height": 30, "operation": "new_body"}})");
+  ran("the modelled thread", document, R"({"cmd": "add_feature", "name": "Thread", "def": {"type": "thread",
+      "faces": [{"body": "F1.b0", "face": "F1:side0"}], "thread": {"designation": "M10x1.5", "class": "6g"},
+      "modeled": true, "length": 12)" + fade + "}}");
+}
+
+// The rod as it was made, and through a STEP file: its grooves end inside
+// the shank, and the plain face continues the shank's cylinder.
+void partial(const fs::path& dir, bool step) {
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  threaded_rod(*document, "");
+  if (step) {
+    document = through_step(*document, dir / "partial.step");
+  }
+  const Faces faces = converts(*document, {"M10x1.5", false, 12.0, 0.15, 5.0, kPi * 25.0 * 30.0});
+  for (const double radius : faces.cylinders) {
+    CHECK(std::abs(radius - 5.0) <= 1.0e-6);
+  }
+}
+
+// The rod whose grooves fade out of it over 2.5 pitches past the 12 mm:
+// their end is a cone, part of the thread.
+void run_out() {
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  threaded_rod(*document, R"(, "fade": {})");
+  converts(*document, {"M10x1.5", false, 15.75, 0.3, 5.0, kPi * 25.0 * 30.0});
+}
+
+// The area of the body's flat faces square to Z at z 0.
+double area_at_zero(const mitcad::geometry::Shape& body) {
+  double area = 0.0;
+  for (int f = 0; f < body.face_count(); ++f) {
+    const TopoDS_Face face = TopoDS::Face(body.face(f));
+    const BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane || std::abs(surface.Plane().Axis().Direction().Z()) < 1.0 - 1.0e-9 ||
+        std::abs(surface.Plane().Location().Z()) > 1.0e-6) {
+      continue;
+    }
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    area += props.Mass();
+  }
+  return area;
+}
+
+// A thread M10x1.5 of 12 (z -12 to 0) beside a shank of `diameter` and 18
+// (z 0 to 18), joined after the thread was made, or the thread cut into the
+// joined body (`joined_first`), through a STEP file. The plain face ends at
+// the shoulder, which stays; with a shank of 10 there is none.
+void shank(const fs::path& dir, double diameter, bool joined_first) {
+  rust::Box<mitcad::Document> source = mitcad::new_document();
+  ran("the threaded part", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 10, "height": -12, "operation": "new_body"}})");
+  const std::string join = R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": )" + std::to_string(diameter) + R"(, "height": 18, "operation": "join"}})";
+  if (joined_first) {
+    ran("the shank", *source, join);
+  }
+  ran("the modelled thread", *source, R"({"cmd": "add_feature", "def": {"type": "thread",
+      "faces": [{"body": "F1.b0", "face": "F1:side0"}], "thread": {"designation": "M10x1.5", "class": "6g"},
+      "modeled": true}})");
+  if (!joined_first) {
+    ran("the shank", *source, join);
+  }
+  rust::Box<mitcad::Document> document = through_step(*source, dir / "shank.step");
+  const double radius = 0.5 * diameter;
+  const Faces faces =
+      converts(*document, {"M10x1.5", false, 12.0, 0.15, 5.0, kPi * (25.0 * 12.0 + radius * radius * 18.0)});
+  CHECK(has_cylinder(faces, 5.0));
+  CHECK(has_cylinder(faces, radius));
+  if (const auto shape = document->body_shape(first_body(*document))) {
+    const double shoulder = kPi * std::abs(radius * radius - 25.0);
+    const double area = area_at_zero(*shape);
+    std::printf("the shoulder: %.6f mm2 (expected %.6f)\n", area, shoulder);
+    CHECK(std::abs(area - shoulder) <= 1.0e-3);
+  }
+}
+
+// A block 20 across and `height` high from z 0 with a bore of M6x1's minor
+// diameter `depth` deep from z 0 and what `opening` cuts at its start,
+// tapped M6x1 over the whole bore (`length`), through a STEP file. The bore
+// is plain again, and its floor, countersink or counterbore stay.
+void tapped(const fs::path& dir, double height, double depth, const std::string& opening, double length,
+            double slack) {
+  rust::Box<mitcad::Document> source = mitcad::new_document();
+  ran("the block", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 20, "height": )" + std::to_string(height) + R"(, "operation": "new_body"}})");
+  ran("the bore", *source, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 4.917468, "height": )" + std::to_string(depth) + R"(, "operation": "cut"}})");
+  if (!opening.empty()) {
+    ran("the bore's opening", *source, opening);
+  }
+  const double plain_volume = body_volume(*source, "F1.b0");
+  ran("the modelled thread", *source, R"({"cmd": "add_feature", "def": {"type": "thread",
+      "faces": [{"body": "F1.b0", "face": "F2:side0"}], "thread": {"designation": "M6x1"}, "modeled": true}})");
+  rust::Box<mitcad::Document> document = through_step(*source, dir / "tapped.step");
+  converts(*document, {"M6x1", true, length, slack, kM6Minor / 2.0, plain_volume});
+}
+
+// A rod of four turns with a small block set into its grooves, lower than
+// the crests and wider than the metal between two grooves at its top: the
+// plain face would cover the block's top, so the thread cannot be converted.
+// The query says so before the command does, with the same reason, and the
+// body stays as it was.
+void refused() {
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  ran("the rod", *document, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+      "center": [0, 0], "diameter": 10, "height": 6, "symmetric": true, "operation": "new_body"}})");
+  ran("the modelled thread", *document, R"({"cmd": "add_feature", "def": {"type": "thread",
+      "faces": [{"body": "F1.b0", "face": "F1:side0"}], "thread": {"designation": "M10x1.5"},
+      "modeled": true}})");
+  ran("the block in the grooves", *document, R"({"cmd": "add_feature", "def": {"type": "box", "plane": "yz",
+      "corner": [-0.5, -0.5], "length": 1, "width": 1, "height": 4.6, "operation": "join"}})");
+  const std::string body = first_body(*document);
+  const double before = body_volume(*document, body);
+  const std::string found = recognized(*document, body);
+  CHECK(count_of(found, R"("index":)") == 1);
+  CHECK(contains(found, R"("designation":"M10x1.5")"));
+  CHECK(contains(found, R"("convertible":false)"));
+  std::string problem;
+  std::smatch said;
+  if (std::regex_search(found, said, std::regex("\"problems\":\\[\"([^\"]*)\""))) {
+    problem = said[1].str();
+  }
+  std::printf("the problem: %s\n", problem.c_str());
+  CHECK(contains(problem, "cannot be replaced by a plain face"));
+  // The geometry's refusal, not a new face the query did not find.
+  CHECK(!contains(problem, "no plain face took the grooves' place"));
+  const std::string answer =
+      run(*document, R"({"cmd": "convert_threads", "body": ")" + body + R"(", "threads": [{"index": 0}]})");
+  std::printf("convert_threads: %s\n", answer.c_str());
+  CHECK(contains(answer, "error: "));
+  CHECK(!problem.empty() && contains(answer, problem));
+  CHECK(near(body_volume(*document, body), before, 1.0e-9));
+  CHECK(!contains(query(*document, R"({"query": "threads", "cosmetic": true})"), R"("designation":"M10x1.5")"));
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(thread_recognition) {
@@ -844,8 +1106,37 @@ MITCAD_BUNDLED_TEST_ARGS(thread_recognition) {
     stretch(dir / part, 12.0, "stretch.step");
   } else if (part == "short_stretch") {
     stretch(dir / part, 19.4, "short-stretch.step");
+  } else if (part == "partial") {
+    partial(dir / part, false);
+  } else if (part == "partial_step") {
+    partial(dir / part, true);
+  } else if (part == "run_out") {
+    run_out();
+  } else if (part == "shank8") {
+    shank(dir / part, 8.0, false);
+  } else if (part == "shank10") {
+    shank(dir / part, 10.0, false);
+  } else if (part == "shank12") {
+    shank(dir / part, 12.0, false);
+  } else if (part == "stepped12") {
+    shank(dir / part, 12.0, true);
+  } else if (part == "tapped") {
+    tapped(dir / part, 10.0, 12.0, "", 10.0, 0.15);
+  } else if (part == "countersunk") {
+    // The grooves start in the countersink, at the thread's major diameter.
+    tapped(dir / part, 10.0, 12.0, R"({"cmd": "add_feature", "def": {"type": "cone", "plane": "xy",
+        "center": [0, 0], "radius": 3.6, "top_radius": 2.4, "height": 1.2, "operation": "cut"}})", 9.4, 0.8);
+  } else if (part == "blind") {
+    tapped(dir / part, 14.0, 8.0, "", 8.0, 0.15);
+  } else if (part == "counterbore") {
+    tapped(dir / part, 12.0, 14.0, R"({"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy",
+        "center": [0, 0], "diameter": 10, "height": 4, "operation": "cut"}})", 8.0, 0.15);
+  } else if (part == "refused") {
+    refused();
   } else {
-    std::fprintf(stderr, "usage: thread_recognition hub|shaft|repeated|plain|stretch|short_stretch <folder>\n");
+    std::fprintf(stderr, "usage: thread_recognition hub|shaft|repeated|plain|stretch|short_stretch|partial|"
+                         "partial_step|run_out|shank8|shank10|shank12|stepped12|tapped|countersunk|blind|"
+                         "counterbore|refused <folder>\n");
     return 2;
   }
   if (failures == 0) {

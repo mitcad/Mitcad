@@ -275,6 +275,13 @@ pub struct DrawingDefaults {
     /// design's display, when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fraction_precision: Option<u8>,
+    /// New Dimension Color (mitcad#6704): the color a dimension takes when
+    /// it is added without one of its own
+    /// ([`DrawingDefaults::new_annotation_color`]). Only for new ones: a
+    /// dimension there keeps its color when this changes. Left out, new
+    /// dimensions are Auto (the sheet's ink), as in drawings made before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension_color: Option<AnnotationColor>,
 }
 
 /// A drawing's Line Widths (mitcad#4683): the widths of its narrow, wide
@@ -365,6 +372,17 @@ pub const ARROW_REACH: f64 = 6.0;
 pub const MAX_DEFAULT_REACH: f64 = 100.0;
 
 impl DrawingDefaults {
+    /// The color a new annotation of this kind starts with when none is
+    /// given (mitcad#6704): a dimension's (linear, angle, radius, diameter,
+    /// ordinate) is the drawing's New Dimension Color; every other kind, a
+    /// hole callout too, is Auto.
+    pub fn new_annotation_color(
+        &self,
+        kind: super::annotate_def::AnnotationType,
+    ) -> Option<AnnotationColor> {
+        self.dimension_color.filter(|_| kind.is_dimension())
+    }
+
     /// How far a section's letter stands behind its arrow (mitcad#3466).
     pub fn letter_gap(&self) -> f64 {
         self.letter_gap.unwrap_or(LETTER_GAP)
@@ -826,6 +844,13 @@ pub struct DrawingView {
     /// model space ([`DrawingSheet::hides_placements`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_placements: Vec<HiddenPlacement>,
+    /// Show Zone in Label (mitcad#6959), of a section or a detail view: its
+    /// label also says on which sheet and in which zone its line's middle
+    /// or its circle's center is on its parent view, `DETAIL A (4:1)
+    /// (SHEET 1 A2)`, worked out whenever the sheet is drawn; nothing while
+    /// the sheet's frame has no zones. Written only where it is on.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub show_zone: bool,
 }
 
 impl DrawingView {
@@ -2435,90 +2460,6 @@ impl Drawing {
     }
 }
 
-impl DrawingSheet {
-    /// Every occurrence path the sheet keeps, to change in place: its
-    /// views' occurrence subjects, chosen bodies' occurrences and
-    /// annotation picks' (balloons' included). Paths from the drawing's
-    /// component. A pass goes sheet by sheet ([`Drawing::change_sheets`],
-    /// mitcad#4828), so that a sheet it leaves alone stays shared.
-    pub(crate) fn occurrence_paths_mut(&mut self) -> Vec<&mut OccurrencePath> {
-        let mut out: Vec<&mut OccurrencePath> = Vec::new();
-        for view in self.views.iter_mut() {
-            match &mut view.subject {
-                Some(Subject::Occurrence { occurrence }) => out.push(occurrence),
-                Some(Subject::Bodies { bodies }) => {
-                    out.extend(bodies.iter_mut().filter_map(|b| b.occurrence.as_mut()));
-                }
-                Some(Subject::FlatPattern {
-                    occurrence: Some(occurrence),
-                    ..
-                }) => out.push(occurrence),
-                Some(
-                    Subject::FlatPattern { .. }
-                    | Subject::Design
-                    | Subject::ModelSpace { .. }
-                    | Subject::DisplayState { .. },
-                )
-                | None => {}
-            }
-            // With the second edges of where two edges cross
-            // (mitcad#4626) and the reference edges (mitcad#5429).
-            for pick in view
-                .annotations
-                .iter_mut()
-                .flat_map(ViewAnnotation::all_picks_mut)
-            {
-                if let Some(p) = pick.occurrence.as_mut() {
-                    out.push(p);
-                }
-                if let Some(p) = pick.crossing.as_mut().and_then(|c| c.occurrence.as_mut()) {
-                    out.push(p);
-                }
-            }
-            // A drawn line's or arc's references (mitcad#3323).
-            out.extend(
-                view.sketch
-                    .iter_mut()
-                    .flat_map(|s| s.refs_mut())
-                    .filter_map(|p| p.occurrence.as_mut()),
-            );
-            // The lines' styles (mitcad#1546).
-            out.extend(view.lines.iter_mut().filter_map(|l| l.occurrence.as_mut()));
-            // The automatic centre marks hidden (mitcad#5933).
-            out.extend(
-                view.hidden_marks
-                    .iter_mut()
-                    .filter_map(|m| m.occurrence.as_mut()),
-            );
-            // The bodies' hidden and tangent edges (mitcad#5158).
-            out.extend(
-                view.body_edges
-                    .iter_mut()
-                    .filter_map(|b| b.occurrence.as_mut()),
-            );
-            // What it alone hides (mitcad#6258).
-            out.extend(
-                view.hidden_placements
-                    .iter_mut()
-                    .filter_map(|h| h.occurrence.as_mut()),
-            );
-            // What its recorded bodies stand for (mitcad#3649).
-            if let Some(scope) = &mut view.scope {
-                out.extend(scope.occurrence_paths_mut());
-            }
-        }
-        // The picks of its leaders and offsets between views (mitcad#5816).
-        for link in self.links.iter_mut() {
-            for end in link.ends_mut() {
-                if let Some(p) = end.pick_mut().and_then(|p| p.occurrence.as_mut()) {
-                    out.push(p);
-                }
-            }
-        }
-        out
-    }
-}
-
 impl Drawing {
     /// Turns the datums its frames refer to, and with `labels` its datum
     /// labels' letters, after `renamed` (old letter to new); whether
@@ -3457,6 +3398,13 @@ impl DrawingSheet {
         }
     }
 
+    /// The zones its template marks on its frame (mitcad#6959); None while
+    /// it marks none.
+    pub fn zone_grid(&self) -> Option<super::zones::ZoneGrid> {
+        let (width, height) = self.dimensions();
+        super::zones::ZoneGrid::of(self.template.as_ref()?, self.size, width, height)
+    }
+
     /// [`DrawingSheet::label`] as the drawing writes it (mitcad#4118): a
     /// detail's scale with the drawing's decimal separator; a label of the
     /// user's as typed.
@@ -3999,8 +3947,9 @@ pub fn section_plane(spec: &ViewSpec, a: P2, b: P2, flip: bool) -> Option<(Vec3,
 pub struct LinkedView {
     /// Unique among the drawing's views and linked views, from 1.
     pub id: u32,
-    /// The linked component that holds the design; left out, the design
-    /// is found by `source` alone.
+    /// The linked component that holds the design; left out, as in a view
+    /// copied from another design with its component (mitcad#6487), the
+    /// design is found by `source` alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub component: Option<ComponentUid>,
     /// The design is one that uses this design (mitcad#5815), not one

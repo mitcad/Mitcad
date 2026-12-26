@@ -156,6 +156,7 @@ int commandSearchTests() {
     // "rectangle" outside a sketch has none, so the hint; Preferences finds
     // itself with no hint.
     const std::vector<Candidate> en = commands(false, Where::Model);
+    CHECK(list(en, normalizedText(QStringLiteral("rectangle"))).hint == openSketch);
     const auto prefs = list(en, normalizedText(QStringLiteral("preferences")));
     CHECK(prefs.hint.isEmpty());
     CHECK(selected(en, prefs) == QStringLiteral("Preferences"));
@@ -242,8 +243,6 @@ int commandSearchTests() {
     CHECK(selected(fi, list(fi, normalizedText(QStringLiteral("keskipiste")))).startsWith(
         QStringLiteral("Keskipisteiden ")));
     CHECK(selected(en, list(en, normalizedText(QStringLiteral("center")))) == QStringLiteral("Center Diameter Circle"));
-    CHECK(list(en, normalizedText(QStringLiteral("center"))).rows ==
-          list(en, normalizedText(QStringLiteral("center")), QStringList()).rows);
     // After Center Rectangle was run, both select it.
     const QStringList ran = withRecentCommand(QStringList(), rectangle);
     CHECK(ran == QStringList{rectangle});

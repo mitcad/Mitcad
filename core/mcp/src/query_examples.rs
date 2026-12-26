@@ -271,7 +271,7 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         "cam_toolpaths",
-        r#"{"query": "cam_toolpaths", "setup": 1, "operations": [1, 2]}"#,
+        r#"{"query": "cam_toolpaths", "setup": 1, "operations": [1, 2], "moves": false}"#,
     ),
     (
         "cam_post",
@@ -508,6 +508,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         "order_list",
         r#"{"query": "order_list", "supplier": "wurth", "region": "FI"}"#,
     ),
+    (
+        "shaft_groove_sizes",
+        r#"{"query": "shaft_groove_sizes", "face": {"body": "F2.b0", "face": "F2:side0"}, "kind": "retaining_ring"}"#,
+    ),
     ("simulation_studies", r#"{"query": "simulation_studies"}"#),
     (
         "simulation_check",
@@ -554,6 +558,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "simulation_vortices", "study": "Airflow1", "strength": 1}"#,
     ),
     (
+        "simulation_cooling_estimate",
+        r#"{"query": "simulation_cooling_estimate", "study": "Cooling1"}"#,
+    ),
+    (
         "simulation_impeller",
         r#"{"query": "simulation_impeller", "study": "Pump1"}"#,
     ),
@@ -596,6 +604,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "simulation_fatigue_curve",
         r#"{"query": "simulation_fatigue_curve", "study": "Fatigue1"}"#,
+    ),
+    (
+        "rubber_fit",
+        r#"{"query": "rubber_fit", "rubber": {"law": "mooney_rivlin", "curve": [[1, 0], [1.2, 0.5], [1.6, 1.1], [2, 1.5]]}}"#,
     ),
 ];
 

@@ -68,6 +68,14 @@ string(STRIP "${row}" row)
 if(NOT row MATCHES " parametric +-> F[0-9]+ \\(verified\\)")
   string(APPEND failed "\n  the hole: ${row}")
 endif()
+# The plane's own name, which the file keeps in the plane's object, not its
+# default name Plane1 (mitcad#3976; f3d-construction-names-test.cmake has
+# the axes and points).
+string(REGEX MATCH "\n +2 [^\n]*" plane "${out}")
+string(STRIP "${plane}" plane)
+if(NOT plane MATCHES "^2 Plane5 +ConstructionPlane ")
+  string(APPEND failed "\n  item 2 is not Plane5 (ConstructionPlane): ${plane}")
+endif()
 if(NOT out MATCHES "\\(F[0-9]+\\.b0\\): volume ${volume}[0-9]* mm3")
   string(REGEX MATCH "[^\n]*\\(F[0-9]+\\.b0\\): volume[^\n]*" body "${out}")
   string(APPEND failed "\n  the block: ${body}")

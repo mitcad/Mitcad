@@ -55,7 +55,8 @@ pub(crate) fn move_off_removed_values(
 
 /// Adds the user parameters a fill of the rows makes (mitcad#1044), in
 /// their order; refused with the parameter's name.
-pub(crate) fn add_new_parameters(
+#[doc(hidden)]
+pub fn add_new_parameters(
     parameters: &mut Parameters,
     created: &[NewParameter],
 ) -> Result<(), ModelError> {

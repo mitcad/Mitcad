@@ -2,9 +2,11 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include <QColor>
 #include <QDialog>
 #include <QHash>
 #include <QJsonArray>
@@ -13,6 +15,7 @@
 #include <QPointer>
 #include <QString>
 
+#include "../forms/HeldEdits.hpp"
 #include "../framework/ParameterEdits.hpp"
 #include "ConfigurationsData.hpp"
 #include "ParameterLocations.hpp"
@@ -25,7 +28,6 @@ class QLabel;
 class QLineEdit;
 class QMenu;
 class QPushButton;
-class QScrollArea;
 class QTabWidget;
 class QTimer;
 class QTreeWidget;
@@ -34,7 +36,9 @@ class QTreeWidgetItem;
 namespace mitcad {
 
 class DecimalAlignDelegate;
+class DesignCueRow;
 class DocumentHost;
+class FormPage;
 class ParameterForm;
 class TablesPage;
 
@@ -76,10 +80,30 @@ public:
   };
   void setNavigation(Navigation navigation) { m_navigation = std::move(navigation); }
 
-  // The design whose parameters these are (mitcad#5185), given by its
-  // window as its name changes: the title is "Parameters — <design>", as a
-  // floated panel's (designCueTitle), "Parameters" without a name.
-  void setDesignName(const QString& design);
+  // The design whose parameters these are (mitcad#5185, mitcad#6769), given
+  // by its window as its name, its tag or its Tab Color override (invalid
+  // for none) changes: a row under the title bar shows its dot and name, as
+  // a floated Browser's does (DesignCueRow); no row without a name. The
+  // window's title is "Parameters" alone.
+  void setDesignCue(const QString& design, int tag, const QColor& override);
+
+  // Keeps the window's place, size and dragged widths as the last used ones
+  // (mitcad#6043) without closing it: when another window takes the keyboard
+  // and before the next design's window opens (mitcad#6701). False when
+  // nothing is kept.
+  bool keepWindowPlace();
+
+  // The Form tab's edits not applied yet (mitcad#6708, GitHub
+  // mitcad/Mitcad#1934; Update at once off): "Apply the changes to N
+  // parameters?" with Apply, Discard and Cancel, before what needs the
+  // design or leaves the tab. None when there were none; Kept when they
+  // stay held (Cancel, or the design refused them, which the form's notice
+  // says): what was asked for then does not go on.
+  enum class HeldAnswer { None, Applied, Discarded, Kept };
+  [[nodiscard]] HeldAnswer settleHeldEdits();
+
+  // OK, Esc and the window's close, after settleHeldEdits.
+  void done(int result) override;
 
 private:
   // Limits' columns come after the first six (whose numbers test scripts
@@ -134,6 +158,7 @@ private:
   std::vector<int> m_keptWidths; // by parameter_columns; 0 for not dragged
 
   DocumentHost& m_host;
+  DesignCueRow* m_designRow = nullptr; // under the title bar (mitcad#6769)
   QTreeWidget* m_table = nullptr;
   QLineEdit* m_filter = nullptr;
   QLabel* m_message = nullptr;
@@ -285,6 +310,7 @@ private:
   void clearNewRowMessage();
   // The row of the draft typed in now (m_new), wherever it is.
   QTreeWidgetItem* newRow() const;
+  QSet<QString> takenNames() const;
   void addNewRow(QTreeWidgetItem* users, const QString& after);
   // A draft's row, not yet in the table (mitcad#4495).
   QTreeWidgetItem* makeDraftRow(NewRow& draft);
@@ -333,14 +359,47 @@ private:
   // section's context menu) edits how a parameter or a group shows on it.
   // The ★ column publishes a parameter (`published`, which replaces
   // `favorite`); its section at the top is Published.
-  void refreshForm();
-  void runFormCommand(const QJsonObject& command);
+  QString refreshForm();
+  void formEdited(const QJsonObject& command);
+  bool runFormCommand(const QJsonObject& command);
   void openFormProperties(const QString& name);
   void openGroupFormProperties(const QString& group);
   void runFormPropertiesCommands(const QString& subject, const QJsonArray& commands);
   void showFormMenu(const QString& name, const QString& group, const QPoint& global);
-  QScrollArea* m_formPage = nullptr;
+  void logFormScrollBar();
+  FormPage* m_formPage = nullptr;
+  std::optional<bool> m_loggedFormBar; // the Form tab's scroll bar shown, as last told
   ParameterForm* m_form = nullptr;
+
+  // Several edits applied together (mitcad#6708, GitHub mitcad/Mitcad#1934).
+  // The bottom row's Update at once on the Form tab (parameters/updateAtOnce,
+  // on by default): on, each edit of the form is a command and an undo step
+  // at once. Off, the edits are held (forms/HeldEdits): the form is asked
+  // with their values, so that what it shows and allows and the rules'
+  // warnings and refusals follow them without computing the design, and
+  // each field that shows another value than the design's is marked. Apply
+  // Changes sends one `configure` with all of them: one computation, one
+  // undo step; a refusal keeps them. Revert Changes drops them. Leaving the
+  // tab, closing the window or a command that needs the design asks first
+  // (settleHeldEdits); a preset, which sets its values in one update, too.
+  // A change of the design made meanwhile elsewhere keeps them, tried on
+  // the design as it is then.
+  void tryHeldEdits();
+  void updateHeldRow();
+  void setUpdateAtOnce(bool on);
+  bool applyHeldEdits();
+  void revertHeldEdits();
+  forms::HeldEdits m_held;
+  QJsonObject m_heldAnswer; // the form query's answer for them, empty without any
+  bool m_heldUntried = false; // an edit held since the form was last asked
+  bool m_updateAtOnce = true;
+  bool m_askingHeld = false;
+  QCheckBox* m_updateAtOnceBox = nullptr;
+  QLabel* m_unapplied = nullptr;
+  QPushButton* m_revertChanges = nullptr;
+  QPushButton* m_applyChanges = nullptr;
+  QWidget* m_shownTab = nullptr; // the tab shown, before a change of it
+  QString m_loggedHeldEdits = QStringLiteral("none");
 
   // Undo, Redo and Delete in the window (mitcad#3177, GitHub
   // mitcad/Mitcad#1106 and #1107). While the table has the keyboard and no

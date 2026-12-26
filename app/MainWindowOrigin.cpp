@@ -5,12 +5,17 @@
 // planes (view/OriginPreference.hpp) given to the view, and the resize
 // handles of a selected construction plane or axis (view/DatumHandles.hpp),
 // whose drag sets the size the model keeps with the feature
-// (set_datum_display_size).
+// (set_datum_display_size). And the normal of a selected or hovered
+// construction plane (mitcad#6564, view/PlaneNormalMarkers.hpp).
 #include "MainWindow.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <optional>
+#include <utility>
+#include <vector>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -33,6 +38,7 @@
 #include "framework/ModelShapes.hpp"
 #include "view/DatumHandles.hpp"
 #include "view/OriginPreference.hpp"
+#include "view/PlaneNormalMarkers.hpp"
 
 namespace mitcad {
 
@@ -284,6 +290,72 @@ void MainWindow::updateDatumHandles() {
     });
   }
   m_datumHandles->setTarget(target);
+}
+
+void MainWindow::viewHoveredPlane(const SelectionItem& item) {
+  const SelectionItem plane = item.kind == SelectKind::Plane ? item : SelectionItem();
+  if (plane == m_viewPlaneHover) {
+    return;
+  }
+  m_viewPlaneHover = plane;
+  updatePlaneNormals();
+}
+
+void MainWindow::updatePlaneNormals() {
+  if (m_viewer == nullptr) {
+    return;
+  }
+  std::vector<PlaneNormalMarkers::Marker> markers;
+  const auto add = [this, &markers](const QString& uid, const QString& pointedAt) {
+    // Shown as showDatums shows it, in the occurrence it is pointed at in,
+    // else where the view draws it.
+    const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+    if (feature == nullptr || feature->type != QLatin1String("construction_plane") ||
+        !m_snapshot.featureShown.value(uid, true)) {
+      return;
+    }
+    const QString occurrence = pointedAt.isEmpty() ? placingOccurrence(uid) : pointedAt;
+    if (m_snapshot.kindHidden(*feature, occurrence) ||
+        (!occurrence.isEmpty() && !m_snapshot.isOccurrenceShown(occurrence))) {
+      return;
+    }
+    if (std::any_of(markers.begin(), markers.end(), [&uid, &occurrence](const PlaneNormalMarkers::Marker& marker) {
+          return marker.uid == uid && marker.occurrence == occurrence;
+        })) {
+      return; // selected and hovered
+    }
+    const QJsonObject datum = m_browserDatums.value(uid);
+    if (datum.value(QStringLiteral("origin")).toArray().size() != 3) {
+      return;
+    }
+    const gp_Vec normal = vectorOf(datum.value(QStringLiteral("normal")));
+    if (normal.Magnitude() < 1e-9) {
+      return;
+    }
+    const gp_Trsf placement = occurrence.isEmpty() ? gp_Trsf() : placementOf(occurrence).Transformation();
+    markers.push_back({uid, occurrence, pointOf(datum.value(QStringLiteral("origin"))).Transformed(placement),
+                       gp_Dir(normal).Transformed(placement)});
+  };
+  // A command's preview has a marker of its own; an input that takes no
+  // construction geometry hides it all.
+  if (m_mode == Mode::Idle && !m_constructionHidden) {
+    if (m_selection.size() == 1 && m_selection.front().kind == SelectKind::Plane) {
+      add(m_selection.front().owner, m_selection.front().occurrence);
+    }
+    if (m_viewPlaneHover.isValid()) {
+      add(m_viewPlaneHover.owner, m_viewPlaneHover.occurrence);
+    }
+    if (m_browserHoveredDatum.isValid()) {
+      add(m_browserHoveredDatum.uid, m_browserHoveredDatum.occurrence);
+    }
+  }
+  if (m_planeNormals == nullptr) {
+    if (markers.empty()) {
+      return;
+    }
+    m_planeNormals = new PlaneNormalMarkers(*m_viewer);
+  }
+  m_planeNormals->setMarkers(std::move(markers));
 }
 
 void MainWindow::logDrawnDatum(const QString& uid, const QJsonObject& datum) {

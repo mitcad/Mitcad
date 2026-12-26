@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Generate Mesh to its end on the reported design of the private test files
+# (MITCAD_MITCAD_REPORTED, github-1941/; never committed), a lattice of thin
+# struts whose one body its study Nonlinear1 meshes at 0.5 mm, for minutes
+# (mitcad#6941): the input script of
+# tools/ui-simulate-meshing-reported-whole-test.sh, which reads the steps the
+# status line went through, and how long each line stood, from the log
+# afterwards. A count's word is "element(s)" until the catalogue of English
+# plurals has its forms.
+expect-ever 'View area' 60
+wait-idle 120
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-idle
+mark
+command simulate.generate_mesh
+wait-log '^Simulation mesh of Nonlinear1 started$' 60
+wait-log '^Simulation mesh of Nonlinear1: [1-9][0-9]* elements, meshed$' 1500
+# The estimate was counted beside the meshing.
+expect-log '^Simulation mesh of Nonlinear1: [1-9][0-9]* elements estimated$'
+expect-log '^Message log entry [0-9]+: progress Meshing Nonlinear1, (more than|about) [0-9.,]+ element(s|[(]s[)]): Body1, '
+wait-log '^Command Show Mesh started' 60
+# A percent would stay at 0 until the only body is done.
+expect-never 'progress Meshing .*%'
+expect-never 'TestDriver: FAIL|Simulation mesh of Nonlinear1 (refused|stopped|not estimated)'

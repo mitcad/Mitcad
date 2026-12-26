@@ -59,8 +59,10 @@
 #include "files/Autosave.hpp"
 #include "files/BackgroundSync.hpp"
 #include "files/FileFormats.hpp"
+#include "files/NewDesignMaterial.hpp"
 #include "files/ProjectDialogs.hpp"
 #include "files/ProjectIndicator.hpp"
+#include "files/ProjectSettings.hpp"
 #include "files/Projects.hpp"
 #include "files/RecentDesigns.hpp"
 #include "files/RemoteController.hpp"
@@ -72,6 +74,7 @@
 #include "tutorials/TutorialChoice.hpp"
 
 #include "platform/PresentDiagnostics.hpp"
+#include "mcp/LogNames.hpp"
 
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeMacWindow.hpp"
@@ -284,6 +287,26 @@ void MainWindow::createStartPage() {
     refreshProjectsPanel();
   };
   host.removeWorkingCopy = [this](const QString& root, const QString& name) { removeCloudWorkingCopy(root, name); };
+  // A local project's Rename… (mitcad#6695): Project Settings' Display
+  // name, shown in every window's Projects panel.
+  host.renameProject = [this](const QString& root, const QString& name, QString* problem) {
+    const QJsonObject answer = setProjectDisplayName(root, name);
+    if (!errorClassOf(answer).isEmpty()) {
+      *problem = errorMessageOf(answer);
+      return false;
+    }
+    qInfo().noquote() << QStringLiteral("Start page: display name of %1: %2")
+                             .arg(root, name.isEmpty() ? QStringLiteral("(default)") : name);
+    refreshProjectsPanel();
+    if (m_windowManager != nullptr) {
+      for (MainWindow* window : m_windowManager->windows()) {
+        if (window != nullptr && window != this) {
+          window->refreshProjectsPanel();
+        }
+      }
+    }
+    return true;
+  };
   // A git project's Sync Now (its marks clicked, or its menu): as the
   // Projects panel's, the project opened first.
   host.syncProject = [this](const QString& root) { panelProjectAction(root, QStringLiteral("file.sync")); };
@@ -330,6 +353,18 @@ void MainWindow::createStartPage() {
     return moveInProject(root, from, to, false, nameRefused);
   };
   host.deleteDesign = [this](const QString& root, const QString& path) { return deleteInProject(root, path, false); };
+  // Its Move to Project… (mitcad#6695), and a folder's Rename… and Delete:
+  // the panel's too. The page's project is seldom an open one, which the
+  // panel lists, so Delete's question counts what the page read.
+  host.moveDesign = [this](const QString& root, const QString& path, std::function<void(const QString&)> moved) {
+    moveDesignToProject(root, path, QString(), QString(), moved);
+  };
+  host.renameFolder = [this](const QString& root, const QString& from, const QString& to, QString* nameRefused) {
+    return moveInProject(root, from, to, true, nameRefused);
+  };
+  host.deleteFolder = [this](const ProjectRow& project, const QString& path) {
+    return deleteInProject(project.root, path, true, &project);
+  };
   // The project view's New Folder… (mitcad#5961): the Projects panel's
   // create_folder (a version of its own, sent as the panel's).
   host.newFolder = [this](const QString& root, const QString& path, QString* nameRefused) {
@@ -449,6 +484,9 @@ void MainWindow::updateStartPage(const QString& tab) {
       beginWorkTime(); // the design that waited under the page (mitcad#6378)
       updateWindowTitle();
       qInfo().noquote() << QStringLiteral("Design shown from the Start page");
+      // Its Parameters window, if it was open last (mitcad#6701).
+      m_parameterTableDue = true;
+      queueParameterTableReopen();
       // Its project open again in the Projects panel (mitcad#2469).
       updateOpenProjects(this);
       if (DocumentFrame* frame = DocumentFrame::containing(this)) {
@@ -789,7 +827,7 @@ void MainWindow::removeCloudWorkingCopy(const QString& root, const QString& name
     text += QLatin1Char(' ') + tr("%n saves were not uploaded yet: they are lost.", nullptr, waiting);
   }
   qInfo().noquote() << QStringLiteral("Start page remove from this computer: asked for %1 (%2 waiting)")
-                           .arg(name)
+                           .arg(logname::project(name))
                            .arg(waiting);
   if (sheetQuestion(this, tr("Remove from This Computer"), text, QMessageBox::Yes | QMessageBox::Cancel,
                     QMessageBox::Cancel) != QMessageBox::Yes) {
@@ -805,7 +843,7 @@ void MainWindow::removeCloudWorkingCopy(const QString& root, const QString& name
                   .arg(QDir::toNativeSeparators(root)));
   }
   ProjectsSettings::forget(root);
-  qInfo().noquote() << QStringLiteral("Start page removed the working copy of %1").arg(name);
+  qInfo().noquote() << QStringLiteral("Start page removed the working copy of %1").arg(logname::project(name));
   refreshProjectsPanel();
 }
 
@@ -1091,6 +1129,8 @@ void MainWindow::newDesignUnitsChanged() {
   // anything in it, or read from a file, keeps its units (mitcad#1036).
   // So it does when Ground first component changes (mitcad#6033): its
   // Component1:1 then starts grounded, or free, as New would make it.
+  // And when Default material does (mitcad#6570).
+  const QString material = newDesignMaterialKey();
   const GeneralSettings general = GeneralSettings::load();
   const QString units = general.newDesignUnits;
   WindowManager* manager = windowManager();
@@ -1101,7 +1141,8 @@ void MainWindow::newDesignUnitsChanged() {
     }
     const QVector<DocumentSnapshot::Occurrence>& placed = window->m_snapshot.occurrences;
     const bool groundingDiffers = !placed.isEmpty() && placed.first().grounded != general.groundFirstComponent;
-    if (window->lengthUnit() == units && !groundingDiffers) {
+    const bool materialDiffers = rootMaterialKey(window->queryArray(QStringLiteral("materials"))) != material;
+    if (window->lengthUnit() == units && !groundingDiffers && !materialDiffers) {
       continue;
     }
     // Where it was: under the Start page while that shows. One made with
@@ -1117,6 +1158,16 @@ void MainWindow::newDesignUnitsChanged() {
   }
   if (startPageShown()) {
     m_startPage->refresh(); // its New Design card names the units
+  }
+  showNewDesignMaterialNotice();
+}
+
+void MainWindow::showNewDesignMaterialNotice() {
+  if (!isVisible()) {
+    return; // the window that shows next says it
+  }
+  if (const QString notice = takeNewDesignMaterialNotice(); !notice.isEmpty()) {
+    showWarning(notice);
   }
 }
 
@@ -1157,7 +1208,7 @@ void MainWindow::saveDesignPreview(const QString& path, const QImage& image) {
     return;
   }
   qInfo().noquote() << QStringLiteral("Design preview saved: %1 (%2 x %3)")
-                           .arg(QFileInfo(path).fileName())
+                           .arg(logname::file(QFileInfo(path).fileName()))
                            .arg(image.width())
                            .arg(image.height());
   if (startPageShown()) {

@@ -481,3 +481,38 @@ fn animate_frames_take_the_linked_motion_along() {
     assert!(near(rig.pin_x(), 0.0, 1e-9), "{}", rig.pin_x());
     assert_eq!(rig.doc.undo_label(), Some("Add MotionLink1"));
 }
+
+/// A pinion's radius that a driven dimension measures: the rack moves in
+/// the edit that changes the measure, not in the next one (mitcad#6732).
+#[test]
+fn a_rack_follows_a_measured_radius_in_the_edit_that_changes_it() {
+    let mut rig = rig();
+    rig.run(
+        json!({"cmd": "add_parameter", "name": "Reach", "unit": "mm",
+                   "expression": "2 mm"}),
+    );
+    let sketch = rig.doc.add_sketch(SketchPlane::Xy).unwrap().uid.to_string();
+    rig.run(
+        json!({"cmd": "sketch.add_rectangle", "sketch": sketch, "corner": [0, 0],
+                   "width": 60, "height": "Reach"}),
+    );
+    rig.run(json!({"cmd": "sketch.add_dimension", "sketch": sketch,
+                   "dimension": {"type": "length", "line": "c4"}, "driven": true}));
+    let parameters = query(&rig.doc, json!({"query": "parameters"}));
+    let measured = parameters
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["kind"] == "reference")
+        .unwrap_or_else(|| panic!("the driven dimension's parameter: {parameters}"));
+    rig.run(json!({"cmd": "add_motion_link",
+                   "a": {"joint": "Joint2", "motion": "rz"},
+                   "b": {"joint": "Joint1", "motion": "tx"},
+                   "coupling": {"type": "rack_pinion", "radius": measured["name"]}}));
+    rig.run(json!({"cmd": "drive_joint", "joint": "Joint2", "values": {"rz": "90 deg"}}));
+    assert!(near(rig.pin_x(), PI, 1e-9), "{}", rig.pin_x());
+    rig.run(json!({"cmd": "set_parameter", "name": "Reach", "expression": "4 mm"}));
+    assert!(near(rig.pin_x(), 2.0 * PI, 1e-9), "{}", rig.pin_x());
+    rig.doc.undo().unwrap();
+    assert!(near(rig.pin_x(), PI, 1e-9), "{}", rig.pin_x());
+}

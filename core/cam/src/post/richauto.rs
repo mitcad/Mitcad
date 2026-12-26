@@ -37,6 +37,7 @@
 use super::grbl::work_offset;
 use super::{Job, Output, PostProcessor, ToolChange};
 use crate::CamError;
+use crate::gcode::ToolWord;
 use crate::program::{Coolant, SpindleDirection};
 use crate::tool::Tool;
 use crate::toolpath::P3;
@@ -101,6 +102,10 @@ impl PostProcessor for RichAutoDsp {
             out.line(format!("T{}", tool.number));
         }
         Ok(())
+    }
+    /// The controller changes the tool while it reads T.
+    fn tool_word(&self) -> ToolWord {
+        ToolWord::Changes
     }
     /// The controller keeps each tool's length and applies it at `T`.
     fn length_offset(&self, _out: &mut Output, _tool: &Tool) -> Result<(), CamError> {

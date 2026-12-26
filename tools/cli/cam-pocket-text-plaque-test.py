@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: core/model/src/document/cam.rs core/model/src/document/cam core/model/src/cam
+# check-all sources: core/model-cam/src/document/cam.rs core/model-cam/src/document/cam core/model/src/cam core/model-cam/src/cam
 # check-all sources: core/cam/src/ops core/cam/src/stock.rs core/sketch/src/text.rs core/sketch/src/text_overlap.rs
 # check-all sources: core/sketch/src/regions.rs geometry/src/text.cpp geometry/src/sketch_ref.cpp
 """A Pocket round raised text on a recessed plaque, made with MitCad's own

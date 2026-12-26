@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/framework/TestDriver.cpp core/model/src/document/occurrence_order.rs
+# check-all sources: app/browser app/framework/TestDriver.cpp core/model-commands/src/document/occurrence_order.rs
 # check-all sources: core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/browser-reorder.mitcad-ui tools/ui-scripts/browser-reorder-check.json
 # The order of components in the Browser (mitcad#2104) on macOS, the same

@@ -14,7 +14,7 @@ use crate::{AcceptDeviations, DeviationReport};
 /// A block, Fillet1 on one of its edges and Fillet2 on another, taking 1
 /// mm³ in the file; the replay's roundings leave `off` mm³ more (once on
 /// a body). Imported with `accept`.
-fn deviating_rounding(off: f64, accept: AcceptDeviations) -> (DesignReport, Document<TestKernel>) {
+fn deviating_rounding(off: f64, accept: AcceptDeviations) -> (DesignReport, Document<MockKernel>) {
     deviating_roundings(off, 1.0, accept)
 }
 
@@ -23,15 +23,15 @@ fn deviating_roundings(
     off: f64,
     second: f64,
     accept: AcceptDeviations,
-) -> (DesignReport, Document<TestKernel>) {
+) -> (DesignReport, Document<MockKernel>) {
     let mut items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let exact = || TestKernel {
+    let exact = || MockKernel {
         edge_points: true,
         fillet_takes: Some(1.0),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let mut reference = Document::new(exact());
     import_design(
@@ -59,7 +59,7 @@ fn deviating_roundings(
     let stored1 = exact()
         .fillet(FeatureUid(3), &block[0], &[set_of(&first)], true)
         .unwrap();
-    let stored2 = TestKernel {
+    let stored2 = MockKernel {
         fillet_takes: Some(second),
         ..exact()
     }
@@ -72,7 +72,7 @@ fn deviating_roundings(
         items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         lists_new_faces: true,
         face_listing: true,
         fillet_off: off,
@@ -393,6 +393,7 @@ fn which_items_to_keep_reads_from_text() {
     assert!(AcceptDeviations::All.accepts(5));
     assert!(!AcceptDeviations::None.accepts(5));
     assert!(AcceptDeviations::Items(BTreeSet::from([5])).accepts(5));
+    assert!(!AcceptDeviations::Items(BTreeSet::from([5])).accepts(4));
 }
 
 /// A block, Fillet1 taking a third of it and Fillet2 another third in the
@@ -401,14 +402,14 @@ fn which_items_to_keep_reads_from_text() {
 /// of its result, within the bodies' tolerance, but 1.5e-3 of Fillet2's,
 /// where the same difference is carried on. Returns the report, the
 /// document and that difference (mm³).
-fn carried_rounding(second: f64) -> (DesignReport, Document<TestKernel>, f64) {
+fn carried_rounding(second: f64) -> (DesignReport, Document<MockKernel>, f64) {
     let mut items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let plain = || TestKernel {
+    let plain = || MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let mut reference = Document::new(plain());
     import_design(
@@ -424,10 +425,10 @@ fn carried_rounding(second: f64) -> (DesignReport, Document<TestKernel>, f64) {
     let first_left = (2.0 * whole / 3.0).round();
     let takes = whole - first_left;
     let off = (whole / 2000.0 * 1024.0).round() / 1024.0;
-    let exact = |takes: f64| TestKernel {
+    let exact = |takes: f64| MockKernel {
         edge_points: true,
         fillet_takes: Some(takes),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     fn set_of(edge: &EdgeName) -> FilletSet<'_> {
         FilletSet {
@@ -457,7 +458,7 @@ fn carried_rounding(second: f64) -> (DesignReport, Document<TestKernel>, f64) {
         items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         lists_new_faces: true,
         face_listing: true,
         fillet_off: off,

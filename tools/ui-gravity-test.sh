@@ -5,7 +5,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp app/framework/DocumentSession.cpp
 # check-all sources: core/model-api/src/gravity.rs core/model/src/gravity.rs core/model/src/document/gravity.rs
 # check-all sources: core/model-api/src/flex_hang.rs core/model/src/document/flex_hang.rs core/model-base/src/flex_drape.rs
-# check-all sources: core/ffi/src/kernel/flex_drape.rs core/cpp/bridge/flex_drape.cpp geometry/src/flex_drape.cpp
+# check-all sources: core/ffi-kernel/src/kernel/flex_drape.rs core/cpp/bridge/flex_drape.cpp geometry/src/flex_drape.cpp
 # check-all sources: tools/ui-scripts/gravity.mitcad-ui tools/ui-scripts/gravity.json tools/cli
 # check-all sources: app/flex/FlexRope.cpp app/flex/FlexEdit.cpp core/model/src/features/flex.rs
 # Let It Hang and its panel's direction of gravity (mitcad#1713) through

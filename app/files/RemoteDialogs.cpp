@@ -20,6 +20,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/PanelTree.hpp"
 #include "VersionDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -253,7 +254,8 @@ std::optional<QJsonObject> askResolveConflicts(QWidget* parent, const QJsonArray
     const QString path = conflict.value(QStringLiteral("path")).toString();
     const QString text = compare(conflict);
     qInfo().noquote() << QStringLiteral("Resolve Sync Conflicts compare %1: %2")
-                             .arg(path, text.split(QLatin1Char('\n'), Qt::SkipEmptyParts).join(QStringLiteral(" | ")));
+                             .arg(logname::file(path),
+                                  text.split(QLatin1Char('\n'), Qt::SkipEmptyParts).join(QStringLiteral(" | ")));
     showComparison(&dialog, QObject::tr("Compare %1: the remote's and yours").arg(path), text);
   });
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

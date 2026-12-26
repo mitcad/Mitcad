@@ -15,14 +15,20 @@
 //! own takes its material's stress–strain curve (mitcad#3353); the study's
 //! own values stay as an override. A plastic body whose material gives no
 //! curve either has no law, and the study's check says so.
+//!
+//! A body whose material is a rubber (mitcad#6434) follows its material's
+//! law ([`super::rubber`]), and with large displacements the study's
+//! contacts may open and slide.
 
 use serde::{Deserialize, Serialize};
 
+use super::problem::{SizedBy, solve_error};
 use super::{SimulationStudy, StudyKind, SupportSpec};
 use crate::ids::BodyUid;
 use crate::material::MaterialProperties;
 use mitcad_fea::{
-    Control, Hardening, NonlinearSettings, NonlinearSolution, SolverSettings, StaticProblem,
+    BodyLaws, Control, Hardening, NonlinearSettings, NonlinearSolution, Rubber, SolverSettings,
+    StaticProblem,
 };
 
 /// The load steps of a nonlinear study by default.
@@ -159,6 +165,11 @@ pub struct StudyNonlinear {
     /// The plastic bodies; the others stay elastic.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plastic: Vec<PlasticBody>,
+    /// The study's bodies' rubber laws in their order, from their materials
+    /// (mitcad#6434): set by the document for the solve and its key, never
+    /// written. Empty: none is of rubber.
+    #[serde(skip)]
+    pub rubber: Vec<Option<Rubber>>,
 }
 
 impl Default for StudyNonlinear {
@@ -171,6 +182,7 @@ impl Default for StudyNonlinear {
             tolerance: None,
             load_case: None,
             plastic: Vec::new(),
+            rubber: Vec::new(),
         }
     }
 }
@@ -322,6 +334,27 @@ pub fn hardening_of(
     })
 }
 
+/// How many times the elastic strain of its stress a curve's first strain is
+/// at least when the curve is taken to be in percent (mitcad#6794). In percent
+/// it is 100 times or more (the curve starts at yield, so its strain is the
+/// elastic one or larger); half of that leaves room for a Young's modulus that
+/// is not the tested one's. As a fraction it is a few times.
+const PERCENT_STRAINS: f64 = 50.0;
+
+/// Whether the strains of `plastic`'s stress–strain curve look like percent:
+/// its first point's lies far beyond the elastic strain its stress gives in a
+/// material of Young's modulus `youngs`. The solve reads them as fractions,
+/// and a curve of a hundred times the strains hardens a hundred times less.
+/// `plastic` is as the solve reads it ([`PlasticBody::with_material_curve`]).
+pub fn curve_looks_like_percent(plastic: &PlasticBody, youngs: Option<f64>) -> bool {
+    match (plastic.curve.first(), youngs) {
+        (Some([strain, stress]), Some(youngs)) => {
+            *stress > 0.0 && youngs > 0.0 && *strain >= PERCENT_STRAINS * stress / youngs
+        }
+        _ => false,
+    }
+}
+
 /// Each of the problem's bodies' hardening, in the study's order of bodies
 /// (the problem's): none for an elastic body. `study` is as the solve
 /// reads it: the document gives each plastic body that takes its
@@ -362,8 +395,12 @@ pub fn solve(
     }
     let settings = study.nonlinear.solver_settings(study)?;
     let hardening = hardening(study, problem)?;
-    mitcad_fea::solve_nonlinear(problem, &hardening, &settings, solver, control)
-        .map_err(|e| e.to_string())
+    let laws = BodyLaws {
+        hardening: &hardening,
+        rubber: &study.nonlinear.rubber,
+    };
+    mitcad_fea::solve_nonlinear_laws(problem, &laws, &settings, solver, control)
+        .map_err(|e| solve_error(e, SizedBy::Elements))
 }
 
 /// What keeps a nonlinear study from being solved besides its bodies and

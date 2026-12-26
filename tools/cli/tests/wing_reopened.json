@@ -1,0 +1,15 @@
+[
+  {"comment": "The design wing.json saved (mitcad#6185), opened again: the wing keeps its definition and its faces, what stands on them holds, and it still follows its parameters."},
+  {"expect": {"feature": "Wing1", "status": "ok", "body": "F1.b0", "faces": 7, "has_face": "F1:trailing_edge"}},
+  {"expect": {"feature": "Cylinder1", "status": "ok"}},
+  {"expect": {"feature": "Plane2", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F1"}, "result": {"def": {"type": "wing", "span": "Span",
+    "root_chord": "RootChord", "root_profile": {"type": "naca_four_digit", "thickness_ratio": "Thick"}}}}},
+  {"expect": {"body": "F1.b0", "keep": "opened"}},
+  {"cmd": "set_parameter", "name": "RootChord", "value": 300},
+  {"expect": {"feature": "Cylinder1", "status": "ok", "body": "F1.b0", "faces": 7}},
+  {"cmd": "undo"},
+  {"expect": {"body": "F1.b0", "volume_kept": "opened", "tolerance": 1e-9}},
+  {"cmd": "redo"},
+  {"expect": {"feature": "Wing1", "status": "ok", "body": "F1.b0", "faces": 7}}
+]

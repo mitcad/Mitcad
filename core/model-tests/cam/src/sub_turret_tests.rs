@@ -25,15 +25,6 @@ fn turret_lathe(turret: Value) -> Value {
     machine
 }
 
-fn messages(found: &Value) -> Vec<String> {
-    found
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|f| f["message"].as_str().unwrap().to_owned())
-        .collect()
-}
-
 #[test]
 fn the_turret_s_body_and_the_profile_are_kept_and_refused_in_words() {
     let mut doc = block();
@@ -147,6 +138,15 @@ fn simulate_draws_the_sub_spindle_where_it_is() {
     command(&mut doc, json!({"cmd": "cam_machine_put", "machine": bare}));
     let simulated = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
     assert!(simulated["sub_spindle"].is_null(), "{simulated}");
+}
+
+fn messages(found: &Value) -> Vec<String> {
+    found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["message"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 #[test]

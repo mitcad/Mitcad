@@ -1,87 +1,87 @@
 id,family,name,kind,hand,shank,holder,insert,nose_radius,width,angle,inside,tip_radius,min_bore,D,deepest_cut,overhang,note,check
-tn-pclnr-1616h09,Turning,PCLNR 1616H09 CNMG 090408,turning,R,16,PCLNR 1616H09,CNMG 090408,0.8,,,,,,16,3,20,"80°, negative: roughing + facing",?
-tn-pclnl-1616h09,Turning,PCLNL 1616H09 CNMG 090408,turning,L,16,PCLNL 1616H09,CNMG 090408,0.8,,,,,,16,3,20,"80°, negative: roughing + facing",?
-tn-pclnr-2525m12,Turning,PCLNR 2525M12 CNMG 120408,turning,R,25,PCLNR 2525M12,CNMG 120408,0.8,,,,,,25,4,31,"80°, negative: roughing + facing",?
-tn-pclnl-2525m12,Turning,PCLNL 2525M12 CNMG 120408,turning,L,25,PCLNL 2525M12,CNMG 120408,0.8,,,,,,25,4,31,"80°, negative: roughing + facing",?
-tn-mwlnr-1616h06,Turning,MWLNR 1616H06 WNMG 060408,turning,R,16,MWLNR 1616H06,WNMG 060408,0.8,,,,,,16,2.5,20,"80° trigon, negative: roughing",?
-tn-mwlnl-1616h06,Turning,MWLNL 1616H06 WNMG 060408,turning,L,16,MWLNL 1616H06,WNMG 060408,0.8,,,,,,16,2.5,20,"80° trigon, negative: roughing",?
-tn-mwlnr-2525m08,Turning,MWLNR 2525M08 WNMG 080408,turning,R,25,MWLNR 2525M08,WNMG 080408,0.8,,,,,,25,3.5,31,"80° trigon, negative: roughing",?
-tn-mwlnl-2525m08,Turning,MWLNL 2525M08 WNMG 080408,turning,L,25,MWLNL 2525M08,WNMG 080408,0.8,,,,,,25,3.5,31,"80° trigon, negative: roughing",?
-tn-mtjnr-1616h16-08,Turning,MTJNR 1616H16 TNMG 160408,turning,R,16,MTJNR 1616H16,TNMG 160408,0.8,,,,,,16,2.5,20,"60°, negative: six edges, general turning",?
-tn-mtjnl-1616h16-08,Turning,MTJNL 1616H16 TNMG 160408,turning,L,16,MTJNL 1616H16,TNMG 160408,0.8,,,,,,16,2.5,20,"60°, negative: six edges, general turning",?
-tn-mtjnr-1616h16-04,Turning,MTJNR 1616H16 TNMG 160404,turning,R,16,MTJNR 1616H16,TNMG 160404,0.4,,,,,,16,2.5,20,"60°, negative: six edges, general turning",?
-tn-mtjnl-1616h16-04,Turning,MTJNL 1616H16 TNMG 160404,turning,L,16,MTJNL 1616H16,TNMG 160404,0.4,,,,,,16,2.5,20,"60°, negative: six edges, general turning",?
-tn-mtjnr-2525m16-08,Turning,MTJNR 2525M16 TNMG 160408,turning,R,25,MTJNR 2525M16,TNMG 160408,0.8,,,,,,25,3,31,"60°, negative: six edges, general turning",?
-tn-mtjnl-2525m16-08,Turning,MTJNL 2525M16 TNMG 160408,turning,L,25,MTJNL 2525M16,TNMG 160408,0.8,,,,,,25,3,31,"60°, negative: six edges, general turning",?
-tn-mtjnr-2525m16-04,Turning,MTJNR 2525M16 TNMG 160404,turning,R,25,MTJNR 2525M16,TNMG 160404,0.4,,,,,,25,3,31,"60°, negative: six edges, general turning",?
-tn-mtjnl-2525m16-04,Turning,MTJNL 2525M16 TNMG 160404,turning,L,25,MTJNL 2525M16,TNMG 160404,0.4,,,,,,25,3,31,"60°, negative: six edges, general turning",?
-tn-pdjnr-1616h11,Turning,PDJNR 1616H11 DNMG 110404,turning,R,16,PDJNR 1616H11,DNMG 110404,0.4,,,,,,16,2.5,20,"55°, negative: profiling",?
-tn-pdjnl-1616h11,Turning,PDJNL 1616H11 DNMG 110404,turning,L,16,PDJNL 1616H11,DNMG 110404,0.4,,,,,,16,2.5,20,"55°, negative: profiling",?
-tn-pdjnr-2525m15,Turning,PDJNR 2525M15 DNMG 150604,turning,R,25,PDJNR 2525M15,DNMG 150604,0.4,,,,,,25,3.5,31,"55°, negative: profiling",?
-tn-pdjnl-2525m15,Turning,PDJNL 2525M15 DNMG 150604,turning,L,25,PDJNL 2525M15,DNMG 150604,0.4,,,,,,25,3.5,31,"55°, negative: profiling",?
-tn-svjbr-1616h11,Turning,SVJBR 1616H11 VBMT 110304,turning,R,16,SVJBR 1616H11,VBMT 110304,0.4,,,,,,16,1.5,20,"35°, positive: fine profiles",?
-tn-svjbl-1616h11,Turning,SVJBL 1616H11 VBMT 110304,turning,L,16,SVJBL 1616H11,VBMT 110304,0.4,,,,,,16,1.5,20,"35°, positive: fine profiles",?
-tn-svjbr-2525m16,Turning,SVJBR 2525M16 VBMT 160404,turning,R,25,SVJBR 2525M16,VBMT 160404,0.4,,,,,,25,2.5,31,"35°, positive: fine profiles",?
-tn-svjbl-2525m16,Turning,SVJBL 2525M16 VBMT 160404,turning,L,25,SVJBL 2525M16,VBMT 160404,0.4,,,,,,25,2.5,31,"35°, positive: fine profiles",?
-tn-sclcr-1616h09,Turning,SCLCR 1616H09 CCMT 09T304,turning,R,16,SCLCR 1616H09,CCMT 09T304,0.4,,,,,,16,2,20,"80°, positive: light cuts",?
-tn-sclcl-1616h09,Turning,SCLCL 1616H09 CCMT 09T304,turning,L,16,SCLCL 1616H09,CCMT 09T304,0.4,,,,,,16,2,20,"80°, positive: light cuts",?
-tn-sclcr-2525m12,Turning,SCLCR 2525M12 CCMT 120404,turning,R,25,SCLCR 2525M12,CCMT 120404,0.4,,,,,,25,3,31,"80°, positive: light cuts",?
-tn-sclcl-2525m12,Turning,SCLCL 2525M12 CCMT 120404,turning,L,25,SCLCL 2525M12,CCMT 120404,0.4,,,,,,25,3,31,"80°, positive: light cuts",?
-tn-sdjcr-1616h11,Turning,SDJCR 1616H11 DCMT 11T304,turning,R,16,SDJCR 1616H11,DCMT 11T304,0.4,,,,,,16,2,20,"55°, positive: light profiles",?
-tn-sdjcl-1616h11,Turning,SDJCL 1616H11 DCMT 11T304,turning,L,16,SDJCL 1616H11,DCMT 11T304,0.4,,,,,,16,2,20,"55°, positive: light profiles",?
-tn-sdjcr-2525m11,Turning,SDJCR 2525M11 DCMT 11T304,turning,R,25,SDJCR 2525M11,DCMT 11T304,0.4,,,,,,25,2,31,"55°, positive: light profiles",?
-tn-sdjcl-2525m11,Turning,SDJCL 2525M11 DCMT 11T304,turning,L,25,SDJCL 2525M11,DCMT 11T304,0.4,,,,,,25,2,31,"55°, positive: light profiles",?
-tn-bore-s10k-sclcr06,Boring bar,S10K-SCLCR06 CCMT 060204 (min bore 13),boring,R,10,S10K-SCLCR06,CCMT 060204,0.4,,,,,13,10,1,40,steel bar: overhang 4 x bar,?
-tn-bore-s10k-sclcl06,Boring bar,S10K-SCLCL06 CCMT 060204 (min bore 13),boring,L,10,S10K-SCLCL06,CCMT 060204,0.4,,,,,13,10,1,40,steel bar: overhang 4 x bar,?
-tn-bore-s12m-sducr07,Boring bar,S12M-SDUCR07 DCMT 070204 (min bore 16),boring,R,12,S12M-SDUCR07,DCMT 070204,0.4,,,,,16,12,1,48,steel bar: overhang 4 x bar,?
-tn-bore-s12m-sducl07,Boring bar,S12M-SDUCL07 DCMT 070204 (min bore 16),boring,L,12,S12M-SDUCL07,DCMT 070204,0.4,,,,,16,12,1,48,steel bar: overhang 4 x bar,?
-tn-bore-s16q-sclcr09,Boring bar,S16Q-SCLCR09 CCMT 09T304 (min bore 20),boring,R,16,S16Q-SCLCR09,CCMT 09T304,0.4,,,,,20,16,1.5,64,steel bar: overhang 4 x bar,?
-tn-bore-s16q-sclcl09,Boring bar,S16Q-SCLCL09 CCMT 09T304 (min bore 20),boring,L,16,S16Q-SCLCL09,CCMT 09T304,0.4,,,,,20,16,1.5,64,steel bar: overhang 4 x bar,?
-tn-bore-s20r-pclnr12,Boring bar,S20R-PCLNR12 CNMG 120408 (min bore 25),boring,R,20,S20R-PCLNR12,CNMG 120408,0.8,,,,,25,20,3,80,steel bar: overhang 4 x bar,?
-tn-bore-s20r-pclnl12,Boring bar,S20R-PCLNL12 CNMG 120408 (min bore 25),boring,L,20,S20R-PCLNL12,CNMG 120408,0.8,,,,,25,20,3,80,steel bar: overhang 4 x bar,?
-tn-bore-s25s-pdunr15,Boring bar,S25S-PDUNR15 DNMG 150608 (min bore 32),boring,R,25,S25S-PDUNR15,DNMG 150608,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,?
-tn-bore-s25s-pdunl15,Boring bar,S25S-PDUNL15 DNMG 150608 (min bore 32),boring,L,25,S25S-PDUNL15,DNMG 150608,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,?
-tn-bore-s20r-mtunr16,Boring bar,S20R-MTUNR16 TNMG 160408 (min bore 25),boring,R,20,S20R-MTUNR16,TNMG 160408,0.8,,,,,25,20,2.5,80,steel bar: overhang 4 x bar,?
-tn-bore-s20r-mtunl16,Boring bar,S20R-MTUNL16 TNMG 160408 (min bore 25),boring,L,20,S20R-MTUNL16,TNMG 160408,0.8,,,,,25,20,2.5,80,steel bar: overhang 4 x bar,?
-tn-bore-s25s-mtunr16,Boring bar,S25S-MTUNR16 TNMG 160408 (min bore 32),boring,R,25,S25S-MTUNR16,TNMG 160408,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,?
-tn-bore-s25s-mtunl16,Boring bar,S25S-MTUNL16 TNMG 160408 (min bore 32),boring,L,25,S25S-MTUNL16,TNMG 160408,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,?
-tn-bore-carbide6-r,Boring bar,Solid carbide boring bar min bore 6 (R),boring,R,6,,,0.2,,,,,6,5,0.5,20,"small solid carbide boring bar, 6 mm shank; generic, no code",?
-tn-bore-carbide6-l,Boring bar,Solid carbide boring bar min bore 6 (L),boring,L,6,,,0.2,,,,,6,5,0.5,20,"small solid carbide boring bar, 6 mm shank; generic, no code",?
-tn-groove-r-1616-2,Grooving outside,MGEHR 1616-2 2 mm grooving,grooving,R,16,MGEHR 1616-2,MGMN200,0.2,2,,no,,,16,16,20,also light parting of small diameters,?
-tn-groove-l-1616-2,Grooving outside,MGEHL 1616-2 2 mm grooving,grooving,L,16,MGEHL 1616-2,MGMN200,0.2,2,,no,,,16,16,20,also light parting of small diameters,?
-tn-groove-r-1616-3,Grooving outside,MGEHR 1616-3 3 mm grooving,grooving,R,16,MGEHR 1616-3,MGMN300,0.2,3,,no,,,16,16,20,also light parting of small diameters,?
-tn-groove-l-1616-3,Grooving outside,MGEHL 1616-3 3 mm grooving,grooving,L,16,MGEHL 1616-3,MGMN300,0.2,3,,no,,,16,16,20,also light parting of small diameters,?
-tn-groove-r-2525-2,Grooving outside,MGEHR 2525-2 2 mm grooving,grooving,R,25,MGEHR 2525-2,MGMN200,0.2,2,,no,,,25,25,31,also light parting of small diameters,?
-tn-groove-l-2525-2,Grooving outside,MGEHL 2525-2 2 mm grooving,grooving,L,25,MGEHL 2525-2,MGMN200,0.2,2,,no,,,25,25,31,also light parting of small diameters,?
-tn-groove-r-2525-3,Grooving outside,MGEHR 2525-3 3 mm grooving,grooving,R,25,MGEHR 2525-3,MGMN300,0.2,3,,no,,,25,25,31,also light parting of small diameters,?
-tn-groove-l-2525-3,Grooving outside,MGEHL 2525-3 3 mm grooving,grooving,L,25,MGEHL 2525-3,MGMN300,0.2,3,,no,,,25,25,31,also light parting of small diameters,?
-tn-igroove-mgivr2016-2,Grooving inside,MGIVR2016-2 2 mm inside grooving (min bore 20),grooving,R,16,MGIVR2016-2,MGMN200,0.2,2,,yes,,20,16,3,64,,?
-tn-igroove-mgivl2016-2,Grooving inside,MGIVL2016-2 2 mm inside grooving (min bore 20),grooving,L,16,MGIVL2016-2,MGMN200,0.2,2,,yes,,20,16,3,64,,?
-tn-igroove-mgivr2520-3,Grooving inside,MGIVR2520-3 3 mm inside grooving (min bore 25),grooving,R,20,MGIVR2520-3,MGMN300,0.2,3,,yes,,25,20,3,80,,?
-tn-igroove-mgivl2520-3,Grooving inside,MGIVL2520-3 3 mm inside grooving (min bore 25),grooving,L,20,MGIVL2520-3,MGMN300,0.2,3,,yes,,25,20,3,80,,?
-tn-part-16-2,Parting,"Parting blade 26 mm, 2 mm insert (block 16)",parting,N,16,SPB26-2 in SMBB1626 block,2 mm parting insert,,2,,,,,16,20.0,25.0,parts off up to about 40 mm diameter; blade set as short as the job allows,?
-tn-part-16-3,Parting,"Parting blade 26 mm, 3 mm insert (block 16)",parting,N,16,SPB26-3 in SMBB1626 block,3 mm parting insert,,3,,,,,16,37.5,42.5,parts off up to about 75 mm diameter; blade set as short as the job allows,?
-tn-part-25-2,Parting,"Parting blade 26 mm, 2 mm insert (block 25)",parting,N,25,SPB26-2 in SMBB2526 block,2 mm parting insert,,2,,,,,25,20.0,25.0,parts off up to about 40 mm diameter; blade set as short as the job allows,?
-tn-part-25-3,Parting,"Parting blade 26 mm, 3 mm insert (block 25)",parting,N,25,SPB26-3 in SMBB2526 block,3 mm parting insert,,3,,,,,25,37.5,42.5,parts off up to about 75 mm diameter; blade set as short as the job allows,?
-tn-thread-r-1616h16-ag60,Threading outside,SER 1616H16 16ER AG60,threading,R,16,SER 1616H16,16ER AG60,,,60,no,0.07,,16,2,20,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",?
-tn-thread-r-1616h16-1p5iso,Threading outside,SER 1616H16 16ER 1.5 ISO,threading,R,16,SER 1616H16,16ER 1.5 ISO,,,60,no,,,16,2,20,full profile M 1.5 pitch only,?
-tn-thread-r-1616h16-ag55,Threading outside,SER 1616H16 16ER AG55,threading,R,16,SER 1616H16,16ER AG55,,,55,no,0.07,,16,2,20,"partial profile 55° (BSP/Whitworth), 8-48 TPI",?
-tn-thread-l-1616h16-ag60,Threading outside,SEL 1616H16 16EL AG60,threading,L,16,SEL 1616H16,16EL AG60,,,60,no,0.07,,16,2,20,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",?
-tn-thread-l-1616h16-1p5iso,Threading outside,SEL 1616H16 16EL 1.5 ISO,threading,L,16,SEL 1616H16,16EL 1.5 ISO,,,60,no,,,16,2,20,full profile M 1.5 pitch only,?
-tn-thread-l-1616h16-ag55,Threading outside,SEL 1616H16 16EL AG55,threading,L,16,SEL 1616H16,16EL AG55,,,55,no,0.07,,16,2,20,"partial profile 55° (BSP/Whitworth), 8-48 TPI",?
-tn-thread-r-2525m16-ag60,Threading outside,SER 2525M16 16ER AG60,threading,R,25,SER 2525M16,16ER AG60,,,60,no,0.07,,25,2,31,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",?
-tn-thread-r-2525m16-1p5iso,Threading outside,SER 2525M16 16ER 1.5 ISO,threading,R,25,SER 2525M16,16ER 1.5 ISO,,,60,no,,,25,2,31,full profile M 1.5 pitch only,?
-tn-thread-r-2525m16-ag55,Threading outside,SER 2525M16 16ER AG55,threading,R,25,SER 2525M16,16ER AG55,,,55,no,0.07,,25,2,31,"partial profile 55° (BSP/Whitworth), 8-48 TPI",?
-tn-thread-l-2525m16-ag60,Threading outside,SEL 2525M16 16EL AG60,threading,L,25,SEL 2525M16,16EL AG60,,,60,no,0.07,,25,2,31,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",?
-tn-thread-l-2525m16-1p5iso,Threading outside,SEL 2525M16 16EL 1.5 ISO,threading,L,25,SEL 2525M16,16EL 1.5 ISO,,,60,no,,,25,2,31,full profile M 1.5 pitch only,?
-tn-thread-l-2525m16-ag55,Threading outside,SEL 2525M16 16EL AG55,threading,L,25,SEL 2525M16,16EL AG55,,,55,no,0.07,,25,2,31,"partial profile 55° (BSP/Whitworth), 8-48 TPI",?
-tn-ithread-snr0012m11,Threading inside,SNR0012M11 11IR A60 (min bore 13),threading,R,12,SNR0012M11,11IR A60,,,60,yes,0.07,13,12,1.5,48,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",?
-tn-ithread-snl0012m11,Threading inside,SNL0012M11 11IL A60 (min bore 13),threading,L,12,SNL0012M11,11IL A60,,,60,yes,0.07,13,12,1.5,48,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",?
-tn-ithread-snr0016q16,Threading inside,SNR0016Q16 16IR AG60 (min bore 20),threading,R,16,SNR0016Q16,16IR AG60,,,60,yes,0.07,20,16,1.5,64,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",?
-tn-ithread-snl0016q16,Threading inside,SNL0016Q16 16IL AG60 (min bore 20),threading,L,16,SNL0016Q16,16IL AG60,,,60,yes,0.07,20,16,1.5,64,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",?
-tn-udrill-16,U-drill,16 mm U-drill 2xD,drill,N,25,U-drill 16 2xD shank 25,indexable,,,179,,,,16,32,47,through coolant wanted; flat bottom,?
-tn-udrill-20,U-drill,20 mm U-drill 2xD,drill,N,25,U-drill 20 2xD shank 25,indexable,,,179,,,,20,40,55,through coolant wanted; flat bottom,?
-tn-udrill-25,U-drill,25 mm U-drill 2xD,drill,N,32,U-drill 25 2xD shank 32,indexable,,,179,,,,25,50,65,through coolant wanted; flat bottom,?
-tn-udrill-32,U-drill,32 mm U-drill 2xD,drill,N,32,U-drill 32 2xD shank 32,indexable,,,179,,,,32,64,79,through coolant wanted; flat bottom,?
+tn-pclnr-1616h09,Turning,PCLNR 1616H09 CNMG 090408,turning,R,16,PCLNR 1616H09,CNMG 090408,0.8,,,,,,16,3,20,"80°, negative: roughing + facing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pclnl-1616h09,Turning,PCLNL 1616H09 CNMG 090408,turning,L,16,PCLNL 1616H09,CNMG 090408,0.8,,,,,,16,3,20,"80°, negative: roughing + facing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pclnr-2525m12,Turning,PCLNR 2525M12 CNMG 120408,turning,R,25,PCLNR 2525M12,CNMG 120408,0.8,,,,,,25,4,31,"80°, negative: roughing + facing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pclnl-2525m12,Turning,PCLNL 2525M12 CNMG 120408,turning,L,25,PCLNL 2525M12,CNMG 120408,0.8,,,,,,25,4,31,"80°, negative: roughing + facing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mwlnr-1616h06,Turning,MWLNR 1616H06 WNMG 060408,turning,R,16,MWLNR 1616H06,WNMG 060408,0.8,,,,,,16,2.5,20,"80° trigon, negative: roughing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mwlnl-1616h06,Turning,MWLNL 1616H06 WNMG 060408,turning,L,16,MWLNL 1616H06,WNMG 060408,0.8,,,,,,16,2.5,20,"80° trigon, negative: roughing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mwlnr-2525m08,Turning,MWLNR 2525M08 WNMG 080408,turning,R,25,MWLNR 2525M08,WNMG 080408,0.8,,,,,,25,3.5,31,"80° trigon, negative: roughing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mwlnl-2525m08,Turning,MWLNL 2525M08 WNMG 080408,turning,L,25,MWLNL 2525M08,WNMG 080408,0.8,,,,,,25,3.5,31,"80° trigon, negative: roughing","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnr-1616h16-08,Turning,MTJNR 1616H16 TNMG 160408,turning,R,16,MTJNR 1616H16,TNMG 160408,0.8,,,,,,16,2.5,20,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnl-1616h16-08,Turning,MTJNL 1616H16 TNMG 160408,turning,L,16,MTJNL 1616H16,TNMG 160408,0.8,,,,,,16,2.5,20,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnr-1616h16-04,Turning,MTJNR 1616H16 TNMG 160404,turning,R,16,MTJNR 1616H16,TNMG 160404,0.4,,,,,,16,2.5,20,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnl-1616h16-04,Turning,MTJNL 1616H16 TNMG 160404,turning,L,16,MTJNL 1616H16,TNMG 160404,0.4,,,,,,16,2.5,20,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnr-2525m16-08,Turning,MTJNR 2525M16 TNMG 160408,turning,R,25,MTJNR 2525M16,TNMG 160408,0.8,,,,,,25,3,31,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnl-2525m16-08,Turning,MTJNL 2525M16 TNMG 160408,turning,L,25,MTJNL 2525M16,TNMG 160408,0.8,,,,,,25,3,31,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnr-2525m16-04,Turning,MTJNR 2525M16 TNMG 160404,turning,R,25,MTJNR 2525M16,TNMG 160404,0.4,,,,,,25,3,31,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-mtjnl-2525m16-04,Turning,MTJNL 2525M16 TNMG 160404,turning,L,25,MTJNL 2525M16,TNMG 160404,0.4,,,,,,25,3,31,"60°, negative: six edges, general turning","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pdjnr-1616h11,Turning,PDJNR 1616H11 DNMG 110404,turning,R,16,PDJNR 1616H11,DNMG 110404,0.4,,,,,,16,2.5,20,"55°, negative: profiling","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pdjnl-1616h11,Turning,PDJNL 1616H11 DNMG 110404,turning,L,16,PDJNL 1616H11,DNMG 110404,0.4,,,,,,16,2.5,20,"55°, negative: profiling","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pdjnr-2525m15,Turning,PDJNR 2525M15 DNMG 150604,turning,R,25,PDJNR 2525M15,DNMG 150604,0.4,,,,,,25,3.5,31,"55°, negative: profiling","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-pdjnl-2525m15,Turning,PDJNL 2525M15 DNMG 150604,turning,L,25,PDJNL 2525M15,DNMG 150604,0.4,,,,,,25,3.5,31,"55°, negative: profiling","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-svjbr-1616h11,Turning,SVJBR 1616H11 VBMT 110304,turning,R,16,SVJBR 1616H11,VBMT 110304,0.4,,,,,,16,1.5,20,"35°, positive: fine profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-svjbl-1616h11,Turning,SVJBL 1616H11 VBMT 110304,turning,L,16,SVJBL 1616H11,VBMT 110304,0.4,,,,,,16,1.5,20,"35°, positive: fine profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-svjbr-2525m16,Turning,SVJBR 2525M16 VBMT 160404,turning,R,25,SVJBR 2525M16,VBMT 160404,0.4,,,,,,25,2.5,31,"35°, positive: fine profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-svjbl-2525m16,Turning,SVJBL 2525M16 VBMT 160404,turning,L,25,SVJBL 2525M16,VBMT 160404,0.4,,,,,,25,2.5,31,"35°, positive: fine profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sclcr-1616h09,Turning,SCLCR 1616H09 CCMT 09T304,turning,R,16,SCLCR 1616H09,CCMT 09T304,0.4,,,,,,16,2,20,"80°, positive: light cuts","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sclcl-1616h09,Turning,SCLCL 1616H09 CCMT 09T304,turning,L,16,SCLCL 1616H09,CCMT 09T304,0.4,,,,,,16,2,20,"80°, positive: light cuts","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sclcr-2525m12,Turning,SCLCR 2525M12 CCMT 120404,turning,R,25,SCLCR 2525M12,CCMT 120404,0.4,,,,,,25,3,31,"80°, positive: light cuts","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sclcl-2525m12,Turning,SCLCL 2525M12 CCMT 120404,turning,L,25,SCLCL 2525M12,CCMT 120404,0.4,,,,,,25,3,31,"80°, positive: light cuts","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sdjcr-1616h11,Turning,SDJCR 1616H11 DCMT 11T304,turning,R,16,SDJCR 1616H11,DCMT 11T304,0.4,,,,,,16,2,20,"55°, positive: light profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sdjcl-1616h11,Turning,SDJCL 1616H11 DCMT 11T304,turning,L,16,SDJCL 1616H11,DCMT 11T304,0.4,,,,,,16,2,20,"55°, positive: light profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sdjcr-2525m11,Turning,SDJCR 2525M11 DCMT 11T304,turning,R,25,SDJCR 2525M11,DCMT 11T304,0.4,,,,,,25,2,31,"55°, positive: light profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-sdjcl-2525m11,Turning,SDJCL 2525M11 DCMT 11T304,turning,L,25,SDJCL 2525M11,DCMT 11T304,0.4,,,,,,25,2,31,"55°, positive: light profiles","ISO 5608 holder and ISO 1832 insert codes, as in Tungaloy General Catalogue 2023-2024 B and C"
+tn-bore-s10k-sclcr06,Boring bar,S10K-SCLCR06 CCMT 060204 (min bore 13),boring,R,10,S10K-SCLCR06,CCMT 060204,0.4,,,,,13,10,1,40,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D: smallest bore 12
+tn-bore-s10k-sclcl06,Boring bar,S10K-SCLCL06 CCMT 060204 (min bore 13),boring,L,10,S10K-SCLCL06,CCMT 060204,0.4,,,,,13,10,1,40,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D: smallest bore 12
+tn-bore-s12m-sducr07,Boring bar,S12M-SDUCR07 DCMT 070204 (min bore 16),boring,R,12,S12M-SDUCR07,DCMT 070204,0.4,,,,,16,12,1,48,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D
+tn-bore-s12m-sducl07,Boring bar,S12M-SDUCL07 DCMT 070204 (min bore 16),boring,L,12,S12M-SDUCL07,DCMT 070204,0.4,,,,,16,12,1,48,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D
+tn-bore-s16q-sclcr09,Boring bar,S16Q-SCLCR09 CCMT 09T304 (min bore 20),boring,R,16,S16Q-SCLCR09,CCMT 09T304,0.4,,,,,20,16,1.5,64,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D
+tn-bore-s16q-sclcl09,Boring bar,S16Q-SCLCL09 CCMT 09T304 (min bore 20),boring,L,16,S16Q-SCLCL09,CCMT 09T304,0.4,,,,,20,16,1.5,64,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D
+tn-bore-s20r-pclnr12,Boring bar,S20R-PCLNR12 CNMG 120408 (min bore 25),boring,R,20,S20R-PCLNR12,CNMG 120408,0.8,,,,,25,20,3,80,steel bar: overhang 4 x bar,? this bar with this insert is in no catalogue looked at: smallest bore not confirmed
+tn-bore-s20r-pclnl12,Boring bar,S20R-PCLNL12 CNMG 120408 (min bore 25),boring,L,20,S20R-PCLNL12,CNMG 120408,0.8,,,,,25,20,3,80,steel bar: overhang 4 x bar,? this bar with this insert is in no catalogue looked at: smallest bore not confirmed
+tn-bore-s25s-pdunr15,Boring bar,S25S-PDUNR15 DNMG 150608 (min bore 32),boring,R,25,S25S-PDUNR15,DNMG 150608,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,? this bar with this insert is in no catalogue looked at: smallest bore not confirmed
+tn-bore-s25s-pdunl15,Boring bar,S25S-PDUNL15 DNMG 150608 (min bore 32),boring,L,25,S25S-PDUNL15,DNMG 150608,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,? this bar with this insert is in no catalogue looked at: smallest bore not confirmed
+tn-bore-s20r-mtunr16,Boring bar,S20R-MTUNR16 TNMG 160408 (min bore 25),boring,R,20,S20R-MTUNR16,TNMG 160408,0.8,,,,,25,20,2.5,80,steel bar: overhang 4 x bar,? this bar with this insert is in no catalogue looked at: smallest bore not confirmed
+tn-bore-s20r-mtunl16,Boring bar,S20R-MTUNL16 TNMG 160408 (min bore 25),boring,L,20,S20R-MTUNL16,TNMG 160408,0.8,,,,,25,20,2.5,80,steel bar: overhang 4 x bar,? this bar with this insert is in no catalogue looked at: smallest bore not confirmed
+tn-bore-s25s-mtunr16,Boring bar,S25S-MTUNR16 TNMG 160408 (min bore 32),boring,R,25,S25S-MTUNR16,TNMG 160408,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D: S25R-PTUNR16
+tn-bore-s25s-mtunl16,Boring bar,S25S-MTUNL16 TNMG 160408 (min bore 32),boring,L,25,S25S-MTUNL16,TNMG 160408,0.8,,,,,32,25,3,100,steel bar: overhang 4 x bar,Tungaloy General Catalogue 2023-2024 D: S25R-PTUNR16
+tn-bore-carbide6-r,Boring bar,Solid carbide boring bar min bore 6 (R),boring,R,6,,,0.2,,,,,6,5,0.5,20,"small solid carbide boring bar, 6 mm shank; generic, no code",? generic: no code to look up
+tn-bore-carbide6-l,Boring bar,Solid carbide boring bar min bore 6 (L),boring,L,6,,,0.2,,,,,6,5,0.5,20,"small solid carbide boring bar, 6 mm shank; generic, no code",? generic: no code to look up
+tn-groove-r-1616-2,Grooving outside,MGEHR 1616-2 2 mm grooving,grooving,R,16,MGEHR 1616-2,MGMN200,0.2,2,,no,,,16,14.5,20,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-l-1616-2,Grooving outside,MGEHL 1616-2 2 mm grooving,grooving,L,16,MGEHL 1616-2,MGMN200,0.2,2,,no,,,16,14.5,20,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-r-1616-3,Grooving outside,MGEHR 1616-3 3 mm grooving,grooving,R,16,MGEHR 1616-3,MGMN300,0.4,3,,no,,,16,18.5,20,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-l-1616-3,Grooving outside,MGEHL 1616-3 3 mm grooving,grooving,L,16,MGEHL 1616-3,MGMN300,0.4,3,,no,,,16,18.5,20,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-r-2525-2,Grooving outside,MGEHR 2525-2 2 mm grooving,grooving,R,25,MGEHR 2525-2,MGMN200,0.2,2,,no,,,25,14.5,31,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-l-2525-2,Grooving outside,MGEHL 2525-2 2 mm grooving,grooving,L,25,MGEHL 2525-2,MGMN200,0.2,2,,no,,,25,14.5,31,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-r-2525-3,Grooving outside,MGEHR 2525-3 3 mm grooving,grooving,R,25,MGEHR 2525-3,MGMN300,0.4,3,,no,,,25,18,31,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-groove-l-2525-3,Grooving outside,MGEHL 2525-3 3 mm grooving,grooving,L,25,MGEHL 2525-3,MGMN300,0.4,3,,no,,,25,18,31,also light parting of small diameters,"Korloy MGT tech news: TMAX, insert corner"
+tn-igroove-mgivr2016-2,Grooving inside,MGIVR2016-2 2 mm inside grooving (min bore 20),grooving,R,16,MGIVR2016-2,MGMN200,0.2,2,,yes,,20,16,3,64,,"Korloy MGT tech news: smallest bore, insert corner; TMAX 5"
+tn-igroove-mgivl2016-2,Grooving inside,MGIVL2016-2 2 mm inside grooving (min bore 20),grooving,L,16,MGIVL2016-2,MGMN200,0.2,2,,yes,,20,16,3,64,,"Korloy MGT tech news: smallest bore, insert corner; TMAX 5"
+tn-igroove-mgivr2520-3,Grooving inside,MGIVR2520-3 3 mm inside grooving (min bore 25),grooving,R,20,MGIVR2520-3,MGMN300,0.4,3,,yes,,25,20,3,80,,"Korloy MGT tech news: smallest bore, insert corner; TMAX 6"
+tn-igroove-mgivl2520-3,Grooving inside,MGIVL2520-3 3 mm inside grooving (min bore 25),grooving,L,20,MGIVL2520-3,MGMN300,0.4,3,,yes,,25,20,3,80,,"Korloy MGT tech news: smallest bore, insert corner; TMAX 6"
+tn-part-16-2,Parting,"Parting blade 26 mm, 2 mm insert (block 16)",parting,N,16,SPB26-2 in SMBB1626 block,2 mm parting insert,,2,,,,,16,20.0,25.0,parts off up to about 40 mm diameter; blade set as short as the job allows,? widths confirmed; the blade's reach is in no catalogue looked at
+tn-part-16-3,Parting,"Parting blade 26 mm, 3 mm insert (block 16)",parting,N,16,SPB26-3 in SMBB1626 block,3 mm parting insert,,3,,,,,16,37.5,42.5,parts off up to about 75 mm diameter; blade set as short as the job allows,? widths confirmed; the blade's reach is in no catalogue looked at
+tn-part-25-2,Parting,"Parting blade 26 mm, 2 mm insert (block 25)",parting,N,25,SPB26-2 in SMBB2526 block,2 mm parting insert,,2,,,,,25,20.0,25.0,parts off up to about 40 mm diameter; blade set as short as the job allows,? widths confirmed; the blade's reach is in no catalogue looked at
+tn-part-25-3,Parting,"Parting blade 26 mm, 3 mm insert (block 25)",parting,N,25,SPB26-3 in SMBB2526 block,3 mm parting insert,,3,,,,,25,37.5,42.5,parts off up to about 75 mm diameter; blade set as short as the job allows,? widths confirmed; the blade's reach is in no catalogue looked at
+tn-thread-r-1616h16-ag60,Threading outside,SER 1616H16 16ER AG60,threading,R,16,SER 1616H16,16ER AG60,,,60,no,0.06,,16,2,20,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-r-1616h16-1p5iso,Threading outside,SER 1616H16 16ER 1.5 ISO,threading,R,16,SER 1616H16,16ER 1.5 ISO,,,60,no,,,16,2,20,full profile M 1.5 pitch only,Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-r-1616h16-ag55,Threading outside,SER 1616H16 16ER AG55,threading,R,16,SER 1616H16,16ER AG55,,,55,no,0.07,,16,2,20,"partial profile 55° (BSP/Whitworth), 8-48 TPI",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-l-1616h16-ag60,Threading outside,SEL 1616H16 16EL AG60,threading,L,16,SEL 1616H16,16EL AG60,,,60,no,0.06,,16,2,20,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-l-1616h16-1p5iso,Threading outside,SEL 1616H16 16EL 1.5 ISO,threading,L,16,SEL 1616H16,16EL 1.5 ISO,,,60,no,,,16,2,20,full profile M 1.5 pitch only,Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-l-1616h16-ag55,Threading outside,SEL 1616H16 16EL AG55,threading,L,16,SEL 1616H16,16EL AG55,,,55,no,0.07,,16,2,20,"partial profile 55° (BSP/Whitworth), 8-48 TPI",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-r-2525m16-ag60,Threading outside,SER 2525M16 16ER AG60,threading,R,25,SER 2525M16,16ER AG60,,,60,no,0.06,,25,2,31,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-r-2525m16-1p5iso,Threading outside,SER 2525M16 16ER 1.5 ISO,threading,R,25,SER 2525M16,16ER 1.5 ISO,,,60,no,,,25,2,31,full profile M 1.5 pitch only,Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-r-2525m16-ag55,Threading outside,SER 2525M16 16ER AG55,threading,R,25,SER 2525M16,16ER AG55,,,55,no,0.07,,25,2,31,"partial profile 55° (BSP/Whitworth), 8-48 TPI",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-l-2525m16-ag60,Threading outside,SEL 2525M16 16EL AG60,threading,L,25,SEL 2525M16,16EL AG60,,,60,no,0.06,,25,2,31,"partial profile 60°, pitch 0.5-3.0; tip radius sets the depth",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-l-2525m16-1p5iso,Threading outside,SEL 2525M16 16EL 1.5 ISO,threading,L,25,SEL 2525M16,16EL 1.5 ISO,,,60,no,,,25,2,31,full profile M 1.5 pitch only,Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-thread-l-2525m16-ag55,Threading outside,SEL 2525M16 16EL AG55,threading,L,25,SEL 2525M16,16EL AG55,,,55,no,0.07,,25,2,31,"partial profile 55° (BSP/Whitworth), 8-48 TPI",Tungaloy General Catalogue 2023-2024 E: insert; ISO 5608 shank
+tn-ithread-snr0012m11,Threading inside,SNR0012M11 11IR A60 (min bore 15),threading,R,12,SNR0012M11,11IR A60,,,60,yes,0.04,15,12,1.5,48,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",Tungaloy General Catalogue 2023-2024 D and E
+tn-ithread-snl0012m11,Threading inside,SNL0012M11 11IL A60 (min bore 15),threading,L,12,SNL0012M11,11IL A60,,,60,yes,0.04,15,12,1.5,48,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",Tungaloy General Catalogue 2023-2024 D and E
+tn-ithread-snr0016q16,Threading inside,SNR0016Q16 16IR AG60 (min bore 20),threading,R,16,SNR0016Q16,16IR AG60,,,60,yes,0.04,20,16,1.5,64,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",Tungaloy General Catalogue 2023-2024 D and E
+tn-ithread-snl0016q16,Threading inside,SNL0016Q16 16IL AG60 (min bore 20),threading,L,16,SNL0016Q16,16IL AG60,,,60,yes,0.04,20,16,1.5,64,"partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0",Tungaloy General Catalogue 2023-2024 D and E
+tn-udrill-16,U-drill,16 mm U-drill 2xD,drill,N,20,U-drill 16 2xD shank 20,indexable,,,179,,,,16,32,47,through coolant wanted; flat bottom,Tungaloy General Catalogue 2023-2024 J: TDX 2 x D
+tn-udrill-20,U-drill,20 mm U-drill 2xD,drill,N,25,U-drill 20 2xD shank 25,indexable,,,179,,,,20,40,55,through coolant wanted; flat bottom,Tungaloy General Catalogue 2023-2024 J: TDX 2 x D
+tn-udrill-25,U-drill,25 mm U-drill 2xD,drill,N,32,U-drill 25 2xD shank 32,indexable,,,179,,,,25,50,65,through coolant wanted; flat bottom,Tungaloy General Catalogue 2023-2024 J: TDX 2 x D
+tn-udrill-32,U-drill,32 mm U-drill 2xD,drill,N,32,U-drill 32 2xD shank 32,indexable,,,179,,,,32,64,79,through coolant wanted; flat bottom,Tungaloy General Catalogue 2023-2024 J: TDX 2 x D
 tn-centre-a2p5,Centre drill,A2.5 centre drill,spot_drill,N,6.3,,DIN 333 A2.5,,,60,,,,6.3,6.25,20,60° centre for the tailstock,
 tn-centre-a3p15,Centre drill,A3.15 centre drill,spot_drill,N,8,,DIN 333 A3.15,,,60,,,,8,7.875,25,60° centre for the tailstock,

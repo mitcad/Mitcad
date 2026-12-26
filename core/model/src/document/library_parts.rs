@@ -12,7 +12,10 @@ use super::components::{LookedParts, design_digest, file_label};
 use super::copy::CopySource;
 use super::link_tree::{TreeRead, TreeUpdate};
 use super::linked_looks::SourceLook;
+use super::linked_policy::{LinkedPolicies, policy_to_take};
+use super::mount_size::SizeChoice;
 use super::mounts::{Inserted, SourceMount};
+use super::timeline_entries::TimelineEntryKind;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{ExternalLink, LinkTree};
 use crate::configurations::{ConfigurationRow, Configurations};
@@ -45,6 +48,18 @@ pub struct LibraryPart {
     /// id in the manifest's `parts`. None: every part, each a component of
     /// its own (a design without parts: the whole design).
     pub part: Option<String>,
+}
+
+impl LibraryPart {
+    /// What the resolver is asked for this part's design.
+    pub(super) fn request(&self) -> LibraryRequest {
+        LibraryRequest {
+            library: self.library.clone(),
+            url: self.url.clone(),
+            rev: self.rev.clone(),
+            component: self.component.clone(),
+        }
+    }
 }
 
 /// A change of a linked library part: another version, another row, or
@@ -147,13 +162,7 @@ impl<K: Kernel> Document<K> {
         &self,
         part: &LibraryPart,
     ) -> Result<(DocState, String), ModelError> {
-        let request = LibraryRequest {
-            library: part.library.clone(),
-            url: part.url.clone(),
-            rev: part.rev.clone(),
-            component: part.component.clone(),
-        };
-        let source = self.library_source(&request).map_err(invalid)?;
+        let source = self.library_source(&part.request()).map_err(invalid)?;
         let configured = Self::configured(&source, part.config.as_deref())?;
         let designation = designation(
             &source,
@@ -334,9 +343,12 @@ impl<K: Kernel> Document<K> {
         part: &LibraryPart,
         options: &super::InsertOptions,
     ) -> Result<Inserted, ModelError> {
-        let size = match &options.mount {
+        // A ring or a key on its groove follows its size (mitcad#6397).
+        let source = super::mounts::MountSource::Library(part);
+        let bound = self.bound_to_groove(source, options)?;
+        let options = bound.as_ref().unwrap_or(options);
+        let SizeChoice { size, problem } = match &options.mount {
             Some(mount) => {
-                let source = super::mounts::MountSource::Library(part);
                 let given =
                     options
                         .parameters
@@ -347,9 +359,9 @@ impl<K: Kernel> Document<K> {
                         });
                 self.size_by_hole(source, given, mount)?
             }
-            None => None,
+            None => SizeChoice::default(),
         };
-        let inserted = match size {
+        let mut inserted = match size {
             Some(size) => {
                 let part = LibraryPart {
                     config: size.config.clone(),
@@ -367,6 +379,9 @@ impl<K: Kernel> Document<K> {
             }
             None => self.insert_library_reusing(part, options, true)?,
         };
+        if let Some(plan) = &mut inserted.plan {
+            plan.size_problem = problem;
+        }
         // A library component's origins and mount frames hidden unless
         // asked for (mitcad#3997), in the insert's own step.
         let shown = options.show_origins.unwrap_or(false);
@@ -388,6 +403,11 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Inserted, ModelError> {
         if let Some(parameters) = &options.parameters {
             return self.insert_library_with_options(part, options, parameters, reuse);
+        }
+        // Linked with its threads modeled (mitcad#6716): with options, which
+        // have the choice, none of its values its own.
+        if options.link && options.modeled_threads {
+            return self.insert_library_with_options(part, options, &BTreeMap::new(), reuse);
         }
         super::components::check_transform(&options.transform)?;
         let parent = self.state.assembly.active;
@@ -421,7 +441,18 @@ impl<K: Kernel> Document<K> {
             rev: source.rev.clone(),
             ..request
         };
-        let configured = Self::configured(&source, part.config.as_deref())?;
+        let mut configured = Self::configured(&source, part.config.as_deref())?;
+        // A copy's own thread features and tapped holes modeled
+        // (mitcad#6716).
+        let mut kept = Vec::new();
+        if options.modeled_threads {
+            super::check_modeled_threads(&configured.state, &source.name)?;
+            if let Some(state) =
+                self.with_modeled_threads(&configured.state, true, &source.path, &mut kept)?
+            {
+                configured.state = state;
+            }
+        }
         let designation = designation(
             &source,
             &configured.state,
@@ -493,8 +524,16 @@ impl<K: Kernel> Document<K> {
         } else {
             configured.state.inserted_purchased_rows(ComponentUid::ROOT)
         };
+        // Its design's policy, as a design file brings it (mitcad#6600): a
+        // copy is one of the design's root.
+        let policy = if options.link {
+            super::linked_policy::whole_design_policy(&configured.state)
+        } else {
+            configured.state.assembly.root_policy
+        };
         let label = format!("Insert {wanted}");
-        self.apply(|state| {
+        let inserted = self.apply(|state| {
+            let position = state.marker;
             let name = match &options.name {
                 Some(name) => {
                     state.check_component_name(name, ComponentUid(u32::MAX))?;
@@ -503,6 +542,7 @@ impl<K: Kernel> Document<K> {
                 None => state.free_component_name(&wanted),
             };
             let made = state.assembly.create(Some(&name), None);
+            state.assembly.set_policy(made, policy);
             let occurrence = state.assembly.place(made, parent, transform);
             let frames = match bodies {
                 Some((bodies, looks)) => {
@@ -549,6 +589,7 @@ impl<K: Kernel> Document<K> {
                         tree,
                         board: None,
                         references: None,
+                        policy: true,
                     });
                     frames
                 }
@@ -575,6 +616,14 @@ impl<K: Kernel> Document<K> {
                 )?),
                 None => None,
             };
+            // A mount shows as its joint (mitcad#6671).
+            if joint.is_none() {
+                state.record_inserted_copy(
+                    position,
+                    TimelineEntryKind::InsertFromLibrary,
+                    occurrence,
+                );
+            }
             let inserted = Inserted {
                 component: made,
                 occurrence,
@@ -587,7 +636,10 @@ impl<K: Kernel> Document<K> {
                 others: Vec::new(),
             };
             Ok((label, inserted))
-        })
+        })?;
+        // Threads that stay cosmetic (mitcad#6716).
+        self.link_messages.extend(kept);
+        Ok(inserted)
     }
 
     /// Changes linked library parts to other versions or rows, as one undo
@@ -706,6 +758,13 @@ impl<K: Kernel> Document<K> {
             }
             // Its purchased items in the new version and row (mitcad#2941).
             let purchased = configured.state.all_purchased_rows();
+            // Its design policy at the version (mitcad#6600).
+            let policy = policy_to_take(
+                &configured.state,
+                change.component,
+                &link,
+                source.rev != old.rev,
+            );
             planned.push((
                 change.component,
                 link,
@@ -718,6 +777,7 @@ impl<K: Kernel> Document<K> {
                 looks,
                 tree.map(|read| (read, file)),
                 purchased,
+                policy,
             ));
         }
         let label = match planned.as_slice() {
@@ -741,6 +801,7 @@ impl<K: Kernel> Document<K> {
                 looks,
                 tree,
                 purchased,
+                policy,
             ) in planned
             {
                 if let Some((read, file)) = tree {
@@ -800,6 +861,7 @@ impl<K: Kernel> Document<K> {
                 }
                 component.library = Some(reference);
                 component.purchased = purchased;
+                state.take_linked_policies(policy);
             }
             Ok((label, lines))
         })
@@ -811,12 +873,15 @@ impl<K: Kernel> Document<K> {
     /// part that changed or could not be read. A part linked with its
     /// components (mitcad#2911) is read with them, into `trees`. The
     /// purchased items an unchanged part gives components that do not keep
-    /// them yet go into `rows` (mitcad#2950).
+    /// them yet go into `rows` (mitcad#2950), the design policies the parts
+    /// give into `policies` (mitcad#6600: an unchanged part's for a link
+    /// that did not take it yet).
     pub(super) fn library_link_updates(
         &self,
         messages: &mut Vec<String>,
         trees: &mut Vec<TreeUpdate>,
         rows: &mut Vec<super::purchased_items::StaleRows>,
+        policies: &mut LinkedPolicies,
     ) -> Result<Vec<LinkUpdate>, ModelError> {
         let parts: Vec<(ComponentUid, String, ExternalLink, LibraryRef)> = self
             .state
@@ -879,6 +944,15 @@ impl<K: Kernel> Document<K> {
             // Unchanged: read only for the materials of a link made before
             // them (mitcad#1923); a link shown by its envelope has none.
             let once = digest == link.digest;
+            // Its design policy (mitcad#6600): a changed part's once it is
+            // taken, below; that of an unchanged one now, for a link that
+            // did not take it yet.
+            let mut policy = policy_to_take(&configured.state, uid, &link, !once);
+            if once && let Some(taken) = policy.take() {
+                let from = format!("{} {}", library.library, library.version_text());
+                messages.extend(self.state.taken_policy_line(taken, &from));
+                policies.push(taken);
+            }
             if once && (link.looks || link.envelope.is_some()) {
                 // A part placed before its components kept its design's
                 // purchased items (mitcad#2941) takes them, without its
@@ -906,6 +980,7 @@ impl<K: Kernel> Document<K> {
                             library.library,
                             library.version_text()
                         ));
+                        policies.extend(policy);
                         trees.push(TreeUpdate {
                             component: uid,
                             digest,
@@ -939,6 +1014,7 @@ impl<K: Kernel> Document<K> {
                     }
                     // Its purchased items in its row (mitcad#2941).
                     let purchased = configured.state.all_purchased_rows();
+                    policies.extend(policy);
                     updates.push((uid, link, digest, bodies, mounts, looks, purchased, None));
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
@@ -1047,7 +1123,8 @@ impl<K: Kernel> Document<K> {
     /// own the component has: what the read-only `Library/Part number`
     /// row shows (mitcad#2138). None for another component or an empty
     /// number.
-    pub(crate) fn library_part_number(&self, component: ComponentUid) -> Option<String> {
+    #[doc(hidden)]
+    pub fn library_part_number(&self, component: ComponentUid) -> Option<String> {
         let build = self
             .build_list_entry(component)
             .or_else(|| self.options_list_entry(component));
@@ -1085,7 +1162,8 @@ impl<K: Kernel> Document<K> {
     /// A component's own stored text `key` in a set other than its
     /// Library set (mitcad#3538): what the user gave it, never what a
     /// library gave.
-    pub(super) fn own_text(&self, component: ComponentUid, key: &str) -> Option<String> {
+    #[doc(hidden)]
+    pub fn own_text(&self, component: ComponentUid, key: &str) -> Option<String> {
         self.owner_stored_text(crate::properties::PropertyOwner::Component(component), key)
     }
 
@@ -1095,7 +1173,8 @@ impl<K: Kernel> Document<K> {
     /// text that refers to other values filled in (mitcad#4504), then not
     /// trimmed, so that it reads as in Property Sets (mitcad#6155: a file
     /// name keeps the spaces at its ends).
-    pub(crate) fn owner_stored_text(
+    #[doc(hidden)]
+    pub fn owner_stored_text(
         &self,
         owner: crate::properties::PropertyOwner,
         key: &str,

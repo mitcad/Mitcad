@@ -11,6 +11,8 @@
 // lower end of a pocket's upright corner the corner past the end lies under
 // the pocket's floor, in material, and that boolean found no air: 0.55 to
 // 0.9 s of a 1.5 to 2.9 s rounding on a body of 800 faces, for four ends.
+// (It asks this, and cuts the wedge, on the body's part near the end since
+// mitcad#6440: `solid` may be such a part that holds the corner.)
 
 #include <string>
 

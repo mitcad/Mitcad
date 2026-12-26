@@ -15,6 +15,7 @@
 //!   the sheet: what the choices fix, else one that no body whose cut
 //!   faces touch its own has (`mitcad_model_drawing::hatching`).
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer};

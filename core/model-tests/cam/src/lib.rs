@@ -251,6 +251,9 @@ mod round_finish_6017_tests;
 mod v_carve_font_file_6177_tests;
 // RichAuto's DSP hand controllers as a milling post (mitcad#6457).
 mod richauto_6457_tests;
+// A nest's copies stay on their sheets when their body goes into an
+// existing component placed otherwise (mitcad#6512).
+mod nest_moved_6512_tests;
 // Trace: lines cut on their center or beside them, a V-bit's Line Width and
 // single-line text.
 mod trace_tests;
@@ -263,3 +266,33 @@ mod deburr_tests;
 // Adaptive Clearing's Rest Machining and Predrill Positions.
 mod adaptive_predrill_tests;
 mod adaptive_rest_tests;
+// A Cancel while an operation is planned.
+mod cancel_6616_tests;
+// `cam_toolpaths` with `"moves": false`: the counts in the lists' place, no
+// findings, the rest as in the full answer (mitcad#6622).
+mod toolpaths_moves_6622_tests;
+// What CAM setups, operations and nests pick in a placed component follows
+// Make Unique and the moves (mitcad#6507).
+mod placed_picks_6507_tests;
+// Work zeros and axes, images and the source of gravity on sketches and
+// construction geometry stay where they were when a component takes in the
+// part they are in (mitcad#6669).
+mod taken_in_picks_6669_tests;
+// The points of the operations on such a part's sketches and construction
+// points do too, on a nest's sheet with the part's copies (mitcad#6681).
+mod taken_in_points_6681_tests;
+// A rack changer's own moves checked before Post Process and in Simulate
+// (mitcad#6620).
+mod rack_changer_6620_tests;
+// Copies of operations and setups that follow each other, pasted in the
+// design and into another one (mitcad#6618).
+mod paste_6618_tests;
+// A turning operation put into another setup leaves its points profile
+// behind (mitcad#6638).
+mod points_profile_6638_tests;
+// What puts a toolpath out of date: a parameter behind any of its values, a
+// body it is made from though it was not picked (mitcad#6617).
+mod out_of_date_6617_tests;
+// A turning operation edited into another lathe setup follows the points
+// profile named there, with that lathe's tool (mitcad#6641).
+mod points_profile_6641_tests;

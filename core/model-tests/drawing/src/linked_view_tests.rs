@@ -7,18 +7,21 @@
 //! deleting it change only the assembly; the same view placed twice and
 //! equal drawing names of two designs stay apart; a renamed source drawing
 //! is followed, and a source view or file that is gone keeps the placement
-//! with the reason. Through the application:
+//! with the reason; copied with its component into another design, saved
+//! as a design or pasted, it shows the design it showed (mitcad#6487).
+//! Through the application:
 //! `tools/ui-linked-drawing-view-test.sh`.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::datum::CurveGeometry;
-use mitcad_model::ids::BodyUid;
+use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::transform::Transform;
+use mitcad_model::{Document, FileFormat, Project, SaveStamp};
 use mitcad_model_api::DocumentApi;
 
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -185,7 +188,11 @@ fn place(main: &mut Document<MockKernel>, dir: &Path, file: &str, at: [f64; 2]) 
 }
 
 fn sheet(doc: &Document<MockKernel>) -> Value {
-    query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone()
+    sheet_of(doc, "D1")
+}
+
+fn sheet_of(doc: &Document<MockKernel>, drawing: &str) -> Value {
+    query(doc, json!({"query": "drawing", "drawing": drawing}))["sheets"][0].clone()
 }
 
 fn view_of(sheet: &Value, id: u64) -> Value {
@@ -670,5 +677,135 @@ fn a_linked_view_keeps_an_architectural_scales_notation() {
     let kept = &file["drawings"][0]["sheets"][0]["linked"][0];
     assert!(kept.get("scale_notation").is_none(), "{kept}");
     assert!(kept.get("scale").is_none(), "{kept}");
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A linked view drawn as the brace it was placed from.
+fn shows_the_brace(sheet: &Value, id: u64) {
+    let view = view_of(sheet, id);
+    assert_ne!(view["broken"], true, "{view}");
+    let words = texts(sheet, id);
+    assert!(words.iter().any(|t| t == "BRACE"), "{words:?}");
+    assert!(words.iter().all(|t| t != "ANOTHER"), "{words:?}");
+}
+
+/// Inserted as a copy into a design of another folder (mitcad#6487), whose
+/// linked component of the same number links another design of the same
+/// file name: the copied view shows the design it showed before, by its
+/// file, also after the design is opened again and saved elsewhere.
+#[test]
+fn a_view_copied_into_another_design_shows_the_design_it_showed() {
+    let (dir, mut main) = project("linked-view-insert");
+    Project::init(&dir).unwrap();
+    let id = place(&mut main, &dir, "brace.mitcad", [120.0, 150.0]);
+    save(&dir, "assembly.mitcad", &main);
+    let products = dir.join("products");
+    std::fs::create_dir(&products).unwrap();
+    let mut another = open(&dir, "brace.mitcad", &main);
+    command(
+        &mut another,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 2,
+               "text": "ANOTHER"}),
+    );
+    save(&products, "brace.mitcad", &another);
+    let mut target = Document::new(main.kernel().fork().unwrap());
+    let linked = command(
+        &mut target,
+        json!({"cmd": "insert_component", "path": "brace.mitcad", "base": base(&products)}),
+    );
+    // The same number and the same path as the assembly's own link.
+    let named = view_of(&sheet(&main), id);
+    assert_eq!(linked["component"], named["component"]);
+    assert_eq!(named["source"], "brace.mitcad");
+
+    command(
+        &mut target,
+        json!({"cmd": "insert_component", "path": base(&dir.join("assembly.mitcad")),
+               "base": base(&products), "link": false}),
+    );
+    let drawn = sheet(&target);
+    shows_the_brace(&drawn, id);
+    let view = view_of(&drawn, id);
+    assert_eq!(view["component"], Value::Null, "{view}");
+    assert_eq!(view["source"], "../brace.mitcad", "{view}");
+
+    // Opened again from its folder, and saved into the project's.
+    let path = products.join("target.mitcad");
+    save(&products, "target.mitcad", &target);
+    let mut opened = open(&products, "target.mitcad", &main);
+    shows_the_brace(&sheet(&opened), id);
+    opened
+        .save_file_as_previewed(
+            &path,
+            &dir.join("target.mitcad"),
+            FileFormat::Single,
+            &SaveStamp::now(),
+            None,
+        )
+        .unwrap();
+    let elsewhere = sheet(&open(&dir, "target.mitcad", &main));
+    shows_the_brace(&elsewhere, id);
+    assert_eq!(view_of(&elsewhere, id)["source"], "brace.mitcad");
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A component with a linked design inside and a view of it on its own
+/// drawing (mitcad#6487): saved as a design, where the design stays linked,
+/// the view names that linked component; pasted new, where the copies are
+/// not linked, it stays with the linked component it names.
+#[test]
+fn a_copied_components_view_keeps_its_linked_component() {
+    let (dir, main) = project("linked-view-component");
+    Project::init(&dir).unwrap();
+    let mut doc = Document::new(main.kernel().fork().unwrap());
+    let insert = |doc: &mut Document<MockKernel>, file: &str| {
+        command(
+            doc,
+            json!({"cmd": "insert_component", "path": file, "base": base(&dir)}),
+        )["component"]
+            .clone()
+    };
+    insert(&mut doc, "other.mitcad");
+    let (cell, placed) = doc
+        .create_component(Some("Cell"), Transform::IDENTITY, true)
+        .unwrap();
+    let brace = insert(&mut doc, "brace.mitcad");
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing", "component": cell, "name": "Cell", "size": "A3"}),
+    );
+    let id = place(&mut doc, &dir, "brace.mitcad", [120.0, 150.0]);
+    assert_eq!(view_of(&sheet(&doc), id)["component"], brace);
+
+    let designs = dir.join("designs");
+    std::fs::create_dir(&designs).unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "save_component_as_design", "component": cell,
+               "path": base(&designs.join("cell.mitcad")), "base": base(&dir)}),
+    );
+    let saved = open(&designs, "cell.mitcad", &main);
+    let drawn = sheet(&saved);
+    shows_the_brace(&drawn, id);
+    let view = view_of(&drawn, id);
+    assert_eq!(view["source"], "../brace.mitcad", "{view}");
+    // The brace has another number there; the view names it.
+    assert_ne!(view["component"], brace, "{view}");
+    let component: ComponentUid = serde_json::from_value(view["component"].clone()).unwrap();
+    let link = saved
+        .assembly()
+        .component(component)
+        .and_then(|c| c.link.as_ref())
+        .unwrap_or_else(|| panic!("not linked: {view}"));
+    assert_eq!(link.path, "../brace.mitcad");
+
+    command(
+        &mut doc,
+        json!({"cmd": "activate_component", "component": "C0"}),
+    );
+    command(&mut doc, json!({"cmd": "paste_new", "occurrence": placed}));
+    let pasted = sheet_of(&doc, "D2");
+    shows_the_brace(&pasted, id);
+    assert_eq!(view_of(&pasted, id)["component"], brace);
     mitcad_model::testing::remove_temp(&dir);
 }

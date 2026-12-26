@@ -294,7 +294,7 @@ pub fn crease_shading_by_face(
 
 /// The unit normal of a triangle (by its winding), `None` without area or
 /// with an index out of range.
-fn triangle_normal(nodes: &[Vec3], triangle: &[u32; 3]) -> Option<Vec3> {
+pub(crate) fn triangle_normal(nodes: &[Vec3], triangle: &[u32; 3]) -> Option<Vec3> {
     let [a, b, c] = triangle.map(|i| nodes.get(i as usize).copied());
     let (a, b, c) = (a?, b?, c?);
     let n = cross(sub(b, a), sub(c, a));

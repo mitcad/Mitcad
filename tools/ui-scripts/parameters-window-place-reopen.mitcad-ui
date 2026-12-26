@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: MIT
-# The Parameters window after a restart (mitcad#6043): it opens at the size
-# parameters-window-place.mitcad-ui left it at (1100 x 600), wholly on a
-# screen, with Name's dragged width. Run by
-# tools/ui-parameters-window-place-test.sh twice after that script: with
-# both screens, where the place is the one it was closed at on the right
-# screen, and with the right screen gone, where it is on the left one; the
-# test checks the logged place and width.
+# The Parameters window after a restart with the right screen gone
+# (mitcad#6043): closed before it, it does not open by itself (mitcad#6701);
+# Edit Parameters opens it at the size it was closed at (1100 x 600), wholly
+# on a screen, with Name's dragged width. Run by
+# tools/ui-parameters-window-place-test.sh, which checks the logged place
+# (on the left screen) and width.
 expect-ever 'View area'
+expect-ever '^Opened .*parameters-window-place[.]mitcad$' 30
 wait-idle
+sleep 1000
+expect-never '^Parameters (dialog opened|window reopened)'
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'

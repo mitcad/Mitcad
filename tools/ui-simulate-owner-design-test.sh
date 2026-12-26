@@ -14,12 +14,25 @@
 # the lowest and highest values marked, shows the mesh with its worst
 # elements and saves the report. Skipped without the design.
 #
+# Nothing is clicked in the 3D view, so the places a click would pick are not
+# searched (MITCAD_LOG_PICKS_ONLY): Results takes probes on the bodies, and
+# trying every face of the design took 5 to 8 s (mitcad#6544). The solve's
+# stages and the parts of its meshing of 1 s or more are printed
+# (MITCAD_SOLVE_STAGES, MITCAD_MESH_STAGES), with the mesh's size.
+#
+# The lid's elements are 3 mm at the smallest (mitcad#7015): what this test
+# checks, the workspace's steps, is the same on any mesh, and at 1 mm the
+# solve alone took 70 to 90 s, 145 to 207 s on a busy machine.
+# cli.simulate_owner_design meshes and solves the same lid at 1 mm.
+#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-simulate-owner-design-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 design_id=025aacdc
+# Its size: only files of it are hashed.
+design_bytes=139935
 design=""
 IFS=: read -r -a folders <<< "${MITCAD_DESIGN_CORPUS:-}"
 for folder in "${folders[@]}"; do
@@ -29,7 +42,7 @@ for folder in "${folders[@]}"; do
       design=$candidate
       break 2
     fi
-  done < <(find "$folder" -name '*.mitcad' -type f -not -path '*/.mitcad/*' -print0 2> /dev/null)
+  done < <(find "$folder" -name '*.mitcad' -type f -size "${design_bytes}c" -not -path '*/.mitcad/*' -print0 2> /dev/null)
 done
 if [ -z "$design" ]; then
   echo "skip: the owner's design $design_id of the private test files (MITCAD_DESIGN_CORPUS) is not here"
@@ -41,6 +54,7 @@ mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-simulate-owner-design.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
+export MITCAD_LOG_PICKS_ONLY='^no item$' MITCAD_MESH_STAGES=1 MITCAD_SOLVE_STAGES=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/simulate-owner-design.mitcad-ui
 # The design and its project's store in the test's folder: the run writes
 # nothing next to the private test files.
@@ -58,6 +72,7 @@ for _ in $(seq 1 6750); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
 done
+grep -E '^(mesh|solve) stage: .* [1-9][0-9]*[.][0-9] s$' "$UI_LOG"
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "Simulate owner design driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
@@ -65,6 +80,7 @@ ui_expect_log 'TestDriver: done' "the owner's design checked, solved, its result
 grep -qE '^Simulation solved Lid: 1 load case[(]s[)], solved$' "$UI_LOG" ||
   ui_fail "Solve did not mesh and solve the owner's design"
 echo "ok   the owner's design meshed and solved"
+grep -oE "[0-9]+ nodes, [0-9]+ quadratic tetrahedra; the solver's unknowns: [0-9]+, solved on [^<.]+" "$work/lid-report.html"
 grep -q '<h1>Lid: simulation report</h1>' "$work/lid-report.html" ||
   ui_fail "the report has no title"
 grep -q 'data:image/png;base64,' "$work/lid-report.html" ||

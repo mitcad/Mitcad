@@ -15,6 +15,7 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::print_nozzles::NozzleAssignment;
 use mitcad_model::print_plates::{PlateMove, PlateTarget, path_text};
 use mitcad_model::{Document, PlateChange};
 
@@ -41,13 +42,19 @@ named_enum! {
             name: Option<String>,
         },
         "edit_print_plate" => EditPrintPlate {
-            /// By id or name.
-            plate: String,
+            /// By id or name; left out for the nozzles of the build of a
+            /// design without plates (mitcad#6676).
+            #[serde(default)]
+            plate: Option<String>,
             #[serde(default)]
             name: Option<String>,
             /// Process values by key; a key's `null` takes it away.
             #[serde(default)]
             values: Option<BTreeMap<String, Value>>,
+            /// The whole list of nozzle assignments (mitcad#6676); `null`
+            /// or an empty list takes them away.
+            #[serde(default, deserialize_with = "nozzle_list")]
+            nozzles: Option<Vec<NozzleAssignment>>,
         },
         "delete_print_plate" => DeletePrintPlate {
             plate: String,
@@ -66,6 +73,25 @@ named_enum! {
             items: Vec<PlateItemRef>,
         },
     }
+}
+
+/// A field given as `null` is an empty list, unlike one left out.
+fn nozzle_list<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<NozzleAssignment>>, D::Error> {
+    Ok(Some(
+        Option::<Vec<NozzleAssignment>>::deserialize(deserializer)?.unwrap_or_default(),
+    ))
+}
+
+/// The `print_plates` query.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PrintPlatesQuery {
+    /// Also the filaments each plate prints with and their nozzles
+    /// (mitcad#6676).
+    #[serde(default)]
+    filaments: bool,
 }
 
 /// The `plate_layout` query.
@@ -119,8 +145,28 @@ impl<K: Kernel> PrintPlatesCrateOps<K> for Document<K> {
                 plate,
                 name,
                 values,
+                nozzles,
             } => {
-                self.edit_print_plate(&plate, &PlateChange { name, values })?;
+                match (plate, nozzles) {
+                    (Some(plate), nozzles) => self.edit_print_plate(
+                        &plate,
+                        &PlateChange {
+                            name,
+                            values,
+                            nozzles,
+                        },
+                    )?,
+                    (None, Some(nozzles)) if name.is_none() && values.is_none() => {
+                        self.set_build_nozzles(&nozzles)?;
+                    }
+                    (None, _) => {
+                        return Err(ApiError(
+                            "edit_print_plate needs the plate: only nozzles alone are set \
+                             without one, for a design that has no print plates"
+                                .to_owned(),
+                        ));
+                    }
+                }
                 json!({})
             }
             PlateCommand::DeletePrintPlate { plate } => {
@@ -187,14 +233,14 @@ impl<K: Kernel> PrintPlatesCrateOps<K> for Document<K> {
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
 pub(super) trait PrintPlatesOps<K: Kernel> {
-    fn print_plates_query(&self) -> Value;
+    fn print_plates_query(&self, query: &PrintPlatesQuery) -> Value;
 
     fn plate_layout_query(&self, query: &PlateLayoutQuery) -> Result<Value, ApiError>;
 }
 
 impl<K: Kernel> PrintPlatesOps<K> for Document<K> {
-    fn print_plates_query(&self) -> Value {
-        self.print_plates_json()
+    fn print_plates_query(&self, query: &PrintPlatesQuery) -> Value {
+        self.print_plates_json(query.filaments)
     }
 
     fn plate_layout_query(&self, query: &PlateLayoutQuery) -> Result<Value, ApiError> {

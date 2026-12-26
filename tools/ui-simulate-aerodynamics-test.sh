@@ -11,7 +11,8 @@
 # study (tools/ui-scripts/simulate-aerodynamics.json): the tab, the Browser's
 # rows, Surfaces with the sections drawn, Flight Conditions, Solve, Results
 # whose picture follows the angle of attack, Flight Modes, and a Test Flight
-# that is paused, touches the ground, is reset and closed.
+# that is paused, touches the ground, is reset, takes a pasted height with its
+# unit (mitcad#6813) and is closed.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-simulate-aerodynamics-test.sh
@@ -24,6 +25,7 @@ CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 WORK=$UI_CACHE/simulate-aerodynamics
 mkdir -p "$WORK"
 export MITCAD_TEST_WORK=$WORK
+printf '30 m' > "$WORK/height.txt"
 export MITCAD_TEST_STEP_MS=60
 export MITCAD_TEST_INPUT=$here/ui-scripts/simulate-aerodynamics.mitcad-ui
 ui_start_display
@@ -40,7 +42,9 @@ run_layout() {
   # A copy each, so that nothing kept of the first is offered to the second.
   cp "$design" "$WORK/simulate-aerodynamics-$chrome.mitcad"
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$WORK/simulate-aerodynamics-$chrome.mitcad"
-  for _ in $(seq 1 240); do
+  # Up to 180 s: about 25 s alone, about 40 s beside other tests, and past
+  # 48 s on a machine under a full load (mitcad#6596). It ends with the driver.
+  for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
     sleep 0.2
   done

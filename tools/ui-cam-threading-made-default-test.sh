@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCamTurning.cpp app/framework/PanelDefaults.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/features/thread_table.rs core/model-api/src/threads.rs tools/cli
+# check-all sources: core/model-leaves/src/features/thread_table.rs core/model-api/src/threads.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-threading-made-default.mitcad-ui
 # check-all sources: tools/ui-scripts/cam-threading-made-default.json
 # Threading from a made default Standard (mitcad#6324, app/COMMANDS.md "Turn

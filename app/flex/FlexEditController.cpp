@@ -47,12 +47,14 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../framework/UndoSteps.hpp"
 #include "../sketch/Sketch3dDraw.hpp"
 #include "../sketch/SketchController.hpp"
 
@@ -975,6 +977,9 @@ void FlexEditController::refresh() {
 }
 
 void FlexEditController::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isActive() || !m_item.valid) {
     return;
   }
@@ -1631,7 +1636,7 @@ bool FlexEditController::run(const QJsonObject& command, const QString& what, QJ
   const QString failure = editFailure(answer, m_uid);
   if (!failure.isEmpty()) {
     log(QStringLiteral("Flex edit %1: the item failed (%2); undone").arg(what, failure));
-    m_host.runCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("undo")}});
+    m_host.runCommand(UndoSteps::dropCommand());
     m_host.refreshScene();
     reload();
     // (Last, after the undo's own status and the scene's: the owner saw only

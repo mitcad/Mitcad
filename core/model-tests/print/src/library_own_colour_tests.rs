@@ -53,6 +53,7 @@ fn lost_look(version: u32, appearance: &str) -> ItemData {
             ]),
             slicer: BTreeMap::from([("bambu_studio".to_owned(), colour)]),
             variants: Vec::new(),
+            user_presets: Default::default(),
             appearances: Vec::new(),
             based_on: None,
             class: None,
@@ -168,6 +169,36 @@ fn a_library_material_without_its_own_colour_is_edited_and_carries_it_again() {
         .unwrap();
     assert_eq!(row["appearances"], json!([OWN_COLOUR]));
     assert_eq!(row["carried_appearances"][0]["id"], OWN_COLOUR);
+}
+
+#[test]
+fn an_own_colour_made_again_keeps_its_alpha() {
+    // A translucent filament's default colour (mitcad#6675).
+    let Setup {
+        mut doc,
+        project,
+        folder,
+        file,
+    } = setup("own-colour-alpha");
+    let mut item = lost_look(1, OWN_COLOUR);
+    let ItemData::Material { material, .. } = &mut item else {
+        panic!("a material");
+    };
+    material.slicer.get_mut("bambu_studio").unwrap().insert(
+        "default_filament_colour".to_owned(),
+        "[\"#FF800080\"]".to_owned(),
+    );
+    write_item(&folder, &item);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_material", "id": ID, "library": "project", "project": project,
+               "density": 1.25}),
+    );
+    let saved = read(&file);
+    carries_own_colour(&saved, "Generic TPU X color");
+    let opacity = saved["appearance"]["opacity"].as_f64().unwrap();
+    assert!((opacity - 128.0 / 255.0).abs() < 1e-6, "{saved}");
+    assert_eq!(saved["appearance"]["filament_rgba"], true, "{saved}");
 }
 
 #[test]

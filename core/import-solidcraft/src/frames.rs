@@ -849,11 +849,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 // What the member added (its plane, its section, their
                 // visibility) is taken back.
                 self.params.forget_pending();
-                while self.doc.undo_depth() > depth {
-                    if self.doc.undo().is_none() {
-                        break;
-                    }
-                }
+                self.doc.take_back_to(depth);
                 slots = kept;
                 failed.push(format!(
                     "the member on line {} did not come in: {e}",

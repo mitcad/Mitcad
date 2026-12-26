@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2 15 H22 V20.5 H2 Z" fill="#9cc0ec"/>
+  <path d="M11 15 V20.5" stroke="#e07b1a"/>
+  <path d="M10.5 3.5 Q18 4 19 11 M16.4 8.8 L19 11.5 L21.2 8.4" stroke="#e07b1a"/>
+</svg>

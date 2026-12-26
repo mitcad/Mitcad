@@ -11,6 +11,7 @@
 #include <exception>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -58,10 +59,12 @@
 #include <QTabWidget>
 #include <QTransform>
 #include <QTreeWidget>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
@@ -517,7 +520,17 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
   m_moreTools->setToolTip(tr("Duplicate, copy, paste, copy or move to another machine, renumber"));
   m_moreTools->setAutoDefault(false);
   auto* moreMenu = new QMenu(m_moreTools);
-  connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu] { fillToolMenu(moreMenu, false); });
+  connect(moreMenu, &QMenu::aboutToShow, this, [this, moreMenu] {
+    fillToolMenu(moreMenu, false);
+    // The keys beside the entries, for the UI tests.
+    QStringList keys;
+    for (const QAction* action : moreMenu->actions()) {
+      if (!action->shortcut().isEmpty()) {
+        keys << QStringLiteral("%1 %2").arg(action->text(), action->shortcut().toString(QKeySequence::PortableText));
+      }
+    }
+    qDebug().noquote() << QStringLiteral("CAM tool menu keys: %1").arg(keys.join(QStringLiteral(" | ")));
+  });
   m_moreTools->setMenu(moreMenu);
   toolButtons->addWidget(m_moreTools);
   toolButtons->addStretch(1);
@@ -582,18 +595,19 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent)
   split->setStretchFactor(1, 3);
 
   // Keys of the table (only there: Delete in the search field deletes text).
-  const auto shortcut = [this](const QKeySequence& keys, auto slot) {
+  const auto shortcut = [this](const char* objectName, const QKeySequence& keys, auto slot) {
     auto* action = new QAction(this);
+    action->setObjectName(QString::fromLatin1(objectName));
     action->setShortcut(keys);
     action->setShortcutContext(Qt::WidgetShortcut);
     m_tools->addAction(action);
     connect(action, &QAction::triggered, this, slot);
   };
-  shortcut(QKeySequence::Delete, [this] { deleteTool(); });
-  shortcut(QKeySequence::Copy, [this] { copyTools(); });
-  shortcut(QKeySequence::Paste, [this] { pasteTools(); });
-  shortcut(QKeySequence(Qt::CTRL | Qt::Key_D), [this] { duplicateTools(); });
-  shortcut(QKeySequence(Qt::Key_F2), [this] { editTool(); });
+  shortcut("camToolTableDelete", QKeySequence::Delete, [this] { deleteTool(); });
+  shortcut("camToolTableCopy", QKeySequence::Copy, [this] { copyTools(); });
+  shortcut("camToolTablePaste", QKeySequence::Paste, [this] { pasteTools(); });
+  shortcut("camToolTableDuplicate", QKeySequence(Qt::CTRL | Qt::Key_D), [this] { duplicateTools(); });
+  shortcut("camToolTableEdit", QKeySequence(Qt::Key_F2), [this] { editTool(); });
   auto* find = new QAction(this);
   find->setShortcut(QKeySequence::Find);
   find->setShortcutContext(Qt::WindowShortcut);
@@ -868,13 +882,15 @@ void CamMachinesDialog::showMachine() {
     // along it (mitcad#2230).
     const QJsonObject latheJson = body.value(QStringLiteral("lathe")).toObject();
     // In a library no setup uses it: its version instead.
-    m_summary->setText((inLibrary() ? tr("%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 "
-                                         "rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the "
-                                         "library.",
-                                         nullptr, machine.value(QStringLiteral("version")).toInt())
-                                    : tr("%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 "
-                                         "rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).",
-                                         nullptr, users))
+    const QString words =
+        inLibrary() ? tr("%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 "
+                         "rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the "
+                         "library.",
+                         nullptr, machine.value(QStringLiteral("version")).toInt())
+                    : tr("%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 "
+                         "rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).",
+                         nullptr, users);
+    m_summary->setText(unitsJoined(words, "6")
                            .arg(text(body, "name"), controller,
                                 m_host.lengthText(max.at(0).toDouble() - min.at(0).toDouble()),
                                 m_host.lengthText(max.at(2).toDouble() - min.at(2).toDouble()),
@@ -890,12 +906,14 @@ void CamMachinesDialog::showMachine() {
                              .arg(plain(numberOf(latheJson, "chuck_diameter")),
                                   plain(numberOf(latheJson, "chuck_length")));
   } else {
-    m_summary->setText((inLibrary() ? tr("%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n "
-                                         "in the library.",
-                                         nullptr, machine.value(QStringLiteral("version")).toInt())
-                                    : tr("%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n "
-                                         "setup(s).",
-                                         nullptr, users))
+    const QString words =
+        inLibrary() ? tr("%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n "
+                         "in the library.",
+                         nullptr, machine.value(QStringLiteral("version")).toInt())
+                    : tr("%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n "
+                         "setup(s).",
+                         nullptr, users);
+    m_summary->setText(unitsJoined(words, "7")
                            .arg(text(body, "name"), controller,
                                 m_host.lengthText(max.at(0).toDouble() - min.at(0).toDouble()),
                                 m_host.lengthText(max.at(1).toDouble() - min.at(1).toDouble()),
@@ -957,10 +975,10 @@ void CamMachinesDialog::showMachine() {
                               : QString();
     const QString feeds = cutting.isEmpty()
                               ? QString()
-                              : tr("%1 rpm, %2/min, plunge %3/min")
+                              : unitsJoined(tr("%1 rpm, %2, plunge %3"), "1")
                                     .arg(plain(numberOf(cutting, "spindle_rpm")),
-                                         m_host.lengthText(numberOf(cutting, "feed")),
-                                         m_host.lengthText(numberOf(cutting, "plunge_feed")));
+                                         feedInUnit(numberOf(cutting, "feed"), m_host.lengthUnit),
+                                         feedInUnit(numberOf(cutting, "plunge_feed"), m_host.lengthUnit));
     const QString kind = text(tool.value(QStringLiteral("shape")).toObject(), "kind");
     auto* row = new ToolRow(
         m_tools, {QString::number(number), text(tool, "name"), shapeName(kind),
@@ -1081,6 +1099,14 @@ bool CamMachinesDialog::evaluate(const QString& typed, const QString& kind, doub
   }
 }
 
+bool CamMachinesDialog::readLength(const QLineEdit* edit, double* value) const {
+  if (const std::optional<double> shown = shownLength(edit)) {
+    *value = *shown;
+    return true;
+  }
+  return evaluate(edit->text(), QStringLiteral("length"), value);
+}
+
 std::optional<QJsonObject> CamMachinesDialog::askZone(QDialog* parent, QJsonObject zone, bool lathe, bool sub,
                                                       bool latheY) {
   const QJsonObject bounds = zone.value(QStringLiteral("bounds")).toObject();
@@ -1103,8 +1129,18 @@ std::optional<QJsonObject> CamMachinesDialog::askZone(QDialog* parent, QJsonObje
     QLineEdit* maximum = nullptr;
   };
   std::array<AxisFields, 3> fields{};
-  const auto shown = [adding](double value) {
-    return adding ? QString() : QString::number(value, 'g', QLocale::FloatingPointShortest) + QStringLiteral(" mm");
+  // A bound in the design's unit (mitcad#6456); a new zone's empty.
+  const auto boundField = [this, adding](const QString& objectName, double value, const QString& tip) {
+    QLineEdit* edit = field(objectName, QString(), tip);
+    if (!adding) {
+      const QString& unit = m_host.lengthUnit;
+      showLength(edit,
+                 millimetreUnit(unit)
+                     ? QString::number(value, 'g', QLocale::FloatingPointShortest) + QStringLiteral(" mm")
+                     : fieldLengthInUnit(value, unit),
+                 value);
+    }
+    return edit;
   };
   // A lathe's Y on a lathe with a Y axis (mitcad#2412); equal bounds (as
   // a lathe's zones had before) are shown empty: not limited in Y.
@@ -1130,8 +1166,8 @@ std::optional<QJsonObject> CamMachinesDialog::askZone(QDialog* parent, QJsonObje
       form->addRow(tr("Maximum %1").arg(label), fields[axis].maximum);
       continue;
     }
-    fields[axis].minimum = field(QStringLiteral("camMachineZoneMin") + key, shown(minimum.at(axis).toDouble()), tip);
-    fields[axis].maximum = field(QStringLiteral("camMachineZoneMax") + key, shown(maximum.at(axis).toDouble()), tip);
+    fields[axis].minimum = boundField(QStringLiteral("camMachineZoneMin") + key, minimum.at(axis).toDouble(), tip);
+    fields[axis].maximum = boundField(QStringLiteral("camMachineZoneMax") + key, maximum.at(axis).toDouble(), tip);
     form->addRow(tr("Minimum %1").arg(label), fields[axis].minimum);
     form->addRow(tr("Maximum %1").arg(label), fields[axis].maximum);
   }
@@ -1175,11 +1211,11 @@ std::optional<QJsonObject> CamMachinesDialog::askZone(QDialog* parent, QJsonObje
         hi.replace(axis, 0.0);
         continue;
       }
-      if (!evaluate(range.minimum->text(), QStringLiteral("length"), &lower) || !std::isfinite(lower)) {
+      if (!readLength(range.minimum, &lower) || !std::isfinite(lower)) {
         refuse(range.minimum, tr("Enter a length for Minimum %1.").arg(label));
         return;
       }
-      if (!evaluate(range.maximum->text(), QStringLiteral("length"), &upper) || !std::isfinite(upper)) {
+      if (!readLength(range.maximum, &upper) || !std::isfinite(upper)) {
         refuse(range.maximum, tr("Enter a length for Maximum %1.").arg(label));
         return;
       }
@@ -1487,15 +1523,27 @@ void CamMachinesDialog::editMachine() {
   controllerRow->addWidget(controller, 1);
   controllerRow->addWidget(saveAsMine);
   form->addRow(tr("Controller"), controllerRow);
-  const auto mm = [](double value) { return plain(value) + QStringLiteral(" mm"); };
+  // Lengths and feeds in the design's unit (mitcad#6456); a field left as
+  // shown keeps the stored length exactly (readLength).
+  const auto inUnit = [this](double value) { return fieldLengthInUnit(value, m_host.lengthUnit); };
+  const auto lengthField = [&inUnit](const QString& objectName, double value, const QString& tip = QString()) {
+    QLineEdit* edit = field(objectName, QString(), tip);
+    showLength(edit, inUnit(value), value);
+    return edit;
+  };
+  // A length the machine may not have: empty then.
+  const auto optionalLengthField = [&lengthField](const QString& objectName, const QJsonValue& value,
+                                                  const QString& tip) {
+    return value.isDouble() ? lengthField(objectName, value.toDouble(), tip) : field(objectName, QString(), tip);
+  };
   // A lathe's travel is in its axes (mitcad#2230): X the tool's distance
   // from the spindle axis, Z along the spindle; it has no Y.
   QLineEdit* travelX =
-      field(QStringLiteral("camMachineTravelX"), mm(max.at(0).toDouble() - min.at(0).toDouble()),
-            lathe ? tr("How far the tool moves away from the spindle axis: a radius") : QString());
-  QLineEdit* travelY = field(QStringLiteral("camMachineTravelY"), mm(max.at(1).toDouble() - min.at(1).toDouble()));
-  QLineEdit* travelZ = field(QStringLiteral("camMachineTravelZ"), mm(max.at(2).toDouble() - min.at(2).toDouble()),
-                             lathe ? tr("How far the tool moves along the spindle axis") : QString());
+      lengthField(QStringLiteral("camMachineTravelX"), max.at(0).toDouble() - min.at(0).toDouble(),
+                  lathe ? tr("How far the tool moves away from the spindle axis: a radius") : QString());
+  QLineEdit* travelY = lengthField(QStringLiteral("camMachineTravelY"), max.at(1).toDouble() - min.at(1).toDouble());
+  QLineEdit* travelZ = lengthField(QStringLiteral("camMachineTravelZ"), max.at(2).toDouble() - min.at(2).toDouble(),
+                                   lathe ? tr("How far the tool moves along the spindle axis") : QString());
   form->addRow(tr("Travel X"), travelX);
   form->addRow(tr("Travel Y"), travelY);
   form->addRow(tr("Travel Z"), travelZ);
@@ -1507,17 +1555,18 @@ void CamMachinesDialog::editMachine() {
   form->addRow(tr("Lowest Spindle Speed (rpm)"), minRpm);
   form->addRow(tr("Highest Spindle Speed (rpm)"), maxRpm);
   form->addRow(tr("Spin-Up Time (s)"), spinUp);
-  QLineEdit* noseDiameter = field(QStringLiteral("camMachineNoseDiameter"), mm(numberOf(spindle, "nose_diameter")),
-                                  tr("The collet nut, holder and spindle body above the tool, as one cylinder"));
-  QLineEdit* noseLength = field(QStringLiteral("camMachineNoseLength"), mm(numberOf(spindle, "nose_length")));
+  QLineEdit* noseDiameter =
+      lengthField(QStringLiteral("camMachineNoseDiameter"), numberOf(spindle, "nose_diameter"),
+                  tr("The collet nut, holder and spindle body above the tool, as one cylinder"));
+  QLineEdit* noseLength = lengthField(QStringLiteral("camMachineNoseLength"), numberOf(spindle, "nose_length"));
   form->addRow(tr("Spindle Nose Diameter"), noseDiameter);
   form->addRow(tr("Spindle Nose Length"), noseLength);
   form->setRowVisible(noseDiameter, !lathe);
   form->setRowVisible(noseLength, !lathe);
-  QLineEdit* maxFeed = field(QStringLiteral("camMachineMaxFeed"), mm(numberOf(body, "max_feed")),
-                             tr("The fastest cutting feed, a length per minute"));
-  QLineEdit* rapid = field(QStringLiteral("camMachineRapid"), mm(numberOf(body, "rapid_feed")),
-                           tr("The rapid rate, a length per minute, for the time estimates"));
+  QLineEdit* maxFeed = lengthField(QStringLiteral("camMachineMaxFeed"), numberOf(body, "max_feed"),
+                                   tr("The fastest cutting feed, a length per minute"));
+  QLineEdit* rapid = lengthField(QStringLiteral("camMachineRapid"), numberOf(body, "rapid_feed"),
+                                 tr("The rapid rate, a length per minute, for the time estimates"));
   form->addRow(tr("Fastest Feed per Minute"), maxFeed);
   form->addRow(tr("Rapid Rate per Minute"), rapid);
   // The machine time: how fast the axes speed up
@@ -1527,11 +1576,13 @@ void CamMachinesDialog::editMachine() {
       field(QStringLiteral("camMachineAcceleration"), accelValue.isDouble() ? plain(accelValue.toDouble()) : QString(),
             tr("How fast the axes speed up and slow down (mm/s²), for the machine time; empty: 600"));
   acceleration->setPlaceholderText(tr("600"));
-  const QJsonValue cornerValue = body.value(QStringLiteral("corner_tolerance"));
-  QLineEdit* cornerTolerance =
-      field(QStringLiteral("camMachineCornerTolerance"), cornerValue.isDouble() ? mm(cornerValue.toDouble()) : QString(),
-            tr("How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm"));
-  cornerTolerance->setPlaceholderText(tr("0.01 mm"));
+  // An empty Corner Tolerance is 0.01 mm, named in the design's unit
+  // (mitcad#6679).
+  const QString defaultCorner = lengthToRead(0.01, m_host.lengthUnit);
+  QLineEdit* cornerTolerance = optionalLengthField(
+      QStringLiteral("camMachineCornerTolerance"), body.value(QStringLiteral("corner_tolerance")),
+      tr("How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: %1").arg(defaultCorner));
+  cornerTolerance->setPlaceholderText(defaultCorner);
   form->addRow(tr("Acceleration (mm/s²)"), acceleration);
   form->addRow(tr("Corner Tolerance"), cornerTolerance);
   form->setRowVisible(acceleration, !lathe);
@@ -1569,11 +1620,11 @@ void CamMachinesDialog::editMachine() {
   form->addRow(tr("Tool Changer"), changer);
   // Where the spindle goes straight up to (G53) before each tool change and
   // at the end, on the posts that write it (LinuxCNC, Mach3, Mach4):
-  // empty, machine zero (2026-12-13).
+  // empty, machine zero.
   const QJsonValue changeZ = body.value(QStringLiteral("tool_change_z"));
-  QLineEdit* toolChangeZ =
-      field(QStringLiteral("camMachineToolChangeZ"), changeZ.isDouble() ? mm(changeZ.toDouble()) : QString(),
-            tr("Machine Z (G53) the spindle rises to before each tool change and at the end; empty: zero"));
+  QLineEdit* toolChangeZ = optionalLengthField(
+      QStringLiteral("camMachineToolChangeZ"), changeZ,
+      tr("Machine Z (G53) the spindle rises to before each tool change and at the end; empty: zero"));
   toolChangeZ->setPlaceholderText(tr("0 (machine zero)"));
   form->addRow(tr("Tool Change Height (machine Z)"), toolChangeZ);
   form->setRowVisible(toolChangeZ, !lathe);
@@ -1587,10 +1638,12 @@ void CamMachinesDialog::editMachine() {
   turret->setValue(latheJson.value(QStringLiteral("turret_stations")).toInt(12));
   turret->setToolTip(tr("The turret's stations: a lathe tool's number is its station"));
   form->addRow(tr("Turret Stations"), turret);
-  QLineEdit* chuckDiameter = field(QStringLiteral("camMachineChuckDiameter"), mm(numberOf(latheJson, "chuck_diameter")),
-                                   tr("The chuck's diameter, checked as a zone; 0: not checked"));
-  QLineEdit* chuckLength = field(QStringLiteral("camMachineChuckLength"), mm(numberOf(latheJson, "chuck_length")),
-                                 tr("How far the jaws reach out along the spindle from the face they grip at"));
+  QLineEdit* chuckDiameter =
+      lengthField(QStringLiteral("camMachineChuckDiameter"), numberOf(latheJson, "chuck_diameter"),
+                  tr("The chuck's diameter, checked as a zone; 0: not checked"));
+  QLineEdit* chuckLength =
+      lengthField(QStringLiteral("camMachineChuckLength"), numberOf(latheJson, "chuck_length"),
+                  tr("How far the jaws reach out along the spindle from the face they grip at"));
   form->addRow(tr("Chuck Diameter"), chuckDiameter);
   form->addRow(tr("Chuck Length"), chuckLength);
   // The tool change position by the controller's own G30 in place of a
@@ -1694,41 +1747,64 @@ void CamMachinesDialog::editMachine() {
                                tr("The sub-spindle's fastest speed; 0: the main spindle's speeds"));
   subForm->addRow(tr("Highest Speed (rpm)"), subMaxRpm);
   const QJsonArray subTravel = subJson.value(QStringLiteral("travel")).toArray();
-  QLineEdit* subTravelMin =
-      field(QStringLiteral("camMachineSubTravelMin"), subTravel.size() == 2 ? mm(subTravel.at(0).toDouble()) : QString(),
-            tr("The machine Z of its jaws' face nearest the main spindle; empty: its travel is not checked"));
+  // One end of a range of the machine, both ends or neither.
+  const auto rangeEnd = [](const QJsonArray& range, int end) {
+    return range.size() == 2 ? range.at(end) : QJsonValue();
+  };
+  QLineEdit* subTravelMin = optionalLengthField(
+      QStringLiteral("camMachineSubTravelMin"), rangeEnd(subTravel, 0),
+      tr("The machine Z of its jaws' face nearest the main spindle; empty: its travel is not checked"));
   subForm->addRow(tr("Travel From Z"), subTravelMin);
   QLineEdit* subTravelMax =
-      field(QStringLiteral("camMachineSubTravelMax"), subTravel.size() == 2 ? mm(subTravel.at(1).toDouble()) : QString(),
-            tr("The machine Z of its jaws' face farthest from the main spindle"));
+      optionalLengthField(QStringLiteral("camMachineSubTravelMax"), rangeEnd(subTravel, 1),
+                          tr("The machine Z of its jaws' face farthest from the main spindle"));
   subForm->addRow(tr("Travel To Z"), subTravelMax);
-  QLineEdit* subChuck = field(QStringLiteral("camMachineSubChuckDiameter"), mm(numberOf(subJson, "chuck_diameter")),
-                              tr("The sub-spindle's chuck diameter: no tool behind its jaws' face within it"));
+  QLineEdit* subChuck =
+      lengthField(QStringLiteral("camMachineSubChuckDiameter"), numberOf(subJson, "chuck_diameter"),
+                  tr("The sub-spindle's chuck diameter: no tool behind its jaws' face within it"));
   subForm->addRow(tr("Chuck Diameter"), subChuck);
   // Its body behind the jaws' face and where it waits (mitcad#2392): the
   // chuck's length, the housing's size (lengths of zero: without end).
-  QLineEdit* subChuckLength = field(QStringLiteral("camMachineSubChuckLength"), mm(numberOf(subJson, "chuck_length")),
-                                    tr("How far the chuck reaches back from its jaws' face; 0: without end"));
+  QLineEdit* subChuckLength =
+      lengthField(QStringLiteral("camMachineSubChuckLength"), numberOf(subJson, "chuck_length"),
+                  tr("How far the chuck reaches back from its jaws' face; 0: without end"));
   subForm->addRow(tr("Chuck Length"), subChuckLength);
   QLineEdit* subHousingDiameter =
-      field(QStringLiteral("camMachineSubHousingDiameter"), mm(numberOf(subJson, "housing_diameter")),
-            tr("The diameter of the sub-spindle's housing behind its chuck; 0: not checked"));
+      lengthField(QStringLiteral("camMachineSubHousingDiameter"), numberOf(subJson, "housing_diameter"),
+                  tr("The diameter of the sub-spindle's housing behind its chuck; 0: not checked"));
   subForm->addRow(tr("Housing Diameter"), subHousingDiameter);
   QLineEdit* subHousingLength =
-      field(QStringLiteral("camMachineSubHousingLength"), mm(numberOf(subJson, "housing_length")),
-            tr("How far the housing reaches back from the chuck; 0: without end"));
+      lengthField(QStringLiteral("camMachineSubHousingLength"), numberOf(subJson, "housing_length"),
+                  tr("How far the housing reaches back from the chuck; 0: without end"));
   subForm->addRow(tr("Housing Length"), subHousingLength);
-  const QJsonValue subPark = subJson.value(QStringLiteral("park"));
-  QLineEdit* subParkZ = field(QStringLiteral("camMachineSubPark"), subPark.isDouble() ? mm(subPark.toDouble()) : QString(),
-                              tr("The machine Z of its jaws' face while the main spindle cuts; empty: its travel's end"));
+  QLineEdit* subParkZ = optionalLengthField(
+      QStringLiteral("camMachineSubPark"), subJson.value(QStringLiteral("park")),
+      tr("The machine Z of its jaws' face while the main spindle cuts; empty: its travel's end"));
   subForm->addRow(tr("Waits at Z"), subParkZ);
   // Its own revolved profile and the turret's body round the tool, checked
   // against it (mitcad#2405): the profile's points "z, diameter" separated
   // by ";", the turret's X and Z from the tool, each both ends or neither.
+  //
+  // A field of several lengths, one written as it was shown read as the
+  // stored one, any other as the design evaluates it.
+  std::map<QString, double> listedLengths;
+  const auto listedLength = [&listedLengths, &inUnit](const QJsonValue& value) {
+    const QString shown = inUnit(value.toDouble());
+    listedLengths.emplace(shown, value.toDouble());
+    return shown;
+  };
+  const auto readListed = [this, &listedLengths](const QString& typed, double* value) {
+    const auto found = listedLengths.find(typed.trimmed());
+    if (found != listedLengths.end()) {
+      *value = found->second;
+      return true;
+    }
+    return evaluate(typed, QStringLiteral("length"), value);
+  };
   QStringList profileText;
   for (const QJsonValue& value : subJson.value(QStringLiteral("profile")).toArray()) {
     const QJsonArray point = value.toArray();
-    profileText << QStringLiteral("%1, %2").arg(mm(point.at(0).toDouble()), mm(point.at(1).toDouble()));
+    profileText << QStringLiteral("%1, %2").arg(listedLength(point.at(0)), listedLength(point.at(1)));
   }
   QLineEdit* subProfile =
       field(QStringLiteral("camMachineSubProfile"), profileText.join(QStringLiteral("; ")),
@@ -1741,21 +1817,20 @@ void CamMachinesDialog::editMachine() {
   auto* turretPage = new QWidget;
   auto* turretForm = new QFormLayout(turretPage);
   const QJsonObject turretJson = latheJson.value(QStringLiteral("turret_body")).toObject();
-  const auto turretEnd = [&turretJson, &mm](const char* key, int end) {
-    const QJsonArray range = turretJson.value(QLatin1String(key)).toArray();
-    return range.size() == 2 ? mm(range.at(end).toDouble()) : QString();
-  };
-  QLineEdit* turretXMin = field(QStringLiteral("camMachineTurretXMin"), turretEnd("x", 0),
-                                tr("Where the turret's body starts in X from the tool's point; empty: not checked"));
+  const QJsonArray turretX = turretJson.value(QStringLiteral("x")).toArray();
+  const QJsonArray turretZ = turretJson.value(QStringLiteral("z")).toArray();
+  QLineEdit* turretXMin =
+      optionalLengthField(QStringLiteral("camMachineTurretXMin"), rangeEnd(turretX, 0),
+                          tr("Where the turret's body starts in X from the tool's point; empty: not checked"));
   turretForm->addRow(tr("Turret Body X From"), turretXMin);
-  QLineEdit* turretXMax = field(QStringLiteral("camMachineTurretXMax"), turretEnd("x", 1),
-                                tr("Where the turret's body ends in X from the tool's point"));
+  QLineEdit* turretXMax = optionalLengthField(QStringLiteral("camMachineTurretXMax"), rangeEnd(turretX, 1),
+                                              tr("Where the turret's body ends in X from the tool's point"));
   turretForm->addRow(tr("Turret Body X To"), turretXMax);
-  QLineEdit* turretZMin = field(QStringLiteral("camMachineTurretZMin"), turretEnd("z", 0),
-                                tr("Where the turret's body starts in Z from the tool's point"));
+  QLineEdit* turretZMin = optionalLengthField(QStringLiteral("camMachineTurretZMin"), rangeEnd(turretZ, 0),
+                                              tr("Where the turret's body starts in Z from the tool's point"));
   turretForm->addRow(tr("Turret Body Z From"), turretZMin);
-  QLineEdit* turretZMax = field(QStringLiteral("camMachineTurretZMax"), turretEnd("z", 1),
-                                tr("Where the turret's body ends in Z, away from the main spindle"));
+  QLineEdit* turretZMax = optionalLengthField(QStringLiteral("camMachineTurretZMax"), rangeEnd(turretZ, 1),
+                                              tr("Where the turret's body ends in Z, away from the main spindle"));
   turretForm->addRow(tr("Turret Body Z To"), turretZMax);
   QStringList stationText;
   for (const QJsonValue& value : latheJson.value(QStringLiteral("station_bodies")).toArray()) {
@@ -1764,8 +1839,8 @@ void CamMachinesDialog::editMachine() {
     const QJsonArray zs = station.value(QStringLiteral("z")).toArray();
     stationText << QStringLiteral("%1: %2, %3, %4, %5")
                        .arg(station.value(QStringLiteral("station")).toInt())
-                       .arg(mm(xs.at(0).toDouble()), mm(xs.at(1).toDouble()), mm(zs.at(0).toDouble()),
-                            mm(zs.at(1).toDouble()));
+                       .arg(listedLength(xs.at(0)), listedLength(xs.at(1)), listedLength(zs.at(0)),
+                            listedLength(zs.at(1)));
   }
   QLineEdit* stationBodies =
       field(QStringLiteral("camMachineTurretStations"), stationText.join(QStringLiteral("; ")),
@@ -1853,7 +1928,8 @@ void CamMachinesDialog::editMachine() {
   tabs->addTab(machineZonesPage(&dialog, zones, lathe, false, latheYAxis), tr("Keep-Out Zones"));
   // The table of a mill or a router (FX1).
   auto* tablePage = new CamMachineTablePage(
-      body.value(QStringLiteral("table")).toObject(), [this](const QString& path, const QString& up, QString* problem) {
+      body.value(QStringLiteral("table")).toObject(), m_host.lengthUnit,
+      [this](const QString& path, const QString& up, QString* problem) {
         try {
           return m_host
               .query({{QStringLiteral("query"), QStringLiteral("cam_table_from_file")},
@@ -1893,7 +1969,7 @@ void CamMachinesDialog::editMachine() {
     // Every length as the design evaluates it: "600 mm", "24 in"; the
     // rows a lathe hides keep their values.
     const auto lengthOf = [this, message, tabs](QLineEdit* edit, const QString& label, bool zero, double* value) {
-      if (!evaluate(edit->text(), QStringLiteral("length"), value) || *value < 0.0 || (!zero && *value <= 0.0)) {
+      if (!readLength(edit, value) || *value < 0.0 || (!zero && *value <= 0.0)) {
         tabs->setCurrentIndex(0);
         message->setText(zero ? tr("%1: a length of zero or more.").arg(label)
                               : tr("%1: a length above zero.").arg(label));
@@ -1985,13 +2061,12 @@ void CamMachinesDialog::editMachine() {
         message->setText(tr("The sub-spindle's highest speed must be at or above its lowest."));
         return;
       }
-      if (!evaluate(subChuck->text(), QStringLiteral("length"), &subChuckDiameter) || subChuckDiameter < 0.0) {
+      if (!readLength(subChuck, &subChuckDiameter) || subChuckDiameter < 0.0) {
         tabs->setCurrentIndex(subTab);
         message->setText(tr("%1: a length of zero or more.").arg(tr("Chuck Diameter")));
         return;
       }
-      if (subTravelSet && (!evaluate(subTravelMin->text(), QStringLiteral("length"), &subEnds[0]) ||
-                           !evaluate(subTravelMax->text(), QStringLiteral("length"), &subEnds[1]) ||
+      if (subTravelSet && (!readLength(subTravelMin, &subEnds[0]) || !readLength(subTravelMax, &subEnds[1]) ||
                            subEnds[0] > subEnds[1])) {
         tabs->setCurrentIndex(subTab);
         message->setText(tr("The sub-spindle's travel: from a Z up to a Z, or both left empty."));
@@ -2002,13 +2077,13 @@ void CamMachinesDialog::editMachine() {
                                                       {subHousingDiameter, tr("Housing Diameter")},
                                                       {subHousingLength, tr("Housing Length")}};
       for (int i = 0; i < 3; ++i) {
-        if (!evaluate(sizes[i].first->text(), QStringLiteral("length"), &subBody[i]) || subBody[i] < 0.0) {
+        if (!readLength(sizes[i].first, &subBody[i]) || subBody[i] < 0.0) {
           tabs->setCurrentIndex(subTab);
           message->setText(tr("%1: a length of zero or more.").arg(sizes[i].second));
           return;
         }
       }
-      if (subParkSet && !evaluate(subParkZ->text(), QStringLiteral("length"), &subParkValue)) {
+      if (subParkSet && !readLength(subParkZ, &subParkValue)) {
         tabs->setCurrentIndex(subTab);
         message->setText(tr("%1: a machine Z, or left empty.").arg(tr("Waits at Z")));
         return;
@@ -2021,8 +2096,8 @@ void CamMachinesDialog::editMachine() {
         }
         const QStringList parts = entry.split(QLatin1Char(','));
         double point[2] = {};
-        if (parts.size() != 2 || !evaluate(parts.at(0), QStringLiteral("length"), &point[0]) ||
-            !evaluate(parts.at(1), QStringLiteral("length"), &point[1]) || point[1] < 0.0) {
+        if (parts.size() != 2 || !readListed(parts.at(0), &point[0]) || !readListed(parts.at(1), &point[1]) ||
+            point[1] < 0.0) {
           tabs->setCurrentIndex(subTab);
           message->setText(tr("%1: points of a Z and a diameter of zero or more, as 0, 80; 40, 80.")
                                .arg(tr("Body Profile")));
@@ -2044,7 +2119,7 @@ void CamMachinesDialog::editMachine() {
     // The turret's body: X and Z from the tool, all four or none; on every
     // lathe, on its own page (mitcad#2412).
     for (int i = 0; lathe && turretSet && i < 4; ++i) {
-      if (!evaluate(turretFields[i]->text(), QStringLiteral("length"), &turretEnds[i])) {
+      if (!readLength(turretFields[i], &turretEnds[i])) {
         tabs->setCurrentIndex(turretTab);
         message->setText(tr("The turret's body: X and Z each from a lowest up to a highest, or all left empty."));
         return;
@@ -2071,7 +2146,7 @@ void CamMachinesDialog::editMachine() {
       double ends[4] = {};
       bool read = numbered && parts.size() == 4;
       for (int i = 0; read && i < 4; ++i) {
-        read = evaluate(parts.at(i), QStringLiteral("length"), &ends[i]);
+        read = readListed(parts.at(i), &ends[i]);
       }
       if (!read || ends[0] > ends[1] || ends[2] > ends[3]) {
         tabs->setCurrentIndex(turretTab);
@@ -2131,8 +2206,9 @@ void CamMachinesDialog::editMachine() {
       double z = 0.0;
       if (typed.isEmpty()) {
         body.remove(QStringLiteral("tool_change_z"));
-      } else if (!evaluate(typed, QStringLiteral("length"), &z) || z > 0.0) {
-        message->setText(tr("The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty."));
+      } else if (!readLength(toolChangeZ, &z) || z > 0.0) {
+        message->setText(tr("The Tool Change Height must be a machine Z at or under zero (as %1), or empty.")
+                             .arg(QStringLiteral("-2\u00a0") + m_host.lengthUnit));
         return;
       } else {
         body.insert(QStringLiteral("tool_change_z"), z);
@@ -2154,8 +2230,9 @@ void CamMachinesDialog::editMachine() {
       double corner = 0.0;
       if (typedCorner.isEmpty()) {
         body.remove(QStringLiteral("corner_tolerance"));
-      } else if (!evaluate(typedCorner, QStringLiteral("length"), &corner) || corner < 0.0) {
-        message->setText(tr("The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty."));
+      } else if (!readLength(cornerTolerance, &corner) || corner < 0.0) {
+        message->setText(tr("The Corner Tolerance must be a length of zero or more (as %1), or empty.")
+                             .arg(lengthToRead(0.01, m_host.lengthUnit)));
         return;
       } else {
         body.insert(QStringLiteral("corner_tolerance"), corner);
@@ -2548,6 +2625,7 @@ void CamMachinesDialog::addTool() {
   options.lathe = isLathe(machine.value(QStringLiteral("machine")).toObject());
   options.mills = latheMills(machine.value(QStringLiteral("machine")).toObject());
   options.query = m_host.query;
+  options.lengthUnit = m_host.lengthUnit;
   options.machines = {{text(machine.value(QStringLiteral("machine")).toObject(), "name"),
                        machine.value(QStringLiteral("machine")).toObject()}};
   options.material = designStockMaterial(text(machine, "id"));
@@ -2626,6 +2704,7 @@ void CamMachinesDialog::editTool() {
   options.lathe = isLathe(machine.value(QStringLiteral("machine")).toObject());
   options.mills = latheMills(machine.value(QStringLiteral("machine")).toObject());
   options.query = m_host.query;
+  options.lengthUnit = m_host.lengthUnit;
   options.machines = {{text(machine.value(QStringLiteral("machine")).toObject(), "name"),
                        machine.value(QStringLiteral("machine")).toObject()}};
   options.material = designStockMaterial(text(machine, "id"));

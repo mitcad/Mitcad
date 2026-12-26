@@ -16,8 +16,10 @@
 
 #include "../cloud/CloudController.hpp"
 #include "../framework/Dialogs.hpp"
+#include "FileDialogs.hpp"
 #include "Projects.hpp"
 #include "RemoteController.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -80,21 +82,21 @@ std::optional<bool> MainWindow::askBringLinked(QWidget* parent, const QString& t
                           "bodies saved in this design.");
     more = QStringLiteral("%1\n\n%2").arg(listed, more);
   }
-  QMessageBox box(QMessageBox::Warning, title, text, QMessageBox::Cancel, parent);
+  // A question, not a warning: no answer loses anything (docs/ui/feedback.md,
+  // "Waiting and confirmation"), as Insert Component's (askOutsideLink),
+  // with its button (mitcad#6509).
+  QMessageBox box(QMessageBox::Question, title, text, QMessageBox::Cancel, parent);
   box.setObjectName(QStringLiteral("copyOutsideLinks"));
   box.setInformativeText(more);
-  // The words of Insert Component's question (askOutsideLink).
-  QPushButton* bring = box.addButton(tr("Copy into the Project and &Link"), QMessageBox::AcceptRole);
-  bring->setToolTip(count == 1 ? tr("The copy in the project is linked and followed when the design opens")
-                               : tr("The copies in the project are linked and followed when the design opens"));
+  QPushButton* bring = addCopyAndLinkButton(box, inProject, count == 1);
   QPushButton* keep = box.addButton(tr("Keep &Saved Bodies"), QMessageBox::AcceptRole);
   keep->setToolTip(tr("The links are not followed: the components keep the bodies saved with this design"));
   box.setDefaultButton(bring);
-  qInfo().noquote() << QStringLiteral("%1 outside the project: %2 designs: %3 (%4); choices %5 | %6 | Cancel")
+  qInfo().noquote() << QStringLiteral("%1 outside the project: %2 designs: %3 (%4); choices %5 | %6 | Cancel; icon %7")
                            .arg(title)
                            .arg(count)
-                           .arg(listed, inProject ? QStringLiteral("project") : QStringLiteral("folder"),
-                                withoutMnemonic(bring), withoutMnemonic(keep));
+                           .arg(logname::file(listed), inProject ? QStringLiteral("project") : QStringLiteral("folder"),
+                                withoutMnemonic(bring), withoutMnemonic(keep), messageIconName(box));
   prepareModal(&box);
   execDialog(&box);
   std::optional<bool> chosen;
@@ -133,7 +135,7 @@ void MainWindow::finishDesignCopy(const QString& target, const CopiedDesignFiles
     }
     qInfo().noquote() << QStringLiteral("Copied design: %1 linked design(s) copied along: %2")
                              .arg(brought.size())
-                             .arg(names.join(QStringLiteral(", ")));
+                             .arg(logname::file(names).join(QStringLiteral(", ")));
     status.status += QLatin1Char(' ') + tr("%n linked design(s) copied along into the parts folder.", nullptr,
                                            static_cast<int>(brought.size()));
   }

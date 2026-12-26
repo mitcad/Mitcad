@@ -130,6 +130,36 @@ class Script:
         return self.add({"type": "construction_plane", "definition": {"type": "offset", "plane": base,
                                                                       "distance": distance}}, name)
 
+    def thread(self, name, body, cylinders, size, length=None, unless=None):
+        """A cosmetic thread (mitcad#6716) on the faces of the cylinders
+        (features' uids) of `body`: the length and the holes keep the shape
+        they have, and Modeled Threads cuts it. `size` is a designation of
+        the thread table (`G1/8`, `M5`), or the parameters of the major
+        diameter and the pitch, which follow the row. `length`: from the
+        cylinders' far end, left out over the whole faces. `unless`: the
+        condition in which the feature is left out."""
+        definition = {"type": "thread", "faces": [{"body": body, "face": f"{uid}:side0"} for uid in cylinders]}
+        if isinstance(size, tuple):
+            definition["thread"] = {"standard": "custom"}
+            definition["custom"] = {"major": size[0], "pitch": size[1]}
+        else:
+            definition["thread"] = {"standard": "whitworth" if size.startswith("G") else "iso_metric",
+                                    "designation": size}
+        definition["modeled"] = False
+        if length:
+            definition["length"] = length
+        uid = self.add(definition, name)
+        if unless:
+            self.cmd("suppress_feature", uid=uid, expression=unless)
+        return uid
+
+    def port_threads(self, body, ports, rows):
+        """The ports' threads, a feature for each size of the table's column
+        Port: a pipe thread's profile is not a metric one's, so no single
+        feature follows the row."""
+        for size in dict.fromkeys(rows):
+            self.thread(f"Port threads {size}", body, ports, size, unless=f"Port <> '{size}'")
+
     def box(self, name, plane, corner, length, width, height, operation, body=None):
         definition = {"type": "box", "plane": plane, "corner": corner, "length": length, "width": width,
                       "height": height, "operation": operation}
@@ -231,6 +261,37 @@ def write(path, steps):
 
 
 # ---------------------------------------------------------------------
+# Threads (mitcad#6716)
+
+# The coarse pitches of ISO 261.
+COARSE_PITCH = {4: 0.7, 5: 0.8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75}
+
+
+def major_of(thread):
+    """The nominal diameter of a metric designation: `M10x1.25`."""
+    return float(thread[1:].partition("x")[0])
+
+
+def pitch_of(thread):
+    """The pitch of a metric designation: `M10x1.25`, `M6` (coarse)."""
+    size, _, pitch = thread[1:].partition("x")
+    return float(pitch) if pitch else COARSE_PITCH[int(size)]
+
+
+def with_threads(columns, rows, sizes):
+    """The table with the columns `sizes` after the others (column,
+    comment, the column of a designation, and what to read from it)."""
+    names = [name for name, _, _ in columns]
+    more = [(name, "mm", comment) for name, comment, _, _ in sizes]
+    return columns + more, [row + [read(row[names.index(thread)]) for _, _, thread, read in sizes] for row in rows]
+
+
+def bore_of(diameter, pitch):
+    """The bore of an inside thread: its minor diameter (ISO 68-1)."""
+    return f"{diameter} - 1.0825317547 * {pitch}"
+
+
+# ---------------------------------------------------------------------
 # The standards' tables. Each column: name, unit, what it is (the
 # parameter's comment). SOURCES.md lists the values' sources.
 
@@ -264,6 +325,11 @@ ISO_15552_ROWS = [
     [125, 32, 27, "M27x2", 54, 134, 110, "M12", 10.2, 20, 160, 65, 60, 6, "G1/2", 18.6, 18, 38],
 ]
 
+ISO_15552_COLUMNS, ISO_15552_ROWS = with_threads(ISO_15552_COLUMNS, ISO_15552_ROWS, [
+    ("Thread_P", "KK: the rod thread's pitch", "Thread", pitch_of),
+    ("Mount_D", "RT: the mounting threads' nominal diameter", "Mount_Thread", major_of),
+    ("Mount_P", "RT: the mounting threads' pitch", "Mount_Thread", pitch_of)])
+
 ISO_6432_COLUMNS = [
     ("Bore", "", "The bore"),
     ("Rod_D", "mm", "MM: the piston rod's diameter"),
@@ -295,6 +361,10 @@ ISO_6432_ROWS = [
     [25, 10, 10, "M10x1.25", 22, 22, "M22x1.5", 22, 32, 11, 8, 104, 28, 16, 12, 28, 30, 14, "G1/8", 8.8],
 ]
 
+ISO_6432_COLUMNS, ISO_6432_ROWS = with_threads(ISO_6432_COLUMNS, ISO_6432_ROWS, [
+    ("Thread_P", "KK: the rod thread's pitch", "Thread", pitch_of),
+    ("Nose_P", "BE: the nose thread's pitch", "Nose_Thread", pitch_of)])
+
 ISO_21287_COLUMNS = [
     ("Bore", "", "The bore"),
     ("Rod_D", "mm", "The piston rod's diameter (MitCad's own: the standard does not fix it)"),
@@ -323,6 +393,11 @@ ISO_21287_ROWS = [
     [80, 20, 16, "M16x1.5", 28, 95, 72, "M10", 8.5, 17, 54, 10, "G1/8", 8.8, 7.5, 13],
     [100, 20, 16, "M16x1.5", 28, 114, 89, "M10", 8.5, 17, 67, 10, "G1/8", 8.8, 7.5, 14],
 ]
+
+ISO_21287_COLUMNS, ISO_21287_ROWS = with_threads(ISO_21287_COLUMNS, ISO_21287_ROWS, [
+    ("Thread_P", "KK: the rod thread's pitch", "Thread", pitch_of),
+    ("Mount_D", "RT: the mounting threads' nominal diameter", "Mount_Thread", major_of),
+    ("Mount_P", "RT: the mounting threads' pitch", "Mount_Thread", pitch_of)])
 
 MOUNTING_COLUMNS = [
     ("Bore", "", "The cylinder's bore"),
@@ -372,6 +447,11 @@ MOUNTING_ROWS = [
      54, 30, 37, 110],
 ]
 
+# The rod threads are the cylinders'.
+_ROD_PITCH = {row[0]: pitch_of(row[3]) for row in ISO_15552_ROWS}
+MOUNTING_COLUMNS = MOUNTING_COLUMNS + [("Thread_P", "mm", "KK: the rod thread's pitch")]
+MOUNTING_ROWS = [row + [_ROD_PITCH[row[0]]] for row in MOUNTING_ROWS]
+
 # The physical materials (mitcad#6271): id -> name, density in g/cm3, look,
 # properties in MPa (Poisson's ratio without a unit). SOURCES.md says which
 # makers' data sheets they are from and which strengths are left out for
@@ -420,11 +500,26 @@ def rod_component(s, start, piston_d, piston_l, rod_top, rod_d, material):
     s.cmd("rename_body", uid=body, name="Rod")
     s.cylinder("Piston rod", p, [0, 0], rod_d, rod_top, "join", body)
     t = s.plane("Thread plane", "Rod_Out")
-    s.cylinder("Rod thread", t, [0, 0], "Thread_D", "Thread_L", "join", body)
+    rod_end = s.cylinder("Rod thread", t, [0, 0], "Thread_D", "Thread_L", "join", body)
     s.make_of(body, material)
     s.comment("The rod end's frame: at its shoulder, z towards the tip; a rod clevis or a rod eye goes on it.")
     s.add({"type": "joint_origin", "geometry": "xy", "offset": "Rod_Out",
            "mount": {"name": "rod", "kind": "shaft", "joint": "rigid"}}, "Rod end frame")
+    s.cmd("activate_component", component="C0")
+    return body, rod_end
+
+
+def threads_of(s, barrel, rod):
+    """The threads, after everything else, so that no feature's uid is
+    another one than in the designs before them: `barrel` adds the Barrel's
+    (called with it active), `rod` is what rod_component gave."""
+    s.comment("The threads: cosmetic, sized by the row. Modeled Threads, chosen where the cylinder is inserted, "
+              "cuts them.")
+    s.cmd("activate_component", component="Barrel")
+    barrel()
+    s.cmd("activate_component", component="Rod")
+    body, rod_end = rod
+    s.thread("Rod end thread", body, [rod_end], ("Thread_D", "Thread_P"), length="Thread_L")
     s.cmd("activate_component", component="C0")
 
 
@@ -462,10 +557,13 @@ def expectations(s, features):
 
 
 def four_holes(s, plane, spacing, diameter, height, body, what):
+    """Four holes on a square; their features' uids."""
+    uids = []
     for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1)), 1):
         x = f"{spacing} / 2" if sx > 0 else f"-{spacing} / 2"
         y = f"{spacing} / 2" if sy > 0 else f"-{spacing} / 2"
-        s.cylinder(f"{what} {i}", plane, [x, y], diameter, height, "cut", body)
+        uids.append(s.cylinder(f"{what} {i}", plane, [x, y], diameter, height, "cut", body))
+    return uids
 
 
 # ---------------------------------------------------------------------
@@ -509,11 +607,11 @@ def iso15552_script():
     s.cylinder("Pilot", "xy", [0, 0], "Pilot_D", "Pilot_H", "join", body)
     s.cylinder("Bore hole", rear_in, [0, 0], "Bore", "Inner_L", "cut", body)
     s.cylinder("Rod hole", front_in, [0, 0], "Rod_D + 0.4 mm", "Cover_L + Pilot_H + 1 mm", "cut", body)
-    four_holes(s, "xy", "Hole_Spacing", "Mount_Drill", "-Mount_Depth", body, "Front thread")
-    four_holes(s, rear, "Hole_Spacing", "Mount_Drill", "Mount_Depth", body, "Rear thread")
+    mounting = four_holes(s, "xy", "Hole_Spacing", "Mount_Drill", "-Mount_Depth", body, "Front thread")
+    mounting += four_holes(s, rear, "Hole_Spacing", "Mount_Drill", "Mount_Depth", body, "Rear thread")
     s.comment("The ports on the +x side, Port_Pos from each cover's end face (the plane's x is -z).")
-    s.cylinder("Front port", port, ["Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
-    s.cylinder("Rear port", port, ["Total_L - Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
+    ports = [s.cylinder("Front port", port, ["Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)]
+    ports.append(s.cylinder("Rear port", port, ["Total_L - Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body))
     s.make_of(body, TUBE_ALUMINUM)
     s.cmd("activate_component", component="C0")
 
@@ -524,14 +622,20 @@ def iso15552_script():
     s.add({"type": "joint_origin", "geometry": "xy", "offset": "-Total_L", "flip": True,
            "mount": {"name": "rear", "kind": "face", "joint": "rigid"}}, "Rear frame")
 
-    rod_component(s, "Cover_L - Total_L + 0.5 mm", "Bore - 0.4 mm", "Piston_L",
+    rod = rod_component(s, "Cover_L - Total_L + 0.5 mm", "Bore - 0.4 mm", "Piston_L",
                   "Rod_Out - Cover_L + Total_L - 0.5 mm", "Rod_D", ROD_C45)
     slider(s)
+
+    def barrel_threads():
+        s.thread("Mounting threads", body, mounting, ("Mount_D", "Mount_P"))
+        s.port_threads(body, ports, [row[14] for row in rows])
+
+    threads_of(s, barrel_threads, rod)
     form_and_rows(s, "ISO 15552", [r[0] for r in rows], "Cylinder",
                   "A double-acting pneumatic cylinder of ISO 15552; the rod moves within the stroke.",
                   ["ISO 15552", "Geometry"])
     expectations(s, ["Rear cover", "Bore hole", "Rear port", "Rod thread", "Rod end frame", "Front frame",
-                     "Rear frame"])
+                     "Rear frame", "Mounting threads", "Port threads G1/8", "Rod end thread"])
     return s.steps
 
 
@@ -582,7 +686,7 @@ def iso6432_script():
     first = s.cylinder("Head", "xy", [0, 0], "Head_D", "-Head_L", "new_body")
     body = f"{first}.b0"
     s.cmd("rename_body", uid=body, name="Barrel")
-    s.cylinder("Nose", "xy", [0, 0], "Nose_D", "Nose_L", "join", body)
+    nose = s.cylinder("Nose", "xy", [0, 0], "Nose_D", "Nose_L", "join", body)
     s.cylinder("Tube", cap_top, [0, 0], "Tube_D", "Inner_L", "join", body)
     s.cylinder("Rear cap", rear, [0, 0], "Head_D", "Head_L", "join", body)
     s.box("Eye", pin, ["-Lug_W / 2", "-Eye_W / 2"], "Lug_W", "Eye_W", "Rear_Z - Pin_Z", "join", body)
@@ -591,8 +695,8 @@ def iso6432_script():
     s.cylinder("Pin hole", "xz", [0, "-Pin_Z"], "Pin_D", "Eye_W + 2 mm", "cut", body, symmetric=True)
     s.cylinder("Bore hole", cap_top, [0, 0], "Bore", "Inner_L", "cut", body)
     s.cylinder("Rod hole", head_in, [0, 0], "Rod_D + 0.4 mm", "Head_L + Nose_L + 1 mm", "cut", body)
-    s.cylinder("Front port", port, ["Head_L / 2", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
-    s.cylinder("Rear port", port, ["-Rear_Z - Head_L / 2", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
+    ports = [s.cylinder("Front port", port, ["Head_L / 2", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)]
+    ports.append(s.cylinder("Rear port", port, ["-Rear_Z - Head_L / 2", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body))
     s.make_of(body, TUBE_STAINLESS)
     s.comment("The nut at the nose's end, a hexagon across Nut_AF.")
     nut_sketch = Sketch("xy", env)
@@ -604,7 +708,8 @@ def iso6432_script():
     nut_body = f"{nut}.b0"
     s.cmd("rename_body", uid=nut_body, name="Nut")
     nut_plane = s.plane("Nut plane", "Nose_L - Nut_H - 1 mm")
-    s.cylinder("Nut thread", nut_plane, [0, 0], "Nose_D", "Nut_H + 2 mm", "cut", nut_body)
+    nut_hole = s.cylinder("Nut thread", nut_plane, [0, 0], bore_of("Nose_D", "Nose_P"), "Nut_H + 2 mm", "cut",
+                          nut_body)
     s.make_of(nut_body, STEEL)
     s.cmd("activate_component", component="C0")
 
@@ -614,13 +719,21 @@ def iso6432_script():
            "mount": {"name": "front", "kind": "face", "joint": "rigid"}}, "Front frame")
     s.point_frame("Clevis frame", "xz", "0", "-Pin_Z", {"name": "clevis", "kind": "hole", "joint": "revolute"})
 
-    rod_component(s, "Cap_Top + 0.5 mm", "Bore - 0.4 mm", "Piston_L", "Rod_Out - Cap_Top - 0.5 mm", "Rod_D",
+    rod = rod_component(s, "Cap_Top + 0.5 mm", "Bore - 0.4 mm", "Piston_L", "Rod_Out - Cap_Top - 0.5 mm", "Rod_D",
                   ROD_STAINLESS)
     slider(s)
+
+    def barrel_threads():
+        s.thread("Nose thread", body, [nose], ("Nose_D", "Nose_P"))
+        s.thread("Nut's thread", nut_body, [nut_hole], ("Nose_D", "Nose_P"))
+        s.port_threads(body, ports, [row[18] for row in rows])
+
+    threads_of(s, barrel_threads, rod)
     form_and_rows(s, "ISO 6432", [r[0] for r in rows], "Cylinder",
                   "A round double-acting pneumatic cylinder of ISO 6432; the rod moves within the stroke.",
                   ["ISO 6432", "Geometry"])
-    expectations(s, ["Head", "Pin hole", "Bore hole", "Nut", "Nut thread", "Rod thread", "Clevis frame"])
+    expectations(s, ["Head", "Pin hole", "Bore hole", "Nut", "Nut thread", "Rod thread", "Clevis frame",
+                     "Nose thread", "Nut's thread", "Port threads M5", "Rod end thread"])
     return s.steps
 
 
@@ -660,10 +773,10 @@ def iso21287_script():
     s.cmd("rename_body", uid=body, name="Barrel")
     s.cylinder("Bore hole", rear_in, [0, 0], "Bore", "Inner_L", "cut", body)
     s.cylinder("Rod hole", front_in, [0, 0], "Rod_D + 0.4 mm", "Wall_L + 1 mm", "cut", body)
-    four_holes(s, "xy", "Hole_Spacing", "Mount_Drill", "-Mount_Depth", body, "Front thread")
-    four_holes(s, rear, "Hole_Spacing", "Mount_Drill", "Mount_Depth", body, "Rear thread")
-    s.cylinder("Front port", port, ["Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
-    s.cylinder("Rear port", port, ["Total_L - Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)
+    mounting = four_holes(s, "xy", "Hole_Spacing", "Mount_Drill", "-Mount_Depth", body, "Front thread")
+    mounting += four_holes(s, rear, "Hole_Spacing", "Mount_Drill", "Mount_Depth", body, "Rear thread")
+    ports = [s.cylinder("Front port", port, ["Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body)]
+    ports.append(s.cylinder("Rear port", port, ["Total_L - Port_Pos", 0], "Port_Drill", "Port_Depth + 1 mm", "cut", body))
     s.make_of(body, TUBE_ALUMINUM)
     s.cmd("activate_component", component="C0")
 
@@ -673,13 +786,20 @@ def iso21287_script():
     s.add({"type": "joint_origin", "geometry": "xy", "offset": "-Total_L", "flip": True,
            "mount": {"name": "rear", "kind": "face", "joint": "rigid"}}, "Rear frame")
 
-    rod_component(s, "Wall_L - Total_L + 0.5 mm", "Bore - 0.4 mm", "Piston_L",
+    rod = rod_component(s, "Wall_L - Total_L + 0.5 mm", "Bore - 0.4 mm", "Piston_L",
                   "Rod_Out - Wall_L + Total_L - 0.5 mm", "Rod_D", ROD_STAINLESS)
     slider(s)
+
+    def barrel_threads():
+        s.thread("Mounting threads", body, mounting, ("Mount_D", "Mount_P"))
+        s.port_threads(body, ports, [row[12] for row in rows])
+
+    threads_of(s, barrel_threads, rod)
     form_and_rows(s, "ISO 21287", [r[0] for r in rows], "Cylinder",
                   "A compact double-acting pneumatic cylinder of ISO 21287; the rod moves within the stroke.",
                   ["ISO 21287", "Geometry"])
-    expectations(s, ["Body", "Bore hole", "Rear port", "Rod thread", "Front frame", "Rear frame"])
+    expectations(s, ["Body", "Bore hole", "Rear port", "Rod thread", "Front frame", "Rear frame",
+                     "Mounting threads", "Port threads M5", "Rod end thread"])
     return s.steps
 
 
@@ -823,12 +943,14 @@ def rod_clevis_script():
     s.box("Fork gap", gap, ["-Rod_Gap / 2", "-Rod_W / 2 - 1 mm"], "Rod_Gap", "Rod_W + 2 mm",
           "Rod_Slot + Rod_W / 2 + 1 mm", "cut", body)
     s.cylinder("Pin hole", "yz", ["-Rod_Reach", 0], "Rod_Pin", "Rod_W + 2 mm", "cut", body, symmetric=True)
-    s.cylinder("Thread hole", thread, [0, 0], "Thread_D + 0.2 mm", "Thread_L + 4 mm", "cut", body)
+    hole = s.cylinder("Thread hole", thread, [0, 0], bore_of("Thread_D", "Thread_P"), "Thread_L + 4 mm", "cut",
+                      body)
     s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
            "mount": {"name": "rod", "kind": "hole", "joint": "rigid"}}, "Rod frame")
     s.point_frame("Pin frame", "yz", "-Rod_Reach", "0", {"name": "pin", "kind": "hole", "joint": "revolute"})
+    s.thread("Rod end's thread", body, [hole], ("Thread_D", "Thread_P"))
     mounting_end(s, body, "Rod clevis", "ISO 15552 rod clevis", "A rod clevis (ISO 8140) for the rod of an ISO "
-                 "15552 cylinder.", ["Fork gap", "Pin hole", "Thread hole", "Pin frame"])
+                 "15552 cylinder.", ["Fork gap", "Pin hole", "Thread hole", "Rod end's thread", "Pin frame"])
     return s.steps
 
 
@@ -846,13 +968,15 @@ def rod_eye_script():
     body = f"{first}.b0"
     s.cylinder("Eye", "yz", ["-Eye_Reach", 0], "Eye_D", "Eye_W", "join", body, symmetric=True)
     s.cylinder("Eye bore", "yz", ["-Eye_Reach", 0], "Eye_Bore", "Eye_W + 2 mm", "cut", body, symmetric=True)
-    s.cylinder("Thread hole", thread, [0, 0], "Thread_D + 0.2 mm", "Thread_L + 3 mm", "cut", body)
+    hole = s.cylinder("Thread hole", thread, [0, 0], bore_of("Thread_D", "Thread_P"), "Thread_L + 3 mm", "cut",
+                      body)
     s.add({"type": "joint_origin", "geometry": "xy", "flip": True,
            "mount": {"name": "rod", "kind": "hole", "joint": "rigid"}}, "Rod frame")
     s.point_frame("Eye frame", "yz", "-Eye_Reach", "0", {"name": "eye", "kind": "hole", "joint": "revolute"})
+    s.thread("Rod end's thread", body, [hole], ("Thread_D", "Thread_P"))
     s.cmd("set_parameter_group_properties", group="Geometry", collapsed=True)
     mounting_end(s, body, "Rod eye", "ISO 15552 rod eye", "A rod eye (ISO 8139) for the rod of an ISO 15552 "
-                 "cylinder.", ["Eye", "Eye bore", "Thread hole", "Eye frame"])
+                 "cylinder.", ["Eye", "Eye bore", "Thread hole", "Rod end's thread", "Eye frame"])
     return s.steps
 
 

@@ -33,6 +33,8 @@
 #include "NoticeLevel.hpp"
 #include "PreviewHold.hpp"
 #include "SectionPreview.hpp"
+#include "UndoSteps.hpp"
+#include "ValueFieldText.hpp"
 #include "mitcad/geometry/item_origin.hpp"
 #include "mitcad_bridge/lib.h"
 
@@ -142,6 +144,11 @@ public:
   // Runs a model command; shows the error and returns false when the model
   // rejects it (or the user cancelled its computation: lastCancelled()).
   virtual bool runCommand(const QJsonObject& command, QJsonObject* result = nullptr) = 0;
+  // The same for a command that another one follows before the scene is
+  // refreshed (mitcad#6624): its job reads nothing ahead for a refresh.
+  virtual bool runCommandStep(const QJsonObject& command, QJsonObject* result = nullptr) {
+    return runCommand(command, result);
+  }
   // Whether a command waits set aside under the open one (mitcad#2769:
   // Measure opened over Extrude): what changes the design is not offered
   // then (mitcad#4708: Make Parameter…).
@@ -255,18 +262,20 @@ public:
   // opens feature `uid` for editing, its input `input` taking the keyboard
   // (P6: a command whose inputs ask for another feature's edit).
   virtual void editInstead(const QString& uid, const QString& input) = 0;
-  // The occurrence the view places a sketch's profiles by (empty in the
-  // root component): profiles a command takes from elsewhere than a click
-  // (the newest, a loaded definition) are highlighted where they are shown,
-  // and a click on one is on the same entry (mitcad#199).
-  virtual QString profileOccurrence(const QString& /*sketch*/) const { return QString(); }
   // The sketch that sketch mode edits, empty outside sketch mode: its curves
   // and points keep their place where an input puts sketches behind the
   // bodies (InputDef::sketchesBehind, mitcad#869).
   virtual QString editedSketch() const { return QString(); }
-  // The same for a body's faces, edges and vertices: the first occurrence of
-  // the body's component (empty in the root). A loaded definition's face of
-  // a placed component was otherwise highlighted unplaced, on another part.
+  // The ids of that sketch's points, curves, dimensions, constraints and
+  // texts as sketch mode shows them now, a 3D sketch's too, and whether it
+  // shows one of that id (mitcad#6690: a sketch command tells what its
+  // applied preview made from what the sketch had before it).
+  virtual QSet<QString> editedSketchItems() const { return {}; }
+  virtual bool editedSketchHas(const QString& /*id*/) const { return false; }
+  // As profileOccurrence (CommandContext), for a body's faces, edges and
+  // vertices: the first occurrence of the body's component (empty in the
+  // root). A loaded definition's face of a placed component was otherwise
+  // highlighted unplaced, on another part.
   virtual QString bodyOccurrence(const QString& /*body*/) const { return QString(); }
   // The same for a datum (a construction plane, axis or point): the first
   // occurrence of its feature's component, where the view shows it; empty
@@ -467,6 +476,16 @@ public:
   // the model now (its commands are taken back when the panel closes).
   int restoresMarker() const { return m_markerMoved ? m_originalMarker : -1; }
   bool previewApplied() const { return m_appliedDepth >= 0; }
+  // Whether item `id` of sketch `sketch` is one a sketch command's applied
+  // preview made (mitcad#6690): not in the sketch as it was before the
+  // preview, gone when the preview is taken back. An item the preview only
+  // changed is not. For ids the sketch shows; whether it has the id is not
+  // looked up here.
+  bool previewMade(const QString& sketch, const QString& id) const;
+  // The status line says why a click on such an item (previewMade) gives
+  // the command nothing (mitcad#6690; a dimension clicked for the value
+  // field with the keyboard, mitcad#6714).
+  void refuseSketchPreviewItem(const SelectionItem& item);
   // A sketch command's preview that changed the model taken back now, so
   // that what the panel reads of the model next is the design without it
   // (mitcad#2778: Edit Options' card asks the component's values as they
@@ -536,6 +555,10 @@ public:
   // change (mitcad#1097: an Annotate panel's annotation follows the view's
   // direction, which its placement depends on).
   void previewAgain();
+  // The panel's inputs shown or hidden again (InputDef::visible) after a
+  // change outside them (mitcad#6923: a size chosen on Place Component's
+  // card has threads to model, or has none).
+  void refreshPanel();
   // Features a panel's button added at the marker, before the feature,
   // while the command runs (mitcad#1648: Flange's Edit Profile makes the
   // profile sketch on the wall): `count` of them, after the undo depth
@@ -694,7 +717,8 @@ public:
   // fit; the inputs before it stay set.
   using ItemReader = std::function<std::optional<SelectionItem>(const QJsonValue&, QString&)>;
   bool scriptInputs(const QJsonObject& inputs, const ItemReader& read, QString& error);
-  // A preview waits or computes, or OK or Cancel is under way.
+  // A preview waits or computes (Inspection::waits too), or OK or Cancel is
+  // under way.
   bool scriptBusy() const;
   // How often OK applied a command that repeats (CommandDef::repeats,
   // BUILD's Place): its panel stays open after each.
@@ -1053,9 +1077,19 @@ private:
   // fillet's rounding) or one whose origin cannot be told.
   std::optional<SelectionItem> referable(const SelectionItem& item) const;
   // Why the preview's own item is not taken, for the status line (it says
-  // that Ctrl held shows the part's own items); empty for an item taken or
-  // not the preview's.
+  // that Ctrl held shows the part's own items; of a sketch command's
+  // preview, that OK makes the item); empty for an item taken or not the
+  // preview's.
   QString previewRefusal(const SelectionItem& item) const;
+  // Whether the item is a curve, point or dimension that a sketch command's
+  // applied preview made (previewMade) and the sketch shows (mitcad#6690):
+  // no input takes it, as the next preview takes it back.
+  bool ofSketchPreview(const SelectionItem& item) const;
+  // Why it is not taken, in words.
+  QString sketchPreviewRefusal(SelectKind kind) const;
+  // Keeps what the edited sketch has, just before a sketch command's
+  // preview is applied to it (previewMade).
+  void noteSketchBeforePreview();
   // The shape the view draws for the item's body in the shown preview when
   // the preview changes that body; null otherwise (no preview shown, Ctrl
   // holding it hidden, a body the preview leaves as it is).
@@ -1085,7 +1119,8 @@ private:
   void canonicalizeSelections();
   void finish(bool committed);
   // False when the roll-back stays (its computation was cancelled).
-  bool rollForward();
+  // `stepFollows`: another command runs before the scene is refreshed.
+  bool rollForward(bool stepFollows = false);
   // Cancel's undo of what featuresInserted recorded (mitcad#1648).
   void takeBackInserted();
   // OK of an inspection that keeps an analysis in the document: adds it,
@@ -1294,6 +1329,10 @@ private:
   // <sketch>").
   QString sketchStepLabel() const;
   int undoDepth() const;
+  // The undo steps made since the depth was `start` (mitcad#6469).
+  UndoSteps undoSteps(int start);
+  // A preview's steps after `depth` taken back, a refusal shown to nobody.
+  void takeBackPreviewSteps(int depth);
 
   const CommandDef& m_def;
   CommandHost& m_host;
@@ -1378,6 +1417,11 @@ private:
   // The inspection shown only says what it waits for (Inspection::asks,
   // mitcad#2819): no failure, but OK stays off.
   bool m_inspectionAsks = false;
+  // What the inspection shown is still waiting for (Inspection::waits,
+  // mitcad#6519); empty: it is whole. Its end lets an OK pressed meanwhile
+  // go on.
+  QString m_inspectionWaits;
+  void setInspectionWaits(const QString& what);
   QByteArray m_shownKey; // the command whose preview is shown
   QString m_shownNote;   // the command's note shown with it
   // The places of the shown preview's notices and its bodies, painted
@@ -1529,6 +1573,9 @@ private:
   // The inputs whose waiting value (m_pendingNumbers) was typed, not
   // dragged (mitcad#5452: only a typed value drops a preview).
   QSet<QString> m_typedNumbers;
+  // A value's commit that waits for the model does nothing once its input
+  // is typed into again (mitcad#6850).
+  ValueCommits m_valueCommits;
   bool m_commitRequested = false;
   // A requested commit waits for the model's idle point, or for its posted
   // turn (resumePendingCommit): one of each at a time.
@@ -1542,6 +1589,10 @@ private:
   QStringList m_previewUnhighlighted; // setPreviewHides (mitcad#4533)
   QString m_loggedHiddenPicks; // the count last logged (inPreviewHide)
   int m_appliedDepth = -1; // undo depth before an applied sketch preview
+  // The sketch that preview was applied to and what it had before
+  // (noteSketchBeforePreview, mitcad#6690); empty outside sketch mode.
+  QString m_previewSketch;
+  QSet<QString> m_previewSketchHad;
   QJsonValue m_sectionBefore; // the section shown before an inspection
   QJsonObject m_analysis; // the analysis edited (mitcad#41), else empty
 
@@ -1586,7 +1637,11 @@ private:
   // visible sketches' dimensions and the earlier features' values are
   // labels in the view, and a click on one inserts its parameter's name
   // there. A click in the view takes the keyboard before the view sees it,
-  // so the labels stay a moment after the field loses it.
+  // so the labels stay a moment after the field loses it. The keyboard a
+  // field has only because it was given (the hand-over after the picks,
+  // also when it arrives later with the panel's own window, or comes back
+  // from a popup) is not the user's choice of the field (mitcad#6689,
+  // CommandPresenter::keyboardGiven).
   void valueFocused(const QString& key, bool focused);
   void showParameterLabels();
   void hideParameterLabels();

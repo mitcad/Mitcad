@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_copy.rs.
+// C++ half of core/ffi-kernel/src/kernel/face_copy.rs.
 
 #include <cstddef>
 #include <memory>

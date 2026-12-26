@@ -4,6 +4,9 @@
 //! space (the drawing's unit) drawn at a scale (sheet millimetres per
 //! model millimetre) about its place on the sheet; a `VIEWPORT` is its
 //! size and center on the paper with the model's view center and height.
+//! The view center (DXF 12) is measured from the view target (17): the two
+//! together are the model's point in its middle ([`viewport_middle`],
+//! [`show_middle`], mitcad#6841).
 //! Only a plain viewport is one: seen from above, not turned, of a size;
 //! a turned or 3D one stays as the file has it.
 
@@ -31,6 +34,20 @@ pub fn plain_viewport(vp: &Viewport) -> bool {
             .all(|v| v.is_finite() && *v > 0.0)
 }
 
+/// The model space's point in the middle of a plain viewport: its view
+/// center (DXF 12) from its view target (17).
+pub fn viewport_middle(vp: &Viewport) -> P2 {
+    let (c, t) = (vp.view_center, vp.view_target);
+    [c[0] + t[0], c[1] + t[1]]
+}
+
+/// Puts a point of the model space in the middle of a plain viewport, its
+/// view target kept.
+pub fn show_middle(vp: &mut Viewport, middle: P2) {
+    let t = vp.view_target;
+    vp.view_center = [middle[0] - t[0], middle[1] - t[1]];
+}
+
 /// A plain viewport's window of the model space (the drawing's unit) and
 /// scale (sheet millimetres per model millimetre); its paper space's
 /// lengths are paper millimetres, `mm_per_unit` the drawing's unit.
@@ -40,7 +57,7 @@ pub fn viewport_window(vp: &Viewport, mm_per_unit: f64) -> Option<(Rect, f64)> {
     }
     let h = vp.view_height;
     let w = h * vp.width / vp.height;
-    let c = vp.view_center;
+    let c = viewport_middle(vp);
     let window = Rect::new(
         [c[0] - w / 2.0, c[1] - h / 2.0],
         [c[0] + w / 2.0, c[1] + h / 2.0],
@@ -151,6 +168,21 @@ mod tests {
             change(&mut v);
             assert!(viewport_window(&v, 1.0).is_none());
         }
+    }
+
+    #[test]
+    fn a_viewport_s_window_is_about_its_view_center_from_its_target() {
+        let mut vp = viewport();
+        vp.view_target = [100.0, -50.0, 7.0];
+        let (window, scale) = viewport_window(&vp, 1000.0).unwrap();
+        assert_eq!(window, Rect::new([103.0, -48.5], [107.0, -46.5]));
+        assert!((scale - 0.05).abs() < 1e-12);
+        // Another point in its middle: the target stays.
+        show_middle(&mut vp, [110.0, -40.0]);
+        assert_eq!(vp.view_center, [10.0, 10.0]);
+        assert_eq!(vp.view_target, [100.0, -50.0, 7.0]);
+        let (window, _) = viewport_window(&vp, 1000.0).unwrap();
+        assert_eq!(window, Rect::new([108.0, -41.0], [112.0, -39.0]));
     }
 
     #[test]

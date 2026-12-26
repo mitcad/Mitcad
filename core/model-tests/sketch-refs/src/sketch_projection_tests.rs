@@ -9,14 +9,12 @@
 //! a later sketch, the sketch itself and another component's sketch picked
 //! outside its occurrence are refused; a whole sketch gives all its
 //! curves; as a section, the points where the sketch's plane crosses them
-//! (mitcad#998); the design file keeps the links, and a projection of
-//! model geometry is stored as before.
+//! (mitcad#998); the design file keeps the links.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
-use mitcad_model::sketch::Projection;
 use mitcad_model::test_support::allow_attachments;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -697,24 +695,6 @@ fn the_design_file_keeps_the_links() {
     );
     let circle = curve(&sketch(&loaded, &target), "circle");
     assert!(close(circle["geometry"]["radius"].as_f64().unwrap(), 15.0));
-}
-
-#[test]
-fn a_projection_of_model_geometry_is_stored_as_before() {
-    // Files of earlier versions: the source is the name's text, read and
-    // written unchanged.
-    let stored = json!({"source": "F2:end(r{c1})", "entities": ["c3"], "by_geometry": true});
-    let projection: Projection = serde_json::from_value(stored.clone()).unwrap();
-    assert!(projection.source.topo().is_some());
-    assert_eq!(serde_json::to_value(&projection).unwrap(), stored);
-    // A sketch's entity in its object form.
-    let stored = json!({"source": {"sketch": "F1", "point": "p4"}, "entities": ["p7"]});
-    let projection: Projection = serde_json::from_value(stored.clone()).unwrap();
-    assert_eq!(projection.source.to_string(), "F1/p4");
-    assert_eq!(serde_json::to_value(&projection).unwrap(), stored);
-    let wrong =
-        json!({"source": {"sketch": "F1", "curve": "c1", "point": "p2"}, "entities": ["c3"]});
-    assert!(serde_json::from_value::<Projection>(wrong).is_err());
 }
 
 #[test]

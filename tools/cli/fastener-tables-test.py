@@ -16,7 +16,7 @@ a date and a part number in the supplier's form.
 
 The inch fasteners (mitcad#3195): hex cap screws, hex nuts and plain
 washers, their sizes the Unified threads of the thread table
-(core/model/data/threads.json), every value an exact expression in
+(core/model-leaves/data/threads.json), every value an exact expression in
 inches whose millimetres are the table's inches times 25.4 (the 1/4-20
 UNC screw of 2 in: L 50.8 mm), the screws' sizes those of the nuts and
 washers, and the dimensions those of a part.
@@ -656,7 +656,7 @@ def check_inch(g, items, libraries):
     """The inch fasteners (mitcad#3195): sizes of the thread table's
     Unified threads, exact inches, matching screws, nuts and washers, the
     dimensions of a part and the rows checked one by one."""
-    path = os.path.join(libraries, "..", "..", "core", "model", "data", "threads.json")
+    path = os.path.join(libraries, "..", "..", "core", "model-leaves", "data", "threads.json")
     with open(path, encoding="utf-8") as f:
         unified = {s["size"]: s for s in json.load(f)["unified"]["sizes"]}
     check(g.INCH_SIZES == list(g.UNIFIED_TPI), f"inch sizes {g.INCH_SIZES}, threads {list(g.UNIFIED_TPI)}")
@@ -722,7 +722,10 @@ def check_inch(g, items, libraries):
     check({t.partition("-")[0] for t in threads.get("inch-hex-cap-screw", [])} == threads.get("inch-plain-washer"),
           f"washers' sizes {sorted(threads.get('inch-plain-washer', []))}")
     screw = items["inch-hex-cap-screw"]
-    check(screw["thread"] == {"standard": "unified", "designation": "1/4-20 UNC"}, f"thread {screw['thread']}")
+    # The thread is the row's own (mitcad#6716), on the unified basis.
+    row_thread = {"standard": "custom", "custom": {"major": "d", "pitch": "P", "basis": "unified"}}
+    for sid in ("inch-hex-cap-screw", "inch-hex-nut"):
+        check(items[sid]["thread"] == row_thread, f"{sid}: thread {items[sid]['thread']}")
     check(screw["thread_length"] == "min(L, 2 * d + 0.25 in)", f"thread length {screw['thread_length']}")
     check(screw["profile"] == "hex" and items["inch-hex-nut"]["profile"] == "nut"
           and items["inch-plain-washer"]["profile"] == "washer", "the inch fasteners' profiles (mount frames)")
@@ -751,10 +754,10 @@ def check_inch(g, items, libraries):
 def check_rivet_nuts(g, libraries):
     """The blind rivet nuts (mitcad#4346): a flat head and a reduced head
     component, their rows every size, grip and material of the model's
-    rivet nut table (core/model/data/hole_sizes.json), named as the model
+    rivet nut table (core/model-leaves/data/hole_sizes.json), named as the model
     names them (`M5 0.5-3 Steel`), with the table's values, a part's
     dimensions and the two mount frames."""
-    path = os.path.join(libraries, "..", "..", "core", "model", "data", "hole_sizes.json")
+    path = os.path.join(libraries, "..", "..", "core", "model-leaves", "data", "hole_sizes.json")
     with open(path, encoding="utf-8") as f:
         table = json.load(f)["rivet_nut"]["rows"]
     check([row["size"] for row in table] == ["M4", "M5", "M6", "M8", "M10"],
@@ -801,7 +804,8 @@ def check_rivet_nuts(g, libraries):
             check(row["name"] == f"{row['select']['Size']} {row['select']['Grip']} {row['select']['Material']}",
                   f"{where}: name")
             values = {name: float(text.split()[0]) for name, text in row["values"].items()}
-            wanted = {"d": g.DIAMETER[entry["size"]], "dh": entry["hole"], "d1": entry["body"],
+            wanted = {"d": g.DIAMETER[entry["size"]], "P": g.PITCH[entry["size"]], "dh": entry["hole"],
+                      "d1": entry["body"],
                       "dk": entry[head_key]["diameter"], "k": entry[head_key]["height"], "L": grip["length"],
                       "gmin": grip["min"], "gmax": grip["max"]}
             check(values == wanted, f"{where}: values {values}, not {wanted}")
@@ -1050,7 +1054,7 @@ def searched(items, text):
 
 def check_more(g, items, libraries):
     """The screws, fine sizes, groups and searches of mitcad#6003."""
-    path = os.path.join(libraries, "..", "..", "core", "model", "data", "threads.json")
+    path = os.path.join(libraries, "..", "..", "core", "model-leaves", "data", "threads.json")
     with open(path, encoding="utf-8") as f:
         threads = json.load(f)
     metric = {entry["d"]: entry["pitches"] for entry in threads["iso_metric"]["sizes"]}

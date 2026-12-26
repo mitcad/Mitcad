@@ -29,6 +29,7 @@
 #include "ExperimentalNotice.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
+#include "SolvingText.hpp"
 #include "ThermalTimes.hpp"
 
 #include <algorithm>
@@ -316,9 +317,7 @@ void MainWindow::importConditionTimes(const QString& command, const QString& stu
   const simulate::TimeTable table = simulate::timeTableOfCsv(QString::fromUtf8(file.readAll()), unit);
   if (!table.problem.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Simulation times not imported: %1").arg(table.problem);
-    showStatus(tr("%1 was not imported. %2 It needs a column of times (%3) and one of factors.")
-                   .arg(name, table.problem, unit.name),
-               NoticeLevel::Error);
+    showStatus(simulate::timesNotImported(name, table.problem, unit), NoticeLevel::Error);
     return;
   }
   if (!chooseInCommand(command, QStringLiteral("time_table"), simulate::timeTableText(table.rows, unit))) {
@@ -456,8 +455,8 @@ void MainWindow::animateSimulationTimes(const QJsonObject& field) {
                            .arg(str(field, "study"))
                            .arg(simulate::kTimePictures)
                            .arg(QString::number(m_simulationTimeLast, 'g', 6),
-                                simulate::legendValue(m_simulationTimeLow, temperature.name),
-                                simulate::legendValue(m_simulationTimeHigh, temperature.name));
+                                simulate::loggedText(simulate::legendValue(m_simulationTimeLow, temperature.name)),
+                                simulate::loggedText(simulate::legendValue(m_simulationTimeHigh, temperature.name)));
   m_simulationTimeTimer->start();
 }
 
@@ -499,6 +498,7 @@ void MainWindow::showSimulationTimePicture() {
     mesh.current = m_simulationShown.current;
     mesh.showMarkers = m_simulationMarkers;
     mesh.bands = m_simulationShown.bands;
+    mesh.colorScale = m_simulationShown.colorScale;
     mesh.fixedRange = true;
     mesh.rangeMin = m_simulationTimeLow;
     mesh.rangeMax = m_simulationTimeHigh;
@@ -536,8 +536,8 @@ QString MainWindow::simulationTimeProgress(const QString& study, const QString& 
     return QString();
   }
   const simulate::QuantityUnit unit = simulate::timeUnitFor(end);
-  return tr("%1 of %2").arg(simulate::timeText(std::clamp(fraction, 0.0, 1.0) * end, unit),
-                            simulate::timeText(end, unit));
+  return simulate::timeSolvingText(study, simulate::timeText(std::clamp(fraction, 0.0, 1.0) * end, unit),
+                                   simulate::timeText(end, unit));
 }
 
 bool MainWindow::reportOverTimeSolve(const QString& study, const QJsonObject& result) {

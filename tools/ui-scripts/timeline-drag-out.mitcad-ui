@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Browser and Timeline › Drag the Timeline out by its edge
+# (mitcad#6989) in the Floating layout, a fresh profile, a box in the first
+# design, the drags on the strip's lower edge (the card's margin, logged as
+# "Timeline edge at x,y"):
+#   1. On (the default): the edge has its tooltip; a short drag leaves the
+#      strip, a longer one puts the Timeline in a window of its own; the
+#      entry brings it back.
+#   2. A second design as a tab; there the check box, checked, is cleared
+#      and OK: saved, that window's tooltip gone.
+#   3. Off, in the first design's window, which was open meanwhile: its
+#      tooltip gone too; a drag up and a drag along the edge leave the strip
+#      at the bottom, the entry unchecked, each refusal logged once.
+#   4. Off, the entry still puts the Timeline in its window and back.
+#   5. Restore Default Layout leaves the setting off.
+#   6. On again: the same drag puts the Timeline in its window as before.
+# Run by tools/ui-timeline-drag-out-test.sh.
+expect-ever 'View area' 30
+wait-idle
+window-resize 1280 800
+wait-idle
+# A feature in the first design: File › New Design reuses an empty untitled
+# design's window.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-log '^Timeline Box1 at ' 30
+wait-idle
+sleep 300
+
+# 1. On: dragged out by its edge.
+expect-ever '^Timeline edge at '
+expect-widget-property timelineDock toolTip 'Drag the strip by its edge to put the Timeline in a window of its own'
+expect-command-checked view.timeline_window false
+mark
+pointer-logged press '^Timeline edge at ' left
+pointer-logged move '^Timeline edge at ' left 0 -10
+expect-no-log '^Timeline dragged out of the window$'
+pointer-logged move '^Timeline edge at ' left 0 -60
+wait-log '^Timeline dragged out of the window$'
+wait-log '^Timeline in its own window: '
+pointer-logged release '^Timeline edge at ' left 0 -60
+wait-idle
+expect-command-checked view.timeline_window true
+expect-setting floating/timelineWindow/detached true
+focus-main
+mark
+command view.timeline_window
+wait-log '^Timeline back in the design window$'
+wait-idle
+expect-command-checked view.timeline_window false
+
+# 2. A second design; the setting off there.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+sleep 600
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property timelineDragOut checked true
+button '^Drag the Timeline out by its edge$' timelineDragOut
+expect-widget-property timelineDragOut checked false
+key Return
+wait-log '^Preferences: timeline drag-out off$'
+focus-main
+wait-idle
+expect-setting floating/timelineDragOut false
+expect-widget-property timelineDock toolTip ''
+
+# 3. The first design's window follows: the strip stays.
+mark
+document-tab-click 0
+wait-idle
+sleep 600
+expect-widget-property timelineDock toolTip ''
+mark
+pointer-logged press '^Timeline edge at ' left
+pointer-logged move '^Timeline edge at ' left 0 -10
+pointer-logged move '^Timeline edge at ' left 0 -60
+wait-log '^Timeline drag-out off: the strip stays$'
+pointer-logged move '^Timeline edge at ' left 0 -120
+pointer-logged release '^Timeline edge at ' left 0 -120
+wait-idle
+sleep 300
+expect-no-log '^Timeline dragged out of the window$'
+expect-no-log '^Timeline in its own window: '
+expect-command-checked view.timeline_window false
+expect-widget-property timelineDock visible true
+expect-setting floating/timelineWindow/detached false
+mark
+pointer-logged press '^Timeline edge at ' left
+pointer-logged move '^Timeline edge at ' left 40 0
+pointer-logged move '^Timeline edge at ' left 200 0
+wait-log '^Timeline drag-out off: the strip stays$'
+pointer-logged release '^Timeline edge at ' left 200 0
+wait-idle
+sleep 300
+expect-no-log '^Timeline in its own window: '
+expect-command-checked view.timeline_window false
+
+# 4. The entry works as before.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+wait-idle
+expect-command-checked view.timeline_window true
+focus-main
+mark
+command view.timeline_window
+wait-log '^Timeline back in the design window$'
+wait-idle
+expect-command-checked view.timeline_window false
+
+# 5. Restore Default Layout leaves the setting.
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+focus-widget restoreDefaultLayout
+key space
+wait-log '^Preferences: layout restored to the default$'
+key Escape
+focus-main
+wait-log '^Timeline restored to the default layout$'
+wait-idle
+expect-setting floating/timelineDragOut false
+
+# 6. On again: dragged out as in step 1.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property timelineDragOut checked false
+button '^Drag the Timeline out by its edge$' timelineDragOut
+key Return
+wait-log '^Preferences: timeline drag-out on$'
+focus-main
+wait-idle
+expect-setting floating/timelineDragOut true
+expect-widget-property timelineDock toolTip 'Drag the strip by its edge to put the Timeline in a window of its own'
+mark
+pointer-logged press '^Timeline edge at ' left
+pointer-logged move '^Timeline edge at ' left 0 -10
+pointer-logged move '^Timeline edge at ' left 0 -60
+wait-log '^Timeline dragged out of the window$'
+wait-log '^Timeline in its own window: '
+pointer-logged release '^Timeline edge at ' left 0 -60
+wait-idle
+expect-command-checked view.timeline_window true
+expect-never 'TestDriver: FAIL'

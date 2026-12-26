@@ -107,6 +107,11 @@ public:
   // chosen; the later options follow. An option not chosen here (bound,
   // driven, unknown) asks again instead.
   void setOption(const QString& option, const QJsonValue& value);
+  // The size a hole chose (`mount_preview`'s `size`, mitcad#6920) shown: a
+  // closed table's row by its name, an open table's options by their
+  // values; nothing is said to be set by hand (optionSet) and no other
+  // signal is sent. True when that changed the choice.
+  bool showSize(const QJsonObject& size);
 
   // The chosen row's name: a closed table's row, or the row an open
   // table's combination matches; empty for none.
@@ -149,8 +154,15 @@ public:
   // filters' and the choosers' (mitcad#1007); its rows come first in the
   // "fields at x" line.
   void alignLabelsWith(QFormLayout* form);
+  // For the UI tests on a tool card (Place Component): where the fields
+  // shown are in the window, "<prefix> Size at 96,410" by their labels.
+  void logPlaces() const;
 
 signals:
+  // The user chose a value of an option, before the change's own signal; a
+  // row by its name: kRowByName (MountFrames.hpp, mitcad#6920). Not for
+  // what setTable, a filter or showSize choose.
+  void optionSet(const QString& option);
   void rowChanged(const QString& row);
   // An open table's values changed (after the answer).
   void optionsChanged();
@@ -183,6 +195,8 @@ private:
   OptionsAnswer narrowed(const OptionsAnswer& answer) const;
   // A closed table: the rows' choosers.
   void setRows(const QJsonObject& configurations, const QString& row);
+  // The combo boxes on the row, without a signal of theirs.
+  void showRow(const QJsonObject& row);
   void fill(int from);
   void choose();
   // An open table: asks with the values of `wanted` (option -> query value),

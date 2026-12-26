@@ -2,12 +2,11 @@
 // The pictures attached to a chat message (mitcad#3312) as the panel checks
 // them (pictures_check through the bridge, core/mcp/src/chat/pictures.rs),
 // with pictures Qt itself wrote: a PNG and a JPEG are read with their real
-// media types and sizes, a JPEG given as PNG goes as image/jpeg, a picture
-// wider than the limit, more pictures than a message may carry and data
-// that is no picture are refused with the limit named; the limits are
-// those of the documentation.
-// An executable of its own (app.chat_pictures): it needs the Rust bridge,
-// which test_app does not link.
+// media types and sizes, a JPEG given as PNG goes as image/jpeg; the limits
+// are those of the documentation. What is refused, and in which words, is
+// proved in core/mcp/src/chat/pictures.rs.
+// In the bundle test_app_services (app.chat_pictures): it needs the Rust
+// bridge, which test_app does not link.
 #include "agent/ChatLogic.hpp"
 
 #include <cstdio>
@@ -100,31 +99,6 @@ MITCAD_BUNDLED_TEST(chat_pictures) {
   CHECK(pictures[1].toObject().value(QStringLiteral("media_type")).toString() == QStringLiteral("image/jpeg"));
   CHECK(pictures[1].toObject().value(QStringLiteral("width")).toInt() == 40);
   CHECK(pictures[1].toObject().value(QStringLiteral("height")).toInt() == 30);
-
-  // Wider than a picture may be: refused with the limit.
-  const QJsonObject wide = checked({image(encoded(8001, 1, "PNG"))});
-  CHECK(!wide.value(QStringLiteral("ok")).toBool());
-  CHECK(wide.value(QStringLiteral("problem")).toString() == QStringLiteral("too_wide"));
-  CHECK(wide.value(QStringLiteral("width")).toInt() == 8001);
-  CHECK(wide.value(QStringLiteral("limit")).toInt() == 8000);
-
-  // One more than a message may carry.
-  QJsonArray many;
-  for (int index = 0; index < 11; ++index) {
-    many.append(image(png));
-  }
-  const QJsonObject tooMany = checked(many);
-  CHECK(tooMany.value(QStringLiteral("problem")).toString() == QStringLiteral("too_many"));
-  CHECK(tooMany.value(QStringLiteral("limit")).toInt() == 10);
-  many.removeLast();
-  CHECK(checked(many).value(QStringLiteral("ok")).toBool());
-
-  // A BMP, and text that is no base64.
-  const QJsonObject bmp = checked({image(encoded(4, 4, "BMP"))});
-  CHECK(bmp.value(QStringLiteral("problem")).toString() == QStringLiteral("not_picture"));
-  const QJsonObject broken = checked({image(QStringLiteral("not base64!"))});
-  CHECK(broken.value(QStringLiteral("problem")).toString() == QStringLiteral("unreadable"));
-  CHECK(broken.value(QStringLiteral("index")).toInt() == 0);
 
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);

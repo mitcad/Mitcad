@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/CommandSupport.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/features/extrude.rs core/ffi/src/kernel/face_extrude.rs
+# check-all sources: core/model/src/features/extrude.rs core/ffi-kernel/src/kernel/face_extrude.rs
 # check-all sources: core/cpp/bridge/face_extrude.cpp geometry/src/face_extrude.cpp geometry/src/extrude.cpp tools/cli
 # check-all sources: tools/ui-scripts/extrude-face-to-object.mitcad-ui tools/ui-scripts/extrude-face-to-object.json
 # Extrude of a body face up to another face of the same body (mitcad#2033)

@@ -8,7 +8,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, negative: roughing + facing; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, negative: roughing + facing; overhang is typical: set it as you clamp the tool",
           "part_number": "PCLNR 1616H09; CNMG 090408"
         },
         "diameter": 16.0,
@@ -36,7 +36,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, negative: roughing + facing; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, negative: roughing + facing; overhang is typical: set it as you clamp the tool",
           "part_number": "PCLNL 1616H09; CNMG 090408"
         },
         "diameter": 16.0,
@@ -64,7 +64,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, negative: roughing + facing; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, negative: roughing + facing; overhang is typical: set it as you clamp the tool",
           "part_number": "PCLNR 2525M12; CNMG 120408"
         },
         "diameter": 25.0,
@@ -92,7 +92,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, negative: roughing + facing; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, negative: roughing + facing; overhang is typical: set it as you clamp the tool",
           "part_number": "PCLNL 2525M12; CNMG 120408"
         },
         "diameter": 25.0,
@@ -120,7 +120,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80° trigon, negative: roughing; sizes are typical: check against your tool",
+          "notes": "Turning; 80° trigon, negative: roughing; overhang is typical: set it as you clamp the tool",
           "part_number": "MWLNR 1616H06; WNMG 060408"
         },
         "diameter": 16.0,
@@ -152,7 +152,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80° trigon, negative: roughing; sizes are typical: check against your tool",
+          "notes": "Turning; 80° trigon, negative: roughing; overhang is typical: set it as you clamp the tool",
           "part_number": "MWLNL 1616H06; WNMG 060408"
         },
         "diameter": 16.0,
@@ -184,7 +184,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80° trigon, negative: roughing; sizes are typical: check against your tool",
+          "notes": "Turning; 80° trigon, negative: roughing; overhang is typical: set it as you clamp the tool",
           "part_number": "MWLNR 2525M08; WNMG 080408"
         },
         "diameter": 25.0,
@@ -216,7 +216,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80° trigon, negative: roughing; sizes are typical: check against your tool",
+          "notes": "Turning; 80° trigon, negative: roughing; overhang is typical: set it as you clamp the tool",
           "part_number": "MWLNL 2525M08; WNMG 080408"
         },
         "diameter": 25.0,
@@ -248,7 +248,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNR 1616H16; TNMG 160408"
         },
         "diameter": 16.0,
@@ -276,7 +276,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNL 1616H16; TNMG 160408"
         },
         "diameter": 16.0,
@@ -304,7 +304,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNR 1616H16; TNMG 160404"
         },
         "diameter": 16.0,
@@ -332,7 +332,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNL 1616H16; TNMG 160404"
         },
         "diameter": 16.0,
@@ -360,7 +360,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNR 2525M16; TNMG 160408"
         },
         "diameter": 25.0,
@@ -388,7 +388,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNL 2525M16; TNMG 160408"
         },
         "diameter": 25.0,
@@ -416,7 +416,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNR 2525M16; TNMG 160404"
         },
         "diameter": 25.0,
@@ -444,7 +444,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 60°, negative: six edges, general turning; sizes are typical: check against your tool",
+          "notes": "Turning; 60°, negative: six edges, general turning; overhang is typical: set it as you clamp the tool",
           "part_number": "MTJNL 2525M16; TNMG 160404"
         },
         "diameter": 25.0,
@@ -472,7 +472,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, negative: profiling; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, negative: profiling; overhang is typical: set it as you clamp the tool",
           "part_number": "PDJNR 1616H11; DNMG 110404"
         },
         "diameter": 16.0,
@@ -500,7 +500,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, negative: profiling; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, negative: profiling; overhang is typical: set it as you clamp the tool",
           "part_number": "PDJNL 1616H11; DNMG 110404"
         },
         "diameter": 16.0,
@@ -528,7 +528,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, negative: profiling; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, negative: profiling; overhang is typical: set it as you clamp the tool",
           "part_number": "PDJNR 2525M15; DNMG 150604"
         },
         "diameter": 25.0,
@@ -556,7 +556,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, negative: profiling; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, negative: profiling; overhang is typical: set it as you clamp the tool",
           "part_number": "PDJNL 2525M15; DNMG 150604"
         },
         "diameter": 25.0,
@@ -584,7 +584,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 35°, positive: fine profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 35°, positive: fine profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SVJBR 1616H11; VBMT 110304"
         },
         "diameter": 16.0,
@@ -612,7 +612,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 35°, positive: fine profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 35°, positive: fine profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SVJBL 1616H11; VBMT 110304"
         },
         "diameter": 16.0,
@@ -640,7 +640,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 35°, positive: fine profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 35°, positive: fine profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SVJBR 2525M16; VBMT 160404"
         },
         "diameter": 25.0,
@@ -668,7 +668,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 35°, positive: fine profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 35°, positive: fine profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SVJBL 2525M16; VBMT 160404"
         },
         "diameter": 25.0,
@@ -696,7 +696,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, positive: light cuts; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, positive: light cuts; overhang is typical: set it as you clamp the tool",
           "part_number": "SCLCR 1616H09; CCMT 09T304"
         },
         "diameter": 16.0,
@@ -724,7 +724,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, positive: light cuts; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, positive: light cuts; overhang is typical: set it as you clamp the tool",
           "part_number": "SCLCL 1616H09; CCMT 09T304"
         },
         "diameter": 16.0,
@@ -752,7 +752,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, positive: light cuts; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, positive: light cuts; overhang is typical: set it as you clamp the tool",
           "part_number": "SCLCR 2525M12; CCMT 120404"
         },
         "diameter": 25.0,
@@ -780,7 +780,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 80°, positive: light cuts; sizes are typical: check against your tool",
+          "notes": "Turning; 80°, positive: light cuts; overhang is typical: set it as you clamp the tool",
           "part_number": "SCLCL 2525M12; CCMT 120404"
         },
         "diameter": 25.0,
@@ -808,7 +808,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, positive: light profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, positive: light profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SDJCR 1616H11; DCMT 11T304"
         },
         "diameter": 16.0,
@@ -836,7 +836,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, positive: light profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, positive: light profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SDJCL 1616H11; DCMT 11T304"
         },
         "diameter": 16.0,
@@ -864,7 +864,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, positive: light profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, positive: light profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SDJCR 2525M11; DCMT 11T304"
         },
         "diameter": 25.0,
@@ -892,7 +892,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Turning; 55°, positive: light profiles; sizes are typical: check against your tool",
+          "notes": "Turning; 55°, positive: light profiles; overhang is typical: set it as you clamp the tool",
           "part_number": "SDJCL 2525M11; DCMT 11T304"
         },
         "diameter": 25.0,
@@ -920,7 +920,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 13 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 13 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S10K-SCLCR06; CCMT 060204"
         },
         "diameter": 10.0,
@@ -948,7 +948,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 13 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 13 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S10K-SCLCL06; CCMT 060204"
         },
         "diameter": 10.0,
@@ -976,7 +976,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 16 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 16 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S12M-SDUCR07; DCMT 070204"
         },
         "diameter": 12.0,
@@ -1004,7 +1004,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 16 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 16 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S12M-SDUCL07; DCMT 070204"
         },
         "diameter": 12.0,
@@ -1032,7 +1032,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 20 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 20 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S16Q-SCLCR09; CCMT 09T304"
         },
         "diameter": 16.0,
@@ -1060,7 +1060,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 20 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 20 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S16Q-SCLCL09; CCMT 09T304"
         },
         "diameter": 16.0,
@@ -1256,7 +1256,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 32 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 32 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S25S-MTUNR16; TNMG 160408"
         },
         "diameter": 25.0,
@@ -1284,7 +1284,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 32 mm; sizes are typical: check against your tool",
+          "notes": "Boring bar; steel bar: overhang 4 x bar; smallest bore 32 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "S25S-MTUNL16; TNMG 160408"
         },
         "diameter": 25.0,
@@ -1350,11 +1350,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHR 1616-2; MGMN200"
         },
         "diameter": 16.0,
-        "flute_length": 16.0,
+        "flute_length": 14.5,
         "flutes": 2,
         "length": 20.0,
         "name": "MGEHR 1616-2 2 mm grooving",
@@ -1372,11 +1372,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHL 1616-2; MGMN200"
         },
         "diameter": 16.0,
-        "flute_length": 16.0,
+        "flute_length": 14.5,
         "flutes": 2,
         "length": 20.0,
         "name": "MGEHL 1616-2 2 mm grooving",
@@ -1394,11 +1394,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHR 1616-3; MGMN300"
         },
         "diameter": 16.0,
-        "flute_length": 16.0,
+        "flute_length": 18.5,
         "flutes": 2,
         "length": 20.0,
         "name": "MGEHR 1616-3 3 mm grooving",
@@ -1406,7 +1406,7 @@
         "shape": {
           "inside": false,
           "kind": "grooving",
-          "nose_radius": 0.2,
+          "nose_radius": 0.4,
           "width": 3.0
         }
       }
@@ -1416,11 +1416,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHL 1616-3; MGMN300"
         },
         "diameter": 16.0,
-        "flute_length": 16.0,
+        "flute_length": 18.5,
         "flutes": 2,
         "length": 20.0,
         "name": "MGEHL 1616-3 3 mm grooving",
@@ -1428,7 +1428,7 @@
         "shape": {
           "inside": false,
           "kind": "grooving",
-          "nose_radius": 0.2,
+          "nose_radius": 0.4,
           "width": 3.0
         }
       }
@@ -1438,11 +1438,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHR 2525-2; MGMN200"
         },
         "diameter": 25.0,
-        "flute_length": 25.0,
+        "flute_length": 14.5,
         "flutes": 2,
         "length": 31.0,
         "name": "MGEHR 2525-2 2 mm grooving",
@@ -1460,11 +1460,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHL 2525-2; MGMN200"
         },
         "diameter": 25.0,
-        "flute_length": 25.0,
+        "flute_length": 14.5,
         "flutes": 2,
         "length": 31.0,
         "name": "MGEHL 2525-2 2 mm grooving",
@@ -1482,11 +1482,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHR 2525-3; MGMN300"
         },
         "diameter": 25.0,
-        "flute_length": 25.0,
+        "flute_length": 18.0,
         "flutes": 2,
         "length": 31.0,
         "name": "MGEHR 2525-3 3 mm grooving",
@@ -1494,7 +1494,7 @@
         "shape": {
           "inside": false,
           "kind": "grooving",
-          "nose_radius": 0.2,
+          "nose_radius": 0.4,
           "width": 3.0
         }
       }
@@ -1504,11 +1504,11 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving outside; also light parting of small diameters; sizes are typical: check against your tool",
+          "notes": "Grooving outside; also light parting of small diameters; overhang is typical: set it as you clamp the tool",
           "part_number": "MGEHL 2525-3; MGMN300"
         },
         "diameter": 25.0,
-        "flute_length": 25.0,
+        "flute_length": 18.0,
         "flutes": 2,
         "length": 31.0,
         "name": "MGEHL 2525-3 3 mm grooving",
@@ -1516,7 +1516,7 @@
         "shape": {
           "inside": false,
           "kind": "grooving",
-          "nose_radius": 0.2,
+          "nose_radius": 0.4,
           "width": 3.0
         }
       }
@@ -1526,7 +1526,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving inside; smallest bore 20 mm; sizes are typical: check against your tool",
+          "notes": "Grooving inside; smallest bore 20 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "MGIVR2016-2; MGMN200"
         },
         "diameter": 16.0,
@@ -1548,7 +1548,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving inside; smallest bore 20 mm; sizes are typical: check against your tool",
+          "notes": "Grooving inside; smallest bore 20 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "MGIVL2016-2; MGMN200"
         },
         "diameter": 16.0,
@@ -1570,7 +1570,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving inside; smallest bore 25 mm; sizes are typical: check against your tool",
+          "notes": "Grooving inside; smallest bore 25 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "MGIVR2520-3; MGMN300"
         },
         "diameter": 20.0,
@@ -1582,7 +1582,7 @@
         "shape": {
           "inside": true,
           "kind": "grooving",
-          "nose_radius": 0.2,
+          "nose_radius": 0.4,
           "width": 3.0
         }
       }
@@ -1592,7 +1592,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Grooving inside; smallest bore 25 mm; sizes are typical: check against your tool",
+          "notes": "Grooving inside; smallest bore 25 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "MGIVL2520-3; MGMN300"
         },
         "diameter": 20.0,
@@ -1604,7 +1604,7 @@
         "shape": {
           "inside": true,
           "kind": "grooving",
-          "nose_radius": 0.2,
+          "nose_radius": 0.4,
           "width": 3.0
         }
       }
@@ -1694,7 +1694,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; overhang is typical: set it as you clamp the tool",
           "part_number": "SER 1616H16; 16ER AG60"
         },
         "diameter": 16.0,
@@ -1707,7 +1707,7 @@
           "angle": 60.0,
           "inside": false,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.06
         }
       }
     },
@@ -1716,7 +1716,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; full profile M 1.5 pitch only; sizes are typical: check against your tool",
+          "notes": "Threading outside; full profile M 1.5 pitch only; overhang is typical: set it as you clamp the tool",
           "part_number": "SER 1616H16; 16ER 1.5 ISO"
         },
         "diameter": 16.0,
@@ -1737,7 +1737,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; overhang is typical: set it as you clamp the tool",
           "part_number": "SER 1616H16; 16ER AG55"
         },
         "diameter": 16.0,
@@ -1759,7 +1759,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; overhang is typical: set it as you clamp the tool",
           "part_number": "SEL 1616H16; 16EL AG60"
         },
         "diameter": 16.0,
@@ -1772,7 +1772,7 @@
           "angle": 60.0,
           "inside": false,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.06
         }
       }
     },
@@ -1781,7 +1781,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; full profile M 1.5 pitch only; sizes are typical: check against your tool",
+          "notes": "Threading outside; full profile M 1.5 pitch only; overhang is typical: set it as you clamp the tool",
           "part_number": "SEL 1616H16; 16EL 1.5 ISO"
         },
         "diameter": 16.0,
@@ -1802,7 +1802,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; overhang is typical: set it as you clamp the tool",
           "part_number": "SEL 1616H16; 16EL AG55"
         },
         "diameter": 16.0,
@@ -1824,7 +1824,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; overhang is typical: set it as you clamp the tool",
           "part_number": "SER 2525M16; 16ER AG60"
         },
         "diameter": 25.0,
@@ -1837,7 +1837,7 @@
           "angle": 60.0,
           "inside": false,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.06
         }
       }
     },
@@ -1846,7 +1846,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; full profile M 1.5 pitch only; sizes are typical: check against your tool",
+          "notes": "Threading outside; full profile M 1.5 pitch only; overhang is typical: set it as you clamp the tool",
           "part_number": "SER 2525M16; 16ER 1.5 ISO"
         },
         "diameter": 25.0,
@@ -1867,7 +1867,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; overhang is typical: set it as you clamp the tool",
           "part_number": "SER 2525M16; 16ER AG55"
         },
         "diameter": 25.0,
@@ -1889,7 +1889,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 60°, pitch 0.5-3.0; tip radius sets the depth; overhang is typical: set it as you clamp the tool",
           "part_number": "SEL 2525M16; 16EL AG60"
         },
         "diameter": 25.0,
@@ -1902,7 +1902,7 @@
           "angle": 60.0,
           "inside": false,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.06
         }
       }
     },
@@ -1911,7 +1911,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; full profile M 1.5 pitch only; sizes are typical: check against your tool",
+          "notes": "Threading outside; full profile M 1.5 pitch only; overhang is typical: set it as you clamp the tool",
           "part_number": "SEL 2525M16; 16EL 1.5 ISO"
         },
         "diameter": 25.0,
@@ -1932,7 +1932,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; sizes are typical: check against your tool",
+          "notes": "Threading outside; partial profile 55° (BSP/Whitworth), 8-48 TPI; overhang is typical: set it as you clamp the tool",
           "part_number": "SEL 2525M16; 16EL AG55"
         },
         "diameter": 25.0,
@@ -1954,20 +1954,20 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 13 mm; sizes are typical: check against your tool",
+          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 15 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "SNR0012M11; 11IR A60"
         },
         "diameter": 12.0,
         "flute_length": 1.5,
         "flutes": 2,
         "length": 48.0,
-        "name": "SNR0012M11 11IR A60 (min bore 13)",
+        "name": "SNR0012M11 11IR A60 (min bore 15)",
         "number": 0,
         "shape": {
           "angle": 60.0,
           "inside": true,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.04
         }
       }
     },
@@ -1976,20 +1976,20 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 13 mm; sizes are typical: check against your tool",
+          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 15 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "SNL0012M11; 11IL A60"
         },
         "diameter": 12.0,
         "flute_length": 1.5,
         "flutes": 2,
         "length": 48.0,
-        "name": "SNL0012M11 11IL A60 (min bore 13)",
+        "name": "SNL0012M11 11IL A60 (min bore 15)",
         "number": 0,
         "shape": {
           "angle": 60.0,
           "inside": true,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.04
         }
       }
     },
@@ -1998,7 +1998,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 20 mm; sizes are typical: check against your tool",
+          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 20 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "SNR0016Q16; 16IR AG60"
         },
         "diameter": 16.0,
@@ -2011,7 +2011,7 @@
           "angle": 60.0,
           "inside": true,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.04
         }
       }
     },
@@ -2020,7 +2020,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 20 mm; sizes are typical: check against your tool",
+          "notes": "Threading inside; partial profile 60°; A60 = pitch 0.5-1.5, AG60 = 0.5-3.0; smallest bore 20 mm; overhang is typical: set it as you clamp the tool",
           "part_number": "SNL0016Q16; 16IL AG60"
         },
         "diameter": 16.0,
@@ -2033,7 +2033,7 @@
           "angle": 60.0,
           "inside": true,
           "kind": "threading",
-          "tip_radius": 0.07
+          "tip_radius": 0.04
         }
       }
     },
@@ -2042,8 +2042,8 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "U-drill; through coolant wanted; flat bottom; sizes are typical: check against your tool",
-          "part_number": "U-drill 16 2xD shank 25; indexable"
+          "notes": "U-drill; through coolant wanted; flat bottom; overhang is typical: set it as you clamp the tool",
+          "part_number": "U-drill 16 2xD shank 20; indexable"
         },
         "diameter": 16.0,
         "flute_length": 32.0,
@@ -2051,7 +2051,7 @@
         "length": 47.0,
         "name": "16 mm U-drill 2xD",
         "number": 0,
-        "shank_diameter": 25.0,
+        "shank_diameter": 20.0,
         "shape": {
           "kind": "drill",
           "point_angle": 179.0
@@ -2063,7 +2063,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "U-drill; through coolant wanted; flat bottom; sizes are typical: check against your tool",
+          "notes": "U-drill; through coolant wanted; flat bottom; overhang is typical: set it as you clamp the tool",
           "part_number": "U-drill 20 2xD shank 25; indexable"
         },
         "diameter": 20.0,
@@ -2084,7 +2084,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "U-drill; through coolant wanted; flat bottom; sizes are typical: check against your tool",
+          "notes": "U-drill; through coolant wanted; flat bottom; overhang is typical: set it as you clamp the tool",
           "part_number": "U-drill 25 2xD shank 32; indexable"
         },
         "diameter": 25.0,
@@ -2105,7 +2105,7 @@
       "version": 1,
       "tool": {
         "catalog": {
-          "notes": "U-drill; through coolant wanted; flat bottom; sizes are typical: check against your tool",
+          "notes": "U-drill; through coolant wanted; flat bottom; overhang is typical: set it as you clamp the tool",
           "part_number": "U-drill 32 2xD shank 32; indexable"
         },
         "diameter": 32.0,

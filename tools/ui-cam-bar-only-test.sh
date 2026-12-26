@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/MainWindowCamStock.cpp app/cam/CamStock.cpp
-# check-all sources: app/view/CamStockOverlay.cpp core/cam/src/turning core/model/src/document/cam
+# check-all sources: app/cam/MainWindowCamPlayer.cpp app/cam/CamPlayerDock.cpp app/cam/CamStockWords.cpp
+# check-all sources: app/view/CamStockOverlay.cpp core/cam/src/turning core/model-cam/src/document/cam
 # check-all sources: tools/ui-scripts/cam-bar-only.mitcad-ui tools/ui-scripts/cam-bar-only.json
 # A lathe job without a model (mitcad#2816, app/COMMANDS.md "A lathe job
 # without a model"), the input script tools/ui-scripts/cam-bar-only.mitcad-ui
@@ -9,7 +10,8 @@
 # a setup on the bar alone with a stepped points profile, Turn Facing, Turn
 # Roughing and Turn Finishing following it, Generate, and Simulate in the
 # player: the bar's turned section played to the end, compared with the
-# profile, no gouge.
+# profile, no gouge; the material left in words in inches after the design's
+# unit is changed there, in millimetres after its Undo (mitcad#6636).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-bar-only-test.sh

@@ -57,10 +57,12 @@ pub(crate) fn with_welds<K: Kernel>(doc: &Document<K>, asked: bool, mut list: Va
 }
 
 /// One weld: its uid and name, its kind, side, bead and process, its
-/// values (mm, the angle in degrees), its parts by name, its status (and
-/// error), the joint edges and welds (spots) it has, all around or not,
-/// its total length (mm), filler volume (mm³), the material and the
-/// filler's mass (kg).
+/// values (mm, the angles in degrees; a fillet's two legs and penetration,
+/// a groove's two bevels and two root gaps and their sums, also where the
+/// definition leaves them out, mitcad#6571, mitcad#6702), its parts by name
+/// (one for a seam of one part), its status (and error), the joint edges and
+/// welds (spots) it has, all around or not, its total length (mm), filler
+/// volume (mm³), the material and the filler's mass (kg).
 fn weld_row<K: Kernel>(
     doc: &Document<K>,
     uid: mitcad_model::ids::FeatureUid,
@@ -83,6 +85,11 @@ fn weld_row<K: Kernel>(
         .unwrap_or_default();
     let (material, _) = doc.body_material(def.body, None);
     let mass = runs.volume * material.density * KG_PER_MM3;
+    // A seam of one part (mitcad#6562) names it once.
+    let mut parts = vec![body_name(def.body)];
+    if def.other != def.body {
+        parts.push(body_name(def.other));
+    }
     let mut row = json!({
         "uid": uid,
         "name": name,
@@ -93,7 +100,7 @@ fn weld_row<K: Kernel>(
         "size": value(Some(def.size)),
         "body": def.body,
         "other": def.other,
-        "parts": [body_name(def.body), body_name(def.other)],
+        "parts": parts,
         "status": status,
         "joints": runs.edges.len(),
         "edges": runs.edges,
@@ -109,10 +116,31 @@ fn weld_row<K: Kernel>(
     if let Some(error) = error {
         row["error"] = json!(error);
     }
+    if def.kind == mitcad_model::features::WeldType::Fillet {
+        row["leg2"] = json!(value(def.leg2.or(Some(def.size))));
+        row["penetration"] = json!(value(def.penetration).unwrap_or(0.0));
+        if let Some(corner) = runs.corner {
+            row["corner"] = json!(corner.to_degrees());
+        }
+    }
     if def.angle.is_some() || def.kind == mitcad_model::features::WeldType::Groove {
-        let angle = value(def.angle).unwrap_or(mitcad_model::features::weld::DEFAULT_ANGLE);
-        row["angle"] = json!(angle.to_degrees());
-        row["root_gap"] = json!(value(def.root_gap).unwrap_or(0.0));
+        let [bevel1, bevel2] = match (value(def.bevel1), value(def.bevel2)) {
+            (Some(first), Some(second)) => [first, second],
+            _ => {
+                let angle = value(def.angle).unwrap_or(mitcad_model::features::weld::DEFAULT_ANGLE);
+                [angle / 2.0; 2]
+            }
+        };
+        row["angle"] = json!((bevel1 + bevel2).to_degrees());
+        row["bevel1"] = json!(bevel1.to_degrees());
+        row["bevel2"] = json!(bevel2.to_degrees());
+        let [gap1, gap2] = match value(def.root_gap) {
+            Some(gap) => [gap / 2.0; 2],
+            None => [def.root_gap1, def.root_gap2].map(|id| value(id).unwrap_or(0.0)),
+        };
+        row["root_gap"] = json!(gap1 + gap2);
+        row["root_gap1"] = json!(gap1);
+        row["root_gap2"] = json!(gap2);
     }
     if def.length.is_some() {
         row["weld_length"] = json!(value(def.length));

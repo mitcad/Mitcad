@@ -156,6 +156,20 @@ pub(crate) fn station(embedding: &SheetEmbedding, u: f64, thickness: f64) -> Sta
             let [origin, x, y, f] = r.tangent([u, 0.0]).unwrap_or([[f64::NAN; 3]; 4]);
             Station { origin, x, y, f }
         }
+        // A sheet folded along a curved line (mitcad#6787); NaN where no
+        // ruling reaches.
+        SheetEmbedding::Creased(e) => {
+            let [origin, x, y, f] = e.tangent([u, 0.0]).unwrap_or([[f64::NAN; 3]; 4]);
+            Station { origin, x, y, f }
+        }
+        // A Swept Flange (mitcad#6670): NaN off its blank.
+        SheetEmbedding::Swept(e) => {
+            let [origin, x, y, f] = super::swept_map::SweptMap::new(e)
+                .ok()
+                .and_then(|map| map.tangent([u, 0.0]))
+                .unwrap_or([[f64::NAN; 3]; 4]);
+            Station { origin, x, y, f }
+        }
     }
 }
 
@@ -181,6 +195,17 @@ pub(crate) fn chart_point(
     // A Contour Roll's chart (mitcad#3126): the profile turned.
     if let SheetEmbedding::Rolled(r) = embedding {
         return r.point(p, depth);
+    }
+    // A curved fold's (mitcad#6787): by the crease's rulings.
+    if let SheetEmbedding::Creased(e) = embedding {
+        return e.point(p, depth);
+    }
+    // A Swept Flange's (mitcad#6670): its blank formed.
+    if let SheetEmbedding::Swept(e) = embedding {
+        return super::swept_map::SweptMap::new(e)
+            .ok()
+            .and_then(|map| map.point(p, depth))
+            .unwrap_or([f64::NAN; 3]);
     }
     // On a cylinder, f is the signed radial direction: depth changes the radius.
     let s = station(embedding, p[0], thickness);
@@ -238,6 +263,9 @@ pub(crate) fn chart_coordinates(
         }
         // On a Contour Roll (mitcad#3126): about its axis, onto its profile.
         SheetEmbedding::Rolled(r) => r.coordinates(point),
+        SheetEmbedding::Creased(e) => e.coordinates(point),
+        // On a Swept Flange (mitcad#6670): laid back into its blank.
+        SheetEmbedding::Swept(e) => super::swept_map::SweptMap::new(e).ok()?.coordinates(point),
     }
 }
 
@@ -566,7 +594,9 @@ pub(crate) fn reconfigure(
             changing.insert(*id, (record, *open));
         }
     }
-    let fused = fused_seams(state, thickness)?;
+    let mut fused = fused_seams(state, thickness)?;
+    // A Swept Flange and the face it lies beside (mitcad#6670).
+    fused.extend(super::swept::links(state));
     let mut placements: BTreeMap<SheetDomainRef, Placement> = BTreeMap::new();
     placements.insert(fixed, Placement::Rigid(Transform::IDENTITY));
     let mut queue = VecDeque::from([fixed]);
@@ -1003,7 +1033,12 @@ pub(crate) fn laid_flat(
         // A Contour Roll's chart is its blank (mitcad#5719): laid flat whole
         // as its Flat Pattern lays it, its arcs opened at their developed
         // lengths.
-        SheetEmbedding::Cylinder(_) | SheetEmbedding::Cone(_) | SheetEmbedding::Rolled(_) => {}
+        SheetEmbedding::Cylinder(_)
+        | SheetEmbedding::Cone(_)
+        | SheetEmbedding::Rolled(_)
+        // A sheet folded along a curved line (mitcad#6787): its chart is
+        // the drawn blank.
+        | SheetEmbedding::Creased(_) => {}
         SheetEmbedding::Plane { .. } => {
             return Err(
                 "the fixed face is flat: select the bends to open; Unfold with no bends lays a \
@@ -1025,6 +1060,8 @@ pub(crate) fn laid_flat(
                     .into(),
             );
         }
+        // Laid flat with its sheet by its own Unfold (mitcad#6670).
+        SheetEmbedding::Swept(_) => return Err(super::swept::SWEPT_REFUSAL.into()),
     }
     if state.approximation.is_some() {
         return Err(
@@ -1172,7 +1209,7 @@ fn rolled_back<K: Kernel>(
 
 /// The sheet of `body` as the feature `by` set it, if it did; the read
 /// covers its result.
-fn laid_by<K: Kernel>(
+pub(super) fn laid_by<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     by: FeatureUid,
     body: BodyUid,
@@ -1212,7 +1249,14 @@ pub(crate) fn unfold<K: Kernel>(
         let state = laid_flat(&state, d.stationary, ctx.uid, rules.thickness)?;
         return publish(ctx, state, &rules, None);
     }
-    let (mut state, rules) = read(ctx, d.body)?;
+    // A Swept Flange laid flat with the picked bends (mitcad#6670).
+    if super::swept::is_swept(ctx, d.body) {
+        let (state, rules) = super::read_rolled(ctx, d.body)?;
+        super::overlay_refusal(ctx, &state, "sheet Unfold")?;
+        return super::swept::unfold(ctx, &state, &rules, d);
+    }
+    // (With a sheet folded along a curved line, mitcad#6787.)
+    let (mut state, rules) = super::creased::read_creased(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Unfold")?;
     if !d.bends.is_empty() && rolled_flat(&state) {
         return Err(ROLL_FLAT.into());
@@ -1263,10 +1307,14 @@ pub(crate) fn refold<K: Kernel>(
         super::overlay_refusal(ctx, &state, "sheet Refold")?;
         return super::roll_open::roll_back(ctx, state, &rules, d);
     }
-    let (mut state, rules) = read(ctx, d.body)?;
+    let (mut state, rules) = super::creased::read_creased(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Refold")?;
     // A curved panel the Unfold laid flat (mitcad#3393).
     if let Some(opened) = state.opened_panels.iter().find(|o| o.by == d.unfold) {
+        // A Swept Flange (mitcad#6670): the sheet as it was.
+        if matches!(opened.folded, SheetEmbedding::Swept(_)) {
+            return super::swept::refold(ctx, &state, &rules, d);
+        }
         if !d.bends.is_empty() {
             return Err(
                 "the Unfold laid a curved face flat and opened no bends: leave the bends empty to \

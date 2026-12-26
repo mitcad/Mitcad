@@ -27,6 +27,10 @@ void check(bool condition, const char* expression, int line) {
 
 using namespace mitcad::simulate;
 
+// The expected text with its no-break spaces written as underscores: a
+// number and its unit stay on one line (mitcad#6595).
+QString kept(const char* text) { return QString::fromUtf8(text).replace(QLatin1Char('_'), QChar(0x00A0)); }
+
 QJsonArray zones() {
   return {QJsonObject{{QStringLiteral("density"), 15.0}, {QStringLiteral("share"), 0.52}},
           QJsonObject{{QStringLiteral("density"), 38.25}, {QStringLiteral("share"), 0.333}},
@@ -66,9 +70,8 @@ QJsonObject optimised() {
 void zoneTests() {
   const auto read = infillZones(zones());
   CHECK(read.size() == 3);
-  CHECK(infillZoneLines(read) == QStringList({QStringLiteral("15 %: 52 % of the infill"),
-                                              QStringLiteral("38.3 %: 33 % of the infill"),
-                                              QStringLiteral("70 %: 15 % of the infill")}));
+  CHECK(infillZoneLines(read) == QStringList({kept("15_%: 52_% of the infill"), kept("38.3_%: 33_% of the infill"),
+                                              kept("70_%: 15_% of the infill")}));
   // One without its share is left out.
   CHECK(infillZones(QJsonArray{QJsonObject{{QStringLiteral("density"), 15.0}}}).empty());
 }
@@ -76,18 +79,21 @@ void zoneTests() {
 void noteTests() {
   const QStringList lines = infillTriedLines(optimised());
   CHECK(lines.size() == 4);
-  CHECK(lines.at(1).contains(QStringLiteral("(chosen): infill 21.4 %, stiffness 1.18, safety 2.10 material, 1.46 layers")));
+  CHECK(lines.at(1).contains(kept("(chosen): infill 21.4_%, stiffness 1.18, safety 2.10 material, 1.46 layers")));
   CHECK(!lines.at(0).contains(QStringLiteral("chosen")));
   CHECK(lines.at(2).endsWith(QStringLiteral(": heavier than the budget")));
   CHECK(lines.at(3).endsWith(QStringLiteral(": no interior left")));
 
   const QStringList compared = infillComparisonLines(optimised());
   CHECK(compared.size() == 4);
-  CHECK(compared.at(0) == QStringLiteral("18 % stiffer than uniform 20 % infill of the same mass"));
+  CHECK(compared.at(0) == kept("18_% stiffer than uniform 20_% infill of the same mass"));
   CHECK(compared.at(1) == QStringLiteral("Material safety factor 2.10, uniform infill 2.00"));
   // The lower one says so.
   CHECK(compared.at(2) == QStringLiteral("Layer adhesion safety factor 1.46, lower than the uniform infill's 1.60"));
-  CHECK(compared.at(3) == QStringLiteral("Estimated mass 12.3 g, filament 4.1 m"));
+  CHECK(compared.at(3) == kept("Estimated mass 12.3_g, filament 4.1_m"));
+  QJsonObject weaker = optimised();
+  weaker.insert(QStringLiteral("stiffness_gain"), -0.054);
+  CHECK(infillComparisonLines(weaker).at(0) == kept("5.4_% less stiff than uniform 20_% infill of the same mass"));
 
   CHECK(infillNote(QJsonObject()).isEmpty());
   QJsonObject stopped = optimised();
@@ -96,11 +102,12 @@ void noteTests() {
 }
 
 void progressAndLogTests() {
-  const QString progress = infillProgressText(QJsonObject{{QStringLiteral("wall_loops"), 3},
-                                                          {QStringLiteral("done"), 1},
-                                                          {QStringLiteral("counts"), 3},
-                                                          {QStringLiteral("iteration"), 12}});
-  CHECK(progress.startsWith(QStringLiteral("infill with 3 wall loop")));
+  const QString progress =
+      infillSolvingText(QStringLiteral("S"), QJsonObject{{QStringLiteral("wall_loops"), 3},
+                                                         {QStringLiteral("done"), 1},
+                                                         {QStringLiteral("counts"), 3},
+                                                         {QStringLiteral("iteration"), 12}});
+  CHECK(progress.startsWith(QStringLiteral("Solving S: infill with 3 wall loop")));
   CHECK(progress.endsWith(QStringLiteral("(2 of 3), iteration 12")));
   CHECK(infillLog(QStringLiteral("S"), optimised()) ==
         QStringLiteral("Simulation infill of S: 3 wall loops, zones 15 38.3 70 %, stiffness gain 0.180, tried 2 3 4 5, "
@@ -120,7 +127,8 @@ void legendTests() {
   mesh.max = 70.0;
   mesh.zones = infillZones(zones());
   const LegendText text = legendText(mesh);
-  CHECK(text.zones.size() == 3);
+  CHECK(text.zones == infillZoneLines(mesh.zones));
+  // The log line has ordinary spaces: the UI tests read it.
   CHECK(legendLog(text) == QStringLiteral("Simulation legend: infill_zones: 15 % to 70 %; Undeformed; zones 15 %: 52 % of "
                                           "the infill, 38.3 %: 33 % of the infill, 70 %: 15 % of the infill"));
   // Without zones the line is as it was.

@@ -641,9 +641,8 @@ fn a_bridge_refused_by_a_full_listener_is_said_as_such() {
         json!({"method": "mcpServer/startupStatus/updated",
                "params": {"name": "mitcad", "status": "failed",
                           "error": "MCP client for `mitcad` failed to start: handshaking with MCP server failed: \
-                                    Mcp error: -32001: MitCad has too many assistants connected (8 at most): \
-                                    close some of them, or disconnect them in the assistant indicator's menu, \
-                                    then try again"}}),
+                                    Mcp error: -32001: 8 assistants are working in MitCad, the most it takes at \
+                                    once: try again when one of them has finished"}}),
     );
     assert_eq!(full.len(), 1);
     assert_eq!(full[0]["bridge"], "failed");
@@ -652,7 +651,7 @@ fn a_bridge_refused_by_a_full_listener_is_said_as_such() {
         full[0]["bridge_error"]
             .as_str()
             .unwrap()
-            .contains("too many assistants")
+            .contains("8 assistants are working in MitCad")
     );
     // Another failure is not taken for it.
     let closed = feed(

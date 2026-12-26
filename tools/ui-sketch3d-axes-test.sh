@@ -5,7 +5,7 @@
 # check-all sources: app/sketch/Sketch3dController.cpp app/sketch/Sketch3dController.hpp app/sketch/Sketch3dEditing.cpp
 # check-all sources: app/MainWindowSketch3d.cpp app/MainWindow.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/sketch3d-axes.mitcad-ui tools/ui-scripts/sketch3d-axes.json
-# check-all sources: tools/cli core/sketch core/solver core/model core/model-api
+# check-all sources: tools/cli core/sketch core/solver core/model core/model-commands core/model-leaves core/model-cam core/model-api
 # Axis alignment and dimension labels of a 3D sketch (mitcad#2662) through
 # the real UI, the input script tools/ui-scripts/sketch3d-axes.mitcad-ui on
 # a design that mitcad-cli makes (tools/ui-scripts/sketch3d-axes.json: a 3D

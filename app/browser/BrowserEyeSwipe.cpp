@@ -17,6 +17,7 @@ namespace mitcad {
 void BrowserController::eyePressed(const BrowserNode& node) {
   // Where the undo history is before the press's toggle: a swipe from this
   // press makes its steps one with those of the rows it passes.
+  m_host.beforeCountedSteps();
   m_eyeMark = m_host.visibilityMark();
   m_eyeMarkPath = node.path;
   toggleVisibility(node);

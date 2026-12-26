@@ -96,7 +96,11 @@ people who type commands know them:
   *Load* and *Set*, Match Properties' *Settings* lists each property by
   its UI name (*Line Type Scale*, *Multileader*), and Units asks its
   formats one step each with the drawing's own as the default, the
-  classic command lines' steps. Where the session's command history
-  (prompts and answers) is shown in the Drawing workspace is not settled
-  here yet (asked from the owner in mitcad#5239); the line
-  keeps it and `drafting_commands` gives it.
+  classic command lines' steps. The session's command history (prompts
+  and answers) is not shown until it is asked for (mitcad#5239, the
+  owner's decision of 22.12.2026): **F2** or the small button at the end
+  of the command line's field opens it as a read-only text panel over the
+  lower left of the drawing area, in both layouts, without moving the
+  drawing. Its text can be selected and copied. It stays open while
+  commands run, and F2, Esc, the button or its close button closes it. It
+  is kept per design window, as the input history of Up and Down is.

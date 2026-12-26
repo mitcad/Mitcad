@@ -37,6 +37,12 @@ namespace mitcad::installation {
 // `pid` to end. The installer opens it by the same name.
 inline std::wstring bridgeQuitEventName(DWORD pid) { return L"Local\\MitcadBridgeQuit-" + std::to_wstring(pid); }
 
+// The event that marks the process `pid` (a suspended mitcad-cli.exe) as the
+// one a running MitCad keeps ready to write a hang's dump (mitcad#6553,
+// app/framework/HangDumpHelper.hpp). MitCad holds it, so the mark goes with
+// MitCad. The installer knows it by the same name.
+inline std::wstring hangDumpEventName(DWORD pid) { return L"Local\\MitcadHangDump-" + std::to_wstring(pid); }
+
 struct RunningProgram {
   DWORD pid = 0;
   std::wstring path; // the program's full path
@@ -77,9 +83,22 @@ inline bool runs(const RunningProgram& program, const wchar_t* name) {
   return CompareStringOrdinal(file.c_str(), static_cast<int>(file.size()), name, -1, TRUE) == CSTR_EQUAL;
 }
 
+// Whether a running MitCad keeps the process ready for a hang's dump: it is
+// a part of that MitCad and ends with it.
+inline bool waitsForHangDump(DWORD pid) {
+  const HANDLE event = OpenEventW(SYNCHRONIZE, FALSE, hangDumpEventName(pid).c_str());
+  if (event == nullptr) {
+    return false;
+  }
+  CloseHandle(event);
+  return true;
+}
+
 // Every process whose program is in `folder` or below it, except process
-// `except` (this one by default). A process this user may not query (a
-// protected one, another user's without administrator rights) is not seen,
+// `except` (this one by default) and what a running MitCad, which is listed
+// itself, keeps for a hang's dump (waitsForHangDump). A process this user
+// may not query (a protected one, another user's without administrator
+// rights) is not seen,
 // nor one that has ended while a handle keeps it known (mitcad#1584: an
 // ended program has let its files go).
 inline std::vector<RunningProgram> runningPrograms(const std::wstring& folder, DWORD except = GetCurrentProcessId()) {
@@ -108,7 +127,7 @@ inline std::vector<RunningProgram> runningPrograms(const std::wstring& folder, D
     DWORD size = static_cast<DWORD>(buffer.size());
     if (QueryFullProcessImageNameW(process, 0, buffer.data(), &size)) {
       std::wstring path(buffer.data(), size);
-      if (isBelow(path, prefix)) {
+      if (isBelow(path, prefix) && !waitsForHangDump(entry.th32ProcessID)) {
         programs.push_back({entry.th32ProcessID, std::move(path)});
       }
     }

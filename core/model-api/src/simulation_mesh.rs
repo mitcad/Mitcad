@@ -16,6 +16,7 @@ use mitcad_fea::Mesh;
 use mitcad_fea::quality::{quality_surface, worst_elements};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::simulation::MeshSettings;
+use mitcad_model::simulation::meshing::{MeshStep, MeshingProgress};
 use mitcad_model::{
     Document, GeneratedMesh, MeshEstimate, MeshEstimateJob, PreparedMesh, SimulationMeshJob,
 };
@@ -93,13 +94,45 @@ impl PreparedMeshing {
         }
     }
 
-    /// How much of the meshing is done, 0 to 1.
-    pub fn progress(&self) -> f64 {
-        match self.job().map(SimulationMeshJob::progress) {
-            Some((Some(_), fraction)) => fraction,
-            Some((None, _)) => 0.0,
-            None => 1.0,
-        }
+    /// How far the meshing is ([`meshing_json`]), with `least_elements`,
+    /// about the fewest elements the mesh will have; `null` when the study's
+    /// mesh is taken as it is.
+    pub fn progress(&self) -> Value {
+        let Some(job) = self.job() else {
+            return Value::Null;
+        };
+        let mut answer = meshing_json(&job.progress());
+        answer["least_elements"] = json!(job.least_elements().round());
+        answer
+    }
+}
+
+/// How far a meshing is, for Generate Mesh and a solve's stage `mesh`
+/// (mitcad#6747): `{"bodies": 2, "done": 1, "body": "Lid", "step": "refine",
+/// "round": 3}`, the body under way with what is done to it. `body` is null
+/// when none is, `step` in a stage without a name, and `round` is 0 where
+/// the step does not count.
+pub(crate) fn meshing_json(progress: &MeshingProgress) -> Value {
+    let body = progress.body.as_ref();
+    json!({
+        "bodies": progress.bodies,
+        "done": progress.done,
+        "body": body.map(|b| b.name.as_str()),
+        "step": body.and_then(|b| b.step).map(step_name),
+        "round": body.map_or(0, |b| b.round),
+    })
+}
+
+fn step_name(step: MeshStep) -> &'static str {
+    match step {
+        MeshStep::Surface => "surface",
+        MeshStep::SurfaceSizing => "surface_sizing",
+        MeshStep::Fill => "fill",
+        MeshStep::Sizing => "sizing",
+        MeshStep::Refine => "refine",
+        MeshStep::Improve => "improve",
+        MeshStep::Fit => "fit",
+        MeshStep::Smooth => "smooth",
     }
 }
 
@@ -205,6 +238,8 @@ fn estimate_answer(study: &str, estimate: &MeshEstimate) -> Value {
             "limit": estimate.limit,
         },
         "fits": estimate.fits(),
+        // The time a drop study's solve takes (mitcad#6432).
+        "solve": super::simulation_drop::estimate_json(estimate.impact.as_ref()),
     })
 }
 

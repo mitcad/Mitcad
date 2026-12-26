@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    RecomputeRole, References,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -120,6 +121,18 @@ impl FeatureInfo for BodyTransferDef {
             check_transform(t)?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 

@@ -506,6 +506,8 @@ impl<P> SpatialPattern<P> {
                         }
                     }
                 }
+                // A 3D sketch names no handle's tip (mitcad#6707).
+                Ref::Tip(_) => {}
             }
         }
         (points, curves)
@@ -968,7 +970,7 @@ impl<P> SpatialPattern<P> {
                         ));
                     }
                 },
-                Ref::Mid(_) => {
+                Ref::Mid(_) | Ref::Tip(_) => {
                     return Err(said(
                         "a pattern copies points and curves, not a midpoint",
                         format!("{id}: {r} is a midpoint"),
@@ -1014,7 +1016,7 @@ impl<P> SpatialPattern<P> {
                 let fits = match from {
                     Ref::Point(a) => points.contains(a),
                     Ref::Curve(a) => curves.contains(a),
-                    Ref::Mid(_) => false,
+                    Ref::Mid(_) | Ref::Tip(_) => false,
                 };
                 if !fits || copy.entities.contains_key(from) {
                     return Err(said(

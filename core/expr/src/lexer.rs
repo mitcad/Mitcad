@@ -393,21 +393,7 @@ mod tests {
 
     #[test]
     fn errors_have_positions() {
-        let e = lex("2 ** 3").unwrap_err();
-        assert_eq!(
-            (e.kind, e.span),
-            (ParseErrorKind::PowerOperator, Span::new(2, 4))
-        );
-        let e = lex("a = b").unwrap_err();
-        assert_eq!(
-            (e.kind, e.span),
-            (ParseErrorKind::SingleEquals, Span::new(2, 3))
-        );
-        let e = lex("1 + $").unwrap_err();
-        assert_eq!(
-            (e.kind, e.span),
-            (ParseErrorKind::UnexpectedChar('$'), Span::new(4, 5))
-        );
+        // The other errors' places: `parse_errors_have_byte_positions`.
         let e = lex("1 + €").unwrap_err();
         assert_eq!(e.span, Span::new(4, 7));
     }

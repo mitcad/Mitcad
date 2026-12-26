@@ -4,35 +4,48 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <exception>
 #include <limits>
 #include <map>
 #include <memory>
+#include <new>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepTools.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomConvert.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
+#include <GeomLib.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BoundedSurface.hxx>
 #include <Geom_Curve.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <Standard_Failure.hxx>
+#include <Standard_OutOfMemory.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -49,6 +62,8 @@
 #include "mitcad/geometry/tool.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "replace.hpp"
+#include "shell_cavity.hpp"
+#include "util.hpp"
 
 namespace mitcad::geometry::detail {
 namespace {
@@ -549,6 +564,212 @@ occ::handle<Geom_Surface> drafted_surface(const Shape& body, const Chain& chain,
   return surface;
 }
 
+// How far the rulings of a chain's drafted surface reach both ways: well
+// past the chain's faces, so that the faces around cut the surface
+// (Replace Face continues it further).
+double reach_of(const Shape& body, const Chain& chain) {
+  Bnd_Box box;
+  for (const int f : chain.faces) {
+    BRepBndLib::Add(body.face(f), box);
+  }
+  return box.IsVoid() ? 1.0 : 1.5 * std::sqrt(box.SquareExtent()) + 1.0;
+}
+
+// True when a face of one chain and a face of another share an edge: the
+// drafted faces meet at a corner, a sharp one (where their parting edges
+// continue each other smoothly they are one chain), as a pocket's walls
+// do (mitcad#6032).
+bool chains_meet(const Shape& body, const std::vector<Chain>& chains) {
+  std::map<int, std::size_t> chain_of;
+  for (std::size_t c = 0; c < chains.size(); ++c) {
+    for (const int f : chains[c].faces) {
+      chain_of.emplace(f, c);
+    }
+  }
+  for (int e = 0; e < body.edge_count(); ++e) {
+    const std::array<int, 2> at = body.edge_faces(e);
+    const auto a = chain_of.find(at[0]);
+    const auto b = chain_of.find(at[1]);
+    if (a != chain_of.end() && b != chain_of.end() && a->second != b->second) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A point inside the face (not on its edges); none where none is found.
+std::optional<gp_Pnt> point_inside(const TopoDS_Face& face) {
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+  const BRepAdaptor_Surface surface(face);
+  for (const int cells : {3, 8, 24}) {
+    for (int a = 0; a < cells; ++a) {
+      for (int b = 0; b < cells; ++b) {
+        const gp_Pnt2d uv(u0 + (u1 - u0) * (a + 0.5) / cells, v0 + (v1 - v0) * (b + 0.5) / cells);
+        if (inside.Perform(uv) == TopAbs_IN) {
+          return surface.Value(uv.X(), uv.Y());
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+// The place in `surfaces` of the surface the face lies on (a point inside
+// it within a micrometre, the nearest); -1 for none.
+int surface_of(const TopoDS_Face& face, const std::vector<occ::handle<Geom_Surface>>& surfaces) {
+  const std::optional<gp_Pnt> point = point_inside(face);
+  if (!point) {
+    return -1;
+  }
+  int best = -1;
+  double nearest = std::max(1.0e-6, 10.0 * BRep_Tool::Tolerance(face));
+  for (std::size_t i = 0; i < surfaces.size(); ++i) {
+    GeomAPI_ProjectPointOnSurf projection(*point, surfaces[i]);
+    if (projection.NbPoints() > 0 && projection.LowerDistance() < nearest) {
+      nearest = projection.LowerDistance();
+      best = static_cast<int>(i);
+    }
+  }
+  return best;
+}
+
+// A drafted surface continued along its chain past the chain's ends by the
+// rulings' reach, with matching tangents (the surface itself where it
+// closes on itself along the chain). Replace Face's continuation of a
+// target goes as far as the whole region and is checked against the
+// surface; where that check fails it gives the surface back as it is (the
+// reporter's pocket: the boss's round wall, a rational surface continued
+// 3711 mm along a 15 mm rim), the surface ends at the chain's corners, and
+// where the faces of two chains meet there and lean away from each other
+// (a pocket's walls drafted out of the pocket going down), the long walls'
+// surfaces met it nowhere and the region behind the boss's wall ran on
+// round its ends into the boss and out of the body (mitcad#6032,
+// mitcad#6385).
+occ::handle<Geom_Surface> along_chain(const occ::handle<Geom_Surface>& surface, double reach) {
+  occ::handle<Geom_BoundedSurface> longer = occ::down_cast<Geom_BoundedSurface>(surface->Copy());
+  if (longer.IsNull() || longer->IsUClosed() || longer->IsUPeriodic()) {
+    return surface;
+  }
+  for (const bool after : {false, true}) {
+    GeomLib::ExtendSurfByLength(longer, reach, 1, true, after);
+  }
+  return longer;
+}
+
+// The chains' faces drafted in one trim (mitcad#6032), where faces of
+// different chains meet at corners (a pocket's walls drafted from its rim):
+// each chain's surface continued past the chain's ends (as Replace Face
+// continues a target of one face), all of them taking the faces' places at
+// once, the region between closed by the faces around that are not
+// drafted, so that each drafted surface ends where it crosses its
+// neighbours'. One chain after another, each face met the faces drafted
+// before it as a neighbour, their free-form surfaces continued a second
+// time, and the continued surface of a face not drafted yet could run on
+// through the parting edge of one drafted before it (two walls on one
+// spline's surface, a boss between them): the trim found no region at the
+// face ("the target does not meet the body where the faces are"). The
+// surfaces are built on `body`, the faces replaced on `onto`; the drafted
+// faces keep their names as one chain after another names them.
+ShapePtr drafted_at_once(const std::string& feature, const Shape& body, const std::vector<Chain>& chains,
+                         const std::map<int, int>& face_of, const gp_Dir& pull, double angle, const Shape& onto) {
+  // The region the surfaces are continued through, as replace_by_slab
+  // takes it for a target of one face: the body and the surfaces, enlarged.
+  Bnd_Box around = box_of(onto.occt());
+  std::vector<TopoDS_Face> sheets;
+  for (const Chain& chain : chains) {
+    const double reach = reach_of(body, chain);
+    const occ::handle<Geom_Surface> surface = traced(
+        "parting: a drafted surface", [&] { return drafted_surface(body, chain, face_of, pull, angle, reach); });
+    sheets.push_back(BRepBuilderAPI_MakeFace(along_chain(surface, reach), Precision::Confusion()).Face());
+    around.Add(box_of(sheets.back()));
+  }
+  around.Enlarge(0.25 * std::max(1.0, std::sqrt(around.SquareExtent())));
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  std::vector<occ::handle<Geom_Surface>> surfaces;
+  std::vector<Shape::NamedFace> named;
+  for (std::size_t c = 0; c < sheets.size(); ++c) {
+    const TopoDS_Face continued =
+        traced("parting: a drafted surface continued", [&] { return continued_face(sheets[c], around); });
+    if (continued.IsSame(sheets[c])) {
+      shell_trace("parting: the drafted surface of chain " + std::to_string(c) +
+                  " could not be continued through the region; it reaches its rulings' reach past its chain's ends");
+    }
+    surfaces.push_back(BRep_Tool::Surface(continued));
+    builder.Add(compound, continued);
+    named.push_back({continued, NameList{"parting" + std::to_string(c)}});
+  }
+  const ShapePtr target = std::make_shared<Shape>(compound, named);
+  // The faces on the body as it is now, by their names, and each chain's
+  // names for its drafted faces.
+  std::vector<NameList> names(chains.size());
+  std::vector<int> now;
+  std::string first;
+  for (std::size_t c = 0; c < chains.size(); ++c) {
+    for (const int f : chains[c].faces) {
+      const std::string primary = primary_name(body, f);
+      if (primary.empty()) {
+        throw std::runtime_error("a face to draft has no name");
+      }
+      first = first.empty() ? primary : first;
+      for (const std::string& name : body.face_names(f)) {
+        if (std::find(names[c].begin(), names[c].end(), name) == names[c].end()) {
+          names[c].push_back(name);
+        }
+      }
+      for (const int index : onto.find_faces(primary)) {
+        if (!holds(now, index)) {
+          now.push_back(index);
+        }
+      }
+    }
+  }
+  if (now.empty()) {
+    throw std::runtime_error("a face to draft was lost before its draft");
+  }
+  const std::string marker = face_name(feature, "parting", first);
+  // The drafted surfaces cross at the corners and divide the region into
+  // several cells, handled together (mitcad#6822: the reported pocket's
+  // eight, each measured against the whole body and then joined one beside
+  // the other, took 7.5 to 8.6 s of the draft's 9.3 to 10.6 s; leaning the
+  // other way the walls give one cell).
+  const ShapePtr replaced =
+      replace_by_slab(onto, now, Tool::of_body(target), marker, true, false, false, false, true);
+  FaceNamer renamed(replaced->occt());
+  std::vector<bool> drafted(chains.size(), false);
+  TracedStep naming("parting: the drafted faces named");
+  for (int i = 0; i < replaced->face_count(); ++i) {
+    const NameList& own = replaced->face_names(i);
+    if (std::any_of(own.begin(), own.end(), [&](const std::string& name) { return name_matches(name, marker); })) {
+      const int c = surface_of(replaced->face(i), surfaces);
+      if (c < 0) {
+        throw std::runtime_error("a drafted face lies on none of the drafted surfaces");
+      }
+      drafted[static_cast<std::size_t>(c)] = true;
+      for (const std::string& kept : names[static_cast<std::size_t>(c)]) {
+        renamed.add(replaced->face(i), kept);
+      }
+    }
+    for (const std::string& name : own) {
+      if (!name_matches(name, marker)) {
+        renamed.add(replaced->face(i), name);
+      }
+    }
+  }
+  if (std::find(drafted.begin(), drafted.end(), false) != drafted.end()) {
+    throw std::runtime_error("the drafted surface does not meet the body where the faces are");
+  }
+  renamed.finish();
+  naming.done();
+  return renamed.shape();
+}
+
 } // namespace
 
 std::vector<PartingFace> parting_faces(const Shape& body, const DraftSpec& spec, const gp_Dir& pull) {
@@ -681,16 +902,21 @@ std::vector<PartingFace> parting_faces(const Shape& body, const DraftSpec& spec,
             "both faces at parting edge " + name + " lie on " + away +
                 " of it; give the face to draft in faces"));
       }
+      // One-sided with no faces given, the faces given name the one to draft
+      // (mitcad#5808): the refusals point to Faces, which One Side shows
+      // (Two Sides and Symmetric have none). A face that leaves the edge
+      // almost level (a top rising gently across a pocket's rim, beside the
+      // wall that falls away from it, mitcad#6032) lies on neither side.
+      const bool to_faces = !both && given.empty();
+      const std::string pick = to_faces ? "; pick the face to draft in Faces" : "";
+      const std::string give = to_faces ? "; give the face to draft in faces" : "";
       if (how_far[k] < kOnASide) {
         const std::string where = s < 0 ? "the other side" : "the pull side";
         throw std::invalid_argument(edge_error(
-            name, "no face beside an edge of the parting line lies on " + where + " of it",
-            "no face at parting edge " + name + " lies on " + where + " of it"));
+            name, "no face beside an edge of the parting line lies on " + where + " of it" + pick,
+            "no face at parting edge " + name + " lies on " + where + " of it" + give));
       }
       if (how_far[1 - k] >= kOnASide) {
-        // One-sided, the faces given name the one to draft (mitcad#5808).
-        const std::string pick = both ? "" : "; pick the face to draft in Faces";
-        const std::string give = both ? "" : "; give the face to draft in faces";
         throw std::invalid_argument(
             edge_error(name, "both faces beside an edge of the parting line lie on the drafted side of it" + pick,
                        "both faces at parting edge " + name + " lie on the drafted side of it" + give));
@@ -760,15 +986,38 @@ ShapePtr parting_draft_by_surfaces(const std::string& feature, const Shape& body
   std::map<int, int> face_of;
   const std::vector<Chain> chains = chains_of(body, faces, face_of);
   ShapePtr current = onto ? onto : std::make_shared<Shape>(body);
-  for (const Chain& chain : chains) {
-    // The rulings reach well past the chain's faces both ways, so that the
-    // faces around cut the surface (Replace Face continues it further).
-    Bnd_Box box;
-    for (const int f : chain.faces) {
-      BRepBndLib::Add(body.face(f), box);
+  // Faces of different chains that meet at corners: drafted in one trim
+  // (mitcad#6032); where that fails or gives an invalid body, one chain
+  // after another as before, whose refusal stands.
+  if (chains.size() > 1 && chains_meet(body, chains)) {
+    try {
+      const ShapePtr at_once = traced("parting: the faces drafted at once", [&] {
+        return drafted_at_once(feature, body, chains, face_of, pull, angle, *current);
+      });
+      if (traced("parting: the check of the faces drafted at once",
+                 [&] { return !check_finding(at_once->occt()); })) {
+        return at_once;
+      }
+      shell_trace("parting: the chains drafted at once at their corners give an invalid body; drafted one after "
+                  "another");
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::bad_alloc&) {
+      throw;
+    } catch (const Standard_OutOfMemory&) {
+      throw;
+    } catch (const Standard_Failure& failure) {
+      shell_trace(std::string("parting: the chains drafted at once at their corners failed (") +
+                  failure.what() + "); drafted one after another");
+    } catch (const std::exception& error) {
+      shell_trace(std::string("parting: the chains drafted at once at their corners failed (") + error.what() +
+                  "); drafted one after another");
     }
-    const double reach = box.IsVoid() ? 1.0 : 1.5 * std::sqrt(box.SquareExtent()) + 1.0;
-    const occ::handle<Geom_Surface> surface = drafted_surface(body, chain, face_of, pull, angle, reach);
+  }
+  for (const Chain& chain : chains) {
+    TracedStep step("parting: one chain drafted alone");
+    const occ::handle<Geom_Surface> surface =
+        drafted_surface(body, chain, face_of, pull, angle, reach_of(body, chain));
     const TopoDS_Face target_face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
     const std::string target_name = "parting";
     const ShapePtr target =
@@ -799,7 +1048,25 @@ ShapePtr parting_draft_by_surfaces(const std::string& feature, const Shape& body
       throw std::runtime_error("a face to draft was lost before its draft");
     }
     const std::string marker = face_name(feature, "parting", first);
-    const ShapePtr replaced = replace_by_slab(*current, now, Tool::of_face(target, target_name), marker);
+    ShapePtr replaced;
+    try {
+      replaced = replace_by_slab(*current, now, Tool::of_face(target, target_name), marker);
+    } catch (const NoRegion& failure) {
+      // Once more with the drafted surface continued along the chain past
+      // its ends and the neighbours on extrusions of curves that end
+      // continued along their curves (mitcad#6385: the boss's round wall
+      // of the reporter's pocket alone, drafted from its rim leaning into
+      // the material, between two walls on pieces of a sketch spline that
+      // end at its corners: nothing closed the region behind it there).
+      // Whatever builds the first time builds as before.
+      shell_trace(std::string("parting: ") + failure.what() +
+                  "; again with the surface continued past the chain's ends and the neighbours along their curves");
+      const TopoDS_Face longer_face =
+          BRepBuilderAPI_MakeFace(along_chain(surface, reach_of(body, chain)), Precision::Confusion()).Face();
+      const ShapePtr longer = std::make_shared<Shape>(
+          longer_face, std::vector<Shape::NamedFace>{{longer_face, NameList{target_name}}});
+      replaced = replace_by_slab(*current, now, Tool::of_face(longer, target_name), marker, true, false, false, true);
+    }
     FaceNamer renamed(replaced->occt());
     bool drafted = false;
     for (int i = 0; i < replaced->face_count(); ++i) {
@@ -819,6 +1086,7 @@ ShapePtr parting_draft_by_surfaces(const std::string& feature, const Shape& body
     }
     renamed.finish();
     current = renamed.shape();
+    step.done();
   }
   return current;
 }

@@ -9,8 +9,9 @@
 // (docs/libraries.md "Groups"); a search filters it. New Group… proposes
 // a group under the chosen one: while its name is typed, similar existing
 // groups (by name and synonyms, the Community tree's search) are offered
-// first. A place the Community tree does not have is a proposal: marked
-// so until the curators approve it.
+// first. A place the Community tree does not have, now or as a moved
+// group's earlier path (cloudlibrary::isCommunityPlace), is a proposal:
+// marked so until the curators approve it.
 //
 // Logs for the UI tests: "Group picker: <n> groups (<m> from the
 // Community)", "Group picker: similar to \"<text>\": <paths>" and "Group
@@ -48,8 +49,6 @@ class CloudCommunity;
 // MitCad Cloud is off or none is given.
 CommunityGroupsQuery communityGroupsQuery(CloudCommunity* cloud);
 
-// Whether `path` is a group of `groups` (names in any case).
-bool isCommunityPlace(const QString& path, const QList<cloudlibrary::Group>& groups);
 // The groups of the installed libraries as paths of names ("Wood/Boards"),
 // from the libraries' search, each once.
 QStringList installedGroupPaths();
@@ -64,8 +63,8 @@ public:
               QWidget* parent = nullptr);
   // The chosen place ("Fasteners/Screws"), "" none.
   QString chosen() const { return m_chosen; }
-  // The chosen place is not in the Community tree (a proposal), while the
-  // tree is known.
+  // The chosen place leads to no group of the Community tree (a proposal),
+  // while the tree is known.
   bool proposed() const;
 
 private:
@@ -75,6 +74,8 @@ private:
     bool community = false;
     bool proposal = false;
   };
+  // A group made here that the Community tree, once known, does not lead to.
+  bool isProposal(const Node& node) const;
   void addPath(const QString& path, bool local, bool community, bool proposal);
   void rebuild();
   void filter();

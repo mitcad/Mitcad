@@ -42,6 +42,8 @@
 #include "../src/skin.hpp"
 #include "check.hpp"
 #include "loft_outermost.hpp"
+#include "mitcad/geometry/loft.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/user_error.hpp"
 
 namespace test {

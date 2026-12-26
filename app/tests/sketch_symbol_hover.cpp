@@ -16,6 +16,10 @@
 // (tangentPairCurves) and its hover shows that pair alone, not the arc's
 // other tangency; a Tangent at a point, a handle's, a Smooth or one of a
 // curve the sketch lacks has no such pair.
+// Horizontal and Vertical between a point and the tip of a spline's tangent
+// handle (mitcad#6707): a symbol at each of the two, the tip by its handle's
+// id, not at the spline and its fit point; any other constraint at its refs;
+// a Coincident of a tip says that it holds one.
 #include "UnitTests.hpp"
 #include "sketch/SketchModel.hpp"
 #include "sketch/SymbolHover.hpp"
@@ -259,6 +263,26 @@ void otherRelations() {
   CHECK(of(model, "k37") == listOf({"p11"}));
 }
 
+void handleTips() {
+  QJsonObject level;
+  level.insert(QStringLiteral("a"), QStringLiteral("p3"));
+  level.insert(QStringLiteral("b"), QStringLiteral("c30:p32:after"));
+  const ConstraintData tip = constraint("k60", "horizontal_points", {"p3", "c30", "p32"}, level);
+  CHECK(symbolPlaces(tip) == listOf({"p3", "c30:p32:after"}));
+  CHECK(!tip.holdsTip());
+  QJsonObject points;
+  points.insert(QStringLiteral("a"), QStringLiteral("p3"));
+  points.insert(QStringLiteral("b"), QStringLiteral("p4"));
+  CHECK(symbolPlaces(constraint("k61", "vertical_points", {"p3", "p4"}, points)) == listOf({"p3", "p4"}));
+  CHECK(symbolPlaces(constraint("k62", "parallel", {"c5", "c10"})) == listOf({"c5", "c10"}));
+  QJsonObject held;
+  held.insert(QStringLiteral("point"), QStringLiteral("p11"));
+  held.insert(QStringLiteral("entity"), QStringLiteral("c30:p32:before"));
+  CHECK(constraint("k63", "coincident", {"p11", "c30", "p32"}, held).holdsTip());
+  held.insert(QStringLiteral("entity"), QStringLiteral("c5"));
+  CHECK(!constraint("k64", "coincident", {"p11", "c5"}, held).holdsTip());
+}
+
 void nothing() {
   const SketchModel model = sketch();
   // A dimension's value is not a symbol: nothing (its hover is as it was).
@@ -275,6 +299,7 @@ int sketchSymbolHoverTests() {
   reported();
   fixedAndJoints();
   otherRelations();
+  handleTips();
   nothing();
   return failures;
 }

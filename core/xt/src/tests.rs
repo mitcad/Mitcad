@@ -1132,3 +1132,64 @@ fn an_sp_curve_gets_the_points_its_surface_needs() {
         assert!(off <= 1e-3, "{i}: {off}");
     }
 }
+
+/// The attributes another format gives a body and its faces, read by their
+/// names, and the face each belongs to (mitcad#6766).
+#[test]
+fn a_body_s_and_a_face_s_attributes_read() {
+    use crate::convert::{Attribute, attributes};
+    let of = |name: &str, ints: &[i64], reals: &[f64], text: &str| Attribute {
+        name: name.into(),
+        ints: ints.to_vec(),
+        reals: reals.to_vec(),
+        text: text.into(),
+    };
+    let body = [
+        of("OWN/ID", &[], &[3.0, 1.0], "TEXT 86"),
+        of("OWN/STYLE", &[2, -7, 0], &[], ""),
+    ];
+    let face = [of("OWN/STYLE", &[2, 9, 0], &[], "")];
+    let data = testdata::cube_with_attributes(0.01, true, &body, &face);
+    let file = XtFile::read(&data).unwrap();
+    let read = bodies(&file, &Options::default());
+    assert_eq!(read.len(), 1);
+    assert_eq!(attributes(file.node(read[0].node).unwrap()), body);
+    assert_eq!(read[0].face_nodes.len(), read[0].body.faces.len());
+    let with: Vec<usize> = read[0]
+        .face_nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| attributes(file.node(**n).unwrap()) == face)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(with, [1]);
+}
+
+/// A surface body of one face: its square's four lines and corners.
+#[test]
+fn a_square_surface_body_converts() {
+    let data = testdata::square_with_attributes(0.02, &[]);
+    let file = XtFile::read(&data).unwrap();
+    let read = bodies(&file, &Options::default());
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].kind, BodyKind::Sheet);
+    assert!(read[0].issues.is_empty(), "{:?}", read[0].issues);
+    assert_eq!(read[0].body.faces.len(), 1);
+    assert_eq!(read[0].body.edges.len(), 4);
+    assert_eq!(read[0].check.open_loops, 0);
+    let (lo, hi) = read[0].geometry_box.expect("a box");
+    assert!(near(lo[0], 0.0) && near(hi[0], 20.0) && near(hi[1], 20.0) && near(hi[2], 0.0));
+}
+
+/// Whether the changes beside a partition lead back from it, so that the
+/// partition is the last state (mitcad#6766).
+#[test]
+fn a_partition_s_changes_say_which_way_they_lead() {
+    use crate::read::deltas_lead_back;
+    assert_eq!(deltas_lead_back(&Writer::deltas(true)), Ok(true));
+    assert_eq!(deltas_lead_back(&Writer::deltas(false)), Ok(false));
+    // Cut short, or no changes at all: an error, not an answer.
+    let whole = Writer::deltas(true);
+    assert!(deltas_lead_back(&whole[..whole.len() - 20]).is_err());
+    assert!(deltas_lead_back(&testdata::cube(0.01, true)).is_err());
+}

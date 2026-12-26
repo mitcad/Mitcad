@@ -1,0 +1,151 @@
+# The model's lowest layer into core/model-leaves (mitcad#6408; README.md). Read by move.py.
+crate model-leaves
+way lower
+describe Tables, meshes and profiles below the MitCad model's core
+doc The model's lowest layer (mitcad#6408): mesh and point cloud tools, materials,
+doc print profiles and libraries, stored tables and parameter tables, the tables
+doc and profiles of gears, pulleys, shafts, threads, holes and bearings, and the
+doc curvature comb. Nothing here knows a document or a feature. `mitcad-model`
+doc re-exports every module at its old path (`mitcad_model::mesh_tools`, ...), so
+doc its users name them as before.
+# small items that both sides use
+extract library.rs::SupplierPart -> supplier_part.rs | use serde::{Deserialize, Serialize};
+extract sheet.rs::SheetReferenceSide -> sheet_side.rs | use serde::{Deserialize, Serialize};
+extract print_files/mod.rs::hex_rgb,hex_alpha,filament_appearance,plastic_appearance,own_colour_id -> print_colour.rs | use mitcad_model_base::appearance::{Appearance, library_appearance}; | use mitcad_print_keys as print_keys;
+extract features/shaft_groove.rs::mm -> length_text.rs
+# the plain 2D geometry is below the sketch: the crate compiles beside it
+replace mitcad_sketch::geometry => mitcad_geom2d::geometry
+replace mitcad_sketch::bspline => mitcad_geom2d::bspline
+replace crate::sketch::bspline => mitcad_geom2d::bspline
+replace pub use crate::exchange::TriangleMesh => pub use mitcad_model_base::exchange::TriangleMesh
+# matches by name only: std's OpenOptions::create_new
+free file/project.rs::.create_new
+dep mitcad-model-base = { path = "../model-base" } | The kernel's data (meshes, curves), appearances, parameters, properties.
+dep mitcad-geom2d = { path = "../geom2d" } | Plane curves (the curvature comb) and the fits' B-spline helpers.
+dep mitcad-vec3 = { path = "../vec3" } | Vector helpers on [f64; 3] and [f64; 2].
+dep mitcad-expr = { path = "../expr" } | Expressions and units in tables and parameter lists.
+dep mitcad-print-keys = { path = "../print-keys" } | The print settings' keys of materials and print profiles.
+dep mitcad-3mf = { path = "../3mf" } | The slicers' numbers of support marks.
+dep mitcad-fea = { path = "../fea" } | The check of a material's S-N curve.
+dep mitcad-appinfo = { path = "../appinfo" } | The program's name in STL files.
+dep serde.workspace = true
+dep serde_json.workspace = true
+dev mitcad-model-testkit = { path = "../model-testkit" } | The tests' own temporary folders.
+dev mitcad-test-time = { path = "../test-time" } | The time scale of a slower machine (mitcad#2683).
+reads tools/libraries/profiles/linear-belts.json
+data built_in_materials.json
+data elongation.json
+data hole_sizes.json
+data max_service_temperature.json
+data poissons_ratio.json
+data shaft_grooves.json
+data specific_heat.json
+data tensile_strength.json
+data tensile_strength_xy.json
+data tensile_strength_z.json
+data thermal_conductivity.json
+data thermal_expansion.json
+data threads.json
+data wood_materials.json
+data yield_strength.json
+data youngs_modulus.json
+data youngs_modulus_z.json
+# tests declared in lib.rs that need only what moves
+test print_analysis_tests.rs
+test material_values_tests.rs
+test assembly_path_tests.rs
+test surface_analysis_tests.rs
+test accessibility_tests.rs
+file accessibility.rs
+file assembly_cut.rs
+file assembly_path.rs
+file curvature_comb.rs
+file drawing/custom_table_def.rs
+file drawing/edge_break_def.rs
+file drawing/hatch_def.rs
+file drawing/tables_def.rs
+file drawing/text_style.rs
+file dressup_record.rs
+file exchange/edges.rs
+file exchange/orient.rs
+file exchange/stl.rs
+file features/bearing_sizes.rs
+file features/cell_grid/plan.rs
+file features/drives.rs
+file features/envelope/wrap.rs
+file features/gear_profile.rs
+file features/gear_profile/crown.rs
+file features/gear_profile/cycloid.rs
+file features/gear_profile/hypocycloid.rs
+file features/gear_profile/lantern.rs
+file features/gear_profile/spherical.rs
+file features/gear_profile/worm.rs
+file features/hole_sizes.rs
+file features/hole_sizes/rivet_nut.rs
+file features/kerf_cuts/layout.rs
+file features/measured_parameter/boundary.rs
+file features/mesh_convert/faceted.rs
+file features/mesh_convert/faceted_detail.rs
+file features/mesh_convert/outline.rs
+file features/mesh_convert/validity.rs
+file features/pulley_profile.rs
+file features/shaft_groove/tables.rs
+file features/shaft_spline/profile.rs
+file features/thread_table.rs
+file features/tool_curves.rs
+file file/part_numbering.rs
+file material.rs
+file material_dataset.rs
+file material_exchange.rs
+file material_rubber.rs
+file material_units.rs
+file measure_axes.rs
+file mesh_tools/align.rs
+file mesh_tools/bvh.rs
+file mesh_tools/check.rs
+file mesh_tools/collapse.rs
+file mesh_tools/decimate.rs
+file mesh_tools/fit.rs
+file mesh_tools/flat_pieces.rs
+file mesh_tools/mod.rs
+file mesh_tools/offset.rs
+file mesh_tools/offset_field.rs
+file mesh_tools/plane_cut.rs
+file mesh_tools/print_regions.rs
+file mesh_tools/region.rs
+file mesh_tools/relief.rs
+file mesh_tools/repair.rs
+file mesh_tools/section.rs
+file mesh_tools/segment.rs
+file mesh_tools/smooth.rs
+file mesh_tools/support_marks.rs
+file order_list.rs
+file parameter_forms.rs
+file parameter_groups.rs
+file parameters_csv.rs
+file point_cloud_files.rs
+file point_cloud_store.rs
+file point_cloud_tools/filter.rs
+file point_cloud_tools/kd.rs
+file point_cloud_tools/matching.rs
+file point_cloud_tools/mod.rs
+file point_cloud_tools/reconstruct.rs
+file point_cloud_tools/terrain.rs
+file print_analysis.rs
+file print_files/filaments.rs
+file print_files/installed.rs
+file print_files/source.rs
+file print_fits.rs
+file print_library.rs
+file print_profile.rs
+file print_purge.rs
+file sheet/allowance_table.rs
+file sheet/bead.rs
+file sheet/process.rs
+file sheet/punch.rs
+file supplier_shops.rs
+file surface_analysis.rs
+file tables.rs
+file tables_csv.rs
+file thread_library.rs
+file thread_recognition.rs

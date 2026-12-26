@@ -396,10 +396,16 @@ fn a_member_lying_on_a_plane_rests_on_it_and_one_standing_is_unchanged() {
         let end_a = placed(&doc, occurrence(&m)).apply_point([0.0; 3]);
         assert!(same(preview_origin(&shown), end_a), "{lie}: {shown}");
     }
-    // On the XY plane picked, from the click, the same.
-    for (lie, high, y) in [("flat", 48.0, 1000.0), ("edge", 98.0, 1500.0)] {
+    // On the XY plane picked, from the click, the same: flat along X, on
+    // edge along Y.
+    for (lie, high, at, axis) in [
+        ("flat", 48.0, [0.0, 1000.0, 0.0], 0),
+        ("edge", 98.0, [1500.0, 1000.0, 0.0], 1),
+    ] {
+        let mut direction = [0.0; 3];
+        direction[axis] = 1.0;
         let fields = json!({"part": {"source": "S1"},
-            "at": {"geometry": "xy", "point": [0.0, y, 0.0], "direction": [1.0, 0.0, 0.0]},
+            "at": {"geometry": "xy", "point": at, "direction": direction},
             "lie": lie, "length": 1000});
         let shown = preview(&doc, &fields);
         let m = place(&mut doc, fields);
@@ -408,7 +414,7 @@ fn a_member_lying_on_a_plane_rests_on_it_and_one_standing_is_unchanged() {
         let b = body(&doc, &m);
         assert!(near(b.min[2], 0.0) && near(b.max[2], high), "{lie}: {b:?}");
         assert!(
-            near(b.min[0], 0.0) && near(b.max[0], 1000.0),
+            near(b.min[axis], at[axis]) && near(b.max[axis], at[axis] + 1000.0),
             "{lie}: {b:?}"
         );
         let end_a = placed(&doc, occurrence(&m)).apply_point([0.0; 3]);

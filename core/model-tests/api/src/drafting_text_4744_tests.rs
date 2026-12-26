@@ -147,7 +147,12 @@ fn texts_multileaders_and_tables_are_one_undo_step_each() {
     typed(&mut doc, "mld");
     typed(&mut doc, "0,0");
     typed(&mut doc, "10,10");
-    typed(&mut doc, "Weld here");
+    let r = typed(&mut doc, "Weld here");
+    assert_eq!(r["ended"], "finished", "{r}");
+    assert_eq!(
+        undo_label(&doc),
+        "Multileader in the model space of Drawing1"
+    );
 
     typed(&mut doc, "tb");
     typed(&mut doc, "50,50");
@@ -156,11 +161,21 @@ fn texts_multileaders_and_tables_are_one_undo_step_each() {
     typed(&mut doc, "A");
     let r = typed(&mut doc, "B");
     assert_eq!(r["ended"], "finished", "{r}");
+    assert_eq!(undo_label(&doc), "Table in the model space of Drawing1");
 
+    let kinds = |e: &[Value]| -> Vec<String> {
+        e.iter()
+            .map(|e| e["type"].as_str().unwrap().to_owned())
+            .collect()
+    };
     let e = entities(&doc);
-    let kinds: Vec<&str> = e.iter().map(|e| e["type"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["MTEXT", "MULTILEADER", "ACAD_TABLE"], "{e:?}");
+    assert_eq!(kinds(&e), ["MTEXT", "MULTILEADER", "ACAD_TABLE"], "{e:?}");
     assert_eq!(e[0]["text"], "First line\\Psecond");
+    // One undo takes back the whole table, one more the multileader.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(kinds(&entities(&doc)), ["MTEXT", "MULTILEADER"]);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(kinds(&entities(&doc)), ["MTEXT"]);
 
     // Edit Text changes the multiline text, one undo step.
     typed(&mut doc, "ed");

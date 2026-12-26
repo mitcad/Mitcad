@@ -16,6 +16,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 
 namespace {
@@ -138,19 +139,18 @@ int agentFolderTests() {
   mitcad::mcp::setRunAgentFolders({});
   // No folder (mitcad#732): the reason names the window as the platform
   // does, and no command-line option.
-  if (mitcad::mcp::agentFolders().isEmpty()) {
-    CHECK(agentDesignPath(QStringLiteral("x.mitcad"), true, false, reason).isEmpty());
+  CHECK(mitcad::mcp::agentFolders().isEmpty());
+  CHECK(agentDesignPath(QStringLiteral("x.mitcad"), true, false, reason).isEmpty());
 #ifdef Q_OS_MACOS
-    CHECK(reason.contains(QStringLiteral("Settings › AI Assistants")));
+  CHECK(reason.contains(QStringLiteral("Settings › AI Assistants")));
 #else
-    CHECK(reason.contains(QStringLiteral("Preferences › AI Assistants")));
+  CHECK(reason.contains(QStringLiteral("Preferences › AI Assistants")));
 #endif
-    CHECK(!reason.contains(QStringLiteral("--mcp-folder")));
-  }
+  CHECK(!reason.contains(QStringLiteral("--mcp-folder")));
 
   // Preferences › AI Assistants (mitcad#727): the list named for assistive
-  // technology also while empty, Add… (a folder chooser) and Remove, no
-  // typed field; the folders chosen are the list's.
+  // technology also while empty, Add… (a folder chooser), no typed field;
+  // the folders chosen are the list's, at first the saved ones.
   {
     mitcad::mcp::AgentPreferencesBox box;
     auto* list = box.findChild<QListWidget*>(QStringLiteral("agentFolders"));
@@ -159,7 +159,11 @@ int agentFolderTests() {
     // On macOS a + button, its words its accessible name.
     CHECK(add != nullptr && (add->text() == QStringLiteral("Add…") || add->accessibleName() == QStringLiteral("Add…")));
     CHECK(box.findChildren<QLineEdit*>().isEmpty());
-    CHECK(box.chosen() == mitcad::mcp::savedAgentFolders());
+    CHECK(box.chosen().isEmpty());
+    const QStringList saved{allowed, allowed + QStringLiteral("/sub")};
+    mitcad::mcp::saveAgentFolders(saved);
+    CHECK(mitcad::mcp::AgentPreferencesBox().chosen() == saved);
+    mitcad::mcp::saveAgentFolders({});
   }
   return failures;
 }

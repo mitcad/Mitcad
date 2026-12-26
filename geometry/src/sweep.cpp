@@ -3675,7 +3675,7 @@ bool loops_meet_on_the_way(const Shape& solid, int near, const gp_Pln& neutral, 
 // (mitcad#4778: which step a slow taper is in).
 class TaperTrace {
 public:
-  TaperTrace() : m_on(std::getenv("MITCAD_TAPER_TRACE") != nullptr), m_start(std::chrono::steady_clock::now()) {}
+  TaperTrace() : m_on(asked()), m_start(std::chrono::steady_clock::now()) {}
 
   void step(const char* what) const {
     if (m_on) {
@@ -3686,6 +3686,21 @@ public:
   }
 
 private:
+  // Whether MITCAD_TAPER_TRACE is set.
+  static bool asked() {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_TAPER_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_TAPER_TRACE") != nullptr;
+#endif
+  }
+
   bool m_on;
   std::chrono::steady_clock::time_point m_start;
 };
@@ -4524,9 +4539,6 @@ gp_Pln target_plane(const Target& target, const gp_Dir& along) {
   return gp_Pln(plane.Location().Translated(gp_Vec(normal) * target.offset), normal);
 }
 
-namespace {
-
-// A plane, or a planar face continued past its edges.
 bool is_planar_target(const Target& target) {
   if (target.kind == Target::Kind::Plane) {
     return true;
@@ -4536,6 +4548,8 @@ bool is_planar_target(const Target& target) {
   }
   return reference_plane(target_faces(target).front()).has_value();
 }
+
+namespace {
 
 // How far the target lies ahead of the start (whose bounds are `start`)
 // along `along`: a plane (or an extended planar face), its farthest

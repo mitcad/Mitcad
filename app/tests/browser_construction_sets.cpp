@@ -210,6 +210,11 @@ void withSets() {
   const Rows after = rowsOf(panel);
   CHECK(!after.byPath.value(QStringLiteral("Root/Guides")).node.active);
   CHECK(after.children.value(QStringLiteral("Root/Guides")).size() == 4);
+  if (tree != nullptr) {
+    const QList<QTreeWidgetItem*> guideRows =
+        tree->findItems(QStringLiteral("Guides"), Qt::MatchExactly | Qt::MatchRecursive, 0);
+    CHECK(guideRows.size() == 1 && !guideRows.first()->font(0).bold());
+  }
 }
 
 void hiddenFolderStays() {

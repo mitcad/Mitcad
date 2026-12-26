@@ -296,6 +296,7 @@ fn box_font(text: &str) -> TextGlyphs {
     };
     TextGlyphs {
         cap_height: 1.0,
+        strokes: false,
         glyphs: text
             .chars()
             .map(|c| match c {
@@ -1463,4 +1464,39 @@ fn a_slanted_cut_whose_corner_lies_a_nanometre_off_is_matched_too() {
     holes.sort_by(f64::total_cmp);
     assert_eq!(holes.len(), 2, "{areas:?}");
     assert!(near(holes[0], 2.0) && near(holes[1], 4.0), "{holes:?}");
+}
+
+/// A single-line font's letter, its strokes drawn out and back: once, as
+/// wide as the text's pen, and no area of an outline.
+#[test]
+fn a_single_line_font_is_drawn_with_the_texts_pen() {
+    let stroke = |points: &[P2]| -> Vec<Vec<P2>> {
+        let out = points.windows(2).map(|w| vec![w[0], w[1]]);
+        let back = points.windows(2).rev().map(|w| vec![w[1], w[0]]);
+        out.chain(back).collect()
+    };
+    let font = TextGlyphs {
+        cap_height: 0.7,
+        strokes: true,
+        glyphs: vec![GlyphOutline {
+            advance: 0.5,
+            // An L: 0.7 em down and 0.3 along.
+            contours: vec![stroke(&[[0.0, 0.7], [0.0, 0.0], [0.3, 0.0]])],
+        }],
+    };
+    let mut t = board_text("L", [1.0, 1.0], HAlign::Left, VAlign::Bottom);
+    t.face = Some("Lines".to_owned());
+    t.thickness = 0.2;
+    let areas = text_areas(&t, &font);
+    assert_eq!(areas.len(), 2, "{areas:?}");
+    // The em 1.4 heights: 0.98 up and 0.42 along, half the pen round them.
+    let [lo, hi] = bounds(&areas);
+    let size = [hi[0] - lo[0], hi[1] - lo[1]];
+    // (Bounds of points along the round ends.)
+    assert!(
+        (size[0] - 0.62).abs() < 0.01 && (size[1] - 1.18).abs() < 0.01,
+        "{size:?}"
+    );
+    t.knockout = true;
+    assert_eq!(knockout(&t, &font).unwrap().letters.len(), 2);
 }

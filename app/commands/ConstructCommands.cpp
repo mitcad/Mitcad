@@ -26,6 +26,7 @@
 #include "CommandSupport.hpp"
 #include "FramePicks.hpp"
 #include "PlaceInputs.hpp"
+#include "SketchNormal.hpp"
 #include "SpatialPaths.hpp"
 
 namespace mitcad {
@@ -263,38 +264,30 @@ bool keepTouch(QJsonObject& report, CommandState& state) {
 }
 
 // A construction plane's normal in its preview (mitcad#2048): a short arrow
-// along the previewed plane's normal, Reverse Normal included, towards a
-// corner of the drawn plane, clear of the Distance arrow at its middle. The
-// plane is drawn without a front or a back, so the marker is what shows
-// Reverse Normal.
+// along the previewed plane's normal, Reverse Normal included, from the
+// plane's origin (mitcad#6564, GitHub mitcad/Mitcad#1910: at a corner of the
+// drawn rectangle, which is fitted to what the plane is made from, its place
+// read as random). The plane is drawn without a front or a back, so the
+// marker is what shows Reverse Normal. Left out where the command's own
+// arrow shows the normal there: Offset Plane's Distance, a tangent plane's
+// Offset.
 std::vector<PreviewMarker> planeNormalMarker(const QJsonObject& report) {
   const QJsonObject datum = report.value(QStringLiteral("datum")).toObject();
-  if (datum.value(QStringLiteral("type")).toString() != QStringLiteral("plane")) {
+  if (datum.value(QStringLiteral("type")).toString() != QStringLiteral("plane") ||
+      datum.value(QStringLiteral("origin")).toArray().size() != 3) {
     return {};
   }
   const gp_Vec normal = vectorOf(datum.value(QStringLiteral("normal")));
   if (normal.Magnitude() < 1e-9) {
     return {};
   }
-  gp_Pnt at = pointOf(datum.value(QStringLiteral("origin")));
-  const QJsonObject rect =
-      datum.value(QStringLiteral("drawn")).toObject().value(QStringLiteral("rect")).toObject();
-  if (!rect.isEmpty()) {
-    const gp_Vec x = vectorOf(rect.value(QStringLiteral("x_axis")));
-    const gp_Vec y = vectorOf(rect.value(QStringLiteral("y_axis")));
-    const double width = rect.value(QStringLiteral("width")).toDouble();
-    const double height = rect.value(QStringLiteral("height")).toDouble();
-    at = pointOf(rect.value(QStringLiteral("center")));
-    if (x.Magnitude() > 1e-9 && y.Magnitude() > 1e-9 && std::isfinite(width) && std::isfinite(height)) {
-      at.Translate(x.Normalized() * (0.35 * width) + y.Normalized() * (0.35 * height));
-    }
-  }
   PreviewMarker marker;
   marker.label = QStringLiteral("normal");
-  marker.point = at;
+  marker.point = pointOf(datum.value(QStringLiteral("origin")));
   marker.direction = gp_Dir(normal);
-  // Captioned Plane normal (mitcad#3895, GitHub mitcad/Mitcad#1195): a
-  // dark arrow that takes no drag says what it is, so that it is not read
+  marker.unlessArrow = true;
+  // Captioned Plane normal (mitcad#3895, GitHub mitcad/Mitcad#1195): an
+  // arrow that takes no drag says what it is, so that it is not read
   // as a handle that does not work. The log keeps "normal".
   marker.captioned = true;
   marker.caption = QObject::tr("Plane normal");
@@ -645,13 +638,33 @@ void keep2dPathDirection(const QJsonValue& path, CommandState& state, const QStr
   state.setObject(key + QStringLiteral("_direction"), keptDirection(parts));
 }
 
+// Where the occurrence at `path` places its component in the design; the
+// identity for the root's empty path and for one that leads nowhere.
+gp_Trsf placementAt(const QString& path, const CommandContext& context) {
+  if (path.isEmpty()) {
+    return gp_Trsf();
+  }
+  try {
+    return occurrenceWorldIn(componentsOf(context).value(QStringLiteral("occurrences")).toArray(), path)
+        .value_or(gp_Trsf());
+  } catch (const std::exception&) {
+    return gp_Trsf();
+  }
+}
+
+// The normal of `plane` as the view shows it beside `pick`, the geometry a
+// Construct command is about (mitcad#6581; below, after DatumHome).
+std::optional<gp_Dir> normalBeside(const SelectionItem& plane, const SelectionItem& pick, const CommandState& state,
+                                   const CommandContext& context);
+
 // Tangent Plane's reference plane at first (mitcad#446): the origin plane
 // whose normal, turned onto the face's axis at right angles, points closest
 // to the clicked point, so that angle 0 (180 deg when it points away from
 // it) gives the plane touching the face there. An origin plane at right
-// angles to the axis cannot be the reference. The click is in the face's
-// component's coordinates, the axis in the model's: the same for a body of
-// the design itself.
+// angles to the axis cannot be the reference. All compared in the design,
+// where the face is seen (mitcad#6581): the axis is read there, the click
+// is in the face's component's coordinates and the origin planes in the
+// datum's component's.
 void tangentReference(const SelectionItem& item, CommandState& state, const CommandContext& context) {
   const QString plane = QStringLiteral("plane");
   if (!item.at || !state.items(plane).isEmpty()) {
@@ -662,7 +675,9 @@ void tangentReference(const SelectionItem& item, CommandState& state, const Comm
     return;
   }
   const gp_Vec along(axis->second);
-  gp_Vec towards(axis->first, gp_Pnt((*item.at)[0], (*item.at)[1], (*item.at)[2]));
+  const gp_Pnt clicked =
+      gp_Pnt((*item.at)[0], (*item.at)[1], (*item.at)[2]).Transformed(placementAt(item.occurrence, context));
+  gp_Vec towards(axis->first, clicked);
   towards -= along * towards.Dot(along);
   if (towards.Magnitude() < 1e-9) {
     return;
@@ -672,11 +687,11 @@ void tangentReference(const SelectionItem& item, CommandState& state, const Comm
   double closest = 0.0;
   for (const char* origin : {"xy", "xz", "yz"}) {
     const SelectionItem candidate = itemOf(QString::fromLatin1(origin), context);
-    const auto frame = frameOf(candidate, context);
-    if (!frame) {
+    const std::optional<gp_Dir> facing = normalBeside(candidate, item, state, context);
+    if (!facing) {
       continue;
     }
-    gp_Vec normal(frame->normal);
+    gp_Vec normal(*facing);
     normal -= along * normal.Dot(along);
     if (normal.Magnitude() < 1e-6) {
       continue;
@@ -690,6 +705,8 @@ void tangentReference(const SelectionItem& item, CommandState& state, const Comm
   if (!best.isValid()) {
     return;
   }
+  // Where the view draws the origin, as a click on the plane gives it.
+  best.occurrence = context.originDrawnAt();
   state.setItems(plane, {best});
   // The side of the face, unless an angle was typed.
   const QString angle = QStringLiteral("angle");
@@ -703,11 +720,12 @@ void tangentReference(const SelectionItem& item, CommandState& state, const Comm
 }
 
 // Geometry of other components (mitcad#1029): the datum is made in its
-// component (an edited datum's own, else the active one), seen at that
-// component's first occurrence (where the view shows the finished datum),
-// or at the occurrence an edited datum's links were made at while it still
-// places the component. A face, edge or vertex picked in an occurrence of
-// another component is linked from there (the model's `links`, reference/construction-measure.md
+// component (an edited datum's own, else the active one), seen where the
+// view shows the finished datum (seenOccurrence(): the component's first
+// shown occurrence, mitcad#6471), or at the occurrence an edited datum's
+// links were made at while it still places the component. A face, edge or
+// vertex picked in an occurrence of another component is linked from there
+// (the model's `links`, reference/construction-measure.md
 // "construction_plane, construction_axis, construction_point"), so that the
 // other component need not be activated.
 struct DatumHome {
@@ -739,13 +757,7 @@ DatumHome homeOf(const CommandState& state, const CommandContext& context) {
     home.occurrence = target;
     return home;
   }
-  bool found = false;
-  eachOccurrence(context, [&home, &found](const QJsonObject& node, const QString& at) {
-    if (!found && str(node, "component") == home.component) {
-      home.occurrence = at;
-      found = true;
-    }
-  });
+  home.occurrence = seenOccurrence(home.component, context);
   return home;
 }
 
@@ -788,6 +800,33 @@ bool onDatumOrSketch(const SelectionItem& item) {
          item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint || isFeatureCurve(item);
 }
 
+// A plane datum's frame is in its component's coordinates (frameOf), a
+// pick's axis and middle where its occurrence places it in the design. The
+// datum's component's own planes (its origin planes too) are turned as the
+// pick is seen: by the pick's occurrence when that places the component,
+// else by the one the pick is linked to (homeOf). Another component's plane
+// is turned by the occurrence it is linked from. A face is read in the
+// design already.
+std::optional<gp_Dir> normalBeside(const SelectionItem& plane, const SelectionItem& pick, const CommandState& state,
+                                   const CommandContext& context) {
+  const std::optional<PlaneFrame> frame = frameOf(plane, context);
+  if (!frame) {
+    return std::nullopt;
+  }
+  if (plane.kind == SelectKind::Face) {
+    return frame->normal;
+  }
+  const DatumHome home = homeOf(state, context);
+  const QString component = planeComponent(plane, context); // empty: an origin plane
+  QString seenAt = home.occurrence;
+  if (!component.isEmpty() && component != home.component) {
+    seenAt = linkSource(plane, component, context);
+  } else if (occurrenceComponent(pick.occurrence, context) == home.component) {
+    seenAt = pick.occurrence;
+  }
+  return frame->normal.Transformed(placementAt(seenAt, context));
+}
+
 // A construction plane, axis or point (mitcad#1035), or a sketch curve or
 // point (mitcad#1039), of another component than the datum's: a link for
 // its feature (the datum's, or the sketch) into `datumLinks` (the model's
@@ -818,19 +857,7 @@ void addDatumRefLink(QJsonObject& datumLinks, const SelectionItem& item, const D
   if (component == home.component) {
     return;
   }
-  // The pick's occurrence while it places the datum's component, else the
-  // component's first one (where the view shows its datums).
-  QString source = item.occurrence;
-  if (occurrenceComponent(source, context) != component) {
-    source.clear();
-    bool found = component == QStringLiteral("C0");
-    eachOccurrence(context, [&component, &source, &found](const QJsonObject& node, const QString& at) {
-      if (!found && str(node, "component") == component) {
-        source = at;
-        found = true;
-      }
-    });
-  }
+  const QString source = linkSource(item, component, context);
   QJsonObject link;
   if (!source.isEmpty()) {
     link.insert(QStringLiteral("source"), source);
@@ -919,20 +946,23 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
         if (items.isEmpty()) {
           return std::nullopt;
         }
-        const auto frame = frameOf(items.first(), context);
+        const auto normal = normalBeside(items.first(), items.first(), state, context);
         const auto center = centerOf(items, context);
-        if (!frame || !center) {
+        if (!normal || !center) {
           return std::nullopt;
         }
-        return arrow(*center, frame->normal);
+        return arrow(*center, *normal);
       });
     } else if (field.kind == Field::Offset) {
       // An arrow along the plane's normal from where it touches the face,
-      // as Offset Plane's distance has (mitcad#1779).
-      input.withManipulator([](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
+      // as Offset Plane's distance has (mitcad#1779). In the coordinates of
+      // the report's datum: the session places it where the view shows the
+      // previewed plane, as the plane's normal marker (mitcad#6579).
+      input.withPreviewManipulator([](const CommandState& state, const CommandContext&,
+                                      const QJsonObject& report) -> std::optional<Manipulator> {
         const QJsonObject touch = state.object(kTouch);
-        if (touch.isEmpty()) {
-          return std::nullopt; // no preview shown yet
+        if (touch.isEmpty() || !report.contains(QStringLiteral("datum"))) {
+          return std::nullopt; // no preview shown
         }
         const gp_Vec normal = vectorOf(touch.value(QStringLiteral("normal")));
         if (normal.Magnitude() < 1e-9) {
@@ -943,11 +973,13 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
       def.previewReported = keepTouch;
     } else if (field.kind == Field::Angle && type == QStringLiteral("perpendicular_at_point")) {
       // A ring about the face's normal where the plane stands on the face,
-      // angle 0 along the reference (mitcad#2111).
-      input.withManipulator([](const CommandState& state, const CommandContext&) -> std::optional<Manipulator> {
+      // angle 0 along the reference (mitcad#2111). Placed as the Offset's
+      // arrow above (mitcad#6579).
+      input.withPreviewManipulator([](const CommandState& state, const CommandContext&,
+                                      const QJsonObject& report) -> std::optional<Manipulator> {
         const QJsonObject frame = state.object(kPerpendicular);
-        if (frame.isEmpty()) {
-          return std::nullopt; // no preview shown yet
+        if (frame.isEmpty() || !report.contains(QStringLiteral("datum"))) {
+          return std::nullopt; // no preview shown
         }
         const gp_Vec normal = vectorOf(frame.value(QStringLiteral("normal")));
         const gp_Vec reference = vectorOf(frame.value(QStringLiteral("reference")));
@@ -972,12 +1004,17 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
         if (!axis || !center) {
           return std::nullopt;
         }
-        Manipulator handle = ring(*center, axis->second);
+        // An origin or construction axis is read in its component's
+        // coordinates, everything else where it is seen (mitcad#6581).
+        const gp_Dir about = items.first().kind == SelectKind::Axis
+                                 ? axis->second.Transformed(placementAt(items.first().occurrence, context))
+                                 : axis->second;
+        Manipulator handle = ring(*center, about);
         // Angle 0 lies in the reference plane, across the line.
         const Selection& reference = state.items(QStringLiteral("plane"));
         if (!reference.isEmpty()) {
-          if (const auto frame = frameOf(reference.first(), context)) {
-            const gp_Vec across = gp_Vec(frame->normal).Crossed(gp_Vec(axis->second));
+          if (const auto normal = normalBeside(reference.first(), items.first(), state, context)) {
+            const gp_Vec across = gp_Vec(*normal).Crossed(gp_Vec(about));
             if (across.Magnitude() > 1e-9) {
               handle.reference = gp_Dir(across);
             }
@@ -1004,13 +1041,16 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
               if (sketchComponent != homeOf(state, context).component) {
                 return;
               }
-              const QJsonValue sketchPlane =
-                  context
-                      .queryObject({{QStringLiteral("query"), QStringLiteral("sketch")},
-                                    {QStringLiteral("uid"), item.owner}})
-                      .value(QStringLiteral("plane"));
-              const SelectionItem reference = itemOf(sketchPlane, context);
+              const QJsonObject sketch = context.queryObject(
+                  {{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), item.owner}});
+              SelectionItem reference = itemOf(sketch.value(QStringLiteral("plane")), context);
               if (reference.isValid()) {
+                // Seen beside the line picked (mitcad#6581), a face of
+                // another component where the sketch's link saw it.
+                const QJsonValue link = sketch.value(QStringLiteral("plane_link"));
+                reference.occurrence = reference.kind == SelectKind::Face && link.isObject()
+                                           ? str(link.toObject(), "source")
+                                           : item.occurrence;
                 state.setItems(QStringLiteral("plane"), {reference});
               }
             } catch (const std::exception&) {
@@ -1385,7 +1425,8 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
     const QString kind = datum.value(QStringLiteral("type")).toString();
     QString geometry = datumText(datum);
     // A datum of a placed component also where the view shows it, at the
-    // component's first occurrence (mitcad#1029), for logs and UI tests.
+    // component's first shown occurrence (mitcad#1029, mitcad#6471), for
+    // logs and UI tests.
     try {
       const QString component = context
                                     .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
@@ -1393,16 +1434,11 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
                                     .value(QStringLiteral("component"))
                                     .toString(QStringLiteral("C0"));
       if (component != QStringLiteral("C0")) {
-        QJsonArray world;
-        bool found = false;
-        eachOccurrence(context, [&component, &world, &found](const QJsonObject& node, const QString&) {
-          if (!found && str(node, "component") == component) {
-            world = node.value(QStringLiteral("world")).toArray();
-            found = true;
-          }
-        });
-        if (found) {
-          geometry += QStringLiteral("; in the design: %1").arg(datumText(placedDatum(datum, trsfOf(world))));
+        const QJsonObject components = componentsOf(context);
+        const QString at = seenOccurrencePath(components, component);
+        const QJsonArray occurrences = components.value(QStringLiteral("occurrences")).toArray();
+        if (const auto world = at.isEmpty() ? std::nullopt : occurrenceWorldIn(occurrences, at)) {
+          geometry += QStringLiteral("; in the design: %1").arg(datumText(placedDatum(datum, *world)));
         }
       }
     } catch (const std::exception&) {

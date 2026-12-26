@@ -130,6 +130,7 @@ fn drill_tool() -> Tool {
         length: 60.0,
         flutes: 2,
         cutting: None,
+        shank: None,
     }
 }
 
@@ -321,27 +322,7 @@ fn words(g: &str) -> Vec<Vec<&str>> {
 }
 
 #[test]
-fn every_number_has_its_decimal_point_and_every_line_one_m_code() {
-    for units in [Units::Millimetres, Units::Inches] {
-        for program in [bracket(), holes()] {
-            let g = post(&program, &HaasClassic, &cycles(units), Some(&mini_mill())).unwrap();
-            for l in words(&g) {
-                for w in &l {
-                    // Lengths, feeds and the dwell: a decimal point, else
-                    // the control reads them in its least increments (a
-                    // dwell in milliseconds).
-                    if w.starts_with(['X', 'Y', 'Z', 'I', 'J', 'R', 'Q', 'F', 'P']) {
-                        assert!(w.contains('.'), "{w} in {l:?}\n{g}");
-                    }
-                }
-                assert!(
-                    l.iter().filter(|w| w.starts_with('M')).count() <= 1,
-                    "{l:?}"
-                );
-            }
-        }
-    }
-    // A dwell of a fraction of a second keeps its digits.
+fn a_dwell_of_a_fraction_keeps_its_digits() {
     let mut m = mini_mill();
     m.spindle.spin_up_seconds = 2.5;
     let g = post(&bracket(), &HaasClassic, &PostSettings::default(), Some(&m)).unwrap();

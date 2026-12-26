@@ -7,26 +7,15 @@
 // router and its cutter, board shoes for board feet, English weld names.
 // Swedish construction geometry is not the word of the design, and Latvian
 // names the design and the file in one way across the catalogue.
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 
-#include <cstdio>
-
-#include <QDir>
 #include <QString>
 #include <QTranslator>
 
 namespace {
 
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-
-int failures = 0;
-
-void check(bool condition, const QString& what) {
-  if (!condition) {
-    std::fprintf(stderr, "translation_command_tooltips.cpp: %s\n", what.toUtf8().constData());
-    ++failures;
-  }
-}
+mitcad::tests::CatalogueChecks checks("translation_command_tooltips.cpp");
 
 // A text in a language, its context and the words (lower case) of the sense
 // it had.
@@ -87,29 +76,22 @@ const char* const kWelds[] = {"Flare V", "Flare Bevel"};
 // text, not konstruktion (the design).
 const char* const kConstruction[] = {"QObject", "mitcad::MainWindow", "Choice", "mitcad::BrowserController"};
 
-bool load(QTranslator& translator, const QString& code) {
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  const bool loaded = translator.load(folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code)));
-  check(loaded, QStringLiteral("%1: the catalogue loads").arg(code));
-  return loaded;
-}
-
 void textTests() {
   for (const Text& text : kTexts) {
     const QString code = QString::fromLatin1(text.code);
     const QString source = QString::fromUtf8(text.source);
-    QTranslator catalogue;
-    if (!load(catalogue, code)) {
+    const QTranslator* catalogue = CATALOGUE(code);
+    if (catalogue == nullptr) {
       continue;
     }
-    const QString shown = catalogue.translate(text.context, text.source);
-    check(!shown.isEmpty() && shown != source,
+    const QString shown = catalogue->translate(text.context, text.source);
+    CHECK(!shown.isEmpty() && shown != source,
           QStringLiteral("%1: \"%2\" is translated in %3").arg(code, source, QString::fromLatin1(text.context)));
     for (const char* wrong : text.wrong) {
       if (wrong == nullptr) {
         break;
       }
-      check(!shown.toLower().contains(QString::fromUtf8(wrong)),
+      CHECK(!shown.toLower().contains(QString::fromUtf8(wrong)),
             QStringLiteral("%1: \"%2\" says what it is, not \"%3\"").arg(code, source, shown));
     }
   }
@@ -118,13 +100,13 @@ void textTests() {
 void weldTests() {
   for (const char* language : kCodes) {
     const QString code = QString::fromLatin1(language);
-    QTranslator catalogue;
-    if (!load(catalogue, code)) {
+    const QTranslator* catalogue = CATALOGUE(code);
+    if (catalogue == nullptr) {
       continue;
     }
     for (const char* weld : kWelds) {
-      const QString shown = catalogue.translate("DrawingTools", weld);
-      check(!shown.isEmpty() && !shown.toLower().contains(QStringLiteral("flare")),
+      const QString shown = catalogue->translate("DrawingTools", weld);
+      CHECK(!shown.isEmpty() && !shown.toLower().contains(QStringLiteral("flare")),
             QStringLiteral("%1: the weld type %2 has a name of the language, not \"%3\"")
                 .arg(code, QString::fromLatin1(weld), shown));
     }
@@ -132,36 +114,29 @@ void weldTests() {
 }
 
 void constructionTests() {
-  QTranslator catalogue;
-  if (!load(catalogue, QStringLiteral("sv"))) {
+  const QTranslator* catalogue = CATALOGUE(QStringLiteral("sv"));
+  if (catalogue == nullptr) {
     return;
   }
-  const QString first = catalogue.translate(kConstruction[0], "Construction");
+  const QString first = catalogue->translate(kConstruction[0], "Construction");
   for (const char* context : kConstruction) {
-    const QString shown = catalogue.translate(context, "Construction");
-    check(shown == first, QStringLiteral("sv: Construction reads the same in %1 (\"%2\") as in QObject (\"%3\")")
+    const QString shown = catalogue->translate(context, "Construction");
+    CHECK(shown == first, QStringLiteral("sv: Construction reads the same in %1 (\"%2\") as in QObject (\"%3\")")
                               .arg(QString::fromLatin1(context), shown, first));
-    check(!shown.isEmpty() && !shown.toLower().contains(QStringLiteral("konstruktion")),
+    CHECK(!shown.isEmpty() && !shown.toLower().contains(QStringLiteral("konstruktion")),
           QStringLiteral("sv: Construction in %1 is not the word of the design (\"%2\")")
               .arg(QString::fromLatin1(context), shown));
   }
 }
 
-#endif
-
 } // namespace
 
 int translationCommandTooltipsTests() {
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  failures = 0;
-  textTests();
-  weldTests();
-  constructionTests();
-  return failures;
-#else
-  std::fprintf(stderr, "translation_command_tooltips.cpp: note: the build has no catalogues; nothing to check\n");
-  return 0;
-#endif
+  return checks.run([] {
+    textTests();
+    weldTests();
+    constructionTests();
+  });
 }
 
 MITCAD_UNIT_TEST(translationCommandTooltipsTests);

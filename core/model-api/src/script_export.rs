@@ -15,9 +15,10 @@
 //! words; what keeps a design from being exported at all refuses it.
 //!
 //! `run_script` runs such steps (or a recorded macro) into the open design
-//! as one undo step; the first step that fails stops it and nothing
-//! changes.
+//! as one undo step; the first step that fails or is cancelled stops it
+//! and nothing changes.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::Deserialize;
@@ -95,7 +96,8 @@ pub fn script_text(script: &[Value]) -> String {
 
 /// Runs the steps of a script into the document as one undo step named
 /// `label` (`Run Script` when left out). The first step that fails stops
-/// it: the document is as it was before, and the error names the step's
+/// it: the document, Undo and Redo are as they were before, also when a
+/// cancel made the step fail (mitcad#6795), and the error names the step's
 /// number (from 1) with its message.
 fn run_steps<K: Kernel>(
     doc: &mut Document<K>,
@@ -125,9 +127,7 @@ fn run_steps<K: Kernel>(
             Ok(Some(result)) => results.push(result),
             Ok(None) => {}
             Err(e) => {
-                let restored = doc.restore_command(&token);
-                let _ = doc.discard_command(&token);
-                restored?;
+                doc.abandon_command(&token)?;
                 return Err(ApiError(format!("Step {}: {e}", i + 1)));
             }
         }
@@ -1154,7 +1154,7 @@ fn body_expectations<K: Kernel>(doc: &Document<K>, script: &mut Vec<Value>) {
 
 /// The commands that solve a simulation study, and those that keep or use
 /// the results without making a feature of them.
-const SOLVED: [&str; 7] = [
+const SOLVED: [&str; 8] = [
     "mesh_simulation_study",
     "solve_simulation_study",
     "solve_simulation_range",
@@ -1162,6 +1162,7 @@ const SOLVED: [&str; 7] = [
     "rename_simulation_result",
     "delete_simulation_result",
     "use_simulation_values",
+    "use_simulation_cooling",
 ];
 
 /// The steps of a script that build its design when it solves a simulation

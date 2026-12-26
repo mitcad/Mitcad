@@ -110,13 +110,13 @@ void twoFrames() {
       frame = 2;
       // The next frame's job into the same file (on Windows a worker still
       // holding it would refuse this).
-      CHECK(render.start(stubWorker(), stubJob(folder, 2, 300, 0), jobPath));
+      CHECK(render.start(stubWorker(), stubJob(folder, 2, 100, 0), jobPath));
       return;
     }
     done = true;
     loop.quit();
   });
-  CHECK(render.start(stubWorker(), stubJob(folder, 1, 300, 0), jobPath));
+  CHECK(render.start(stubWorker(), stubJob(folder, 1, 100, 0), jobPath));
   runUntil(loop, done);
   CHECK(done);
   CHECK(order == QStringList({QStringLiteral("finished 1"), QStringLiteral("exited 1"), QStringLiteral("finished 2"),
@@ -175,6 +175,12 @@ void cancelWhileEnding() {
       CHECK(!render.isRunning());
       sinceCancel.start();
       render.cancel();
+      // The time a worker gets to end by itself, made short.
+      auto* stopTimer = render.findChild<QTimer*>(QString(), Qt::FindDirectChildrenOnly);
+      CHECK(stopTimer != nullptr && stopTimer->isActive());
+      if (stopTimer != nullptr) {
+        stopTimer->setInterval(100);
+      }
     });
     QObject::connect(&render, &FinalRender::cancelled, &loop, [&] { cancelled = true; });
     QObject::connect(&render, &FinalRender::exited, &loop, [&](const QString& problem) {

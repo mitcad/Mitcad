@@ -308,7 +308,8 @@ fn mark_place(view: &Bounds, size: [f64; 2], sheet: &Sheet, taken: &[Bounds]) ->
     let obstacles: Vec<Bounds> = sheet
         .groups
         .iter()
-        .filter(|g| g.class != "frame")
+        // The frame and its zones' marks (mitcad#6959) go around the sheet.
+        .filter(|g| g.class != "frame" && g.class != "zones")
         .map(group_bounds)
         .chain(taken.iter().copied())
         .collect();

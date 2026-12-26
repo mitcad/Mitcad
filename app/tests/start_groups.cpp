@@ -186,6 +186,8 @@ struct StandIn {
   // The tags kept on each resource (mitcad#2486: a moved project's).
   QHash<QString, QStringList> tags;
   QString plan = QStringLiteral("community");
+  // Each project made ends with saved versions that wait (mitcad#6491).
+  bool interrupted = false;
   QStringList sent; // the commands, in order
   QVector<QJsonObject> commands;
   int next = 100;
@@ -289,6 +291,10 @@ struct StandIn {
       out.insert(cmd == QLatin1String("folder_create") ? QStringLiteral("resource") : QStringLiteral("project"),
                  json(resources.value(made)));
       out.insert(QStringLiteral("root"), command.value(QStringLiteral("dir")).toString());
+      if (interrupted && cmd == QLatin1String("create_project")) {
+        const QString design = name + QStringLiteral(".mitcad");
+        out.insert(QStringLiteral("status"), QJsonObject{{QStringLiteral("history_waiting"), QJsonArray{design}}});
+      }
       return out;
     }
     if (cmd == QLatin1String("resource_rename")) {
@@ -499,13 +505,23 @@ void controllerTests() {
   CHECK(notices.last() == QStringLiteral("Moved 2 projects to Garden."));
   f.spaces.undo(done);
   CHECK(f.standIn.resources.value(QStringLiteral("t")).parent == QLatin1String("s1"));
-  // A folder never into itself or below itself: said before anything is sent.
+  // A folder onto itself, and a space (no project or folder): nothing to
+  // move, and nothing is sent.
   const int sent = static_cast<int>(f.standIn.sent.size());
   f.spaces.move({QStringLiteral("w")}, QStringLiteral("w"), done);
-  CHECK(error.isEmpty()); // already there: nothing to do
+  CHECK(error.isEmpty());
   f.spaces.fill(garden);
   f.spaces.move({QStringLiteral("s1")}, garden, done);
   CHECK(f.standIn.sent.size() == sent);
+  // A folder into one below it: refused before anything is sent.
+  QString beds;
+  f.spaces.newFolder(garden, QStringLiteral("Beds"), [&beds](const QString&, bool, const QString& id) { beds = id; });
+  CHECK(!beds.isEmpty());
+  const int beforeBelow = static_cast<int>(f.standIn.sent.size());
+  f.spaces.move({garden}, beds, done);
+  CHECK(error == QStringLiteral("Could not move Garden: a folder cannot go into itself."));
+  CHECK(f.standIn.sent.size() == beforeBelow);
+  CHECK(f.spaces.item(garden)->parentId == QLatin1String("s1"));
 
   // A rename and its undo.
   f.spaces.rename(QStringLiteral("t"), QStringLiteral("Terrace deck"), done);
@@ -707,6 +723,19 @@ void splitTests(const QString& base) {
   CHECK(partsSent == (QStringList{QStringLiteral("legs"), QStringLiteral("top"), QStringLiteral("/")}));
   CHECK(f.spaces.item(folder) != nullptr && f.spaces.item(folder)->name == QLatin1String("Workbench"));
   CHECK(f.opened.isEmpty()); // a split opens nothing
+  // Interrupted with all saved history (mitcad#6491): the designs whose
+  // versions wait are told together, of every part; still nothing to open.
+  Fixture waits;
+  waits.standIn.interrupted = true;
+  waits.spaces.load();
+  waits.spaces.moveLocal(root.path(), QStringLiteral("Workbench"), QStringLiteral("s1"), QStringLiteral("CC-BY-4.0"),
+                         true, parts, tags, moved);
+  CHECK(error.isEmpty() && made == 3);
+  CHECK(!answer.contains(QStringLiteral("root")));
+  const QJsonArray waiting =
+      answer.value(QStringLiteral("status")).toObject().value(QStringLiteral("history_waiting")).toArray();
+  CHECK(waiting == (QJsonArray{QStringLiteral("legs.mitcad"), QStringLiteral("top.mitcad"),
+                               QStringLiteral("Workbench.mitcad")}));
   // As one project: no part, its tags set once it exists; nothing opened
   // here (the caller opens the answer's working copy after its notice).
   Fixture one;

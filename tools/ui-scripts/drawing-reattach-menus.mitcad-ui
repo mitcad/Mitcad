@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: MIT
+# Re-attach's right-click menus and its picks kept marked (mitcad#6962,
+# GitHub mitcad/Mitcad#1964) on drawing-dimension-picks.json: a plate with
+# rounded corners in Drawing1's top view at 1:1, its bottom side at y 120,
+# its top at 180, its left at x 150 and its right at 250 on the sheet, the
+# top right rounding's arc through (247.07, 177.07); annotation 1 a Linear
+# Dimension 60 between the bottom and the top side.
+#   1. The left side clicked, a right click on the view, Perpendicular to
+#      Edge: the panel's Type shows it, the left side stays picked and
+#      marked; the right side, then the right side again as the edge: both
+#      picks, the direction and the edge in one edit, 100, one undo step.
+#   2. The bottom side clicked again (its own first pick), a right click
+#      over the arc, Tangent Near: the arc's end nearest its near side, 50.
+#   3. The bottom side kept with Enter, Tangent Far: 60, to the arc.
+#   4. A right click over the arc while pick 1 is asked: Near and Far are
+#      disabled; Cancel is Re-attach's Esc.
+#   5. Parallel to Edge while pick 1 is asked, both picks kept with Enter;
+#      a right click over the arc while the edge is asked cancels.
+#   6. The panel's Type starts the picks again; with Linear the menu is
+#      offered too, its Cancel cancels.
+#   7. A right click beside the view cancels, without a menu.
+# Run by tools/ui-drawing-reattach-menus-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing annotations drawn: 1 = 60$'
+wait-idle
+capture-undo-depth start
+
+# 1. Perpendicular to Edge after the first pick.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach type: auto$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-idle
+mark
+drawing-sheet-click 200 150 right
+wait-log '^Drawing right-click: the tool.s menu$'
+wait-log '^Drawing Re-attach tool menu while pick 2 is asked$'
+wait-log '^Drawing Re-attach tool menu: Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Perpendicular to Edge'
+wait-log '^Drawing Re-attach tool menu chose perpendicular_to_edge$'
+wait-log '^Drawing Re-attach type: perpendicular_to_edge$'
+wait-log '^Drawing Re-attach panel Type: Perpendicular to Edge$'
+wait-log '^Drawing Re-attach asks pick 2 of 3 of annotation 1: marked$'
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+expect-no-log '^Drawing Re-attach asks pick 1 |^Drawing Re-attach ended|^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 250 150
+wait-log '^Drawing Re-attach pick 2 of annotation 1: '
+wait-log '^Drawing Re-attach asks pick 3 of 3 of annotation 1: not shown$'
+wait-log '^Drawing hint: Re-attach .+ 1: click the edge that sets the direction [(]Esc: cancel[)]$'
+wait-log '^Drawing Re-attach marks: made 1, 2, asked none$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 250 150
+wait-log '^Drawing Re-attach marks: made 1, 2, 3, asked none$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"picks":)(?=.*"along":"perpendicular_to_edge")(?=.*"reference":\{"body":"F2[.]b0")'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 100$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 60$'
+wait-idle
+
+# 2. Tangent Near against the pick clicked, its own first pick again. The
+# annotation is still selected (the undo keeps it).
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 200 120
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07 right
+wait-log '^Drawing Re-attach tool menu over '
+wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Near'
+wait-log '^Drawing Re-attach tool menu chose near: '
+wait-log '^Drawing Re-attach marks: made 1, 2, asked none$'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 50$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command refused|^Drawing Re-attach tool menu refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: 1 = 60$'
+wait-idle
+
+# 3. Tangent Far against the pick kept with Enter. Its value stays 60, so
+# the annotations drawn are not logged again.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach keeps pick 1 of annotation 1$'
+wait-log '^Drawing Re-attach marks: made 1, asked none$'
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07 right
+wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [|] Tangent Far [|] Cancel$'
+popup 'Tangent Far'
+wait-log '^Drawing Re-attach tool menu chose far: Tangent far point of '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"extreme")(?=.*"type":"dimension")'
+wait-log '^Drawing Re-attach done: annotation 1 linear on view 1 = 60$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command refused|^Drawing Re-attach tool menu refused'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-idle
+expect-undo-depth ${start} 0
+
+# 4. Over the arc while pick 1 is asked: nothing to measure from yet.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07 right
+wait-log '^Drawing Re-attach tool menu: Center [|] Tangent Near [(]disabled[)] [|] Tangent Far [(]disabled[)] [|] Cancel$'
+expect-no-log '^Drawing Re-attach ended'
+popup 'Cancel'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command: '
+wait-idle
+
+# 5. Parallel to Edge while pick 1 is asked, both picks kept; no menu over
+# the arc while the edge is asked.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 200 150 right
+wait-log '^Drawing Re-attach tool menu: Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Parallel to Edge'
+wait-log '^Drawing Re-attach panel Type: Parallel to Edge$'
+wait-log '^Drawing Re-attach asks pick 1 of 3 of annotation 1: marked$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach asks pick 2 of 3 of annotation 1: marked$'
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach asks pick 3 of 3 of annotation 1: not shown$'
+wait-log '^Drawing Re-attach marks: made 1, 2, asked none$'
+wait-idle
+mark
+drawing-sheet-click 247.07 177.07 right
+wait-log '^Drawing right-click: Esc of the tool$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing Re-attach tool menu|^Drawing command: '
+wait-idle
+
+# 6. The panel's Type starts the picks again; Linear has the menu too.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 150 150
+wait-log '^Drawing Re-attach marks: made 1, asked 2$'
+wait-idle
+mark
+qt-choice drawingReattachType 'Linear'
+wait-log '^Drawing Re-attach type: linear$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 200 150 right
+wait-log '^Drawing Re-attach tool menu: Parallel to Edge [|] Perpendicular to Edge [|] Cancel$'
+popup 'Cancel'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing command: '
+wait-idle
+
+# 7. Beside the view: Re-attach's Esc, no menu.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach marks: made none, asked 1$'
+wait-idle
+mark
+drawing-sheet-click 300 100 right
+wait-log '^Drawing right-click: Esc of the tool$'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing Re-attach marks: gone$'
+expect-no-log '^Drawing Re-attach tool menu|^Drawing command: '
+wait-idle
+expect-undo-depth ${start} 0

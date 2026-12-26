@@ -116,6 +116,15 @@ fn outside(changes: Value) -> Value {
     op
 }
 
+/// Why `cam_operation_add` refuses `operation`.
+fn refusal(doc: &mut Document<MockKernel>, operation: &Value) -> String {
+    let add = json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation});
+    match doc.command(&add.to_string()) {
+        Ok(added) => panic!("{operation} is not refused: {added}"),
+        Err(e) => e.to_string(),
+    }
+}
+
 #[test]
 fn finishing_passes_step_in_to_the_wall_and_the_last_runs_at_the_finish_feed() {
     let mut doc = block();
@@ -206,16 +215,21 @@ fn finishing_passes_step_in_to_the_wall_and_the_last_runs_at_the_finish_feed() {
 #[test]
 fn finishing_is_refused_off_a_contour_and_without_passes() {
     let mut doc = block();
-    for operation in [
-        json!({"kind": {"type": "adaptive"}, "tool": 1,
-               "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
-               "depths": {"bottom": -2}, "finish_feedrate": 400}),
-        outside(json!({"finishing_passes": {"count": 0, "stepover": 0.5}})),
+    for (operation, why) in [
+        (
+            json!({"kind": {"type": "adaptive"}, "tool": 1,
+                   "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
+                   "depths": {"bottom": -2}, "finish_feedrate": 400}),
+            "Finishing passes, the finish feedrate, the repeated finishing pass and the \
+             finishing overlap are for contours and pockets.",
+        ),
+        (
+            outside(json!({"finishing_passes": {"count": 0, "stepover": 0.5}})),
+            "An operation has 1 to 100 finishing passes.",
+        ),
     ] {
-        let refused = doc.command(
-            &json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}).to_string(),
-        );
-        assert!(refused.is_err(), "{refused:?}");
+        let refused = refusal(&mut doc, &operation);
+        assert!(refused.contains(why), "{refused}");
     }
 }
 
@@ -300,16 +314,20 @@ fn finishing_stepdowns_cut_the_last_depths_finer_and_final_depth_finishes_once()
 #[test]
 fn finishing_stepdowns_are_refused_off_a_contour_and_over_a_hundred() {
     let mut doc = block();
-    for operation in [
-        json!({"kind": {"type": "adaptive"}, "tool": 1,
-               "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
-               "depths": {"bottom": -2}, "order_by_depth": true}),
-        outside(json!({"finishing_stepdowns": {"count": 101, "stepdown": 0.01}})),
+    for (operation, why) in [
+        (
+            json!({"kind": {"type": "adaptive"}, "tool": 1,
+                   "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
+                   "depths": {"bottom": -2}, "order_by_depth": true}),
+            "Finishing stepdowns and Order by Depth are for contours and pockets.",
+        ),
+        (
+            outside(json!({"finishing_stepdowns": {"count": 101, "stepdown": 0.01}})),
+            "An operation has 0 to 100 finishing stepdowns.",
+        ),
     ] {
-        let refused = doc.command(
-            &json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}).to_string(),
-        );
-        assert!(refused.is_err(), "{refused:?}");
+        let refused = refusal(&mut doc, &operation);
+        assert!(refused.contains(why), "{refused}");
     }
 }
 
@@ -372,16 +390,6 @@ fn a_pockets_finishing_pass_cuts_its_wall_last_at_the_finish_feed() {
     }
     let sim = query(&doc, json!({"query": "cam_simulate", "setup": 1}));
     assert_eq!(sim["rapid_cuts"], json!([]), "{}", sim["rapid_cuts"]);
-
-    // Adaptive clearing has no finishing passes yet.
-    let refused = doc.command(
-        &json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "adaptive"}, "tool": 1,
-            "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
-            "depths": {"bottom": -2}, "finish_feedrate": 400}})
-        .to_string(),
-    );
-    assert!(refused.is_err(), "{refused:?}");
 }
 
 #[test]
@@ -483,16 +491,20 @@ fn a_pockets_depths_finishing_stepdowns_order_by_step_and_order_by_depth() {
 #[test]
 fn order_by_step_is_a_pockets_and_final_depth_a_contours() {
     let mut doc = block();
-    for operation in [
-        outside(json!({"order_by_step": true})),
-        json!({"kind": {"type": "pocket"}, "tool": 1,
-               "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
-               "depths": {"bottom": -2}, "finish_only_at_final_depth": true}),
+    for (operation, why) in [
+        (
+            outside(json!({"order_by_step": true})),
+            "Order by Step is for pockets.",
+        ),
+        (
+            json!({"kind": {"type": "pocket"}, "tool": 1,
+                   "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
+                   "depths": {"bottom": -2}, "finish_only_at_final_depth": true}),
+            "Finish Only at Final Depth is for contours.",
+        ),
     ] {
-        let refused = doc.command(
-            &json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}).to_string(),
-        );
-        assert!(refused.is_err(), "{refused:?}");
+        let refused = refusal(&mut doc, &operation);
+        assert!(refused.contains(why), "{refused}");
     }
 }
 
@@ -548,7 +560,15 @@ fn axial_stock_to_leave_cuts_the_floor_that_much_higher_and_is_cleared_by_an_edi
 #[test]
 fn axial_stock_to_leave_is_refused_below_0_up_to_the_top_and_off_a_2d_operation() {
     let region = json!([{"kind": "region", "sketch": "F3", "region": R}]);
-    for axial in [-0.5, 2.0, 3.0] {
+    let to_the_top = "The Axial (floor) Stock to Leave leaves nothing to cut: it reaches the top.";
+    for (axial, why) in [
+        (
+            -0.5,
+            "The Axial (floor) Stock to Leave must be zero or more.",
+        ),
+        (2.0, to_the_top),
+        (3.0, to_the_top),
+    ] {
         let mut doc = block();
         command(
             &mut doc,
@@ -559,15 +579,18 @@ fn axial_stock_to_leave_is_refused_below_0_up_to_the_top_and_off_a_2d_operation(
         let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
         let op = &generated["setups"][0]["operations"][0];
         assert_eq!(op["state"], json!("failed"), "{axial}: {op}");
+        assert!(op["error"].as_str().unwrap().contains(why), "{axial}: {op}");
     }
     let mut doc = block();
-    let refused = doc.command(
-        &json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
-            "kind": {"type": "facing"}, "tool": 1, "depths": {"bottom": -1},
-            "axial_stock_to_leave": 0.5}})
-        .to_string(),
+    let refused = refusal(
+        &mut doc,
+        &json!({"kind": {"type": "facing"}, "tool": 1, "depths": {"bottom": -1},
+                "axial_stock_to_leave": 0.5}),
     );
-    assert!(refused.is_err(), "{refused:?}");
+    assert!(
+        refused.contains("Axial (floor) Stock to Leave is for contours, pockets,"),
+        "{refused}"
+    );
 }
 
 /// A 40 x 30 base 6 high with a 12 x 10 boss 10 high standing on it at
@@ -753,12 +776,11 @@ fn stock_contours_is_refused_where_the_part_stands_without_islands_and_off_a_poc
         "{op}"
     );
 
-    let refused = doc.command(
-        &json!({"cmd": "cam_operation_add", "setup": 1,
-                "operation": outside(json!({"stock_contours": true}))})
-        .to_string(),
+    let refused = refusal(&mut doc, &outside(json!({"stock_contours": true})));
+    assert!(
+        refused.contains("Stock Contours is for pockets and adaptive clearing."),
+        "{refused}"
     );
-    assert!(refused.is_err(), "{refused:?}");
 }
 
 /// A 40 x 30 base 6 high with walls 10 high standing on it (bodies of
@@ -961,6 +983,12 @@ fn stock_contours_keeps_an_open_side_with_no_way_out_as_a_wall() {
         let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
         let op = &generated["setups"][0]["operations"][0];
         assert_eq!(op["state"], json!("failed"), "{method}: {op}");
+        assert!(
+            op["error"].as_str().unwrap().contains(
+                "The part stands above the bottom inside the area Stock Contours would clear"
+            ),
+            "{method}: {op}"
+        );
     }
 }
 
@@ -1373,6 +1401,19 @@ fn an_open_chain_is_an_open_pocket_cleared_from_outside_the_stock() {
         for to in downs {
             assert!(to[1] <= -3.0 + 1e-6, "{kind} unticked: down at {to:?}");
         }
+        // The Stock Offset is kept to without the tick.
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": id,
+                   "changes": {"stock_offset": 5}}),
+        );
+        command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let downs = ways_down(&paths["operations"][0]);
+        assert!(!downs.is_empty(), "{kind} unticked, offset");
+        for to in downs {
+            assert!(to[1] <= -8.0 + 1e-6, "{kind} unticked, offset: {to:?}");
+        }
     }
 }
 
@@ -1398,8 +1439,8 @@ fn ways_down(op: &Value) -> Vec<[f64; 3]> {
 /// Adaptive Clearing without Stock Contours also plans an open
 /// pocket run out to the stock and cleared from outside the stock in, whatever the stock's margin: [`open_pocket_part`]
 /// (open at the front) with the stock 8 mm beyond the part and flush with
-/// it. The run-out is kept wherever it plans (outside wins: user
-/// 2026-12-19), the same plan as the pick with Stock Contours ticked, so
+/// it. The run-out is kept wherever it plans (outside wins), the same plan as
+/// the pick with Stock Contours ticked, so
 /// never slower than that. Where the run-out is kept every way
 /// down is outside the stock and, with the margin, the strip between the
 /// part and the stock's edge in front of the pocket is cleared; else every
@@ -1438,7 +1479,12 @@ fn adaptive_clearing_runs_an_open_pocket_out_to_the_stock_without_stock_contours
                 "depths": {"bottom": -4, "step_down": 2}}}),
         );
         let case = format!("margin {margin}, boss {boss}");
+        let inside = mitcad_model::cam::planned_inside_on_this_thread;
+        let before = inside();
         let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        // Planned from a way down inside only where nothing plans from
+        // outside, never to be thrown away.
+        assert_eq!(inside() > before, boss, "{case}");
         let op = &generated["setups"][0]["operations"][0];
         assert_eq!(op["state"], json!("up_to_date"), "{case}: {op}");
         // Told where it comes down beside the stock, and only there.
@@ -1915,3 +1961,63 @@ fn top_edges(doc: &Document<MockKernel>, face: &str, corners: [[f64; 2]; 4]) -> 
 /// cleared from outside the stock.
 const FROM_OUTSIDE: &str =
     "Cleared from outside the stock on its open side: keep jaws and clamps clear of it.";
+
+/// A sketched area's Adaptive Clearing goes round the boss that stands in
+/// it, and is out of date once the boss is somewhere else: generated again,
+/// it goes round the new place.
+#[test]
+fn an_adaptive_clearing_follows_the_boss_in_its_area() {
+    let boss = |x: f64| {
+        json!({"type": "box", "plane": "xy", "corner": [x, 10], "length": 12, "width": 10,
+               "height": 10, "operation": "new_body"})
+    };
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+            {"cmd": "add_feature", "def": {"type": "extrude",
+                "profiles": [{"sketch": "F1", "region": R}],
+                "extent": {"type": "distance", "distance": 6}, "operation": "new_body"}},
+            {"cmd": "add_feature", "def": boss(16.0)},
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [0, 0], "width": 40, "height": 30}
+        ]),
+    );
+    tools_and_setup(&mut doc);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "adaptive"}, "tool": 1,
+            "inputs": [{"kind": "region", "sketch": "F4", "region": R}],
+            "depths": {"bottom": -4, "step_down": 2}}}),
+    );
+    let state = |doc: &Document<MockKernel>| {
+        query(doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["state"].clone()
+    };
+    for x in [16.0, 12.0] {
+        command(
+            &mut doc,
+            json!({"cmd": "edit_feature", "uid": "F3", "def": boss(x)}),
+        );
+        assert_ne!(state(&doc), json!("up_to_date"), "boss at {x}");
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        assert_eq!(state(&doc), json!("up_to_date"), "boss at {x}: {generated}");
+        let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        let mut low = 0;
+        for m in paths["operations"][0]["toolpath"]["moves"]
+            .as_array()
+            .unwrap()
+        {
+            let to = [number(&m["to"][0]), number(&m["to"][1])];
+            if number(&m["to"][2]) < -1e-9 {
+                low += 1;
+                let dx = (x - to[0]).max(to[0] - x - 12.0).max(0.0);
+                let dy = (10.0 - to[1]).max(to[1] - 20.0).max(0.0);
+                assert!(dx.hypot(dy) >= 3.0 - 1e-6, "into the boss at {to:?}");
+            }
+        }
+        assert!(low > 10, "boss at {x}: {low}");
+    }
+}

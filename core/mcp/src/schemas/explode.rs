@@ -52,6 +52,14 @@ fn step(description: &str) -> Value {
             "name": text("Its own name; Step <n> when left out"),
             "occurrences": ids("The occurrences it moves, paths from the view's component by uids or names (Arm:1/Pin:1)"),
             "bodies": ids("Bodies of the view's component itself it moves, by uid or name"),
+            "placed_bodies": {"type": "array", "description": "Single bodies of components placed below the view's that it moves, without the rest of their occurrence", "items": {
+                "type": "object",
+                "properties": {
+                    "body": text("The body, by uid or name"),
+                    "occurrence": text("The occurrence that places it, a path from the view's component by uids or names (Arm:1)")
+                },
+                "required": ["body", "occurrence"], "additionalProperties": false
+            }},
             "distance": value("How far it moves them along direction", "mm"),
             "direction": axis("The direction it moves them in"),
             "angle": value("How far it turns them about axis", "degrees"),

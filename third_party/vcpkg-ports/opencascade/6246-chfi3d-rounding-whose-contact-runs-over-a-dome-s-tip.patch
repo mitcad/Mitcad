@@ -1,0 +1,2033 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose contact line runs over the tip of a revolved dome, and the
+body a failed rounding was made from (mitcad#6246).
+
+On a surface of revolution whose profile ends on the axis the tip is a whole
+side of the parameters: the turn has no value there and jumps by half a turn
+across it, and the derivative along the turn is null. A ball rolling over it
+found no way on: the walk's equations have no single solution at the tip, and
+its line cannot be followed over the jump. A dome cut along its axis at the
+rounding's radius from it gave no rounding, nor with a radius 1e-4 to either
+side.
+
+Where a walk between two faces finds no way on, or ends on such a side (on the
+side's edge, or on the seam at the tip's vertex, ChFi3d_EndsAtTip new), it is
+done again with that face in coordinates that are regular there
+(ChFi3d_TipChart new): X = c cos(u), Y = +-c sin(u), c the distance from the
+tip in space. It is the same surface, smooth over the tip where the dome is,
+and the same ball, start and ends. The contact is then given on the face's own
+parameters (ChFi3d_ContactOverTip new) in two pieces that meet at the tip's
+vertex, or on the seam where the contact crosses it beside the tip. Not done
+where the surface is no surface of revolution or not smooth at the tip (a
+cone), where the ball's sections follow the support's own rule
+(BlendFunc_ConstRad::BallBeyondSupport), and where the contact lies along the
+seam: those fail as before.
+
+The face's new outline: every edge that reaches the tip shares its vertex, on
+whatever turn it comes. TopOpeBRepBuild_WireEdgeSet joined the edges of the
+region kept and of the one taken away there; it now joins, at such a vertex,
+the edges that meet in the face's parameters. Where a side's end meets no
+other edge it joins them by the vertex, as before.
+TopOpeBRepBuild_WireEdgeClassifier takes two regions that both reach the tip,
+over turns that do not overlap, as outside one another; the line it draws from
+one to the other to tell ran along both rims.
+
+A build that fails gives the input's vertices, edges and faces back the
+tolerances they had, as one stopped by a user break does since patch 5237
+(ChFi3d_Builder::Compute): the data structure shares them, and the walks and
+corners raise some.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6246.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeClassifier.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeClassifier.cxx
+index 7212721d..5c26ba11 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeClassifier.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeClassifier.cxx
+@@ -20,6 +20,10 @@
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
++#include <BRep_Tool.hxx>
++#include <BndLib_Add2dCurve.hxx>
++#include <Bnd_Box2d.hxx>
++#include <Geom2d_Curve.hxx>
+ #include <Standard_ProgramError.hxx>
+ #include <gp_Vec2d.hxx>
+ #include <TopOpeBRepTool_2d.hxx>
+@@ -57,6 +61,35 @@ TopOpeBRepBuild_WireEdgeClassifier::TopOpeBRepBuild_WireEdgeClassifier(
+   myBCEdge.Face() = TopoDS::Face(F);
+ }
+ 
++//=======================================================================
++// function : FUN_TurnsAtTip
++// purpose  : The box in F's parameters of the block of edges Bit runs over,
++//            where one of them is a side of F that is one point, the tip of
++//            a dome (mitcad#6246). False where none is, or an edge has no
++//            curve on F.
++//=======================================================================
++
++static bool FUN_TurnsAtTip(TopOpeBRepBuild_BlockIterator Bit,
++                           const TopoDS_Face&            F,
++                           TopOpeBRepBuild_BlockBuilder& BB,
++                           Bnd_Box2d&                    theBox)
++{
++  bool hasTip = false;
++  for (Bit.Initialize(); Bit.More(); Bit.Next())
++  {
++    const TopoDS_Edge&              E = TopoDS::Edge(BB.Element(Bit));
++    double                          f = 0., l = 0., tolpc = 0.;
++    const occ::handle<Geom2d_Curve> PC = FC2D_CurveOnSurface(E, F, f, l, tolpc, true);
++    if (PC.IsNull())
++    {
++      return false;
++    }
++    BndLib_Add2dCurve::Add(PC, f, l, 0., theBox);
++    hasTip = hasTip || BRep_Tool::Degenerated(E);
++  }
++  return hasTip && !theBox.IsVoid();
++}
++
+ //=================================================================================================
+ 
+ TopAbs_State TopOpeBRepBuild_WireEdgeClassifier::Compare(
+@@ -110,6 +143,18 @@ TopAbs_State TopOpeBRepBuild_WireEdgeClassifier::Compare(
+   else if (!isshape2 && !isshape1)
+   { // L1 is Block , L2 is Block
+ 
++    // Two regions that both reach a dome's tip, over turns that do not
++    // overlap, lie outside one another (mitcad#6246). (The line below, from a
++    // point of one to an edge of the other, runs along both rims where it is
++    // taken from one to the other, and tells nothing.)
++    Bnd_Box2d aBox1, aBox2;
++    if (FUN_TurnsAtTip(L1->BlockIterator(), TopoDS::Face(myBCEdge.Face()), *MYBB, aBox1)
++        && FUN_TurnsAtTip(L2->BlockIterator(), TopoDS::Face(myBCEdge.Face()), *MYBB, aBox2)
++        && aBox1.IsOut(aBox2))
++    {
++      return TopAbs_OUT;
++    }
++
+     if (state == TopAbs_UNKNOWN)
+     {
+       TopOpeBRepBuild_BlockIterator Bit1 = L1->BlockIterator();
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+index 9725c888..2df8c428 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_WireEdgeSet.cxx
+@@ -27,17 +27,23 @@
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec.hxx>
+ #include <gp_Vec2d.hxx>
++#include <NCollection_Sequence.hxx>
+ #include <Precision.hxx>
+ #include <Standard_ProgramError.hxx>
+ #include <TCollection_AsciiString.hxx>
++#include <TopExp.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Shape.hxx>
++#include <TopoDS_Vertex.hxx>
+ #include <TopOpeBRepBuild_define.hxx>
+ #include <TopOpeBRepBuild_WireEdgeSet.hxx>
+ #include <TopOpeBRepTool_2d.hxx>
+ 
++#include <algorithm>
++#include <cmath>
++
+ #ifdef OCCT_DEBUG
+ extern bool              TopOpeBRep_GettraceSHA(const int i);
+ extern bool              TopOpeBRepBuild_GettraceSS();
+@@ -167,6 +173,117 @@ void TopOpeBRepBuild_WireEdgeSet::FindNeighbours()
+   }
+ }
+ 
++//=======================================================================
++// function : FUN_EndsAtVertex
++// purpose  : The points of F's parameters where edge E of F ends in vertex V
++//            (mitcad#6246): two for a side of F that is one point. False
++//            where E has no curve on F.
++//=======================================================================
++
++static bool FUN_EndsAtVertex(const TopoDS_Edge&              E,
++                             const TopoDS_Vertex&            V,
++                             const TopoDS_Face&              F,
++                             NCollection_Sequence<gp_Pnt2d>& theEnds)
++{
++  double                          f = 0., l = 0., tolpc = 0.;
++  const occ::handle<Geom2d_Curve> PC = FC2D_CurveOnSurface(E, F, f, l, tolpc, true);
++  if (PC.IsNull())
++  {
++    return false;
++  }
++  TopoDS_Vertex Vf, Vl;
++  TopExp::Vertices(E, Vf, Vl);
++  if (!Vf.IsNull() && Vf.IsSame(V))
++  {
++    theEnds.Append(PC->Value(f));
++  }
++  if (!Vl.IsNull() && Vl.IsSame(V))
++  {
++    theEnds.Append(PC->Value(l));
++  }
++  return true;
++}
++
++//=======================================================================
++// function : FUN_NeighboursAtTip
++// purpose  : The edges of L that meet edge E at vertex V in the parameters
++//            of F, where V is a side of F that is one point, the tip of a
++//            dome (mitcad#6246). Every edge that reaches the tip shares V,
++//            on whatever turn it comes: a rounding whose contact runs over
++//            the tip leaves edges of the region it keeps and of the one it
++//            takes away there, and by V alone they became one outline.
++//            False, and the edges are joined by V as elsewhere, where V is
++//            no such side or an end of that side meets no other edge.
++//=======================================================================
++
++static bool FUN_NeighboursAtTip(const TopoDS_Edge&                    E,
++                                const TopoDS_Vertex&                  V,
++                                const TopoDS_Face&                    F,
++                                const NCollection_List<TopoDS_Shape>& L,
++                                NCollection_List<TopoDS_Shape>&       theNeighbours)
++{
++  bool hasTip = false;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(L); it.More() && !hasTip; it.Next())
++  {
++    hasTip = BRep_Tool::Degenerated(TopoDS::Edge(it.Value()));
++  }
++  if (!hasTip)
++  {
++    return false;
++  }
++  double U1 = 0., U2 = 0., V1 = 0., V2 = 0.;
++  BRep_Tool::Surface(F)->Bounds(U1, U2, V1, V2);
++  const double TolU  = 1.e-4 * std::min(U2 - U1, 1.e2);
++  const double TolV  = 1.e-4 * std::min(V2 - V1, 1.e2);
++  const auto   isMet = [&](const gp_Pnt2d& P, const NCollection_Sequence<gp_Pnt2d>& theEnds) {
++    for (int i = 1; i <= theEnds.Length(); i++)
++    {
++      if (std::abs(P.X() - theEnds(i).X()) < TolU && std::abs(P.Y() - theEnds(i).Y()) < TolV)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++
++  NCollection_Sequence<gp_Pnt2d> anOwn;
++  if (!FUN_EndsAtVertex(E, V, F, anOwn))
++  {
++    return false;
++  }
++  NCollection_Sequence<gp_Pnt2d> aSideEnds, anOtherEnds;
++  NCollection_List<TopoDS_Shape> aMet;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(L); it.More(); it.Next())
++  {
++    const TopoDS_Edge&             aNext = TopoDS::Edge(it.Value());
++    NCollection_Sequence<gp_Pnt2d> anEnds;
++    if (!FUN_EndsAtVertex(aNext, V, F, anEnds))
++    {
++      return false;
++    }
++    bool meets = false;
++    for (int i = 1; i <= anEnds.Length(); i++)
++    {
++      (BRep_Tool::Degenerated(aNext) ? aSideEnds : anOtherEnds).Append(anEnds(i));
++      meets = meets || isMet(anEnds(i), anOwn);
++    }
++    if (meets)
++    {
++      aMet.Append(aNext);
++    }
++  }
++  for (int i = 1; i <= aSideEnds.Length(); i++)
++  {
++    if (!isMet(aSideEnds(i), anOtherEnds))
++    {
++      return false;
++    }
++  }
++  theNeighbours.Clear();
++  theNeighbours.Append(aMet);
++  return true;
++}
++
+ //=======================================================================
+ // function : MakeNeighboursList
+ // purpose  : recherche des edges connexes a Earg par Varg
+@@ -179,6 +296,12 @@ const NCollection_List<TopoDS_Shape>& TopOpeBRepBuild_WireEdgeSet::MakeNeighbour
+   const TopoDS_Vertex&                  V = TopoDS::Vertex(Varg);
+   const NCollection_List<TopoDS_Shape>& l = mySubShapeMap.FindFromKey(V);
+ 
++  // (mitcad#6246) At a dome's tip the edges that meet on the face.
++  if (FUN_NeighboursAtTip(E, V, myFace, l, myCurrentShapeNeighbours))
++  {
++    return myCurrentShapeNeighbours;
++  }
++
+   int nclosing = NbClosingShapes(l);
+ 
+   if (nclosing)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 2d248fab..23fbeff0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -16,6 +16,7 @@
+ 
+ #include <cmath>
+ #include <cstdio>
++#include <exception>
+ #include <initializer_list>
+ #include <typeinfo>
+ #include <OSD_Environment.hxx>
+@@ -12250,33 +12251,26 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+   // and the corners and the reconstruction raise some).
+   Message_ProgressScope           aPS(theRange, "Computing fillets", myListStripe.Extent() + 2);
+   Message_ThreadUserBreak::Sentry aUserBreakScope(aPS);
++  // So does one that fails (mitcad#6246): the body it was made from kept the
++  // raised tolerances, and a cut of another body sharing its faces took that
++  // one for self-interfering.
+   NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> anInputTolerances;
+-  if (Message_ThreadUserBreak::Scope() != nullptr)
++  for (const TopAbs_ShapeEnum aType : {TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE})
+   {
+-    for (const TopAbs_ShapeEnum aType : {TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE})
++    for (TopExp_Explorer anExp(myShape, aType); anExp.More(); anExp.Next())
+     {
+-      for (TopExp_Explorer anExp(myShape, aType); anExp.More(); anExp.Next())
++      const TopoDS_Shape& aS = anExp.Current();
++      if (anInputTolerances.IsBound(aS))
+       {
+-        const TopoDS_Shape& aS = anExp.Current();
+-        if (anInputTolerances.IsBound(aS))
+-        {
+-          continue;
+-        }
+-        anInputTolerances.Bind(aS,
+-                               aType == TopAbs_VERTEX ? BRep_Tool::Tolerance(TopoDS::Vertex(aS))
+-                               : aType == TopAbs_EDGE ? BRep_Tool::Tolerance(TopoDS::Edge(aS))
+-                                                      : BRep_Tool::Tolerance(TopoDS::Face(aS)));
++        continue;
+       }
++      anInputTolerances.Bind(aS,
++                             aType == TopAbs_VERTEX ? BRep_Tool::Tolerance(TopoDS::Vertex(aS))
++                             : aType == TopAbs_EDGE ? BRep_Tool::Tolerance(TopoDS::Edge(aS))
++                                                    : BRep_Tool::Tolerance(TopoDS::Face(aS)));
+     }
+   }
+-  const auto aStopped = [this, &anInputTolerances]() {
+-    if (!Message_ThreadUserBreak::UserBreak())
+-    {
+-      return false;
+-    }
+-    done      = false;
+-    hasresult = false;
+-    myShapeResult.Nullify();
++  const auto aGiveBack = [&anInputTolerances]() {
+     for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator anIt(
+            anInputTolerances);
+          anIt.More();
+@@ -12296,6 +12290,31 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+           break;
+       }
+     }
++  };
++  // (Whichever way the build is left: a return not done, or an exception.)
++  struct GivenBackUnlessDone
++  {
++    const bool&               Done;
++    const decltype(aGiveBack)& GiveBack;
++    const int                 Exceptions = std::uncaught_exceptions();
++
++    ~GivenBackUnlessDone()
++    {
++      if (!Done || std::uncaught_exceptions() > Exceptions)
++      {
++        GiveBack();
++      }
++    }
++  };
++  const GivenBackUnlessDone aGivenBack{done, aGiveBack};
++  const auto                aStopped = [this]() {
++    if (!Message_ThreadUserBreak::UserBreak())
++    {
++      return false;
++    }
++    done      = false;
++    hasresult = false;
++    myShapeResult.Nullify();
+     return true;
+   };
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 46123444..23e480c4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -90,6 +90,7 @@
+ #include <TopExp_Explorer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <OSD_Environment.hxx>
++#include <ChFi3d_TipChart.hxx>
+ 
+ #include <cstdio>
+ 
+@@ -1953,6 +1954,7 @@ bool ChFi3d_Builder::StoreData(occ::handle<ChFiDS_SurfData>&         Data,
+     TopoDS_Face forwfac = BS1->Face();
+     forwfac.Orientation(TopAbs_FORWARD);
+     brc.Initialize(Data->VertexFirstOnS1().Arc(), forwfac);
++    ChFi3d_ArcInTipChart(S1, brc);
+     ChFiDS_CommonPoint& V = Data->ChangeVertexFirstOnS1();
+     CArc.Initialize(V.Arc());
+     CompParam(brc, PCurveOnFace, uarc, utg, V.ParameterOnArc(), V.Parameter());
+@@ -1970,6 +1972,7 @@ bool ChFi3d_Builder::StoreData(occ::handle<ChFiDS_SurfData>&         Data,
+     forwfac.Orientation(TopAbs_FORWARD);
+     ChFiDS_CommonPoint& V = Data->ChangeVertexLastOnS1();
+     brc.Initialize(V.Arc(), forwfac);
++    ChFi3d_ArcInTipChart(S1, brc);
+     CArc.Initialize(V.Arc());
+     CompParam(brc, PCurveOnFace, uarc, utg, V.ParameterOnArc(), V.Parameter());
+     tolcheck = CArc.Value(uarc).Distance(V.Point());
+@@ -2021,6 +2024,7 @@ bool ChFi3d_Builder::StoreData(occ::handle<ChFiDS_SurfData>&         Data,
+     TopoDS_Face forwfac = BS2->Face();
+     forwfac.Orientation(TopAbs_FORWARD);
+     brc.Initialize(Data->VertexFirstOnS2().Arc(), forwfac);
++    ChFi3d_ArcInTipChart(S2, brc);
+     ChFiDS_CommonPoint& V = Data->ChangeVertexFirstOnS2();
+     CArc.Initialize(V.Arc());
+     CompParam(brc, PCurveOnFace, uarc, utg, V.ParameterOnArc(), V.Parameter());
+@@ -2037,6 +2041,7 @@ bool ChFi3d_Builder::StoreData(occ::handle<ChFiDS_SurfData>&         Data,
+     TopoDS_Face forwfac = BS2->Face();
+     forwfac.Orientation(TopAbs_FORWARD);
+     brc.Initialize(Data->VertexLastOnS2().Arc(), forwfac);
++    ChFi3d_ArcInTipChart(S2, brc);
+     ChFiDS_CommonPoint& V = Data->ChangeVertexLastOnS2();
+     CArc.Initialize(V.Arc());
+     CompParam(brc, PCurveOnFace, uarc, utg, V.ParameterOnArc(), V.Parameter());
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+index 434efb34..54a2b329 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_FilBuilder.cxx
+@@ -38,6 +38,7 @@
+ #include <ChFi3d_Builder_0.hxx>
+ #include <ChFi3d_FilBuilder.hxx>
+ #include <ChFi3d_SearchSing.hxx>
++#include <ChFi3d_TipChart.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <ChFiDS_SurfData.hxx>
+@@ -2453,6 +2454,39 @@ static bool ChFi3d_ExactRollOnLine(TopOpeBRepDS_DataStructure&             DStr,
+   return true;
+ }
+ 
++// (mitcad#6246) A walk's end on face theF at a side of it that is one point, the tip of a dome: on the
++// edge that side is, or on the seam at the tip's vertex, where the seam ends too. Which of the two the
++// walk meets first at a contact close beside the tip is a matter of rounding.
++static bool ChFi3d_EndsAtTip(const ChFiDS_CommonPoint& theEnd, const TopoDS_Face& theF)
++{
++  if (theEnd.IsOnArc() && BRep_Tool::Degenerated(theEnd.Arc()))
++  {
++    return true;
++  }
++  if (!theEnd.IsVertex())
++  {
++    return false;
++  }
++  for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (BRep_Tool::Degenerated(anE) && theEnd.Vertex().IsSame(TopExp::FirstVertex(anE)))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++// (ChFi3d_TipContact.cxx) A piece walked in a face's tip chart, its contact given on the face's own
++// parameters, split where it runs over the tip (mitcad#6246).
++bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         DStr,
++                           NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& theSeq,
++                           const int                                           theSide,
++                           const TopoDS_Face&                                  theF,
++                           const occ::handle<ChFi3d_TipChart>&                 theChart,
++                           const double                                        theTol);
++
+ //=================================================================================================
+ 
+ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqData,
+@@ -2490,6 +2524,96 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+   occ::handle<BRepBlend_Line> lin;
+   TopAbs_Orientation          Or     = S1->Face().Orientation();
+   double                      PFirst = First;
++  // A walk that finds no way on, or that ends on a side of a face that is one point: over the tip of a
++  // dome its contact has no turn, half a turn's jump and a null derivative (mitcad#6246). It is walked
++  // in coordinates regular there, with the same ball, the same start and the same ends, and the
++  // contact is given on the face's own parameters after.
++  const double aFirst0 = First, aLast0 = Last;
++  const int    aIntf0 = intf, aIntl0 = intl;
++  const auto   anOverTip = [&]() {
++    if (!ChFi3d_TipChartOf(S1).IsNull() || !ChFi3d_TipChartOf(S2).IsNull())
++    {
++      return false; // (this is that walk)
++    }
++    // (The ball's centre along each side's normal, as BlendFunc_ConstRad::Set takes it from Choix.)
++    const double aRay1 = (Choix == 3 || Choix == 4 || Choix == 5 || Choix == 6) ? 1. : -1.;
++    const double aRay2 = (Choix == 5 || Choix == 6 || Choix == 7 || Choix == 8) ? 1. : -1.;
++    if (fsp->IsConstant()
++        && (BlendFunc_ConstRad::BallBeyondSupport(S1, aRay1 * fsp->Radius(), HGuide)
++            || BlendFunc_ConstRad::BallBeyondSupport(S2, aRay2 * fsp->Radius(), HGuide)))
++    {
++      return false; // (its sections follow a rule read from the support itself, lost in the chart)
++    }
++    const double aFirst1 = First, aLast1 = Last;
++    const int    aIntf1 = intf, aIntl1 = intl;
++    for (int aSide = 1; aSide <= 2; aSide++)
++    {
++      const occ::handle<BRepAdaptor_Surface>& aHS    = aSide == 1 ? S1 : S2;
++      const occ::handle<ChFi3d_TipChart>      aChart = ChFi3d_TipChartOfFace(aHS->Face());
++      if (aChart.IsNull())
++      {
++        continue;
++      }
++      occ::handle<BRepAdaptor_Surface> aHC = new BRepAdaptor_Surface(aHS->Face());
++      const double                     aR  = aChart->MaxReach();
++      aHC->Load(aChart, -aR, aR, -aR, aR, gp_Trsf(aHS->Trsf()));
++      const occ::handle<Adaptor3d_TopolTool> aIC = new ChFi3d_TipTopolTool(aHC, aChart);
++      math_Vector                            aStart(Soldep);
++      const int                              k  = aSide == 1 ? 1 : 3;
++      const gp_Pnt2d                         aP = aChart->ToChart(Soldep(k), Soldep(k + 1));
++      aStart(k)                                 = aP.X();
++      aStart(k + 1)                             = aP.Y();
++      NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aSeq;
++      aSeq.Append(new ChFiDS_SurfData());
++      First = aFirst0;
++      Last  = aLast0;
++      intf  = aIntf0;
++      intl  = aIntl0;
++      bool aWalked = false;
++      try
++      {
++        OCC_CATCH_SIGNALS
++        aWalked = PerformSurf(aSeq, HGuide, Spine, Choix, aSide == 1 ? aHC : S1, aSide == 1 ? aIC : I1,
++                              aSide == 2 ? aHC : S2, aSide == 2 ? aIC : I2, MaxStep, Fleche, TolGuide, First,
++                              Last, Inside, Appro, Forward, RecOnS1, RecOnS2, aStart, intf, intl);
++      }
++      catch (Standard_Failure const& anException)
++      {
++        // (Only OCCT's reports that this cannot be computed.)
++        if (!ChFi3d_IsComputationFailure(anException))
++        {
++          throw;
++        }
++      }
++      if (aWalked && ChFi3d_ContactOverTip(myDS->ChangeDS(), aSeq, aSide, aHS->Face(), aChart, tolapp3d))
++      {
++        SeqData.Clear();
++        SeqData.Append(aSeq);
++        done = true;
++        return true;
++      }
++    }
++    First = aFirst1;
++    Last  = aLast1;
++    intf  = aIntf1;
++    intl  = aIntl1;
++    done  = false;
++    return false;
++  };
++  const auto anEndsOnTip = [&]() {
++    for (int s = 1; s <= 2; s++)
++    {
++      for (const bool isFirst : {true, false})
++      {
++        const ChFiDS_CommonPoint& aCP = Data->Vertex(isFirst, s);
++        if (ChFi3d_EndsAtTip(aCP, (s == 1 ? S1 : S2)->Face()))
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
+   if (intf)
+   {
+     First = fsp->FirstParameter(1);
+@@ -2561,6 +2685,15 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     ChFi3d_ResultChron(ch, t_computedata); // result perf ComputeData
+ #endif
+ 
++    if (!done || anEndsOnTip())
++    {
++      const bool aWalked = done;
++      if (anOverTip())
++      {
++        return true;
++      }
++      done = aWalked;
++    }
+     if (!done)
+     {
+       return false; // recovery is possible PMN 14/05/1998
+@@ -2626,6 +2759,15 @@ bool ChFi3d_FilBuilder::PerformSurf(NCollection_Sequence<occ::handle<ChFiDS_Surf
+     ChFi3d_ResultChron(ch, t_computedata); // result perf ComputeData
+ #endif
+ 
++    if (!done || anEndsOnTip())
++    {
++      const bool aWalked = done;
++      if (anOverTip())
++      {
++        return true;
++      }
++      done = aWalked;
++    }
+     if (!done)
+     {
+       return false;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
+new file mode 100644
+index 00000000..5d078b23
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.cxx
+@@ -0,0 +1,719 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#include <ChFi3d_TipChart.hxx>
++
++#include <BRepTools.hxx>
++#include <BRepTopAdaptor_HVertex.hxx>
++#include <BRep_Tool.hxx>
++#include <Geom2d_Curve.hxx>
++#include <Geom_Curve.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_UndefinedDerivative.hxx>
++#include <Precision.hxx>
++#include <Standard_NotImplemented.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopLoc_Location.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Vertex.hxx>
++#include <gp_Trsf.hxx>
++#include <gp_Trsf2d.hxx>
++#include <gp_Vec.hxx>
++#include <gp_Vec2d.hxx>
++
++#include <algorithm>
++#include <cmath>
++#include <initializer_list>
++
++IMPLEMENT_STANDARD_RTTIEXT(ChFi3d_TipChart, Geom_Surface)
++IMPLEMENT_STANDARD_RTTIEXT(ChFi3d_TipTopolTool, BRepTopAdaptor_TopolTool)
++
++namespace
++{
++//! Nearer the tip than this part of the chart's reach its functions are Taylor polynomials of c * c:
++//! their own formulas divide by c and lose digits there. Their error is of the eighth order in it.
++constexpr double THE_NEAR = 1.e-2;
++
++//! f(q) by its Taylor polynomial of the third degree from theQ0, with its derivatives.
++void taylor(const double theAt0[4], const double theDq, double theF[4])
++{
++  theF[3] = theAt0[3];
++  theF[2] = theAt0[2] + theDq * theAt0[3];
++  theF[1] = theAt0[1] + theDq * (theAt0[2] + theDq * theAt0[3] / 2.);
++  theF[0] = theAt0[0] + theDq * (theAt0[1] + theDq * (theAt0[2] / 2. + theDq * theAt0[3] / 6.));
++}
++
++//! The derivatives by X and Y of a function of q = X * X + Y * Y, from those by q.
++struct OfXY
++{
++  double f, x, y, xx, xy, yy, xxx, xxy, xyy, yyy;
++
++  OfXY(const double X, const double Y, const double F[4])
++      : f(F[0]),
++        x(2. * X * F[1]),
++        y(2. * Y * F[1]),
++        xx(2. * F[1] + 4. * X * X * F[2]),
++        xy(4. * X * Y * F[2]),
++        yy(2. * F[1] + 4. * Y * Y * F[2]),
++        xxx(12. * X * F[2] + 8. * X * X * X * F[3]),
++        xxy(4. * Y * F[2] + 8. * X * X * Y * F[3]),
++        xyy(4. * X * F[2] + 8. * X * Y * Y * F[3]),
++        yyy(12. * Y * F[2] + 8. * Y * Y * Y * F[3])
++  {
++  }
++};
++
++//! A face's edge in its tip chart, at the parameters of its curve on the face.
++class TipArc : public Geom2d_Curve
++{
++public:
++  TipArc(const occ::handle<Geom2d_Curve>& theCurve, const occ::handle<ChFi3d_TipChart>& theChart)
++      : myCurve(theCurve),
++        myChart(theChart)
++  {
++  }
++
++  void Reverse() override { throw Standard_NotImplemented("ChFi3d_TipChart: an arc is not reversed"); }
++
++  double ReversedParameter(const double theT) const override { return theT; }
++
++  double FirstParameter() const override { return myCurve->FirstParameter(); }
++
++  double LastParameter() const override { return myCurve->LastParameter(); }
++
++  bool IsClosed() const override { return false; }
++
++  bool IsPeriodic() const override { return false; }
++
++  GeomAbs_Shape Continuity() const override { return myCurve->Continuity(); }
++
++  bool IsCN(const int theN) const override { return myCurve->IsCN(theN); }
++
++  gp_Pnt2d EvalD0(const double theT) const override
++  {
++    const gp_Pnt2d aP = myCurve->EvalD0(theT);
++    return myChart->ToChart(aP.X(), aP.Y());
++  }
++
++  ResD1 EvalD1(const double theT) const override
++  {
++    const ResD3 aR = eval(theT, 1);
++    return {aR.Point, aR.D1};
++  }
++
++  ResD2 EvalD2(const double theT) const override
++  {
++    const ResD3 aR = eval(theT, 2);
++    return {aR.Point, aR.D1, aR.D2};
++  }
++
++  ResD3 EvalD3(const double theT) const override { return eval(theT, 3); }
++
++  gp_Vec2d EvalDN(const double theT, const int theN) const override
++  {
++    if (theN < 1 || theN > 3)
++    {
++      throw Geom_UndefinedDerivative("ChFi3d_TipChart: an arc's derivative above the third");
++    }
++    const ResD3 aR = eval(theT, theN);
++    return theN == 1 ? aR.D1 : theN == 2 ? aR.D2 : aR.D3;
++  }
++
++  void Transform(const gp_Trsf2d&) override
++  {
++    throw Standard_NotImplemented("ChFi3d_TipChart: an arc is not moved");
++  }
++
++  occ::handle<Geom2d_Geometry> Copy() const override { return new TipArc(myCurve, myChart); }
++
++private:
++  //! With w = c exp(iu): w' = (c' + i c u') exp(iu), and so on.
++  ResD3 eval(const double theT, const int theOrder) const
++  {
++    gp_Pnt2d aP;
++    gp_Vec2d a1, a2, a3;
++    if (theOrder == 1)
++    {
++      myCurve->D1(theT, aP, a1);
++    }
++    else if (theOrder == 2)
++    {
++      myCurve->D2(theT, aP, a1, a2);
++    }
++    else
++    {
++      myCurve->D3(theT, aP, a1, a2, a3);
++    }
++    double c = 0., cv = 0., cvv = 0., cvvv = 0.;
++    myChart->Reach(aP.Y(), c, cv, cvv, cvvv);
++    const double c1 = cv * a1.Y();
++    const double c2 = cvv * a1.Y() * a1.Y() + cv * a2.Y();
++    const double c3 = cvvv * a1.Y() * a1.Y() * a1.Y() + 3. * cvv * a1.Y() * a2.Y() + cv * a3.Y();
++    const double u1 = a1.X(), u2 = a2.X(), u3 = a3.X();
++    const double cu = std::cos(aP.X()), su = std::sin(aP.X());
++    const auto   aTurned = [&](const double re, const double im) {
++      return gp_Vec2d(re * cu - im * su, myChart->Sense() * (re * su + im * cu));
++    };
++    ResD3 aR;
++    aR.Point = gp_Pnt2d(c * cu, myChart->Sense() * c * su);
++    aR.D1    = aTurned(c1, c * u1);
++    aR.D2    = aTurned(c2 - c * u1 * u1, 2. * c1 * u1 + c * u2);
++    aR.D3    = aTurned(c3 - 3. * c1 * u1 * u1 - 3. * c * u1 * u2,
++                    3. * c2 * u1 + 3. * c1 * u2 + c * u3 - c * u1 * u1 * u1);
++    return aR;
++  }
++
++  occ::handle<Geom2d_Curve>    myCurve;
++  occ::handle<ChFi3d_TipChart> myChart;
++};
++
++//! A vertex on an edge given in a tip chart: its reach along the edge from the edge's curve there.
++class TipVertex : public BRepTopAdaptor_HVertex
++{
++public:
++  TipVertex(const TopoDS_Vertex&                    theV,
++            const occ::handle<BRepAdaptor_Curve2d>& theArc,
++            const occ::handle<ChFi3d_TipChart>&     theChart)
++      : BRepTopAdaptor_HVertex(theV, theArc),
++        myChart(theChart)
++  {
++  }
++
++  double Resolution(const occ::handle<Adaptor2d_Curve2d>& theArc) override
++  {
++    gp_Pnt2d aP;
++    gp_Vec2d aD;
++    theArc->D1(Parameter(theArc), aP, aD);
++    const Geom_Surface::ResD1 aS     = myChart->EvalD1(aP.X(), aP.Y());
++    const double              aSpeed = (aS.D1U * aD.X() + aS.D1V * aD.Y()).Magnitude();
++    const double              aTol   = BRep_Tool::Tolerance(Vertex());
++    return aSpeed > 1.e-12 ? std::min(aTol / aSpeed, 1.e7) : theArc->Resolution(aTol);
++  }
++
++private:
++  occ::handle<ChFi3d_TipChart> myChart;
++};
++} // namespace
++
++//=================================================================================================
++
++void ChFi3d_TipChart::profile(const double theV, double theR[4], double theZ[4]) const
++{
++  const ResD3  aS    = mySurface->EvalD3(0., theV);
++  const gp_Vec aD[4] = {gp_Vec(myTip, aS.Point), aS.D1V, aS.D2V, aS.D3V};
++  for (int k = 0; k < 4; k++)
++  {
++    theR[k] = aD[k].Dot(myX);
++    theZ[k] = aD[k].Dot(myZ);
++  }
++}
++
++//=================================================================================================
++
++void ChFi3d_TipChart::Reach(const double theV,
++                            double&      theC,
++                            double&      theC1,
++                            double&      theC2,
++                            double&      theC3) const
++{
++  double r[4], z[4];
++  profile(theV, r, z);
++  theC = std::hypot(r[0], z[0]);
++  if (theC < THE_NEAR * THE_NEAR * myCMax)
++  {
++    // (c grows as the profile's length does there, up to its third order.)
++    theC1 = theV < myVTip ? -std::hypot(r[1], z[1]) : std::hypot(r[1], z[1]);
++    theC2 = theC3 = 0.;
++    return;
++  }
++  // From c * c = r * r + z * z.
++  const double h1 = r[0] * r[1] + z[0] * z[1];
++  const double h2 = r[1] * r[1] + r[0] * r[2] + z[1] * z[1] + z[0] * z[2];
++  const double h3 = 3. * (r[1] * r[2] + z[1] * z[2]) + r[0] * r[3] + z[0] * z[3];
++  theC1           = h1 / theC;
++  theC2           = (h2 - theC1 * theC1) / theC;
++  theC3           = (h3 - 3. * theC1 * theC2) / theC;
++}
++
++//=================================================================================================
++
++double ChFi3d_TipChart::VAt(const double theC) const
++{
++  if (theC <= 0.)
++  {
++    return myVTip;
++  }
++  size_t i = std::upper_bound(myC.begin(), myC.end(), theC) - myC.begin();
++  i        = std::min(std::max<size_t>(i, 1), myC.size() - 1);
++  double lo = myV[i - 1], hi = myV[i];
++  double v  = lo + (hi - lo) * std::min((theC - myC[i - 1]) / (myC[i] - myC[i - 1]), 1.);
++  for (int k = 0; k < 60; k++)
++  {
++    double c = 0., c1 = 0., c2 = 0., c3 = 0.;
++    Reach(v, c, c1, c2, c3);
++    const double f = c - theC;
++    if (theC <= myC.back())
++    {
++      (f < 0. ? lo : hi) = v;
++    }
++    double aNext = std::abs(c1) > 1.e-300 ? v - f / c1 : 0.5 * (lo + hi);
++    if (theC <= myC.back() && (aNext - lo) * (aNext - hi) > 0.)
++    {
++      aNext = 0.5 * (lo + hi);
++    }
++    const double aStep = std::abs(aNext - v);
++    v                  = aNext;
++    if (aStep <= 1.e-15 * std::max(1., std::abs(v)))
++    {
++      break;
++    }
++  }
++  return v;
++}
++
++//=================================================================================================
++
++void ChFi3d_TipChart::radialAt(const double theQ, double theA[4], double theB[4]) const
++{
++  const double c0 = std::sqrt(theQ);
++  const double v  = VAt(c0);
++  double       r[4], z[4], c[4], a[4];
++  profile(v, r, z);
++  Reach(v, c[0], c[1], c[2], c[3]);
++  // a = r / c by V.
++  a[0] = r[0] / c[0];
++  a[1] = (r[1] - a[0] * c[1]) / c[0];
++  a[2] = (r[2] - 2. * a[1] * c[1] - a[0] * c[2]) / c[0];
++  a[3] = (r[3] - 3. * a[2] * c[1] - 3. * a[1] * c[2] - a[0] * c[3]) / c[0];
++  // Both by q = c * c instead of V.
++  const double q1 = 2. * c[0] * c[1];
++  const double q2 = 2. * (c[1] * c[1] + c[0] * c[2]);
++  const double q3 = 2. * (3. * c[1] * c[2] + c[0] * c[3]);
++  const auto   aByQ = [&](const double f[4], double F[4]) {
++    F[0] = f[0];
++    F[1] = f[1] / q1;
++    F[2] = (f[2] - F[1] * q2) / (q1 * q1);
++    F[3] = (f[3] - 3. * F[2] * q1 * q2 - F[1] * q3) / (q1 * q1 * q1);
++  };
++  aByQ(a, theA);
++  aByQ(z, theB);
++}
++
++//=================================================================================================
++
++void ChFi3d_TipChart::radial(const double theQ, double theA[4], double theB[4]) const
++{
++  if (theQ < myQNear)
++  {
++    taylor(myNearA, theQ - myQNear, theA);
++    taylor(myNearB, theQ - myQNear, theB);
++  }
++  else if (theQ > myQFar)
++  {
++    taylor(myFarA, theQ - myQFar, theA);
++    taylor(myFarB, theQ - myQFar, theB);
++  }
++  else
++  {
++    radialAt(theQ, theA, theB);
++  }
++}
++
++//=================================================================================================
++
++occ::handle<ChFi3d_TipChart> ChFi3d_TipChart::Make(const occ::handle<Geom_Surface>& theS,
++                                                   const double                     theVTip,
++                                                   const double                     theVFar)
++{
++  occ::handle<Geom_Surface> aS = theS;
++  while (occ::handle<Geom_RectangularTrimmedSurface> aT = occ::down_cast<Geom_RectangularTrimmedSurface>(aS))
++  {
++    aS = aT->BasisSurface();
++  }
++  if (aS.IsNull() || !aS->IsUPeriodic() || std::abs(aS->UPeriod() - 2. * M_PI) > Precision::Angular()
++      || std::abs(theVFar - theVTip) < Precision::PConfusion())
++  {
++    return occ::handle<ChFi3d_TipChart>();
++  }
++  // The side is a point, and the profiles leave it in one plane, each opposite the one half a turn
++  // on: the surface is smooth there (a cone's apex, a pointed dome's tip is not).
++  constexpr double             THE_SMOOTH = 1.e-6;
++  const double                 aSide      = theVFar > theVTip ? 1. : -1.;
++  occ::handle<ChFi3d_TipChart> aC         = new ChFi3d_TipChart();
++  aC->mySurface                           = aS;
++  aC->myVTip                              = theVTip;
++  gp_Vec aOut[4];
++  for (int k = 0; k < 4; k++)
++  {
++    const ResD1 aR = aS->EvalD1(k * M_PI_2, theVTip);
++    if (k == 0)
++    {
++      aC->myTip = aR.Point;
++    }
++    aOut[k] = aR.D1V * aSide;
++    if (aR.Point.Distance(aC->myTip) > Precision::Confusion() || aOut[k].Magnitude() < 1.e-9)
++    {
++      return occ::handle<ChFi3d_TipChart>();
++    }
++    aOut[k].Normalize();
++  }
++  if ((aOut[0] + aOut[2]).Magnitude() > THE_SMOOTH || (aOut[1] + aOut[3]).Magnitude() > THE_SMOOTH
++      || std::abs(aOut[0].Dot(aOut[1])) > THE_SMOOTH)
++  {
++    return occ::handle<ChFi3d_TipChart>();
++  }
++  // (X, Y and the normal of D1U ^ D1V right-handed: D1U runs to aOut[1] at u = 0, D1V to aSide
++  // times aOut[0].)
++  aC->mySense = -aSide;
++  aC->myX     = (aOut[0] - aOut[2]).Normalized();
++  gp_Vec aY   = aOut[1] - aOut[3];
++  aY          = (aY - aC->myX * aY.Dot(aC->myX)).Normalized();
++  aC->myY     = aY * aC->mySense;
++  aC->myZ     = aC->myX.Crossed(aC->myY);
++
++  // The profile as far as its distance from the tip grows.
++  constexpr int NB = 64;
++  aC->myV.push_back(theVTip);
++  aC->myC.push_back(0.);
++  aC->myCMax = 1.; // (for Reach's own limit, below)
++  double aWide = 0.;
++  for (int k = 1; k <= NB; k++)
++  {
++    const double v = theVTip + (theVFar - theVTip) * k / NB;
++    double       r[4], z[4];
++    aC->profile(v, r, z);
++    const double c = std::hypot(r[0], z[0]);
++    const double g = aSide * (r[0] * r[1] + z[0] * z[1]);
++    if (c <= aC->myC.back() || g <= 1.e-3 * c * std::hypot(r[1], z[1]))
++    {
++      break;
++    }
++    aC->myV.push_back(v);
++    aC->myC.push_back(c);
++    aWide = std::max(aWide, r[0]);
++  }
++  if (aC->myC.size() < 9 || aC->myC.back() < 1.e3 * Precision::Confusion())
++  {
++    return occ::handle<ChFi3d_TipChart>();
++  }
++  aC->myCMax = aC->myC.back();
++  // Turned round the axis by its first parameter.
++  const double aNoise = std::max(Precision::Confusion(), 1.e-9 * aC->myCMax);
++  for (size_t k = 8; k < aC->myV.size(); k += 14)
++  {
++    double r[4], z[4];
++    aC->profile(aC->myV[k], r, z);
++    for (int j = 0; j < 5; j++)
++    {
++      const double u = 0.3 + 1.2 * j;
++      const gp_Pnt aWant =
++        aC->myTip.Translated(aC->myX * (r[0] * std::cos(u)) + aC->myY * (aC->mySense * r[0] * std::sin(u))
++                             + aC->myZ * z[0]);
++      if (aS->EvalD0(u, aC->myV[k]).Distance(aWant) > aNoise)
++      {
++        return occ::handle<ChFi3d_TipChart>();
++      }
++    }
++  }
++  aC->myQFar  = aC->myCMax * aC->myCMax;
++  aC->myQNear = THE_NEAR * THE_NEAR * aC->myQFar;
++  aC->radialAt(aC->myQNear, aC->myNearA, aC->myNearB);
++  aC->radialAt(aC->myQFar, aC->myFarA, aC->myFarB);
++  return aC;
++}
++
++//=================================================================================================
++
++gp_Pnt2d ChFi3d_TipChart::ToChart(const double theU, const double theV) const
++{
++  const gp_Pnt aP = mySurface->EvalD0(0., theV);
++  const double c  = aP.Distance(myTip);
++  return gp_Pnt2d(c * std::cos(theU), mySense * c * std::sin(theU));
++}
++
++//=================================================================================================
++
++void ChFi3d_TipChart::Bounds(double& theU1, double& theU2, double& theV1, double& theV2) const
++{
++  theU1 = theV1 = -myCMax;
++  theU2 = theV2 = myCMax;
++}
++
++//=================================================================================================
++
++gp_Pnt ChFi3d_TipChart::EvalD0(const double theX, const double theY) const
++{
++  double A[4], B[4];
++  radial(theX * theX + theY * theY, A, B);
++  return myTip.Translated(myX * (theX * A[0]) + myY * (theY * A[0]) + myZ * B[0]);
++}
++
++Geom_Surface::ResD1 ChFi3d_TipChart::EvalD1(const double theX, const double theY) const
++{
++  const ResD3 aR = EvalD3(theX, theY);
++  return {aR.Point, aR.D1U, aR.D1V};
++}
++
++Geom_Surface::ResD2 ChFi3d_TipChart::EvalD2(const double theX, const double theY) const
++{
++  const ResD3 aR = EvalD3(theX, theY);
++  return {aR.Point, aR.D1U, aR.D1V, aR.D2U, aR.D2V, aR.D2UV};
++}
++
++Geom_Surface::ResD3 ChFi3d_TipChart::EvalD3(const double theX, const double theY) const
++{
++  // P = tip + X A(q) x + Y A(q) y + B(q) z.
++  const double X = theX, Y = theY;
++  double       A[4], B[4];
++  radial(X * X + Y * Y, A, B);
++  const OfXY a(X, Y, A), b(X, Y, B);
++  const auto aAt = [&](const double x, const double y, const double z) {
++    return myX * x + myY * y + myZ * z;
++  };
++  ResD3 aR;
++  aR.Point = myTip.Translated(aAt(X * a.f, Y * a.f, b.f));
++  aR.D1U   = aAt(a.f + X * a.x, Y * a.x, b.x);
++  aR.D1V   = aAt(X * a.y, a.f + Y * a.y, b.y);
++  aR.D2U   = aAt(2. * a.x + X * a.xx, Y * a.xx, b.xx);
++  aR.D2V   = aAt(X * a.yy, 2. * a.y + Y * a.yy, b.yy);
++  aR.D2UV  = aAt(a.y + X * a.xy, a.x + Y * a.xy, b.xy);
++  aR.D3U   = aAt(3. * a.xx + X * a.xxx, Y * a.xxx, b.xxx);
++  aR.D3V   = aAt(X * a.yyy, 3. * a.yy + Y * a.yyy, b.yyy);
++  aR.D3UUV = aAt(2. * a.xy + X * a.xxy, a.xx + Y * a.xxy, b.xxy);
++  aR.D3UVV = aAt(a.yy + X * a.xyy, 2. * a.xy + Y * a.xyy, b.xyy);
++  return aR;
++}
++
++gp_Vec ChFi3d_TipChart::EvalDN(const double theX, const double theY, const int theNx, const int theNy) const
++{
++  if (theNx < 0 || theNy < 0 || theNx + theNy < 1 || theNx + theNy > 3)
++  {
++    throw Geom_UndefinedDerivative("ChFi3d_TipChart: a derivative above the third");
++  }
++  const ResD3 aR = EvalD3(theX, theY);
++  switch (10 * theNx + theNy)
++  {
++    case 10:
++      return aR.D1U;
++    case 1:
++      return aR.D1V;
++    case 20:
++      return aR.D2U;
++    case 11:
++      return aR.D2UV;
++    case 2:
++      return aR.D2V;
++    case 30:
++      return aR.D3U;
++    case 21:
++      return aR.D3UUV;
++    case 12:
++      return aR.D3UVV;
++    default:
++      return aR.D3V;
++  }
++}
++
++//=================================================================================================
++
++void ChFi3d_TipChart::UReverse()
++{
++  throw Standard_NotImplemented("ChFi3d_TipChart::UReverse");
++}
++
++void ChFi3d_TipChart::VReverse()
++{
++  throw Standard_NotImplemented("ChFi3d_TipChart::VReverse");
++}
++
++occ::handle<Geom_Curve> ChFi3d_TipChart::UIso(const double) const
++{
++  throw Standard_NotImplemented("ChFi3d_TipChart::UIso");
++}
++
++occ::handle<Geom_Curve> ChFi3d_TipChart::VIso(const double) const
++{
++  throw Standard_NotImplemented("ChFi3d_TipChart::VIso");
++}
++
++void ChFi3d_TipChart::Transform(const gp_Trsf&)
++{
++  throw Standard_NotImplemented("ChFi3d_TipChart::Transform");
++}
++
++occ::handle<Geom_Geometry> ChFi3d_TipChart::Copy() const
++{
++  occ::handle<ChFi3d_TipChart> aC = new ChFi3d_TipChart();
++  aC->mySurface                   = mySurface;
++  aC->myVTip                      = myVTip;
++  aC->mySense                     = mySense;
++  aC->myCMax                      = myCMax;
++  aC->myTip                       = myTip;
++  aC->myX                         = myX;
++  aC->myY                         = myY;
++  aC->myZ                         = myZ;
++  aC->myQNear                     = myQNear;
++  aC->myQFar                      = myQFar;
++  for (int k = 0; k < 4; k++)
++  {
++    aC->myNearA[k] = myNearA[k];
++    aC->myNearB[k] = myNearB[k];
++    aC->myFarA[k]  = myFarA[k];
++    aC->myFarB[k]  = myFarB[k];
++  }
++  aC->myV = myV;
++  aC->myC = myC;
++  return aC;
++}
++
++//=================================================================================================
++
++ChFi3d_TipTopolTool::ChFi3d_TipTopolTool(const occ::handle<BRepAdaptor_Surface>& theFace,
++                                         const occ::handle<ChFi3d_TipChart>&     theChart)
++    : BRepTopAdaptor_TopolTool(theFace),
++      myChart(theChart)
++{
++  const TopoDS_Face aF = TopoDS::Face(theFace->Face().Oriented(TopAbs_FORWARD));
++  for (TopExp_Explorer anExp(aF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (BRep_Tool::Degenerated(anE) || BRep_Tool::IsClosed(anE, aF))
++    {
++      continue;
++    }
++    occ::handle<BRepAdaptor_Curve2d> anArc = new BRepAdaptor_Curve2d(anE, aF);
++    ChFi3d_ArcInTipChart(theFace, *anArc);
++    myArcs.Append(anArc);
++  }
++}
++
++//=================================================================================================
++
++void ChFi3d_TipTopolTool::Initialize(const occ::handle<Adaptor2d_Curve2d>& theArc)
++{
++  myArc = occ::down_cast<BRepAdaptor_Curve2d>(theArc);
++  BRepTopAdaptor_TopolTool::Initialize(theArc);
++}
++
++//=================================================================================================
++
++occ::handle<Adaptor3d_HVertex> ChFi3d_TipTopolTool::Vertex()
++{
++  const occ::handle<BRepTopAdaptor_HVertex> aV =
++    occ::down_cast<BRepTopAdaptor_HVertex>(BRepTopAdaptor_TopolTool::Vertex());
++  return new TipVertex(aV->Vertex(), myArc, myChart);
++}
++
++//=================================================================================================
++
++TopAbs_State ChFi3d_TipTopolTool::Classify(const gp_Pnt2d& theP, const double theTol, const bool)
++{
++  const double aC = theP.Distance(gp_Pnt2d(0., 0.));
++  if (aC > myChart->MaxReach())
++  {
++    return TopAbs_OUT;
++  }
++  const double aU     = std::atan2(myChart->Sense() * theP.Y(), theP.X());
++  const auto   aState = [&](const double u, const double c) {
++    return BRepTopAdaptor_TopolTool::Classify(gp_Pnt2d(u, myChart->VAt(c)), theTol, true);
++  };
++  // The tip's side and the seam are edges on the face, on which it finds a point beside them; they
++  // are none here. Such a point is judged by the points round it.
++  const auto aAgree = [&](const std::initializer_list<double>& theTurns, const double c) {
++    TopAbs_State aFirst = TopAbs_UNKNOWN;
++    for (const double d : theTurns)
++    {
++      const TopAbs_State aS = aState(aU + d, c);
++      if (aFirst == TopAbs_UNKNOWN)
++      {
++        aFirst = aS;
++      }
++      else if (aS != aFirst)
++      {
++        return TopAbs_ON;
++      }
++    }
++    return aFirst;
++  };
++  const double aBeside = 10. * std::max(theTol, Precision::PConfusion());
++  const double aNear   = std::max(1.e-4 * myChart->MaxReach(), aBeside);
++  if (aC < aBeside)
++  {
++    return aAgree({0.1, 0.9, 1.7, 2.5, 3.3, 4.1, 4.9, 5.7}, aNear);
++  }
++  const double       aAt = std::max(aC, aNear);
++  const TopAbs_State aS  = aState(aU, aAt);
++  return aS == TopAbs_ON ? aAgree({-aBeside, aBeside}, aAt) : aS;
++}
++
++//=================================================================================================
++
++bool ChFi3d_TipTopolTool::IsThePointOn(const gp_Pnt2d& theP, const double theTol, const bool)
++{
++  return Classify(theP, theTol) == TopAbs_ON;
++}
++
++//=================================================================================================
++
++occ::handle<ChFi3d_TipChart> ChFi3d_TipChartOf(const occ::handle<Adaptor3d_Surface>& theS)
++{
++  const occ::handle<BRepAdaptor_Surface> aS = occ::down_cast<BRepAdaptor_Surface>(theS);
++  return aS.IsNull() ? occ::handle<ChFi3d_TipChart>() : occ::down_cast<ChFi3d_TipChart>(aS->GeomSurfaceOriginal());
++}
++
++//=================================================================================================
++
++void ChFi3d_ArcInTipChart(const occ::handle<Adaptor3d_Surface>& theS, BRepAdaptor_Curve2d& theArc)
++{
++  const occ::handle<ChFi3d_TipChart> aChart = ChFi3d_TipChartOf(theS);
++  if (!aChart.IsNull())
++  {
++    const double f = theArc.FirstParameter(), l = theArc.LastParameter();
++    theArc.Load(new TipArc(theArc.Curve(), aChart), f, l);
++  }
++}
++
++//=================================================================================================
++
++occ::handle<ChFi3d_TipChart> ChFi3d_TipChartOfFace(const TopoDS_Face& theF)
++{
++  if (theF.IsNull())
++  {
++    return occ::handle<ChFi3d_TipChart>();
++  }
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theF, aLoc);
++  if (aS.IsNull() || !aS->IsUPeriodic())
++  {
++    return occ::handle<ChFi3d_TipChart>();
++  }
++  double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++  BRepTools::UVBounds(theF, u1, u2, v1, v2);
++  for (TopExp_Explorer anExp(theF.Oriented(TopAbs_FORWARD), TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (!BRep_Tool::Degenerated(anE))
++    {
++      continue;
++    }
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(anE, theF, f, l);
++    if (aPC.IsNull() || std::abs(aPC->Value(f).Y() - aPC->Value(l).Y()) > Precision::PConfusion())
++    {
++      continue;
++    }
++    const double                       aVTip = aPC->Value(f).Y();
++    const occ::handle<ChFi3d_TipChart> aChart =
++      ChFi3d_TipChart::Make(aS, aVTip, std::abs(aVTip - v1) < std::abs(aVTip - v2) ? v2 : v1);
++    if (!aChart.IsNull())
++    {
++      return aChart;
++    }
++  }
++  return occ::handle<ChFi3d_TipChart>();
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
+new file mode 100644
+index 00000000..3c8f61ed
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipChart.hxx
+@@ -0,0 +1,146 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#ifndef _ChFi3d_TipChart_HeaderFile
++#define _ChFi3d_TipChart_HeaderFile
++
++#include <Adaptor3d_Surface.hxx>
++#include <BRepAdaptor_Curve2d.hxx>
++#include <BRepAdaptor_Surface.hxx>
++#include <BRepTopAdaptor_TopolTool.hxx>
++#include <Geom_Surface.hxx>
++#include <NCollection_List.hxx>
++#include <TopoDS_Edge.hxx>
++#include <TopoDS_Face.hxx>
++#include <gp_Dir.hxx>
++#include <gp_Pnt.hxx>
++#include <gp_Pnt2d.hxx>
++
++#include <vector>
++
++//! A surface of revolution round its tip (a dome's, a ball's pole) in coordinates that are regular
++//! there (mitcad#6246). On the surface itself the tip is a whole side of the parameters: the turn has
++//! no value at it and jumps by half a turn across it, and the derivative along the turn is null, so
++//! that nothing can be walked over it. Here a point is given by X = c cos(u), Y = +-c sin(u), u its
++//! turn and c its distance from the tip in space: the same surface, with the same normal's side
++//! (+- is chosen so), smooth over the tip where the dome is. It reaches as far from the tip as c grows
++//! along the profile (on a ball nearly to the other pole).
++class ChFi3d_TipChart : public Geom_Surface
++{
++public:
++  //! The chart of theS round its side V = theVTip, up to V = theVFar at most; null where that side is
++  //! no point, the surface is not turned round it, or it is not smooth there (a cone's apex).
++  static occ::handle<ChFi3d_TipChart> Make(const occ::handle<Geom_Surface>& theS,
++                                           const double                     theVTip,
++                                           const double                     theVFar);
++
++  //! The chart's point of the surface's parameters.
++  gp_Pnt2d ToChart(const double theU, const double theV) const;
++
++  //! The distance from the tip at theV, with its derivatives.
++  void Reach(const double theV, double& theC, double& theC1, double& theC2, double& theC3) const;
++
++  //! The surface's V at the distance theC from the tip.
++  double VAt(const double theC) const;
++
++  double VTip() const { return myVTip; }
++
++  double MaxReach() const { return myCMax; }
++
++  //! The sign of Y against sin(u).
++  double Sense() const { return mySense; }
++
++  const gp_Pnt& Tip() const { return myTip; }
++
++  void UReverse() override;
++  double UReversedParameter(const double theU) const override { return theU; }
++  void VReverse() override;
++  double VReversedParameter(const double theV) const override { return theV; }
++  void Bounds(double& theU1, double& theU2, double& theV1, double& theV2) const override;
++  bool IsUClosed() const override { return false; }
++  bool IsVClosed() const override { return false; }
++  bool IsUPeriodic() const override { return false; }
++  bool IsVPeriodic() const override { return false; }
++  occ::handle<Geom_Curve> UIso(const double theU) const override;
++  occ::handle<Geom_Curve> VIso(const double theV) const override;
++  GeomAbs_Shape Continuity() const override { return mySurface->Continuity(); }
++  bool IsCNu(const int theN) const override { return mySurface->IsCNv(theN); }
++  bool IsCNv(const int theN) const override { return mySurface->IsCNv(theN); }
++  gp_Pnt EvalD0(const double theX, const double theY) const override;
++  ResD1 EvalD1(const double theX, const double theY) const override;
++  ResD2 EvalD2(const double theX, const double theY) const override;
++  ResD3 EvalD3(const double theX, const double theY) const override;
++  gp_Vec EvalDN(const double theX, const double theY, const int theNx, const int theNy) const override;
++  void Transform(const gp_Trsf& theT) override;
++  occ::handle<Geom_Geometry> Copy() const override;
++
++  DEFINE_STANDARD_RTTIEXT(ChFi3d_TipChart, Geom_Surface)
++
++private:
++  ChFi3d_TipChart() = default;
++
++  //! The profile's distance from the axis and height over the tip at theV, with three derivatives.
++  void profile(const double theV, double theR[4], double theZ[4]) const;
++
++  //! A = (distance from the axis) / c and B = height, as functions of c * c, with three derivatives:
++  //! both are smooth at the tip.
++  void radial(const double theQ, double theA[4], double theB[4]) const;
++  void radialAt(const double theQ, double theA[4], double theB[4]) const;
++
++  occ::handle<Geom_Surface> mySurface;
++  double                    myVTip  = 0.;
++  double                    mySense = 1.;
++  double                    myCMax  = 0.;
++  gp_Pnt                    myTip;
++  gp_Vec                    myX; //!< from the tip along the profile at u = 0
++  gp_Vec                    myY; //!< at a quarter turn, by the sense
++  gp_Vec                    myZ;
++  double                    myQNear = 0.; //!< nearer the tip a Taylor polynomial from there
++  double                    myQFar  = 0.; //!< farther than the profile reaches, one from its end
++  double                    myNearA[4] = {}, myNearB[4] = {}, myFarA[4] = {}, myFarB[4] = {};
++  std::vector<double>       myV, myC; //!< the profile's V and its distance from the tip, growing
++};
++
++//! The domain of a face in its tip chart: its edges with their curves there, without its seams and
++//! degenerated edges, which are no boundary in it.
++class ChFi3d_TipTopolTool : public BRepTopAdaptor_TopolTool
++{
++public:
++  ChFi3d_TipTopolTool(const occ::handle<BRepAdaptor_Surface>& theFace,
++                      const occ::handle<ChFi3d_TipChart>&     theChart);
++
++  using BRepTopAdaptor_TopolTool::Initialize;
++  void Init() override { myIt.Initialize(myArcs); }
++  bool More() override { return myIt.More(); }
++  occ::handle<Adaptor2d_Curve2d> Value() override { return myIt.Value(); }
++  void Next() override { myIt.Next(); }
++  void* Edge() const override { return (void*)(&myIt.Value()->Edge()); }
++  void Initialize(const occ::handle<Adaptor2d_Curve2d>& theArc) override;
++  occ::handle<Adaptor3d_HVertex> Vertex() override;
++  TopAbs_State Classify(const gp_Pnt2d& theP, const double theTol, const bool theInPeriod = true) override;
++  bool IsThePointOn(const gp_Pnt2d& theP, const double theTol, const bool theInPeriod = true) override;
++
++  DEFINE_STANDARD_RTTIEXT(ChFi3d_TipTopolTool, BRepTopAdaptor_TopolTool)
++
++private:
++  occ::handle<ChFi3d_TipChart>                             myChart;
++  occ::handle<BRepAdaptor_Curve2d>                         myArc;
++  NCollection_List<occ::handle<BRepAdaptor_Curve2d>>           myArcs;
++  NCollection_List<occ::handle<BRepAdaptor_Curve2d>>::Iterator myIt;
++};
++
++//! The chart theS stands for, null where it is a face's own surface.
++occ::handle<ChFi3d_TipChart> ChFi3d_TipChartOf(const occ::handle<Adaptor3d_Surface>& theS);
++
++//! Where theS is a face's tip chart, theArc, an edge on that face, with its curve in the chart.
++void ChFi3d_ArcInTipChart(const occ::handle<Adaptor3d_Surface>& theS, BRepAdaptor_Curve2d& theArc);
++
++//! The tip chart of face theF, null where it holds no smooth tip of a surface of revolution.
++occ::handle<ChFi3d_TipChart> ChFi3d_TipChartOfFace(const TopoDS_Face& theF);
++
++#endif // _ChFi3d_TipChart_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+new file mode 100644
+index 00000000..d4364575
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TipContact.cxx
+@@ -0,0 +1,547 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#include <ChFi3d_TipChart.hxx>
++
++#include <Approx_Curve2d.hxx>
++#include <BRepTools.hxx>
++#include <BRep_Tool.hxx>
++#include <ChFiDS_CommonPoint.hxx>
++#include <ChFiDS_FaceInterference.hxx>
++#include <ChFiDS_SurfData.hxx>
++#include <Geom2dAdaptor_Curve.hxx>
++#include <Geom2d_BSplineCurve.hxx>
++#include <Geom2d_Curve.hxx>
++#include <GeomAdaptor_Curve.hxx>
++#include <Geom_Curve.hxx>
++#include <Geom_UndefinedDerivative.hxx>
++#include <NCollection_Sequence.hxx>
++#include <Precision.hxx>
++#include <Standard_NotImplemented.hxx>
++#include <TopAbs.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <TopLoc_Location.hxx>
++#include <TopOpeBRepDS_Curve.hxx>
++#include <TopOpeBRepDS_DataStructure.hxx>
++#include <TopoDS.hxx>
++#include <TopoDS_Vertex.hxx>
++#include <gp_Trsf2d.hxx>
++#include <gp_Vec2d.hxx>
++
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace
++{
++//! Part of a contact line given in a tip chart, on the face's own parameters. Where the part ends in
++//! the tip (theAtTip), the turn there is the line's direction from it; the line, which passes the tip
++//! within the tolerance, is moved onto it there, less and less along the part.
++class TipContactPart : public Geom2d_Curve
++{
++public:
++  TipContactPart(const occ::handle<Geom2d_Curve>&    theLine,
++                 const occ::handle<ChFi3d_TipChart>& theChart,
++                 const double                        theFirst,
++                 const double                        theLast,
++                 const bool                          theAtTip,
++                 const double                        theTip)
++      : myLine(theLine),
++        myChart(theChart),
++        myFirst(theFirst),
++        myLast(theLast),
++        myAtTip(theAtTip),
++        myTip(theTip)
++  {
++    if (myAtTip)
++    {
++      gp_Pnt2d aP;
++      myLine->D2(myTip, aP, myD1, myD2);
++      myOff = gp_Vec2d(aP.X(), aP.Y());
++    }
++  }
++
++  //! The turns the part runs over lie within half a turn of theMiddle.
++  void SetMiddle(const double theMiddle) { myMiddle = theMiddle; }
++
++  void Reverse() override { throw Standard_NotImplemented("ChFi3d_TipContact"); }
++
++  double ReversedParameter(const double theT) const override { return theT; }
++
++  double FirstParameter() const override { return myFirst; }
++
++  double LastParameter() const override { return myLast; }
++
++  bool IsClosed() const override { return false; }
++
++  bool IsPeriodic() const override { return false; }
++
++  GeomAbs_Shape Continuity() const override { return GeomAbs_C1; }
++
++  bool IsCN(const int theN) const override { return theN <= 1; }
++
++  gp_Pnt2d EvalD0(const double theT) const override { return EvalD1(theT).Point; }
++
++  ResD1 EvalD1(const double theT) const override
++  {
++    double         c = 0., cT = 0., u = 0., uT = 0.;
++    const double   aS     = myChart->Sense();
++    const double   aD     = theT - myTip;
++    const double   aRange = myLast - myFirst;
++    if (myAtTip && std::abs(aD) <= 1.e-5 * aRange)
++    {
++      // From the line's direction and bend at the tip.
++      const double   aSide  = std::abs(myFirst - myTip) < std::abs(myLast - myTip) ? 1. : -1.;
++      const double   aSpeed = myD1.Magnitude();
++      const gp_Vec2d aDir   = myD1 * aSide;
++      const double   aBend  = myD1.Crossed(myD2) / (2. * aSpeed * aSpeed);
++      const double   aGrow  = myD1.Dot(myD2) / (2. * aSpeed * aSpeed);
++      c                     = std::abs(aD) * aSpeed * (1. + aGrow * aD);
++      cT                    = aSide * aSpeed * (1. + 2. * aGrow * aD);
++      uT                    = aS * aBend;
++      u                     = std::atan2(aS * aDir.Y(), aDir.X()) + uT * aD;
++    }
++    else
++    {
++      gp_Pnt2d aP;
++      gp_Vec2d aV;
++      myLine->D1(theT, aP, aV);
++      gp_Vec2d aX(aP.X(), aP.Y());
++      if (myAtTip)
++      {
++        const double aFar = std::max(std::abs(myFirst - myTip), std::abs(myLast - myTip));
++        const double s    = std::abs(aD) / aFar;
++        if (s < 1.)
++        {
++          aX -= myOff * ((1. - s) * (1. - s) * (1. + 2. * s));
++          aV += myOff * ((aD > 0. ? 1. : -1.) * 6. * s * (1. - s) / aFar);
++        }
++      }
++      c  = aX.Magnitude();
++      cT = aX.Dot(aV) / c;
++      u  = std::atan2(aS * aX.Y(), aX.X());
++      uT = aS * aX.Crossed(aV) / (c * c);
++    }
++    const double v = myChart->VAt(c);
++    double       aC = 0., aC1 = 0., aC2 = 0., aC3 = 0.;
++    myChart->Reach(v, aC, aC1, aC2, aC3);
++    return {gp_Pnt2d(myMiddle + std::remainder(u - myMiddle, 2. * M_PI), v), gp_Vec2d(uT, cT / aC1)};
++  }
++
++  ResD2 EvalD2(const double) const override { throw Geom_UndefinedDerivative("ChFi3d_TipContact"); }
++
++  ResD3 EvalD3(const double) const override { throw Geom_UndefinedDerivative("ChFi3d_TipContact"); }
++
++  gp_Vec2d EvalDN(const double theT, const int theN) const override
++  {
++    if (theN != 1)
++    {
++      throw Geom_UndefinedDerivative("ChFi3d_TipContact");
++    }
++    return EvalD1(theT).D1;
++  }
++
++  void Transform(const gp_Trsf2d&) override { throw Standard_NotImplemented("ChFi3d_TipContact"); }
++
++  occ::handle<Geom2d_Geometry> Copy() const override
++  {
++    occ::handle<TipContactPart> aC = new TipContactPart(myLine, myChart, myFirst, myLast, myAtTip, myTip);
++    aC->SetMiddle(myMiddle);
++    return aC;
++  }
++
++private:
++  occ::handle<Geom2d_Curve>    myLine;
++  occ::handle<ChFi3d_TipChart> myChart;
++  double                       myFirst;
++  double                       myLast;
++  bool                         myAtTip;
++  double                       myTip;
++  double                       myMiddle = 0.;
++  gp_Vec2d                     myD1, myD2, myOff;
++};
++
++//! A seam of the face: one of its two places on it.
++struct SeamSide
++{
++  TopoDS_Edge               Edge;
++  occ::handle<Geom2d_Curve> Curve;
++  double                    First = 0., Last = 0.;
++  double                    U     = 0.;
++};
++} // namespace
++
++//=======================================================================
++// function : ChFi3d_ContactOverTip
++// purpose  : A piece walked with side theSide's face theF in its tip chart
++//            (mitcad#6246): its contact there is given on the face's own
++//            parameters. Where the contact runs over the tip, or crosses
++//            the face's seam beside it, the piece becomes two on its one
++//            surface, meeting there: at the tip's vertex, on the edge the
++//            tip is on the face, or on the seam. False where that is not
++//            to be done.
++//=======================================================================
++bool ChFi3d_ContactOverTip(TopOpeBRepDS_DataStructure&                         DStr,
++                           NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& theSeq,
++                           const int                                           theSide,
++                           const TopoDS_Face&                                  theF,
++                           const occ::handle<ChFi3d_TipChart>&                 theChart,
++                           const double                                        theTol)
++{
++  if (theSeq.Length() != 1)
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_SurfData> aData = theSeq.Value(1);
++  ChFiDS_FaceInterference&           aFi   = aData->ChangeInterference(theSide);
++  const occ::handle<Geom2d_Curve>    aLine = aFi.PCurveOnFace();
++  if (aLine.IsNull() || aFi.LineIndex() <= 0 || DStr.Curve(aFi.LineIndex()).Curve().IsNull())
++  {
++    return false;
++  }
++  const TopoDS_Face aF = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
++  const double      t0 = std::min(aFi.FirstParameter(), aFi.LastParameter());
++  const double      t1 = std::max(aFi.FirstParameter(), aFi.LastParameter());
++
++  // The edge the tip is, its vertex, and the seams.
++  TopoDS_Edge           aTipEdge;
++  TopoDS_Vertex         aTipVertex;
++  std::vector<SeamSide> aSeams;
++  for (TopExp_Explorer anExp(aF, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    SeamSide aS;
++    aS.Edge  = TopoDS::Edge(anExp.Current());
++    aS.Curve = BRep_Tool::CurveOnSurface(aS.Edge, aF, aS.First, aS.Last);
++    if (aS.Curve.IsNull())
++    {
++      continue;
++    }
++    const gp_Pnt2d aM = aS.Curve->Value(0.5 * (aS.First + aS.Last));
++    if (BRep_Tool::Degenerated(aS.Edge))
++    {
++      if (std::abs(aM.Y() - theChart->VTip()) <= Precision::PConfusion())
++      {
++        aTipEdge   = aS.Edge;
++        aTipVertex = TopExp::FirstVertex(aS.Edge);
++      }
++    }
++    else if (BRep_Tool::IsClosed(aS.Edge, aF))
++    {
++      aS.U = aM.X();
++      aSeams.push_back(aS);
++    }
++  }
++  if (aTipEdge.IsNull() || aTipVertex.IsNull())
++  {
++    return false;
++  }
++
++  // Where the contact comes nearest to the tip.
++  constexpr int NB    = 400;
++  const auto    aFrom = [&](const double t) { return aLine->Value(t).Distance(gp_Pnt2d(0., 0.)); };
++  double        aTip  = t0;
++  for (int i = 1; i <= NB; i++)
++  {
++    const double t = t0 + (t1 - t0) * i / NB;
++    if (aFrom(t) < aFrom(aTip))
++    {
++      aTip = t;
++    }
++  }
++  {
++    double lo = std::max(t0, aTip - (t1 - t0) / NB), hi = std::min(t1, aTip + (t1 - t0) / NB);
++    for (int k = 0; k < 100 && hi - lo > 1.e-14 * std::max(1., std::abs(hi)); k++)
++    {
++      const double t = 0.5 * (lo + hi);
++      gp_Pnt2d     aP;
++      gp_Vec2d     aV;
++      aLine->D1(t, aP, aV);
++      (aP.X() * aV.X() + aP.Y() * aV.Y() < 0. ? lo : hi) = t;
++    }
++    aTip = 0.5 * (lo + hi);
++  }
++  const double aOff    = aFrom(aTip);
++  const double aLineTol = DStr.Curve(aFi.LineIndex()).Tolerance();
++  const double aReach  = std::max({BRep_Tool::Tolerance(aTipVertex), std::min(aLineTol, theTol), Precision::Confusion()});
++  const bool   aOver   = aOff <= aReach;
++  const double aEnd    = 1.e-3 * (t1 - t0);
++  if (aOver && (aTip < t0 + aEnd || aTip > t1 - aEnd))
++  {
++    return false; // (it ends at the tip)
++  }
++
++  // The turn along the contact, followed from its start; near the tip in steps that follow the turn.
++  std::vector<double> aT;
++  for (int i = 0; i <= NB; i++)
++  {
++    aT.push_back(t0 + (t1 - t0) * i / NB);
++  }
++  for (double d = (t1 - t0) / NB; d > 1.e-12 * (t1 - t0); d *= 0.8)
++  {
++    for (const double t : {aTip - d, aTip + d})
++    {
++      if (t > t0 && t < t1)
++      {
++        aT.push_back(t);
++      }
++    }
++  }
++  std::sort(aT.begin(), aT.end());
++  const auto aTurn = [&](const double t) {
++    const gp_Pnt2d aP = aLine->Value(t);
++    return std::atan2(theChart->Sense() * aP.Y(), aP.X());
++  };
++
++  // Where it crosses the seam, when it does not run over the tip.
++  double aCut   = aTip;
++  int    aNbCut = aOver ? 1 : 0;
++  if (!aOver && !aSeams.empty())
++  {
++    const auto aPast = [&](const double t) { return std::remainder(aTurn(t) - aSeams.front().U, 2. * M_PI); };
++    for (size_t i = 1; i < aT.size(); i++)
++    {
++      double       lo = aT[i - 1], hi = aT[i];
++      const double a = aPast(lo), b = aPast(hi);
++      if (a * b > 0. || std::abs(a - b) > M_PI || (a == 0. && i > 1))
++      {
++        continue;
++      }
++      if (std::abs(a) < Precision::PConfusion() && i == 1)
++      {
++        continue; // (it starts on the seam)
++      }
++      if (std::abs(b) < Precision::PConfusion() && i + 1 == aT.size())
++      {
++        continue; // (it ends on it)
++      }
++      for (int k = 0; k < 100 && hi - lo > 1.e-15 * std::max(1., std::abs(hi)); k++)
++      {
++        const double t                     = 0.5 * (lo + hi);
++        (aPast(t) * a > 0. ? lo : hi) = t;
++      }
++      aCut = 0.5 * (lo + hi);
++      aNbCut++;
++    }
++  }
++  if (aNbCut > 1)
++  {
++    return false;
++  }
++
++  // The face's range of turns: from its seam a whole turn on, else as its outline has it.
++  double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++  BRepTools::UVBounds(aF, aU1, aU2, aV1, aV2);
++
++  // Each part on the face's parameters.
++  const double              aLoAll = std::min(aLine->FirstParameter(), t0);
++  const double              aHiAll = std::max(aLine->LastParameter(), t1);
++  occ::handle<Geom2d_Curve> aPart[2];
++  double                    aTolU = 0.;
++  const BRepAdaptor_Surface aSurf(aF, false);
++  const occ::handle<Geom_Curve> aLine3d = DStr.Curve(aFi.LineIndex()).Curve();
++  double                    aWorst = 0.;
++  for (int k = 0; k <= aNbCut; k++)
++  {
++    const double                a = k == 0 ? aLoAll : aCut;
++    const double                b = k == 0 && aNbCut == 1 ? aCut : aHiAll;
++    occ::handle<TipContactPart> aC = new TipContactPart(aLine, theChart, a, b, aOver, aTip);
++    // (Its turns, followed.)
++    const double la = std::max(a, t0), lb = std::min(b, t1);
++    double       aLow = 0., aHigh = 0., aLastU = 0.;
++    bool         aFirst = true;
++    for (const double t : aT)
++    {
++      if (t < la || t > lb)
++      {
++        continue;
++      }
++      const double u = aC->EvalD0(t).X();
++      aLastU         = aFirst ? u : aLastU + std::remainder(u - aLastU, 2. * M_PI);
++      aLow           = aFirst ? u : std::min(aLow, aLastU);
++      aHigh          = aFirst ? u : std::max(aHigh, aLastU);
++      aFirst         = false;
++    }
++    if (aFirst || aHigh - aLow >= 2. * M_PI)
++    {
++      return false;
++    }
++    // (A contact lying along a seam is on both its sides: which one bounds the face is not told here.)
++    for (const SeamSide& aS : aSeams)
++    {
++      if (std::abs(std::remainder(aLow - aS.U, 2. * M_PI)) < 1.e-5 && aHigh - aLow < 2.e-5)
++      {
++        return false;
++      }
++    }
++    double aMiddle = 0.5 * (aLow + aHigh);
++    while (aMiddle < aU1 - Precision::PConfusion())
++    {
++      aMiddle += 2. * M_PI;
++    }
++    while (aMiddle > aU2 + Precision::PConfusion())
++    {
++      aMiddle -= 2. * M_PI;
++    }
++    aC->SetMiddle(aMiddle);
++    Approx_Curve2d anApp(new Geom2dAdaptor_Curve(aC, a, b), a, b, 1.e-8, 1.e-8, GeomAbs_C1, 14, 400);
++    if (!anApp.HasResult() || std::max(anApp.MaxError2dU(), anApp.MaxError2dV()) > 1.e-5)
++    {
++      return false;
++    }
++    aPart[k] = anApp.Curve();
++    aTolU    = std::max({aTolU, anApp.MaxError2dU(), anApp.MaxError2dV()});
++    for (const double t : aT)
++    {
++      if (t >= la && t <= lb)
++      {
++        const gp_Pnt2d aP = aPart[k]->Value(t);
++        aWorst            = std::max(aWorst, aSurf.Value(aP.X(), aP.Y()).Distance(aLine3d->Value(t)));
++      }
++    }
++  }
++  if (aWorst > 10. * std::max(theTol, aReach))
++  {
++    return false;
++  }
++  if (aWorst > aLineTol)
++  {
++    DStr.ChangeCurve(aFi.LineIndex()).Tolerance(aWorst);
++  }
++
++  const auto aEnds2d = [](const occ::handle<ChFiDS_SurfData>& theD) {
++    const ChFiDS_FaceInterference& G1 = theD->Interference(1);
++    const ChFiDS_FaceInterference& G2 = theD->Interference(2);
++    theD->Set2dPoints(G1.PCurveOnFace()->Value(G1.FirstParameter()),
++                      G1.PCurveOnFace()->Value(G1.LastParameter()),
++                      G2.PCurveOnFace()->Value(G2.FirstParameter()),
++                      G2.PCurveOnFace()->Value(G2.LastParameter()));
++  };
++  if (aNbCut == 0)
++  {
++    aFi.ChangePCurveOnFace() = aPart[0];
++    aEnds2d(aData);
++    return true;
++  }
++
++  // Two pieces on the one surface.
++  const int                    aNo = 3 - theSide;
++  occ::handle<ChFiDS_SurfData> aD[2];
++  for (int k = 0; k < 2; k++)
++  {
++    aD[k] = new ChFiDS_SurfData();
++    aD[k]->Copy(aData);
++    const bool aCutFirst = k == 1;
++    if (aCutFirst)
++    {
++      aD[k]->FirstSpineParam(aCut);
++      aD[k]->FirstExtensionValue(0.);
++    }
++    else
++    {
++      aD[k]->LastSpineParam(aCut);
++      aD[k]->LastExtensionValue(0.);
++    }
++    for (int s = 1; s <= 2; s++)
++    {
++      ChFiDS_FaceInterference& aG = aD[k]->ChangeInterference(s);
++      aG.SetParameter(aCut, aCutFirst);
++      if (s == theSide)
++      {
++        aG.ChangePCurveOnFace() = aPart[k];
++      }
++      ChFiDS_CommonPoint& aCP = aD[k]->ChangeVertex(aCutFirst, s);
++      aCP.Reset();
++      gp_Pnt aP;
++      gp_Vec aV;
++      DStr.Curve(aData->Interference(s).LineIndex()).Curve()->D1(aCut, aP, aV);
++      aCP.SetPoint(aP);
++      aCP.SetVector(aCutFirst ? aV.Reversed() : aV); // (out of the piece)
++      aCP.SetParameter(aCut);
++      const double aTol = std::max(DStr.Curve(aData->Interference(s).LineIndex()).Tolerance(), Precision::Confusion());
++      aCP.SetTolerance(aTol);
++      if (s != theSide)
++      {
++        continue;
++      }
++      // The edge the contact leaves the part of the face over, in its place there.
++      const double u = aPart[k]->Value(aCut).X();
++      TopoDS_Edge  anArc;
++      double       aW = 0.;
++      if (aOver)
++      {
++        double                          f = 0., l = 0.;
++        const occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(aTipEdge, aF, f, l);
++        const double                    uf = aC->Value(f).X(), ul = aC->Value(l).X();
++        anArc     = aTipEdge;
++        double aU = u;
++        while (aU < std::min(uf, ul) - Precision::PConfusion())
++        {
++          aU += 2. * M_PI;
++        }
++        while (aU > std::max(uf, ul) + Precision::PConfusion())
++        {
++          aU -= 2. * M_PI;
++        }
++        aW = f + (l - f) * (aU - uf) / (ul - uf);
++        if (aW < std::min(f, l) || aW > std::max(f, l))
++        {
++          return false;
++        }
++        aCP.SetVertex(aTipVertex);
++        aCP.SetPoint(BRep_Tool::Pnt(aTipVertex));
++        aCP.SetTolerance(std::max({aTol, BRep_Tool::Tolerance(aTipVertex), aOff}));
++      }
++      else
++      {
++        const double v     = aPart[k]->Value(aCut).Y();
++        double       aBest = RealLast();
++        for (const SeamSide& aS : aSeams)
++        {
++          // (A seam's curve on the surface is a line of constant turn.)
++          double lo = aS.First, hi = aS.Last;
++          const double aLoV = aS.Curve->Value(lo).Y(), aHiV = aS.Curve->Value(hi).Y();
++          if ((v - aLoV) * (v - aHiV) > 0. || std::abs(aS.U - u) >= aBest)
++          {
++            continue;
++          }
++          for (int i = 0; i < 100; i++)
++          {
++            const double m = 0.5 * (lo + hi);
++            ((aS.Curve->Value(m).Y() - v) * (aLoV - v) > 0. ? lo : hi) = m;
++          }
++          aBest = std::abs(aS.U - u);
++          anArc = aS.Edge;
++          aW    = 0.5 * (lo + hi);
++        }
++        if (anArc.IsNull())
++        {
++          return false;
++        }
++      }
++      TopAbs_Orientation aTr = TopAbs::Compose(aFi.Transition(), anArc.Orientation());
++      aCP.SetArc(aCP.Tolerance(), anArc, aW, aCutFirst ? TopAbs::Reverse(aTr) : aTr);
++    }
++  }
++  // The points of one section are one point on each side.
++  aD[1]->ChangeVertex(true, aNo).SetTolerance(aD[0]->Vertex(false, aNo).Tolerance());
++  // The second piece's contacts are curves of their own.
++  for (int s = 1; s <= 2; s++)
++  {
++    const TopOpeBRepDS_Curve& aC = DStr.Curve(aData->Interference(s).LineIndex());
++    const occ::handle<Geom_Curve> aCopy = occ::down_cast<Geom_Curve>(aC.Curve()->Copy());
++    const double              aTol  = aC.Tolerance();
++    aD[1]->ChangeInterference(s).SetLineIndex(DStr.AddCurve(TopOpeBRepDS_Curve(aCopy, aTol)));
++  }
++  aEnds2d(aD[0]);
++  aEnds2d(aD[1]);
++  theSeq.Clear();
++  theSeq.Append(aD[0]);
++  theSeq.Append(aD[1]);
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+index 1464b868..1695f1e3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/FILES.cmake
+@@ -34,4 +34,7 @@ set(OCCT_ChFi3d_FILES
+   ChFi3d_FilletShape.hxx
+   ChFi3d_SearchSing.cxx
+   ChFi3d_SearchSing.hxx
++  ChFi3d_TipChart.cxx
++  ChFi3d_TipChart.hxx
++  ChFi3d_TipContact.cxx
+ )

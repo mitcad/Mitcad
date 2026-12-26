@@ -331,7 +331,6 @@ void overrideTests() {
   const PropertiesUnits design =
       propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("mm"), report.designSystem);
   CHECK(design.length == QStringLiteral("mm") && design.system == PropertiesSystem::Metric);
-  CHECK(propertiesRowCells(report, 1, design) == propertiesRowCells(report, 1, kMm));
   const PropertiesUnits imperial =
       propertiesUnits(PropertiesUnitChoice::Imperial, QStringLiteral("mm"), report.designSystem);
   CHECK(report.rows.size() == 3 && report.rows[1].size() == 2);
@@ -382,7 +381,6 @@ void decimalsTests() {
   CHECK(propertiesAreaText(2720400, System::Metric, 1) == QStringLiteral("2.7 m²"));
   // None: the automatic texts, as before.
   CHECK(propertiesMassText(1.23648) == QStringLiteral("1.236 kg"));
-  CHECK(propertiesVolumeText(8000) == QStringLiteral("8 cm³"));
 
   // Two boxes of 200 cm³: 1.23648 kg and 1.2 kg.
   QJsonArray bodies;

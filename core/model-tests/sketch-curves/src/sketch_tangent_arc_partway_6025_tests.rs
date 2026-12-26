@@ -84,6 +84,12 @@ fn len(a: [f64; 2]) -> f64 {
     dot(a, a).sqrt()
 }
 
+/// A drag to a place 2.9 mm or more away took the point `id` along.
+fn assert_dragged(before: &Value, after: &Value, id: &str) {
+    let by = len(sub(at(after, id), at(before, id)));
+    assert!(by > 1.0, "{id} moved by {by}: {after}");
+}
+
 fn made(answer: &Value) -> String {
     answer["made"][0]
         .as_str()
@@ -240,16 +246,16 @@ fn a_tangent_arc_from_the_middle_of_a_line_stays_on_it_and_tangent() {
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": end, "to": [17, 7]}),
     );
-    assert_tangent_to_line(&sketch(&d), &arc, &start, &line);
-    let far = entity(&sketch(&d), &line)["end"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let dragged = sketch(&d);
+    assert_dragged(&s, &dragged, &end);
+    assert_tangent_to_line(&dragged, &arc, &start, &line);
+    let far = entity(&dragged, &line)["end"].as_str().unwrap().to_owned();
     command(
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": far, "to": [20, 6]}),
     );
     let s = sketch(&d);
+    assert_dragged(&dragged, &s, &far);
     assert_tangent_to_line(&s, &arc, &start, &line);
     assert_eq!(lines(&s), vec![line.clone()], "{s}");
 
@@ -348,16 +354,21 @@ fn a_tangent_arc_from_the_middle_of_an_arc_stays_on_it_and_tangent() {
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": end, "to": [9, 16]}),
     );
-    let r = entity(&sketch(&d), &round);
-    let s = sketch(&d);
-    let (c, p) = (point_of(&s, &r, "center"), point_of(&s, &r, "start"));
-    assert_tangent_to_round(&s, &arc, &start, c, len(sub(p, c)));
+    let dragged = sketch(&d);
+    assert_dragged(&s, &dragged, &end);
+    let r = entity(&dragged, &round);
+    let (c, p) = (
+        point_of(&dragged, &r, "center"),
+        point_of(&dragged, &r, "start"),
+    );
+    assert_tangent_to_round(&dragged, &arc, &start, c, len(sub(p, c)));
     let far = r["start"].as_str().unwrap().to_owned();
     command(
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": far, "to": [13, -2]}),
     );
     let s = sketch(&d);
+    assert_dragged(&dragged, &s, &far);
     let r = entity(&s, &round);
     let (c, p) = (point_of(&s, &r, "center"), point_of(&s, &r, "start"));
     assert_tangent_to_round(&s, &arc, &start, c, len(sub(p, c)));
@@ -395,15 +406,16 @@ fn a_tangent_arc_from_a_circle_stays_on_it_and_tangent() {
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": end, "to": [14, -9]}),
     );
-    let check = |d: &Document<MockKernel>| {
-        let s = sketch(d);
-        let c = entity(&s, &circle);
+    let check = |s: &Value| {
+        let c = entity(s, &circle);
         assert_eq!(c["type"], "circle", "{s}");
         let radius = c["radius"].as_f64().unwrap();
-        assert_tangent_to_round(&s, &arc, &start, point_of(&s, &c, "center"), radius);
+        assert_tangent_to_round(s, &arc, &start, point_of(s, &c, "center"), radius);
     };
-    check(&d);
-    let center = entity(&sketch(&d), &circle)["center"]
+    let dragged = sketch(&d);
+    assert_dragged(&s, &dragged, &end);
+    check(&dragged);
+    let center = entity(&dragged, &circle)["center"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -411,7 +423,9 @@ fn a_tangent_arc_from_a_circle_stays_on_it_and_tangent() {
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": center, "to": [-2, 3]}),
     );
-    check(&d);
+    let s = sketch(&d);
+    assert_dragged(&dragged, &s, &center);
+    check(&s);
 }
 
 #[test]
@@ -440,7 +454,9 @@ fn a_tangent_arc_from_an_ellipse_stays_on_it_and_tangent() {
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": end, "to": [12, 18]}),
     );
+    let before = s;
     let s = sketch(&d);
+    assert_dragged(&before, &s, &end);
     let e = entity(&s, &ellipse);
     assert_eq!(e["type"], "ellipse", "{s}");
     let (c, m) = (point_of(&s, &e, "center"), point_of(&s, &e, "major"));
@@ -680,7 +696,9 @@ fn a_point_held_at_the_middle_of_a_curve_needs_no_coincident() {
             json!({"cmd": "sketch.drag", "sketch": "F1", "entity": end,
                    "to": [middle[0] + 9.0, middle[1] + 7.0]}),
         );
+        let before = s;
         let s = sketch(&d);
+        assert_dragged(&before, &s, &end);
         if round {
             let r = entity(&s, &curve);
             let (c, p) = (point_of(&s, &r, "center"), point_of(&s, &r, "start"));
@@ -732,7 +750,9 @@ fn an_ellipses_major_axis_end_needs_no_coincident() {
             &mut d,
             json!({"cmd": "sketch.drag", "sketch": "F1", "entity": end, "to": [27, 11]}),
         );
+        let before = s;
         let s = sketch(&d);
+        assert_dragged(&before, &s, &end);
         let e = entity(&s, &ellipse);
         let (c, m) = (point_of(&s, &e, "center"), point_of(&s, &e, "major"));
         let (axis, radius) = (sub(m, c), sub(point_of(&s, &entity(&s, &arc), "center"), m));

@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: MIT
+# Projects managed on the Start page (mitcad#6695, cloud report #2442): two
+# Local projects of the projects folder, Shop (assembly, which links
+# parts/gear; parts/gear; old/spare and old/wheel) and Yard (gate), made by
+# the test, and the Start page at launch.
+#   1. Rename… in Shop's menu edits its name in place: Drill press; emptied,
+#      the folder's name comes back.
+#   2. A folder's Rename… (Cards): parts is there already, refused and asked
+#      again; spares. Its Delete (Tree) asks with the folder's two designs.
+#   3. A design card's Move to Project…: the picker starts at Yard; the
+#      question names the assembly that links the gear; Esc writes nothing,
+#      Move takes the gear to Yard.
+#   4. Shop renamed Drill press again: the Projects panel and Project
+#      Settings show the name. (The places' keys stay the folder's name.)
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-projects-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page project Shop at ' 30
+expect-ever '^Start page project Yard at ' 10
+wait-idle
+sleep 500
+
+# 1. The project's name, and the default again.
+mark
+context-menu-logged '^Start page project Shop at ' 'Rename…'
+wait-log '^Context menu: Open \| Rename… \| ' 10
+wait-log '^Start page name field: Shop$' 10
+wait-log '^Start page name field at ' 10
+wait-idle
+sleep 300
+key ctrl+a
+type 'Drill press'
+key Return
+wait-log '^Start page: display name of .*/Shop: Drill press$' 10
+wait-log '^Start page project renamed: Drill press$' 10
+wait-log '^Start page project Drill press at ' 10
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/assembly.mitcad'
+wait-idle
+sleep 500
+mark
+context-menu-logged '^Start page project Drill press at ' 'Rename…'
+wait-log '^Start page name field: Drill press$' 10
+wait-log '^Start page name field at ' 10
+wait-idle
+sleep 300
+key ctrl+a
+key Delete
+key Return
+wait-log '^Start page: display name of .*/Shop: \(default\)$' 10
+wait-log '^Start page project renamed: Shop$' 10
+wait-log '^Start page project Shop at ' 10
+wait-idle
+
+# 2. The folder old: renamed in Cards, deleted in Tree.
+sleep 500
+mark
+click-logged '^Start page project Shop at '
+wait-log '^Start page folder Shop/old/ at ' 30
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page folder Shop/old/ at ' 'Rename…'
+wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
+focus-dialog '^Rename Folder$'
+wait-log '^Start page rename folder dialog: Shop/old/$' 10
+key ctrl+a
+type 'parts'
+key Return
+wait-log '^Projects panel: move refused \(exists\): ' 30
+wait-log '^Start page rename folder dialog: Shop/old/ \(asked again\)$' 10
+focus-dialog '^Rename Folder$'
+key ctrl+a
+type 'spares'
+key Return
+focus-main
+wait-log '^Projects panel: move recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder renamed: Shop/old/ to spares$' 10
+wait-log '^Start page folder Shop/spares/ at ' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page browse Tree at '
+wait-log '^Start page tree folder Shop/spares/ at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page tree folder Shop/spares/ at ' 'Delete'
+wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
+focus-dialog '^Delete$'
+wait-log '^Delete dialog: spares \(2 designs\)$' 10
+button '^Delete$'
+focus-main
+wait-log '^Projects panel: delete recorded as [0-9a-f]{7}$' 30
+wait-log '^Start page folder deleted: Shop/spares/$' 10
+wait-log '^Start page tree: Shop \| Shop/parts/ \(current Shop\)$' 30
+wait-idle
+
+# 3. The gear to Yard.
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/ at '
+wait-log '^Start page card Shop/parts/gear\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page card Shop/parts/gear\.mitcad at ' 'Move to Project…'
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
+focus-dialog '^Move to Project$'
+wait-log '^Project picker target Yard/gear\.mitcad: free$' 20
+key Return
+wait-log '^Move to Project dialog: parts/gear\.mitcad to .*/Yard/gear\.mitcad; linked by assembly\.mitcad$' 20
+focus-dialog '^Move to Project$'
+key Escape
+focus-main
+wait-log '^Move to Project cancelled$' 10
+expect-no-log '^Projects panel: move '
+expect-file '${MITCAD_TEST_WORK}/projects/Shop/parts/gear.mitcad'
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page card Shop/parts/gear\.mitcad at ' 'Move to Project…'
+focus-dialog '^Move to Project$'
+wait-log '^Project picker target Yard/gear\.mitcad: free$' 20
+key Return
+wait-log '^Move to Project dialog: ' 20
+focus-dialog '^Move to Project$'
+button '^Move$'
+focus-main
+wait-log '^Projects panel: moved .*/Shop/parts/gear\.mitcad to .*/Yard/gear\.mitcad$' 30
+wait-log '^Start page moved: Shop/parts/gear\.mitcad to .*/Yard/gear\.mitcad$' 10
+wait-log '^Start page place: Shop/parts/ \(0 folders, 0 designs\)$' 30
+expect-file '${MITCAD_TEST_WORK}/projects/Yard/gear.mitcad'
+wait-idle
+
+# 4. The name everywhere: the Start page, the panel, Project Settings.
+sleep 500
+mark
+context-menu-logged '^Start page project Shop at ' 'Rename…'
+wait-log '^Start page name field at ' 10
+wait-idle
+sleep 300
+key ctrl+a
+type 'Drill press'
+key Return
+wait-log '^Start page project Drill press at ' 30
+wait-idle
+sleep 500
+mark
+click-logged '^Start page tree folder Shop at '
+wait-log '^Start page card Shop/assembly\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Shop/assembly\.mitcad at '
+wait-log '^Opened .*/Shop/assembly\.mitcad' 30
+wait-idle 30
+command view.projects
+wait-log '^Projects names: Shop = Drill press \(set\)$' 30
+command file.project_settings
+focus-dialog '^Project Settings - Shop$'
+expect-widget-property projectDisplayName text 'Drill press'
+key Escape
+focus-main
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# Wing (mitcad#6185; app/COMMANDS.md "Wing"), in an empty design with the
+# user parameters Span, RootChord and Thick:
+#   1. Wing placed on XY by its row in the browser, with its defaults: the
+#      preview shows it. Cancel leaves the three parameters and no body.
+#   2. The user guide's panel, on XZ with Flip, so that the upper surface is
+#      up: Span 800 mm along -Y, chords RootChord (300 mm) and
+#      RootChord * 0.6, sweep 12, dihedral 5, incidence 2 and twist -3
+#      degrees, NACA 2412 with the thickness Thick. Its volume and center of
+#      mass are those integrated from the airfoil's formulas, 3 870 549.5 mm3
+#      at (113.733, -334.694, 32.538).
+#   3. Edited from the timeline: the names and the designation come back; a
+#      Span of 0 is refused in words on the panel; Cancel leaves the wing.
+#      Edited again: a tip of its own, NACA 0012, OK.
+#   4. RootChord 400 mm: the wing with its taper and thickness follows. Undo
+#      goes back past the tip's profile; Redo brings it back.
+# Run by tools/ui-wing-test.sh (Linux), tools/ui-windows-wing-test.ps1
+# (Windows) and tools/ui-macos-wing-test.sh (macOS), each in the Floating
+# and the Docked layout.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+model-command '{"cmd":"add_parameter","name":"Span","expression":"800 mm","unit":"mm"}'
+model-command '{"cmd":"add_parameter","name":"RootChord","expression":"300 mm","unit":"mm"}'
+model-command '{"cmd":"add_parameter","name":"Thick","expression":"0.12","unit":""}'
+wait-idle
+
+# 1. The defaults previewed on XY, and canceled.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+mark
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Wing: .*plane xy' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-log '^Preview bodies: .* new' 10
+expect-input-text root_designation '^NACA 2412$'
+expect-choice-text tip_shape '^Same as Root$'
+mark
+button '^Cancel$'
+wait-log '^Command Wing cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0' '^null$'
+expect-model-text '{"query":"parameters"}' '2.name' '^Thick$'
+expect-model-text '{"query":"parameters"}' '3' '^null$'
+
+# 2. The panel of the user guide. The rows are filled from the last one up,
+# so that no list of parameter names lies over the next one.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser Root/Origin/XZ at '
+expect-log '^Place Wing: .*plane xz' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+mark
+click-logged '^Panel Wing input at_more at '
+wait-log '^Panel Wing input at_flip at [0-9]+,[0-9]+$' 10
+mark
+click-logged '^Panel Wing input at_flip at '
+wait-log '^Preview Wing: ok' 30
+wait-idle
+type-in '^Panel Wing input root_thickness_ratio at ' 'Thick'
+type-in '^Panel Wing input twist_angle at ' '-3 deg'
+type-in '^Panel Wing input incidence_angle at ' '2 deg'
+type-in '^Panel Wing input dihedral_angle at ' '5 deg'
+type-in '^Panel Wing input sweep_angle at ' '12 deg'
+type-in '^Panel Wing input tip_chord at ' 'RootChord * 0.6'
+type-in '^Panel Wing input root_chord at ' 'RootChord'
+mark
+type-in '^Panel Wing input span at ' 'Span'
+wait-log '^Preview Wing: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added wing [(]New Body[)], span 800, root NACA 2412, tip as the root$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+capture-model-number volume '{"query":"properties","bodies":["F1.b0"]}' total.volume
+expect-near ${volume} 3870549.5 3e-5 0
+capture-model-number x '{"query":"bodies","properties":true}' 0.center.0
+expect-near ${x} 113.733 0 0.02
+capture-model-number y '{"query":"bodies","properties":true}' 0.center.1
+expect-near ${y} -334.694 0 0.02
+capture-model-number z '{"query":"bodies","properties":true}' 0.center.2
+expect-near ${z} 32.538 0 0.02
+capture-model-number faces '{"query":"faces","body":"F1.b0","limit":50}' total
+expect-near ${faces} 5 0 0
+
+# 3. Edited: what was typed is back; no span is refused in words.
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F1 with Wing$' 30
+wait-log '^Preview Wing: ok' 60
+wait-idle
+expect-input-text span '^Span$'
+expect-input-text root_chord '^RootChord$'
+expect-input-text tip_chord '^RootChord [*] 0[.]6$'
+expect-input-text twist_angle '^-3([.]0+)? ?(deg|°)$'
+expect-input-text twist_axis_ratio '^25 ?%$'
+expect-input-text root_designation '^NACA 2412$'
+expect-input-text root_thickness_ratio '^Thick$'
+expect-choice-text tip_shape '^Same as Root$'
+mark
+type-in '^Panel Wing input span at ' '0 mm'
+wait-log '^Preview Wing: failed: .*span is zero' 30
+wait-log '^Panel Wing error: .*span is zero' 10
+wait-idle
+mark
+button '^Cancel$'
+wait-log '^Command Wing cancelled' 30
+wait-idle
+capture-model-number kept '{"query":"properties","bodies":["F1.b0"]}' total.volume
+expect-near ${kept} ${volume} 1e-9 0
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F1 with Wing$' 30
+wait-log '^Preview Wing: ok' 60
+wait-idle
+mark
+qt-choice input_tip_shape 'Own Profile'
+wait-log '^Preview Wing: ok' 30
+wait-idle
+mark
+type-in '^Panel Wing input tip_designation at ' 'NACA 0012'
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-input-text tip_camber_ratio '^0 ?%$'
+expect-input-text root_camber_ratio '^2 ?%$'
+mark
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+capture-model-number own '{"query":"properties","bodies":["F1.b0"]}' total.volume
+expect-near ${own} 3868370.6 3e-5 0
+
+# 4. The root's chord drives the panel; Undo and Redo.
+model-command '{"cmd":"set_parameter","name":"RootChord","value":400}'
+wait-idle
+capture-model-number longer '{"query":"properties","bodies":["F1.b0"]}' total.volume
+expect-near ${longer} 6877103.3 3e-5 0
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+capture-model-number undone '{"query":"properties","bodies":["F1.b0"]}' total.volume
+expect-near ${undone} ${volume} 1e-9 0
+command edit.redo
+wait-idle
+capture-model-number redone '{"query":"properties","bodies":["F1.b0"]}' total.volume
+expect-near ${redone} ${own} 1e-9 0
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

@@ -42,6 +42,7 @@
 #include "../drawings/DrawingPreferences.hpp"
 #include "../drawings/DraftBackground.hpp"
 #include "../files/Libraries.hpp"
+#include "../files/NewDesignMaterial.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -76,6 +77,7 @@
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
+#include "../simulate/SimulationPreferences.hpp"
 #include "BodyEdgeLook.hpp"
 #include "PlaneAndConstructionColors.hpp"
 #include "ShadedBrightnessPreference.hpp"
@@ -553,6 +555,11 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     through<drawings::CornerDots>(before, {QStringLiteral("drawing/alwaysShowCorners"), QStringLiteral("drawing/cornerDotSize")},
                         [] { return drawings::CornerDots::load(QSettings()); },
                         [](const drawings::CornerDots& dots) { drawings::saveCornerDots(dots); });
+    // Preview drawing views while placing (mitcad#5931, carried since
+    // mitcad#6470): every open drawing follows.
+    through<bool>(before, {QStringLiteral("drawing/previewViewsWhilePlacing")},
+                  [] { return drawings::viewPreviewsWhilePlacing(); },
+                  [](const bool& on) { drawings::saveViewPreviewsWhilePlacing(on); });
     through<SmallCircles>(before, {QStringLiteral("view/smallCircles")}, [] { return savedSmallCircles(); },
                           [](const SmallCircles& choice) { saveSmallCircles(choice); });
     // Default transparency (mitcad#3250): every window's transparent bodies.
@@ -570,6 +577,10 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     // Hidden edge style (mitcad#3313): every window's hidden edges.
     through<HiddenEdgeStyle>(before, {QStringLiteral("view/hiddenEdgeStyle")}, [] { return savedHiddenEdgeStyle(); },
                              [](const HiddenEdgeStyle& style) { saveHiddenEdgeStyle(style); });
+    // Simulation Glyphs (mitcad#6728): every window's supports and loads.
+    through<simulate::GlyphStyle>(before, {QStringLiteral("simulate/glyphStyle")},
+                                  [] { return simulate::glyphStyle(); },
+                                  [](const simulate::GlyphStyle& style) { simulate::setGlyphStyle(style); });
     // Body edge color and width (mitcad#3839) and Ignore body appearances
     // in wireframe styles (mitcad#5819): every window's bodies.
     through<BodyEdgeLook>(before,
@@ -631,6 +642,9 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     // Where a sketch's work steps show (mitcad#5214).
     through<SketchStepsPlace>(before, {QStringLiteral("timeline/sketchSteps")}, [] { return sketchStepsPlace(); },
                               [](const SketchStepsPlace& place) { setSketchStepsPlace(place); });
+    // The Timeline strip dragged out by its edge (mitcad#6989).
+    through<bool>(before, {QStringLiteral("floating/timelineDragOut")}, [] { return timelineDragOut(); },
+                  [](const bool& on) { setTimelineDragOut(on); });
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });
@@ -738,6 +752,11 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     if (newDesignUnitsChanged &&
         (generalNow.newDesignUnits != was.general.newDesignUnits || groundFirstChanged)) {
       newDesignUnitsChanged();
+    }
+    // Default material as imported (mitcad#6570); one this computer does
+    // not have is Steel again, said once.
+    if (generalNow.newDesignMaterial != was.general.newDesignMaterial) {
+      emit NewDesignMaterialNotifier::instance().changed();
     }
     // The debug log, at once (a log this run was started with stays).
     const bool debugLogNow = DebugLog::settingOn();

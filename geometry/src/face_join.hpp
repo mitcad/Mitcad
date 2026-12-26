@@ -10,6 +10,7 @@
 // cylinder): its p-curves are unrolled over the periods. Internal to the
 // geometry library.
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -174,6 +175,18 @@ struct JoinNearCounts {
   // The faces not `kept`'s whose seam is in pieces.
   int seams = 0;
 };
+
+// The work of the joins of rings on one cylinder (join_same_surfaces: faces
+// closed round it, stacked along whole circles, and the sectors of one ring)
+// so far in the process, for tests (mitcad#6506): the rings tried, and the
+// times a whole body was made anew with rings joined. All rings of a body
+// are joined in one pass; a pass whose body is not valid is followed by one
+// without the rings the checker blames, or by one for each half of them.
+struct BandJoinCounts {
+  std::size_t rings = 0;
+  std::size_t passes = 0;
+};
+BandJoinCounts band_join_counts();
 
 // join_same_surfaces for a body that a local boolean made from a body of
 // many faces (boolean(): a hole cut into a rod threaded over a metre,

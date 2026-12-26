@@ -9,7 +9,9 @@ turn to the entry's `up` succeeds (before, a move of the components'
 bodies from the root failed and the cylinder stood on end, cut off by a
 camera fitted to it lying); after the turn the cylinder lies: its axis
 horizontal, its cross-section's direction `up` vertical, and the view's
-target is the middle of what is staged, so that nothing is cut off. No
+target is the middle of what is staged, so that nothing is cut off. Each
+cylinder's threads are found to be modelled for the picture, and the round
+cylinder's are (mitcad#6716). No
 render worker is needed: the staged design is checked, not its picture.
 
     python3 pneumatic-cylinders-preview-test.py --cli <mitcad-cli> --libraries <tools/libraries> --work <folder>
@@ -23,6 +25,7 @@ import subprocess
 import sys
 
 TOLERANCE = 0.01  # mm
+ROUND = "iso6432-cylinder"
 
 
 def fail(message):
@@ -94,6 +97,15 @@ def main():
         kinds = [c["def"]["type"] for c in commands]
         if kinds != ["move_occurrence"]:
             fail(f"{cid}: the turn is {kinds}, not one move of the occurrences")
+        # Its threads (mitcad#6716): the port size of the row, the rod's end
+        # and the mounting threads. Modelled in the smallest cylinder here.
+        with open(os.path.join(folder, entry["script"]), encoding="utf-8") as f:
+            threads = previews.thread_commands(json.load(f))
+        modelled, names, missing = previews.modelling(report, threads)
+        if missing or "Rod end thread" not in names or len(names) < 3:
+            fail(f"{cid}: the threads for the picture are {sorted(names)}, missing {missing}")
+        if cid == ROUND:
+            commands = modelled + commands
         commands.append(dict(view, cmd="add_named_view", name="Preview", replace=True))
         script = os.path.join(work, f"{cid}-studio.json")
         with open(script, "w", encoding="utf-8", newline="\n") as f:
@@ -101,6 +113,9 @@ def main():
         staged = os.path.join(work, f"{cid}-staged.mitcad")
         run([cli, "run", script, "--open", picture, "--save", staged], f"the studio of {cid}")
         after = previews.design_report(cli, staged)
+        failed = previews.failed_features(after, names)
+        if failed:
+            fail(f"{cid}: its threads could not be modelled: {failed}")
         timeline = after.get("timeline") or {}
         features = timeline.get("features") if isinstance(timeline, dict) else timeline
         turns = [f for f in features or [] if str(f.get("name", "")).startswith("Preview turn")]

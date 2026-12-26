@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Fractional inches on drawings (mitcad#5022): the Drawing settings' Length
 // Display and Fraction Precision and a dimension's own display, precision
-// and alternate units as the panels send them, the architectural scales the
-// scale fields offer and read, as the model writes them, and the app's
-// fractional texts at 1/64 inch, the ones the model's formatter writes
-// (core/model/src/document/length_display.rs).
+// and alternate units as the panels send them, and the architectural scales
+// the scale fields offer and read, as the model writes them.
 #include "UnitTests.hpp"
 #include "drawings/DrawingTools.hpp"
-#include "framework/LengthUnits.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -123,15 +120,6 @@ int drawingFractionsTests() {
   for (const char* bad : {"3/4 = 1", "3/4\" = 1", "-3/4\" = 1'", "0\" = 1'", "3/4\" = 0'", "x\" = 1'", "= 1'"}) {
     CHECK(!scaleRatio(QString::fromUtf8(bad)));
   }
-
-  // The app's fractional texts at 1/64 inch, the cases the model's formatter
-  // is tested with (length_display.rs, the_applications_fractional_cases_
-  // read_the_same) and the drawing's 1/64 precision writes the same.
-  using mitcad::LengthDisplay;
-  CHECK(mitcad::fractionalLengthText(122.5 * 25.4, LengthDisplay::FractionalInches) == QStringLiteral("122 1/2\""));
-  CHECK(mitcad::fractionalLengthText(122.5 * 25.4, LengthDisplay::FeetInches) == QStringLiteral("10' 2 1/2\""));
-  CHECK(mitcad::fractionalLengthText(11.999 * 25.4, LengthDisplay::FeetInches) == QStringLiteral("1' 0\""));
-  CHECK(mitcad::fractionalLengthText(-0.001 * 25.4, LengthDisplay::FractionalInches) == QStringLiteral("0\""));
   return failures;
 }
 

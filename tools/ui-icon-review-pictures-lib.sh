@@ -12,9 +12,11 @@
 # <state> when the check gives a log folder, else
 # build/ui-icon-review-pictures-<state> (the look's design project is kept
 # there for the next run). A state a test of its own, so that the four run
-# side by side and each stays well inside a UI test's time limit (the look
-# starts MitCad nine times a Docked state, eleven times a Floating one). A look review takes the pictures from
-# there (look-reviews/ in the test files) and judges them against
+# side by side and each stays inside a UI test's time limit (the look starts
+# MitCad twice a state, mitcad#6529, mitcad#6532: once with the design, for
+# every place in it, and once on the Start page). A look review takes the
+# pictures from there (look-reviews/ in the test files) and judges them
+# against
 # docs/ui-conventions.md.
 
 # icon_review_pictures state: runs the look for the state and checks that

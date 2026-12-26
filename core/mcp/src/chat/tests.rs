@@ -400,12 +400,6 @@ fn approvals_by_mode() {
             json!({"path": "/designs/board.kicad_pcb"}),
             "insert_board",
         ),
-        // A mesh or CAD file read into the design (mitcad#4405).
-        (
-            "model_import",
-            json!({"path": "/designs/ramp.stl"}),
-            "import_file",
-        ),
         ("some_new_tool", json!({}), "other"),
     ] {
         let decided = approval(tool, arguments, "model", json!([]));
@@ -915,6 +909,7 @@ fn the_history_says_pictures_went_with_a_message_and_were_not_kept() {
     // session is told they are not available instead of being given them.
     let content = history_of(&[
         json!({"role": "user", "text": "build this", "pictures": 2,
+               "images": [{"media_type": "image/png", "data": "AA=="}],
                "agent": "claude", "session": "s1"}),
         json!({"role": "user", "text": "and this", "pictures": 1,
                "agent": "claude", "session": "s1"}),

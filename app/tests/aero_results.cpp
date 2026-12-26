@@ -14,6 +14,8 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
+#include <QRegularExpression>
 #include <QStringList>
 
 namespace {
@@ -39,6 +41,13 @@ bool at(const FlowPoint3& point, double x, double y, double z) {
 
 QString key(const char* name) { return QString::fromLatin1(name); }
 
+// Whether every number of a text is joined to its unit by a nonbreaking space
+// (mitcad#6596), and at least one is.
+bool keptTogether(const QString& text) {
+  static const QRegularExpression apart(QStringLiteral("[0-9] (%|mm|N|m/s|in\\b|lbf|ft/s)"));
+  return text.contains(QChar(0x00A0)) && !text.contains(apart);
+}
+
 QJsonObject axes() {
   return {{key("forward"), QJsonArray{-1, 0, 0}}, {key("right"), QJsonArray{0, 1, 0}}, {key("up"), QJsonArray{0, 0, 1}}};
 }
@@ -57,14 +66,17 @@ QJsonObject balanced() {
 
 void balanceTests() {
   const Units metric = unitsFor(QStringLiteral("mm"));
-  CHECK(aeroBalanceLine(balanced(), metric).contains(QStringLiteral("24.5 mm in front of")));
-  CHECK(aeroBalanceLine(balanced(), metric).contains(QStringLiteral("13.2 %")));
+  CHECK(aeroBalanceLine(balanced(), metric).contains(QStringLiteral("24.5\u00a0mm in front of")));
+  CHECK(aeroBalanceLine(balanced(), metric).contains(QStringLiteral("13.2\u00a0% of the mean chord")));
+  CHECK(keptTogether(aeroBalanceLine(balanced(), metric)));
   QJsonObject tail = balanced();
   tail.insert(key("ahead_of_neutral_point"), -10.0);
   tail.insert(key("stability_margin"), -0.05);
   CHECK(aeroBalanceLine(tail, metric).startsWith(QStringLiteral("Not stable")));
-  CHECK(aeroBalanceLine(tail, metric).contains(QStringLiteral("10.0 mm behind")));
-  CHECK(aeroBalanceLine(balanced(), unitsFor(QStringLiteral("in"))).contains(QStringLiteral("0.965 in")));
+  CHECK(aeroBalanceLine(tail, metric).contains(QStringLiteral("10.0\u00a0mm behind")));
+  CHECK(aeroBalanceLine(tail, metric).contains(QStringLiteral("5.0\u00a0% of the mean chord")));
+  CHECK(keptTogether(aeroBalanceLine(tail, metric)));
+  CHECK(aeroBalanceLine(balanced(), unitsFor(QStringLiteral("in"))).contains(QStringLiteral("0.965\u00a0in")));
   CHECK(aeroBalanceLine(QJsonObject(), metric).contains(QStringLiteral("not known")));
   // The balance, where it stalls first, the advice and its note, each
   // through the words given.
@@ -92,13 +104,16 @@ void flightTests() {
       {key("load_factor"), 2.4},
       {key("stall_margin"), 0.29}};
   const QString lines = aeroFlightLines(forces, unitsFor(QStringLiteral("mm"))).join(QLatin1Char('\n'));
-  CHECK(lines.contains(QStringLiteral("Lift 14.2 N, drag 0.86 N")));
+  CHECK(lines.contains(QStringLiteral("Lift 14.2\u00a0N, drag 0.86\u00a0N")));
   CHECK(lines.contains(QStringLiteral("2.40 times the weight")));
-  CHECK(lines.contains(QStringLiteral("nose up 70")));
+  CHECK(lines.contains(QStringLiteral("nose up 70\u00a0N")));
   CHECK(!lines.contains(QStringLiteral("rolls")));
-  CHECK(lines.contains(QStringLiteral("29 %")));
+  CHECK(lines.contains(QStringLiteral("29\u00a0% of its lift left")));
+  CHECK(keptTogether(lines));
+  CHECK(keptTogether(aeroFlightLines(forces, unitsFor(QStringLiteral("in"))).join(QLatin1Char('\n'))));
   CHECK(aeroFlightLines(QJsonObject(), unitsFor(QStringLiteral("mm"))).isEmpty());
-  CHECK(aeroFlightLegend(8.0, 2.44, unitsFor(QStringLiteral("mm"))) == QString::fromUtf8("8.0 m/s, angle of attack 2.4°"));
+  CHECK(aeroFlightLegend(8.0, 2.44, unitsFor(QStringLiteral("mm"))) ==
+        QStringLiteral("8.0\u00a0m/s, angle of attack 2.4°"));
 }
 
 QJsonArray strips() {
@@ -191,7 +206,14 @@ void sectionTests() {
   CHECK(at(root.points.at(2), 100, 0, 20));
   CHECK(at(root.points.at(3), 200, 0, 0));
   CHECK(at(scene.marks.front().at, 0, 800, 0));
-  CHECK(scene.marks.front().caption.contains(QStringLiteral("100.0 mm")));
+  CHECK(scene.marks.front().caption == QStringLiteral("Wing, 100\u00a0%: chord 100.0\u00a0mm, twist 0.0°"));
+  // The log line has ordinary spaces: the UI tests read it.
+  CHECK(scene.log(QStringLiteral("Aerodynamics1"))
+            .endsWith(QStringLiteral("1 marks [Wing, 100 %: chord 100.0 mm, twist 0.0°]")));
+  // The Surfaces panel's choice of a section and its lengths.
+  CHECK(sectionPlace(0.5) == QStringLiteral("50\u00a0% of the way out"));
+  CHECK(aircraftLength(1635.0, 0, unitsFor(QStringLiteral("mm"))) == QStringLiteral("1635\u00a0mm"));
+  CHECK(aircraftLength(25.4, 2, unitsFor(QStringLiteral("in"))) == QStringLiteral("1.00\u00a0in"));
   // A nose turned up stands over its trailing edge.
   const QJsonObject twisted{
       {key("axes"), axes()},
@@ -208,11 +230,14 @@ void sectionTests() {
 
 int aeroResultsTests() {
   failures = 0;
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
   balanceTests();
   flightTests();
   sceneTests();
   colorTests();
   sectionTests();
+  QLocale::setDefault(before);
   return failures;
 }
 

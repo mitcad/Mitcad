@@ -26,7 +26,7 @@ TREE = {
 # The reads that no registration declared, and what each opens.
 REPORTED = {
     "core/model/src/features/mod.rs": "app/browser/DocumentSnapshot.hpp",
-    "core/model/src/features/drives.rs": "tools/libraries/profiles/linear-belts.json",
+    "core/model-leaves/src/features/drives.rs": "tools/libraries/profiles/linear-belts.json",
     "core/model-base/src/notice.rs": "app/framework/ModelMessageTemplates.cpp",
     "core/model-base/src/appearance/online_textures.rs": "docs/user-guide",
     "core/vcs/src/tests/library_build.rs": "tools/libraries/profiles/timber-fasteners.json",

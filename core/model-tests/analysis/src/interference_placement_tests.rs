@@ -432,10 +432,17 @@ fn root_bodies_answer_as_before_with_the_minimum_volume_and_a_cancel() {
     let second = cube(&mut doc, 5.0, 0.0, 10.0);
     cube(&mut doc, 40.0, 0.0, 10.0);
     let answer = whole(&doc);
+    let names = answer["pairs"][0]["names"].clone();
     assert_eq!(
         answer,
-        json!({"bodies": 3, "pairs": [{"a": &first, "b": &second, "volume": 500.0,
-               "names": answer["pairs"][0]["names"].clone()}]})
+        json!({"bodies": 3, "pairs": [{"a": &first, "b": &second, "volume": 500.0, "names": &names,
+               "kind": "solid", "excused_volume": 0.0, "remaining_volume": 500.0}]})
+    );
+    // Without the threads' recognition the answer it always was
+    // (mitcad#6575).
+    assert_eq!(
+        query(&doc, json!({"query": "interference", "threads": false})),
+        json!({"bodies": 3, "pairs": [{"a": &first, "b": &second, "volume": 500.0, "names": &names}]})
     );
     assert!(answer["pairs"][0].get("occurrences").is_none(), "{answer}");
     let over = query(&doc, json!({"query": "interference", "min_volume": 600}));

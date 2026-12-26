@@ -194,7 +194,7 @@ refused as drawings.
   certified geometrically (raw loops may not meet, a fitted circle may not
   reach across another loop) instead of by SolidCraft's planar booleans.
   MitCad's own addition (mitcad#5013, in
-  `core/model/src/features/mesh_convert/outline.rs`): a loop that is no
+  `core/model-leaves/src/features/mesh_convert/outline.rs`): a loop that is no
   whole circle gets an arc where a run of its corners lies on one circle
   (`SectionLoop::Outline`, a loop of lines and arcs).
 - `plastic.rs` gives the rule library as the design file's JSON form of a

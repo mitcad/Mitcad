@@ -25,6 +25,9 @@ void check(bool condition, const char* expression, int line) {
 
 namespace cam = mitcad::cam;
 
+const QString kMm = QStringLiteral("mm");
+const QString kIn = QStringLiteral("in");
+
 QJsonObject answer(const QJsonArray& picked, const QJsonArray& added) {
   QJsonArray holes;
   for (double d : {4.0, 5.0, 5.0, 6.0}) {
@@ -39,12 +42,12 @@ QJsonObject answer(const QJsonArray& picked, const QJsonArray& added) {
 
 int camHolesTests() {
   const auto mm = [](double d) { return QString::number(d); };
-  CHECK(cam::holeSelectionWords(answer({1}, {2}), mm) == QStringLiteral("2 holes: 1 picked, 1 found, Ø5"));
-  CHECK(cam::holeSelectionWords(answer({}, {0, 1, 2, 3}), mm) ==
+  CHECK(cam::holeSelectionWords(answer({1}, {2}), mm, kMm) == QStringLiteral("2 holes: 1 picked, 1 found, Ø5"));
+  CHECK(cam::holeSelectionWords(answer({}, {0, 1, 2, 3}), mm, kMm) ==
         QStringLiteral("4 holes found: Ø4, Ø5 and Ø6"));
-  CHECK(cam::holeSelectionWords(answer({}, {3}), mm) == QStringLiteral("1 hole found: Ø6"));
-  CHECK(cam::holeSelectionWords(answer({1}, {}), mm) == QStringLiteral("No more holes found: 1 picked, Ø5"));
-  CHECK(cam::holeSelectionWords(answer({}, {}), mm) == QStringLiteral("No holes found"));
+  CHECK(cam::holeSelectionWords(answer({}, {3}), mm, kMm) == QStringLiteral("1 hole found: Ø6"));
+  CHECK(cam::holeSelectionWords(answer({1}, {}), mm, kMm) == QStringLiteral("No more holes found: 1 picked, Ø5"));
+  CHECK(cam::holeSelectionWords(answer({}, {}), mm, kMm) == QStringLiteral("No holes found"));
   // Tapped holes beside a plain one of the same bore (H1c).
   QJsonObject tapped = answer({}, {1, 2, 3});
   QJsonArray holes = tapped.value(QStringLiteral("holes")).toArray();
@@ -52,12 +55,25 @@ int camHolesTests() {
   m6.insert(QStringLiteral("thread"), QJsonObject{{QStringLiteral("designation"), QStringLiteral("M6x1 - 6H")}});
   holes.replace(2, m6);
   tapped.insert(QStringLiteral("holes"), holes);
-  CHECK(cam::holeSelectionWords(tapped, mm) == QStringLiteral("3 holes found: Ø5, Ø5 (M6x1 - 6H) and Ø6"));
+  CHECK(cam::holeSelectionWords(tapped, mm, kMm) == QStringLiteral("3 holes found: Ø5, Ø5 (M6x1 - 6H) and Ø6"));
   // Inches as the design shows them.
   const auto inch = [](double d) { return QString::number(d / 25.4, 'f', 3); };
-  CHECK(cam::holeSelectionWords(answer({}, {3}), inch) == QStringLiteral("1 hole found: Ø0.236"));
+  CHECK(cam::holeSelectionWords(answer({}, {3}), inch, kIn) == QStringLiteral("1 hole found: Ø0.236"));
   QJsonObject refused{{QStringLiteral("drilled"), QJsonObject{{QStringLiteral("error"), QStringLiteral("Pick one.")}}}};
-  CHECK(cam::holeSelectionWords(refused, mm) == QStringLiteral("Pick one."));
+  CHECK(cam::holeSelectionWords(refused, mm, kMm) == QStringLiteral("Pick one."));
+  // A found hole too shallow (mitcad#6495): its depth in the design's unit
+  // with a nonbreaking space before it (mitcad#6662), without the place and
+  // the coordinates the refusal carries for agents.
+  const QString words = QStringLiteral(
+      "Hole Selection found a hole %1 deep: the drilling's Bottom goes deeper. Tick Only Same Hole Depth, or set the "
+      "Bottom.");
+  const QString place = QStringLiteral("\n[placed: {\"detail\":\"Hole Selection found a hole 6.35 mm deep at X45 Y30\","
+                                       "\"places\":[{\"kind\":\"point\",\"at\":[45,30,10]}]}]");
+  const QString inMm = words.arg(QStringLiteral("6.35 mm"));
+  const QJsonObject shallow{
+      {QStringLiteral("drilled"), QJsonObject{{QStringLiteral("error"), QString(inMm + place)}}}};
+  CHECK(cam::holeSelectionWords(shallow, mm, kMm) == words.arg(QStringLiteral("6.35\u00a0mm")));
+  CHECK(cam::holeSelectionWords(shallow, inch, kIn) == words.arg(QStringLiteral("0.25\u00a0in")));
   // The holes lit in the view (A3): a counterbored hole by its top step,
   // a boss and a hole under a ledge left out, groups and drilled marked.
   {

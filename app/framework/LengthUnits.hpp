@@ -3,6 +3,8 @@
 
 #include <optional>
 
+#include <QChar>
+#include <QLocale>
 #include <QString>
 
 namespace mitcad {
@@ -103,6 +105,52 @@ QString readoutCoordinate(double millimetres, const QString& unit, const QString
 // A curvature given in 1/mm (`power` 1) or 1/mm² (`power` 2) in the
 // design's unit, the number without the unit: 0.1 1/mm is 2.54 1/in.
 double curvatureInUnit(double perMillimetre, int power, const QString& unit);
+
+// The CNC dialogs' lengths and feeds in the design's length unit, or a
+// setup's Program Units (mitcad#6456, app/COMMANDS.md "CNC dialogs in the
+// design's unit"). The values are kept in mm and mm/min.
+
+// A length as a field shows it and reads it back: at most four decimals,
+// "6 mm", "0.2362 in"; the number alone. cmd::lengthText's text.
+QString fieldNumberInUnit(double millimetres, const QString& unit);
+QString fieldLengthInUnit(double millimetres, const QString& unit);
+
+// A text to read keeps a number and its unit on one line with a nonbreaking
+// space (mitcad#6662, docs/ui/words.md "Values and keys"). A field that is
+// typed into has the ordinary space the user types too (fieldLengthInUnit),
+// and so have the log lines (withPlainSpaces).
+inline constexpr QChar kNoBreakSpace{0x00A0};
+// fieldLengthInUnit's text, to read: in a sentence, a table's cell, a
+// tooltip, the placeholder of an empty field.
+QString lengthToRead(double millimetres, const QString& unit);
+// A translated text before its values are put in: the space after each
+// placeholder of `places` ("13": after %1 and %3), where its unit follows,
+// made nonbreaking. The unit is the language's own ("%1 rpm", "%1 U/min").
+QString unitsJoined(QString text, const char* places);
+// `text` with ordinary spaces, for a log line or a search.
+inline QString withPlainSpaces(QString text) { return text.replace(kNoBreakSpace, QLatin1Char(' ')); }
+
+// The decimals in `unit` that show at least what `millimetreDecimals` show
+// in mm: 1 is 1 in mm, 2 in cm, 3 in inches.
+int decimalsInUnit(int millimetreDecimals, const QString& unit);
+// A feed's unit, a length per minute ("mm/min", "in/min") and per turn of
+// the spindle ("mm/rev", "in/rev").
+QString feedUnit(const QString& unit);
+QString feedPerTurnUnit(const QString& unit);
+// A feed to read with at most four decimals, "800 mm/min", "31.4961 in/min".
+// This and the three below have the nonbreaking space.
+QString feedInUnit(double millimetresPerMinute, const QString& unit);
+// A feed to read, not to edit: a whole number of mm/min with the locale's
+// digit groups, in inches at most two decimals ("6,000 mm/min", "23.62
+// in/min").
+QString roundedFeedInUnit(double millimetresPerMinute, const QString& unit, const QLocale& locale = QLocale());
+// A feed per turn with four significant digits, "0.25 mm/rev", "0.007874
+// in/rev".
+QString feedPerTurnInUnit(double millimetres, const QString& unit);
+// A cutting speed: "120.0 m/min", with an inch, foot, yard or mil "394
+// ft/min"; its unit alone, "m/min" or "ft/min".
+QString surfaceSpeedUnit(const QString& unit);
+QString surfaceSpeedInUnit(double metresPerMinute, const QString& unit, const QLocale& locale = QLocale());
 
 // Fractional inches (mitcad#3252, the model's `length_display`, set in
 // Manage › Design › Units…): how a design shows lengths, apart from its

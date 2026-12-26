@@ -39,7 +39,9 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
+#include "../framework/DesignWindows.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
 #include "../framework/Icons.hpp"
@@ -582,6 +584,9 @@ void AppearanceDialog::hideEvent(QHideEvent* event) {
   QDialog::hideEvent(event);
   if (event->spontaneous()) {
     return; // the main window minimised, not the window closed
+  }
+  if (hiddenWithDesign(this)) {
+    return; // it comes back with its design's tab (mitcad#6691)
   }
   qDebug().noquote() << "Appearances closed";
   // Once (mitcad#1415): taken first, so that what it calls may set another.
@@ -1641,6 +1646,9 @@ void AppearanceDialog::sendTexture(const QJsonValue& texture, const QString& wha
 }
 
 void AppearanceDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

@@ -6,11 +6,13 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <numeric>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include <Adaptor3d_Curve.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
@@ -880,6 +882,44 @@ std::optional<Bnd_Box> occt_face_box(const TopoDS_Face& face, std::exception_ptr
   }
 }
 
+// The fewest faces of a shape whose quick boxes are looked at before the
+// faces are measured, and how many are measured first for each side.
+constexpr std::size_t kFewestPruned = 16;
+constexpr std::size_t kFirstMeasured = 2;
+
+// Each face's quick box (box_holds_face), a little enlarged; none where it
+// may not hold the face.
+std::vector<std::optional<Sides>> quick_boxes(const std::vector<TopoDS_Face>& faces) {
+  std::vector<std::optional<Sides>> quick(faces.size());
+  OSD_Parallel::For(0, static_cast<int>(faces.size()), [&](int i) {
+    const auto k = static_cast<std::size_t>(i);
+    try {
+      Bnd_Box box;
+      if (box_holds_face(faces[k])) {
+        BRepBndLib::Add(faces[k], box, false);
+      }
+      if (!box.IsVoid() && !box.IsOpen()) {
+        box.Enlarge(kOpenSide);
+        quick[k] = sides_of(box);
+      }
+    } catch (...) {
+      // (No quick box: the face is measured.)
+      quick[k].reset();
+    }
+  });
+  return quick;
+}
+
+// Whether `outer` holds `inner`.
+bool holds(const Sides& outer, const Sides& inner) {
+  for (std::size_t k = 0; k < 3; ++k) {
+    if (inner[k] < outer[k] || inner[k + 3] > outer[k + 3]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 Bnd_Box trimmed_face_box(const TopoDS_Face& face) {
@@ -999,35 +1039,128 @@ Bnd_Box trimmed_face_box(const TopoDS_Face& face) {
   return box;
 }
 
-Bnd_Box trimmed_box(const TopoDS_Shape& shape) {
+bool box_holds_face(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  if (BRep_Tool::Surface(face, location).IsNull()) {
+    return false;
+  }
+  switch (BRepAdaptor_Surface(face, false).GetType()) {
+  case GeomAbs_Cylinder:
+  case GeomAbs_Cone:
+  case GeomAbs_Sphere:
+  case GeomAbs_Torus:
+  case GeomAbs_BezierSurface:
+  case GeomAbs_BSplineSurface:
+    return true;
+  case GeomAbs_Plane:
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (!BRep_Tool::IsGeometric(edge)) {
+        continue;
+      }
+      switch (BRepAdaptor_Curve(edge).GetType()) {
+      case GeomAbs_Line:
+      case GeomAbs_Circle:
+      case GeomAbs_Ellipse:
+      case GeomAbs_BezierCurve:
+      case GeomAbs_BSplineCurve:
+        break;
+      default:
+        return false;
+      }
+    }
+    return true;
+  default:
+    return false;
+  }
+}
+
+Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured) {
   std::vector<TopoDS_Face> faces;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
     faces.push_back(TopoDS::Face(it.Current()));
   }
+  Bnd_Box box;
+  std::size_t count = 0;
   // On all cores: the optimal box of a spline face is a search over its
   // surface, seconds for a body of thousands of faces.
-  std::vector<Bnd_Box> boxes(faces.size());
-  std::vector<std::exception_ptr> errors(faces.size());
-  OSD_Parallel::For(
-      0, static_cast<int>(faces.size()),
-      [&](int i) {
-        const auto k = static_cast<std::size_t>(i);
-        try {
-          boxes[k] = trimmed_face_box(faces[k]);
-        } catch (...) {
-          errors[k] = std::current_exception();
+  const auto measure = [&](const std::vector<std::size_t>& which) {
+    std::vector<Bnd_Box> boxes(which.size());
+    std::vector<std::exception_ptr> errors(which.size());
+    OSD_Parallel::For(
+        0, static_cast<int>(which.size()),
+        [&](int i) {
+          const auto at = static_cast<std::size_t>(i);
+          try {
+            boxes[at] = trimmed_face_box(faces[which[at]]);
+          } catch (...) {
+            errors[at] = std::current_exception();
+          }
+        },
+        which.size() < 8);
+    count += which.size();
+    for (std::size_t k = 0; k < which.size(); ++k) {
+      if (errors[k]) {
+        std::rethrow_exception(errors[k]);
+      }
+      if (!boxes[k].IsVoid()) {
+        const Sides s = sides_of(boxes[k]);
+        box.Update(s[0], s[1], s[2], s[3], s[4], s[5]);
+      }
+    }
+  };
+  std::vector<std::size_t> left(faces.size());
+  std::iota(left.begin(), left.end(), std::size_t{0});
+  if (faces.size() < kFewestPruned) {
+    measure(left);
+  } else {
+    // (mitcad#6594) Each face's quick box, which holds it; none where OCCT's
+    // is only sampled or cannot be made. The faces that reach farthest by
+    // it on each side are measured first, twice as many each round; those
+    // whose quick box the box found so far holds are left out, for they
+    // cannot widen it: the box is the one all the faces give.
+    const std::vector<std::optional<Sides>> quick = quick_boxes(faces);
+    std::vector<std::size_t> known;
+    std::vector<std::size_t> unknown;
+    for (const std::size_t k : left) {
+      (quick[k] ? known : unknown).push_back(k);
+    }
+    measure(unknown);
+    left = std::move(known);
+    for (std::size_t most = kFirstMeasured; !left.empty(); most *= 2) {
+      if (!box.IsVoid()) {
+        const Sides found = sides_of(box);
+        left.erase(std::remove_if(left.begin(), left.end(), [&](std::size_t k) { return holds(found, *quick[k]); }),
+                   left.end());
+      }
+      std::vector<char> taken(faces.size(), 0);
+      for (std::size_t side = 0; side < 6; ++side) {
+        std::vector<std::size_t> order = left;
+        const std::size_t share = std::min(most, order.size());
+        std::partial_sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(share), order.end(),
+                          [&](std::size_t a, std::size_t b) {
+                            const double x = (*quick[a])[side];
+                            const double y = (*quick[b])[side];
+                            if (x != y) {
+                              return side < 3 ? x < y : x > y;
+                            }
+                            return a < b;
+                          });
+        for (std::size_t i = 0; i < share; ++i) {
+          taken[order[i]] = 1;
         }
-      },
-      faces.size() < 8);
-  Bnd_Box box;
-  for (std::size_t k = 0; k < faces.size(); ++k) {
-    if (errors[k]) {
-      std::rethrow_exception(errors[k]);
+      }
+      std::vector<std::size_t> chosen;
+      std::vector<std::size_t> later;
+      for (const std::size_t k : left) {
+        (taken[k] != 0 ? chosen : later).push_back(k);
+      }
+      measure(chosen);
+      left = std::move(later);
     }
-    if (!boxes[k].IsVoid()) {
-      const Sides s = sides_of(boxes[k]);
-      box.Update(s[0], s[1], s[2], s[3], s[4], s[5]);
-    }
+  }
+  if (measured != nullptr) {
+    *measured = static_cast<int>(count);
   }
   // The edges not in faces and the vertices not in edges, as
   // BRepBndLib::AddOptimal adds them.

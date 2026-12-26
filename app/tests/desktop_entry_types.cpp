@@ -5,12 +5,13 @@
 //   (desktopEntryFor), runs MitCad with the file or link (-- %u, also
 //   over an earlier MitCad's entry without it), and its MimeType lists a
 //   type for every extension fileKind() takes but .sc (Scala source's
-//   glob): the system's type where shared-mime-info has one (the table
-//   below), else one that packaging/linux/mitcad-mime.xml declares with
-//   that glob; no other types but the links' scheme (mitcad#2403);
+//   glob) and .asm (assembler source's, mitcad#6766): the system's type
+//   where shared-mime-info has one (the table below), else one that
+//   packaging/linux/mitcad-mime.xml declares with that glob; no other
+//   types but the links' scheme (mitcad#2403);
 // - the MIME package declares only types the entry lists, none of the
 //   system's again, globs only of extensions fileKind() takes, and no
-//   *.sc;
+//   *.sc or *.asm;
 // - the Windows installer's Open with list (packaging/windows/filetype.nsh)
 //   is every extension fileKind() takes but .mitcad, which has its own
 //   file type.
@@ -47,6 +48,12 @@ void check(bool condition, const char* expression, int line, const QString& deta
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 #define CHECK_FOR(expr, detail) check((expr), #expr, __LINE__, (detail))
+
+// The extensions of other programs' sources, which MitCad opens but does
+// not claim on Linux.
+bool isSourceSuffix(const QString& suffix) {
+  return suffix == QLatin1String("sc") || suffix == QLatin1String("asm");
+}
 
 using Types = std::map<QString, std::set<QString>>; // type: its extensions, lower case
 
@@ -147,7 +154,7 @@ void linuxTests() {
 
   // Every listed type is the system's or declared; the package declares
   // only listed types, none of the system's, and no glob MitCad does not
-  // open, nor .sc.
+  // open, nor .sc or .asm.
   for (const QString& type : listed) {
     if (type == QLatin1String("x-scheme-handler/mitcad")) {
       continue;
@@ -159,14 +166,14 @@ void linuxTests() {
     CHECK_FOR(listed.contains(type), type);
     CHECK_FOR(!suffixes.empty(), type);
     for (const QString& suffix : suffixes) {
-      CHECK_FOR(suffix != QLatin1String("sc"), type);
+      CHECK_FOR(!isSourceSuffix(suffix), type);
       CHECK_FOR(mitcad::fileKind(QStringLiteral("a.") + suffix) != mitcad::FileKind::None, type + QLatin1Char(' ') + suffix);
     }
   }
 
-  // Every extension MitCad opens but .sc has a listed type.
+  // Every extension MitCad opens but .sc and .asm has a listed type.
   for (const QString& suffix : mitcad::fileKindSuffixes()) {
-    if (suffix == QLatin1String("sc")) {
+    if (isSourceSuffix(suffix)) {
       continue;
     }
     bool found = false;

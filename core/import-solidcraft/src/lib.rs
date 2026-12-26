@@ -353,6 +353,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             if index == active {
                 marker = Some(self.doc.features().count());
             }
+            mitcad_import_base::whole_import::check()?;
             self.feature(f, index >= active);
         }
         self.params.make_rest(self.doc, &mut self.report);

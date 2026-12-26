@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam app/view/CamToolpathOverlay.cpp app/resources/layout/default.json
-# check-all sources: core/model/src/cam core/model/src/document/cam.rs core/model/src/document/cam/ core/model-api/src/cam.rs core/cam tools/cli
+# check-all sources: core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-cam/src/document/cam/ core/model-api/src/cam.rs core/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-mill-turn-axes.mitcad-ui tools/ui-scripts/cam-mill-turn-axes.json
 # CAM mill-turn with a Y axis, a B head and a sub-spindle in the CNC group
 # (mitcad#2319, app/COMMANDS.md "Live tools on a lathe"), the shared input

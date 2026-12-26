@@ -825,7 +825,9 @@ def released(design, *descriptions):
 def opened_again(design, opens, rows):
     """The closed design opened by the step `opens`, its Browser with those
     rows, the last of them after a turn of the wheel where the rows are
-    more than the Browser shows."""
+    more than the Browser shows. In the window it was closed in, it opens
+    with its rows as left (mitcad#6572), where they were: the Browser, hidden
+    by the Start page between, logs them again as it shows (mitcad#6943)."""
     seen = ["wait-log '^Browser Root/%s at ' 30" % re_text(row) for row in rows]
     return ["wait-idle", "mark", opens,
             "wait-log '^Opened .*/%s[.]mitcad' 60" % design, "wait-idle"] + seen[:-1] + [

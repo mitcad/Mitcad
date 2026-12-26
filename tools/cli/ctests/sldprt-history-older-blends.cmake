@@ -3,10 +3,11 @@
 # (mitcad#5923; sldprt-history-older-blends-test.py): the first part
 # imported with its history replayed and kept, two fillets and a chamfer
 # editable; each radius and the chamfer's distance and angle edited on its
-# own, saved and reopened, then set back to the imported shape. The sheet
-# metal part (mitcad#6212) likewise, its sketched bend's angle edited. The shelled
-# part the same way (mitcad#6107, port patch 6107): its 2 mm shell a feature,
-# the wall and the fillet under it edited. The shell's steps are traced
+# own in one opening, each edit undone before the next, and one edit saved
+# and reopened. The sheet metal part (mitcad#6212) likewise, its sketched
+# bend's angle edited. The shelled part the same way (mitcad#6107, port patch
+# 6107): its 2 mm shell a feature, the wall and the fillet under it edited,
+# the wall's edit the one saved and reopened. The shell's steps are traced
 # (MITCAD_SHELL_TRACE), so that a failure shows which step failed. Skipped
 # without the reporter's archive under MITCAD_MITCAD_REPORTED.
 find_package(Python3 COMPONENTS Interpreter QUIET)

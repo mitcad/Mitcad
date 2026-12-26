@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/HoleCommands.cpp core/model-api/src/threads.rs
-# check-all sources: core/model/src/features/thread.rs core/model/src/features/thread_table.rs tools/cli
+# check-all sources: core/model/src/document/threads.rs app/commands/HoleCommands.cpp core/model-api/src/threads.rs
+# check-all sources: core/model/src/features/thread.rs core/model-leaves/src/features/thread_table.rs tools/cli
 # check-all sources: tools/ui-scripts/thread-pipe-side.mitcad-ui tools/ui-scripts/thread-pipe-side.json
 # The ISO taper pipe threads' side in the Thread panel (mitcad#6306) through
 # the real UI, the input script tools/ui-scripts/thread-pipe-side.mitcad-ui

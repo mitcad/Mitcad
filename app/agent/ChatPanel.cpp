@@ -63,6 +63,7 @@
 #include <QtLogging>
 
 #include "../framework/Application.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/EndFollower.hpp"
 #include "../framework/GlassCard.hpp"
@@ -85,6 +86,7 @@
 #include "ChatSettings.hpp"
 #include "SignInCommands.hpp"
 #include "SignInTerminal.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::agent {
 namespace {
@@ -1270,7 +1272,8 @@ void ChatPanel::addPictureFile(const QString& path) {
       return;
     }
     if (!file.open(QIODevice::ReadOnly)) {
-      qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2").arg(name, file.errorString());
+      qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2")
+                               .arg(logname::file(name), file.errorString());
       setPictureNote(tr("Could not read the file: %1").arg(file.errorString()), true);
       return;
     }
@@ -1285,12 +1288,14 @@ void ChatPanel::addPictureFile(const QString& path) {
                     {QStringLiteral("bytes"), double(file.size())},
                     {QStringLiteral("limit"), double(most)}},
         false);
-    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2").arg(QFileInfo(path).fileName(), problem);
+    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2")
+                             .arg(logname::file(QFileInfo(path).fileName()), problem);
     setPictureNote(tr("Could not attach the picture. %1").arg(problem), true);
     return;
   }
   if (!file.open(QIODevice::ReadOnly)) {
-    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2").arg(QFileInfo(path).fileName(), file.errorString());
+    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2")
+                             .arg(logname::file(QFileInfo(path).fileName()), file.errorString());
     setPictureNote(tr("Could not read the picture's file: %1").arg(file.errorString()), true);
     return;
   }
@@ -1331,7 +1336,7 @@ void ChatPanel::addReference(const QString& name, const QByteArray& bytes) {
     return;
   }
   qInfo().noquote() << QStringLiteral("Chat reference converted: %1, %2 x %3")
-                           .arg(name)
+                           .arg(logname::file(name))
                            .arg(picture.size.width())
                            .arg(picture.size.height());
   addPicture(picture.name, picture.bytes);
@@ -1367,7 +1372,7 @@ void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
                    tr("The PDF file has %n page(s). Pages to attach, such as 1, 3-5:", nullptr, count), initial,
                    &accepted);
     if (!accepted) {
-      qInfo().noquote() << QStringLiteral("Chat PDF pages not chosen: %1").arg(name);
+      qInfo().noquote() << QStringLiteral("Chat PDF pages not chosen: %1").arg(logname::file(name));
       return;
     }
     const QJsonObject answer = chatRequest({{QStringLiteral("op"), QStringLiteral("reference_pages")},
@@ -1377,7 +1382,7 @@ void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
     if (!answer.value(QStringLiteral("ok")).toBool()) {
       const QString why = answer.value(QStringLiteral("problem")).toString();
       if (why == QStringLiteral("no_pages")) {
-        qInfo().noquote() << QStringLiteral("Chat PDF pages not chosen: %1").arg(name);
+        qInfo().noquote() << QStringLiteral("Chat PDF pages not chosen: %1").arg(logname::file(name));
         return;
       }
       if (why == QStringLiteral("out_of_range")) {
@@ -1396,7 +1401,8 @@ void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
     for (const QJsonValue& page : chosen) {
       pages.append(page.toInt());
     }
-    qInfo().noquote() << QStringLiteral("Chat PDF pages chosen: %1, %2 of %3").arg(name).arg(pages.size()).arg(count);
+    qInfo().noquote() << QStringLiteral("Chat PDF pages chosen: %1, %2 of %3").arg(logname::file(name))
+                             .arg(pages.size()).arg(count);
   }
   QList<ReferencePicture> pictures;
   {
@@ -1411,7 +1417,7 @@ void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
   // stops the rest with the reason, the pages before it stay.
   for (const ReferencePicture& picture : std::as_const(pictures)) {
     qInfo().noquote() << QStringLiteral("Chat reference converted: %1, %2 x %3")
-                             .arg(picture.name)
+                             .arg(logname::file(picture.name))
                              .arg(picture.size.width())
                              .arg(picture.size.height());
     if (!addPicture(picture.name, picture.bytes)) {
@@ -1421,7 +1427,7 @@ void ChatPanel::addPdfPages(const QString& name, const QByteArray& bytes) {
 }
 
 void ChatPanel::refuseReference(const QString& name, const QString& problem) {
-  qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2").arg(name, problem);
+  qInfo().noquote() << QStringLiteral("Chat reference refused: %1: %2").arg(logname::file(name), problem);
   setPictureNote(tr("Could not attach the file. %1").arg(problem), true);
 }
 
@@ -1435,7 +1441,7 @@ bool ChatPanel::addPicture(const QString& name, const QByteArray& bytes) {
   const QString problem = bytes.isEmpty() ? ChatController::pictureProblem(QJsonObject(), false)
                                           : ChatController::checkPictures(&pictures, false, &read);
   if (!problem.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2").arg(name, problem);
+    qInfo().noquote() << QStringLiteral("Chat picture refused: %1: %2").arg(logname::file(name), problem);
     setPictureNote(tr("Could not attach the picture. %1").arg(problem), true);
     return false;
   }
@@ -1448,7 +1454,7 @@ bool ChatPanel::addPicture(const QString& name, const QByteArray& bytes) {
   m_pictures.append(attached);
   qInfo().noquote() << QStringLiteral("Chat picture attached: %1 %2, %3, %4 x %5")
                            .arg(m_pictures.size())
-                           .arg(name, attached.picture.mediaType)
+                           .arg(logname::file(name), attached.picture.mediaType)
                            .arg(attached.width)
                            .arg(attached.height);
   updatePictures();
@@ -1551,17 +1557,22 @@ void ChatPanel::showPictureMenu(int index, const QPoint& global) {
   const AttachedPicture attached = m_pictures[index];
   QAction* chosen = execMenu(&menu, global);
   if (chosen == comment) {
-    qInfo().noquote() << QStringLiteral("Chat picture to comment: %1 %2").arg(index + 1).arg(attached.picture.name);
+    qInfo().noquote() << QStringLiteral("Chat picture to comment: %1 %2").arg(index + 1)
+                             .arg(logname::file(attached.picture.name));
     // A converted reference as the picture it is ("drawing.png").
     emit pictureToComment(attached.bytes, pictureFileName(attached.picture.name, attached.bytes));
   } else if (chosen == reference) {
     qInfo().noquote()
-        << QStringLiteral("Chat picture to image reference: %1 %2").arg(index + 1).arg(attached.picture.name);
+        << QStringLiteral("Chat picture to image reference: %1 %2").arg(index + 1)
+               .arg(logname::file(attached.picture.name));
     emit pictureToImageReference(attached.bytes, pictureFileName(attached.picture.name, attached.bytes));
   }
 }
 
 void ChatPanel::logPicturePlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList lines;
   if (m_pictureScroll->isVisible()) {
     // The thumbnails before the stretch at the row's end, where shown.

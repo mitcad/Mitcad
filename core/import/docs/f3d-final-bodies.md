@@ -54,8 +54,11 @@ tells where a difference starts. Per item:
 After the replay, `material only in the replay [...]; only in the file
 [...]` gives the pieces of each final body outside the other (volume and
 centre), for bodies whose face counts agree (the body cuts; their limits
-are mitcad#4793's). A cut that stops says why: its own time ("the cut
-was stopped after 4 s, the trace's time for a body"), or the stop that
+are mitcad#4793's). Bodies measured in full to lie within 0.01 mm of each
+other are not cut, and the line gives that distance (mitcad#6589): the
+comparison takes no boolean differences of such bodies either. A cut that
+stops says why: its own time ("the cut was stopped after 4 s, the
+trace's time for a body"), or the stop that
 stopped it in its words: the import stopped, the watchdog giving the
 import up, the import low on memory, or the memory in use at the share
 where the work done ahead stops too, with the memory last measured
@@ -662,18 +665,23 @@ deviation: 0.49`. The bundle checks that imported it whole with #93
 parametric measured the values the row now gives (their reports and import
 traces kept in the checks' work folders): bundle-dev-991 the bodies' faces
 and distances, bundle-dev-1064 the ring joined by mitcad#5255's band join,
-bundle-dev-1070 the nut by its points. In all, the bodies have 17 faces
-more than the file's (`face difference: 17`). Every body but the nut lies
-within 0.0074 mm of the stored one, inside the import's geometric
-tolerance. The nut lies 0.4212 mm off (`surface deviation: 0.43`).
+bundle-dev-1070 the nut by its points. In all, the bodies had 17 faces
+more than the file's. Every body but the nut lies within 0.0074 mm of the
+stored one, inside the import's geometric tolerance. The nut lay 0.4212 mm
+off. Since mitcad#3375 (bundle-dev-1233) it is built without a base feature
+and lies 0.0973 mm off, and the face counts are 180 apart (`face
+difference: 180`, `surface deviation: 0.098`; the nut below).
 
 | Body | Faces (replay / file) | Volume difference | Largest distance | First departure |
 |---|---|---|---|---|
 | plug | 41 / 35 | 5.1e-6 | 0.0057 mm | the roundings #106 (+2) and #107 (+4) |
 | ring | 9 / 9 since mitcad#5255 (10 / 9 before) | -8.9e-14 | 0.0000066 mm | the full round #139, joined since mitcad#5255 |
-| nut | 445 / 434 | -8.7e-6 | 0.4212 mm (its points) | the circular pattern #138 (+11), mitcad#3375 |
+| nut | 122 / 434 since mitcad#6284 (124 / 434 since mitcad#3375, 445 / 434 before) | 1.2e-3 (-8.7e-6 before) | 0.0973 mm (0.4212 mm before; its points) | the faces: the sweep #9, whose thread is cut into fewer pieces (before mitcad#3375 the circular pattern #138, +11); the distance: the join #19, from the file's own sweep (mitcad#6367) |
 | housing | 51 / 51 | 4.5e-4 (11.2 mm³ more) | 0.0073 mm | the rounding #27, within the tolerance |
 | core, sixth body | the file's | within 1e-5 | 0.0006 mm or less | — |
+
+Since bundle-dev-1245 the nut has 122 faces, and the row gives `face
+difference: 180` (the nut below).
 
 The items below are numbered as the report and the row number them (the
 trace's own item numbers are one or two higher).
@@ -734,7 +742,48 @@ trace's own item numbers are one or two higher).
   of 1.86, 0.36 and 0.35 mm²), ten cylinder slivers of less than
   0.0005 mm² and their neighbours, where the file's copies have the
   rounding's B-spline pieces (4.84, 4.17, 6.51, 3.92, 3.48 mm² and less).
-  The row keeps the 11 faces until mitcad#3375 builds the copies.
+  Since mitcad#3375's tenth round (f3d-rounds-4.md) the pattern's
+  definition has the edge the original lacks, rounded at the three copies
+  where the file rounded it, and the row allows no base feature before
+  #138. In bundle-dev-1233 the item matched its state so, the copies'
+  roundings with the file's areas (4.166 and 3.493 mm² at the tops, the
+  file's 4.166 and 3.477; 4.844 and 3.918 at the feet, the file's 4.844
+  and 3.922).
+- The nut is the replay's own body to the end since then, and is compared
+  as one: 122 faces against 434 (bundle-dev-1245). The file's faces are 138
+  splits and slivers and 174 more that the comparison does not take for
+  splits (`face difference: 180`, with the plug's 6). In bundle-dev-1233 it
+  had 124 faces and the difference was 176: the convex rounding at 162°
+  came in three faces (6.021 mm² and 2 × 0.246), where the file has one of
+  6.513 mm². Built in one go with the others it is that one face. The
+  difference grew all the same, because the comparison had taken the
+  file's 6.513 mm² face for a piece of a thread face, which added up to its
+  area by chance; paired with the replay's own, it is no split, and the
+  thread face adds up from two pieces fewer. The 174 are pieces of the
+  thread: 411 of the file's faces are splines, 112 of them under 0.3 mm²
+  and 176 of about 10.6, 11.2 or 44.6 mm², where the replay has 25 whole
+  pieces of 154.36 mm² and the crests as cylinders of 45.06 and
+  36.87 mm². The comparison adds up at
+  most 12 pieces of the same kind of surface to a face, so it finds 8 of
+  the replay's faces in pieces. The file's points lie within 0.0083 mm of
+  the replay's nut. The replay's lie up to 0.0973 mm from the file's
+  (`surface deviation: 0.098`) at one place, 21.1 mm from the axis at
+  z 42.27 and 38° round, 20° from the nearest copy of the fin: no work of
+  the pattern's, and hidden by the base feature before. The cause is the
+  file's own sweep (mitcad#6367, the next section).
+- The nut's difference was 176 in bundle-dev-1233 (124 faces, 140 splits)
+  and is 180 in bundle-dev-1245, on the same document, because one of its
+  faces is now the file's. The first copy's rounding along its side came
+  in three pieces of 0.246, 6.021 and 0.246 mm², left apart as other
+  surfaces: the middle one ran on 0.32 mm over the pieces at its ends.
+  Port patch 6284 ends it where they start, and the join no longer takes
+  the nut's cylinder, which cuts the rounding there, for a change of its
+  contact (mitcad#6284; f3d-rounds-4.md, "A groove's floor rounding as one
+  face"). So they are one face of 6.513 mm², as in the file (6.5125 mm²,
+  at the same copy). That is 2 faces fewer. The comparison had also added the
+  file's face of 6.5125 mm² up with others to a face of the thread
+  (154.28 mm², 9 pieces by their areas). That face has 7 pieces now, 2
+  splits fewer. The nut's area and its largest distance are unchanged.
 - The housing leaves its state at the rounding #27, along the thread's
   crest up to the groove's floor: its change takes 34.73 mm³ away where the
   file's takes 46.87 mm³, while its 7 new faces (8945.3 mm²) lie on the
@@ -750,6 +799,54 @@ body's measures and the trace's lines telling where it leaves its history
 state: the items' face counts and measures against their states', the faces
 only in the replay or the state, and the faces on one surface the join left
 apart. db73863f's row no longer has it, its causes named above.
+
+### db73863f: the nut 0.097 mm off at the end of a wall (mitcad#6367)
+
+Read from the import trace and saved document of bundle-dev-1233 and from
+the file's nut as an earlier check's document stores it (the state before
+the pattern #138 and the one after it, the same here); nothing was run.
+
+**The place.** The join Extrude6 (#19) adds material from z 41.93 to 43.43
+between the nut's rim and an outline in the plane at the top. Part of its
+inner wall follows the thread's flank (a linked spline) and goes on along a
+circle of the sketch's own, which passes through a corner of the thread's
+crest. The flank nears the crest's radius slowly there, by 0.065 mm for
+each mm along it. The upright edge at the end of that wall is what differs:
+
+| | The file | The replay |
+|---|---|---|
+| the crest's radius in the sweep's profile (#8) | 21.124727 mm | 21.124727 mm (the solve moves it by 6e-14 mm) |
+| the crest's radius along the swept thread (#9) | 21.1224 to 21.1330 mm: 21.1330 at the ends of its pieces, 34.6° apart, and less between them | 21.1247 mm throughout |
+| the circle in the join's sketch (#18) | 21.13297 mm | 21.12473 mm |
+| the corner where the linked flank and crest meet | radius 21.12681 mm, 6.2 µm inside the circle | on the circle |
+| the wall's end edge | (16.6355, 13.0331), where the flank crosses the circle | (16.5691, 13.1041), at the corner |
+
+The two edges are 0.0972 mm apart, the comparison's whole deviation (its
+point is the middle of the replay's edge). The corners themselves, in the
+two sketches,
+lie 2 µm apart. The 6.2 µm between the file's circle and its own crest,
+over a slope of 0.065, move the crossing by 0.095 mm; the rest is the 2 µm.
+
+**The first item off there** is therefore Extrude6 (#19), on the sweep's
+difference of up to 8.2 µm, which the import carries on within its
+geometric tolerance. No later item touches the place. The checks of the
+states (#19's own and those up to the state before #138) say 8.3e-3 mm
+because they measure points inside the faces, at most 16 on each
+(`body_distance`, `core/import-replay/src/geometric.rs`): the place is the
+last 0.097 mm of a wall 8.8 mm long, and the distance is largest on its end
+edge. The comparison of the final bodies measures points on the edges too.
+
+**Not changed.** The replay's crest is the profile's, which a thread swept
+from that profile has; the file's strays from it by the sweep's own
+approximation. Ending the wall where the file does would take the file's
+error over into the replay's circle or crest. The row's `surface
+deviation:` is what remains, 0.098.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| the nut's items parametric, no base feature among them | 24 / 24 | (#7 and #130 build no geometry) |
+| the file's points within 0.01 mm of the replay's nut | 3818 / 3818 | |
+| the replay's largest distance from the file's nut | 0.0972 / 0.01 mm | the file's crest, up to 8.2 µm outside its own profile, at the end of the join #19's wall |
 
 ### A row's accepted deviation (mitcad#5907)
 

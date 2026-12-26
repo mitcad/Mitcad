@@ -54,9 +54,11 @@
 #include <QtLogging>
 
 #include "ComponentColors.hpp"
+#include "DesignFolds.hpp"
 #include "FeatureStatus.hpp"
 #include "TimelineSearch.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/InterfaceSize.hpp"
@@ -210,6 +212,9 @@ public:
     // is the cell).
     int mount = -1;
     bool mountMember = false;
+    // An entry of a made or copied component (mitcad#6671): no feature, not
+    // counted, selected as one, dragged, renamed or deleted.
+    bool isEntry() const { return feature.isEntry(); }
   };
   // A timeline group (P9): its first and last item, folded or open.
   struct Group {
@@ -304,12 +309,13 @@ public:
 
   // The features the filter hides (mitcad#98), and those after the marker.
   int filteredCount() const {
-    return static_cast<int>(std::count_if(m_items.begin(), m_items.end(), [](const Item& i) { return i.filtered; }));
+    return static_cast<int>(
+        std::count_if(m_items.begin(), m_items.end(), [](const Item& i) { return i.filtered && !i.isEntry(); }));
   }
   int filteredAfter(int position) const {
     int n = 0;
     for (int i = std::max(0, position); i < count(); ++i) {
-      n += m_items[i].filtered ? 1 : 0;
+      n += m_items[i].filtered && !m_items[i].isEntry() ? 1 : 0;
     }
     return n;
   }
@@ -378,6 +384,21 @@ public:
   }
   bool isMarked(const QString& uid) const { return m_marked.contains(uid); }
 
+  // How many of the items from `first` to `last` are features.
+  int featureCount(int first, int last) const {
+    int n = 0;
+    for (int i = std::max(0, first); i <= last && i < count(); ++i) {
+      n += m_items[i].isEntry() ? 0 : 1;
+    }
+    return n;
+  }
+  bool isEntry(int i) const { return i >= 0 && i < count() && m_items[i].isEntry(); }
+  // The entry clicked last, until something else is selected (mitcad#6671):
+  // drawn as selected, but in no selection of features.
+  QString selectedEntry() const {
+    return !m_hasExternalSelection && isEntry(indexOf(m_selected)) ? m_selected : QString();
+  }
+
   QString selected() const { return m_selected; }
   void select(const QString& uid) {
     m_hasExternalSelection = false;
@@ -411,7 +432,7 @@ public:
       return run;
     }
     for (int i = std::min(a, b); i <= std::max(a, b); ++i) {
-      if (!m_items[i].filtered) {
+      if (!m_items[i].filtered && !m_items[i].isEntry()) {
         run << m_items[i].feature.uid;
       }
     }
@@ -526,6 +547,7 @@ public:
     const bool folded = isHead(index) || isMountHead(index);
     for (const int i : cellMembers(index)) {
       const auto& feature = m_items[i].feature;
+      if (feature.isEntry()) continue; // made nothing to show (mitcad#6671)
       const bool failedWithPlaces =
           !folded && feature.status == QStringLiteral("error") && !feature.places.isEmpty();
       if (i < m_marker && !feature.suppressed && (feature.succeeded() || failedWithPlaces)) features << feature.uid;
@@ -539,6 +561,9 @@ public:
     if (isMountHead(i)) {
       return mountToolTip(i, logged);
     }
+    if (isEntry(i) && !isHead(i)) {
+      return entryToolTip(i, logged);
+    }
     const DocumentSnapshot::Feature& feature = m_items[i].feature;
     const QString title = QStringLiteral("<b>%1</b>").arg(feature.name.toHtmlEscaped());
     // The feature's details (its kind, component and sizes), then its
@@ -547,7 +572,7 @@ public:
     QString state;
     if (isHead(i)) {
       const Group& group = m_groups[m_items[i].group];
-      state = tr("<b>%1</b><br>%n feature(s); double-click to open", nullptr, group.last - group.first + 1)
+      state = tr("<b>%1</b><br>%n feature(s); double-click to open", nullptr, featureCount(group.first, group.last))
                   .arg(group.name.toHtmlEscaped());
     } else if (feature.warningAcknowledged()) {
       // Acknowledged (mitcad#1935): told, marked so, not as a warning.
@@ -660,6 +685,25 @@ public:
     }
     return tip;
   }
+  // An entry's tooltip (mitcad#6671): the operation and the name, where the
+  // component was placed and, after the marker, that it is there all the
+  // same.
+  QString entryToolTip(int i, bool logged) {
+    const DocumentSnapshot::Feature& entry = m_items[i].feature;
+    QString tip = QStringLiteral("<b>%1</b>").arg(entry.name.toHtmlEscaped());
+    tip += tr("<br>Placed in %1").arg(m_owner.m_snapshot.componentName(entry.component).toHtmlEscaped());
+    if (i >= m_marker) {
+      tip += tr("<br>After the timeline marker; the component stays in the design");
+    }
+    if (logged && tip != m_loggedTip) {
+      m_loggedTip = tip;
+      QString plain = tip;
+      plain.replace(QStringLiteral("<br>"), QStringLiteral(": "));
+      plain.remove(QStringLiteral("<b>")).remove(QStringLiteral("</b>"));
+      qDebug().noquote() << QStringLiteral("Timeline tooltip: %1").arg(plain);
+    }
+    return tip;
+  }
   // The band over an open group's cells.
   QRect bandRect(const Group& group) const {
     const int left = cell(group.first).left();
@@ -684,6 +728,15 @@ public:
       return;
     }
     const QString uid = m_items[i].feature.uid;
+    // An entry of a made or copied component (mitcad#6671): its occurrence
+    // is selected in the Browser and the view (BrowserController). With
+    // Shift it only ends a run of features.
+    if (m_items[i].isEntry() && (!shift || m_selected.isEmpty())) {
+      select(uid);
+      qDebug().noquote() << QStringLiteral("Timeline entry clicked: %1").arg(m_items[i].feature.name);
+      emit m_owner.featuresClicked({uid});
+      return;
+    }
     // A click on a mount's cell edits the mount (mitcad#4578): its joint
     // is a feature Mount Component edits (CommandDef::editsMade). Shift and
     // Ctrl select as on any cell. The cell stays selected, so that Delete
@@ -755,6 +808,14 @@ public:
       }
       return false;
     }
+    if (isEntry(item)) {
+      if (reason != nullptr) {
+        *reason = tr("It stays where the component was made or copied.");
+      }
+      return false;
+    }
+    // Among entries the index is that of the features (mitcad#6671).
+    index = m_owner.m_snapshot.reorderPlace(m_items[item].feature.uid, index).position;
     const qint64 key = (static_cast<qint64>(item) << 32) | static_cast<quint32>(index);
     auto cached = m_reorder.constFind(key);
     if (cached == m_reorder.cend()) {
@@ -783,7 +844,7 @@ private:
     QSet<QString> retained;
     QString first;
     for (const Item& item : m_items) {
-      if (m_externalSelected.contains(item.feature.uid)) {
+      if (!item.isEntry() && m_externalSelected.contains(item.feature.uid)) {
         retained.insert(item.feature.uid);
         if (first.isEmpty()) {
           first = item.feature.uid;
@@ -855,6 +916,7 @@ protected:
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     const QStringList run = selectedRun();
+    const QString chosenEntry = selectedEntry();
     // Open groups: a band over their cells (P9).
     for (const Group& group : std::as_const(m_groups)) {
       if (!group.collapsed) {
@@ -903,7 +965,8 @@ protected:
         // The owner's mark (mitcad#1704).
         state.marked = state.marked || m_marked.contains(member.uid);
       }
-      state.selected = run.contains(feature.uid) || memberSelected || edited;
+      state.selected = run.contains(feature.uid) || memberSelected || edited ||
+                       (!chosenEntry.isEmpty() && chosenEntry == feature.uid);
       state.hovered = i == m_hover;
       state.rolledBack = off;
       // The status ring stays inside the selection's (mitcad#961).
@@ -1042,8 +1105,9 @@ protected:
       return;
     }
     if (m_press >= 0 && (event->buttons() & Qt::LeftButton)) {
-      // A mount's cell is not dragged (mitcad#4578).
-      if (isMountHead(m_press)) {
+      // A mount's cell is not dragged (mitcad#4578), nor an entry of a made
+      // or copied component (mitcad#6671).
+      if (isMountHead(m_press) || isEntry(m_press)) {
         return;
       }
       if (!m_dragItem && (at - m_pressAt).manhattanLength() > kDragPixels) {
@@ -1160,6 +1224,11 @@ protected:
     // A mount's cell: its first click opened the mount's edit already
     // (mitcad#4578).
     if (i >= 0 && isMountHead(i)) {
+      m_press = -1;
+      return;
+    }
+    // An entry has nothing to edit (mitcad#6671).
+    if (isEntry(i)) {
       m_press = -1;
       return;
     }
@@ -1491,11 +1560,9 @@ TimelineWidget::TimelineWidget(const CommandContext& model, QWidget* parent)
       setFlatCardButton(step);
     }
     step->setFocusPolicy(Qt::NoFocus);
-    // The marker it moved comes into view (mitcad#4538).
-    connect(step, &QToolButton::clicked, this, [this, position] {
-      emit markerRequested(position());
-      followMarker(QStringLiteral("playback"));
-    });
+    // The marker comes into view once it has moved (mitcad#4538): asked for
+    // by who moves it, as the move is a job that ends later (mitcad#6609).
+    connect(step, &QToolButton::clicked, this, [this, position] { emit markerRequested(position()); });
     layout->addWidget(step);
     m_buttons.append({QString::fromLatin1(id), step});
     m_buttonIcons.append(static_cast<int>(icon));
@@ -1597,15 +1664,23 @@ TimelineWidget::TimelineWidget(const CommandContext& model, QWidget* parent)
   m_strip = new TimelineStrip(*this);
   // The cells' tooltips for the UI tests' visible-text guard (mitcad#1741):
   // the cells shown, read once after each rebuild, without the log line a
-  // shown tooltip writes.
+  // shown tooltip writes. Their reads of the model are shared: each joint's
+  // tooltip read all joints, components and parameters again (mitcad#6088).
   VisibleTextGuard::addSource(this, [this] {
     if (m_guardTexts.isEmpty()) {
-      constexpr int kMostCells = 100;
-      for (int i = 0, read = 0; i < m_strip->count() && read < kMostCells; ++i) {
-        if (!m_strip->hidden(i)) {
-          m_guardTexts << m_strip->cellToolTip(i, false);
-          ++read;
+      const auto readCells = [this] {
+        constexpr int kMostCells = 100;
+        for (int i = 0, read = 0; i < m_strip->count() && read < kMostCells; ++i) {
+          if (!m_strip->hidden(i)) {
+            m_guardTexts << m_strip->cellToolTip(i, false);
+            ++read;
+          }
         }
+      };
+      if (m_readTogether) {
+        m_readTogether(readCells);
+      } else {
+        readCells();
       }
     }
     return m_guardTexts;
@@ -1827,6 +1902,12 @@ bool TimelineWidget::itemIsMountMember(int i) const {
   return item != nullptr && item->mountMember;
 }
 
+bool TimelineWidget::itemIsEntry(int i) const { return m_strip->isEntry(i); }
+
+int TimelineWidget::itemFeatures(int first, int last) const { return m_strip->featureCount(first, last); }
+
+QString TimelineWidget::selectedEntry() const { return m_strip->selectedEntry(); }
+
 QString TimelineWidget::itemMountLabel(int i) const {
   const TimelineStrip::Mount* mount = m_strip->mountOf(i);
   return mount != nullptr ? TimelineStrip::mountLabel(*mount) : QString();
@@ -1981,30 +2062,20 @@ void TimelineWidget::refreshComponentColors() {
   }
 }
 
-namespace {
-
-// The feature just before a snapshot's marker; empty at the start.
-QString featureBeforeMarker(const DocumentSnapshot& snapshot) {
-  const int marker = snapshot.marker;
-  return marker > 0 && marker <= snapshot.features.size() ? snapshot.features[marker - 1].uid : QString();
-}
-
-} // namespace
-
 void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
-  // The follow (mitcad#4538): the marker moved while Undo or Redo
-  // refreshes, or a feature that was not there before just before the
-  // marker (a command's OK). Not a design opened (nothing was there), nor
-  // a marker moved otherwise (an edit's roll back and forward, a drag in
-  // progress) or an older feature changed, deleted or restored.
+  // The follow (mitcad#4538): the marker moved while Undo, Redo or a
+  // playback button refreshes, or a feature that was not there before just
+  // before the marker (a command's OK). Not a design opened (nothing was
+  // there), nor a marker moved otherwise (an edit's roll back and forward, a
+  // drag in progress) or an older feature changed, deleted or restored.
   QString follow;
-  const QString newest = featureBeforeMarker(snapshot);
+  // (A feature, or the entry of a component made or copied, mitcad#6671.)
+  const QString newest = snapshot.itemBeforeMarker();
   if (!m_markerMoveCause.isEmpty() &&
-      (snapshot.marker != m_snapshot.marker || newest != featureBeforeMarker(m_snapshot))) {
+      (snapshot.marker != m_snapshot.marker || newest != m_snapshot.itemBeforeMarker())) {
     follow = m_markerMoveCause;
-  } else if (!newest.isEmpty() && !m_snapshot.features.isEmpty() &&
-             std::none_of(m_snapshot.features.cbegin(), m_snapshot.features.cend(),
-                          [&newest](const DocumentSnapshot::Feature& feature) { return feature.uid == newest; })) {
+  } else if (!newest.isEmpty() && !(m_snapshot.features.isEmpty() && m_snapshot.timelineEntries.isEmpty()) &&
+             m_snapshot.timelineIndex(newest) < 0) {
     follow = QStringLiteral("added");
   }
   m_snapshot = snapshot;
@@ -2059,8 +2130,18 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
   QHash<QString, int> index;
   int hidden = 0;
   QStringList marks;
-  for (const DocumentSnapshot::Feature& feature : snapshot.features) {
+  // The features and, between them, the entries of made and copied
+  // components (mitcad#6671), filtered by the component they were placed in
+  // and the one they placed.
+  const QVector<DocumentSnapshot::Feature> shownItems = snapshot.timelineItems();
+  for (const DocumentSnapshot::Feature& feature : shownItems) {
     index.insert(feature.uid, static_cast<int>(items.size()));
+    if (feature.isEntry()) {
+      const bool filtered = bodySteps ? feature.madeComponent != m_bodyComponent
+                                      : !shown.isEmpty() && !passesFilter(feature, shown, occurrenceComponents);
+      items.append({feature, colours.value(feature.markComponent(), -1), -1, filtered, -1, false});
+      continue;
+    }
     // A body's: its steps, and the joints that place its component (the
     // root's own joints place none of its occurrences).
     const bool filtered =
@@ -2105,7 +2186,7 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     // A group the model made folded (mitcad#5579: a BUILD frame along
     // sketch lines) is folded the first time it is shown, by its name and
     // its first feature; Expand opens it for good.
-    const QString key = group.name + QLatin1Char('|') + group.features.value(0);
+    const QString key = DesignFolds::groupKey(group.name, group.features.value(0));
     seen.insert(key);
     if (!m_seenGroups.contains(key)) {
       m_seenGroups.insert(key);
@@ -2203,7 +2284,7 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     m_loggedMounts = mountLine;
     qDebug().noquote() << mountLine;
   }
-  m_strip->setItems(std::move(items), snapshot.marker, std::move(groups), std::move(mounts));
+  m_strip->setItems(std::move(items), snapshot.markerPlace(), std::move(groups), std::move(mounts));
   if (m_strip->indexOf(m_strip->selected()) < 0 ||
       (!m_strip->selected().isEmpty() && m_strip->filtered(m_strip->indexOf(m_strip->selected())))) {
     m_strip->select(QString());
@@ -2488,6 +2569,30 @@ void TimelineWidget::groupRenamed(const QString& name, const QString& newName) {
   }
 }
 
+void TimelineWidget::designOpened(const QHash<QString, bool>& folds) {
+  m_collapsed.clear();
+  m_seenGroups.clear();
+  for (auto it = folds.cbegin(); it != folds.cend(); ++it) {
+    m_seenGroups.insert(it.key()); // not folded at first again (mitcad#5579)
+    if (it.value()) {
+      m_collapsed.insert(DesignFolds::groupName(it.key()));
+    }
+  }
+  if (!folds.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Timeline groups opened as left: %1 remembered").arg(folds.size());
+  }
+}
+
+QHash<QString, bool> TimelineWidget::groupFolds() const {
+  QHash<QString, bool> folds;
+  for (const DocumentSnapshot::Group& group : m_snapshot.groups) {
+    if (const bool folded = m_collapsed.contains(group.name); folded != group.folded) {
+      folds.insert(DesignFolds::groupKey(group.name, group.features.value(0)), folded);
+    }
+  }
+  return folds;
+}
+
 QVector<TimelineWidget::ShownGroup> TimelineWidget::shownGroups() const {
   QVector<ShownGroup> groups;
   for (const TimelineStrip::Group& group : m_strip->groups()) {
@@ -2539,6 +2644,32 @@ void TimelineWidget::setSelectedFeatures(const QStringList& uids) {
   followList();
   if (after != before && !after.isEmpty() && m_presentation == Presentation::List) {
     m_list->scrollToFeature(after.first());
+  }
+}
+
+void TimelineWidget::selectEntry(const QString& uid) {
+  const int i = m_strip->indexOf(uid);
+  if (!m_strip->isEntry(i) || m_strip->filtered(i) || m_strip->selectedEntry() == uid) {
+    return;
+  }
+  m_strip->select(uid);
+  qDebug().noquote() << QStringLiteral("Timeline entry selected: %1").arg(m_strip->item(i)->feature.name);
+  const int shown = m_strip->shownCell(i);
+  if (shown >= 0 && !m_strip->hidden(shown)) {
+    const QRect cell = m_strip->cell(shown);
+    m_scroll->ensureVisible(cell.center().x(), cell.center().y(), itemSide() * 2, 0);
+  }
+  followSlowRename();
+  followList();
+  if (m_presentation == Presentation::List) {
+    m_list->scrollToFeature(uid);
+  }
+}
+
+void TimelineWidget::dropSelectedEntry() {
+  if (!m_strip->selectedEntry().isEmpty()) {
+    m_strip->select(QString());
+    followList();
   }
 }
 
@@ -2629,7 +2760,8 @@ void TimelineWidget::startRename(const QString& uid) {
     return;
   }
   const int i = m_strip->indexOf(uid);
-  if (i < 0) {
+  // (An entry is named after its occurrence, mitcad#6671: renamed there.)
+  if (i < 0 || m_strip->isEntry(i)) {
     return;
   }
   // In its row of the History list (mitcad#2427).
@@ -2718,6 +2850,9 @@ bool TimelineWidget::cancelEditing() {
 }
 
 void TimelineWidget::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }
@@ -2992,7 +3127,8 @@ void TimelineWidget::goToMatch(int index) {
   // matches again, the same one stepped to).
   selectFeature(uid);
   m_searchSelected = uid;
-  if (const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid)) {
+  if (const TimelineStrip::Item* item = m_strip->item(m_strip->indexOf(uid))) {
+    const DocumentSnapshot::Feature* feature = &item->feature;
     qDebug().noquote() << QStringLiteral("Timeline search match %1 of %2: %3 (%4)")
                               .arg(m_match + 1)
                               .arg(m_matches.size())
@@ -3012,10 +3148,11 @@ void TimelineWidget::fillSearchList() {
   }
   m_searchList->clear();
   for (const QString& uid : std::as_const(m_matches)) {
-    const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
-    if (feature == nullptr) {
+    const TimelineStrip::Item* item = m_strip->item(m_strip->indexOf(uid));
+    if (item == nullptr) {
       continue;
     }
+    const DocumentSnapshot::Feature* feature = &item->feature;
     auto* row = new QTreeWidgetItem(m_searchList, {feature->name, m_snapshot.componentName(feature->component)});
     row->setIcon(0, themeIcon(featureIcon(feature->type)));
     const QColor colour = searchResultColor(uid);
@@ -3038,7 +3175,8 @@ void TimelineWidget::fillSearchList() {
 }
 
 QColor TimelineWidget::searchResultColor(const QString& uid) const {
-  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+  const TimelineStrip::Item* item = m_strip->item(m_strip->indexOf(uid));
+  const DocumentSnapshot::Feature* feature = item != nullptr ? &item->feature : nullptr;
   // The strip's bands (ComponentColors.hpp): none for the root, none at all
   // while None is chosen in Component colors (mitcad#4122).
   const int index = feature != nullptr ? componentColorIndex(m_snapshot.components, feature->component) : -1;
@@ -3046,10 +3184,12 @@ QColor TimelineWidget::searchResultColor(const QString& uid) const {
 }
 
 QString TimelineWidget::searchResultToolTip(const QString& uid) const {
-  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
-  if (feature == nullptr) {
+  const int at = m_strip->indexOf(uid);
+  const TimelineStrip::Item* item = m_strip->item(at);
+  if (item == nullptr) {
     return QString();
   }
+  const DocumentSnapshot::Feature* feature = &item->feature;
   QString state;
   if (feature->warningAcknowledged()) {
     state = acknowledgedWarningText(feature->error); // mitcad#1935
@@ -3057,7 +3197,7 @@ QString TimelineWidget::searchResultToolTip(const QString& uid) const {
     state = noticeLevelText(featureStateLevel(featureState(feature->status)), feature->error);
   } else if (feature->suppressed) {
     state = feature->error.isEmpty() ? tr("Suppressed") : tr("Suppressed: %1").arg(feature->error);
-  } else if (feature->index >= m_snapshot.marker) {
+  } else if (at >= m_strip->marker()) {
     state = tr("Rolled back");
   }
   return state.isEmpty() ? feature->name : QStringLiteral("%1: %2").arg(feature->name, state);
@@ -3138,6 +3278,9 @@ void TimelineWidget::placeSearchList() {
 }
 
 void TimelineWidget::logSearchList() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_searchList == nullptr || !m_searchList->isVisible()) {
     return;
   }

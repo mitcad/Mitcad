@@ -114,7 +114,8 @@ QString chartLogTickText(double value) {
 std::vector<QPointF> chartPoints(const NoteChart& chart) {
   std::vector<QPointF> points = chart.points;
   for (const NoteChartSeries& series : chart.series) {
-    points.insert(points.end(), series.points.begin(), series.points.end());
+    const std::vector<QPointF>& own = series.points.empty() ? series.marks : series.points;
+    points.insert(points.end(), own.begin(), own.end());
   }
   return points;
 }

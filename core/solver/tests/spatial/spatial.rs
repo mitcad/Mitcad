@@ -399,54 +399,25 @@ fn two_attached_endpoints_with_a_length() {
     assert!(!an.is_point_fully_constrained(b));
 }
 
-/// Component position `O + R p` of a local point (`r` row-major).
-fn to_component(o: [f64; 3], r: [[f64; 3]; 3], p: [f64; 3]) -> [f64; 3] {
-    [0, 1, 2].map(|i| o[i] + r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2])
-}
-
-/// Local coordinates `R^T (v - O)` of a component position.
-fn to_local(o: [f64; 3], r: [[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
-    let d = [v[0] - o[0], v[1] - o[1], v[2] - o[2]];
-    [0, 1, 2].map(|j| r[0][j] * d[0] + r[1][j] * d[1] + r[2][j] * d[2])
-}
-
+/// The point the route starts from moves: its new place is the target of
+/// the attachment, and the whole route follows it once.
 #[test]
-fn rotated_and_translated_frame_with_a_moving_source_vertex() {
-    // 90 degrees about component Z: local x -> component y, local y ->
-    // component -x.
-    let o = [100.0, 200.0, 300.0];
-    let rot = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
-    let vertex = [100.0, 200.0, 300.0];
+fn the_route_follows_its_moved_attachment() {
     let mut s = SpatialSystem::new();
-    let r = route(&mut s, to_local(o, rot, vertex));
+    let r = route(&mut s, [0.0; 3]);
     solve_ok(&mut s);
-    let comp = |s: &SpatialSystem, i: usize| to_component(o, rot, s.point(r.p[i]).unwrap());
+    s.set_target(r.origin, [0.0, 3.0, 5.0]).unwrap();
+    solve_ok(&mut s);
     let want = [
-        [100.0, 200.0, 300.0],
-        [100.0, 240.0, 300.0],
-        [70.0, 240.0, 300.0],
-        [70.0, 240.0, 320.0],
+        [0.0, 3.0, 5.0],
+        [40.0, 3.0, 5.0],
+        [40.0, 33.0, 5.0],
+        [40.0, 33.0, 25.0],
     ];
-    for (i, w) in want.iter().enumerate() {
-        assert!(near(comp(&s, i), *w, EPS), "{i}: {:?}", comp(&s, i));
+    for (p, w) in r.p.iter().zip(want) {
+        assert_at(&s, *p, w);
     }
-    assert_eq!(s.analyze().rank, 12);
-
-    s.set_value(r.len[1], 50.0).unwrap();
-    solve_ok(&mut s);
-    assert!(near(comp(&s, 2), [50.0, 240.0, 300.0], EPS));
-    assert!(near(comp(&s, 3), [50.0, 240.0, 320.0], EPS));
-
-    // The source vertex moves by (-3, 0, 5): the target moves by R^T dV
-    // and the route follows it once.
-    let moved = add(vertex, [-3.0, 0.0, 5.0]);
-    let target = to_local(o, rot, moved);
-    assert!(near(target, [0.0, 3.0, 5.0], 1e-12), "{target:?}");
-    s.set_target(r.origin, target).unwrap();
-    solve_ok(&mut s);
-    assert!(near(comp(&s, 0), moved, EPS));
-    assert!(near(comp(&s, 3), [47.0, 240.0, 325.0], EPS));
-    for (l, len) in r.l.iter().zip([40.0, 50.0, 20.0]) {
+    for (l, len) in r.l.iter().zip([40.0, 30.0, 20.0]) {
         assert_len(&s, *l, len);
     }
     let a = s.analyze();

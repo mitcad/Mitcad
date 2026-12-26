@@ -483,6 +483,25 @@ fn a_relief_that_runs_into_itself_is_refused_in_words() {
         .history
         .clone();
     doc.kernel().shape_meshes.borrow_mut().insert(history, mesh);
+
+    // The query's `check` says the same before anything is set
+    // (mitcad#6519); its mesh for the view alone does not ask.
+    let asked = |depth: f64, field: &str, value: Value| {
+        let mut query = json!({"query": "print_appearance", "body": BODY,
+                               "setting": {"depth": depth, "detail": 1}});
+        query[field] = value;
+        query
+    };
+    assert_eq!(query(&doc, asked(0.2, "check", json!(true)))["on"], true);
+    assert_eq!(query(&doc, asked(0.0, "check", json!(true)))["on"], false);
+    assert!(query(&doc, asked(0.5, "mesh", json!(600)))["mesh"].is_object());
+    let error = doc
+        .query(&asked(0.5, "check", json!(true)).to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("would run into itself"), "{error}");
+    assert!(error.contains("smaller Depth"), "{error}");
+
     set(&mut doc, json!({"depth": 0.2, "detail": 1}));
     export(&mut doc, "body.3mf", json!({"print_textures": true}));
     set(&mut doc, json!({"depth": 0.5, "detail": 1}));

@@ -726,15 +726,21 @@ fn check_hold(s: &Value, m: &Made, rotation: f64, hold: &str) {
 /// The ticket's case at Ø12 mm and 120°: 0°, +90° (left), −90° (right),
 /// 180° (down) and oblique ones, each on a horizontal sketch, an upright
 /// vertical one and a sketch on YZ. The tip lies where the rotation puts it
-/// about the picked centre, in the sketch and in the design, the shape stays
-/// a closed symmetric tangent loop with one profile, and only the centre's
-/// two degrees of freedom are left, nothing redundant.
+/// about the picked centre in the sketch, whose axes are the plane's, the
+/// shape stays a closed symmetric tangent loop with one profile, and only
+/// the centre's two degrees of freedom are left, nothing redundant.
 #[test]
 fn a_rotation_turns_the_tip_about_the_centre_on_any_sketch_plane() {
-    for plane in [
-        json!({}),
-        json!({"plane": "xz", "upright": true}),
-        json!({"plane": "yz"}),
+    // Each plane with the sketch's x and y axes in the design: an upright
+    // sketch on XZ is seen from the front, its y up along Z.
+    for (plane, x_axis, y_axis) in [
+        (json!({}), [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        (
+            json!({"plane": "xz", "upright": true}),
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (json!({"plane": "yz"}), [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]),
     ] {
         for (degrees, hold) in TURNS {
             let mut d = Document::new(MockKernel::default());
@@ -750,21 +756,16 @@ fn a_rotation_turns_the_tip_about_the_centre_on_any_sketch_plane() {
                        "rotation": format!("{degrees} deg")}),
             );
             let s = sketch(&d);
-            let (center, tip) = check_turned(&s, &m, 12.0, 120f64.to_radians(), rotation);
+            let (center, _) = check_turned(&s, &m, 12.0, 120f64.to_radians(), rotation);
             assert!(near(center, [4.0, -3.0]), "{plane} {degrees}°: {center:?}");
             check_hold(&s, &m, rotation, hold);
             check_only_the_centre_free(&s);
-            // In the design: along the plane's own +Y turned towards its -X.
-            let frame = &s["frame"];
-            let (x, y) = (xyz(&frame["x_axis"]), xyz(&frame["y_axis"]));
-            let reach = 6.0 / 60f64.to_radians().sin();
-            let (dx, dy) = (tip[0] - center[0], tip[1] - center[1]);
-            for i in 0..3 {
-                let got = x[i] * dx + y[i] * dy;
-                let want = reach * (-rotation.sin() * x[i] + rotation.cos() * y[i]);
+            // The sketch lies in the design as its plane does.
+            for (name, want) in [("x_axis", x_axis), ("y_axis", y_axis)] {
+                let got = xyz(&s["frame"][name]);
                 assert!(
-                    close(got, want),
-                    "{plane} {degrees}°: axis {i}: {got} != {want}"
+                    (0..3).all(|i| (got[i] - want[i]).abs() < 1e-6),
+                    "{plane} {degrees}°: {name} {got:?}, want {want:?}"
                 );
             }
         }
@@ -962,19 +963,34 @@ fn one_undo_takes_a_turned_shape_back_and_redo_brings_it_again() {
 fn an_invalid_rotation_adds_nothing() {
     let mut d = with_sketch();
     let before = sketch(&d);
-    for extra in [
-        json!({"diameter": 12, "rotation": "nosuch"}),
-        json!({"diameter": 12, "rotation": "12 mm"}),
-        json!({"diameter": 12, "rotation": "30 deg +"}),
-        json!({"diameter": 0, "rotation": "30 deg"}),
-        json!({"diameter": 12, "cap_angle": "180 deg", "rotation": "30 deg"}),
+    for (extra, words) in [
+        (
+            json!({"diameter": 12, "rotation": "nosuch"}),
+            "unknown parameter nosuch",
+        ),
+        (
+            json!({"diameter": 12, "rotation": "12 mm"}),
+            "expected angle, found length",
+        ),
+        (
+            json!({"diameter": 12, "rotation": "30 deg +"}),
+            "found the end of the expression",
+        ),
+        (
+            json!({"diameter": 0, "rotation": "30 deg"}),
+            "the diameter must be more than 0 mm",
+        ),
+        (
+            json!({"diameter": 12, "cap_angle": "180 deg", "rotation": "30 deg"}),
+            "the cap angle must be more than 0° and less than 180°",
+        ),
     ] {
         let mut cmd = json!({"cmd": "sketch.printable_circle", "sketch": "F1", "center": [0, 0]});
         for (k, v) in extra.as_object().unwrap() {
             cmd[k] = v.clone();
         }
         let error = rejected(&mut d, cmd);
-        assert!(!error.is_empty(), "{extra}");
+        assert!(error.contains(words), "{extra}: {error}");
         let s = sketch(&d);
         assert_eq!(s["entities"], before["entities"], "{extra}");
         assert_eq!(s["constraints"], before["constraints"], "{extra}");

@@ -1,0 +1,424 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding whose contour stops at a vertex though its two faces run
+on past it, tangent for the contour, ends in a point at that vertex; and a
+wire's one-ended edges are no longer removed while the wire is iterated
+(mitcad#6382).
+
+The case: two faces meet along an edge at an angle that falls below the tenth
+of a radian ChFi3d::IsTangentFaces takes for tangent, and the edge is split at
+a vertex V there. The part past V is tangent for the contour, so the contour
+of the sharp part stops at V (ChFiDS_BreakPoint), where only the same two
+faces meet. They still meet at an angle (1.6 degrees in the reported cases),
+above the fillet's angular tolerance (0.01), so V was no tangency extremity
+and the walk ran on past it over the same two faces to whatever edge they end
+at. No face at V can close such an end. On a flat face beside a ruled one the
+walk ran on to the wall (0.55 past V, "Failed to find edge"); on a ball and a
+cylinder whose two crossing curves come within 0.6 of each other it ran 13 mm
+past V, across the other curve: a body that is not valid, or a segmentation
+fault.
+
+- ChFi3d_FacesRunOnTangentAt (new; the topology and the normals that
+  ChFi3d_ContactsOnEndVertex of patch 5595 compared, shared now): at V only
+  the edge's two faces, another edge there running on between them, all those
+  tangent, the normals at V within the same tenth of a radian.
+- ChFi3d_Builder::PerformExtremity: such an end of a rounding is a tangency
+  extremity, so that its guide is not extended past V.
+- ChFi3d_Builder::ComputeData: a walk forwards to such an end stops at the
+  guide's end. A walk backwards stopped at the guide's start already; forwards
+  it was aimed as far again past the end, and only the singular section of
+  faces truly tangent at V stopped it. The walk into an end whose faces are
+  tangent there (within the angular tolerance) goes as before.
+- ChFi3d_ContactsOnEndVertex, PerformFilletOnVertex: the end is put at V as
+  in patch 5595, its contacts within the vertex's tolerance or within
+  2 R tan(a / 2), a the angle of the normals at V: a contact on flat faces
+  lies R tan(a / 2) from V, on bent ones up to twice that. So does a rounding
+  of a variable radius, R its largest.
+- CorrectUnclosedWire (TopOpeBRepBuild_Merge.cxx), the segmentation fault:
+  it removed an edge of fewer than two vertices from the wire while a
+  TopoDS_Iterator stood on that edge. The removal freed the iterator's place
+  in the wire's list, and its next step read freed memory. The edges are
+  listed first and removed after. (With this part alone the ball and the
+  cylinder give a body that is not valid instead of the fault.)
+
+A chamfer's ends are not changed.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 6382.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+index b3fe6635..ba159f3f 100644
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+@@ -145,18 +145,22 @@ static void CorrectEdgeOrientation(TopoDS_Shape& aWire)
+ static void CorrectUnclosedWire(TopoDS_Shape& aWire)
+ {
+   //  std::cout << "-------CorrectUnclosedWire" << std::endl;
+-  BRep_Builder    BB;
+-  TopoDS_Iterator tdi(aWire, false, false);
+-  for (; tdi.More(); tdi.Next())
+-  {
+-    const TopoDS_Shape& ed  = tdi.Value();
+-    int                 nbv = ed.NbChildren();
+-    if (nbv <= 1)
++  BRep_Builder BB;
++  // (The edges to remove are listed first: removing one while the wire's
++  // edges are iterated freed the iterator's place in the wire's list, and its
++  // next step read freed memory, mitcad#6382.)
++  NCollection_List<TopoDS_Shape> aBadEdges;
++  for (TopoDS_Iterator tdi(aWire, false, false); tdi.More(); tdi.Next())
++  {
++    if (tdi.Value().NbChildren() <= 1)
+     {
+-      //      std::cout << "Remove bad edge" << std::endl;
+-      BB.Remove(aWire, ed);
++      aBadEdges.Append(tdi.Value());
+     }
+   }
++  for (const TopoDS_Shape& aBadEdge : aBadEdges)
++  {
++    BB.Remove(aWire, aBadEdge);
++  }
+ 
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+     VElists;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 7846e8f2..9cb6b75e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -16402,7 +16402,9 @@ static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
+                                        const TopoDS_Vertex&                Vtx,
+                                        const occ::handle<ChFiDS_Spine>&    Spine,
+                                        const ChFiDS_Map&                   EFMap,
+-                                       const ChFiDS_Map&                   VEMap)
++                                       const ChFiDS_Map&                   VEMap,
++                                       const double                        theRadius,
++                                       double&                             theReach)
+ {
+   if (Spine.IsNull() || Fd->Index(1) <= 0 || Fd->Index(2) <= 0 || !VEMap.Contains(Vtx))
+   {
+@@ -16416,60 +16418,46 @@ static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
+     return false;
+   }
+   const gp_Pnt PV   = BRep_Tool::Pnt(Vtx);
+-  const double aTol = BRep_Tool::Tolerance(Vtx) + Precision::Confusion();
+   // (Not an end that is a point at the vertex already.)
+   if (Fd->Vertex(isfirst, 1).Point().IsEqual(Fd->Vertex(isfirst, 2).Point(), 0)
+       && Fd->Vertex(isfirst, 1).Point().Distance(PV) <= Precision::Confusion())
+   {
+     return false;
+   }
+-  // (The spine's edge at Vtx.)
+-  const TopoDS_Edge&                                     anEnd = Spine->Edges(isfirst ? 1 : Spine->NbEdges());
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anAtV;
+-  int                                                    aNbOthers = 0;
+-  for (const TopoDS_Shape& anEdge : VEMap.FindFromKey(Vtx))
++  // (The spine's edge at Vtx, between the stripe's two faces, which run on
++  // past it, the only ones there.)
++  const TopoDS_Edge& anEnd   = Spine->Edges(isfirst ? 1 : Spine->NbEdges());
++  double             anAngle = 0.;
++  if (!EFMap.Contains(anEnd) || !ChFi3d_FacesRunOnTangentAt(Vtx, anEnd, EFMap, VEMap, anAngle))
+   {
+-    const TopoDS_Edge& E = TopoDS::Edge(anEdge);
+-    if (BRep_Tool::Degenerated(E) || !EFMap.Contains(E))
+-    {
+-      continue;
+-    }
+-    TopoDS_Face aF[2];
+-    int         aNb = 0;
+-    for (const TopoDS_Shape& aFace : EFMap.FindFromKey(E))
+-    {
+-      if (aNb == 2)
+-      {
+-        return false;
+-      }
+-      aF[aNb++] = TopoDS::Face(aFace);
+-    }
+-    if (aNb != 2
+-        || !((aF[0].IsSame(aS1) && aF[1].IsSame(aS2)) || (aF[0].IsSame(aS2) && aF[1].IsSame(aS1))))
+-    {
+-      return false;
+-    }
+-    anAtV.Add(E);
+-    if (E.IsSame(anEnd))
+-    {
+-      continue;
+-    }
+-    if (!ChFi3d::IsTangentFaces(E, aF[0], aF[1]))
++    return false;
++  }
++  for (const TopoDS_Shape& aFace : EFMap.FindFromKey(anEnd))
++  {
++    if (!aFace.IsSame(aS1) && !aFace.IsSame(aS2))
+     {
+       return false;
+     }
+-    aNbOthers++;
+   }
+-  if (aNbOthers == 0)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anAtV;
++  for (const TopoDS_Shape& anEdge : VEMap.FindFromKey(Vtx))
+   {
+-    return false;
++    if (!BRep_Tool::Degenerated(TopoDS::Edge(anEdge)))
++    {
++      anAtV.Add(anEdge);
++    }
+   }
+-  // The contacts: at Vtx within its tolerance, inside its face, on Vtx, on
++  // (Where the walk ended at Vtx itself, mitcad#6382, its contacts are the
++  // last section's: R tan(a/2) from the vertex between flat faces at the
++  // angle a, up to twice that where they bend.)
++  theReach = std::max(BRep_Tool::Tolerance(Vtx), 2. * theRadius * std::tan(0.5 * anAngle))
++             + Precision::Confusion();
++  // The contacts: at Vtx within that reach, inside its face, on Vtx, on
+   // an edge at it or on that edge's other vertex.
+   for (int k = 1; k <= 2; k++)
+   {
+     const ChFiDS_CommonPoint& CP = Fd->Vertex(isfirst, k);
+-    if (CP.Point().Distance(PV) > aTol)
++    if (CP.Point().Distance(PV) > theReach)
+     {
+       return false;
+     }
+@@ -16494,27 +16482,7 @@ static bool ChFi3d_ContactsOnEndVertex(const TopOpeBRepDS_DataStructure&   DStr,
+       return false;
+     }
+   }
+-  // The faces' normals at Vtx.
+-  gp_Vec aNorm[2];
+-  for (int k = 0; k < 2; k++)
+-  {
+-    const TopoDS_Face&        aFace = TopoDS::Face(k == 0 ? aS1 : aS2);
+-    BRepAdaptor_Surface       aSurf(aFace, false);
+-    const gp_Pnt2d            aUV = BRep_Tool::Parameters(Vtx, aFace);
+-    gp_Pnt                    aP;
+-    gp_Vec                    aDU, aDV;
+-    aSurf.D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
+-    aNorm[k] = aDU.Crossed(aDV);
+-    if (aNorm[k].Magnitude() < gp::Resolution())
+-    {
+-      return false;
+-    }
+-    if (aFace.Orientation() == TopAbs_REVERSED)
+-    {
+-      aNorm[k].Reverse();
+-    }
+-  }
+-  return aNorm[0].Angle(aNorm[1]) <= 0.1;
++  return true;
+ }
+ 
+ //=======================================================================
+@@ -16826,12 +16794,21 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+       // ChFi3d_ContactsOnEndVertex, mitcad#5595. The blend's surface is
+       // bent to the vertex as for aOwnEdgeEnd; on each face its contact
+       // ends at the vertex's end there nearest its own.)
+-      const bool aVertexEnd =
++      double     aVertexReach = 0.;
++      const bool aVertexEnd   =
+         !aTangentFaceEnd && !aOwnEdgeEnd && myVDataMap(Index).Extent() == 1
+         && sp->Status(isfirst) == ChFiDS_BreakPoint
+         && !ChFi3d_ShrinkVanishingEnd(myDS->ChangeDS(), Fd, isfirst, Vtx, 0.01 * fsp->Radius(), false)
+-        && ChFi3d_ContactsOnEndVertex(myDS->DS(), Fd, isfirst, Vtx, sp, myEFMap, myVEMap);
+-      const double aReach = aVertexEnd   ? BRep_Tool::Tolerance(Vtx) + Precision::Confusion()
++        && ChFi3d_ContactsOnEndVertex(myDS->DS(),
++                                      Fd,
++                                      isfirst,
++                                      Vtx,
++                                      sp,
++                                      myEFMap,
++                                      myVEMap,
++                                      fsp->Radius(),
++                                      aVertexReach);
++      const double aReach = aVertexEnd   ? aVertexReach
+                             : aOwnEdgeEnd ? fsp->Radius()
+                             : aTangentFaceEnd ? 0.02 * fsp->Radius()
+                                               : 0.01 * fsp->Radius();
+@@ -16852,6 +16829,27 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+                                 aOwnEdgeEnd || aVertexEnd,
+                                 aVertexEnd);
+     }
++    // (So does a rounding of a variable radius that ends alone at such a
++    // vertex, its walk ended there: its largest radius bounds the reach of
++    // the contacts, mitcad#6382.)
++    else if (!fsp.IsNull() && !fsp->IsConstant() && myVDataMap(Index).Extent() == 1
++             && sp->Status(isfirst) == ChFiDS_BreakPoint)
++    {
++      double aVertexReach = 0.;
++      if (ChFi3d_ContactsOnEndVertex(myDS->DS(),
++                                     Fd,
++                                     isfirst,
++                                     Vtx,
++                                     sp,
++                                     myEFMap,
++                                     myVEMap,
++                                     fsp->MaxRadFromSeqAndLaws(),
++                                     aVertexReach))
++      {
++        ChFi3d_CutToNearerContactEnd(myDS->ChangeDS(), Fd, isfirst);
++        ChFi3d_ShrinkVanishingEnd(myDS->ChangeDS(), Fd, isfirst, Vtx, aVertexReach, true, true, true, true);
++      }
++    }
+     const ChFiDS_CommonPoint& CV1 = Fd->Vertex(isfirst, 1);
+     const ChFiDS_CommonPoint& CV2 = Fd->Vertex(isfirst, 2);
+     // (Each stripe ending in a point of its own short of the vertex, made
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 8a82693a..bf6d19d9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -11834,3 +11834,78 @@ bool ChFi3d_IsKnifeEdge(const TopoDS_Edge& E, const ChFiDS_Map& EFMap)
+   }
+   return true;
+ }
++
++//=======================================================================
++// function : ChFi3d_FacesRunOnTangentAt
++// purpose  : See the header (mitcad#6382).
++//=======================================================================
++
++bool ChFi3d_FacesRunOnTangentAt(const TopoDS_Vertex& V,
++                                const TopoDS_Edge&   E,
++                                const ChFiDS_Map&    EFMap,
++                                const ChFiDS_Map&    VEMap,
++                                double&              theAngle)
++{
++  if (!VEMap.Contains(V) || !EFMap.Contains(E) || EFMap.FindFromKey(E).Extent() != 2)
++  {
++    return false;
++  }
++  const TopoDS_Face aF1 = TopoDS::Face(EFMap.FindFromKey(E).First());
++  const TopoDS_Face aF2 = TopoDS::Face(EFMap.FindFromKey(E).Last());
++  if (aF1.IsSame(aF2))
++  {
++    return false;
++  }
++  bool aRunsOn = false;
++  for (const TopoDS_Shape& aShape : VEMap.FindFromKey(V))
++  {
++    const TopoDS_Edge& anEdge = TopoDS::Edge(aShape);
++    if (BRep_Tool::Degenerated(anEdge) || anEdge.IsSame(E))
++    {
++      continue;
++    }
++    if (!EFMap.Contains(anEdge) || EFMap.FindFromKey(anEdge).Extent() != 2)
++    {
++      return false;
++    }
++    const TopoDS_Face aG1 = TopoDS::Face(EFMap.FindFromKey(anEdge).First());
++    const TopoDS_Face aG2 = TopoDS::Face(EFMap.FindFromKey(anEdge).Last());
++    if (!((aG1.IsSame(aF1) && aG2.IsSame(aF2)) || (aG1.IsSame(aF2) && aG2.IsSame(aF1)))
++        || !ChFi3d::IsTangentFaces(anEdge, aG1, aG2))
++    {
++      return false;
++    }
++    aRunsOn = true;
++  }
++  if (!aRunsOn)
++  {
++    return false;
++  }
++  gp_Vec aNorm[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Face&              aFace = k == 0 ? aF1 : aF2;
++    double                          aFirst = 0., aLast = 0.;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(E, aFace, aFirst, aLast);
++    if (aPC.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt2d            aUV = aPC->Value(BRep_Tool::Parameter(V, E, aFace));
++    const BRepAdaptor_Surface aSurf(aFace, false);
++    gp_Pnt                    aP;
++    gp_Vec                    aDU, aDV;
++    aSurf.D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++    aNorm[k] = aDU.Crossed(aDV);
++    if (aNorm[k].Magnitude() < gp::Resolution())
++    {
++      return false;
++    }
++    if (aFace.Orientation() == TopAbs_REVERSED)
++    {
++      aNorm[k].Reverse();
++    }
++  }
++  theAngle = aNorm[0].Angle(aNorm[1]);
++  return theAngle <= 0.1;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 36a760df..9ed17d4f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -970,4 +970,16 @@ bool ChFi3d_CutOfAnEndCrossingPast(const TopOpeBRepDS_DataStructure&
+                                    const double                                        tol3d,
+                                    const double                                        theTolEsp);
+ 
++//! Whether the two faces of edge E are the only faces at its end vertex V,
++//! at least one other edge there runs on between them, all of those tangent
++//! (ChFi3d::IsTangentFaces), and the faces' normals at V, at the end of E
++//! there, are within that function's tenth of a radian (mitcad#6382). A
++//! rounding of E stops at V though the faces go on as they are: no face at V
++//! can close it. theAngle: the angle between the normals.
++bool ChFi3d_FacesRunOnTangentAt(const TopoDS_Vertex& V,
++                                const TopoDS_Edge&   E,
++                                const ChFiDS_Map&    EFMap,
++                                const ChFiDS_Map&    VEMap,
++                                double&              theAngle);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index ae99602f..5999d126 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1064,6 +1064,20 @@ void ChFi3d_Builder::PerformExtremity(const occ::handle<ChFiDS_Spine>& Spine)
+     {
+       Spine->SetTangencyExtremity(true, (ii == 1));
+     }
++    // (So is a rounding's end where the contour broke off though its two
++    // faces run on past V, tangent for the contour (within a tenth of a
++    // radian) and no other face there: a section of the radius times their
++    // angle is left at V. The walk ends there: past V it ran on over the
++    // same two faces to whatever edge they end at, across the edges between
++    // them, and no face at V could cut it. The corner puts the end at V,
++    // ChFi3d_ContactsOnEndVertex, mitcad#6382.)
++    double anEndAngle = 0.;
++    if (sst == ChFiDS_BreakPoint && !Spine->IsTangencyExtremity(ii == 1)
++        && !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
++        && ChFi3d_FacesRunOnTangentAt(V, E[0], myEFMap, myVEMap, anEndAngle))
++    {
++      Spine->SetTangencyExtremity(true, (ii == 1));
++    }
+ 
+     if (sst == ChFiDS_BreakPoint)
+     {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 46123444..61e33ccc 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -3201,6 +3201,24 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       }
+     }
+   }
++  // (At an end vertex that the spine's two faces run on past, meeting there
++  // at more than the angular tolerance, no singular section stops a walk
++  // forwards: it stops at the guide's end, as a walk backwards does at its
++  // start. Aimed as far again past it, it ran on over the faces beyond the
++  // vertex, mitcad#6382. Where they are tangent at the vertex, the walk into
++  // the vanishing end goes as before.)
++  double anEndAngle = 0.;
++  if (!reverse && intl == 4 && !Spine.IsNull() && Spine->LastStatus() == ChFiDS_BreakPoint
++      && !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
++      && ChFi3d_FacesRunOnTangentAt(Spine->LastVertex(),
++                                    Spine->Edges(Spine->NbEdges()),
++                                    myEFMap,
++                                    myVEMap,
++                                    anEndAngle)
++      && anEndAngle >= angular)
++  {
++    Target = SpLast;
++  }
+ 
+   // The starting solution is reframed if necessary.
+   //**********************************************//

@@ -40,7 +40,8 @@ Ui-ExpectLog 'Browser simulation: Nonlinear1 [Fixed1 fixed, Pressure1 pressure, 
 Ui-ExpectLog 'Simulation check Nonlinear1: ready' 'a nonlinear study with a plastic body is ready'
 Ui-ExpectLog 'Simulation steps of Nonlinear1: 2 kept to 100 %, completed' 'a nonlinear study solved in two load steps'
 Ui-ExpectLog 'Simulation step animation: Nonlinear1, 2 steps' 'the load steps animated'
-Ui-ExpectLog '% of the tensile strength there (360 MPa)' 'the tensile strength against the largest stress'
+# The note as shown: a no-break space before the unit (mitcad#6612).
+Ui-ExpectLog ('% of the tensile strength there (360' + [char]0x00A0 + 'MPa)') 'the tensile strength against the largest stress'
 Ui-ExpectLog 'Displacement chart curve: Displacement (mm) / Load (%): 3 points' 'the load-displacement curve drawn as a chart'
 Ui-ExpectLog 'TestDriver: done' 'nonlinear study, plasticity, settings, check, solve, results, convergence and load-displacement'
 Ui-StopApp

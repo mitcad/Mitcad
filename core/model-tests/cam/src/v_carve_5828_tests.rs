@@ -263,6 +263,18 @@ fn an_end_mill_a_bottom_and_a_flat_depth_of_0_are_refused_in_words() {
                "operation": v_carve("F3", json!({"flat_depth": 0}))}),
     );
     assert!(e.contains("The Flat Depth must be more than 0."), "{e}");
+    // The Tolerance's limits, values of the sentence (mitcad#6503).
+    for tolerance in [0.000_05, 2.0] {
+        let e = refusal(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1,
+                   "operation": v_carve("F3", json!({"tolerance": tolerance}))}),
+        );
+        assert!(
+            e.contains("The V-Carve's tolerance must be from 0.0001 to 1 mm."),
+            "{e}"
+        );
+    }
     let mut end_mill = v_carve("F3", json!({}));
     end_mill["tool"] = json!(1);
     command(

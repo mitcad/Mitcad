@@ -140,6 +140,7 @@ fn the_maximum_that_splits_a_profile_reports_the_volume_and_the_warning() {
     assert!((total_volume(current) - 8000.0).abs() < 1e-6, "{current}");
     assert_eq!(current["failed_features"], json!([]));
     assert_eq!(answer["timed_out"], json!(false));
+    assert_eq!(answer["time_limit_s"], json!(30.0), "by default");
 
     // Its min and max by default.
     let values = answer["values"].as_array().unwrap();
@@ -259,4 +260,46 @@ fn steps_values_and_limits_of_the_range() {
     }
 
     assert_eq!(snapshot(&doc), before);
+}
+
+/// The query sets a value without running a command (mitcad#6633): what
+/// `set_parameter` refuses, it refuses in the same words, and the comments
+/// of the design stay as they are.
+#[test]
+fn a_value_is_refused_as_set_parameter_refuses_it() {
+    let mut doc = plate();
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "d1", "strict": true}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_comment", "text": "Check the hole", "target": {"feature": "F2"}}),
+    );
+    let before = snapshot(&doc);
+    let comments = query(&doc, json!({"query": "comments"}));
+    let answer = query(
+        &doc,
+        json!({"query": "parameter_range", "parameter": "d1", "values": [30, 24]}),
+    );
+    assert_eq!(snapshot(&doc), before);
+    assert_eq!(query(&doc, json!({"query": "comments"})), comments);
+
+    let error = doc
+        .command(r#"{"cmd": "set_parameter", "name": "d1", "value": 30}"#)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(answer["values"][0]["error"], json!(error), "{answer}");
+    // The other value is evaluated as the command evaluates it.
+    let at_max = &answer["values"][1];
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "d1", "value": 24}),
+    );
+    let bodies = query(&doc, json!({"query": "bodies"}));
+    assert_eq!(
+        at_max["body_count"],
+        json!(bodies.as_array().unwrap().len()),
+        "{at_max}"
+    );
 }

@@ -218,12 +218,16 @@ fn knots_a_billionth_apart_are_one() {
         pt(4.0, 0.0),
         pt(5.0, 1.0),
     ];
-    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5 + 1e-13, 1.0, 1.0, 1.0, 1.0];
-    let pieces = kernel_pieces(3, &control, &[], &knots, TOLERANCE).unwrap();
-    assert_eq!(
-        pieces[0].knots,
-        vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0]
-    );
+    let snapped = |second: f64| {
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, second, 1.0, 1.0, 1.0, 1.0];
+        let pieces = kernel_pieces(3, &control, &[], &knots, TOLERANCE).unwrap();
+        (knots, pieces[0].knots.clone())
+    };
+    let (_, near) = snapped(0.5 + 0.9e-9);
+    assert_eq!(near, [0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0]);
+    // Two billionths apart they stay two.
+    let (given, apart) = snapped(0.5 + 2e-9);
+    assert_eq!(apart, given);
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //
 // A box 40 x 30 x 20, its top edges rounded 2 mm, shelled inside with the
 // top open and Rounded corners (the arc join), the wall thicker than the
-// rounding (3 and 4 mm). The roundings' offsets turn inside out and vanish
+// rounding (3 mm). The roundings' offsets turn inside out and vanish
 // (patch 0100); the faces beyond them were not extended to the removed top,
 // which got no section, and the thick solid failed at any such thickness.
 // Expected: one valid solid, the box's sides' offsets meeting the top's
@@ -64,36 +64,35 @@ void test_rounded_top_open_arc_join() {
   if (shape.IsNull() || top.IsNull()) {
     return;
   }
-  for (const double wall : {3.0, 4.0}) {
-    NCollection_List<TopoDS_Shape> open;
-    open.Append(top);
-    BRepOffsetAPI_MakeThickSolid maker;
-    try {
-      OCC_CATCH_SIGNALS
-      maker.MakeThickSolidByJoin(shape, open, -wall, 1e-6, BRepOffset_Skin, false, false, GeomAbs_Arc, false);
-    } catch (const Standard_Failure& failure) {
-      std::fprintf(stderr, "%g: the thick solid raised '%s'\n", wall, failure.what());
-      CHECK(false);
-      continue;
-    }
-    CHECK(maker.IsDone());
-    if (!maker.IsDone()) {
-      std::fprintf(stderr, "%g: the thick solid not done: error %d\n", wall,
-                   static_cast<int>(maker.MakeOffset().Error()));
-      continue;
-    }
-    const TopoDS_Shape result = maker.Shape();
-    CHECK(port::valid(result));
-    CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-    const double v = port::volume_of(result);
-    const double expected = port::volume_of(shape) - (40 - 2 * wall) * (30 - 2 * wall) * (20 - wall);
-    if (std::abs(v - expected) > 1e-6 * expected) {
-      std::fprintf(stderr, "%g: %.4f mm3, expected %.4f\n", wall, v, expected);
-    }
-    CHECK(std::abs(v - expected) <= 1e-6 * expected);
-    CHECK(state_in(result, gp_Pnt(1.5 + 0.5 * (wall - 2), 15, 19.5)) == TopAbs_IN);
-    CHECK(state_in(result, gp_Pnt(wall + 0.5, 15, 19.5)) == TopAbs_OUT);
+  const double wall = 3.0;
+  NCollection_List<TopoDS_Shape> open;
+  open.Append(top);
+  BRepOffsetAPI_MakeThickSolid maker;
+  try {
+    OCC_CATCH_SIGNALS
+    maker.MakeThickSolidByJoin(shape, open, -wall, 1e-6, BRepOffset_Skin, false, false, GeomAbs_Arc, false);
+  } catch (const Standard_Failure& failure) {
+    std::fprintf(stderr, "%g: the thick solid raised '%s'\n", wall, failure.what());
+    CHECK(false);
+    return;
   }
+  CHECK(maker.IsDone());
+  if (!maker.IsDone()) {
+    std::fprintf(stderr, "%g: the thick solid not done: error %d\n", wall,
+                 static_cast<int>(maker.MakeOffset().Error()));
+    return;
+  }
+  const TopoDS_Shape result = maker.Shape();
+  CHECK(port::valid(result));
+  CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+  const double v = port::volume_of(result);
+  const double expected = port::volume_of(shape) - (40 - 2 * wall) * (30 - 2 * wall) * (20 - wall);
+  if (std::abs(v - expected) > 1e-6 * expected) {
+    std::fprintf(stderr, "%g: %.4f mm3, expected %.4f\n", wall, v, expected);
+  }
+  CHECK(std::abs(v - expected) <= 1e-6 * expected);
+  CHECK(state_in(result, gp_Pnt(1.5 + 0.5 * (wall - 2), 15, 19.5)) == TopAbs_IN);
+  CHECK(state_in(result, gp_Pnt(wall + 0.5, 15, 19.5)) == TopAbs_OUT);
 }
 
 } // namespace

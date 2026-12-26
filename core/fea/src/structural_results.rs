@@ -213,6 +213,8 @@ impl StructuralResults {
     ) -> (SurfaceField, Vec<MemberDiagram>) {
         let mut field = SurfaceField::default();
         let mut diagrams = Vec::new();
+        // The diagrams' triangles, put after all the bodies'.
+        let mut bands: Vec<[u32; 3]> = Vec::new();
         let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         let mut largest = 0.0f64;
         for member in &self.members {
@@ -304,11 +306,12 @@ impl StructuralResults {
                     start + 2 * k + 2,
                     start + 2 * k + 3,
                 );
-                field.triangles.push([b0, b1, t1]);
-                field.triangles.push([b0, t1, t0]);
+                bands.push([b0, b1, t1]);
+                bands.push([b0, t1, t0]);
             }
             diagrams.push(diagram);
         }
+        field.triangles.extend(bands);
         let (min, max) = values
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {

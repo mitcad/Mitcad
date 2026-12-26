@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameter-form-apply.mitcad-ui (mitcad#6708): a box Length x Width, Height + Wall + Rib high (100 x 60 x 25 mm), with ten published parameters: Length and Wall are options (Wall of 2, 3 or 4 mm), Holes is a boolean, and Hole_D shows only while Holes is on. The rule Long needs a wall takes Wall 4 mm above a Length of 150 mm; another warns above a Height of 50 mm."},
+  {"cmd": "add_parameter", "name": "Length", "unit": "mm", "expression": "100 mm", "min": "50 mm", "max": "300 mm", "step": "10 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Width", "unit": "mm", "expression": "60 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Height", "unit": "mm", "expression": "20 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Wall", "unit": "mm", "expression": "2 mm", "values": ["2 mm", "3 mm", "4 mm"], "published": true},
+  {"cmd": "add_parameter", "name": "Rib", "unit": "mm", "expression": "3 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Foot", "unit": "mm", "expression": "4 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Gap", "unit": "mm", "expression": "5 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Lip", "unit": "mm", "expression": "6 mm", "published": true},
+  {"cmd": "add_parameter", "name": "Holes", "unit": "", "expression": "1", "type": "boolean", "published": true},
+  {"cmd": "add_parameter", "name": "Hole_D", "unit": "mm", "expression": "5 mm", "visible_when": "Holes", "published": true},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": "Length", "height": "Width"},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": "Height + Wall + Rib"}, "operation": "new_body"}},
+  {"cmd": "set_configurations", "configurations": {
+    "options": ["Length", "Wall"], "closed": false,
+    "rules": [
+      {"name": "Long needs a wall", "when": "Length > 150 mm", "then": [{"option": "Wall", "min": "4 mm"}]},
+      {"name": "High box", "when": "Height > 50 mm", "then": [{"warn": "a box this high may tip"}]}]}},
+  {"expect": {"bodies": 1}}
+]

@@ -177,8 +177,14 @@ void MainWindow::animateSimulationMode(const QJsonObject& field, bool swing) {
       m_viewer->setSimulationResults(m_simulationAnimation.frame(m_simulationAnimationPhase));
     });
   }
-  m_simulationAnimationPhase = 0.25;
+  // From the deformed shape, or on from where it moved before the panel's
+  // change; its first picture at once, so that the still one with its marks
+  // is never seen between (mitcad#6728).
+  if (!running) {
+    m_simulationAnimationPhase = swing ? 0.25 : 0.5;
+  }
   qInfo().noquote() << m_simulationAnimation.log();
+  m_viewer->setSimulationResults(m_simulationAnimation.frame(m_simulationAnimationPhase));
   m_simulationAnimationTimer->start();
 }
 

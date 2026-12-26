@@ -618,8 +618,8 @@ impl<K: Kernel> Document<K> {
                 let mut settings = Vec::new();
                 // Each part's placements in the design (mitcad#1643).
                 let mut design = Vec::new();
-                // Each part's triangles' face materials (mitcad#5758).
-                let mut face_materials = Vec::new();
+                // Each part's triangles' face filaments (mitcad#5758).
+                let mut face_prints = Vec::new();
                 // Each plate's objects (indices into the model's).
                 let mut on_plates: Vec<Vec<usize>> = Vec::new();
                 for (i, (plate, content)) in plates.iter().zip(&contents).enumerate() {
@@ -677,7 +677,7 @@ impl<K: Kernel> Document<K> {
                         model.parts.extend(built.model.parts);
                         settings.extend(built.settings);
                         design.extend(built.design);
-                        face_materials.extend(built.face_materials);
+                        face_prints.extend(built.face_prints);
                         written.bodies = built.exported.bodies.clone();
                         written.pieces = content.pieces.len();
                         written.on_bed = Some(on_bed);
@@ -709,6 +709,8 @@ impl<K: Kernel> Document<K> {
                             objects.clone()
                         },
                         values: &plate.values,
+                        nozzles: self.nozzle_assignments(Some(&plate.id)),
+                        build: false,
                     })
                     .collect();
                 let plates_written = std::mem::take(&mut exported.plates);
@@ -717,7 +719,7 @@ impl<K: Kernel> Document<K> {
                     settings,
                     exported,
                     design,
-                    face_materials,
+                    face_prints,
                 };
                 // Each plate's filament changes (mitcad#1596).
                 let ids: Vec<Option<&str>> = plates.iter().map(|p| Some(p.id.as_str())).collect();
@@ -775,6 +777,8 @@ impl<K: Kernel> Document<K> {
                         name: &plate.name,
                         objects: (0..objects.max(1)).collect(),
                         values: &plate.values,
+                        nozzles: self.nozzle_assignments(Some(&plate.id)),
+                        build: false,
                     }];
                     // The plate's filament changes (mitcad#1596), counted
                     // by the plate's place among the design's.

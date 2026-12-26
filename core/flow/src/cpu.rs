@@ -2,12 +2,13 @@
 //! The flow stepped on the CPU's cores: each box's planes are shared out
 //! over threads (`std::thread::scope`), and a cell only touches its own
 //! places ([`crate::lattice`]), so the result does not depend on how many
-//! there are.
+//! there are. Eight cells of a row are collided at once (`crate::lanes`).
 
 use crate::backend::{Backend, Macro, Sample, reflect};
-use crate::collide::collide;
+use crate::collide::{collide, collide_pushed};
 use crate::error::FlowError;
-use crate::lanes::{LANES, Lanes};
+use crate::heat_cpu::{Pushing, Warmth};
+use crate::lanes::{Base, Eight, LANES, Lanes};
 use crate::lattice::{Q, WEIGHTS, direction, opposite};
 use crate::tank::{Bound, Coalesce, Entering, Explode, FLUID, GHOST, Level, SKIP, Tank, WALL};
 
@@ -33,6 +34,8 @@ pub struct Cpu<'t> {
     states: Vec<State>,
     averaged: usize,
     threads: usize,
+    /// The heat the air carries (mitcad#6431).
+    pub(crate) warmth: Option<Warmth<'t>>,
 }
 
 impl<'t> Cpu<'t> {
@@ -75,7 +78,18 @@ impl<'t> Cpu<'t> {
             states,
             averaged: 0,
             threads,
+            warmth: None,
         }
+    }
+
+    /// A box's populations.
+    pub(crate) fn populations(&self, level: usize) -> &[f32] {
+        &self.states[level].f
+    }
+
+    /// The steps in the mean.
+    pub(crate) fn averaged(&self) -> usize {
+        self.averaged
     }
 
     /// One step of box `index`, with the two steps of the box inside it.
@@ -84,6 +98,9 @@ impl<'t> Cpu<'t> {
         let level = &tank.levels[index];
         if index == 0 {
             enter(level, &tank.bounds, &mut self.states[0]);
+            if let Some(warmth) = &mut self.warmth {
+                warmth.edges();
+            }
         }
         if let Some(inner) = tank.levels.get(index + 1) {
             let (outer_states, inner_states) = self.states.split_at_mut(index + 1);
@@ -94,6 +111,9 @@ impl<'t> Cpu<'t> {
                 &mut inner_states[0],
                 &inner.explode,
             );
+            if let Some(warmth) = &mut self.warmth {
+                warmth.explode(index, &inner.explode);
+            }
             self.advance(index + 1, false, average, sample);
             self.advance(index + 1, last, average, sample);
             let (outer_states, inner_states) = self.states.split_at_mut(index + 1);
@@ -105,12 +125,17 @@ impl<'t> Cpu<'t> {
                 &inner.coalesce,
             );
         }
+        let pushing = self.warmth.as_mut().map(|warmth| {
+            warmth.step(index, self.threads, last && average);
+            warmth.pushing(index)
+        });
         let taken = step(
             level,
             &mut self.states[index],
             self.threads,
             last,
             last && average,
+            pushing,
         );
         for d in 0..3 {
             sample.force[d] += taken[d] * level.force_scale;
@@ -151,6 +176,9 @@ impl Backend for Cpu<'_> {
         self.averaged = 0;
         for state in &mut self.states {
             state.sums.fill([0.0; 4]);
+        }
+        if let Some(warmth) = &mut self.warmth {
+            warmth.restart_mean();
         }
         Ok(())
     }
@@ -194,7 +222,7 @@ pub(crate) fn own_cells(level: &Level, value: impl Fn(usize) -> Macro) -> Vec<Ma
 }
 
 /// The density less 1 and the velocity of a cell's populations.
-fn macros_of(f: &[f32; Q]) -> Macro {
+pub(crate) fn macros_of(f: &[f32; Q]) -> Macro {
     let drho: f32 = f.iter().sum();
     let mut j = [0.0f32; 3];
     for (i, value) in f.iter().enumerate() {
@@ -224,26 +252,28 @@ impl State {
 
 /// Puts what arrives from outside the outermost box in its places.
 fn enter(level: &Level, bounds: &[Bound], state: &mut State) {
-    let places = &level.places;
     let sound = (1.0f32 / 3.0).sqrt();
+    let leaves = level.places.leaves(state.odd);
+    let place = |cell: usize, i: usize| leaves[i].wrapping_add(cell);
+    let f = state.f.as_mut_slice();
     for bound in bounds {
         let (cell, i) = (bound.cell as usize, bound.along as usize);
         let value = match bound.from {
             Entering::Far(value) => value,
             Entering::Outlet(upstream) => {
-                let here = state.f[places.leaving(state.odd, cell, i)];
-                let up = state.f[places.leaving(state.odd, upstream as usize, i)];
+                let here = f[place(cell, i)];
+                let up = f[place(upstream as usize, i)];
                 sound * up + (1.0 - sound) * here
             }
             Entering::Pressure => {
-                let f = state.leaving(level, cell);
-                let [_, u, v, w] = macros_of(&f);
-                held(i, [u, v, w]) - f[opposite(i)]
+                let left: [f32; Q] = std::array::from_fn(|k| f[place(cell, k)]);
+                let [_, u, v, w] = macros_of(&left);
+                held(i, [u, v, w]) - left[opposite(i)]
             }
-            Entering::Copy(from) => state.f[places.leaving(state.odd, from as usize, i)],
+            Entering::Copy(from) => f[place(from as usize, i)],
         };
-        let outside = places.neighbour(cell, opposite(i));
-        state.f[places.leaving(state.odd, outside, i)] = value;
+        let outside = level.places.neighbour(cell, opposite(i));
+        f[place(outside, i)] = value;
     }
 }
 
@@ -256,41 +286,53 @@ fn held(i: usize, [u, v, w]: [f32; 3]) -> f32 {
 
 /// Hands what left the outer cells to the inner box's ghost cells.
 fn explode(outer: &Level, from: &State, inner: &Level, to: &mut State, ghosts: &[Explode]) {
+    let [nx, ny, _] = outer.places.cells;
+    let leaves = outer.places.leaves(from.odd);
+    let ghost_leaves = inner.places.leaves(to.odd);
+    // What left the outer cell, and a quarter of its slope along each axis:
+    // read once for the ghost cells in it that follow each other.
+    let mut read = None;
+    let mut middle = [0.0f32; Q];
+    let mut slopes = [[0.0f32; Q]; 3];
     for entry in ghosts {
-        let place = entry.outer as usize;
-        let mut slope = [0.0f32; Q];
-        for (d, step) in [
-            1,
-            outer.places.cells[0],
-            outer.places.cells[0] * outer.places.cells[1],
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let lower = entry.lower >> d & 1 == 1;
-            let upper = entry.upper >> d & 1 == 1;
-            let sides = u8::from(lower) + u8::from(upper);
-            if sides == 0 {
-                continue;
+        let of = (entry.outer, entry.lower, entry.upper);
+        if read != Some(of) {
+            read = Some(of);
+            let place = entry.outer as usize;
+            for i in 0..Q {
+                middle[i] = from.f[leaves[i].wrapping_add(place)];
             }
-            let sign = if entry.half >> d & 1 == 1 {
-                0.25
-            } else {
-                -0.25
-            };
-            let share = sign / f32::from(sides);
-            let a = if lower { place - step } else { place };
-            let b = if upper { place + step } else { place };
-            for (i, s) in slope.iter_mut().enumerate() {
-                let fb = from.f[outer.places.leaving(from.odd, b, i)];
-                let fa = from.f[outer.places.leaving(from.odd, a, i)];
-                *s += share * (fb - fa);
+            for (d, step) in [1, nx, nx * ny].into_iter().enumerate() {
+                let lower = entry.lower >> d & 1 == 1;
+                let upper = entry.upper >> d & 1 == 1;
+                let sides = u8::from(lower) + u8::from(upper);
+                if sides == 0 {
+                    slopes[d] = [0.0; Q];
+                    continue;
+                }
+                let share = 0.25 / f32::from(sides);
+                let a = if lower { place - step } else { place };
+                let b = if upper { place + step } else { place };
+                for i in 0..Q {
+                    let fb = from.f[leaves[i].wrapping_add(b)];
+                    let fa = from.f[leaves[i].wrapping_add(a)];
+                    slopes[d][i] = share * (fb - fa);
+                }
             }
         }
+        // Up or down each slope, by the half the ghost cell lies in.
+        let sign = |d: u8| {
+            if entry.half >> d & 1 == 1 {
+                1.0f32
+            } else {
+                -1.0
+            }
+        };
+        let (x, y, z) = (sign(0), sign(1), sign(2));
         let ghost = entry.ghost as usize;
-        for (i, s) in slope.iter().enumerate() {
-            let value = from.f[outer.places.leaving(from.odd, place, i)] + s;
-            to.f[inner.places.leaving(to.odd, ghost, i)] = value;
+        for i in 0..Q {
+            let slope = x * slopes[0][i] + y * slopes[1][i] + z * slopes[2][i];
+            to.f[ghost_leaves[i].wrapping_add(ghost)] = middle[i] + slope;
         }
         if let Some(k) = inner.kinds[ghost].checked_sub(WALL) {
             to.meet(inner, k as usize);
@@ -301,20 +343,23 @@ fn explode(outer: &Level, from: &State, inner: &Level, to: &mut State, ghosts: &
 /// Hands what left the inner box to the outer cells beside it.
 fn coalesce(outer: &Level, to: &mut State, inner: &Level, from: &State, cells: &[Coalesce]) {
     let [nx, ny, _] = inner.places.cells;
-    let eight = [0, 1, nx, nx + 1].map(|s| [s, s + nx * ny]);
+    let up = nx * ny;
+    let eight = [0, up, 1, 1 + up, nx, nx + up, nx + 1, nx + 1 + up];
+    let ghost_leaves = inner.places.leaves(from.odd);
+    let leaves = outer.places.leaves(to.odd);
     for entry in cells {
         let cell = entry.outer as usize;
         for i in 0..Q {
             if entry.mask >> i & 1 == 0 {
                 continue;
             }
-            let sum: f32 = eight
-                .iter()
-                .flatten()
-                .map(|s| from.f[inner.places.leaving(from.odd, entry.ghosts as usize + s, i)])
-                .sum();
+            let lowest = ghost_leaves[i].wrapping_add(entry.ghosts as usize);
+            let mut sum = 0.0f32;
+            for s in &eight {
+                sum += from.f[lowest.wrapping_add(*s)];
+            }
             let under = outer.places.neighbour(cell, opposite(i));
-            to.f[outer.places.leaving(to.odd, under, i)] = 0.125 * sum;
+            to.f[leaves[i].wrapping_add(under)] = 0.125 * sum;
         }
     }
 }
@@ -329,17 +374,34 @@ struct Part<'a> {
     first_wall: usize,
     sums: &'a mut [Macro],
     taken: &'a mut [[f64; 6]],
+    /// The velocities the heat is carried by; none without heat.
+    air: &'a mut [Macro],
+}
+
+/// The threads worth starting for `cells` in `planes`, of `threads`.
+pub(crate) fn threads_for(threads: usize, cells: usize, planes: usize) -> usize {
+    threads.min(cells / CELLS_PER_THREAD).clamp(1, planes)
 }
 
 /// One step of a box. Returns the force and torque on the bodies when
-/// `record`ed, adds the flow to the mean's sums with `average`.
-fn step(level: &Level, state: &mut State, threads: usize, record: bool, average: bool) -> [f64; 6] {
+/// `record`ed, adds the flow to the mean's sums with `average`. With heat the
+/// air is pushed, and its velocities are kept.
+fn step(
+    level: &Level,
+    state: &mut State,
+    threads: usize,
+    record: bool,
+    average: bool,
+    pushing: Option<(Pushing<'_>, &mut [Macro])>,
+) -> [f64; 6] {
+    let (pushing, air) = pushing.unzip();
+    let pushing = pushing.as_ref();
     let places = &level.places;
     let [nx, ny, nz] = places.cells;
     let plane = nx * ny;
     let count = places.count();
     let work = nz - 2;
-    let threads = threads.min(count / CELLS_PER_THREAD).clamp(1, work);
+    let threads = threads_for(threads, count, work);
     // Each thread's planes.
     let cuts: Vec<usize> = (0..=threads).map(|t| 1 + work * t / threads).collect();
     let mut taken = vec![[0.0f64; 6]; work];
@@ -367,6 +429,8 @@ fn step(level: &Level, state: &mut State, threads: usize, record: bool, average:
         } else {
             &mut []
         };
+        let warm = air.is_some();
+        let mut air: &mut [Macro] = air.map_or(&mut [], |air| &mut air[plane..]);
         let mut taken = taken.as_mut_slice();
         let mut parts = Vec::with_capacity(threads);
         for (t, f) in views.into_iter().enumerate() {
@@ -377,6 +441,9 @@ fn step(level: &Level, state: &mut State, threads: usize, record: bool, average:
             let cells = if average { planes.len() * plane } else { 0 };
             let (my_sums, rest) = std::mem::take(&mut sums).split_at_mut(cells);
             sums = rest;
+            let cells = if warm { planes.len() * plane } else { 0 };
+            let (my_air, rest) = std::mem::take(&mut air).split_at_mut(cells);
+            air = rest;
             let (my_taken, rest) = std::mem::take(&mut taken).split_at_mut(planes.len());
             taken = rest;
             parts.push(Part {
@@ -386,15 +453,16 @@ fn step(level: &Level, state: &mut State, threads: usize, record: bool, average:
                 back: mine,
                 sums: my_sums,
                 taken: my_taken,
+                air: my_air,
             });
         }
         let last = parts.pop();
         std::thread::scope(|scope| {
             for part in parts {
-                scope.spawn(move || step_part(level, part, record));
+                scope.spawn(move || step_part(level, part, record, pushing));
             }
             if let Some(part) = last {
-                step_part(level, part, record);
+                step_part(level, part, record, pushing);
             }
         });
     }
@@ -409,8 +477,44 @@ fn step(level: &Level, state: &mut State, threads: usize, record: bool, average:
     total
 }
 
+/// Eight cells' places of an array.
+#[inline(always)]
+fn eight(values: &[f32]) -> &[f32; LANES] {
+    values.try_into().expect("eight places")
+}
+
+/// Eight cells' places of an array, to store in.
+#[inline(always)]
+fn eight_mut(values: &mut [f32]) -> &mut [f32; LANES] {
+    values.try_into().expect("eight places")
+}
+
+/// Steps a thread's planes in the widest registers the processor has.
+fn step_part(level: &Level, part: Part<'_>, record: bool, pushing: Option<&Pushing<'_>>) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx") {
+        // SAFETY: the processor has AVX.
+        unsafe { step_wide(level, part, record, pushing) };
+        return;
+    }
+    step_planes::<Base>(level, part, record, pushing);
+}
+
+/// [`step_planes`] compiled for AVX.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx")]
+fn step_wide(level: &Level, part: Part<'_>, record: bool, pushing: Option<&Pushing<'_>>) {
+    step_planes::<crate::lanes::Wide>(level, part, record, pushing);
+}
+
 /// Steps a thread's planes.
-fn step_part(level: &Level, mut part: Part<'_>, record: bool) {
+#[inline(always)]
+fn step_planes<V: Eight>(
+    level: &Level,
+    mut part: Part<'_>,
+    record: bool,
+    pushing: Option<&Pushing<'_>>,
+) {
     let [nx, ny, _] = level.places.cells;
     let plane = nx * ny;
     // The place of what arrives along `i` in this part's planes, from the
@@ -434,77 +538,147 @@ fn step_part(level: &Level, mut part: Part<'_>, record: bool) {
                 let kinds = &level.kinds[cell..cell + len];
                 let local = x + nx * y + k * plane;
                 x += len;
-                if kinds.iter().all(|kind| *kind == SKIP) {
+                let all = |what: u32| kinds.iter().all(|kind| *kind == what);
+                if all(SKIP) {
                     continue;
                 }
-                let plain = len == LANES && kinds.iter().all(|kind| *kind == FLUID);
-                let mut m = [Lanes::ZERO; Q];
-                for (i, lanes) in m.iter_mut().enumerate() {
-                    let from = local.wrapping_add_signed(shift[i]);
-                    lanes.0[..len].copy_from_slice(&part.f[i][from..from + len]);
-                }
-                if plain {
-                    let (drho, u) = collide(&mut m, &level.rates);
-                    for (i, lanes) in m.iter().enumerate() {
+                if len == LANES && all(FLUID) {
+                    let mut m = [Lanes::<V>::zero(); Q];
+                    for i in 0..Q {
+                        let from = local.wrapping_add_signed(shift[i]);
+                        m[i] = Lanes::load(eight(&part.f[i][from..from + LANES]));
+                    }
+                    let (drho, u) = match pushing {
+                        None => collide(&mut m, &level.rates),
+                        Some(pushing) => {
+                            let air = &mut part.air[local..local + LANES];
+                            let push = pushing.of::<V>(cell, air);
+                            let (drho, u) = collide_pushed(&mut m, &level.rates, &push);
+                            let along = u.map(Lanes::values);
+                            for (lane, air) in air.iter_mut().enumerate() {
+                                for d in 0..3 {
+                                    air[d] = along[d][lane];
+                                }
+                            }
+                            (drho, u)
+                        }
+                    };
+                    for i in 0..Q {
                         let j = opposite(i);
                         let to = local.wrapping_add_signed(shift[j]);
-                        part.f[j][to..to + LANES].copy_from_slice(&lanes.0);
+                        m[i].store(eight_mut(&mut part.f[j][to..to + LANES]));
                     }
                     if averaging {
+                        let flow = [drho.values(), u[0].values(), u[1].values(), u[2].values()];
                         for (lane, sum) in part.sums[local..local + LANES].iter_mut().enumerate() {
-                            sum[0] += drho.0[lane];
-                            for d in 0..3 {
-                                sum[d + 1] += u[d].0[lane];
+                            for d in 0..4 {
+                                sum[d] += flow[d][lane];
                             }
                         }
                     }
                     continue;
                 }
+                // What lies in the cells' places.
+                let mut held = [[0.0f32; LANES]; Q];
+                for i in 0..Q {
+                    let from = local.wrapping_add_signed(shift[i]);
+                    let places = &part.f[i][from..from + len];
+                    if len == LANES {
+                        held[i] = *eight(places);
+                    } else {
+                        held[i][..len].copy_from_slice(places);
+                    }
+                }
+                // Ghost cells pass it on as it is.
+                if len == LANES && all(GHOST) {
+                    for i in 0..Q {
+                        let j = opposite(i);
+                        let to = local.wrapping_add_signed(shift[j]);
+                        *eight_mut(&mut part.f[j][to..to + LANES]) = held[i];
+                    }
+                    continue;
+                }
                 // What the walls send back in place of what arrives, and
                 // nothing in the cells that are not stepped.
+                let mut before = held;
                 for (lane, kind) in kinds.iter().enumerate() {
                     if *kind == SKIP {
-                        m.iter_mut().for_each(|lanes| lanes.0[lane] = 0.0);
+                        for i in 0..Q {
+                            before[i][lane] = 0.0;
+                        }
                     } else if *kind >= WALL {
                         let k = (*kind - WALL) as usize;
                         let wall = &level.walls[k];
                         let back = &part.back[k - part.first_wall];
                         for (i, q) in wall.q.iter().enumerate() {
                             if *q >= 0.0 {
-                                m[opposite(i)].0[lane] = back[opposite(i)];
+                                before[opposite(i)][lane] = back[opposite(i)];
                             }
                         }
                     }
                 }
-                let before = m;
-                let (drho, u) = collide(&mut m, &level.rates);
+                let mut m = [Lanes::<V>::zero(); Q];
+                for i in 0..Q {
+                    m[i] = Lanes::load(&before[i]);
+                }
+                let (drho, u) = match pushing {
+                    None => collide(&mut m, &level.rates),
+                    Some(pushing) => {
+                        let push = pushing.of::<V>(cell, &part.air[local..local + len]);
+                        collide_pushed(&mut m, &level.rates, &push)
+                    }
+                };
+                let mut after = [[0.0f32; LANES]; Q];
+                for i in 0..Q {
+                    m[i].store(&mut after[i]);
+                }
+                // A ghost cell passes on what arrived, and the places of a
+                // cell that is not stepped keep what lies in them.
+                let is_ghost = |kind: u32| {
+                    kind == GHOST || (kind >= WALL && level.walls[(kind - WALL) as usize].ghost)
+                };
                 for (lane, kind) in kinds.iter().enumerate() {
                     if *kind == SKIP {
-                        continue;
-                    }
-                    let wall = kind.checked_sub(WALL).map(|k| k as usize);
-                    let ghost = *kind == GHOST || wall.is_some_and(|k| level.walls[k].ghost);
-                    let old: [f32; Q] = std::array::from_fn(|i| before[i].0[lane]);
-                    let new: [f32; Q] = if ghost {
-                        old
-                    } else {
-                        std::array::from_fn(|i| m[i].0[lane])
-                    };
-                    for (i, value) in new.iter().enumerate() {
-                        let j = opposite(i);
-                        part.f[j][(local + lane).wrapping_add_signed(shift[j])] = *value;
-                    }
-                    if averaging && !ghost {
-                        let sum = &mut part.sums[local + lane];
-                        sum[0] += drho.0[lane];
-                        for d in 0..3 {
-                            sum[d + 1] += u[d].0[lane];
+                        for i in 0..Q {
+                            after[i][lane] = held[opposite(i)][lane];
+                        }
+                    } else if is_ghost(*kind) {
+                        for i in 0..Q {
+                            after[i][lane] = before[i][lane];
                         }
                     }
-                    let Some(index) = wall else {
+                }
+                for i in 0..Q {
+                    let j = opposite(i);
+                    let to = local.wrapping_add_signed(shift[j]);
+                    let places = &mut part.f[j][to..to + len];
+                    if len == LANES {
+                        *eight_mut(places) = after[i];
+                    } else {
+                        places.copy_from_slice(&after[i][..len]);
+                    }
+                }
+                let flow = [drho.values(), u[0].values(), u[1].values(), u[2].values()];
+                for (lane, kind) in kinds.iter().enumerate() {
+                    let ghost = is_ghost(*kind);
+                    if pushing.is_some() && *kind != SKIP && !ghost {
+                        let air = &mut part.air[local + lane];
+                        for d in 0..3 {
+                            air[d] = flow[d + 1][lane];
+                        }
+                    }
+                    if averaging && *kind != SKIP && !ghost {
+                        let sum = &mut part.sums[local + lane];
+                        for d in 0..4 {
+                            sum[d] += flow[d][lane];
+                        }
+                    }
+                    let Some(index) = kind.checked_sub(WALL).map(|k| k as usize) else {
                         continue;
                     };
                     let wall = &level.walls[index];
+                    let old: [f32; Q] = std::array::from_fn(|i| before[i][lane]);
+                    let new: [f32; Q] = std::array::from_fn(|i| after[i][lane]);
                     let back = reflect(wall, &old, &new);
                     part.back[index - part.first_wall] = back;
                     if record && !ghost && wall.body != 0 {

@@ -23,6 +23,7 @@ guide, not a replacement for the reference.
 | A hose, cable, wire, flat cable or strip laid through the model | `flex` | Stores the item and a few nodes; the route between them is found on every recompute, around the bodies and within the bend radius, and follows when the model changes. Use `pipe` for a rigid tube whose path is the design. |
 | A regular helix or spring | `coil` | Radius, pitch and turns express the helix. Use a sweep when the section or path needs its extra control. |
 | A changing section | `loft` | Several profiles describe the change; choose correspondence and rails deliberately. |
+| An airfoil wing, fin, blade or strut with straight taper, sweep, dihedral and twist | `wing` | Chords, angles and profile ratios are values, so no section sketch, plane or loft is needed. Use one wing per straight panel; `loft` between airfoil sketches for a curved planform. |
 | A screw post on a housing | `boss` | Combines a round post, hole and optional ribs/draft. A boss cannot itself be patterned or mirrored: use separate bosses or a construction from supported features for repetition. |
 | A plain post or custom reinforcement | Sketch plus `extrude`, or `rib` / `web` | Use an explicit construction when the boss options do not describe the shape. |
 | Symmetry of solid geometry | `mirror` | A feature, body or component mirror keeps 3D symmetry explicit. |

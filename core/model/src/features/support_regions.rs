@@ -26,7 +26,9 @@ use super::inputs::FeatureInputs;
 use super::mapping::map_params;
 use super::mesh_tools::AS_STORED;
 use super::renamed::faces_found;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::exchange::{BodyKind, Refinement, RefinementPreset};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -151,6 +153,14 @@ impl FeatureInfo for SupportRegionsDef {
             }
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

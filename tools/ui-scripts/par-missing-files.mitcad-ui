@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# The Missing Files dialog of an .asm import and a .psm file into the open
+# design (mitcad#6766), run 2 of tools/ui-par-import-test.sh:
+#   1. File > Import of the import's test assembly Top.asm into the empty
+#      design: the Missing Files dialog lists Gone.par; Search Folder... of
+#      moved/ finds moved/library/Gone.par by name; Import brings every
+#      component in, none missing.
+#   2. File > Import of the sheet metal Folded.psm, the design having
+#      content now: Where to Import, Into This Design: a component named
+#      after the file, with its one body. (Top.asm brought a component
+#      Folded in already, so this one is Folded (1).)
+# The verdicts count what the reports list: a sub-assembly that came in is
+# no failed file, a valid body no warning.
+# With MITCAD_TEST_WORK the folder of files/ and moved/ (forward slashes).
+# ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/files/Top.asm"
+sleep 300
+key Return
+wait-log '^Missing Files dialog opened: Top\.asm, 1 missing: Gone\.par$' 120
+focus-dialog '^Missing Files$' 20
+
+mark
+button '^Search Folder' missingFilesSearch
+focus-dialog '^Search Folder$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved"
+sleep 300
+key Return
+wait-log '^Missing Files: searched .*/moved: 1 found \(Gone\.par\)$' 30
+
+focus-dialog '^Missing Files$' 20
+mark
+button '^Import$'
+wait-log '^Missing Files: import of Top\.asm: 0 chosen, 1 found by search, 0 skipped, 0 missing \(Gone\.par found Gone\.par\)$' 20
+wait-log '^Import report verdict: Top\.asm: warning: Came in with 4 warnings\.$' 300
+expect-log '^Import report row: Top\.asm: [0-9]+ Unit\.asm: ok$'
+expect-log '^Import report: Top\.asm: 4 component files: 4 imported, 0 missing, 0 failed$'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+focus-main
+
+# Sheet metal into this design.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/files/Folded.psm"
+sleep 300
+key Return
+wait-log 'Where to Import dialog opened: Folded\.psm$' 30
+focus-dialog '^Where to Import$'
+key Return
+wait-log '^Imported Folded\.psm into this design as component Folded \(1\) \(copy\): 1 bodies, 1 features$' 180
+focus-dialog '^Import Report$' 60
+expect-log '^Import report verdict: Folded\.psm: warning: Came in with 2 warnings\.$'
+expect-log '^Import report row: Folded\.psm: 1 FoldedBody: ok$'
+expect-log '^Import report summary: Folded\.psm \(component\) 1 bodies stored in the file, one base feature: 1 valid, 0 not valid, 0 not built\.$'
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

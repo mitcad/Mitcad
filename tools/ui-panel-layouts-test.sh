@@ -33,8 +33,9 @@
 #      once, as the tab does; a new design's first save names it too
 #      (mitcad#4330). The floated Browser, Command and Timeline keep their
 #      panel names as their system titles (mitcad#4502). The Parameters
-#      window is titled "Parameters — <design>" and follows Save As while
-#      open; the new design's own one names it (mitcad#5185).
+#      window is titled "Parameters" and shows its design's dot and name in
+#      a row, which follows Save As and Tab Color while open; the new
+#      design's own one names it (mitcad#5185, mitcad#6769).
 # What one Xvfb screen cannot show (floating panels on a second monitor,
 # a monitor unplugged while MitCad runs, a window manager's tiling) is in
 # docs/floating-panels-checklist.md.
@@ -143,7 +144,7 @@ run "6. Save As: a floating panel's title row follows the design's name" save-as
 [ -f "$work/fresh.mitcad" ] || ui_fail "6. the new design saved as fresh.mitcad is not there"
 expect_line "^Design cue: 'renamed' .*; floating: browserDock$" "6. the floating Browser names renamed after Save As"
 expect_line "^Design cue: 'fresh' .*; floating: browserDock$" "6. the floating Browser names fresh after the first save"
-expect_line "^Parameters window title: Parameters — renamed$" "6. the open Parameters window names renamed after Save As"
-expect_line "^Parameters window title: Parameters — fresh$" "6. the new design's Parameters window names fresh after the first save"
+expect_line "^Parameters window design cue: 'renamed' teal$" "6. the open Parameters window names renamed after Save As"
+expect_line "^Parameters window design cue: 'fresh' orange$" "6. the new design's Parameters window names fresh after the first save"
 
 ui_finish 'UI Docked panel layouts test'

@@ -32,6 +32,7 @@
 #include "../platform/MacDialogs.hpp"
 #include "VersionComparison.hpp"
 #include "mitcad_bridge/lib.h"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -260,7 +261,7 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   selected(); // nothing yet: the buttons off
   resize(980, 760);
   m_list->setFocus();
-  qInfo().noquote() << QStringLiteral("Version History dialog: %1, reading its versions").arg(m_name);
+  qInfo().noquote() << QStringLiteral("Version History dialog: %1, reading its versions").arg(logname::file(m_name));
 
   // The history on a thread of its own, with a project of its own (a
   // project is used by one thread): the list, then what each version
@@ -349,7 +350,7 @@ void VersionHistoryDialog::showVersions(const QJsonObject& history) {
   m_heading->setToolTip(QDir::toNativeSeparators(root));
   qInfo().noquote() << QStringLiteral("Version History: %1 versions of %2: %3")
                            .arg(versionCount())
-                           .arg(m_name,
+                           .arg(logname::file(m_name),
                                 logged(m_versions, [](const FileVersion& version) {
                                   QString text = QStringLiteral("%1 %2 %3").arg(version.label(), version.shortId,
                                                                                 version.summary);
@@ -623,7 +624,8 @@ void VersionHistoryDialog::showReleases(const QJsonObject& releases) {
                        release.current ? QStringLiteral(" (current)") : QString());
   }
   qInfo().noquote() << QStringLiteral("Version History releases of %1: %2")
-                           .arg(m_name, logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(" | ")));
+                           .arg(logname::file(m_name),
+                                logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(" | ")));
   selected();
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/display_mesh.rs: display triangulations
+// C++ half of core/ffi-kernel/src/kernel/display_mesh.rs: display triangulations
 // kept in the result store (mitcad#858).
 
 #include <cstdint>

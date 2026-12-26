@@ -320,8 +320,11 @@ step_order_node_queue() {
 # for the node (node_try), the build here (scope-memory.sh) and the ctest
 # plan; nothing compiles. Each case in a folder of its own under DIR
 # (overwritten). Part of the self-test: reports by its fail.
+# No case waits for a time (mitcad#6847): each side goes on when the other
+# has written into the case's folder that it got there (a phase, "asked",
+# "looks", "node"); the pauses between two looks at a file order nothing.
 step_order_self_test_crates() {
-  local dir=$1 check=$2 name text
+  local dir=$1 check=$2 name text main
   # mapfile and BASHPID are the check script's own need; an older bash
   # (macOS's) skips the cases.
   [ "${BASH_VERSINFO[0]}" -ge 4 ] || return 0
@@ -343,7 +346,8 @@ step_order_self_test_crates() {
     crates_use "$1"
     mkdir -p "$LOGS/tools" || return 1
     for file in "$PIPELINE_PHASE" "$COMPILE_DONE_AT" "$CARGO_PHASE" "$CARGO_BUILDS" "$CARGO_WHERE" \
-      "$LOGS/asked" "$LOGS/node" "$LOGS/built" "$LOGS/out" "$LOGS/cargo-tests.node-step.log"; do
+      "$LOGS/asked" "$LOGS/asker" "$LOGS/looks" "$LOGS/node" "$LOGS/built" "$LOGS/out" \
+      "$LOGS/cargo-tests.node-step.log"; do
       : > "$file"
     done
     echo running > "$BUILD_PHASE"
@@ -352,27 +356,44 @@ step_order_self_test_crates() {
     printf '%s\n' 'echo "here prio=${MITCAD_GATE_PRIO:-} hold=${MITCAD_GATE_HOLD_WAIT:-}" >> "${1%/*}/built"' \
       > "$LOGS/tools/scope-memory.sh"
   }
-  # crates_until file text: until the file has the line (20 s at least).
-  crates_until() {
+  crates_pause() { command sleep 0.05; }
+  # crates_wait command...: until the command succeeds; 1 when it has not
+  # after 1200 looks (a minute at least), which only a hang reaches.
+  crates_wait() {
     local i
-    for ((i = 0; i < 400; i++)); do
-      grep -qxE -e "$2" "$1" 2> /dev/null && return 0
-      sleep
+    for ((i = 0; i < 1200; i++)); do
+      "$@" && return 0
+      crates_pause
     done
-    fail "crates, $LOGS: no line \"$2\" in ${1##*/}: $(tr '\n' ';' < "$1")"
+    return 1
   }
-  # crates_ended pid: waits for the group's end (20 s at least).
+  # crates_until file text: until the file has the line.
+  crates_until() {
+    crates_wait grep -qxE -e "$2" "$1" ||
+      fail "crates, $LOGS: no line \"$2\" in ${1##*/}: $(tr '\n' ';' < "$1")"
+  }
+  # crates_gone pid: 0 when the process has ended.
+  crates_gone() { ! kill -0 "$1" 2> /dev/null; }
+  # crates_ended pid: waits for the group's end.
   crates_ended() {
-    local i
-    for ((i = 0; i < 400; i++)); do
-      kill -0 "$1" 2> /dev/null || break
-      sleep
-    done
-    if kill -0 "$1" 2> /dev/null; then
+    if ! crates_wait crates_gone "$1"; then
       fail "crates, $LOGS: the crates' test build does not end"
       step_order_kill_tree "$1"
     fi
     wait "$1" 2> /dev/null
+  }
+  # crates_looks pid: until the group has looked at the build step's state
+  # three times more and still asks for a node: whatever this shell wrote
+  # before, the group has seen and has not gone on from.
+  crates_looks() {
+    local from
+    from=$(grep -c . "$LOGS/looks")
+    crates_wait crates_looked "$1" $((from + 3)) || fail "crates, $LOGS: the group does not look at the build step's state"
+    ! crates_gone "$1" || fail "crates, $LOGS: the group ended while it was to ask for a node"
+  }
+  # crates_looked pid count: 0 at that many looks, or when the group ended.
+  crates_looked() {
+    crates_gone "$1" || [ "$(grep -c . "$LOGS/looks")" -ge "$2" ]
   }
   # crates_is what file text: the file is the text, its lines joined by ";".
   crates_is() {
@@ -393,23 +414,24 @@ step_order_self_test_crates() {
     got=$(cargo_where)
     [[ $got =~ $2 ]] || fail "crates, $1: the check's line is \"$got\", not \"$2\""
   }
-  # The build step passes: the main shell's three lines after it.
-  crates_build_ok() {
-    echo ok > "$BUILD_PHASE"
-    pipeline_mark links-done >> "$LOGS/out"
-    cargo_later >> "$LOGS/out"
-  }
+  # The build step passes: what the main shell does after it.
+  crates_build_ok() { build_passed >> "$LOGS/out"; }
   crates_begin() {
     failed=0
     set -u
     unset MITCAD_CHECK_SLICE MITCAD_GATE_PRIO MITCAD_GATE_HOLD_WAIT MITCAD_CARGO_JOB_MIB NODE_WAIT
-    for name in pipeline_mark cargo_node_taken cargo_ask_node cargo_later cargo_where cargo_early; do
+    for name in pipeline_mark cargo_node_taken cargo_ask_node cargo_later build_passed cargo_where cargo_early; do
       text=$(awk -v head="$name() {" '$0 == head { on = 1 } on { print } on && $0 == "}" { exit }' "$check")
       [ -n "$text" ] || fail "crates: check-all.sh has no function $name"
       eval "$text"
     done
     command -v flock > /dev/null 2>&1 || flock() { :; }
-    sleep() { command sleep 0.05; }
+    # The group's wait between two looks at the build step's state
+    # (cargo_ask_node): a line in "looks" for each, for crates_looks.
+    sleep() {
+      echo look >> "$LOGS/looks"
+      crates_pause
+    }
     now_us() { echo 0; }
     seconds_since() { echo 0; }
     record() { :; }
@@ -420,14 +442,16 @@ step_order_self_test_crates() {
     ctest_plan() { cp "$LOGS/plan" "$LOGS/$1.tsv"; }
     # The node: none while the file "node" is empty; it builds while the
     # file says "takes", and then has built ("built") or is lost ("lost").
+    # "asker": the request's process.
     node_try() {
+      echo "$BASHPID" > "$LOGS/asker"
       echo "${NODE_WAIT:-own}" >> "$LOGS/asked"
       while [ ! -s "$LOGS/node" ]; do
         [ "${NODE_WAIT:-0}" -gt 0 ] || return 75
-        sleep
+        crates_pause
       done
       echo "mitcad-testrun --step-on-node: on node-7 (10.0.0.7): 20 threads" > "$LOGS/$1.node-step.log"
-      while ! grep -qE '^(built|lost)$' "$LOGS/node"; do sleep; done
+      while ! grep -qE '^(built|lost)$' "$LOGS/node"; do crates_pause; done
       grep -qx built "$LOGS/node" || return 75
       echo "on node-7" >> "$LOGS/built"
     }
@@ -451,7 +475,7 @@ step_order_self_test_crates() {
     crates_new no-node
     cargo_early >> "$LOGS/out" 2>&1 &
     crates_until "$LOGS/asked" 7200
-    for _ in 1 2 3 4 5; do sleep; done
+    crates_looks $!
     crates_is "no node, the build step running" "$LOGS/built" ""
     crates_phases "no node, the build step running" ""
     crates_build_ok
@@ -464,6 +488,30 @@ step_order_self_test_crates() {
     exit "$failed"
   ) || failed=1
 
+  # The same with a main shell that comes to each of its marks late: the
+  # group has looked at the build step's state again before each one, and is
+  # not told of the build step's end before rust-later is marked
+  # (mitcad#6847: told first, it built and marked rust-done in its place).
+  (
+    crates_begin
+    crates_new late-marks
+    eval "crates_real_$(declare -f pipeline_mark)"
+    main=$BASHPID
+    pipeline_mark() {
+      [ "$BASHPID" != "$main" ] || crates_looks "$name"
+      crates_real_pipeline_mark "$1"
+    }
+    cargo_early >> "$LOGS/out" 2>&1 &
+    name=$!
+    crates_until "$LOGS/asked" 7200
+    crates_build_ok
+    crates_phases "late marks" "links-done rust-later compile-done"
+    crates_ended "$name"
+    crates_is "late marks" "$LOGS/asked" 7200
+    crates_is "late marks" "$LOGS/built" "here prio=check hold=1"
+    exit "$failed"
+  ) || failed=1
+
   # A node that has the room only later in the build step takes it, and the
   # lock is free when the build step has passed, the node still building.
   (
@@ -471,7 +519,7 @@ step_order_self_test_crates() {
     crates_new node-later
     cargo_early >> "$LOGS/out" 2>&1 &
     crates_until "$LOGS/asked" 7200
-    for _ in 1 2 3 4 5; do sleep; done
+    crates_looks $!
     echo takes > "$LOGS/node"
     crates_until "$PIPELINE_PHASE" "node-later rust-on-node"
     crates_build_ok
@@ -526,7 +574,8 @@ step_order_self_test_crates() {
     echo failed > "$BUILD_PHASE"
     crates_ended $!
     echo built > "$LOGS/node"
-    for _ in 1 2 3 4 5; do sleep; done
+    # Nothing is left that could take that node.
+    crates_gone "$(cat "$LOGS/asker")" || fail "crates, the build failed: the request for a node goes on"
     crates_is "the build failed" "$LOGS/built" ""
     crates_is "the build failed" "$CARGO_PHASE" failed
     crates_phases "the build failed" build-failed
@@ -616,8 +665,8 @@ step_order_self_test_crates() {
     crates_is "one phase file" "$PIPELINE_PHASE" "a links-done;b rust-later;a rust-later;a compile-done"
     exit "$failed"
   ) || failed=1
-  unset -f crates_use crates_new crates_until crates_ended crates_is crates_phases crates_said crates_build_ok \
-    crates_begin
+  unset -f crates_use crates_new crates_pause crates_wait crates_until crates_gone crates_ended crates_looks \
+    crates_looked crates_is crates_phases crates_said crates_build_ok crates_begin
 }
 
 # The self-test: its scratch files, overwritten by each run, in the folder
@@ -812,13 +861,15 @@ step_order_self_test() {
   local quick=() long swept=() first="" job
   step_order_self_test_swept() { swept+=("$1"); }
   if [ "${BASH_VERSINFO[0]}" -gt 5 ] || { [ "${BASH_VERSINFO[0]}" = 5 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
-    sleep 30 9>&- &
+    # Ended by the kill below, long before its time.
+    sleep 600 9>&- &
     long=$!
     for job in 1 2 3; do
       : 9>&- &
       quick+=("$!")
     done
-    for _ in $(seq 100); do
+    # Until the three have ended (a minute at least, which only a hang reaches).
+    for _ in $(seq 1200); do
       kill -0 "${quick[0]}" 2> /dev/null || kill -0 "${quick[1]}" 2> /dev/null ||
         kill -0 "${quick[2]}" 2> /dev/null || break
       sleep 0.05
@@ -974,10 +1025,17 @@ step_order_self_test() {
     grep -qF -e "$want" "$check" || fail "check-all.sh does not use $want"
   done
   # The crates' test build frees the caller's lock with the build step's
-  # end: cargo_later right after links-done, and the line on it after the
-  # last group's end.
+  # end: cargo_later right after links-done, both before the groups are told
+  # that the build step has passed (mitcad#6847), and the line on it after
+  # the last group's end.
   grep -x -A1 -e '  pipeline_mark links-done' "$check" | grep -qx -e '  cargo_later' ||
     fail "check-all.sh does not mark rust-later right after links-done"
+  grep -x -A1 -e '  cargo_later' "$check" | grep -qxF -e '  echo ok > "$BUILD_PHASE"' ||
+    fail "check-all.sh does not say that the build step has passed right after its marks"
+  [ "$(grep -cF -e 'echo ok > "$BUILD_PHASE"' "$check")" = 1 ] ||
+    fail "check-all.sh says that the build step has passed in more than one place"
+  grep -x -A1 -e '  build_where "$build_start" ok' "$check" | grep -qx -e '  build_passed' ||
+    fail "check-all.sh does not call build_passed after the build step"
   grep -x -A1 -e 'bg_join corpus' "$check" | grep -qx -e cargo_where ||
     fail "check-all.sh does not say where the crates' tests compiled after its groups"
   step_order_self_test_crates "$dir" "$check"

@@ -31,8 +31,10 @@
 //!
 //! The layouts of table styles, and of R2007's tables, are those of the
 //! format's own drawings of each version, checked field by field to their
-//! data's end; no drawing read holds a table of R2004 or of R2010 and
-//! later ([`super::refused`]).
+//! data's end (of a cell's overrides an alignment's only: the others and
+//! the whole table's are the specification's, mitcad#6522); no drawing
+//! read holds a table of R2004 or of R2010 and later
+//! ([`super::refused`]).
 //!
 //! A row's group the style's row lacks is taken from the groups before its
 //! rows, where the drafting crate's writer puts the groups it keeps
@@ -508,10 +510,17 @@ fn cell_value(w: &mut ObjectWriter, c: &Cell) {
     }
 }
 
-fn overrides(w: &mut ObjectWriter, o: &Overrides) {
+/// A cell's overrides of its style; its alignment is a BS, as the one
+/// override R2007's sample tables hold, and only for a probe the
+/// specification's RS (`raw_alignment`).
+fn overrides(w: &mut ObjectWriter, o: &Overrides, raw_alignment: bool) {
     w.data.bl(o.flags as i32).rc(o.edge as u8);
     if o.flags & 0x01 != 0 {
-        w.data.bs(o.alignment as i16);
+        if raw_alignment {
+            w.data.rs(o.alignment as u16);
+        } else {
+            w.data.bs(o.alignment as i16);
+        }
     }
     if o.flags & 0x02 != 0 {
         w.data.bit(o.filled);
@@ -566,6 +575,23 @@ fn write_table_overrides(w: &mut ObjectWriter, t: &TableOverrides) {
     }
 }
 
+/// The block reference's part of a table: its place, scale, rotation and
+/// extrusion, and no attributes.
+fn reference(w: &mut ObjectWriter, b: Gs) {
+    let [x, y, z] = [b.fd(41, 1.0), b.fd(42, 1.0), b.fd(43, 1.0)];
+    w.data.bd3(b.p3(10));
+    if [x, y, z] == [1.0; 3] {
+        w.data.bb(3);
+    } else if x == 1.0 {
+        w.data.bb(1).dd(y, 1.0).dd(z, 1.0);
+    } else if y == x && z == x {
+        w.data.bb(2).rd(x);
+    } else {
+        w.data.bb(0).rd(x).dd(y, x).dd(z, x);
+    }
+    w.data.bd(b.deg(50)).bd3(b.extrusion()).bit(false);
+}
+
 /// Writes an `ACAD_TABLE`'s own data and handles (its common data
 /// written); a table [`supported`] refuses is not written here.
 pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
@@ -581,19 +607,9 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
     }
     let b = all.sub("AcDbBlockReference");
     let b = if b.0.is_empty() { all } else { b };
-    // The block reference's part.
-    let [x, y, z] = [b.fd(41, 1.0), b.fd(42, 1.0), b.fd(43, 1.0)];
-    w.data.bd3(b.p3(10));
-    if [x, y, z] == [1.0; 3] {
-        w.data.bb(3);
-    } else if x == 1.0 {
-        w.data.bb(1).dd(y, 1.0).dd(z, 1.0);
-    } else if y == x && z == x {
-        w.data.bb(2).rd(x);
-    } else {
-        w.data.bb(0).rd(x).dd(y, x).dd(z, x);
+    if w.v < Version::R2010 || !cx.beyond.no_reference {
+        reference(w, b);
     }
-    w.data.bd(b.deg(50)).bd3(b.extrusion()).bit(false);
     let block = match cx.name("BLOCK_RECORD", &t.block_name) {
         0 => t.block,
         h => h,
@@ -649,7 +665,7 @@ pub(super) fn table(cx: &mut Cx, w: &mut ObjectWriter, rec: &Rec) {
         }
         w.data.bit(c.overrides.flags != 0);
         if c.overrides.flags != 0 {
-            overrides(w, &c.overrides);
+            overrides(w, &c.overrides, cx.beyond.raw_alignment);
         }
         if v >= Version::R2007 {
             w.data.bl(0);
@@ -707,7 +723,9 @@ const AFTER_CONTENT: i16 = 38;
 /// last: the specification has at least one).
 fn content(cx: &Cx, w: &mut ObjectWriter, t: &Table, block: u64, at: [f64; 3]) {
     let (rows, columns) = (t.heights.len(), t.widths.len());
-    w.h(5, block);
+    if !cx.beyond.no_reference {
+        w.h(5, block);
+    }
     w.data.rc(0);
     w.h(4, 0);
     w.data.bl(0);

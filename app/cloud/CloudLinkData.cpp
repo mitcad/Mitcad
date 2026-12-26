@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "CloudLinkData.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -164,7 +165,8 @@ QString copyLicenceLine(const QString& licence) {
 QString copyPanelLog(const QStringList& paths, const QString& selected) {
   return QStringLiteral("Cloud link panel: shown, %1 designs (%2), selected %3")
       .arg(paths.size())
-      .arg(paths.join(QStringLiteral(" | ")), selected.isEmpty() ? QStringLiteral("none") : selected);
+      .arg(logname::file(paths).join(QStringLiteral(" | ")),
+           selected.isEmpty() ? QStringLiteral("none") : logname::file(selected));
 }
 
 QString cloudOffLessonText() {

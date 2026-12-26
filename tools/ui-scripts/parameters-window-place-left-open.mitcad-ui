@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# The Parameters window after a restart with a design (mitcad#6701, GitHub
+# mitcad/Mitcad#1933), left open by parameters-window-place.mitcad-ui:
+#   1. It opens by itself at the place, size and Name's width it had.
+#   2. Closed with OK: a new design and an opened one leave it closed.
+#   3. Edit Parameters opens it again, and Esc closes it.
+# Run by tools/ui-parameters-window-place-test.sh, which checks the logged
+# width and starts the application once more with the window closed
+# (parameters-window-place-reopen.mitcad-ui). "Parameters — <design>" is the
+# window's title and the design its row names (mitcad#6873).
+expect-ever 'View area'
+
+# 1. Open again by itself.
+expect-ever '^Parameters window reopened for parameters-window-place[.]mitcad [(]it was open[)]$' 30
+expect-ever '^Parameters window opened at 1650,150 size 1100x600 [(]kept[)], wholly on a screen; dragged column widths: name [0-9]+$'
+focus-dialog '^Parameters — parameters-window-place$'
+expect-parameter-cell Width 0 '^Width$' visible
+wait-idle
+
+# 2. Closed by the user: not in the next designs.
+mark
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters( |$)'
+wait-log '^Parameters window: closed by the user, not reopened$'
+wait-idle
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+open-file '${MITCAD_TEST_WORK}/second.mitcad'
+wait-log '^Opened .*second[.]mitcad$' 30
+wait-idle
+sleep 1000
+expect-no-log '^Parameters (dialog opened|window reopened)'
+expect-dialog-gone '^Parameters( |$)'
+expect-setting parameters/open false
+
+# 3. Edit Parameters again, closed with Esc.
+mark
+command solid.parameters
+wait-log '^Parameters window: open at the next design [(]as left[)]$'
+focus-dialog '^Parameters — second$'
+wait-log '^Parameters window opened at 1650,150 size 1100x600 [(]kept[)]'
+wait-idle
+mark
+key Escape
+focus-main
+wait-log '^Parameters window: closed by the user, not reopened$'
+expect-dialog-gone '^Parameters( |$)'
+expect-never 'TestDriver: FAIL'

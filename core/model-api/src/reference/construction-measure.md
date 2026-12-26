@@ -130,6 +130,21 @@ that sketch. A link whose source shows another component than the
 sketch's is refused as for a datum. The Construct commands send a link
 for each sketch of another component.
 
+A derived part's own mount frame (`{"mount": "F7:mount(end_b)"}`) is in
+the coordinates of the part's component, and `datum_links` takes a link
+keyed by the part (`"datum_links": {"F7": {"source": "O1", "target":
+"O2"}}`): the frame is moved by the placements, so a plane, axis or point
+on it lies where the design shows the frame and follows when the part's
+occurrence moves. When a feature is made, edited or moved to another
+component, such a frame of another component is refused without a link
+("the mount frame is in another component and has no link to where the
+design shows it: pick the frame again"), and so is a link whose source
+shows another component than the part's ("the link of the mount frame
+leads to another component than the one with the frame: pick the frame
+again"; at recompute the feature fails). A design saved with an unlinked
+one opens, the frame read as if the two components were placed alike,
+until the feature is edited.
+
 `datum_links` follow reparenting, copies and moves as `links` do, and count
 as references for the design policy.
 
@@ -463,7 +478,7 @@ Code: `PathLimits`, `path_limits` and `PathLimits::standing_at`
 (`core/model/src/features/construction/plane.rs`),
 `ConstructionPointDef::evaluate`
 (`core/model/src/features/construction/point.rs`),
-`FeatureOutput::path_limits`, `Document::preview_path_limits`
+`Extras::path_limits`, `Document::preview_path_limits`
 (`core/model/src/document/datums.rs`), `checked_preview`
 (`core/model-api/src/lib.rs`). Tests: `core.model-tests.api`
 (`plane_along_path_limits_3529_tests.rs`: a sketch chain listed both ways
@@ -570,7 +585,7 @@ they were made. A 3D sketch made from such a sketch does not keep the
 projection linked.
 
 Code: `core/sketch/src/datum_project.rs`, `ProjectionSource::Datum`
-(`core/sketch/src/lib.rs`), `core/model/src/document/datum_projections.rs`
+(`core/sketch/src/lib.rs`), `core/model-commands/src/document/datum_projections.rs`
 (`Document::project_datum`), `core/model/src/features/sketch.rs`
 (`source_curves`, `linked_datum`). Tests: the unit tests in
 `datum_project.rs` and `core/model-tests/sketch-refs/src/datum_references_3238_tests.rs`.
@@ -883,7 +898,7 @@ hole moved, a half wall and planes without them;
 outer and inner following the box, the faces gone, a sheet plate's Flat
 Pattern boundary following its width, a body that is no sheet, the
 refusals; the boundary's rules in
-`core/model/src/features/measured_parameter/boundary_tests.rs`;
+`core/model-leaves/src/features/measured_parameter/boundary_tests.rs`;
 `measured_parameter_6005_tests.rs`: one face's boundary, outer and inner
 equal to the `measure` query's with and without holes, following the
 box; a corner's, a construction point's and the origin's X, Y and Z;
@@ -918,8 +933,9 @@ view's callout).
 A construction set is a named group of a component's Browser rows that
 collects the inputs and results of a surfacing session as they are made:
 while it is the **active** set, every new sketch (planar or 3D),
-construction feature (plane, axis, point, coordinate system, intersection
-or helix curve) and surface body of its component joins it. It is
+construction feature (plane, axis, point, coordinate system or any curve
+feature: every feature of the Browser's Construction folder) and surface
+body of its component joins it. It is
 organisation only, as a folder of the Bodies folder is: its items keep
 their component, their place in the timeline and their references, and a
 set changes no geometry, timeline, bill of materials or export. Each
@@ -939,7 +955,7 @@ in commands also its name). An item is in one set at most.
 | `deactivate_construction_set` | | no set is active any more; undo step `Deactivate Construction Set Guides`, none while no set is active; result `name` (the set that was active, or null) |
 | `set_construction_set_members` | `name`, `add`, `remove` | `add` puts items into the set (each out of the set it was in), `remove` takes items out (a member removed need not be in the design any more); refused: a feature that is not a sketch or construction geometry (`Extrude1 is not a sketch or construction geometry`), an item of another component (`Sketch3 is not in Rail`); undo step `Change Construction Set Guides`; result `name`, `members` (the count) |
 | `rename_construction_set` | `name`, `new_name` | undo step `Rename Construction Set ConstructionSet1`; refused: an empty name, a name another set has |
-| `delete_construction_set` | `name` | the set alone, never its items, which go back to their usual Browser folders; undo step `Delete Construction Set Guides` |
+| `delete_construction_set` | `name` | the set alone, never its items, which go back to their usual Browser folders; undo step `Dissolve Construction Set Guides` |
 
 | Query | Fields | Result |
 |---|---|---|
@@ -2057,7 +2073,7 @@ browser's Analysis folder. Each is a `def` with a `type`:
 |---|---|---|---|
 | `section` | `Section1`, … | [Section Analysis](#section-analysis) | `section` {`origin`, `normal`} |
 | `print` | `Print1`, … | a [print analysis](printing.md#print-analysis): its bodies, bed face and settings | `down` (the print direction at the marker) |
-| `draft` | `Draft1`, … | a [draft analysis](#draft-analysis): its bodies, pull direction, flip and angle | `pull_direction` (the unit pull at the marker) |
+| `draft` | `Draft1`, … | a [draft analysis](#draft-analysis): its bodies, pull direction, flip, angle and refinement | `pull_direction` (the unit pull at the marker) |
 | `point_cloud_deviation` | `Deviation1`, … | a [point cloud deviation](import-export.md#point-cloud-deviation): its cloud, body, faces, tolerance, sample count, sign and colour limit | — |
 | `min_radius` | `MinRadius1`, … | a [minimum radius analysis](#minimum-radius-analysis) | — |
 | `minimum_distance` | `MinDistance1`, … | a [minimum distance](#minimum-distance): its two selections' picks and its clearance | — |
@@ -2215,7 +2231,7 @@ there is none:
 | `datum` | `uid` (`F3`, `xy`), `size` (default 100) | a square face, an edge or a vertex |
 | `section` | `plane`, `body`, `occurrence` (optional), `curves` (default false) | the section faces, or curves |
 | `clip` | `plane`, `body`, `occurrence` (optional) | the body without the half-space on the plane's normal side; what is left of its faces, edges and vertices keeps the body's names (picks on the clipped view refer to the body), faces on the plane stay whole, and the caps have no names. A body the plane does not reach is not cut: one behind the plane (touching it at most) is the body's own shape, one wholly on the normal side an empty compound |
-| `interference` | `a`, `b` (each a body uid, its component's only placement, or `{"body", "occurrence"}`) | their overlap where the design places them, in the design's coordinates ([Interference](#interference)) |
+| `interference` | `a`, `b` (each a body uid, its component's only placement, or `{"body", "occurrence"}`) | their overlap where the design places them, in the design's coordinates ([Interference](#interference)); with `"threads": true` what is left of it without the overlap of [mating threads](#threaded-joints-in-the-interference-check) |
 
 The `section` and `clip` shape requests accept an optional `occurrence`
 UID path for the **body**. When supplied, their input plane is in design
@@ -2244,7 +2260,9 @@ giving a section without that face's curve (its faces and area wrong or
 missing). A failed intersection with a face the plane only touches, or
 does not reach within the face's own boundary, changes nothing. The
 `clip` shape tries its next way of cutting then, as when a boolean fails,
-and is an error when none works.
+and is an error when none works. It does the same when a cut reports
+nothing but leaves material beyond the plane (`the cut left material
+beyond the plane`): the body is never given back whole as its clip.
 
 ### Section Analysis of many bodies
 
@@ -2353,10 +2371,11 @@ A draft check before molding: each face of bodies colored by its draft
 from the pull direction of a mold, the angle between the face's outward
 normal `n` and the plane square to the pull: `asin(n · pull)`. It is an
 analysis only: no body, feature or export changes. The work is done in
-Rust (`print_analysis::drafts` in `core/model/src/print_analysis.rs`, the
-query in `api/print.rs`) on each body's `Kernel::triangle_mesh` as Print
-Analysis meshes it (the 3MF export's tolerance), triangle by triangle, in
-three classes:
+Rust (`print_analysis::drafts` in `core/model-leaves/src/print_analysis.rs`, the
+query in `api/print.rs`) on each body's `Kernel::triangle_mesh_faces`, at
+the analysis' `refinement` (medium: as Print Analysis meshes it, the 3MF
+export's tolerance), triangle by triangle, in three classes; the areas
+and the triangles are of the same mesh:
 
 | Class | Draft | Means |
 |---|---|---|
@@ -2385,10 +2404,11 @@ with `"type": "draft"` (default name `Draft1`, `Draft2`, …):
 | `occurrence` | the pull reference's occurrence, a path from the root (`"O1/O3"`), as a section's `occurrence`: a component's face, edge or datum is moved through it into design coordinates; left out for the root, or inferred when the component is placed once. Assembly moves rewrite it as a section's |
 | `flip` | the pull reversed (default false; written only when true) |
 | `angle` | the least draft a face needs, degrees, from 0 to less than 90 (default 1) |
+| `refinement` | how finely the bodies are meshed, as an export's: `"low"` (0.1 mm, 30 degrees), `"medium"` (0.03 mm, 15 degrees; the default, not written, and what an analysis of an older design has), `"high"` (0.01 mm, 8 degrees), or `{"deviation", "angle"}`: the largest distance between a triangle and the surface (mm, 0.0001 to 100) and the largest angle between neighboring triangles (radians, 0.5 to 90 degrees); the one left out is medium's. An export's `max_edge` and `face_triangles` are refused |
 
 Other fields are refused, in commands and in design files.
-`add_analysis` and `edit_analysis` refuse an angle out of range, no
-body, a body that is not there at the marker, and a pull reference that
+`add_analysis` and `edit_analysis` refuse an angle or a refinement out of
+range, no body, a body that is not there at the marker, and a pull reference that
 is neither a plane nor a line there (an origin point, a curved face, a
 circular edge). The `analyses` query gives each draft analysis its file
 form with `pull_direction` (the unit pull, flipped when it says so, in
@@ -2400,14 +2420,14 @@ datum or a fixed plane or axis becomes the one the turn takes it to.
 
 | Query | Fields | Result |
 |---|---|---|
-| `draft_analysis` | `bodies` (all at the marker when empty or left out), `pull`, `occurrence`, `flip`, `angle` (1) as above, `deviation` (mm; the 3MF export's 0.03 when left out), `triangles` (true; false: the areas only) | `pull` (unit, design coordinates), `angle`, `bodies`: [{`body`, `name`, `area`, `positive_area`, `under_area`, `negative_area` (mm²), `positive_share`, `under_share`, `negative_share` (0 to 1), `triangles`: {`positive`, `under`, `negative`: [[x, y, z, x, y, z, x, y, z], …]}}], and `area`, the three areas and the three shares of all of them |
+| `draft_analysis` | `bodies` (all at the marker when empty or left out), `pull`, `occurrence`, `flip`, `angle` (1), `refinement` (`"medium"`) as above, `deviation` (mm; replaces the refinement's surface deviation), `triangles` (true; false: the areas only) | `pull` (unit, design coordinates), `angle`, `bodies`: [{`body`, `name`, `area`, `positive_area`, `under_area`, `negative_area` (mm²), `positive_share`, `under_share`, `negative_share` (0 to 1), `triangles`: {`positive`, `under`, `negative`: [[x, y, z, x, y, z, x, y, z], …]}, `triangle_faces`: {`positive`, `under`, `negative`: [the face each triangle lies on, by its place among the body's faces, …]}, `mesh` (true for a mesh body, whose one face has every triangle; else left out)}], and `area`, the three areas and the three shares of all of them |
 
 A body is analysed where Print Analysis analyses it (its first shown
 occurrence, else its first; a mirroring placement keeps its triangles
 facing out), so triangles are in design coordinates. A body that is
 gone, a pull reference that cannot be found or a mesh the kernel cannot
-make answers `{"error": ...}`; an angle out of range or an unknown field
-is refused. It runs as a model job ([Long live queries as model
+make answers `{"error": ...}`; an angle or a refinement out of range or
+an unknown field is refused. It runs as a model job ([Long live queries as model
 jobs](core.md#long-live-queries-as-model-jobs)) and stops
 when the job is cancelled. Results are kept by the body's shape, its
 placement, the mesh tolerance, the pull and the angle (the print cache),
@@ -2418,10 +2438,10 @@ numbers (`positive_area`, `negative_area`).
 In the application: Inspect › Draft Analysis (app/COMMANDS.md "Draft
 Analysis"). Code: `core/model/src/document/analyses.rs` (`DraftAnalysis`,
 `Document::draft_pull`, `Document::pull_direction`),
-`core/model/src/print_analysis.rs` (`drafts`, `DraftClass`),
+`core/model-leaves/src/print_analysis.rs` (`drafts`, `DraftClass`),
 `core/model-api/src/print.rs` (`DraftOps`). Tests:
 `core/model-tests/analysis/src/draft_analysis_tests.rs`,
-`core/model/src/print_analysis_tests.rs` (a box with drafted walls of
+`core/model-leaves/src/print_analysis_tests.rs` (a box with drafted walls of
 +2°, 0° and −2°, exact areas; a sphere by class), the UI tests
 `tools/ui-draft-analysis-test.sh`, `app.ui-windows-draft-analysis` and
 `app.ui-macos-draft-analysis`.
@@ -2492,7 +2512,7 @@ Radius"). Code: `core/model/src/document/analyses.rs`
 (`MinRadiusAnalysis`, `targets`, `Document::min_radius_check`),
 `core/model-api/src/print.rs` (`MinRadiusOps`, `min_radius_of`),
 `core/model-base/src/kernel.rs` (`Kernel::face_curvatures`,
-`FaceCurvature`), `core/ffi/src/kernel/min_radius.rs`,
+`FaceCurvature`), `core/ffi-kernel/src/kernel/min_radius.rs`,
 `core/cpp/bridge/min_radius.cpp`. Tests:
 `core/model-tests/analysis/src/min_radius_tests.rs` (the mock kernel's
 block with sides taken for roundings of 2, 5 and 10 mm: 2 mm at the 2 mm
@@ -2676,10 +2696,10 @@ faces and the settings (the print cache).
 In the application: Inspect › Zebra, Curvature Map, Isocurve Analysis and
 Environment Map (app/COMMANDS.md "Zebra, Curvature Map, Isocurve Analysis
 and Environment Map"). Code: `core/model/src/document/surface_analyses.rs`,
-`core/model/src/surface_analysis.rs`, the kernel's
+`core/model-leaves/src/surface_analysis.rs`, the kernel's
 `core/cpp/bridge/surface_quality.cpp`, the query in
 `core/model-api/src/surface_quality.rs`. Tests:
-`core/model/src/surface_analysis_tests.rs`,
+`core/model-leaves/src/surface_analysis_tests.rs`,
 `core/model-tests/analysis/src/surface_analysis_tests.rs`, the kernel's in
 `core/tests/test_bridge.cpp` (`test_surface_quality_of_known_surfaces`: a
 ball's, a shaft's, a plane's and a bore's curvatures, trimmed iso curves),
@@ -2690,7 +2710,7 @@ the UI tests `tools/ui-surface-analysis-test.sh`,
 
 Which faces of bodies a tool reaches from a direction or a plane, the
 rest of the design in its way; an analysis only. Worked out in Rust
-(`core/model/src/accessibility.rs`) on the triangle meshes Print Analysis
+(`core/model-leaves/src/accessibility.rs`) on the triangle meshes Print Analysis
 uses, in design coordinates; no kernel method of its own.
 
 Each triangle is sampled (up to 8 × 8 pieces, about one per 2 mm). A
@@ -2817,13 +2837,13 @@ nothing. `model_render`'s `thickness_analysis` overlay (docs/mcp.md,
 Overlays) draws the same walls.
 
 In the application: Inspect › Thickness Analysis (app/COMMANDS.md
-"Thickness Analysis"). Code: `core/model/src/print_analysis.rs`
+"Thickness Analysis"). Code: `core/model-leaves/src/print_analysis.rs`
 (`thickness_map`, `ThicknessMap`, `WallPiece`, `thick_walls`,
 `Bvh::wall`), `core/model/src/document/thickness_analysis.rs`
 (`ThicknessAnalysis`, `Document::thickness_limits`,
 `Document::plastic_rule_thicknesses`), `core/model-api/src/print.rs`
 (`ThicknessOps`, `thickness_body_json`), `core/model/src/preview/overlay.rs`
-(`thickness_analysis_overlay`). Tests: `core/model/src/print_analysis_tests.rs`
+(`thickness_analysis_overlay`). Tests: `core/model-leaves/src/print_analysis_tests.rs`
 (`a_plate_with_a_boss_has_its_walls_on_every_triangle`: a plate 2 mm thick
 with a boss 5 mm high, each triangle's wall, 2 and 5 mm found, one region
 of 2382 mm² under 2.5 mm, two regions over 4 mm;
@@ -3086,7 +3106,7 @@ rewrites its curves' occurrence paths.
 
 In the application: Inspect › Curvature Comb for picked sketch curves and
 edges, and sketch mode's Curvature comb option (app/COMMANDS.md
-"Curvature Comb"). Code: `core/model/src/curvature_comb.rs` (`comb`,
+"Curvature Comb"). Code: `core/model-leaves/src/curvature_comb.rs` (`comb`,
 `sketch_curve_comb`, `curve3_comb`, `auto_scale`; `Bendable`:
 `tightest`, `under`, `nearest`, `reading`, `undefined`, `comb`;
 `Comb::limit_by`, `Comb::undefined`),
@@ -3094,7 +3114,7 @@ edges, and sketch mode's Curvature comb option (app/COMMANDS.md
 (`CurvatureCombAnalysis`, `CombPick`, `Document::curvature_comb_check`),
 `core/model-api/src/curvature_comb.rs` (the query, `comb_json`),
 `core/model-api/src/analysis.rs` (`picked_edge_curves`,
-`component_placement`). Tests: `core/model/src/curvature_comb.rs` (a
+`component_placement`). Tests: `core/model-leaves/src/curvature_comb.rs` (a
 circle's teeth all 1/r times the scale outside it, a line and a straight
 spline without a comb, an S-shaped Bézier's one inflection at t = 0.5, a
 tilted circle edge, a helix, the automatic scale, a moved comb; the vertex
@@ -3121,7 +3141,7 @@ the UI tests `tools/ui-curvature-comb-test.sh`,
 
 | Query | Fields | Result |
 |---|---|---|
-| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names); `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-whose-overlap-could-not-be-computed); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
+| `interference` | `bodies` (default all; each a body uid, every placement of the body, or `{"body", "occurrence"}`, the body where that occurrence path places it, by ids or names), or `name` (a kept interference check: its bodies, all when it has none), `min_volume` (mm³, default 1e-6), `threads` (whether mating threads are recognised, [Threaded joints in the interference check](#threaded-joints-in-the-interference-check); left out: as the kept check has it, else true) | `bodies` (count of the placements checked), `pairs`: `a`, `b` (body uids), `names`, `volume`, and where a component places either body `occurrences` (the two paths by ids, `""` for a root body) and `occurrence_names` (the same by names), and unless `threads` is false `kind`, `excused_volume`, `remaining_volume` and, where there are any, `threads` and `diagnostics`; `uncomputed` (the same fields without `volume`), only when there are [pairs whose overlap could not be computed](assemblies.md#pairs-whose-overlap-could-not-be-computed); `warning` (text for an agent) when there are such pairs, or when no `bodies` were given and the design's bodies make more than 1000 pairs |
 
 The `interference` query, a kept interference check and the
 `analysis_shape` request `interference` check each body where the design
@@ -3183,7 +3203,11 @@ changes: `"type": "interference"` (default names `Interference1`,
 (uids, each once; a body picked at an occurrence as `{"body",
 "occurrence"}` by ids). Without `bodies` (left out or empty) it checks
 every body at the timeline marker when it runs, so bodies added after it
-was kept are checked too. It changes no body and no feature.
+was kept are checked too. `"threads": false` keeps it without the
+recognition of [mating
+threads](#threaded-joints-in-the-interference-check); left out, as in the
+checks kept before it was there, they are recognised. It changes no body
+and no feature.
 
 ```json
 {"type": "interference", "bodies": ["F2.b0", "F4.b0"]}
@@ -3314,7 +3338,7 @@ curvature continuous rounding's `g2`; a cylinder's seam `g2`.
 In the application: Inspect › Continuity Analysis (`app/COMMANDS.md`,
 "Continuity Analysis"). Code: `core/model-api/src/continuity.rs`,
 `core/model-base/src/kernel.rs` (`ContinuitySpec`, `EdgeContinuity`,
-`ContinuityClass`), `core/ffi/src/kernel/edge_continuity.rs`,
+`ContinuityClass`), `core/ffi-kernel/src/kernel/edge_continuity.rs`,
 `core/cpp/bridge/edge_continuity.cpp`,
 `geometry/include/mitcad/geometry/edge_continuity.hpp`. Tests:
 `geometry.edge_continuity` (`geometry/tests/test_edge_continuity.cpp`),
@@ -3415,7 +3439,7 @@ Geometry"). Code: `core/model-api/src/check_geometry.rs`,
 `core/model-base/src/kernel.rs` (`GeometryCheckSpec`,
 `GeometryCheckReport`, `GeometryFinding`, `OpeningName`,
 `FreeEdgeName`; `BodyGapsReport`, `BodyGap`, `GapSide` of the gaps
-between bodies), `core/ffi/src/kernel/geometry_check.rs`,
+between bodies), `core/ffi-kernel/src/kernel/geometry_check.rs`,
 `core/cpp/bridge/geometry_check.cpp`,
 `geometry/include/mitcad/geometry/geometry_check.hpp`. Tests:
 `geometry.geometry_check` (`geometry/tests/test_geometry_check.cpp`:
@@ -3528,7 +3552,7 @@ so that a Cancel ends them quickly:
   1000 pairs, and the application's Interference command runs as a model
   job ([Interference](#interference)).
 
-Code: `core/model/src/assembly_path.rs` (`search`, `Probe::contact`,
+Code: `core/model-leaves/src/assembly_path.rs` (`search`, `Probe::contact`,
 `PathSettings::most_probes` and `time_limit`, `PathResult::stopped`),
 `core/model-api/src/assembly_path.rs` (the contacts found at the first
 probe, `max_probes`, `time_limit`, `stopped`). Tests: `core.model`
@@ -3749,3 +3773,124 @@ reported pipe along two lines and a Blend Curve) and the UI tests
 `tools/ui-surface-type-analysis-test.sh`,
 `app.ui-windows-surface-type-analysis` and
 `app.ui-macos-surface-type-analysis`.
+
+## Threaded joints in the interference check
+
+A tapped hole is bored at its thread's basic minor diameter, and a rod
+with a cosmetic thread keeps its major diameter, so a screw in its hole
+overlaps it by design, in the ring between the two diameters. One of the
+two threads may be modelled: its teeth lie in the same ring. The
+`interference` query recognises such threads and tells what of a pair's
+overlap they make, what is left of it, and where two threads do not fit
+each other. `"threads": false` leaves it out: the answer then has
+the fields and values it had before.
+
+```json
+{"query": "interference"}
+{"bodies": 2, "pairs": [{"a": "F1.b0", "b": "F3.b0", "names": ["Body1", "Body2"],
+  "volume": 117.178, "excused_volume": 117.178, "remaining_volume": 0, "kind": "thread",
+  "threads": [{"status": "matching",
+    "external": {"side": "b", "body": "F3.b0", "name": "Thread1", "designation": "M10x1.5",
+      "class": "6g", "text": "M10x1.5", "text_with_class": "M10x1.5 6g", "basis": "iso_metric",
+      "major_diameter": 10, "pitch": 1.5, "starts": 1, "right_handed": true, "modeled": false},
+    "internal": {"side": "a", "body": "F1.b0", "designation": "M10x1.5", "class": "6H", "…": "…"}}]}]}
+```
+
+| Field of a pair | Value |
+|---|---|
+| `volume` | the whole overlap, as without the recognition, mm³ |
+| `excused_volume`, `remaining_volume` | what of it lies in the rings of matching threads, and what is left; they add up to `volume` |
+| `kind` | `thread_mismatch` when two of its threads differ, else `solid` when more than `min_volume` is left, else `thread`: a threaded joint and no interference |
+| `threads` | the pairs of threads that mate, each with its `external` and `internal` thread, its `status`, `differs` (`mismatching`) or `explanation` (`unsupported`); left out without any |
+| `diagnostics` | in words, why threads of the two bodies could not be compared or taken off the overlap; left out without any |
+
+- **Which threads mate.** An external and an internal thread, at least
+  one of them cosmetic, whose axes are one line within 0.01 mm along the span they share and
+  0.001 rad, either way along it, and whose threaded spans share some of
+  it. Others are no joint: the pair is an ordinary interference. So is a
+  pair of two modelled threads, whose overlap is their geometry's.
+- **`matching`**: the same profile basis, major diameter, pitch, starts
+  and hand, sizes within 0.001 mm. A taper `R` and a parallel `G` pipe
+  thread match a parallel `Rp` of their size. The resolved thread counts, not its
+  designation, so a custom thread matches a standard one of its size, and
+  two custom threads of one name may differ. Tolerance classes are shown,
+  never compared; fit, engagement and strength are not assessed. A
+  modelled thread (`"modeled": true`) is compared by its size too: its
+  clearance and its turn about the axis change nothing, and a mirrored
+  copy counts with its original's hand.
+- **`mismatching`**: `differs` names the parameters (`profile`,
+  `major_diameter`, `pitch`, `starts`, `hand`). Nothing is excused for
+  such threads.
+- **`unsupported`**: a thread whose profile is not known, and a modelled
+  thread whose own `diameters` leave more material than its size's basic
+  profile (one of them more than 0.001 mm larger on an external thread,
+  smaller on an internal one). Nothing is excused for them. A difference
+  in size is still told as `mismatching` for the second.
+- **What is excused.** The ring from the internal minor to the external
+  major diameter over the range both threads cover (of a tapering pipe
+  thread, from its cone's narrowest to its widest), and nothing else: a
+  plain part of the rod, a hole's end past its thread, a fade and a rod's
+  core in the hole's floor stay. The ring is taken off the overlap found,
+  so what is excused is part of both bodies.
+- **Cones at a thread's end** count with the thread, on either of the two:
+  one that adjoins the end of its span on the same axis and opens away
+  from it, a hole's countersink or a shaft's chamfer. All of a chamfer
+  counts that the Thread feature itself made; of any other cone, whatever
+  feature made it, the part within one pitch of where it meets the
+  thread's face. A thread that ends before the cone does not reach it. On
+  a modelled thread the cone counts only as far as the grooves run into
+  it: not at all with `"ends": "flat"`, and less than a pitch where
+  material stopped them. At the ends of a tapering thread no cone counts.
+- **Copies of a thread.** A Thread feature's thread is on every copy of its
+  face made after it that the `threads` query lists: a pattern's, a
+  mirror's, a Move with Copy's and a Derive's, so on the mirrored component
+  of a threaded part with no plane of symmetry too. A copy
+  made before the thread has none: its overlap is an ordinary interference.
+  A modelled thread counts on a mirror's or a pattern's copy too, which
+  the `threads` query does not list.
+- **Bodies elsewhere.** A linked design's bodies keep their threads in the
+  record of where they come from
+  ([Linked designs](linked-designs.md#faces-of-a-linked-design-followed-when-it-is-read-again)),
+  so a linked part, nested or turned, answers as its copy. A part made
+  with options answers for its row and values. A tapering thread is known
+  there by its cone, which takes the place of the face it was cut from. A
+  link saved before the record, or before it told of modelled threads,
+  takes it when its unchanged file is next read.
+- **Copies of a linked body**, or of a part made with options, have its
+  threads as the body has them, modelled and tapering ones and cones at
+  their ends too: on a body of their own, on one the copy was joined to,
+  and on a copy of a copy. Each is followed on the copy, so one cut shorter
+  has what is left of its thread. A mirrored copy keeps the thread's hand.
+  A copy that a Thread feature threads itself has that thread instead.
+- **When it cannot tell**, nothing is excused and `diagnostics` says why:
+  a thread that failed or whose face is gone (on a copy of a linked body
+  too), a linked design whose threads are not known, a scaled body or a
+  scaled copy of a linked one, a modelled thread that a pattern made at
+  another size or that cannot be measured, or an overlap that cannot be
+  split reliably. What concerns a modelled thread is told only where the
+  other body has a cosmetic one. Where only the grooves' way into a cone is
+  not known, the rest is excused and the cone's part stays with a note.
+
+The text answer lists the threaded joints after the interferences. The
+`analysis_shape` request `interference` with `"threads": true` gives what
+is left of the overlap where part of it is excused, else all of it.
+
+Code: `core/model-api/src/thread_joints.rs` (the pair's fields),
+`core/model/src/thread_mates.rs` (`mate`, `differing`: what two threads are
+to each other and their ring), `core/model/src/document/cosmetic_threads.rs`
+(`Document::mating_threads_on`, `LinkedThreads`),
+`core/model/src/document/thread_ends.rs` (how far a thread reaches into a
+cone; `Kernel::end_cones` and `Kernel::faces_along` read the body),
+`core/model/src/document/threads.rs` (`Document::threads_listed`, the
+`threads` query's), `Kernel::without_rings` and `analysis::without_rings`
+(`geometry/analysis/src/interference.cpp`). Tests:
+`cli.interference_cosmetic_threads` (a plate and a rod: matching, partly
+threaded, chamfered, custom, differing, off the axis, blind, linked,
+patterned, mirrored and failed), `cli.interference_modeled_threads` (one and two modelled threads,
+their pitch, turn and own diameters, countersinks, chamfers and flat ends,
+a cone past a partial thread, a long cone, a fade, copied, moved and linked
+ones, and copies of linked ones), `core/model-tests/analysis/src/thread_joints_6575_tests.rs` and
+`thread_ends_6703_tests.rs`, `thread_joint_copies_6615_tests.rs` (copies of
+a linked body), the unit tests of the three model files, `geometry.analysis`
+(`test_rings_taken_off_an_overlap`), and the panel's (`app/COMMANDS.md`,
+"Interference: threaded joints and thread mismatches").

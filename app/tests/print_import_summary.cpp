@@ -83,8 +83,6 @@ int printImportSummaryTests() {
   // The file and what failed (mitcad#655); the materials through Assign….
   CHECK(summary.line == QStringLiteral("mount.3mf imported. 1 setting not read"));
   CHECK(summary.materialsAdded == 4);
-  // No names in the line.
-  CHECK(!summary.line.contains(QStringLiteral("Generic")));
   // The problem once, with its count.
   CHECK(summary.problems.size() == 1);
   CHECK(summary.problems.value(0) == kProblem + QStringLiteral(" (4 times)"));
@@ -278,10 +276,6 @@ int printImportSummaryTests() {
   const QStringList sendLines = sendWarningLines(sent, &table);
   CHECK(sendLines == QStringList({threeSettings + QStringLiteral(": ") + partial,
                               QStringLiteral("Nozzle diameter: ") + nozzle, stale}));
-  for (const QString& shown : sendLines) {
-    CHECK(!shown.contains(QStringLiteral("filament_dev_ams")) && !shown.contains(QStringLiteral("nozzle_diameter")));
-    CHECK(!shown.contains(QStringLiteral("bookkeeping")));
-  }
   // Translated as given; a warning repeated (two plates) shown once.
   QJsonArray twice = messages;
   twice.append(stale);

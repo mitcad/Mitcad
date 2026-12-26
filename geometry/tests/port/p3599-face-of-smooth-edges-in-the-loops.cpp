@@ -167,6 +167,9 @@ void test_full_round_plate_with_its_end_faces_open() {
   CHECK(std::abs(hollow - port::volume_of(cavity)) < 1e-3);
   if (port::valid(rounded)) {
     CHECK(std::abs(port::volume_of(rounded) - wall) < 1e-3);
+    CHECK(port::count_of(rounded, TopAbs_SOLID) == 1);
+    CHECK(port::count_of(rounded, TopAbs_FACE) == 16);
+    CHECK(port::max_tolerance(rounded) < 1e-4);
   }
   // The top's wall 2 thick, hollow beneath it and in the arms, the end
   // faces open (the wall a ring of 8 to 10 round the arm's axis).

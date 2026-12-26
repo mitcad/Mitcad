@@ -36,7 +36,9 @@ type or count would not.
 Files of version 13 and before name their schema `SCH_<modeller>_13006`
 and embed none: their nodes follow the base schema. A version-13
 transmit of the test set reads its 668 nodes to its terminator
-(mitcad#2929).
+(mitcad#2929). A newer modeller may write such a transmit too (a real
+version 23 one did, mitcad#6693): the schema's name decides, not the
+modeller's version.
 
 The base schema's BODY ends at its `vertex` list: the fields later
 versions add to it (`index_map_offset`, `index_map`, `node_id_index_map`,
@@ -468,7 +470,8 @@ neutral binary data the `.sldprt` files embed. A file may begin with the
 block of `**`-lines an application writes (`**ABCDEF…`, `**PART1;…` to
 `**PART3;`, and the line `**END_OF_HEADER***…`); the reader passes over it
 to the data, which begins with `T` (the text form) or `PS\0\0` (neutral
-binary). The bare binary form (`B`) and the typed one (`PS\0\x01`) are
+binary); only a text form without an embedded schema takes something from
+it, the user field size (below). The bare binary form (`B`) and the typed one (`PS\0\x01`) are
 machine-dependent: refused, "not neutral binary XT data (a
 machine-dependent binary form)".
 
@@ -476,13 +479,19 @@ Both forms share one node reading (the `Nodes` trait on each form's
 primitives, `Input`): the schema differences, the nodes and their fields
 are the same in both, only how a value is written differs. The text form,
 from the format reference and checked against the tokens of real files
-of versions 14 and 18:
+of versions 14 and 18, and of one of the version-13 schema:
 
 - The header: `T`, then each string as its length, a space and its
   characters with no space after them (`T51 : TRANSMIT FILE created by
   modeller version 140027923 SCH_1400279_14000_13006185 0 `: the
   modeller's text, the schema's name, the number of node types, the user
   field size).
+- The header without an embedded schema (`SCH_<modeller>_13006`,
+  mitcad#6693) ends with the schema's name: neither a number of node types
+  nor a user field size, the first node's type is next (`17
+  SCH_1300000_13006 10 1 …`: an ASSEMBLY, index 1). The user field size is
+  the block's (`USFLD_SIZE=` of `**PART2;`), 0 without one. Neutral binary
+  gives the size in its header all the same.
 - Every number is followed by one space; a character field is the
   character and a logical `T` or `F`, neither followed by one (a region's
   `S` stands against the next node's type). Doubles are written shortest
@@ -516,10 +525,35 @@ reference's formula gives.
 
 The test writer writes both forms (`Writer::text_part`,
 `Writer::finish_file` with the block of `**`-lines and, for the text, the
-records); `testdata::cube_file`, `cylinder_file`, `assembly_file` and
-`foreign_face_cube_file` are the XT import's test files. Tests
+records; `Writer::version_13_text_part` writes the header without an
+embedded schema); `testdata::cube_file`, `cylinder_file`, `assembly_file`
+and `foreign_face_cube_file` are the XT import's test files. Tests
 (`file_tests.rs`): the cube and the cylinder in both forms read to the
-same nodes as the embedded data; the text form's tokens (a LIST's schema
+same nodes as the embedded data; the version-13 cube in the text form,
+with and without the block and its user field size, to the same nodes as in
+neutral binary; the text form's tokens (a LIST's schema
 differences with inserted fields, `?`, characters against numbers,
 records cut in a number); machine-dependent data refused; the assembly's
 structure, transforms and names; a face on foreign geometry an issue.
+`cli.import_xt_version_13_text_reported` imports the reported assembly of
+mitcad#6693.
+
+## Attributes and changes (mitcad#6766)
+
+The `.par` import ([core/par](../par/README.md)) reads two more things of
+the embedded data:
+
+- `convert::attributes` gives a node's attributes with their names and
+  their numbers, reals and characters as stored; `XtBody::face_nodes` are
+  the nodes of the converted body's faces, in the faces' order, so that a
+  face's own attributes can be read.
+- `read::deltas_lead_back` tells which way a deltas transmit (the changes
+  between a partition's marks) leads from the partition stored beside it:
+  back to earlier states, so that the partition is the last one, or on to
+  a later one. It reads the transmit's beginning, its partition and its
+  current mark, not the changes themselves. The changes are not applied.
+
+`Writer::deltas`, `testdata::cube_with_attributes` and
+`square_with_attributes` write such data. Tests: `a_body_s_and_a_face_s_attributes_read`,
+`a_square_surface_body_converts` and
+`a_partition_s_changes_say_which_way_they_lead`.

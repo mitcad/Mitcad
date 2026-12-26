@@ -316,7 +316,7 @@ fn expressions_that_cannot_be_kept_change_nothing() {
         (
             json!({"cmd": "sketch.add_point", "sketch": "F1", "at": ["w", 0],
                    "fixed": true}),
-            "",
+            "the coordinates written as expressions",
         ),
         // "at" of a point is a position.
         (
@@ -341,10 +341,14 @@ fn constraints_that_contradict_or_repeat_expression_coordinates_are_refused() {
     let c = id(&line["made"][0]);
     let before = items(&sketch(&d));
     // Horizontal would need h = h + 3.
-    rejected(
+    let error = rejected(
         &mut d,
         json!({"cmd": "sketch.add_constraint", "sketch": "F1",
                "constraint": {"type": "horizontal", "line": c}}),
+    );
+    assert!(
+        error.contains("can't hold with the new constraint"),
+        "{error}"
     );
     assert_eq!(items(&sketch(&d)), before);
     // Both ends at h: horizontal follows from the two dimensions.

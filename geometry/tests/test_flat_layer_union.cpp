@@ -52,6 +52,8 @@
 #include "mitcad/geometry/query.hpp"
 #include "bundled_test.hpp"
 
+using test::kPi;
+
 namespace {
 
 using mitcad::geometry::Shape;
@@ -223,7 +225,6 @@ void test_a_cut_of_no_width_goes() {
 // left alone.
 void test_a_pour_in_pieces_with_pads_in_its_clearances() {
   constexpr int kSide = 6;
-  constexpr double kPi = 3.14159265358979323846;
   std::vector<ShapePtr> parts;
   int alone = 0;
   for (int i = 0; i < kSide; ++i) {
@@ -319,7 +320,6 @@ void test_a_track_far_shorter_than_wide_in_a_bend() {
 void test_a_ring_of_short_tracks_with_one_a_nanometre_long() {
   constexpr int kCorners = 28;
   constexpr int kStep = 17; // the corner at 225 degrees
-  constexpr double kPi = 3.14159265358979323846;
   constexpr double kRadius = 0.15;
   constexpr double kWidth = 0.15;
   const auto rounded = [](double value) { return std::round(value * 1.0e6) / 1.0e6; };

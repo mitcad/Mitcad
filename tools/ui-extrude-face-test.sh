@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/CommandSupport.cpp app/commands/ProfilePicks.cpp
 # check-all sources: app/framework/Command.hpp app/framework/CommandSession.cpp app/MainWindowContextMenu.cpp
-# check-all sources: core/model/src/features/extrude.rs core/ffi/src/kernel/face_extrude.rs
+# check-all sources: core/model/src/features/extrude.rs core/ffi-kernel/src/kernel/face_extrude.rs
 # check-all sources: core/cpp/bridge/face_extrude.cpp geometry/src/face_extrude.cpp tools/cli
 # check-all sources: app/commands/SketchNormal.cpp app/framework/ManipulatorOverlay.cpp
 # Extrude with a planar body face as the profile (mitcad#535) through the

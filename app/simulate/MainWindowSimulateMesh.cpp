@@ -2,12 +2,13 @@
 // A study's mesh before its solve in the Simulate workspace (mitcad#6149;
 // app/COMMANDS.md "The Simulate workspace: load cases, forces by geometry,
 // reactions and the mesh before the solve"): Generate Mesh makes the current
-// study's mesh on a worker thread, with its progress in the status line and
-// Cancel Solve, and opens Show Mesh on it; Solve uses it while nothing it
-// depends on has changed. Mesh Settings' estimate counts the elements the
-// typed sizes give, and says when the solve would not fit in memory: counted
-// on a worker thread too, the panel never waits for it, and only the sizes
-// typed last are answered.
+// study's mesh on a worker thread, with its progress in the status line (the
+// body under way, what is done to it, and how large a large mesh will be,
+// mitcad#6747) and Cancel Solve, and opens Show Mesh on it; Solve uses it
+// while nothing it depends on has changed. Mesh Settings' estimate counts the
+// elements the typed sizes give, and says when the solve would not fit in
+// memory: counted on a worker thread too, the panel never waits for it, and
+// only the sizes typed last are answered.
 #include "../MainWindow.hpp"
 
 #include "../framework/Command.hpp"
@@ -16,10 +17,12 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
+#include "MeshCountText.hpp"
+#include "MeshingText.hpp"
+#include "SimulationUnits.hpp"
 
-#include <algorithm>
-#include <cmath>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -43,29 +46,29 @@ const QString kMeshSettings = QStringLiteral("simulate.mesh_settings");
 // every key while a number is typed.
 constexpr int kEstimateDelay = 300;
 
-// A count as an estimate is read: two digits that count.
-QString aboutCount(double count) {
-  if (!(count > 0.0)) {
-    return QStringLiteral("0");
-  }
-  const double step = std::pow(10.0, std::max(0.0, std::floor(std::log10(count)) - 1.0));
-  return QLocale().toString(std::round(count / step) * step, 'f', 0);
-}
-
+// "2.7 GB", kept on one line.
 QString gigabytes(double bytes) {
   const double size = bytes / (1024.0 * 1024.0 * 1024.0);
-  return QLocale().toString(size, 'f', size < 10.0 ? 1 : 0);
+  return simulate::keptTogether(MainWindow::tr("%1 GB").arg(QLocale().toString(size, 'f', size < 10.0 ? 1 : 0)));
 }
 
 } // namespace
 
 // A meshing that runs: its study, the job prepared on the document's thread,
-// and what the worker brought back.
+// about how many elements it will make, and what the worker brought back.
 struct MainWindow::SimulationMeshRun {
   QString study;
+  simulate::MeshSize size;
   std::optional<rust::Box<SimulationMeshing>> prepared;
   QByteArray answer;
   QString error;
+
+  // How far it is, by the model; empty when the study's mesh is taken as it
+  // is.
+  QJsonObject progress() const {
+    const rust::String text = (*prepared)->progress();
+    return QJsonDocument::fromJson(QByteArray(text.data(), static_cast<qsizetype>(text.size()))).object();
+  }
 };
 
 // Mesh Settings' estimate: the request asked last, the one being counted,
@@ -114,12 +117,15 @@ void MainWindow::generateSimulationMesh(const QString& study) {
   m_simulationMeshing = run;
   updateActions();
   qInfo().noquote() << QStringLiteral("Simulation mesh of %1 started").arg(study);
-  showStatus(tr("Meshing %1…").arg(study), NoticeLevel::Progress);
+  // What the bodies' volume alone needs is known at once; the estimate,
+  // which reads their surfaces too, takes its place when it comes.
+  const QJsonObject first = run->progress();
+  run->size = {first.value(QStringLiteral("least_elements")).toDouble(), true};
+  showStatus(simulate::meshingText(study, run->size, first), NoticeLevel::Progress);
   auto* timer = new QTimer(this);
   timer->setInterval(250);
   connect(timer, &QTimer::timeout, this, [this, run] {
-    const int percent = qRound((*run->prepared)->progress() * 100.0);
-    showStatus(tr("Meshing %1: %2%").arg(run->study).arg(percent), NoticeLevel::Progress);
+    showStatus(simulate::meshingText(run->study, run->size, run->progress()), NoticeLevel::Progress);
   });
   QThread* thread = QThread::create([run] {
     try {
@@ -151,8 +157,7 @@ void MainWindow::generateSimulationMesh(const QString& study) {
                              .arg(elements)
                              .arg(answer.value(QStringLiteral("from_cache")).toBool() ? QStringLiteral("as it was")
                                                                                      : QStringLiteral("meshed"));
-    showStatus(tr("%1 is meshed: %2 elements. Solve uses this mesh.").arg(run->study, QLocale().toString(elements)),
-               NoticeLevel::Success);
+    showStatus(simulate::meshedText(run->study, elements), NoticeLevel::Success);
     // Shown at once, unless the user went on to something else meanwhile.
     if (m_mode == Mode::Idle && !m_session && run->study == simulationStudy()) {
       if (const CommandDef* def = m_registry->find(QStringLiteral("simulate.show_mesh"))) {
@@ -162,6 +167,26 @@ void MainWindow::generateSimulationMesh(const QString& study) {
   });
   timer->start();
   thread->start();
+  if (first.isEmpty()) {
+    return;
+  }
+  // The meshing runs meanwhile, and does not wait for the answer.
+  countSimulationElements(
+      compactJson(QJsonObject{{QStringLiteral("study"), study}}),
+      [run](const QJsonObject& answer, const QString& refused) {
+        if (!refused.isEmpty()) {
+          qInfo().noquote() << QStringLiteral("Simulation mesh of %1 not estimated: %2").arg(run->study, refused);
+          return;
+        }
+        qInfo().noquote() << QStringLiteral("Simulation mesh of %1: %2 elements estimated")
+                                 .arg(run->study)
+                                 .arg(answer.value(QStringLiteral("elements")).toInteger());
+        // Fewer than the volume needs when a body could not be counted.
+        const double elements = answer.value(QStringLiteral("elements")).toDouble();
+        if (elements >= run->size.elements) {
+          run->size = {elements, answer.value(QStringLiteral("at_least")).toBool()};
+        }
+      });
 }
 
 bool MainWindow::cancelSimulationMeshing() {
@@ -259,6 +284,12 @@ void MainWindow::countSimulationMesh() {
       m_session->refreshInputs();
     }
   };
+  run->running = true;
+  countSimulationElements(asked, done);
+}
+
+void MainWindow::countSimulationElements(
+    const QByteArray& request, const std::function<void(const QJsonObject& answer, const QString& refused)>& done) {
   struct Count {
     std::optional<rust::Box<SimulationMeshEstimate>> prepared;
     QByteArray answer;
@@ -266,12 +297,11 @@ void MainWindow::countSimulationMesh() {
   };
   auto count = std::make_shared<Count>();
   try {
-    count->prepared.emplace(idleDocument().prepare_simulation_mesh_estimate(rustStr(asked)));
+    count->prepared.emplace(idleDocument().prepare_simulation_mesh_estimate(rustStr(request)));
   } catch (const std::exception& e) {
     done(QJsonObject(), errorText(e));
     return;
   }
-  run->running = true;
   QThread* thread = QThread::create([count] {
     try {
       const rust::String answer = (*count->prepared)->run();
@@ -309,12 +339,8 @@ InputDef MainWindow::simulationMeshEstimateInput() {
                QStringList lines;
                const double elements = answer.value(QStringLiteral("elements")).toDouble();
                if (elements > 0.0) {
-                 const QString count = aboutCount(elements);
-                 const bool least = answer.value(QStringLiteral("at_least")).toBool();
-                 lines << (state.checked(QStringLiteral("converge"))
-                               ? (least ? tr("More than %1 elements in the first mesh").arg(count)
-                                        : tr("About %1 elements in the first mesh").arg(count))
-                               : (least ? tr("More than %1 elements").arg(count) : tr("About %1 elements").arg(count)));
+                 lines << simulate::meshEstimateText(elements, answer.value(QStringLiteral("at_least")).toBool(),
+                                                     state.checked(QStringLiteral("converge")));
                }
                for (const QJsonValue& value : answer.value(QStringLiteral("bodies")).toArray()) {
                  const QJsonObject body = value.toObject();
@@ -326,7 +352,8 @@ InputDef MainWindow::simulationMeshEstimateInput() {
                note.text = lines.join(QLatin1Char('\n'));
                if (!answer.value(QStringLiteral("fits")).toBool(true)) {
                  const QJsonObject memory = answer.value(QStringLiteral("memory")).toObject();
-                 note.notice = tr("Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. "
+                 //: %1 and %2 amounts of memory with their unit ("2.7 GB").
+                 note.notice = tr("Solving it needs about %1 of memory, more than the %2 the solver may use. "
                                   "A larger element size needs less.")
                                    .arg(gigabytes(memory.value(QStringLiteral("needed")).toDouble()),
                                         gigabytes(memory.value(QStringLiteral("limit")).toDouble()));

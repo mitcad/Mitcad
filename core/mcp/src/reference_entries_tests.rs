@@ -107,6 +107,28 @@ fn every_permitted_name_has_exactly_one_main_entry() {
     );
 }
 
+/// mitcad#1509, mitcad#1587: a heading's issue numbers are left out of the
+/// titles the agents are shown, a text's out of its section in brief. A
+/// file of its own: the reference itself names no ticket.
+#[test]
+fn issue_numbers_are_left_out_of_titles_and_briefs() {
+    let files: &[(&'static str, &str)] = &[(
+        "core.md",
+        "# Core\n\n## Frames of members (mitcad#485)\n\nText.\n\n\
+         ### fillet\n\nRounds a cut (mitcad#547; mitcad#539) of (2, 3).\n",
+    )];
+    let reference = Reference::parse(files).for_agents(&Vocabulary::default());
+    let titles: Vec<&str> = reference
+        .sections()
+        .map(|heading| heading.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Frames of members", "fillet"]);
+    let fillet = reference.find_sections("fillet")[0];
+    let brief = reference.brief(fillet);
+    assert!(brief.contains("Rounds a cut of (2, 3)."), "{brief}");
+    assert!(!brief.contains("mitcad#"), "{brief}");
+}
+
 /// The rule itself: a second row of a command in a `Command` table is a
 /// second main entry, a row in a table of another kind is not, and a
 /// heading's subsection that lists the type again belongs to its entry.

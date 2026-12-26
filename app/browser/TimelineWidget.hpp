@@ -58,6 +58,16 @@ class TimelineStrip;
 // not from a group: they need not be one run), its members hidden from the
 // strip: a click edits the mount, the pointer resting on it asks for the
 // list of what it contains (mountListRequested).
+// An entry (mitcad#6671, GitHub mitcad/Mitcad#1791) is a cell between the
+// features that is none: a component made empty, pasted, pasted as new,
+// moved into or inserted as a copy there, named by the operation and the
+// occurrence ("Paste Bolt:2"). The marker, the playback buttons and a
+// dragged feature stop on either side of it, the filter goes by its
+// components and the owner's mark by its own occurrence; a click selects
+// that occurrence. It is not dragged, renamed, edited or deleted, and no
+// count of features takes it. The strip's items, and the places the marker
+// and reorder signals carry, count the entries too
+// (DocumentSnapshot::timelinePlace).
 // What the actions do is the BrowserController's.
 //
 // The History list (mitcad#2427, Preferences › Display › Timeline): the
@@ -91,23 +101,31 @@ public:
   // adds a feature at the marker scrolls the strip, or the History list,
   // so that the marker and the feature before it are in view (a folded
   // group's cell or row, or the mark or row of the filter's run, standing
-  // for it); so do the playback buttons and a drag of the marker when they
-  // end, and a rebuild that moves the marker while Undo or Redo names
-  // itself (setMarkerMoveCause). Nothing else scrolls: an older feature
+  // for it); so do a drag of the marker when it ends, and a rebuild that
+  // moves the marker while Undo, Redo or a playback button names itself
+  // (setMarkerMoveCause). Nothing else scrolls: an older feature
   // edited (its command's temporary roll back and forward included),
   // renamed, suppressed or recolored, a feature deleted elsewhere, a
   // design opened. Logged "Timeline follow (<cause>): marker after <name>,
   // scrolled to <value> of <maximum>" ("History follow …" in the list).
   void rebuild(const DocumentSnapshot& snapshot);
   // Undo and Redo name themselves ("undo", "redo") around their refresh,
-  // and an empty cause after it (mitcad#4538).
+  // and an empty cause after it (mitcad#4538); so does a playback button's
+  // move ("playback", mitcad#6609), whose job may take any time.
   void setMarkerMoveCause(const QString& cause) { m_markerMoveCause = cause; }
+  // The follow at once, for a marker that is at its place already: asked
+  // for with its cause (logged), done once the layout is (showMarker), and
+  // not while the marker is dragged.
+  void followMarker(const QString& cause);
   // The components' bands, the History list's bars and the search results'
   // swatches taken again from the component palette in effect (mitcad#3134:
   // Preferences › Display › Component colors changed), on the snapshot
   // shown.
   void refreshComponentColors();
   void setFeatureDetailsProvider(std::function<QString(const QString&)> provider) { m_featureDetails = std::move(provider); }
+  // Runs a function that asks the provider for many features' details, each
+  // read of the model made once for all of them (mitcad#6088).
+  void setReadTogether(std::function<void(const std::function<void()>&)> together) { m_readTogether = std::move(together); }
   QStringList hoveredFeatures() const { return m_hoveredFeatures; }
   // Shows only some components' features (mitcad#98): all (an empty
   // filter), the active component's (kActiveFilter) or a component's (its
@@ -141,6 +159,14 @@ public:
   // changed. Missing features are ignored; the selection stays in timeline
   // order.
   void setSelectedFeatures(const QStringList& uids);
+  // Selects the entry of a made or copied component as a click on it does
+  // (mitcad#6671), without a signal: its occurrence's row was picked. One
+  // the filter hides stays hidden, unselected.
+  void selectEntry(const QString& uid);
+  // No entry selected any more: something else was picked.
+  void dropSelectedEntry();
+  // The entry selected in the timeline; empty: none.
+  QString selectedEntry() const;
   // Marks the features that made what is selected in the view (mitcad#1704:
   // a face's feature, a body's last feature, a sketch's sketch) with the
   // owner's mark, a dashed ring of the selection's colour (FeatureStatus.hpp,
@@ -158,6 +184,13 @@ public:
   void setGroupCollapsed(const QString& name, bool collapsed);
   bool isGroupCollapsed(const QString& name) const { return m_collapsed.contains(name); }
   void groupRenamed(const QString& name, const QString& newName);
+  // A design was opened, before its rebuild: its groups as `folds` has them
+  // (mitcad#6572; DesignFolds::groupKey: folded or open), any other as it is
+  // first shown; the design before's folds are forgotten.
+  void designOpened(const QHash<QString, bool>& folds);
+  // The groups folded or opened otherwise than they are first shown, to
+  // keep for the design's next opening.
+  QHash<QString, bool> groupFolds() const;
   // The timeline groups as the strip shows them, for another presentation
   // of the timeline (the AppKit one, mitcad#1077): each group's name, its
   // first and last feature shown, and whether it is folded into one cell
@@ -287,7 +320,7 @@ signals:
   // are painted (mitcad#6399).
   void featuresHovered(const QStringList& uids);
   // A click selected a feature, a Shift+click a run of them (in timeline
-  // order).
+  // order); or the uid of the entry clicked, alone (mitcad#6671).
   void featuresClicked(const QStringList& uids);
   void editRequested(const QString& uid);
   void contextMenuRequested(const QString& uid, const QPoint& globalPosition);
@@ -298,7 +331,8 @@ signals:
   // change (startRename).
   void renameClicked(const QString& uid);
   // The marker: a drag starts, crosses features, ends; the playback
-  // buttons ask for a position.
+  // buttons ask for a position. Positions and the index of a reorder are
+  // places among the timeline's items (DocumentSnapshot::timelinePlace).
   void markerDragStarted();
   void markerDragged(int position);
   void markerDragFinished(int position);
@@ -375,6 +409,10 @@ private:
   bool itemIsMountHead(int i) const;
   bool itemIsMountMember(int i) const;
   QString itemMountLabel(int i) const;
+  // An item that is the entry of a made or copied component (mitcad#6671),
+  // no feature; and how many of a run of items are features.
+  bool itemIsEntry(int i) const;
+  int itemFeatures(int first, int last) const;
   QVector<int> itemCellMembers(int i) const;
   int markerPosition() const;
   bool boundaryAllowed(int g) const;
@@ -400,9 +438,7 @@ private:
   // A focus change the user made (a click or Tab elsewhere, another window
   // active), which ends the wait; not one a command's code makes.
   static bool focusTakenAway(Qt::FocusReason reason);
-  // The follow (mitcad#4538): asked for with its cause (logged), done once
-  // the layout is (showMarker), and not while the marker is dragged.
-  void followMarker(const QString& cause);
+  // The follow followMarker asked for (mitcad#4538).
   void showMarker();
 
   // The playback buttons' icons and the marker in the colours of the
@@ -447,6 +483,7 @@ private:
   void placeEditor();
 
   std::function<QString(const QString&)> m_featureDetails;
+  std::function<void(const std::function<void()>&)> m_readTogether; // setReadTogether
   std::function<void(const QString&)> m_presentationRenamer; // setPresentationRenamer
   QStringList m_hoveredFeatures;
   // Whether m_hoveredFeatures is another control's preview
@@ -531,7 +568,8 @@ private:
   QTimer* m_slowRenameTimer = nullptr;
   QString m_slowRename;
   // The follow (mitcad#4538): the cause of the one asked for and not done
-  // yet (empty: none), and Undo's or Redo's while it refreshes.
+  // yet (empty: none), and Undo's, Redo's or a playback button's while it
+  // moves the marker and refreshes.
   QString m_followCause;
   QString m_markerMoveCause;
 

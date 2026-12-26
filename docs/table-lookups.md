@@ -25,7 +25,7 @@ Pitch    = XLOOKUP(Shaft; Screws.d; Screws.Pitch; 1 mm; -1)
 A new top-level field `tables` in the design file (left out when empty,
 listed in `TOP_FIELDS` of `core/model/src/file/v2.rs`), kept in the
 document beside `configurations`, in a new module
-`core/model/src/tables.rs`:
+`core/model-leaves/src/tables.rs`:
 
 ```json
 "tables": [
@@ -157,7 +157,9 @@ promoted (rule 4), and a text result in a number parameter is refused.
   `ChangeSet` lists only the parameters whose values changed. Features
   then recompute through the existing rule: only features whose inputs
   changed value. A table edit that changes no used value recomputes
-  nothing.
+  nothing. Table patterns and equation curves read the table themselves and
+  recompute with it, and a linked design's option that reads it takes the
+  new value in the same undo step (mitcad#6696).
 - Feature slots and sketch dimensions take lookups through their
   parameters' expressions; nothing in the features changes. Limits
   (`min`, `max`) are expressions and may use lookups too.
@@ -166,6 +168,9 @@ promoted (rule 4), and a text result in a number parameter is refused.
   (`replace_references` extended to column references).
 - **Deletes.** Deleting a table, or dropping a column, that a parameter
   uses is refused, naming the users (as `delete_parameter` is).
+- **Drawings.** The dimensional constraints of 2D drafting that look
+  values up themselves follow renames and edited cells, and keep the table
+  and the column from being deleted (mitcad#6720).
 
 ## Relation to configurations
 
@@ -235,7 +240,10 @@ already works during sketch and feature edits:
   does. Each committed edit is one undo step (`Edit Table Screws`).
 - Changing a column's unit converts the numbers (the values stay); a
   change between unitless and a unit keeps the numbers.
-- A "Used by" line names the parameters that use the table.
+- A "Used by" line names the parameters that use the table. The formulas
+  kept beside the parameters (bindings, purchased items, the form, names,
+  Equation Curves, linked designs' options) follow its renames too, and
+  its delete is refused naming the one that reads it (mitcad#6687).
 - The Formula Editor and the parameter suggestions complete table names,
   then column names after `Screws.`, and the function catalogue lists
   XLOOKUP, MATCH and INDEX with their signature help.
@@ -247,7 +255,7 @@ already works during sketch and feature edits:
 | command `set_table` | `name`, `table`: `comment`, `columns` [{`name`, `unit`}], `rows` (arrays of numbers in the column's unit, texts, null) | `changed` (parameters whose values changed); creates or replaces; undo step `Edit Table <name>`; refused with the first problem or the first parameter that would fail |
 | command `rename_table` | `name`, `new_name` | expressions follow |
 | command `rename_table_column` | `table`, `name`, `new_name` | expressions follow |
-| command `delete_table` | `name` | refused while a parameter uses it |
+| command `delete_table` | `name` | refused while a parameter, a configuration, a table pattern, an explode step or a CAM value uses it |
 | query `tables` | `name` (optional: only that table) | `tables`: `name`, `comment`, `columns`, `rows`, `used_by` (parameter names), `problems` |
 | query `table_csv` | `name` | `csv`, `rows` |
 | query `table_csv_preview` | `name`, `csv` | `columns` (name, unit, `renamed`, `inferred`), `rows`, `refused` (cells: line, column, reason), `changed` (parameters: `name`, `from`, `to`), `failing` (parameters with their errors), `summary` |
@@ -313,7 +321,7 @@ For two keys, use a combined key column (`M5x16`) and
      an empty cell, INDEX out of range, type errors, a column outside a
      lookup, wildcard mode refused, and that every expression of the
      existing test suite parses and evaluates the same.
-2. **Tables in the model and the design file** (`core/model/src/tables.rs`,
+2. **Tables in the model and the design file** (`core/model-leaves/src/tables.rs`,
    document, `file/v2.rs`, api). Depends on 1.
    - Storage and validation; `set_table`, `rename_table`,
      `rename_table_column`, `delete_table`, the `tables` query.
@@ -374,4 +382,13 @@ A `table_pattern` feature reads a table's rows themselves: one copy of
 features per row, at the row's place and with its values
 ([table-patterns.md](table-patterns.md), mitcad#2691). A table it reads is
 one of its users: it is not deleted, an edit recomputes the pattern, and
-renames follow.
+renames follow. An edit of another table that the suppression condition of
+one of its features reads recomputes it too (mitcad#6715).
+
+## Dimensional constraints of drawings
+
+The expression of a drafting drawing's dimensional constraint can look a
+value up in a table itself (`INDEX(Sizes.Value; 1)`). An edit of the table,
+or an import of its CSV, gives the constraint its new value and solves its
+group again in the same undo step; drawings whose constraints read no table
+that changed are left as they are (mitcad#6715).

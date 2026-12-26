@@ -54,8 +54,11 @@ void exitTests() {
   CHECK(words.endsWith(QLatin1String(": the installation is mixed")));
   const QString tail = importWorkerStopped(false, 3, QString(), kTail);
   CHECK(tail == QLatin1String("the import process stopped (exit code 3)"));
-  // A message with its tail on one line: the words before it.
+  // A message with its tail on the next line, or on the same one: the words
+  // before it.
   CHECK(importWorkerLineShown(QStringLiteral("a face is listed more than once\n") + kTail) ==
+        QLatin1String("a face is listed more than once"));
+  CHECK(importWorkerLineShown(QStringLiteral("a face is listed more than once ") + kTail) ==
         QLatin1String("a face is listed more than once"));
   CHECK(importWorkerLineShown(QStringLiteral("{\"error\": 1}")).isEmpty());
   CHECK(clean(importWorkerStopped(false, 1, QStringLiteral("timeline item 2"), QStringLiteral("x ") + kTail)));

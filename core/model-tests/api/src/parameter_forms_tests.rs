@@ -9,7 +9,8 @@
 //! undo; formulas, overrides and resets, also in the cascade; the `form`
 //! query; `configure` with published parameters; the design file and a
 //! script round trip; on a drawer front, a closed table's row chosen by
-//! its options (`rows_by_options`) and an open table's rows as presets.
+//! its options (`rows_by_options`) and an open table's rows as presets; the
+//! design's own form with values tried (mitcad#6708).
 
 use serde_json::{Value, json};
 
@@ -1134,5 +1135,145 @@ fn an_open_tables_rows_are_presets() {
     assert_eq!(
         query(&doc, json!({"query": "configure"}))["rows_by_options"],
         false
+    );
+}
+
+/// The `form` query of the design's own with `values` tried.
+fn tried(doc: &Document<MockKernel>, values: Value) -> Value {
+    query(doc, json!({"query": "form", "values": values}))
+}
+
+/// The design as it is: its parameters, its form and its undo steps.
+fn design_as_it_is(doc: &Document<MockKernel>) -> Value {
+    let document = query(doc, json!({"query": "document"}));
+    json!([
+        query(doc, json!({"query": "parameters"})),
+        form(doc),
+        document["undo_depth"],
+        document["modified"],
+    ])
+}
+
+#[test]
+fn the_designs_own_form_tries_values_and_changes_nothing() {
+    // mitcad#6708: the Form tab's edits held before they are applied.
+    let mut doc = bracket();
+    let before = design_as_it_is(&doc);
+    let plain = form(&doc);
+    assert!(plain.get("moves").is_none(), "{plain}");
+    assert!(plain.get("refused").is_none(), "{plain}");
+    // The conditions follow the values: without holes, no hole fields.
+    assert_eq!(field(&plain, "Hole_size")["visible"], true);
+    let holes_off = tried(&doc, json!({"Holes": false}));
+    assert_eq!(field(&holes_off, "Holes")["expression"], "0");
+    assert_eq!(field(&holes_off, "Hole_size")["visible"], false);
+    assert_eq!(holes_off["moves"], json!([]));
+    assert_eq!(holes_off["refused"], Value::Null);
+    // So does a driven default.
+    assert_eq!(field(&plain, "Wall")["text"], "4 mm");
+    let low = tried(&doc, json!({"Height": "50 mm"}));
+    assert_eq!(field(&low, "Height")["text"], "50 mm");
+    assert_eq!(field(&low, "Wall")["text"], "3 mm");
+    // The cascade's moves, the allowed values and the row.
+    assert_eq!(plain["row"], "Standard");
+    let wide = tried(&doc, json!({"Width": 6}));
+    assert_eq!(field(&wide, "Width")["value"], json!(6.0));
+    assert_eq!(field(&wide, "Finish")["value"], "ribbed");
+    assert_eq!(
+        field(&wide, "Finish")["allowed"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(wide["moves"][0]["option"], "Finish", "{wide}");
+    assert_eq!(wide["moves"][0]["to"], "ribbed");
+    assert_eq!(wide["row"], Value::Null);
+    // None of it is the design's.
+    assert_eq!(design_as_it_is(&doc), before);
+    // configure with the same values gives the form that was tried.
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "configure", "values": {"Width": 6, "Height": "50 mm", "Holes": false}}),
+    );
+    assert_eq!(answer["refused"], Value::Null);
+    let applied = form(&doc);
+    command(&mut doc, json!({"cmd": "undo"}));
+    let all = tried(&doc, json!({"Width": 6, "Height": "50 mm", "Holes": false}));
+    for key in ["fields", "sections", "row", "problems", "warnings"] {
+        assert_eq!(all[key], applied[key], "{key}");
+    }
+    assert_eq!(all["moves"], answer["moves"]);
+    assert_eq!(design_as_it_is(&doc)[1], before[1]);
+}
+
+#[test]
+fn a_formula_back_is_tried_with_null() {
+    let mut doc = bracket();
+    command(
+        &mut doc,
+        json!({"cmd": "configure", "values": {"Wall": "5 mm"}}),
+    );
+    let before = design_as_it_is(&doc);
+    assert_eq!(field(&form(&doc), "Wall")["overridden"], true);
+    let reset = tried(&doc, json!({"Wall": null}));
+    assert_eq!(field(&reset, "Wall")["overridden"], false);
+    assert_eq!(field(&reset, "Wall")["text"], "4 mm");
+    // The formula follows the other values tried with it.
+    let reset = tried(&doc, json!({"Wall": null, "Height": "50 mm"}));
+    assert_eq!(field(&reset, "Wall")["text"], "3 mm");
+    assert_eq!(design_as_it_is(&doc), before);
+}
+
+#[test]
+fn values_a_rule_refuses_are_shown_with_the_refusal() {
+    let mut doc = bracket();
+    let before = design_as_it_is(&doc);
+    // Both given: the rule may move neither.
+    let values = json!({"Width": 6, "Finish": "flat"});
+    let form = tried(&doc, values.clone());
+    assert_eq!(form["refused"]["rule"], "Wide is ribbed", "{form}");
+    assert_eq!(form["moves"], json!([]));
+    assert_eq!(field(&form, "Width")["value"], json!(6.0));
+    assert_eq!(field(&form, "Finish")["value"], "flat");
+    // Told once: not among the form's problems too.
+    assert!(
+        !form["problems"]
+            .as_array()
+            .unwrap()
+            .contains(&form["refused"]["text"]),
+        "{form}"
+    );
+    // The command refuses them the same way.
+    let answer = command(&mut doc, json!({"cmd": "configure", "values": values}));
+    assert_eq!(answer["refused"], form["refused"]);
+    assert_eq!(design_as_it_is(&doc), before);
+}
+
+#[test]
+fn a_closed_tables_row_is_tried_with_its_options() {
+    let doc = drawer_front(true);
+    let form = tried(&doc, json!({"Length": "400 mm"}));
+    assert_eq!(form["row"], "400 mm", "{form}");
+    assert_eq!(form["refused"], Value::Null);
+    assert_eq!(parameter(&doc, "Length")["value"], json!(300.0));
+}
+
+#[test]
+fn what_the_form_cannot_try_is_refused_in_words() {
+    let doc = bracket();
+    let refused = |q: Value| doc.query(&q.to_string()).unwrap_err().to_string();
+    let e = refused(json!({"query": "form", "values": {"Half": 2}}));
+    assert!(
+        e.contains("Half is not an option of the configurations nor a published parameter"),
+        "{e}"
+    );
+    let e = refused(json!({"query": "form", "values": {"Height": "Width * 1 mm"}}));
+    assert!(e.contains("is not a constant"), "{e}");
+    let e = refused(json!({"query": "form", "values": {"Height": null}}));
+    assert!(e.contains("Height has no formula to go back to"), "{e}");
+    let e = refused(json!({"query": "form", "parameters": {"Height": "50 mm"}}));
+    assert!(e.contains("the design's own form takes values"), "{e}");
+    let e = refused(json!({"query": "form", "component": "C0", "values": {"Height": "50 mm"}}));
+    assert!(
+        e.contains("an inserted component's are tried with parameters"),
+        "{e}"
     );
 }

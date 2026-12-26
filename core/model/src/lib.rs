@@ -15,6 +15,8 @@ pub mod assembly;
 // Base64, fingerprints and SHA-256 of the model base, at the paths the
 // model names them by; other Mitcad crates reach them through `internal`.
 pub use mitcad_model_base::datum;
+// Solids given face by face (mitcad#6787).
+pub use mitcad_model_base::exact_body;
 use mitcad_model_base::internal::base64;
 mod document;
 pub mod exchange;
@@ -27,9 +29,9 @@ pub use mitcad_model_base::ids;
 pub mod internal;
 pub use mitcad_model_base::kernel;
 // Materials as objects: density, appearance and filament (mitcad#640).
-pub mod material;
 pub use mitcad_model_base::parameters;
-mod print_fits;
+pub use mitcad_model_leaves::material;
+use mitcad_model_leaves::print_fits;
 // The print settings' key map: printer, process and filament keys and
 // their slicer dialects (mitcad#640); the crate mitcad-print-keys
 // (mitcad#777).
@@ -64,13 +66,13 @@ pub use document::{
 };
 // A slot's own parameter kept as a user parameter (mitcad#1536).
 pub use document::KeptSlotParameter;
-// What a sketch block command did (mitcad#2110).
-pub use document::BlockEdit;
-// What Explode Text did (mitcad#2163).
-pub use document::TextExploded;
 // The linked parameter a driven dimension of a linked projection measures
 // (mitcad#5756).
 pub use document::SourceParameter;
+// What a linked skeleton's parameter follows (mitcad#6566).
+pub use document::LinkedParameter;
+// How a pattern built its copy of a hole (mitcad#6723).
+pub use document::CopiedHole;
 // Design Instructions for AI assistants (mitcad#5776).
 pub use document::{MAX_DESIGN_INSTRUCTIONS, check_instructions, normalized_instructions};
 pub use exchange::{BaseInput, BodyKind, ImportBody, Imported};
@@ -92,7 +94,7 @@ pub use kernel::{ElementKind, IndexedElement};
 // Profile features (F1).
 pub use kernel::{
     Axis, Bound, Cylinder, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, HoleEnd, HoleShape,
-    HoleSpec, Plane, RevolveSpec, SideEnd, Target, ThinWall, ThreadSpec, WallLocation,
+    HoleSpec, Plane, RevolveSpec, SheetLean, SideEnd, Target, ThinWall, ThreadSpec, WallLocation,
 };
 pub use parameters::{ChangeSet, ParamId, Parameter, ParameterError, Parameters};
 pub use profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
@@ -192,7 +194,6 @@ pub use kernel::NewFace;
 pub mod constraints;
 
 // Move Features into a Component (mitcad#171).
-pub use document::AutoselectProfiles;
 pub use document::{MoveConflict, MoveGroup, MovePlan, MovedGroup, PlannedGroup};
 
 // Design policy: per-component creation and link permissions (mitcad#220).
@@ -204,7 +205,6 @@ pub use policy::{Policy, Setting};
 pub use document::FeatureBatch;
 pub use mitcad_model_base::boundary;
 // Extrude's automatic operation: the contacts of its tool (mitcad#289).
-pub use document::AutoOperation;
 pub use kernel::ToolContact;
 // The BUILD tab: library sources, derived parts, bound lengths and the
 // placement rules of slot-profile assemblies (mitcad#375).
@@ -268,8 +268,8 @@ pub mod reorient;
 pub use document::ReorientReport;
 // Mount frames of any part and placing a part by one (mitcad#525).
 pub use document::{
-    EdgePlace, GridPlace, GridZones, Inserted, MountAt, MountFrame, MountInput, MountOptions,
-    MountPlan, MountPreview, MountSource,
+    EdgePlace, GridPlace, GridZones, GroovePlace, Inserted, MountAt, MountFrame, MountInput,
+    MountOptions, MountPlan, MountPreview, MountSource, PlacedLook,
 };
 pub use features::joint::{MountKind, MountSpec, MountText, MountValue};
 // Extrude: a planar body face as the profile (mitcad#535).
@@ -283,14 +283,12 @@ mod face_revolve_tests;
 mod scoped_cut_replay_tests;
 // Print Analysis: overhangs, thin walls and a print estimate on the
 // bodies' triangle meshes (mitcad#620).
-pub mod print_analysis;
 pub use document::{EstimateCheck, MinGapCheck, OverhangCheck, PrintAnalysis, ThinWallCheck};
+pub use mitcad_model_leaves::print_analysis;
 // Draft Analysis (mitcad#2166).
 pub use document::DraftAnalysis;
 // Minimum Radius (mitcad#2518).
 pub use document::MinRadiusAnalysis;
-#[cfg(test)]
-mod print_analysis_tests;
 // The print time of a print's estimate (mitcad#5986).
 pub mod print_time;
 // Materials as objects and components' default materials (mitcad#640).
@@ -299,19 +297,19 @@ pub use document::{AppearanceChoice, DeletedMaterial, MaterialSource};
 pub use document::SourceMaterial;
 // Printer and process profiles and what a body prints with (mitcad#640,
 // part 3).
-pub mod print_profile;
-pub use document::{EffectivePrint, PrintFrom, PrintTarget};
+pub use document::{EffectivePrint, JobContent, JobPrint, PrintFrom, PrintTarget};
+pub use mitcad_model_leaves::print_profile;
 // Libraries of materials and print profiles: base, user and project
 // (mitcad#640, part 4).
-pub mod print_library;
 pub use document::LibraryUpdate;
+pub use mitcad_model_leaves::print_library;
 // Slicers' settings files: import and export by dialect (mitcad#640, part
 // 5).
 pub mod print_files;
 pub use document::read_print_file;
 // Purge volumes on filament changes: the materials' values, the computed
 // table and the design's overrides (mitcad#705).
-pub mod print_purge;
+pub use mitcad_model_leaves::print_purge;
 // Annotations kept in the design (mitcad#702), grown from the measurement
 // objects of mitcad#649, and the ISO 286 fit codes of their tolerances.
 pub use document::{
@@ -323,10 +321,7 @@ pub use document::{
 pub use mitcad_model_base::iso286;
 // The parameters as CSV: Mitcad's table and the `.f3d` application's
 // parameter table (mitcad#666).
-pub mod parameters_csv;
-pub use document::{CsvAction, CsvImport, CsvLimits, CsvRowOutcome};
-#[cfg(test)]
-mod parameters_csv_tests;
+pub use mitcad_model_leaves::parameters_csv;
 // A body's print bed face, which the 3D print export turns down onto the
 // plate (mitcad#731).
 pub use document::PrintBedFace;
@@ -342,27 +337,19 @@ pub use document::{
     CalibrationPoint, EmbeddedImage, ImageEdit, ImageReference, ImageSize, ImageSource, ImageTarget,
 };
 pub use mitcad_model_base::image_header;
-// The user presets of an installed Bambu-family slicer: what a ticked
-// preset of a name the target has does (mitcad#830).
-pub use document::{PresetChoice, SameName};
 // Options of inserted components: library parts, linked designs and BUILD
 // parts as expressions of the design's parameters (mitcad#801).
 pub mod part_options;
 pub use document::{ComponentOptions, OptionsChange, OptionsChanged};
 // Tables of data that parameter expressions look values up in
 // (mitcad#667, `docs/table-lookups.md`).
-pub mod tables;
+pub use mitcad_model_leaves::tables;
 pub use tables::{Table, TableCell, TableColumn, Tables};
 #[cfg(test)]
 mod tables_tests;
 // A table of the design as CSV: one file per table, units in the header
 // (mitcad#804).
-pub mod tables_csv;
-pub use document::{TableCsvChange, TableCsvFailure, TableCsvImport};
-#[cfg(test)]
-mod tables_csv_tests;
-// A configuration table's rows as CSV (mitcad#1044).
-pub use document::{RowsCsvColumn, RowsCsvImport, RowsCsvRole};
+pub use mitcad_model_leaves::tables_csv;
 // Readers of files the user chose, a panic of theirs an error, not an
 // abort of the application (mitcad#922).
 pub use mitcad_model_base::reader_guard;
@@ -373,7 +360,6 @@ pub use mitcad_model_base::notice::{Notice, NoticeLevel};
 // Save Component as Design (mitcad#1057).
 pub use document::{CutKind, CutReference, SaveComponentOptions, SavedComponent};
 // The design's summary and statistics (mitcad#1088).
-pub use document::{SUMMARY_KEYS, SUMMARY_SET};
 pub use file::{DesignStatistics, SaveStamp, SessionTime};
 // Comments pinned to the model for an AI agent (mitcad#1119).
 pub use document::{
@@ -389,23 +375,20 @@ pub use document::{BomNeed, BomRow, PartSignature};
 // print settings, 3MF files of several plates (mitcad#1050).
 pub mod print_plates;
 pub use document::PlateChange;
+// The nozzle each filament of a plate prints with, by hand (mitcad#6676).
+pub mod print_nozzles;
 
 // Materials' mechanical and thermal properties shown in the design's
 // units, the bundled material dataset and the materials' JSON and CSV
 // files (mitcad#1213).
-pub mod material_dataset;
-pub mod material_exchange;
-pub mod material_units;
-pub use document::{DatasetMaterials, MaterialImport, NameConflict};
-// Auto Fix of references a warning found again (mitcad#1223).
-pub use document::{AutoFix, AutoFixLeft, Repair};
-// The rolled-back features evaluated in the background (mitcad#1267).
-pub use document::RolledBackRun;
+pub use mitcad_model_leaves::material_dataset;
+pub use mitcad_model_leaves::material_exchange;
+pub use mitcad_model_leaves::material_units;
 // Find Repeated Parts (mitcad#1277).
 pub use document::{REPEATED_PARTS_TOLERANCE, RepeatedPart, RepeatedParts};
 // The suppliers' shops by region and the product links made from the
 // rows' part numbers (mitcad#950).
-pub mod supplier_shops;
+pub use mitcad_model_leaves::supplier_shops;
 // Linked designs' files: which changed, and read again (mitcad#1416).
 pub use document::{BoardLayersLeftOut, BrokenByLink, LinkState, LinksUpdated};
 // Preview images of the design without a GPU or a display, the MCP tool
@@ -426,9 +409,6 @@ mod spatial_path_tests;
 // A planar sketch turned into a 3D sketch in place (mitcad#1544).
 #[cfg(test)]
 mod sketch_conversion_tests;
-// Sketch blocks in a design (mitcad#2110).
-#[cfg(test)]
-mod sketch_block_tests;
 // A 3D sketch's Fillet of corners between lines (mitcad#1548).
 #[cfg(test)]
 mod spatial_fillet_tests;
@@ -445,8 +425,6 @@ mod spatial_plane_curves_tests;
 // Filament changes and pauses at print heights, written into slicers' 3MF
 // projects and shown as print colours (mitcad#1596).
 pub mod print_changes;
-// A thread's face fitted to the thread (mitcad#1632).
-pub use document::{AutoFixFit, NoFit, SharedChoice};
 // End ports of pipes and Flex items (mitcad#1713).
 pub use document::{EndPortView, FlexLength, FlexTypeWrite, PortsSeen};
 // The direction of gravity and the hanging slack of a Flex item, and a
@@ -461,29 +439,21 @@ pub mod cam;
 // Linked designs from outside the project: whether a link would be
 // followed, and the file copied into the project to link (mitcad#1719).
 pub use document::{
-    LINK_COPY_FOLDER, LinkCheck, LinkCopy, check_link, copy_link_into_project, designs_to_bring,
-    link_back,
+    LINK_COPY_FOLDER, LinkCheck, LinkCopy, check_link, copy_link_into_project, designs_linking,
+    designs_to_bring, link_back,
 };
 // Form: control cages, their edits and Catmull-Clark subdivision to the
 // limit surface's patches, the crate mitcad-subdiv (mitcad#1757).
 pub use mitcad_subdiv as subdiv;
-// The design and the files it refers to packed into a zip for a report
-// (mitcad#1795).
-pub use document::{DesignPackage, PackageExtra, UNSAVED_DESIGN_NAME};
 // Results taken from a document for its result store and written on
 // another thread (an autosave's, mitcad#1796).
 pub use document::ResultWrites;
-// Convert to Features: a placed library part replaced by its source's
-// features, every reference to it rewritten (mitcad#1815).
-pub use document::{CONVERT_LABEL, ConvertedPart};
 // Sketches on cylindrical and conical faces: the face's development and
 // the map between the sketch and the face (mitcad#1768).
 pub use mitcad_model_base::developed;
 // Assembly paths: where a body slid or turned into place first runs into
 // others (mitcad#1737; the assembly_path query).
-pub mod assembly_path;
-#[cfg(test)]
-mod assembly_path_tests;
+pub use mitcad_model_leaves::assembly_path;
 // A component's Kind, and the Sheet Metal list (mitcad#1980).
 pub use document::{ComponentKind, SheetMetalRow};
 // A component's BOM Structure and the Bill of Materials' views (mitcad#1985).
@@ -493,18 +463,18 @@ pub use document::{BomStructure, BomView, BomViewList, BomViewRow};
 pub use document::HeldFreePart;
 // Mesh tools for reverse engineering: sections, decimation, repair, region
 // removal, segmentation and surface fitting (mitcad#1871).
-pub mod mesh_tools;
 pub use document::{MAX_SECTIONS, MeshSectionRequest, MeshSections, SectionTarget};
+pub use mitcad_model_leaves::mesh_tools;
 // Assembly cuts: an Extrude, Revolve or Hole cut made in an assembly that
 // machines the linked and multiply placed components it reaches there only
 // (mitcad#2131).
-pub mod assembly_cut;
+pub use mitcad_model_leaves::assembly_cut;
 // Linked parts of a design (mitcad#2130).
 pub use document::{
     LinkPartNode, LinkPartReads, LinkPartRow, LinkPartsInput, LinkPartsSet, LinkPartsTree,
 };
 // Groups of user parameters, nested by path (mitcad#2180).
-pub mod parameter_groups;
+pub use mitcad_model_leaves::parameter_groups;
 // Selection sets: named links to bodies, occurrences and features
 // (mitcad#2192).
 pub use document::{SelectionSet, SetMember};
@@ -514,12 +484,12 @@ pub use document::OperationFollow;
 pub use document::PrintServiceBlock;
 // Point clouds: their files, the item kept in the design and Point Cloud
 // Deviation (mitcad#2240).
-pub mod point_cloud_files;
 pub use document::{
     CloudColors, CloudData, CloudInsert, CloudPoints, CloudSource, DEFAULT_DEVIATION_TOLERANCE,
     DEFAULT_MAX_SAMPLES, DEFAULT_WORST, Deviation, DeviationPoint, MAX_SAMPLES, PointCloud,
     PointCloudDeviation, check_deviation_settings,
 };
+pub use mitcad_model_leaves::point_cloud_files;
 // Decals: images put on faces of bodies (mitcad#2244).
 pub use document::{DEFAULT_DECAL_OPACITY, Decal, DecalEdit, DecalMesh, DecalSurface, DecalTarget};
 // Exploded views of assemblies (mitcad#2113).
@@ -528,11 +498,6 @@ pub use document::{ExplodePart, ExplodePlacements, ExplodeState, ExplodeTrail, R
 // Edit in Place: a linked component edited inside the assembly that holds
 // it (mitcad#2321).
 pub use document::{InPlaceContext, InPlaceMode, InPlaceSource};
-// Projections of the assembly linked to its file (mitcad#3496).
-pub use document::{
-    AssemblyProjectionList, AssemblyProjectionRequest, AssemblyProjectionSource,
-    AssemblyProjectionsUpdated,
-};
 // The drawing book: drawings of the design and of its linked designs
 // printed as one job (mitcad#2448).
 pub use document::{BookDrawing, BookEntry, BookSource, DrawingBook, SourceDrawing, SourceView};
@@ -543,35 +508,27 @@ pub use document::{ConstructionMember, ConstructionSet, construction_kind};
 // Minimum Distance analyses (mitcad#2519).
 pub use document::{MinimumDistanceAnalysis, check_clearance, check_distance_pick};
 // Point cloud tools: align, filter and reconstruct (mitcad#2516).
-pub mod point_cloud_tools;
-pub use document::{
-    AlignSettings, AlignStart, AlignTarget, Alignment, CloudFilter, CloudFiltered,
-    CloudReconstructed, DEFAULT_ALIGN_SAMPLES,
-};
+pub use mitcad_model_leaves::point_cloud_tools;
 // Surface quality analyses: Zebra, Curvature Map, Isocurve Analysis and
 // Environment Map (mitcad#2517): what the kernel gives of the faces, the
 // values worked out of it and the analyses kept in the document.
-pub use mitcad_model_base::surface_quality;
-pub mod surface_analysis;
-#[cfg(test)]
-mod surface_analysis_tests;
 pub use document::{
     CurvatureAnalysis, DEFAULT_ISOCURVES, DEFAULT_ZEBRA_STRIPES, DEFAULT_ZEBRA_WIDTH,
     EnvironmentAnalysis, IsocurveAnalysis, MAX_ISOCURVES, MAX_ZEBRA_STRIPES, SurfaceTarget,
     ZebraAnalysis, check_isocurve_count, check_limit, check_zebra_settings,
 };
+pub use mitcad_model_base::surface_quality;
+pub use mitcad_model_leaves::surface_analysis;
 // Curvature combs of sketch curves and edges, with their inflections
 // (mitcad#2520).
-pub mod curvature_comb;
+pub use mitcad_model_leaves::curvature_comb;
 // Accessibility Analysis: the faces a tool reaches from a direction or a
 // plane, the rest of the design in the way, on triangle meshes, and the
 // analysis kept in the document (mitcad#2638).
-pub mod accessibility;
-#[cfg(test)]
-mod accessibility_tests;
 pub use document::{
     AccessMethod, AccessibilityAnalysis, approach_json, check_obstacle_pick, check_tool_radius,
 };
+pub use mitcad_model_leaves::accessibility;
 // Replace Component (mitcad#2640).
 pub use document::{
     ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
@@ -581,8 +538,10 @@ pub use document::{
 pub use document::{InterferenceAnalysis, InterferenceBody};
 // Typed and published parameters, their form properties and the design's
 // form (mitcad#2691).
-pub mod parameter_forms;
-pub use document::{Allowed, AllowedValue, FieldEdit, Form, FormField, FormSection, GroupEdit};
+pub use document::{
+    Allowed, AllowedValue, FieldEdit, Form, FormField, FormSection, GroupEdit, TriedForm,
+};
+pub use mitcad_model_leaves::parameter_forms;
 // The form of an inserted configurable component, or of a library's
 // component before it is inserted, and a component with its variants
 // (mitcad#2691).
@@ -593,7 +552,7 @@ pub use document::{
 };
 // The kernel inputs of a pattern's fillet and chamfer copies that fail, for
 // the import's failure dump (mitcad#2722).
-pub mod dressup_record;
+pub use mitcad_model_leaves::dressup_record;
 // Simulation studies: structural analyses set up with the design, solved
 // by the crate mitcad-fea (mitcad#1335).
 pub mod simulation;
@@ -628,7 +587,6 @@ pub use document::{
 pub use document::{BoardInsert, BoardInserted, is_board_path};
 // Trace Image: an image reference traced into a sketch's curves, its
 // pixels decoded and traced below the model (mitcad#2674).
-pub use document::{ImageTrace, TraceMode, TraceOutcome, TracePreview, TraceRegion, TraceSettings};
 pub use mitcad_image_trace as image_trace;
 // Purchased items of a design: quantities and lengths by expressions of its
 // parameters, listed by the bill of materials (mitcad#2913).
@@ -638,16 +596,10 @@ pub use document::{
 // MitCad's folders for the variables of boards' 3D model paths, set by the
 // application's preference (mitcad#3110).
 pub use document::{board_model_folders, set_board_model_folders};
-// Where Used: every use of one parameter in the design, read-only
-// (mitcad#3112).
-pub use document::{ParameterUse, ParameterUseKind};
-// Every parameter's references with their model paths (mitcad#3255).
-pub use document::{ModelPlace, ModelPlaceKind, ParameterLocation};
 // Survey-scale point clouds (mitcad#3363): every point of a full import
 // kept on disk in a point data file, and the contours and volumes of the
 // ground worked out of it.
-pub mod point_cloud_store;
-pub use document::{ContourRequest, ContoursMade, TerrainRequest, TerrainVolume};
+pub use mitcad_model_leaves::point_cloud_store;
 // Property forms: named, reusable fields that fill in typed properties
 // (mitcad#3247).
 pub use document::{FieldProblem, FormEditor, PropertyForm, PropertyFormField};
@@ -664,10 +616,6 @@ pub use document::{SavedSingleBody, SingleBodyPlan};
 // Which features hide a shown sketch when they start to use it: the
 // user's preference (mitcad#2393, mitcad#3414).
 pub use document::UsedSketchHiding;
-// A feature's direct references to other components' geometry, for the
-// Browser's markers on both ends (mitcad#3288).
-pub mod geometry_links;
-pub use geometry_links::GeometryLink;
 // Curvature Comb kept in the document (mitcad#3636).
 pub use document::{CombPick, CurvatureCombAnalysis, check_comb_limit, check_comb_settings};
 // Assembly Pose: occurrences posed for the session apart from the design
@@ -679,8 +627,6 @@ pub use document::{SketchDisplay, SketchDisplayChange};
 // Positions of an assembly: saved states of its joints and parameters that
 // references see it in (mitcad#3395).
 pub mod assembly_positions;
-// Discard History, with Flatten (mitcad#3720).
-pub use document::{DiscardHistoryOptions, DiscardHistoryPlan};
 // Component and body names given by text formulas (mitcad#3861).
 pub use document::{NameFormula, NameFormulas};
 // Symmetry Check kept in the document (mitcad#3867).
@@ -688,8 +634,6 @@ pub use document::{
     DEFAULT_SYMMETRY_TOLERANCE, MIN_SYMMETRY_TOLERANCE, SymmetryAnalysis, SymmetryPlane,
     SymmetryPlaneMode, check_symmetry_tolerance,
 };
-// Clone Body and a body's own timeline (mitcad#3834).
-pub use document::{BodyTimeline, ClonedBody};
 // What the component that holds a joint's picks allows: a linked holder,
 // Flexible placements between it and the active component (mitcad#4005).
 pub use document::{FlexRoute, HolderReach, linked_owner};
@@ -714,15 +658,10 @@ pub use document::mount_frames_used;
 pub use document::{TopologyBody, topology_stopped};
 // Thread libraries of one's own in My library and This project
 // (mitcad#4520).
-pub mod thread_library;
 pub use document::{
     DuplicateSource, SizeFields, ThreadCopy, ThreadLibraryWrite, ThreadUpdate, export_thread_list,
 };
-// Project Sketch Again: what it did with a whole sketch's projection
-// (mitcad#4678).
-pub use document::SketchAgain;
-// Move to User Parameters of any model parameter (mitcad#4788).
-pub use document::MovedParameter;
+pub use mitcad_model_leaves::thread_library;
 // 2D drafting (mitcad#4729): a drawing's model space and its sheets' paper
 // spaces (mitcad#4734).
 pub use mitcad_drafting as drafting;
@@ -736,20 +675,12 @@ pub mod project_policy;
 pub use document::{RemovedResources, ResourceKind, ResourceRef, UnusedResource};
 // Measure's axes, axis distances and farthest points of round picks,
 // shared by the measure query and the measured parameter (mitcad#5597).
-pub mod measure_axes;
+pub use mitcad_model_leaves::measure_axes;
 // Profile hashes kept per sketch evaluation (mitcad#5714).
 pub use document::ProfileHashKind;
 
 // View › Show's kinds and Display States (mitcad#5530).
 pub use document::{DisplayStateUsers, HiddenFolders, HiddenKinds, SavedDisplay, ShowKind};
-
-// Dependencies of a design object both ways and the impact of a change
-// (mitcad#5752).
-pub use document::{
-    DependencyBranch, DependencyChange, DependencyDirection, DependencyEdge, DependencyImpact,
-    DependencyNode, DependencyReason, DependencyStart, DependencyTarget, EdgeState, ImpactItem,
-    TrialOutcome, dependency_tree,
-};
 
 // The design sketch's commands on a drawing sketch (mitcad#5837).
 pub use document::SketchRedirect;
@@ -765,8 +696,7 @@ pub use document::UsingDesign;
 
 // Recognize Threads: threads modelled as grooves found and matched to the
 // thread table, and their conversion to cosmetic threads (mitcad#5749).
-pub mod thread_recognition;
-pub use document::{ConvertedThread, ThreadPick};
+pub use mitcad_model_leaves::thread_recognition;
 
 // Infill Zones of a body and Use in Print Settings of a study's optimised
 // infill (mitcad#6068).
@@ -776,10 +706,6 @@ pub use document::{EffectiveZones, UsedInfill, UsedZone};
 // (mitcad#5976, `Document::keep_for_copies`).
 #[cfg(test)]
 mod copy_source_tests;
-
-// The first occurrence an interactive insert places in an empty parent,
-// grounded as the base (mitcad#5831).
-pub use document::FirstPlacement;
 
 // Asking before keeping a change that moves components off assembly
 // constraints that hold now (mitcad#5818).
@@ -793,7 +719,7 @@ pub use document::{SurfaceClass, SurfaceTypeAnalysis};
 pub use document::LinkedWork;
 
 // A supplier's order list from a Bill of Materials' rows (mitcad#6166).
-pub mod order_list;
+pub use mitcad_model_leaves::order_list;
 
 // The user's own list of suppliers' part numbers for the sizes of library
 // components (mitcad#6168).
@@ -808,10 +734,20 @@ pub use document::{AirflowReport, AirflowResults, AirflowSolveJob, PreparedAirfl
 
 // My Library's symbols, on this computer for every design (mitcad#6225).
 pub mod symbol_library;
-pub use document::{LoneInstance, PlacedSketchSymbol, SketchSymbolForm};
 
 // A part placed on a hole mount frame, and sized by the hole (mitcad#6398).
-pub use document::{FittedSize, HOLE_CLEARANCE, HoleFrame, MountSize};
+pub use document::{
+    FittedSize, HOLE_CLEARANCE, HoleFrame, HoleFrom, MountSize, SizedBy, SizedFrame,
+};
+
+// A definition through its JSON form, its parameters as markers: which of
+// its strings are references and which are texts (mitcad#6460).
+mod def_json;
+
+// Cooling studies: their solves and results (mitcad#6431).
+pub use document::{
+    CoolingReport, CoolingSolveJob, PreparedCooling, StudyCoolingResults, UsedCoefficients,
+};
 
 // The names of faces copied by patterns and mirrors, read by the threads
 // query and by Print Appearance (mitcad#6169).
@@ -822,6 +758,42 @@ pub use document::{
     DEFAULT_PRINT_DETAIL, MAX_PRINT_DEPTH, PRINT_DETAIL, PrintAppearance, PrintAppearanceFaces,
     PrintFaceScope, PrintSmooth,
 };
-// The bundled materials' values against published ones.
+
+// Mating cosmetic threads for the interference check (mitcad#6575).
+pub mod thread_mates;
+pub use document::{BodyThreads, LinkedThreads};
+
+// References kept beside the timeline with the occurrence they were picked
+// at (mitcad#6507).
+mod placed_references;
+
+// Joints of threaded ends (mitcad#6756): the depth, the Gap and whether the
+// threads go together.
+pub mod thread_seat;
+pub use features::mount_thread::{MountThread, MountThreadSide};
+// A threaded end in or on an ordinary body (mitcad#6920).
+mod thread_bore;
+
+// An importer's commands one undo step as they are made, the newest still
+// taken back alone (mitcad#6475, `Document::merge_undo_as_made`).
 #[cfg(test)]
-mod material_values_tests;
+mod merged_undo_6475_tests;
+
+// The Redo steps set aside during an import (mitcad#6674).
+pub use document::RedoAside;
+
+// Ratios entered and shown as percentages (mitcad#6184).
+pub use mitcad_model_base::ratio;
+
+// A material's rubber law, its fit and its estimate (mitcad#6434).
+pub use mitcad_model_leaves::material_rubber;
+// Modeled Threads, an inserted library component's choice (mitcad#6716).
+pub mod modeled_threads;
+
+// The material new designs start with (mitcad#6570).
+pub use document::StartMaterial;
+
+// When components were made and copied, in the timeline (mitcad#6671).
+pub use document::{TimelineEntryKind, TimelineEntryView};
+// A bent board's two shapes: its state and `switch_board`.
+pub use document::{BoardState, Switched};

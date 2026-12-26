@@ -85,7 +85,7 @@ void test_rounding_over_a_hole_in_the_front_is_cut_by_its_wall() {
   const TopoDS_Shape rounded = top_front_rounded(body);
   CHECK(port::valid(rounded));
   if (port::valid(rounded)) {
-    CHECK_NEAR_TOL(port::volume_of(rounded), kBlock - 80.0 * test::kPi - kCorner + corner_in_hole(), 1e-7);
+    CHECK_NEAR(port::volume_of(rounded), kBlock - 80.0 * test::kPi - kCorner + corner_in_hole());
   }
 }
 
@@ -96,7 +96,7 @@ void test_rounding_over_a_hole_in_the_top_is_cut_by_its_wall() {
   const TopoDS_Shape rounded = top_front_rounded(body);
   CHECK(port::valid(rounded));
   if (port::valid(rounded)) {
-    CHECK_NEAR_TOL(port::volume_of(rounded), kBlock - 40.0 * test::kPi - kCorner + corner_in_hole(), 1e-7);
+    CHECK_NEAR(port::volume_of(rounded), kBlock - 40.0 * test::kPi - kCorner + corner_in_hole());
   }
 }
 
@@ -107,7 +107,7 @@ void test_rounding_above_a_hole_is_as_stock() {
   const TopoDS_Shape rounded = top_front_rounded(body);
   CHECK(port::valid(rounded));
   if (port::valid(rounded)) {
-    CHECK_NEAR_TOL(port::volume_of(rounded), kBlock - 80.0 * test::kPi - kCorner, 1e-7);
+    CHECK_NEAR(port::volume_of(rounded), kBlock - 80.0 * test::kPi - kCorner);
     CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
   }
 }

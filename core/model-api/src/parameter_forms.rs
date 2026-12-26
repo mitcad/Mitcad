@@ -8,9 +8,10 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::ApiError;
+use super::configurations::{moves_json, refused_json};
 use super::prelude::*;
 use mitcad_model::configurations::OptionValue;
 use mitcad_model::expr::{DEFAULT_DECIMALS, Parameter, format_value};
@@ -36,9 +37,10 @@ pub(crate) struct FormQuery {
     #[serde(default)]
     library: Option<super::libraries::LibraryInput>,
     /// With `library`: the values to try, as `insert_component`'s
-    /// `parameters`.
-    #[serde(default, deserialize_with = "super::components::option_values")]
-    values: Option<BTreeMap<String, ValueInput>>,
+    /// `parameters`. Of the design's own form (mitcad#6708): the values to
+    /// try, as the `configure` command's `values` (null: the formula).
+    #[serde(default)]
+    values: Option<Map<String, Value>>,
     /// With `component`: values to try instead of its own, as
     /// `set_component_parameters`' `parameters` (null: the row's value).
     #[serde(default, deserialize_with = "super::components::changed_option_values")]
@@ -365,13 +367,31 @@ fn component_form_json(form: &ComponentForm) -> Value {
     value["error"] = json!(form.error);
     value["moves"] = json!(form.moves.iter().map(OptionMove::json).collect::<Vec<_>>());
     value["refused"] = form.refused.as_ref().map_or(Value::Null, BrokenRule::json);
+    // Its threads (mitcad#6716), as the `configure` answers give them.
+    value["threads"] = json!(form.threads.any);
+    value["modeled_threads"] = form.threads.choice_json(form.modeled_threads);
     value
 }
 
-/// The `form` query: of the design, of an inserted component (`component`,
-/// or `occurrence`'s, with `variants`), or of a library's component before
-/// it is inserted (`library` with `values`, and its `library`, `rev` and
-/// `component`).
+/// The design's own form with `values` tried (mitcad#6708), as `configure`
+/// takes them: the form they would give, with the cascade's `moves` and the
+/// rule that refuses them (`refused`, or null). Nothing changes.
+fn tried_form_json<K: Kernel>(
+    doc: &Document<K>,
+    values: &Map<String, Value>,
+) -> Result<Value, ApiError> {
+    let (values, resets) = doc.option_values(values)?;
+    let tried = doc.form_trying(&values, &resets)?;
+    let mut value = form_json(&tried.form);
+    value["moves"] = moves_json(&tried.moves);
+    value["refused"] = refused_json(tried.refused.as_ref());
+    Ok(value)
+}
+
+/// The `form` query: of the design (with `values` tried when given), of an
+/// inserted component (`component`, or `occurrence`'s, with `variants`), or
+/// of a library's component before it is inserted (`library` with `values`,
+/// and its `library`, `rev` and `component`).
 pub(crate) fn query<K: Kernel>(doc: &Document<K>, query: &FormQuery) -> Result<Value, ApiError> {
     if let Some(library) = &query.library {
         if query.component.is_some()
@@ -386,7 +406,13 @@ pub(crate) fn query<K: Kernel>(doc: &Document<K>, query: &FormQuery) -> Result<V
             ));
         }
         let part = library.clone().part();
-        let form = doc.library_form(&part, &query.values.clone().unwrap_or_default())?;
+        let values = match &query.values {
+            Some(values) => super::components::option_values(Value::Object(values.clone()))
+                .map_err(|e| ApiError(format!("form: values: {e}")))?
+                .unwrap_or_default(),
+            None => BTreeMap::new(),
+        };
+        let form = doc.library_form(&part, &values)?;
         let mut value = component_form_json(&form);
         if let Some(record) = &form.library {
             value["library"] = json!(record.library);
@@ -395,10 +421,10 @@ pub(crate) fn query<K: Kernel>(doc: &Document<K>, query: &FormQuery) -> Result<V
         }
         return Ok(value);
     }
-    if query.values.is_some() {
+    if query.values.is_some() && (query.component.is_some() || query.occurrence.is_some()) {
         return Err(ApiError(
-            "form: values are tried on a library's component (library); an inserted \
-             component's are tried with parameters"
+            "form: values are tried on the design's own form or a library's component \
+             (library); an inserted component's are tried with parameters"
                 .to_owned(),
         ));
     }
@@ -414,11 +440,14 @@ pub(crate) fn query<K: Kernel>(doc: &Document<K>, query: &FormQuery) -> Result<V
         if !query.parameters.is_empty() || query.config.is_some() {
             return Err(ApiError(
                 "form: parameters and config are tried on an inserted component (component); \
-                 the design's own values are set with configure"
+                 the design's own form takes values"
                     .to_owned(),
             ));
         }
-        return Ok(form_json(&doc.form()));
+        return match &query.values {
+            Some(values) => tried_form_json(doc, values),
+            None => Ok(form_json(&doc.form())),
+        };
     };
     let form = doc.component_form_trying(component, &query.parameters, query.config.as_deref())?;
     let mut value = component_form_json(&form);

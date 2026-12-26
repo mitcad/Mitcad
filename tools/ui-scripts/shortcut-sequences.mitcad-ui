@@ -10,11 +10,13 @@
 #      and writes it (the paper File › Print remembers: A4), and Print…
 #      prints the same pages (MITCAD_TEST_PRINT_PDF in place of the
 #      system's dialog).
-#   4. E, X for the overview: OK says that E (Extrude) is the start of
-#      E, X and selects the overview's row; nothing is saved.
+#   4. E, X, C for the overview: OK says that E (Extrude) is the start of
+#      E, X, C and selects the overview's row; nothing is saved.
 #   5. G, R for 2-Point Rectangle and G, R, R for 2-Point Rounded
-#      Rectangle, both sketch commands (mitcad#2900): no clash, OK saves
-#      them; shortcut-sequences-wait.mitcad-ui uses them after a restart.
+#      Rectangle, both sketch commands (mitcad#2900), and D, F for Sketch
+#      Fillet beside Sketch Dimension's default D (mitcad#6711): no clash,
+#      OK saves them; shortcut-sequences-wait.mitcad-ui uses them after a
+#      restart.
 # Run by tools/ui-shortcut-sequences-test.sh (Linux),
 # tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
 # tools/ui-macos-shortcut-sequences-test.sh (macOS), which give the folder
@@ -108,7 +110,7 @@ key Escape
 expect-dialog-gone '^Keyboard and Mouse Overview$'
 focus-main
 
-# 4. E, X clashes with Extrude's E: OK says so and selects the row.
+# 4. E, X, C clashes with Extrude's E: OK says so and selects the row.
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
@@ -118,16 +120,17 @@ key Down
 wait-log '^Keyboard Shortcuts row: Keyboard and Mouse Overview \| [^|]+ \| G, L$'
 key Return
 wait-log '^Keyboard Shortcuts recording: Keyboard and Mouse Overview \| '
-key e x Return
-wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = E, X$'
+key e x c
+# The third key ends the recording.
+wait-log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| [^|]+ = E, X, C$'
 focus-widget shortcutSearch
 key Return
-wait-log '^Keyboard Shortcuts conflict: E \(Extrude\) is the start of E, X \(Keyboard and Mouse Overview\) .+[.] Change one of them[.]$'
+wait-log '^Keyboard Shortcuts conflict: E \(Extrude\) is the start of E, X, C \(Keyboard and Mouse Overview\) .+[.] Change one of them[.]$'
 wait-log '^Keyboard Shortcuts conflict at: Keyboard and Mouse Overview \| '
 # The message, then the window again. The message is titled as the
 # window, but macOS drops a message box's title: it is found by its text
 # there (the driver prefers the active modal window among the matches).
-focus-dialog '^Keyboard Shortcuts$|^E \(Extrude\) is the start of E, X '
+focus-dialog '^Keyboard Shortcuts$|^E \(Extrude\) is the start of E, X, C '
 button '^OK$'
 wait-idle
 focus-dialog '^Keyboard Shortcuts$'
@@ -137,7 +140,9 @@ focus-main
 expect-no-log '^Keyboard Shortcuts saved$'
 
 # 5. G, R and G, R, R for the two rectangle commands of a sketch: the
-#    two-key one starts the three-key one, which is allowed (mitcad#2900).
+#    two-key one starts the three-key one, which is allowed (mitcad#2900);
+#    D, F for Sketch Fillet, which Sketch Dimension's D starts, too
+#    (mitcad#6711).
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
@@ -159,6 +164,15 @@ wait-log '^Keyboard Shortcuts recording: 2-Point Rounded Rectangle \| '
 key g r r
 # The third key ends the recording.
 wait-log '^Keyboard Shortcuts key: 2-Point Rounded Rectangle \| [^|]+ = G, R, R$'
+focus-widget shortcutSearch
+key Ctrl+a
+type "Sketch Fillet"
+key Down
+wait-log '^Keyboard Shortcuts row: Sketch Fillet \| [^|]+ \| \(none\)$'
+key Return
+wait-log '^Keyboard Shortcuts recording: Sketch Fillet \| '
+key d f Return
+wait-log '^Keyboard Shortcuts key: Sketch Fillet \| [^|]+ = D, F$'
 mark
 focus-widget shortcutSearch
 key Return

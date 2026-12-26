@@ -11,6 +11,7 @@
 #include <QtLogging>
 
 #include "OcctViewer.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/Icons.hpp"
 #include "framework/TestSync.hpp"
 #include "render/RenderImagePanel.hpp"
@@ -83,6 +84,9 @@ void RenderImageDialog::reject() {
 }
 
 void RenderImageDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

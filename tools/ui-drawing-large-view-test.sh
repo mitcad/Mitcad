@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/browser/DocumentHost.hpp app/framework/DocumentSession.cpp
 # check-all sources: app/framework/TestDriver.cpp app/MainWindowJobs.cpp tools/cli
-# check-all sources: core/model-api/src/drawings.rs core/ffi/src/kernel/mod.rs core/ffi/src/kernel/abandon.rs
+# check-all sources: core/model-api/src/drawings.rs core/ffi-kernel/src/kernel/mod.rs core/ffi-kernel/src/kernel/abandon.rs
 # check-all sources: tools/ui-scripts/drawing-large-view.mitcad-ui tools/ui-scripts/drawing-large-view.json
 # A large design's drawing (mitcad#1997, GitHub #425) through the real UI,
 # the shared input script tools/ui-scripts/drawing-large-view.mitcad-ui

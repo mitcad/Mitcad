@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/HoleCommands.cpp core/model/src/document/thread_fit.rs tools/cli
+# check-all sources: app/commands/HoleCommands.cpp core/model-commands/src/document/thread_fit.rs tools/cli
 # The Thread panel's fit of a hole too small for the thread (mitcad#1632)
 # in the build VM, as tools/ui-thread-fit-test.sh on Linux: the shared
 # steps tools/ui-scripts/thread-fit.mitcad-ui on the design that mitcad-cli

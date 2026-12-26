@@ -27,12 +27,18 @@ made one of three ways:
   z = 0, end B at z = L);
 - solid: the source's solids as a base feature, moved to Mitcad's
   coordinates with `place`;
-- model: no source; the design is built from `dimensions` (a plate, an
+- model: no source; the design is built from `dimensions` (a machine
+  element of standard_parts.py: a bearing, shaft support, rail, gear, belt,
+  pulley and the like, mitcad#6750; a plate, an
   angle, a rod with a cosmetic thread, a timber board (plain, or profiled: tongue and
   groove, shiplap, feather-edge, deck; mitcad#477), a wood screw or
   nail, a joist hanger, a post base, a round or square steel tube) for
   sheets, plates, shafts, screws, the timber parts (mitcad#478) and the
   steel tubes (mitcad#873) sold without a CAD file.
+
+A part whose entry has `checked` gives its supplier's article numbers in
+the manifest as `supplier_parts` of its rows, its supplier one of the
+library's `suppliers` (SUPPLIERS).
 
 Mount frames are joint origins named mount:<name>: found from a profile's
 section ({"auto": "profile"}) or listed. The supplier's files are read
@@ -48,6 +54,7 @@ section's curves, the profile regions' keys).
 import argparse
 import base64
 import copy
+import functools
 import glob
 import json
 import math
@@ -67,6 +74,7 @@ import library_tags  # noqa: E402
 import connector_holes  # noqa: E402
 import library_keep  # noqa: E402
 import library_manifest  # noqa: E402
+import standard_parts  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
@@ -79,6 +87,9 @@ PROTOCOL = "2025-11-25"
 # names one (`density`, kg/m3): its `build.material` then (part_build).
 ALUMINIUM = 2.7e-6
 MAKES = ("section", "solid", "model")
+# The suppliers whose article numbers the rows list (`checked`, the date a
+# number was read; docs/libraries.md, "Standards and suppliers of rows").
+SUPPLIERS = [{"id": "motedis", "name": "Motedis", "url": "https://www.motedis.com"}]
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -1091,6 +1102,7 @@ def build_cut_part(ctx, mcp, entry, build, curves, face_areas, source_length, ho
             density = density_of(entry)
             per_mm3 = ALUMINIUM if density is None else density * 1e-9
             build.setdefault("mass_per_metre", f"{per_length * 1000 * per_mm3:.3f} kg")
+        part_threads(mcp, document, entry, parameter)
         finish_design(mcp, document, entry)
         return save(ctx, mcp, document, entry), {"kind": "section", "curves": curves}
     finally:
@@ -1169,6 +1181,7 @@ def make_solid(ctx, mcp, entry, build):
         # The source's colours are not Mitcad's appearances; a fastener's
         # finish (mitcad#526) is.
         solid_screw_thread(mcp, document, entry)
+        part_threads(mcp, document, entry)
         set_appearance(mcp, document, entry)
         finish_design(mcp, document, entry)
         return save(ctx, mcp, document, entry), {"kind": "solid"}
@@ -1219,13 +1232,31 @@ def wood_screw_dress(mcp, document, entry, shank, head_uid, head, dk, length, d,
     try_feature(mcp, document, entry, {"cmd": "add_feature", "name": "Head rounding", "def": {
         "type": "fillet", "body": body, "edges": [f"E{{{head_uid}:bottom|{head_uid}:side0}}"],
         "radius": f"0.08 * {dk}"}})
-    # The tip's chamfer follows a row's diameter (the thread's designation
-    # is the default row's): about a forming thread's minor diameter.
-    command = previews.thread_command([{"body": body, "face": f"{shank}:side0"}], previews.forming_thread(diameter),
-                                      None if head == "pan" else f"0.6 * {length}",
-                                      chamfer_diameter=f"0.58 * {d}")
-    if try_feature(mcp, document, entry, command):
-        keep_thread(entry, command)
+    # The tip's chamfer follows a row's diameter: about a forming thread's
+    # minor diameter. The size is the table's, so each size has a feature of
+    # its own, left out where the diameter is another one's (mitcad#6716).
+    own = previews.forming_thread(diameter)["designation"]
+    diameters = {}
+    for row in entry.get("rows") or []:
+        value = (row.get("values") or {}).get(d)
+        if value is not None:
+            value = length_of(value, f"{entry['id']}: {d}")
+            diameters.setdefault(previews.forming_thread(value)["designation"], set()).add(mm(value))
+    # The default row's last: the others are made on the shank as it is,
+    # without its chamfer.
+    diameters[own] = diameters.pop(own, set()) | {mm(diameter)}
+    for size, values in diameters.items():
+        command = previews.thread_command([{"body": body, "face": f"{shank}:side0"}],
+                                          {"standard": "forming_screw", "designation": size},
+                                          None if head == "pan" else f"0.6 * {length}",
+                                          name="Thread" if size == own else f"Thread {size}",
+                                          chamfer_diameter=f"0.58 * {d}")
+        uid = try_feature(mcp, document, entry, command)
+        if uid and len(diameters) > 1:
+            mcp.command(document, {"cmd": "suppress_feature", "uid": uid,
+                                   "expression": " and ".join(f"{d} <> {value}" for value in sorted(values))})
+        if uid and size == own:
+            keep_thread(entry, command)
 
 
 def solid_screw_thread(mcp, document, entry):
@@ -1236,14 +1267,11 @@ def solid_screw_thread(mcp, document, entry):
     of that diameter. A part whose solid has its thread modelled (`"thread":
     "source"`: a shank of thread rings, no plain cylinder) keeps that one
     (mitcad#901)."""
-    category = str(entry.get("category") or "").lower()
-    if "screw" not in category and "screw" not in entry["name"].lower():
-        return
     if entry.get("thread") == "source":
         print(f"{entry['id']}: the thread is the source's own", flush=True)
         return
-    found = re.search(r"\b[MS](\d+(?:\.\d+)?)x\d", entry["name"])
-    if not found:
+    found = is_named_screw(entry)
+    if not found or entry.get("threads"):
         return
     diameter = float(found.group(1))
     faces = []
@@ -1265,6 +1293,181 @@ def solid_screw_thread(mcp, document, entry):
     command = previews.thread_command(faces, previews.metric_thread(diameter))
     if try_feature(mcp, document, entry, command):
         keep_thread(entry, command)
+
+
+# ---------------------------------------------------------------------
+# The threads of parts made from the supplier's files (mitcad#6716): a
+# group file's `threads` names each thread a part has in reality, and its
+# hole or shank is found in the solid by its diameter. `threads` is a list
+# of
+#
+#     {"designation": "M6"}                       holes tapped M6
+#     {"designation": "M5", "external": true}     a screw's or a stud's shank
+#     {"designation": "M6", "by": "Thread"}       the solid's size is M6; each
+#                                                 row's is its option Thread
+#     {"designation": "M4", "diameter": 4}        drawn with 4 mm holes
+#     {"designation": "M8", "diameter": 8.8, "through": true}
+#                                                 along a cut-to-length part
+#
+# A part whose solid has its thread's turns says `"thread": "source"`, and
+# one whose name speaks of a thread it has not says why in `no_thread`.
+
+THREAD_TABLE = os.path.join(HERE, "..", "..", "core", "model-leaves", "data", "threads.json")
+# What a name says of a thread: `M6`, `TR 8x1,5`, a nut, a screw, a bolt
+# (not a bolt's hole).
+THREAD_WORDS = re.compile(r"\b(?:thread\w*|t?-?nuts?|screws?|bolts?(?! hole)|spindle|M\d+(?:x\d+)*|tr ?\d[\dx.,p]*)\b",
+                          re.IGNORECASE)
+NAMED_SCREW = re.compile(r"\b[MS](\d+(?:\.\d+)?)x\d")
+
+
+@functools.lru_cache(maxsize=None)
+def pitches_of(standard):
+    """The pitches of each size of a standard of the thread table, the
+    coarse or preferred one first."""
+    with open(THREAD_TABLE, encoding="utf-8") as f:
+        return {float(size["d"]): [float(p) for p in size["pitches"]] for size in json.load(f)[standard]["sizes"]}
+
+
+def thread_size(designation):
+    """(the thread feature's size, major diameter, pitch, minor diameter) of
+    a metric (`M6`, `M10x1.25`) or a trapezoidal (`Tr8x1.5`) designation; a
+    size that the thread table lacks is a custom one of its name."""
+    found = re.fullmatch(r"(M|Tr)(\d+(?:\.\d+)?)(?:x(\d+(?:\.\d+)?))?", designation)
+    standard = "trapezoidal" if found and found.group(1) == "Tr" else "iso_metric"
+    major = float(found.group(2)) if found else None
+    listed = pitches_of(standard).get(major) or []
+    pitch = float(found.group(3)) if found and found.group(3) else listed[0] if listed else None
+    if not pitch:
+        raise PartError(f"the thread {designation} is no metric or trapezoidal size")
+    size = {"standard": standard, "designation": designation}
+    if pitch not in listed:
+        size = {"standard": "custom", "custom": {"major": mm(major), "pitch": mm(pitch), "basis": standard,
+                                                 "designation": designation}}
+    return size, major, pitch, major - (pitch if standard == "trapezoidal" else previews.MINOR_PITCHES * pitch)
+
+
+def is_named_screw(entry):
+    """A screw made from its solid, its size in its name (`M8x20`)."""
+    category = str(entry.get("category") or "").lower()
+    return ("screw" in category or "screw" in entry["name"].lower()) and NAMED_SCREW.search(entry["name"])
+
+
+def has_thread(entry):
+    """Whether the part gets a thread feature, or has its thread's turns in
+    its solid."""
+    dimensions = entry.get("dimensions") or {}
+    wood = ((entry.get("build") or {}).get("wood") or {}).get("kind") == "screw"
+    return bool(entry.get("threads") or entry.get("thread") == "source" or dimensions.get("thread") or wood
+                or previews.thread_commands(entry.get("commands") or [])
+                or (entry["make"] == "model" and standard_parts.threaded(dimensions))
+                or (entry["make"] == "solid" and is_named_screw(entry)))
+
+
+def unthreaded(entries):
+    """The parts whose name speaks of a thread that they neither have nor
+    say why they have not (`no_thread`)."""
+    return [entry["id"] for entry in entries
+            if THREAD_WORDS.search(entry["name"]) and not has_thread(entry) and not entry.get("no_thread")]
+
+
+def cylinders(mcp, document):
+    """The design's round faces, those of one cylinder together (a hole
+    stored as two halves): {body, faces, radius, axis, middle, length,
+    whole}. `whole`: they go round, a rounded corner does not."""
+    out = []
+    for body in mcp.query(document, {"query": "bodies"}):
+        listed = mcp.query(document, {"query": "faces", "body": body["uid"], "geometry": True,
+                                      "surface": "cylinder"}) or {}
+        for face in listed.get("faces") or []:
+            box, axis, radius = face.get("bbox"), face.get("axis"), face.get("radius")
+            if not box or not axis or not radius or not face.get("names"):
+                continue
+            along = max(range(3), key=lambda i: abs(axis[i]))
+            across = 2 * radius * math.sqrt(max(0.0, 1 - axis[along] ** 2))
+            length = (box["max"][along] - box["min"][along] - across) / abs(axis[along])
+            if length <= 1e-3:
+                continue
+            one = next((c for c in out if c["body"] == body["uid"] and abs(c["radius"] - radius) < 1e-3
+                        and abs(c["length"] - length) < 0.01
+                        and all(abs(a - b) < 0.01 for a, b in zip((*c["axis"], *c["middle"]),
+                                                                  (*axis, *face["origin"])))), None)
+            if one is None:
+                one = {"body": body["uid"], "faces": [], "radius": radius, "axis": axis, "middle": face["origin"],
+                       "length": length, "area": 0.0}
+                out.append(one)
+            one["faces"].append(face["names"][0])
+            one["area"] += face.get("area") or 0.0
+    for one in out:
+        one["whole"] = one["area"] > 0.6 * 2 * math.pi * one["radius"] * one["length"]
+    return out
+
+
+def rebored(mcp, document, entry, hole, diameter, bore, number=""):
+    """The hole filled and bored again to `bore` (an expression); the uid of
+    its new bore, None when it cannot be made. `diameter`: the filling's."""
+    axis, length = hole["axis"], hole["length"]
+    if "plane" in hole:
+        plane = hole["plane"]
+    else:
+        side = [1.0, 0.0, 0.0] if abs(axis[0]) < 0.9 else [0.0, 1.0, 0.0]
+        plane = {"origin": [hole["middle"][i] - axis[i] * length / 2 for i in range(3)], "normal": axis,
+                 "x_axis": unit(cross(axis, side), "a hole's side")}
+    uid = None
+    for name, size, operation in (("Hole filled", diameter, "join"), ("Thread hole", bore, "cut")):
+        uid = try_feature(mcp, document, entry, {"cmd": "add_feature", "name": f"{name}{number}", "def": {
+            "type": "cylinder", "plane": plane, "center": [0, 0], "diameter": size, "height": length,
+            "operation": operation, "participants": [hole["body"]]}})
+        if uid is None:
+            return None
+    return uid
+
+
+def part_threads(mcp, document, entry, length=None):
+    """The cosmetic threads of the entry's `threads`. A hole that the file
+    draws at another size than the thread's bore, as two halves, or for one
+    row of several is filled and bored again at the thread's minor diameter;
+    with `by` the bore and the thread follow the row. `length`: a
+    cut-to-length part's length parameter."""
+    for n, spec in enumerate(entry.get("threads") or []):
+        name = "Thread" if n == 0 else f"Thread {n + 1}"
+        size, major, pitch, minor = thread_size(spec["designation"])
+        drawn, outside, option = spec.get("diameter"), bool(spec.get("external")), spec.get("by")
+        if spec.get("through"):
+            body = mcp.query(document, {"query": "bodies"})[0]["uid"]
+            holes = [{"body": body, "faces": [], "axis": [0, 0, 1], "length": length, "plane": "xy",
+                      "radius": drawn / 2}]
+        else:
+            low, high = ((drawn, drawn) if drawn else (major, major) if outside else (minor, minor + pitch / 4))
+            holes = [c for c in cylinders(mcp, document)
+                     if c["whole"] and low - 0.03 <= 2 * c["radius"] <= high + 0.03]
+        if not holes:
+            previews.warn(f"{entry['id']}: no {'shank' if outside else 'hole'} for its thread {spec['designation']}")
+            continue
+        fits = all(len(h["faces"]) == 1 and 2 * h["radius"] < major
+                   and 2 * h["radius"] - minor <= pitch / 4 + 0.5 for h in holes)
+        if outside or (fits and not option):
+            faces = [{"body": h["body"], "face": f} for h in holes for f in h["faces"]]
+        else:
+            bore = mm(round(minor, 4))
+            if option:
+                bore, size = previews.minor_diameter(), previews.row_thread()
+                row_sizes = {row["name"]: thread_size(row["select"][option])[1:3] for row in entry["rows"]}
+                for row in entry["rows"]:
+                    d, p = row_sizes[row["name"]]
+                    row["values"] = dict(row.get("values") or {}, d=mm(d), P=mm(p))
+                default = row_sizes[entry.get("default") or entry["rows"][0]["name"]]
+                for parameter, value, comment in (("d", default[0], "Nominal thread diameter"),
+                                                  ("P", default[1], "Thread pitch")):
+                    mcp.command(document, {"cmd": "add_parameter", "name": parameter, "expression": mm(value),
+                                           "comment": comment})
+            bores = [rebored(mcp, document, entry, h, mm(round(2 * h["radius"], 4)), bore,
+                             f" {i}" if len(holes) > 1 else "") for i, h in enumerate(holes, 1)]
+            if None in bores:
+                continue
+            faces = [{"body": h["body"], "face": f"{uid}:side0"} for h, uid in zip(holes, bores)]
+        command = previews.thread_command(faces, size, name=name, inside=not outside)
+        if try_feature(mcp, document, entry, command):
+            keep_thread(entry, command)
 
 
 # ---------------------------------------------------------------------
@@ -2221,7 +2424,10 @@ def make_model(ctx, mcp, entry, build):
     others), each size a parameter's name, centred on XY: the outside
     extruded by the length along +Z, the bore cut along all of it
     (TUBE_SHAPES, tube_start); a square or rectangular tube's ends and
-    four face frames, a round tube's ends and `axis`."""
+    four face frames, a round tube's ends and `axis`.
+
+    The machine elements (mitcad#6750) are the kinds of
+    standard_parts.SHAPES, each drawn by its function there."""
     dimensions = entry.get("dimensions") or {}
     if not isinstance(dimensions, dict):
         fail(f"{entry['id']}: dimensions is no object")
@@ -2234,10 +2440,14 @@ def make_model(ctx, mcp, entry, build):
               "bracket": ("legs", "width", "thickness"),
               "hanger": ("width", "height", "hanger_height", "depth", "flange", "thickness"),
               "post_base": ("width", "height", "plate", "plate_thickness", "side", "thickness"),
-              **TUBE_SHAPES}.get(shape)
+              **TUBE_SHAPES,
+              **{name: sizes for name, (_, sizes) in standard_parts.SHAPES.items()}}.get(shape)
+    if shape in standard_parts.SHAPES:
+        dimensions = element_dimensions(entry, dimensions)
     if needed is None:
         fail(f"{entry['id']}: dimensions.shape '{shape}' is none of plate, angle, rod, none, board, fastener, "
-             "sheet, bracket, hanger, post_base, round_tube, square_tube, rect_tube")
+             "sheet, bracket, hanger, post_base, round_tube, square_tube, rect_tube, "
+             f"{', '.join(standard_parts.SHAPES)}")
     missing = [n for n in needed if n not in dimensions]
     if missing:
         fail(f"{entry['id']}: the {shape} needs dimensions.{', dimensions.'.join(missing)}")
@@ -2266,7 +2476,7 @@ def make_model(ctx, mcp, entry, build):
     elif entry.get("typed") is not None:
         fail(f"{entry['id']}: typed sizes are a square or rectangular tube's")
     document = mcp.create()
-    dress = None
+    dress = piece = None
     try:
         names = set()
         for name, value in parameters.items():
@@ -2304,7 +2514,13 @@ def make_model(ctx, mcp, entry, build):
         # The frames that are mount frames too (mitcad#1197): by name, the
         # joint origin's `mount` (a fastener's axis, for Place Component).
         mounted = {}
-        if shape == "plate":
+        if shape in standard_parts.SHAPES:
+            try:
+                for command in standard_parts.draw(mcp, document, dimensions).threads:
+                    keep_thread(entry, command)
+            except standard_parts.ShapeError as e:
+                raise PartError(str(e))
+        elif shape == "plate":
             w = size(dimensions["width"], "W")
             t = size(dimensions["thickness"], "T")
             length = size(dimensions["length"], "L")
@@ -2330,9 +2546,16 @@ def make_model(ctx, mcp, entry, build):
                 body = mcp.query(document, {"query": "bodies"})[0]["uid"]
                 size_of = {key: thread[key] for key in ("standard", "designation", "class", "right_handed")
                            if key in thread}
-                mcp.add(document, {"cmd": "add_feature", "name": "Thread", "def": {
+                command = {"cmd": "add_feature", "name": "Thread", "def": {
                     "type": "thread", "faces": [{"body": body, "face": f"{rod}:side0"}], "thread": size_of,
-                    "modeled": False}})
+                    "modeled": False}}
+                mcp.add(document, command)
+                keep_thread(entry, command)
+                # A piece of the rod in the picture: its stock length is
+                # some hundred diameters, and its shortest may be longer.
+                piece = 3 * value_of(dimensions["diameter"], parameters)
+                entry["_picture"] = [{"cmd": "set_parameter", "name": length,
+                                      "expression": mm(piece), "min": "", "max": ""}]
                 threads = mcp.query(document, {"query": "threads"}) or []
                 if len(threads) != 1:
                     raise PartError(f"the rod's thread {thread['designation']} is not listed "
@@ -2504,6 +2727,8 @@ def make_model(ctx, mcp, entry, build):
                 "center": [0, 0], "diameter": hole["diameter"], "height": -hole["depth"], "operation": "cut"}})
         for command in entry.get("commands") or []:
             mcp.command(document, command)
+        for command in previews.thread_commands(entry.get("commands") or []):
+            keep_thread(entry, command)
         if not mcp.query(document, {"query": "bodies"}):
             raise PartError("the model makes no body")
         listed = (entry.get("frames") or default_frames) + [
@@ -2524,9 +2749,75 @@ def make_model(ctx, mcp, entry, build):
             tube_checked(mcp, document, entry, dimensions, parameters, sharp, rounded)
         if typed_builds:
             typed_checked(mcp, document, entry, dimensions)
-        return save(ctx, mcp, document, entry), {"kind": "model"}
+        made = {"kind": "model"}
+        view = element_view(entry, dimensions, mcp.query(document, {"query": "bodies", "properties": True}),
+                            piece)
+        if view:
+            made["view"] = view
+        return save(ctx, mcp, document, entry), made
     finally:
         mcp.close(document)
+
+
+def element_dimensions(entry, dimensions):
+    """A machine element's `dimensions` with what its `build.length` says
+    already: the pitch of a rail's holes, and the longest piece."""
+    length = (entry.get("build") or {}).get("length")
+    if not isinstance(length, dict):
+        return dimensions
+    filled = dict(dimensions)
+    try:
+        if length.get("max") is not None:
+            filled.setdefault("longest", length_of(length["max"], f"{entry['id']}: build.length.max"))
+        for key in ("first", "distance"):
+            if key in (length.get("pitch") or {}):
+                filled.setdefault(key, length_of(length["pitch"][key], f"{entry['id']}: build.length.pitch.{key}"))
+    except PartError as e:
+        fail(str(e))
+    return filled
+
+
+# How a part longer than this many times its next size is shown: only a
+# piece of it, this many times that size long, at its end (a whole rail is a
+# thin line in a tile).
+LONG_PART, LONG_PIECE = 5.0, 3.2
+
+
+def element_view(entry, dimensions, bodies, piece=None):
+    """The preview's view of a machine element, or of a part whose
+    `preview` names the direction it is seen `from`: `add_named_view`'s
+    fields. The kind's own up is up (standard_parts.VIEWS, in the kind's
+    coordinates; `preview.from` and `preview.up` are in the design's)."""
+    setup = entry.get("preview") if isinstance(entry.get("preview"), dict) else {}
+    seen, up = setup.get("from"), setup.get("up")
+    if seen is None:
+        if dimensions.get("shape") not in standard_parts.SHAPES:
+            return None
+        seen, up = standard_parts.view(dimensions)
+    look = unit([-float(v) for v in seen], f"{entry['id']}: preview.from")
+    right = unit(cross(look, up or [0, 0, 1]), f"{entry['id']}: preview.up")
+    up = cross(right, look)
+    boxes = [body["bbox"] for body in bodies if body.get("bbox")]
+    low = [min(box["min"][i] for box in boxes) for i in range(3)]
+    high = [max(box["max"][i] for box in boxes) for i in range(3)]
+    if piece:
+        # The rod's picture shows a piece of it (preview).
+        high[2] = low[2] + piece
+    sizes = [high[i] - low[i] for i in range(3)]
+    order = sorted(range(3), key=lambda i: sizes[i])
+    longest, second = order[2], sizes[order[1]]
+    if sizes[longest] > LONG_PART * second:
+        # The end nearer the eye.
+        if look[longest] < 0:
+            low[longest] = high[longest] - LONG_PIECE * second
+        else:
+            high[longest] = low[longest] + LONG_PIECE * second
+    target = [(low[i] + high[i]) / 2 for i in range(3)]
+    corners = [[(low, high)[(k >> i) & 1][i] - target[i] for i in range(3)] for k in range(8)]
+    across = max(abs(dot(corner, axis)) for corner in corners for axis in (right, up))
+    distance = 4 * math.sqrt(sum(size * size for size in sizes))
+    return {"eye": [target[i] - look[i] * distance for i in range(3)], "target": target, "up": up,
+            "perspective": False, "height": 2 * across * 1.1}
 
 
 def length_limits(entry, length):
@@ -2909,12 +3200,35 @@ def box_preview(low, high):
     return png(SIZE, SIZE, raster(polygons))
 
 
-def preview(ctx, design, made, mcp_bounds, part_id):
+def preview(ctx, mcp, design, made, mcp_bounds, entry):
+    part_id = entry["id"]
     if made["kind"] == "section":
         return section_preview(made["curves"])
     if ctx.render:
-        target = design + ".png"
-        result = run([ctx.cli, "render", design, "-o", target, "--view", "iso", "--size", f"{SIZE}x{SIZE}",
+        target, view = design + ".png", "iso"
+        if made.get("view"):
+            # Its own view, added to a copy.
+            view, name = "Preview", f"view-{part_id}.mitcad"
+            document = mcp.open(os.path.relpath(design, ctx.scratch).replace("\\", "/"))
+            try:
+                # A short piece of a rod, and the threads cut: a cosmetic
+                # thread is not in a rendered picture.
+                for command in entry.get("_picture") or []:
+                    mcp.command(document, command)
+                commands, names, missing = previews.modelling(
+                    {"timeline": mcp.query(document, {"query": "timeline"})}, entry.get("_threads"))
+                for command in commands:
+                    mcp.command(document, command)
+                missing += previews.failed_features(
+                    {"timeline": mcp.query(document, {"query": "timeline"})}, names)
+                if missing:
+                    previews.warn(f"{part_id}: rendered without its thread ({'; '.join(missing)})")
+                mcp.command(document, dict(made["view"], cmd="add_named_view", name=view, replace=True))
+                mcp.save(document, name)
+            finally:
+                mcp.close(document)
+            design = os.path.join(ctx.scratch, name)
+        result = run([ctx.cli, "render", design, "-o", target, "--view", view, "--size", f"{SIZE}x{SIZE}",
                       "--samples", "16", "--time-limit", "30"] + previews.worker_arguments(ctx.worker),
                      check=False)
         if result.returncode == 0 and os.path.isfile(target) and os.path.getsize(target) <= 512 << 10:
@@ -3289,6 +3603,28 @@ def expand_sizes(entry, group):
         fail(f"{what}: the default {entry['default']} is no row of its sizes")
 
 
+def check_threads(entry, group):
+    """A part's `threads` (part_threads) as the group file gives them."""
+    what = f"{group}: {entry['id']}: threads"
+    known = {"designation", "external", "by", "diameter", "through"}
+    if entry["make"] == "model" or not isinstance(entry["threads"], list) or not entry["threads"]:
+        fail(f"{what} is a list of the threads of a part made from its source")
+    for spec in entry["threads"]:
+        if not isinstance(spec, dict) or not isinstance(spec.get("designation"), str) or set(spec) - known:
+            fail(f"{what}: {spec} has a designation, and of {', '.join(sorted(known))} what it needs")
+        rows = entry.get("rows") or []
+        try:
+            thread_size(spec["designation"])
+            for row in rows if spec.get("by") else []:
+                thread_size((row.get("select") or {}).get(spec["by"]) or "")
+        except PartError as e:
+            fail(f"{what}: {e}")
+        if spec.get("by") and (not rows or spec.get("external") or len(entry["threads"]) > 1):
+            fail(f"{what}: `by` is the option of the rows whose only thread, an inside one, it is")
+        if spec.get("through") and (entry["make"] != "section" or not spec.get("diameter")):
+            fail(f"{what}: `through` is a cut-to-length part's hole with its `diameter`")
+
+
 def read_groups(folder, only):
     files = sorted(glob.glob(os.path.join(folder, "*.json")))
     if not files:
@@ -3345,6 +3681,12 @@ def read_groups(folder, only):
                     fail(f"{name}: {entry['id']}: no_material is the reason the part has no material, a text")
                 if isinstance((entry.get("build") or {}).get("material"), dict):
                     fail(f"{name}: {entry['id']}: a part with a build material has no no_material")
+            if "no_standard" in entry:
+                if not isinstance(entry["no_standard"], str) or not entry["no_standard"].strip():
+                    fail(f"{name}: {entry['id']}: no_standard is the reason the part has no standard, a text")
+                if entry.get("standard"):
+                    fail(f"{name}: {entry['id']}: a part with a standard has no no_standard")
+            check_articles(entry, name)
             if "sizes" in entry:
                 expand_sizes(entry, name)
             for row in entry.get("rows") or []:
@@ -3352,11 +3694,43 @@ def read_groups(folder, only):
                     fail(f"{name}: {entry['id']}: the source of row {row.get('name')} is no path")
                 if isinstance(row, dict) and "build" in row and not isinstance(row["build"], dict):
                     fail(f"{name}: {entry['id']}: the build of row {row.get('name')} is no object")
+            if "threads" in entry:
+                check_threads(entry, name)
+            if "no_thread" in entry and (not isinstance(entry["no_thread"], str) or not entry["no_thread"].strip()
+                                         or has_thread(entry)):
+                fail(f"{name}: {entry['id']}: no_thread is the reason the part has no thread, a text, on a part "
+                     "without one")
             seen.add(entry["id"])
             entry["_group"] = name
             if not only or entry["id"] in only:
                 entries.append(entry)
     return entries, categories, left_out
+
+
+def check_articles(entry, group):
+    """A part with `checked` (the date its article numbers were read) names
+    one of SUPPLIERS, and has each number on a row."""
+    if "checked" not in entry:
+        return
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(entry["checked"])):
+        fail(f"{group}: {entry['id']}: checked is a date, YYYY-MM-DD")
+    if entry.get("supplier") not in [s["name"] for s in SUPPLIERS]:
+        fail(f"{group}: {entry['id']}: checked is of the articles of a supplier of "
+             f"{', '.join(s['name'] for s in SUPPLIERS)}")
+    numbers = [row.get("part_number") for row in entry.get("rows") or [] if isinstance(row, dict)]
+    if not any(numbers) or (entry.get("part_number") and entry["part_number"] not in numbers):
+        fail(f"{group}: {entry['id']}: checked, but no row has its article number")
+
+
+def supplier_rows(entry):
+    """The manifest's `rows` block of a part with `checked`: each row's
+    article of its supplier."""
+    if "checked" not in entry:
+        return {}
+    supplier = next(s["id"] for s in SUPPLIERS if s["name"] == entry["supplier"])
+    return {row["name"]: {"supplier_parts": [{"supplier": supplier, "part_number": row["part_number"],
+                                              "checked": row.get("checked", entry["checked"])}]}
+            for row in entry.get("rows") or [] if row.get("part_number")}
 
 
 def category_name(category, categories):
@@ -3440,7 +3814,12 @@ def sources_text(components, entries, left_out=()):
              "cross-section of the supplier's CAD file extruded by its length; a connector,",
              "nut or other part keeps the solids of the supplier's CAD file; sheets and",
              "plates sold without a CAD file are modelled from the dimensions the supplier",
-             "gives. Each part names its supplier and part number, so that it can be",
+             "gives. The machine elements (bearings, shaft supports, guide rails and",
+             "carriages, gears, racks, belts, pulleys, screws and shafts) are drawn from the",
+             "standards and published dimensions named with each, not from a CAD file: the",
+             "fitting dimensions are those, the body round them is MitCad's own plain shape.",
+             "A dimension that no second source confirms is named with its part.",
+             "Each part names its supplier and part number, so that it can be",
              "bought. Check critical dimensions against the supplier's data. The timber",
              "parts and the steel tubes name no supplier: their sizes come from the",
              "standards and tables named below.", ""]
@@ -3448,9 +3827,11 @@ def sources_text(components, entries, left_out=()):
         entry = by_id[component["id"]]
         where = entry.get("source") or "the supplier's dimensions"
         if not entry.get("source") and entry.get("data_source"):
-            # A part of no supplier (the timber parts): where its sizes
-            # come from.
+            # A part of no supplier (the timber parts), or drawn from
+            # standards: where its sizes come from.
             where = entry["data_source"]
+            if entry.get("no_standard"):
+                where += f"; no standard: {entry['no_standard']}"
         if entry["make"] == "model" and entry.get("source"):
             where = f"modelled from the dimensions of {entry['source']}"
         url = entry.get("supplier_url") or ""
@@ -3520,7 +3901,8 @@ def is_not_sectioned(entry):
 
 
 def studio_preview(ctx, design, entry):
-    """A fastener's picture rendered in the studio (library_previews), the
+    """A fastener's or a threaded part's picture rendered in the studio,
+    its threads modelled (library_previews), the
     library's picture kept when its design did not change; None when it
     cannot be rendered (the caller draws one)."""
     if not ctx.studio:
@@ -3532,7 +3914,8 @@ def studio_preview(ctx, design, entry):
     up = setup.get("up") if isinstance(setup, dict) else None
     try:
         image, how = previews.render_preview(ctx.cli, design, ctx.scratch, ctx.worker, up=up, old=old,
-                                             force=ctx.rerender, threads=entry.get("_threads"))
+                                             force=ctx.rerender, threads=entry.get("_threads"),
+                                             setup=entry.get("_picture"))
     except previews.PreviewError as e:
         previews.warn(f"{entry['id']}: the preview was not rendered ({e}); drawn instead")
         return None
@@ -3587,6 +3970,9 @@ def make_part(ctx, mcp, entry):
     else:
         design, made = make_model(ctx, mcp, entry, build)
     category = entry.get("category") or build.get("role") or "parts"
+    missing = previews.without_thread(has_thread(entry) and entry.get("thread") != "source", entry.get("_threads"))
+    if missing:
+        previews.warn(f"{entry['id']}: {missing}")
     path = f"{category}/{entry['id']}.mitcad"
     target = os.path.join(ctx.out, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -3602,12 +3988,14 @@ def make_part(ctx, mcp, entry):
     # A fastener in the studio (mitcad#526): one picture per part, its rows
     # differing in size only. Rendered from the library's design, so that
     # a kept design keeps its picture without a render (its key).
-    image = studio_preview(ctx, target, entry) if is_fastener(entry) and not by_row else None
+    # A part with a view of its own (a machine element's) is seen from there.
+    in_studio = is_fastener(entry) or (entry.get("_threads") and not made.get("view"))
+    image = studio_preview(ctx, target, entry) if in_studio and not by_row else None
     if by_row:
         image = by_row.get(entry.get("default") or entry["rows"][0]["name"])
     elif image is None:
-        image = preview(ctx, design, made, design_bounds(mcp, ctx, design) if made["kind"] != "section" else None,
-                        entry["id"])
+        image = preview(ctx, mcp, design, made, design_bounds(mcp, ctx, design) if made["kind"] != "section" else None,
+                        entry)
     preview_path = f"previews/{entry['id']}.png"
     image, _ = library_keep.keep_picture(library_keep.read_old(os.path.join(ctx.out, preview_path)), image)
     with open(os.path.join(ctx.out, preview_path), "wb") as f:
@@ -3639,7 +4027,11 @@ def make_part(ctx, mcp, entry):
     if entry.get("mounts"):
         component["mounts"] = entry["mounts"]
     rows = entry.get("rows") or []
-    if rows and "description" not in component:
+    articles = supplier_rows(entry)
+    if articles:
+        component["rows"] = articles
+    # A part of one size with its article on the row has no sizes to tell.
+    if rows and "description" not in component and not (articles and len(rows) == 1):
         component["description"] = f"{len(rows)} sizes, {rows[0]['name']} to {rows[-1]['name']}."
     return component
 
@@ -3714,7 +4106,7 @@ def main():
                         help="render every fastener's preview, also those whose design did not change")
     parser.add_argument("--strict", action="store_true",
                         help="fail (after making the library) when a fastener's preview was drawn instead of "
-                             "rendered, rendered without its thread, or a screw's thread or rounding was left out")
+                             "rendered, rendered without its thread, or a part's thread or rounding was left out")
     args = parser.parse_args()
 
     if args.commit:
@@ -3724,6 +4116,8 @@ def main():
     entries, categories, left_out_files = read_groups(args.groups, only)
     if not entries:
         fail("no parts to make")
+    for part in unthreaded(entries):
+        previews.warn(f"{part}: its name speaks of a thread; the group file gives it none (threads, no_thread)")
     ctx = Context()
     ctx.cli = os.path.abspath(args.cli) if os.path.exists(args.cli) else args.cli
     ctx.source = os.path.abspath(args.source)
@@ -3733,7 +4127,7 @@ def main():
     ctx.rerender = args.rerender
     # The fasteners' studio (mitcad#526) when a render worker is there.
     ctx.studio = False
-    if ctx.render and any(is_fastener(entry) for entry in entries):
+    if ctx.render and any(is_fastener(entry) or has_thread(entry) for entry in entries):
         ctx.studio, reason = previews.renderer_available(ctx.cli, ctx.worker)
         if not ctx.studio:
             print(f"warning: no render worker ({reason}); the fasteners' previews are drawn")
@@ -3785,7 +4179,8 @@ def main():
         if component["category"] not in used:
             used.append(component["category"])
     library_categories = [{"id": c, "name": category_name(c, categories)} for c in used]
-    sources = ["The suppliers' CAD files and dimensions, made parametric; see SOURCES.md"]
+    sources = ["The suppliers' CAD files and dimensions, made parametric; see SOURCES.md",
+               "The machine elements' standards and published dimensions; see SOURCES.md"]
     if args.merge:
         # The library's other parts (the fasteners) stay.
         components, library_categories, sources = merged(ctx.out, components, library_categories, sources)
@@ -3802,6 +4197,13 @@ def main():
         # The fasteners' suppliers and the ids the library replaces
         # (mitcad#949) stay.
         manifest.update(kept_fields(ctx.out, ("suppliers", "replaces")))
+    # The suppliers its parts' articles name (mitcad#6750).
+    named = {part["supplier"] for c in components for row in (c.get("rows") or {}).values()
+             for part in row.get("supplier_parts") or []}
+    suppliers = list(manifest.get("suppliers") or [])
+    suppliers += [s for s in SUPPLIERS if s["id"] in named and s["id"] not in [k["id"] for k in suppliers]]
+    if suppliers:
+        manifest["suppliers"] = suppliers
     try:
         library_manifest.write_manifest(os.path.join(ctx.out, "mitcad-library.json"), manifest)
     except library_manifest.ManifestError as e:

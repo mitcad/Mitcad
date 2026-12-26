@@ -104,11 +104,12 @@ struct Rounded {
 };
 
 Rounded rounded_bay(double depth) {
-  const TopoDS_Shape bay  = plate_with_bay();
-  const TopoDS_Shape body = BRepAlgoAPI_Cut(bay, notch(depth)).Shape();
+  // (The bay and its whole rim rounded once for both depths.)
+  static const TopoDS_Shape bay   = plate_with_bay();
+  static const TopoDS_Shape whole = port::rounded(bay, {nearest_edge(bay, on_rim(-90))}, 0.3);
+  const TopoDS_Shape        body  = BRepAlgoAPI_Cut(bay, notch(depth)).Shape();
   CHECK(port::valid(body));
-  Rounded            r;
-  const TopoDS_Shape whole = port::rounded(bay, {nearest_edge(bay, on_rim(-90))}, 0.3);
+  Rounded r;
   CHECK(port::valid(whole));
   if (port::valid(whole)) {
     r.expected = BRepAlgoAPI_Cut(whole, notch(depth)).Shape();
@@ -125,7 +126,7 @@ void test_bay_rim_rounded_across_a_notch() {
   if (!port::valid(r.both) || r.expected.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(r.both), port::volume_of(r.expected), 1e-7);
+  CHECK_NEAR(port::volume_of(r.both), port::volume_of(r.expected));
   CHECK(port::count_of(r.both, TopAbs_FACE) == port::count_of(r.expected, TopAbs_FACE));
   CHECK(torus_faces(r.both) == 1);
   CHECK(torus_faces(r.expected) == 1);

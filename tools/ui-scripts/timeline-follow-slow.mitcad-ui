@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: MIT
+# The timeline follows a marker whose move takes long (mitcad#6609): each
+# set_marker job is 500 ms longer (tools/ui-timeline-follow-slow-test.sh,
+# which makes the design: Base (F1), a 40 x 40 x 5 box, then 80 empty
+# sketches Step1 to Step80; the marker at the end). The view followed to the
+# marker's old place while the job ran, and not again.
+#   1. Opened, the marker out of view to the right. Move to End, where the
+#      marker is already: it comes into view and nothing is computed. The
+#      marker moved by another command then: nothing follows.
+#   2. The strip: Move to Beginning and Move to End, each followed to the
+#      marker's new place and not to its old one, the marker in view.
+#   3. The History list: the same.
+#   4. Move to Beginning while Fillet's panel is open: refused. The marker
+#      moved by another command afterwards: nothing follows.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+expect-ever '^Timeline marker at ' 30
+capture markerX '^Timeline marker at (-?[0-9]+),'
+expect-less 1260 ${markerX}
+expect-no-log '^Timeline follow '
+
+# 1. There already: in view at once, and nothing left for a later change.
+mark
+click-logged '^Timeline button end at '
+wait-log '^Timeline follow \(playback\): marker after Step80, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(playback\): marker after Step80, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(playback\): marker after Step80, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+expect-no-log '^Computing set_marker started$'
+wait-idle
+mark
+model-command '{"cmd":"set_marker","position":40}'
+wait-log '^Timeline marker at '
+wait-idle
+sleep 300
+expect-no-log '^Timeline follow '
+
+# 2. The strip.
+mark
+click-logged '^Timeline button start at '
+wait-log '^Computing set_marker done in '
+wait-log '^Marker at 0 of 81$'
+wait-log '^Timeline follow \(playback\): marker after the start, scrolled to 0 of [0-9]+$'
+wait-idle
+sleep 300
+expect-no-log '^Timeline follow \(playback\): marker after Step'
+capture searchX '^Timeline button search at (-?[0-9]+),'
+capture markerX '^Timeline marker at (-?[0-9]+),'
+expect-less ${searchX} ${markerX}
+expect-less ${markerX} 1260
+mark
+click-logged '^Timeline button end at '
+wait-log '^Computing set_marker done in '
+wait-log '^Marker at 81 of 81$'
+wait-log '^Timeline follow \(playback\): marker after Step80, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(playback\): marker after Step80, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(playback\): marker after Step80, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+wait-idle
+sleep 300
+expect-no-log '^Timeline follow \(playback\): marker after the start'
+capture searchX '^Timeline button search at (-?[0-9]+),'
+capture markerX '^Timeline marker at (-?[0-9]+),'
+expect-less ${searchX} ${markerX}
+expect-less ${markerX} 1260
+
+# 3. The History list, scrolled to its end first (the marker is there
+#    already), so that Move to Beginning has to scroll it.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+wait-idle
+sleep 500
+mark
+click-logged '^Timeline button end at '
+wait-log '^History follow \(playback\): marker after Step80, scrolled to [0-9]+ of [0-9]+$'
+wait-idle
+mark
+click-logged '^Timeline button start at '
+wait-log '^Computing set_marker done in '
+wait-log '^Marker at 0 of 81$'
+wait-log '^History follow \(playback\): marker after the start, scrolled to 0 of [0-9]+$'
+wait-log '^History row Base at '
+wait-log '^History marker at '
+wait-idle
+sleep 300
+expect-no-log '^History follow \(playback\): marker after Step'
+mark
+click-logged '^Timeline button end at '
+wait-log '^Computing set_marker done in '
+wait-log '^Marker at 81 of 81$'
+wait-log '^History follow \(playback\): marker after Step80, scrolled to [0-9]+ of [0-9]+$'
+capture value '^History follow \(playback\): marker after Step80, scrolled to ([0-9]+) of '
+capture maximum '^History follow \(playback\): marker after Step80, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+wait-log '^History row Step80 at '
+wait-idle
+sleep 300
+expect-no-log '^History follow \(playback\): marker after the start'
+
+# 4. Refused while a command is open: no cause is left for a later change.
+mark
+command solid.fillet
+wait-log '^Command Fillet started'
+wait-idle
+mark
+click-logged '^Timeline button start at '
+wait-log '^Status error: Finish the command or the sketch first[.]$'
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+expect-log '^Command Fillet cancelled$'
+model-command '{"cmd":"set_marker","position":40}'
+wait-log '^Computing set_marker done in '
+wait-log '^History list: .*; marker after Step39$'
+wait-idle
+sleep 300
+expect-no-log '^History follow '
+expect-never 'Recompute failed|TestDriver: FAIL'

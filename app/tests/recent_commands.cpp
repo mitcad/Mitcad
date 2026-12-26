@@ -93,21 +93,7 @@ int recentCommandsTests() {
     // Extrude, Fillet and Extrude again: Extrude, then Fillet; each once.
     const QStringList used = started({extrude, fillet, extrude});
     CHECK(used == (QStringList{extrude, fillet}));
-    // At most 20, the newest kept.
-    QStringList many;
-    for (int i = 0; i < kRecentCommandList + 5; ++i) {
-      many.append(QStringLiteral("command.%1").arg(i));
-    }
-    const QStringList kept = started(many);
     CHECK(kRecentCommandList == 20);
-    CHECK(kept.size() == kRecentCommandList);
-    CHECK(kept.front() == QStringLiteral("command.%1").arg(kRecentCommandList + 4));
-    CHECK(kept.back() == QStringLiteral("command.5"));
-    // One started again moves to the top, the list keeps its length.
-    const QStringList again = mitcad::search::withRecentCommand(kept, QStringLiteral("command.10"), kRecentCommandList);
-    CHECK(again.size() == kRecentCommandList);
-    CHECK(again.front() == QStringLiteral("command.10"));
-    CHECK(again.count(QStringLiteral("command.10")) == 1);
   }
   {
     // The starts that are recorded: outside sketch editing, not the dialogs
@@ -219,6 +205,13 @@ int recentCommandsTests() {
     mitcad::search::rememberRecentListCommand(extrude);
     CHECK(mitcad::search::recentCommandList() == (QStringList{extrude, fillet}));
     CHECK(QSettings().value(QStringLiteral("recentCommands")).toStringList() == (QStringList{extrude, fillet}));
+    // At most 20 written, the newest kept.
+    for (int i = 0; i < kRecentCommandList + 5; ++i) {
+      mitcad::search::rememberRecentListCommand(QStringLiteral("command.%1").arg(i));
+    }
+    const QStringList written = QSettings().value(QStringLiteral("recentCommands")).toStringList();
+    CHECK(written.size() == 20);
+    CHECK(written.value(0) == QStringLiteral("command.24"));
     // The search's own list is a separate one.
     CHECK(!QSettings().contains(QStringLiteral("commands/recent")));
     QStringList edited{fillet, fillet};

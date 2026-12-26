@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -59,6 +60,14 @@ impl FeatureInfo for ReverseNormalDef {
             check_faces(ctx, &self.faces, "faces")?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

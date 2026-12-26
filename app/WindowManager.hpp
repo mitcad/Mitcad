@@ -48,6 +48,11 @@ public:
   // import asks its choices, as File › Open's (Import as a new design,
   // mitcad#1894).
   MainWindow* openFileBeside(MainWindow* source, const QString& path, QString& error, bool askChoices = false);
+  // A file or a link from outside must wait (mitcad#6763): a window opens
+  // or imports a design, or the active window computes with no command to
+  // cancel (one with a command cancels it for the open,
+  // MainWindow::deferForNativeCommand).
+  bool openMustWait() const;
   // `source` saved its design to `path` (mitcad#1416): the other windows
   // whose designs link that file offer to take it.
   void designSaved(MainWindow* source, const QString& path);
@@ -86,6 +91,12 @@ public:
   // design MitCad starts with, or keeps under the Start page after the last
   // one closed. New, an open, a project or a link takes its window.
   bool reusable(MainWindow* window) const;
+  // `hidden` went with its Parameters window open as another design took its
+  // place in the window (mitcad#6691): that design's own Parameters window
+  // opens there, so that an open table shows the design in sight; once the
+  // design is open, when it is being opened. Not when `hidden` closed or
+  // moved to another window, nor when it is shown again meanwhile.
+  void parametersLeft(MainWindow* hidden);
   // Restore Default Layout (mitcad#2070): the Docked layout's kept dock
   // arrangement forgotten and every window's docks back in their default
   // arrangement at once; the Timeline shown and at the bottom of every
@@ -123,6 +134,10 @@ private:
   // once that open is over (whenFree; else once its job is done).
   bool openingAlready(const QString& path) const;
   void whenFree(MainWindow* target, std::function<void()> call);
+  // parametersLeft, once the tab is chosen.
+  void showParametersFor(MainWindow* hidden);
+  // The design shown in the window where `hidden` is a hidden tab, or null.
+  MainWindow* shownInPlaceOf(MainWindow* hidden) const;
   void beginOpening(const QString& path, MainWindow* target);
   void endOpening(const QString& path, const QPointer<MainWindow>& target);
   // An open stopped by a model error (mitcad#4335, framework/OpenSteps.hpp):

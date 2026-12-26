@@ -25,8 +25,17 @@ Remove-Item Env:MITCAD_SESSION_LOG -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_DEBUG_LOG -ErrorAction SilentlyContinue
 
 # Run-Script name script "description": MitCad with the script until it ends.
-function Run-Script([string]$Name, [string]$Script, [string]$Description) {
+# A line of the log to wait for before the script's kill: $BeforeKill.
+function Run-Script([string]$Name, [string]$Script, [string]$Description, [string]$BeforeKill = '') {
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Script"
+  if ($BeforeKill) {
+    $steps = foreach ($step in Get-Content -Encoding UTF8 $env:MITCAD_TEST_INPUT) {
+      if ($step -ceq 'kill') { "wait-log '$BeforeKill' 60" }
+      $step
+    }
+    $env:MITCAD_TEST_INPUT = Join-Path $script:UiOut $Script
+    Set-Content -Encoding ascii $env:MITCAD_TEST_INPUT $steps
+  }
   Ui-StartApp $Name @('--ui=qt', '--no-mcp')
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail "${Description}: the driver timed out" }
@@ -56,7 +65,8 @@ function File-Has([string]$Pattern, [string]$Description, [string]$Path) {
 Write-Host '--- The first run: its log, a few commands, a hang of 3 s, killed'
 $env:MITCAD_HANG_WATCHDOG_MS = '1000'
 Remove-Item Env:MITCAD_UNEXPECTED_END_NOTICE -ErrorAction SilentlyContinue
-Run-Script 'session-log' 'session-log.mitcad-ui' 'the first run'
+# mitcad-cli.exe writes the hang's dump and may end after the hang (mitcad#6553).
+Run-Script 'session-log' 'session-log.mitcad-ui' 'the first run' '^Hang dump written: '
 Ui-StopApp
 $files = @(Get-ChildItem -Path $logs -Filter 'session-*.log')
 if ($files.Count -ne 1) { Ui-Fail "not one session log in ${logs}: $($files.Name -join ', ')" }

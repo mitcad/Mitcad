@@ -4,12 +4,14 @@
 // most 8 MiB with every line under 4 KiB (200 refusals of a 7 MiB input
 // leave the process's memory under 50 MB more), waiting connections give
 // way to new ones without holding the clients' slots, and the token is
-// compared in constant time.
+// compared in constant time. Which idle client gives way to a new one when
+// all slots are taken, and what a connection's first line says (mitcad#6605).
 #include "UnitTests.hpp"
 #include <cstdio>
 #include <string>
 #include <vector>
 
+#include <QByteArray>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -160,6 +162,84 @@ void slotTests() {
   CHECK(std::string(mitcad::mcp::kTooManyClients) == "too many clients");
 }
 
+// A bridge whose handshake is done and that has not used MitCad.
+mitcad::mcp::SlotUse idleBridge(qint64 idleMs) {
+  mitcad::mcp::SlotUse use;
+  use.canBeTold = true;
+  use.ready = true;
+  use.idleMs = idleMs;
+  return use;
+}
+
+void releaseTests() {
+  using mitcad::mcp::clientToRelease;
+  using mitcad::mcp::kIdleReleaseMs;
+  using mitcad::mcp::SlotUse;
+  CHECK(kIdleReleaseMs == 5 * 60 * 1000);
+  CHECK(clientToRelease({}) == -1);
+  // Without a use, right after its handshake; the longest unused of several,
+  // the first of equals.
+  CHECK(clientToRelease({idleBridge(0)}) == 0);
+  CHECK(clientToRelease({idleBridge(10), idleBridge(30), idleBridge(20)}) == 1);
+  CHECK(clientToRelease({idleBridge(10), idleBridge(30), idleBridge(30)}) == 1);
+  SlotUse connecting = idleBridge(60000);
+  connecting.ready = false;
+  CHECK(clientToRelease({connecting}) == -1);
+  // One that used MitCad, only after five minutes without another use.
+  SlotUse recent = idleBridge(kIdleReleaseMs - 1);
+  recent.used = true;
+  CHECK(clientToRelease({recent}) == -1);
+  CHECK(clientToRelease({recent, idleBridge(5)}) == 1);
+  SlotUse old = idleBridge(kIdleReleaseMs);
+  old.used = true;
+  CHECK(clientToRelease({recent, old}) == 1);
+  CHECK(clientToRelease({idleBridge(5), old}) == 1);
+  // Eight that used MitCad within five minutes: none.
+  CHECK(clientToRelease(std::vector<SlotUse>(8, recent)) == -1);
+  // Never, however long since its last use: a client with a long call
+  // running, one waiting for the user's approval, one with input not read
+  // yet, one whose camera motion runs, the chat panel's own bridge, and a
+  // client that would not understand it.
+  for (bool SlotUse::* const busy :
+       {&SlotUse::running, &SlotUse::waiting, &SlotUse::unread, &SlotUse::moving, &SlotUse::ownChat}) {
+    for (const bool used : {false, true}) {
+      SlotUse client = idleBridge(100 * kIdleReleaseMs);
+      client.used = used;
+      CHECK(clientToRelease({client}) == 0);
+      client.*busy = true;
+      CHECK(clientToRelease({client}) == -1);
+      CHECK(clientToRelease({client, idleBridge(1)}) == 1);
+    }
+  }
+  SlotUse other = idleBridge(100 * kIdleReleaseMs);
+  other.canBeTold = false;
+  CHECK(clientToRelease({other}) == -1);
+}
+
+void authLineTests() {
+  using mitcad::mcp::AuthLine;
+  using mitcad::mcp::parseAuthLine;
+  const AuthLine plain = parseAuthLine(R"({"mitcadAuth":"t"})");
+  CHECK(plain.valid && plain.token == QStringLiteral("t"));
+  CHECK(plain.chat.isEmpty() && plain.bridge.isEmpty() && !plain.probe);
+  const AuthLine chat = parseAuthLine(R"({"mitcadAuth":"t","mitcadChat":"c","mitcadBridge":"b"})");
+  CHECK(chat.valid && chat.chat == QStringLiteral("c") && chat.bridge == QStringLiteral("b") && !chat.probe);
+  const AuthLine probe = parseAuthLine(R"({"mitcadAuth":"t","mitcadProbe":true})");
+  CHECK(probe.valid && probe.probe);
+  // A field it does not know, one of the wrong form, or no token.
+  for (const char* line : {"", "[]", "{}", R"({"mitcadProbe":true})", R"({"mitcadAuth":"t","other":1})",
+                           R"({"mitcadAuth":"t","mitcadChat":""})", R"({"mitcadAuth":"t","mitcadBridge":7})",
+                           R"({"mitcadAuth":"t","mitcadProbe":false})",
+                           R"({"mitcadAuth":"t","mitcadProbe":true,"mitcadBridge":"b"})",
+                           R"({"mitcadAuth":"t","mitcadProbe":true,"mitcadChat":"c"})"}) {
+    CHECK(!parseAuthLine(line).valid);
+  }
+  const QByteArray longest(64, 'b');
+  CHECK(parseAuthLine("{\"mitcadAuth\":\"t\",\"mitcadBridge\":\"" + longest + "\"}").valid);
+  CHECK(!parseAuthLine("{\"mitcadAuth\":\"t\",\"mitcadBridge\":\"b" + longest + "\"}").valid);
+  CHECK(!parseAuthLine("{\"mitcadAuth\":\"t\",\"mitcadChat\":\"b" + longest + "\"}").valid);
+}
+
 void ringTests() {
   using mitcad::mcp::formatLogLine;
   using mitcad::mcp::kMaxLogLineBytes;
@@ -208,7 +288,9 @@ void ringTests() {
   qInfo().noquote() << QString(10000, QChar(u'\u00E4'));
   qInfo().noquote() << QString::fromUtf8("\xF0\x9F\x94\xA7").repeated(10000);
   logLines(0, 0, &next);
-  for (const LogLine& line : logLines(next - 4, 3)) {
+  const std::vector<LogLine> cut = logLines(next - 4, 3);
+  CHECK(cut.size() == 3U);
+  for (const LogLine& line : cut) {
     CHECK(formatLogLine(line).toUtf8().size() < kMaxLogLineBytes);
     CHECK(line.text.endsWith(QStringLiteral(" more characters cut]")));
   }
@@ -240,6 +322,8 @@ int mcpEndpointLimitsTests() {
   echoTests();
   tokenTests();
   slotTests();
+  releaseTests();
+  authLineTests();
   ringTests();
   return failures;
 }

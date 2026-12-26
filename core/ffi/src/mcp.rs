@@ -12,11 +12,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use mitcad_mcp::{Backend, LiveSession, TimelineMode, ToolResult, Vocabulary};
 use mitcad_model::{BlobStore, Sha256};
 use mitcad_model_api::classes::{self, ApiClass};
-use mitcad_model_api::{DrawingApi, UrdfExportApi};
 use serde_json::{Map, Value, json};
 
 use crate::Document;
-use crate::kernel::OcctKernel;
+use crate::Model;
 
 // model_render's ray-traced picture (mitcad#1489).
 mod raytrace;
@@ -771,10 +770,7 @@ impl Document {
     }
 }
 
-fn opened_document_validation(
-    document: &mitcad_model::Document<OcctKernel>,
-    request: &Value,
-) -> Result<(), crate::ApiError> {
+fn opened_document_validation(document: &Model, request: &Value) -> Result<(), crate::ApiError> {
     if classes::command_class_in(document, request) != Some(ApiClass::Model) {
         return Err(crate::ApiError("command is not available through MCP: it would read a stored font file; use an installed font or stored outlines".to_owned()));
     }
@@ -804,7 +800,7 @@ fn not_installed(library: &str, needs: Option<&str>) -> String {
 fn library_installed(
     request: &Value,
     resolver: Option<&dyn mitcad_model::LinkResolver>,
-    document: Option<&mitcad_model::Document<OcctKernel>>,
+    document: Option<&Model>,
 ) -> Result<(), String> {
     match classes::uninstalled_library(resolver, request) {
         Some(library) => Err(not_installed(
@@ -918,6 +914,7 @@ impl CadBackend {
         read_bounded(path, MAX_DOCUMENT_BYTES).map_err(|e| e.to_string())?;
         let mut document = crate::new_document();
         document
+            .0
             .import_solidcraft_command(json!({"path": path.to_string_lossy()}))
             .map_err(|e| e.to_string())?;
         let recomputed = parse_result(
@@ -959,9 +956,9 @@ impl CadBackend {
                 for hash in mitcad_model::file::brep_references(&text).map_err(|e| e.to_string())? {
                     store.get(&hash).map_err(|e| e.to_string())?;
                 }
-                mitcad_model::Document::from_json_in(&text, &store, OcctKernel)
+                mitcad_ffi_commands::from_json_in(&text, &store)
             }
-            None => mitcad_model::Document::from_json(&text, OcctKernel),
+            None => mitcad_ffi_commands::from_json(&text),
         }
         .map_err(|e| e.to_string())?;
         // Apply the same evaluator audit to loaded files as to newly
@@ -975,7 +972,7 @@ impl CadBackend {
                 ));
             }
         }
-        let mut document = Box::new(Document(model));
+        let mut document = Document::boxed(model);
         let recomputed = parse_result(
             &document
                 .command(r#"{"cmd":"recompute"}"#)
@@ -1125,7 +1122,7 @@ impl Backend for CadBackend {
                     .get_mut(id)
                     .ok_or_else(|| format!("no open document {id}"))?;
                 let mut refused_at = 0;
-                let mut prepare = |document: &mut mitcad_model::Document<OcctKernel>| {
+                let mut prepare = |document: &mut Model| {
                     let mut budget =
                         print_import::PreparationBudget::new(document.monitor().cloned());
                     let mut prepared = Vec::with_capacity(entries.len());
@@ -1199,7 +1196,10 @@ impl Backend for CadBackend {
                 // (mitcad-cli mcp: a design open in a running MitCad is
                 // left to the person there, mitcad#5703).
                 mitcad_model::file::check_design_write(&path)?;
-                save_single(&path, &opened.document.to_json()).map_err(|e| e.to_string())?;
+                // Over a design file, its parameters' numbers are not given
+                // again (mitcad#6878).
+                save_single(&path, &opened.document.0.to_json_over(&path))
+                    .map_err(|e| e.to_string())?;
                 opened
                     .document
                     .command(r#"{"cmd":"mark_saved"}"#)
@@ -1242,13 +1242,12 @@ impl Backend for CadBackend {
                 let mut command = plan.command;
                 prepare_export(&opened.document, &mut command, &title, folder.as_deref())?;
                 if command["cmd"] == "export_drawing" {
-                    let result = opened
-                        .document
-                        .0
-                        .export_drawing_checked(&command.to_string(), |output| {
-                            self.export_path(output, overwrite).map(|_| ())
-                        })
-                        .map_err(|e| e.to_string())?;
+                    let result = mitcad_ffi_commands::export_drawing_checked(
+                        &opened.document.0,
+                        &command.to_string(),
+                        &|output| self.export_path(output, overwrite).map(|_| ()),
+                    )
+                    .map_err(|e| e.to_string())?;
                     return success(json!({"document": id, "path": path, "result": result}));
                 }
                 // A URDF package's files are known once the export has
@@ -1401,8 +1400,8 @@ fn undo_depth(document: &Document) -> Result<u64, String> {
         .unwrap_or_default())
 }
 
-/// Undoes the steps after `depth` (a refused array entry, mitcad#689);
-/// how many.
+/// Undoes the steps after `depth` (a refused array entry, mitcad#689),
+/// kept for no redo; how many.
 fn undo_to(document: &mut Document, depth: u64) -> Result<usize, String> {
     let mut undone = 0;
     loop {
@@ -1411,7 +1410,7 @@ fn undo_to(document: &mut Document, depth: u64) -> Result<usize, String> {
             return Ok(undone);
         }
         document
-            .command(r#"{"cmd":"undo"}"#)
+            .command(r#"{"cmd":"undo","keep_redo":false}"#)
             .map_err(|e| e.to_string())?;
         undone += 1;
         if undo_depth(document)? >= now {
@@ -1485,17 +1484,13 @@ fn run_commands(
         let ran = document
             .mcp_resolve_command(&resolved.to_string())
             .and_then(|command| match &prepared[i] {
-                Some(reader) => {
-                    use mitcad_model_api::PrintImportApi;
-                    document.guarded_model_action(|doc| {
-                        if let Some(reason) =
-                            doc.monitor().and_then(|monitor| monitor.cancel_reason())
-                        {
-                            return Err(crate::ApiError(reason));
-                        }
-                        doc.command_with_print_reader(&command, reader)
-                    })
-                }
+                Some(reader) => document.guarded_model_action(|doc| {
+                    if let Some(reason) = doc.monitor().and_then(|monitor| monitor.cancel_reason())
+                    {
+                        return Err(crate::ApiError(reason));
+                    }
+                    mitcad_ffi_commands::command_with_print_reader(doc, &command, reader)
+                }),
                 None => document.command(&command),
             })
             .map_err(|error| error.to_string());
@@ -1598,11 +1593,11 @@ fn urdf_folder(arguments: &Value, path: &Path, overwrite: bool) -> Result<(), St
         return Ok(());
     }
     let package = match arguments.get("package").and_then(Value::as_str) {
-        Some(package) if !mitcad_model::exchange::urdf::is_package_name(package) => {
+        Some(package) if !mitcad_model_commands::exchange::urdf::is_package_name(package) => {
             return Ok(());
         }
         Some(package) => package.to_owned(),
-        None => mitcad_model::exchange::urdf::package_name(
+        None => mitcad_model_commands::exchange::urdf::package_name(
             path.file_stem().and_then(|s| s.to_str()).unwrap_or("robot"),
         ),
     };
@@ -1728,7 +1723,7 @@ impl Document {
         overwrite: bool,
     ) -> Result<Value, crate::ApiError> {
         self.guarded_model_action(|document| {
-            document.export_urdf_checked(&command.to_string(), |output| {
+            mitcad_ffi_commands::export_urdf_checked(document, &command.to_string(), &|output| {
                 workspace.check_package_file(Path::new(output), overwrite)
             })
         })
@@ -1760,28 +1755,26 @@ impl Document {
             .as_str()
             .ok_or_else(|| crate::ApiError("the drawing has no path".to_owned()))?;
         let folder = Path::new(first).parent().map(Path::to_path_buf);
-        let result = self
-            .0
-            .export_drawing_checked(command, |output| {
-                let output = Path::new(output);
-                if output.parent().map(Path::to_path_buf) != folder {
-                    return Err(format!("{} is not beside {first}", output.display()));
+        let result = mitcad_ffi_commands::export_drawing_checked(&self.0, command, &|output| {
+            let output = Path::new(output);
+            if output.parent().map(Path::to_path_buf) != folder {
+                return Err(format!("{} is not beside {first}", output.display()));
+            }
+            match fs::symlink_metadata(output) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(format!("cannot inspect {}: {e}", output.display())),
+                // A link is never followed out of the folder.
+                Ok(metadata) if !metadata.file_type().is_file() => {
+                    Err(format!("{} is not a regular file", output.display()))
                 }
-                match fs::symlink_metadata(output) {
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                    Err(e) => Err(format!("cannot inspect {}: {e}", output.display())),
-                    // A link is never followed out of the folder.
-                    Ok(metadata) if !metadata.file_type().is_file() => {
-                        Err(format!("{} is not a regular file", output.display()))
-                    }
-                    Ok(_) if overwrite => Ok(()),
-                    Ok(_) => Err(format!(
-                        "{} already exists: pass overwrite: true to replace it",
-                        output.display()
-                    )),
-                }
-            })
-            .map_err(|e| crate::ApiError(e.to_string()))?;
+                Ok(_) if overwrite => Ok(()),
+                Ok(_) => Err(format!(
+                    "{} already exists: pass overwrite: true to replace it",
+                    output.display()
+                )),
+            }
+        })
+        .map_err(|e| crate::ApiError(e.to_string()))?;
         Ok(result.to_string())
     }
 

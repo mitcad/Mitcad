@@ -16,7 +16,7 @@
 //! its bodies are the copies on the sheet where the layout places them,
 //! its stock the sheet's box as thick as the job, and an operation's face,
 //! edges, sketch or point picked on a part's source machines every copy
-//! of that part on the sheet (`document/cam.rs`, `cam_nest_moves`).
+//! of that part on the sheet (`mitcad-model-cam`'s `document/cam.rs`, `cam_nest_moves`).
 
 use serde::{Deserialize, Serialize};
 

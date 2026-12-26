@@ -1,0 +1,47 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Airfoils of sketches with the kernel (mitcad#6184). A NACA 2412 of Chord = 300 mm and Thickness = 12 % on XY (Sketch1 F1: the upper surface c31, the lower one c56, the trailing edge's line c57, the chord c58) closes one region, fully held by its values."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.airfoil", "sketch": "F1", "designation": "NACA 2412", "chord": "Chord = 300 mm", "profile": {"thickness_ratio": "Thickness = 12 %"}},
+  {"expect": {"sketch": "F1", "regions": ["r{c31[c56,c57],c56[c31,c57],c57[c56,c31]}"], "dof": 0}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"error": null, "airfoils": [
+    {"upper": "c31", "lower": "c56", "trailing_edge": "c57", "chord": "c58", "designation": "NACA 2412", "values": {"placement": {"chord": 300}}}]}}},
+
+  {"comment": "Extruded 10 mm (Extrude1 F2): the section's area is 0.0822821 of the chord squared, integrated from the profile's formulas. Two side faces along the surfaces, one along the trailing edge, two caps."},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c31[c56,c57],c56[c31,c57],c57[c56,c31]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 74053.8824, "tolerance": 5e-5, "faces": 5, "has_face": "F2:side(c31[c56,c57])"}},
+
+  {"comment": "A NACA 0012 of half the chord on a plane 500 mm up (Plane1 F3, Sketch2 F4), one region too, and a loft between the two (Loft1 F5): the area of the straight blend is quadratic in the height, so Simpson's rule on its ends and middle is exact."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 500}}},
+  {"cmd": "sketch.create", "plane": "F3"},
+  {"cmd": "sketch.airfoil", "sketch": "F4", "designation": "0012", "chord": "Chord / 2"},
+  {"expect": {"sketch": "F4", "regions": ["r{c24[c42,c43],c42[c24,c43],c43[c42,c24]}"], "dof": 0}},
+  {"cmd": "add_feature", "def": {"type": "loft", "sections": [
+    {"type": "profile", "sketch": "F1", "region": "r{c31[c56,c57],c56[c31,c57],c57[c56,c31]}"},
+    {"type": "profile", "sketch": "F4", "region": "r{c24[c42,c43],c42[c24,c43],c43[c42,c24]}"}],
+    "operation": "new_body"}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F5.b0", "volume": 2158824.114, "tolerance": 1e-3}},
+
+  {"comment": "A dimension of another sketch (Sketch3 F6) driven by the named chord and thickness: 36 mm."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F6", "start": [0, 100], "end": [30, 100]},
+  {"cmd": "sketch.add_dimension", "sketch": "F6", "dimension": {"type": "length", "line": "c1"}, "value": "Depth = Chord * Thickness"},
+  {"expect": {"parameter": "Depth", "value": 36, "tolerance": 1e-9}},
+
+  {"comment": "A longer chord: both solids and the dimension follow, the faces keep their names."},
+  {"cmd": "set_parameter", "name": "Chord", "expression": "400 mm"},
+  {"expect": {"parameter": "Depth", "value": 48, "tolerance": 1e-9}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 131651.3464, "tolerance": 5e-5, "faces": 5, "has_face": "F2:side(c31[c56,c57])"}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F5.b0", "volume": 3837909.537, "tolerance": 1e-3}},
+
+  {"comment": "Another shape: a thickness of 15 % takes other numbers of control points, the curves and the faces stay."},
+  {"cmd": "set_parameter", "name": "Thickness", "value": 0.15},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 164564.183, "tolerance": 5e-5, "faces": 5, "has_face": "F2:side(c31[c56,c57])"}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F5.b0", "volume": 4523353.588, "tolerance": 1e-3}},
+  {"expect": {"parameter": "Depth", "value": 60, "tolerance": 1e-9}},
+
+  {"comment": "Values with no section are refused in words and change nothing."},
+  {"expect": {"command": {"cmd": "sketch.edit_airfoil", "sketch": "F1", "airfoil": "k1", "chord": 0}, "error_contains": "chord length"}},
+  {"expect": {"command": {"cmd": "sketch.edit_airfoil", "sketch": "F1", "airfoil": "k1", "designation": "2012"}, "error_contains": "four-digit"}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 164564.183, "tolerance": 5e-5}}
+]

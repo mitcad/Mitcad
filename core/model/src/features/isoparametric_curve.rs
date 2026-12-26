@@ -11,7 +11,7 @@
 //! ([`Kernel::iso_curves`]): the surface's own iso curve, exact where it is
 //! a line, a circle or a B-spline, cut to the face.
 //!
-//! The curves are the feature's [`FeatureOutput::curve`], as an
+//! The curves are the feature's [`Extras::curve`], as an
 //! Intersection Curve's and a Helix Curve's are, their pieces `F5:curve1`,
 //! `F5:curve2`, ... in order: one curve that is one piece is a path for the
 //! features after it (`{"feature": "F5"}`); Project and Intersect take
@@ -31,7 +31,10 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Serialize};
 
 use super::geom_ref::{GeomRef, Resolver, Want};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References,
+};
 use crate::datum::Vec3;
 use crate::ids::BodyUid;
 use crate::kernel::{IsoParameter, IsoPlace, Kernel};
@@ -184,6 +187,15 @@ impl FeatureInfo for IsoparametricCurveDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
+    }
 }
 
 impl IsoparametricCurveDef {
@@ -243,7 +255,7 @@ impl<K: Kernel> Evaluate<K> for IsoparametricCurveDef {
             return Err("the isoparametric curve could not be made".to_owned());
         }
         Ok(FeatureOutput {
-            curve: Some(curve),
+            extras: Extras::of_curve(curve),
             ..FeatureOutput::default()
         })
     }

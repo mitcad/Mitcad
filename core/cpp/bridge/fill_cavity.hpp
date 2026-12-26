@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/fill_cavity.rs.
+// C++ half of core/ffi-kernel/src/kernel/fill_cavity.rs.
 
 #include <memory>
 

@@ -6,8 +6,10 @@ use super::{ApiError, evaluate::ValueKind};
 use mitcad_model::Document;
 use mitcad_model::expr::assistance::TokenKind;
 use mitcad_model::expr::{self, Dims, Expr, Span, Unit, assistance};
+use mitcad_model::features::ValueInput;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::unit_for;
+use mitcad_model::ratio::{format_percent, ratio_input};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -124,7 +126,7 @@ impl<K: Kernel> FormulaHelpOps<K> for Document<K> {
         let dims = match query.kind {
             ValueKind::Length => Dims::LENGTH,
             ValueKind::Angle => Dims::ANGLE,
-            ValueKind::Unitless | ValueKind::Text => Dims::NONE,
+            ValueKind::Unitless | ValueKind::Ratio | ValueKind::Text => Dims::NONE,
         };
         let unit = if let Some(name) = &query.parameter {
             let id = params
@@ -138,6 +140,24 @@ impl<K: Kernel> FormulaHelpOps<K> for Document<K> {
         } else {
             unit_for(dims, &context).unwrap_or(Unit::NONE)
         };
+        // A percentage of a ratio's field is its value (mitcad#6184).
+        if query.kind == ValueKind::Ratio {
+            match ratio_input(&query.expression) {
+                Ok(Some(ValueInput::Number(value))) => {
+                    result["result"] = json!({
+                        "value": value,
+                        "text": format_percent(value, expr::DEFAULT_DECIMALS),
+                    });
+                    return Ok(result);
+                }
+                Ok(_) => {}
+                Err(words) => {
+                    let whole = Span::new(0, query.expression.len());
+                    result["error"] = formula_error(words.clone(), words, whole);
+                    return Ok(result);
+                }
+            }
+        }
         let expression = match Expr::parse(&query.expression) {
             Ok(value) => value,
             Err(error) => {
@@ -178,7 +198,11 @@ impl<K: Kernel> FormulaHelpOps<K> for Document<K> {
         }
         match expression.eval_as(params.table(), &context, unit) {
             Ok(value) => {
-                result["result"] = json!({"value":value.value,"text":expr::format_value(value.value,unit,expr::DEFAULT_DECIMALS)});
+                result["result"] = json!({"value":value.value,"text":if query.kind == ValueKind::Ratio {
+                    format_percent(value.value, expr::DEFAULT_DECIMALS)
+                } else {
+                    expr::format_value(value.value, unit, expr::DEFAULT_DECIMALS)
+                }});
             }
             Err(error) => {
                 let span = error.span().unwrap_or(Span::new(0, query.expression.len()));

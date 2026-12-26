@@ -237,7 +237,8 @@ pub fn read_tool_libraries(library: CamLibrary, folder: &Path) -> (Vec<ToolLibra
 
 /// The version of the file at `path` as it is now (0 when there is none or
 /// it cannot be read), read by `parse`.
-pub(crate) fn current_version(path: &Path, parse: impl Fn(&str) -> Option<u32>) -> u32 {
+#[doc(hidden)]
+pub fn current_version(path: &Path, parse: impl Fn(&str) -> Option<u32>) -> u32 {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|text| parse(&text))
@@ -247,7 +248,8 @@ pub(crate) fn current_version(path: &Path, parse: impl Fn(&str) -> Option<u32>) 
 /// Refuses a save of a file another save changed since it was read: the
 /// version read (`expected`, 0 for a file that must be new) and the
 /// version the file has now.
-pub(crate) fn check_expected(what: &str, expected: Option<u32>, now: u32) -> Result<(), String> {
+#[doc(hidden)]
+pub fn check_expected(what: &str, expected: Option<u32>, now: u32) -> Result<(), String> {
     match expected {
         Some(0) if now > 0 => Err(format!("{what} exists already.")),
         Some(e) if e != now => Err(format!(
@@ -290,7 +292,7 @@ pub fn write_tool_library(
 
 /// MitCad's default tool libraries (`resources/cam/tools`, made by
 /// `tools/cam-default-libraries`): copied into the user's library folder
-/// once, then the user's own to change or delete (user 2026-12-14).
+/// once, then the user's own to change or delete.
 pub const DEFAULT_TOOL_LIBRARIES: &[(&str, &str)] = &[
     (
         "mitcad-milling-metric",
@@ -438,8 +440,8 @@ pub fn differences(now: &CamTool, then: &CamTool) -> Vec<FieldChange> {
 }
 
 /// The fields a library tool gives as a default a crib usually has its
-/// own of: a library tool without one leaves the crib's as it is (user
-/// 2026-12-07: holder and stick-out are library defaults that cribs
+/// own of: a library tool without one leaves the crib's as it is
+/// (holder and stick-out are library defaults that cribs
 /// usually own; speeds and feeds alike).
 pub const MACHINE_DEFAULTS: &[&str] = &["holder", "cutting", "cutting_data"];
 

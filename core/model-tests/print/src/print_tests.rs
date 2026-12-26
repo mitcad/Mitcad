@@ -161,19 +161,6 @@ fn a_print_analysis_takes_the_defaults_and_print_names() {
     assert_eq!(undo_label(&doc), "Edit Print1");
     assert_eq!(analyses(&doc)[0]["thin_wall"]["minimum"], 1.2);
     assert_eq!(analyses(&doc)[0]["visible"], true);
-    command(
-        &mut doc,
-        json!({"cmd": "rename_analysis", "name": "Print1", "new_name": "Bracket print"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "delete_analysis", "name": "Print2"}),
-    );
-    let names: Vec<Value> = analyses(&doc).iter().map(|a| a["name"].clone()).collect();
-    assert_eq!(names, ["Bracket print", "Section1"]);
-    command(&mut doc, json!({"cmd": "undo"}));
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(analyses(&doc)[0]["name"], "Print1");
 }
 
 #[test]

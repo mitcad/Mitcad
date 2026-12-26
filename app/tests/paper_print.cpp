@@ -1555,8 +1555,7 @@ void sheetPlacementTests() {
       CHECK(near(onA4[0].scale, 210.0 / 215.9, 1e-12));
     }
   }
-  // A PDF printer: each sheet on a page of its size; a page range of the
-  // printer's picks the sheets asked about.
+  // A PDF printer: each sheet on a page of its size.
   {
     QVector<PrintPicture> sheets;
     for (const QSizeF& size : book) {

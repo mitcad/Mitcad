@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SupportRegionsCommands.cpp core/model/src/features/support_regions.rs
-# check-all sources: core/model/src/mesh_tools/support_marks.rs app/MainWindowFeatureInputs.cpp
+# check-all sources: core/model-leaves/src/mesh_tools/support_marks.rs app/MainWindowFeatureInputs.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/support-regions.mitcad-ui tools/ui-scripts/support-regions.json
 # The Support Regions panel (mitcad#5173, follow-up of mitcad#4406) through

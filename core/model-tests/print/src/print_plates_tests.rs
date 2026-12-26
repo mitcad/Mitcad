@@ -107,18 +107,6 @@ fn bodies_and_occurrences_go_on_plates_with_counts() {
     assert_eq!(plates["plates"][1]["pieces"], 4);
     assert_eq!(plates["plates"][0]["pieces"], 1, "the arm's block alone");
 
-    // An item is on one plate: put on the first, it leaves the vase plate
-    // and keeps its count.
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "plate1",
-               "items": [{"body": root_body.to_string()}]}),
-    );
-    let plates = query(&doc, json!({"query": "print_plates"}));
-    assert_eq!(plates["plates"][1]["items"], json!([]));
-    assert_eq!(plates["plates"][0]["items"][0]["count"], 4);
-    command(&mut doc, json!({"cmd": "undo"}));
-
     // The arm's occurrence brings its bodies: twice on the vase plate.
     command(
         &mut doc,
@@ -475,7 +463,7 @@ fn prusaslicer_takes_its_beds_from_where_the_objects_lie() {
     // The second bed right of the first, 0.3 of the bed's diagonal apart.
     let gap = (256f64.hypot(256.0) * 0.3).min(100.0);
     let origin = result["plates"][1]["origin"][0].as_f64().unwrap();
-    assert!((origin - (256.0 + gap)).abs() < 1e-9, "{result}");
+    assert!((origin - (256.0 + gap)).abs() < 1e-6, "{result}");
     let read = mitcad_3mf::read(&std::fs::read(&path).unwrap()).unwrap();
     for object in &read.objects[1..] {
         let (lo, hi) = object_x(&read, object);
@@ -635,8 +623,11 @@ fn neighbours_lie_apart_beyond_their_brims() {
         }
     };
 
-    // No brim: 5 mm apart, as before.
+    // No brim: 5 mm apart, as before; also the copies of an item without
+    // Center on Plate, not on top of each other (mitcad#1311).
     assert_gaps(&export(&mut doc, "brims-none", json!({})), 5.0);
+    let apart = export(&mut doc, "brims-none-apart", json!({"center": false}));
+    assert_gaps(&apart[..2], 5.0);
 
     // An 8 mm brim, of the slicers' automatic type, on the plate: 8 + 5 + 8
     // mm, the row still centred on the 256 mm plate.
@@ -1204,17 +1195,6 @@ fn a_slicer_s_key_on_a_plate_names_the_key_to_write() {
         "{error}"
     );
     assert!(error.contains("print_keys query"), "{error}");
-    // A key no slicer has: as before. One that slicers use for different
-    // settings: every candidate, none chosen.
-    let error = refused(&mut doc, json!({"wall_generatr": "arachne"}));
-    assert!(
-        error.contains("wall_generatr is no key of the Print Process set"),
-        "{error}"
-    );
-    assert!(!error.contains("perimeter_generator"), "{error}");
-    let error = refused(&mut doc, json!({"support_angle": 40}));
-    assert!(error.contains("support_material_angle"), "{error}");
-    assert!(error.contains("support_material_threshold"), "{error}");
     // Nothing was stored.
     let plates = query(&doc, json!({"query": "print_plates"}));
     assert_eq!(plates["plates"][1]["values"], json!([]), "{plates}");

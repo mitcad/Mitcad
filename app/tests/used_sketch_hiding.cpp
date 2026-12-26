@@ -6,7 +6,6 @@
 // - nothing saved: All features, the model's default;
 // - the check box's saved values: on reads as All features, off as None;
 // - each choice saved by its id and read back as the next start reads it;
-// - Restore Defaults' All features saved over another choice;
 // - the settings transfer (export and import) carries the key with the
 //   other preferences, a new choice and a legacy value alike.
 #include "UnitTests.hpp"
@@ -68,16 +67,13 @@ void transferTests(const QString& folder) {
 
     QSettings to(folder + QStringLiteral("/to.ini"), QSettings::IniFormat);
     to.clear();
-    to.setValue(kKey, QStringLiteral("all"));
+    // Another choice than the one that comes, so that an import that does
+    // nothing is seen.
+    to.setValue(kKey, choiceIn(from) == UsedSketchHiding::All ? QStringLiteral("none") : QStringLiteral("all"));
     const SettingsImportPlan plan = planSettingsImport(read, {QStringLiteral("preferences")}, to);
     applySettingsImport(to, plan);
     CHECK(choiceIn(to) == choiceIn(from));
   }
-  QSettings from(folder + QStringLiteral("/from.ini"), QSettings::IniFormat);
-  from.setValue(kKey, QStringLiteral("non_construction"));
-  CHECK(choiceIn(from) == UsedSketchHiding::NonConstruction);
-  from.setValue(kKey, false);
-  CHECK(choiceIn(from) == UsedSketchHiding::None);
 }
 
 } // namespace
@@ -132,12 +128,6 @@ int usedSketchHidingTests() {
     CHECK(QSettings().value(kKey).toString() == sketch::usedSketchHidingId(choice));
     CHECK(sketch::usedSketchHiding() == choice);
   }
-
-  // Restore Defaults (PreferencesRestore.cpp): All features saved over
-  // another choice.
-  sketch::storeUsedSketchHiding(UsedSketchHiding::None);
-  sketch::storeUsedSketchHiding(UsedSketchHiding::All);
-  CHECK(sketch::usedSketchHiding() == UsedSketchHiding::All);
 
   // Exported and imported with the preferences.
   CHECK(settingsGroupOf(kKey) == QStringLiteral("preferences"));

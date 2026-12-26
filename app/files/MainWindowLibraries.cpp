@@ -11,8 +11,6 @@
 // component libraries to use).
 #include "../MainWindow.hpp"
 
-#include <exception>
-
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QMenu>
@@ -29,7 +27,6 @@
 #include "ThreadLibraryDialog.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
-#include "../framework/ModelMessages.hpp"
 #include "../library/MountFrames.hpp"
 #include "../library/UsedParts.hpp"
 #include "Libraries.hpp"
@@ -40,7 +37,8 @@ namespace mitcad {
 
 void MainWindow::registerLibraryCommands() {
   configureLibraries();
-  // Place Part (mitcad#525): a part with mount frames placed by one.
+  // Place Component (mitcad#525): the component chosen in Insert from
+  // Library placed by a mount frame, or at the origin.
   m_mountPart = std::make_shared<MountPart>();
   registerMountCommands(*m_registry, *this, m_mountPart);
   // Edit Options as a tool card (mitcad#2778): opened from the Browser.
@@ -241,20 +239,10 @@ void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComp
   if (community && cloudCommunity == nullptr) {
     qInfo().noquote() << QStringLiteral("Community Library: MitCad Cloud is off, all sources shown");
   }
-  // A library design's form (mitcad#2691): asked of this design's model,
-  // which reads the library design in the values tried; given before the
-  // browser selects its first component.
-  LibraryBrowser browser(
-      this, cloudCommunity,
-      [this](const QJsonObject& query) {
-        try {
-          return model().queryObject(query);
-        } catch (const std::exception& error) {
-          return QJsonObject{
-              {QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), modelMessage(error.what())}}}};
-        }
-      },
-      community ? QStringLiteral("community") : QString(), linked);
+  // Its size and options are chosen on Place Component's card, which opens
+  // for every component (mitcad#6923).
+  LibraryBrowser browser(LibrarySizes::OnCard, this, cloudCommunity, {},
+                         community ? QStringLiteral("community") : QString(), linked);
   // The picker's In this design (mitcad#418).
   browser.setUsedParts(usedLibraryParts(model()));
   prepareModal(&browser);
@@ -269,96 +257,58 @@ void MainWindow::browseComponents(bool community, const cloudlibrary::LinkedComp
                       {QStringLiteral("url"), choice.url},
                       {QStringLiteral("rev"), choice.rev},
                       {QStringLiteral("component"), choice.component}};
+  // The size that came with the choice, where the card starts.
   if (!choice.config.isEmpty()) {
     library.insert(QStringLiteral("config"), choice.config);
   }
-  // The Standard filter's standard names the part (mitcad#949).
-  if (!choice.standard.isEmpty()) {
-    library.insert(QStringLiteral("standard"), choice.standard);
-  }
   // One part of a design of several parts alone (mitcad#2947); without,
-  // every part (`together` in the answer). Place Part offers its frames only.
+  // every part (`together` in the answer). Place Component offers its frames
+  // only.
   if (!choice.part.isEmpty()) {
     library.insert(QStringLiteral("part"), choice.part);
     qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2, the part %3 (%4) alone")
                              .arg(choice.library, choice.component, choice.part, choice.partName);
   }
-  // A part with mount frames (mitcad#525): Place Part, where a click snaps a
-  // frame to a face, a hole or a grid and Enter drops it in as below. The
-  // selection made before is its Place On when it takes it, the part shown
-  // there at once (mitcad#1197).
-  const QVector<MountFrameInfo> frames = mountFramesOf(choice.mounts);
-  if (insertPlacesByFrames(choice.mounts)) {
-    MountPart chosen;
-    chosen.library = library;
-    // A part alone is named as its component will be: the whole, then the
-    // part.
-    chosen.name = choice.partName.isEmpty() ? choice.name : QStringLiteral("%1 %2").arg(choice.name, choice.partName);
-    chosen.version = choice.version;
-    chosen.license = choice.license;
-    chosen.link = choice.link;
-    chosen.frames = choice.mounts;
-    chosen.parameters = choice.parameters;
-    // Where the card's options start (mitcad#2778): the picker's choice.
-    chosen.table = choice.table;
-    chosen.formConfig = choice.formConfig;
-    chosen.formValues = choice.formValues;
-    *m_mountPart = chosen;
+  // Place Component: with mount frames (mitcad#525) a click snaps a frame to
+  // a face, a hole or a grid and Enter drops it in at the origin; without
+  // one (mitcad#6923) it shows at the origin with its options, and Place
+  // puts it there.
+  MountPart chosen;
+  chosen.library = library;
+  // A part alone is named as its component will be: the whole, then the
+  // part.
+  chosen.name = choice.partName.isEmpty() ? choice.name : QStringLiteral("%1 %2").arg(choice.name, choice.partName);
+  chosen.version = choice.version;
+  chosen.license = choice.license;
+  chosen.link = choice.link;
+  chosen.frames = choice.mounts;
+  chosen.component = choice.entry;
+  chosen.suppliers = choice.suppliers;
+  chosen.supplierFilter = choice.supplierFilter;
+  chosen.byHand = choice.byHand; // mitcad#6920
+  chosen.offersThreads = choice.offersThreads;
+  chosen.droppedIn = [this] {
+    m_viewer->fitAll();
+    // Repeat and Enter open the window again, not a card that would lay a
+    // second one on the first.
+    m_lastCommand = QStringLiteral("insert.library_component");
+  };
+  *m_mountPart = chosen;
+  const bool byFrame = insertPlacesByFrames(choice.mounts);
+  if (byFrame) {
     QStringList names;
-    for (const MountFrameInfo& frame : frames) {
-      names << mountFrameLabel(frame);
+    for (const MountFrameInfo& frame : mountFramesOf(choice.mounts)) {
+      names << mountFrameLog(frame);
     }
     qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2 has mount frames %3: Place Part")
                              .arg(choice.library, choice.component, names.join(QStringLiteral(", ")));
-    startCommand(QString::fromLatin1(kMountPartCommand), before, nullptr);
-    return;
-  }
-  QJsonObject result;
-  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("insert_component")},
-                      {QStringLiteral("library"), library},
-                      {QStringLiteral("link"), choice.link},
-                      // The first in an empty component grounded as the
-                      // base (mitcad#5831).
-                      {QStringLiteral("ground_first"), true}};
-  // An open table's options as the component's own (mitcad#810).
-  if (!choice.parameters.isEmpty()) {
-    command.insert(QStringLiteral("parameters"), choice.parameters);
-  }
-  if (runModelCommand(command, &result)) {
-    qInfo().noquote() << QStringLiteral("Inserted component %1 (%2) from %3 %4, licence %5")
-                             .arg(result.value(QStringLiteral("name")).toString(),
-                                  choice.link ? QStringLiteral("linked") : QStringLiteral("copy"), choice.library,
-                                  choice.version, choice.license.isEmpty() ? QStringLiteral("none") : choice.license);
-    if (!choice.parameters.isEmpty()) {
-      QStringList options;
-      for (auto it = choice.parameters.begin(); it != choice.parameters.end(); ++it) {
-        options << QStringLiteral("%1 = %2").arg(it.key(), it.value().toString());
-      }
-      qInfo().noquote() << QStringLiteral("Inserted component %1 with options %2 (%3)")
-                               .arg(result.value(QStringLiteral("name")).toString(),
-                                    options.join(QStringLiteral(", ")),
-                                    choice.config.isEmpty() ? QStringLiteral("no row")
-                                                            : QStringLiteral("row %1").arg(choice.config));
-    }
-    // At the origin, never silently (mitcad#1197): the message band says
-    // so and how to place it.
-    qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2 has no mount frame: dropped in at the origin")
+  } else {
+    qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2 has no mount frame: Place Component at the origin")
                              .arg(choice.library, choice.component);
-    const QString name = result.value(QStringLiteral("name")).toString();
-    if (result.value(QStringLiteral("reused")).toBool()) {
-      // A component of the same source and values was there (mitcad#2691):
-      // another occurrence of it, said as no new component shows.
-      qInfo().noquote() << QStringLiteral("Inserted component %1: reused").arg(name);
-      showStatus(tr("Inserted another occurrence of %1, which has these options already, at the origin; join it "
-                    "with Joint.")
-                     .arg(name),
-                 NoticeLevel::Information);
-    } else {
-      showStatus(tr("Inserted %1 at the origin: no mount frame; join it with Joint.").arg(name),
-                 NoticeLevel::Information);
-    }
-    m_viewer->fitAll();
   }
+  // The selection made before is its Place On when it takes it, the part
+  // shown there at once (mitcad#1197).
+  startCommand(QString::fromLatin1(kMountPartCommand), byFrame ? before : Selection(), nullptr);
 }
 
 void MainWindow::showLibraryParts() {

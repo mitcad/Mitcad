@@ -214,19 +214,12 @@ void readModel(Shared& shared, const CommandContext& context) {
     const QJsonObject components = componentsOf(context);
     shared.occurrences = components.value(QStringLiteral("occurrences")).toArray();
     shared.homeComponent = components.value(QStringLiteral("active")).toString(QStringLiteral("C0"));
+    // Where the view shows the finished item: the component's first shown
+    // occurrence, as a construction feature's home (mitcad#1029,
+    // mitcad#6471).
+    shared.homeOccurrence = seenOccurrencePath(components, shared.homeComponent);
   } catch (const std::exception&) {
     // The root then.
-  }
-  if (shared.homeComponent != QStringLiteral("C0")) {
-    // Where the view shows the finished item: the component's first
-    // occurrence, as a construction feature's home (mitcad#1029).
-    bool found = false;
-    eachOccurrence(context, [&shared, &found](const QJsonObject& node, const QString& at) {
-      if (!found && str(node, "component") == shared.homeComponent) {
-        shared.homeOccurrence = at;
-        found = true;
-      }
-    });
   }
   qInfo().noquote() << QStringLiteral("Flex: %1 type(s), %2 end port(s)").arg(shared.types.size()).arg(shared.ports.size());
 }

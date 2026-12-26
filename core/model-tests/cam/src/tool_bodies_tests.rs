@@ -116,7 +116,7 @@ fn a_turning_tool_has_its_insert_and_holder_and_a_grooving_tool_none_yet() {
         &mut doc,
         json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": {
             "number": 2, "shape": {"kind": "turning"}, "diameter": 25, "flute_length": 3, "length": 30,
-            "insert": {"insert": "CNMG 120408", "holder": "PCLNR 2525 M12"}}}),
+            "insert": {"insert": "CNMG 120608", "holder": "PCLNR 2525 M12"}}}),
     );
     let lathe =
         query(&doc, json!({"query": "cam_machines"}))["machines"][0]["tools"]["tools"].clone();
@@ -145,6 +145,6 @@ fn a_turning_tool_has_its_insert_and_holder_and_a_grooving_tool_none_yet() {
     assert!(plain["outline"]["holder"].as_array().unwrap().len() >= 4);
     let coded = body(&tool(2));
     assert_eq!(coded["holder_size"], json!(25.0));
-    assert_eq!(coded["thickness"], json!(4.76));
+    assert_eq!(coded["thickness"], json!(6.35));
     assert_eq!(body(&tool(3)), Value::Null);
 }

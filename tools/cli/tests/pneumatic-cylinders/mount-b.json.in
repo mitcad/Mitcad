@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "Configured by pneumatic-cylinders-library-test.cmake with the joint origins mount-a.json's inserts answered (mitcad#4955), run on its design: the rod clevis joined by its frame rod to the cylinder's rod end frame, which rides on Cylinder:1/Rod:1, and the flange by its frame cylinder to the front frame, face to face. The clevis (20 x 20 across, 50 long from the face on the shoulder) stands on the rod end's shoulder at z = 240; nothing overlaps (the rod's thread in the clevis' hole, the pilot and the rod through the flange). The rod driven out in the flexible occurrence takes the clevis with it, 50 mm and then the full stroke; 1 mm past it is refused. Then the rod goes back in."},
+  {"comment": "Configured by pneumatic-cylinders-library-test.cmake with the joint origins mount-a.json's inserts answered (mitcad#4955), run on its design: the rod clevis joined by its frame rod to the cylinder's rod end frame, which rides on Cylinder:1/Rod:1, and the flange by its frame cylinder to the front frame, face to face. The clevis (20 x 20 across, 50 long from the face on the shoulder) stands on the rod end's shoulder at z = 240; nothing overlaps but the rod's thread in the clevis' own, bored at its minor diameter: a threaded joint (mitcad#6716); the pilot and the rod go through the flange. The rod driven out in the flexible occurrence takes the clevis with it, 50 mm and then the full stroke; 1 mm past it is refused. Then the rod goes back in."},
   {"cmd": "add_joint", "kind": "rigid", "flip": true, "name": "Clevis on rod",
    "a": {"occurrence": "@CLEVIS_OCCURRENCE@", "geometry": "@CLEVIS_FRAME@"},
    "b": {"occurrence": "@ROD_OCCURRENCE@", "geometry": "@ROD_FRAME@"}},
@@ -9,7 +9,7 @@
    "b": {"occurrence": "Cylinder:1", "geometry": "@FRONT_FRAME@"}},
   {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 240], "max": [10, 10, 290],
               "tolerance": 1e-4}},
-  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": [{"kind": "thread"}]}}},
   {"cmd": "set_occurrence_flexible", "occurrence": "Cylinder:1"},
   {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1", "values": {"tz": 50}},
   {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 290], "max": [10, 10, 340],
@@ -19,7 +19,7 @@
   {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1", "values": {"tz": 100}},
   {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 340], "max": [10, 10, 390],
               "tolerance": 1e-4}},
-  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": [{"kind": "thread"}]}}},
   {"cmd": "drive_joint", "joint": "Rod stroke", "occurrence": "Cylinder:1", "values": {"tz": 0}},
   {"expect": {"occurrence": "Rod clevis:1", "body": "@CLEVIS_BODY@", "min": [-10, -10, 240], "max": [10, 10, 290],
               "tolerance": 1e-4}}

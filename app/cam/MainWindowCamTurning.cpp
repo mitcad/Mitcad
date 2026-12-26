@@ -39,6 +39,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/PanelDefaults.hpp"
 #include "CamToolpaths.hpp"
+#include "CamUnitTexts.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -292,8 +293,10 @@ std::optional<double> typedLength(const CommandState& state, const QString& id) 
 
 // The fields of cam_operation_add's `operation` (and cam_operation_edit's
 // changes) of a turning `type` from its panel; empty with `why` when not
-// complete.
-QJsonObject turningFields(const CommandState& state, const QString& type, QString* why, QString* input) {
+// complete. `unit`, the design's length unit, says what Surface Speed is
+// typed in (mitcad#6478).
+QJsonObject turningFields(const CommandState& state, const QString& type, const QString& unit, QString* why,
+                          QString* input) {
   const bool edit = !state.object(QStringLiteral("edited")).isEmpty();
   QJsonObject op;
   const QString name = state.text(QStringLiteral("name")).trimmed();
@@ -420,7 +423,7 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
   const bool taps = type == QStringLiteral("turn_drill") && tapsOnCenter(state);
   for (const auto& [id, kindOf, label] :
        {std::tuple<const char*, ValueKind, QString>{"surface_speed", ValueKind::Unitless,
-                                                    MainWindow::tr("Surface Speed (m/min)")},
+                                                    cam::surfaceSpeedLabel(unit)},
         std::tuple<const char*, ValueKind, QString>{"max_rpm", ValueKind::Unitless, MainWindow::tr("Spindle Limit (rpm)")},
         std::tuple<const char*, ValueKind, QString>{"feed_per_rev", ValueKind::Length,
                                                     MainWindow::tr("Feed per Revolution")},
@@ -439,7 +442,10 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
     if (taps) {
       break;
     }
-    const QJsonValue v = value(id, kindOf, label);
+    QJsonValue v = value(id, kindOf, label);
+    if (v.isDouble() && QLatin1String(id) == QLatin1String("surface_speed")) {
+      v = cam::surfaceSpeedOfField(v.toDouble(), unit);
+    }
     if (!v.isNull()) {
       turning.insert(QLatin1String(id), v);
     }
@@ -1368,6 +1374,12 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
       state.setChoice(QStringLiteral("tool"),
                       defaultLatheTool(camData(state), setup, type, state.choice(QStringLiteral("side"))));
     }
+    // A points profile's number is its own setup's: the chosen setup's
+    // profile of the same number is another contour (mitcad#6641).
+    const QString geometry = state.choice(QStringLiteral("geometry"));
+    if (!geometry.isEmpty() && geometry != QStringLiteral("model")) {
+      state.setChoice(QStringLiteral("geometry"), QStringLiteral("model"));
+    }
   };
   const auto sideChanged = [type](CommandState& state, const CommandContext& context) {
     const int setup = state.choice(QStringLiteral("setup")).toInt();
@@ -1653,12 +1665,19 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                           .withTooltip(tr("How deep the thread is cut on its radius; empty: from its standard or "
                                           "pitch and the tip radius")));
   }
-  def.inputs.append(valueInput(QStringLiteral("surface_speed"), tr("Surface Speed (m/min)"), ValueKind::Unitless, QString())
+  // In ft/min in a design in inches (mitcad#6478), m/min in the operation, in
+  // a made default and in what Repeat takes to another design.
+  def.inputs.append(valueInput(QStringLiteral("surface_speed"), cam::surfaceSpeedLabel(QStringLiteral("mm")),
+                               ValueKind::Unitless, QString())
                         .withHeading(tr("Feeds and speeds"))
                         .withAuto(fromDefaults)
                         .withVisible(notTapping)
-                        .withTooltip(drill ? tr("Meters per minute at the drill's diameter")
-                                           : tr("Meters per minute at the cut, kept constant as the diameter changes")));
+                        .withLabel([this](const CommandState&) { return cam::surfaceSpeedLabel(lengthUnit()); })
+                        .withTooltip(cam::surfaceSpeedTooltip(QStringLiteral("mm"), drill))
+                        .withTooltipFor(
+                            [this, drill](const CommandState&) { return cam::surfaceSpeedTooltip(lengthUnit(), drill); })
+                        .withKept([this](const QString& text) { return cam::surfaceSpeedToKeep(text, lengthUnit()); },
+                                  [this](const QString& kept) { return cam::surfaceSpeedKept(kept, lengthUnit()); }));
   def.inputs.append(valueInput(QStringLiteral("max_rpm"), tr("Spindle Limit (rpm)"), ValueKind::Unitless, QString())
                         .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("The machine's"); })
                         .withVisible(notTapping)
@@ -1821,9 +1840,15 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                      op.value(QStringLiteral("cutting")).toObject().value(QStringLiteral("spindle_rpm")),
                      ValueKind::Unitless, context);
     const QJsonObject turning = op.value(QStringLiteral("turning")).toObject();
-    for (const char* key : {"surface_speed", "max_rpm"}) {
-      loadTurningValue(state, QString::fromLatin1(key), turning.value(QLatin1String(key)), ValueKind::Unitless, context);
+    const QJsonValue speed = turning.value(QStringLiteral("surface_speed"));
+    if (speed.isDouble()) {
+      state.setText(QStringLiteral("surface_speed"),
+                    cam::surfaceSpeedFieldText(speed.toDouble(), context.lengthUnit()));
+    } else if (speed.isString()) {
+      state.setText(QStringLiteral("surface_speed"), cam::surfaceSpeedKept(speed.toString(), context.lengthUnit()));
     }
+    loadTurningValue(state, QStringLiteral("max_rpm"), turning.value(QStringLiteral("max_rpm")), ValueKind::Unitless,
+                     context);
     for (const char* key :
          {"feed_per_rev", "depth_of_cut", "peck", "stock_to_leave_z", "limit_from", "limit_to", "limit_x"}) {
       loadTurningValue(state, QString::fromLatin1(key), turning.value(QLatin1String(key)), ValueKind::Length, context);
@@ -1842,14 +1867,14 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
       }
     }
   };
-  def.build = [type](const CommandState& state, const CommandContext&) -> Built {
+  def.build = [type](const CommandState& state, const CommandContext& context) -> Built {
     if (setupOf(camData(state), state.choice(QStringLiteral("setup")).toInt()).isEmpty()) {
       return Built::failure(MainWindow::tr("Add a setup on a lathe first: New Setup with a lathe as its machine."),
                             QStringLiteral("setup"));
     }
     QString why;
     QString input;
-    const QJsonObject fields = turningFields(state, type, &why, &input);
+    const QJsonObject fields = turningFields(state, type, context.lengthUnit(), &why, &input);
     if (!why.isEmpty()) {
       return Built::failure(why, input);
     }
@@ -1888,7 +1913,7 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
 bool MainWindow::acceptCamTurning(const CommandState& state, const QString& type) {
   QString why;
   QString input;
-  const QJsonObject fields = turningFields(state, type, &why, &input);
+  const QJsonObject fields = turningFields(state, type, lengthUnit(), &why, &input);
   if (!why.isEmpty()) {
     showHint(why);
     return false;
@@ -1901,9 +1926,16 @@ bool MainWindow::acceptCamTurning(const CommandState& state, const QString& type
   const QJsonObject edited = state.object(QStringLiteral("edited"));
   if (!edited.isEmpty()) {
     const int id = idOf(edited);
-    if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("cam_operation_edit")},
-                          {QStringLiteral("operation"), id},
-                          {QStringLiteral("changes"), fields}})) {
+    QJsonObject edit{{QStringLiteral("cmd"), QStringLiteral("cam_operation_edit")},
+                     {QStringLiteral("operation"), id},
+                     {QStringLiteral("changes"), fields}};
+    // Into another setup (last there) when one was chosen, in the same
+    // command: the tool and the points profile of the panel are that
+    // setup's (mitcad#6641).
+    if (setup != edited.value(QStringLiteral("setup_id")).toInt()) {
+      edit.insert(QStringLiteral("setup"), setup);
+    }
+    if (!runModelCommand(edit)) {
       qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(m_lastError);
       return false;
     }

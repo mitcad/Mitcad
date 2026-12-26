@@ -2,25 +2,37 @@
 //! The stores beside the timeline that name occurrences by their paths and
 //! bodies by their ids follow the edits that change those (mitcad#1318):
 //! print plate items (mitcad#1050), comment targets (mitcad#1119), the
-//! recorded bodies and picks of drawing views (mitcad#1293), selection
+//! drawings' recorded bodies, picks, hatchings and cut sheet parts
+//! (mitcad#1293, mitcad#6460: `drawing/model_refs.rs`), selection
 //! set members (mitcad#2219; those of moved features and bodies follow in
 //! the moves themselves, `DocState::follow_set_members`), the
-//! components point clouds are placed in (mitcad#2265) and decals' faces
-//! with their occurrences (mitcad#2244, mitcad#2527). Reparent
-//! Occurrence, Move Features into a Component (also with an explicit
-//! destination, mitcad#2555, and Move History into Component) and Save
-//! Component as Design with Replace call
+//! components point clouds are placed in (mitcad#2265), decals' faces
+//! with their occurrences (mitcad#2244, mitcad#2527) and, in
+//! `document/follow_placed.rs`, image references, gravity, the CAM, mass
+//! overrides, View › Show per occurrence and the values of joints in
+//! flexible occurrences (mitcad#6507), which follow renames there too
+//! (mitcad#6508). So do simulation studies (`document/follow_studies.rs`),
+//! and renames reach Isolate, the light bulbs of Display States, analyses,
+//! explode views and contact sets as well (mitcad#6512), and unselectable
+//! items and the shown origins of occurrences (mitcad#6520). The places where
+//! sketches were made follow the moves there (mitcad#6523). Reparent Occurrence, Move Features into a Component
+//! (also with an explicit destination, mitcad#2555, and Move History into
+//! Component) and Save Component as Design with Replace call
 //! [`DocState::follow`] in the undo step of their change, beside their own
-//! rewrites of links, joint origins, Isolate and contact sets.
+//! rewrites of links, joint origins, Isolate and contact sets. Make Unique,
+//! which gives an occurrence other parts and other names inside, has its own
+//! (`document/copy/beside.rs`, mitcad#6505).
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::DocState;
+use super::analysis_references::{RenamedAnalysis, follow_analysis};
 use super::comments::Comment;
+use super::copy::Standing;
 use super::decals::Decal;
-use crate::drawing::def::{DrawingSheet, Subject};
+use super::follow_placed::lead;
 use crate::drawing::shared::{Shared, SharedDrawing};
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
@@ -29,12 +41,14 @@ use crate::joints::path_component;
 use crate::print_plates::PlateTarget;
 
 /// What changed, for [`DocState::follow`].
-pub(crate) enum Follow<'a> {
+#[doc(hidden)]
+pub enum Follow<'a> {
     /// An occurrence moved to another parent (Reparent Occurrence): a path
     /// from the root that leads through `old` (its path before) leads
     /// through `new` (after). Plate items, comment targets, selection set
-    /// members, point clouds' and decals' occurrences and explode views'
-    /// steps (`DocState::follow_explode_moved`); the drawings follow in the
+    /// members, point clouds' and decals' occurrences, explode views'
+    /// steps (`DocState::follow_explode_moved`) and what
+    /// `DocState::follow_placed_paths` lists; the drawings follow in the
     /// move's plan, which checks them.
     Moved {
         old: &'a [OccurrenceUid],
@@ -54,8 +68,15 @@ pub(crate) enum Follow<'a> {
     /// References renamed (Save Component as Design with Replace): renames
     /// the references in a JSON value in place (body ids, face, edge and
     /// vertex names, occurrence paths as text) and tells whether any
-    /// changed. Plate items of bodies, comment targets, decals' faces and
-    /// occurrences, drawings' recorded bodies and picks.
+    /// changed. Plate items of bodies, comment targets, selection set
+    /// members, decals' faces and occurrences, drawings' recorded bodies,
+    /// picks, hatch choices and links between views, and image references,
+    /// gravity, the CAM, mass overrides and View › Show per occurrence
+    /// (`DocState::rename_placed`, mitcad#6508), and Isolate, the light
+    /// bulbs of Display States, analyses, explode views, contact sets and
+    /// simulation studies (mitcad#6512). An occurrence that goes
+    /// because its bodies become its parent's is told apart before
+    /// (`DocState::take_in`).
     Renamed(&'a dyn Fn(&mut Value) -> bool),
     /// Bodies of a component went to a chosen destination (Move Features
     /// into a Component with an explicit destination, mitcad#2555): an
@@ -79,7 +100,8 @@ impl DocState {
     /// follow `change` (see [`Follow`]). What cannot be read back after a
     /// rename stays as it was: the item, comment or view then reports what
     /// it no longer finds.
-    pub(crate) fn follow(&mut self, change: &Follow<'_>) {
+    #[doc(hidden)]
+    pub fn follow(&mut self, change: &Follow<'_>) {
         match change {
             Follow::Moved { old, new } => {
                 let moved = |path: &mut Vec<OccurrenceUid>| {
@@ -122,6 +144,21 @@ impl DocState {
                 // Explode views' steps, paths from their components
                 // (mitcad#2328).
                 self.follow_explode_moved(old, new);
+                // Image references, gravity, the CAM, mass overrides and
+                // View › Show per occurrence (mitcad#6507).
+                self.follow_placed_paths(old, new);
+                // The Display States' Isolate (mitcad#6508); the display's
+                // own is in the move's plan.
+                self.follow_saved_isolated(&|item| {
+                    let Some(mut path) = item.path() else {
+                        return false;
+                    };
+                    let led = lead(&mut path, old, new);
+                    if led {
+                        item.occurrence = OccurrencePath(path).to_string();
+                    }
+                    led
+                });
             }
             Follow::Into {
                 source,
@@ -171,44 +208,173 @@ impl DocState {
                 );
             }
             Follow::Renamed(rename) => {
-                for plate in &mut self.print_plates {
-                    for item in &mut plate.items {
-                        if let PlateTarget::Body(uid) = &mut item.target {
-                            let mut value = Value::String(uid.to_string());
-                            if rename(&mut value)
-                                && let Some(new) = value.as_str().and_then(|t| t.parse().ok())
-                            {
-                                *uid = new;
-                            }
-                        }
-                    }
-                }
-                for comment in &mut self.comments {
-                    renamed(&mut comment.target, *rename);
-                }
-                // Selection set members (mitcad#2219).
-                for set in &mut self.selection_sets {
-                    for member in &mut set.members {
-                        renamed(member, *rename);
-                    }
-                }
-                // Decals' faces and occurrences (mitcad#2527), without
-                // their names and images.
-                for decal in &mut self.decals {
-                    let mut place = (decal.face.clone(), decal.occurrence.clone());
-                    renamed(&mut place, *rename);
-                    (decal.face, decal.occurrence) = place;
-                }
-                // A drawing, and a sheet of one, without a renamed body
-                // stays shared (mitcad#4828).
-                for drawing in &mut self.drawings {
-                    Shared::change(drawing, |drawing| {
-                        drawing.change_sheets(|sheet| rename_sheet_bodies(sheet, *rename))
-                    });
-                }
+                self.follow_renamed(*rename, &|_| true, &Standing::default());
             }
         }
     }
+
+    /// [`Follow::Renamed`], the drawings and explode views only of the
+    /// components `shows` tells to show what is renamed (Save Component as
+    /// Design with Replace: a component that was in the replaced one and is
+    /// placed elsewhere too keeps its bodies, and its drawings theirs).
+    /// `standing` is where the bodies stood before, for what names one
+    /// without a path; empty when a name changes alike everywhere.
+    #[doc(hidden)]
+    pub fn follow_renamed(
+        &mut self,
+        rename: &dyn Fn(&mut Value) -> bool,
+        shows: &dyn Fn(ComponentUid) -> bool,
+        standing: &Standing,
+    ) {
+        for plate in &mut self.print_plates {
+            for item in &mut plate.items {
+                if let PlateTarget::Body(uid) = &mut item.target {
+                    let mut value = Value::String(uid.to_string());
+                    if rename(&mut value)
+                        && let Some(new) = value.as_str().and_then(|t| t.parse().ok())
+                    {
+                        *uid = new;
+                    }
+                }
+            }
+        }
+        for comment in &mut self.comments {
+            renamed(&mut comment.target, rename);
+        }
+        // Selection set members (mitcad#2219).
+        for set in &mut self.selection_sets {
+            for member in &mut set.members {
+                renamed(member, rename);
+            }
+        }
+        // Decals' faces and occurrences (mitcad#2527), without their names
+        // and images.
+        for decal in &mut self.decals {
+            let mut place = (decal.face.clone(), decal.occurrence.clone());
+            renamed(&mut place, rename);
+            (decal.face, decal.occurrence) = place;
+        }
+        // A drawing, and a sheet of one, without a renamed body stays
+        // shared (mitcad#4828).
+        for drawing in &mut self.drawings {
+            if !shows(drawing.component) {
+                continue;
+            }
+            Shared::change(drawing, |drawing| {
+                drawing.change_model_refs(|reference| reference.rename(rename))
+            });
+        }
+        // Image references, gravity, the CAM, mass overrides and View ›
+        // Show per occurrence (mitcad#6508).
+        self.rename_placed(rename);
+        self.rename_shown(rename, shows);
+        self.rename_analyses(rename, standing);
+        // Simulation studies (mitcad#6512).
+        self.follow_studies(&standing.studies, &|_, names, path| {
+            renamed_at(names, path, rename);
+        });
+    }
+
+    /// Isolate, unselectable items, the shown origins, the Display States'
+    /// light bulbs, explode views and contact sets through a rename
+    /// (mitcad#6512).
+    fn rename_shown(
+        &mut self,
+        rename: &dyn Fn(&mut Value) -> bool,
+        shows: &dyn Fn(ComponentUid) -> bool,
+    ) {
+        self.follow_isolated(&|item| renamed(item, rename));
+        // What the view does not pick, and the shown origins (mitcad#6520).
+        self.follow_unselectable(&|item| {
+            renamed(item, rename);
+        });
+        self.follow_occurrence_origins(&|path| {
+            let mut item = (path.clone(),);
+            if renamed(&mut item, rename) {
+                *path = item.0;
+            }
+        });
+        for saved in &mut self.display_states {
+            let bulbs: Vec<(BodyUid, bool)> = saved
+                .bodies
+                .iter()
+                .filter_map(|(body, shown)| {
+                    let mut new = *body;
+                    renamed(&mut new, rename).then_some((new, *shown))
+                })
+                .collect();
+            for (body, shown) in bulbs {
+                saved.bodies.entry(body).or_insert(shown);
+            }
+        }
+        for view in &mut self.explode_views {
+            if !shows(view.component) {
+                continue;
+            }
+            for step in &mut view.steps {
+                rename_paths(&mut step.occurrences, rename);
+                let mut bodies: Vec<BodyUid> = Vec::with_capacity(step.bodies.len());
+                for mut body in std::mem::take(&mut step.bodies) {
+                    renamed(&mut body, rename);
+                    if !bodies.contains(&body) {
+                        bodies.push(body);
+                    }
+                }
+                step.bodies = bodies;
+                step.follow_placed_bodies(&mut |mut placed| {
+                    renamed(&mut placed, rename);
+                    Some(placed)
+                });
+                for axis in [&mut step.direction, &mut step.axis].into_iter().flatten() {
+                    renamed(axis, rename);
+                }
+            }
+        }
+        for set in &mut self.contact_sets {
+            rename_paths(&mut set.occurrences, rename);
+        }
+    }
+
+    /// The analyses through a rename (mitcad#6512). One that could not be
+    /// kept with its new names stays as it was, and says what is gone.
+    fn rename_analyses(&mut self, rename: &dyn Fn(&mut Value) -> bool, standing: &Standing) {
+        let mut analyses = std::mem::take(&mut self.analyses);
+        let stays = |old: BodyUid, new: BodyUid| {
+            standing.owner(old).is_some_and(|owner| {
+                self.assembly.exists(owner)
+                    && self
+                        .entry(new.feature)
+                        .is_none_or(|made| made.component != owner)
+            })
+        };
+        let change = RenamedAnalysis {
+            rename,
+            standing,
+            stays: &stays,
+        };
+        for analysis in &mut analyses {
+            let was = analysis.clone();
+            follow_analysis(&mut analysis.def, &change);
+            if analysis.check().is_err() {
+                *analysis = was;
+            }
+        }
+        self.analyses = analyses;
+    }
+}
+
+/// Occurrence paths renamed, each listed once; one that is the root's now
+/// goes.
+fn rename_paths(paths: &mut Vec<OccurrencePath>, rename: &dyn Fn(&mut Value) -> bool) {
+    let mut followed: Vec<OccurrencePath> = Vec::with_capacity(paths.len());
+    for path in std::mem::take(paths) {
+        let mut item = (path,);
+        renamed(&mut item, rename);
+        if !item.0.is_empty() && !followed.contains(&item.0) {
+            followed.push(item.0);
+        }
+    }
+    *paths = followed;
 }
 
 /// A body's new path for its old one, from the root or from the component
@@ -250,150 +416,25 @@ fn follow_body_paths(
     }
     // A drawing, and a sheet of one, that keeps no path of the bodies stays
     // shared (mitcad#4828): each is changed on a copy kept only when a path
-    // changed.
+    // changed. A recorded body without a path is found wherever it is
+    // placed; a pick without one is on the body in the drawing's component.
     for drawing in drawings {
         let from = drawing.component;
         Shared::change(drawing, |drawing| {
-            drawing.change_sheets(|sheet| follow_sheet_paths(sheet, from, bodies, map))
+            drawing.change_model_refs(|reference| {
+                reference
+                    .body
+                    .as_deref()
+                    .is_some_and(|body| bodies.contains(body))
+                    && reference.repath(|path| map(from, path))
+            })
         });
     }
 }
 
-/// [`follow_body_paths`] of one sheet of a drawing of `from`: whether any
-/// path changed.
-fn follow_sheet_paths(
-    sheet: &mut DrawingSheet,
-    from: ComponentUid,
-    bodies: &[BodyUid],
-    map: &PathMap<'_>,
-) -> bool {
-    let mut changed = false;
-    // A path taken as `map` gives it; whether it differs.
-    let mut take = |path: &mut Vec<OccurrenceUid>, new: Vec<OccurrenceUid>| {
-        if *path != new {
-            *path = new;
-            changed = true;
-        }
-    };
-    // A path that may be left out (none: the body's only placement).
-    let take_kept = |path: &mut Option<OccurrencePath>, new: Vec<OccurrenceUid>| {
-        let new = Some(OccurrencePath(new));
-        if *path != new {
-            *path = new;
-            true
-        } else {
-            false
-        }
-    };
-    let mut kept_changed = false;
-    for view in sheet.views.iter_mut() {
-        if let Some(Subject::Bodies { bodies: shown }) = &mut view.subject {
-            for body in shown.iter_mut() {
-                if bodies.contains(&body.body)
-                    && let Some(path) = body.occurrence.as_mut()
-                    && let Some(new) = map(from, &path.0)
-                {
-                    take(&mut path.0, new);
-                }
-            }
-        }
-        // What its recorded bodies stand for (mitcad#3649), as chosen
-        // bodies.
-        if let Some(scope) = &mut view.scope {
-            for body in scope.bodies_mut() {
-                if bodies.contains(&body.body)
-                    && let Some(path) = body.occurrence.as_mut()
-                    && let Some(new) = map(from, &path.0)
-                {
-                    take(&mut path.0, new);
-                }
-            }
-        }
-        // A Flat Pattern's body (mitcad#2280), as a chosen body.
-        if let Some(Subject::FlatPattern {
-            body,
-            occurrence: Some(path),
-            ..
-        }) = &mut view.subject
-            && bodies.contains(body)
-            && let Some(new) = map(from, &path.0)
-        {
-            take(&mut path.0, new);
-        }
-        // A drawn line's or arc's references too (mitcad#3323), and the
-        // reference edges (mitcad#5429).
-        let picks = view
-            .annotations
-            .iter_mut()
-            .flat_map(|a| a.all_picks_mut())
-            .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
-        for pick in picks {
-            // The second edge of where two edges cross (mitcad#4626),
-            // whose body may be another.
-            if let Some(crossing) = &mut pick.crossing
-                && bodies.contains(&crossing.body)
-            {
-                let path = crossing.occurrence.clone().unwrap_or_default();
-                if let Some(new) = map(from, &path.0) {
-                    kept_changed |= take_kept(&mut crossing.occurrence, new);
-                }
-            }
-            if !bodies.contains(&pick.body) {
-                continue;
-            }
-            let path = pick.occurrence.clone().unwrap_or_default();
-            if let Some(new) = map(from, &path.0) {
-                kept_changed |= take_kept(&mut pick.occurrence, new);
-            }
-        }
-        // A body's or an edge's line style (mitcad#1546) as a pick.
-        for line in &mut view.lines {
-            if !line.body.is_some_and(|b| bodies.contains(&b)) {
-                continue;
-            }
-            let path = line.occurrence.clone().unwrap_or_default();
-            if let Some(new) = map(from, &path.0) {
-                kept_changed |= take_kept(&mut line.occurrence, new);
-            }
-        }
-        // An automatic centre mark hidden (mitcad#5933) as a line style.
-        for mark in &mut view.hidden_marks {
-            if !bodies.contains(&mark.body) {
-                continue;
-            }
-            let path = mark.occurrence.clone().unwrap_or_default();
-            if let Some(new) = map(from, &path.0) {
-                kept_changed |= take_kept(&mut mark.occurrence, new);
-            }
-        }
-        // A body's hidden and tangent edges (mitcad#5158) as a line style.
-        for choice in &mut view.body_edges {
-            if !choice.body.is_some_and(|b| bodies.contains(&b)) {
-                continue;
-            }
-            let path = choice.occurrence.clone().unwrap_or_default();
-            if let Some(new) = map(from, &path.0) {
-                kept_changed |= take_kept(&mut choice.occurrence, new);
-            }
-        }
-        // A body the view alone hides (mitcad#6258) as a line style.
-        for hidden in &mut view.hidden_placements {
-            if !hidden.body.is_some_and(|b| bodies.contains(&b)) {
-                continue;
-            }
-            let path = hidden.occurrence.clone().unwrap_or_default();
-            if let Some(new) = map(from, &path.0) {
-                kept_changed |= take_kept(&mut hidden.occurrence, new);
-            }
-        }
-    }
-    changed || kept_changed
-}
-
 /// `item` with the references `rename` renames in its JSON form; as it was
-/// when it does not read back.
-/// Whether it was renamed.
-fn renamed<T: Serialize + DeserializeOwned>(
+/// when it does not read back. Whether it was renamed.
+pub(super) fn renamed<T: Serialize + DeserializeOwned>(
     item: &mut T,
     rename: &dyn Fn(&mut Value) -> bool,
 ) -> bool {
@@ -409,51 +450,23 @@ fn renamed<T: Serialize + DeserializeOwned>(
     false
 }
 
-/// The renamed bodies' references of one sheet of a drawing
-/// ([`Follow::Renamed`]): whether any changed.
-fn rename_sheet_bodies(sheet: &mut DrawingSheet, rename: &dyn Fn(&mut Value) -> bool) -> bool {
-    let mut changed = false;
-    for view in sheet.views.iter_mut() {
-        if let Some(Subject::Bodies { bodies }) = &mut view.subject {
-            for body in bodies.iter_mut() {
-                changed |= renamed(body, rename);
-            }
-        }
-        // A Flat Pattern's body and occurrence (mitcad#2280).
-        if let Some(subject @ Subject::FlatPattern { .. }) = &mut view.subject {
-            changed |= renamed(subject, rename);
-        }
-        // What its recorded bodies stand for (mitcad#3649).
-        if let Some(scope) = &mut view.scope {
-            for body in scope.bodies_mut() {
-                changed |= renamed(body, rename);
-            }
-        }
-        // A drawn line's or arc's references too (mitcad#3323), and the
-        // reference edges (mitcad#5429).
-        let picks = view
-            .annotations
-            .iter_mut()
-            .flat_map(|a| a.all_picks_mut())
-            .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
-        for pick in picks {
-            changed |= renamed(pick, rename);
-        }
-        for line in &mut view.lines {
-            changed |= renamed(line, rename);
-        }
-        // The bodies' hidden and tangent edges (mitcad#5158).
-        for choice in &mut view.body_edges {
-            changed |= renamed(choice, rename);
-        }
-        // The automatic centre marks hidden (mitcad#5933).
-        for mark in &mut view.hidden_marks {
-            changed |= renamed(mark, rename);
-        }
-        // What the view alone hides (mitcad#6258).
-        for hidden in &mut view.hidden_placements {
-            changed |= renamed(hidden, rename);
-        }
+/// The names in `item`, seen at `path`, and the path renamed together:
+/// `rename` reads a name by the path beside it. Whether anything changed.
+pub(super) fn renamed_at<T: Serialize + DeserializeOwned>(
+    item: &mut T,
+    path: &mut OccurrencePath,
+    rename: &dyn Fn(&mut Value) -> bool,
+) -> bool {
+    let Ok(names) = serde_json::to_value(&*item) else {
+        return false;
+    };
+    let mut both = (names, path.clone());
+    if renamed(&mut both, rename)
+        && let Ok(new) = serde_json::from_value(both.0)
+    {
+        *item = new;
+        *path = both.1;
+        return true;
     }
-    changed
+    false
 }

@@ -7,7 +7,7 @@ use std::fmt::Write;
 use serde::{Deserialize, Serialize};
 
 use super::BendId;
-use super::flat::FlatBend;
+use super::flat::{FlatBend, FlatLine};
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,6 +45,10 @@ pub struct BendRow {
     pub order: usize,
 }
 
+fn length(line: &FlatLine) -> f64 {
+    (line.end[0] - line.start[0]).hypot(line.end[1] - line.start[1])
+}
+
 impl BendTable {
     /// The rows of the bends with lines, numbered in the order given.
     pub fn from_bends(body: &str, rule: &str, thickness_mm: f64, bends: &[FlatBend]) -> Self {
@@ -55,9 +59,22 @@ impl BendTable {
         for bend in bends.iter().filter(|bend| !bend.centerlines.is_empty()) {
             table.bends += 1;
             let angle_deg = bend.angle.to_degrees();
-            for line in &bend.centerlines {
-                let [start_x_mm, start_y_mm] = line.start;
-                let [end_x_mm, end_y_mm] = line.end;
+            // A curved bend's short lines (mitcad#6670) are one row, from its
+            // start to its end, as long as they are together.
+            let lines: Vec<([f64; 2], [f64; 2], f64)> =
+                match (bend.centerlines.first(), bend.centerlines.last()) {
+                    (Some(first), Some(last)) if bend.curved => vec![(
+                        first.start,
+                        last.end,
+                        bend.centerlines.iter().map(length).sum(),
+                    )],
+                    _ => bend
+                        .centerlines
+                        .iter()
+                        .map(|l| (l.start, l.end, length(l)))
+                        .collect(),
+                };
+            for ([start_x_mm, start_y_mm], [end_x_mm, end_y_mm], length_mm) in lines {
                 table.rows.push(BendRow {
                     body: body.to_owned(),
                     rule: rule.to_owned(),
@@ -68,7 +85,7 @@ impl BendTable {
                     direction: bend.direction,
                     radius_mm: bend.radius,
                     allowance_mm: bend.allowance,
-                    length_mm: (end_x_mm - start_x_mm).hypot(end_y_mm - start_y_mm),
+                    length_mm,
                     start_x_mm,
                     start_y_mm,
                     end_x_mm,

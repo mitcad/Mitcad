@@ -1,5 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. The set-up of tools/ui-simulate-owner-design-test.sh (mitcad#3352) on a copy of an owner's design: the static study Lid of tools/cli/tests/simulation_owner_design.json (the lid held along one long side, 10 N down on its top face, steel with its elastic values), here with 4 mm elements, 1 mm at the smallest, not solved: the UI solves it."},
+  {"comment": "SPDX-License-Identifier: MIT. The set-up of tools/ui-simulate-owner-design-test.sh (mitcad#3352) on a copy of an owner's design: the static study Lid of tools/cli/tests/simulation_owner_design.json (the lid held along one long side, 10 N down on its top face, steel with its elastic values), here with 10 mm elements, 3 mm at the smallest, not solved: the UI solves it. The UI test is about the workspace's steps; the same lid with 1 mm at the smallest, some 290 000 unknowns, is meshed and solved by cli.simulate_owner_design (mitcad#7015)."},
   {"cmd": "create_material", "id": "shop_steel", "name": "Shop steel", "density": 7.85, "class": "metal",
     "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235}},
   {"cmd": "add_simulation_study", "name": "Lid", "bodies": ["F21.b0"],
@@ -7,6 +7,6 @@
     "supports": [{"name": "Hinge", "faces": ["F21:side(c20[c17,c14])"], "type": "fixed"}],
     "loads": [{"name": "Push", "faces": ["F21:end(r{c1[c4,c7],c4[c10,c1],c7[c1,c12],c10[c4,c14],c12[c7,c17],c14[c20,c10],c17[c12,c20],c20[c17,c14]})"],
                "type": "force", "force": [0, 0, -10]}],
-    "mesh": {"max_size": 4, "min_size": 1}},
+    "mesh": {"max_size": 10, "min_size": 3}},
   {"expect": {"query": {"query": "simulation_check", "study": "Lid"}, "result": {"ready": true}}}
 ]

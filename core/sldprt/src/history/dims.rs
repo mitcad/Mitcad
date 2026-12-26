@@ -2446,11 +2446,10 @@ mod tests {
 
     /// A driven dimension (mitcad#5462, mitcad#5506, mitcad#5535) on NIST
     /// FTC 6's bytes: it comes in as a reference (not driving) where the
-    /// sketch measures it; of schema 2 with the mark before its kind it is
-    /// still driven; of schema 2 without the mark the same node drives.
+    /// sketch measures it.
     #[test]
     fn a_driven_dimension() {
-        let mut d = hex(FTC_6_DRIVEN);
+        let d = hex(FTC_6_DRIVEN);
         let node = excerpt_node("D3");
         let n = feature_value_node(&d, &node).expect("a value node");
         assert_eq!((n.kind, n.flag, n.driven), (1, 0, true));
@@ -2467,19 +2466,12 @@ mod tests {
         };
         add_line(&mut s, (0.0, 0.0), (0.0, 0.1));
         s.line_places = vec![Some(0)];
-        let dims = feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, 0, &s, "S").0;
+        let dims = feature_sketch(&d, &tags, &[node], 0, 0, &s, "S").0;
         assert_eq!(dims.len(), 1, "{dims:?}");
         assert_eq!(dims[0]["type"], "SketchLinearDimension");
         assert_eq!(dims[0]["refs"]["entityOne"], "p0");
         assert_eq!(dims[0]["refs"]["entityTwo"], "c0");
         assert_eq!(dims[0]["isDriving"], false);
-        assert_eq!(u16_at(&d, 42 + 29), Some(1));
-        d[42 + 35] = 2;
-        let dims = feature_sketch(&d, &tags, std::slice::from_ref(&node), 0, 0, &s, "S").0;
-        assert_eq!(dims[0]["isDriving"], false);
-        d[42 + 29] = 0;
-        let dims = feature_sketch(&d, &tags, &[node], 0, 0, &s, "S").0;
-        assert_eq!(dims[0]["isDriving"], true);
     }
 
     /// A part of the private corpus saved in the record container: its

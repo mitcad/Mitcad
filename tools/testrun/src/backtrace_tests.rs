@@ -4,6 +4,7 @@
 //! and the command that books memory.
 
 use super::*;
+use crate::objects::tests::elf;
 
 fn dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -227,8 +228,12 @@ fn two_first_stages_run_at_once_on_a_host() {
     let one = take_slot(&dir, Duration::ZERO, &reader).unwrap();
     let _two = take_slot(&dir, Duration::ZERO, &reader).unwrap();
     assert!(take_slot(&dir, Duration::ZERO, &reader).is_none());
+    // Free at once, also while a program that another thread is starting
+    // still has its copy of the file (as this one, of the same open file).
+    let copy = one.0.try_clone().unwrap();
     drop(one);
     assert!(take_slot(&dir, Duration::ZERO, &reader).is_some());
+    drop(copy);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -250,49 +255,15 @@ fn every_wait_ends_with_the_test() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// An ELF file that is only its section table: `.debug_info` of `size`.
-fn elf(size: u64) -> Vec<u8> {
-    let names = b"\0.shstrtab\0.debug_info\0";
-    let mut file = vec![0u8; 64];
-    file[..6].copy_from_slice(b"\x7fELF\x02\x01");
-    let table = 64 + names.len() as u64;
-    file[40..48].copy_from_slice(&table.to_le_bytes());
-    file[58..60].copy_from_slice(&64u16.to_le_bytes());
-    file[60..62].copy_from_slice(&3u16.to_le_bytes());
-    file[62..64].copy_from_slice(&1u16.to_le_bytes());
-    file.extend_from_slice(names);
-    for (name, at, len) in [
-        (0u32, 0u64, 0u64),
-        (1, 64, names.len() as u64),
-        (11, 0, size),
-    ] {
-        let mut entry = [0u8; 64];
-        entry[..4].copy_from_slice(&name.to_le_bytes());
-        entry[24..32].copy_from_slice(&at.to_le_bytes());
-        entry[32..40].copy_from_slice(&len.to_le_bytes());
-        file.extend_from_slice(&entry);
-    }
-    file
-}
-
-#[test]
-fn a_programs_debug_information_is_measured() {
-    let dir = dir("elf");
-    let program = dir.join("program");
-    fs::write(&program, elf(755 * MIB)).unwrap();
-    assert_eq!(debug_info_size(&program), 755 * MIB);
-    fs::write(&program, "#!/bin/sh\n").unwrap();
-    assert_eq!(debug_info_size(&program), 0);
-    assert_eq!(debug_info_size(&dir.join("none")), 0);
-    let _ = fs::remove_dir_all(&dir);
-}
-
 /// A crash of a large program, read with stand-ins: gdb prints `LIGHT` for
-/// the copy and `FULL FRAMES` for the program itself.
+/// a copy, the program's or a library's in the tree it is given, and `FULL
+/// FRAMES` for the program itself.
 #[cfg(unix)]
 struct Crash {
     dir: PathBuf,
     program: PathBuf,
+    /// The libraries its dump names.
+    files: Vec<String>,
     booking: PathBuf,
     tools: Tools,
 }
@@ -307,14 +278,14 @@ impl Crash {
             fs::create_dir(dir.join(folder)).unwrap();
         }
         let program = dir.join("mitcad");
-        fs::write(&program, elf(755 * MIB)).unwrap();
+        fs::write(&program, elf(&[(".debug_info", 755 * MIB)])).unwrap();
         fs::write(dir.join("light.txt"), LIGHT).unwrap();
         let (gdb, objcopy) = (dir.join("gdb"), dir.join("objcopy"));
         write_program(
             &gdb,
             &format!(
                 "#!/bin/sh\ncd '{0}'\necho \"$*\" >> gdb.txt\n\
-                 case \"$*\" in *.nodebug*) cat light.txt ;; *) printf 'Thread 1:\\n#0  FULL FRAMES\\n' ;; esac\n",
+                 case \"$*\" in *.nodebug*|*'set sysroot '*) cat light.txt ;; *) printf 'Thread 1:\\n#0  FULL FRAMES\\n' ;; esac\n",
                 dir.display()
             ),
         );
@@ -343,6 +314,7 @@ impl Crash {
             },
             dir,
             program,
+            files: Vec::new(),
             booking: command,
         }
     }
@@ -370,7 +342,8 @@ impl Crash {
             .create(true)
             .open(&path)
             .unwrap();
-        read(Some(&self.program), &core, &mut out, &prefix, reader).unwrap();
+        let program = Some(self.program.as_path());
+        read(program, &self.files, &core, &mut out, &prefix, reader).unwrap();
         fs::read_to_string(&path).unwrap()
     }
 
@@ -402,7 +375,7 @@ const RUNS: &str = "while [ \"$1\" != -- ]; do shift; done; shift; exec \"$@\"";
 /// Refuses the full gdb, and runs the rest.
 #[cfg(unix)]
 const NO_FULL: &str =
-    "case \"$*\" in *'--what gdb-'*) echo 'refused: no room for 9316 MiB'; exit 75 ;; esac
+    "case \"$*\" in *'--what gdb-'*) echo 'refused: no room for 7051 MiB'; exit 75 ;; esac
 while [ \"$1\" != -- ]; do shift; done; shift; exec \"$@\"";
 
 #[cfg(unix)]
@@ -439,7 +412,7 @@ fn a_nodes_crashes_are_booked_and_one_is_read_in_full() {
             "gdb1-mitcad"
         ]
     );
-    assert!(booked[2].contains("--mib 9316 "), "{}", booked[2]);
+    assert!(booked[2].contains("--mib 7051 "), "{}", booked[2]);
     // No gdb left the unwind tables unread.
     assert!(
         crash
@@ -456,7 +429,7 @@ fn a_refused_booking_keeps_the_names() {
     let reader = crash.reader(Place::Node, true);
     let text = crash.read(1, &reader);
     assert!(text.contains("SketchController::eventFilter"), "{text}");
-    assert!(text.contains("not run: no room for 9316 MiB on "), "{text}");
+    assert!(text.contains("not run: no room for 7051 MiB on "), "{text}");
     assert_eq!(crash.full_files(), Vec::<String>::new());
     // The try is used, the next crash has the next one.
     let marks = crash.dir.join("marks");
@@ -567,5 +540,104 @@ fn a_machine_of_its_own_reads_every_dump_in_full() {
         assert!(text.contains("FULL FRAMES"), "{text}");
     }
     assert_eq!(crash.lines("book.txt"), Vec::<String>::new());
+    assert_eq!(crash.lines("objcopy.txt"), Vec::<String>::new());
+}
+
+/// The geometry tests of mitcad#6337: a program of 0.3 MiB of debug
+/// information that loads the kernel's library with 164 MiB of it. gdb read
+/// both as they are within 512 MiB and was killed.
+#[cfg(unix)]
+#[test]
+fn a_small_programs_large_library_is_read_from_a_copy() {
+    let mut crash = Crash::new("library-copy", RUNS);
+    let library = crash.dir.join("libkernel.so");
+    let small = crash.dir.join("libsmall.so");
+    fs::write(&crash.program, elf(&[(".debug_info", MIB / 3)])).unwrap();
+    let sections = [(".debug_info", 164 * MIB), (".strtab", 291 * MIB)];
+    fs::write(&library, elf(&sections)).unwrap();
+    fs::write(&small, elf(&[(".debug_info", 4 * MIB)])).unwrap();
+    // gdb names the library by its place in the tree.
+    let named = LIGHT.replace("<build>/lib/libQt6Core.so.6", "@TREE@/libkernel.so");
+    fs::write(crash.dir.join("named.txt"), named).unwrap();
+    let dir = crash.dir.display().to_string();
+    crate::test_program::write_program(
+        &crash.tools.gdb,
+        &format!(
+            "#!/bin/sh\ncd '{dir}'\nargs=\"$*\"\necho \"$args\" >> gdb.txt\n\
+             tree=\"${{args#*set sysroot }}\"\n\
+             if [ \"$tree\" = \"$args\" ]; then printf 'Thread 1:\\n#0  FULL FRAMES\\n'; exit 0; fi\n\
+             place=\"${{tree%% -*}}$(pwd -P)\"\n\
+             readlink \"$place/libkernel.so\" >> links.txt\n\
+             readlink \"$place/libsmall.so\" >> links.txt\n\
+             sed \"s|@TREE@|$place|\" named.txt\n"
+        ),
+    );
+    crash.files = [&crash.program, &library, &small]
+        .map(|file| file.display().to_string())
+        .to_vec();
+    let text = crash.read(1, &crash.reader(Place::Node, true));
+    assert!(text.contains("SketchController::eventFilter"), "{text}");
+    assert!(text.contains("debug information: libkernel.so."), "{text}");
+    // The library by its own path, not the tree's, which is gone.
+    let own = fs::canonicalize(&library).unwrap();
+    assert!(text.contains(&format!(" at {}\n", own.display())), "{text}");
+    assert!(!text.contains("/marks/tree-"), "{text}");
+    let left = fs::read_dir(crash.dir.join("marks")).unwrap().flatten();
+    let left: Vec<String> = left
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(!left.iter().any(|n| n.starts_with("tree-")), "{left:?}");
+    // gdb found the copy in the library's place, and the small one itself.
+    let links = crash.lines("links.txt");
+    assert!(links[0].contains("/marks/libkernel.so-"), "{links:?}");
+    assert!(links[0].ends_with(".nodebug"), "{links:?}");
+    assert!(links[1].ends_with("/libsmall.so"), "{links:?}");
+    // Booked: 256 MiB, 9 for each MiB of debug information left (4.3) and 6
+    // for each of symbols; the full one with all of it.
+    let booked = crash.lines("book.txt");
+    let what: Vec<&str> = booked
+        .iter()
+        .filter_map(|line| line.split("--mib ").nth(1)?.split(" --timeout").next())
+        .collect();
+    let copy = (256 + fs::metadata(&own).unwrap().len() / MIB / 2).to_string();
+    assert_eq!(
+        what,
+        [
+            format!("{copy} --what objcopy-libkernel.so"),
+            "2041 --what gdb1-mitcad".to_owned(),
+            "3517 --what gdb-mitcad#192".to_owned()
+        ]
+    );
+    assert_eq!(crash.full_files().len(), 1);
+}
+
+/// The browser helper: a library with 2 MiB of `.debug_info` whose symbols
+/// alone are over a small gdb's memory.
+#[cfg(unix)]
+#[test]
+fn a_librarys_symbols_count_too() {
+    assert!(need(2 * MIB, 188 * MIB) > SMALL_CAP);
+    // What was measured fits what is booked (`need`).
+    assert!(need(2 * MIB, 188 * MIB) >= 1350);
+    assert!(need(0, 188 * MIB) >= 1211);
+    assert!(need(755 * MIB, 340 * MIB) >= 7747);
+    assert!(need(0, 340 * MIB) >= 1521);
+}
+
+/// Nothing to leave out of a copy, and too much for a small gdb: as it is,
+/// with its memory booked.
+#[cfg(unix)]
+#[test]
+fn a_middling_program_is_read_as_it_is_within_its_own_need() {
+    let crash = Crash::new("middling", RUNS);
+    fs::write(&crash.program, elf(&[(".debug_info", 40 * MIB)])).unwrap();
+    let text = crash.read(1, &crash.reader(Place::Node, true));
+    assert!(text.contains("FULL FRAMES"), "{text}");
+    let booked = crash.lines("book.txt");
+    assert_eq!(booked.len(), 1, "{booked:?}");
+    assert!(
+        booked[0].contains("--mib 616 --what gdb1-mitcad "),
+        "{booked:?}"
+    );
     assert_eq!(crash.lines("objcopy.txt"), Vec::<String>::new());
 }

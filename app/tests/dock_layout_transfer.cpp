@@ -192,6 +192,7 @@ void roundTripTests(const QString& folder) {
 
   // Taken again from there: the same sides and visibility.
   const PortableDockLayout again = portableDockLayoutOf(destination, {}, {}, destinationDefaults);
+  CHECK(again.docks.size() == 4);
   for (const PortableDock& entry : again.docks) {
     const PortableDock* original = layout.find(entry.name);
     CHECK(original != nullptr && original->area == entry.area && original->shown == entry.shown);

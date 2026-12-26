@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/placed-on-frames.mitcad-ui (mitcad#6848): Peg:1 (C1), an orange 8 x 8 x 40 mm peg, and a component pattern of it, eight in a row 20 mm apart along X behind the origin (y 60 to 68): eight copies of one body, as many as the view needs to draw them instanced (OcctViewer kInstancedCopies). The root is the active component; the test's library components are placed at its origin."},
+  {"cmd": "create_appearance", "id": "peg_orange", "name": "Peg orange", "base_color": [0.9, 0.5, 0.1]},
+  {"cmd": "create_component", "name": "Peg"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-74, 60], "length": 8, "width": 8, "height": 40,
+    "operation": "new_body"}},
+  {"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "peg_orange"},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern", "objects": {"type": "components", "occurrences": ["O1"]},
+    "direction1": {"axis": "x", "quantity": 8, "distance": 20}, "distance_type": "spacing"}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1, "instances": 8}}
+]

@@ -25,6 +25,7 @@
 //   - the Browser's markers on the Make tab: the bodies whose material or
 //     print settings differ from their component's (make_differences).
 #include "MainWindow.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -108,8 +109,10 @@ void logMakeCardPlaces(MakeBodyCard* card, int delay, const std::function<void()
       return;
     }
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    for (const QString& line : card->places()) {
-      qDebug().noquote() << line;
+    if (uiPlacesLogged()) {
+      for (const QString& line : card->places()) {
+        qDebug().noquote() << line;
+      }
     }
     then();
   });

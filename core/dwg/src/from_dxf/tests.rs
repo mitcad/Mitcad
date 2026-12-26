@@ -103,6 +103,52 @@ fn left_out(v: Version) -> &'static [&'static str] {
     }
 }
 
+/// What goes with an entity [`left_out`] (mitcad#6524): the fields of a
+/// table's cells, which the drawing has from R2007 on.
+fn gone_with_it(v: Version) -> &'static [&'static str] {
+    if v >= Version::R2007 && refused("ACAD_TABLE", v) {
+        &["FIELD"]
+    } else {
+        &[]
+    }
+}
+
+/// A dictionary's or a field list's groups without the objects that are
+/// not among `there` (mitcad#6524), another record's as they are.
+fn of_the_file(kind: &str, groups: &[Pair], there: &HashSet<&str>) -> Vec<Pair> {
+    let mut out: Vec<Pair> = Vec::new();
+    let mut gone = 0;
+    let own = groups.iter().position(|p| p.code == 100).unwrap_or(0);
+    for (k, p) in groups.iter().enumerate() {
+        let entry = k > own
+            && match kind {
+                "DICTIONARY" => matches!(p.code, 350 | 360),
+                "FIELDLIST" => p.code == 330,
+                _ => false,
+            };
+        if entry && !there.contains(p.value.as_str()) {
+            gone += 1;
+            // The entry's name.
+            if kind == "DICTIONARY" {
+                out.pop();
+            }
+            continue;
+        }
+        out.push(Pair {
+            code: p.code,
+            value: p.value.clone(),
+            line: p.line,
+        });
+    }
+    // A field list counts its fields.
+    if kind == "FIELDLIST"
+        && let Some(count) = out.iter_mut().find(|p| p.code == 90)
+    {
+        count.value = (count.value.trim().parse::<i32>().unwrap() - gone).to_string();
+    }
+    out
+}
+
 /// A record's groups without the mark the writer gives a multileader and
 /// its style of R2007 ([`mleader::NEW_FORMAT_APP`]).
 fn unmarked(groups: &[Pair]) -> &[Pair] {
@@ -117,8 +163,9 @@ fn unmarked(groups: &[Pair]) -> &[Pair] {
 }
 
 /// The test drawing read, written and read again: every record of the
-/// first reading but those left out comes back with the same groups, and
-/// every object written reads.
+/// first reading but those left out comes back with the same groups (a
+/// dictionary and the field list without what was left out), and every
+/// object written reads.
 #[test]
 fn the_2d_drawing_comes_back_in_every_version() {
     for v in VERSIONS {
@@ -126,11 +173,14 @@ fn the_2d_drawing_comes_back_in_every_version() {
         let written = write(&first.pairs, &options(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(written.version, v);
         let left: Vec<&str> = written.left_out.keys().map(String::as_str).collect();
-        assert_eq!(left, left_out(v), "{v}: {:?}", written.warnings);
+        let mut want = [left_out(v), gone_with_it(v)].concat();
+        want.sort_unstable();
+        assert_eq!(left, want, "{v}: {:?}", written.warnings);
         let again = convert(&written.bytes).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(again.version, v);
         assert_eq!(again.failed, 0, "{v}: {:?}", again.warnings);
         let (a, b) = (records(&first.pairs), records(&again.pairs));
+        let there: HashSet<&str> = b.iter().filter_map(|(_, g)| handle_of(g)).collect();
         for name in ["TABLES", "BLOCKS", "ENTITIES", "OBJECTS"] {
             let theirs = section(&b, name);
             for (kind, groups) in section(&a, name) {
@@ -145,7 +195,8 @@ fn the_2d_drawing_comes_back_in_every_version() {
                     .find(|(k, g)| *k == kind && handle_of(g) == Some(h));
                 match found {
                     Some((_, g)) => {
-                        if let Err(e) = compare(groups, unmarked(g)) {
+                        let groups = of_the_file(kind, groups, &there);
+                        if let Err(e) = compare(&groups, unmarked(g)) {
                             panic!("{v}: {kind} {h} of {name}: {e}");
                         }
                     }
@@ -167,7 +218,11 @@ fn the_2d_drawing_comes_back_in_every_version() {
 
 /// An object of a file as it is stored: its frame, read past its common
 /// data by `f`.
-fn object<T>(bytes: &[u8], handle: u64, f: impl FnOnce(&mut crate::to_dxf::frame::Obj) -> T) -> T {
+pub(super) fn object<T>(
+    bytes: &[u8],
+    handle: u64,
+    f: impl FnOnce(&mut crate::to_dxf::frame::Obj) -> T,
+) -> T {
     let (v, sections) = crate::container::read(bytes).unwrap();
     let map = crate::objmap::read(&sections.handles).unwrap();
     let classes = crate::classes::read(&sections.classes, v, sections.maintenance).unwrap();
@@ -523,6 +578,17 @@ fn kept_objects_go_back_as_stored() {
     }
 }
 
+/// The objects and entities kept as stored, as proxies in every version,
+/// and no other unchecked layout.
+const KEPT_TOO: Beyond = Beyond {
+    kept_objects: true,
+    kept_entities: true,
+    tables: false,
+    multileaders: false,
+    raw_alignment: false,
+    no_reference: false,
+};
+
 /// A drawing's object kept as stored in a file of another version
 /// (mitcad#4877): from R2007 and R2010 into R2013 a proxy object of its
 /// class with its data as it was; into any other version left out,
@@ -530,8 +596,10 @@ fn kept_objects_go_back_as_stored() {
 /// them, a proxy entity with its graphics too) but R2000 and R2004 with
 /// data of R2007 or later, whose strings have no known place there:
 /// the class's number, the version of the data, the data's bits, the
-/// class's name before the data's strings and its handles. With `MITCAD_DXF_PROBE_DIR` set the files
-/// are kept under `4877/` as `proxies-<from>-<version>.dwg`.
+/// class's name before the data's strings and its handles. With
+/// `MITCAD_DXF_PROBE_DIR` set the files are kept under `4877/`, those with
+/// the objects as `proxies-<from>-<version>.dwg` and those with the entity
+/// as `proxy-entities-<from>-<version>.dwg`.
 #[test]
 fn a_kept_object_goes_into_another_version_as_a_proxy() {
     use crate::to_dxf::frame::{entity_common, object_common};
@@ -559,7 +627,7 @@ fn a_kept_object_goes_into_another_version_as_a_proxy() {
             let checked = v == Version::R2013 && matches!(from, Version::R2007 | Version::R2010);
             assert_eq!(!file.left_out.contains_key(&object_key), checked, "{what}");
             assert!(file.left_out.contains_key(&entity_key), "{what}");
-            let written = write_refused_too(&first.pairs, &options).unwrap();
+            let written = write_beyond(&first.pairs, &options, KEPT_TOO).unwrap();
             let laid_out = from < Version::R2007 || v >= Version::R2007;
             for key in [&object_key, &entity_key] {
                 assert_eq!(
@@ -571,8 +639,27 @@ fn a_kept_object_goes_into_another_version_as_a_proxy() {
             if !laid_out {
                 continue;
             }
-            let name = format!("proxies-{}", from.name());
-            super::probe_file_tests::keep(&name, v, &written.bytes);
+            // For a strict reader the objects and the entity apart, so that
+            // a refusal is about one of them (mitcad#6522).
+            for (name, objects) in [("proxies", true), ("proxy-entities", false)] {
+                let beyond = Beyond {
+                    kept_objects: objects,
+                    kept_entities: !objects,
+                    ..Beyond::default()
+                };
+                let alone = write_beyond(&first.pairs, &options, beyond).unwrap();
+                let name = format!("{name}-{}", from.name());
+                super::probe_file_tests::keep(&name, v, &alone.bytes);
+                assert_eq!(!alone.left_out.contains_key(&entity_key), !objects);
+                assert_eq!(
+                    !alone.left_out.contains_key(&object_key),
+                    objects || checked,
+                    "{what}"
+                );
+                if checked && objects {
+                    assert_eq!(alone.left_out, file.left_out, "{what}");
+                }
+            }
             let again = convert(&written.bytes).unwrap();
             assert_eq!(again.failed, 0, "{what}: {:?}", again.warnings);
             for (bytes, handle, code, name) in [
@@ -644,7 +731,7 @@ pub(super) fn stored_group(from: Version, code: u16, w: ObjectWriter) -> Vec<(i3
 
 /// The groups with the `{MITCAD_DWG` group of the object of a handle
 /// replaced.
-fn with_stored(pairs: &[Pair], handle: &str, group: Vec<(i32, String)>) -> Vec<Pair> {
+pub(super) fn with_stored(pairs: &[Pair], handle: &str, group: Vec<(i32, String)>) -> Vec<Pair> {
     let mut group = Some(group);
     let mut out: Vec<Pair> = Vec::new();
     let mut its = false;
@@ -695,7 +782,7 @@ fn a_proxy_of_older_data_keeps_its_texts_among_its_bits() {
             kept_version: Some(from),
             time: Some(0.0),
         };
-        write_refused_too(pairs, &options).unwrap()
+        write_beyond(pairs, &options, KEPT_TOO).unwrap()
     };
     let from = Version::R2004;
     let mut w = ObjectWriter::new(from, 501, handles::UNKNOWN, false);

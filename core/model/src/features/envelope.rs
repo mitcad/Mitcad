@@ -34,7 +34,7 @@
 mod box_tests;
 #[cfg(test)]
 mod tests;
-mod wrap;
+use mitcad_model_leaves::features::envelope::wrap;
 #[cfg(test)]
 mod wrap_tests;
 
@@ -45,7 +45,8 @@ use super::joint::OccurrencePath;
 use super::mapping::map_params;
 use super::mesh_convert::{DEFAULT_ANGLE, faceted_solid};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    RecomputeRole, References,
 };
 use crate::exchange::{MeshTolerance, TriangleMesh};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
@@ -309,6 +310,18 @@ impl FeatureInfo for EnvelopeDef {
 
     fn creates_bodies(&self) -> bool {
         true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Waits
     }
 }
 

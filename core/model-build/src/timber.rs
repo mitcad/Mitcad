@@ -181,6 +181,7 @@ impl<K: Kernel> PointsCrateOps<K> for Document<K> {
                             x_axis: Some(x_local),
                             shift: None,
                             relative: None,
+                            thread_end: false,
                         }),
                     },
                     frame_b: frame,
@@ -612,6 +613,7 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
                 x_axis: Some(lx),
                 shift: None,
                 relative: None,
+                thread_end: false,
             }),
         };
         let shown: std::collections::BTreeMap<_, _> = chosen.into_iter().collect();

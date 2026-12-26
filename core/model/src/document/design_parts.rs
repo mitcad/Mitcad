@@ -134,14 +134,7 @@ pub(super) fn part_joints<K: Kernel>(
             .copied()
             .unwrap_or(Transform::IDENTITY)
     };
-    let owned = |c: ComponentUid| {
-        result
-            .owners
-            .iter()
-            .filter(|(_, owner)| **owner == c)
-            .map(|(b, _)| *b)
-            .collect::<Vec<_>>()
-    };
+    let owned = |c: ComponentUid| result.bodies_of(c);
     let instances: Vec<_> = assembly
         .instances(&placement, &owned)
         .into_iter()

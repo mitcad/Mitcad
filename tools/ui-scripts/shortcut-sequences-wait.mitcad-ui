@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT
-# A two-key shortcut that starts a three-key one (mitcad#2900, GitHub
-# mitcad/Mitcad#754), after a restart with the keys that
+# A shortcut that starts one a key longer (two keys and three, mitcad#2900,
+# GitHub mitcad/Mitcad#754; one key and two, mitcad#6711, GitHub
+# mitcad/Mitcad#1935), after a restart with the keys that
 # shortcut-sequences.mitcad-ui saved: G, R for 2-Point Rectangle and
-# G, R, R for 2-Point Rounded Rectangle, in Sketch1 of
+# G, R, R for 2-Point Rounded Rectangle, D (its default) for Sketch
+# Dimension and D, F for Sketch Fillet, in Sketch1 of
 # shortcut-sequences.json:
 #   1. G, R and a pause: 2-Point Rectangle only, after the pause.
 #   2. G, R, R: 2-Point Rounded Rectangle only, at once; the pause after it
@@ -15,6 +17,8 @@
 #      letters at the places of G, R and a pause start 2-Point Rectangle,
 #      at G, R, R 2-Point Rounded Rectangle, at L Line (a one-key
 #      shortcut); in a text field the letter is typed.
+#   10. D and a pause: Sketch Dimension only, after the pause; D, F: Sketch
+#      Fillet only.
 # Run by tools/ui-shortcut-sequences-test.sh (Linux),
 # tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
 # tools/ui-macos-shortcut-sequences-test.sh (macOS), each after a restart
@@ -145,6 +149,28 @@ expect-no-log '^Shortcut by the key.s position'
 expect-no-log '^Sketch tool Line$'
 key Escape
 wait-log '^Command search closed$'
+wait-idle
+
+# 10. One key that starts two (mitcad#6711): D and a pause, then D, F.
+focus-widget modelView
+mark
+key d
+wait-log '^Shortcut sequence waits for a second key: D$'
+wait-log '^Shortcut sequence after the pause: D$' 10
+wait-log '^Sketch tool Sketch Dimension$'
+expect-no-log '^Command Sketch Fillet started'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension'
+wait-idle
+focus-widget modelView
+mark
+key d f
+wait-log '^Shortcut sequence: D, F$'
+wait-log '^Command Sketch Fillet started'
+expect-no-log '^Sketch tool Sketch Dimension$'
+expect-no-log '^Shortcut sequence after the pause: '
+key Escape
+wait-log '^Command Sketch Fillet cancelled'
 wait-idle
 command sketch.finish
 wait-idle

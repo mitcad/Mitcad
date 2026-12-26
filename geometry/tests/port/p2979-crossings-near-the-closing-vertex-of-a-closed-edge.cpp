@@ -43,6 +43,7 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -154,14 +155,14 @@ TopoDS_Shape operation(BRepAlgoAPI_BooleanOperation& op, const TopoDS_Shape& obj
   return op.Shape();
 }
 
-// One valid solid of `faces` faces (or of any number of them with -1).
+// One valid solid of `faces` faces.
 void check_solid(const char* what, const TopoDS_Shape& result, int faces) {
   const int solids = result.IsNull() ? 0 : port::count_of(result, TopAbs_SOLID);
   const int found  = result.IsNull() ? 0 : port::count_of(result, TopAbs_FACE);
   std::printf("%s: valid %d, %d solids, %d faces\n", what, port::valid(result) ? 1 : 0, solids, found);
   CHECK(port::valid(result));
   CHECK(solids == 1);
-  CHECK(faces < 0 || found == faces);
+  CHECK(found == faces);
 }
 
 // The face of a shape on a surface of the given type.
@@ -210,12 +211,44 @@ void test_notch_cut_at_the_closing_point() {
   check_solid("notch common", operation(common, plate, notch), 4);
 }
 
-// The boss on the plate at the closing point: one solid.
+// The boss on the plate at the closing point: one solid of six faces, as the
+// bundle checks' logs have it (the volume would not tell a lost boss: it is
+// 0.087 mm3 of 161284).
 void test_boss_joined_at_the_closing_point() {
   const TopoDS_Shape plate = prism_of(plate_outline(), 1.0);
   const TopoDS_Shape boss  = cylinder_at(499.759999, 0.0, 1.0, 0.24, 0.48);
   BRepAlgoAPI_Fuse   fuse;
-  check_solid("boss join", operation(fuse, plate, boss), -1);
+  check_solid("boss join", operation(fuse, plate, boss), 6);
+}
+
+// The same boss overhanging the outline's tip by 1e-5 and 1e-6 mm
+// (mitcad#3037): its foot crosses the outline just before the closing
+// vertex. One valid solid that holds the boss's middle and both volumes
+// (by OCCT's plain integration: the adaptive one of port::volume_of gave
+// 143960 of the plate's 161284 mm3 in DRAW).
+void test_boss_overhanging_the_closing_point() {
+  const auto volume_of = [](const TopoDS_Shape& shape) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(shape, props);
+    return props.Mass();
+  };
+  const TopoDS_Shape plate = prism_of(plate_outline(), 1.0);
+  for (const double x : {499.76001, 499.760001}) {
+    const TopoDS_Shape boss = cylinder_at(x, 0.0, 1.0, 0.24, 0.48);
+    BRepAlgoAPI_Fuse   fuse(plate, boss);
+    CHECK(fuse.IsDone());
+    if (!fuse.IsDone()) {
+      continue;
+    }
+    const TopoDS_Shape result   = fuse.Shape();
+    const double       expected = volume_of(plate) + volume_of(boss);
+    std::printf("boss at x %.6f: valid %d, %d faces, %.6f mm3 of %.6f\n", x, port::valid(result) ? 1 : 0,
+                port::count_of(result, TopAbs_FACE), volume_of(result), expected);
+    CHECK(port::valid(result));
+    CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+    CHECK_NEAR(volume_of(result), expected);
+    CHECK(BRepClass3d_SolidClassifier(result, gp_Pnt(x, 0.0, 1.24), 1e-7).State() == TopAbs_IN);
+  }
 }
 
 // The pad turned 45 degrees, its corner 0.000001 inside the outline at the
@@ -234,12 +267,12 @@ void test_pad_joined_at_the_closing_point() {
 }
 
 // The boss 150 across tangent to the tall prism's outline at the closing
-// point, 0.000001 inside: one solid.
+// point, 0.000001 inside: one solid of six faces.
 void test_tangent_boss_joined_at_the_closing_point() {
   const TopoDS_Shape prism = prism_of(tall_outline(), 1000.0);
   const TopoDS_Shape boss  = cylinder_at(1124.999999, 0.0, 1000.0, 75.0, 150.0);
   BRepAlgoAPI_Fuse   fuse;
-  check_solid("tangent boss join", operation(fuse, prism, boss), -1);
+  check_solid("tangent boss join", operation(fuse, prism, boss), 6);
 }
 
 } // namespace
@@ -247,5 +280,6 @@ void test_tangent_boss_joined_at_the_closing_point() {
 MITCAD_PORT_TEST("2979", test_notch_section_at_the_closing_point);
 MITCAD_PORT_TEST("2979", test_notch_cut_at_the_closing_point);
 MITCAD_PORT_TEST("2979", test_boss_joined_at_the_closing_point);
+MITCAD_PORT_TEST("2979", test_boss_overhanging_the_closing_point);
 MITCAD_PORT_TEST("2979", test_pad_joined_at_the_closing_point);
 MITCAD_PORT_TEST("2979", test_tangent_boss_joined_at_the_closing_point);

@@ -252,7 +252,7 @@ impl DocState {
         self.features.iter().any(|f| {
             f.uid != rules
                 && !besides.contains(&f.uid)
-                && f.def.references().features.contains(&rules)
+                && f.def.info().references().features.contains(&rules)
         })
     }
 

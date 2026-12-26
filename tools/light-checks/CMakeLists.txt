@@ -10,7 +10,8 @@ if(BUILD_TESTING AND NOT WIN32)
     file(GLOB mitcad_light_check_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/test_*.py")
     foreach(test_file IN LISTS mitcad_light_check_tests)
       get_filename_component(stem "${test_file}" NAME_WE)
-      string(REGEX REPLACE "^test_" "" name "${stem}")
+      # Not REGEX REPLACE "^test_": it takes both off test_test_links.
+      string(SUBSTRING "${stem}" 5 -1 name)
       string(REPLACE "_" "-" name "${name}")
       add_test(NAME repo.light-checks-${name} COMMAND "${Python3_EXECUTABLE}" -I "${test_file}")
       set_tests_properties(repo.light-checks-${name} PROPERTIES ENVIRONMENT
@@ -28,6 +29,19 @@ if(BUILD_TESTING AND NOT WIN32)
     # The crates' registrations (mitcad#6474).
     set_tests_properties(repo.light-checks-crate-reads PROPERTIES
       REQUIRED_FILES "${PROJECT_SOURCE_DIR}/core/CMakeLists.txt")
+    # The geometry tests' shared headers, and the script that puts in a
+    # test's includes (mitcad#6631).
+    file(GLOB mitcad_geometry_test_headers CONFIGURE_DEPENDS
+      "${PROJECT_SOURCE_DIR}/geometry/tests/*.hpp" "${PROJECT_SOURCE_DIR}/geometry/tests/port/*.hpp")
+    set_tests_properties(repo.light-checks-geometry-test-headers PROPERTIES
+      REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/geometry-test-includes.py;${mitcad_geometry_test_headers}")
+    # The places it lists by name (mitcad#6630).
+    set_tests_properties(repo.light-checks-test-kernels PROPERTIES
+      REQUIRED_FILES "${PROJECT_SOURCE_DIR}/core/import-replay/src/features.rs;${PROJECT_SOURCE_DIR}/core/import-replay/src/geometric.rs;${PROJECT_SOURCE_DIR}/core/import-replay/src/ops.rs;${PROJECT_SOURCE_DIR}/core/import-replay/src/refs.rs")
+    # The model API's queries, followed through its sources (mitcad#6633).
+    file(GLOB_RECURSE mitcad_model_api_sources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/core/model-api/src/*.rs")
+    set_tests_properties(repo.light-checks-query-commands PROPERTIES
+      REQUIRED_FILES "${mitcad_model_api_sources}")
     # The labels' widths are measured in the repository's own font.
     set_tests_properties(repo.light-checks-ribbon-width PROPERTIES
       REQUIRED_FILES "${PROJECT_SOURCE_DIR}/tools/command-labels/command-labels.py;${PROJECT_SOURCE_DIR}/core/model/data/fonts/LiberationSans-Regular.ttf")

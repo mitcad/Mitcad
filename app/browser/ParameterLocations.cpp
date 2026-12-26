@@ -235,6 +235,24 @@ QHash<QString, QVector<ParameterReference>> readParameterLocations(const QJsonOb
   return found;
 }
 
+bool featureHasValues(const QHash<QString, QVector<ParameterReference>>& references, const QString& uid) {
+  for (const QVector<ParameterReference>& uses : references) {
+    for (const ParameterReference& use : uses) {
+      if (use.kind != QStringLiteral("field")) {
+        continue;
+      }
+      for (const ModelPath& path : use.paths) {
+        for (const ModelPlace& place : path) {
+          if (place.kind == ModelPlace::Kind::Feature && place.uid == uid) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
 QVector<ParameterHeading> locationHeadings(const QStringList& names,
                                            const QHash<QString, QVector<ParameterReference>>& references,
                                            Qt::SortOrder order) {

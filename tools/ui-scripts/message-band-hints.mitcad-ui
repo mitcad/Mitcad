@@ -96,7 +96,9 @@ mark
 command tools.preferences.display
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property messageBandTime currentIndex 0
-qt-choice messageBandTime '15 s (warnings 25 s)'
+# The quoted characters are nonbreaking spaces, as in the choice (mitcad#6525).
+set nbsp ' '
+qt-choice messageBandTime '15${nbsp}s (warnings 25${nbsp}s)'
 expect-widget-property messageBandTime currentIndex 1
 focus-widget preferencesSearch
 key Return

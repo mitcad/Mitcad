@@ -67,29 +67,12 @@ impl<'de> Deserialize<'de> for SetupPost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mitcad_cam::Units;
     use serde_json::json;
 
+    /// Nothing chosen, and every setting's default the one read when it is
+    /// left out.
     #[test]
-    fn units_are_written_and_read_only_when_chosen() {
-        let none: SetupPost = serde_json::from_value(json!({"arcs": false})).unwrap();
-        assert!(!none.units_chosen);
-        assert_eq!(none.units, Units::Millimetres);
-        assert!(!none.arcs);
-        assert!(serde_json::to_value(&none).unwrap().get("units").is_none());
-
-        let millimetres: SetupPost =
-            serde_json::from_value(json!({"units": "millimetres"})).unwrap();
-        assert!(millimetres.units_chosen);
-        assert_eq!(
-            serde_json::to_value(&millimetres).unwrap()["units"],
-            json!("millimetres")
-        );
-
-        let inches: SetupPost = serde_json::from_value(json!({"units": "inches"})).unwrap();
-        assert!(inches.units_chosen && inches.units == Units::Inches);
-
-        // A new setup's default: nothing chosen, as a post without units.
+    fn a_new_setup_s_post_is_one_that_says_nothing() {
         let empty: SetupPost = serde_json::from_value(json!({})).unwrap();
         assert_eq!(SetupPost::default(), empty);
     }

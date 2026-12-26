@@ -229,6 +229,16 @@ fn an_edge_between_faces_that_never_met_keeps_the_general_refusal() {
         error.agent_text()
     );
 
+    // So does an edge of a face that is not on the body at all.
+    let absent = EdgeName::new(name(BACK), name("F2:side(c9[c7,c8])"));
+    let error = failure(&block_with_fillet(std::slice::from_ref(&absent)));
+    assert_eq!(error.message, "the body has no such edge", "{error:?}");
+    assert!(
+        !error.agent_text().contains("no longer meet"),
+        "{}",
+        error.agent_text()
+    );
+
     // A fillet that found another edge before, given that name too: the
     // name it never found keeps the general refusal.
     let corner = EdgeName::new(name(FRONT), name(RIGHT));

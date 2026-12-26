@@ -22,7 +22,9 @@
 //!   that cannot be sent now (offline, signed out) waits there and is sent
 //!   later; one the service refuses is removed (also one of a kind the
 //!   reporting limits close, `report_kind_closed`, mitcad-cloud#84: it is
-//!   never retried).
+//!   never retried). Whoever sends a report holds its [`Claim`]: a second
+//!   window or a second MitCad passes it over, so it goes once
+//!   (mitcad#6498).
 //! - **Grouping**: a crash or internal error carries its duplicate key
 //!   (`mitcad-<hash>`); the service joins reports with the same key into
 //!   one issue as occurrences.
@@ -46,6 +48,7 @@ use serde_json::{Value, json};
 
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Api, Service, feedback_policy_without_account};
+use crate::turns::stop_when_cancelled;
 
 /// The largest report with its attachments when the service does not say:
 /// the service's own default, 200 MiB
@@ -58,6 +61,8 @@ const CHUNK: usize = 4 << 20;
 /// The outbox entry's own file.
 const ENTRY_FILE: &str = "report.json";
 const ENTRY_FORMAT: &str = "mitcad-cloud-feedback";
+/// The file in the entry's folder that its sender holds locked.
+const CLAIM_FILE: &str = "sending.lock";
 /// Broken chunks continued in one send before the report waits.
 const RETRIES: u32 = 3;
 
@@ -628,16 +633,79 @@ fn store(dir: &Path, entry: &Entry) -> Result<()> {
         .map_err(|e| CloudError::io("cannot write a waiting report", &e))
 }
 
+/// The right to send one outbox entry (mitcad#6498): its lock file held
+/// locked, by one thread of one MitCad at a time. The system gives it back
+/// when the process ends, however it ends.
+#[derive(Debug)]
+pub struct Claim {
+    /// None: a file system without locks, where the entry is sent as if
+    /// nobody else could.
+    _file: Option<fs::File>,
+}
+
+impl Claim {
+    /// The claim of the entry in `dir`; None while another has it, and when
+    /// the entry is gone (sent meanwhile).
+    fn take(dir: &Path) -> Option<Self> {
+        if !dir.join(ENTRY_FILE).is_file() {
+            return None;
+        }
+        let claim = Self::lock(dir)?;
+        dir.join(ENTRY_FILE).is_file().then_some(claim)
+    }
+
+    fn lock(dir: &Path) -> Option<Self> {
+        let Ok(file) = fs::File::options()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(dir.join(CLAIM_FILE))
+        else {
+            return Some(Self { _file: None });
+        };
+        match file.try_lock() {
+            Ok(()) => Some(Self { _file: Some(file) }),
+            Err(fs::TryLockError::WouldBlock) => None,
+            Err(fs::TryLockError::Error(_)) => Some(Self { _file: None }),
+        }
+    }
+}
+
+/// Removes the entry in `dir`, sent or refused: first what makes it one,
+/// so that nobody claims it once the claim is given back, then its folder
+/// (Windows keeps a folder whose file is open).
+fn remove_entry(dir: &Path, claim: &mut Option<Claim>) {
+    let _ = fs::remove_file(dir.join(ENTRY_FILE));
+    *claim = None;
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// A new folder of the outbox for a report made at `stamp`, this caller's
+/// alone.
+fn new_entry_dir(outbox: &Path, stamp: u64) -> Result<PathBuf> {
+    for n in 0..1000 {
+        let dir = outbox.join(format!("{stamp:012}-{n:03}"));
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(CloudError::io("cannot make the reports' folder", &e)),
+        }
+    }
+    Err(CloudError::invalid("too many waiting reports"))
+}
+
 /// Writes a report into the outbox: its fields and its attachments'
 /// copies (moved when the application made them for the report). Refused
 /// when it is larger than the policy's limit, before anything is copied.
+/// The entry's folder comes with its claim, taken before anybody can see
+/// the entry.
 pub fn queue(
     outbox: &Path,
     service: &Service,
     report: NewReport,
     attachments: &[GivenAttachment],
     policy: &Policy,
-) -> Result<PathBuf> {
+) -> Result<(PathBuf, Claim)> {
     if report.title.trim().is_empty() {
         return Err(CloudError::invalid("the report needs a title"));
     }
@@ -685,12 +753,10 @@ pub fn queue(
     fs::create_dir_all(outbox)
         .map_err(|e| CloudError::io("cannot make the reports' folder", &e))?;
     let stamp = crate::workcopy::now();
-    let dir = (0..1000)
-        .map(|n| outbox.join(format!("{stamp:012}-{n:03}")))
-        .find(|dir| !dir.exists())
-        .ok_or_else(|| CloudError::invalid("too many waiting reports"))?;
+    let dir = new_entry_dir(outbox, stamp)?;
     fs::create_dir_all(dir.join("files"))
         .map_err(|e| CloudError::io("cannot make the reports' folder", &e))?;
+    let claim = Claim::lock(&dir).unwrap_or(Claim { _file: None });
     let entries = match copy_attachments(&dir, attachments, policy) {
         Ok(entries) => entries,
         Err(error) => {
@@ -711,7 +777,7 @@ pub fn queue(
         let _ = fs::remove_dir_all(&dir);
         return Err(error);
     }
-    Ok(dir)
+    Ok((dir, claim))
 }
 
 /// The attachments' copies in the entry's folder `dir` (moved when owned).
@@ -826,11 +892,26 @@ fn keeps_waiting(error: &CloudError) -> bool {
     error.is_transient() || matches!(error.class, ErrorClass::SignedOut | ErrorClass::SignInEnded)
 }
 
-/// Sends the outbox entry at `dir`: creates the report (once), uploads
-/// what has not arrived, submits it and removes the entry. A failure that
-/// can pass (offline, signed out) leaves the entry waiting; any other
-/// removes it.
-pub fn send(api: &Api, dir: &Path, control: Option<&Control>) -> Result<FeedbackReport> {
+/// What becomes of an entry whose sending is cancelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhenCancelled {
+    /// The user cancelled the report: it goes.
+    Removed,
+    /// A report that waited: it waits on (mitcad#6498).
+    Waits,
+}
+
+/// Sends the outbox entry at `dir`, whose `claim` the caller has: creates
+/// the report (once), uploads what has not arrived, submits it and removes
+/// the entry, the claim with it. A failure that can pass (offline, signed
+/// out) leaves the entry waiting; any other removes it.
+pub fn send(
+    api: &Api,
+    dir: &Path,
+    claim: &mut Option<Claim>,
+    cancelled: WhenCancelled,
+    control: Option<&Control>,
+) -> Result<FeedbackReport> {
     let mut entry = load(dir)?;
     let mut answer = send_entry(api, dir, &mut entry, control);
     // The service no longer knows the report or an upload (expired while
@@ -851,12 +932,15 @@ pub fn send(api: &Api, dir: &Path, control: Option<&Control>) -> Result<Feedback
     match answer {
         Ok(mut report) => {
             report.url = absolute_url(&api.service, report.url.take());
-            let _ = fs::remove_dir_all(dir);
+            remove_entry(dir, claim);
             Ok(report)
         }
         Err(error) if keeps_waiting(&error) => Err(error),
+        Err(error) if error.class == ErrorClass::Cancelled && cancelled == WhenCancelled::Waits => {
+            Err(error)
+        }
         Err(error) => {
-            let _ = fs::remove_dir_all(dir);
+            remove_entry(dir, claim);
             Err(error)
         }
     }
@@ -1018,18 +1102,24 @@ pub fn waiting(outbox: &Path) -> Vec<(PathBuf, String, String)> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Retried {
     pub sent: Vec<FeedbackReport>,
-    /// Still waiting (for this service or another).
+    /// Still waiting (for this service or another), those being sent
+    /// included.
     pub waiting: usize,
+    /// Passed over: another window or another MitCad sends them now
+    /// (mitcad#6498).
+    pub sending: usize,
     /// Refused by the service and removed (their titles).
     pub refused: Vec<String>,
 }
 
 /// Sends the reports waiting for `service`, oldest first; stops at the
-/// first that has to wait again.
+/// first that has to wait again. One that is being sent already is passed
+/// over.
 pub fn retry(api: &Api, outbox: &Path, control: Option<&Control>) -> Result<Retried> {
     let mut retried = Retried {
         sent: Vec::new(),
         waiting: 0,
+        sending: 0,
         refused: Vec::new(),
     };
     let mut stopped: Option<CloudError> = None;
@@ -1037,9 +1127,21 @@ pub fn retry(api: &Api, outbox: &Path, control: Option<&Control>) -> Result<Retr
         if service != api.service.address || stopped.is_some() {
             continue;
         }
-        match send(api, &dir, control) {
+        if let Err(error) = stop_when_cancelled(control) {
+            stopped = Some(error);
+            continue;
+        }
+        let mut claim = Claim::take(&dir);
+        if claim.is_none() {
+            // Being sent, or sent since the list was read.
+            retried.sending += usize::from(dir.join(ENTRY_FILE).is_file());
+            continue;
+        }
+        match send(api, &dir, &mut claim, WhenCancelled::Waits, control) {
             Ok(report) => retried.sent.push(report),
-            Err(error) if keeps_waiting(&error) => stopped = Some(error),
+            Err(error) if keeps_waiting(&error) || error.class == ErrorClass::Cancelled => {
+                stopped = Some(error);
+            }
             Err(_) => retried.refused.push(title),
         }
     }
@@ -1100,8 +1202,11 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
                 .cloned()
                 .and_then(|p| serde_json::from_value(p).ok())
                 .unwrap_or_default();
-            let dir = queue(&outbox, &service, report, &attachments, &policy)?;
-            let report = session::with_api(&service, |api| send(api, &dir, control))?;
+            let (dir, claim) = queue(&outbox, &service, report, &attachments, &policy)?;
+            let mut claim = Some(claim);
+            let report = session::with_api(&service, |api| {
+                send(api, &dir, &mut claim, WhenCancelled::Removed, control)
+            })?;
             Ok(json!({"report": report, "waiting": waiting(&outbox).len()}))
         }
         "feedback_retry" => {

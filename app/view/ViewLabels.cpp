@@ -21,6 +21,7 @@
 #include <Graphic3d_ZLayerId.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../simulate/FlowScene.hpp"
 
 namespace mitcad {
 namespace {
@@ -81,6 +82,34 @@ void ViewLabels::setLegend(const QRectF& legend) {
     lay();
   }
 }
+
+std::vector<ViewLabel> ViewLabels::shownBesideResults() const {
+  std::vector<ViewLabel> labels;
+  for (std::size_t group = 0; group < kGroups; ++group) {
+    if (!m_shown[group] || group == static_cast<std::size_t>(Group::Results)) {
+      continue;
+    }
+    for (const Entry& entry : m_entries[group]) {
+      labels.push_back(entry.label);
+    }
+  }
+  return labels;
+}
+
+void ViewLabels::takeOut() {
+  for (std::vector<Entry>& entries : m_entries) {
+    for (Entry& entry : entries) {
+      for (const occ::handle<ViewCard>& card : {entry.card, entry.mark}) {
+        if (!card.IsNull() && m_context->IsDisplayed(card)) {
+          m_context->Erase(card, false);
+        }
+      }
+    }
+  }
+}
+
+// lay() shows every card that should be shown and is not.
+void ViewLabels::putBack() { lay(); }
 
 void ViewLabels::follow() {
   if (lay()) {
@@ -202,8 +231,9 @@ bool ViewLabels::lay() {
     show(entry.card, entry.label.at);
     changed = true;
   }
-  const QString logged = said.isEmpty() ? QStringLiteral("Simulation labels: none")
-                                        : QStringLiteral("Simulation labels: %1").arg(said.join(QStringLiteral("; ")));
+  const QString logged = simulate::loggedText(
+      said.isEmpty() ? QStringLiteral("Simulation labels: none")
+                     : QStringLiteral("Simulation labels: %1").arg(said.join(QStringLiteral("; "))));
   if (logged != m_logged && !(m_logged.isEmpty() && said.isEmpty())) {
     m_logged = logged;
     qDebug().noquote() << logged;

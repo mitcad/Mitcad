@@ -28,6 +28,7 @@ assistant indicator, or choose **Connect AI Assistant…** in
    | Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app | none | Run `codex` in a terminal on this computer, or open the Codex app; the new session connects and the line becomes **✓ Connected: Codex**. ChatGPT's chat window does not read Codex's settings and cannot connect to MitCad, also when it is ChatGPT's desktop app |
    | Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session | none | After a disconnect, run `/mcp` in Claude Code, choose **mitcad**, then **Reconnect**, or start a new session |
    | Codex disconnected: run codex in a terminal or open the Codex app to start a new session | none | After the Codex session ended, run `codex` in a terminal again or open the Codex app |
+   | *Assistant* is idle and connects again by itself when it uses MitCad | none | Nothing: go on in the assistant. MitCad gave its place to another assistant while it was idle |
    | ✓ Connected: *assistant* | **Disconnect** | Work with the assistant; **Disconnect** keeps its setup, the design and unsaved changes |
    | Blocked in the assistant menu | **Allow** | The assistant is unchecked under **Incoming connections** in the assistant indicator's menu, or you pressed **Disconnect**: MitCad refuses its connections, also after a restart. **Allow** (or checking it again in the menu) lets it connect again; then use the step shown |
    | A short message saying what went wrong, in red | **Try again** | Do what the message says, then try again |
@@ -97,10 +98,13 @@ row:
   **Claude Desktop (chat)**, **Claude Desktop (Code tab)**, **Claude
   Code** and **Codex**: each one set up with **Connect AI Assistant**, and
   any other assistant that connected since MitCad started. Its state is
-  **connected since** *time*, **not connected** or **blocked**. A checked
-  assistant may connect. Uncheck it to disconnect it and refuse its
-  connections; check it again to let it connect at once. The name and
-  version the assistant gives itself are in the row's tooltip.
+  **connected since** *time*, **not connected**, **idle, connects again by
+  itself** or **blocked**. MitCad takes 8 assistants at once: when a ninth
+  connects, the one idle the longest gives it its place and connects again
+  by itself when you next use it. A checked assistant may connect. Uncheck
+  it to disconnect it and refuse its connections; check it again to let it
+  connect at once. The name and version the assistant gives itself are in
+  the row's tooltip.
 - **Outgoing connections**: the agents the chat panel can use (each
   Claude Code found, Codex, and the API agents and the custom command you
   turned on in **Preferences › AI Assistants**), with the state the chat

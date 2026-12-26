@@ -82,6 +82,11 @@ shape whose edges all lie within 1e-7 mm costs one tolerance lookup per
 edge. The shape is left as it is: no curve is moved, no tolerance
 changed.
 
+The Gauss points along a joint: 16 on macOS, 4 elsewhere, as each platform's
+0.96.0 was released. No fixed number is exact where a rounding ends on a face
+it touches and its surface runs to its last row as a square root does (the
+groove of geometry.port.4776); mitcad#6854 replaces it by halving the joint.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2284.
 diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx
@@ -112,7 +117,7 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
  
  // If the following is defined the error of algorithm is calculated by static moments
  #define IS_MIN_DIM
-@@ -153,6 +171,378 @@
+@@ -153,6 +171,384 @@
  
    return theA * theB;
  }
@@ -281,7 +286,13 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
 +  }
 +
 +  // Gauss points along a joint and in u on each knot span from the lowest u.
++  // No fixed number measures a joint at a pinched tip exactly: each platform
++  // keeps the one its release was checked with (mitcad#6854).
++#ifdef __APPLE__
++  const int   aNbT = 16;
++#else
 +  const int   aNbT = 4;
++#endif
 +  math_Vector aTP(1, aNbT);
 +  math_Vector aTW(1, aNbT);
 +  math::GaussPoints(aNbT, aTP);
@@ -491,7 +502,7 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
  } // namespace
  
  //=================================================================================================
-@@ -1062,6 +1452,51 @@
+@@ -1062,6 +1458,51 @@
      theDomain.Next();
    }
  
@@ -543,7 +554,7 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
    if (myType == Vinert)
    {
      convert(anInertia, theCoeff, theIsByPoint, theOutGravityCenter, theOutInertia, theOutMass);
-@@ -1207,6 +1642,17 @@
+@@ -1207,6 +1648,17 @@
      addAndRestoreInertia(aCInertia, anInertia);
    }
  
@@ -561,7 +572,7 @@ diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepGProp/BRepGProp_Gauss.cxx b/sr
    convert(anInertia, theOutGravityCenter, theOutInertia, theOutMass);
  }
  
-@@ -1298,6 +1744,36 @@
+@@ -1298,6 +1750,36 @@
      addAndRestoreInertia(aCInertia, anInertia);
    }
  

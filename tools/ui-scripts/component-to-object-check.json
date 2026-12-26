@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The pattern the UI made and edited (mitcad#6559, tools/ui-scripts/component-to-object.mitcad-ui): Part:1 on both sides, 5 with an offset of 2 mm, from its side at x = 10 to Rail:1's plane at x = 102: 90 mm in two steps of 45, the copies' centres at x = 50, 95, -40 and -85. The plane 30 mm farther: 120 mm in steps of 60, the centres at 65, 125, -55 and -115."},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1, "instances": 5}},
+  {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {
+    "type": "rectangular_pattern", "def": {"distance_type": "to_object",
+      "objects": {"type": "components", "occurrences": ["O1"]},
+      "direction1": {"from_occurrence": "O1", "to": "F2", "to_occurrence": "O2"}}}}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 0.0001,
+    "some": {"component_name": "Part", "center": [50, 5, 5]}}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 0.0001,
+    "some": {"component_name": "Part", "center": [95, 5, 5]}}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 0.0001,
+    "some": {"component_name": "Part", "center": [-85, 5, 5]}}},
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "yz", "distance": 42}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 0.0001,
+    "some": {"component_name": "Part", "center": [125, 5, 5]}}},
+  {"expect": {"query": {"query": "instances", "properties": true}, "tolerance": 0.0001,
+    "some": {"component_name": "Part", "center": [-115, 5, 5]}}}
+]

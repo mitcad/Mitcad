@@ -23,10 +23,10 @@ use mitcad_model_api::DocumentApi;
 const BUILD: &str = "test build";
 
 /// A store folder of its own, removed afterwards.
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
             "mitcad-store-test-{}-{}",
@@ -37,7 +37,7 @@ impl Folder {
         Self(dir)
     }
 
-    fn store(&self) -> ResultStore {
+    pub(crate) fn store(&self) -> ResultStore {
         ResultStore::new(&self.0, BUILD).with_label("part.mitcad")
     }
 
@@ -77,7 +77,7 @@ fn part() -> Part {
 }
 
 /// The project read again with a store, as when the design is opened.
-fn open(json: &str, store: Option<ResultStore>) -> Document<MockKernel> {
+pub(crate) fn open(json: &str, store: Option<ResultStore>) -> Document<MockKernel> {
     let mut doc = Document::from_json(json, MockKernel::default()).unwrap();
     doc.set_result_store(store);
     doc.recompute();
@@ -315,6 +315,14 @@ fn gc_removes_the_files_used_longest_ago() {
     // A hit makes a file the newest: the newest stays, whichever it was.
     let doc = open(&p.b.doc.to_json(), Some(folder.store()));
     assert_eq!(doc.stats().restored.len(), left.len());
+    for path in &left {
+        let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+        assert!(
+            modified > base + Duration::from_secs(1800),
+            "{} keeps its old time after a hit",
+            path.display()
+        );
+    }
     // A temporary file left by a program that stopped goes too.
     let dir = files[0].0.parent().unwrap().to_owned();
     std::fs::create_dir_all(&dir).unwrap();
@@ -853,6 +861,37 @@ fn written_in_two_steps_a_result_is_found_as_one_written_at_once() {
     let opened = open(&q.b.doc.to_json(), Some(in_steps.store()));
     assert_eq!(opened.stats().restored, vec![q.b.extrude, q.boss, q.fillet]);
     assert_eq!(histories(&opened), histories(&q.b.doc));
+}
+
+#[test]
+fn a_stored_stepped_pattern_holds_with_the_formulas_of_its_copies() {
+    // The block's width follows Size, which the copy steps (mitcad#6729).
+    let folder = Folder::new();
+    let mut b = block();
+    b.doc.set_result_store(Some(folder.store()));
+    b.doc.add_parameter("Size", 60.0, "").unwrap();
+    b.doc.set_parameter_expression("d1", "Size", None).unwrap();
+    let pattern = def(json!({"type": "rectangular_pattern",
+        "objects": {"type": "features", "features": [b.extrude]},
+        "direction1": {"axis": {"type": "origin", "axis": "x"}, "quantity": 2,
+                       "distance": 100.0,
+                       "param_steps": [{"parameter": "Size", "step": "5 mm"}]},
+        "distance_type": "spacing"}));
+    let pattern = b.doc.add_feature(&pattern, None).unwrap().uid;
+    assert_eq!(b.doc.persist_results(Duration::ZERO).results, 2);
+    let opened = open(&b.doc.to_json(), Some(folder.store()));
+    assert_eq!(opened.stats().restored, vec![b.extrude, pattern]);
+    assert_eq!(opened.versions(), b.doc.versions());
+
+    // Another expression that gives the design's block the same width and
+    // the copy another: the stored block, and the pattern evaluated.
+    b.doc
+        .set_parameter_expression("d1", "Size * 2 - 60 mm", None)
+        .unwrap();
+    let opened = open(&b.doc.to_json(), Some(folder.store()));
+    assert_eq!(opened.stats().restored, vec![b.extrude]);
+    assert_eq!(opened.stats().evaluated, vec![b.sketch, pattern]);
+    assert_eq!(histories(&opened), histories(&b.doc));
 }
 
 #[test]

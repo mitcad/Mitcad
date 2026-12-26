@@ -232,5 +232,7 @@ fn chain(entities: &[Entity], tol: f64) -> Result<EntityKind, String> {
         joined.vertices.pop();
         joined.closed = true;
     }
-    Ok(polyline_of(&joined, 0.0))
+    // The first object's setting, as its other properties.
+    let linetype_gen = matches!(&entities[0].kind, EntityKind::Polyline(p) if p.linetype_gen);
+    Ok(polyline_of(&joined, 0.0, linetype_gen))
 }

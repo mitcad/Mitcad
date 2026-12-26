@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-ffi-queries"
+description = "The model API's queries compiled for the OCCT kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No test binary, as the bridges' crate (mitcad#4433, core/ffi/Cargo.toml):
+# a program of this crate links only with the bridges' C++ side and OCCT.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+mitcad-model.workspace = true
+mitcad-model-api = { path = "../model-api" }
+mitcad-ffi-kernel = { path = "../ffi-kernel" }
+# A test flight prepared for the 3D view (mitcad#6077).
+mitcad-flight = { path = "../flight" }
+serde_json.workspace = true

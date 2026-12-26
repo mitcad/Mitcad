@@ -15,6 +15,12 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <vector>
+
+namespace mitcad::mcp {
+struct LogLine;
+}
+
 namespace mitcad::report {
 
 // ---------------------------------------------------------------------------
@@ -45,27 +51,48 @@ MaskContext currentMaskContext();
 //   with them are masked anyway).
 QString mask(const QString& text, const MaskContext& context);
 
-// The automatically bundled design ZIP log can mention opened and saved
-// designs without their paths. Keep their names out of its diagnostics too.
-// The projects' names (the ones MitCad knows and the ones the run's log
-// names, mitcad#3072) become `<project>` after the line's label, wherever
-// they stand: Open Recent, the Open dialog's projects, the Project menu
-// and the File menu list them.
-class DesignZipLogMasker {
+// The names of the user's things the application knows, for a report's log.
+struct KnownNames {
+  QStringList files;      // files' names or paths, designs' among them
+  QStringList designs;    // designs as their tabs name them
+  QStringList projects;   // projects, MitCad Cloud's spaces and folders
+  QStringList components; // the designs' components
+};
+
+// The names read or marked in this run (mcp/LogNames.hpp).
+KnownNames rememberedNames();
+
+// Masks the names of designs, projects, components and files in a report's
+// log lines (mitcad#6885): `<file>` (a file's extension stays), `<project>`,
+// `<component>`.
+//
+// - A name marked where it is logged (mcp/LogNames.hpp, LogLine::names) is
+//   masked whole, whatever the line's words and the name's characters are:
+//   there is no list of the lines' labels to keep in step.
+// - From the first path without a mark to the line's end the text is left
+//   out: nothing says where a path with spaces ends.
+// - The known names are masked as whole words wherever a line has them
+//   without a mark (a message of the model, a browser row's path). One that
+//   is also an ordinary word of the log ("Open", "Body 2") only in quotes,
+//   so that the log stays readable; a project's also after the line's label.
+class LogMasker {
 public:
-  explicit DesignZipLogMasker(const QStringList& files, const QStringList& projects = {});
-  QString maskMessage(const QString& message) const;
+  LogMasker(KnownNames known, const std::vector<mcp::LogLine>& lines);
+  QString maskLine(const mcp::LogLine& line) const;
 
 private:
   QRegularExpression m_files;
-  QRegularExpression m_tabNames;
+  QRegularExpression m_designs;
+  QRegularExpression m_quotedDesigns;
+  QRegularExpression m_components;
+  QRegularExpression m_quotedComponents;
   QRegularExpression m_projects;
+  QRegularExpression m_projectsAfterLabel;
 };
 
-// The project's name in a line `Project: <kind> <name> at <folder>` the
-// application logs as a project opens ("local", "cloud", "no versions",
-// "MitCad Cloud"); empty for other lines.
-QString loggedProjectName(const QString& message);
+// The log's lines as a report has them: masked by LogMasker, formatted
+// (mcp::formatLogLine), then `mask` over the whole.
+QString maskedLog(const std::vector<mcp::LogLine>& lines, const KnownNames& known, const MaskContext& context);
 
 // ---------------------------------------------------------------------------
 // Crash reports (written by CrashHandler.cpp)
@@ -81,6 +108,7 @@ struct CrashReport {
   qint64 time = 0;   // seconds since 1970
   QString signal;    // "SIGSEGV", "EXCEPTION_ACCESS_VIOLATION", ...
   QString address;
+  bool sentFromOutside = false; // another process sent the signal (mitcad#6836)
   QString message;   // a panic's or an uncaught exception's
   QString display;   // the run's display platform (crash::setDisplay); empty: not written
   QString browser;   // the web browser component's state (crash::setBrowser); empty: not written
@@ -89,6 +117,12 @@ struct CrashReport {
 };
 
 CrashReport parseCrashReport(const QByteArray& text);
+
+// The report's What happened, a line each: what ended the process
+// (`process`: its name for people), when, its message, and how many
+// `earlier` crashes are not reported. A process another program ended
+// (sentFromOutside) did not crash: it says so.
+QStringList crashWhatHappened(const CrashReport& crash, const QString& process, int earlier);
 
 // One frame of a stack as the handlers write it: glibc's backtrace_symbols
 // (`/p/libX.so(symbol+0x1a) [0x7f..]`, `/p/mitcad(+0x1234) [0x55..]`),

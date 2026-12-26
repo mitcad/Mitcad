@@ -3,6 +3,7 @@
 //! mitcad/Mitcad#1640; `reference/parameters.md` "Move to User Parameters"): the
 //! command `move_to_user_parameters`, run by `Document::move_to_user_parameters`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

@@ -86,10 +86,11 @@ MitCad's analysis mesher at the reference's element size (the
 The element counts and node places are not targets: two good meshers never
 make the same mesh. Without the folder the test is skipped.
 
-The ctest compares only the 13 bodies named in `check-cases.txt`, those
+The ctest compares only the bodies named in `check-cases.txt`, those
 that took at most 40 s each in a full-set run (90 s together at
 b642cc09d8), each allowed 90 s, so that it stays well inside a check (the whole set of 52
-took over an hour in a check build, mitcad#4811). The bodies of
+took over an hour in a check build, mitcad#4811). It meshes four of them at a
+time ("The ctest's time", below). The bodies of
 `known-worse.txt`, each with the ticket that follows it up, are compared
 and their failures listed, but they do not fail the test; one that has
 become no worse is named in the output to be taken off the list. In the
@@ -954,3 +955,31 @@ a node on each of two edges. The field grows evenly there, without a jump: its
 value is the smallest of the small faces' sizes grown by the distance, and
 the grid's farther away. The triangle comes from where the surface's sizing
 put the edges' nodes.
+
+## The ctest's time (mitcad#6542)
+
+In the bundle checks of 23 and 24.12.2026 `cli.mesher_reference` took 158 to
+213 s for its 12 bodies, one after another, over the 100 s a test may take in
+a check. The slowest were cases-cb955806 (53 to 77 s) and models-48880139 (18
+to 32 s). By the `stages:` lines 68.2 of cases-cb955806's 77 s were
+`volume-mesh`, FieldCraft's mesher ("The volume mesher's own time", above); the
+other parts took 9 s, MitCad's own improvement most of it.
+
+Two things changed; neither changes a mesh, a body or a comparison:
+
+- **The compile settings of a debug build.** FieldCraft's crate was compiled
+  in some 250 codegen units without LTO, so its loops called the small
+  functions of its other modules for every element. It is one unit now, and it,
+  `core/tetmesh` and `core/fea` are at `opt-level = 3` (`core/Cargo.toml`, the
+  same settings as for mitcad#6539). A release build is not incremental and
+  keeps its settings.
+- **Four bodies at the same time** (`JOBS`, `tools/cli/mesher-reference-test.cmake`):
+  the bodies are dealt out by the elements of their reference meshes to four
+  workers, `tools/cli/mesher-reference-body.cmake`, and the test books four
+  cores (`PROCESSORS`). The test cannot be shorter than its slowest body.
+
+`compare-all` meshes one body at a time as before, so that its seconds per body
+and its time limit are the body's own. `cmake -DJOBS=<n>` sets another number.
+
+Measured: not yet. The next bundle check shows the seconds of each body in
+`results.tsv` and the test's own.

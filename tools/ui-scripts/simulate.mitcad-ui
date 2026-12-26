@@ -16,7 +16,10 @@
 #   7. Results: the panel has the results; Escape; again with the lowest
 #      and highest values marked and the deformed shape animated
 #      (mitcad#3352); again with a section across the block and a probe
-#      picked on its top, kept with the study (mitcad#3881); Show Mesh
+#      picked on its top, kept with the study (mitcad#3881); Mesh Edges and
+#      Hide Results in the view's context menu, there only while results are
+#      shown, and Add View to Report's Include checks, remembered, their
+#      pictures saved as a PDF and an SVG each (mitcad#6974); Show Mesh
 #      with the worst elements marked; Add View to Report (mitcad#5179);
 #      Save Report… as a web page and as a PDF with that view; Clear
 #      Report Views;
@@ -24,6 +27,11 @@
 #      Fixed1 deleted from its menu, back on Undo;
 #   9. a second study of the cylinder: Pin and Bearing Load on its side
 #      face, Remote Load on its top, Moment without an axis refused.
+#
+# A panel's note is logged as shown, a number and its unit kept together with
+# a no-break space (mitcad#6612); the "Simulation ..." lines have ordinary ones.
+# The quoted character is a no-break space.
+set nbsp ' '
 wait-idle
 command view.fit
 wait-idle
@@ -136,7 +144,82 @@ mark
 key Return
 wait-log '^Simulation probes of Static1: P1$'
 wait-log '^Simulation results kept: Simulation results overlay: Static1 '
-command simulate.hide_results
+wait-idle
+
+# 7b3. The view's context menu while results are shown (mitcad#6974): Mesh
+# Edges on, checked, and off again.
+mark
+click-view-point 20,10,10 right
+wait-log '^Context menu: .*[|] Hide Results [|] Mesh Edges [|] '
+popup 'Mesh Edges'
+wait-log '^Simulation view options: Static1 mesh edges [1-9][0-9]*$'
+wait-log '^Simulation mesh edges of Static1: on$'
+wait-idle
+mark
+click-view-point 20,10,10 right
+wait-log '^Context menu checked: Mesh Edges$'
+popup 'Mesh Edges'
+wait-log '^Simulation mesh edges of Static1: off$'
+wait-log '^Simulation view options: none$'
+wait-idle
+
+# 7b4. Add View to Report's Include checks (mitcad#6974): as the view is at
+# first; ticked differently, the picture has what is ticked, though the view
+# itself draws no mesh edges.
+mark
+command simulate.add_report_view
+wait-log '^Command Add View to Report started'
+wait-log '^Simulation report view panel: Static1, color bar lower_left 100%, min and max$'
+click-logged '^Panel Add View to Report input mesh_edges at '
+click-logged '^Panel Add View to Report input value_table at '
+qt-choice input_bar_corner 'Upper Right'
+type-in '^Panel Add View to Report input bar_size at ' '150'
+key Return
+wait-log '^Simulation report picture of Static1: mesh edges, color bar upper_right 150%, min and max, value table; [1-9][0-9]* line[(]s[)] seen, [1-9] label[(]s[)], 5 value[(]s[)] on the color bar, [3-6] in the table$'
+wait-log '^Simulation report view added: Static1, 1 view[(]s[)]: '
+wait-idle
+# Remembered; the shape alone.
+mark
+command simulate.add_report_view
+wait-log '^Simulation report view panel: Static1, mesh edges, color bar upper_right 150%, min and max, value table$'
+click-logged '^Panel Add View to Report input mesh_edges at '
+click-logged '^Panel Add View to Report input min_max at '
+click-logged '^Panel Add View to Report input value_table at '
+click-logged '^Panel Add View to Report input color_bar at '
+key Return
+wait-log '^Simulation report picture of Static1: the shape alone; [0-9]+ line[(]s[)] seen, [0-9] label[(]s[)], 0 value[(]s[)] on the color bar, 0 in the table$'
+wait-log '^Simulation report view added: Static1, 2 view[(]s[)]: '
+wait-idle
+# Each view as a PDF and an SVG beside the report.
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+qt-choice fileTypeCombo 'Web page, and each view as PDF and SVG (*.html)'
+focus-widget fileNameEdit
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/stress.html'
+key Return
+focus-main
+wait-log '^Simulation report saved: Static1, html, 2 picture[(]s[)]$' 30
+wait-log '^Simulation report views saved: 2 as PDF and SVG$' 30
+expect-file '${MITCAD_TEST_WORK}/stress-view-1.pdf'
+expect-file '${MITCAD_TEST_WORK}/stress-view-1.svg'
+expect-file '${MITCAD_TEST_WORK}/stress-view-2.pdf'
+expect-file '${MITCAD_TEST_WORK}/stress-view-2.svg'
+command simulate.clear_report_views
+wait-log '^Simulation report views cleared: Static1, 2 view[(]s[)]$'
+# Hide Results from the menu, which then has neither entry.
+mark
+click-view-point 20,10,10 right
+wait-log '^Context menu: .*Hide Results'
+popup 'Hide Results'
+wait-log '^Simulation results switch: off by Hide Results$'
+wait-idle
+mark
+click-view-point 20,10,10 right
+wait-log '^Context menu: '
+expect-no-log '^Context menu: .*(Hide Results|Mesh Edges)'
+key Escape
 wait-idle
 
 # 7c. Show Mesh: the mesh colored by its elements' quality, its ten worst
@@ -145,6 +228,7 @@ mark
 command simulate.show_mesh
 wait-log '^Command Show Mesh started'
 wait-log '^Simulation mesh panel: Static1, solved$'
+wait-log '^Panel Show Mesh note info: [^|]*; volume [0-9.e+-]+${nbsp}% from the body.s; meshed in [0-9.e+-]+${nbsp}s'
 wait-log '^Simulation markers: Static1 10 worst elements, lowest quality [0-9.e-]+$'
 key Return
 wait-log '^Simulation mesh kept: Simulation results overlay: Static1 +element_quality, [0-9]+ vertices'
@@ -154,6 +238,10 @@ wait-log '^Simulation mesh kept: Simulation results overlay: Static1 +element_qu
 # page and as a PDF; Clear Report Views takes it off again.
 mark
 command simulate.add_report_view
+wait-log '^Simulation report view panel: Static1, the shape alone$'
+click-logged '^Panel Add View to Report input color_bar at '
+key Return
+wait-log '^Simulation report picture of Static1: color bar upper_right 150%; '
 wait-log '^Simulation report view added: Static1, 1 view[(]s[)]: Simulation legend: Element quality'
 mark
 command simulate.report

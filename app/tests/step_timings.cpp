@@ -53,6 +53,12 @@ int stepTimingsTests() {
   }
   CHECK(StepTimings::note(many) == QStringLiteral(" (timed: part 8 800 ms; part 7 700 ms; part 6 600 ms; "
                                                   "part 5 500 ms; part 4 400 ms; part 3 300 ms)"));
+
+  // Every part, however short, in the order given (MITCAD_TEST_STEP_PARTS,
+  // mitcad#6552).
+  CHECK(StepTimings::listed({}).isEmpty());
+  CHECK(StepTimings::listed({part("hover", 0, 2), part("frame over the kept scene", 3), part("open", 2104)}) ==
+        QStringLiteral("hover 0 ms, 2 times; frame over the kept scene 3 ms; open 2104 ms"));
   return failures;
 }
 MITCAD_UNIT_TEST(stepTimingsTests);

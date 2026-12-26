@@ -75,6 +75,13 @@ function(read_report path out)
   set(${out} "${report}" PARENT_SCOPE)
 endfunction()
 
+# Fails the project's check with `text`, after the rest of the import's
+# output (`rest`, check_project's: the list of bodies and what follows it).
+function(fail_project text)
+  message("${rest}")
+  message(FATAL_ERROR "${id}: ${text}")
+endfunction()
+
 # The project against its IFC export.
 function(check_project project)
   set(export "")
@@ -88,9 +95,17 @@ function(check_project project)
   execute_process(
     COMMAND "${CLI}" import-rvt "${project}" --report "${WORK}/${id}.json" --save "${WORK}/${id}.mitcad" ${reference_args}
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE status)
+  # The output up to its list of bodies: the list and the placed bodies are
+  # 6 MB, printed on a failure only (fail_project).
+  set(rest "")
+  string(FIND "${out}" "\nBodies: " bodies_at)
+  if(bodies_at GREATER -1)
+    string(SUBSTRING "${out}" ${bodies_at} -1 rest)
+    string(SUBSTRING "${out}" 0 ${bodies_at} out)
+  endif()
   message("${out}")
   if(NOT status EQUAL 0)
-    message(FATAL_ERROR "${id}: import-rvt failed (${status}): ${err}")
+    fail_project("import-rvt failed (${status}): ${err}")
   endif()
   # The save of the imported design (mitcad#5994): the largest design a
   # check saves, 12 600 features, with the preview mitcad-cli draws for a
@@ -100,7 +115,7 @@ function(check_project project)
   # body's picture made every body's name (mitcad#5994).
   file(STRINGS "${WORK}/${id}.mitcad" previewed REGEX "^  \"preview\": {$" LIMIT_COUNT 1)
   if(previewed STREQUAL "")
-    message(FATAL_ERROR "${id}: the saved design has no preview: ${err}")
+    fail_project("the saved design has no preview: ${err}")
   endif()
   file(TIMESTAMP "${WORK}/${id}.json" reported "%s" UTC)
   file(TIMESTAMP "${WORK}/${id}.mitcad" saved "%s" UTC)
@@ -129,7 +144,7 @@ function(check_project project)
   # furniture as meshes of the geometry the file keeps, no box left
   # (mitcad#333).
   if(panels LESS 5000 OR mullions LESS 4000 OR meshes LESS 200 OR NOT boxes EQUAL 0 OR NOT oriented EQUAL 0)
-    message(FATAL_ERROR "${id}: ${panels} panels and ${mullions} mullions as features, ${meshes} meshes of its geometry, ${boxes} and ${oriented} boxes")
+    fail_project("${panels} panels and ${mullions} mullions as features, ${meshes} meshes of its geometry, ${boxes} and ${oriented} boxes")
   endif()
   # The project's 854 building elements the reference reader lists (its 970
   # elements but 116 rooms, which are spaces) and its other elements of
@@ -137,7 +152,7 @@ function(check_project project)
   # (core/import-rvt/tests/corpus/rvt_corpus.rs checks them one by one).
   math(EXPR placed_total "${features} + ${bodies}")
   if(placed_total LESS 854 OR NOT not_built EQUAL 0 OR NOT memory EQUAL 0)
-    message(FATAL_ERROR "${id}: ${features} features and ${bodies} bodies, ${not_built} not built, ${memory} left out for memory")
+    fail_project("${features} features and ${bodies} bodies, ${not_built} not built, ${memory} left out for memory")
   endif()
   set(placed 0)
   math(EXPR last "${levels} - 1")
@@ -146,17 +161,17 @@ function(check_project project)
     string(JSON f GET "${report}" import levels ${i} features)
     string(JSON component GET "${report}" import levels ${i} component)
     if(component STREQUAL "")
-      message(FATAL_ERROR "${id}: level ${i} has no component")
+      fail_project("level ${i} has no component")
     endif()
     math(EXPR placed "${placed} + ${n} + ${f}")
   endforeach()
   if(NOT placed EQUAL placed_total)
-    message(FATAL_ERROR "${id}: ${placed} elements on level components of ${placed_total}")
+    fail_project("${placed} elements on level components of ${placed_total}")
   endif()
   string(JSON planes GET "${report}" import level_planes)
   string(JSON axes GET "${report}" import grid_axes)
   if(planes LESS 1 OR NOT axes EQUAL 10)
-    message(FATAL_ERROR "${id}: ${planes} level planes and ${axes} grid axes (10 grids)")
+    fail_project("${planes} level planes and ${axes} grid axes (10 grids)")
   endif()
   if(NOT export STREQUAL "")
     # Every wall, slab and column of the export agreed with by a feature.
@@ -165,7 +180,7 @@ function(check_project project)
     string(JSON slabs GET "${report}" import reference_agree IFCSLAB)
     string(JSON columns GET "${report}" import reference_agree IFCCOLUMN)
     if(NOT unmatched EQUAL 0 OR NOT walls EQUAL 360 OR NOT slabs EQUAL 80 OR NOT columns EQUAL 256)
-      message(FATAL_ERROR "${id}: ${walls} walls, ${slabs} slabs, ${columns} columns of the export agreed with, ${unmatched} not")
+      fail_project("${walls} walls, ${slabs} slabs, ${columns} columns of the export agreed with, ${unmatched} not")
     endif()
     message("rvt corpus: ${id}: ${walls} walls, ${slabs} slabs and ${columns} columns agree with the IFC export")
   endif()

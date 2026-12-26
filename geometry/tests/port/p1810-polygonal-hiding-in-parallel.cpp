@@ -34,7 +34,7 @@
 #include <HLRBRep_PolyAlgo.hxx>
 #include <HLRBRep_PolyHLRToShape.hxx>
 #include <NCollection_List.hxx>
-#include <NCollection_Map.hxx>
+#include <NCollection_DataMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -218,20 +218,14 @@ std::vector<std::pair<gp_XY, gp_XY>> edges_of(const TopoDS_Shape& compound) {
 }
 
 // The lines HLRBRep_PolyHLRToShape draws of a kind (1 the outlines of the
-// curved faces, 2 smooth edges, 3 seam-like edges, 4 sharp edges), of one
-// shape's sub-shapes or of all.
-std::vector<std::pair<gp_XY, gp_XY>> drawn(const std::vector<Line>&                                       lines,
-                                           int                                                            kind,
-                                           const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* of) {
+// curved faces, 2 smooth edges, 3 seam-like edges, 4 sharp edges).
+std::vector<std::pair<gp_XY, gp_XY>> drawn(const std::vector<Line>& lines, int kind) {
   std::vector<std::pair<gp_XY, gp_XY>> out;
   for (const Line& l : lines) {
-    bool draw = kind == 1   ? l.intl
-                : kind == 2 ? l.reg1 && !l.regn && !l.outl
-                : kind == 3 ? l.regn && !l.outl
-                            : !l.intl && (!l.reg1 || l.outl);
-    if (draw && of != nullptr) {
-      draw = of->Contains(l.shape);
-    }
+    const bool draw = kind == 1   ? l.intl
+                      : kind == 2 ? l.reg1 && !l.regn && !l.outl
+                      : kind == 3 ? l.regn && !l.outl
+                                  : !l.intl && (!l.reg1 || l.outl);
     if (draw && (l.p2 - l.p1).SquareModulus() > 1.e-20) {
       out.push_back({l.p1, l.p2});
     }
@@ -256,26 +250,51 @@ bool same(const std::vector<std::pair<gp_XY, gp_XY>>& a, const std::vector<std::
   return true;
 }
 
+// The lines of each of `bodies`, in their order: each body's edges and faces
+// are its own, so that a line's shape tells its body.
+std::vector<std::vector<Line>> by_body(const std::vector<Line>& lines, const std::vector<TopoDS_Shape>& bodies) {
+  NCollection_DataMap<TopoDS_Shape, std::size_t, TopTools_ShapeMapHasher> body_of;
+  for (std::size_t i = 0; i < bodies.size(); ++i) {
+    for (const TopAbs_ShapeEnum kind : {TopAbs_EDGE, TopAbs_FACE}) {
+      for (TopExp_Explorer e(bodies[i], kind); e.More(); e.Next()) {
+        body_of.Bind(e.Current(), i);
+      }
+    }
+  }
+  std::vector<std::vector<Line>> out(bodies.size());
+  std::size_t                    of_none = 0;
+  for (const Line& l : lines) {
+    if (const std::size_t* body = body_of.Seek(l.shape)) {
+      out[*body].push_back(l);
+    } else {
+      ++of_none;
+    }
+  }
+  CHECK(of_none == 0);
+  return out;
+}
+
 // Each kind of line, visible and hidden, of all the bodies and of each of
-// `bodies`, against the walk's.
+// `bodies`, against the walk's. Prints how many lines each kind has.
 void check_same_lines(HLRBRep_PolyHLRToShape& out, const Lines& expected, const std::vector<TopoDS_Shape>& bodies) {
-  CHECK(same(edges_of(out.VCompound()), drawn(expected.visible, 4, nullptr)));
-  CHECK(same(edges_of(out.OutLineVCompound()), drawn(expected.visible, 1, nullptr)));
-  CHECK(same(edges_of(out.Rg1LineVCompound()), drawn(expected.visible, 2, nullptr)));
-  CHECK(same(edges_of(out.RgNLineVCompound()), drawn(expected.visible, 3, nullptr)));
-  CHECK(same(edges_of(out.HCompound()), drawn(expected.hidden, 4, nullptr)));
-  CHECK(same(edges_of(out.OutLineHCompound()), drawn(expected.hidden, 1, nullptr)));
-  CHECK(same(edges_of(out.Rg1LineHCompound()), drawn(expected.hidden, 2, nullptr)));
-  for (const TopoDS_Shape& body : bodies) {
-    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> of;
-    for (TopExp_Explorer e(body, TopAbs_EDGE); e.More(); e.Next()) {
-      of.Add(e.Current());
-    }
-    for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
-      of.Add(f.Current());
-    }
-    CHECK(same(edges_of(out.VCompound(body)), drawn(expected.visible, 4, &of)));
-    CHECK(same(edges_of(out.HCompound(body)), drawn(expected.hidden, 4, &of)));
+  const auto check_kind = [](const char* what, const TopoDS_Shape& compound, const std::vector<Line>& lines, int kind) {
+    const std::vector<std::pair<gp_XY, gp_XY>> want = drawn(lines, kind);
+    std::fprintf(stderr, "  %s: %zu lines\n", what, want.size());
+    CHECK(same(edges_of(compound), want));
+  };
+  check_kind("sharp, visible", out.VCompound(), expected.visible, 4);
+  check_kind("outlines, visible", out.OutLineVCompound(), expected.visible, 1);
+  check_kind("smooth, visible", out.Rg1LineVCompound(), expected.visible, 2);
+  check_kind("seam-like, visible", out.RgNLineVCompound(), expected.visible, 3);
+  check_kind("sharp, hidden", out.HCompound(), expected.hidden, 4);
+  check_kind("outlines, hidden", out.OutLineHCompound(), expected.hidden, 1);
+  check_kind("smooth, hidden", out.Rg1LineHCompound(), expected.hidden, 2);
+  check_kind("seam-like, hidden", out.RgNLineHCompound(), expected.hidden, 3);
+  const std::vector<std::vector<Line>> visible = by_body(expected.visible, bodies);
+  const std::vector<std::vector<Line>> hidden  = by_body(expected.hidden, bodies);
+  for (std::size_t i = 0; i < bodies.size(); ++i) {
+    CHECK(same(edges_of(out.VCompound(bodies[i])), drawn(visible[i], 4)));
+    CHECK(same(edges_of(out.HCompound(bodies[i])), drawn(hidden[i], 4)));
   }
 }
 
@@ -297,6 +316,11 @@ void test_frame_lines_are_the_walks() {
   std::fprintf(stderr, "frame of %zu bodies: %zu visible and %zu hidden lines; the walk %.3f s, the pass %.3f s\n",
                bodies.size(), expected.visible.size(), expected.hidden.size(), walk, pass);
   check_same_lines(out, expected, bodies);
+  // (Two empty lists are the same too: the kinds the frame has for certain.)
+  for (const std::vector<Line>* lines : {&expected.visible, &expected.hidden}) {
+    CHECK(!drawn(*lines, 4).empty());
+    CHECK(!drawn(*lines, 1).empty());
+  }
   CHECK(pass < 0.5 * walk);
 }
 

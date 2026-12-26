@@ -13,7 +13,10 @@ use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::assembly::matrix4;
 use mitcad_model::datum::Vec3;
-use mitcad_model::explode::{ExplodeAxis, ExplodeStep, ExplodeView, value_text};
+use mitcad_model::explode::{
+    AXIS_ELSEWHERE, DIRECTION_ELSEWHERE, ExplodeAxis, ExplodeStep, ExplodeView, ExplodedBody,
+    value_text,
+};
 use mitcad_model::features::{GeomRef, OccurrencePath};
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Kernel;
@@ -70,6 +73,16 @@ pub(crate) struct AxisObject {
     toward: Option<Vec3>,
 }
 
+/// One body of a component placed below the view's (mitcad#6653).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PlacedBodyIn {
+    /// By uid or name.
+    body: String,
+    /// The path from the view's component that places it, by uids or names.
+    occurrence: String,
+}
+
 /// A step in a command; in `edit_explode_view`'s `set`, only what is given
 /// changes (`"move": false` and `"turn": false` take a step's move or turn
 /// away).
@@ -84,6 +97,8 @@ pub(crate) struct StepIn {
     /// Bodies of the view's component itself, by uid or name.
     #[serde(default)]
     bodies: Option<Vec<String>>,
+    #[serde(default)]
+    placed_bodies: Option<Vec<PlacedBodyIn>>,
     #[serde(default)]
     distance: Option<ValueIn>,
     #[serde(default)]
@@ -240,10 +255,14 @@ fn body_in<K: Kernel>(
         })
 }
 
+/// A direction or an axis from a command; `elsewhere` is why one whose
+/// occurrence is not in the view's component is refused, in words without
+/// the path the command gave (the panel gives uids, mitcad#6667).
 fn axis_of<K: Kernel>(
     doc: &Document<K>,
     component: ComponentUid,
     input: &AxisIn,
+    elsewhere: &str,
 ) -> Result<ExplodeAxis, ApiError> {
     Ok(match input {
         AxisIn::Vector(v) => ExplodeAxis::along(*v),
@@ -268,7 +287,8 @@ fn axis_of<K: Kernel>(
         AxisIn::Object(o) => {
             let mut axis = ExplodeAxis {
                 vector: o.vector,
-                occurrence: path_in(doc, component, &o.occurrence)?,
+                occurrence: path_in(doc, component, &o.occurrence)
+                    .map_err(|_| ApiError(elsewhere.to_owned()))?,
                 geometry: o.geometry.clone(),
                 flip: o.flip,
             };
@@ -300,6 +320,7 @@ fn step_of<K: Kernel>(
         name: String::new(),
         occurrences: Vec::new(),
         bodies: Vec::new(),
+        placed_bodies: Vec::new(),
         distance: None,
         direction: None,
         angle: None,
@@ -323,6 +344,19 @@ fn step_of<K: Kernel>(
             .map(|t| body_in(doc, component, t))
             .collect::<Result<_, _>>()?;
     }
+    if let Some(list) = &input.placed_bodies {
+        step.placed_bodies = list
+            .iter()
+            .map(|placed| {
+                let occurrence = path_in(doc, component, &placed.occurrence)?;
+                let within =
+                    mitcad_model::joints::path_component(doc.assembly(), component, &occurrence.0)
+                        .map_err(ApiError)?;
+                let body = body_in(doc, within, &placed.body)?;
+                Ok(ExplodedBody { body, occurrence })
+            })
+            .collect::<Result<_, ApiError>>()?;
+    }
     if input.keep_move == Some(false) {
         step.distance = None;
         step.direction = None;
@@ -335,13 +369,13 @@ fn step_of<K: Kernel>(
         step.distance = Some(d.text("mm")?);
     }
     if let Some(d) = &input.direction {
-        step.direction = Some(axis_of(doc, component, d)?);
+        step.direction = Some(axis_of(doc, component, d, DIRECTION_ELSEWHERE)?);
     }
     if let Some(a) = &input.angle {
         step.angle = Some(a.text("deg")?);
     }
     if let Some(a) = &input.axis {
-        step.axis = Some(axis_of(doc, component, a)?);
+        step.axis = Some(axis_of(doc, component, a, AXIS_ELSEWHERE)?);
     }
     if let Some(on) = input.trails {
         step.trails = on;
@@ -582,6 +616,15 @@ pub(crate) fn views_json<K: Kernel>(doc: &Document<K>) -> Value {
                                     .collect::<Vec<_>>()
                             ),
                         );
+                        if !s.placed_bodies.is_empty() {
+                            let placed = s.placed_bodies.iter();
+                            step.insert(
+                                "placed_bodies".to_owned(),
+                                placed
+                                    .map(|b| placed_body_json(doc, b.body, &b.occurrence.0))
+                                    .collect(),
+                            );
+                        }
                         if let Some(d) = &s.distance {
                             step.insert("distance".to_owned(), json!(d));
                         }
@@ -614,6 +657,20 @@ pub(crate) fn views_json<K: Kernel>(doc: &Document<K>) -> Value {
     )
 }
 
+/// One body of a component placed below the view's, with its names.
+fn placed_body_json<K: Kernel>(
+    doc: &Document<K>,
+    body: BodyUid,
+    path: &[mitcad_model::ids::OccurrenceUid],
+) -> Value {
+    json!({
+        "body": body,
+        "occurrence": OccurrencePath(path.to_vec()),
+        "name": doc.body_name(body),
+        "occurrence_name": doc.assembly().path_name(path),
+    })
+}
+
 fn part_json<K: Kernel>(doc: &Document<K>, part: &ExplodePart) -> Value {
     match part {
         ExplodePart::Occurrence(path) => json!({
@@ -621,6 +678,7 @@ fn part_json<K: Kernel>(doc: &Document<K>, part: &ExplodePart) -> Value {
             "name": doc.assembly().path_name(path),
         }),
         ExplodePart::Body(b) => json!({"body": b, "name": doc.body_name(*b)}),
+        ExplodePart::PlacedBody(path, b) => placed_body_json(doc, *b, path),
     }
 }
 
@@ -633,10 +691,17 @@ pub(crate) fn view_json<K: Kernel>(
     doc: &Document<K>,
     query: &ExplodeQuery,
 ) -> Result<Value, ApiError> {
-    let explode = doc.explode_state(&query.name, query.time).map_err(failed)?;
+    // With the placements both from one walk of the assembly: a frame of
+    // the played animation asks for them (mitcad#6623).
+    let (explode, placed) = if query.placements {
+        let (explode, placed) = doc.explode_frame(&query.name, query.time).map_err(failed)?;
+        (explode, Some(placed))
+    } else {
+        let explode = doc.explode_state(&query.name, query.time).map_err(failed)?;
+        (explode, None)
+    };
     let mut value = state_json(doc, &explode);
-    if query.placements {
-        let placed = doc.explode_placements(&explode);
+    if let Some(placed) = placed {
         let path_text = |path: &[mitcad_model::ids::OccurrenceUid]| {
             path.iter()
                 .map(ToString::to_string)
@@ -736,9 +801,41 @@ fn state_json<K: Kernel>(doc: &Document<K>, explode: &ExplodeState) -> Value {
 /// What the explode views moved before a command, to say in words what a
 /// deletion took out of them (mitcad#2113), or a move of an occurrence out
 /// of a view's component (mitcad#2328): per view, each occurrence a step
-/// moved and its name.
+/// moved and its name, and the steps as they were.
 pub(crate) struct ExplodeBefore {
-    moved: Vec<(String, Vec<(OccurrencePath, String)>)>,
+    moved: Vec<MovedBefore>,
+}
+
+/// What one explode view moved.
+struct MovedBefore {
+    view: String,
+    paths: Vec<(OccurrencePath, String)>,
+    steps: Vec<ExplodeStep>,
+}
+
+impl MovedBefore {
+    /// Whether each step that moved the occurrence at `path` moves what it
+    /// gave instead (mitcad#6512, mitcad#6653, Save Component as Design with
+    /// Replace and Discard History): the component that took its bodies in,
+    /// or those bodies of it.
+    fn taken_in(&self, path: &OccurrencePath, now: &[ExplodeStep]) -> bool {
+        self.steps
+            .iter()
+            .zip(now)
+            .filter(|(was, _)| was.moved_paths().any(|p| p == path))
+            .all(|(was, now)| {
+                let above = |p: &OccurrencePath| path.0.starts_with(&p.0);
+                now.bodies.len() > was.bodies.len()
+                    || now
+                        .occurrences
+                        .iter()
+                        .any(|p| above(p) && !was.occurrences.contains(p))
+                    || now
+                        .placed_bodies
+                        .iter()
+                        .any(|b| above(&b.occurrence) && !was.placed_bodies.contains(b))
+            })
+    }
 }
 
 impl ExplodeBefore {
@@ -755,13 +852,17 @@ impl ExplodeBefore {
             .map(|v| {
                 let mut paths: Vec<(OccurrencePath, String)> = Vec::new();
                 for s in &v.steps {
-                    for p in &s.occurrences {
+                    for p in s.moved_paths() {
                         if !paths.iter().any(|(q, _)| q == p) {
                             paths.push((p.clone(), a.path_name(&p.0)));
                         }
                     }
                 }
-                (v.name.clone(), paths)
+                MovedBefore {
+                    view: v.name.clone(),
+                    paths,
+                    steps: v.steps.clone(),
+                }
             })
             .collect();
         Self { moved }
@@ -774,7 +875,10 @@ impl ExplodeBefore {
             return;
         }
         let mut texts: Vec<Value> = Vec::new();
-        for (name, paths) in &self.moved {
+        for moved in &self.moved {
+            let MovedBefore {
+                view: name, paths, ..
+            } = moved;
             let Some(view) = doc.explode_views().iter().find(|v| &v.name == name) else {
                 texts.push(json!(format!(
                     "the explode view {name} was removed with its component"
@@ -791,9 +895,11 @@ impl ExplodeBefore {
                 let kept = view
                     .steps
                     .iter()
-                    .flat_map(|s| &s.occurrences)
+                    .flat_map(ExplodeStep::moved_paths)
                     .any(|p| p.0.last() == Some(last));
-                if kept {
+                if kept
+                    || (view.steps.len() == moved.steps.len() && moved.taken_in(path, &view.steps))
+                {
                     continue;
                 }
                 let a = doc.assembly();

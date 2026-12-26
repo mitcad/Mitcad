@@ -588,6 +588,267 @@ fn hatches_fill_or_draw_their_pattern() {
     assert_eq!(groups(&v)[0].fills.len(), 1);
 }
 
+/// A polyline in the line type DASHED (12.7 drawn, 6.35 left out) whose
+/// pattern runs on over its vertices, or not.
+fn dashed_polyline(vertices: Vec<Vertex>, closed: bool, linetype_gen: bool) -> Drafting {
+    let mut d = Drafting::new();
+    let mut common = Common::on(layer0(&d));
+    common.linetype = LinetypeRef::Handle(linetype(&d, "DASHED"));
+    let mut p = Polyline::new(vertices, closed);
+    p.linetype_gen = linetype_gen;
+    d.add(&SpaceId::Model, common, EntityKind::Polyline(p));
+    d
+}
+
+/// A dashed polyline of segments shorter than a dash (mitcad#6468): with
+/// its pattern running on over the vertices it has the dashes of a line as
+/// long, without it each segment starts a dash of its own.
+#[test]
+fn a_polylines_pattern_runs_on_over_its_vertices() {
+    let points: Vec<Vertex> = (0..=100).map(|i| Vertex::at([f64::from(i), 0.0])).collect();
+    let s = spec(rect([-10.0, -60.0], [110.0, 60.0]), 0.01);
+    let v = render(&dashed_polyline(points.clone(), false, true), &s);
+    let lines: Vec<Vec<f64>> = groups(&v).iter().flat_map(|g| g.lines.clone()).collect();
+    assert_eq!(lines.len(), 6, "{lines:?}");
+    for (k, l) in lines.iter().enumerate() {
+        let start = 19.05 * k as f64;
+        let end = (start + 12.7).min(100.0);
+        assert!(near(l[0], start) && near(l[l.len() - 2], end), "{l:?}");
+    }
+    let v = render(&dashed_polyline(points, false, false), &s);
+    assert_eq!(line_count(&v), 100);
+}
+
+/// A dash goes round a corner, along an arc the way the polyline runs, and
+/// round a closed polyline's last segment (mitcad#6468).
+#[test]
+fn a_dash_goes_round_a_corner_and_along_an_arc() {
+    let s = spec(rect([-60.0, -60.0], [60.0, 60.0]), 0.001);
+    let drawn = |vertices: Vec<Vertex>, closed: bool| -> Vec<Vec<P2>> {
+        let v = render(&dashed_polyline(vertices, closed, true), &s);
+        groups(&v)
+            .iter()
+            .flat_map(|g| &g.lines)
+            .map(|l| l.as_chunks::<2>().0.to_vec())
+            .collect()
+    };
+    let corner = vec![
+        Vertex::at([0.0, 0.0]),
+        Vertex::at([10.0, 0.0]),
+        Vertex::at([10.0, 10.0]),
+    ];
+    let lines = drawn(corner, false);
+    // One bent dash, 2.7 up the second segment, and the start of the next.
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let [a, b, c] = lines[0].as_slice() else {
+        panic!("{:?}", lines[0]);
+    };
+    assert!(dist(*a, [0.0, 0.0]) < 1e-6 && dist(*b, [10.0, 0.0]) < 1e-6);
+    assert!(dist(*c, [10.0, 2.7]) < 1e-6, "{c:?}");
+    // A clockwise half circle of radius 10 after 10 of line: its curve runs
+    // the other way, the pattern does not. The dash ends 2.7 along it.
+    let mut arc = Vertex::at([10.0, 0.0]);
+    arc.bulge = -1.0;
+    let lines = drawn(
+        vec![Vertex::at([0.0, 0.0]), arc, Vertex::at([30.0, 0.0])],
+        false,
+    );
+    let end = *lines[0].last().unwrap();
+    let turned: f64 = 0.27;
+    let expected = [20.0 - 10.0 * turned.cos(), 10.0 * turned.sin()];
+    assert!(dist(end, expected) < 0.01, "{end:?} {expected:?}");
+    // A square of side 10: 40 round, its third dash on the side that closes
+    // it, ending at the start.
+    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    let lines = drawn(square.iter().map(|p| Vertex::at(*p)).collect(), true);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(dist(lines[2][0], [0.0, 1.9]) < 1e-6, "{lines:?}");
+    assert!(dist(*lines[2].last().unwrap(), [0.0, 0.0]) < 1e-6);
+}
+
+/// A drawing of one cubic spline with these control points, its knots one
+/// apart and clamped at its ends, and the spline as a curve.
+fn cubic(control: Vec<P2>) -> (Drafting, Curve2) {
+    let spans = control.len() - 3;
+    let mut knots = vec![0.0; 3];
+    knots.extend((0..=spans).map(|k| k as f64));
+    knots.extend([spans as f64; 3]);
+    let curve = crate::outline::spline_curve(3, &knots, &control, &[]).unwrap();
+    let mut d = Drafting::new();
+    let common = Common::on(layer0(&d));
+    let spline = crate::entity::Spline {
+        degree: 3,
+        knots,
+        control,
+        ..Default::default()
+    };
+    d.add(&SpaceId::Model, common, EntityKind::Spline(spline));
+    (d, curve)
+}
+
+/// The points a view draws its one curve with.
+fn drawn_points(d: &Drafting, s: &ViewSpec) -> Vec<P2> {
+    let v = render(d, s);
+    let g = groups(&v);
+    assert_eq!((g.len(), g[0].lines.len()), (1, 1));
+    g[0].lines[0].as_chunks::<2>().0.to_vec()
+}
+
+/// How far a line of points lies from the part of a curve in `window` at
+/// most, looked at `looks` places along it.
+fn farthest(curve: &Curve2, points: &[P2], window: &Rect, looks: usize) -> f64 {
+    let (t0, t1) = curve.domain();
+    let to_chord = |p: P2, a: P2, b: P2| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let len2 = d[0] * d[0] + d[1] * d[1];
+        let along = (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1];
+        let t = if len2 > 0.0 {
+            (along / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        dist(p, lerp(a, b, t))
+    };
+    let seen: Vec<P2> = (0..=looks)
+        .map(|k| curve.point(t0 + (t1 - t0) * k as f64 / looks as f64))
+        .filter(|p| window.contains(*p))
+        .collect();
+    assert!(seen.len() > 10, "the window shows the curve");
+    seen.into_iter()
+        .map(|p| {
+            points
+                .windows(2)
+                .map(|w| to_chord(p, w[0], w[1]))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// A spline zoomed in is drawn as smooth as zoomed out: within a pixel of
+/// its curve at every zoom (mitcad#6468).
+#[test]
+fn a_spline_is_divided_by_the_zoom() {
+    let (d, curve) = cubic(vec![[0.0, 0.0], [0.0, 100.0], [100.0, 100.0], [100.0, 0.0]]);
+    let mut counts = Vec::new();
+    // Round the curve's top, from the whole of it to a hundredth.
+    for half in [60.0, 5.0, 0.5] {
+        let window = Rect::around([50.0, 75.0], half);
+        let pixel = half / 500.0;
+        let points = drawn_points(&d, &spec(window, pixel));
+        let off = farthest(&curve, &points, &window, 4000);
+        assert!(off <= pixel, "{off} at a pixel of {pixel}");
+        assert!(dist(points[0], [0.0, 0.0]) < 1e-9);
+        assert!(dist(*points.last().unwrap(), [100.0, 0.0]) < 1e-9);
+        counts.push(points.len());
+    }
+    assert!(counts[0] < counts[1] && counts[1] < counts[2], "{counts:?}");
+}
+
+/// A spline of 300 knot spans (mitcad#6468), which had one chord a span:
+/// round where the view shows a few of them, the others a chord each; and
+/// far zoomed out drawn with fewer points than it has spans.
+#[test]
+fn a_long_spline_is_round_and_costs_what_is_seen() {
+    let control = (0..303)
+        .map(|i| [10.0 * f64::from(i), if i % 2 == 0 { 30.0 } else { -30.0 }])
+        .collect();
+    let (d, curve) = cubic(control);
+    let window = Rect::around([1500.0, 0.0], 15.0);
+    let points = drawn_points(&d, &spec(window, 0.05));
+    let off = farthest(&curve, &points, &window, 20_000);
+    assert!(off <= 0.05, "{off}");
+    assert!(points.len() < 1000, "{} points", points.len());
+    let whole = rect([0.0, -1500.0], [3000.0, 1500.0]);
+    let points = drawn_points(&d, &spec(whole, 100.0));
+    assert!(points.len() < 200, "{} points", points.len());
+}
+
+/// A hatch 10,000 by 10,000 with a line every unit, its pattern `dashes`.
+fn site(dashes: Vec<f64>) -> Drafting {
+    let mut kind = hatch(false, 1.0);
+    if let EntityKind::Hatch(h) = &mut kind {
+        h.pattern_lines[0].dashes = dashes;
+        h.loops[0].boundary = Boundary::Polyline {
+            vertices: vec![
+                Vertex::at([0.0, 0.0]),
+                Vertex::at([10_000.0, 0.0]),
+                Vertex::at([10_000.0, 10_000.0]),
+                Vertex::at([0.0, 10_000.0]),
+            ],
+            closed: true,
+        };
+    }
+    let mut d = Drafting::new();
+    let common = Common::on(layer0(&d));
+    d.add(&SpaceId::Model, common, kind);
+    d
+}
+
+/// A large hatch of more lines than are drawn at once shows the window's
+/// few when zoomed in, cut to it, and is filled only where its lines lie
+/// closer than the screen shows (mitcad#6468).
+#[test]
+fn a_large_hatch_draws_the_windows_lines() {
+    let d = site(Vec::new());
+    let v = render(&d, &spec(rect([5000.0, 5000.0], [5010.0, 5010.0]), 0.01));
+    let g = groups(&v);
+    assert!(g[0].fills.is_empty(), "not solid");
+    // The lines at y = 5000.5, 5001.5, … 5009.5 and those of the margin
+    // round the window, each a little longer than the window.
+    let lines = &g[0].lines;
+    assert!((10..=14).contains(&lines.len()), "{} lines", lines.len());
+    for i in 0..10 {
+        let y = 5000.5 + f64::from(i);
+        assert!(lines.iter().any(|l| near(l[1], y)), "no line at {y}");
+    }
+    for l in lines {
+        assert!(near(l[1], l[3]) && near((l[1] - 0.5).fract(), 0.0), "{l:?}");
+        let (a, b) = (l[0].min(l[2]), l[0].max(l[2]));
+        assert!(a <= 5000.0 && b >= 5010.0 && b - a < 15.0, "{l:?}");
+    }
+    // At the hatch's corner its boundary cuts them as before.
+    let v = render(&d, &spec(rect([-5.0, -5.0], [5.0, 5.0]), 0.01));
+    for l in &groups(&v)[0].lines {
+        assert!(near(l[0].min(l[2]), 0.0) && l[1] > 0.0, "{l:?}");
+    }
+    // The whole of it on a screen: its lines lie closer than the pixels.
+    let v = render(&d, &spec(rect([0.0, 0.0], [10_000.0, 10_000.0]), 10.0));
+    let g = groups(&v);
+    assert_eq!((g[0].fills.len(), g[0].lines.len()), (1, 0));
+}
+
+/// The dashes of a large hatch zoomed in are the window's, where the
+/// pattern from the hatch's own base has them (mitcad#6468).
+#[test]
+fn a_large_hatchs_dashes_keep_their_places_in_the_window() {
+    let d = site(vec![3.0, -1.0]);
+    let v = render(&d, &spec(rect([5003.0, 5000.0], [5023.0, 5010.0]), 0.01));
+    let g = groups(&v);
+    assert!(g[0].fills.is_empty(), "not solid");
+    let lines = &g[0].lines;
+    // At most 14 lines of 7 dashes, not 2,500 dashes a line.
+    assert!(lines.len() <= 98, "{} dashes", lines.len());
+    let row: Vec<(f64, f64)> = lines
+        .iter()
+        .filter(|l| near(l[1], 5004.5))
+        .map(|l| (l[0].min(l[2]), l[0].max(l[2])))
+        .collect();
+    // From x = 0: 3 drawn, 1 left out.
+    for k in 0..4 {
+        let start = 5004.0 + 4.0 * f64::from(k);
+        assert!(
+            row.iter()
+                .any(|(a, b)| near(*a, start) && near(*b, start + 3.0)),
+            "no dash from {start}: {row:?}"
+        );
+    }
+    // The dash the margin's side cuts goes on to its own end.
+    assert!(
+        row.iter().any(|(a, b)| *a > 5001.0 && near(*b, 5003.0)),
+        "{row:?}"
+    );
+}
+
 /// Texts are runs from their baseline's start, as wide as their boxes.
 #[test]
 fn texts_are_runs() {

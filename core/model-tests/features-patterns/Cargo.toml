@@ -13,6 +13,7 @@ doctest = false
 
 [dev-dependencies]
 mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-model-commands = { path = "../../model-commands" }
 mitcad-model-api = { path = "../../model-api" }
 serde_json.workspace = true
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).

@@ -7,7 +7,9 @@
 // context now keeps the profile's occurrence only where it places the
 // component, a start of it that does otherwise, else the component's own
 // path; a stored scope with such a context is repaired when its editor
-// opens, explicit own targets with it.
+// opens, explicit own targets with it. Where a component is seen
+// (mitcad#6471): its first shown occurrence, which a new feature's links
+// and cut context lead to; the first one before, also when it was hidden.
 #include "UnitTests.hpp"
 #include "commands/CutContext.hpp"
 
@@ -18,11 +20,19 @@
 
 namespace {
 
+using mitcad::cmd::contextPathToWrite;
 using mitcad::cmd::cutContextPath;
+using mitcad::cmd::firstOccurrencePath;
 using mitcad::cmd::repairCutContext;
+using mitcad::cmd::seenOccurrencePath;
 
 QJsonObject occurrence(const QString& uid, const QString& component, const QJsonArray& children = {}) {
   return {{QStringLiteral("uid"), uid}, {QStringLiteral("component"), component}, {QStringLiteral("children"), children}};
+}
+
+QJsonObject hidden(QJsonObject placed) {
+  placed.insert(QStringLiteral("visible"), false);
+  return placed;
 }
 
 QJsonObject target(const QString& component, const QString& at) {
@@ -96,6 +106,73 @@ int cutContextTests() {
         "a cut of a component the profile's path does not pass is seen at its first occurrence");
   check(cutContextPath(assembly, QStringLiteral("C1"), QStringLiteral("O9")) == QStringLiteral("O1"),
         "a path the tree does not list leaves the component's first occurrence");
+
+  // Frame (C2) placed twice, its first occurrence hidden (mitcad#6471): it
+  // is seen at the second, where the view draws a new plane, sweep or
+  // extrusion of it; the first stays the model's own choice.
+  const QJsonObject motor = occurrence(QStringLiteral("O1"), QStringLiteral("C1"));
+  const QJsonObject frame = occurrence(QStringLiteral("O2"), QStringLiteral("C2"));
+  const QJsonObject copy = occurrence(QStringLiteral("O3"), QStringLiteral("C2"));
+  const auto design = [](const QJsonArray& occurrences) {
+    return QJsonObject{{QStringLiteral("occurrences"), occurrences}};
+  };
+  const QJsonObject firstHidden = design(QJsonArray{motor, hidden(frame), copy});
+  check(seenOccurrencePath(firstHidden, QStringLiteral("C2")) == QStringLiteral("O3"),
+        "a component whose first occurrence is hidden is seen at the shown one",
+        seenOccurrencePath(firstHidden, QStringLiteral("C2")));
+  check(firstOccurrencePath(firstHidden, QStringLiteral("C2")) == QStringLiteral("O2"),
+        "the first occurrence is the first, shown or hidden");
+  check(seenOccurrencePath(design(QJsonArray{motor, frame, copy}), QStringLiteral("C2")) == QStringLiteral("O2"),
+        "a component shown everywhere is seen at its first occurrence");
+  check(seenOccurrencePath(design(QJsonArray{motor, hidden(frame), hidden(copy)}), QStringLiteral("C2")) ==
+            QStringLiteral("O2"),
+        "a component shown nowhere is seen at its first occurrence");
+  check(seenOccurrencePath(firstHidden, QStringLiteral("C0")).isEmpty() &&
+            seenOccurrencePath(firstHidden, QStringLiteral("C9")).isEmpty() &&
+            seenOccurrencePath(QJsonObject(), QStringLiteral("C2")).isEmpty(),
+        "the root and a component placed nowhere have no path");
+  // Hidden with the assembly that holds it (mitcad#1194's design).
+  const QJsonObject inHidden = design(
+      QJsonArray{hidden(occurrence(QStringLiteral("O1"), QStringLiteral("C1"),
+                                   QJsonArray{occurrence(QStringLiteral("O2"), QStringLiteral("C2"))})),
+                 occurrence(QStringLiteral("O4"), QStringLiteral("C3"),
+                            QJsonArray{occurrence(QStringLiteral("O5"), QStringLiteral("C2"))})});
+  check(seenOccurrencePath(inHidden, QStringLiteral("C2")) == QStringLiteral("O4/O5"),
+        "an occurrence in a hidden assembly is not seen", seenOccurrencePath(inHidden, QStringLiteral("C2")));
+  // What a new pattern of components, Move or Move Face says of where it is
+  // seen (mitcad#6481): the shown occurrence, only where the model would
+  // take another, so that any other definition is written as before.
+  check(contextPathToWrite(firstHidden, QStringLiteral("C2")) == QStringLiteral("O3"),
+        "a definition names the shown occurrence when the first is hidden",
+        contextPathToWrite(firstHidden, QStringLiteral("C2")));
+  check(contextPathToWrite(inHidden, QStringLiteral("C2")) == QStringLiteral("O4/O5"),
+        "a definition names the occurrence outside a hidden assembly");
+  check(contextPathToWrite(design(QJsonArray{motor, frame, copy}), QStringLiteral("C2")).isEmpty() &&
+            contextPathToWrite(design(QJsonArray{motor, frame, hidden(copy)}), QStringLiteral("C2")).isEmpty() &&
+            contextPathToWrite(design(QJsonArray{motor, hidden(frame), hidden(copy)}), QStringLiteral("C2")).isEmpty(),
+        "a definition names no occurrence when the component is seen at its first");
+  check(contextPathToWrite(firstHidden, QStringLiteral("C0")).isEmpty() &&
+            contextPathToWrite(QJsonObject(), QStringLiteral("C2")).isEmpty(),
+        "a definition in the root names no occurrence");
+  // A cut of Frame from Motor's sketch: where Frame is seen; an edited
+  // feature's where its links lead, hidden since or not; the profile's own
+  // occurrence still first; a home that places another component not used.
+  check(cutContextPath(firstHidden, QStringLiteral("C2"), QStringLiteral("O1")) == QStringLiteral("O3"),
+        "a cut from another component's sketch is seen where its component is",
+        cutContextPath(firstHidden, QStringLiteral("C2"), QStringLiteral("O1")));
+  check(cutContextPath(firstHidden, QStringLiteral("C2"), QStringLiteral("O1"), QStringLiteral("O2")) ==
+            QStringLiteral("O2"),
+        "a cut whose links lead to an occurrence keeps it");
+  check(cutContextPath(firstHidden, QStringLiteral("C2"), QStringLiteral("O2"), QStringLiteral("O3")) ==
+            QStringLiteral("O2"),
+        "a profile of the cut's component keeps its occurrence");
+  check(cutContextPath(firstHidden, QStringLiteral("C2"), QStringLiteral("O1"), QStringLiteral("O1")) ==
+            QStringLiteral("O3"),
+        "a home of another component is not used");
+  // A stored scope's repair goes to the first, as the links saved with it.
+  QJsonObject stored = scope(target(QStringLiteral("C2"), QStringLiteral("O1")));
+  check(repairCutContext(stored, firstHidden) && stored == scope(target(QStringLiteral("C2"), QStringLiteral("O2"))),
+        "a stored scope is repaired to the first occurrence", text(stored));
 
   // The reporter's Extrude1 and Extrude2, saved with {C0, O1}: repaired to
   // the root, the targets as they were.

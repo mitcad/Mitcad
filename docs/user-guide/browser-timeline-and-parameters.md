@@ -28,6 +28,16 @@ the Left Arrow key or the minus key (-) to fold it; the plus and minus
 keys of the number pad do the same. While you rename a row, + and - are
 only characters of the name. A row without rows under it has no arrow.
 
+MitCad remembers which rows you opened and folded in each saved design,
+and which groups you folded in the timeline. When you open the design
+again, also after you restart MitCad, the rows and the groups are as you
+left them. If somebody changed the design meanwhile, new rows open in the
+usual way. MitCad keeps this on your computer and not in the design's
+file: a person you share the design with does not get your folded rows.
+
+In the Floating layout, the arrow in the title of the Browser's card folds
+the whole card to its title. MitCad remembers this too, for all designs.
+
 **Finding a sketch.** Move the pointer over a sketch's row and the view
 draws that sketch's curves and points in the hover color, seen through
 the bodies, also when the sketch's light bulb is off. Sweep the pointer
@@ -944,11 +954,12 @@ folders of components are among the components of their parent. The
 folders come first, in the order of their first rows, then the rows in no
 folder. A folder is closed when it first shows. Its eye is on while
 something in it is shown. Click the eye to show or hide everything in the
-folder. The menu of a folder's row has **Rename** and **Ungroup**.
-**Ungroup** takes everything out of the folder and deletes nothing. Each
-change is one Undo step, and the design keeps the folders. A component
-that you move into another component (**Move to Component…**) comes out
-of its folder. A folder cannot be in another folder.
+folder. The menu of a folder's row has **Rename** and **Dissolve
+Folder**. **Dissolve Folder** removes the folder only: everything in it
+stays in the design. Each change is one Undo step, and the design keeps
+the folders. A component that you move into another component (**Move to
+Component…**) comes out of its folder. A folder cannot be in another
+folder.
 
 **Selection sets.** A selection set keeps a few items that you use often
 at hand: bodies, components, sketches, construction geometry, joints and
@@ -1078,8 +1089,9 @@ Construction folders still hide the items of their kind in the sets.
   construction row puts it (with the rows of the same component that you
   selected with it) into another set. **Remove from Construction Set**
   puts it back in its usual folder.
-- **Rename** renames the set. **Ungroup** deletes the set only: its items
-  go back to their usual folders.
+- **Rename** renames the set. **Dissolve Construction Set** removes the
+  set only: its items stay in the design and go back to their usual
+  folders.
 
 When you undo the creation of an item, it also leaves its set, and Redo
 puts it back. Each change of a set is one Undo step. The design keeps its
@@ -1454,13 +1466,54 @@ marks the features that insert, move or join that occurrence:
 
 The features of another occurrence of the same component stay unmarked
 when they place only that occurrence. Features in the component itself
-(such as a Move/Copy of its body) are marked for every occurrence. An
-occurrence that you placed or copied without a timeline feature marks
-only its other features. When you pick more than one item, the marks of
+(such as a Move/Copy of its body) are marked for every occurrence. For an
+occurrence that you made empty, pasted or inserted as a copy, the timeline
+marks its own entry (see **When components were made and copied**), and
+not the entry of another copy. When you pick more than one item, the marks of
 all of them show. The marks are not a selection: Delete, the menus and
 editing act on what you selected. If no marked feature is in sight, the
 timeline scrolls to the last one. A feature in a folded group marks the
 group, and a feature that the timeline filter hides is not marked.
+
+**When components were made and copied.** Some operations put a component
+in the design without a feature of their own. The timeline and the History
+list show an entry for each of them, between the features, where you did
+it. The entry has the operation and the name that the Browser shows:
+
+- **New Component** with an empty component: "New Component Bolt:1"
+- **Paste** and **Paste New** of a component: "Paste Bolt:2". The entry of
+  Paste New is just before the features that it copied. When you paste
+  several components at once, each has an entry.
+- **Move Features into a Component**, and **Move to Component** with a new
+  component
+- **Insert Component** as a copy, **Insert from Library** as a copy, and
+  a component that the design has already and that you insert again
+
+An operation that has a feature, such as a linked component, Component from
+Bodies, a pattern or a mount, shows only that feature.
+
+Use the entries to put a new feature before or after a copy, also between
+two copies that you pasted one after the other:
+
+1. Activate the component where the new feature goes.
+2. Right-click the entry and select **Roll Timeline Marker Here**. The
+   marker goes right after the entry. You can also drag the marker, or use
+   the playback buttons: they stop on both sides of an entry.
+3. Add the feature.
+4. Move the marker to the end.
+
+A click on an entry selects its occurrence in the Browser and in the view,
+and a click on the row of the occurrence in the Browser selects the entry.
+**Find in Browser** in the context menu shows the row. An entry follows the
+name of its component and goes when you delete the occurrence. You cannot
+drag, rename, suppress or delete the entry itself, and the numbers of
+features do not count it. The timeline filter shows an entry with the
+component that it placed and with the component that it is in.
+
+An entry only shows when the component came. With the marker before an
+entry, the component stays in the design. A change to a component that is
+placed more than once still changes all its occurrences. Designs that you
+made with an earlier version have no entries for what was done before.
 
 **The context menu of a feature.** The context menu of a feature has
 these entries:
@@ -1503,6 +1556,9 @@ these entries:
 - Delete. MitCad asks you about the dependent features.
 - Move to Component. For a component made from bodies, the entry is
   **Move the Features That Made It into the Component**.
+- Keep as Placement, for a move of components. It takes the move out of
+  the timeline, and the components stay where the move put them
+  ([Keep a move as the placement](components-and-assemblies.md#moving-features-and-bodies)).
 - Roll Timeline Marker Here
 
 **Feature names.** Features can have the same name. For example, you can
@@ -1568,7 +1624,8 @@ Drag the boundary between the Browser and the list to share the column's
 height. In the Docked layout, the list is the Timeline panel, under the
 Browser's panel; MitCad keeps the arrangement as it keeps the other
 panels. In the Floating layout, the list is a card under the Browser's
-card; its chevron folds it, and MitCad keeps the column's split. While you
+card; its chevron folds it, and MitCad remembers that for all designs and
+keeps the column's split. While you
 edit a sketch, the sketch's work steps show in the list's place
 ([Sketch mode](sketches.md#sketch-mode)), or at the top of the list's panel or card
 when **Sketch steps** is **Above the timeline**. With that choice, the
@@ -1804,10 +1861,19 @@ connected one, wholly in view. The column widths you drag come back
 too; the **Comment** column still takes the free room, and in a window
 too narrow for them the columns get narrower as before, the slider and
 the limits hidden first; shown again, they have the widths you dragged.
-The window's title names its design, for example "Parameters — Bracket",
-so with two designs open you can tell their Parameters windows apart.
-The title follows the design's name when you save it under another name
-or rename it.
+If you leave the Parameters window open, it also opens by itself for the
+next design you create or open, and when you start MitCad with a design.
+Close it, and it stays closed until you choose Edit Parameters again. It
+does not open by itself for a design that is read-only.
+A row under the window's title shows the design's name after a dot in
+the color of its tab, as a floated Browser does. The row follows the
+design when you save it under another name, rename it or choose another
+**Tab Color**.
+With several designs open in tabs, the window always shows the design you
+are looking at: when you open or choose another design, that design's
+parameters take its place. Other windows of a design, such as
+Configurations or Materials, also go with its tab and come back when you
+choose the tab again.
 Import…, Export… and **Edit Formula…** (Alt+E) are on both parameter
 tabs, and Edit Formula… works on the row you selected on the tab you
 see. To change a value,
@@ -1871,7 +1937,9 @@ value field of a command or of a sketch dimension: right-click it and
 choose **Where Used…**. The window lists every use of the parameter in
 the design: the sketch dimensions and the fields of features that use
 it, the formulas of other parameters, and other uses such as a
-suppression condition, a body's appearance or a CAM setup. **Reached**
+suppression condition, a body's appearance, the name of a component, an
+Equation Curve, an option of a linked design, a CAM setup or a drawing.
+**Reached**
 says **Directly** when the dimension or field refers to the parameter
 itself, or **Through depth** when it uses another parameter, here
 `depth`, whose formula refers to it. Fields are named as their panels
@@ -2118,6 +2186,29 @@ only where the options cannot tell the rows apart. A change on the form
 changes the design at once, one undo step for each change. When the
 configuration's rules adjust other values, a line at the top of the form
 says which; a refused change says why there.
+
+**Change several parameters and update once.** When the design takes long
+to compute, clear **Update at once** at the bottom of the Form tab. Your
+changes then wait: the form shows them and follows them (fields that show
+or hide, allowed values, warnings), but MitCad does not compute the design
+yet. A dot after a field's name marks a value that is not applied; hold the
+pointer over the field to see the value the design has. The names of the
+parameters you changed are also at the bottom, after *Not applied*.
+
+- **Apply Changes** applies all the changes together. MitCad computes the
+  design once, and one **Undo** takes them all back. If a rule refuses the
+  values, the line at the top of the form says why, and your changes stay
+  so that you can correct them.
+- **Revert Changes** drops them all: the form shows the design's values
+  again.
+
+If you go to another tab, close Edit Parameters or start a command while
+changes wait, MitCad asks whether to apply them. **Apply** applies them,
+**Discard** drops them, and **Cancel** takes you back to the form with your
+changes. A **Preset** sets all its values in one update, so it is applied as
+soon as you choose it. MitCad remembers how you left **Update at once**. To
+keep whole sets of values and switch between them, save them as rows in
+[Configurations](configurations.md).
 
 Right-click a parameter or a group on a parameter tab, or a field or a
 section on the Form tab, and click **Form Properties…** to choose how it
@@ -2384,6 +2475,14 @@ name already in the formula (or select it) and its tooltip names the
 linked parameter too; *Edit Formula…* shows it under the value of the part
 at the caret.
 
+**The parameters of a linked skeleton.** A design linked for its sketches
+and construction geometry brings its user parameters
+([Link a skeleton design](components-and-assemblies.md)). The **User
+Parameters** tab has them in a group with the linked component's name, after
+your own groups: `Width  from Common`. They have no ★, limits, slider or
+delete button and are not edited here; change them in the linked design,
+save it and use *Update Link*. Use them by name in any formula.
+
 **Measured parameters.** *Make Parameter…* in Measure keeps a length,
 total length, area, volume, diameter, radius, distance, angle, boundary
 length, a point's X, Y or Z or a distance's Δx, Δy or Δz of the
@@ -2394,7 +2493,11 @@ Use its name in the features after it; MitCad refuses a use by a feature
 before it and names both. You can rename it and see where it is used as
 for any other parameter.
 
-**Parameter names.** When you hold the pointer over a dimension, MitCad
+**Parameter names.** A name starts with a letter or `_` and has only
+letters, digits and `_`: `PatternExtent` or `pattern_extent`, not
+`Pattern Extent`. Units (`mm`), functions (`max`) and constants (`PI`)
+cannot be names, and two parameters cannot have the same name. If MitCad
+cannot take a name you type, it says why. When you hold the pointer over a dimension, MitCad
 shows its parameter, for example `d3 = d1 / 2 → 20 mm (Sketch1
 distance)`. The value editor shows the name before the field (`d3 =`).
 If you type `width = 40`, MitCad renames the parameter and sets its
@@ -2540,15 +2643,28 @@ tab. The list at the left shows the tables of the design:
   stays in red with the reason, and the table does not change.
 - **Add Row**, **Remove Row**, **Add Column**, **Remove Column** and the
   arrow buttons add, remove and move the rows and columns.
-- **Rename** renames the table; the formulas follow. **Delete** deletes
+- A table is also in use when the formula of a name, an appearance, a
+  material, a visibility or suppression condition, a purchased item, the
+  form, an Equation Curve or an option of a linked design reads it:
+  these formulas follow a new name, and MitCad does not delete the table
+  and says what uses it.
+- **Rename** renames the table; the formulas follow, also those in
+  explode steps and in CAM setups and operations. **Delete** deletes
   it. MitCad does not delete a table, or remove a column, that a
-  parameter uses. The line **Used by** under the grid shows the
-  parameters that use the table.
+  parameter, an explode step, a CAM value or a sketch in a drawing uses.
+  The line **Used by** under the grid shows the parameters that use the
+  table.
 
 Each change is one step to undo. When you change a cell, the parameters
-that use it and the design follow at once. MitCad refuses a change that
-would make a formula fail, for example a row removed that a formula
-looks up, and says which parameter would fail.
+that use it and the design follow at once, also an Equation Curve or an
+option of a linked design whose formula reads the table. MitCad refuses a
+change that would make a formula fail, for example a row removed that a
+formula looks up, and says which parameter would fail.
+
+The dimensional constraints of a 2D drawing (`DCON`) can use a table too,
+for example `INDEX(Sizes.Long; 1)`. The drawing follows the cells and the
+new names of the table and its columns. MitCad does not delete a table, or
+remove a column, that a drawing uses, and says which drawing it is.
 
 **Tables as CSV files.** **Export CSV…** writes the selected table to a
 CSV file. The header has the name of each column with its unit in

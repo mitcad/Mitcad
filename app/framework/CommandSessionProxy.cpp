@@ -380,6 +380,9 @@ QString CommandSession::proxyValueText(const QString& key, double value) const {
   if (slot && slot->def->valueKind == ValueKind::Unitless) {
     return QString::number(value, 'g', 10);
   }
+  if (slot && slot->def->valueKind == ValueKind::Ratio) {
+    return QString::number(value * 100.0, 'g', 10) + QStringLiteral(" %");
+  }
   return millimetres(value);
 }
 

@@ -343,7 +343,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_table_column", "table": "Screws", "name": "dk", "new_name": "head"}]
         }),
         "delete_table" => json!({
-            "description": "Deletes a table; refused while a parameter or a configuration row uses it.",
+            "description": "Deletes a table; refused while something uses it (a parameter, a configuration row, a drawing's dimensional constraint).",
             "properties": {"name": text("The table")},
             "required": ["name"],
             "examples": [{"cmd": "delete_table", "name": "Screws"}]

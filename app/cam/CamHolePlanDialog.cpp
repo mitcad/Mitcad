@@ -2,8 +2,13 @@
 // Make Hole Operations… (hole recognition HR2; CamHolePlanDialog.hpp).
 #include "CamHolePlanDialog.hpp"
 
-#include "../framework/PanelDefaults.hpp"
 #include "../framework/InputTurn.hpp"
+#include "../framework/LengthUnits.hpp"
+#include "../framework/NoticeLevel.hpp"
+#include "../framework/PanelDefaults.hpp"
+#include "../framework/UserText.hpp"
+#include "CamMessages.hpp"
+#include "CamUnitTexts.hpp"
 
 #include <exception>
 
@@ -26,8 +31,6 @@ namespace mitcad {
 namespace {
 
 QString str(const QJsonObject& o, const char* key) { return o.value(QLatin1String(key)).toString(); }
-
-QString number(double v) { return QString::number(v, 'g', 6); }
 
 enum Column { Tick, Holes, Size, Depth, Drill, Note, Columns };
 
@@ -83,7 +86,7 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   m_spotDiameter = new QLineEdit(this);
   m_spotDiameter->setObjectName(QStringLiteral("camHolePlanSpotDiameter"));
   m_spotDiameter->setPlaceholderText(tr("Auto (smallest drill)"));
-  m_spotDiameter->setToolTip(tr("How wide the spot is at the top (mm); empty: the smallest drill's diameter"));
+  m_spotDiameter->setToolTip(tr("How wide the spot is at the top; empty: the smallest drill's diameter"));
   spotRow->addWidget(m_spotDiameter);
   spotRow->addWidget(new QLabel(tr("Spot Tool"), this));
   m_spotTools = new QComboBox(this);
@@ -114,9 +117,18 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   layout->addWidget(m_summary);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-  buttons->button(QDialogButtonBox::Ok)->setText(tr("Make Operations"));
-  buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("camHolePlanOk"));
+  m_ok = buttons->button(QDialogButtonBox::Ok);
+  m_ok->setText(tr("Make Operations"));
+  m_ok->setObjectName(QStringLiteral("camHolePlanOk"));
   connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+    // A diameter just typed, when the button did not take the focus from
+    // its field.
+    if (m_spotDiameter->text() != m_spotAsked) {
+      ask();
+    }
+    if (!m_problem.isEmpty()) {
+      return;
+    }
     QSettings().setValue(QStringLiteral("cam/holePlanSpot"), m_spot->isChecked());
     QSettings().setValue(QStringLiteral("cam/holePlanTap"), m_tap->isChecked());
     QSettings().setValue(QStringLiteral("cam/holePlanTapClearance"), m_tapClearance->text().trimmed());
@@ -132,6 +144,9 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   connect(m_tap, &QCheckBox::toggled, this, [this] { ask(); });
   connect(m_tapClearance, &QLineEdit::editingFinished, this, [this] { ask(); });
   connect(m_spotDiameter, &QLineEdit::editingFinished, this, [this] { ask(); });
+  // A refused diameter typed over: the button, which takes the focus only
+  // when enabled, asks with the new one.
+  connect(m_spotDiameter, &QLineEdit::textEdited, this, [this] { m_ok->setEnabled(true); });
   connect(m_spotTools, &QComboBox::currentIndexChanged, this, [this] {
     if (!m_filling) {
       m_spotTool = m_spotTools->currentData().toInt();
@@ -142,7 +157,35 @@ CamHolePlanDialog::CamHolePlanDialog(Host host, int setup, std::optional<double>
   ask();
 }
 
+std::optional<double> CamHolePlanDialog::spotDiameter(QString* problem) const {
+  const QString typed = m_spotDiameter->text().trimmed();
+  if (typed.isEmpty() || !m_spot->isChecked()) {
+    return std::nullopt;
+  }
+  try {
+    const QJsonValue value = m_host
+                                 .query({{QStringLiteral("query"), QStringLiteral("evaluate")},
+                                         {QStringLiteral("expression"), typed},
+                                         {QStringLiteral("kind"), QStringLiteral("length")}})
+                                 .value(QStringLiteral("value"));
+    if (value.isDouble() && value.toDouble() > 0.0) {
+      return value.toDouble();
+    }
+  } catch (const std::exception&) {
+    // Not an expression, or an angle: refused below.
+  }
+  *problem = tr("The Spot Diameter is not a length above zero. Type one, or leave it empty for the smallest drill's "
+                "diameter.");
+  return std::nullopt;
+}
+
+QString CamHolePlanDialog::cellText(double millimetres) const {
+  return cam::holeSizeText(millimetres, m_host.lengthUnit);
+}
+
 void CamHolePlanDialog::ask() {
+  m_problem.clear();
+  m_spotAsked = m_spotDiameter->text();
   QJsonObject asked{{QStringLiteral("query"), QStringLiteral("cam_hole_plan")},
                     {QStringLiteral("setup"), m_setup},
                     {QStringLiteral("spot"), m_spot->isChecked()},
@@ -163,12 +206,11 @@ void CamHolePlanDialog::ask() {
   if (m_max) {
     asked.insert(QStringLiteral("max"), *m_max);
   }
-  QString typed = m_spotDiameter->text().trimmed();
-  typed.remove(QStringLiteral("mm"));
-  bool ok = false;
-  const double spot = typed.trimmed().toDouble(&ok);
-  if (ok && spot > 0.0) {
-    asked.insert(QStringLiteral("spot_diameter"), spot);
+  if (const std::optional<double> spot = spotDiameter(&m_problem)) {
+    asked.insert(QStringLiteral("spot_diameter"), *spot);
+    qInfo().noquote() << QStringLiteral("CAM Make Hole Operations spot diameter: %1 mm").arg(*spot, 0, 'g', 10);
+  } else if (!m_problem.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("CAM Make Hole Operations spot diameter refused: %1").arg(m_spotAsked);
   }
   QJsonArray skip;
   for (const int g : m_skipped) {
@@ -195,8 +237,26 @@ void CamHolePlanDialog::ask() {
     m_plan = m_host.query(asked);
   } catch (const std::exception& e) {
     m_plan = QJsonObject();
-    m_summary->setText(QString::fromUtf8(e.what()));
+    m_problem = cam::camMessage(userText(QString::fromUtf8(e.what())), m_host.lengthUnit);
     qInfo().noquote() << QStringLiteral("CAM Make Hole Operations refused: %1").arg(QString::fromUtf8(e.what()));
+  }
+  // The tools made for the holes, named in the design's unit: so shown here
+  // and put in the machine.
+  if (!millimetreUnit(m_host.lengthUnit)) {
+    QJsonArray tools = m_plan.value(QStringLiteral("tools")).toArray();
+    for (qsizetype i = 0; i < tools.size(); ++i) {
+      QJsonObject add = tools.at(i).toObject();
+      if (str(add, "from") != QStringLiteral("made")) {
+        continue;
+      }
+      QJsonObject tool = add.value(QStringLiteral("tool")).toObject();
+      tool.insert(QStringLiteral("name"), cam::madeToolName(str(tool, "name"), m_host.lengthUnit));
+      add.insert(QStringLiteral("tool"), tool);
+      tools.replace(i, add);
+    }
+    if (!tools.isEmpty()) {
+      m_plan.insert(QStringLiteral("tools"), tools);
+    }
   }
   fill();
 }
@@ -205,13 +265,15 @@ QString CamHolePlanDialog::sizeWords(const QJsonObject& row) const {
   const QString thread = str(row, "thread");
   const double d = row.value(QStringLiteral("diameter")).toDouble();
   if (!thread.isEmpty()) {
-    return tr("%1 (tap drill Ø%2)").arg(thread, number(row.value(QStringLiteral("drill_diameter")).toDouble()));
+    return tr("%1 (tap drill Ø%2)").arg(thread, cellText(row.value(QStringLiteral("drill_diameter")).toDouble()));
   }
-  return tr("Ø%1").arg(number(d));
+  return tr("Ø%1").arg(cellText(d));
 }
 
 void CamHolePlanDialog::fill() {
   m_filling = true;
+  // A sentence of the plan with its lengths in the design's unit.
+  const auto said = [this](const QString& english) { return cam::camMessage(userText(english), m_host.lengthUnit); };
   const QJsonArray rows = m_plan.value(QStringLiteral("rows")).toArray();
   m_table->setRowCount(static_cast<int>(rows.size()));
   for (int r = 0; r < rows.size(); ++r) {
@@ -230,7 +292,7 @@ void CamHolePlanDialog::fill() {
                              : end == QStringLiteral("drill_point") ? tr("drill point")
                                                                      : tr("flat");
     m_table->setItem(r, Depth,
-                     new QTableWidgetItem(tr("%1 %2").arg(number(row.value(QStringLiteral("depth")).toDouble()),
+                     new QTableWidgetItem(tr("%1 %2").arg(cellText(row.value(QStringLiteral("depth")).toDouble()),
                                                           endWords)));
     // The drill: the suggestion, or one of the machine's drills (or end
     // mills, for a Helical Bore).
@@ -250,7 +312,7 @@ void CamHolePlanDialog::fill() {
       suggested = tr("%1 (from %2)").arg(str(pick, "name"), str(pick, "place"));
     } else if (tool.contains(QStringLiteral("make"))) {
       suggested = tr("Ø%1 drill, made").arg(
-          number(tool.value(QStringLiteral("make")).toObject().value(QStringLiteral("diameter")).toDouble()));
+          cellText(tool.value(QStringLiteral("make")).toObject().value(QStringLiteral("diameter")).toDouble()));
     }
     tools->addItem(tr("Suggested: %1").arg(suggested), 0);
     for (const QJsonValue& value : m_tools) {
@@ -297,13 +359,13 @@ void CamHolePlanDialog::fill() {
     // what the drill rule says when it is not a plain fit.
     QStringList note;
     if (refused) {
-      note << str(row, "reason");
+      note << said(str(row, "reason"));
     }
     if (row.contains(QStringLiteral("note"))) {
-      note << str(row, "note");
+      note << said(str(row, "note"));
     }
     if (!refused && !bored && (tool.contains(QStringLiteral("oversize")) || pick.isEmpty())) {
-      note << str(tool, "message");
+      note << said(str(tool, "message"));
     }
     // How it is tapped (H7a): the tap taken, or the one made.
     const QJsonObject tap = row.value(QStringLiteral("tap")).toObject();
@@ -311,7 +373,7 @@ void CamHolePlanDialog::fill() {
       note << str(tap, "message");
     }
     auto* noteItem = new QTableWidgetItem(note.join(QLatin1Char(' ')));
-    noteItem->setToolTip(str(tool, "message"));
+    noteItem->setToolTip(said(str(tool, "message")));
     m_table->setItem(r, Note, noteItem);
   }
   m_table->resizeColumnsToContents();
@@ -339,9 +401,12 @@ void CamHolePlanDialog::fill() {
   m_spotTools->setEnabled(m_spot->isChecked());
   m_spotDiameter->setEnabled(m_spot->isChecked());
   // The summary: what OK makes, and the tools put in the machine.
-  QStringList words{str(m_plan, "message")};
+  // The log has the plan as the model says it, in mm.
+  QStringList words{said(str(m_plan, "message"))};
+  QStringList logged{str(m_plan, "message")};
   if (m_spot->isChecked() && !spot.isEmpty()) {
-    words << str(spot, "message");
+    words << said(str(spot, "message"));
+    logged << str(spot, "message");
   }
   QStringList added;
   for (const QJsonValue& value : m_plan.value(QStringLiteral("tools")).toArray()) {
@@ -350,10 +415,12 @@ void CamHolePlanDialog::fill() {
   }
   if (!added.isEmpty()) {
     words << tr("Put in the machine: %1.").arg(added.join(QStringLiteral(", ")));
+    logged << words.last();
   }
-  m_summary->setText(words.join(QLatin1Char(' ')));
+  m_summary->setText(m_problem.isEmpty() ? words.join(QLatin1Char(' ')) : noticeLevelText(NoticeLevel::Error, m_problem));
+  m_ok->setEnabled(m_problem.isEmpty());
   m_filling = false;
-  qInfo().noquote() << QStringLiteral("CAM Make Hole Operations plan: %1").arg(words.join(QLatin1Char(' ')));
+  qInfo().noquote() << QStringLiteral("CAM Make Hole Operations plan: %1").arg(logged.join(QLatin1Char(' ')));
 }
 
 } // namespace mitcad

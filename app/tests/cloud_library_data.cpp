@@ -9,12 +9,21 @@
 // catalogue component's picture and rows, and library_info's versions with
 // their sizes (mitcad#4070); a component's votes, the next vote, refused
 // votes in words, and a report: what it still needs and what is sent
-// (mitcad#1962).
+// (mitcad#1962); the catalogue read page by page to its end, each component
+// once, and what the tree's groups have still to come (mitcad#6700,
+// cloud/CommunityCatalogue.hpp); the groups the curators moved, and the
+// counts with some of a library's components on this computer (mitcad#6930);
+// a place at a group's earlier path is no proposal (mitcad#6934); what Update
+// gets of a library, a daily limit in the service's words, and Update's report
+// (mitcad#6917).
 #include "UnitTests.hpp"
 #include "cloud/CloudLibraryData.hpp"
+#include "cloud/CommunityCatalogue.hpp"
+#include "library/PartGroups.hpp"
 
 #include <cstdio>
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -59,6 +68,13 @@ void commandTests() {
   CHECK(ofLibrary.value(QStringLiteral("subscriber")).toBool());
   CHECK(!cloudlibrary::libraryComponentsCommand(service, QStringLiteral("gridfinity"), false)
              .contains(QStringLiteral("subscriber")));
+  // The catalogue's pages (mitcad#6793).
+  CHECK(!ofLibrary.contains(QStringLiteral("cursor")));
+  CHECK(cloudlibrary::libraryComponentsCommand(service, QStringLiteral("gridfinity"), true, QStringLiteral("p2"))
+            .value(QStringLiteral("cursor"))
+            .toString() == QStringLiteral("p2"));
+  CHECK(cloudlibrary::nextCursor(json(R"({"items": [], "next_cursor": "p2"})")) == QStringLiteral("p2"));
+  CHECK(cloudlibrary::nextCursor(json(R"({"items": [], "next_cursor": null})")).isEmpty());
   const QJsonObject submit = cloudlibrary::submitCommand(service, QStringLiteral("/lib"), QStringLiteral("/stage"),
                                                          QStringLiteral("  "));
   CHECK(submit.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_submit"));
@@ -310,6 +326,15 @@ void installedCommunityTests() {
   CHECK(alone.value(0).downloaded());
   CHECK(cloudlibrary::newerVersion(kept, {}).isEmpty());
 
+  // The version whose picture the tile shows (mitcad#6793): the one Version
+  // chooses by itself while it is not on this computer, a link's first.
+  CHECK(cloudlibrary::versionToGet(offered) == QStringLiteral("0.2.0"));
+  CHECK(cloudlibrary::versionToGet(alone).isEmpty());
+  CHECK(cloudlibrary::versionToGet({}).isEmpty());
+  CHECK(cloudlibrary::versionToGet(offered, QStringLiteral("0.1.0")).isEmpty());
+  CHECK(cloudlibrary::versionToGet(offered, QStringLiteral("0.2.0")) == QStringLiteral("0.2.0"));
+  CHECK(cloudlibrary::versionToGet(offered, QStringLiteral("9.0.0")) == QStringLiteral("0.2.0"));
+
   // Both got: nothing to download, nothing newer; numbers compared as
   // numbers (0.10.0 after 0.9.0), a kept commit without a tag last.
   const QJsonArray both =
@@ -318,6 +343,7 @@ void installedCommunityTests() {
           .value(QStringLiteral("versions"))
           .toArray();
   CHECK(cloudlibrary::offeredVersions(both, cloud).size() == 2);
+  CHECK(cloudlibrary::versionToGet(cloudlibrary::offeredVersions(both, cloud)).isEmpty());
   CHECK(cloudlibrary::newerVersion(both, cloud).isEmpty());
   QList<cloudlibrary::LibraryVersion> numbered;
   for (const char* name : {"0.9.0", "0.10.0"}) {
@@ -493,6 +519,11 @@ void subscriberTests() {
   CHECK(cloudlibrary::preferredVersion(cloudlibrary::offeredVersions(kept, cloud)) == 2);
   CHECK(cloudlibrary::preferredVersion(cloudlibrary::offeredVersions({}, cloud.mid(0, 2))) == 0);
   CHECK(cloudlibrary::preferredVersion({}) == -1);
+  // The tile's picture follows it (mitcad#6793): the kept version's while the
+  // newer ones need a subscription, the newest one's that it opens.
+  CHECK(cloudlibrary::versionToGet(ended).isEmpty());
+  CHECK(cloudlibrary::versionToGet(cloudlibrary::offeredVersions(kept, cloud)) == cloud.value(2).version);
+  CHECK(cloudlibrary::versionToGet(cloudlibrary::offeredVersions({}, cloud.mid(0, 2))).isEmpty());
 
   // The service's refusal, by the level it names; no other failure is one.
   const QJsonObject refused = json(
@@ -529,6 +560,337 @@ void subscriberTests() {
   CHECK(!cloudlibrary::notOffered(refused));
 }
 
+// A page of the catalogue: components `from` to `to` of `library` in
+// `group`, and where it goes on.
+QJsonObject page(const QString& library, const QString& group, const QString& access, int from, int to,
+                 const QString& following) {
+  QJsonArray items;
+  for (int i = from; i <= to; ++i) {
+    items.append(QJsonObject{
+        {QStringLiteral("library"),
+         QJsonObject{{QStringLiteral("key"), library}, {QStringLiteral("access"), access}}},
+        {QStringLiteral("key"), QStringLiteral("part-%1").arg(i)},
+        {QStringLiteral("group"), QJsonObject{{QStringLiteral("path"), group}}}});
+  }
+  return QJsonObject{{QStringLiteral("items"), items},
+                     {QStringLiteral("next_cursor"), following.isEmpty() ? QJsonValue() : QJsonValue(following)}};
+}
+
+// The number to come of each group: "motors 50, storage/grid 2".
+QString numbersOf(const QList<PartGroupMore>& more) {
+  QStringList texts;
+  for (const PartGroupMore& one : more) {
+    texts << QStringLiteral("%1 %2").arg(groupKey(one.group.names)).arg(one.count);
+  }
+  return texts.join(QStringLiteral(", "));
+}
+
+// The Community catalogue page by page (mitcad#6700).
+void catalogueTests() {
+  using Catalogue = cloudlibrary::CommunityCatalogue;
+  const QString service = QStringLiteral("https://cloud.example.invalid");
+  const QJsonObject second =
+      cloudlibrary::componentsCommand(service, QString(), QString(), true, QStringLiteral("48"));
+  CHECK(second.value(QStringLiteral("cursor")).toString() == QStringLiteral("48"));
+  CHECK(!cloudlibrary::componentsCommand(service, QString(), QString()).contains(QStringLiteral("cursor")));
+  CHECK(cloudlibrary::libraryComponentsCommand(service, QStringLiteral("grid"), false, QStringLiteral("48"))
+            .value(QStringLiteral("cursor"))
+            .toString() == QStringLiteral("48"));
+
+  const QString open = QStringLiteral("everyone");
+  const QString pro = QStringLiteral("pro");
+  const QString grid = QStringLiteral("grid");
+  const QString drive = QStringLiteral("drive");
+  const QString storage = QStringLiteral("Storage/Grid");
+  const QString motors = QStringLiteral("Motors");
+  const QJsonObject failure = json(R"({"error": {"class": "unreachable", "message": "x"}})");
+  const QList<cloudlibrary::Group> tree = cloudlibrary::readGroups(
+      json(R"({"items": [{"id": "1", "name": "Bearings", "path": "Bearings", "components": 0},
+                         {"id": "2", "name": "Motors", "path": "Motors", "components": 50},
+                         {"id": "3", "name": "Storage", "path": "Storage", "components": 50},
+                         {"id": "4", "name": "Grid", "path": "Storage/Grid", "components": 50}]})"));
+
+  // The open ones, over two pages; the second fails once.
+  Catalogue catalogue;
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), true, {})) ==
+        QStringLiteral("motors 50, storage 50, storage/grid 50"));
+  auto asked = catalogue.next(QString(), QString(), false);
+  CHECK(asked && asked->cursor.isEmpty() && asked->group.isEmpty());
+  CHECK(!catalogue.next(QString(), QString(), false)); // on its way
+  CHECK(catalogue.reading());
+  CHECK(catalogue.take(asked.value_or(Catalogue::Question()),
+                       page(grid, storage, open, 1, 48, QStringLiteral("48"))) == Catalogue::Taken::Read);
+  asked = catalogue.next(QString(), QString(), false);
+  CHECK(asked && asked->cursor == QStringLiteral("48"));
+  CHECK(catalogue.take(asked.value_or(Catalogue::Question()), failure) == Catalogue::Taken::Failed);
+  CHECK(!catalogue.reading());
+  CHECK(catalogue.components().size() == 48); // what came stays
+  asked = catalogue.next(QString(), QString(), false);
+  CHECK(asked && asked->cursor == QStringLiteral("48")); // from the page that failed
+  // One of the first page again: listed once.
+  CHECK(catalogue.take(asked.value_or(Catalogue::Question()), page(grid, storage, open, 48, 50, QString())) ==
+        Catalogue::Taken::Read);
+  CHECK(catalogue.components().size() == 50);
+  CHECK(!catalogue.next(QString(), QString(), false));
+  CHECK(!catalogue.next(QString(), QStringLiteral("storage"), false)); // read with the whole
+
+  // The check box on with a group shown: the tree has the closed groups at
+  // once; the group is asked first, then the whole.
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), true, {})) == QStringLiteral("motors 50"));
+  const auto group = catalogue.next(QString(), QStringLiteral("storage/grid"), true);
+  CHECK(group && group->group == QStringLiteral("storage/grid") && group->subscriber);
+  // Another group opened before the answer: the old one is dropped.
+  const auto other = catalogue.next(QString(), QStringLiteral("motors"), true);
+  CHECK(other && other->group == QStringLiteral("motors"));
+  CHECK(catalogue.take(group.value_or(Catalogue::Question()), page(grid, storage, open, 1, 50, QString())) ==
+        Catalogue::Taken::Dropped);
+  CHECK(catalogue.take(other.value_or(Catalogue::Question()),
+                       page(drive, motors, pro, 1, 48, QStringLiteral("48"))) == Catalogue::Taken::Read);
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), true, {})) == QStringLiteral("motors 2"));
+  // One of them on this computer has its tile, counted once.
+  cloudlibrary::Component installed;
+  installed.library = drive;
+  installed.key = QStringLiteral("part-49");
+  installed.groupPath = motors;
+  installed.access = pro;
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), true, {installed})) == QStringLiteral("motors 1"));
+  // The groups of all its categories count it, as the service does, also
+  // when the catalogue's page had it by its home alone (mitcad#6930).
+  installed.key = QStringLiteral("part-48");
+  installed.otherGroupPaths = {QStringLiteral("Boxes/Small")};
+  const QList<cloudlibrary::Group> twice = cloudlibrary::readGroups(
+      json(R"({"items": [{"id": "2", "name": "Motors", "path": "Motors", "components": 50},
+                         {"id": "4", "name": "Small", "path": "Boxes/Small", "components": 3},
+                         {"id": "3", "name": "Boxes", "path": "Boxes", "components": 4}]})"));
+  CHECK(numbersOf(catalogue.toCome(twice, QString(), true, {})) ==
+        QStringLiteral("motors 2, boxes/small 3, boxes 4"));
+  CHECK(numbersOf(catalogue.toCome(twice, QString(), true, {installed})) ==
+        QStringLiteral("motors 2, boxes/small 2, boxes 3"));
+  asked = catalogue.next(QString(), QStringLiteral("motors"), true);
+  CHECK(asked && asked->group == QStringLiteral("motors") && asked->cursor == QStringLiteral("48"));
+  CHECK(catalogue.take(asked.value_or(Catalogue::Question()), page(drive, motors, pro, 49, 50, QString())) ==
+        Catalogue::Taken::Read);
+  CHECK(catalogue.toCome(tree, QString(), true, {}).isEmpty());
+  asked = catalogue.next(QString(), QStringLiteral("motors"), true);
+  CHECK(asked && asked->group.isEmpty()); // the whole one next
+  CHECK(catalogue.listed(true).size() == 100);
+  // Off again: the closed ones are not listed, nothing is asked, and the
+  // page on its way is dropped.
+  CHECK(catalogue.listed(false).size() == 50);
+  CHECK(!catalogue.next(QString(), QString(), false));
+  CHECK(catalogue.take(asked.value_or(Catalogue::Question()),
+                       page(drive, motors, pro, 1, 48, QStringLiteral("48"))) == Catalogue::Taken::Dropped);
+
+  // Another search starts anew once it is answered; its counts are not known.
+  asked = catalogue.next(QStringLiteral("part"), QString(), false);
+  CHECK(asked && asked->text == QStringLiteral("part") && asked->cursor.isEmpty());
+  CHECK(catalogue.components().size() == 100);
+  CHECK(catalogue.toCome(tree, QStringLiteral("part"), true, {}).isEmpty());
+  // The service lists only so deep: a full last page is the end, but a
+  // group is asked for itself then.
+  CHECK(catalogue.take(asked.value_or(Catalogue::Question()), page(grid, storage, open, 1, 48, QString())) ==
+        Catalogue::Taken::Read);
+  CHECK(catalogue.components().size() == 48);
+  CHECK(!catalogue.next(QStringLiteral("part"), QString(), false));
+  CHECK(catalogue.next(QStringLiteral("part"), QStringLiteral("storage"), false).has_value());
+  // Update: all is asked again.
+  catalogue.clear();
+  CHECK(!catalogue.reading() && catalogue.components().isEmpty());
+  CHECK(catalogue.next(QString(), QString(), false).has_value());
+}
+
+// The groups the curators moved (mitcad#6930): a group's earlier paths lead
+// to it, unless another group has that path now; a library of which some
+// components are on this computer counts each of its components once.
+void movedGroupTests() {
+  const QList<cloudlibrary::Group> tree = cloudlibrary::readGroups(json(
+      R"({"items": [{"id": "1", "name": "openGrid", "path": "Workshop/openGrid", "components": 10, "former_paths": []},
+                    {"id": "2", "name": "Heavy", "path": "Workshop/openGrid/Heavy", "components": 5,
+                     "former_paths": ["openGrid Heavy", "Grids/Heavy"]},
+                    {"id": "3", "name": "Lite", "path": "Workshop/openGrid/Lite", "components": 1,
+                     "former_paths": ["openGrid  Lite", "Bearings"]},
+                    {"id": "4", "name": "Standard", "path": "Workshop/openGrid/Standard", "components": 4,
+                     "former_paths": ["openGrid"]},
+                    {"id": "5", "name": "Bearings", "path": "Bearings", "components": 0},
+                    {"id": "6", "name": "Workshop", "path": "Workshop", "components": 10}]})"));
+  const QHash<QString, QString> moved = cloudlibrary::movedGroups(tree);
+  const QHash<QString, QString> expected{
+      {QStringLiteral("opengrid heavy"), QStringLiteral("workshop/opengrid/heavy")},
+      {QStringLiteral("grids/heavy"), QStringLiteral("workshop/opengrid/heavy")},
+      {QStringLiteral("opengrid lite"), QStringLiteral("workshop/opengrid/lite")},
+      {QStringLiteral("opengrid"), QStringLiteral("workshop/opengrid/standard")}};
+  CHECK(moved == expected);
+  // An older service does not say it.
+  const QList<cloudlibrary::Group> untold =
+      cloudlibrary::readGroups(json(R"({"items": [{"id": "1", "name": "Lite", "path": "Lite"}]})"));
+  CHECK(untold.size() == 1 && cloudlibrary::movedGroups(untold).isEmpty());
+
+  // A place at a group's path or at an earlier one is a Community place, in
+  // any case; one that no group has had is a proposal (mitcad#6934).
+  for (const char* place : {"Workshop/openGrid/Lite", "openGrid Lite", "opengrid heavy", " Grids / Heavy ", "openGrid",
+                            "Bearings"}) {
+    CHECK(cloudlibrary::isCommunityPlace(QString::fromLatin1(place), tree));
+  }
+  for (const char* place : {"openGrid Medium", "openGrid/Lite", "Grids", "Heavy", ""}) {
+    CHECK(!cloudlibrary::isCommunityPlace(QString::fromLatin1(place), tree));
+  }
+  CHECK(cloudlibrary::isCommunityPlace(QStringLiteral("lite"), untold));
+  CHECK(!cloudlibrary::isCommunityPlace(QStringLiteral("openGrid Lite"), untold));
+
+  // Four of the ten on this computer, one of them in two of the groups; the
+  // catalogue has read three of the others, and one that is here too.
+  const auto component = [](const QString& key, const QString& home, const QStringList& others) {
+    cloudlibrary::Component one;
+    one.library = QStringLiteral("opengrid");
+    one.key = key;
+    one.groupPath = home;
+    one.otherGroupPaths = others;
+    return one;
+  };
+  const QString heavy = QStringLiteral("Workshop/openGrid/Heavy");
+  const QString lite = QStringLiteral("Workshop/openGrid/Lite");
+  const QString standard = QStringLiteral("Workshop/openGrid/Standard");
+  const QList<cloudlibrary::Component> here{component(QStringLiteral("part-1"), heavy, {standard}),
+                                            component(QStringLiteral("part-20"), standard, {}),
+                                            component(QStringLiteral("part-21"), standard, {}),
+                                            component(QStringLiteral("part-22"), lite, {})};
+  cloudlibrary::CommunityCatalogue catalogue;
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), false, here)) ==
+        QStringLiteral("workshop/opengrid 6, workshop/opengrid/heavy 4, workshop/opengrid/standard 1, workshop 6"));
+  const auto asked = catalogue.next(QString(), QString(), false);
+  CHECK(asked.has_value());
+  const QJsonObject first =
+      page(QStringLiteral("opengrid"), heavy, QStringLiteral("everyone"), 1, 4, QStringLiteral("4"));
+  CHECK(catalogue.take(asked.value_or(cloudlibrary::CommunityCatalogue::Question()), first) ==
+        cloudlibrary::CommunityCatalogue::Taken::Read);
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), false, here)) ==
+        QStringLiteral("workshop/opengrid 3, workshop/opengrid/heavy 1, workshop/opengrid/standard 1, workshop 3"));
+  // One that comes for a group its home is not in is in both, still one.
+  const QString standardKey = QStringLiteral("workshop/opengrid/standard");
+  const auto ofGroup = catalogue.next(QString(), standardKey, false);
+  CHECK(ofGroup && ofGroup->group == standardKey);
+  const QJsonObject second = page(QStringLiteral("opengrid"), heavy, QStringLiteral("everyone"), 2, 2, QString());
+  CHECK(catalogue.take(ofGroup.value_or(cloudlibrary::CommunityCatalogue::Question()), second) ==
+        cloudlibrary::CommunityCatalogue::Taken::Read);
+  CHECK(catalogue.components().size() == 4);
+  CHECK(catalogue.components().value(1).otherGroupPaths == QStringList{standardKey});
+  CHECK(catalogue.components().value(2).otherGroupPaths.isEmpty());
+  CHECK(cloudlibrary::pathOfKey(tree, standardKey) == standard);
+  CHECK(cloudlibrary::pathOfKey(tree, QStringLiteral("opengrid")).isEmpty());
+  CHECK(numbersOf(catalogue.toCome(tree, QString(), false, here)) ==
+        QStringLiteral("workshop/opengrid 3, workshop/opengrid/heavy 1, workshop 3"));
+
+  // The placement read for a library on this computer names its cache.
+  const QString service = QStringLiteral("https://cloud.example.invalid");
+  const QJsonObject kept =
+      cloudlibrary::placementCommand(service, QStringLiteral("opengrid"), QStringLiteral("/data/libraries"));
+  CHECK(kept.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_placement"));
+  CHECK(kept.value(QStringLiteral("cache")).toString() == QStringLiteral("/data/libraries"));
+  CHECK(!cloudlibrary::placementCommand(service, QStringLiteral("opengrid")).contains(QStringLiteral("cache")));
+}
+
+// Update in Insert from Library (mitcad#6917).
+void updateTests() {
+  // The newest version that can be downloaded, and the one newer still that
+  // needs a subscription.
+  const auto version = [](const char* name, bool fetchable) {
+    cloudlibrary::LibraryVersion one;
+    one.version = QString::fromLatin1(name);
+    one.access = fetchable ? QStringLiteral("everyone") : QStringLiteral("pro");
+    one.fetchable = fetchable;
+    return one;
+  };
+  const QJsonArray kept = json(R"json({"versions": [{"rev": "aaaaaaa1", "label": "v1.0.0", "text": "v1.0.0 (aaaaaaa)"}]})json")
+                              .value(QStringLiteral("versions"))
+                              .toArray();
+  using cloudlibrary::newerVersions;
+  const cloudlibrary::NewerVersions both =
+      newerVersions(kept, {version("1.2.0", false), version("1.1.0", true), version("1.0.0", true)});
+  CHECK(both.get == QStringLiteral("1.1.0"));
+  CHECK(both.closed.version == QStringLiteral("1.2.0") && both.closed.access == QStringLiteral("pro"));
+  const cloudlibrary::NewerVersions open = newerVersions(kept, {version("1.2.0", true), version("1.1.0", false)});
+  CHECK(open.get == QStringLiteral("1.2.0") && open.closed.version.isEmpty());
+  const cloudlibrary::NewerVersions closed = newerVersions(kept, {version("1.1.0", false), version("1.0.0", true)});
+  CHECK(closed.get.isEmpty() && closed.closed.version == QStringLiteral("1.1.0"));
+  const cloudlibrary::NewerVersions none = newerVersions(kept, {version("1.0.0", true), version("0.9.0", true)});
+  CHECK(none.get.isEmpty() && none.closed.version.isEmpty());
+
+  // The account's downloads of the day used up: the service's words; a
+  // library's own limit does not stop the others; another refusal of many
+  // requests keeps MitCad's words.
+  const QJsonObject usedUp = json(
+      R"({"error": {"class": "too_many_requests", "message": "too many attempts; try again later",
+                    "detail": {"code": "too_many_requests",
+                               "message": "Your daily download allowance is used up. It starts again at midnight UTC.",
+                               "details": {"limit": "download.account", "retry_after_seconds": 3600}}}})");
+  const QString words = QStringLiteral("Your daily download allowance is used up. It starts again at midnight UTC.");
+  CHECK(cloudlibrary::dailyDownloadsUsedUp(usedUp));
+  CHECK(cloudlibrary::fetchErrorText(usedUp, false) == words);
+  const QJsonObject space = json(
+      R"({"error": {"class": "too_many_requests", "message": "x",
+                    "detail": {"message": "Today's download allowance of this space is used up.",
+                               "details": {"limit": "download.space"}}}})");
+  CHECK(!cloudlibrary::dailyDownloadsUsedUp(space));
+  CHECK(cloudlibrary::errorText(space) == QStringLiteral("Today's download allowance of this space is used up."));
+  const QJsonObject burst = json(
+      R"({"error": {"class": "too_many_requests", "message": "x",
+                    "detail": {"message": "Too many requests at once.", "details": {"limit": "burst.account"}}}})");
+  CHECK(!cloudlibrary::dailyDownloadsUsedUp(burst));
+  CHECK(cloudlibrary::errorText(burst).startsWith(QStringLiteral("MitCad Cloud has had many requests")));
+  CHECK(!cloudlibrary::dailyDownloadsUsedUp(json(R"({"error": null})")));
+  // No account: about downloading, not about sending a library.
+  CHECK(cloudlibrary::fetchErrorText(json(R"({"error": {"class": "signed_out", "message": "x"}})"), true) ==
+        QStringLiteral("Downloading a library needs a MitCad Cloud account: sign in first."));
+
+  // The report: nothing newer.
+  cloudlibrary::UpdateReport report;
+  CHECK(report.fine());
+  CHECK(cloudlibrary::updateReportText(report) ==
+        QStringLiteral("The libraries on this computer have no newer versions."));
+  // Some updated, some failed.
+  report.updated << qMakePair(QStringLiteral("Example bolts"), QStringLiteral("1.1.0"))
+                 << qMakePair(QStringLiteral("Many pins"), QStringLiteral("2.0.0"));
+  CHECK(report.fine());
+  CHECK(cloudlibrary::updateReportText(report) ==
+        QStringLiteral("Updated:\nExample bolts 1.1.0\nMany pins 2.0.0\n\n"
+                       "Components already in a design keep their versions."));
+  report.failed << qMakePair(QStringLiteral("Precision pins 1.1.0"),
+                             cloudlibrary::subscriptionText(QStringLiteral("pro")));
+  CHECK(!report.fine());
+  CHECK(cloudlibrary::updateReportText(report) ==
+        QStringLiteral("Updated:\nExample bolts 1.1.0\nMany pins 2.0.0\n\nNot updated:\nPrecision pins 1.1.0: %1\n\n"
+                       "Components already in a design keep their versions.")
+            .arg(cloudlibrary::subscriptionText(QStringLiteral("pro"))));
+  // The daily limit used up: the libraries left, and the service's words.
+  cloudlibrary::UpdateReport limited;
+  limited.updated << qMakePair(QStringLiteral("Example bolts"), QStringLiteral("1.1.0"));
+  limited.left << QStringLiteral("Many pins 2.0.0") << QStringLiteral("Spacers 1.4.0");
+  limited.limit = words;
+  CHECK(!limited.fine());
+  CHECK(cloudlibrary::updateReportText(limited) ==
+        QStringLiteral("Updated:\nExample bolts 1.1.0\n\nNot downloaded:\nMany pins 2.0.0\nSpacers 1.4.0\n\n%1\n\n"
+                       "Components already in a design keep their versions.")
+            .arg(words));
+  // Canceled: what came before it stays, or nothing had come.
+  cloudlibrary::UpdateReport canceled;
+  canceled.canceled = true;
+  CHECK(canceled.fine());
+  CHECK(cloudlibrary::updateReportText(canceled) ==
+        QStringLiteral("Update was canceled. No newer version was downloaded."));
+  canceled.updated << qMakePair(QStringLiteral("Example bolts"), QStringLiteral("1.1.0"));
+  canceled.left << QStringLiteral("Many pins 2.0.0");
+  CHECK(cloudlibrary::updateReportText(canceled) ==
+        QStringLiteral("Update was canceled. The versions downloaded before that stay on this computer.\n\n"
+                       "Updated:\nExample bolts 1.1.0\n\nNot downloaded:\nMany pins 2.0.0\n\n"
+                       "Components already in a design keep their versions."));
+  // No account and no sign-in: the newer versions by name.
+  cloudlibrary::UpdateReport signedOut;
+  signedOut.signedOut = true;
+  signedOut.left << QStringLiteral("Many pins 2.0.0");
+  CHECK(cloudlibrary::updateReportText(signedOut) ==
+        QStringLiteral("Newer versions not downloaded, because that needs a MitCad Cloud account:\nMany pins 2.0.0"));
+}
+
 } // namespace
 
 int cloudLibraryDataTests() {
@@ -543,6 +905,9 @@ int cloudLibraryDataTests() {
   reportTests();
   linkedComponentTests();
   subscriberTests();
+  catalogueTests();
+  movedGroupTests();
+  updateTests();
   return failures;
 }
 

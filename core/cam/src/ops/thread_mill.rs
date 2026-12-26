@@ -390,6 +390,7 @@ pub fn thread_mill(op: &ThreadMillOp, tool: &Tool) -> Result<Toolpath, CamError>
     op.validate(tool)?;
     let mut b = PathBuilder::new();
     for place in op.nearest_first() {
+        crate::stop::check()?;
         let stations = op
             .stations(&place)
             .map_err(|e| e.placed_at([place.center[0], place.center[1], place.top]))?;

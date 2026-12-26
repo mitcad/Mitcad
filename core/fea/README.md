@@ -8,7 +8,8 @@ and vertices, and the results come out per node and element. The mesher
 which use this crate; its own tests build their meshes themselves.
 
 Written from textbooks and papers only (the ticket's licence rules: no
-code of other solvers is read): Zienkiewicz, Taylor and Zhu, "The Finite
+code of other solvers is read; the impact analysis' method also follows
+FieldCraft's manual, see [Impact](#impact-mitcad6432)): Zienkiewicz, Taylor and Zhu, "The Finite
 Element Method" (the tet10 element), Bathe, "Finite Element Procedures"
 (the Sturm sequence check), Golub and Van Loan, "Matrix Computations"
 (Jacobi's eigenvalue method). The direct solver's sparse factorisation is
@@ -71,8 +72,25 @@ mitcad#1335 section 3; mitcad#3331).
   its end once started); progress by
   stage (check, assembly, factorisation, solve, recovery; a study's
   solve reports its meshing as the stage before them, `Stage::Mesh`).
+  An analysis that runs the linear solver inside a loop of its own (the
+  nonlinear one's increments, the contacts' steps, a conduction with
+  radiation) tells that loop beside the stage (`Control::with_loops`,
+  `LoopProgress`: the step, the load factor reached, the iteration, the
+  halvings, how each increment ended; mitcad#6789), and the linear solver's
+  runs in it report no stages.
+- **Kept steps while it is solved** (`kept_steps`, mitcad#6969): the
+  nonlinear analysis hands each load step it keeps to a `StepKeeper`
+  (`Control::with_steps`) with what is known of the solve so far
+  (`SolvedSoFar`), and takes the steps back at its end, so that each is in
+  memory once. Without one it keeps them itself; the numbers are the same.
 - **Results** (`StaticResult`): displacements; strain and stress at every
-  element's ten nodes, unaveraged, and averaged per node (bodies share no
+  element's ten nodes (`element::nodal_values`: taken there in a straight or
+  well-shaped element; in a curved one whose Jacobian falls below 0.6 of its
+  straight-sided shape's somewhere, at its four integration points and
+  carried linearly to the nodes, as the strain taken at a node grows without
+  bound where the Jacobian goes to 0, mitcad#6764; the modes', the mixed
+  models' and the heat flux likewise, the nonlinear analysis' always from the
+  integration points), unaveraged, and averaged per node (bodies share no
   nodes and a body has one material, so no average crosses a body or a
   material boundary); von Mises, principal values and directions, Tresca
   (`SymTensor`); the reaction force of each support and its moment about
@@ -293,8 +311,9 @@ falling with refinement, Lamé's thick tube (radial displacement within 1 %,
 hoop stress within 3 % at the bore), the reactions balancing face, edge,
 vertex, gravity, remote and bearing loads, load cases by superposition,
 the pin support, the direct and iterative solvers agreeing, and the
-pre-check's messages (free motions, missing values, conflicting supports,
-a support selecting nothing), cancellation and the memory limit.
+pre-check's messages (free motions, missing values, conflicting supports
+by the names of those that conflict, a support selecting nothing),
+cancellation and the memory limit.
 
 `tests/solver/results_io.rs`: the results file read back the same and damaged,
 cut, other-version and longer files refused; a probe inside the mesh
@@ -376,9 +395,10 @@ every admissible displacement.
   `solver::prepare_with`; without them the constant vector), aggregates of
   strongly connected nodes (θ = 0.08), the tentative prolongator from the
   near-null space orthonormalised per aggregate, smoothed by one damped
-  Jacobi step (`ω = 4/(3ρ(D⁻¹A))`), Gauss–Seidel forward before and
-  backward after the coarse correction (a symmetric preconditioner), and a
-  dense factor on the coarsest level (at most 800 rows; sweeps when
+  Jacobi step (`ω = 4/(3ρ(D⁻¹A))`), Gauss–Seidel over the nodes, forward
+  before and backward after the coarse correction (a symmetric
+  preconditioner; color after color, see "A large study on several cores"),
+  and a dense factor on the coarsest level (at most 800 rows; sweeps when
   coarsening stalls above 3000). The memory estimate that chooses between
   the solvers counts the hierarchy.
 - **Error estimate** (`estimate`): Zienkiewicz–Zhu (1987): the stresses
@@ -493,6 +513,25 @@ material in `plasticity`:
   not converging system; it is then halved (at most `max_bisections`
   times; two easy increments double it back). Bonded contacts tie their
   nodes as in the linear analysis.
+- **Line search** (mitcad#6794): a Newton step is measured by the work the
+  out-of-balance forces do along it, `g(s) = r(x + s Δx) · Δx`, the slope
+  of the elastoplastic body's incremental potential. `g(0) < 0`: the forces
+  push along the step. When they push back at its end with more than half of
+  that, or its end turns an element inside out, the step went too far, and a
+  share `s` with `|g(s)| ≤ ½ |g(0)|` is taken: by straight lines between a
+  place where they push along it and one where they push back, at most eight
+  tries, each of the internal forces alone (no tangent, no factorisation).
+  The first iteration, which moves the prescribed components, is taken
+  whole, and so is every step that does not go too far: an elastic
+  cantilever's iterations are the ones they were. Without it a body that
+  hardens little did not converge past yield: the tangent of a section that
+  has yielded through is a thousandth of the elastic one, so the step is
+  long, and on its way points become elastic again and stop the body. Whole
+  steps went back and forth past them, the residual staying at a tenth or
+  more of the forces, until the tangent of a state that far off was no
+  longer positive definite; the linear solver refused it, and the increment
+  was halved. A state in balance that has no positive tangent (a limit load,
+  a post that buckles) still ends the analysis as before.
 - **Results** (`NonlinearSolution`): a `StaticResult` per kept step (the
   end of each planned step, and the last converged state when it stopped
   early), named `Step 1`, …; the stresses are Cauchy stresses
@@ -530,10 +569,91 @@ Verification (mitcad#1335 section 16, criterion 5), `tests/nonlinear`:
   half its length against `k L tan k L = L / a` (Timoshenko and Gere).
 - **A ring turned by 5° on a pin** has no stress (with the first tangents
   kept it had more than 1000 MPa at the hole).
+- **A leaning strut pressed far past yield** along points of a reported
+  curve (47.6 MPa, a slope of 30 MPa): its three load steps are taken whole
+  and end within 1 % of twelve steps' force (two were halved without the line
+  search).
 - The steps: a whole load in one step too large for four iterations is
   halved until it converges, to the eight-step result; a perfectly
   plastic bar pulled past its limit load stops at 80 % with its message;
   a pressure turned with its face; the results file.
+
+### Rubber and contacts that slide far (mitcad#6434)
+
+`solve_nonlinear_laws` takes each body's `Rubber` beside its hardening
+(`rubber.rs`), and the problem's contacts that are not bonded when the
+displacements are large (`sliding.rs`).
+
+- **The laws** (`RubberLaw`): neo-Hookean, Mooney–Rivlin and Yeoh, of the
+  invariants with the change of volume taken out, and `K/2 (J − 1)²`
+  (Mooney 1940; Rivlin 1948; Yeoh 1993; Holzapfel, "Nonlinear Solid
+  Mechanics", chapter 6).
+- **The element**: the tet10 with one pressure per element, condensed out
+  (Simo, Taylor and Pister 1985; the mean dilatation of Nagtegaal, Parks and
+  Rice 1974). The system keeps its unknowns and its symmetry, and does not
+  lock at Poisson's ratio 0.4995; the displacement element does. In the
+  iterations the pressure is an unknown of its own (`Swelling`): a
+  correction changes it by its own linear change of volume. Read from the
+  deformed element instead, it answers the correction's square with the bulk
+  modulus, 2000 times the shear stiffness, and good corrections look bad.
+- **The constants** (`fit`): weighted linear least squares of a tensile
+  test's nominal stress, with the largest deviation and the range; a law
+  that would give way by itself is refused. `shore_a_modulus`: Gent's
+  relation of 1958, 20 to 95 Shore A.
+- **Contacts**: the points, the return map and the multipliers of phase 4
+  (below), paired anew on the moved bodies in rounds until a fresh pairing
+  leaves the step in balance. The softer side is the slave, a corner of it
+  held by each face of the other side it lies on. The pressures are per
+  undeformed area (Laursen 2002, chapter 5) and the friction's limits those
+  of the last round's pressures, so that a round's equations are symmetric
+  and an energy's; with deformed areas kept through a round the pressures
+  would be dead loads as large as rubber's shear modulus, under which it
+  gives way by itself. The results are per deformed area. A contact with
+  the same faces on both sides is a body touching itself: each side carries
+  half, the results give the whole. An overlap the bodies are drawn with is
+  let go in proportion to the load; at the start only the contacts' forces
+  act then, and they count among the forces the residual is measured by
+  (mitcad#6897). A body may be held by its contacts alone: in the first round
+  of a contact that has not pressed yet its points stick, as there is no
+  pressure yet to take the friction's limit from (`limit_from`), and the next
+  rounds let go those past their limit.
+- **Rounds that swing** (`rounds.rs`, mitcad#7034): a round's pairing stands
+  still while the bodies move, so the next one answers what the last one moved.
+  Between bodies that yield easily (two thin arms that press each other) the
+  answer can be larger than the change and point the other way: paired where the last round ended, the rounds move
+  apart at any load step. Once a round moves the bodies back by more than half
+  of what the last one moved them, the next is paired a share of the way, the
+  multipliers too (Aitken's relaxation; Irons and Tuck 1969). A step still ends
+  only when a fresh pairing of the bodies as they are leaves it in balance.
+  `Control::with_rounds` tells every round with the corners that press.
+- **Newton's iterations** with either: they start where the last step was
+  heading, a correction that goes past the balance along it (the work the
+  forces out of balance do changes its sign) is shortened to it, and the
+  factorisation takes a tangent that is not positive definite, so only the
+  direct solver is taken.
+- **Rolling**: a round section between contacts without friction is free to
+  roll, and on a mesh it rolls from corner to corner in jumps no step is
+  small enough for. Such a study may stop on its way; its message says to
+  give the contacts a friction, when the supports leave a body in a contact
+  without friction free to turn (`may_roll`). A section held in its middle
+  (symmetry) needs none.
+
+Decided on the ticket: our own code of the same published methods on this
+solver, not another crate beside it (one mesh, one material and one results
+path).
+
+Verification, `tests/nonlinear/rubber.rs` and `sliding.rs`, two meshes each:
+a bar at twice its length and a sheet at 1.5 both ways for each law; a tube
+under inner pressure (Rivlin 1949); a strip glued between plates (Gent and
+Lindley 1959) within 2 %, its two meshes within 1 %; an O-ring's section
+squeezed by 5 % against Hertz's line contact within 2 %, by 25 % on two
+meshes within 2 % and with the forces in balance, and by 25 % held by its two
+plates' friction alone, also with the nodes numbered the other way round and
+the load a relative 1e-12 larger (mitcad#6897); a block dragged three
+elements far with friction; a bend that closes on itself.
+
+Not here: creep and relaxation, the softening of the first stretches
+(Mullins), heat in rubber, bolts in a nonlinear analysis.
 
 ## Phase 4: contacts that open and slide, bolt preload (mitcad#3278)
 
@@ -592,6 +712,30 @@ Lagrangian friction), Johnson, "Contact Mechanics" (Hertz).
   (`MITCAD_TRACE_CONTACT`) says per iteration whether the factor was kept
   and GMRES's iterations, the points that closed, opened, began to slide
   or stuck again, and a line search's step.
+- **One factorisation** (mitcad#6543, `contact_reduction`): the bodies'
+  stiffness is the same in every iteration, load step and case; only the
+  contact points' rows (three each) and the bolt connectors' (one each)
+  change. The bodies with every point sticking are factorised once, with
+  the rows' answers `Z = A⁻¹ Bᵀ` and `S = B Z`, and each iteration is solved
+  exactly from them by the Sherman–Morrison–Woodbury identity: a dense
+  system of the rows whose tangent differs from sticking's. Its residual is
+  checked in the full equations (1e-9 of the forces). It is used where the
+  direct solver is, when the rows fit in the memory allowed and their
+  solves take less work than the factorisations they save
+  (`SymbolicLdlt::factor_work`). A system singular within the rows' rounding
+  (a body its contacts do not hold), bodies that only a connector holds and
+  the iterative solver go the way above, each iteration's own matrix
+  factorised; so a refusal is still a zero pivot's.
+  A connector's stiffness couples every node of its two end faces: a dense
+  block over all of them, 36 million entries for a face of 2000 nodes. It
+  is in a matrix only where such a system is factorised with it.
+  `ContactSolution::factorisations` lists the factorisations, each with why
+  it was needed.
+- **Faces that touch start closed** (mitcad#6543): a point's gap at the
+  start within 1e-12 of the coordinates it comes from is their rounding, of
+  either sign, and is taken as zero. Taken as it was, most points of two
+  faces lying on each other started open, and the first iteration let the
+  body hinge on the few others and the weak springs.
 - **Line search** (mitcad#3722): a Newton step that changed no point's
   status is the step of a smooth system with its consistent tangent, so a
   short enough share of it lowers the residual. When the whole step does
@@ -642,7 +786,8 @@ preload, the bolt force rising by `k_b / (k_b + k_j)` of the pull, the
 joint opening past the separation load, by force and by shortening, with
 a bolt body and with a connector, exact on two meshes), the refusals,
 `solve_static` taking such contacts, the results file and the contact
-field.
+field, the results of the one factorisation beside those of each
+iteration's own matrix, and the factorisations' number (a work cap).
 
 ## The sparse direct solver (mitcad#3331)
 
@@ -656,9 +801,10 @@ factorisation after a reverse Cuthill–McKee ordering it had before.
   model is refused in words with its size. Modal and buckling analyses
   always use it (the shift-invert operator and the Sturm check need a
   factorisation) and are refused when it does not fit.
-- **Ordering and analysis:** approximate minimum degree on the matrix'
-  graph; the symbolic analysis gives the factor's pattern and whether the
-  factorisation runs column by column (simplicial) or in dense blocks of
+- **Ordering and analysis:** approximate minimum degree on the graph of the
+  nodes, whose components have one pattern (on the matrix' own graph when no
+  rows share one); the symbolic analysis gives the factor's pattern and
+  whether the factorisation runs column by column (simplicial) or in dense blocks of
   columns with the same pattern (supernodal), whichever is cheaper for
   the pattern. The fill of a tetrahedral mesh grows far more slowly than
   an envelope's, so larger models fit the direct solver.
@@ -676,6 +822,19 @@ dense triangle, the negative pivots of shifted grids against their known
 eigenvalues, a free part of a matrix named as singular, the solver choice
 and the refusal following the factor's size), and the existing static,
 eigen, bonded and thermal tests, which run the direct solver unchanged.
+
+## Nearly flat curved elements (mitcad#6764)
+
+`element::smallest_jacobian_ratio` gives a curved element's smallest
+Jacobian over its straight-sided shape's, anywhere in it (the determinant is
+a cubic; its Bernstein coefficients bound it, the element is halved until
+the bound meets a value found). Below `NEARLY_FLAT`, a tenth, the mesher
+straightens the element's edges (`core/tetmesh`). `quality::flat_at_peak`
+names the bodies whose largest stress is read at or near such an element,
+for a mesh that still has one: the results' warning. Tests:
+`src/element.rs`, `src/quality.rs` through the model API's
+`simulation_warnings`, and `cli.simulation_flat_corner_reported`, the
+reported plate.
 
 ## The elements' quality for Show Mesh (mitcad#3352)
 
@@ -751,16 +910,18 @@ triangle). No code of other optimisers is read.
   projector onto each held node's free directions (exact supports in any
   direction, no penalty), solved by flexible conjugate gradients
   (Polak–Ribière) preconditioned by a geometric multigrid V-cycle. The
-  finest level is matrix-free (a node's row gathered from its voxels); the
-  coarser levels are the Galerkin products `Πᵀ A Π` of the trilinear
-  interpolation, one dense 24×24 matrix per coarse voxel, built voxel by
-  voxel (the held part included at the first coarse level); an axis whose
-  voxels run out is no longer halved (semi-coarsening). Damped block
-  Jacobi smoothing (two sweeps each way, the weight `4 / (3 · 1.2 · λ)`
-  from fifteen power iterations on `D⁻¹ A`); the coarsest level by a
-  banded Cholesky factor in the order of its smallest axis first, or
-  Jacobi-preconditioned CG when that band would be too wide. Each load
-  case starts from its previous iteration's displacements; the rows are
+  finest level is matrix-free (each voxel adds its part to its nodes,
+  "The voxel solver's speed" below); the coarser levels are the Galerkin
+  products `Πᵀ A Π` of the trilinear interpolation, one dense 24×24 matrix
+  per coarse voxel, built voxel by voxel (the held part included at the
+  first coarse level); an axis whose voxels run out is no longer halved
+  (semi-coarsening). Smoothed before and after by the Chebyshev polynomial
+  of the fourth kind of degree two in `D⁻¹ A` (`D` the nodes' 3×3 blocks;
+  Lottes 2023) up to `1.2 λ`, `λ` by power iteration; the coarsest level by a
+  banded Cholesky factor in the order of its smallest axis first (`band`), or
+  Jacobi-preconditioned CG when that band would be too wide. The grid is
+  halved until that factor is cheap, no farther. Each load
+  case starts from its last three designs' displacements; large grids are
   computed in parallel. The memory is estimated before the grid is made
   and refused over the limit (`FeaError::TooLarge`).
 - **Densities** (`design`): one variable per group of voxels that must be
@@ -972,8 +1133,9 @@ multigrid hierarchy and for topology optimisation's voxel system.
 - **GPU backend** (f32): the matrix and the whole multigrid hierarchy are
   copied to the device once per system; conjugate gradients run there
   with a V-cycle smoothed by Chebyshev polynomials of `D⁻¹ A` (degree 2
-  before and after, over `[0.1 ρ, 1.1 ρ]`; Gauss–Seidel's sweeps run row
-  after row), the coarsest level by its dense factor in one workgroup.
+  before and after, over `[0.1 ρ, 1.1 ρ]`; Gauss–Seidel's sweeps wait for
+  each color of nodes before the next), the coarsest level by its dense
+  factor in one workgroup.
   The dot products and the scalars α and β stay on the device; the CPU
   reads the residual after each batch of iterations, a batch sized to
   about 0.1 s, so Cancel stops within a second. A solve's first batch is
@@ -1180,11 +1342,11 @@ range of the papers' designs. The cantilever of Liu and Tovar (2014) has no
 published compliance (the paper shows its design only); its test checks
 the symmetry and the couple at the wall and that it beats a beam of more
 volume. The benchmarks and the manufacturing constraints'
-tests (`tests/topology/constraints.rs`) run whole optimisations, minutes
-each in a debug build, so they are ctests of their own with a longer
-timeout, `core.fea.topology_benchmarks` and `core.fea.topology_constraints`,
-beside `core.fea.rest` (and `core.fea.parts`, which checks that the three
-hold each test once).
+tests (`tests/topology/constraints.rs`) run whole optimisations, so they
+are ctests of their own with a longer timeout and a budget of 100 s each in
+a bundle check (mitcad#6549), `core.fea.topology_benchmarks` and
+`core.fea.topology_constraints`, beside `core.fea.rest` (and
+`core.fea.parts`, which checks that the three hold each test once).
 
 Tests: `src/topology/tests.rs` (sensitivities through an oblique extrusion,
 two-sided and oblique milling and an oblique build direction against
@@ -1372,3 +1534,264 @@ repeat, by the stress life method, at every surface node.
 Tests: `src/fatigue/tests.rs` (the book's worked examples, each mean stress
 line by hand, the standard's own rainflow examples, events added up, the notch,
 stresses that turn between two cases, the refusals).
+
+## The voxel solver's speed (mitcad#6549, mitcad#6868)
+
+A topology optimisation and an infill search solve the voxel grid once or
+more per design, each solve many products of the grid's stiffness with a
+vector. The equations, tolerances and stopping rules are those above; the
+products are exact up to rounding, and the smoother only decides how many
+iterations the solver needs to its tolerance.
+
+- **Products** (`topology/operator.rs`): voxel by voxel along the grid's
+  lines, each voxel's 24 displacements read once and its forces added to its
+  nodes. Before, each node gathered the displacements of all its voxels, so
+  each voxel was read eight times.
+- **The reference voxel in its corners' sign patterns** (`hex::HexModes`,
+  `hex::VoxelLine`): the cube and its isotropic material mirror onto
+  themselves across three planes, so in the eight patterns of signs its
+  24×24 matrix falls apart into eight 3×3 blocks. A product takes 72
+  multiplications a voxel instead of 576, a whole line of voxels at a time;
+  the sums across Y and Z are the nodes', made once for the two voxels
+  beside each. The voxels' energies come the same way. Only for a cube of an
+  isotropic material: another element needs its full matrix.
+- **The coarse matrices** (`multigrid`): `Wᵀ M W` axis by axis, each corner
+  of a child voxel being a coarse corner or midway between two. A voxel with
+  held corners keeps the matrix of its supports for the next voxel held
+  alike (in a flat model that slides on its face, every voxel).
+- **The smoother**: the fourth-kind Chebyshev polynomial of degree two costs
+  the products of two damped Jacobi sweeps and takes half as much again off
+  the smooth errors (its slope at 0 is `4/λ`, theirs `8/(3λ)`), so the solver
+  needs fewer iterations.
+- **From design to design** (`Hierarchy::following`): the power iterations
+  for `λ` go on from the last design's vectors, five instead of fifteen.
+- **The first guess** (`Hierarchy::start`, mitcad#6868): of all combinations
+  of the last three designs' solutions, the one nearest to the new design's
+  in the energy norm (Fischer 1998), for three products. The last solution
+  alone is one of them, so the guess is never farther away; when the designs
+  change evenly it is much nearer.
+- **As few levels as needed** (`halvings_to_factor`, mitcad#6868): the grid is
+  halved until a level's Cholesky factor costs no more than some eight
+  V-cycles on the finest one. Its exact solution is at least as good a
+  correction as more levels below it. The levels left out were also bad ones:
+  once a long body's short axes have run out, only its length is halved, and
+  the voxels grow longer in the direction they are coupled least.
+- **Registers** (`topology/wide.rs`, mitcad#6868): the products, the energies
+  and the band's factor and solutions are compiled a second time for AVX,
+  used where the processor has it. The operations and their order are the
+  same, and so are the results, to the bit.
+- **Between the levels**: the residual and the correction go a line of nodes
+  at a time, an axis after the other.
+- **The density filter** (`design`): a line of voxels at a time, one offset
+  after the other. The optimality criteria's bisection asks for the volume
+  of some thirty candidates per iteration: with the filter alone (no
+  projection, milling or overhang) the volume is linear in the variables and
+  follows from its sensitivities, else each candidate is filtered.
+- **Threads**: only as many as have enough to do (`NODES_PER_THREAD`,
+  `WEIGHTS_PER_THREAD`, `MATRICES_PER_THREAD`). Each worker owns whole lines
+  of nodes and adds only to them, so the results are the same to the bit
+  with any number.
+- **Debug builds** compile this crate at `opt-level = 3`
+  (`core/Cargo.toml`), with its overflow checks and debug assertions.
+
+Tests: `src/topology/operator.rs` (both products and the energies against
+the voxels' sums written out; the same bits with one thread and with
+several, on a flat grid and a deep one), `src/topology/multigrid.rs` (each
+coarse level is the finer one between the interpolation and its transpose,
+with four kinds of supports side by side; the V-cycle is symmetric and
+positive; the estimates carried from design to design; the first guess
+nearer than the last solution; how far a grid is halved, and the band's
+width), `src/topology/band.rs` (a banded system with an unknown nothing
+holds), both that and the products the same to the bit in plain and in wide
+registers, `src/topology/tests.rs`
+(the filter against each voxel's weighted mean, void and preserved voxels
+among them, and the same with several threads; the linear volume).
+
+## Vibration (mitcad#6433)
+
+`modal/vibration.rs`: how strongly held bodies shake over a range of
+frequencies, by loads that swing or by their supports, and under a random
+shaking of the supports.
+
+| Step | Method | Source |
+|---|---|---|
+| Response | the sum of the modes, each with its own share of critical damping: `U = Σ φ (φᵀF) / (ω_r² − ω² + 2iζωω_r)` | Craig and Kurdila, *Fundamentals of Structural Dynamics*, 2nd edition, chapters 10 and 11 |
+| Modes | all up to twice the highest frequency (`MODE_REACH`), by the modal analysis' own solver | |
+| Modes left out | the undamped response of what is left of the forces, `Σ ω²ʲ (K⁻¹M)ʲ K⁻¹F` without the computed modes, three terms (`REST_TERMS`); it converges since those modes are above twice the frequency | mode acceleration, the same, chapter 11 |
+| Shaken supports | the bodies move against them under `−M d a`; displacement and speed are turned into the acceleration at each frequency | the same, chapter 11 |
+| Frequencies | 60 even by their ratio, the natural frequencies and points on both sides of each, by shares of its damping | |
+| Largest stress of a period | the von Mises stress as the size of a vector of six parts that swings: `½(a·a + b·b) + √(¼(a·a − b·b)² + (a·b)²)` | |
+| Random shaking | the covariance of the modes' factors, integrated over the spectrum with five Gauss points between the sweep's frequencies; the RMS von Mises stress from it | Segalman et al., *An Efficient Method for Calculating RMS von Mises Stress in a Random Vibration Environment*, SAND98-0260 |
+
+- `solve_vibration(problem, settings, solver, control)` keeps the modes and the
+  terms of the rest, the largest amplitudes at each frequency, and by node over
+  the range. `place`, `swing`, `stress_at`, `amplitudes` and `random_place` give
+  any place or frequency from them without another solve.
+- The displacement is relative to the shaken supports, the acceleration absolute.
+- **Our own code on our own modes**, not the harmonic solver of an open finite
+  element program we read beside it: that one solves the whole damped system at
+  each frequency, without modes, shaken supports or random shaking, and would
+  need the mesh, the materials and the results translated to its model and
+  back. The mesh, the supports, the contacts, Cancel and the results file are
+  here already. A direct solve of the damped equations is kept as the check in
+  the tests.
+- **Limits**: linear, with bonded contacts; every support moves alike; the
+  steady state of each frequency; damping by mode, not by material or place.
+
+Tests: `tests/solver/vibration.rs` (an oscillator's size and phase, its shaken
+support, a cantilever driven at its tip and shaken at its wall against
+Euler-Bernoulli's beam, Miles' equation, the results file, the refusals,
+Cancel), `src/modal/vibration/tests.rs` (the modes against the direct solve with
+Rayleigh damping).
+
+## A large study on several cores (mitcad#6544)
+
+A static study of 652 035 unknowns took minutes, and after the meshing one
+core did nearly all of the work on the CPU.
+
+- **The smoother** (`smoother`): the multigrid's Gauss–Seidel sweeps went over
+  the rows in the matrix' order, each waiting for the one before. They go over
+  the nodes now, a node's components solved together with the exact inverse of
+  their own part of the matrix, color after color: the nodes of a color are
+  not coupled and are done side by side. The backward sweep takes the colors
+  in the opposite order, so the cycle stays symmetric.
+- **Less to read** (`smoother`): on several cores the memory's speed limits
+  the solve. The smoother keeps its own copy of the matrix, the nodes color
+  after color and a dense piece for each neighbour, in single precision: under
+  half of the bytes. The forward sweep starts at zero, so it also gives the
+  residual, which was a product of its own. Conjugate gradients solve the
+  matrix itself in double precision, to the same residual as before.
+- **The products** (`parallel`): the matrix times a vector, the cycle's
+  residuals and transfers and the set-up's products (`A P`, `Pᵀ A P`) share
+  their rows among the threads by stored entries: at most eight threads, one
+  for a small matrix. A row depends on itself alone, so the result is the same
+  to the bit on any number of threads.
+- **One pool for a solve** (`parallel::in_pool`, mitcad#7015): the conjugate
+  gradients of a large system run in a pool of threads that lasts from the
+  first iteration to the last. Every color of every sweep is shared among the
+  threads, thousands of times in a solve and for a millisecond or less each
+  time. Threads used to be started for each of them, and each share waited
+  until all of them had been given a core; on a busy machine that wait came
+  again for every color. In the pool a part that no other thread has taken is
+  done by the one that waits for it. The parts, and so the result, are the
+  same. The hierarchy's set-up, a few long products, still starts its own.
+- **The direct solver's ordering** (`solver::order_by_blocks`): a node's
+  components have one pattern and are ordered as one, on a graph of about a
+  ninth of the entries. It is made for every study, also for one that the
+  iterative solver then takes, as the factor's size decides between the two.
+- **The assembly** (`analysis`): the place of two nodes' nine entries in the
+  matrix is looked up once for the nine.
+
+- **One matrix** (`Amg::matrix`): the hierarchy's finest level is the system's
+  matrix, which the solver reads there too, and a column takes four bytes.
+  With a second copy and eight bytes a solid body's solve held 53 to 59 bytes
+  for each stored entry, and 61 to 67 with the smoothers, where the memory
+  estimate counts 40. It holds 35 to 40 now (counted on blocks and plates of
+  8 820 to 70 644 unknowns), so the estimate stays and is true.
+
+The GPU backend's cycle did not change. `MITCAD_SOLVE_STAGES=1` prints how
+long each stage of a study's solve took
+(`core/model/src/simulation/stage_times.rs`).
+
+## A nonlinear study on several cores (mitcad#7009)
+
+A nonlinear analysis builds and solves a system of its own in every iteration
+of every increment, and one core did all of it.
+
+- **The elements** (`nonlinear`, `Run::evaluate`): their forces, stiffnesses
+  and plastic states are calculated side by side, a batch of 128 elements a
+  thread at a time (at most eight threads, one for fewer than 256 elements).
+  The nodes' forces are then summed in the elements' order, and the
+  stiffnesses go into the tangent with each thread adding to rows of its own,
+  element after element. Every sum has its terms in the order it had, so the
+  results are the same to the bit on any number of threads. An entry beside
+  the last one is found without a search.
+- **The pattern** (`solver::Plan`): the choice of the solver and the direct
+  solver's ordering and symbolic analysis depend on where the tangent has
+  entries, not on their values. They are made in the first iteration and kept
+  to the last one. Contacts that open and slide change the pattern, so with
+  them each iteration still makes its own.
+- **Where the time goes:** each increment tells how long its elements and its
+  linear solver took (`IncrementEnd::elements`, `solver`), which
+  `MITCAD_SOLVE_STAGES=1` prints.
+
+The factorisation itself still runs on one core. Tests:
+`src/nonlinear_tests.rs` (the forces, the tangent and the states with one, two,
+three and eight threads; the pattern analysed once), `src/parallel.rs`.
+
+Tests: `src/smoother.rs`, `src/parallel.rs`, `src/solver.rs` (the blocks
+found, their ordering), `tests/analysis/multigrid.rs` (a bent plate solved the
+same every time, and as the direct solver solves it; a solve in its pool
+stopped by Cancel).
+
+## Impact (mitcad#6432)
+
+`impact/`: bodies that fall on a hard floor, are struck by a hard ball or fly
+into each other, solved in time with their inertia. `solve_impact` takes an
+`ImpactProblem` (the mesh, the materials with what each body does past its
+elastic limit, the speeds, gravity, the floor, the ball, supports, contacts);
+`estimate_impact` tells the steps and the time it will take before it starts.
+
+| Part | Method | Source |
+|---|---|---|
+| Elements | each quadratic tetrahedron cut into eight linear ones through its own ten nodes, so that the results are on the study's mesh; the volume change averaged at the nodes, in rate form | Bonet and Burton, Commun. Numer. Meth. Engng 14, 1998 |
+| Time | central differences with the masses at the nodes; the step 0.9 of what the fastest element allows | Belytschko, Liu, Moran and Elkhodary, *Nonlinear Finite Elements for Continua and Structures*, 2014, box 6.1 and section 6.3 |
+| Large motion | the strain increment at the middle of the step, the stress turned with it | Hughes and Winget, IJNME 15, 1980 |
+| Yielding | von Mises, the hardening laws of the nonlinear analysis | `plasticity.rs` |
+| Speed of straining | only when given: the yield stress times `1 + C ln(rate / reference)` | Johnson and Cook, 1983 |
+| Breaking | only when the strain at break is given: the plastic strain over it added up, none counted where the pressure is above a third of the von Mises stress; a piece that reaches 1 carries nothing more | Johnson and Cook, 1985; Bao and Wierzbicki, 2005 |
+| Waves | a viscosity of 0.06 and 1.5 against compression keeps their fronts smooth | von Neumann and Richtmyer, 1950 |
+| Floor | a node that would pass it lands on it; friction takes at most its coefficient times that change of speed | Hughes, Taylor, Sackman, Curnier and Kanoknukulchai, 1976 |
+| Ball, other bodies | pushed apart in proportion to how deep they are in each other, the stiffness from the masses and the step, so that contact never shortens the step; friction between bodies by a regularised return map, none on the ball | Wriggers, *Computational Contact Mechanics*, 2006; the stiffness as FieldCraft's manual gives it |
+| Stress shown | at a kept moment the mean of the pieces around a node by their volumes; the highest of the whole time is the most stressed piece's, as the mean of pieces pulled in different ways can lie below the yield stress where all of them yield | |
+| Bonded faces | the finer side's nodes move with the other side's triangles and give them their mass | |
+
+**Decision (mitcad#6432):** our own code. FieldCraft
+(<https://github.com/tangency-labs/fieldcraft>, MIT OR Apache-2.0; read at
+`d324cb60`, 22.12.2026) has the same method in `crates/explicit`. Taking it in
+would bring its `fem` crate, a newer `model` than the mesher's and their own
+materials, contacts and results beside ours; its hard walls are flat, so the
+ball would still be missing. Its manual's choice of the contact stiffness and
+its test cases were used, none of its code.
+
+**The time solved** is found from the speed, the mass, the materials and the
+size (`estimate.rs`) and is an upper bound: the solve ends when nothing has
+touched the bodies for as long as they ring and nothing is on its way back to
+the floor. `ImpactResults::touching` tells when it was too short.
+
+**Check:** the energies. What their sum misses (`energy_error`) must stay a few
+hundredths of the energy there was; the tests hold it at 1 to 2 %.
+
+**Limits of the tests** (`tests/impact/`):
+
+| Case | Against | Limit |
+|---|---|---|
+| Bar hits a wall, whole and of two bonded halves whose meshes do not fit | stress `rho c v`; force on the wall; time `2 L / c`; speed back | 3 %; 2 %; 3 %; 4 % |
+| Two alike bars collide | force `rho c v A / 2`; time `2 L / c`; speeds exchanged | 3 %; 5 %; 4 % |
+| Taylor's copper bar, 227 m/s | length 21.47 mm, foot 7.13 mm in radius (published, see `taylor.rs`) | 2 %; 6 % |
+| Elastic ball bounces | Hertz's time; its speed; energy of motion and ringing | 15 %; 5 %; 5 % |
+| Block stopped by friction | the way `v^2 / (2 mu g)`; the energy friction took | 3 %; 4 % |
+| Any number of threads | the same numbers, bit for bit | none |
+
+**What it does not do:** beams, shells and bolts, a body against itself, two
+edges that cross without a node inside the other body, air, heat, cracks finer
+than an element, and materials that differ by direction. A wall one element
+thick has two layers of linear tetrahedra and bends too stiffly: use at least
+two elements through a wall whose bending matters.
+
+## Lines and places over a result's surface (`surface_lines`, mitcad#6728)
+
+What a view draws over a `surface::SurfaceField`: the elements' edges
+(`element_edges`), a grid of evenly spaced lines (`grid_lines`: where the
+planes x, y and z = every whole multiple of a size cross the surface at rest,
+none above 600 planes) and places on the bodies that go with them
+(`Carrier::moved`, for the supports' and loads' symbols).
+
+All are found on the field at rest and put on the field as drawn
+(`put_lines`): both are `node_field`s of one mesh and share their vertex
+numbers, so a line's end is a share of the way along a triangle's side and
+there are the same lines at every scale. A place more than 2 % of the bodies'
+box off the surface stays where it is. With a section the lines keep the part
+behind its plane.
+
+Tests: `src/surface_lines.rs`.

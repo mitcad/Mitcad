@@ -276,5 +276,5 @@ fn the_regions_of_a_dense_drawing_are_fast() {
     let found = regions(&curves);
     let time = start.elapsed();
     assert_eq!(found.len(), 2);
-    assert!(time < limit, "44 000 segments took {time:?}");
+    mitcad_test_time::assert_within("the regions of 44 000 segments", time, limit);
 }

@@ -2,7 +2,7 @@
 #pragma once
 
 // Thin OCCT facade used by the Rust model through the CXX bridge
-// (core/ffi/src/kernel/) and by the application for display. One header per
+// (core/ffi-kernel/src/kernel/) and by the application for display. One header per
 // operation family; lengths are millimetres and angles radians. All
 // operations throw std::exception subclasses on invalid input or kernel
 // failure.

@@ -123,7 +123,7 @@ void test_chamfer_strip_vanishes_within_the_wall() {
         continue;
       }
       const double cavity = (kW - 2 * wall) * (kD - 2 * wall) * (kH - wall) - cut_off(wall, kW - 2 * wall);
-      CHECK_NEAR_TOL(port::volume_of(shell), outer - cavity, 1e-7);
+      CHECK_NEAR(port::volume_of(shell), outer - cavity);
       CHECK(port::count_of(shell, TopAbs_FACE) == (wall > 0.854 ? 12 : 13));
     }
   }
@@ -147,7 +147,7 @@ void test_vertical_chamfer_strip_vanishes_up_to_the_open_top() {
         continue;
       }
       const double cavity = (kW - 2 * wall) * (kD - 2 * wall) * (kH - wall) - cut_off(wall, kH - wall);
-      CHECK_NEAR_TOL(port::volume_of(shell), outer - cavity, 1e-7);
+      CHECK_NEAR(port::volume_of(shell), outer - cavity);
       CHECK(port::count_of(shell, TopAbs_FACE) == (wall > 0.854 ? 12 : 13));
     }
   }

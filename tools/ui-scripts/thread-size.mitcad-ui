@@ -6,8 +6,10 @@
 #      stays M60x3 6g (the face suggests nothing in an edit); OK, and the
 #      timeline's tooltip still names M60x3 6g. Then a new Thread, no face
 #      picked: Thread Type NPT starts at Size 1/4 (not 10 inches, the name
-#      of the metric start size, mitcad#6304), trapezoidal, which has no
-#      1/4, at its first size Tr8, ISO metric at 10 again; Cancel.
+#      of the metric start size, mitcad#6304) and offers Size 24, 24-8 NPT
+#      (mitcad#6754), trapezoidal, which has no 1/4, starts at its first
+#      size Tr8, ISO metric at 10 again, which offers M10x0.5, a pitch of
+#      ISO 261's clause 5.4 (mitcad#7006); Cancel.
 #   2. A new Thread, Size 60 and Designation M60x3 chosen by hand, then the
 #      Ø65 shaft picked: M60x3 stays, the preview and the panel's message
 #      warn that the face is 5 mm larger than the thread; OK adds M60x3 6g.
@@ -15,7 +17,8 @@
 #      model's whole size table suggests M60x5.5 6g (not M56 or M64, the
 #      nearest coarse first-choice sizes); OK adds it. Thread Type then has
 #      no Rp (ISO 7-1's parallel pipe thread, internal only, mitcad#6297).
-#   4. A Hole tapped with it on the Ø65 shaft's top: Thread Type NPT, then
+#   4. A Hole tapped with it on the Ø65 shaft's top: M10x0.5 at Size 10
+#      (mitcad#7006), the preview ok; Thread Type NPT, then
 #      the taper pipe threads R and Rc, then Rp each start at Size 1/4 (not
 #      6 inches, mitcad#6304). The taper ones are Rc 1/4 and, at Size 1/2,
 #      Rc 1/2, the only Designation, the preview ok (R is a shaft's,
@@ -64,6 +67,10 @@ wait-log '^Thread: Thread Type = ANSI Taper Pipe Threads [(]NPT[)]'
 expect-choice-text size '^1/4$'
 expect-choice-text designation '^1/4-18 NPT$'
 mark
+qt-choice input_size '24'
+wait-log '^Thread: Size = 24$'
+expect-choice-text designation '^24-8 NPT$'
+mark
 qt-choice input_standard 'ISO Metric Trapezoidal Threads'
 wait-log '^Thread: Thread Type = ISO Metric Trapezoidal Threads'
 expect-choice-text size '^Tr8$'
@@ -72,6 +79,9 @@ qt-choice input_standard 'ISO Metric profile'
 wait-log '^Thread: Thread Type = ISO Metric profile'
 expect-choice-text size '^10$'
 expect-choice-text designation '^M10x1[.]5$'
+mark
+qt-choice input_designation 'M10x0.5'
+wait-log '^Thread: Designation = M10x0[.]5$'
 mark
 key Escape
 wait-log '^Command Thread cancelled'
@@ -128,6 +138,15 @@ qt-choice input_tap 'Tapped'
 wait-log '^Hole: Hole Tap Type = Tapped'
 wait-idle 30
 expect-choice-text size '^6$'
+mark
+qt-choice input_size '10'
+wait-log '^Hole: Size = 10$'
+expect-choice-text designation '^M10x1[.]5$'
+mark
+qt-choice input_designation 'M10x0.5'
+wait-log '^Hole: Designation = M10x0[.]5$'
+wait-log '^Preview Hole: ok' 30
+wait-idle 30
 mark
 qt-choice input_standard 'ANSI Taper Pipe Threads (NPT)'
 wait-log '^Hole: Thread Type = ANSI Taper Pipe Threads [(]NPT[)]'

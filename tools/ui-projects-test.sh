@@ -260,6 +260,8 @@ echo "ok   no Rename button on the toolbar"
 row "Shop/parts/cog.mitcad"
 ui_mark
 ui_step "right-click it"                 ui_click_logged "Projects row Shop/parts/cog.mitcad" 3
+ui_expect_new "Context menu: Open | Rename | Duplicate Design... | Move to Project... | Delete | " \
+  "a design's menu has Move to Project... (mitcad#6695)"
 ui_step "rename"                         ui_menu_choose "Rename"
 ui_expect_new "Projects panel: renaming Shop/parts/cog.mitcad" "renamed in place from the context menu" 20
 ui_step "keep the name (Escape)"         ui_key Escape

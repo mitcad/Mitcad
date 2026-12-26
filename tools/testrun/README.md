@@ -139,7 +139,25 @@ macOS or Windows names, mitcad#5743): under the test's
 failure in the progress output and in `report.txt` (`| <line>`), and in
 `failures.tsv` (a row per line: test, result, line). `tools/check-all.sh`
 prints them after its list of failed tests, a line each:
-`ctest <test> (Failed): <line>`. The ctest `tools.testrun` runs the runner
+`ctest <test> (Failed): <line>`. In the log of a failed build of the
+crates' tests (`core.cargo_build`, `core.cargo_build_release`) the quoted
+lines are the build's errors instead (mitcad#6579), each form where rustc,
+cargo and the linkers write it, at the start of a line or of rustc's note
+(mitcad#6882: "0 errors", the word in a sentence or in quoted source text
+is none): rustc's and cargo's `error: …` and `error[E…]: …`, each behind
+the place rustc names on the next line (`<file>:<line>:<column>: error…`),
+`error: linking with …` and the linker's own reason (`LINK : fatal error
+LNK…`, `<file> : error LNK…`, `rust-lld: error: …`, `collect2: fatal
+error: …`), a C compiler's (`<file>(<line>): fatal error C…`), running out
+of memory or of paging file (`memory allocation of … bytes failed`, `LLVM
+ERROR: out of memory`, a line that ends in `(os error 1455)` or `(os error
+12)`), a compiler that crashed, with its exit code, and how cargo ended
+(`cargo test --no-run failed (…)`). Past 10 the first error with its place
+and the first crate that could not be compiled are kept before all others,
+then the other crates and the linker's reasons. A test that did not run
+because its fixture's setup failed names that setup (`its fixture's setup
+core.cargo_build failed`) and quotes no lines: the error is under the
+setup. The ctest `tools.testrun` runs the runner
 on a build tree of its own (`tests/runs/kept_log.rs`): a test that writes
 more than 300 KiB to stdout with lines on stderr among them and fails,
 whose every line must reach its log and whose stderr lines are quoted.
@@ -2821,8 +2839,8 @@ written in the crashed process's own mount namespace and works there.
 
 ## The memory of a crash's backtrace
 
-gdb indexes all of a program's debug information before it prints the
-first frame. For the debug application (755 MiB of `.debug_info`) that
+gdb indexes all debug information of a program, and of every library the
+program had loaded, before it prints the first frame. For the debug application (755 MiB of `.debug_info`) that
 takes 7.7 GiB and a minute and a half. When a change breaks the
 application's end, every UI test crashes within minutes, and several such
 gdbs at once run a cluster node out of memory. `src/backtrace.rs`
@@ -2838,16 +2856,48 @@ therefore reads a dump in two stages.
 (One dump, 22.12.2026. Making the copy takes 887 MiB and 8 s, making the
 index 8091 MiB and 189 s.)
 
+A small program can load a large library (mitcad#6809). In a Linux debug
+build the geometry tests load `libmitcad-core.so`: 164 MiB of
+`.debug_info` and 291 MiB of symbols, beside 0.3 to 29 MiB of the
+program's own. gdb, which had 512 MiB for a program that small, was killed
+while it read the libraries' symbols, after its list of the threads and
+before the first frame. The dump of the browser component's helper program
+(24.12.2026), whose browser library has 2 MiB of `.debug_info`, 1 GiB of
+other debug sections and 188 MiB of symbols:
+
+| How gdb reads the helper's dump | Peak memory | Time | Frames |
+|---|---|---|---|
+| as it is | 1350 MiB | 35 s | none: gdb 17 itself crashed reading the library's debug sections |
+| the library from a copy without debug information | 1211 MiB | 4 s | all, the library's by name |
+
+So the memory a gdb needs is reckoned from the program and all its
+libraries together (`need`): 256 MiB, 9 MiB for each MiB of `.debug_info`
+and 6 MiB for each MiB of the symbol tables (`.symtab`, `.strtab`), which
+covers every measurement above.
+
 - **The first stage, for every crash** (`<log>.crash-<n>.txt`), at most
-  two at once on a host (locks in `/tmp`, waited for up to 60 s):
-  - A program with up to 32 MiB of `.debug_info` is read as it is, within
-    512 MiB. That is the full backtrace already.
-  - A larger one is read from a copy without its `.debug_*` sections
+  two at once on a host (locks in `/tmp`, waited for up to 60 s, unlocked
+  at the stage's end and not only closed, as a program being started has
+  copies of the open files):
+  - A program that needs at most 512 MiB with its libraries is read as it
+    is, within 512 MiB. That is the full backtrace already.
+  - Of a larger one, gdb reads the program and each library that has more
+    than 64 MiB of `.debug_*` sections from a copy without them
     (`objcopy --strip-debug`), which keeps the symbols and the unwind
-    tables: every frame by name, without lines and arguments. The first
-    crash of a program in a check makes the copy, so a check without a
-    crash makes none. Without a copy, gdb runs with `-readnever`, and the
-    file says that the stack may end early.
+    tables: every frame by name, without lines and arguments in those. The
+    file names them. The first crash with such a file in a check makes its
+    copy, so a check without a crash makes none. Without a copy, gdb runs
+    with `-readnever`, and the file says that the stack may end early.
+    When none of them is that large, gdb reads them as they are, within
+    what they need.
+  - gdb takes a program's copy by its name on the command line, but a
+    library only where the dump says it was. So a crash gets a folder tree
+    of its own in the check's folder (`objects::Tree`), which gdb takes for
+    the root of the file system (`set sysroot`): links to the files the
+    dump names, a copied library's link leading to its copy, and the links
+    in their folders by which the loader found them (`libx.so.8`). The tree
+    goes when the dump is read, and the backtrace names the libraries by
+    their own paths.
 - **The second stage, for the first crash of each kind in a check**: the
   full backtrace, `<log>.crash-full-<kind>.txt`. Every other crash's file
   names that file, or says why there is none.
@@ -2884,7 +2934,14 @@ index 8091 MiB and 189 s.)
 Tested in `src/backtrace_tests.rs`, with stand-ins for gdb, objcopy and the
 booking command: the kinds of crashes (from the dump of the table above),
 the claims, the slots, and each way a gdb ends (refused, killed at its
-limit, no scopes, too near the time limit, no copy).
+limit, no scopes, too near the time limit, no copy, a large library of a
+small program). The weights and the tree are tested in `src/objects.rs`.
+The ctest `repo.crash-backtraces-library` proves the small program the
+whole way (`tools/check-crash-backtraces.sh --library-program`): the
+geometry program `test_crash_in_library` crashes in a function that
+`libmitcad-core.so` calls, and its file must name that function, the
+library's one that called it and the waiting thread's. It is there only in
+a build with the shared core, and is skipped where the self-test above is.
 
 ## Tests labelled here-only (mitcad#5694)
 

@@ -311,6 +311,13 @@ fn sizes_and_lengths_are_written_by_each_standard() {
         ..WeldSide::new(WeldKind::Fillet)
     };
     assert_eq!(size_text(&leg, Standard::Iso), "z7");
+    // Two different legs (mitcad#6571).
+    let legs = WeldSide {
+        leg2: Some(4.5),
+        ..leg.clone()
+    };
+    assert_eq!(size_text(&legs, Standard::Iso), "z7×4.5");
+    assert_eq!(size_text(&legs, Standard::Asme), "7×4.5");
     let groove = WeldSide {
         size: Some(10.0),
         penetration: Some(8.5),
@@ -661,6 +668,13 @@ fn a_weld_symbol_keeps_only_what_it_can_be() {
     }))
     .unwrap_err();
     assert!(measure.contains("fillet"), "{measure}");
+    // A second leg without a first (mitcad#6571).
+    let second = check(WeldSymbol::arrow(WeldSide {
+        leg2: Some(4.0),
+        ..sized(WeldKind::Fillet, 6.0)
+    }))
+    .unwrap_err();
+    assert!(second.contains("second leg"), "{second}");
     let staggered = check(WeldSymbol {
         staggered: true,
         ..WeldSymbol::arrow(side(WeldKind::Fillet))

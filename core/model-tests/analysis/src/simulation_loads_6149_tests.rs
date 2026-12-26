@@ -9,11 +9,14 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::simulation::LoadSpec;
 use mitcad_model::testing::MockKernel;
-use mitcad_model_api::{DocumentApi, prepare_simulation_mesh, prepare_simulation_mesh_estimate};
+use mitcad_model::{Document, PreparedSimulation};
+use mitcad_model_api::{
+    DocumentApi, prepare_simulation_mesh, prepare_simulation_mesh_estimate,
+    prepare_simulation_solve,
+};
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -374,6 +377,152 @@ fn the_generated_mesh_is_the_solves_until_the_sizes_change() {
     assert_eq!(
         (&shown["solved"], &shown["current"]),
         (&json!(false), &json!(true))
+    );
+}
+
+/// Runs `run` on another thread and reads `progress` until it ends, as the
+/// application's status line does but without a pause: each new answer.
+fn watched<R: Send, P: PartialEq>(
+    run: impl FnOnce() -> R + Send,
+    progress: impl Fn() -> P,
+) -> (R, Vec<P>) {
+    let mut seen: Vec<P> = Vec::new();
+    let mut look = || {
+        let now = progress();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    };
+    look();
+    let answer = std::thread::scope(|scope| {
+        let running = scope.spawn(run);
+        while !running.is_finished() {
+            look();
+            std::thread::yield_now();
+        }
+        running.join().unwrap()
+    });
+    look();
+    (answer, seen)
+}
+
+/// The mesher's steps told of the study's one body, in the order they came.
+fn steps_told(seen: &[Value], body: &Value) -> Vec<String> {
+    let mut steps: Vec<String> = Vec::new();
+    for meshing in seen.iter().filter(|m| m["step"].is_string()) {
+        assert_eq!(&meshing["body"], body, "{meshing}");
+        assert_eq!(
+            (&meshing["bodies"], &meshing["done"]),
+            (&json!(1), &json!(0)),
+            "{meshing}"
+        );
+        let step = meshing["step"].as_str().unwrap();
+        if steps.last().is_none_or(|last| last != step) {
+            steps.push(step.to_owned());
+        }
+    }
+    steps
+}
+
+/// The steps of a meshing in their order: the ones `told` are some of them.
+fn in_order(told: &[String]) -> bool {
+    let all = [
+        "surface",
+        "surface_sizing",
+        "fill",
+        "sizing",
+        "refine",
+        "improve",
+        "fit",
+        "smooth",
+    ];
+    let mut places = told.iter().map(|step| all.iter().position(|s| s == step));
+    let mut last = None;
+    places.all(|place| {
+        let forward = place.is_some() && place > last;
+        last = place;
+        forward
+    })
+}
+
+/// A study of one body says what is done to it while it is meshed, by
+/// Generate Mesh and by a solve, instead of 0 % until the end (mitcad#6747).
+#[test]
+fn a_study_of_one_body_tells_how_far_its_meshing_is() {
+    let (mut doc, _) = design();
+    doc.kernel().measures.set(true);
+    edit(&mut doc, "mesh", json!({"max_size": 1.2}));
+    let name = study(&doc)["body_names"][0].clone();
+    let job = prepare_simulation_mesh(&doc, r#"{"cmd": "mesh_simulation_study", "name": "S"}"#)
+        .expect("prepared");
+    // Before it runs: at least so many elements, as the estimate says too.
+    let first = job.progress();
+    assert_eq!(first["body"], Value::Null, "{first}");
+    let least = first["least_elements"].as_f64().unwrap();
+    let estimate = query(
+        &doc,
+        json!({"query": "simulation_mesh_estimate", "study": "S"}),
+    );
+    assert!(
+        least > 1000.0 && least <= estimate["elements"].as_f64().unwrap(),
+        "{least}, {estimate}"
+    );
+    let (made, seen) = watched(|| job.run(), || job.progress());
+    made.expect("meshed");
+    let steps = steps_told(&seen, &name);
+    assert!(steps.len() >= 3 && in_order(&steps), "{steps:?}");
+    let last = seen.last().unwrap();
+    assert_eq!(
+        (&last["bodies"], &last["done"], &last["body"]),
+        (&json!(1), &json!(1), &Value::Null)
+    );
+    // The mesh there is: nothing to wait for.
+    let again = prepare_simulation_mesh(&doc, r#"{"cmd": "mesh_simulation_study", "name": "S"}"#)
+        .expect("prepared");
+    assert_eq!(again.progress(), Value::Null);
+
+    // The solve's own meshing, of other sizes.
+    edit(&mut doc, "mesh", json!({"max_size": 1.3}));
+    edit(
+        &mut doc,
+        "loads",
+        json!([push("Push", json!({"type": "normal"}))]),
+    );
+    let Ok(PreparedSimulation::Job(job)) = doc.prepare_simulation_solve("S", None) else {
+        panic!("a solve to run");
+    };
+    // Stopped once it is meshed: the solving itself is not looked at.
+    let (_, seen) = watched(
+        || job.run(),
+        || {
+            let meshing = job.meshing();
+            if meshing.bodies > 0 && meshing.done == meshing.bodies {
+                job.cancel();
+            }
+            meshing
+        },
+    );
+    let mut steps: Vec<_> = seen
+        .iter()
+        .filter_map(|meshing| meshing.body.as_ref()?.step)
+        .collect();
+    steps.dedup();
+    assert!(steps.len() >= 3 && steps.is_sorted(), "{steps:?}");
+
+    // What the application reads of it, here of a solve stopped before its
+    // body was meshed.
+    let job = prepare_simulation_solve(
+        &doc,
+        r#"{"cmd": "solve_simulation_study", "name": "S", "gpu": false}"#,
+    )
+    .expect("prepared");
+    assert_eq!(job.progress()["meshing"], Value::Null);
+    job.cancel();
+    job.run().expect_err("cancelled");
+    assert_eq!(
+        job.progress(),
+        json!({"stage": "mesh", "fraction": 1.0,
+               "meshing": {"bodies": 1, "done": 1, "body": null, "step": null, "round": 0}})
     );
 }
 

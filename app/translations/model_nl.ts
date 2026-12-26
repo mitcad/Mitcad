@@ -4644,10 +4644,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>%1 is een tekstparameter; parameter_bereik probeert getallen</translation>
     </message>
     <message>
-        <source>%1 is a unit, function or constant and cannot name a parameter</source>
-        <translation>%1 is een eenheid, functie of constante en kan geen parameter noemen</translation>
-    </message>
-    <message>
         <source>%1 is a unit, function or constant and cannot name a table</source>
         <translation>%1 is een eenheid, functie of constante en kan geen tabelnaam geven</translation>
     </message>
@@ -6106,10 +6102,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>%1 is not a valid column name: use letters, digits and &apos;_&apos;, starting with a letter</source>
         <translation>%1 is geen geldige kolomnaam: gebruik letters, cijfers en &apos;_&apos;, beginnend met een letter</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid parameter name: use letters, digits and &apos;_&apos;, starting with a letter</source>
-        <translation>%1 is geen geldige parameternaam: gebruik letters, cijfers en &apos;_&apos;, beginnend met een letter</translation>
     </message>
     <message>
         <source>%1 is not a valid table name: use letters, digits and &apos;_&apos;, starting with a letter</source>
@@ -9734,10 +9726,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>%1: %2 lists the choice %3 twice</source>
         <translation>%1: %2 vermeldt de keuze %3 twee keer</translation>
-    </message>
-    <message>
-        <source>%1: %2 lost its parameter</source>
-        <translation>%1: %2 verloor zijn parameter</translation>
     </message>
     <message>
         <source>%1: %2 names no body drawn</source>
@@ -14128,10 +14116,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>%1 bevat geen onderdeelnummers van deze leverancier</translation>
     </message>
     <message>
-        <source>%1 has no plastic strain: it is not a nonlinear study with a plastic body</source>
-        <translation>%1 heeft geen plastische rek: het is geen niet-lineaire studie met een plastisch volume</translation>
-    </message>
-    <message>
         <source>%1 has no printed part</source>
         <translation>%1 heeft geen geprint onderdeel</translation>
     </message>
@@ -14174,10 +14158,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>%1 has no temperatures: it is not a thermal study, nor takes a thermal study&apos;s temperatures</source>
         <translation>%1 heeft geen temperaturen: het is geen thermische studie en neemt ook niet de temperaturen van een thermische studie</translation>
-    </message>
-    <message>
-        <source>%1 has no times to choose: it is not a thermal study over time</source>
-        <translation>%1 heeft geen tijden om uit te kiezen: het is geen thermische studie in de tijd</translation>
     </message>
     <message>
         <source>%1 has nothing to probe: a propeller study does not solve its bodies&apos; inside</source>
@@ -14382,10 +14362,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>%1 is not a repairable profile curve</source>
         <translation>%1 is geen herstelbare profielcurve</translation>
-    </message>
-    <message>
-        <source>%1 is not a static study</source>
-        <translation>%1 is geen statische studie</translation>
     </message>
     <message>
         <source>%1 is not a thermal study</source>
@@ -20292,10 +20268,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Voor een oppervlakte zijn drie of meer hoeken nodig.</translation>
     </message>
     <message>
-        <source>An area of the V-Carve is too large to carve: at most 2000 mm across.</source>
-        <translation>Een gebied van de V-Carve is te groot om te graveren: hoogstens 2000 mm breed.</translation>
-    </message>
-    <message>
         <source>An array has at least one column and one row.</source>
         <translation>Een array heeft minstens één kolom en één rij.</translation>
     </message>
@@ -23622,10 +23594,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Beperkingen verwijderen</translation>
     </message>
     <message>
-        <source>Delete Construction Set %1</source>
-        <translation>Verwijderen Bouwset %1</translation>
-    </message>
-    <message>
         <source>Delete Display State %1</source>
         <translation>Weergavestatus %1 verwijderen</translation>
     </message>
@@ -26520,10 +26488,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Automatische gatenselectie vindt gaten in freesopstellingen. Voor een draaibank selecteert u de boorpunten.</translation>
     </message>
     <message>
-        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
-        <translation>Het geselecteerde gat bij X%2 Y%3 is %1 diep, maar het boren zou zich uitstrekken tot onder de bodem Selecteer alleen overeenkomende gatdieptes of wijzig de bodemdiepte.</translation>
-    </message>
-    <message>
         <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
         <translation>De kleinste diameter van Hole Selection is groter dan de grootste.</translation>
     </message>
@@ -28826,6 +28790,306 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De simulatie van MitCad is experimenteel: de resultaten kunnen fout zijn. Dimensioneer een echt onderdeel, een echte vleugel of een echte machine niet alleen op basis daarvan. Controleer ze met de hand of met een ander programma.</translation>
     </message>
     <message>
+        <source>  boxes: %1 of %2 components within their stored boxes
+</source>
+        <translation>  kaders: %1 van %2 componenten binnen hun opgeslagen kaders
+</translation>
+    </message>
+    <message>
+        <source>  occurrence of %1 at %2 mm, x axis %3, z axis %4%5
+</source>
+        <translation>  instantie van %1 op %2 mm, x-as %3, z-as %4%5
+</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is a material&apos;s place and id</source>
+        <translation>&quot;material&quot; is de plaats en de id van een materiaal</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is for an empty design, not with &quot;text&quot;</source>
+        <translation>&quot;material&quot; is voor een leeg ontwerp, niet samen met &quot;text&quot;</translation>
+    </message>
+    <message>
+        <source>&quot;profile&quot; is an object with the profile&apos;s type and values</source>
+        <translation>&quot;profile&quot; is een object met het type en de waarden van het profiel</translation>
+    </message>
+    <message>
+        <source>%1 belongs to airfoil %2: change it with sketch.edit_airfoil</source>
+        <translation>%1 behoort tot vleugelprofiel %2: wijzig het met sketch.edit_airfoil</translation>
+    </message>
+    <message>
+        <source>%1 breaks at a plastic strain, so it must yield first</source>
+        <translation>%1 breekt bij een plastische rek en moet dus eerst vloeien</translation>
+    </message>
+    <message>
+        <source>%1 cannot be replaced by a link while %2 mates with %3 in it: a linked component keeps no keyways to mate with; give %4 its own size and angle first</source>
+        <translation>%1 kan niet worden vervangen door een link zolang %2 daarin past op %3: een gekoppelde component bewaart geen spiebanen om op te passen; geef %4 eerst een eigen maat en hoek</translation>
+    </message>
+    <message>
+        <source>%1 has no permanent displacement: it is not a drop study</source>
+        <translation>%1 heeft geen blijvende verplaatsing: het is geen valstudie</translation>
+    </message>
+    <message>
+        <source>%1 has no plastic strain: it is not a nonlinear or drop study with a plastic body</source>
+        <translation>%1 heeft geen plastische rek: het is geen niet-lineaire studie of valstudie met een plastisch volume</translation>
+    </message>
+    <message>
+        <source>%1 has no times to choose: it is neither a thermal study over time nor a drop study</source>
+        <translation>%1 heeft geen tijden om uit te kiezen: het is geen thermische studie in de tijd en geen valstudie</translation>
+    </message>
+    <message>
+        <source>%1 is a drop study</source>
+        <translation>%1 is een valstudie</translation>
+    </message>
+    <message>
+        <source>%1 is not a drop study</source>
+        <translation>%1 is geen valstudie</translation>
+    </message>
+    <message>
+        <source>%1 names %2, an inner control point of an airfoil</source>
+        <translation>%1 noemt %2, een inwendig controlepunt van een vleugelprofiel</translation>
+    </message>
+    <message>
+        <source>%1 names no material of a library</source>
+        <translation>%1 noemt geen materiaal van een bibliotheek</translation>
+    </message>
+    <message>
+        <source>%1 occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>%1 instanties hadden dezelfde nummers als eerdere van hun componenten en hebben de volgende vrije nummers gekregen</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>de volumes van %1 van %2 componenten liggen niet binnen de kaders die de assemblage ervoor opslaat</translation>
+    </message>
+    <message>
+        <source>%1 of %2: its parts lead through %3, which would leave %4</source>
+        <translation>%1 van %2: de delen lopen via %3, dat %4 zou verlaten</translation>
+    </message>
+    <message>
+        <source>%1 of the assembly&apos;s components could not be read: left out</source>
+        <translation>%1 van de componenten van de assemblage konden niet worden gelezen: weggelaten</translation>
+    </message>
+    <message>
+        <source>%1 takes the design policy of %2</source>
+        <translation>%1 neemt het ontwerpbeleid van %2 over</translation>
+    </message>
+    <message>
+        <source>%1 yields and does not take its shape back.</source>
+        <translation>%1 vloeit en neemt zijn vorm niet weer aan.</translation>
+    </message>
+    <message>
+        <source>%1: a body has a law but is not in the study</source>
+        <translation>%1: een volume heeft een materiaalwet maar zit niet in de studie</translation>
+    </message>
+    <message>
+        <source>%1: a body has two laws</source>
+        <translation>%1: een volume heeft twee materiaalwetten</translation>
+    </message>
+    <message>
+        <source>%1: a drop study keeps 1 to %2 moments</source>
+        <translation>%1: een valstudie bewaart 1 tot %2 tijdstippen</translation>
+    </message>
+    <message>
+        <source>%1: body %2 has a law but is not in the study</source>
+        <translation>%1: volume %2 heeft een materiaalwet maar zit niet in de studie</translation>
+    </message>
+    <message>
+        <source>%1: body %2 has two laws</source>
+        <translation>%1: volume %2 heeft twee materiaalwetten</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: thread %3</source>
+        <translation>%1: montageframe %2: schroefdraad %3</translation>
+    </message>
+    <message>
+        <source>%1: only an assembly links other files</source>
+        <translation>%1: alleen een assemblage koppelt andere bestanden</translation>
+    </message>
+    <message>
+        <source>%1: only curves, not brought in</source>
+        <translation>%1: alleen curven, niet overgenomen</translation>
+    </message>
+    <message>
+        <source>%1: see-through in the file, came in opaque</source>
+        <translation>%1: doorzichtig in het bestand, ondoorzichtig overgenomen</translation>
+    </message>
+    <message>
+        <source>%1: several files in the folders searched have this name; the one whose folders are most like the saved path was taken</source>
+        <translation>%1: meerdere bestanden in de doorzochte mappen hebben deze naam; het bestand waarvan de mappen het meest op het opgeslagen pad lijken, is genomen</translation>
+    </message>
+    <message>
+        <source>%1: the assembly names no file for it: left out</source>
+        <translation>%1: de assemblage noemt er geen bestand voor: weggelaten</translation>
+    </message>
+    <message>
+        <source>%1: the hole drilled before it ends at Z %2 mm, the tap goes to Z %3 mm.</source>
+        <translation>%1: het vooraf geboorde gat eindigt bij Z %2 mm, de tap gaat tot Z %3 mm.</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE (deltas) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (deltas) created by modeller version 2501213</translation>
+    </message>
+    <message>
+        <source>: the closest one is %1 of the chord away from a point</source>
+        <translation>: de dichtstbijzijnde ligt %1 van de koorde van een punt af</translation>
+    </message>
+    <message>
+        <source>A point belongs to airfoil %1</source>
+        <translation>Een punt behoort tot vleugelprofiel %1</translation>
+    </message>
+    <message>
+        <source>A predrill position is not used: %1.</source>
+        <translation>Een voorboorpositie wordt niet gebruikt: %1.</translation>
+    </message>
+    <message>
+        <source>A press brake folds along straight lines only: a curved bend line is for creased board. Choose the Process Board in the sheet rules, or draw the line straight.</source>
+        <translation>Een kantpers buigt alleen langs rechte lijnen: een gebogen buiglijn is voor gerild karton. Kies het proces Karton in de plaatregels of teken de lijn recht.</translation>
+    </message>
+    <message>
+        <source>Add Airfoil to %1</source>
+        <translation>Vleugelprofiel toevoegen aan %1</translation>
+    </message>
+    <message>
+        <source>Broken elements</source>
+        <translation>Gebroken elementen</translation>
+    </message>
+    <message>
+        <source>Clamp Height: %1 move%2 across lifted to Z%3 mm.</source>
+        <translation>Klemhoogte: %1 zijwaartse manoeuvre%2 verhoogd tot Z%3 mm.</translation>
+    </message>
+    <message>
+        <source>Clear the stock round the boss down to Z%1 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>Verwijder eerst het ruwe materiaal rond de nok tot Z%1 mm, in een eerdere bewerking van deze opspanning, of vink Al geboord aan.</translation>
+    </message>
+    <message>
+        <source>Coefficient of friction</source>
+        <translation>Wrijvingscoëfficiënt</translation>
+    </message>
+    <message>
+        <source>Deceleration of %1</source>
+        <translation>Vertraging van %1</translation>
+    </message>
+    <message>
+        <source>Diameter of the ball</source>
+        <translation>Diameter van de kogel</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 first, in an earlier operation of this setup.</source>
+        <translation>Boor eerst Ø%1 tot onder Z%2, in een eerdere bewerking van deze opspanning.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>Boor eerst Ø%1 tot onder Z%2 mm, in een eerdere bewerking van deze opspanning, of vink Al geboord aan.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup.</source>
+        <translation>Boor eerst Ø%1 tot onder Z%2 mm, in een eerdere bewerking van deze opspanning.</translation>
+    </message>
+    <message>
+        <source>Drop: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
+        <translation>Val: de volumes vallen op een harde vloer of worden geraakt door een harde kogel, opgelost in de tijd</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil in %1</source>
+        <translation>Vleugelprofiel bewerken in %1</translation>
+    </message>
+    <message>
+        <source>Energy held in the bodies at the end</source>
+        <translation>Energie in de volumes aan het einde</translation>
+    </message>
+    <message>
+        <source>Energy missing</source>
+        <translation>Ontbrekende energie</translation>
+    </message>
+    <message>
+        <source>Energy of motion at the end</source>
+        <translation>Bewegingsenergie aan het einde</translation>
+    </message>
+    <message>
+        <source>Energy taken by friction</source>
+        <translation>Energie opgenomen door wrijving</translation>
+    </message>
+    <message>
+        <source>Energy taken by yielding</source>
+        <translation>Energie opgenomen door vloeien</translation>
+    </message>
+    <message>
+        <source>Force on the ball</source>
+        <translation>Kracht op de kogel</translation>
+    </message>
+    <message>
+        <source>Force on the floor</source>
+        <translation>Kracht op de vloer</translation>
+    </message>
+    <message>
+        <source>Gap must be 0 or more: at 0 the shoulder stands against the rim.</source>
+        <translation>Spleet moet 0 of meer zijn: bij 0 ligt de schouder tegen de rand.</translation>
+    </message>
+    <message>
+        <source>Highest stress</source>
+        <translation>Hoogste spanning</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>De gatselectie vond een gat van %1 mm diep bij X%2 Y%3: Onder van de boorbewerking gaat dieper. Vink Slechts zelfde gatdiepte aan, of stel Onder in.</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>De gatselectie vond een gat van %1 mm diep: Onder van de boorbewerking gaat dieper. Vink Slechts zelfde gatdiepte aan, of stel Onder in.</translation>
+    </message>
+    <message>
+        <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
+        <translation>De Vrije hoogte Z%1 mm ligt onder de Klemhoogte van de opspanning: verhoogd tot Z%2 mm.</translation>
+    </message>
+    <message>
+        <source>Largest deceleration</source>
+        <translation>Grootste vertraging</translation>
+    </message>
+    <message>
+        <source>Largest force on the ball</source>
+        <translation>Grootste kracht op de kogel</translation>
+    </message>
+    <message>
+        <source>Largest force on the floor</source>
+        <translation>Grootste kracht op de vloer</translation>
+    </message>
+    <message>
+        <source>Largest permanent displacement</source>
+        <translation>Grootste blijvende verplaatsing</translation>
+    </message>
+    <message>
+        <source>Largest plastic strain</source>
+        <translation>Grootste plastische rek</translation>
+    </message>
+    <message>
+        <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
+        <translation>Over voor een kleiner gereedschap: %1, te krap voor dit, in totaal %2 mm² bodem, de grootste tot %3 mm breed. Voeg hiervoor Adaptief ruimen met een kleiner gereedschap toe en vink Restbewerking aan.</translation>
+    </message>
+    <message>
+        <source>Mass added by mass scaling</source>
+        <translation>Massa toegevoegd door massaschaling</translation>
+    </message>
+    <message>
+        <source>Mass of the ball</source>
+        <translation>Massa van de kogel</translation>
+    </message>
+    <message>
+        <source>Mass of the bodies</source>
+        <translation>Massa van de volumes</translation>
+    </message>
+    <message>
+        <source>Mass overrides</source>
+        <translation>Massa-overschrijvingen</translation>
+    </message>
+    <message>
+        <source>Mass scaling</source>
+        <translation>Massaschaling</translation>
+    </message>
+    <message>
+        <source>Mass scaling added %1 % to the bodies&apos; mass.</source>
+        <translation>Massaschaling verhoogde de massa van de volumes met %1 %.</translation>
+    </message>
+    <message>
         <source>MitCad edit lock request</source>
         <translation>MitCad edit lock verzoek</translation>
     </message>
@@ -28992,6 +29256,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>More than one outline of the flange&apos;s profile sketch rests on the bend line; the wall is one closed outline.</source>
         <translation>Meer dan één contour van de profielschets van de flens rust op de buiglijn; de wand is één gesloten contour.</translation>
+    </message>
+    <message>
+        <source>More than two of the bend line&apos;s curves meet at one point: pick one chain of lines and arcs.</source>
+        <translation>Meer dan twee curven van de buiglijn komen in één punt samen: kies één keten van lijnen en bogen.</translation>
     </message>
     <message>
         <source>Motion link names by type</source>
@@ -29180,6 +29448,18 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>My library</source>
         <translation>Mijn bibliotheek</translation>
+    </message>
+    <message>
+        <source>NACA five-digit</source>
+        <translation>NACA vijfcijferig</translation>
+    </message>
+    <message>
+        <source>NACA four-digit</source>
+        <translation>NACA viercijferig</translation>
+    </message>
+    <message>
+        <source>NACA modified four-digit</source>
+        <translation>NACA gewijzigd viercijferig</translation>
     </message>
     <message>
         <source>NPSH is the suction head at which the head has dropped by 3 %. Bubbles form at a higher one.</source>
@@ -30016,6 +30296,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Niets ongedaan te maken.</translation>
     </message>
     <message>
+        <source>Nothing touched the bodies in the time solved.</source>
+        <translation>Niets raakte de volumes in de opgeloste tijd.</translation>
+    </message>
+    <message>
         <source>Nothing unused to purge.</source>
         <translation>Niets ongebruikts om op te schonen.</translation>
     </message>
@@ -30218,12 +30502,24 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Aan één kant</translation>
     </message>
     <message>
+        <source>One side of the bend line is narrower than the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: make that side wider or the angle smaller.</source>
+        <translation>Eén zijde van de buiglijn is smaller dan de buigzone van de vouw, die bij deze dikte en hoek tot %1 van de lijn reikt: maak die zijde breder of de hoek kleiner.</translation>
+    </message>
+    <message>
         <source>One wall on the first layer</source>
         <translation>Eén muur op de eerste laag</translation>
     </message>
     <message>
         <source>One wall on top surfaces</source>
         <translation>Eén muur op bovenoppervlakken</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad) can be saved in a MitCad Cloud project.</source>
+        <translation>Alleen MitCad-ontwerpen (.mitcad) kunnen in een MitCad Cloud-project worden opgeslagen.</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad), their pictures (.png), the library&apos;s files (.json) and its licence (LICENSE) can be saved in a library&apos;s project.</source>
+        <translation>Alleen MitCad-ontwerpen (.mitcad), hun afbeeldingen (.png), de bestanden van de bibliotheek (.json) en de licentie ervan (LICENSE) kunnen in het project van een bibliotheek worden opgeslagen.</translation>
     </message>
     <message>
         <source>Only Same Hole Depth and Only Same Z Top compare with a picked hole: pick a hole&apos;s wall.</source>
@@ -30798,6 +31094,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Voorbij een einde van de buiglijn loopt het materiaal aan de bewegende zijde om het einde heen door in de vaste zijde, zodat de twee zijden niet uit elkaar kunnen worden gevouwen. Snij een ontlasting van het einde van de lijn tot de omtrek, of teken de lijn tot waar de zijden scheiden.</translation>
     </message>
     <message>
+        <source>Past its end the bend line would run on as the same arc and meet the sheet again: cut the sheet back there, or end the line with a straight part.</source>
+        <translation>Voorbij haar uiteinde zou de buiglijn als dezelfde boog doorlopen en de plaat opnieuw raken: snijd de plaat daar terug of beëindig de lijn met een recht stuk.</translation>
+    </message>
+    <message>
         <source>Paste %1 entities into %2 of %3</source>
         <translation>%1 elementen plakken in %2 van %3</translation>
     </message>
@@ -30808,6 +31108,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>Paste Body</source>
         <translation>Volume plakken</translation>
+    </message>
+    <message>
+        <source>Paste CAM Operations</source>
+        <translation>CAM-bewerkingen plakken</translation>
+    </message>
+    <message>
+        <source>Paste CAM Setup</source>
+        <translation>CAM-opspanning plakken</translation>
     </message>
     <message>
         <source>Paste New %1</source>
@@ -31060,10 +31368,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>Place %1 instead of %2</source>
         <translation>Plaats %1 in plaats van %2</translation>
-    </message>
-    <message>
-        <source>Place along sketch lines</source>
-        <translation>Plaats langs schetslijnen</translation>
     </message>
     <message>
         <source>Place at least one tab.</source>
@@ -32180,6 +32484,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>Reference: the picked one or one nested in it</source>
         <translation>Verwijzing: de gekozen verwijzing of een erin geneste</translation>
+    </message>
+    <message>
+        <source>References Collection Object</source>
+        <translation>References Collection Object</translation>
     </message>
     <message>
         <source>References to a missing block</source>
@@ -34586,6 +34894,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Snelheidsaanpassingsfactor</translation>
     </message>
     <message>
+        <source>Speed at the impact</source>
+        <translation>Snelheid bij de botsing</translation>
+    </message>
+    <message>
         <source>Speed of the best glide</source>
         <translation>Snelheid van de beste glijvlucht</translation>
     </message>
@@ -34754,8 +35066,8 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Beginbreedte voor het volgende segment</translation>
     </message>
     <message>
-        <source>Static study</source>
-        <translation>Statische studie</translation>
+        <source>Starts at Z%1 mm, where the earlier operations cut the stock down to (Auto Top).</source>
+        <translation>Begint bij Z%1 mm, tot waar de eerdere bewerkingen het ruwe materiaal hebben weggesneden (Boven op Automatisch).</translation>
     </message>
     <message>
         <source>Steady-state thermal analysis</source>
@@ -35048,6 +35360,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>Sólido importado</source>
         <translation>Sólido importado</translation>
+    </message>
+    <message>
+        <source>T%1 Ø%2 %3, %4 flutes, %5 mm flutes, %6 mm out, %7</source>
+        <translation>T%1 Ø%2 %3, %4 snijkanten, snijlengte %5 mm, uitsteeklengte %6 mm, %7</translation>
     </message>
     <message>
         <source>T-nut slots</source>
@@ -35574,10 +35890,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De V-Carve wordt opgetild waar zijn kegel voorbij een omtrek zou reiken.</translation>
     </message>
     <message>
-        <source>The V-Carve&apos;s tolerance must be from 0.0001 to 1 mm.</source>
-        <translation>De tolerantie van de V-Carve moet tussen 0,0001 en 1 mm liggen.</translation>
-    </message>
-    <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>De hoek van de V-frees moet groter zijn dan 0 en kleiner dan 180 graden.</translation>
     </message>
@@ -35638,6 +35950,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De hoek moet een getal zijn.</translation>
     </message>
     <message>
+        <source>The angle of a fold along a curved line must be more than 0 and less than 180 degrees.</source>
+        <translation>De hoek van een vouw langs een gebogen lijn moet groter zijn dan 0 en kleiner dan 180 graden.</translation>
+    </message>
+    <message>
         <source>The arc tolerance must be more than zero.</source>
         <translation>De boogtolerantie moet meer dan nul zijn.</translation>
     </message>
@@ -35696,6 +36012,50 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The baseline needs two different points.</source>
         <translation>De basislijn heeft twee verschillende punten nodig.</translation>
+    </message>
+    <message>
+        <source>The bend line crosses itself: draw it as one line from edge to edge of the sheet.</source>
+        <translation>De buiglijn kruist zichzelf: teken haar als één lijn van rand tot rand van de plaat.</translation>
+    </message>
+    <message>
+        <source>The bend line does not cross the face: draw it from edge to edge of the sheet.</source>
+        <translation>De buiglijn loopt niet over het hele vlak: teken haar van rand tot rand van de plaat.</translation>
+    </message>
+    <message>
+        <source>The bend line ends inside the sheet: draw it from edge to edge.</source>
+        <translation>De buiglijn eindigt binnen de plaat: teken haar van rand tot rand.</translation>
+    </message>
+    <message>
+        <source>The bend line has a corner: a curved fold needs lines and arcs that run smoothly into each other. Make them tangent where they meet.</source>
+        <translation>De buiglijn heeft een hoekpunt: een gebogen vouw vereist lijnen en bogen die vloeiend in elkaar overlopen. Maak ze rakend waar ze samenkomen.</translation>
+    </message>
+    <message>
+        <source>The bend line has a spline or an ellipse in it: draw it of straight lines and arcs that run smoothly into each other.</source>
+        <translation>De buiglijn bevat een spline of ellips: teken haar met rechte lijnen en bogen die vloeiend in elkaar overlopen.</translation>
+    </message>
+    <message>
+        <source>The bend line is closed: a fold needs a line from edge to edge of the sheet, open at both ends.</source>
+        <translation>De buiglijn is gesloten: een vouw vereist een lijn van rand tot rand van de plaat, open aan beide uiteinden.</translation>
+    </message>
+    <message>
+        <source>The bend line is not drawn on a surface of the face it folds: draw it in a sketch on that face.</source>
+        <translation>De buiglijn is niet getekend op een oppervlak van het vlak dat ze vouwt: teken haar in een schets op dat vlak.</translation>
+    </message>
+    <message>
+        <source>The bend line is not in its sketch any more: pick the Bend Line again.</source>
+        <translation>De buiglijn staat niet meer in haar schets: kies de Buiglijn opnieuw.</translation>
+    </message>
+    <message>
+        <source>The bend line leaves the sheet and comes back: it can cross the sheet&apos;s outline only at its two ends.</source>
+        <translation>De buiglijn verlaat de plaat en komt terug: ze mag de omtrek van de plaat alleen aan haar twee uiteinden kruisen.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curve is too tight for the sheet&apos;s thickness at this angle: make the arc larger or the angle smaller.</source>
+        <translation>De kromming van de buiglijn is bij deze hoek te krap voor de dikte van de plaat: maak de boog groter of de hoek kleiner.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curves do not join end to end: pick one chain of lines and arcs.</source>
+        <translation>De curven van de buiglijn sluiten niet met hun uiteinden op elkaar aan: kies één keten van lijnen en bogen.</translation>
     </message>
     <message>
         <source>The best flow is the least sure number: in ordinary casings it came out between half and 1.3 times the measured one.</source>
@@ -35868,6 +36228,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The bodies weigh %1 kg by their materials. They are counted %2 times as heavy, so that the aircraft weighs %3 kg.</source>
         <translation>De volumes wegen volgens hun materialen %1 kg. Ze worden %2 maal zo zwaar gerekend, zodat het vliegtuig %3 kg weegt.</translation>
+    </message>
+    <message>
+        <source>The bodies were still touched when the time ended. Solve a longer time to see the whole impact.</source>
+        <translation>De volumes werden nog geraakt toen de tijd om was. Los een langere tijd op om de hele botsing te zien.</translation>
     </message>
     <message>
         <source>The bodies&apos; section about the spindle axis is empty.</source>
@@ -36228,6 +36592,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The copied block holds an entity twice.</source>
         <translation>Het gekopieerde blok bevat een entiteit twee keer.</translation>
+    </message>
+    <message>
+        <source>The copied operation cannot be read: %1</source>
+        <translation>De gekopieerde bewerking kan niet worden gelezen: %1</translation>
+    </message>
+    <message>
+        <source>The copied setup cannot be read: %1</source>
+        <translation>De gekopieerde opspanning kan niet worden gelezen: %1</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
@@ -36754,6 +37126,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De revisietabel van de tekening heeft geen vier kolommen tussen lijnen die MitCad leest: ze krijgt de kolommen REV, DESCRIPTION, DATE en BY van MitCad, die Titelblok bewerken wijzigt.</translation>
     </message>
     <message>
+        <source>The drilled hole is not deep enough for the boring bar: its full diameter ends at Z %1 mm. Drill deeper, or stop the boring there.</source>
+        <translation>Het geboorde gat is niet diep genoeg voor de kotterbaar: de volledige diameter eindigt bij Z %1 mm. Boor dieper of laat het uitboren daar stoppen.</translation>
+    </message>
+    <message>
         <source>The drilling has no holes.</source>
         <translation>De boring heeft geen gaten.</translation>
     </message>
@@ -36768,6 +37144,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The dwelling period</source>
         <translation>Verblijftijd</translation>
+    </message>
+    <message>
+        <source>The earlier operations already cut the stock down to Z%1 mm here, below this drilling&apos;s Bottom: it only drills air.</source>
+        <translation>De eerdere bewerkingen hebben het ruwe materiaal hier al weggesneden tot Z%1 mm, onder Onder van deze boorbewerking: ze boort alleen in de lucht.</translation>
     </message>
     <message>
         <source>The edge borders no face level with the work plane: pick its edges one by one.</source>
@@ -36840,6 +37220,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The end point gives no direction from the center.</source>
         <translation>Het eindpunt geeft geen richting vanaf het middelpunt.</translation>
+    </message>
+    <message>
+        <source>The energies do not add up: %1 % is missing. Do not trust the results, and make the elements smaller.</source>
+        <translation>De energieën kloppen niet: %1 % ontbreekt. Vertrouw de resultaten niet en maak de elementen kleiner.</translation>
     </message>
     <message>
         <source>The entities cannot move to a layer being deleted.</source>
@@ -37282,6 +37666,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De wand van de flens is korter dan het reliëf dat naast de bocht is weggesneden, dus de overstekken voorbij de rand kunnen niet worden getekend.</translation>
     </message>
     <message>
+        <source>The folded sheet could not be built along this bend line.</source>
+        <translation>De gevouwen plaat kon niet langs deze buiglijn worden opgebouwd.</translation>
+    </message>
+    <message>
         <source>The folder does not exist, or you cannot see it.</source>
         <translation>De map bestaat niet, of u kunt deze niet zien.</translation>
     </message>
@@ -37432,6 +37820,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The holder&apos;s picture is not valid.</source>
         <translation>De foto van de houder is niet geldig.</translation>
+    </message>
+    <message>
+        <source>The holes go %1 mm deep from Z%2 mm, past the tool&apos;s %3 mm flutes: check the chips clear and the holder keeps off the part.</source>
+        <translation>De gaten gaan %1 mm diep vanaf Z%2 mm, voorbij de snijlengte van %3 mm van het gereedschap: controleer of de spanen weg kunnen en of de houder vrij blijft van het onderdeel.</translation>
     </message>
     <message>
         <source>The holes of %1 are out of date: a later step moved it. Bring them along to cut them where it is now.</source>
@@ -38144,6 +38536,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The operation&apos;s values cannot be read.</source>
         <translation>De waarden van de bewerking kunnen niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
+        <translation>De bewerkingen horen bij Randfrezen-bewerkingen van het ontwerp waarin ze zijn gekopieerd: hier valt niets te plakken.</translation>
     </message>
     <message>
         <source>The order cannot be raised: the spline&apos;s knots do not allow it.</source>
@@ -38994,8 +39390,32 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De schacht gaat %1 mm dieper dan het gat, dat %2 mm diep is.</translation>
     </message>
     <message>
+        <source>The sheet cannot be folded along this line: two of its edges, holes or the ends of the line&apos;s arcs lie too near each other at the line. Move them a little apart.</source>
+        <translation>De plaat kan niet langs deze lijn worden gevouwen: twee van haar randen, gaten of de uiteinden van de bogen van de lijn liggen bij de lijn te dicht bij elkaar. Zet ze iets verder uit elkaar.</translation>
+    </message>
+    <message>
+        <source>The sheet has an edge drawn as one closed spline, which a curved fold does not take: draw it as two or more pieces.</source>
+        <translation>De plaat heeft een rand die als één gesloten spline is getekend, wat een gebogen vouw niet accepteert: teken hem als twee of meer stukken.</translation>
+    </message>
+    <message>
+        <source>The sheet has beads or punched forms, which a fold along a curved line does not take: leave them out.</source>
+        <translation>De plaat heeft rillen of geponste vormen, die een vouw langs een gebogen lijn niet accepteert: laat ze weg.</translation>
+    </message>
+    <message>
+        <source>The sheet has bends or more faces already: a fold along a curved line is made on one flat face, before any other bend.</source>
+        <translation>De plaat heeft al buigingen of meer vlakken: een vouw langs een gebogen lijn wordt op één plat vlak gemaakt, vóór elke andere buiging.</translation>
+    </message>
+    <message>
+        <source>The sheet is in several pieces: a fold along a curved line takes one.</source>
+        <translation>De plaat bestaat uit meerdere stukken: een vouw langs een gebogen lijn accepteert er één.</translation>
+    </message>
+    <message>
         <source>The sheet is not in the drawing.</source>
         <translation>Het blad staat niet in de tekening.</translation>
+    </message>
+    <message>
+        <source>The sheet is too wide for the bend line&apos;s curve: on its hollow side the sheet would have to pass through itself. At the line&apos;s tightest arc that side can be up to %1 wide: make it narrower, or the arc larger.</source>
+        <translation>De plaat is te breed voor de kromming van de buiglijn: aan haar holle zijde zou de plaat door zichzelf heen moeten gaan. Bij de krapste boog van de lijn mag die zijde tot %1 breed zijn: maak haar smaller of de boog groter.</translation>
     </message>
     <message>
         <source>The sheet&apos;s rules are not available where the flange is made.</source>
@@ -39260,6 +39680,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The strains of the stress–strain curve must grow from each point to the next</source>
         <translation>De spanningen van de spanning-strain curve moeten groeien van elk punt naar het volgende</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s tensile strength. It may break there.</source>
+        <translation>De spanning in %1 overschrijdt de treksterkte van het materiaal. Het kan daar breken.</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s yield strength, but the body was calculated as elastic. The true stress is lower, and the body does not take its shape back.</source>
+        <translation>De spanning in %1 overschrijdt de vloeigrens van het materiaal, maar het volume is als elastisch berekend. De werkelijke spanning is lager en het volume neemt zijn vorm niet weer aan.</translation>
     </message>
     <message>
         <source>The stress of the stress–strain curve falls from one point to the next: a curve that softens is not taken</source>
@@ -39548,6 +39976,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>The tool for the rest must be smaller than the one before it.</source>
         <translation>Het gereedschap voor de rest moet kleiner zijn dan het vorige.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
+        <translation>Het gereedschap gaat bij een voorboorpositie recht omlaag: boor daar eerst een gat, minstens %1 mm breed en tot Z%2 mm.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Het gereedschap gaat recht het materiaal in (%1): daar past geen spiraal. Stel een Minimale hellingdiameter in om zo&apos;n gebied voor een kleiner gereedschap te laten staan.</translation>
     </message>
     <message>
         <source>The tool has no diameter.</source>
@@ -40350,8 +40786,16 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Het opruimen van de repository</translation>
     </message>
     <message>
+        <source>Time solved</source>
+        <translation>Opgeloste tijd</translation>
+    </message>
+    <message>
         <source>Time step</source>
         <translation>Tijdstap</translation>
+    </message>
+    <message>
+        <source>Time steps</source>
+        <translation>Tijdstappen</translation>
     </message>
     <message>
         <source>Timeline groups</source>
@@ -40558,6 +41002,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>Tool %1 sticks out less than its flutes are long.</source>
         <translation>Gereedschap %1 steekt minder uit dan zijn fluiten lang zijn.</translation>
+    </message>
+    <message>
+        <source>Tool %1 would cut into undrilled material: the stock there is at Z%2 mm, it goes to Z%3 mm. %4</source>
+        <translation>Gereedschap %1 zou in ongeboord materiaal snijden: het ruwe materiaal ligt daar op Z%2 mm, het gereedschap gaat tot Z%3 mm. %4</translation>
     </message>
     <message>
         <source>Tool %1&apos;s angle must be between 0 and 180 degrees.</source>
@@ -41532,6 +41980,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Gebruik het in de beoogde afmetingen of verwijder het als het niet meer nodig is.</translation>
     </message>
     <message>
+        <source>Use the components in your designs with no conditions; do not pass on the library, or its components on their own.</source>
+        <translation>Gebruik de componenten zonder voorwaarden in je ontwerpen; geef de bibliotheek of de componenten ervan niet los door.</translation>
+    </message>
+    <message>
         <source>Use the installed git program is on (Tools &gt; Libraries...), but no git program was found. Install git (on Windows, Git for Windows from https://git-scm.com), or turn the setting off: libraries over https:// are fetched without it.</source>
         <translation>Gebruik het geïnstalleerde git programma is ingeschakeld (Tools &gt; Libraries...), maar er werd geen git programma gevonden.Installeer git (op Windows, Git voor Windows vanaf https://git-scm.com), of zet de instelling uit: bibliotheken via https:// worden opgehaald zonder deze.</translation>
     </message>
@@ -41814,6 +42266,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Afwerking van de waterlijn</translation>
     </message>
     <message>
+        <source>Way down</source>
+        <translation>Richting omlaag</translation>
+    </message>
+    <message>
         <source>Wear ring</source>
         <translation>Slijtring</translation>
     </message>
@@ -41844,6 +42300,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>Welds, plastics, printed parts, corrosion, heat and the growth of a crack are not in it.</source>
         <translation>Lassen, kunststoffen, geprinte onderdelen, corrosie, warmte en de groei van een scheur zitten er niet in.</translation>
+    </message>
+    <message>
+        <source>What moves</source>
+        <translation>Wat er beweegt</translation>
     </message>
     <message>
         <source>Wheel Joint</source>
@@ -42658,6 +43118,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een .3dm-bestand van formaatversie %1, dat MitCad niet leest</translation>
     </message>
     <message>
+        <source>a 2D drafting file from MitCad Cloud cannot be read</source>
+        <translation>een 2D-tekenbestand uit MitCad Cloud kan niet worden gelezen</translation>
+    </message>
+    <message>
         <source>a 2D entity (drawn, not modeled)</source>
         <translation>Een 2D-entiteit (getrokken, niet gemodelleerd)</translation>
     </message>
@@ -42718,6 +43182,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een 3D-weergavebestand met animaties of skins wordt niet samengevoegd</translation>
     </message>
     <message>
+        <source>a 6-series or 6A-series NACA code ends in three digits, the design lift in tenths and the thickness in percent, such as 63-212 or 63A409</source>
+        <translation>een NACA-code van de 6-serie of 6A-serie eindigt op drie cijfers, de ontwerplift in tienden en de dikte in procent, zoals 63-212 of 63A409</translation>
+    </message>
+    <message>
+        <source>a 6A-series airfoil has one mean line and no choice of the uniform load: leave out a= and its number</source>
+        <translation>een vleugelprofiel van de 6A-serie heeft maar één skeletlijn en geen keuze van de gelijkmatige belasting: laat a= en het getal erbij weg</translation>
+    </message>
+    <message>
         <source>a B-curve that is not in 3D</source>
         <translation>een B-curve die niet in 3D is</translation>
     </message>
@@ -42728,14 +43200,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
         <translation>Een B-rep bestand van MitCad Cloud is niet compleet zlib data</translation>
-    </message>
-    <message>
-        <source>a B-rep file of %1 was damaged in the download</source>
-        <translation>Een B-rep bestand van %1 was beschadigd in de download</translation>
-    </message>
-    <message>
-        <source>a B-rep file of the version was damaged in the download</source>
-        <translation>Een B-rep bestand van de versie was beschadigd in de download</translation>
     </message>
     <message>
         <source>a B-rep has its &quot;data&quot; or a &quot;sha256&quot;, not both</source>
@@ -42912,6 +43376,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a MultiTransform without transformations</source>
         <translation>Een MultiTransform zonder transformaties</translation>
+    </message>
+    <message>
+        <source>a NACA %1 airfoil is not supported: use a four-digit, five-digit, 6-series or 6A-series code, such as 2412, 23012, 63-212 or 63A409</source>
+        <translation>een NACA %1-vleugelprofiel wordt niet ondersteund: gebruik een viercijferige of vijfcijferige code of een code van de 6-serie of 6A-serie, zoals 2412, 23012, 63-212 of 63A409</translation>
+    </message>
+    <message>
+        <source>a NACA airfoil is written by its code: four digits with the leading zeros, such as 2412 or 0012, five digits, such as 23012, or 0012-63, 63-212 or 63A409</source>
+        <translation>een NACA-vleugelprofiel wordt met zijn code geschreven: vier cijfers met de voorloopnullen, zoals 2412 of 0012, vijf cijfers, zoals 23012, of 0012-63, 63-212 of 63A409</translation>
     </message>
     <message>
         <source>a NURBS curve</source>
@@ -43364,6 +43836,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a bend of 180 degrees or more has no %1 virtual sharp; measure it from the tangent or the outer tangent</source>
         <translation>Een bocht van 180 graden of meer heeft geen %1 virtuele scherpe; meet het vanaf de tangent of de buitenste tangent</translation>
+    </message>
+    <message>
+        <source>a bend of the sheet could not be moved</source>
+        <translation>een buiging van de plaat kon niet worden verplaatst</translation>
     </message>
     <message>
         <source>a bend table has no levels or grouping</source>
@@ -43934,6 +44410,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een volume wordt meer dan eens vervangen</translation>
     </message>
     <message>
+        <source>a body is see-through in the file: it came in opaque</source>
+        <translation>een volume is doorzichtig in het bestand: het is ondoorzichtig overgenomen</translation>
+    </message>
+    <message>
         <source>a body is thickened; it cannot also be a participant</source>
         <translation>Een volume is verdikt; het kan niet ook een deelnemer zijn</translation>
     </message>
@@ -43960,6 +44440,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a body of another part (&quot;%1&quot;), which the file names but does not keep: the history starts from it and cannot be replayed without that part</source>
         <translation>een volume van een ander onderdeel (&quot;%1&quot;), dat het bestand noemt maar niet bewaart: de geschiedenis begint ermee en kan zonder dat onderdeel niet worden herspeeld</translation>
+    </message>
+    <message>
+        <source>a body of curves only was not brought in</source>
+        <translation>een volume met alleen curven is niet overgenomen</translation>
     </message>
     <message>
         <source>a body of the assembly it reads</source>
@@ -43992,6 +44476,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a body stream without its length</source>
         <translation>een volumestroom zonder lengte</translation>
+    </message>
+    <message>
+        <source>a body that stays elastic neither yields nor breaks</source>
+        <translation>een volume dat elastisch blijft, vloeit en breekt niet</translation>
     </message>
     <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
@@ -44288,6 +44776,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a bridged hole has no taper or print shape: leave out `print_bridging`</source>
         <translation>Een overbrugd gat heeft geen taper of printvorm: laat `print_bridging` weg</translation>
+    </message>
+    <message>
+        <source>a broken element that is not there</source>
+        <translation>een gebroken element dat niet bestaat</translation>
     </message>
     <message>
         <source>a brush needs its radius</source>
@@ -44606,8 +45098,16 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een keuze van verborgen en tangentiële randen noemt een volume of een instantie</translation>
     </message>
     <message>
+        <source>a chosen bend is not a bend of the swept flange</source>
+        <translation>een gekozen buiging is geen buiging van de sweepflens</translation>
+    </message>
+    <message>
         <source>a chosen bend is not an arc of this contour roll: pick a face of an arc of its section, or a face where the roll turns</source>
         <translation>een gekozen buiging is geen boog van deze contourwalsing: kies een vlak van een boog van de sectie, of een vlak waar de walsing draait</translation>
+    </message>
+    <message>
+        <source>a chosen bend is open already: leave it out, or refold it first</source>
+        <translation>een gekozen buiging is al open: laat haar weg, of vouw haar eerst opnieuw</translation>
     </message>
     <message>
         <source>a chosen body is not in the design at the end of its timeline: untick it</source>
@@ -44830,10 +45330,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een gesloten loft heeft geen omgekeerde randkoppeling</translation>
     </message>
     <message>
-        <source>a closed loop through %1</source>
-        <translation>Een gesloten lus door %1</translation>
-    </message>
-    <message>
         <source>a closed spline</source>
         <translation>Een gesloten spline</translation>
     </message>
@@ -45004,6 +45500,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a component that joints or constraints hold is not posed: drag it to move it along them</source>
         <translation>Een component die door verbindingen of beperkingen wordt vastgehouden, is niet geplaatst: sleep het om het langs deze te verplaatsen</translation>
+    </message>
+    <message>
+        <source>a component the assembly names no file for was left out</source>
+        <translation>een component waarvoor de assemblage geen bestand noemt, is weggelaten</translation>
     </message>
     <message>
         <source>a component the pattern repeats is no longer in the design</source>
@@ -45502,6 +46002,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een kopie van het patroon kan niet een van de originelen zijn</translation>
     </message>
     <message>
+        <source>a copy of the pattern stands at a point it does not have</source>
+        <translation>een kopie van het patroon staat op een punt dat het patroon niet heeft</translation>
+    </message>
+    <message>
         <source>a copy of the sketch keeps no distance to a face or plane</source>
         <translation>Een kopie van de schets houdt geen afstand tot een vlak of vlak</translation>
     </message>
@@ -45914,6 +46418,22 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een kromme van de doorsnede is geen rechte lijn: schetskromme %1</translation>
     </message>
     <message>
+        <source>a curve of the flange profile has no length</source>
+        <translation>een curve van het flensprofiel heeft geen lengte</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is no longer in its sketch</source>
+        <translation>een curve van het flensprofiel staat niet meer in haar schets</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is not a line or an arc: a swept flange&apos;s profile is made of lines and arcs joined end to end</source>
+        <translation>een curve van het flensprofiel is geen lijn of boog: het profiel van een sweepflens bestaat uit lijnen en bogen die eind aan eind verbonden zijn</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is picked more than once</source>
+        <translation>een curve van het flensprofiel is meer dan één keer gekozen</translation>
+    </message>
+    <message>
         <source>a curve of the path has no length</source>
         <translation>een kromme van het pad heeft geen lengte</translation>
     </message>
@@ -46192,6 +46712,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a cut in a lofted flange&apos;s sheet runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
         <translation>Een snede in de plaat van een opgeheven flens loopt rechthoekig door zijn dikte: deze is schuin, of gaat niet door</translation>
+    </message>
+    <message>
+        <source>a cut in a sheet with a swept flange runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>een snede in een plaat met een sweepflens loopt haaks door de dikte ervan: deze is schuin of gaat er niet doorheen</translation>
     </message>
     <message>
         <source>a cut line&apos;s piece is picked by a point on it</source>
@@ -46658,6 +47182,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een dimensie, orders %1, %2 controlepunten</translation>
     </message>
     <message>
+        <source>a dimensional constraint of the drawing %1</source>
+        <translation>een maatbeperking van de tekening %1</translation>
+    </message>
+    <message>
+        <source>a dimensional constraint of the drawing %1 in %2</source>
+        <translation>een maatbeperking van de tekening %1 in %2</translation>
+    </message>
+    <message>
         <source>a dimple needs a diameter and a depth above zero</source>
         <translation>Een kuiltje heeft een diameter en diepte boven nul nodig</translation>
     </message>
@@ -46954,10 +47486,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een tekening opgeslagen met een wachtwoord (de gegevens zijn versleuteld)</translation>
     </message>
     <message>
-        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, trim, extend, break, fillet, chamfer and delete</source>
-        <translation>een tekeningschets accepteert “%1” niet: ze accepteert de schetsopdrachten die punten, lijnen, cirkels en bogen tekenen, beperken, maatvoeren, slepen, verplaatsen, trimmen, verlengen, onderbreken, afronden, afschuinen en verwijderen</translation>
-    </message>
-    <message>
         <source>a drawing sketch keeps points, lines, circles and arcs with their constraints and dimensions, and this would make something else</source>
         <translation>een tekeningschets bevat punten, lijnen, cirkels en bogen met hun beperkingen en maten, en dit zou iets anders maken</translation>
     </message>
@@ -46984,6 +47512,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a driving dimension uses a driven dimension of the sketch that it moves itself (a circular dependency)</source>
         <translation>Een drijvende dimensie gebruikt een aangedreven dimensie van de schets die zichzelf verplaatst (een cirkelvormige afhankelijkheid)</translation>
+    </message>
+    <message>
+        <source>a drop study does not use the study&apos;s loads</source>
+        <translation>een valstudie gebruikt de belastingen van de studie niet</translation>
+    </message>
+    <message>
+        <source>a drop study solves in time</source>
+        <translation>een valstudie wordt in de tijd opgelost</translation>
     </message>
     <message>
         <source>a face (%1) a vertex is %2 mm off</source>
@@ -47874,6 +48410,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een filament is toegewezen aan een extruder die de printer niet heeft</translation>
     </message>
     <message>
+        <source>a file %1 refers to was damaged in the download</source>
+        <translation>een bestand waarnaar %1 verwijst, is bij het downloaden beschadigd</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>Een bestand is</translation>
     </message>
@@ -47892,6 +48432,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a file of the settings profile arrived damaged</source>
         <translation>een bestand van het instellingenprofiel is beschadigd aangekomen</translation>
+    </message>
+    <message>
+        <source>a file of the version was damaged in the download</source>
+        <translation>een bestand van de versie is bij het downloaden beschadigd</translation>
+    </message>
+    <message>
+        <source>a file of this kind in an assembly is not read</source>
+        <translation>een bestand van deze soort in een assemblage wordt niet gelezen</translation>
     </message>
     <message>
         <source>a file of your library changed while it was uploaded</source>
@@ -48346,6 +48894,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een formule is een tekst of getal, niet %1</translation>
     </message>
     <message>
+        <source>a four-digit NACA code is four digits, such as 0012 or 2412, with its leading zeros</source>
+        <translation>een viercijferige NACA-code bestaat uit vier cijfers, zoals 0012 of 2412, met de voorloopnullen</translation>
+    </message>
+    <message>
         <source>a fraction of the path must be between 0 and 1, got %1</source>
         <translation>Een fractie van het pad moet tussen 0 en 1 liggen, kreeg %1</translation>
     </message>
@@ -48650,6 +49202,18 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een groef van het casework</translation>
     </message>
     <message>
+        <source>a groove weld has either its angle or its two bevel angles</source>
+        <translation>een groeflas heeft ofwel zijn hoek ofwel zijn twee afschuiningshoeken</translation>
+    </message>
+    <message>
+        <source>a groove weld has either one root gap or a root gap on each side</source>
+        <translation>een groeflas heeft ofwel één grondspleet ofwel een grondspleet aan elke zijde</translation>
+    </message>
+    <message>
+        <source>a groove weld needs both its bevel angles</source>
+        <translation>een groeflas heeft beide afschuiningshoeken nodig</translation>
+    </message>
+    <message>
         <source>a grounded component is not posed: unground it to pose it</source>
         <translation>Een geaarde component wordt niet geplaatst: ontgrond het om het te plaatsen</translation>
     </message>
@@ -48732,6 +49296,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a handle of a fit point whose tangent is free, on a side the spline has</source>
         <translation>Een handvat van een fitpunt waarvan de tangent vrij is, aan één kant heeft de spline</translation>
+    </message>
+    <message>
+        <source>a hard ball strikes the bodies</source>
+        <translation>een harde kogel raakt de volumes</translation>
     </message>
     <message>
         <source>a hatch choice names a body or an occurrence</source>
@@ -48948,6 +49516,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a hole of the faces has no area laid flat</source>
         <translation>Een gat van de vlakken heeft geen vlak gelegd gebied</translation>
+    </message>
+    <message>
+        <source>a hole of the folded sheet lies on no face</source>
+        <translation>een gat in de gevouwen plaat ligt op geen enkel vlak</translation>
     </message>
     <message>
         <source>a hole of the section encloses no area</source>
@@ -49200,6 +49772,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a keep point is not finite</source>
         <translation>Een keep-punt is niet eindig</translation>
+    </message>
+    <message>
+        <source>a kept curve cannot hold it</source>
+        <translation>een bewaarde kromme kan het niet bevatten</translation>
     </message>
     <message>
         <source>a kept drawing is exported as it is: &quot;%1&quot; is its own, edit the drawing</source>
@@ -50486,6 +51062,18 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een gemodelleerde draad van een gat bij de cirkels van een vlak wordt niet vertaald</translation>
     </message>
     <message>
+        <source>a modified five-digit NACA airfoil is not supported: use a five-digit code, such as 23012, or a modified four-digit one, such as 0012-63</source>
+        <translation>een gewijzigd vijfcijferig NACA-vleugelprofiel wordt niet ondersteund: gebruik een vijfcijferige code, zoals 23012, of een gewijzigde viercijferige, zoals 0012-63</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA airfoil with the leading edge index 0 has a sharp leading edge, which is not supported: use an index from 1 to 8</source>
+        <translation>een gewijzigd viercijferig NACA-vleugelprofiel met voorrandindex 0 heeft een scherpe voorrand, wat niet wordt ondersteund: gebruik een index van 1 tot en met 8</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA code has two digits after the hyphen, such as 0012-63: the leading edge index and the place of the greatest thickness</source>
+        <translation>een gewijzigde viercijferige NACA-code heeft twee cijfers na het koppelteken, zoals 0012-63: de voorrandindex en de plaats van de grootste dikte</translation>
+    </message>
+    <message>
         <source>a modular char ends early</source>
         <translation>Een modulair teken eindigt vroeg</translation>
     </message>
@@ -51066,6 +51654,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Er bestaat al een parametergroep %1</translation>
     </message>
     <message>
+        <source>a parameter of the airfoil no longer exists</source>
+        <translation>een parameter van het vleugelprofiel bestaat niet meer</translation>
+    </message>
+    <message>
         <source>a parameter of the file could not be read: the dimensions and parameters that use it keep their stored values</source>
         <translation>Een parameter van het bestand kon niet worden gelezen: de afmetingen en parameters die deze gebruiken behouden hun opgeslagen waarden</translation>
     </message>
@@ -51188,6 +51780,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a part of the outline narrower than twice the inset vanishes</source>
         <translation>Een deel van de omtrek dat smaller is dan tweemaal de inzet verdwijnt</translation>
+    </message>
+    <message>
+        <source>a part of the solver stopped unexpectedly</source>
+        <translation>een deel van de solver is onverwacht gestopt</translation>
     </message>
     <message>
         <source>a part of the wing does not move through the air</source>
@@ -51394,10 +51990,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een patroon van componenten heeft geen incrementen, grens of met de hand geplaatste kopieën</translation>
     </message>
     <message>
-        <source>a pattern of components is spaced by Spacing or Extent</source>
-        <translation>Een patroon van componenten wordt gespaard door Spacing of Extent</translation>
-    </message>
-    <message>
         <source>a pattern on a path is spaced or spread over an extent, not patterned to an object</source>
         <translation>Een patroon op een pad is gespreid of verspreid over een omvang, niet patroon naar een object</translation>
     </message>
@@ -51490,6 +52082,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een payload met ontbrekende of verkeerde velden</translation>
     </message>
     <message>
+        <source>a percent sign follows a plain number, such as 12 %: write a formula as a fraction, such as Width / 100</source>
+        <translation>een procentteken volgt op een gewoon getal, zoals 12 %: schrijf een formule als breuk, zoals Width / 100</translation>
+    </message>
+    <message>
         <source>a perforation needs a positive diameter, a pitch larger than it and a margin not below zero (diameter %1, pitch %2, margin %3)</source>
         <translation>Een perforatie heeft een positieve diameter nodig, een pitch groter dan deze en een marge niet onder nul (diameter %1, pitch %2, marge %3)</translation>
     </message>
@@ -51526,8 +52122,16 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een gekozen bocht heeft geen buiglijn op het vlakke patroon; kies de bochten van dit vel</translation>
     </message>
     <message>
+        <source>a picked corner first</source>
+        <translation>een gekozen hoek eerst</translation>
+    </message>
+    <message>
         <source>a picked curve feature has no curve: it was suppressed, removed or failed</source>
         <translation>Een gekozen curve-object heeft geen curve: het is onderdrukt, verwijderd of mislukt</translation>
+    </message>
+    <message>
+        <source>a picked edge first</source>
+        <translation>een gekozen rand eerst</translation>
     </message>
     <message>
         <source>a picked edge is no longer on its body: pick the edges again</source>
@@ -51544,6 +52148,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a picked edge is not the end of its wall that faces the other wall; pick the ends of the two walls at the corner</source>
         <translation>Een gekozen rand is niet het uiteinde van de muur die naar de andere muur kijkt; kies de uiteinden van de twee muren in de hoek</translation>
+    </message>
+    <message>
+        <source>a picked face first</source>
+        <translation>een gekozen vlak eerst</translation>
     </message>
     <message>
         <source>a picked face is not of the body</source>
@@ -51716,6 +52324,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a place of the casework&apos;s hardware</source>
         <translation>Een plaats van de hardware van het casework</translation>
+    </message>
+    <message>
+        <source>a placed body is listed more than once</source>
+        <translation>een geplaatst volume is meer dan één keer vermeld</translation>
+    </message>
+    <message>
+        <source>a placed body needs the occurrence that places it; the component&apos;s own bodies go in bodies</source>
+        <translation>een geplaatst volume heeft de instantie nodig die het plaatst; de eigen volumes van de component horen in bodies</translation>
     </message>
     <message>
         <source>a placed type without its transform</source>
@@ -53170,6 +53786,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een referentie van de 3D-schets volgt een rand tussen dezelfde vlakken, die de plaats innam van zijn rand wanneer randen werden samengevoegd of gesplitst</translation>
     </message>
     <message>
+        <source>a reference point is gone</source>
+        <translation>een referentiepunt is verdwenen</translation>
+    </message>
+    <message>
         <source>a reference spline needs degree + 1 poles, one positive weight per pole and poles + degree + 1 non-decreasing knots</source>
         <translation>een referentiespline vereist graad + 1 stuurpunten, één positief gewicht per stuurpunt en aantal stuurpunten + graad + 1 niet-afnemende knopen</translation>
     </message>
@@ -53188,6 +53808,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a refinement: a preset (low, medium, high) or an object with deviation, angle or both</source>
         <translation>Een verfijning: een voorinstelling (laag, gemiddeld, hoog) of een object met afwijking, hoek of beide</translation>
+    </message>
+    <message>
+        <source>a reflexed five-digit NACA airfoil has its camber position from 10 % to 25 % of the chord: its second digit is from 2 to 5</source>
+        <translation>een vijfcijferig NACA-vleugelprofiel met S-slag heeft de positie van de welving tussen 10 % en 25 % van de koorde: het tweede cijfer is 2 tot en met 5</translation>
     </message>
     <message>
         <source>a refold that names faces (bends of its own): not seen</source>
@@ -53934,6 +54558,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een tweede geïmporteerd volume is nog niet vertaald</translation>
     </message>
     <message>
+        <source>a second leg goes with a fillet weld&apos;s size that measures its leg</source>
+        <translation>een tweede beenlengte hoort bij een hoeklasmaat die de beenlengte aangeeft</translation>
+    </message>
+    <message>
         <source>a section K-factor is for the Section K-Factor unroll method</source>
         <translation>een K-factor van doorsnede is voor de uitrolmethode K-factor van doorsnede</translation>
     </message>
@@ -54250,12 +54878,24 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een werkblad zonder id</translation>
     </message>
     <message>
+        <source>a sheet cut does not cross the bends of a sheet with a formed swept flange: draw the cut within one flat part of the flange or on a flat face, or make it before the swept flange</source>
+        <translation>een plaatsnede kruist de buigingen van een plaat met een gevormde sweepflens niet: teken de snede binnen één plat deel van de flens of op een plat vlak, of maak haar vóór de sweepflens</translation>
+    </message>
+    <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts its transition, which stays fixed: cuts in its flanges are not taken yet</source>
         <translation>Een plaat die op de plaat van een opgeheven flens wordt gesneden, snijdt zijn overgang, die vast blijft: snijwonden in zijn flenzen worden nog niet gemaakt</translation>
     </message>
     <message>
         <source>a sheet cut on a lofted flange&apos;s sheet cuts one face: a second face is not taken</source>
         <translation>een plaatuitsnede op de plaat van een overgangsflens snijdt één vlak: een tweede vlak wordt niet geaccepteerd</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts one face: a second face is not taken</source>
+        <translation>een plaatsnede op een plaat met een sweepflens snijdt één vlak: een tweede vlak wordt niet geaccepteerd</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts the flange or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>een plaatsnede op een plaat met een sweepflens snijdt de flens of de platte vlakken van de plaat: kies een van die vlakken</translation>
     </message>
     <message>
         <source>a sheet cut to a plane needs its plane</source>
@@ -54302,6 +54942,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>De breedte van een plaatflens passeert zijn grens slechts met één bocht en een wand</translation>
     </message>
     <message>
+        <source>a sheet folded along a curved line is not rebuilt by the sheet construction</source>
+        <translation>een langs een gebogen lijn gevouwen plaat wordt niet door de plaatconstructie herbouwd</translation>
+    </message>
+    <message>
+        <source>a sheet folded along a curved line takes no other sheet metal feature or cut while it is folded: make them before the fold, or between an Unfold and a Refold of the sheet</source>
+        <translation>een langs een gebogen lijn gevouwen plaat accepteert in gevouwen toestand geen andere plaatbewerking of snede: maak die vóór de vouw of tussen Uitvouwen en Opnieuw vouwen van de plaat</translation>
+    </message>
+    <message>
         <source>a sheet metal flange: not translated (MitCad has no sheet metal)</source>
         <translation>Een plaatwerk flens: niet vertaald (MitCad heeft geen plaatwerk)</translation>
     </message>
@@ -54332,6 +54980,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a sheet takes a plot style table loaded (path) or made (create)</source>
         <translation>een blad krijgt een plotstijltabel, geladen (path) of gemaakt (create)</translation>
+    </message>
+    <message>
+        <source>a sheet with a swept flange takes Sheet Cut, Corner Round, Corner Chamfer, Unfold, and holes and cuts through its thickness made by other features; other sheet metal features do not take it while the flange is formed: use them before the swept flange, or on the sheet unfolded</source>
+        <translation>een plaat met een sweepflens accepteert Plaatsnede, Hoekafronding, Hoekafschuining, Uitvouwen, en gaten en sneden door de dikte die andere bewerkingen maken; andere plaatwerkbewerkingen accepteren haar niet zolang de flens gevormd is: gebruik ze vóór de sweepflens, of op de uitgevouwen plaat</translation>
     </message>
     <message>
         <source>a sheet&apos;s face lost its chart</source>
@@ -54516,6 +55168,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a sketch curve or a feature&apos;s curve of a network meets a face with its continuity: pick the face it meets</source>
         <translation>een schetskromme of de kromme van een bewerking van een netwerk sluit met haar continuïteit aan op een vlak: kies het vlak waarop ze aansluit</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1</source>
+        <translation>een schetsmaat van de tekening %1</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1 in %2</source>
+        <translation>een schetsmaat van de tekening %1 in %2</translation>
     </message>
     <message>
         <source>a sketch does not follow its own geometry: pick an earlier sketch</source>
@@ -54708,6 +55368,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a solid body</source>
         <translation>een solide lichaam</translation>
+    </message>
+    <message>
+        <source>a solid fillet weld with penetration cuts into the part it welds, so that part must be one of the weld&apos;s own component</source>
+        <translation>een massieve hoeklas met penetratie snijdt in het deel dat hij last, dus moet dat deel bij de eigen component van de las horen</translation>
     </message>
     <message>
         <source>a solid groove weld cuts its preparation into both parts, so both must be parts of the weld&apos;s own component</source>
@@ -55046,6 +55710,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een rechte of zwaluwstaart bit heeft de zaagdiepte nodig</translation>
     </message>
     <message>
+        <source>a straight part of the edge path is too short for the bends at its ends: make the transverse bend radius or the flange profile smaller, or the step longer</source>
+        <translation>een recht deel van het randpad is te kort voor de buigingen aan de uiteinden: maak de dwarsbuigstraal of het flensprofiel kleiner, of de trede langer</translation>
+    </message>
+    <message>
         <source>a straight path turns in no plane for the plane to lie in</source>
         <translation>Een recht pad draait in geen vlak voor het vlak om te liggen</translation>
     </message>
@@ -55206,6 +55874,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een oppervlakte helix van curven van een andere constructie dan MitCad&apos;s</translation>
     </message>
     <message>
+        <source>a surface is not a cubic spline by control points</source>
+        <translation>een zijde is geen kubische spline met controlepunten</translation>
+    </message>
+    <message>
         <source>a surface it knits was not found</source>
         <translation>een oppervlak dat het samennaait, is niet gevonden</translation>
     </message>
@@ -55276,6 +55948,18 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a surface of revolution without its curve</source>
         <translation>Een oppervlak van revolutie zonder zijn kromming</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file ends before the trailing edge: points are missing</source>
+        <translation>een zijde van het vleugelprofielbestand eindigt vóór de achterrand: er ontbreken punten</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file has fewer than %1 points, its two edges counted: too few for its shape</source>
+        <translation>een zijde van het vleugelprofielbestand heeft minder dan %1 punten, de twee randen meegeteld: te weinig voor haar vorm</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file turns back on its way from the leading edge to the trailing edge: its points must be in order</source>
+        <translation>een zijde van het vleugelprofielbestand keert terug op haar weg van de voorrand naar de achterrand: de punten moeten op volgorde staan</translation>
     </message>
     <message>
         <source>a surface revolution cuts nothing, so it takes no cut_scope</source>
@@ -55396,6 +56080,26 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a swept disk under a non-uniform scale</source>
         <translation>Een geveegde schijf onder een niet uniforme schaal</translation>
+    </message>
+    <message>
+        <source>a swept flange</source>
+        <translation>een sweepflens</translation>
+    </message>
+    <message>
+        <source>a swept flange folds back whole, with every bend its Unfold opened: leave the bends empty</source>
+        <translation>een sweepflens vouwt in haar geheel terug, met elke buiging die Uitvouwen heeft geopend: laat de buigingen leeg</translation>
+    </message>
+    <message>
+        <source>a swept flange is not rebuilt by the sheet construction</source>
+        <translation>een sweepflens wordt niet herbouwd door de plaatconstructie</translation>
+    </message>
+    <message>
+        <source>a swept flange needs a flange profile of at least one sketch line or arc</source>
+        <translation>een sweepflens heeft een flensprofiel van minstens één schetslijn of -boog nodig</translation>
+    </message>
+    <message>
+        <source>a swept flange needs an edge path of at least one edge</source>
+        <translation>een sweepflens heeft een randpad van minstens één rand nodig</translation>
     </message>
     <message>
         <source>a swept surface without its section</source>
@@ -55548,6 +56252,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>a table of %1 rows and %2 columns</source>
         <translation>een tabel van %1 rijen en %2 kolommen</translation>
+    </message>
+    <message>
+        <source>a table pattern&apos;s mount frames are row1, row2 and so on, one for each row of its table</source>
+        <translation>de montageframes van een tabelpatroon zijn row1, row2 enzovoort, één voor elke rij van de tabel</translation>
     </message>
     <message>
         <source>a table row of %1 cells in %2 columns</source>
@@ -56398,6 +57106,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een unitless waarde</translation>
     </message>
     <message>
+        <source>a use of an element that holds the use itself is left out</source>
+        <translation>een gebruik (use) van een element dat dat gebruik zelf bevat, wordt weggelaten</translation>
+    </message>
+    <message>
         <source>a use of an element that is not in the drawing</source>
         <translation>Een gebruik van een element dat niet in de tekening staat</translation>
     </message>
@@ -56614,6 +57326,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een muur kan niet doorlopen naar de andere muur</translation>
     </message>
     <message>
+        <source>a wall ends on the joint away from its crossings</source>
+        <translation>een wand eindigt op de buigzone buiten zijn kruisingen</translation>
+    </message>
+    <message>
         <source>a wall ends short of the seam, so the corner is wider than the gap; turn on Extend Corner to run the walls on to the seam</source>
         <translation>Een muur eindigt kort bij de naad, zodat de hoek breder is dan de opening; schakel Hoek uitbreiden in om de muren tot aan de naad te laten lopen</translation>
     </message>
@@ -56786,6 +57502,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een gewikkelde extrusie neemt profielen, geen dunne wanden of oppervlakken</translation>
     </message>
     <message>
+        <source>a yield strength of its own goes with a tangent modulus; without one it follows a stress–strain curve</source>
+        <translation>een eigen vloeigrens hoort bij een tangentmodulus; zonder die geldt een spanning-rekkromme</translation>
+    </message>
+    <message>
         <source>a zero axis</source>
         <translation>Een nul-as</translation>
     </message>
@@ -56950,6 +57670,26 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Tegen[%1] is het bewegende volume zelf</translation>
     </message>
     <message>
+        <source>airfoil %1 does not exist</source>
+        <translation>vleugelprofiel %1 bestaat niet</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is not scaled</source>
+        <translation>vleugelprofiel %1 wordt niet geschaald</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is unlinked</source>
+        <translation>vleugelprofiel %1 is ontkoppeld</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is used more than once or is k0</source>
+        <translation>vleugelprofiel %1 wordt meer dan één keer gebruikt of is k0</translation>
+    </message>
+    <message>
+        <source>airfoils became ordinary curves of the shape they have now, without their values</source>
+        <translation>vleugelprofielen zijn gewone curven geworden met hun huidige vorm, zonder hun waarden</translation>
+    </message>
+    <message>
         <source>airsoft balls</source>
         <translation>Airsoft ballen kopen</translation>
     </message>
@@ -57098,6 +57838,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een %1: nog niet vertaald</translation>
     </message>
     <message>
+        <source>an Equation Curve of %1</source>
+        <translation>een vergelijkingscurve van %1</translation>
+    </message>
+    <message>
         <source>an IFC model: %1 products, %2 bodies</source>
         <translation>Een IFC model: %1 producten, %2 carrosserieën</translation>
     </message>
@@ -57238,8 +57982,20 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>een luchtstromingsstudie rekent zonder mesh</translation>
     </message>
     <message>
+        <source>an airfoil from a file is either the file&apos;s text or a stored section with its points, deviation, upper and lower curve</source>
+        <translation>een vleugelprofiel uit een bestand is ofwel de tekst van het bestand, ofwel een opgeslagen doorsnede met haar punten, afwijking en bovenste en onderste curve</translation>
+    </message>
+    <message>
+        <source>an airfoil has lost some of its curves or points</source>
+        <translation>een vleugelprofiel is enkele van zijn curven of punten kwijt</translation>
+    </message>
+    <message>
         <source>an airfoil is one open spline from the trailing edge round the leading edge: leave closed out, or read the file with airfoil false</source>
         <translation>Een vleugel is één open spline vanaf de achterkant rond de voorkant: laat gesloten, of lees het bestand met airfoil false</translation>
+    </message>
+    <message>
+        <source>an airfoil written with a comma or parentheses, such as 65,3-218, has its own thickness distribution, which is not supported: use a 6-series code, such as 65-218</source>
+        <translation>een vleugelprofiel dat met een komma of haakjes wordt geschreven, zoals 65,3-218, heeft een eigen dikteverdeling, die niet wordt ondersteund: gebruik een code van de 6-serie, zoals 65-218</translation>
     </message>
     <message>
         <source>an aligned body was not found</source>
@@ -57568,6 +58324,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>an arc of the contour roll&apos;s section is tighter than the sheet&apos;s thickness</source>
         <translation>een boog van de sectie van de contourwalsing is krapper dan de plaatdikte</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness</source>
+        <translation>een boog van het flensprofiel is krapper dan de plaatdikte</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness: where the material lies inside an arc, its radius must be more than the thickness</source>
+        <translation>een boog van het flensprofiel is krapper dan de plaatdikte: waar het materiaal binnen een boog ligt, moet de straal ervan groter zijn dan de dikte</translation>
     </message>
     <message>
         <source>an arc of the profile is tighter than the sheet&apos;s thickness</source>
@@ -58106,8 +58870,32 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een rand van het pad</translation>
     </message>
     <message>
+        <source>an edge of the path has no direction at one of its ends</source>
+        <translation>een rand van het pad heeft aan een van haar uiteinden geen richting</translation>
+    </message>
+    <message>
+        <source>an edge of the path is joined to a bend or another face: a swept flange runs along free edges</source>
+        <translation>een rand van het pad is verbonden met een buiging of een ander vlak: een sweepflens loopt langs vrije randen</translation>
+    </message>
+    <message>
+        <source>an edge of the path is no longer on its face</source>
+        <translation>een rand van het pad ligt niet meer op haar vlak</translation>
+    </message>
+    <message>
+        <source>an edge of the path is picked more than once</source>
+        <translation>een rand van het pad is meer dan één keer gekozen</translation>
+    </message>
+    <message>
         <source>an edge of the profile, projected along the sketch&apos;s normal, runs along the surface of %1 instead of crossing it, so where it meets the surface is not defined: move that edge, or choose another surface in Projected Onto</source>
         <translation>een rand van het profiel, geprojecteerd langs de normaal van de schets, loopt langs het oppervlak van %1 in plaats van het te kruisen, waardoor niet vastligt waar hij het oppervlak raakt: verplaats die rand of kies een ander oppervlak in Geprojecteerd op</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet comes back to the line</source>
+        <translation>een rand van de plaat komt terug naar de lijn</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet has no name</source>
+        <translation>een rand van de plaat heeft geen naam</translation>
     </message>
     <message>
         <source>an edge or a face</source>
@@ -58300,6 +59088,18 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>an electronics board: not translated</source>
         <translation>Een elektronicabord: niet vertaald</translation>
+    </message>
+    <message>
+        <source>an element is inverted or flat; try another element size</source>
+        <translation>een element is omgekeerd of plat; probeer een andere elementgrootte</translation>
+    </message>
+    <message>
+        <source>an element is squashed flat where the body is crushed: make the elements larger there, or give the material the strain it breaks at</source>
+        <translation>een element wordt platgedrukt waar het volume wordt verbrijzeld: maak de elementen daar groter of geef het materiaal de rek waarbij het breekt</translation>
+    </message>
+    <message>
+        <source>an element is turned inside out where the body is crushed: make the elements smaller there, or give the material the strain it breaks at</source>
+        <translation>een element wordt binnenstebuiten gekeerd waar het volume wordt verbrijzeld: maak de elementen daar kleiner of geef het materiaal de rek waarbij het breekt</translation>
     </message>
     <message>
         <source>an element names a body the file does not list</source>
@@ -58906,6 +59706,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>de samplediepte van een afbeelding is er geen die MitCad leest</translation>
     </message>
     <message>
+        <source>an impact keeps 1 to %1 moments</source>
+        <translation>een botsing bewaart 1 tot %1 tijdstippen</translation>
+    </message>
+    <message>
+        <source>an impact of other bodies</source>
+        <translation>een botsing van andere volumes</translation>
+    </message>
+    <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
         <translation>Een import heeft deze body vervangen door de body die het bestand opslaat en de sheet-domeinadapter kon zijn materiaal niet opnieuw afleiden</translation>
     </message>
@@ -59134,6 +59942,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Een gebeurtenis melden</translation>
     </message>
     <message>
+        <source>an occurrence had the same number as an earlier one of its component and has been given the next free number</source>
+        <translation>een instantie had hetzelfde nummer als een eerdere van haar component en heeft het volgende vrije nummer gekregen</translation>
+    </message>
+    <message>
         <source>an occurrence id like &quot;O3&quot;</source>
         <translation>Een gebeurtenis-id zoals &quot;O3&quot;</translation>
     </message>
@@ -59152,6 +59964,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>an occurrence of %1 could not be placed: %2</source>
         <translation>een instantie van %1 kon niet worden geplaatst: %2</translation>
+    </message>
+    <message>
+        <source>an occurrence of %1 is not placed by a move and a turn alone: left out</source>
+        <translation>een instantie van %1 is niet alleen door verplaatsen en draaien geplaatst: weggelaten</translation>
     </message>
     <message>
         <source>an occurrence of %1 is not rigid (%2): placed at the origin</source>
@@ -61902,6 +62718,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>break_constraints: `command` is de wijziging waarnaar wordt gevraagd, niet nog een break_constraints</translation>
     </message>
     <message>
+        <source>breaks at its material&apos;s elongation at break: %1</source>
+        <translation>breekt bij de rek bij breuk van het materiaal: %1</translation>
+    </message>
+    <message>
         <source>brep reference</source>
         <translation>Brep referentie</translation>
     </message>
@@ -62186,6 +63006,14 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>c&lt;number&gt;:p&lt;number&gt;:voor of na</translation>
     </message>
     <message>
+        <source>calculated as elastic, however high the stress: %1. The material gives no stress–strain curve; the results show where its strength was passed</source>
+        <translation>als elastisch berekend, hoe hoog de spanning ook is: %1. Het materiaal geeft geen spanning-rekkromme; de resultaten tonen waar de sterkte is overschreden</translation>
+    </message>
+    <message>
+        <source>calculated without breaking: %1. No strain at break is given</source>
+        <translation>berekend zonder breuk: %1. Er is geen rek bij breuk opgegeven</translation>
+    </message>
+    <message>
         <source>came in as a component</source>
         <translation>kwam binnen als een component</translation>
     </message>
@@ -62458,6 +63286,10 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Kan de map van zip niet maken: %1</translation>
     </message>
     <message>
+        <source>cannot meet</source>
+        <translation>kan niet raken aan</translation>
+    </message>
+    <message>
         <source>cannot mesh a body of the spindle design: %1</source>
         <translation>Kan een volume van het spindelontwerp niet mesh: %1</translation>
     </message>
@@ -62488,10 +63320,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
     <message>
         <source>cannot read %1: it is no file</source>
         <translation>Kan niet lezen %1: het is geen bestand</translation>
-    </message>
-    <message>
-        <source>cannot read a B-rep file</source>
-        <translation>Kan een B-rep bestand niet lezen</translation>
     </message>
     <message>
         <source>cannot read a file to attach</source>
@@ -62614,10 +63442,6 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Kan niet schrijven %1: %2</translation>
     </message>
     <message>
-        <source>cannot write a B-rep file</source>
-        <translation>Kan geen B-rep bestand schrijven</translation>
-    </message>
-    <message>
         <source>cannot write a file of the course</source>
         <translation>Kan geen bestand van de cursus schrijven</translation>
     </message>
@@ -62642,12 +63466,12 @@ Een MitCad-componentenbibliotheek (%2). Haal deze in MitCad op via Bibliotheken 
         <translation>Kan de cursusrecord niet schrijven</translation>
     </message>
     <message>
-        <source>cannot write the design&apos;s B-rep data</source>
-        <translation>Kan de B-rep data van het ontwerp niet schrijven</translation>
-    </message>
-    <message>
         <source>cannot write the design&apos;s copy</source>
         <translation>Kan de kopie van het ontwerp niet schrijven</translation>
+    </message>
+    <message>
+        <source>cannot write the design&apos;s stored data</source>
+        <translation>kan de opgeslagen gegevens van het ontwerp niet schrijven</translation>
     </message>
     <message>
         <source>cannot write the version</source>
@@ -63484,8 +64308,8 @@ ament_package()
         <translation>contact %1 gaat open en schuift: een model met liggers of schalen krijgt alleen verlijmde contacten</translation>
     </message>
     <message>
-        <source>contact %1: a contact that opens and slides belongs to a static or thermal stress study; make it bonded or suppress it</source>
-        <translation>contact %1: een contact dat opengaat en schuift hoort bij een statische studie of een studie van de thermische spanning; maak het verlijmd of onderdruk het</translation>
+        <source>contact %1: a contact that opens and slides belongs to a static, thermal stress, nonlinear or drop study; make it bonded or suppress it</source>
+        <translation>contact %1: een contact dat opengaat en schuift hoort bij een statische, thermische-spannings-, niet-lineaire of valstudie; maak het contact verlijmd of onderdruk het</translation>
     </message>
     <message>
         <source>contact %1: a side selects nothing in the mesh</source>
@@ -63646,10 +64470,6 @@ ament_package()
     <message>
         <source>copy projection: %1 is not the name of a face</source>
         <translation>projectie kopiëren: %1 is niet de naam van een vlak</translation>
-    </message>
-    <message>
-        <source>copy: %1 lost its parameter</source>
-        <translation>kopie: %1 verloor zijn parameter</translation>
     </message>
     <message>
         <source>copying a publication needs a MitCad Cloud account</source>
@@ -65732,6 +66552,14 @@ ament_package()
         <translation>elk geprobeerd aantal wandlussen weegt met de vulling op de laagste dichtheid meer dan het budget: probeer minder wandlussen of een hogere doelvulling</translation>
     </message>
     <message>
+        <source>exact body: a face names an edge that is not there</source>
+        <translation>exact volume: een vlak noemt een rand die er niet is</translation>
+    </message>
+    <message>
+        <source>exact body: too many pieces</source>
+        <translation>exact volume: te veel stukken</translation>
+    </message>
+    <message>
         <source>exact_spl_sur without a B-spline</source>
         <translation>exact_spl_sur zonder een B-spline</translation>
     </message>
@@ -65810,14 +66638,6 @@ ament_package()
     <message>
         <source>explode text: %1</source>
         <translation>Explode tekst: %1</translation>
-    </message>
-    <message>
-        <source>explode text: %1 lost its parameter</source>
-        <translation>Explode tekst: %1 verloor zijn parameter</translation>
-    </message>
-    <message>
-        <source>explode text: a definition has no JSON form</source>
-        <translation>Explode tekst: een definitie heeft geen JSON vorm</translation>
     </message>
     <message>
         <source>explode_views[%1] (%2): there is no component %3</source>
@@ -66976,14 +67796,6 @@ ament_package()
         <translation>Form: een component van de bibliotheek is nog niet ingevoegd; component, occurrence, parameters en config zijn voor een ingevoegde component</translation>
     </message>
     <message>
-        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own values are set with configure</source>
-        <translation>Form: parameters en configuratie worden geprobeerd op een ingevoegde component (component); de eigen waarden van het ontwerp worden ingesteld met configure</translation>
-    </message>
-    <message>
-        <source>form: values are tried on a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
-        <translation>Form: waarden worden geprobeerd op een component van een bibliotheek (bibliotheek); een ingevoegde component wordt geprobeerd met parameters</translation>
-    </message>
-    <message>
         <source>form_limit takes either a Form&apos;s uid or a cage</source>
         <translation>form_limit neemt ofwel een Formulier&apos;s uid of een cage</translation>
     </message>
@@ -67288,6 +68100,14 @@ ament_package()
         <translation>Geef &quot;entiteit&quot; of &quot;entiteiten&quot;, niet beide</translation>
     </message>
     <message>
+        <source>give %1 or the text of an airfoil file, not both</source>
+        <translation>geef %1 of de tekst van een vleugelprofielbestand op, niet beide</translation>
+    </message>
+    <message>
+        <source>give a designation or the family of an airfoil file, not both</source>
+        <translation>geef een aanduiding of de familie van een vleugelprofielbestand op, niet beide</translation>
+    </message>
+    <message>
         <source>give a kept analysis&apos; name or the picks and the clearance, not both</source>
         <translation>Geef de naam van een bewaard analyse of de picks en de clearance, niet beide</translation>
     </message>
@@ -67298,6 +68118,10 @@ ament_package()
     <message>
         <source>give a second distance or an angle, not both</source>
         <translation>Geef een tweede afstand of een hoek, niet beide</translation>
+    </message>
+    <message>
+        <source>give a setup of this design, or a copied one of another</source>
+        <translation>geef een opspanning van dit ontwerp op, of een gekopieerde van een ander</translation>
     </message>
     <message>
         <source>give a vector or geometry</source>
@@ -67352,6 +68176,10 @@ ament_package()
         <translation>Geef een van de stappen, step, add_step, remove_step en move_step: één verandering van de stap een commando</translation>
     </message>
     <message>
+        <source>give operations of this design, or copied ones of another</source>
+        <translation>geef bewerkingen van dit ontwerp op, of gekopieerde van een ander</translation>
+    </message>
+    <message>
         <source>give set: what of the step changes</source>
         <translation>Geef set: wat van de stap verandert</translation>
     </message>
@@ -67378,6 +68206,10 @@ ament_package()
     <message>
         <source>give the `revision` to edit, by its letter</source>
         <translation>Geef de `revision` om te bewerken, door zijn letter</translation>
+    </message>
+    <message>
+        <source>give the airfoil&apos;s designation (NACA 2412), its profile or the text of its file</source>
+        <translation>geef de aanduiding van het vleugelprofiel (NACA 2412), het profiel of de tekst van het bestand op</translation>
     </message>
     <message>
         <source>give the annotation&apos;s `name`, or the `names` of several</source>
@@ -67470,6 +68302,14 @@ ament_package()
     <message>
         <source>give the print orientation either as a face or as a direction down</source>
         <translation>Geef de afdrukrichting op als een zicht of als een richting naar beneden</translation>
+    </message>
+    <message>
+        <source>give the profile that the airfoil file replaces, or the file&apos;s text</source>
+        <translation>geef het profiel op dat het vleugelprofielbestand vervangt, of de tekst van het bestand</translation>
+    </message>
+    <message>
+        <source>give the profile, its family, a designation or the text of an airfoil file</source>
+        <translation>geef het profiel, de familie, een aanduiding of de tekst van een vleugelprofielbestand op</translation>
     </message>
     <message>
         <source>give the spline&apos;s standard (iso_4156, din_5480 or iso_14) or a mate</source>
@@ -68126,6 +68966,10 @@ ament_package()
     <message>
         <source>import_ipt needs a &quot;path&quot;</source>
         <translation>import_ipt heeft een &quot;pad&quot; nodig</translation>
+    </message>
+    <message>
+        <source>import_par needs a &quot;path&quot;</source>
+        <translation>import_par heeft een &quot;path&quot; nodig</translation>
     </message>
     <message>
         <source>import_rvt needs a &quot;path&quot;</source>
@@ -69132,8 +69976,20 @@ ament_package()
         <translation>Het houdt %1 rigide aan andere gevallen van zijn component</translation>
     </message>
     <message>
+        <source>it holds a component&apos;s bodies, not an assembly</source>
+        <translation>het bevat de volumes van een component, geen assemblage</translation>
+    </message>
+    <message>
         <source>it holds a user name or password</source>
         <translation>Het bevat een gebruikersnaam of wachtwoord</translation>
+    </message>
+    <message>
+        <source>it holds an assembly, not a component&apos;s bodies</source>
+        <translation>het bevat een assemblage, niet de volumes van een component</translation>
+    </message>
+    <message>
+        <source>it holds another kind of document, which this import does not read</source>
+        <translation>het bevat een ander soort document, dat deze import niet leest</translation>
     </message>
     <message>
         <source>it holds control characters</source>
@@ -69222,6 +70078,10 @@ ament_package()
     <message>
         <source>it is along a world axis, and the component is turned</source>
         <translation>Het is langs een wereldas, en de component wordt gedraaid</translation>
+    </message>
+    <message>
+        <source>it is another kind of file with the same name ending, which this import does not read</source>
+        <translation>het is een ander soort bestand met dezelfde extensie, dat deze import niet leest</translation>
     </message>
     <message>
         <source>it is empty</source>
@@ -70004,8 +70864,36 @@ ament_package()
         <translation>Zijn hoeken voor %1 mm plaat met een binnenstraal van %2 mm variëren van %3° tot %4°</translation>
     </message>
     <message>
+        <source>its area is a sketch&apos;s or an outline of its own, not both</source>
+        <translation>het gebied ervan is dat van een schets of een eigen omtrek, niet beide</translation>
+    </message>
+    <message>
         <source>its area names no profile</source>
         <translation>het gebied noemt geen profiel</translation>
+    </message>
+    <message>
+        <source>its area names no sketch</source>
+        <translation>het gebied ervan noemt geen schets</translation>
+    </message>
+    <message>
+        <source>its area names profiles without their sketch</source>
+        <translation>het gebied ervan noemt profielen zonder hun schets</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has a curve that cannot be drawn</source>
+        <translation>de omtrek van het gebied heeft een curve die niet kan worden getekend</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has no curves</source>
+        <translation>de omtrek van het gebied heeft geen curven</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane has no two axes</source>
+        <translation>het vlak van het gebied heeft geen twee assen</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane is not finite</source>
+        <translation>het vlak van het gebied is niet eindig</translation>
     </message>
     <message>
         <source>its attachment offset&apos;s expression is left out: %1</source>
@@ -70186,6 +71074,10 @@ ament_package()
     <message>
         <source>its bodies come from another design, whose file was not found among the references</source>
         <translation>zijn volumes komen uit een ander ontwerp, waarvan het bestand niet gevonden werd onder de referenties</translation>
+    </message>
+    <message>
+        <source>its bodies could not be added: %1</source>
+        <translation>de volumes konden niet worden toegevoegd: %1</translation>
     </message>
     <message>
         <source>its bodies were not decoded</source>
@@ -71462,6 +72354,10 @@ ament_package()
     <message>
         <source>its mass must be positive</source>
         <translation>de massa moet positief zijn</translation>
+    </message>
+    <message>
+        <source>its material %1 is not one of MitCad&apos;s: the bodies came in without a material</source>
+        <translation>het materiaal %1 is geen materiaal van MitCad: de volumes zijn zonder materiaal overgenomen</translation>
     </message>
     <message>
         <source>its material direction is not normal to its sketch</source>
@@ -73286,20 +74182,6 @@ let a = third * (trace + ab + ac); let b = a - ab; let c = a - ac;
 </translation>
     </message>
     <message>
-        <source>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
-</source>
-        <translation>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
-</translation>
-    </message>
-    <message>
         <source>let ta = third + a; let tb = third + b; let tc = third + c;
 let xy2 = xy * xy; let xz2 = xz * xz; let yz2 = yz * yz;
 let xxyz = over * (ta * yz + 2.0 * (xy * xz));
@@ -74750,6 +75632,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Neutrale straal</translation>
     </message>
     <message>
+        <source>new designs start with a built-in material or one of My library, not %1</source>
+        <translation>nieuwe ontwerpen beginnen met een ingebouwd materiaal of een materiaal uit Mijn bibliotheek, niet met %1</translation>
+    </message>
+    <message>
         <source>new faces</source>
         <translation>Nieuwe vlakken ontdekken</translation>
     </message>
@@ -76050,6 +76936,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Geen locatie curve driver</translation>
     </message>
     <message>
+        <source>no longer following their values: %1</source>
+        <translation>volgen hun waarden niet meer: %1</translation>
+    </message>
+    <message>
         <source>no longer grounded</source>
         <translation>niet meer vastgezet</translation>
     </message>
@@ -76596,6 +77486,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no smooth curve fits the path</source>
         <translation>Geen gladde bocht past op het pad</translation>
+    </message>
+    <message>
+        <source>no smooth curve follows the points of the airfoil file%1. Look for a mistyped coordinate, or smooth the points</source>
+        <translation>geen vloeiende curve volgt de punten van het vleugelprofielbestand%1. Zoek naar een verkeerd getypte coördinaat of strijk de punten glad</translation>
     </message>
     <message>
         <source>no smooth curve keeps the direction of the path at its ends within the tolerance: set the ends to Position or raise the tolerance</source>
@@ -77498,6 +78392,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>niet geplaatst</translation>
     </message>
     <message>
+        <source>not the changes of a partition</source>
+        <translation>niet de wijzigingen van een partitie</translation>
+    </message>
+    <message>
         <source>not told by the blades</source>
         <translation>niet af te leiden uit de schoepen</translation>
     </message>
@@ -77508,6 +78406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>nothing is joined at this point: no other curve ends there</source>
         <translation>er is niets verbonden bij dit punt: geen andere kromme eindigt daar</translation>
+    </message>
+    <message>
+        <source>nothing to convert: none of the selected entities is projected geometry, an offset&apos;s curve or an airfoil</source>
+        <translation>niets om te converteren: geen van de geselecteerde entiteiten is geprojecteerde geometrie, een curve van een offset of een vleugelprofiel</translation>
     </message>
     <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
@@ -77550,6 +78452,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>alleen een verplaatsingsoplegging heeft richtingen om in een coördinatensysteem op te geven</translation>
     </message>
     <message>
+        <source>only a fillet weld has a penetration</source>
+        <translation>alleen een hoeklas heeft een penetratie</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a second leg</source>
+        <translation>alleen een hoeklas heeft een tweede been</translation>
+    </message>
+    <message>
         <source>only a force can point along the normal of its faces</source>
         <translation>alleen een kracht kan langs de normaal van haar vlakken wijzen</translation>
     </message>
@@ -77560,6 +78470,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a force, a remote load or a bearing load has a direction</source>
         <translation>alleen een kracht, een belasting op afstand of een lagerbelasting heeft een richting</translation>
+    </message>
+    <message>
+        <source>only a groove weld has bevel angles</source>
+        <translation>alleen een groeflas heeft afschuiningshoeken</translation>
     </message>
     <message>
         <source>only a heat generation, a convection or a radiation names bodies</source>
@@ -77608,10 +78522,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a thermal or thermal stress study solves heat</source>
         <translation>alleen een thermische studie of een studie van de thermische spanning berekent warmte</translation>
-    </message>
-    <message>
-        <source>only a thermal study&apos;s temperatures and heat flux have times to show</source>
-        <translation>alleen de temperaturen en warmtestroomdichtheid van een thermische studie hebben tijdstippen om te tonen</translation>
     </message>
     <message>
         <source>only an airflow study has a moment to show</source>
@@ -80576,6 +81486,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 (%2) heeft geen %3</translation>
     </message>
     <message>
+        <source> (on the opposite face, parallel kerfs need the other hand)</source>
+        <translation> (op het tegenoverliggende vlak hebben parallelle zaagsneden de andere draairichting nodig)</translation>
+    </message>
+    <message>
         <source> Its depth is a full-profile cutter&apos;s: type the Thread Depth to correct it.</source>
         <translation> De diepte is die van een snijder met volledig profiel: typ de Schroefdraaddiepte om deze te corrigeren.</translation>
     </message>
@@ -80594,6 +81508,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source> and 1 more place</source>
         <translation> en op nog 1 plaats</translation>
+    </message>
+    <message>
+        <source>&quot;next_component&quot; must be a number from 1</source>
+        <translation>&quot;next_component&quot; moet een getal zijn van 1</translation>
     </message>
     <message>
         <source>%1 %2 in all views but view %3 of %4</source>
@@ -80624,8 +81542,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 (%2) is geen schets</translation>
     </message>
     <message>
+        <source>%1 (%2) is not a Flatten Board feature</source>
+        <translation>%1 (%2) is geen bewerking Plank platleggen</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not a Kerf Cuts feature</source>
+        <translation>%1 (%2) is geen Kerfsneden-bewerking</translation>
+    </message>
+    <message>
+        <source>%1 (the file is of version %2; this import has been tested with version %3)</source>
+        <translation>%1 (het bestand heeft versie %2; deze import is getest met versie %3)</translation>
+    </message>
+    <message>
         <source>%1 Insert the template before or after the pattern&apos;s operations.</source>
         <translation>%1 Voeg het sjabloon vóór of na de bewerkingen van het patroon in.</translation>
+    </message>
+    <message>
+        <source>%1 Pa at %2</source>
+        <translation>%1 Pa bij %2</translation>
+    </message>
+    <message>
+        <source>%1 and %2 lie on either side of a bend %3 made: bend them with a Bend Board each</source>
+        <translation>%1 en %2 liggen aan weerszijden van een buiging die %3 maakte: buig ze elk met een eigen Plank buigen</translation>
     </message>
     <message>
         <source>%1 are printed differently from %2, whose print settings and build direction the study takes for every body: analyze them in studies of their own, or set the values in the study&apos;s Print Settings</source>
@@ -80640,6 +81578,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 kan een programma niet stoppen voor een handmatige gereedschapswissel: postprocess de bewerkingen van elk gereedschap als een eigen programma.</translation>
     </message>
     <message>
+        <source>%1 constraints or dimensions on tangent handles of the cut spline were removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>%1 beperkingen of maten op raaklijnhandgrepen van de gesplitste spline zijn verwijderd: de stukken zijn splines met controlepunten, die geen raaklijnhandgrepen hebben</translation>
+    </message>
+    <message>
+        <source>%1 cuts another body than %2: a Bend Board bends one board</source>
+        <translation>%1 snijdt een ander volume dan %2: Plank buigen buigt één plank</translation>
+    </message>
+    <message>
+        <source>%1 cuts only the wood stretched by the bend of %2: there is nothing of it on the flat board</source>
+        <translation>%1 snijdt alleen het hout dat door de buiging van %2 wordt gerekt: daarvan is op de platte plank niets aanwezig</translation>
+    </message>
+    <message>
         <source>%1 entities of the drawing (hatches, dimensions and the like) are no curves of a sketch and were left out</source>
         <translation>%1 elementen van de tekening (arceringen, maten en dergelijke) zijn geen curven van een schets en zijn weggelaten</translation>
     </message>
@@ -80648,24 +81598,224 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 volgt een Randfrezen-bewerking van dit ontwerp: die kan een sjabloon niet bevatten.</translation>
     </message>
     <message>
+        <source>%1 gives no rubber law</source>
+        <translation>%1 geeft geen rubberwet</translation>
+    </message>
+    <message>
         <source>%1 goes into the one part as it is, not joined: %2</source>
         <translation>%1 gaat ongewijzigd en niet verenigd in het ene onderdeel: %2</translation>
+    </message>
+    <message>
+        <source>%1 has a kerf where %2 has one</source>
+        <translation>%1 heeft een zaagsnede waar %2 er een heeft</translation>
+    </message>
+    <message>
+        <source>%1 has no %2 (%3)</source>
+        <translation>%1 heeft geen %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 has no cosmetic thread to model</source>
+        <translation>%1 heeft geen cosmetische schroefdraad om te modelleren</translation>
+    </message>
+    <message>
+        <source>%1 has no heat transfer coefficient for %2: none of its faces with one is on the thermal study&apos;s bodies</source>
+        <translation>%1 heeft geen warmteoverdrachtscoëfficiënt voor %2: geen van de vlakken die er een hebben, ligt op de volumes van de thermische studie</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm bore. Its keys are for bores over %3 mm up to %4 mm: change the bore or select a Size.</source>
+        <translation>%1 heeft geen spie voor een boring van %2 mm. De spieën ervan zijn voor boringen van meer dan %3 mm tot en met %4 mm: wijzig de boring of selecteer een grootte.</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm shaft. Its keys are for shafts over %3 mm up to %4 mm: change the shaft or select a Size.</source>
+        <translation>%1 heeft geen spie voor een as van %2 mm. De spieën ervan zijn voor assen van meer dan %3 mm tot en met %4 mm: wijzig de as of selecteer een grootte.</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: choose a frequency</source>
+        <translation>%1 heeft geen belastingsgevallen: kies een frequentie</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: its results are over its frequencies</source>
+        <translation>%1 heeft geen belastingsgevallen: de resultaten zijn uitgezet over de frequenties</translation>
+    </message>
+    <message>
+        <source>%1 has no result, so it places nothing; fix it first</source>
+        <translation>%1 heeft geen resultaat en plaatst dus niets; herstel dat eerst</translation>
+    </message>
+    <message>
+        <source>%1 has no results: solve it first</source>
+        <translation>%1 heeft geen resultaten: bereken de studie eerst</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest size is %3 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 heeft geen ring voor een boring van %2 mm. De dichtstbijzijnde grootte is %3 mm: wijzig de boring, selecteer een grootte of gebruik Aangepaste ringgroef.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest sizes are %3 mm and %4 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 heeft geen ring voor een boring van %2 mm. De dichtstbijzijnde grootten zijn %3 mm en %4 mm: wijzig de boring, selecteer een grootte of gebruik Aangepaste ringgroef.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. Its rings are for shafts of %3 mm to %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 heeft geen ring voor een as van %2 mm. De ringen ervan zijn voor assen van %3 mm tot %4 mm: wijzig de as, selecteer een grootte of gebruik Aangepaste ringgroef.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest size is %3 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 heeft geen ring voor een as van %2 mm. De dichtstbijzijnde grootte is %3 mm: wijzig de as, selecteer een grootte of gebruik Aangepaste ringgroef.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 heeft geen ring voor een as van %2 mm. De dichtstbijzijnde grootten zijn %3 mm en %4 mm: wijzig de as, selecteer een grootte of gebruik Aangepaste ringgroef.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest size is %3.</source>
+        <translation>%1 heeft geen grootte %2. De dichtstbijzijnde grootte is %3.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest sizes are %3 and %4.</source>
+        <translation>%1 heeft geen grootte %2. De dichtstbijzijnde grootten zijn %3 en %4.</translation>
+    </message>
+    <message>
+        <source>%1 has no stretch: only a nonlinear study with large displacements has one</source>
+        <translation>%1 heeft geen uitrekking: alleen een niet-lineaire studie met grote verplaatsingen heeft die</translation>
+    </message>
+    <message>
+        <source>%1 has none of the wood of the board %2 bent</source>
+        <translation>%1 heeft niets van het hout van de plank die %2 boog</translation>
+    </message>
+    <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1 is een constante, geen parameternaam</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study</source>
+        <translation>%1 is een koelstudie</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study, which has no finite element results</source>
+        <translation>%1 is een koelstudie, die geen eindige-elementenresultaten heeft</translation>
+    </message>
+    <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1 is een functie, geen parameternaam</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1 is een gereserveerd woord, geen parameternaam</translation>
     </message>
     <message>
         <source>%1 is a single-line font: its letters are lines with no inside. Cut them with a Trace, or choose another font.</source>
         <translation>%1 is een lettertype van enkele lijnen: de letters zijn lijnen zonder binnenkant. Snijd ze met Lijnfrezen, of kies een ander lettertype.</translation>
     </message>
     <message>
+        <source>%1 is a static study and has no frequency to choose</source>
+        <translation>%1 is een statische studie en heeft geen frequentie om te kiezen</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1 is een eenheid, geen parameternaam</translation>
+    </message>
+    <message>
+        <source>%1 is a vibration study</source>
+        <translation>%1 is een trillingsstudie</translation>
+    </message>
+    <message>
+        <source>%1 is already bent</source>
+        <translation>%1 is al gebogen</translation>
+    </message>
+    <message>
+        <source>%1 is already bent by %2: change its Amount there</source>
+        <translation>%1 is al door %2 gebogen: wijzig daar de Mate</translation>
+    </message>
+    <message>
+        <source>%1 is already flat</source>
+        <translation>%1 is al plat</translation>
+    </message>
+    <message>
         <source>%1 is an outline font: the trace cuts round both sides of each stroke. For one cut a stroke choose a single-line font, for letters as wide as they are drawn a V-Carve.</source>
         <translation>%1 is een contourlettertype: lijnfrezen snijdt langs beide kanten van elke haal. Kies voor één snede per haal een lettertype van enkele lijnen, en voor letters zo breed als getekend V-graveren.</translation>
+    </message>
+    <message>
+        <source>%1 is flattened by %2: bend it again first</source>
+        <translation>%1 is door %2 platgelegd: buig de plank eerst opnieuw</translation>
+    </message>
+    <message>
+        <source>%1 is for bores, and this face is a shaft: use DIN 471.</source>
+        <translation>%1 is voor boringen en dit vlak is een as: gebruik DIN 471.</translation>
+    </message>
+    <message>
+        <source>%1 is for keys: select a retaining ring&apos;s standard</source>
+        <translation>%1 is voor spieën: selecteer een norm voor borgringen</translation>
+    </message>
+    <message>
+        <source>%1 is for retaining rings: select a key&apos;s standard</source>
+        <translation>%1 is voor borgringen: selecteer een norm voor spieën</translation>
+    </message>
+    <message>
+        <source>%1 is for shafts, and this face is a bore: use DIN 472.</source>
+        <translation>%1 is voor assen en dit vlak is een boring: gebruik DIN 472.</translation>
+    </message>
+    <message>
+        <source>%1 is made for a groove of %2, and this groove is of %3: select a groove of its standard</source>
+        <translation>%1 is gemaakt voor een groef volgens %2 en deze groef is volgens %3: selecteer een groef volgens de juiste norm</translation>
+    </message>
+    <message>
+        <source>%1 is neither a static nor a vibration study</source>
+        <translation>%1 is geen statische studie en geen trillingsstudie</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the board %2 bent</source>
+        <translation>%1 is niet meer de plank die %2 boog</translation>
+    </message>
+    <message>
+        <source>%1 is no slicer id</source>
+        <translation>%1 is geen slicer-id</translation>
     </message>
     <message>
         <source>%1 is no solid body: only solid bodies have a print appearance</source>
         <translation>%1 is geen vast volume: alleen vaste volumes hebben een printuiterlijk</translation>
     </message>
     <message>
+        <source>%1 is not a Bend Board feature</source>
+        <translation>%1 is geen bewerking Plank buigen</translation>
+    </message>
+    <message>
+        <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
+        <translation>%1 is geen verplaatsing van componenten; alleen zo&apos;n verplaatsing wordt als plaatsing behouden</translation>
+    </message>
+    <message>
+        <source>%1 is not a cooling study</source>
+        <translation>%1 is geen koelstudie</translation>
+    </message>
+    <message>
+        <source>%1 is not a library component: its threads are changed in its own design</source>
+        <translation>%1 is geen bibliotheekcomponent: de schroefdraden worden in het eigen ontwerp gewijzigd</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1 is geen parameternaam: een naam bevat geen spaties, gebruik letters, cijfers en _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1 is geen parameternaam: een naam bevat geen “%2”, gebruik letters, cijfers en _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1 is geen parameternaam: een naam begint met een letter of _</translation>
+    </message>
+    <message>
+        <source>%1 is not bent by a Bend Board</source>
+        <translation>%1 is niet door een Plank buigen gebogen</translation>
+    </message>
+    <message>
+        <source>%1 is not flattened by %2</source>
+        <translation>%1 is niet door %2 platgelegd</translation>
+    </message>
+    <message>
         <source>%1 is not held enough: it can %2</source>
         <translation>%1 wordt onvoldoende vastgehouden: mogelijke beweging: %2</translation>
+    </message>
+    <message>
+        <source>%1 is not on the board&apos;s straight stretch that %2 is on: bend them with a Bend Board each</source>
+        <translation>%1 ligt niet op het rechte stuk van de plank waarop %2 ligt: buig ze elk met een eigen Plank buigen</translation>
     </message>
     <message>
         <source>%1 is not solved here</source>
@@ -80676,8 +81826,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 is van een geprint onderdeel, waarvan de vulling zwakker is dan het massieve plastic: vraag om print_safety, material_safety of layer_safety</translation>
     </message>
     <message>
+        <source>%1 is placed by %2 too; a Move is kept as a placement only while no other feature places its components</source>
+        <translation>%1 wordt ook door %2 geplaatst; een verplaatsing wordt alleen als plaatsing behouden zolang geen andere bewerking de componenten ervan plaatst</translation>
+    </message>
+    <message>
+        <source>%1 is posed; reset its pose first</source>
+        <translation>%1 staat in een pose; stel eerst de pose opnieuw in</translation>
+    </message>
+    <message>
         <source>%1 is printed differently from %2, whose print settings and build direction the study takes for every body: analyze it in a study of its own, or set the values in the study&apos;s Print Settings</source>
         <translation>%1 wordt anders geprint dan %2, waarvan de studie de printinstellingen en opbouwrichting voor elk volume gebruikt: analyseer het in een eigen studie, of stel de waarden in bij de printinstellingen van de studie</translation>
+    </message>
+    <message>
+        <source>%1 is solved from %2 to %3 Hz: choose a frequency between them</source>
+        <translation>%1 is berekend van %2 tot %3 Hz: kies een frequentie daartussen</translation>
+    </message>
+    <message>
+        <source>%1 is suppressed, so it places nothing; unsuppress it first</source>
+        <translation>%1 is onderdrukt en plaatst dus niets; hef eerst de onderdrukking op</translation>
+    </message>
+    <message>
+        <source>%1 is thinner than two cells in places, so the heat spreads through it more or less easily than in the real one. Smaller cells help.</source>
+        <translation>%1 is op sommige plaatsen dunner dan twee cellen, dus de warmte verspreidt zich er gemakkelijker of moeilijker doorheen dan in het echte volume. Kleinere cellen helpen.</translation>
+    </message>
+    <message>
+        <source>%1 is what %2 finds: %3 itself cannot use it; only features after %4 can</source>
+        <translation>%1 is wat %2 vindt: %3 zelf kan het niet gebruiken; alleen bewerkingen na %4 kunnen dat</translation>
+    </message>
+    <message>
+        <source>%1 joins wood across the bend of %2: join it to one side of the bend</source>
+        <translation>%1 verbindt hout over de buiging van %2 heen: verbind het met één kant van de buiging</translation>
     </message>
     <message>
         <source>%1 left (%2): no tool from above lies between the edge&apos;s faces.</source>
@@ -80700,12 +81878,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 beweegt meer dan tien keer de grootte van het model: een verbinding laat het vrij draaien of schuiven, of de belasting is veel te groot</translation>
     </message>
     <message>
+        <source>%1 no longer follows a linked design: it is a user parameter of this design now, with its last value</source>
+        <translation>%1 volgt geen gekoppeld ontwerp meer: het is nu een gebruikersparameter van dit ontwerp, met de laatste waarde</translation>
+    </message>
+    <message>
         <source>%1 numbers its tools from 1; give %2 another number.</source>
         <translation>%1 nummert zijn gereedschappen vanaf 1; geef %2 een ander nummer.</translation>
     </message>
     <message>
         <source>%1 of %2 was deleted</source>
         <translation>%1 van %2 is verwijderd</translation>
+    </message>
+    <message>
+        <source>%1 of edge is broken less than half as wide as asked: the part holds the tool up there. %2</source>
+        <translation>%1 rand is minder dan half zo breed gebroken als gevraagd: het onderdeel houdt het gereedschap daar omhoog. %2</translation>
     </message>
     <message>
         <source>%1 of edge is left: a fixture is in the way.</source>
@@ -80726,6 +81912,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 of edge is left: the tool would touch the part beside it. %2</source>
         <translation>%1 rand is niet gebroken: het gereedschap zou het onderdeel ernaast raken. %2</translation>
+    </message>
+    <message>
+        <source>%1 of edge is left: the tool&apos;s shank would touch the part beside it. A tool with a longer neck or a thinner shank gets there.</source>
+        <translation>%1 rand is niet gebroken: de schacht van het gereedschap zou het onderdeel ernaast raken. Een gereedschap met een langere hals of een dunnere schacht komt er wel bij.</translation>
     </message>
     <message>
         <source>%1 of the trace&apos;s lines %2 at its Top or over it and %3 not cut.</source>
@@ -80752,12 +81942,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 bereikt %2 °C. De veiligheidsfactor gebruikt de sterkte bij kamertemperatuur, en de meeste materialen zijn zwakker als ze heet zijn.</translation>
     </message>
     <message>
+        <source>%1 removed: a curve has no tangent handles any more</source>
+        <translation>%1 verwijderd: een kromme heeft geen raaklijnhandgrepen meer</translation>
+    </message>
+    <message>
+        <source>%1 removed: c%2 has no tangent handles any more</source>
+        <translation>%1 verwijderd: c%2 heeft geen raaklijnhandgrepen meer</translation>
+    </message>
+    <message>
+        <source>%1 rounds edges only where the body has them</source>
+        <translation>%1 rondt randen alleen af waar het volume ze heeft</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: it has no frequency, phase or motion to show</source>
+        <translation>%1 trilt willekeurig: er is geen frequentie, fase of beweging om te tonen</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: only the stress of a shaking at one frequency at a time can be counted</source>
+        <translation>%1 trilt willekeurig: alleen de spanning van een trilling met één frequentie tegelijk kan worden geteld</translation>
+    </message>
+    <message>
+        <source>%1 sits in its groove one way: turn off Flip</source>
+        <translation>%1 past maar op één manier in zijn groef: schakel Omkeren uit</translation>
+    </message>
+    <message>
         <source>%1 stretches by %2 %, more than the %3 % its material breaks at. It has broken before this, and the results after the break do not hold.</source>
         <translation>%1 rekt %2 % uit, meer dan de %3 % waarbij het materiaal breekt. Het is al eerder gebroken, en de resultaten na de breuk gelden niet.</translation>
     </message>
     <message>
         <source>%1 stretches by %2 %, past the end of its stress–strain curve at %3 %. The stress is kept at the curve&apos;s last value from there, and the body may have broken.</source>
         <translation>%1 rekt %2 % uit, voorbij het einde van de spanning-rekkromme bij %3 %. Vanaf daar blijft de spanning op de laatste waarde van de kromme, en het volume kan gebroken zijn.</translation>
+    </message>
+    <message>
+        <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
+        <translation>%1 rekt uit tot %2 maal zijn lengte, en de gegevens van het materiaal reiken tot %3. Wat de wet daarboven zegt is een gok: de krachten en drukken kunnen er ver naast zitten.</translation>
     </message>
     <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
@@ -80768,16 +81986,76 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 tapt ze (%2 %3).</translation>
     </message>
     <message>
+        <source>%1 threads of this component cannot be modeled in this size, so they stay cosmetic</source>
+        <translation>%1 schroefdraden van dit component kunnen in deze maat niet worden gemodelleerd en blijven daarom cosmetisch</translation>
+    </message>
+    <message>
+        <source>%1 was split off a bent board and cannot be switched: copy the board with Move/Copy and cut each copy instead</source>
+        <translation>%1 is van een gebogen plank afgesplitst en kan niet worden omgeschakeld: kopieer in plaats daarvan de plank met Verplaatsen/kopiëren en snijd elke kopie</translation>
+    </message>
+    <message>
         <source>%1 with G33.1, which taps along Z alone here (Z and K)</source>
         <translation>%1 bij G33.1, dat hier alleen langs Z tapt (Z en K)</translation>
+    </message>
+    <message>
+        <source>%1 would fall apart once it is bent: %2 is joined to nothing there</source>
+        <translation>%1 zou na het buigen uit elkaar vallen: %2 is daar met niets verbonden</translation>
+    </message>
+    <message>
+        <source>%1 would move without %2, so it stays in the timeline</source>
+        <translation>%1 zou zonder %2 verschuiven, dus blijft het in de tijdlijn</translation>
     </message>
     <message>
         <source>%1 would not be closed with its print appearance: leave out the faces where its surface is open, or send it without Print Textures</source>
         <translation>%1 zou met het printuiterlijk niet gesloten zijn: laat de vlakken weg waar het oppervlak open is, of verstuur het zonder Printtexturen</translation>
     </message>
     <message>
+        <source>%1 writes no VTK file: its results are over its frequencies</source>
+        <translation>%1 schrijft geen VTK-bestand: de resultaten zijn uitgezet over de frequenties</translation>
+    </message>
+    <message>
         <source>%1&apos;s %2 mm flutes are shorter than the %3 mm thread: an %4 tap is made to the holes (check it).</source>
         <translation>%1: de snijlengte van %2 mm is korter dan de schroefdraad van %3 mm: er wordt een tap %4 voor de gaten gemaakt (controleer die).</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not found on the board as it was before %2 bent it</source>
+        <translation>de zaagsneden van %1 zijn niet te vinden op de plank zoals die was voordat %2 haar boog</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not parallel to %2&apos;s: bend them with a Bend Board each</source>
+        <translation>de zaagsneden van %1 zijn niet parallel aan die van %2: buig ze elk met een eigen Plank buigen</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not where it cut them: the board was changed after it</source>
+        <translation>de zaagsneden van %1 liggen niet waar ze zijn gezaagd: de plank is daarna gewijzigd</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cannot be followed through %2: the leg it bends is not found on the flat board</source>
+        <translation>de zaagsneden van %1 zijn niet door %2 te volgen: het rechte stuk dat het buigt, is niet te vinden op de platte plank</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 already made</source>
+        <translation>de zaagsneden van %1 kruisen een buiging die %2 al maakte</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 made</source>
+        <translation>de zaagsneden van %1 kruisen een buiging die %2 maakte</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs lie between %2&apos;s</source>
+        <translation>de zaagsneden van %1 liggen tussen die van %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s results are out of date: solve it again first</source>
+        <translation>de resultaten van %1 zijn verouderd: bereken de studie eerst opnieuw</translation>
+    </message>
+    <message>
+        <source>%1, %2 m above the sea</source>
+        <translation>%1, %2 m boven zee</translation>
+    </message>
+    <message>
+        <source>%1: %2 % of the yield strength</source>
+        <translation>%1: %2 % van de vloeigrens</translation>
     </message>
     <message>
         <source>%1: %2 and %3 count as taking turns. The stress amplitude from one to the other is %4 MPa and does more harm than either alone. If they never follow each other, the part lasts longer than told.</source>
@@ -80792,12 +82070,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: %2 heeft geen draadtapcyclus in het hart die MitCad kan schrijven. Een tap wordt nooit als gewone bewegingen geschreven (die zouden hem breken): postproces voor LinuxCNC.</translation>
     </message>
     <message>
+        <source>%1: %2: its face has a fan or a vent already</source>
+        <translation>%1: %2: het vlak heeft al een ventilator of een ventilatieopening</translation>
+    </message>
+    <message>
+        <source>%1: %2: the mount frame %3: groove: %4</source>
+        <translation>%1: %2: het montageframe %3: groef: %4</translation>
+    </message>
+    <message>
         <source>%1: MitCad writes no tapping with a live tool. A tap is never written as plain moves or as a drilling cycle (they would break it).</source>
         <translation>%1: MitCad schrijft geen draadtappen met een aangedreven gereedschap. Een tap wordt nooit als gewone bewegingen of als boorcyclus geschreven (die zouden hem breken).</translation>
     </message>
     <message>
         <source>%1: a %2 tap goes in with the spindle turning %3.</source>
         <translation>%1: een tap (%2) gaat erin met deze draairichting van de spindel: %3.</translation>
+    </message>
+    <message>
+        <source>%1: a cooling has no load cases</source>
+        <translation>%1: een koeling heeft geen belastingsgevallen</translation>
+    </message>
+    <message>
+        <source>%1: a handle&apos;s tip cannot be at the handle&apos;s own fit point</source>
+        <translation>%1: de top van een handgreep kan niet op het eigen aanpassingspunt van de handgreep liggen</translation>
+    </message>
+    <message>
+        <source>%1: a handle&apos;s tip cannot be held on its own spline</source>
+        <translation>%1: de top van een handgreep kan niet op de eigen spline worden vastgehouden</translation>
+    </message>
+    <message>
+        <source>%1: a notch where they end has to be cut before the board is bent, as it cannot be laid flat now: %2</source>
+        <translation>%1: een inkeping waar ze eindigen moet worden gesneden voordat de plank wordt gebogen, omdat die nu niet kan worden platgelegd: %2</translation>
+    </message>
+    <message>
+        <source>%1: a study takes at most %2 fans and vents together</source>
+        <translation>%1: een studie kan samen hoogstens %2 ventilatoren en ventilatieopeningen hebben</translation>
     </message>
     <message>
         <source>%1: a subscriber library takes no component under the license %2</source>
@@ -80816,20 +82122,76 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: een uiterlijk zonder hoogtebeeld wordt glad geprint</translation>
     </message>
     <message>
+        <source>%1: as soft as rubber, but the material gives no rubber law, so it is calculated as linear elastic. MitCad brings no rubber values, as no public source of them with a license was found: give the material the supplier&apos;s constants, a curve of stretch and stress, or its Shore A hardness</source>
+        <translation>%1: zo zacht als rubber, maar het materiaal geeft geen rubberwet, dus het wordt als lineair elastisch berekend. MitCad levert geen rubberwaarden mee, omdat er geen openbare bron met een licentie is gevonden: geef het materiaal de constanten van de leverancier, een kromme van uitrekking en spanning of de Shore A-hardheid</translation>
+    </message>
+    <message>
         <source>%1: drilling on center turns at a constant speed.</source>
         <translation>%1: boren in het hart draait met een constant toerental.</translation>
+    </message>
+    <message>
+        <source>%1: its design could not be read, so its parameters keep their last values</source>
+        <translation>%1: het ontwerp ervan kon niet worden gelezen, dus de parameters behouden hun laatste waarden</translation>
+    </message>
+    <message>
+        <source>%1: its design no longer has the parameter %2, which this design uses; it keeps its last value until nothing uses it</source>
+        <translation>%1: het ontwerp ervan heeft de parameter %2 niet meer, die dit ontwerp gebruikt; die behoudt de laatste waarde tot niets hem meer gebruikt</translation>
+    </message>
+    <message>
+        <source>%1: its face is on none of the study&apos;s bodies</source>
+        <translation>%1: het vlak ligt op geen van de volumes van de studie</translation>
+    </message>
+    <message>
+        <source>%1: its mate in %2, %3</source>
+        <translation>%1: het tegenstuk ervan in %2, %3</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 cannot become %3: %4</source>
+        <translation>%1: de parameter %2 kan niet %3 worden: %4</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 has a new value that this design cannot use; it keeps its last value until what uses it here allows the new one</source>
+        <translation>%1: de parameter %2 heeft een nieuwe waarde die dit ontwerp niet kan gebruiken; hij behoudt de laatste waarde tot wat hem hier gebruikt de nieuwe toelaat</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 is named %3 in this design, which has another %4</source>
+        <translation>%1: de parameter %2 heet %3 in dit ontwerp, dat een andere %4 heeft</translation>
+    </message>
+    <message>
+        <source>%1: its parameters could not be taken: %2</source>
+        <translation>%1: de parameters konden niet worden overgenomen: %2</translation>
+    </message>
+    <message>
+        <source>%1: its parameters have values that this design cannot use; they keep their last values until this design allows the new ones</source>
+        <translation>%1: de parameters hebben waarden die dit ontwerp niet kan gebruiken; ze behouden hun laatste waarden tot dit ontwerp de nieuwe toelaat</translation>
     </message>
     <message>
         <source>%1: its tapping can&apos;t be written as %2&apos;s tapping cycle, and a tap is never written as plain moves.</source>
         <translation>%1: het draadtappen kan niet worden geschreven als de tapcyclus van %2, en een tap wordt nooit als gewone bewegingen geschreven.</translation>
     </message>
     <message>
+        <source>%1: its zones need margins of at least %2&#xa0;mm for their letters and numbers</source>
+        <translation>%1: de zones hebben marges van minstens %2&#xa0;mm nodig voor hun letters en cijfers</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: groove: %3</source>
+        <translation>%1: montageframe %2: groef: %3</translation>
+    </message>
+    <message>
         <source>%1: no drilling on center before it. A tap needs its hole drilled first.</source>
         <translation>%1: er is vooraf niet in het hart geboord. Voor een tap moet het gat eerst zijn geboord.</translation>
     </message>
     <message>
+        <source>%1: only a cooling study takes heat in moving air</source>
+        <translation>%1: alleen een koelstudie heeft warmte in bewegende lucht</translation>
+    </message>
+    <message>
         <source>%1: only a library under the MitCad Part Library Licence has components under it</source>
         <translation>%1: alleen een bibliotheek onder de MitCad Part Library Licence heeft componenten onder die licentie</translation>
+    </message>
+    <message>
+        <source>%1: only a vibration study takes a shaking</source>
+        <translation>%1: alleen een trillingsstudie heeft een excitatie</translation>
     </message>
     <message>
         <source>%1: tap drill only (Tap Threaded Holes is off).</source>
@@ -80842,6 +82204,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: de %2 op %3 staat niet haaks op de %4-as van de verbinding</translation>
+    </message>
+    <message>
+        <source>%1: the frequency must be above 0</source>
+        <translation>%1: de frequentie moet groter zijn dan 0</translation>
     </message>
     <message>
         <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
@@ -80876,6 +82242,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: de machine van de opspanning heeft geen gereedschap %2.</translation>
     </message>
     <message>
+        <source>%1: the stress passes the yield strength at %2 Hz. The part bends for good or breaks there, and the numbers above the yield strength are not real.</source>
+        <translation>%1: de spanning overschrijdt de vloeigrens bij %2 Hz. Het onderdeel buigt daar blijvend of breekt, en de getallen boven de vloeigrens zijn niet echt.</translation>
+    </message>
+    <message>
+        <source>%1: three times the RMS stress passes the yield strength. The part can bend for good or break.</source>
+        <translation>%1: driemaal de RMS-spanning overschrijdt de vloeigrens. Het onderdeel kan blijvend buigen of breken.</translation>
+    </message>
+    <message>
+        <source>%1; a round part between frictionless contacts is free to roll: give the contacts a friction</source>
+        <translation>%1; een rond onderdeel tussen wrijvingsloze contacten kan vrij rollen: geef de contacten wrijving</translation>
+    </message>
+    <message>
+        <source>%1; to compare, use &apos;==&apos;</source>
+        <translation>%1; gebruik &apos;==&apos; om te vergelijken</translation>
+    </message>
+    <message>
         <source>(The machine&apos;s park position is not written: RichAuto DSP has no move in machine coordinates.)</source>
         <translation>(De parkeerpositie van de machine wordt niet geschreven: RichAuto DSP heeft geen beweging in machinecoördinaten.)</translation>
     </message>
@@ -80884,12 +82266,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>, %1 vlakken gekleurd</translation>
     </message>
     <message>
+        <source>, its length %1</source>
+        <translation>, lengte %1</translation>
+    </message>
+    <message>
+        <source>, its size %1</source>
+        <translation>, grootte %1</translation>
+    </message>
+    <message>
         <source>, or untick Rigid Tapping for a floating holder</source>
         <translation>, of schakel Star draadtappen uit voor een taphouder met lengtecompensatie</translation>
     </message>
     <message>
         <source>3D Adaptive Clearing</source>
         <translation>3D adaptief ruimen</translation>
+    </message>
+    <message>
+        <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
+        <translation>; het geheugen bleef krap, dus is de tijdlijn vanaf %1 niet afgespeeld: de schetsen, vlakken en verbindingen daar zijn weggelaten</translation>
     </message>
     <message>
         <source>A Contour&apos;s %1 of Cut must be more than 0.</source>
@@ -81008,6 +82402,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>De diameter van een uitruimgereedschap moet groter dan 0 zijn.</translation>
     </message>
     <message>
+        <source>A fan pushes the air evenly and straight through its face: no swirl, no hub. A vent is an evenly open plate.</source>
+        <translation>Een ventilator duwt de lucht gelijkmatig en recht door zijn vlak: geen werveling, geen naaf. Een ventilatieopening is een gelijkmatig open plaat.</translation>
+    </message>
+    <message>
         <source>A fixed place names a part of the nest and a finite place.</source>
         <translation>Een vaste plaats noemt een deel van het nest en een eindige positie.</translation>
     </message>
@@ -81092,6 +82490,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Een kleinere afschuinfrees of puntoffset komt dichterbij.</translation>
     </message>
     <message>
+        <source>A stress peak at a sharp inner corner or at the edge of a support is not real. It grows with a finer mesh.</source>
+        <translation>Een spanningspiek bij een scherpe binnenhoek of aan de rand van een ondersteuning is niet echt. Hij groeit met een fijnere mesh.</translation>
+    </message>
+    <message>
         <source>A tab position is a point: pick a place on an outline, a vertex or a sketch point.</source>
         <translation>Een lipjespositie is een punt: kies een plaats op een omtrek, een hoekpunt of een schetspunt.</translation>
     </message>
@@ -81152,6 +82554,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Een schroefdraad heeft minstens één gang.</translation>
     </message>
     <message>
+        <source>A thread of this component cannot be modeled in this size, so it stays cosmetic</source>
+        <translation>Een schroefdraad van dit component kan in deze maat niet worden gemodelleerd en blijft daarom cosmetisch</translation>
+    </message>
+    <message>
         <source>A thread&apos;s position or depth is not a number.</source>
         <translation>De positie of diepte van een schroefdraad is geen getal.</translation>
     </message>
@@ -81168,6 +82574,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Lijnfrezen vereist een eindfrees, een graveerfrees of een afschuinfrees: dit gereedschap snijdt niet langs een lijn.</translation>
     </message>
     <message>
+        <source>A. N. Gent, Rubber Chemistry and Technology 31 (1958), pages 896 to 906</source>
+        <translation>A. N. Gent, Rubber Chemistry and Technology 31 (1958), pagina&apos;s 896 tot 906</translation>
+    </message>
+    <message>
+        <source>Acceleration density</source>
+        <translation>Versnellingsdichtheid</translation>
+    </message>
+    <message>
         <source>Adaptive Clearing&apos;s Rest Machining follows the previous operations or a chosen one.</source>
         <translation>De Restbewerking van Adaptief ruimen volgt de vorige bewerkingen of een gekozen bewerking.</translation>
     </message>
@@ -81180,12 +82594,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Vergeleken met gemeten vleugelprofielen op modelgrootte zat de weerstand van de vleugeldoorsneden er ongeveer 10 % naast en was hun hoogste lift ongeveer 0.1 te hoog. De echte overtreksnelheid kan dus hoger zijn dan hier vermeld, met ongeveer 5 % bij doorsneden met 4 tot 6 % welving en 10 tot 15 % bij weinig of geen welving: vlieg sneller dan dat. Vergeleken met grote gemeten vleugels kwam de hoogste lift 7 tot 23 % te hoog uit, het meest bij doorsneden van meer dan 18 % dik.</translation>
     </message>
     <message>
+        <source>Ahead by</source>
+        <translation>Loopt voor met</translation>
+    </message>
+    <message>
         <source>Air blast</source>
         <translation>Perslucht</translation>
     </message>
     <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.</source>
+        <translation>Een gebied is te groot om de belasting van dit gereedschap te meten: het wordt voor de ingestelde belasting gepland, maar niet gecontroleerd, en plaatsen waar het gereedschap recht naar beneden gaat of materiaal laat staan, worden niet gemeld. Gebruik een groter gereedschap of ruim het gebied in delen uit.</translation>
+    </message>
+    <message>
+        <source>An area of the V-Carve is too large to carve: at most %1 mm across.</source>
+        <translation>Een gebied van het V-graveren is te groot om te graveren: hoogstens %1 mm breed.</translation>
+    </message>
+    <message>
         <source>An earlier clearance tool of the V-Carve fails, so the material it leaves is not known.</source>
         <translation>Een eerder uitruimgereedschap van de V-graveerbewerking mislukt, dus het materiaal dat het achterlaat is niet bekend.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet is too uneven to be folded exactly: simplify it.</source>
+        <translation>Een rand van de plaat is te onregelmatig om exact te worden gevouwen: vereenvoudig deze.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole crosses the bend line at a slant right where one of the line&apos;s arcs ends: move the edge or the end of the arc a little.</source>
+        <translation>Een rand van de plaat of van een gat kruist de buiglijn schuin precies waar een van de bogen van de lijn eindigt: verplaats de rand of het uiteinde van de boog iets.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole runs along the bend line within the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: move the edge away from the line, or let it cross the line at a steeper angle.</source>
+        <translation>Een rand van de plaat of van een gat loopt langs de buiglijn binnen de buigzone van de vouw, die bij deze dikte en hoek tot %1 van de lijn reikt: verplaats de rand van de lijn af of laat hem de lijn onder een steilere hoek kruisen.</translation>
     </message>
     <message>
         <source>An open chain of the picked sketch curves is left out, as a V-Carve carves closed areas only: close it with Join Open Ends in its sketch.</source>
@@ -81208,6 +82646,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Axiale overmaat (bodem) is voor contouren, pockets, adaptief ruimen, restbewerking, 3D voorbewerken, horizontaal nabewerken en helixfrezen.</translation>
     </message>
     <message>
+        <source>Bend Again</source>
+        <translation>Opnieuw buigen</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which failed</source>
+        <translation>Opnieuw buigen heeft %1 nodig, dat is mislukt</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which has no result</source>
+        <translation>Opnieuw buigen heeft %1 nodig, dat geen resultaat heeft</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which is suppressed</source>
+        <translation>Opnieuw buigen heeft %1 nodig, dat is onderdrukt</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which failed</source>
+        <translation>Plank buigen heeft %1 nodig, dat is mislukt</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which has no result</source>
+        <translation>Plank buigen heeft %1 nodig, dat geen resultaat heeft</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which is suppressed</source>
+        <translation>Plank buigen heeft %1 nodig, dat is onderdrukt</translation>
+    </message>
+    <message>
+        <source>Bend Board needs at least one Kerf Cuts to bend</source>
+        <translation>Plank buigen heeft ten minste één Kerfsneden-bewerking nodig om te buigen</translation>
+    </message>
+    <message>
         <source>Beside the line a trace needs a flat or bull nose end mill: with this tool set Sideways Compensation to Off.</source>
         <translation>Naast de lijn vereist lijnfrezen een vlakke eindfrees of een torusfrees: zet Zijdelingse compensatie met dit gereedschap op Uit (midden).</translation>
     </message>
@@ -81216,12 +82686,40 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Bladen die in hun vlak naar achteren gebogen zijn, worden als recht berekend. Bij punten met een pijlstelling van 45 graden is de echte stuwkracht ongeveer 5 % lager dan vermeld, bij 60 graden ongeveer 10 %.</translation>
     </message>
     <message>
+        <source>Blows into its face</source>
+        <translation>Blaast zijn vlak in</translation>
+    </message>
+    <message>
+        <source>Blows out of its face</source>
+        <translation>Blaast zijn vlak uit</translation>
+    </message>
+    <message>
+        <source>Bodies that touch pass their heat on as if they were one piece. A real joint without paste or a pad is worse.</source>
+        <translation>Volumes die elkaar raken, geven hun warmte door alsof ze één stuk zijn. Een echte verbinding zonder pasta of pad is slechter.</translation>
+    </message>
+    <message>
+        <source>Browser card folded</source>
+        <translation>Kaart van de ontwerpboom ingeklapt</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Compressiemodulus</translation>
+    </message>
+    <message>
+        <source>By its material</source>
+        <translation>Op basis van het materiaal</translation>
+    </message>
+    <message>
         <source>Choose the V-Carve the clearance is for.</source>
         <translation>Kies de V-graveerbewerking waarvoor wordt uitgeruimd.</translation>
     </message>
     <message>
         <source>Choose the closed profiles that become sheet parts.</source>
         <translation>Kies de gesloten profielen die plaatdelen worden.</translation>
+    </message>
+    <message>
+        <source>Choose the operations to paste.</source>
+        <translation>Kies de bewerkingen die u wilt plakken.</translation>
     </message>
     <message>
         <source>Choose the operations to save as a template.</source>
@@ -81240,6 +82738,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Klemhoogte: %1 zijwaartse manoeuvre%2 verhoogd tot Z%3.</translation>
     </message>
     <message>
+        <source>Clear Nozzle Assignments</source>
+        <translation>Spuitmondtoewijzingen wissen</translation>
+    </message>
+    <message>
+        <source>Clear Nozzle Assignments of %1</source>
+        <translation>Spuitmondtoewijzingen van %1 wissen</translation>
+    </message>
+    <message>
         <source>Clear Print Appearance of</source>
         <translation>Printuiterlijk wissen van</translation>
     </message>
@@ -81252,12 +82758,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Wordt aan de open zijde van buiten het ruwe materiaal geruimd: houd bekken en klemmen daar weg.</translation>
     </message>
     <message>
+        <source>Constants from</source>
+        <translation>Constanten uit</translation>
+    </message>
+    <message>
+        <source>Constraints Collection Object</source>
+        <translation>Constraints Collection Object</translation>
+    </message>
+    <message>
         <source>Coolant off</source>
         <translation>Koelvloeistof uit</translation>
     </message>
     <message>
         <source>Coolant type</source>
         <translation>Type koelvloeistof</translation>
+    </message>
+    <message>
+        <source>Cooling: the temperatures of the bodies in still or moving air</source>
+        <translation>Koeling: de temperaturen van de volumes in stilstaande of bewegende lucht</translation>
     </message>
     <message>
         <source>Copy number</source>
@@ -81284,6 +82802,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Cycli onder de vermoeiingsgrens zijn alleen onschadelijk waar elke cyclus eronder ligt. Naast een grotere tellen ze volgens een vlakkere lijn onder de grens (regel van Haibach). Bij cycli van ongelijke grootte zijn stalen onderdelen gescheurd bij een schade van gemiddeld ongeveer 0.3, niet 1.</translation>
     </message>
     <message>
+        <source>Damping of mode %1</source>
+        <translation>Demping van modus %1</translation>
+    </message>
+    <message>
+        <source>Damping, share of critical</source>
+        <translation>Demping, aandeel van de kritische</translation>
+    </message>
+    <message>
         <source>Dashed line: the stock top when the tool is at its deepest cut.</source>
         <translation>Streepjeslijn: de bovenkant van het ruwe materiaal wanneer het gereedschap bij zijn diepste snede is.</translation>
     </message>
@@ -81308,8 +82834,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Diepste punt</translation>
     </message>
     <message>
+        <source>Default material for new designs</source>
+        <translation>Standaardmateriaal voor nieuwe ontwerpen</translation>
+    </message>
+    <message>
         <source>Diameter and Pitch go together: give both, or neither.</source>
         <translation>Diameter en Spoed horen bij elkaar: geef beide op, of geen van beide.</translation>
+    </message>
+    <message>
+        <source>Dissolve Construction Set %1</source>
+        <translation>Constructieset %1 opheffen</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Sleep de tijdlijn aan zijn rand naar buiten</translation>
     </message>
     <message>
         <source>Drag, lift and side force are means over time. Behind many bodies the force swings about them: for strength or vibration use the largest force across the wind.</source>
@@ -81348,12 +82886,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Elk profiel van de plaatdelen is in de bronschets.</translation>
     </message>
     <message>
+        <source>Every support moves together and in the same direction.</source>
+        <translation>Alle ondersteuningen bewegen samen en in dezelfde richting.</translation>
+    </message>
+    <message>
         <source>Exclude Circular Holes goes from a diameter to one as large or larger.</source>
         <translation>Ronde gaten uitsluiten loopt van een diameter tot een even grote of grotere diameter.</translation>
     </message>
     <message>
+        <source>Fan or vent</source>
+        <translation>Ventilator of ventilatieopening</translation>
+    </message>
+    <message>
         <source>Fixtures used</source>
         <translation>Gebruikte opspanmiddelen</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Plank platleggen</translation>
     </message>
     <message>
         <source>Flood coolant</source>
@@ -81368,8 +82918,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Snijlengte</translation>
     </message>
     <message>
+        <source>Folded by this angle the sheet would turn %1 degrees round and run into itself; it can turn just under 360 degrees. Make the sheet&apos;s arc shorter or the angle smaller.</source>
+        <translation>Met deze hoek gevouwen zou de plaat %1 graden ronddraaien en in zichzelf lopen; ze kan net onder 360 graden draaien. Maak de boog van de plaat korter of de hoek kleiner.</translation>
+    </message>
+    <message>
+        <source>Folded by this angle the sheet&apos;s sides would run into each other: make the angle smaller, the sides narrower or the bend line less curved.</source>
+        <translation>Met deze hoek gevouwen zouden de zijden van de plaat in elkaar lopen: maak de hoek kleiner, de zijden smaller of de buiglijn minder gebogen.</translation>
+    </message>
+    <message>
         <source>Folded sheet parts are on the cut sheet as their blanks and not in a nest: a router cuts flat sheet parts.</source>
         <translation>Gevouwen plaatdelen staan als uitslag op het zaagblad en niet in een nesting: een portaalfrees snijdt vlakke plaatdelen.</translation>
+    </message>
+    <message>
+        <source>Friction force</source>
+        <translation>Wrijvingskracht</translation>
     </message>
     <message>
         <source>G33.1 needs its Z and its pitch (K)</source>
@@ -81394,6 +82956,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Give the setup a machine first: the template&apos;s tools go into it.</source>
         <translation>Geef de opspanning eerst een machine: daarin komen de gereedschappen van het sjabloon.</translation>
+    </message>
+    <message>
+        <source>Heat given less heat made</source>
+        <translation>Afgegeven warmte min opgewekte warmte</translation>
+    </message>
+    <message>
+        <source>Heat made</source>
+        <translation>Opgewekte warmte</translation>
+    </message>
+    <message>
+        <source>Heat radiated</source>
+        <translation>Uitgestraalde warmte</translation>
+    </message>
+    <message>
+        <source>Heat to the air</source>
+        <translation>Warmte naar de lucht</translation>
+    </message>
+    <message>
+        <source>Heat transfer coefficient</source>
+        <translation>Warmteoverdrachtscoëfficiënt</translation>
+    </message>
+    <message>
+        <source>Held at %1</source>
+        <translation>Vastgehouden op %1</translation>
     </message>
     <message>
         <source>Helical Bore</source>
@@ -81422,6 +83008,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Houdlipjes die op posities zijn geplaatst, hebben minstens één positie nodig.</translation>
     </message>
     <message>
+        <source>Holds to a stretch of</source>
+        <translation>Geldig tot een uitrekking van</translation>
+    </message>
+    <message>
         <source>Hole Selection found a hole less deep than the Bottom: leave the Bottom empty, so that each hole is cut to its own.</source>
         <translation>De gatselectie vond een gat dat minder diep is dan Onder: laat Onder leeg, zodat elk gat tot zijn eigen bodem wordt gefreesd.</translation>
     </message>
@@ -81444,6 +83034,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
 </source>
         <translation>%1 geïmporteerd (%2, modelerversie %3): een assemblage van %4 onderdelen, %5 subassemblages, %6 instanties geplaatst
 </translation>
+    </message>
+    <message>
+        <source>Imported %1 (version %2): %3 component files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed (%9 hidden), %10 suppressed
+</source>
+        <translation>%1 geïmporteerd (versie %2): %3 componentbestanden (%4 geïmporteerd, %5 ontbrekend, %6 mislukt), %7 subassemblages, %8 instanties geplaatst (%9 verborgen), %10 onderdrukt
+</translation>
+    </message>
+    <message>
+        <source>In Longer Board, a helix needs its turns</source>
+        <translation>bij In langere plank heeft een helix zijn windingen nodig</translation>
     </message>
     <message>
         <source>In a tight place the cut goes up to %1 % over the load set.</source>
@@ -81522,12 +83122,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Overzicht van de opdracht</translation>
     </message>
     <message>
+        <source>Keep as Placement: %1</source>
+        <translation>Als plaatsing behouden: %1</translation>
+    </message>
+    <message>
         <source>Largest force across the wind</source>
         <translation>Grootste kracht dwars op de wind</translation>
     </message>
     <message>
+        <source>Largest pressure</source>
+        <translation>Grootste druk</translation>
+    </message>
+    <message>
         <source>Largest stress</source>
         <translation>Grootste spanning</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Grootste uitrekking</translation>
     </message>
     <message>
         <source>Last posted</source>
@@ -81536,6 +83148,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide at X%4 Y%5. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
         <translation>Over voor een kleiner gereedschap: %1, te krap voor dit, in totaal %2 mm² bodem, de grootste tot %3 mm breed bij X%4 Y%5. Voeg hiervoor Adaptief ruimen met een kleiner gereedschap toe en vink Restbewerking aan.</translation>
+    </message>
+    <message>
+        <source>Left uncut: %1 so tight that the cut would go over the load. Clear them with a smaller tool.</source>
+        <translation>Niet bewerkt: %1, zo krap dat de snede de belasting zou overschrijden. Gebruik daar een kleiner gereedschap.</translation>
     </message>
     <message>
         <source>Left uncut: %1 too narrow for this tool to go down into and clear within its load. Clear them with a smaller tool.</source>
@@ -81548,6 +83164,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Letters %1 mm high run together with lines %2 mm wide: use a finer tool, less depth or larger letters.</source>
         <translation>Letters van %1 mm hoog lopen in elkaar over bij lijnen van %2 mm breed: gebruik een fijner gereedschap, minder diepte of grotere letters.</translation>
+    </message>
+    <message>
+        <source>Load case or step</source>
+        <translation>Belastingsgeval of stap</translation>
     </message>
     <message>
         <source>Lowest fatigue safety factor</source>
@@ -81568,6 +83188,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Manual G-code block</source>
         <translation>Handmatig G-codeblok</translation>
+    </message>
+    <message>
+        <source>Mate With is for a hub&apos;s keyway: pick the wall of its bore.</source>
+        <translation>Passend bij is voor de spiebaan van een naaf: kies de wand van zijn boring.</translation>
     </message>
     <message>
         <source>Material of the part is in the way inside a picked hole.</source>
@@ -81616,6 +83240,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>No setup to make a sheet of.</source>
         <translation>Geen opspanning om een blad van te maken.</translation>
+    </message>
+    <message>
+        <source>No standard key fits this keyway: the shortest key %1 wide is %2 mm long.</source>
+        <translation>Geen standaardspie past in deze spiebaan: de kortste spie met breedte %1 is %2 mm lang.</translation>
+    </message>
+    <message>
+        <source>Nominal stress, %1</source>
+        <translation>Nominale spanning, %1</translation>
+    </message>
+    <message>
+        <source>None: still air</source>
+        <translation>Geen: stilstaande lucht</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle goes in a home move, a probing move, a tool change command or a subprogram is not known.</source>
+        <translation>Niet alle bewegingen van de gereedschapswisselaar vóór %1 zijn gecontroleerd: het is niet bekend waar de spil heen gaat bij een beweging naar de thuispositie, een tastbeweging, een gereedschapswisselopdracht of een subprogramma.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is after manual G-code is not known.</source>
+        <translation>Niet alle bewegingen van de gereedschapswisselaar vóór %1 zijn gecontroleerd: het is niet bekend waar de spil is na handmatige G-code.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is at the start of the program is not known.</source>
+        <translation>Niet alle bewegingen van de gereedschapswisselaar vóór %1 zijn gecontroleerd: het is niet bekend waar de spil is aan het begin van het programma.</translation>
+    </message>
+    <message>
+        <source>Not checked against measured heat sinks of this size and warmth. The real temperatures can be different: leave room, and measure the real thing.</source>
+        <translation>Niet getoetst aan gemeten koellichamen van deze grootte en warmte. De werkelijke temperaturen kunnen anders zijn: houd een marge aan en meet aan het echte onderdeel.</translation>
     </message>
     <message>
         <source>Not checked: %1 is only a few cells thick, and its drag can come out far too high. Smaller cells help.</source>
@@ -81690,6 +83342,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Patroonnaam</translation>
     </message>
     <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Kies een vlak van de spiebaan van een as.</translation>
+    </message>
+    <message>
         <source>Plunge feed</source>
         <translation>Invalvoeding</translation>
     </message>
@@ -81706,12 +83362,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Voorboorposities zijn voor Adaptief ruimen in een freesopspanning.</translation>
     </message>
     <message>
+        <source>Pressing force</source>
+        <translation>Aandrukkracht</translation>
+    </message>
+    <message>
         <source>Program code</source>
         <translation>Controlecode van het programma</translation>
     </message>
     <message>
         <source>Program file</source>
         <translation>Programmabestand</translation>
+    </message>
+    <message>
+        <source>RMS acceleration</source>
+        <translation>RMS-versnelling</translation>
     </message>
     <message>
         <source>Range in X</source>
@@ -81726,12 +83390,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Bereik in Z</translation>
     </message>
     <message>
+        <source>Rayleigh number</source>
+        <translation>Rayleighgetal</translation>
+    </message>
+    <message>
         <source>Relief SingleLine CAD</source>
         <translation>Relief SingleLine CAD</translation>
     </message>
     <message>
         <source>Repeat Passes is at most 20.</source>
         <translation>Herhaalde gangen is maximaal 20.</translation>
+    </message>
+    <message>
+        <source>Replace Value has a placeholder these holes have no value for: a pitch circle needs three or more holes on one circle, an angle even spacing on it</source>
+        <translation>Waarde vervangen bevat een plaatsaanduiding waarvoor deze gaten geen waarde hebben: een steekcirkel vereist drie of meer gaten op één cirkel, een hoek een gelijkmatige verdeling daarop</translation>
     </message>
     <message>
         <source>Rest Machining: no operation comes before this one, so the whole area is cleared.</source>
@@ -81758,6 +83430,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Veilige hoogte</translation>
     </message>
     <message>
+        <source>Safety factor</source>
+        <translation>Veiligheidsfactor</translation>
+    </message>
+    <message>
         <source>Safety factor against yielding</source>
         <translation>Veiligheidsfactor tegen vloeien</translation>
     </message>
@@ -81768,6 +83444,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Seen from the front right</source>
         <translation>Van rechtsvoor gezien</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Spuitmondtoewijzingen instellen</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments of %1</source>
+        <translation>Spuitmondtoewijzingen van %1 instellen</translation>
     </message>
     <message>
         <source>Set Print Appearance of</source>
@@ -81794,6 +83478,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Meerdere belastingscycli tellen alsof ze elkaar afwisselen: van de hoogste spanning van de ene naar de laagste van een andere is ook een cyclus. Waar ze nooit op elkaar volgen, gaat het onderdeel langer mee dan vermeld.</translation>
     </message>
     <message>
+        <source>Shaken at random, without a yield strength to compare with</source>
+        <translation>Willekeurige trilling, zonder vloeigrens om mee te vergelijken</translation>
+    </message>
+    <message>
+        <source>Shaken by</source>
+        <translation>Excitatie door</translation>
+    </message>
+    <message>
+        <source>Share of the mass along X, Y, Z</source>
+        <translation>Aandeel van de massa langs X, Y, Z</translation>
+    </message>
+    <message>
         <source>Sheet Part</source>
         <translation>Plaatdeel</translation>
     </message>
@@ -81812,6 +83508,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Snapping to the geometry</source>
         <translation>Aansluiten op de geometrie</translation>
+    </message>
+    <message>
+        <source>Some gaps, such as those between fins, are narrower than four cells, so the air in them comes out slower or faster than it is. Smaller cells help.</source>
+        <translation>Sommige spleten, zoals die tussen koelribben, zijn smaller dan vier cellen, dus de lucht erin komt langzamer of sneller uit dan ze is. Kleinere cellen helpen.</translation>
     </message>
     <message>
         <source>Something stands inside a picked circle: clear round it with a Pocket.</source>
@@ -81850,16 +83550,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Afmetingen ruw materiaal</translation>
     </message>
     <message>
+        <source>Stock that no operation of this setup has cut before it stands over %1 of its path, higher than the break is deep: the tool goes into it at the full feed. Clear the faces beside the edges first, or choose the part as it is now as the setup&apos;s stock.</source>
+        <translation>Over %1 van de baan staat ruw materiaal dat geen eerdere bewerking van deze opspanning heeft weggenomen, hoger dan de randbreking diep is: het gereedschap gaat er met de volle aanzet in. Ruim eerst de vlakken naast de randen uit, of kies het onderdeel zoals het nu is als ruw materiaal van de opspanning.</translation>
+    </message>
+    <message>
         <source>Stock to leave</source>
         <translation>Overmaat</translation>
+    </message>
+    <message>
+        <source>Surfaces radiate to the surroundings as far as they see them. Warm bodies do not radiate to each other, nor to the inside of a case.</source>
+        <translation>Oppervlakken stralen uit naar de omgeving voor zover ze die zien. Warme volumes stralen niet naar elkaar en ook niet naar de binnenkant van een behuizing.</translation>
+    </message>
+    <message>
+        <source>Surrounding air</source>
+        <translation>Omringende lucht</translation>
     </message>
     <message>
         <source>T%1 Ø%2 %3, %4 flutes, %5 mm flutes, %6 mm out</source>
         <translation>T%1 Ø%2 %3, %4 snijkanten, snijlengte %5 mm, uitsteeklengte %6 mm</translation>
     </message>
     <message>
+        <source>Taper Edges on a surface extrusion of curves</source>
+        <translation>Tapse randen bij een oppervlakextrusie van curven</translation>
+    </message>
+    <message>
         <source>Tapping cuts with a tap: choose a tap as the tool.</source>
         <translation>Draadtappen gebeurt met een tap: kies een tap als gereedschap.</translation>
+    </message>
+    <message>
+        <source>Tapping needs a spindle speed of at least one turn a minute.</source>
+        <translation>Tappen vereist een spiltoerental van ten minste één omwenteling per minuut.</translation>
     </message>
     <message>
         <source>Tapping needs a spindle speed: the feed is the speed times the pitch.</source>
@@ -81990,6 +83710,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>De V-graveerbewerking waarvoor wordt uitgeruimd is verwijderd: kies een andere.</translation>
     </message>
     <message>
+        <source>The V-Carve&apos;s tolerance must be from %1 to %2 mm.</source>
+        <translation>De tolerantie van het V-graveren moet van %1 tot %2 mm liggen.</translation>
+    </message>
+    <message>
         <source>The V-Carve&apos;s tool is not in the machine&apos;s tool library.</source>
         <translation>Het gereedschap van de V-graveerbewerking staat niet in de gereedschapsbibliotheek van de machine.</translation>
     </message>
@@ -82000,6 +83724,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The V-bit&apos;s flat tip is %1 mm wide: it cuts no line %2 mm wide. Make the Line Width larger or use a finer V-bit.</source>
         <translation>De vlakke punt van de V-frees is %1 mm breed: hij snijdt geen lijn van %2 mm breed. Maak de Lijnbreedte groter of gebruik een fijnere V-frees.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s density, viscosity and conductivity are those of the surrounding air. Its lift follows its temperature.</source>
+        <translation>De dichtheid, viscositeit en geleidbaarheid van de lucht zijn die van de omringende lucht. De opwaartse kracht volgt de temperatuur.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s small eddies are followed only as far as the cells show them. In a fast wind or behind a fan the real cooling is often better.</source>
+        <translation>De kleine wervels van de lucht worden alleen gevolgd voor zover de cellen ze tonen. In een harde wind of achter een ventilator is de werkelijke koeling vaak beter.</translation>
     </message>
     <message>
         <source>The allowance leaves nothing of the thread to cut: make it smaller.</source>
@@ -82016,6 +83748,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.</source>
         <translation>De achterrand van de bladen is dik. De rand die het dichtst bij het dikste deel van de bladen ligt, geldt als de voorrand: controleer in welke richting de propeller draait.</translation>
+    </message>
+    <message>
+        <source>The bodies are more than 120 °C warmer than the air. The air&apos;s own changes with its temperature are left out, so the temperatures are rough.</source>
+        <translation>De volumes zijn meer dan 120 °C warmer dan de lucht. De veranderingen van de lucht zelf met de temperatuur zijn weggelaten, dus de temperaturen zijn ruwe schattingen.</translation>
+    </message>
+    <message>
+        <source>The bodies behave linearly: twice the shaking gives twice the movement and the stress. Contacts are bonded, and nothing yields, rattles or slides.</source>
+        <translation>De volumes gedragen zich lineair: twee keer de excitatie geeft twee keer de beweging en de spanning. Contacten zijn verlijmd, en niets vloeit, rammelt of schuift.</translation>
+    </message>
+    <message>
+        <source>The bodies give off more than 1 % more or less heat than is made in them: the temperatures had not settled.</source>
+        <translation>De volumes geven meer dan 1 % meer of minder warmte af dan erin wordt opgewekt: de temperaturen waren nog niet stabiel.</translation>
     </message>
     <message>
         <source>The bottom must be below the retract height.</source>
@@ -82038,8 +83782,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Het uitruimgereedschap is te groot voor elke vlakke bodem van de V-graveerbewerking: kies een kleinere eindfrees of stel een grotere Diepte vlakke bodem in.</translation>
     </message>
     <message>
+        <source>The computation was canceled.</source>
+        <translation>De berekening is geannuleerd.</translation>
+    </message>
+    <message>
         <source>The curves end at half and at 1.25 times the best flow; beyond that the method does not hold. Toward half the best flow the measured head was up to 20 % lower than the curve on three of the pumps.</source>
         <translation>De krommen eindigen bij de helft en bij 1.25 keer het beste debiet; daarbuiten geldt de methode niet. Richting de helft van het beste debiet was de gemeten opvoerhoogte bij drie van de pompen tot 20 % lager dan de kromme.</translation>
+    </message>
+    <message>
+        <source>The damping is what you give. At a natural frequency the result follows it directly: half the damping doubles the movement and the stress. Measure it, or take the low end of what is usual.</source>
+        <translation>De demping is wat u opgeeft. Bij een eigenfrequentie volgt het resultaat haar rechtstreeks: de helft van de demping verdubbelt de beweging en de spanning. Meet haar, of neem de ondergrens van wat gebruikelijk is.</translation>
     </message>
     <message>
         <source>The designs in this library are licensed under %1.
@@ -82114,6 +83866,34 @@ De tekst van de licentie: %2
         <translation>De kracht dwars op de wind schommelt, te langzaam of te ongelijkmatig om te zeggen hoe vaak. De volumes kunnen toch trillen.</translation>
     </message>
     <message>
+        <source>The groove is %1 mm from the bore&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>De groef ligt %1 mm van het uiteinde van de boring: %2 vraagt ten minste %3 mm.</translation>
+    </message>
+    <message>
+        <source>The groove is %1 mm from the shaft&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>De groef ligt %1 mm van het uiteinde van de as: %2 vraagt ten minste %3 mm.</translation>
+    </message>
+    <message>
+        <source>The groove runs past the end of the face: the face is %1 mm long, the groove ends at %2 mm.</source>
+        <translation>De groef loopt voorbij het uiteinde van het vlak: het vlak is %1 mm lang, de groef eindigt op %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove starts before the end of the face: it is %1 mm wide and its far side is %2 mm from the end.</source>
+        <translation>De groef begint vóór het uiteinde van het vlak: ze is %1 mm breed en haar verre zijde ligt %2 mm van het uiteinde.</translation>
+    </message>
+    <message>
+        <source>The groove starts past the end of the face: the face is %1 mm long, the groove starts at %2 mm.</source>
+        <translation>De groef begint voorbij het uiteinde van het vlak: het vlak is %1 mm lang, de groef begint op %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not below the shaft&apos;s surface of %2 mm.</source>
+        <translation>De bodem van de groef, met diameter %1 mm, ligt niet onder het asoppervlak van %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not outside the bore&apos;s surface of %2 mm.</source>
+        <translation>De bodem van de groef, met diameter %1 mm, ligt niet buiten het boringoppervlak van %2 mm.</translation>
+    </message>
+    <message>
         <source>The helical bore has no holes.</source>
         <translation>De bewerking Helixfrezen heeft geen gaten.</translation>
     </message>
@@ -82142,8 +83922,40 @@ De tekst van de licentie: %2
         <translation>De diepte van het gat moet boven nul zijn.</translation>
     </message>
     <message>
+        <source>The hole&apos;s diameter is not known, so the size stays: click the hole&apos;s rim or choose the size.</source>
+        <translation>De diameter van het gat is niet bekend, dus de grootte blijft: klik op de rand van het gat of kies de grootte.</translation>
+    </message>
+    <message>
         <source>The holes go %1 mm deep from Z%2, past the tool&apos;s %3 mm flutes: check the chips clear and the holder keeps off the part.</source>
         <translation>De gaten gaan %1 mm diep vanaf Z%2, voorbij de snijlengte van %3 mm van het gereedschap: controleer of de spanen weg kunnen en of de houder vrij blijft van het onderdeel.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for bores over %2 mm up to %3 mm: this bore is %4 mm.</source>
+        <translation>De spie met breedte %1 is voor boringen van meer dan %2 mm tot en met %3 mm: deze boring is %4 mm.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for shafts over %2 mm up to %3 mm: this shaft is %4 mm.</source>
+        <translation>De spie met breedte %1 is voor assen van meer dan %2 mm tot en met %3 mm: deze as is %4 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway is too short for its round ends: it is %1 mm long and %2 mm wide.</source>
+        <translation>De spiebaan is te kort voor haar ronde uiteinden: ze is %1 mm lang en %2 mm breed.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm deep, reaches the middle of the shaft.</source>
+        <translation>De spiebaan, %1 mm diep, reikt tot het midden van de as.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the bore of %2 mm.</source>
+        <translation>De spiebaan, %1 mm breed, is breder dan de boring van %2 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the shaft of %2 mm.</source>
+        <translation>De spiebaan, %1 mm breed, is breder dan de as van %2 mm.</translation>
+    </message>
+    <message>
+        <source>The largest stress of %1 may read too high and the safety factor too low: an element there is nearly flat. Give that place a local size.</source>
+        <translation>De grootste spanning van %1 kan te hoog en de veiligheidsfactor te laag uitkomen: een element daar is bijna plat. Geef die plek een lokale grootte.</translation>
     </message>
     <message>
         <source>The layout&apos;s margin must not be negative.</source>
@@ -82186,6 +83998,10 @@ De tekst van de licentie: %2
         <translation>De minimale randhoek moet groter zijn dan 0 en kleiner dan 180 graden.</translation>
     </message>
     <message>
+        <source>The modeled thread&apos;s own diameters leave more material than its size has, so its overlap is not excused.</source>
+        <translation>De eigen diameters van de gemodelleerde schroefdraad laten meer materiaal staan dan bij zijn maat hoort; de overlapping wordt daarom niet als bedoeld weggelaten.</translation>
+    </message>
+    <message>
         <source>The number of passes must be 1 to 100.</source>
         <translation>Het aantal gangen moet 1 tot 100 zijn.</translation>
     </message>
@@ -82220,6 +84036,14 @@ De tekst van de licentie: %2
     <message>
         <source>The operation&apos;s speeds cannot be read.</source>
         <translation>De snelheden van de bewerking kunnen niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>The outside end reaches the bottom of the inside thread. Give a larger Gap or use a shorter thread.</source>
+        <translation>Het uitwendige uiteinde raakt de bodem van de inwendige schroefdraad. Geef een grotere Spleet op of gebruik een kortere schroefdraad.</translation>
+    </message>
+    <message>
+        <source>The overlap at the countersink or chamfer of a thread is listed: how far the thread runs into it could not be measured.</source>
+        <translation>De overlapping bij de verzinking of afschuining van een schroefdraad is vermeld: hoe ver de schroefdraad erin doorloopt, kon niet worden gemeten.</translation>
     </message>
     <message>
         <source>The overlap of %1 could not be computed: they are not known to be clear of each other.</source>
@@ -82298,6 +84122,10 @@ De tekst van de licentie: %2
         <translation>De voorboorpositie bij X%1 Y%2 wordt niet gebruikt: %3.</translation>
     </message>
     <message>
+        <source>The profile of one of these threads is not known.</source>
+        <translation>Het profiel van een van deze schroefdraden is niet bekend.</translation>
+    </message>
+    <message>
         <source>The program probes the work zero first</source>
         <translation>Het programma tast eerst het werknulpunt</translation>
     </message>
@@ -82308,6 +84136,22 @@ De tekst van de licentie: %2
     <message>
         <source>The ramp feed must be more than zero.</source>
         <translation>De hellingvoeding moet meer dan nul zijn.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm bore: this bore is %3 mm.</source>
+        <translation>De ring van grootte %1 is voor een boring van %2 mm: deze boring is %3 mm.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm shaft: this shaft is %3 mm.</source>
+        <translation>De ring van grootte %1 is voor een as van %2 mm: deze as is %3 mm.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for shafts of %2 mm to %3 mm: this shaft is %4 mm.</source>
+        <translation>De ring van grootte %1 is voor assen van %2 mm tot %3 mm: deze as is %4 mm.</translation>
+    </message>
+    <message>
+        <source>The rubber&apos;s values cannot be used: %1</source>
+        <translation>De waarden van het rubber kunnen niet worden gebruikt: %1</translation>
     </message>
     <message>
         <source>The safety factor does not cover %1: the material gives no yield strength.</source>
@@ -82324,6 +84168,10 @@ De tekst van de licentie: %2
     <message>
         <source>The shaft power at the best flow came out between a third too low and a quarter too high, and it still grows at larger flows. Choose a motor with room for both.</source>
         <translation>Het asvermogen bij het beste debiet kwam uit tussen een derde te laag en een kwart te hoog, en het stijgt nog bij grotere debieten. Kies een motor met ruimte voor beide.</translation>
+    </message>
+    <message>
+        <source>The shaking is steady: each frequency lasts until the movement no longer grows. A quick run through the range, a start or a single shock gives less or something else.</source>
+        <translation>De excitatie is stationair: elke frequentie duurt tot de beweging niet meer groeit. Een snelle doorloop van het bereik, een start of een enkele schok geeft minder of iets anders.</translation>
     </message>
     <message>
         <source>The smallest rounded faces of %1 have fewer elements than Elements per 90° asks for. A peak stress there may read too low. Give those faces a local size.</source>
@@ -82382,12 +84230,44 @@ De tekst van de licentie: %2
         <translation>De overmaat neemt alle ruimte naast het gereedschap in een gat in: maak ze kleiner of kies een smaller gereedschap.</translation>
     </message>
     <message>
+        <source>The stress is the largest at %1 Hz, a natural frequency (mode %2)</source>
+        <translation>De spanning is het grootst bij %1 Hz, een eigenfrequentie (modus %2)</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, away from a natural frequency</source>
+        <translation>De spanning is het grootst bij %1 Hz, niet bij een eigenfrequentie</translation>
+    </message>
+    <message>
+        <source>The stress is the swinging part only. Add the stress of the steady loads, such as weight and bolts, from a static study.</source>
+        <translation>De spanning is alleen het wisselende deel. Tel de spanning van de constante belastingen, zoals gewicht en bouten, uit een statische studie erbij op.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends. Raise the highest frequency to see how large it gets.</source>
+        <translation>De spanning groeit nog waar het bereik eindigt. Verhoog de hoogste frequentie om te zien hoe groot ze wordt.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends: mode %1 is above it, at %2 Hz. Raise the highest frequency to see how large it gets.</source>
+        <translation>De spanning groeit nog waar het bereik eindigt: modus %1 ligt erboven, bij %2 Hz. Verhoog de hoogste frequentie om te zien hoe groot ze wordt.</translation>
+    </message>
+    <message>
+        <source>The surroundings, such as walls and a table, have the air&apos;s temperature, and nothing stands near the bodies but what the study has.</source>
+        <translation>De omgeving, zoals wanden en een tafel, heeft de temperatuur van de lucht, en er staat niets bij de volumes behalve wat de studie bevat.</translation>
+    </message>
+    <message>
         <source>The tap is as wide as the stock.</source>
         <translation>De tap is even breed als het ruwe materiaal.</translation>
     </message>
     <message>
+        <source>The tap starts %1 mm above the hole. A rigid tap needs about %2 mm, three of its pitches, to get in step with the spindle: raise the Retract Height.</source>
+        <translation>De tap begint %1 mm boven het gat. Een starre tap heeft ongeveer %2 mm nodig, drie keer zijn spoed, om gelijk te lopen met de spil: verhoog Terugtrekhoogte.</translation>
+    </message>
+    <message>
         <source>The tap stops three pitches above the blind bottom, as a rigid tap runs on past its Bottom.</source>
         <translation>De tap stopt drie keer de spoed boven de blinde bodem, omdat een tap bij star draadtappen voorbij Onder doorloopt.</translation>
+    </message>
+    <message>
+        <source>The temperatures are those that settle in the end. How long the warming takes is not told.</source>
+        <translation>De temperaturen zijn die welke zich uiteindelijk instellen. Hoelang het opwarmen duurt, wordt niet vermeld.</translation>
     </message>
     <message>
         <source>The template %1</source>
@@ -82442,12 +84322,20 @@ De tekst van de licentie: %2
         <translation>De dikte van de plaatdelen op laag %1</translation>
     </message>
     <message>
+        <source>The thread does not fit here: it is made for another diameter. Choose a size that fits.</source>
+        <translation>De schroefdraad past hier niet: hij is voor een andere diameter gemaakt. Kies een grootte die past.</translation>
+    </message>
+    <message>
         <source>The thread has too many turns: check its pitch and how deep it goes.</source>
         <translation>De schroefdraad heeft te veel windingen: controleer de spoed en de diepte.</translation>
     </message>
     <message>
         <source>The thread is as deep as the boss is thick: check its diameter and depth.</source>
         <translation>De schroefdraad is even diep als de nok dik is: controleer de diameter en de diepte.</translation>
+    </message>
+    <message>
+        <source>The thread mill goes into the hole with only %1 mm to spare across: a hole drilled a little too small or out of its place would hold it. Check the hole first, or choose a narrower thread mill.</source>
+        <translation>De draadfrees gaat het gat in met maar %1 mm speling in de breedte: een gat dat iets te klein of niet op zijn plaats is geboord, zou hem vastklemmen. Controleer eerst het gat of kies een smallere draadfrees.</translation>
     </message>
     <message>
         <source>The thread mill has no room to go round in the thread&apos;s hole: choose a narrower one.</source>
@@ -82502,6 +84390,26 @@ De tekst van de licentie: %2
         <translation>De spoed van de schroefdraad moet groter zijn dan nul.</translation>
     </message>
     <message>
+        <source>The threaded end no longer goes in: the gap is larger than its length. Give a smaller Gap.</source>
+        <translation>Het uiteinde met schroefdraad gaat er niet meer in: de spleet is groter dan de lengte ervan. Geef een kleinere Spleet op.</translation>
+    </message>
+    <message>
+        <source>The threaded end reaches the bottom of the hole. Give a larger Gap or choose a deeper hole.</source>
+        <translation>Het uiteinde met schroefdraad raakt de bodem van het gat. Geef een grotere Spleet op of kies een dieper gat.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the outside thread begins past the end of the inside thread. Give a larger Gap.</source>
+        <translation>De schroefdraden raken elkaar niet: de uitwendige schroefdraad begint voorbij het einde van de inwendige. Geef een grotere Spleet op.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the two ends point the same way. Turn Flip on or off.</source>
+        <translation>De schroefdraden raken elkaar niet: de twee uiteinden wijzen dezelfde kant op. Zet Omkeren aan of uit.</translation>
+    </message>
+    <message>
+        <source>The threads no longer meet: the gap is larger than the length they share. Give a smaller Gap.</source>
+        <translation>De schroefdraden raken elkaar niet meer: de spleet is groter dan de lengte die ze delen. Geef een kleinere Spleet op.</translation>
+    </message>
+    <message>
         <source>The throat area is far from the %1 mm² that suits this impeller. Check that it is the volute&apos;s smallest section.</source>
         <translation>De keeloppervlakte ligt ver van de %1 mm² die bij deze waaier past. Controleer of dit de kleinste doorsnede van het slakkenhuis is.</translation>
     </message>
@@ -82512,6 +84420,14 @@ De tekst van de licentie: %2
     <message>
         <source>The tip offset must be zero or more.</source>
         <translation>De puntoffset moet nul of meer zijn.</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: %1</source>
+        <translation>De bewegingen van de gereedschapswisselaar zijn niet gecontroleerd: %1</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: set the work zero&apos;s machine position in the setup to check them.</source>
+        <translation>De bewegingen van de gereedschapswisselaar zijn niet gecontroleerd: stel in de opspanning de machinepositie van het werknulpunt in om ze te controleren.</translation>
     </message>
     <message>
         <source>The tool comes out at the rapid with the spindle turning, which can mark the bore&apos;s wall. Boring comes out at the feed.</source>
@@ -82538,6 +84454,10 @@ De tekst van de licentie: %2
         <translation>De kop van het gereedschap heeft geen vlak deel om de bodem van het gat uit te ruimen: kies een vlakke vingerfrees of een kleinere hoekradius.</translation>
     </message>
     <message>
+        <source>The tool&apos;s shank is wider than its cutter: along %1 mm of the cut it would touch the part, so the tool keeps off and leaves material there. A tool with a longer neck or a thinner shank gets closer.</source>
+        <translation>De schacht van het gereedschap is breder dan de snijkant: over %1 mm van de snede zou hij het onderdeel raken, dus blijft het gereedschap op afstand en laat het daar materiaal staan. Een gereedschap met een langere hals of een dunnere schacht komt dichterbij.</translation>
+    </message>
+    <message>
         <source>The tool&apos;s tip must be narrower than the tool and its angle between 0 and 180 degrees.</source>
         <translation>De punt van het gereedschap moet smaller zijn dan het gereedschap en de hoek moet tussen 0 en 180 graden liggen.</translation>
     </message>
@@ -82548,6 +84468,10 @@ De tekst van de licentie: %2
     <message>
         <source>The trace cuts nothing: its lines lie at its Top or over it. Give an Axial Offset below 0, a Line Width or a Bottom.</source>
         <translation>Het lijnfrezen snijdt niets: de lijnen liggen op de hoogte van Boven of erboven. Geef een Axiale offset kleiner dan 0, een Lijnbreedte of een waarde voor Onder op.</translation>
+    </message>
+    <message>
+        <source>The trace cuts through the stock. To cut into the stock&apos;s top from lines at its foot, give a Bottom.</source>
+        <translation>Het lijnfrezen gaat door het ruwe materiaal heen. Geef Onder op om de bovenkant van het ruwe materiaal te frezen langs lijnen aan de onderkant.</translation>
     </message>
     <message>
         <source>The trace goes %1 mm deep below its Top, but the tool&apos;s flutes are %2 mm long: its shank can rub.</source>
@@ -82562,6 +84486,22 @@ De tekst van de licentie: %2
         <translation>Het lijnfrezen heeft geen lijnen: kies schetscurven, randen, vlakken, profielen, een schets of een tekst.</translation>
     </message>
     <message>
+        <source>The two threads do not fit together: one is right-handed and the other left-handed.</source>
+        <translation>De twee schroefdraden passen niet op elkaar: de ene is rechts en de andere links.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their numbers of starts differ.</source>
+        <translation>De twee schroefdraden passen niet op elkaar: ze hebben een verschillend aantal gangen.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their pitches differ. Choose parts of the same pitch.</source>
+        <translation>De twee schroefdraden passen niet op elkaar: ze hebben een verschillende spoed. Kies onderdelen met dezelfde spoed.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their sizes or profiles differ. Choose parts of the same thread size.</source>
+        <translation>De twee schroefdraden passen niet op elkaar: hun maten of profielen verschillen. Kies onderdelen met dezelfde schroefdraadmaat.</translation>
+    </message>
+    <message>
         <source>The wing is swept and has no tailplane. A real one balances at less lift than told here, so it flies up to about 30 % faster or needs its elevator turned up: test it with elevator travel to spare.</source>
         <translation>De vleugel heeft pijlstelling en geen horizontaal staartvlak. Een echte is in evenwicht bij minder lift dan hier vermeld, dus vliegt hij tot ongeveer 30 % sneller of heeft hij het hoogteroer omhoog nodig: test hem met uitslag van het hoogteroer over.</translation>
     </message>
@@ -82570,8 +84510,16 @@ De tekst van de licentie: %2
         <translation>De schacht van Ø%1 past niet in het gat van Ø%2, en de onderkant van de schroefdraad ligt %3 mm diep, voorbij de %4 mm tanden en hals van het gereedschap: kies een draadfrees met een langere hals of een dunnere schacht.</translation>
     </message>
     <message>
+        <source>The Ø%1 shank is wider than the Ø%2 thread mill, and the thread&apos;s bottom is %3 mm deep, past the tool&apos;s %4 mm of teeth and neck: the shank would cut into the thread. Choose a thread mill with a longer neck or a thinner shank.</source>
+        <translation>De schacht van Ø%1 is breder dan de draadfrees van Ø%2, en de onderkant van de schroefdraad ligt %3 mm diep, voorbij de %4 mm tanden en hals van het gereedschap: de schacht zou in de schroefdraad snijden. Kies een draadfrees met een langere hals of een dunnere schacht.</translation>
+    </message>
+    <message>
         <source>The Ø%1 thread mill does not go into the Ø%2 hole: choose a narrower one.</source>
         <translation>De draadfrees van Ø%1 past niet in het gat van Ø%2: kies een smallere.</translation>
+    </message>
+    <message>
+        <source>Thermal resistance</source>
+        <translation>Thermische weerstand</translation>
     </message>
     <message>
         <source>This cut takes about %1 kW and the machine&apos;s spindle power is not given: check your spindle gives it, or give its power in Edit Machine to have the cut held to it.</source>
@@ -82618,6 +84566,70 @@ De tekst van de licentie: %2
         <translation>Draadfrezen snijdt met een draadfrees: kies er een als gereedschap.</translation>
     </message>
     <message>
+        <source>Thread mismatch: %1 in %2: %3</source>
+        <translation>Niet-passende schroefdraden: %1 in %2: %3</translation>
+    </message>
+    <message>
+        <source>Threaded joints: %1</source>
+        <translation>Schroefdraadverbindingen: %1</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a body with a thread is placed scaled.</source>
+        <translation>Schroefdraden zijn niet vergeleken: een volume met schroefdraad is geschaald geplaatst.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a modeled thread of these bodies could not be measured.</source>
+        <translation>Schroefdraden zijn niet vergeleken: een gemodelleerde schroefdraad van deze volumes kon niet worden gemeten.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a pattern made a modeled thread of these bodies at another size.</source>
+        <translation>Schroefdraden zijn niet vergeleken: een patroon heeft een gemodelleerde schroefdraad van deze volumes in een andere grootte gemaakt.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a thread of these bodies could not be built. Repair it in the timeline.</source>
+        <translation>Schroefdraden zijn niet vergeleken: een schroefdraad van deze volumes kon niet worden gemaakt. Herstel hem in de tijdlijn.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the face of a thread of these bodies cannot be found. Choose the thread&apos;s face again.</source>
+        <translation>Schroefdraden zijn niet vergeleken: het vlak van een schroefdraad van deze volumes is niet te vinden. Kies het vlak van de schroefdraad opnieuw.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a linked design are not known yet. Use Update Link.</source>
+        <translation>Schroefdraden zijn niet vergeleken: de schroefdraden van een gekoppeld ontwerp zijn nog niet bekend. Gebruik Link bijwerken.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a part made with options could not be read.</source>
+        <translation>Schroefdraden zijn niet vergeleken: de schroefdraden van een onderdeel met opties konden niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>Threads were not taken off the overlap: it could not be split reliably. The whole overlap is listed.</source>
+        <translation>Schroefdraden zijn niet van de overlap afgetrokken: die kon niet betrouwbaar worden gesplitst. De hele overlap wordt vermeld.</translation>
+    </message>
+    <message>
+        <source>Three times the RMS</source>
+        <translation>Driemaal de RMS</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress</source>
+        <translation>Driemaal de RMS-spanning</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress is %1 % of the yield strength</source>
+        <translation>Driemaal de RMS-spanning is %1 % van de vloeigrens</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Kaart van de tijdlijn ingeklapt</translation>
+    </message>
+    <message>
+        <source>To other bodies</source>
+        <translation>Naar andere volumes</translation>
+    </message>
+    <message>
+        <source>To the air</source>
+        <translation>Naar de lucht</translation>
+    </message>
+    <message>
         <source>Too shallow to tap three pitches above its blind bottom: not tapped. Set Tap Clear of Blind Bottom to what your spindle needs.</source>
         <translation>Te ondiep om drie keer de spoed boven de blinde bodem te tappen: niet getapt. Stel Afstand van tap tot bodem van blind gat in op wat uw spindel nodig heeft.</translation>
     </message>
@@ -82656,10 +84668,6 @@ De tekst van de licentie: %2
     <message>
         <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. %6</source>
         <translation>Gereedschap %1 zou in ongeboord materiaal snijden bij X%2 Y%3: het ruwe materiaal ligt daar op Z%4, het gereedschap gaat tot Z%5. %6</translation>
-    </message>
-    <message>
-        <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. Drill Ø%6 below Z%7 first, in an earlier operation of this setup.</source>
-        <translation>Gereedschap %1 zou in ongeboord materiaal snijden bij X%2 Y%3: het ruwe materiaal ligt daar op Z%4, het gereedschap gaat tot Z%5. Boor eerst Ø%6 tot onder Z%7, in een eerdere bewerking van deze opspanning.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s pitch must be above zero and below its diameter.</source>
@@ -82742,8 +84750,8 @@ De tekst van de licentie: %2
         <translation>Verenigde Staten</translation>
     </message>
     <message>
-        <source>Use it in your designs, also in paid work, and share the designs that contain it; do not pass on the library or its components on their own.</source>
-        <translation>Gebruik de bibliotheek in je ontwerpen, ook in betaald werk, en deel de ontwerpen die er iets uit bevatten; geef de bibliotheek of de componenten ervan niet los door.</translation>
+        <source>Up to %1 mm of metal stays on %2 too small for a level of its own. Tick Fine Stepdown to take it down in steps, or clear it before the finishing.</source>
+        <translation>Tot %1 mm materiaal blijft staan op bodems die te klein zijn voor een eigen niveau (%2). Vink Fijne stapdiepte aan om het in stappen weg te nemen, of ruim het uit vóór het nabewerken.</translation>
     </message>
     <message>
         <source>Used by</source>
@@ -82762,6 +84770,22 @@ De tekst van de licentie: %2
         <translation>Leverancier en onderdeelnummer</translation>
     </message>
     <message>
+        <source>Vibration: how strongly the bodies shake over a range of frequencies, by their modes</source>
+        <translation>Trilling: hoe sterk de volumes trillen over een frequentiebereik, op basis van hun modi</translation>
+    </message>
+    <message>
+        <source>Walls and gaps thinner than the cells are not seen as they are.</source>
+        <translation>Wanden en spleten die dunner zijn dan de cellen, worden niet gezien zoals ze zijn.</translation>
+    </message>
+    <message>
+        <source>What it does</source>
+        <translation>Wat het doet</translation>
+    </message>
+    <message>
+        <source>Width and Height describe a flat bend: set the kerf angle to 0 or describe the helix</source>
+        <translation>Breedte en Hoogte beschrijven een platte buiging: stel de zaaghoek in op 0 of beschrijf de helix</translation>
+    </message>
+    <message>
         <source>With fixed places, each copy of each part has one place.</source>
         <translation>Met vaste plaatsen heeft elke kopie van elk deel één plaats.</translation>
     </message>
@@ -82778,6 +84802,10 @@ De tekst van de licentie: %2
         <translation>Tasten van het werknulpunt</translation>
     </message>
     <message>
+        <source>Would delete %1</source>
+        <translation>Zou %1 verwijderen</translation>
+    </message>
+    <message>
         <source>XT data of modeler version %1, which this import does not read (%2)</source>
         <translation>XT-gegevens van modelerversie %1, die deze import niet leest (%2)</translation>
     </message>
@@ -82786,12 +84814,40 @@ De tekst van de licentie: %2
         <translation>XY-bereik</translation>
     </message>
     <message>
+        <source>Your daily download allowance is used up. It starts again at midnight UTC.</source>
+        <translation>Uw dagelijkse downloadtegoed is op. Het begint opnieuw om middernacht UTC.</translation>
+    </message>
+    <message>
         <source>Your library has a template named %1: replace it, or give this one another name.</source>
         <translation>Uw bibliotheek heeft al een sjabloon met de naam %1: vervang het of geef dit een andere naam.</translation>
     </message>
     <message>
         <source>Your library has no template %1.</source>
         <translation>Uw bibliotheek heeft geen sjabloon %1.</translation>
+    </message>
+    <message>
+        <source>`bodies` goes with `linked` in the threads query</source>
+        <translation>`bodies` hoort bij `linked` in de query threads</translation>
+    </message>
+    <message>
+        <source>`entries` places the marker for good: leave out `temporary`, `hold_results` and `hold_placements`</source>
+        <translation>`entries` plaatst de markering blijvend: laat `temporary`, `hold_results` en `hold_placements` weg</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: it goes with `library`</source>
+        <translation>`modeled_threads` is een keuze voor bibliotheekcomponenten: het hoort bij `library`</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: the threads of a design file are changed in the file</source>
+        <translation>`modeled_threads` is een keuze voor bibliotheekcomponenten: de schroefdraden van een ontwerpbestand worden in het bestand gewijzigd</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no %2 thread (a shaft&apos;s is outside, a hole&apos;s inside)</source>
+        <translation>een %1-frame heeft geen %2-schroefdraad (die van een as is uitwendig, die van een gat inwendig)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no groove (a face&apos;s, a hole&apos;s or a shaft&apos;s)</source>
+        <translation>een %1-frame heeft geen groef (die heeft alleen een vlak, een gat of een as)</translation>
     </message>
     <message>
         <source>a CMYK JPEG image cannot be read</source>
@@ -82822,20 +84878,132 @@ De tekst van de licentie: %2
         <translation>een Pro- of Enterprise-abonnement</translation>
     </message>
     <message>
+        <source>a Shore A hardness gives only one constant: take the neo-Hookean law</source>
+        <translation>een Shore A-hardheid geeft maar één constante: neem de neo-Hooke-wet</translation>
+    </message>
+    <message>
+        <source>a body does not enclose a volume: only solid bodies are cooled</source>
+        <translation>een volume omsluit geen ruimte: alleen vaste volumes worden gekoeld</translation>
+    </message>
+    <message>
+        <source>a body has two emissivities</source>
+        <translation>een volume heeft twee emissiecoëfficiënten</translation>
+    </message>
+    <message>
+        <source>a body is heated in an unknown way</source>
+        <translation>een volume wordt op een onbekende manier verwarmd</translation>
+    </message>
+    <message>
+        <source>a body is heated twice</source>
+        <translation>een volume wordt tweemaal verwarmd</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too</source>
+        <translation>een volume is van rubber en kan niet ook plastisch zijn</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>een volume is van rubber en kan niet ook plastisch zijn: haal het uit de plastische volumes</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements</source>
+        <translation>een volume is van rubber, en dat vraagt grote verplaatsingen</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements: turn them on</source>
+        <translation>een volume is van rubber, en dat vraagt grote verplaatsingen: schakel ze in</translation>
+    </message>
+    <message>
         <source>a body of the part is placed by a move: not translated yet</source>
         <translation>een volume van het onderdeel is met een verplaatsing geplaatst: nog niet omgezet</translation>
+    </message>
+    <message>
+        <source>a body takes either its heat or a held temperature</source>
+        <translation>een volume krijgt óf zijn warmte óf een vastgehouden temperatuur</translation>
     </message>
     <message>
         <source>a body that the drawing does not show could not be hidden</source>
         <translation>een volume dat de tekening niet toont, kon niet worden verborgen</translation>
     </message>
     <message>
+        <source>a body&apos;s heat is not a number</source>
+        <translation>de warmte van een volume is geen getal</translation>
+    </message>
+    <message>
+        <source>a body&apos;s heat must be a number</source>
+        <translation>de warmte van een volume moet een getal zijn</translation>
+    </message>
+    <message>
+        <source>a body&apos;s thermal conductivity must be positive</source>
+        <translation>de warmtegeleidbaarheid van een volume moet positief zijn</translation>
+    </message>
+    <message>
+        <source>a body: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>een volume: de rekken van de spanning-rekkromme lijken percentages, want de eerste is veel groter dan wat de spanning geeft; geef ze als fracties op (0.002 voor 0.2 %)</translation>
+    </message>
+    <message>
+        <source>a bore&apos;s keyway runs open to its ends: only a shaft&apos;s keyway has round or square ends</source>
+        <translation>de spiebaan van een boring loopt aan de uiteinden open door: alleen de spiebaan van een as heeft ronde of rechte uiteinden</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is a reference of a radius, a diameter, a linear or an ordinate dimension only</source>
+        <translation>een in de weergave getekende cirkel of boog is alleen een referentie van een straal-, diameter-, lineaire of ordinaatmaat</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole or by its center</source>
+        <translation>een in de weergave getekende cirkel of boog wordt in zijn geheel of op het middelpunt gekozen</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole, by its center or by a tangent point</source>
+        <translation>een in de weergave getekende cirkel of boog wordt in zijn geheel, op het middelpunt of op een raakpunt gekozen</translation>
+    </message>
+    <message>
+        <source>a coincident constraint holds a handle&apos;s tip of a curve at a point</source>
+        <translation>een beperking Samenvallend houdt de top van een handgreep van een curve op een punt</translation>
+    </message>
+    <message>
+        <source>a coincident constraint holds a handle&apos;s tip of c%1 at p%2</source>
+        <translation>een beperking Samenvallend houdt de top van een handgreep van c%1 op p%2</translation>
+    </message>
+    <message>
         <source>a connector&apos;s fasteners are edited on their own: send the other fields in another build_edit</source>
         <translation>de bevestigingsmiddelen van een connector worden apart bewerkt: stuur de andere velden in een andere build_edit</translation>
     </message>
     <message>
+        <source>a constraint or dimension on a tangent handle of the cut spline was removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>een beperking of maat op een raaklijnhandgreep van de gesplitste spline is verwijderd: de stukken zijn splines met controlepunten, die geen raaklijnhandgrepen hebben</translation>
+    </message>
+    <message>
         <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
         <translation>een contourwalsing die aan de rand van een plaat is verbonden, neemt Plaatsnede, Hoekafronding en Hoekafschuining aan, en gaten en sneden door de dikte die andere bewerkingen maken, op de walsing en op de platte vlakken van de plaat; andere plaatwerkbewerkingen nemen haar nog niet aan: bewerk de contourwalsing zelf</translation>
+    </message>
+    <message>
+        <source>a cooling has no iso-surfaces</source>
+        <translation>een koeling heeft geen isovlakken</translation>
+    </message>
+    <message>
+        <source>a cooling has no quantity “%1” (temperature, air_speed or pressure)</source>
+        <translation>een koeling heeft geen grootheid “%1” (temperature, air_speed of pressure)</translation>
+    </message>
+    <message>
+        <source>a cooling shows the mean of its last temperatures: only an airflow has its last moment</source>
+        <translation>een koeling toont het gemiddelde van haar laatste temperaturen: alleen een luchtstroming heeft haar laatste moment</translation>
+    </message>
+    <message>
+        <source>a cooling study solves without a mesh</source>
+        <translation>een koelstudie rekent zonder mesh</translation>
+    </message>
+    <message>
+        <source>a curve runs along the extrusion&apos;s direction, where a taper has no side to lean its wall to; choose another direction or set the taper to 0</source>
+        <translation>een curve loopt langs de richting van de extrusie, waar een tapsheid geen zijde heeft om haar wand naartoe te laten hellen; kies een andere richting of stel de tapsheid in op 0</translation>
+    </message>
+    <message>
+        <source>a custom ring groove needs its width and its bottom diameter</source>
+        <translation>een aangepaste ringgroef heeft een breedte en een bodemdiameter nodig</translation>
+    </message>
+    <message>
+        <source>a custom ring groove takes no %1</source>
+        <translation>een aangepaste ringgroef accepteert geen %1</translation>
     </message>
     <message>
         <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
@@ -82848,6 +85016,22 @@ De tekst van de licentie: %2
     <message>
         <source>a direction is only for an origin on a point or on an edge: a face, an axis or a plane gives its own Z axis</source>
         <translation>een richting is alleen voor een oorsprong op een punt of een rand: een vlak, een as of een werkvlak geeft zijn eigen Z-as</translation>
+    </message>
+    <message>
+        <source>a draft analysis&apos; refinement has a surface deviation and a normal deviation only</source>
+        <translation>de verfijning van een lossingsanalyse heeft alleen een oppervlakteafwijking en een normaalafwijking</translation>
+    </message>
+    <message>
+        <source>a drafted line to project is given by a click or by what names it, not both</source>
+        <translation>een te projecteren getekende lijn wordt opgegeven met een klik of met wat haar benoemt, niet met beide</translation>
+    </message>
+    <message>
+        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, scale, offset, mirror, trim, extend, break, fillet, chamfer, repair and delete</source>
+        <translation>een tekeningschets accepteert “%1” niet: hij accepteert de schetsopdrachten die punten, lijnen, cirkels en bogen tekenen, beperken, bematen, slepen, verplaatsen, schalen, offsetten, spiegelen, bijsnijden, verlengen, onderbreken, afronden, afschuinen, herstellen en verwijderen</translation>
+    </message>
+    <message>
+        <source>a drawing sketch keeps an offset&apos;s curves as plain curves, not linked to their source: give “constrained” as false</source>
+        <translation>een tekeningschets bewaart de curven van een offset als gewone curven, niet gekoppeld aan hun bron: geef “constrained” op als false</translation>
     </message>
     <message>
         <source>a face it split has no inside point</source>
@@ -82866,12 +85050,112 @@ De tekst van de licentie: %2
         <translation>een vlak van een printuiterlijk</translation>
     </message>
     <message>
+        <source>a face of its section has no name of its own</source>
+        <translation>een vlak van de doorsnede heeft geen eigen naam</translation>
+    </message>
+    <message>
         <source>a face picked for the print appearance is not on %1</source>
         <translation>een vlak dat voor het printuiterlijk is geselecteerd, ligt niet op %1</translation>
     </message>
     <message>
+        <source>a fan or a vent is smaller than the cells, so they do not see it: choose more detail</source>
+        <translation>een ventilator of een ventilatieopening is kleiner dan de cellen, dus die zien hem niet: kies meer detail</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a face with an area</source>
+        <translation>een ventilator of een ventilatieopening heeft een vlak met een oppervlakte nodig</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a flat face</source>
+        <translation>een ventilator of een ventilatieopening heeft een plat vlak nodig</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a name</source>
+        <translation>een ventilator of een ventilatieopening heeft een naam nodig</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
+        <translation>de kromme van een ventilator blaast sneller door zijn vlak dan de studie kan volgen</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve must begin with a pressure above 0</source>
+        <translation>de kromme van een ventilator moet beginnen met een druk boven 0</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve needs at least two points of a flow and a pressure</source>
+        <translation>de kromme van een ventilator heeft ten minste twee punten met een debiet en een druk nodig</translation>
+    </message>
+    <message>
+        <source>a feature a threaded end takes its size from has no thread</source>
+        <translation>een object waaraan een draadeinde zijn maat ontleent, heeft geen schroefdraad</translation>
+    </message>
+    <message>
+        <source>a feature after %1</source>
+        <translation>een bewerking na %1</translation>
+    </message>
+    <message>
         <source>a feature of the sheet parts was not made</source>
         <translation>een bewerking van de plaatdelen is niet gemaakt</translation>
+    </message>
+    <message>
+        <source>a filament has more than one nozzle on the plate</source>
+        <translation>een filament heeft meer dan één spuitmond op de plaat</translation>
+    </message>
+    <message>
+        <source>a filament has no nozzle assigned while the others of its plate have: it is sent to nozzle 1; choose its nozzle in Plate Settings</source>
+        <translation>een filament heeft geen toegewezen spuitmond terwijl de andere van zijn plaat die wel hebben: het wordt naar spuitmond 1 gestuurd; kies de spuitmond in Plaatinstellingen</translation>
+    </message>
+    <message>
+        <source>a filament is assigned to a nozzle the printer does not have: choose another nozzle in Plate Settings</source>
+        <translation>een filament is toegewezen aan een spuitmond die de printer niet heeft: kies een andere spuitmond in Plaatinstellingen</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: %1 was not decoded</source>
+        <translation>de tanden van een tandwiel: %1 werd niet gedecodeerd</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap is not one region</source>
+        <translation>de tanden van een tandwiel: de schets van een tandholte is niet één regio</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap: %1</source>
+        <translation>de tanden van een tandwiel: de schets van een tandholte: %1</translation>
+    </message>
+    <message>
+        <source>a groove sets the parameter of its %1 itself: leave out %2</source>
+        <translation>een groef stelt de parameter van zijn %1 zelf in: laat %2 weg</translation>
+    </message>
+    <message>
+        <source>a heat names a body that is not in the study</source>
+        <translation>een warmte noemt een volume dat niet in de studie zit</translation>
+    </message>
+    <message>
+        <source>a heated body is thinner than the cells, so they do not see it: choose more detail</source>
+        <translation>een verwarmd volume is dunner dan de cellen, dus die zien het niet: kies meer detail</translation>
+    </message>
+    <message>
+        <source>a held temperature must be above absolute zero</source>
+        <translation>een vastgehouden temperatuur moet boven het absolute nulpunt liggen</translation>
+    </message>
+    <message>
+        <source>a helix is at least as high as the board is wide (%1 mm)</source>
+        <translation>een helix is ten minste zo hoog als de plank breed is (%1 mm)</translation>
+    </message>
+    <message>
+        <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
+        <translation>de spiebaan van een naaf neemt norm, grootte en hoek over van de bijpassende spiebaan: laat %1 weg</translation>
+    </message>
+    <message>
+        <source>a keyway takes no %1</source>
+        <translation>een spiebaan accepteert geen %1</translation>
+    </message>
+    <message>
+        <source>a leaning wall folds: its curve bends too tightly or is too short for the taper; make the angle or the distance smaller, or lean the wall the other way</source>
+        <translation>een hellende wand vouwt dubbel: de curve ervan buigt te sterk of is te kort voor de tapsheid; maak de hoek of de afstand kleiner, of laat de wand de andere kant op hellen</translation>
+    </message>
+    <message>
+        <source>a line projected from the 2D drafting is drawn as the drafting draws it: change its line type in the model space</source>
+        <translation>een lijn die uit het 2D-tekenwerk is geprojecteerd, wordt getekend zoals het tekenwerk haar tekent: wijzig het lijntype in de modelruimte</translation>
     </message>
     <message>
         <source>a little more</source>
@@ -82882,6 +85166,14 @@ De tekst van de licentie: %2
         <translation>een negatieve lengte van de modelertekst</translation>
     </message>
     <message>
+        <source>a nonlinear analysis with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>een niet-lineaire analyse met rubber of met contacten die opengaan en schuiven heeft de directe solver nodig: kies Automatisch of Direct</translation>
+    </message>
+    <message>
+        <source>a nonlinear study with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>een niet-lineaire studie met rubber of met contacten die opengaan en schuiven heeft de directe solver nodig: kies Automatisch of Direct</translation>
+    </message>
+    <message>
         <source>a normal arc starts at an end point of a curve, given as a point id (p&lt;n&gt;)</source>
         <translation>een normaalboog begint in een eindpunt van een curve, opgegeven als een punt-id (p&lt;n&gt;)</translation>
     </message>
@@ -82890,8 +85182,64 @@ De tekst van de licentie: %2
         <translation>een notitie op een schetskromme houdt haar plaats langs de kromme, niet een punt</translation>
     </message>
     <message>
+        <source>a nozzle assignment names no material</source>
+        <translation>een spuitmondtoewijzing noemt geen materiaal</translation>
+    </message>
+    <message>
+        <source>a nozzle is a number from 1 to %1</source>
+        <translation>een spuitmond is een getal van 1 tot %1</translation>
+    </message>
+    <message>
+        <source>a nozzle&apos;s volume type is a number from 0 to %1</source>
+        <translation>het volumetype van een spuitmond is een getal van 0 tot %1</translation>
+    </message>
+    <message>
+        <source>a parameter needs a name</source>
+        <translation>een parameter heeft een naam nodig</translation>
+    </message>
+    <message>
+        <source>a part of it</source>
+        <translation>een deel ervan</translation>
+    </message>
+    <message>
+        <source>a part of the board is empty</source>
+        <translation>een deel van de plank is leeg</translation>
+    </message>
+    <message>
+        <source>a phase is given for load %1, which is gone</source>
+        <translation>er is een fase opgegeven voor belasting %1, die niet meer bestaat</translation>
+    </message>
+    <message>
         <source>a place along a sketch&apos;s curve is from 0 to 1</source>
         <translation>een plaats langs een schetskromme ligt tussen 0 en 1</translation>
+    </message>
+    <message>
+        <source>a projected curve follows either an edge of the model or a drafted item</source>
+        <translation>een geprojecteerde kromme volgt een rand van het model of een getekend element</translation>
+    </message>
+    <message>
+        <source>a random vibration neither there nor not</source>
+        <translation>een willekeurige trilling die er niet wel en niet niet is</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list holds a wall of this cut in the stored bodies, and a region it lists is not found in the sketch</source>
+        <translation>een niet opgesomd gebied van %1 mm² bevat in de opgeslagen volumes een wand van deze uitsnede, en een opgesomd gebied is niet gevonden in de schets</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list is emptied in the stored bodies at %2 of its %3 points with material before it, and a region it lists is not found in the sketch</source>
+        <translation>een niet opgesomd gebied van %1 mm² is in de opgeslagen volumes geleegd op %2 van zijn %3 punten met materiaal vóór het item, en een opgesomd gebied is niet gevonden in de schets</translation>
+    </message>
+    <message>
+        <source>a retaining ring&apos;s groove has no length (a key&apos;s)</source>
+        <translation>de groef van een borgring heeft geen lengte (die van een spie wel)</translation>
+    </message>
+    <message>
+        <source>a retaining ring&apos;s groove takes no %1</source>
+        <translation>de groef van een borgring accepteert geen %1</translation>
+    </message>
+    <message>
+        <source>a rough estimate from Shore A %1 (%2)</source>
+        <translation>een grove schatting uit Shore A %1 (%2)</translation>
     </message>
     <message>
         <source>a selection is {&quot;body&quot;: ...} with an optional &quot;face&quot;, &quot;edge&quot; or &quot;vertex&quot; (or &quot;opening&quot; and &quot;at&quot;, an open edge), or {&quot;datum&quot;: ...}, each with an optional &quot;occurrence&quot;, or an entity as ui_state lists it ({&quot;kind&quot;, &quot;owner&quot;, &quot;name&quot;, &quot;occurrence&quot;})</source>
@@ -82900,6 +85248,10 @@ De tekst van de licentie: %2
     <message>
         <source>a selection names one face, edge, open edge or vertex</source>
         <translation>een selectie benoemt één vlak, rand, open rand of hoekpunt</translation>
+    </message>
+    <message>
+        <source>a shaft groove has one mount frame, %1</source>
+        <translation>een asgroef heeft één montageframe, %1</translation>
     </message>
     <message>
         <source>a sheet cut on a contour roll along a path does not cross the arcs of its profile: draw the cut within one flat or curved region of the roll</source>
@@ -82914,6 +85266,10 @@ De tekst van de licentie: %2
         <translation>een plaatsnede op een contourwalsing die aan een plaat is verbonden, kruist de bogen van haar profiel of de buiging naar de plaat niet: teken elke snede binnen één gebied van de walsing, of op een plat vlak van de plaat</translation>
     </message>
     <message>
+        <source>a size of them was not read</source>
+        <translation>een van hun maten werd niet gelezen</translation>
+    </message>
+    <message>
         <source>a sketch pick is a sketch with one curve (c&lt;n&gt;) or point (p&lt;n&gt;)</source>
         <translation>een schetsselectie is een schets met één kromme (c&lt;n&gt;) of punt (p&lt;n&gt;)</translation>
     </message>
@@ -82926,12 +85282,32 @@ De tekst van de licentie: %2
         <translation>een punt van een schets heeft geen plaats erlangs</translation>
     </message>
     <message>
+        <source>a spectrum has at most %1 points</source>
+        <translation>een spectrum heeft hoogstens %1 punten</translation>
+    </message>
+    <message>
+        <source>a spline handle</source>
+        <translation>een spline-handgreep</translation>
+    </message>
+    <message>
+        <source>a study takes at most %1 fans and vents together</source>
+        <translation>een studie kan samen hoogstens %1 ventilatoren en ventilatieopeningen hebben</translation>
+    </message>
+    <message>
+        <source>a surface&apos;s emissivity must be from 0 to 1</source>
+        <translation>de emissiecoëfficiënt van een oppervlak moet van 0 tot 1 zijn</translation>
+    </message>
+    <message>
         <source>a tangent arc from a position needs the curve it leaves there (curve)</source>
         <translation>een raakboog vanaf een positie heeft de curve nodig waaruit hij daar vertrekt (curve)</translation>
     </message>
     <message>
         <source>a tangent arc starts partway along a line, an arc, a circle or an ellipse; from another curve it starts at one of the curve&apos;s ends</source>
         <translation>een raakboog begint ergens langs een lijn, een boog, een cirkel of een ellips; vanaf een andere curve begint hij aan een van de uiteinden van de curve</translation>
+    </message>
+    <message>
+        <source>a tangent point of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>een raakpunt van een in de weergave getekende cirkel of boog is een punt van waaruit een lineaire of ordinaatmaat meet</translation>
     </message>
     <message>
         <source>a tap goes straight in along the axis at its pitch and straight out.</source>
@@ -82946,6 +85322,54 @@ De tekst van de licentie: %2
         <translation>een doelmassa heeft volumes met dezelfde dichtheid nodig; %1 en %2 verschillen: geef in plaats daarvan het te behouden volume op</translation>
     </message>
     <message>
+        <source>a tensile test&apos;s curve, within %1 %</source>
+        <translation>de kromme van een trekproef, binnen %1 %</translation>
+    </message>
+    <message>
+        <source>a thread has at least one start</source>
+        <translation>een schroefdraad heeft minstens één gang</translation>
+    </message>
+    <message>
+        <source>a thread size of its own gives its major diameter and its pitch</source>
+        <translation>een eigen schroefdraadmaat geeft de buitendiameter en de spoed op</translation>
+    </message>
+    <message>
+        <source>a threaded end takes its size from its thread features or gives it, not both</source>
+        <translation>een draadeinde ontleent zijn maat aan zijn schroefdraadobjecten of geeft die zelf op, niet allebei</translation>
+    </message>
+    <message>
+        <source>a user field size that does not read</source>
+        <translation>een grootte van het gebruikersveld die niet leesbaar is</translation>
+    </message>
+    <message>
+        <source>a vent&apos;s open share must be above 0 and at most 100 %</source>
+        <translation>het open aandeel van een ventilatieopening moet boven 0 en ten hoogste 100 % zijn</translation>
+    </message>
+    <message>
+        <source>a vibration of an unknown kind</source>
+        <translation>een trilling van een onbekende soort</translation>
+    </message>
+    <message>
+        <source>a vibration of another mesh</source>
+        <translation>een trilling van een andere mesh</translation>
+    </message>
+    <message>
+        <source>a vibration study has a frequency and a phase to show, not a time</source>
+        <translation>een trillingsstudie heeft een frequentie en een fase om te tonen, geen tijd</translation>
+    </message>
+    <message>
+        <source>a view of the 2D drafting shows no edges of the model: project a drafted line, arc or circle by a click on it</source>
+        <translation>een weergave van het 2D-tekenwerk toont geen randen van het model: projecteer een getekende lijn, boog of cirkel door erop te klikken</translation>
+    </message>
+    <message>
+        <source>airfoil %1 was made while the block was open</source>
+        <translation>vleugelprofiel %1 is gemaakt terwijl het blok open was</translation>
+    </message>
+    <message>
+        <source>along a fan&apos;s curve the flow must rise and the pressure must not: give the points in the order of their flow</source>
+        <translation>langs de kromme van een ventilator moet het debiet stijgen en mag de druk niet stijgen: geef de punten op in de volgorde van hun debiet</translation>
+    </message>
+    <message>
         <source>an %1 tap made</source>
         <translation>een tap %1 gemaakt</translation>
     </message>
@@ -82954,12 +85378,36 @@ De tekst van de licentie: %2
         <translation>een Enterprise-abonnement</translation>
     </message>
     <message>
+        <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>een vleugelprofiel kan niet in een blok: verwijder het, of maak er eerst gewone geometrie van (Converteren naar ongekoppelde schetsgeometrie)</translation>
+    </message>
+    <message>
+        <source>an emissivity must be from 0 to 1</source>
+        <translation>een emissiecoëfficiënt moet van 0 tot 1 zijn</translation>
+    </message>
+    <message>
+        <source>an emissivity names a body that is not in the study</source>
+        <translation>een emissiecoëfficiënt noemt een volume dat niet in de studie zit</translation>
+    </message>
+    <message>
         <source>an importer&apos;s fillet</source>
         <translation>een afronding van een importprogramma</translation>
     </message>
     <message>
+        <source>an inside thread has no shoulder: give its rim</source>
+        <translation>een inwendige schroefdraad heeft geen schouder: geef de rand op</translation>
+    </message>
+    <message>
         <source>an open edge is given by its &quot;opening&quot; and a point on it, &quot;at&quot;</source>
         <translation>een open rand wordt opgegeven met zijn &quot;opening&quot; en een punt erop, &quot;at&quot;</translation>
+    </message>
+    <message>
+        <source>an outside thread has no rim: give its shoulder</source>
+        <translation>een uitwendige schroefdraad heeft geen rand: geef de schouder op</translation>
+    </message>
+    <message>
+        <source>an unknown part after the printed part&apos;s</source>
+        <translation>een onbekend deel na dat van het geprinte onderdeel</translation>
     </message>
     <message>
         <source>angle must be finite</source>
@@ -82972,6 +85420,10 @@ De tekst van de licentie: %2
     <message>
         <source>bearing load %1: its faces do not reach far enough around the shaft to carry the force; pick the whole hole, or push straight into the faces</source>
         <translation>lagerbelasting %1: de vlakken reiken niet ver genoeg om de as om de kracht te dragen; kies het hele gat, of duw recht in de vlakken</translation>
+    </message>
+    <message>
+        <source>block instances became plain geometry: a 3D sketch does not hold a block together</source>
+        <translation>blokinstanties zijn gewone geometrie geworden: een 3D-schets houdt een blok niet bij elkaar</translation>
     </message>
     <message>
         <source>bodies and components</source>
@@ -82992,6 +85444,26 @@ De tekst van de licentie: %2
     <message>
         <source>body %1 (from %2) is not in the linked component with the options it has now</source>
         <translation>volume %1 (van %2) zit niet in de gekoppelde component met de huidige opties</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber and cannot be plastic too</source>
+        <translation>volume %1 is van rubber en kan niet ook plastisch zijn</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>volume %1 is van rubber en kan niet ook plastisch zijn: haal het uit de plastische volumes</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements</source>
+        <translation>volume %1 is van rubber, en dat vraagt grote verplaatsingen</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements: turn them on</source>
+        <translation>volume %1 is van rubber, en dat vraagt grote verplaatsingen: schakel ze in</translation>
+    </message>
+    <message>
+        <source>body %1: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>volume %1: de rekken van de spanning-rekkromme lijken percentages, want de eerste is veel groter dan wat de spanning geeft; geef ze als fracties op (0.002 voor 0.2 %)</translation>
     </message>
     <message>
         <source>body{font-family:sans-serif;font-size:10pt;margin:1.5cm;color:#000}
@@ -83048,6 +85520,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>bout %1: thermische uitzettingscoëfficiënt niet opgegeven voor het materiaal</translation>
     </message>
     <message>
+        <source>bolted or riveted metal</source>
+        <translation>geschroefd of geklonken metaal</translation>
+    </message>
+    <message>
         <source>bolts %1 and %2 press on the same face, so both would act in its middle; pick each bolt&apos;s own hole&apos;s wall</source>
         <translation>bouten %1 en %2 drukken op hetzelfde vlak, dus beide zouden in het midden ervan werken; kies voor elke bout de wand van het eigen gat</translation>
     </message>
@@ -83080,12 +85556,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>kan het Zip-bestand niet maken: %1</translation>
     </message>
     <message>
+        <source>cannot read a design of the publication</source>
+        <translation>kan een ontwerp van de publicatie niet lezen</translation>
+    </message>
+    <message>
         <source>cannot read a file for the Zip: %1</source>
         <translation>kan een bestand voor het Zip-bestand niet lezen: %1</translation>
     </message>
     <message>
         <source>cannot read a file of your library</source>
         <translation>kan een bestand van je bibliotheek niet lezen</translation>
+    </message>
+    <message>
+        <source>cannot write a 2D drafting file</source>
+        <translation>kan een 2D-tekenbestand niet schrijven</translation>
+    </message>
+    <message>
+        <source>cannot write a file of the design</source>
+        <translation>kan een bestand van het ontwerp niet schrijven</translation>
     </message>
     <message>
         <source>cannot write a file of the settings profile</source>
@@ -83116,16 +85604,44 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>klik op de elementen die de beperking vasthoudt</translation>
     </message>
     <message>
+        <source>cones at a cylinder&apos;s ends</source>
+        <translation>kegels aan de uiteinden van een cilinder</translation>
+    </message>
+    <message>
         <source>confirm that you believe in good faith that the report is accurate and complete</source>
         <translation>bevestig te goeder trouw dat het rapport juist en volledig is</translation>
+    </message>
+    <message>
+        <source>conics whose Rho followed a parameter became splines of the shape they have now</source>
+        <translation>kegelsneden waarvan de Rho een parameter volgde, zijn splines geworden met hun huidige vorm</translation>
     </message>
     <message>
         <source>contact %1 opens and slides: a modal or buckling analysis takes bonded contacts only</source>
         <translation>contact %1 gaat open en schuift: een modale of knikanalyse krijgt alleen verlijmde contacten</translation>
     </message>
     <message>
+        <source>contact %1: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it</source>
+        <translation>contact %1: een contact dat opengaat en schuift heeft in een niet-lineaire studie grote verplaatsingen nodig; schakel ze in, maak het contact verlijmd of onderdruk het</translation>
+    </message>
+    <message>
+        <source>contact %1: a face is on both sides; for a body that touches itself give both sides the same faces</source>
+        <translation>contact %1: een vlak staat aan beide zijden; geef voor een volume dat zichzelf raakt beide zijden dezelfde vlakken</translation>
+    </message>
+    <message>
+        <source>contact %1: its sides are farther apart than its tolerance, so nothing is bonded</source>
+        <translation>contact %1: de zijden liggen verder uit elkaar dan de tolerantie, dus er wordt niets verlijmd</translation>
+    </message>
+    <message>
+        <source>contacts that open and slide need large displacements in a nonlinear analysis</source>
+        <translation>contacten die opengaan en schuiven hebben in een niet-lineaire analyse grote verplaatsingen nodig</translation>
+    </message>
+    <message>
         <source>copies of open edges</source>
         <translation>kopieën van open randen</translation>
+    </message>
+    <message>
+        <source>curves that rise or fall along the extrusion&apos;s direction meet at a corner, where their leaning walls end at different points; round the corner, or extrude each curve by itself</source>
+        <translation>curven die langs de richting van de extrusie stijgen of dalen, komen samen in een hoek waar hun hellende wanden op verschillende punten eindigen; rond de hoek af, of extrudeer elke curve afzonderlijk</translation>
     </message>
     <message>
         <source>cylinder radius %1 mm, cylinder diameter %2 mm</source>
@@ -83156,12 +85672,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>drawing_view_preview toont een voorbeeld van een add_drawing_view, niet %1</translation>
     </message>
     <message>
+        <source>each bevel angle of the groove must be from 0 to 85 degrees, got %1</source>
+        <translation>elke afschuiningshoek van de groef moet van 0 tot 85 graden zijn, kreeg %1</translation>
+    </message>
+    <message>
         <source>each coordinate of the center of mass must be a finite number</source>
         <translation>elke coördinaat van het zwaartepunt moet een eindig getal zijn</translation>
     </message>
     <message>
         <source>each moment of inertia must be a finite number</source>
         <translation>elk traagheidsmoment moet een eindig getal zijn</translation>
+    </message>
+    <message>
+        <source>each stretch of the curve must be above 0 and each stress a number</source>
+        <translation>elke uitrekking van de kromme moet boven 0 liggen en elke spanning moet een getal zijn</translation>
     </message>
     <message>
         <source>edge is</source>
@@ -83172,12 +85696,48 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>randen zijn</translation>
     </message>
     <message>
+        <source>edges left unrounded apply to a pattern of features only</source>
+        <translation>niet-afgeronde randen gelden alleen voor een patroon van bewerkingen</translation>
+    </message>
+    <message>
+        <source>edges left unrounded need the Adjust or Identical compute option</source>
+        <translation>niet-afgeronde randen vereisen de optie voor berekenen Aanpassen of Identiek</translation>
+    </message>
+    <message>
         <source>edit_drawing_link needs something to change: first, second, text, axis or distance</source>
         <translation>edit_drawing_link heeft iets nodig om te wijzigen: first, second, text, axis of distance</translation>
     </message>
     <message>
+        <source>edit_print_plate needs the plate: only nozzles alone are set without one, for a design that has no print plates</source>
+        <translation>edit_print_plate heeft de printplaat nodig: alleen spuitmonden op zich worden zonder plaat ingesteld, voor een ontwerp dat geen printplaten heeft</translation>
+    </message>
+    <message>
+        <source>element 0 is the original: its fillet names its edges</source>
+        <translation>element 0 is het origineel: de afronding ervan bepaalt de randen</translation>
+    </message>
+    <message>
+        <source>elements heavier up to a time step of %1 s</source>
+        <translation>elementen zwaarder gemaakt tot een tijdstap van %1 s</translation>
+    </message>
+    <message>
+        <source>equation curves became splines of the shape they have now, without their formulas</source>
+        <translation>vergelijkingscurven zijn splines geworden met hun huidige vorm, zonder hun formules</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces</source>
+        <translation>dat elk vlak van %1 eigen namen heeft, maar kreeg twee vlakken</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces %2</source>
+        <translation>dat elk vlak van %1 eigen namen heeft, maar kreeg twee vlakken %2</translation>
+    </message>
+    <message>
         <source>every instance placed</source>
         <translation>elk exemplaar geplaatst</translation>
+    </message>
+    <message>
+        <source>every load needs a phase</source>
+        <translation>elke belasting heeft een fase nodig</translation>
     </message>
     <message>
         <source>every pair&apos;s overlap computed, got %1 without one in the answer to %2</source>
@@ -83188,8 +85748,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>een export naar URDF werd verwacht</translation>
     </message>
     <message>
+        <source>faces along an axis</source>
+        <translation>vlakken langs een hartlijn</translation>
+    </message>
+    <message>
         <source>faces of the thread</source>
         <translation>vlakken van de schroefdraad</translation>
+    </message>
+    <message>
+        <source>features before %1 use where %2 is: %3. They would change without %4, so it stays in the timeline</source>
+        <translation>bewerkingen vóór %1 gebruiken waar %2 staat: %3. Ze zouden zonder %4 veranderen, dus blijft het in de tijdlijn</translation>
     </message>
     <message>
         <source>field: %1 is none of x_offset, y_offset and offset</source>
@@ -83224,6 +85792,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>vorm “%1”: de query antwoordt in haar eigen vorm, of met &quot;sketch&quot; in die van de schetsquery</translation>
     </message>
     <message>
+        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own form takes values</source>
+        <translation>form: parameters en config worden op een ingevoegde component (component) geprobeerd; het eigen formulier van het ontwerp accepteert values</translation>
+    </message>
+    <message>
+        <source>form: values are tried on the design&apos;s own form or a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
+        <translation>form: values worden op het eigen formulier van het ontwerp of een component uit een bibliotheek (library) geprobeerd; die van een ingevoegde component worden met parameters geprobeerd</translation>
+    </message>
+    <message>
+        <source>found from the size, the speed and the materials</source>
+        <translation>bepaald uit de grootte, de snelheid en de materialen</translation>
+    </message>
+    <message>
+        <source>from tells what one file was: give one path with it</source>
+        <translation>from geeft aan wat één bestand was: geef er één pad bij op</translation>
+    </message>
+    <message>
         <source>getting this library needs a MitCad Enterprise subscription</source>
         <translation>het ophalen van deze bibliotheek vereist een MitCad Enterprise-abonnement</translation>
     </message>
@@ -83238,6 +85822,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>give a body or a component, not both (a body at one placement takes `occurrence`)</source>
         <translation>geef een volume of een component op, niet beide (een volume op één plaatsing gebruikt `occurrence`)</translation>
+    </message>
+    <message>
+        <source>give a material or a rubber&apos;s values, one of the two</source>
+        <translation>geef een materiaal of de waarden van een rubber, een van de twee</translation>
     </message>
     <message>
         <source>give a point on the center mark, or its body with its edge or face</source>
@@ -83256,8 +85844,36 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>geef ofwel alles op wat de weergave verbergt, ofwel wat moet worden verborgen en getoond, niet beide</translation>
     </message>
     <message>
+        <source>give the drafted line to project: a click on it</source>
+        <translation>geef de te projecteren getekende lijn op: klik erop</translation>
+    </message>
+    <message>
         <source>give the edge to project: a click on it or its pick</source>
         <translation>geef de te projecteren rand op: een klik erop of de selectie ervan</translation>
+    </message>
+    <message>
+        <source>give the face of a shaft or a bore, or a diameter</source>
+        <translation>geef het vlak van een as of een boring op, of een diameter</translation>
+    </message>
+    <message>
+        <source>give the face or the diameter, not both</source>
+        <translation>geef het vlak of de diameter op, niet beide</translation>
+    </message>
+    <message>
+        <source>give the height or the speed of the impact, not both</source>
+        <translation>geef de hoogte of de snelheid van de botsing op, niet beide</translation>
+    </message>
+    <message>
+        <source>give the height the bodies fall from, or their speed</source>
+        <translation>geef de hoogte op waarvan de volumes vallen, of hun snelheid</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness</source>
+        <translation>geef de constanten van de wet, een kromme van uitrekking en spanning of een Shore A-hardheid</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness, only one of them</source>
+        <translation>geef de constanten van de wet, een kromme van uitrekking en spanning of een Shore A-hardheid, slechts één daarvan</translation>
     </message>
     <message>
         <source>give the line&apos;s width or pattern, its color or whether it is shown, or reset it</source>
@@ -83268,8 +85884,28 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>geef de as van de offset op: x of y</translation>
     </message>
     <message>
+        <source>give the way down as a direction instead</source>
+        <translation>geef de weg omlaag in plaats daarvan als richting op</translation>
+    </message>
+    <message>
+        <source>give the way down or what hits first, not both</source>
+        <translation>geef de weg omlaag op of wat het eerst raakt, niet beide</translation>
+    </message>
+    <message>
+        <source>given constants</source>
+        <translation>opgegeven constanten</translation>
+    </message>
+    <message>
+        <source>helix height</source>
+        <translation>helixhoogte</translation>
+    </message>
+    <message>
         <source>holes or cut windows interrupt the bend&apos;s lines: the bend cannot be replaced by bump bends</source>
         <translation>gaten of uitgesneden vensters onderbreken de lijnen van de buiging: de buiging kan niet door stapbuigingen worden vervangen</translation>
+    </message>
+    <message>
+        <source>how the filaments are mapped to the extruders (the project gives several modes, and it has one)</source>
+        <translation>hoe de filamenten aan de extruders zijn toegewezen (het project geeft meerdere modi en heeft er één)</translation>
     </message>
     <message>
         <source>import_xt needs a &quot;path&quot;</source>
@@ -83282,6 +85918,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>in the design policy, %1</source>
         <translation>in het ontwerpbeleid, %1</translation>
+    </message>
+    <message>
+        <source>in time, step by step</source>
+        <translation>in de tijd, stap voor stap</translation>
     </message>
     <message>
         <source>instructions for AI assistants added</source>
@@ -83304,12 +85944,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ongeldige zoekopdracht: </translation>
     </message>
     <message>
+        <source>is no object</source>
+        <translation>is geen object</translation>
+    </message>
+    <message>
+        <source>it adds material to the sheet: a sheet with a swept flange takes holes and cuts through its thickness</source>
+        <translation>het voegt materiaal toe aan de plaat: een plaat met een sweepflens accepteert gaten en sneden door de dikte</translation>
+    </message>
+    <message>
         <source>it could not be built: %1</source>
         <translation>het kon niet worden opgebouwd: %1</translation>
     </message>
     <message>
         <source>it does not run all the way round its axis</source>
         <translation>hij loopt niet helemaal rond zijn as</translation>
+    </message>
+    <message>
+        <source>it has a strain it breaks at and is set never to break</source>
+        <translation>het heeft een rek waarbij het breekt en is ingesteld om nooit te breken</translation>
     </message>
     <message>
         <source>it has no height image</source>
@@ -83326,6 +85978,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>it is a surface body</source>
         <translation>het is een oppervlaktevolume</translation>
+    </message>
+    <message>
+        <source>it is not a cooling&apos;s results file</source>
+        <translation>het is geen resultatenbestand van een koeling</translation>
     </message>
     <message>
         <source>it is not finite</source>
@@ -83348,20 +86004,44 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ze ligt aan één kant van haar schets: nog niet omgezet</translation>
     </message>
     <message>
+        <source>it must yield before it breaks or grows stronger with speed: give it a tangent modulus or a stress–strain curve</source>
+        <translation>het moet vloeien voordat het breekt of sterker wordt met de snelheid: geef het een tangentmodulus of een spanning-rekkromme</translation>
+    </message>
+    <message>
         <source>it names the block “%1”, which the file does not define</source>
         <translation>het noemt het blok “%1”, dat het bestand niet definieert</translation>
+    </message>
+    <message>
+        <source>it parts a flat face of the sheet with the swept flange in pieces: the face stays one piece</source>
+        <translation>het deelt een plat vlak van de plaat met de sweepflens in stukken: het vlak moet één stuk blijven</translation>
+    </message>
+    <message>
+        <source>it parts the swept flange in pieces: the flange stays one piece</source>
+        <translation>het deelt de sweepflens in stukken: de flens moet één stuk blijven</translation>
     </message>
     <message>
         <source>it places no occurrence: %1</source>
         <translation>Het plaatst geen instantie: %1</translation>
     </message>
     <message>
+        <source>it removes all of a flat face of the sheet with the swept flange</source>
+        <translation>het verwijdert een plat vlak van de plaat met de sweepflens volledig</translation>
+    </message>
+    <message>
         <source>it removes all of the contour roll&apos;s sheet</source>
         <translation>het verwijdert de hele plaat van het contourwalsen</translation>
     </message>
     <message>
+        <source>it removes all of the swept flange</source>
+        <translation>het verwijdert de sweepflens volledig</translation>
+    </message>
+    <message>
         <source>it sets the value of a joint the file does not have: left out</source>
         <translation>Het stelt de waarde in van een verbinding die het bestand niet heeft: weggelaten</translation>
+    </message>
+    <message>
+        <source>it takes a tangent modulus or a stress–strain curve, not both</source>
+        <translation>het krijgt een tangentmodulus of een spanning-rekkromme, niet beide</translation>
     </message>
     <message>
         <source>it tapers along its axis</source>
@@ -83386,6 +86066,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its %1 is not a point of the model: %2</source>
         <translation>de %1 ervan is geen punt van het model: %2</translation>
+    </message>
+    <message>
+        <source>its %1 is on another component of the replacement than the geometry it goes with; it stays, marked as broken, until it is given new geometry</source>
+        <translation>de %1 zit op een andere component van de vervanging dan de bijbehorende geometrie; hij blijft staan, gemarkeerd als verbroken, tot hij nieuwe geometrie krijgt</translation>
+    </message>
+    <message>
+        <source>its %1 is the replacement&apos;s %2 matched by order: check that it is the right one</source>
+        <translation>de %1 is de %2 van de vervanging, gekoppeld op volgorde: controleer of dit de juiste is</translation>
+    </message>
+    <message>
+        <source>its %1 refers back to itself, directly or through other lines; it is drawn where it was placed</source>
+        <translation>%1 ervan verwijst naar zichzelf terug, direct of via andere lijnen; het wordt getekend waar het is geplaatst</translation>
+    </message>
+    <message>
+        <source>its %1 would refer back to itself, directly or through other lines: refer it to a point of the model</source>
+        <translation>%1 ervan zou naar zichzelf terugverwijzen, direct of via andere lijnen: laat het naar een punt van het model verwijzen</translation>
     </message>
     <message>
         <source>its CRC fails</source>
@@ -83432,6 +86128,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de thermische uitzettingscoëfficiënt ervan is niet eindig</translation>
     </message>
     <message>
+        <source>its components follow the replacement&apos;s matching pattern</source>
+        <translation>de componenten ervan volgen het overeenkomende patroon van de vervanging</translation>
+    </message>
+    <message>
         <source>its contours add no region to those it takes as they are</source>
         <translation>zijn contouren voegen geen gebied toe aan de gebieden die het neemt zoals ze zijn</translation>
     </message>
@@ -83474,6 +86174,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its designation is also the designation of %1 in the same list</source>
         <translation>de aanduiding is ook de aanduiding van %1 in dezelfde lijst</translation>
+    </message>
+    <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s at the same place</source>
+        <translation>de richting volgt het montageframe %1, dat van de vervanging op dezelfde plaats</translation>
+    </message>
+    <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s of the same name</source>
+        <translation>de richting volgt het montageframe %1, dat van de vervanging met dezelfde naam</translation>
+    </message>
+    <message>
+        <source>its direction is along the replacement&apos;s %1 matched by order: check that it is the right one</source>
+        <translation>de richting volgt de %1 van de vervanging, gekoppeld op volgorde: controleer of dit de juiste is</translation>
+    </message>
+    <message>
+        <source>its direction is on another component of the replacement than its origin; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>de richting zit op een andere component van de vervanging dan de oorsprong; de richting is verloren en de verbinding werkt niet totdat ze een nieuwe krijgt</translation>
     </message>
     <message>
         <source>its display state is gone: the view shows what the 3D view shows</source>
@@ -83540,6 +86256,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>zijn kop</translation>
     </message>
     <message>
+        <source>its heat does not belong to its flow</source>
+        <translation>de warmte hoort niet bij de stroming</translation>
+    </message>
+    <message>
         <source>its id is also the id of %1 in the same list</source>
         <translation>de id is ook de id van %1 in dezelfde lijst</translation>
     </message>
@@ -83568,8 +86288,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de marge wordt ook aangehouden ten opzichte van de uitgelijnde randcellen van de uitsluitingen, niet alleen van de hele</translation>
     </message>
     <message>
+        <source>its mate in the assembly</source>
+        <translation>het tegenstuk ervan in de assemblage</translation>
+    </message>
+    <message>
         <source>its matrix is not three by three</source>
         <translation>de matrix is niet drie bij drie</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame at the same place</source>
+        <translation>het montageframe %1 is het montageframe van de vervanging op dezelfde plaats</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame of the same name</source>
+        <translation>het montageframe %1 is het montageframe van de vervanging met dezelfde naam</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
+        <translation>het montageframe %1 zat op een component binnen de vervangen component; het blijft staan, gemarkeerd als verbroken, tot het nieuwe geometrie krijgt</translation>
     </message>
     <message>
         <source>its move of %1 is taken back by the joints that place it, as in the file</source>
@@ -83588,6 +86324,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>zijn opening benoemt geen vlakken</translation>
     </message>
     <message>
+        <source>its origin on the plane</source>
+        <translation>de oorsprong op het vlak</translation>
+    </message>
+    <message>
         <source>its outer surface lies %1 mm beyond the edge and its bend&apos;s axis %2 mm: neither flush with the edge nor bent from it</source>
         <translation>het buitenoppervlak ligt %1 mm voorbij de rand en de as van de buiging op %2 mm: noch gelijk met de rand, noch vanaf de rand gebogen</translation>
     </message>
@@ -83602,6 +86342,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>its path along the assembly&apos;s curve</source>
         <translation>zijn pad loopt langs de kromme van de assemblage</translation>
+    </message>
+    <message>
+        <source>its path is on a sketch of a replaced component that the replacement does not have; give it another path</source>
+        <translation>het pad ligt op een schets van een vervangen component die de vervanging niet heeft; geef het een ander pad</translation>
+    </message>
+    <message>
+        <source>its points refer to points of the model, not of a circle or an arc drawn in the view</source>
+        <translation>de punten ervan verwijzen naar punten van het model, niet van een in de weergave getekende cirkel of boog</translation>
     </message>
     <message>
         <source>its reference edge is not found: %1</source>
@@ -83684,6 +86432,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de opgeslagen vorm is niet bekend</translation>
     </message>
     <message>
+        <source>its strengthening with speed needs a coefficient of 0 or more and a strain rate above 0</source>
+        <translation>de versteviging met de snelheid vereist een coëfficiënt van 0 of meer en een reksnelheid boven 0</translation>
+    </message>
+    <message>
+        <source>its tangent modulus must be 0 or more</source>
+        <translation>de tangentmodulus moet 0 of meer zijn</translation>
+    </message>
+    <message>
         <source>its taper thread was not read: the bore is straight</source>
         <translation>de tapse schroefdraad is niet gelezen: de boring is recht</translation>
     </message>
@@ -83724,6 +86480,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de dikte van de wand is geen plaatdikte die het bestand bewaart</translation>
     </message>
     <message>
+        <source>its yield strength must be positive</source>
+        <translation>de vloeigrens moet positief zijn</translation>
+    </message>
+    <message>
         <source>joined where it touches the body along an edge only, both in one body as the file keeps them</source>
         <translation>samengevoegd waar het volume alleen langs een rand wordt geraakt, beide in één volume zoals het bestand ze bewaart</translation>
     </message>
@@ -83734,6 +86494,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>keep-out edge cells `%1`</source>
         <translation>randcellen van uitsluitingen `%1`</translation>
+    </message>
+    <message>
+        <source>kerf angle</source>
+        <translation>zaaghoek</translation>
+    </message>
+    <message>
+        <source>laid flat, the flange would run over itself between two turns of the edge path: make the flange lower or the turns farther apart</source>
+        <translation>platgelegd zou de flens over zichzelf lopen tussen twee draaiingen van het randpad: maak de flens lager of de afstand tussen de draaiingen groter</translation>
+    </message>
+    <message>
+        <source>laid flat, the flange would run over the face it is formed from: make the flange lower, or leave out the edges that face each other</source>
+        <translation>platgelegd zou de flens over het vlak lopen waaruit ze wordt gevormd: maak de flens lager, of laat de randen weg die naar elkaar toe gericht zijn</translation>
+    </message>
+    <message>
+        <source>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement or acceleration</source>
+        <translation>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement of acceleration</translation>
     </message>
     <message>
         <source>later use</source>
@@ -83764,8 +86540,34 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>afgeschuind uiteinde met brede wortelvlak met linker afschuining</translation>
     </message>
     <message>
+        <source>less than a second</source>
+        <translation>minder dan een seconde</translation>
+    </message>
+    <message>
         <source>less than one full turn of it is modeled</source>
         <translation>er is minder dan één volledige omwenteling van gemodelleerd</translation>
+    </message>
+    <message>
+        <source>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</source>
+        <translation>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</translation>
+    </message>
+    <message>
+        <source>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</source>
+        <translation>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</translation>
+    </message>
+    <message>
+        <source>let speeds = j * over;
+</source>
+        <translation>let speeds = j * over;
+</translation>
     </message>
     <message>
         <source>line %1 closes a block that was not opened</source>
@@ -83836,12 +86638,28 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>gekoppeld zonder keep_originals</translation>
     </message>
     <message>
+        <source>load %1 does not swing: a vibration takes forces, pressures and moments</source>
+        <translation>belasting %1 wisselt niet: een trilling neemt krachten, drukken en momenten</translation>
+    </message>
+    <message>
+        <source>load %1 has two phases</source>
+        <translation>belasting %1 heeft twee fasen</translation>
+    </message>
+    <message>
+        <source>load %1: gravity, rotation, a liquid and a propeller&apos;s load are steady and do not swing; delete it here and calculate it in a static study</source>
+        <translation>belasting %1: zwaartekracht, rotatie, een vloeistof en de belasting van een propeller zijn constant en wisselen niet; verwijder ze hier en bereken ze in een statische studie</translation>
+    </message>
+    <message>
         <source>load %1: its axis is a fixed line and does not follow the bodies when they move; edit it and pick the axis again</source>
         <translation>belasting %1: de as is een vaste lijn en volgt de volumes niet als ze bewegen; bewerk de belasting en kies de as opnieuw</translation>
     </message>
     <message>
         <source>load %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>belasting %1: de as is niet de as van de vlakken; bewerk de belasting en kies de as opnieuw</translation>
+    </message>
+    <message>
+        <source>load %1: its phase must be a number</source>
+        <translation>belasting %1: de fase moet een getal zijn</translation>
     </message>
     <message>
         <source>load %1: the liquid presses by the first gravity load alone, at its full size; other gravity loads and the load cases&apos; factors for gravity do not change it</source>
@@ -83858,6 +86676,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>loft connection lines</source>
         <translation>verbindingslijnen van een overgang</translation>
+    </message>
+    <message>
+        <source>marker_before_entry: no entry of %1 is at the marker</source>
+        <translation>marker_before_entry: geen item van %1 staat bij de markering</translation>
+    </message>
+    <message>
+        <source>mass is added to the smallest elements; the results tell how much</source>
+        <translation>er wordt massa toegevoegd aan de kleinste elementen; de resultaten tonen hoeveel</translation>
     </message>
     <message>
         <source>mass_overrides[%1]: its target is listed more than once</source>
@@ -83924,6 +86750,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>ontbrekende secties</translation>
     </message>
     <message>
+        <source>mode %1 has two dampings</source>
+        <translation>modus %1 heeft twee dempingen</translation>
+    </message>
+    <message>
         <source>model space</source>
         <translation>modelruimte</translation>
     </message>
@@ -83972,6 +86802,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>geef de plotstijltabel op die moet worden bewerkt of opgeslagen (table)</translation>
     </message>
     <message>
+        <source>names features: the manifest gives the size itself</source>
+        <translation>noemt objecten: het manifest geeft zelf de maat op</translation>
+    </message>
+    <message>
         <source>names no body, body at an occurrence, placed component or occurrence</source>
         <translation>noemt geen volume, volume bij een instantie, geplaatste component of instantie</translation>
     </message>
@@ -83994,6 +86828,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>no BMP file</source>
         <translation>geen BMP-bestand</translation>
+    </message>
+    <message>
+        <source>no Bend Board feature is being previewed</source>
+        <translation>er wordt geen bewerking Plank buigen als voorbeeld weergegeven</translation>
     </message>
     <message>
         <source>no GIF file</source>
@@ -84040,6 +86878,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>geen afhankelijkheidsknooppunt %1</translation>
     </message>
     <message>
+        <source>no drafted line, arc or circle is there: a text, a hatch, a dimension, an ellipse or a spline is not projected</source>
+        <translation>er is daar geen getekende lijn, boog of cirkel: een tekst, een arcering, een maat, een ellips of een spline wordt niet geprojecteerd</translation>
+    </message>
+    <message>
         <source>no drafting command has the id “%1”</source>
         <translation>geen tekenopdracht heeft de id “%1”</translation>
     </message>
@@ -84056,6 +86898,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>geen vlak lijkt erop</translation>
     </message>
     <message>
+        <source>no face of the part faces the edge across a seam</source>
+        <translation>geen vlak van het onderdeel ligt aan de overkant van een naad tegenover de rand</translation>
+    </message>
+    <message>
         <source>no features are given</source>
         <translation>er zijn geen bewerkingen opgegeven</translation>
     </message>
@@ -84064,12 +86910,40 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>er is geen map voor de goedkeuringen bekend</translation>
     </message>
     <message>
+        <source>no helix of this radius and turns is %1 mm high</source>
+        <translation>geen helix met deze straal en deze windingen is %1 mm hoog</translation>
+    </message>
+    <message>
+        <source>no helix of this radius has that gap: the board is too wide for it</source>
+        <translation>geen helix met deze straal heeft die spleet: de plank is er te breed voor</translation>
+    </message>
+    <message>
+        <source>no helix on this board is %1 mm high</source>
+        <translation>geen helix op deze plank is %1 mm hoog</translation>
+    </message>
+    <message>
         <source>no image definition</source>
         <translation>geen afbeeldingsdefinitie</translation>
     </message>
     <message>
         <source>no library thread size is designated %1</source>
         <translation>geen enkele bibliotheekschroefdraadgrootte heeft de aanduiding %1</translation>
+    </message>
+    <message>
+        <source>no longer following their Rho parameters: %1</source>
+        <translation>volgen hun Rho-parameters niet meer: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their formulas: %1</source>
+        <translation>volgen hun formules niet meer: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their original pieces: %1</source>
+        <translation>volgen hun oorspronkelijke stukken niet meer: %1</translation>
+    </message>
+    <message>
+        <source>no longer linked to the assembly: %1</source>
+        <translation>niet meer gekoppeld aan de assemblage: %1</translation>
     </message>
     <message>
         <source>no manifest or design</source>
@@ -84106,6 +86980,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>no point inside its outer face was read</source>
         <translation>er is geen punt binnen het buitenvlak gelezen</translation>
+    </message>
+    <message>
+        <source>no point of the circle or arc drawn in the view refers to the model any more</source>
+        <translation>geen enkel punt van de in de weergave getekende cirkel of boog verwijst nog naar het model</translation>
     </message>
     <message>
         <source>no point of the sketch is there</source>
@@ -84152,8 +87030,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>geen schroefmaat past bij het gat %1 van %2 mm: het krijgt geen schroef</translation>
     </message>
     <message>
+        <source>no seam of the part fits this groove%1</source>
+        <translation>geen naad van het onderdeel past bij deze groef%1</translation>
+    </message>
+    <message>
         <source>no section of a DXF drawing could be found in it</source>
         <translation>er is geen sectie van een DXF-tekening in gevonden</translation>
+    </message>
+    <message>
+        <source>no size of %1 fits the hole&apos;s thread %2</source>
+        <translation>geen grootte van %1 past bij de schroefdraad %2 van het gat</translation>
     </message>
     <message>
         <source>no size of %1 fits the hole, which is %2 mm in diameter</source>
@@ -84202,6 +87088,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>no thread size of the libraries has that designation</source>
         <translation>geen enkele schroefdraadgrootte in de bibliotheken heeft die aanduiding</translation>
+    </message>
+    <message>
+        <source>no thread standard has the size %1</source>
+        <translation>geen enkele schroefdraadnorm heeft de maat %1</translation>
     </message>
     <message>
         <source>no type for it</source>
@@ -84508,6 +87398,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>niet bewaard</translation>
     </message>
     <message>
+        <source>not kept as block instances: %1</source>
+        <translation>niet behouden als blokinstanties: %1</translation>
+    </message>
+    <message>
+        <source>not known</source>
+        <translation>niet bekend</translation>
+    </message>
+    <message>
         <source>not known: %1</source>
         <translation>niet bekend: %1</translation>
     </message>
@@ -84648,6 +87546,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>daar is niets op het blad getekend: klik op een lijn, cirkel of hoek die op het blad is getekend</translation>
     </message>
     <message>
+        <source>nothing heats the bodies: give one its heat or a held temperature</source>
+        <translation>niets verwarmt de volumes: geef er een zijn warmte of een vastgehouden temperatuur</translation>
+    </message>
+    <message>
         <source>nothing is given to delete</source>
         <translation>er is niets opgegeven om te verwijderen</translation>
     </message>
@@ -84686,6 +87588,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>nothing is selected: select bodies, faces or edges</source>
         <translation>Niets is geselecteerd: selecteer volumes, vlakken of randen</translation>
+    </message>
+    <message>
+        <source>nothing moves at the start, so the time to solve must be given</source>
+        <translation>er beweegt niets aan het begin, dus de op te lossen tijd moet worden opgegeven</translation>
     </message>
     <message>
         <source>nothing named %1 exists before the sketch</source>
@@ -84740,6 +87646,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Niets bepaalt zijn diameter</translation>
     </message>
     <message>
+        <source>nothing shakes the bodies: every force is on a supported place</source>
+        <translation>niets laat de volumes trillen: alle krachten werken op ondersteunde plaatsen</translation>
+    </message>
+    <message>
         <source>nothing to align: pick point pairs, start by the shape, or use the best fit</source>
         <translation>Niets om uit te lijnen: kies puntparen, begin met de vorm of gebruik de beste pasvorm</translation>
     </message>
@@ -84770,10 +87680,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>nothing to convert: a selected profile has neither projected curves nor edges of the sketch&apos;s face on its boundary</source>
         <translation>Niets om te converteren: een geselecteerd profiel heeft geen geprojecteerde curven of randen van het schetsvlak op zijn grens</translation>
-    </message>
-    <message>
-        <source>nothing to convert: none of the selected entities is projected geometry or an offset&apos;s curve</source>
-        <translation>Niets om te converteren: geen van de geselecteerde entiteiten is geprojecteerd geometrie of een offset curve</translation>
     </message>
     <message>
         <source>nothing to convert: projected curves that stay use %1; convert them too</source>
@@ -84866,6 +87772,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>now a user parameter</source>
         <translation>Nu een gebruikersparameter</translation>
+    </message>
+    <message>
+        <source>nozzle assignments</source>
+        <translation>spuitmondtoewijzingen</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: a plate is listed more than once</source>
+        <translation>nozzle_assignments[%1]: een plaat is meer dan één keer vermeld</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: there is no print plate %2</source>
+        <translation>nozzle_assignments[%1]: er is geen printplaat %2</translation>
     </message>
     <message>
         <source>number out of range</source>
@@ -84982,10 +87900,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>occurrence %1 no longer places component %2</source>
         <translation>Voorval %1 plaatst niet langer component %2</translation>
-    </message>
-    <message>
-        <source>occurrence %1: %2 is used more than once</source>
-        <translation>voorkomen %1: %2 wordt meer dan één keer gebruikt</translation>
     </message>
     <message>
         <source>occurrence %1: %2 would contain itself</source>
@@ -85316,6 +88230,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het ene uiteinde van de wand is verschoven ten opzichte van een gekozen vlak, punt of werkvlak en het andere ten opzichte van het uiteinde van de rand: niet vertaald</translation>
     </message>
     <message>
+        <source>one end of the wing has a sharp trailing edge and the other does not: choose a sharp or a custom trailing edge for the wing</source>
+        <translation>het ene uiteinde van de vleugel heeft een scherpe achterrand en het andere niet: kies voor de vleugel een scherpe achterrand of een met aangepaste dikte</translation>
+    </message>
+    <message>
+        <source>one face, edge or corner hits the floor first; pick only one</source>
+        <translation>één vlak, rand of hoek raakt de vloer het eerst; kies er maar één</translation>
+    </message>
+    <message>
         <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
         <translation>één flens op alle randen, waarbij elke wand eindigt bij de bocht van de andere waar ze samenkomen; hoekontlasting: %1</translation>
     </message>
@@ -85376,6 +88298,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Een pluk behoudt zijn straal of diameter: pluk een ronde rand of vlak, of pluk twee</translation>
     </message>
     <message>
+        <source>one piece of metal</source>
+        <translation>één stuk metaal</translation>
+    </message>
+    <message>
         <source>one positive weight per control point</source>
         <translation>Eén positief gewicht per controlepunt</translation>
     </message>
@@ -85396,6 +88322,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Eenzijdig: de tweede hoek wordt niet gebruikt</translation>
     </message>
     <message>
+        <source>only %1 timeline entries are at position %2, not %3</source>
+        <translation>slechts %1 tijdlijnitems staan op positie %2, niet %3</translation>
+    </message>
+    <message>
         <source>only 3MF and STL files take the bodies as one part</source>
         <translation>alleen 3MF- en STL-bestanden nemen de volumes als één onderdeel op</translation>
     </message>
@@ -85406,6 +88336,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>only PNG and JPEG images can be attached, and this one is %1</source>
         <translation>Alleen PNG en JPEG afbeeldingen kunnen worden toegevoegd, en deze is %1</translation>
+    </message>
+    <message>
+        <source>only a 6-series airfoil, such as 63-212, has a uniform load a=</source>
+        <translation>alleen een vleugelprofiel van de 6-serie, zoals 63-212, heeft een gelijkmatige belasting a=</translation>
     </message>
     <message>
         <source>only a Bill of Materials, a Hole Table or a Bend Table has a format a template keeps</source>
@@ -85520,6 +88454,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>alleen een lossingshoek vanaf een scheidingslijn geeft de vlakken aan de andere kant lossing</translation>
     </message>
     <message>
+        <source>only a drop study and a thermal study&apos;s temperatures and heat flux have times to show</source>
+        <translation>alleen een valstudie en de temperaturen en warmtestroomdichtheid van een thermische studie hebben tijdstippen om te tonen</translation>
+    </message>
+    <message>
         <source>only a feature control frame has a geometric tolerance</source>
         <translation>Alleen een feature control frame heeft een geometrische tolerantie</translation>
     </message>
@@ -85550,6 +88488,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>only a helix is a helix curve</source>
         <translation>Alleen een helix is een helix curve</translation>
+    </message>
+    <message>
+        <source>only a hole callout writes the pitch circle and the angular spacing of its holes</source>
+        <translation>alleen een gatannotatie vermeldt de steekcirkel en de hoekverdeling van de gaten</translation>
     </message>
     <message>
         <source>only a horizontal or vertical dimension turns with its view</source>
@@ -85708,6 +88650,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Alleen een referentie van vlakken of randen is gekoppeld aan de bronnen</translation>
     </message>
     <message>
+        <source>only a section or a detail view shows its zone in its label</source>
+        <translation>alleen een sectie- of detailweergave toont haar zone in haar label</translation>
+    </message>
+    <message>
         <source>only a section view has arrows on a cutting line</source>
         <translation>Alleen een doorsnedeweergave heeft pijlen op een snijlijn</translation>
     </message>
@@ -85774,6 +88720,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>only a taper pipe thread (NPT, ISO 7-1) is tapered: leave out `taper`</source>
         <translation>Alleen een taps toelopende pijpdraad (NPT, ISO 7-1) is taps: laat `taper` weg</translation>
+    </message>
+    <message>
+        <source>only a vibration study has a frequency, a phase or a motion to show</source>
+        <translation>alleen een trillingsstudie heeft een frequentie, een fase of een beweging om te tonen</translation>
     </message>
     <message>
         <source>only a wall on both sides has thickness2</source>
@@ -85864,6 +88814,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Alleen curves van de omtrek van het vlak die de schets kreeg toen deze werd gemaakt, kunnen worden gekozen voor gebonden profielen</translation>
     </message>
     <message>
+        <source>only designs are saved in a MitCad Cloud project: another file stays on this computer</source>
+        <translation>in een MitCad Cloud-project worden alleen ontwerpen opgeslagen: een ander bestand blijft op deze computer</translation>
+    </message>
+    <message>
         <source>only edges, faces and vertices of the assembly&apos;s bodies can be linked to the assembly; project this geometry with Link to Assembly off</source>
         <translation>Alleen randen, vlakken en hoekpunten van de volumes van de assemblage kunnen aan de assemblages worden gekoppeld; projecteer deze geometrie met Link to Assembly uit</translation>
     </message>
@@ -85934,6 +88888,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>only straight edges, circles and arcs are measured to where they cross</source>
         <translation>alleen rechte randen, cirkels en bogen worden gemeten tot waar ze elkaar kruisen</translation>
+    </message>
+    <message>
+        <source>only straight teeth are read</source>
+        <translation>alleen rechte tanden worden gelezen</translation>
     </message>
     <message>
         <source>only the body the tool divides</source>
@@ -86208,6 +89166,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Overbeperkt: %1 kan niet allemaal vasthouden</translation>
     </message>
     <message>
+        <source>overlaps without thread rings</source>
+        <translation>overlappingen zonder schroefdraadringen</translation>
+    </message>
+    <message>
         <source>overlay %1 has no field %2 (it takes %3)</source>
         <translation>Overlay %1 heeft geen veld %2 (het neemt %3)</translation>
     </message>
@@ -86254,6 +89216,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>override of occurrence %1</source>
         <translation>Overschrijving van voorval %1</translation>
+    </message>
+    <message>
+        <source>p%1 belongs to airfoil %2</source>
+        <translation>p%1 behoort tot vleugelprofiel %2</translation>
     </message>
     <message>
         <source>p%1 cannot be merged with itself</source>
@@ -86362,6 +89328,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>p%1: a coordinate is not finite</source>
         <translation>p%1: een coördinaat is niet eindig</translation>
+    </message>
+    <message>
+        <source>p&lt;number&gt;, c&lt;number&gt;:mid or a handle</source>
+        <translation>p&lt;number&gt;, c&lt;number&gt;:mid of een handgreep</translation>
     </message>
     <message>
         <source>pack size</source>
@@ -86478,6 +89448,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>parameter %1 is %2, in the design %3</source>
         <translation>Parameter %1 is %2, in het ontwerp %3</translation>
+    </message>
+    <message>
+        <source>parameter %1 is a linked design&apos;s: change it in that design, then update the link</source>
+        <translation>parameter %1 is van een gekoppeld ontwerp: wijzig hem in dat ontwerp en werk daarna de koppeling bij</translation>
     </message>
     <message>
         <source>parameter %1 is in the table twice</source>
@@ -86852,16 +89826,8 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Patroon schaal groepen</translation>
     </message>
     <message>
-        <source>pattern source ownership is inconsistent</source>
-        <translation>Eigendom van patroonbron is inconsistent</translation>
-    </message>
-    <message>
         <source>pattern spacing</source>
         <translation>patroonafstand</translation>
-    </message>
-    <message>
-        <source>pattern target ownership is inconsistent</source>
-        <translation>Het eigendom van het patroondoel is inconsistent</translation>
     </message>
     <message>
         <source>patterns among the features</source>
@@ -87018,6 +89984,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>pick the parts whose welds get symbols, or leave `picks` out for all</source>
         <translation>Kies de onderdelen waarvan de lassen symbolen krijgen, of laat `picks` uit voor alle</translation>
+    </message>
+    <message>
+        <source>pick the place the ball hits</source>
+        <translation>kies de plaats die de kogel raakt</translation>
     </message>
     <message>
         <source>pick the sketch lines the members go along</source>
@@ -87480,6 +90450,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>print_textures is voor 3MF- en STL-bestanden</translation>
     </message>
     <message>
+        <source>printed or molded plastic</source>
+        <translation>geprinte of gegoten kunststof</translation>
+    </message>
+    <message>
+        <source>printed rubber (%1) is calculated as solid: its infill, walls and layers are not in this study</source>
+        <translation>geprint rubber (%1) wordt als massief berekend: de vulling, wanden en lagen zitten niet in deze studie</translation>
+    </message>
+    <message>
         <source>printer picas</source>
         <translation>Printer picas kopen</translation>
     </message>
@@ -87604,10 +90582,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>in één richting langs de richting geprojecteerd raken de curven de vlakken of volumes niet: projecteer in de andere richting, of in beide</translation>
     </message>
     <message>
-        <source>projected onto the faces or bodies, the curves fall in %1 separate pieces: it must be one curve; project one way only where the direction meets the faces twice, or pick only the faces the curve should lie on</source>
-        <translation>op de vlakken of volumes geprojecteerd vallen de curven uiteen in %1 afzonderlijke stukken: het moet één curve zijn; projecteer maar in één richting waar de richting de vlakken twee keer snijdt, of kies alleen de vlakken waarop de curve moet liggen</translation>
-    </message>
-    <message>
         <source>projected onto the faces or bodies, the curves give a curve that branches: it must be one curve without forks; pick fewer curves or faces</source>
         <translation>op de vlakken of volumes geprojecteerd geven de curven een curve die vertakt: het moet één curve zonder vertakkingen zijn; kies minder curven of vlakken</translation>
     </message>
@@ -87618,6 +90592,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>projected where it is shown, without Projection Link: a later feature, such as a joint, moves the geometry relative to the sketch&apos;s component, so the projection does not follow later changes</source>
         <translation>geprojecteerd waar het wordt getoond, zonder projectielink: een latere bewerking, zoals een verbinding, verplaatst de geometrie ten opzichte van het component van de schets, zodat de projectie latere wijzigingen niet volgt</translation>
+    </message>
+    <message>
+        <source>projected with the link off, their sources not kept: %1</source>
+        <translation>geprojecteerd met de koppeling uit, bronnen niet behouden: %1</translation>
     </message>
     <message>
         <source>projection must be perspective or orthographic</source>
@@ -87666,6 +90644,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>projection: an index, an entity of the projection (&quot;c4&quot;) or its source&apos;s name</source>
         <translation>projectie: een index, een entiteit van de projectie (&quot;c4&quot;) of de naam van de bron</translation>
+    </message>
+    <message>
+        <source>projections linked to the assembly stay where they are and no longer update from it</source>
+        <translation>projecties die aan de assemblage zijn gekoppeld, blijven waar ze zijn en worden er niet meer vanuit bijgewerkt</translation>
+    </message>
+    <message>
+        <source>projections with Projection Link off no longer remember their sources</source>
+        <translation>projecties met Projectielink uit onthouden hun bronnen niet meer</translation>
     </message>
     <message>
         <source>projections[%1]: no entities</source>
@@ -88122,10 +91108,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het verwijderen van de randlus zou een vlak met minder dan drie hoeken achterlaten</translation>
     </message>
     <message>
-        <source>rename: %1 lost its parameter</source>
-        <translation>Hernoemen: %1 verloor zijn parameter</translation>
-    </message>
-    <message>
         <source>rename_body takes a name or a formula, not both</source>
         <translation>rename_body neemt een naam of een formule, niet beide</translation>
     </message>
@@ -88270,10 +91252,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Bewaar bewaarde berichten</translation>
     </message>
     <message>
-        <source>retarget: %1 lost its parameter</source>
-        <translation>Retarget: %1 verloor zijn parameter</translation>
-    </message>
-    <message>
         <source>retry on state %1 (%2): kept %3; replaced %4; %5</source>
         <translation>Opnieuw proberen op staat %1 (%2): behouden %3; vervangen %4; %5</translation>
     </message>
@@ -88398,6 +91376,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Rip edge %1: vlak %2 loopt er niet vanaf</translation>
     </message>
     <message>
+        <source>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration or three_sigma_acceleration</source>
+        <translation>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration of three_sigma_acceleration</translation>
+    </message>
+    <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
         <translation>Rollback kon niet worden voltooid: %1; herstelbestanden blijven in %2</translation>
     </message>
@@ -88428,6 +91410,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>root component name: %1</source>
         <translation>Naam van het hoofdcomponent: %1</translation>
+    </message>
+    <message>
+        <source>root profile: %1</source>
+        <translation>wortelprofiel: %1</translation>
     </message>
     <message>
         <source>rot_spl_sur without a profile</source>
@@ -88488,6 +91474,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>rows %1 have the same %2 %3: lookups find the first</source>
         <translation>Rijen %1 hebben hetzelfde %2 %3: zoekopdrachten vinden de eerste</translation>
+    </message>
+    <message>
+        <source>rubber (%1) is calculated by its stiffness at a small stretch: the results hold only where it stretches by a few percent; a nonlinear study follows its law</source>
+        <translation>rubber (%1) wordt berekend met zijn stijfheid bij een kleine uitrekking: de resultaten gelden alleen waar het enkele procenten uitrekt; een niet-lineaire studie volgt de rubberwet</translation>
+    </message>
+    <message>
+        <source>rubber_law: %1 is no law: neo_hookean, mooney_rivlin or yeoh</source>
+        <translation>rubber_law: %1 is geen wet: neo_hookean, mooney_rivlin of yeoh</translation>
     </message>
     <message>
         <source>rule %1 has no name</source>
@@ -88636,6 +91630,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>second guide rail: %1</source>
         <translation>Tweede geleidingsrail: %1</translation>
+    </message>
+    <message>
+        <source>second leg</source>
+        <translation>tweede been</translation>
     </message>
     <message>
         <source>second moments</source>
@@ -88882,8 +91880,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>selecteer één voorinstelling per combinatie van materiaal, printer en spuitmond</translation>
     </message>
     <message>
+        <source>select the curves of the flange profile</source>
+        <translation>selecteer de curven van het flensprofiel</translation>
+    </message>
+    <message>
         <source>select the edges of the profile</source>
         <translation>selecteer de randen van het profiel</translation>
+    </message>
+    <message>
+        <source>select the edges the flange runs along</source>
+        <translation>selecteer de randen waarlangs de flens loopt</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -89018,6 +92024,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De hoek van de schacht</translation>
     </message>
     <message>
+        <source>shaft keyway</source>
+        <translation>spiebaan van de as</translation>
+    </message>
+    <message>
+        <source>shaft spline</source>
+        <translation>asvertanding</translation>
+    </message>
+    <message>
         <source>shape %1 is null</source>
         <translation>Vorm %1 is null</translation>
     </message>
@@ -89068,10 +92082,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>sheet Fold</source>
         <translation>Vouw het vel</translation>
-    </message>
-    <message>
-        <source>sheet Fold requires a straight sketch line</source>
-        <translation>Voor het vouwen van een vel is een rechte schetslijn nodig</translation>
     </message>
     <message>
         <source>sheet Refold</source>
@@ -89838,6 +92848,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Vaste volumes zijn</translation>
     </message>
     <message>
+        <source>solids of given faces</source>
+        <translation>vaste volumes van gegeven vlakken</translation>
+    </message>
+    <message>
         <source>solve it first</source>
         <translation>bereken de studie eerst</translation>
     </message>
@@ -89860,6 +92874,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>some faces or sketch profiles of support regions are no longer on their bodies, so the slicer does not get their marks</source>
         <translation>enkele vlakken of schetsprofielen van supportgebieden liggen niet meer op hun volumes, dus de slicer krijgt hun markeringen niet</translation>
+    </message>
+    <message>
+        <source>some of its bodies were not read: %1</source>
+        <translation>sommige volumes zijn niet gelezen: %1</translation>
     </message>
     <message>
         <source>someone else is editing it</source>
@@ -89950,12 +92968,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Spline end tangency heeft geklemde knopen nodig</translation>
     </message>
     <message>
+        <source>spline handles</source>
+        <translation>spline-handgrepen</translation>
+    </message>
+    <message>
         <source>spline has neither a valid control polygon nor fit points</source>
         <translation>spline heeft geen geldige controlepolygoon of aanpassingspunten</translation>
     </message>
     <message>
         <source>spline weights do not match its control points</source>
         <translation>Splinegewichten komen niet overeen met de controlepunten</translation>
+    </message>
+    <message>
+        <source>splines made by Convert to Curve no longer follow their original curves</source>
+        <translation>splines gemaakt met Naar curve volgen hun oorspronkelijke curven niet meer</translation>
     </message>
     <message>
         <source>splines saved in a form the geometry kernel cannot build, so that they were not shown and bounded no profile, are now in the form it builds, with the same shape; %1</source>
@@ -90250,6 +93276,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Stylesheets worden niet gelezen: stijlen gegeven in style attributen worden</translation>
     </message>
     <message>
+        <source>sub-assemblies nest too deep: its components are left out</source>
+        <translation>subassemblages zijn te diep genest: de componenten ervan worden weggelaten</translation>
+    </message>
+    <message>
         <source>sub-assemblies nested too deeply</source>
         <translation>Sub-assemblages te diep genest</translation>
     </message>
@@ -90294,6 +93324,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>leveranciers[%1]: de url %2 is geen https:// adres</translation>
     </message>
     <message>
+        <source>support %1 gives; an impact takes supports that hold</source>
+        <translation>oplegging %1 geeft mee; een botsing vereist opleggingen die vasthouden</translation>
+    </message>
+    <message>
         <source>support %1 holds a direction that is not a number</source>
         <translation>oplegging %1 bevat een richting die geen getal is</translation>
     </message>
@@ -90304,6 +93338,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>support %1 lies outside the design space</source>
         <translation>oplegging %1 ligt buiten de ontwerpruimte</translation>
+    </message>
+    <message>
+        <source>support %1 moves the bodies; an impact takes supports that hold them where they are</source>
+        <translation>oplegging %1 beweegt de volumes; een botsing vereist opleggingen die ze op hun plaats houden</translation>
     </message>
     <message>
         <source>support %1 prescribes conflicting displacements at node %2</source>
@@ -90320,6 +93358,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>support %1: %2 takes no elastic support; hold the faces instead</source>
         <translation>oplegging %1: %2 krijgt geen verende steun; houd in plaats daarvan de vlakken vast</translation>
+    </message>
+    <message>
+        <source>support %1: a body that is held does not fall; delete the support, or strike the bodies with a ball</source>
+        <translation>oplegging %1: een volume dat wordt vastgehouden, valt niet; verwijder de oplegging of laat een kogel de volumes raken</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that gives; hold the faces instead</source>
+        <translation>oplegging %1: een valstudie krijgt geen oplegging die meegeeft; houd in plaats daarvan de vlakken vast</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that moves the bodies; set its displacements to 0</source>
+        <translation>oplegging %1: een valstudie krijgt geen oplegging die de volumes beweegt; zet de verplaatsingen op 0</translation>
     </message>
     <message>
         <source>support %1: a topology optimisation&apos;s supports hold, they do not move: its displacements must be 0</source>
@@ -90352,6 +93402,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>support %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>oplegging %1: de as is niet de as van de vlakken; bewerk de oplegging en kies de as opnieuw</translation>
+    </message>
+    <message>
+        <source>support %1: its displacement is steady and is taken as zero</source>
+        <translation>ondersteuning %1: de verplaatsing is constant en wordt als nul genomen</translation>
     </message>
     <message>
         <source>support %1: its stiffness must be positive</source>
@@ -91194,6 +94248,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De %1 verbinding van %2 en %3: de leden raken langs geen rand, zodat kan geen las worden geplaatst</translation>
     </message>
     <message>
+        <source>the %1 law takes the constants %2</source>
+        <translation>de wet %1 krijgt de constanten %2</translation>
+    </message>
+    <message>
         <source>the %1 library has a %2 %3</source>
         <translation>De %1 bibliotheek heeft een %2 %3</translation>
     </message>
@@ -91212,6 +94270,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the %1 library has no %2 %3</source>
         <translation>De %1 bibliotheek heeft nr. %2 %3</translation>
+    </message>
+    <message>
+        <source>the %1 library has no material %2</source>
+        <translation>de bibliotheek %1 heeft geen materiaal %2</translation>
     </message>
     <message>
         <source>the %1 library has no profile</source>
@@ -91462,8 +94524,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Aantal keer bekeken in het .ifczip archief: %1</translation>
     </message>
     <message>
+        <source>the 2D drafting %1 refers to is missing from the project&apos;s store or damaged</source>
+        <translation>het 2D-tekenwerk waarnaar %1 verwijst, ontbreekt in de opslag van het project of is beschadigd</translation>
+    </message>
+    <message>
+        <source>the 2D drafting a saved version of %1 refers to is missing from its history or damaged</source>
+        <translation>het 2D-tekenwerk waarnaar een opgeslagen versie van %1 verwijst, ontbreekt in de geschiedenis ervan of is beschadigd</translation>
+    </message>
+    <message>
         <source>the 2D drafting of its drawings cannot be read%1</source>
         <translation>het 2D-tekenwerk van de tekeningen kan niet worden gelezen%1</translation>
+    </message>
+    <message>
+        <source>the 2D drafting the design refers to is missing or damaged</source>
+        <translation>het 2D-tekenwerk waarnaar het ontwerp verwijst, ontbreekt of is beschadigd</translation>
     </message>
     <message>
         <source>the 3D curve %1 came in as several curves</source>
@@ -91494,6 +94568,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de 3D-schets heeft nu geen plaats: zet de tijdlijn vooruit tot aan de schets</translation>
     </message>
     <message>
+        <source>the 3D sketch has no result to freeze</source>
+        <translation>de 3D-schets heeft geen resultaat om te bevriezen</translation>
+    </message>
+    <message>
         <source>the 3D sketch was not evaluated</source>
         <translation>De 3D schets werd niet geëvalueerd</translation>
     </message>
@@ -91516,6 +94594,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the 3a D curve did not come in</source>
         <translation>De 3a D curve kwam er niet in</translation>
+    </message>
+    <message>
+        <source>the 6-series airfoils are the families 63, 64, 65 and 66, such as 63-212</source>
+        <translation>de vleugelprofielen van de 6-serie zijn de families 63, 64, 65 en 66, zoals 63-212</translation>
+    </message>
+    <message>
+        <source>the 6A-series airfoils are the families 63A, 64A and 65A, such as 63A409</source>
+        <translation>de vleugelprofielen van de 6A-serie zijn de families 63A, 64A en 65A, zoals 63A409</translation>
     </message>
     <message>
         <source>the B-rep data %1 refers to is missing from the project&apos;s store</source>
@@ -92110,6 +95196,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De Rho van een kegel van het pad volgt een parameter: geef deze eerst een gewone waarde</translation>
     </message>
     <message>
+        <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
+        <translation>de use-elementen van de SVG-tekening herhalen zich te vaak om te worden gelezen</translation>
+    </message>
+    <message>
+        <source>the Shore A hardness must be from %1 to %2 for the estimate</source>
+        <translation>de Shore A-hardheid moet voor de schatting van %1 tot %2 liggen</translation>
+    </message>
+    <message>
         <source>the SubD has no faces</source>
         <translation>De SubD heeft geen vlakken</translation>
     </message>
@@ -92370,6 +95464,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de afgesproken studie gaf geen resultaten</translation>
     </message>
     <message>
+        <source>the air&apos;s temperature must be above absolute zero</source>
+        <translation>de temperatuur van de lucht moet boven het absolute nulpunt liggen</translation>
+    </message>
+    <message>
         <source>the air&apos;s temperature must be from %1 to %2 °C</source>
         <translation>de temperatuur van de lucht moet van %1 tot %2 °C liggen</translation>
     </message>
@@ -92428,6 +95526,50 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the airflow needs %1 MiB of memory and %2 MiB may be used: choose less detail</source>
         <translation>de luchtstroming heeft %1 MiB geheugen nodig en er mag %2 MiB worden gebruikt: kies minder detail</translation>
+    </message>
+    <message>
+        <source>the airfoil</source>
+        <translation>het vleugelprofiel</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold</source>
+        <translation>aan het vleugelprofiel kan niet worden voldaan</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with fixed geometry</source>
+        <translation>aan het vleugelprofiel kan niet worden voldaan met vaste geometrie</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with other constraints of the sketch (in conflict: %1)</source>
+        <translation>aan het vleugelprofiel kan niet worden voldaan met andere beperkingen van de schets (in conflict: %1)</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with projected geometry</source>
+        <translation>aan het vleugelprofiel kan niet worden voldaan met geprojecteerde geometrie</translation>
+    </message>
+    <message>
+        <source>the airfoil file has more than %1 points: leave some out</source>
+        <translation>het vleugelprofielbestand heeft meer dan %1 punten: laat er enkele weg</translation>
+    </message>
+    <message>
+        <source>the airfoil is no longer in the sketch</source>
+        <translation>het vleugelprofiel is niet meer in de schets</translation>
+    </message>
+    <message>
+        <source>the airfoil is ordinary sketch geometry now and no longer follows its values</source>
+        <translation>het vleugelprofiel is nu gewone schetsgeometrie en volgt zijn waarden niet meer</translation>
+    </message>
+    <message>
+        <source>the airfoil section bends too sharply to be drawn within its tolerance: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>de doorsnede van het vleugelprofiel buigt te scherp om binnen haar tolerantie te worden getekend: gebruik minder welving of dikte, of leg de grootste welving verder van de randen af</translation>
+    </message>
+    <message>
+        <source>the airfoil section crosses itself: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>de doorsnede van het vleugelprofiel kruist zichzelf: gebruik minder welving of dikte, of leg de grootste welving verder van de randen af</translation>
+    </message>
+    <message>
+        <source>the airfoil would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
+        <translation>het vleugelprofiel zou de schets overbeperken: het neemt geen vrijheid weg, de andere leggen alles wat het beperkt al vast</translation>
     </message>
     <message>
         <source>the align&apos;s motion was not decoded</source>
@@ -92702,8 +95844,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De assemblage rond %1 in %2</translation>
     </message>
     <message>
+        <source>the assembly contains itself: left out inside itself</source>
+        <translation>de assemblage bevat zichzelf: binnen zichzelf weggelaten</translation>
+    </message>
+    <message>
         <source>the assembly has other components where the projected geometry was, so it may be another assembly&apos;s geometry</source>
         <translation>De assemblage heeft andere componenten waar de geprojecteerde geometrie was, dus het kan een geometrie van een andere assemblage zijn</translation>
+    </message>
+    <message>
+        <source>the assembly holds no components: nothing to import</source>
+        <translation>de assemblage bevat geen componenten: niets om te importeren</translation>
     </message>
     <message>
         <source>the assembly holds no instances: nothing to import</source>
@@ -92732,6 +95882,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the assembly&apos;s file is outside this design&apos;s project, so a projection cannot link to it: keep both in one project, or project with Link to Assembly off</source>
         <translation>Het bestand van de assemblage is buiten het project van dit ontwerp, dus een projectie kan er niet naar linken: houd beide in één project, of project met Link to Assembly uit</translation>
+    </message>
+    <message>
+        <source>the assembly&apos;s own features, which change its components&apos; shapes, were not brought in: the components came in as their own files have them</source>
+        <translation>de eigen bewerkingen van de assemblage, die de vormen van haar componenten wijzigen, zijn niet overgenomen: de componenten zijn overgenomen zoals hun eigen bestanden ze bevatten</translation>
     </message>
     <message>
         <source>the author is empty</source>
@@ -92930,6 +96084,42 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De terugslag mag niet negatief zijn</translation>
     </message>
     <message>
+        <source>the ball</source>
+        <translation>de kogel</translation>
+    </message>
+    <message>
+        <source>the ball does not move</source>
+        <translation>de kogel beweegt niet</translation>
+    </message>
+    <message>
+        <source>the ball flies past the bodies, or between the mesh&apos;s nodes: point it at a body, or make the elements smaller where it hits</source>
+        <translation>de kogel vliegt langs de volumes of tussen de knopen van de mesh door: richt hem op een volume of maak de elementen kleiner waar hij raakt</translation>
+    </message>
+    <message>
+        <source>the ball has no direction to fly in</source>
+        <translation>de kogel heeft geen vliegrichting</translation>
+    </message>
+    <message>
+        <source>the ball has no speed: give it one, or the height it falls from</source>
+        <translation>de kogel heeft geen snelheid: geef die op, of de hoogte waarvan hij valt</translation>
+    </message>
+    <message>
+        <source>the ball hits one face, edge or corner; pick only one</source>
+        <translation>de kogel raakt één vlak, rand of hoek; kies er maar één</translation>
+    </message>
+    <message>
+        <source>the ball needs a mass and a diameter above 0</source>
+        <translation>de kogel heeft een massa en een diameter boven 0 nodig</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s diameter must be above 0</source>
+        <translation>de diameter van de kogel moet boven 0 zijn</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s mass must be above 0</source>
+        <translation>de massa van de kogel moet boven 0 zijn</translation>
+    </message>
+    <message>
         <source>the ball&apos;s radius</source>
         <translation>De straal van de bal</translation>
     </message>
@@ -93090,6 +96280,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De bocht tussen hen</translation>
     </message>
     <message>
+        <source>the bend board&apos;s amount must be from 0 to 100, got %1</source>
+        <translation>de mate van Plank buigen moet van 0 tot 100 liggen, gekregen: %1</translation>
+    </message>
+    <message>
         <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
         <translation>de buiging ligt niet tussen twee vlakke wanden (ze volgt direct op een andere buiging): ze kan niet door stapbuigingen worden vervangen</translation>
     </message>
@@ -93230,6 +96424,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De breedte van de bocht</translation>
     </message>
     <message>
+        <source>the bend_board query needs the feature&apos;s uid</source>
+        <translation>de bend_board-query heeft de uid van de bewerking nodig</translation>
+    </message>
+    <message>
         <source>the bending of faces</source>
         <translation>Het buigen van vlakken</translation>
     </message>
@@ -93260,6 +96458,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the bends turn over different angles about their axis</source>
         <translation>De bochten draaien over verschillende hoeken om hun as</translation>
+    </message>
+    <message>
+        <source>the bent board does not come out as one solid</source>
+        <translation>de gebogen plank wordt niet één vast volume</translation>
     </message>
     <message>
         <source>the best fit stopped after %1 iterations before it settled; the mesh may lie a little off</source>
@@ -93554,6 +96756,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het blok zou geen geometrie hebben: verwijder de instantie in plaats daarvan</translation>
     </message>
     <message>
+        <source>the board</source>
+        <translation>de plank</translation>
+    </message>
+    <message>
+        <source>the board before it was flattened is not known</source>
+        <translation>de plank van vóór het platleggen is niet bekend</translation>
+    </message>
+    <message>
+        <source>the board before its bend is not known</source>
+        <translation>de plank van vóór de buiging is niet bekend</translation>
+    </message>
+    <message>
         <source>the board can rise at most %1 mm</source>
         <translation>Het bord kan maximaal %1 mm stijgen</translation>
     </message>
@@ -93582,12 +96796,32 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het bord is %1 mm langer dan deze breedte en hoogte nodig zijn</translation>
     </message>
     <message>
+        <source>the board is %1 mm thick %2 mm from the end, more than before it was bent: Kerf Cuts needs a straight stretch of it</source>
+        <translation>de plank is %1 mm dik op %2 mm van het einde, meer dan vóór het buigen: Kerfsneden heeft een recht stuk ervan nodig</translation>
+    </message>
+    <message>
         <source>the board is %1 mm thick under the kerf %2 mm from the end, not %3 mm: Kerf Cuts needs a board of one thickness</source>
         <translation>Het bord is %1 mm dik onder de insnijding op %2 mm van het einde, niet %3 mm: Kerf Cuts heeft een bord nodig met één dikte</translation>
     </message>
     <message>
+        <source>the board is cut through under a kerf of %1: flat, it would fall apart</source>
+        <translation>de plank is onder een zaagsnede van %1 doorgesneden: plat zou zij uit elkaar vallen</translation>
+    </message>
+    <message>
         <source>the board is too short for this width and height: it must be at least %1 mm long</source>
         <translation>Het bord is te kort voor deze breedte en hoogte: het moet minstens %1 mm lang zijn</translation>
+    </message>
+    <message>
+        <source>the board is too short to wind %1 mm high</source>
+        <translation>de plank is te kort om %1 mm hoog te winden</translation>
+    </message>
+    <message>
+        <source>the board is wider than the helix&apos;s circumference (%1 mm): a helix this tight cannot pass one turn</source>
+        <translation>de plank is breder dan de omtrek van de helix (%1 mm): zo&apos;n nauwe helix komt niet voorbij één winding</translation>
+    </message>
+    <message>
+        <source>the board was changed after %1: the kerfs no longer divide it</source>
+        <translation>de plank is na %1 gewijzigd: de zaagsneden verdelen haar niet meer</translation>
     </message>
     <message>
         <source>the board&apos;s %1: %2</source>
@@ -93598,12 +96832,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het projectbestand van het bord kan niet worden gelezen, dus de tekstvariabelen die het geeft worden niet ingebracht</translation>
     </message>
     <message>
+        <source>the board&apos;s split at a kerf could not be made</source>
+        <translation>de splitsing van de plank bij een zaagsnede kon niet worden gemaakt</translation>
+    </message>
+    <message>
         <source>the board&apos;s thickness</source>
         <translation>De dikte van het bord</translation>
     </message>
     <message>
         <source>the board&apos;s thickness cannot be measured from the face</source>
         <translation>De dikte van de plaat kan niet vanaf het oppervlak worden gemeten</translation>
+    </message>
+    <message>
+        <source>the board&apos;s width</source>
+        <translation>de breedte van de plank</translation>
     </message>
     <message>
         <source>the bodies</source>
@@ -93638,6 +96880,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De volumes zijn niet van de staat</translation>
     </message>
     <message>
+        <source>the bodies are of modeler version %1, which this import does not read</source>
+        <translation>de volumes hebben modelerversie %1, die deze import niet leest</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>De volumes zijn die al opgeslagen</translation>
     </message>
@@ -93664,6 +96910,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the bodies changed</source>
         <translation>De volumes veranderden</translation>
+    </message>
+    <message>
+        <source>the bodies fall on a hard floor</source>
+        <translation>de volumes vallen op een harde vloer</translation>
     </message>
     <message>
         <source>the bodies have %1 faces, more than the %2 the trace cuts</source>
@@ -93740,6 +96990,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the bodies&apos; occurrence</source>
         <translation>Het voorkomen van volumes</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; speeds must be numbers</source>
+        <translation>de snelheden van de volumes moeten getallen zijn</translation>
     </message>
     <message>
         <source>the bodies&apos; triangles: %1</source>
@@ -94250,6 +97504,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De botcontrole kon niet worden opgelost</translation>
     </message>
     <message>
+        <source>the bottom diameter must be greater than zero</source>
+        <translation>de bodemdiameter moet groter zijn dan nul</translation>
+    </message>
+    <message>
         <source>the bottom&apos;s groove must be above the bottom edge</source>
         <translation>De groef van de bodem moet boven de onderrand liggen</translation>
     </message>
@@ -94324,6 +97582,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the boundary of a set of faces</source>
         <translation>de grens van een set vlakken</translation>
+    </message>
+    <message>
+        <source>the boundary of a side does not close</source>
+        <translation>de begrenzing van een zijde sluit niet</translation>
     </message>
     <message>
         <source>the boundary of the picked faces could not be measured</source>
@@ -94554,6 +97816,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De ingebouwde types zijn MitCad&apos;s en kunnen niet worden gewijzigd: sla een kopie op in de bibliotheek van de gebruiker of het project</translation>
     </message>
     <message>
+        <source>the bulk modulus must be greater than zero</source>
+        <translation>de compressiemodulus moet groter zijn dan nul</translation>
+    </message>
+    <message>
+        <source>the bulk modulus of %1 must be larger than its shear modulus: a rubber keeps its volume</source>
+        <translation>de compressiemodulus van %1 moet groter zijn dan de glijdingsmodulus: rubber behoudt zijn inhoud</translation>
+    </message>
+    <message>
         <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
         <translation>de stapbuigingen raken de wand na de buiging niet waar die ligt: de wanden van de buiging staan niet zoals hun hoek en straal ze plaatsen</translation>
     </message>
@@ -94628,6 +97898,26 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the cam&apos;s sketch %1 did not come in</source>
         <translation>De schets van de cam %1 kwam niet binnen</translation>
+    </message>
+    <message>
+        <source>the camber of an airfoil must be from 0 % to 50 % of the chord: write 2 % or 0.02 for two percent</source>
+        <translation>de welving van een vleugelprofiel moet tussen 0 % en 50 % van de koorde liggen: schrijf 2 % of 0.02 voor twee procent</translation>
+    </message>
+    <message>
+        <source>the camber position of a cambered airfoil must be from 1 % to 99 % of the chord: write 40 % or 0.4 for forty percent</source>
+        <translation>de positie van de welving van een gewelfd vleugelprofiel moet tussen 1 % en 99 % van de koorde liggen: schrijf 40 % of 0.4 voor veertig procent</translation>
+    </message>
+    <message>
+        <source>the camber position of a five-digit airfoil must be from 5 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>de positie van de welving van een vijfcijferig vleugelprofiel moet tussen 5 % en 25 % van de koorde liggen: schrijf 15 % of 0.15 voor vijftien procent</translation>
+    </message>
+    <message>
+        <source>the camber position of a reflexed five-digit airfoil must be from 10 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>de positie van de welving van een vijfcijferig vleugelprofiel met S-slag moet tussen 10 % en 25 % van de koorde liggen: schrijf 15 % of 0.15 voor vijftien procent</translation>
+    </message>
+    <message>
+        <source>the camber position of an airfoil must be a finite number</source>
+        <translation>de positie van de welving van een vleugelprofiel moet een eindig getal zijn</translation>
     </message>
     <message>
         <source>the camera&apos;s up lies along its line of sight</source>
@@ -94780,6 +98070,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the center must be finite, got %1</source>
         <translation>Het centrum moet eindig zijn, kreeg %1</translation>
+    </message>
+    <message>
+        <source>the center of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>het middelpunt van een in de weergave getekende cirkel of boog is een punt van waaruit een lineaire of ordinaatmaat meet</translation>
     </message>
     <message>
         <source>the center of a pattern cannot be patterned</source>
@@ -94978,6 +98272,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het gewijzigde station laat een deel weg dat door andere functies wordt gebruikt: %1</translation>
     </message>
     <message>
+        <source>the changes do not begin with the current mark</source>
+        <translation>de wijzigingen beginnen niet met de huidige markering</translation>
+    </message>
+    <message>
+        <source>the changes do not begin with their marks</source>
+        <translation>de wijzigingen beginnen niet met hun markeringen</translation>
+    </message>
+    <message>
+        <source>the changes made to %1 since %2 cannot be told apart</source>
+        <translation>de wijzigingen aan %1 sinds %2 zijn niet uit elkaar te houden</translation>
+    </message>
+    <message>
         <source>the channel&apos;s name is not valid</source>
         <translation>de naam van het kanaal is niet geldig</translation>
     </message>
@@ -95002,8 +98308,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de controle dat er geen modus is gemist, trof precies een eigenfrequentie: vraag een ander aantal modi</translation>
     </message>
     <message>
+        <source>the chord is not a construction line</source>
+        <translation>de koorde is geen constructielijn</translation>
+    </message>
+    <message>
         <source>the chord length must be greater than zero, got %1</source>
         <translation>De akkoordlengte moet groter zijn dan nul, kreeg %1</translation>
+    </message>
+    <message>
+        <source>the chord length of an airfoil must be greater than zero</source>
+        <translation>de koordelengte van een vleugelprofiel moet groter zijn dan nul</translation>
     </message>
     <message>
         <source>the chord tolerance must be positive, got %1</source>
@@ -95114,6 +98428,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De cirkel ligt op het midden van het patroon</translation>
     </message>
     <message>
+        <source>the circle or arc drawn in the view is gone</source>
+        <translation>de in de weergave getekende cirkel of boog is er niet meer</translation>
+    </message>
+    <message>
         <source>the circle&apos;s geometry is missing</source>
         <translation>De geometrie van de cirkel ontbreekt</translation>
     </message>
@@ -95196,6 +98514,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the code&apos;s content is empty</source>
         <translation>De inhoud van de code is leeg</translation>
+    </message>
+    <message>
+        <source>the coefficient of friction must not be negative</source>
+        <translation>de wrijvingscoëfficiënt mag niet negatief zijn</translation>
     </message>
     <message>
         <source>the coefficient of thermal expansion of %1 is not a number</source>
@@ -95454,6 +98776,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de component waarin het ligt, is verborgen in de weergave: toon de component</translation>
     </message>
     <message>
+        <source>the component it mates with has no such keyway: pick the shaft&apos;s keyway</source>
+        <translation>de component waarop het past, heeft zo&apos;n spiebaan niet: kies de spiebaan van de as</translation>
+    </message>
+    <message>
+        <source>the component it mates with has no such spline: pick the shaft&apos;s spline</source>
+        <translation>de component waarop het past, heeft zo&apos;n vertanding niet: kies de vertanding van de as</translation>
+    </message>
+    <message>
+        <source>the component its area was drawn in is gone; pick the area again</source>
+        <translation>de component waarin het gebied is getekend, is er niet meer; kies het gebied opnieuw</translation>
+    </message>
+    <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>De component zelf is geen gebeurtenis die kan bewegen</translation>
     </message>
@@ -95488,6 +98822,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>de wand van het component bij het gat %1 is niet gevonden: geef de lengte van de schroef op</translation>
+    </message>
+    <message>
+        <source>the components follow a pattern of a replaced component that the replacement does not have; give them another pattern to follow</source>
+        <translation>de componenten volgen een patroon van een vervangen component dat de vervanging niet heeft; geef ze een ander patroon om te volgen</translation>
     </message>
     <message>
         <source>the components of a SubD are not in order</source>
@@ -95690,6 +99028,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de contacten convergeerden niet in %1 iteraties (%2): geef de studie meer belastingsstappen</translation>
     </message>
     <message>
+        <source>the contacts did not settle in %1 rounds</source>
+        <translation>de contacten convergeerden niet in %1 rondes</translation>
+    </message>
+    <message>
         <source>the contacts&apos; results and the cases do not match</source>
         <translation>de resultaten van de contacten en de gevallen passen niet bij elkaar</translation>
     </message>
@@ -95802,6 +99144,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De tolerantie van de contouren moet nul of meer zijn, kreeg %1 mm</translation>
     </message>
     <message>
+        <source>the control points inside an airfoil&apos;s curves come and go with its shape: use the curves, their ends, the chord, the pivot or the quarter chord</source>
+        <translation>de controlepunten binnen de curven van een vleugelprofiel komen en gaan met zijn vorm: gebruik de curven, hun uiteinden, de koorde, het draaipunt of het kwartkoordepunt</translation>
+    </message>
+    <message>
         <source>the controls&apos; times must grow from 0 on</source>
         <translation>de tijden van de besturing moeten vanaf 0 toenemen</translation>
     </message>
@@ -95842,8 +99188,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het geconverteerde blad heeft geen vorm</translation>
     </message>
     <message>
+        <source>the cooling values cannot be read: %1</source>
+        <translation>de koelwaarden kunnen niet worden gelezen: %1</translation>
+    </message>
+    <message>
         <source>the coordinate system of the export does not exist</source>
         <translation>Het coördinatensysteem van de export bestaat niet</translation>
+    </message>
+    <message>
+        <source>the coordinates of the airfoil file have fewer than %1 decimals, too few for its shape</source>
+        <translation>de coördinaten van het vleugelprofielbestand hebben minder dan %1 decimalen, te weinig voor de vorm</translation>
     </message>
     <message>
         <source>the coordinates written as expressions</source>
@@ -96082,6 +99436,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De hoeknaad</translation>
     </message>
     <message>
+        <source>the corner that hits first is not in the mesh</source>
+        <translation>de hoek die het eerst raakt, zit niet in de mesh</translation>
+    </message>
+    <message>
         <source>the corner where the router bit turns within its reach</source>
         <translation>de hoek waar de frees draait binnen zijn bereik</translation>
     </message>
@@ -96184,6 +99542,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the crease deduction is too large for the board: a crease must develop to more than 0 mm</source>
         <translation>De plooiaftrek is te groot voor de plaat: een plooi moet meer dan 0 mm ontwikkelen</translation>
+    </message>
+    <message>
+        <source>the crease has a curve that is no line or arc</source>
+        <translation>de ril heeft een curve die geen lijn of boog is</translation>
     </message>
     <message>
         <source>the crease table has no row for a fold of %1 mm board%2 %3 with the front %4 the fold</source>
@@ -96362,6 +99724,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de kromme heeft een hoek waar deze offset omheen zou moeten; maak in plaats daarvan een offset van de kromme waaruit die is gemaakt</translation>
     </message>
     <message>
+        <source>the curve has more than %1 points</source>
+        <translation>de kromme heeft meer dan %1 punten</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>De curve heeft geen richting aan het eind om van te mengen</translation>
     </message>
@@ -96450,6 +99816,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De kromme is een elliptische boog, geen lijn</translation>
     </message>
     <message>
+        <source>the curve is in %1 separate runs, and one continuous curve is needed here: pick a curve in one run, or keep one run of an Intersection Curve or a Projected Curve with its Keep Point</source>
+        <translation>de curve bestaat uit %1 losse stukken en hier is één aaneengesloten curve nodig: kies een curve uit één stuk of bewaar één stuk van een snijcurve of geprojecteerde curve met het bijbehorende Te bewaren punt</translation>
+    </message>
+    <message>
         <source>the curve is no longer an equation curve</source>
         <translation>De curve is niet langer een vergelijkingscurve</translation>
     </message>
@@ -96498,6 +99868,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de curve die het profiel noemt, zit niet meer in de schets</translation>
     </message>
     <message>
+        <source>the curve needs at least %1 points away from the undeformed rubber for this law</source>
+        <translation>de kromme heeft voor deze wet minstens %1 punten nodig die van het onvervormde rubber af liggen</translation>
+    </message>
+    <message>
         <source>the curve needs its %1</source>
         <translation>De curve heeft zijn %1 nodig</translation>
     </message>
@@ -96534,12 +99908,12 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de curve van %1 heeft geen stukken</translation>
     </message>
     <message>
-        <source>the curve of %1 is not available here</source>
-        <translation>De curve van %1 is hier niet beschikbaar</translation>
+        <source>the curve of %1 is in %2 separate runs, not one continuous curve: a &quot;keep&quot; point on an intersection_curve keeps one of its runs</source>
+        <translation>de curve van %1 bestaat uit %2 losse stukken en is geen aaneengesloten curve: een &quot;keep&quot;-punt op een intersection_curve bewaart één van de stukken</translation>
     </message>
     <message>
-        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
-        <translation>de curve van %1 is niet één doorlopende curve: %2 en %3 sluiten niet kop aan kop aan</translation>
+        <source>the curve of %1 is not available here</source>
+        <translation>De curve van %1 is hier niet beschikbaar</translation>
     </message>
     <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
@@ -96552,6 +99926,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the curve of the turn has a point without a direction</source>
         <translation>de curve van de ombuiging heeft een punt zonder richting</translation>
+    </message>
+    <message>
+        <source>the curve or point belongs to an airfoil, which follows its values: edit the airfoil, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>de curve of het punt behoort tot een vleugelprofiel, dat zijn waarden volgt: bewerk het vleugelprofiel of maak er eerst gewone geometrie van (Converteren naar ongekoppelde schetsgeometrie)</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -96654,10 +100032,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De curves sluiten op meer dan één manier in een lus waar de ene curve de andere snijdt: kies het gedeelte van elke gesneden curve dat je wilt behouden</translation>
     </message>
     <message>
-        <source>the curves cross in %1 separate stretches (%2): it must be one curve</source>
-        <translation>De bochten kruisen elkaar in %1 afzonderlijke stukken (%2): het moet één bocht zijn</translation>
-    </message>
-    <message>
         <source>the curves do not cross: swept along their sketches&apos; normals, their surfaces have no curve in common</source>
         <translation>De krommen kruisen elkaar niet: langs de normale van hun schetsen geveegd, hebben hun oppervlakken geen gemeenschappelijke kromme</translation>
     </message>
@@ -96712,6 +100086,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the curves of its boundary: %1</source>
         <translation>De krommen van zijn grens: %1</translation>
+    </message>
+    <message>
+        <source>the curves turn back on themselves at a corner, where leaning walls do not meet; set the taper to 0 or change the curves</source>
+        <translation>de curven keren in een hoek op zichzelf terug, waar hellende wanden niet samenkomen; stel de tapsheid in op 0 of wijzig de curven</translation>
     </message>
     <message>
         <source>the curves: %1</source>
@@ -96814,6 +100192,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De snede breekt de plaat van de lofted flens in stukken: zijn plaat blijft één stuk</translation>
     </message>
     <message>
+        <source>the cut parts the sheet with the swept flange in pieces: the sheet stays one piece</source>
+        <translation>de snede deelt de plaat met de sweepflens in stukken: de plaat moet één stuk blijven</translation>
+    </message>
+    <message>
         <source>the cut profiles do not reach the material of one of its two faces</source>
         <translation>de snijprofielen bereiken het materiaal van een van de twee vlakken niet</translation>
     </message>
@@ -96868,6 +100250,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>De schets van de snede ligt niet op de voor- of achterkant van een vlak facet van de lofted flens</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of a flat part of the swept flange or of a flat face of its sheet</source>
+        <translation>de schets van de snede ligt niet op de voor- of achterkant van een plat deel van de sweepflens of van een plat vlak van haar plaat</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll or of a flat face of the sheet it joins: draw it on a flat face of the sheet, on a flat region of the roll, on a plane touching a curved region of the roll along one of its lines, or on that curved face</source>
@@ -96926,6 +100312,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de cycli van een S-N-kromme moeten van punt tot punt toenemen</translation>
     </message>
     <message>
+        <source>the cylinder they are cut in was not read</source>
+        <translation>de cilinder waarin ze zijn gesneden werd niet gelezen</translation>
+    </message>
+    <message>
         <source>the cylindrical face has no axis</source>
         <translation>Het cilindrische vlak heeft geen as</translation>
     </message>
@@ -96936,6 +100326,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
         <translation>De demping moet van 0 tot 1 zijn, kreeg %1</translation>
+    </message>
+    <message>
+        <source>the damping must be from 0.01 % to 50 % of critical damping</source>
+        <translation>de demping moet van 0.01 % tot 50 % van de kritische demping zijn</translation>
     </message>
     <message>
         <source>the data ends early</source>
@@ -97058,6 +100452,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De dichtheid moet groter zijn dan nul, kreeg %1</translation>
     </message>
     <message>
+        <source>the density of %1 must be above 0: an impact is about its mass</source>
+        <translation>de dichtheid van %1 moet boven 0 zijn: bij een botsing gaat het om de massa</translation>
+    </message>
+    <message>
         <source>the density of %1 must be greater than zero, got %2</source>
         <translation>De dichtheid van %1 moet groter zijn dan nul, kreeg %2</translation>
     </message>
@@ -97162,6 +100560,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het ontwerp heeft geen tekeningen</translation>
     </message>
     <message>
+        <source>the design has no option %1</source>
+        <translation>het ontwerp heeft geen optie %1</translation>
+    </message>
+    <message>
         <source>the design has no panels or parts joined by wood joints to draw</source>
         <translation>Het ontwerp heeft geen panelen of onderdelen verbonden door houtverbindingen om te tekenen</translation>
     </message>
@@ -97200,6 +100602,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the design has no table %1 (its tables: %2)</source>
         <translation>Het ontwerp heeft geen tabel %1 (zijn tabellen: %2)</translation>
+    </message>
+    <message>
+        <source>the design has print plates: give the plate the nozzle assignments are for</source>
+        <translation>het ontwerp heeft printplaten: geef de plaat op waarvoor de spuitmondtoewijzingen zijn</translation>
     </message>
     <message>
         <source>the design has sketch blocks, which a script cannot make again</source>
@@ -97252,6 +100658,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the design itself does not move: animate its occurrences or bodies</source>
         <translation>Het ontwerp zelf beweegt niet: animatie van de gebeurtenissen of volumes</translation>
+    </message>
+    <message>
+        <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
+        <translation>de ontwerpliftcoëfficiënt van een vleugelprofiel moet tussen 0 en 2 liggen, zoals 0.3</translation>
     </message>
     <message>
         <source>the design links other files; a library&apos;s designs hold their parts (insert them as copies)</source>
@@ -97464,6 +100874,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the diameter is a length above 0</source>
         <translation>de diameter is een lengte groter dan 0</translation>
+    </message>
+    <message>
+        <source>the diameter must be greater than zero</source>
+        <translation>de diameter moet groter zijn dan nul</translation>
     </message>
     <message>
         <source>the diameter must be more than 0 mm, got %1 mm</source>
@@ -97814,6 +101228,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De tocht moet tussen -85 en 85 graden zijn, kreeg %1 graden</translation>
     </message>
     <message>
+        <source>the drafted item is gone</source>
+        <translation>het getekende element is weg</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line there</source>
+        <translation>het getekende element is daar geen lijn</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line, arc or circle there</source>
+        <translation>het getekende element is daar geen lijn, boog of cirkel</translation>
+    </message>
+    <message>
         <source>the drafted item it was picked on is flattened</source>
         <translation>het getekende item waarop is gekozen, is platgedrukt</translation>
     </message>
@@ -97824,6 +101250,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the drafted item it was picked on takes no place</source>
         <translation>het getekende item waarop is gekozen, neemt geen plaats in</translation>
+    </message>
+    <message>
+        <source>the drafted item lies outside what the view shows</source>
+        <translation>het getekende element ligt buiten wat de weergave toont</translation>
+    </message>
+    <message>
+        <source>the drafted item&apos;s layer is not shown in the view</source>
+        <translation>de laag van het getekende element wordt niet in de weergave getoond</translation>
     </message>
     <message>
         <source>the drafting file %1 does not hold the data it is named after</source>
@@ -98266,6 +101700,26 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De rand of as waarop de diepte van een lokale sectie werd gekozen, ligt niet langer over de weergave: het snijdt bij zijn dieptewaarde</translation>
     </message>
     <message>
+        <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
+        <translation>het randpad sluit op zichzelf: laat een van de randen weg, zodat de flens twee uiteinden heeft</translation>
+    </message>
+    <message>
+        <source>the edge path is not on a flat face: a swept flange runs along edges of a flat face</source>
+        <translation>het randpad ligt niet op een plat vlak: een sweepflens loopt langs randen van een plat vlak</translation>
+    </message>
+    <message>
+        <source>the edge path runs along edges of several faces: a swept flange runs along edges of one flat face</source>
+        <translation>het randpad loopt langs randen van meerdere vlakken: een sweepflens loopt langs randen van één plat vlak</translation>
+    </message>
+    <message>
+        <source>the edge path turns a sharp corner beside an arc or a curve: the transverse bend radius rounds corners between two straight edges; round this one in the face</source>
+        <translation>het randpad maakt een scherpe hoek naast een boog of curve: de dwarsbuigstraal rondt hoeken tussen twee rechte randen af; rond deze hoek af in het vlak</translation>
+    </message>
+    <message>
+        <source>the edge path turns back on itself where two of its edges meet</source>
+        <translation>het randpad keert op zichzelf terug waar twee van de randen elkaar ontmoeten</translation>
+    </message>
+    <message>
         <source>the edge picked for the depth is not on its body</source>
         <translation>De rand die voor de diepte is gekozen, bevindt zich niet op het volume</translation>
     </message>
@@ -98284,6 +101738,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the edge sensitivity must be from 0 to 1</source>
         <translation>De randgevoeligheid moet van 0 tot 1 zijn</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is closed: pick a corner or a face, or %1</source>
+        <translation>de rand die het eerst raakt, is gesloten: kies een hoek of een vlak, of %1</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is not in the mesh</source>
+        <translation>de rand die het eerst raakt, zit niet in de mesh</translation>
     </message>
     <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
@@ -98342,12 +101804,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De randen van de bewaakte kooi hebben knoopintervallen die niet allemaal hetzelfde zijn, wat een Form&apos;s kooi niet heeft</translation>
     </message>
     <message>
+        <source>the edges of the path do not follow each other along the face&apos;s outline</source>
+        <translation>de randen van het pad volgen elkaar niet op langs de omtrek van het vlak</translation>
+    </message>
+    <message>
         <source>the edit of %1 changes its operation: edit it on its own</source>
         <translation>De bewerking van %1 verandert zijn werking: bewerk het op zichzelf</translation>
     </message>
     <message>
         <source>the eigenvalue solver found only %1 of the %2 modes asked for: ask for fewer modes</source>
         <translation>de eigenwaardesolver vond slechts %1 van de %2 gevraagde modi: vraag minder modi</translation>
+    </message>
+    <message>
+        <source>the elastic constants of other bodies</source>
+        <translation>de elastische constanten van andere volumes</translation>
     </message>
     <message>
         <source>the elbow could not be cut into its segments at its mitre joints: the plane of a joint also crosses another part of the body; split the body into its segments first and convert each</source>
@@ -98700,6 +102170,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the expansion coefficients are of %1 bodies, the analysis has %2</source>
         <translation>de uitzettingscoëfficiënten zijn van %1 volumes, de analyse heeft er %2</translation>
+    </message>
+    <message>
+        <source>the explode view %1</source>
+        <translation>het explosieaanzicht %1</translation>
     </message>
     <message>
         <source>the explode view %1 is gone: the view shows the design assembled</source>
@@ -99118,6 +102592,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het vlak van zijn profiel zoals gedecodeerd</translation>
     </message>
     <message>
+        <source>the face of the edge path is not there any more</source>
+        <translation>het vlak van het randpad bestaat niet meer</translation>
+    </message>
+    <message>
         <source>the face on %1 is curved: pick a planar face, a point, a circle&apos;s edge or an axis</source>
         <translation>het vlak op %1 is gebogen: kies een plat vlak, een punt, de rand van een cirkel of een as</translation>
     </message>
@@ -99152,6 +102630,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the face still does not fit after the change</source>
         <translation>Het vlak past nog steeds niet na de verandering</translation>
+    </message>
+    <message>
+        <source>the face that hits first goes around the body: pick an edge or a corner, or %1</source>
+        <translation>het vlak dat het eerst raakt, loopt rond het volume: kies een rand of een hoek, of %1</translation>
     </message>
     <message>
         <source>the face the router sits on has no normal</source>
@@ -99590,6 +103072,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de bewerkingsgeschiedenis herhaald: %1</translation>
     </message>
     <message>
+        <source>the feature history was not brought in: the bodies came in as they were last saved</source>
+        <translation>de bewerkingsgeschiedenis is niet overgenomen: de volumes zijn overgenomen zoals ze het laatst zijn opgeslagen</translation>
+    </message>
+    <message>
         <source>the feature is gone</source>
         <translation>De functie is weg</translation>
     </message>
@@ -99794,6 +103280,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het bestand kon niet worden geschreven: %1</translation>
     </message>
     <message>
+        <source>the file does not say which way it cuts. It is read as a right-hand cutter: tick Left Hand in Edit Tool if it is a left-hand one</source>
+        <translation>het bestand vermeldt niet welke kant het op snijdt. Het wordt gelezen als rechtssnijdend: vink De linkerhand aan in Gereedschap bewerken als het linkssnijdend is</translation>
+    </message>
+    <message>
         <source>the file ends before byte %1</source>
         <translation>Het bestand eindigt voor byte %1</translation>
     </message>
@@ -99974,6 +103464,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het bestand bevat %1 punten: elke %2 bewaard, %3 in totaal</translation>
     </message>
     <message>
+        <source>the file holds a family of assemblies, which this import does not read: save the member you need as an assembly of its own and import that</source>
+        <translation>het bestand bevat een familie van assemblages, die deze import niet leest: sla de variant die u nodig hebt op als eigen assemblage en importeer die</translation>
+    </message>
+    <message>
         <source>the file holds more than %1 materials</source>
         <translation>Het bestand bevat meer dan %1 materialen</translation>
     </message>
@@ -100028,6 +103522,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the file is damaged</source>
         <translation>Het bestand is beschadigd</translation>
+    </message>
+    <message>
+        <source>the file is damaged or cut short</source>
+        <translation>het bestand is beschadigd of afgekapt</translation>
     </message>
     <message>
         <source>the file is damaged: its container cannot be read</source>
@@ -100176,6 +103674,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the file keeps no standard Front view</source>
         <translation>Het bestand bevat geen standaard tekst.</translation>
+    </message>
+    <message>
+        <source>the file keeps the last changes to its bodies apart from them, which this import does not read: open the file in the program that made it, save it again and import it</source>
+        <translation>het bestand bewaart de laatste wijzigingen van de volumes apart daarvan, wat deze import niet leest: open het bestand in het programma waarmee het is gemaakt, sla het opnieuw op en importeer het</translation>
     </message>
     <message>
         <source>the file names no compression it can be read with</source>
@@ -100522,6 +104024,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De eerste bochten: %1</translation>
     </message>
     <message>
+        <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
+        <translation>het eerste cijfer van een vijfcijferige NACA-code is de ontwerplift en kan niet 0 zijn: een symmetrisch vleugelprofiel heeft een viercijferige code, zoals 0012</translation>
+    </message>
+    <message>
         <source>the first face: %1</source>
         <translation>Het eerste vlak: %1</translation>
     </message>
@@ -100536,6 +104042,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the first input: %1</source>
         <translation>De eerste invoer: %1</translation>
+    </message>
+    <message>
+        <source>the first kerf runs %1 mm out through the end of the board: trim the end or move the bend in</source>
+        <translation>de eerste zaagsnede loopt %1 mm door het einde van de plank naar buiten: kort het einde in of verplaats de buiging naar binnen</translation>
     </message>
     <message>
         <source>the first line has no outline</source>
@@ -100580,6 +104090,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the first side has no length</source>
         <translation>De eerste zijde heeft geen lengte</translation>
+    </message>
+    <message>
+        <source>the first two digits of a four-digit NACA code are the camber and its place: both zero for a symmetric airfoil (0012) or neither (2412)</source>
+        <translation>de eerste twee cijfers van een viercijferige NACA-code zijn de welving en de plaats ervan: beide nul voor een symmetrisch vleugelprofiel (0012) of geen van beide (2412)</translation>
     </message>
     <message>
         <source>the first variant</source>
@@ -100718,6 +104232,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het vaste vlak is geen vlak van de contourwalsing waarvan de bogen worden geopend</translation>
     </message>
     <message>
+        <source>the fixed face is not a face of the swept flange</source>
+        <translation>het vaste vlak is geen vlak van de sweepflens</translation>
+    </message>
+    <message>
         <source>the fixed face is on another body</source>
         <translation>Het vaste vlak is op een ander volume</translation>
     </message>
@@ -100746,8 +104264,28 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het vaste punt</translation>
     </message>
     <message>
+        <source>the fixture %1</source>
+        <translation>het opspanmiddel %1</translation>
+    </message>
+    <message>
         <source>the flange adds no material to the lofted flange&apos;s sheet</source>
         <translation>De flens voegt geen materiaal toe aan het blad van de lofted flens</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns away from it: it has too much material to gather there; make the transverse bend radius larger or the flange lower</source>
+        <translation>de flens kan niet worden platgelegd waar het randpad van haar wegdraait: daar moet te veel materiaal worden samengetrokken; maak de dwarsbuigstraal groter of de flens lager</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns towards it: its material would fold over itself; make the transverse bend radius larger, the flange lower or the straight parts beside the turn longer</source>
+        <translation>de flens kan niet worden platgelegd waar het randpad naar haar toe draait: het materiaal zou over zichzelf vouwen; maak de dwarsbuigstraal groter, de flens lager of de rechte delen naast de draaiing langer</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat</source>
+        <translation>de flens is platgelegd %1 mm breed</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat beside straight edges; where the path turns, its Flat Pattern is an estimate that keeps the area: the free edge is stretched by up to %2 % and shrunk by up to %3 %</source>
+        <translation>de flens is platgelegd %1 mm breed naast rechte randen; waar het pad draait, is de uitslag een schatting die de oppervlakte behoudt: de vrije rand wordt tot %2 % uitgerekt en tot %3 % gekrompen</translation>
     </message>
     <message>
         <source>the flange meets other walls of the sheet: on a lofted flange&apos;s sheet a flange stands on its own edge</source>
@@ -100760,6 +104298,38 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the flange must be thinner than the bearing&apos;s width (%1 mm), got %2</source>
         <translation>De flens moet dunner zijn dan de breedte van het lager (%1 mm), kreeg %2</translation>
+    </message>
+    <message>
+        <source>the flange profile does not start on the edge path: one of its ends lies on the edge&apos;s corner at the end of the path, on the front or the back of the face</source>
+        <translation>het flensprofiel begint niet op het randpad: een van de uiteinden moet op de hoek van de rand aan het einde van het pad liggen, op de voor- of achterkant van het vlak</translation>
+    </message>
+    <message>
+        <source>the flange profile has no length</source>
+        <translation>het flensprofiel heeft geen lengte</translation>
+    </message>
+    <message>
+        <source>the flange profile stays in the plane of the face: draw a line or an arc that leaves it, or use Extend to widen the face</source>
+        <translation>het flensprofiel blijft in het vlak van de plaat: teken een lijn of boog die eruit loopt, of gebruik Verlengen om het vlak te verbreden</translation>
+    </message>
+    <message>
+        <source>the flange profile turns back over the face it starts on: it runs outwards from the edge</source>
+        <translation>het flensprofiel keert terug over het vlak waarop het begint: het moet vanaf de rand naar buiten lopen</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s curves are not joined end to end in the order they are picked</source>
+        <translation>de curven van het flensprofiel zijn niet eind aan eind verbonden in de volgorde waarin ze zijn gekozen</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch does not stand square to the edge path at one of its ends: draw the profile in a plane through an end of the path, at right angles to the edge there</source>
+        <translation>de schets van het flensprofiel staat aan geen van de uiteinden van het randpad haaks op dat pad: teken het profiel in een vlak door een uiteinde van het pad, haaks op de rand daar</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch lies on a curved face: a swept flange&apos;s profile lies in a sketch plane</source>
+        <translation>de schets van het flensprofiel ligt op een gebogen vlak: het profiel van een sweepflens ligt in een schetsvlak</translation>
+    </message>
+    <message>
+        <source>the flange reaches the center of a curved part of the edge path: the path&apos;s radius there must be more than the flange reaches towards its center</source>
+        <translation>de flens reikt tot het middelpunt van een gebogen deel van het randpad: de straal van het pad moet daar groter zijn dan de afstand die de flens naar het middelpunt reikt</translation>
     </message>
     <message>
         <source>the flange takes all of the lofted flange&apos;s sheet</source>
@@ -100806,6 +104376,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De rand van de flens is niet geheel op zijn facet</translation>
     </message>
     <message>
+        <source>the flange&apos;s free edge is stretched by more than 40 % where the edge path turns towards it: most sheet metal tears before that; make the flange lower or the transverse bend radius larger</source>
+        <translation>de vrije rand van de flens wordt meer dan 40 % uitgerekt waar het randpad naar haar toe draait: het meeste plaatwerk scheurt eerder; maak de flens lager of de dwarsbuigstraal groter</translation>
+    </message>
+    <message>
         <source>the flange&apos;s setback line leaves no material along its boundary</source>
         <translation>De terugslaglijn van de flens laat geen materiaal achter langs zijn grens</translation>
     </message>
@@ -100838,12 +104412,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De flankvrijheid van %1 mm laat geen bruikbare tand over: de kam zou %2 mm breed zijn, minimaal %3 mm is nodig; deze draad neemt een flank vrijheid van maximaal %4 mm</translation>
     </message>
     <message>
+        <source>the flat pattern was not brought in: the sheet metal came in as it is folded</source>
+        <translation>de uitslag is niet overgenomen: het plaatwerk is in gevouwen toestand overgenomen</translation>
+    </message>
+    <message>
         <source>the flat roof&apos;s sag allowance must be greater than zero, got %1</source>
         <translation>De doorbuigingstoeslag van het platte dak moet groter zijn dan nul, kreeg %1</translation>
     </message>
     <message>
         <source>the flat sheet on the stored bodies lies on both sides of its bend: which side stays was not read</source>
         <translation>de platte plaat op de opgeslagen volumes ligt aan beide zijden van zijn buiging: welke zijde blijft liggen, is niet gelezen</translation>
+    </message>
+    <message>
+        <source>the flat sheet&apos;s faces could not be divided at its crease: %1</source>
+        <translation>de vlakken van de vlakke plaat konden niet bij haar ril worden verdeeld: %1</translation>
     </message>
     <message>
         <source>the flats between the bends are not longer than the bends&apos; setbacks (the curve is tighter there than the Tooling Radius): use fewer bends, or a smaller Tooling Radius</source>
@@ -100874,6 +104456,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de vlucht met het hoogste glijgetal</translation>
     </message>
     <message>
+        <source>the floor has no direction</source>
+        <translation>de vloer heeft geen richting</translation>
+    </message>
+    <message>
         <source>the flow could not be followed with cells this large: choose more detail or a lower speed</source>
         <translation>de stroming kon met zulke grote cellen niet worden gevolgd: kies meer detail of een lagere snelheid</translation>
     </message>
@@ -100900,6 +104486,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the fold&apos;s line runs between the forms of one punch: the forms of a punch stay on one face</source>
         <translation>De vouwlijn loopt tussen de vormen van een pons: de vormen blijven op één zijde</translation>
+    </message>
+    <message>
+        <source>the folded sheet&apos;s faces do not close (closed %1, an edge %2 mm off)</source>
+        <translation>de vlakken van de gevouwen plaat sluiten niet (gesloten %1, een rand %2 mm ernaast)</translation>
     </message>
     <message>
         <source>the folder for the copy is not empty</source>
@@ -101194,8 +104784,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De vrije rand wordt geplukt omdat de as niet recht is</translation>
     </message>
     <message>
+        <source>the frequency is outside the range of %1</source>
+        <translation>de frequentie ligt buiten het bereik van %1</translation>
+    </message>
+    <message>
         <source>the frequency range holds %1 modes, more than the %2 computed: narrow the range</source>
         <translation>het frequentiebereik bevat %1 modi, meer dan de %2 berekende: maak het bereik smaller</translation>
+    </message>
+    <message>
+        <source>the frequency range needs a lowest frequency above 0 and below its highest</source>
+        <translation>het frequentiebereik heeft een laagste frequentie nodig die groter is dan 0 en kleiner dan de hoogste</translation>
     </message>
     <message>
         <source>the frequency range needs a lowest frequency of 0 or more below its highest</source>
@@ -101222,8 +104820,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de romp is %1 mm achter de neus niet gesloten</translation>
     </message>
     <message>
+        <source>the gap at the edge is too wide for this groove; to weld across it, make the root gap as wide as the gap</source>
+        <translation>de spleet bij de rand is te breed voor deze groef; maak de grondspleet even breed als de spleet om eroverheen te lassen</translation>
+    </message>
+    <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>De kloof tussen de stadia moet groter dan nul zijn</translation>
+    </message>
+    <message>
+        <source>the gap between them</source>
+        <translation>de opening ertussen</translation>
     </message>
     <message>
         <source>the gap is the rule&apos;s (%1: `%2`)</source>
@@ -101244,6 +104850,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the gap must not be negative, got %1</source>
         <translation>Het gat mag niet negatief zijn, kreeg %1</translation>
+    </message>
+    <message>
+        <source>the gap of a threaded end is 0 or more</source>
+        <translation>de spleet van een draadeinde is 0 of meer</translation>
     </message>
     <message>
         <source>the gap of its rip (%1 mm) is no value the file keeps</source>
@@ -101402,6 +105012,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De geometrie kernel: %1</translation>
     </message>
     <message>
+        <source>the geometry of its axis is not in the explode view&apos;s component</source>
+        <translation>de geometrie van de as zit niet in het component van het explosieaanzicht</translation>
+    </message>
+    <message>
+        <source>the geometry of its direction is not in the explode view&apos;s component</source>
+        <translation>de geometrie van de richting zit niet in het component van het explosieaanzicht</translation>
+    </message>
+    <message>
         <source>the geometry the file keeps</source>
         <translation>De geometrie die het bestand bewaart</translation>
     </message>
@@ -101434,6 +105052,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De lijmspleet mag niet negatief zijn</translation>
     </message>
     <message>
+        <source>the glyphs are drawn with either a support or a load, not both</source>
+        <translation>de symbolen worden met een oplegging of met een belasting getekend, niet met beide</translation>
+    </message>
+    <message>
         <source>the grain direction must have a length</source>
         <translation>de nerfrichting moet een lengte hebben</translation>
     </message>
@@ -101448,6 +105070,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the grid of an intersection&apos;s axes is not found</source>
         <translation>Het raster van de assen van een kruispunt is niet gevonden</translation>
+    </message>
+    <message>
+        <source>the grid size is too small for these bodies: give a larger one</source>
+        <translation>de rastergrootte is te klein voor deze volumes: geef een grotere op</translation>
+    </message>
+    <message>
+        <source>the grid size must be above zero</source>
+        <translation>de rastergrootte moet groter dan nul zijn</translation>
     </message>
     <message>
         <source>the grid would have %1 voxels, more than %2: take larger voxels</source>
@@ -101480,6 +105110,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the groove&apos;s face has no normal</source>
         <translation>Het vlak van de groef heeft geen normaal</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s options are names of the part&apos;s parameters</source>
+        <translation>de opties van de groef zijn namen van de parameters van het onderdeel</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s root gap must be at most %1 mm, got %2</source>
+        <translation>de grondspleet van de groef mag hoogstens %1 mm zijn, kreeg %2</translation>
     </message>
     <message>
         <source>the groove&apos;s root gap must not be negative, got %1</source>
@@ -101582,6 +105220,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De plaats van het handvat moet eindig zijn, kreeg %1</translation>
     </message>
     <message>
+        <source>the handle&apos;s tip is held on a point; move the point or delete the constraint to change the tangent</source>
+        <translation>de top van de handgreep wordt op een punt vastgehouden; verplaats het punt of verwijder de beperking om de raaklijn te wijzigen</translation>
+    </message>
+    <message>
         <source>the hardware of the hole %1 is left out: %2</source>
         <translation>de hardware van het gat %1 is weggelaten: %2</translation>
     </message>
@@ -101642,12 +105284,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de warmte in de tijd van andere condities</translation>
     </message>
     <message>
+        <source>the height above the sea must be finite</source>
+        <translation>de hoogte boven zee moet eindig zijn</translation>
+    </message>
+    <message>
         <source>the height image of %1 cannot be read: %2</source>
         <translation>het hoogtebeeld van %1 kan niet worden gelezen: %2</translation>
     </message>
     <message>
         <source>the height is a length above 0</source>
         <translation>De hoogte is een lengte boven 0</translation>
+    </message>
+    <message>
+        <source>the height must be above 0</source>
+        <translation>de hoogte moet boven 0 zijn</translation>
     </message>
     <message>
         <source>the height must be from %1 to %2 m</source>
@@ -101730,8 +105380,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De as van de helix heeft geen lengte</translation>
     </message>
     <message>
+        <source>the helix&apos;s gap between turns must not be negative</source>
+        <translation>de spleet tussen de windingen van de helix mag niet negatief zijn</translation>
+    </message>
+    <message>
         <source>the helix&apos;s growth must be a finite length, got %1</source>
         <translation>De groei van de helix moet een eindige lengte hebben, %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s height</source>
+        <translation>de hoogte van de helix</translation>
     </message>
     <message>
         <source>the helix&apos;s piece shift must be at least 0 and less than a third of a turn, got %1</source>
@@ -101746,8 +105404,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De straal van de helix moet positief zijn</translation>
     </message>
     <message>
+        <source>the helix&apos;s rise per turn</source>
+        <translation>de stijging van de helix per winding</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns</source>
+        <translation>de windingen van de helix</translation>
+    </message>
+    <message>
         <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
         <translation>de bochten van de schroef liggen %1 mm uit elkaar, dus een doorsnede van %2 mm zorgt ervoor dat de bochten door elkaar gaan; maak de doorsnede kleiner dan %3 mm of de helix pitch groter</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns overlap by %1 mm: at this radius it needs a rise of at least %2 mm per turn (a kerf angle of at least %3°)</source>
+        <translation>de windingen van de helix overlappen %1 mm: bij deze straal is een stijging van ten minste %2 mm per winding nodig (een zaaghoek van ten minste %3°)</translation>
     </message>
     <message>
         <source>the helix&apos;s x axis runs along its axis</source>
@@ -101862,6 +105532,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het gat of de cirkel waarop de callout van het gat wijst, is niet in het model</translation>
     </message>
     <message>
+        <source>the hole picked has no axis</source>
+        <translation>het gekozen gat heeft geen as</translation>
+    </message>
+    <message>
         <source>the hole positions must be finite points</source>
         <translation>De gatposities moeten eindige punten zijn</translation>
     </message>
@@ -101964,6 +105638,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the holes are not bridged</source>
         <translation>De gaten worden niet overbrugd</translation>
+    </message>
+    <message>
+        <source>the holes are not evenly spaced on one circle, so the callout has no angular spacing</source>
+        <translation>de gaten zijn niet gelijkmatig over één cirkel verdeeld, dus de annotatie heeft geen hoekverdeling</translation>
+    </message>
+    <message>
+        <source>the holes are on no one circle, so the callout has no pitch circle line</source>
+        <translation>de gaten liggen niet op één cirkel, dus de annotatie heeft geen regel voor de steekcirkel</translation>
     </message>
     <message>
         <source>the holes are round</source>
@@ -102122,6 +105804,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de afbeeldingen konden niet worden geschreven: %1</translation>
     </message>
     <message>
+        <source>the impact is faster than 1000 m/s</source>
+        <translation>de botsing is sneller dan 1000 m/s</translation>
+    </message>
+    <message>
         <source>the impeller has %1 blades; the calculation holds for %2 to %3</source>
         <translation>de waaier heeft %1 schoepen; de berekening geldt voor %2 tot %3</translation>
     </message>
@@ -102132,6 +105818,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>de import vóór het eerste item; hij loopt opnieuw met de tijdslimiet verstreken, waarbij elk modelleringsitem de volumes van het bestand neemt</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and %1 occurrences do not stand where the file has them</source>
+        <translation>de import eindigde vóór het einde van de tijdlijn, en %1 instanties staan niet waar het bestand ze heeft</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and an occurrence does not stand where the file has it</source>
+        <translation>de import eindigde vóór het einde van de tijdlijn, en een instantie staat niet waar het bestand die heeft</translation>
     </message>
     <message>
         <source>the import gave no reason</source>
@@ -102244,6 +105938,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the imported file has nothing with an extent to move to the origin</source>
         <translation>het geïmporteerde bestand bevat niets met een omvang om naar de oorsprong te verplaatsen</translation>
+    </message>
+    <message>
+        <source>the incidence, pivot and place of an airfoil must be finite numbers</source>
+        <translation>de instelhoek, het draaipunt en de plaats van een vleugelprofiel moeten eindige getallen zijn</translation>
     </message>
     <message>
         <source>the infill density must be from 0 to 100 %</source>
@@ -102674,6 +106372,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De verbindingsstukken (%1 mm) zijn dikker dan het eindvlak (%2 mm)</translation>
     </message>
     <message>
+        <source>the joint&apos;s strip has material on both sides</source>
+        <translation>de strook van de buigzone heeft aan beide zijden materiaal</translation>
+    </message>
+    <message>
         <source>the joints</source>
         <translation>De gewrichten</translation>
     </message>
@@ -102708,6 +106410,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the junction&apos;s parts are gone</source>
         <translation>De delen van de kruising zijn weg</translation>
+    </message>
+    <message>
+        <source>the keep point is not finite</source>
+        <translation>het te bewaren punt is niet eindig</translation>
     </message>
     <message>
         <source>the kept cage has control points beside its vertices&apos; own, which a Form&apos;s cage does not have</source>
@@ -102774,8 +106480,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De kerf snijdt een %1 nodig</translation>
     </message>
     <message>
+        <source>the kerf cuts need their turns</source>
+        <translation>de kerfsneden hebben hun windingen nodig</translation>
+    </message>
+    <message>
         <source>the kerf cuts&apos; %1 must be from 0° to less than 180°</source>
         <translation>%1 van de kerfsneden moet minstens 0° en kleiner dan 180° zijn</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; %1 must be from 0° to less than 90°</source>
+        <translation>%1 van de kerfsneden moet minstens 0° en kleiner dan 90° zijn</translation>
     </message>
     <message>
         <source>the kerf cuts&apos; %1 must be greater than zero, got %2</source>
@@ -102788,6 +106502,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the kerf cuts&apos; %1 must not be negative, got %2</source>
         <translation>De kerf cuts&apos; %1 mag niet negatief zijn, kreeg %2</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; kerf angle must be from 0° to less than 90°</source>
+        <translation>de zaaghoek van de kerfsneden moet minstens 0° en kleiner dan 90° zijn</translation>
     </message>
     <message>
         <source>the kerf has no width: give the bit a tip or a taper</source>
@@ -102946,12 +106664,36 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het grootste gat opvullen</translation>
     </message>
     <message>
+        <source>the largest stretch goes with typed constants: a curve gives its own</source>
+        <translation>de grootste uitrekking hoort bij ingevoerde constanten: een kromme geeft haar eigen waarde</translation>
+    </message>
+    <message>
+        <source>the largest stretch must be above 1, the undeformed length</source>
+        <translation>de grootste uitrekking moet boven 1 liggen, de onvervormde lengte</translation>
+    </message>
+    <message>
         <source>the lasso&apos;s view direction has no length</source>
         <translation>De richting van de lasso heeft geen lengte</translation>
     </message>
     <message>
+        <source>the last digit of a modified four-digit NACA code is the place of the greatest thickness, from 2 for 20 % to 6 for 60 % of the chord</source>
+        <translation>het laatste cijfer van een gewijzigde viercijferige NACA-code is de plaats van de grootste dikte, van 2 voor 20 % tot 6 voor 60 % van de koorde</translation>
+    </message>
+    <message>
+        <source>the last kerf runs %1 mm out through the far end of the board: trim the end or move the bend in</source>
+        <translation>de laatste zaagsnede loopt %1 mm door het andere einde van de plank naar buiten: kort het einde in of verplaats de buiging naar binnen</translation>
+    </message>
+    <message>
         <source>the last row of a 4x4 transform must be [0, 0, 0, 1]</source>
         <translation>de laatste rij van een 4x4-transformatie moet [0, 0, 0, 1] zijn</translation>
+    </message>
+    <message>
+        <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>de laatste twee cijfers van een vijfcijferige NACA-code zijn de dikte in procent en kunnen niet 00 zijn</translation>
+    </message>
+    <message>
+        <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>de laatste twee cijfers van een viercijferige NACA-code zijn de dikte in procent en kunnen niet 00 zijn</translation>
     </message>
     <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
@@ -102966,12 +106708,32 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De loodhoek moet tussen 1 en 45 graden liggen</translation>
     </message>
     <message>
+        <source>the leading edge index 9 of a modified four-digit NACA code means three times the usual radius or more, not one shape: enter the profile by its values with an index up to 10, or use an index from 1 to 8</source>
+        <translation>voorrandindex 9 van een gewijzigde viercijferige NACA-code betekent driemaal de gebruikelijke straal of meer, niet één bepaalde vorm: voer het profiel in met zijn waarden en een index tot en met 10, of gebruik een index van 1 tot en met 8</translation>
+    </message>
+    <message>
+        <source>the leading edge index of an airfoil must be from 0.1 to 10: 6 is the leading edge of a four-digit airfoil, less is sharper</source>
+        <translation>de voorrandindex van een vleugelprofiel moet tussen 0,1 en 10 liggen: 6 is de voorrand van een viercijferig vleugelprofiel, minder is scherper</translation>
+    </message>
+    <message>
+        <source>the leading edge of the airfoil file is sharp: a section needs a round one</source>
+        <translation>de voorrand van het vleugelprofielbestand is scherp: een doorsnede heeft een ronde nodig</translation>
+    </message>
+    <message>
         <source>the leakage and the head did not settle on common values</source>
         <translation>de lekkage en de opvoerhoogte kwamen niet op gezamenlijke waarden uit</translation>
     </message>
     <message>
         <source>the leaned walls of the selected taper edges cross the walls beside them before the end of the extrusion; make the angles or the distance smaller</source>
         <translation>De schuine wanden van de geselecteerde taps toelopende randen kruisen de naastgelegen wanden vóór het einde van de extrusie; maak de hoeken of de afstand kleiner</translation>
+    </message>
+    <message>
+        <source>the leaning walls could not be built from the curves; make the angle smaller</source>
+        <translation>de hellende wanden konden niet uit de curven worden gemaakt; maak de hoek kleiner</translation>
+    </message>
+    <message>
+        <source>the leaning walls cross each other before the end of the extrusion; make the angle or the distance smaller</source>
+        <translation>de hellende wanden kruisen elkaar voor het einde van de extrusie; maak de hoek of de afstand kleiner</translation>
     </message>
     <message>
         <source>the learning dump %1: %2</source>
@@ -103008,6 +106770,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the length must be a length</source>
         <translation>De lengte moet een lengte zijn</translation>
+    </message>
+    <message>
+        <source>the length must be greater than zero</source>
+        <translation>de lengte moet groter zijn dan nul</translation>
     </message>
     <message>
         <source>the length must be greater than zero, got %1</source>
@@ -103354,8 +107120,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De link heeft geen gekoppeld object</translation>
     </message>
     <message>
+        <source>the link of the mount frame leads to another component than the one with the frame: pick the frame again</source>
+        <translation>de koppeling van het montageframe leidt naar een andere component dan die met het frame: kies het frame opnieuw</translation>
+    </message>
+    <message>
         <source>the link of the origin %1 names nothing the plane uses</source>
         <translation>de koppeling van de oorsprong %1 noemt niets wat het vlak gebruikt</translation>
+    </message>
+    <message>
+        <source>the link of the picked geometry leads to another component than the one it is in: pick it again</source>
+        <translation>de koppeling van de gekozen geometrie leidt naar een andere component dan die waarin ze zit: kies ze opnieuw</translation>
     </message>
     <message>
         <source>the link of the selected geometry is not switched here: section curves, a sketch&apos;s face outline and geometry seen in a saved Position keep theirs</source>
@@ -103426,6 +107200,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De lijst met releases is niet van GitHub (%1)</translation>
     </message>
     <message>
+        <source>the list of the assembly&apos;s components cannot be read</source>
+        <translation>de lijst met componenten van de assemblage kan niet worden gelezen</translation>
+    </message>
+    <message>
         <source>the listed regions beneath later cuts</source>
         <translation>de opgesomde gebieden onder latere snedes</translation>
     </message>
@@ -103462,6 +107240,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het gevraagde belastingsgeval is geen belastingsgeval van de studie</translation>
     </message>
     <message>
+        <source>the load cases are not used: every load swings at the same time</source>
+        <translation>de belastingsgevallen worden niet gebruikt: alle belastingen wisselen tegelijk</translation>
+    </message>
+    <message>
         <source>the load history never changes: it makes no cycle</source>
         <translation>het belastingsverloop verandert nooit: het maakt geen cyclus</translation>
     </message>
@@ -103480,6 +107262,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the load was carried only to %1 % of its full value: the step from %2 % to %3 % did not converge, even halved %4 times (%5)</source>
         <translation>de belasting is slechts tot %1 % van de volle waarde aangebracht: de stap van %2 % tot %3 % convergeerde niet, zelfs niet na %4 maal halveren (%5)</translation>
+    </message>
+    <message>
+        <source>the loads, all at the same time</source>
+        <translation>de belastingen, allemaal tegelijk</translation>
     </message>
     <message>
         <source>the lobes reach past the pins: a pin ring would hold less than half of each pin; give the pins more than %1 mm across, or make the eccentricity smaller</source>
@@ -103516,6 +107302,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the longest %1 mm %2 is %3 mm: %4 mm would embed 8 diameters</source>
         <translation>De langste %1 mm %2 is %3 mm: %4 mm zou 8 diameters insluiten</translation>
+    </message>
+    <message>
+        <source>the longitudinal K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>de langs-K-factor moet tussen 0 (de binnenkant van de buiging) en 1 (de buitenkant) liggen</translation>
+    </message>
+    <message>
+        <source>the longitudinal bend radius must be positive</source>
+        <translation>de langsbuigstraal moet positief zijn</translation>
     </message>
     <message>
         <source>the lowest %1 safety factor is %2 with the zones and %3 with the uniform infill of the same mass: the optimization makes the part stiffer, not stronger</source>
@@ -103618,6 +107412,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De gematchte punten geven geen beweging</translation>
     </message>
     <message>
+        <source>the mate is in another component: pick the shaft&apos;s keyway in its occurrence</source>
+        <translation>de bijpassende spiebaan ligt in een ander component: kies de spiebaan van de as in de instantie daarvan</translation>
+    </message>
+    <message>
         <source>the mate is in another component: pick the shaft&apos;s spline in its occurrence</source>
         <translation>De mate bevindt zich in een andere component: kies de spline van de as in zijn voorkomen</translation>
     </message>
@@ -103630,8 +107428,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De mate is geen asspline</translation>
     </message>
     <message>
+        <source>the mate is not in the component its occurrence places: pick the shaft&apos;s keyway again</source>
+        <translation>de bijpassende spiebaan ligt niet in het component dat haar instantie plaatst: kies de spiebaan van de as opnieuw</translation>
+    </message>
+    <message>
         <source>the mate is not in the component its occurrence places: pick the shaft&apos;s spline again</source>
         <translation>De mate is niet in de component waar hij voorkomt: kies opnieuw de spline van de as</translation>
+    </message>
+    <message>
+        <source>the mate&apos;s keyway has no direction</source>
+        <translation>de bijpassende spiebaan heeft geen richting</translation>
     </message>
     <message>
         <source>the mate&apos;s number of teeth must be whole and at least %1, got %2</source>
@@ -103648,6 +107454,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the material</source>
         <translation>het materiaal</translation>
+    </message>
+    <message>
+        <source>the material %1 names the appearance %2, which it does not have</source>
+        <translation>het materiaal %1 noemt het uiterlijk %2, dat het niet heeft</translation>
     </message>
     <message>
         <source>the material %1 names the appearance %2, which neither it nor the design has</source>
@@ -103680,6 +107490,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the material of %1</source>
         <translation>Het materiaal van %1</translation>
+    </message>
+    <message>
+        <source>the material of the rubber (%1) does not say to what stretch its constants hold, so the results do not warn of a larger one</source>
+        <translation>het materiaal van het rubber (%1) zegt niet tot welke uitrekking de constanten gelden, dus de resultaten waarschuwen niet voor een grotere</translation>
+    </message>
+    <message>
+        <source>the materials or the print settings keep different values, and the project has one for all its filaments: left out, so the slicer uses its default; choose it in the slicer</source>
+        <translation>de materialen of de printinstellingen hebben verschillende waarden, en het project heeft er één voor al zijn filamenten: weggelaten, zodat de slicer zijn standaardwaarde gebruikt; kies die in de slicer</translation>
     </message>
     <message>
         <source>the maximum edge length must be greater than zero (or 0 for none)</source>
@@ -104274,6 +108092,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het ontbrekende einde van het bestand is gemaakt</translation>
     </message>
     <message>
+        <source>the missing file is a component, but the chosen file is not one</source>
+        <translation>het ontbrekende bestand is een component, maar het gekozen bestand niet</translation>
+    </message>
+    <message>
         <source>the missing file is a part, but the chosen file is an assembly</source>
         <translation>Het ontbrekende bestand is een onderdeel, maar het gekozen bestand een assemblage</translation>
     </message>
@@ -104302,8 +108124,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het model is te groot voor de directe solver: het geheugen ervoor kon niet worden toegewezen</translation>
     </message>
     <message>
+        <source>the model is too large for the iterative solver: it has too many unknowns</source>
+        <translation>het model is te groot voor de iteratieve solver: het heeft te veel onbekenden</translation>
+    </message>
+    <message>
         <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed</source>
         <translation>het model is te groot: %1 vrijheidsgraden hebben %2 MiB nodig, %3 MiB toegestaan</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Element Size in Mesh Settings needs less</source>
+        <translation>het model is te groot: %1 vrijheidsgraden hebben %2 MiB nodig, %3 MiB toegestaan; een grotere Elementgrootte in Meshinstellingen heeft minder nodig</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Optimize Infill needs less</source>
+        <translation>het model is te groot: %1 vrijheidsgraden hebben %2 MiB nodig, %3 MiB toegestaan; een grotere Voxelgrootte in Vulling optimaliseren heeft minder nodig</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Topology Settings needs less</source>
+        <translation>het model is te groot: %1 vrijheidsgraden hebben %2 MiB nodig, %3 MiB toegestaan; een grotere Voxelgrootte in Topologie-instellingen heeft minder nodig</translation>
     </message>
     <message>
         <source>the model part&apos;s root is not a 3MF core &lt;model&gt; (%1)</source>
@@ -104344,6 +108182,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the modes and their shapes do not match</source>
         <translation>de modi en hun vormen passen niet bij elkaar</translation>
+    </message>
+    <message>
+        <source>the modes are counted from 1</source>
+        <translation>de modi worden vanaf 1 geteld</translation>
     </message>
     <message>
         <source>the module is too large for the reference diameter</source>
@@ -104394,6 +108236,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De motie %1 wordt tweemaal vermeld</translation>
     </message>
     <message>
+        <source>the motion is not given with a section: ask for the phases one by one</source>
+        <translation>de beweging wordt niet samen met een doorsnede gegeven: vraag de fasen een voor een op</translation>
+    </message>
+    <message>
+        <source>the motion is not given with results beside: ask for the phases one by one</source>
+        <translation>de beweging wordt niet samen met resultaten ernaast gegeven: vraag de fasen een voor een op</translation>
+    </message>
+    <message>
         <source>the motion study needs a name</source>
         <translation>De bewegingsstudie heeft een naam nodig</translation>
     </message>
@@ -104424,6 +108274,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the mount frame</source>
         <translation>Het montageframe</translation>
+    </message>
+    <message>
+        <source>the mount frame is in another component and has no link to where the design shows it: pick the frame again</source>
+        <translation>het montageframe zit in een andere component en heeft geen koppeling naar de plaats waar het ontwerp het toont: kies het frame opnieuw</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2, not in %3, where the link %4 leads</source>
+        <translation>het montageframe van %1 zit in %2, niet in %3, waar de koppeling %4 naartoe leidt</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2; a feature of %3 cannot use it without a link in datum_links</source>
+        <translation>het montageframe van %1 zit in %2; een bewerking van %3 kan het niet gebruiken zonder een koppeling in datum_links</translation>
     </message>
     <message>
         <source>the mount&apos;s fields: %1</source>
@@ -104562,12 +108424,28 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De naam moet zonder slash zijn</translation>
     </message>
     <message>
+        <source>the name of a body</source>
+        <translation>de naam van een volume</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>De naam van een opgesteld vlak werd niet gelezen</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>De naam van een vaste rand werd niet gelezen</translation>
+    </message>
+    <message>
+        <source>the name of the body</source>
+        <translation>de naam van het volume</translation>
+    </message>
+    <message>
+        <source>the name of the body %1</source>
+        <translation>de naam van het volume %1</translation>
+    </message>
+    <message>
+        <source>the name of the component %1</source>
+        <translation>de naam van de component %1</translation>
     </message>
     <message>
         <source>the name&apos;s formula cannot be evaluated: %1</source>
@@ -104592,6 +108470,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the nearest edge of the replay, an edge of %1, is %2 mm from it and %3 mm long</source>
         <translation>De dichtstbijzijnde rand van de replay, een rand van %1, is er %2 mm vanaf en %3 mm lang</translation>
+    </message>
+    <message>
+        <source>the nearest point</source>
+        <translation>het dichtstbijzijnde punt</translation>
+    </message>
+    <message>
+        <source>the nearest point of a selection</source>
+        <translation>het dichtstbijzijnde punt van een selectie</translation>
     </message>
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
@@ -104750,6 +108636,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de tolerantie van de niet-lineaire analyse moet tussen 0 en 1 liggen</translation>
     </message>
     <message>
+        <source>the normal deviation must be from %1 to %2 degrees, got %3</source>
+        <translation>de normaalafwijking moet van %1 tot %2 graden zijn, kreeg %3</translation>
+    </message>
+    <message>
         <source>the normal is along the radius to the start: it has no plane</source>
         <translation>De normaal is langs de straal naar het begin: het heeft geen vlak</translation>
     </message>
@@ -104764,6 +108654,26 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>De pluk van de noot heeft geen punt om naar te wijzen: pluk het waar de pijl gaat</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: only a Bambu Studio project keeps the nozzles chosen for a plate&apos;s filaments</source>
+        <translation>de spuitmondtoewijzingen worden niet verzonden: alleen een project van Bambu Studio bewaart de spuitmonden die voor de filamenten van een plaat zijn gekozen</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: the bodies are on plates that assign nozzles differently; send the plates, or one plate at a time, to keep them</source>
+        <translation>de spuitmondtoewijzingen worden niet verzonden: de volumes liggen op platen die spuitmonden verschillend toewijzen; verzend de platen, of één plaat tegelijk, om ze te behouden</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: they are for other filaments than the bodies print with; assign the nozzles again in Plate Settings</source>
+        <translation>de spuitmondtoewijzingen worden niet verzonden: ze zijn voor andere filamenten dan die waarmee de volumes worden geprint; wijs de spuitmonden opnieuw toe in Plaatinstellingen</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of some plates (they give no nozzle for the filaments)</source>
+        <translation>de spuitmondtoewijzingen van sommige platen (ze geven geen spuitmond voor de filamenten)</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
+        <translation>de spuitmondtoewijzingen van de platen (een bibliotheek bewaart geen platen: importeer in het ontwerp om ze te gebruiken)</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -104796,6 +108706,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the numbering of the comments&apos; images is damaged</source>
         <translation>De nummering van de afbeeldingen in reacties is beschadigd</translation>
+    </message>
+    <message>
+        <source>the numbering of the parameters is damaged</source>
+        <translation>de nummering van de parameters is beschadigd</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -104942,6 +108856,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het te meten object ligt al vlak bij het te patrooneren object.</translation>
     </message>
     <message>
+        <source>the object to measure from or to pattern to is not geometry of the component it is picked on</source>
+        <translation>het object waarvandaan wordt gemeten of tot waar het patroon loopt, is geen geometrie van de component waarop het is gekozen</translation>
+    </message>
+    <message>
         <source>the object to pattern to</source>
         <translation>Het object dat je wilt patrooneren</translation>
     </message>
@@ -104978,6 +108896,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De gebeurtenis waarvan het wordt geprojecteerd, of die van deze schets, is niet meer in het ontwerp</translation>
     </message>
     <message>
+        <source>the occurrence of the shaft&apos;s keyway it mates with is no longer in the design</source>
+        <translation>de instantie van de spiebaan van de as waarbij deze past, is niet meer in het ontwerp</translation>
+    </message>
+    <message>
         <source>the occurrence of the shaft&apos;s spline it mates with is no longer in the design</source>
         <translation>Het voorkomen van de spline van de as waarmee het wordt gekoppeld, is niet langer in het ontwerp</translation>
     </message>
@@ -105008,6 +108930,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the occurrence the plane is picked on is no longer in the design</source>
         <translation>De gebeurtenis waarop het vliegtuig wordt opgepikt is niet meer in het ontwerp</translation>
+    </message>
+    <message>
+        <source>the occurrence the point is picked on is no longer in the design</source>
+        <translation>de instantie waarop het punt is gekozen, zit niet meer in het ontwerp</translation>
     </message>
     <message>
         <source>the occurrence the profiles were picked at is no longer in the design</source>
@@ -105168,6 +109094,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the offset must be finite</source>
         <translation>De offset moet eindig zijn</translation>
+    </message>
+    <message>
+        <source>the offset must not be negative</source>
+        <translation>de offset mag niet negatief zijn</translation>
     </message>
     <message>
         <source>the offset must not be negative, got %1</source>
@@ -105396,6 +109326,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the optimization needs at least one iteration</source>
         <translation>de optimalisatie heeft minstens één iteratie nodig</translation>
+    </message>
+    <message>
+        <source>the option %1 is a text, not a length</source>
+        <translation>de optie %1 is een tekst, geen lengte</translation>
+    </message>
+    <message>
+        <source>the option %1 of %2</source>
+        <translation>de optie %1 van %2</translation>
     </message>
     <message>
         <source>the order of a split face&apos;s pieces</source>
@@ -105854,6 +109792,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het onderdeel heeft geen uiteinde B om vanaf te meten</translation>
     </message>
     <message>
+        <source>the part has no flat ends across the surface&apos;s direction</source>
+        <translation>het onderdeel heeft geen platte uiteinden dwars op de richting van het oppervlak</translation>
+    </message>
+    <message>
         <source>the part has no length to find its middle</source>
         <translation>Het onderdeel heeft geen lengte om het midden te vinden</translation>
     </message>
@@ -106266,6 +110208,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het patroon dat het kopieert heeft %1 elementen: er is geen element %2</translation>
     </message>
     <message>
+        <source>the pattern its components follow was on a component inside the replaced one; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>het patroon dat de componenten ervan volgen was op een component in de vervangen component; het blijft, gemarkeerd als gebroken, totdat het een ander patroon krijgt om te volgen</translation>
+    </message>
+    <message>
         <source>the pattern laid flat overlaps itself: develop fewer faces at once, or open the strip at another face</source>
         <translation>Het patroon overlapt zichzelf: ontwikkel minder vlakken tegelijk, of open de strook op een ander vlak</translation>
     </message>
@@ -106464,6 +110410,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the person needs an e-mail address</source>
         <translation>De persoon heeft een e-mailadres nodig</translation>
+    </message>
+    <message>
+        <source>the phase must be a number</source>
+        <translation>de fase moet een getal zijn</translation>
     </message>
     <message>
         <source>the pick</source>
@@ -106730,8 +110680,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de plaats van %1 is geen voorkomen van de component van de schets</translation>
     </message>
     <message>
+        <source>the place of the greatest thickness must be from 20 % to 60 % of the chord: write 30 % or 0.3 for thirty percent</source>
+        <translation>de plaats van de grootste dikte moet tussen 20 % en 60 % van de koorde liggen: schrijf 30 % of 0.3 voor dertig procent</translation>
+    </message>
+    <message>
+        <source>the place of the shoulder or the rim is a length</source>
+        <translation>de plaats van de schouder of de rand is een lengte</translation>
+    </message>
+    <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
         <translation>De plaats op de rand moet van 0 aan het begin tot 1 aan het einde zijn, kreeg %1</translation>
+    </message>
+    <message>
+        <source>the place the ball hits is not in the mesh</source>
+        <translation>de plaats die de kogel raakt, zit niet in de mesh</translation>
     </message>
     <message>
         <source>the place to paste at is not a point</source>
@@ -106910,6 +110872,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het vlak waarop de lengte eindigt loopt langs het onderdeel</translation>
     </message>
     <message>
+        <source>the plane they start on</source>
+        <translation>het vlak waarop ze beginnen</translation>
+    </message>
+    <message>
+        <source>the plane they start on is not square to the gear&apos;s axis</source>
+        <translation>het vlak waarop ze beginnen staat niet haaks op de as van het tandwiel</translation>
+    </message>
+    <message>
+        <source>the plane they start on was not read</source>
+        <translation>het vlak waarop ze beginnen werd niet gelezen</translation>
+    </message>
+    <message>
         <source>the plane was not made</source>
         <translation>Het vliegtuig werd niet gemaakt</translation>
     </message>
@@ -107026,6 +111000,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De dikte van de plastic regel moet groter zijn dan nul, kreeg %1</translation>
     </message>
     <message>
+        <source>the plastic strain at which %1 breaks must be positive</source>
+        <translation>de plastische rek waarbij %1 breekt, moet positief zijn</translation>
+    </message>
+    <message>
         <source>the plate %1 has no planar face</source>
         <translation>De plaat %1 heeft geen vlak vlak</translation>
     </message>
@@ -107076,6 +111054,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the point (%1, %2, %3)</source>
         <translation>Het punt (%1, %2, %3)</translation>
+    </message>
+    <message>
+        <source>the point belongs to an airfoil: delete one of its curves to delete the airfoil</source>
+        <translation>het punt behoort tot een vleugelprofiel: verwijder een van zijn curven om het vleugelprofiel te verwijderen</translation>
     </message>
     <message>
         <source>the point cloud %1 is gone</source>
@@ -107194,6 +111176,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De punt is niet op het materiaal van de plaat</translation>
     </message>
     <message>
+        <source>the point is not on the swept flange laid flat</source>
+        <translation>het punt ligt niet op de platgelegde sweepflens</translation>
+    </message>
+    <message>
         <source>the point is on a reference curve or a face; detach it first</source>
         <translation>Het punt staat op een referentiecurve of vlak; ontkoppel het eerst</translation>
     </message>
@@ -107276,6 +111262,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the point picked on the cut of the rounded face lies on no piece of it</source>
         <translation>het punt dat op de snede van het afgeronde vlak is gekozen ligt op geen enkel stuk ervan</translation>
+    </message>
+    <message>
+        <source>the point the ball hits is not finite</source>
+        <translation>het punt dat de kogel raakt, is niet eindig</translation>
     </message>
     <message>
         <source>the point the streamlines pass must be finite</source>
@@ -107394,6 +111384,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De punten van de cellen moeten eindig zijn</translation>
     </message>
     <message>
+        <source>the points of the curve lie too close together for this law: measure further or take a law with fewer constants</source>
+        <translation>de punten van de kromme liggen te dicht bij elkaar voor deze wet: meet verder of neem een wet met minder constanten</translation>
+    </message>
+    <message>
         <source>the points picked on the cloud lie on one line, so they do not fix a turn about it: pick a point off that line</source>
         <translation>De punten die op de wolk zijn gekozen liggen op één lijn, dus ze maken er geen draai omheen: kies een punt buiten die lijn</translation>
     </message>
@@ -107408,6 +111402,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the points shown of a point cloud must be from 1 to %1, got %2</source>
         <translation>De getoonde punten van een puntenwolk moeten van 1 tot %1 zijn, kreeg %2</translation>
+    </message>
+    <message>
+        <source>the points the circle or arc drawn in the view refers to are no longer in the view</source>
+        <translation>de punten waarnaar de in de weergave getekende cirkel of boog verwijst, liggen niet meer in de weergave</translation>
     </message>
     <message>
         <source>the points the line drawn in the view refers to are no longer in the view</source>
@@ -108004,6 +112002,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the project&apos;s instructions go only with a published design</source>
         <translation>de instructies van het project gaan alleen mee met een gepubliceerd ontwerp</translation>
+    </message>
+    <message>
+        <source>the project&apos;s nozzle assignments are not in the design yet: choose the plate each of them is for and set its nozzles with edit_print_plate (without plate in a design that has no print plates)</source>
+        <translation>de spuitmondtoewijzingen van het project zitten nog niet in het ontwerp: kies de plaat waarvoor elk ervan is en stel de spuitmonden in met edit_print_plate (zonder plate in een ontwerp dat geen printplaten heeft)</translation>
     </message>
     <message>
         <source>the project&apos;s repository has no remote %1</source>
@@ -108690,6 +112692,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De straal loopt langs %1 en ontmoet niets</translation>
     </message>
     <message>
+        <source>the reach is a positive length</source>
+        <translation>het bereik moet een positieve lengte zijn</translation>
+    </message>
+    <message>
         <source>the rebuilt solid is not valid (%1); no geometry was converted</source>
         <translation>De herbouwde solid is niet geldig (%1); er werd geen geometrie omgezet</translation>
     </message>
@@ -109038,6 +113044,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De relaties houden alleen stand bij ongeldige geometrie: een relatie zou tegen zijn zin wijzen of zijn kant verlaten</translation>
     </message>
     <message>
+        <source>the relationships between the assembly&apos;s components were not brought in: the components came in where the file has them</source>
+        <translation>de relaties tussen de componenten van de assemblage zijn niet overgenomen: de componenten staan waar het bestand ze heeft</translation>
+    </message>
+    <message>
         <source>the relative placement must be a rotation and a translation</source>
         <translation>De relatieve plaatsing moet een rotatie en een translatie zijn</translation>
     </message>
@@ -109122,8 +113132,32 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De vervanging heeft geen %1 die overeenkomt met zijn richting door naam of plaats; de richting is verloren en het gewricht faalt totdat het een nieuwe krijgt</translation>
     </message>
     <message>
+        <source>the replacement has no mount frame %1; its direction is along the mount frame %2, matched by order: check that it is the right one</source>
+        <translation>de vervanging heeft geen montageframe %1; de richting volgt het montageframe %2, gekoppeld op volgorde: controleer of dit het juiste is</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame %1; the mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>de vervanging heeft geen montageframe %1; het montageframe %2 komt ervoor in de plaats, gekoppeld op volgorde: controleer of dit het juiste is</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>de vervanging heeft geen montageframe voor %1; het blijft staan, gemarkeerd als verbroken, tot het nieuwe geometrie krijgt</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for its direction along %1; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>de vervanging heeft geen montageframe voor de richting langs %1; de richting is verloren en de verbinding werkt niet totdat ze een nieuwe krijgt</translation>
+    </message>
+    <message>
+        <source>the replacement has no pattern that matches the one its components follow; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>de vervanging heeft geen patroon dat overeenkomt met het patroon dat de componenten ervan volgen; het blijft, gemarkeerd als gebroken, totdat het een ander patroon krijgt om te volgen</translation>
+    </message>
+    <message>
         <source>the replacement is a sketch of another component than the projected sketch: pick a sketch of that component, or project the replacement as a new projection</source>
         <translation>de vervanging is een schets van een ander component dan de geprojecteerde schets: kies een schets van dat component, of projecteer de vervanging als een nieuwe projectie</translation>
+    </message>
+    <message>
+        <source>the replacement&apos;s frame for the mount frame %1 is a joint origin, which gives a plane but no axis and no point; it stays, marked as broken, until it is given new geometry</source>
+        <translation>het frame van de vervanging voor het montageframe %1 is een verbindingsoorsprong, die een vlak geeft maar geen as en geen punt; het blijft staan, gemarkeerd als verbroken, tot het nieuwe geometrie krijgt</translation>
     </message>
     <message>
         <source>the replay</source>
@@ -109240,6 +113274,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the result&apos;s face has no usable name</source>
         <translation>Het resultaat heeft geen bruikbare naam</translation>
+    </message>
+    <message>
+        <source>the results are not of a vibration study</source>
+        <translation>de resultaten zijn niet van een trillingsstudie</translation>
     </message>
     <message>
         <source>the results cannot be cached: %1</source>
@@ -109446,6 +113484,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De ruimte voor de dia&apos;s mag niet negatief zijn</translation>
     </message>
     <message>
+        <source>the root and the tip profile are too different: the wing&apos;s surfaces cross between them</source>
+        <translation>het wortelprofiel en het tipprofiel verschillen te veel: de oppervlakken van de vleugel kruisen elkaar ertussen</translation>
+    </message>
+    <message>
         <source>the root component</source>
         <translation>De rootcomponent</translation>
     </message>
@@ -109496,6 +113538,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the root fillets take the whole flank</source>
         <translation>de tandvoetafrondingen beslaan de hele tandflank</translation>
+    </message>
+    <message>
+        <source>the root incidence and the twist together must be less than 90 degrees either way: beyond that the tip is the wrong way round</source>
+        <translation>de instelhoek bij de wortel en de verdraaiing moeten samen in beide richtingen kleiner zijn dan 90 graden: daarboven staat de tip verkeerd om</translation>
     </message>
     <message>
         <source>the root storage&apos;s class is {%1}, not a part&apos;s</source>
@@ -109688,6 +113734,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the rows set only options while Only these rows is off (closed), not %1</source>
         <translation>De rijen stellen alleen opties in terwijl Alleen deze rijen is uitgeschakeld (gesloten), niet %1</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 give no stiffness: C10 (with C01) must be positive</source>
+        <translation>de rubberconstanten van %1 geven geen stijfheid: C10 (met C01) moet positief zijn</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 must be numbers</source>
+        <translation>de rubberconstanten van %1 moeten getallen zijn</translation>
+    </message>
+    <message>
+        <source>the rubber materials are of %1 bodies, the analysis has %2</source>
+        <translation>de rubbermaterialen zijn van %1 volumes, de analyse heeft er %2</translation>
     </message>
     <message>
         <source>the rule %1</source>
@@ -109998,6 +114056,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Aantal tweede bochten: %1</translation>
     </message>
     <message>
+        <source>the second digit of a five-digit NACA code is the camber position, from 1 for 5 % to 5 for 25 % of the chord</source>
+        <translation>het tweede cijfer van een vijfcijferige NACA-code is de positie van de welving, van 1 voor 5 % tot 5 voor 25 % van de koorde</translation>
+    </message>
+    <message>
         <source>the second direction is not a direction</source>
         <translation>De tweede richting is niet een richting</translation>
     </message>
@@ -110020,6 +114082,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the second input: %1</source>
         <translation>De tweede ingang: %1</translation>
+    </message>
+    <message>
+        <source>the second nozzle of a filament the project has twice (one material here, it keeps the first one&apos;s nozzle)</source>
+        <translation>de tweede spuitmond van een filament dat het project twee keer heeft (hier één materiaal, dat de spuitmond van het eerste houdt)</translation>
     </message>
     <message>
         <source>the second picked curve is projected and keeps the shape of its source; convert it with Convert to Unlinked Sketch Geometry first</source>
@@ -110168,6 +114234,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the section of family %1 is none of the known (rectangular, round, I, L, U, hollow)</source>
         <translation>De doorsnede van familie %1 is geen van de bekende (rechthoekig, rond, I, L, U, hol)</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file crosses itself with this trailing edge: choose the file&apos;s own or another thickness</source>
+        <translation>de doorsnede van het vleugelprofielbestand kruist zichzelf met deze achterrand: kies die van het bestand of een andere dikte</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file has no thickness</source>
+        <translation>de doorsnede van het vleugelprofielbestand heeft geen dikte</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file touches or crosses itself: its points must run along one surface and back along the other</source>
+        <translation>de doorsnede van het vleugelprofielbestand raakt of kruist zichzelf: haar punten moeten langs de ene zijde heen en langs de andere terug lopen</translation>
     </message>
     <message>
         <source>the section offset must be finite</source>
@@ -110494,8 +114572,28 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het volume van de schacht zit niet in de component</translation>
     </message>
     <message>
+        <source>the shaft&apos;s keyway has no result to freeze</source>
+        <translation>de spiebaan van de as heeft geen resultaat om te bevriezen</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with is not made at this point of the timeline</source>
+        <translation>de spiebaan van de as waarbij deze past, is op dit punt van de tijdlijn nog niet gemaakt</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with no longer exists</source>
+        <translation>de spiebaan van de as waarbij deze past, bestaat niet meer</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway lies across the bore where the two are assembled: place the hub on the shaft</source>
+        <translation>de spiebaan van de as ligt dwars op de boring waar de twee zijn geassembleerd: plaats de naaf op de as</translation>
+    </message>
+    <message>
         <source>the shaft&apos;s round face has no axis</source>
         <translation>het ronde vlak van de schacht heeft geen as</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s spline has no result to freeze</source>
+        <translation>de vertanding van de as heeft geen resultaat om te bevriezen</translation>
     </message>
     <message>
         <source>the shaft&apos;s spline it mates with is not made at this point of the timeline</source>
@@ -110508,6 +114606,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the shaft&apos;s spline lies across the bore where the two are assembled: place the hub on the shaft</source>
         <translation>De spline van de as ligt over de boring waar de twee worden geassembleerd: plaats de naaf op de as</translation>
+    </message>
+    <message>
+        <source>the shaking needs a direction</source>
+        <translation>de excitatie heeft een richting nodig</translation>
+    </message>
+    <message>
+        <source>the shaking needs a size above 0</source>
+        <translation>de excitatie heeft een grootte boven 0 nodig</translation>
     </message>
     <message>
         <source>the shape says it has %1 bytes but has %2</source>
@@ -110530,6 +114636,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De gegevens van de vorm zijn leeg</translation>
     </message>
     <message>
+        <source>the share of the longest step must be above 0 and at most 1</source>
+        <translation>het aandeel van de langste stap moet boven 0 en hoogstens 1 zijn</translation>
+    </message>
+    <message>
         <source>the share of the triangles to keep</source>
         <translation>Het aandeel van de driehoeken te houden</translation>
     </message>
@@ -110544,6 +114654,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the sheet cannot be the form&apos;s own tool or cutting body</source>
         <translation>De plaat kan niet het eigen gereedschap of snijlichaam van de vorm zijn</translation>
+    </message>
+    <message>
+        <source>the sheet comes apart where the steps of the edge path are rounded: make the transverse bend radius smaller</source>
+        <translation>de plaat valt uiteen waar de treden van het randpad worden afgerond: maak de dwarsbuigstraal kleiner</translation>
     </message>
     <message>
         <source>the sheet cut&apos;s two faces are the same face</source>
@@ -110562,6 +114676,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De grens van de plaatflens ligt niet in een lus van het paneel</translation>
     </message>
     <message>
+        <source>the sheet has a swept flange already: a sheet takes one; put the edges of both into one edge path, or edit that flange</source>
+        <translation>de plaat heeft al een sweepflens: een plaat accepteert er één; zet de randen van beide in één randpad, of bewerk die flens</translation>
+    </message>
+    <message>
         <source>the sheet has no bends to unfold</source>
         <translation>Het vel heeft geen bochten om te ontvouwen</translation>
     </message>
@@ -110578,12 +114696,12 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het vel heeft geen omvang</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s chart</source>
-        <translation>Het blad heeft geen lofted flensgrafiek</translation>
+        <source>the sheet has no fold along a curved line</source>
+        <translation>de plaat heeft geen vouw langs een gebogen lijn</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s or contour roll&apos;s chart</source>
-        <translation>de plaat heeft geen grafiek van een overgangsflens of een contourwalsen</translation>
+        <source>the sheet has no lofted flange&apos;s chart</source>
+        <translation>Het blad heeft geen lofted flensgrafiek</translation>
     </message>
     <message>
         <source>the sheet has no panel</source>
@@ -110592,6 +114710,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the sheet has no paper space</source>
         <translation>het blad heeft geen papierruimte</translation>
+    </message>
+    <message>
+        <source>the sheet has no swept flange</source>
+        <translation>de plaat heeft geen sweepflens</translation>
     </message>
     <message>
         <source>the sheet is %1 mm thick, as the body</source>
@@ -110658,6 +114780,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De plaat die de contourrol verbindt is van een andere dikte dan de regels van de rol: een samengevoegde rol neemt de regels over van de plaat die het verbindt</translation>
     </message>
     <message>
+        <source>the sheet was changed while its swept flange lay flat (cut, given a flange or moved): Refold forms a swept flange again only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>de plaat is gewijzigd terwijl haar sweepflens plat lag (gesneden, van een flens voorzien of verplaatst): Opnieuw vouwen vormt een sweepflens alleen terug zoals Uitvouwen haar platlegde; breng de wijziging aan vóór Uitvouwen of na Opnieuw vouwen</translation>
+    </message>
+    <message>
         <source>the sheet with the bend to the roll comes apart in pieces</source>
         <translation>Het vel met de bocht naar de rol komt in stukken uit elkaar</translation>
     </message>
@@ -110678,8 +114804,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De lengte-eenheid van het vel “%1” is niet bekend</translation>
     </message>
     <message>
+        <source>the sheet&apos;s other bends open with its swept flange, which is formed after them: pick a bend of the swept flange too, or unfold before the swept flange</source>
+        <translation>de andere buigingen van de plaat gaan open samen met haar sweepflens, die na hen is gevormd: kies ook een buiging van de sweepflens, of vouw uit vóór de sweepflens</translation>
+    </message>
+    <message>
         <source>the sheet&apos;s rules changed; its domains are stale</source>
         <translation>De regels van het blad zijn gewijzigd; de domeinen zijn verouderd</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s rules give no K-factor (their bends develop by a table, an equation or measured allowances): give the swept flange its own K-factors</source>
+        <translation>de regels van de plaat geven geen K-factor (hun buigingen worden uitgeslagen volgens een tabel, een vergelijking of gemeten toeslagen): geef de sweepflens eigen K-factoren</translation>
     </message>
     <message>
         <source>the sheet&apos;s template keeps no format for a %1: use Save Format to Template on a formatted one first</source>
@@ -110820,12 +114954,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De grootte moet minimaal 1 pixel zijn</translation>
     </message>
     <message>
+        <source>the size must be greater than zero</source>
+        <translation>de grootte moet groter zijn dan nul</translation>
+    </message>
+    <message>
         <source>the size must be greater than zero, got %1</source>
         <translation>De grootte moet groter zijn dan nul, kreeg %1</translation>
     </message>
     <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>De grootte van een pixel moet groter zijn dan nul, kreeg %1</translation>
+    </message>
+    <message>
+        <source>the size of the shaking must be above 0</source>
+        <translation>de grootte van de excitatie moet boven 0 liggen</translation>
     </message>
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
@@ -110910,6 +115052,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the sketch has a reference curve of that source already</source>
         <translation>De schets heeft al een referentiecurve van die bron</translation>
+    </message>
+    <message>
+        <source>the sketch has an airfoil, which follows its values: change its chord length and place instead, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>de schets heeft een vleugelprofiel, dat zijn waarden volgt: wijzig in plaats daarvan de koordelengte en de plaats ervan, of maak er eerst gewone geometrie van (Converteren naar ongekoppelde schetsgeometrie)</translation>
     </message>
     <message>
         <source>the sketch has an open block instance</source>
@@ -111120,6 +115266,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de schets projecteert die schets via meer dan één instantie: kies de geprojecteerde geometrie van de instantie die opnieuw moet worden geprojecteerd</translation>
     </message>
     <message>
+        <source>the sketch takes faces of that body in two places</source>
+        <translation>de schets neemt vlakken van dat volume op twee plaatsen</translation>
+    </message>
+    <message>
         <source>the sketch the note points at is gone</source>
         <translation>de schets waar de notitie naar wijst, is verdwenen</translation>
     </message>
@@ -111292,6 +115442,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de kleinste meshgrootte is groter dan de grootste</translation>
     </message>
     <message>
+        <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
+        <translation>de vloeiende curve door de punten van het vleugelprofielbestand kruist zichzelf: het bestand heeft meer punten nodig waar de doorsnede buigt</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s catch (%1 mm) must be shorter than its arm (%2 mm)</source>
         <translation>De sluiting van de snap fit (%1 mm) moet korter zijn dan de arm (%2 mm)</translation>
     </message>
@@ -111436,6 +115590,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de soortelijke warmte van %1 moet positief zijn</translation>
     </message>
     <message>
+        <source>the spectrum needs two points or more</source>
+        <translation>het spectrum heeft twee of meer punten nodig</translation>
+    </message>
+    <message>
+        <source>the spectrum needs two points or more with rising frequencies and densities above 0</source>
+        <translation>het spectrum heeft twee of meer punten nodig met oplopende frequenties en dichtheden boven 0</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies and densities must be above 0</source>
+        <translation>de frequenties en dichtheden van het spectrum moeten boven 0 liggen</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies must rise from point to point</source>
+        <translation>de frequenties van het spectrum moeten van punt tot punt oplopen</translation>
+    </message>
+    <message>
         <source>the speed must be above 0</source>
         <translation>de snelheid moet boven 0 liggen</translation>
     </message>
@@ -111446,6 +115616,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the speed must be from %1 to %2 m/s: below it this aircraft&apos;s Reynolds number and above it the speed of sound end the method</source>
         <translation>de snelheid moet van %1 tot %2 m/s liggen: daaronder begrenst het Reynoldsgetal van dit vliegtuig de methode en daarboven de geluidssnelheid</translation>
+    </message>
+    <message>
+        <source>the speed of straining, which makes most materials stronger, is left out: %1</source>
+        <translation>de reksnelheid, die de meeste materialen sterker maakt, is weggelaten: %1</translation>
     </message>
     <message>
         <source>the spindle</source>
@@ -111534,6 +115708,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the split</source>
         <translation>De splitsing</translation>
+    </message>
+    <message>
+        <source>the split at a hinge could not be made</source>
+        <translation>de splitsing bij een scharnier kon niet worden gemaakt</translation>
     </message>
     <message>
         <source>the split can&apos;t hold</source>
@@ -111776,6 +115954,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de stijfheid is singulier bij knooppunt %1 (component %2): een deel van de mesh wordt niet vastgehouden</translation>
     </message>
     <message>
+        <source>the stiffness of the rubber (%1) is a rough estimate from its Shore A hardness (%2): give measured values for results to rely on</source>
+        <translation>de stijfheid van het rubber (%1) is een grove schatting uit de Shore A-hardheid (%2): geef gemeten waarden op voor betrouwbare resultaten</translation>
+    </message>
+    <message>
         <source>the stitch tolerance must not be negative, got %1</source>
         <translation>De steektolerantie mag niet negatief zijn, ik kreeg %1</translation>
     </message>
@@ -111790,6 +115972,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the store path %1 is not a regular file or folder</source>
         <translation>Het opslagpad %1 is geen gewoon bestand of map</translation>
+    </message>
+    <message>
+        <source>the stored bodies are damaged or cut short</source>
+        <translation>de opgeslagen volumes zijn beschadigd of afgekapt</translation>
     </message>
     <message>
         <source>the stored bodies chosen</source>
@@ -111840,6 +116026,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de opgeslagen resultaten hebben geen studie</translation>
     </message>
     <message>
+        <source>the stored section of the airfoil file is damaged: choose the file again</source>
+        <translation>de opgeslagen doorsnede van het vleugelprofielbestand is beschadigd: kies het bestand opnieuw</translation>
+    </message>
+    <message>
         <source>the stored state it ran on was cleaned of %1 faces narrower than the import tolerance</source>
         <translation>de opgeslagen toestand waarop het draaide is opgeschoond van %1 vlakken smaller dan de importtolerantie</translation>
     </message>
@@ -111850,6 +116040,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the straight cut leaves %1 pieces of the sheet</source>
         <translation>De rechte snede laat %1 stukken van de plaat</translation>
+    </message>
+    <message>
+        <source>the strain it breaks at must be above 0</source>
+        <translation>de rek waarbij het breekt, moet boven 0 zijn</translation>
     </message>
     <message>
         <source>the stream ends after chain %1</source>
@@ -111872,6 +116066,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het aantal stroomlijnen moet van 1 tot %1 liggen</translation>
     </message>
     <message>
+        <source>the strengthening of %1 with speed needs a coefficient of 0 or more and a positive reference strain rate</source>
+        <translation>de versteviging van %1 met de snelheid vereist een coëfficiënt van 0 of meer en een positieve referentiereksnelheid</translation>
+    </message>
+    <message>
         <source>the strengths and the stiffness are those of a short load at room temperature: under a steady load a plastic part bends about twice as much in time and breaks at a lower load, and a warm one softens, PLA from about 55 °C</source>
         <translation>de sterkten en de stijfheid gelden voor een korte belasting bij kamertemperatuur: onder een constante belasting buigt een plastic onderdeel op den duur ongeveer twee keer zoveel door en breekt het bij een lagere belasting, en een warm onderdeel wordt zacht, PLA vanaf ongeveer 55 °C</translation>
     </message>
@@ -111880,8 +116078,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de sterkten moeten positief zijn</translation>
     </message>
     <message>
+        <source>the stress of %1 swings both ways: its load cycles must be fully reversed</source>
+        <translation>de spanning van %1 wisselt in beide richtingen: de belastingscycli moeten volledig wisselend zijn</translation>
+    </message>
+    <message>
         <source>the stress of an S-N curve must fall from point to point</source>
         <translation>de spanning van een S-N-kromme moet van punt tot punt dalen</translation>
+    </message>
+    <message>
+        <source>the stress of the curve must be above 0 where the rubber is pulled and below 0 where it is pressed</source>
+        <translation>de spanning van de kromme moet boven 0 liggen waar het rubber wordt uitgetrokken en onder 0 waar het wordt ingedrukt</translation>
     </message>
     <message>
         <source>the stress–strain curve of %1 has no points</source>
@@ -111944,8 +116150,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Het bouwkundige analysemodel wordt niet geïmporteerd</translation>
     </message>
     <message>
+        <source>the study does not shake at random</source>
+        <translation>de studie trilt niet willekeurig</translation>
+    </message>
+    <message>
+        <source>the study has neither a height nor a speed</source>
+        <translation>de studie heeft geen hoogte en geen snelheid</translation>
+    </message>
+    <message>
         <source>the study has no body in the wind</source>
         <translation>de studie heeft geen volume in de wind</translation>
+    </message>
+    <message>
+        <source>the study has no body to cool</source>
+        <translation>de studie heeft geen volume om te koelen</translation>
     </message>
     <message>
         <source>the study has no fixed temperature, convection or radiation</source>
@@ -111954,6 +116172,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the study has no load cycles</source>
         <translation>de studie heeft geen belastingscycli</translation>
+    </message>
+    <message>
+        <source>the study has no load that swings; add a force, a pressure or a moment, or let the supports shake</source>
+        <translation>de studie heeft geen wisselende belasting; voeg een kracht, een druk of een moment toe, of laat de ondersteuningen trillen</translation>
     </message>
     <message>
         <source>the study has no loads</source>
@@ -111974,6 +116196,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the study has no thermal conditions</source>
         <translation>de studie heeft geen thermische condities</translation>
+    </message>
+    <message>
+        <source>the study needs a direction things fall to</source>
+        <translation>de studie heeft een richting nodig waarin dingen vallen</translation>
     </message>
     <message>
         <source>the study&apos;s gravity is 0, so the liquid does not press</source>
@@ -112052,6 +116278,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de opleggingen houden elk knooppunt vast: er blijft niets over dat kan bewegen</translation>
     </message>
     <message>
+        <source>the supports shake the bodies, so these loads are not used: %1</source>
+        <translation>de ondersteuningen laten de volumes trillen, dus deze belastingen worden niet gebruikt: %1</translation>
+    </message>
+    <message>
+        <source>the supports, all together</source>
+        <translation>de ondersteuningen, allemaal samen</translation>
+    </message>
+    <message>
+        <source>the supports, at random</source>
+        <translation>de ondersteuningen, willekeurig</translation>
+    </message>
+    <message>
         <source>the suppression of %1</source>
         <translation>De onderdrukking van %1</translation>
     </message>
@@ -112062,6 +116300,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the surface analysis: %1</source>
         <translation>De oppervlakteanalyse: %1</translation>
+    </message>
+    <message>
+        <source>the surface deviation must be from %1 to %2 mm, got %3</source>
+        <translation>de oppervlakteafwijking moet van %1 tot %2 mm zijn, kreeg %3</translation>
     </message>
     <message>
         <source>the surface extrusion of the curve of %1 has no direction: a curve feature&apos;s curve is extruded along a direction of its own</source>
@@ -112084,6 +116326,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>het opnieuw meshen van het oppervlak is weggelaten (het nieuwe oppervlak kruiste zichzelf): het oppervlak is alleen met splitsen en omklappen op grootte gebracht</translation>
     </message>
     <message>
+        <source>the surfaces and the chord do not start at one point</source>
+        <translation>de zijden en de koorde beginnen niet in één punt</translation>
+    </message>
+    <message>
+        <source>the surfaces do not meet at the trailing edge</source>
+        <translation>de zijden komen niet samen bij de achterrand</translation>
+    </message>
+    <message>
         <source>the surfaces of its %1 elements differ</source>
         <translation>De oppervlakken van zijn %1 elementen verschillen</translation>
     </message>
@@ -112098,6 +116348,34 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the sweep&apos;s end scale must be between 0.01 and 100, got %1</source>
         <translation>De eindschaal van de sweep moet tussen 0.01 en 100 liggen, dus %1</translation>
+    </message>
+    <message>
+        <source>the swept flange as it was before the Unfold is not there any more</source>
+        <translation>de sweepflens zoals die vóór Uitvouwen was, bestaat niet meer</translation>
+    </message>
+    <message>
+        <source>the swept flange as the Unfold laid it flat is not there any more</source>
+        <translation>de sweepflens zoals Uitvouwen die platlegde, bestaat niet meer</translation>
+    </message>
+    <message>
+        <source>the swept flange could not be joined to the sheet: %1</source>
+        <translation>de sweepflens kon niet met de plaat worden samengevoegd: %1</translation>
+    </message>
+    <message>
+        <source>the swept flange does not meet the sheet along its edge path</source>
+        <translation>de sweepflens sluit langs haar randpad niet aan op de plaat</translation>
+    </message>
+    <message>
+        <source>the swept flange runs into the sheet it is formed from: turn its profile the other way, or make it smaller</source>
+        <translation>de sweepflens loopt in de plaat waaruit ze wordt gevormd: draai het profiel de andere kant op, of maak het kleiner</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s bends need positive bend radii</source>
+        <translation>de buigingen van de sweepflens hebben positieve buigstralen nodig</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s body could not be built: %1</source>
+        <translation>het volume van de sweepflens kon niet worden gebouwd: %1</translation>
     </message>
     <message>
         <source>the swept profile passes through itself along the path; it was built in pieces joined into one solid</source>
@@ -112692,6 +116970,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de dikte van %1 moet positief zijn</translation>
     </message>
     <message>
+        <source>the thickness of a 6-series or 6A-series airfoil must be from 1 % to 30 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>de dikte van een vleugelprofiel van de 6-serie of 6A-serie moet tussen 1 % en 30 % van de koorde liggen: schrijf 12 % of 0.12 voor twaalf procent</translation>
+    </message>
+    <message>
+        <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>de dikte van een vleugelprofiel moet minstens 0,1 % en minder dan 100 % van de koorde zijn: schrijf 12 % of 0.12 voor twaalf procent</translation>
+    </message>
+    <message>
+        <source>the thickness of the trailing edge must be greater than zero: choose a sharp trailing edge for none</source>
+        <translation>de dikte van de achterrand moet groter zijn dan nul: kies een scherpe achterrand voor geen dikte</translation>
+    </message>
+    <message>
         <source>the thin extrude has no curves</source>
         <translation>De dunne extrusie heeft geen krommingen</translation>
     </message>
@@ -112702,6 +116992,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the third chain: %1</source>
         <translation>De derde ketting: %1</translation>
+    </message>
+    <message>
+        <source>the third digit of a five-digit NACA code is 0 for a simple mean line (23012) or 1 for a reflexed one (23112)</source>
+        <translation>het derde cijfer van een vijfcijferige NACA-code is 0 voor een eenvoudige skeletlijn (23012) of 1 voor een met S-slag (23112)</translation>
     </message>
     <message>
         <source>the thousands separator of property values is damaged: true or false</source>
@@ -112804,6 +117098,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de lengte van de schroefdraad moet groter dan nul zijn</translation>
     </message>
     <message>
+        <source>the thread&apos;s major diameter and pitch are lengths above 0</source>
+        <translation>de buitendiameter en de spoed van de schroefdraad zijn lengtes groter dan 0</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>De draadmaat %1 past niet in het gat: het gat is Ø%2, niet smaller dan de hoofddiameter van de maat Ø%3; de maat volgt het gat niet, dus kies er een die past</translation>
     </message>
@@ -112830,6 +117128,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the thread&apos;s values could not be read</source>
         <translation>de waarden van de schroefdraad konden niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>the threads of %1 are not modeled</source>
+        <translation>de schroefdraden van %1 zijn niet gemodelleerd</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -112892,12 +117194,20 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de tijd is een aantal seconden</translation>
     </message>
     <message>
+        <source>the time is too long for the smallest element: solve a shorter time, or make the elements larger</source>
+        <translation>de tijd is te lang voor het kleinste element: los een kortere tijd op of maak de elementen groter</translation>
+    </message>
+    <message>
         <source>the time must be finite</source>
         <translation>De tijd moet eindig zijn</translation>
     </message>
     <message>
         <source>the time must be from 0 to %1 s, the end of %2</source>
         <translation>het tijdstip moet van 0 tot %1 s liggen, het einde van %2</translation>
+    </message>
+    <message>
+        <source>the time must be from 0 to the end of %1</source>
+        <translation>het tijdstip moet van 0 tot het einde van %1 liggen</translation>
     </message>
     <message>
         <source>the time step is too short for the end time</source>
@@ -112908,12 +117218,24 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de tijdstap moet positief zijn</translation>
     </message>
     <message>
+        <source>the time step of mass scaling must be above 0</source>
+        <translation>de tijdstap van de massaschaling moet boven 0 zijn</translation>
+    </message>
+    <message>
+        <source>the time to solve must be above 0</source>
+        <translation>de op te lossen tijd moet boven 0 zijn</translation>
+    </message>
+    <message>
         <source>the timeline group %1: its features are not all in the script</source>
         <translation>De tijdlijngroep %1: de functies zijn niet allemaal in het script</translation>
     </message>
     <message>
         <source>the timeline marker could not be moved: %1</source>
         <translation>De tijdlijnmarkering kon niet worden verplaatst: %1</translation>
+    </message>
+    <message>
+        <source>the timeline&apos;s entries of made and copied components do not fit the design</source>
+        <translation>de tijdlijnitems van gemaakte en gekopieerde componenten passen niet bij het ontwerp</translation>
     </message>
     <message>
         <source>the times and factors of %1 must be numbers from 0 up</source>
@@ -113092,6 +117414,30 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De getraceerde curven losten niet op met hun horizontale, verticale en tangentiële relaties, dus werden ze zonder hen toegevoegd</translation>
     </message>
     <message>
+        <source>the trailing edge does not close the surfaces</source>
+        <translation>de achterrand sluit de zijden niet</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model on a wing of this size: use a thicker or a sharp trailing edge</source>
+        <translation>de achterrand is te dun om bij een vleugel van deze grootte te modelleren: gebruik een dikkere of een scherpe achterrand</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model: use a longer chord or a sharp trailing edge</source>
+        <translation>de achterrand is te dun om te modelleren: gebruik een langere koorde of een scherpe achterrand</translation>
+    </message>
+    <message>
+        <source>the trailing edge must be thinner than the airfoil section</source>
+        <translation>de achterrand moet dunner zijn dan de doorsnede van het vleugelprofiel</translation>
+    </message>
+    <message>
+        <source>the trailing edge of an airfoil has become sharp or is no longer sharp: edit the airfoil to draw it again</source>
+        <translation>de achterrand van een vleugelprofiel is scherp geworden of is niet meer scherp: bewerk het vleugelprofiel om het opnieuw te tekenen</translation>
+    </message>
+    <message>
+        <source>the trailing edge of the airfoil file&apos;s section has no direction</source>
+        <translation>de achterrand van de doorsnede van het vleugelprofielbestand heeft geen richting</translation>
+    </message>
+    <message>
         <source>the trailing zeros of sketch numbers are damaged: true or false</source>
         <translation>De achterliggende nullen van schetsnummers zijn beschadigd: waar of onwaar</translation>
     </message>
@@ -113122,6 +117468,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the transition&apos;s first line lies along its normal</source>
         <translation>De eerste lijn van de transitie ligt langs zijn normale</translation>
+    </message>
+    <message>
+        <source>the transverse K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>de dwars-K-factor moet tussen 0 (de binnenkant van de buiging) en 1 (de buitenkant) liggen</translation>
+    </message>
+    <message>
+        <source>the transverse bend radius must be positive</source>
+        <translation>de dwarsbuigstraal moet positief zijn</translation>
     </message>
     <message>
         <source>the trial channel&apos;s answer is not one this MitCad reads</source>
@@ -113240,8 +117594,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De draaihoek moet een getal zijn</translation>
     </message>
     <message>
+        <source>the twist axis must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>de verdraaiingsas moet op de koorde liggen, van 0 % bij de voorrand tot 100 % bij de achterrand</translation>
+    </message>
+    <message>
         <source>the twist limit</source>
         <translation>De twist limiet</translation>
+    </message>
+    <message>
+        <source>the two airfoil sections are not matched</source>
+        <translation>de doorsneden van de twee vleugelprofielen zijn niet op elkaar afgestemd</translation>
     </message>
     <message>
         <source>the two arcs have the same centre and never meet</source>
@@ -113456,6 +117818,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>De unfold vergelijking gebruikt “%1”: het kan alleen dikte, straal en hoek gebruiken</translation>
     </message>
     <message>
+        <source>the uniform load of a 6-series airfoil must be from 0 % to 99 % of the chord, or exactly 100 %: write 50 % or 0.5 for a = 0.5</source>
+        <translation>de gelijkmatige belasting van een vleugelprofiel van de 6-serie moet tussen 0 % en 99 % van de koorde liggen, of precies 100 % zijn: schrijf 50 % of 0.5 voor a = 0.5</translation>
+    </message>
+    <message>
+        <source>the uniform load of a 6-series airfoil, such as a=0.5, is a number from 0 to 1</source>
+        <translation>de gelijkmatige belasting van een vleugelprofiel van de 6-serie, zoals a=0.5, is een getal van 0 tot 1</translation>
+    </message>
+    <message>
+        <source>the uniform load of an airfoil must be a finite number</source>
+        <translation>de gelijkmatige belasting van een vleugelprofiel moet een eindig getal zijn</translation>
+    </message>
+    <message>
         <source>the union of the %1 tool bodies gave an empty result</source>
         <translation>De vereniging van de %1 gereedschapslichamen gaf een leeg resultaat</translation>
     </message>
@@ -113490,6 +117864,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the upper deviation is more than the lower</source>
         <translation>De bovenste afwijking is meer dan de onderste</translation>
+    </message>
+    <message>
+        <source>the usable length of the thread is a length above 0</source>
+        <translation>de bruikbare lengte van de schroefdraad is een lengte groter dan 0</translation>
     </message>
     <message>
         <source>the user name is too long or has U+0000</source>
@@ -113632,6 +118010,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de weergave toont het volume van de lijnen van de schroefdraad niet</translation>
     </message>
     <message>
+        <source>the view does not show the body the circle or arc drawn in the view refers to</source>
+        <translation>de weergave toont het volume niet waarnaar de in de weergave getekende cirkel of boog verwijst</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>De weergave toont niet het volume waarop de omtrek is gekozen</translation>
     </message>
@@ -113662,6 +118044,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the view has no such local section</source>
         <translation>De weergave heeft geen lokale sectie</translation>
+    </message>
+    <message>
+        <source>the view is gone from the sheet</source>
+        <translation>de weergave is van het blad verdwenen</translation>
     </message>
     <message>
         <source>the view is hidden: show it first</source>
@@ -113696,8 +118082,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de weergave blijft op haar projectielijn: ze beweegt alleen langs die lijn</translation>
     </message>
     <message>
+        <source>the view leaves this part out: give a point beside the gap where it is broken</source>
+        <translation>de weergave laat dit deel weg: geef een punt naast de opening waar ze is onderbroken</translation>
+    </message>
+    <message>
         <source>the view looks at the model from an angle: its lengths along x and y, ordinates and angles would be foreshortened; an aligned dimension measures the true length</source>
         <translation>De weergave kijkt naar het model vanuit een hoek: de lengtes langs x en y, ordinaten en hoeken zouden worden ingekort; een uitgelijnde dimensie meet de ware lengte</translation>
+    </message>
+    <message>
+        <source>the view looks at the model from an angle: the size of a circle or an arc drawn in it would be foreshortened</source>
+        <translation>de weergave kijkt schuin naar het model: de grootte van een daarin getekende cirkel of boog zou verkort worden weergegeven</translation>
     </message>
     <message>
         <source>the view needs a name</source>
@@ -113742,6 +118136,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the view shows none of the joint edges of %1</source>
         <translation>De weergave toont geen van de gewrichtsranden van %1</translation>
+    </message>
+    <message>
+        <source>the view shows the model, not the 2D drafting: project an edge of it</source>
+        <translation>de weergave toont het model, niet het 2D-tekenwerk: projecteer een rand ervan</translation>
     </message>
     <message>
         <source>the view takes its parent&apos;s style: choose its hidden and tangent edges in the parent view</source>
@@ -113968,6 +118366,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de temperatuur van het water moet van %1 tot %2 °C liggen</translation>
     </message>
     <message>
+        <source>the way down has no direction</source>
+        <translation>de weg omlaag heeft geen richting</translation>
+    </message>
+    <message>
+        <source>the way down needs a direction</source>
+        <translation>de weg omlaag heeft een richting nodig</translation>
+    </message>
+    <message>
+        <source>the way some plates choose their nozzles (another one than the project&apos;s)</source>
+        <translation>de manier waarop sommige platen hun spuitmonden kiezen (een andere dan die van het project)</translation>
+    </message>
+    <message>
+        <source>the way the ball flies needs a direction</source>
+        <translation>de vliegbaan van de kogel heeft een richting nodig</translation>
+    </message>
+    <message>
         <source>the web between cells must be at least %1 mm, got %2</source>
         <translation>Het web tussen de cellen moet ten minste %1 mm zijn, kreeg %2</translation>
     </message>
@@ -114002,6 +118416,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the weld would lie inside a part</source>
         <translation>De las zou binnen een deel liggen</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration must be from 0 to %1 mm, got %2</source>
+        <translation>de penetratie van de las moet van 0 tot %1 mm zijn, kreeg %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration reaches out of the part</source>
+        <translation>de penetratie van de las reikt buiten het deel</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s second leg must be greater than zero and at most %1 mm, got %2</source>
+        <translation>de tweede beenlengte van de las moet groter dan nul en hoogstens %1 mm zijn, kreeg %2</translation>
     </message>
     <message>
         <source>the weld&apos;s size must be greater than zero and at most %1 mm, got %2</source>
@@ -114060,6 +118486,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de wind is %1 maal zo snel als het geluid: de luchtstromingsstudie houdt de lucht op één dichtheid, wat klopt tot %2 maal</translation>
     </message>
     <message>
+        <source>the wind is %1 times as fast as sound: the cooling study holds the air at one density, which is right up to %2 times</source>
+        <translation>de wind is %1 maal zo snel als het geluid: de koelstudie houdt de lucht op één dichtheid, wat klopt tot %2 maal</translation>
+    </message>
+    <message>
         <source>the wind needs a direction</source>
         <translation>de wind heeft een richting nodig</translation>
     </message>
@@ -114104,6 +118534,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de cursus overschrijdt de limieten van MitCad (%1 bestanden en mappen, %2 MB per bestand, %3 MB in totaal)</translation>
     </message>
     <message>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end (separate runs: %4)</source>
+        <translation>de curve van %1 is geen aaneengesloten curve: %2 en %3 sluiten niet met hun uiteinden op elkaar aan (losse stukken: %4)</translation>
+    </message>
+    <message>
         <source>the cut reaches past the curved region of the contour roll its sketch lies on: list the arcs it crosses in Across Bends, or draw it within that region</source>
         <translation>de snede reikt voorbij het gebogen gebied van de contourwalsing waarop haar schets ligt: geef de bogen die ze kruist op in Over de bocht, of teken haar binnen dat gebied</translation>
     </message>
@@ -114134,6 +118568,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the mesh is open (it has holes) and not manifold after welding within %1 mm: edges of one triangle only: %2, edges of more than two triangles: %3; Faceted solid needs a closed mesh in which every edge is on two triangles; Repair Mesh with Fill Holes closes holes up to its Largest Hole across</source>
         <translation>de mesh is open (hij heeft gaten) en niet manifold na het lassen binnen %1 mm: randen van slechts één driehoek: %2, randen van meer dan twee driehoeken: %3; een gefacetteerd vast volume vereist een gesloten mesh waarin elke rand op twee driehoeken ligt; Mesh repareren met Gaten vullen sluit gaten tot de breedte van Het grootste gat</translation>
+    </message>
+    <message>
+        <source>the sheet has no lofted flange&apos;s, contour roll&apos;s or swept flange&apos;s chart</source>
+        <translation>de plaat heeft geen grafiek van een overgangsflens, contourwalsing of sweepflens</translation>
     </message>
     <message>
         <source>the stored body could not be read: XT data of modeler version %1, which this import does not read</source>
@@ -114172,16 +118610,76 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de invloed van de vleugelstroken op elkaar past niet bij de stroken</translation>
     </message>
     <message>
+        <source>the wing&apos;s dihedral must be less than 90 degrees either way</source>
+        <translation>de V-stelling van de vleugel moet in beide richtingen kleiner zijn dan 90 graden</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root chord must be greater than zero</source>
+        <translation>de wortelkoorde van de vleugel moet groter zijn dan nul</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root incidence must be less than 90 degrees either way: beyond that the section is the wrong way round</source>
+        <translation>de instelhoek bij de wortel van de vleugel moet in beide richtingen kleiner zijn dan 90 graden: daarboven staat de doorsnede verkeerd om</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s section has no outline</source>
+        <translation>de doorsnede van de vleugel heeft geen omtrek</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s sections could not be made</source>
+        <translation>de doorsneden van de vleugel konden niet worden gemaakt</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>het vaste volume van de vleugel komt niet overeen met de doorsneden: wijzig de verdraaiing, de koorden of de profielen</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s span is zero or too short to model: a negative span runs to the other side</source>
+        <translation>de spanwijdte van de vleugel is nul of te klein om te modelleren: een negatieve spanwijdte loopt naar de andere kant</translation>
+    </message>
+    <message>
         <source>the wing&apos;s strips cannot be flown: check its shape</source>
         <translation>met de stroken van de vleugel kan niet worden gevlogen: controleer de vorm</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>de pijlstelling van de vleugel moet in beide richtingen kleiner zijn dan 90 graden</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip chord must be greater than zero</source>
+        <translation>de tipkoorde van de vleugel moet groter zijn dan nul</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip is twisted too far against its root for so short a panel: use less twist or a longer span</source>
+        <translation>de tip van de vleugel is voor zo&apos;n kort segment te ver verdraaid ten opzichte van de wortel: gebruik minder verdraaiing of een grotere spanwijdte</translation>
     </message>
     <message>
         <source>the wings lift at no angle: check the direction of flight</source>
         <translation>de vleugels geven bij geen enkele hoek lift: controleer de vliegrichting</translation>
     </message>
     <message>
+        <source>the wood %1 added overlaps the board once it is bent</source>
+        <translation>het hout dat %1 toevoegde, overlapt de plank zodra die is gebogen</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is flat</source>
+        <translation>het hout dat %1 toevoegde, overlapt de plank zodra die plat is</translation>
+    </message>
+    <message>
         <source>the wood between the kerfs is narrower than a kerf: use a narrower tool, a larger radius or a smaller angle</source>
         <translation>Het hout tussen de inkepingen is smaller dan een kerf: gebruik een smaller gereedschap, een grotere straal of een kleinere hoek</translation>
+    </message>
+    <message>
+        <source>the wood of %1</source>
+        <translation>het hout van %1</translation>
+    </message>
+    <message>
+        <source>the wood two parts of the board have in common cannot be told apart</source>
+        <translation>het hout dat twee delen van de plank gemeen hebben, is niet uit elkaar te houden</translation>
+    </message>
+    <message>
+        <source>the wood under %1&apos;s kerfs cannot be turned: %2</source>
+        <translation>het hout onder de zaagsneden van %1 kan niet worden gedraaid: %2</translation>
     </message>
     <message>
         <source>the word %1 is not one it reads</source>
@@ -114276,8 +118774,36 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>de aandelen van de zones in de vulling zijn samen meer dan het geheel</translation>
     </message>
     <message>
+        <source>their axis</source>
+        <translation>hun as</translation>
+    </message>
+    <message>
+        <source>their diameters or width leave no teeth</source>
+        <translation>hun diameters of breedte laten geen tanden over</translation>
+    </message>
+    <message>
         <source>their lines</source>
         <translation>Op hun lijnen</translation>
+    </message>
+    <message>
+        <source>their number</source>
+        <translation>hun aantal</translation>
+    </message>
+    <message>
+        <source>their number is not a whole number of at least three</source>
+        <translation>hun aantal is geen geheel getal van ten minste drie</translation>
+    </message>
+    <message>
+        <source>their root diameter</source>
+        <translation>hun voetdiameter</translation>
+    </message>
+    <message>
+        <source>their tip diameter</source>
+        <translation>hun topdiameter</translation>
+    </message>
+    <message>
+        <source>their width</source>
+        <translation>hun breedte</translation>
     </message>
     <message>
         <source>there are no bodies in the extrude direction</source>
@@ -114436,8 +118962,16 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Er is geen volume om de cellen uit te snijden</translation>
     </message>
     <message>
+        <source>there is no body to solve</source>
+        <translation>er is geen volume om op te lossen</translation>
+    </message>
+    <message>
         <source>there is no body “%1” at the timeline marker</source>
         <translation>Er is geen body “%1” bij de tijdlijnmarkering</translation>
+    </message>
+    <message>
+        <source>there is no box of cells</source>
+        <translation>er is geen celkader</translation>
     </message>
     <message>
         <source>there is no built-in template %1: iso, ansi or blank (a user&apos;s or a project&apos;s is given as its data, as drawing_templates lists it)</source>
@@ -114546,6 +119080,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>there is no named view %1</source>
         <translation>Er is geen benoemde weergave %1</translation>
+    </message>
+    <message>
+        <source>there is no nozzle assignment</source>
+        <translation>er is geen spuitmondtoewijzing</translation>
     </message>
     <message>
         <source>there is no occurrence %1</source>
@@ -114706,6 +119244,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>there is not enough memory to write the 3MF file of %1; choose a coarser refinement or export fewer bodies</source>
         <translation>er is niet genoeg geheugen om het 3MF-bestand van %1 te schrijven; kies een grovere verfijning of exporteer minder volumes</translation>
+    </message>
+    <message>
+        <source>there is nothing left of the board</source>
+        <translation>er blijft niets van de plank over</translation>
     </message>
     <message>
         <source>there is nothing to capture: the design has no joint that moves and no parameter was chosen</source>
@@ -114960,6 +119502,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Gebruik deze functie</translation>
     </message>
     <message>
+        <source>this flow carries no heat</source>
+        <translation>deze stroming voert geen warmte mee</translation>
+    </message>
+    <message>
         <source>this fold has no angle</source>
         <translation>Deze vouw heeft geen hoek</translation>
     </message>
@@ -115156,6 +119702,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Draadsnijden met de Y-as</translation>
     </message>
     <message>
+        <source>three times the RMS</source>
+        <translation>driemaal de RMS</translation>
+    </message>
+    <message>
         <source>through linked projections</source>
         <translation>Door middel van gekoppelde projecties</translation>
     </message>
@@ -115236,12 +119786,36 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Tijdlijnpositie %1 is na de tijdlijnmarkering (%2); een functie wordt toegevoegd op of vóór de markering</translation>
     </message>
     <message>
+        <source>timeline_entries[%1]: it is before the entry listed before it</source>
+        <translation>timeline_entries[%1]: het staat vóór het item dat ervoor is vermeld</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: occurrence %2 is listed more than once</source>
+        <translation>timeline_entries[%1]: instantie %2 is meer dan eens vermeld</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature</source>
+        <translation>timeline_entries[%1]: er is geen bewerking</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature %2</source>
+        <translation>timeline_entries[%1]: er is geen bewerking %2</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no occurrence %2</source>
+        <translation>timeline_entries[%1]: er is geen instantie %2</translation>
+    </message>
+    <message>
         <source>times that do not rise</source>
         <translation>tijden die niet toenemen</translation>
     </message>
     <message>
         <source>tip (the ball&apos;s radius)</source>
         <translation>Tip (de straal van de bal)</translation>
+    </message>
+    <message>
+        <source>tip profile: %1</source>
+        <translation>tipprofiel: %1</translation>
     </message>
     <message>
         <source>tire valve</source>
@@ -115366,6 +119940,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>too few points lie near the target to fit them to it; pick point pairs to bring them near first</source>
         <translation>Er liggen te weinig punten in de buurt van het doel om erin te passen; kies puntparen om ze eerst dichterbij te brengen</translation>
+    </message>
+    <message>
+        <source>too few turns to give a height: give a rise or a kerf angle instead</source>
+        <translation>te weinig windingen om een hoogte op te geven: geef in plaats daarvan een stijging of een zaaghoek op</translation>
     </message>
     <message>
         <source>too large</source>
@@ -115624,6 +120202,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>buitendiameter van de buis</translation>
     </message>
     <message>
+        <source>turn gap</source>
+        <translation>spleet tussen windingen</translation>
+    </message>
+    <message>
         <source>turn on</source>
         <translation>Aanzetten</translation>
     </message>
@@ -115658,6 +120240,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>turning tool</source>
         <translation>Draaigereedschap voor draaien</translation>
+    </message>
+    <message>
+        <source>turns are not offered for End to End: the board&apos;s length gives them</source>
+        <translation>windingen worden niet aangeboden voor Eind tot einde: de lengte van de plank bepaalt ze</translation>
     </message>
     <message>
         <source>twists, tapers, end scales and guide rails on a surface sweep of curves</source>
@@ -116192,8 +120778,8 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>Onbekende projecten commando “%1”</translation>
     </message>
     <message>
-        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
-        <translation>onbekende grootheid “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 of bending_moment_2)</translation>
+        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
+        <translation>onbekende grootheid “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 of bending_moment_2)</translation>
     </message>
     <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
@@ -116832,12 +121418,28 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>wat een weergave verbergt, is een volume of een exemplaar</translation>
     </message>
     <message>
+        <source>what hits first</source>
+        <translation>wat het eerst raakt</translation>
+    </message>
+    <message>
+        <source>what hits first is at the bodies&apos; center of mass: %1</source>
+        <translation>wat het eerst raakt, ligt in het massamiddelpunt van de volumes: %1</translation>
+    </message>
+    <message>
+        <source>what hits the floor first</source>
+        <translation>wat de vloer het eerst raakt</translation>
+    </message>
+    <message>
         <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
         <translation>wat is gekozen toont geen volumes om te kopiëren: toon eerst de te kopiëren volumes</translation>
     </message>
     <message>
         <source>what is drawn on the sheet is picked by a click: no pick of a view and no tangent side</source>
         <translation>wat op het blad is getekend wordt met een klik gekozen: geen selectie van een weergave en geen raaklijnzijde</translation>
+    </message>
+    <message>
+        <source>what it belongs to is not in the file</source>
+        <translation>datgene waar het bij hoort, staat niet in het bestand</translation>
     </message>
     <message>
         <source>what it is pinned to cannot be read</source>
@@ -116858,6 +121460,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>what the drive made: %1</source>
         <translation>Wat de drive maakte: %1</translation>
+    </message>
+    <message>
+        <source>what was picked cannot hit first: another part of the bodies is lower when it points down; %1</source>
+        <translation>wat is gekozen kan niet het eerst raken: een ander deel van de volumes ligt lager wanneer het omlaag wijst; %1</translation>
     </message>
     <message>
         <source>wheel&apos;s face width</source>
@@ -116920,8 +121526,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>waar wanden van de plaat zonder buiging samenkomen, zou de scheur een gevormde buiging helemaal innemen; maak de Hoekspleet kleiner</translation>
     </message>
     <message>
+        <source>whether changes were made after the bodies were stored could not be read: check that they are as last saved</source>
+        <translation>kon niet lezen of er wijzigingen zijn gemaakt nadat de volumes werden opgeslagen: controleer of ze zijn zoals ze het laatst zijn opgeslagen</translation>
+    </message>
+    <message>
         <source>whether it scales alike along every axis was not decoded</source>
         <translation>Of het gelijk schaalt langs elke as werd niet gedecodeerd</translation>
+    </message>
+    <message>
+        <source>which components are hidden could not be read: all of them are shown</source>
+        <translation>kon niet lezen welke componenten verborgen zijn: ze worden allemaal getoond</translation>
+    </message>
+    <message>
+        <source>which components are suppressed could not be read: all of them came in</source>
+        <translation>kon niet lezen welke componenten onderdrukt zijn: ze zijn allemaal overgenomen</translation>
     </message>
     <message>
         <source>which side of a cut that reaches the sheet&apos;s edge was taken away could not be told</source>
@@ -116984,6 +121602,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Met de volumes hangt een eigenschap aan hen</translation>
     </message>
     <message>
+        <source>with the constants that follow the curve the rubber would give way by itself: take another law</source>
+        <translation>met de constanten die de kromme volgen zou het rubber uit zichzelf bezwijken: neem een andere wet</translation>
+    </message>
+    <message>
         <source>with the faces tangent to the drafted ones</source>
         <translation>Met de vlakken tangerend aan de getekende degenen</translation>
     </message>
@@ -116994,6 +121616,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>with the items suppressed in the file before it built again, a feature that builds without them took far longer than it did then, so it was not tried there</source>
         <translation>met de items die in het bestand eerder onderdrukt waren, voordat het opnieuw werd opgebouwd, deed een feature die zonder hen bouwt er veel langer over dan toen, dus werd het daar niet geprobeerd</translation>
+    </message>
+    <message>
+        <source>with these constants the rubber would give way by itself: check them, or give a smaller largest stretch</source>
+        <translation>met deze constanten zou het rubber uit zichzelf bezwijken: controleer ze of geef een kleinere grootste uitrekking</translation>
     </message>
     <message>
         <source>without %1 of its edges (%2); %3</source>
@@ -117731,6 +122357,13 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>
             <numerusform>%n gat met meer dan 4096 randen is open gelaten</numerusform>
             <numerusform>%n gaten met meer dan 4096 randen zijn open gelaten</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>
+            <numerusform>%n instantie had hetzelfde nummer als een eerdere van haar component en heeft het volgende vrije nummer gekregen</numerusform>
+            <numerusform>%n instanties hadden dezelfde nummers als eerdere van hun componenten en hebben de volgende vrije nummers gekregen</numerusform>
         </translation>
     </message>
     <message numerus="yes">

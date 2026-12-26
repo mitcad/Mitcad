@@ -2,6 +2,7 @@
 //! Read-only modeling guidance from existing definition and result data.
 //! Rule ids are shared by the complete review and per-command MCP hints.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -123,6 +124,7 @@ fn fixed_plane<K: Kernel>(doc: &Document<K>, def: &FeatureDef) -> bool {
         FeatureDef::Torus(def) => placed(&def.plane, def.at.as_ref()),
         FeatureDef::Cone(def) => placed(&def.plane, def.at.as_ref()),
         FeatureDef::Tube(def) => placed(&def.plane, def.at.as_ref()),
+        FeatureDef::Wing(def) => placed(&def.plane, def.at.as_ref()),
         _ => false,
     }
 }
@@ -452,7 +454,7 @@ pub(super) fn review<K: Kernel>(doc: &Document<K>, query: &ReviewQuery) -> Resul
         if active
             && enabled("volatile-parent")
             && !matches!(&entry.def, FeatureDef::Base(_))
-            && entry.def.references().features.iter().any(|uid| {
+            && entry.def.info().references().features.iter().any(|uid| {
                 doc.feature(*uid)
                     .is_some_and(|parent| volatile(&parent.def))
             })

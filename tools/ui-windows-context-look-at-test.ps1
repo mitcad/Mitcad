@@ -5,7 +5,8 @@
 # tools/ui-scripts/context-look-at.mitcad-ui on the design that mitcad-cli
 # makes (tools/ui-scripts/context-look-at.json): no Look At for a
 # cylindrical face; Look At for the planar top of a block in a component,
-# which looks down the face's normal.
+# which looks down the face's normal; faces and planes upright whatever the
+# view was before (mitcad#6565).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-context-look-at-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -30,6 +31,6 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "context Look At driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'TestDriver: done' "Look At in a planar face's context menu, not in a cylindrical one's"
+Ui-ExpectLog 'TestDriver: done' "Look At in a planar face's context menu, not in a cylindrical one's; faces and planes upright"
 Ui-StopApp
 Write-Host 'PASS: Look At in the context menu'

@@ -24,6 +24,7 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use super::drafting_layers::frozen_in_view;
 use super::drafting_viewports::set_frame;
 use super::drawing_annotations::{DrawingAnnotationsOps, PickInput, pick_on_sheet};
 use super::drawings::{DrawingsOps, Evaluated};
@@ -229,7 +230,10 @@ fn drafting_snap_at(
         ucs: Ucs::WORLD,
         settings: &settings,
     };
-    let snapped = snap::snap_in(&drafting.tables, &drafting.model, &ask);
+    // Only on what the view draws, without the layers it freezes
+    // (mitcad#6468).
+    let frozen = frozen_in_view(drawing, Some(view));
+    let snapped = snap::snap_in_viewport(&drafting.tables, &frozen, &drafting.model, &ask);
     match (snapped.snap, snapped.entities.first()) {
         (Some(kind), Some(&entity)) => Ok((entity, snapped.point, kind)),
         _ => Err(err(

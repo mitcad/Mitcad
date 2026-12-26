@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The assembly housing.mitcad of tools/ui-cloud-edit-in-place-lock-test.sh (mitcad#6900), run in the folder of shaft.mitcad and motor-mount.mitcad (both tools/ui-scripts/bom-edit-bracket.json): a 90 x 40 x 5 mm plate of its own in the component Plate, the shaft linked on it at z = 5 and the motor mount linked beside it."},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 90, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "insert_component", "path": "shaft.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 5]]},
+  {"cmd": "insert_component", "path": "motor-mount.mitcad", "transform": [[1, 0, 0, 100], [0, 1, 0, 0], [0, 0, 1, 5]]},
+  {"expect": {"world_volume": 37000}}
+]

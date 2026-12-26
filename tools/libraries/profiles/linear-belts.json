@@ -3,69 +3,118 @@
     "id": "belt-gt2-6-200",
     "name": "Closed timing belt GT2 6 mm wide, 200 mm",
     "category": "linear",
-    "source": "dynamic-m/200mm-closed-GT2-toothed-belt-100-teeth/Motedis-TB-GT2-6-200mm/Motedis_TB-GT2-6-200mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"gt2_2mm","width":6,"teeth":100,"color":[38,38,38],"place":{"origin":[3.0,0.13,-1.0]}},
     "supplier": "Motedis",
     "part_number": "TB-GT2-6-200mm",
     "supplier_url": "https://www.motedis.com/en/200mm-closed-GT2-toothed-belt-100-teeth",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt GT2 6 mm wide, 200 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"200 mm","values":{"Width":"6 mm"},"part_number":"TB-GT2-6-200mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-gt2-6-280",
     "name": "Closed timing belt GT2 6 mm wide, 280 mm",
     "category": "linear",
-    "source": "dynamic-m/280mm-closed-GT2-toothed-belt-140-teeth/Motedis-TB-GT2-6-280mm/Motedis_TB-GT2-6-280mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"gt2_2mm","width":6,"teeth":140,"color":[38,38,38],"place":{"origin":[3.0,0.13,-1.0]}},
     "supplier": "Motedis",
     "part_number": "TB-GT2-6-280mm",
     "supplier_url": "https://www.motedis.com/en/280mm-closed-GT2-toothed-belt-140-teeth",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt GT2 6 mm wide, 280 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"280 mm","values":{"Width":"6 mm"},"part_number":"TB-GT2-6-280mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-gt2-6-400",
     "name": "Closed timing belt GT2 6 mm wide, 400 mm",
     "category": "linear",
-    "source": "dynamic-m/400mm-closed-GT2-toothed-belt-200-teeth/Motedis-TB-GT2-6-400mm/Motedis_TB-GT2-6-400mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"gt2_2mm","width":6,"teeth":200,"color":[38,38,38],"place":{"origin":[3.0,0.13,-1.0]}},
     "supplier": "Motedis",
     "part_number": "TB-GT2-6-400mm",
     "supplier_url": "https://www.motedis.com/en/400mm-closed-GT2-toothed-belt-200-teeth",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt GT2 6 mm wide, 400 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"400 mm","values":{"Width":"6 mm"},"part_number":"TB-GT2-6-400mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-gt2-6-852",
     "name": "Closed timing belt GT2 6 mm wide, 852 mm",
     "category": "linear",
-    "source": "dynamic-m/852mm-closed-GT2-toothed-belt-426-teeth/Motedis-TB-GT2-6-852mm/Motedis_TB-GT2-6-852mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"gt2_2mm","width":6,"teeth":426,"color":[38,38,38],"place":{"origin":[3.0,0.13,-1.0]}},
     "supplier": "Motedis",
     "part_number": "TB-GT2-6-852mm",
     "supplier_url": "https://www.motedis.com/en/852mm-closed-GT2-toothed-belt-426-teeth",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt GT2 6 mm wide, 852 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"852 mm","values":{"Width":"6 mm"},"part_number":"TB-GT2-6-852mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[3,0.13,-1],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-gt2-6-grey",
     "name": "Endless timing belt GT2 6 mm wide, grey, by the metre",
     "category": "linear",
-    "source": "dynamic-m/Endless-timing-belt-GT2-6mm-wide-1000mm-Grey/Motedis-TB-GT2-6-1/Motedis_TB-GT2-6.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"gt2_2mm","width":6,"length":1000},
     "supplier": "Motedis",
     "part_number": "TB-GT2-6-SR",
     "supplier_url": "https://www.motedis.com/en/Endless-timing-belt-GT2-6mm-wide-1000mm-Grey",
+    "checked": "2026-10-16",
     "designation": "Timing belt GT2 6 mm L={L}",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch, the thickness and the tooth's height the belt makers publish; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"1000 mm","values":{"L":"1000 mm"},"part_number":"TB-GT2-6-SR"}
+    ],
     "build": {
       "role": "linear",
       "length": {"parameter":"L","min":"50 mm","max":"1000 mm","stock":["1000 mm"]},
@@ -81,13 +130,18 @@
     "id": "belt-gt2-6-open",
     "name": "Open timing belt GT2 6 mm wide, by the metre",
     "category": "linear",
-    "source": "dynamic-m/GT2-Open-Timing-Belt-6mm-1000mm/Motedis-TB-GT2-6/Motedis_TB-GT2-6.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"gt2_2mm","width":6,"length":1000},
     "supplier": "Motedis",
     "part_number": "TB-GT2-6",
     "supplier_url": "https://www.motedis.com/en/GT2-Open-Timing-Belt-6mm-1000mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt GT2 6 mm L={L}",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch, the thickness and the tooth's height the belt makers publish; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"1000 mm","values":{"L":"1000 mm"},"part_number":"TB-GT2-6"}
+    ],
     "build": {
       "role": "linear",
       "length": {"parameter":"L","min":"50 mm","max":"1000 mm","stock":["1000 mm"]},
@@ -103,13 +157,19 @@
     "id": "belt-htd-3m-9",
     "name": "Endless timing belt HTD 3M 9 mm wide, by the metre",
     "category": "linear",
-    "source": "dynamic-m/Endless-timing-belt-HTD3M-9mm-wide-1000mm/Motedis-TB-HTD3M-9/Motedis_TB-HTD3M-9.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_3m","width":9,"length":996},
     "supplier": "Motedis",
     "part_number": "TB-HTD3M-9",
     "supplier_url": "https://www.motedis.com/en/Endless-timing-belt-HTD3M-9mm-wide-1000mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt HTD 3M 9 mm L={L}",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"996 mm","values":{"L":"996 mm"}},
+      {"name":"1000 mm","values":{"L":"1000 mm"},"part_number":"TB-HTD3M-9"}
+    ],
     "build": {
       "role": "linear",
       "length": {"parameter":"L","min":"50 mm","max":"1000 mm","stock":["1000 mm"]},
@@ -125,41 +185,69 @@
     "id": "belt-htd-3m-9-255",
     "name": "Closed timing belt HTD 3M 9 mm wide, 255 mm",
     "category": "linear",
-    "source": "dynamic-m/255mm-closed-HTD-3M-toothed-belt-85-teeth-9mm-wide/Motedis-TB-HTD3M-9-255mm/Motedis_TB-HTD3M-9-255mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_3m","width":9,"teeth":85,"color":[191,191,191],"place":{"origin":[-3.0,-1.2,-6.0]}},
     "supplier": "Motedis",
     "part_number": "TB-HTD3M-9-255mm",
     "supplier_url": "https://www.motedis.com/en/255mm-closed-HTD-3M-toothed-belt-85-teeth-9mm-wide",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt HTD 3M 9 mm wide, 255 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[-3,-1.2,-6],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"255 mm","values":{"Width":"9 mm"},"part_number":"TB-HTD3M-9-255mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[-3,-1.2,-6],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-htd-3m-9-351",
     "name": "Closed timing belt HTD 3M 9 mm wide, 351 mm",
     "category": "linear",
-    "source": "dynamic-m/351mm-closed-HDT-3M-toothed-belt-177-teeth-9mm-wide/Motedis-TB-HTD3M-9-351mm/Motedis_TB-HTD3M-9-351mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_3m","width":9,"teeth":117,"color":[191,191,191],"place":{"origin":[-3.0,-1.2,-6.0]}},
     "supplier": "Motedis",
     "part_number": "TB-HTD3M-9-351mm",
     "supplier_url": "https://www.motedis.com/en/351mm-closed-HDT-3M-toothed-belt-177-teeth-9mm-wide",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt HTD 3M 9 mm wide, 351 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[-3,-1.2,-6],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"351 mm","values":{"Width":"9 mm"},"part_number":"TB-HTD3M-9-351mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[-3,-1.2,-6],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-htd-3m-9-grey",
     "name": "Endless timing belt HTD 3M 9 mm wide, grey, by the metre",
     "category": "linear",
-    "source": "dynamic-m/Endless-timing-belt-3M-9mm-wide-1000mm-Grey/Motedis-TB-HTD3M-9-1/Motedis_TB-HTD3M-9.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_3m","width":9,"length":996},
     "supplier": "Motedis",
     "part_number": "TB-3M-9-SR",
     "supplier_url": "https://www.motedis.com/en/Endless-timing-belt-3M-9mm-wide-1000mm-Grey",
+    "checked": "2026-10-16",
     "designation": "Timing belt HTD 3M 9 mm L={L}",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"996 mm","values":{"L":"996 mm"}},
+      {"name":"1000 mm","values":{"L":"1000 mm"},"part_number":"TB-3M-9-SR"}
+    ],
     "build": {
       "role": "linear",
       "length": {"parameter":"L","min":"50 mm","max":"1000 mm","stock":["1000 mm"]},
@@ -175,27 +263,44 @@
     "id": "belt-htd-3m-15-225",
     "name": "Closed timing belt HTD 3M 15 mm wide, 225 mm",
     "category": "linear",
-    "source": "dynamic-m/225mm-closed-HTD-3M-toothed-belt-75-teeth-15mm-wide/Motedis-TB-HTD3M-15-225mm/Motedis_TB-HTD3M-15-225mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_3m","width":15,"teeth":75,"color":[191,191,191],"place":{"origin":[-6.0,-1.2,-6.0]}},
     "supplier": "Motedis",
     "part_number": "TB-HTD3M-15-225mm",
     "supplier_url": "https://www.motedis.com/en/225mm-closed-HTD-3M-toothed-belt-75-teeth-15mm-wide",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt HTD 3M 15 mm wide, 225 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[-6,-1.2,-6],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"225 mm","values":{"Width":"15 mm"},"part_number":"TB-HTD3M-15-225mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[-6,-1.2,-6],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-htd-3m-20-grey",
     "name": "Endless timing belt HTD 3M 20 mm wide, grey, by the metre",
     "category": "linear",
-    "source": "dynamic-m/Endless-timing-belt-HTD3M-20mm-wide-1000mm-Grey/Motedis-TB-HTD3M-20-SR/Motedis_TB-HTD3M-20-SR.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_3m","width":20,"length":996},
     "supplier": "Motedis",
     "part_number": "TB-HTD3M-20-SR",
     "supplier_url": "https://www.motedis.com/en/Endless-timing-belt-HTD3M-20mm-wide-1000mm-Grey",
+    "checked": "2026-10-16",
     "designation": "Timing belt HTD 3M 20 mm L={L}",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"996 mm","values":{"L":"996 mm"}},
+      {"name":"1000 mm","values":{"L":"1000 mm"},"part_number":"TB-HTD3M-20-SR"}
+    ],
     "build": {
       "role": "linear",
       "length": {"parameter":"L","min":"50 mm","max":"1000 mm","stock":["1000 mm"]},
@@ -211,13 +316,18 @@
     "id": "belt-htd-5m-15",
     "name": "Endless timing belt HTD 5M 15 mm wide, by the metre",
     "category": "linear",
-    "source": "dynamic-m/Endless-timing-belt-HTD-5M-15mm-wide-1000mm/Motedis-TB-HTD5M-15/Motedis_TB-HTD5M-15.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_5m","width":15,"length":1000},
     "supplier": "Motedis",
     "part_number": "TB-HTD5M-15",
     "supplier_url": "https://www.motedis.com/en/Endless-timing-belt-HTD-5M-15mm-wide-1000mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt HTD 5M 15 mm L={L}",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"1000 mm","values":{"L":"1000 mm"},"part_number":"TB-HTD5M-15"}
+    ],
     "build": {
       "role": "linear",
       "length": {"parameter":"L","min":"50 mm","max":"1000 mm","stock":["1000 mm"]},
@@ -233,43 +343,76 @@
     "id": "belt-htd-5m-15-255",
     "name": "Closed timing belt HTD 5M 15 mm wide, 255 mm",
     "category": "linear",
-    "source": "dynamic-m/255mm-closed-5M-toothed-belt-15mm-wide/Motedis-TB-5M-15-255mm/Motedis_TB-5M-15-255mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_5m","width":15,"teeth":51,"color":[191,191,191],"place":{"origin":[-12.5,-1.9,-10.0]}},
     "supplier": "Motedis",
     "part_number": "TB-5M-15-255mm",
     "supplier_url": "https://www.motedis.com/en/255mm-closed-5M-toothed-belt-15mm-wide",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt HTD 5M 15 mm wide, 255 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[-12.5,-1.9,-10],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"255 mm","values":{"Width":"15 mm"},"part_number":"TB-5M-15-255mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[-12.5,-1.9,-10],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-htd-5m-15-355",
     "name": "Closed timing belt HTD 5M 15 mm wide, 355 mm",
     "category": "linear",
-    "source": "dynamic-m/355mm-closed-5M-toothed-belt-15mm-wide/Motedis-TB-5M-15-355mm/Motedis_TB-5M-15-355mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_5m","width":15,"teeth":71,"color":[191,191,191],"place":{"origin":[-12.5,-1.9,-10.0]}},
     "supplier": "Motedis",
     "part_number": "TB-5M-15-355mm",
     "supplier_url": "https://www.motedis.com/en/355mm-closed-5M-toothed-belt-15mm-wide",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt HTD 5M 15 mm wide, 355 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[-12.5,-1.9,-10],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"355 mm","values":{"Width":"15 mm"},"part_number":"TB-5M-15-355mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[-12.5,-1.9,-10],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-htd-5m-15-575",
     "name": "Closed timing belt HTD 5M 15 mm wide, 575 mm",
     "category": "linear",
-    "source": "dynamic-m/575mm-closed-5M-toothed-belt-15mm-wide/Motedis-TB-5M-15-575mm/Motedis_TB-5M-15-575mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"timing_belt","belt":"htd_5m","width":15,"teeth":115,"color":[191,191,191],"place":{"origin":[-12.5,-1.9,-10.0]}},
     "supplier": "Motedis",
     "part_number": "TB-5M-15-575mm",
     "supplier_url": "https://www.motedis.com/en/575mm-closed-5M-toothed-belt-15mm-wide",
+    "checked": "2026-10-16",
     "designation": "Closed timing belt HTD 5M 15 mm wide, 575 mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"end","kind":"end"}],"linear":{"kind":"belt"}},
-    "frames": [{"name":"end","origin":[-12.5,-1.9,-10],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}]
+    "standard": "ISO 13050",
+    "data_source": "the pitch of ISO 13050, the thickness and the tooth's height the belt makers publish; laid out straight at its pitch length; the tooth's round tip is MitCad's own",
+    "rows": [
+      {"name":"575 mm","values":{"Width":"15 mm"},"part_number":"TB-5M-15-575mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"end","kind":"end"}],
+      "linear": {"kind":"belt"}
+    },
+    "frames": [
+      {"name":"end","origin":[-12.5,-1.9,-10],"z":[0,0,-1],"x":[1,0,0],"kind":"end"}
+    ]
   },
   {
     "id": "belt-tensioner-gt2",
@@ -345,37 +488,51 @@
     "id": "idler-gt2-20t-w6-b5",
     "name": "Idler wheel GT2 20 teeth 5mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/Idler-wheel-GT2-20-teeth-5mm-bore-for-6mm-belt/Motedis-IW-GT2-6-20T-5B-WB/Motedis_IW-GT2-6-20T-5B-WB.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":5,"flange_diameter":18,"flange_thickness":1,"color":[191,191,191],"place":{"origin":[0,-0.35,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "IW-GT2-6-20T-5B-WB",
     "supplier_url": "https://www.motedis.com/en/Idler-wheel-GT2-20-teeth-5mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "Idler wheel GT2 20 teeth 5mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore and the width as published; the flange's diameter is not confirmed by a second source; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 5 mm","values":{"Teeth":"20"},"part_number":"IW-GT2-6-20T-5B-WB"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,4.15,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,4.15,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "idler-htd-3m-24t-w9-b5",
     "name": "Idler wheel 3M 24 teeth 5mm bore for 9mm belt",
     "category": "linear",
-    "source": "dynamic-m/Idler-wheel-3M-24-teeth-5mm-bore-for-9mm-belt/Motedis-IW-3M-9-24T-5B-WB/Motedis_IW-3M-9-24T-5B-WB.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":24,"toothed_width":10,"bore":5,"flange_diameter":25,"flange_thickness":2,"color":[191,191,191],"place":{"origin":[0,0.1,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "IW-3M-9-24T-5B-WB",
     "supplier_url": "https://www.motedis.com/en/Idler-wheel-3M-24-teeth-5mm-bore-for-9mm-belt",
+    "checked": "2026-10-16",
     "designation": "Idler wheel 3M 24 teeth 5mm bore for 9mm belt",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"24 teeth, bore 5 mm","values":{"Teeth":"24"},"part_number":"IW-3M-9-24T-5B-WB"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,7.1,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,7.1,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "idler-plain-w6-b5",
@@ -431,612 +588,852 @@
     "id": "pulley-gt2-20t-w6-b5",
     "name": "GT2 pulley 20 teeth 5mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-20-teeth-5mm-bore-for-6mm-belt/Motedis-TP-GT2-6-20T-5B/Motedis_TP-GT2-6-20T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":5,"flange_diameter":16,"flange_thickness":1,"hub_diameter":16,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-20T-5B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-20-teeth-5mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 20 teeth 5mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 5 mm","values":{"Teeth":"20"},"part_number":"TP-GT2-6-20T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-gt2-20t-w6-b6-35",
     "name": "GT2 pulley 20 teeth 6.35mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-20-teeth-635mm-bore-for-6mm-belt/Motedis-TP-GT2-6-20T-6.35B/Motedis_TP-GT2-6-20T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":6.35,"flange_diameter":16,"flange_thickness":1,"hub_diameter":16,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-20T-6.35B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-20-teeth-635mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 20 teeth 6.35mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 6.35 mm","values":{"Teeth":"20"},"part_number":"TP-GT2-6-20T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-gt2-20t-w6-b8",
     "name": "GT2 pulley 20 teeth 8mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-20-teeth-8mm-bore-for-6mm-belt/Motedis-TP-GT2-6-20T-8B/Motedis_TP-GT2-6-20T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":8,"flange_diameter":16,"flange_thickness":1,"hub_diameter":16,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-20T-8B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-20-teeth-8mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 20 teeth 8mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 8 mm","values":{"Teeth":"20"},"part_number":"TP-GT2-6-20T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-gt2-40t-w6-b8",
     "name": "GT2 pulley 40 teeth 8mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-40-teeth-8mm-bore-for-6mm-belt/Motedis_TP-GT2-6-40T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":40,"toothed_width":7,"bore":8,"flange_diameter":28,"flange_thickness":1.5,"hub_diameter":18,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-40T-8B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-40-teeth-8mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 40 teeth 8mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the flange's and the hub's diameter are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"40 teeth, bore 8 mm","values":{"Teeth":"40"},"part_number":"TP-GT2-6-40T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-gt2-50t-w6-b5",
     "name": "GT2 pulley 50 teeth 5 bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-50-teeth-5-bore-for-6mm-belt/Motedis_TP-GT2-6-50T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":50,"toothed_width":7,"bore":5,"flange_diameter":35,"flange_thickness":1.5,"hub_diameter":18,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"origin":[0,0.25,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-50T-5B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-50-teeth-5-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 50 teeth 5 bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the flange's and the hub's diameter are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"50 teeth, bore 5 mm","values":{"Teeth":"50"},"part_number":"TP-GT2-6-50T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-gt2-50t-w6-b6-35",
     "name": "GT2 pulley 50 teeth 6,35mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-50-teeth-635mm-bore-for-6mm-belt/Motedis_TP-GT2-6-50T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":50,"toothed_width":7,"bore":6.35,"flange_diameter":35,"flange_thickness":1.5,"hub_diameter":18,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"origin":[0,0.25,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-50T-6.35B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-50-teeth-635mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 50 teeth 6,35mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the flange's and the hub's diameter are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"50 teeth, bore 6.35 mm","values":{"Teeth":"50"},"part_number":"TP-GT2-6-50T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-gt2-50t-w6-b8",
     "name": "GT2 pulley 50 teeth 8mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-pulley-50-teeth-8mm-bore-for-6mm-belt/Motedis_TP-GT2-6-50T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":50,"toothed_width":7,"bore":8,"flange_diameter":35,"flange_thickness":1.5,"hub_diameter":18,"hub_length":7,"set_screw":"M3","color":[191,191,191],"place":{"origin":[0,0.25,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-GT2-6-50T-8B",
     "supplier_url": "https://www.motedis.com/en/GT2-pulley-50-teeth-8mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 pulley 50 teeth 8mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the flange's and the hub's diameter are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"50 teeth, bore 8 mm","values":{"Teeth":"50"},"part_number":"TP-GT2-6-50T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,8.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,8.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-16t-w9-b5",
     "name": "Timing belt pulley 3M 16 tooth for 9mm wide belt, NEMA17",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-16-tooth-for-9mm-wide-belt-NEMA17/Motedis_TP-3M-9-16T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":16,"toothed_width":10,"bore":5.0,"flange_diameter":17.5,"flange_thickness":1.4,"hub_diameter":10,"hub_length":7.8,"set_screw":"M3","color":[191,191,191],"place":{"origin":[0,1.7,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-9-16T-5B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-16-tooth-for-9mm-wide-belt-NEMA17",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 16 tooth for 9mm wide belt, NEMA17",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"16 teeth, bore 5 mm","values":{"Teeth":"16"},"part_number":"TP-3M-9-16T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-16t-w9-b6-35",
     "name": "Timing belt pulley 3M 16 tooth for 9mm wide belt, NEMA 23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-16-tooth-for-9mm-wide-belt-NEMA-23/Motedis_TP-3M-9-16T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":16,"toothed_width":10,"bore":6.35,"flange_diameter":17.5,"flange_thickness":1.4,"hub_diameter":10,"hub_length":7.8,"set_screw":"M3","color":[191,191,191],"place":{"origin":[0,1.7,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-9-16T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-16-tooth-for-9mm-wide-belt-NEMA-23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 16 tooth for 9mm wide belt, NEMA 23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"16 teeth, bore 6.35 mm","values":{"Teeth":"16"},"part_number":"TP-3M-9-16T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-16t-w15-b8",
     "name": "Timing belt pulley 3M 16 tooth for 15mm wide belt, drill hole 8mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-16-tooth-for-15mm-wide-belt-drill-hole-8mm/Motedis_TP-3M-15-16T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":16,"toothed_width":16,"bore":8,"flange_diameter":17.5,"flange_thickness":1.4,"color":[191,191,191],"place":{"origin":[0,0.6,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-15-16T-8B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-16-tooth-for-15mm-wide-belt-drill-hole-8mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 16 tooth for 15mm wide belt, drill hole 8mm",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"16 teeth, bore 8 mm","values":{"Teeth":"16"},"part_number":"TP-3M-15-16T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,10,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,10,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-24t-w9-b5",
     "name": "Timing belt pulley 3M 24 tooth for 9mm wide belt, NEMA17",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-NEMA17/Motedis_TP-3M-9-24T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":24,"toothed_width":10,"bore":5.0,"flange_diameter":25,"flange_thickness":1.4,"hub_diameter":14,"hub_length":7.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.7,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-9-24T-5B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-NEMA17",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 24 tooth for 9mm wide belt, NEMA17",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"24 teeth, bore 5 mm","values":{"Teeth":"24"},"part_number":"TP-3M-9-24T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-24t-w9-b6-35",
     "name": "Timing belt pulley 3M 24 tooth for 9mm wide belt, NEMA 23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-NEMA-23/Motedis_TP-3M-9-24T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":24,"toothed_width":10,"bore":6.35,"flange_diameter":25,"flange_thickness":1.4,"hub_diameter":14,"hub_length":7.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.7,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-9-24T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-NEMA-23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 24 tooth for 9mm wide belt, NEMA 23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"24 teeth, bore 6.35 mm","values":{"Teeth":"24"},"part_number":"TP-3M-9-24T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-24t-w9-b8",
     "name": "Timing belt pulley 3M 24 tooth for 9mm wide belt, drill hole 8mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-drill-hole-8mm/Motedis_TP-3M-9-24T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":24,"toothed_width":10,"bore":8.0,"flange_diameter":25,"flange_thickness":1.4,"hub_diameter":14,"hub_length":7.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.7,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-9-24T-8B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-drill-hole-8mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 24 tooth for 9mm wide belt, drill hole 8mm",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"24 teeth, bore 8 mm","values":{"Teeth":"24"},"part_number":"TP-3M-9-24T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-24t-w9-b12",
     "name": "Timing belt pulley 3M 24 tooth for 9mm wide belt, drill hole 12mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-drill-hole-12mm/Motedis-TP-3M-9-24T-12B/Motedis_TP-3M-9-24T-12B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":24,"toothed_width":10,"bore":12.0,"flange_diameter":25,"flange_thickness":1.4,"hub_diameter":18,"hub_length":7.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.2,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-9-24T-12B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-24-tooth-for-9mm-wide-belt-drill-hole-12mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 24 tooth for 9mm wide belt, drill hole 12mm",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the hub's diameter is MitCad's own (the makers' 14 mm leaves no wall); the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"24 teeth, bore 12 mm","values":{"Teeth":"24"},"part_number":"TP-3M-9-24T-12B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,11.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,11.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-24t-w20-b6-35",
     "name": "Timing belt pulley 3M 24 tooth for 20mm wide belt, NEMA23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-24-tooth-for-20mm-wide-belt-NEMA23/Motedis-TP-3M-20-24T-6.35B/Motedis_TP-3M-20-24T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":24,"toothed_width":21,"bore":6.35,"flange_diameter":25,"flange_thickness":1.4,"color":[191,191,191],"place":{"origin":[0,0.1,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-20-24T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-24-tooth-for-20mm-wide-belt-NEMA23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 24 tooth for 20mm wide belt, NEMA23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"24 teeth, bore 6.35 mm","values":{"Teeth":"24"},"part_number":"TP-3M-20-24T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-32t-w9-b5",
     "name": "Timing belt pulley HTD3M 32 tooth for 9mm wide belt, NEMA17",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-32-tooth-for-9mm-wide-belt-NEMA17/Motedis_TP-HTD3M-9-32T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":32,"toothed_width":10,"bore":5.0,"flange_diameter":36,"flange_thickness":1.4,"hub_diameter":22,"hub_length":7.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,2.2,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-32T-5B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-32-tooth-for-9mm-wide-belt-NEMA17",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 32 tooth for 9mm wide belt, NEMA17",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"32 teeth, bore 5 mm","values":{"Teeth":"32"},"part_number":"TP-HTD3M-9-32T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-32t-w9-b6-35",
     "name": "Timing belt pulley HTD3M 32 tooth for 9mm wide belt, NEMA 23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-32-tooth-for-9mm-wide-belt-NEMA-23/Motedis_TP-HTD3M-9-32T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":32,"toothed_width":10,"bore":6.35,"flange_diameter":36,"flange_thickness":1.4,"hub_diameter":22,"hub_length":7.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,2.2,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-32T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-32-tooth-for-9mm-wide-belt-NEMA-23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 32 tooth for 9mm wide belt, NEMA 23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"32 teeth, bore 6.35 mm","values":{"Teeth":"32"},"part_number":"TP-HTD3M-9-32T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w9-b5",
     "name": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, NEMA17",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-NEMA17/Motedis_TP-HTD3M-9-48T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":10,"bore":5.0,"flange_diameter":49,"flange_thickness":1.7,"hub_diameter":33,"hub_length":8.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.4,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-48T-5B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-NEMA17",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, NEMA17",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's diameter is not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 5 mm","values":{"Teeth":"48"},"part_number":"TP-HTD3M-9-48T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w9-b6-35",
     "name": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, NEMA 23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-NEMA-23/Motedis_TP-HTD3M-9-48T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":10,"bore":6.35,"flange_diameter":49,"flange_thickness":1.7,"hub_diameter":33,"hub_length":8.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.4,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-48T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-NEMA-23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, NEMA 23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's diameter is not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 6.35 mm","values":{"Teeth":"48"},"part_number":"TP-HTD3M-9-48T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w9-b8",
     "name": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, drill hole 8 mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-drill-hole-8-mm/Motedis_TP-HTD3M-9-48T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":10,"bore":8.0,"flange_diameter":49,"flange_thickness":1.7,"hub_diameter":33,"hub_length":8.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.4,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-48T-8B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-drill-hole-8-mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, drill hole 8 mm",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's diameter is not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 8 mm","values":{"Teeth":"48"},"part_number":"TP-HTD3M-9-48T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w9-b12",
     "name": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, drill hole 12 mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-drill-hole-12-mm/Motedis_TP-HTD3M-9-48T-12B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":10,"bore":12.0,"flange_diameter":49,"flange_thickness":1.7,"hub_diameter":33,"hub_length":8.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.4,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-48T-12B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-drill-hole-12-mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, drill hole 12 mm",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's diameter is not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 12 mm","values":{"Teeth":"48"},"part_number":"TP-HTD3M-9-48T-12B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w9-b14",
     "name": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, drill hole 14mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-drill-hole-14mm/Motedis_TP-HTD3M-9-48T-14B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":10,"bore":14.0,"flange_diameter":49,"flange_thickness":1.7,"hub_diameter":33,"hub_length":8.8,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,1.4,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-9-48T-14B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-48-tooth-for-9mm-wide-belt-drill-hole-14mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 48 tooth for 9mm wide belt, drill hole 14mm",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's diameter is not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 14 mm","values":{"Teeth":"48"},"part_number":"TP-HTD3M-9-48T-14B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w15-b22",
     "name": "Timing belt pulley HTD3M 48 tooth for 15mm wide belt, drill hole 22mm",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD3M-48-tooth-for-15mm-wide-belt-drill-hole-22mm/Motedis_TP-HTD3M-15-48T-22B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":16,"bore":22,"flange_diameter":49,"flange_thickness":1.7,"color":[191,191,191],"place":{"origin":[0,-0.7,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD3M-15-48T-22B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD3M-48-tooth-for-15mm-wide-belt-drill-hole-22mm",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD3M 48 tooth for 15mm wide belt, drill hole 22mm",
-    "rows": [],
+    "description": "A pulley without a hub. The fixing holes in its face are not published and not drawn.",
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flange's diameter is not confirmed by a second source, the fixing holes are not published and not drawn; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 22 mm","values":{"Teeth":"48"},"part_number":"TP-HTD3M-15-48T-22B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,9,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,9,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-3m-48t-w20-b6-35",
     "name": "Timing belt pulley 3M 48 tooth for 20mm wide belt, NEMA23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-3M-48-tooth-for-20mm-wide-belt-NEMA23/Motedis-TP-3M-20-48T-6.35B/Motedis_TP-3M-20-48T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_3m","teeth":48,"toothed_width":21,"bore":6.35,"flange_diameter":49,"flange_thickness":1.7,"color":[191,191,191],"place":{"origin":[0,0.3,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-3M-20-48T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-3M-48-tooth-for-20mm-wide-belt-NEMA23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley 3M 48 tooth for 20mm wide belt, NEMA23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flange's diameter is not confirmed by a second source; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"48 teeth, bore 6.35 mm","values":{"Teeth":"48"},"part_number":"TP-3M-20-48T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,12.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-10t-w15-b5",
     "name": "Timing belt pulley HTD 5M 10 tooth for 15mm wide belt, NEMA17",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-10-tooth-for-15mm-wide-belt-NEMA17/Motedis_TP-HTD5M-15-10T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":10,"toothed_width":16,"bore":5.0,"flange_diameter":20,"flange_thickness":2.25,"hub_diameter":13,"hub_length":5.5,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,0.5,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-15-10T-5B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-10-tooth-for-15mm-wide-belt-NEMA17",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 10 tooth for 15mm wide belt, NEMA17",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's and the hub's diameter are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"10 teeth, bore 5 mm","values":{"Teeth":"10"},"part_number":"TP-HTD5M-15-10T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-10t-w15-b8",
     "name": "Timing belt pulley HTD 5M 10 tooth for 15mm wide belt, 8mm hole",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-10-tooth-for-15mm-wide-belt-8mm-hole/Motedis_TP-HTD5M-15-10T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":10,"toothed_width":16,"bore":8.0,"flange_diameter":20,"flange_thickness":2.25,"hub_diameter":13,"hub_length":5.5,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,0.5,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-15-10T-8B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-10-tooth-for-15mm-wide-belt-8mm-hole",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 10 tooth for 15mm wide belt, 8mm hole",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the flange's and the hub's diameter are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"10 teeth, bore 8 mm","values":{"Teeth":"10"},"part_number":"TP-HTD5M-15-10T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-14t-w15-b5",
     "name": "Timing belt pulley HTD 5M 14 tooth for 15mm wide belt, NEMA17",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-14-tooth-for-15mm-wide-belt-NEMA17/Motedis-TP-HTD5M-15-14T-5B/Motedis_TP-HTD5M-15-14T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":14,"toothed_width":16,"bore":5.0,"flange_diameter":25,"flange_thickness":2.25,"hub_diameter":13,"hub_length":5.5,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,0.5,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-15-14T-5B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-14-tooth-for-15mm-wide-belt-NEMA17",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 14 tooth for 15mm wide belt, NEMA17",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"14 teeth, bore 5 mm","values":{"Teeth":"14"},"part_number":"TP-HTD5M-15-14T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-14t-w15-b6-35",
     "name": "Timing belt pulley HTD 5M 14 tooth for 15mm wide belt, NEMA23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-14-tooth-for-15mm-wide-belt-NEMA23/Motedis-TP-HTD5M-15-14T-6.35B/Motedis_TP-HTD5M-15-14T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":14,"toothed_width":16,"bore":6.35,"flange_diameter":25,"flange_thickness":2.25,"hub_diameter":13,"hub_length":5.5,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,0.5,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-15-14T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-14-tooth-for-15mm-wide-belt-NEMA23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 14 tooth for 15mm wide belt, NEMA23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"14 teeth, bore 6.35 mm","values":{"Teeth":"14"},"part_number":"TP-HTD5M-15-14T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-14t-w15-b8",
     "name": "Timing belt pulley HTD 5M 14 tooth for 15mm wide belt, 8mm hole",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-14-tooth-for-15mm-wide-belt-8mm-hole/Motedis-TP-HTD5M-15-14T-8B/Motedis_TP-HTD5M-15-14T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":14,"toothed_width":16,"bore":8.0,"flange_diameter":25,"flange_thickness":2.25,"hub_diameter":13,"hub_length":5.5,"set_screw":"M4","color":[191,191,191],"place":{"origin":[0,0.5,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-15-14T-8B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-14-tooth-for-15mm-wide-belt-8mm-hole",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 14 tooth for 15mm wide belt, 8mm hole",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore, the width and the length as published; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"14 teeth, bore 8 mm","values":{"Teeth":"14"},"part_number":"TP-HTD5M-15-14T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.5,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-15t-w15-b6-35",
     "name": "Timing belt pulley HTD 5M 15 tooth for 15mm wide belt, NEMA23",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-15-tooth-for-15mm-wide-belt-NEMA23/Motedis-TP-HTD5M-15-15T-6.35B/Motedis_TP-HTD5M-15-15T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":15,"toothed_width":16,"bore":6.35,"flange_diameter":28,"flange_thickness":2.25,"color":[191,191,191],"place":{"origin":[0,-0.5,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-15-15T-6.35B",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-15-tooth-for-15mm-wide-belt-NEMA23",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 15 tooth for 15mm wide belt, NEMA23",
-    "rows": [],
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"15 teeth, bore 6.35 mm","values":{"Teeth":"15"},"part_number":"TP-HTD5M-15-15T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,9.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,9.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-htd-5m-40t-w12-b30",
     "name": "Timing belt pulley HTD 5M 40 tooth for 12-15mm wide belt",
     "category": "linear",
-    "source": "dynamic-m/Timing-belt-pulley-HTD-5M-40-tooth-for-12-15mm-wide-belt/Motedis_TP-HTD5M-12to15-40T.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"htd_5m","teeth":40,"toothed_width":15.5,"bore":30,"flange_diameter":68,"flange_thickness":1.5,"color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TP-HTD5M-12to15-40T",
     "supplier_url": "https://www.motedis.com/en/Timing-belt-pulley-HTD-5M-40-tooth-for-12-15mm-wide-belt",
+    "checked": "2026-10-16",
     "designation": "Timing belt pulley HTD 5M 40 tooth for 12-15mm wide belt",
-    "rows": [],
+    "description": "A pulley without a hub. The fixing holes in its face are not published and not drawn.",
+    "standard": "ISO 13050",
+    "data_source": "the pitch and the round groove of ISO 13050's H profile as the pulley makers publish it, the bore and the width as published; the flange's diameter is not confirmed by a second source, the fixing holes are not published and not drawn; the flanges' thickness is MitCad's own",
+    "rows": [
+      {"name":"40 teeth, bore 30 mm","values":{"Teeth":"40"},"part_number":"TP-HTD5M-12to15-40T"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,4.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,4.75,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-twin-gt2-20t-w6-b5",
     "name": "GT2 Twin pulley 20 teeth 5mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-Twin-pulley-20-teeth-5mm-bore-for-6mm-belt/Motedis_TWTP-GT2-6-20T-5B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":5,"flange_diameter":16,"flange_thickness":1,"hub_diameter":16,"hub_length":10,"set_screw":"M3","twin":true,"color":[191,191,191],"place":{"origin":[0,-0.2,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TWTP-GT2-6-20T-5B",
     "supplier_url": "https://www.motedis.com/en/GT2-Twin-pulley-20-teeth-5mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 Twin pulley 20 teeth 5mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the widths of the two parts are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 5 mm","values":{"Teeth":"20"},"part_number":"TWTP-GT2-6-20T-5B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-twin-gt2-20t-w6-b6-35",
     "name": "GT2 Twin pulley 20 teeth 6.35mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-Twin-pulley-20-teeth-635mm-bore-for-6mm-belt/Motedis_TWTP-GT2-6-20T-6.35B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":6.35,"flange_diameter":16,"flange_thickness":1,"hub_diameter":16,"hub_length":10,"set_screw":"M3","twin":true,"color":[191,191,191],"place":{"origin":[0,-0.2,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TWTP-GT2-6-20T-6.35B",
     "supplier_url": "https://www.motedis.com/en/GT2-Twin-pulley-20-teeth-635mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 Twin pulley 20 teeth 6.35mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the widths of the two parts are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 6.35 mm","values":{"Teeth":"20"},"part_number":"TWTP-GT2-6-20T-6.35B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "pulley-twin-gt2-20t-w6-b8",
     "name": "GT2 Twin pulley 20 teeth 8mm bore for 6mm belt",
     "category": "linear",
-    "source": "dynamic-m/GT2-Twin-pulley-20-teeth-8mm-bore-for-6mm-belt/Motedis_TWTP-GT2-6-20T-8B.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"toothed_pulley","belt":"gt2_2mm","teeth":20,"toothed_width":7,"bore":8,"flange_diameter":16,"flange_thickness":1,"hub_diameter":16,"hub_length":10,"set_screw":"M3","twin":true,"color":[191,191,191],"place":{"origin":[0,-0.2,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "TWTP-GT2-6-20T-8B",
     "supplier_url": "https://www.motedis.com/en/GT2-Twin-pulley-20-teeth-8mm-bore-for-6mm-belt",
+    "checked": "2026-10-16",
     "designation": "GT2 Twin pulley 20 teeth 8mm bore for 6mm belt",
-    "rows": [],
+    "no_standard": "GT2 is a belt maker's own profile",
+    "data_source": "the pitch and the groove the pulley makers publish for GT2, the bore, the width and the length as published; the widths of the two parts are not confirmed by a second source; the set screws and flanges' thickness are MitCad's own",
+    "rows": [
+      {"name":"20 teeth, bore 8 mm","values":{"Teeth":"20"},"part_number":"TWTP-GT2-6-20T-8B"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"pulley","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,13.8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,13.8,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   }
 ]

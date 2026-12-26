@@ -22,7 +22,9 @@ namespace mitcad {
 std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge);
 
 // A body's edges behind its faces in the hidden-edge styles (Shaded with
-// Hidden Edges, Wireframe with Hidden Edges; mitcad#2661): the edges of
+// Hidden Edges, Wireframe with Hidden Edges; mitcad#2661), and solid behind
+// the faces of the body Shaded with Hidden Edges on Hover reveals
+// (OcctViewer::drawHoverReveal, no period; mitcad#6972): the edges of
 // `drawn` (ViewEdges::drawn: copies that carry their polylines, or a mesh
 // body's edges with their polygons on its meshes) drawn as dashes laid on
 // the edges themselves (view/AnchoredDashes.hpp), in the line aspect the

@@ -10,6 +10,7 @@
 //! it has, and save a design with no body to draw without one, with a
 //! warning.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::file::{DesignPreview, FileFormat, SaveStamp};

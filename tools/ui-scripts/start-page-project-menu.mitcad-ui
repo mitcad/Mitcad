@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# A project's menu on the Start page while nobody is signed in to MitCad
+# Cloud (mitcad#7019, mitcad#7029): Shop (Local) and Gearbox (a MitCad
+# Cloud project's working copy, listed in the Projects group as its cloud
+# group is not shown), made by the test.
+#   1. Gearbox: Rename… and Move Project to MitCad Cloud… are off, their
+#      tooltips say why: the project is in MitCad Cloud already.
+#   2. Shop: Rename… is on, its tooltip says what it does; Move Project to
+#      MitCad Cloud… is off until somebody signs in, and says that.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-project-menu-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page group projects: Gearbox \(mitcad cloud\) \| Shop \(local\)$' 30
+expect-ever '^Start page project Gearbox at ' 30
+expect-ever '^Start page project Shop at ' 10
+wait-idle
+sleep 500
+
+# 1. The working copy.
+mark
+context-menu-logged '^Start page project Gearbox at ' cancel
+wait-log '^Context menu: Open \| Rename… \(off\) \| Move Project to MitCad Cloud… \(off\) \| Remove from List$' 10
+wait-log '^Context menu tooltip: Rename…: A MitCad Cloud project is renamed in its group under MitCad Cloud; sign in with its account first$' 10
+wait-log '^Context menu tooltip: Move Project to MitCad Cloud…: The project is in MitCad Cloud already$' 10
+wait-idle
+expect-no-qt-popup
+
+# 2. The Local project.
+sleep 300
+mark
+context-menu-logged '^Start page project Shop at ' cancel
+wait-log '^Context menu: Open \| Rename… \| Move Project to MitCad Cloud… \(off\) \| Remove from List$' 10
+wait-log '^Context menu tooltip: Rename…: Changes the name shown on this computer; the project.s folder keeps its name$' 10
+wait-log '^Context menu tooltip: Move Project to MitCad Cloud…: Turn on MitCad Cloud and sign in with an account first$' 10
+wait-idle
+expect-no-qt-popup
+expect-never 'TestDriver: FAIL'

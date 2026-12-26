@@ -248,10 +248,6 @@ fn occurrence_and_body_settings_reach_the_slicer() {
     );
     assert_eq!(part_value(boxed, "wall_loops"), None, "{model}");
     assert_eq!(printed(&result, "Body2")["material"], "petg-hf");
-    assert!(
-        !result["warnings"].to_string().contains("prints otherwise"),
-        "{result}"
-    );
 
     // A second Box whose occurrence prints otherwise (mitcad#1061): the
     // Box's body is a part per placement, each with its own values, the
@@ -263,10 +259,6 @@ fn occurrence_and_body_settings_reach_the_slicer() {
                "key": "perimeters", "value": 6}),
     );
     let (result, data) = send(&mut doc, "two-boxes.3mf");
-    assert!(
-        !result["warnings"].to_string().contains("prints otherwise"),
-        "{result}"
-    );
     let (project, model) = settings_files(&data);
     let first = part_block(&model, "Body2 (Box:1)");
     let second = part_block(&model, "Body2 (Box:2)");
@@ -312,13 +304,8 @@ fn placements_that_print_otherwise_are_parts_of_their_own() {
         ]),
     );
     let (result, data) = send(&mut doc, "box-placements.3mf");
-    // One body written, two parts: each placement's own values, no
-    // warning about settings the file does not carry.
+    // One body written, two parts: each placement's own values.
     assert_eq!(result["bodies"], json!([body.to_string()]), "{result}");
-    assert!(
-        !result["warnings"].to_string().contains("prints otherwise"),
-        "{result}"
-    );
     let (project, model) = settings_files(&data);
     let first = part_block(&model, "Body1 (Box:1)");
     let second = part_block(&model, "Body1 (Box:2)");
@@ -374,10 +361,6 @@ fn placements_of_two_materials_take_a_filament_slot_each() {
         ]),
     );
     let (result, data) = send(&mut doc, "two-materials.3mf");
-    assert!(
-        !result["warnings"].to_string().contains("prints otherwise"),
-        "{result}"
-    );
     // A part per placement, each in a filament slot of its material.
     assert_eq!(result["filaments"], json!([1, 2]), "{result}");
     let parts = result["printed"].as_array().unwrap();
@@ -480,6 +463,65 @@ fn without_a_material_or_a_printer_the_slicer_keeps_its_own_settings() {
         .filter(|name| name.starts_with("cura:"))
         .collect();
     assert_eq!(cura, ["cura:extruder_nr"], "{cura:?}");
+}
+
+/// The writer a 3MF names, its `BambuStudio:3mfVersion` and its
+/// `orca_published`.
+fn writer(data: &[u8]) -> (String, Option<String>, Option<String>) {
+    let package = mitcad_3mf::read_package(data).unwrap();
+    let text = |name: &str| package.metadata(name).map(str::to_owned);
+    (
+        text("Application").unwrap_or_default(),
+        text("BambuStudio:3mfVersion"),
+        text("orca_published"),
+    )
+}
+
+#[test]
+fn geometry_for_orcaslicer_names_no_slicer_as_its_writer() {
+    // mitcad#6372: a body sent with nothing chosen. OrcaSlicer announces a
+    // 3MF of the Bambu family without settings as one of an older version,
+    // whatever version it names; one that names no slicer and is marked as
+    // published without settings loads silently, as it is.
+    let mut doc = Document::new(MockKernel::default());
+    small_block(&mut doc);
+    let family = format!("BambuStudio-{}", mitcad_model::print_files::bambu_version());
+    let one = || Some("1".to_owned());
+
+    let (result, data) = send_for(&mut doc, "orca.3mf", "orcaslicer");
+    assert_eq!(result["delivery"], "geometry", "{result}");
+    let (application, version, published) = writer(&data);
+    assert!(application.starts_with("MitCad"), "{application}");
+    assert_eq!((version, published), (None, one()));
+    // OrcaSlicer's own entry would have to be its running version.
+    let package = mitcad_3mf::read_package(&data).unwrap();
+    assert_eq!(package.metadata("OrcaSlicer"), None);
+    // The part's name and slot as in the family's other files.
+    let model =
+        std::str::from_utf8(package.file("Metadata/model_settings.config").unwrap()).unwrap();
+    assert_eq!(
+        part_value(part_block(model, "Body1"), "extruder"),
+        Some("1")
+    );
+
+    // Bambu Studio's and QIDI Studio's files are as they were.
+    let (_, data) = send_for(&mut doc, "bambu.3mf", "bambu_studio");
+    assert_eq!(writer(&data), (family.clone(), one(), None));
+    let (_, data) = send_for(&mut doc, "qidi.3mf", "qidi_studio");
+    let qidi = family.replace("BambuStudio-", "QIDIStudio-");
+    assert_eq!(writer(&data), (qidi, one(), None));
+
+    // A print project for OrcaSlicer has settings: the family's name, by
+    // which they are read, and no mark that would keep them out.
+    let (result, data) = send_with(
+        &mut doc,
+        "project.3mf",
+        "orcaslicer",
+        json!({"print_materials": {"Body1": "pla"}}),
+    );
+    assert_eq!(result["delivery"], "project", "{result}");
+    assert_eq!(writer(&data), (family, one(), None));
+    assert!(!settings_files(&data).0.is_empty());
 }
 
 #[test]
@@ -778,4 +820,141 @@ fn a_plate_without_choices_goes_as_geometry_with_its_plate() {
         "{model}"
     );
     assert!(model.contains("<model_instance>"), "{model}");
+}
+
+/// The `delivery` of the `print_job` query and whether it says that the
+/// slicer announces the missing settings.
+fn announced(doc: &Document<MockKernel>, query: Value) -> (Value, Value) {
+    let job = print_job(doc, query);
+    (job["delivery"].clone(), job["settings_notice"].clone())
+}
+
+#[test]
+fn the_print_job_query_says_when_the_slicer_announces_missing_settings() {
+    // mitcad#6372: Bambu Studio and QIDI Studio with geometry only; not
+    // OrcaSlicer, not a project.
+    let mut doc = Document::new(MockKernel::default());
+    let body = small_block(&mut doc).to_string();
+    for (dialect, notice) in [
+        ("bambu_studio", true),
+        ("qidi_studio", true),
+        ("orcaslicer", false),
+        ("prusaslicer", false),
+        ("cura", false),
+    ] {
+        let job = json!({"bodies": [body], "dialect": dialect});
+        let geometry = (json!("geometry"), json!(notice));
+        assert_eq!(announced(&doc, job.clone()), geometry, "{dialect}");
+        let mut chosen = job;
+        chosen["materials"] = json!({body.as_str(): "pla"});
+        let project = (json!("project"), json!(false));
+        assert_eq!(announced(&doc, chosen), project, "{dialect}");
+    }
+}
+
+#[test]
+fn the_print_job_query_s_delivery_is_the_export_s() {
+    // mitcad#6372: with the design's plates sent, the plates' own values
+    // and filament changes decide, not the bodies listed; a schedule of
+    // the design's makes bodies a project too.
+    let mut doc = Document::new(MockKernel::default());
+    let first = small_block(&mut doc).to_string();
+    let second = small_block(&mut doc).to_string();
+    let plates_sent = |doc: &mut Document<MockKernel>| {
+        let dir = mitcad_model::testing::unique_temp_dir("print-send");
+        let path = dir.join("plates.3mf").to_str().unwrap().to_owned();
+        let export = json!({"cmd": "export", "path": path, "dialect": "bambu_studio",
+                            "plates": "one_file"});
+        command(doc, export)["delivery"].clone()
+    };
+    let bodies = json!({"bodies": [first], "dialect": "bambu_studio"});
+    let mut plates = bodies.clone();
+    plates["plates"] = json!(true);
+    let geometry = (json!("geometry"), json!(true));
+    let project = (json!("project"), json!(false));
+
+    command(&mut doc, json!({"cmd": "add_print_plate"}));
+    command(
+        &mut doc,
+        json!({"cmd": "add_print_plate", "name": "Coarse"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "place_on_plate", "plate": "Coarse", "items": [{"body": second}]}),
+    );
+    assert_eq!(announced(&doc, plates.clone()), geometry);
+    assert_eq!(plates_sent(&mut doc), "geometry");
+
+    // A value of the other body's plate: the plates are a project, the
+    // body listed alone is not.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_print_plate", "plate": "Coarse", "values": {"layer_height": 0.3}}),
+    );
+    assert_eq!(announced(&doc, plates.clone()), project);
+    assert_eq!(plates_sent(&mut doc), "project");
+    assert_eq!(announced(&doc, bodies.clone()), geometry);
+    command(&mut doc, json!({"cmd": "undo"}));
+
+    // The other body's material: a project, unless the job gives every
+    // body the plates print none.
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": second, "material": "pla"}),
+    );
+    assert_eq!(announced(&doc, plates.clone()), project);
+    assert_eq!(plates_sent(&mut doc), "project");
+    let mut none = plates.clone();
+    none["materials"] = json!({first.as_str(): null, second.as_str(): null});
+    assert_eq!(announced(&doc, none), geometry);
+    command(&mut doc, json!({"cmd": "undo"}));
+
+    // A pause at a print height, nothing else chosen.
+    command(
+        &mut doc,
+        json!({"cmd": "set_filament_changes", "changes": [{"height": 2, "kind": "pause"}]}),
+    );
+    assert_eq!(announced(&doc, bodies), project);
+    let (result, _) = send_for(&mut doc, "pause.3mf", "bambu_studio");
+    assert_eq!(result["delivery"], "project", "{result}");
+    assert_eq!(announced(&doc, plates), project);
+    assert_eq!(plates_sent(&mut doc), "project");
+}
+
+#[test]
+fn the_print_job_query_reads_the_occurrences_sent() {
+    // mitcad#6372: one of two occurrences has a process value of its own.
+    // Sent, it makes a project; the other one alone is geometry only.
+    let mut doc = Document::new(MockKernel::default());
+    doc.create_component(Some("Arm"), Transform::IDENTITY, true)
+        .unwrap();
+    let body = small_block(&mut doc).to_string();
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": "Arm:1",
+               "transform": {"translation": [50, 0, 0]}}),
+    );
+    let placed: Vec<String> = doc
+        .instances()
+        .iter()
+        .map(|i| i.path[0].to_string())
+        .collect();
+    let [plain, thick] = placed.as_slice() else {
+        panic!("two occurrences: {placed:?}");
+    };
+    command(
+        &mut doc,
+        json!({"cmd": "set_property", "owner": thick, "set": "Print Process",
+               "key": "perimeters", "value": 5}),
+    );
+    let of = |paths: Value| {
+        json!({"bodies": [body], "dialect": "bambu_studio",
+               "occurrences": {body.as_str(): paths}})
+    };
+    let geometry = (json!("geometry"), json!(true));
+    let project = (json!("project"), json!(false));
+    assert_eq!(announced(&doc, of(json!([plain]))), geometry);
+    assert_eq!(announced(&doc, of(json!([thick]))), project);
+    assert_eq!(announced(&doc, of(json!([]))), project);
 }

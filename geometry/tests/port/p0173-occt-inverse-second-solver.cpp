@@ -109,9 +109,15 @@ double rounded_area(double gap, double size) {
   return port::area_of(result) / (size * size);
 }
 
+// The area with the gap the walk goes through as before, made once.
+double reference_area() {
+  static const double area = rounded_area(1e-4, 1.0);
+  return area;
+}
+
 // Where the walk from the rolling ball's end took no step.
 void test_rounding_rolled_on_the_plates_edge_and_walked_on() {
-  const double reference = rounded_area(1e-4, 1.0);
+  const double reference = reference_area();
   CHECK(reference > 355.0 && reference < 356.5);
   const double cases[3][2] = {{3e-5, 1.0}, {2.5e-5, 1.0}, {1.5e-5, 0.5}};
   for (const auto& c : cases) {
@@ -126,7 +132,7 @@ void test_rounding_rolled_on_the_plates_edge_and_walked_on() {
 // The boundary: gaps the walk goes through with the rolling ball's
 // equations alone.
 void test_rounding_with_a_wider_gap_is_as_before() {
-  const double reference = rounded_area(1e-4, 1.0);
+  const double reference = reference_area();
   for (const double gap : {5e-5, 1e-4}) {
     for (const double size : {0.5, 2.0}) {
       const double area = rounded_area(gap, size);

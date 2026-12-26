@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::curve_loop::{self, ProfileCurves};
+use super::effects::names_participants;
 use super::extrude::{
     EdgeProfile, Operation, ProfileRef, REVOLVE_SURFACE_ONLY, apply_operation, check_participants,
     participant_bodies, profile_references, profile_regions,
@@ -18,7 +19,8 @@ use super::reference::{ExtentObject, project_axis};
 use super::sheet_curves::SheetCurves;
 use super::surface_sweeps;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    ToolUse, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Axis, FaceRevolveSpec, Kernel, RevolveSpec, Target};
@@ -343,6 +345,22 @@ impl FeatureInfo for RevolveDef {
 
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        if self.active_cut_scope().is_some() {
+            ChangedBodies::by_scope()
+        } else {
+            ChangedBodies::by_operation(self.operation, &self.participants)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn names_its_bodies(&self) -> bool {
+        names_participants(self.operation, &self.participants)
     }
 }
 

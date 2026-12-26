@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# Refusals with a length in them and Edit Setup's machine position in an
+# inch design (mitcad#6495, GitHub mitcad/Mitcad#1889;
+# app/command-notes/cnc-refusals-design-unit.md), the input script of
+# tools/ui-cam-inch-refusals-test.sh on
+# tools/ui-scripts/cam-inch-refusals.json:
+#
+#   1. Generate: a Pocket's stepover and a lathe's bar refused in inches in
+#      the message, in mm in the log. Adaptive 1's note on its Predrill
+#      Position (mitcad#6644) in inches and without coordinates, its place
+#      painted; in mm with X and Y in the log. Its Clearance Height below
+#      the Clamp Height (mitcad#6648): both heights in inches with the unit,
+#      in the log as before.
+#   2. The Drill panel's line under Selection Mode: the depth of the hole
+#      Hole Selection finds in inches and no coordinates; the log has both.
+#   3. Edit Setup: Machine X, Y and Z in inches. OK with only Y changed
+#      keeps X and Z to the last digit, X's text in inches having fewer.
+#   4. Edit Setup on the lathe: the bar too thin, in the panel and after OK.
+#   5. The design in millimeters: the texts as before.
+#   6. V-Carve's Tolerance over its limit at Finish (mitcad#6503): the limits
+#      in millimeters, then, the design in inches again, in inches, the
+#      least one not 0; in mm in the log.
+#
+# A text to read joins a number and its unit with a nonbreaking space
+# (mitcad#6662); the CAM lines of the log and the fields have ordinary ones.
+set nbsp ' '
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Generate.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Pocket 1 failed: The stepover must not be more than the flat of the tool.s end, 6[.]35 mm [(]' 60
+wait-log '^CAM generate Setup 2 failed: The bar [(]38[.]1 mm[)] is thinner than the part [(]40 mm[)][.]$' 60
+wait-log '^Status warning: Could not generate every toolpath[.] .*Pocket 1: The stepover must not be more than the flat of the tool.s end, 0[.]25${nbsp}in [(]its diameter .*Setup 2: The bar [(]1[.]5${nbsp}in[)] is thinner than the part [(]1[.]5748${nbsp}in[)][.]' 60
+wait-log '^Status warning: .*Adaptive 1: The tool goes straight down at a predrill position: drill a hole there first, at least 0[.]25${nbsp}in wide and down to Z-0[.]1575${nbsp}in[.]' 60
+expect-log '^CAM note Adaptive 1: The tool goes straight down at X50 Y30: drill a hole there first, at least 6[.]35 mm wide and down to Z-4[.]$'
+wait-log '^Status warning: .*Adaptive 1: Its Clearance Height Z0[.]5${nbsp}in is below the setup.s Clamp Height: raised to Z1${nbsp}in[.]' 60
+expect-log '^CAM note Adaptive 1: Its Clearance Height Z12[.]7 is below the setup.s Clamp Height: raised to Z25[.]4[.]$'
+expect-log '^CAM generate note places: .*point 50[.]000,30[.]000,6[.]000'
+expect-no-log '^Status warning: .*[0-9]( |${nbsp})mm'
+wait-idle
+
+# 2. Hole Selection's refusal in the Drill panel.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Drill 1 at '
+wait-log '^Editing CAM operation Drill 1 with Drill$'
+wait-log '^CAM Drill panel holes: Hole Selection found a hole 6[.]35 mm deep at X12 Y12: the drilling.s Bottom goes deeper[.]' 30
+wait-log '^Panel Drill hole_mode note: Hole Selection found a hole 0[.]25${nbsp}in deep: the drilling.s Bottom goes deeper[.] Tick Only Same Hole Depth, or set the Bottom[.]$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Drill cancelled'
+wait-idle
+
+# 3. The machine position.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-idle
+expect-input-text machine_x '^28[.]548255075 in$'
+expect-input-text machine_y '^1[.]57480315 in$'
+expect-input-text machine_z '^-2 in$'
+type-in '^Panel New Setup input machine_y at ' '2'
+mark
+key Return
+wait-log '^CAM setup edited: Setup 1$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.placement.0' '^725[.]12567890000003$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.placement.1' '^50[.]79999999999999[0-9]*$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.placement.2' '^-50[.]79999999999999[0-9]*$'
+
+# 4. The lathe's bar, thinner than the shaft.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^Editing CAM setup Setup 2 with New Setup'
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar [(]1[.]5${nbsp}in[)] is thinner than the part [(]1[.]5748${nbsp}in[)][.]$' 30
+wait-idle
+mark
+key Return
+wait-log '^CAM setup problem: Setup 2: The bar [(]38[.]1 mm[)] is thinner than the part [(]40 mm[)][.]$'
+wait-log '^Message band: warning Setup 2 cannot be machined yet: The bar [(]1[.]5${nbsp}in[)] is thinner than the part [(]1[.]5748${nbsp}in[)][.]$' 30
+wait-idle
+
+# 5. In millimeters.
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^Status warning: Could not generate every toolpath[.] .*Pocket 1: The stepover must not be more than the flat of the tool.s end, 6[.]35${nbsp}mm [(]its diameter .*Setup 2: The bar [(]38[.]1${nbsp}mm[)] is thinner than the part [(]40${nbsp}mm[)][.]' 60
+wait-log '^Status warning: .*Adaptive 1: The tool goes straight down at a predrill position: drill a hole there first, at least 6[.]35${nbsp}mm wide and down to Z-4${nbsp}mm[.]' 60
+wait-log '^Status warning: .*Adaptive 1: Its Clearance Height Z12[.]7${nbsp}mm is below the setup.s Clamp Height: raised to Z25[.]4${nbsp}mm[.]' 60
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-idle
+expect-input-text machine_x '^725[.]1256789 mm$'
+expect-input-text machine_y '^50[.]8 mm$'
+expect-input-text machine_z '^-50[.]8 mm$'
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+wait-idle
+
+# 6. V-Carve's Tolerance, in millimeters and in inches.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/V-Carve 1 at '
+wait-log '^Editing CAM operation V-Carve 1 with V-Carve$'
+wait-idle
+reveal-widget input_vcarve_tolerance
+wait-idle
+type-in '^Panel V-Carve input vcarve_tolerance at ' '2 mm'
+mark
+key Return
+wait-log '^Status error: The V-Carve.s tolerance must be from 0[.]0001 to 1${nbsp}mm[.]$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command V-Carve cancelled'
+wait-idle
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/V-Carve 1 at '
+wait-log '^Editing CAM operation V-Carve 1 with V-Carve$'
+wait-idle
+reveal-widget input_vcarve_tolerance
+wait-idle
+type-in '^Panel V-Carve input vcarve_tolerance at ' '0.1 in'
+mark
+key Return
+wait-log '^Status error: The V-Carve.s tolerance must be from 0[.]000003937 to 0[.]0394${nbsp}in[.]$' 30
+wait-log '^CAM operation refused: The V-Carve.s tolerance must be from 0[.]0001 to 1 mm[.]$' 30
+expect-no-log '^Status error: .*[0-9]( |${nbsp})mm'
+mark
+key Escape
+wait-log '^Command V-Carve cancelled'
+expect-never 'TestDriver: FAIL|CAM setup refused|CAM operation refused: (?!The V-Carve.s tolerance)|CAM generate refused'

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/persist.rs: shapes as bytes for the
+// C++ half of core/ffi-kernel/src/kernel/persist.rs: shapes as bytes for the
 // result store (P7d), and the memory the caches' diagnostics show.
 
 #include <cstdint>

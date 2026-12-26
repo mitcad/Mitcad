@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The part of tools/ui-parameters-linked-group-test.sh (mitcad#6566), run in the folder of Common.mitcad: that skeleton linked, a user parameter Half = Width / 2 of its own and a block Height / 2 = 150 mm high, 15000 mm3."},
+  {"cmd": "insert_component", "path": "Common.mitcad"},
+  {"cmd": "add_parameter", "name": "Half", "unit": "mm", "expression": "Width / 2"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 10, "width": 10, "height": "Height / 2", "operation": "new_body"}},
+  {"expect": {"bodies": 1, "world_volume": 15000}}
+]

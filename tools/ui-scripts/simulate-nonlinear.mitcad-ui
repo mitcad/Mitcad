@@ -21,6 +21,11 @@
 #   5. Convergence lists the iterations of each step; Load–Displacement
 #      lists the displacement at a point at each step and draws them as a
 #      chart (mitcad#3354).
+#
+# A panel's note is logged as shown, a number and its unit kept together with
+# a no-break space (mitcad#6612); the "Simulation ..." lines have ordinary ones.
+# The quoted character is a no-break space.
+set nbsp ' '
 wait-idle
 command view.fit
 wait-idle
@@ -108,7 +113,7 @@ mark
 command simulate.results
 wait-log '^Simulation results panel: Nonlinear1, solved$'
 wait-log '^Simulation results overlay: Nonlinear1 Step 2 von_mises, '
-wait-log '^Panel Results note strength: Largest von Mises stress [0-9.e+-]+ MPa: [0-9.]+ % of the tensile strength there [(]360 MPa[)]'
+wait-log '^Panel Results note strength: Largest von Mises stress [0-9.e+-]+${nbsp}MPa: [0-9.]+${nbsp}% of the tensile strength there [(]360${nbsp}MPa[)]'
 mark
 qt-choice input_quantity 'Equivalent plastic strain'
 wait-log '^Simulation results overlay: Nonlinear1 Step 2 plastic_strain, '
@@ -126,6 +131,7 @@ command simulate.convergence
 wait-log '^Command Convergence started'
 wait-log '^Simulation convergence panel: Nonlinear1, [0-9]+ increment[(]s[)]$'
 wait-log '^Simulation convergence: 0 % to 50 %: [0-9]+ iteration(s|[(]s[)])?, residuals '
+wait-log '^Panel Convergence note history: 0${nbsp}% to 50${nbsp}%: [0-9]+ iteration'
 key Return
 wait-idle
 mark

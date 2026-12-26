@@ -4,8 +4,8 @@
 # check-all sources: app/browser/TablesPage.hpp app/framework/FormulaEditor.cpp app/framework/FormulaEditor.hpp
 # check-all sources: app/framework/ParameterField.cpp app/framework/ParameterField.hpp
 # check-all sources: app/framework/ParameterSuggest.cpp app/framework/ParameterSuggest.hpp
-# check-all sources: core/expr/src core/model/src/tables.rs core/model/src/document/tables.rs
-# check-all sources: core/model/src/tables_csv.rs core/model/src/document/tables_csv.rs
+# check-all sources: core/expr/src core/model-leaves/src/tables.rs core/model/src/document/tables.rs
+# check-all sources: core/model-leaves/src/tables_csv.rs core/model-commands/src/document/tables_csv.rs
 # check-all sources: core/model-api/src/tables.rs core/model-api/src/tables_csv.rs
 # Tables in Edit Parameters (mitcad#667, docs/table-lookups.md), on the
 # demo block (60 x 40 x 20 mm: d1, d2, d3), with Qt's own file dialogs

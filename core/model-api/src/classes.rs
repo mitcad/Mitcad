@@ -581,6 +581,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Equation curves of sketches (mitcad#2237).
     ("sketch.equation_curve", Model),
     ("sketch.edit_equation_curve", Model),
+    // Airfoils of sketches (mitcad#6184).
+    ("sketch.airfoil", Model),
+    ("sketch.edit_airfoil", Model),
     // Decals (mitcad#2244): an image read from a `path` is a file's, see
     // `command_class_with`.
     ("insert_decal", FileIo),
@@ -698,6 +701,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("add_casework", Model),
     // A copy of a CAM operation right after it (mitcad#3019).
     ("cam_operation_duplicate", Model),
+    // Copies of CAM operations and of a whole setup.
+    ("cam_operations_paste", Model),
+    ("cam_setup_paste", Model),
     // A mill setup's operations sorted by tool (PT3).
     ("cam_setup_sort_by_tool", Model),
     // A component's chosen color (`components.rs`, mitcad#3134).
@@ -797,6 +803,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("build_mount_refresh", Model),
     // A body's own grain direction (mitcad#4366).
     ("set_body_grain", Model),
+    // A bent board switched between flat and bent.
+    ("switch_board", Model),
     // The eye of a joint's row (mitcad#4351): display state.
     ("set_joint_shown", Model),
     // A mount dissolved into separate features (mitcad#4578).
@@ -825,6 +833,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("make_simulation_topology_body", Model),
     // A study's optimised infill used in the design (mitcad#6068).
     ("use_simulation_infill", Model),
+    // A cooling study's coefficients in a thermal study (mitcad#6431).
+    ("use_simulation_cooling", Model),
     // Project Sketch Again: a whole sketch's projection brought up to date
     // (mitcad#4678).
     ("sketch.project_sketch_again", Model),
@@ -1075,6 +1085,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("symbol.export", FileIo),
     // The relief of a body's appearances in the 3D print (mitcad#6169).
     ("set_print_appearance", Model),
+    // Keep as Placement: a Move of components folded into their own
+    // placements (mitcad#6688).
+    ("fold_occurrence_move", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1654,6 +1667,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("sketch_curves", Model),
     // Where a drag of a joint's offset snaps flush (mitcad#5789).
     ("joint_offset_snaps", Model),
+    // Whether two origins are threaded ends, and their Gap (mitcad#6756).
+    ("joint_gap", Model),
     // The blocks Insert can take from a DXF, DWG or MitCad file
     // (mitcad#5810).
     ("drafting_file_blocks", FileIo),
@@ -1697,6 +1712,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("my_part_numbers", FileIo),
     // The body under a point of a drawing's view (mitcad#6258).
     ("drawing_body_at", Model),
+    // The sizes of retaining ring grooves and keyways (mitcad#6397).
+    ("shaft_groove_sizes", Model),
     // A print strength study's print values (mitcad#5986).
     ("simulation_print", Model),
     // The blades found on a propeller study's bodies (mitcad#6074).
@@ -1705,6 +1722,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("simulation_airflow_estimate", Model),
     ("simulation_flow_lines", Model),
     ("simulation_vortices", Model),
+    // Cooling studies (mitcad#6431).
+    ("simulation_cooling_estimate", Model),
     // The impeller read off a pump study's bodies (mitcad#6075).
     ("simulation_impeller", Model),
     // The aircraft found on an aerodynamics study's bodies (mitcad#6073).
@@ -1732,6 +1751,19 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("symbol_import", FileIo),
     // What a print appearance does on a body's faces (mitcad#6169).
     ("print_appearance", Model),
+    // A drawing's sheet once Undo or Redo has run (mitcad#6420).
+    ("drawing_sheet_after", Model),
+    // An airfoil's profile fields (mitcad#6184).
+    ("airfoil_profile", Model),
+    // A rubber's constants, fitted or estimated (mitcad#6434).
+    ("rubber_fit", Model),
+    // The drafted line, arc or circle a click on a model space view picks
+    // (mitcad#6831).
+    ("drafting_viewport_curve", Model),
+    // A Bend Board feature's bends and hinges.
+    ("bend_board", Model),
+    // The boards a Bend Board bent and the shape each has.
+    ("board_states", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -2903,6 +2935,40 @@ mod tests {
     fn unguarded_commands_are_commands() {
         for name in mitcad_model::monitor::memory_guard::UNGUARDED_COMMANDS {
             assert!(command_class(name).is_some(), "{name}");
+        }
+    }
+
+    /// Insert's block from a file (mitcad#5810).
+    #[test]
+    fn a_block_inserted_from_a_file_is_file_io() {
+        assert_eq!(
+            command_class_with(&json!({"cmd": "drafting_insert_block", "drawing": "D1",
+                                       "block": "B", "at": [0, 0], "file": "parts.dxf"})),
+            Some(FileIo)
+        );
+        assert_eq!(
+            command_class_with(&json!({"cmd": "drafting_insert_block", "drawing": "D1",
+                                       "block": "B", "at": [0, 0]})),
+            Some(Model)
+        );
+    }
+
+    /// Images and PDF underlays of a drawing (mitcad#5219).
+    #[test]
+    fn attaching_reads_a_file_while_clip_and_adjust_are_the_model_s_own() {
+        for name in ["drafting_attach_image", "drafting_attach_pdf"] {
+            assert_eq!(command_class(name), Some(FileIo), "{name}");
+            assert!(!external_commands().contains(&name), "{name}");
+        }
+        for name in [
+            "drafting_clip_image",
+            "drafting_adjust_image",
+            "drafting_underlay_layer",
+            "drafting_detach_image",
+            "drafting_image_settings",
+        ] {
+            assert_eq!(command_class(name), Some(Model), "{name}");
+            assert!(external_commands().contains(&name), "{name}");
         }
     }
 }

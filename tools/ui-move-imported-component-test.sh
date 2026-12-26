@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MoveCommands.cpp app/commands/MoveTarget.cpp app/commands/MoveTarget.hpp
 # check-all sources: app/files/MainWindowFiles.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
-# check-all sources: core/ffi/src/kernel/exchange.rs core/model/src/document/components.rs core/tests/test_exchange.cpp tools/cli
+# check-all sources: core/ffi-kernel/src/kernel/exchange.rs core/model/src/document/components.rs core/tests/test_exchange.cpp tools/cli
 # check-all sources: tools/ui-scripts/move-imported-component.mitcad-ui tools/ui-scripts/move-imported-component.json
 # Move/Copy of an .f3d imported into an open design (mitcad#2724).
 # The same driver script runs on Linux, Windows and macOS.

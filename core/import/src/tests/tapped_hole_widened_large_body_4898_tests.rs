@@ -30,12 +30,12 @@ fn long_extrude() -> Value {
 
 /// The test kernel whose solids measure as [`LARGE_BLOCK`] less their
 /// holes' bores.
-fn kernel() -> TestKernel {
-    TestKernel {
+fn kernel() -> MockKernel {
+    MockKernel {
         face_listing: true,
         bores: true,
         bores_block: Some(LARGE_BLOCK),
-        ..TestKernel::default()
+        ..replay_kernel()
     }
 }
 
@@ -98,7 +98,7 @@ fn state(diameter: Option<f64>) -> Vec<MockShape> {
 
 /// The hole imported against the history `states` (the block's state
 /// 1, the hole's own 2); the report and the document.
-fn imported(states: Vec<Vec<MockShape>>) -> (DesignReport, Document<TestKernel>) {
+fn imported(states: Vec<Vec<MockShape>>) -> (DesignReport, Document<MockKernel>) {
     let mut geometry = TestGeometry {
         states,
         items: HashMap::from([(1, 1), (2, 2)]),
@@ -115,7 +115,7 @@ fn imported(states: Vec<Vec<MockShape>>) -> (DesignReport, Document<TestKernel>)
 }
 
 /// The hole's bore's diameter (mm) and its definition.
-fn bore(doc: &Document<TestKernel>) -> (Option<f64>, Value) {
+fn bore(doc: &Document<MockKernel>) -> (Option<f64>, Value) {
     let def =
         serde_json::from_str::<Value>(&doc.query(r#"{"query": "feature", "uid": "F3"}"#).unwrap())
             .unwrap()["def"]

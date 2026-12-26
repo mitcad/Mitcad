@@ -39,9 +39,11 @@
 //! programs are split (mitcad#6058): `core.cam_grblhal_sim`, in every
 //! check, runs each way of posting once in grblHAL's own output, the plate
 //! of many ways with smaller areas (the same operations and the same codes:
-//! `the_short_plate_of_many_ways_has_the_long_one_s_codes`);
+//! `the_short_plate_of_many_ways_has_the_long_one_s_codes`) and the dwell,
+//! the rack and the length offset from the bracket, with grbl's output of
+//! the bracket for the lines only that post writes (a change by `M0`);
 //! `core.cam_grblhal_long_sim`, twice a day, the plate of many ways at its
-//! full size and grbl's output of the plate posted in its other ways.
+//! full size.
 //!
 //! Resolution: the G-code has three decimals in millimetres and four in
 //! inches; grbl computes in 32-bit floats; grblHAL's path is in steps
@@ -672,7 +674,36 @@ fn case(name: &'static str, program: Program) -> Case {
     }
 }
 
-/// Every way of posting the tests run through the simulators, the plate of
+/// A program posted for a machine with a spin-up time and manual changes.
+fn with_a_dwell(name: &'static str, program: Program) -> Case {
+    let mut c = case(name, program);
+    c.machine = Some(machine(ToolChanger::Manual, None));
+    c
+}
+
+/// A program whose tools come from the rack, parked at its end.
+fn from_a_rack(name: &'static str, program: Program) -> Case {
+    let mut c = case(name, program);
+    let rack = rack();
+    let park = [5.0, 790.0, -2.0];
+    // The slots of the program's tools: it goes to no other.
+    c.extra = rack
+        .slots
+        .iter()
+        .filter(|s| {
+            let mut tools = c.program.operations.iter().map(|o| o.tool.number);
+            tools.any(|t| t == s.tool)
+        })
+        .map(|s| s.position)
+        .collect();
+    c.extra.push([20.0, 780.0, rack.safe_z]);
+    c.extra.push(park);
+    c.end = Some(park);
+    c.machine = Some(machine(ToolChanger::Macro(rack), Some(park)));
+    c
+}
+
+/// The ways of posting the tests run through both simulators, the plate of
 /// many ways with these areas.
 fn cases(areas: &Areas) -> Vec<Case> {
     let mut v = vec![
@@ -682,9 +713,6 @@ fn cases(areas: &Areas) -> Vec<Case> {
         case("ramped down the contour", ramped_down_the_contour()),
     ];
     let mut c = case(MANY_WAYS_INCHES, plate_of_many_ways(areas));
-    c.settings.units = Units::Inches;
-    v.push(c);
-    let mut c = case("plate in inches", plate());
     c.settings.units = Units::Inches;
     v.push(c);
     let mut c = case("bracket without arcs", bracket());
@@ -704,19 +732,20 @@ fn cases(areas: &Areas) -> Vec<Case> {
         o.tool.name = format!("{} ~ Ø{}? «new»!", o.tool.name, o.tool.diameter);
     }
     v.push(case("bracket with names a controller acts on", p));
-    let mut c = case("plate with a spin-up dwell", plate());
-    c.machine = Some(machine(ToolChanger::Manual, None));
-    v.push(c);
-    let mut c = case("plate from a rack, parked", plate());
-    let rack = rack();
-    let park = [5.0, 790.0, -2.0];
-    c.extra = rack.slots.iter().map(|s| s.position).collect();
-    c.extra.push([20.0, 780.0, rack.safe_z]);
-    c.extra.push(park);
-    c.end = Some(park);
-    c.machine = Some(machine(ToolChanger::Macro(rack), Some(park)));
-    v.push(c);
     v
+}
+
+/// The ways grbl runs from the whole plate besides `cases`. grblHAL's
+/// simulator, whose time follows the length of the cuts, runs the dwell and
+/// the rack from the bracket, and inches in the plate of many ways.
+fn plate_cases() -> [Case; 3] {
+    let mut inches = case("plate in inches", plate());
+    inches.settings.units = Units::Inches;
+    [
+        inches,
+        with_a_dwell("plate with a spin-up dwell", plate()),
+        from_a_rack("plate from a rack, parked", plate()),
+    ]
 }
 
 const MANY_WAYS: &str = "plate of many ways";
@@ -1082,7 +1111,7 @@ pub(crate) mod grbl_sim {
     fn grbl_takes_every_line_and_follows_the_path() {
         let Some(sim) = sim() else { return };
         let mut failures = Vec::new();
-        for c in cases(&FULL) {
+        for c in cases(&FULL).into_iter().chain(plate_cases()) {
             let what = format!("grbl, {}", c.name);
             let run = run(&sim, &what, &post_case(&c, "grbl"));
             failures.extend(check_lines(&run, &what).err());
@@ -1760,12 +1789,6 @@ mod grblhal_sim {
         simulator("MITCAD_GRBLHAL_SIM")
     }
 
-    /// The programs `grblhal_long_sim` runs a part of: the plate of many
-    /// ways, and the plate posted in another way than its plain one.
-    pub(super) fn in_the_long_run(c: &Case) -> bool {
-        c.name.starts_with("plate ")
-    }
-
     /// Runs each case in each of its dialects' output, printing how long
     /// it took, and checks every line and the path. `test` names the
     /// simulator's files, another in each test.
@@ -1790,9 +1813,9 @@ mod grblhal_sim {
     }
 
     /// Every way of posting in grblHAL's own output, the plate of many ways
-    /// with its short areas; and grbl's output of the brackets, the ramps
-    /// down a contour and the plate as it is (the plate's other ways:
-    /// `grblhal_long_sim`).
+    /// with its short areas; and grbl's output of the bracket, whose change
+    /// by `M0` grblHAL's own post does not write (grbl's other lines are
+    /// those of grblHAL's output, and all of them run on grbl).
     #[test]
     #[ignore = "needs the grblHAL simulator: ctest core.cam_grblhal_sim"]
     fn grblhal_takes_every_line_and_follows_the_path() {
@@ -1804,14 +1827,22 @@ mod grblhal_sim {
         let all = cases(&SHORT)
             .into_iter()
             .map(|c| {
-                let ids = if in_the_long_run(&c) {
-                    &["grblhal"][..]
-                } else {
+                let ids = if c.name == "bracket" {
                     &["grblhal", "grbl"][..]
+                } else {
+                    &["grblhal"][..]
                 };
                 (c, ids)
             })
             .chain([
+                (
+                    with_a_dwell("bracket with a spin-up dwell", bracket()),
+                    &["grblhal"][..],
+                ),
+                (
+                    from_a_rack("bracket from a rack, parked", bracket()),
+                    &["grblhal"][..],
+                ),
                 (mist, &["grblhal"][..]),
                 (canned_many_ways(&SHORT), &["grblhal"][..]),
             ])
@@ -1823,9 +1854,9 @@ mod grblhal_sim {
     #[ignore = "needs the grblHAL simulator: ctest core.cam_grblhal_sim"]
     fn grblhal_ends_above_the_part_by_the_last_tool_s_length() {
         let Some(sim) = sim() else { return };
-        let mut c = case("plate with the length offset", plate());
+        let mut c = case("bracket with the length offset", bracket());
         c.settings.tool_length_offset = Some(true);
-        let what = "grblhal, plate with the length offset";
+        let what = "grblhal, bracket with the length offset";
         let run = run(&sim, "length", what, &post_case(&c, "grblhal"));
         check_lines(&run, what).unwrap();
         // grblHAL reports the machine position: the work position plus the
@@ -1939,33 +1970,23 @@ mod grblhal_sim {
 // grblHAL's long programs (mitcad#6058).
 
 mod grblhal_long_sim {
-    use super::grblhal_sim::{check_all, in_the_long_run, sim};
+    use super::grblhal_sim::{check_all, sim};
     use super::*;
 
     /// What `core.cam_grblhal_sim` leaves out for its length: the plate of
     /// many ways at its full size in grblHAL's output, in millimetres, in
-    /// inches and with the canned cycles, and grbl's output of the plate in
-    /// inches, with a spin-up dwell and from a rack. (grbl's output of the
-    /// plate of many ways runs on grbl only: streamed a line at a time it
-    /// takes minutes here.)
+    /// inches and with the canned cycles.
     #[test]
     #[ignore = "needs the grblHAL simulator: ctest core.cam_grblhal_long_sim"]
     fn grblhal_takes_every_line_of_the_long_programs() {
         let Some(sim) = sim() else { return };
         let all: Vec<(Case, &[&str])> = cases(&FULL)
             .into_iter()
-            .filter(in_the_long_run)
-            .map(|c| {
-                let ids = if c.name.starts_with(MANY_WAYS) {
-                    &["grblhal"][..]
-                } else {
-                    &["grbl"][..]
-                };
-                (c, ids)
-            })
-            .chain([(canned_many_ways(&FULL), &["grblhal"][..])])
+            .filter(|c| c.name.starts_with(MANY_WAYS))
+            .chain([canned_many_ways(&FULL)])
+            .map(|c| (c, &["grblhal"][..]))
             .collect();
-        assert_eq!(all.len(), 6);
+        assert_eq!(all.len(), 3);
         check_all(&sim, "long", all);
     }
 }

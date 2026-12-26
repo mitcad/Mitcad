@@ -194,6 +194,7 @@ fn references_to_the_pieces_the_strokes_cut_extrude_the_whole_letters() {
         .iter()
         .flat_map(|n| n["places"].as_array().into_iter().flatten())
         .collect();
+    assert!(!places.is_empty(), "{entry}");
     assert!(
         places.iter().all(|p| p["kind"] == json!("region")),
         "{entry}"

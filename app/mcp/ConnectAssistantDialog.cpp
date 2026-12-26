@@ -53,6 +53,7 @@
 
 #include "AgentFolders.hpp"
 #include "LocalEndpoint.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
 #include "../framework/Icons.hpp"
@@ -670,6 +671,9 @@ void ConnectAssistantDialog::resizeEvent(QResizeEvent* event) {
 }
 
 void ConnectAssistantDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) return;
   // The main window: the dialog's parent, or the window above Preferences
   // when the dialog was opened from there.
@@ -904,7 +908,7 @@ void ConnectAssistantDialog::refreshConnection() {
   QStringList elsewhere;
   for (const Endpoint& endpoint : endpoints) {
     if (endpoint.pid == QCoreApplication::applicationPid()) continue;
-    if (!endpoint.agents.isEmpty()) verifyWindow(endpoint.instance, endpoint.port, endpoint.token);
+    if (!endpoint.agents.isEmpty()) verifyWindow(endpoint);
     if (m_verifiedWindows.value(endpoint.instance) != endpoint.token) continue;
     QStringList names;
     for (const QString& agent : endpoint.agents) {
@@ -926,10 +930,17 @@ void ConnectAssistantDialog::refreshConnection() {
   // The extension installed in Claude Desktop but not connected to any
   // window (mitcad#1288): Claude Desktop's to start again, not to install
   // again; its installation's line is done as well.
+  // A client of the chosen assistant was let go while idle (mitcad#6605):
+  // it connects again by itself, so no line says how to reconnect it.
+  // (Other's line gives the configuration, no such advice.)
+  const QStringList releasedLabels = m_host.releasedClients ? m_host.releasedClients() : QStringList();
+  const bool released = selected != AssistantClient::Other && mine.isEmpty() && elsewhere.isEmpty() &&
+      std::any_of(releasedLabels.cbegin(), releasedLabels.cend(),
+                  [selected](const QString& label) { return assistantLabelMatches(selected, label); });
   const bool desktopIdle = selected == AssistantClient::ClaudeDesktop && desktopExtensions && mine.isEmpty() &&
-      elsewhere.isEmpty() && !m_desktopNotFound && m_process == nullptr && !m_result->property("setupError").toBool() &&
+      elsewhere.isEmpty() && !released && !m_desktopNotFound && m_process == nullptr && !m_result->property("setupError").toBool() &&
       !assistantClientBlocked(selected) && desktopExtensionInstalled();
-  if (desktopIdle && !m_bundleSaved.isEmpty()) {
+  if ((desktopIdle || released) && !m_bundleSaved.isEmpty()) {
     m_bundleSaved.clear();
     clearMessage();
   }
@@ -991,6 +1002,9 @@ void ConnectAssistantDialog::refreshConnection() {
   } else if (!elsewhere.isEmpty()) {
     state = QStringLiteral("connected-elsewhere");
     text = tr("✓ Connected: %1").arg(elsewhere.join(QStringLiteral("; ")));
+  } else if (released) {
+    state = QStringLiteral("released");
+    text = tr("%1 is idle and connects again by itself when it uses MitCad").arg(name);
   } else if (selected == AssistantClient::Other) {
     state = QStringLiteral("manual");
     text = m_copied ? tr("Copied. Paste it into your assistant's settings")
@@ -1123,7 +1137,9 @@ void ConnectAssistantDialog::refit() {
   if (fittedHeight < height()) resize(width(), fittedHeight);
 }
 
-void ConnectAssistantDialog::verifyWindow(const QString& instance, quint16 port, const QString& token) {
+void ConnectAssistantDialog::verifyWindow(const Endpoint& endpoint) {
+  const QString instance = endpoint.instance;
+  const QString token = endpoint.token;
   const qint64 now = QDateTime::currentMSecsSinceEpoch();
   if (m_windowChecking.contains(instance) || now - m_windowChecked.value(instance) < 1000) return;
   m_windowChecking.insert(instance);
@@ -1141,11 +1157,9 @@ void ConnectAssistantDialog::verifyWindow(const QString& instance, quint16 port,
     socket->deleteLater();
     if (before != m_verifiedWindows.value(instance)) refreshConnection();
   };
-  connect(socket, &QTcpSocket::connected, this, [socket, token] {
-    Endpoint endpoint;
-    endpoint.token = token;
-    socket->write(encodeAuth(endpoint));
-  });
+  // A probe: it takes no client's place there (mitcad#6605).
+  connect(socket, &QTcpSocket::connected, this,
+          [socket, probe = encodeProbe(endpoint)] { socket->write(probe); });
   connect(socket, &QTcpSocket::readyRead, this, [socket, finished] {
     if (socket->canReadLine()) {
       const auto answer = QJsonDocument::fromJson(socket->readLine(1024)).object();
@@ -1155,7 +1169,7 @@ void ConnectAssistantDialog::verifyWindow(const QString& instance, quint16 port,
   connect(socket, &QTcpSocket::disconnected, this, [finished] { finished(false); });
   connect(socket, &QTcpSocket::errorOccurred, this, [finished](QAbstractSocket::SocketError) { finished(false); });
   QTimer::singleShot(800, socket, [finished] { finished(false); });
-  socket->connectToHost(QStringLiteral("127.0.0.1"), port);
+  socket->connectToHost(QStringLiteral("127.0.0.1"), endpoint.port);
 }
 
 void ConnectAssistantDialog::refreshWindows() {

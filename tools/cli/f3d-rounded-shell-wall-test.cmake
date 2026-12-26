@@ -37,11 +37,16 @@ cmake_minimum_required(VERSION 3.24)
 # the component insert (no geometry) skipped.
 #
 # Another 110 s went to the import trace's own cut of the final wall by the
-# stored one: its 4 s limit did not stop the geometry kernel's boolean, and
-# from mitcad#6053 to mitcad#6181 the test left the cut out. A boolean is now
-# given up once it is to stop, so the cut runs here as in every traced
-# import: the trace tells its pieces or that it was stopped, and the final
-# bodies' comparison with it ends within a minute.
+# stored one: its 4 s limit did not stop the geometry kernel's boolean. Since
+# mitcad#6181 a boolean is given up once it is to stop, but this cut always
+# ran to the end of its time and then on beside the comparison, 15 to 20 s of
+# a loaded check for no piece told. The import now measures the bodies first
+# and cuts none that lie within 0.01 mm of each other, as these walls do
+# (0.006 mm; mitcad#6589): the trace says so, and the final bodies' comparison
+# ends within a minute. That a cut stops at its time is tested by
+# cli.f3d_rounded_shell_wall_cut (the kernel's own cut of these walls),
+# core.bridge (test_booleans_given_up) and mitcad-import-replay's
+# trace_cut_tests.
 # The two walls are written (MITCAD_IMPORT_DUMP_FINAL) for cli.f3d_rounded_shell_wall_cut,
 # which runs that cut on them and prints the step it runs on in.
 #
@@ -140,20 +145,21 @@ if(NOT fillet MATCHES "Fillet6" OR NOT fillet MATCHES " fallback ")
   string(APPEND failed "\n  Fillet6 (expected a fallback until mitcad#5055): ${fillet}")
 endif()
 
-# The trace's cut of the final wall by the stored one (mitcad#6181): made,
-# with its pieces or the words that its time stopped it, and the comparison
-# of the design's final bodies (the last one of the trace), where it runs,
-# within a minute on the trace's clock. It took 115 s when the cut ran on.
+# The trace's cut of the final wall by the stored one: not made, as the two
+# were measured to lie within 0.01 mm of each other, in the trace's words
+# (mitcad#6589), and the comparison of the design's final bodies (the last one
+# of the trace) within a minute on the trace's clock (mitcad#6181). It took
+# 115 s when the cut ran on.
 file(STRINGS "${trace}" cuts ENCODING UTF-8 REGEX "^import: F[0-9]+[.]b[0-9]+: material only in ")
 string(REPLACE ";" "," cuts "${cuts}")
 string(FIND "${cuts}" "import: F" last_cut REVERSE)
 if(last_cut EQUAL -1)
-  string(APPEND failed "\n  the trace has no cut of the final wall by the stored one")
+  string(APPEND failed "\n  the trace does not say whether it cut the final wall by the stored one")
 else()
   string(SUBSTRING "${cuts}" ${last_cut} 600 cut)
   message("${label}: ${cut}")
-  if(NOT cut MATCHES "material only in the replay (\\[|not known: the cut was stopped after 4 s)")
-    string(APPEND failed "\n  the trace's cut of the final wall was not made: ${cut}")
+  if(NOT cut MATCHES "not known: the bodies' surfaces lie within 0\\.00[0-9]+ mm of each other")
+    string(APPEND failed "\n  the final wall was not measured to lie within 0.01 mm of the stored one (mitcad#6589): ${cut}")
   endif()
 endif()
 file(STRINGS "${trace}" compared ENCODING UTF-8
@@ -165,8 +171,13 @@ if(NOT compare_from MATCHES "^[0-9]+$" OR NOT compare_to MATCHES "^[0-9]+$")
 else()
   math(EXPR compare_seconds "${compare_to} - ${compare_from}")
   message("${label}: the final bodies compared in ${compare_seconds} s")
-  if(compare_seconds GREATER 60)
-    string(APPEND failed "\n  the final bodies' comparison took ${compare_seconds} s (at most 60): the trace's cut ran on past its 4 s")
+  # (On a slower machine MITCAD_TEST_TIME_SCALE, a whole number, lengthens it.)
+  set(compare_limit 60)
+  if("$ENV{MITCAD_TEST_TIME_SCALE}" MATCHES "^[1-9][0-9]*$")
+    math(EXPR compare_limit "${compare_limit} * $ENV{MITCAD_TEST_TIME_SCALE}")
+  endif()
+  if(compare_seconds GREATER compare_limit)
+    string(APPEND failed "\n  the final bodies' comparison took ${compare_seconds} s (at most ${compare_limit})")
   endif()
 endif()
 

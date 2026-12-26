@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands app/sketch core/model
+# check-all sources: app/commands app/sketch core/model core/model-commands core/model-leaves core/model-cam
 # QR codes in sketches (mitcad#473) through the real UI: QR Code adds a
 # code of "https://mitcad.org" (level M: 326 dark modules) with 1 mm
 # modules; Extrude takes the whole code at once and makes its modules a

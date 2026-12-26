@@ -2648,11 +2648,6 @@ pub(crate) trait FramesCrateOps<K: Kernel> {
         count: Option<u32>,
         warnings: &mut Vec<String>,
     ) -> Result<usize, ModelError>;
-
-    /// Takes back the steps after the first `depth`, none kept for redo: a
-    /// command of several steps that is cancelled in a later one leaves the
-    /// design as it was (mitcad#6088).
-    fn take_back(&mut self, depth: usize);
 }
 
 impl<K: Kernel> FramesCrateOps<K> for Document<K> {
@@ -3953,39 +3948,40 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
             Some(_) => format!("Edit {}", first.name),
             None => format!("Place {} frame {}", first.kind.as_str(), first.name),
         };
-        let depth = self.undo_depth();
-        let made = self.apply(|state| {
-            for removal in &removals {
-                apply_remove(state, removal)?;
-            }
-            let mut made: Vec<MadeFrame> = Vec::new();
-            for plan in &plans {
-                let first = made.first().map(|m| m.lead);
-                made.push(apply_frame(state, plan, active, first)?);
-            }
-            Ok((label.clone(), made))
-        })?;
-        // The fasteners, each frame's anew, in its own component
-        // (mitcad#522): their joints with its members there.
-        let mut warnings: Vec<String> = plans.iter().flat_map(|p| p.warnings.clone()).collect();
-        warnings.extend(kept_back);
-        let mut fasteners = 0;
-        for (plan, m) in plans.iter().zip(&made) {
-            if let Some(part) = &plan.def.fastener {
-                let before = self.set_build_host_override(m.component);
-                let fastened =
-                    self.fasten_frame(m.lead, part, plan.def.fastener_count, &mut warnings);
-                self.set_build_host_override(before);
-                match fastened {
-                    Ok(n) => fasteners += n,
-                    Err(e) => {
-                        self.take_back(depth);
-                        return Err(e);
+        // Refused or cancelled in a later step (mitcad#6088), it leaves the
+        // design as it was.
+        let (made, mut warnings, fasteners) =
+            self.all_or_nothing(|doc| -> Result<_, ModelError> {
+                let depth = doc.undo_depth();
+                let made = doc.apply(|state| {
+                    for removal in &removals {
+                        apply_remove(state, removal)?;
+                    }
+                    let mut made: Vec<MadeFrame> = Vec::new();
+                    for plan in &plans {
+                        let first = made.first().map(|m| m.lead);
+                        made.push(apply_frame(state, plan, active, first)?);
+                    }
+                    Ok((label.clone(), made))
+                })?;
+                // The fasteners, each frame's anew, in its own component
+                // (mitcad#522): their joints with its members there.
+                let mut warnings: Vec<String> =
+                    plans.iter().flat_map(|p| p.warnings.clone()).collect();
+                warnings.extend(kept_back);
+                let mut fasteners = 0;
+                for (plan, m) in plans.iter().zip(&made) {
+                    if let Some(part) = &plan.def.fastener {
+                        let before = doc.set_build_host_override(m.component);
+                        let fastened =
+                            doc.fasten_frame(m.lead, part, plan.def.fastener_count, &mut warnings);
+                        doc.set_build_host_override(before);
+                        fasteners += fastened?;
                     }
                 }
-            }
-        }
-        self.merge_undo(depth, &label);
+                doc.merge_undo(depth, &label);
+                Ok((made, warnings, fasteners))
+            })?;
         let (lead, members, component) = (made[0].lead, made[0].members.clone(), made[0].component);
         let mut seen = BTreeSet::new();
         warnings.retain(|w| seen.insert(w.clone()));
@@ -4077,18 +4073,6 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
             n => warnings.push(format!("and {n} more fastener warnings")),
         }
         Ok(done)
-    }
-
-    fn take_back(&mut self, depth: usize) {
-        // Without the monitor: it is cancelled and would stop this too.
-        let monitor = self.monitor().cloned();
-        self.set_monitor(None);
-        while self.undo_depth() > depth {
-            if !matches!(self.try_undo_dropping(), Ok(Some(_))) {
-                break;
-            }
-        }
-        self.set_monitor(monitor);
     }
 }
 

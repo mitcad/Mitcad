@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::datum::SurfaceGeometry;
-use mitcad_model::test_support::block;
+use mitcad_model::test_support::{
+    block, cancelled_leaves_redo, fails_and_leaves_redo, undo_a_step,
+};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -386,19 +388,27 @@ fn a_layer_that_fails_leaves_nothing_of_the_file() {
     let (dir, path) = plate(&text, "dxf-layer-fails");
     let mut doc = Document::new(MockKernel::default());
     command(&mut doc, json!({"cmd": "sketch.create", "name": "Before"}));
-    let depth = doc.undo_depth();
-    let before = query(&doc, json!({"query": "document"}));
-    let said = refused(
-        &mut doc,
-        import(&path, &["Outline", "Notes", "Bad"], [0.0, 0.0]),
-    );
+    undo_a_step(&mut doc);
+    // The sketches made before it go again: the design and Undo are as
+    // before, and Redo offers the step the user had undone (mitcad#6786).
+    let import = import(&path, &["Outline", "Notes", "Bad"], [0.0, 0.0]).to_string();
+    let said = fails_and_leaves_redo(&mut doc, |doc| doc.command(&import));
     assert!(said.contains("Bad"), "{said}");
     assert!(said.contains("no sketch"), "{said}");
-    // The sketches made before it went again, with nothing to redo.
     assert_eq!(names(&doc), ["Before"]);
-    assert_eq!(doc.undo_depth(), depth);
-    let after = query(&doc, json!({"query": "document"}));
-    assert_eq!(after["undo"], before["undo"]);
-    assert_eq!(after["redo"], Value::Null);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Cancelled in its first layer and in its second: the sketches go, though
+/// the monitor that cancelled the command is still cancelled (mitcad#6786).
+#[test]
+fn an_import_of_layers_that_is_cancelled_leaves_redo() {
+    let (dir, path) = plate(LAYERED, "dxf-layer-cancelled");
+    let import = import(&path, &["Outline", "Notes"], [0.0, 0.0]).to_string();
+    cancelled_leaves_redo(
+        4,
+        || Document::new(MockKernel::default()),
+        |doc| doc.command(&import),
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

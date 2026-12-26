@@ -15,7 +15,6 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
-#include <BRepBndLib.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -48,6 +47,7 @@
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/tool.hpp"
+#include "mitcad/geometry/trimmed_box.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "space_map.hpp"
 #include "util.hpp"
@@ -153,10 +153,11 @@ WrapFrame frame_of(const WrapBodySpec& spec) {
 }
 
 WrapExtent extent_of(const Shape& body, const WrapFrame& f) {
-  Bnd_Box box;
-  // The tight box of the faces in the wrap's frame: the shape placed there
-  // by a location (its B-rep shared, nothing written).
-  BRepBndLib::AddOptimal(body.occt().Moved(TopLoc_Location(f.to_local())), box, false, false);
+  // The tight box of the trimmed faces in the wrap's frame: the shape placed
+  // there by a location (its B-rep shared, nothing written). Not OCCT's
+  // optimal box of the whole shape, which searches every curved face's
+  // surface one after another (mitcad#6594).
+  const Bnd_Box box = trimmed_box(body.occt().Moved(TopLoc_Location(f.to_local())));
   if (box.IsVoid()) {
     throw std::invalid_argument("the body to wrap is empty");
   }

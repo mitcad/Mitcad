@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! `model_import` (mitcad#4405, docs/mcp.md): a mesh or CAD file read into
-//! the design with `import_file`. The call is checked by
+//! the design with `import_file` (`.par`, `.psm` and `.asm` files with
+//! `import_par`, mitcad#6766). The call is checked by
 //! `mitcad_mcp::model_import`; a path by the server's folders (headless:
 //! the workspace here; live: the application's folders for designs,
 //! `app/MainWindowMcp.cpp`). Bytes sent inline are written to a private

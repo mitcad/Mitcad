@@ -4,7 +4,9 @@
 // (`simulation_results`' `printed.optimised`) and a running solve's progress
 // (`infill`) say, for the Results panel, the legend, the status line and the
 // log lines the UI tests read. Densities are in percent, as the model gives
-// them. Plain Qt; read by the unit test infill_results.
+// them. What a person reads keeps a number and its unit together with a
+// no-break space (withUnit); a log line has ordinary spaces. Plain Qt; read
+// by the unit test infill_results.
 #pragma once
 
 #include <vector>
@@ -43,8 +45,9 @@ QStringList infillComparisonLines(const QJsonObject& optimised);
 // comparison and the counts tried. Empty without an optimized infill.
 QString infillNote(const QJsonObject& optimised);
 
-// A solve's progress: "infill with 3 wall loops (2 of 3), iteration 12".
-QString infillProgressText(const QJsonObject& infill);
+// The status line of a running solve, of its progress' `infill`: "Solving
+// PrintStrength1: infill with 3 wall loops (2 of 3), iteration 12".
+QString infillSolvingText(const QString& study, const QJsonObject& infill);
 
 // "Simulation infill of PrintStrength1: 3 wall loops, zones 15 38 70 %,
 // stiffness gain 0.18, tried 2 3 4, lower safety none": the log line the UI

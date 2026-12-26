@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/projects app/files/MainWindowVersions.cpp app/files/RemoteController.cpp
 # check-all sources: app/files/MainWindowDesignCopy.cpp core/model/src/document/link_copies.rs
-# check-all sources: core/model/src/file core/model/src/document/link_updates.rs core/vcs core/ffi/src/vcs.rs tools/cli
+# check-all sources: core/model/src/file core/model-leaves/src/file core/model/src/document/link_updates.rs core/vcs core/ffi/src/vcs.rs tools/cli
 # Duplicate Design… of the Projects panel (mitcad#6254, cloud report #2375)
 # through the real UI: an assembly with a linked component in a project
 # whose remote is a bare repository in a folder (no network), and a second,
@@ -19,7 +19,8 @@
 #      band, with Show hints in the message band off; Copy into the Project
 #      and Link, a design linked through another one comes along too, all in
 #      one version, every link followed there and the originals unchanged.
-#   4. Another Folder…: a folder without a project, asked the same.
+#   4. Another Folder…: a folder without a project, asked the same; the
+#      button is Copy into the Parts Folder and Link (mitcad#6509).
 #   5. The copy opened from the panel: its link is followed. Version
 #      History's Save Copy As into another folder keeps the link too, and
 #      into the other project it asks the same.
@@ -108,8 +109,8 @@ into_yard() {
 
 # expect_asked title designs: the question about the linked designs outside.
 expect_asked() {
-  ui_expect_new "$1 outside the project: $2 (project); choices Copy into the Project and Link | Keep Saved Bodies | Cancel" \
-    "asked about the linked designs" 20
+  ui_expect_new "$1 outside the project: $2 (project); choices Copy into the Project and Link | Keep Saved Bodies | Cancel; icon question" \
+    "a question about the linked designs" 20
   ui_focus_dialog "^$1\$"
 }
 
@@ -162,7 +163,7 @@ echo "--- 1. The menu entry; Cancel writes nothing"
 before=$(git -C "$SHOP" rev-parse HEAD)
 ui_mark
 ui_step "right-click the assembly"       ui_click_logged "Projects row Shop/assembly.mitcad" 3
-ui_expect_new "Context menu: Open | Rename | Duplicate Design... | Delete | Version History... |" "after Rename"
+ui_expect_new "Context menu: Open | Rename | Duplicate Design... | Move to Project... | Delete | Version History... |" "after Rename"
 ui_step "duplicate design"               ui_menu_choose "Duplicate Design..."
 ui_expect_new "Project picker target $REMOTE/assembly 2.mitcad: free" "its own folder, the free name proposed" 20
 ui_focus_dialog '^Duplicate Design$'
@@ -256,7 +257,8 @@ duplicate assembly "assembly 2"
 ui_step "another folder (Alt+A)"         ui_key alt+a
 ui_expect_new "Project picker Duplicate Design: another folder" "the file dialog instead"
 ui_step "a folder without a project"     ui_type_path "Duplicate Design" "$LOOSE/taken along.mitcad"
-ui_expect_new "Duplicate Design outside the project: 1 designs: bracket.mitcad (" "asked there too" 20
+ui_expect_new "Duplicate Design outside the project: 1 designs: bracket.mitcad (folder); choices Copy into the Parts Folder and Link | Keep Saved Bodies | Cancel; icon question" \
+  "asked there too, the button names the parts folder" 20
 ui_focus_dialog '^Duplicate Design$'
 ui_step "copy and link (Enter)"          ui_key Return
 ui_focus_main

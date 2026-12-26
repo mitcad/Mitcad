@@ -23,7 +23,8 @@ use super::mapping::map_params;
 use super::path::{self, SketchCurves};
 use super::pattern::none;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::datum::Vec3;
 use crate::exchange::BodyKind;
@@ -104,6 +105,14 @@ impl FeatureInfo for TrimSurfaceDef {
             return Err("a keep point is not finite".to_owned());
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

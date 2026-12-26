@@ -11,6 +11,22 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FeatureUid(pub u64);
 
+impl FeatureUid {
+    /// Stands for a feature a replaced component had and its replacement
+    /// does not, where a reference has no place for a face or a body to
+    /// mark (Replace Component, mitcad#6583: the pattern a pattern of
+    /// components follows), so that the feature that names it stays and
+    /// fails until it is given another. No feature has it: it is in the
+    /// reserve of ids ([`ID_RESERVE`]), and it reads back from a file.
+    pub const MISSING: Self = Self(u64::MAX - 1);
+
+    /// Whether it stands for a feature a replacement does not have
+    /// ([`FeatureUid::MISSING`]).
+    pub fn is_missing(self) -> bool {
+        self == Self::MISSING
+    }
+}
+
 /// A body: the feature that created it and its number among the bodies that
 /// feature created, written `F7.b0`. Its display name (`Body1`) is separate
 /// and editable.
@@ -386,6 +402,16 @@ mod tests {
         }
         assert!(!BodyUid::new(FeatureUid(9), 0).is_missing());
         assert!(!BodyUid::new(FeatureUid(9), u32::MAX).is_missing());
+    }
+
+    #[test]
+    fn a_missing_feature_reads_back_and_is_no_feature_of_a_design() {
+        // mitcad#6583: the pattern a replacement does not have.
+        let missing = FeatureUid::MISSING;
+        assert!(missing.is_missing());
+        assert_eq!(missing.to_string().parse(), Ok(missing));
+        assert!(!leaves_reserve(missing.0));
+        assert!(!FeatureUid(LARGEST_U64_ID).is_missing());
     }
 
     #[test]

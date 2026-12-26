@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch/SketchController.cpp app/commands/SketchCommands.cpp app/MainWindow.cpp
-# check-all sources: core/sketch core/model/src/document/sketch_explode_text.rs tools/cli
+# check-all sources: core/sketch core/model-commands/src/document/sketch_explode_text.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-explode-text.mitcad-ui tools/ui-scripts/sketch-explode-text.json
 # Explode Text (mitcad#2163) in the Qt frontend on macOS: the shared steps
 # tools/ui-scripts/sketch-explode-text.mitcad-ui on the design mitcad-cli

@@ -88,6 +88,7 @@
 #include <QKeySequence>
 #include <QLineF>
 #include <QList>
+#include <QMap>
 #include <QPair>
 #include <QPoint>
 #include <QPointF>
@@ -188,6 +189,25 @@ public:
   // the editor only ends. False when the model refuses the block: the editor
   // stays on, the reason in the status bar.
   [[nodiscard]] bool keepTitleBlock();
+  // Before Undo (`back`) or Redo runs (mitcad#6420): the step may take the
+  // sheet whose title block is being edited away, or its whole drawing.
+  // Changes are then asked about as in mayDropTitleBlock, and false means
+  // the step is not to run; without changes the editor ends. With `ask`
+  // false nobody is asked: false when there are changes. A sheet that only
+  // gets another place keeps its editor (stepDone).
+  [[nodiscard]] bool beforeHistoryStep(bool back, bool ask = true);
+  // The same before a model command of an AI assistant, which asks nobody:
+  // Undo and Redo, the drawing or the sheet deleted, sheets added, moved or
+  // deleted before it.
+  [[nodiscard]] bool beforeAgentCommand(const QJsonObject& command);
+  // The step or the command has run (`ran`) or was refused, the sheet not
+  // yet drawn again: the editor follows its sheet to its new place.
+  void stepDone(bool ran);
+  // Before the window's Undo or Redo (mitcad#6791): a drafting command
+  // running on the command line ends as Esc ends it, what it did staying as
+  // one step, so that Undo takes back whole commands and the line shows no
+  // prompt of a command the changed drawing has ended.
+  void endDraftCommandForStep();
   // Closed without a question: the drawing or its design is gone.
   void closeDrawing();
   bool isOpen() const { return !m_drawing.isEmpty(); }
@@ -228,6 +248,30 @@ public:
   // finished: Sketch1" and "Drawing sketch cancelled: Sketch1".
   void editDrawingSketch(const QString& drawing, int sheet, int view, int sketch);
   void finishDrawingSketch();
+  // The sheet of the open drawing sketch left (mitcad#6318: another sheet
+  // or the Model tab shown, its sheet deleted): finished first, as the 3D
+  // view finishes an open sketch when it is left, its edits kept as one
+  // undo step. `why` for the log: "Drawing sketch left for another sheet:
+  // Sketch1". Nothing while no sketch is open.
+  void leaveOpenSketch(const QString& why);
+  // Starts one of the drawing's own tools (mitcad#6819: Base View, Text,
+  // Center Mark, …; not the sketch's own, isSketchTool). While the Design
+  // sketch editor has the sheet's clicks, the open sketch is finished
+  // first, once the model is idle: the tool gets the clicks, and what it
+  // makes is a step of its own that Cancel Sketch does not take back.
+  // `tool` its name for leaveOpenSketch's log. At once with no sketch open.
+  void afterOpenSketch(const QString& tool, std::function<void()> start);
+  // Before the window runs model commands (mitcad#6820,
+  // MainWindow::finishSheetSketchFor): an edit that is not the open
+  // sketch's (a revision added, a view turned, Sheet…) finishes the sketch
+  // first, so that it is a step of its own: Cancel Sketch does not take it
+  // back, Finish Sketch does not merge it.
+  void beforeCommands(const QJsonArray& commands);
+  // The undo depth while a drawing sketch is open here, else -1; and what a
+  // command that ran from that depth did to it (SketchSession::stepMade,
+  // stepRedone), so that only the sketch's own steps are taken back.
+  int sketchUndoDepth() const;
+  void sketchStepDone(const QString& cmd, int before);
   void cancelDrawingSketch();
   // The Design sketch editor on the sheet (mitcad#5845, DrawingSketchEditor.hpp),
   // which the window opens for the open drawing sketch: the sheet it draws
@@ -235,7 +279,11 @@ public:
   // is open, and whether it is open with what paints its overlay. While it
   // is open the drawing's own overlays of the sketch take no clicks and
   // draw only its curves and points: the editor draws its constraints and
-  // dimensions and takes the sheet's clicks.
+  // dimensions and takes the sheet's clicks, unless one of the drawing's
+  // sketch tools (Line Type, Hide, Hatch Fill, Delete Sketch Item) is on
+  // (mitcad#6816), which endSketchTool ends as the editor's own tool or
+  // command starts.
+  void endSketchTool();
   DrawingSheetView* sheetWidget() const { return m_sheetView; }
   QWidget* sketchPaletteColumn() const { return m_sketchPaletteColumn; }
   void setSketchEditor(bool open, std::function<void(QPainter&)> paint = {});
@@ -385,12 +433,12 @@ public:
   void addBarAction(QAction* action);
   // The places logged again (the ribbon's moved), when they changed.
   void logPlaces();
-  // The Model tab's ribbon (mitcad#5348, DrawingWorkspaceRibbon.cpp): its
-  // DRAFTING tab while the model space is shown (modelSpaceChanged). A
-  // button starts its drafting command on the command line as the command
-  // typed does (`command` its id, "line"): a command running ends first,
-  // the keys go to the command line. Logs "Drafting command from the
-  // toolbar: line".
+  // The ribbon's DRAFTING tab (mitcad#5348, DrawingWorkspaceRibbon.cpp):
+  // alone while the model space is shown (modelSpaceChanged), beside
+  // DRAWING on a sheet (mitcad#6208). A button starts its drafting command
+  // on the command line as the command typed does (`command` its id,
+  // "line"): a command running and a tool of the sheet end first, the keys
+  // go to the command line. Logs "Drafting command from the toolbar: line".
   bool modelSpaceShown() const { return isOpen() && m_modelShown; }
   // `option` (mitcad#5926): an option of the command's first step given
   // after it, as typed ("horizontal" after "geometric_constraint").
@@ -586,7 +634,8 @@ private:
   // The sheet panel's Drawing settings after Decimals, Text Height and
   // Standard (mitcad#3466): Center Line Pattern, Center Line Reach,
   // Section Letter Gap, New Sections Only Along the Line and Show
-  // Dimension Drag Box.
+  // Dimension Drag Box; the grid, Line Widths and New Dimension Color
+  // (mitcad#6704) after them.
   void fillDrawingSettings();
   // The unit Drawing settings' paper lengths are shown and typed in
   // (mitcad#4580): the drawing's Paper Units, else the shown sheet's Units,
@@ -697,8 +746,25 @@ private:
   // tool menu over <words>", "Drawing tool menu: Center | Tangent Near | …"
   // ("(disabled)" after an entry that cannot be chosen) and "Drawing tool
   // menu chose <center|near|far>: <words>".
+  // Since mitcad#6962 also while Re-attach of a dimension asks one of the
+  // two picks it measures between (reattachAsksMeasured): the choice is
+  // taken as Re-attach's click (takeReattachPick), logged "Drawing
+  // Re-attach tool menu …".
   bool openTangentMenu(int view, const QPointF& at, const QPoint& global);
-  void chooseTangent(const QString& side, int view, QPointF at, bool placing);
+  void chooseTangent(const QString& side, int view, QPointF at);
+  // What the two right-click menus of the Dimension tool and of Re-attach
+  // share (mitcad#6962): the start of their log lines; whether the tool or
+  // Re-attach still waits as it did when this was asked (its pick, the
+  // placing); and the menu itself, `choices`, a separator and Cancel
+  // (escape), each run after the menu has closed.
+  struct ToolMenuEntry {
+    QString text;
+    bool enabled = true;
+    std::function<void()> choose;
+  };
+  QString toolMenuLog() const;
+  std::function<bool()> toolMenuStands() const;
+  void showToolMenu(const QList<ToolMenuEntry>& choices, const QPoint& global);
   // The Dimension tool's Type Tangent Near and Tangent Far (mitcad#5674,
   // GitHub mitcad/Mitcad#1771, DrawingTangentMenu.cpp): the second click
   // takes the round there as its near or far tangent point against the
@@ -723,6 +789,8 @@ private:
   // placing goes on. False elsewhere. Logged "Drawing tool menu: Parallel
   // to Edge | Perpendicular to Edge | Cancel", "Drawing tool menu chose
   // <along>".
+  // Re-attach (mitcad#6962), which places nothing: while it asks one of the
+  // two picks, on their view; the choice is chooseReattachDirection.
   bool openDirectionMenu(int view, const QPointF& at, const QPoint& global);
   void chooseDirection(const QString& along);
   // The tool's options as its picks take them: the active tool's own, with
@@ -937,6 +1005,9 @@ private:
   // Parallel to Edge and Perpendicular to Edge (mitcad#5674) three: the
   // third its edge that sets the direction (its own `reference`, if any).
   void resetReattachPicks();
+  // m_reattachPicks cut or filled (null) to `count` measured picks, then
+  // the edge of Parallel to Edge or Perpendicular to Edge.
+  void fitReattachPicks(qsizetype count);
   // Re-attach with the Type Tangent Near or Tangent Far (mitcad#5674): the
   // side its second click takes ("near", "far"), else empty.
   QString reattachTangentSide() const;
@@ -949,6 +1020,24 @@ private:
   // its tangent point when it is the round. False: refused, the status bar
   // says why.
   bool reattachTangentAnswer(int view, QPointF at, const QString& side, QJsonObject& answer);
+  // The right-click menus of Re-attach (mitcad#6962, DrawingTangentMenu.cpp):
+  // whether it asks one of the picks a distance is measured between; the
+  // other of them once it is clicked or kept (null: not yet, or not shown);
+  // `from` and `from_edge` of it for a tangent point; a kept pick's place
+  // noted for them; and the direction chosen: its Type (the panel shows it),
+  // the picks made kept, the edge that sets the direction asked last.
+  bool reattachAsksMeasured() const;
+  QJsonValue reattachOther() const;
+  void addReattachFrom(QJsonObject& query);
+  void noteReattachKept(int index);
+  void chooseReattachDirection(const QString& along);
+  // A `drawing_pick` answer with a pick on `view` taken for the pick asked,
+  // by a click or the menu: marked, the next one asked.
+  void takeReattachPick(const QJsonObject& answer, int view);
+  // The marks of the picks made (clicked or kept, m_reattachMade) and of
+  // the one asked, on the sheet until Re-attach ends (mitcad#6962). Logged
+  // "Drawing Re-attach marks: made 1, 2, asked 3".
+  void showReattachMarks();
   // Where the pick asked first is (`at`) and its straight edge's ends, for
   // the second's `from` and `from_edge`, from a `drawing_pick` answer.
   void noteReattachFirst(const QJsonObject& answer);
@@ -1222,6 +1311,11 @@ private:
   // Done (`keep`: edit_drawing_title_block, the editor staying on when the
   // model refuses it) or Cancel; false when the model refused.
   bool finishTitleBlock(bool keep);
+  // The warning before changes of the title block being edited are lost:
+  // `lost` says with what and what does not bring them back, `logged` the
+  // same for the log. True without changes, the editor then still on, and
+  // for Discard Changes, which ends it.
+  bool askTitleBlock(const QString& lost, const QString& logged);
   // The value typed in the panel's field entered, the keyboard on the sheet;
   // the field's name ("" when none had the keyboard), which
   // focusTitleBlockField gives the keyboard back.
@@ -1334,6 +1428,10 @@ private:
   // reference edge (Parallel to Edge, Perpendicular to Edge), null if none.
   QJsonArray m_reattachFirstEdge;
   QJsonValue m_reattachReference;
+  // The marks (`drawing_pick`'s `items`) of its picks clicked or kept so
+  // far, by the pick's index, and of the one asked (mitcad#6962).
+  QMap<int, QJsonArray> m_reattachMade;
+  QJsonArray m_reattachAsked;
   // The direction the right-click menu chose for the Dimension tool's
   // dimension under way (mitcad#5674: parallel_to_edge or
   // perpendicular_to_edge; empty: its Type's), until its picks are dropped.
@@ -1531,9 +1629,12 @@ private:
   void addCuttingRows();
   // The title block editor while it is on (mitcad#1625), and its sheet.
   std::optional<TitleBlockEditor> m_blockEditor;
-  // mayDropTitleBlock's warning is open.
+  // askTitleBlock's warning is open.
   bool m_askingTitleBlock = false;
   int m_blockSheet = 0;
+  // Where the step about to run leaves that sheet, when it moves it
+  // (beforeHistoryStep, beforeAgentCommand; taken by stepDone).
+  std::optional<int> m_blockSheetAfter;
   QWidget* m_toolRow = nullptr;
   QWidget* m_cutRow = nullptr;
   QToolButton* m_addParts = nullptr;
@@ -1660,6 +1761,14 @@ private:
   void paintSheetDrafting(QPainter& painter, const QTransform& toWidget, double pixelsPerMillimetre) const;
   void draftResponded(const QJsonObject& response);
   void draftPoint(QPointF at, double pixel, bool onSheet);
+  // The sheet's tool on ends, as another drafting command does, where a
+  // drafting command starts from the toolbar on a sheet (mitcad#6208).
+  void endSheetTool();
+  // A drafting command asked for an entity and a click on the sheet found
+  // none on the paper: when a view shows a line of the model there, the
+  // status bar says that it comes from the model (mitcad#6208). True when
+  // it said so; logs "Drafting pick on a line of the model in view 1".
+  bool tellModelLine(QPointF at);
   QJsonObject draftingQuery(const QJsonObject& query) const;
   DraftingCanvas* m_draftCanvas = nullptr;
   bool m_modelShown = false;
@@ -1715,6 +1824,9 @@ private:
   bool draftCycle();
   bool draftGripPress(QPointF at, double pixel);
   void draftGripHover(QPointF at);
+  // Delete: the selection of the space shown erased by the Erase command;
+  // nothing when nothing is selected (mitcad#6791).
+  void eraseDraftSelection();
   void draftSelectionChanged();
   void refreshDraftSelection();
   void paintModelSelection(QPainter& painter, const std::function<QPointF(const QPointF&)>& toWidget);
@@ -2355,6 +2467,16 @@ private:
   // Sketch Palette beside the sheet.
   bool m_sketchEditorOpen = false;
   std::function<void(QPainter&)> m_sketchEditorPaint;
+  // The drawing sketch open in this window (mitcad#6820): each window has
+  // its own. The workspace's code reads it by these, which stand before
+  // DrawingTools.hpp's functions of the same names; those hold what the
+  // tools' definitions read, given to them by toolCommand, which asks a
+  // tool for its model command.
+  const SketchSession& activeSketch() const { return m_openSketch; }
+  void setActiveSketch(const SketchSession& session) { m_openSketch = session; }
+  QJsonObject toolCommand(const DrawingToolDef& tool, const ToolPicks& picks,
+                          const QHash<QString, QString>& options) const;
+  SketchSession m_openSketch;
   QWidget* m_sketchPaletteColumn = nullptr;
 };
 

@@ -2,8 +2,9 @@
 //! Intersection Curve (mitcad#1405) with the mock kernel: the curve of an
 //! arc on XZ and a line on XY, a circle swept along it, the curve and the
 //! sweep following a dimension of each sketch, construction along it, and
-//! the refusals (parallel planes, a branching result, stretches apart, no
-//! crossing, one sketch twice, a path naming another feature). Since
+//! the refusals (parallel planes, a branching result, no crossing, one
+//! sketch twice, a path naming another feature), a crossing in two runs
+//! apart kept (mitcad#6788). Since
 //! mitcad#1417 also ribs and webs grown from it, construction along a 1 m
 //! curve within 1e-6 mm, and the curve taken in another component through
 //! an occurrence (a construction point, a sketch's section); since
@@ -329,7 +330,7 @@ fn a_branching_crossing_is_refused_with_where_it_branches() {
 }
 
 #[test]
-fn a_crossing_in_stretches_apart_is_refused_with_each_stretch() {
+fn a_crossing_of_two_sketches_in_runs_apart_keeps_each_run() {
     let mut doc = Document::new(MockKernel::default());
     let (arc, line, _, _) = sketches(&mut doc);
     *doc.kernel().crossing.borrow_mut() = Some(vec![
@@ -343,11 +344,17 @@ fn a_crossing_in_stretches_apart_is_refused_with_each_stretch() {
         },
     ]);
     let curve = add(&mut doc, intersection("F1", &arc, "F2", &line));
-    let message = error(&doc, &curve);
-    assert!(message.contains("2 separate stretches"), "{message}");
-    assert!(
-        message.contains("from (0.000, 5.000, 0.000) to (10.000, 5.000, 0.000)"),
-        "{message}"
+    // The arc starts at (20, 0, 0): the nearer run first, each from its end
+    // nearer to there.
+    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
+    assert_eq!(
+        curve_points(&doc, &curve),
+        [
+            [10.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [10.0, 5.0, 0.0],
+            [0.0, 5.0, 0.0]
+        ]
     );
 }
 

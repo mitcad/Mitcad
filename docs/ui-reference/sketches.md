@@ -13,11 +13,11 @@
 In a 2D sketch, constraint symbols keep a fixed size as the view zooms.
 Their rows stay close to the points or curves they belong to and leave
 space for each symbol and dimension label to be selected individually,
-also for the labels *Show dimensions* hides, so that a label the hover
+also for the labels *Dimensions* hides, so that a label the hover
 reveals never covers a symbol and the symbols do not move.
 A symbol never covers a curve or a point the user can pick (a circle's,
 an arc's or an ellipse's center, a point on no curve, and with
-*Show points* on every point): it keeps a few pixels clear of them, so
+*Points* on every point): it keeps a few pixels clear of them, so
 that a click or a drag there reaches the curve or point and not the
 symbol (mitcad#4564).
 When crowding moves a row farther away, a dotted leader connects it to
@@ -31,7 +31,7 @@ hover's usual timing, each symbol where it would be drawn, joined to the
 frame by a dotted leader, and selected on its own; a click on the frame
 selects its symbol. A row whose first symbol finds no place either is
 drawn as a moved row with its leader. The frame is drawn only while
-*Show constraints* is on.
+*Constraints* is on.
 
 A drawing tool's value fields (the sketch's value fields over the view)
 sit on the dimensions of the geometry being drawn, and never cover that
@@ -136,5 +136,6 @@ point and the curve under it show through, and the overlay takes no
 clicks, so the point is picked, snapped to and dragged as without it. The
 marks and the count are the model's one answer (`open_ends` of the
 `sketch` query) and follow each edit, Undo and Redo; nothing is found
-again while the view repaints. It starts unchecked at each 2D sketch
-edit and is independent of *Points* and *Profiles*.
+again while the view repaints. It stays as it was last set, also in the
+next sketch edit and after a restart (mitcad#6296), is off until it is
+first checked, and is independent of *Points* and *Profiles*.

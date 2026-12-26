@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Auxiliary View (mitcad#5184) on Qt's offscreen platform: the tool sits in
-// the Drawing tab's Create group after Projected View and Command Search
-// finds it by "auxiliary", "inclined" and "true shape". Its first click
+// Auxiliary View (mitcad#5184) on Qt's offscreen platform: Command Search
+// finds the tool by "auxiliary", "inclined" and "true shape" (its place in
+// the Drawing tab's Create group: drawing_tools.cpp). Its first click
 // takes a straight edge of a view (the workspace finds it); a click where
 // no straight edge is waits for another; the second click places the
 // view, and the picks become add_drawing_view's auxiliary command. A
@@ -105,8 +105,7 @@ int drawingAuxiliaryToolTests() {
   using namespace mitcad::drawings;
   failures = 0;
 
-  // The tool: after Projected View in Create, its hint, its place's hint
-  // and Command Search's words.
+  // The tool: its picks, its hint and Command Search's words.
   const DrawingToolDef* tool = drawingTool(QStringLiteral("drawing.auxiliary_view"));
   CHECK(tool != nullptr);
   if (tool == nullptr) {
@@ -115,13 +114,6 @@ int drawingAuxiliaryToolTests() {
   CHECK(tool->name == QStringLiteral("Auxiliary View"));
   CHECK(tool->pick == SheetPick::EdgeThenPlace && tool->place && !tool->iconOnly);
   CHECK(tool->hint == QStringLiteral("Click a straight edge on a view, then where the auxiliary view goes"));
-  CHECK(toolGroup(*tool) == 0);
-  QStringList order;
-  for (const DrawingToolDef& each : drawingTools()) {
-    order << each.id;
-  }
-  CHECK(order.indexOf(QStringLiteral("drawing.auxiliary_view")) ==
-        order.indexOf(QStringLiteral("drawing.projected_view")) + 1);
   const QStringList words = toolKeywords(QStringLiteral("drawing.auxiliary_view"));
   CHECK(words.contains(QStringLiteral("auxiliary")) && words.contains(QStringLiteral("inclined")) &&
         words.contains(QStringLiteral("true shape")));

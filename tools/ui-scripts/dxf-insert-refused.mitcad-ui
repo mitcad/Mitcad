@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# Insert DXF refused after its new sketch is made (mitcad#6469), the input
+# script of tools/ui-dxf-insert-refused-test.sh, on the drawing the runner
+# writes to ${MITCAD_TEST_WORK}/plate.dxf (a 60 x 40 mm rectangle) and a
+# copy of it, kept.dxf:
+#   1. File > Import of plate.dxf; the file goes away while the Insert DXF
+#      dialog is open, so that OK makes the sketch and the drawing is then
+#      refused: said in a message, no sketch and no undo step left, and Redo
+#      disabled (before, it offered the sketch that was taken back);
+#   2. the file back again, the same import succeeds as one undo step, and
+#      its Undo leaves it on Redo: what the user takes back still is there.
+expect-ever 'View area'
+wait-idle
+capture-undo-depth baseline
+expect-command-enabled edit.redo false
+
+# 1. The drawing gone when OK is pressed.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/plate.dxf"
+sleep 300
+key Return
+wait-log '^Insert DXF OK at '
+focus-dialog '^Insert DXF$'
+remove-file "${MITCAD_TEST_WORK}/plate.dxf"
+dialog-click-logged '^Insert DXF OK at '
+focus-dialog '^Import$'
+key Return
+expect-dialog-gone '^Import$'
+focus-main
+wait-idle
+expect-no-log '^Inserted plate[.]dxf '
+expect-undo-depth ${baseline} 0
+expect-model-text '{"query": "timeline"}' features.0 '^null$'
+expect-model-text '{"query": "document"}' redo '^null$'
+expect-command-enabled edit.redo false
+
+# 2. The drawing back: one undo step, which Undo leaves on Redo.
+replace-file "${MITCAD_TEST_WORK}/plate.dxf" "${MITCAD_TEST_WORK}/kept.dxf"
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/plate.dxf"
+sleep 300
+key Return
+wait-log '^Insert DXF OK at '
+focus-dialog '^Insert DXF$'
+dialog-click-logged '^Insert DXF OK at '
+focus-main
+wait-log '^Inserted plate[.]dxf into .*: 4 curves, '
+wait-idle
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+wait-log '^Undo: Insert plate[.]dxf$'
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-command-enabled edit.redo true
+expect-never 'TestDriver: FAIL'

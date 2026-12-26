@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -136,6 +137,22 @@ void PartFavourites::setGroupsStarred(const QStringList& groups, bool on) {
     save();
     emit changed();
   }
+}
+
+void PartFavourites::moveGroups(const QHash<QString, QString>& moved) {
+  QStringList groups;
+  for (const QString& group : std::as_const(m_groups)) {
+    const QString now = moved.value(group, group);
+    if (!groups.contains(now)) {
+      groups.append(now);
+    }
+  }
+  if (groups == m_groups) {
+    return;
+  }
+  m_groups = groups;
+  save();
+  emit changed();
 }
 
 QList<PartStar> PartFavourites::starredParts() const { return m_parts; }

@@ -164,6 +164,12 @@
         <translation>  tên thân: %1/%2 tên tệp được giữ lại, %3/%4 thân trong thư mục của chúng</translation>
     </message>
     <message>
+        <source>  boxes: %1 of %2 components within their stored boxes
+</source>
+        <translation>  hộp: %1 trong số %2 thành phần nằm trong hộp được lưu trữ của chúng
+</translation>
+    </message>
+    <message>
         <source>  boxes: %1 of %2 parts within their stored boxes
 </source>
         <translation>  hộp: %1 trong số %2 bộ phận bên trong hộp được lưu trữ của chúng
@@ -350,6 +356,12 @@
     <message>
         <source>  objects by type: %1</source>
         <translation>  đối tượng theo loại: %1</translation>
+    </message>
+    <message>
+        <source>  occurrence of %1 at %2 mm, x axis %3, z axis %4%5
+</source>
+        <translation>  bản thể của %1 tại %2 mm, trục x %3, trục z %4%5
+</translation>
     </message>
     <message>
         <source>  occurrences inside components of other documents hidden as in the file: %1 (%2 not found)</source>
@@ -1090,6 +1102,10 @@
     <message>
         <source>&quot;preset&quot; is for an empty design, not with &quot;text&quot;</source>
         <translation>&quot;preset&quot; dành cho thiết kế trống, không phải với &quot;text&quot;</translation>
+    </message>
+    <message>
+        <source>&quot;profile&quot; is an object with the profile&apos;s type and values</source>
+        <translation>&quot;profile&quot; là một đối tượng có loại và các giá trị của biên dạng</translation>
     </message>
     <message>
         <source>&quot;published&quot; is true, false or null</source>
@@ -1876,6 +1892,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1 (mặt vành %2)</translation>
     </message>
     <message>
+        <source>%1 (the file is of version %2; this import has been tested with version %3)</source>
+        <translation>%1 (tệp thuộc phiên bản %2; chức năng nhập này đã được thử với phiên bản %3)</translation>
+    </message>
+    <message>
         <source>%1 (the geometry kernel&apos;s first note: %2)</source>
         <translation>%1 (ghi chú đầu tiên của nhân hình học: %2)</translation>
     </message>
@@ -2194,6 +2214,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 before %2 (an edge of a face)</source>
         <translation>%1 trước %2 (một cạnh của một mặt)</translation>
+    </message>
+    <message>
+        <source>%1 belongs to airfoil %2: change it with sketch.edit_airfoil</source>
+        <translation>%1 thuộc về biên dạng cánh %2: hãy thay đổi nó bằng sketch.edit_airfoil</translation>
     </message>
     <message>
         <source>%1 beside the file is not read</source>
@@ -4200,10 +4224,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1 không có mặt phẳng để đặt lên</translation>
     </message>
     <message>
-        <source>%1 has no plastic strain: it is not a nonlinear study with a plastic body</source>
-        <translation>%1 không có biến dạng dẻo: nó không phải là nghiên cứu phi tuyến có thân dẻo</translation>
-    </message>
-    <message>
         <source>%1 has no point</source>
         <translation>%1 không có điểm</translation>
     </message>
@@ -4462,10 +4482,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 has no thickness to hang with</source>
         <translation>%1 không có chiều dày để treo</translation>
-    </message>
-    <message>
-        <source>%1 has no times to choose: it is not a thermal study over time</source>
-        <translation>%1 không có thời điểm để chọn: nó không phải là nghiên cứu nhiệt theo thời gian</translation>
     </message>
     <message>
         <source>%1 has no tool</source>
@@ -5242,10 +5258,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 is a topology study</source>
         <translation>%1 là nghiên cứu tối ưu tôpô</translation>
-    </message>
-    <message>
-        <source>%1 is a unit, function or constant and cannot name a parameter</source>
-        <translation>%1 là một đơn vị, hàm hoặc hằng số và không thể đặt tên cho một tham số</translation>
     </message>
     <message>
         <source>%1 is a unit, function or constant and cannot name a table</source>
@@ -6792,10 +6804,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1 không phải là kích thước ổ trục tiêu chuẩn (dòng 60, 62, 63, 68, 69 và 160, kích thước MR, R và F)</translation>
     </message>
     <message>
-        <source>%1 is not a static study</source>
-        <translation>%1 không phải là nghiên cứu tĩnh</translation>
-    </message>
-    <message>
         <source>%1 is not a stream</source>
         <translation>%1 không phải là một luồng</translation>
     </message>
@@ -6842,10 +6850,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 is not a valid column name: use letters, digits and &apos;_&apos;, starting with a letter</source>
         <translation>%1 không phải là tên cột hợp lệ: hãy sử dụng chữ cái, chữ số và &apos;_&apos;, bắt đầu bằng một chữ cái</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid parameter name: use letters, digits and &apos;_&apos;, starting with a letter</source>
-        <translation>%1 không phải là tên tham số hợp lệ: hãy sử dụng chữ cái, chữ số và &apos;_&apos;, bắt đầu bằng một chữ cái</translation>
     </message>
     <message>
         <source>%1 is not a valid table name: use letters, digits and &apos;_&apos;, starting with a letter</source>
@@ -8272,6 +8276,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1 chỉ đến %2 của thân %3 mà nghiên cứu có ở %4 vị trí: nó áp dụng ở từng vị trí%5</translation>
     </message>
     <message>
+        <source>%1 names %2, an inner control point of an airfoil</source>
+        <translation>%1 chỉ đến %2, một điểm điều khiển bên trong của biên dạng cánh</translation>
+    </message>
+    <message>
         <source>%1 names a body that is not in the study</source>
         <translation>%1 chỉ đến một thân không có trong nghiên cứu</translation>
     </message>
@@ -8488,6 +8496,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1 hiện giữ nguyên những gì chế độ xem của nó hiển thị khi thiết kế được mở (%2): ẩn, hiển thị hoặc thêm các thành phần không còn thay đổi chúng nữa</translation>
     </message>
     <message>
+        <source>%1 occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>%1 bản thể trùng số với các bản thể trước đó của thành phần của chúng và đã được gán các số trống tiếp theo</translation>
+    </message>
+    <message>
         <source>%1 occurrences placed where the file saved them: their moves typed as expressions are not kept</source>
         <translation>%1 bản thể được đặt ở nơi tệp đã lưu chúng: các chuyển động của chúng được nhập dưới dạng biểu thức không được giữ lại</translation>
     </message>
@@ -8502,6 +8514,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 of %2 combinations checked, sampled evenly</source>
         <translation>%1 của %2 tổ hợp đã được kiểm tra, lấy mẫu đều</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components&apos; bodies do not lie within the boxes the assembly stores for them</source>
+        <translation>thân của %1 trong số %2 thành phần không nằm trong các hộp mà cụm lắp lưu trữ cho chúng</translation>
     </message>
     <message>
         <source>%1 of %2 designs do not match it</source>
@@ -8690,6 +8706,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 of the %2 on the plane the file stores</source>
         <translation>%1 của %2 trên mặt phẳng mà tệp lưu trữ</translation>
+    </message>
+    <message>
+        <source>%1 of the assembly&apos;s components could not be read: left out</source>
+        <translation>không đọc được %1 thành phần của cụm lắp: đã bỏ qua</translation>
     </message>
     <message>
         <source>%1 of the bodies of history state %2 could not be rebuilt</source>
@@ -9238,6 +9258,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1 takes the body names of %2</source>
         <translation>%1 lấy tên thân của %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the design policy of %2</source>
+        <translation>%1 nhận chính sách thiết kế của %2</translation>
     </message>
     <message>
         <source>%1 takes the edits made in place</source>
@@ -10774,10 +10798,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1: %2 lists the choice %3 twice</source>
         <translation>%1: %2 liệt kê lựa chọn %3 hai lần</translation>
-    </message>
-    <message>
-        <source>%1: %2 lost its parameter</source>
-        <translation>%1: %2 bị mất tham số</translation>
     </message>
     <message>
         <source>%1: %2 names no body drawn</source>
@@ -13220,6 +13240,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1: khung gắn %2: hệ thống không có danh sách tên</translation>
     </message>
     <message>
+        <source>%1: mount frame %2: thread %3</source>
+        <translation>%1: khung gắn %2: ren %3</translation>
+    </message>
+    <message>
         <source>%1: mount frame “%2” is no frame name (letters, digits, _ - + .)</source>
         <translation>%1: khung gắn “%2” không có tên khung (chữ cái, chữ số, _ - +.)</translation>
     </message>
@@ -13580,6 +13604,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1: chỉ khoảng cách dọc mới có hướng (c%2)</translation>
     </message>
     <message>
+        <source>%1: only an assembly links other files</source>
+        <translation>%1: chỉ cụm lắp mới liên kết các tệp khác</translation>
+    </message>
+    <message>
+        <source>%1: only curves, not brought in</source>
+        <translation>%1: chỉ có đường cong, không được nhập</translation>
+    </message>
+    <message>
         <source>%1: only designs, other files and folders are deleted here</source>
         <translation>%1: chỉ các thiết kế, các tệp và thư mục khác bị xóa ở đây</translation>
     </message>
@@ -13744,6 +13776,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>%1: chạy độc lập từ phôi chưa cắt, một chuyển động nhanh đưa máy cắt vào phôi.</translation>
     </message>
     <message>
+        <source>%1: see-through in the file, came in opaque</source>
+        <translation>%1: trong suốt trong tệp, được nhập ở dạng đục</translation>
+    </message>
+    <message>
+        <source>%1: several files in the folders searched have this name; the one whose folders are most like the saved path was taken</source>
+        <translation>%1: nhiều tệp trong các thư mục đã tìm có tên này; đã lấy tệp có các thư mục giống đường dẫn đã lưu nhất</translation>
+    </message>
+    <message>
         <source>%1: simulation report</source>
         <translation>%1: báo cáo mô phỏng</translation>
     </message>
@@ -13838,6 +13878,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>%1: the assembly contains itself</source>
         <translation>%1: cụm lắp chứa chính nó</translation>
+    </message>
+    <message>
+        <source>%1: the assembly names no file for it: left out</source>
+        <translation>%1: cụm lắp không nêu tệp nào cho thành phần này: đã bỏ qua</translation>
     </message>
     <message>
         <source>%1: the birdsmouth on %2 is %3 mm deep, more than a third of the rafter&apos;s %4 mm</source>
@@ -15616,6 +15660,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>: %1 sẽ đặt bản thể khác nhau trong %2</translation>
     </message>
     <message>
+        <source>: TRANSMIT FILE (deltas) created by modeller version 2501213</source>
+        <translation>: TRANSMIT FILE (deltas) created by modeller version 2501213</translation>
+    </message>
+    <message>
         <source>: TRANSMIT FILE (partition) created by modeller version 2501213</source>
         <translation>: TỆP TRUYỀN (phân vùng) được tạo bởi phiên bản mô hình 2501213</translation>
     </message>
@@ -15638,6 +15686,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>: it is the %1 key of %2 (%3); write %4 instead (the print_keys query lists the keys and their values)</source>
         <translation>: đó là khóa %1 của %2 (%3); hãy viết %4 thay thế (truy vấn print_keys liệt kê các khóa và giá trị của chúng)</translation>
+    </message>
+    <message>
+        <source>: the closest one is %1 of the chord away from a point</source>
+        <translation>: đường gần nhất cách một điểm %1 của dây cung</translation>
     </message>
     <message>
         <source>: you have it open elsewhere</source>
@@ -16676,6 +16728,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Một điểm mà vùng phát triển từ đó không nằm trên thân; hãy nhấp vào thân để bắt đầu vùng đó</translation>
     </message>
     <message>
+        <source>A point belongs to airfoil %1</source>
+        <translation>Một điểm thuộc về biên dạng cánh %1</translation>
+    </message>
+    <message>
         <source>A point cannot be merged with itself</source>
         <translation>Một điểm không thể được hợp nhất với chính nó</translation>
     </message>
@@ -16842,6 +16898,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>A post&apos;s id is 1 to 64 letters, digits, underscores or hyphens.</source>
         <translation>ID của bộ hậu xử lý gồm 1 đến 64 chữ cái, chữ số, dấu gạch dưới hoặc dấu gạch nối.</translation>
+    </message>
+    <message>
+        <source>A press brake folds along straight lines only: a curved bend line is for creased board. Choose the Process Board in the sheet rules, or draw the line straight.</source>
+        <translation>Máy chấn chỉ gấp dọc theo đường thẳng: đường uốn cong dành cho tấm bìa có nếp gấp. Chọn Quy trình Tấm bìa trong quy tắc tấm, hoặc vẽ đường thẳng.</translation>
     </message>
     <message>
         <source>A profile is chosen twice.</source>
@@ -17198,6 +17258,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>Add %1 parts to %2</source>
         <translation>Thêm %1 chi tiết vào %2</translation>
+    </message>
+    <message>
+        <source>Add Airfoil to %1</source>
+        <translation>Thêm biên dạng cánh vào %1</translation>
     </message>
     <message>
         <source>Add Appearance %1</source>
@@ -17564,6 +17628,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Bán kính của một cung không đạt đến điểm cuối của nó.</translation>
     </message>
     <message>
+        <source>An area of the V-Carve is too large to carve: at most %1 mm across.</source>
+        <translation>Một vùng của khắc chữ V quá lớn để khắc: rộng tối đa %1 mm.</translation>
+    </message>
+    <message>
         <source>An attachment has not arrived.</source>
         <translation>Tệp đính kèm chưa đến.</translation>
     </message>
@@ -17606,6 +17674,18 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>An edge of the operation is gone.</source>
         <translation>Một cạnh của nguyên công đã biến mất.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet is too uneven to be folded exactly: simplify it.</source>
+        <translation>Một cạnh của tấm quá không đều để gấp chính xác: hãy đơn giản hóa cạnh đó.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole crosses the bend line at a slant right where one of the line&apos;s arcs ends: move the edge or the end of the arc a little.</source>
+        <translation>Một cạnh của tấm hoặc của lỗ cắt chéo đường uốn đúng tại chỗ một cung tròn của đường này kết thúc: hãy dịch cạnh hoặc đầu cung một chút.</translation>
+    </message>
+    <message>
+        <source>An edge of the sheet or of a hole runs along the bend line within the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: move the edge away from the line, or let it cross the line at a steeper angle.</source>
+        <translation>Một cạnh của tấm hoặc của lỗ chạy dọc theo đường uốn trong vùng uốn của nếp gấp, vùng này cách đường tới %1 ở chiều dày và góc này: hãy dời cạnh ra xa đường uốn, hoặc để cạnh cắt đường uốn ở góc dốc hơn.</translation>
     </message>
     <message>
         <source>An edge the flange&apos;s width runs to has no length.</source>
@@ -19038,6 +19118,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Delaunay có ràng buộc</translation>
     </message>
     <message>
+        <source>Constraints Collection Object</source>
+        <translation>Constraints Collection Object</translation>
+    </message>
+    <message>
         <source>Constraints and dimensions that tied the scaled geometry to the rest were removed: %1 and %2</source>
         <translation>Đã xóa các ràng buộc và kích thước nối phần hình học được đổi tỷ lệ với phần còn lại, tương ứng là %1 và %2</translation>
     </message>
@@ -19554,10 +19638,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Xóa bình luận %1</translation>
     </message>
     <message>
-        <source>Delete Construction Set %1</source>
-        <translation>Xóa tập đối tượng dựng hình %1</translation>
-    </message>
-    <message>
         <source>Delete Display State %1</source>
         <translation>Xóa trạng thái hiển thị %1</translation>
     </message>
@@ -19828,6 +19908,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>Edit %1 Text as Sketch</source>
         <translation>Sửa văn bản của %1 dưới dạng phác thảo</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil in %1</source>
+        <translation>Chỉnh sửa biên dạng cánh trong %1</translation>
     </message>
     <message>
         <source>Edit Appearance %1</source>
@@ -20630,6 +20714,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Chiều dài phần cắt (mm)</translation>
     </message>
     <message>
+        <source>Folded by this angle the sheet would turn %1 degrees round and run into itself; it can turn just under 360 degrees. Make the sheet&apos;s arc shorter or the angle smaller.</source>
+        <translation>Nếu gấp theo góc này, tấm sẽ quay %1 độ và va vào chính nó; tấm có thể quay gần 360 độ. Hãy rút ngắn cung của tấm hoặc giảm góc.</translation>
+    </message>
+    <message>
+        <source>Folded by this angle the sheet&apos;s sides would run into each other: make the angle smaller, the sides narrower or the bend line less curved.</source>
+        <translation>Nếu gấp theo góc này, các bên của tấm sẽ va vào nhau: hãy giảm góc, thu hẹp các bên hoặc làm đường uốn bớt cong.</translation>
+    </message>
+    <message>
         <source>Folding carton 0.5 mm</source>
         <translation>Thùng carton gấp 0.5 mm</translation>
     </message>
@@ -20988,6 +21080,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Tốc độ lấp đầy khe hở</translation>
     </message>
     <message>
+        <source>Gap must be 0 or more: at 0 the shoulder stands against the rim.</source>
+        <translation>Khe hở phải bằng 0 hoặc lớn hơn: ở 0, vai tì vào vành.</translation>
+    </message>
+    <message>
         <source>Gaussian curvature %1 /mm² over %2 mm</source>
         <translation>Độ cong Gaussian %1 /mm² trên %2 mm</translation>
     </message>
@@ -21288,10 +21384,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Lựa chọn lỗ tìm thấy các lỗ trong thân của thiết lập máy phay: trên máy tiện, chọn các điểm.</translation>
     </message>
     <message>
-        <source>Hole Selection found a hole %1 deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
-        <translation>Lựa chọn lỗ tìm thấy một lỗ sâu %1 tại X%2 Y%3: Đáy của nguyên công khoan sâu hơn. Hãy đánh dấu Chỉ các lỗ cùng chiều sâu, hoặc đặt Đáy.</translation>
-    </message>
-    <message>
         <source>Hole Selection&apos;s smallest diameter is larger than its largest.</source>
         <translation>Đường kính nhỏ nhất của Lựa chọn lỗ lớn hơn đường kính lớn nhất của nó.</translation>
     </message>
@@ -21513,6 +21605,12 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <source>Imported %1 (.3dm version %2, %3): %4 bodies (%5 solids, %6 meshes; %7 valid), %8 components
 </source>
         <translation>Đã nhập %1 (.3dm phiên bản %2, %3): %4 thân (%5 khối đặc, %6 lưới; %7 hợp lệ), %8 thành phần
+</translation>
+    </message>
+    <message>
+        <source>Imported %1 (version %2): %3 component files (%4 imported, %5 missing, %6 failed), %7 sub-assemblies, %8 occurrences placed (%9 hidden), %10 suppressed
+</source>
+        <translation>Đã nhập %1 (phiên bản %2): %3 tệp thành phần (%4 đã nhập, %5 bị thiếu, %6 bị lỗi), %7 cụm lắp con, đã đặt %8 bản thể (%9 bị ẩn), %10 bị tạm tắt
 </translation>
     </message>
     <message>
@@ -22574,6 +22672,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Khối lượng ghi đè của %1 cho %2 thân đã đặt: khối lượng %3 kg, khối tâm %4</translation>
     </message>
     <message>
+        <source>Mass overrides</source>
+        <translation>Khối lượng ghi đè</translation>
+    </message>
+    <message>
         <source>Material safety factor</source>
         <translation>Hệ số an toàn vật liệu</translation>
     </message>
@@ -22840,6 +22942,30 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>MitCad Simulate is experimental: its results can be wrong. Do not size a real part, wing or machine by them alone. Check them by hand or with another program.</source>
         <translation>Mô phỏng của MitCad mang tính thử nghiệm: kết quả có thể sai. Đừng định kích thước chi tiết, cánh hoặc máy thật chỉ dựa vào chúng. Hãy kiểm tra bằng cách tính tay hoặc bằng chương trình khác.</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is a material&apos;s place and id</source>
+        <translation>&quot;material&quot; là vị trí và ID của một vật liệu</translation>
+    </message>
+    <message>
+        <source>&quot;material&quot; is for an empty design, not with &quot;text&quot;</source>
+        <translation>&quot;material&quot; dành cho một thiết kế trống, không dùng cùng với &quot;text&quot;</translation>
+    </message>
+    <message>
+        <source>%1 names no material of a library</source>
+        <translation>%1 không chỉ định vật liệu nào của thư viện</translation>
+    </message>
+    <message>
+        <source>%1 of %2: its parts lead through %3, which would leave %4</source>
+        <translation>%1 của %2: các chi tiết của nó dẫn qua %3, vốn sẽ rời khỏi %4</translation>
+    </message>
+    <message>
+        <source>Choose the operations to paste.</source>
+        <translation>Hãy chọn các nguyên công cần dán.</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>Vật liệu mặc định cho thiết kế mới</translation>
     </message>
     <message>
         <source>MitCad edit lock request</source>
@@ -24126,6 +24252,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Dán thân</translation>
     </message>
     <message>
+        <source>Paste CAM Operations</source>
+        <translation>Dán nguyên công CAM</translation>
+    </message>
+    <message>
+        <source>Paste CAM Setup</source>
+        <translation>Dán thiết lập CAM</translation>
+    </message>
+    <message>
         <source>Paste New %1</source>
         <translation>Dán mới %1</translation>
     </message>
@@ -24216,10 +24350,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>Place %1 instead of %2</source>
         <translation>Đặt %1 thay vì %2</translation>
-    </message>
-    <message>
-        <source>Place along sketch lines</source>
-        <translation>Đặt dọc theo đoạn thẳng phác thảo</translation>
     </message>
     <message>
         <source>Place connectors by the current rule</source>
@@ -26966,10 +27096,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>Nhiệt độ ban đầu</translation>
     </message>
     <message>
-        <source>Static study</source>
-        <translation>Nghiên cứu tĩnh</translation>
-    </message>
-    <message>
         <source>Steady-state thermal analysis</source>
         <translation>Phân tích nhiệt ổn định</translation>
     </message>
@@ -27880,6 +28006,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>The controller is a post of your own that this design does not keep: put the post into the design again (Save as My Post, or from the library) or choose another controller.</source>
         <translation>Bộ điều khiển là một bộ hậu xử lý riêng của bạn mà thiết kế này không lưu: hãy đưa lại bộ hậu xử lý vào thiết kế (Lưu thành bộ hậu xử lý riêng, hoặc từ thư viện) hoặc chọn bộ điều khiển khác.</translation>
+    </message>
+    <message>
+        <source>The copied operation cannot be read: %1</source>
+        <translation>Không thể đọc nguyên công đã sao chép: %1</translation>
+    </message>
+    <message>
+        <source>The copied setup cannot be read: %1</source>
+        <translation>Không thể đọc thiết lập đã sao chép: %1</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps. Make the spacing at least the stock&apos;s size.</source>
@@ -29036,6 +29170,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>The operation&apos;s values cannot be read.</source>
         <translation>Không thể đọc các giá trị của nguyên công.</translation>
+    </message>
+    <message>
+        <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
+        <translation>Các nguyên công cắt các Phay cạnh của thiết kế nơi chúng được sao chép: ở đây không có gì để dán.</translation>
     </message>
     <message>
         <source>The organization&apos;s profile locks a setting of it.</source>
@@ -32358,14 +32496,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>tệp B-rep từ MitCad Cloud không phải là dữ liệu zlib hoàn chỉnh</translation>
     </message>
     <message>
-        <source>a B-rep file of %1 was damaged in the download</source>
-        <translation>tệp B-rep của %1 bị hỏng trong quá trình tải xuống</translation>
-    </message>
-    <message>
-        <source>a B-rep file of the version was damaged in the download</source>
-        <translation>tệp B-rep của phiên bản bị hỏng trong quá trình tải xuống</translation>
-    </message>
-    <message>
         <source>a B-rep has its &quot;data&quot; or a &quot;sha256&quot;, not both</source>
         <translation>một B-rep có &quot;data&quot; hoặc &quot;sha256&quot; của nó, không phải cả hai</translation>
     </message>
@@ -34234,10 +34364,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>một vòng kín không có đầu cuối để đưa ra điều kiện kết thúc</translation>
     </message>
     <message>
-        <source>a closed loop through %1</source>
-        <translation>một vòng kín đi qua %1</translation>
-    </message>
-    <message>
         <source>a closed path of lines converts only when it is three lines or more</source>
         <translation>một đường dẫn kín của các đường thẳng chỉ chuyển đổi khi nó có ba đường thẳng trở lên</translation>
     </message>
@@ -35410,6 +35536,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>hiển thị độ dài của kích thước là số thập phân, fractional_inches, feet_inches, mm, cm, m, in hoặc ft, không phải “%1”</translation>
     </message>
     <message>
+        <source>a dimensional constraint of the drawing %1</source>
+        <translation>một ràng buộc kích thước của bản vẽ %1</translation>
+    </message>
+    <message>
+        <source>a dimensional constraint of the drawing %1 in %2</source>
+        <translation>một ràng buộc kích thước của bản vẽ %1 trong %2</translation>
+    </message>
+    <message>
         <source>a direct edit of a kind that is not decoded</source>
         <translation>một chỉnh sửa trực tiếp thuộc loại chưa được giải mã</translation>
     </message>
@@ -35500,6 +35634,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>a frictionless support takes faces only</source>
         <translation>gối đỡ không ma sát chỉ nhận mặt</translation>
+    </message>
+    <message>
+        <source>a groove weld has either its angle or its two bevel angles</source>
+        <translation>mối hàn rãnh có góc rãnh hoặc hai góc vát của nó, không có cả hai</translation>
+    </message>
+    <message>
+        <source>a groove weld needs both its bevel angles</source>
+        <translation>mối hàn rãnh cần cả hai góc vát của nó</translation>
     </message>
     <message>
         <source>a hidden center mark names the edge of its circle or the face of its centerline</source>
@@ -35632,6 +35774,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>a pin takes faces only</source>
         <translation>gối chốt chỉ nhận mặt</translation>
+    </message>
+    <message>
+        <source>a placed body is listed more than once</source>
+        <translation>một thân đã đặt được liệt kê nhiều hơn một lần</translation>
+    </message>
+    <message>
+        <source>a placed body needs the occurrence that places it; the component&apos;s own bodies go in bodies</source>
+        <translation>một thân đã đặt cần bản thể đặt nó; các thân của chính thành phần nằm trong bodies</translation>
     </message>
     <message>
         <source>a point (%1, %2, %3) is outside the mesh</source>
@@ -35826,6 +35976,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>chuyển động quay hoặc tải của cánh quạt không có hướng để cho trong hệ tọa độ</translation>
     </message>
     <message>
+        <source>a second leg goes with a fillet weld&apos;s size that measures its leg</source>
+        <translation>cạnh mối hàn thứ hai đi cùng với kích thước mối hàn góc đo theo cạnh mối hàn</translation>
+    </message>
+    <message>
         <source>a section has no place or no chord</source>
         <translation>một tiết diện không có vị trí hoặc không có dây cung</translation>
     </message>
@@ -35862,6 +36016,14 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>đã có nghiên cứu mô phỏng %1</translation>
     </message>
     <message>
+        <source>a sketch dimension of the drawing %1</source>
+        <translation>một kích thước phác thảo của bản vẽ %1</translation>
+    </message>
+    <message>
+        <source>a sketch dimension of the drawing %1 in %2</source>
+        <translation>một kích thước phác thảo của bản vẽ %1 trong %2</translation>
+    </message>
+    <message>
         <source>a sketched bend of several bends is not translated yet</source>
         <translation>đường uốn theo phác thảo gồm nhiều nếp uốn chưa được chuyển đổi</translation>
     </message>
@@ -35876,6 +36038,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>a solid %1 takes sketch profiles: a curve feature&apos;s curve is turned into a surface only; make it a surface, or draw the profile in a sketch</source>
         <translation>%1 dạng đặc nhận biên dạng phác thảo: đường cong của đặc trưng đường cong chỉ tạo được bề mặt; hãy tạo dạng bề mặt, hoặc vẽ biên dạng trong phác thảo</translation>
+    </message>
+    <message>
+        <source>a solid fillet weld with penetration cuts into the part it welds, so that part must be one of the weld&apos;s own component</source>
+        <translation>mối hàn góc dạng khối đặc có độ xuyên thấu cắt vào chi tiết mà nó hàn, nên chi tiết đó phải thuộc chính thành phần của mối hàn</translation>
     </message>
     <message>
         <source>a spline whose fit points all lie at one place</source>
@@ -35936,6 +36102,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>a table on the sheet has its rows, columns and cells, a place, a text height and its colors only</source>
         <translation>bảng trên tờ chỉ có hàng, cột và ô, vị trí, chiều cao chữ và màu sắc</translation>
+    </message>
+    <message>
+        <source>a table pattern&apos;s mount frames are row1, row2 and so on, one for each row of its table</source>
+        <translation>các khung gá của phép sao chép theo bảng là row1, row2, v.v., mỗi hàng trong bảng của nó một khung</translation>
     </message>
     <message>
         <source>a table&apos;s overrides of its whole style are not written in R2010 and later: its style shows them</source>
@@ -36056,6 +36226,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
     <message>
         <source>ambient temperature</source>
         <translation>nhiệt độ môi trường</translation>
+    </message>
+    <message>
+        <source>an Equation Curve of %1</source>
+        <translation>một Đường theo phương trình của %1</translation>
     </message>
     <message>
         <source>an S-N curve needs two points or more</source>
@@ -36554,10 +36728,6 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>tiếp xúc %1 mở ra và trượt: mô hình có dầm hoặc vỏ chỉ nhận tiếp xúc dính liền</translation>
     </message>
     <message>
-        <source>contact %1: a contact that opens and slides belongs to a static or thermal stress study; make it bonded or suppress it</source>
-        <translation>tiếp xúc %1: tiếp xúc mở ra và trượt thuộc về nghiên cứu tĩnh hoặc ứng suất nhiệt; hãy đổi nó thành dính liền hoặc tạm tắt nó</translation>
-    </message>
-    <message>
         <source>contact %1: a side selects nothing in the mesh</source>
         <translation>tiếp xúc %1: một phía không chọn được gì trong lưới</translation>
     </message>
@@ -36706,6 +36876,10 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>drawing_snap bắt một lệnh hoặc một điểm, không phải cả hai</translation>
     </message>
     <message>
+        <source>each bevel angle of the groove must be from 0 to 85 degrees, got %1</source>
+        <translation>mỗi góc vát của rãnh phải từ 0 đến 85 độ, nhận được %1</translation>
+    </message>
+    <message>
         <source>each control surface needs a deflection</source>
         <translation>mỗi mặt điều khiển cần một góc lệch</translation>
     </message>
@@ -36814,12 +36988,20 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>gối đỡ không ma sát %1 chỉ nhận mặt</translation>
     </message>
     <message>
+        <source>give a setup of this design, or a copied one of another</source>
+        <translation>hãy cho một thiết lập của thiết kế này, hoặc một thiết lập được sao chép từ thiết kế khác</translation>
+    </message>
+    <message>
         <source>give either all that the view hides or what to hide and show, not both</source>
         <translation>hãy cho hoặc tất cả những gì hình chiếu ẩn, hoặc những gì cần ẩn và hiện, không phải cả hai</translation>
     </message>
     <message>
         <source>give either the kept result or the step of the range whose values are used</source>
         <translation>hãy cho kết quả đã giữ hoặc bước của dải có giá trị được dùng</translation>
+    </message>
+    <message>
+        <source>give operations of this design, or copied ones of another</source>
+        <translation>hãy cho các nguyên công của thiết kế này, hoặc các nguyên công được sao chép từ thiết kế khác</translation>
     </message>
     <message>
         <source>give the temperature to reach</source>
@@ -37106,8 +37288,36 @@ Một Mitcad thư viện thành phần (%2). Lấy nó trong Mitcad bằng Thư 
         <translation>nhiệt độ môi trường của nó không được dưới độ không tuyệt đối</translation>
     </message>
     <message>
+        <source>its area is a sketch&apos;s or an outline of its own, not both</source>
+        <translation>vùng của nó là vùng của một phác thảo hoặc một đường viền riêng, không phải cả hai</translation>
+    </message>
+    <message>
         <source>its area names no profile</source>
         <translation>vùng của nó không chỉ đến biên dạng nào</translation>
+    </message>
+    <message>
+        <source>its area names no sketch</source>
+        <translation>vùng của nó không chỉ đến phác thảo nào</translation>
+    </message>
+    <message>
+        <source>its area names profiles without their sketch</source>
+        <translation>vùng của nó chỉ đến các biên dạng mà không có phác thảo của chúng</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has a curve that cannot be drawn</source>
+        <translation>đường viền của vùng của nó có một đường cong không thể vẽ</translation>
+    </message>
+    <message>
+        <source>its area&apos;s outline has no curves</source>
+        <translation>đường viền của vùng của nó không có đường cong</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane has no two axes</source>
+        <translation>mặt phẳng của vùng của nó không có hai trục</translation>
+    </message>
+    <message>
+        <source>its area&apos;s plane is not finite</source>
+        <translation>mặt phẳng của vùng của nó không hữu hạn</translation>
     </message>
     <message>
         <source>its axis needs a finite point and a direction</source>
@@ -37540,20 +37750,6 @@ let a = third * (trace + ab + ac); let b = a - ab; let c = a - ac;
 </translation>
     </message>
     <message>
-        <source>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
-</source>
-        <translation>let rho = 1.0 + drho;
-let over = 1.0 / rho;
-let u = j.x * over;
-let v = j.y * over;
-let w = j.z * over;
-</translation>
-    </message>
-    <message>
         <source>let ta = third + a; let tb = third + b; let tc = third + c;
 let xy2 = xy * xy; let xz2 = xz * xz; let yz2 = yz * yz;
 let xxyz = over * (ta * yz + 2.0 * (xy * xz));
@@ -37876,6 +38072,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>nêu tên một nền tảng không hợp lệ</translation>
     </message>
     <message>
+        <source>new designs start with a built-in material or one of My library, not %1</source>
+        <translation>thiết kế mới bắt đầu với một vật liệu có sẵn hoặc một vật liệu trong Thư viện của tôi, không phải %1</translation>
+    </message>
+    <message>
         <source>no GPU that can solve is available on this computer</source>
         <translation>máy tính này không có GPU nào giải được</translation>
     </message>
@@ -38032,6 +38232,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>chỉ gối đỡ chuyển vị mới có hướng để cho trong hệ tọa độ</translation>
     </message>
     <message>
+        <source>only a fillet weld has a penetration</source>
+        <translation>chỉ mối hàn góc mới có độ xuyên thấu</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a second leg</source>
+        <translation>chỉ mối hàn góc mới có cạnh mối hàn thứ hai</translation>
+    </message>
+    <message>
         <source>only a force can point along the normal of its faces</source>
         <translation>chỉ lực mới có thể hướng dọc theo pháp tuyến của các mặt của nó</translation>
     </message>
@@ -38042,6 +38250,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a force, a remote load or a bearing load has a direction</source>
         <translation>chỉ lực, tải từ xa hoặc tải ổ trục mới có hướng</translation>
+    </message>
+    <message>
+        <source>only a groove weld has bevel angles</source>
+        <translation>chỉ mối hàn rãnh mới có góc vát</translation>
     </message>
     <message>
         <source>only a heat generation, a convection or a radiation names bodies</source>
@@ -38062,10 +38274,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a thermal or thermal stress study solves heat</source>
         <translation>chỉ nghiên cứu nhiệt hoặc ứng suất nhiệt mới giải nhiệt</translation>
-    </message>
-    <message>
-        <source>only a thermal study&apos;s temperatures and heat flux have times to show</source>
-        <translation>chỉ nhiệt độ và mật độ dòng nhiệt của nghiên cứu nhiệt mới có thời điểm để hiển thị</translation>
     </message>
     <message>
         <source>only an airflow study has a moment to show</source>
@@ -38976,6 +39184,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>không thể giải thiết kế đã cắt trên các voxel của nó: %1</translation>
     </message>
     <message>
+        <source>the cut parts the sheet with the swept flange in pieces: the sheet stays one piece</source>
+        <translation>vết cắt chia tấm có mép gấp quét thành nhiều mảnh: tấm phải giữ nguyên một mảnh</translation>
+    </message>
+    <message>
         <source>the cut through the seam point would take a piece off the face: pick another seam point</source>
         <translation>vết cắt qua điểm đường nối sẽ làm rời một mảnh khỏi mặt: hãy chọn điểm đường nối khác</translation>
     </message>
@@ -38994,6 +39206,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the cut&apos;s profile could not be wrapped through the contour roll&apos;s thickness in one piece</source>
         <translation>không thể cuốn biên dạng cắt xuyên qua chiều dày của tấm cuốn theo biên thành một mảnh liền</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch does not lie on the front or the back of a flat part of the swept flange or of a flat face of its sheet</source>
+        <translation>phác thảo của vết cắt không nằm trên mặt trước hay mặt sau của một phần phẳng của mép gấp quét hoặc của một mặt phẳng của tấm</translation>
     </message>
     <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of the contour roll: draw it on a flat region (a line of the profile at right angles to the axis), on a plane touching a curved region (a line along the axis or slanted to it) along one of its lines, or on that curved face</source>
@@ -39048,6 +39264,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>bản tải xuống không phải của bản dùng thử: %1</translation>
     </message>
     <message>
+        <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
+        <translation>đường dẫn cạnh khép kín: hãy bỏ một cạnh của nó để mép gấp có hai đầu</translation>
+    </message>
+    <message>
+        <source>the edge path is not on a flat face: a swept flange runs along edges of a flat face</source>
+        <translation>đường dẫn cạnh không nằm trên mặt phẳng: mép gấp quét chạy dọc theo các cạnh của một mặt phẳng</translation>
+    </message>
+    <message>
+        <source>the edge path runs along edges of several faces: a swept flange runs along edges of one flat face</source>
+        <translation>đường dẫn cạnh chạy dọc theo cạnh của nhiều mặt: mép gấp quét chạy dọc theo các cạnh của một mặt phẳng duy nhất</translation>
+    </message>
+    <message>
+        <source>the edge path turns a sharp corner beside an arc or a curve: the transverse bend radius rounds corners between two straight edges; round this one in the face</source>
+        <translation>đường dẫn cạnh gãy góc bên cạnh một cung tròn hoặc đường cong: bán kính uốn ngang chỉ lượn các góc giữa hai cạnh thẳng; hãy lượn góc này ngay trên mặt</translation>
+    </message>
+    <message>
+        <source>the edge path turns back on itself where two of its edges meet</source>
+        <translation>đường dẫn cạnh quay ngược lại tại nơi hai cạnh của nó gặp nhau</translation>
+    </message>
+    <message>
+        <source>the edges of the path do not follow each other along the face&apos;s outline</source>
+        <translation>các cạnh của đường dẫn không nối tiếp nhau dọc theo đường bao của mặt</translation>
+    </message>
+    <message>
         <source>the eigenvalue solver found only %1 of the %2 modes asked for: ask for fewer modes</source>
         <translation>bộ giải trị riêng chỉ tìm được %1 trong %2 dạng đã yêu cầu: hãy yêu cầu ít dạng hơn</translation>
     </message>
@@ -39090,6 +39330,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the extra drag area must not be negative</source>
         <translation>diện tích cản thêm không được âm</translation>
+    </message>
+    <message>
+        <source>the face of the edge path is not there any more</source>
+        <translation>mặt của đường dẫn cạnh không còn nữa</translation>
     </message>
     <message>
         <source>the faces are not joined: pick faces that share edges, and leave each face joined to the others by an edge that is no Cut Edge</source>
@@ -39166,6 +39410,62 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the first and the last value of %1 must be two different numbers</source>
         <translation>giá trị đầu và giá trị cuối của %1 phải là hai số khác nhau</translation>
+    </message>
+    <message>
+        <source>the fixed face is not a face of the swept flange</source>
+        <translation>mặt cố định không phải là mặt của mép gấp quét</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns away from it: it has too much material to gather there; make the transverse bend radius larger or the flange lower</source>
+        <translation>không thể trải phẳng mép gấp tại nơi đường dẫn cạnh rẽ ra xa nó: có quá nhiều vật liệu phải dồn lại ở đó; hãy tăng bán kính uốn ngang hoặc làm mép gấp thấp hơn</translation>
+    </message>
+    <message>
+        <source>the flange cannot be laid flat where the edge path turns towards it: its material would fold over itself; make the transverse bend radius larger, the flange lower or the straight parts beside the turn longer</source>
+        <translation>không thể trải phẳng mép gấp tại nơi đường dẫn cạnh rẽ về phía nó: vật liệu sẽ tự gập chồng lên nhau; hãy tăng bán kính uốn ngang, làm mép gấp thấp hơn hoặc làm các đoạn thẳng cạnh chỗ rẽ dài hơn</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat</source>
+        <translation>mép gấp rộng %1 mm khi trải phẳng</translation>
+    </message>
+    <message>
+        <source>the flange is %1 mm wide laid flat beside straight edges; where the path turns, its Flat Pattern is an estimate that keeps the area: the free edge is stretched by up to %2 % and shrunk by up to %3 %</source>
+        <translation>mép gấp rộng %1 mm khi trải phẳng bên các cạnh thẳng; tại nơi đường dẫn rẽ, hình trải của nó là ước tính giữ nguyên diện tích: cạnh tự do giãn tối đa %2 % và co tối đa %3 %</translation>
+    </message>
+    <message>
+        <source>the flange profile does not start on the edge path: one of its ends lies on the edge&apos;s corner at the end of the path, on the front or the back of the face</source>
+        <translation>biên dạng mép gấp không bắt đầu trên đường dẫn cạnh: một đầu của nó phải nằm ở góc của cạnh tại đầu đường dẫn, trên mặt trước hoặc mặt sau</translation>
+    </message>
+    <message>
+        <source>the flange profile has no length</source>
+        <translation>biên dạng mép gấp không có chiều dài</translation>
+    </message>
+    <message>
+        <source>the flange profile stays in the plane of the face: draw a line or an arc that leaves it, or use Extend to widen the face</source>
+        <translation>biên dạng mép gấp nằm hẳn trong mặt phẳng của mặt: hãy vẽ một đoạn thẳng hoặc cung tròn rời khỏi mặt phẳng đó, hoặc dùng Kéo dài để mở rộng mặt</translation>
+    </message>
+    <message>
+        <source>the flange profile turns back over the face it starts on: it runs outwards from the edge</source>
+        <translation>biên dạng mép gấp quay ngược lại phía trên mặt mà nó bắt đầu: nó phải chạy ra ngoài từ cạnh</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s curves are not joined end to end in the order they are picked</source>
+        <translation>các đường cong của biên dạng mép gấp không được nối liền nhau theo thứ tự chúng được chọn</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch does not stand square to the edge path at one of its ends: draw the profile in a plane through an end of the path, at right angles to the edge there</source>
+        <translation>phác thảo của biên dạng mép gấp không vuông góc với đường dẫn cạnh ở đầu nào của nó: hãy vẽ biên dạng trên mặt phẳng đi qua một đầu của đường dẫn và vuông góc với cạnh tại đó</translation>
+    </message>
+    <message>
+        <source>the flange profile&apos;s sketch lies on a curved face: a swept flange&apos;s profile lies in a sketch plane</source>
+        <translation>phác thảo của biên dạng mép gấp nằm trên mặt cong: biên dạng của mép gấp quét phải nằm trên một mặt phẳng phác thảo</translation>
+    </message>
+    <message>
+        <source>the flange reaches the center of a curved part of the edge path: the path&apos;s radius there must be more than the flange reaches towards its center</source>
+        <translation>mép gấp chạm tới tâm của một phần cong của đường dẫn cạnh: bán kính đường dẫn tại đó phải lớn hơn khoảng mép gấp vươn về phía tâm</translation>
+    </message>
+    <message>
+        <source>the flange&apos;s free edge is stretched by more than 40 % where the edge path turns towards it: most sheet metal tears before that; make the flange lower or the transverse bend radius larger</source>
+        <translation>cạnh tự do của mép gấp bị giãn hơn 40 % tại nơi đường dẫn cạnh rẽ về phía nó: hầu hết kim loại tấm sẽ rách trước mức đó; hãy làm mép gấp thấp hơn hoặc tăng bán kính uốn ngang</translation>
     </message>
     <message>
         <source>the flat sheet on the stored bodies lies on both sides of its bend: which side stays was not read</source>
@@ -39454,6 +39754,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the load was carried only to %1 % of its full value: the step from %2 % to %3 % did not converge, even halved %4 times (%5)</source>
         <translation>tải chỉ được đưa đến %1 % giá trị đầy đủ: bước từ %2 % đến %3 % không hội tụ, dù đã chia đôi %4 lần (%5)</translation>
+    </message>
+    <message>
+        <source>the longitudinal K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>hệ số K dọc phải từ 0 (phía trong của chỗ uốn) đến 1 (phía ngoài)</translation>
+    </message>
+    <message>
+        <source>the longitudinal bend radius must be positive</source>
+        <translation>bán kính uốn dọc phải dương</translation>
     </message>
     <message>
         <source>the lowest %1 safety factor is %2 with the zones and %3 with the uniform infill of the same mass: the optimization makes the part stiffer, not stronger</source>
@@ -39746,6 +40054,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the plastic materials are of %1 bodies, the analysis has %2</source>
         <translation>các vật liệu dẻo dành cho %1 thân, phân tích có %2</translation>
+    </message>
+    <message>
+        <source>the point is not on the swept flange laid flat</source>
+        <translation>điểm không nằm trên mép gấp quét đã trải phẳng</translation>
     </message>
     <message>
         <source>the point is where it was placed, not attached: a later feature, such as a joint, moves the picked geometry relative to the sketch&apos;s component</source>
@@ -40088,6 +40400,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>không thấy tấm bên cạnh nếp uốn trên thân đã lưu trữ</translation>
     </message>
     <message>
+        <source>the sheet comes apart where the steps of the edge path are rounded: make the transverse bend radius smaller</source>
+        <translation>tấm bị tách rời tại nơi các bậc của đường dẫn cạnh được lượn tròn: hãy giảm bán kính uốn ngang</translation>
+    </message>
+    <message>
+        <source>the sheet has a swept flange already: a sheet takes one; put the edges of both into one edge path, or edit that flange</source>
+        <translation>tấm đã có một mép gấp quét: mỗi tấm chỉ nhận một; hãy đưa các cạnh của cả hai vào một đường dẫn cạnh, hoặc sửa mép gấp đó</translation>
+    </message>
+    <message>
+        <source>the sheet has no lofted flange&apos;s, contour roll&apos;s or swept flange&apos;s chart</source>
+        <translation>tấm không có lược đồ trải của mép gấp nối tiết diện, phần cuốn theo biên hoặc mép gấp quét</translation>
+    </message>
+    <message>
+        <source>the sheet has no swept flange</source>
+        <translation>tấm không có mép gấp quét</translation>
+    </message>
+    <message>
+        <source>the sheet was changed while its swept flange lay flat (cut, given a flange or moved): Refold forms a swept flange again only as the Unfold laid it flat; make the change before the Unfold or after the Refold</source>
+        <translation>tấm đã bị thay đổi khi mép gấp quét của nó đang nằm phẳng (bị cắt, thêm mép gấp hoặc di chuyển): Gấp lại chỉ tạo hình lại mép gấp quét đúng như lệnh Mở ra đã trải phẳng nó; hãy thực hiện thay đổi trước Mở ra hoặc sau Gấp lại</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s other bends open with its swept flange, which is formed after them: pick a bend of the swept flange too, or unfold before the swept flange</source>
+        <translation>các chỗ uốn khác của tấm mở ra cùng mép gấp quét, vốn được tạo hình sau chúng: hãy chọn thêm một chỗ uốn của mép gấp quét, hoặc mở ra trước mép gấp quét</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s rules give no K-factor (their bends develop by a table, an equation or measured allowances): give the swept flange its own K-factors</source>
+        <translation>quy tắc của tấm không cho hệ số K (các chỗ uốn được khai triển theo bảng, phương trình hoặc chiều dài cung uốn đo được): hãy cho mép gấp quét các hệ số K riêng</translation>
+    </message>
+    <message>
         <source>the side gap must be positive</source>
         <translation>khe hở mặt bên cần là số dương</translation>
     </message>
@@ -40344,6 +40684,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>việc chia lại lưới bề mặt đã bị bỏ qua (bề mặt sau khi chia lại tự cắt chính nó): bề mặt chỉ được điều chỉnh kích thước bằng cách chia và lật cạnh</translation>
     </message>
     <message>
+        <source>the swept flange as it was before the Unfold is not there any more</source>
+        <translation>mép gấp quét như trước lệnh Mở ra không còn nữa</translation>
+    </message>
+    <message>
+        <source>the swept flange as the Unfold laid it flat is not there any more</source>
+        <translation>mép gấp quét như lệnh Mở ra đã trải phẳng không còn nữa</translation>
+    </message>
+    <message>
+        <source>the swept flange could not be joined to the sheet: %1</source>
+        <translation>không thể nối mép gấp quét vào tấm: %1</translation>
+    </message>
+    <message>
+        <source>the swept flange does not meet the sheet along its edge path</source>
+        <translation>mép gấp quét không tiếp giáp với tấm dọc theo đường dẫn cạnh của nó</translation>
+    </message>
+    <message>
+        <source>the swept flange runs into the sheet it is formed from: turn its profile the other way, or make it smaller</source>
+        <translation>mép gấp quét đâm vào tấm mà nó được tạo ra từ đó: hãy quay biên dạng của nó sang phía kia, hoặc làm nó nhỏ hơn</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s bends need positive bend radii</source>
+        <translation>các chỗ uốn của mép gấp quét cần bán kính uốn dương</translation>
+    </message>
+    <message>
+        <source>the swept flange&apos;s body could not be built: %1</source>
+        <translation>không thể dựng thân của mép gấp quét: %1</translation>
+    </message>
+    <message>
         <source>the symmetry plane across %1 does not cut the design space</source>
         <translation>mặt phẳng đối xứng vuông góc với %1 không cắt không gian thiết kế</translation>
     </message>
@@ -40470,6 +40838,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the transparency of %1 left out: a %2 file of %3 has none</source>
         <translation>độ trong suốt của %1 bị bỏ qua: tệp %2 của %3 không có loại này</translation>
+    </message>
+    <message>
+        <source>the transverse K-factor must be from 0 (the bend&apos;s inside) to 1 (its outside)</source>
+        <translation>hệ số K ngang phải từ 0 (phía trong của chỗ uốn) đến 1 (phía ngoài)</translation>
+    </message>
+    <message>
+        <source>the transverse bend radius must be positive</source>
+        <translation>bán kính uốn ngang phải dương</translation>
     </message>
     <message>
         <source>the trial channel&apos;s answer is not one this MitCad reads</source>
@@ -40652,8 +41028,48 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ảnh hưởng của các dải cánh lên nhau không khớp với các dải</translation>
     </message>
     <message>
+        <source>the wing&apos;s dihedral must be less than 90 degrees either way</source>
+        <translation>góc vểnh của cánh phải nhỏ hơn 90 độ theo cả hai chiều</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root chord must be greater than zero</source>
+        <translation>dây cung gốc của cánh phải lớn hơn không</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s root incidence must be less than 90 degrees either way: beyond that the section is the wrong way round</source>
+        <translation>góc đặt gốc của cánh phải nhỏ hơn 90 độ theo cả hai chiều: vượt quá mức đó thì tiết diện bị ngược</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s section has no outline</source>
+        <translation>tiết diện của cánh không có đường bao</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s sections could not be made</source>
+        <translation>không thể tạo các tiết diện của cánh</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>khối đặc của cánh không khớp với các tiết diện của nó: hãy thay đổi độ xoắn, các dây cung hoặc các biên dạng</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s span is zero or too short to model: a negative span runs to the other side</source>
+        <translation>sải cánh bằng không hoặc quá ngắn để dựng mô hình: sải cánh âm chạy về phía bên kia</translation>
+    </message>
+    <message>
         <source>the wing&apos;s strips cannot be flown: check its shape</source>
         <translation>không thể tính bay cho các dải của cánh: hãy kiểm tra hình dạng của nó</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>góc mũi tên của cánh phải nhỏ hơn 90 độ theo cả hai chiều</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip chord must be greater than zero</source>
+        <translation>dây cung mút của cánh phải lớn hơn không</translation>
+    </message>
+    <message>
+        <source>the wing&apos;s tip is twisted too far against its root for so short a panel: use less twist or a longer span</source>
+        <translation>mút cánh bị xoắn quá nhiều so với gốc đối với một tấm cánh ngắn như vậy: hãy giảm độ xoắn hoặc dùng sải cánh dài hơn</translation>
     </message>
     <message>
         <source>the wings lift at no angle: check the direction of flight</source>
@@ -40670,6 +41086,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the zones&apos; shares of the infill are more than the whole</source>
         <translation>tổng tỷ lệ lấp đầy của các vùng lớn hơn toàn bộ</translation>
+    </message>
+    <message>
+        <source>their axis</source>
+        <translation>trục của chúng</translation>
+    </message>
+    <message>
+        <source>their diameters or width leave no teeth</source>
+        <translation>đường kính hoặc chiều rộng của chúng không để lại răng nào</translation>
+    </message>
+    <message>
+        <source>their number</source>
+        <translation>số lượng của chúng</translation>
+    </message>
+    <message>
+        <source>their number is not a whole number of at least three</source>
+        <translation>số lượng của chúng không phải là số nguyên ít nhất là ba</translation>
+    </message>
+    <message>
+        <source>their root diameter</source>
+        <translation>đường kính chân răng của chúng</translation>
+    </message>
+    <message>
+        <source>their tip diameter</source>
+        <translation>đường kính đỉnh răng của chúng</translation>
+    </message>
+    <message>
+        <source>their width</source>
+        <translation>chiều rộng của chúng</translation>
     </message>
     <message>
         <source>there is no display state %1</source>
@@ -40698,6 +41142,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>there is no thermal study %1 to take the temperatures from</source>
         <translation>không có nghiên cứu nhiệt %1 để lấy nhiệt độ từ đó</translation>
+    </message>
+    <message>
+        <source>there is nothing left of the board</source>
+        <translation>tấm ván không còn lại gì</translation>
     </message>
     <message>
         <source>thermal conductivity not given for %1</source>
@@ -40760,12 +41208,44 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mặt này cong nhưng không giống mặt trụ hay mặt côn, nên không thể được đặt phẳng: hãy chọn mặt phẳng, mặt trụ hoặc mặt côn của một thân</translation>
     </message>
     <message>
+        <source>this flow carries no heat</source>
+        <translation>dòng chảy này không mang nhiệt</translation>
+    </message>
+    <message>
+        <source>three times the RMS</source>
+        <translation>ba lần RMS</translation>
+    </message>
+    <message>
         <source>timeline item %1</source>
         <translation>mục lịch sử dựng hình %1</translation>
     </message>
     <message>
+        <source>timeline_entries[%1]: it is before the entry listed before it</source>
+        <translation>timeline_entries[%1]: nó nằm trước mục được liệt kê trước nó</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: occurrence %2 is listed more than once</source>
+        <translation>timeline_entries[%1]: bản thể %2 được liệt kê nhiều hơn một lần</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature</source>
+        <translation>timeline_entries[%1]: không có đặc trưng</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no feature %2</source>
+        <translation>timeline_entries[%1]: không có đặc trưng %2</translation>
+    </message>
+    <message>
+        <source>timeline_entries[%1]: there is no occurrence %2</source>
+        <translation>timeline_entries[%1]: không có bản thể %2</translation>
+    </message>
+    <message>
         <source>times that do not rise</source>
         <translation>các thời điểm không tăng dần</translation>
+    </message>
+    <message>
+        <source>tip profile: %1</source>
+        <translation>biên dạng mút: %1</translation>
     </message>
     <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis or tangent to the cone</source>
@@ -40778,6 +41258,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>tolerance %1: a finite number above 0</source>
         <translation>dung sai %1: một số hữu hạn lớn hơn 0</translation>
+    </message>
+    <message>
+        <source>too few turns to give a height: give a rise or a kerf angle instead</source>
+        <translation>quá ít vòng để cho chiều cao: thay vào đó hãy cho độ dâng hoặc góc rãnh cắt</translation>
     </message>
     <message>
         <source>top layers</source>
@@ -40806,6 +41290,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>tube outer diameter</source>
         <translation>đường kính ngoài của ống</translation>
+    </message>
+    <message>
+        <source>turn gap</source>
+        <translation>khe hở giữa các vòng</translation>
+    </message>
+    <message>
+        <source>turns are not offered for End to End: the board&apos;s length gives them</source>
+        <translation>không thể nhập số vòng cho Từ đầu đến cuối: chiều dài của tấm ván quyết định số vòng</translation>
     </message>
     <message>
         <source>two chains of the contour flange meet: pick the curves of one chain one after another, in the order they run</source>
@@ -40920,12 +41412,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 được in khác với %2, mà nghiên cứu dùng cài đặt in và hướng in của nó cho mọi thân: hãy phân tích chúng trong các nghiên cứu riêng, hoặc đặt các giá trị trong cài đặt in của nghiên cứu</translation>
     </message>
     <message>
+        <source>%1 breaks at a plastic strain, so it must yield first</source>
+        <translation>%1 bị phá hủy ở một biến dạng dẻo, nên trước đó nó phải chảy dẻo</translation>
+    </message>
+    <message>
         <source>%1 cannot be measured here: pick a face, an edge, a vertex, a body, or a plane, an axis or a point</source>
         <translation>%1 không thể đo được ở đây: hãy chọn mặt, cạnh, đỉnh, thân hoặc mặt phẳng, một trục hoặc một điểm</translation>
     </message>
     <message>
         <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
         <translation>%1 không thể được tạo mẫu hoặc phản chiếu như đặc trưng: %2 không có thân công cụ để lặp lại; để sao chép những gì nó đã tạo, hãy chọn thân làm loại và chọn thân của nó</translation>
+    </message>
+    <message>
+        <source>%1 cannot be replaced by a link while %2 mates with %3 in it: a linked component keeps no keyways to mate with; give %4 its own size and angle first</source>
+        <translation>%1 không thể được thay thế bằng một liên kết trong khi %2 ăn khớp với %3 trong đó: một thành phần được liên kết không giữ rãnh then để ăn khớp; trước tiên hãy cho %4 kích thước và góc riêng</translation>
     </message>
     <message>
         <source>%1 comes after %2</source>
@@ -40976,6 +41476,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 không có kích thước thư viện mới hơn để lấy</translation>
     </message>
     <message>
+        <source>%1 has no permanent displacement: it is not a drop study</source>
+        <translation>%1 không có chuyển vị dư: nó không phải là nghiên cứu rơi</translation>
+    </message>
+    <message>
+        <source>%1 has no plastic strain: it is not a nonlinear or drop study with a plastic body</source>
+        <translation>%1 không có biến dạng dẻo: nó không phải là nghiên cứu phi tuyến hoặc nghiên cứu rơi có thân dẻo</translation>
+    </message>
+    <message>
         <source>%1 has no screen size: only construction planes and axes keep one</source>
         <translation>%1 không có kích thước màn hình: chỉ có cấu trúc mặt phẳng và trục giữ một</translation>
     </message>
@@ -40996,12 +41504,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 không có kích thước ren %2</translation>
     </message>
     <message>
+        <source>%1 has no times to choose: it is neither a thermal study over time nor a drop study</source>
+        <translation>%1 không có thời điểm để chọn: nó không phải là nghiên cứu nhiệt theo thời gian cũng không phải là nghiên cứu rơi</translation>
+    </message>
+    <message>
         <source>%1 is a circular pattern: a circular pattern takes &quot;axes&quot;, not &quot;plane&quot; or &quot;directions&quot;</source>
         <translation>%1 là một mẫu hình tròn: một mẫu hình tròn lấy &quot;axes&quot;, không phải &quot;plane&quot; hoặc &quot;directions&quot;</translation>
     </message>
     <message>
         <source>%1 is a circular pattern; it stays a circular pattern</source>
         <translation>%1 là một sao chép tròn; nó vẫn là sao chép tròn</translation>
+    </message>
+    <message>
+        <source>%1 is a drop study</source>
+        <translation>%1 là nghiên cứu rơi</translation>
     </message>
     <message>
         <source>%1 is a face, not a curve: put a point on it</source>
@@ -41046,6 +41562,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is not a curve: a reference curve&apos;s new source is a curve (Replace Reference keeps the kind)</source>
         <translation>%1 không phải là đường cong: nguồn mới của đường cong tham chiếu là một đường cong (Thay thế Tham chiếu giữ nguyên loại)</translation>
+    </message>
+    <message>
+        <source>%1 is not a drop study</source>
+        <translation>%1 không phải là nghiên cứu rơi</translation>
     </message>
     <message>
         <source>%1 is not a face: an On Face relation&apos;s new source is a face (Replace Reference keeps the kind)</source>
@@ -41232,6 +41752,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 sẽ bị lỗi với kích thước thư viện mới hơn, vì vậy không có gì được cập nhật: %2</translation>
     </message>
     <message>
+        <source>%1 yields and does not take its shape back.</source>
+        <translation>%1 chảy dẻo và không trở lại hình dạng ban đầu.</translation>
+    </message>
+    <message>
         <source>%1&apos;s %2 mm flutes are shorter than the %3 mm thread: an %4 tap is made to the holes (check it).</source>
         <translation>%1 có phần cắt dài %2 mm, ngắn hơn ren dài %3 mm: một mũi taro %4 được tạo theo các lỗ (hãy kiểm tra).</translation>
     </message>
@@ -41276,12 +41800,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: mũi taro (%2) đi vào khi trục chính quay theo chiều: %3.</translation>
     </message>
     <message>
+        <source>%1: a body has a law but is not in the study</source>
+        <translation>%1: một thân có mô hình vật liệu nhưng không có trong nghiên cứu</translation>
+    </message>
+    <message>
+        <source>%1: a body has two laws</source>
+        <translation>%1: một thân có hai mô hình vật liệu</translation>
+    </message>
+    <message>
+        <source>%1: a drop study keeps 1 to %2 moments</source>
+        <translation>%1: nghiên cứu rơi giữ từ 1 đến %2 thời điểm</translation>
+    </message>
+    <message>
         <source>%1: a line&apos;s midpoint has no distance from the line</source>
         <translation>%1: điểm giữa của một đường thẳng không có khoảng cách từ đường thẳng đó</translation>
     </message>
     <message>
         <source>%1: a taper thread, tap drill only.</source>
         <translation>%1: ren côn, chỉ khoan lỗ mồi ren.</translation>
+    </message>
+    <message>
+        <source>%1: body %2 has a law but is not in the study</source>
+        <translation>%1: thân %2 có mô hình vật liệu nhưng không có trong nghiên cứu</translation>
+    </message>
+    <message>
+        <source>%1: body %2 has two laws</source>
+        <translation>%1: thân %2 có hai mô hình vật liệu</translation>
     </message>
     <message>
         <source>%1: drilling on center turns at a constant speed.</source>
@@ -41576,6 +42120,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Các lá cánh cong về phía sau trong mặt phẳng của chúng được tính như lá thẳng. Với đầu cánh xiên 45 độ, lực đẩy thực tế thấp hơn khoảng 5 % so với mức nêu ra, với 60 độ khoảng 10 %.</translation>
     </message>
     <message>
+        <source>Broken elements</source>
+        <translation>Phần tử bị phá hủy</translation>
+    </message>
+    <message>
         <source>Choose the operations to save as a template.</source>
         <translation>Chọn các nguyên công để lưu dưới dạng mẫu.</translation>
     </message>
@@ -41606,6 +42154,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Click where the dimension goes.</source>
         <translation>Nhấp vào vị trí đặt kích thước.</translation>
+    </message>
+    <message>
+        <source>Coefficient of friction</source>
+        <translation>Hệ số ma sát</translation>
     </message>
     <message>
         <source>Coolant off</source>
@@ -41664,6 +42216,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Khử ba via cần dao phay vát mép, mũi khắc chữ V hoặc dao phay cầu.</translation>
     </message>
     <message>
+        <source>Deceleration of %1</source>
+        <translation>Gia tốc hãm của %1</translation>
+    </message>
+    <message>
         <source>Deepest point</source>
         <translation>Điểm sâu nhất</translation>
     </message>
@@ -41678,6 +42234,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Diameter and Pitch go together: give both, or neither.</source>
         <translation>Đường kính và Bước ren đi cùng nhau: hãy nhập cả hai, hoặc không nhập giá trị nào.</translation>
+    </message>
+    <message>
+        <source>Diameter of the ball</source>
+        <translation>Đường kính viên bi</translation>
     </message>
     <message>
         <source>Dissolve the mount of %1</source>
@@ -41704,12 +42264,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Khoan trên đường tâm cần mũi khoan, mũi khoan điểm, mũi khoét côn hoặc mũi doa.</translation>
     </message>
     <message>
+        <source>Drop: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
+        <translation>Rơi: các thân rơi xuống sàn cứng hoặc bị một viên bi cứng đập vào, giải theo thời gian</translation>
+    </message>
+    <message>
         <source>Duplicate Thread Size %1</source>
         <translation>Nhân đôi kích thước ren %1</translation>
     </message>
     <message>
         <source>Edit Thread Size %1</source>
         <translation>Sửa kích thước ren %1</translation>
+    </message>
+    <message>
+        <source>Energy held in the bodies at the end</source>
+        <translation>Năng lượng tích trong các thân khi kết thúc</translation>
+    </message>
+    <message>
+        <source>Energy missing</source>
+        <translation>Năng lượng bị thiếu</translation>
+    </message>
+    <message>
+        <source>Energy of motion at the end</source>
+        <translation>Năng lượng chuyển động khi kết thúc</translation>
+    </message>
+    <message>
+        <source>Energy taken by friction</source>
+        <translation>Năng lượng tiêu hao do ma sát</translation>
+    </message>
+    <message>
+        <source>Energy taken by yielding</source>
+        <translation>Năng lượng tiêu hao do chảy dẻo</translation>
     </message>
     <message>
         <source>Every load of a load case comes and goes with it, also one that stays on in use, such as weight or a tightened fit. The stress swing can then be told far too small. For such a load choose Between Two Load Cases: one with all the loads, one with only those that stay on.</source>
@@ -41740,6 +42324,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Chiều dài phần cắt</translation>
     </message>
     <message>
+        <source>Force on the ball</source>
+        <translation>Lực lên viên bi</translation>
+    </message>
+    <message>
+        <source>Force on the floor</source>
+        <translation>Lực lên sàn</translation>
+    </message>
+    <message>
         <source>G33.1 needs its Z and its pitch (K)</source>
         <translation>G33.1 cần Z và bước ren (K)</translation>
     </message>
@@ -41758,6 +42350,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Give the setup a machine first: the template&apos;s tools go into it.</source>
         <translation>Trước tiên hãy gán máy cho thiết lập: các dao của mẫu sẽ được đưa vào máy đó.</translation>
+    </message>
+    <message>
+        <source>Highest stress</source>
+        <translation>Ứng suất lớn nhất</translation>
     </message>
     <message>
         <source>Holder not known</source>
@@ -41840,8 +42436,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Nếu giữ thay đổi này, các thành phần sẽ lệch khỏi %1 hàng ràng buộc lắp ráp hiện đang được thỏa mãn: ràng buộc không đi theo các phép di chuyển sau nó. Hãy xác nhận thay đổi nếu vẫn muốn giữ.</translation>
     </message>
     <message>
+        <source>Largest deceleration</source>
+        <translation>Gia tốc hãm lớn nhất</translation>
+    </message>
+    <message>
         <source>Largest force across the wind</source>
         <translation>Lực lớn nhất ngang hướng gió</translation>
+    </message>
+    <message>
+        <source>Largest force on the ball</source>
+        <translation>Lực lớn nhất lên viên bi</translation>
+    </message>
+    <message>
+        <source>Largest force on the floor</source>
+        <translation>Lực lớn nhất lên sàn</translation>
+    </message>
+    <message>
+        <source>Largest permanent displacement</source>
+        <translation>Chuyển vị dư lớn nhất</translation>
+    </message>
+    <message>
+        <source>Largest plastic strain</source>
+        <translation>Biến dạng dẻo lớn nhất</translation>
     </message>
     <message>
         <source>Largest stress</source>
@@ -41876,6 +42492,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Khối mã G thủ công</translation>
     </message>
     <message>
+        <source>Mass added by mass scaling</source>
+        <translation>Khối lượng thêm do co giãn khối lượng</translation>
+    </message>
+    <message>
+        <source>Mass of the ball</source>
+        <translation>Khối lượng viên bi</translation>
+    </message>
+    <message>
+        <source>Mass of the bodies</source>
+        <translation>Khối lượng các thân</translation>
+    </message>
+    <message>
+        <source>Mass scaling</source>
+        <translation>Co giãn khối lượng</translation>
+    </message>
+    <message>
+        <source>Mass scaling added %1 % to the bodies&apos; mass.</source>
+        <translation>Co giãn khối lượng đã thêm %1 % vào khối lượng các thân.</translation>
+    </message>
+    <message>
         <source>Mean drag</source>
         <translation>Lực cản trung bình</translation>
     </message>
@@ -41904,8 +42540,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Kích thước mô hình %1</translation>
     </message>
     <message>
+        <source>More than two of the bend line&apos;s curves meet at one point: pick one chain of lines and arcs.</source>
+        <translation>Hơn hai đường cong của đường uốn gặp nhau tại một điểm: hãy chọn một chuỗi đoạn thẳng và cung tròn duy nhất.</translation>
+    </message>
+    <message>
         <source>My library</source>
         <translation>Thư viện của tôi</translation>
+    </message>
+    <message>
+        <source>NACA five-digit</source>
+        <translation>NACA năm chữ số</translation>
+    </message>
+    <message>
+        <source>NACA four-digit</source>
+        <translation>NACA bốn chữ số</translation>
+    </message>
+    <message>
+        <source>NACA modified four-digit</source>
+        <translation>NACA bốn chữ số sửa đổi</translation>
     </message>
     <message>
         <source>New Thread List %1</source>
@@ -41932,6 +42584,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Chưa xuất chương trình</translation>
     </message>
     <message>
+        <source>Nothing touched the bodies in the time solved.</source>
+        <translation>Không có gì chạm vào các thân trong thời gian đã giải.</translation>
+    </message>
+    <message>
         <source>On floors</source>
         <translation>Trên mặt đáy</translation>
     </message>
@@ -41940,8 +42596,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Trên thành</translation>
     </message>
     <message>
+        <source>One side of the bend line is narrower than the fold&apos;s joint, which reaches %1 from the line at this thickness and angle: make that side wider or the angle smaller.</source>
+        <translation>Một bên của đường uốn hẹp hơn vùng uốn của nếp gấp, vùng này cách đường tới %1 ở chiều dày và góc này: hãy mở rộng bên đó hoặc giảm góc.</translation>
+    </message>
+    <message>
         <source>One wear ring is counted, at the suction opening. An impeller with balance holes has another behind it and leaks more: its efficiency is 2 to 12 % lower and its flow up to 17 % smaller.</source>
         <translation>Chỉ tính một vòng chống mòn, ở miệng hút. Bánh công tác có lỗ cân bằng có thêm một vòng phía sau và rò rỉ nhiều hơn: hiệu suất của nó thấp hơn 2 đến 12 % và lưu lượng nhỏ hơn đến 17 %.</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad) can be saved in a MitCad Cloud project.</source>
+        <translation>Chỉ có thể lưu thiết kế MitCad (.mitcad) trong một dự án MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Only MitCad designs (.mitcad), their pictures (.png), the library&apos;s files (.json) and its licence (LICENSE) can be saved in a library&apos;s project.</source>
+        <translation>Chỉ có thể lưu thiết kế MitCad (.mitcad), hình ảnh của chúng (.png), các tệp của thư viện (.json) và giấy phép của thư viện (LICENSE) trong dự án của một thư viện.</translation>
     </message>
     <message>
         <source>Only a Contour, a 2D Chamfer or a Trace runs on past the ends of an open outline.</source>
@@ -41974,6 +42642,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Past an end of the Bend Line, the material on its moving side runs on around the end into its fixed side, so the two sides cannot fold apart. Cut a relief from the end of the line to the outline, or draw the line to where the sides part.</source>
         <translation>Sau một đầu của đường uốn, vật liệu ở phía di chuyển của nó chạy vòng quanh đầu vào phía cố định của nó, do đó hai mặt không thể gập lại. Cắt một đường rãnh thoát từ cuối đường thẳng đến đường viền, hoặc vẽ đường thẳng đến nơi các mặt tách ra.</translation>
+    </message>
+    <message>
+        <source>Past its end the bend line would run on as the same arc and meet the sheet again: cut the sheet back there, or end the line with a straight part.</source>
+        <translation>Qua khỏi đầu của nó, đường uốn sẽ chạy tiếp theo cùng cung tròn đó và gặp lại tấm: hãy cắt bớt tấm ở đó, hoặc kết thúc đường bằng một đoạn thẳng.</translation>
     </message>
     <message>
         <source>Pattern copies</source>
@@ -42046,6 +42718,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Range in Z</source>
         <translation>Phạm vi theo Z</translation>
+    </message>
+    <message>
+        <source>References Collection Object</source>
+        <translation>References Collection Object</translation>
     </message>
     <message>
         <source>Refers to nothing in this design: %1; shown as written</source>
@@ -42122,6 +42798,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Snapping to the geometry</source>
         <translation>Đang bám vào hình học</translation>
+    </message>
+    <message>
+        <source>Speed at the impact</source>
+        <translation>Vận tốc khi va chạm</translation>
     </message>
     <message>
         <source>Spindle speed</source>
@@ -42240,6 +42920,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Khắc chữ V xuyên qua phôi: hãy đặt Chiều sâu đáy phẳng kết thúc phía trên đáy phôi.</translation>
     </message>
     <message>
+        <source>The V-Carve&apos;s tolerance must be from %1 to %2 mm.</source>
+        <translation>Dung sai của khắc chữ V phải từ %1 đến %2 mm.</translation>
+    </message>
+    <message>
         <source>The V-bit is %1 mm across: it cuts no line %2 mm wide.</source>
         <translation>Mũi khắc chữ V có đường kính %1 mm: nó không cắt được nét rộng %2 mm.</translation>
     </message>
@@ -42256,12 +42940,64 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Lượng dư phải là một số.</translation>
     </message>
     <message>
+        <source>The angle of a fold along a curved line must be more than 0 and less than 180 degrees.</source>
+        <translation>Góc của nếp gấp dọc theo đường cong phải lớn hơn 0 và nhỏ hơn 180 độ.</translation>
+    </message>
+    <message>
+        <source>The bend line crosses itself: draw it as one line from edge to edge of the sheet.</source>
+        <translation>Đường uốn tự cắt chính nó: hãy vẽ nó thành một đường từ mép này sang mép kia của tấm.</translation>
+    </message>
+    <message>
+        <source>The bend line does not cross the face: draw it from edge to edge of the sheet.</source>
+        <translation>Đường uốn không đi hết mặt: hãy vẽ nó từ mép này sang mép kia của tấm.</translation>
+    </message>
+    <message>
+        <source>The bend line ends inside the sheet: draw it from edge to edge.</source>
+        <translation>Đường uốn kết thúc bên trong tấm: hãy vẽ nó từ mép này sang mép kia.</translation>
+    </message>
+    <message>
+        <source>The bend line has a corner: a curved fold needs lines and arcs that run smoothly into each other. Make them tangent where they meet.</source>
+        <translation>Đường uốn có góc nhọn: nếp gấp cong cần các đoạn thẳng và cung tròn nối trơn với nhau. Hãy làm chúng tiếp tuyến tại chỗ gặp nhau.</translation>
+    </message>
+    <message>
+        <source>The bend line has a spline or an ellipse in it: draw it of straight lines and arcs that run smoothly into each other.</source>
+        <translation>Đường uốn có đường cong nội suy hoặc elip: hãy vẽ nó bằng các đoạn thẳng và cung tròn nối trơn với nhau.</translation>
+    </message>
+    <message>
+        <source>The bend line is closed: a fold needs a line from edge to edge of the sheet, open at both ends.</source>
+        <translation>Đường uốn bị khép kín: nếp gấp cần một đường từ mép này sang mép kia của tấm, hở ở cả hai đầu.</translation>
+    </message>
+    <message>
+        <source>The bend line is not drawn on a surface of the face it folds: draw it in a sketch on that face.</source>
+        <translation>Đường uốn không được vẽ trên bề mặt của mặt mà nó gấp: hãy vẽ nó trong một phác thảo trên mặt đó.</translation>
+    </message>
+    <message>
+        <source>The bend line is not in its sketch any more: pick the Bend Line again.</source>
+        <translation>Đường uốn không còn trong phác thảo của nó: hãy chọn lại Đường uốn.</translation>
+    </message>
+    <message>
+        <source>The bend line leaves the sheet and comes back: it can cross the sheet&apos;s outline only at its two ends.</source>
+        <translation>Đường uốn ra khỏi tấm rồi quay lại: nó chỉ có thể cắt đường bao của tấm tại hai đầu của nó.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curve is too tight for the sheet&apos;s thickness at this angle: make the arc larger or the angle smaller.</source>
+        <translation>Đường cong của đường uốn quá gắt so với chiều dày của tấm ở góc này: hãy làm cung lớn hơn hoặc giảm góc.</translation>
+    </message>
+    <message>
+        <source>The bend line&apos;s curves do not join end to end: pick one chain of lines and arcs.</source>
+        <translation>Các đường cong của đường uốn không nối đầu với nhau: hãy chọn một chuỗi đoạn thẳng và cung tròn duy nhất.</translation>
+    </message>
+    <message>
         <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.</source>
         <translation>Mép sau của các lá cánh dày. Mép gần phần dày nhất của lá cánh hơn được coi là mép trước: hãy kiểm tra chiều quay của cánh quạt.</translation>
     </message>
     <message>
         <source>The bodies have no level areas between the top and the bottom.</source>
         <translation>Các thân không có vùng phẳng ngang nào giữa mặt trên và mặt dưới.</translation>
+    </message>
+    <message>
+        <source>The bodies were still touched when the time ended. Solve a longer time to see the whole impact.</source>
+        <translation>Các thân vẫn đang bị chạm khi hết thời gian. Hãy giải thời gian dài hơn để thấy toàn bộ va chạm.</translation>
     </message>
     <message>
         <source>The bottom must be below the retract height.</source>
@@ -42480,8 +43216,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Các phần tử quá lớn so với cách nhiệt độ thay đổi bên trong các thân. Ứng suất có thể quá thấp và hệ số an toàn quá cao. Hãy dùng kích thước phần tử nhỏ hơn hoặc Làm mịn đến khi ổn định.</translation>
     </message>
     <message>
+        <source>The energies do not add up: %1 % is missing. Do not trust the results, and make the elements smaller.</source>
+        <translation>Các năng lượng không khớp: thiếu %1 %. Đừng tin vào kết quả và hãy làm các phần tử nhỏ hơn.</translation>
+    </message>
+    <message>
         <source>The file is no CAM template.</source>
         <translation>Tệp không phải là mẫu CAM.</translation>
+    </message>
+    <message>
+        <source>The folded sheet could not be built along this bend line.</source>
+        <translation>Không thể dựng tấm đã gấp dọc theo đường uốn này.</translation>
     </message>
     <message>
         <source>The force across the wind swings, too slowly or too unevenly to tell how often. The bodies can still vibrate.</source>
@@ -42692,6 +43436,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Công suất trục ở lưu lượng tối ưu tính ra từ thấp hơn một phần ba đến cao hơn một phần tư, và vẫn tăng ở lưu lượng lớn hơn. Hãy chọn động cơ có dư cho cả hai.</translation>
     </message>
     <message>
+        <source>The sheet cannot be folded along this line: two of its edges, holes or the ends of the line&apos;s arcs lie too near each other at the line. Move them a little apart.</source>
+        <translation>Không thể gấp tấm dọc theo đường này: hai trong số các cạnh, lỗ của tấm hoặc đầu cung của đường nằm quá gần nhau tại đường uốn. Hãy dịch chúng ra xa nhau một chút.</translation>
+    </message>
+    <message>
+        <source>The sheet has an edge drawn as one closed spline, which a curved fold does not take: draw it as two or more pieces.</source>
+        <translation>Tấm có một cạnh được vẽ bằng một đường cong nội suy kín duy nhất, nếp gấp cong không chấp nhận điều này: hãy vẽ nó thành hai đoạn trở lên.</translation>
+    </message>
+    <message>
+        <source>The sheet has beads or punched forms, which a fold along a curved line does not take: leave them out.</source>
+        <translation>Tấm có gân dập hoặc hình đột dập, nếp gấp dọc theo đường cong không chấp nhận chúng: hãy bỏ chúng đi.</translation>
+    </message>
+    <message>
+        <source>The sheet has bends or more faces already: a fold along a curved line is made on one flat face, before any other bend.</source>
+        <translation>Tấm đã có chỗ uốn hoặc nhiều mặt: nếp gấp dọc theo đường cong được tạo trên một mặt phẳng duy nhất, trước mọi chỗ uốn khác.</translation>
+    </message>
+    <message>
+        <source>The sheet is in several pieces: a fold along a curved line takes one.</source>
+        <translation>Tấm gồm nhiều mảnh: nếp gấp dọc theo đường cong chỉ nhận một mảnh.</translation>
+    </message>
+    <message>
+        <source>The sheet is too wide for the bend line&apos;s curve: on its hollow side the sheet would have to pass through itself. At the line&apos;s tightest arc that side can be up to %1 wide: make it narrower, or the arc larger.</source>
+        <translation>Tấm quá rộng so với đường cong của đường uốn: ở bên lõm, tấm sẽ phải đi xuyên qua chính nó. Tại cung gắt nhất của đường, bên đó có thể rộng tối đa %1: hãy thu hẹp nó hoặc làm cung lớn hơn.</translation>
+    </message>
+    <message>
         <source>The smallest rounded faces of %1 have fewer elements than Elements per 90° asks for. A peak stress there may read too low. Give those faces a local size.</source>
         <translation>Các mặt bo tròn nhỏ nhất của %1 có ít phần tử hơn mức Số phần tử trên 90° yêu cầu. Ứng suất đỉnh ở đó có thể quá thấp. Hãy đặt kích thước cục bộ cho các mặt đó.</translation>
     </message>
@@ -42718,6 +43486,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The start balances the speed and the nose, not the roll: the propeller&apos;s torque slowly rolls the aircraft to the right. Hold it with the ailerons.</source>
         <translation>Điểm bắt đầu cân bằng tốc độ và mũi, không cân bằng độ nghiêng: mômen xoắn của cánh quạt làm máy bay từ từ nghiêng sang phải. Hãy giữ bằng cánh liệng.</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s tensile strength. It may break there.</source>
+        <translation>Ứng suất trong %1 vượt quá giới hạn bền kéo của vật liệu. Nó có thể gãy ở đó.</translation>
+    </message>
+    <message>
+        <source>The stress in %1 passes its material&apos;s yield strength, but the body was calculated as elastic. The true stress is lower, and the body does not take its shape back.</source>
+        <translation>Ứng suất trong %1 vượt quá giới hạn chảy của vật liệu, nhưng thân được tính như đàn hồi. Ứng suất thực thấp hơn và thân không trở lại hình dạng ban đầu.</translation>
     </message>
     <message>
         <source>The tap is as wide as the stock.</source>
@@ -42960,6 +43736,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Kích thước ren</translation>
     </message>
     <message>
+        <source>Time solved</source>
+        <translation>Thời gian đã giải</translation>
+    </message>
+    <message>
+        <source>Time steps</source>
+        <translation>Bước thời gian</translation>
+    </message>
+    <message>
         <source>Too shallow to tap three pitches above its blind bottom: not tapped. Set Tap Clear of Blind Bottom to what your spindle needs.</source>
         <translation>Quá nông để taro cách đáy lỗ mù ba bước ren: không taro. Hãy đặt Khoảng cách taro đến đáy lỗ mù theo mức trục chính của bạn cần.</translation>
     </message>
@@ -42998,10 +43782,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. %6</source>
         <translation>Dao %1 sẽ cắt vào vật liệu chưa khoan tại X%2 Y%3: phôi ở đó có Z%4, dao đi đến Z%5. %6</translation>
-    </message>
-    <message>
-        <source>Tool %1 would cut into undrilled material at X%2 Y%3: the stock there is at Z%4, it goes to Z%5. Drill Ø%6 below Z%7 first, in an earlier operation of this setup.</source>
-        <translation>Dao %1 sẽ cắt vào vật liệu chưa khoan tại X%2 Y%3: phôi ở đó có Z%4, dao đi đến Z%5. Trước tiên hãy khoan Ø%6 xuống dưới Z%7, trong một nguyên công trước của thiết lập này.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s pitch must be above zero and below its diameter.</source>
@@ -43088,6 +43868,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Cập nhật kích thước ren từ thư viện</translation>
     </message>
     <message>
+        <source>Use the components in your designs with no conditions; do not pass on the library, or its components on their own.</source>
+        <translation>Hãy dùng các thành phần trong thiết kế của bạn mà không cần điều kiện nào; không chuyển giao riêng thư viện hoặc các thành phần của nó.</translation>
+    </message>
+    <message>
         <source>Used by</source>
         <translation>Được dùng bởi</translation>
     </message>
@@ -43098,6 +43882,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Vendor and part</source>
         <translation>Nhà cung cấp và mã sản phẩm</translation>
+    </message>
+    <message>
+        <source>Way down</source>
+        <translation>Hướng xuống</translation>
+    </message>
+    <message>
+        <source>What moves</source>
+        <translation>Vật chuyển động</translation>
     </message>
     <message>
         <source>With the throttle closed the propeller stands still and brakes. One that turns freely in the wind brakes less, and a folded one hardly at all: glide without the propeller study to see that.</source>
@@ -43140,6 +43932,34 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>khung %1 không có chiều cao (của lưới, của chân đế hoặc của trục)</translation>
     </message>
     <message>
+        <source>a 2D drafting file from MitCad Cloud cannot be read</source>
+        <translation>không thể đọc một tệp vẽ 2D từ MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>a 6-series or 6A-series NACA code ends in three digits, the design lift in tenths and the thickness in percent, such as 63-212 or 63A409</source>
+        <translation>mã NACA sê-ri 6 hoặc sê-ri 6A kết thúc bằng ba chữ số, gồm lực nâng thiết kế tính bằng phần mười và chiều dày tính bằng phần trăm, ví dụ 63-212 hoặc 63A409</translation>
+    </message>
+    <message>
+        <source>a 6A-series airfoil has one mean line and no choice of the uniform load: leave out a= and its number</source>
+        <translation>biên dạng cánh sê-ri 6A chỉ có một đường trung bình và không cho chọn tải đều: hãy bỏ a= và số của nó</translation>
+    </message>
+    <message>
+        <source>a NACA %1 airfoil is not supported: use a four-digit, five-digit, 6-series or 6A-series code, such as 2412, 23012, 63-212 or 63A409</source>
+        <translation>biên dạng cánh NACA %1 không được hỗ trợ: hãy dùng mã bốn chữ số, năm chữ số, sê-ri 6 hoặc sê-ri 6A, ví dụ 2412, 23012, 63-212 hoặc 63A409</translation>
+    </message>
+    <message>
+        <source>a NACA airfoil is written by its code: four digits with the leading zeros, such as 2412 or 0012, five digits, such as 23012, or 0012-63, 63-212 or 63A409</source>
+        <translation>biên dạng cánh NACA được viết bằng mã của nó: bốn chữ số kể cả các số 0 ở đầu, ví dụ 2412 hoặc 0012, năm chữ số, ví dụ 23012, hoặc 0012-63, 63-212 hoặc 63A409</translation>
+    </message>
+    <message>
+        <source>a body that stays elastic neither yields nor breaks</source>
+        <translation>một thân luôn đàn hồi thì không chảy dẻo cũng không bị phá hủy</translation>
+    </message>
+    <message>
+        <source>a broken element that is not there</source>
+        <translation>một phần tử bị phá hủy không tồn tại</translation>
+    </message>
+    <message>
         <source>a chosen bend is not an arc of this contour roll: pick a face of an arc of its section, or a face where the roll turns</source>
         <translation>một đường uốn đã chọn không phải là cung của tấm cuốn theo biên này: hãy chọn mặt của một cung thuộc tiết diện của nó, hoặc mặt nơi tấm cuốn đổi hướng</translation>
     </message>
@@ -43170,6 +43990,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a column&apos;s width is a length on the sheet up to %1 mm</source>
         <translation>chiều rộng của một cột là độ dài trên tấm lên đến %1 mm</translation>
+    </message>
+    <message>
+        <source>a component the assembly names no file for was left out</source>
+        <translation>đã bỏ qua một thành phần mà cụm lắp không nêu tệp</translation>
+    </message>
+    <message>
+        <source>a copy of the pattern stands at a point it does not have</source>
+        <translation>một bản sao của mẫu nằm tại một điểm mà mẫu không có</translation>
     </message>
     <message>
         <source>a curve on several faces needs faces of a body</source>
@@ -43944,6 +44772,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một bản vẽ được lưu bằng mật khẩu (dữ liệu của nó được mã hóa)</translation>
     </message>
     <message>
+        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, scale, offset, mirror, trim, extend, break, fillet, chamfer, repair and delete</source>
+        <translation>phác thảo bản vẽ không nhận “%1”: nó nhận các lệnh phác thảo để vẽ điểm, đoạn thẳng, đường tròn và cung tròn, ràng buộc, ghi kích thước, kéo, di chuyển, đổi tỷ lệ, tạo đường cách đều, lấy đối xứng, xén, kéo dài, ngắt, bo tròn, vát mép, sửa chữa và xóa</translation>
+    </message>
+    <message>
+        <source>a drawing sketch keeps an offset&apos;s curves as plain curves, not linked to their source: give “constrained” as false</source>
+        <translation>phác thảo bản vẽ giữ các đường cong cách đều dưới dạng đường cong thường, không liên kết với nguồn của chúng: hãy đặt “constrained” là false</translation>
+    </message>
+    <message>
         <source>a drawing&apos;s grid step is %1 to %2 mm</source>
         <translation>bước lưới của bản vẽ là %1 đến %2 mm</translation>
     </message>
@@ -43958,6 +44794,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a driving dimension uses a driven dimension of the sketch that it moves itself (a circular dependency)</source>
         <translation>một kích thước điều khiển sử dụng kích thước tham khảo của phác thảo mà nó tự di chuyển (sự phụ thuộc đường tròn)</translation>
+    </message>
+    <message>
+        <source>a drop study does not use the study&apos;s loads</source>
+        <translation>nghiên cứu rơi không dùng các tải của nghiên cứu</translation>
+    </message>
+    <message>
+        <source>a drop study solves in time</source>
+        <translation>nghiên cứu rơi được giải theo thời gian</translation>
     </message>
     <message>
         <source>a face (%1) a vertex is %2 mm off</source>
@@ -44740,6 +45584,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sợi được gán cho một đầu đùn mà máy in không có</translation>
     </message>
     <message>
+        <source>a file %1 refers to was damaged in the download</source>
+        <translation>một tệp mà %1 tham chiếu bị hỏng khi tải xuống</translation>
+    </message>
+    <message>
         <source>a file is</source>
         <translation>một tệp</translation>
     </message>
@@ -44754,6 +45602,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a file of the library is larger than MitCad takes</source>
         <translation>tệp thư viện lớn hơn MitCad</translation>
+    </message>
+    <message>
+        <source>a file of the version was damaged in the download</source>
+        <translation>một tệp của phiên bản bị hỏng khi tải xuống</translation>
+    </message>
+    <message>
+        <source>a file of this kind in an assembly is not read</source>
+        <translation>không đọc được loại tệp này trong cụm lắp</translation>
     </message>
     <message>
         <source>a file shared alone has no project to show</source>
@@ -45176,6 +46032,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một công thức là một văn bản hoặc một số, không phải %1</translation>
     </message>
     <message>
+        <source>a four-digit NACA code is four digits, such as 0012 or 2412, with its leading zeros</source>
+        <translation>mã NACA bốn chữ số gồm bốn chữ số, ví dụ 0012 hoặc 2412, kể cả các số 0 ở đầu</translation>
+    </message>
+    <message>
         <source>a fraction of the path must be between 0 and 1, got %1</source>
         <translation>một phần của đường dẫn phải nằm giữa 0 và 1, được %1</translation>
     </message>
@@ -45460,6 +46320,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một rãnh của đồ gỗ dạng hộp</translation>
     </message>
     <message>
+        <source>a groove weld has either one root gap or a root gap on each side</source>
+        <translation>mối hàn rãnh có một khe hở chân chung hoặc một khe hở chân ở mỗi bên</translation>
+    </message>
+    <message>
         <source>a grounded component is not posed: unground it to pose it</source>
         <translation>không thể đặt tư thế cho thành phần đã cố định: hãy bỏ cố định để đặt tư thế cho nó</translation>
     </message>
@@ -45550,6 +46414,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a handle of a fit point whose tangent is free, on a side the spline has</source>
         <translation>một tay cầm của điểm nội suy có tiếp tuyến tự do, trên một mặt mà đường cong nội suy có</translation>
+    </message>
+    <message>
+        <source>a hard ball strikes the bodies</source>
+        <translation>một viên bi cứng đập vào các thân</translation>
     </message>
     <message>
         <source>a hatch choice names a body or an occurrence</source>
@@ -45742,6 +46610,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a hole of the faces has no area laid flat</source>
         <translation>một lỗ của mặt không có diện tích đặt phẳng</translation>
+    </message>
+    <message>
+        <source>a hole of the folded sheet lies on no face</source>
+        <translation>một lỗ của tấm đã gấp không nằm trên mặt nào</translation>
     </message>
     <message>
         <source>a hole or pocket inside a bend does not go through the sheet square to it: the sheet cuts it through the bend&apos;s thickness, square to the material, and the Flat Pattern develops it at the bend&apos;s neutral layer</source>
@@ -45966,6 +46838,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a keep point is not finite</source>
         <translation>một điểm giữ không hữu hạn</translation>
+    </message>
+    <message>
+        <source>a kept curve cannot hold it</source>
+        <translation>một đường cong được giữ lại không thể chứa nó</translation>
     </message>
     <message>
         <source>a kept drawing is exported as it is: &quot;%1&quot; is its own, edit the drawing</source>
@@ -47044,6 +47920,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một ren được mô hình hóa của một lỗ tại đường tròn của mặt không được dịch chuyển</translation>
     </message>
     <message>
+        <source>a modified five-digit NACA airfoil is not supported: use a five-digit code, such as 23012, or a modified four-digit one, such as 0012-63</source>
+        <translation>biên dạng cánh NACA năm chữ số sửa đổi không được hỗ trợ: hãy dùng mã năm chữ số, ví dụ 23012, hoặc mã bốn chữ số sửa đổi, ví dụ 0012-63</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA airfoil with the leading edge index 0 has a sharp leading edge, which is not supported: use an index from 1 to 8</source>
+        <translation>biên dạng cánh NACA bốn chữ số sửa đổi với chỉ số mép trước 0 có mép trước sắc, điều này không được hỗ trợ: hãy dùng chỉ số từ 1 đến 8</translation>
+    </message>
+    <message>
+        <source>a modified four-digit NACA code has two digits after the hyphen, such as 0012-63: the leading edge index and the place of the greatest thickness</source>
+        <translation>mã NACA bốn chữ số sửa đổi có hai chữ số sau dấu gạch nối, ví dụ 0012-63: chỉ số mép trước và vị trí chiều dày lớn nhất</translation>
+    </message>
+    <message>
         <source>a modular char ends early</source>
         <translation>một modular char kết thúc sớm</translation>
     </message>
@@ -47461,7 +48349,7 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     </message>
     <message>
         <source>a number in radians or an angle with its unit (&quot;90 deg&quot;)</source>
-        <translation>một số tính bằng radian hoặc một góc với đơn vị của nó (&quot;90 độ&quot;)</translation>
+        <translation>một số tính bằng radian hoặc một góc với đơn vị của nó (&quot;90 deg&quot;)</translation>
     </message>
     <message>
         <source>a number or a percentage</source>
@@ -47562,6 +48450,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a parameter group %1 already exists</source>
         <translation>một nhóm tham số %1 đã tồn tại</translation>
+    </message>
+    <message>
+        <source>a parameter of the airfoil no longer exists</source>
+        <translation>một tham số của biên dạng cánh không còn tồn tại</translation>
     </message>
     <message>
         <source>a parameter of the file could not be read: the dimensions and parameters that use it keep their stored values</source>
@@ -47674,6 +48566,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a part of the outline narrower than twice the inset vanishes</source>
         <translation>một phần của đường viền hẹp hơn gấp đôi phần lõm sẽ biến mất</translation>
+    </message>
+    <message>
+        <source>a part of the solver stopped unexpectedly</source>
+        <translation>một phần của bộ giải đã dừng đột ngột</translation>
     </message>
     <message>
         <source>a part on the spindle</source>
@@ -47872,10 +48768,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mẫu sao chép của thành phần đã gắn không nhận các trường khác</translation>
     </message>
     <message>
-        <source>a pattern of components is spaced by Spacing or Extent</source>
-        <translation>một mẫu các thành phần được phân cách bởi Khoảng cách hoặc Phạm vi</translation>
-    </message>
-    <message>
         <source>a pattern on a path is spaced or spread over an extent, not patterned to an object</source>
         <translation>một mẫu trên một Đường dẫn được phân bố hoặc trải rộng trên một phạm vi, không được tạo mẫu cho một đối tượng</translation>
     </message>
@@ -47968,6 +48860,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tải trọng có các trường bị thiếu hoặc sai</translation>
     </message>
     <message>
+        <source>a percent sign follows a plain number, such as 12 %: write a formula as a fraction, such as Width / 100</source>
+        <translation>dấu phần trăm đứng sau một số đơn thuần, ví dụ 12 %: hãy viết công thức dưới dạng phân số, ví dụ Width / 100</translation>
+    </message>
+    <message>
         <source>a perforation needs a positive diameter, a pitch larger than it and a margin not below zero (diameter %1, pitch %2, margin %3)</source>
         <translation>lỗ thủng cần đường kính dương, bước lớn hơn nó và lề không nhỏ hơn không (đường kính %1, bước %2, lề %3)</translation>
     </message>
@@ -48000,8 +48896,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một đoạn uốn cong được chọn không có đường uốn trên hình trải; chọn các đoạn uốn cong của tấm này</translation>
     </message>
     <message>
+        <source>a picked corner first</source>
+        <translation>một góc được chọn chạm trước</translation>
+    </message>
+    <message>
         <source>a picked curve feature has no curve: it was suppressed, removed or failed</source>
         <translation>một đường cong đặc trưng được chọn không có đường cong: nó đã bị tạm tắt, loại bỏ hoặc bị lỗi</translation>
+    </message>
+    <message>
+        <source>a picked edge first</source>
+        <translation>một cạnh được chọn chạm trước</translation>
     </message>
     <message>
         <source>a picked edge is no longer on its body: pick the edges again</source>
@@ -48018,6 +48922,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a picked edge is not the end of its wall that faces the other wall; pick the ends of the two walls at the corner</source>
         <translation>một cạnh được chọn không phải là đầu của thành mà mặt là thành khác; chọn các đầu của hai thành ở góc</translation>
+    </message>
+    <message>
+        <source>a picked face first</source>
+        <translation>một mặt được chọn chạm trước</translation>
     </message>
     <message>
         <source>a picked face is not of the body</source>
@@ -49404,6 +50312,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một tham chiếu của phác thảo 3D theo một cạnh giữa cùng một mặt, đã thay thế cạnh của nó khi các cạnh được hợp nhất hoặc tách ra</translation>
     </message>
     <message>
+        <source>a reference point is gone</source>
+        <translation>một điểm tham chiếu đã mất</translation>
+    </message>
+    <message>
         <source>a reference spline needs degree + 1 poles, one positive weight per pole and poles + degree + 1 non-decreasing knots</source>
         <translation>một đường cong nội suy tham chiếu cần bậc + 1 cực, một trọng lượng dương cho mỗi cực và các cực + bậc + 1 nút không giảm</translation>
     </message>
@@ -49422,6 +50334,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a refinement: a preset (low, medium, high) or an object with deviation, angle or both</source>
         <translation>một sự tinh chỉnh: một cài đặt trước (thấp, trung bình, cao) hoặc một đối tượng có độ lệch, góc hoặc cả hai</translation>
+    </message>
+    <message>
+        <source>a reflexed five-digit NACA airfoil has its camber position from 10 % to 25 % of the chord: its second digit is from 2 to 5</source>
+        <translation>biên dạng cánh NACA năm chữ số vồng ngược có vị trí độ vồng từ 10 % đến 25 % dây cung: chữ số thứ hai của nó từ 2 đến 5</translation>
     </message>
     <message>
         <source>a refold that names faces (bends of its own): not seen</source>
@@ -50332,6 +51248,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>chiều rộng của tấm mép gấp chỉ vượt qua ranh giới của nó với một đường uốn cong và một thành</translation>
     </message>
     <message>
+        <source>a sheet folded along a curved line is not rebuilt by the sheet construction</source>
+        <translation>tấm được gấp dọc theo đường cong không được dựng lại bằng cấu trúc tấm</translation>
+    </message>
+    <message>
+        <source>a sheet folded along a curved line takes no other sheet metal feature or cut while it is folded: make them before the fold, or between an Unfold and a Refold of the sheet</source>
+        <translation>tấm được gấp dọc theo đường cong không nhận đặc trưng tấm kim loại hoặc vết cắt nào khác khi đang gấp: hãy tạo chúng trước khi gấp, hoặc giữa bước Mở ra và Gấp lại của tấm</translation>
+    </message>
+    <message>
         <source>a sheet metal flange: not translated (MitCad has no sheet metal)</source>
         <translation>kim loại tấm mép gấp: không được dịch chuyển (MitCad không có kim loại tấm)</translation>
     </message>
@@ -51120,6 +52044,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một bề mặt đường xoắn ốc của các đường cong có cấu trúc khác với MitCad</translation>
     </message>
     <message>
+        <source>a surface is not a cubic spline by control points</source>
+        <translation>một mặt không phải là đường cong nội suy bậc ba theo điểm điều khiển</translation>
+    </message>
+    <message>
         <source>a surface it knits was not found</source>
         <translation>một bề mặt mà nó đan không được tìm thấy</translation>
     </message>
@@ -51182,6 +52110,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a surface of revolution without its curve</source>
         <translation>một mặt tròn xoay không có đường cong của nó</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file ends before the trailing edge: points are missing</source>
+        <translation>một mặt của tệp biên dạng cánh kết thúc trước mép sau: thiếu điểm</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file has fewer than %1 points, its two edges counted: too few for its shape</source>
+        <translation>một mặt của tệp biên dạng cánh có ít hơn %1 điểm, tính cả hai mép: quá ít cho hình dạng của nó</translation>
+    </message>
+    <message>
+        <source>a surface of the airfoil file turns back on its way from the leading edge to the trailing edge: its points must be in order</source>
+        <translation>một mặt của tệp biên dạng cánh quay ngược lại trên đường từ mép trước đến mép sau: các điểm của nó phải theo thứ tự</translation>
     </message>
     <message>
         <source>a surface revolution cuts nothing, so it takes no cut_scope</source>
@@ -52124,6 +53064,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một giá trị không có đơn vị</translation>
     </message>
     <message>
+        <source>a use of an element that holds the use itself is left out</source>
+        <translation>một phần tử use tham chiếu đến phần tử chứa chính nó bị bỏ qua</translation>
+    </message>
+    <message>
         <source>a use of an element that is not in the drawing</source>
         <translation>sử dụng một phần tử không có trong bản vẽ</translation>
     </message>
@@ -52300,6 +53244,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một thành không thể chạy về phía thành khác</translation>
     </message>
     <message>
+        <source>a wall ends on the joint away from its crossings</source>
+        <translation>một vách kết thúc trên vùng uốn, cách xa các chỗ giao của nó</translation>
+    </message>
+    <message>
         <source>a wall ends short of the seam, so the corner is wider than the gap; turn on Extend Corner to run the walls on to the seam</source>
         <translation>một thành kết thúc trước đường ghép, nên góc rộng hơn khe hở; hãy bật Mở rộng góc để kéo dài các thành đến đường ghép</translation>
     </message>
@@ -52464,6 +53412,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>phép đùn được quấn lấy biên dạng, không phải các thành hoặc bề mặt mỏng</translation>
     </message>
     <message>
+        <source>a yield strength of its own goes with a tangent modulus; without one it follows a stress–strain curve</source>
+        <translation>giới hạn chảy riêng đi cùng mô đun tiếp tuyến; nếu không có mô đun đó, nó theo đường cong ứng suất-biến dạng</translation>
+    </message>
+    <message>
         <source>a zero axis</source>
         <translation>trục không</translation>
     </message>
@@ -52614,6 +53566,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>against[%1] is the moving body itself</source>
         <translation>đối diện với [%1] là chính thân đang di chuyển</translation>
+    </message>
+    <message>
+        <source>airfoil %1 does not exist</source>
+        <translation>biên dạng cánh %1 không tồn tại</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is not scaled</source>
+        <translation>biên dạng cánh %1 không được thay đổi tỷ lệ</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is unlinked</source>
+        <translation>biên dạng cánh %1 đã bị hủy liên kết</translation>
+    </message>
+    <message>
+        <source>airfoil %1 is used more than once or is k0</source>
+        <translation>biên dạng cánh %1 được sử dụng nhiều hơn một lần hoặc là k0</translation>
+    </message>
+    <message>
+        <source>airfoils became ordinary curves of the shape they have now, without their values</source>
+        <translation>các biên dạng cánh đã trở thành đường cong thông thường với hình dạng hiện tại, không còn các giá trị của chúng</translation>
     </message>
     <message>
         <source>airsoft balls</source>
@@ -52860,8 +53832,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một hành động không có loại: hãy cung cấp cho nó một tùy chọn với các giá trị, loại trừ, tối thiểu, tối đa hoặc bước, yêu cầu, cấm hoặc cảnh báo, hoặc in_table</translation>
     </message>
     <message>
+        <source>an airfoil from a file is either the file&apos;s text or a stored section with its points, deviation, upper and lower curve</source>
+        <translation>biên dạng cánh từ tệp là văn bản của tệp hoặc một tiết diện đã lưu với các điểm, độ sai lệch, đường cong trên và đường cong dưới của nó</translation>
+    </message>
+    <message>
+        <source>an airfoil has lost some of its curves or points</source>
+        <translation>một biên dạng cánh đã mất một số đường cong hoặc điểm của nó</translation>
+    </message>
+    <message>
         <source>an airfoil is one open spline from the trailing edge round the leading edge: leave closed out, or read the file with airfoil false</source>
         <translation>một biên dạng cánh là một đường cong nội suy mở từ cạnh phía sau xung quanh cạnh phía trước: để đóng hoặc đọc tệp với airfoil false</translation>
+    </message>
+    <message>
+        <source>an airfoil written with a comma or parentheses, such as 65,3-218, has its own thickness distribution, which is not supported: use a 6-series code, such as 65-218</source>
+        <translation>biên dạng cánh viết với dấu phẩy hoặc dấu ngoặc đơn, ví dụ 65,3-218, có phân bố chiều dày riêng, điều này không được hỗ trợ: hãy dùng mã sê-ri 6, ví dụ 65-218</translation>
     </message>
     <message>
         <source>an aligned body was not found</source>
@@ -53644,6 +54628,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một cạnh của đường dẫn</translation>
     </message>
     <message>
+        <source>an edge of the sheet comes back to the line</source>
+        <translation>một cạnh của tấm quay lại đường uốn</translation>
+    </message>
+    <message>
+        <source>an edge of the sheet has no name</source>
+        <translation>một cạnh của tấm không có tên</translation>
+    </message>
+    <message>
         <source>an edge or a face</source>
         <translation>một cạnh hoặc một mặt</translation>
     </message>
@@ -53818,6 +54810,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an electronics board: not translated</source>
         <translation>một thiết bị điện tử bảng: không được dịch</translation>
+    </message>
+    <message>
+        <source>an element is inverted or flat; try another element size</source>
+        <translation>một phần tử bị lộn ngược hoặc bị dẹt; hãy thử kích thước phần tử khác</translation>
+    </message>
+    <message>
+        <source>an element is squashed flat where the body is crushed: make the elements larger there, or give the material the strain it breaks at</source>
+        <translation>một phần tử bị ép dẹt ở chỗ thân bị nghiền: hãy làm các phần tử ở đó lớn hơn hoặc cho vật liệu biến dạng phá hủy của nó</translation>
+    </message>
+    <message>
+        <source>an element is turned inside out where the body is crushed: make the elements smaller there, or give the material the strain it breaks at</source>
+        <translation>một phần tử bị lộn trong ra ngoài ở chỗ thân bị nghiền: hãy làm các phần tử ở đó nhỏ hơn hoặc cho vật liệu biến dạng phá hủy của nó</translation>
     </message>
     <message>
         <source>an element of the link array %1</source>
@@ -54332,6 +55336,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>tồn tại một tham chiếu hình ảnh %1</translation>
     </message>
     <message>
+        <source>an impact keeps 1 to %1 moments</source>
+        <translation>một va chạm giữ từ 1 đến %1 thời điểm</translation>
+    </message>
+    <message>
+        <source>an impact of other bodies</source>
+        <translation>va chạm của các thân khác</translation>
+    </message>
+    <message>
         <source>an import replaced this body with the body its file stores and the sheet-domain adapter could not re-derive its material</source>
         <translation>một lần nhập đã thay thế thân này bằng thân mà tệp của nó lưu trữ và bộ điều hợp miền trang không thể tạo lại vật liệu của nó</translation>
     </message>
@@ -54524,6 +55536,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>một bản thể</translation>
     </message>
     <message>
+        <source>an occurrence had the same number as an earlier one of its component and has been given the next free number</source>
+        <translation>một bản thể trùng số với một bản thể trước đó của cùng thành phần và đã được gán số trống tiếp theo</translation>
+    </message>
+    <message>
         <source>an occurrence id like &quot;O3&quot;</source>
         <translation>một ID bản thể giống như &quot;O3&quot;</translation>
     </message>
@@ -54534,6 +55550,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an occurrence moves only by a rotation and a translation</source>
         <translation>một bản thể chỉ di chuyển bằng phép quay và phép tịnh tiến</translation>
+    </message>
+    <message>
+        <source>an occurrence of %1 is not placed by a move and a turn alone: left out</source>
+        <translation>một bản thể của %1 không được đặt chỉ bằng dịch chuyển và xoay: đã bỏ qua</translation>
     </message>
     <message>
         <source>an occurrence placed where the file saved it: its moves typed as expressions are not kept</source>
@@ -56506,6 +57526,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>break_constraints: `command` là thay đổi cần hỏi, không phải một break_constraints khác</translation>
     </message>
     <message>
+        <source>breaks at its material&apos;s elongation at break: %1</source>
+        <translation>bị phá hủy ở độ giãn dài khi đứt của vật liệu: %1</translation>
+    </message>
+    <message>
         <source>brep reference</source>
         <translation>tham chiếu brep</translation>
     </message>
@@ -56778,6 +57802,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>c&lt;number&gt;:p&lt;number&gt;:trước hoặc sau</translation>
     </message>
     <message>
+        <source>calculated as elastic, however high the stress: %1. The material gives no stress–strain curve; the results show where its strength was passed</source>
+        <translation>được tính như đàn hồi dù ứng suất cao đến đâu: %1. Vật liệu không có đường cong ứng suất-biến dạng; kết quả cho thấy chỗ độ bền của nó bị vượt quá</translation>
+    </message>
+    <message>
+        <source>calculated without breaking: %1. No strain at break is given</source>
+        <translation>được tính không có phá hủy: %1. Chưa cho biến dạng khi đứt</translation>
+    </message>
+    <message>
         <source>came in as a component</source>
         <translation>được đưa vào dưới dạng một thành phần</translation>
     </message>
@@ -57046,6 +58078,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>không thể tạo thư mục của zip: %1</translation>
     </message>
     <message>
+        <source>cannot meet</source>
+        <translation>không thể gặp</translation>
+    </message>
+    <message>
         <source>cannot mesh a body of the spindle design: %1</source>
         <translation>không thể tạo lưới cho thân của thiết kế trục chính: %1</translation>
     </message>
@@ -57076,10 +58112,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>cannot read %1: it is no file</source>
         <translation>không thể đọc %1: đó không phải là tệp</translation>
-    </message>
-    <message>
-        <source>cannot read a B-rep file</source>
-        <translation>không thể đọc tệp B-rep</translation>
     </message>
     <message>
         <source>cannot read a file to attach</source>
@@ -57202,10 +58234,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>không thể ghi %1: %2</translation>
     </message>
     <message>
-        <source>cannot write a B-rep file</source>
-        <translation>không thể ghi tệp B-rep</translation>
-    </message>
-    <message>
         <source>cannot write a file of the course</source>
         <translation>không thể ghi tệp khóa học</translation>
     </message>
@@ -57228,10 +58256,6 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>cannot write the course&apos;s record</source>
         <translation>không thể ghi bản ghi khóa học</translation>
-    </message>
-    <message>
-        <source>cannot write the design&apos;s B-rep data</source>
-        <translation>không thể ghi dữ liệu B-rep của thiết kế</translation>
     </message>
     <message>
         <source>cannot write the design&apos;s copy</source>
@@ -58048,6 +59072,10 @@ ament_package()
         <translation>construction_sets[%1]: tên trống</translation>
     </message>
     <message>
+        <source>contact %1: a contact that opens and slides belongs to a static, thermal stress, nonlinear or drop study; make it bonded or suppress it</source>
+        <translation>tiếp xúc %1: tiếp xúc mở ra và trượt thuộc về nghiên cứu tĩnh, ứng suất nhiệt, phi tuyến hoặc rơi; hãy đổi nó thành dính liền hoặc tạm tắt nó</translation>
+    </message>
+    <message>
         <source>contact between moving bodies</source>
         <translation>tiếp xúc giữa thân đang di chuyển</translation>
     </message>
@@ -58206,10 +59234,6 @@ ament_package()
     <message>
         <source>copy the size to the other place</source>
         <translation>sao chép kích thước đến vị trí khác</translation>
-    </message>
-    <message>
-        <source>copy: %1 lost its parameter</source>
-        <translation>bản sao: %1 bị mất tham số</translation>
     </message>
     <message>
         <source>copying a publication needs a MitCad Cloud account</source>
@@ -60148,6 +61172,14 @@ ament_package()
         <translation>mọi khối đặc, bề mặt và lưới được lấy</translation>
     </message>
     <message>
+        <source>exact body: a face names an edge that is not there</source>
+        <translation>thân chính xác: một mặt nêu một cạnh không tồn tại</translation>
+    </message>
+    <message>
+        <source>exact body: too many pieces</source>
+        <translation>thân chính xác: quá nhiều mảnh</translation>
+    </message>
+    <message>
         <source>exact_spl_sur without a B-spline</source>
         <translation>exact_spl_sur không có B-đường cong nội suy</translation>
     </message>
@@ -60226,14 +61258,6 @@ ament_package()
     <message>
         <source>explode text: %1</source>
         <translation>phá chữ: %1</translation>
-    </message>
-    <message>
-        <source>explode text: %1 lost its parameter</source>
-        <translation>văn bản tách rời: %1 bị mất tham số</translation>
-    </message>
-    <message>
-        <source>explode text: a definition has no JSON form</source>
-        <translation>văn bản tách rời: một định nghĩa không có dạng JSON</translation>
     </message>
     <message>
         <source>explode_views[%1] (%2): there is no component %3</source>
@@ -61384,14 +62408,6 @@ ament_package()
         <translation>biểu mẫu: thành phần của thư viện chưa được chèn; thành phần, bản thể, tham số và cấu hình dành cho một thành phần đã được chèn</translation>
     </message>
     <message>
-        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own values are set with configure</source>
-        <translation>biểu mẫu: các tham số và cấu hình được thử trên một thành phần đã được chèn (thành phần); các giá trị riêng của thiết kế được đặt bằng cấu hình</translation>
-    </message>
-    <message>
-        <source>form: values are tried on a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
-        <translation>biểu mẫu: các giá trị được thử trên thành phần của thư viện (thư viện); các thành phần được chèn được thử với các tham số</translation>
-    </message>
-    <message>
         <source>form_limit takes either a Form&apos;s uid or a cage</source>
         <translation>form_limit lấy uid của Form hoặc một cage</translation>
     </message>
@@ -61568,16 +62584,56 @@ ament_package()
         <translation>từ và đến phải là thời gian hữu hạn tính bằng giây</translation>
     </message>
     <message>
+        <source>give %1 or the text of an airfoil file, not both</source>
+        <translation>hãy cung cấp %1 hoặc văn bản của tệp biên dạng cánh, không phải cả hai</translation>
+    </message>
+    <message>
         <source>give a body or a component, not both (a body at one placement takes `occurrence`)</source>
         <translation>hãy cung cấp một thân hoặc một thành phần, không cung cấp cả hai (thân tại một vị trí đặt dùng `occurrence`)</translation>
+    </message>
+    <message>
+        <source>give a designation or the family of an airfoil file, not both</source>
+        <translation>hãy cung cấp ký hiệu hoặc họ của tệp biên dạng cánh, không phải cả hai</translation>
     </message>
     <message>
         <source>give a point on the center mark, or its body with its edge or face</source>
         <translation>hãy cung cấp một điểm trên dấu tâm, hoặc thân của nó cùng với cạnh hoặc mặt</translation>
     </message>
     <message>
+        <source>give the airfoil&apos;s designation (NACA 2412), its profile or the text of its file</source>
+        <translation>hãy cung cấp ký hiệu của biên dạng cánh (NACA 2412), biên dạng của nó hoặc văn bản của tệp</translation>
+    </message>
+    <message>
         <source>give the line&apos;s width or pattern, its color or whether it is shown, or reset it</source>
         <translation>hãy cung cấp chiều dày hoặc kiểu nét của đường, màu hoặc việc nó có được hiển thị hay không, hoặc đặt lại nó</translation>
+    </message>
+    <message>
+        <source>give the profile that the airfoil file replaces, or the file&apos;s text</source>
+        <translation>hãy cung cấp biên dạng mà tệp biên dạng cánh thay thế, hoặc văn bản của tệp</translation>
+    </message>
+    <message>
+        <source>give the profile, its family, a designation or the text of an airfoil file</source>
+        <translation>hãy cung cấp biên dạng, họ của nó, một ký hiệu hoặc văn bản của tệp biên dạng cánh</translation>
+    </message>
+    <message>
+        <source>import_par needs a &quot;path&quot;</source>
+        <translation>import_par cần &quot;path&quot;</translation>
+    </message>
+    <message>
+        <source>it holds a component&apos;s bodies, not an assembly</source>
+        <translation>tệp chứa các thân của một thành phần, không phải cụm lắp</translation>
+    </message>
+    <message>
+        <source>it holds an assembly, not a component&apos;s bodies</source>
+        <translation>tệp chứa một cụm lắp, không phải các thân của một thành phần</translation>
+    </message>
+    <message>
+        <source>it holds another kind of document, which this import does not read</source>
+        <translation>tệp chứa một loại tài liệu khác mà chức năng nhập này không đọc được</translation>
+    </message>
+    <message>
+        <source>it is another kind of file with the same name ending, which this import does not read</source>
+        <translation>đây là loại tệp khác có cùng phần mở rộng mà chức năng nhập này không đọc được</translation>
     </message>
     <message>
         <source>it names a body that was not copied</source>
@@ -61608,6 +62664,14 @@ ament_package()
         <translation>nó đọc những gì bản sao không có</translation>
     </message>
     <message>
+        <source>its bodies could not be added: %1</source>
+        <translation>không thể thêm các thân của nó: %1</translation>
+    </message>
+    <message>
+        <source>its material %1 is not one of MitCad&apos;s: the bodies came in without a material</source>
+        <translation>vật liệu %1 của nó không thuộc các vật liệu của MitCad: các thân được nhập không có vật liệu</translation>
+    </message>
+    <message>
         <source>its result has more than its bodies</source>
         <translation>kết quả của nó không chỉ gồm các thân</translation>
     </message>
@@ -61616,12 +62680,28 @@ ament_package()
         <translation>được giữ cho các bản sao: kết quả của %1 đặc trưng; đã giải phóng %2 kết quả đã tính khác (%3 MiB)</translation>
     </message>
     <message>
+        <source>no longer following their values: %1</source>
+        <translation>không còn theo các giá trị của chúng: %1</translation>
+    </message>
+    <message>
+        <source>no smooth curve follows the points of the airfoil file%1. Look for a mistyped coordinate, or smooth the points</source>
+        <translation>không có đường cong trơn nào bám theo các điểm của tệp biên dạng cánh%1. Hãy tìm tọa độ gõ sai hoặc làm trơn các điểm</translation>
+    </message>
+    <message>
         <source>not a design file</source>
         <translation>không phải tệp thiết kế</translation>
     </message>
     <message>
         <source>not a design file: %1</source>
         <translation>không phải là tệp thiết kế: %1</translation>
+    </message>
+    <message>
+        <source>not the changes of a partition</source>
+        <translation>không phải các thay đổi của một phân vùng</translation>
+    </message>
+    <message>
+        <source>nothing to convert: none of the selected entities is projected geometry, an offset&apos;s curve or an airfoil</source>
+        <translation>không có gì để chuyển đổi: không có đối tượng đã chọn nào là hình học đã chiếu, đường cong của độ lệch hoặc biên dạng cánh</translation>
     </message>
     <message>
         <source>other components&apos; first sketches attached to the root</source>
@@ -61664,6 +62744,18 @@ ament_package()
         <translation>khóa học vượt quá giới hạn của MitCad (%1 tệp và thư mục, %2 MB mỗi tệp, tổng cộng %3 MB)</translation>
     </message>
     <message>
+        <source>the curve is in %1 separate runs, and one continuous curve is needed here: pick a curve in one run, or keep one run of an Intersection Curve or a Projected Curve with its Keep Point</source>
+        <translation>đường cong gồm %1 đoạn tách rời, còn ở đây cần một đường cong liên tục: hãy chọn đường cong chỉ có một đoạn, hoặc giữ lại một đoạn của đường giao tuyến hoặc đường cong chiếu bằng Điểm giữ lại của nó</translation>
+    </message>
+    <message>
+        <source>the curve of %1 is in %2 separate runs, not one continuous curve: a &quot;keep&quot; point on an intersection_curve keeps one of its runs</source>
+        <translation>đường cong của %1 gồm %2 đoạn tách rời, không phải là một đường cong liên tục: điểm &quot;keep&quot; trên intersection_curve giữ lại một trong các đoạn của nó</translation>
+    </message>
+    <message>
+        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end (separate runs: %4)</source>
+        <translation>đường cong của %1 không phải là một đường cong liên tục: %2 và %3 không nối đầu với nhau (số đoạn tách rời: %4)</translation>
+    </message>
+    <message>
         <source>the guide is a conic</source>
         <translation>đường dẫn hướng là một đường cong cônic</translation>
     </message>
@@ -61698,6 +62790,10 @@ ament_package()
     <message>
         <source>the image has %1 million pixels, more than the %2 million that are read</source>
         <translation>hình ảnh có %1 triệu điểm ảnh, nhiều hơn mức %2 triệu có thể đọc</translation>
+    </message>
+    <message>
+        <source>the keep point is not finite</source>
+        <translation>điểm giữ lại không hữu hạn</translation>
     </message>
     <message>
         <source>the keep-out profiles cover the whole field</source>
@@ -62375,7 +63471,7 @@ ament_package()
     </message>
     <message>
         <source>%1 mm spot drill (made, check)</source>
-        <translation>%1 mũi khoan điểm mm (đã làm, kiểm tra)</translation>
+        <translation>Mũi khoan mồi %1 mm (tự tạo, cần kiểm tra)</translation>
     </message>
     <message>
         <source>%1 moved to the freed curves&apos; new ends</source>
@@ -72532,6 +73628,10 @@ ament_package()
 </translation>
     </message>
     <message>
+        <source> (on the opposite face, parallel kerfs need the other hand)</source>
+        <translation> (trên mặt đối diện, các rãnh song song cần hướng xoắn ngược lại)</translation>
+    </message>
+    <message>
         <source> and %1 more places</source>
         <translation> và %1 chỗ khác</translation>
     </message>
@@ -72552,6 +73652,10 @@ ament_package()
         <translation>&quot;instructions&quot; phải là văn bản</translation>
     </message>
     <message>
+        <source>&quot;next_component&quot; must be a number from 1</source>
+        <translation>&quot;next_component&quot; phải là một số từ 1</translation>
+    </message>
+    <message>
         <source>%1 (%2) has no %3</source>
         <translation>%1 (%2) không có %3</translation>
     </message>
@@ -72566,6 +73670,14 @@ ament_package()
     <message>
         <source>%1 (%2) is no sketch</source>
         <translation>%1 (%2) không phải là phác thảo</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not a Flatten Board feature</source>
+        <translation>%1 (%2) không phải là đặc trưng Trải phẳng ván</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is not a Kerf Cuts feature</source>
+        <translation>%1 (%2) không phải là đặc trưng Rãnh cắt</translation>
     </message>
     <message>
         <source>%1 (and %2 more edges)</source>
@@ -72592,6 +73704,14 @@ ament_package()
         <translation>%1 (và trên 1 mặt khác)</translation>
     </message>
     <message>
+        <source>%1 Pa at %2</source>
+        <translation>%1 Pa tại %2</translation>
+    </message>
+    <message>
+        <source>%1 and %2 lie on either side of a bend %3 made: bend them with a Bend Board each</source>
+        <translation>%1 và %2 nằm ở hai phía của chỗ uốn do %3 tạo ra: hãy uốn mỗi cái bằng một Uốn ván riêng</translation>
+    </message>
+    <message>
         <source>%1 cannot be replaced by a link while %2 mates with %3 in it: a linked component keeps no splines to mate with; give %4 its own sizes first</source>
         <translation>%1 không thể được thay thế bằng một liên kết trong khi %2 ăn khớp với %3 trong đó: một thành phần được liên kết không giữ then hoa để ăn khớp; trước tiên hãy cho %4 kích thước riêng</translation>
     </message>
@@ -72600,8 +73720,20 @@ ament_package()
         <translation>%1 không thể dừng chương trình để thay dao thủ công: hãy hậu xử lý các nguyên công của mỗi dao thành một chương trình riêng.</translation>
     </message>
     <message>
+        <source>%1 constraints or dimensions on tangent handles of the cut spline were removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>Đã xóa %1 ràng buộc hoặc kích thước trên tay cầm tiếp tuyến của đường cong nội suy bị cắt: các đoạn của nó là đường cong theo điểm điều khiển, vốn không có tay cầm tiếp tuyến</translation>
+    </message>
+    <message>
         <source>%1 curve ends meet no other curve: their outlines do not close and make no sheet part</source>
         <translation>%1 đầu đường cong không gặp đường cong nào khác: đường bao của chúng không khép kín và không tạo thành chi tiết dạng tấm</translation>
+    </message>
+    <message>
+        <source>%1 cuts another body than %2: a Bend Board bends one board</source>
+        <translation>%1 cắt một thân khác với %2: một Uốn ván chỉ uốn một tấm ván</translation>
+    </message>
+    <message>
+        <source>%1 cuts only the wood stretched by the bend of %2: there is nothing of it on the flat board</source>
+        <translation>%1 chỉ cắt phần gỗ bị kéo giãn bởi chỗ uốn của %2: trên tấm ván phẳng không có phần nào của nó</translation>
     </message>
     <message>
         <source>%1 edges found again after a change in %2. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
@@ -72612,6 +73744,10 @@ ament_package()
         <translation>%1 mặt được tìm thấy lại sau một thay đổi trong %2. MitCad đã dùng các mặt tìm được để thay thế; Tự sửa lỗi trong trình đơn ngữ cảnh của đặc trưng sẽ ghi chúng vào đặc trưng và xóa cảnh báo này</translation>
     </message>
     <message>
+        <source>%1 gives no rubber law</source>
+        <translation>%1 không cho mô hình cao su nào</translation>
+    </message>
+    <message>
         <source>%1 goes into the one part as it is, not joined: %2</source>
         <translation>%1 được đưa vào chi tiết chung như hiện trạng, không được nối: %2</translation>
     </message>
@@ -72620,28 +73756,224 @@ ament_package()
         <translation>%1 có một góc mà đường cách đều này sẽ phải đi vòng quanh; thay vào đó, hãy tạo đường cách đều từ đường cong gốc của nó</translation>
     </message>
     <message>
+        <source>%1 has a kerf where %2 has one</source>
+        <translation>%1 có rãnh cắt tại nơi %2 có rãnh cắt</translation>
+    </message>
+    <message>
+        <source>%1 has no %2 (%3)</source>
+        <translation>%1 không có %2 (%3)</translation>
+    </message>
+    <message>
         <source>%1 has no %2: pick a vertex, a construction point or the origin</source>
         <translation>%1 không có %2: hãy chọn một đỉnh, một điểm dựng hình hoặc gốc tọa độ</translation>
+    </message>
+    <message>
+        <source>%1 has no cosmetic thread to model</source>
+        <translation>%1 không có ren quy ước nào để mô hình hóa</translation>
+    </message>
+    <message>
+        <source>%1 has no heat transfer coefficient for %2: none of its faces with one is on the thermal study&apos;s bodies</source>
+        <translation>%1 không có hệ số truyền nhiệt cho %2: không mặt nào có hệ số này nằm trên các thân của nghiên cứu nhiệt</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm bore. Its keys are for bores over %3 mm up to %4 mm: change the bore or select a Size.</source>
+        <translation>%1 không có then cho lỗ trục %2 mm. Các then của nó dùng cho lỗ trục trên %3 mm đến %4 mm: hãy thay đổi lỗ trục hoặc chọn một Kích thước.</translation>
+    </message>
+    <message>
+        <source>%1 has no key for a %2 mm shaft. Its keys are for shafts over %3 mm up to %4 mm: change the shaft or select a Size.</source>
+        <translation>%1 không có then cho trục %2 mm. Các then của nó dùng cho trục trên %3 mm đến %4 mm: hãy thay đổi trục hoặc chọn một Kích thước.</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: choose a frequency</source>
+        <translation>%1 không có trường hợp tải: hãy chọn một tần số</translation>
+    </message>
+    <message>
+        <source>%1 has no load cases: its results are over its frequencies</source>
+        <translation>%1 không có trường hợp tải: kết quả của nó là theo các tần số</translation>
+    </message>
+    <message>
+        <source>%1 has no result, so it places nothing; fix it first</source>
+        <translation>%1 không có kết quả nên không định vị gì; hãy sửa nó trước</translation>
+    </message>
+    <message>
+        <source>%1 has no results: solve it first</source>
+        <translation>%1 không có kết quả: hãy giải nó trước</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest size is %3 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 không có vòng hãm cho lỗ trục %2 mm. Kích thước gần nhất là %3 mm: hãy thay đổi lỗ trục, chọn một Kích thước hoặc dùng Rãnh vòng hãm tùy chỉnh.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm bore. The nearest sizes are %3 mm and %4 mm: change the bore, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 không có vòng hãm cho lỗ trục %2 mm. Các kích thước gần nhất là %3 mm và %4 mm: hãy thay đổi lỗ trục, chọn một Kích thước hoặc dùng Rãnh vòng hãm tùy chỉnh.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. Its rings are for shafts of %3 mm to %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 không có vòng hãm cho trục %2 mm. Các vòng hãm của nó dùng cho trục từ %3 mm đến %4 mm: hãy thay đổi trục, chọn một Kích thước hoặc dùng Rãnh vòng hãm tùy chỉnh.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest size is %3 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 không có vòng hãm cho trục %2 mm. Kích thước gần nhất là %3 mm: hãy thay đổi trục, chọn một Kích thước hoặc dùng Rãnh vòng hãm tùy chỉnh.</translation>
+    </message>
+    <message>
+        <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
+        <translation>%1 không có vòng hãm cho trục %2 mm. Các kích thước gần nhất là %3 mm và %4 mm: hãy thay đổi trục, chọn một Kích thước hoặc dùng Rãnh vòng hãm tùy chỉnh.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest size is %3.</source>
+        <translation>%1 không có kích thước %2. Kích thước gần nhất là %3.</translation>
+    </message>
+    <message>
+        <source>%1 has no size %2. The nearest sizes are %3 and %4.</source>
+        <translation>%1 không có kích thước %2. Các kích thước gần nhất là %3 và %4.</translation>
+    </message>
+    <message>
+        <source>%1 has no stretch: only a nonlinear study with large displacements has one</source>
+        <translation>%1 không có độ giãn: chỉ nghiên cứu phi tuyến với chuyển vị lớn mới có</translation>
+    </message>
+    <message>
+        <source>%1 has none of the wood of the board %2 bent</source>
+        <translation>%1 không chứa phần gỗ nào của tấm ván mà %2 đã uốn</translation>
+    </message>
+    <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1 là hằng số, không phải tên tham số</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study</source>
+        <translation>%1 là nghiên cứu làm mát</translation>
+    </message>
+    <message>
+        <source>%1 is a cooling study, which has no finite element results</source>
+        <translation>%1 là nghiên cứu làm mát, loại này không có kết quả phần tử hữu hạn</translation>
     </message>
     <message>
         <source>%1 is a cut sheet: its parts take no sketches</source>
         <translation>%1 là sơ đồ cắt tấm: các chi tiết của nó không nhận phác thảo</translation>
     </message>
     <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1 là hàm, không phải tên tham số</translation>
+    </message>
+    <message>
         <source>%1 is a point, not a line or a curve</source>
         <translation>%1 là một điểm, không phải là đường thẳng hoặc đường cong</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1 là từ khóa dành riêng, không phải tên tham số</translation>
+    </message>
+    <message>
+        <source>%1 is a static study and has no frequency to choose</source>
+        <translation>%1 là nghiên cứu tĩnh và không có tần số để chọn</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1 là đơn vị, không phải tên tham số</translation>
+    </message>
+    <message>
+        <source>%1 is a vibration study</source>
+        <translation>%1 là nghiên cứu rung động</translation>
+    </message>
+    <message>
+        <source>%1 is already bent</source>
+        <translation>%1 đã được uốn</translation>
+    </message>
+    <message>
+        <source>%1 is already bent by %2: change its Amount there</source>
+        <translation>%1 đã được %2 uốn: hãy thay đổi Lượng ở đó</translation>
+    </message>
+    <message>
+        <source>%1 is already flat</source>
+        <translation>%1 đã phẳng</translation>
+    </message>
+    <message>
+        <source>%1 is flattened by %2: bend it again first</source>
+        <translation>%1 đã được %2 trải phẳng: hãy uốn lại trước</translation>
+    </message>
+    <message>
+        <source>%1 is for bores, and this face is a shaft: use DIN 471.</source>
+        <translation>%1 dùng cho lỗ trục, còn mặt này là trục: hãy dùng DIN 471.</translation>
+    </message>
+    <message>
+        <source>%1 is for keys: select a retaining ring&apos;s standard</source>
+        <translation>%1 dùng cho then: hãy chọn tiêu chuẩn của vòng hãm</translation>
+    </message>
+    <message>
+        <source>%1 is for retaining rings: select a key&apos;s standard</source>
+        <translation>%1 dùng cho vòng hãm: hãy chọn tiêu chuẩn của then</translation>
+    </message>
+    <message>
+        <source>%1 is for shafts, and this face is a bore: use DIN 472.</source>
+        <translation>%1 dùng cho trục, còn mặt này là lỗ trục: hãy dùng DIN 472.</translation>
+    </message>
+    <message>
+        <source>%1 is made for a groove of %2, and this groove is of %3: select a groove of its standard</source>
+        <translation>%1 được làm cho rãnh theo %2, còn rãnh này theo %3: hãy chọn rãnh theo tiêu chuẩn của nó</translation>
+    </message>
+    <message>
+        <source>%1 is neither a static nor a vibration study</source>
+        <translation>%1 không phải nghiên cứu tĩnh, cũng không phải nghiên cứu rung động</translation>
+    </message>
+    <message>
+        <source>%1 is no longer the board %2 bent</source>
+        <translation>%1 không còn là tấm ván mà %2 đã uốn</translation>
+    </message>
+    <message>
+        <source>%1 is no slicer id</source>
+        <translation>%1 không phải là ID phần mềm cắt lớp</translation>
     </message>
     <message>
         <source>%1 is no solid body: only solid bodies have a print appearance</source>
         <translation>%1 không phải là thân đặc: chỉ thân đặc mới có diện mạo khi in</translation>
     </message>
     <message>
+        <source>%1 is not a Bend Board feature</source>
+        <translation>%1 không phải là đặc trưng Uốn ván</translation>
+    </message>
+    <message>
+        <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
+        <translation>%1 không phải là phép Di chuyển thành phần; chỉ phép Di chuyển như vậy mới được giữ làm vị trí đặt</translation>
+    </message>
+    <message>
+        <source>%1 is not a cooling study</source>
+        <translation>%1 không phải là nghiên cứu làm mát</translation>
+    </message>
+    <message>
+        <source>%1 is not a library component: its threads are changed in its own design</source>
+        <translation>%1 không phải là thành phần thư viện: ren của nó được thay đổi trong thiết kế của chính nó</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1 không phải là tên tham số: tên không có dấu cách, hãy dùng chữ cái, chữ số và _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1 không phải là tên tham số: tên không có “%2”, hãy dùng chữ cái, chữ số và _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1 không phải là tên tham số: tên bắt đầu bằng chữ cái hoặc _</translation>
+    </message>
+    <message>
         <source>%1 is not a repairable profile curve</source>
         <translation>%1 không phải là đường cong biên dạng sửa được</translation>
     </message>
     <message>
+        <source>%1 is not bent by a Bend Board</source>
+        <translation>%1 không được uốn bằng Uốn ván</translation>
+    </message>
+    <message>
+        <source>%1 is not flattened by %2</source>
+        <translation>%1 không được %2 trải phẳng</translation>
+    </message>
+    <message>
         <source>%1 is not in the sketch</source>
         <translation>%1 không có trong phác thảo</translation>
+    </message>
+    <message>
+        <source>%1 is not on the board&apos;s straight stretch that %2 is on: bend them with a Bend Board each</source>
+        <translation>%1 không nằm trên đoạn thẳng của tấm ván có %2: hãy uốn mỗi cái bằng một Uốn ván riêng</translation>
     </message>
     <message>
         <source>%1 is not solved here</source>
@@ -72652,6 +73984,26 @@ ament_package()
         <translation>%1 là một đường thẳng</translation>
     </message>
     <message>
+        <source>%1 is placed by %2 too; a Move is kept as a placement only while no other feature places its components</source>
+        <translation>%1 cũng được định vị bởi %2; phép Di chuyển chỉ được giữ làm vị trí đặt khi không có đặc trưng nào khác định vị các thành phần của nó</translation>
+    </message>
+    <message>
+        <source>%1 is posed; reset its pose first</source>
+        <translation>%1 đang được đặt tư thế; hãy đặt lại tư thế của nó trước</translation>
+    </message>
+    <message>
+        <source>%1 is solved from %2 to %3 Hz: choose a frequency between them</source>
+        <translation>%1 được giải từ %2 đến %3 Hz: hãy chọn một tần số trong khoảng đó</translation>
+    </message>
+    <message>
+        <source>%1 is suppressed, so it places nothing; unsuppress it first</source>
+        <translation>%1 bị tạm tắt nên không định vị gì; hãy bật lại nó trước</translation>
+    </message>
+    <message>
+        <source>%1 is thinner than two cells in places, so the heat spreads through it more or less easily than in the real one. Smaller cells help.</source>
+        <translation>%1 có chỗ mỏng hơn hai ô, nên nhiệt lan qua nó dễ hơn hoặc khó hơn so với thực tế. Ô nhỏ hơn sẽ giúp ích.</translation>
+    </message>
+    <message>
         <source>%1 is too detailed for a quick symmetry check, so its copy is turned, not mirrored</source>
         <translation>%1 quá chi tiết để kiểm tra nhanh tính đối xứng, nên bản sao của nó được xoay, không lấy đối xứng</translation>
     </message>
@@ -72660,12 +74012,32 @@ ament_package()
         <translation>%1 quá chi tiết để kiểm tra nhanh tính đối xứng, nên hình đối xứng của nó là thành phần %2, thành phần này lấy đối xứng các thân của nó</translation>
     </message>
     <message>
+        <source>%1 is what %2 finds: %3 itself cannot use it; only features after %4 can</source>
+        <translation>%1 là thứ mà %2 tìm ra: chính %3 không thể sử dụng nó; chỉ các đặc trưng sau %4 mới có thể</translation>
+    </message>
+    <message>
+        <source>%1 joins wood across the bend of %2: join it to one side of the bend</source>
+        <translation>%1 nối gỗ qua chỗ uốn của %2: hãy nối nó vào một phía của chỗ uốn</translation>
+    </message>
+    <message>
+        <source>%1 no longer follows a linked design: it is a user parameter of this design now, with its last value</source>
+        <translation>%1 không còn theo thiết kế liên kết: giờ nó là tham số người dùng của thiết kế này, với giá trị cuối cùng</translation>
+    </message>
+    <message>
         <source>%1 numbers its tools from 1; give %2 another number.</source>
         <translation>%1 đánh số dao từ 1; hãy đặt cho %2 một số khác.</translation>
     </message>
     <message>
         <source>%1 of %2 was deleted</source>
         <translation>%1 của %2 đã bị xóa</translation>
+    </message>
+    <message>
+        <source>%1 of edge is broken less than half as wide as asked: the part holds the tool up there. %2</source>
+        <translation>%1 cạnh được vát chưa đến một nửa chiều rộng yêu cầu: chi tiết giữ dao ở phía trên tại đó. %2</translation>
+    </message>
+    <message>
+        <source>%1 of edge is left: the tool&apos;s shank would touch the part beside it. A tool with a longer neck or a thinner shank gets there.</source>
+        <translation>%1 cạnh chưa được vát: cán dao sẽ chạm vào chi tiết bên cạnh. Dao có cổ dài hơn hoặc cán mảnh hơn sẽ tới được đó.</translation>
     </message>
     <message>
         <source>%1 on view %2: %3</source>
@@ -72680,20 +74052,104 @@ ament_package()
         <translation>%1 vùng được tìm thấy lại sau một thay đổi trong %2. MitCad đã dựng từ các biên dạng tìm được để thay thế; Tự sửa lỗi trong trình đơn ngữ cảnh của đặc trưng sẽ ghi chúng vào đặc trưng và xóa cảnh báo này</translation>
     </message>
     <message>
+        <source>%1 removed: a curve has no tangent handles any more</source>
+        <translation>Đã xóa %1: một đường cong không còn tay cầm tiếp tuyến</translation>
+    </message>
+    <message>
+        <source>%1 removed: c%2 has no tangent handles any more</source>
+        <translation>Đã xóa %1: c%2 không còn tay cầm tiếp tuyến</translation>
+    </message>
+    <message>
+        <source>%1 rounds edges only where the body has them</source>
+        <translation>%1 chỉ bo tròn cạnh ở nơi thân có cạnh</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: it has no frequency, phase or motion to show</source>
+        <translation>%1 rung ngẫu nhiên: không có tần số, pha hay chuyển động để hiện</translation>
+    </message>
+    <message>
+        <source>%1 shakes at random: only the stress of a shaking at one frequency at a time can be counted</source>
+        <translation>%1 rung ngẫu nhiên: chỉ có thể tính ứng suất của rung động ở một tần số mỗi lần</translation>
+    </message>
+    <message>
+        <source>%1 sits in its groove one way: turn off Flip</source>
+        <translation>%1 chỉ lắp vào rãnh theo một chiều: hãy tắt Lật</translation>
+    </message>
+    <message>
+        <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
+        <translation>%1 giãn đến %2 lần chiều dài của nó, còn dữ liệu của vật liệu chỉ đến %3. Những gì mô hình cho ra ngoài mức đó chỉ là phỏng đoán: lực và áp suất có thể sai lệch nhiều.</translation>
+    </message>
+    <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
         <translation>%1 chỉ nhận chương trình tính bằng milimét: hãy chọn Milimét làm đơn vị của chương trình.</translation>
+    </message>
+    <message>
+        <source>%1 threads of this component cannot be modeled in this size, so they stay cosmetic</source>
+        <translation>%1 ren của thành phần này không thể được mô hình hóa ở kích thước này, nên chúng vẫn là ren quy ước</translation>
     </message>
     <message>
         <source>%1 vertices found again after a change in %2. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>%1 đỉnh được tìm thấy lại sau một thay đổi trong %2. MitCad đã dùng các đỉnh tìm được để thay thế; Tự sửa lỗi trong trình đơn ngữ cảnh của đặc trưng sẽ ghi chúng vào đặc trưng và xóa cảnh báo này</translation>
     </message>
     <message>
+        <source>%1 was split off a bent board and cannot be switched: copy the board with Move/Copy and cut each copy instead</source>
+        <translation>%1 được tách ra từ một tấm ván đã uốn và không thể chuyển đổi: hãy sao chép tấm ván bằng Di chuyển/Sao chép rồi cắt từng bản sao</translation>
+    </message>
+    <message>
+        <source>%1 would fall apart once it is bent: %2 is joined to nothing there</source>
+        <translation>%1 sẽ rời ra khi được uốn: ở đó %2 không được nối với gì</translation>
+    </message>
+    <message>
+        <source>%1 would move without %2, so it stays in the timeline</source>
+        <translation>%1 sẽ di chuyển nếu không có %2, nên nó ở lại trong lịch sử dựng hình</translation>
+    </message>
+    <message>
         <source>%1 would not be closed with its print appearance: leave out the faces where its surface is open, or send it without Print Textures</source>
         <translation>%1 sẽ không kín với diện mạo khi in: loại các mặt mà tại đó bề mặt bị hở, hoặc gửi mà không dùng Kết cấu khi in</translation>
     </message>
     <message>
+        <source>%1 writes no VTK file: its results are over its frequencies</source>
+        <translation>%1 không ghi tệp VTK: kết quả của nó là theo các tần số</translation>
+    </message>
+    <message>
         <source>%1%2 of %3° each%4; the formed inside profile lies within %5 mm of the desired one</source>
         <translation>%1%2, mỗi nếp %3°%4; biên dạng trong sau khi uốn lệch không quá %5 mm so với biên dạng mong muốn</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not found on the board as it was before %2 bent it</source>
+        <translation>không tìm thấy các rãnh cắt của %1 trên tấm ván như trước khi %2 uốn nó</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not parallel to %2&apos;s: bend them with a Bend Board each</source>
+        <translation>các rãnh cắt của %1 không song song với của %2: hãy uốn mỗi cái bằng một Uốn ván riêng</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs are not where it cut them: the board was changed after it</source>
+        <translation>các rãnh cắt của %1 không ở nơi nó đã cắt: tấm ván đã bị thay đổi sau đó</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cannot be followed through %2: the leg it bends is not found on the flat board</source>
+        <translation>không thể theo các rãnh cắt của %1 qua %2: không tìm thấy đoạn mà nó uốn trên tấm ván phẳng</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 already made</source>
+        <translation>các rãnh cắt của %1 cắt ngang chỗ uốn mà %2 đã tạo trước đó</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs cross a bend %2 made</source>
+        <translation>các rãnh cắt của %1 cắt ngang chỗ uốn do %2 tạo ra</translation>
+    </message>
+    <message>
+        <source>%1&apos;s kerfs lie between %2&apos;s</source>
+        <translation>các rãnh cắt của %1 nằm giữa các rãnh cắt của %2</translation>
+    </message>
+    <message>
+        <source>%1&apos;s results are out of date: solve it again first</source>
+        <translation>kết quả của %1 đã lỗi thời: hãy giải lại nó trước</translation>
+    </message>
+    <message>
+        <source>%1, %2 m above the sea</source>
+        <translation>%1, %2 m so với mực nước biển</translation>
     </message>
     <message>
         <source>%1. %2. %3. Check the result.</source>
@@ -72720,12 +74176,40 @@ ament_package()
         <translation>%1. Hãy đặt chiều cao khung tên tối đa %2&#xa0;mm.</translation>
     </message>
     <message>
+        <source>%1: %2 % of the yield strength</source>
+        <translation>%1: %2 % giới hạn chảy</translation>
+    </message>
+    <message>
+        <source>%1: %2: its face has a fan or a vent already</source>
+        <translation>%1: %2: mặt của nó đã có quạt hoặc lỗ thông gió</translation>
+    </message>
+    <message>
+        <source>%1: %2: the mount frame %3: groove: %4</source>
+        <translation>%1: %2: khung gắn %3: rãnh: %4</translation>
+    </message>
+    <message>
+        <source>%1: a cooling has no load cases</source>
+        <translation>%1: làm mát không có trường hợp tải</translation>
+    </message>
+    <message>
         <source>%1: a curve of it runs to a point it does not have</source>
         <translation>%1: một đường cong của nó chạy đến một điểm mà nó không có</translation>
     </message>
     <message>
+        <source>%1: a handle&apos;s tip cannot be at the handle&apos;s own fit point</source>
+        <translation>%1: đầu của tay cầm không thể nằm tại chính điểm nội suy của tay cầm đó</translation>
+    </message>
+    <message>
+        <source>%1: a handle&apos;s tip cannot be held on its own spline</source>
+        <translation>%1: không thể giữ đầu của tay cầm trên chính đường cong nội suy của nó</translation>
+    </message>
+    <message>
         <source>%1: a line&apos;s pattern scale is more than 0 and at most %2</source>
         <translation>%1: tỷ lệ mẫu của đường lớn hơn 0 và tối đa là %2</translation>
+    </message>
+    <message>
+        <source>%1: a notch where they end has to be cut before the board is bent, as it cannot be laid flat now: %2</source>
+        <translation>%1: rãnh khía tại nơi chúng kết thúc phải được cắt trước khi uốn tấm ván, vì hiện không thể trải phẳng nó: %2</translation>
     </message>
     <message>
         <source>%1: a point cannot be held at this place of an offset: it follows a corner where the offset it is made from is trimmed; put the point elsewhere on the offset&apos;s curves</source>
@@ -72740,6 +74224,10 @@ ament_package()
         <translation>%1: một phép chiếu, kiểu đường hoặc dấu ẩn không nêu tên đường cong nào của nó</translation>
     </message>
     <message>
+        <source>%1: a study takes at most %2 fans and vents together</source>
+        <translation>%1: một nghiên cứu có tổng cộng tối đa %2 quạt và lỗ thông gió</translation>
+    </message>
+    <message>
         <source>%1: a subscriber library takes no component under the license %2</source>
         <translation>%1: thư viện dành cho người đăng ký không nhận thành phần theo giấy phép %2</translation>
     </message>
@@ -72752,12 +74240,52 @@ ament_package()
         <translation>%1: diện mạo không có hình ảnh chiều cao được in nhẵn</translation>
     </message>
     <message>
+        <source>%1: as soft as rubber, but the material gives no rubber law, so it is calculated as linear elastic. MitCad brings no rubber values, as no public source of them with a license was found: give the material the supplier&apos;s constants, a curve of stretch and stress, or its Shore A hardness</source>
+        <translation>%1: mềm như cao su, nhưng vật liệu không cho mô hình cao su nào, nên nó được tính là đàn hồi tuyến tính. MitCad không kèm giá trị cao su nào, vì không tìm thấy nguồn công khai có giấy phép: hãy cho vật liệu các hằng số của nhà cung cấp, đường cong độ giãn và ứng suất, hoặc độ cứng Shore A của nó</translation>
+    </message>
+    <message>
         <source>%1: its body could not be added: %2</source>
         <translation>%1: không thể thêm thân của nó: %2</translation>
     </message>
     <message>
+        <source>%1: its design could not be read, so its parameters keep their last values</source>
+        <translation>%1: không thể đọc thiết kế của nó, nên các tham số giữ giá trị cuối cùng</translation>
+    </message>
+    <message>
+        <source>%1: its design no longer has the parameter %2, which this design uses; it keeps its last value until nothing uses it</source>
+        <translation>%1: thiết kế của nó không còn tham số %2 mà thiết kế này dùng; tham số giữ giá trị cuối cùng cho đến khi không còn gì dùng nó</translation>
+    </message>
+    <message>
+        <source>%1: its face is on none of the study&apos;s bodies</source>
+        <translation>%1: mặt của nó không nằm trên thân nào của nghiên cứu</translation>
+    </message>
+    <message>
         <source>%1: its margins leave no frame on a %2&#xa0;×&#xa0;%3&#xa0;mm sheet</source>
         <translation>%1: lề của nó không chừa chỗ cho khung trên tờ bản vẽ %2&#xa0;×&#xa0;%3&#xa0;mm</translation>
+    </message>
+    <message>
+        <source>%1: its mate in %2, %3</source>
+        <translation>%1: đối tượng ăn khớp với nó trong %2, %3</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 cannot become %3: %4</source>
+        <translation>%1: tham số %2 của nó không thể thành %3: %4</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 has a new value that this design cannot use; it keeps its last value until what uses it here allows the new one</source>
+        <translation>%1: tham số %2 của nó có giá trị mới mà thiết kế này không dùng được; nó giữ giá trị cuối cùng cho đến khi những gì dùng nó ở đây cho phép giá trị mới</translation>
+    </message>
+    <message>
+        <source>%1: its parameter %2 is named %3 in this design, which has another %4</source>
+        <translation>%1: tham số %2 của nó có tên %3 trong thiết kế này, vì thiết kế này có một %4 khác</translation>
+    </message>
+    <message>
+        <source>%1: its parameters could not be taken: %2</source>
+        <translation>%1: không thể lấy các tham số của nó: %2</translation>
+    </message>
+    <message>
+        <source>%1: its parameters have values that this design cannot use; they keep their last values until this design allows the new ones</source>
+        <translation>%1: các tham số của nó có giá trị mà thiết kế này không dùng được; chúng giữ giá trị cuối cùng cho đến khi thiết kế này cho phép giá trị mới</translation>
     </message>
     <message>
         <source>%1: its revision table (%2&#xa0;mm wide) does not fit in its frame (%3&#xa0;mm wide) on a %4&#xa0;×&#xa0;%5&#xa0;mm sheet</source>
@@ -72776,16 +74304,40 @@ ament_package()
         <translation>%1: khung tên và bảng sửa đổi của nó (%2&#xa0;×&#xa0;%3&#xa0;mm) không vừa trong khung (%4&#xa0;×&#xa0;%5&#xa0;mm) trên tờ bản vẽ %6&#xa0;×&#xa0;%7&#xa0;mm</translation>
     </message>
     <message>
+        <source>%1: its zones need margins of at least %2&#xa0;mm for their letters and numbers</source>
+        <translation>%1: các vùng của nó cần lề ít nhất %2&#xa0;mm cho chữ cái và số</translation>
+    </message>
+    <message>
+        <source>%1: mount frame %2: groove: %3</source>
+        <translation>%1: khung gắn %2: rãnh: %3</translation>
+    </message>
+    <message>
+        <source>%1: only a cooling study takes heat in moving air</source>
+        <translation>%1: chỉ nghiên cứu làm mát mới nhận nhiệt trong không khí chuyển động</translation>
+    </message>
+    <message>
         <source>%1: only a library under the MitCad Part Library Licence has components under it</source>
         <translation>%1: chỉ thư viện theo MitCad Part Library Licence mới có các thành phần theo giấy phép đó</translation>
+    </message>
+    <message>
+        <source>%1: only a vibration study takes a shaking</source>
+        <translation>%1: chỉ nghiên cứu rung động mới nhận kích thích</translation>
     </message>
     <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: %2 trên %3 không vuông góc với trục %4 của khớp</translation>
     </message>
     <message>
+        <source>%1: the frequency must be above 0</source>
+        <translation>%1: tần số phải lớn hơn 0</translation>
+    </message>
+    <message>
         <source>%1: the geometry the offset is measured from is gone: its component was replaced or its file changed, and nothing there matches it; pick it again in Edit Joint</source>
         <translation>%1: hình học dùng để đo độ lệch không còn nữa: thành phần của nó đã được thay hoặc tệp của nó đã đổi, và ở đó không có gì khớp với nó; hãy chọn lại trong Sửa khớp</translation>
+    </message>
+    <message>
+        <source>%1: the hole drilled before it ends at Z %2 mm, the tap goes to Z %3 mm.</source>
+        <translation>%1: lỗ khoan trước đó kết thúc ở Z %2 mm, mũi taro đi đến Z %3 mm.</translation>
     </message>
     <message>
         <source>%1: the index of %2 written, %3 KB</source>
@@ -72804,6 +74356,14 @@ ament_package()
         <translation>%1: tham chiếu ở phía %2 không nhận hướng và không nhận hệ trục thay thế</translation>
     </message>
     <message>
+        <source>%1: the stress passes the yield strength at %2 Hz. The part bends for good or breaks there, and the numbers above the yield strength are not real.</source>
+        <translation>%1: ứng suất vượt giới hạn chảy ở %2 Hz. Chi tiết bị cong vĩnh viễn hoặc gãy ở đó, và các con số trên giới hạn chảy không có thật.</translation>
+    </message>
+    <message>
+        <source>%1: three times the RMS stress passes the yield strength. The part can bend for good or break.</source>
+        <translation>%1: ba lần ứng suất RMS vượt giới hạn chảy. Chi tiết có thể bị cong vĩnh viễn hoặc gãy.</translation>
+    </message>
+    <message>
         <source>%1: two of its items are numbered %2</source>
         <translation>%1: hai mục của nó cùng mang số %2</translation>
     </message>
@@ -72812,8 +74372,16 @@ ament_package()
         <translation>%1: hai phác thảo của nó có cùng một số</translation>
     </message>
     <message>
+        <source>%1; a round part between frictionless contacts is free to roll: give the contacts a friction</source>
+        <translation>%1; một chi tiết tròn nằm giữa các tiếp xúc không ma sát có thể lăn tự do: hãy gán ma sát cho các tiếp xúc</translation>
+    </message>
+    <message>
         <source>%1; fewer bends leave the formed inside profile farther than the Maximum Deviation of %2 mm from the curve</source>
         <translation>%1; ít nếp uốn hơn sẽ làm biên dạng trong sau khi uốn cách đường cong xa hơn Độ lệch tối đa %2 mm</translation>
+    </message>
+    <message>
+        <source>%1; to compare, use &apos;==&apos;</source>
+        <translation>%1; để so sánh, hãy dùng &apos;==&apos;</translation>
     </message>
     <message>
         <source>%1the %2 leave the formed inside profile up to %3 mm from the desired one, more than the Maximum Deviation of %4 mm: use more bends, or Automatic</source>
@@ -72836,8 +74404,20 @@ ament_package()
         <translation>, các đoạn phẳng từ %1 đến %2 mm giữa chúng</translation>
     </message>
     <message>
+        <source>, its length %1</source>
+        <translation>, chiều dài %1</translation>
+    </message>
+    <message>
+        <source>, its size %1</source>
+        <translation>, kích thước %1</translation>
+    </message>
+    <message>
         <source>3D Adaptive Clearing</source>
         <translation>Phá thô thích ứng 3D</translation>
+    </message>
+    <message>
+        <source>; the memory stayed low, so the timeline was not replayed from %1 on: the sketches, planes and joints there are left out</source>
+        <translation>; bộ nhớ vẫn còn ít nên lịch sử dựng hình không được dựng lại từ %1 trở đi: các phác thảo, mặt phẳng và khớp ở đó bị bỏ qua</translation>
     </message>
     <message>
         <source>A Helical Bore cuts round holes: pick holes&apos; walls, whole circular edges or sketch circles.</source>
@@ -72920,6 +74500,10 @@ ament_package()
         <translation>Một mặt của phần bo tròn nhô ra khỏi thân %1 mm, trong khi bo tròn ở cạnh lồi chỉ lấy bớt vật liệu: tại đó nó gấp ngược lên chính nó hoặc kết thúc thành mũi nhọn</translation>
     </message>
     <message>
+        <source>A fan pushes the air evenly and straight through its face: no swirl, no hub. A vent is an evenly open plate.</source>
+        <translation>Quạt đẩy không khí đều và thẳng qua mặt của nó: không xoáy, không có mayơ. Lỗ thông gió là một tấm có độ hở đều.</translation>
+    </message>
+    <message>
         <source>A file of My Library&apos;s symbols holds no symbol MitCad can read.</source>
         <translation>Một tệp trong các ký hiệu của Thư viện của tôi không chứa ký hiệu nào mà MitCad đọc được.</translation>
     </message>
@@ -72956,12 +74540,20 @@ ament_package()
         <translation>Vị trí khoan mồi là một điểm: hãy chọn cạnh của lỗ, một đỉnh hoặc một điểm phác thảo.</translation>
     </message>
     <message>
+        <source>A predrill position is not used: %1.</source>
+        <translation>Một vị trí khoan mồi không được dùng: %1.</translation>
+    </message>
+    <message>
         <source>A sheet part of the Laser Sheet process does not fold: draw a Kerf Bend there, or make its layer Metal or Board.</source>
         <translation>Chi tiết dạng tấm thuộc quy trình Tấm cắt laze không gấp được: hãy vẽ một Uốn bằng rãnh cắt ở đó, hoặc đặt lớp của nó thành Kim loại hoặc Tấm bìa.</translation>
     </message>
     <message>
         <source>A sketch circle does not tell how deep its hole is: set Bottom for this selection.</source>
         <translation>Đường tròn phác thảo không cho biết lỗ sâu bao nhiêu: hãy đặt Đáy cho lựa chọn này.</translation>
+    </message>
+    <message>
+        <source>A stress peak at a sharp inner corner or at the edge of a support is not real. It grows with a finer mesh.</source>
+        <translation>Đỉnh ứng suất ở góc trong sắc nhọn hoặc ở mép gối đỡ không có thật. Nó tăng khi lưới mịn hơn.</translation>
     </message>
     <message>
         <source>A symbol needs a name.</source>
@@ -72996,6 +74588,18 @@ ament_package()
         <translation>Vị trí cầu giữ không phải là một điểm.</translation>
     </message>
     <message>
+        <source>A thread of this component cannot be modeled in this size, so it stays cosmetic</source>
+        <translation>Một ren của thành phần này không thể được mô hình hóa ở kích thước này, nên nó vẫn là ren quy ước</translation>
+    </message>
+    <message>
+        <source>A. N. Gent, Rubber Chemistry and Technology 31 (1958), pages 896 to 906</source>
+        <translation>A. N. Gent, Rubber Chemistry and Technology 31 (1958), trang 896 đến 906</translation>
+    </message>
+    <message>
+        <source>Acceleration density</source>
+        <translation>Mật độ gia tốc</translation>
+    </message>
+    <message>
         <source>Adaptive Clearing&apos;s Rest Machining follows the previous operations or a chosen one.</source>
         <translation>Gia công phần dư của Phá thô thích ứng theo sau các nguyên công trước hoặc một nguyên công được chọn.</translation>
     </message>
@@ -73016,8 +74620,12 @@ ament_package()
         <translation>Thêm ký hiệu %1</translation>
     </message>
     <message>
-        <source>An area of the V-Carve is too large to carve: at most 2000 mm across.</source>
-        <translation>Một vùng của phần khắc chữ V quá lớn để khắc: tối đa 2000 mm bề ngang.</translation>
+        <source>Ahead by</source>
+        <translation>Sớm pha</translation>
+    </message>
+    <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use a larger tool, or clear the area in parts.</source>
+        <translation>Một vùng quá lớn để đo tải của dao này: vùng được lập kế hoạch theo tải đã đặt nhưng không được kiểm tra, và những chỗ dao đi thẳng xuống hoặc để lại vật liệu không được báo. Hãy dùng dao lớn hơn hoặc phay vùng này theo từng phần.</translation>
     </message>
     <message>
         <source>An excluded body is no longer in the component it was left out of: edit the cut and check its Affected components again.</source>
@@ -73052,8 +74660,60 @@ ament_package()
         <translation>Lượng dư để lại theo phương dọc trục (đáy) dành cho biên dạng, hốc, phay sạch thích ứng, gia công phần dư, gia công thô 3D, gia công tinh mặt ngang và phay lỗ xoắn ốc.</translation>
     </message>
     <message>
+        <source>Bend Again</source>
+        <translation>Uốn lại</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which failed</source>
+        <translation>Uốn lại cần %1, nhưng nó bị lỗi</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which has no result</source>
+        <translation>Uốn lại cần %1, nhưng nó không có kết quả</translation>
+    </message>
+    <message>
+        <source>Bend Again needs %1, which is suppressed</source>
+        <translation>Uốn lại cần %1, nhưng nó bị tạm tắt</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which failed</source>
+        <translation>Uốn ván cần %1, nhưng nó bị lỗi</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which has no result</source>
+        <translation>Uốn ván cần %1, nhưng nó không có kết quả</translation>
+    </message>
+    <message>
+        <source>Bend Board needs %1, which is suppressed</source>
+        <translation>Uốn ván cần %1, nhưng nó bị tạm tắt</translation>
+    </message>
+    <message>
+        <source>Bend Board needs at least one Kerf Cuts to bend</source>
+        <translation>Uốn ván cần ít nhất một Rãnh cắt để uốn</translation>
+    </message>
+    <message>
         <source>Block name in the file</source>
         <translation>Tên khối trong tệp</translation>
+    </message>
+    <message>
+        <source>Blows into its face</source>
+        <translation>Thổi vào qua mặt của nó</translation>
+    </message>
+    <message>
+        <source>Blows out of its face</source>
+        <translation>Thổi ra qua mặt của nó</translation>
+    </message>
+    <message>
+        <source>Bodies that touch pass their heat on as if they were one piece. A real joint without paste or a pad is worse.</source>
+        <translation>Các thân chạm nhau truyền nhiệt như thể là một khối. Mối ghép thật không có keo hoặc đệm tản nhiệt sẽ kém hơn.</translation>
+    </message>
+    <message>
+        <source>Browser card folded</source>
+        <translation>Thẻ Cây mô hình đã thu gọn</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Mô đun khối</translation>
     </message>
     <message>
         <source>Bump Bending</source>
@@ -73064,12 +74724,20 @@ ament_package()
         <translation>Theo đường kính chọn kích thước cho thành phần được đặt vào lỗ, còn %1 không được đặt vào lỗ bằng khung gắn này</translation>
     </message>
     <message>
+        <source>By its material</source>
+        <translation>Theo vật liệu của nó</translation>
+    </message>
+    <message>
         <source>Check Sketch in %1</source>
         <translation>Kiểm tra phác thảo trong %1</translation>
     </message>
     <message>
         <source>Choose another library to copy to.</source>
         <translation>Hãy chọn một thư viện khác để sao chép vào.</translation>
+    </message>
+    <message>
+        <source>Clamp Height: %1 move%2 across lifted to Z%3 mm.</source>
+        <translation>Chiều cao đồ kẹp: %1 di chuyển ngang%2 được nâng lên Z%3 mm.</translation>
     </message>
     <message>
         <source>Clean Up in %1</source>
@@ -73080,8 +74748,20 @@ ament_package()
         <translation>Xóa hướng dẫn thiết kế</translation>
     </message>
     <message>
+        <source>Clear Nozzle Assignments</source>
+        <translation>Xóa các phép gán vòi phun</translation>
+    </message>
+    <message>
+        <source>Clear Nozzle Assignments of %1</source>
+        <translation>Xóa các phép gán vòi phun của %1</translation>
+    </message>
+    <message>
         <source>Clear Print Appearance of</source>
         <translation>Bỏ diện mạo khi in của</translation>
+    </message>
+    <message>
+        <source>Clear the stock round the boss down to Z%1 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>Trước tiên hãy cắt bỏ phôi quanh vấu lồi xuống đến Z%1 mm, trong một nguyên công trước của thiết lập này, hoặc đánh dấu Đã khoan sẵn.</translation>
     </message>
     <message>
         <source>Cleared from outside the stock on its open side: keep jaws and clamps clear of it.</source>
@@ -73100,12 +74780,28 @@ ament_package()
         <translation>Đóng kín bằng đoạn thẳng nhận một đường cong biên dạng của chính phác thảo, không nhận hình học dựng hình, đã chiếu, cách đều hoặc sao chép theo mẫu</translation>
     </message>
     <message>
+        <source>Constants from</source>
+        <translation>Nguồn của các hằng số</translation>
+    </message>
+    <message>
         <source>Convert Threads</source>
         <translation>Chuyển đổi ren</translation>
     </message>
     <message>
+        <source>Cooling: the temperatures of the bodies in still or moving air</source>
+        <translation>Làm mát: nhiệt độ của các thân trong không khí tĩnh hoặc chuyển động</translation>
+    </message>
+    <message>
         <source>Copy Symbols</source>
         <translation>Sao chép ký hiệu</translation>
+    </message>
+    <message>
+        <source>Damping of mode %1</source>
+        <translation>Giảm chấn của dạng dao động %1</translation>
+    </message>
+    <message>
+        <source>Damping, share of critical</source>
+        <translation>Giảm chấn, tỷ lệ so với tới hạn</translation>
     </message>
     <message>
         <source>Dash dotted __ . __ . __ .</source>
@@ -73128,12 +74824,32 @@ ament_package()
         <translation>Hướng dẫn của thiết kế</translation>
     </message>
     <message>
+        <source>Dissolve Construction Set %1</source>
+        <translation>Giải thể bộ dựng hình %1</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Kéo Lịch sử dựng hình ra bằng cạnh của nó</translation>
+    </message>
+    <message>
         <source>Drawing of the design</source>
         <translation>Bản vẽ của thiết kế</translation>
     </message>
     <message>
         <source>Drawn at the scale of the view beside it.</source>
         <translation>Được vẽ theo tỷ lệ của hình chiếu bên cạnh.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 first, in an earlier operation of this setup.</source>
+        <translation>Trước tiên hãy khoan Ø%1 xuống dưới Z%2, trong một nguyên công trước của thiết lập này.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup, or tick Already Drilled.</source>
+        <translation>Trước tiên hãy khoan Ø%1 xuống dưới Z%2 mm, trong một nguyên công trước của thiết lập này, hoặc đánh dấu Đã khoan sẵn.</translation>
+    </message>
+    <message>
+        <source>Drill Ø%1 below Z%2 mm first, in an earlier operation of this setup.</source>
+        <translation>Trước tiên hãy khoan Ø%1 xuống dưới Z%2 mm, trong một nguyên công trước của thiết lập này.</translation>
     </message>
     <message>
         <source>Each turn of the helix goes deeper than the tool&apos;s flutes are long: make the pitch smaller.</source>
@@ -73152,8 +74868,16 @@ ament_package()
         <translation>Sửa ký hiệu %1</translation>
     </message>
     <message>
+        <source>Every support moves together and in the same direction.</source>
+        <translation>Mọi gối đỡ di chuyển cùng nhau và theo cùng một hướng.</translation>
+    </message>
+    <message>
         <source>Export %1 as Symbol</source>
         <translation>Xuất %1 thành ký hiệu</translation>
+    </message>
+    <message>
+        <source>Fan or vent</source>
+        <translation>Quạt hoặc lỗ thông gió</translation>
     </message>
     <message>
         <source>File name</source>
@@ -73164,12 +74888,44 @@ ament_package()
         <translation>Khớp thành đoạn thẳng và cung tròn trong %1</translation>
     </message>
     <message>
+        <source>Flatten Board</source>
+        <translation>Trải phẳng ván</translation>
+    </message>
+    <message>
+        <source>Friction force</source>
+        <translation>Lực ma sát</translation>
+    </message>
+    <message>
         <source>G54, with AbsCntr Off, before running this program.</source>
         <translation>G54, với AbsCntr Off, trước khi chạy chương trình này.</translation>
     </message>
     <message>
         <source>Give a thickness for every layer of the chosen profiles, or one for all of them.</source>
         <translation>Hãy cho chiều dày cho từng lớp của các biên dạng đã chọn, hoặc một chiều dày cho tất cả.</translation>
+    </message>
+    <message>
+        <source>Heat given less heat made</source>
+        <translation>Nhiệt tỏa ra trừ nhiệt sinh ra</translation>
+    </message>
+    <message>
+        <source>Heat made</source>
+        <translation>Nhiệt sinh ra</translation>
+    </message>
+    <message>
+        <source>Heat radiated</source>
+        <translation>Nhiệt bức xạ</translation>
+    </message>
+    <message>
+        <source>Heat to the air</source>
+        <translation>Nhiệt truyền vào không khí</translation>
+    </message>
+    <message>
+        <source>Heat transfer coefficient</source>
+        <translation>Hệ số truyền nhiệt</translation>
+    </message>
+    <message>
+        <source>Held at %1</source>
+        <translation>Giữ ở %1</translation>
     </message>
     <message>
         <source>Helical Bore</source>
@@ -73198,6 +74954,18 @@ ament_package()
         <translation>Cầu giữ được đặt tại các vị trí cần ít nhất một vị trí.</translation>
     </message>
     <message>
+        <source>Holds to a stretch of</source>
+        <translation>Đúng đến độ giãn</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep at X%2 Y%3: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Lựa chọn lỗ đã tìm thấy một lỗ sâu %1 mm tại X%2 Y%3: Đáy của nguyên công khoan xuống sâu hơn. Hãy đánh dấu Chỉ các lỗ cùng chiều sâu, hoặc đặt Đáy.</translation>
+    </message>
+    <message>
+        <source>Hole Selection found a hole %1 mm deep: the drilling&apos;s Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom.</source>
+        <translation>Lựa chọn lỗ đã tìm thấy một lỗ sâu %1 mm: Đáy của nguyên công khoan xuống sâu hơn. Hãy đánh dấu Chỉ các lỗ cùng chiều sâu, hoặc đặt Đáy.</translation>
+    </message>
+    <message>
         <source>Hole Selection found a hole less deep than the Bottom: leave the Bottom empty, so that each hole is cut to its own.</source>
         <translation>Lựa chọn lỗ đã tìm thấy một lỗ nông hơn Đáy: hãy để trống Đáy để mỗi lỗ được cắt đến đáy của chính nó.</translation>
     </message>
@@ -73214,12 +74982,24 @@ ament_package()
         <translation>Nhập ký hiệu</translation>
     </message>
     <message>
+        <source>In Longer Board, a helix needs its turns</source>
+        <translation>với Trong tấm dài hơn, đường xoắn ốc cần có số vòng</translation>
+    </message>
+    <message>
         <source>In a tight place the cut goes up to %1 % over the load set.</source>
         <translation>Ở chỗ chật, đường cắt vượt tải đã đặt tối đa %1 %.</translation>
     </message>
     <message>
+        <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
+        <translation>Chiều cao an toàn Z%1 mm của nguyên công thấp hơn Chiều cao đồ kẹp của thiết lập: được nâng lên Z%2 mm.</translation>
+    </message>
+    <message>
         <source>Join Open Ends in %1</source>
         <translation>Nối các đầu hở trong %1</translation>
+    </message>
+    <message>
+        <source>Keep as Placement: %1</source>
+        <translation>Giữ làm vị trí đặt: %1</translation>
     </message>
     <message>
         <source>Keep the base square.</source>
@@ -73238,8 +75018,24 @@ ament_package()
         <translation>Giữ tấm phẳng.</translation>
     </message>
     <message>
+        <source>Largest pressure</source>
+        <translation>Áp suất lớn nhất</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Độ giãn lớn nhất</translation>
+    </message>
+    <message>
         <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide at X%4 Y%5. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
         <translation>Để lại cho dao nhỏ hơn: %1, quá chật cho dao này, tổng cộng %2 mm² mặt đáy, chỗ lớn nhất rộng đến %3 mm tại X%4 Y%5. Để cắt phần đó, hãy thêm một Phá thô thích ứng với dao nhỏ hơn và đánh dấu Gia công phần dư.</translation>
+    </message>
+    <message>
+        <source>Left for a smaller tool: %1 too tight for this one, %2 mm² of floor in all, the largest up to %3 mm wide. To clear it, add an Adaptive Clearing with a smaller tool and tick Rest Machining.</source>
+        <translation>Để lại cho dao nhỏ hơn: %1, quá chật cho dao này, tổng cộng %2 mm² mặt đáy, chỗ lớn nhất rộng đến %3 mm. Để cắt phần đó, hãy thêm một Phá thô thích ứng với dao nhỏ hơn và đánh dấu Gia công phần dư.</translation>
+    </message>
+    <message>
+        <source>Left uncut: %1 so tight that the cut would go over the load. Clear them with a smaller tool.</source>
+        <translation>Chưa được cắt: %1, chật đến mức đường cắt sẽ vượt tải. Hãy dùng dao nhỏ hơn ở đó.</translation>
     </message>
     <message>
         <source>Left uncut: %1 too narrow for this tool to go down into and clear within its load. Clear them with a smaller tool.</source>
@@ -73250,8 +75046,16 @@ ament_package()
         <translation>Chưa được cắt: %1. %2</translation>
     </message>
     <message>
+        <source>Load case or step</source>
+        <translation>Trường hợp tải hoặc bước</translation>
+    </message>
+    <message>
         <source>Machine guards</source>
         <translation>Tấm che chắn máy</translation>
+    </message>
+    <message>
+        <source>Mate With is for a hub&apos;s keyway: pick the wall of its bore.</source>
+        <translation>Ghép nối với dùng cho rãnh then của moay-ơ: hãy chọn thành lỗ trục của nó.</translation>
     </message>
     <message>
         <source>Material of the part is in the way inside a picked hole.</source>
@@ -73302,6 +75106,34 @@ ament_package()
         <translation>Không có mũi khoan lớn như vậy (lớn nhất được tìm là Ø%1): hãy dùng Hốc hoặc Phay lỗ xoắn ốc.</translation>
     </message>
     <message>
+        <source>No standard key fits this keyway: the shortest key %1 wide is %2 mm long.</source>
+        <translation>Không có then tiêu chuẩn nào vừa rãnh then này: then ngắn nhất có chiều rộng %1 dài %2 mm.</translation>
+    </message>
+    <message>
+        <source>Nominal stress, %1</source>
+        <translation>Ứng suất danh nghĩa, %1</translation>
+    </message>
+    <message>
+        <source>None: still air</source>
+        <translation>Không có: không khí tĩnh</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle goes in a home move, a probing move, a tool change command or a subprogram is not known.</source>
+        <translation>Không phải mọi chuyển động của bộ thay dao trước %1 đều được kiểm tra: không biết trục chính đi đến đâu khi về điểm gốc máy, khi dò, trong lệnh thay dao hoặc chương trình con.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is after manual G-code is not known.</source>
+        <translation>Không phải mọi chuyển động của bộ thay dao trước %1 đều được kiểm tra: không biết trục chính ở đâu sau mã G thủ công.</translation>
+    </message>
+    <message>
+        <source>Not all of the tool changer&apos;s moves before %1 were checked: where the spindle is at the start of the program is not known.</source>
+        <translation>Không phải mọi chuyển động của bộ thay dao trước %1 đều được kiểm tra: không biết trục chính ở đâu khi bắt đầu chương trình.</translation>
+    </message>
+    <message>
+        <source>Not checked against measured heat sinks of this size and warmth. The real temperatures can be different: leave room, and measure the real thing.</source>
+        <translation>Chưa được đối chiếu với các bộ tản nhiệt đo thực tế có kích thước và độ nóng này. Nhiệt độ thực có thể khác: hãy chừa dư và đo trên vật thật.</translation>
+    </message>
+    <message>
         <source>Only an adaptive pocket takes what earlier operations left.</source>
         <translation>Chỉ hốc thích ứng mới cắt phần mà các nguyên công trước để lại.</translation>
     </message>
@@ -73326,6 +75158,10 @@ ament_package()
         <translation>Một số phần của đường bao rộng hơn mức mũi khắc chữ V cắt được: chúng được cắt phẳng ở độ sâu %1 mm, sâu nhất mà phần côn và lưỡi cắt với tới. Hãy đặt Chiều sâu đáy phẳng hoặc dùng mũi khắc chữ V lớn hơn.</translation>
     </message>
     <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Chọn một mặt của rãnh then trên trục.</translation>
+    </message>
+    <message>
         <source>Place at least one tab.</source>
         <translation>Hãy đặt ít nhất một cầu giữ.</translation>
     </message>
@@ -73338,12 +75174,28 @@ ament_package()
         <translation>Vị trí khoan mồi dành cho Phá thô thích ứng trong một thiết lập phay.</translation>
     </message>
     <message>
+        <source>Pressing force</source>
+        <translation>Lực ép</translation>
+    </message>
+    <message>
+        <source>RMS acceleration</source>
+        <translation>Gia tốc RMS</translation>
+    </message>
+    <message>
+        <source>Rayleigh number</source>
+        <translation>Số Rayleigh</translation>
+    </message>
+    <message>
         <source>Remove Duplicates in %1</source>
         <translation>Xóa phần trùng lặp trong %1</translation>
     </message>
     <message>
         <source>Rename one symbol at a time.</source>
         <translation>Mỗi lần chỉ đổi tên một ký hiệu.</translation>
+    </message>
+    <message>
+        <source>Replace Value has a placeholder these holes have no value for: a pitch circle needs three or more holes on one circle, an angle even spacing on it</source>
+        <translation>Thay thế giá trị có phần giữ chỗ mà các lỗ này không có giá trị: vòng tròn chia cần ba lỗ trở lên trên một vòng tròn, góc cần các lỗ cách đều trên vòng tròn đó</translation>
     </message>
     <message>
         <source>Replace the symbol %1</source>
@@ -73370,6 +75222,10 @@ ament_package()
         <translation>Phay tinh mặt tròn</translation>
     </message>
     <message>
+        <source>Safety factor</source>
+        <translation>Hệ số an toàn</translation>
+    </message>
+    <message>
         <source>Select a symbol placed from a library.</source>
         <translation>Hãy chọn một ký hiệu được đặt từ thư viện.</translation>
     </message>
@@ -73390,6 +75246,14 @@ ament_package()
         <translation>Hãy chọn các ký hiệu cần sửa.</translation>
     </message>
     <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Đặt phép gán vòi phun</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments of %1</source>
+        <translation>Đặt phép gán vòi phun của %1</translation>
+    </message>
+    <message>
         <source>Set Print Appearance of</source>
         <translation>Đặt diện mạo khi in của</translation>
     </message>
@@ -73398,8 +75262,24 @@ ament_package()
         <translation>Đặt G Code Setup của bộ điều khiển để đọc F, S, T và</translation>
     </message>
     <message>
+        <source>Shaken at random, without a yield strength to compare with</source>
+        <translation>Rung ngẫu nhiên, không có giới hạn chảy để so sánh</translation>
+    </message>
+    <message>
+        <source>Shaken by</source>
+        <translation>Kích thích bởi</translation>
+    </message>
+    <message>
+        <source>Share of the mass along X, Y, Z</source>
+        <translation>Tỷ lệ khối lượng theo X, Y, Z</translation>
+    </message>
+    <message>
         <source>Show Origin of %1</source>
         <translation>Hiện gốc tọa độ của %1</translation>
+    </message>
+    <message>
+        <source>Some gaps, such as those between fins, are narrower than four cells, so the air in them comes out slower or faster than it is. Smaller cells help.</source>
+        <translation>Một số khe hở, như giữa các cánh tản nhiệt, hẹp hơn bốn ô, nên không khí trong đó được tính chậm hơn hoặc nhanh hơn thực tế. Ô nhỏ hơn sẽ giúp ích.</translation>
     </message>
     <message>
         <source>Some strokes are narrower than the V-bit&apos;s flat tip: they are not cut there. Use a V-bit with a smaller tip.</source>
@@ -73418,6 +75298,10 @@ ament_package()
         <translation>Nam phi</translation>
     </message>
     <message>
+        <source>Starts at Z%1 mm, where the earlier operations cut the stock down to (Auto Top).</source>
+        <translation>Bắt đầu tại Z%1 mm, nơi các nguyên công trước đã cắt phôi xuống đến (Đỉnh Tự động).</translation>
+    </message>
+    <message>
         <source>Stepped (counterbore Ø%1): the narrow hole only, the counterbore later.</source>
         <translation>Có bậc (khoét bậc Ø%1): chỉ lỗ hẹp, khoét bậc làm sau.</translation>
     </message>
@@ -73430,8 +75314,32 @@ ament_package()
         <translation>Đường bao phôi trong Phay thô 3D cần Phá thô thích ứng.</translation>
     </message>
     <message>
+        <source>Stock that no operation of this setup has cut before it stands over %1 of its path, higher than the break is deep: the tool goes into it at the full feed. Clear the faces beside the edges first, or choose the part as it is now as the setup&apos;s stock.</source>
+        <translation>Phôi mà chưa nguyên công nào của thiết lập này cắt trước đó nằm trên %1 của đường chạy dao, cao hơn chiều sâu vát: dao đi vào đó với toàn bộ lượng chạy dao. Hãy phay các mặt bên cạnh các cạnh trước, hoặc chọn chi tiết ở trạng thái hiện tại làm phôi của thiết lập.</translation>
+    </message>
+    <message>
+        <source>Surfaces radiate to the surroundings as far as they see them. Warm bodies do not radiate to each other, nor to the inside of a case.</source>
+        <translation>Các bề mặt bức xạ ra môi trường xung quanh trong phạm vi chúng nhìn thấy. Các thân nóng không bức xạ lẫn nhau, cũng không bức xạ vào bên trong vỏ hộp.</translation>
+    </message>
+    <message>
+        <source>Surrounding air</source>
+        <translation>Không khí xung quanh</translation>
+    </message>
+    <message>
+        <source>T%1 Ø%2 %3, %4 flutes, %5 mm flutes, %6 mm out, %7</source>
+        <translation>T%1 Ø%2 %3, %4 lưỡi cắt, phần cắt %5 mm, nhô ra %6 mm, %7</translation>
+    </message>
+    <message>
         <source>Tabs cannot be placed at positions round the spindle axis: lay them out by count or by spacing.</source>
         <translation>Không thể đặt cầu giữ tại các vị trí quanh trục quay của trục chính: hãy bố trí chúng theo số lượng hoặc theo khoảng cách.</translation>
+    </message>
+    <message>
+        <source>Taper Edges on a surface extrusion of curves</source>
+        <translation>Tạo độ côn cho cạnh trên phép đùn bề mặt của các đường cong</translation>
+    </message>
+    <message>
+        <source>Tapping needs a spindle speed of at least one turn a minute.</source>
+        <translation>Taro cần tốc độ trục chính ít nhất một vòng mỗi phút.</translation>
     </message>
     <message>
         <source>The Center of a Round Finishing is a point: pick a vertex, a round edge or a sketch point.</source>
@@ -73534,12 +75442,16 @@ ament_package()
         <translation>Phần khắc chữ V được nâng lên tại chỗ phần côn của nó sẽ vượt quá đường bao.</translation>
     </message>
     <message>
-        <source>The V-Carve&apos;s tolerance must be from 0.0001 to 1 mm.</source>
-        <translation>Dung sai của phần khắc chữ V phải từ 0.0001 đến 1 mm.</translation>
-    </message>
-    <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>Góc của mũi khắc chữ V phải lớn hơn 0 và nhỏ hơn 180 độ.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s density, viscosity and conductivity are those of the surrounding air. Its lift follows its temperature.</source>
+        <translation>Khối lượng riêng, độ nhớt và độ dẫn nhiệt của không khí là của không khí xung quanh. Lực nâng của nó thay đổi theo nhiệt độ.</translation>
+    </message>
+    <message>
+        <source>The air&apos;s small eddies are followed only as far as the cells show them. In a fast wind or behind a fan the real cooling is often better.</source>
+        <translation>Các xoáy nhỏ của không khí chỉ được theo dõi trong mức các ô thể hiện được. Trong gió mạnh hoặc sau quạt, việc làm mát thực tế thường tốt hơn.</translation>
     </message>
     <message>
         <source>The area is too narrow for this tool to clear within the maximum engagement: use a smaller tool.</source>
@@ -73556,6 +75468,18 @@ ament_package()
     <message>
         <source>The block was not placed from a symbol library.</source>
         <translation>Khối vẽ không được đặt từ thư viện ký hiệu.</translation>
+    </message>
+    <message>
+        <source>The bodies are more than 120 °C warmer than the air. The air&apos;s own changes with its temperature are left out, so the temperatures are rough.</source>
+        <translation>Các thân nóng hơn không khí trên 120 °C. Sự thay đổi của chính không khí theo nhiệt độ bị bỏ qua, nên các nhiệt độ chỉ là gần đúng.</translation>
+    </message>
+    <message>
+        <source>The bodies behave linearly: twice the shaking gives twice the movement and the stress. Contacts are bonded, and nothing yields, rattles or slides.</source>
+        <translation>Các thân ứng xử tuyến tính: kích thích gấp đôi cho chuyển động và ứng suất gấp đôi. Các tiếp xúc dính liền, và không có gì bị chảy dẻo, lạch cạch hay trượt.</translation>
+    </message>
+    <message>
+        <source>The bodies give off more than 1 % more or less heat than is made in them: the temperatures had not settled.</source>
+        <translation>Nhiệt các thân tỏa ra chênh hơn 1 % so với nhiệt sinh ra trong chúng: nhiệt độ chưa ổn định.</translation>
     </message>
     <message>
         <source>The bump bending&apos;s Distance must be above zero.</source>
@@ -73610,8 +75534,16 @@ ament_package()
         <translation>Khoảng cách nhỏ nhất của các lượt cắt hướng tâm phải lớn hơn không và tối đa bằng một nửa bước ngang.</translation>
     </message>
     <message>
+        <source>The computation was canceled.</source>
+        <translation>Quá trình tính toán đã bị hủy.</translation>
+    </message>
+    <message>
         <source>The cut&apos;s own component is cut in its own definition: include it in the Affected components at the occurrence the cut is made in.</source>
         <translation>Thành phần chứa phép cắt được cắt trong định nghĩa của chính nó: hãy đưa nó vào Các thành phần bị ảnh hưởng tại bản thể mà phép cắt được tạo trong đó.</translation>
+    </message>
+    <message>
+        <source>The damping is what you give. At a natural frequency the result follows it directly: half the damping doubles the movement and the stress. Measure it, or take the low end of what is usual.</source>
+        <translation>Giảm chấn là giá trị bạn đưa ra. Ở tần số riêng, kết quả phụ thuộc trực tiếp vào nó: giảm chấn còn một nửa thì chuyển động và ứng suất tăng gấp đôi. Hãy đo nó, hoặc lấy mức thấp của giá trị thông thường.</translation>
     </message>
     <message>
         <source>The design has no drawing of that name with blocks.</source>
@@ -73636,6 +75568,14 @@ Nội dung giấy phép: %2
     <message>
         <source>The drawing&apos;s model space is empty: there is nothing to make sheet parts of.</source>
         <translation>Không gian mô hình của bản vẽ trống: không có gì để tạo chi tiết dạng tấm.</translation>
+    </message>
+    <message>
+        <source>The drilled hole is not deep enough for the boring bar: its full diameter ends at Z %1 mm. Drill deeper, or stop the boring there.</source>
+        <translation>Lỗ khoan không đủ sâu cho cán dao tiện lỗ: phần đủ đường kính của lỗ kết thúc ở Z %1 mm. Hãy khoan sâu hơn, hoặc dừng tiện lỗ ở đó.</translation>
+    </message>
+    <message>
+        <source>The earlier operations already cut the stock down to Z%1 mm here, below this drilling&apos;s Bottom: it only drills air.</source>
+        <translation>Các nguyên công trước đã cắt phôi xuống đến Z%1 mm ở đây, thấp hơn Đáy của nguyên công khoan này: nó chỉ khoan vào không khí.</translation>
     </message>
     <message>
         <source>The file has no block of that name.</source>
@@ -73714,6 +75654,34 @@ Nội dung giấy phép: %2
         <translation>Lượng dư của lượt gia công tinh chiếm hết khoảng trống bên cạnh dao trong một lỗ: hãy giảm lượng dư hoặc chọn dao hẹp hơn.</translation>
     </message>
     <message>
+        <source>The groove is %1 mm from the bore&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>Rãnh cách đầu lỗ trục %1 mm: %2 yêu cầu ít nhất %3 mm.</translation>
+    </message>
+    <message>
+        <source>The groove is %1 mm from the shaft&apos;s end: %2 asks for at least %3 mm.</source>
+        <translation>Rãnh cách đầu trục %1 mm: %2 yêu cầu ít nhất %3 mm.</translation>
+    </message>
+    <message>
+        <source>The groove runs past the end of the face: the face is %1 mm long, the groove ends at %2 mm.</source>
+        <translation>Rãnh vượt quá đầu cuối của mặt: mặt dài %1 mm, rãnh kết thúc tại %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove starts before the end of the face: it is %1 mm wide and its far side is %2 mm from the end.</source>
+        <translation>Rãnh bắt đầu trước đầu mặt: rãnh rộng %1 mm và mặt xa của nó cách đầu mặt %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove starts past the end of the face: the face is %1 mm long, the groove starts at %2 mm.</source>
+        <translation>Rãnh bắt đầu sau đầu cuối của mặt: mặt dài %1 mm, rãnh bắt đầu tại %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not below the shaft&apos;s surface of %2 mm.</source>
+        <translation>Đáy rãnh, đường kính %1 mm, không nằm sâu hơn bề mặt trục đường kính %2 mm.</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s bottom, %1 mm across, is not outside the bore&apos;s surface of %2 mm.</source>
+        <translation>Đáy rãnh, đường kính %1 mm, không nằm ngoài bề mặt lỗ trục đường kính %2 mm.</translation>
+    </message>
+    <message>
         <source>The helical bore has no holes.</source>
         <translation>Phép phay lỗ xoắn ốc không có lỗ nào.</translation>
     </message>
@@ -73730,8 +75698,44 @@ Nội dung giấy phép: %2
         <translation>Đường xoắn ốc cần quá nhiều vòng trong một lỗ: hãy tăng góc xuống dao xiên hoặc bước, hoặc chọn dao hẹp hơn.</translation>
     </message>
     <message>
+        <source>The hole&apos;s diameter is not known, so the size stays: click the hole&apos;s rim or choose the size.</source>
+        <translation>Không biết đường kính của lỗ nên kích thước giữ nguyên: hãy nhấp vào vành lỗ hoặc chọn kích thước.</translation>
+    </message>
+    <message>
+        <source>The holes go %1 mm deep from Z%2 mm, past the tool&apos;s %3 mm flutes: check the chips clear and the holder keeps off the part.</source>
+        <translation>Các lỗ sâu %1 mm từ Z%2 mm, vượt quá phần cắt %3 mm của dao: hãy kiểm tra phoi thoát được và đầu kẹp không chạm chi tiết.</translation>
+    </message>
+    <message>
         <source>The index is not written.</source>
         <translation>Chỉ mục không được ghi.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for bores over %2 mm up to %3 mm: this bore is %4 mm.</source>
+        <translation>Then rộng %1 dùng cho lỗ trục trên %2 mm đến %3 mm: lỗ trục này là %4 mm.</translation>
+    </message>
+    <message>
+        <source>The key %1 wide is for shafts over %2 mm up to %3 mm: this shaft is %4 mm.</source>
+        <translation>Then rộng %1 dùng cho trục trên %2 mm đến %3 mm: trục này là %4 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway is too short for its round ends: it is %1 mm long and %2 mm wide.</source>
+        <translation>Rãnh then quá ngắn so với các đầu tròn của nó: dài %1 mm và rộng %2 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm deep, reaches the middle of the shaft.</source>
+        <translation>Rãnh then sâu %1 mm, chạm tới tâm trục.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the bore of %2 mm.</source>
+        <translation>Rãnh then rộng %1 mm, rộng hơn lỗ trục %2 mm.</translation>
+    </message>
+    <message>
+        <source>The keyway, %1 mm wide, is wider than the shaft of %2 mm.</source>
+        <translation>Rãnh then rộng %1 mm, rộng hơn trục %2 mm.</translation>
+    </message>
+    <message>
+        <source>The largest stress of %1 may read too high and the safety factor too low: an element there is nearly flat. Give that place a local size.</source>
+        <translation>Ứng suất lớn nhất của %1 có thể quá cao và hệ số an toàn quá thấp: một phần tử ở đó gần như phẳng. Hãy đặt kích thước cục bộ cho chỗ đó.</translation>
     </message>
     <message>
         <source>The libraries have no symbol of that name.</source>
@@ -73778,12 +75782,24 @@ Nội dung giấy phép: %2
         <translation>Góc ăn dao tối đa nhỏ hơn 1 độ: hãy đặt Góc ăn dao tối đa hoặc Lượng ăn dao tối ưu lớn hơn.</translation>
     </message>
     <message>
+        <source>The modeled thread&apos;s own diameters leave more material than its size has, so its overlap is not excused.</source>
+        <translation>Các đường kính riêng của ren được mô hình hóa để lại nhiều vật liệu hơn so với kích thước ren của nó, nên phần chồng lấn không được bỏ qua.</translation>
+    </message>
+    <message>
         <source>The operation is not a Helical Bore.</source>
         <translation>Nguyên công không phải là Phay lỗ xoắn ốc.</translation>
     </message>
     <message>
         <source>The outline of a sheet part did not close again in its own sketch.</source>
         <translation>Đường bao của một chi tiết dạng tấm không khép kín lại được trong phác thảo riêng của nó.</translation>
+    </message>
+    <message>
+        <source>The outside end reaches the bottom of the inside thread. Give a larger Gap or use a shorter thread.</source>
+        <translation>Đầu ngoài chạm tới đáy của ren trong. Hãy đặt Khe hở lớn hơn hoặc dùng ren ngắn hơn.</translation>
+    </message>
+    <message>
+        <source>The overlap at the countersink or chamfer of a thread is listed: how far the thread runs into it could not be measured.</source>
+        <translation>Phần chồng lấn tại chỗ khoét côn hoặc vát mép của ren được liệt kê: không thể đo ren ăn vào đó bao sâu.</translation>
     </message>
     <message>
         <source>The overlap of %1 could not be computed: they are not known to be clear of each other.</source>
@@ -73810,8 +75826,28 @@ Nội dung giấy phép: %2
         <translation>Vị trí khoan mồi tại X%1 Y%2 không được dùng: %3.</translation>
     </message>
     <message>
+        <source>The profile of one of these threads is not known.</source>
+        <translation>Không biết biên dạng của một trong các ren này.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm bore: this bore is %3 mm.</source>
+        <translation>Vòng hãm kích thước %1 dùng cho lỗ trục %2 mm: lỗ trục này là %3 mm.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for a %2 mm shaft: this shaft is %3 mm.</source>
+        <translation>Vòng hãm kích thước %1 dùng cho trục %2 mm: trục này là %3 mm.</translation>
+    </message>
+    <message>
+        <source>The ring of size %1 is for shafts of %2 mm to %3 mm: this shaft is %4 mm.</source>
+        <translation>Vòng hãm kích thước %1 dùng cho trục từ %2 mm đến %3 mm: trục này là %4 mm.</translation>
+    </message>
+    <message>
         <source>The round finishing has nothing to cut within its boundary.</source>
         <translation>Phép gia công tinh mặt tròn không có gì để cắt trong đường biên của nó.</translation>
+    </message>
+    <message>
+        <source>The rubber&apos;s values cannot be used: %1</source>
+        <translation>Không thể sử dụng các giá trị của cao su: %1</translation>
     </message>
     <message>
         <source>The selection cannot be a symbol.</source>
@@ -73830,6 +75866,10 @@ Nội dung giấy phép: %2
         <translation>Không đọc được các thân của thiết lập bên trong một lỗ đã chọn.</translation>
     </message>
     <message>
+        <source>The shaking is steady: each frequency lasts until the movement no longer grows. A quick run through the range, a start or a single shock gives less or something else.</source>
+        <translation>Kích thích là ổn định: mỗi tần số kéo dài đến khi chuyển động không còn tăng. Quét nhanh qua dải, khởi động hoặc một va đập đơn lẻ cho kết quả nhỏ hơn hoặc khác đi.</translation>
+    </message>
+    <message>
         <source>The stepover is too small for the hole: make it larger.</source>
         <translation>Bước ngang quá nhỏ đối với lỗ: hãy tăng bước ngang.</translation>
     </message>
@@ -73844,6 +75884,30 @@ Nội dung giấy phép: %2
     <message>
         <source>The stock to leave takes all the room beside the tool in a hole: make it smaller or choose a narrower tool.</source>
         <translation>Lượng dư để lại chiếm hết khoảng trống bên cạnh dao trong một lỗ: hãy giảm lượng dư hoặc chọn dao hẹp hơn.</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, a natural frequency (mode %2)</source>
+        <translation>Ứng suất lớn nhất ở %1 Hz, một tần số riêng (dạng dao động %2)</translation>
+    </message>
+    <message>
+        <source>The stress is the largest at %1 Hz, away from a natural frequency</source>
+        <translation>Ứng suất lớn nhất ở %1 Hz, cách xa tần số riêng</translation>
+    </message>
+    <message>
+        <source>The stress is the swinging part only. Add the stress of the steady loads, such as weight and bolts, from a static study.</source>
+        <translation>Ứng suất chỉ là phần dao động. Hãy cộng thêm ứng suất của các tải không đổi, như trọng lượng và bu lông, từ một nghiên cứu tĩnh.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends. Raise the highest frequency to see how large it gets.</source>
+        <translation>Ứng suất vẫn tăng ở cuối dải. Hãy nâng tần số cao nhất để xem nó lớn đến đâu.</translation>
+    </message>
+    <message>
+        <source>The stress still grows where the range ends: mode %1 is above it, at %2 Hz. Raise the highest frequency to see how large it gets.</source>
+        <translation>Ứng suất vẫn tăng ở cuối dải: dạng dao động %1 nằm trên dải, ở %2 Hz. Hãy nâng tần số cao nhất để xem nó lớn đến đâu.</translation>
+    </message>
+    <message>
+        <source>The surroundings, such as walls and a table, have the air&apos;s temperature, and nothing stands near the bodies but what the study has.</source>
+        <translation>Môi trường xung quanh, như tường và bàn, có nhiệt độ của không khí, và không có gì ở gần các thân ngoài những gì nghiên cứu có.</translation>
     </message>
     <message>
         <source>The symbol cannot be kept in My Library.</source>
@@ -73874,6 +75938,50 @@ Nội dung giấy phép: %2
         <translation>Không thể ghi các ký hiệu.</translation>
     </message>
     <message>
+        <source>The tap starts %1 mm above the hole. A rigid tap needs about %2 mm, three of its pitches, to get in step with the spindle: raise the Retract Height.</source>
+        <translation>Mũi taro bắt đầu ở %1 mm phía trên lỗ. Taro cứng cần khoảng %2 mm, bằng ba bước ren, để đồng bộ với trục chính: hãy tăng Chiều cao rút dao.</translation>
+    </message>
+    <message>
+        <source>The temperatures are those that settle in the end. How long the warming takes is not told.</source>
+        <translation>Các nhiệt độ là nhiệt độ ổn định cuối cùng. Thời gian nóng lên không được cho biết.</translation>
+    </message>
+    <message>
+        <source>The thread does not fit here: it is made for another diameter. Choose a size that fits.</source>
+        <translation>Ren không vừa ở đây: nó được làm cho đường kính khác. Hãy chọn kích thước vừa.</translation>
+    </message>
+    <message>
+        <source>The thread mill goes into the hole with only %1 mm to spare across: a hole drilled a little too small or out of its place would hold it. Check the hole first, or choose a narrower thread mill.</source>
+        <translation>Dao phay ren đi vào lỗ chỉ với khe hở %1 mm theo đường kính: lỗ khoan hơi nhỏ hoặc lệch vị trí sẽ làm kẹt dao. Hãy kiểm tra lỗ trước, hoặc chọn dao phay ren hẹp hơn.</translation>
+    </message>
+    <message>
+        <source>The threaded end no longer goes in: the gap is larger than its length. Give a smaller Gap.</source>
+        <translation>Đầu có ren không còn đi vào: khe hở lớn hơn chiều dài của nó. Hãy đặt Khe hở nhỏ hơn.</translation>
+    </message>
+    <message>
+        <source>The threaded end reaches the bottom of the hole. Give a larger Gap or choose a deeper hole.</source>
+        <translation>Đầu có ren chạm tới đáy lỗ. Hãy đặt Khe hở lớn hơn hoặc chọn lỗ sâu hơn.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the outside thread begins past the end of the inside thread. Give a larger Gap.</source>
+        <translation>Các ren không gặp nhau: ren ngoài bắt đầu sau điểm cuối của ren trong. Hãy đặt Khe hở lớn hơn.</translation>
+    </message>
+    <message>
+        <source>The threads do not meet: the two ends point the same way. Turn Flip on or off.</source>
+        <translation>Các ren không gặp nhau: hai đầu hướng về cùng một phía. Hãy bật hoặc tắt Lật.</translation>
+    </message>
+    <message>
+        <source>The threads no longer meet: the gap is larger than the length they share. Give a smaller Gap.</source>
+        <translation>Các ren không còn gặp nhau: khe hở lớn hơn chiều dài chung của chúng. Hãy đặt Khe hở nhỏ hơn.</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: %1</source>
+        <translation>Các chuyển động của bộ thay dao chưa được kiểm tra: %1</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves were not checked: set the work zero&apos;s machine position in the setup to check them.</source>
+        <translation>Các chuyển động của bộ thay dao chưa được kiểm tra: hãy đặt vị trí máy của điểm gốc phôi trong thiết lập để kiểm tra.</translation>
+    </message>
+    <message>
         <source>The tool does not run along the outline where a tab is placed; move the tab.</source>
         <translation>Dao không chạy dọc theo đường viền tại nơi đặt cầu giữ; hãy di chuyển cầu giữ.</translation>
     </message>
@@ -73882,8 +75990,16 @@ Nội dung giấy phép: %2
         <translation>Dao đi thẳng xuống tại X%1 Y%2: trước tiên hãy khoan ở đó một lỗ rộng ít nhất %3 mm và sâu đến Z%4.</translation>
     </message>
     <message>
+        <source>The tool goes straight down at a predrill position: drill a hole there first, at least %1 mm wide and down to Z%2 mm.</source>
+        <translation>Dao đi thẳng xuống tại một vị trí khoan mồi: trước tiên hãy khoan ở đó một lỗ rộng ít nhất %1 mm và sâu đến Z%2 mm.</translation>
+    </message>
+    <message>
         <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
         <translation>Dao đi thẳng xuống vật liệu tại X%1 Y%2%3: không có đường xoắn ốc nào vừa ở đó. Hãy đặt Đường kính xuống dao tối thiểu để dành vùng như vậy cho dao nhỏ hơn.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Dao đi thẳng xuống vật liệu (%1): không có đường xoắn ốc nào vừa ở đó. Hãy đặt Đường kính xuống dao tối thiểu để dành vùng như vậy cho dao nhỏ hơn.</translation>
     </message>
     <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
@@ -73892,6 +76008,38 @@ Nội dung giấy phép: %2
     <message>
         <source>The tool&apos;s end has no flat to clear the hole&apos;s floor with: choose a flat end mill or a smaller corner radius.</source>
         <translation>Đầu dao không có phần phẳng để phay sạch đáy lỗ: hãy chọn dao phay ngón đầu phẳng hoặc bán kính góc nhỏ hơn.</translation>
+    </message>
+    <message>
+        <source>The tool&apos;s shank is wider than its cutter: along %1 mm of the cut it would touch the part, so the tool keeps off and leaves material there. A tool with a longer neck or a thinner shank gets closer.</source>
+        <translation>Cán dao rộng hơn phần cắt của nó: dọc theo %1 mm đường cắt, cán sẽ chạm vào chi tiết, nên dao giữ khoảng cách và để lại vật liệu ở đó. Dao có cổ dài hơn hoặc cán mảnh hơn sẽ tới gần hơn.</translation>
+    </message>
+    <message>
+        <source>The trace cuts through the stock. To cut into the stock&apos;s top from lines at its foot, give a Bottom.</source>
+        <translation>Phay theo nét cắt xuyên qua phôi. Để cắt vào mặt trên của phôi theo các đường ở chân phôi, hãy nhập Đáy.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: one is right-handed and the other left-handed.</source>
+        <translation>Hai ren không khớp nhau: một ren phải và một ren trái.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their numbers of starts differ.</source>
+        <translation>Hai ren không khớp nhau: số đầu mối của chúng khác nhau.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their pitches differ. Choose parts of the same pitch.</source>
+        <translation>Hai ren không khớp nhau: bước ren của chúng khác nhau. Hãy chọn các chi tiết có cùng bước ren.</translation>
+    </message>
+    <message>
+        <source>The two threads do not fit together: their sizes or profiles differ. Choose parts of the same thread size.</source>
+        <translation>Hai ren không khớp nhau: kích thước hoặc biên dạng của chúng khác nhau. Hãy chọn các chi tiết có cùng kích thước ren.</translation>
+    </message>
+    <message>
+        <source>The Ø%1 shank is wider than the Ø%2 thread mill, and the thread&apos;s bottom is %3 mm deep, past the tool&apos;s %4 mm of teeth and neck: the shank would cut into the thread. Choose a thread mill with a longer neck or a thinner shank.</source>
+        <translation>Cán Ø%1 rộng hơn dao phay ren Ø%2, và đáy ren sâu %3 mm, vượt quá %4 mm răng và cổ của dao: cán sẽ cắt vào ren. Hãy chọn dao phay ren có cổ dài hơn hoặc cán mảnh hơn.</translation>
+    </message>
+    <message>
+        <source>Thermal resistance</source>
+        <translation>Nhiệt trở</translation>
     </message>
     <message>
         <source>This Design</source>
@@ -73904,6 +76052,74 @@ Nội dung giấy phép: %2
     <message>
         <source>This library is for MitCad %1 subscribers: sign in with an account that has %2 to fetch it. Its pictures and details are public.</source>
         <translation>Thư viện này dành cho người đăng ký MitCad %1: hãy đăng nhập bằng tài khoản có %2 để lấy thư viện. Hình ảnh và thông tin chi tiết của nó là công khai.</translation>
+    </message>
+    <message>
+        <source>Thread mismatch: %1 in %2: %3</source>
+        <translation>Ren không khớp: %1 trong %2: %3</translation>
+    </message>
+    <message>
+        <source>Threaded joints: %1</source>
+        <translation>Mối ghép ren: %1</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a body with a thread is placed scaled.</source>
+        <translation>Các ren chưa được so sánh: một thân có ren được đặt theo tỷ lệ.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a modeled thread of these bodies could not be measured.</source>
+        <translation>Các ren chưa được so sánh: không thể đo một ren được mô hình hóa của các thân này.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a pattern made a modeled thread of these bodies at another size.</source>
+        <translation>Các ren chưa được so sánh: một phép sao chép theo mẫu đã tạo một ren được mô hình hóa của các thân này ở kích thước khác.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: a thread of these bodies could not be built. Repair it in the timeline.</source>
+        <translation>Các ren chưa được so sánh: không thể dựng một ren của các thân này. Hãy sửa nó trong lịch sử dựng hình.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the face of a thread of these bodies cannot be found. Choose the thread&apos;s face again.</source>
+        <translation>Các ren chưa được so sánh: không tìm thấy mặt của một ren trên các thân này. Hãy chọn lại mặt của ren.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a linked design are not known yet. Use Update Link.</source>
+        <translation>Các ren chưa được so sánh: chưa biết các ren của một thiết kế liên kết. Hãy dùng Cập nhật liên kết.</translation>
+    </message>
+    <message>
+        <source>Threads were not compared: the threads of a part made with options could not be read.</source>
+        <translation>Các ren chưa được so sánh: không thể đọc các ren của một chi tiết được tạo bằng tùy chọn.</translation>
+    </message>
+    <message>
+        <source>Threads were not taken off the overlap: it could not be split reliably. The whole overlap is listed.</source>
+        <translation>Các ren chưa được trừ khỏi phần chồng nhau: không thể tách phần này một cách đáng tin cậy. Toàn bộ phần chồng nhau được liệt kê.</translation>
+    </message>
+    <message>
+        <source>Three times the RMS</source>
+        <translation>Ba lần RMS</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress</source>
+        <translation>Ba lần ứng suất RMS</translation>
+    </message>
+    <message>
+        <source>Three times the RMS stress is %1 % of the yield strength</source>
+        <translation>Ba lần ứng suất RMS bằng %1 % giới hạn chảy</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Thẻ Lịch sử dựng hình đã thu gọn</translation>
+    </message>
+    <message>
+        <source>To other bodies</source>
+        <translation>Đến các thân khác</translation>
+    </message>
+    <message>
+        <source>To the air</source>
+        <translation>Đến không khí</translation>
+    </message>
+    <message>
+        <source>Tool %1 would cut into undrilled material: the stock there is at Z%2 mm, it goes to Z%3 mm. %4</source>
+        <translation>Dao %1 sẽ cắt vào vật liệu chưa khoan: phôi ở đó có Z%2 mm, dao đi đến Z%3 mm. %4</translation>
     </message>
     <message>
         <source>Two placed tabs overlap; move them apart or make the tabs narrower.</source>
@@ -73922,12 +76138,20 @@ Nội dung giấy phép: %2
         <translation>Vương quốc anh</translation>
     </message>
     <message>
-        <source>Use it in your designs, also in paid work, and share the designs that contain it; do not pass on the library or its components on their own.</source>
-        <translation>Hãy dùng nó trong các thiết kế của bạn, kể cả trong công việc có trả phí, và chia sẻ các thiết kế chứa nó; không chuyển giao riêng thư viện hoặc các thành phần của nó.</translation>
+        <source>Up to %1 mm of metal stays on %2 too small for a level of its own. Tick Fine Stepdown to take it down in steps, or clear it before the finishing.</source>
+        <translation>Tối đa %1 mm vật liệu còn lại trên các đáy quá nhỏ để có mức cắt riêng (%2). Hãy chọn Lớp cắt mịn để lấy đi theo từng bước, hoặc phay sạch trước khi gia công tinh.</translation>
     </message>
     <message>
         <source>Use the shop&apos;s hole table.</source>
         <translation>Dùng bảng lỗ của xưởng.</translation>
+    </message>
+    <message>
+        <source>Vibration: how strongly the bodies shake over a range of frequencies, by their modes</source>
+        <translation>Rung động: các thân rung mạnh đến đâu trong một dải tần số, theo các dạng dao động của chúng</translation>
+    </message>
+    <message>
+        <source>Walls and gaps thinner than the cells are not seen as they are.</source>
+        <translation>Các thành và khe hở mỏng hơn ô lưới không được nhận biết đúng như thực tế.</translation>
     </message>
     <message>
         <source>Weld from the outside.</source>
@@ -73938,8 +76162,32 @@ Nội dung giấy phép: %2
         <translation>Đồ gá hàn</translation>
     </message>
     <message>
+        <source>What it does</source>
+        <translation>Tác dụng của nó</translation>
+    </message>
+    <message>
+        <source>Width and Height describe a flat bend: set the kerf angle to 0 or describe the helix</source>
+        <translation>Chiều rộng và Chiều cao mô tả chỗ uốn phẳng: hãy đặt góc rãnh cắt bằng 0 hoặc mô tả đường xoắn ốc</translation>
+    </message>
+    <message>
+        <source>Would delete %1</source>
+        <translation>Sẽ xóa %1</translation>
+    </message>
+    <message>
+        <source>Your daily download allowance is used up. It starts again at midnight UTC.</source>
+        <translation>Hạn mức tải xuống hằng ngày của bạn đã hết. Hạn mức bắt đầu lại lúc nửa đêm UTC.</translation>
+    </message>
+    <message>
+        <source>`bodies` goes with `linked` in the threads query</source>
+        <translation>`bodies` đi cùng `linked` trong truy vấn threads</translation>
+    </message>
+    <message>
         <source>`command` is an add_drawing_view command, an object</source>
         <translation>`command` là một lệnh add_drawing_view, một đối tượng</translation>
+    </message>
+    <message>
+        <source>`entries` places the marker for good: leave out `temporary`, `hold_results` and `hold_placements`</source>
+        <translation>`entries` đặt dấu một cách cố định: hãy bỏ `temporary`, `hold_results` và `hold_placements`</translation>
     </message>
     <message>
         <source>`filament_material` goes with `appearance`, not with `expression`</source>
@@ -73948,6 +76196,22 @@ Nội dung giấy phép: %2
     <message>
         <source>`filament_material` must be a material id or null</source>
         <translation>`filament_material` phải là một ID vật liệu hoặc null</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: it goes with `library`</source>
+        <translation>`modeled_threads` là lựa chọn của thành phần thư viện: nó đi cùng `library`</translation>
+    </message>
+    <message>
+        <source>`modeled_threads` is a choice of library components: the threads of a design file are changed in the file</source>
+        <translation>`modeled_threads` là lựa chọn của thành phần thư viện: ren của tệp thiết kế được thay đổi trong chính tệp đó</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no %2 thread (a shaft&apos;s is outside, a hole&apos;s inside)</source>
+        <translation>một khung %1 không có ren %2 (ren của trục ở bên ngoài, ren của lỗ ở bên trong)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no groove (a face&apos;s, a hole&apos;s or a shaft&apos;s)</source>
+        <translation>khung %1 không có rãnh (chỉ khung của mặt, của lỗ hoặc của trục mới có)</translation>
     </message>
     <message>
         <source>a CMYK JPEG image cannot be read</source>
@@ -73978,6 +76242,10 @@ Nội dung giấy phép: %2
         <translation>gói đăng ký Pro hoặc Enterprise</translation>
     </message>
     <message>
+        <source>a Shore A hardness gives only one constant: take the neo-Hookean law</source>
+        <translation>độ cứng Shore A chỉ cho một hằng số: hãy dùng mô hình neo-Hooke</translation>
+    </message>
+    <message>
         <source>a bend listed in Across Bends is not a fold of the lofted flange: its folds are numbered as its Flat Pattern&apos;s bends</source>
         <translation>một nếp uốn được liệt kê trong Qua các nếp uốn không phải là nếp gấp của mép gấp nối tiết diện: các nếp gấp của nó được đánh số như các nếp uốn trong Hình trải của nó</translation>
     </message>
@@ -73986,12 +76254,80 @@ Nội dung giấy phép: %2
         <translation>một nếp uốn được liệt kê trong Qua các nếp uốn không phải là cung tròn trong biên dạng của phép cuốn theo biên: các cung tròn của nó được đánh số như các nếp uốn trong Hình trải của nó</translation>
     </message>
     <message>
+        <source>a bend of the sheet could not be moved</source>
+        <translation>không thể di chuyển một chỗ uốn của tấm</translation>
+    </message>
+    <message>
+        <source>a body does not enclose a volume: only solid bodies are cooled</source>
+        <translation>một thân không bao kín thể tích: chỉ các thân đặc được làm mát</translation>
+    </message>
+    <message>
+        <source>a body has two emissivities</source>
+        <translation>một thân có hai độ phát xạ</translation>
+    </message>
+    <message>
+        <source>a body is heated in an unknown way</source>
+        <translation>một thân được gia nhiệt theo cách không rõ</translation>
+    </message>
+    <message>
+        <source>a body is heated twice</source>
+        <translation>một thân được gia nhiệt hai lần</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too</source>
+        <translation>một thân bằng cao su nên không thể đồng thời là thân dẻo</translation>
+    </message>
+    <message>
+        <source>a body is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>một thân bằng cao su nên không thể đồng thời là thân dẻo: hãy bỏ nó khỏi các thân dẻo</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements</source>
+        <translation>một thân bằng cao su, cần có chuyển vị lớn</translation>
+    </message>
+    <message>
+        <source>a body is of rubber, which needs large displacements: turn them on</source>
+        <translation>một thân bằng cao su, cần có chuyển vị lớn: hãy bật tùy chọn này</translation>
+    </message>
+    <message>
+        <source>a body is see-through in the file: it came in opaque</source>
+        <translation>một thân trong suốt trong tệp: nó được nhập ở dạng đục</translation>
+    </message>
+    <message>
+        <source>a body of curves only was not brought in</source>
+        <translation>một thân chỉ gồm đường cong không được nhập</translation>
+    </message>
+    <message>
         <source>a body of the part is placed by a move: not translated yet</source>
         <translation>một thân của chi tiết được đặt bằng phép di chuyển: chưa được chuyển đổi</translation>
     </message>
     <message>
+        <source>a body takes either its heat or a held temperature</source>
+        <translation>một thân nhận hoặc nhiệt của nó hoặc một nhiệt độ được giữ</translation>
+    </message>
+    <message>
         <source>a body that the drawing does not show could not be hidden</source>
         <translation>không thể ẩn một thân mà bản vẽ không hiện</translation>
+    </message>
+    <message>
+        <source>a body&apos;s heat is not a number</source>
+        <translation>nhiệt của một thân không phải là số</translation>
+    </message>
+    <message>
+        <source>a body&apos;s heat must be a number</source>
+        <translation>nhiệt của một thân phải là số</translation>
+    </message>
+    <message>
+        <source>a body&apos;s thermal conductivity must be positive</source>
+        <translation>độ dẫn nhiệt của một thân phải là số dương</translation>
+    </message>
+    <message>
+        <source>a body: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>một thân: các biến dạng của đường cong ứng suất–biến dạng có vẻ là phần trăm, vì giá trị đầu vượt xa mức mà ứng suất của nó tạo ra; nhập chúng dưới dạng số thập phân (0.002 cho 0.2 %)</translation>
+    </message>
+    <message>
+        <source>a bore&apos;s keyway runs open to its ends: only a shaft&apos;s keyway has round or square ends</source>
+        <translation>rãnh then của lỗ trục chạy suốt đến hai đầu: chỉ rãnh then của trục mới có đầu tròn hoặc đầu vuông</translation>
     </message>
     <message>
         <source>a bump bending needs an existing bend of a sheet, or a sketched profile with sheet rules and a distance</source>
@@ -74006,6 +76342,14 @@ Nội dung giấy phép: %2
         <translation>biên dạng của phép uốn từng nấc cần các đoạn thẳng và một đường cong giữa chúng</translation>
     </message>
     <message>
+        <source>a chosen bend is not a bend of the swept flange</source>
+        <translation>một chỗ uốn đã chọn không phải là chỗ uốn của mép gấp quét</translation>
+    </message>
+    <message>
+        <source>a chosen bend is open already: leave it out, or refold it first</source>
+        <translation>một chỗ uốn đã chọn đang mở sẵn: hãy bỏ nó ra, hoặc gấp lại trước</translation>
+    </message>
+    <message>
         <source>a circle has a center and a radius: %1</source>
         <translation>một đường tròn có tâm và bán kính: %1</translation>
     </message>
@@ -74014,16 +76358,56 @@ Nội dung giấy phép: %2
         <translation>đường tròn phải có kích thước: điểm của nó nằm trên tâm của nó</translation>
     </message>
     <message>
+        <source>a circle or an arc drawn in the view is a reference of a radius, a diameter, a linear or an ordinate dimension only</source>
+        <translation>đường tròn hoặc cung vẽ trong hình chiếu chỉ là tham chiếu của kích thước bán kính, đường kính, tuyến tính hoặc tọa độ</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole or by its center</source>
+        <translation>đường tròn hoặc cung vẽ trong hình chiếu được chọn toàn bộ hoặc theo tâm của nó</translation>
+    </message>
+    <message>
+        <source>a circle or an arc drawn in the view is picked whole, by its center or by a tangent point</source>
+        <translation>đường tròn hoặc cung vẽ trong hình chiếu được chọn toàn bộ, theo tâm hoặc theo một điểm tiếp tuyến</translation>
+    </message>
+    <message>
         <source>a closed curve cannot be part of a bump bending&apos;s profile: the profile is lines with curves between them</source>
         <translation>đường cong kín không thể là một phần của biên dạng uốn từng nấc: biên dạng gồm các đoạn thẳng với các đường cong giữa chúng</translation>
+    </message>
+    <message>
+        <source>a coincident constraint holds a handle&apos;s tip of a curve at a point</source>
+        <translation>một ràng buộc trùng nhau giữ đầu tay cầm của một đường cong tại một điểm</translation>
+    </message>
+    <message>
+        <source>a coincident constraint holds a handle&apos;s tip of c%1 at p%2</source>
+        <translation>một ràng buộc trùng nhau giữ đầu tay cầm của c%1 tại p%2</translation>
     </message>
     <message>
         <source>a connector&apos;s fasteners are edited on their own: send the other fields in another build_edit</source>
         <translation>các chi tiết ghép của đầu nối được chỉnh sửa riêng: hãy gửi các trường khác trong một build_edit khác</translation>
     </message>
     <message>
+        <source>a constraint or dimension on a tangent handle of the cut spline was removed: its pieces are splines by control points, which have no tangent handles</source>
+        <translation>đã xóa một ràng buộc hoặc kích thước trên tay cầm tiếp tuyến của đường cong nội suy bị cắt: các đoạn của nó là đường cong theo điểm điều khiển, vốn không có tay cầm tiếp tuyến</translation>
+    </message>
+    <message>
         <source>a contour roll joined to a sheet&apos;s edge takes Sheet Cut, Corner Round and Corner Chamfer, and holes and cuts through its thickness made by other features, on the roll and on the sheet&apos;s flat faces; other sheet metal features do not take it yet: edit the contour roll itself</source>
         <translation>phép cuốn theo biên nối vào cạnh của một tấm nhận Cắt tấm, Bo góc và Vát góc, cùng các lỗ và vết cắt xuyên chiều dày do đặc trưng khác tạo ra, trên phần cuốn và trên các mặt phẳng của tấm; các đặc trưng kim loại tấm khác chưa dùng được với nó: hãy sửa chính phép cuốn theo biên</translation>
+    </message>
+    <message>
+        <source>a cooling has no iso-surfaces</source>
+        <translation>làm mát không có mặt đẳng trị</translation>
+    </message>
+    <message>
+        <source>a cooling has no quantity “%1” (temperature, air_speed or pressure)</source>
+        <translation>làm mát không có đại lượng “%1” (temperature, air_speed hoặc pressure)</translation>
+    </message>
+    <message>
+        <source>a cooling shows the mean of its last temperatures: only an airflow has its last moment</source>
+        <translation>làm mát hiển thị trung bình của các nhiệt độ cuối: chỉ luồng khí mới có thời điểm cuối</translation>
+    </message>
+    <message>
+        <source>a cooling study solves without a mesh</source>
+        <translation>nghiên cứu làm mát giải không cần lưới</translation>
     </message>
     <message>
         <source>a count of the schema out of range</source>
@@ -74036,6 +76420,38 @@ Nội dung giấy phép: %2
     <message>
         <source>a curve of the bump bending&apos;s profile is no longer in its sketch</source>
         <translation>một đường cong trong biên dạng của phép uốn từng nấc không còn trong phác thảo của nó</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile has no length</source>
+        <translation>một đường cong của biên dạng mép gấp không có chiều dài</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is no longer in its sketch</source>
+        <translation>một đường cong của biên dạng mép gấp không còn trong phác thảo của nó</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is not a line or an arc: a swept flange&apos;s profile is made of lines and arcs joined end to end</source>
+        <translation>một đường cong của biên dạng mép gấp không phải là đoạn thẳng hoặc cung tròn: biên dạng của mép gấp quét gồm các đoạn thẳng và cung tròn nối đầu với nhau</translation>
+    </message>
+    <message>
+        <source>a curve of the flange profile is picked more than once</source>
+        <translation>một đường cong của biên dạng mép gấp được chọn nhiều hơn một lần</translation>
+    </message>
+    <message>
+        <source>a curve runs along the extrusion&apos;s direction, where a taper has no side to lean its wall to; choose another direction or set the taper to 0</source>
+        <translation>một đường cong chạy dọc theo hướng đùn, nơi độ côn không có phía nào để nghiêng thành; hãy chọn hướng khác hoặc đặt độ côn bằng 0</translation>
+    </message>
+    <message>
+        <source>a custom ring groove needs its width and its bottom diameter</source>
+        <translation>rãnh vòng hãm tùy chỉnh cần có chiều rộng và đường kính đáy</translation>
+    </message>
+    <message>
+        <source>a custom ring groove takes no %1</source>
+        <translation>rãnh vòng hãm tùy chỉnh không nhận %1</translation>
+    </message>
+    <message>
+        <source>a cut in a sheet with a swept flange runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
+        <translation>vết cắt trên tấm có mép gấp quét phải xuyên vuông góc qua chiều dày của tấm: vết cắt này bị nghiêng hoặc không xuyên qua</translation>
     </message>
     <message>
         <source>a cut in the sheet a contour roll joins runs through its thickness at right angles to it: this one is slanted, or does not go through</source>
@@ -74062,12 +76478,16 @@ Nội dung giấy phép: %2
         <translation>phép vát thoát khuôn quanh các cạnh cố định xoay các mặt của nó quanh những cạnh đó và không thể di chuyển đường phân khuôn</translation>
     </message>
     <message>
+        <source>a draft analysis&apos; refinement has a surface deviation and a normal deviation only</source>
+        <translation>độ mịn của phân tích độ dốc chỉ có độ lệch bề mặt và độ lệch pháp tuyến</translation>
+    </message>
+    <message>
         <source>a draft from a parting line cannot move the parting line; draft about a plane to move it</source>
         <translation>phép vát thoát khuôn từ đường phân khuôn không thể di chuyển đường phân khuôn; hãy vát thoát khuôn quanh một mặt phẳng để di chuyển nó</translation>
     </message>
     <message>
-        <source>a drawing sketch does not take “%1”: it takes the sketch commands that draw points, lines, circles and arcs, constrain, dimension, drag, move, trim, extend, break, fillet, chamfer and delete</source>
-        <translation>phác thảo bản vẽ không nhận “%1”: nó nhận các lệnh phác thảo để vẽ điểm, đoạn thẳng, đường tròn và cung tròn, ràng buộc, ghi kích thước, kéo, di chuyển, xén, kéo dài, ngắt, bo tròn, vát mép và xóa</translation>
+        <source>a drafted line to project is given by a click or by what names it, not both</source>
+        <translation>đường đã vẽ cần chiếu được chỉ ra bằng một lần nhấp hoặc bằng tên gọi của nó, không dùng cả hai</translation>
     </message>
     <message>
         <source>a drawing sketch keeps points, lines, circles and arcs with their constraints and dimensions, and this would make something else</source>
@@ -74102,6 +76522,10 @@ Nội dung giấy phép: %2
         <translation>một mặt của nó không có tên</translation>
     </message>
     <message>
+        <source>a face of its section has no name of its own</source>
+        <translation>một mặt của mặt cắt không có tên riêng</translation>
+    </message>
+    <message>
         <source>a face of the thread has no usable name</source>
         <translation>một mặt của ren không có tên dùng được</translation>
     </message>
@@ -74114,12 +76538,76 @@ Nội dung giấy phép: %2
         <translation>vật liệu sợi in của một mặt đi cùng diện mạo của mặt đó: hãy cho cả diện mạo</translation>
     </message>
     <message>
+        <source>a fan or a vent is smaller than the cells, so they do not see it: choose more detail</source>
+        <translation>một quạt hoặc lỗ thông gió nhỏ hơn các ô nên các ô không nhận ra nó: hãy chọn mức chi tiết cao hơn</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a face with an area</source>
+        <translation>quạt hoặc lỗ thông gió cần một mặt có diện tích</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a flat face</source>
+        <translation>quạt hoặc lỗ thông gió cần một mặt phẳng</translation>
+    </message>
+    <message>
+        <source>a fan or a vent needs a name</source>
+        <translation>quạt hoặc lỗ thông gió cần có tên</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
+        <translation>đường đặc tính của một quạt thổi qua mặt của nó nhanh hơn mức nghiên cứu theo kịp</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve must begin with a pressure above 0</source>
+        <translation>đường đặc tính của quạt phải bắt đầu với áp suất trên 0</translation>
+    </message>
+    <message>
+        <source>a fan&apos;s curve needs at least two points of a flow and a pressure</source>
+        <translation>đường đặc tính của quạt cần ít nhất hai điểm lưu lượng và áp suất</translation>
+    </message>
+    <message>
+        <source>a feature a threaded end takes its size from has no thread</source>
+        <translation>một đặc trưng mà đầu có ren lấy kích thước từ đó lại không có ren</translation>
+    </message>
+    <message>
+        <source>a feature after %1</source>
+        <translation>một đặc trưng sau %1</translation>
+    </message>
+    <message>
         <source>a feature of the sheet parts was not made</source>
         <translation>một đặc trưng của các chi tiết dạng tấm không được tạo</translation>
     </message>
     <message>
+        <source>a filament has more than one nozzle on the plate</source>
+        <translation>một sợi có nhiều hơn một vòi phun trên bàn in</translation>
+    </message>
+    <message>
+        <source>a filament has no nozzle assigned while the others of its plate have: it is sent to nozzle 1; choose its nozzle in Plate Settings</source>
+        <translation>một sợi chưa được gán vòi phun trong khi các sợi khác trên bàn in của nó đã có: nó được gửi đến vòi phun 1; hãy chọn vòi phun của nó trong Cài đặt bàn in</translation>
+    </message>
+    <message>
+        <source>a filament is assigned to a nozzle the printer does not have: choose another nozzle in Plate Settings</source>
+        <translation>một sợi được gán cho một vòi phun mà máy in không có: hãy chọn vòi phun khác trong Cài đặt bàn in</translation>
+    </message>
+    <message>
         <source>a fill has three or four corners: %1</source>
         <translation>một vùng tô có ba hoặc bốn góc: %1</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: %1 was not decoded</source>
+        <translation>răng của bánh răng: chưa giải mã %1</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap is not one region</source>
+        <translation>răng của bánh răng: bản phác thảo của rãnh răng không phải là một vùng duy nhất</translation>
+    </message>
+    <message>
+        <source>a gear&apos;s teeth: the sketch of a gap: %1</source>
+        <translation>răng của bánh răng: bản phác thảo của rãnh răng: %1</translation>
+    </message>
+    <message>
+        <source>a groove sets the parameter of its %1 itself: leave out %2</source>
+        <translation>rãnh tự đặt tham số của %1 của nó: hãy bỏ %2</translation>
     </message>
     <message>
         <source>a hatch of it: %1</source>
@@ -74130,8 +76618,36 @@ Nội dung giấy phép: %2
         <translation>khoảng cách gạch mặt cắt là từ %1 đến %2 mm trên giấy</translation>
     </message>
     <message>
+        <source>a heat names a body that is not in the study</source>
+        <translation>một nguồn nhiệt chỉ đến một thân không có trong nghiên cứu</translation>
+    </message>
+    <message>
+        <source>a heated body is thinner than the cells, so they do not see it: choose more detail</source>
+        <translation>một thân được gia nhiệt mỏng hơn các ô nên các ô không nhận ra nó: hãy chọn mức chi tiết cao hơn</translation>
+    </message>
+    <message>
+        <source>a held temperature must be above absolute zero</source>
+        <translation>nhiệt độ được giữ phải trên độ không tuyệt đối</translation>
+    </message>
+    <message>
+        <source>a helix is at least as high as the board is wide (%1 mm)</source>
+        <translation>đường xoắn ốc cao ít nhất bằng chiều rộng của tấm ván (%1 mm)</translation>
+    </message>
+    <message>
+        <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
+        <translation>rãnh then của moay-ơ lấy tiêu chuẩn, kích thước và góc từ rãnh then ghép với nó: hãy bỏ %1</translation>
+    </message>
+    <message>
         <source>a kerf bend is cut through instead of bent: it cannot be replaced by bump bends</source>
         <translation>uốn bằng rãnh cắt được cắt xuyên thay vì uốn: không thể thay nó bằng các nếp uốn từng nấc</translation>
+    </message>
+    <message>
+        <source>a keyway takes no %1</source>
+        <translation>rãnh then không nhận %1</translation>
+    </message>
+    <message>
+        <source>a leaning wall folds: its curve bends too tightly or is too short for the taper; make the angle or the distance smaller, or lean the wall the other way</source>
+        <translation>thành nghiêng bị gấp lên nhau: đường cong của nó uốn quá gắt hoặc quá ngắn so với độ côn; hãy giảm góc hoặc khoảng cách, hoặc nghiêng thành theo hướng ngược lại</translation>
     </message>
     <message>
         <source>a line it projected is no longer in the view: it stays where it was, and what holds to it holds to it there</source>
@@ -74140,6 +76656,10 @@ Nội dung giấy phép: %2
     <message>
         <source>a line of one point: %1</source>
         <translation>một đường chỉ có một điểm: %1</translation>
+    </message>
+    <message>
+        <source>a line projected from the 2D drafting is drawn as the drafting draws it: change its line type in the model space</source>
+        <translation>đường được chiếu từ bản vẽ 2D được vẽ đúng như bản vẽ 2D vẽ nó: hãy đổi kiểu nét của nó trong không gian mô hình</translation>
     </message>
     <message>
         <source>a line runs between two points</source>
@@ -74162,6 +76682,14 @@ Nội dung giấy phép: %2
         <translation>một chiều dài âm của văn bản mô hình khối</translation>
     </message>
     <message>
+        <source>a nonlinear analysis with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>phân tích phi tuyến có cao su hoặc có tiếp xúc mở ra và trượt cần bộ giải trực tiếp: hãy chọn Tự động hoặc Trực tiếp</translation>
+    </message>
+    <message>
+        <source>a nonlinear study with rubber or with contacts that open and slide needs the direct solver: choose Automatic or Direct</source>
+        <translation>nghiên cứu phi tuyến có cao su hoặc có tiếp xúc mở ra và trượt cần bộ giải trực tiếp: hãy chọn Tự động hoặc Trực tiếp</translation>
+    </message>
+    <message>
         <source>a normal arc starts at an end point of a curve, given as a point id (p&lt;n&gt;)</source>
         <translation>cung tròn pháp tuyến bắt đầu tại điểm đầu mút của một đường cong, cho dưới dạng ID điểm (p&lt;n&gt;)</translation>
     </message>
@@ -74170,12 +76698,40 @@ Nội dung giấy phép: %2
         <translation>ghi chú trên đường cong của phác thảo giữ vị trí dọc theo đường cong, không giữ một điểm</translation>
     </message>
     <message>
+        <source>a nozzle assignment names no material</source>
+        <translation>một phép gán vòi phun không chỉ định vật liệu nào</translation>
+    </message>
+    <message>
+        <source>a nozzle is a number from 1 to %1</source>
+        <translation>vòi phun là một số từ 1 đến %1</translation>
+    </message>
+    <message>
+        <source>a nozzle&apos;s volume type is a number from 0 to %1</source>
+        <translation>loại lưu lượng của vòi phun là một số từ 0 đến %1</translation>
+    </message>
+    <message>
         <source>a number out of range</source>
         <translation>một số nằm ngoài phạm vi</translation>
     </message>
     <message>
         <source>a number that does not read</source>
         <translation>một số không đọc được</translation>
+    </message>
+    <message>
+        <source>a parameter needs a name</source>
+        <translation>tham số cần có tên</translation>
+    </message>
+    <message>
+        <source>a part of it</source>
+        <translation>một phần của nó</translation>
+    </message>
+    <message>
+        <source>a part of the board is empty</source>
+        <translation>một phần của tấm ván trống</translation>
+    </message>
+    <message>
+        <source>a phase is given for load %1, which is gone</source>
+        <translation>có pha cho tải %1, tải này không còn nữa</translation>
     </message>
     <message>
         <source>a piece of no length is here</source>
@@ -74218,6 +76774,10 @@ Nội dung giấy phép: %2
         <translation>một biên dạng vượt quá trục xoay %1 mm; nó chỉ có thể xoay ít hơn nửa vòng</translation>
     </message>
     <message>
+        <source>a projected curve follows either an edge of the model or a drafted item</source>
+        <translation>đường cong được chiếu đi theo một cạnh của mô hình hoặc một đối tượng đã vẽ</translation>
+    </message>
+    <message>
         <source>a projected line follows its edge in the view: it cannot be moved by hand</source>
         <translation>đường đã chiếu bám theo cạnh của nó trong hình chiếu: không thể di chuyển nó bằng tay</translation>
     </message>
@@ -74238,8 +76798,32 @@ Nội dung giấy phép: %2
         <translation>một đường dẫn hướng tự cắt hoặc tự chạm, nên phép nối tiết diện qua nó sẽ tự cắt ở đó; hãy sửa đường dẫn hướng để không còn như vậy</translation>
     </message>
     <message>
+        <source>a random vibration neither there nor not</source>
+        <translation>một rung động ngẫu nhiên không có mà cũng không vắng</translation>
+    </message>
+    <message>
         <source>a rectangle has a width and a height</source>
         <translation>hình chữ nhật có chiều rộng và chiều cao</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list holds a wall of this cut in the stored bodies, and a region it lists is not found in the sketch</source>
+        <translation>một vùng %1 mm2 không được liệt kê có một thành của phép cắt này trong các thân đã lưu, và một vùng được liệt kê không tìm thấy trong phác thảo</translation>
+    </message>
+    <message>
+        <source>a region of %1 mm2 it does not list is emptied in the stored bodies at %2 of its %3 points with material before it, and a region it lists is not found in the sketch</source>
+        <translation>một vùng %1 mm2 không được liệt kê bị lấy hết vật liệu trong các thân đã lưu tại %2 trong %3 điểm từng có vật liệu của nó, và một vùng được liệt kê không tìm thấy trong phác thảo</translation>
+    </message>
+    <message>
+        <source>a retaining ring&apos;s groove has no length (a key&apos;s)</source>
+        <translation>rãnh vòng hãm không có chiều dài (chỉ rãnh của then mới có)</translation>
+    </message>
+    <message>
+        <source>a retaining ring&apos;s groove takes no %1</source>
+        <translation>rãnh vòng hãm không nhận %1</translation>
+    </message>
+    <message>
+        <source>a rough estimate from Shore A %1 (%2)</source>
+        <translation>ước tính sơ bộ từ Shore A %1 (%2)</translation>
     </message>
     <message>
         <source>a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there</source>
@@ -74266,8 +76850,16 @@ Nội dung giấy phép: %2
         <translation>một lựa chọn chỉ nêu một mặt, cạnh, cạnh hở hoặc đỉnh</translation>
     </message>
     <message>
+        <source>a shaft groove has one mount frame, %1</source>
+        <translation>rãnh trục có một khung gắn, %1</translation>
+    </message>
+    <message>
         <source>a shape&apos;s first line is *number,bytes,name</source>
         <translation>dòng đầu tiên của một hình là *number,bytes,name</translation>
+    </message>
+    <message>
+        <source>a sheet cut does not cross the bends of a sheet with a formed swept flange: draw the cut within one flat part of the flange or on a flat face, or make it before the swept flange</source>
+        <translation>cắt tấm không đi qua các chỗ uốn của tấm có mép gấp quét đã tạo hình: hãy vẽ vết cắt trong một phần phẳng của mép gấp hoặc trên một mặt phẳng, hoặc cắt trước mép gấp quét</translation>
     </message>
     <message>
         <source>a sheet cut on a contour roll along a path does not cross the arcs of its profile: draw the cut within one flat or curved region of the roll</source>
@@ -74282,8 +76874,20 @@ Nội dung giấy phép: %2
         <translation>cắt tấm trên phép cuốn theo biên nối vào một tấm không đi qua các cung tròn của biên dạng hoặc nếp uốn sang tấm: hãy vẽ mỗi vết cắt trong một vùng của phần cuốn, hoặc trên một mặt phẳng của tấm</translation>
     </message>
     <message>
+        <source>a sheet cut on a sheet with a swept flange cuts one face: a second face is not taken</source>
+        <translation>cắt tấm trên tấm có mép gấp quét chỉ cắt một mặt: không nhận mặt thứ hai</translation>
+    </message>
+    <message>
+        <source>a sheet cut on a sheet with a swept flange cuts the flange or the sheet&apos;s flat faces: pick one of their faces</source>
+        <translation>cắt tấm trên tấm có mép gấp quét sẽ cắt mép gấp hoặc các mặt phẳng của tấm: hãy chọn một trong các mặt của chúng</translation>
+    </message>
+    <message>
         <source>a sheet takes a plot style table loaded (path) or made (create)</source>
         <translation>tờ nhận một bảng kiểu in được tải (path) hoặc được tạo (create)</translation>
+    </message>
+    <message>
+        <source>a sheet with a swept flange takes Sheet Cut, Corner Round, Corner Chamfer, Unfold, and holes and cuts through its thickness made by other features; other sheet metal features do not take it while the flange is formed: use them before the swept flange, or on the sheet unfolded</source>
+        <translation>tấm có mép gấp quét nhận Cắt tấm, Bo góc, Vát góc, Mở ra, cùng các lỗ và vết cắt xuyên chiều dày do đặc trưng khác tạo ra; các đặc trưng kim loại tấm khác không dùng được với nó khi mép gấp đang ở dạng đã tạo hình: hãy dùng chúng trước mép gấp quét, hoặc trên tấm đã mở ra</translation>
     </message>
     <message>
         <source>a short number out of range</source>
@@ -74292,6 +76896,10 @@ Nội dung giấy phép: %2
     <message>
         <source>a single line cannot be closed with another line</source>
         <translation>không thể đóng kín một đoạn thẳng đơn bằng một đoạn thẳng khác</translation>
+    </message>
+    <message>
+        <source>a size of them was not read</source>
+        <translation>một kích thước của chúng không được đọc</translation>
     </message>
     <message>
         <source>a sketch curve as a point is one circle or arc, its center</source>
@@ -74326,8 +76934,16 @@ Nội dung giấy phép: %2
         <translation>điểm của phác thảo không có vị trí dọc theo nó</translation>
     </message>
     <message>
+        <source>a spectrum has at most %1 points</source>
+        <translation>phổ có nhiều nhất %1 điểm</translation>
+    </message>
+    <message>
         <source>a spline edge&apos;s degree outside 1 to 25</source>
         <translation>bậc của một cạnh đường cong nội suy nằm ngoài khoảng 1 đến 25</translation>
+    </message>
+    <message>
+        <source>a spline handle</source>
+        <translation>một tay cầm đường cong nội suy</translation>
     </message>
     <message>
         <source>a spline made by Convert to Curve no longer follows its original pieces: %1</source>
@@ -74354,8 +76970,40 @@ Nội dung giấy phép: %2
         <translation>một giá trị theo bước xuống đến không hoặc thấp hơn ở đó</translation>
     </message>
     <message>
+        <source>a straight part of the edge path is too short for the bends at its ends: make the transverse bend radius or the flange profile smaller, or the step longer</source>
+        <translation>một đoạn thẳng của đường dẫn cạnh quá ngắn cho các chỗ uốn ở hai đầu: hãy giảm bán kính uốn ngang hoặc biên dạng mép gấp, hoặc làm bậc dài hơn</translation>
+    </message>
+    <message>
         <source>a stream is compressed as %1</source>
         <translation>một luồng được nén theo kiểu %1</translation>
+    </message>
+    <message>
+        <source>a study takes at most %1 fans and vents together</source>
+        <translation>một nghiên cứu có tổng cộng tối đa %1 quạt và lỗ thông gió</translation>
+    </message>
+    <message>
+        <source>a surface&apos;s emissivity must be from 0 to 1</source>
+        <translation>độ phát xạ của bề mặt phải từ 0 đến 1</translation>
+    </message>
+    <message>
+        <source>a swept flange</source>
+        <translation>mép gấp quét</translation>
+    </message>
+    <message>
+        <source>a swept flange folds back whole, with every bend its Unfold opened: leave the bends empty</source>
+        <translation>mép gấp quét được gấp lại toàn bộ, cùng mọi chỗ uốn mà lệnh Mở ra đã mở: hãy để trống các nếp uốn</translation>
+    </message>
+    <message>
+        <source>a swept flange is not rebuilt by the sheet construction</source>
+        <translation>mép gấp quét không được dựng lại bằng phép dựng tấm</translation>
+    </message>
+    <message>
+        <source>a swept flange needs a flange profile of at least one sketch line or arc</source>
+        <translation>mép gấp quét cần một biên dạng mép gấp có ít nhất một đoạn thẳng hoặc cung tròn phác thảo</translation>
+    </message>
+    <message>
+        <source>a swept flange needs an edge path of at least one edge</source>
+        <translation>mép gấp quét cần một đường dẫn cạnh có ít nhất một cạnh</translation>
     </message>
     <message>
         <source>a symbol is made of a sketch&apos;s items or of a drawing&apos;s handles</source>
@@ -74454,6 +77102,10 @@ Nội dung giấy phép: %2
         <translation>cung tiếp tuyến bắt đầu tại một vị trí dọc theo đoạn thẳng, cung tròn, đường tròn hoặc elip; với đường cong khác, nó bắt đầu tại một trong các đầu của đường cong</translation>
     </message>
     <message>
+        <source>a tangent point of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>điểm tiếp tuyến của đường tròn hoặc cung vẽ trong hình chiếu là một điểm mà kích thước tuyến tính hoặc tọa độ đo từ đó</translation>
+    </message>
+    <message>
         <source>a tangent row takes planar, cylindrical and spherical faces</source>
         <translation>một hàng tiếp tuyến lấy mặt phẳng, hình trụ và hình cầu</translation>
     </message>
@@ -74472,6 +77124,10 @@ Nội dung giấy phép: %2
     <message>
         <source>a template&apos;s table format: %1</source>
         <translation>định dạng bảng của mẫu: %1</translation>
+    </message>
+    <message>
+        <source>a tensile test&apos;s curve, within %1 %</source>
+        <translation>đường cong của thí nghiệm kéo, trong khoảng %1 %</translation>
     </message>
     <message>
         <source>a text along a path whose path is not decoded</source>
@@ -74502,8 +77158,20 @@ Nội dung giấy phép: %2
         <translation>phông chữ của một văn bản không thuộc loại MitCad đọc được</translation>
     </message>
     <message>
+        <source>a thread has at least one start</source>
+        <translation>ren có ít nhất một đầu mối</translation>
+    </message>
+    <message>
         <source>a thread is picked more than once</source>
         <translation>một ren được chọn nhiều hơn một lần</translation>
+    </message>
+    <message>
+        <source>a thread size of its own gives its major diameter and its pitch</source>
+        <translation>kích thước ren tự đặt nêu đường kính chính và bước ren của nó</translation>
+    </message>
+    <message>
+        <source>a threaded end takes its size from its thread features or gives it, not both</source>
+        <translation>đầu có ren lấy kích thước từ các đặc trưng ren của nó hoặc tự nêu kích thước, không dùng cả hai</translation>
     </message>
     <message>
         <source>a title block&apos;s line is four numbers: %1</source>
@@ -74534,8 +77202,28 @@ Nội dung giấy phép: %2
         <translation>một giá trị có kiểu, thuộc kiểu %1</translation>
     </message>
     <message>
+        <source>a user field size that does not read</source>
+        <translation>một kích thước trường người dùng không đọc được</translation>
+    </message>
+    <message>
         <source>a value is a text or a number</source>
         <translation>giá trị là văn bản hoặc số</translation>
+    </message>
+    <message>
+        <source>a vent&apos;s open share must be above 0 and at most 100 %</source>
+        <translation>tỷ lệ hở của lỗ thông gió phải trên 0 và tối đa 100 %</translation>
+    </message>
+    <message>
+        <source>a vibration of an unknown kind</source>
+        <translation>một rung động thuộc loại không xác định</translation>
+    </message>
+    <message>
+        <source>a vibration of another mesh</source>
+        <translation>một rung động của lưới khác</translation>
+    </message>
+    <message>
+        <source>a vibration study has a frequency and a phase to show, not a time</source>
+        <translation>nghiên cứu rung động có tần số và pha để hiện, không có thời gian</translation>
     </message>
     <message>
         <source>a view by its middle needs center and height</source>
@@ -74544,6 +77232,10 @@ Nội dung giấy phép: %2
     <message>
         <source>a view is on a sheet: give its sheet</source>
         <translation>hình chiếu nằm trên một tờ: hãy cho tờ của nó</translation>
+    </message>
+    <message>
+        <source>a view of the 2D drafting shows no edges of the model: project a drafted line, arc or circle by a click on it</source>
+        <translation>hình chiếu của bản vẽ 2D không hiển thị cạnh nào của mô hình: hãy chiếu một đường thẳng, cung hoặc đường tròn đã vẽ bằng cách nhấp vào nó</translation>
     </message>
     <message>
         <source>a view with Inherit Break on takes its breaks across this direction from its parent, not breaks of its own</source>
@@ -74578,12 +77270,20 @@ Nội dung giấy phép: %2
         <translation>giới hạn không gian địa chỉ</translation>
     </message>
     <message>
+        <source>airfoil %1 was made while the block was open</source>
+        <translation>biên dạng cánh %1 được tạo ra trong khi khối đang mở</translation>
+    </message>
+    <message>
         <source>all its copies left out as not fitting</source>
         <translation>tất cả các bản sao của nó bị bỏ qua vì không phù hợp</translation>
     </message>
     <message>
         <source>all its knots are the same, so it has no length</source>
         <translation>tất cả các nút của nó đều giống nhau, vì vậy nó không có chiều dài</translation>
+    </message>
+    <message>
+        <source>along a fan&apos;s curve the flow must rise and the pressure must not: give the points in the order of their flow</source>
+        <translation>dọc theo đường đặc tính của quạt, lưu lượng phải tăng và áp suất không được tăng: hãy cho các điểm theo thứ tự lưu lượng</translation>
     </message>
     <message>
         <source>along: %1 is measured without the points of a distance; only Δx, Δy and Δz follow the axis distance or the maximum distance</source>
@@ -74600,6 +77300,10 @@ Nội dung giấy phép: %2
     <message>
         <source>an Enterprise subscription</source>
         <translation>gói đăng ký Enterprise</translation>
+    </message>
+    <message>
+        <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>biên dạng cánh không thể nằm trong khối: hãy xóa nó, hoặc trước tiên chuyển nó thành hình học thông thường (Chuyển thành hình học phác thảo độc lập)</translation>
     </message>
     <message>
         <source>an align row takes two planes, two points, two axes, a point and a plane or an axis, or an axis and a plane</source>
@@ -74670,6 +77374,14 @@ Nội dung giấy phép: %2
         <translation>một kích thước chiều dài cung không có các đầu và tâm của cung</translation>
     </message>
     <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness</source>
+        <translation>một cung tròn của biên dạng mép gấp có bán kính nhỏ hơn chiều dày của tấm</translation>
+    </message>
+    <message>
+        <source>an arc of the flange profile is tighter than the sheet&apos;s thickness: where the material lies inside an arc, its radius must be more than the thickness</source>
+        <translation>một cung tròn của biên dạng mép gấp có bán kính nhỏ hơn chiều dày của tấm: nơi vật liệu nằm phía trong cung, bán kính của cung phải lớn hơn chiều dày</translation>
+    </message>
+    <message>
         <source>an area is filled with a repeated pattern</source>
         <translation>một vùng được tô bằng mẫu lặp lại</translation>
     </message>
@@ -74706,12 +77418,36 @@ Nội dung giấy phép: %2
         <translation>một cạnh của vết cắt không thể được chuyển qua các nếp uốn cùng với tấm</translation>
     </message>
     <message>
+        <source>an edge of the path has no direction at one of its ends</source>
+        <translation>một cạnh của đường dẫn không có hướng tại một đầu của nó</translation>
+    </message>
+    <message>
+        <source>an edge of the path is joined to a bend or another face: a swept flange runs along free edges</source>
+        <translation>một cạnh của đường dẫn nối với chỗ uốn hoặc mặt khác: mép gấp quét chạy dọc theo các cạnh tự do</translation>
+    </message>
+    <message>
+        <source>an edge of the path is no longer on its face</source>
+        <translation>một cạnh của đường dẫn không còn trên mặt của nó</translation>
+    </message>
+    <message>
+        <source>an edge of the path is picked more than once</source>
+        <translation>một cạnh của đường dẫn được chọn nhiều hơn một lần</translation>
+    </message>
+    <message>
         <source>an edge to project is given by a click or by its pick, not both</source>
         <translation>cạnh cần chiếu được cho bằng một lần nhấp hoặc bằng lựa chọn của nó, không phải cả hai</translation>
     </message>
     <message>
         <source>an elliptical edge without its axes</source>
         <translation>một cạnh elip không có các trục của nó</translation>
+    </message>
+    <message>
+        <source>an emissivity must be from 0 to 1</source>
+        <translation>độ phát xạ phải từ 0 đến 1</translation>
+    </message>
+    <message>
+        <source>an emissivity names a body that is not in the study</source>
+        <translation>một độ phát xạ chỉ đến một thân không có trong nghiên cứu</translation>
     </message>
     <message>
         <source>an end of the web&apos;s curves has no bodies to be continued to; it stays where it is drawn</source>
@@ -74854,6 +77590,10 @@ Nội dung giấy phép: %2
         <translation>b của một phần chèn phải là đường tròn (insert_axis lấy mặt của một lỗ)</translation>
     </message>
     <message>
+        <source>an inside thread has no shoulder: give its rim</source>
+        <translation>ren trong không có vai: hãy nêu vành của nó</translation>
+    </message>
+    <message>
         <source>an instance places no part</source>
         <translation>một bản thể không đặt chi tiết nào</translation>
     </message>
@@ -74904,6 +77644,14 @@ Nội dung giấy phép: %2
     <message>
         <source>an outline ends here without meeting another curve</source>
         <translation>một đường bao kết thúc ở đây mà không gặp đường cong khác</translation>
+    </message>
+    <message>
+        <source>an outside thread has no rim: give its shoulder</source>
+        <translation>ren ngoài không có vành: hãy nêu vai của nó</translation>
+    </message>
+    <message>
+        <source>an unknown part after the printed part&apos;s</source>
+        <translation>một phần không xác định sau phần của chi tiết in</translation>
     </message>
     <message>
         <source>an update names a drawing&apos;s reference or a sketch&apos;s block instance</source>
@@ -74974,6 +77722,10 @@ Nội dung giấy phép: %2
         <translation>định nghĩa khối</translation>
     </message>
     <message>
+        <source>block instances became plain geometry: a 3D sketch does not hold a block together</source>
+        <translation>các bản thể khối đã trở thành hình học thường: phác thảo 3D không giữ khối thành một thể</translation>
+    </message>
+    <message>
         <source>block reference</source>
         <translation>tham chiếu khối</translation>
     </message>
@@ -75004,6 +77756,30 @@ Nội dung giấy phép: %2
     <message>
         <source>body %1 is not a sheet-metal body at this point of the timeline</source>
         <translation>thân %1 không phải là thân kim loại tấm tại điểm này của lịch sử dựng hình</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber and cannot be plastic too</source>
+        <translation>thân %1 bằng cao su nên không thể đồng thời là thân dẻo</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber and cannot be plastic too: take it from the plastic bodies</source>
+        <translation>thân %1 bằng cao su nên không thể đồng thời là thân dẻo: hãy bỏ nó khỏi các thân dẻo</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements</source>
+        <translation>thân %1 bằng cao su, cần có chuyển vị lớn</translation>
+    </message>
+    <message>
+        <source>body %1 is of rubber, which needs large displacements: turn them on</source>
+        <translation>thân %1 bằng cao su, cần có chuyển vị lớn: hãy bật tùy chọn này</translation>
+    </message>
+    <message>
+        <source>body %1: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
+        <translation>thân %1: các biến dạng của đường cong ứng suất–biến dạng có vẻ là phần trăm, vì giá trị đầu vượt xa mức mà ứng suất của nó tạo ra; nhập chúng dưới dạng số thập phân (0.002 cho 0.2 %)</translation>
+    </message>
+    <message>
+        <source>bolted or riveted metal</source>
+        <translation>kim loại bắt bu lông hoặc tán đinh</translation>
     </message>
     <message>
         <source>boundary length</source>
@@ -75102,8 +77878,24 @@ Nội dung giấy phép: %2
         <translation>không thể tạo thư mục của bản xuất bản</translation>
     </message>
     <message>
+        <source>cannot read a design of the publication</source>
+        <translation>không thể đọc một thiết kế của ấn phẩm</translation>
+    </message>
+    <message>
+        <source>cannot write a 2D drafting file</source>
+        <translation>không thể ghi một tệp vẽ 2D</translation>
+    </message>
+    <message>
+        <source>cannot write a file of the design</source>
+        <translation>không thể ghi một tệp của thiết kế</translation>
+    </message>
+    <message>
         <source>cannot write a file of the publication</source>
         <translation>không thể ghi một tệp của bản xuất bản</translation>
+    </message>
+    <message>
+        <source>cannot write the design&apos;s stored data</source>
+        <translation>không thể ghi dữ liệu đã lưu của thiết kế</translation>
     </message>
     <message>
         <source>cannot write the project&apos;s instructions</source>
@@ -75162,12 +77954,20 @@ Nội dung giấy phép: %2
         <translation>các thành phần ở cấp gốc chỉ được đặt tư thế</translation>
     </message>
     <message>
+        <source>cones at a cylinder&apos;s ends</source>
+        <translation>các mặt côn ở hai đầu hình trụ</translation>
+    </message>
+    <message>
         <source>conic_rhos: a curve is not a conic</source>
         <translation>conic_rhos: đường cong không phải là đường cônic</translation>
     </message>
     <message>
         <source>conic_rhos: c%1 is not a conic</source>
         <translation>conic_rhos: c%1 không phải là đường cônic</translation>
+    </message>
+    <message>
+        <source>conics whose Rho followed a parameter became splines of the shape they have now</source>
+        <translation>các đường cônic có Rho theo tham số đã trở thành đường cong nội suy với hình dạng hiện tại</translation>
     </message>
     <message>
         <source>constraint group</source>
@@ -75184,6 +77984,22 @@ Nội dung giấy phép: %2
     <message>
         <source>contact %1 opens and slides: a modal or buckling analysis takes bonded contacts only</source>
         <translation>tiếp xúc %1 mở ra và trượt: phân tích dao động riêng hoặc mất ổn định chỉ nhận tiếp xúc dính liền</translation>
+    </message>
+    <message>
+        <source>contact %1: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it</source>
+        <translation>tiếp xúc %1: tiếp xúc mở ra và trượt cần chuyển vị lớn trong nghiên cứu phi tuyến; hãy bật chuyển vị lớn, đổi tiếp xúc thành dính liền hoặc tạm tắt nó</translation>
+    </message>
+    <message>
+        <source>contact %1: a face is on both sides; for a body that touches itself give both sides the same faces</source>
+        <translation>tiếp xúc %1: một mặt nằm ở cả hai phía; với thân tự chạm vào chính nó, hãy cho hai phía các mặt giống nhau</translation>
+    </message>
+    <message>
+        <source>contact %1: its sides are farther apart than its tolerance, so nothing is bonded</source>
+        <translation>tiếp xúc %1: hai phía của nó cách nhau xa hơn dung sai, nên không có gì được dính liền</translation>
+    </message>
+    <message>
+        <source>contacts that open and slide need large displacements in a nonlinear analysis</source>
+        <translation>tiếp xúc mở ra và trượt cần chuyển vị lớn trong phân tích phi tuyến</translation>
     </message>
     <message>
         <source>contour %1 has %2 counters, the file&apos;s outline %3 has %4 (%5)</source>
@@ -75260,6 +78076,10 @@ Nội dung giấy phép: %2
     <message>
         <source>curve fit %1: the pieces group as %2, the splines were fitted to %3</source>
         <translation>phép khớp đường cong %1: các đoạn được nhóm thành %2, các đường cong nội suy đã được khớp theo %3</translation>
+    </message>
+    <message>
+        <source>curves that rise or fall along the extrusion&apos;s direction meet at a corner, where their leaning walls end at different points; round the corner, or extrude each curve by itself</source>
+        <translation>các đường cong đi lên hoặc xuống dọc theo hướng đùn gặp nhau tại một góc, nơi các thành nghiêng của chúng kết thúc ở những điểm khác nhau; hãy bo tròn góc, hoặc đùn riêng từng đường cong</translation>
     </message>
     <message>
         <source>cut short by the file&apos;s end left out</source>
@@ -75482,12 +78302,36 @@ Nội dung giấy phép: %2
         <translation>mỗi hàng của bảng có một ô cho mỗi cột</translation>
     </message>
     <message>
+        <source>each stretch of the curve must be above 0 and each stress a number</source>
+        <translation>mỗi độ giãn của đường cong phải lớn hơn 0 và mỗi ứng suất phải là số</translation>
+    </message>
+    <message>
         <source>edge is</source>
         <translation>cạnh</translation>
     </message>
     <message>
         <source>edges are</source>
         <translation>cạnh</translation>
+    </message>
+    <message>
+        <source>edges left unrounded apply to a pattern of features only</source>
+        <translation>các cạnh không bo tròn chỉ áp dụng cho sao chép đặc trưng</translation>
+    </message>
+    <message>
+        <source>edges left unrounded need the Adjust or Identical compute option</source>
+        <translation>các cạnh không bo tròn cần tùy chọn tính toán Điều chỉnh hoặc Giống hệt</translation>
+    </message>
+    <message>
+        <source>edit_print_plate needs the plate: only nozzles alone are set without one, for a design that has no print plates</source>
+        <translation>edit_print_plate cần bàn in: chỉ khi đặt riêng vòi phun, cho một thiết kế không có bàn in, mới không cần bàn in</translation>
+    </message>
+    <message>
+        <source>element 0 is the original: its fillet names its edges</source>
+        <translation>phần tử 0 là bản gốc: phần bo tròn của nó xác định các cạnh của nó</translation>
+    </message>
+    <message>
+        <source>elements heavier up to a time step of %1 s</source>
+        <translation>phần tử nặng thêm cho đến bước thời gian %1 s</translation>
     </message>
     <message>
         <source>entity %1 is on the locked layer %2: unlock it first</source>
@@ -75522,8 +78366,24 @@ Nội dung giấy phép: %2
         <translation>đường cong phương trình c%1: đường cong không tồn tại</translation>
     </message>
     <message>
+        <source>equation curves became splines of the shape they have now, without their formulas</source>
+        <translation>các đường cong phương trình đã trở thành đường cong nội suy với hình dạng hiện tại, không còn công thức</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces</source>
+        <translation>mọi mặt của %1 có tên riêng, nhận được hai mặt</translation>
+    </message>
+    <message>
+        <source>every face of %1 to have names of its own, got two faces %2</source>
+        <translation>mọi mặt của %1 có tên riêng, nhận được hai mặt %2</translation>
+    </message>
+    <message>
         <source>every instance placed</source>
         <translation>mọi bản thể đã được đặt</translation>
+    </message>
+    <message>
+        <source>every load needs a phase</source>
+        <translation>mỗi tải cần có pha</translation>
     </message>
     <message>
         <source>every pair&apos;s overlap computed, got %1 without one in the answer to %2</source>
@@ -75580,6 +78440,10 @@ Nội dung giấy phép: %2
         <translation>chỉ tên mặt</translation>
     </message>
     <message>
+        <source>faces along an axis</source>
+        <translation>các mặt dọc theo một trục</translation>
+    </message>
+    <message>
         <source>faces move from a point, not from the middle of what moves: pick an origin point</source>
         <translation>các mặt di chuyển từ một điểm, không phải từ điểm giữa của phần di chuyển: hãy chọn một điểm gốc</translation>
     </message>
@@ -75606,6 +78470,10 @@ Nội dung giấy phép: %2
     <message>
         <source>feature_appearances: there is no feature %1</source>
         <translation>feature_appearances: không có đặc trưng %1</translation>
+    </message>
+    <message>
+        <source>features before %1 use where %2 is: %3. They would change without %4, so it stays in the timeline</source>
+        <translation>các đặc trưng trước %1 dùng vị trí của %2: %3. Chúng sẽ thay đổi nếu không có %4, nên nó ở lại trong lịch sử dựng hình</translation>
     </message>
     <message>
         <source>fewer than two vertices</source>
@@ -75648,12 +78516,28 @@ Nội dung giấy phép: %2
         <translation>dạng “%1”: truy vấn trả lời theo dạng riêng của nó, hoặc với &quot;sketch&quot; thì theo dạng của truy vấn phác thảo</translation>
     </message>
     <message>
+        <source>form: parameters and config are tried on an inserted component (component); the design&apos;s own form takes values</source>
+        <translation>form: parameters và config được thử trên một thành phần đã chèn (component); biểu mẫu của chính thiết kế nhận values</translation>
+    </message>
+    <message>
+        <source>form: values are tried on the design&apos;s own form or a library&apos;s component (library); an inserted component&apos;s are tried with parameters</source>
+        <translation>form: values được thử trên biểu mẫu của chính thiết kế hoặc trên thành phần của thư viện (library); thành phần đã chèn được thử bằng parameters</translation>
+    </message>
+    <message>
         <source>found again</source>
         <translation>đã tìm lại được</translation>
     </message>
     <message>
+        <source>found from the size, the speed and the materials</source>
+        <translation>xác định từ kích thước, vận tốc và vật liệu</translation>
+    </message>
+    <message>
         <source>frame to fit</source>
         <translation>khung cần vừa</translation>
+    </message>
+    <message>
+        <source>from tells what one file was: give one path with it</source>
+        <translation>from cho biết một tệp vốn là gì: chỉ định một đường dẫn cùng với nó</translation>
     </message>
     <message>
         <source>front flap ear</source>
@@ -75790,6 +78674,10 @@ Nội dung giấy phép: %2
     <message>
         <source>give a kept interference check&apos;s name or the bodies, not both</source>
         <translation>cung cấp tên của kiểm tra nhiễu được giữ lại hoặc thân, không phải cả hai</translation>
+    </message>
+    <message>
+        <source>give a material or a rubber&apos;s values, one of the two</source>
+        <translation>hãy cho vật liệu hoặc các giá trị của cao su, một trong hai</translation>
     </message>
     <message>
         <source>give a plot style table&apos;s path to load, one to remove, one to create, or a table to edit or save</source>
@@ -75932,12 +78820,32 @@ Nội dung giấy phép: %2
         <translation>cung cấp khoảng cách từ điểm gắn này đến điểm gắn tiếp theo</translation>
     </message>
     <message>
+        <source>give the drafted line to project: a click on it</source>
+        <translation>hãy cho biết đường đã vẽ cần chiếu: nhấp vào nó</translation>
+    </message>
+    <message>
         <source>give the edge to project: a click on it or its pick</source>
         <translation>hãy cho cạnh cần chiếu: một lần nhấp vào cạnh hoặc lựa chọn của nó</translation>
     </message>
     <message>
+        <source>give the face of a shaft or a bore, or a diameter</source>
+        <translation>hãy cho mặt của trục hoặc của lỗ trục, hoặc một đường kính</translation>
+    </message>
+    <message>
+        <source>give the face or the diameter, not both</source>
+        <translation>hãy cho mặt hoặc đường kính, không phải cả hai</translation>
+    </message>
+    <message>
         <source>give the hatching&apos;s angle, spacing or sectioned, or reset it</source>
         <translation>đưa ra góc, khoảng cách hoặc phân đoạn của đường gạch mặt cắt, hoặc đặt lại nó</translation>
+    </message>
+    <message>
+        <source>give the height or the speed of the impact, not both</source>
+        <translation>hãy cho độ cao hoặc vận tốc va chạm, không phải cả hai</translation>
+    </message>
+    <message>
+        <source>give the height the bodies fall from, or their speed</source>
+        <translation>hãy cho độ cao mà các thân rơi xuống hoặc vận tốc của chúng</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -75954,6 +78862,14 @@ Nội dung giấy phép: %2
     <message>
         <source>give the image&apos;s `scale` or its `width`, not both</source>
         <translation>cung cấp `scale` của hình ảnh hoặc `width` của nó, không phải cả hai</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness</source>
+        <translation>hãy cho các hằng số của mô hình, đường cong độ giãn và ứng suất hoặc độ cứng Shore A</translation>
+    </message>
+    <message>
+        <source>give the law&apos;s constants, a curve of stretch and stress or a Shore A hardness, only one of them</source>
+        <translation>hãy cho các hằng số của mô hình, đường cong độ giãn và ứng suất hoặc độ cứng Shore A, chỉ một trong số đó</translation>
     </message>
     <message>
         <source>give the members whose joints are welded, or leave `members` out for all</source>
@@ -76020,6 +78936,14 @@ Nội dung giấy phép: %2
         <translation>hãy cho tỷ lệ của hình chiếu hoặc fit, không cho cả hai</translation>
     </message>
     <message>
+        <source>give the way down as a direction instead</source>
+        <translation>thay vào đó hãy cho đường xuống dưới dạng một hướng</translation>
+    </message>
+    <message>
+        <source>give the way down or what hits first, not both</source>
+        <translation>hãy cho hướng xuống hoặc chỗ va chạm trước, không phải cả hai</translation>
+    </message>
+    <message>
         <source>give to: where the step goes</source>
         <translation>cung cấp đến: vị trí của bước</translation>
     </message>
@@ -76042,6 +78966,10 @@ Nội dung giấy phép: %2
     <message>
         <source>give what the cloud is aligned to: a `body` or a `target_cloud`, one of them</source>
         <translation>cung cấp đối tượng mà đám mây được căn chỉnh theo: một `body` hoặc một `target_cloud`, một trong hai</translation>
+    </message>
+    <message>
+        <source>given constants</source>
+        <translation>các hằng số đã cho</translation>
     </message>
     <message>
         <source>gives %1 a size of %2 bytes</source>
@@ -76364,6 +79292,10 @@ Nội dung giấy phép: %2
         <translation>đường xoắn ốc: %1</translation>
     </message>
     <message>
+        <source>helix height</source>
+        <translation>chiều cao xoắn ốc</translation>
+    </message>
+    <message>
         <source>helix_spl_circ of %1 turns: too long for its B-spline</source>
         <translation>helix_spl_circ của %1 quay: quá dài so với đường cong nội suy B của nó</translation>
     </message>
@@ -76526,6 +79458,10 @@ Nội dung giấy phép: %2
     <message>
         <source>how an assembly comes in is chosen only for a STEP or IGES file</source>
         <translation>cách cụm lắp được đưa vào chỉ được chọn cho tệp STEP hoặc IGES</translation>
+    </message>
+    <message>
+        <source>how the filaments are mapped to the extruders (the project gives several modes, and it has one)</source>
+        <translation>cách gán sợi in cho các đầu đùn (dự án đưa ra nhiều chế độ, nhưng chỉ có một)</translation>
     </message>
     <message>
         <source>http basic: access denied</source>
@@ -76782,6 +79718,10 @@ Nội dung giấy phép: %2
     <message>
         <source>in the group %1</source>
         <translation>trong nhóm %1</translation>
+    </message>
+    <message>
+        <source>in time, step by step</source>
+        <translation>theo thời gian, từng bước một</translation>
     </message>
     <message>
         <source>in version %1</source>
@@ -77260,6 +80200,10 @@ Nội dung giấy phép: %2
         <translation>không còn ở trong %1 nữa</translation>
     </message>
     <message>
+        <source>is no object</source>
+        <translation>không phải là đối tượng</translation>
+    </message>
+    <message>
         <source>is no pair of counts</source>
         <translation>không phải là một cặp số lượng</translation>
     </message>
@@ -77310,6 +80254,10 @@ Nội dung giấy phép: %2
     <message>
         <source>it adds material to the sheet: a lofted flange&apos;s sheet takes holes and cuts through its thickness</source>
         <translation>nó thêm vật liệu vào tấm: tấm của mép gấp nối tiết diện chỉ nhận lỗ và phần cắt xuyên qua chiều dày</translation>
+    </message>
+    <message>
+        <source>it adds material to the sheet: a sheet with a swept flange takes holes and cuts through its thickness</source>
+        <translation>nó thêm vật liệu vào tấm: tấm có mép gấp quét chỉ nhận lỗ và phần cắt xuyên qua chiều dày của nó</translation>
     </message>
     <message>
         <source>it adds material where it crosses a bend</source>
@@ -77530,6 +80478,10 @@ Nội dung giấy phép: %2
     <message>
         <source>it has a query or a fragment</source>
         <translation>nó có một truy vấn hoặc một đoạn</translation>
+    </message>
+    <message>
+        <source>it has a strain it breaks at and is set never to break</source>
+        <translation>nó có biến dạng phá hủy nhưng lại được đặt là không bao giờ bị phá hủy</translation>
     </message>
     <message>
         <source>it has extra bytes after its zlib data</source>
@@ -77812,6 +80764,10 @@ Nội dung giấy phép: %2
         <translation>nó không phải là một thể hiện họ được đọc</translation>
     </message>
     <message>
+        <source>it is not a cooling&apos;s results file</source>
+        <translation>đây không phải là tệp kết quả làm mát</translation>
+    </message>
+    <message>
         <source>it is not a curve</source>
         <translation>nó không phải là một đường cong</translation>
     </message>
@@ -78028,6 +80984,10 @@ Nội dung giấy phép: %2
         <translation>nó phải bắt đầu bằng mqtts:// hoặc mqtt://</translation>
     </message>
     <message>
+        <source>it must yield before it breaks or grows stronger with speed: give it a tangent modulus or a stress–strain curve</source>
+        <translation>nó phải chảy dẻo trước khi bị phá hủy hoặc bền hơn theo vận tốc: hãy cho nó mô đun tiếp tuyến hoặc đường cong ứng suất-biến dạng</translation>
+    </message>
+    <message>
         <source>it names no curve</source>
         <translation>nó không nêu đường cong nào</translation>
     </message>
@@ -78048,12 +81008,20 @@ Nội dung giấy phép: %2
         <translation>nó chia một mặt phẳng của tấm mà phần cuốn theo biên nối vào thành nhiều mảnh: tấm phải giữ nguyên một mảnh</translation>
     </message>
     <message>
+        <source>it parts a flat face of the sheet with the swept flange in pieces: the face stays one piece</source>
+        <translation>nó chia một mặt phẳng của tấm có mép gấp quét thành nhiều mảnh: mặt phải giữ nguyên một mảnh</translation>
+    </message>
+    <message>
         <source>it parts the contour roll&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>nó chia tấm của phần cuốn theo biên thành nhiều mảnh: tấm phải giữ nguyên một mảnh</translation>
     </message>
     <message>
         <source>it parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>nó chia tấm của mép gấp nối tiết diện thành nhiều mảnh: tấm này phải giữ nguyên một mảnh</translation>
+    </message>
+    <message>
+        <source>it parts the swept flange in pieces: the flange stays one piece</source>
+        <translation>nó chia mép gấp quét thành nhiều mảnh: mép gấp phải giữ nguyên một mảnh</translation>
     </message>
     <message>
         <source>it patches loops of a sketch&apos;s 3D curves, which this import does not bring in</source>
@@ -78100,12 +81068,20 @@ Nội dung giấy phép: %2
         <translation>nó loại bỏ toàn bộ một mặt phẳng của tấm mà phần cuốn theo biên nối vào</translation>
     </message>
     <message>
+        <source>it removes all of a flat face of the sheet with the swept flange</source>
+        <translation>nó loại bỏ toàn bộ một mặt phẳng của tấm có mép gấp quét</translation>
+    </message>
+    <message>
         <source>it removes all of the contour roll&apos;s sheet</source>
         <translation>nó loại bỏ toàn bộ tấm của phần cuốn theo biên</translation>
     </message>
     <message>
         <source>it removes all of the lofted flange&apos;s sheet</source>
         <translation>nó loại bỏ toàn bộ tấm của mép gấp nối tiết diện</translation>
+    </message>
+    <message>
+        <source>it removes all of the swept flange</source>
+        <translation>nó loại bỏ toàn bộ mép gấp quét</translation>
     </message>
     <message>
         <source>it rounded</source>
@@ -78150,6 +81126,10 @@ Nội dung giấy phép: %2
     <message>
         <source>it takes a line from the axis of a face, whose sense the component&apos;s axes set</source>
         <translation>nó lấy một đường thẳng từ trục của một mặt, hướng của nó được thiết lập bởi các trục của thành phần</translation>
+    </message>
+    <message>
+        <source>it takes a tangent modulus or a stress–strain curve, not both</source>
+        <translation>nó nhận mô đun tiếp tuyến hoặc đường cong ứng suất-biến dạng, không phải cả hai</translation>
     </message>
     <message>
         <source>it tapers along its axis</source>
@@ -78316,8 +81296,16 @@ Nội dung giấy phép: %2
         <translation>%1 của nó nằm trên thân được tạo ra từ thành phần được thay thế: nó là %2 của thành phần thay thế được tạo ra có cùng tên</translation>
     </message>
     <message>
+        <source>its %1 is on another component of the replacement than the geometry it goes with; it stays, marked as broken, until it is given new geometry</source>
+        <translation>%1 của nó nằm trên một thành phần khác của phần thay thế so với hình học đi cùng; nó vẫn ở lại, được đánh dấu là bị hỏng, cho đến khi được cung cấp hình học mới</translation>
+    </message>
+    <message>
         <source>its %1 is the replacement&apos;s %2 at the same place</source>
         <translation>%1 của nó là %2 của thành phần thay thế ở cùng một vị trí</translation>
+    </message>
+    <message>
+        <source>its %1 is the replacement&apos;s %2 matched by order: check that it is the right one</source>
+        <translation>%1 của nó là %2 của thành phần thay thế, được ghép theo thứ tự: hãy kiểm tra xem có đúng không</translation>
     </message>
     <message>
         <source>its %1 is the replacement&apos;s %2 of the same name</source>
@@ -78356,6 +81344,10 @@ Nội dung giấy phép: %2
         <translation>các lỗ mở %1 của nó nằm trong %2</translation>
     </message>
     <message>
+        <source>its %1 refers back to itself, directly or through other lines; it is drawn where it was placed</source>
+        <translation>%1 của nó tham chiếu ngược lại chính nó, trực tiếp hoặc qua các đường khác; nó được vẽ ở nơi đã đặt</translation>
+    </message>
+    <message>
         <source>its %1 refers to a point of the model: an edge&apos;s end, a straight edge&apos;s middle or a circle&apos;s center</source>
         <translation>%1 của nó tham chiếu tới một điểm của mô hình: đầu của cạnh, giữa của cạnh thẳng hoặc tâm của đường tròn</translation>
     </message>
@@ -78390,6 +81382,10 @@ Nội dung giấy phép: %2
     <message>
         <source>its %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
         <translation>%1 của nó nằm trên một thành phần bên trong thành phần được thay thế; nó vẫn ở đó, được đánh dấu là bị hỏng, cho đến khi nó được cung cấp hình học mới</translation>
+    </message>
+    <message>
+        <source>its %1 would refer back to itself, directly or through other lines: refer it to a point of the model</source>
+        <translation>%1 của nó sẽ tham chiếu ngược lại chính nó, trực tiếp hoặc qua các đường khác: hãy cho nó tham chiếu đến một điểm của mô hình</translation>
     </message>
     <message>
         <source>its %1&apos;s attachment to %2 is not applied: %3</source>
@@ -78884,6 +81880,10 @@ Nội dung giấy phép: %2
         <translation>các thành phần của nó không thể phân biệt được (chúng có chung vị trí)</translation>
     </message>
     <message>
+        <source>its components follow the replacement&apos;s matching pattern</source>
+        <translation>các thành phần của nó tuân theo mẫu khớp của phần thay thế</translation>
+    </message>
+    <message>
         <source>its compressed data is cut short</source>
         <translation>dữ liệu nén của nó bị cắt ngắn</translation>
     </message>
@@ -79192,8 +82192,20 @@ Nội dung giấy phép: %2
         <translation>hướng của nó trên mặt đến từ các trục của thành phần hoặc một tham chiếu có cảm giác họ đặt</translation>
     </message>
     <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s at the same place</source>
+        <translation>hướng của nó dọc theo khung gắn %1, khung của thành phần thay thế ở cùng vị trí</translation>
+    </message>
+    <message>
+        <source>its direction is along the mount frame %1, the replacement&apos;s of the same name</source>
+        <translation>hướng của nó dọc theo khung gắn %1, khung cùng tên của thành phần thay thế</translation>
+    </message>
+    <message>
         <source>its direction is along the replacement&apos;s %1 at the same place</source>
         <translation>hướng của nó dọc theo %1 thay thế ở cùng một vị trí</translation>
+    </message>
+    <message>
+        <source>its direction is along the replacement&apos;s %1 matched by order: check that it is the right one</source>
+        <translation>hướng của nó dọc theo %1 của thành phần thay thế, được ghép theo thứ tự: hãy kiểm tra xem có đúng không</translation>
     </message>
     <message>
         <source>its direction is along the replacement&apos;s %1 of the same name</source>
@@ -79206,6 +82218,10 @@ Nội dung giấy phép: %2
     <message>
         <source>its direction is not normal to its sketch</source>
         <translation>hướng của nó không phải là vuông góc với phác thảo của nó</translation>
+    </message>
+    <message>
+        <source>its direction is on another component of the replacement than its origin; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>hướng của nó nằm trên một thành phần khác của phần thay thế so với gốc của nó; hướng bị mất và khớp bị lỗi cho đến khi được cung cấp một hướng mới</translation>
     </message>
     <message>
         <source>its direction was not decoded</source>
@@ -79744,6 +82760,10 @@ Nội dung giấy phép: %2
         <translation>phần đầu của nó</translation>
     </message>
     <message>
+        <source>its heat does not belong to its flow</source>
+        <translation>nhiệt của nó không thuộc về dòng chảy của nó</translation>
+    </message>
+    <message>
         <source>its height of %1 mm does not cover the %2 mm of the faces</source>
         <translation>chiều cao %1 mm của nó không bao phủ %2 mm của mặt</translation>
     </message>
@@ -79952,6 +82972,10 @@ Nội dung giấy phép: %2
         <translation>lề của nó bị bỏ qua: tệp chỉ giữ một tệp có các ô nguyên vẹn, không phải %1</translation>
     </message>
     <message>
+        <source>its mate in the assembly</source>
+        <translation>đối tượng ăn khớp với nó trong cụm lắp</translation>
+    </message>
+    <message>
         <source>its material direction is not normal to its sketch</source>
         <translation>hướng vật liệu của nó không phải là vuông góc với là phác thảo của nó</translation>
     </message>
@@ -80034,6 +83058,18 @@ Nội dung giấy phép: %2
     <message>
         <source>its motion was not decoded</source>
         <translation>chuyển động của nó không được giải mã</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame at the same place</source>
+        <translation>khung gắn %1 của nó là khung gắn của thành phần thay thế ở cùng vị trí</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 is the replacement&apos;s mount frame of the same name</source>
+        <translation>khung gắn %1 của nó là khung gắn cùng tên của thành phần thay thế</translation>
+    </message>
+    <message>
+        <source>its mount frame %1 was on a component inside the replaced one; it stays, marked as broken, until it is given new geometry</source>
+        <translation>khung gắn %1 của nó nằm trên một thành phần bên trong thành phần được thay thế; nó vẫn ở lại, được đánh dấu là bị hỏng, cho đến khi được cung cấp hình học mới</translation>
     </message>
     <message>
         <source>its move of %1 is taken back by the joints that place it, as in the file</source>
@@ -80184,6 +83220,10 @@ Nội dung giấy phép: %2
         <translation>gốc tọa độ của nó nằm ngoài phạm vi</translation>
     </message>
     <message>
+        <source>its origin on the plane</source>
+        <translation>gốc tọa độ của nó trên mặt phẳng</translation>
+    </message>
+    <message>
         <source>its other faces&apos; threads start at the end nearest their picks</source>
         <translation>ren của mặt khác bắt đầu ở đầu gần nhất với các lựa chọn của chúng</translation>
     </message>
@@ -80274,6 +83314,10 @@ Nội dung giấy phép: %2
     <message>
         <source>its path is not the file of its ref</source>
         <translation>đường dẫn của nó không phải là tệp tham chiếu của nó</translation>
+    </message>
+    <message>
+        <source>its path is on a sketch of a replaced component that the replacement does not have; give it another path</source>
+        <translation>đường dẫn của nó nằm trên một phác thảo của thành phần được thay thế mà phần thay thế không có; hãy cung cấp cho nó một đường dẫn khác</translation>
     </message>
     <message>
         <source>its path joins curves of several sketches, where MitCad&apos;s sweep path is curves of one sketch</source>
@@ -80422,6 +83466,10 @@ Nội dung giấy phép: %2
     <message>
         <source>its points are not whole x, y, z triples</source>
         <translation>các điểm của nó không phải là bộ ba x, y, z nguyên vẹn</translation>
+    </message>
+    <message>
+        <source>its points refer to points of the model, not of a circle or an arc drawn in the view</source>
+        <translation>các điểm của nó tham chiếu đến các điểm của mô hình, không phải của đường tròn hoặc cung vẽ trong hình chiếu</translation>
     </message>
     <message>
         <source>its points were not decoded</source>
@@ -81044,6 +84092,10 @@ Nội dung giấy phép: %2
         <translation>hình dạng được lưu trữ của nó không thể được đọc: %1</translation>
     </message>
     <message>
+        <source>its strengthening with speed needs a coefficient of 0 or more and a strain rate above 0</source>
+        <translation>sự biến cứng theo vận tốc của nó cần hệ số từ 0 trở lên và tốc độ biến dạng lớn hơn 0</translation>
+    </message>
+    <message>
         <source>its successor %1 is not one of its candidates</source>
         <translation>người kế nhiệm %1 của nó không phải là một trong những ứng viên của nó</translation>
     </message>
@@ -81106,6 +84158,10 @@ Nội dung giấy phép: %2
     <message>
         <source>its tangent line lies %1 mm from its edge: no single position (outside %2, inside %3, bend line %4)</source>
         <translation>đường tiếp tuyến của nó nằm cách cạnh %1 mm: không có vị trí đơn lẻ nào (bên ngoài %2, bên trong %3, đường uốn %4)</translation>
+    </message>
+    <message>
+        <source>its tangent modulus must be 0 or more</source>
+        <translation>mô đun tiếp tuyến của nó phải bằng 0 hoặc lớn hơn</translation>
     </message>
     <message>
         <source>its target was not decoded</source>
@@ -81468,6 +84524,10 @@ Nội dung giấy phép: %2
         <translation>giá trị x của nó chạy từ %1 đến %2, không phải từ khoảng 0 đến 1</translation>
     </message>
     <message>
+        <source>its yield strength must be positive</source>
+        <translation>giới hạn chảy của nó phải dương</translation>
+    </message>
+    <message>
         <source>joined by no bend (its bend part lists no edge), its regions apart from the sheet: new sheet bodies</source>
         <translation>được nối không có chỗ uốn cong (phần uốn cong của nó không liệt kê cạnh), các vùng của nó tách biệt với tấm: tấm thân mới</translation>
     </message>
@@ -81544,6 +84604,10 @@ Nội dung giấy phép: %2
         <translation>được giữ bởi vật liệu chỉ một số khe sợi; dự án có một danh sách cho mỗi sợi, vì vậy các cài đặt sẵn của phần mềm cắt lớp cung cấp chúng cho tất cả</translation>
     </message>
     <message>
+        <source>kerf angle</source>
+        <translation>góc rãnh cắt</translation>
+    </message>
+    <message>
         <source>kerf width</source>
         <translation>chiều rộng rãnh</translation>
     </message>
@@ -81576,6 +84640,14 @@ Nội dung giấy phép: %2
         <translation>được đặt phẳng gần đúng bởi các tam giác %1: chiều dài dọc theo cạnh của nó khác với bề mặt lên đến %2 mm, ngang qua nó lên đến %3 mm</translation>
     </message>
     <message>
+        <source>laid flat, the flange would run over itself between two turns of the edge path: make the flange lower or the turns farther apart</source>
+        <translation>khi trải phẳng, mép gấp sẽ chồng lên chính nó giữa hai chỗ rẽ của đường dẫn cạnh: hãy làm mép gấp thấp hơn hoặc các chỗ rẽ xa nhau hơn</translation>
+    </message>
+    <message>
+        <source>laid flat, the flange would run over the face it is formed from: make the flange lower, or leave out the edges that face each other</source>
+        <translation>khi trải phẳng, mép gấp sẽ chồng lên mặt mà nó được tạo ra từ đó: hãy làm mép gấp thấp hơn, hoặc bỏ các cạnh đối diện nhau</translation>
+    </message>
+    <message>
         <source>laid out from the file&apos;s outlines the text lies %1 mm from them</source>
         <translation>được bố trí từ các đường viền của tệp, văn bản nằm cách chúng %1 mm</translation>
     </message>
@@ -81594,6 +84666,10 @@ Nội dung giấy phép: %2
     <message>
         <source>largest thickness</source>
         <translation>chiều dày lớn nhất</translation>
+    </message>
+    <message>
+        <source>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement or acceleration</source>
+        <translation>largest_stress, stress_frequency, largest_displacement, largest_acceleration, stress, displacement hoặc acceleration</translation>
     </message>
     <message>
         <source>laser-cut sheet (plywood, MDF, acrylic)</source>
@@ -81708,8 +84784,34 @@ Nội dung giấy phép: %2
         <translation>nhỏ hơn 0.001 mm</translation>
     </message>
     <message>
+        <source>less than a second</source>
+        <translation>chưa đến một giây</translation>
+    </message>
+    <message>
         <source>less than one full turn of it is modeled</source>
         <translation>phần được dựng của nó chưa đủ một vòng</translation>
+    </message>
+    <message>
+        <source>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</source>
+        <translation>let rho = 1.0 + drho;
+let over = 1.0 / rho;
+</translation>
+    </message>
+    <message>
+        <source>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</source>
+        <translation>let speeds = halfway(cell, j * over);
+let gained = rho * (speeds - j * over);
+</translation>
+    </message>
+    <message>
+        <source>let speeds = j * over;
+</source>
+        <translation>let speeds = j * over;
+</translation>
     </message>
     <message>
         <source>letters are more than 0 and at most %1 mm high</source>
@@ -82084,12 +85186,28 @@ Nội dung giấy phép: %2
         <translation>chế độ của cập nhật trực tiếp là project, off hoặc broker, không phải “%1”</translation>
     </message>
     <message>
+        <source>load %1 does not swing: a vibration takes forces, pressures and moments</source>
+        <translation>tải %1 không dao động: rung động nhận lực, áp suất và mô men</translation>
+    </message>
+    <message>
+        <source>load %1 has two phases</source>
+        <translation>tải %1 có hai pha</translation>
+    </message>
+    <message>
+        <source>load %1: gravity, rotation, a liquid and a propeller&apos;s load are steady and do not swing; delete it here and calculate it in a static study</source>
+        <translation>tải %1: trọng lực, chuyển động quay, chất lỏng và tải của cánh quạt là không đổi và không dao động; hãy xóa nó ở đây và tính trong nghiên cứu tĩnh</translation>
+    </message>
+    <message>
         <source>load %1: its axis is a fixed line and does not follow the bodies when they move; edit it and pick the axis again</source>
         <translation>tải %1: trục của nó là một đường cố định và không bám theo các thân khi chúng di chuyển; hãy chỉnh sửa tải và chọn lại trục</translation>
     </message>
     <message>
         <source>load %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>tải %1: trục của nó không phải là trục của các mặt của nó; hãy chỉnh sửa tải và chọn lại trục</translation>
+    </message>
+    <message>
+        <source>load %1: its phase must be a number</source>
+        <translation>tải %1: pha của nó phải là một số</translation>
     </message>
     <message>
         <source>load %1: the liquid presses by the first gravity load alone, at its full size; other gravity loads and the load cases&apos; factors for gravity do not change it</source>
@@ -82248,8 +85366,16 @@ Nội dung giấy phép: %2
         <translation>vị trí đánh dấu %1 đã qua cuối lịch sử dựng hình (%2)</translation>
     </message>
     <message>
+        <source>marker_before_entry: no entry of %1 is at the marker</source>
+        <translation>marker_before_entry: không có mục nào của %1 ở vị trí dấu</translation>
+    </message>
+    <message>
         <source>mass (the solids&apos; volume times the density)</source>
         <translation>khối lượng (thể tích của chất rắn nhân với mật độ)</translation>
+    </message>
+    <message>
+        <source>mass is added to the smallest elements; the results tell how much</source>
+        <translation>khối lượng được thêm vào các phần tử nhỏ nhất; kết quả cho biết bao nhiêu</translation>
     </message>
     <message>
         <source>mass properties</source>
@@ -82622,6 +85748,10 @@ Nội dung giấy phép: %2
     <message>
         <source>missing sections</source>
         <translation>phân đoạn bị thiếu</translation>
+    </message>
+    <message>
+        <source>mode %1 has two dampings</source>
+        <translation>dạng dao động %1 có hai giá trị giảm chấn</translation>
     </message>
     <message>
         <source>model space</source>
@@ -83008,6 +86138,10 @@ Nội dung giấy phép: %2
         <translation>tên và giá trị theo cặp, sau đó là kết quả</translation>
     </message>
     <message>
+        <source>names features: the manifest gives the size itself</source>
+        <translation>nêu tên các đặc trưng: chính bản kê khai nêu kích thước</translation>
+    </message>
+    <message>
         <source>names no body, body at an occurrence, placed component or occurrence</source>
         <translation>không nêu tên thân, thân tại một bản thể, thành phần đã đặt hoặc bản thể nào</translation>
     </message>
@@ -83122,6 +86256,10 @@ Nội dung giấy phép: %2
     <message>
         <source>no BMP file</source>
         <translation>không phải là tệp BMP</translation>
+    </message>
+    <message>
+        <source>no Bend Board feature is being previewed</source>
+        <translation>không có đặc trưng Uốn ván nào đang được xem trước</translation>
     </message>
     <message>
         <source>no Document.xml: not a FreeCAD document</source>
@@ -83776,6 +86914,10 @@ Nội dung giấy phép: %2
         <translation>không có tệp document.json trong gói</translation>
     </message>
     <message>
+        <source>no drafted line, arc or circle is there: a text, a hatch, a dimension, an ellipse or a spline is not projected</source>
+        <translation>ở đó không có đường thẳng, cung hay đường tròn đã vẽ: văn bản, gạch mặt cắt, kích thước, hình elip hoặc đường cong nội suy không được chiếu</translation>
+    </message>
+    <message>
         <source>no drafting command has the id “%1”</source>
         <translation>không có lệnh vẽ 2D nào có ID “%1”</translation>
     </message>
@@ -83970,6 +87112,10 @@ Nội dung giấy phép: %2
     <message>
         <source>no face of the history state has the name %1 of feature %2</source>
         <translation>không có mặt nào của trạng thái lịch sử có tên %1 của đặc trưng %2</translation>
+    </message>
+    <message>
+        <source>no face of the part faces the edge across a seam</source>
+        <translation>không có mặt nào của chi tiết đối diện với cạnh qua một đường nối</translation>
     </message>
     <message>
         <source>no face of the stored design carries its GUID</source>
@@ -84228,6 +87374,18 @@ Nội dung giấy phép: %2
         <translation>không có chiều cao hoặc số vòng quay</translation>
     </message>
     <message>
+        <source>no helix of this radius and turns is %1 mm high</source>
+        <translation>không có đường xoắn ốc nào với bán kính và số vòng này cao %1 mm</translation>
+    </message>
+    <message>
+        <source>no helix of this radius has that gap: the board is too wide for it</source>
+        <translation>không có đường xoắn ốc nào với bán kính này có khe hở đó: tấm ván quá rộng</translation>
+    </message>
+    <message>
+        <source>no helix on this board is %1 mm high</source>
+        <translation>không có đường xoắn ốc nào trên tấm ván này cao %1 mm</translation>
+    </message>
+    <message>
         <source>no history</source>
         <translation>không có lịch sử</translation>
     </message>
@@ -84412,8 +87570,24 @@ Nội dung giấy phép: %2
         <translation>không có trình điều khiển đường cong vị trí</translation>
     </message>
     <message>
+        <source>no longer following their Rho parameters: %1</source>
+        <translation>không còn theo các tham số Rho của chúng: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their formulas: %1</source>
+        <translation>không còn theo các công thức của chúng: %1</translation>
+    </message>
+    <message>
+        <source>no longer following their original pieces: %1</source>
+        <translation>không còn bám theo các đoạn gốc của chúng: %1</translation>
+    </message>
+    <message>
         <source>no longer grounded</source>
         <translation>không còn cố định</translation>
+    </message>
+    <message>
+        <source>no longer linked to the assembly: %1</source>
+        <translation>không còn liên kết với cụm lắp: %1</translation>
     </message>
     <message>
         <source>no longer published on the form</source>
@@ -84728,6 +87902,10 @@ Nội dung giấy phép: %2
         <translation>không có điểm nào của vị trí phác thảo của nó nằm trên một lỗ của thân được lưu trữ</translation>
     </message>
     <message>
+        <source>no point of the circle or arc drawn in the view refers to the model any more</source>
+        <translation>không còn điểm nào của đường tròn hoặc cung vẽ trong hình chiếu tham chiếu đến mô hình nữa</translation>
+    </message>
+    <message>
         <source>no point of the cloud lies inside the boundary to analyze</source>
         <translation>không có điểm nào của đám mây nằm bên trong ranh giới để phân tích</translation>
     </message>
@@ -84908,6 +88086,10 @@ Nội dung giấy phép: %2
         <translation>không có kích thước vít nào vừa với lỗ %1 của %2 mm: nó không có vít</translation>
     </message>
     <message>
+        <source>no seam of the part fits this groove%1</source>
+        <translation>không có đường nối nào của chi tiết hợp với rãnh này%1</translation>
+    </message>
+    <message>
         <source>no second direction</source>
         <translation>không có hướng thứ hai</translation>
     </message>
@@ -84958,6 +88140,10 @@ Nội dung giấy phép: %2
     <message>
         <source>no size</source>
         <translation>không có kích thước</translation>
+    </message>
+    <message>
+        <source>no size of %1 fits the hole&apos;s thread %2</source>
+        <translation>không có kích thước nào của %1 vừa với ren %2 của lỗ</translation>
     </message>
     <message>
         <source>no size of %1 fits the hole, which is %2 mm in diameter</source>
@@ -85294,6 +88480,10 @@ Nội dung giấy phép: %2
     <message>
         <source>no thread size of the libraries has that designation</source>
         <translation>không có kích thước ren nào của thư viện có chỉ định đó</translation>
+    </message>
+    <message>
+        <source>no thread standard has the size %1</source>
+        <translation>không tiêu chuẩn ren nào có kích thước %1</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -86184,6 +89374,14 @@ Nội dung giấy phép: %2
         <translation>không được lưu giữ</translation>
     </message>
     <message>
+        <source>not kept as block instances: %1</source>
+        <translation>không được giữ lại làm bản thể khối: %1</translation>
+    </message>
+    <message>
+        <source>not known</source>
+        <translation>không rõ</translation>
+    </message>
+    <message>
         <source>not known: %1</source>
         <translation>không được biết: %1</translation>
     </message>
@@ -86332,6 +89530,10 @@ Nội dung giấy phép: %2
         <translation>không có gì được vẽ trên tờ ở đó: hãy nhấp vào một đoạn thẳng, một đường tròn hoặc một góc được vẽ trên tờ</translation>
     </message>
     <message>
+        <source>nothing heats the bodies: give one its heat or a held temperature</source>
+        <translation>không có gì làm nóng các thân: hãy cho một thân nhiệt của nó hoặc một nhiệt độ được giữ</translation>
+    </message>
+    <message>
         <source>nothing is given to delete</source>
         <translation>chưa cho gì để xóa</translation>
     </message>
@@ -86374,6 +89576,10 @@ Nội dung giấy phép: %2
     <message>
         <source>nothing is selected: select bodies, faces or edges</source>
         <translation>không có gì được chọn: chọn thân, mặt hoặc cạnh</translation>
+    </message>
+    <message>
+        <source>nothing moves at the start, so the time to solve must be given</source>
+        <translation>không có gì chuyển động lúc bắt đầu, nên phải cho thời gian cần giải</translation>
     </message>
     <message>
         <source>nothing named %1 exists before the sketch</source>
@@ -86428,6 +89634,10 @@ Nội dung giấy phép: %2
         <translation>không có gì đặt đường kính của nó</translation>
     </message>
     <message>
+        <source>nothing shakes the bodies: every force is on a supported place</source>
+        <translation>không có gì làm rung các thân: mọi lực đều ở chỗ được đỡ</translation>
+    </message>
+    <message>
         <source>nothing to align: pick point pairs, start by the shape, or use the best fit</source>
         <translation>không có gì để căn chỉnh: chọn các cặp điểm, bắt đầu bằng hình dạng hoặc sử dụng phương pháp phù hợp nhất</translation>
     </message>
@@ -86458,10 +89668,6 @@ Nội dung giấy phép: %2
     <message>
         <source>nothing to convert: a selected profile has neither projected curves nor edges of the sketch&apos;s face on its boundary</source>
         <translation>không có gì để chuyển đổi: biên dạng được chọn không có đường cong được chiếu cũng như cạnh của mặt của phác thảo trên ranh giới của nó</translation>
-    </message>
-    <message>
-        <source>nothing to convert: none of the selected entities is projected geometry or an offset&apos;s curve</source>
-        <translation>không có gì để chuyển đổi: không có đối tượng nào được chọn là hình học đã chiếu hoặc một đường cong của offset</translation>
     </message>
     <message>
         <source>nothing to convert: projected curves that stay use %1; convert them too</source>
@@ -86558,6 +89764,18 @@ Nội dung giấy phép: %2
     <message>
         <source>now a user parameter</source>
         <translation>hiện là tham số người dùng</translation>
+    </message>
+    <message>
+        <source>nozzle assignments</source>
+        <translation>các phép gán vòi phun</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: a plate is listed more than once</source>
+        <translation>nozzle_assignments[%1]: một bàn in được liệt kê nhiều hơn một lần</translation>
+    </message>
+    <message>
+        <source>nozzle_assignments[%1]: there is no print plate %2</source>
+        <translation>nozzle_assignments[%1]: không có bàn in %2</translation>
     </message>
     <message>
         <source>number out of range</source>
@@ -86674,10 +89892,6 @@ Nội dung giấy phép: %2
     <message>
         <source>occurrence %1 no longer places component %2</source>
         <translation>bản thể %1 không còn đặt thành phần %2 nữa</translation>
-    </message>
-    <message>
-        <source>occurrence %1: %2 is used more than once</source>
-        <translation>bản thể %1: %2 được sử dụng nhiều hơn một lần</translation>
     </message>
     <message>
         <source>occurrence %1: %2 would contain itself</source>
@@ -87016,6 +90230,14 @@ Nội dung giấy phép: %2
         <translation>một đầu của thành của nó được dịch chuyển khỏi mặt, điểm hoặc mặt phẳng được chọn và đầu kia từ đầu của cạnh của nó: không được dịch chuyển</translation>
     </message>
     <message>
+        <source>one end of the wing has a sharp trailing edge and the other does not: choose a sharp or a custom trailing edge for the wing</source>
+        <translation>một đầu của cánh có mép sau sắc còn đầu kia thì không: hãy chọn mép sau sắc hoặc tùy chỉnh cho cánh</translation>
+    </message>
+    <message>
+        <source>one face, edge or corner hits the floor first; pick only one</source>
+        <translation>chỉ một mặt, cạnh hoặc góc chạm sàn trước; hãy chọn một thôi</translation>
+    </message>
+    <message>
         <source>one flange on all its edges, each wall ending at the other&apos;s bend where they meet; corner relief: %1</source>
         <translation>một mép gấp trên tất cả các cạnh của nó, mỗi thành kết thúc ở chỗ uốn cong của thành kia nơi chúng gặp nhau; rãnh thoát: %1</translation>
     </message>
@@ -87076,6 +90298,10 @@ Nội dung giấy phép: %2
         <translation>một điểm chọn giữ nguyên bán kính hoặc đường kính của nó: chọn một cạnh hoặc mặt tròn, hoặc chọn hai điểm</translation>
     </message>
     <message>
+        <source>one piece of metal</source>
+        <translation>một khối kim loại liền</translation>
+    </message>
+    <message>
         <source>one positive weight per control point</source>
         <translation>một trọng lượng dương cho mỗi điểm điều khiển</translation>
     </message>
@@ -87096,6 +90322,10 @@ Nội dung giấy phép: %2
         <translation>một phía: góc thứ hai của nó không được sử dụng</translation>
     </message>
     <message>
+        <source>only %1 timeline entries are at position %2, not %3</source>
+        <translation>chỉ có %1 mục lịch sử dựng hình ở vị trí %2, không phải %3</translation>
+    </message>
+    <message>
         <source>only 3MF and STL files take the bodies as one part</source>
         <translation>chỉ tệp 3MF và STL mới nhận các thân dưới dạng một chi tiết</translation>
     </message>
@@ -87110,6 +90340,10 @@ Nội dung giấy phép: %2
     <message>
         <source>only PNG and JPEG images can be attached, and this one is %1</source>
         <translation>chỉ có thể đính kèm hình ảnh PNG và JPEG, và hình này là %1</translation>
+    </message>
+    <message>
+        <source>only a 6-series airfoil, such as 63-212, has a uniform load a=</source>
+        <translation>chỉ biên dạng cánh sê-ri 6, ví dụ 63-212, mới có tải đều a=</translation>
     </message>
     <message>
         <source>only a Bill of Materials, a Hole Table or a Bend Table has a format a template keeps</source>
@@ -87232,6 +90466,10 @@ Nội dung giấy phép: %2
         <translation>chỉ có độ dốc thoát khuôn từ đường phân khuôn mới phác thảo mặt ở phía bên kia</translation>
     </message>
     <message>
+        <source>only a drop study and a thermal study&apos;s temperatures and heat flux have times to show</source>
+        <translation>chỉ nghiên cứu rơi, cùng nhiệt độ và mật độ dòng nhiệt của nghiên cứu nhiệt, mới có thời điểm để hiển thị</translation>
+    </message>
+    <message>
         <source>only a feature control frame has a geometric tolerance</source>
         <translation>chỉ có khung điều khiển đặc trưng mới có dung sai hình học</translation>
     </message>
@@ -87262,6 +90500,10 @@ Nội dung giấy phép: %2
     <message>
         <source>only a helix is a helix curve</source>
         <translation>chỉ có đường xoắn ốc là một đường cong đường xoắn ốc</translation>
+    </message>
+    <message>
+        <source>only a hole callout writes the pitch circle and the angular spacing of its holes</source>
+        <translation>chỉ chú dẫn lỗ mới ghi vòng tròn chia và khoảng chia góc của các lỗ</translation>
     </message>
     <message>
         <source>only a horizontal or vertical dimension turns with its view</source>
@@ -87440,6 +90682,10 @@ Nội dung giấy phép: %2
         <translation>chỉ có tham chiếu của mặt hoặc cạnh được liên kết với nguồn của nó</translation>
     </message>
     <message>
+        <source>only a section or a detail view shows its zone in its label</source>
+        <translation>chỉ hình cắt hoặc hình trích mới hiện vùng trong nhãn của nó</translation>
+    </message>
+    <message>
         <source>only a section view has arrows on a cutting line</source>
         <translation>chỉ có hình cắt mới có mũi tên trên đường cắt</translation>
     </message>
@@ -87514,6 +90760,10 @@ Nội dung giấy phép: %2
     <message>
         <source>only a taper pipe thread (NPT, ISO 7-1) is tapered: leave out `taper`</source>
         <translation>chỉ ống côn ren (NPT, ISO 7-1) mới có hình côn: bỏ qua `taper`</translation>
+    </message>
+    <message>
+        <source>only a vibration study has a frequency, a phase or a motion to show</source>
+        <translation>chỉ nghiên cứu rung động mới có tần số, pha hoặc chuyển động để hiện</translation>
     </message>
     <message>
         <source>only a wall on both sides has thickness2</source>
@@ -87596,6 +90846,10 @@ Nội dung giấy phép: %2
         <translation>chỉ có thể chọn các đường cong của đường viền mặt mà phác thảo có được khi nó được tạo ra để giới hạn biên dạng</translation>
     </message>
     <message>
+        <source>only designs are saved in a MitCad Cloud project: another file stays on this computer</source>
+        <translation>chỉ thiết kế được lưu trong dự án MitCad Cloud: tệp khác vẫn ở trên máy tính này</translation>
+    </message>
+    <message>
         <source>only edges, faces and vertices of the assembly&apos;s bodies can be linked to the assembly; project this geometry with Link to Assembly off</source>
         <translation>chỉ có cạnh, mặt và đỉnh của cụm lắp&apos;s thân có thể được liên kết với cụm lắp; chiếu hình học này với Liên kết với cụm lắp tắt</translation>
     </message>
@@ -87666,6 +90920,10 @@ Nội dung giấy phép: %2
     <message>
         <source>only straight edges, circles and arcs are measured to where they cross</source>
         <translation>chỉ cạnh, đường tròn thẳng và cung tròn được đo đến nơi chúng giao nhau</translation>
+    </message>
+    <message>
+        <source>only straight teeth are read</source>
+        <translation>chỉ đọc được răng thẳng</translation>
     </message>
     <message>
         <source>only the body the tool divides</source>
@@ -87948,6 +91206,10 @@ Nội dung giấy phép: %2
         <translation>thừa ràng buộc: %1 không thể chứa tất cả</translation>
     </message>
     <message>
+        <source>overlaps without thread rings</source>
+        <translation>phần chồng nhau không có vòng ren</translation>
+    </message>
+    <message>
         <source>overlay %1 has no field %2 (it takes %3)</source>
         <translation>lớp phủ %1 không có trường %2 (nó chiếm %3)</translation>
     </message>
@@ -87994,6 +91256,10 @@ Nội dung giấy phép: %2
     <message>
         <source>override of occurrence %1</source>
         <translation>ghi đè bản thể %1</translation>
+    </message>
+    <message>
+        <source>p%1 belongs to airfoil %2</source>
+        <translation>p%1 thuộc về biên dạng cánh %2</translation>
     </message>
     <message>
         <source>p%1 cannot be merged with itself</source>
@@ -88112,6 +91378,10 @@ Nội dung giấy phép: %2
         <translation>p%1: một tọa độ không hữu hạn</translation>
     </message>
     <message>
+        <source>p&lt;number&gt;, c&lt;number&gt;:mid or a handle</source>
+        <translation>p&lt;number&gt;, c&lt;number&gt;:mid hoặc một tay cầm</translation>
+    </message>
+    <message>
         <source>package, effort and velocity are for URDF export (format urdf)</source>
         <translation>gói, nỗ lực và vận tốc dành cho xuất URDF (định dạng urdf)</translation>
     </message>
@@ -88222,6 +91492,10 @@ Nội dung giấy phép: %2
     <message>
         <source>parameter %1 is %2, in the design %3</source>
         <translation>tham số %1 là %2, trong thiết kế %3</translation>
+    </message>
+    <message>
+        <source>parameter %1 is a linked design&apos;s: change it in that design, then update the link</source>
+        <translation>tham số %1 thuộc một thiết kế liên kết: hãy thay đổi nó trong thiết kế đó, rồi cập nhật liên kết</translation>
     </message>
     <message>
         <source>parameter %1 is in the table twice</source>
@@ -88592,16 +91866,8 @@ Nội dung giấy phép: %2
         <translation>nhóm tỷ lệ mẫu</translation>
     </message>
     <message>
-        <source>pattern source ownership is inconsistent</source>
-        <translation>quyền sở hữu nguồn mẫu không nhất quán</translation>
-    </message>
-    <message>
         <source>pattern spacing</source>
         <translation>khoảng cách mẫu</translation>
-    </message>
-    <message>
-        <source>pattern target ownership is inconsistent</source>
-        <translation>quyền sở hữu mục tiêu mẫu không nhất quán</translation>
     </message>
     <message>
         <source>patterns among the features</source>
@@ -88754,6 +92020,10 @@ Nội dung giấy phép: %2
     <message>
         <source>pick the parts whose welds get symbols, or leave `picks` out for all</source>
         <translation>hãy chọn các chi tiết có mối hàn cần ký hiệu, hoặc bỏ `picks` để lấy tất cả</translation>
+    </message>
+    <message>
+        <source>pick the place the ball hits</source>
+        <translation>hãy chọn chỗ viên bi đập vào</translation>
     </message>
     <message>
         <source>pick the sketch lines the members go along</source>
@@ -89236,6 +92506,14 @@ Nội dung giấy phép: %2
         <translation>print_textures dành cho tệp 3MF và STL</translation>
     </message>
     <message>
+        <source>printed or molded plastic</source>
+        <translation>nhựa in hoặc đúc</translation>
+    </message>
+    <message>
+        <source>printed rubber (%1) is calculated as solid: its infill, walls and layers are not in this study</source>
+        <translation>cao su in (%1) được tính như khối đặc: phần lấp đầy, thành và lớp của nó không có trong nghiên cứu này</translation>
+    </message>
+    <message>
         <source>printer picas</source>
         <translation>pica máy in</translation>
     </message>
@@ -89356,16 +92634,16 @@ Nội dung giấy phép: %2
         <translation>được chiếu theo một hướng dọc theo hướng, các đường cong không gặp mặt hoặc thân: chiếu theo hướng khác, hoặc cả hai cách</translation>
     </message>
     <message>
-        <source>projected onto the faces or bodies, the curves fall in %1 separate pieces: it must be one curve; project one way only where the direction meets the faces twice, or pick only the faces the curve should lie on</source>
-        <translation>được chiếu lên mặt hoặc thân, các đường cong rơi thành %1 mảnh riêng biệt: nó phải là một đường cong; chỉ chiếu theo một hướng khi hướng gặp mặt hai lần, hoặc chỉ chọn mặt mà đường cong nên nằm trên đó</translation>
-    </message>
-    <message>
         <source>projected onto the faces or bodies, the curves give a curve that branches: it must be one curve without forks; pick fewer curves or faces</source>
         <translation>được chiếu lên mặt hoặc thân, các đường cong tạo thành một đường cong phân nhánh: nó phải là một đường cong không có nhánh; chọn ít đường cong hơn hoặc mặt</translation>
     </message>
     <message>
         <source>projected or intersected geometry cannot go into a block: use Convert to Unlinked Sketch Geometry first</source>
         <translation>không thể đưa hình học được chiếu hoặc lấy giao vào khối vẽ: trước tiên hãy dùng Chuyển thành hình học phác thảo độc lập</translation>
+    </message>
+    <message>
+        <source>projected with the link off, their sources not kept: %1</source>
+        <translation>được chiếu khi liên kết tắt, không giữ lại nguồn: %1</translation>
     </message>
     <message>
         <source>projection must be perspective or orthographic</source>
@@ -89422,6 +92700,14 @@ Nội dung giấy phép: %2
     <message>
         <source>projection: an index, an entity of the projection (&quot;c4&quot;) or its source&apos;s name</source>
         <translation>phép chiếu: một chỉ mục, một đối tượng của phép chiếu (&quot;c4&quot;) hoặc tên nguồn của nó</translation>
+    </message>
+    <message>
+        <source>projections linked to the assembly stay where they are and no longer update from it</source>
+        <translation>các hình chiếu liên kết với cụm lắp ở nguyên vị trí và không còn cập nhật theo cụm lắp</translation>
+    </message>
+    <message>
+        <source>projections with Projection Link off no longer remember their sources</source>
+        <translation>các hình chiếu có Liên kết hình chiếu tắt không còn nhớ nguồn của chúng</translation>
     </message>
     <message>
         <source>projections[%1]: no entities</source>
@@ -89870,10 +93156,6 @@ Nội dung giấy phép: %2
         <translation>việc xóa vòng cạnh sẽ để lại mặt có ít hơn ba góc</translation>
     </message>
     <message>
-        <source>rename: %1 lost its parameter</source>
-        <translation>đổi tên: %1 đã mất tham số của nó</translation>
-    </message>
-    <message>
         <source>rename_body takes a name or a formula, not both</source>
         <translation>rename_body lấy một tên hoặc một công thức, không phải cả hai</translation>
     </message>
@@ -90022,10 +93304,6 @@ Nội dung giấy phép: %2
         <translation>tin nhắn được giữ lại</translation>
     </message>
     <message>
-        <source>retarget: %1 lost its parameter</source>
-        <translation>nhắm mục tiêu lại: %1 mất tham số của nó</translation>
-    </message>
-    <message>
         <source>retry on state %1 (%2): kept %3; replaced %4; %5</source>
         <translation>thử lại ở trạng thái %1 (%2): giữ lại %3; thay thế %4; %5</translation>
     </message>
@@ -90154,6 +93432,10 @@ Nội dung giấy phép: %2
         <translation>cạnh xẻ %1: mặt %2 không bắt đầu từ cạnh này</translation>
     </message>
     <message>
+        <source>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration or three_sigma_acceleration</source>
+        <translation>rms_stress, three_sigma_stress, rms_displacement, three_sigma_displacement, rms_acceleration hoặc three_sigma_acceleration</translation>
+    </message>
+    <message>
         <source>rollback could not finish: %1; recovery files remain in %2</source>
         <translation>không thể hoàn thành cuộn lại: %1; các tệp khôi phục vẫn còn trong %2</translation>
     </message>
@@ -90184,6 +93466,10 @@ Nội dung giấy phép: %2
     <message>
         <source>root component name: %1</source>
         <translation>tên thành phần gốc: %1</translation>
+    </message>
+    <message>
+        <source>root profile: %1</source>
+        <translation>biên dạng gốc: %1</translation>
     </message>
     <message>
         <source>rot_spl_sur without a profile</source>
@@ -90244,6 +93530,14 @@ Nội dung giấy phép: %2
     <message>
         <source>rows %1 have the same %2 %3: lookups find the first</source>
         <translation>hàng %1 có cùng %2 %3: tra cứu tìm thấy cái đầu tiên</translation>
+    </message>
+    <message>
+        <source>rubber (%1) is calculated by its stiffness at a small stretch: the results hold only where it stretches by a few percent; a nonlinear study follows its law</source>
+        <translation>cao su (%1) được tính theo độ cứng ở độ giãn nhỏ: kết quả chỉ đúng ở chỗ nó giãn vài phần trăm; nghiên cứu phi tuyến theo mô hình của nó</translation>
+    </message>
+    <message>
+        <source>rubber_law: %1 is no law: neo_hookean, mooney_rivlin or yeoh</source>
+        <translation>rubber_law: %1 không phải là mô hình: neo_hookean, mooney_rivlin hoặc yeoh</translation>
     </message>
     <message>
         <source>rule %1 has no name</source>
@@ -90408,6 +93702,10 @@ Nội dung giấy phép: %2
     <message>
         <source>second guide rail: %1</source>
         <translation>đường dẫn hướng thứ hai: %1</translation>
+    </message>
+    <message>
+        <source>second leg</source>
+        <translation>cạnh mối hàn thứ hai</translation>
     </message>
     <message>
         <source>second moments</source>
@@ -90650,8 +93948,16 @@ Nội dung giấy phép: %2
         <translation>chọn một cài đặt sẵn cho mỗi vật liệu, máy in và vòi phun</translation>
     </message>
     <message>
+        <source>select the curves of the flange profile</source>
+        <translation>chọn các đường cong của biên dạng mép gấp</translation>
+    </message>
+    <message>
         <source>select the edges of the profile</source>
         <translation>chọn cạnh của biên dạng</translation>
+    </message>
+    <message>
+        <source>select the edges the flange runs along</source>
+        <translation>chọn các cạnh mà mép gấp chạy dọc theo</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -90790,6 +94096,14 @@ Nội dung giấy phép: %2
         <translation>góc giữa hai trục</translation>
     </message>
     <message>
+        <source>shaft keyway</source>
+        <translation>rãnh then trục</translation>
+    </message>
+    <message>
+        <source>shaft spline</source>
+        <translation>then hoa trục</translation>
+    </message>
+    <message>
         <source>shape %1 is null</source>
         <translation>hình dạng %1 là null</translation>
     </message>
@@ -90840,10 +94154,6 @@ Nội dung giấy phép: %2
     <message>
         <source>sheet Fold</source>
         <translation>gấp tấm</translation>
-    </message>
-    <message>
-        <source>sheet Fold requires a straight sketch line</source>
-        <translation>tấm Gấp yêu cầu một đoạn thẳng phác thảo thẳng</translation>
     </message>
     <message>
         <source>sheet Refold</source>
@@ -91610,6 +94920,10 @@ Nội dung giấy phép: %2
         <translation>các khối đặc là</translation>
     </message>
     <message>
+        <source>solids of given faces</source>
+        <translation>khối đặc từ các mặt đã cho</translation>
+    </message>
+    <message>
         <source>solved within the geometric tolerance: points up to %1 mm from the file&apos;s</source>
         <translation>được giải quyết trong dung sai hình học: các điểm lên đến %1 mm từ tệp</translation>
     </message>
@@ -91624,6 +94938,10 @@ Nội dung giấy phép: %2
     <message>
         <source>some faces or sketch profiles of support regions are no longer on their bodies, so the slicer does not get their marks</source>
         <translation>một số mặt hoặc biên dạng phác thảo của các vùng hỗ trợ không còn nằm trên thân của chúng nữa, do đó phần mềm cắt lớp không nhận được dấu hiệu của chúng</translation>
+    </message>
+    <message>
+        <source>some of its bodies were not read: %1</source>
+        <translation>một số thân của nó không được đọc: %1</translation>
     </message>
     <message>
         <source>someone else is editing it</source>
@@ -91710,12 +95028,20 @@ Nội dung giấy phép: %2
         <translation>tiếp tuyến cuối đường cong nội suy cần các nút được kẹp</translation>
     </message>
     <message>
+        <source>spline handles</source>
+        <translation>các tay cầm đường cong nội suy</translation>
+    </message>
+    <message>
         <source>spline has neither a valid control polygon nor fit points</source>
         <translation>đường cong nội suy không có đa giác điều khiển hợp lệ cũng như điểm nội suy</translation>
     </message>
     <message>
         <source>spline weights do not match its control points</source>
         <translation>trọng lượng của đường cong nội suy không khớp với điểm điều khiển của nó</translation>
+    </message>
+    <message>
+        <source>splines made by Convert to Curve no longer follow their original curves</source>
+        <translation>các đường cong nội suy được tạo bằng Chuyển thành đường cong không còn bám theo các đường cong gốc của chúng</translation>
     </message>
     <message>
         <source>splines saved in a form the geometry kernel cannot build, so that they were not shown and bounded no profile, are now in the form it builds, with the same shape; %1</source>
@@ -91994,6 +95320,10 @@ Nội dung giấy phép: %2
         <translation>tấm kiểu không được đọc: kiểu được cung cấp trong thuộc tính kiểu là</translation>
     </message>
     <message>
+        <source>sub-assemblies nest too deep: its components are left out</source>
+        <translation>các cụm lắp con lồng nhau quá sâu: các thành phần của nó bị bỏ qua</translation>
+    </message>
+    <message>
         <source>sub-assemblies nest too deep: the deepest are left out</source>
         <translation>các cụm lắp con lồng nhau quá sâu: những cụm sâu nhất bị bỏ qua</translation>
     </message>
@@ -92038,8 +95368,32 @@ Nội dung giấy phép: %2
         <translation>suppliers[%1]: URL %2 không phải là địa chỉ https://</translation>
     </message>
     <message>
+        <source>support %1 gives; an impact takes supports that hold</source>
+        <translation>gối đỡ %1 bị nhún; va chạm chỉ nhận gối đỡ giữ chặt</translation>
+    </message>
+    <message>
+        <source>support %1 moves the bodies; an impact takes supports that hold them where they are</source>
+        <translation>gối đỡ %1 làm các thân di chuyển; va chạm chỉ nhận gối đỡ giữ chúng tại chỗ</translation>
+    </message>
+    <message>
+        <source>support %1: a body that is held does not fall; delete the support, or strike the bodies with a ball</source>
+        <translation>gối đỡ %1: một thân bị giữ thì không rơi; hãy xóa gối đỡ hoặc cho viên bi đập vào các thân</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that gives; hold the faces instead</source>
+        <translation>gối đỡ %1: nghiên cứu rơi không nhận gối đỡ bị nhún; thay vào đó, hãy giữ các mặt</translation>
+    </message>
+    <message>
+        <source>support %1: a drop study takes no support that moves the bodies; set its displacements to 0</source>
+        <translation>gối đỡ %1: nghiên cứu rơi không nhận gối đỡ làm các thân di chuyển; hãy đặt chuyển vị của nó bằng 0</translation>
+    </message>
+    <message>
         <source>support %1: its axis is not the axis of its faces; edit it and pick the axis again</source>
         <translation>gối đỡ %1: trục của nó không phải là trục của các mặt của nó; hãy chỉnh sửa gối đỡ và chọn lại trục</translation>
+    </message>
+    <message>
+        <source>support %1: its displacement is steady and is taken as zero</source>
+        <translation>gối đỡ %1: chuyển vị của nó không đổi và được coi là bằng không</translation>
     </message>
     <message>
         <source>suppress when: %1</source>
@@ -92866,6 +96220,10 @@ Nội dung giấy phép: %2
         <translation>mối nối %1 của %2 và %3: các thanh kết cấu không chạm vào nhau dọc theo cạnh nào, vì vậy không thể đặt mối hàn</translation>
     </message>
     <message>
+        <source>the %1 law takes the constants %2</source>
+        <translation>mô hình %1 nhận các hằng số %2</translation>
+    </message>
+    <message>
         <source>the %1 library has a %2 %3</source>
         <translation>thư viện %1 có %2 %3</translation>
     </message>
@@ -92884,6 +96242,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the %1 library has no %2 %3</source>
         <translation>thư viện %1 không có %2 %3</translation>
+    </message>
+    <message>
+        <source>the %1 library has no material %2</source>
+        <translation>thư viện %1 không có vật liệu %2</translation>
     </message>
     <message>
         <source>the %1 library has no profile</source>
@@ -93146,6 +96508,18 @@ Nội dung giấy phép: %2
         <translation>tệp nén .ifczip: %1</translation>
     </message>
     <message>
+        <source>the 2D drafting %1 refers to is missing from the project&apos;s store or damaged</source>
+        <translation>phần vẽ 2D mà %1 tham chiếu bị thiếu trong kho lưu trữ của dự án hoặc bị hỏng</translation>
+    </message>
+    <message>
+        <source>the 2D drafting a saved version of %1 refers to is missing from its history or damaged</source>
+        <translation>phần vẽ 2D mà một phiên bản đã lưu của %1 tham chiếu bị thiếu trong lịch sử của nó hoặc bị hỏng</translation>
+    </message>
+    <message>
+        <source>the 2D drafting the design refers to is missing or damaged</source>
+        <translation>phần vẽ 2D mà thiết kế tham chiếu bị thiếu hoặc bị hỏng</translation>
+    </message>
+    <message>
         <source>the 3D curve %1 came in as several curves</source>
         <translation>đường cong 3D %1 được đưa vào dưới dạng nhiều đường cong</translation>
     </message>
@@ -93170,6 +96544,10 @@ Nội dung giấy phép: %2
         <translation>phác thảo 3D không được giải quyết</translation>
     </message>
     <message>
+        <source>the 3D sketch has no result to freeze</source>
+        <translation>phác thảo 3D không có kết quả để cố định</translation>
+    </message>
+    <message>
         <source>the 3D sketch was not evaluated</source>
         <translation>phác thảo 3D không được đánh giá</translation>
     </message>
@@ -93192,6 +96570,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the 3a D curve did not come in</source>
         <translation>đường cong 3a D không được đưa vào</translation>
+    </message>
+    <message>
+        <source>the 6-series airfoils are the families 63, 64, 65 and 66, such as 63-212</source>
+        <translation>các biên dạng cánh sê-ri 6 là các họ 63, 64, 65 và 66, ví dụ 63-212</translation>
+    </message>
+    <message>
+        <source>the 6A-series airfoils are the families 63A, 64A and 65A, such as 63A409</source>
+        <translation>các biên dạng cánh sê-ri 6A là các họ 63A, 64A và 65A, ví dụ 63A409</translation>
     </message>
     <message>
         <source>the B-rep data %1 refers to is missing from the project&apos;s store</source>
@@ -93774,6 +97160,14 @@ Nội dung giấy phép: %2
         <translation>Rho của một đường cônic của đường đi tuân theo một tham số: trước tiên hãy cho nó một giá trị đơn giản</translation>
     </message>
     <message>
+        <source>the SVG drawing&apos;s use elements repeat too much to be read</source>
+        <translation>các phần tử use của bản vẽ SVG lặp lại quá nhiều nên không thể đọc được</translation>
+    </message>
+    <message>
+        <source>the Shore A hardness must be from %1 to %2 for the estimate</source>
+        <translation>độ cứng Shore A phải từ %1 đến %2 để ước tính</translation>
+    </message>
+    <message>
         <source>the SubD has no faces</source>
         <translation>SubD không có mặt</translation>
     </message>
@@ -94014,6 +97408,54 @@ Nội dung giấy phép: %2
         <translation>vòng lăn đỉnh răng quá nhỏ để chạm tới đỉnh răng: đường kính của nó phải lớn hơn %1 mm, nhận được %2</translation>
     </message>
     <message>
+        <source>the air&apos;s temperature must be above absolute zero</source>
+        <translation>nhiệt độ không khí phải trên độ không tuyệt đối</translation>
+    </message>
+    <message>
+        <source>the airfoil</source>
+        <translation>biên dạng cánh</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold</source>
+        <translation>biên dạng cánh không thể thỏa mãn</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with fixed geometry</source>
+        <translation>biên dạng cánh không thể thỏa mãn với hình học cố định</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with other constraints of the sketch (in conflict: %1)</source>
+        <translation>biên dạng cánh không thể thỏa mãn cùng các ràng buộc khác của phác thảo (xung đột: %1)</translation>
+    </message>
+    <message>
+        <source>the airfoil can&apos;t hold with projected geometry</source>
+        <translation>biên dạng cánh không thể thỏa mãn với hình học đã chiếu</translation>
+    </message>
+    <message>
+        <source>the airfoil file has more than %1 points: leave some out</source>
+        <translation>tệp biên dạng cánh có nhiều hơn %1 điểm: hãy bỏ bớt một số điểm</translation>
+    </message>
+    <message>
+        <source>the airfoil is no longer in the sketch</source>
+        <translation>biên dạng cánh không còn trong phác thảo</translation>
+    </message>
+    <message>
+        <source>the airfoil is ordinary sketch geometry now and no longer follows its values</source>
+        <translation>biên dạng cánh giờ là hình học phác thảo thông thường và không còn thay đổi theo các giá trị của nó</translation>
+    </message>
+    <message>
+        <source>the airfoil section bends too sharply to be drawn within its tolerance: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>tiết diện biên dạng cánh uốn quá gấp để vẽ trong dung sai của nó: hãy giảm độ vồng hoặc chiều dày, hoặc dời độ vồng lớn nhất ra xa các mép</translation>
+    </message>
+    <message>
+        <source>the airfoil section crosses itself: use less camber or thickness, or move the greatest camber away from the edges</source>
+        <translation>tiết diện biên dạng cánh tự cắt: hãy giảm độ vồng hoặc chiều dày, hoặc dời độ vồng lớn nhất ra xa các mép</translation>
+    </message>
+    <message>
+        <source>the airfoil would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
+        <translation>biên dạng cánh sẽ ràng buộc thừa phác thảo: nó không loại bỏ bậc tự do nào, các ràng buộc khác đã cố định mọi thứ mà nó ràng buộc</translation>
+    </message>
+    <message>
         <source>the align&apos;s motion was not decoded</source>
         <translation>chuyển động của sự căn chỉnh không được giải mã</translation>
     </message>
@@ -94238,8 +97680,16 @@ Nội dung giấy phép: %2
         <translation>cụm lắp xung quanh %1 trong %2</translation>
     </message>
     <message>
+        <source>the assembly contains itself: left out inside itself</source>
+        <translation>cụm lắp chứa chính nó: bị bỏ qua bên trong chính nó</translation>
+    </message>
+    <message>
         <source>the assembly has other components where the projected geometry was, so it may be another assembly&apos;s geometry</source>
         <translation>cụm lắp có các thành phần khác ở vị trí của hình học đã chiếu, vì vậy nó có thể là hình học của một cụm lắp khác</translation>
+    </message>
+    <message>
+        <source>the assembly holds no components: nothing to import</source>
+        <translation>cụm lắp không có thành phần nào: không có gì để nhập</translation>
     </message>
     <message>
         <source>the assembly holds no instances: nothing to import</source>
@@ -94268,6 +97718,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the assembly&apos;s file is outside this design&apos;s project, so a projection cannot link to it: keep both in one project, or project with Link to Assembly off</source>
         <translation>tệp của cụm lắp nằm ngoài dự án thiết kế này, do đó hình chiếu không thể liên kết với nó: giữ cả hai trong một dự án hoặc dự án với Liên kết với cụm lắp tắt</translation>
+    </message>
+    <message>
+        <source>the assembly&apos;s own features, which change its components&apos; shapes, were not brought in: the components came in as their own files have them</source>
+        <translation>các đặc trưng riêng của cụm lắp, vốn thay đổi hình dạng các thành phần của nó, không được nhập: các thành phần được nhập đúng như trong tệp riêng của chúng</translation>
     </message>
     <message>
         <source>the author is empty</source>
@@ -94434,6 +97888,42 @@ Nội dung giấy phép: %2
         <translation>khe hở cạnh răng không được âm</translation>
     </message>
     <message>
+        <source>the ball</source>
+        <translation>viên bi</translation>
+    </message>
+    <message>
+        <source>the ball does not move</source>
+        <translation>viên bi không chuyển động</translation>
+    </message>
+    <message>
+        <source>the ball flies past the bodies, or between the mesh&apos;s nodes: point it at a body, or make the elements smaller where it hits</source>
+        <translation>viên bi bay qua các thân hoặc lọt giữa các nút lưới: hãy hướng nó vào một thân hoặc làm các phần tử nhỏ hơn ở chỗ nó đập vào</translation>
+    </message>
+    <message>
+        <source>the ball has no direction to fly in</source>
+        <translation>viên bi không có hướng bay</translation>
+    </message>
+    <message>
+        <source>the ball has no speed: give it one, or the height it falls from</source>
+        <translation>viên bi không có vận tốc: hãy cho vận tốc hoặc độ cao mà nó rơi xuống</translation>
+    </message>
+    <message>
+        <source>the ball hits one face, edge or corner; pick only one</source>
+        <translation>viên bi đập vào một mặt, cạnh hoặc góc; hãy chọn một thôi</translation>
+    </message>
+    <message>
+        <source>the ball needs a mass and a diameter above 0</source>
+        <translation>viên bi cần khối lượng và đường kính lớn hơn 0</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s diameter must be above 0</source>
+        <translation>đường kính viên bi phải lớn hơn 0</translation>
+    </message>
+    <message>
+        <source>the ball&apos;s mass must be above 0</source>
+        <translation>khối lượng viên bi phải lớn hơn 0</translation>
+    </message>
+    <message>
         <source>the ball&apos;s radius</source>
         <translation>bán kính của đầu cầu</translation>
     </message>
@@ -94590,6 +98080,10 @@ Nội dung giấy phép: %2
         <translation>nếp uốn giữa chúng</translation>
     </message>
     <message>
+        <source>the bend board&apos;s amount must be from 0 to 100, got %1</source>
+        <translation>lượng của uốn ván phải từ 0 đến 100, nhận được %1</translation>
+    </message>
+    <message>
         <source>the bend does not lie between two flat walls (it follows another bend at once): it cannot be replaced by bump bends</source>
         <translation>nếp uốn không nằm giữa hai thành phẳng (nó nối ngay sau một nếp uốn khác): không thể thay nó bằng các nếp uốn từng bước</translation>
     </message>
@@ -94730,6 +98224,10 @@ Nội dung giấy phép: %2
         <translation>chiều rộng của nếp uốn</translation>
     </message>
     <message>
+        <source>the bend_board query needs the feature&apos;s uid</source>
+        <translation>truy vấn bend_board cần uid của đặc trưng</translation>
+    </message>
+    <message>
         <source>the bending of faces</source>
         <translation>độ uốn của mặt</translation>
     </message>
@@ -94760,6 +98258,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the bends turn over different angles about their axis</source>
         <translation>các đường uốn cong xoay quanh trục của chúng ở các góc khác nhau</translation>
+    </message>
+    <message>
+        <source>the bent board does not come out as one solid</source>
+        <translation>tấm ván đã uốn không tạo thành một khối đặc duy nhất</translation>
     </message>
     <message>
         <source>the best fit stopped after %1 iterations before it settled; the mesh may lie a little off</source>
@@ -94970,6 +98472,18 @@ Nội dung giấy phép: %2
         <translation>khối sẽ không có hình học: hãy xóa thể hiện thay vì</translation>
     </message>
     <message>
+        <source>the board</source>
+        <translation>tấm ván</translation>
+    </message>
+    <message>
+        <source>the board before it was flattened is not known</source>
+        <translation>không biết tấm ván trước khi được trải phẳng</translation>
+    </message>
+    <message>
+        <source>the board before its bend is not known</source>
+        <translation>không biết tấm ván trước khi được uốn</translation>
+    </message>
+    <message>
         <source>the board can rise at most %1 mm</source>
         <translation>tấm ván có thể nâng lên tối đa %1 mm</translation>
     </message>
@@ -94998,12 +98512,32 @@ Nội dung giấy phép: %2
         <translation>tấm ván dài hơn %1 mm so với chiều rộng và chiều cao cần thiết này</translation>
     </message>
     <message>
+        <source>the board is %1 mm thick %2 mm from the end, more than before it was bent: Kerf Cuts needs a straight stretch of it</source>
+        <translation>tấm ván dày %1 mm tại vị trí cách đầu tấm %2 mm, dày hơn trước khi được uốn: Rãnh cắt cần một đoạn thẳng của tấm ván</translation>
+    </message>
+    <message>
         <source>the board is %1 mm thick under the kerf %2 mm from the end, not %3 mm: Kerf Cuts needs a board of one thickness</source>
         <translation>tấm dày %1 mm tại rãnh cách đầu tấm %2 mm, không phải %3 mm: Rãnh cắt cần tấm có một chiều dày duy nhất</translation>
     </message>
     <message>
+        <source>the board is cut through under a kerf of %1: flat, it would fall apart</source>
+        <translation>tấm ván bị cắt xuyên dưới một rãnh cắt của %1: khi phẳng, nó sẽ rời ra</translation>
+    </message>
+    <message>
         <source>the board is too short for this width and height: it must be at least %1 mm long</source>
         <translation>tấm ván quá ngắn so với chiều rộng và chiều cao này: nó phải dài ít nhất %1 mm</translation>
+    </message>
+    <message>
+        <source>the board is too short to wind %1 mm high</source>
+        <translation>tấm ván quá ngắn để xoắn lên cao %1 mm</translation>
+    </message>
+    <message>
+        <source>the board is wider than the helix&apos;s circumference (%1 mm): a helix this tight cannot pass one turn</source>
+        <translation>tấm ván rộng hơn chu vi của đường xoắn ốc (%1 mm): đường xoắn ốc chặt như vậy không thể vượt quá một vòng</translation>
+    </message>
+    <message>
+        <source>the board was changed after %1: the kerfs no longer divide it</source>
+        <translation>tấm ván đã bị thay đổi sau %1: các rãnh cắt không còn chia nó</translation>
     </message>
     <message>
         <source>the board&apos;s %1: %2</source>
@@ -95014,12 +98548,20 @@ Nội dung giấy phép: %2
         <translation>tệp dự án của bảng không thể đọc được, vì vậy các biến văn bản mà nó cung cấp không được đưa vào</translation>
     </message>
     <message>
+        <source>the board&apos;s split at a kerf could not be made</source>
+        <translation>không thể tách tấm ván tại một rãnh cắt</translation>
+    </message>
+    <message>
         <source>the board&apos;s thickness</source>
         <translation>chiều dày của tấm ván</translation>
     </message>
     <message>
         <source>the board&apos;s thickness cannot be measured from the face</source>
         <translation>chiều dày của tấm ván không thể đo được từ mặt</translation>
+    </message>
+    <message>
+        <source>the board&apos;s width</source>
+        <translation>chiều rộng của tấm ván</translation>
     </message>
     <message>
         <source>the bodies</source>
@@ -95050,6 +98592,10 @@ Nội dung giấy phép: %2
         <translation>thân không phải là trạng thái</translation>
     </message>
     <message>
+        <source>the bodies are of modeler version %1, which this import does not read</source>
+        <translation>các thân thuộc phiên bản nhân mô hình %1, chức năng nhập này không đọc được</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>thân đã được lưu trữ</translation>
     </message>
@@ -95072,6 +98618,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the bodies changed</source>
         <translation>thân đã thay đổi</translation>
+    </message>
+    <message>
+        <source>the bodies fall on a hard floor</source>
+        <translation>các thân rơi xuống sàn cứng</translation>
     </message>
     <message>
         <source>the bodies have %1 faces, more than the %2 the trace cuts</source>
@@ -95140,6 +98690,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the bodies&apos; occurrence</source>
         <translation>bản thể của các thân</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; speeds must be numbers</source>
+        <translation>vận tốc của các thân phải là số</translation>
     </message>
     <message>
         <source>the bodies&apos; triangles: %1</source>
@@ -95650,6 +99204,10 @@ Nội dung giấy phép: %2
         <translation>không thể giải quyết kiểm tra bot</translation>
     </message>
     <message>
+        <source>the bottom diameter must be greater than zero</source>
+        <translation>đường kính đáy phải lớn hơn không</translation>
+    </message>
+    <message>
         <source>the bottom&apos;s groove must be above the bottom edge</source>
         <translation>rãnh đáy phải nằm trên cạnh đáy</translation>
     </message>
@@ -95724,6 +99282,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the boundary of a set of faces</source>
         <translation>biên của một tập mặt</translation>
+    </message>
+    <message>
+        <source>the boundary of a side does not close</source>
+        <translation>ranh giới của một bên không khép kín</translation>
     </message>
     <message>
         <source>the boundary of the picked faces could not be measured</source>
@@ -95942,6 +99504,14 @@ Nội dung giấy phép: %2
         <translation>các loại tích hợp là của MitCad và không thể thay đổi: lưu bản sao vào thư viện của người dùng hoặc dự án</translation>
     </message>
     <message>
+        <source>the bulk modulus must be greater than zero</source>
+        <translation>mô đun khối phải lớn hơn không</translation>
+    </message>
+    <message>
+        <source>the bulk modulus of %1 must be larger than its shear modulus: a rubber keeps its volume</source>
+        <translation>mô đun khối của %1 phải lớn hơn mô đun trượt của nó: cao su giữ nguyên thể tích</translation>
+    </message>
+    <message>
         <source>the bump bends do not meet the wall after the bend where it lies: the bend&apos;s walls do not stand as its angle and radius place them</source>
         <translation>các nếp uốn từng bước không gặp thành phía sau nếp uốn tại vị trí của nó: các thành của nếp uốn không đứng đúng theo góc và bán kính của nó</translation>
     </message>
@@ -96016,6 +99586,26 @@ Nội dung giấy phép: %2
     <message>
         <source>the cam&apos;s sketch %1 did not come in</source>
         <translation>cam phác thảo %1 không đi vào</translation>
+    </message>
+    <message>
+        <source>the camber of an airfoil must be from 0 % to 50 % of the chord: write 2 % or 0.02 for two percent</source>
+        <translation>độ vồng của biên dạng cánh phải từ 0 % đến 50 % dây cung: hãy viết 2 % hoặc 0.02 cho hai phần trăm</translation>
+    </message>
+    <message>
+        <source>the camber position of a cambered airfoil must be from 1 % to 99 % of the chord: write 40 % or 0.4 for forty percent</source>
+        <translation>vị trí độ vồng của biên dạng cánh có độ vồng phải từ 1 % đến 99 % dây cung: hãy viết 40 % hoặc 0.4 cho bốn mươi phần trăm</translation>
+    </message>
+    <message>
+        <source>the camber position of a five-digit airfoil must be from 5 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>vị trí độ vồng của biên dạng cánh năm chữ số phải từ 5 % đến 25 % dây cung: hãy viết 15 % hoặc 0.15 cho mười lăm phần trăm</translation>
+    </message>
+    <message>
+        <source>the camber position of a reflexed five-digit airfoil must be from 10 % to 25 % of the chord: write 15 % or 0.15 for fifteen percent</source>
+        <translation>vị trí độ vồng của biên dạng cánh năm chữ số vồng ngược phải từ 10 % đến 25 % dây cung: hãy viết 15 % hoặc 0.15 cho mười lăm phần trăm</translation>
+    </message>
+    <message>
+        <source>the camber position of an airfoil must be a finite number</source>
+        <translation>vị trí độ vồng của biên dạng cánh phải là một số hữu hạn</translation>
     </message>
     <message>
         <source>the camera&apos;s up lies along its line of sight</source>
@@ -96148,6 +99738,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the center must be finite, got %1</source>
         <translation>tâm phải hữu hạn, có %1</translation>
+    </message>
+    <message>
+        <source>the center of a circle or an arc drawn in the view is a point a linear or an ordinate dimension measures from</source>
+        <translation>tâm của đường tròn hoặc cung vẽ trong hình chiếu là một điểm mà kích thước tuyến tính hoặc tọa độ đo từ đó</translation>
     </message>
     <message>
         <source>the center of a pattern cannot be patterned</source>
@@ -96342,6 +99936,18 @@ Nội dung giấy phép: %2
         <translation>ổ đĩa đã thay đổi bỏ sót một phần mà các đặc trưng khác sử dụng: %1</translation>
     </message>
     <message>
+        <source>the changes do not begin with the current mark</source>
+        <translation>các thay đổi không bắt đầu bằng dấu mốc hiện tại</translation>
+    </message>
+    <message>
+        <source>the changes do not begin with their marks</source>
+        <translation>các thay đổi không bắt đầu bằng các dấu mốc của chúng</translation>
+    </message>
+    <message>
+        <source>the changes made to %1 since %2 cannot be told apart</source>
+        <translation>không thể phân biệt các thay đổi của %1 kể từ %2</translation>
+    </message>
+    <message>
         <source>the character spacing of a text must be more than -100 %</source>
         <translation>khoảng cách ký tự của văn bản phải lớn hơn -100%</translation>
     </message>
@@ -96350,8 +99956,16 @@ Nội dung giấy phép: %2
         <translation>kiểm tra hình học của thân</translation>
     </message>
     <message>
+        <source>the chord is not a construction line</source>
+        <translation>dây cung không phải là đường dựng hình</translation>
+    </message>
+    <message>
         <source>the chord length must be greater than zero, got %1</source>
         <translation>chiều dài dây cung phải lớn hơn không, nhận được %1</translation>
+    </message>
+    <message>
+        <source>the chord length of an airfoil must be greater than zero</source>
+        <translation>chiều dài dây cung của biên dạng cánh phải lớn hơn không</translation>
     </message>
     <message>
         <source>the chord tolerance must be positive, got %1</source>
@@ -96462,6 +100076,10 @@ Nội dung giấy phép: %2
         <translation>đường tròn nằm trên tâm của mẫu tâm của nó</translation>
     </message>
     <message>
+        <source>the circle or arc drawn in the view is gone</source>
+        <translation>đường tròn hoặc cung vẽ trong hình chiếu đã biến mất</translation>
+    </message>
+    <message>
         <source>the circle&apos;s geometry is missing</source>
         <translation>hình học của đường tròn bị thiếu</translation>
     </message>
@@ -96548,6 +100166,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the code&apos;s content is empty</source>
         <translation>nội dung của mã trống</translation>
+    </message>
+    <message>
+        <source>the coefficient of friction must not be negative</source>
+        <translation>hệ số ma sát không được âm</translation>
     </message>
     <message>
         <source>the coil&apos;s %1 must be an angle of zero or more</source>
@@ -96802,6 +100424,18 @@ Nội dung giấy phép: %2
         <translation>thành phần không được đặt trong thiết kế, do đó các thành phần trong đó không có vị trí để làm phẳng</translation>
     </message>
     <message>
+        <source>the component it mates with has no such keyway: pick the shaft&apos;s keyway</source>
+        <translation>thành phần mà nó ăn khớp không có rãnh then như vậy: hãy chọn rãnh then của trục</translation>
+    </message>
+    <message>
+        <source>the component it mates with has no such spline: pick the shaft&apos;s spline</source>
+        <translation>thành phần mà nó ăn khớp không có then hoa như vậy: hãy chọn then hoa của trục</translation>
+    </message>
+    <message>
+        <source>the component its area was drawn in is gone; pick the area again</source>
+        <translation>thành phần mà vùng của nó được vẽ trong đó đã biến mất; hãy chọn lại vùng</translation>
+    </message>
+    <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>bản thân thành phần không phải là bản thể, nó có thể di chuyển</translation>
     </message>
@@ -96836,6 +100470,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>không tìm thấy tường của thành phần tại lỗ %1: cung cấp chiều dài của vít</translation>
+    </message>
+    <message>
+        <source>the components follow a pattern of a replaced component that the replacement does not have; give them another pattern to follow</source>
+        <translation>các thành phần tuân theo một mẫu của thành phần được thay thế mà phần thay thế không có; hãy cung cấp cho chúng một mẫu khác để tuân theo</translation>
     </message>
     <message>
         <source>the components of a SubD are not in order</source>
@@ -97026,6 +100664,10 @@ Nội dung giấy phép: %2
         <translation>bộ tiếp điểm cần có tên</translation>
     </message>
     <message>
+        <source>the contacts did not settle in %1 rounds</source>
+        <translation>các tiếp xúc không ổn định sau %1 vòng</translation>
+    </message>
+    <message>
         <source>the contour does not run one way in X</source>
         <translation>đường viền không chạy theo một hướng trong X</translation>
     </message>
@@ -97134,6 +100776,10 @@ Nội dung giấy phép: %2
         <translation>dung sai của đường đồng mức phải bằng không hoặc lớn hơn, nhận được %1 mm</translation>
     </message>
     <message>
+        <source>the control points inside an airfoil&apos;s curves come and go with its shape: use the curves, their ends, the chord, the pivot or the quarter chord</source>
+        <translation>các điểm điều khiển bên trong đường cong của biên dạng cánh xuất hiện và mất đi theo hình dạng của nó: hãy dùng các đường cong, đầu mút của chúng, dây cung, tâm xoay hoặc điểm một phần tư dây cung</translation>
+    </message>
+    <message>
         <source>the conversation is no JSON: %1</source>
         <translation>cuộc hội thoại không phải là JSON: %1</translation>
     </message>
@@ -97150,8 +100796,16 @@ Nội dung giấy phép: %2
         <translation>tấm được chuyển đổi không có hình dạng</translation>
     </message>
     <message>
+        <source>the cooling values cannot be read: %1</source>
+        <translation>không thể đọc các giá trị làm mát: %1</translation>
+    </message>
+    <message>
         <source>the coordinate system of the export does not exist</source>
         <translation>hệ tọa độ của xuất khẩu không tồn tại</translation>
+    </message>
+    <message>
+        <source>the coordinates of the airfoil file have fewer than %1 decimals, too few for its shape</source>
+        <translation>tọa độ của tệp biên dạng cánh có ít hơn %1 chữ số thập phân, quá ít cho hình dạng của nó</translation>
     </message>
     <message>
         <source>the coordinates written as expressions</source>
@@ -97398,6 +101052,10 @@ Nội dung giấy phép: %2
         <translation>đường nối góc</translation>
     </message>
     <message>
+        <source>the corner that hits first is not in the mesh</source>
+        <translation>góc va chạm trước không có trong lưới</translation>
+    </message>
+    <message>
         <source>the corner where the router bit turns within its reach</source>
         <translation>góc nơi mũi phay đổi hướng trong tầm với của nó</translation>
     </message>
@@ -97500,6 +101158,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the crease deduction is too large for the board: a crease must develop to more than 0 mm</source>
         <translation>mức giảm nếp gấp quá lớn so với bảng: nếp gấp phải phát triển đến hơn 0 mm</translation>
+    </message>
+    <message>
+        <source>the crease has a curve that is no line or arc</source>
+        <translation>nếp gấp có một đường cong không phải là đoạn thẳng hay cung tròn</translation>
     </message>
     <message>
         <source>the crease table has no row for a fold of %1 mm board%2 %3 with the front %4 the fold</source>
@@ -97678,6 +101340,10 @@ Nội dung giấy phép: %2
         <translation>đường cong có một góc mà đường cách đều này sẽ phải đi vòng quanh; thay vào đó, hãy tạo đường cách đều từ đường cong gốc của nó</translation>
     </message>
     <message>
+        <source>the curve has more than %1 points</source>
+        <translation>đường cong có nhiều hơn %1 điểm</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>đường cong không có hướng ở đầu của nó để pha trộn từ đó</translation>
     </message>
@@ -97814,6 +101480,10 @@ Nội dung giấy phép: %2
         <translation>đường cong mà biên dạng đặt tên không còn nằm trong phác thảo của nó nữa</translation>
     </message>
     <message>
+        <source>the curve needs at least %1 points away from the undeformed rubber for this law</source>
+        <translation>đường cong cần ít nhất %1 điểm cách xa trạng thái cao su chưa biến dạng cho mô hình này</translation>
+    </message>
+    <message>
         <source>the curve needs its %1</source>
         <translation>đường cong cần %1 của nó</translation>
     </message>
@@ -97850,10 +101520,6 @@ Nội dung giấy phép: %2
         <translation>đường cong của %1 không có sẵn ở đây</translation>
     </message>
     <message>
-        <source>the curve of %1 is not one continuous curve: %2 and %3 do not join end to end</source>
-        <translation>đường cong của %1 không phải là một đường cong liên tục: %2 và %3 không nối liền nhau</translation>
-    </message>
-    <message>
         <source>the curve of the blend&apos;s first end is no longer in its sketch: pick the end again</source>
         <translation>đường cong của đầu tiên của hỗn hợp không còn nằm trong phác thảo của nó nữa: chọn lại đầu</translation>
     </message>
@@ -97876,6 +101542,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the curve on the face&apos;s %1 is free: it takes no curve, end, point or flip</source>
         <translation>đường cong trên %1 của mặt là tự do: nó không có đường cong, điểm cuối, điểm hoặc lật</translation>
+    </message>
+    <message>
+        <source>the curve or point belongs to an airfoil, which follows its values: edit the airfoil, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>đường cong hoặc điểm thuộc về một biên dạng cánh, vốn thay đổi theo các giá trị của nó: hãy chỉnh sửa biên dạng cánh, hoặc trước tiên chuyển nó thành hình học thông thường (Chuyển thành hình học phác thảo độc lập)</translation>
     </message>
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
@@ -98018,10 +101688,6 @@ Nội dung giấy phép: %2
         <translation>các đường cong khép kín thành một đường bao theo nhiều cách tại vị trí một đường cong cắt đường cong khác: chọn phần của mỗi đường cong cắt để giữ lại</translation>
     </message>
     <message>
-        <source>the curves cross in %1 separate stretches (%2): it must be one curve</source>
-        <translation>các đường cong giao nhau ở %1 đoạn riêng biệt (%2): nó phải là một đường cong</translation>
-    </message>
-    <message>
         <source>the curves do not cross: swept along their sketches&apos; normals, their surfaces have no curve in common</source>
         <translation>các đường cong không cắt nhau: khi quét dọc theo pháp tuyến của các phác thảo, các bề mặt không có đường cong chung</translation>
     </message>
@@ -98076,6 +101742,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the curves of its boundary: %1</source>
         <translation>các đường cong của ranh giới của nó: %1</translation>
+    </message>
+    <message>
+        <source>the curves turn back on themselves at a corner, where leaning walls do not meet; set the taper to 0 or change the curves</source>
+        <translation>các đường cong quay ngược lại tại một góc, nơi các thành nghiêng không gặp nhau; hãy đặt độ côn bằng 0 hoặc thay đổi các đường cong</translation>
     </message>
     <message>
         <source>the curves: %1</source>
@@ -98270,6 +101940,10 @@ Nội dung giấy phép: %2
         <translation>các khối của chu kỳ không ở nơi nó chạy</translation>
     </message>
     <message>
+        <source>the cylinder they are cut in was not read</source>
+        <translation>hình trụ mà chúng được cắt vào không được đọc</translation>
+    </message>
+    <message>
         <source>the cylindrical face has no axis</source>
         <translation>mặt trụ không có trục</translation>
     </message>
@@ -98280,6 +101954,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
         <translation>độ giảm chấn phải từ 0 đến 1, đạt %1</translation>
+    </message>
+    <message>
+        <source>the damping must be from 0.01 % to 50 % of critical damping</source>
+        <translation>giảm chấn phải từ 0.01 % đến 50 % giảm chấn tới hạn</translation>
     </message>
     <message>
         <source>the data ends early</source>
@@ -98386,6 +102064,10 @@ Nội dung giấy phép: %2
         <translation>mật độ phải lớn hơn không, nhận được %1</translation>
     </message>
     <message>
+        <source>the density of %1 must be above 0: an impact is about its mass</source>
+        <translation>khối lượng riêng của %1 phải lớn hơn 0: va chạm phụ thuộc vào khối lượng của nó</translation>
+    </message>
+    <message>
         <source>the density of %1 must be greater than zero, got %2</source>
         <translation>mật độ của %1 phải lớn hơn không, nhận được %2</translation>
     </message>
@@ -98490,6 +102172,10 @@ Nội dung giấy phép: %2
         <translation>thiết kế không có bản vẽ</translation>
     </message>
     <message>
+        <source>the design has no option %1</source>
+        <translation>thiết kế không có tùy chọn %1</translation>
+    </message>
+    <message>
         <source>the design has no panels or parts joined by wood joints to draw</source>
         <translation>thiết kế không có tấm hoặc bộ phận được nối bằng gỗ khớp để vẽ</translation>
     </message>
@@ -98528,6 +102214,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the design has no table %1 (its tables: %2)</source>
         <translation>thiết kế không có bảng %1 (các bảng của nó: %2)</translation>
+    </message>
+    <message>
+        <source>the design has print plates: give the plate the nozzle assignments are for</source>
+        <translation>thiết kế có các bàn in: hãy cho biết các phép gán vòi phun dành cho bàn in nào</translation>
     </message>
     <message>
         <source>the design has sketch blocks, which a script cannot make again</source>
@@ -98580,6 +102270,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the design itself does not move: animate its occurrences or bodies</source>
         <translation>bản thân thiết kế không di chuyển: hãy tạo hoạt ảnh cho bản thể hoặc thân của nó</translation>
+    </message>
+    <message>
+        <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
+        <translation>hệ số lực nâng thiết kế của biên dạng cánh phải từ 0 đến 2, ví dụ 0.3</translation>
     </message>
     <message>
         <source>the design links other files; a library&apos;s designs hold their parts (insert them as copies)</source>
@@ -98780,6 +102474,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the diameter is a length above 0</source>
         <translation>đường kính có chiều dài lớn hơn 0</translation>
+    </message>
+    <message>
+        <source>the diameter must be greater than zero</source>
+        <translation>đường kính phải lớn hơn không</translation>
     </message>
     <message>
         <source>the diameter must be more than 0 mm, got %1 mm</source>
@@ -99118,6 +102816,18 @@ Nội dung giấy phép: %2
         <translation>độ dốc thoát khuôn phải nằm giữa -85 và 85 độ, đạt %1 độ</translation>
     </message>
     <message>
+        <source>the drafted item is gone</source>
+        <translation>đối tượng đã vẽ không còn nữa</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line there</source>
+        <translation>đối tượng đã vẽ ở đó không phải là đường thẳng</translation>
+    </message>
+    <message>
+        <source>the drafted item is no line, arc or circle there</source>
+        <translation>đối tượng đã vẽ ở đó không phải là đường thẳng, cung hay đường tròn</translation>
+    </message>
+    <message>
         <source>the drafted item it was picked on is flattened</source>
         <translation>đối tượng vẽ 2D mà nó được chọn trên đó đã bị làm phẳng</translation>
     </message>
@@ -99128,6 +102838,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the drafted item it was picked on takes no place</source>
         <translation>đối tượng vẽ 2D mà nó được chọn trên đó không chiếm vị trí nào</translation>
+    </message>
+    <message>
+        <source>the drafted item lies outside what the view shows</source>
+        <translation>đối tượng đã vẽ nằm ngoài phần mà hình chiếu hiển thị</translation>
+    </message>
+    <message>
+        <source>the drafted item&apos;s layer is not shown in the view</source>
+        <translation>lớp của đối tượng đã vẽ không được hiển thị trong hình chiếu</translation>
     </message>
     <message>
         <source>the drafting file %1 does not hold the data it is named after</source>
@@ -99598,6 +103316,14 @@ Nội dung giấy phép: %2
         <translation>độ nhạy của cạnh phải từ 0 đến 1</translation>
     </message>
     <message>
+        <source>the edge that hits first is closed: pick a corner or a face, or %1</source>
+        <translation>cạnh va chạm trước là cạnh kín: hãy chọn một góc hoặc một mặt, hoặc %1</translation>
+    </message>
+    <message>
+        <source>the edge that hits first is not in the mesh</source>
+        <translation>cạnh va chạm trước không có trong lưới</translation>
+    </message>
+    <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
         <translation>cạnh cần căn chỉnh chạy dọc theo trục vị trí</translation>
     </message>
@@ -99656,6 +103382,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the edit of %1 changes its operation: edit it on its own</source>
         <translation>việc chỉnh sửa %1 thay đổi hoạt động của nó: hãy chỉnh sửa riêng nó</translation>
+    </message>
+    <message>
+        <source>the elastic constants of other bodies</source>
+        <translation>các hằng số đàn hồi của những thân khác</translation>
     </message>
     <message>
         <source>the elbow could not be cut into its segments at its mitre joints: the plane of a joint also crosses another part of the body; split the body into its segments first and convert each</source>
@@ -99976,6 +103706,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the exit face must open away from the seated part</source>
         <translation>lối ra mặt phải mở ra xa phần được đặt</translation>
+    </message>
+    <message>
+        <source>the explode view %1</source>
+        <translation>hình tách cụm %1</translation>
     </message>
     <message>
         <source>the explode view %1 is gone: the view shows the design assembled</source>
@@ -100434,6 +104168,10 @@ Nội dung giấy phép: %2
         <translation>mặt vẫn không vừa sau khi thay đổi</translation>
     </message>
     <message>
+        <source>the face that hits first goes around the body: pick an edge or a corner, or %1</source>
+        <translation>mặt va chạm trước bao quanh thân: hãy chọn một cạnh hoặc một góc, hoặc %1</translation>
+    </message>
+    <message>
         <source>the face the router sits on has no normal</source>
         <translation>mặt mà máy phay tì lên không có pháp tuyến</translation>
     </message>
@@ -100846,6 +104584,10 @@ Nội dung giấy phép: %2
         <translation>đã dựng lại lịch sử đặc trưng: %1</translation>
     </message>
     <message>
+        <source>the feature history was not brought in: the bodies came in as they were last saved</source>
+        <translation>lịch sử đặc trưng không được nhập: các thân được nhập đúng như lần lưu cuối</translation>
+    </message>
+    <message>
         <source>the feature is gone</source>
         <translation>đặc trưng đã biến mất</translation>
     </message>
@@ -101062,6 +104804,10 @@ Nội dung giấy phép: %2
         <translation>không thể ghi tệp: %1</translation>
     </message>
     <message>
+        <source>the file does not say which way it cuts. It is read as a right-hand cutter: tick Left Hand in Edit Tool if it is a left-hand one</source>
+        <translation>tệp không cho biết dao cắt theo chiều nào. Dao được đọc là dao chiều phải: hãy chọn Ren trái trong Sửa dao nếu là dao chiều trái</translation>
+    </message>
+    <message>
         <source>the file ends before byte %1</source>
         <translation>tệp kết thúc trước byte %1</translation>
     </message>
@@ -101234,6 +104980,10 @@ Nội dung giấy phép: %2
         <translation>tệp chứa %1 điểm: giữ lại %2 điểm, tổng cộng %3 điểm</translation>
     </message>
     <message>
+        <source>the file holds a family of assemblies, which this import does not read: save the member you need as an assembly of its own and import that</source>
+        <translation>tệp chứa một họ cụm lắp mà chức năng nhập này không đọc được: hãy lưu thành viên bạn cần thành một cụm lắp riêng rồi nhập cụm lắp đó</translation>
+    </message>
+    <message>
         <source>the file holds more than %1 materials</source>
         <translation>tệp chứa nhiều hơn %1 vật liệu</translation>
     </message>
@@ -101288,6 +105038,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the file is damaged</source>
         <translation>tệp bị hỏng</translation>
+    </message>
+    <message>
+        <source>the file is damaged or cut short</source>
+        <translation>tệp bị hỏng hoặc bị cắt cụt</translation>
     </message>
     <message>
         <source>the file is damaged: its container cannot be read</source>
@@ -101448,6 +105202,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the file keeps no state %1</source>
         <translation>tệp không lưu giữ trạng thái %1</translation>
+    </message>
+    <message>
+        <source>the file keeps the last changes to its bodies apart from them, which this import does not read: open the file in the program that made it, save it again and import it</source>
+        <translation>tệp lưu các thay đổi cuối cùng của các thân tách khỏi chúng, chức năng nhập này không đọc được: hãy mở tệp trong chương trình đã tạo ra nó, lưu lại rồi nhập</translation>
     </message>
     <message>
         <source>the file names no compression it can be read with</source>
@@ -101794,6 +105552,10 @@ Nội dung giấy phép: %2
         <translation>các đường cong đầu tiên: %1</translation>
     </message>
     <message>
+        <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
+        <translation>chữ số đầu tiên của mã NACA năm chữ số là lực nâng thiết kế và không thể là 0: biên dạng cánh đối xứng có mã bốn chữ số, ví dụ 0012</translation>
+    </message>
+    <message>
         <source>the first face: %1</source>
         <translation>mặt đầu tiên: %1</translation>
     </message>
@@ -101808,6 +105570,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the first input: %1</source>
         <translation>đầu vào đầu tiên: %1</translation>
+    </message>
+    <message>
+        <source>the first kerf runs %1 mm out through the end of the board: trim the end or move the bend in</source>
+        <translation>rãnh cắt đầu tiên vượt ra ngoài đầu tấm ván %1 mm: hãy xén đầu tấm hoặc dời chỗ uốn vào trong</translation>
     </message>
     <message>
         <source>the first line has no outline</source>
@@ -101852,6 +105618,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the first side has no length</source>
         <translation>mặt đầu tiên không có chiều dài</translation>
+    </message>
+    <message>
+        <source>the first two digits of a four-digit NACA code are the camber and its place: both zero for a symmetric airfoil (0012) or neither (2412)</source>
+        <translation>hai chữ số đầu tiên của mã NACA bốn chữ số là độ vồng và vị trí của nó: cả hai bằng không cho biên dạng cánh đối xứng (0012) hoặc không chữ số nào bằng không (2412)</translation>
     </message>
     <message>
         <source>the first variant</source>
@@ -102026,6 +105796,10 @@ Nội dung giấy phép: %2
         <translation>điểm cố định</translation>
     </message>
     <message>
+        <source>the fixture %1</source>
+        <translation>đồ gá %1</translation>
+    </message>
+    <message>
         <source>the flange adds no material to the lofted flange&apos;s sheet</source>
         <translation>mép gấp không thêm vật liệu nào vào tấm của mép gấp nối tiết diện</translation>
     </message>
@@ -102118,8 +105892,16 @@ Nội dung giấy phép: %2
         <translation>khe hở sườn %1 mm không chừa lại răng dùng được: đỉnh ren sẽ rộng %2 mm, cần ít nhất %3 mm; ren này chỉ nhận khe hở sườn nhiều nhất là %4 mm</translation>
     </message>
     <message>
+        <source>the flat pattern was not brought in: the sheet metal came in as it is folded</source>
+        <translation>hình trải không được nhập: tấm kim loại được nhập ở trạng thái đã gấp</translation>
+    </message>
+    <message>
         <source>the flat roof&apos;s sag allowance must be greater than zero, got %1</source>
         <translation>mức độ võng của mái bằng phải lớn hơn không, có %1</translation>
+    </message>
+    <message>
+        <source>the flat sheet&apos;s faces could not be divided at its crease: %1</source>
+        <translation>không thể chia các mặt của tấm phẳng tại nếp gấp của nó: %1</translation>
     </message>
     <message>
         <source>the flats between the bends are not longer than the bends&apos; setbacks (the curve is tighter there than the Tooling Radius): use fewer bends, or a smaller Tooling Radius</source>
@@ -102128,6 +105910,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>truy vấn flex cần uid của mục</translation>
+    </message>
+    <message>
+        <source>the floor has no direction</source>
+        <translation>sàn không có hướng</translation>
     </message>
     <message>
         <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
@@ -102144,6 +105930,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the fold&apos;s line runs between the forms of one punch: the forms of a punch stay on one face</source>
         <translation>đường gấp chạy giữa các hình đục lỗ của một lỗ: các hình đục lỗ của một lỗ nằm trên một mặt</translation>
+    </message>
+    <message>
+        <source>the folded sheet&apos;s faces do not close (closed %1, an edge %2 mm off)</source>
+        <translation>các mặt của tấm đã gấp không khép kín (khép kín %1, một cạnh lệch %2 mm)</translation>
     </message>
     <message>
         <source>the folder for the copy is not empty</source>
@@ -102450,6 +106240,14 @@ Nội dung giấy phép: %2
         <translation>cạnh tự do của %1 được chọn không phải là một điểm trên một lỗ mở</translation>
     </message>
     <message>
+        <source>the frequency is outside the range of %1</source>
+        <translation>tần số nằm ngoài dải của %1</translation>
+    </message>
+    <message>
+        <source>the frequency range needs a lowest frequency above 0 and below its highest</source>
+        <translation>dải tần số cần tần số thấp nhất lớn hơn 0 và nhỏ hơn tần số cao nhất</translation>
+    </message>
+    <message>
         <source>the front&apos;s overlay must not be negative</source>
         <translation>lớp phủ mặt trước không được âm</translation>
     </message>
@@ -102458,8 +106256,16 @@ Nội dung giấy phép: %2
         <translation>chiều dày mặt trước phải lớn hơn không</translation>
     </message>
     <message>
+        <source>the gap at the edge is too wide for this groove; to weld across it, make the root gap as wide as the gap</source>
+        <translation>khe hở tại cạnh quá rộng đối với rãnh này; để hàn qua nó, hãy đặt khe hở chân rộng bằng khe hở đó</translation>
+    </message>
+    <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>khoảng cách giữa các giai đoạn phải lớn hơn không</translation>
+    </message>
+    <message>
+        <source>the gap between them</source>
+        <translation>khe hở giữa chúng</translation>
     </message>
     <message>
         <source>the gap is the rule&apos;s (%1: `%2`)</source>
@@ -102480,6 +106286,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the gap must not be negative, got %1</source>
         <translation>khoảng cách không được âm, đạt %1</translation>
+    </message>
+    <message>
+        <source>the gap of a threaded end is 0 or more</source>
+        <translation>khe hở của đầu có ren bằng 0 hoặc lớn hơn</translation>
     </message>
     <message>
         <source>the gap of its rip (%1 mm) is no value the file keeps</source>
@@ -102630,6 +106440,14 @@ Nội dung giấy phép: %2
         <translation>nhân hình học: %1</translation>
     </message>
     <message>
+        <source>the geometry of its axis is not in the explode view&apos;s component</source>
+        <translation>hình học của trục không nằm trong thành phần của hình tách cụm</translation>
+    </message>
+    <message>
+        <source>the geometry of its direction is not in the explode view&apos;s component</source>
+        <translation>hình học của hướng không nằm trong thành phần của hình tách cụm</translation>
+    </message>
+    <message>
         <source>the geometry the file keeps</source>
         <translation>hình học mà tệp giữ lại</translation>
     </message>
@@ -102662,6 +106480,10 @@ Nội dung giấy phép: %2
         <translation>khe keo không được âm</translation>
     </message>
     <message>
+        <source>the glyphs are drawn with either a support or a load, not both</source>
+        <translation>các ký hiệu được vẽ với một gối đỡ hoặc một tải, không phải cả hai</translation>
+    </message>
+    <message>
         <source>the grain direction must have a length</source>
         <translation>hướng vân phải có chiều dài</translation>
     </message>
@@ -102676,6 +106498,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the grid of an intersection&apos;s axes is not found</source>
         <translation>lưới của các trục giao nhau không được tìm thấy</translation>
+    </message>
+    <message>
+        <source>the grid size is too small for these bodies: give a larger one</source>
+        <translation>kích thước ô lưới quá nhỏ đối với các thân này: hãy cho giá trị lớn hơn</translation>
+    </message>
+    <message>
+        <source>the grid size must be above zero</source>
+        <translation>kích thước ô lưới phải lớn hơn không</translation>
     </message>
     <message>
         <source>the grid would have about %1 cells, more than the %2 one Cell Grid cuts: use larger cells or a smaller field</source>
@@ -102704,6 +106534,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the groove&apos;s face has no normal</source>
         <translation>mặt của rãnh không có pháp tuyến</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s options are names of the part&apos;s parameters</source>
+        <translation>các tùy chọn của rãnh là tên tham số của chi tiết</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s root gap must be at most %1 mm, got %2</source>
+        <translation>khe hở chân của rãnh tối đa phải là %1 mm, nhận được %2</translation>
     </message>
     <message>
         <source>the groove&apos;s root gap must not be negative, got %1</source>
@@ -102802,6 +106640,10 @@ Nội dung giấy phép: %2
         <translation>vị trí của tay cầm phải hữu hạn, đạt %1</translation>
     </message>
     <message>
+        <source>the handle&apos;s tip is held on a point; move the point or delete the constraint to change the tangent</source>
+        <translation>đầu của tay cầm được giữ tại một điểm; hãy di chuyển điểm hoặc xóa ràng buộc để thay đổi tiếp tuyến</translation>
+    </message>
+    <message>
         <source>the hardware of the hole %1 is left out: %2</source>
         <translation>phần cứng của lỗ %1 bị bỏ qua: %2</translation>
     </message>
@@ -102850,12 +106692,20 @@ Nội dung giấy phép: %2
         <translation>cột %1 của tiêu đề không phải là tệp vật liệu: %2</translation>
     </message>
     <message>
+        <source>the height above the sea must be finite</source>
+        <translation>độ cao so với mực nước biển phải hữu hạn</translation>
+    </message>
+    <message>
         <source>the height image of %1 cannot be read: %2</source>
         <translation>không thể đọc hình ảnh chiều cao của %1: %2</translation>
     </message>
     <message>
         <source>the height is a length above 0</source>
         <translation>chiều cao là một độ dài lớn hơn 0</translation>
+    </message>
+    <message>
+        <source>the height must be above 0</source>
+        <translation>độ cao phải lớn hơn 0</translation>
     </message>
     <message>
         <source>the height must be greater than zero</source>
@@ -102934,8 +106784,16 @@ Nội dung giấy phép: %2
         <translation>trục của đường xoắn ốc không có chiều dài</translation>
     </message>
     <message>
+        <source>the helix&apos;s gap between turns must not be negative</source>
+        <translation>khe hở giữa các vòng của đường xoắn ốc không được âm</translation>
+    </message>
+    <message>
         <source>the helix&apos;s growth must be a finite length, got %1</source>
         <translation>sự phát triển của đường xoắn ốc phải có chiều dài hữu hạn, có %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s height</source>
+        <translation>chiều cao của đường xoắn ốc</translation>
     </message>
     <message>
         <source>the helix&apos;s piece shift must be at least 0 and less than a third of a turn, got %1</source>
@@ -102950,8 +106808,20 @@ Nội dung giấy phép: %2
         <translation>bán kính của đường xoắn ốc phải dương</translation>
     </message>
     <message>
+        <source>the helix&apos;s rise per turn</source>
+        <translation>độ dâng mỗi vòng của đường xoắn ốc</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns</source>
+        <translation>số vòng của đường xoắn ốc</translation>
+    </message>
+    <message>
         <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
         <translation>các vòng xoắn của đường xoắn ốc nằm cách nhau %1 mm, do đó một phần của %2 mm làm cho các vòng xoắn của ống đi xuyên qua nhau; làm cho phần nhỏ hơn %3 mm hoặc bước xoắn ốc lớn hơn</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s turns overlap by %1 mm: at this radius it needs a rise of at least %2 mm per turn (a kerf angle of at least %3°)</source>
+        <translation>các vòng của đường xoắn ốc chồng lên nhau %1 mm: với bán kính này cần độ dâng ít nhất %2 mm mỗi vòng (góc rãnh cắt ít nhất %3°)</translation>
     </message>
     <message>
         <source>the helix&apos;s x axis runs along its axis</source>
@@ -103070,6 +106940,10 @@ Nội dung giấy phép: %2
         <translation>lỗ hoặc đường tròn mà chú dẫn lỗ trỏ tới không có trong mô hình</translation>
     </message>
     <message>
+        <source>the hole picked has no axis</source>
+        <translation>lỗ được chọn không có trục</translation>
+    </message>
+    <message>
         <source>the hole positions must be finite points</source>
         <translation>vị trí của lỗ phải là các điểm hữu hạn</translation>
     </message>
@@ -103172,6 +107046,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the holes are not bridged</source>
         <translation>các lỗ không được nối liền</translation>
+    </message>
+    <message>
+        <source>the holes are not evenly spaced on one circle, so the callout has no angular spacing</source>
+        <translation>các lỗ không cách đều trên một vòng tròn, nên chú dẫn không có khoảng chia góc</translation>
+    </message>
+    <message>
+        <source>the holes are on no one circle, so the callout has no pitch circle line</source>
+        <translation>các lỗ không nằm trên cùng một vòng tròn, nên chú dẫn không có dòng vòng tròn chia</translation>
     </message>
     <message>
         <source>the holes are round</source>
@@ -103326,8 +107208,20 @@ Nội dung giấy phép: %2
         <translation>không thể ghi các ảnh: %1</translation>
     </message>
     <message>
+        <source>the impact is faster than 1000 m/s</source>
+        <translation>va chạm nhanh hơn 1000 m/s</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>việc nhập trước mục đầu tiên của nó; nó chạy lại khi giới hạn thời gian đã hết, mọi mục dựng hình lấy các thân của tệp</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and %1 occurrences do not stand where the file has them</source>
+        <translation>việc nhập kết thúc trước cuối lịch sử dựng hình, và %1 bản thể không nằm ở vị trí của chúng trong tệp</translation>
+    </message>
+    <message>
+        <source>the import ended before the end of the timeline, and an occurrence does not stand where the file has it</source>
+        <translation>việc nhập kết thúc trước cuối lịch sử dựng hình, và một bản thể không nằm ở vị trí của nó trong tệp</translation>
     </message>
     <message>
         <source>the import gave no reason</source>
@@ -103432,6 +107326,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the imported file has nothing with an extent to move to the origin</source>
         <translation>tệp đã nhập không có gì có kích thước để di chuyển về gốc tọa độ</translation>
+    </message>
+    <message>
+        <source>the incidence, pivot and place of an airfoil must be finite numbers</source>
+        <translation>góc đặt, tâm xoay và vị trí của biên dạng cánh phải là các số hữu hạn</translation>
     </message>
     <message>
         <source>the infill must be a fraction from 0 to 1, got %1</source>
@@ -103850,6 +107748,10 @@ Nội dung giấy phép: %2
         <translation>các mảnh của khớp (%1 mm) dày hơn mặt đầu (%2 mm)</translation>
     </message>
     <message>
+        <source>the joint&apos;s strip has material on both sides</source>
+        <translation>dải của vùng uốn có vật liệu ở cả hai bên</translation>
+    </message>
+    <message>
         <source>the joint: %1</source>
         <translation>khớp: %1</translation>
     </message>
@@ -103950,8 +107852,16 @@ Nội dung giấy phép: %2
         <translation>các vết cắt rãnh cần %1</translation>
     </message>
     <message>
+        <source>the kerf cuts need their turns</source>
+        <translation>các vết cắt rãnh cần có số vòng</translation>
+    </message>
+    <message>
         <source>the kerf cuts&apos; %1 must be from 0° to less than 180°</source>
         <translation>%1 của các vết cắt rãnh phải từ 0° đến nhỏ hơn 180°</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; %1 must be from 0° to less than 90°</source>
+        <translation>%1 của các vết cắt rãnh phải từ 0° đến nhỏ hơn 90°</translation>
     </message>
     <message>
         <source>the kerf cuts&apos; %1 must be greater than zero, got %2</source>
@@ -103964,6 +107874,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the kerf cuts&apos; %1 must not be negative, got %2</source>
         <translation>độ rộng vết cắt %1 không được âm, phải là %2</translation>
+    </message>
+    <message>
+        <source>the kerf cuts&apos; kerf angle must be from 0° to less than 90°</source>
+        <translation>góc rãnh cắt của các vết cắt rãnh phải từ 0° đến nhỏ hơn 90°</translation>
     </message>
     <message>
         <source>the kerf has no width: give the bit a tip or a taper</source>
@@ -104110,12 +108024,36 @@ Nội dung giấy phép: %2
         <translation>lỗ lớn nhất cần lấp đầy</translation>
     </message>
     <message>
+        <source>the largest stretch goes with typed constants: a curve gives its own</source>
+        <translation>độ giãn lớn nhất đi cùng các hằng số nhập vào: đường cong tự cho giá trị của nó</translation>
+    </message>
+    <message>
+        <source>the largest stretch must be above 1, the undeformed length</source>
+        <translation>độ giãn lớn nhất phải lớn hơn 1, là chiều dài chưa biến dạng</translation>
+    </message>
+    <message>
         <source>the lasso&apos;s view direction has no length</source>
         <translation>hướng nhìn của vùng chọn tự do không có chiều dài</translation>
     </message>
     <message>
+        <source>the last digit of a modified four-digit NACA code is the place of the greatest thickness, from 2 for 20 % to 6 for 60 % of the chord</source>
+        <translation>chữ số cuối cùng của mã NACA bốn chữ số sửa đổi là vị trí chiều dày lớn nhất, từ 2 cho 20 % đến 6 cho 60 % dây cung</translation>
+    </message>
+    <message>
+        <source>the last kerf runs %1 mm out through the far end of the board: trim the end or move the bend in</source>
+        <translation>rãnh cắt cuối cùng vượt ra ngoài đầu xa của tấm ván %1 mm: hãy xén đầu tấm hoặc dời chỗ uốn vào trong</translation>
+    </message>
+    <message>
         <source>the last row of a 4x4 transform must be [0, 0, 0, 1]</source>
         <translation>hàng cuối cùng của phép biến đổi 4x4 phải là [0, 0, 0, 1]</translation>
+    </message>
+    <message>
+        <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>hai chữ số cuối cùng của mã NACA năm chữ số là chiều dày tính bằng phần trăm và không thể là 00</translation>
+    </message>
+    <message>
+        <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
+        <translation>hai chữ số cuối cùng của mã NACA bốn chữ số là chiều dày tính bằng phần trăm và không thể là 00</translation>
     </message>
     <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
@@ -104126,8 +108064,28 @@ Nội dung giấy phép: %2
         <translation>góc dẫn phải nằm giữa 1 và 45 độ</translation>
     </message>
     <message>
+        <source>the leading edge index 9 of a modified four-digit NACA code means three times the usual radius or more, not one shape: enter the profile by its values with an index up to 10, or use an index from 1 to 8</source>
+        <translation>chỉ số mép trước 9 của mã NACA bốn chữ số sửa đổi có nghĩa là bán kính gấp ba lần bình thường trở lên, không phải một hình dạng duy nhất: hãy nhập biên dạng bằng các giá trị của nó với chỉ số tối đa 10, hoặc dùng chỉ số từ 1 đến 8</translation>
+    </message>
+    <message>
+        <source>the leading edge index of an airfoil must be from 0.1 to 10: 6 is the leading edge of a four-digit airfoil, less is sharper</source>
+        <translation>chỉ số mép trước của biên dạng cánh phải từ 0.1 đến 10: 6 là mép trước của biên dạng cánh bốn chữ số, nhỏ hơn thì sắc hơn</translation>
+    </message>
+    <message>
+        <source>the leading edge of the airfoil file is sharp: a section needs a round one</source>
+        <translation>mép trước của tệp biên dạng cánh bị sắc: tiết diện cần mép trước tròn</translation>
+    </message>
+    <message>
         <source>the leaned walls of the selected taper edges cross the walls beside them before the end of the extrusion; make the angles or the distance smaller</source>
         <translation>các thành nghiêng của độ côn cạnh được chọn cắt ngang các thành bên cạnh chúng trước khi kết thúc phép đùn; hãy làm cho các góc hoặc khoảng cách nhỏ hơn</translation>
+    </message>
+    <message>
+        <source>the leaning walls could not be built from the curves; make the angle smaller</source>
+        <translation>không thể dựng các thành nghiêng từ các đường cong; hãy giảm góc</translation>
+    </message>
+    <message>
+        <source>the leaning walls cross each other before the end of the extrusion; make the angle or the distance smaller</source>
+        <translation>các thành nghiêng cắt nhau trước khi kết thúc phép đùn; hãy giảm góc hoặc khoảng cách</translation>
     </message>
     <message>
         <source>the learning dump %1: %2</source>
@@ -104164,6 +108122,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the length must be a length</source>
         <translation>chiều dài phải là một chiều dài</translation>
+    </message>
+    <message>
+        <source>the length must be greater than zero</source>
+        <translation>chiều dài phải lớn hơn không</translation>
     </message>
     <message>
         <source>the length must be greater than zero, got %1</source>
@@ -104462,8 +108424,16 @@ Nội dung giấy phép: %2
         <translation>liên kết không có đối tượng được liên kết</translation>
     </message>
     <message>
+        <source>the link of the mount frame leads to another component than the one with the frame: pick the frame again</source>
+        <translation>liên kết của khung gắn dẫn đến một thành phần khác với thành phần có khung: hãy chọn lại khung</translation>
+    </message>
+    <message>
         <source>the link of the origin %1 names nothing the plane uses</source>
         <translation>liên kết của gốc tọa độ %1 không nêu tên thứ gì mà mặt phẳng dùng</translation>
+    </message>
+    <message>
+        <source>the link of the picked geometry leads to another component than the one it is in: pick it again</source>
+        <translation>liên kết của hình học đã chọn dẫn đến một thành phần khác với thành phần chứa nó: hãy chọn lại</translation>
     </message>
     <message>
         <source>the link of the selected geometry is not switched here: section curves, a sketch&apos;s face outline and geometry seen in a saved Position keep theirs</source>
@@ -104502,6 +108472,10 @@ Nội dung giấy phép: %2
         <translation>danh sách các bản phát hành không phải là của GitHub (%1)</translation>
     </message>
     <message>
+        <source>the list of the assembly&apos;s components cannot be read</source>
+        <translation>không đọc được danh sách thành phần của cụm lắp</translation>
+    </message>
+    <message>
         <source>the listed regions beneath later cuts</source>
         <translation>các vùng được liệt kê nằm dưới các phần cắt sau</translation>
     </message>
@@ -104528,6 +108502,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the live events stopped: %1</source>
         <translation>các sự kiện trực tiếp đã dừng: %1</translation>
+    </message>
+    <message>
+        <source>the load cases are not used: every load swings at the same time</source>
+        <translation>các trường hợp tải không được dùng: mọi tải dao động cùng lúc</translation>
+    </message>
+    <message>
+        <source>the loads, all at the same time</source>
+        <translation>các tải, tất cả cùng lúc</translation>
     </message>
     <message>
         <source>the lobes reach past the pins: a pin ring would hold less than half of each pin; give the pins more than %1 mm across, or make the eccentricity smaller</source>
@@ -104662,6 +108644,10 @@ Nội dung giấy phép: %2
         <translation>mối ghép không giữ được vị trí mà tệp đặt các thành phần của nó</translation>
     </message>
     <message>
+        <source>the mate is in another component: pick the shaft&apos;s keyway in its occurrence</source>
+        <translation>rãnh then ghép cặp nằm trong một thành phần khác: hãy chọn rãnh then của trục trong bản thể của nó</translation>
+    </message>
+    <message>
         <source>the mate is in another component: pick the shaft&apos;s spline in its occurrence</source>
         <translation>mối ghép nằm trong một thành phần khác: chọn then hoa của trục trong bản thể của nó</translation>
     </message>
@@ -104674,8 +108660,16 @@ Nội dung giấy phép: %2
         <translation>đối tác không phải là then hoa</translation>
     </message>
     <message>
+        <source>the mate is not in the component its occurrence places: pick the shaft&apos;s keyway again</source>
+        <translation>rãnh then ghép cặp không nằm trong thành phần mà bản thể của nó đặt: hãy chọn lại rãnh then của trục</translation>
+    </message>
+    <message>
         <source>the mate is not in the component its occurrence places: pick the shaft&apos;s spline again</source>
         <translation>mối ghép không nằm trong thành phần mà bản thể của nó được đặt: chọn lại then hoa của trục</translation>
+    </message>
+    <message>
+        <source>the mate&apos;s keyway has no direction</source>
+        <translation>rãnh then ghép cặp không có hướng</translation>
     </message>
     <message>
         <source>the mate&apos;s number of teeth must be whole and at least %1, got %2</source>
@@ -104688,6 +108682,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the mate&apos;s occurrence: %1</source>
         <translation>bản thể của ràng buộc lắp: %1</translation>
+    </message>
+    <message>
+        <source>the material %1 names the appearance %2, which it does not have</source>
+        <translation>vật liệu %1 chỉ định diện mạo %2 mà nó không có</translation>
     </message>
     <message>
         <source>the material %1 names the appearance %2, which neither it nor the design has</source>
@@ -104712,6 +108710,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the material of %1</source>
         <translation>vật liệu của %1</translation>
+    </message>
+    <message>
+        <source>the material of the rubber (%1) does not say to what stretch its constants hold, so the results do not warn of a larger one</source>
+        <translation>vật liệu của cao su (%1) không cho biết các hằng số của nó đúng đến độ giãn nào, nên kết quả không cảnh báo về độ giãn lớn hơn</translation>
+    </message>
+    <message>
+        <source>the materials or the print settings keep different values, and the project has one for all its filaments: left out, so the slicer uses its default; choose it in the slicer</source>
+        <translation>các vật liệu hoặc cài đặt in giữ những giá trị khác nhau, còn dự án chỉ có một giá trị cho mọi sợi in: đã bỏ qua, nên phần mềm cắt lớp dùng giá trị mặc định của nó; hãy chọn trong phần mềm cắt lớp</translation>
     </message>
     <message>
         <source>the mates leave %1 free motions of a kind no joint has</source>
@@ -105234,6 +109240,10 @@ Nội dung giấy phép: %2
         <translation>đã tạo phần cuối bị thiếu của tệp</translation>
     </message>
     <message>
+        <source>the missing file is a component, but the chosen file is not one</source>
+        <translation>tệp bị thiếu là một thành phần, nhưng tệp được chọn thì không phải</translation>
+    </message>
+    <message>
         <source>the missing file is a part, but the chosen file is an assembly</source>
         <translation>tệp bị thiếu là một phần, nhưng tệp được chọn là cụm lắp</translation>
     </message>
@@ -105256,6 +109266,22 @@ Nội dung giấy phép: %2
     <message>
         <source>the model has no such annotation</source>
         <translation>mô hình không có chú thích như vậy</translation>
+    </message>
+    <message>
+        <source>the model is too large for the iterative solver: it has too many unknowns</source>
+        <translation>mô hình quá lớn cho bộ giải lặp: có quá nhiều ẩn số</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Element Size in Mesh Settings needs less</source>
+        <translation>mô hình quá lớn: %1 bậc tự do cần %2 MiB, cho phép %3 MiB; Kích thước phần tử lớn hơn trong Cài đặt lưới sẽ cần ít hơn</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Optimize Infill needs less</source>
+        <translation>mô hình quá lớn: %1 bậc tự do cần %2 MiB, cho phép %3 MiB; Kích thước voxel lớn hơn trong Tối ưu lấp đầy sẽ cần ít hơn</translation>
+    </message>
+    <message>
+        <source>the model is too large: %1 degrees of freedom need %2 MiB, %3 MiB allowed; a larger Voxel Size in Topology Settings needs less</source>
+        <translation>mô hình quá lớn: %1 bậc tự do cần %2 MiB, cho phép %3 MiB; Kích thước voxel lớn hơn trong Cài đặt tối ưu cấu trúc sẽ cần ít hơn</translation>
     </message>
     <message>
         <source>the model part&apos;s root is not a 3MF core &lt;model&gt; (%1)</source>
@@ -105292,6 +109318,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the modeled thread&apos;s profile is ISO 68-1&apos;s at the size&apos;s basic diameters</source>
         <translation>biên dạng của ren được mô hình hóa là ISO 68-1 ở đường kính cơ bản của kích thước</translation>
+    </message>
+    <message>
+        <source>the modes are counted from 1</source>
+        <translation>các dạng dao động được đếm từ 1</translation>
     </message>
     <message>
         <source>the module is too large for the reference diameter</source>
@@ -105338,6 +109368,14 @@ Nội dung giấy phép: %2
         <translation>chuyển động %1 được liệt kê hai lần</translation>
     </message>
     <message>
+        <source>the motion is not given with a section: ask for the phases one by one</source>
+        <translation>chuyển động không được đưa ra cùng với mặt cắt: hãy yêu cầu từng pha một</translation>
+    </message>
+    <message>
+        <source>the motion is not given with results beside: ask for the phases one by one</source>
+        <translation>chuyển động không được đưa ra cùng với kết quả bên cạnh: hãy yêu cầu từng pha một</translation>
+    </message>
+    <message>
         <source>the motion study needs a name</source>
         <translation>nghiên cứu chuyển động cần có tên</translation>
     </message>
@@ -105368,6 +109406,18 @@ Nội dung giấy phép: %2
     <message>
         <source>the mount frame</source>
         <translation>khung giá đỡ</translation>
+    </message>
+    <message>
+        <source>the mount frame is in another component and has no link to where the design shows it: pick the frame again</source>
+        <translation>khung gắn nằm trong một thành phần khác và không có liên kết đến nơi thiết kế hiển thị nó: hãy chọn lại khung</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2, not in %3, where the link %4 leads</source>
+        <translation>khung gắn của %1 ở trong %2, không ở trong %3, nơi liên kết %4 dẫn đến</translation>
+    </message>
+    <message>
+        <source>the mount frame of %1 is in %2; a feature of %3 cannot use it without a link in datum_links</source>
+        <translation>khung gắn của %1 ở trong %2; một đặc trưng của %3 không thể dùng nó nếu không có liên kết trong datum_links</translation>
     </message>
     <message>
         <source>the mount&apos;s fields: %1</source>
@@ -105482,12 +109532,28 @@ Nội dung giấy phép: %2
         <translation>tên cần phải không có dấu gạch chéo</translation>
     </message>
     <message>
+        <source>the name of a body</source>
+        <translation>tên của một thân</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>tên của mặt đã được soạn thảo không được đọc</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>tên của cạnh cố định không được đọc</translation>
+    </message>
+    <message>
+        <source>the name of the body</source>
+        <translation>tên của thân</translation>
+    </message>
+    <message>
+        <source>the name of the body %1</source>
+        <translation>tên của thân %1</translation>
+    </message>
+    <message>
+        <source>the name of the component %1</source>
+        <translation>tên của thành phần %1</translation>
     </message>
     <message>
         <source>the name&apos;s formula cannot be evaluated: %1</source>
@@ -105512,6 +109578,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the nearest edge of the replay, an edge of %1, is %2 mm from it and %3 mm long</source>
         <translation>cạnh gần nhất của bản dựng lại, một cạnh của %1, cách nó %2 mm và dài %3 mm</translation>
+    </message>
+    <message>
+        <source>the nearest point</source>
+        <translation>điểm gần nhất</translation>
+    </message>
+    <message>
+        <source>the nearest point of a selection</source>
+        <translation>điểm gần nhất của một lựa chọn</translation>
     </message>
     <message>
         <source>the nearest region&apos;s box is %1 mm off it within the sketch&apos;s plane, its diagonal %2 mm apart, more than the %3 mm allowed</source>
@@ -105650,6 +109724,10 @@ Nội dung giấy phép: %2
         <translation>số lần làm mịn nhiễu phải từ 1 đến 20, nhận được %1</translation>
     </message>
     <message>
+        <source>the normal deviation must be from %1 to %2 degrees, got %3</source>
+        <translation>độ lệch pháp tuyến phải từ %1 đến %2 độ, nhận được %3</translation>
+    </message>
+    <message>
         <source>the normal is along the radius to the start: it has no plane</source>
         <translation>pháp tuyến nằm dọc theo bán kính đến điểm bắt đầu: nó không có mặt phẳng</translation>
     </message>
@@ -105664,6 +109742,26 @@ Nội dung giấy phép: %2
     <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>đầu gảy của nốt nhạc không có điểm để chỉ vào: gảy nó ở nơi mũi tên đi tới</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: only a Bambu Studio project keeps the nozzles chosen for a plate&apos;s filaments</source>
+        <translation>các phép gán vòi phun không được gửi: chỉ dự án Bambu Studio mới giữ các vòi phun đã chọn cho các sợi của một bàn in</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: the bodies are on plates that assign nozzles differently; send the plates, or one plate at a time, to keep them</source>
+        <translation>các phép gán vòi phun không được gửi: các thân nằm trên các bàn in gán vòi phun khác nhau; hãy gửi các bàn in, hoặc từng bàn in một, để giữ các phép gán</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments are not sent: they are for other filaments than the bodies print with; assign the nozzles again in Plate Settings</source>
+        <translation>các phép gán vòi phun không được gửi: chúng dành cho các sợi khác với các sợi mà các thân dùng để in; hãy gán lại vòi phun trong Cài đặt bàn in</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of some plates (they give no nozzle for the filaments)</source>
+        <translation>các phép gán vòi phun của một số bàn in (chúng không cho vòi phun nào cho các sợi)</translation>
+    </message>
+    <message>
+        <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
+        <translation>các phép gán vòi phun của các bàn in (thư viện không lưu bàn in: hãy nhập vào thiết kế để dùng chúng)</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -105696,6 +109794,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the numbering of the comments&apos; images is damaged</source>
         <translation>việc đánh số hình ảnh của các bình luận bị hỏng</translation>
+    </message>
+    <message>
+        <source>the numbering of the parameters is damaged</source>
+        <translation>việc đánh số các tham số bị hỏng</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -105842,6 +109944,10 @@ Nội dung giấy phép: %2
         <translation>đối tượng để đo từ đã nằm ngang bằng với đối tượng để tạo mẫu</translation>
     </message>
     <message>
+        <source>the object to measure from or to pattern to is not geometry of the component it is picked on</source>
+        <translation>đối tượng để đo từ đó hoặc làm đích sao chép theo mẫu không phải là hình học của thành phần mà nó được chọn trên đó</translation>
+    </message>
+    <message>
         <source>the object to pattern to</source>
         <translation>đối tượng làm đích sao chép theo mẫu</translation>
     </message>
@@ -105868,6 +109974,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the occurrence it is projected from, or the one of this sketch, is no longer in the design</source>
         <translation>bản thể mà nó được chiếu từ, hoặc một trong số phác thảo này, không còn trong thiết kế nữa</translation>
+    </message>
+    <message>
+        <source>the occurrence of the shaft&apos;s keyway it mates with is no longer in the design</source>
+        <translation>bản thể của rãnh then trên trục mà nó ghép với không còn trong thiết kế</translation>
     </message>
     <message>
         <source>the occurrence of the shaft&apos;s spline it mates with is no longer in the design</source>
@@ -105900,6 +110010,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the occurrence the plane is picked on is no longer in the design</source>
         <translation>bản thể mà mặt phẳng được chọn không còn trong thiết kế</translation>
+    </message>
+    <message>
+        <source>the occurrence the point is picked on is no longer in the design</source>
+        <translation>bản thể mà điểm được chọn trên đó không còn trong thiết kế nữa</translation>
     </message>
     <message>
         <source>the occurrence the profiles were picked at is no longer in the design</source>
@@ -106052,6 +110166,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the offset must be finite</source>
         <translation>độ lệch phải hữu hạn</translation>
+    </message>
+    <message>
+        <source>the offset must not be negative</source>
+        <translation>độ lệch không được âm</translation>
     </message>
     <message>
         <source>the offset must not be negative, got %1</source>
@@ -106280,6 +110398,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the operation was cancelled</source>
         <translation>thao tác đã bị hủy</translation>
+    </message>
+    <message>
+        <source>the option %1 is a text, not a length</source>
+        <translation>tùy chọn %1 là văn bản, không phải chiều dài</translation>
+    </message>
+    <message>
+        <source>the option %1 of %2</source>
+        <translation>tùy chọn %1 của %2</translation>
     </message>
     <message>
         <source>the order of a split face&apos;s pieces</source>
@@ -106714,6 +110840,10 @@ Nội dung giấy phép: %2
         <translation>bộ phận không có đầu B để đo từ</translation>
     </message>
     <message>
+        <source>the part has no flat ends across the surface&apos;s direction</source>
+        <translation>bộ phận không có đầu phẳng nằm ngang hướng của bề mặt</translation>
+    </message>
+    <message>
         <source>the part has no length to find its middle</source>
         <translation>bộ phận không có chiều dài để tìm điểm giữa của nó</translation>
     </message>
@@ -107134,6 +111264,10 @@ Nội dung giấy phép: %2
         <translation>mẫu mà nó sao chép có %1 phần tử: không có phần tử %2</translation>
     </message>
     <message>
+        <source>the pattern its components follow was on a component inside the replaced one; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>mẫu mà các thành phần của nó tuân theo nằm trên một thành phần bên trong thành phần được thay thế; nó vẫn ở đó, được đánh dấu là bị hỏng, cho đến khi nó được cung cấp một mẫu khác để tuân theo</translation>
+    </message>
+    <message>
         <source>the pattern laid flat overlaps itself: develop fewer faces at once, or open the strip at another face</source>
         <translation>mẫu được trải phẳng chồng lên chính nó: phát triển ít mặt hơn cùng một lúc, hoặc mở dải ở mặt khác</translation>
     </message>
@@ -107332,6 +111466,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the person needs an e-mail address</source>
         <translation>người đó cần một địa chỉ email</translation>
+    </message>
+    <message>
+        <source>the phase must be a number</source>
+        <translation>pha phải là một số</translation>
     </message>
     <message>
         <source>the pick</source>
@@ -107586,8 +111724,20 @@ Nội dung giấy phép: %2
         <translation>vị trí của %1 không phải là bản thể của thành phần phác thảo</translation>
     </message>
     <message>
+        <source>the place of the greatest thickness must be from 20 % to 60 % of the chord: write 30 % or 0.3 for thirty percent</source>
+        <translation>vị trí chiều dày lớn nhất phải từ 20 % đến 60 % dây cung: hãy viết 30 % hoặc 0.3 cho ba mươi phần trăm</translation>
+    </message>
+    <message>
+        <source>the place of the shoulder or the rim is a length</source>
+        <translation>vị trí của vai hoặc vành là một chiều dài</translation>
+    </message>
+    <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
         <translation>vị trí trên cạnh phải từ 0 tại bắt đầu từ 1 đến cuối, nhận được %1</translation>
+    </message>
+    <message>
+        <source>the place the ball hits is not in the mesh</source>
+        <translation>chỗ viên bi đập vào không có trong lưới</translation>
     </message>
     <message>
         <source>the place to paste at is not a point</source>
@@ -107766,6 +111916,18 @@ Nội dung giấy phép: %2
         <translation>mặt phẳng mà chiều dài kết thúc trên chạy dọc theo bộ phận</translation>
     </message>
     <message>
+        <source>the plane they start on</source>
+        <translation>mặt phẳng nơi chúng bắt đầu</translation>
+    </message>
+    <message>
+        <source>the plane they start on is not square to the gear&apos;s axis</source>
+        <translation>mặt phẳng nơi chúng bắt đầu không vuông góc với trục của bánh răng</translation>
+    </message>
+    <message>
+        <source>the plane they start on was not read</source>
+        <translation>mặt phẳng nơi chúng bắt đầu không được đọc</translation>
+    </message>
+    <message>
         <source>the plane was not made</source>
         <translation>mặt phẳng không được tạo ra</translation>
     </message>
@@ -107878,6 +112040,10 @@ Nội dung giấy phép: %2
         <translation>chiều dày của quy tắc nhựa phải lớn hơn không, có %1</translation>
     </message>
     <message>
+        <source>the plastic strain at which %1 breaks must be positive</source>
+        <translation>biến dạng dẻo mà ở đó %1 bị phá hủy phải dương</translation>
+    </message>
+    <message>
         <source>the plate %1 has no planar face</source>
         <translation>tấm %1 không có mặt phẳng</translation>
     </message>
@@ -107928,6 +112094,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the point (%1, %2, %3)</source>
         <translation>điểm (%1, %2, %3)</translation>
+    </message>
+    <message>
+        <source>the point belongs to an airfoil: delete one of its curves to delete the airfoil</source>
+        <translation>điểm thuộc về một biên dạng cánh: hãy xóa một trong các đường cong của nó để xóa biên dạng cánh</translation>
     </message>
     <message>
         <source>the point cloud %1 is gone</source>
@@ -108142,6 +112312,10 @@ Nội dung giấy phép: %2
         <translation>điểm mà %1 gặp: %2</translation>
     </message>
     <message>
+        <source>the point the ball hits is not finite</source>
+        <translation>điểm viên bi đập vào không hữu hạn</translation>
+    </message>
+    <message>
         <source>the point the curve&apos;s end meets has no place now: pick it again</source>
         <translation>điểm mà đầu cuối của đường cong gặp hiện không có chỗ: chọn lại nó</translation>
     </message>
@@ -108262,6 +112436,10 @@ Nội dung giấy phép: %2
         <translation>các điểm của các ô phải hữu hạn</translation>
     </message>
     <message>
+        <source>the points of the curve lie too close together for this law: measure further or take a law with fewer constants</source>
+        <translation>các điểm của đường cong quá gần nhau cho mô hình này: hãy đo xa hơn hoặc dùng mô hình có ít hằng số hơn</translation>
+    </message>
+    <message>
         <source>the points picked on the cloud lie on one line, so they do not fix a turn about it: pick a point off that line</source>
         <translation>các điểm được chọn trên đám mây nằm trên một đường thẳng, vì vậy chúng không cố định một vòng quay xung quanh nó: hãy chọn một điểm ngoài đường thẳng đó dòng</translation>
     </message>
@@ -108276,6 +112454,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the points shown of a point cloud must be from 1 to %1, got %2</source>
         <translation>các điểm được hiển thị của đám mây điểm phải từ 1 đến %1, nhận được %2</translation>
+    </message>
+    <message>
+        <source>the points the circle or arc drawn in the view refers to are no longer in the view</source>
+        <translation>các điểm mà đường tròn hoặc cung vẽ trong hình chiếu tham chiếu đến không còn trong hình chiếu nữa</translation>
     </message>
     <message>
         <source>the points the line drawn in the view refers to are no longer in the view</source>
@@ -108848,6 +113030,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the project&apos;s instructions go only with a published design</source>
         <translation>hướng dẫn của dự án chỉ đi kèm với một thiết kế đã xuất bản</translation>
+    </message>
+    <message>
+        <source>the project&apos;s nozzle assignments are not in the design yet: choose the plate each of them is for and set its nozzles with edit_print_plate (without plate in a design that has no print plates)</source>
+        <translation>các phép gán vòi phun của dự án chưa có trong thiết kế: hãy chọn bàn in cho từng phép gán và đặt vòi phun của nó bằng edit_print_plate (không có plate nếu thiết kế không có bàn in)</translation>
     </message>
     <message>
         <source>the project&apos;s repository has no remote %1</source>
@@ -109550,6 +113736,10 @@ Nội dung giấy phép: %2
         <translation>tia chạy dọc theo %1 và không gặp gì</translation>
     </message>
     <message>
+        <source>the reach is a positive length</source>
+        <translation>tầm với phải là một độ dài dương</translation>
+    </message>
+    <message>
         <source>the rebuilt solid is not valid (%1); no geometry was converted</source>
         <translation>khối đặc được xây dựng lại không hợp lệ (%1); không có hình học nào được chuyển đổi</translation>
     </message>
@@ -109858,6 +114048,10 @@ Nội dung giấy phép: %2
         <translation>các quan hệ chỉ đúng với hình học không hợp lệ: một quan hệ sẽ chỉ ngược chiều hoặc rời khỏi cạnh của nó mặt</translation>
     </message>
     <message>
+        <source>the relationships between the assembly&apos;s components were not brought in: the components came in where the file has them</source>
+        <translation>các mối quan hệ giữa các thành phần của cụm lắp không được nhập: các thành phần nằm ở vị trí như trong tệp</translation>
+    </message>
+    <message>
         <source>the relative placement must be a rotation and a translation</source>
         <translation>vị trí tương đối phải là phép quay và phép tịnh tiến</translation>
     </message>
@@ -109946,8 +114140,32 @@ Nội dung giấy phép: %2
         <translation>phần thay thế không có %1 nào khớp với hướng của nó theo tên hoặc theo vị trí; hướng bị mất và khớp bị lỗi cho đến khi nó được cung cấp một hướng mới</translation>
     </message>
     <message>
+        <source>the replacement has no mount frame %1; its direction is along the mount frame %2, matched by order: check that it is the right one</source>
+        <translation>thành phần thay thế không có khung gắn %1; hướng của nó dọc theo khung gắn %2, được ghép theo thứ tự: hãy kiểm tra xem có đúng không</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame %1; the mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>thành phần thay thế không có khung gắn %1; khung gắn %2 thay cho nó, được ghép theo thứ tự: hãy kiểm tra xem có đúng không</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>thành phần thay thế không có khung gắn cho %1; nó vẫn ở lại, được đánh dấu là bị hỏng, cho đến khi được cung cấp hình học mới</translation>
+    </message>
+    <message>
+        <source>the replacement has no mount frame for its direction along %1; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>thành phần thay thế không có khung gắn cho hướng của nó dọc theo %1; hướng bị mất và khớp bị lỗi cho đến khi được cung cấp một hướng mới</translation>
+    </message>
+    <message>
+        <source>the replacement has no pattern that matches the one its components follow; it stays, marked as broken, until it is given another pattern to follow</source>
+        <translation>phần thay thế không có mẫu nào khớp với mẫu mà các thành phần của nó tuân theo; nó vẫn ở đó, được đánh dấu là bị hỏng, cho đến khi nó được cung cấp một mẫu khác để tuân theo</translation>
+    </message>
+    <message>
         <source>the replacement is a sketch of another component than the projected sketch: pick a sketch of that component, or project the replacement as a new projection</source>
         <translation>vật thay thế là phác thảo của một thành phần khác với phác thảo được chiếu: chọn phác thảo của thành phần đó, hoặc chiếu vật thay thế dưới dạng một phép chiếu mới</translation>
+    </message>
+    <message>
+        <source>the replacement&apos;s frame for the mount frame %1 is a joint origin, which gives a plane but no axis and no point; it stays, marked as broken, until it is given new geometry</source>
+        <translation>khung của thành phần thay thế ứng với khung gắn %1 là một gốc khớp, cho một mặt phẳng nhưng không cho trục hay điểm; nó vẫn ở lại, được đánh dấu là bị hỏng, cho đến khi được cung cấp hình học mới</translation>
     </message>
     <message>
         <source>the replay</source>
@@ -110072,6 +114290,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the result&apos;s face has no usable name</source>
         <translation>mặt của kết quả không có tên có thể sử dụng được</translation>
+    </message>
+    <message>
+        <source>the results are not of a vibration study</source>
+        <translation>các kết quả không phải của nghiên cứu rung động</translation>
     </message>
     <message>
         <source>the revolve angle must be greater than zero, got %1</source>
@@ -110242,6 +114464,10 @@ Nội dung giấy phép: %2
         <translation>khoảng trống cho các thanh trượt không được âm</translation>
     </message>
     <message>
+        <source>the root and the tip profile are too different: the wing&apos;s surfaces cross between them</source>
+        <translation>biên dạng gốc và biên dạng mút quá khác nhau: các bề mặt của cánh cắt nhau ở giữa chúng</translation>
+    </message>
+    <message>
         <source>the root component</source>
         <translation>thành phần gốc</translation>
     </message>
@@ -110292,6 +114518,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the root fillets take the whole flank</source>
         <translation>bo tròn gốc chiếm toàn bộ sườn</translation>
+    </message>
+    <message>
+        <source>the root incidence and the twist together must be less than 90 degrees either way: beyond that the tip is the wrong way round</source>
+        <translation>góc đặt gốc và độ xoắn cộng lại phải nhỏ hơn 90 độ theo cả hai chiều: vượt quá mức đó thì mút cánh bị ngược</translation>
     </message>
     <message>
         <source>the root storage&apos;s class is {%1}, not a part&apos;s</source>
@@ -110464,6 +114694,18 @@ Nội dung giấy phép: %2
     <message>
         <source>the rows set only options while Only these rows is off (closed), not %1</source>
         <translation>các hàng chỉ đặt tùy chọn trong khi Chỉ những hàng này bị tắt (đóng), không phải %1</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 give no stiffness: C10 (with C01) must be positive</source>
+        <translation>các hằng số cao su của %1 không cho độ cứng: C10 (cùng C01) phải là số dương</translation>
+    </message>
+    <message>
+        <source>the rubber constants of %1 must be numbers</source>
+        <translation>các hằng số cao su của %1 phải là số</translation>
+    </message>
+    <message>
+        <source>the rubber materials are of %1 bodies, the analysis has %2</source>
+        <translation>các vật liệu cao su dành cho %1 thân, phân tích có %2</translation>
     </message>
     <message>
         <source>the rule %1</source>
@@ -110738,6 +114980,10 @@ Nội dung giấy phép: %2
         <translation>đường cong thứ hai: %1</translation>
     </message>
     <message>
+        <source>the second digit of a five-digit NACA code is the camber position, from 1 for 5 % to 5 for 25 % of the chord</source>
+        <translation>chữ số thứ hai của mã NACA năm chữ số là vị trí độ vồng, từ 1 cho 5 % đến 5 cho 25 % dây cung</translation>
+    </message>
+    <message>
         <source>the second direction is not a direction</source>
         <translation>hướng thứ hai không phải là một hướng</translation>
     </message>
@@ -110760,6 +115006,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the second input: %1</source>
         <translation>đầu vào thứ hai: %1</translation>
+    </message>
+    <message>
+        <source>the second nozzle of a filament the project has twice (one material here, it keeps the first one&apos;s nozzle)</source>
+        <translation>vòi phun thứ hai của một sợi mà dự án có hai lần (ở đây là một vật liệu, nó giữ vòi phun của sợi thứ nhất)</translation>
     </message>
     <message>
         <source>the second picked curve is projected and keeps the shape of its source; convert it with Convert to Unlinked Sketch Geometry first</source>
@@ -110840,6 +115090,18 @@ Nội dung giấy phép: %2
     <message>
         <source>the section of family %1 is none of the known (rectangular, round, I, L, U, hollow)</source>
         <translation>phần của họ %1 không phải là bất kỳ đã biết (hình chữ nhật, hình tròn, I, L, U, rỗng)</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file crosses itself with this trailing edge: choose the file&apos;s own or another thickness</source>
+        <translation>tiết diện của tệp biên dạng cánh tự cắt với mép sau này: hãy chọn mép sau của chính tệp hoặc một chiều dày khác</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file has no thickness</source>
+        <translation>tiết diện của tệp biên dạng cánh không có chiều dày</translation>
+    </message>
+    <message>
+        <source>the section of the airfoil file touches or crosses itself: its points must run along one surface and back along the other</source>
+        <translation>tiết diện của tệp biên dạng cánh tự chạm hoặc tự cắt: các điểm của nó phải chạy dọc theo một mặt rồi quay về dọc theo mặt kia</translation>
     </message>
     <message>
         <source>the section offset must be finite</source>
@@ -111130,8 +115392,28 @@ Nội dung giấy phép: %2
         <translation>thân của trục không nằm trong thành phần</translation>
     </message>
     <message>
+        <source>the shaft&apos;s keyway has no result to freeze</source>
+        <translation>rãnh then của trục không có kết quả để cố định</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with is not made at this point of the timeline</source>
+        <translation>rãnh then của trục mà nó ghép với chưa được tạo ra tại điểm này của lịch sử dựng hình</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway it mates with no longer exists</source>
+        <translation>rãnh then của trục mà nó ghép với không còn tồn tại</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s keyway lies across the bore where the two are assembled: place the hub on the shaft</source>
+        <translation>rãnh then của trục nằm ngang qua lỗ trục tại chỗ hai chi tiết được lắp với nhau: hãy đặt moay-ơ lên trục</translation>
+    </message>
+    <message>
         <source>the shaft&apos;s round face has no axis</source>
         <translation>mặt tròn của trục không có trục</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s spline has no result to freeze</source>
+        <translation>then hoa của trục không có kết quả để cố định</translation>
     </message>
     <message>
         <source>the shaft&apos;s spline it mates with is not made at this point of the timeline</source>
@@ -111144,6 +115426,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the shaft&apos;s spline lies across the bore where the two are assembled: place the hub on the shaft</source>
         <translation>then hoa của trục nằm ngang qua lỗ trục tại chỗ hai chi tiết được lắp với nhau: hãy đặt moay-ơ lên trục</translation>
+    </message>
+    <message>
+        <source>the shaking needs a direction</source>
+        <translation>kích thích cần có hướng</translation>
+    </message>
+    <message>
+        <source>the shaking needs a size above 0</source>
+        <translation>kích thích cần có độ lớn trên 0</translation>
     </message>
     <message>
         <source>the shape says it has %1 bytes but has %2</source>
@@ -111160,6 +115450,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the shape&apos;s data is empty</source>
         <translation>dữ liệu hình dạng trống</translation>
+    </message>
+    <message>
+        <source>the share of the longest step must be above 0 and at most 1</source>
+        <translation>tỷ lệ của bước dài nhất phải lớn hơn 0 và không quá 1</translation>
     </message>
     <message>
         <source>the share of the triangles to keep</source>
@@ -111206,12 +115500,12 @@ Nội dung giấy phép: %2
         <translation>tấm không có phạm vi</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s chart</source>
-        <translation>tấm không có hình khai triển của mép gấp nối tiết diện</translation>
+        <source>the sheet has no fold along a curved line</source>
+        <translation>tấm không có nếp gấp dọc theo đường cong</translation>
     </message>
     <message>
-        <source>the sheet has no lofted flange&apos;s or contour roll&apos;s chart</source>
-        <translation>tấm không có lược đồ trải của mép gấp nối tiết diện hoặc phần cuốn theo biên</translation>
+        <source>the sheet has no lofted flange&apos;s chart</source>
+        <translation>tấm không có hình khai triển của mép gấp nối tiết diện</translation>
     </message>
     <message>
         <source>the sheet has no panel</source>
@@ -111436,12 +115730,20 @@ Nội dung giấy phép: %2
         <translation>kích thước phải ít nhất là 1 điểm ảnh</translation>
     </message>
     <message>
+        <source>the size must be greater than zero</source>
+        <translation>kích thước phải lớn hơn không</translation>
+    </message>
+    <message>
         <source>the size must be greater than zero, got %1</source>
         <translation>kích thước phải lớn hơn không, nhận được %1</translation>
     </message>
     <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>kích thước của một điểm ảnh phải lớn hơn không, nhận được %1</translation>
+    </message>
+    <message>
+        <source>the size of the shaking must be above 0</source>
+        <translation>độ lớn của kích thích phải trên 0</translation>
     </message>
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
@@ -111522,6 +115824,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the sketch has a reference curve of that source already</source>
         <translation>phác thảo đã có đường cong tham chiếu của nguồn đó</translation>
+    </message>
+    <message>
+        <source>the sketch has an airfoil, which follows its values: change its chord length and place instead, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
+        <translation>phác thảo có một biên dạng cánh, vốn thay đổi theo các giá trị của nó: thay vào đó hãy thay đổi chiều dài dây cung và vị trí của nó, hoặc trước tiên chuyển nó thành hình học thông thường (Chuyển thành hình học phác thảo độc lập)</translation>
     </message>
     <message>
         <source>the sketch has an open block instance</source>
@@ -111740,6 +116046,10 @@ Nội dung giấy phép: %2
         <translation>phác thảo chiếu phác thảo thông qua nhiều lần xuất hiện: chọn hình học được chiếu của cái để chiếu lại</translation>
     </message>
     <message>
+        <source>the sketch takes faces of that body in two places</source>
+        <translation>phác thảo lấy các mặt của thân đó ở hai nơi</translation>
+    </message>
+    <message>
         <source>the sketch the note points at is gone</source>
         <translation>phác thảo mà ghi chú trỏ tới không còn nữa</translation>
     </message>
@@ -111932,6 +116242,10 @@ Nội dung giấy phép: %2
         <translation>mặt đầu của khe phải phẳng</translation>
     </message>
     <message>
+        <source>the smooth curve through the points of the airfoil file crosses itself: the file needs more points where the section bends</source>
+        <translation>đường cong trơn qua các điểm của tệp biên dạng cánh tự cắt: tệp cần thêm điểm ở chỗ tiết diện uốn cong</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s catch (%1 mm) must be shorter than its arm (%2 mm)</source>
         <translation>chốt của khớp nối nhanh (%1 mm) phải ngắn hơn cánh tay của nó (%2 mm)</translation>
     </message>
@@ -112072,6 +116386,26 @@ Nội dung giấy phép: %2
         <translation>khoảng cách của %1 mm hẹp hơn một thanh kết cấu (%2 mm)</translation>
     </message>
     <message>
+        <source>the spectrum needs two points or more</source>
+        <translation>phổ cần hai điểm trở lên</translation>
+    </message>
+    <message>
+        <source>the spectrum needs two points or more with rising frequencies and densities above 0</source>
+        <translation>phổ cần hai điểm trở lên, với tần số tăng dần và mật độ trên 0</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies and densities must be above 0</source>
+        <translation>tần số và mật độ của phổ phải trên 0</translation>
+    </message>
+    <message>
+        <source>the spectrum&apos;s frequencies must rise from point to point</source>
+        <translation>tần số của phổ phải tăng từ điểm này sang điểm khác</translation>
+    </message>
+    <message>
+        <source>the speed of straining, which makes most materials stronger, is left out: %1</source>
+        <translation>tốc độ biến dạng, vốn làm hầu hết vật liệu bền hơn, không được tính đến: %1</translation>
+    </message>
+    <message>
         <source>the spindle</source>
         <translation>trục chính</translation>
     </message>
@@ -112158,6 +116492,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the split</source>
         <translation>sự chia tách</translation>
+    </message>
+    <message>
+        <source>the split at a hinge could not be made</source>
+        <translation>không thể tách tại một bản lề</translation>
     </message>
     <message>
         <source>the split can&apos;t hold</source>
@@ -112336,6 +116674,10 @@ Nội dung giấy phép: %2
         <translation>bước phải dương, nhận được %1</translation>
     </message>
     <message>
+        <source>the stiffness of the rubber (%1) is a rough estimate from its Shore A hardness (%2): give measured values for results to rely on</source>
+        <translation>độ cứng của cao su (%1) là ước tính sơ bộ từ độ cứng Shore A (%2): hãy cho các giá trị đo được để có kết quả đáng tin cậy</translation>
+    </message>
+    <message>
         <source>the stitch tolerance must not be negative, got %1</source>
         <translation>mũi khâu dung sai không được âm, nhận được %1</translation>
     </message>
@@ -112350,6 +116692,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the store path %1 is not a regular file or folder</source>
         <translation>đường dẫn lưu trữ %1 không phải là tệp hoặc thư mục thông thường</translation>
+    </message>
+    <message>
+        <source>the stored bodies are damaged or cut short</source>
+        <translation>các thân được lưu trữ bị hỏng hoặc bị cắt cụt</translation>
     </message>
     <message>
         <source>the stored bodies chosen</source>
@@ -112372,6 +116718,10 @@ Nội dung giấy phép: %2
         <translation>cạnh được lưu trữ</translation>
     </message>
     <message>
+        <source>the stored section of the airfoil file is damaged: choose the file again</source>
+        <translation>tiết diện đã lưu của tệp biên dạng cánh bị hỏng: hãy chọn lại tệp</translation>
+    </message>
+    <message>
         <source>the stored state it ran on was cleaned of %1 faces narrower than the import tolerance</source>
         <translation>trạng thái được lưu trữ mà nó chạy trên đã được làm sạch %1 mặt hẹp hơn dung sai được nhập</translation>
     </message>
@@ -112386,6 +116736,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the straight lines of faces</source>
         <translation>các đường thẳng của mặt</translation>
+    </message>
+    <message>
+        <source>the strain it breaks at must be above 0</source>
+        <translation>biến dạng phá hủy của nó phải lớn hơn 0</translation>
     </message>
     <message>
         <source>the stream ends after chain %1</source>
@@ -112404,8 +116758,20 @@ Nội dung giấy phép: %2
         <translation>dòng ngắn hơn chiều dài của nó</translation>
     </message>
     <message>
+        <source>the strengthening of %1 with speed needs a coefficient of 0 or more and a positive reference strain rate</source>
+        <translation>sự biến cứng của %1 theo vận tốc cần hệ số từ 0 trở lên và tốc độ biến dạng tham chiếu dương</translation>
+    </message>
+    <message>
         <source>the strengths and the stiffness are those of a short load at room temperature: under a steady load a plastic part bends about twice as much in time and breaks at a lower load, and a warm one softens, PLA from about 55 °C</source>
         <translation>độ bền và độ cứng là của tải ngắn hạn ở nhiệt độ phòng: dưới tải không đổi, chi tiết nhựa theo thời gian cong khoảng gấp đôi và gãy ở tải thấp hơn, còn chi tiết nóng thì mềm đi, PLA từ khoảng 55 °C</translation>
+    </message>
+    <message>
+        <source>the stress of %1 swings both ways: its load cycles must be fully reversed</source>
+        <translation>ứng suất của %1 dao động theo cả hai chiều: các chu kỳ tải của nó phải đảo chiều hoàn toàn</translation>
+    </message>
+    <message>
+        <source>the stress of the curve must be above 0 where the rubber is pulled and below 0 where it is pressed</source>
+        <translation>ứng suất của đường cong phải lớn hơn 0 ở chỗ cao su bị kéo và nhỏ hơn 0 ở chỗ nó bị nén</translation>
     </message>
     <message>
         <source>the string does not end</source>
@@ -112446,6 +116812,26 @@ Nội dung giấy phép: %2
     <message>
         <source>the structural analysis model is not imported</source>
         <translation>mô hình phân tích cấu trúc không được nhập</translation>
+    </message>
+    <message>
+        <source>the study does not shake at random</source>
+        <translation>nghiên cứu không rung ngẫu nhiên</translation>
+    </message>
+    <message>
+        <source>the study has neither a height nor a speed</source>
+        <translation>nghiên cứu không có độ cao cũng không có vận tốc</translation>
+    </message>
+    <message>
+        <source>the study has no body to cool</source>
+        <translation>nghiên cứu không có thân nào để làm mát</translation>
+    </message>
+    <message>
+        <source>the study has no load that swings; add a force, a pressure or a moment, or let the supports shake</source>
+        <translation>nghiên cứu không có tải nào dao động; hãy thêm lực, áp suất hoặc mô men, hoặc cho các gối đỡ rung</translation>
+    </message>
+    <message>
+        <source>the study needs a direction things fall to</source>
+        <translation>nghiên cứu cần một hướng mà vật rơi theo</translation>
     </message>
     <message>
         <source>the sub-assembly contains itself: it was left out</source>
@@ -112492,6 +116878,18 @@ Nội dung giấy phép: %2
         <translation>giá đỡ: %1</translation>
     </message>
     <message>
+        <source>the supports shake the bodies, so these loads are not used: %1</source>
+        <translation>các gối đỡ làm rung các thân, nên những tải này không được dùng: %1</translation>
+    </message>
+    <message>
+        <source>the supports, all together</source>
+        <translation>các gối đỡ, tất cả cùng nhau</translation>
+    </message>
+    <message>
+        <source>the supports, at random</source>
+        <translation>các gối đỡ, ngẫu nhiên</translation>
+    </message>
+    <message>
         <source>the suppression of %1</source>
         <translation>việc tạm tắt của %1</translation>
     </message>
@@ -112502,6 +116900,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the surface analysis: %1</source>
         <translation>phân tích bề mặt: %1</translation>
+    </message>
+    <message>
+        <source>the surface deviation must be from %1 to %2 mm, got %3</source>
+        <translation>độ lệch bề mặt phải từ %1 đến %2 mm, nhận được %3</translation>
     </message>
     <message>
         <source>the surface has no open edge where it was picked: pick the edge again</source>
@@ -112518,6 +116920,14 @@ Nội dung giấy phép: %2
     <message>
         <source>the surface of the open edge is not there before the sketch</source>
         <translation>bề mặt của cạnh mở không có ở đó trước phác thảo</translation>
+    </message>
+    <message>
+        <source>the surfaces and the chord do not start at one point</source>
+        <translation>các mặt và dây cung không bắt đầu tại cùng một điểm</translation>
+    </message>
+    <message>
+        <source>the surfaces do not meet at the trailing edge</source>
+        <translation>các mặt không gặp nhau tại mép sau</translation>
     </message>
     <message>
         <source>the surfaces it knits were not decoded</source>
@@ -113060,6 +117470,18 @@ Nội dung giấy phép: %2
         <translation>chiều dày không được bằng 0, nhận được %1</translation>
     </message>
     <message>
+        <source>the thickness of a 6-series or 6A-series airfoil must be from 1 % to 30 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>chiều dày của biên dạng cánh sê-ri 6 hoặc sê-ri 6A phải từ 1 % đến 30 % dây cung: hãy viết 12 % hoặc 0.12 cho mười hai phần trăm</translation>
+    </message>
+    <message>
+        <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
+        <translation>chiều dày của biên dạng cánh phải từ 0.1 % đến dưới 100 % dây cung: hãy viết 12 % hoặc 0.12 cho mười hai phần trăm</translation>
+    </message>
+    <message>
+        <source>the thickness of the trailing edge must be greater than zero: choose a sharp trailing edge for none</source>
+        <translation>chiều dày của mép sau phải lớn hơn không: hãy chọn mép sau sắc nếu không cần chiều dày</translation>
+    </message>
+    <message>
         <source>the thin extrude has no curves</source>
         <translation>đùn mỏng không có đường cong</translation>
     </message>
@@ -113070,6 +117492,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the third chain: %1</source>
         <translation>chuỗi thứ ba: %1</translation>
+    </message>
+    <message>
+        <source>the third digit of a five-digit NACA code is 0 for a simple mean line (23012) or 1 for a reflexed one (23112)</source>
+        <translation>chữ số thứ ba của mã NACA năm chữ số là 0 cho đường trung bình đơn giản (23012) hoặc 1 cho đường vồng ngược (23112)</translation>
     </message>
     <message>
         <source>the thousands separator of property values is damaged: true or false</source>
@@ -113168,6 +117594,10 @@ Nội dung giấy phép: %2
         <translation>chiều dài của ren phải lớn hơn không</translation>
     </message>
     <message>
+        <source>the thread&apos;s major diameter and pitch are lengths above 0</source>
+        <translation>đường kính chính và bước ren là các chiều dài lớn hơn 0</translation>
+    </message>
+    <message>
         <source>the thread&apos;s size %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
         <translation>kích thước %1 của ren không vừa với lỗ của nó: lỗ là Ø%2, không hẹp hơn đường kính lớn của kích thước Ø%3; kích thước không theo lỗ, vì vậy hãy chọn một cái vừa vặn</translation>
     </message>
@@ -113194,6 +117624,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the thread&apos;s values could not be read</source>
         <translation>các giá trị của ren không thể là đọc</translation>
+    </message>
+    <message>
+        <source>the threads of %1 are not modeled</source>
+        <translation>ren của %1 không được mô hình hóa</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -113248,8 +117682,24 @@ Nội dung giấy phép: %2
         <translation>thời gian là một số giây</translation>
     </message>
     <message>
+        <source>the time is too long for the smallest element: solve a shorter time, or make the elements larger</source>
+        <translation>thời gian quá dài đối với phần tử nhỏ nhất: hãy giải thời gian ngắn hơn hoặc làm các phần tử lớn hơn</translation>
+    </message>
+    <message>
         <source>the time must be finite</source>
         <translation>thời gian phải là hữu hạn</translation>
+    </message>
+    <message>
+        <source>the time must be from 0 to the end of %1</source>
+        <translation>thời điểm phải từ 0 đến điểm kết thúc của %1</translation>
+    </message>
+    <message>
+        <source>the time step of mass scaling must be above 0</source>
+        <translation>bước thời gian của co giãn khối lượng phải lớn hơn 0</translation>
+    </message>
+    <message>
+        <source>the time to solve must be above 0</source>
+        <translation>thời gian cần giải phải lớn hơn 0</translation>
     </message>
     <message>
         <source>the timeline group %1: its features are not all in the script</source>
@@ -113258,6 +117708,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the timeline marker could not be moved: %1</source>
         <translation>dấu lịch sử dựng hình không thể di chuyển: %1</translation>
+    </message>
+    <message>
+        <source>the timeline&apos;s entries of made and copied components do not fit the design</source>
+        <translation>các mục lịch sử dựng hình của những thành phần được tạo và sao chép không khớp với thiết kế</translation>
     </message>
     <message>
         <source>the times of time samples %1 do not increase</source>
@@ -113424,6 +117878,30 @@ Nội dung giấy phép: %2
         <translation>không giải được các đường cong vẽ theo ảnh cùng các quan hệ nằm ngang, thẳng đứng và tiếp tuyến của chúng, nên chúng được thêm vào mà không có các quan hệ đó</translation>
     </message>
     <message>
+        <source>the trailing edge does not close the surfaces</source>
+        <translation>mép sau không khép kín các mặt</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model on a wing of this size: use a thicker or a sharp trailing edge</source>
+        <translation>mép sau quá mỏng để dựng mô hình trên cánh có kích thước này: hãy dùng mép sau dày hơn hoặc mép sau sắc</translation>
+    </message>
+    <message>
+        <source>the trailing edge is too thin to model: use a longer chord or a sharp trailing edge</source>
+        <translation>mép sau quá mỏng để dựng mô hình: hãy dùng dây cung dài hơn hoặc mép sau sắc</translation>
+    </message>
+    <message>
+        <source>the trailing edge must be thinner than the airfoil section</source>
+        <translation>mép sau phải mỏng hơn tiết diện biên dạng cánh</translation>
+    </message>
+    <message>
+        <source>the trailing edge of an airfoil has become sharp or is no longer sharp: edit the airfoil to draw it again</source>
+        <translation>mép sau của một biên dạng cánh đã trở nên sắc hoặc không còn sắc nữa: hãy chỉnh sửa biên dạng cánh để vẽ lại nó</translation>
+    </message>
+    <message>
+        <source>the trailing edge of the airfoil file&apos;s section has no direction</source>
+        <translation>mép sau của tiết diện trong tệp biên dạng cánh không có hướng</translation>
+    </message>
+    <message>
         <source>the trailing zeros of sketch numbers are damaged: true or false</source>
         <translation>các số không cuối cùng của số phác thảo bị hỏng: true hoặc false</translation>
     </message>
@@ -113540,8 +118018,16 @@ Nội dung giấy phép: %2
         <translation>góc xoắn phải là một số</translation>
     </message>
     <message>
+        <source>the twist axis must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>trục xoắn phải nằm trên dây cung, từ 0 % ở mép trước đến 100 % ở mép sau</translation>
+    </message>
+    <message>
         <source>the twist limit</source>
         <translation>giới hạn xoắn</translation>
+    </message>
+    <message>
+        <source>the two airfoil sections are not matched</source>
+        <translation>hai tiết diện biên dạng cánh không khớp nhau</translation>
     </message>
     <message>
         <source>the two arcs have the same centre and never meet</source>
@@ -113756,6 +118242,18 @@ Nội dung giấy phép: %2
         <translation>phương trình trải phẳng sử dụng “%1”: nó chỉ có thể sử dụng chiều dày, bán kính và góc</translation>
     </message>
     <message>
+        <source>the uniform load of a 6-series airfoil must be from 0 % to 99 % of the chord, or exactly 100 %: write 50 % or 0.5 for a = 0.5</source>
+        <translation>tải đều của biên dạng cánh sê-ri 6 phải từ 0 % đến 99 % dây cung, hoặc đúng 100 %: hãy viết 50 % hoặc 0.5 cho a = 0.5</translation>
+    </message>
+    <message>
+        <source>the uniform load of a 6-series airfoil, such as a=0.5, is a number from 0 to 1</source>
+        <translation>tải đều của biên dạng cánh sê-ri 6, ví dụ a=0.5, là một số từ 0 đến 1</translation>
+    </message>
+    <message>
+        <source>the uniform load of an airfoil must be a finite number</source>
+        <translation>tải đều của biên dạng cánh phải là một số hữu hạn</translation>
+    </message>
+    <message>
         <source>the union of target %1 and tools %2 lost %3: %4</source>
         <translation>sự kết hợp của mục tiêu %1 và công cụ %2 bị mất %3: %4</translation>
     </message>
@@ -113790,6 +118288,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the upper deviation is more than the lower</source>
         <translation>độ lệch trên lớn hơn độ lệch dưới</translation>
+    </message>
+    <message>
+        <source>the usable length of the thread is a length above 0</source>
+        <translation>chiều dài hữu dụng của ren là một chiều dài lớn hơn 0</translation>
     </message>
     <message>
         <source>the user name is too long or has U+0000</source>
@@ -113920,6 +118422,10 @@ Nội dung giấy phép: %2
         <translation>chế độ xem không hiển thị thân của các đường của ren</translation>
     </message>
     <message>
+        <source>the view does not show the body the circle or arc drawn in the view refers to</source>
+        <translation>hình chiếu không hiển thị thân mà đường tròn hoặc cung vẽ trong hình chiếu tham chiếu đến</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>chế độ xem không hiển thị thân mà đường viền được chọn</translation>
     </message>
@@ -113946,6 +118452,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the view has no such local section</source>
         <translation>hình chiếu không có phần cục bộ như vậy</translation>
+    </message>
+    <message>
+        <source>the view is gone from the sheet</source>
+        <translation>hình chiếu không còn trên tờ bản vẽ</translation>
     </message>
     <message>
         <source>the view is hidden: show it first</source>
@@ -113980,8 +118490,16 @@ Nội dung giấy phép: %2
         <translation>hình chiếu luôn nằm trên đường chiếu của nó: nó chỉ di chuyển dọc theo đường đó</translation>
     </message>
     <message>
+        <source>the view leaves this part out: give a point beside the gap where it is broken</source>
+        <translation>hình chiếu bỏ qua phần này: hãy cho một điểm bên cạnh khoảng hở nơi nó bị ngắt</translation>
+    </message>
+    <message>
         <source>the view looks at the model from an angle: its lengths along x and y, ordinates and angles would be foreshortened; an aligned dimension measures the true length</source>
         <translation>hình chiếu nhìn nghiêng mô hình nên các khoảng cách theo x và y, kích thước tọa độ và góc sẽ bị thu ngắn. Dùng kích thước theo phương đo để đo chiều dài thực</translation>
+    </message>
+    <message>
+        <source>the view looks at the model from an angle: the size of a circle or an arc drawn in it would be foreshortened</source>
+        <translation>hình chiếu nhìn nghiêng mô hình: kích thước của đường tròn hoặc cung vẽ trong đó sẽ bị thu ngắn</translation>
     </message>
     <message>
         <source>the view needs a name</source>
@@ -114026,6 +118544,10 @@ Nội dung giấy phép: %2
     <message>
         <source>the view shows none of the joint edges of %1</source>
         <translation>chế độ xem không hiển thị khớp cạnh nào của %1</translation>
+    </message>
+    <message>
+        <source>the view shows the model, not the 2D drafting: project an edge of it</source>
+        <translation>hình chiếu hiển thị mô hình, không phải bản vẽ 2D: hãy chiếu một cạnh của mô hình</translation>
     </message>
     <message>
         <source>the view takes its parent&apos;s style: choose its hidden and tangent edges in the parent view</source>
@@ -114176,6 +118698,22 @@ Nội dung giấy phép: %2
         <translation>cảnh báo vẫn giữ nguyên với các tên được tìm thấy</translation>
     </message>
     <message>
+        <source>the way down has no direction</source>
+        <translation>đường xuống không có hướng</translation>
+    </message>
+    <message>
+        <source>the way down needs a direction</source>
+        <translation>đường xuống cần một hướng</translation>
+    </message>
+    <message>
+        <source>the way some plates choose their nozzles (another one than the project&apos;s)</source>
+        <translation>cách một số bàn in chọn vòi phun (khác với cách của dự án)</translation>
+    </message>
+    <message>
+        <source>the way the ball flies needs a direction</source>
+        <translation>đường bay của viên bi cần một hướng</translation>
+    </message>
+    <message>
         <source>the web between cells must be at least %1 mm, got %2</source>
         <translation>khoảng cách giữa các ô phải ít nhất %1 mm, đã có %2</translation>
     </message>
@@ -114210,6 +118748,18 @@ Nội dung giấy phép: %2
     <message>
         <source>the weld would lie inside a part</source>
         <translation>mối hàn sẽ nằm bên trong một chi tiết</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration must be from 0 to %1 mm, got %2</source>
+        <translation>độ xuyên thấu của mối hàn phải từ 0 đến %1 mm, nhận được %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s penetration reaches out of the part</source>
+        <translation>độ xuyên thấu của mối hàn vượt ra ngoài chi tiết</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s second leg must be greater than zero and at most %1 mm, got %2</source>
+        <translation>cạnh mối hàn thứ hai phải lớn hơn không và nhiều nhất là %1 mm, nhận được %2</translation>
     </message>
     <message>
         <source>the weld&apos;s size must be greater than zero and at most %1 mm, got %2</source>
@@ -114260,6 +118810,10 @@ Nội dung giấy phép: %2
         <translation>chiều rộng chạy qua một đầu của cạnh: từ %1 đến %2 mm dọc theo một cạnh %3 mm dài</translation>
     </message>
     <message>
+        <source>the wind is %1 times as fast as sound: the cooling study holds the air at one density, which is right up to %2 times</source>
+        <translation>gió nhanh bằng %1 lần âm thanh: nghiên cứu làm mát giữ không khí ở một khối lượng riêng, điều này đúng đến %2 lần</translation>
+    </message>
+    <message>
         <source>the window does not fit the frame at any scale</source>
         <translation>cửa sổ không vừa khung ở bất kỳ tỷ lệ nào</translation>
     </message>
@@ -114270,6 +118824,38 @@ Nội dung giấy phép: %2
     <message>
         <source>the window&apos;s corners are points</source>
         <translation>các góc của cửa sổ là điểm</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is bent</source>
+        <translation>phần gỗ mà %1 thêm vào chồng lên tấm ván khi tấm ván được uốn</translation>
+    </message>
+    <message>
+        <source>the wood %1 added overlaps the board once it is flat</source>
+        <translation>phần gỗ mà %1 thêm vào chồng lên tấm ván khi tấm ván phẳng</translation>
+    </message>
+    <message>
+        <source>the wood of %1</source>
+        <translation>phần gỗ của %1</translation>
+    </message>
+    <message>
+        <source>the wood two parts of the board have in common cannot be told apart</source>
+        <translation>không thể phân biệt phần gỗ chung của hai phần tấm ván</translation>
+    </message>
+    <message>
+        <source>the wood under %1&apos;s kerfs cannot be turned: %2</source>
+        <translation>không thể xoay phần gỗ dưới các rãnh cắt của %1: %2</translation>
+    </message>
+    <message>
+        <source>there is no body to solve</source>
+        <translation>không có thân nào để giải</translation>
+    </message>
+    <message>
+        <source>there is no box of cells</source>
+        <translation>không có hộp ô lưới</translation>
+    </message>
+    <message>
+        <source>there is no nozzle assignment</source>
+        <translation>không có phép gán vòi phun nào</translation>
     </message>
     <message>
         <source>the width scale of a text must be more than 0 %</source>
@@ -116172,8 +120758,8 @@ Nội dung giấy phép: %2
         <translation>dự án lệnh “%1” không xác định</translation>
     </message>
     <message>
-        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
-        <translation>đại lượng không xác định “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 hoặc bending_moment_2)</translation>
+        <source>unknown quantity “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)</source>
+        <translation>đại lượng không xác định “%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 hoặc bending_moment_2)</translation>
     </message>
     <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
@@ -116816,12 +121402,28 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>những gì hình chiếu ẩn là một thân hoặc một bản thể</translation>
     </message>
     <message>
+        <source>what hits first</source>
+        <translation>chỗ va chạm trước</translation>
+    </message>
+    <message>
+        <source>what hits first is at the bodies&apos; center of mass: %1</source>
+        <translation>chỗ va chạm trước nằm ở khối tâm của các thân: %1</translation>
+    </message>
+    <message>
+        <source>what hits the floor first</source>
+        <translation>chỗ chạm sàn trước</translation>
+    </message>
+    <message>
         <source>what is chosen shows no bodies to copy: show the bodies to copy first</source>
         <translation>những gì được chọn không hiển thị thân để sao chép: hiển thị thân để sao chép trước</translation>
     </message>
     <message>
         <source>what is drawn on the sheet is picked by a click: no pick of a view and no tangent side</source>
         <translation>những gì được vẽ trên tờ được chọn bằng một lần nhấp: không kèm lựa chọn trên hình chiếu và không kèm phía tiếp tuyến</translation>
+    </message>
+    <message>
+        <source>what it belongs to is not in the file</source>
+        <translation>đối tượng mà nó thuộc về không có trong tệp</translation>
     </message>
     <message>
         <source>what it is pinned to cannot be read</source>
@@ -116842,6 +121444,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>what the drive made: %1</source>
         <translation>những gì bộ truyền đã tạo ra: %1</translation>
+    </message>
+    <message>
+        <source>what was picked cannot hit first: another part of the bodies is lower when it points down; %1</source>
+        <translation>chỗ được chọn không thể va chạm trước: một phần khác của các thân thấp hơn khi chỗ đó hướng xuống; %1</translation>
     </message>
     <message>
         <source>wheel&apos;s face width</source>
@@ -116912,8 +121518,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>ở nơi các thành của tấm gặp nhau mà không có chỗ uốn, đường xẻ sẽ lấy hết một chỗ uốn đã tạo hình; hãy giảm Khe hở góc</translation>
     </message>
     <message>
+        <source>whether changes were made after the bodies were stored could not be read: check that they are as last saved</source>
+        <translation>không đọc được liệu có thay đổi nào sau khi các thân được lưu trữ hay không: hãy kiểm tra xem chúng có đúng như lần lưu cuối không</translation>
+    </message>
+    <message>
         <source>whether it scales alike along every axis was not decoded</source>
         <translation>liệu nó có tỷ lệ giống nhau dọc theo mọi trục hay không vẫn chưa được giải mã</translation>
+    </message>
+    <message>
+        <source>which components are hidden could not be read: all of them are shown</source>
+        <translation>không đọc được thành phần nào bị ẩn: tất cả đều được hiện</translation>
+    </message>
+    <message>
+        <source>which components are suppressed could not be read: all of them came in</source>
+        <translation>không đọc được thành phần nào bị tạm tắt: tất cả đều được nhập</translation>
     </message>
     <message>
         <source>which side of a cut that reaches the sheet&apos;s edge was taken away could not be told</source>
@@ -116976,6 +121594,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>với thân, đặc trưng được liên kết với chúng</translation>
     </message>
     <message>
+        <source>with the constants that follow the curve the rubber would give way by itself: take another law</source>
+        <translation>với các hằng số theo đường cong, cao su sẽ tự sụp: hãy dùng mô hình khác</translation>
+    </message>
+    <message>
         <source>with the faces tangent to the drafted ones</source>
         <translation>với mặt tiếp tuyến với những cạnh được phác thảo</translation>
     </message>
@@ -116986,6 +121608,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>with the items suppressed in the file before it built again, a feature that builds without them took far longer than it did then, so it was not tried there</source>
         <translation>với các mục bị tạm tắt trong tệp trước khi xây dựng lại, đặc trưng được xây dựng mà không có chúng mất nhiều thời gian hơn so với trước đó, vì vậy nó không được thử ở đó</translation>
+    </message>
+    <message>
+        <source>with these constants the rubber would give way by itself: check them, or give a smaller largest stretch</source>
+        <translation>với các hằng số này, cao su sẽ tự sụp: hãy kiểm tra chúng, hoặc cho độ giãn lớn nhất nhỏ hơn</translation>
     </message>
     <message>
         <source>without %1 of its edges (%2); %3</source>
@@ -117527,7 +122153,7 @@ var j = vec3&lt;f32&gt;(0.0);
     </message>
     <message>
         <source>“%1” is not a number format such as &quot;0.00&quot; or &quot;0.0 in&quot;</source>
-        <translation>“%1” không phải là định dạng số như &quot;0.00&quot; hoặc &quot;0.0 trong&quot;</translation>
+        <translation>“%1” không phải là định dạng số như &quot;0.00&quot; hoặc &quot;0.0 in&quot;</translation>
     </message>
     <message>
         <source>“%1” is not a point, curve, text, constraint or dimension (p3, c4, t5, k6)</source>
@@ -117719,6 +122345,12 @@ var j = vec3&lt;f32&gt;(0.0);
         <source>%n holes with more than 4096 edges were left open</source>
         <translation>
             <numerusform>%n lỗ có hơn 4096 cạnh đã được để hở</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n occurrences had the same numbers as earlier ones of their components and have been given the next free numbers</source>
+        <translation>
+            <numerusform>%n bản thể trùng số với các bản thể trước đó của thành phần của chúng và đã được gán các số trống tiếp theo</numerusform>
         </translation>
     </message>
     <message numerus="yes">

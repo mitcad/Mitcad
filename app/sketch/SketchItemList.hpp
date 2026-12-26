@@ -130,7 +130,7 @@ public:
 
   // A preview's sketch and its `sketch` query; false when the model does
   // not read it or it has no steps or items (the cells are then empty).
-  bool showPreview(const QString& sketch, const QJsonObject& data);
+  bool showPreview(const QString& sketch, const QJsonObject& sketchData);
   void clearPreview();
   QString previewSketch() const { return m_previewSketch; }
 

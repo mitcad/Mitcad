@@ -4,12 +4,12 @@
 <context>
     <name>AirflowStudy</name>
     <message>
-        <source>%1 GB</source>
-        <translation>%1 GB</translation>
+        <source>GB</source>
+        <translation>GB</translation>
     </message>
     <message>
-        <source>%1 MB</source>
-        <translation>%1 MB</translation>
+        <source>MB</source>
+        <translation>MB</translation>
     </message>
     <message>
         <source>%1 million cells</source>
@@ -32,18 +32,6 @@
         <translation>Rezolvat pe %1; timpul se cunoaște după prima rezolvare</translation>
     </message>
     <message>
-        <source>the wind has traveled %1 body lengths</source>
-        <translation>vântul a parcurs %1 lungimi ale corpului</translation>
-    </message>
-    <message>
-        <source>, drag %1</source>
-        <translation>, rezistență la înaintare %1</translation>
-    </message>
-    <message>
-        <source>, at most %1 left</source>
-        <translation>, mai rămân cel mult %1</translation>
-    </message>
-    <message>
         <source>The flow so far: the study is still being solved.</source>
         <translation>Curgerea de până acum: studiul este încă în curs de rezolvare.</translation>
     </message>
@@ -56,16 +44,70 @@
         <translation>Rezistența la înaintare s-a stabilizat.</translation>
     </message>
     <message>
-        <source>The drag settled: its last averages differ by %1 %.</source>
-        <translation>Rezistența la înaintare s-a stabilizat: ultimele sale medii diferă cu %1 %.</translation>
+        <source>The drag settled: its last averages differ by %1.</source>
+        <translation>Rezistența la înaintare s-a stabilizat: ultimele sale medii diferă cu %1.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended: its last averages differ by %1.</source>
+        <translation>Rezistența la înaintare nu se stabilizase la încheierea rezolvării: ultimele sale medii diferă cu %1.</translation>
     </message>
     <message>
         <source>The drag had not settled when the solve ended.</source>
         <translation>Rezistența la înaintare nu se stabilizase la încheierea rezolvării.</translation>
     </message>
-    <message>
-        <source>The drag had not settled when the solve ended: its last averages differ by %1 %.</source>
-        <translation>Rezistența la înaintare nu se stabilizase la încheierea rezolvării: ultimele sale medii diferă cu %1 %.</translation>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungime a corpului, timp rămas: mai puțin de o secundă</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungimi ale corpului, timp rămas: mai puțin de o secundă</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln de lungimi ale corpului, timp rămas: mai puțin de o secundă</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungime a corpului</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungimi ale corpului</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln de lungimi ale corpului</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungime a corpului, timp rămas: cel mult %2</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungimi ale corpului, timp rămas: cel mult %2</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln de lungimi ale corpului, timp rămas: cel mult %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungime a corpului, rezistență la înaintare %2, timp rămas: mai puțin de o secundă</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungimi ale corpului, rezistență la înaintare %2, timp rămas: mai puțin de o secundă</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln de lungimi ale corpului, rezistență la înaintare %2, timp rămas: mai puțin de o secundă</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungime a corpului, rezistență la înaintare %2</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungimi ale corpului, rezistență la înaintare %2</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln de lungimi ale corpului, rezistență la înaintare %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungime a corpului, rezistență la înaintare %2, timp rămas: cel mult %3</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln lungimi ale corpului, rezistență la înaintare %2, timp rămas: cel mult %3</numerusform>
+            <numerusform>Se rezolvă %1: vântul a parcurs %Ln de lungimi ale corpului, rezistență la înaintare %2, timp rămas: cel mult %3</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: in a body or outside the air solved</source>
@@ -311,6 +353,25 @@
     <message>
         <source>no %1 “%2”</source>
         <translation>nu există %1 „%2”</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserBoard</name>
+    <message>
+        <source>Flat</source>
+        <translation>Plată</translation>
+    </message>
+    <message>
+        <source>Bent</source>
+        <translation>Îndoită</translation>
+    </message>
+    <message>
+        <source>Flat. Click to bend the board again</source>
+        <translation>Plată. Faceți clic pentru a îndoi din nou scândura</translation>
+    </message>
+    <message>
+        <source>Bent. Click to flatten the board</source>
+        <translation>Îndoită. Faceți clic pentru a aplatiza scândura</translation>
     </message>
 </context>
 <context>
@@ -603,10 +664,6 @@ m/min</translation>
 </context>
 <context>
     <name>CamHoleTool</name>
-    <message>
-        <source>This drill is %1 mm over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
-        <translation>Acest burghiu depășește cu %1 mm găurile Ø%2. E în regulă pentru găuri cu joc? Bifați Acceptare supradimensionare.</translation>
-    </message>
     <message>
         <source>Make Hole Operations…</source>
         <translation>Creați operații de găurire…</translation>
@@ -1805,6 +1862,18 @@ m/min</translation>
         <translation>Înălțime</translation>
     </message>
     <message>
+        <source>Helix: Radius + Rise</source>
+        <translation>Elice: rază + înălțime pe spiră</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Gap</source>
+        <translation>Elice: rază + spațiu</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Height</source>
+        <translation>Elice: rază + înălțime</translation>
+    </message>
+    <message>
         <source>Saw / Straight Bit</source>
         <translation>Ferăstrău / freză dreaptă</translation>
     </message>
@@ -2293,8 +2362,24 @@ m/min</translation>
         <translation>Un singur punct</translation>
     </message>
     <message>
+        <source>NACA 4-Digit</source>
+        <translation>NACA cu 4 cifre</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
         <source>Sharp</source>
         <translation>Ascuțit</translation>
+    </message>
+    <message>
+        <source>Custom Thickness</source>
+        <translation>Grosime personalizată</translation>
+    </message>
+    <message>
+        <source>Airfoil File</source>
+        <translation>Fișier de profil aerodinamic</translation>
     </message>
     <message>
         <source>Equal Distance</source>
@@ -4221,6 +4306,54 @@ m/min</translation>
         <translation>Toleranță</translation>
     </message>
     <message>
+        <source>DIN 471</source>
+        <translation>DIN 471</translation>
+    </message>
+    <message>
+        <source>DIN 6799</source>
+        <translation>DIN 6799</translation>
+    </message>
+    <message>
+        <source>DIN 6885-1</source>
+        <translation>DIN 6885-1</translation>
+    </message>
+    <message>
+        <source>ASME B17.1</source>
+        <translation>ASME B17.1</translation>
+    </message>
+    <message>
+        <source>Retaining Ring</source>
+        <translation>Inel de siguranță</translation>
+    </message>
+    <message>
+        <source>Keyway</source>
+        <translation>Canal de pană</translation>
+    </message>
+    <message>
+        <source>Custom Ring Groove</source>
+        <translation>Canal de inel personalizat</translation>
+    </message>
+    <message>
+        <source>Near Side</source>
+        <translation>Latura apropiată</translation>
+    </message>
+    <message>
+        <source>Far Side</source>
+        <translation>Latura îndepărtată</translation>
+    </message>
+    <message>
+        <source>Normal (N9 / JS9)</source>
+        <translation>Normal (N9 / JS9)</translation>
+    </message>
+    <message>
+        <source>Tight (P9)</source>
+        <translation>Strâns (P9)</translation>
+    </message>
+    <message>
+        <source>Free (H9 / D10)</source>
+        <translation>Liber (H9 / D10)</translation>
+    </message>
+    <message>
         <source>Off (Center)</source>
         <translation>Dezactivat (centru)</translation>
     </message>
@@ -4797,6 +4930,14 @@ m/min</translation>
         <translation>Timpul până la o temperatură</translation>
     </message>
     <message>
+        <source>Blue to Violet</source>
+        <translation>De la albastru la violet</translation>
+    </message>
+    <message>
+        <source>Green to Red</source>
+        <translation>De la verde la roșu</translation>
+    </message>
+    <message>
         <source>Von Mises stress</source>
         <translation>Tensiune von Mises</translation>
     </message>
@@ -5027,6 +5168,10 @@ m/min</translation>
     <message>
         <source>Fatigue</source>
         <translation>Oboseală</translation>
+    </message>
+    <message>
+        <source>Vibration</source>
+        <translation>Vibrații</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5326,28 +5471,28 @@ m/min</translation>
         <translation>Torsiune</translation>
     </message>
     <message>
-        <source>50 %</source>
-        <translation>50 %</translation>
+        <source>50&#xa0;%</source>
+        <translation>50&#xa0;%</translation>
     </message>
     <message>
-        <source>90 %</source>
-        <translation>90 %</translation>
+        <source>90&#xa0;%</source>
+        <translation>90&#xa0;%</translation>
     </message>
     <message>
-        <source>95 %</source>
-        <translation>95 %</translation>
+        <source>95&#xa0;%</source>
+        <translation>95&#xa0;%</translation>
     </message>
     <message>
-        <source>99 %</source>
-        <translation>99 %</translation>
+        <source>99&#xa0;%</source>
+        <translation>99&#xa0;%</translation>
     </message>
     <message>
-        <source>99.9 %</source>
-        <translation>99,9 %</translation>
+        <source>99.9&#xa0;%</source>
+        <translation>99,9&#xa0;%</translation>
     </message>
     <message>
-        <source>99.99 %</source>
-        <translation>99,99 %</translation>
+        <source>99.99&#xa0;%</source>
+        <translation>99,99&#xa0;%</translation>
     </message>
     <message>
         <source>Life</source>
@@ -5505,6 +5650,74 @@ m/min</translation>
         <source>Diameter and Pitch</source>
         <translation>Diametru și pas</translation>
     </message>
+    <message>
+        <source>NACA 5-Digit</source>
+        <translation>NACA cu 5 cifre</translation>
+    </message>
+    <message>
+        <source>NACA Modified 4-Digit</source>
+        <translation>NACA cu 4 cifre, modificat</translation>
+    </message>
+    <message>
+        <source>NACA 6-Series</source>
+        <translation>NACA seria 6</translation>
+    </message>
+    <message>
+        <source>NACA 6A-Series</source>
+        <translation>NACA seria 6A</translation>
+    </message>
+    <message>
+        <source>Same as Root</source>
+        <translation>Ca la încastrare</translation>
+    </message>
+    <message>
+        <source>Own Profile</source>
+        <translation>Profil propriu</translation>
+    </message>
+    <message>
+        <source>By Diameter</source>
+        <translation>După diametru</translation>
+    </message>
+    <message>
+        <source>By Diameter (%1)</source>
+        <translation>După diametru (%1)</translation>
+    </message>
+    <message>
+        <source>Whole Face</source>
+        <translation>Fața întreagă</translation>
+    </message>
+    <message>
+        <source>Rest of the Face</source>
+        <translation>Restul feței</translation>
+    </message>
+    <message>
+        <source>Longest Key That Fits (%1)</source>
+        <translation>Cea mai lungă pană care încape (%1)</translation>
+    </message>
+    <message>
+        <source>Lower Left</source>
+        <translation>Stânga jos</translation>
+    </message>
+    <message>
+        <source>Lower Right</source>
+        <translation>Dreapta jos</translation>
+    </message>
+    <message>
+        <source>Upper Left</source>
+        <translation>Stânga sus</translation>
+    </message>
+    <message>
+        <source>Upper Right</source>
+        <translation>Dreapta sus</translation>
+    </message>
+    <message>
+        <source>From End</source>
+        <translation>De la capăt</translation>
+    </message>
+    <message>
+        <source>Other End</source>
+        <translation>Celălalt capăt</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -5597,6 +5810,18 @@ m/min</translation>
     <message>
         <source>The chat conversation saved in %1 is kept in a copy of the design outside the project, %2; MitCad Cloud gets the design without it.</source>
         <translation>Conversația salvată în %1 se păstrează într-o copie a modelului din afara proiectului: %2. MitCad Cloud primește modelul fără conversație.</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Raportul dvs. apare în MitCad Cloud ca tichetul %1.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when MitCad Cloud is reachable and you are signed in.</source>
+        <translation>Raportul rămâne în așteptare pe acest calculator și va fi trimis când MitCad Cloud poate fi contactat și sunteți autentificat.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Raportul nu a putut fi trimis: %1</translation>
     </message>
     <message>
         <source>MitCad Cloud notice</source>
@@ -5840,6 +6065,10 @@ m/min</translation>
     <message>
         <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
         <translation>A fost șters sau accesul dumneavoastră a fost revocat. Copia dumneavoastră nu este salvată acolo.</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access to save it in MitCad Cloud.</source>
+        <translation>Salvarea se păstrează pe acest calculator. Cereți acces de editare pentru a o salva în MitCad Cloud.</translation>
     </message>
     <message>
         <source>Keep mine on this computer only</source>
@@ -6905,6 +7134,10 @@ m/min</translation>
         <translation>Catetă (z)</translation>
     </message>
     <message>
+        <source>Second Leg</source>
+        <translation>A doua catetă</translation>
+    </message>
+    <message>
         <source>Penetration</source>
         <translation>Pătrundere</translation>
     </message>
@@ -7313,10 +7546,6 @@ m/min</translation>
         <translation>Linie</translation>
     </message>
     <message>
-        <source>Draws a line on the sheet or in a view, outside the design</source>
-        <translation>Trasează o linie pe foaie sau într-o vedere, fără a modifica modelul</translation>
-    </message>
-    <message>
         <source>Click the line&apos;s two ends</source>
         <translation>Faceți clic pe cele două capete ale liniei</translation>
     </message>
@@ -7333,10 +7562,6 @@ m/min</translation>
         <translation>Arc</translation>
     </message>
     <message>
-        <source>Draws an arc on the sheet or in a view, outside the design</source>
-        <translation>Trasează un arc pe foaie sau într-o vedere, fără a modifica modelul</translation>
-    </message>
-    <message>
         <source>Click the arc&apos;s center, its start, then its end (counter-clockwise)</source>
         <translation>Faceți clic pe centrul arcului, pe început și apoi pe sfârșit (în sens antiorar)</translation>
     </message>
@@ -7345,20 +7570,12 @@ m/min</translation>
         <translation>Cerc</translation>
     </message>
     <message>
-        <source>Draws a circle on the sheet or in a view, outside the design</source>
-        <translation>Trasează un cerc pe foaie sau într-o vedere, fără a modifica modelul</translation>
-    </message>
-    <message>
         <source>Click the circle&apos;s center, then a point on it</source>
         <translation>Faceți clic pe centrul cercului, apoi pe un punct al acestuia</translation>
     </message>
     <message>
         <source>Rectangle</source>
         <translation>Dreptunghi</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
-        <translation>Trasează un dreptunghi pe foaie sau într-o vedere, fără a modifica modelul</translation>
     </message>
     <message>
         <source>Click two opposite corners of the rectangle</source>
@@ -7559,106 +7776,6 @@ m/min</translation>
     <message>
         <source>Click the view to sketch in</source>
         <translation>Faceți clic pe vederea în care schițați</translation>
-    </message>
-    <message>
-        <source>Sketch Line</source>
-        <translation>Linie schiță</translation>
-    </message>
-    <message>
-        <source>Draws a line in the open drawing sketch</source>
-        <translation>Desenează o linie în schița de desen deschisă</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Cerc schiță</translation>
-    </message>
-    <message>
-        <source>Draws a circle in the open drawing sketch</source>
-        <translation>Desenează un cerc în schița de desen deschisă</translation>
-    </message>
-    <message>
-        <source>Click the center, then a point on the circle</source>
-        <translation>Faceți clic pe centru, apoi pe un punct de pe cerc</translation>
-    </message>
-    <message>
-        <source>Sketch Rectangle</source>
-        <translation>Dreptunghi schiță</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle in the open drawing sketch</source>
-        <translation>Desenează un dreptunghi în schița de desen deschisă</translation>
-    </message>
-    <message>
-        <source>Click two opposite corners</source>
-        <translation>Faceți clic pe două colțuri opuse</translation>
-    </message>
-    <message>
-        <source>Project</source>
-        <translation>Proiecție</translation>
-    </message>
-    <message>
-        <source>Brings an edge of the view into the open sketch, linked to it</source>
-        <translation>Aduce o muchie a vederii în schița deschisă, legată de aceasta</translation>
-    </message>
-    <message>
-        <source>Click an edge of the view</source>
-        <translation>Faceți clic pe o muchie a vederii</translation>
-    </message>
-    <message>
-        <source>Sketch Constraint</source>
-        <translation>Constrângere</translation>
-    </message>
-    <message>
-        <source>Holds items of the open sketch to one another</source>
-        <translation>Leagă între ele elementele schiței deschise</translation>
-    </message>
-    <message>
-        <source>Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)</source>
-        <translation>Faceți clic pe primul element, apoi pe al doilea (Orizontal și Vertical: pe linie, apoi oriunde)</translation>
-    </message>
-    <message>
-        <source>Coincident</source>
-        <translation>Coincident</translation>
-    </message>
-    <message>
-        <source>Parallel</source>
-        <translation>Paralel</translation>
-    </message>
-    <message>
-        <source>Perpendicular</source>
-        <translation>Perpendicular</translation>
-    </message>
-    <message>
-        <source>Collinear</source>
-        <translation>Coliniar</translation>
-    </message>
-    <message>
-        <source>Tangent</source>
-        <translation>Tangent</translation>
-    </message>
-    <message>
-        <source>Equal</source>
-        <translation>Egal</translation>
-    </message>
-    <message>
-        <source>Concentric</source>
-        <translation>Concentric</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension</source>
-        <translation>Cotare schiță</translation>
-    </message>
-    <message>
-        <source>Drives the open sketch&apos;s sizes at true size</source>
-        <translation>Determină dimensiunile schiței deschise la mărimea reală</translation>
-    </message>
-    <message>
-        <source>Click an item twice for its size, or two items for the distance or angle between them</source>
-        <translation>Faceți clic de două ori pe un element pentru dimensiunea lui sau pe două elemente pentru distanța ori unghiul dintre ele</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>Valoare</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -8017,6 +8134,22 @@ m/min</translation>
         <translation>Faceți clic pe două cercuri sau pe două muchii paralele (cercurile văzute din profil contează ca muchii)</translation>
     </message>
     <message>
+        <source>Draws a line on the sheet, or in a view that it then follows</source>
+        <translation>Desenează o linie pe foaie sau într-o vedere pe care apoi o urmează</translation>
+    </message>
+    <message>
+        <source>Draws an arc on the sheet, or in a view that it then follows</source>
+        <translation>Desenează un arc pe foaie sau într-o vedere pe care apoi o urmează</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet, or in a view that it then follows</source>
+        <translation>Desenează un cerc pe foaie sau într-o vedere pe care apoi o urmează</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet, or in a view that it then follows</source>
+        <translation>Desenează un dreptunghi pe foaie sau într-o vedere pe care apoi o urmează</translation>
+    </message>
+    <message>
         <source>Puts a surface finish symbol on a face or on the sheet</source>
         <translation>Adaugă un simbol de stare a suprafeței pe o față sau pe foaie</translation>
     </message>
@@ -8317,6 +8450,10 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Doar o vedere umbrită poate omite muchiile</translation>
+    </message>
+    <message>
+        <source>Adds the sheet and zone of the circle or section line, on a sheet with zones</source>
+        <translation>Adaugă foaia și zona cercului sau a liniei de secțiune, pe o foaie cu zone</translation>
     </message>
     <message>
         <source>Start</source>
@@ -9831,6 +9968,26 @@ m/min</translation>
         <translation>Adăugat ca T%2: %1.</translation>
     </message>
     <message>
+        <source>Choose the Bigger Tool in: %1.</source>
+        <translation>Alegeți Scula mai mare în: %1.</translation>
+    </message>
+    <message>
+        <source>Left out, as they cut a Router Edge of the other design: %1.</source>
+        <translation>Omise, deoarece prelucrează o Muchie profilată a celuilalt model: %1.</translation>
+    </message>
+    <message>
+        <source>Choose the operation to follow in: %1.</source>
+        <translation>Alegeți operația de urmat în: %1.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Selectați geometria pentru: %1.</translation>
+    </message>
+    <message>
+        <source>Place the holding tabs again in: %1.</source>
+        <translation>Plasați din nou punțile de prindere în: %1.</translation>
+    </message>
+    <message>
         <source>Not shown to AI assistants</source>
         <translation>Nu se afișează asistenților IA</translation>
     </message>
@@ -10432,6 +10589,13 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>NewDesignMaterial</name>
+    <message>
+        <source>The default material for new designs was not found: new designs start with Steel. Choose another one in Preferences › Design.</source>
+        <translation>Materialul implicit pentru modelele noi nu a fost găsit: modelele noi încep cu Oțel. Alegeți altul în Preferințe › Model.</translation>
+    </message>
+</context>
+<context>
     <name>PanelLayouts</name>
     <message>
         <source>Panel layout</source>
@@ -10534,6 +10698,21 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ParameterNameDialog</name>
+    <message>
+        <source>The parameter&apos;s name: letters, digits and _, starting with a letter or _</source>
+        <translation>Numele parametrului: litere, cifre și _, începând cu o literă sau _</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nume</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Introduceți un nume pentru parametru.</translation>
+    </message>
+</context>
+<context>
     <name>ParameterSuggest</name>
     <message>
         <source>An angle</source>
@@ -10568,6 +10747,42 @@ m/min</translation>
         <translation>lungime</translation>
     </message>
     <message>
+        <source>a parameter needs a name</source>
+        <translation>un parametru are nevoie de un nume</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1 nu este un nume de parametru: un nume începe cu o literă sau _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1 nu este un nume de parametru: un nume nu conține „%2”, folosiți litere, cifre și _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1 nu este un nume de parametru: un nume nu conține spații, folosiți litere, cifre și _</translation>
+    </message>
+    <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1 este o constantă, nu un nume de parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1 este o unitate, nu un nume de parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1 este un cuvânt rezervat, nu un nume de parametru</translation>
+    </message>
+    <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1 este o funcție, nu un nume de parametru</translation>
+    </message>
+    <message>
+        <source>%1 is taken: give another name</source>
+        <translation>%1 este deja folosit: dați alt nume</translation>
+    </message>
+    <message>
         <source>%1: this field takes a %2</source>
         <translation>%1: acest câmp acceptă o valoare de tip %2</translation>
     </message>
@@ -10588,16 +10803,12 @@ m/min</translation>
         <translation>%1 există deja (%2). Folosiți-l sau alegeți alt nume.</translation>
     </message>
     <message>
-        <source>%1 is a unit, a function or a constant of expressions: give another name.</source>
-        <translation>%1 este o unitate, o funcție sau o constantă în expresii. Alegeți alt nume.</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid name: use letters, digits and _, starting with a letter.</source>
-        <translation>%1 nu este un nume valid. Folosiți litere, cifre și _, începând cu o literă.</translation>
-    </message>
-    <message>
         <source>from %1</source>
         <translation>din %1</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>%1 urmează %2 din componenta legată %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of a linked component</source>
@@ -14787,8 +14998,80 @@ m/min</translation>
         <translation>O față interioară sau exterioară a unui profil de cadru ori fața unui element de lemn</translation>
     </message>
     <message>
+        <source>Camber</source>
+        <translation>Cambrură</translation>
+    </message>
+    <message>
+        <source>The greatest height of the mean line, in percent of the chord; 0&#xa0;% is symmetric</source>
+        <translation>Înălțimea maximă a liniei medii, în procente din coardă; 0&#xa0;% înseamnă simetric</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Poziția cambrurii</translation>
+    </message>
+    <message>
+        <source>Where the greatest camber is, in percent of the chord from the leading edge</source>
+        <translation>Poziția cambrurii maxime, în procente din coardă, de la bordul de atac</translation>
+    </message>
+    <message>
         <source>Thickness</source>
         <translation>Grosime</translation>
+    </message>
+    <message>
+        <source>The greatest thickness in percent of the chord; 0.12 without the sign is 12&#xa0;%</source>
+        <translation>Grosimea maximă în procente din coardă; 0.12 fără semn înseamnă 12&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Coeficient de portanță de calcul</translation>
+    </message>
+    <message>
+        <source>The lift coefficient the mean line is designed for; 0 is symmetric</source>
+        <translation>Coeficientul de portanță pentru care este calculată linia medie; 0 înseamnă simetric</translation>
+    </message>
+    <message>
+        <source>Series</source>
+        <translation>Serie</translation>
+    </message>
+    <message>
+        <source>The second digit is where the pressure is least, in tenths of the chord</source>
+        <translation>A doua cifră arată unde presiunea este minimă, în zecimi din coardă</translation>
+    </message>
+    <message>
+        <source>Reflexed</source>
+        <translation>Reflex</translation>
+    </message>
+    <message>
+        <source>Turns the mean line up at the rear, for little pitching moment</source>
+        <translation>Ridică linia medie în partea din spate, pentru un moment de tangaj mic</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Indicele bordului de atac</translation>
+    </message>
+    <message>
+        <source>How round the leading edge is: 6 as the four-digit profile&apos;s, less is sharper</source>
+        <translation>Cât de rotunjit este bordul de atac: 6 ca la profilul cu patru cifre, o valoare mai mică este mai ascuțită</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Poziția grosimii</translation>
+    </message>
+    <message>
+        <source>Where the profile is thickest, in percent of the chord</source>
+        <translation>Unde este profilul cel mai gros, în procente din coardă</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Încărcare uniformă</translation>
+    </message>
+    <message>
+        <source>How far back the mean line&apos;s load is even (a), in percent of the chord</source>
+        <translation>Până unde, spre spate, încărcarea liniei medii este uniformă (a), în procente din coardă</translation>
+    </message>
+    <message>
+        <source>%1 does not use %2: its formula %3 is left out.</source>
+        <translation>%1 nu folosește %2: formula %3 este omisă.</translation>
     </message>
     <message>
         <source>The sheet&apos;s thickness, for a sheet whose source leaves it open</source>
@@ -15683,8 +15966,88 @@ m/min</translation>
         <translation>Numărul de sateliți, distribuiți uniform în jurul roții solare</translation>
     </message>
     <message>
+        <source>bent %1 of %2 turns</source>
+        <translation>îndoită %1 din %2 spire</translation>
+    </message>
+    <message>
+        <source>bent %1 turns</source>
+        <translation>îndoită, spire: %1</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2° the other way</source>
+        <translation>îndoită %1° din %2° în sens invers</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2°</source>
+        <translation>îndoită %1° din %2°</translation>
+    </message>
+    <message>
+        <source>bent %1° the other way</source>
+        <translation>îndoită %1° în sens invers</translation>
+    </message>
+    <message>
+        <source>bent %1°</source>
+        <translation>îndoită %1°</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hinge(s) at %1°</source>
+        <translation>
+            <numerusform>%n articulație la %1°</numerusform>
+            <numerusform>%n articulații la %1°</numerusform>
+            <numerusform>%n de articulații la %1°</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>kerfs %1 open</source>
+        <translation>caneluri deschise cu %1</translation>
+    </message>
+    <message>
+        <source>kerfs closed</source>
+        <translation>caneluri închise</translation>
+    </message>
+    <message>
+        <source>radius %1</source>
+        <translation>raza %1</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Îndoire scândură</translation>
+    </message>
+    <message>
+        <source>Bends a board cut by Kerf Cuts around each kerf</source>
+        <translation>Îndoaie în jurul fiecărei caneluri o scândură tăiată cu Caneluri pentru îndoire</translation>
+    </message>
+    <message>
+        <source>The board the Kerf Cuts cut, to bend</source>
+        <translation>Scândura tăiată cu Caneluri pentru îndoire, care trebuie îndoită</translation>
+    </message>
+    <message>
+        <source>Whether this Bend Board bends this Kerf Cuts</source>
+        <translation>Stabilește dacă această Îndoire scândură îndoaie aceste caneluri</translation>
+    </message>
+    <message>
+        <source>How far this Kerf Cuts&apos; bend is made, in per cent: 0 is flat, 100 the Kerf Cuts&apos; angle</source>
+        <translation>Cât din îndoirea acestor caneluri este realizată, în procente: 0 înseamnă plat, 100 unghiul complet al operației Caneluri pentru îndoire</translation>
+    </message>
+    <message>
+        <source>Bend %1</source>
+        <translation>Îndoire %1</translation>
+    </message>
+    <message>
         <source>Fixed</source>
         <translation>Fix</translation>
+    </message>
+    <message>
+        <source>Which end of the row of hinges stays where it is</source>
+        <translation>Capătul rândului de articulații care rămâne pe loc</translation>
+    </message>
+    <message>
+        <source>This board has no Kerf Cuts left to bend.</source>
+        <translation>Această scândură nu mai are Caneluri pentru îndoire de îndoit.</translation>
+    </message>
+    <message>
+        <source>Check at least one Kerf Cuts to bend.</source>
+        <translation>Bifați cel puțin o operație Caneluri pentru îndoire.</translation>
     </message>
     <message>
         <source>The member held still; the other two turn</source>
@@ -17574,6 +17937,14 @@ m/min</translation>
     <message>
         <source>Draft %1° or more against the pull</source>
         <translation>Unghi de demulare de cel puțin %1° în sens opus extragerii</translation>
+    </message>
+    <message>
+        <source>Surface Deviation: from 0.0001 mm to 100 mm.</source>
+        <translation>Abaterea suprafeței: de la 0.0001 mm la 100 mm.</translation>
+    </message>
+    <message>
+        <source>Normal Deviation: from 0.5° to 90°.</source>
+        <translation>Abaterea normalei: de la 0.5° la 90°.</translation>
     </message>
     <message>
         <source>Pulled along %1; a face needs %2° of draft or more.</source>
@@ -21232,6 +21603,10 @@ m/min</translation>
         <translation>Faceți clic pe o parte a unui profil pe care să se monteze.</translation>
     </message>
     <message>
+        <source>Click the component&apos;s flat face that will lie on the profile, or a round face for a shaft</source>
+        <translation>Faceți clic pe fața plană a componentei care se va sprijini pe profil sau pe o față rotundă pentru un arbore</translation>
+    </message>
+    <message>
         <source>drilled Ø%1 mm</source>
         <translation>găurit Ø%1 mm</translation>
     </message>
@@ -21288,10 +21663,6 @@ m/min</translation>
         <translation>Partea profilului</translation>
     </message>
     <message>
-        <source>Click the flat face of the component that lies on the profile</source>
-        <translation>Faceți clic pe fața plată a componentei care se sprijină pe profil</translation>
-    </message>
-    <message>
         <source>Click its mount holes</source>
         <translation>Faceți clic pe găurile ei de montare</translation>
     </message>
@@ -21334,10 +21705,6 @@ m/min</translation>
     <message>
         <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
         <translation>Așază o componentă pe un profil, tăindu-i găurile, sau un arbore într-o gaură</translation>
-    </message>
-    <message>
-        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
-        <translation>Faceți clic pe fața plană care se sprijină pe profil sau, pentru un arbore, pe o față rotundă</translation>
     </message>
     <message>
         <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
@@ -21712,6 +22079,14 @@ m/min</translation>
         <translation>Gaură %1, %2</translation>
     </message>
     <message>
+        <source>A tapered thread starts at a free end, else at this one; the cylinder axis points to High End</source>
+        <translation>Un filet conic pornește dintr-un capăt liber, altfel din acesta; axa cilindrului indică spre Capătul superior</translation>
+    </message>
+    <message>
+        <source>The end the thread is measured from; the cylinder axis points to High End, Low End is opposite</source>
+        <translation>Capătul de la care se măsoară filetul; axa cilindrului indică spre Capătul superior, Capătul inferior este cel opus</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Filete pe fețe cilindrice: cosmetice sau modelate în geometrie</translation>
     </message>
@@ -21742,10 +22117,6 @@ m/min</translation>
     <message>
         <source>Thread Location</source>
         <translation>Poziția filetului</translation>
-    </message>
-    <message>
-        <source>The end the thread is measured from; a tapered thread starts at a free end, else at this one</source>
-        <translation>Capătul de la care se măsoară filetul; un filet conic pornește dintr-un capăt liber, altfel din capătul indicat</translation>
     </message>
     <message>
         <source>Fit to Thread</source>
@@ -22412,6 +22783,48 @@ m/min</translation>
         <translation>Suprapunerile acestor perechi nu au putut fi calculate: %1. Este posibil să se suprapună: verificați-le cu Analiza secțiunii.</translation>
     </message>
     <message>
+        <source>profile</source>
+        <comment>a thread&apos;s</comment>
+        <translation>profil</translation>
+    </message>
+    <message>
+        <source>diameter</source>
+        <comment>a thread&apos;s</comment>
+        <translation>diametru</translation>
+    </message>
+    <message>
+        <source>pitch</source>
+        <comment>a thread&apos;s</comment>
+        <translation>pas</translation>
+    </message>
+    <message>
+        <source>starts</source>
+        <comment>a thread&apos;s</comment>
+        <translation>număr de începuturi</translation>
+    </message>
+    <message>
+        <source>hand</source>
+        <comment>a thread&apos;s</comment>
+        <translation>sens</translation>
+    </message>
+    <message>
+        <source>%1 in %2: %3</source>
+        <comment>a thread in another and what differs</comment>
+        <translation>%1 în %2: %3</translation>
+    </message>
+    <message>
+        <source>Thread Mismatches</source>
+        <translation>Filete nepotrivite</translation>
+    </message>
+    <message>
+        <source>Threaded Joints</source>
+        <translation>Îmbinări filetate</translation>
+    </message>
+    <message>
+        <source>The threads %1 share %2 more by design</source>
+        <translation>Filetele %1 au în comun încă %2 prin proiectare</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>Pereche</translation>
     </message>
@@ -22426,6 +22839,19 @@ m/min</translation>
     <message>
         <source>The other pairs of the %1 bodies do not overlap.</source>
         <translation>Celelalte perechi dintre cele %1 corpuri nu se suprapun.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n threaded joint(s) hidden.</source>
+        <translation>
+            <numerusform>%n îmbinare filetată ascunsă.</numerusform>
+            <numerusform>%n îmbinări filetate ascunse.</numerusform>
+            <numerusform>%n de îmbinări filetate ascunse.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <comment>threaded joints not listed</comment>
+        <translation>Ascunse</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -22720,6 +23146,30 @@ m/min</translation>
         <translation>Colorează fețele în funcție de unghiul de demulare față de direcția de extragere, înainte de turnare</translation>
     </message>
     <message>
+        <source>Refinement</source>
+        <translation>Rafinare</translation>
+    </message>
+    <message>
+        <source>How finely curved faces are divided for the colors and areas; finer takes longer</source>
+        <translation>Cât de fin sunt împărțite fețele curbe pentru culori și arii; mai fin durează mai mult</translation>
+    </message>
+    <message>
+        <source>Surface Deviation</source>
+        <translation>Abaterea suprafeței</translation>
+    </message>
+    <message>
+        <source>The largest distance between the triangles and the face</source>
+        <translation>Cea mai mare distanță dintre triunghiuri și față</translation>
+    </message>
+    <message>
+        <source>Normal Deviation</source>
+        <translation>Abaterea normalei</translation>
+    </message>
+    <message>
+        <source>The largest angle between neighboring triangles of a face</source>
+        <translation>Cel mai mare unghi dintre triunghiurile vecine ale unei fețe</translation>
+    </message>
+    <message>
         <source>Faces colored by the type of their surface</source>
         <translation>Fețe colorate după tipul suprafeței lor</translation>
     </message>
@@ -22894,6 +23344,22 @@ m/min</translation>
     <message>
         <source>Tolerance: more than 0 mm.</source>
         <translation>Toleranță: mai mare de 0 mm.</translation>
+    </message>
+    <message>
+        <source>Recognize Threads</source>
+        <translation>Recunoaștere filete</translation>
+    </message>
+    <message>
+        <source>Leaves out the overlap of threads that fit each other and tells which do not</source>
+        <translation>Omite suprapunerea filetelor care se potrivesc între ele și arată care nu se potrivesc</translation>
+    </message>
+    <message>
+        <source>Show Threaded Joints</source>
+        <translation>Afișați îmbinările filetate</translation>
+    </message>
+    <message>
+        <source>Lists the pairs that only overlap where their threads fit each other</source>
+        <translation>Listează perechile care se suprapun numai acolo unde filetele lor se potrivesc</translation>
     </message>
     <message>
         <source>Points: from 1 to 2000000.</source>
@@ -23658,6 +24124,10 @@ m/min</translation>
     <message>
         <source>Along the joint&apos;s Z axis</source>
         <translation>De-a lungul axei Z a articulației</translation>
+    </message>
+    <message>
+        <source>From the shoulder of one thread to the rim of the other; empty: the parts&apos; default</source>
+        <translation>De la umărul unui filet până la marginea celuilalt; gol: valoarea implicită a pieselor</translation>
     </message>
     <message>
         <source>About the joint&apos;s Z axis</source>
@@ -24428,6 +24898,14 @@ m/min</translation>
         <translation>1 tăietură de %1, închisă la %2°</translation>
     </message>
     <message numerus="yes">
+        <source>%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</source>
+        <translation>
+            <numerusform>%n tăietură de %1 · la %2 perpendicular pe caneluri (%3 pe linia de axă) · %4 lemn între tăieturi · caneluri deschise cu %5 la %6°</numerusform>
+            <numerusform>%n tăieturi de %1 · la %2 perpendicular pe caneluri (%3 pe linia de axă) · %4 lemn între tăieturi · caneluri deschise cu %5 la %6°</numerusform>
+            <numerusform>%n de tăieturi de %1 · la %2 perpendicular pe caneluri (%3 pe linia de axă) · %4 lemn între tăieturi · caneluri deschise cu %5 la %6°</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
         <translation>
             <numerusform>%n tăietură de %1 la un pas de %2 între centre · %3 lemn între tăieturi · caneluri deschise cu %4 la %5°</numerusform>
@@ -24442,6 +24920,18 @@ m/min</translation>
     <message>
         <source>Bit %1° included (%2° per side)</source>
         <translation>Unghiul la vârf al frezei %1° (%2° pe fiecare parte)</translation>
+    </message>
+    <message>
+        <source>Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of board</source>
+        <translation>Elice: caneluri la %1° · urcă %2 pe spiră · %3 între spire · spire: %4 · înălțime %5 · folosește %6 din scândură</translation>
+    </message>
+    <message>
+        <source>Kerfs at %1° from square, %2 hand</source>
+        <translation>Caneluri la %1° față de perpendiculară, orientare: %2</translation>
+    </message>
+    <message>
+        <source>Centers on the center line, from the end (%1): %2 · ± %3 at the edges</source>
+        <translation>Centre pe linia de axă, de la capăt (%1): %2 · ± %3 la muchii</translation>
     </message>
     <message>
         <source>Centers from the end (%1): %2</source>
@@ -24502,6 +24992,54 @@ m/min</translation>
     <message>
         <source>How high the bend rises over its span</source>
         <translation>Înălțimea îndoiturii deasupra coardei sale</translation>
+    </message>
+    <message>
+        <source>Kerf Angle</source>
+        <translation>Unghiul canelurii</translation>
+    </message>
+    <message>
+        <source>How far the kerfs lean from square to the board&apos;s edges; 0 for a ring, more for a helix</source>
+        <translation>Cât se înclină canelurile față de perpendiculara pe muchiile scândurii; 0 pentru un inel, mai mult pentru o elice</translation>
+    </message>
+    <message>
+        <source>Rise per Turn</source>
+        <translation>Înălțime pe spiră</translation>
+    </message>
+    <message>
+        <source>How far the helix climbs along its axis in one turn</source>
+        <translation>Cât urcă elicea de-a lungul axei sale într-o spiră</translation>
+    </message>
+    <message>
+        <source>Gap Between Turns</source>
+        <translation>Spațiu între spire</translation>
+    </message>
+    <message>
+        <source>The space between one turn of the board and the next</source>
+        <translation>Spațiul dintre o spiră a scândurii și următoarea</translation>
+    </message>
+    <message>
+        <source>Helix Height</source>
+        <translation>Înălțimea elicei</translation>
+    </message>
+    <message>
+        <source>The height of the whole helix, the board&apos;s width included</source>
+        <translation>Înălțimea întregii elice, inclusiv lățimea scândurii</translation>
+    </message>
+    <message>
+        <source>Turns</source>
+        <translation>Spire</translation>
+    </message>
+    <message>
+        <source>How many turns the helix makes in the board</source>
+        <translation>Câte spire face elicea în scândură</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Orientare</translation>
+    </message>
+    <message>
+        <source>Which way the helix winds, Right or Left</source>
+        <translation>În ce sens se înfășoară elicea, spre dreapta sau spre stânga</translation>
     </message>
     <message>
         <source>Measured On</source>
@@ -25496,10 +26034,6 @@ m/min</translation>
         <translation>%1 nu se află în %2, unde se plasează componenta.</translation>
     </message>
     <message>
-        <source>Choose a component with mount frames in Insert from Library first.</source>
-        <translation>Alegeți mai întâi o componentă cu repere de montare în Inserare din bibliotecă.</translation>
-    </message>
-    <message>
         <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
         <translation>Faceți clic în locul de montare pentru %1: o față, un plan, o gaură sau grila unei plăci de bază. Enter plasează componenta în origine</translation>
     </message>
@@ -25516,6 +26050,18 @@ m/min</translation>
         <translation>%1, după diametru</translation>
     </message>
     <message>
+        <source>Size %1, length %2, from %3</source>
+        <translation>Dimensiunea %1, lungimea %2, din %3</translation>
+    </message>
+    <message>
+        <source>Size %1, from %2</source>
+        <translation>Dimensiunea %1, din %2</translation>
+    </message>
+    <message>
+        <source>Choose a component in Insert from Library first.</source>
+        <translation>Alegeți mai întâi o componentă în Inserare din bibliotecă.</translation>
+    </message>
+    <message>
         <source>The chosen cells %1 overlap each other: click one of them to take it out.</source>
         <translation>Celulele alese %1 se suprapun: faceți clic pe una dintre ele pentru a o scoate.</translation>
     </message>
@@ -25530,6 +26076,10 @@ m/min</translation>
     <message>
         <source>No cells chosen: click free cells of the grid, drag over a block of them or press Fill Free Cells.</source>
         <translation>Nicio celulă aleasă: faceți clic pe celule libere ale grilei, trageți peste un bloc de celule sau apăsați Umple celulele libere.</translation>
+    </message>
+    <message>
+        <source>Size by the hole&apos;s thread: %1</source>
+        <translation>Dimensiune după filetul găurii: %1</translation>
     </message>
     <message>
         <source>The component cannot be placed on these cells.</source>
@@ -25568,6 +26118,10 @@ m/min</translation>
         <translation>Faceți clic pe o celulă liberă pentru a o adăuga, pe una aleasă pentru a o scoate; Plasează le plasează pe toate într-un singur pas</translation>
     </message>
     <message>
+        <source>Place or Enter inserts %1 at the origin</source>
+        <translation>Plasare sau Enter inserează %1 în origine</translation>
+    </message>
+    <message>
         <source>In its hole %1</source>
         <translation>În gaura sa %1</translation>
     </message>
@@ -25600,6 +26154,14 @@ m/min</translation>
         <translation>S-a plasat %1 pe %2.</translation>
     </message>
     <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>A fost inserată în origine încă o instanță a componentei %1, care are deja aceste opțiuni; uniți-o cu comanda Articulație.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
+        <translation>%1 a fost inserată în origine: nu are un reper de montare; uniți-o cu comanda Articulație.</translation>
+    </message>
+    <message>
         <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
         <translation>S-a inserat o altă instanță a elementului %1, care are deja aceste opțiuni. Îmbinați-o cu comanda Îmbinare. Reperele sale de montare sunt originile îmbinării.</translation>
     </message>
@@ -25622,10 +26184,6 @@ m/min</translation>
     <message>
         <source>Place Component</source>
         <translation>Plasare componentă</translation>
-    </message>
-    <message>
-        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
-        <translation>Plasează o componentă din bibliotecă pe o față, pe un plan, într-o gaură sau pe grila unei plăci de bază</translation>
     </message>
     <message>
         <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
@@ -25652,16 +26210,28 @@ m/min</translation>
         <translation>Umple celulele libere alege fiecare celulă liberă pe care încape componenta; Golește celulele golește alegerea</translation>
     </message>
     <message>
-        <source>The component&apos;s frame that goes on the pick; Automatic: its first, or the edge frame facing a grid</source>
-        <translation>Reperul componentei care merge pe selecție; Automat: primul sau reperul de muchie orientat spre o grilă</translation>
-    </message>
-    <message>
         <source>Shows the component&apos;s origin and mount frames; hidden, they still work for placing and joints</source>
         <translation>Afișează originea și reperele de montare ale componentei; ascunse, servesc în continuare la plasare și la articulații</translation>
     </message>
     <message>
+        <source>Modeled Threads</source>
+        <translation>Filete modelate</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Taie canalele filetelor în corp; când este dezactivat, filetul este afișat ca inele</translation>
+    </message>
+    <message>
         <source>Show Origins</source>
         <translation>Afișare origini</translation>
+    </message>
+    <message>
+        <source>Places a library component on a face, plane, hole or grid, or at the origin</source>
+        <translation>Plasează o componentă din bibliotecă pe o față, un plan, o gaură sau o grilă ori în origine</translation>
+    </message>
+    <message>
+        <source>The component&apos;s frame on the pick; By Diameter: its size by the hole&apos;s thread, else its diameter</source>
+        <translation>Sistemul de axe al componentei pe elementul ales; După diametru: dimensiunea sa după filetul găurii, altfel după diametrul ei</translation>
     </message>
     <message>
         <source>About the frame&apos;s Z; on a grid in quarter turns</source>
@@ -28416,12 +28986,104 @@ m/min</translation>
         <translation>Caneluri cu profil evolventic sau rectiliniu pe un arbore sau într-un alezaj</translation>
     </message>
     <message>
+        <source>Shaft Groove</source>
+        <translation>Canal pe arbore</translation>
+    </message>
+    <message>
+        <source>A retaining ring&apos;s groove or a keyway, sized for the shaft or bore</source>
+        <translation>Canalul unui inel de siguranță sau un canal de pană, dimensionat pentru arbore sau alezaj</translation>
+    </message>
+    <message>
         <source>A shaft&apos;s cylindrical side or a bore&apos;s wall</source>
         <translation>Suprafața cilindrică a unui arbore sau peretele unui alezaj</translation>
     </message>
     <message>
+        <source>The groove of a retaining ring, the keyway of a parallel key, or a ring groove of typed sizes</source>
+        <translation>Canalul unui inel de siguranță, canalul unei pene paralele sau un canal de inel cu dimensiuni introduse manual</translation>
+    </message>
+    <message>
+        <source>The standard the groove&apos;s sizes come from; those for the picked face are offered</source>
+        <translation>Standardul din care provin dimensiunile canalului; sunt oferite cele potrivite pentru fața selectată</translation>
+    </message>
+    <message>
+        <source>By Diameter follows the shaft or the bore; a size chosen here stays</source>
+        <translation>După diametru urmează arborele sau alezajul; o dimensiune aleasă aici se păstrează</translation>
+    </message>
+    <message>
         <source>Mate With</source>
         <translation>Cuplare cu</translation>
+    </message>
+    <message>
+        <source>A face of a shaft&apos;s keyway, in this component or another; none: Standard, Size and Angle below</source>
+        <translation>O față a canalului de pană al unui arbore, din această componentă sau din alta; fără selecție: Standard, Dimensiune și Unghi de mai jos</translation>
+    </message>
+    <message>
+        <source>From the end of the face nearer the pick; empty: the standard&apos;s smallest margin</source>
+        <translation>De la capătul feței cel mai apropiat de punctul selectat; gol: distanța minimă până la margine din standard</translation>
+    </message>
+    <message>
+        <source>Offset To</source>
+        <translation>Decalaj până la</translation>
+    </message>
+    <message>
+        <source>Far Side is the wall the ring bears on: a bearing&apos;s width and the ring&apos;s thickness</source>
+        <translation>Latura îndepărtată este peretele pe care se sprijină inelul: lățimea unui rulment plus grosimea inelului</translation>
+    </message>
+    <message>
+        <source>Measure from the face&apos;s other end</source>
+        <translation>Măsurați de la celălalt capăt al feței</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length: a standard key&apos;s or a custom one</source>
+        <translation>Lungimea canalului de pană: cea a unei pene standardizate sau una personalizată</translation>
+    </message>
+    <message>
+        <source>Custom Length</source>
+        <translation>Lungime personalizată</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length along the face, round ends included</source>
+        <translation>Lungimea canalului de pană de-a lungul feței, inclusiv capetele rotunjite</translation>
+    </message>
+    <message>
+        <source>Round for a key of form A, square for form B</source>
+        <translation>Rotunjite pentru o pană de forma A, drepte pentru forma B</translation>
+    </message>
+    <message>
+        <source>Turns the keyway about the axis</source>
+        <translation>Rotește canalul de pană în jurul axei</translation>
+    </message>
+    <message>
+        <source>The width&apos;s tolerance class on the drawing; the model stays nominal</source>
+        <translation>Clasa de toleranță a lățimii pe desen; modelul rămâne la cota nominală</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width; empty: the table&apos;s</source>
+        <translation>Lățimea canalului; gol: cea din tabel</translation>
+    </message>
+    <message>
+        <source>Bottom Diameter</source>
+        <translation>Diametrul la fund</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; empty: the table&apos;s</source>
+        <translation>Diametrul la fundul canalului; gol: cel din tabel</translation>
+    </message>
+    <message>
+        <source>From the round surface&apos;s highest point to the keyway&apos;s bottom; empty: the table&apos;s</source>
+        <translation>De la punctul cel mai înalt al suprafeței rotunde la fundul canalului de pană; gol: valoarea din tabel</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width along the axis</source>
+        <translation>Lățimea canalului de-a lungul axei</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; picking the face fills it in</source>
+        <translation>Diametrul la fundul canalului; se completează la selectarea feței</translation>
+    </message>
+    <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Selectați o față a canalului de pană al unui arbore.</translation>
     </message>
     <message>
         <source>A face of a shaft&apos;s spline, in this component or another, whose sizes the bore&apos;s spline takes</source>
@@ -29460,12 +30122,16 @@ m/min</translation>
         <translation>Față fixă</translation>
     </message>
     <message>
-        <source>The flat face that stays, or a curved face or contour roll to lay flat</source>
-        <translation>Fața plană care rămâne fixă sau o față curbată ori o roluire după contur de desfășurat</translation>
+        <source>The flat face that stays, or a curved face or formed flange to lay flat</source>
+        <translation>Fața plană care rămâne pe loc sau o față curbă ori o flanșă formată de desfășurat</translation>
     </message>
     <message>
         <source>Faces of the bends or roll arcs to open; none to lay a curved face flat</source>
         <translation>Fețele îndoiturilor sau ale arcelor de roluire de deschis. Fără selecție, se desfășoară o față curbată</translation>
+    </message>
+    <message>
+        <source>The swept flange is straight here: pick one of its bends, or leave Bends empty to lay the whole flange flat.</source>
+        <translation>Flanșa măturată este dreaptă aici. Selectați una dintre îndoiturile ei sau lăsați câmpul Îndoituri gol pentru a desfășura toată flanșa.</translation>
     </message>
     <message>
         <source>This part of the contour roll is straight: pick it on one of its arcs, or leave Bends empty to lay the whole roll flat.</source>
@@ -29894,6 +30560,14 @@ m/min</translation>
     <message>
         <source>Select lines and arcs of one sketch.</source>
         <translation>Selectați linii și arce dintr-o singură schiță.</translation>
+    </message>
+    <message>
+        <source>A sketch line on the face; on board also a smooth chain of lines and arcs</source>
+        <translation>O linie de schiță pe față; la carton, și un lanț continuu și neted de linii și arce</translation>
+    </message>
+    <message>
+        <source>A bend line is made of straight lines and arcs, open at both ends.</source>
+        <translation>O linie de îndoire este formată din linii drepte și arce, deschisă la ambele capete.</translation>
     </message>
     <message>
         <source>Contour Roll</source>
@@ -30458,6 +31132,102 @@ m/min</translation>
     <message>
         <source>Select a bend of a sheet, or the lines and curves of a section.</source>
         <translation>Selectați o îndoitură a unei table sau liniile și curbele unei secțiuni.</translation>
+    </message>
+    <message>
+        <source>Swept Flange</source>
+        <translation>Flanșă măturată</translation>
+    </message>
+    <message>
+        <source>A flange of a sketched profile along a sheet&apos;s curved or stepped edges</source>
+        <translation>O flanșă cu profil schițat, de-a lungul muchiilor curbe sau în trepte ale unei table</translation>
+    </message>
+    <message>
+        <source>Flange Profile</source>
+        <translation>Profilul flanșei</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of one sketch, square to the path, from the edge at one end of it</source>
+        <translation>Linii și arce dintr-o singură schiță, perpendiculară pe traiectorie, pornind de la muchia de la un capăt al acesteia</translation>
+    </message>
+    <message>
+        <source>Edge Path</source>
+        <translation>Traiectorie de muchii</translation>
+    </message>
+    <message>
+        <source>Connected free edges, or their side faces, of one flat face of the sheet</source>
+        <translation>Muchii libere legate între ele sau fețele lor laterale, aparținând unei singure fețe plane a tablei</translation>
+    </message>
+    <message>
+        <source>The path goes on along the edges that run on tangent from those picked</source>
+        <translation>Traiectoria continuă de-a lungul muchiilor care prelungesc tangent muchiile selectate</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal Radius</source>
+        <translation>Rază longitudinală proprie</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange have the rules&apos; bend radius</source>
+        <translation>Dezactivat: îndoiturile de-a lungul flanșei au raza de îndoire din reguli</translation>
+    </message>
+    <message>
+        <source>Longitudinal Radius</source>
+        <translation>Rază longitudinală</translation>
+    </message>
+    <message>
+        <source>The inside radius of the bends along the flange, at the profile&apos;s corners</source>
+        <translation>Raza interioară a îndoiturilor de-a lungul flanșei, la colțurile profilului</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal K-Factor</source>
+        <translation>Factor K longitudinal propriu</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange are laid flat with the rules&apos; K-factor</source>
+        <translation>Dezactivat: îndoiturile de-a lungul flanșei se desfășoară cu factorul K din reguli</translation>
+    </message>
+    <message>
+        <source>Longitudinal K-Factor</source>
+        <translation>Factor K longitudinal</translation>
+    </message>
+    <message>
+        <source>Where the neutral line of the bends along the flange lies, from the inside (0 to 1)</source>
+        <translation>Poziția liniei neutre a îndoiturilor de-a lungul flanșei, măsurată dinspre interior (0 la 1)</translation>
+    </message>
+    <message>
+        <source>Own Transverse Radius</source>
+        <translation>Rază transversală proprie</translation>
+    </message>
+    <message>
+        <source>Off: sharp corners of the path are rounded to the rules&apos; bend radius</source>
+        <translation>Dezactivat: colțurile ascuțite ale traiectoriei se rotunjesc cu raza de îndoire din reguli</translation>
+    </message>
+    <message>
+        <source>Transverse Radius</source>
+        <translation>Rază transversală</translation>
+    </message>
+    <message>
+        <source>The flange&apos;s least radius where a sharp corner of the path is rounded</source>
+        <translation>Cea mai mică rază a flanșei acolo unde se rotunjește un colț ascuțit al traiectoriei</translation>
+    </message>
+    <message>
+        <source>Own Transverse K-Factor</source>
+        <translation>Factor K transversal propriu</translation>
+    </message>
+    <message>
+        <source>Off: the turns of the path are laid flat with the rules&apos; K-factor</source>
+        <translation>Dezactivat: curbele traiectoriei se desfășoară cu factorul K din reguli</translation>
+    </message>
+    <message>
+        <source>Transverse K-Factor</source>
+        <translation>Factor K transversal</translation>
+    </message>
+    <message>
+        <source>Where the neutral line lies where the path turns, from the inside (0 to 1)</source>
+        <translation>Poziția liniei neutre acolo unde traiectoria se curbează, măsurată dinspre interior (0 la 1)</translation>
+    </message>
+    <message>
+        <source>Select edges of one sheet for one swept flange.</source>
+        <translation>Selectați muchii ale unei singure table pentru o flanșă măturată.</translation>
     </message>
     <message>
         <source>Finger Joint</source>
@@ -31688,12 +32458,56 @@ m/min</translation>
         <translation>Conținutul, dimensiunea modulului și corecția erorilor unui cod QR</translation>
     </message>
     <message>
+        <source>Chord Length</source>
+        <translation>Lungimea coardei</translation>
+    </message>
+    <message>
+        <source>From the leading edge to the trailing edge</source>
+        <translation>De la bordul de atac la bordul de fugă</translation>
+    </message>
+    <message>
+        <source>Incidence Angle</source>
+        <translation>Unghi de calaj</translation>
+    </message>
+    <message>
+        <source>Turns the section about its pivot; a positive angle raises the leading edge</source>
+        <translation>Rotește secțiunea în jurul pivotului; un unghi pozitiv ridică bordul de atac</translation>
+    </message>
+    <message>
+        <source>The point of the chord that the position gives and the incidence turns about; 0&#xa0;%: leading edge</source>
+        <translation>Punctul coardei indicat de poziție, în jurul căruia se rotește secțiunea la calaj; 0&#xa0;%: bordul de atac</translation>
+    </message>
+    <message>
         <source>Position X</source>
         <translation>Poziția X</translation>
     </message>
     <message>
+        <source>Where the pivot is in the sketch</source>
+        <translation>Poziția pivotului în schiță</translation>
+    </message>
+    <message>
         <source>Position Y</source>
         <translation>Poziția Y</translation>
+    </message>
+    <message>
+        <source>An airfoil section, standard or from a file, that follows its values</source>
+        <translation>O secțiune de profil aerodinamic, standard sau dintr-un fișier, care își urmează valorile</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Editare profil aerodinamic</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s profile, trailing edge, chord length, incidence and position</source>
+        <translation>Profilul, bordul de fugă, lungimea coardei, calajul și poziția unui profil aerodinamic</translation>
+    </message>
+    <message>
+        <source>The airfoil to change, by any of its curves</source>
+        <translation>Profilul aerodinamic de modificat, prin oricare dintre curbele sale</translation>
+    </message>
+    <message>
+        <source>Pick an airfoil of the sketch.</source>
+        <translation>Selectați un profil aerodinamic din schiță.</translation>
     </message>
     <message>
         <source>Pick a QR code.</source>
@@ -33068,8 +33882,8 @@ m/min</translation>
         <translation>Ascundeți sau afișați constrângerile și cotele</translation>
     </message>
     <message>
-        <source>Shows the constraints and dimensions when either is hidden, else hides both</source>
-        <translation>Afișează constrângerile și cotele dacă unele sunt ascunse. În caz contrar, le ascunde pe ambele</translation>
+        <source>Steps through: both hidden, dimensions only, constraints only, both shown</source>
+        <translation>Comută pe rând: ambele ascunse, doar cote, doar constrângeri, ambele afișate</translation>
     </message>
     <message>
         <source>Redefine Sketch Plane</source>
@@ -34112,6 +34926,10 @@ m/min</translation>
         <translation>Selectați curbe de schiță sau curba unei operații de curbă, nu ambele.</translation>
     </message>
     <message>
+        <source>Positive: widens profiles, leans open curves&apos; walls to their left as drawn. Negative: the other way</source>
+        <translation>Pozitiv: lărgește profilurile și înclină pereții curbelor deschise spre stânga, în sensul desenării. Negativ: invers</translation>
+    </message>
+    <message>
         <source>The way the surface goes: a straight edge, an axis, a sketch line or a plane&apos;s normal</source>
         <translation>Direcția pe care merge suprafața: o muchie dreaptă, o axă, o linie de schiță sau normala unui plan</translation>
     </message>
@@ -34916,6 +35734,22 @@ m/min</translation>
         <translation>Selectați o axă.</translation>
     </message>
     <message>
+        <source>Keep Point</source>
+        <translation>Punct de păstrat</translation>
+    </message>
+    <message>
+        <source>For a curve in several separate runs: click near a run to keep only that one</source>
+        <translation>Pentru o curbă din mai multe porțiuni separate: faceți clic lângă o porțiune pentru a o păstra doar pe aceea</translation>
+    </message>
+    <message>
+        <source>Every run</source>
+        <translation>Toate porțiunile</translation>
+    </message>
+    <message>
+        <source>Click in the view near the run to keep.</source>
+        <translation>Faceți clic în vedere lângă porțiunea de păstrat.</translation>
+    </message>
+    <message>
         <source>Isoparametric Curve</source>
         <translation>Curbă izoparametrică</translation>
     </message>
@@ -35529,10 +36363,6 @@ m/min</translation>
         <translation>Treceți cu pensula de-a lungul liniei din imagine pe care doriți să o trasați.</translation>
     </message>
     <message>
-        <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
-        <translation>O sudură de colț, în rost, în puncte sau prin pătrundere între două piese, cu cordonul redat în model</translation>
-    </message>
-    <message>
         <source>Fillet: in the corner. Groove: a butt joint&apos;s V. Spot: nuggets on a lap. Stake: through the other</source>
         <translation>Sudură de colț: în colț. Canal: V-ul unei îmbinări cap la cap. Prin puncte: puncte de sudură pe o suprapunere. Prin deformare locală: prin cealaltă</translation>
     </message>
@@ -35545,40 +36375,136 @@ m/min</translation>
         <translation>Cealaltă piesă</translation>
     </message>
     <message>
-        <source>The part it is welded to</source>
-        <translation>Piesa de care se sudează</translation>
-    </message>
-    <message>
         <source>Joint Edges</source>
         <translation>Muchiile îmbinării</translation>
     </message>
     <message>
-        <source>The part&apos;s edges on the other part; none: every edge of the joint</source>
-        <translation>Muchiile piesei aflate pe cealaltă piesă. Fără selecție: toate muchiile îmbinării</translation>
+        <source>Section of a fillet weld with its sizes</source>
+        <translation>Secțiunea unei suduri de colț cu dimensiunile ei</translation>
     </message>
     <message>
-        <source>Leg</source>
-        <translation>Catetă</translation>
-    </message>
-    <message>
-        <source>A fillet&apos;s leg, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
-        <translation>Cateta sudurii de colț, adâncimea rostului, diametrul punctului sau lățimea sudurii prin pătrundere</translation>
+        <source>Section of a groove weld with its sizes</source>
+        <translation>Secțiunea unei suduri cu șanfren cu dimensiunile ei</translation>
     </message>
     <message>
         <source>Groove Angle</source>
         <translation>Unghiul rostului</translation>
     </message>
     <message>
-        <source>The preparation&apos;s included angle; 0 for a square groove</source>
-        <translation>Unghiul dintre fețele pregătite. 0 pentru un rost drept</translation>
+        <source>Section of spot welds with their sizes</source>
+        <translation>Secțiunea unor suduri în puncte cu dimensiunile lor</translation>
     </message>
     <message>
-        <source>Root Gap</source>
-        <translation>Deschiderea la rădăcină</translation>
+        <source>Section of a stake weld with its sizes</source>
+        <translation>Secțiunea unei suduri prin pătrundere cu dimensiunile ei</translation>
     </message>
     <message>
-        <source>How far apart the parts are at the groove&apos;s root</source>
-        <translation>Distanța dintre piese la rădăcina rostului</translation>
+        <source>Alpha</source>
+        <translation>Alfa</translation>
+    </message>
+    <message>
+        <source>The angle between the other part&apos;s face and the bead&apos;s surface; follows from the legs</source>
+        <translation>Unghiul dintre fața celeilalte piese și suprafața cordonului; rezultă din catete</translation>
+    </message>
+    <message>
+        <source>Beta</source>
+        <translation>Beta</translation>
+    </message>
+    <message>
+        <source>The angle of the bead&apos;s side in the part; follows from z1 and s</source>
+        <translation>Unghiul flancului cordonului în piesă; rezultă din z1 și s</translation>
+    </message>
+    <message>
+        <source>Throat a</source>
+        <translation>Grosime de calcul a</translation>
+    </message>
+    <message>
+        <source>From the joint edge to the bead&apos;s surface; follows from the legs</source>
+        <translation>De la muchia îmbinării la suprafața cordonului; rezultă din catete</translation>
+    </message>
+    <message>
+        <source>The angle between the groove&apos;s sides: Beta1 and Beta2 together</source>
+        <translation>Unghiul dintre flancurile șanfrenului: Beta1 și Beta2 împreună</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the part at the surface: g1 and what Beta1 opens</source>
+        <translation>Cât se deschide șanfrenul în piesă la suprafață: g1 și deschiderea dată de Beta1</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the other part at the surface: g2 and what Beta2 opens</source>
+        <translation>Cât se deschide șanfrenul în cealaltă piesă la suprafață: g2 și deschiderea dată de Beta2</translation>
+    </message>
+    <message>
+        <source>A fillet, groove, spot or stake weld between two parts or along one&apos;s own seam</source>
+        <translation>O sudură de colț, cu șanfren, în puncte sau prin pătrundere între două piese sau de-a lungul îmbinării proprii a unei piese</translation>
+    </message>
+    <message>
+        <source>The part it is welded to. Groove: pick the same part to weld its own seam</source>
+        <translation>Piesa de care se sudează. Cu șanfren: alegeți aceeași piesă pentru a-i suda propria îmbinare</translation>
+    </message>
+    <message>
+        <source>The part&apos;s edges on the other part or along the seam; none: the joint&apos;s own</source>
+        <translation>Muchiile piesei de pe cealaltă piesă sau de-a lungul îmbinării; niciuna: cele proprii îmbinării</translation>
+    </message>
+    <message>
+        <source>Depth s</source>
+        <translation>Adâncime s</translation>
+    </message>
+    <message>
+        <source>Leg z1</source>
+        <translation>Cateta z1</translation>
+    </message>
+    <message>
+        <source>A fillet&apos;s leg up the part, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
+        <translation>Cateta unei suduri de colț pe piesă, adâncimea unui șanfren, diametrul unui punct sau lățimea unei suduri prin pătrundere</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>Cateta z2</translation>
+    </message>
+    <message>
+        <source>The fillet&apos;s leg along the other part</source>
+        <translation>Cateta sudurii de colț de-a lungul celeilalte piese</translation>
+    </message>
+    <message>
+        <source>Penetration s</source>
+        <translation>Pătrundere s</translation>
+    </message>
+    <message>
+        <source>How far the bead reaches under the part from the joint edge; a solid bead takes that out of the part</source>
+        <translation>Cât ajunge cordonul sub piesă de la muchia îmbinării; un cordon solid îndepărtează acel material din piesă</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Unghi de teșire Beta1</translation>
+    </message>
+    <message>
+        <source>The part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>Flancul șanfrenului de pe piesă, de la perpendiculară la suprafața lui; 0 pentru fără teșire</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Unghi de teșire Beta2</translation>
+    </message>
+    <message>
+        <source>The other part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>Flancul șanfrenului de pe cealaltă piesă, de la perpendiculară la suprafața lui; 0 pentru fără teșire</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Rost la rădăcină g1</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the part; a wider gap is filled too</source>
+        <translation>De la îmbinare la rădăcina șanfrenului în piesă; se umple și un spațiu mai larg</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Rost la rădăcină g2</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the other part; a wider gap is filled too</source>
+        <translation>De la îmbinare la rădăcina șanfrenului în cealaltă piesă; se umple și un spațiu mai larg</translation>
     </message>
     <message>
         <source>Intermittent</source>
@@ -37369,6 +38295,34 @@ m/min</translation>
         <translation>niciunul</translation>
     </message>
     <message>
+        <source>The copy of %1 in the parts folder is linked in one of its presets. Changes to the copy come in with Update Link.</source>
+        <translation>Copia lui %1 din dosarul de piese este asociată într-una dintre presetările sale. Modificările copiei sunt preluate cu Actualizați legătura.</translation>
+    </message>
+    <message>
+        <source>The copy of %1 in the parts folder is linked in one of its configuration rows. Changes to the copy come in with Update Link.</source>
+        <translation>Copia lui %1 din dosarul de piese este asociată într-unul dintre rândurile sale de configurație. Modificările copiei sunt preluate cu Actualizați legătura.</translation>
+    </message>
+    <message>
+        <source>Copy into the Parts Folder and &amp;Link</source>
+        <translation>Copiere în dosarul de piese și &amp;asociere</translation>
+    </message>
+    <message>
+        <source>The copy in the parts folder is linked and followed when the design opens</source>
+        <translation>Copia din dosarul de piese este asociată, iar legătura este urmărită la deschiderea modelului</translation>
+    </message>
+    <message>
+        <source>The copies in the parts folder are linked and followed when the design opens</source>
+        <translation>Copiile din dosarul de piese sunt asociate, iar legăturile sunt urmărite la deschiderea modelului</translation>
+    </message>
+    <message>
+        <source>A component of the active component, with the file&apos;s bodies or components</source>
+        <translation>O componentă din componenta activă, cu corpurile sau componentele fișierului</translation>
+    </message>
+    <message>
+        <source>%1 component files: %2 imported, %3 missing, %4 failed</source>
+        <translation>%1 fișiere de componentă: %2 importate, %3 lipsă, %4 eșuate</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (SolidCraft design %2, file format %3)&lt;br&gt;%4 timeline features: %5.&lt;br&gt;%6 bodies, %7 sketches, %8 parameters, %9 joints.&lt;br&gt;Without a MitCad counterpart: %10.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (model SolidCraft %2, format de fișier %3)&lt;br&gt;%4 operații în cronologie: %5.&lt;br&gt;%6 corpuri, %7 schițe, %8 parametri, %9 îmbinări.&lt;br&gt;Fără echivalent în MitCad: %10.</translation>
     </message>
@@ -37391,6 +38345,14 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (XT file, %2)&lt;br&gt;%3 bodies stored in the file, one base feature: %4.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (fișier XT, %2)&lt;br&gt;%3 corpuri stocate în fișier, cu o operație de bază: %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly)&lt;br&gt;%2; %3 sub-assemblies, %4 occurrences placed, %5 suppressed ones left out.&lt;br&gt;Checked against the file: %6 of %7 components&apos; bodies lie within the boxes it stores for them.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (ansamblu)&lt;br&gt;%2; %3 subansambluri, %4 instanțe plasate, %5 suprimate omise.&lt;br&gt;Verificare față de fișier: corpurile a %6 din %7 componente se află în casetele stocate de acesta pentru ele.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (component)&lt;br&gt;%2 bodies stored in the file, one base feature: %3.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (componentă)&lt;br&gt;%2 corpuri stocate în fișier, cu o operație de bază: %3.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -37977,8 +38939,16 @@ Vă autentificați acum?</translation>
         <translation>Salvare în proiect și &amp;asociere</translation>
     </message>
     <message>
+        <source>Save into the Parts Folder and &amp;Link</source>
+        <translation>Salvare în dosarul de piese și &amp;asociere</translation>
+    </message>
+    <message>
         <source>The file in the project is linked and followed when the design opens</source>
         <translation>Fișierul din proiect este asociat, iar legătura este urmărită la deschiderea modelului</translation>
+    </message>
+    <message>
+        <source>The file in the parts folder is linked and followed when the design opens</source>
+        <translation>Fișierul din dosarul de piese este asociat, iar legătura este urmărită la deschiderea modelului</translation>
     </message>
     <message>
         <source>Save &amp;There and Link</source>
@@ -38193,8 +39163,112 @@ Vă autentificați acum?</translation>
         <translation>Salvat automat</translation>
     </message>
     <message>
+        <source>%1 keeps its formula %2, not the %3 of %4.</source>
+        <translation>%1 își păstrează formula %2, nu valoarea %3 din %4.</translation>
+    </message>
+    <message>
+        <source>%1 keeps its formula %2: %3, not the %4 of %5.</source>
+        <translation>%1 își păstrează formula %2: %3, nu valoarea %4 din %5.</translation>
+    </message>
+    <message>
+        <source>Replace Formulas</source>
+        <translation>Înlocuiți formulele</translation>
+    </message>
+    <message>
+        <source>There is no file %1.</source>
+        <translation>Fișierul %1 nu există.</translation>
+    </message>
+    <message>
+        <source>The file is too large to be an airfoil file.</source>
+        <translation>Fișierul este prea mare pentru a fi un fișier de profil aerodinamic.</translation>
+    </message>
+    <message>
+        <source>The file could not be opened: %1</source>
+        <translation>Fișierul nu a putut fi deschis: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s).</source>
+        <translation>
+            <numerusform>%n punct.</numerusform>
+            <numerusform>%n puncte.</numerusform>
+            <numerusform>%n de puncte.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n point(s).</source>
+        <translation>
+            <numerusform>%1: %n punct.</numerusform>
+            <numerusform>%1: %n puncte.</numerusform>
+            <numerusform>%1: %n de puncte.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1, %2 of the chord.</source>
+        <translation>Curbele le urmează cu o abatere de cel mult %1, %2 din coardă.</translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1 of the chord.</source>
+        <translation>Curbele le urmează cu o abatere de cel mult %1 din coardă.</translation>
+    </message>
+    <message>
         <source>File</source>
         <translation>Fișier</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s coordinates, Selig or Lednicer; the design keeps the section, not the file</source>
+        <translation>Coordonatele unui profil aerodinamic, Selig sau Lednicer; modelul păstrează secțiunea, nu fișierul</translation>
+    </message>
+    <message>
+        <source>Choose File…</source>
+        <translation>Alegeți fișierul…</translation>
+    </message>
+    <message>
+        <source>Choose Airfoil File</source>
+        <translation>Alegeți fișierul de profil aerodinamic</translation>
+    </message>
+    <message>
+        <source>Airfoil files (*.dat *.txt *.csv);;All files (*)</source>
+        <translation>Fișiere de profil aerodinamic (*.dat *.txt *.csv);;Toate fișierele (*)</translation>
+    </message>
+    <message>
+        <source>Profile Type</source>
+        <translation>Tip de profil</translation>
+    </message>
+    <message>
+        <source>The family of profiles the values below belong to, or an airfoil file</source>
+        <translation>Familia de profiluri din care fac parte valorile de mai jos sau un fișier de profil aerodinamic</translation>
+    </message>
+    <message>
+        <source>Such as NACA 2412, 23012, 0012-64 or 63A210: sets the values below, not their formulas</source>
+        <translation>De exemplu NACA 2412, 23012, 0012-64 sau 63A210: setează valorile de mai jos, nu și formulele lor</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Bord de fugă</translation>
+    </message>
+    <message>
+        <source>Standard: as the profile has it; Sharp: a point; Custom Thickness: the same at any chord</source>
+        <translation>Standard: așa cum îl are profilul; Ascuțit: un vârf; Grosime personalizată: aceeași la orice coardă</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Grosimea bordului</translation>
+    </message>
+    <message>
+        <source>The thickness of the trailing edge</source>
+        <translation>Grosimea bordului de fugă</translation>
+    </message>
+    <message>
+        <source>Choose an airfoil file.</source>
+        <translation>Alegeți un fișier de profil aerodinamic.</translation>
+    </message>
+    <message>
+        <source>Give the value of %1.</source>
+        <translation>Introduceți valoarea pentru %1.</translation>
+    </message>
+    <message>
+        <source>Give the thickness of the trailing edge.</source>
+        <translation>Introduceți grosimea bordului de fugă.</translation>
     </message>
     <message>
         <source>Restore opens each selected design in its own document window, with these changes, not saved yet and without undo history. Unselected designs stay until you restore or discard them (File › Recover Designs).</source>
@@ -38821,14 +39895,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Decupare text</translation>
     </message>
     <message>
-        <source>Copy Text</source>
-        <translation>Copiere text</translation>
-    </message>
-    <message>
-        <source>Paste Text</source>
-        <translation>Lipire text</translation>
-    </message>
-    <message>
         <source>Select All</source>
         <translation>Selectare totală</translation>
     </message>
@@ -39117,6 +40183,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Materiale</translation>
     </message>
     <message>
+        <source>The filaments&apos; nozzle assignments</source>
+        <translation>Atribuirile duzelor pentru filamente</translation>
+    </message>
+    <message>
         <source>Left out</source>
         <translation>Omise</translation>
     </message>
@@ -39395,6 +40465,14 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>%1, hidden: not offered in the pickers</source>
         <translation>%1, ascuns. Nu este oferit în selectoare</translation>
+    </message>
+    <message>
+        <source>Used for new designs</source>
+        <translation>Folosit pentru modelele noi</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Utilizați pentru modelele noi</translation>
     </message>
     <message>
         <source>Any printer</source>
@@ -40001,6 +41079,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Cotare schiță: selectați alt punct sau altă curbă. Clic dreapta pentru cotă de referință.</translation>
     </message>
     <message>
+        <source>Sketch Dimension: click where the value goes. Right-click: Angle, Distance of the handle&apos;s tip or Driven.</source>
+        <translation>Cotare schiță: faceți clic unde va sta valoarea. Clic dreapta: Unghi, Distanță pentru vârful mânerului sau De referință.</translation>
+    </message>
+    <message>
         <source>Sketch Dimension: click where the value goes (or pick a second entity). Right-click: Driven.</source>
         <translation>Cotare schiță: faceți clic unde se afișează valoarea sau selectați o a doua entitate. Clic dreapta pentru cotă de referință.</translation>
     </message>
@@ -40027,10 +41109,6 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>pick a second point</source>
         <translation>selectați al doilea punct</translation>
-    </message>
-    <message>
-        <source>pick a second spline handle</source>
-        <translation>selectați un al doilea mâner de splină</translation>
     </message>
     <message>
         <source>pick a line</source>
@@ -40103,6 +41181,18 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>%1 added.</source>
         <translation>%1 adăugat.</translation>
+    </message>
+    <message>
+        <source>a point, midpoint or spline handle&apos;s tip and another of these or a curve; two curve ends become one point</source>
+        <translation>un punct, un punct de mijloc sau vârful unui mâner de splină și încă unul dintre acestea sau o curbă. Două capete de curbă devin un singur punct</translation>
+    </message>
+    <message>
+        <source>a second point or midpoint, or a spline handle&apos;s tip</source>
+        <translation>un al doilea punct sau punct de mijloc ori vârful unui mâner de splină</translation>
+    </message>
+    <message>
+        <source>two lines, two circles or arcs, or a spline handle and a line or another handle</source>
+        <translation>două linii, două cercuri sau arce ori un mâner de splină și o linie sau alt mâner</translation>
     </message>
     <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
@@ -40185,6 +41275,30 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>alegeți un al treilea punct, ținut la mijlocul celor două</translation>
     </message>
     <message>
+        <source>a handle&apos;s tip cannot be at the handle&apos;s own fit point: pick another point</source>
+        <translation>vârful unui mâner nu poate fi în propriul punct de interpolare al mânerului: selectați alt punct</translation>
+    </message>
+    <message>
+        <source>a handle&apos;s tip cannot be held on its own spline: pick another curve</source>
+        <translation>vârful unui mâner nu poate fi fixat pe propria splină: selectați altă curbă</translation>
+    </message>
+    <message>
+        <source>pick a circle or an arc to go with the spline handle</source>
+        <translation>selectați un cerc sau un arc pentru mânerul de splină</translation>
+    </message>
+    <message>
+        <source>pick a line or a second spline handle</source>
+        <translation>selectați o linie sau un al doilea mâner de splină</translation>
+    </message>
+    <message>
+        <source>pick a point to go with the control polygon segment</source>
+        <translation>alegeți un punct care să însoțească segmentul poligonului de control</translation>
+    </message>
+    <message>
+        <source>the point is an end of that segment: pick another point</source>
+        <translation>punctul este un capăt al acelui segment: alegeți alt punct</translation>
+    </message>
+    <message>
         <source>pick a line, an arc or a second point</source>
         <translation>alegeți o linie, un arc sau un al doilea punct</translation>
     </message>
@@ -40241,10 +41355,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>%1 a fost adăugat; selecția se păstrează pentru următoarea comandă.</translation>
     </message>
     <message>
-        <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
-        <translation>un punct sau punct de mijloc și un punct, punct de mijloc sau o curbă. Două capete de curbă devin un singur punct</translation>
-    </message>
-    <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>o linie sau un mâner de splină ori două puncte obișnuite sau de mijloc</translation>
     </message>
@@ -40269,10 +41379,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>o entitate</translation>
     </message>
     <message>
-        <source>two lines, two circles or arcs, or two spline handles</source>
-        <translation>două linii, două cercuri sau arce ori două mânere de splină</translation>
-    </message>
-    <message>
         <source>two circles or arcs</source>
         <translation>două cercuri sau arce</translation>
     </message>
@@ -40281,16 +41387,8 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>două linii ori un mâner de splină și o linie sau alt mâner</translation>
     </message>
     <message>
-        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
-        <translation>două curbe, sau capătul unei curbe și o curbă; alegeți fiecare lângă capătul unde trebuie să fie tangentă</translation>
-    </message>
-    <message>
         <source>two curves; pick each near the end where it should be tangent</source>
         <translation>două curbe. Selectați-o pe fiecare lângă capătul unde trebuie să fie tangentă</translation>
-    </message>
-    <message>
-        <source>two lines, or a line and a straight body edge</source>
-        <translation>două linii sau o linie și o muchie dreaptă a unui corp</translation>
     </message>
     <message>
         <source>two lines</source>
@@ -40319,6 +41417,14 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Midpoint</source>
         <translation>Mijloc</translation>
+    </message>
+    <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent; or a spline handle and a circle or arc</source>
+        <translation>două curbe, sau capătul unei curbe și o curbă; alegeți fiecare lângă capătul unde trebuie să fie tangentă; sau un mâner de splină și un cerc sau arc</translation>
+    </message>
+    <message>
+        <source>two lines, a line and a straight body edge, or a spline handle and a line or another handle</source>
+        <translation>două linii, o linie și o muchie dreaptă a unui corp ori un mâner de splină și o linie sau alt mâner</translation>
     </message>
     <message>
         <source>Fix/Unfix</source>
@@ -42049,10 +43155,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Creare parametru</translation>
     </message>
     <message>
-        <source>Type a name for the parameter.</source>
-        <translation>Introduceți un nume pentru parametru.</translation>
-    </message>
-    <message>
         <source>Make Parameter…</source>
         <translation>Creare parametru…</translation>
     </message>
@@ -42457,8 +43559,9 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Umplere zona %1 (%)</translation>
     </message>
     <message>
-        <source>%1 % of the infill</source>
-        <translation>%1 % din umplere</translation>
+        <source>%1 of the infill</source>
+        <extracomment>%1 a zone&apos;s share of the infill&apos;s volume with its percent sign (&quot;52 %&quot;).</extracomment>
+        <translation>%1 din umplere</translation>
     </message>
     <message>
         <source>The infill density this zone is printed with, 0 to 100</source>
@@ -42481,8 +43584,145 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Comanda Utilizare în setările de imprimare a unui studiu de rezistență a piesei imprimate creează zonele.</translation>
     </message>
     <message>
-        <source>An infill density is from 0 to 100 %.</source>
-        <translation>Densitatea umplerii este între 0 și 100 %.</translation>
+        <source>An infill density is from 0 to %1.</source>
+        <extracomment>%1 the highest density with its percent sign (&quot;100 %&quot;).</extracomment>
+        <translation>Densitatea umplerii este între 0 și %1.</translation>
+    </message>
+    <message>
+        <source>Wing</source>
+        <translation>Aripă</translation>
+    </message>
+    <message>
+        <source>A solid wing panel from a root and a tip airfoil</source>
+        <translation>Un tronson de aripă solid între un profil aerodinamic la încastrare și unul la vârf</translation>
+    </message>
+    <message>
+        <source>Span</source>
+        <translation>Anvergură</translation>
+    </message>
+    <message>
+        <source>From the root to the tip, square to the root; negative: the other way</source>
+        <translation>De la încastrare la vârf, perpendicular pe încastrare; negativă: în sens opus</translation>
+    </message>
+    <message>
+        <source>Root Chord</source>
+        <translation>Coarda la încastrare</translation>
+    </message>
+    <message>
+        <source>The root&apos;s length; its quarter chord lies where the wing is placed</source>
+        <translation>Lungimea la încastrare; sfertul de coardă al încastrării se află unde este plasată aripa</translation>
+    </message>
+    <message>
+        <source>Tip Chord</source>
+        <translation>Coarda la vârf</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s length from the leading to the trailing edge; a formula of the root chord keeps the taper</source>
+        <translation>Lungimea la vârf, de la bordul de atac la cel de fugă; o formulă a coardei la încastrare păstrează îngustarea</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Unghi de săgeată</translation>
+    </message>
+    <message>
+        <source>Angles</source>
+        <translation>Unghiuri</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive moves the tip towards the trailing edge</source>
+        <translation>Al liniei prin sferturile de coardă; o valoare pozitivă mută vârful spre bordul de fugă</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>Unghi diedru</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive raises the tip</source>
+        <translation>Al liniei prin sferturile de coardă; o valoare pozitivă ridică vârful</translation>
+    </message>
+    <message>
+        <source>The root&apos;s; positive raises the leading edge</source>
+        <translation>La încastrare; o valoare pozitivă ridică bordul de atac</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s incidence less the root&apos;s; negative, the leading edge down, is washout</source>
+        <translation>Calajul la vârf minus cel la încastrare; negativ, cu bordul de atac în jos, înseamnă washout</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Axa de răsucire</translation>
+    </message>
+    <message>
+        <source>The point of each chord it turns about: 0&#xa0;% the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>Punctul fiecărei coarde în jurul căruia aceasta se rotește: 0&#xa0;% la bordul de atac, 100&#xa0;% la bordul de fugă</translation>
+    </message>
+    <message>
+        <source>Root profile</source>
+        <translation>Profil la încastrare</translation>
+    </message>
+    <message>
+        <source>Tip profile</source>
+        <translation>Profil la vârf</translation>
+    </message>
+    <message>
+        <source>Same as Root: the tip follows the root&apos;s profile; Own Profile: values of its own</source>
+        <translation>Ca la încastrare: vârful urmează profilul de la încastrare; Profil propriu: valori proprii</translation>
+    </message>
+    <message>
+        <source>nozzle %1</source>
+        <translation>duza %1</translation>
+    </message>
+    <message>
+        <source>nozzles %1</source>
+        <translation>duzele %1</translation>
+    </message>
+    <message>
+        <source>Default Material</source>
+        <translation>Material implicit</translation>
+    </message>
+    <message>
+        <source>Reading materials…</source>
+        <translation>Se citesc materialele…</translation>
+    </message>
+    <message>
+        <source>Select a board that Bend Board bent</source>
+        <translation>Selectați o scândură îndoită cu Îndoire scândură</translation>
+    </message>
+    <message>
+        <source>The board is already flat</source>
+        <translation>Scândura este deja plată</translation>
+    </message>
+    <message>
+        <source>The board is already bent</source>
+        <translation>Scândura este deja îndoită</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Aplatizare scândură</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Îndoire din nou</translation>
+    </message>
+    <message>
+        <source>Select only one board</source>
+        <translation>Selectați o singură scândură</translation>
+    </message>
+    <message>
+        <source>Flatten Board on %1: %2</source>
+        <translation>Aplatizare scândură la %1: %2</translation>
+    </message>
+    <message>
+        <source>Bend Again on %1: %2</source>
+        <translation>Îndoire din nou la %1: %2</translation>
+    </message>
+    <message>
+        <source>Lays the board that Bend Board bent flat again, to cut it or for CAM</source>
+        <translation>Aplatizează din nou scândura îndoită cu Îndoire scândură, pentru tăiere sau pentru CAM</translation>
+    </message>
+    <message>
+        <source>Bends the flattened board back to the shape Bend Board gave it</source>
+        <translation>Îndoaie scândura aplatizată înapoi la forma dată de Îndoire scândură</translation>
     </message>
 </context>
 <context>
@@ -42588,6 +43828,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>%1 (cannot be converted: %2)</source>
         <translation>%1 (nu poate fi convertit: %2)</translation>
+    </message>
+    <message>
+        <source>Recognizing threads</source>
+        <translation>Se recunosc filetele</translation>
     </message>
     <message>
         <source>Could not recognize threads in %1: %2</source>
@@ -44306,10 +45550,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Zebră</translation>
     </message>
     <message>
-        <source>Relief</source>
-        <translation>Relief</translation>
-    </message>
-    <message>
         <source>JLCCNC</source>
         <translation>JLCCNC</translation>
     </message>
@@ -44398,8 +45638,28 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Gravare în V</translation>
     </message>
     <message>
+        <source>Swept Flange</source>
+        <translation>Flanșă mătur.</translation>
+    </message>
+    <message>
         <source>Sheet Parts</source>
         <translation>Piese tablă</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Îndoire iar</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Înd. scândură</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Apl. scândură</translation>
+    </message>
+    <message>
+        <source>Shaft Groove</source>
+        <translation>Canal arbore</translation>
     </message>
     <message>
         <source>Flatten</source>
@@ -44466,14 +45726,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Adnot.</translation>
     </message>
     <message>
-        <source>Sketch Line</source>
-        <translation>Linie schiță</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Cerc schiță</translation>
-    </message>
-    <message>
         <source>Hatch Fill</source>
         <translation>Umplere</translation>
     </message>
@@ -44488,18 +45740,6 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Plot Styles</source>
         <translation>Stiluri tipăr.</translation>
-    </message>
-    <message>
-        <source>Sketch Rect.</source>
-        <translation>Drept. schiță</translation>
-    </message>
-    <message>
-        <source>Constraint</source>
-        <translation>Constrângere</translation>
-    </message>
-    <message>
-        <source>Sketch Dim.</source>
-        <translation>Cotare schiță</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -44592,6 +45832,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Symbol Library</source>
         <translation>Bibliotecă</translation>
+    </message>
+    <message>
+        <source>Open Linked</source>
+        <translation>Model legat</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -44784,6 +46028,14 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Radiation</source>
         <translation>Radiație</translation>
+    </message>
+    <message>
+        <source>Airfoil</source>
+        <translation>Profil aerod.</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Editare profil</translation>
     </message>
     <message>
         <source>Plane Along Path</source>
@@ -45239,6 +46491,73 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Project / Intersect</source>
         <translation>Proiecție / Intersecție</translation>
+    </message>
+</context>
+<context>
+    <name>RubberLaw</name>
+    <message>
+        <source>Neo-Hookean</source>
+        <translation>Neo-Hookeană</translation>
+    </message>
+    <message>
+        <source>Type the Shore A hardness.</source>
+        <translation>Introduceți duritatea Shore A.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</source>
+        <translation>
+            <numerusform>Adăugați punctele unei încercări la tracțiune: această lege are nevoie de cel puțin %n punct pe lângă cel nedeformat.</numerusform>
+            <numerusform>Adăugați punctele unei încercări la tracțiune: această lege are nevoie de cel puțin %n puncte pe lângă cel nedeformat.</numerusform>
+            <numerusform>Adăugați punctele unei încercări la tracțiune: această lege are nevoie de cel puțin %n de puncte pe lângă cel nedeformat.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Type the constants this law takes: %1.</source>
+        <extracomment>%1 the constants still missing: &quot;C10, C01&quot;.</extracomment>
+        <translation>Introduceți constantele cerute de această lege: %1.</translation>
+    </message>
+    <message>
+        <source>At most %1 from the measured points</source>
+        <translation>Abatere de cel mult %1 față de punctele măsurate</translation>
+    </message>
+    <message>
+        <source>%1 not usable</source>
+        <extracomment>%1 a law that cannot follow the measured points.</extracomment>
+        <translation>%1 inutilizabilă</translation>
+    </message>
+    <message>
+        <source>Each law&apos;s distance: %1</source>
+        <extracomment>%1 the laws with their deviations: &quot;Neo-Hookean 12 %, Yeoh 0.4 %&quot;.</extracomment>
+        <translation>Abaterea fiecărei legi: %1</translation>
+    </message>
+    <message>
+        <source>Holds to a stretch of %1</source>
+        <translation>Valabilă până la o întindere de %1</translation>
+    </message>
+    <message>
+        <source>Not known to which stretch it holds: a study cannot warn past it</source>
+        <translation>Nu se știe până la ce întindere este valabilă: un studiu nu poate avertiza la depășirea ei</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus at a small stretch: %1</source>
+        <translation>Modulul lui Young la o întindere mică: %1</translation>
+    </message>
+    <message>
+        <source>A rough estimate from the hardness (%1). Give measured values for results to rely on.</source>
+        <extracomment>%1 the publication the relation is from.</extracomment>
+        <translation>O estimare aproximativă din duritate (%1). Dați valori măsurate pentru rezultate de încredere.</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Întindere</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Tensiune nominală (%1)</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Măsurat</translation>
     </message>
 </context>
 <context>
@@ -46233,6 +47552,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Pașii schiței</translation>
     </message>
     <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Extindere cronologie prin tragerea marginii</translation>
+    </message>
+    <message>
         <source>Subcomponents in the timeline</source>
         <translation>Subcomponente în cronologie</translation>
     </message>
@@ -46347,6 +47670,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Ground first component</source>
         <translation>Fixați prima componentă</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>Materialul implicit pentru modelele noi</translation>
     </message>
     <message>
         <source>At start</source>
@@ -46777,6 +48104,14 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Card de configurație restrâns</translation>
     </message>
     <message>
+        <source>Browser card folded</source>
+        <translation>Fișa arborelui modelului restrânsă</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Fișa cronologiei restrânsă</translation>
+    </message>
+    <message>
         <source>Timeline hidden</source>
         <translation>Cronologie ascunsă</translation>
     </message>
@@ -46910,14 +48245,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Echilibrul nu este cunoscut: atribuiți materiale corpurilor sau introduceți o masă.</translation>
     </message>
     <message>
-        <source>Stable: the center of gravity is %1 in front of the neutral point, %2 % of the mean chord.</source>
-        <translation>Stabil: centrul de greutate este cu %1 în fața punctului neutru, %2 % din coarda medie.</translation>
-    </message>
-    <message>
-        <source>Not stable: the center of gravity is %1 behind the neutral point, %2 % of the mean chord.</source>
-        <translation>Instabil: centrul de greutate este cu %1 în spatele punctului neutru, %2 % din coarda medie.</translation>
-    </message>
-    <message>
         <source>Lift %1, drag %2, lift-to-drag ratio %3</source>
         <translation>Portanță %1, rezistență la înaintare %2, finețe aerodinamică %3</translation>
     </message>
@@ -46926,8 +48253,16 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Portanța este de %1 ori greutatea</translation>
     </message>
     <message>
-        <source>%1 %2 %3</source>
-        <translation>%1 %2 %3</translation>
+        <source>Stable: the center of gravity is %1 in front of the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Stabil: centrul de greutate este cu %1 în fața punctului neutru, %2&#xa0;% din coarda medie.</translation>
+    </message>
+    <message>
+        <source>Not stable: the center of gravity is %1 behind the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Instabil: centrul de greutate este cu %1 în spatele punctului neutru, %2&#xa0;% din coarda medie.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
     </message>
     <message>
         <source>nose up</source>
@@ -46966,8 +48301,12 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>O parte a aeronavei a depășit unghiul de angajare</translation>
     </message>
     <message>
-        <source>The part nearest to its stall has %1 % of its lift left</source>
-        <translation>Partea cea mai apropiată de angajare mai are %1 % din portanță</translation>
+        <source>The part nearest to its stall has %1&#xa0;% of its lift left</source>
+        <translation>Partea cea mai apropiată de angajare mai are %1&#xa0;% din portanță</translation>
+    </message>
+    <message>
+        <source>%1, angle of attack %2°</source>
+        <translation>%1, unghi de atac %2°</translation>
     </message>
     <message>
         <source>Neutral point</source>
@@ -46982,12 +48321,12 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Centru de greutate dorit</translation>
     </message>
     <message>
-        <source>%1 %2, angle of attack %3°</source>
-        <translation>%1 %2, unghi de atac %3°</translation>
+        <source>%1&#xa0;% of the way out</source>
+        <translation>la %1&#xa0;% din anvergură</translation>
     </message>
     <message>
-        <source>%1, %2 %: chord %3 %4, twist %5°</source>
-        <translation>%1, %2 %: coardă %3 %4, torsiune geometrică %5°</translation>
+        <source>%1, %2: chord %3, twist %4°</source>
+        <translation>%1, %2: coardă %3, torsiune geometrică %4°</translation>
     </message>
 </context>
 <context>
@@ -47104,6 +48443,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Afișat de %1 ori mai lent decât în realitate.</translation>
     </message>
     <message>
+        <source>Throttle %1&#xa0;%</source>
+        <translation>Gaze %1&#xa0;%</translation>
+    </message>
+    <message>
         <source>Stalled</source>
         <translation>În angajare</translation>
     </message>
@@ -47112,8 +48455,8 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Zborul s-a încheiat: mișcarea a devenit prea rapidă pentru a fi calculată.</translation>
     </message>
     <message>
-        <source>The aircraft hit the ground at %1 %2.</source>
-        <translation>Aeronava a lovit solul la %1 %2.</translation>
+        <source>The aircraft hit the ground at %1.</source>
+        <translation>Aeronava a lovit solul la %1.</translation>
     </message>
 </context>
 <context>
@@ -47131,11 +48474,6 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>niciuna</translation>
     </message>
     <message>
-        <source>%1 %: %2 % of the infill</source>
-        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume.</extracomment>
-        <translation>%1 %: %2 % din umplere</translation>
-    </message>
-    <message>
         <source>%1: no interior left</source>
         <translation>%1: nu mai rămâne interior</translation>
     </message>
@@ -47148,18 +48486,24 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>%1 (ales)</translation>
     </message>
     <message>
-        <source>%1: infill %2 %, stiffness %3, safety %4 material, %5 layers</source>
-        <extracomment>%1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
-        <translation>%1: umplere %2 %, rigiditate %3, siguranță: material %4, straturi %5</translation>
+        <source>%1: %2 of the infill</source>
+        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume, both with their percent sign (&quot;15 %&quot;).</extracomment>
+        <translation>%1: %2 din umplere</translation>
     </message>
     <message>
-        <source>%1 % stiffer than uniform %2 % infill of the same mass</source>
-        <extracomment>%1 percent, %2 the uniform infill&apos;s density.</extracomment>
-        <translation>Cu %1 % mai rigid decât umplerea uniformă de %2 % cu aceeași masă</translation>
+        <source>%1: infill %2, stiffness %3, safety %4 material, %5 layers</source>
+        <extracomment>%1 the wall loops, %2 the mean infill density with its percent sign, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
+        <translation>%1: umplere %2, rigiditate %3, siguranță: material %4, straturi %5</translation>
     </message>
     <message>
-        <source>%1 % less stiff than uniform %2 % infill of the same mass</source>
-        <translation>Cu %1 % mai puțin rigid decât umplerea uniformă de %2 % cu aceeași masă</translation>
+        <source>%1 stiffer than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much stiffer, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>Cu %1 mai rigid decât umplerea uniformă de %2 cu aceeași masă</translation>
+    </message>
+    <message>
+        <source>%1 less stiff than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much less stiff, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>Cu %1 mai puțin rigid decât umplerea uniformă de %2 cu aceeași masă</translation>
     </message>
     <message>
         <source>Material safety factor %1, lower than the uniform infill&apos;s %2</source>
@@ -47178,9 +48522,9 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Coeficient de siguranță la aderența straturilor %1, la umplerea uniformă %2</translation>
     </message>
     <message>
-        <source>Estimated mass %1 g, filament %2 m</source>
-        <extracomment>%1 grams, %2 meters of filament.</extracomment>
-        <translation>Masă estimată %1 g, filament %2 m</translation>
+        <source>Estimated mass %1, filament %2</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;), %2 the filament&apos;s length with its unit (&quot;4.1 m&quot;).</extracomment>
+        <translation>Masă estimată %1, filament %2</translation>
     </message>
     <message>
         <source>Optimized infill: %1</source>
@@ -47194,10 +48538,14 @@ Păstrate împreună, componentele primesc: %2</translation>
         <source>Stopped before the last count: Solve tries them all</source>
         <translation>Oprit înainte de ultimul număr: Rezolvare le încearcă pe toate</translation>
     </message>
-    <message>
-        <source>infill with %1 (%2 of %3), iteration %4</source>
-        <extracomment>%1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.</extracomment>
-        <translation>umplere cu %1 (%2 din %3), iterația %4</translation>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Se rezolvă %1: umplere cu %n contur de perete (%2 din %3), iterația %4</numerusform>
+            <numerusform>Se rezolvă %1: umplere cu %n contururi de perete (%2 din %3), iterația %4</numerusform>
+            <numerusform>Se rezolvă %1: umplere cu %n de contururi de perete (%2 din %3), iterația %4</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47271,6 +48619,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Neactualizat: modelul s-a modificat</translation>
     </message>
     <message>
+        <source>Colors: %1</source>
+        <translation>Culori: %1</translation>
+    </message>
+    <message>
         <source>Deformation ×%1</source>
         <translation>Deformație ×%1</translation>
     </message>
@@ -47287,8 +48639,17 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>; %1 benzi</translation>
     </message>
     <message>
+        <source>; colors: %1</source>
+        <translation>; culori: %1</translation>
+    </message>
+    <message>
         <source>; gray: not known</source>
         <translation>; gri: necunoscut</translation>
+    </message>
+    <message>
+        <source>; load %1 of the full load, still solving</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>; încărcare %1 din sarcina totală, rezolvarea continuă</translation>
     </message>
     <message>
         <source>; out of date: the design changed</source>
@@ -47309,9 +48670,50 @@ Păstrate împreună, componentele primesc: %2</translation>
         <source>Every load case watched; %1 changed the most</source>
         <translation>Au fost urmărite toate cazurile de încărcare; %1 s-a schimbat cel mai mult</translation>
     </message>
+    <message numerus="yes">
+        <source>%n element(s): %1, changed %2</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;), %2 its change with its percent sign (&quot;1.2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>%n element: %1, modificat cu %2</numerusform>
+            <numerusform>%n elemente: %1, modificat cu %2</numerusform>
+            <numerusform>%n de elemente: %1, modificat cu %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n element(s): %1</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>
+            <numerusform>%n element: %1</numerusform>
+            <numerusform>%n elemente: %1</numerusform>
+            <numerusform>%n de elemente: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: settled within %1 after %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Convergența rețelei: stabilizată în limita a %1 după %n rețea</numerusform>
+            <numerusform>Convergența rețelei: stabilizată în limita a %1 după %n rețele</numerusform>
+            <numerusform>Convergența rețelei: stabilizată în limita a %1 după %n de rețele</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: not settled within %1 in %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Convergența rețelei: nestabilizată în limita a %1 cu %n rețea</numerusform>
+            <numerusform>Convergența rețelei: nestabilizată în limita a %1 cu %n rețele</numerusform>
+            <numerusform>Convergența rețelei: nestabilizată în limita a %1 cu %n de rețele</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Still finer meshes would change it by about %1 %</source>
-        <translation>Rețele și mai fine l-ar schimba cu aproximativ %1 %</translation>
+        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
+        <translation>; vârful continuă să crească, ca la un colț ascuțit sau la o sarcină punctiformă: citiți rezultatele la distanță de el</translation>
+    </message>
+    <message>
+        <source>Still finer meshes would change it by about %1</source>
+        <extracomment>%1 the change with its percent sign (&quot;0.96 %&quot;).</extracomment>
+        <translation>Rețele și mai fine ar modifica valoarea cu aproximativ %1</translation>
     </message>
     <message>
         <source>A finer mesh could not be solved. The results are of the last one that was: %1</source>
@@ -47320,6 +48722,747 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
         <translation>Rețeaua nu a devenit mai fină acolo unde se citește rezultatul. Dați fețelor de acolo o dimensiune locală în Setări rețea.</translation>
+    </message>
+    <message>
+        <source>Meshing %1…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Se generează rețeaua pentru %1…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se citește suprafața…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se citește suprafața…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se împarte suprafața…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se împarte suprafața…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se umple volumul…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se umple volumul…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se dimensionează elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se dimensionează elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se rafinează elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se rafinează elementele, runda %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se rafinează elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se rafinează elementele, runda %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se îmbunătățesc elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se îmbunătățesc elementele, runda %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se îmbunătățesc elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se îmbunătățesc elementele, runda %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se adaptează elementele la suprafață…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se adaptează elementele la suprafață…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se netezesc elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2, se netezesc elementele, runda %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se netezesc elementele…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3, se netezesc elementele, runda %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se generează rețeaua pentru %1: %2%, %3…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se citește suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se citește suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se împarte suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se împarte suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se umple volumul…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se umple volumul…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se dimensionează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se dimensionează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se rafinează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se rafinează elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se rafinează elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se rafinează elementele, runda %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se rafinează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se rafinează elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se rafinează elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se rafinează elementele, runda %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se îmbunătățesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se îmbunătățesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se îmbunătățesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se îmbunătățesc elementele, runda %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se îmbunătățesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se îmbunătățesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se îmbunătățesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se îmbunătățesc elementele, runda %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se adaptează elementele la suprafață…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se adaptează elementele la suprafață…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se netezesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2, se netezesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2, se netezesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2, se netezesc elementele, runda %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se netezesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3, se netezesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3, se netezesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3, se netezesc elementele, runda %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln element: %2%, %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln elemente: %2%, %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, peste %Ln de elemente: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se citește suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se citește suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se citește suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se împarte suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se împarte suprafața…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se împarte suprafața…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se umple volumul…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se umple volumul…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se umple volumul…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se dimensionează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se dimensionează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se dimensionează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se rafinează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se rafinează elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se rafinează elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se rafinează elementele, runda %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se rafinează elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se rafinează elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se rafinează elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se rafinează elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se rafinează elementele, runda %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se îmbunătățesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se îmbunătățesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se îmbunătățesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se îmbunătățesc elementele, runda %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se îmbunătățesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se îmbunătățesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se îmbunătățesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se îmbunătățesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se îmbunătățesc elementele, runda %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se adaptează elementele la suprafață…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se adaptează elementele la suprafață…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se adaptează elementele la suprafață…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se netezesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2, se netezesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2, se netezesc elementele, runda %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2, se netezesc elementele, runda %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se netezesc elementele…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se netezesc elementele…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3, se netezesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3, se netezesc elementele, runda %4…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3, se netezesc elementele, runda %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln element: %2%, %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln elemente: %2%, %3…</numerusform>
+            <numerusform>Se generează rețeaua pentru %1, aproximativ %Ln de elemente: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se citește suprafața…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se citește suprafața…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se împarte suprafața…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se împarte suprafața…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se umple volumul…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se umple volumul…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se dimensionează elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se dimensionează elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se rafinează elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se rafinează elementele, runda %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se rafinează elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se rafinează elementele, runda %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se îmbunătățesc elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se îmbunătățesc elementele, runda %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se îmbunătățesc elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se îmbunătățesc elementele, runda %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se adaptează elementele la suprafață…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se adaptează elementele la suprafață…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se netezesc elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2, se netezesc elementele, runda %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se netezesc elementele…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3, se netezesc elementele, runda %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua: %2%, %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Se rezolvă %1: se generează rețeaua…</translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Peste %Ln element în prima rețea</numerusform>
+            <numerusform>Peste %Ln elemente în prima rețea</numerusform>
+            <numerusform>Peste %Ln de elemente în prima rețea</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s)</source>
+        <translation>
+            <numerusform>Peste %Ln element</numerusform>
+            <numerusform>Peste %Ln elemente</numerusform>
+            <numerusform>Peste %Ln de elemente</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Aproximativ %Ln element în prima rețea</numerusform>
+            <numerusform>Aproximativ %Ln elemente în prima rețea</numerusform>
+            <numerusform>Aproximativ %Ln de elemente în prima rețea</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s)</source>
+        <translation>
+            <numerusform>Aproximativ %Ln element</numerusform>
+            <numerusform>Aproximativ %Ln elemente</numerusform>
+            <numerusform>Aproximativ %Ln de elemente</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 is meshed: %Ln element(s). Solve uses this mesh.</source>
+        <extracomment>%1 the study, %Ln the elements of its mesh.</extracomment>
+        <translation>
+            <numerusform>Rețeaua pentru %1 este generată: %Ln element. Rezolvare folosește această rețea.</numerusform>
+            <numerusform>Rețeaua pentru %1 este generată: %Ln elemente. Rezolvare folosește această rețea.</numerusform>
+            <numerusform>Rețeaua pentru %1 este generată: %Ln de elemente. Rezolvare folosește această rețea.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47333,12 +49476,14 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>%1: ×%2</translation>
     </message>
     <message>
-        <source>%1: %2 Hz, rigid</source>
-        <translation>%1: %2 Hz, rigid</translation>
+        <source>%1: %2, rigid</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;0 Hz&quot;).</extracomment>
+        <translation>%1: %2, rigid</translation>
     </message>
     <message>
-        <source>%1: %2 Hz</source>
-        <translation>%1: %2 Hz</translation>
+        <source>%1: %2</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;52.2 Hz&quot;).</extracomment>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>No buckling in the direction of the loads up to ×%1.</source>
@@ -47365,11 +49510,98 @@ Păstrate împreună, componentele primesc: %2</translation>
     </message>
 </context>
 <context>
-    <name>SimulationSteps</name>
+    <name>SimulationReport</name>
     <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
+        <source>the file cannot be written</source>
+        <translation>fișierul nu poate fi scris</translation>
     </message>
+    <message>
+        <source>Lowest</source>
+        <translation>Minimul</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>Maximul</translation>
+    </message>
+    <message>
+        <source>Lowest not shown</source>
+        <translation>Minimul nu este vizibil</translation>
+    </message>
+    <message>
+        <source>Lowest inside</source>
+        <translation>Minimul în interior</translation>
+    </message>
+    <message>
+        <source>Highest not shown</source>
+        <translation>Maximul nu este vizibil</translation>
+    </message>
+    <message>
+        <source>Highest inside</source>
+        <translation>Maximul în interior</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>neatins</translation>
+    </message>
+    <message>
+        <source>no value</source>
+        <translation>nicio valoare</translation>
+    </message>
+    <message>
+        <source>outside the bodies</source>
+        <translation>în afara corpurilor</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSolve</name>
+    <message>
+        <source>Solving %1: checking %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: verificare %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: assembling %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: asamblare %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: factorizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: factorizare %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: solving %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: rezolvare %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: optimizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: optimizare %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: counting the damage %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: calculul degradării %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: computing the stresses %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Se rezolvă %1: calculul tensiunilor %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2, compliance %3, volume %4</source>
+        <extracomment>%1 the study, %3 the compliance with its unit (&quot;1230 N·mm&quot;), %4 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>Se rezolvă %1: iterația %2, complianță %3, volum %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2 of %3</source>
+        <extracomment>%1 the study, %2 the time reached and %3 the study&apos;s end, both with their unit (&quot;12.5 min&quot;).</extracomment>
+        <translation>Se rezolvă %1: %2 din %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSteps</name>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
@@ -47387,8 +49619,50 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>De la %1 la %2: nu a convers, reziduuri %3</translation>
     </message>
     <message>
-        <source>%1: %2 %3</source>
-        <translation>%1: %2 %3</translation>
+        <source>Largest stretch %1 in %2 (1 is the undeformed length)</source>
+        <extracomment>%1 how many times its length the rubber is stretched, %2 the body.</extracomment>
+        <translation>Întindere maximă %1 în %2 (1 este lungimea nedeformată)</translation>
+    </message>
+    <message>
+        <source>Movement (%1)</source>
+        <translation>Mișcare (%1)</translation>
+    </message>
+    <message>
+        <source>Force (%1)</source>
+        <translation>Forță (%1)</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress %1: %2 of the tensile strength there (%3)</source>
+        <extracomment>%1 the stress and %3 the strength with their unit (&quot;264.7 MPa&quot;), %2 their ratio with its percent sign (&quot;66.2 %&quot;).</extracomment>
+        <translation>Tensiunea von Mises maximă %1: %2 din rezistența la rupere în acel loc (%3)</translation>
+    </message>
+    <message>
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6</source>
+        <extracomment>%1 the study, %2 of %3 the load steps, %4 the share of the load carried, %5 of %6 the iterations within the step.</extracomment>
+        <translation>Se rezolvă %1: pasul %2 din %3, %4% din sarcină, iterația %5 din %6</translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time(s)</source>
+        <translation>
+            <numerusform>Se rezolvă %1: pasul %2 din %3, %4% din sarcină, iterația %5 din %6, înjumătățit o dată (%n)</numerusform>
+            <numerusform>Se rezolvă %1: pasul %2 din %3, %4% din sarcină, iterația %5 din %6, înjumătățit de %n ori</numerusform>
+            <numerusform>Se rezolvă %1: pasul %2 din %3, %4% din sarcină, iterația %5 din %6, înjumătățit de %n de ori</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: Bolt preload, step %2 of %3, iteration %4</source>
+        <extracomment>%1 the study, %2 of %3 the steps in which the bolts are tightened.</extracomment>
+        <translation>Se rezolvă %1: pretensionarea șuruburilor, pasul %2 din %3, iterația %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2, step %3 of %4, iteration %5</source>
+        <extracomment>%1 the study, %2 the load case, %3 of %4 its steps.</extracomment>
+        <translation>Se rezolvă %1: %2, pasul %3 din %4, iterația %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2 of %3</source>
+        <extracomment>%1 the study, %2 of %3 the iterations.</extracomment>
+        <translation>Se rezolvă %1: iterația %2 din %3</translation>
     </message>
     <message>
         <source>Displacement (%1)</source>
@@ -47397,10 +49671,6 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Load (%)</source>
         <translation>Sarcină (%)</translation>
-    </message>
-    <message>
-        <source>Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)</source>
-        <translation>Tensiune von Mises maximă %1 %2: %3 % din rezistența la rupere în acel loc (%4 %2)</translation>
     </message>
     <message>
         <source>Lowest tensile strength over the stress: %1</source>
@@ -48898,6 +51168,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Fișierul nu are linii cu un timp și un factor.</translation>
     </message>
     <message>
+        <source>Could not import %1. %2 The file needs a column of times (%3) and one of factors.</source>
+        <translation>%1 nu a putut fi importat. %2 Fișierul necesită o coloană de timpi (%3) și una de factori.</translation>
+    </message>
+    <message>
         <source>Highest of the whole time: %1 at %2</source>
         <translation>Maximul pe toată durata: %1 la %2</translation>
     </message>
@@ -50287,6 +52561,14 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Raza de îndoire pe muchie</translation>
     </message>
     <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Unghi de teșire Beta1</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Unghi de teșire Beta2</translation>
+    </message>
+    <message>
         <source>Body Depth</source>
         <translation>Adâncimea corpului</translation>
     </message>
@@ -50357,6 +52639,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Diameter</source>
         <translation>Diametru</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>Unghi diedru</translation>
     </message>
     <message>
         <source>Distance</source>
@@ -50487,6 +52773,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Unghiul de demulare al găurii</translation>
     </message>
     <message>
+        <source>Incidence Angle</source>
+        <translation>Unghi de calaj</translation>
+    </message>
+    <message>
         <source>Included Angle</source>
         <translation>Unghi la vârf</translation>
     </message>
@@ -50525,6 +52815,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Knife Edge</source>
         <translation>Muchie de cuțit</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>Cateta z2</translation>
     </message>
     <message>
         <source>Length</source>
@@ -50639,6 +52933,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Treceri</translation>
     </message>
     <message>
+        <source>Penetration s</source>
+        <translation>Pătrundere s</translation>
+    </message>
+    <message>
         <source>Pilot Diameter</source>
         <translation>Diametrul găurii pilot</translation>
     </message>
@@ -50731,8 +53029,20 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Rădăcină</translation>
     </message>
     <message>
+        <source>Root Chord</source>
+        <translation>Coarda la încastrare</translation>
+    </message>
+    <message>
         <source>Root Gap</source>
         <translation>Rost la rădăcină</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Rost la rădăcină g1</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Rost la rădăcină g2</translation>
     </message>
     <message>
         <source>Rotation Angle</source>
@@ -50811,6 +53121,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Lungimea fantei</translation>
     </message>
     <message>
+        <source>Span</source>
+        <translation>Anvergură</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Început</translation>
     </message>
@@ -50829,6 +53143,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Starts</source>
         <translation>Începuturi de filet</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Unghi de săgeată</translation>
     </message>
     <message>
         <source>Tab Width</source>
@@ -50871,6 +53189,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Unghi la vârf</translation>
     </message>
     <message>
+        <source>Tip Chord</source>
+        <translation>Coarda la vârf</translation>
+    </message>
+    <message>
         <source>Tolerance</source>
         <translation>Toleranță</translation>
     </message>
@@ -50893,6 +53215,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Twist Angle</source>
         <translation>Unghi de torsiune</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Axa de răsucire</translation>
     </message>
     <message>
         <source>Value</source>
@@ -50961,6 +53287,102 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Text</source>
         <translation>Text</translation>
+    </message>
+    <message>
+        <source>Root Camber</source>
+        <translation>Cambrura la încastrare</translation>
+    </message>
+    <message>
+        <source>Root Camber Position</source>
+        <translation>Poziția cambrurii la încastrare</translation>
+    </message>
+    <message>
+        <source>Root Thickness</source>
+        <translation>Grosimea la încastrare</translation>
+    </message>
+    <message>
+        <source>Tip Camber</source>
+        <translation>Cambrura la vârf</translation>
+    </message>
+    <message>
+        <source>Tip Camber Position</source>
+        <translation>Poziția cambrurii la vârf</translation>
+    </message>
+    <message>
+        <source>Tip Thickness</source>
+        <translation>Grosimea la vârf</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Grosimea bordului</translation>
+    </message>
+    <message>
+        <source>Pivot</source>
+        <translation>Pivot</translation>
+    </message>
+    <message>
+        <source>Position X</source>
+        <translation>Poziția X</translation>
+    </message>
+    <message>
+        <source>Position Y</source>
+        <translation>Poziția Y</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Poziția cambrurii</translation>
+    </message>
+    <message>
+        <source>Camber</source>
+        <translation>Cambrură</translation>
+    </message>
+    <message>
+        <source>Root Design Lift Coefficient</source>
+        <translation>Coeficient de portanță de calcul la încastrare</translation>
+    </message>
+    <message>
+        <source>Root Leading Edge Index</source>
+        <translation>Indicele bordului de atac la încastrare</translation>
+    </message>
+    <message>
+        <source>Root Thickness Position</source>
+        <translation>Poziția grosimii la încastrare</translation>
+    </message>
+    <message>
+        <source>Root Uniform Load</source>
+        <translation>Încărcare uniformă la încastrare</translation>
+    </message>
+    <message>
+        <source>Tip Design Lift Coefficient</source>
+        <translation>Coeficient de portanță de calcul la vârf</translation>
+    </message>
+    <message>
+        <source>Tip Leading Edge Index</source>
+        <translation>Indicele bordului de atac la vârf</translation>
+    </message>
+    <message>
+        <source>Tip Thickness Position</source>
+        <translation>Poziția grosimii la vârf</translation>
+    </message>
+    <message>
+        <source>Tip Uniform Load</source>
+        <translation>Încărcare uniformă la vârf</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Coeficient de portanță de calcul</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Indicele bordului de atac</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Poziția grosimii</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Încărcare uniformă</translation>
     </message>
     <message>
         <source>Z Offset</source>
@@ -51261,8 +53683,44 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Portsculele mele</translation>
     </message>
     <message>
-        <source>%1 (gauge length %2 mm, Ø%3 mm)</source>
-        <translation>%1 (lungime de reglaj %2 mm, Ø%3 mm)</translation>
+        <source>%1 (gauge length %2, Ø%3)</source>
+        <translation>%1 (lungime de reglaj %2, Ø%3)</translation>
+    </message>
+    <message>
+        <source>%1 (grips %2 to %3)</source>
+        <translation>%1 (prinde de la %2 la %3)</translation>
+    </message>
+    <message>
+        <source>Cutting feed, %1</source>
+        <translation>Avans de așchiere, %1</translation>
+    </message>
+    <message>
+        <source>Plunge feed, %1</source>
+        <translation>Avans de pătrundere, %1</translation>
+    </message>
+    <message>
+        <source>Feed (%1)</source>
+        <translation>Avans (%1)</translation>
+    </message>
+    <message>
+        <source>Plunge Feed (%1)</source>
+        <translation>Avans de pătrundere (%1)</translation>
+    </message>
+    <message>
+        <source>Empty: %1, grooving %2, parting %3</source>
+        <translation>Gol: %1, la canelare %2, la retezare %3</translation>
+    </message>
+    <message>
+        <source>Empty: the depth of cut and %1</source>
+        <translation>Gol: adâncimea de așchiere și %1</translation>
+    </message>
+    <message>
+        <source>Empty: the flute length and %1</source>
+        <translation>Gol: lungimea canelurii elicoidale și %1</translation>
+    </message>
+    <message>
+        <source>%1 from the insert code</source>
+        <translation>%1 din codul plăcuței</translation>
     </message>
     <message>
         <source>None yet: right-click a holder body and choose Save as Holder…</source>
@@ -51271,10 +53729,6 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Open Holders Folder</source>
         <translation>Deschideți dosarul portsculelor</translation>
-    </message>
-    <message>
-        <source>%1 (grips %2 to %3 mm)</source>
-        <translation>%1 (prinde de la %2 la %3 mm)</translation>
     </message>
     <message>
         <source>Stick-Out</source>
@@ -51289,24 +53743,8 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Turația arborelui, în rotații pe minut</translation>
     </message>
     <message>
-        <source>Cutting feed, mm/min</source>
-        <translation>Avans de așchiere, mm/min</translation>
-    </message>
-    <message>
-        <source>Plunge feed, mm/min</source>
-        <translation>Avans de pătrundere, mm/min</translation>
-    </message>
-    <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Turația arborelui (rpm)</translation>
-    </message>
-    <message>
-        <source>Feed (mm/min)</source>
-        <translation>Avans (mm/min)</translation>
-    </message>
-    <message>
-        <source>Plunge Feed (mm/min)</source>
-        <translation>Avans de pătrundere (mm/min)</translation>
     </message>
     <message>
         <source>All three or none: the speeds of a setup without a Stock Material, or of one this tool has no row for.</source>
@@ -51397,20 +53835,12 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Adâncime de așchiere</translation>
     </message>
     <message>
-        <source>Empty: 4 mm, grooving 5 mm, parting 25 mm</source>
-        <translation>Gol: 4 mm, la canelare 5 mm, la debitare 25 mm</translation>
-    </message>
-    <message>
         <source>The deepest cut in one pass</source>
         <translation>Cea mai adâncă așchiere într-o trecere</translation>
     </message>
     <message>
         <source>Overhang</source>
         <translation>Lungime în consolă</translation>
-    </message>
-    <message>
-        <source>Empty: the depth of cut and 5 mm</source>
-        <translation>Gol: adâncimea de așchiere și 5 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of the turret</source>
@@ -51431,10 +53861,6 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Empty: 3 × the diameter</source>
         <translation>Gol: 3 × diametrul</translation>
-    </message>
-    <message>
-        <source>Empty: the flute length and 10 mm</source>
-        <translation>Gol: lungimea canelurii elicoidale și 10 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of its holder</source>
@@ -51467,10 +53893,6 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Give each stock material&apos;s spindle speed, feed and plunge feed as numbers.</source>
         <translation>Indicați ca numere turația arborelui, avansul și avansul de pătrundere pentru fiecare material de semifabricat.</translation>
-    </message>
-    <message>
-        <source>%1 mm from the insert code</source>
-        <translation>%1 mm din codul plăcuței</translation>
     </message>
     <message>
         <source>%1°</source>
@@ -52788,6 +55210,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>profilul prin puncte %1</translation>
     </message>
     <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Selectați geometria pentru: %1.</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>Mutați %1</translation>
     </message>
@@ -52822,10 +55248,6 @@ Păstrate împreună, componentele primesc: %2</translation>
             <numerusform>Mutați %n corpuri în %1</numerusform>
             <numerusform>Mutați %n de corpuri în %1</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Ungroup %1</source>
-        <translation>Degrupați %1</translation>
     </message>
     <message>
         <source>Select bodies, components, sketches or features to put in %1.</source>
@@ -53878,6 +56300,10 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Simulare din semifabricat brut</translation>
     </message>
     <message>
+        <source>Dissolve Folder %1</source>
+        <translation>Desfaceți folderul %1</translation>
+    </message>
+    <message>
         <source>Setup Sheet (All Setups)…</source>
         <translation>Fișă de configurare (toate configurările)…</translation>
     </message>
@@ -53896,6 +56322,14 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Insert Template…</source>
         <translation>Inserați șablon…</translation>
+    </message>
+    <message>
+        <source>Removes the folder only; everything in it stays in the design</source>
+        <translation>Elimină doar folderul; tot conținutul lui rămâne în model</translation>
+    </message>
+    <message>
+        <source>Dissolve Folder</source>
+        <translation>Desfaceți folderul</translation>
     </message>
     <message>
         <source>Edit Pattern…</source>
@@ -53998,6 +56432,14 @@ Păstrate împreună, componentele primesc: %2</translation>
         <translation>Activați</translation>
     </message>
     <message>
+        <source>Removes the set only; everything in it stays in the design</source>
+        <translation>Elimină doar setul; tot conținutul lui rămâne în model</translation>
+    </message>
+    <message>
+        <source>Dissolve Construction Set</source>
+        <translation>Desfaceți setul de construcție</translation>
+    </message>
+    <message>
         <source>Collapse</source>
         <translation>Restrângeți</translation>
     </message>
@@ -54080,6 +56522,10 @@ Păstrate împreună, componentele primesc: %2</translation>
     <message>
         <source>Move the Features That Made It into the Component</source>
         <translation>Mutați în componentă operațiile care au creat-o</translation>
+    </message>
+    <message>
+        <source>Keep as Placement</source>
+        <translation>Păstrați ca plasare</translation>
     </message>
     <message>
         <source>Show Warning Again</source>
@@ -54641,6 +57087,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Fibră de-a lungul unei direcții alese</translation>
     </message>
     <message>
+        <source>Board: %1</source>
+        <translation>Scândură: %1</translation>
+    </message>
+    <message>
         <source>Appearance = %1</source>
         <translation>Aspect = %1</translation>
     </message>
@@ -54852,6 +57302,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <source>Flat Pattern of %1 is invalid: %2</source>
         <translation>Desfășurarea pentru %1 este nevalidă: %2</translation>
     </message>
+    <message>
+        <source>Flat Pattern of %1: %2 mm2, an estimate where the swept flange turns: its edge stretched by up to %3 % and shrunk by up to %4 %; the light bulb shows it flat</source>
+        <translation>Desfășurare pentru %1: %2 mm2, o estimare acolo unde flanșa măturată se curbează: marginea ei se întinde cu până la %3 % și se contractă cu până la %4 %. Faceți clic pe bec pentru afișare.</translation>
+    </message>
     <message numerus="yes">
         <source>Flat Pattern of %1: %2 mm2, %n bend(s); the light bulb shows it flat</source>
         <translation>
@@ -55039,6 +57493,22 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
     <message>
         <source>%1: fatigue under the loads of %2</source>
         <translation>%1: oboseală sub sarcinile din %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: vibration of %n body(s)</source>
+        <translation>
+            <numerusform>%1: vibrațiile unui corp (%n)</numerusform>
+            <numerusform>%1: vibrațiile a %n corpuri</numerusform>
+            <numerusform>%1: vibrațiile a %n de corpuri</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fall or knock of %n body(s)</source>
+        <translation>
+            <numerusform>%1: căderea sau lovirea unui corp (%n)</numerusform>
+            <numerusform>%1: căderea sau lovirea a %n corpuri</numerusform>
+            <numerusform>%1: căderea sau lovirea a %n de corpuri</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
@@ -55927,8 +58397,8 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Auto (cel mai mic burghiu)</translation>
     </message>
     <message>
-        <source>How wide the spot is at the top (mm); empty: the smallest drill&apos;s diameter</source>
-        <translation>Lățimea centruirii sus (mm); gol: diametrul celui mai mic burghiu</translation>
+        <source>How wide the spot is at the top; empty: the smallest drill&apos;s diameter</source>
+        <translation>Lățimea centruirii sus; gol: diametrul celui mai mic burghiu</translation>
     </message>
     <message>
         <source>Spot Tool</source>
@@ -55957,6 +58427,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
     <message>
         <source>Make Operations</source>
         <translation>Creați operațiile</translation>
+    </message>
+    <message>
+        <source>The Spot Diameter is not a length above zero. Type one, or leave it empty for the smallest drill&apos;s diameter.</source>
+        <translation>Diametrul de centruire nu este o lungime mai mare decât zero. Introduceți una sau lăsați câmpul gol pentru diametrul celui mai mic burghiu.</translation>
     </message>
     <message>
         <source>%1 (tap drill Ø%2)</source>
@@ -56086,20 +58560,12 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Alegeți o portsculă pentru a-i vedea dimensiunile.</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3 mm, diameter %4 mm.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Portsculă proprie (%2), salvată dintr-un corp.&lt;br&gt;Lungime de reglaj %3 mm, diametru %4 mm.</translation>
-    </message>
-    <message>
         <source>in this design</source>
         <translation>în acest model</translation>
     </message>
     <message>
         <source>in your library</source>
         <translation>în biblioteca personală</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5 mm; grips %6 to %7 mm; nose %8 mm long.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Con %2, %3 (%4).&lt;br&gt;Lungime de reglaj %5 mm; prinde de la %6 la %7 mm; partea frontală are %8 mm lungime.</translation>
     </message>
     <message>
         <source>drill chuck</source>
@@ -56345,8 +58811,8 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Niciun fișier ales</translation>
     </message>
     <message>
-        <source>%1: top %2 × %3 mm, %4 mm thick</source>
-        <translation>%1: sus %2 × %3 mm, grosime %4 mm</translation>
+        <source>%1: top %2 × %3 %5, %4 %5 thick</source>
+        <translation>%1: sus %2 × %3 %5, grosime %4 %5</translation>
     </message>
     <message>
         <source>%1: a length.</source>
@@ -56496,20 +58962,20 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Turația arborelui: %1 rpm</translation>
     </message>
     <message>
-        <source>Feed: %1 mm/min</source>
-        <translation>Avans: %1 mm/min</translation>
+        <source>Feed: %1</source>
+        <translation>Avans: %1</translation>
     </message>
     <message>
-        <source>Plunge Feed: %1 mm/min</source>
-        <translation>Avans de pătrundere: %1 mm/min</translation>
+        <source>Plunge Feed: %1</source>
+        <translation>Avans de pătrundere: %1</translation>
     </message>
     <message>
-        <source>Cutting speed %1 m/min, chip load %2 mm</source>
-        <translation>Viteza de așchiere %1 m/min, avans pe dinte %2 mm</translation>
+        <source>Cutting speed %1, chip load %2 %3</source>
+        <translation>Viteză de așchiere %1, avans pe dinte %2 %3</translation>
     </message>
     <message>
-        <source>, power %1 kW in a full-width cut %2 mm deep</source>
-        <translation>, putere %1 kW la o așchiere pe toată lățimea, adâncă de %2 mm</translation>
+        <source>, power %1 kW in a full-width cut %2 %3 deep</source>
+        <translation>, putere %1 kW la o așchiere pe toată lățimea, adâncă de %2 %3</translation>
     </message>
     <message>
         <source>, power %1 kW</source>
@@ -56968,8 +59434,8 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>%1, într-un alezaj</translation>
     </message>
     <message>
-        <source>%1 rpm, %2/min, plunge %3/min</source>
-        <translation>%1 rpm, %2/min, pătrundere %3/min</translation>
+        <source>%1 rpm, %2, plunge %3</source>
+        <translation>%1 rpm, %2, pătrundere %3</translation>
     </message>
     <message>
         <source>All kinds</source>
@@ -57184,12 +59650,12 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>600</translation>
     </message>
     <message>
-        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm</source>
-        <translation>Cât poate fi rotunjit un colț pentru a păstra viteza (G64 P), pentru timpul de mașină; gol: 0.01 mm</translation>
+        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: %1</source>
+        <translation>Cât poate fi rotunjit un colț pentru a păstra viteza (G64 P), pentru timpul de mașină; gol: %1</translation>
     </message>
     <message>
-        <source>0.01 mm</source>
-        <translation>0.01 mm</translation>
+        <source>The Corner Tolerance must be a length of zero or more (as %1), or empty.</source>
+        <translation>Toleranța la colț trebuie să fie o lungime de zero sau mai mare (ca %1) ori câmpul să fie gol.</translation>
     </message>
     <message>
         <source>Acceleration (mm/s²)</source>
@@ -57676,16 +60142,12 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Puterea arborelui trebuie să fie un număr de kW mai mare decât zero sau să rămână necompletată.</translation>
     </message>
     <message>
-        <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
-        <translation>Înălțimea de schimbare a sculei trebuie să fie un Z al mașinii egal cu zero sau sub zero (de exemplu -2 mm), sau goală.</translation>
+        <source>The Tool Change Height must be a machine Z at or under zero (as %1), or empty.</source>
+        <translation>Înălțimea de schimbare a sculei trebuie să fie un Z al mașinii egal cu zero sau sub zero (de exemplu %1), sau goală.</translation>
     </message>
     <message>
         <source>The Acceleration must be a number of mm/s² above zero, or empty.</source>
         <translation>Accelerația trebuie să fie un număr de mm/s² mai mare decât zero sau să rămână necompletată.</translation>
-    </message>
-    <message>
-        <source>The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty.</source>
-        <translation>Toleranța la colț trebuie să fie o lungime de zero sau mai mult (de exemplu 0.01 mm) sau să rămână necompletată.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -58132,6 +60594,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>%1 necesită o lungime, de exemplu 25 mm sau 1 in.</translation>
     </message>
     <message>
+        <source>%1 needs a length, such as %2.</source>
+        <translation>%1 necesită o lungime, de exemplu %2.</translation>
+    </message>
+    <message>
         <source>Flutes needs a whole number from 1 to 16.</source>
         <translation>Numărul de caneluri trebuie să fie un număr întreg între 1 și 16.</translation>
     </message>
@@ -58241,6 +60707,14 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
             <numerusform>Adăugați %n sculă de frezare din bibliotecă pe %1?</numerusform>
             <numerusform>Adăugați %n scule de frezare din bibliotecă pe %1?</numerusform>
             <numerusform>Adăugați %n de scule de frezare din bibliotecă pe %1?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>De verificat (%n):</numerusform>
+            <numerusform>De verificat (%n):</numerusform>
+            <numerusform>De verificat (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -58475,16 +60949,8 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Normal</translation>
     </message>
     <message>
-        <source>Down to 0.05 mm apart, at most a million points</source>
-        <translation>Distanță de până la 0,05 mm, cel mult un milion de puncte</translation>
-    </message>
-    <message>
         <source>Fine</source>
         <translation>Fin</translation>
-    </message>
-    <message>
-        <source>Down to 0.02 mm apart, at most four million points: needs more memory</source>
-        <translation>Distanță de până la 0,02 mm, cel mult patru milioane de puncte: necesită mai multă memorie</translation>
     </message>
     <message>
         <source>Stock Color</source>
@@ -58515,14 +60981,6 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Afișarea piesei de prelucrat într-o singură culoare</translation>
     </message>
     <message>
-        <source>The tool tip in the work coordinates (mm)</source>
-        <translation>Vârful sculei în coordonatele piesei (mm)</translation>
-    </message>
-    <message>
-        <source>The tool tip in the machine&apos;s coordinates (mm)</source>
-        <translation>Vârful sculei în coordonatele mașinii (mm)</translation>
-    </message>
-    <message>
         <source>The feed of the move</source>
         <translation>Avansul deplasării</translation>
     </message>
@@ -58551,12 +61009,16 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Mașină:</translation>
     </message>
     <message>
-        <source> mm</source>
-        <translation> mm</translation>
-    </message>
-    <message>
         <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
         <translation>Grosimea estimată a materialului rămas pe piesă, de exemplu toleranţa specificată pentru prelucrarea grosieră</translation>
+    </message>
+    <message>
+        <source>The tool tip in the work coordinates (%1)</source>
+        <translation>Vârful sculei în coordonatele piesei (%1)</translation>
+    </message>
+    <message>
+        <source>The tool tip in the machine&apos;s coordinates (%1)</source>
+        <translation>Vârful sculei în coordonatele mașinii (%1)</translation>
     </message>
     <message>
         <source>How far from the leftover stock still counts as within it</source>
@@ -58677,6 +61139,14 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
     <message>
         <source>cut into the part</source>
         <translation>tăiat în piesă</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most a million points</source>
+        <translation>Distanță de până la %1, cel mult un milion de puncte</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most four million points: needs more memory</source>
+        <translation>Distanță de până la %1, cel mult patru milioane de puncte: necesită mai multă memorie</translation>
     </message>
     <message>
         <source>(the operations&apos; Stock to Leave)</source>
@@ -58861,6 +61331,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Geometrie</translation>
     </message>
     <message>
+        <source>G-code this template brings, written into the program as it is. Read it before you insert.</source>
+        <translation>Codul G adus de acest șablon, scris în program așa cum este. Citiți-l înainte de inserare.</translation>
+    </message>
+    <message>
         <source>Insert</source>
         <translation>Inserare</translation>
     </message>
@@ -58916,6 +61390,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <source>Pick its geometry after the insert</source>
         <translation>Selectați geometria după inserare</translation>
     </message>
+    <message>
+        <source>Choose the operation it follows after the insert</source>
+        <translation>Alegeți după inserare operația pe care o urmează</translation>
+    </message>
     <message numerus="yes">
         <source>Its Hole Selection, from %n hole(s) found like the template&apos;s</source>
         <translation>
@@ -58936,6 +61414,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <source>Nothing to pick</source>
         <translation>Nimic de selectat</translation>
     </message>
+    <message>
+        <source>Already Drilled is ticked: its holes are not checked</source>
+        <translation>Găurite deja este bifat: găurile sale nu sunt verificate</translation>
+    </message>
     <message numerus="yes">
         <source>%n operation(s) need their geometry picked after the insert: Generate says which.</source>
         <translation>
@@ -58943,6 +61425,22 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
             <numerusform>%n operații necesită selectarea geometriei după inserare: Generați arată care.</numerusform>
             <numerusform>%n de operații necesită selectarea geometriei după inserare: Generați arată care.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1, at the start</source>
+        <translation>%1, la început</translation>
+    </message>
+    <message>
+        <source>%1, after %2</source>
+        <translation>%1, după %2</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, putting a tool away</source>
+        <translation>Schimbarea sculei la mașină, la depunerea unei scule</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, taking a tool</source>
+        <translation>Schimbarea sculei la mașină, la preluarea unei scule</translation>
     </message>
     <message>
         <source>Delete Template</source>
@@ -59260,10 +61758,6 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
     <message>
         <source>Ø %1 × %2</source>
         <translation>Ø %1 × %2</translation>
-    </message>
-    <message>
-        <source>%1 rpm, feed %2 mm/min, plunge %3 mm/min</source>
-        <translation>%1 rpm, avans %2 mm/min, pătrundere %3 mm/min</translation>
     </message>
     <message>
         <source>tip %1°, approach %2°</source>
@@ -59646,6 +62140,10 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Aceeași sculă din mai multe mașini devine o singură sculă de bibliotecă. Sculele fiecărei mașini își păstrează valorile: acolo unde diferă de scula din bibliotecă (lungime liberă, portsculă, turații…), valoarea rămâne proprie. Nimic nu așchiază și nu se postprocesează altfel.</translation>
     </message>
     <message>
+        <source>%1 rpm, feed %2, plunge %3</source>
+        <translation>%1 rpm, avans %2, pătrundere %3</translation>
+    </message>
+    <message>
         <source>Library Tool</source>
         <translation>Sculă din bibliotecă</translation>
     </message>
@@ -59723,6 +62221,14 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
             <numerusform>Necitită (%n):</numerusform>
             <numerusform>Necitite (%n):</numerusform>
             <numerusform>Necitite (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>De verificat (%n):</numerusform>
+            <numerusform>De verificat (%n):</numerusform>
+            <numerusform>De verificat (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -59876,8 +62382,16 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>MitCad Cloud este dezactivat. Salvările proiectului rămân pe acest calculator până la reactivare.</translation>
     </message>
     <message>
+        <source>%1 has a newer version from MitCad Cloud on this computer now. Your open design has changes that are not in it: Save As keeps them.</source>
+        <translation>%1 are acum pe acest calculator o versiune mai nouă din MitCad Cloud. Modelul deschis are modificări care nu sunt în ea: Salvați ca le păstrează.</translation>
+    </message>
+    <message>
         <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
         <translation>S-a salvat pe acest calculator. MitCad Cloud nu poate primi fișierul: %1</translation>
+    </message>
+    <message>
+        <source>The save of %1 needs your choice: open its MitCad Cloud project and use Retry Uploads Now.</source>
+        <translation>Salvarea modelului %1 necesită alegerea dvs.: deschideți proiectul lui MitCad Cloud și folosiți Reîncercați încărcările acum.</translation>
     </message>
     <message>
         <source>Saved to MitCad Cloud.</source>
@@ -60008,6 +62522,14 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
         <translation>Nu acum</translation>
     </message>
     <message>
+        <source>%1 asked to edit %2, which you are editing in place. They can edit it when you finish.</source>
+        <translation>%1 a cerut să editeze %2, pe care îl editați pe loc. Îl va putea edita când terminați.</translation>
+    </message>
+    <message>
+        <source>Finish Edit in Place</source>
+        <translation>Încheiați editarea pe loc</translation>
+    </message>
+    <message>
         <source>Who Has Access</source>
         <translation>Cine are acces</translation>
     </message>
@@ -60050,6 +62572,58 @@ Anularea ultimei acțiuni anulează împreună editarea și separarea.</translat
     <message>
         <source>You can edit %1 now.</source>
         <translation>Acum puteți edita %1.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Anulați</translation>
+    </message>
+    <message>
+        <source>Edit Lock</source>
+        <translation>Blocare pentru editare</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it: it cannot be edited in place.</source>
+        <translation>Puteți citi %1, dar nu îl puteți modifica: nu poate fi editat pe loc.</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it.</source>
+        <translation>Puteți citi %1, dar nu îl puteți modifica.</translation>
+    </message>
+    <message>
+        <source>Taking the edit lock of %1…</source>
+        <translation>Se preia blocarea pentru editare a modelului %1…</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1: it cannot be edited in place.</source>
+        <translation>Altcineva editează %1: nu poate fi editat pe loc.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1.</source>
+        <translation>Altcineva editează %1.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2: it cannot be edited in place. To ask for it, open the linked design and choose Ask to Edit.</source>
+        <translation>%1 este editat de %2: nu poate fi editat pe loc. Pentru a-l solicita, deschideți modelul legat și alegeți Solicitați acces de editare.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2.</source>
+        <translation>%1 este editat de %2.</translation>
+    </message>
+    <message>
+        <source>The edit lock of %1 changed while it was taken: try again.</source>
+        <translation>Blocarea pentru editare a modelului %1 s-a schimbat în timpul preluării. Încercați din nou.</translation>
+    </message>
+    <message>
+        <source>%1 is editing %2 now: what you save to it in place stays on this computer until they finish.</source>
+        <translation>%1 editează acum %2: ce salvați pe loc în el rămâne pe acest computer până la terminarea editării.</translation>
+    </message>
+    <message>
+        <source>Looking for who edits the project&apos;s designs…</source>
+        <translation>Se caută cine editează modelele proiectului…</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design: its rows can be set when they finish.</source>
+        <translation>%1 editează acest model: rândurile lui pot fi setate după terminarea editării.</translation>
     </message>
 </context>
 <context>
@@ -60786,6 +63360,10 @@ Clic: %2</translation>
     <message>
         <source>refused by its limits</source>
         <translation>respins de limitele sale</translation>
+    </message>
+    <message>
+        <source>%1: this %2 is part of the preview. It can be picked once OK has made it.</source>
+        <translation>%1: acest element (%2) face parte din previzualizare. Poate fi selectat după ce este creat cu OK.</translation>
     </message>
     <message>
         <source>%1: this %2 is part of the preview, made by the %1 itself. Hold %3 to hide the preview and pick the part&apos;s own %4.</source>
@@ -62880,6 +65458,37 @@ Vă conectați acum?</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::DocumentSnapshot</name>
+    <message>
+        <source>New Component %1</source>
+        <translation>Componentă nouă %1</translation>
+    </message>
+    <message>
+        <source>Paste %1</source>
+        <translation>Lipiți %1</translation>
+    </message>
+    <message>
+        <source>Paste New %1</source>
+        <translation>Lipiți %1 ca element nou</translation>
+    </message>
+    <message>
+        <source>Move Features into %1</source>
+        <translation>Mutați operațiile în %1</translation>
+    </message>
+    <message>
+        <source>Move to Component %1</source>
+        <translation>Mutați în componenta %1</translation>
+    </message>
+    <message>
+        <source>Insert from Library %1</source>
+        <translation>Inserați %1 din bibliotecă</translation>
+    </message>
+    <message>
+        <source>Insert Component %1</source>
+        <translation>Inserați componenta %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DomainDialog</name>
     <message>
         <source>Possible Values</source>
@@ -63505,12 +66114,24 @@ Vă conectați acum?</translation>
         <translation>&lt;b&gt;Expresii&lt;/b&gt;</translation>
     </message>
     <message>
+        <source>%1 has no sizes or options; the choice of its threads is shared by all of its occurrences.</source>
+        <translation>%1 nu are dimensiuni sau opțiuni. Alegerea pentru filetele sale este comună tuturor instanțelor.</translation>
+    </message>
+    <message>
         <source>it has no options</source>
         <translation>nu are opțiuni</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
         <translation>%1 nu poate fi configurat aici: %2.</translation>
+    </message>
+    <message>
+        <source>Modeled threads</source>
+        <translation>Filete modelate</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Taie canalele filetelor în corp; când este dezactivat, filetul este afișat ca inele</translation>
     </message>
     <message>
         <source>Option %1</source>
@@ -64078,8 +66699,8 @@ Vă conectați acum?</translation>
         <translation>Vânt</translation>
     </message>
     <message>
-        <source>The wind 2 m over the ground; it grows with the height</source>
-        <translation>Vântul la 2 m deasupra solului; crește cu înălțimea</translation>
+        <source>The wind 2&#xa0;m over the ground; it grows with the height</source>
+        <translation>Vântul la 2&#xa0;m deasupra solului; crește odată cu înălțimea</translation>
     </message>
     <message>
         <source>Height</source>
@@ -64220,10 +66841,6 @@ Vă conectați acum?</translation>
     <message>
         <source>Angle of attack %1</source>
         <translation>Unghi de atac %1</translation>
-    </message>
-    <message>
-        <source>Throttle %1 %</source>
-        <translation>Gaze %1 %</translation>
     </message>
     <message>
         <source>Up arrow: nose up</source>
@@ -65097,16 +67714,20 @@ Vă conectați acum?</translation>
         <translation>Editabilă, cu istoricul său</translation>
     </message>
     <message>
+        <source>&amp;Modeled threads</source>
+        <translation>Filete &amp;modelate</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Taie canalele filetelor în corp; când este dezactivat, filetul este afișat ca inele</translation>
+    </message>
+    <message>
         <source>Li&amp;brary Sources…</source>
         <translation>&amp;Surse pentru biblioteci…</translation>
     </message>
     <message>
         <source>&amp;Update</source>
         <translation>&amp;Actualizați</translation>
-    </message>
-    <message>
-        <source>Fetch newer versions of all enabled libraries</source>
-        <translation>Descarcă versiunile mai noi ale tuturor bibliotecilor activate</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
@@ -65117,12 +67738,36 @@ Vă conectați acum?</translation>
         <translation>Închideți</translation>
     </message>
     <message>
+        <source>Open Place Component to choose its size and options and place it</source>
+        <translation>Deschideți Plasare componentă pentru a alege dimensiunea și opțiunile și pentru a o plasa</translation>
+    </message>
+    <message>
         <source>Place the component in the design</source>
         <translation>Plasează componenta în model</translation>
     </message>
     <message>
+        <source>&amp;Download</source>
+        <translation>&amp;Descărcați</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 (%3) from MitCad Cloud</source>
+        <translation>Descărcați biblioteca %1 %2 (%3) din MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 from MitCad Cloud</source>
+        <translation>Descărcați biblioteca %1 %2 din MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Community · Verified</source>
         <translation>Comunitate · Verificat</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Se citesc componentele din MitCad Cloud…&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;The components could not be read from MitCad Cloud. Press &lt;b&gt;Update&lt;/b&gt; to try again.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Componentele nu au putut fi citite din MitCad Cloud. Apăsați &lt;b&gt;Actualizați&lt;/b&gt; pentru a încerca din nou.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -65139,6 +67784,14 @@ Vă conectați acum?</translation>
     <message>
         <source>Verified</source>
         <translation>Verificat</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s), chosen in Place Component&lt;/p&gt;</source>
+        <translation>
+            <numerusform>&lt;p&gt;&lt;b&gt;Dimensiuni:&lt;/b&gt; %n rând, de ales în Plasare componentă&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Dimensiuni:&lt;/b&gt; %n rânduri, de ales în Plasare componentă&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Dimensiuni:&lt;/b&gt; %n de rânduri, de ales în Plasare componentă&lt;/p&gt;</numerusform>
+        </translation>
     </message>
     <message>
         <source>none</source>
@@ -65157,6 +67810,14 @@ Vă conectați acum?</translation>
         <translation>&lt;p&gt;&lt;b&gt;Dimensiunea din legătură:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud (%1); &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Descărcați&lt;/b&gt; aduce biblioteca din MitCad Cloud (%1); apoi &lt;b&gt;Inserați&lt;/b&gt; deschide &lt;b&gt;Plasare componentă&lt;/b&gt;, unde alegeți dimensiunea și opțiunile.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud; &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Descărcați&lt;/b&gt; aduce biblioteca din MitCad Cloud; apoi &lt;b&gt;Inserați&lt;/b&gt; deschide &lt;b&gt;Plasare componentă&lt;/b&gt;, unde alegeți dimensiunea și opțiunile.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;This version of the library has no %1.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Această versiune a bibliotecii nu conține %1.&lt;/p&gt;</translation>
     </message>
@@ -65173,32 +67834,44 @@ Vă conectați acum?</translation>
         <translation>fără licență</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size in Place Component.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Dimensiunea din legătură nu există în această versiune a componentei.&lt;/b&gt; Alegeți o dimensiune în Plasare componentă.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size before you insert it.&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Dimensiunea din legătură nu există în această versiune a componentei.&lt;/b&gt; Alegeți o dimensiune înainte de a o insera.&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
+        <source>Download Library</source>
+        <translation>Descărcați biblioteca</translation>
     </message>
     <message>
-        <source>Newer versions in the Community library:
-%1
-
-Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
-        <translation>Versiuni mai noi în Biblioteca comunității:
-%1
-
-Alegeți una în Versiune; Inserare o preia. Componentele care sunt deja într-un model își păstrează versiunile.</translation>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Downloading %2 from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Se descarcă %2 din MitCad Cloud…&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>The Community libraries on this computer have no newer versions.</source>
-        <translation>Bibliotecile comunității de pe acest calculator nu au versiuni mai noi.</translation>
+        <source>Could not download %1: %2</source>
+        <translation>Nu s-a putut descărca %1: %2</translation>
     </message>
     <message>
-        <source>Could not check:
-%1</source>
-        <translation>Nu s-a putut verifica:
-%1</translation>
+        <source>Looking for newer versions of the Community libraries…</source>
+        <translation>Se caută versiuni mai noi ale bibliotecilor comunității…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud (%3 of %4)…</source>
+        <translation>Se descarcă %1 %2 din MitCad Cloud (%3 din %4)…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud…</source>
+        <translation>Se descarcă %1 %2 din MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Anulați</translation>
+    </message>
+    <message>
+        <source>Update Libraries</source>
+        <translation>Actualizați bibliotecile</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
@@ -65213,6 +67886,14 @@ Alegeți una în Versiune; Inserare o preia. Componentele care sunt deja într-u
         <translation>Bibliotecile de componente de folosit și de descărcat</translation>
     </message>
     <message>
+        <source>Download newer versions of the enabled library sources and of your Community libraries</source>
+        <translation>Descărcați versiunile mai noi ale surselor de biblioteci activate și ale bibliotecilor dvs. din comunitate</translation>
+    </message>
+    <message>
+        <source>Download the newer versions of the enabled library sources</source>
+        <translation>Descărcați versiunile mai noi ale surselor de biblioteci activate</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or Ctrl+D) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Niciun favorit. Marcați o componentă cu steaua de pe miniatură sau cu Ctrl+D pentru a o afișa în &lt;b&gt;Favorite&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
@@ -65220,25 +67901,9 @@ Alegeți una în Versiune; Inserare o preia. Componentele care sunt deja într-u
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Bibliotecă:&lt;/b&gt; %1, versiunea %2 în biblioteca comunității MitCad Cloud&lt;br&gt;&lt;b&gt;Grup:&lt;/b&gt; %3&lt;/p&gt;</translation>
     </message>
-    <message numerus="yes">
-        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s) to choose from&lt;/p&gt;</source>
-        <translation>
-            <numerusform>&lt;p&gt;&lt;b&gt;Dimensiuni:&lt;/b&gt; %n rând disponibil&lt;/p&gt;</numerusform>
-            <numerusform>&lt;p&gt;&lt;b&gt;Dimensiuni:&lt;/b&gt; %n rânduri disponibile&lt;/p&gt;</numerusform>
-            <numerusform>&lt;p&gt;&lt;b&gt;Dimensiuni:&lt;/b&gt; %n de rânduri disponibile&lt;/p&gt;</numerusform>
-        </translation>
-    </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %2 %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licență:&lt;/b&gt; %2 %3&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud (%1); then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Inserați&lt;/b&gt; descarcă biblioteca din MitCad Cloud (%1). Apoi alegeți dimensiunea și opțiunile, iar &lt;b&gt;Inserați&lt;/b&gt; plasează componenta.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud; then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Inserați&lt;/b&gt; descarcă biblioteca din MitCad Cloud. Apoi alegeți dimensiunea și opțiunile, iar &lt;b&gt;Inserați&lt;/b&gt; plasează componenta.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1&lt;/p&gt;</source>
@@ -65269,6 +67934,18 @@ Alegeți una în Versiune; Inserare o preia. Componentele care sunt deja într-u
         <translation>&lt;p&gt;&lt;b&gt;Menționarea autorului:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Size:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Dimensiune:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size from the search:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Dimensiunea din căutare:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size with a star:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Dimensiunea marcată cu stea:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;Denumire:&lt;/b&gt; %1</translation>
     </message>
@@ -65285,32 +67962,12 @@ Alegeți una în Versiune; Inserare o preia. Componentele care sunt deja într-u
         <translation>O copie preia întregul model. Pentru o singură piesă, alegeți Legat</translation>
     </message>
     <message>
-        <source>Get Library</source>
-        <translation>Descărcați biblioteca</translation>
-    </message>
-    <message>
         <source>%1 %2 (%3)</source>
         <translation>%1 %2 (%3)</translation>
     </message>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>Get the library %1 from the MitCad Cloud Community library?
-
-Then choose the component&apos;s size and options; Insert places it.</source>
-        <translation>Descărcați biblioteca %1 din biblioteca comunității MitCad Cloud?
-
-Apoi alegeți dimensiunea și opțiunile componentei; Inserați o plasează.</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Getting %2 from MitCad Cloud…&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Se preia %2 din MitCad Cloud…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>Could not get %1: %2</source>
-        <translation>%1 nu a putut fi preluat: %2</translation>
     </message>
     <message>
         <source>Update</source>
@@ -67086,6 +69743,14 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>This feature has no edit panel yet.</source>
+        <translation>Această operație nu are încă panou de editare.</translation>
+    </message>
+    <message>
+        <source>Its panel cannot edit this feature: %1</source>
+        <translation>Panoul nu poate edita această operație: %1</translation>
     </message>
     <message>
         <source>This feature has no edit panel yet. Its values can be changed in Edit Parameters.</source>
@@ -69613,6 +72278,10 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>%1 este acum o schiță 3D. Punctele și curbele sale pot ieși din planul ei. Anulați pentru a reveni la 2D.</translation>
     </message>
     <message>
+        <source>%1 is a 3D sketch now, but not all of it was kept: %2.</source>
+        <translation>%1 este acum o schiță 3D, dar nu s-a păstrat totul: %2.</translation>
+    </message>
+    <message>
         <source>Convert to 2D Sketch: finish what is open first</source>
         <translation>Conversie la schiță 2D: finalizați mai întâi operația deschisă</translation>
     </message>
@@ -70781,16 +73450,20 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>Alegeți mai întâi scula operației.</translation>
     </message>
     <message>
-        <source>Worked out for %1: cutting speed %2 m/min, chip load %3 mm</source>
-        <translation>Calculat pentru %1: viteză de așchiere %2 m/min, avans pe dinte %3 mm</translation>
-    </message>
-    <message>
         <source>, power %1 kW</source>
         <translation>, putere %1 kW</translation>
     </message>
     <message>
         <source> (shop numbers)</source>
         <translation> (valori ale atelierului)</translation>
+    </message>
+    <message>
+        <source>Surface Speed (ft/min)</source>
+        <translation>Viteză de așchiere (ft/min)</translation>
+    </message>
+    <message>
+        <source>Feet per minute at the drill&apos;s diameter</source>
+        <translation>Picioare pe minut la diametrul burghiului</translation>
     </message>
     <message>
         <source>%1 Z%2</source>
@@ -70827,14 +73500,6 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
     <message>
         <source>Use Feed Height %1</source>
         <translation>Folosiți înălțimea de avans %1</translation>
-    </message>
-    <message>
-        <source>The chamfer must be wider than the tool&apos;s tip (%1 mm).</source>
-        <translation>Teșirea trebuie să fie mai lată decât vârful sculei (%1 mm).</translation>
-    </message>
-    <message>
-        <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
-        <translation>Teșirea este mai lată decât conul sculei (%1 mm): alegeți o sculă mai mare.</translation>
     </message>
     <message>
         <source>%1 to %2 by hole</source>
@@ -71507,14 +74172,6 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>Salvați ca portsculă</translation>
     </message>
     <message>
-        <source>Gauge length %1 mm, largest diameter %2 mm; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
-
-Name:</source>
-        <translation>Lungime de reglaj %1 mm, diametrul maxim %2 mm; imaginea ei este corpul (%3 triunghiuri). Se salvează în biblioteca CAM personală: o sculă a cărei portsculă are acest nume o folosește.
-
-Nume:</translation>
-    </message>
-    <message>
         <source>Your library has a holder named %1. Replace it?</source>
         <translation>Biblioteca personală are deja o portsculă numită %1. O înlocuiți?</translation>
     </message>
@@ -71987,6 +74644,10 @@ Nume:</translation>
         <translation>Adaugă o degroșare în jurul corpurilor cu sarcină uniformă: întâi în adâncime, apoi în sus pe pante</translation>
     </message>
     <message>
+        <source>There is a setup sheet named %1 already. Replace it?</source>
+        <translation>Există deja o fișă de configurare numită %1. O înlocuiți?</translation>
+    </message>
+    <message>
         <source>Wrote the setup sheet to %1 without the setup&apos;s pictures: %2</source>
         <translation>Fișa de configurare a fost scrisă în %1 fără imaginile configurării: %2</translation>
     </message>
@@ -72019,6 +74680,10 @@ Nume:</translation>
         <translation>Fișa de configurare a întregii lucrări, alături de program și cu numele lui, pentru operator</translation>
     </message>
     <message>
+        <source>Wrote the program. The setup sheet %1 is the earlier one.</source>
+        <translation>Programul a fost scris. Fișa de configurare %1 este cea anterioară.</translation>
+    </message>
+    <message>
         <source>Wrote the program, but no setup sheet: %1</source>
         <translation>Programul a fost scris, dar fără fișă de configurare: %1</translation>
     </message>
@@ -72031,16 +74696,12 @@ Nume:</translation>
         <translation>Programul și fișa de configurare au fost scrise, fișa fără imagini: %1</translation>
     </message>
     <message>
-        <source>Paste CAM Operations</source>
-        <translation>Lipiți operațiile CAM</translation>
+        <source>Choose its bodies and work zero.</source>
+        <translation>Alegeți corpurile și originea piesei pentru aceasta.</translation>
     </message>
     <message>
         <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
         <translation>Lipire: dați mai întâi o mașină configurării; sculele operațiilor intră în ea.</translation>
-    </message>
-    <message>
-        <source>Pick the geometry of the pasted operations.</source>
-        <translation>Alegeți geometria operațiilor lipite.</translation>
     </message>
     <message numerus="yes">
         <source>Pasted %n operation(s) from another design. </source>
@@ -72059,24 +74720,12 @@ Nume:</translation>
         <translation>%1 (copie %2)</translation>
     </message>
     <message>
-        <source>Its patterns and manual code are not copied.</source>
-        <translation>Repetările și codul manual ale ei nu sunt copiate.</translation>
-    </message>
-    <message>
         <source>Machine %1 added with its tools.</source>
         <translation>Mașina %1 a fost adăugată împreună cu sculele ei.</translation>
     </message>
     <message>
-        <source>Paste CAM Setup</source>
-        <translation>Lipiți configurarea CAM</translation>
-    </message>
-    <message>
         <source>Pasted setup %1. </source>
         <translation>Configurarea %1 a fost lipită. </translation>
-    </message>
-    <message>
-        <source>Choose its bodies and work zero, then pick the operations&apos; geometry.</source>
-        <translation>Alegeți corpurile și zeroul piesei, apoi alegeți geometria operațiilor.</translation>
     </message>
     <message>
         <source>Pasted setup %1 from another design. </source>
@@ -72157,14 +74806,6 @@ Nume:</translation>
     <message>
         <source>Added the crib&apos;s %1 as T%2.</source>
         <translation>Scula %1 din magazie a fost adăugată ca T%2.</translation>
-    </message>
-    <message>
-        <source>%1 mm drill</source>
-        <translation>Burghiu de %1 mm</translation>
-    </message>
-    <message>
-        <source>Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
-        <translation>A fost creat T%1, un burghiu de %2 mm cu %3 mm de canal de evacuare și vârf de 118°: verificați lungimile și portscula în fereastra Biblioteci.</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -72257,10 +74898,6 @@ Nume:</translation>
     <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>Un vârf, un punct sau centrul unei muchii circulare; pe strung, și o față plană perpendiculară pe axă</translation>
-    </message>
-    <message>
-        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it</source>
-        <translation>Coordonata Z la punctul de origine al piesei: 0 fixează punctul la Z 0; -50 mută Z 0 la 50 mm în fața lui</translation>
     </message>
     <message>
         <source>Orientation</source>
@@ -72837,10 +75474,6 @@ Nume:</translation>
     <message>
         <source>Which holes: the picks, or like a picked hole by diameter, a diameter range or thread</source>
         <translation>Ce găuri: cele alese, sau ca o gaură aleasă după diametru, interval de diametre ori filet</translation>
-    </message>
-    <message>
-        <source>Use Bottom %1 mm</source>
-        <translation>Folosiți fundul de %1 mm</translation>
     </message>
     <message>
         <source>Suggest Tool from Holes</source>
@@ -74043,22 +76676,6 @@ Nume:</translation>
         <translation>Nu îndepărtează material din piesă.</translation>
     </message>
     <message>
-        <source>The live tools on the sub-spindle: at most %1 mm left over the part&apos;s back. %2</source>
-        <translation>Sculele antrenate de pe arborele secundar: rămân cel mult %1 mm de material pe spatele piesei. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the face: at most %1 mm left over the part. %2</source>
-        <translation>Sculele antrenate pe față: rămân cel mult %1 mm de material pe piesă. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on a plane: at most %1 mm left over the part. %2</source>
-        <translation>Sculele antrenate în plan: rămân cel mult %1 mm de material pe piesă. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the diameter: at most %1 mm left over the part. %2</source>
-        <translation>Sculele antrenate pe diametru: rămân cel mult %1 mm de material pe piesă. %2</translation>
-    </message>
-    <message>
         <source>Simulating %1</source>
         <translation>Se simulează %1</translation>
     </message>
@@ -74107,8 +76724,12 @@ Nume:</translation>
         <translation>Piesa strunjită: fără material rămas deasupra ei. %1</translation>
     </message>
     <message>
-        <source>The turned part: at most %1 mm of material left over it. %2</source>
-        <translation>Piesa strunjită: rămân cel mult %1 mm de material pe ea. %2</translation>
+        <source>The turned part: at most %1 of material left over it. %2</source>
+        <translation>Piesa strunjită: rămân pe ea cel mult %1 de material. %2</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves are clear.</source>
+        <translation>Mișcările schimbătorului de scule sunt fără coliziuni.</translation>
     </message>
     <message numerus="yes">
         <source>The simulation found %n problem(s), marked red on Simulate&apos;s time slider. The first: %1</source>
@@ -74191,8 +76812,8 @@ Nume:</translation>
         <translation>Unele zone au mai puțin material decât indemnizația de prelucrare: la fel de puțin ca %1.</translation>
     </message>
     <message>
-        <source>%1 mm² under overhangs not judged.</source>
-        <translation>%1 mm² sub console nu au fost evaluate.</translation>
+        <source>%1 under overhangs not judged.</source>
+        <translation>%1 sub console: suprafață neevaluată.</translation>
     </message>
     <message>
         <source>Accuracy ±%1.</source>
@@ -74253,10 +76874,6 @@ Nume:</translation>
             <numerusform>%n deplasări aduc turela în coliziune cu mandrina sau cu o zonă fixă.</numerusform>
             <numerusform>%n de deplasări aduc turela în coliziune cu mandrina sau cu o zonă fixă.</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>In 3D: %1 mm³ left over the part, %2 mm³ of it cut away.</source>
-        <translation>În 3D: %1 mm³ de material rămas pe piesă, %2 mm³ îndepărtați din piesă.</translation>
     </message>
     <message>
         <source>The simulation found a problem. %1</source>
@@ -74795,6 +77412,10 @@ Nume:</translation>
         <translation>Metri pe minut la diametrul burghiului</translation>
     </message>
     <message>
+        <source>Feet per minute at the cut, kept constant as the diameter changes</source>
+        <translation>Picioare pe minut în punctul de așchiere, menținute constante pe măsură ce se schimbă diametrul</translation>
+    </message>
+    <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
         <translation>Metri pe minut în punctul de așchiere, menținuți constanți pe măsură ce se schimbă diametrul</translation>
     </message>
@@ -75181,6 +77802,10 @@ Nume:</translation>
     <message>
         <source>the drawing&apos;s component has no sheet-metal body of its own</source>
         <translation>componenta desenului nu are un corp propriu din tablă</translation>
+    </message>
+    <message>
+        <source>open a drawing sketch first</source>
+        <translation>deschideți mai întâi o schiță de desen</translation>
     </message>
     <message>
         <source>PDF…</source>
@@ -76301,6 +78926,18 @@ Alegeți fișierul său pentru a repara proiecțiile?</translation>
         </translation>
     </message>
     <message>
+        <source>%1 is copied into the parts folder and linked; changes to the copy come in with Update Link.</source>
+        <translation>%1 este copiat în dosarul de piese și asociat. Modificările copiei sunt preluate cu Actualizați legătura.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the parts folder and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n model este copiat în dosarul de piese și asociat; modificările copiei sunt preluate cu Actualizați legătura.</numerusform>
+            <numerusform>%n modele sunt copiate în dosarul de piese și asociate; modificările copiilor sunt preluate cu Actualizați legătura.</numerusform>
+            <numerusform>%n de modele sunt copiate în dosarul de piese și asociate; modificările copiilor sunt preluate cu Actualizați legătura.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
         <translation>Inserarea componentei s-a oprit: modelele de după cel anulat nu au fost inserate.</translation>
     </message>
@@ -76648,14 +79285,6 @@ Alegeți fișierul său pentru a repara proiecțiile?</translation>
         <source>Library &amp;Sources…</source>
         <translation>&amp;Sursele bibliotecii…</translation>
     </message>
-    <message>
-        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
-        <translation>A fost inserată în origine încă o instanță a componentei %1, care folosește deja aceste opțiuni. Uniți-o cu comanda Articulație.</translation>
-    </message>
-    <message>
-        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
-        <translation>%1 a fost inserată în origine deoarece nu are un reper de montare. Uniți-o cu comanda Articulație.</translation>
-    </message>
     <message numerus="yes">
         <source>Updated %n library component(s).</source>
         <translation>
@@ -76699,6 +79328,14 @@ Alegeți fișierul său pentru a repara proiecțiile?</translation>
     <message>
         <source>%1 opens as its own design, without the cuts this assembly machines it with.</source>
         <translation>%1 se deschide ca model independent, fără decupajele prelucrate în acest ansamblu.</translation>
+    </message>
+    <message>
+        <source>Opens the selected component&apos;s linked design in its own tab</source>
+        <translation>Deschide modelul conectat al componentei selectate în propria filă</translation>
+    </message>
+    <message>
+        <source>Select a linked component or a body of it to open its linked design.</source>
+        <translation>Selectați o componentă conectată sau un corp al ei pentru a deschide modelul conectat.</translation>
     </message>
     <message>
         <source>The source design cannot be opened: %1</source>
@@ -76941,6 +79578,10 @@ Inserează modelul salvat.</translation>
         <translation>Salvarea în MitCad Cloud prin Salvați ca necesită pagina Acasă, care nu este disponibilă în această fereastră.</translation>
     </message>
     <message>
+        <source>Nozzle assignments: %1</source>
+        <translation>Atribuirile duzelor: %1</translation>
+    </message>
+    <message>
         <source>Plates…</source>
         <translation>Platforme…</translation>
     </message>
@@ -77015,6 +79656,10 @@ Inserează modelul salvat.</translation>
     <message>
         <source>Plate Settings…</source>
         <translation>Setări platformă…</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>Imprimarea acestui model</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -77187,6 +79832,10 @@ Inserează modelul salvat.</translation>
     <message>
         <source>Cura uses the printer and materials chosen in Cura: MitCad sends the bodies, each body&apos;s extruder number and its process settings.</source>
         <translation>Cura folosește imprimanta și materialele selectate în Cura. MitCad trimite corpurile, numărul extruderului fiecărui corp și setările sale de proces.</translation>
+    </message>
+    <message>
+        <source>Geometry only: %1 will say that it loads no settings, only geometry; this is expected, and its own printer, process and filaments stay in use.</source>
+        <translation>Doar geometria: %1 va anunța că nu încarcă setări, ci doar geometria; este normal, iar imprimanta, procesul și filamentele proprii rămân în uz.</translation>
     </message>
     <message>
         <source>Geometry only: the slicer keeps its own printer, process and filaments.</source>
@@ -78185,18 +80834,6 @@ Inserează modelul salvat.</translation>
         <translation>Copiați-le în dosarul de piese de lângă copie și asociați-le acolo sau păstrați doar corpurile salvate în acest model.</translation>
     </message>
     <message>
-        <source>Copy into the Project and &amp;Link</source>
-        <translation>Copiere în &amp;proiect și asociere</translation>
-    </message>
-    <message>
-        <source>The copy in the project is linked and followed when the design opens</source>
-        <translation>Copia din proiect este asociată și urmărită la deschiderea modelului</translation>
-    </message>
-    <message>
-        <source>The copies in the project are linked and followed when the design opens</source>
-        <translation>Copiile din proiect sunt asociate și urmărite la deschiderea modelului</translation>
-    </message>
-    <message>
         <source>Keep &amp;Saved Bodies</source>
         <translation>Păstrarea corpurilor &amp;salvate</translation>
     </message>
@@ -78515,10 +81152,6 @@ Inserează modelul salvat.</translation>
         <translation>Linie</translation>
     </message>
     <message>
-        <source>Draws straight segments from point to point (alias L)</source>
-        <translation>Desenează segmente drepte de la un punct la altul (alias L)</translation>
-    </message>
-    <message>
         <source>Polyline</source>
         <translation>Polilinie</translation>
     </message>
@@ -78531,24 +81164,28 @@ Inserează modelul salvat.</translation>
         <translation>Dreptunghi</translation>
     </message>
     <message>
-        <source>Draws a rectangle by two corners (alias REC)</source>
-        <translation>Desenează un dreptunghi prin două colțuri (alias REC)</translation>
-    </message>
-    <message>
         <source>Circle</source>
         <translation>Cerc</translation>
-    </message>
-    <message>
-        <source>Draws a circle by its center and radius, or by points (alias C)</source>
-        <translation>Desenează un cerc prin centru și rază sau prin puncte (alias C)</translation>
     </message>
     <message>
         <source>Arc</source>
         <translation>Arc</translation>
     </message>
     <message>
-        <source>Draws an arc through three points, or from its center (alias A)</source>
-        <translation>Desenează un arc prin trei puncte sau pornind de la centru (alias A)</translation>
+        <source>Draws segments from point to point; on a sheet, on its paper (alias L)</source>
+        <translation>Desenează segmente din punct în punct; pe o foaie, pe hârtia ei (alias L)</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners; on a sheet, on its paper (alias REC)</source>
+        <translation>Desenează un dreptunghi prin două colțuri; pe o foaie, pe hârtia ei (alias REC)</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center or points; on a sheet, on its paper (alias C)</source>
+        <translation>Desenează un cerc prin centru sau prin puncte; pe o foaie, pe hârtia ei (alias C)</translation>
+    </message>
+    <message>
+        <source>Draws an arc by points or its center; on a sheet, on its paper (alias A)</source>
+        <translation>Desenează un arc prin puncte sau prin centru; pe o foaie, pe hârtia ei (alias A)</translation>
     </message>
     <message>
         <source>Spline</source>
@@ -79111,12 +81748,64 @@ Delete all the same? Those changes are lost.</source>
         <translation>%1 este chiar modelul: alegeți alt nume sau alt folder pentru copie.</translation>
     </message>
     <message>
+        <source>Move to Project</source>
+        <translation>Mutați în proiect</translation>
+    </message>
+    <message>
         <source>Duplicated %1 as %2.</source>
         <translation>%1 a fost duplicat ca %2.</translation>
     </message>
     <message>
+        <source>Add %1: moved from another project</source>
+        <translation>Adăugați %1: mutat din alt proiect</translation>
+    </message>
+    <message>
         <source>Add %1: a copy of %2</source>
         <translation>Adăugați %1: o copie a %2</translation>
+    </message>
+    <message>
+        <source>The project and the folder that %1 moves to, and its name there:</source>
+        <translation>Proiectul și folderul în care se mută %1, precum și numele de acolo:</translation>
+    </message>
+    <message>
+        <source>&amp;Move</source>
+        <translation>&amp;Mutați</translation>
+    </message>
+    <message>
+        <source>%1 is already in that folder. Rename one of the two designs, then move it.</source>
+        <translation>%1 există deja în acel folder. Redenumiți unul dintre cele două modele, apoi mutați-l.</translation>
+    </message>
+    <message>
+        <source>Move %1 to the project %2?</source>
+        <translation>Mutați %1 în proiectul %2?</translation>
+    </message>
+    <message>
+        <source>Move %1 to the folder %2 of the project %3?</source>
+        <translation>Mutați %1 în folderul %2 al proiectului %3?</translation>
+    </message>
+    <message>
+        <source>It leaves %1 as a new version; that project&apos;s history keeps it. In %2 it starts a version history of its own.</source>
+        <translation>Eliminarea din %1 se înregistrează ca o versiune nouă; istoricul acelui proiect îl păstrează. În %2 începe un istoric de versiuni propriu.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) in %1 use it: %2. They no longer follow it after the move: their components keep the bodies saved with them and do not update.</source>
+        <translation>
+            <numerusform>%n model din %1 îl folosește: %2. După mutare nu îl mai urmează: componentele sale păstrează corpurile salvate cu ele și nu se actualizează.</numerusform>
+            <numerusform>%n modele din %1 îl folosesc: %2. După mutare nu îl mai urmează: componentele lor păstrează corpurile salvate cu ele și nu se actualizează.</numerusform>
+            <numerusform>%n de modele din %1 îl folosesc: %2. După mutare nu îl mai urmează: componentele lor păstrează corpurile salvate cu ele și nu se actualizează.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is copied, and it stays in %2 too: %3</source>
+        <translation>%1 este copiat, dar rămâne și în %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted.</source>
+        <translation>%1 este copiat, dar originalul nu a putut fi șters.</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted: %2</source>
+        <translation>%1 este copiat, dar originalul nu a putut fi șters: %2</translation>
     </message>
     <message>
         <source>%1 could not be opened: the system has no app for files of this type, or the app did not start.</source>
@@ -79457,6 +82146,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>Componenta de browser a fost actualizată. MitCad o va folosi de la următoarea pornire.</translation>
     </message>
     <message>
+        <source>Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.</source>
+        <translation>Numai %1 este afișat cât timp îi selectați fața de montare și găurile. Restul modelului reapare după aceea.</translation>
+    </message>
+    <message>
         <source>close the open command first.</source>
         <translation>închideți mai întâi comanda deschisă.</translation>
     </message>
@@ -79483,10 +82176,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>%1: give a whole number of copies, 1 or more.</source>
         <translation>%1: dă un număr întreg de copii, 1 sau mai multe.</translation>
-    </message>
-    <message>
-        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
-        <translation>%1: introduceți o distanță pozitivă sau lăsați necompletată pentru a utiliza dimensiunea goală plus 10 mm.</translation>
     </message>
     <message>
         <source>Quantity</source>
@@ -79533,10 +82222,6 @@ Delete all the same? Those changes are lost.</source>
         <translation>Numărul de copii de-a lungul acestei direcţii. Operaţiunile originale de prelucrare sunt considerate prima copie</translation>
     </message>
     <message>
-        <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Distanța dintre copii. Lăsați necompletat pentru a utiliza dimensiunea golului de-a lungul acestei axe plus 10 mm</translation>
-    </message>
-    <message>
         <source>Second Direction</source>
         <translation>A doua direcție</translation>
     </message>
@@ -79555,10 +82240,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>How many rows along the second direction, the first row counted</source>
         <translation>Câte rânduri pe a doua direcție, primul rând inclus</translation>
-    </message>
-    <message>
-        <source>From one row to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>De la un rând la următorul; gol: dimensiunea semifabricatului pe ea plus 10 mm</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps.</source>
@@ -80655,58 +83336,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Dimensiuni locale: %1</translation>
     </message>
     <message>
-        <source>%1 elements: %2 %3, changed %4 %</source>
-        <translation>%1 elemente: %2 %3, modificare %4 %</translation>
-    </message>
-    <message>
-        <source>%1 elements: %2 %3</source>
-        <translation>%1 elemente: %2 %3</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: settled within %1 % after %2 meshes</source>
-        <translation>Convergența rețelei: stabilizată în limita de %1 % după %2 rețele</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: not settled within %1 % in %2 meshes</source>
-        <translation>Convergența rețelei: nestabilizată în limita de %1 % în %2 rețele</translation>
-    </message>
-    <message>
-        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
-        <translation>; vârful continuă să crească, ca la un colț ascuțit sau la o sarcină punctiformă: citiți rezultatele la distanță de el</translation>
-    </message>
-    <message>
-        <source>meshing</source>
-        <translation>se generează rețeaua</translation>
-    </message>
-    <message>
-        <source>checking</source>
-        <translation>se verifică</translation>
-    </message>
-    <message>
-        <source>assembling</source>
-        <translation>se asamblează</translation>
-    </message>
-    <message>
-        <source>factorizing</source>
-        <translation>se factorizează</translation>
-    </message>
-    <message>
-        <source>solving</source>
-        <translation>se rezolvă</translation>
-    </message>
-    <message>
-        <source>optimizing</source>
-        <translation>se optimizează</translation>
-    </message>
-    <message>
-        <source>counting the damage</source>
-        <translation>se calculează degradarea</translation>
-    </message>
-    <message>
-        <source>computing the stresses</source>
-        <translation>se calculează tensiunile</translation>
-    </message>
-    <message>
         <source>Add a study first: New Study in the Simulate workspace.</source>
         <translation>Adăugați mai întâi un studiu: Studiu nou în spațiul de lucru Simulare.</translation>
     </message>
@@ -80911,8 +83540,12 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Tensiuni, frecvențe, flambaj, căldură, curgere plastică și mișcări mari sau forma cea mai rigidă</translation>
     </message>
     <message>
-        <source>The bodies it analyzes; none: every body</source>
-        <translation>Corpurile analizate; niciunul: toate corpurile</translation>
+        <source>The value of the scale&apos;s first color, in the legend&apos;s unit</source>
+        <translation>Valoarea primei culori a scării, în unitatea legendei</translation>
+    </message>
+    <message>
+        <source>The value of the scale&apos;s last color, in the legend&apos;s unit</source>
+        <translation>Valoarea ultimei culori a scării, în unitatea legendei</translation>
     </message>
     <message>
         <source>Static Study</source>
@@ -81231,12 +83864,22 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Gravitație standard</translation>
     </message>
     <message>
-        <source>Empty: the standard gravity, 9.80665 m/s²</source>
-        <translation>Gol: gravitația standard, 9,80665 m/s²</translation>
+        <source>Mass as printed: %1</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Masa piesei imprimate: %1</translation>
+    </message>
+    <message>
+        <source>Filament: %1, %2 (the print&apos;s estimate)</source>
+        <extracomment>%1 the filament&apos;s length with its unit (&quot;4.12 m&quot;), %2 its mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Filament: %1, %2 (estimarea imprimării)</translation>
     </message>
     <message>
         <source>Lets faces slide but not lift off or sink in: symmetry planes</source>
         <translation>Lasă fețele să alunece, dar nu să se desprindă sau să se afunde: plane de simetrie</translation>
+    </message>
+    <message>
+        <source>The bodies it analyzes, at first those of the current study; none: every body</source>
+        <translation>Corpurile pe care le analizează, inițial cele ale studiului curent; fără selecție: toate corpurile</translation>
     </message>
     <message>
         <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
@@ -81245,6 +83888,10 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Keeps the faces from moving toward or away from the axis, all around: the pin also pulls</source>
         <translation>Împiedică fețele să se apropie sau să se depărteze de axă, de jur împrejur: articulația și trage</translation>
+    </message>
+    <message>
+        <source>Empty: the standard gravity, 9.80665&#xa0;m/s²</source>
+        <translation>Gol: gravitația standard, 9.80665&#xa0;m/s²</translation>
     </message>
     <message>
         <source>A cylindrical face, an axis or a circular edge, which it then follows; none: the first face&apos;s axis</source>
@@ -81375,14 +84022,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Coeficienți de siguranță minimi: material %1, aderența straturilor %2</translation>
     </message>
     <message>
-        <source>Mass as printed: %1 g</source>
-        <translation>Masa piesei imprimate: %1 g</translation>
-    </message>
-    <message>
-        <source>Filament: %1 m, %2 g (the print&apos;s estimate)</source>
-        <translation>Filament: %1 m, %2 g (estimarea imprimării)</translation>
-    </message>
-    <message>
         <source>Print time: at least %1, the extrusion only</source>
         <translation>Durata imprimării: cel puțin %1, numai extrudarea</translation>
     </message>
@@ -81421,6 +84060,11 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>The share of the full load: the load step nearest it is shown</source>
         <translation>Proporția din sarcina totală: se afișează pasul de încărcare cel mai apropiat</translation>
+    </message>
+    <message>
+        <source>Still solving: the load steps kept so far, up to %1 of the full load.</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>Rezolvarea continuă: pașii de încărcare păstrați până acum, până la %1 din sarcina totală.</translation>
     </message>
     <message>
         <source>Time (min)</source>
@@ -81539,6 +84183,38 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Marchează locurile valorilor minime și maxime, împreună cu valorile</translation>
     </message>
     <message>
+        <source>Supports and Loads</source>
+        <translation>Reazeme și sarcini</translation>
+    </message>
+    <message>
+        <source>Draws the study&apos;s supports and loads over the results, on the deformed shape</source>
+        <translation>Desenează reazemele și sarcinile studiului peste rezultate, pe forma deformată</translation>
+    </message>
+    <message>
+        <source>Mesh Edges</source>
+        <translation>Muchiile rețelei</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the results</source>
+        <translation>Desenează muchiile elementelor rețelei peste rezultate</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Grilă</translation>
+    </message>
+    <message>
+        <source>Draws evenly spaced lines on the bodies that deform with them</source>
+        <translation>Desenează pe corpuri linii la distanțe egale, care se deformează odată cu ele</translation>
+    </message>
+    <message>
+        <source>Grid Size</source>
+        <translation>Pasul grilei</translation>
+    </message>
+    <message>
+        <source>How far apart the grid&apos;s lines are on the undeformed bodies</source>
+        <translation>Distanța dintre liniile grilei pe corpurile nedeformate</translation>
+    </message>
+    <message>
         <source>Animate Steps</source>
         <translation>Animare pași</translation>
     </message>
@@ -81627,12 +84303,32 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>De la minimul %1 (albastru) la maximul %2 (violet)%3</translation>
     </message>
     <message>
+        <source>Lowest %1 (green) to highest %2 (red); deformation ×%3%4</source>
+        <translation>De la minimul %1 (verde) la maximul %2 (roșu); deformație ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (green) to highest %2 (red)%3</source>
+        <translation>De la minimul %1 (verde) la maximul %2 (roșu)%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3%4</source>
+        <translation>De la minimul %1 (închis) la maximul %2 (deschis); deformație ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright)%3</source>
+        <translation>De la minimul %1 (închis) la maximul %2 (deschis)%3</translation>
+    </message>
+    <message>
         <source>The section does not show every value: %1. Move it to see them.</source>
         <translation>Secțiunea nu arată toate valorile: %1. Mutați-o pentru a le vedea.</translation>
     </message>
     <message>
         <source>The surface does not show every value: %1. Turn on Section to see them.</source>
         <translation>Suprafața nu arată toate valorile: %1. Activați Secțiune pentru a le vedea.</translation>
+    </message>
+    <message>
+        <source>Force over the movement</source>
+        <translation>Forța în funcție de mișcare</translation>
     </message>
     <message>
         <source>Type the temperature to reach.</source>
@@ -81653,6 +84349,18 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>The highest value must be above the lowest.</source>
         <translation>Valoarea maximă trebuie să fie mai mare decât cea minimă.</translation>
+    </message>
+    <message>
+        <source>Give the grid&apos;s size, above 0.</source>
+        <translation>Indicați pasul grilei, mai mare decât 0.</translation>
+    </message>
+    <message>
+        <source>Color Scale</source>
+        <translation>Scară de culori</translation>
+    </message>
+    <message>
+        <source>The colors from the lowest value to the highest, in the view, its legend and the report</source>
+        <translation>Culorile de la valoarea minimă la cea maximă, în vedere, în legenda ei și în raport</translation>
     </message>
     <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
@@ -81717,14 +84425,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>iteration %1</source>
         <translation>iterația %1</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2</source>
-        <translation>Se rezolvă %1: %2</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2 %3%</source>
-        <translation>Se rezolvă %1: %2 %3%</translation>
     </message>
     <message>
         <source>Solving %1 was canceled.</source>
@@ -81819,16 +84519,12 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Suprafața ale cărei secțiuni sunt afișate și corectate</translation>
     </message>
     <message>
-        <source>%1 % of the way out</source>
-        <translation>la %1 % din anvergură</translation>
-    </message>
-    <message>
         <source>%1 (the study&apos;s own)</source>
         <translation>%1 (propriu studiului)</translation>
     </message>
     <message>
-        <source>From the root, 0 %, to the tip; the view shows it on the surface</source>
-        <translation>De la încastrare, 0 %, până la vârf; vederea o arată pe suprafață</translation>
+        <source>From the root, 0&#xa0;%, to the tip; the view shows it on the surface</source>
+        <translation>De la încastrare, 0&#xa0;%, până la vârf; vederea o arată pe suprafață</translation>
     </message>
     <message>
         <source>The study&apos;s own value</source>
@@ -82423,8 +85119,8 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Imprimă imaginile de înălțimi ale aspectelor ca relief pe corpuri</translation>
     </message>
     <message>
-        <source>The faces that get relief. Double-click a face for all faces of its body.</source>
-        <translation>Fețele care primesc relief. Faceți dublu clic pe o față pentru toate fețele corpului ei.</translation>
+        <source>The faces that get relief</source>
+        <translation>Fețele care primesc relief</translation>
     </message>
     <message>
         <source>Select bodies or faces that show an appearance.</source>
@@ -82455,8 +85151,8 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Adâncime</translation>
     </message>
     <message>
-        <source>How high the relief stands on the faces. 0 takes the relief away.</source>
-        <translation>Cât de mult se ridică relieful de pe fețe. 0 elimină relieful.</translation>
+        <source>How high the relief stands on the faces</source>
+        <translation>Cât de înalt este relieful pe fețe</translation>
     </message>
     <message>
         <source>Detail</source>
@@ -82637,6 +85333,18 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Profiles of a sketch on the face: the load acts inside them only; none: on the whole faces</source>
         <translation>Profiluri ale unei schițe de pe față: sarcina acționează numai în interiorul lor; niciunul: pe fețele întregi</translation>
+    </message>
+    <message>
+        <source>The load acts inside the outline of a sketch that is no longer in the design. Pick profiles to replace it.</source>
+        <translation>Sarcina acționează în interiorul conturului unei schițe care nu mai există în model. Selectați profiluri pentru a-l înlocui.</translation>
+    </message>
+    <message>
+        <source>Clear Area</source>
+        <translation>Eliminați zona</translation>
+    </message>
+    <message>
+        <source>Takes the outline off the load: it acts on the whole faces</source>
+        <translation>Elimină conturul sarcinii: aceasta acționează pe fețele întregi</translation>
     </message>
     <message>
         <source>Distribution</source>
@@ -82967,6 +85675,10 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Peretele găurii la piuliță sau o față nu mai mare decât piulița</translation>
     </message>
     <message>
+        <source>What the bolt is made of, whatever the parts are; bolt steel: 210&#xa0;000&#xa0;MPa</source>
+        <translation>Materialul șurubului, oricare ar fi cel al pieselor; oțel de șurub: 210&#xa0;000&#xa0;MPa</translation>
+    </message>
+    <message>
         <source>Nut Faces</source>
         <translation>Fețe la piuliță</translation>
     </message>
@@ -82977,10 +85689,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>The bolt&apos;s stressed diameter</source>
         <translation>Diametrul de rezistență al șurubului</translation>
-    </message>
-    <message>
-        <source>What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa</source>
-        <translation>Din ce este făcut șurubul, indiferent de piese; oțel de șurub: 210 000 MPa</translation>
     </message>
     <message>
         <source>Preload</source>
@@ -83439,19 +86147,21 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Un număr de elemente este întreg.</translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 stiffer than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much stiffer, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: cu %n contur de perete, zonele de umplere sunt cu %2 % mai rigide decât umplerea uniformă cu aceeași masă.</numerusform>
-            <numerusform>%1: cu %n contururi de perete, zonele de umplere sunt cu %2 % mai rigide decât umplerea uniformă cu aceeași masă.</numerusform>
-            <numerusform>%1: cu %n de contururi de perete, zonele de umplere sunt cu %2 % mai rigide decât umplerea uniformă cu aceeași masă.</numerusform>
+            <numerusform>%1: cu %n contur de perete, zonele de umplere sunt cu %2 mai rigide decât umplerea uniformă cu aceeași masă.</numerusform>
+            <numerusform>%1: cu %n contururi de perete, zonele de umplere sunt cu %2 mai rigide decât umplerea uniformă cu aceeași masă.</numerusform>
+            <numerusform>%1: cu %n de contururi de perete, zonele de umplere sunt cu %2 mai rigide decât umplerea uniformă cu aceeași masă.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 less stiff than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much less stiff, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: cu %n contur de perete, zonele de umplere sunt cu %2 % mai puțin rigide decât umplerea uniformă cu aceeași masă.</numerusform>
-            <numerusform>%1: cu %n contururi de perete, zonele de umplere sunt cu %2 % mai puțin rigide decât umplerea uniformă cu aceeași masă.</numerusform>
-            <numerusform>%1: cu %n de contururi de perete, zonele de umplere sunt cu %2 % mai puțin rigide decât umplerea uniformă cu aceeași masă.</numerusform>
+            <numerusform>%1: cu %n contur de perete, zonele de umplere sunt cu %2 mai puțin rigide decât umplerea uniformă cu aceeași masă.</numerusform>
+            <numerusform>%1: cu %n contururi de perete, zonele de umplere sunt cu %2 mai puțin rigide decât umplerea uniformă cu aceeași masă.</numerusform>
+            <numerusform>%1: cu %n de contururi de perete, zonele de umplere sunt cu %2 mai puțin rigide decât umplerea uniformă cu aceeași masă.</numerusform>
         </translation>
     </message>
     <message>
@@ -83531,8 +86241,8 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Factor</translation>
     </message>
     <message>
-        <source>Multiplies the load&apos;s force; for 20 % more speed of a rotation, type 1.44</source>
-        <translation>Înmulțește forța sarcinii; pentru o rotație cu 20 % mai rapidă, introduceți 1.44</translation>
+        <source>Multiplies the load&apos;s force; for 20&#xa0;% more speed of a rotation, type 1.44</source>
+        <translation>Multiplică forța sarcinii; pentru o rotație cu 20&#xa0;% mai rapidă, introduceți 1,44</translation>
     </message>
     <message>
         <source>The study&apos;s loads: on in the load case with a factor, or left out</source>
@@ -83551,6 +86261,10 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Dați fiecărei sarcini dintr-un caz de încărcare factorul ei.</translation>
     </message>
     <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
         <source>Generate Mesh</source>
         <translation>Generare rețea</translation>
     </message>
@@ -83559,20 +86273,8 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Generează rețeaua corpurilor din studiul curent fără rezolvare și o afișează</translation>
     </message>
     <message>
-        <source>Meshing %1…</source>
-        <translation>Se generează rețeaua pentru %1…</translation>
-    </message>
-    <message>
-        <source>Meshing %1: %2%</source>
-        <translation>Se generează rețeaua pentru %1: %2%</translation>
-    </message>
-    <message>
         <source>Meshing %1 was canceled.</source>
         <translation>Generarea rețelei pentru %1 a fost anulată.</translation>
-    </message>
-    <message>
-        <source>%1 is meshed: %2 elements. Solve uses this mesh.</source>
-        <translation>%1 are rețeaua generată: %2 elemente. Rezolvare folosește această rețea.</translation>
     </message>
     <message>
         <source>Estimating the number of elements…</source>
@@ -83583,28 +86285,13 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Numărul de elemente nu a putut fi estimat: %1</translation>
     </message>
     <message>
-        <source>More than %1 elements in the first mesh</source>
-        <translation>Mai mult de %1 elemente în prima rețea</translation>
-    </message>
-    <message>
-        <source>About %1 elements in the first mesh</source>
-        <translation>Aproximativ %1 elemente în prima rețea</translation>
-    </message>
-    <message>
-        <source>More than %1 elements</source>
-        <translation>Mai mult de %1 elemente</translation>
-    </message>
-    <message>
-        <source>About %1 elements</source>
-        <translation>Aproximativ %1 elemente</translation>
-    </message>
-    <message>
         <source>%1 could not be estimated: %2</source>
         <translation>%1 nu a putut fi estimat: %2</translation>
     </message>
     <message>
-        <source>Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. A larger element size needs less.</source>
-        <translation>Rezolvarea necesită aproximativ %1 GB de memorie, mai mult decât cei %2 GB pe care îi poate folosi solverul. O dimensiune mai mare a elementelor necesită mai puțin.</translation>
+        <source>Solving it needs about %1 of memory, more than the %2 the solver may use. A larger element size needs less.</source>
+        <extracomment>%1 and %2 amounts of memory with their unit (&quot;2.7 GB&quot;).</extracomment>
+        <translation>Rezolvarea necesită aproximativ %1 de memorie, mai mult decât cei %2 pe care îi poate folosi solverul. O dimensiune mai mare a elementelor necesită mai puțin.</translation>
     </message>
     <message>
         <source>How many elements these sizes give, estimated before any mesh is made</source>
@@ -84229,8 +86916,12 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Vâscozitate (mm²/s)</translation>
     </message>
     <message>
-        <source>The liquid&apos;s kinematic viscosity, at most 255 mm²/s</source>
-        <translation>Vâscozitatea cinematică a lichidului, cel mult 255 mm²/s</translation>
+        <source>The liquid&apos;s kinematic viscosity, at most 255&#xa0;mm²/s</source>
+        <translation>Vâscozitatea cinematică a lichidului, cel mult 255&#xa0;mm²/s</translation>
+    </message>
+    <message>
+        <source>The walls&apos; equivalent sand roughness: smooth 0.05&#xa0;mm, painted casting 0.1&#xa0;mm, raw cast iron 0.25&#xa0;mm</source>
+        <translation>Rugozitatea echivalentă de nisip a pereților: neted 0,05&#xa0;mm, piesă turnată vopsită 0,1&#xa0;mm, fontă brută 0,25&#xa0;mm</translation>
     </message>
     <message>
         <source>Ring Gap</source>
@@ -84247,10 +86938,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Roughness</source>
         <translation>Rugozitate</translation>
-    </message>
-    <message>
-        <source>The walls&apos; equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm</source>
-        <translation>Rugozitatea echivalentă de nisip a pereților: neted 0.05 mm, piesă turnată vopsită 0.1 mm, fontă brută 0.25 mm</translation>
     </message>
     <message>
         <source>Throat Area (mm²)</source>
@@ -84337,12 +87024,14 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>%1: %2 elemente; unghiuri diedre de la %3° la %4°; raportul razelor de la %5 (medie %6)</translation>
     </message>
     <message>
-        <source>; volume %1 % from the body&apos;s</source>
-        <translation>; volumul diferă cu %1 % de cel al corpului</translation>
+        <source>; volume %1 from the body&apos;s</source>
+        <extracomment>%1 the difference with its percent sign (&quot;0.12 %&quot;).</extracomment>
+        <translation>; volum diferit cu %1 față de cel al corpului</translation>
     </message>
     <message>
-        <source>; meshed in %1 s</source>
-        <translation>; rețea generată în %1 s</translation>
+        <source>; meshed in %1</source>
+        <extracomment>%1 the time with its unit (&quot;0.42 s&quot;).</extracomment>
+        <translation>; rețea generată în %1</translation>
     </message>
     <message numerus="yes">
         <source>; %n face(s) left out</source>
@@ -84381,10 +87070,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Adăugare vedere în raport</translation>
     </message>
     <message>
-        <source>Adds the view as it is to the current study&apos;s report</source>
-        <translation>Adaugă vederea actuală în raportul studiului curent</translation>
-    </message>
-    <message>
         <source>Clear Report Views</source>
         <translation>Ștergere vederi din raport</translation>
     </message>
@@ -84399,6 +87084,54 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>The report of %1 shows the current view again.</source>
         <translation>Raportul pentru %1 afișează din nou vederea curentă.</translation>
+    </message>
+    <message>
+        <source>Adds a picture of the view to the current study&apos;s report</source>
+        <translation>Adaugă o imagine a vederii în raportul studiului curent</translation>
+    </message>
+    <message>
+        <source>Include</source>
+        <translation>Includere</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the shaded shape</source>
+        <translation>Desenează muchiile elementelor rețelei peste forma umbrită</translation>
+    </message>
+    <message>
+        <source>Color Bar</source>
+        <translation>Bară de culori</translation>
+    </message>
+    <message>
+        <source>Draws the color bar with values between its ends into the picture</source>
+        <translation>Desenează în imagine bara de culori cu valorile dintre capetele ei</translation>
+    </message>
+    <message>
+        <source>The corner of the picture the color bar is drawn in</source>
+        <translation>Colțul imaginii în care se desenează bara de culori</translation>
+    </message>
+    <message>
+        <source>Size (%)</source>
+        <translation>Dimensiune (%)</translation>
+    </message>
+    <message>
+        <source>The color bar&apos;s size in the picture, 100 as in the view</source>
+        <translation>Dimensiunea barei de culori în imagine, 100 ca în vedere</translation>
+    </message>
+    <message>
+        <source>Marks the places of the lowest and highest values, or Show Mesh&apos;s worst elements</source>
+        <translation>Marchează locurile valorilor minimă și maximă sau cele mai slabe elemente din Afișare rețea</translation>
+    </message>
+    <message>
+        <source>Value Table</source>
+        <translation>Tabel de valori</translation>
+    </message>
+    <message>
+        <source>Lists the lowest and highest values and the probes&apos; under the picture in the report</source>
+        <translation>Listează în raport, sub imagine, valorile minimă și maximă și pe cele ale punctelor de citire</translation>
+    </message>
+    <message>
+        <source>Type a size from %1 to %2 percent.</source>
+        <translation>Introduceți o dimensiune de la %1 la %2 la sută.</translation>
     </message>
     <message>
         <source>Show the study&apos;s results first: Results in the Simulate workspace.</source>
@@ -84437,6 +87170,10 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Câte dintre cele mai slabe elemente sunt marcate în vedere și listate</translation>
     </message>
     <message>
+        <source>OK keeps it in the view; Hide Results takes it off.</source>
+        <translation>OK păstrează rețeaua în vedere; Ascundere o elimină.</translation>
+    </message>
+    <message>
         <source>%1 has no mesh yet: generate it or solve the study first.</source>
         <translation>%1 nu are încă o rețea: generați-o sau rezolvați mai întâi studiul.</translation>
     </message>
@@ -84447,6 +87184,14 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Could not make the report of %1: %2</source>
         <translation>Nu s-a putut crea raportul pentru %1: %2</translation>
+    </message>
+    <message>
+        <source>Web page, and each view as PDF and SVG (*.html)</source>
+        <translation>Pagină web și fiecare vedere ca PDF și SVG (*.html)</translation>
+    </message>
+    <message>
+        <source>PDF document, and each view as PDF and SVG (*.pdf)</source>
+        <translation>Document PDF și fiecare vedere ca PDF și SVG (*.pdf)</translation>
     </message>
     <message>
         <source>Save Report</source>
@@ -84463,6 +87208,22 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Saved the report of %1 as %2.</source>
         <translation>Raportul pentru %1 a fost salvat ca %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) of the views are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>Există deja %n fișier ale vederilor în dosar. Îl înlocuiți?</numerusform>
+            <numerusform>Există deja %n fișiere ale vederilor în dosar. Le înlocuiți?</numerusform>
+            <numerusform>Există deja %n de fișiere ale vederilor în dosar. Le înlocuiți?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved the report as %1. The views&apos; own files were kept.</source>
+        <translation>Raportul a fost salvat ca %1. Fișierele proprii ale vederilor au fost păstrate.</translation>
+    </message>
+    <message>
+        <source>Could not save the view as %1: %2</source>
+        <translation>Vederea nu a putut fi salvată ca %1: %2</translation>
     </message>
     <message>
         <source>Printed the report of %1.</source>
@@ -84621,14 +87382,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         </translation>
     </message>
     <message>
-        <source>%1: compliance %2 N·mm, volume %3 %</source>
-        <translation>%1: complianță %2 N·mm, volum %3 %</translation>
-    </message>
-    <message>
-        <source>, stress %1 %3 of %2 %3</source>
-        <translation>, tensiune %1 %3 din %2 %3</translation>
-    </message>
-    <message>
         <source>The shape was not checked</source>
         <translation>Forma nu a fost verificată</translation>
     </message>
@@ -84637,16 +87390,27 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Forma nu a putut fi verificată: %1</translation>
     </message>
     <message>
-        <source>Checked as a body: compliance %1 N·mm, %2 % from the voxels&apos;</source>
-        <translation>Verificat ca un corp: complianță %1 N·mm, diferență de %2 % față de voxeli</translation>
+        <source>%1: compliance %2, volume %3</source>
+        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>%1: complianță %2, volum %3</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
-        <translation>Voxelii conțin cu %1 % mai mult decât corpurile, deci forma rezultă prea rigidă. Alegeți o Dimensiune a voxelilor care împarte exact latura cea mai subțire.</translation>
+        <source>, stress %1 of %2</source>
+        <extracomment>%1 the largest stress and %2 its limit, both with their unit (&quot;118 MPa&quot;).</extracomment>
+        <translation>, tensiune %1 din %2</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
-        <translation>Voxelii conțin cu %1 % mai puțin decât corpurile, deci forma rezultă prea slabă. Alegeți o Dimensiune a voxelilor care împarte exact latura cea mai subțire sau o rețea mai fină.</translation>
+        <source>Checked as a body: compliance %1, %2 from the voxels&apos;</source>
+        <extracomment>%1 the compliance with its unit (&quot;1310 N·mm&quot;), %2 how far it is from the voxels&apos;, with its percent sign (&quot;6.2 %&quot;).</extracomment>
+        <translation>Verificat ca un corp: complianță %1, %2 față de cea a voxelilor</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
+        <translation>Voxelii conțin cu %1 mai mult decât corpurile, deci forma rezultă prea rigidă. Alegeți o Dimensiune a voxelilor care împarte exact latura cea mai subțire.</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
+        <translation>Voxelii conțin cu %1 mai puțin decât corpurile, deci forma rezultă prea slabă. Alegeți o Dimensiune a voxelilor care împarte exact latura cea mai subțire sau o rețea mai fină.</translation>
     </message>
     <message>
         <source>Show Shape</source>
@@ -84909,9 +87673,10 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Listează complianța și volumul fiecărei iterații de proiectare</translation>
     </message>
     <message>
-        <source>The optimization %1; volume %2 % of the design space.
+        <source>The optimization %1; volume %2 of the design space.
 %3</source>
-        <translation>Optimizarea %1; volum %2 % din spațiul de proiectare.
+        <extracomment>%1 how it ended, %2 the volume with its percent sign (&quot;35.2 %&quot;), %3 the check of the shape.</extracomment>
+        <translation>Optimizarea %1; volum %2 din spațiul de proiectare.
 %3</translation>
     </message>
     <message>
@@ -84929,10 +87694,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Optimized shape, %1</source>
         <translation>Formă optimizată, %1</translation>
-    </message>
-    <message>
-        <source>iteration %1, compliance %2 N·mm, volume %3 %</source>
-        <translation>iterația %1, complianță %2 N·mm, volum %3 %</translation>
     </message>
     <message>
         <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
@@ -85077,10 +87838,6 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>Import Times and Factors</source>
         <translation>Importați timpi și factori</translation>
-    </message>
-    <message>
-        <source>%1 was not imported. %2 It needs a column of times (%3) and one of factors.</source>
-        <translation>%1 nu a fost importat. %2 Necesită o coloană de timpi (%3) și una de factori.</translation>
     </message>
     <message>
         <source>Type the time it starts: 0 or more.</source>
@@ -85595,6 +88352,18 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
         <translation>Materiale după sursă și clasă</translation>
     </message>
     <message>
+        <source>★ Used for new designs</source>
+        <translation>★ Folosit pentru modelele noi</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Utilizați pentru modelele noi</translation>
+    </message>
+    <message>
+        <source>New designs start with this material as their default material</source>
+        <translation>Modelele noi încep cu acest material ca material implicit</translation>
+    </message>
+    <message>
         <source>No material selected</source>
         <translation>Niciun material selectat</translation>
     </message>
@@ -85761,6 +88530,10 @@ Recuperarea citește într-un model nou ce se poate citi din fișier și remedia
     <message>
         <source>%1, used in this design</source>
         <translation>%1, folosit în acest model</translation>
+    </message>
+    <message>
+        <source>New designs start with this material.</source>
+        <translation>Modelele noi încep cu acest material.</translation>
     </message>
     <message>
         <source>A material with print settings is an FDM plastic</source>
@@ -86969,6 +89742,14 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
         <translation>Înclinare laterală</translation>
     </message>
     <message>
+        <source>%1 action</source>
+        <translation>Acțiune: %1</translation>
+    </message>
+    <message>
+        <source>How the view moves when you move the cap along this axis</source>
+        <translation>Cum se mișcă vederea când deplasați capul de comandă de-a lungul acestei axe</translation>
+    </message>
+    <message>
         <source>%1 on</source>
         <translation>Activează %1</translation>
     </message>
@@ -87074,6 +89855,128 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
     <message>
         <source>The server redirected to an address that is not HTTPS (%1).</source>
         <translation>Serverul a redirecționat solicitarea către o adresă fără HTTPS (%1).</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzleAssignments</name>
+    <message>
+        <source>Nozzle assignments</source>
+        <translation>Atribuirile duzelor</translation>
+    </message>
+    <message>
+        <source>The nozzle each filament of the plate prints with</source>
+        <translation>Duza cu care se imprimă fiecare filament al platformei</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Goliți</translation>
+    </message>
+    <message>
+        <source>Clear nozzle assignments</source>
+        <translation>Goliți atribuirile duzelor</translation>
+    </message>
+    <message>
+        <source>Lets the slicer choose the nozzles again</source>
+        <translation>Lasă din nou programul de feliere să aleagă duzele</translation>
+    </message>
+    <message>
+        <source>%1 (not printed)</source>
+        <translation>%1 (neimprimat)</translation>
+    </message>
+    <message>
+        <source>Nozzle of %1</source>
+        <translation>Duza pentru %1</translation>
+    </message>
+    <message>
+        <source>The nozzle this filament prints with</source>
+        <translation>Duza cu care se imprimă acest filament</translation>
+    </message>
+    <message>
+        <source>Not assigned</source>
+        <translation>Neatribuită</translation>
+    </message>
+    <message>
+        <source>Nozzle %1</source>
+        <translation>Duza %1</translation>
+    </message>
+    <message>
+        <source>Nozzle flow of %1</source>
+        <translation>Debitul duzei pentru %1</translation>
+    </message>
+    <message>
+        <source>The flow of the nozzle fitted there</source>
+        <translation>Debitul duzei montate acolo</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>High flow</source>
+        <translation>Debit mare</translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation>Hibrid</translation>
+    </message>
+    <message>
+        <source>TPU high flow</source>
+        <translation>TPU debit mare</translation>
+    </message>
+    <message>
+        <source>As imported</source>
+        <translation>Ca la import</translation>
+    </message>
+    <message>
+        <source>Nothing is printed here yet. Give the bodies materials to assign their nozzles.</source>
+        <translation>Aici nu se imprimă încă nimic. Dați materiale corpurilor pentru a le atribui duze.</translation>
+    </message>
+    <message>
+        <source>The slicer chooses the nozzles.</source>
+        <translation>Programul de feliere alege duzele.</translation>
+    </message>
+    <message>
+        <source>Filaments without a nozzle are sent to nozzle 1.</source>
+        <translation>Filamentele fără duză sunt trimise la duza 1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzlePlatesDialog</name>
+    <message>
+        <source>Nozzle Assignments</source>
+        <translation>Atribuirile duzelor</translation>
+    </message>
+    <message>
+        <source>The imported project assigns its filaments to nozzles. Choose where each plate&apos;s assignments go in this design.</source>
+        <translation>Proiectul importat își atribuie filamentele unor duze. Alegeți unde ajung în acest model atribuirile fiecărei platforme.</translation>
+    </message>
+    <message>
+        <source>Plate %1</source>
+        <translation>Platforma %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Where the nozzles of %1 go</source>
+        <translation>Destinația duzelor din %1</translation>
+    </message>
+    <message>
+        <source>The plate that takes these nozzle assignments</source>
+        <translation>Platforma care preia aceste atribuiri ale duzelor</translation>
+    </message>
+    <message>
+        <source>Do not use</source>
+        <translation>Nu utilizați</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>Imprimarea acestui model</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Setați atribuirile duzelor</translation>
     </message>
 </context>
 <context>
@@ -87814,6 +90717,10 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
         <translation>Reveniți la formulă: %1</translation>
     </message>
     <message>
+        <source>Not applied: the design has %1</source>
+        <translation>Neaplicat: modelul are %1</translation>
+    </message>
+    <message>
         <source>Bound to a formula</source>
         <translation>Asociere cu o formulă</translation>
     </message>
@@ -87844,6 +90751,10 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
     <message>
         <source>off</source>
         <translation>dezactivat</translation>
+    </message>
+    <message>
+        <source>The changes are refused: %1</source>
+        <translation>Modificările sunt refuzate: %1</translation>
     </message>
     <message>
         <source>%1 is refused: %2</source>
@@ -88008,6 +90919,46 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
         <translation>Nu există încă parametri publicați. Faceți clic pe ★ al unui parametru din fila Parametrii utilizatorului pentru a-l pune în formular. Un parametru al modelului este mutat mai întâi în Parametrii utilizatorului.</translation>
     </message>
     <message>
+        <source>Not applied: %1</source>
+        <translation>Neaplicat: %1</translation>
+    </message>
+    <message>
+        <source>No changes to apply</source>
+        <translation>Nu există modificări de aplicat</translation>
+    </message>
+    <message>
+        <source>Apply all the changes and compute the design once, as one undo step</source>
+        <translation>Aplică toate modificările și calculează modelul o singură dată, ca un singur pas de anulare</translation>
+    </message>
+    <message>
+        <source>Drop the changes: the form shows the design&apos;s values again</source>
+        <translation>Renunță la modificări: formularul afișează din nou valorile modelului</translation>
+    </message>
+    <message>
+        <source>Apply Changes</source>
+        <translation>Aplicați modificările</translation>
+    </message>
+    <message numerus="yes">
+        <source>Apply the changes to %n parameter(s)?</source>
+        <translation>
+            <numerusform>Aplicați modificările pentru %n parametru?</numerusform>
+            <numerusform>Aplicați modificările pentru %n parametri?</numerusform>
+            <numerusform>Aplicați modificările pentru %n de parametri?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Discard drops the changes and keeps the design as it is.</source>
+        <translation>Abandonare renunță la modificări și păstrează modelul așa cum este.</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Aplicare</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>Aban&amp;donare</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Tabele</translation>
     </message>
@@ -88052,6 +91003,22 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
         <translation>Editează formula și limitele parametrului selectat</translation>
     </message>
     <message>
+        <source>Update at &amp;once</source>
+        <translation>Actualizați &amp;imediat</translation>
+    </message>
+    <message>
+        <source>Compute the design after each change; off, change several and apply them together</source>
+        <translation>Calculează modelul după fiecare modificare. Dacă opțiunea este dezactivată, modificați mai multe valori și aplicați-le împreună</translation>
+    </message>
+    <message>
+        <source>&amp;Revert Changes</source>
+        <translation>&amp;Reveniți asupra modificărilor</translation>
+    </message>
+    <message>
+        <source>&amp;Apply Changes</source>
+        <translation>&amp;Aplicați modificările</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -88062,6 +91029,14 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
     <message>
         <source>from %1</source>
         <translation>din %1</translation>
+    </message>
+    <message>
+        <source>The design of the linked component %1 no longer has %2: %3 keeps its last value</source>
+        <translation>Modelul componentei legate %1 nu mai are %2: %3 își păstrează ultima valoare</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>%1 urmează %2 din componenta legată %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
@@ -88134,6 +91109,10 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
         <translation>Grupul %1: folosiți dublu clic sau F2 pentru a-l redenumi</translation>
+    </message>
+    <message>
+        <source>Parameters of the linked component %1, read-only: change them in its design, then update the link</source>
+        <translation>Parametrii componentei legate %1, doar pentru citire: modificați-i în modelul ei, apoi actualizați legătura</translation>
     </message>
     <message>
         <source>%1: the change was canceled.</source>
@@ -88607,6 +91586,13 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Selector de componente - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PlacingOptions</name>
+    <message>
+        <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
+        <translation>&lt;b&gt;Denumire:&lt;/b&gt; %1</translation>
     </message>
 </context>
 <context>
@@ -89655,6 +92641,14 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
         <translation>Creează o copie separată a modelului salvat; modificările nesalvate nu sunt incluse</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Mutați în proiect…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Mută modelul în alt proiect; istoricul acestui proiect îl păstrează</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>Istoric versiuni…</translation>
     </message>
@@ -89675,8 +92669,24 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
         <translation>Ștergeți din MitCad Cloud…</translation>
     </message>
     <message>
-        <source>Designs, files and folders move only within their project.</source>
-        <translation>Modelele, fișierele și folderele pot fi mutate doar în cadrul proiectului lor.</translation>
+        <source>Files and folders move only within their project.</source>
+        <translation>Fișierele și folderele se pot muta doar în cadrul proiectului lor.</translation>
+    </message>
+    <message>
+        <source>A design of a MitCad Cloud project moves only within its project.</source>
+        <translation>Un model dintr-un proiect MitCad Cloud se poate muta doar în cadrul proiectului său.</translation>
+    </message>
+    <message>
+        <source>A design moves only to a project that keeps versions.</source>
+        <translation>Un model se poate muta doar într-un proiect care păstrează versiuni.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Drop to insert %n design(s)</source>
+        <translation>
+            <numerusform>Eliberați pentru a insera %n model</numerusform>
+            <numerusform>Eliberați pentru a insera %n modele</numerusform>
+            <numerusform>Eliberați pentru a insera %n de modele</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -90651,6 +93661,14 @@ Faceți clic pentru a vedea mesajele acestei sesiuni.</translation>
     <message>
         <source>Hide Quick-Access Toolbar</source>
         <translation>Ascundere bară de acces rapid</translation>
+    </message>
+    <message>
+        <source>Move Button Left</source>
+        <translation>Mutați butonul la stânga</translation>
+    </message>
+    <message>
+        <source>Move Button Right</source>
+        <translation>Mutați butonul la dreapta</translation>
     </message>
     <message>
         <source>Remove from Quick Access</source>
@@ -93194,6 +96212,14 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
             <numerusform>MitCad Cloud nu a preluat %n de rapoarte aflate în așteptare.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n report(s) are being sent to MitCad Cloud already.</source>
+        <translation>
+            <numerusform>%n raport se trimite deja în MitCad Cloud.</numerusform>
+            <numerusform>%n rapoarte se trimit deja în MitCad Cloud.</numerusform>
+            <numerusform>%n de rapoarte se trimit deja în MitCad Cloud.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>MitCad Cloud is not reachable; the reports wait.</source>
         <translation>MitCad Cloud nu este accesibil. Rapoartele rămân în așteptare.</translation>
@@ -93541,6 +96567,10 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>Desen: instrumentele desenului deschis</translation>
     </message>
     <message>
+        <source>Drafting: the 2D drafting commands on the sheet&apos;s paper</source>
+        <translation>Desen 2D: comenzile de desen 2D pe hârtia foii</translation>
+    </message>
+    <message>
         <source>Render: appearances, the environment and rendered images</source>
         <translation>Randare: aspecte, mediu și imagini randate</translation>
     </message>
@@ -93614,6 +96644,125 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
     <message>
         <source>The rows are already as the file has them</source>
         <translation>Rândurile corespund deja celor din fișier</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::RubberBox</name>
+    <message>
+        <source>Rubber</source>
+        <translation>Cauciuc</translation>
+    </message>
+    <message>
+        <source>Not a rubber</source>
+        <translation>Nu este cauciuc</translation>
+    </message>
+    <message>
+        <source>Law</source>
+        <translation>Lege</translation>
+    </message>
+    <message>
+        <source>Rubber law</source>
+        <translation>Lege pentru cauciuc</translation>
+    </message>
+    <message>
+        <source>Constants</source>
+        <translation>Constante</translation>
+    </message>
+    <message>
+        <source>Tensile test curve</source>
+        <translation>Curba încercării la tracțiune</translation>
+    </message>
+    <message>
+        <source>Shore A hardness</source>
+        <translation>Duritate Shore A</translation>
+    </message>
+    <message>
+        <source>Where the law&apos;s constants come from</source>
+        <translation>De unde provin constantele legii</translation>
+    </message>
+    <message>
+        <source>Given by</source>
+        <translation>Dată de</translation>
+    </message>
+    <message>
+        <source>Not given</source>
+        <translation>Nespecificat</translation>
+    </message>
+    <message>
+        <source>A constant of the law, from the supplier or a test</source>
+        <translation>O constantă a legii, de la furnizor sau dintr-o încercare</translation>
+    </message>
+    <message>
+        <source>The hardness on the Shore A scale, from 20 to 95</source>
+        <translation>Duritatea pe scara Shore A, de la 20 la 95</translation>
+    </message>
+    <message>
+        <source>The length over the undeformed length, and the force over the undeformed section</source>
+        <translation>Lungimea împărțită la lungimea nedeformată și forța împărțită la secțiunea nedeformată</translation>
+    </message>
+    <message>
+        <source>Add Point</source>
+        <translation>Adăugați un punct</translation>
+    </message>
+    <message>
+        <source>Add a point after the current one</source>
+        <translation>Adaugă un punct după cel curent</translation>
+    </message>
+    <message>
+        <source>Remove Point</source>
+        <translation>Eliminați punctul</translation>
+    </message>
+    <message>
+        <source>Remove the current point</source>
+        <translation>Elimină punctul curent</translation>
+    </message>
+    <message>
+        <source>Measured points</source>
+        <translation>Puncte măsurate</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Întindere maximă</translation>
+    </message>
+    <message>
+        <source>How far the constants hold, as the length over the undeformed length; a study warns past it</source>
+        <translation>Până unde sunt valabile constantele, ca lungime împărțită la lungimea nedeformată; un studiu avertizează la depășire</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Modul de compresibilitate</translation>
+    </message>
+    <message>
+        <source>How hard it is to press the volume smaller; when empty it follows from Poisson&apos;s ratio</source>
+        <translation>Cât de greu se comprimă volumul; dacă este gol, rezultă din coeficientul lui Poisson</translation>
+    </message>
+    <message>
+        <source>A Shore A hardness gives one constant, so the law is Neo-Hookean</source>
+        <translation>O duritate Shore A dă o singură constantă, deci legea este neo-Hookeană</translation>
+    </message>
+    <message>
+        <source>How the material resists being stretched; nonlinear studies follow it</source>
+        <translation>Cum rezistă materialul la întindere; studiile neliniare urmează această lege</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Întindere</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Tensiune nominală (%1)</translation>
+    </message>
+    <message>
+        <source>%1: use a number, or leave it empty when it is not given.</source>
+        <translation>%1: introduceți un număr sau lăsați câmpul gol dacă valoarea nu este specificată.</translation>
+    </message>
+    <message>
+        <source>Measured points: use a number for both values of point %1.</source>
+        <translation>Puncte măsurate: folosiți câte un număr pentru ambele valori ale punctului %1.</translation>
+    </message>
+    <message>
+        <source>The material keeps its earlier values until then.</source>
+        <translation>Materialul își păstrează valorile anterioare până atunci.</translation>
     </message>
 </context>
 <context>
@@ -94611,6 +97760,10 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>Nume nou</translation>
     </message>
     <message>
+        <source>The name shown on this computer; empty, the default name comes back</source>
+        <translation>Numele afișat pe acest computer; dacă este gol, revine numele implicit</translation>
+    </message>
+    <message>
         <source>Tags, separated by commas</source>
         <translation>Etichete separate prin virgule</translation>
     </message>
@@ -94703,8 +97856,20 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>Deschideți</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project is renamed in its group under MitCad Cloud; sign in with its account first</source>
+        <translation>Un proiect din MitCad Cloud se redenumește în grupul său, sub MitCad Cloud; mai întâi autentificați-vă cu contul său</translation>
+    </message>
+    <message>
+        <source>Changes the name shown on this computer; the project&apos;s folder keeps its name</source>
+        <translation>Schimbă numele afișat pe acest computer; folderul proiectului își păstrează numele</translation>
+    </message>
+    <message>
         <source>Move Project to MitCad Cloud…</source>
         <translation>Mutați proiectul în MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The project is in MitCad Cloud already</source>
+        <translation>Proiectul este deja în MitCad Cloud</translation>
     </message>
     <message>
         <source>Turn on MitCad Cloud and sign in with an account first</source>
@@ -94725,6 +97890,10 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
     <message>
         <source>Rename…</source>
         <translation>Redenumiți…</translation>
+    </message>
+    <message>
+        <source>Takes the project off this list; its folder and designs stay on this computer</source>
+        <translation>Scoate proiectul din această listă; folderul și modelele sale rămân pe acest computer</translation>
     </message>
     <message>
         <source>Move to Folder…</source>
@@ -95010,6 +98179,14 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <translation>Redenumire…</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Mutați în proiect…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Mută modelul în alt proiect; istoricul acestui proiect îl păstrează</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <translation>Ștergere</translation>
     </message>
@@ -95032,6 +98209,10 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
     <message>
         <source>New Folder…</source>
         <translation>Folder nou…</translation>
+    </message>
+    <message>
+        <source>Rename Folder</source>
+        <translation>Redenumiți folderul</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -96772,6 +99953,10 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         <source>Features of components the timeline&apos;s filter does not show</source>
         <translation>Operații ale componentelor pe care filtrul cronologiei nu le afișează</translation>
     </message>
+    <message>
+        <source>Hidden by the filter</source>
+        <translation>Ascuns de filtru</translation>
+    </message>
     <message numerus="yes">
         <source>%n feature(s) hidden by the filter</source>
         <translation>
@@ -96840,8 +100025,20 @@ Ce nu se trimite în %n de secunde se va trimite la următoarea deschidere a pro
         </translation>
     </message>
     <message>
+        <source>&lt;br&gt;Placed in %1</source>
+        <translation>&lt;br&gt;Plasat în %1</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;After the timeline marker; the component stays in the design</source>
+        <translation>&lt;br&gt;După marcajul din istoric; componenta rămâne în model</translation>
+    </message>
+    <message>
         <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
         <translation>Celula unei montări nu se mută: Montați componenta păstrează operațiile ei unde sunt.</translation>
+    </message>
+    <message>
+        <source>It stays where the component was made or copied.</source>
+        <translation>Rămâne acolo unde a fost creată sau copiată componenta.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -98247,6 +101444,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Modelul încă se calculează. Alegeți corpul pentru cubul de orientare când se termină.</translation>
     </message>
     <message>
+        <source>The chosen body is no longer in the design, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Corpul ales nu mai este în model, așa că cubul de orientare rămâne așa cum este. Alegeți alt corp.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Corpul ales nu are fețe de desenat, așa că cubul de orientare rămâne așa cum este. Alegeți alt corp.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be drawn, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Corpul ales nu a putut fi desenat, așa că cubul de orientare rămâne așa cum este. Alegeți alt corp.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be read, so the orientation cube stays as it is. Try again, or choose another body.</source>
+        <translation>Corpul ales nu a putut fi citit, așa că cubul de orientare rămâne așa cum este. Încercați din nou sau alegeți alt corp.</translation>
+    </message>
+    <message>
         <source>The design has no bodies to use as the orientation cube.</source>
         <translation>Modelul nu are corpuri de folosit drept cub de orientare.</translation>
     </message>
@@ -98277,6 +101490,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Preferences</source>
         <translation>Preferințe</translation>
+    </message>
+    <message>
+        <source>The design&apos;s bodies could not be read, so the orientation cube stays as it is. Try again.</source>
+        <translation>Corpurile modelului nu au putut fi citite, așa că cubul de orientare rămâne așa cum este. Încercați din nou.</translation>
     </message>
     <message>
         <source>General</source>
@@ -98824,6 +102041,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Fixați prima componentă</translation>
     </message>
     <message>
+        <source>The material bodies of new designs are made of until you give them another</source>
+        <translation>Materialul din care sunt făcute corpurile modelelor noi până când le atribuiți altul</translation>
+    </message>
+    <message>
+        <source>Default material:</source>
+        <translation>Material implicit:</translation>
+    </message>
+    <message>
         <source>PNG</source>
         <translation>PNG</translation>
     </message>
@@ -98858,6 +102083,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Simulate solves large models on the GPU when this computer has one</source>
         <translation>Simulare rezolvă modelele mari pe GPU, când acest computer are unul</translation>
+    </message>
+    <message>
+        <source>Shaded</source>
+        <translation>Umbrită</translation>
+    </message>
+    <message>
+        <source>Draws a study&apos;s supports and loads as lines or as shaded cones and arrows</source>
+        <translation>Desenează reazemele și sarcinile unui studiu ca linii sau ca săgeți și conuri umbrite</translation>
+    </message>
+    <message>
+        <source>Simulation Glyphs:</source>
+        <translation>Simboluri de simulare:</translation>
     </message>
     <message>
         <source>Show sketch b&amp;uttons on feature rows</source>
@@ -99593,10 +102830,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Corpul ține locul cubului de orientare în fiecare model până când alegeți Restabilire cub de orientare. Modificările lui apar în colț cât timp modelul lui este deschis; modelul însuși nu se schimbă.</translation>
     </message>
     <message>
-        <source>The chosen body has no faces to draw, so the orientation cube stays as it is.</source>
-        <translation>Corpul ales nu are fețe de desenat, așa că cubul de orientare rămâne așa cum este.</translation>
-    </message>
-    <message>
         <source>Shipped (%1)</source>
         <translation>Inclus (%1)</translation>
     </message>
@@ -99767,6 +103000,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Sketch steps:</source>
         <translation>Pașii schiței:</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Extindere cronologie prin tragerea marginii</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s strip stays at the bottom when its edge is dragged</source>
+        <translation>Dezactivat: banda dispunerii flotante rămâne jos când îi trageți marginea</translation>
     </message>
     <message>
         <source>Show &amp;quick-access toolbar</source>
@@ -100170,12 +103411,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Se caută…</translation>
     </message>
     <message>
-        <source>6 s (warnings 10 s)</source>
-        <translation>6 s (avertismente 10 s)</translation>
+        <source>6&#xa0;s (warnings 10&#xa0;s)</source>
+        <translation>6&#xa0;s (avertismente 10&#xa0;s)</translation>
     </message>
     <message>
-        <source>15 s (warnings 25 s)</source>
-        <translation>15 s (avertismente 25 s)</translation>
+        <source>15&#xa0;s (warnings 25&#xa0;s)</source>
+        <translation>15&#xa0;s (avertismente 25&#xa0;s)</translation>
     </message>
     <message>
         <source>Until closed</source>
@@ -100646,6 +103887,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Deschideți, Salvați, Salvați ca</translation>
     </message>
     <message>
+        <source>Copy and paste the selected components and bodies</source>
+        <translation>Copiați și lipiți componentele și corpurile selectate</translation>
+    </message>
+    <message>
         <source>Shift + the click that adds a constraint</source>
         <translation>Shift + clicul de adăugare a unei constrângeri</translation>
     </message>
@@ -100881,6 +104126,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Parametrul utilizatorului %1 = %2</translation>
     </message>
     <message>
+        <source>Linked parameter %1 = %2</source>
+        <translation>Parametru legat %1 = %2</translation>
+    </message>
+    <message>
         <source>Measured value %1 of a driven dimension</source>
         <translation>Valoarea măsurată %1 a unei cote de referință</translation>
     </message>
@@ -100992,10 +104241,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The custom command is not running.</source>
         <translation>Comanda personalizată nu rulează.</translation>
-    </message>
-    <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Dosarul de lucru al conversației nu a putut fi creat.</translation>
     </message>
     <message>
         <source>Custom command</source>
@@ -101357,9 +104602,13 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>The account check failed: %1</source>
         <translation>Verificarea contului a eșuat: %1</translation>
     </message>
-    <message>
-        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
-        <translation>Instrumentele MitCad nu au pornit în %1: sunt conectați prea mulți asistenți la MitCad. Închideți câțiva dintre ei sau deconectați-i din meniul indicatorului de asistenți, apoi începeți o conversație nouă.</translation>
+    <message numerus="yes">
+        <source>MitCad&apos;s tools did not start in %1: %n assistant(s) are working in MitCad, the most it takes at once. Start a new conversation when one of them has finished.</source>
+        <translation>
+            <numerusform>Instrumentele MitCad nu au pornit în %1: %n asistent lucrează în MitCad, numărul maxim simultan. Începeți o conversație nouă după ce termină.</numerusform>
+            <numerusform>Instrumentele MitCad nu au pornit în %1: %n asistenți lucrează în MitCad, numărul maxim simultan. Începeți o conversație nouă după ce unul dintre ei termină.</numerusform>
+            <numerusform>Instrumentele MitCad nu au pornit în %1: %n de asistenți lucrează în MitCad, numărul maxim simultan. Începeți o conversație nouă după ce unul dintre ei termină.</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
@@ -102550,10 +105799,6 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>Claude Code %1 este mai vechi decât versiunea %2 necesară pentru conversație.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Dosarul de lucru al conversației nu a putut fi creat.</translation>
-    </message>
-    <message>
         <source>The chat&apos;s instructions could not be written.</source>
         <translation>Instrucțiunile conversației nu au putut fi scrise.</translation>
     </message>
@@ -102652,10 +105897,6 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>Codex nu rulează.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Dosarul de lucru al conversației nu a putut fi creat.</translation>
-    </message>
-    <message>
         <source>Codex</source>
         <translation>Codex</translation>
     </message>
@@ -102689,6 +105930,13 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
     <message>
         <source>Clear</source>
         <translation>Goliți</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::ProgramAgent</name>
+    <message>
+        <source>The chat&apos;s working folder could not be made.</source>
+        <translation>Dosarul de lucru al conversației nu a putut fi creat.</translation>
     </message>
 </context>
 <context>
@@ -103577,20 +106825,20 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>S %1 rpm</translation>
     </message>
     <message>
-        <source>Rapid %1 mm/min</source>
-        <translation>Deplasare rapidă %1 mm/min</translation>
-    </message>
-    <message>
         <source>Rapid</source>
         <translation>Deplasare rapidă</translation>
     </message>
     <message>
-        <source>F %1 mm/rev (%2 mm/min)</source>
-        <translation>F %1 mm/rot (%2 mm/min)</translation>
+        <source>Rapid %1</source>
+        <translation>Deplasare rapidă %1</translation>
     </message>
     <message>
-        <source>F %1 mm/min</source>
-        <translation>F %1 mm/min</translation>
+        <source>F %1 (%2)</source>
+        <translation>F %1 (%2)</translation>
+    </message>
+    <message>
+        <source>F %1</source>
+        <translation>F %1</translation>
     </message>
     <message>
         <source>Plunge</source>
@@ -104140,6 +107388,90 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <source>Repeat Passes is a number from 0 to 20.</source>
         <translation>Treceri repetate este un număr între 0 și 20.</translation>
     </message>
+    <message>
+        <source>Worked out for %1: cutting speed %2, chip load %3</source>
+        <translation>Calculat pentru %1: viteză de așchiere %2, avans pe dinte %3</translation>
+    </message>
+    <message>
+        <source>The chamfer must be wider than the tool&apos;s tip (%1).</source>
+        <translation>Teșirea trebuie să fie mai lată decât vârful sculei (%1).</translation>
+    </message>
+    <message>
+        <source>The chamfer is wider than the tool&apos;s cone (%1): pick a bigger tool.</source>
+        <translation>Teșirea este mai lată decât conul sculei (%1): alegeți o sculă mai mare.</translation>
+    </message>
+    <message>
+        <source>Use Bottom %1</source>
+        <translation>Folosiți fundul de %1</translation>
+    </message>
+    <message>
+        <source>%1 drill</source>
+        <translation>Burghiu de %1</translation>
+    </message>
+    <message>
+        <source>Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
+        <translation>A fost creat T%1, un burghiu de %2 cu %3 de canal de evacuare și vârf de 118°: verificați lungimile și portscula în fereastra Biblioteci.</translation>
+    </message>
+    <message>
+        <source>Gauge length %1, largest diameter %2; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
+
+Name:</source>
+        <translation>Lungime de reglaj %1, diametrul maxim %2; imaginea ei este corpul (%3 triunghiuri). Se salvează în biblioteca CAM personală: o sculă a cărei portsculă are acest nume o folosește.
+
+Nume:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3, diameter %4.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Portsculă proprie (%2), salvată dintr-un corp.&lt;br&gt;Lungime de reglaj %3, diametru %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5; grips %6 to %7; nose %8 long.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Con %2, %3 (%4).&lt;br&gt;Lungime de reglaj %5; prinde de la %6 la %7; partea frontală are %8 lungime.</translation>
+    </message>
+    <message>
+        <source>From one copy to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>De la o copie la următoarea; gol: dimensiunea semifabricatului pe această direcție plus %1</translation>
+    </message>
+    <message>
+        <source>From one row to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>De la un rând la următorul; gol: dimensiunea semifabricatului pe ea plus %1</translation>
+    </message>
+    <message>
+        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus %2.</source>
+        <translation>%1: introduceți o distanță mai mare decât zero sau lăsați câmpul gol pentru dimensiunea semifabricatului plus %2.</translation>
+    </message>
+    <message>
+        <source>The live tools on the sub-spindle: at most %1 left over the part&apos;s back. %2</source>
+        <translation>Sculele antrenate de pe arborele secundar: rămân cel mult %1 de material pe spatele piesei. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the face: at most %1 left over the part. %2</source>
+        <translation>Sculele antrenate pe față: rămân cel mult %1 de material pe piesă. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on a plane: at most %1 left over the part. %2</source>
+        <translation>Sculele antrenate în plan: rămân cel mult %1 de material pe piesă. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the diameter: at most %1 left over the part. %2</source>
+        <translation>Sculele antrenate pe diametru: rămân cel mult %1 de material pe piesă. %2</translation>
+    </message>
+    <message>
+        <source>In 3D: %1 left over the part, %2 of it cut away.</source>
+        <translation>În 3D: %1 de material rămas pe piesă, %2 îndepărtați din piesă.</translation>
+    </message>
+    <message>
+        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -%1 puts Z 0 %2 in front of it</source>
+        <translation>Coordonata Z la punctul de origine al piesei: 0 fixează punctul la Z 0; -%1 mută Z 0 la %2 în fața lui</translation>
+    </message>
+    <message>
+        <source>This drill is %1 over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
+        <translation>Acest burghiu depășește cu %1 găurile Ø%2. E în regulă pentru găuri cu joc? Bifați Acceptare supradimensionare.</translation>
+    </message>
+    <message>
+        <source>This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters.</source>
+        <translation>Acest tabel este metric în orice model: viteze în m/min, avansuri pe dinte și avansuri în milimetri.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -104244,6 +107576,10 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>MitCad Cloud nu oferă acum această versiune.</translation>
     </message>
     <message>
+        <source>Downloading a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>Descărcarea unei biblioteci necesită un cont MitCad Cloud: conectați-vă mai întâi.</translation>
+    </message>
+    <message>
         <source>You cannot vote on a component of your own library.</source>
         <translation>Nu puteți vota o componentă din propria bibliotecă.</translation>
     </message>
@@ -104342,6 +107678,56 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
     <message>
         <source>This library is for MitCad&apos;s subscribers: getting it needs a subscription. Versions on this computer keep working without one.</source>
         <translation>Această bibliotecă este pentru abonații MitCad: descărcarea ei necesită un abonament. Versiunile de pe acest calculator funcționează în continuare fără abonament.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. No newer version was downloaded.</source>
+        <translation>Actualizarea a fost anulată. Nu s-a descărcat nicio versiune mai nouă.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. The versions downloaded before that stay on this computer.</source>
+        <translation>Actualizarea a fost anulată. Versiunile descărcate înainte rămân pe acest computer.</translation>
+    </message>
+    <message>
+        <source>Updated:
+%1</source>
+        <translation>Actualizate:
+%1</translation>
+    </message>
+    <message>
+        <source>Not updated:
+%1</source>
+        <translation>Neactualizate:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1
+
+%2</source>
+        <translation>Nedescărcate:
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Newer versions not downloaded, because that needs a MitCad Cloud account:
+%1</source>
+        <translation>Versiuni mai noi nedescărcate, deoarece este necesar un cont MitCad Cloud:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1</source>
+        <translation>Nedescărcate:
+%1</translation>
+    </message>
+    <message>
+        <source>The libraries on this computer have no newer versions.</source>
+        <translation>Bibliotecile de pe acest computer nu au versiuni mai noi.</translation>
+    </message>
+    <message>
+        <source>Components already in a design keep their versions.</source>
+        <translation>Componentele aflate deja într-un model își păstrează versiunile.</translation>
     </message>
 </context>
 <context>
@@ -105159,6 +108545,46 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>Linie în vedere</translation>
     </message>
     <message>
+        <source>Circle in View</source>
+        <translation>Cerc în vedere</translation>
+    </message>
+    <message>
+        <source>Arc in View</source>
+        <translation>Arc în vedere</translation>
+    </message>
+    <message>
+        <source>Center of Circle in View</source>
+        <translation>Centrul cercului din vedere</translation>
+    </message>
+    <message>
+        <source>Center of Arc in View</source>
+        <translation>Centrul arcului din vedere</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Circle in View</source>
+        <translation>Cel mai apropiat punct de tangență pe cercul din vedere</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Arc in View</source>
+        <translation>Cel mai apropiat punct de tangență pe arcul din vedere</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Circle in View</source>
+        <translation>Cel mai îndepărtat punct de tangență pe cercul din vedere</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Arc in View</source>
+        <translation>Cel mai îndepărtat punct de tangență pe arcul din vedere</translation>
+    </message>
+    <message>
+        <source>Tangent point of Circle in View</source>
+        <translation>Punct de tangență pe cercul din vedere</translation>
+    </message>
+    <message>
+        <source>Tangent point of Arc in View</source>
+        <translation>Punct de tangență pe arcul din vedere</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>Capătul marcajului de centru</translation>
     </message>
@@ -105351,6 +108777,10 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>Se trasează vederile…</translation>
     </message>
     <message>
+        <source>The sheet whose title block you were editing is gone, and the changes with it.</source>
+        <translation>Foaia al cărei indicator îl editați nu mai există, și nici modificările.</translation>
+    </message>
+    <message>
         <source>Material…</source>
         <translation>Material…</translation>
     </message>
@@ -105381,10 +108811,6 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
     <message>
         <source>Flat Pattern View: the design has no sheet-metal body.</source>
         <translation>Vedere desfășurată: modelul nu conține niciun corp din tablă.</translation>
-    </message>
-    <message>
-        <source>%1 is edited with the Sketch tab&apos;s tools and the Sketch Palette while it is open.</source>
-        <translation>%1 se editează cu instrumentele din fila Schiță și cu Paleta schiței cât timp este deschisă.</translation>
     </message>
     <message>
         <source>%1: open a sketch first with Drawing Sketch, or double-click one in the Drawings card.</source>
@@ -105543,6 +108969,18 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>Pasul grilei unui desen este de la %1 la %2.</translation>
     </message>
     <message>
+        <source>The color new dimensions start with; those already placed keep theirs</source>
+        <translation>Culoarea inițială a cotelor noi; cele deja plasate își păstrează culoarea</translation>
+    </message>
+    <message>
+        <source>New Dimension Color</source>
+        <translation>Culoarea cotelor noi</translation>
+    </message>
+    <message>
+        <source>Show Zone in Label</source>
+        <translation>Afișare zonă în etichetă</translation>
+    </message>
+    <message>
         <source>Show All Lines (%1)</source>
         <translation>Afișați toate liniile (%1)</translation>
     </message>
@@ -105607,6 +109045,42 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
         <translation>Faceți clic pe vederea în care sunt celelalte selecții ale sale.</translation>
     </message>
     <message>
+        <source>Pitch Circle</source>
+        <translation>Cerc de divizare</translation>
+    </message>
+    <message>
+        <source>Adds a line with the diameter of the circle the holes are on</source>
+        <translation>Adaugă un rând cu diametrul cercului pe care se află găurile</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes on one circle</source>
+        <translation>Necesită trei sau mai multe găuri pe un cerc</translation>
+    </message>
+    <message>
+        <source>Angular Spacing</source>
+        <translation>Pas unghiular</translation>
+    </message>
+    <message>
+        <source>Adds EQSP for holes evenly spaced all the way round, else the angle between them</source>
+        <translation>Adaugă EQSP pentru găuri distribuite uniform de jur împrejur, altfel unghiul dintre ele</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes evenly spaced on one circle</source>
+        <translation>Necesită trei sau mai multe găuri distribuite uniform pe un cerc</translation>
+    </message>
+    <message>
+        <source>Your own lines; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; and &lt;angle&gt; are filled from the holes</source>
+        <translation>Rândurile dvs.; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; și &lt;angle&gt; se completează din găuri</translation>
+    </message>
+    <message>
+        <source>Not a placeholder MitCad knows: %1</source>
+        <translation>Nu este un înlocuitor cunoscut de MitCad: %1</translation>
+    </message>
+    <message>
+        <source>These holes have no value for %1</source>
+        <translation>Aceste găuri nu au nicio valoare pentru %1</translation>
+    </message>
+    <message>
         <source>Which ends have an arrow and an extension line</source>
         <translation>Capetele care au o săgeată și o linie ajutătoare</translation>
     </message>
@@ -105665,6 +109139,22 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
     <message>
         <source>The changes of the title block are kept in the drawing, as with Done.</source>
         <translation>Modificările indicatorului sunt păstrate în desen, ca la Gata.</translation>
+    </message>
+    <message>
+        <source>Undo takes the sheet away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Anulați elimină foaia și renunță la modificări, iar Refaceți nu le aduce înapoi. Pentru a le păstra, alegeți Continuați editarea, apoi Gata.</translation>
+    </message>
+    <message>
+        <source>Undo takes the drawing away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Anulați elimină desenul și renunță la modificări, iar Refaceți nu le aduce înapoi. Pentru a le păstra, alegeți Continuați editarea, apoi Gata.</translation>
+    </message>
+    <message>
+        <source>Redo takes the sheet away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Refaceți elimină foaia și renunță la modificări, iar Anulați nu le aduce înapoi. Pentru a le păstra, alegeți Continuați editarea, apoi Gata.</translation>
+    </message>
+    <message>
+        <source>Redo takes the drawing away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Refaceți elimină desenul și renunță la modificări, iar Anulați nu le aduce înapoi. Pentru a le păstra, alegeți Continuați editarea, apoi Gata.</translation>
     </message>
     <message>
         <source>The title block has changes that are not in the drawing yet.</source>
@@ -106469,6 +109959,14 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
     <message>
         <source>Draw the boundary again on the view whose local section it is.</source>
         <translation>Redesenați conturul în vederea căreia îi aparține secțiunea locală.</translation>
+    </message>
+    <message>
+        <source>Choose a Width or a Pattern for the line first.</source>
+        <translation>Alegeți mai întâi o Grosime sau un Tip de linie pentru linie.</translation>
+    </message>
+    <message>
+        <source>The hatch&apos;s Spacing is a number of millimeters greater than zero.</source>
+        <translation>Spațierea hașurii trebuie să fie un număr de milimetri mai mare decât zero.</translation>
     </message>
     <message>
         <source>Click it, then a second edge, circle or corner to dimension it from</source>
@@ -107765,6 +111263,18 @@ Deconectarea închide și sesiunile celorlalte programe Codex de pe acest calcul
     <message>
         <source>Draws the frame inside the sheet&apos;s margins</source>
         <translation>Trasează chenarul în interiorul marginilor foii</translation>
+    </message>
+    <message>
+        <source>Zones</source>
+        <translation>Zone</translation>
+    </message>
+    <message>
+        <source>Marks the frame with letters and numbers that name each field of the sheet</source>
+        <translation>Marchează chenarul cu litere și cifre care denumesc fiecare câmp al foii</translation>
+    </message>
+    <message>
+        <source>Zones are marked along the frame: turn on Frame first</source>
+        <translation>Zonele sunt marcate de-a lungul chenarului: activați întâi Chenar</translation>
     </message>
     <message>
         <source>Title block</source>
@@ -109250,6 +112760,10 @@ Esc anulează.</translation>
         <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
         <translation>Exportați ca simbol: faceți clic pe punctul după care se plasează simbolul, apoi pe OK în fișă.</translation>
     </message>
+    <message>
+        <source>This line comes from the 3D model: the drafting commands change only what is drawn on the paper.</source>
+        <translation>Această linie provine din modelul 3D: comenzile de desen 2D modifică numai ce este desenat pe hârtie.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -110284,6 +113798,10 @@ Esc anulează.</translation>
         <translation>conectat de la %1</translation>
     </message>
     <message>
+        <source>idle, connects again by itself</source>
+        <translation>inactiv, se reconectează singur</translation>
+    </message>
+    <message>
         <source>not connected</source>
         <translation>neconectat</translation>
     </message>
@@ -110518,6 +114036,10 @@ Esc anulează.</translation>
         <translation>✓ Conectat: %1</translation>
     </message>
     <message>
+        <source>%1 is idle and connects again by itself when it uses MitCad</source>
+        <translation>%1 este inactiv și se reconectează singur când folosește MitCad</translation>
+    </message>
+    <message>
         <source>Copied. Paste it into your assistant&apos;s settings</source>
         <translation>Copiat. Lipiți în setările asistentului</translation>
     </message>
@@ -110687,21 +114209,21 @@ Esc anulează.</translation>
 </context>
 <context>
     <name>mitcad::moving</name>
-    <message>
-        <source>1 design</source>
-        <translation>1 model</translation>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n model</numerusform>
+            <numerusform>%n modele</numerusform>
+            <numerusform>%n de modele</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 designs</source>
-        <translation>%1 modele</translation>
-    </message>
-    <message>
-        <source>1 folder</source>
-        <translation>1 dosar</translation>
-    </message>
-    <message>
-        <source>%1 folders</source>
-        <translation>%1 dosare</translation>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n dosar</numerusform>
+            <numerusform>%n dosare</numerusform>
+            <numerusform>%n de dosare</numerusform>
+        </translation>
     </message>
     <message>
         <source>Move the project “%1” to MitCad Cloud</source>
@@ -110715,13 +114237,21 @@ Esc anulează.</translation>
         <source>%1 — in %2</source>
         <translation>%1 — în %2</translation>
     </message>
-    <message>
-        <source>1 other file stays on this computer: only designs are uploaded.</source>
-        <translation>1 alt fișier rămâne pe acest calculator: se încarcă numai modelele.</translation>
+    <message numerus="yes">
+        <source>%n other files stay on this computer: only designs are uploaded.</source>
+        <translation>
+            <numerusform>%n alt fișier rămâne pe acest calculator: se încarcă numai modelele.</numerusform>
+            <numerusform>Alte %n fișiere rămân pe acest calculator: se încarcă numai modelele.</numerusform>
+            <numerusform>Alte %n de fișiere rămân pe acest calculator: se încarcă numai modelele.</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 other files stay on this computer: only designs are uploaded.</source>
-        <translation>Alte %1 fișiere rămân pe acest calculator: se încarcă numai modelele.</translation>
+    <message numerus="yes">
+        <source>%n releases stay marked only in the local project: MitCad Cloud keeps no releases.</source>
+        <translation>
+            <numerusform>%n ediție rămâne marcată numai în proiectul local: MitCad Cloud nu păstrează ediții.</numerusform>
+            <numerusform>%n ediții rămân marcate numai în proiectul local: MitCad Cloud nu păstrează ediții.</numerusform>
+            <numerusform>%n de ediții rămân marcate numai în proiectul local: MitCad Cloud nu păstrează ediții.</numerusform>
+        </translation>
     </message>
     <message>
         <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
@@ -110758,6 +114288,14 @@ Esc anulează.</translation>
     <message>
         <source>“%1” moved to MitCad Cloud.</source>
         <translation>„%1” a fost mutat în MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The saved versions of %1 are not all in MitCad Cloud yet. The project&apos;s next upload goes on with them.</source>
+        <translation>Versiunile salvate ale modelului %1 nu se află încă toate în MitCad Cloud. Următoarea încărcare a proiectului continuă cu ele.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud gets only the newest version of %1: the earlier saved versions could not all be uploaded.</source>
+        <translation>MitCad Cloud primește numai cea mai nouă versiune a modelului %1: versiunile salvate anterioare nu au putut fi încărcate toate.</translation>
     </message>
     <message>
         <source>The newest version of each design</source>
@@ -110834,14 +114372,6 @@ Esc anulează.</translation>
             <numerusform>%1 și încă %n elemente</numerusform>
             <numerusform>%1 și încă %n de elemente</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>This part keeps its own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover it.</source>
-        <translation>Această piesă își păstrează propria licență, MitCad Part Library Licence: %1. Licența proiectului nu o acoperă.</translation>
-    </message>
-    <message>
-        <source>These parts keep their own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover them.</source>
-        <translation>Aceste piese își păstrează propria licență, MitCad Part Library Licence: %1. Licența proiectului nu le acoperă.</translation>
     </message>
     <message>
         <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
@@ -111805,25 +115335,6 @@ Esc anulează.</translation>
     <message>
         <source>Drag over the part of the screenshot to keep</source>
         <translation>Trageți peste partea capturii pe care doriți să o păstrați</translation>
-    </message>
-</context>
-<context>
-    <name>mitcad::sketch::CurvatureCombFields</name>
-    <message>
-        <source>Density</source>
-        <translation>Densitate</translation>
-    </message>
-    <message>
-        <source>Teeth along each curve, 2 to 1000</source>
-        <translation>Dinți de-a lungul fiecărei curbe, între 2 și 1000</translation>
-    </message>
-    <message>
-        <source>Scale</source>
-        <translation>Scară</translation>
-    </message>
-    <message>
-        <source>The longest tooth&apos;s length: 1 is a quarter of the curves&apos; size</source>
-        <translation>Lungimea celui mai lung dinte. La 1, este un sfert din dimensiunea curbelor</translation>
     </message>
 </context>
 <context>
@@ -113668,6 +117179,14 @@ Butonul Acceptați păstrează elementul %1 fără aceste constrângeri. Butonul
         <translation>Curățare</translation>
     </message>
     <message>
+        <source>Airfoil</source>
+        <translation>Profil aerodinamic</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Editare profil aerodinamic</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Pas al schiței</translation>
     </message>
@@ -113998,6 +117517,10 @@ Butonul Acceptați păstrează elementul %1 fără aceste constrângeri. Butonul
         <translation>Păstrați selecția</translation>
     </message>
     <message>
+        <source>Flip Sketch</source>
+        <translation>Răsturnați schița</translation>
+    </message>
+    <message>
         <source>Open Ends</source>
         <translation>Capete deschise</translation>
     </message>
@@ -114088,6 +117611,10 @@ Butonul Acceptați păstrează elementul %1 fără aceste constrângeri. Butonul
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Transformă schița într-o schiță 3D în aceeași poziție și îi păstrează toată geometria</translation>
+    </message>
+    <message>
+        <source>A sketch on a curved face cannot be turned over: the face gives its side</source>
+        <translation>O schiță pe o față curbă nu poate fi răsturnată: fața îi dă partea</translation>
     </message>
 </context>
 <context>

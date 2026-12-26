@@ -181,19 +181,19 @@ MakeBodyCard::MakeBodyCard(QWidget* parent) : QGroupBox(tr("Make"), parent) {
   setVisible(false);
 }
 
-bool MakeBodyCard::setData(const MakeCardData& data) {
-  if (m_hasData && data == m_data) {
+bool MakeBodyCard::setData(const MakeCardData& card) {
+  if (m_hasData && card == m_data) {
     return false;
   }
   // A pending setting stays with its body until it has a value.
   if (!m_pending.key.isEmpty()) {
-    const bool set = std::any_of(data.values.cbegin(), data.values.cend(),
+    const bool set = std::any_of(card.values.cbegin(), card.values.cend(),
                                  [this](const MakeCardValue& value) { return value.key == m_pending.key; });
-    if (set || data.body != m_data.body) {
+    if (set || card.body != m_data.body) {
       m_pending = MakeCardValue();
     }
   }
-  m_data = data;
+  m_data = card;
   m_hasData = true;
   rebuild();
   return true;

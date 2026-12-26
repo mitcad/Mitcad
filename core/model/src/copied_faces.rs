@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! The names of faces copied by patterns, mirrors and moves
-//! (`<feature>:inst<k>(<face>)`, through copies of copies), and which
-//! copies carry a thread feature (mitcad#2537): what the `threads` query
-//! and Print Appearance (mitcad#6169) read of them.
+//! The names of faces copied by patterns, mirrors, moves that copy and
+//! derives (`<feature>:inst<k>(<face>)`, through copies of copies), and
+//! which copies carry a thread feature (mitcad#2537, mitcad#6635): what the
+//! `threads` query and Print Appearance (mitcad#6169) read of them.
 
 use crate::features::pattern::repeated;
 use crate::features::{FeatureDef, PatternObjects};
@@ -43,12 +43,36 @@ pub fn copiers(copy: &FaceName, original: &FaceName) -> Option<Vec<FeatureUid>> 
     None
 }
 
-/// Whether the copies mirror or pattern `copier` makes carry thread
-/// feature `thread` (mitcad#2537): it repeats the thread among its
-/// features (or a pattern or mirror among them repeats it), or it copies
-/// bodies or faces after the thread, which have it. The copy of a face
-/// whose feature was repeated without the thread has none. `def` gives a
-/// feature's definition, `at` its place on the timeline.
+/// The copies on the way from `original` to `copy`, a copy of it through
+/// copies of copies, the outermost first and `copy` itself left out, each
+/// with the features whose copies took it to `copy`, outermost first
+/// (mitcad#6635). Empty when `copy` is no copy of it, or a copy of the face
+/// itself.
+pub fn between<'a>(
+    copy: &'a FaceName,
+    original: &FaceName,
+) -> Vec<(&'a FaceName, Vec<FeatureUid>)> {
+    let mut found = Vec::new();
+    let mut by = Vec::new();
+    let mut face = copy;
+    while let Some(inner) = copied(face) {
+        by.push(face.feature);
+        if same_face(inner, original) {
+            return found;
+        }
+        found.push((inner, by.clone()));
+        face = inner;
+    }
+    Vec::new()
+}
+
+/// Whether the copies feature `copier` makes carry thread feature `thread`
+/// (mitcad#2537): a mirror or a pattern that repeats the thread among its
+/// features (or a pattern or mirror among them repeats it), or one of
+/// bodies or faces, a derive (a mirrored component's too) or a move that
+/// copies (mitcad#6635) after the thread, whose bodies have it. The copy of
+/// a face whose feature was repeated without the thread has none. `def`
+/// gives a feature's definition, `at` its place on the timeline.
 pub fn carries<'a>(
     def: &dyn Fn(FeatureUid) -> Option<&'a FeatureDef>,
     at: &dyn Fn(FeatureUid) -> Option<usize>,
@@ -58,11 +82,16 @@ pub fn carries<'a>(
     let Some(copies) = def(copier) else {
         return false;
     };
-    match repeated(copies) {
-        Some((PatternObjects::Features { features }, _)) => features
-            .iter()
-            .any(|feature| *feature == thread || carries(def, at, *feature, thread)),
-        Some(_) => at(thread).zip(at(copier)).is_some_and(|(t, c)| t < c),
-        None => false,
+    let after = || at(thread).zip(at(copier)).is_some_and(|(t, c)| t < c);
+    match copies {
+        FeatureDef::Derive(_) => after(),
+        FeatureDef::Move(moved) => moved.copy && after(),
+        copies => match repeated(copies) {
+            Some((PatternObjects::Features { features }, _)) => features
+                .iter()
+                .any(|feature| *feature == thread || carries(def, at, *feature, thread)),
+            Some(_) => after(),
+            None => false,
+        },
     }
 }

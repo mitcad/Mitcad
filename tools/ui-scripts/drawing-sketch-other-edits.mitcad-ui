@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# The drawing's other edits made while a drawing sketch is open in the
+# Design sketch editor (mitcad#6820): each finishes the sketch first, so it
+# is an undo step of its own that Cancel Sketch leaves. On
+# drawing-sketch-other-tools.json: Drawing1's top view at 2:1 of a plate
+# (110 to 190 by 120 to 180 on the sheet) and the view's empty Sketch1.
+#   1. Sketch1 opened, two lines drawn; Add Revision…: the sketch finished as
+#      one undo step, the revision one more.
+#   2. Opened again, a line drawn; Rotate 90° Left from the view's
+#      right-click menu: finished again, the turn a step of its own.
+#   3. Opened again, a line drawn, Cancel Sketch: that line goes; the
+#      revision, the turn and the lines kept before stay.
+#   4. The turn undone, Sketch1 opened, the turn redone in it, a line drawn,
+#      Cancel Sketch: the line goes, the turn stays.
+#   5. Sketch1 opened, the turn undone in it, a line drawn, Cancel Sketch:
+#      the line goes, though it took the turn's place among the undo steps.
+#   6. Sketch1 opened, Edit Title Block from the sheet's tab: the sketch is
+#      finished before the block's editor takes the sheet's clicks.
+# Sheet points are in sheet millimetres (y up).
+# Run by tools/ui-drawing-sketch-other-edits-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+capture-undo-depth opened
+
+# 1. A revision with the sketch open, Line still on.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 110 200
+drawing-sheet-click 150 200
+wait-idle
+drawing-sheet-click 150 230
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.id' '^c[0-9]+$'
+mark
+command drawing.add_revision
+wait-log '^Drawing revision dialog opened: '
+focus-dialog '^Add Revision$'
+focus-widget drawingRevisionDescription
+type 'First issue'
+button '^OK$'
+focus-main
+wait-log '^Drawing sketch left for add_drawing_revision: Sketch1$'
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing command: (?=.*"cmd":"merge_undo")(?=.*"label":"Edit Sketch1")'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-idle
+expect-command-enabled sketch.cancel false
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' revisions.0.description '^First issue$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.id' '^c[0-9]+$'
+expect-undo-depth ${opened} 2
+
+# 2. The view turned from its own menu.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 200
+drawing-sheet-click 260 200
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^c[0-9]+$'
+mark
+drawing-sheet-context-menu 120 130 'Rotate 90° Left'
+wait-log '^Drawing sketch left for edit_drawing_view: Sketch1$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-idle
+expect-command-enabled sketch.cancel false
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.0.rotation '^90$'
+expect-undo-depth ${opened} 4
+
+# 3. Cancel Sketch takes back the sketch's own line only.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 230
+drawing-sheet-click 260 230
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^c[0-9]+$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' revisions.0.description '^First issue$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.0.rotation '^90$'
+expect-undo-depth ${opened} 4
+
+# 4. The turn undone before the sketch is opened, redone in it.
+command edit.undo
+wait-idle
+expect-undo-depth ${opened} 3
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.0.rotation '^0$'
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+command edit.redo
+wait-idle
+expect-undo-depth ${opened} 4
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.0.rotation '^90$'
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 230
+drawing-sheet-click 260 230
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^c[0-9]+$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^null$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.0.rotation '^90$'
+expect-undo-depth ${opened} 4
+
+# 5. The turn undone in the open sketch, then a line in its place.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${opened} 3
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.0.rotation '^0$'
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 230
+drawing-sheet-click 260 230
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^c[0-9]+$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' revisions.0.description '^First issue$'
+expect-undo-depth ${opened} 3
+
+# 6. Edit Title Block, whose clicks are on the sheet too.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+context-menu-logged '^Drawing Sheet tab 1 at ' 'Edit Title Block'
+wait-log '^Drawing sketch left for Edit Title Block: Sketch1$'
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+expect-command-enabled sketch.cancel false
+expect-undo-depth ${opened} 3
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

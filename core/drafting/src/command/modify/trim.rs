@@ -343,7 +343,7 @@ pub(crate) fn extend(cx: &mut Context<'_>, pick: Picked, edges: &Edges) -> Resul
         (EntityKind::Polyline(p), _) => {
             let mut path = path_of(p);
             path.move_end(at_end, target);
-            polyline_of(&path, p.width)
+            polyline_of(&path, p.width, p.linetype_gen)
         }
         _ => return Err("Extend takes lines, arcs and open polylines.".to_string()),
     };

@@ -119,7 +119,7 @@ sections were read whole and checked sentence by sentence against the new text.
 - `components`: `visible_when`, `dependencies`, `warnings`
   (`core/model-api/src/components.rs:2192-2200`, as core.md's Bindings
   says).
-- Folder and order refusal texts (`core/model/src/document/occurrence_folders.rs`,
+- Folder and order refusal texts (`core/model-commands/src/document/occurrence_folders.rs`,
   `occurrence_order.rs`).
 - `delete_occurrence` refuses a Pattern at Points copy
   (`components.rs:1532-1537`); a copy of a flexible occurrence is flexible
@@ -161,7 +161,7 @@ sections were read whole and checked sentence by sentence against the new text.
   placement in the whole design". The MCP schema
   (`core/mcp/src/schemas/assembly.rs:428`) says "Where the bodies are
   seen; default the first path to their component".
-- Code: `core/model/src/document/move_destination.rs:65-93`
+- Code: `core/model-commands/src/document/move_destination.rs:65-93`
   (`move_context`): the source must have exactly one path (`… must have
   exactly one occurrence in the design to move features; shared or
   unplaced components are not supported`); a given `source_occurrence`

@@ -55,7 +55,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the driver failed"; }
 ui_expect_log 'TestDriver: done' 'the steps'
-ui_expect_log 'Context menu: New Folder…' 'a folder button and a tree row offer New Folder…'
+ui_expect_log 'Context menu: New Folder… | Rename… | Delete' 'a folder button and a tree row offer New Folder…'
 ui_expect_log 'Start page folder made: Shop/parts/New Folder/' 'a folder button'"'"'s New Folder… makes the folder in it'
 ui_expect_log 'Start page new folder refused: the name "a:b"' 'a name that cannot be a file'"'"'s is refused'
 ui_expect_log 'Projects panel: create_folder refused (exists): ' 'a name there already is refused by the project'

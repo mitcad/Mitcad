@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QSettings>
 
+#include "../mcp/LogNames.hpp"
+
 namespace mitcad::start {
 namespace {
 
@@ -117,7 +119,7 @@ QString treeLine(const ProjectRow& project, const QString& projectKey, const QSt
     keys << placeKey(projectKey, path);
   }
   return QStringLiteral("Start page tree: %1 (current %2)")
-      .arg(keys.join(QStringLiteral(" | ")), placeKey(projectKey, folder));
+      .arg(logname::file(keys).join(QStringLiteral(" | ")), logname::file(placeKey(projectKey, folder)));
 }
 
 Row shownRow(const Row& row, const QVector<ProjectRow>& projects) {
@@ -272,7 +274,10 @@ QString placeLine(const QString& placeKey, const QVector<BrowserEntry>& entries)
       ++designs;
     }
   }
-  return QStringLiteral("Start page place: %1 (%2 folders, %3 designs)").arg(placeKey).arg(folders).arg(designs);
+  return QStringLiteral("Start page place: %1 (%2 folders, %3 designs)")
+      .arg(logname::file(placeKey))
+      .arg(folders)
+      .arg(designs);
 }
 
 QString searchLine(const QVector<Card>& cards) {
@@ -282,7 +287,7 @@ QString searchLine(const QVector<Card>& cards) {
   }
   QString line = QStringLiteral("Start page search results: %1").arg(cards.size());
   if (!keys.isEmpty()) {
-    line += QStringLiteral(" (%1)").arg(keys.join(QStringLiteral(" | ")));
+    line += QStringLiteral(" (%1)").arg(logname::file(keys).join(QStringLiteral(" | ")));
   }
   return line;
 }

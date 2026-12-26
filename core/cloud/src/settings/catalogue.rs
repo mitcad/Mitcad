@@ -507,6 +507,12 @@ pub const RULES: &[Rule] = &[
     synced(
         "view",
         Switch,
+        "floating/timelineDragOut",
+        "Drag the Timeline out by its edge",
+    ),
+    synced(
+        "view",
+        Switch,
         "timeline/subcomponents",
         "Subcomponents in the timeline",
     ),
@@ -643,6 +649,12 @@ pub const RULES: &[Rule] = &[
         Switch,
         "documents/groundFirstComponent",
         "Ground first component",
+    ),
+    synced(
+        "units",
+        Text,
+        "documents/newDesignMaterial",
+        "Default material for new designs",
     ),
     synced("units", Text, "documents/startAction", "At start"),
     synced(
@@ -1179,6 +1191,18 @@ pub const RULES: &[Rule] = &[
         "configuration/panelCollapsed",
         "Configuration card folded",
     ),
+    synced(
+        "layout",
+        Switch,
+        "browser/cardCollapsed",
+        "Browser card folded",
+    ),
+    synced(
+        "layout",
+        Switch,
+        "timeline/listCardCollapsed",
+        "Timeline card folded",
+    ),
     synced("layout", Switch, "view/timelineHidden", "Timeline hidden"),
     synced(
         "layout",
@@ -1235,6 +1259,9 @@ pub const RULES: &[Rule] = &[
     device("designPanelLayouts/"),
     device("designTabColors"),
     device("designTabColors/"),
+    // A design's Browser and timeline folds, by its file (mitcad#6572).
+    device("designFolds"),
+    device("designFolds/"),
     device("panelLayouts"),
     device("panelLayouts/"),
     device("toolbarPins"),
@@ -1343,7 +1370,7 @@ pub fn default_of(key: &str, platform: &str) -> Option<&'static str> {
 }
 
 /// The folders of the user's library whose files are synced, with their
-/// category (`core/model/src/print_library.rs`, `core/model-drawing`'s
+/// category (`core/model-leaves/src/print_library.rs`, `core/model-drawing`'s
 /// templates).
 pub const FILE_FOLDERS: &[(&str, &str)] = &[
     ("drawing-templates/", "templates"),

@@ -5,9 +5,13 @@
 //! triangulation the mesh started from; here they go onto the body's finer
 //! reference triangulation (the face's, or the edge's between two faces).
 //! An element that would not be valid then (its Jacobian not positive
-//! everywhere, by FieldCraft's certified test) has its moved nodes backed
-//! off towards where they were, half, then a quarter of the way, then not
-//! at all; each such edge counts as straightened. The edges the volume
+//! everywhere, by FieldCraft's certified test, or below a tenth of its
+//! straight-sided shape's somewhere, [`NEARLY_FLAT`], mitcad#6764) has its
+//! moved nodes backed off towards where they were, half, then a quarter of
+//! the way, then not at all; each such edge counts as straightened. The
+//! volume mesher and the improvement take any positive Jacobian: the
+//! elements they left nearly flat have their curved edges backed off
+//! towards their middles last, the same way. The edges the volume
 //! mesher kept straight on a curved analytic surface, or on the curve
 //! between two analytic surfaces, for their elements' validity get the
 //! same: onto the surface, backed off where an element would not be valid
@@ -18,7 +22,8 @@ use std::collections::{HashMap, HashSet};
 use fieldcraft_mesh::quality::{Validity, element_validity};
 use fieldcraft_mesh::tet::geometry::AnalyticSurface;
 use fieldcraft_model::ElementKind;
-use mitcad_fea::mesh::TET10_FACES;
+use mitcad_fea::element::{NEARLY_FLAT, smallest_jacobian_ratio};
+use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::hash::IdMap;
@@ -57,14 +62,115 @@ pub(crate) fn boundary_edges(mesh: &VolumeMesh) -> IdMap<(usize, usize), Boundar
     edges
 }
 
-pub(crate) fn element_valid(mesh: &VolumeMesh, element: usize) -> Result<bool, MeshError> {
-    let points: Vec<Vec3> = mesh.elements[element]
-        .iter()
-        .map(|&n| mesh.nodes[n])
-        .collect();
+/// Whether an element's Jacobian is positive everywhere, by FieldCraft's
+/// certified test.
+fn positive(mesh: &VolumeMesh, element: usize) -> Result<bool, MeshError> {
+    let points = mesh.elements[element].map(|n| mesh.nodes[n]);
     let check = element_validity(ElementKind::Tet10, &points)
         .map_err(|_| MeshError::Failed("an element's shape could not be checked".to_owned()))?;
     Ok(check.validity == Validity::Valid)
+}
+
+/// Whether an element's Jacobian falls below [`NEARLY_FLAT`] of its
+/// straight-sided shape's somewhere.
+fn nearly_flat(mesh: &VolumeMesh, element: usize) -> bool {
+    let points = mesh.elements[element].map(|n| mesh.nodes[n]);
+    smallest_jacobian_ratio(&points, NEARLY_FLAT) < NEARLY_FLAT
+}
+
+/// Whether an element is valid: its Jacobian positive everywhere and nowhere
+/// nearly flat (mitcad#6764).
+pub(crate) fn element_valid(mesh: &VolumeMesh, element: usize) -> Result<bool, MeshError> {
+    Ok(positive(mesh, element)? && !nearly_flat(mesh, element))
+}
+
+/// The mid nodes backing off: where each comes from, where it goes, how
+/// often it backed off.
+type Moved = HashMap<usize, (Vec3, Vec3, usize)>;
+
+/// The elements round each of the `moved` mid nodes.
+fn elements_around(mesh: &VolumeMesh, moved: &Moved) -> HashMap<usize, Vec<usize>> {
+    let mut around: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (e, element) in mesh.elements.iter().enumerate() {
+        for node in &element[4..] {
+            if moved.contains_key(node) {
+                around.entry(*node).or_default().push(e);
+            }
+        }
+    }
+    around
+}
+
+/// Backs the `moved` nodes of the elements of `check` that are not valid off
+/// ([`BACK_OFF`]) until they are, checking again the elements round each
+/// node that moved.
+fn back_off(
+    mesh: &mut VolumeMesh,
+    moved: &mut Moved,
+    around: &HashMap<usize, Vec<usize>>,
+    mut check: Vec<usize>,
+) -> Result<(), MeshError> {
+    // Each node backs off at most BACK_OFF.len() times, so this ends.
+    for _ in 0..=BACK_OFF.len() * moved.len() {
+        if check.is_empty() {
+            break;
+        }
+        let mut next = Vec::new();
+        for &e in &check {
+            if element_valid(mesh, e)? {
+                continue;
+            }
+            for local in 4..10 {
+                let node = mesh.elements[e][local];
+                let Some((from, to, backed)) = moved.get_mut(&node) else {
+                    continue;
+                };
+                let Some(&fraction) = BACK_OFF.get(*backed) else {
+                    continue;
+                };
+                *backed += 1;
+                mesh.nodes[node] = v3::add_scaled(*from, v3::sub(*to, *from), fraction);
+                next.extend(around.get(&node).into_iter().flatten().copied());
+            }
+        }
+        next.sort_unstable();
+        next.dedup();
+        check = next;
+    }
+    Ok(())
+}
+
+/// Backs the curved edges of the elements that are nearly flat off towards
+/// their middles, whatever curved them (mitcad#6764); returns the mid nodes
+/// that backed off. An element with all its edges straight is as good as its
+/// corners, so none is left.
+fn straighten_flat(mesh: &mut VolumeMesh) -> Result<HashSet<usize>, MeshError> {
+    let flat: Vec<usize> = (0..mesh.elements.len())
+        .filter(|&e| crate::optimize::curved(mesh, e) && nearly_flat(mesh, e))
+        .collect();
+    if flat.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut moved = Moved::new();
+    for element in &mesh.elements {
+        for (k, [i, j]) in TET10_EDGES.iter().enumerate() {
+            let (at, a, b) = (
+                mesh.nodes[element[4 + k]],
+                mesh.nodes[element[*i]],
+                mesh.nodes[element[*j]],
+            );
+            let middle = v3::scale(v3::add(a, b), 0.5);
+            if v3::distance(at, middle) > ON_SURFACE * v3::distance(a, b) {
+                moved.insert(element[4 + k], (middle, at, 0));
+            }
+        }
+    }
+    let around = elements_around(mesh, &moved);
+    back_off(mesh, &mut moved, &around, flat)?;
+    Ok(moved
+        .into_iter()
+        .filter_map(|(node, (_, _, backed))| (backed > 0).then_some(node))
+        .collect())
 }
 
 /// Moves the mid nodes of boundary edges on faces of another surface than
@@ -75,8 +181,11 @@ pub(crate) fn element_valid(mesh: &VolumeMesh, element: usize) -> Result<bool, M
 /// straight edges of a thin wall's concave faces (a bore, an inner fillet)
 /// lay outside the body, the mesh's volume up to 8 % above the body's;
 /// backed off half or a quarter of the way, most of them stay valid.
-/// Returns how many edges on free-form faces stayed short of their place,
-/// and how many edges on analytic surfaces reached theirs (no longer
+/// Last the elements still nearly flat, by the volume mesher's own curved
+/// edges, have those backed off too ([`straighten_flat`], mitcad#6764).
+/// Returns how many edges stayed or came short of their place that the
+/// volume mesher did not count (on free-form faces, and the ones backed off
+/// last), and how many edges on analytic surfaces reached theirs (no longer
 /// straightened).
 pub fn place(
     mesh: &mut VolumeMesh,
@@ -88,8 +197,7 @@ pub fn place(
         surfaces.iter().map(crate::fieldcraft::analytic).collect();
     let surface = |f: u32| exact.get(f as usize).copied().flatten();
     let plane = |s: &AnalyticSurface| matches!(s, AnalyticSurface::Plane { .. });
-    // Each moved node: where it was, where it goes, how often it backed off.
-    let mut moved: HashMap<usize, (Vec3, Vec3, usize)> = HashMap::new();
+    let mut moved = Moved::new();
     // The moved nodes on analytic surfaces.
     let mut on_analytic: HashSet<usize> = HashSet::new();
     let mut edges: Vec<((usize, usize), BoundaryEdge)> = boundary_edges(mesh).into_iter().collect();
@@ -133,59 +241,26 @@ pub fn place(
         }
         moved.insert(edge.mid, (at, target, 0));
     }
-    if moved.is_empty() {
-        return Ok((0, 0));
-    }
-    let mut around: HashMap<usize, Vec<usize>> = HashMap::new();
-    for (e, element) in mesh.elements.iter().enumerate() {
-        for node in &element[4..] {
-            if moved.contains_key(node) {
-                around.entry(*node).or_default().push(e);
-            }
-        }
-    }
+    let around = elements_around(mesh, &moved);
     for (&node, &(_, target, _)) in &moved {
         mesh.nodes[node] = target;
     }
     let mut check: Vec<usize> = around.values().flatten().copied().collect();
     check.sort_unstable();
     check.dedup();
-    // Each node backs off at most BACK_OFF.len() times, so this ends.
-    for _ in 0..=BACK_OFF.len() * moved.len() {
-        if check.is_empty() {
-            break;
-        }
-        let mut next = Vec::new();
-        for &e in &check {
-            if element_valid(mesh, e)? {
-                continue;
-            }
-            for local in 4..10 {
-                let node = mesh.elements[e][local];
-                let Some((from, to, backed)) = moved.get_mut(&node) else {
-                    continue;
-                };
-                let Some(&fraction) = BACK_OFF.get(*backed) else {
-                    continue;
-                };
-                *backed += 1;
-                mesh.nodes[node] = v3::add_scaled(*from, v3::sub(*to, *from), fraction);
-                next.extend(around.get(&node).into_iter().flatten().copied());
-            }
-        }
-        next.sort_unstable();
-        next.dedup();
-        check = next;
-    }
+    back_off(mesh, &mut moved, &around, check)?;
+    let flat = straighten_flat(mesh)?;
+    let short = |node: &usize, backed: usize| backed > 0 || flat.contains(node);
     let free_form_short = moved
         .iter()
-        .filter(|(node, (_, _, backed))| *backed > 0 && !on_analytic.contains(node))
+        .filter(|(node, (_, _, backed))| short(node, *backed) && !on_analytic.contains(node))
         .count();
     let analytic_reached = moved
         .iter()
-        .filter(|(node, (_, _, backed))| *backed == 0 && on_analytic.contains(node))
+        .filter(|(node, (_, _, backed))| !short(node, *backed) && on_analytic.contains(node))
         .count();
-    Ok((free_form_short, analytic_reached))
+    let straightened = flat.iter().filter(|node| !moved.contains_key(node)).count();
+    Ok((free_form_short + straightened, analytic_reached))
 }
 
 /// A mid node within this of its analytic surface, relative to its edge's
@@ -219,7 +294,8 @@ const SNAP_GRAIN: usize = 256;
 /// volume came out 7 to 8 % above the body's where the reference's is
 /// within 0.1 to 2.2 % (two bodies of the comparison). Here a node goes
 /// all the way, or half, a quarter, an eighth of it, where every element
-/// round it stays valid curved (FieldCraft's certified test) and keeps a
+/// round it stays valid curved ([`element_valid`]; one that was nearly flat
+/// before only by FieldCraft's certified test, mitcad#6764) and keeps a
 /// radius ratio of `floor` ([`SNAP_RATIO_FLOOR`] before the improvement; or
 /// its own when lower); its edges' mid nodes follow (onto the surface or
 /// curve for a boundary edge on a curved one, or, where an element is not
@@ -321,7 +397,6 @@ fn try_vertex_move(
     exact: &[Option<AnalyticSurface>],
     floor: f64,
 ) -> Result<bool, MeshError> {
-    use mitcad_fea::mesh::TET10_EDGES;
     let shape = |mesh: &VolumeMesh, e: usize| {
         let element = &mesh.elements[e];
         crate::optimize::form(&[0, 1, 2, 3].map(|k| mesh.nodes[element[k]])).least()
@@ -333,6 +408,15 @@ fn try_vertex_move(
         mesh.nodes[node] = from;
         return Ok(false);
     }
+    // The elements nearly flat before the move do not hold it up: the finish
+    // straightens them ([`place`]).
+    mesh.nodes[node] = from;
+    let flat_before: Vec<usize> = around
+        .iter()
+        .copied()
+        .filter(|&e| nearly_flat(mesh, e))
+        .collect();
+    mesh.nodes[node] = to;
     let surface = |f: u32| exact.get(f as usize).copied().flatten();
     let plane = |s: &AnalyticSurface| matches!(s, AnalyticSurface::Plane { .. });
     // The place next to `p` on the curved surface or curve of the boundary
@@ -392,7 +476,7 @@ fn try_vertex_move(
     }
     let valid = |mesh: &VolumeMesh| -> Result<bool, MeshError> {
         for &e in around {
-            if !element_valid(mesh, e)? {
+            if !positive(mesh, e)? || (!flat_before.contains(&e) && nearly_flat(mesh, e)) {
                 return Ok(false);
             }
         }
@@ -464,5 +548,46 @@ mod tests {
         let mut thin = build(INNER + 0.02);
         assert_eq!(snap_vertices(&mut thin, &onto, SNAP_RATIO_FLOOR), Ok(1));
         assert!((0..4).all(|e| element_valid(&thin, e) == Ok(true)));
+    }
+
+    /// One element with straight edges but for the first, whose mid node lies
+    /// `reach` of the edge from corner 0.
+    fn one_moved(reach: f64) -> VolumeMesh {
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [0.0, 4.0, 0.0],
+            [0.0, 0.0, 4.0],
+        ];
+        let mut mesh = tet10(&corners, &[[0, 1, 2, 3]], &|_| Some(0));
+        let mid = mesh.elements[0][4];
+        mesh.nodes[mid] = [4.0 * reach, 0.0, 0.0];
+        mesh
+    }
+
+    /// The reported element (mitcad#6764): its Jacobian positive everywhere
+    /// but 0.0002 of the straight one's at a corner, which the volume mesher
+    /// kept. Its curved edge backs off half way, where the ratio is half way
+    /// to 1, and counts as straightened. One of 0.12 stays as it is.
+    #[test]
+    fn a_nearly_flat_element_has_its_edge_backed_off() {
+        let surfaces = [FaceSurface::Other];
+        // The ratio at the corner is 4 reach - 1.
+        let reach = |ratio: f64| (1.0 + ratio) / 4.0;
+        let mut mesh = one_moved(reach(2e-4));
+        assert_eq!(positive(&mesh, 0), Ok(true));
+        assert_eq!(element_valid(&mesh, 0), Ok(false));
+        let mid = mesh.elements[0][4];
+        assert_eq!(place(&mut mesh, &surfaces, None), Ok((1, 0)));
+        assert_eq!(element_valid(&mesh, 0), Ok(true));
+        let points = mesh.elements[0].map(|n| mesh.nodes[n]);
+        let ratio = smallest_jacobian_ratio(&points, f64::INFINITY);
+        assert!((ratio - 0.5001).abs() < 1e-9, "{ratio}");
+        assert!((mesh.nodes[mid][0] - 1.5001).abs() < 1e-3);
+
+        let sound = one_moved(reach(0.12));
+        let mut same = sound.clone();
+        assert_eq!(place(&mut same, &surfaces, None), Ok((0, 0)));
+        assert_eq!(same, sound);
     }
 }

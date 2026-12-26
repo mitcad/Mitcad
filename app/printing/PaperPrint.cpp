@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "PaperPrint.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -771,7 +772,7 @@ bool askPrinter(QPrinter& printer, QWidget* parent, int pages) {
     }
     printer.setPrinterName(testPrinter);
     qInfo().noquote() << QStringLiteral("Print dialog skipped (test): printing to printer %1 as job %2")
-                             .arg(printer.printerName(), printer.docName());
+                             .arg(printer.printerName(), logname::design(printer.docName()));
     return true;
   }
   QPrintDialog dialog(&printer, parent);

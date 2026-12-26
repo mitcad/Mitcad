@@ -136,6 +136,32 @@ fn a_layout_viewport_in_3d_becomes_a_base_view_of_the_bodies() {
     }
 }
 
+/// A layout viewport whose view target is off the origin (mitcad#6841)
+/// shows the model about its view center from that target: 120 by 80 about
+/// 40,20 from 300,-200.
+#[test]
+fn a_layout_viewport_with_a_view_target_shows_the_window_the_file_shows() {
+    let dir = unique_temp_dir("drafting-dwg-6841");
+    let path = dir.join("target.dwg");
+    let bytes = sample2d::drawing_with_view_target(Version::R2018, [300.0, -200.0, 0.0]);
+    std::fs::write(&path, bytes).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_import_dwg", "path": path.to_str().unwrap()}),
+    );
+    let drawing = doc.find_drawing("D1").unwrap();
+    let sheet = drawing.sheets.iter().find(|s| s.name == "Layout1").unwrap();
+    assert_eq!(sheet.views.len(), 1);
+    let (window, scale, _) = sheet.views[0]
+        .subject
+        .as_ref()
+        .and_then(|s| s.model_space())
+        .expect("a model space viewport");
+    assert_eq!((window.min, window.max), ([280.0, -220.0], [400.0, -140.0]));
+    assert_eq!(scale, 1.0);
+}
+
 #[test]
 fn a_file_that_is_no_drawing_adds_nothing() {
     let dir = unique_temp_dir("drafting-dwg-4752-refused");

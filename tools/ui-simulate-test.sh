@@ -4,13 +4,15 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp app/framework/Ribbon.cpp
 # check-all sources: core/model/src/simulation core/model/src/document/simulation.rs core/model-api/src/simulation.rs core/fea tools/cli
 # check-all sources: app/view/SimulationGlyphsOverlay.cpp core/model/src/document/simulation_glyphs.rs
+# check-all sources: app/MainWindowContextMenu.cpp
 # The Simulate workspace's Static tab (mitcad#1335, mitcad#5712, app/COMMANDS.md "The Simulate workspace"), the
 # input script tools/ui-scripts/simulate.mitcad-ui on a block with a
 # material that has its elastic values (tools/ui-scripts/simulate.json):
 # New Study; Fixed and Pressure on faces picked first; Check (the built-in
 # steel lacks Young's modulus); Study Material (Shop steel by default);
 # Check ready; Mesh Settings; Solve, the block meshed and solved
-# (mitcad#2630); Results; the Browser's Simulation Studies rows (a
+# (mitcad#2630); Results; the results' display in the view's context menu, the
+# report's pictures and their files (mitcad#6974); the Browser's Simulation Studies rows (a
 # load opened in its panel, a support deleted and back on Undo).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -49,4 +51,19 @@ echo "ok   the Simulate workspace's tabs are the study types"
 grep -qE '^Simulation solved Static1: 1 load case[(]s[)], solved$' "$UI_LOG" ||
   ui_fail "Solve did not mesh and solve the study"
 echo "ok   Solve meshes and solves"
+
+# The first view's files (mitcad#6974): its texts and color bar are drawings,
+# cropped to the picture; its values are a table under it in the report. The
+# second, the shape alone, has neither.
+view=$WORK/stress-view-1
+{ grep -q 'viewBox="0 0 1200 800"' "$view.svg" && grep -q '<text' "$view.svg" &&
+  grep -q 'linearGradient' "$view.svg" && grep -q '<path' "$view.svg"; } ||
+  ui_fail "the view's SVG lacks its size, its texts, its color bar or its lines"
+grep -q '<text' "$WORK/stress-view-2.svg" && grep -q 'linearGradient' "$WORK/stress-view-2.svg" &&
+  ui_fail "the shape alone has a color bar in its SVG"
+[ "$(head -c 5 "$view.pdf")" = '%PDF-' ] || ui_fail "the view's PDF is none"
+[ "$(grep -c '<th>Place</th><th>Value</th>' "$WORK/stress.html")" = 1 ] ||
+  ui_fail "the report does not have one value table under its pictures"
+grep -q '<td>Highest</td>' "$WORK/stress.html" || ui_fail "the value table lacks the highest value"
+echo "ok   a view's PDF and SVG, and the values under its picture"
 ui_finish "UI Simulate: the Simulate workspace"

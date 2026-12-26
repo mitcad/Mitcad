@@ -82,14 +82,12 @@ ui_command_walk() {
   dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   script=$dir/ui-scripts/command-walk.mitcad-ui
   trap 'ui_keep_log; exit 143' TERM
-  # A tick of 20 ms (mitcad#5989; it was 100 ms, a tenth of a second on each
-  # of the walk's thousands of waits and twice that on each command): the
-  # walk's closing still gives what it closed and each Esc its 100 ms
-  # (kWalkAfterCloseMs) and a command its 400 ms to show what it opens
-  # (kWalkSettleMs, app/framework/TestDriverWalk.cpp), at any tick; one that
-  # has reacted is closed after 150 ms once the log is quiet for 100 ms
-  # (kWalkShownMs, kWalkQuietMs; mitcad#5989).
-  export MITCAD_TEST_STEP_MS=20
+  # A tick of 10 ms (mitcad#7042; it was 100 ms, then 20 ms, mitcad#5989),
+  # not the default 50 ms: the walk waits for a tick several times at each of
+  # its hundreds of commands. How long it gives a command to show what it
+  # opens, and what it closed to go, is the same at any tick
+  # (app/framework/WalkSettle.hpp, TestDriverWalk.cpp).
+  export MITCAD_TEST_STEP_MS=10
   # No multisampling (mitcad#6235): the walk looks at no pixel of the view,
   # and its 400 frames at four samples on the software renderer took 42 of
   # the part model's 97 s. By the preference (Display, Anti-aliasing), not

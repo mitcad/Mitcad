@@ -445,7 +445,7 @@ impl DocState {
                     entry.name
                 ));
             }
-            needed.extend(entry.def.references().features);
+            needed.extend(entry.def.info().references().features);
             moving.push(entry.uid);
         }
         let mut state = self.clone();

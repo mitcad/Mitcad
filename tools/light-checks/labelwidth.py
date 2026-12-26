@@ -431,6 +431,19 @@ def load_scan(root):
     return module
 
 
+SCANNED = {}
+
+
+def scanned(root):
+    """(the layout's command ids, the names command-labels.py finds of them
+    in app/ less its tests), read once a run."""
+    if root not in SCANNED:
+        scan = load_scan(root)
+        ids = scan.layout_ids(os.path.join(root, LAYOUT))
+        SCANNED[root] = ids, scan.scan([os.path.join(root, "app")], [os.path.join(root, "app", "tests")], ids)
+    return SCANNED[root]
+
+
 def ribbon_labels(root):
     """Every text the label test measures, one Label per catalogue key."""
     for name in (LAYOUT, TEST, LABELS, SCAN):
@@ -463,9 +476,7 @@ def ribbon_labels(root):
         argument = match.group(4).strip()
         key = (unescape(match.group(2)), unescape(match.group(3)), "")
         texts[unescape(match.group(1))] = (key, bool(argument), line)
-    scan = load_scan(root)
-    ids = scan.layout_ids(os.path.join(root, LAYOUT))
-    listed = scan.scan([os.path.join(root, "app")], [os.path.join(root, "app", "tests")], ids)
+    ids, listed = scanned(root)
 
     def command_key(command):
         """shortLabelOf's order: its own short label, the test's RibbonLabel

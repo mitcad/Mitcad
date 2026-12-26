@@ -5,8 +5,8 @@ Part of the [import documents](../README.md#documents).
 mitcad#60. The code is not in this crate: [core/ipt](../../ipt/README.md)
 reads the file (compound file, property sets, segment database, the B-rep
 record, the definitions segment) and decodes the part's design into this
-crate's dump IR (`mitcad_ipt::design`); `core/ffi/src/ipt_import.rs` runs
-the import and `core/ffi/src/ipt_history.rs` gives the bodies of the ASM
+crate's dump IR (`mitcad_ipt::design`); `core/ffi-imports/src/ipt_import.rs` runs
+the import and `core/ffi-imports/src/ipt_history.rs` gives the bodies of the ASM
 history the B-rep record carries (`StoredGeometry`), state by state, as
 the `.f3d` import's `F3dGeometry` does for the `.smbh` blobs. Entry
 points: `mitcad-cli import-ipt part.ipt [--save part.mitcad] [--report
@@ -28,7 +28,12 @@ FreeCAD documents; Cancel only).
   With `Options::validate` a definition that gives an item's state but
   leaves a body OCCT's checker finds invalid is not taken: the item takes
   the file's bodies (a cut checked only near its change made a part's
-  body invalid).
+  body invalid). Since mitcad#6465 this holds for every way a definition
+  is taken for a state: also for an item without a state of its own, one
+  taken with an extrusion's other profiles and one whose state holds
+  pending items' bodies too. Only the bodies the item made or changed are
+  asked, not those that were invalid before it. (An item whose state
+  cannot be rebuilt is still taken unchecked, and its note says so.)
   An item whose state the history does not hold, between states it does
   (a feature suppressed in the file, `StoredGeometry::item_without_result`),
   is skipped as one the file keeps no result for, as an `.f3d` item with

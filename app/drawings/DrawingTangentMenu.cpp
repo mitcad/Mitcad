@@ -14,6 +14,12 @@
 // of Auto, Linear or Aligned are placed, the right click offers Parallel
 // to Edge and Perpendicular to Edge (openDirectionMenu), whose edge is
 // clicked next.
+//
+// Since mitcad#6962 (GitHub mitcad/Mitcad#1964) Re-attach of a dimension has
+// both menus too, while it asks one of the two picks it measures between
+// (reattachAsksMeasured): the choice goes on as Re-attach's click or Type
+// does (takeReattachPick, chooseReattachDirection), its log lines start
+// with "Drawing Re-attach tool menu".
 #include "DrawingWorkspace.hpp"
 #include "framework/ModelMessages.hpp"
 
@@ -65,29 +71,77 @@ QString compactJson(const QJsonValue& value) {
 
 } // namespace
 
-bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint& global) {
-  if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") ||
-      m_tool->pick != SheetPick::Picks || m_tool->annotationType == nullptr || !isOpen() || m_host.modelBusy()) {
-    return false;
-  }
-  // Auto, Linear and Aligned; a radius or a diameter has nothing to choose.
-  const QString type = m_tool->annotationType(toolOptions());
-  if (type != QStringLiteral("dimension") && type != QStringLiteral("linear")) {
-    return false;
-  }
-  // While it takes a pick: before its picks are placed, or while the Auto's
-  // one pick is placed and may still get a second.
+QString DrawingWorkspace::toolMenuLog() const {
+  return m_reattach != 0 ? QStringLiteral("Drawing Re-attach tool menu") : QStringLiteral("Drawing tool menu");
+}
+
+std::function<bool()> DrawingWorkspace::toolMenuStands() const {
+  const QPair<int, int> asked(m_reattach, m_reattachIndex);
+  const DrawingToolDef* const tool = m_tool; // none for Re-attach
   const bool placing = m_sheetView->isPlacing();
-  if (placing && !picksWhilePlacing()) {
+  return [this, asked, tool, placing] {
+    return isOpen() && m_tool == tool && QPair<int, int>(m_reattach, m_reattachIndex) == asked &&
+           (tool != nullptr || asked.first != 0) && m_sheetView->isPlacing() == placing;
+  };
+}
+
+void DrawingWorkspace::showToolMenu(const QList<ToolMenuEntry>& choices, const QPoint& global) {
+  QMenu menu(this);
+  QStringList entries;
+  const auto add = [this, &menu, &entries](const QString& text, bool enabled, const std::function<void()>& act) {
+    // After the menu: the choice runs with the menu closed.
+    QAction* action = menu.addAction(text, this, [this, act] { afterEvent(act); });
+    action->setEnabled(enabled);
+    entries << (enabled ? text : QStringLiteral("%1 (disabled)").arg(text));
+  };
+  for (const ToolMenuEntry& choice : choices) {
+    add(choice.text, choice.enabled, choice.choose);
+  }
+  menu.addSeparator();
+  // The Esc of the tool or of Re-attach.
+  add(tr("Cancel"), true, [this] { escape(); });
+  qDebug().noquote() << QStringLiteral("%1: %2").arg(toolMenuLog(), entries.join(QStringLiteral(" | ")));
+  execMenu(&menu, global);
+}
+
+bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint& global) {
+  if (!isOpen() || m_host.modelBusy()) {
     return false;
   }
-  // Not for the edge that sets a dimension's direction (mitcad#5674): a
-  // straight edge, never a round's point.
-  if (m_toolPicks.size() == 2 && byEdge(toolOptions().value(QStringLiteral("type")))) {
-    return false;
+  // The view the pick is on, and the pick made already (null: none).
+  int on = 0;
+  QJsonValue made;
+  if (m_reattach != 0) {
+    // Re-attach (mitcad#6962), where its click may pick too.
+    if (!reattachAsksMeasured() || !reattachTakesView(view)) {
+      return false;
+    }
+    on = view;
+    made = view == m_reattachView ? reattachOther() : QJsonValue();
+  } else {
+    if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || m_tool->pick != SheetPick::Picks ||
+        m_tool->annotationType == nullptr) {
+      return false;
+    }
+    // Auto, Linear and Aligned; a radius or a diameter has nothing to choose.
+    const QString type = m_tool->annotationType(toolOptions());
+    if (type != QStringLiteral("dimension") && type != QStringLiteral("linear")) {
+      return false;
+    }
+    // While it takes a pick: before its picks are placed, or while the
+    // Auto's one pick is placed and may still get a second.
+    if (m_sheetView->isPlacing() && !picksWhilePlacing()) {
+      return false;
+    }
+    // Not for the edge that sets a dimension's direction (mitcad#5674): a
+    // straight edge, never a round's point.
+    if (m_toolPicks.size() == 2 && byEdge(toolOptions().value(QStringLiteral("type")))) {
+      return false;
+    }
+    // Every pick of one annotation is on the view of the first.
+    on = m_pickView != 0 ? m_pickView : view;
+    made = m_toolPicks.size() == 1 ? m_toolPicks.first() : QJsonValue();
   }
-  // Every pick of one annotation is on the view of the first.
-  const int on = m_pickView != 0 ? m_pickView : view;
   if (on <= 0) {
     return false;
   }
@@ -112,44 +166,37 @@ bool DrawingWorkspace::openTangentMenu(int view, const QPointF& at, const QPoint
   }
   // Near and Far against the other pick: the one picked already, not this
   // round itself.
-  const bool other = m_toolPicks.size() == 1 && m_toolPicks.first() != round;
+  const bool other = made.isObject() && made != round;
   const QString words = pickAnswerWords(answer);
+  const std::function<bool()> stands = toolMenuStands();
   // Shown once the right click's release is done: the menu's own event
   // loop does not run inside the sheet's mouse event.
-  afterEvent([this, on, at, global, other, words, placing] {
-    if (m_tool == nullptr || m_sheetView->isPlacing() != placing) {
+  afterEvent([this, on, at, global, other, words, stands] {
+    if (!stands()) {
       return;
     }
-    QMenu menu(this);
-    QStringList entries;
-    const auto add = [this, &menu, &entries](const QString& text, bool enabled, std::function<void()> act) {
-      QAction* action = menu.addAction(text, this, std::move(act));
-      action->setEnabled(enabled);
-      entries << (enabled ? text : QStringLiteral("%1 (disabled)").arg(text));
-    };
-    const auto choose = [this, on, at, placing](const QString& side) {
-      return [this, side, on, at, placing] {
-        // After the menu: the pick asked with the menu closed.
-        afterEvent([this, side, on, at, placing] { chooseTangent(side, on, at, placing); });
+    const auto choose = [this, on, at, stands](const QString& side) {
+      return [this, side, on, at, stands] {
+        if (stands()) {
+          chooseTangent(side, on, at);
+        }
       };
     };
-    add(tr("Center"), true, choose(QStringLiteral("center")));
-    add(tr("Tangent Near"), other, choose(QStringLiteral("near")));
-    add(tr("Tangent Far"), other, choose(QStringLiteral("far")));
-    menu.addSeparator();
-    add(tr("Cancel"), true, [this] { afterEvent([this] { escape(); }); });
-    qDebug().noquote() << QStringLiteral("Drawing tool menu over %1")
-                              .arg(words.isEmpty() ? tr("Item of the view") : words);
-    qDebug().noquote() << QStringLiteral("Drawing tool menu: %1").arg(entries.join(QStringLiteral(" | ")));
-    execMenu(&menu, global);
+    qDebug().noquote() << QStringLiteral("%1 over %2").arg(toolMenuLog(),
+                                                           words.isEmpty() ? tr("Item of the view") : words);
+    showToolMenu({{tr("Center"), true, choose(QStringLiteral("center"))},
+                  {tr("Tangent Near"), other, choose(QStringLiteral("near"))},
+                  {tr("Tangent Far"), other, choose(QStringLiteral("far"))}},
+                 global);
   });
   return true;
 }
 
-void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at, bool placing) {
-  // The tool, its picks and the sheet as they were when the menu opened.
-  if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || !isOpen() ||
-      m_sheetView->isPlacing() != placing || (placing && !picksWhilePlacing())) {
+void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at) {
+  // The tool or Re-attach, its picks and the sheet are as they were when
+  // the menu opened (toolMenuStands).
+  const bool placing = m_sheetView->isPlacing();
+  if (placing && !picksWhilePlacing()) {
     return;
   }
   QJsonObject query{{QStringLiteral("query"), QStringLiteral("drawing_pick")},
@@ -160,18 +207,26 @@ void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at, 
                     {QStringLiteral("tangent"), side},
                     {QStringLiteral("outline"), true}};
   // Its type and its first pick (`from`, `from_edge`), as a click's.
-  addWanted(query, toolOptions());
+  if (m_reattach != 0) {
+    reattachWanted(query);
+    if (side != QStringLiteral("center")) {
+      addReattachFrom(query);
+    }
+  } else {
+    addWanted(query, toolOptions());
+  }
   QJsonObject answer;
   try {
     answer = readModel().queryObject(query);
   } catch (const std::exception& e) {
-    qDebug().noquote() << QStringLiteral("Drawing tool menu refused: %1").arg(e.what());
+    qDebug().noquote() << QStringLiteral("%1 refused: %2").arg(toolMenuLog(), QString::fromUtf8(e.what()));
     setStatus(mitcad::modelMessage(e.what()), true);
     return;
   }
   const QJsonValue pick = answer.value(QStringLiteral("pick"));
-  qDebug().noquote() << QStringLiteral("Drawing tool menu chose %1: %2")
-                            .arg(side, pick.isObject() ? pickAnswerWords(answer) : QStringLiteral("nothing"));
+  qDebug().noquote() << QStringLiteral("%1 chose %2: %3")
+                            .arg(toolMenuLog(), side,
+                                 pick.isObject() ? pickAnswerWords(answer) : QStringLiteral("nothing"));
   if (!pick.isObject()) {
     return;
   }
@@ -185,9 +240,16 @@ void DrawingWorkspace::chooseTangent(const QString& side, int view, QPointF at, 
     placePicks();
     return;
   }
-  // As the click's pick (pickRequested): the hover's question gives way.
+  // As the click's pick (pickRequested, reattachPick): the hover's question
+  // gives way.
   m_hoverTimer->stop();
   m_hoverView = -1;
+  if (m_reattach != 0) {
+    m_sheetView->setHoverMarks(QJsonArray());
+    m_sheetView->setHoverWords(QString());
+    takeReattachPick(answer, view);
+    return;
+  }
   takePick(answer, view, at);
 }
 
@@ -302,51 +364,63 @@ void DrawingWorkspace::replaceFirstPick(const QJsonObject& answer) {
                             .arg(pickAnswerWords(answer), compactJson(answer.value(QStringLiteral("pick"))));
 }
 
-bool DrawingWorkspace::openDirectionMenu(int /*view*/, const QPointF& /*at*/, const QPoint& global) {
-  if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || m_tool->pick != SheetPick::Picks ||
-      !isOpen() || m_host.modelBusy()) {
+bool DrawingWorkspace::openDirectionMenu(int view, const QPointF& /*at*/, const QPoint& global) {
+  if (!isOpen() || m_host.modelBusy()) {
     return false;
   }
+  QString type;
+  if (m_reattach != 0) {
+    // Re-attach places nothing (mitcad#6962): while it asks a pick it
+    // measures from or to, on the view its picks are on.
+    if (!reattachAsksMeasured() || view != m_reattachView) {
+      return false;
+    }
+    type = m_reattachChoice;
+  } else {
+    if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || m_tool->pick != SheetPick::Picks) {
+      return false;
+    }
+    // Both measured picks placed, on a view (the edge is the view's), no
+    // direction chosen yet.
+    if (!m_sheetView->isPlacing() || m_toolPicks.size() != 2 || !m_placingAlong.isEmpty() || m_pickSheet ||
+        m_pickView <= 0) {
+      return false;
+    }
+    type = optionValue(*m_tool, m_options.value(m_tool->id), QStringLiteral("type"));
+  }
   // Auto, Linear and Aligned: a distance between two picks.
-  const QString type = optionValue(*m_tool, m_options.value(m_tool->id), QStringLiteral("type"));
   if (type != QStringLiteral("auto") && type != QStringLiteral("linear") && type != QStringLiteral("aligned")) {
     return false;
   }
-  // Both measured picks placed, on a view (the edge is the view's), no
-  // direction chosen yet.
-  if (!m_sheetView->isPlacing() || m_toolPicks.size() != 2 || !m_placingAlong.isEmpty() || m_pickSheet ||
-      m_pickView <= 0) {
-    return false;
-  }
+  const std::function<bool()> stands = toolMenuStands();
   // Shown once the right click's release is done, as the tangent menu.
-  afterEvent([this, global] {
-    if (m_tool == nullptr || !m_sheetView->isPlacing() || m_toolPicks.size() != 2) {
+  afterEvent([this, global, stands] {
+    if (!stands()) {
       return;
     }
-    QMenu menu(this);
-    QStringList entries;
-    const auto add = [this, &menu, &entries](const QString& text, std::function<void()> act) {
-      menu.addAction(text, this, std::move(act));
-      entries << text;
-    };
-    const auto choose = [this](const QString& along) {
-      return [this, along] {
-        // After the menu: the sheet's picking again with the menu closed.
-        afterEvent([this, along] { chooseDirection(along); });
+    const auto choose = [this, stands](const QString& along) {
+      return [this, along, stands] {
+        if (stands()) {
+          chooseDirection(along);
+        }
       };
     };
-    add(tr("Parallel to Edge"), choose(QStringLiteral("parallel_to_edge")));
-    add(tr("Perpendicular to Edge"), choose(QStringLiteral("perpendicular_to_edge")));
-    menu.addSeparator();
-    add(tr("Cancel"), [this] { afterEvent([this] { escape(); }); });
-    qDebug().noquote() << QStringLiteral("Drawing tool menu while placing %1 picks").arg(m_toolPicks.size());
-    qDebug().noquote() << QStringLiteral("Drawing tool menu: %1").arg(entries.join(QStringLiteral(" | ")));
-    execMenu(&menu, global);
+    qDebug().noquote() << (m_reattach != 0
+                               ? QStringLiteral("%1 while pick %2 is asked").arg(toolMenuLog()).arg(m_reattachIndex + 1)
+                               : QStringLiteral("%1 while placing %2 picks").arg(toolMenuLog()).arg(m_toolPicks.size()));
+    showToolMenu({{tr("Parallel to Edge"), true, choose(QStringLiteral("parallel_to_edge"))},
+                  {tr("Perpendicular to Edge"), true, choose(QStringLiteral("perpendicular_to_edge"))}},
+                 global);
   });
   return true;
 }
 
 void DrawingWorkspace::chooseDirection(const QString& along) {
+  if (m_reattach != 0) {
+    qDebug().noquote() << QStringLiteral("%1 chose %2").arg(toolMenuLog(), along);
+    chooseReattachDirection(along);
+    return;
+  }
   // The tool and its two picks as they were when the menu opened.
   if (m_tool == nullptr || m_tool->id != QStringLiteral("drawing.dimension") || !isOpen() ||
       !m_sheetView->isPlacing() || m_toolPicks.size() != 2) {

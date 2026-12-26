@@ -151,8 +151,9 @@
 # body should come within the file's two faces per arc of both roundings.
 # The file has two faces per arc where the replay's joined rounding has
 # one, so the bodies may then have fewer faces than the file's. The row
-# keeps 15 faces (the 13 and the margin of 2 the row kept over the 29).
-face difference: 15
+# kept 15 faces (the 13 and the margin of 2 the row kept over the 29)
+# until the reports of 23.12.2026 of both check machines gave 1.
+face difference: 1
 surface deviation: 0.005
 parametric: #30,#31,#34,#35,#36
 check time: 36

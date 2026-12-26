@@ -11,7 +11,8 @@
 //! written and is listed as missing; a value that would refer back to
 //! itself is refused when it is set, and one that does so anyway (an
 //! older file) stays as written where it closes the circle. A parameter
-//! renamed takes its references in properties along, as in drawings.
+//! renamed takes its references in properties along, as in drawings, and
+//! copied properties refer to the parameters of the copy (mitcad#6735).
 //!
 //! A parameter's number filled in is grouped by three when the design's
 //! Thousands separator is on, as the other numbers of property values are
@@ -29,16 +30,21 @@
 //! them, wherever the text is shown. A text without either keeps the
 //! automatic texts above; drawings' own texts never take them.
 
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+
 use super::physical_decimals::ValueStyle;
 use super::{DocState, Document, ModelError, invalid};
 use crate::drawing::DecimalSeparator;
 use crate::drawing::parameter_text;
 use crate::drawing::template_def;
 use crate::expr::{DEFAULT_DECIMALS, Dims};
+use crate::ids::OccurrenceUid;
 use crate::kernel::Kernel;
+use crate::parameters::ParamId;
 use crate::properties::{
-    BaseType, COMPUTED_SET, DisplayUnit, Property, PropertyOwner, PropertyValue, fixed_decimals,
-    parameter_reference, same_name, takes_own_decimals,
+    BaseType, COMPUTED_SET, DisplayUnit, Property, PropertyGroup, PropertyOwner, PropertyValue,
+    fixed_decimals, parameter_reference, same_name, takes_own_decimals,
 };
 
 /// A referring value filled in: its text and the names in its braces
@@ -514,23 +520,78 @@ impl DocState {
     /// to `new` (as drawings' texts follow a rename, mitcad#2483).
     pub(super) fn rename_parameter_in_properties(&mut self, old: &str, new: &str) {
         for sets in self.properties.owners.values_mut() {
-            let uses = sets.iter().any(|g| {
-                g.properties.iter().any(|p| {
-                    matches!(&p.value, PropertyValue::Text(t)
-                        if parameter_text::rename_references(t, old, new).is_some())
-                })
+            change_texts(sets, &|text| {
+                parameter_text::rename_references(text, old, new)
             });
-            if !uses {
+        }
+    }
+
+    /// The parameters that the properties of the owners `copied` picks
+    /// refer to: what a copy of them needs (mitcad#6735).
+    pub(super) fn parameters_in_properties(
+        &self,
+        copied: &dyn Fn(PropertyOwner) -> bool,
+    ) -> BTreeSet<ParamId> {
+        let mut found = BTreeSet::new();
+        for (owner, sets) in &self.properties.owners {
+            if !copied(*owner) {
                 continue;
             }
-            for group in std::sync::Arc::make_mut(sets).iter_mut() {
-                for property in &mut group.properties {
-                    if let PropertyValue::Text(text) = &property.value
-                        && let Some(renamed) = parameter_text::rename_references(text, old, new)
-                    {
-                        property.value = PropertyValue::Text(renamed);
-                    }
+            for property in sets.iter().flat_map(|group| &group.properties) {
+                if let PropertyValue::Text(text) = &property.value {
+                    let names = parameter_text::references(text);
+                    found.extend(names.iter().filter_map(|name| self.parameters.find(name)));
                 }
+            }
+        }
+        found
+    }
+
+    /// The properties of `occurrences`, which place a copy of the component
+    /// they placed in `source` (Make Unique, mitcad#6735), refer to the
+    /// copy's parameters from now on: `copies` has those of `source`, each
+    /// with its copy.
+    pub(super) fn follow_copied_parameters(
+        &mut self,
+        source: &DocState,
+        occurrences: &BTreeSet<OccurrenceUid>,
+        copies: &HashMap<ParamId, ParamId>,
+    ) {
+        let parameters = &self.parameters;
+        for occurrence in occurrences {
+            let owner = PropertyOwner::Occurrence(*occurrence);
+            if let Some(sets) = self.properties.owners.get_mut(&owner) {
+                change_texts(sets, &|text| {
+                    parameter_text::map_references(text, &mut |name| {
+                        let id = source.parameters.find(name)?;
+                        let copy = copies.get(&id).filter(|copy| **copy != id)?;
+                        Some(parameters.name(*copy))
+                    })
+                });
+            }
+        }
+    }
+}
+
+/// The texts among the values of an owner's properties made what `change`
+/// gives for them, where it gives one; sets without such a text stay
+/// shared.
+fn change_texts(sets: &mut Arc<Vec<PropertyGroup>>, change: &dyn Fn(&str) -> Option<String>) {
+    let changed = |property: &Property| match &property.value {
+        PropertyValue::Text(text) => change(text),
+        _ => None,
+    };
+    let any = sets
+        .iter()
+        .flat_map(|group| &group.properties)
+        .any(|property| changed(property).is_some());
+    if !any {
+        return;
+    }
+    for group in Arc::make_mut(sets) {
+        for property in &mut group.properties {
+            if let Some(text) = changed(property) {
+                property.value = PropertyValue::Text(text);
             }
         }
     }

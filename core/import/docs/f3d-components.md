@@ -1268,7 +1268,7 @@ its placements) only at another version than the one the derive names
 (`Found::note`); it marks such a derive's source in the dump
 (`_f3d.found_other_version`, `mark_sources_of_other_versions` in
 `core/import-replay/src/derive.rs`, called from
-`core/ffi/src/f3d_import.rs`). A marked derive whose derive of the bodies
+`core/ffi-imports/src/f3d_import.rs`). A marked derive whose derive of the bodies
 at hand is not the file's state comes in as a base feature of the bodies
 the file stores for it (parametric, read), as a derive whose documents are
 not found or are found only at another version does
@@ -4007,7 +4007,9 @@ is (`unplaced`):
 **The side's own component's history.** The decoder looked a side up in
 the histories that `Timeline::links` ties to components, each at the
 item's point of the timeline. A blob is tied to a component only where no
-other blob holds as many of that component's operations. The operation
+other blob holds as many of that component's operations (since mitcad#6465
+no other blob still without a component: the rule is the import's own,
+`link_by_items`, which settles the blobs one after another). The operation
 numbers count per component, so the main body's long history also holds
 the few numbers of a component of two or three items, and that
 component's blob may stay unlinked. Its faces were then never looked

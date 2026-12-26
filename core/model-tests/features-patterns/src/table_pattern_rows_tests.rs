@@ -21,11 +21,11 @@ fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
     doc.add_feature(&def(value), None).unwrap().uid
 }
 
-fn status(doc: &Document<MockKernel>, uid: FeatureUid) -> FeatureStatus {
+pub(crate) fn status(doc: &Document<MockKernel>, uid: FeatureUid) -> FeatureStatus {
     doc.status(uid).cloned().expect("recomputed")
 }
 
-fn command(doc: &mut Document<MockKernel>, command: Value) {
+pub(crate) fn command(doc: &mut Document<MockKernel>, command: Value) {
     doc.command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
 }
@@ -40,7 +40,7 @@ fn faces(doc: &Document<MockKernel>) -> Vec<FaceName> {
 }
 
 /// The copy of `face` that row `row` of the pattern makes.
-fn copy(pattern: FeatureUid, row: u32, face: FaceName) -> FaceName {
+pub(crate) fn copy(pattern: FeatureUid, row: u32, face: FaceName) -> FaceName {
     Instance {
         feature: pattern,
         index: row,
@@ -51,7 +51,7 @@ fn copy(pattern: FeatureUid, row: u32, face: FaceName) -> FaceName {
 
 /// The table Compartments: places and sizes in mm, and `Scoop` in a
 /// column of `scoop_unit` (`""` for 0 and 1, `"Text"` for true and false).
-fn compartments(scoop_unit: &str, rows: Value) -> Table {
+pub(crate) fn compartments(scoop_unit: &str, rows: Value) -> Table {
     serde_json::from_value(json!({
         "name": "Compartments",
         "columns": [
@@ -64,7 +64,7 @@ fn compartments(scoop_unit: &str, rows: Value) -> Table {
 }
 
 /// Three compartments, the second without a scoop.
-fn three() -> Value {
+pub(crate) fn three() -> Value {
     json!([
         [100, 50, 60, 40, 1],
         [200, 50, 40, 40, 0],
@@ -79,7 +79,7 @@ fn three() -> Value {
 /// (Sketch3 F5, cut 15 mm by Extrude3 F6) suppressed when
 /// `not(Has_scoop)`; the table Compartments and TablePattern1 (F7) of the
 /// pocket and the scoop over its rows. Returns the scoop and the pattern.
-fn tray(table: Table) -> (Document<MockKernel>, FeatureUid, FeatureUid) {
+pub(crate) fn tray(table: Table) -> (Document<MockKernel>, FeatureUid, FeatureUid) {
     let mut doc = Document::new(MockKernel::default());
     let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
     let region = doc
@@ -126,7 +126,11 @@ fn tray(table: Table) -> (Document<MockKernel>, FeatureUid, FeatureUid) {
 }
 
 /// The rows whose copies have a scoop, of rows 1 to 3.
-fn scooped(doc: &Document<MockKernel>, scoop: FeatureUid, pattern: FeatureUid) -> Vec<u32> {
+pub(crate) fn scooped(
+    doc: &Document<MockKernel>,
+    scoop: FeatureUid,
+    pattern: FeatureUid,
+) -> Vec<u32> {
     let wall = side(scoop, 1, 0);
     let tray = faces(doc);
     (1..=3)
@@ -135,7 +139,7 @@ fn scooped(doc: &Document<MockKernel>, scoop: FeatureUid, pattern: FeatureUid) -
 }
 
 /// Every row's pocket is there (the pocket is Extrude2, F4).
-fn assert_pockets(doc: &Document<MockKernel>, pattern: FeatureUid) {
+pub(crate) fn assert_pockets(doc: &Document<MockKernel>, pattern: FeatureUid) {
     let pocket: FeatureUid = "F4".parse().unwrap();
     let wall = side(pocket, 1, 0);
     let tray = faces(doc);

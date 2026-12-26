@@ -42,6 +42,7 @@
 #include "commands/GuideSections.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandPanel.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
 #include "framework/Language.hpp"
@@ -158,9 +159,11 @@ void MainWindow::addGuideButton(CommandPanel& panel, const CommandDef& def) {
 // opens Preferences on the page holding them, the setting shown
 // (PreferenceLinks::open, "Preference link <id> opened"); the card and its
 // values stay. Logged as "Panel <command> settings button: <id>" when made
-// and "Panel <command> settings at x,y".
+// and "Panel <command> settings at x,y". Project on a drawing sketch has
+// none: it does not show its box for the next sketch on a face
+// (mitcad#6815).
 void MainWindow::addSettingsButton(CommandPanel& panel, const CommandDef& def) {
-  const QString id = settingsLinkOf(def);
+  const QString id = settingsLinkOf(def, m_session ? &m_session->state() : nullptr);
   PreferenceLinkButton* button = PreferenceLinkButton::create(id, &panel);
   if (button == nullptr) {
     return; // no settings in Preferences
@@ -256,6 +259,9 @@ void MainWindow::syncSelectionCardSettingsButton(bool shown) {
 }
 
 void MainWindow::logSelectionCardTitleRow() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_idleInfo == nullptr || !m_idleInfo->isVisible() || m_selectionCardSettings == nullptr ||
       !m_selectionCardSettings->isVisible()) {
     return;

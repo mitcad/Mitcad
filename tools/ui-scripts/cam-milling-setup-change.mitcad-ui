@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# A milling operation's Setup changed in its panel (mitcad#6642,
+# app/COMMANDS.md "A milling operation's Setup changed in its panel"), the
+# input script of tools/ui-cam-milling-setup-change-test.sh (Linux), on
+# tools/ui-scripts/cam-milling-setup-change.json (a board with a roundover;
+# Setup 1 on a router with the flat end mill 1 and the roundover bit 2,
+# Setup 2 on a router whose same cutters are 11 and 12; Contour 1 and
+# Router Edge 1 in Setup 1):
+#
+#   1. Contour 1 edited: Setup 2 chosen, Tool shows 11; another Bottom, OK:
+#      it is in Setup 2 with tool 11 and that Bottom, one undo step; Undo:
+#      in Setup 1 as it was;
+#   2. Router Edge 1 edited: Setup 2 chosen, Tool goes back to the Router
+#      Edge's bit; a Step Down, OK: it is in Setup 2 with bit 12 and that
+#      Step Down, one undo step; opened again it shows bit 12; Undo: in
+#      Setup 1 as it was.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.name' '^Contour 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.name' '^Router Edge 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.tool' '^2$'
+capture-undo-depth start
+
+# 1. The contour into Setup 2, with that machine's end mill.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Contour 1 at '
+wait-log '^Editing CAM operation Contour 1 with Contour$'
+expect-choice-text setup '^Setup 1$'
+expect-choice-text tool '^1: 6 mm flat end mill$'
+qt-choice input_setup 'Setup 2'
+expect-choice-text setup '^Setup 2$'
+expect-choice-text tool '^11: 6 mm flat end mill$'
+type-in '^Panel Contour input bottom at ' '-2 mm'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Contour 1 in Setup 2$' 30
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"document"}' 'undo' '^Edit CAM Operation$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.name' '^Router Edge 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.name' '^Contour 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.tool' '^11$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.depths.bottom' '^-2( mm)?$'
+mark
+command edit.undo
+wait-log '^Browser CAM: Setup 1 \[Contour 1 '
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations' '^\[\]$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.name' '^Contour 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tool' '^1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.depths.bottom' '^-3( mm)?$'
+
+# 2. The Router Edge into Setup 2, with that machine's bit like its own.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Router Edge 1 at '
+wait-log '^Editing CAM operation Router Edge 1 with Router Edge Milling$'
+expect-choice-text setup '^Setup 1$'
+expect-choice-text tool '^2: Roundover bit$'
+qt-choice input_setup 'Setup 2'
+expect-choice-text setup '^Setup 2$'
+expect-choice-text tool '^The Router Edge.s bit$'
+type-in '^Panel Router Edge Milling input step_down at ' '3 mm'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Router Edge 1 in Setup 2$' 30
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1' '^null$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.name' '^Router Edge 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.tool' '^12$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.depths.step_down' '^3( mm)?$'
+# Opened again from Setup 2's row: the bit it took.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2/Router Edge 1 at '
+wait-log '^Editing CAM operation Router Edge 1 with Router Edge Milling$'
+expect-choice-text setup '^Setup 2$'
+expect-choice-text tool '^12: Roundover bit$'
+button '.*' commandCancel
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Browser CAM: Setup 1 \[Contour 1 [^]]*Router Edge 1 '
+wait-idle
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations' '^\[\]$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.name' '^Router Edge 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.tool' '^2$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.depths.step_down' '^null$'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused'

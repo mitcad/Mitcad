@@ -133,6 +133,7 @@ void storeUnchanged() {
   setTimelinePresentation(timelinePresentation());
   setHistoryRowSpacing(historyRowSpacing());
   setSketchStepsPlace(sketchStepsPlace());
+  setTimelineDragOut(timelineDragOut());
   for (const KindNaming which : {KindNaming::Joints, KindNaming::MotionLinks}) {
     setNamesByType(which, namesByType(which));
     setNamesFollowType(which, namesFollowType(which));
@@ -143,10 +144,14 @@ void storeUnchanged() {
 // none of them is stored while it is unchanged.
 void storePutBack() {
   using namespace mitcad;
-  saveMessageBandTime(MessageBandTime::Long);
-  saveMessageBandTime(MessageBandTime::Standard);
-  sketch::storeProjectBodyReferencesAsConstruction(true);
-  sketch::storeProjectBodyReferencesAsConstruction(false);
+  // The application's own defaults, read before they are changed: one that
+  // is changed there without its row is stored here and differs from it.
+  const MessageBandTime time = savedMessageBandTime();
+  saveMessageBandTime(time == MessageBandTime::Long ? MessageBandTime::Standard : MessageBandTime::Long);
+  saveMessageBandTime(time);
+  const bool references = sketch::projectBodyReferencesAsConstruction();
+  sketch::storeProjectBodyReferencesAsConstruction(!references);
+  sketch::storeProjectBodyReferencesAsConstruction(references);
   NavigationBarPins pins = NavigationBarPins::load({});
   pins.pin(QStringLiteral("inspect.measure"));
   pins.unpin(QStringLiteral("inspect.measure"));

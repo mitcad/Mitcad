@@ -14,7 +14,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFormLayout>
@@ -46,6 +45,8 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "framework/Diagnostics.hpp"
+#include "framework/Dialogs.hpp"
 #include "framework/FitToScreen.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
@@ -55,6 +56,7 @@
 #include "framework/UiSizes.hpp"
 
 #include "../platform/MacDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::report {
 namespace {
@@ -93,6 +95,9 @@ QRect checkBoxRect(const QGroupBox* box) {
 } // namespace
 
 void logPlace(const QString& what, const QWidget* widget, const QRect& rect) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QPoint global = widget->mapToGlobal(rect.center());
   QPoint at = global;
   for (QWidget* top : QApplication::topLevelWidgets()) {
@@ -157,6 +162,9 @@ QPoint ScreenshotView::toImage(const QPoint& point) const {
 }
 
 void ScreenshotView::logPlace(const QString& name) const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QRect shown = shownRect();
   report::logPlace(QStringLiteral("%1 image").arg(name), this, shown);
   qDebug().noquote() << QStringLiteral("%1 image size %2 %3").arg(name).arg(shown.width()).arg(shown.height());
@@ -1563,7 +1571,7 @@ Feedback FeedbackDialog::feedback() const {
   return feedback;
 }
 
-void FeedbackDialog::pickFiles() { addFiles(QFileDialog::getOpenFileNames(this, tr("Add Files to the Report"))); }
+void FeedbackDialog::pickFiles() { addFiles(dialogOpenFileNames(this, tr("Add Files to the Report"))); }
 
 void FeedbackDialog::addFiles(const QStringList& picked) {
   for (const QString& file : picked) {
@@ -2281,7 +2289,7 @@ void ReportPreviewDialog::logContent() const {
   if (m_designBox != nullptr) {
     if (m_design.error.isEmpty()) {
       qInfo().noquote() << QStringLiteral("Report section design: %1, %2 bytes%3")
-                               .arg(QFileInfo(m_design.path).fileName())
+                               .arg(logname::file(QFileInfo(m_design.path).fileName()))
                                .arg(m_design.size)
                                .arg(m_design.size > sizeLimit() ? QStringLiteral(", over the attachment limit")
                                                                  : QString());

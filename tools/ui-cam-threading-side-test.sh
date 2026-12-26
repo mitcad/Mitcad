@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCamTurning.cpp core/model/src/cam/threading.rs
-# check-all sources: core/model/src/features/thread_table.rs core/model-api/src/threads.rs tools/cli
+# check-all sources: app/cam/MainWindowCamTurning.cpp core/model-cam/src/cam/threading.rs
+# check-all sources: core/model-leaves/src/features/thread_table.rs core/model-api/src/threads.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-threading-side.mitcad-ui tools/ui-scripts/cam-threading-side.json
 # Threading's Size follows its Side (mitcad#6312, app/COMMANDS.md "Turn
 # Threading from the thread table and the picked face"), the input script

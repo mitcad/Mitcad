@@ -128,3 +128,20 @@ mod sketch_symmetry_ellipse_point_6371_tests;
 // Perpendicular of a horizontal line and a fixed one parallel to it: the
 // Horizontal is named, and without it the line turns (mitcad#6365).
 mod sketch_perpendicular_fixed_6365_tests;
+
+// Points on control polygon segments and at their middles, and segments on
+// one line with a line or another segment (mitcad#6573, GitHub
+// mitcad/Mitcad#1920).
+mod sketch_polygon_segments_6573_tests;
+
+// Equal and an angle between the handles of a Fit Point Spline's two ends
+// kept when a line's end joins one of them (mitcad#6584).
+mod sketch_spline_handles_6584_tests;
+
+// An added constraint or dimension solves the sketch twice, its recompute
+// included (mitcad#6627).
+mod sketch_solves_counted_6627_tests;
+
+// A Fit Point Spline handle's tip as a point, and handles with lines,
+// circles and arcs (mitcad#6707, GitHub mitcad/Mitcad#1931).
+mod sketch_handle_tips_6707_tests;

@@ -21,7 +21,7 @@
 // Expected: one valid solid, of the volume the same body gives with the
 // disk's seam turned to +x (off the tangent lines, within 1e-5); a point
 // half the wall inside the arm's side on the seam, in the wall, is in the
-// solid, and one the wall and 1 mm inside, in the cavity, not. At 2 and 1 mm.
+// solid, and one the wall and 1 mm inside, in the cavity, not. At 2 mm.
 
 #include <cmath>
 #include <cstdio>
@@ -153,30 +153,29 @@ void check_seam_on_tangent_line(bool boss) {
   const TopoDS_Shape off_seam = body(false, boss);
   CHECK(port::valid(on_seam));
   CHECK(port::valid(off_seam));
-  for (const double wall : {2.0, 1.0}) {
-    const TopoDS_Shape result = shelled(on_seam, open_z, wall, what);
-    const TopoDS_Shape reference = shelled(off_seam, open_z, wall, "seam at +x");
-    CHECK(!result.IsNull());
-    CHECK(!reference.IsNull());
-    if (result.IsNull() || reference.IsNull()) {
-      continue;
-    }
-    CHECK(port::max_tolerance(result) <= 1e-3);
-    const double v = port::volume_of(result);
-    const double expected = port::volume_of(reference);
-    if (std::abs(v - expected) > 1e-5 * expected) {
-      std::fprintf(stderr, "%s %g: %.3f mm3, with the seam at +x %.3f\n", what, wall, v, expected);
-    }
-    CHECK(std::abs(v - expected) <= 1e-5 * expected);
-    // The middle of the arm's side on the seam, at z = 70, and points
-    // further in along its inward normal (kCos, kSin): in the wall, then
-    // in the cavity.
-    const gp_Pnt side(-24 * kCos, -41 - 24 * kSin, 70);
-    const gp_Pnt in_wall(side.X() + 0.5 * wall * kCos, side.Y() + 0.5 * wall * kSin, 70);
-    const gp_Pnt in_cavity(side.X() + (wall + 1) * kCos, side.Y() + (wall + 1) * kSin, 70);
-    CHECK(state_of(result, in_wall) == TopAbs_IN);
-    CHECK(state_of(result, in_cavity) == TopAbs_OUT);
+  const double wall = 2.0;
+  const TopoDS_Shape result = shelled(on_seam, open_z, wall, what);
+  const TopoDS_Shape reference = shelled(off_seam, open_z, wall, "seam at +x");
+  CHECK(!result.IsNull());
+  CHECK(!reference.IsNull());
+  if (result.IsNull() || reference.IsNull()) {
+    return;
   }
+  CHECK(port::max_tolerance(result) <= 1e-3);
+  const double v = port::volume_of(result);
+  const double expected = port::volume_of(reference);
+  if (std::abs(v - expected) > 1e-5 * expected) {
+    std::fprintf(stderr, "%s %g: %.3f mm3, with the seam at +x %.3f\n", what, wall, v, expected);
+  }
+  CHECK(std::abs(v - expected) <= 1e-5 * expected);
+  // The middle of the arm's side on the seam, at z = 70, and points
+  // further in along its inward normal (kCos, kSin): in the wall, then
+  // in the cavity.
+  const gp_Pnt side(-24 * kCos, -41 - 24 * kSin, 70);
+  const gp_Pnt in_wall(side.X() + 0.5 * wall * kCos, side.Y() + 0.5 * wall * kSin, 70);
+  const gp_Pnt in_cavity(side.X() + (wall + 1) * kCos, side.Y() + (wall + 1) * kSin, 70);
+  CHECK(state_of(result, in_wall) == TopAbs_IN);
+  CHECK(state_of(result, in_cavity) == TopAbs_OUT);
 }
 
 void test_seam_on_tangent_line_plain() {

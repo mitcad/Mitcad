@@ -171,6 +171,66 @@ pub fn designs_to_bring(source: &Path, target: &Path) -> Result<Vec<PathBuf>, Mo
     Ok(copies.map(|c| c.sources()).unwrap_or_default())
 }
 
+/// The designs of the project the design file `design` is in (without one:
+/// of its folder) that use it (mitcad#6695): a component links it, or a
+/// drawing shows it by its file. Sorted, the design itself left out. When
+/// it leaves the project, their links to it are not followed any more. Only
+/// reads; hidden folders and links in the file system are passed over, and
+/// a file that cannot be read uses nothing.
+pub fn designs_linking(design: &Path) -> Result<Vec<PathBuf>, ModelError> {
+    let design = absolute(&design.to_string_lossy(), None)?;
+    let Some(root) = design.parent().and_then(link_root) else {
+        return Ok(Vec::new());
+    };
+    let real_design = std::fs::canonicalize(&design).ok();
+    let is_design = |file: &Path| {
+        file == design
+            || real_design
+                .as_ref()
+                .is_some_and(|real| std::fs::canonicalize(file).is_ok_and(|f| &f == real))
+    };
+    let mut linking = Vec::new();
+    let mut folders = vec![root];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let file = entry.path();
+            if name.starts_with('.') || kind.is_symlink() {
+                continue;
+            }
+            if kind.is_dir() {
+                folders.push(file);
+                continue;
+            }
+            if !name.to_lowercase().ends_with(".mitcad") || is_design(&file) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            // A design without a link is not parsed ("link", "linked").
+            if !text.contains("\"link") {
+                continue;
+            }
+            let uses = crate::file::linked_paths(&text)
+                .into_iter()
+                .chain(crate::file::viewed_paths(&text))
+                .any(|link| absolute(&link, Some(&folder)).is_ok_and(|linked| is_design(&linked)));
+            if uses {
+                linking.push(file);
+            }
+        }
+    }
+    linking.sort();
+    Ok(linking)
+}
+
 /// A path made absolute and without `.` and `..`.
 fn absolute(path: &str, base: Option<&Path>) -> Result<PathBuf, ModelError> {
     std::path::absolute(resolve_path(path, base))
@@ -189,7 +249,8 @@ fn label(file: &Path) -> String {
 /// Copies of designs in a project's `parts/` folder, with the designs they
 /// link that are outside the project too. Found first (`find`), then their
 /// texts made (`prepare`), then written (`write`).
-pub(crate) struct LinkedCopies {
+#[doc(hidden)]
+pub struct LinkedCopies {
     /// The project (or the design's folder) that is followed.
     root: PathBuf,
     /// Where the copies go.
@@ -211,7 +272,8 @@ pub(crate) struct LinkedCopies {
 }
 
 /// The files [`LinkedCopies::write`] made.
-pub(crate) struct WrittenCopies {
+#[doc(hidden)]
+pub struct WrittenCopies {
     files: Vec<PathBuf>,
     /// The copies' folder when it was made for them.
     folder: Option<PathBuf>,
@@ -220,7 +282,8 @@ pub(crate) struct WrittenCopies {
 impl WrittenCopies {
     /// Takes the copies away again: what they were made for was not
     /// written.
-    pub(crate) fn undo(self) {
+    #[doc(hidden)]
+    pub fn undo(self) {
         for file in &self.files {
             let _ = std::fs::remove_file(file);
         }
@@ -248,7 +311,8 @@ impl LinkedCopies {
     /// The copies that a copy at `target` of the design read from `source`,
     /// which links `links`, brings along (mitcad#6383). None in the same
     /// project, or when no linked file outside the target's is there.
-    pub(crate) fn for_copy(
+    #[doc(hidden)]
+    pub fn for_copy(
         links: &[String],
         source: &Path,
         target: &Path,
@@ -279,12 +343,14 @@ impl LinkedCopies {
     }
 
     /// The files to copy, in the order found.
-    pub(crate) fn sources(&self) -> Vec<PathBuf> {
+    #[doc(hidden)]
+    pub fn sources(&self) -> Vec<PathBuf> {
         self.order.iter().map(|(from, _)| from.clone()).collect()
     }
 
     /// The copies: (from, to), in the order found.
-    pub(crate) fn copied(&self) -> &[(PathBuf, PathBuf)] {
+    #[doc(hidden)]
+    pub fn copied(&self) -> &[(PathBuf, PathBuf)] {
         &self.order
     }
 
@@ -327,7 +393,8 @@ impl LinkedCopies {
     /// Makes the copies' texts, nothing written: their links and what they
     /// refer to in their own project's store. An error when a file cannot
     /// be read or copied whole.
-    pub(crate) fn prepare(&mut self) -> Result<(), ModelError> {
+    #[doc(hidden)]
+    pub fn prepare(&mut self) -> Result<(), ModelError> {
         for source in self.linked_first.clone() {
             let label = label(&source);
             let text = match &self.originals[&source] {
@@ -407,7 +474,8 @@ impl LinkedCopies {
 
     /// Writes the copies, over no file; when one cannot be written those
     /// before it are taken away again.
-    pub(crate) fn write(&self) -> Result<WrittenCopies, ModelError> {
+    #[doc(hidden)]
+    pub fn write(&self) -> Result<WrittenCopies, ModelError> {
         let made = !self.folder.exists();
         std::fs::create_dir_all(&self.folder)
             .map_err(|e| invalid(format!("cannot make the folder for the copies: {e}")))?;

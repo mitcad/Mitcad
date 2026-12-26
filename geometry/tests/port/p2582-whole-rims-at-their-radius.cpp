@@ -225,16 +225,16 @@ void test_cylinder_rim_closed_to_a_pole() {
   if (shape.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), 250.0 * kPi - outer_rim_cut(5.0, 5.0), 1e-8);
-  CHECK_NEAR_TOL(port::volume_of(shape), (125.0 + 250.0 / 3.0) * kPi, 1e-8);
+  CHECK_NEAR(port::volume_of(shape), 250.0 * kPi - outer_rim_cut(5.0, 5.0));
+  CHECK_NEAR(port::volume_of(shape), (125.0 + 250.0 / 3.0) * kPi);
   const Kinds kinds = kinds_of(shape);
   CHECK(kinds.plane == 1 && kinds.cylinder == 1 && kinds.sphere == 1 && kinds.torus == 0 && kinds.other == 0);
   // The hemisphere, tangent to the cylinder's lower half, and the flat
   // bottom; no face at the top.
   CHECK(spheres_on(shape, gp_Pnt(0, 0, 5), 5.0, 50.0 * kPi));
-  CHECK_NEAR_TOL(planes_at(shape, 0.0), 25.0 * kPi, 1e-8);
+  CHECK_NEAR(planes_at(shape, 0.0), 25.0 * kPi);
   CHECK(planes_at(shape, 10.0) == 0.0);
-  CHECK_NEAR_TOL(port::area_of(shape), (25.0 + 50.0 + 50.0) * kPi, 1e-8);
+  CHECK_NEAR(port::area_of(shape), (25.0 + 50.0 + 50.0) * kPi);
 }
 
 void test_both_rims_a_ball() {
@@ -251,7 +251,7 @@ void test_both_rims_a_ball() {
   if (shape.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), 500.0 / 3.0 * kPi, 1e-8);
+  CHECK_NEAR(port::volume_of(shape), 500.0 / 3.0 * kPi);
   const Kinds kinds = kinds_of(shape);
   CHECK(kinds.sphere == 2 && kinds.plane == 0 && kinds.cylinder == 0 && kinds.other == 0);
   CHECK(spheres_on(shape, gp_Pnt(0, 0, 5), 5.0, 100.0 * kPi));
@@ -266,7 +266,9 @@ void test_rim_in_two_arcs() {
   if (shape.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), (125.0 + 250.0 / 3.0) * kPi, 1e-8);
+  // (Tighter than the others: without the patch the volume was 1e-4 mm3
+  // over, 1.5e-7 of it.)
+  CHECK(std::abs(port::volume_of(shape) - (125.0 + 250.0 / 3.0) * kPi) < 6.5e-5);
   CHECK(spheres_on(shape, gp_Pnt(0, 0, 5), 5.0, 50.0 * kPi));
   CHECK(planes_at(shape, 10.0) == 0.0);
 }
@@ -288,7 +290,7 @@ void test_boss_on_a_plate() {
   if (shape.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), 1600.0 + (125.0 + 250.0 / 3.0) * kPi, 1e-8);
+  CHECK_NEAR(port::volume_of(shape), 1600.0 + (125.0 + 250.0 / 3.0) * kPi);
   CHECK(spheres_on(shape, gp_Pnt(0, 0, 5), 5.0, 50.0 * kPi));
   CHECK(planes_at(shape, 10.0) == 0.0);
 }
@@ -308,8 +310,8 @@ void test_annulus_four_rims_a_torus() {
     }
     const double major = (outer + inner) / 4.0;
     // A whole torus: 2 pi^2 R r^2, its area 4 pi^2 R r.
-    CHECK_NEAR_TOL(port::volume_of(shape), 2.0 * kPi * kPi * major * 25.0, 1e-8);
-    CHECK_NEAR_TOL(port::area_of(shape), 4.0 * kPi * kPi * major * 5.0, 1e-8);
+    CHECK_NEAR(port::volume_of(shape), 2.0 * kPi * kPi * major * 25.0);
+    CHECK_NEAR(port::area_of(shape), 4.0 * kPi * kPi * major * 5.0);
     CHECK(port::count_of(shape, TopAbs_SOLID) == 1);
     CHECK(port::count_of(shape, TopAbs_FACE) == 4);
     CHECK(all_on_torus(shape, 5.0, major, 5.0));
@@ -333,8 +335,7 @@ void test_annulus_rounding_ridden_on_both_sides() {
   if (shape.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), 3000.0 * kPi - 2.0 * outer_rim_cut(20.0, 5.0) - inner_rim_cut(10.0, 5.0),
-                 1e-8);
+  CHECK_NEAR(port::volume_of(shape), 3000.0 * kPi - 2.0 * outer_rim_cut(20.0, 5.0) - inner_rim_cut(10.0, 5.0));
   CHECK(port::count_of(shape, TopAbs_FACE) == 5);
   // (Left: the top between the rims, the top inner rim, the bore.)
   CHECK(port::count_of(shape, TopAbs_SOLID) == 1);
@@ -347,7 +348,7 @@ void test_near_and_part_roundings_unchanged() {
     const TopoDS_Shape shape = port::rounded(body, rims(body, 10.0, 5.0), 4.99);
     CHECK(port::valid(shape));
     if (!shape.IsNull()) {
-      CHECK_NEAR_TOL(port::volume_of(shape), 250.0 * kPi - outer_rim_cut(5.0, 4.99), 1e-8);
+      CHECK_NEAR(port::volume_of(shape), 250.0 * kPi - outer_rim_cut(5.0, 4.99));
       // The top left as a disc of radius 0.01.
       CHECK_NEAR_TOL(planes_at(shape, 10.0), kPi * 0.01 * 0.01, 1e-6);
     }
@@ -361,8 +362,8 @@ void test_near_and_part_roundings_unchanged() {
     const TopoDS_Shape shape = port::rounded(ring, all, 4.99);
     CHECK(port::valid(shape));
     if (!shape.IsNull()) {
-      CHECK_NEAR_TOL(port::volume_of(shape),
-                     3000.0 * kPi - 2.0 * outer_rim_cut(20.0, 4.99) - 2.0 * inner_rim_cut(10.0, 4.99), 1e-8);
+      CHECK_NEAR(port::volume_of(shape),
+                 3000.0 * kPi - 2.0 * outer_rim_cut(20.0, 4.99) - 2.0 * inner_rim_cut(10.0, 4.99));
       CHECK(port::count_of(shape, TopAbs_FACE) == 8);
     }
   }
@@ -373,8 +374,7 @@ void test_near_and_part_roundings_unchanged() {
     const TopoDS_Shape shape = port::rounded(ring, three, 5.0);
     CHECK(port::valid(shape));
     if (!shape.IsNull()) {
-      CHECK_NEAR_TOL(port::volume_of(shape),
-                     3000.0 * kPi - 2.0 * outer_rim_cut(20.0, 5.0) - inner_rim_cut(10.0, 5.0), 1e-8);
+      CHECK_NEAR(port::volume_of(shape), 3000.0 * kPi - 2.0 * outer_rim_cut(20.0, 5.0) - inner_rim_cut(10.0, 5.0));
       CHECK(port::count_of(shape, TopAbs_FACE) == 5);
     }
   }
@@ -420,7 +420,7 @@ void check_ball_on_the_axis(const char* what, const TopoDS_Shape& body, double z
     std::fprintf(stderr, "%s: no result\n", what);
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), volume, 1e-8);
+  CHECK_NEAR(port::volume_of(shape), volume);
   CHECK(port::count_of(shape, TopAbs_SOLID) == 1);
   CHECK(port::count_of(shape, TopAbs_FACE) == faces);
   CHECK(spheres_on(shape, gp_Pnt(0, 0, centre), 5.0, 50.0 * kPi));
@@ -458,7 +458,7 @@ void test_capped_boss_both_rims() {
   if (shape.IsNull()) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(shape), 25.0 * kPi * (10.0 - s75) + 500.0 / 3.0 * kPi, 1e-8);
+  CHECK_NEAR(port::volume_of(shape), 25.0 * kPi * (10.0 - s75) + 500.0 / 3.0 * kPi);
   const Kinds kinds = kinds_of(shape);
   CHECK(kinds.sphere == 2 && kinds.cylinder == 1 && kinds.plane == 0 && kinds.other == 0);
 }
@@ -493,14 +493,15 @@ void test_dish_and_bore_bottom() {
 }
 
 // The boundary: the capped boss's rim rounded with 4.99 is walked as before
-// (a disc of the cap left at its pole), valid and fuller than at 5.
+// (a disc of the cap left at its pole), valid, 760.169167 mm3 by hand
+// (759.7218 at 5; 839.27 before the rounding).
 void test_capped_boss_near_unchanged() {
-  const double s75 = std::sqrt(75.0);
   const TopoDS_Shape body = capped_boss(false, gp::DZ());
   const TopoDS_Shape shape = port::rounded(body, rims(body, 10.0, 5.0), 4.99);
   CHECK(port::valid(shape));
   if (!shape.IsNull()) {
-    CHECK(port::volume_of(shape) > 25.0 * kPi * (15.0 - s75) + 250.0 / 3.0 * kPi);
+    // (0.0076 mm3 of it: the rounding at 5 is 0.45 less.)
+    CHECK_NEAR_TOL(port::volume_of(shape), 760.169167, 1e-5);
     CHECK(port::count_of(shape, TopAbs_FACE) == 4);
   }
 }

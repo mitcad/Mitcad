@@ -407,7 +407,7 @@ on contradictions, settled by the code, are at the end.
 - development: `face_development` (`kernel.rs`), chart of `sheet_face_development` (Convert to Sheet Metal's), neutral surface on the face; cylinder and cone charts; cone to its apex; apex more than once refused; lines/arcs from exact ends; B-splines within 1e-8 mm → «Cylindrical and conical faces laid flat»
 - "(Convert to Sheet Metal's, mitcad#2435)": dropped: ticket number
 - seam: opens at own seam (least angle, same place every export), no Corner Gap, hole across seam a notch at each end → «Cylindrical and conical faces laid flat»
-- seen from outside, turned over for bore/outer cone face, again where mirrored (`developed_face_regions`, `core/model/src/sheet/developed_face.rs`) → «Cylindrical and conical faces laid flat»
+- seen from outside, turned over for bore/outer cone face, again where mirrored (`developed_face_regions`, `core/model-commands/src/sheet/developed_face.rs`) → «Cylindrical and conical faces laid flat»
 - file: `CUT_OUTER`/`CUT_INNER`, 1:1, lower left at origin, `units` (`developed_part_view`, `core/model-drawing/src/developed_face.rs`) → «Cylindrical and conical faces laid flat» and «Export Face as DXF» (the shared file rule)
 - answer `laid_flat` true/false → «Export Face as DXF» (answer fields)
 - refusals before writing: curved two ways (Gaussian curvature × size² > 1e-6, `face_bending`, message), development cannot follow (message); place and detail (`notice::placed`), painted on hover → «Cylindrical and conical faces laid flat»
@@ -1225,7 +1225,7 @@ on contradictions, settled by the code, are at the end.
 #### ## Point cloud tools (old 5278-5287)
 
 - "(mitcad#2516" → dropped: ticket number
-- code paths `core/model/src/point_cloud_tools`, `core/model/src/document/point_cloud_tools.rs`, `api/point_clouds.rs` → «Point clouds» (tools paragraph)
+- code paths `core/model/src/point_cloud_tools`, `core/model-commands/src/document/point_cloud_tools.rs`, `api/point_clouds.rs` → «Point clouds» (tools paragraph)
 - place, clean, mesh; each leaves the cloud except Align; places in design coordinates at the marker as `bounds`; model job progress and cancel; refusals in words → «Point clouds» (tools paragraph)
 
 #### ### Align (old 5289-5340)
@@ -1590,7 +1590,7 @@ while merging, all as the old text says:
   New text: both messages quoted, each where it applies.
 - **`filter_point_cloud`'s result.** «### Filter» table: no `sampled`.
   «## Survey point clouds (mitcad#3363)»: `sampled` (a full import's sample,
-  0 otherwise). Code: `core/model/src/document/point_cloud_tools.rs:239-255`,
+  0 otherwise). Code: `core/model-commands/src/document/point_cloud_tools.rs:239-255`,
   `:653-664`. New text: `sampled` in the result cell; the full-import
   behaviour in «### Filter a point cloud».
 - **Defaults of `base` and `datum`.** Not stated for `datum` in the old text

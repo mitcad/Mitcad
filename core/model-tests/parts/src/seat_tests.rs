@@ -62,7 +62,7 @@ fn mount(doc: &Document<MockKernel>, uid: FeatureUid, name: &str) -> ([f64; 3], 
         .last_result()
         .result(uid)
         .and_then(|r| r.output.as_ref())
-        .and_then(|o| o.mounts.as_ref())
+        .and_then(|o| o.extras.mounts.as_ref())
         .and_then(|m| m.get(name).copied())
         .unwrap_or_else(|| panic!("{uid} has no frame {name}"));
     (

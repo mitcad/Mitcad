@@ -833,10 +833,11 @@ void testFreeSplit() {
     }
     return rows;
   };
+  // The turn's part within 1e-9, the move (the last column) within 1e-6 mm.
   const auto same = [](const QJsonArray& a, const QJsonArray& b) {
     for (int r = 0; r < 3; ++r) {
       for (int c = 0; c < 4; ++c) {
-        if (!near(a.at(r).toArray().at(c).toDouble(), b.at(r).toArray().at(c).toDouble(), 1e-9)) {
+        if (!near(a.at(r).toArray().at(c).toDouble(), b.at(r).toArray().at(c).toDouble(), c == 3 ? 1e-6 : 1e-9)) {
           return false;
         }
       }

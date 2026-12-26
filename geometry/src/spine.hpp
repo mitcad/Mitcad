@@ -63,11 +63,15 @@ public:
   // The arc lengths where the wire crosses the plane, in order along it
   // (mitcad#469). An end of an open wire within `tolerance` of the plane
   // counts as a crossing there (a rail drawn to end where a path ends),
-  // unless a crossing is found within `tolerance` of it.
+  // unless a crossing is found within `tolerance` of it. A closed wire that
+  // crosses where it closes crosses at 0 (mitcad#6896).
   std::vector<double> crossings(const gp_Pln& plane, double tolerance) const;
 
+  // A part of the wire. One that starts on a closed wire may end past its
+  // length (mitcad#7001): it runs on through the wire's start.
   // The part between arc lengths `from` < `to`; on a closed wire `from`
-  // may be negative and the part runs on through the wire's start.
+  // may be negative and the part runs on through the wire's start, or with
+  // `to` negative too ends before it.
   TopoDS_Wire part(double from, double to) const;
 
   // The wire's edges in order (mitcad#1697), `i` from 0 to edge_count():
@@ -147,6 +151,8 @@ std::vector<NamedWire> face_loops(const TopoDS_Face& face,
 // (`carried_mode`), turned by the plane rule towards `auxiliary`, the curve
 // beside the spine through them. `max_segments` (none: 0) bounds how many
 // pieces approximate the swept surfaces at least (OCCT's default: 30).
+// `check_fit` (mitcad#6788) checks the surface fit in the other modes too,
+// with as many pieces allowed as in `ClosedCircularFrenet`.
 struct PipeMode {
   enum class Kind { CorrectedFrenet, Binormal, Fixed, Support, Auxiliary, Frenet, ClosedCircularFrenet, Carried };
   Kind kind = Kind::CorrectedFrenet;
@@ -156,6 +162,7 @@ struct PipeMode {
   TopoDS_Wire auxiliary;
   bool curvilinear = false;
   int max_segments = 0;
+  bool check_fit = false;
 };
 
 // A copy of the wire whose edges each carry their curve on the first of

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowPrint.cpp app/files/Print3d.cpp app/framework/CommandPanel.cpp
-# check-all sources: app/framework/TestDriver.cpp core/model/src/exchange core/model/src/exchange.rs
+# check-all sources: app/framework/TestDriver.cpp core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs
 # check-all sources: core/model-api/src/exchange.rs tools/cli
 # Send to Slicer's Merge into One Part (mitcad#5564), the input script
 # tools/ui-scripts/body-process-send-merged.mitcad-ui on two touching boxes

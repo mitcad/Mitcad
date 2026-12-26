@@ -15,7 +15,9 @@
 #   2. SheetFlange1 edited, Length 12 mm, OK: the edit loads the wall with
 #      no point picked and keeps the stored stretch (the same at, the
 #      flange ok; without it the wall alone would be refused as several
-#      pieces).
+#      pieces). First F6 gets `keep_width`, as an imported flange has it
+#      (mitcad#6439; no change of shape on this square stretch): the panel
+#      does not show it, and the edit keeps it.
 #   3. SheetFlange1 edited, the Edge cleared and the wall clicked again on
 #      the other stretch, y = 18..20, OK: the new pick decides (at = 5, 19)
 #      and the flange, half as wide, holds less material.
@@ -71,7 +73,13 @@ expect-less ${plate} ${lower}
 expect-model-bodies 1 ${lower}
 expect-ever '^Timeline SheetFlange1 at '
 
-# 2. Edited without picking the wall again: the stored stretch is kept.
+# 2. Edited without picking the wall again: the stored stretch is kept, and
+# so is the width kept as an import sets it (mitcad#6439).
+model-command '{"cmd":"edit_feature","uid":"F6","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"},"piece":0,"at":[5,2]},"angle":"90 deg","length":{"mode":"tangent","value":10},"position":"inside","keep_width":true}}'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.keep_width '^true$'
+expect-model-bodies 1 ${lower}
 mark
 dblclick-logged '^Timeline SheetFlange1 at '
 wait-log '^Editing F6 with Flange$'
@@ -87,6 +95,7 @@ wait-log '^Edited F6' 60
 wait-idle
 expect-never 'Failed features: [^n]'
 expect-model-text '{"query":"feature","uid":"F6"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F6"}' def.keep_width '^true$'
 # The typed Length is a model parameter of the flange (d13 or so): its value.
 capture-model-text lengthParameter '{"query":"feature","uid":"F6"}' def.length.value
 expect-model-parameter ${lengthParameter} 12 model

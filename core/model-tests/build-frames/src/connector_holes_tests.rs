@@ -19,7 +19,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::build::{BuildMeta, HoleFit, hole_fit, hole_frame_problems};
+use mitcad_model::build::BuildMeta;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::build::{V3, dot, parts, sub};
 use mitcad_model::internal::features::evaluate_source;
@@ -27,6 +27,7 @@ use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_build::prelude::*;
+use mitcad_model_commands::build::{HoleFit, hole_fit, hole_frame_problems};
 use mitcad_model_tests_support::test_library::*;
 
 /// Geometric comparisons allow a nanometre.

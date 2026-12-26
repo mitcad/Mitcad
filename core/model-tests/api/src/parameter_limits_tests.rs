@@ -513,6 +513,40 @@ fn features_report_their_own_limits() {
     assert!(slot_limits("pulley", "teeth").is_none());
 }
 
+/// A wing's angles stay up to a right one and its twist axis on the chord
+/// (mitcad#6185).
+#[test]
+fn a_wing_limits_its_angles_and_its_twist_axis() {
+    let right = std::f64::consts::FRAC_PI_2;
+    for slot in ["sweep_angle", "dihedral_angle", "incidence_angle"] {
+        let limits = slot_limits("wing", slot).unwrap();
+        assert_eq!((limits.min, limits.max), (Some(-right), Some(right)));
+    }
+    let axis = slot_limits("wing", "twist_axis_ratio").unwrap();
+    assert_eq!((axis.min, axis.max), (Some(0.0), Some(1.0)));
+    assert!(slot_limits("wing", "span").is_none());
+}
+
+/// The NACA families' own values, in a sketch's airfoil and at a wing's
+/// ends (mitcad#6187).
+#[test]
+fn an_airfoil_family_limits_its_values() {
+    for (field, min, max) in [
+        ("design_lift_coefficient", 0.0, 2.0),
+        ("leading_edge_index", 0.1, 10.0),
+        ("thickness_position_ratio", 0.2, 0.6),
+        ("uniform_load_ratio", 0.0, 1.0),
+    ] {
+        for (feature, slot) in [
+            ("sketch", format!("airfoils[k1].profile.{field}")),
+            ("wing", format!("tip_profile.{field}")),
+        ] {
+            let limits = slot_limits(feature, &slot).unwrap();
+            assert_eq!((limits.min, limits.max), (Some(min), Some(max)), "{slot}");
+        }
+    }
+}
+
 #[test]
 fn a_limited_sketch_dimension_says_so() {
     let mut b = block();

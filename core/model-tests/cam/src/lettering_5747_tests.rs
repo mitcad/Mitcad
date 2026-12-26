@@ -443,23 +443,60 @@ fn along(m: &Moved) -> Vec<[f64; 3]> {
         .collect()
 }
 
+/// An outline as dense points with the corners of its box, so that a point
+/// far from it is not measured against every one of its pieces.
+struct Dense {
+    name: &'static str,
+    points: Vec<[f64; 2]>,
+    lo: [f64; 2],
+    hi: [f64; 2],
+}
+
+impl Dense {
+    fn of(name: &'static str, points: Vec<[f64; 2]>) -> Dense {
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for p in &points {
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+        Dense {
+            name,
+            points,
+            lo,
+            hi,
+        }
+    }
+
+    /// Outside the box by more than `wall`: outside the outline and farther
+    /// than `wall` from it.
+    fn clear_of(&self, p: [f64; 2], wall: f64) -> bool {
+        (0..2).any(|k| p[k] < self.lo[k] - wall || p[k] > self.hi[k] + wall)
+    }
+
+    /// For the recess, a rectangle with 4 mm corners: inside its box by
+    /// more than those and `wall`, so inside it and farther than `wall`
+    /// from its outline.
+    fn deep_in(&self, p: [f64; 2], wall: f64) -> bool {
+        let edge = wall + 4.0;
+        (0..2).all(|k| p[k] > self.lo[k] + edge && p[k] < self.hi[k] - edge)
+    }
+}
+
 /// Whether a point below the top keeps off every stroke and inside the
 /// recess, `wall` from all of them: what is wrong, if anything.
-fn fault(
-    p: [f64; 3],
-    wall: f64,
-    outlines: &[(&str, Vec<[f64; 2]>)],
-    recess: &[[f64; 2]],
-) -> Option<String> {
+fn fault(p: [f64; 3], wall: f64, outlines: &[Dense], recess: &Dense) -> Option<String> {
     let xy = [p[0], p[1]];
-    if !contains(recess, xy) || distance_to(recess, xy) < wall - NEAR {
+    if !recess.deep_in(xy, wall)
+        && (!contains(&recess.points, xy) || distance_to(&recess.points, xy) < wall - NEAR)
+    {
         return Some(format!("a cut at {p:?} out of the recess or into its wall"));
     }
-    for (name, outline) in outlines {
-        if contains(outline, xy) {
+    for outline in outlines.iter().filter(|o| !o.clear_of(xy, wall)) {
+        let name = outline.name;
+        if contains(&outline.points, xy) {
             return Some(format!("a cut through {name} at {p:?}"));
         }
-        let d = distance_to(outline, xy);
+        let d = distance_to(&outline.points, xy);
         if d < wall - NEAR {
             return Some(format!("a cut {d} mm from {name} at {p:?}"));
         }
@@ -467,10 +504,10 @@ fn fault(
     None
 }
 
-fn dense_strokes() -> Vec<(&'static str, Vec<[f64; 2]>)> {
+fn dense_strokes() -> Vec<Dense> {
     strokes()
         .iter()
-        .map(|(name, outline)| (*name, points_of(outline)))
+        .map(|(name, outline)| Dense::of(name, points_of(outline)))
         .collect()
 }
 
@@ -480,7 +517,7 @@ fn dense_strokes() -> Vec<(&'static str, Vec<[f64; 2]>)> {
 /// top; the floor the tool reaches is cleared at the bottom.
 fn assert_preview_safe(moves: &[Moved]) {
     let outlines = dense_strokes();
-    let recess = recess_points();
+    let recess = Dense::of("the recess", recess_points());
     let wall = RADIUS + STOCK;
     let mut floor: HashMap<(i64, i64), Vec<[f64; 2]>> = HashMap::new();
     let key = |q: [f64; 2]| {
@@ -520,11 +557,13 @@ fn assert_preview_safe(moves: &[Moved]) {
     for i in 0..=160 {
         for j in 0..=72 {
             let q = [f64::from(i) * 0.5, f64::from(j) * 0.5];
-            let fits = contains(&recess, q)
-                && distance_to(&recess, q) >= RADIUS
-                && outlines
-                    .iter()
-                    .all(|(_, o)| !contains(o, q) && distance_to(o, q) >= RADIUS);
+            let in_recess = recess.deep_in(q, RADIUS)
+                || (contains(&recess.points, q) && distance_to(&recess.points, q) >= RADIUS);
+            let fits = in_recess
+                && outlines.iter().all(|o| {
+                    o.clear_of(q, RADIUS)
+                        || (!contains(&o.points, q) && distance_to(&o.points, q) >= RADIUS)
+                });
             if !fits {
                 continue;
             }
@@ -596,7 +635,7 @@ fn assert_post_safe(doc: &Document<MockKernel>, moves: &[Moved]) {
     let text = post["text"].as_str().unwrap();
     let ends: Vec<[f64; 3]> = moves.iter().map(|m| m.2).collect();
     let outlines = dense_strokes();
-    let recess = recess_points();
+    let recess = Dense::of("the recess", recess_points());
     let mut prev: Option<[f64; 3]> = None;
     let mut feeds = 0;
     for (mode, p) in posted(text) {

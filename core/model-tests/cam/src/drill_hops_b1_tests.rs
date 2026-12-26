@@ -3,6 +3,7 @@
 //! the stock (as before any cut, at every copy of its pattern) and the
 //! fixtures leave room for the tool and its holder; up and over the rest.
 //! A fixture added, moved or taken away makes the drilling out of date.
+//! So does a parameter behind a spacing of the pattern (mitcad#6617).
 
 use serde_json::{Value, json};
 
@@ -165,4 +166,63 @@ fn a_hop_goes_over_a_fixture_another_copy_of_its_pattern_meets() {
                "kind": {"type": "linear", "direction": [1, 0], "count": 2, "spacing": 40}}]}),
     );
     assert_eq!(hops(&mut doc), [false]);
+}
+
+#[test]
+fn a_parameter_behind_a_pattern_s_spacings_makes_the_drilling_out_of_date() {
+    // The same holes and clamp, the copy 100 further on (clear of the
+    // clamp), then 40 (over it), by a parameter (mitcad#6617): along the
+    // first direction, and along a grid's second.
+    let mut kinds = [
+        json!({"type": "linear", "direction": [1, 0], "count": 2, "spacing": "step"}),
+        json!({"type": "grid", "direction": [0, 1], "count": 2, "spacing": 100,
+               "direction2": [1, 0], "count2": 2, "spacing2": "step"}),
+    ];
+    for kind in &mut kinds {
+        let mut doc = plate(60.0, &[10.0, 30.0]);
+        command(
+            &mut doc,
+            json!({"cmd": "add_parameter", "name": "step", "value": 100}),
+        );
+        set(&mut doc, json!({"fixtures": ["F2.b0"]}));
+        let id = query(&doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0]["id"]
+            .clone();
+        set(
+            &mut doc,
+            json!({"patterns": [{"operations": [id], "kind": kind}]}),
+        );
+        assert_eq!(hops(&mut doc), [true], "{kind}");
+        assert_eq!(state(&doc), json!("up_to_date"), "{kind}");
+        command(
+            &mut doc,
+            json!({"cmd": "set_parameter", "name": "step", "value": 40}),
+        );
+        assert_eq!(state(&doc), json!("out_of_date"), "{kind}");
+        assert_eq!(hops(&mut doc), [false], "{kind}");
+        // The setup is named when the parameter is deleted, and a spacing
+        // that means nothing is refused with the pattern's name.
+        let refused = doc
+            .command(&json!({"cmd": "delete_parameter", "name": "step"}).to_string())
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("the CAM setup Setup 1"), "{refused}");
+        let last = if kind["type"] == json!("grid") {
+            "spacing2"
+        } else {
+            "spacing"
+        };
+        kind[last] = json!("nothing");
+        let refused = doc
+            .command(
+                &json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+                    "patterns": [{"name": "Row", "operations": [id], "kind": kind}]}})
+                .to_string(),
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("Row: ") && refused.contains("is not a value here"),
+            "{refused}"
+        );
+    }
 }

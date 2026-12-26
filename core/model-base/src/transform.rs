@@ -139,6 +139,21 @@ impl Transform {
         self.is_orthogonal() && self.determinant() > 0.0
     }
 
+    /// The motion that undoes a rigid one. None for a map that is not
+    /// rigid (a mirror, a scale).
+    pub fn inverse_rigid(&self) -> Option<Transform> {
+        if !self.is_rigid() {
+            return None;
+        }
+        // A rotation's inverse is its transpose.
+        let mut back = Self {
+            linear: std::array::from_fn(|r| std::array::from_fn(|c| self.linear[c][r])),
+            translation: [0.0; 3],
+        };
+        back.translation = back.apply_vector(self.translation).map(|v| -v);
+        Some(back)
+    }
+
     /// True for rigid motions and mirrors.
     pub fn is_orthogonal(&self) -> bool {
         (0..3).all(|r| {
@@ -486,5 +501,24 @@ mod tests {
         ] {
             assert!(!is_copy_role(role), "{role}");
         }
+    }
+
+    #[test]
+    fn inverse_rigid_undoes_a_turn_and_a_shift() {
+        let turn = Transform::rotation([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 0.7).unwrap();
+        let motion = turn.after(&Transform::translation([4.0, -5.0, 6.0]));
+        let back = motion.inverse_rigid().unwrap();
+        for map in [back.after(&motion), motion.after(&back)] {
+            for r in 0..3 {
+                for c in 0..3 {
+                    let unit = f64::from(u8::from(r == c));
+                    assert!((map.linear[r][c] - unit).abs() <= 1e-12, "{map:?}");
+                }
+                assert!(map.translation[r].abs() <= 1e-12, "{map:?}");
+            }
+        }
+        assert_eq!(Transform::scale([0.0; 3], [2.0; 3]).inverse_rigid(), None);
+        let mirror = Transform::mirror([0.0; 3], [1.0, 0.0, 0.0]).unwrap();
+        assert_eq!(mirror.inverse_rigid(), None);
     }
 }

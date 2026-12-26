@@ -86,7 +86,14 @@ int solids(const TopoDS_Shape& shape) {
 }
 
 // A spline through `points` in the XZ plane (x the radius), leaving the
-// first along `start` and reaching the last along `end`.
+// first along `start` and reaching the last along `end`. The kernel gives
+// the two tangents their lengths, both measured on the parabola through the
+// first three points. For the gourd's upper spline of four points the last
+// one, at z = 50, is therefore not the length its parameters ask for, and
+// the spline bulges a little in its last piece, z = 42 to 50 (mitcad#6812).
+// That does not matter here: the profile lies at z = 14 to 26, and every
+// check measures from the body's own faces and volume, none from the points
+// or from a curve the spline should follow.
 TopoDS_Edge spline(const std::vector<gp_Pnt>& points, const gp_Vec& start, const gp_Vec& end) {
   const occ::handle<NCollection_HArray1<gp_Pnt>> poles =
       new NCollection_HArray1<gp_Pnt>(1, static_cast<int>(points.size()));

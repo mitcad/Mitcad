@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/form.rs (mitcad#1757).
+// C++ half of core/ffi-kernel/src/kernel/form.rs (mitcad#1757).
 
 #include <memory>
 

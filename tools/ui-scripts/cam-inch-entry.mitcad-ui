@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# What the CNC panels and Make Hole Operations take in an inch design
+# (mitcad#6478, GitHub mitcad/Mitcad#1889; app/COMMANDS.md "More CNC texts
+# in the design's unit"), the input script of
+# tools/ui-cam-inch-entry-test.sh on tools/ui-scripts/cam-inch-entry.json:
+#
+#   1. The reported field, Make Hole Operations' Spot Diameter: a text that
+#      is no length is refused in words and holds OK; 0.25 in and a bare 0.25
+#      are both a spot a quarter of an inch wide, not the holes' half inch
+#      (the automatic one) nor 0.25 mm; OK makes that Spot, stored in mm.
+#   2. New Setup's Fixed size starts from the box around the bodies in
+#      inches; the log has it in mm.
+#   3. Turning's Surface Speed in ft/min: 400 typed is 121.92 m/min in the
+#      operation, 400 again when it is edited, and the made default is the
+#      same speed in millimeters (121.92 m/min).
+wait-idle
+command view.fit
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Spot Diameter.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Make Hole Operations…'
+wait-log '^CAM Make Hole Operations plan: 2 operations for 1 group of holes[.] T2 Ø12[.]7 spot drill spots every hole to Ø12[.]7 [(]6[.]35 mm deep[)][.]$' 30
+focus-dialog '^Make Hole Operations$'
+expect-widget-property camHolePlanSpotDiameter toolTip "How wide the spot is at the top; empty: the smallest drill's diameter"
+# A text to read keeps the number and its unit together (mitcad#6662).
+set nbsp ' '
+expect-widget-property camHolePlanSummary text '2 operations for 1 group of holes. T2 Ø0.5 spot drill spots every hole to Ø0.5 (0.25${nbsp}in deep).'
+mark
+focus-widget camHolePlanSpotDiameter
+type 'wide'
+key Tab
+wait-log '^CAM Make Hole Operations spot diameter refused: wide$' 10
+expect-widget-property camHolePlanSummary text "Failed: The Spot Diameter is not a length above zero. Type one, or leave it empty for the smallest drill's diameter."
+expect-widget-property camHolePlanOk enabled false
+mark
+focus-widget camHolePlanSpotDiameter
+key ctrl+a
+type '0.25 in'
+key Tab
+wait-log '^CAM Make Hole Operations spot diameter: 6[.]35 mm$' 10
+wait-log '^CAM Make Hole Operations plan: .* spots every hole to Ø6[.]35 [(]3[.]175 mm deep[)][.]$' 30
+expect-widget-property camHolePlanSummary text '2 operations for 1 group of holes. T2 Ø0.5 spot drill spots every hole to Ø0.25 (0.125${nbsp}in deep).'
+expect-widget-property camHolePlanOk enabled true
+mark
+focus-widget camHolePlanSpotDiameter
+key ctrl+a
+type '0.25'
+key Tab
+wait-log '^CAM Make Hole Operations spot diameter: 6[.]35 mm$' 10
+wait-log '^CAM Make Hole Operations plan: .* spots every hole to Ø6[.]35 [(]3[.]175 mm deep[)][.]$' 30
+expect-widget-property camHolePlanSummary text '2 operations for 1 group of holes. T2 Ø0.5 spot drill spots every hole to Ø0.25 (0.125${nbsp}in deep).'
+button '.*' camHolePlanOk
+wait-log '^CAM Make Hole Operations accepted: 2 operations, 0 tools$'
+wait-log '^CAM Make Hole Operations made 2 operations, 0 tools$'
+expect-dialog-gone '^Make Hole Operations$'
+focus-main
+wait-log '^CAM generate Setup 1: Spot up_to_date, ' 60
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.name' '^Spot$'
+capture-model-number spotBottom '{"query":"cam_operations","setup":1}' operations.0.depths.bottom
+expect-near ${spotBottom} -3.175 1e-9 1e-6
+
+# 2. A fixed stock from around the plate: 3 x 2 x 0.5 in.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+qt-choice input_stock 'Fixed size'
+wait-log '^CAM fixed stock from around the bodies: 76[.]2 mm x 50[.]8 mm x 12[.]7 mm$' 10
+wait-idle
+expect-input-text stock_x '^3 in$'
+expect-input-text stock_y '^2 in$'
+expect-input-text stock_z '^0[.]5 in$'
+expect-input-text stock_top_offset '^0 in$'
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+wait-idle
+
+# 3. Surface Speed.
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-log '^CAM turning panel turn_rough: setup Setup 2, tool 1$'
+wait-idle
+expect-widget-property label_surface_speed text 'Surface Speed (ft/min)'
+type-in '^Panel Turn Roughing input surface_speed at ' '400'
+wait-idle
+mark
+context-menu-logged '^Panel Turn Roughing input surface_speed at ' 'Make Default'
+wait-log '^Make Default Turn Roughing Surface Speed [(]m/min[)]: 121[.]92$'
+mark
+key Return
+wait-log '^CAM operation added: Turn Roughing 1 to Setup 2$' 30
+wait-idle
+capture-model-number storedSpeed '{"query":"cam_operations","setup":2}' operations.0.turning.surface_speed
+expect-near ${storedSpeed} 121.92 1e-9 1e-6
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2/Turn Roughing 1 at '
+wait-log '^Editing CAM operation Turn Roughing 1 with Turn Roughing$'
+wait-idle
+expect-input-text surface_speed '^400$'
+mark
+key Escape
+wait-log '^Command Turn Roughing cancelled'
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-idle
+expect-input-text surface_speed '^400$'
+mark
+key Escape
+wait-log '^Command Turn Roughing cancelled'
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-idle
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-idle
+expect-widget-property label_surface_speed text 'Surface Speed (m/min)'
+expect-input-text surface_speed '^121[.]92$'
+mark
+key Escape
+wait-log '^Command Turn Roughing cancelled'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM Make Hole Operations refused|CAM generate .* failed'

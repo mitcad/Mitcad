@@ -46,12 +46,14 @@
 #include "commands/Commands.hpp"
 #include "framework/CommandDockWidth.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/FloatingLayout.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/MessageBand.hpp"
 #include "framework/ModelShapes.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/TestSync.hpp"
+#include "framework/UserText.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/Sketch3dModel.hpp"
 #include "sketch/Sketch3dPalette.hpp"
@@ -405,24 +407,8 @@ void MainWindow::createSpatialSketch(const QJsonObject& fields) {
   }
   const QJsonObject request{{QStringLiteral("cmd"), QStringLiteral("sketch3d.create")},
                             {QStringLiteral("support"), fields.value(QStringLiteral("plane"))}};
-  const int depth = undoDepth();
-  QJsonObject result;
-  if (!runCommand(request, &result)) {
-    return; // the reason is shown; a plane can still be picked
-  }
-  const QString uid = result.value(QStringLiteral("uid")).toString();
-  // A sketch whose support cannot be found where it is added is taken
-  // back with the reason, as a planar one (mitcad#99).
-  const QString error = featureError(uid);
-  if (!error.isEmpty()) {
-    while (undoDepth() > depth) {
-      if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-        break;
-      }
-    }
-    refreshScene();
-    showError(tr("Create Sketch: %1").arg(error));
-    qDebug().noquote() << QStringLiteral("Create Sketch taken back: %1").arg(error);
+  const QString uid = makeSketch(request);
+  if (uid.isEmpty()) {
     return;
   }
   m_mode = Mode::Idle;
@@ -444,6 +430,7 @@ void MainWindow::enterSketch3d(const QString& uid, bool existing, const QString&
   m_mcpSketchEdited = false;
   endAnnotationPick();
   m_mode = Mode::Sketch;
+  updatePlaneNormals(); // a hovered construction plane's goes (mitcad#6564)
   m_viewer->useModelCameraProjection();
   m_documentSession->cancelBackgroundEvaluation(QStringLiteral("a sketch")); // mitcad#1267
   m_selection.clear();
@@ -753,6 +740,9 @@ void MainWindow::runSketch3dKey(const QString& id) {
 }
 
 void MainWindow::logSketch3dEntities() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_sketch3d == nullptr || !m_sketch3d->isActive()) {
     return;
   }
@@ -806,9 +796,9 @@ void MainWindow::convertSketchTo3d(const QString& uid) {
   }
 }
 
-void MainWindow::convertOpenSketchTo3d() {
+QJsonArray MainWindow::convertOpenSketchTo3d() {
   if (m_mode != Mode::Sketch || !m_sketch->isActive()) {
-    return;
+    return {};
   }
   const QString uid = m_sketch->uid();
   const QString name = m_sketch->model().name;
@@ -816,7 +806,7 @@ void MainWindow::convertOpenSketchTo3d() {
     m_lastError = tr("Convert to 3D Sketch: finish or Escape the active tool first");
     showError(m_lastError);
     qInfo().noquote() << QStringLiteral("Convert to 3D Sketch refused: a tool has pending input");
-    return;
+    return {};
   }
   QJsonObject result;
   if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("sketch3d.convert")}, {QStringLiteral("sketch"), uid}},
@@ -824,7 +814,7 @@ void MainWindow::convertOpenSketchTo3d() {
     // The model's refusal is shown; it names the features in the way.
     qInfo().noquote() << QStringLiteral("Convert to 3D Sketch refused: %1").arg(lastError());
     refreshScene();
-    return;
+    return {};
   }
   switchSketchEditor(true);
   const auto listed = [&result](const char* key) {
@@ -854,6 +844,13 @@ void MainWindow::convertOpenSketchTo3d() {
                             .arg(rewritten.isEmpty() ? QStringLiteral("none") : rewritten.join(QStringLiteral(", ")));
   showHint(tr("%1 is a 3D sketch now: its points and curves can leave its plane; Undo turns it back into 2D.")
                .arg(name));
+  // What the 3D sketch does not keep, in the model's words (mitcad#6467).
+  const QStringList lost = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
+  if (!lost.isEmpty()) {
+    showWarning(tr("%1 is a 3D sketch now, but not all of it was kept: %2.").arg(name, lost.join(QStringLiteral("; "))));
+    qInfo().noquote() << QStringLiteral("Convert to 3D Sketch did not keep: %1").arg(lost.join(QStringLiteral("; ")));
+  }
+  return result.value(QStringLiteral("warnings")).toArray();
 }
 
 void MainWindow::convertSketchTo2d(const QString& uid) {

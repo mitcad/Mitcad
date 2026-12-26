@@ -157,6 +157,43 @@ pub struct InterferenceCheck<S> {
     pub uncomputed: Vec<(usize, usize)>,
 }
 
+/// The room between two coaxial cylinders, `length` along `axis` from
+/// `origin` (mitcad#6575): where two mating cosmetic threads overlap.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ring {
+    pub origin: Vec3,
+    /// Along the ring, any length but zero.
+    pub axis: Vec3,
+    pub length: f64,
+    /// The radii of the two cylinders; no inner one at zero.
+    pub inner: f64,
+    pub outer: f64,
+}
+
+/// What [`crate::Kernel::without_rings`] left of an overlap (mitcad#6575).
+#[derive(Debug, Clone)]
+pub struct WithoutRings<S> {
+    /// The volume of the overlap inside the rings.
+    pub excused: f64,
+    /// The volume outside them, `shape`'s.
+    pub remaining: f64,
+    pub shape: S,
+}
+
+/// A cone past an end of a cylinder ([`crate::Kernel::end_cones`],
+/// mitcad#6703: a countersink or a chamfer at the end of a thread), by its
+/// places along the cylinder's axis from the axis's origin.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EndCone {
+    /// Where the cone is as wide as the cylinder.
+    pub junction: f64,
+    /// Its faces' end towards the cylinder, and the other one.
+    pub near: f64,
+    pub far: f64,
+    /// How much its radius changes per length along the axis, above 0.
+    pub slope: f64,
+}
+
 /// The intersection of a body with a plane.
 #[derive(Debug, Clone)]
 pub struct Section<S> {
@@ -504,7 +541,9 @@ mod tests {
 
     #[test]
     fn steel_is_the_default_material() {
+        // g/cm³.
         assert_eq!(material(DEFAULT_MATERIAL).unwrap().density, 7.85);
+        assert_eq!(material("aluminum").unwrap().density, 2.70);
         assert!(material("unobtainium").is_none());
         let mut ids: Vec<_> = MATERIALS.iter().map(|m| m.id).collect();
         ids.sort_unstable();

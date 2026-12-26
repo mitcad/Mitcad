@@ -26,6 +26,17 @@ Sides a negative distance ends that side on the other side's side, as in
 Extrude: Distance 10 and Distance 2 -4 make walls from 4 to 10 above the
 sketch, and the two distances must add up to more than zero.
 
+**Taper Angle** leans the walls of a Surface Extrude, for profiles and for
+sketch curves, open ones too: a drafted wall from one open spline in one
+step. In Two Sides, **Taper Angle 2** leans side two by its own angle; in
+Symmetric, Taper Angle leans both sides. A positive angle widens profiles
+and closed curves, as in Extrude. It leans the wall of an open curve to the
+curve's left, seen from above the sketch in the direction the curve was
+drawn; an arc runs counter-clockwise, so its wall leans towards its center. A
+negative angle leans the wall the other way. If a curve bends too tightly
+for the angle, the wall would fold and MitCad says so: make the angle or the
+distance smaller, or lean the wall the other way.
+
 Each of the four features makes new surface bodies: one body of the
 profiles' walls and one body of the curves' walls. The walls get their
 names from the sketch curves they come from. Thus features on the walls
@@ -33,7 +44,7 @@ follow when the sketch changes. The extents of the four features are:
 
 | Feature | Extent |
 | --- | --- |
-| Surface Extrude | A distance one way, both ways, or two distances |
+| Surface Extrude | A distance one way, both ways, or two distances, each side with a taper angle |
 | Surface Revolve | A full turn or an angle about a sketch line, an axis or a straight edge, a straight open edge of a surface too |
 | Surface Sweep | Along a path of sketch curves or edges, the open edges of a surface too |
 | Surface Loft | Through sections in order. Each section is a sketch curve with the curves joined to it, a profile, or a face of a body or a surface (its edges); a point can be the first or the last section. A 3D sketch's curves can be sections in any plane. Rails guide a loft of profiles or faces, and a loft of sketch curves or edges, closed sections such as two circles or open ones such as two edges; a rail can be curves of a 3D sketch. Each end has a Start Condition or an End Condition, as a [Loft](create-features.md#loft) has, Perpendicular to Face too. **Guide Type** None, Rails or Centerline, Matching Points, Tangent Sections and Section Sketches as a [Loft](create-features.md#loft) has |
@@ -667,7 +678,7 @@ model's definitions are in
 
 ### Placing a feature
 
-Box, Cylinder, Tube, Cone, Sphere, Torus, Coil, Hole, Gear, Pulley and Bearing are
+Box, Cylinder, Tube, Cone, Sphere, Torus, Coil, Wing, Hole, Gear, Pulley and Bearing are
 placed by what you select in the view, in **Place On**. You never type
 coordinates. Until you select something, the feature is not placed and
 there is nothing to see.
@@ -1411,6 +1422,74 @@ W 25x1.25x18 h`, and follows it when you change the spline.
 
 The model's definition is in
 [reference/holes-machine-elements.md](../../core/model-api/src/reference/holes-machine-elements.md#shaft-splines).
+
+### Shaft grooves
+
+**Shaft Groove** (Solid tab, Create group, Machine Elements, after Shaft
+Spline) cuts the groove of a retaining ring or the keyway of a key into a
+shaft or a bore. You click the round face, and MitCad takes the sizes
+from the standard for its diameter. When you change the shaft, the groove
+changes with it.
+
+1. Click the shaft's side face (or the bore's wall), near the end that
+   you want to measure from. **Flip** measures from the other end.
+2. Select the **Type**:
+   - *Retaining Ring*: a ring that keeps a bearing or a wheel in place.
+   - *Keyway*: the slot of a parallel key.
+   - *Custom Ring Groove*: a ring groove with your own **Width** and
+     **Bottom Diameter**, for example for an O-ring.
+3. Select the **Standard**. MitCad offers those for the face that you
+   clicked:
+   - *DIN 471*: retaining rings on shafts.
+   - *DIN 472*: retaining rings in bores.
+   - *DIN 6799*: E-clips on shafts.
+   - *DIN 6885-1*: parallel keys.
+   - *ASME B17.1*: square inch keys.
+4. Leave the **Size** on *By Diameter*: it shows the size that MitCad
+   found, and follows the shaft. A size that you select stays when the
+   shaft changes, and MitCad warns you if it is for another diameter.
+5. Set the **Offset** from the end of the face. Empty, it is the smallest
+   distance that the standard allows for a ring, and 0 for a keyway.
+   **Offset To** tells which wall of a ring's groove the offset goes to.
+   For a ring that holds a bearing select *Far Side*, and give the
+   bearing's width plus the ring's thickness.
+6. Click **OK**.
+
+The fields **Width**, **Bottom Diameter** and **Depth** show the
+standard's value as *Auto*. Type a value to use your own instead, and
+clear the field to go back to the standard's.
+
+If the standard has no size for the diameter, the panel says so and names
+the nearest sizes. Change the diameter, select a size, or use *Custom Ring
+Groove*. If a later change of the shaft gives it a diameter without a
+size, the groove shows the same message on the timeline.
+
+**A keyway** has a **Length** too. On a shaft it is the longest standard
+key that fits, one of the standard's lengths, or *Custom*. In a bore it is
+the whole face. **Ends** makes the ends *Round* (for a key of form A) or
+*Square* (form B), and **Angle** turns the keyway about the shaft. **Fit**
+sets the tolerance of the width on a drawing; the model does not change.
+
+**The hub's keyway.** Click the bore's wall, select *Keyway*, then in
+**Mate With** click a face of the shaft's keyway. The hub's keyway takes
+the shaft's standard, size and direction, so that the key fits both. The
+shaft can be another component: activate the hub's component and click the
+keyway where the shaft is placed in the assembly.
+
+**The ring or the key.** A ring or a key from a library that is made for
+these grooves goes into the groove with one click: insert it with **Insert
+from Library** and click any face of the groove in **Place Component**. The
+component takes its size, and a key its length, from the groove, and
+follows it when you change the shaft. A component made for another standard
+is refused.
+
+**On a drawing,** a hole callout on a face of the groove writes its
+standard and size, and below them its width and its bottom diameter or its
+depth with their tolerances, for example `DIN 471 - 25` and `1.3 H13 ×
+Ø23.9 h12`.
+
+The model's definition is in
+[reference/holes-machine-elements.md](../../core/model-api/src/reference/holes-machine-elements.md#shaft-grooves).
 
 ### Boundary Fill
 
@@ -2340,6 +2419,36 @@ face (a Face made from regions that the bend lines divide has edges there)
 has no material on one side, and Fold says so: make the Face from the
 outline without its bend lines.
 
+**Fold along a curved line.** Board also folds along arcs: a lamp shade, a
+curved box flap, a display stand.
+
+![A strip of board with its crease drawn as an arc, and the same strip folded by 90 degrees](../images/curved-fold/curved-fold.png)
+
+1. In **Edit Sheet Rules**, set the **Process** to **Board**. (Metal and
+   laser sheet fold along straight lines only.)
+2. Draw the bend line on the flat face: arcs and straight lines that run
+   smoothly into each other, from one edge of the sheet to another.
+3. Start **Fold**, pick the face, and pick every curve of the line in **Bend
+   Line**.
+4. Choose the **Fixed Side** and type the **Angle**. **Flip** folds the other
+   way.
+
+The angle is the same all along the line. The crease is sharp, so there is no
+Position, radius or relief to set, and the Flat Pattern is exactly the blank
+you drew. The middle of the line stays where it is. The die line, cut sheets
+and drawings show the crease as arcs and lines on the crease layer.
+
+Draw holes in the blank, also across the line, or cut them between **Unfold**
+and **Refold**: Unfold with no bends picked lays the whole sheet flat. Other
+sheet metal commands are made before the fold or while the sheet is unfolded.
+
+The message in the panel says what to change when a line cannot be folded. A
+line with a corner, a spline or a closed line is refused, and so is a side too
+wide for the inside of a tight arc. A strip that would close on itself is
+refused too: folding draws the ends of an arc together, and at 90 degrees an
+open strip of 254 degrees is almost a full ring. A sheet takes one curved
+fold, on a face without other bends.
+
 **Corner Round** and **Corner Chamfer** take edges through the thickness
 at corners of a flat face. This includes a corner where a bend starts: a
 side of a wall (or of the face) that meets the bend line at an angle other
@@ -3145,6 +3254,49 @@ back exactly as it was. Make cuts and other changes before that Unfold
 or after its Refold: MitCad refuses a Refold of a roll that was cut,
 extended, given a flange or moved while it lay flat, and says why. A
 contour roll joined to a sheet does not unfold yet.
+
+**Swept Flange** (Sheet Parts › Create) adds a flange along edges that
+turn: a stepped edge, a rounded corner, the rim of a disc. Sketch the
+flange's profile in a plane at right angles to the edge, through one end of
+it: lines and arcs joined end to end, starting on the edge. Pick them as the
+**Flange Profile**, and the connected edges of one flat face, or their side
+faces, as the **Edge Path**. With **Tangent Chain** on, the path goes on by
+itself along the edges that run on smoothly. The flange joins the sheet:
+the result is one part that you can edit.
+
+The flange bends in two ways, and each has its own bend radius and
+K-factor:
+
+- **Longitudinal**: the bends along the flange, at the corners of the
+  profile. A larger radius rounds them more; the K-factor sets how wide the
+  flange is laid flat.
+- **Transverse**: the turns across it, where the path changes direction. A
+  sharp corner of the path is rounded, in the flange and in the face, so
+  that the flange is nowhere tighter than the radius. An arc you picked stays
+  as it is. The K-factor sets how much material the turn takes.
+
+All four come from the sheet metal rules. To use another value for one of
+them, turn on **Own Longitudinal Radius**, **Own Longitudinal K-Factor**,
+**Own Transverse Radius** or **Own Transverse K-Factor** and type it. The
+preview shows the folded result, and the message line how wide the flange is
+laid flat and how much its free edge is stretched and shrunk. When a radius
+does not fit, or the flange would run over itself, MitCad says so before you
+press OK.
+
+Along straight edges the Flat Pattern is exact. Where the path turns, the
+sheet must stretch or shrink to take the shape, so the Flat Pattern there is
+an estimate: it keeps the area of the flange. The browser says so on the
+Flat Pattern's row. Make a trial part before you cut a series; if the free
+edge is stretched by more than about 40 %, most sheet metal tears.
+
+**Sheet Cut** works on the flat parts of the flange and of the sheet, and
+**Corner Round** and **Corner Chamfer** on their free corners; the cuts and
+corners stay when you change the flange's values. **Unfold** lays the whole
+flange flat: pick the face that stays as the **Fixed Face**, on the sheet or
+on the flange, and leave **Bends** empty. **Refold** forms it again; make
+cuts before the Unfold or after the Refold, not between them. A sheet takes
+one swept flange. Add ordinary flanges and bends before it: the other sheet
+features are refused in words while the flange is formed.
 
 Contour Flange, Convert to Sheet Metal and Perforate keep the body a
 sheet. The sheet unfolds, refolds and has a Flat Pattern like any other

@@ -86,6 +86,14 @@ mod project_reads_6128;
 mod part_numbers_6168;
 // MitCad's libraries for Pro and Enterprise subscribers (mitcad#6093).
 mod subscriber_libraries_6093;
+// A library version's manifest is read once in the process (mitcad#6629).
+mod library_manifest_6629;
+// The parameters' numbers of a design an older version is restored or saved
+// over (mitcad#6878).
+mod parameter_numbers_6878;
+// The numbers of its features, occurrences and components likewise
+// (mitcad#6880).
+mod next_numbers_6880;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);

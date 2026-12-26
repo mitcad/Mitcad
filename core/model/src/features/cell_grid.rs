@@ -27,7 +27,7 @@
 //! `<feature>:side(c<n>[c<before>,c<after>])` (a circle's
 //! `<feature>:side(c<n>)`), its floor `<feature>:end(r{…})`.
 
-mod plan;
+use mitcad_model_leaves::features::cell_grid::plan;
 
 pub use plan::{
     CHORD, CellClip, CellRows, CellShape, GridSpec, KeepOuts, MAX_CELLS, MAX_SIDES, Outline, Piece,
@@ -38,14 +38,15 @@ use serde::{Deserialize, Serialize};
 
 use super::base::apply_tool;
 use super::extrude::{
-    ProfileRef, check_profiles, one_place_per_sketch, profile_references, profile_regions,
+    Operation, ProfileRef, check_profiles, one_place_per_sketch, profile_references,
+    profile_regions,
 };
 use super::face_refs::kernel_error;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{BooleanOp, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, Kernel, SideEnd};
@@ -274,6 +275,14 @@ impl FeatureInfo for CellGridDef {
 
     fn profiles(&self) -> &[ProfileRef] {
         &self.profiles
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(Operation::Cut, &self.targets).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

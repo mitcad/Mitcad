@@ -12,7 +12,7 @@ fn verified_replay_and_fallback_preserve_existing_bodies() {
     for matching in [true, false] {
         for fallback in [false, true] {
             for threads in [1, 2] {
-                let mut doc = Document::new(TestKernel::default());
+                let mut doc = Document::new(replay_kernel());
                 let mut original = original_shape.clone();
                 if !matching {
                     original.history.push_str("(other receiving body)");
@@ -23,6 +23,7 @@ fn verified_replay_and_fallback_preserve_existing_bodies() {
                     edges: Vec::new(),
                     bounds: None,
                     parts: Vec::new(),
+                    prisms: Vec::new(),
                 };
                 doc.add_base_feature(BaseInput::new(vec![
                     ImportBody {
@@ -131,8 +132,8 @@ fn verified_replay_and_fallback_preserve_existing_bodies() {
 
 #[test]
 fn scope_tracks_document_identity_and_worker_copies_and_restores_after_drop() {
-    let mut first = Document::new(TestKernel::default());
-    let mut second = Document::new(TestKernel::default());
+    let mut first = Document::new(replay_kernel());
+    let mut second = Document::new(replay_kernel());
     let (_, source) = block_history(Vec::new());
     let shape = source.states[1][0].clone();
     for doc in [&mut first, &mut second] {
@@ -174,7 +175,7 @@ fn scope_tracks_document_identity_and_worker_copies_and_restores_after_drop() {
 fn an_explicit_candidate_cannot_remove_a_receivers_body() {
     let (_, source) = block_history(Vec::new());
     let shape = source.states[1][0].clone();
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     doc.add_base_feature(BaseInput::new(vec![ImportBody {
         name: None,
         color: None,
@@ -217,7 +218,7 @@ fn an_initial_join_does_not_use_receiving_bodies_as_targets() {
         items: HashMap::from([(1, 1)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     doc.add_base_feature(BaseInput::new(vec![ImportBody {
         name: None,
         color: None,

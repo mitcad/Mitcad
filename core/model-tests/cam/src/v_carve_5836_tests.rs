@@ -252,6 +252,14 @@ fn mitcad_is_carved_at_120_160_and_170_degrees_inside_its_letters() {
                 "{angle}°: {p:?} outside the letters"
             );
         }
+        // The C's top turns by 135 degrees at its two shoulders: followed
+        // up to the top there when that counts as a sharp corner.
+        for shoulder in [32.0, 37.0] {
+            let reached = cuts
+                .iter()
+                .any(|p| p[2] < 1e-6 && (p[0] - shoulder).hypot(p[1] - 27.0) < 0.1);
+            assert_eq!(reached, angle > 135, "{angle}°: the shoulder at {shoulder}");
+        }
         // Every letter is carved, the d last of them included.
         for k in 0..6 {
             let x0 = 10.0 + 7.0 * f64::from(k);

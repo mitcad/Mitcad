@@ -167,6 +167,8 @@ void test_both_end_edges_as_mirror_images() {
   const double v_both = port::volume_of(both);
   std::printf("  both: %.6f (%d faces)\n", v_both, port::count_of(both, TopAbs_FACE));
   CHECK(std::abs((port::volume_of(b) - v_both) - 2.0 * kTaken) <= 2e-3);
+  // (Without the patch 18 faces, and 1.22 mm3 more.)
+  CHECK(port::count_of(both, TopAbs_FACE) == 15);
   CHECK(differing_points(both, both) == 0);
 }
 

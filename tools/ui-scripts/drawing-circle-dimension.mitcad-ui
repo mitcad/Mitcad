@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Dimensions of a Circle drawn in a view (mitcad#6705) on
+# drawing-circle-dimension.json: a plate with a hole in its middle and one
+# the parameter pitch (30) right of it, in Drawing1's top view at 1:1, the
+# model's (x, y) on the sheet at (100 + x, 110 + y).
+#   1. Circle: a pitch circle from the middle hole's center, at (150, 150),
+#      to the other's, at (180, 150), both snapped (circle 1).
+#   2. Circle from a free center at (120, 130) through the plate's corner at
+#      (100, 110) (circle 2): it runs out of the view on the left.
+#   3. Dimension (Auto): over circle 1 the pointer says "Circle in View"; a
+#      click picks it and the next places its diameter, Ø60 (annotation 3).
+#   4. Over circle 2's center: "Center of Circle in View"; over the circle
+#      outside the view: "Circle in View". From that center to the plate's
+#      left side: about 20 (annotation 4).
+#   5. Text After PCD, the pitch made 35: circle 1 and its diameter follow,
+#      Ø70 PCD.
+#   6. Export PDF writes the sheet with it.
+# Run by tools/ui-drawing-circle-dimension-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. The pitch circle.
+mark
+command drawing.circle
+wait-log '^Drawing tool: Circle'
+drawing-sheet-click 150.3 150.3
+wait-log '^Drawing point 1 at 150[.]0,150[.]0 [(]snapped[)]$'
+drawing-sheet-click 180.3 150.2
+wait-log '^Drawing point 2 at 180[.]0,150[.]0 [(]snapped[)]$'
+wait-log '^Drawing circle 1 about 150[.]00,150[.]00, radius 30[.]00$'
+wait-idle
+
+# 2. A circle with a free center, through the plate's corner.
+mark
+drawing-sheet-click 120 130
+# A free click lands on its pixel's place: a few tenths off.
+wait-log '^Drawing point 1 at (119[.][5-9]|120[.][0-5]),(129[.][5-9]|130[.][0-5])$'
+drawing-sheet-click 100.3 110.3
+wait-log '^Drawing point 2 at 100[.]0,110[.]0 [(]snapped[)]$'
+wait-log '^Drawing circle 2 about (119|120)[.][0-9]{2},(129|130)[.][0-9]{2}, radius 2[789][.][0-9]{2}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 3. The pitch circle's diameter.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+mark
+drawing-sheet-move 128.8 171.2
+wait-log '^Drawing hover words: Circle in View$'
+wait-idle
+mark
+drawing-sheet-click 128.8 171.2
+wait-log '^Drawing picked circle [(]1[)]: .*"kind":"view_arc"'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 90 205
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"view_arc")'
+wait-log '^Drawing annotations drawn: (.* [|] )?3 = Ø60( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. The other circle: its center, itself outside the view, and a
+# dimension from its center to the plate's left side.
+mark
+drawing-sheet-move 120.2 130.2
+wait-log '^Drawing hover words: Center of Circle in View$'
+wait-idle
+mark
+drawing-sheet-move 91.8 130
+wait-log '^Drawing hover words: Circle in View$'
+wait-idle
+mark
+drawing-sheet-click 120.2 130.2
+wait-log '^Drawing picked point [(]1[)]: (?=.*"point":"center")(?=.*"view_arc")'
+wait-idle
+drawing-sheet-click 100.2 160
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 110 98
+wait-log '^Drawing annotations drawn: (.* [|] )?4 = (19[.,][5-9]|20)[0-9.,]*( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 5. PCD after the value; the pitch changed: the circle and its diameter
+# follow.
+mark
+model-command '{"cmd":"edit_drawing_annotation","drawing":"D1","annotation":3,"format":{"after":"PCD"}}'
+wait-log '^Drawing annotations drawn: (.* [|] )?3 = Ø60 PCD( [|].*)?$'
+wait-idle
+mark
+model-command '{"cmd":"set_parameter","name":"pitch","value":35}'
+wait-log '^Drawing circle 1 about 150[.]00,150[.]00, radius 35[.]00$'
+wait-log '^Drawing annotations drawn: (.* [|] )?3 = Ø70 PCD( [|].*)?$'
+expect-no-log '^Drawing annotations drawn: .*broken'
+wait-idle
+
+# 6. Exported as PDF.
+mark
+command drawing.export_pdf
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/sheet.pdf"
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*sheet[.]pdf: drawing Drawing1, 1 sheets$'
+expect-never 'TestDriver: FAIL'

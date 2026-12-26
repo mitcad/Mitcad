@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "Dialogs.hpp"
+#include "HangWatchdog.hpp"
 #include "MenuSort.hpp"
 #include "ModelMessages.hpp"
 #include "../agent/PrivateMark.hpp"
 #include "../mcp/LogRing.hpp"
 
+#include <optional>
 #include <utility>
 
 #include <QAbstractItemView>
 #include <QCompleter>
+#include <QCoreApplication>
 #include <QDialog>
 #include <QDir>
 #include <QEvent>
@@ -36,7 +39,22 @@
 
 namespace mitcad {
 
+bool systemFileDialog(const QDialog* dialog) {
+#ifdef Q_OS_WIN
+  const auto* file = qobject_cast<const QFileDialog*>(dialog);
+  return file != nullptr && !file->testOption(QFileDialog::DontUseNativeDialog) &&
+         !QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+#else
+  Q_UNUSED(dialog);
+  return false;
+#endif
+}
+
 int execDialog(QDialog* dialog) {
+  std::optional<HangWatchdog::UiStep> step;
+  if (systemFileDialog(dialog)) {
+    step.emplace(QLatin1String(kSystemFileDialogStep));
+  }
 #ifdef MITCAD_MACOS_NATIVE_UI
   if (nativeDialogsActive()) {
     if (auto* file = qobject_cast<QFileDialog*>(dialog)) {
@@ -247,6 +265,56 @@ QList<QPointer<QMenu>>& shownMenus() {
 
 constexpr const char* kMenuReleased = "mitcadMenuReleased";
 
+using WidgetChain = QList<QPointer<QWidget>>;
+
+// The menus whose execMenu has not returned yet (mitcad#6568): of each the
+// widgets it was shown for, its parent up to the window, as they were when
+// it opened (releaseMenusOf takes the menu off them).
+QList<const WidgetChain*>& runningMenus() {
+  static QList<const WidgetChain*> running;
+  return running;
+}
+
+// The closed windows that wait for those menus (deleteAfterMenus).
+WidgetChain& waitingWindows() {
+  static WidgetChain windows;
+  return windows;
+}
+
+// Whether `window` or a widget in it, a window of its own included, is one
+// a running menu was shown for.
+bool heldByMenu(const QWidget* window) {
+  for (const WidgetChain* chain : std::as_const(runningMenus())) {
+    for (const QPointer<QWidget>& shownFor : *chain) {
+      for (const QWidget* up = shownFor.data(); up != nullptr; up = up->parentWidget()) {
+        if (up == window) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// One execMenu, from before its menu opens until it returns.
+class RunningMenu {
+public:
+  explicit RunningMenu(const QMenu* menu) {
+    for (QWidget* up = menu->parentWidget(); up != nullptr; up = up->parentWidget()) m_chain.append(up);
+    runningMenus().append(&m_chain);
+  }
+  ~RunningMenu() {
+    runningMenus().removeOne(&m_chain);
+    const WidgetChain waiting = std::exchange(waitingWindows(), WidgetChain());
+    for (const QPointer<QWidget>& window : waiting) {
+      if (window) deleteAfterMenus(window.data());
+    }
+  }
+  RunningMenu(const RunningMenu&) = delete;
+  RunningMenu& operator=(const RunningMenu&) = delete;
+
+private:
+  WidgetChain m_chain;
+};
+
 QAction* presentMenu(QMenu* menu, const QPoint& position) {
 #ifdef MITCAD_MACOS_NATIVE_UI
   if (nativeDialogsActive()) {
@@ -265,6 +333,7 @@ QAction* presentMenu(QMenu* menu, const QPoint& position) {
 
 QAction* execMenu(QMenu* menu, const QPoint& position) {
   if (menu == nullptr) return nullptr;
+  const RunningMenu running(menu);
   const QPointer<QMenu> shown = menu;
   menu->setProperty(kMenuReleased, QVariant());
   shownMenus().append(shown);
@@ -318,6 +387,19 @@ void releaseMenusOf(QWidget* owner, const QString& why, bool ownerGoes) {
       menu->setParent(nullptr, menu->windowFlags());
     }
   }
+}
+
+void deleteAfterMenus(QWidget* window) {
+  if (window == nullptr) return;
+  if (!heldByMenu(window)) {
+    window->deleteLater();
+    return;
+  }
+  WidgetChain& waiting = waitingWindows();
+  if (waiting.contains(QPointer<QWidget>(window))) return;
+  waiting.append(window);
+  qDebug().noquote() << QStringLiteral("Closed window kept until its menu has returned: %1")
+                            .arg(QString::fromLatin1(window->metaObject()->className()));
 }
 
 bool menuReleased(const QMenu* menu) {

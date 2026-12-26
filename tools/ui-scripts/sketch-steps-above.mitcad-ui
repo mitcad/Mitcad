@@ -22,7 +22,8 @@
 #      the steps at the top of the timeline's place, above the rows.
 #   8. Strip and In place of the timeline again: the default behaviour.
 # Run by tools/ui-sketch-steps-above-test.sh, before
-# sketch-steps-above-docked.mitcad-ui (the Docked layout's steps).
+# sketch-steps-above-list.mitcad-ui; the Docked layout's steps
+# (sketch-steps-above-docked.mitcad-ui) are tools/ui-sketch-steps-above-docked-test.sh's.
 expect-ever 'View area'
 wait-idle
 window-resize 1260 860

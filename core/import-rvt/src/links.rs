@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Where the file of a project's linked model is (mitcad#274, mitcad#924):
-//! the `import_rvt` command's link search (`core/ffi/src/rvt_import.rs`),
+//! the `import_rvt` command's link search (`core/ffi-imports/src/rvt_import.rs`),
 //! here below the bridges, where its tests run (mitcad#4444).
 
 use std::collections::BTreeMap;

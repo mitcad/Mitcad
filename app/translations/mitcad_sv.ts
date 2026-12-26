@@ -4,12 +4,12 @@
 <context>
     <name>AirflowStudy</name>
     <message>
-        <source>%1 GB</source>
-        <translation>%1 GB</translation>
+        <source>GB</source>
+        <translation>GB</translation>
     </message>
     <message>
-        <source>%1 MB</source>
-        <translation>%1 MB</translation>
+        <source>MB</source>
+        <translation>MB</translation>
     </message>
     <message>
         <source>%1 million cells</source>
@@ -32,18 +32,6 @@
         <translation>Löst på %1; tiden är känd efter den första lösningen</translation>
     </message>
     <message>
-        <source>the wind has traveled %1 body lengths</source>
-        <translation>vinden har färdats %1 kroppslängder</translation>
-    </message>
-    <message>
-        <source>, drag %1</source>
-        <translation>, motstånd %1</translation>
-    </message>
-    <message>
-        <source>, at most %1 left</source>
-        <translation>, högst %1 kvar</translation>
-    </message>
-    <message>
         <source>The flow so far: the study is still being solved.</source>
         <translation>Strömningen hittills: studien löses fortfarande.</translation>
     </message>
@@ -56,16 +44,64 @@
         <translation>Motståndet stabiliserades.</translation>
     </message>
     <message>
-        <source>The drag settled: its last averages differ by %1 %.</source>
-        <translation>Motståndet stabiliserades: de senaste medelvärdena skiljer sig med %1 %.</translation>
+        <source>The drag settled: its last averages differ by %1.</source>
+        <translation>Motståndet stabiliserades: de senaste medelvärdena skiljer sig med %1.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended: its last averages differ by %1.</source>
+        <translation>Motståndet hade inte stabiliserats när lösningen avslutades: de senaste medelvärdena skiljer sig med %1.</translation>
     </message>
     <message>
         <source>The drag had not settled when the solve ended.</source>
         <translation>Motståndet hade inte stabiliserats när lösningen avslutades.</translation>
     </message>
-    <message>
-        <source>The drag had not settled when the solve ended: its last averages differ by %1 %.</source>
-        <translation>Motståndet hade inte stabiliserats när lösningen avslutades: de senaste medelvärdena skiljer sig med %1 %.</translation>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängd, mindre än en sekund kvar</numerusform>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängder, mindre än en sekund kvar</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängd</numerusform>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängder</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängd, högst %2 kvar</numerusform>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängder, högst %2 kvar</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängd, motstånd %2, mindre än en sekund kvar</numerusform>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängder, motstånd %2, mindre än en sekund kvar</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängd, motstånd %2</numerusform>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängder, motstånd %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängd, motstånd %2, högst %3 kvar</numerusform>
+            <numerusform>Löser %1: vinden har färdats %Ln kroppslängder, motstånd %2, högst %3 kvar</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: in a body or outside the air solved</source>
@@ -311,6 +347,25 @@
     <message>
         <source>no %1 “%2”</source>
         <translation>nr %1 ”%2”</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserBoard</name>
+    <message>
+        <source>Flat</source>
+        <translation>Platt</translation>
+    </message>
+    <message>
+        <source>Bent</source>
+        <translation>Böjd</translation>
+    </message>
+    <message>
+        <source>Flat. Click to bend the board again</source>
+        <translation>Platt. Klicka för att böja brädan igen</translation>
+    </message>
+    <message>
+        <source>Bent. Click to flatten the board</source>
+        <translation>Böjd. Klicka för att räta ut brädan</translation>
     </message>
 </context>
 <context>
@@ -602,10 +657,6 @@ m/min</translation>
 </context>
 <context>
     <name>CamHoleTool</name>
-    <message>
-        <source>This drill is %1 mm over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
-        <translation>Det här borret är %1 mm större än hålen på Ø%2. Går det bra för frigångshål? Markera Acceptera överstorlek.</translation>
-    </message>
     <message>
         <source>Make Hole Operations…</source>
         <translation>Skapa håloperationer…</translation>
@@ -1854,6 +1905,18 @@ m/min</translation>
         <translation>Höjd</translation>
     </message>
     <message>
+        <source>Helix: Radius + Rise</source>
+        <translation>Helix: radie + stigning</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Gap</source>
+        <translation>Helix: radie + spalt</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Height</source>
+        <translation>Helix: radie + höjd</translation>
+    </message>
+    <message>
         <source>Saw / Straight Bit</source>
         <translation>Såg / rak bit</translation>
     </message>
@@ -2398,8 +2461,24 @@ m/min</translation>
         <translation>Enstaka punkter</translation>
     </message>
     <message>
+        <source>NACA 4-Digit</source>
+        <translation>NACA 4-siffrig</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
         <source>Sharp</source>
         <translation>Skarpt</translation>
+    </message>
+    <message>
+        <source>Custom Thickness</source>
+        <translation>Anpassad tjocklek</translation>
+    </message>
+    <message>
+        <source>Airfoil File</source>
+        <translation>Vingprofilfil</translation>
     </message>
     <message>
         <source>Distance and Distance</source>
@@ -4426,6 +4505,54 @@ m/min</translation>
         <translation>Alla bitar</translation>
     </message>
     <message>
+        <source>DIN 471</source>
+        <translation>DIN 471</translation>
+    </message>
+    <message>
+        <source>DIN 6799</source>
+        <translation>DIN 6799</translation>
+    </message>
+    <message>
+        <source>DIN 6885-1</source>
+        <translation>DIN 6885-1</translation>
+    </message>
+    <message>
+        <source>ASME B17.1</source>
+        <translation>ASME B17.1</translation>
+    </message>
+    <message>
+        <source>Retaining Ring</source>
+        <translation>Låsring</translation>
+    </message>
+    <message>
+        <source>Keyway</source>
+        <translation>Kilspår</translation>
+    </message>
+    <message>
+        <source>Custom Ring Groove</source>
+        <translation>Anpassat ringspår</translation>
+    </message>
+    <message>
+        <source>Near Side</source>
+        <translation>Närmre sida</translation>
+    </message>
+    <message>
+        <source>Far Side</source>
+        <translation>Bortre sida</translation>
+    </message>
+    <message>
+        <source>Normal (N9 / JS9)</source>
+        <translation>Medel (N9 / JS9)</translation>
+    </message>
+    <message>
+        <source>Tight (P9)</source>
+        <translation>Snäv (P9)</translation>
+    </message>
+    <message>
+        <source>Free (H9 / D10)</source>
+        <translation>Fri (H9 / D10)</translation>
+    </message>
+    <message>
         <source>Off (Center)</source>
         <translation>Av (centrum)</translation>
     </message>
@@ -4794,6 +4921,14 @@ m/min</translation>
         <translation>Tid att nå en temperatur</translation>
     </message>
     <message>
+        <source>Blue to Violet</source>
+        <translation>Blått till violett</translation>
+    </message>
+    <message>
+        <source>Green to Red</source>
+        <translation>Grönt till rött</translation>
+    </message>
+    <message>
         <source>Von Mises stress</source>
         <translation>Von Mises-spänning</translation>
     </message>
@@ -5024,6 +5159,10 @@ m/min</translation>
     <message>
         <source>Fatigue</source>
         <translation>Utmattning</translation>
+    </message>
+    <message>
+        <source>Vibration</source>
+        <translation>Vibration</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5323,28 +5462,28 @@ m/min</translation>
         <translation>Vridning</translation>
     </message>
     <message>
-        <source>50 %</source>
-        <translation>50 %</translation>
+        <source>50&#xa0;%</source>
+        <translation>50&#xa0;%</translation>
     </message>
     <message>
-        <source>90 %</source>
-        <translation>90 %</translation>
+        <source>90&#xa0;%</source>
+        <translation>90&#xa0;%</translation>
     </message>
     <message>
-        <source>95 %</source>
-        <translation>95 %</translation>
+        <source>95&#xa0;%</source>
+        <translation>95&#xa0;%</translation>
     </message>
     <message>
-        <source>99 %</source>
-        <translation>99 %</translation>
+        <source>99&#xa0;%</source>
+        <translation>99&#xa0;%</translation>
     </message>
     <message>
-        <source>99.9 %</source>
-        <translation>99.9 %</translation>
+        <source>99.9&#xa0;%</source>
+        <translation>99,9&#xa0;%</translation>
     </message>
     <message>
-        <source>99.99 %</source>
-        <translation>99.99 %</translation>
+        <source>99.99&#xa0;%</source>
+        <translation>99,99&#xa0;%</translation>
     </message>
     <message>
         <source>Life</source>
@@ -5502,6 +5641,74 @@ m/min</translation>
         <source>Diameter and Pitch</source>
         <translation>Diameter och stigning</translation>
     </message>
+    <message>
+        <source>NACA 5-Digit</source>
+        <translation>NACA 5-siffrig</translation>
+    </message>
+    <message>
+        <source>NACA Modified 4-Digit</source>
+        <translation>NACA modifierad 4-siffrig</translation>
+    </message>
+    <message>
+        <source>NACA 6-Series</source>
+        <translation>NACA 6-serien</translation>
+    </message>
+    <message>
+        <source>NACA 6A-Series</source>
+        <translation>NACA 6A-serien</translation>
+    </message>
+    <message>
+        <source>Same as Root</source>
+        <translation>Samma som roten</translation>
+    </message>
+    <message>
+        <source>Own Profile</source>
+        <translation>Egen profil</translation>
+    </message>
+    <message>
+        <source>By Diameter</source>
+        <translation>Efter diameter</translation>
+    </message>
+    <message>
+        <source>By Diameter (%1)</source>
+        <translation>Efter diameter (%1)</translation>
+    </message>
+    <message>
+        <source>Whole Face</source>
+        <translation>Hela ytan</translation>
+    </message>
+    <message>
+        <source>Rest of the Face</source>
+        <translation>Resten av ytan</translation>
+    </message>
+    <message>
+        <source>Longest Key That Fits (%1)</source>
+        <translation>Längsta kil som får plats (%1)</translation>
+    </message>
+    <message>
+        <source>Lower Left</source>
+        <translation>Nere till vänster</translation>
+    </message>
+    <message>
+        <source>Lower Right</source>
+        <translation>Nere till höger</translation>
+    </message>
+    <message>
+        <source>Upper Left</source>
+        <translation>Uppe till vänster</translation>
+    </message>
+    <message>
+        <source>Upper Right</source>
+        <translation>Uppe till höger</translation>
+    </message>
+    <message>
+        <source>From End</source>
+        <translation>Från änden</translation>
+    </message>
+    <message>
+        <source>Other End</source>
+        <translation>Andra änden</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -5594,6 +5801,18 @@ m/min</translation>
     <message>
         <source>The chat conversation saved in %1 is kept in a copy of the design outside the project, %2; MitCad Cloud gets the design without it.</source>
         <translation>Chattkonversationen som sparas i %1 förvaras i en kopia av designen utanför projektet, %2; MitCad Cloud får designen utan den.</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Din rapport finns i MitCad Cloud som problem %1.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when MitCad Cloud is reachable and you are signed in.</source>
+        <translation>Din rapport väntar på den här datorn och skickas när MitCad Cloud kan nås och du är inloggad.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Det gick inte att skicka rapporten: %1</translation>
     </message>
     <message>
         <source>MitCad Cloud notice</source>
@@ -5837,6 +6056,10 @@ m/min</translation>
     <message>
         <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
         <translation>Sidan du försökte nå har antingen tagits bort, bytt namn eller är tillfälligt otillgänglig.</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access to save it in MitCad Cloud.</source>
+        <translation>Det du sparat finns kvar på den här datorn. Be om redigeringsåtkomst för att spara det i MitCad Cloud.</translation>
     </message>
     <message>
         <source>Keep mine on this computer only</source>
@@ -6864,6 +7087,10 @@ m/min</translation>
         <translation>Ben (z)</translation>
     </message>
     <message>
+        <source>Second Leg</source>
+        <translation>Andra z-måttet</translation>
+    </message>
+    <message>
         <source>Penetration</source>
         <translation>Inträngning</translation>
     </message>
@@ -7276,10 +7503,6 @@ m/min</translation>
         <translation>Linje</translation>
     </message>
     <message>
-        <source>Draws a line on the sheet or in a view, outside the design</source>
-        <translation>Ritar en linje på bladet eller i en vy utanför designen</translation>
-    </message>
-    <message>
         <source>Click the line&apos;s two ends</source>
         <translation>Klicka på linjens två ändar</translation>
     </message>
@@ -7296,20 +7519,12 @@ m/min</translation>
         <translation>Båge</translation>
     </message>
     <message>
-        <source>Draws an arc on the sheet or in a view, outside the design</source>
-        <translation>Ritar en båge på bladet eller i en vy utanför designen</translation>
-    </message>
-    <message>
         <source>Click the arc&apos;s center, its start, then its end (counter-clockwise)</source>
         <translation>Klicka på bågens mittpunkt, dess början och slutet (motullriktigt)</translation>
     </message>
     <message>
         <source>Circle</source>
         <translation>Cirkel</translation>
-    </message>
-    <message>
-        <source>Draws a circle on the sheet or in a view, outside the design</source>
-        <translation>Ritar en cirkel på bladet eller i en vy utanför konstruktionen</translation>
     </message>
     <message>
         <source>Click the circle&apos;s center, then a point on it</source>
@@ -7320,8 +7535,20 @@ m/min</translation>
         <translation>Rektangel</translation>
     </message>
     <message>
-        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
-        <translation>Ritar en rektangel på bladet eller i en vy utanför konstruktionen</translation>
+        <source>Draws a line on the sheet, or in a view that it then follows</source>
+        <translation>Ritar en linje på bladet, eller i en vy som den sedan följer</translation>
+    </message>
+    <message>
+        <source>Draws an arc on the sheet, or in a view that it then follows</source>
+        <translation>Ritar en båge på bladet, eller i en vy som den sedan följer</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet, or in a view that it then follows</source>
+        <translation>Ritar en cirkel på bladet, eller i en vy som den sedan följer</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet, or in a view that it then follows</source>
+        <translation>Ritar en rektangel på bladet, eller i en vy som den sedan följer</translation>
     </message>
     <message>
         <source>Click two opposite corners of the rectangle</source>
@@ -7530,106 +7757,6 @@ m/min</translation>
     <message>
         <source>Click the view to sketch in</source>
         <translation>Klicka på vyn att skissa i</translation>
-    </message>
-    <message>
-        <source>Sketch Line</source>
-        <translation>Skisslinje</translation>
-    </message>
-    <message>
-        <source>Draws a line in the open drawing sketch</source>
-        <translation>Ritar en linje i den öppna ritningsskissen</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Skisscirkel</translation>
-    </message>
-    <message>
-        <source>Draws a circle in the open drawing sketch</source>
-        <translation>Ritar en cirkel i den öppna ritningsskissen</translation>
-    </message>
-    <message>
-        <source>Click the center, then a point on the circle</source>
-        <translation>Klicka på mitten och sedan på en punkt på cirkeln</translation>
-    </message>
-    <message>
-        <source>Sketch Rectangle</source>
-        <translation>Skissrektangel</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle in the open drawing sketch</source>
-        <translation>Ritar en rektangel i den öppna ritningsskissen</translation>
-    </message>
-    <message>
-        <source>Click two opposite corners</source>
-        <translation>Klicka på två motstående hörn</translation>
-    </message>
-    <message>
-        <source>Project</source>
-        <translation>Projicera</translation>
-    </message>
-    <message>
-        <source>Brings an edge of the view into the open sketch, linked to it</source>
-        <translation>Hämtar en kant i vyn till den öppna skissen, länkad till den</translation>
-    </message>
-    <message>
-        <source>Click an edge of the view</source>
-        <translation>Klicka på en kant i vyn</translation>
-    </message>
-    <message>
-        <source>Sketch Constraint</source>
-        <translation>Begränsning</translation>
-    </message>
-    <message>
-        <source>Holds items of the open sketch to one another</source>
-        <translation>Håller objekt i den öppna skissen till varandra</translation>
-    </message>
-    <message>
-        <source>Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)</source>
-        <translation>Klicka på det första objektet och sedan på det andra (Horisontell och Vertikal: på linjen och sedan var som helst)</translation>
-    </message>
-    <message>
-        <source>Coincident</source>
-        <translation>Sammanfallande</translation>
-    </message>
-    <message>
-        <source>Parallel</source>
-        <translation>Parallell</translation>
-    </message>
-    <message>
-        <source>Perpendicular</source>
-        <translation>Vinkelrät</translation>
-    </message>
-    <message>
-        <source>Collinear</source>
-        <translation>Kollineär</translation>
-    </message>
-    <message>
-        <source>Tangent</source>
-        <translation>Tangent</translation>
-    </message>
-    <message>
-        <source>Equal</source>
-        <translation>Lika</translation>
-    </message>
-    <message>
-        <source>Concentric</source>
-        <translation>Koncentrisk</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension</source>
-        <translation>Skissmått</translation>
-    </message>
-    <message>
-        <source>Drives the open sketch&apos;s sizes at true size</source>
-        <translation>Styr den öppna skissens mått i verklig storlek</translation>
-    </message>
-    <message>
-        <source>Click an item twice for its size, or two items for the distance or angle between them</source>
-        <translation>Klicka två gånger på ett objekt för dess mått, eller på två objekt för avståndet eller vinkeln mellan dem</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>Värde</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -8274,6 +8401,10 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Bara en skuggad vy kan utelämna sina kanter</translation>
+    </message>
+    <message>
+        <source>Adds the sheet and zone of the circle or section line, on a sheet with zones</source>
+        <translation>Lägger till cirkelns eller snittlinjens blad och zon, på ett blad med zoner</translation>
     </message>
     <message>
         <source>Start</source>
@@ -9787,6 +9918,26 @@ m/min</translation>
         <translation>%1 har lagts till som T%2.</translation>
     </message>
     <message>
+        <source>Choose the Bigger Tool in: %1.</source>
+        <translation>Välj Större verktyg i: %1.</translation>
+    </message>
+    <message>
+        <source>Left out, as they cut a Router Edge of the other design: %1.</source>
+        <translation>Utelämnade, eftersom de skär en fräst kant i den andra konstruktionen: %1.</translation>
+    </message>
+    <message>
+        <source>Choose the operation to follow in: %1.</source>
+        <translation>Välj operationen att följa i: %1.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Välj geometrin för: %1.</translation>
+    </message>
+    <message>
+        <source>Place the holding tabs again in: %1.</source>
+        <translation>Placera hållflikarna på nytt i: %1.</translation>
+    </message>
+    <message>
         <source>Not shown to AI assistants</source>
         <translation>Visas inte för AI-assistenter</translation>
     </message>
@@ -10388,6 +10539,13 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>NewDesignMaterial</name>
+    <message>
+        <source>The default material for new designs was not found: new designs start with Steel. Choose another one in Preferences › Design.</source>
+        <translation>Standardmaterialet för nya konstruktioner hittades inte: nya konstruktioner börjar med stål. Välj ett annat i Inställningar › Konstruktion.</translation>
+    </message>
+</context>
+<context>
     <name>PanelLayouts</name>
     <message>
         <source>Panel layout</source>
@@ -10490,6 +10648,21 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ParameterNameDialog</name>
+    <message>
+        <source>The parameter&apos;s name: letters, digits and _, starting with a letter or _</source>
+        <translation>Parameterns namn: bokstäver, siffror och _, med en bokstav eller _ först</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Namn</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Ange ett namn för parametern.</translation>
+    </message>
+</context>
+<context>
     <name>ParameterSuggest</name>
     <message>
         <source>An angle</source>
@@ -10524,6 +10697,42 @@ m/min</translation>
         <translation>längd</translation>
     </message>
     <message>
+        <source>a parameter needs a name</source>
+        <translation>en parameter behöver ett namn</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1 är inte ett parameternamn: ett namn börjar med en bokstav eller _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1 är inte ett parameternamn: ett namn innehåller inte ”%2”, använd bokstäver, siffror och _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1 är inte ett parameternamn: ett namn har inga mellanslag, använd bokstäver, siffror och _</translation>
+    </message>
+    <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1 är en konstant, inte ett parameternamn</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1 är en enhet, inte ett parameternamn</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1 är ett reserverat ord, inte ett parameternamn</translation>
+    </message>
+    <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1 är en matematisk funktion, inte ett parameternamn</translation>
+    </message>
+    <message>
+        <source>%1 is taken: give another name</source>
+        <translation>%1 är upptaget: ange ett annat namn</translation>
+    </message>
+    <message>
         <source>%1: this field takes a %2</source>
         <translation>%1: detta fält tar en %2</translation>
     </message>
@@ -10544,16 +10753,12 @@ m/min</translation>
         <translation>%1 finns redan (%2): använd den, eller ge ett annat namn.</translation>
     </message>
     <message>
-        <source>%1 is a unit, a function or a constant of expressions: give another name.</source>
-        <translation>%1 är en enhet, funktion eller konstant av uttryck: ge ett annat namn.</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid name: use letters, digits and _, starting with a letter.</source>
-        <translation>%1 är inte ett giltigt namn: Använd bokstäver, siffror och _ som börjar med en bokstav.</translation>
-    </message>
-    <message>
         <source>from %1</source>
         <translation>från %1</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>%1 följer %2 i den länkade komponenten %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of a linked component</source>
@@ -14753,8 +14958,80 @@ m/min</translation>
         <translation>En yta av en ramprofil, inuti eller utanför, eller en träelements yta</translation>
     </message>
     <message>
+        <source>Camber</source>
+        <translation>Välvning</translation>
+    </message>
+    <message>
+        <source>The greatest height of the mean line, in percent of the chord; 0&#xa0;% is symmetric</source>
+        <translation>Medellinjens största höjd i procent av kordan; 0&#xa0;% är symmetrisk</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Välvningens läge</translation>
+    </message>
+    <message>
+        <source>Where the greatest camber is, in percent of the chord from the leading edge</source>
+        <translation>Var välvningen är störst, i procent av kordan från framkanten</translation>
+    </message>
+    <message>
         <source>Thickness</source>
         <translation>Tjocklek</translation>
+    </message>
+    <message>
+        <source>The greatest thickness in percent of the chord; 0.12 without the sign is 12&#xa0;%</source>
+        <translation>Den största tjockleken i procent av kordan; 0.12 utan procenttecken är 12&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Dimensionerande lyftkoefficient</translation>
+    </message>
+    <message>
+        <source>The lift coefficient the mean line is designed for; 0 is symmetric</source>
+        <translation>Lyftkoefficienten som medellinjen är konstruerad för; 0 är symmetrisk</translation>
+    </message>
+    <message>
+        <source>Series</source>
+        <translation>Serie</translation>
+    </message>
+    <message>
+        <source>The second digit is where the pressure is least, in tenths of the chord</source>
+        <translation>Den andra siffran anger var trycket är lägst, i tiondelar av kordan</translation>
+    </message>
+    <message>
+        <source>Reflexed</source>
+        <translation>S-formad</translation>
+    </message>
+    <message>
+        <source>Turns the mean line up at the rear, for little pitching moment</source>
+        <translation>Böjer medellinjen uppåt baktill för litet tippmoment</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Framkantsindex</translation>
+    </message>
+    <message>
+        <source>How round the leading edge is: 6 as the four-digit profile&apos;s, less is sharper</source>
+        <translation>Hur rund framkanten är: 6 är som i den fyrsiffriga profilen, ett lägre värde är skarpare</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Tjocklekens läge</translation>
+    </message>
+    <message>
+        <source>Where the profile is thickest, in percent of the chord</source>
+        <translation>Var profilen är tjockast, i procent av kordan</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Jämn last</translation>
+    </message>
+    <message>
+        <source>How far back the mean line&apos;s load is even (a), in percent of the chord</source>
+        <translation>Hur långt bak medellinjens last är jämn (a), i procent av kordan</translation>
+    </message>
+    <message>
+        <source>%1 does not use %2: its formula %3 is left out.</source>
+        <translation>%1 använder inte %2: dess formel %3 utelämnas.</translation>
     </message>
     <message>
         <source>The sheet&apos;s thickness, for a sheet whose source leaves it open</source>
@@ -15649,8 +15926,87 @@ m/min</translation>
         <translation>Hur många planeter, jämnt fördelade runt solen</translation>
     </message>
     <message>
+        <source>bent %1 of %2 turns</source>
+        <translation>böjd %1 av %2 varv</translation>
+    </message>
+    <message>
+        <source>bent %1 turns</source>
+        <translation>böjd %1 varv</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2° the other way</source>
+        <translation>böjd %1° av %2° åt andra hållet</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2°</source>
+        <translation>böjd %1° av %2°</translation>
+    </message>
+    <message>
+        <source>bent %1° the other way</source>
+        <translation>böjd %1° åt andra hållet</translation>
+    </message>
+    <message>
+        <source>bent %1°</source>
+        <translation>böjd %1°</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hinge(s) at %1°</source>
+        <translation>
+            <numerusform>%n gångjärn vid %1°</numerusform>
+            <numerusform>%n gångjärn vid %1°</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>kerfs %1 open</source>
+        <translation>skåror %1 öppna</translation>
+    </message>
+    <message>
+        <source>kerfs closed</source>
+        <translation>skåror stängda</translation>
+    </message>
+    <message>
+        <source>radius %1</source>
+        <translation>radie %1</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Böj bräda</translation>
+    </message>
+    <message>
+        <source>Bends a board cut by Kerf Cuts around each kerf</source>
+        <translation>Böjer en bräda med snitt från Skåror runt varje skåra</translation>
+    </message>
+    <message>
+        <source>The board the Kerf Cuts cut, to bend</source>
+        <translation>Brädan som Skåror har skurit i och som ska böjas</translation>
+    </message>
+    <message>
+        <source>Whether this Bend Board bends this Kerf Cuts</source>
+        <translation>Om denna Böj bräda böjer dessa Skåror</translation>
+    </message>
+    <message>
+        <source>How far this Kerf Cuts&apos; bend is made, in per cent: 0 is flat, 100 the Kerf Cuts&apos; angle</source>
+        <translation>Hur stor del av böjningen för dessa Skåror som görs, i procent: 0 är platt, 100 är vinkeln i Skåror</translation>
+    </message>
+    <message>
+        <source>Bend %1</source>
+        <translation>Böj %1</translation>
+    </message>
+    <message>
         <source>Fixed</source>
         <translation>Fast</translation>
+    </message>
+    <message>
+        <source>Which end of the row of hinges stays where it is</source>
+        <translation>Vilken ände av raden med gångjärn som ligger still</translation>
+    </message>
+    <message>
+        <source>This board has no Kerf Cuts left to bend.</source>
+        <translation>Den här brädan har inga Skåror kvar att böja.</translation>
+    </message>
+    <message>
+        <source>Check at least one Kerf Cuts to bend.</source>
+        <translation>Markera minst en Skåror att böja.</translation>
     </message>
     <message>
         <source>The member held still; the other two turn</source>
@@ -17544,6 +17900,14 @@ m/min</translation>
     <message>
         <source>Draft %1° or more against the pull</source>
         <translation>Släppning på %1° eller mer mot dragriktningen</translation>
+    </message>
+    <message>
+        <source>Surface Deviation: from 0.0001 mm to 100 mm.</source>
+        <translation>Ytavvikelse: från 0.0001 mm till 100 mm.</translation>
+    </message>
+    <message>
+        <source>Normal Deviation: from 0.5° to 90°.</source>
+        <translation>Normalavvikelse: från 0.5° till 90°.</translation>
     </message>
     <message>
         <source>Pulled along %1; a face needs %2° of draft or more.</source>
@@ -21261,6 +21625,10 @@ m/min</translation>
         <translation>Klicka på en sida av en profil att montera den på.</translation>
     </message>
     <message>
+        <source>Click the component&apos;s flat face that will lie on the profile, or a round face for a shaft</source>
+        <translation>Klicka på komponentens plana yta som ska ligga mot profilen, eller på en rund yta för en axel</translation>
+    </message>
+    <message>
         <source>drilled Ø%1 mm</source>
         <translation>borrat Ø%1 mm</translation>
     </message>
@@ -21317,10 +21685,6 @@ m/min</translation>
         <translation>Profilsida</translation>
     </message>
     <message>
-        <source>Click the flat face of the component that lies on the profile</source>
-        <translation>Klicka på komponentens plana yta som ligger mot profilen</translation>
-    </message>
-    <message>
         <source>Click its mount holes</source>
         <translation>Klicka på dess monteringshål</translation>
     </message>
@@ -21363,10 +21727,6 @@ m/min</translation>
     <message>
         <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
         <translation>Placerar en komponent på en profil och skär ut dess hål, eller en axel i ett hål</translation>
-    </message>
-    <message>
-        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
-        <translation>Klicka på den plana ytan som ligger mot profilen, eller på en rund yta för en axel</translation>
     </message>
     <message>
         <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
@@ -21742,6 +22102,14 @@ m/min</translation>
         <translation>%1 hål, %2</translation>
     </message>
     <message>
+        <source>A tapered thread starts at a free end, else at this one; the cylinder axis points to High End</source>
+        <translation>En konisk gänga börjar vid en fri ände, annars vid denna; cylinderaxeln pekar mot ”Hög ände”</translation>
+    </message>
+    <message>
+        <source>The end the thread is measured from; the cylinder axis points to High End, Low End is opposite</source>
+        <translation>Den ände som gängan mäts från; cylinderaxeln pekar mot ”Hög ände”, ”Lågt i änden” är motsatt</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Gängar på cylindriska ytor: kosmetiska eller modellerade i geometrin</translation>
     </message>
@@ -21772,10 +22140,6 @@ m/min</translation>
     <message>
         <source>Thread Location</source>
         <translation>Gängans placering</translation>
-    </message>
-    <message>
-        <source>The end the thread is measured from; a tapered thread starts at a free end, else at this one</source>
-        <translation>Den ände som tråden mäts från; en avsmalnande tråd börjar vid en fri ände, annars vid denna</translation>
     </message>
     <message>
         <source>Fit to Thread</source>
@@ -22444,6 +22808,48 @@ m/min</translation>
         <translation>Överlappningarna mellan dessa par kunde inte beräknas: %1. De kan överlappa varandra: granska dem med Sektionsanalys.</translation>
     </message>
     <message>
+        <source>profile</source>
+        <comment>a thread&apos;s</comment>
+        <translation>profil</translation>
+    </message>
+    <message>
+        <source>diameter</source>
+        <comment>a thread&apos;s</comment>
+        <translation>diameter</translation>
+    </message>
+    <message>
+        <source>pitch</source>
+        <comment>a thread&apos;s</comment>
+        <translation>stigning</translation>
+    </message>
+    <message>
+        <source>starts</source>
+        <comment>a thread&apos;s</comment>
+        <translation>ingångar</translation>
+    </message>
+    <message>
+        <source>hand</source>
+        <comment>a thread&apos;s</comment>
+        <translation>gängriktning</translation>
+    </message>
+    <message>
+        <source>%1 in %2: %3</source>
+        <comment>a thread in another and what differs</comment>
+        <translation>%1 i %2: %3</translation>
+    </message>
+    <message>
+        <source>Thread Mismatches</source>
+        <translation>Gängor som inte passar</translation>
+    </message>
+    <message>
+        <source>Threaded Joints</source>
+        <translation>Gängförband</translation>
+    </message>
+    <message>
+        <source>The threads %1 share %2 more by design</source>
+        <translation>Gängorna %1 delar ytterligare %2 på grund av sin utformning</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>Par</translation>
     </message>
@@ -22458,6 +22864,18 @@ m/min</translation>
     <message>
         <source>The other pairs of the %1 bodies do not overlap.</source>
         <translation>De andra paren av de %1 kropparna överlappar inte.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n threaded joint(s) hidden.</source>
+        <translation>
+            <numerusform>%n gängförband dolt.</numerusform>
+            <numerusform>%n gängförband dolda.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <comment>threaded joints not listed</comment>
+        <translation>Dolda</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -22840,6 +23258,22 @@ m/min</translation>
         <translation>Dragriktning</translation>
     </message>
     <message>
+        <source>Recognize Threads</source>
+        <translation>Identifiera gängor</translation>
+    </message>
+    <message>
+        <source>Leaves out the overlap of threads that fit each other and tells which do not</source>
+        <translation>Utelämnar överlappningen mellan gängor som passar varandra och visar vilka som inte gör det</translation>
+    </message>
+    <message>
+        <source>Show Threaded Joints</source>
+        <translation>Visa gängförband</translation>
+    </message>
+    <message>
+        <source>Lists the pairs that only overlap where their threads fit each other</source>
+        <translation>Listar de par som bara överlappar där deras gängor passar varandra</translation>
+    </message>
+    <message>
         <source>A plane or planar face (its normal), an axis, a straight edge or a sketch line; none: +Z</source>
         <translation>Ett plan eller en plan yta (den är normal), en axel, en rak kant eller en skisslinje; ingen: +Z</translation>
     </message>
@@ -22850,6 +23284,30 @@ m/min</translation>
     <message>
         <source>The least draft a face needs to release from the mold</source>
         <translation>Det minsta drag som en yta behöver släppa från formen</translation>
+    </message>
+    <message>
+        <source>Refinement</source>
+        <translation>Förfining</translation>
+    </message>
+    <message>
+        <source>How finely curved faces are divided for the colors and areas; finer takes longer</source>
+        <translation>Hur fint krökta ytor delas upp för färgerna och areorna; finare tar längre tid</translation>
+    </message>
+    <message>
+        <source>Surface Deviation</source>
+        <translation>Ytavvikelse</translation>
+    </message>
+    <message>
+        <source>The largest distance between the triangles and the face</source>
+        <translation>Det största avståndet mellan trianglarna och ytan</translation>
+    </message>
+    <message>
+        <source>Normal Deviation</source>
+        <translation>Normalavvikelse</translation>
+    </message>
+    <message>
+        <source>The largest angle between neighboring triangles of a face</source>
+        <translation>Den största vinkeln mellan angränsande trianglar på en yta</translation>
     </message>
     <message>
         <source>Tolerance: more than 0 mm.</source>
@@ -23672,6 +24130,10 @@ m/min</translation>
         <translation>Längs förbandets Z-axel</translation>
     </message>
     <message>
+        <source>From the shoulder of one thread to the rim of the other; empty: the parts&apos; default</source>
+        <translation>Från skuldran på den ena gängan till kanten på den andra; tomt: delarnas standardvärde</translation>
+    </message>
+    <message>
         <source>About the joint&apos;s Z axis</source>
         <translation>Om ledens Z-axel</translation>
     </message>
@@ -24460,6 +24922,13 @@ m/min</translation>
         <translation>1 skärning av %1, stängd vid %2°</translation>
     </message>
     <message numerus="yes">
+        <source>%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</source>
+        <translation>
+            <numerusform>%n snitt på %1 · %2 isär vinkelrätt mot skårorna (%3 på centerlinjen) · %4 trä emellan · skåror %5 öppna vid %6°</numerusform>
+            <numerusform>%n snitt på %1 · %2 isär vinkelrätt mot skårorna (%3 på centerlinjen) · %4 trä emellan · skåror %5 öppna vid %6°</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
         <translation>
             <numerusform>%n snitt i %1 med centrumavstånd %2 · %3 trä mellan snitten · sågspår %4 öppna vid %5°</numerusform>
@@ -24473,6 +24942,18 @@ m/min</translation>
     <message>
         <source>Bit %1° included (%2° per side)</source>
         <translation>Bits %1° ingår (%2° per sida)</translation>
+    </message>
+    <message>
+        <source>Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of board</source>
+        <translation>Helix: skåror vid %1° · stiger %2 per varv · %3 mellan varven · %4 varv · %5 hög · använder %6 bräda</translation>
+    </message>
+    <message>
+        <source>Kerfs at %1° from square, %2 hand</source>
+        <translation>Skåror %1° från vinkelrätt, lindningsriktning: %2</translation>
+    </message>
+    <message>
+        <source>Centers on the center line, from the end (%1): %2 · ± %3 at the edges</source>
+        <translation>Centrum på centerlinjen, från änden (%1): %2 · ± %3 vid kanterna</translation>
     </message>
     <message>
         <source>Centers from the end (%1): %2</source>
@@ -24533,6 +25014,54 @@ m/min</translation>
     <message>
         <source>How high the bend rises over its span</source>
         <translation>Hur högt böjningen stiger över sin spännvidd</translation>
+    </message>
+    <message>
+        <source>Kerf Angle</source>
+        <translation>Skårvinkel</translation>
+    </message>
+    <message>
+        <source>How far the kerfs lean from square to the board&apos;s edges; 0 for a ring, more for a helix</source>
+        <translation>Hur mycket skårorna lutar från vinkelrätt mot brädans kanter; 0 för en ring, mer för en helix</translation>
+    </message>
+    <message>
+        <source>Rise per Turn</source>
+        <translation>Stigning per varv</translation>
+    </message>
+    <message>
+        <source>How far the helix climbs along its axis in one turn</source>
+        <translation>Hur långt helixen klättrar längs sin axel på ett varv</translation>
+    </message>
+    <message>
+        <source>Gap Between Turns</source>
+        <translation>Spalt mellan varven</translation>
+    </message>
+    <message>
+        <source>The space between one turn of the board and the next</source>
+        <translation>Utrymmet mellan ett varv av brädan och nästa</translation>
+    </message>
+    <message>
+        <source>Helix Height</source>
+        <translation>Helixhöjd</translation>
+    </message>
+    <message>
+        <source>The height of the whole helix, the board&apos;s width included</source>
+        <translation>Höjden på hela helixen, brädans bredd inräknad</translation>
+    </message>
+    <message>
+        <source>Turns</source>
+        <translation>Varv</translation>
+    </message>
+    <message>
+        <source>How many turns the helix makes in the board</source>
+        <translation>Hur många varv helixen gör i brädan</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Lindningsriktning</translation>
+    </message>
+    <message>
+        <source>Which way the helix winds, Right or Left</source>
+        <translation>Åt vilket håll helixen vrider sig, Höger eller Vänster</translation>
     </message>
     <message>
         <source>Measured On</source>
@@ -25522,10 +26051,6 @@ m/min</translation>
         <translation>%1 är inte i %2, där komponenten går.</translation>
     </message>
     <message>
-        <source>Choose a component with mount frames in Insert from Library first.</source>
-        <translation>Välj först en komponent med monteringsramar i Infoga från bibliotek.</translation>
-    </message>
-    <message>
         <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
         <translation>Klicka där %1 monterar: en yta, ett plan, ett hål eller ett basplattstödraster; Enter släpper det i ursprunget</translation>
     </message>
@@ -25542,6 +26067,18 @@ m/min</translation>
         <translation>%1, efter diameter</translation>
     </message>
     <message>
+        <source>Size %1, length %2, from %3</source>
+        <translation>Storlek %1, längd %2, från %3</translation>
+    </message>
+    <message>
+        <source>Size %1, from %2</source>
+        <translation>Storlek %1, från %2</translation>
+    </message>
+    <message>
+        <source>Choose a component in Insert from Library first.</source>
+        <translation>Välj först en komponent i Infoga från bibliotek.</translation>
+    </message>
+    <message>
         <source>The chosen cells %1 overlap each other: click one of them to take it out.</source>
         <translation>De valda cellerna %1 överlappar varandra. Klicka på en av dem för att avmarkera den.</translation>
     </message>
@@ -25556,6 +26093,10 @@ m/min</translation>
     <message>
         <source>No cells chosen: click free cells of the grid, drag over a block of them or press Fill Free Cells.</source>
         <translation>Inga celler valda. Klicka på lediga celler i rutnätet, dra över ett cellområde eller välj Fyll lediga celler.</translation>
+    </message>
+    <message>
+        <source>Size by the hole&apos;s thread: %1</source>
+        <translation>Storlek efter hålets gänga: %1</translation>
     </message>
     <message>
         <source>The component cannot be placed on these cells.</source>
@@ -25592,6 +26133,10 @@ m/min</translation>
         <translation>Klicka på en ledig cell för att lägga till den eller på en vald cell för att avmarkera den. Placera placerar alla i ett steg</translation>
     </message>
     <message>
+        <source>Place or Enter inserts %1 at the origin</source>
+        <translation>Placera eller Enter infogar %1 vid origo</translation>
+    </message>
+    <message>
         <source>In its hole %1</source>
         <translation>I sitt hål %1</translation>
     </message>
@@ -25624,6 +26169,14 @@ m/min</translation>
         <translation>Placerade %1 på %2.</translation>
     </message>
     <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>Infogade ytterligare en instans av %1, som redan har dessa alternativ, vid origo; sammanfoga den med Led.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
+        <translation>Infogade %1 vid origo: ingen monteringsram; sammanfoga den med Led.</translation>
+    </message>
+    <message>
         <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
         <translation>Infogade en annan förekomst av %1, som har dessa alternativ redan; gå med den med Joint, dess mount ramar är gemensamma ursprung.</translation>
     </message>
@@ -25645,10 +26198,6 @@ m/min</translation>
     <message>
         <source>Place Component</source>
         <translation>Placera komponent</translation>
-    </message>
-    <message>
-        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
-        <translation>Placerar en bibliotekskomponent på en yta, ett plan, ett hål eller ett basplattraster</translation>
     </message>
     <message>
         <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
@@ -25675,16 +26224,28 @@ m/min</translation>
         <translation>Fyll lediga celler väljer alla lediga celler där komponenten får plats. Rensa cellval rensar valet</translation>
     </message>
     <message>
-        <source>The component&apos;s frame that goes on the pick; Automatic: its first, or the edge frame facing a grid</source>
-        <translation>Komponentens koordinatsystem som placeras vid markeringen. Automatiskt väljer det första systemet eller systemet på den kant som vetter mot ett rutnät</translation>
-    </message>
-    <message>
         <source>Shows the component&apos;s origin and mount frames; hidden, they still work for placing and joints</source>
         <translation>Visar komponentens origo och monteringssystem. När de är dolda fungerar de fortfarande för placering och leder</translation>
     </message>
     <message>
+        <source>Modeled Threads</source>
+        <translation>Modellerade gängor</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Skär gängornas spår i kroppen; när det är av visas en gänga som ringar</translation>
+    </message>
+    <message>
         <source>Show Origins</source>
         <translation>Visa origo</translation>
+    </message>
+    <message>
+        <source>Places a library component on a face, plane, hole or grid, or at the origin</source>
+        <translation>Placerar en bibliotekskomponent på en yta, ett plan, ett hål eller ett rutnät, eller vid origo</translation>
+    </message>
+    <message>
+        <source>The component&apos;s frame on the pick; By Diameter: its size by the hole&apos;s thread, else its diameter</source>
+        <translation>Komponentens ram på det valda; Efter diameter: dess storlek efter hålets gänga, annars efter hålets diameter</translation>
     </message>
     <message>
         <source>About the frame&apos;s Z; on a grid in quarter turns</source>
@@ -28510,12 +29071,104 @@ m/min</translation>
         <translation>Evolvent- eller raksidiga splinetänder på en axel eller i ett hål</translation>
     </message>
     <message>
+        <source>Shaft Groove</source>
+        <translation>Axelspår</translation>
+    </message>
+    <message>
+        <source>A retaining ring&apos;s groove or a keyway, sized for the shaft or bore</source>
+        <translation>Ett spår för en låsring eller ett kilspår, dimensionerat för axeln eller hålet</translation>
+    </message>
+    <message>
         <source>A shaft&apos;s cylindrical side or a bore&apos;s wall</source>
         <translation>En axels cylindriska sida eller en borrvägg</translation>
     </message>
     <message>
+        <source>The groove of a retaining ring, the keyway of a parallel key, or a ring groove of typed sizes</source>
+        <translation>Spåret för en låsring, kilspåret för en plankil eller ett ringspår med angivna mått</translation>
+    </message>
+    <message>
+        <source>The standard the groove&apos;s sizes come from; those for the picked face are offered</source>
+        <translation>Standarden som spårets mått kommer från. De som passar den valda ytan erbjuds</translation>
+    </message>
+    <message>
+        <source>By Diameter follows the shaft or the bore; a size chosen here stays</source>
+        <translation>Efter diameter följer axeln eller hålet. En storlek som väljs här ligger fast</translation>
+    </message>
+    <message>
         <source>Mate With</source>
         <translation>Ingrepp med</translation>
+    </message>
+    <message>
+        <source>A face of a shaft&apos;s keyway, in this component or another; none: Standard, Size and Angle below</source>
+        <translation>En yta i en axels kilspår, i den här komponenten eller en annan. Ingen: Standard, Storlek och Vinkel nedan</translation>
+    </message>
+    <message>
+        <source>From the end of the face nearer the pick; empty: the standard&apos;s smallest margin</source>
+        <translation>Från den ände av ytan som är närmast valet. Tomt: standardens minsta marginal</translation>
+    </message>
+    <message>
+        <source>Offset To</source>
+        <translation>Förskjutning till</translation>
+    </message>
+    <message>
+        <source>Far Side is the wall the ring bears on: a bearing&apos;s width and the ring&apos;s thickness</source>
+        <translation>Bortre sida är väggen som ringen ligger an mot: ett lagers bredd och ringens tjocklek</translation>
+    </message>
+    <message>
+        <source>Measure from the face&apos;s other end</source>
+        <translation>Mät från ytans andra ände</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length: a standard key&apos;s or a custom one</source>
+        <translation>Kilspårets längd: en standardkils eller en anpassad</translation>
+    </message>
+    <message>
+        <source>Custom Length</source>
+        <translation>Anpassad längd</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length along the face, round ends included</source>
+        <translation>Kilspårets längd längs ytan, med de runda ändarna inräknade</translation>
+    </message>
+    <message>
+        <source>Round for a key of form A, square for form B</source>
+        <translation>Runda för en kil av form A, raka för form B</translation>
+    </message>
+    <message>
+        <source>Turns the keyway about the axis</source>
+        <translation>Vrider kilspåret runt axeln</translation>
+    </message>
+    <message>
+        <source>The width&apos;s tolerance class on the drawing; the model stays nominal</source>
+        <translation>Breddens toleransklass på ritningen. Modellen förblir nominell</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width; empty: the table&apos;s</source>
+        <translation>Spårets bredd. Tomt: tabellens</translation>
+    </message>
+    <message>
+        <source>Bottom Diameter</source>
+        <translation>Bottendiameter</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; empty: the table&apos;s</source>
+        <translation>Diametern vid spårets botten. Tomt: tabellens</translation>
+    </message>
+    <message>
+        <source>From the round surface&apos;s highest point to the keyway&apos;s bottom; empty: the table&apos;s</source>
+        <translation>Från den runda ytans högsta punkt till kilspårets botten. Tomt: tabellens</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width along the axis</source>
+        <translation>Spårets bredd längs axeln</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; picking the face fills it in</source>
+        <translation>Diametern vid spårets botten. Fylls i när ytan väljs</translation>
+    </message>
+    <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Välj en yta i en axels kilspår.</translation>
     </message>
     <message>
         <source>A face of a shaft&apos;s spline, in this component or another, whose sizes the bore&apos;s spline takes</source>
@@ -29478,12 +30131,16 @@ m/min</translation>
         <translation>Fast yta</translation>
     </message>
     <message>
-        <source>The flat face that stays, or a curved face or contour roll to lay flat</source>
-        <translation>Den plana yta som står kvar, eller en böjd yta eller konturvalsning att vika ut</translation>
+        <source>The flat face that stays, or a curved face or formed flange to lay flat</source>
+        <translation>Den plana ytan som ligger kvar, eller en krökt yta eller formad fläns att vika ut</translation>
     </message>
     <message>
         <source>Faces of the bends or roll arcs to open; none to lay a curved face flat</source>
         <translation>Ytor på de bockningar eller valsningsbågar som ska öppnas; inga för att lägga en krökt yta plan</translation>
+    </message>
+    <message>
+        <source>The swept flange is straight here: pick one of its bends, or leave Bends empty to lay the whole flange flat.</source>
+        <translation>Den svepta flänsen är rak här: välj en av dess bockningar, eller lämna Bockningar tomt för att vika ut hela flänsen.</translation>
     </message>
     <message>
         <source>This part of the contour roll is straight: pick it on one of its arcs, or leave Bends empty to lay the whole roll flat.</source>
@@ -29912,6 +30569,14 @@ m/min</translation>
     <message>
         <source>Select lines and arcs of one sketch.</source>
         <translation>Markera linjer och bågar i en skiss.</translation>
+    </message>
+    <message>
+        <source>A sketch line on the face; on board also a smooth chain of lines and arcs</source>
+        <translation>En skisslinje på ytan; på kartong även en mjuk kedja av linjer och bågar</translation>
+    </message>
+    <message>
+        <source>A bend line is made of straight lines and arcs, open at both ends.</source>
+        <translation>En bocklinje består av raka linjer och bågar och är öppen i båda ändar.</translation>
     </message>
     <message>
         <source>Contour Roll</source>
@@ -30476,6 +31141,102 @@ m/min</translation>
     <message>
         <source>Select a bend of a sheet, or the lines and curves of a section.</source>
         <translation>Välj en bockning i en plåt, eller linjerna och kurvorna i en sektion.</translation>
+    </message>
+    <message>
+        <source>Swept Flange</source>
+        <translation>Svept fläns</translation>
+    </message>
+    <message>
+        <source>A flange of a sketched profile along a sheet&apos;s curved or stepped edges</source>
+        <translation>En fläns med skissad profil längs en plåts krökta eller trappade kanter</translation>
+    </message>
+    <message>
+        <source>Flange Profile</source>
+        <translation>Flänsprofil</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of one sketch, square to the path, from the edge at one end of it</source>
+        <translation>Linjer och bågar i en skiss, vinkelrätt mot banan, från kanten vid dess ena ände</translation>
+    </message>
+    <message>
+        <source>Edge Path</source>
+        <translation>Kantbana</translation>
+    </message>
+    <message>
+        <source>Connected free edges, or their side faces, of one flat face of the sheet</source>
+        <translation>Sammanhängande fria kanter, eller deras sidoytor, på en plan yta av plåten</translation>
+    </message>
+    <message>
+        <source>The path goes on along the edges that run on tangent from those picked</source>
+        <translation>Banan fortsätter längs kanterna som löper vidare tangentiellt från de valda</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal Radius</source>
+        <translation>Egen längsgående radie</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange have the rules&apos; bend radius</source>
+        <translation>Av: bockningarna längs flänsen har reglernas bockningsradie</translation>
+    </message>
+    <message>
+        <source>Longitudinal Radius</source>
+        <translation>Längsgående radie</translation>
+    </message>
+    <message>
+        <source>The inside radius of the bends along the flange, at the profile&apos;s corners</source>
+        <translation>Innerradien för bockningarna längs flänsen, i profilens hörn</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal K-Factor</source>
+        <translation>Egen längsgående K-faktor</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange are laid flat with the rules&apos; K-factor</source>
+        <translation>Av: bockningarna längs flänsen viks ut med reglernas K-faktor</translation>
+    </message>
+    <message>
+        <source>Longitudinal K-Factor</source>
+        <translation>Längsgående K-faktor</translation>
+    </message>
+    <message>
+        <source>Where the neutral line of the bends along the flange lies, from the inside (0 to 1)</source>
+        <translation>Var den neutrala linjen ligger i bockningarna längs flänsen, räknat från insidan (0 till 1)</translation>
+    </message>
+    <message>
+        <source>Own Transverse Radius</source>
+        <translation>Egen tvärgående radie</translation>
+    </message>
+    <message>
+        <source>Off: sharp corners of the path are rounded to the rules&apos; bend radius</source>
+        <translation>Av: banans skarpa hörn rundas till reglernas bockningsradie</translation>
+    </message>
+    <message>
+        <source>Transverse Radius</source>
+        <translation>Tvärgående radie</translation>
+    </message>
+    <message>
+        <source>The flange&apos;s least radius where a sharp corner of the path is rounded</source>
+        <translation>Flänsens minsta radie där ett skarpt hörn i banan rundas</translation>
+    </message>
+    <message>
+        <source>Own Transverse K-Factor</source>
+        <translation>Egen tvärgående K-faktor</translation>
+    </message>
+    <message>
+        <source>Off: the turns of the path are laid flat with the rules&apos; K-factor</source>
+        <translation>Av: banans svängar viks ut med reglernas K-faktor</translation>
+    </message>
+    <message>
+        <source>Transverse K-Factor</source>
+        <translation>Tvärgående K-faktor</translation>
+    </message>
+    <message>
+        <source>Where the neutral line lies where the path turns, from the inside (0 to 1)</source>
+        <translation>Var den neutrala linjen ligger där banan svänger, räknat från insidan (0 till 1)</translation>
+    </message>
+    <message>
+        <source>Select edges of one sheet for one swept flange.</source>
+        <translation>Välj kanter på en plåt för en svept fläns.</translation>
     </message>
     <message>
         <source>Finger Joint</source>
@@ -31706,12 +32467,56 @@ m/min</translation>
         <translation>En QR-kods innehåll, modulstorlek och felkorrigering</translation>
     </message>
     <message>
+        <source>Chord Length</source>
+        <translation>Kordalängd</translation>
+    </message>
+    <message>
+        <source>From the leading edge to the trailing edge</source>
+        <translation>Från framkanten till bakkanten</translation>
+    </message>
+    <message>
+        <source>Incidence Angle</source>
+        <translation>Inställningsvinkel</translation>
+    </message>
+    <message>
+        <source>Turns the section about its pivot; a positive angle raises the leading edge</source>
+        <translation>Vrider tvärsnittet kring dess vridpunkt; en positiv vinkel höjer framkanten</translation>
+    </message>
+    <message>
+        <source>The point of the chord that the position gives and the incidence turns about; 0&#xa0;%: leading edge</source>
+        <translation>Den punkt på kordan som positionen anger och som inställningsvinkeln vrids kring; 0&#xa0;%: framkanten</translation>
+    </message>
+    <message>
         <source>Position X</source>
         <translation>Position X</translation>
     </message>
     <message>
+        <source>Where the pivot is in the sketch</source>
+        <translation>Var vridpunkten ligger i skissen</translation>
+    </message>
+    <message>
         <source>Position Y</source>
         <translation>Position Y</translation>
+    </message>
+    <message>
+        <source>An airfoil section, standard or from a file, that follows its values</source>
+        <translation>En vingprofil, standard eller från en fil, som följer sina värden</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Redigera vingprofil</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s profile, trailing edge, chord length, incidence and position</source>
+        <translation>En vingprofils profil, bakkant, kordalängd, inställningsvinkel och position</translation>
+    </message>
+    <message>
+        <source>The airfoil to change, by any of its curves</source>
+        <translation>Vingprofilen som ska ändras; välj någon av dess kurvor</translation>
+    </message>
+    <message>
+        <source>Pick an airfoil of the sketch.</source>
+        <translation>Välj en vingprofil i skissen.</translation>
     </message>
     <message>
         <source>Pick a QR code.</source>
@@ -33074,8 +33879,8 @@ m/min</translation>
         <translation>Dölj/visa begränsningar och mått</translation>
     </message>
     <message>
-        <source>Shows the constraints and dimensions when either is hidden, else hides both</source>
-        <translation>Visar begränsningar och mått när någon av dem är dold, annars döljer båda</translation>
+        <source>Steps through: both hidden, dimensions only, constraints only, both shown</source>
+        <translation>Växlar i tur och ordning: båda dolda, endast mått, endast begränsningar, båda visas</translation>
     </message>
     <message>
         <source>Redefine Sketch Plane</source>
@@ -34116,6 +34921,10 @@ m/min</translation>
         <translation>Välj skisskurvor eller en kurvfunktions kurva, inte båda.</translation>
     </message>
     <message>
+        <source>Positive: widens profiles, leans open curves&apos; walls to their left as drawn. Negative: the other way</source>
+        <translation>Positivt: breddar profiler och lutar öppna kurvors väggar åt vänster sett i ritriktningen. Negativt: åt andra hållet</translation>
+    </message>
+    <message>
         <source>The way the surface goes: a straight edge, an axis, a sketch line or a plane&apos;s normal</source>
         <translation>Den riktning som ytan går i: en rak kant, en axel, en skisslinje eller ett plans normal</translation>
     </message>
@@ -34920,6 +35729,22 @@ m/min</translation>
         <translation>Markera en axel.</translation>
     </message>
     <message>
+        <source>Keep Point</source>
+        <translation>Punkt att behålla</translation>
+    </message>
+    <message>
+        <source>For a curve in several separate runs: click near a run to keep only that one</source>
+        <translation>För en kurva i flera separata avsnitt: klicka nära ett avsnitt för att behålla bara det</translation>
+    </message>
+    <message>
+        <source>Every run</source>
+        <translation>Alla avsnitt</translation>
+    </message>
+    <message>
+        <source>Click in the view near the run to keep.</source>
+        <translation>Klicka i vyn nära avsnittet som ska behållas.</translation>
+    </message>
+    <message>
         <source>Isoparametric Curve</source>
         <translation>Isoparametrisk kurva</translation>
     </message>
@@ -35561,10 +36386,6 @@ m/min</translation>
         <translation>Pensla längs linjen i bilden för att spåra.</translation>
     </message>
     <message>
-        <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
-        <translation>En käl-, spår-, punkt- eller stiftsvets mellan två delar, med svetssträngen i modellen</translation>
-    </message>
-    <message>
         <source>Fillet: in the corner. Groove: a butt joint&apos;s V. Spot: nuggets on a lap. Stake: through the other</source>
         <translation>Kälsvets: i hörnet. Spår: en stumfogs V. Punkt: svetspunkter på en överlappning. Insats: genom den andra</translation>
     </message>
@@ -35577,40 +36398,136 @@ m/min</translation>
         <translation>Annan del</translation>
     </message>
     <message>
-        <source>The part it is welded to</source>
-        <translation>Den del som den svetsas till</translation>
-    </message>
-    <message>
         <source>Joint Edges</source>
         <translation>Fogkanter</translation>
     </message>
     <message>
-        <source>The part&apos;s edges on the other part; none: every edge of the joint</source>
-        <translation>Delens kanter på den andra delen; ingen: varje kant av fogen</translation>
+        <source>Section of a fillet weld with its sizes</source>
+        <translation>Snitt genom en kälsvets med dess mått</translation>
     </message>
     <message>
-        <source>Leg</source>
-        <translation>Ben</translation>
-    </message>
-    <message>
-        <source>A fillet&apos;s leg, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
-        <translation>En kälsvets benlängd, en spårsvets djup, en punktsvets diameter eller en stiftsvets bredd</translation>
+        <source>Section of a groove weld with its sizes</source>
+        <translation>Snitt genom en spårsvets med dess mått</translation>
     </message>
     <message>
         <source>Groove Angle</source>
         <translation>Spårvinkel</translation>
     </message>
     <message>
-        <source>The preparation&apos;s included angle; 0 for a square groove</source>
-        <translation>Preparatets inkluderade vinkel; 0 för ett fyrkantigt spår</translation>
+        <source>Section of spot welds with their sizes</source>
+        <translation>Snitt genom punktsvetsar med deras mått</translation>
     </message>
     <message>
-        <source>Root Gap</source>
-        <translation>Rotspalt</translation>
+        <source>Section of a stake weld with its sizes</source>
+        <translation>Snitt genom en genomsvets med dess mått</translation>
     </message>
     <message>
-        <source>How far apart the parts are at the groove&apos;s root</source>
-        <translation>Hur långt ifrån varandra delarna är vid spårets rot</translation>
+        <source>Alpha</source>
+        <translation>Alpha</translation>
+    </message>
+    <message>
+        <source>The angle between the other part&apos;s face and the bead&apos;s surface; follows from the legs</source>
+        <translation>Vinkeln mellan den andra delens yta och svetssträngens yta; följer av z-måtten</translation>
+    </message>
+    <message>
+        <source>Beta</source>
+        <translation>Beta</translation>
+    </message>
+    <message>
+        <source>The angle of the bead&apos;s side in the part; follows from z1 and s</source>
+        <translation>Vinkeln för svetssträngens sida i delen; följer av z1 och s</translation>
+    </message>
+    <message>
+        <source>Throat a</source>
+        <translation>a-mått</translation>
+    </message>
+    <message>
+        <source>From the joint edge to the bead&apos;s surface; follows from the legs</source>
+        <translation>Från fogkanten till svetssträngens yta; följer av z-måtten</translation>
+    </message>
+    <message>
+        <source>The angle between the groove&apos;s sides: Beta1 and Beta2 together</source>
+        <translation>Vinkeln mellan fogens sidor: Beta1 och Beta2 tillsammans</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the part at the surface: g1 and what Beta1 opens</source>
+        <translation>Hur långt fogen öppnar sig in i delen vid ytan: g1 och det som Beta1 öppnar</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the other part at the surface: g2 and what Beta2 opens</source>
+        <translation>Hur långt fogen öppnar sig in i den andra delen vid ytan: g2 och det som Beta2 öppnar</translation>
+    </message>
+    <message>
+        <source>A fillet, groove, spot or stake weld between two parts or along one&apos;s own seam</source>
+        <translation>En käl-, spår-, punkt- eller genomsvets mellan två delar eller längs en dels egen fog</translation>
+    </message>
+    <message>
+        <source>The part it is welded to. Groove: pick the same part to weld its own seam</source>
+        <translation>Delen som svetsas mot. Spårsvets: välj samma del för att svetsa dess egen fog</translation>
+    </message>
+    <message>
+        <source>The part&apos;s edges on the other part or along the seam; none: the joint&apos;s own</source>
+        <translation>Delens kanter på den andra delen eller längs fogen; inga: fogens egna</translation>
+    </message>
+    <message>
+        <source>Depth s</source>
+        <translation>Djup s</translation>
+    </message>
+    <message>
+        <source>Leg z1</source>
+        <translation>z-mått z1</translation>
+    </message>
+    <message>
+        <source>A fillet&apos;s leg up the part, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
+        <translation>En kälsvets z-mått längs delen, en fogs djup, en punktsvets diameter eller en genomsvets bredd</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>z-mått z2</translation>
+    </message>
+    <message>
+        <source>The fillet&apos;s leg along the other part</source>
+        <translation>Kälsvetsens z-mått längs den andra delen</translation>
+    </message>
+    <message>
+        <source>Penetration s</source>
+        <translation>Inträngning s</translation>
+    </message>
+    <message>
+        <source>How far the bead reaches under the part from the joint edge; a solid bead takes that out of the part</source>
+        <translation>Hur långt svetssträngen når in under delen från fogkanten; en svetssträng som solid tar bort det ur delen</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Fasvinkel Beta1</translation>
+    </message>
+    <message>
+        <source>The part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>Fogens sida på delen, från vinkelrätt till dess yta; 0 för ingen fas</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Fasvinkel Beta2</translation>
+    </message>
+    <message>
+        <source>The other part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>Fogens sida på den andra delen, från vinkelrätt till dess yta; 0 för ingen fas</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Rotspalt g1</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the part; a wider gap is filled too</source>
+        <translation>Från leden till fogens rot i delen; även en bredare spalt fylls</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Rotspalt g2</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the other part; a wider gap is filled too</source>
+        <translation>Från leden till fogens rot i den andra delen; även en bredare spalt fylls</translation>
     </message>
     <message>
         <source>Intermittent</source>
@@ -37388,6 +38305,34 @@ m/min</translation>
         <translation>ingen</translation>
     </message>
     <message>
+        <source>The copy of %1 in the parts folder is linked in one of its presets. Changes to the copy come in with Update Link.</source>
+        <translation>Kopian av %1 i delmappen är länkad i ett av dess förval. Ändringar i kopian kommer in med Uppdatera länk.</translation>
+    </message>
+    <message>
+        <source>The copy of %1 in the parts folder is linked in one of its configuration rows. Changes to the copy come in with Update Link.</source>
+        <translation>Kopian av %1 i delmappen är länkad i en av dess konfigurationsrader. Ändringar i kopian kommer in med Uppdatera länk.</translation>
+    </message>
+    <message>
+        <source>Copy into the Parts Folder and &amp;Link</source>
+        <translation>Kopiera ti&amp;ll delmappen och länka</translation>
+    </message>
+    <message>
+        <source>The copy in the parts folder is linked and followed when the design opens</source>
+        <translation>Kopian i delmappen länkas och följs när designen öppnas</translation>
+    </message>
+    <message>
+        <source>The copies in the parts folder are linked and followed when the design opens</source>
+        <translation>Kopiorna i delmappen länkas och följs när designen öppnas</translation>
+    </message>
+    <message>
+        <source>A component of the active component, with the file&apos;s bodies or components</source>
+        <translation>En komponent i den aktiva komponenten, med filens kroppar eller komponenter</translation>
+    </message>
+    <message>
+        <source>%1 component files: %2 imported, %3 missing, %4 failed</source>
+        <translation>%1 komponentfiler: %2 importerade, %3 saknas, %4 misslyckades</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (SolidCraft design %2, file format %3)&lt;br&gt;%4 timeline features: %5.&lt;br&gt;%6 bodies, %7 sketches, %8 parameters, %9 joints.&lt;br&gt;Without a MitCad counterpart: %10.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (SolidCraft-konstruktion %2, filformat %3)&lt;br&gt;%4 tidslinjefunktioner: %5.&lt;br&gt;%6 kroppar, %7 skisser, %8 parametrar, %9 leder.&lt;br&gt;Utan motsvarighet i MitCad: %10.</translation>
     </message>
@@ -37410,6 +38355,14 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (XT file, %2)&lt;br&gt;%3 bodies stored in the file, one base feature: %4.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (XT-fil, %2)&lt;br&gt;%3 kroppar lagrade i filen, en basfunktion: %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly)&lt;br&gt;%2; %3 sub-assemblies, %4 occurrences placed, %5 suppressed ones left out.&lt;br&gt;Checked against the file: %6 of %7 components&apos; bodies lie within the boxes it stores for them.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (sammanställning)&lt;br&gt;%2; %3 undersammanställningar, %4 instanser placerade, %5 undertryckta utelämnade.&lt;br&gt;Kontrollerat mot filen: kropparna för %6 av %7 komponenter ligger inom de lådor som filen lagrar för dem.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (component)&lt;br&gt;%2 bodies stored in the file, one base feature: %3.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (komponent)&lt;br&gt;%2 kroppar lagrade i filen, en basfunktion: %3.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -37993,8 +38946,16 @@ Logga in nu?</translation>
         <translation>Spara i projektet och &amp;länka</translation>
     </message>
     <message>
+        <source>Save into the Parts Folder and &amp;Link</source>
+        <translation>Spara i delmappen och &amp;länka</translation>
+    </message>
+    <message>
         <source>The file in the project is linked and followed when the design opens</source>
         <translation>Filen i projektet länkas och följs när designen öppnas</translation>
+    </message>
+    <message>
+        <source>The file in the parts folder is linked and followed when the design opens</source>
+        <translation>Filen i delmappen länkas och följs när designen öppnas</translation>
     </message>
     <message>
         <source>Save &amp;There and Link</source>
@@ -38209,8 +39170,110 @@ Logga in nu?</translation>
         <translation>Sparad automatiskt</translation>
     </message>
     <message>
+        <source>%1 keeps its formula %2, not the %3 of %4.</source>
+        <translation>%1 behåller sin formel %2, inte värdet %3 från %4.</translation>
+    </message>
+    <message>
+        <source>%1 keeps its formula %2: %3, not the %4 of %5.</source>
+        <translation>%1 behåller sin formel %2: %3, inte värdet %4 från %5.</translation>
+    </message>
+    <message>
+        <source>Replace Formulas</source>
+        <translation>Ersätt formler</translation>
+    </message>
+    <message>
+        <source>There is no file %1.</source>
+        <translation>Det finns ingen fil %1.</translation>
+    </message>
+    <message>
+        <source>The file is too large to be an airfoil file.</source>
+        <translation>Filen är för stor för att vara en vingprofilfil.</translation>
+    </message>
+    <message>
+        <source>The file could not be opened: %1</source>
+        <translation>Det gick inte att öppna filen: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s).</source>
+        <translation>
+            <numerusform>%n punkt.</numerusform>
+            <numerusform>%n punkter.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n point(s).</source>
+        <translation>
+            <numerusform>%1: %n punkt.</numerusform>
+            <numerusform>%1: %n punkter.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1, %2 of the chord.</source>
+        <translation>Kurvorna följer dem inom %1, %2 av kordan.</translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1 of the chord.</source>
+        <translation>Kurvorna följer dem inom %1 av kordan.</translation>
+    </message>
+    <message>
         <source>File</source>
         <translation>Fil</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s coordinates, Selig or Lednicer; the design keeps the section, not the file</source>
+        <translation>En vingprofils koordinater, Selig eller Lednicer; konstruktionen behåller tvärsnittet, inte filen</translation>
+    </message>
+    <message>
+        <source>Choose File…</source>
+        <translation>Välj fil…</translation>
+    </message>
+    <message>
+        <source>Choose Airfoil File</source>
+        <translation>Välj vingprofilfil</translation>
+    </message>
+    <message>
+        <source>Airfoil files (*.dat *.txt *.csv);;All files (*)</source>
+        <translation>Vingprofilfiler (*.dat *.txt *.csv);;Alla filer (*)</translation>
+    </message>
+    <message>
+        <source>Profile Type</source>
+        <translation>Profiltyp</translation>
+    </message>
+    <message>
+        <source>The family of profiles the values below belong to, or an airfoil file</source>
+        <translation>Den profilfamilj som värdena nedan hör till, eller en vingprofilfil</translation>
+    </message>
+    <message>
+        <source>Such as NACA 2412, 23012, 0012-64 or 63A210: sets the values below, not their formulas</source>
+        <translation>Till exempel NACA 2412, 23012, 0012-64 eller 63A210: anger värdena nedan, men ändrar inte deras formler</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Bakkant</translation>
+    </message>
+    <message>
+        <source>Standard: as the profile has it; Sharp: a point; Custom Thickness: the same at any chord</source>
+        <translation>Standard: som profilen har den; Skarpt: en spets; Anpassad tjocklek: samma för alla kordalängder</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Kanttjocklek</translation>
+    </message>
+    <message>
+        <source>The thickness of the trailing edge</source>
+        <translation>Bakkantens tjocklek</translation>
+    </message>
+    <message>
+        <source>Choose an airfoil file.</source>
+        <translation>Välj en vingprofilfil.</translation>
+    </message>
+    <message>
+        <source>Give the value of %1.</source>
+        <translation>Ange värdet för %1.</translation>
+    </message>
+    <message>
+        <source>Give the thickness of the trailing edge.</source>
+        <translation>Ange bakkantens tjocklek.</translation>
     </message>
     <message>
         <source>Restore opens each selected design in its own document window, with these changes, not saved yet and without undo history. Unselected designs stay until you restore or discard them (File › Recover Designs).</source>
@@ -38835,14 +39898,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Klipp ut text</translation>
     </message>
     <message>
-        <source>Copy Text</source>
-        <translation>Kopiera text</translation>
-    </message>
-    <message>
-        <source>Paste Text</source>
-        <translation>Klistra in text</translation>
-    </message>
-    <message>
         <source>Select All</source>
         <translation>Markera alla</translation>
     </message>
@@ -39129,6 +40184,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Material</translation>
     </message>
     <message>
+        <source>The filaments&apos; nozzle assignments</source>
+        <translation>Filamentens munstyckstilldelningar</translation>
+    </message>
+    <message>
         <source>Left out</source>
         <translation>Lämnad utanför</translation>
     </message>
@@ -39405,6 +40464,14 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>%1, hidden: not offered in the pickers</source>
         <translation>%1, dold: erbjuds inte i plockarna</translation>
+    </message>
+    <message>
+        <source>Used for new designs</source>
+        <translation>Används för nya konstruktioner</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Använd för nya konstruktioner</translation>
     </message>
     <message>
         <source>Any printer</source>
@@ -40007,6 +41074,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Sketch Dimension: välj en annan punkt eller kurva. Högerklicka: Driven.</translation>
     </message>
     <message>
+        <source>Sketch Dimension: click where the value goes. Right-click: Angle, Distance of the handle&apos;s tip or Driven.</source>
+        <translation>Skissmått: klicka där värdet ska stå. Högerklicka: Vinkel, Avstånd för handtagets spets eller Drivet.</translation>
+    </message>
+    <message>
         <source>Sketch Dimension: click where the value goes (or pick a second entity). Right-click: Driven.</source>
         <translation>Sketch Dimension: klicka där värdet går (eller välj en andra entitet). Högerklicka: Driven.</translation>
     </message>
@@ -40033,10 +41104,6 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>pick a second point</source>
         <translation>välj en andra punkt</translation>
-    </message>
-    <message>
-        <source>pick a second spline handle</source>
-        <translation>välj ett andra spline-handtag</translation>
     </message>
     <message>
         <source>pick a line</source>
@@ -40187,6 +41254,30 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>välj en tredje punkt som ska hållas mitt emellan de två</translation>
     </message>
     <message>
+        <source>a handle&apos;s tip cannot be at the handle&apos;s own fit point: pick another point</source>
+        <translation>ett handtags spets kan inte ligga i handtagets egen passningspunkt: välj en annan punkt</translation>
+    </message>
+    <message>
+        <source>a handle&apos;s tip cannot be held on its own spline: pick another curve</source>
+        <translation>ett handtags spets kan inte hållas på sin egen spline: välj en annan kurva</translation>
+    </message>
+    <message>
+        <source>pick a circle or an arc to go with the spline handle</source>
+        <translation>välj en cirkel eller båge till spline-handtaget</translation>
+    </message>
+    <message>
+        <source>pick a line or a second spline handle</source>
+        <translation>välj en linje eller ett andra spline-handtag</translation>
+    </message>
+    <message>
+        <source>pick a point to go with the control polygon segment</source>
+        <translation>välj en punkt som hör till kontrollpolygonsegmentet</translation>
+    </message>
+    <message>
+        <source>the point is an end of that segment: pick another point</source>
+        <translation>punkten är en ände av det segmentet: välj en annan punkt</translation>
+    </message>
+    <message>
         <source>pick a line, an arc or a second point</source>
         <translation>välj en linje, en båge eller en andra punkt</translation>
     </message>
@@ -40243,10 +41334,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>%1 har lagts till.</translation>
     </message>
     <message>
-        <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
-        <translation>en punkt eller mittpunkt och en punkt, mittpunkt eller kurva; två kurvans ändar blir en punkt</translation>
-    </message>
-    <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>en linje eller ett spline-handtag, eller två punkter eller mittpunkter</translation>
     </message>
@@ -40271,10 +41358,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>en entitet</translation>
     </message>
     <message>
-        <source>two lines, two circles or arcs, or two spline handles</source>
-        <translation>två linjer, två cirklar eller bågar eller två spline-handtag</translation>
-    </message>
-    <message>
         <source>two circles or arcs</source>
         <translation>två cirklar eller bågar</translation>
     </message>
@@ -40287,16 +41370,8 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>två linjer, eller ett spline-handtag och en linje eller ett annat handtag</translation>
     </message>
     <message>
-        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
-        <translation>två kurvor, eller en kurvas ändpunkt och en kurva; välj var och en nära den ände där den ska vara tangent</translation>
-    </message>
-    <message>
         <source>two curves; pick each near the end where it should be tangent</source>
         <translation>två kurvor; plocka varje nära slutet där det ska vara tangent</translation>
-    </message>
-    <message>
-        <source>two lines, or a line and a straight body edge</source>
-        <translation>två linjer, eller en linje och en rak kroppskant</translation>
     </message>
     <message>
         <source>two lines</source>
@@ -40325,6 +41400,26 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Midpoint</source>
         <translation>Mittpunkt</translation>
+    </message>
+    <message>
+        <source>a point, midpoint or spline handle&apos;s tip and another of these or a curve; two curve ends become one point</source>
+        <translation>en punkt, mittpunkt eller spetsen på ett spline-handtag och ytterligare en av dessa eller en kurva; två kurvändar blir en punkt</translation>
+    </message>
+    <message>
+        <source>a second point or midpoint, or a spline handle&apos;s tip</source>
+        <translation>en andra punkt eller mittpunkt, eller spetsen på ett spline-handtag</translation>
+    </message>
+    <message>
+        <source>two lines, two circles or arcs, or a spline handle and a line or another handle</source>
+        <translation>två linjer, två cirklar eller bågar, eller ett spline-handtag och en linje eller ett annat handtag</translation>
+    </message>
+    <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent; or a spline handle and a circle or arc</source>
+        <translation>två kurvor, eller en kurvas ändpunkt och en kurva; välj var och en nära den ände där den ska vara tangent; eller ett spline-handtag och en cirkel eller båge</translation>
+    </message>
+    <message>
+        <source>two lines, a line and a straight body edge, or a spline handle and a line or another handle</source>
+        <translation>två linjer, en linje och en rak kroppskant, eller ett spline-handtag och en linje eller ett annat handtag</translation>
     </message>
     <message>
         <source>Fix/Unfix</source>
@@ -41893,10 +42988,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Skapa parameter</translation>
     </message>
     <message>
-        <source>Type a name for the parameter.</source>
-        <translation>Ange ett namn för parametern.</translation>
-    </message>
-    <message>
         <source>Make Parameter…</source>
         <translation>Skapa parameter…</translation>
     </message>
@@ -42300,8 +43391,9 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Fyllning i zon %1 (%)</translation>
     </message>
     <message>
-        <source>%1 % of the infill</source>
-        <translation>%1 % av fyllningen</translation>
+        <source>%1 of the infill</source>
+        <extracomment>%1 a zone&apos;s share of the infill&apos;s volume with its percent sign (&quot;52 %&quot;).</extracomment>
+        <translation>%1 av fyllningen</translation>
     </message>
     <message>
         <source>The infill density this zone is printed with, 0 to 100</source>
@@ -42323,8 +43415,145 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Använd i utskriftsinställningar i en studie av utskriftshållfasthet skapar zonerna.</translation>
     </message>
     <message>
-        <source>An infill density is from 0 to 100 %.</source>
-        <translation>En fyllningstäthet är från 0 till 100 %.</translation>
+        <source>An infill density is from 0 to %1.</source>
+        <extracomment>%1 the highest density with its percent sign (&quot;100 %&quot;).</extracomment>
+        <translation>En fyllningstäthet är från 0 till %1.</translation>
+    </message>
+    <message>
+        <source>Wing</source>
+        <translation>Vinge</translation>
+    </message>
+    <message>
+        <source>A solid wing panel from a root and a tip airfoil</source>
+        <translation>En solid vingpanel mellan en rotprofil och en spetsprofil</translation>
+    </message>
+    <message>
+        <source>Span</source>
+        <translation>Spännvidd</translation>
+    </message>
+    <message>
+        <source>From the root to the tip, square to the root; negative: the other way</source>
+        <translation>Från roten till spetsen, vinkelrätt mot roten; negativ: åt andra hållet</translation>
+    </message>
+    <message>
+        <source>Root Chord</source>
+        <translation>Rotkorda</translation>
+    </message>
+    <message>
+        <source>The root&apos;s length; its quarter chord lies where the wing is placed</source>
+        <translation>Rotens längd; dess kvartskordapunkt ligger där vingen placeras</translation>
+    </message>
+    <message>
+        <source>Tip Chord</source>
+        <translation>Spetskorda</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s length from the leading to the trailing edge; a formula of the root chord keeps the taper</source>
+        <translation>Spetsens längd från framkanten till bakkanten; en formel som använder rotkordan behåller avsmalningen</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Pilvinkel</translation>
+    </message>
+    <message>
+        <source>Angles</source>
+        <translation>Vinklar</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive moves the tip towards the trailing edge</source>
+        <translation>Vinkeln för linjen genom kvartskordapunkterna; positiv flyttar spetsen mot bakkanten</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>V-vinkel</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive raises the tip</source>
+        <translation>Vinkeln för linjen genom kvartskordapunkterna; positiv höjer spetsen</translation>
+    </message>
+    <message>
+        <source>The root&apos;s; positive raises the leading edge</source>
+        <translation>Rotens inställningsvinkel; positiv höjer framkanten</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s incidence less the root&apos;s; negative, the leading edge down, is washout</source>
+        <translation>Spetsens inställningsvinkel minus rotens; negativ, med framkanten nedåt, är negativ skränkning (washout)</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Vridningsaxel</translation>
+    </message>
+    <message>
+        <source>The point of each chord it turns about: 0&#xa0;% the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>Den punkt på varje korda som den vrids kring: 0&#xa0;% är framkanten, 100&#xa0;% bakkanten</translation>
+    </message>
+    <message>
+        <source>Root profile</source>
+        <translation>Rotprofil</translation>
+    </message>
+    <message>
+        <source>Tip profile</source>
+        <translation>Spetsprofil</translation>
+    </message>
+    <message>
+        <source>Same as Root: the tip follows the root&apos;s profile; Own Profile: values of its own</source>
+        <translation>Samma som roten: spetsen följer rotens profil; Egen profil: spetsen har egna värden</translation>
+    </message>
+    <message>
+        <source>nozzle %1</source>
+        <translation>munstycke %1</translation>
+    </message>
+    <message>
+        <source>nozzles %1</source>
+        <translation>munstycken %1</translation>
+    </message>
+    <message>
+        <source>Default Material</source>
+        <translation>Standardmaterial</translation>
+    </message>
+    <message>
+        <source>Reading materials…</source>
+        <translation>Läser material…</translation>
+    </message>
+    <message>
+        <source>Select a board that Bend Board bent</source>
+        <translation>Välj en bräda som Böj bräda har böjt</translation>
+    </message>
+    <message>
+        <source>The board is already flat</source>
+        <translation>Brädan är redan platt</translation>
+    </message>
+    <message>
+        <source>The board is already bent</source>
+        <translation>Brädan är redan böjd</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Räta ut bräda</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Böj igen</translation>
+    </message>
+    <message>
+        <source>Select only one board</source>
+        <translation>Välj bara en bräda</translation>
+    </message>
+    <message>
+        <source>Flatten Board on %1: %2</source>
+        <translation>Räta ut bräda på %1: %2</translation>
+    </message>
+    <message>
+        <source>Bend Again on %1: %2</source>
+        <translation>Böj igen på %1: %2</translation>
+    </message>
+    <message>
+        <source>Lays the board that Bend Board bent flat again, to cut it or for CAM</source>
+        <translation>Lägger brädan som Böj bräda har böjt platt igen, för att skära den eller för CAM</translation>
+    </message>
+    <message>
+        <source>Bends the flattened board back to the shape Bend Board gave it</source>
+        <translation>Böjer den uträtade brädan tillbaka till formen den fick av Böj bräda</translation>
     </message>
 </context>
 <context>
@@ -42430,6 +43659,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>%1 (cannot be converted: %2)</source>
         <translation>%1 (kan inte konverteras: %2)</translation>
+    </message>
+    <message>
+        <source>Recognizing threads</source>
+        <translation>Identifierar gängor</translation>
     </message>
     <message>
         <source>Could not recognize threads in %1: %2</source>
@@ -44145,10 +45378,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Zebra</translation>
     </message>
     <message>
-        <source>Relief</source>
-        <translation>Relief</translation>
-    </message>
-    <message>
         <source>JLCCNC</source>
         <translation>JLCCNC</translation>
     </message>
@@ -44237,8 +45466,28 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>V-gravering</translation>
     </message>
     <message>
+        <source>Swept Flange</source>
+        <translation>Svept fläns</translation>
+    </message>
+    <message>
         <source>Sheet Parts</source>
         <translation>Plåtdelar</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Böj igen</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Böj bräda</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Räta ut bräda</translation>
+    </message>
+    <message>
+        <source>Shaft Groove</source>
+        <translation>Axelspår</translation>
     </message>
     <message>
         <source>Flatten</source>
@@ -44305,14 +45554,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Annot.</translation>
     </message>
     <message>
-        <source>Sketch Line</source>
-        <translation>Skisslinje</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Skisscirkel</translation>
-    </message>
-    <message>
         <source>Hatch Fill</source>
         <translation>Skraffera</translation>
     </message>
@@ -44327,18 +45568,6 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Plot Styles</source>
         <translation>Plottstilar</translation>
-    </message>
-    <message>
-        <source>Sketch Rect.</source>
-        <translation>Skissrekt.</translation>
-    </message>
-    <message>
-        <source>Constraint</source>
-        <translation>Begränsning</translation>
-    </message>
-    <message>
-        <source>Sketch Dim.</source>
-        <translation>Skissmått</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -44431,6 +45660,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Symbol Library</source>
         <translation>Symboler</translation>
+    </message>
+    <message>
+        <source>Open Linked</source>
+        <translation>Öppna länk</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -44623,6 +45856,14 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Radiation</source>
         <translation>Strålning</translation>
+    </message>
+    <message>
+        <source>Airfoil</source>
+        <translation>Vingprofil</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Red. vingprofil</translation>
     </message>
     <message>
         <source>Plane Along Path</source>
@@ -45078,6 +46319,72 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Project / Intersect</source>
         <translation>Projicera / skär</translation>
+    </message>
+</context>
+<context>
+    <name>RubberLaw</name>
+    <message>
+        <source>Neo-Hookean</source>
+        <translation>Neo-Hooke</translation>
+    </message>
+    <message>
+        <source>Type the Shore A hardness.</source>
+        <translation>Skriv hårdheten i Shore A.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</source>
+        <translation>
+            <numerusform>Lägg till punkterna från ett dragprov: den här lagen behöver minst %n punkt utöver den odeformerade.</numerusform>
+            <numerusform>Lägg till punkterna från ett dragprov: den här lagen behöver minst %n punkter utöver den odeformerade.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Type the constants this law takes: %1.</source>
+        <extracomment>%1 the constants still missing: &quot;C10, C01&quot;.</extracomment>
+        <translation>Skriv de konstanter som lagen använder: %1.</translation>
+    </message>
+    <message>
+        <source>At most %1 from the measured points</source>
+        <translation>Högst %1 från de uppmätta punkterna</translation>
+    </message>
+    <message>
+        <source>%1 not usable</source>
+        <extracomment>%1 a law that cannot follow the measured points.</extracomment>
+        <translation>%1 går inte att använda</translation>
+    </message>
+    <message>
+        <source>Each law&apos;s distance: %1</source>
+        <extracomment>%1 the laws with their deviations: &quot;Neo-Hookean 12 %, Yeoh 0.4 %&quot;.</extracomment>
+        <translation>Varje lags avvikelse: %1</translation>
+    </message>
+    <message>
+        <source>Holds to a stretch of %1</source>
+        <translation>Gäller till sträckförhållandet %1</translation>
+    </message>
+    <message>
+        <source>Not known to which stretch it holds: a study cannot warn past it</source>
+        <translation>Det är okänt till vilket sträckförhållande den gäller: en studie kan inte varna när det överskrids</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus at a small stretch: %1</source>
+        <translation>Youngs modul vid liten sträckning: %1</translation>
+    </message>
+    <message>
+        <source>A rough estimate from the hardness (%1). Give measured values for results to rely on.</source>
+        <extracomment>%1 the publication the relation is from.</extracomment>
+        <translation>En grov uppskattning från hårdheten (%1). Ange uppmätta värden för att få tillförlitliga resultat.</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Sträckförhållande</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Nominell spänning (%1)</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Uppmätt</translation>
     </message>
 </context>
 <context>
@@ -46072,6 +47379,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Skissteg</translation>
     </message>
     <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Dra ut tidslinjen i dess kant</translation>
+    </message>
+    <message>
         <source>Subcomponents in the timeline</source>
         <translation>Underkomponenter på tidslinjen</translation>
     </message>
@@ -46186,6 +47497,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Ground first component</source>
         <translation>Fixera första komponenten</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>Standardmaterial för nya konstruktioner</translation>
     </message>
     <message>
         <source>At start</source>
@@ -46616,6 +47931,14 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Konfigurationskortet hopfällt</translation>
     </message>
     <message>
+        <source>Browser card folded</source>
+        <translation>Modellträdskortet hopfällt</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Tidslinjekortet hopfällt</translation>
+    </message>
+    <message>
         <source>Timeline hidden</source>
         <translation>Tidslinjen dold</translation>
     </message>
@@ -46749,14 +48072,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Balansen är inte känd: ge kropparna material eller ange en massa.</translation>
     </message>
     <message>
-        <source>Stable: the center of gravity is %1 in front of the neutral point, %2 % of the mean chord.</source>
-        <translation>Stabil: tyngdpunkten är %1 framför neutralpunkten, %2 % av medelkordan.</translation>
-    </message>
-    <message>
-        <source>Not stable: the center of gravity is %1 behind the neutral point, %2 % of the mean chord.</source>
-        <translation>Inte stabil: tyngdpunkten är %1 bakom neutralpunkten, %2 % av medelkordan.</translation>
-    </message>
-    <message>
         <source>Lift %1, drag %2, lift-to-drag ratio %3</source>
         <translation>Lyftkraft %1, motstånd %2, glidtal %3</translation>
     </message>
@@ -46765,8 +48080,16 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Lyftkraften är %1 gånger vikten</translation>
     </message>
     <message>
-        <source>%1 %2 %3</source>
-        <translation>%1 %2 %3</translation>
+        <source>Stable: the center of gravity is %1 in front of the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Stabil: tyngdpunkten är %1 framför neutralpunkten, %2&#xa0;% av medelkordan.</translation>
+    </message>
+    <message>
+        <source>Not stable: the center of gravity is %1 behind the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Inte stabil: tyngdpunkten är %1 bakom neutralpunkten, %2&#xa0;% av medelkordan.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
     </message>
     <message>
         <source>nose up</source>
@@ -46805,8 +48128,12 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>En del av flygplanet har passerat sin överstegring</translation>
     </message>
     <message>
-        <source>The part nearest to its stall has %1 % of its lift left</source>
-        <translation>Den del som är närmast överstegring har %1 % av sin lyftkraft kvar</translation>
+        <source>The part nearest to its stall has %1&#xa0;% of its lift left</source>
+        <translation>Den del som är närmast överstegring har %1&#xa0;% av sin lyftkraft kvar</translation>
+    </message>
+    <message>
+        <source>%1, angle of attack %2°</source>
+        <translation>%1, anfallsvinkel %2°</translation>
     </message>
     <message>
         <source>Neutral point</source>
@@ -46821,12 +48148,12 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Önskad tyngdpunkt</translation>
     </message>
     <message>
-        <source>%1 %2, angle of attack %3°</source>
-        <translation>%1 %2, anfallsvinkel %3°</translation>
+        <source>%1&#xa0;% of the way out</source>
+        <translation>%1&#xa0;% av vägen ut</translation>
     </message>
     <message>
-        <source>%1, %2 %: chord %3 %4, twist %5°</source>
-        <translation>%1, %2 %: korda %3 %4, skränkning %5°</translation>
+        <source>%1, %2: chord %3, twist %4°</source>
+        <translation>%1, %2: korda %3, skränkning %4°</translation>
     </message>
 </context>
 <context>
@@ -46943,6 +48270,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Visas %1 gånger långsammare än i verkligheten.</translation>
     </message>
     <message>
+        <source>Throttle %1&#xa0;%</source>
+        <translation>Gaspådrag %1&#xa0;%</translation>
+    </message>
+    <message>
         <source>Stalled</source>
         <translation>Överstegrad</translation>
     </message>
@@ -46951,8 +48282,8 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Flygningen avslutades: rörelsen blev för snabb att beräkna.</translation>
     </message>
     <message>
-        <source>The aircraft hit the ground at %1 %2.</source>
-        <translation>Flygplanet slog i marken vid %1 %2.</translation>
+        <source>The aircraft hit the ground at %1.</source>
+        <translation>Flygplanet slog i marken med %1.</translation>
     </message>
 </context>
 <context>
@@ -46969,11 +48300,6 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>ingen</translation>
     </message>
     <message>
-        <source>%1 %: %2 % of the infill</source>
-        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume.</extracomment>
-        <translation>%1 %: %2 % av fyllningen</translation>
-    </message>
-    <message>
         <source>%1: no interior left</source>
         <translation>%1: inget inre kvar</translation>
     </message>
@@ -46986,18 +48312,24 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>%1 (vald)</translation>
     </message>
     <message>
-        <source>%1: infill %2 %, stiffness %3, safety %4 material, %5 layers</source>
-        <extracomment>%1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
-        <translation>%1: fyllning %2 %, styvhet %3, säkerhet %4 material, %5 lager</translation>
+        <source>%1: %2 of the infill</source>
+        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume, both with their percent sign (&quot;15 %&quot;).</extracomment>
+        <translation>%1: %2 av fyllningen</translation>
     </message>
     <message>
-        <source>%1 % stiffer than uniform %2 % infill of the same mass</source>
-        <extracomment>%1 percent, %2 the uniform infill&apos;s density.</extracomment>
-        <translation>%1 % styvare än jämn fyllning på %2 % med samma massa</translation>
+        <source>%1: infill %2, stiffness %3, safety %4 material, %5 layers</source>
+        <extracomment>%1 the wall loops, %2 the mean infill density with its percent sign, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
+        <translation>%1: fyllning %2, styvhet %3, säkerhet %4 material, %5 lager</translation>
     </message>
     <message>
-        <source>%1 % less stiff than uniform %2 % infill of the same mass</source>
-        <translation>%1 % mindre styv än jämn fyllning på %2 % med samma massa</translation>
+        <source>%1 stiffer than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much stiffer, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>%1 styvare än jämn fyllning på %2 med samma massa</translation>
+    </message>
+    <message>
+        <source>%1 less stiff than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much less stiff, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>%1 mindre styv än jämn fyllning på %2 med samma massa</translation>
     </message>
     <message>
         <source>Material safety factor %1, lower than the uniform infill&apos;s %2</source>
@@ -47016,9 +48348,9 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Säkerhetsfaktor för lagervidhäftning %1, jämn fyllning %2</translation>
     </message>
     <message>
-        <source>Estimated mass %1 g, filament %2 m</source>
-        <extracomment>%1 grams, %2 meters of filament.</extracomment>
-        <translation>Uppskattad massa %1 g, filament %2 m</translation>
+        <source>Estimated mass %1, filament %2</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;), %2 the filament&apos;s length with its unit (&quot;4.1 m&quot;).</extracomment>
+        <translation>Uppskattad massa %1, filament %2</translation>
     </message>
     <message>
         <source>Optimized infill: %1</source>
@@ -47032,10 +48364,13 @@ Håll ihop, komponenterna får: %2</translation>
         <source>Stopped before the last count: Solve tries them all</source>
         <translation>Stoppad före det sista antalet: Lös provar alla</translation>
     </message>
-    <message>
-        <source>infill with %1 (%2 of %3), iteration %4</source>
-        <extracomment>%1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.</extracomment>
-        <translation>fyllning med %1 (%2 av %3), iteration %4</translation>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Löser %1: fyllning med %n väggvarv (%2 av %3), iteration %4</numerusform>
+            <numerusform>Löser %1: fyllning med %n väggvarv (%2 av %3), iteration %4</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47109,6 +48444,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Inaktuellt: konstruktionen har ändrats</translation>
     </message>
     <message>
+        <source>Colors: %1</source>
+        <translation>Färger: %1</translation>
+    </message>
+    <message>
         <source>Deformation ×%1</source>
         <translation>Deformation ×%1</translation>
     </message>
@@ -47125,8 +48464,17 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>; %1 band</translation>
     </message>
     <message>
+        <source>; colors: %1</source>
+        <translation>; färger: %1</translation>
+    </message>
+    <message>
         <source>; gray: not known</source>
         <translation>; grått: okänt</translation>
+    </message>
+    <message>
+        <source>; load %1 of the full load, still solving</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>; last %1 av full last, beräknas fortfarande</translation>
     </message>
     <message>
         <source>; out of date: the design changed</source>
@@ -47147,9 +48495,46 @@ Håll ihop, komponenterna får: %2</translation>
         <source>Every load case watched; %1 changed the most</source>
         <translation>Alla lastfall bevakade; %1 ändrades mest</translation>
     </message>
+    <message numerus="yes">
+        <source>%n element(s): %1, changed %2</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;), %2 its change with its percent sign (&quot;1.2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>%n element: %1, ändrat %2</numerusform>
+            <numerusform>%n element: %1, ändrat %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n element(s): %1</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>
+            <numerusform>%n element: %1</numerusform>
+            <numerusform>%n element: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: settled within %1 after %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Nätkonvergens: stabil inom %1 efter %n nät</numerusform>
+            <numerusform>Nätkonvergens: stabil inom %1 efter %n nät</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: not settled within %1 in %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Nätkonvergens: inte stabil inom %1 med %n nät</numerusform>
+            <numerusform>Nätkonvergens: inte stabil inom %1 med %n nät</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Still finer meshes would change it by about %1 %</source>
-        <translation>Ännu finare nät skulle ändra det med ungefär %1 %</translation>
+        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
+        <translation>; toppvärdet fortsätter att stiga, som vid ett skarpt hörn eller en punktlast: läs av resultaten på avstånd från det</translation>
+    </message>
+    <message>
+        <source>Still finer meshes would change it by about %1</source>
+        <extracomment>%1 the change with its percent sign (&quot;0.96 %&quot;).</extracomment>
+        <translation>Ännu finare nät skulle ändra värdet med ungefär %1</translation>
     </message>
     <message>
         <source>A finer mesh could not be solved. The results are of the last one that was: %1</source>
@@ -47158,6 +48543,692 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
         <translation>Nätet blev inte finare där resultatet läses av. Ge ytorna där en lokal storlek i Nätinställningar.</translation>
+    </message>
+    <message>
+        <source>Meshing %1…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Skapar nät för %1…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, läser ytan…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, läser ytan…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, delar upp ytan…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, delar upp ytan…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, fyller volymen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, fyller volymen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, bestämmer elementens storlek…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, bestämmer elementens storlek…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, förfinar elementen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Skapar nät för %1: %2, förfinar elementen, omgång %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, förfinar elementen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, förfinar elementen, omgång %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, förbättrar elementen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Skapar nät för %1: %2, förbättrar elementen, omgång %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, förbättrar elementen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, förbättrar elementen, omgång %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, anpassar elementen till ytan…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, anpassar elementen till ytan…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2, jämnar ut elementen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Skapar nät för %1: %2, jämnar ut elementen, omgång %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, jämnar ut elementen…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3, jämnar ut elementen, omgång %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Skapar nät för %1: %2 %, %3…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, läser ytan…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, läser ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, läser ytan…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, läser ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, delar upp ytan…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, delar upp ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, delar upp ytan…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, delar upp ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, fyller volymen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, fyller volymen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, fyller volymen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, fyller volymen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, bestämmer elementens storlek…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, bestämmer elementens storlek…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, bestämmer elementens storlek…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, bestämmer elementens storlek…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förfinar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förfinar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förfinar elementen, omgång %3…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förfinar elementen, omgång %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förfinar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förfinar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förfinar elementen, omgång %4…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förfinar elementen, omgång %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förbättrar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förbättrar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förbättrar elementen, omgång %3…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, förbättrar elementen, omgång %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förbättrar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förbättrar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förbättrar elementen, omgång %4…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, förbättrar elementen, omgång %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, anpassar elementen till ytan…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, anpassar elementen till ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, anpassar elementen till ytan…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, anpassar elementen till ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, jämnar ut elementen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, jämnar ut elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, jämnar ut elementen, omgång %3…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2, jämnar ut elementen, omgång %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, jämnar ut elementen…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, jämnar ut elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, jämnar ut elementen, omgång %4…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3, jämnar ut elementen, omgång %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3…</numerusform>
+            <numerusform>Skapar nät för %1, fler än %Ln element: %2 %, %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, läser ytan…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, läser ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, läser ytan…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, läser ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, delar upp ytan…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, delar upp ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, delar upp ytan…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, delar upp ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, fyller volymen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, fyller volymen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, fyller volymen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, fyller volymen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, bestämmer elementens storlek…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, bestämmer elementens storlek…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, bestämmer elementens storlek…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, bestämmer elementens storlek…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förfinar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förfinar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förfinar elementen, omgång %3…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förfinar elementen, omgång %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förfinar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förfinar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förfinar elementen, omgång %4…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förfinar elementen, omgång %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förbättrar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förbättrar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förbättrar elementen, omgång %3…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, förbättrar elementen, omgång %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förbättrar elementen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förbättrar elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förbättrar elementen, omgång %4…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, förbättrar elementen, omgång %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, anpassar elementen till ytan…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, anpassar elementen till ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, anpassar elementen till ytan…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, anpassar elementen till ytan…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, jämnar ut elementen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, jämnar ut elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, jämnar ut elementen, omgång %3…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2, jämnar ut elementen, omgång %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, jämnar ut elementen…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, jämnar ut elementen…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, jämnar ut elementen, omgång %4…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3, jämnar ut elementen, omgång %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3…</numerusform>
+            <numerusform>Skapar nät för %1, ungefär %Ln element: %2 %, %3…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, läser ytan…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, läser ytan…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, delar upp ytan…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, delar upp ytan…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, fyller volymen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, fyller volymen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, bestämmer elementens storlek…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, bestämmer elementens storlek…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, förfinar elementen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Löser %1: skapar nät för %2, förfinar elementen, omgång %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, förfinar elementen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, förfinar elementen, omgång %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, förbättrar elementen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Löser %1: skapar nät för %2, förbättrar elementen, omgång %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, förbättrar elementen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, förbättrar elementen, omgång %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, anpassar elementen till ytan…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, anpassar elementen till ytan…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2, jämnar ut elementen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Löser %1: skapar nät för %2, jämnar ut elementen, omgång %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, jämnar ut elementen…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3, jämnar ut elementen, omgång %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät för %2…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Löser %1: skapar nät, %2 %, %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Löser %1: skapar nät…</translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Fler än %Ln element i det första nätet</numerusform>
+            <numerusform>Fler än %Ln element i det första nätet</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s)</source>
+        <translation>
+            <numerusform>Fler än %Ln element</numerusform>
+            <numerusform>Fler än %Ln element</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Ungefär %Ln element i det första nätet</numerusform>
+            <numerusform>Ungefär %Ln element i det första nätet</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s)</source>
+        <translation>
+            <numerusform>Ungefär %Ln element</numerusform>
+            <numerusform>Ungefär %Ln element</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 is meshed: %Ln element(s). Solve uses this mesh.</source>
+        <extracomment>%1 the study, %Ln the elements of its mesh.</extracomment>
+        <translation>
+            <numerusform>%1 har fått ett nät: %Ln element. Lös använder det här nätet.</numerusform>
+            <numerusform>%1 har fått ett nät: %Ln element. Lös använder det här nätet.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47171,12 +49242,14 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>%1: ×%2</translation>
     </message>
     <message>
-        <source>%1: %2 Hz, rigid</source>
-        <translation>%1: %2 Hz, stelkroppsmod</translation>
+        <source>%1: %2, rigid</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;0 Hz&quot;).</extracomment>
+        <translation>%1: %2, styv</translation>
     </message>
     <message>
-        <source>%1: %2 Hz</source>
-        <translation>%1: %2 Hz</translation>
+        <source>%1: %2</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;52.2 Hz&quot;).</extracomment>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>No buckling in the direction of the loads up to ×%1.</source>
@@ -47203,11 +49276,98 @@ Håll ihop, komponenterna får: %2</translation>
     </message>
 </context>
 <context>
-    <name>SimulationSteps</name>
+    <name>SimulationReport</name>
     <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
+        <source>the file cannot be written</source>
+        <translation>filen kan inte skrivas</translation>
     </message>
+    <message>
+        <source>Lowest</source>
+        <translation>Lägsta</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>Högsta</translation>
+    </message>
+    <message>
+        <source>Lowest not shown</source>
+        <translation>Lägsta, visas inte</translation>
+    </message>
+    <message>
+        <source>Lowest inside</source>
+        <translation>Lägsta, inuti</translation>
+    </message>
+    <message>
+        <source>Highest not shown</source>
+        <translation>Högsta, visas inte</translation>
+    </message>
+    <message>
+        <source>Highest inside</source>
+        <translation>Högsta, inuti</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>inte uppnått</translation>
+    </message>
+    <message>
+        <source>no value</source>
+        <translation>inget värde</translation>
+    </message>
+    <message>
+        <source>outside the bodies</source>
+        <translation>utanför kropparna</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSolve</name>
+    <message>
+        <source>Solving %1: checking %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: kontrollerar %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: assembling %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: sätter samman %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: factorizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: faktoriserar %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: solving %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: löser %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: optimizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: optimerar %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: counting the damage %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: räknar skadan %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: computing the stresses %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Löser %1: beräknar spänningarna %2 %</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2, compliance %3, volume %4</source>
+        <extracomment>%1 the study, %3 the compliance with its unit (&quot;1230 N·mm&quot;), %4 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>Löser %1: iteration %2, eftergivlighet %3, volym %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2 of %3</source>
+        <extracomment>%1 the study, %2 the time reached and %3 the study&apos;s end, both with their unit (&quot;12.5 min&quot;).</extracomment>
+        <translation>Löser %1: %2 av %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSteps</name>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
@@ -47224,8 +49384,49 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>%1 till %2: konvergerade inte, residualer %3</translation>
     </message>
     <message>
-        <source>%1: %2 %3</source>
-        <translation>%1: %2 %3</translation>
+        <source>Largest stretch %1 in %2 (1 is the undeformed length)</source>
+        <extracomment>%1 how many times its length the rubber is stretched, %2 the body.</extracomment>
+        <translation>Största sträckförhållande %1 i %2 (1 är den odeformerade längden)</translation>
+    </message>
+    <message>
+        <source>Movement (%1)</source>
+        <translation>Rörelse (%1)</translation>
+    </message>
+    <message>
+        <source>Force (%1)</source>
+        <translation>Kraft (%1)</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress %1: %2 of the tensile strength there (%3)</source>
+        <extracomment>%1 the stress and %3 the strength with their unit (&quot;264.7 MPa&quot;), %2 their ratio with its percent sign (&quot;66.2 %&quot;).</extracomment>
+        <translation>Största von Mises-spänning %1: %2 av draghållfastheten där (%3)</translation>
+    </message>
+    <message>
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6</source>
+        <extracomment>%1 the study, %2 of %3 the load steps, %4 the share of the load carried, %5 of %6 the iterations within the step.</extracomment>
+        <translation>Löser %1: steg %2 av %3, %4 % av lasten, iteration %5 av %6</translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time(s)</source>
+        <translation>
+            <numerusform>Löser %1: steg %2 av %3, %4 % av lasten, iteration %5 av %6, halverat %n gång</numerusform>
+            <numerusform>Löser %1: steg %2 av %3, %4 % av lasten, iteration %5 av %6, halverat %n gånger</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: Bolt preload, step %2 of %3, iteration %4</source>
+        <extracomment>%1 the study, %2 of %3 the steps in which the bolts are tightened.</extracomment>
+        <translation>Löser %1: Bultförspänning, steg %2 av %3, iteration %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2, step %3 of %4, iteration %5</source>
+        <extracomment>%1 the study, %2 the load case, %3 of %4 its steps.</extracomment>
+        <translation>Löser %1: %2, steg %3 av %4, iteration %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2 of %3</source>
+        <extracomment>%1 the study, %2 of %3 the iterations.</extracomment>
+        <translation>Löser %1: iteration %2 av %3</translation>
     </message>
     <message>
         <source>Displacement (%1)</source>
@@ -47234,10 +49435,6 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Load (%)</source>
         <translation>Last (%)</translation>
-    </message>
-    <message>
-        <source>Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)</source>
-        <translation>Största von Mises-spänning %1 %2: %3 % av draghållfastheten där (%4 %2)</translation>
     </message>
     <message>
         <source>Lowest tensile strength over the stress: %1</source>
@@ -48720,6 +50917,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Filen har inga rader med en tid och en faktor.</translation>
     </message>
     <message>
+        <source>Could not import %1. %2 The file needs a column of times (%3) and one of factors.</source>
+        <translation>Kunde inte importera %1. %2 Filen behöver en kolumn med tider (%3) och en med faktorer.</translation>
+    </message>
+    <message>
         <source>Highest of the whole time: %1 at %2</source>
         <translation>Högsta under hela tiden: %1 vid %2</translation>
     </message>
@@ -50108,6 +52309,14 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Bockningsradie på kant</translation>
     </message>
     <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Fasvinkel Beta1</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Fasvinkel Beta2</translation>
+    </message>
+    <message>
         <source>Body Depth</source>
         <translation>Kroppsdjup (mm)</translation>
     </message>
@@ -50178,6 +52387,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Diameter</source>
         <translation>Diameter</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>V-vinkel</translation>
     </message>
     <message>
         <source>Distance</source>
@@ -50308,6 +52521,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Hålets släppvinkel</translation>
     </message>
     <message>
+        <source>Incidence Angle</source>
+        <translation>Inställningsvinkel</translation>
+    </message>
+    <message>
         <source>Included Angle</source>
         <translation>Innesluten vinkel</translation>
     </message>
@@ -50346,6 +52563,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Knife Edge</source>
         <translation>Knivegg</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>z-mått z2</translation>
     </message>
     <message>
         <source>Length</source>
@@ -50460,6 +52681,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Pass</translation>
     </message>
     <message>
+        <source>Penetration s</source>
+        <translation>Inträngning s</translation>
+    </message>
+    <message>
         <source>Pilot Diameter</source>
         <translation>Pilotdiameter</translation>
     </message>
@@ -50552,8 +52777,20 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Rot</translation>
     </message>
     <message>
+        <source>Root Chord</source>
+        <translation>Rotkorda</translation>
+    </message>
+    <message>
         <source>Root Gap</source>
         <translation>Rotspalt</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Rotspalt g1</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Rotspalt g2</translation>
     </message>
     <message>
         <source>Rotation Angle</source>
@@ -50632,6 +52869,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Längd på spår</translation>
     </message>
     <message>
+        <source>Span</source>
+        <translation>Spännvidd</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Start</translation>
     </message>
@@ -50650,6 +52891,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Starts</source>
         <translation>Ingångar</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Pilvinkel</translation>
     </message>
     <message>
         <source>Tab Width</source>
@@ -50692,6 +52937,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Spetsvinkel</translation>
     </message>
     <message>
+        <source>Tip Chord</source>
+        <translation>Spetskorda</translation>
+    </message>
+    <message>
         <source>Tolerance</source>
         <translation>Tolerans</translation>
     </message>
@@ -50714,6 +52963,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Twist Angle</source>
         <translation>Vridningsvinkel</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Vridningsaxel</translation>
     </message>
     <message>
         <source>Value</source>
@@ -50782,6 +53035,102 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Text</source>
         <translation>Text</translation>
+    </message>
+    <message>
+        <source>Root Camber</source>
+        <translation>Rotens välvning</translation>
+    </message>
+    <message>
+        <source>Root Camber Position</source>
+        <translation>Rotvälvningens läge</translation>
+    </message>
+    <message>
+        <source>Root Thickness</source>
+        <translation>Rotens tjocklek</translation>
+    </message>
+    <message>
+        <source>Tip Camber</source>
+        <translation>Spetsens välvning</translation>
+    </message>
+    <message>
+        <source>Tip Camber Position</source>
+        <translation>Spetsvälvningens läge</translation>
+    </message>
+    <message>
+        <source>Tip Thickness</source>
+        <translation>Spetsens tjocklek</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Kanttjocklek</translation>
+    </message>
+    <message>
+        <source>Pivot</source>
+        <translation>Vridpunkt</translation>
+    </message>
+    <message>
+        <source>Position X</source>
+        <translation>Position X</translation>
+    </message>
+    <message>
+        <source>Position Y</source>
+        <translation>Position Y</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Välvningens läge</translation>
+    </message>
+    <message>
+        <source>Camber</source>
+        <translation>Välvning</translation>
+    </message>
+    <message>
+        <source>Root Design Lift Coefficient</source>
+        <translation>Rotens dimensionerande lyftkoefficient</translation>
+    </message>
+    <message>
+        <source>Root Leading Edge Index</source>
+        <translation>Rotens framkantsindex</translation>
+    </message>
+    <message>
+        <source>Root Thickness Position</source>
+        <translation>Rottjocklekens läge</translation>
+    </message>
+    <message>
+        <source>Root Uniform Load</source>
+        <translation>Rotens jämna last</translation>
+    </message>
+    <message>
+        <source>Tip Design Lift Coefficient</source>
+        <translation>Spetsens dimensionerande lyftkoefficient</translation>
+    </message>
+    <message>
+        <source>Tip Leading Edge Index</source>
+        <translation>Spetsens framkantsindex</translation>
+    </message>
+    <message>
+        <source>Tip Thickness Position</source>
+        <translation>Spetstjocklekens läge</translation>
+    </message>
+    <message>
+        <source>Tip Uniform Load</source>
+        <translation>Spetsens jämna last</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Dimensionerande lyftkoefficient</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Framkantsindex</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Tjocklekens läge</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Jämn last</translation>
     </message>
     <message>
         <source>Z Offset</source>
@@ -51058,8 +53407,44 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Mina hållare</translation>
     </message>
     <message>
-        <source>%1 (gauge length %2 mm, Ø%3 mm)</source>
-        <translation>%1 (spårvidd %2 mm, Ø%3 mm)</translation>
+        <source>%1 (gauge length %2, Ø%3)</source>
+        <translation>%1 (mätlängd %2, Ø%3)</translation>
+    </message>
+    <message>
+        <source>%1 (grips %2 to %3)</source>
+        <translation>%1 (spänner %2 till %3)</translation>
+    </message>
+    <message>
+        <source>Cutting feed, %1</source>
+        <translation>Skärmatning, %1</translation>
+    </message>
+    <message>
+        <source>Plunge feed, %1</source>
+        <translation>Dykmatning, %1</translation>
+    </message>
+    <message>
+        <source>Feed (%1)</source>
+        <translation>Matning (%1)</translation>
+    </message>
+    <message>
+        <source>Plunge Feed (%1)</source>
+        <translation>Dykmatning (%1)</translation>
+    </message>
+    <message>
+        <source>Empty: %1, grooving %2, parting %3</source>
+        <translation>Tomt: %1, spårstickning %2, avstickning %3</translation>
+    </message>
+    <message>
+        <source>Empty: the depth of cut and %1</source>
+        <translation>Tomt: skärdjupet och %1</translation>
+    </message>
+    <message>
+        <source>Empty: the flute length and %1</source>
+        <translation>Tomt: skärlängden och %1</translation>
+    </message>
+    <message>
+        <source>%1 from the insert code</source>
+        <translation>%1 från skärets kod</translation>
     </message>
     <message>
         <source>None yet: right-click a holder body and choose Save as Holder…</source>
@@ -51068,10 +53453,6 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Open Holders Folder</source>
         <translation>Öppna hållarmapp</translation>
-    </message>
-    <message>
-        <source>%1 (grips %2 to %3 mm)</source>
-        <translation>%1 (grepp %2 till %3 mm)</translation>
     </message>
     <message>
         <source>Stick-Out</source>
@@ -51086,24 +53467,8 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Spindelvarvtal, varv per minut</translation>
     </message>
     <message>
-        <source>Cutting feed, mm/min</source>
-        <translation>Skärmatning, mm/min</translation>
-    </message>
-    <message>
-        <source>Plunge feed, mm/min</source>
-        <translation>Dykmatning, mm/min</translation>
-    </message>
-    <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Spindelhastighet (rpm)</translation>
-    </message>
-    <message>
-        <source>Feed (mm/min)</source>
-        <translation>Matning (mm / min)</translation>
-    </message>
-    <message>
-        <source>Plunge Feed (mm/min)</source>
-        <translation>Dykmatning (mm / min)</translation>
     </message>
     <message>
         <source>All three or none: the speeds of a setup without a Stock Material, or of one this tool has no row for.</source>
@@ -51194,20 +53559,12 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Skärdjup</translation>
     </message>
     <message>
-        <source>Empty: 4 mm, grooving 5 mm, parting 25 mm</source>
-        <translation>Tomt: 4 mm, spårning 5 mm, avstickning 25 mm</translation>
-    </message>
-    <message>
         <source>The deepest cut in one pass</source>
         <translation>Det djupaste snittet i ett svep</translation>
     </message>
     <message>
         <source>Overhang</source>
         <translation>Överhäng</translation>
-    </message>
-    <message>
-        <source>Empty: the depth of cut and 5 mm</source>
-        <translation>Tomt: skärdjupet och 5 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of the turret</source>
@@ -51228,10 +53585,6 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Empty: 3 × the diameter</source>
         <translation>Tom: 3 × diametern</translation>
-    </message>
-    <message>
-        <source>Empty: the flute length and 10 mm</source>
-        <translation>Tomt: skärlängden och 10 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of its holder</source>
@@ -51264,10 +53617,6 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Give each stock material&apos;s spindle speed, feed and plunge feed as numbers.</source>
         <translation>Ange varje ämnesmaterials spindelvarvtal, matning och dykmatning som tal.</translation>
-    </message>
-    <message>
-        <source>%1 mm from the insert code</source>
-        <translation>%1 mm från insatskoden</translation>
     </message>
     <message>
         <source>%1°</source>
@@ -52603,6 +54952,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>punktprofil %1</translation>
     </message>
     <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Välj geometrin för: %1.</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>Flytta %1</translation>
     </message>
@@ -52633,10 +54986,6 @@ Håll ihop, komponenterna får: %2</translation>
             <numerusform>Flytta %n kropp till %1</numerusform>
             <numerusform>Flytta %n kroppar till %1</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Ungroup %1</source>
-        <translation>Dela upp grupp %1</translation>
     </message>
     <message>
         <source>Select bodies, components, sketches or features to put in %1.</source>
@@ -53682,6 +56031,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Simulera från råmaterial</translation>
     </message>
     <message>
+        <source>Dissolve Folder %1</source>
+        <translation>Lös upp mappen %1</translation>
+    </message>
+    <message>
         <source>Setup Sheet (All Setups)…</source>
         <translation>Inställningsblad (alla uppspänningar)…</translation>
     </message>
@@ -53700,6 +56053,14 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Insert Template…</source>
         <translation>Infoga mall…</translation>
+    </message>
+    <message>
+        <source>Removes the folder only; everything in it stays in the design</source>
+        <translation>Tar bara bort mappen; allt i den finns kvar i konstruktionen</translation>
+    </message>
+    <message>
+        <source>Dissolve Folder</source>
+        <translation>Lös upp mapp</translation>
     </message>
     <message>
         <source>Edit Pattern…</source>
@@ -53802,6 +56163,14 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Aktivera</translation>
     </message>
     <message>
+        <source>Removes the set only; everything in it stays in the design</source>
+        <translation>Tar bara bort gruppen; allt i den finns kvar i konstruktionen</translation>
+    </message>
+    <message>
+        <source>Dissolve Construction Set</source>
+        <translation>Lös upp hjälpgeometrigrupp</translation>
+    </message>
+    <message>
         <source>Collapse</source>
         <translation>Fäll ihop</translation>
     </message>
@@ -53884,6 +56253,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>Move the Features That Made It into the Component</source>
         <translation>Flytta de funktioner som gjorde det till komponenten</translation>
+    </message>
+    <message>
+        <source>Keep as Placement</source>
+        <translation>Behåll som placering</translation>
     </message>
     <message>
         <source>Show Warning Again</source>
@@ -54441,6 +56814,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Fibrer längs en vald riktning</translation>
     </message>
     <message>
+        <source>Board: %1</source>
+        <translation>Bräda: %1</translation>
+    </message>
+    <message>
         <source>Appearance = %1</source>
         <translation>Utseende = %1</translation>
     </message>
@@ -54646,6 +57023,10 @@ Undo takes back the edit and the separation together.</source>
         <source>Flat Pattern of %1 is invalid: %2</source>
         <translation>Platt mönster av %1 är ogiltigt: %2</translation>
     </message>
+    <message>
+        <source>Flat Pattern of %1: %2 mm2, an estimate where the swept flange turns: its edge stretched by up to %3 % and shrunk by up to %4 %; the light bulb shows it flat</source>
+        <translation>Utbredning av %1: %2 mm2, en uppskattning där den svepta flänsen svänger: dess kant töjs med upp till %3 % och krymps med upp till %4 %; glödlampan visar den utbredd</translation>
+    </message>
     <message numerus="yes">
         <source>Flat Pattern of %1: %2 mm2, %n bend(s); the light bulb shows it flat</source>
         <translation>
@@ -54821,6 +57202,20 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>%1: fatigue under the loads of %2</source>
         <translation>%1: utmattning under lasterna i %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: vibration of %n body(s)</source>
+        <translation>
+            <numerusform>%1: vibration av %n kropp</numerusform>
+            <numerusform>%1: vibration av %n kroppar</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fall or knock of %n body(s)</source>
+        <translation>
+            <numerusform>%1: fall eller stöt för %n kropp</numerusform>
+            <numerusform>%1: fall eller stöt för %n kroppar</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
@@ -55697,8 +58092,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>Auto (minsta borr)</translation>
     </message>
     <message>
-        <source>How wide the spot is at the top (mm); empty: the smallest drill&apos;s diameter</source>
-        <translation>Hur bred punkten är upptill (mm); tomt: det minsta borrets diameter</translation>
+        <source>How wide the spot is at the top; empty: the smallest drill&apos;s diameter</source>
+        <translation>Hur bred punkten är upptill; tomt: det minsta borrets diameter</translation>
     </message>
     <message>
         <source>Spot Tool</source>
@@ -55727,6 +58122,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Make Operations</source>
         <translation>Skapa operationer</translation>
+    </message>
+    <message>
+        <source>The Spot Diameter is not a length above zero. Type one, or leave it empty for the smallest drill&apos;s diameter.</source>
+        <translation>Punktdiameter är inte en längd över noll. Ange en, eller lämna fältet tomt för det minsta borrets diameter.</translation>
     </message>
     <message>
         <source>%1 (tap drill Ø%2)</source>
@@ -55856,20 +58255,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>Välj en hållare för att se dess storlekar.</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3 mm, diameter %4 mm.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Din egen hållare (%2), sparad från en kaross.&lt;br&gt;Spårvidd längd %3 mm, diameter %4 mm.</translation>
-    </message>
-    <message>
         <source>in this design</source>
         <translation>i denna design</translation>
     </message>
     <message>
         <source>in your library</source>
         <translation>i ditt bibliotek</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5 mm; grips %6 to %7 mm; nose %8 mm long.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Konisk %2, %3 (%4).&lt;br&gt;Spårlängd %5 mm; grepp %6 till %7 mm; nos %8 mm lång.</translation>
     </message>
     <message>
         <source>drill chuck</source>
@@ -56114,8 +58505,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>Ingen fil vald</translation>
     </message>
     <message>
-        <source>%1: top %2 × %3 mm, %4 mm thick</source>
-        <translation>%1: överdel %2 × %3 mm, %4 mm tjock</translation>
+        <source>%1: top %2 × %3 %5, %4 %5 thick</source>
+        <translation>%1: överdel %2 × %3 %5, %4 %5 tjock</translation>
     </message>
     <message>
         <source>%1: a length.</source>
@@ -56612,8 +59003,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>%1, i ett hål</translation>
     </message>
     <message>
-        <source>%1 rpm, %2/min, plunge %3/min</source>
-        <translation>%1 varv/min, %2/min, dykning %3/min</translation>
+        <source>%1 rpm, %2, plunge %3</source>
+        <translation>%1 varv/min, %2, dykning %3</translation>
     </message>
     <message>
         <source>All kinds</source>
@@ -56828,12 +59219,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>600</translation>
     </message>
     <message>
-        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm</source>
-        <translation>Hur mycket ett hörn får rundas för att hålla farten (G64 P), för maskintiden; tomt: 0.01 mm</translation>
+        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: %1</source>
+        <translation>Hur mycket ett hörn får rundas för att hålla farten (G64 P), för maskintiden; tomt: %1</translation>
     </message>
     <message>
-        <source>0.01 mm</source>
-        <translation>0.01 mm</translation>
+        <source>The Corner Tolerance must be a length of zero or more (as %1), or empty.</source>
+        <translation>Hörntolerans måste vara en längd på noll eller mer (som %1), eller tomt.</translation>
     </message>
     <message>
         <source>Acceleration (mm/s²)</source>
@@ -57320,16 +59711,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>Spindeleffekten måste vara ett antal kW över noll, eller tom.</translation>
     </message>
     <message>
-        <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
-        <translation>Verktygsbyteshöjden måste vara ett maskin-Z vid eller under noll (som -2 mm), eller tomt.</translation>
+        <source>The Tool Change Height must be a machine Z at or under zero (as %1), or empty.</source>
+        <translation>Verktygsbyteshöjden måste vara ett maskin-Z vid eller under noll (som %1), eller tomt.</translation>
     </message>
     <message>
         <source>The Acceleration must be a number of mm/s² above zero, or empty.</source>
         <translation>Accelerationen måste vara ett antal mm/s² över noll, eller tom.</translation>
-    </message>
-    <message>
-        <source>The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty.</source>
-        <translation>Hörntoleransen måste vara en längd på noll eller mer (t.ex. 0.01 mm), eller tom.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -57565,20 +59952,20 @@ Undo takes back the edit and the separation together.</source>
         <translation>Spindelhastighet: %1 varv/min</translation>
     </message>
     <message>
-        <source>Feed: %1 mm/min</source>
-        <translation>Matning: %1 mm/min</translation>
+        <source>Feed: %1</source>
+        <translation>Matning: %1</translation>
     </message>
     <message>
-        <source>Plunge Feed: %1 mm/min</source>
-        <translation>Dykmatning: %1 mm/min</translation>
+        <source>Plunge Feed: %1</source>
+        <translation>Dykmatning: %1</translation>
     </message>
     <message>
-        <source>Cutting speed %1 m/min, chip load %2 mm</source>
-        <translation>Skärhastighet %1 m/min, spånbelastning %2 mm</translation>
+        <source>Cutting speed %1, chip load %2 %3</source>
+        <translation>Skärhastighet %1, spånbelastning %2 %3</translation>
     </message>
     <message>
-        <source>, power %1 kW in a full-width cut %2 mm deep</source>
-        <translation>, effekt %1 kW i ett fullbreddssnitt %2 mm djupt</translation>
+        <source>, power %1 kW in a full-width cut %2 %3 deep</source>
+        <translation>, effekt %1 kW i ett snitt i full bredd, %2 %3 djupt</translation>
     </message>
     <message>
         <source>, power %1 kW</source>
@@ -57882,7 +60269,11 @@ Undo takes back the edit and the separation together.</source>
     </message>
     <message>
         <source>%1 needs a length, such as 25 mm or 1 in.</source>
-        <translation>%1 behöver en längd, till exempel 25 mm eller 1 tum.</translation>
+        <translation>%1 behöver en längd, till exempel 25 mm eller 1 in.</translation>
+    </message>
+    <message>
+        <source>%1 needs a length, such as %2.</source>
+        <translation>%1 behöver en längd, till exempel %2.</translation>
     </message>
     <message>
         <source>Flutes needs a whole number from 1 to 16.</source>
@@ -57990,6 +60381,13 @@ Undo takes back the edit and the separation together.</source>
         <translation>
             <numerusform>Lägg till %n fräsverktyg från verktygsbiblioteket till %1?</numerusform>
             <numerusform>Lägg till %n fräsverktyg från verktygsbiblioteket till %1?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>Att kontrollera (%n):</numerusform>
+            <numerusform>Att kontrollera (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -58222,16 +60620,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>Normal</translation>
     </message>
     <message>
-        <source>Down to 0.05 mm apart, at most a million points</source>
-        <translation>Ned till 0,05 mm mellan punkterna, högst en miljon punkter</translation>
-    </message>
-    <message>
         <source>Fine</source>
         <translation>Fin</translation>
-    </message>
-    <message>
-        <source>Down to 0.02 mm apart, at most four million points: needs more memory</source>
-        <translation>Ned till 0,02 mm mellan punkterna, högst fyra miljoner punkter. Kräver mer minne</translation>
     </message>
     <message>
         <source>Stock Color</source>
@@ -58262,14 +60652,6 @@ Undo takes back the edit and the separation together.</source>
         <translation>Ämnet i en färg</translation>
     </message>
     <message>
-        <source>The tool tip in the work coordinates (mm)</source>
-        <translation>Verktygsspetsen i arbetskoordinaterna (mm)</translation>
-    </message>
-    <message>
-        <source>The tool tip in the machine&apos;s coordinates (mm)</source>
-        <translation>Verktygsspetsen i maskinens koordinater (mm)</translation>
-    </message>
-    <message>
         <source>The feed of the move</source>
         <translation>Fodret av flytten</translation>
     </message>
@@ -58298,12 +60680,16 @@ Undo takes back the edit and the separation together.</source>
         <translation>Maskin:</translation>
     </message>
     <message>
-        <source> mm</source>
-        <translation> mm</translation>
-    </message>
-    <message>
         <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
         <translation>Den materialtjocklek du väntar dig ska finnas kvar på delen, t.ex. en grovbearbetnings Arbetsmån</translation>
+    </message>
+    <message>
+        <source>The tool tip in the work coordinates (%1)</source>
+        <translation>Verktygsspetsen i arbetskoordinaterna (%1)</translation>
+    </message>
+    <message>
+        <source>The tool tip in the machine&apos;s coordinates (%1)</source>
+        <translation>Verktygsspetsen i maskinens koordinater (%1)</translation>
     </message>
     <message>
         <source>How far from the leftover stock still counts as within it</source>
@@ -58424,6 +60810,14 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>cut into the part</source>
         <translation>skära in i delen</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most a million points</source>
+        <translation>Ned till %1 mellan punkterna, högst en miljon punkter</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most four million points: needs more memory</source>
+        <translation>Ned till %1 mellan punkterna, högst fyra miljoner punkter: kräver mer minne</translation>
     </message>
     <message>
         <source>(the operations&apos; Stock to Leave)</source>
@@ -58608,6 +61002,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Geometri</translation>
     </message>
     <message>
+        <source>G-code this template brings, written into the program as it is. Read it before you insert.</source>
+        <translation>G-kod som mallen för med sig och som skrivs i programmet som den är. Läs den innan du infogar.</translation>
+    </message>
+    <message>
         <source>Insert</source>
         <translation>Infoga</translation>
     </message>
@@ -58663,6 +61061,10 @@ Undo takes back the edit and the separation together.</source>
         <source>Pick its geometry after the insert</source>
         <translation>Välj dess geometri efter infogningen</translation>
     </message>
+    <message>
+        <source>Choose the operation it follows after the insert</source>
+        <translation>Välj efter infogningen vilken operation den ska följa</translation>
+    </message>
     <message numerus="yes">
         <source>Its Hole Selection, from %n hole(s) found like the template&apos;s</source>
         <translation>
@@ -58682,12 +61084,32 @@ Undo takes back the edit and the separation together.</source>
         <source>Nothing to pick</source>
         <translation>Inget att välja</translation>
     </message>
+    <message>
+        <source>Already Drilled is ticked: its holes are not checked</source>
+        <translation>Redan borrat är markerat: dess hål kontrolleras inte</translation>
+    </message>
     <message numerus="yes">
         <source>%n operation(s) need their geometry picked after the insert: Generate says which.</source>
         <translation>
             <numerusform>För %n operation måste geometrin väljas efter infogningen: Generera visar vilken.</numerusform>
             <numerusform>För %n operationer måste geometrin väljas efter infogningen: Generera visar vilka.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1, at the start</source>
+        <translation>%1, i början</translation>
+    </message>
+    <message>
+        <source>%1, after %2</source>
+        <translation>%1, efter %2</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, putting a tool away</source>
+        <translation>Maskinens verktygsväxling, när ett verktyg läggs undan</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, taking a tool</source>
+        <translation>Maskinens verktygsväxling, när ett verktyg hämtas</translation>
     </message>
     <message>
         <source>Delete Template</source>
@@ -59004,10 +61426,6 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Ø %1 × %2</source>
         <translation>Ø %1 × %2</translation>
-    </message>
-    <message>
-        <source>%1 rpm, feed %2 mm/min, plunge %3 mm/min</source>
-        <translation>%1 varv/min, matning %2 mm/min, dykning %3 mm/min</translation>
     </message>
     <message>
         <source>tip %1°, approach %2°</source>
@@ -59385,6 +61803,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Samma verktyg i flera maskiner blir ett biblioteksverktyg. Varje maskins verktyg behåller sina värden: där det skiljer sig från biblioteksverktyget (stick-out, hållare, varvtal…) förblir värdet detsamma.</translation>
     </message>
     <message>
+        <source>%1 rpm, feed %2, plunge %3</source>
+        <translation>%1 varv/min, matning %2, dykning %3</translation>
+    </message>
+    <message>
         <source>Library Tool</source>
         <translation>Biblioteksverktyg</translation>
     </message>
@@ -59459,6 +61881,13 @@ Undo takes back the edit and the separation together.</source>
         <translation>
             <numerusform>Ej lästa (%n):</numerusform>
             <numerusform>Ej lästa (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>Att kontrollera (%n):</numerusform>
+            <numerusform>Att kontrollera (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -59610,8 +62039,16 @@ Undo takes back the edit and the separation together.</source>
         <translation>MitCad Molnet är avstängt: det här projektets sparade data finns kvar på den här datorn tills du slår på den.</translation>
     </message>
     <message>
+        <source>%1 has a newer version from MitCad Cloud on this computer now. Your open design has changes that are not in it: Save As keeps them.</source>
+        <translation>Det finns nu en nyare version av %1 från MitCad Cloud på den här datorn. Din öppna konstruktion har ändringar som inte finns i den: Spara som behåller dem.</translation>
+    </message>
+    <message>
         <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
         <translation>Sparas på den här datorn; MitCad Cloud kan inte ta det: %1</translation>
+    </message>
+    <message>
+        <source>The save of %1 needs your choice: open its MitCad Cloud project and use Retry Uploads Now.</source>
+        <translation>Sparningen av %1 kräver ditt val: öppna dess MitCad Cloud-projekt och använd Försök uppladdningar igen nu.</translation>
     </message>
     <message>
         <source>Saved to MitCad Cloud.</source>
@@ -59737,6 +62174,14 @@ Undo takes back the edit and the separation together.</source>
         <translation>Inte nu.</translation>
     </message>
     <message>
+        <source>%1 asked to edit %2, which you are editing in place. They can edit it when you finish.</source>
+        <translation>%1 bad om att få redigera %2, som du redigerar på plats. De kan redigera den när du är klar.</translation>
+    </message>
+    <message>
+        <source>Finish Edit in Place</source>
+        <translation>Avsluta redigering på plats</translation>
+    </message>
+    <message>
         <source>Who Has Access</source>
         <translation>Vem har åtkomst</translation>
     </message>
@@ -59779,6 +62224,58 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>You can edit %1 now.</source>
         <translation>Du kan redigera %1 nu.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Edit Lock</source>
+        <translation>Redigeringslås</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it: it cannot be edited in place.</source>
+        <translation>Du kan läsa %1 men inte ändra den: den kan inte redigeras på plats.</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it.</source>
+        <translation>Du kan läsa %1 men inte ändra den.</translation>
+    </message>
+    <message>
+        <source>Taking the edit lock of %1…</source>
+        <translation>Tar redigeringslåset för %1…</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1: it cannot be edited in place.</source>
+        <translation>Någon annan redigerar %1: den kan inte redigeras på plats.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1.</source>
+        <translation>Någon annan redigerar %1.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2: it cannot be edited in place. To ask for it, open the linked design and choose Ask to Edit.</source>
+        <translation>%1 redigeras av %2: den kan inte redigeras på plats. Om du vill be om den öppnar du den länkade konstruktionen och väljer Be om att redigera.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2.</source>
+        <translation>%1 redigeras av %2.</translation>
+    </message>
+    <message>
+        <source>The edit lock of %1 changed while it was taken: try again.</source>
+        <translation>Redigeringslåset för %1 ändrades medan det togs: försök igen.</translation>
+    </message>
+    <message>
+        <source>%1 is editing %2 now: what you save to it in place stays on this computer until they finish.</source>
+        <translation>%1 redigerar %2 nu: det du sparar i den på plats stannar på den här datorn tills de är klara.</translation>
+    </message>
+    <message>
+        <source>Looking for who edits the project&apos;s designs…</source>
+        <translation>Söker efter vem som redigerar projektets konstruktioner…</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design: its rows can be set when they finish.</source>
+        <translation>%1 redigerar denna konstruktion: dess rader kan ställas in när de är klara.</translation>
     </message>
 </context>
 <context>
@@ -60512,6 +63009,10 @@ Click: %2</translation>
     <message>
         <source>refused by its limits</source>
         <translation>avvisas av sina gränser</translation>
+    </message>
+    <message>
+        <source>%1: this %2 is part of the preview. It can be picked once OK has made it.</source>
+        <translation>%1: denna %2 är en del av förhandsgranskningen. Den kan väljas när OK har skapat den.</translation>
     </message>
     <message>
         <source>%1: this %2 is part of the preview, made by the %1 itself. Hold %3 to hide the preview and pick the part&apos;s own %4.</source>
@@ -62596,6 +65097,37 @@ Vill du logga in nu?</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::DocumentSnapshot</name>
+    <message>
+        <source>New Component %1</source>
+        <translation>Ny komponent %1</translation>
+    </message>
+    <message>
+        <source>Paste %1</source>
+        <translation>Klistra in %1</translation>
+    </message>
+    <message>
+        <source>Paste New %1</source>
+        <translation>Klistra in ny %1</translation>
+    </message>
+    <message>
+        <source>Move Features into %1</source>
+        <translation>Flytta funktioner till %1</translation>
+    </message>
+    <message>
+        <source>Move to Component %1</source>
+        <translation>Flytta till komponenten %1</translation>
+    </message>
+    <message>
+        <source>Insert from Library %1</source>
+        <translation>Infoga %1 från bibliotek</translation>
+    </message>
+    <message>
+        <source>Insert Component %1</source>
+        <translation>Infoga komponenten %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DomainDialog</name>
     <message>
         <source>Possible Values</source>
@@ -63218,12 +65750,24 @@ Vill du logga in nu?</translation>
         <translation>&lt;b&gt;Uttryck&lt;/b&gt;</translation>
     </message>
     <message>
+        <source>%1 has no sizes or options; the choice of its threads is shared by all of its occurrences.</source>
+        <translation>%1 har inga storlekar eller alternativ; valet för dess gängor delas av alla dess instanser.</translation>
+    </message>
+    <message>
         <source>it has no options</source>
         <translation>den har inga alternativ</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
         <translation>%1 kan inte konfigureras här: %2.</translation>
+    </message>
+    <message>
+        <source>Modeled threads</source>
+        <translation>Modellerade gängor</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Skär gängornas spår i kroppen; när det är av visas en gänga som ringar</translation>
     </message>
     <message>
         <source>Option %1</source>
@@ -63790,8 +66334,8 @@ Vill du logga in nu?</translation>
         <translation>Vind</translation>
     </message>
     <message>
-        <source>The wind 2 m over the ground; it grows with the height</source>
-        <translation>Vinden 2 m över marken; den ökar med höjden</translation>
+        <source>The wind 2&#xa0;m over the ground; it grows with the height</source>
+        <translation>Vinden 2&#xa0;m över marken; den ökar med höjden</translation>
     </message>
     <message>
         <source>Height</source>
@@ -63932,10 +66476,6 @@ Vill du logga in nu?</translation>
     <message>
         <source>Angle of attack %1</source>
         <translation>Anfallsvinkel %1</translation>
-    </message>
-    <message>
-        <source>Throttle %1 %</source>
-        <translation>Gaspådrag %1 %</translation>
     </message>
     <message>
         <source>Up arrow: nose up</source>
@@ -64807,16 +67347,20 @@ Vill du logga in nu?</translation>
         <translation>Redigerbar, med sin historia</translation>
     </message>
     <message>
+        <source>&amp;Modeled threads</source>
+        <translation>&amp;Modellerade gängor</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Skär gängornas spår i kroppen; när det är av visas en gänga som ringar</translation>
+    </message>
+    <message>
         <source>Li&amp;brary Sources…</source>
         <translation>&amp;Bibliotekets källor…</translation>
     </message>
     <message>
         <source>&amp;Update</source>
         <translation>&amp;Uppdatering</translation>
-    </message>
-    <message>
-        <source>Fetch newer versions of all enabled libraries</source>
-        <translation>Hämta nyare versioner av alla aktiverade bibliotek</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
@@ -64827,12 +67371,36 @@ Vill du logga in nu?</translation>
         <translation>Stäng</translation>
     </message>
     <message>
+        <source>Open Place Component to choose its size and options and place it</source>
+        <translation>Öppna Placera komponent för att välja storlek och alternativ och placera den</translation>
+    </message>
+    <message>
         <source>Place the component in the design</source>
         <translation>Placera komponenten i designen</translation>
     </message>
     <message>
+        <source>&amp;Download</source>
+        <translation>&amp;Ladda ner</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 (%3) from MitCad Cloud</source>
+        <translation>Ladda ner biblioteket %1 %2 (%3) från MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 from MitCad Cloud</source>
+        <translation>Ladda ner biblioteket %1 %2 från MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Community · Verified</source>
         <translation>Community · Verifierad</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Läser komponenterna från MitCad Cloud…&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;The components could not be read from MitCad Cloud. Press &lt;b&gt;Update&lt;/b&gt; to try again.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Komponenterna kunde inte läsas från MitCad Cloud. Tryck på &lt;b&gt;Uppdatera&lt;/b&gt; för att försöka igen.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -64849,6 +67417,13 @@ Vill du logga in nu?</translation>
     <message>
         <source>Verified</source>
         <translation>Verifierad</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s), chosen in Place Component&lt;/p&gt;</source>
+        <translation>
+            <numerusform>&lt;p&gt;&lt;b&gt;Storlekar:&lt;/b&gt; %n rad, väljs i Placera komponent&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Storlekar:&lt;/b&gt; %n rader, väljs i Placera komponent&lt;/p&gt;</numerusform>
+        </translation>
     </message>
     <message>
         <source>none</source>
@@ -64867,6 +67442,14 @@ Vill du logga in nu?</translation>
         <translation>&lt;p&gt;&lt;b&gt;Storlek från länken:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud (%1); &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Ladda ner&lt;/b&gt; hämtar biblioteket från MitCad Cloud (%1); &lt;b&gt;Infoga&lt;/b&gt; öppnar sedan &lt;b&gt;Placera komponent&lt;/b&gt;, där du väljer storlek och alternativ.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud; &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Ladda ner&lt;/b&gt; hämtar biblioteket från MitCad Cloud; &lt;b&gt;Infoga&lt;/b&gt; öppnar sedan &lt;b&gt;Placera komponent&lt;/b&gt;, där du väljer storlek och alternativ.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;This version of the library has no %1.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Denna version av biblioteket har ingen %1.&lt;/p&gt;</translation>
     </message>
@@ -64883,32 +67466,44 @@ Vill du logga in nu?</translation>
         <translation>Ingen licens krävs</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size in Place Component.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Länkens storlek finns inte i den här versionen av komponenten.&lt;/b&gt; Välj en storlek i Placera komponent.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size before you insert it.&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Länkens storlek finns inte i den här versionen av komponenten.&lt;/b&gt; Välj en storlek innan du infogar den.&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
+        <source>Download Library</source>
+        <translation>Ladda ner bibliotek</translation>
     </message>
     <message>
-        <source>Newer versions in the Community library:
-%1
-
-Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
-        <translation>Nyare versioner i Gemenskapsbiblioteket:
-%1
-
-Välj en under Version; Infoga hämtar den. Komponenter som redan finns i en design behåller sina versioner.</translation>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Downloading %2 from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Laddar ner %2 från MitCad Cloud…&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>The Community libraries on this computer have no newer versions.</source>
-        <translation>Gemenskapsbiblioteken på den här datorn har inga nyare versioner.</translation>
+        <source>Could not download %1: %2</source>
+        <translation>Det gick inte att ladda ner %1: %2</translation>
     </message>
     <message>
-        <source>Could not check:
-%1</source>
-        <translation>Kunde inte kontrollera:
-%1</translation>
+        <source>Looking for newer versions of the Community libraries…</source>
+        <translation>Letar efter nyare versioner av gemenskapsbiblioteken…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud (%3 of %4)…</source>
+        <translation>Laddar ner %1 %2 från MitCad Cloud (%3 av %4)…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud…</source>
+        <translation>Laddar ner %1 %2 från MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Avbryt</translation>
+    </message>
+    <message>
+        <source>Update Libraries</source>
+        <translation>Uppdatera bibliotek</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
@@ -64923,6 +67518,14 @@ Välj en under Version; Infoga hämtar den. Komponenter som redan finns i en des
         <translation>Komponentbiblioteken som ska användas; hämta dem</translation>
     </message>
     <message>
+        <source>Download newer versions of the enabled library sources and of your Community libraries</source>
+        <translation>Ladda ner nyare versioner av de aktiverade bibliotekskällorna och av dina gemenskapsbibliotek</translation>
+    </message>
+    <message>
+        <source>Download the newer versions of the enabled library sources</source>
+        <translation>Ladda ner de nyare versionerna av de aktiverade bibliotekskällorna</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or Ctrl+D) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Inga favoriter här. Stjärnmärk en komponent (stjärnan på dess ruta, eller Ctrl+D) för att lista den under &lt;b&gt;Favoriter&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
@@ -64930,24 +67533,9 @@ Välj en under Version; Infoga hämtar den. Komponenter som redan finns i en des
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Bibliotek:&lt;/b&gt; %1, version %2 i MitCad Clouds Community-bibliotek&lt;br&gt;&lt;b&gt;Grupp:&lt;/b&gt; %3&lt;/p&gt;</translation>
     </message>
-    <message numerus="yes">
-        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s) to choose from&lt;/p&gt;</source>
-        <translation>
-            <numerusform>&lt;p&gt;&lt;b&gt;Storlekar:&lt;/b&gt; %n rad att välja mellan&lt;/p&gt;</numerusform>
-            <numerusform>&lt;p&gt;&lt;b&gt;Storlekar:&lt;/b&gt; %n rader att välja mellan&lt;/p&gt;</numerusform>
-        </translation>
-    </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %2 %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licens:&lt;/b&gt; %2 %3&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud (%1); then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Infoga&lt;/b&gt; hämtar biblioteket från MitCad Cloud (%1); välj sedan dess storlek och alternativ, och &lt;b&gt;Infoga&lt;/b&gt; placerar den.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud; then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Infoga&lt;/b&gt; hämtar biblioteket från MitCad Cloud; välj sedan dess storlek och alternativ, och &lt;b&gt;Infoga&lt;/b&gt; placerar den.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1&lt;/p&gt;</source>
@@ -64978,6 +67566,18 @@ Välj en under Version; Infoga hämtar den. Komponenter som redan finns i en des
         <translation>&lt;p&gt;&lt;b&gt;Erkännande:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Size:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Storlek:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size from the search:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Storlek från sökningen:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size with a star:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Storlek med stjärna:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;Benämning:&lt;/b&gt; %1</translation>
     </message>
@@ -64994,32 +67594,12 @@ Välj en under Version; Infoga hämtar den. Komponenter som redan finns i en des
         <translation>En kopia tar hela designen; välj Länkad för att infoga en del</translation>
     </message>
     <message>
-        <source>Get Library</source>
-        <translation>Hämta biblioteket</translation>
-    </message>
-    <message>
         <source>%1 %2 (%3)</source>
         <translation>%1 %2 (%3)</translation>
     </message>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>Get the library %1 from the MitCad Cloud Community library?
-
-Then choose the component&apos;s size and options; Insert places it.</source>
-        <translation>Hämta biblioteket %1 från MitCad Clouds Community-bibliotek?
-
-Välj sedan komponentens storlek och alternativ; Infoga placerar den.</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Getting %2 from MitCad Cloud…&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Hämtar %2 från MitCad Cloud…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>Could not get %1: %2</source>
-        <translation>Kunde inte hämta %1: %2</translation>
     </message>
     <message>
         <source>Update</source>
@@ -66791,6 +69371,14 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>This feature has no edit panel yet.</source>
+        <translation>Den här funktionen har ingen redigeringspanel ännu.</translation>
+    </message>
+    <message>
+        <source>Its panel cannot edit this feature: %1</source>
+        <translation>Dess panel kan inte redigera den här funktionen: %1</translation>
     </message>
     <message>
         <source>This feature has no edit panel yet. Its values can be changed in Edit Parameters.</source>
@@ -69316,6 +71904,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>%1 är en 3D skiss nu: dess punkter och kurvor kan lämna sitt plan; Ångra förvandlar den tillbaka till 2D.</translation>
     </message>
     <message>
+        <source>%1 is a 3D sketch now, but not all of it was kept: %2.</source>
+        <translation>%1 är nu en 3D-skiss, men allt i den behölls inte: %2.</translation>
+    </message>
+    <message>
         <source>Convert to 2D Sketch: finish what is open first</source>
         <translation>Konvertera till 2D Sketch: avsluta det som är öppet först</translation>
     </message>
@@ -70490,16 +73082,20 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Välj operationens verktyg först.</translation>
     </message>
     <message>
-        <source>Worked out for %1: cutting speed %2 m/min, chip load %3 mm</source>
-        <translation>Uträknat för %1: skärhastighet %2 m/min, spånlast %3 mm</translation>
-    </message>
-    <message>
         <source>, power %1 kW</source>
         <translation>, effekt %1 kW</translation>
     </message>
     <message>
         <source> (shop numbers)</source>
         <translation> (verkstadens värden)</translation>
+    </message>
+    <message>
+        <source>Surface Speed (ft/min)</source>
+        <translation>Skärhastighet (ft/min)</translation>
+    </message>
+    <message>
+        <source>Feet per minute at the drill&apos;s diameter</source>
+        <translation>Fot per minut vid borrens diameter</translation>
     </message>
     <message>
         <source>%1 Z%2</source>
@@ -70536,14 +73132,6 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>Use Feed Height %1</source>
         <translation>Använd matningshöjd %1</translation>
-    </message>
-    <message>
-        <source>The chamfer must be wider than the tool&apos;s tip (%1 mm).</source>
-        <translation>Fasen måste vara bredare än verktygets spets (%1 mm).</translation>
-    </message>
-    <message>
-        <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
-        <translation>Fasen är bredare än verktygets kon (%1 mm): välj ett större verktyg.</translation>
     </message>
     <message>
         <source>%1 to %2 by hole</source>
@@ -71212,14 +73800,6 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Spara som hållare</translation>
     </message>
     <message>
-        <source>Gauge length %1 mm, largest diameter %2 mm; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
-
-Name:</source>
-        <translation>Spårlängd %1 mm, största diameter %2 mm; dess bild är kroppen (%3 trianglar).Sparat i ditt CAM bibliotek: ett verktyg vars hållare har detta namn använder det.
-
-Namn:</translation>
-    </message>
-    <message>
         <source>Your library has a holder named %1. Replace it?</source>
         <translation>Ditt bibliotek har en hållare som heter %1. Ersätta den?</translation>
     </message>
@@ -71691,6 +74271,10 @@ Namn:</translation>
         <translation>Lägger till urfräsning runt kropparna med jämn belastning: först på djupet, sedan uppför sluttningarna</translation>
     </message>
     <message>
+        <source>There is a setup sheet named %1 already. Replace it?</source>
+        <translation>Det finns redan ett inställningsblad med namnet %1. Ersätta det?</translation>
+    </message>
+    <message>
         <source>Wrote the setup sheet to %1 without the setup&apos;s pictures: %2</source>
         <translation>Inställningsbladet skrevs till %1 utan uppspänningens bilder: %2</translation>
     </message>
@@ -71723,6 +74307,10 @@ Namn:</translation>
         <translation>Hela jobbets inställningsblad bredvid programmet, med samma namn, till operatören</translation>
     </message>
     <message>
+        <source>Wrote the program. The setup sheet %1 is the earlier one.</source>
+        <translation>Programmet skrevs. Inställningsbladet %1 är det tidigare.</translation>
+    </message>
+    <message>
         <source>Wrote the program, but no setup sheet: %1</source>
         <translation>Programmet skrevs, men inget inställningsblad: %1</translation>
     </message>
@@ -71735,16 +74323,12 @@ Namn:</translation>
         <translation>Programmet och inställningsbladet skrevs, bladet utan bilder: %1</translation>
     </message>
     <message>
-        <source>Paste CAM Operations</source>
-        <translation>Klistra in CAM-operationer</translation>
+        <source>Choose its bodies and work zero.</source>
+        <translation>Välj dess kroppar och arbetsnollpunkt.</translation>
     </message>
     <message>
         <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
         <translation>Klistra in: ge inställningen en maskin först; operationernas verktyg läggs i den.</translation>
-    </message>
-    <message>
-        <source>Pick the geometry of the pasted operations.</source>
-        <translation>Välj geometrin för de inklistrade operationerna.</translation>
     </message>
     <message numerus="yes">
         <source>Pasted %n operation(s) from another design. </source>
@@ -71762,24 +74346,12 @@ Namn:</translation>
         <translation>%1 (kopia %2)</translation>
     </message>
     <message>
-        <source>Its patterns and manual code are not copied.</source>
-        <translation>Dess mönster och manuella kod kopieras inte.</translation>
-    </message>
-    <message>
         <source>Machine %1 added with its tools.</source>
         <translation>Maskinen %1 har lagts till med sina verktyg.</translation>
     </message>
     <message>
-        <source>Paste CAM Setup</source>
-        <translation>Klistra in CAM-inställning</translation>
-    </message>
-    <message>
         <source>Pasted setup %1. </source>
         <translation>Klistrade in inställningen %1. </translation>
-    </message>
-    <message>
-        <source>Choose its bodies and work zero, then pick the operations&apos; geometry.</source>
-        <translation>Välj dess kroppar och arbetsnollpunkt och välj sedan operationernas geometri.</translation>
     </message>
     <message>
         <source>Pasted setup %1 from another design. </source>
@@ -71859,14 +74431,6 @@ Namn:</translation>
     <message>
         <source>Added the crib&apos;s %1 as T%2.</source>
         <translation>Lade till förrådets %1 som T%2.</translation>
-    </message>
-    <message>
-        <source>%1 mm drill</source>
-        <translation>%1 mm borr</translation>
-    </message>
-    <message>
-        <source>Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
-        <translation>Skapade T%1, ett %2 mm borr med %3 mm skärlängd och 118° spets: kontrollera dess längder och hållare i fönstret Bibliotek.</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -71959,10 +74523,6 @@ Namn:</translation>
     <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>En vertex, en punkt eller en cirkulär kant centrum; på en svarv också en platt yta över axeln</translation>
-    </message>
-    <message>
-        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it</source>
-        <translation>Z som arbetets nollplats har: 0 gör det till Z 0; -50 sätter Z 0 50 mm framför den</translation>
     </message>
     <message>
         <source>Orientation</source>
@@ -72183,10 +74743,6 @@ Namn:</translation>
     <message>
         <source>Which holes: the picks, or like a picked hole by diameter, a diameter range or thread</source>
         <translation>Vilka hål: de valda, eller som ett valt hål efter diameter, diameterintervall eller gänga</translation>
-    </message>
-    <message>
-        <source>Use Bottom %1 mm</source>
-        <translation>Använd botten %1 mm</translation>
     </message>
     <message>
         <source>Where the tool lifts between cuts (rapids end here without a Feed Height); empty: just above the top</source>
@@ -73711,8 +76267,12 @@ Namn:</translation>
         <translation>Svarvade delen: inget material kvar över den. %1</translation>
     </message>
     <message>
-        <source>The turned part: at most %1 mm of material left over it. %2</source>
-        <translation>Svarvade delen: högst %1 mm material kvar över den. %2</translation>
+        <source>The turned part: at most %1 of material left over it. %2</source>
+        <translation>Den svarvade delen: högst %1 material kvar över den. %2</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves are clear.</source>
+        <translation>Verktygsväxlarens rörelser är fria från kollisioner.</translation>
     </message>
     <message numerus="yes">
         <source>The simulation found %n problem(s), marked red on Simulate&apos;s time slider. The first: %1</source>
@@ -73798,8 +76358,8 @@ Namn:</translation>
         <translation>Vissa områden har mindre material än bearbetningstilldelningen: så lite som %1.</translation>
     </message>
     <message>
-        <source>%1 mm² under overhangs not judged.</source>
-        <translation>%1 mm² under överhäng utvärderades inte.</translation>
+        <source>%1 under overhangs not judged.</source>
+        <translation>%1 under överhäng har inte bedömts.</translation>
     </message>
     <message>
         <source>Accuracy ±%1.</source>
@@ -73909,22 +76469,6 @@ Namn:</translation>
         <source>They cut nothing of the part.</source>
         <translation>De skär inte bort någonting från delen.</translation>
     </message>
-    <message>
-        <source>The live tools on the sub-spindle: at most %1 mm left over the part&apos;s back. %2</source>
-        <translation>Verktygen på underspindeln: högst %1 mm kvar över delens baksida. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the face: at most %1 mm left over the part. %2</source>
-        <translation>Verktygen på ytan: högst %1 mm kvar över delen. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on a plane: at most %1 mm left over the part. %2</source>
-        <translation>Verktygen på ett plan: högst %1 mm kvar över delen. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the diameter: at most %1 mm left over the part. %2</source>
-        <translation>De levande verktyg på diametern: som mest %1 mm kvar över delen. %2</translation>
-    </message>
     <message numerus="yes">
         <source>%n move(s) run into the sub-spindle or a zone moving with it.</source>
         <translation>
@@ -73938,10 +76482,6 @@ Namn:</translation>
             <numerusform>%n rörelse får revolvern att krocka med chucken eller en fast zon.</numerusform>
             <numerusform>%n rörelser får revolvern att krocka med chucken eller en fast zon.</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>In 3D: %1 mm³ left over the part, %2 mm³ of it cut away.</source>
-        <translation>I 3D: %1 mm³ kvar över delen, %2 mm³ av den bortskuren.</translation>
     </message>
     <message>
         <source>Material is left over the part: up to %1, %2 on average.</source>
@@ -74476,6 +77016,10 @@ Namn:</translation>
         <translation>Meter per minut vid borrens diameter</translation>
     </message>
     <message>
+        <source>Feet per minute at the cut, kept constant as the diameter changes</source>
+        <translation>Fot per minut vid snittet, hålls konstant när diametern ändras</translation>
+    </message>
+    <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
         <translation>Meter per minut vid snittet, hålls konstant när diametern ändras</translation>
     </message>
@@ -74862,6 +77406,10 @@ Namn:</translation>
     <message>
         <source>the drawing&apos;s component has no sheet-metal body of its own</source>
         <translation>ritningens komponent har ingen egen plåtkropp</translation>
+    </message>
+    <message>
+        <source>open a drawing sketch first</source>
+        <translation>öppna en ritningsskiss först</translation>
     </message>
     <message>
         <source>PDF…</source>
@@ -75975,6 +78523,17 @@ Välj dess fil för att reparera projektionerna?</translation>
         </translation>
     </message>
     <message>
+        <source>%1 is copied into the parts folder and linked; changes to the copy come in with Update Link.</source>
+        <translation>%1 kopieras till delmappen och länkas; ändringar i kopian kommer in med Uppdatera länk.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the parts folder and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n design kopieras till delmappen och länkas; ändringar i kopian kommer in med Uppdatera länk.</numerusform>
+            <numerusform>%n designer kopieras till delmappen och länkas; ändringar i kopiorna kommer in med Uppdatera länk.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
         <translation>Infoga komponent stoppades: designerna efter den avbrutna infogades inte.</translation>
     </message>
@@ -76312,14 +78871,6 @@ Välj dess fil för att reparera projektionerna?</translation>
         <source>Library &amp;Sources…</source>
         <translation>Biblioteket&amp;s källor…</translation>
     </message>
-    <message>
-        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
-        <translation>Infogade en annan förekomst av %1, som har dessa alternativ redan, vid ursprunget; gå med den med Joint.</translation>
-    </message>
-    <message>
-        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
-        <translation>Insatt %1 vid ursprunget: ingen monteringsram; anslut den med Joint.</translation>
-    </message>
     <message numerus="yes">
         <source>Updated %n library component(s).</source>
         <translation>
@@ -76362,6 +78913,14 @@ Välj dess fil för att reparera projektionerna?</translation>
     <message>
         <source>%1 opens as its own design, without the cuts this assembly machines it with.</source>
         <translation>%1 öppnas som sin egen design, utan de skärningar denna montering bearbetar den med.</translation>
+    </message>
+    <message>
+        <source>Opens the selected component&apos;s linked design in its own tab</source>
+        <translation>Öppnar den valda komponentens länkade konstruktion i en egen flik</translation>
+    </message>
+    <message>
+        <source>Select a linked component or a body of it to open its linked design.</source>
+        <translation>Välj en länkad komponent eller en av dess kroppar för att öppna den länkade konstruktionen.</translation>
     </message>
     <message>
         <source>The source design cannot be opened: %1</source>
@@ -76601,6 +79160,10 @@ Infogar den sparade konstruktionen.</translation>
         <translation>Spara Som till MitCad Cloud behöver startsidan, som detta fönster inte har.</translation>
     </message>
     <message>
+        <source>Nozzle assignments: %1</source>
+        <translation>Munstyckstilldelningar: %1</translation>
+    </message>
+    <message>
         <source>Plates…</source>
         <translation>Plattor…</translation>
     </message>
@@ -76675,6 +79238,10 @@ Infogar den sparade konstruktionen.</translation>
     <message>
         <source>Plate Settings…</source>
         <translation>Plattinställningar…</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>Den här konstruktionens utskrift</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -76846,6 +79413,10 @@ Infogar den sparade konstruktionen.</translation>
     <message>
         <source>Cura uses the printer and materials chosen in Cura: MitCad sends the bodies, each body&apos;s extruder number and its process settings.</source>
         <translation>Cura använder den skrivare och de material som valts i Cura: MitCad skickar kropparna, varje kropps extrudernummer och processinställningar.</translation>
+    </message>
+    <message>
+        <source>Geometry only: %1 will say that it loads no settings, only geometry; this is expected, and its own printer, process and filaments stay in use.</source>
+        <translation>Endast geometri: %1 kommer att säga att inga inställningar läses in, bara geometri; det är väntat, och dess egen skrivare, process och filament fortsätter att användas.</translation>
     </message>
     <message>
         <source>Geometry only: the slicer keeps its own printer, process and filaments.</source>
@@ -77839,18 +80410,6 @@ Infogar den sparade konstruktionen.</translation>
         <translation>Kopiera dem till delmappen bredvid kopian och länka dem där, eller behåll bara de kroppar som sparats i den här konstruktionen.</translation>
     </message>
     <message>
-        <source>Copy into the Project and &amp;Link</source>
-        <translation>Kopiera ti&amp;ll projektet och länka</translation>
-    </message>
-    <message>
-        <source>The copy in the project is linked and followed when the design opens</source>
-        <translation>Kopian i projektet länkas och följs när konstruktionen öppnas</translation>
-    </message>
-    <message>
-        <source>The copies in the project are linked and followed when the design opens</source>
-        <translation>Kopiorna i projektet länkas och följs när konstruktionen öppnas</translation>
-    </message>
-    <message>
         <source>Keep &amp;Saved Bodies</source>
         <translation>Behåll &amp;sparade kroppar</translation>
     </message>
@@ -78159,10 +80718,6 @@ Infogar den sparade konstruktionen.</translation>
         <translation>Linje</translation>
     </message>
     <message>
-        <source>Draws straight segments from point to point (alias L)</source>
-        <translation>Ritar raka segment från punkt till punkt (alias L)</translation>
-    </message>
-    <message>
         <source>Polyline</source>
         <translation>Polylinje</translation>
     </message>
@@ -78175,24 +80730,28 @@ Infogar den sparade konstruktionen.</translation>
         <translation>Rektangel</translation>
     </message>
     <message>
-        <source>Draws a rectangle by two corners (alias REC)</source>
-        <translation>Ritar en rektangel med två hörn (alias REC)</translation>
-    </message>
-    <message>
         <source>Circle</source>
         <translation>Cirkel</translation>
-    </message>
-    <message>
-        <source>Draws a circle by its center and radius, or by points (alias C)</source>
-        <translation>Ritar en cirkel med centrum och radie, eller med punkter (alias C)</translation>
     </message>
     <message>
         <source>Arc</source>
         <translation>Båge</translation>
     </message>
     <message>
-        <source>Draws an arc through three points, or from its center (alias A)</source>
-        <translation>Ritar en båge genom tre punkter, eller från dess centrum (alias A)</translation>
+        <source>Draws segments from point to point; on a sheet, on its paper (alias L)</source>
+        <translation>Ritar segment från punkt till punkt; på ett blad, på dess papper (alias L)</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners; on a sheet, on its paper (alias REC)</source>
+        <translation>Ritar en rektangel med två hörn; på ett blad, på dess papper (alias REC)</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center or points; on a sheet, on its paper (alias C)</source>
+        <translation>Ritar en cirkel med centrum eller punkter; på ett blad, på dess papper (alias C)</translation>
+    </message>
+    <message>
+        <source>Draws an arc by points or its center; on a sheet, on its paper (alias A)</source>
+        <translation>Ritar en båge med punkter eller centrum; på ett blad, på dess papper (alias A)</translation>
     </message>
     <message>
         <source>Spline</source>
@@ -78754,12 +81313,63 @@ Ta bort ändå? Dessa ändringar går förlorade.</translation>
         <translation>%1 är själva konstruktionen: välj ett annat namn eller en annan mapp för kopian.</translation>
     </message>
     <message>
+        <source>Move to Project</source>
+        <translation>Flytta till projekt</translation>
+    </message>
+    <message>
         <source>Duplicated %1 as %2.</source>
         <translation>Duplicerade %1 som %2.</translation>
     </message>
     <message>
+        <source>Add %1: moved from another project</source>
+        <translation>Lägg till %1: flyttad från ett annat projekt</translation>
+    </message>
+    <message>
         <source>Add %1: a copy of %2</source>
         <translation>Lägg till %1: en kopia av %2</translation>
+    </message>
+    <message>
+        <source>The project and the folder that %1 moves to, and its name there:</source>
+        <translation>Projektet och mappen som %1 flyttas till, och dess namn där:</translation>
+    </message>
+    <message>
+        <source>&amp;Move</source>
+        <translation>&amp;Flytta</translation>
+    </message>
+    <message>
+        <source>%1 is already in that folder. Rename one of the two designs, then move it.</source>
+        <translation>%1 finns redan i den mappen. Byt namn på en av de två konstruktionerna och flytta den sedan.</translation>
+    </message>
+    <message>
+        <source>Move %1 to the project %2?</source>
+        <translation>Flytta %1 till projektet %2?</translation>
+    </message>
+    <message>
+        <source>Move %1 to the folder %2 of the project %3?</source>
+        <translation>Flytta %1 till mappen %2 i projektet %3?</translation>
+    </message>
+    <message>
+        <source>It leaves %1 as a new version; that project&apos;s history keeps it. In %2 it starts a version history of its own.</source>
+        <translation>Den lämnar %1 som en ny version; det projektets historik behåller den. I %2 börjar den en egen versionshistorik.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) in %1 use it: %2. They no longer follow it after the move: their components keep the bodies saved with them and do not update.</source>
+        <translation>
+            <numerusform>%n konstruktion i %1 använder den: %2. Den följer den inte längre efter flytten: dess komponenter behåller kropparna som sparats med dem och uppdateras inte.</numerusform>
+            <numerusform>%n konstruktioner i %1 använder den: %2. De följer den inte längre efter flytten: deras komponenter behåller kropparna som sparats med dem och uppdateras inte.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is copied, and it stays in %2 too: %3</source>
+        <translation>%1 är kopierad och finns kvar även i %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted.</source>
+        <translation>%1 är kopierad, men originalet kunde inte tas bort.</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted: %2</source>
+        <translation>%1 är kopierad, men originalet kunde inte tas bort: %2</translation>
     </message>
     <message>
         <source>%1 could not be opened: the system has no app for files of this type, or the app did not start.</source>
@@ -79093,6 +81703,10 @@ Ta bort ändå? Dessa ändringar går förlorade.</translation>
         <translation>Webbläsarkomponenten uppdaterades; MitCad använder den från nästa start.</translation>
     </message>
     <message>
+        <source>Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.</source>
+        <translation>Endast %1 visas medan du väljer dess monteringsyta och hål. Resten av konstruktionen kommer tillbaka därefter.</translation>
+    </message>
+    <message>
         <source>Texture from the Internet</source>
         <translation>Textur från internet</translation>
     </message>
@@ -79107,10 +81721,6 @@ Ta bort ändå? Dessa ändringar går förlorade.</translation>
     <message>
         <source>%1: give a whole number of copies, 1 or more.</source>
         <translation>%1: ge ett heltal av kopior, 1 eller fler.</translation>
-    </message>
-    <message>
-        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
-        <translation>%1: ange ett avstånd större än noll, eller lämna det tomt för ämnets storlek plus 10 mm.</translation>
     </message>
     <message>
         <source>Quantity</source>
@@ -79157,10 +81767,6 @@ Ta bort ändå? Dessa ändringar går förlorade.</translation>
         <translation>Antal kopior längs denna riktning. De ursprungliga bearbetningsåtgärderna räknas som den första kopian</translation>
     </message>
     <message>
-        <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Från en kopia till nästa; tomt: ämnets storlek längs den plus 10 mm</translation>
-    </message>
-    <message>
         <source>Second Direction</source>
         <translation>Andra riktningen</translation>
     </message>
@@ -79179,10 +81785,6 @@ Ta bort ändå? Dessa ändringar går förlorade.</translation>
     <message>
         <source>How many rows along the second direction, the first row counted</source>
         <translation>Hur många rader längs den andra riktningen, första raden inräknad</translation>
-    </message>
-    <message>
-        <source>From one row to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Från en rad till nästa; tomt: ämnets storlek längs den plus 10 mm</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps.</source>
@@ -80270,58 +82872,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Lokala storlekar: %1</translation>
     </message>
     <message>
-        <source>%1 elements: %2 %3, changed %4 %</source>
-        <translation>%1 element: %2 %3, ändrat %4 %</translation>
-    </message>
-    <message>
-        <source>%1 elements: %2 %3</source>
-        <translation>%1 element: %2 %3</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: settled within %1 % after %2 meshes</source>
-        <translation>Nätkonvergens: stabil inom %1 % efter %2 nät</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: not settled within %1 % in %2 meshes</source>
-        <translation>Nätkonvergens: inte stabil inom %1 % på %2 nät</translation>
-    </message>
-    <message>
-        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
-        <translation>; toppvärdet fortsätter att stiga, som vid ett skarpt hörn eller en punktlast: läs av resultaten på avstånd från det</translation>
-    </message>
-    <message>
-        <source>meshing</source>
-        <translation>skapar nät</translation>
-    </message>
-    <message>
-        <source>checking</source>
-        <translation>kontrollerar</translation>
-    </message>
-    <message>
-        <source>assembling</source>
-        <translation>sätter samman</translation>
-    </message>
-    <message>
-        <source>factorizing</source>
-        <translation>faktoriserar</translation>
-    </message>
-    <message>
-        <source>solving</source>
-        <translation>löser</translation>
-    </message>
-    <message>
-        <source>optimizing</source>
-        <translation>optimerar</translation>
-    </message>
-    <message>
-        <source>counting the damage</source>
-        <translation>räknar skadan</translation>
-    </message>
-    <message>
-        <source>computing the stresses</source>
-        <translation>beräknar spänningarna</translation>
-    </message>
-    <message>
         <source>Add a study first: New Study in the Simulate workspace.</source>
         <translation>Lägg till en studie först: Ny studie i arbetsytan Simulera.</translation>
     </message>
@@ -80526,8 +83076,12 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Spänningar, frekvenser, knäckning, värme, plasticering och stora rörelser, eller den styvaste formen</translation>
     </message>
     <message>
-        <source>The bodies it analyzes; none: every body</source>
-        <translation>Kropparna den analyserar; ingen: varje kropp</translation>
+        <source>The value of the scale&apos;s first color, in the legend&apos;s unit</source>
+        <translation>Värdet för skalans första färg, i förklaringens enhet</translation>
+    </message>
+    <message>
+        <source>The value of the scale&apos;s last color, in the legend&apos;s unit</source>
+        <translation>Värdet för skalans sista färg, i förklaringens enhet</translation>
     </message>
     <message>
         <source>Static Study</source>
@@ -80846,12 +83400,22 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Normal tyngdacceleration</translation>
     </message>
     <message>
-        <source>Empty: the standard gravity, 9.80665 m/s²</source>
-        <translation>Tomt: normal tyngdacceleration, 9,80665 m/s²</translation>
+        <source>Mass as printed: %1</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Massa som utskriven: %1</translation>
+    </message>
+    <message>
+        <source>Filament: %1, %2 (the print&apos;s estimate)</source>
+        <extracomment>%1 the filament&apos;s length with its unit (&quot;4.12 m&quot;), %2 its mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Filament: %1, %2 (utskriftens uppskattning)</translation>
     </message>
     <message>
         <source>Lets faces slide but not lift off or sink in: symmetry planes</source>
         <translation>Låter ytor glida men inte lyfta eller sjunka in: symmetriplan</translation>
+    </message>
+    <message>
+        <source>The bodies it analyzes, at first those of the current study; none: every body</source>
+        <translation>Kropparna som analyseras, från början den aktuella studiens; ingen: alla kroppar</translation>
     </message>
     <message>
         <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
@@ -80860,6 +83424,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Keeps the faces from moving toward or away from the axis, all around: the pin also pulls</source>
         <translation>Hindrar ytorna från att röra sig mot eller från axeln, runt om: tappen drar också</translation>
+    </message>
+    <message>
+        <source>Empty: the standard gravity, 9.80665&#xa0;m/s²</source>
+        <translation>Tomt: normal tyngdacceleration, 9,80665&#xa0;m/s²</translation>
     </message>
     <message>
         <source>A cylindrical face, an axis or a circular edge, which it then follows; none: the first face&apos;s axis</source>
@@ -80990,14 +83558,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Lägsta säkerhetsfaktorer: material %1, lagervidhäftning %2</translation>
     </message>
     <message>
-        <source>Mass as printed: %1 g</source>
-        <translation>Massa som utskriven: %1 g</translation>
-    </message>
-    <message>
-        <source>Filament: %1 m, %2 g (the print&apos;s estimate)</source>
-        <translation>Filament: %1 m, %2 g (utskriftens uppskattning)</translation>
-    </message>
-    <message>
         <source>Print time: at least %1, the extrusion only</source>
         <translation>Utskriftstid: minst %1, endast extruderingen</translation>
     </message>
@@ -81036,6 +83596,11 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The share of the full load: the load step nearest it is shown</source>
         <translation>Andelen av full last: laststeget närmast den visas</translation>
+    </message>
+    <message>
+        <source>Still solving: the load steps kept so far, up to %1 of the full load.</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>Beräknas fortfarande: laststegen som sparats hittills, upp till %1 av full last.</translation>
     </message>
     <message>
         <source>Time (min)</source>
@@ -81154,6 +83719,38 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Markerar ställena för det lägsta och det högsta värdet med deras värden</translation>
     </message>
     <message>
+        <source>Supports and Loads</source>
+        <translation>Stöd och laster</translation>
+    </message>
+    <message>
+        <source>Draws the study&apos;s supports and loads over the results, on the deformed shape</source>
+        <translation>Ritar studiens stöd och laster ovanpå resultaten, på den deformerade formen</translation>
+    </message>
+    <message>
+        <source>Mesh Edges</source>
+        <translation>Nätkanter</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the results</source>
+        <translation>Ritar nätelementens kanter ovanpå resultaten</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Rutnät</translation>
+    </message>
+    <message>
+        <source>Draws evenly spaced lines on the bodies that deform with them</source>
+        <translation>Ritar jämnt fördelade linjer på kropparna som deformeras med dem</translation>
+    </message>
+    <message>
+        <source>Grid Size</source>
+        <translation>Rutnätets storlek</translation>
+    </message>
+    <message>
+        <source>How far apart the grid&apos;s lines are on the undeformed bodies</source>
+        <translation>Hur långt det är mellan rutnätets linjer på de odeformerade kropparna</translation>
+    </message>
+    <message>
         <source>Animate Steps</source>
         <translation>Animera steg</translation>
     </message>
@@ -81241,12 +83838,32 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Lägsta %1 (blått) till högsta %2 (violett)%3</translation>
     </message>
     <message>
+        <source>Lowest %1 (green) to highest %2 (red); deformation ×%3%4</source>
+        <translation>Lägsta %1 (grönt) till högsta %2 (rött); deformation ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (green) to highest %2 (red)%3</source>
+        <translation>Lägsta %1 (grönt) till högsta %2 (rött)%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3%4</source>
+        <translation>Lägsta %1 (mörkt) till högsta %2 (ljust); deformation ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright)%3</source>
+        <translation>Lägsta %1 (mörkt) till högsta %2 (ljust)%3</translation>
+    </message>
+    <message>
         <source>The section does not show every value: %1. Move it to see them.</source>
         <translation>Snittet visar inte alla värden: %1. Flytta det för att se dem.</translation>
     </message>
     <message>
         <source>The surface does not show every value: %1. Turn on Section to see them.</source>
         <translation>Ytan visar inte alla värden: %1. Slå på Snitt för att se dem.</translation>
+    </message>
+    <message>
+        <source>Force over the movement</source>
+        <translation>Kraft som funktion av rörelsen</translation>
     </message>
     <message>
         <source>Type the temperature to reach.</source>
@@ -81267,6 +83884,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The highest value must be above the lowest.</source>
         <translation>Det högsta värdet måste vara över det lägsta.</translation>
+    </message>
+    <message>
+        <source>Give the grid&apos;s size, above 0.</source>
+        <translation>Ange rutnätets storlek, över 0.</translation>
+    </message>
+    <message>
+        <source>Color Scale</source>
+        <translation>Färgskala</translation>
+    </message>
+    <message>
+        <source>The colors from the lowest value to the highest, in the view, its legend and the report</source>
+        <translation>Färgerna från det lägsta värdet till det högsta, i vyn, dess förklaring och rapporten</translation>
     </message>
     <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
@@ -81329,14 +83958,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>iteration %1</source>
         <translation>iteration %1</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2</source>
-        <translation>Löser %1: %2</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2 %3%</source>
-        <translation>Löser %1: %2 %3%</translation>
     </message>
     <message>
         <source>Solving %1 was canceled.</source>
@@ -81431,16 +84052,12 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Ytan vars sektioner visas och korrigeras</translation>
     </message>
     <message>
-        <source>%1 % of the way out</source>
-        <translation>%1 % av vägen ut</translation>
-    </message>
-    <message>
         <source>%1 (the study&apos;s own)</source>
         <translation>%1 (studiens eget)</translation>
     </message>
     <message>
-        <source>From the root, 0 %, to the tip; the view shows it on the surface</source>
-        <translation>Från roten, 0 %, till spetsen; vyn visar det på ytan</translation>
+        <source>From the root, 0&#xa0;%, to the tip; the view shows it on the surface</source>
+        <translation>Från roten, 0&#xa0;%, till spetsen; vyn visar det på ytan</translation>
     </message>
     <message>
         <source>The study&apos;s own value</source>
@@ -82035,8 +84652,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Skriver ut utseendenas höjdbilder som relief på kroppar</translation>
     </message>
     <message>
-        <source>The faces that get relief. Double-click a face for all faces of its body.</source>
-        <translation>Ytorna som får relief. Dubbelklicka på en yta för alla ytor på dess kropp.</translation>
+        <source>The faces that get relief</source>
+        <translation>Ytorna som får relief</translation>
     </message>
     <message>
         <source>Select bodies or faces that show an appearance.</source>
@@ -82067,8 +84684,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Djup</translation>
     </message>
     <message>
-        <source>How high the relief stands on the faces. 0 takes the relief away.</source>
-        <translation>Hur högt reliefen står över ytorna. 0 tar bort reliefen.</translation>
+        <source>How high the relief stands on the faces</source>
+        <translation>Hur högt reliefen står på ytorna</translation>
     </message>
     <message>
         <source>Detail</source>
@@ -82249,6 +84866,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Profiles of a sketch on the face: the load acts inside them only; none: on the whole faces</source>
         <translation>Profiler i en skiss på ytan: lasten verkar endast innanför dem; ingen: på hela ytorna</translation>
+    </message>
+    <message>
+        <source>The load acts inside the outline of a sketch that is no longer in the design. Pick profiles to replace it.</source>
+        <translation>Lasten verkar innanför konturen i en skiss som inte längre finns i konstruktionen. Välj profiler för att ersätta den.</translation>
+    </message>
+    <message>
+        <source>Clear Area</source>
+        <translation>Rensa område</translation>
+    </message>
+    <message>
+        <source>Takes the outline off the load: it acts on the whole faces</source>
+        <translation>Tar bort konturen från lasten: den verkar på hela ytorna</translation>
     </message>
     <message>
         <source>Distribution</source>
@@ -82579,6 +85208,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Hålets vägg vid muttern, eller en yta som inte är större än muttern</translation>
     </message>
     <message>
+        <source>What the bolt is made of, whatever the parts are; bolt steel: 210&#xa0;000&#xa0;MPa</source>
+        <translation>Vad bulten är gjord av, oavsett vad delarna är gjorda av; bultstål: 210&#xa0;000&#xa0;MPa</translation>
+    </message>
+    <message>
         <source>Nut Faces</source>
         <translation>Mutterns ytor</translation>
     </message>
@@ -82589,10 +85222,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The bolt&apos;s stressed diameter</source>
         <translation>Bultens spänningsdiameter</translation>
-    </message>
-    <message>
-        <source>What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa</source>
-        <translation>Vad bulten är gjord av, oavsett vad detaljerna är gjorda av; bultstål: 210 000 MPa</translation>
     </message>
     <message>
         <source>Preload</source>
@@ -83050,17 +85679,19 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Ett antal är ett heltal.</translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 stiffer than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much stiffer, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 % styvare än jämn fyllning med samma massa.</numerusform>
-            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 % styvare än jämn fyllning med samma massa.</numerusform>
+            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 styvare än jämn fyllning med samma massa.</numerusform>
+            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 styvare än jämn fyllning med samma massa.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 less stiff than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much less stiff, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 % mindre styva än jämn fyllning med samma massa.</numerusform>
-            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 % mindre styva än jämn fyllning med samma massa.</numerusform>
+            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 mindre styva än jämn fyllning med samma massa.</numerusform>
+            <numerusform>%1: med %n väggvarv är fyllningszonerna %2 mindre styva än jämn fyllning med samma massa.</numerusform>
         </translation>
     </message>
     <message>
@@ -83139,8 +85770,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Faktor</translation>
     </message>
     <message>
-        <source>Multiplies the load&apos;s force; for 20 % more speed of a rotation, type 1.44</source>
-        <translation>Multiplicerar lastens kraft; för 20 % högre rotationshastighet, skriv 1.44</translation>
+        <source>Multiplies the load&apos;s force; for 20&#xa0;% more speed of a rotation, type 1.44</source>
+        <translation>Multiplicerar lastens kraft; för 20&#xa0;% högre rotationshastighet, skriv 1.44</translation>
     </message>
     <message>
         <source>The study&apos;s loads: on in the load case with a factor, or left out</source>
@@ -83159,6 +85790,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Ge varje last i ett lastfall dess faktor.</translation>
     </message>
     <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
         <source>Generate Mesh</source>
         <translation>Skapa nät</translation>
     </message>
@@ -83167,20 +85802,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Skapar nät för den aktuella studiens kroppar utan att lösa, och visar nätet</translation>
     </message>
     <message>
-        <source>Meshing %1…</source>
-        <translation>Skapar nät för %1…</translation>
-    </message>
-    <message>
-        <source>Meshing %1: %2%</source>
-        <translation>Skapar nät för %1: %2%</translation>
-    </message>
-    <message>
         <source>Meshing %1 was canceled.</source>
         <translation>Nätskapandet för %1 avbröts.</translation>
-    </message>
-    <message>
-        <source>%1 is meshed: %2 elements. Solve uses this mesh.</source>
-        <translation>%1 har fått ett nät: %2 element. Lös använder det här nätet.</translation>
     </message>
     <message>
         <source>Estimating the number of elements…</source>
@@ -83191,28 +85814,13 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Antalet element kunde inte uppskattas: %1</translation>
     </message>
     <message>
-        <source>More than %1 elements in the first mesh</source>
-        <translation>Fler än %1 element i det första nätet</translation>
-    </message>
-    <message>
-        <source>About %1 elements in the first mesh</source>
-        <translation>Ungefär %1 element i det första nätet</translation>
-    </message>
-    <message>
-        <source>More than %1 elements</source>
-        <translation>Fler än %1 element</translation>
-    </message>
-    <message>
-        <source>About %1 elements</source>
-        <translation>Ungefär %1 element</translation>
-    </message>
-    <message>
         <source>%1 could not be estimated: %2</source>
         <translation>%1 kunde inte uppskattas: %2</translation>
     </message>
     <message>
-        <source>Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. A larger element size needs less.</source>
-        <translation>Att lösa den kräver ungefär %1 GB minne, mer än de %2 GB som lösaren får använda. En större elementstorlek kräver mindre.</translation>
+        <source>Solving it needs about %1 of memory, more than the %2 the solver may use. A larger element size needs less.</source>
+        <extracomment>%1 and %2 amounts of memory with their unit (&quot;2.7 GB&quot;).</extracomment>
+        <translation>Lösningen behöver ungefär %1 minne, mer än de %2 som lösaren får använda. En större elementstorlek behöver mindre.</translation>
     </message>
     <message>
         <source>How many elements these sizes give, estimated before any mesh is made</source>
@@ -83836,8 +86444,12 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Viskositet (mm²/s)</translation>
     </message>
     <message>
-        <source>The liquid&apos;s kinematic viscosity, at most 255 mm²/s</source>
-        <translation>Vätskans kinematiska viskositet, högst 255 mm²/s</translation>
+        <source>The liquid&apos;s kinematic viscosity, at most 255&#xa0;mm²/s</source>
+        <translation>Vätskans kinematiska viskositet, högst 255&#xa0;mm²/s</translation>
+    </message>
+    <message>
+        <source>The walls&apos; equivalent sand roughness: smooth 0.05&#xa0;mm, painted casting 0.1&#xa0;mm, raw cast iron 0.25&#xa0;mm</source>
+        <translation>Väggarnas ekvivalenta sandråhet: slät 0.05&#xa0;mm, målat gjutgods 0.1&#xa0;mm, obehandlat gjutjärn 0.25&#xa0;mm</translation>
     </message>
     <message>
         <source>Ring Gap</source>
@@ -83854,10 +86466,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Roughness</source>
         <translation>Ytråhet</translation>
-    </message>
-    <message>
-        <source>The walls&apos; equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm</source>
-        <translation>Väggarnas ekvivalenta sandråhet: slät 0.05 mm, målat gjutgods 0.1 mm, obearbetat gjutjärn 0.25 mm</translation>
     </message>
     <message>
         <source>Throat Area (mm²)</source>
@@ -83943,12 +86551,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>%1: %2 element; dihedralvinklar %3° till %4°; radieförhållande från %5 (medel %6)</translation>
     </message>
     <message>
-        <source>; volume %1 % from the body&apos;s</source>
-        <translation>; volymen avviker %1 % från kroppens</translation>
+        <source>; volume %1 from the body&apos;s</source>
+        <extracomment>%1 the difference with its percent sign (&quot;0.12 %&quot;).</extracomment>
+        <translation>; volymen avviker %1 från kroppens</translation>
     </message>
     <message>
-        <source>; meshed in %1 s</source>
-        <translation>; nätet skapat på %1 s</translation>
+        <source>; meshed in %1</source>
+        <extracomment>%1 the time with its unit (&quot;0.42 s&quot;).</extracomment>
+        <translation>; nätet skapat på %1</translation>
     </message>
     <message numerus="yes">
         <source>; %n face(s) left out</source>
@@ -83986,10 +86596,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Lägg till vy i rapport</translation>
     </message>
     <message>
-        <source>Adds the view as it is to the current study&apos;s report</source>
-        <translation>Lägger till vyn som den är i den aktuella studiens rapport</translation>
-    </message>
-    <message>
         <source>Clear Report Views</source>
         <translation>Rensa rapportens vyer</translation>
     </message>
@@ -84004,6 +86610,54 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The report of %1 shows the current view again.</source>
         <translation>Rapporten för %1 visar den nuvarande vyn igen.</translation>
+    </message>
+    <message>
+        <source>Adds a picture of the view to the current study&apos;s report</source>
+        <translation>Lägger till en bild av vyn i den aktuella studiens rapport</translation>
+    </message>
+    <message>
+        <source>Include</source>
+        <translation>Ta med</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the shaded shape</source>
+        <translation>Ritar kanterna på nätets element över den skuggade formen</translation>
+    </message>
+    <message>
+        <source>Color Bar</source>
+        <translation>Färgskala</translation>
+    </message>
+    <message>
+        <source>Draws the color bar with values between its ends into the picture</source>
+        <translation>Ritar färgskalan med värden mellan dess ändar i bilden</translation>
+    </message>
+    <message>
+        <source>The corner of the picture the color bar is drawn in</source>
+        <translation>Hörnet av bilden där färgskalan ritas</translation>
+    </message>
+    <message>
+        <source>Size (%)</source>
+        <translation>Storlek (%)</translation>
+    </message>
+    <message>
+        <source>The color bar&apos;s size in the picture, 100 as in the view</source>
+        <translation>Färgskalans storlek i bilden, 100 som i vyn</translation>
+    </message>
+    <message>
+        <source>Marks the places of the lowest and highest values, or Show Mesh&apos;s worst elements</source>
+        <translation>Markerar ställena för det lägsta och det högsta värdet, eller de sämsta elementen i Visa nät</translation>
+    </message>
+    <message>
+        <source>Value Table</source>
+        <translation>Värdetabell</translation>
+    </message>
+    <message>
+        <source>Lists the lowest and highest values and the probes&apos; under the picture in the report</source>
+        <translation>Listar de lägsta och högsta värdena och mätpunkternas värden under bilden i rapporten</translation>
+    </message>
+    <message>
+        <source>Type a size from %1 to %2 percent.</source>
+        <translation>Skriv en storlek från %1 till %2 procent.</translation>
     </message>
     <message>
         <source>Show the study&apos;s results first: Results in the Simulate workspace.</source>
@@ -84042,6 +86696,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Hur många av de sämsta elementen som markeras i vyn och listas</translation>
     </message>
     <message>
+        <source>OK keeps it in the view; Hide Results takes it off.</source>
+        <translation>OK behåller det i vyn; Dölj resultat tar bort det.</translation>
+    </message>
+    <message>
         <source>%1 has no mesh yet: generate it or solve the study first.</source>
         <translation>%1 har inget nät ännu: skapa det eller lös studien först.</translation>
     </message>
@@ -84052,6 +86710,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Could not make the report of %1: %2</source>
         <translation>Kunde inte skapa rapporten för %1: %2</translation>
+    </message>
+    <message>
+        <source>Web page, and each view as PDF and SVG (*.html)</source>
+        <translation>Webbsida, och varje vy som PDF och SVG (*.html)</translation>
+    </message>
+    <message>
+        <source>PDF document, and each view as PDF and SVG (*.pdf)</source>
+        <translation>PDF-dokument, och varje vy som PDF och SVG (*.pdf)</translation>
     </message>
     <message>
         <source>Save Report</source>
@@ -84068,6 +86734,21 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Saved the report of %1 as %2.</source>
         <translation>Sparade rapporten för %1 som %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) of the views are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>%n fil med vyerna finns redan i mappen. Vill du ersätta den?</numerusform>
+            <numerusform>%n filer med vyerna finns redan i mappen. Vill du ersätta dem?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved the report as %1. The views&apos; own files were kept.</source>
+        <translation>Rapporten sparades som %1. Vyernas egna filer behölls.</translation>
+    </message>
+    <message>
+        <source>Could not save the view as %1: %2</source>
+        <translation>Det gick inte att spara vyn som %1: %2</translation>
     </message>
     <message>
         <source>Printed the report of %1.</source>
@@ -84223,14 +86904,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         </translation>
     </message>
     <message>
-        <source>%1: compliance %2 N·mm, volume %3 %</source>
-        <translation>%1: eftergivlighet %2 N·mm, volym %3 %</translation>
-    </message>
-    <message>
-        <source>, stress %1 %3 of %2 %3</source>
-        <translation>, spänning %1 %3 av %2 %3</translation>
-    </message>
-    <message>
         <source>The shape was not checked</source>
         <translation>Formen kontrollerades inte</translation>
     </message>
@@ -84239,16 +86912,27 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Formen kunde inte kontrolleras: %1</translation>
     </message>
     <message>
-        <source>Checked as a body: compliance %1 N·mm, %2 % from the voxels&apos;</source>
-        <translation>Kontrollerad som en kropp: eftergivlighet %1 N·mm, %2 % från voxlarnas</translation>
+        <source>%1: compliance %2, volume %3</source>
+        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>%1: eftergivlighet %2, volym %3</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
-        <translation>Voxlarna rymmer %1 % mer än kropparna, så formen blir för styv. Välj en Voxelstorlek som delar den tunnaste sidan jämnt.</translation>
+        <source>, stress %1 of %2</source>
+        <extracomment>%1 the largest stress and %2 its limit, both with their unit (&quot;118 MPa&quot;).</extracomment>
+        <translation>, spänning %1 av %2</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
-        <translation>Voxlarna rymmer %1 % mindre än kropparna, så formen blir för svag. Välj en Voxelstorlek som delar den tunnaste sidan jämnt, eller ett finare nät.</translation>
+        <source>Checked as a body: compliance %1, %2 from the voxels&apos;</source>
+        <extracomment>%1 the compliance with its unit (&quot;1310 N·mm&quot;), %2 how far it is from the voxels&apos;, with its percent sign (&quot;6.2 %&quot;).</extracomment>
+        <translation>Kontrollerad som kropp: eftergivlighet %1, avviker %2 från voxlarnas</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
+        <translation>Voxlarna rymmer %1 mer än kropparna, så formen blir för styv. Välj en Voxelstorlek som delar den tunnaste sidan jämnt.</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
+        <translation>Voxlarna rymmer %1 mindre än kropparna, så formen blir för svag. Välj en Voxelstorlek som delar den tunnaste sidan jämnt, eller ett finare nät.</translation>
     </message>
     <message>
         <source>Show Shape</source>
@@ -84511,9 +87195,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Listar eftergivlighet och volym för varje konstruktionsiteration</translation>
     </message>
     <message>
-        <source>The optimization %1; volume %2 % of the design space.
+        <source>The optimization %1; volume %2 of the design space.
 %3</source>
-        <translation>Optimeringen %1; volym %2 % av konstruktionsutrymmet.
+        <extracomment>%1 how it ended, %2 the volume with its percent sign (&quot;35.2 %&quot;), %3 the check of the shape.</extracomment>
+        <translation>Optimeringen %1. Volymen är %2 av konstruktionsutrymmet.
 %3</translation>
     </message>
     <message>
@@ -84531,10 +87216,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Optimized shape, %1</source>
         <translation>Optimerad form, %1</translation>
-    </message>
-    <message>
-        <source>iteration %1, compliance %2 N·mm, volume %3 %</source>
-        <translation>iteration %1, eftergivlighet %2 N·mm, volym %3 %</translation>
     </message>
     <message>
         <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
@@ -84679,10 +87360,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Import Times and Factors</source>
         <translation>Importera tider och faktorer</translation>
-    </message>
-    <message>
-        <source>%1 was not imported. %2 It needs a column of times (%3) and one of factors.</source>
-        <translation>%1 importerades inte. %2 Den behöver en kolumn med tider (%3) och en med faktorer.</translation>
     </message>
     <message>
         <source>Type the time it starts: 0 or more.</source>
@@ -85197,6 +87874,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Material efter plats och klass</translation>
     </message>
     <message>
+        <source>★ Used for new designs</source>
+        <translation>★ Används för nya konstruktioner</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Använd för nya konstruktioner</translation>
+    </message>
+    <message>
+        <source>New designs start with this material as their default material</source>
+        <translation>Nya konstruktioner börjar med det här materialet som standardmaterial</translation>
+    </message>
+    <message>
         <source>No material selected</source>
         <translation>Inget material valt</translation>
     </message>
@@ -85363,6 +88052,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>%1, used in this design</source>
         <translation>%1, används i denna design</translation>
+    </message>
+    <message>
+        <source>New designs start with this material.</source>
+        <translation>Nya konstruktioner börjar med det här materialet.</translation>
     </message>
     <message>
         <source>A material with print settings is an FDM plastic</source>
@@ -86568,6 +89261,14 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Rulla i sidled</translation>
     </message>
     <message>
+        <source>%1 action</source>
+        <translation>Åtgärd för %1</translation>
+    </message>
+    <message>
+        <source>How the view moves when you move the cap along this axis</source>
+        <translation>Hur vyn rör sig när du för 3D-musens knopp längs den här axeln</translation>
+    </message>
+    <message>
         <source>%1 on</source>
         <translation>%1 on</translation>
     </message>
@@ -86673,6 +89374,128 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>The server redirected to an address that is not HTTPS (%1).</source>
         <translation>Servern omdirigerades till en adress som inte är HTTPS (%1).</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzleAssignments</name>
+    <message>
+        <source>Nozzle assignments</source>
+        <translation>Munstyckstilldelningar</translation>
+    </message>
+    <message>
+        <source>The nozzle each filament of the plate prints with</source>
+        <translation>Munstycket som vart och ett av plattans filament skrivs ut med</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Rensa</translation>
+    </message>
+    <message>
+        <source>Clear nozzle assignments</source>
+        <translation>Rensa munstyckstilldelningar</translation>
+    </message>
+    <message>
+        <source>Lets the slicer choose the nozzles again</source>
+        <translation>Låter slicerprogrammet välja munstycken igen</translation>
+    </message>
+    <message>
+        <source>%1 (not printed)</source>
+        <translation>%1 (skrivs inte ut)</translation>
+    </message>
+    <message>
+        <source>Nozzle of %1</source>
+        <translation>Munstycke för %1</translation>
+    </message>
+    <message>
+        <source>The nozzle this filament prints with</source>
+        <translation>Munstycket som det här filamentet skrivs ut med</translation>
+    </message>
+    <message>
+        <source>Not assigned</source>
+        <translation>Inte tilldelat</translation>
+    </message>
+    <message>
+        <source>Nozzle %1</source>
+        <translation>Munstycke %1</translation>
+    </message>
+    <message>
+        <source>Nozzle flow of %1</source>
+        <translation>Munstycksflöde för %1</translation>
+    </message>
+    <message>
+        <source>The flow of the nozzle fitted there</source>
+        <translation>Flödet hos munstycket som sitter där</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Standard</translation>
+    </message>
+    <message>
+        <source>High flow</source>
+        <translation>Högt flöde</translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation>Hybrid</translation>
+    </message>
+    <message>
+        <source>TPU high flow</source>
+        <translation>TPU, högt flöde</translation>
+    </message>
+    <message>
+        <source>As imported</source>
+        <translation>Som importerat</translation>
+    </message>
+    <message>
+        <source>Nothing is printed here yet. Give the bodies materials to assign their nozzles.</source>
+        <translation>Ingenting skrivs ut här ännu. Ge kropparna material för att tilldela deras munstycken.</translation>
+    </message>
+    <message>
+        <source>The slicer chooses the nozzles.</source>
+        <translation>Slicerprogrammet väljer munstyckena.</translation>
+    </message>
+    <message>
+        <source>Filaments without a nozzle are sent to nozzle 1.</source>
+        <translation>Filament utan munstycke skickas till munstycke 1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzlePlatesDialog</name>
+    <message>
+        <source>Nozzle Assignments</source>
+        <translation>Munstyckstilldelningar</translation>
+    </message>
+    <message>
+        <source>The imported project assigns its filaments to nozzles. Choose where each plate&apos;s assignments go in this design.</source>
+        <translation>Det importerade projektet tilldelar sina filament munstycken. Välj vart varje plattas tilldelningar ska i den här konstruktionen.</translation>
+    </message>
+    <message>
+        <source>Plate %1</source>
+        <translation>Platta %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Where the nozzles of %1 go</source>
+        <translation>Vart munstyckena för %1 ska</translation>
+    </message>
+    <message>
+        <source>The plate that takes these nozzle assignments</source>
+        <translation>Plattan som får dessa munstyckstilldelningar</translation>
+    </message>
+    <message>
+        <source>Do not use</source>
+        <translation>Använd inte</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>Den här konstruktionens utskrift</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Ange munstyckstilldelningar</translation>
     </message>
 </context>
 <context>
@@ -87413,6 +90236,10 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Tillbaka till formeln: %1</translation>
     </message>
     <message>
+        <source>Not applied: the design has %1</source>
+        <translation>Inte tillämpat: konstruktionen har %1</translation>
+    </message>
+    <message>
         <source>Bound to a formula</source>
         <translation>Bunden till en formel</translation>
     </message>
@@ -87443,6 +90270,10 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>off</source>
         <translation>av</translation>
+    </message>
+    <message>
+        <source>The changes are refused: %1</source>
+        <translation>Ändringarna avvisas: %1</translation>
     </message>
     <message>
         <source>%1 is refused: %2</source>
@@ -87607,6 +90438,45 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Inga publicerade parametrar ännu. Klicka på en parameters ★ på fliken Användarparametrar för att lägga den i formuläret. En modellparameter flyttas först till Användarparametrar.</translation>
     </message>
     <message>
+        <source>Not applied: %1</source>
+        <translation>Inte tillämpat: %1</translation>
+    </message>
+    <message>
+        <source>No changes to apply</source>
+        <translation>Inga ändringar att tillämpa</translation>
+    </message>
+    <message>
+        <source>Apply all the changes and compute the design once, as one undo step</source>
+        <translation>Tillämpa alla ändringar och beräkna konstruktionen en gång, som ett enda ångringssteg</translation>
+    </message>
+    <message>
+        <source>Drop the changes: the form shows the design&apos;s values again</source>
+        <translation>Släng ändringarna: formuläret visar konstruktionens värden igen</translation>
+    </message>
+    <message>
+        <source>Apply Changes</source>
+        <translation>Tillämpa ändringar</translation>
+    </message>
+    <message numerus="yes">
+        <source>Apply the changes to %n parameter(s)?</source>
+        <translation>
+            <numerusform>Vill du tillämpa ändringarna av %n parameter?</numerusform>
+            <numerusform>Vill du tillämpa ändringarna av %n parametrar?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Discard drops the changes and keeps the design as it is.</source>
+        <translation>Kassera slänger ändringarna och behåller konstruktionen som den är.</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Tillämpa</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Kassera</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Tabeller</translation>
     </message>
@@ -87651,6 +90521,22 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Redigera den markerade parameterns formel och gränser</translation>
     </message>
     <message>
+        <source>Update at &amp;once</source>
+        <translation>Uppdatera &amp;direkt</translation>
+    </message>
+    <message>
+        <source>Compute the design after each change; off, change several and apply them together</source>
+        <translation>Beräkna konstruktionen efter varje ändring; av: gör flera ändringar och tillämpa dem tillsammans</translation>
+    </message>
+    <message>
+        <source>&amp;Revert Changes</source>
+        <translation>&amp;Återställ ändringar</translation>
+    </message>
+    <message>
+        <source>&amp;Apply Changes</source>
+        <translation>&amp;Tillämpa ändringar</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -87661,6 +90547,14 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>from %1</source>
         <translation>från %1</translation>
+    </message>
+    <message>
+        <source>The design of the linked component %1 no longer has %2: %3 keeps its last value</source>
+        <translation>Den länkade komponenten %1 har inte längre %2 i sin konstruktion: %3 behåller sitt sista värde</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>%1 följer %2 i den länkade komponenten %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
@@ -87733,6 +90627,10 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
         <translation>Grupp %1: dubbelklicka eller F2 byter namn på den</translation>
+    </message>
+    <message>
+        <source>Parameters of the linked component %1, read-only: change them in its design, then update the link</source>
+        <translation>Parametrar i den länkade komponenten %1, skrivskyddade: ändra dem i dess konstruktion och uppdatera sedan länken</translation>
     </message>
     <message>
         <source>%1: the change was canceled.</source>
@@ -88201,6 +91099,13 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Komponentplockare - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PlacingOptions</name>
+    <message>
+        <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
+        <translation>&lt;b&gt;Benämning:&lt;/b&gt; %1</translation>
     </message>
 </context>
 <context>
@@ -89240,6 +92145,14 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Gör en separat kopia av den sparade konstruktionen; osparade ändringar tas inte med</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Flytta till projekt…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Flyttar konstruktionen till ett annat projekt; det här projektets historik behåller den</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>Versionshistorik…</translation>
     </message>
@@ -89260,8 +92173,23 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Ta bort från MitCad Cloud…</translation>
     </message>
     <message>
-        <source>Designs, files and folders move only within their project.</source>
-        <translation>Designs, filer och mappar flyttas endast inom sitt projekt.</translation>
+        <source>Files and folders move only within their project.</source>
+        <translation>Filer och mappar kan bara flyttas inom sitt projekt.</translation>
+    </message>
+    <message>
+        <source>A design of a MitCad Cloud project moves only within its project.</source>
+        <translation>En konstruktion i ett MitCad Cloud-projekt kan bara flyttas inom sitt projekt.</translation>
+    </message>
+    <message>
+        <source>A design moves only to a project that keeps versions.</source>
+        <translation>En konstruktion kan bara flyttas till ett projekt som behåller versioner.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Drop to insert %n design(s)</source>
+        <translation>
+            <numerusform>Släpp för att infoga %n konstruktion</numerusform>
+            <numerusform>Släpp för att infoga %n konstruktioner</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -90235,6 +93163,14 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>Hide Quick-Access Toolbar</source>
         <translation>Dölj verktygsfältet Snabbåtkomst</translation>
+    </message>
+    <message>
+        <source>Move Button Left</source>
+        <translation>Flytta knappen åt vänster</translation>
+    </message>
+    <message>
+        <source>Move Button Right</source>
+        <translation>Flytta knappen åt höger</translation>
     </message>
     <message>
         <source>Remove from Quick Access</source>
@@ -92759,6 +95695,13 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
             <numerusform>MitCad Cloud tog inte emot %n väntande rapporter.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n report(s) are being sent to MitCad Cloud already.</source>
+        <translation>
+            <numerusform>%n rapport skickas redan till MitCad Cloud.</numerusform>
+            <numerusform>%n rapporter skickas redan till MitCad Cloud.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>MitCad Cloud is not reachable; the reports wait.</source>
         <translation>MitCad Molnet kan inte nås, rapporterna väntar.</translation>
@@ -93106,6 +96049,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Ritning: verktygen för ritningen öppnas</translation>
     </message>
     <message>
+        <source>Drafting: the 2D drafting commands on the sheet&apos;s paper</source>
+        <translation>2D-ritning: 2D-ritkommandona på bladets papper</translation>
+    </message>
+    <message>
         <source>Render: appearances, the environment and rendered images</source>
         <translation>Render: utseende, miljö och renderade bilder</translation>
     </message>
@@ -93179,6 +96126,125 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>The rows are already as the file has them</source>
         <translation>Raderna är redan som filen har dem</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::RubberBox</name>
+    <message>
+        <source>Rubber</source>
+        <translation>Gummi</translation>
+    </message>
+    <message>
+        <source>Not a rubber</source>
+        <translation>Inte gummi</translation>
+    </message>
+    <message>
+        <source>Law</source>
+        <translation>Lag</translation>
+    </message>
+    <message>
+        <source>Rubber law</source>
+        <translation>Gummilag</translation>
+    </message>
+    <message>
+        <source>Constants</source>
+        <translation>Konstanter</translation>
+    </message>
+    <message>
+        <source>Tensile test curve</source>
+        <translation>Dragprovskurva</translation>
+    </message>
+    <message>
+        <source>Shore A hardness</source>
+        <translation>Hårdhet Shore A</translation>
+    </message>
+    <message>
+        <source>Where the law&apos;s constants come from</source>
+        <translation>Varifrån lagens konstanter kommer</translation>
+    </message>
+    <message>
+        <source>Given by</source>
+        <translation>Anges med</translation>
+    </message>
+    <message>
+        <source>Not given</source>
+        <translation>Inte angiven</translation>
+    </message>
+    <message>
+        <source>A constant of the law, from the supplier or a test</source>
+        <translation>En konstant i lagen, från leverantören eller ett prov</translation>
+    </message>
+    <message>
+        <source>The hardness on the Shore A scale, from 20 to 95</source>
+        <translation>Hårdheten på Shore A-skalan, från 20 till 95</translation>
+    </message>
+    <message>
+        <source>The length over the undeformed length, and the force over the undeformed section</source>
+        <translation>Längden delad med den odeformerade längden och kraften delad med det odeformerade tvärsnittet</translation>
+    </message>
+    <message>
+        <source>Add Point</source>
+        <translation>Lägg till punkt</translation>
+    </message>
+    <message>
+        <source>Add a point after the current one</source>
+        <translation>Lägg till en punkt efter den aktuella</translation>
+    </message>
+    <message>
+        <source>Remove Point</source>
+        <translation>Ta bort punkt</translation>
+    </message>
+    <message>
+        <source>Remove the current point</source>
+        <translation>Ta bort aktuell punkt</translation>
+    </message>
+    <message>
+        <source>Measured points</source>
+        <translation>Uppmätta punkter</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Största sträckförhållande</translation>
+    </message>
+    <message>
+        <source>How far the constants hold, as the length over the undeformed length; a study warns past it</source>
+        <translation>Hur långt konstanterna gäller, som längden delad med den odeformerade längden; en studie varnar när det överskrids</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Kompressionsmodul</translation>
+    </message>
+    <message>
+        <source>How hard it is to press the volume smaller; when empty it follows from Poisson&apos;s ratio</source>
+        <translation>Hur svårt det är att pressa ihop volymen; när fältet är tomt följer värdet av Poissons tal</translation>
+    </message>
+    <message>
+        <source>A Shore A hardness gives one constant, so the law is Neo-Hookean</source>
+        <translation>En hårdhet Shore A ger en enda konstant, så lagen är neo-Hooke</translation>
+    </message>
+    <message>
+        <source>How the material resists being stretched; nonlinear studies follow it</source>
+        <translation>Hur materialet står emot att sträckas; icke-linjära studier följer lagen</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Sträckförhållande</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Nominell spänning (%1)</translation>
+    </message>
+    <message>
+        <source>%1: use a number, or leave it empty when it is not given.</source>
+        <translation>%1: använd ett nummer, eller lämna det tomt när det inte ges.</translation>
+    </message>
+    <message>
+        <source>Measured points: use a number for both values of point %1.</source>
+        <translation>Uppmätta punkter: använd ett tal för båda värdena i punkt %1.</translation>
+    </message>
+    <message>
+        <source>The material keeps its earlier values until then.</source>
+        <translation>Materialet behåller sina tidigare värden till dess.</translation>
     </message>
 </context>
 <context>
@@ -94173,6 +97239,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Nytt namn</translation>
     </message>
     <message>
+        <source>The name shown on this computer; empty, the default name comes back</source>
+        <translation>Namnet som visas på den här datorn; om det är tomt kommer standardnamnet tillbaka</translation>
+    </message>
+    <message>
         <source>Tags, separated by commas</source>
         <translation>Taggar, separerade med komma</translation>
     </message>
@@ -94265,8 +97335,20 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Öppna</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project is renamed in its group under MitCad Cloud; sign in with its account first</source>
+        <translation>Ett projekt i MitCad Cloud byter namn i sin grupp under MitCad Cloud; logga först in med dess konto</translation>
+    </message>
+    <message>
+        <source>Changes the name shown on this computer; the project&apos;s folder keeps its name</source>
+        <translation>Ändrar namnet som visas på den här datorn; projektets mapp behåller sitt namn</translation>
+    </message>
+    <message>
         <source>Move Project to MitCad Cloud…</source>
         <translation>Flytta projekt till MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The project is in MitCad Cloud already</source>
+        <translation>Projektet finns redan i MitCad Cloud</translation>
     </message>
     <message>
         <source>Turn on MitCad Cloud and sign in with an account first</source>
@@ -94287,6 +97369,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>Rename…</source>
         <translation>Byt namn…</translation>
+    </message>
+    <message>
+        <source>Takes the project off this list; its folder and designs stay on this computer</source>
+        <translation>Tar bort projektet från den här listan; dess mapp och konstruktioner finns kvar på den här datorn</translation>
     </message>
     <message>
         <source>Move to Folder…</source>
@@ -94572,6 +97658,14 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Byt namn…</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Flytta till projekt…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Flyttar konstruktionen till ett annat projekt; det här projektets historik behåller den</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <translation>Ta bort</translation>
     </message>
@@ -94594,6 +97688,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>New Folder…</source>
         <translation>Ny mapp…</translation>
+    </message>
+    <message>
+        <source>Rename Folder</source>
+        <translation>Byt namn på mapp</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -96317,6 +99415,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <source>Features of components the timeline&apos;s filter does not show</source>
         <translation>Egenskaper hos komponenter som tidslinjens filter inte visar</translation>
     </message>
+    <message>
+        <source>Hidden by the filter</source>
+        <translation>Dold av filtret</translation>
+    </message>
     <message numerus="yes">
         <source>%n feature(s) hidden by the filter</source>
         <translation>
@@ -96381,8 +99483,20 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         </translation>
     </message>
     <message>
+        <source>&lt;br&gt;Placed in %1</source>
+        <translation>&lt;br&gt;Placerad i %1</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;After the timeline marker; the component stays in the design</source>
+        <translation>&lt;br&gt;Efter tidslinjemarkören; komponenten finns kvar i konstruktionen</translation>
+    </message>
+    <message>
         <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
         <translation>En monterings cell flyttas inte: Montera komponent behåller dess funktioner där de är.</translation>
+    </message>
+    <message>
+        <source>It stays where the component was made or copied.</source>
+        <translation>Den stannar där komponenten skapades eller kopierades.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -97785,6 +100899,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Konstruktionen beräknas fortfarande. Välj kroppen för orienteringskuben när den är klar.</translation>
     </message>
     <message>
+        <source>The chosen body is no longer in the design, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Den valda kroppen finns inte längre i designen, så orienteringskuben förblir som den är. Välj en annan kropp.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Den valda kroppen har inga ytor att rita, så orienteringskuben förblir som den är. Välj en annan kropp.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be drawn, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Den valda kroppen kunde inte ritas, så orienteringskuben förblir som den är. Välj en annan kropp.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be read, so the orientation cube stays as it is. Try again, or choose another body.</source>
+        <translation>Den valda kroppen kunde inte läsas, så orienteringskuben förblir som den är. Försök igen eller välj en annan kropp.</translation>
+    </message>
+    <message>
         <source>The design has no bodies to use as the orientation cube.</source>
         <translation>Konstruktionen har inga kroppar att använda som orienteringskub.</translation>
     </message>
@@ -97815,6 +100945,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Preferences</source>
         <translation>Inställningar</translation>
+    </message>
+    <message>
+        <source>The design&apos;s bodies could not be read, so the orientation cube stays as it is. Try again.</source>
+        <translation>Designens kroppar kunde inte läsas, så orienteringskuben förblir som den är. Försök igen.</translation>
     </message>
     <message>
         <source>General</source>
@@ -98370,6 +101504,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Fixera första komponenten</translation>
     </message>
     <message>
+        <source>The material bodies of new designs are made of until you give them another</source>
+        <translation>Materialet som kroppar i nya konstruktioner är gjorda av tills du ger dem ett annat</translation>
+    </message>
+    <message>
+        <source>Default material:</source>
+        <translation>Standardmaterial:</translation>
+    </message>
+    <message>
         <source>PNG</source>
         <translation>PNG</translation>
     </message>
@@ -98404,6 +101546,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Simulate solves large models on the GPU when this computer has one</source>
         <translation>Simulera löser stora modeller på GPU:n när datorn har en</translation>
+    </message>
+    <message>
+        <source>Shaded</source>
+        <translation>Skuggad</translation>
+    </message>
+    <message>
+        <source>Draws a study&apos;s supports and loads as lines or as shaded cones and arrows</source>
+        <translation>Ritar en studies stöd och laster som linjer eller som skuggade koner och pilar</translation>
+    </message>
+    <message>
+        <source>Simulation Glyphs:</source>
+        <translation>Simuleringssymboler:</translation>
     </message>
     <message>
         <source>Show sketch b&amp;uttons on feature rows</source>
@@ -99147,10 +102301,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Kroppen ersätter orienteringskuben i alla konstruktioner tills du väljer Återställ orienteringskuben. Dess ändringar syns i hörnet medan dess konstruktion är öppen; själva konstruktionen ändras inte.</translation>
     </message>
     <message>
-        <source>The chosen body has no faces to draw, so the orientation cube stays as it is.</source>
-        <translation>Den valda kroppen har inga ytor att rita, så orienteringskuben förblir som den är.</translation>
-    </message>
-    <message>
         <source>The key that pauses Line Extensions and Point Alignment while a sketch tool draws</source>
         <translation>Tangenten som pausar Linjeförlängningar och Punktjustering medan ett skissverktyg ritar</translation>
     </message>
@@ -99303,12 +102453,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Av: meddelandefältet i layouten Flytande utelämnar tips; Visa › Meddelandehistorik listar dem</translation>
     </message>
     <message>
-        <source>6 s (warnings 10 s)</source>
-        <translation>6 s (varningar 10 s)</translation>
+        <source>6&#xa0;s (warnings 10&#xa0;s)</source>
+        <translation>6&#xa0;s (varningar 10&#xa0;s)</translation>
     </message>
     <message>
-        <source>15 s (warnings 25 s)</source>
-        <translation>15 s (varningar 25 s)</translation>
+        <source>15&#xa0;s (warnings 25&#xa0;s)</source>
+        <translation>15&#xa0;s (varningar 25&#xa0;s)</translation>
     </message>
     <message>
         <source>Until closed</source>
@@ -99353,6 +102503,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Sketch steps:</source>
         <translation>Steg för skiss:</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Dra ut tidslinjen i dess kant</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s strip stays at the bottom when its edge is dragged</source>
+        <translation>Av: remsan i layouten Flytande ligger kvar längst ned när dess kant dras</translation>
     </message>
     <message>
         <source>Show &amp;quick-access toolbar</source>
@@ -100192,6 +103350,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Öppna, spara och spara som</translation>
     </message>
     <message>
+        <source>Copy and paste the selected components and bodies</source>
+        <translation>Kopiera och klistra in de valda komponenterna och kropparna</translation>
+    </message>
+    <message>
         <source>Shift + the click that adds a constraint</source>
         <translation>Shift + klicket som lägger till ett villkor</translation>
     </message>
@@ -100419,6 +103581,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Användarparameter %1 = %2</translation>
     </message>
     <message>
+        <source>Linked parameter %1 = %2</source>
+        <translation>Länkad parameter %1 = %2</translation>
+    </message>
+    <message>
         <source>Measured value %1 of a driven dimension</source>
         <translation>Uppmätt värde %1 av en driven dimension</translation>
     </message>
@@ -100530,10 +103696,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The custom command is not running.</source>
         <translation>Det anpassade kommandot körs inte.</translation>
-    </message>
-    <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Chattens arbetsmapp kunde inte skapas.</translation>
     </message>
     <message>
         <source>Custom command</source>
@@ -100894,9 +104056,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>The account check failed: %1</source>
         <translation>Kontokontrollen misslyckades: %1</translation>
     </message>
-    <message>
-        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
-        <translation>MitCads verktyg startade inte i %1: för många assistenter är anslutna till MitCad. Stäng några av dem eller koppla bort dem i assistentindikatorns meny och starta sedan en ny konversation.</translation>
+    <message numerus="yes">
+        <source>MitCad&apos;s tools did not start in %1: %n assistant(s) are working in MitCad, the most it takes at once. Start a new conversation when one of them has finished.</source>
+        <translation>
+            <numerusform>MitCads verktyg startade inte i %1: %n assistent arbetar i MitCad, det högsta antalet samtidigt. Starta en ny konversation när någon av dem är klar.</numerusform>
+            <numerusform>MitCads verktyg startade inte i %1: %n assistenter arbetar i MitCad, det högsta antalet samtidigt. Starta en ny konversation när någon av dem är klar.</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
@@ -102072,10 +105237,6 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Claude Koden %1 är äldre än %2, som chatten behöver.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Chattens arbetsmapp kunde inte skapas.</translation>
-    </message>
-    <message>
         <source>The chat&apos;s instructions could not be written.</source>
         <translation>Chattens instruktioner kunde inte skrivas.</translation>
     </message>
@@ -102174,10 +105335,6 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Codex körs inte.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Chattens arbetsmapp kunde inte skapas.</translation>
-    </message>
-    <message>
         <source>Codex</source>
         <translation>Codex</translation>
     </message>
@@ -102211,6 +105368,13 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>Clear</source>
         <translation>Rensa</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::ProgramAgent</name>
+    <message>
+        <source>The chat&apos;s working folder could not be made.</source>
+        <translation>Chattens arbetsmapp kunde inte skapas.</translation>
     </message>
 </context>
 <context>
@@ -103087,20 +106251,20 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>S %1 varv/min</translation>
     </message>
     <message>
-        <source>Rapid %1 mm/min</source>
-        <translation>Snabb %1 mm/min</translation>
-    </message>
-    <message>
         <source>Rapid</source>
         <translation>Snabb</translation>
     </message>
     <message>
-        <source>F %1 mm/rev (%2 mm/min)</source>
-        <translation>F %1 mm/varv (%2 mm/min)</translation>
+        <source>Rapid %1</source>
+        <translation>Snabb %1</translation>
     </message>
     <message>
-        <source>F %1 mm/min</source>
-        <translation>F %1 mm/min</translation>
+        <source>F %1 (%2)</source>
+        <translation>F %1 (%2)</translation>
+    </message>
+    <message>
+        <source>F %1</source>
+        <translation>F %1</translation>
     </message>
     <message>
         <source>Plunge</source>
@@ -103650,6 +106814,90 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <source>Repeat Passes is a number from 0 to 20.</source>
         <translation>Upprepade pass är ett tal från 0 till 20.</translation>
     </message>
+    <message>
+        <source>Worked out for %1: cutting speed %2, chip load %3</source>
+        <translation>Beräknat för %1: skärhastighet %2, spånbelastning %3</translation>
+    </message>
+    <message>
+        <source>The chamfer must be wider than the tool&apos;s tip (%1).</source>
+        <translation>Fasen måste vara bredare än verktygets spets (%1).</translation>
+    </message>
+    <message>
+        <source>The chamfer is wider than the tool&apos;s cone (%1): pick a bigger tool.</source>
+        <translation>Fasen är bredare än verktygets kon (%1): välj ett större verktyg.</translation>
+    </message>
+    <message>
+        <source>Use Bottom %1</source>
+        <translation>Använd botten %1</translation>
+    </message>
+    <message>
+        <source>%1 drill</source>
+        <translation>Borr %1</translation>
+    </message>
+    <message>
+        <source>Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
+        <translation>Skapade T%1, ett borr på %2 med %3 skärlängd och 118° spets: kontrollera dess längder och hållare i fönstret Bibliotek.</translation>
+    </message>
+    <message>
+        <source>Gauge length %1, largest diameter %2; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
+
+Name:</source>
+        <translation>Mätlängd %1, största diameter %2; dess bild är kroppen (%3 trianglar). Sparas i ditt CAM-bibliotek: ett verktyg vars hållare har det här namnet använder den.
+
+Namn:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3, diameter %4.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Din egen hållare (%2), sparad från en kropp.&lt;br&gt;Mätlängd %3, diameter %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5; grips %6 to %7; nose %8 long.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Kona %2, %3 (%4).&lt;br&gt;Mätlängd %5; spänner %6 till %7; nosen är %8 lång.</translation>
+    </message>
+    <message>
+        <source>From one copy to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>Från en kopia till nästa; tomt: ämnets storlek längs den plus %1</translation>
+    </message>
+    <message>
+        <source>From one row to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>Från en rad till nästa; tomt: ämnets storlek längs den plus %1</translation>
+    </message>
+    <message>
+        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus %2.</source>
+        <translation>%1: ange ett avstånd större än noll, eller lämna det tomt för ämnets storlek plus %2.</translation>
+    </message>
+    <message>
+        <source>The live tools on the sub-spindle: at most %1 left over the part&apos;s back. %2</source>
+        <translation>De drivna verktygen på subspindeln: högst %1 kvar på detaljens baksida. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the face: at most %1 left over the part. %2</source>
+        <translation>De drivna verktygen på ändytan: högst %1 kvar på detaljen. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on a plane: at most %1 left over the part. %2</source>
+        <translation>De drivna verktygen på ett plan: högst %1 kvar på detaljen. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the diameter: at most %1 left over the part. %2</source>
+        <translation>De drivna verktygen på diametern: högst %1 kvar på detaljen. %2</translation>
+    </message>
+    <message>
+        <source>In 3D: %1 left over the part, %2 of it cut away.</source>
+        <translation>I 3D: %1 kvar på detaljen, %2 av den bortskuret.</translation>
+    </message>
+    <message>
+        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -%1 puts Z 0 %2 in front of it</source>
+        <translation>Z för arbetsnollpunktens plats: 0 gör den till Z 0; -%1 sätter Z 0 %2 framför den</translation>
+    </message>
+    <message>
+        <source>This drill is %1 over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
+        <translation>Det här borret är %1 större än hålen på Ø%2. Går det bra för frigångshål? Markera Acceptera överstorlek.</translation>
+    </message>
+    <message>
+        <source>This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters.</source>
+        <translation>Den här tabellen är metrisk i alla modeller: hastigheter i m/min, spånbelastningar och matningar i millimeter.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -103754,6 +107002,10 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>MitCad Cloud erbjuder inte den här versionen just nu.</translation>
     </message>
     <message>
+        <source>Downloading a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>För att ladda ner ett bibliotek krävs ett MitCad Cloud-konto: logga in först.</translation>
+    </message>
+    <message>
         <source>You cannot vote on a component of your own library.</source>
         <translation>Du kan inte rösta på en komponent i ditt eget bibliotek.</translation>
     </message>
@@ -103852,6 +107104,56 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>This library is for MitCad&apos;s subscribers: getting it needs a subscription. Versions on this computer keep working without one.</source>
         <translation>Det här biblioteket är för MitCads prenumeranter: att hämta det kräver en prenumeration. Versioner på den här datorn fortsätter att fungera utan en.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. No newer version was downloaded.</source>
+        <translation>Uppdateringen avbröts. Ingen nyare version laddades ner.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. The versions downloaded before that stay on this computer.</source>
+        <translation>Uppdateringen avbröts. Versionerna som laddades ner före det finns kvar på den här datorn.</translation>
+    </message>
+    <message>
+        <source>Updated:
+%1</source>
+        <translation>Uppdaterade:
+%1</translation>
+    </message>
+    <message>
+        <source>Not updated:
+%1</source>
+        <translation>Inte uppdaterade:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1
+
+%2</source>
+        <translation>Inte nedladdade:
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Newer versions not downloaded, because that needs a MitCad Cloud account:
+%1</source>
+        <translation>Nyare versioner laddades inte ner, eftersom det kräver ett MitCad Cloud-konto:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1</source>
+        <translation>Inte nedladdade:
+%1</translation>
+    </message>
+    <message>
+        <source>The libraries on this computer have no newer versions.</source>
+        <translation>Biblioteken på den här datorn har inga nyare versioner.</translation>
+    </message>
+    <message>
+        <source>Components already in a design keep their versions.</source>
+        <translation>Komponenter som redan finns i en konstruktion behåller sina versioner.</translation>
     </message>
 </context>
 <context>
@@ -104666,6 +107968,46 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Linje i vyn</translation>
     </message>
     <message>
+        <source>Circle in View</source>
+        <translation>Cirkel i vyn</translation>
+    </message>
+    <message>
+        <source>Arc in View</source>
+        <translation>Båge i vyn</translation>
+    </message>
+    <message>
+        <source>Center of Circle in View</source>
+        <translation>Cirkelns centrum i vyn</translation>
+    </message>
+    <message>
+        <source>Center of Arc in View</source>
+        <translation>Bågens centrum i vyn</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Circle in View</source>
+        <translation>Cirkelns närmre tangentpunkt i vyn</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Arc in View</source>
+        <translation>Bågens närmre tangentpunkt i vyn</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Circle in View</source>
+        <translation>Cirkelns bortre tangentpunkt i vyn</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Arc in View</source>
+        <translation>Bågens bortre tangentpunkt i vyn</translation>
+    </message>
+    <message>
+        <source>Tangent point of Circle in View</source>
+        <translation>Cirkelns tangentpunkt i vyn</translation>
+    </message>
+    <message>
+        <source>Tangent point of Arc in View</source>
+        <translation>Bågens tangentpunkt i vyn</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>Centermarkeringens ände</translation>
     </message>
@@ -104857,6 +108199,10 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Rita vyerna…</translation>
     </message>
     <message>
+        <source>The sheet whose title block you were editing is gone, and the changes with it.</source>
+        <translation>Bladet vars titelblock du redigerade är borta, och ändringarna med det.</translation>
+    </message>
+    <message>
         <source>Material…</source>
         <translation>Material…</translation>
     </message>
@@ -104886,10 +108232,6 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>Flat Pattern View: the design has no sheet-metal body.</source>
         <translation>Flat Pattern View: designen har ingen plåtkropp.</translation>
-    </message>
-    <message>
-        <source>%1 is edited with the Sketch tab&apos;s tools and the Sketch Palette while it is open.</source>
-        <translation>%1 redigeras med verktygen på fliken Skiss och skisspaletten medan den är öppen.</translation>
     </message>
     <message>
         <source>%1: open a sketch first with Drawing Sketch, or double-click one in the Drawings card.</source>
@@ -105048,6 +108390,18 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Ett ritningsrutnäts steg är från %1 till %2.</translation>
     </message>
     <message>
+        <source>The color new dimensions start with; those already placed keep theirs</source>
+        <translation>Färgen som nya mått börjar med; de som redan är placerade behåller sin</translation>
+    </message>
+    <message>
+        <source>New Dimension Color</source>
+        <translation>Färg för nya mått</translation>
+    </message>
+    <message>
+        <source>Show Zone in Label</source>
+        <translation>Visa zon i etikett</translation>
+    </message>
+    <message>
         <source>Show All Lines (%1)</source>
         <translation>Visa alla linjer (%1)</translation>
     </message>
@@ -105111,6 +108465,42 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Klicka på vyn där dess andra val finns.</translation>
     </message>
     <message>
+        <source>Pitch Circle</source>
+        <translation>Delningscirkel</translation>
+    </message>
+    <message>
+        <source>Adds a line with the diameter of the circle the holes are on</source>
+        <translation>Lägger till en rad med diametern på cirkeln som hålen ligger på</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes on one circle</source>
+        <translation>Kräver tre eller fler hål på en cirkel</translation>
+    </message>
+    <message>
+        <source>Angular Spacing</source>
+        <translation>Vinkeldelning</translation>
+    </message>
+    <message>
+        <source>Adds EQSP for holes evenly spaced all the way round, else the angle between them</source>
+        <translation>Lägger till EQSP för hål som är jämnt fördelade runt hela varvet, annars vinkeln mellan dem</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes evenly spaced on one circle</source>
+        <translation>Kräver tre eller fler hål jämnt fördelade på en cirkel</translation>
+    </message>
+    <message>
+        <source>Your own lines; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; and &lt;angle&gt; are filled from the holes</source>
+        <translation>Dina egna rader; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; och &lt;angle&gt; fylls i från hålen</translation>
+    </message>
+    <message>
+        <source>Not a placeholder MitCad knows: %1</source>
+        <translation>Inte en platshållare som MitCad känner till: %1</translation>
+    </message>
+    <message>
+        <source>These holes have no value for %1</source>
+        <translation>Dessa hål har inget värde för %1</translation>
+    </message>
+    <message>
         <source>Which ends have an arrow and an extension line</source>
         <translation>Vilka ändar som har en pil och en hjälplinje</translation>
     </message>
@@ -105169,6 +108559,22 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>The changes of the title block are kept in the drawing, as with Done.</source>
         <translation>Titelblockets ändringar behålls i ritningen, som med Klar.</translation>
+    </message>
+    <message>
+        <source>Undo takes the sheet away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Ångra tar bort bladet och förkastar dem, och Gör om tar inte tillbaka dem. Välj Fortsätt redigera och sedan Klar för att behålla dem.</translation>
+    </message>
+    <message>
+        <source>Undo takes the drawing away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Ångra tar bort ritningen och förkastar dem, och Gör om tar inte tillbaka dem. Välj Fortsätt redigera och sedan Klar för att behålla dem.</translation>
+    </message>
+    <message>
+        <source>Redo takes the sheet away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Gör om tar bort bladet och förkastar dem, och Ångra tar inte tillbaka dem. Välj Fortsätt redigera och sedan Klar för att behålla dem.</translation>
+    </message>
+    <message>
+        <source>Redo takes the drawing away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Gör om tar bort ritningen och förkastar dem, och Ångra tar inte tillbaka dem. Välj Fortsätt redigera och sedan Klar för att behålla dem.</translation>
     </message>
     <message>
         <source>The title block has changes that are not in the drawing yet.</source>
@@ -105973,6 +109379,14 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>Draw the boundary again on the view whose local section it is.</source>
         <translation>Rita gränsen igen på vyn vars lokala sektion det är.</translation>
+    </message>
+    <message>
+        <source>Choose a Width or a Pattern for the line first.</source>
+        <translation>Välj först en Bredd eller ett Mönster för linjen.</translation>
+    </message>
+    <message>
+        <source>The hatch&apos;s Spacing is a number of millimeters greater than zero.</source>
+        <translation>Skrafferingens Avstånd måste vara ett antal millimeter större än noll.</translation>
     </message>
     <message>
         <source>Click it, then a second edge, circle or corner to dimension it from</source>
@@ -107259,6 +110673,18 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>Draws the frame inside the sheet&apos;s margins</source>
         <translation>Rita ramen inuti bladets marginaler</translation>
+    </message>
+    <message>
+        <source>Zones</source>
+        <translation>Zoner</translation>
+    </message>
+    <message>
+        <source>Marks the frame with letters and numbers that name each field of the sheet</source>
+        <translation>Märker ramen med bokstäver och siffror som namnger varje fält på bladet</translation>
+    </message>
+    <message>
+        <source>Zones are marked along the frame: turn on Frame first</source>
+        <translation>Zoner märks längs ramen: slå på Ram först</translation>
     </message>
     <message>
         <source>Title block</source>
@@ -108738,6 +112164,10 @@ Esc avbryter.</translation>
         <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
         <translation>Exportera som symbol: klicka på punkten som symbolen placeras med och sedan på OK i kortet.</translation>
     </message>
+    <message>
+        <source>This line comes from the 3D model: the drafting commands change only what is drawn on the paper.</source>
+        <translation>Den här linjen kommer från 3D-modellen: ritkommandona ändrar bara det som är ritat på papperet.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -109767,6 +113197,10 @@ Esc avbryter.</translation>
         <translation>ansluten sedan %1</translation>
     </message>
     <message>
+        <source>idle, connects again by itself</source>
+        <translation>inaktiv, ansluter igen av sig själv</translation>
+    </message>
+    <message>
         <source>not connected</source>
         <translation>Inte ansluten till internet</translation>
     </message>
@@ -110001,6 +113435,10 @@ Esc avbryter.</translation>
         <translation>Antal anslutna: %1</translation>
     </message>
     <message>
+        <source>%1 is idle and connects again by itself when it uses MitCad</source>
+        <translation>%1 är inaktiv och ansluter igen av sig själv när den använder MitCad</translation>
+    </message>
+    <message>
         <source>Copied. Paste it into your assistant&apos;s settings</source>
         <translation>Kopierat. Klistra in det i din assistents inställningar</translation>
     </message>
@@ -110169,21 +113607,19 @@ Esc avbryter.</translation>
 </context>
 <context>
     <name>mitcad::moving</name>
-    <message>
-        <source>1 design</source>
-        <translation>1 design</translation>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n konstruktion</numerusform>
+            <numerusform>%n konstruktioner</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 designs</source>
-        <translation>Visa %1 motiv</translation>
-    </message>
-    <message>
-        <source>1 folder</source>
-        <translation>1 mapp</translation>
-    </message>
-    <message>
-        <source>%1 folders</source>
-        <translation>%1 mappar</translation>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n mapp</numerusform>
+            <numerusform>%n mappar</numerusform>
+        </translation>
     </message>
     <message>
         <source>Move the project “%1” to MitCad Cloud</source>
@@ -110191,19 +113627,25 @@ Esc avbryter.</translation>
     </message>
     <message>
         <source>%1 in %2</source>
-        <translation>%1 och %2</translation>
+        <translation>%1 i %2</translation>
     </message>
     <message>
         <source>%1 — in %2</source>
         <translation>%1 — i %2</translation>
     </message>
-    <message>
-        <source>1 other file stays on this computer: only designs are uploaded.</source>
-        <translation>1 annan fil finns kvar på den här datorn: endast mönster laddas upp.</translation>
+    <message numerus="yes">
+        <source>%n other files stay on this computer: only designs are uploaded.</source>
+        <translation>
+            <numerusform>%n annan fil finns kvar på den här datorn: endast konstruktioner laddas upp.</numerusform>
+            <numerusform>%n andra filer finns kvar på den här datorn: endast konstruktioner laddas upp.</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 other files stay on this computer: only designs are uploaded.</source>
-        <translation>%1 andra filer finns kvar på datorn: endast motiv laddas upp.</translation>
+    <message numerus="yes">
+        <source>%n releases stay marked only in the local project: MitCad Cloud keeps no releases.</source>
+        <translation>
+            <numerusform>%n utgåva är fortfarande markerad bara i det lokala projektet: MitCad Cloud sparar inga utgåvor.</numerusform>
+            <numerusform>%n utgåvor är fortfarande markerade bara i det lokala projektet: MitCad Cloud sparar inga utgåvor.</numerusform>
+        </translation>
     </message>
     <message>
         <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
@@ -110240,6 +113682,14 @@ Esc avbryter.</translation>
     <message>
         <source>“%1” moved to MitCad Cloud.</source>
         <translation>“%1” flyttades till MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The saved versions of %1 are not all in MitCad Cloud yet. The project&apos;s next upload goes on with them.</source>
+        <translation>Alla sparade versioner av %1 finns ännu inte i MitCad Cloud. Projektets nästa uppladdning fortsätter med dem.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud gets only the newest version of %1: the earlier saved versions could not all be uploaded.</source>
+        <translation>MitCad Cloud får bara den senaste versionen av %1: alla tidigare sparade versioner kunde inte laddas upp.</translation>
     </message>
     <message>
         <source>The newest version of each design</source>
@@ -110310,14 +113760,6 @@ Esc avbryter.</translation>
             <numerusform>%1 och %n till</numerusform>
             <numerusform>%1 och %n till</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>This part keeps its own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover it.</source>
-        <translation>Den här delen behåller sin egen licens, MitCad Part Library Licence: %1. Projektets licens omfattar den inte.</translation>
-    </message>
-    <message>
-        <source>These parts keep their own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover them.</source>
-        <translation>De här delarna behåller sin egen licens, MitCad Part Library Licence: %1. Projektets licens omfattar dem inte.</translation>
     </message>
     <message>
         <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
@@ -111276,25 +114718,6 @@ Esc avbryter.</translation>
     <message>
         <source>Drag over the part of the screenshot to keep</source>
         <translation>Dra över den del av skärmdumpen som du vill behålla</translation>
-    </message>
-</context>
-<context>
-    <name>mitcad::sketch::CurvatureCombFields</name>
-    <message>
-        <source>Density</source>
-        <translation>Densitet</translation>
-    </message>
-    <message>
-        <source>Teeth along each curve, 2 to 1000</source>
-        <translation>Tänder längs varje kurva, 2 till 1000</translation>
-    </message>
-    <message>
-        <source>Scale</source>
-        <translation>Skala</translation>
-    </message>
-    <message>
-        <source>The longest tooth&apos;s length: 1 is a quarter of the curves&apos; size</source>
-        <translation>Den längsta tandens längd: 1 är en fjärdedel av kurvornas storlek</translation>
     </message>
 </context>
 <context>
@@ -112634,7 +116057,7 @@ Acceptera behåller %1 utan dem; Avbryt tar tillbaka det.</translation>
     </message>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2; name = value renames</source>
-        <translation>Ett värde eller ett uttryck, till exempel 20, 2 i eller d1 * 2; namn = byter namn på värde</translation>
+        <translation>Ett värde eller ett uttryck, till exempel 20, 2 in eller d1 * 2. Skriv namn = värde för att byta namn på parametern</translation>
     </message>
     <message>
         <source>Radius or diameter</source>
@@ -113124,6 +116547,14 @@ Acceptera behåller %1 utan dem; Avbryt tar tillbaka det.</translation>
         <translation>Städa upp</translation>
     </message>
     <message>
+        <source>Airfoil</source>
+        <translation>Vingprofil</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Redigera vingprofil</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Sketch- steg</translation>
     </message>
@@ -113453,6 +116884,10 @@ Acceptera behåller %1 utan dem; Avbryt tar tillbaka det.</translation>
         <translation>Behåll markering</translation>
     </message>
     <message>
+        <source>Flip Sketch</source>
+        <translation>Vänd skiss</translation>
+    </message>
+    <message>
         <source>Open Ends</source>
         <translation>Öppna ändar</translation>
     </message>
@@ -113542,6 +116977,10 @@ Acceptera behåller %1 utan dem; Avbryt tar tillbaka det.</translation>
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Förvandlar denna skiss till en 3D-skiss på plats, behåller all geometri</translation>
+    </message>
+    <message>
+        <source>A sketch on a curved face cannot be turned over: the face gives its side</source>
+        <translation>En skiss på en krökt yta kan inte vändas: ytan bestämmer dess sida</translation>
     </message>
 </context>
 <context>

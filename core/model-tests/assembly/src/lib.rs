@@ -211,3 +211,83 @@ mod shared_copies_5920_tests;
 // The material a previewed cut removes, body by body: what the view marks
 // red (mitcad#6251).
 mod removed_material_6251_tests;
+
+// Copies of features that refer to other components: a weld, a mated
+// spline, a reference of faces, 3D sketches (mitcad#6459).
+mod copied_links_6459_tests;
+// What features refer to in other components, followed by the commands
+// that move it: 3D sketches, welds, mated splines, projections with
+// Projection Link off (mitcad#6459).
+mod moved_links_6459_tests;
+
+// What reaches into an occurrence from outside follows it when it is made
+// unique: links, patterns and mirrors of components (mitcad#6485).
+mod unique_links_6485_tests;
+
+// Make Unique and the component's own links, wood joints, Pocket Inserts
+// and the looks of faces brought out of the occurrence (mitcad#6502).
+mod unique_inside_6502_tests;
+
+// What is kept beside the timeline follows an occurrence made unique:
+// analyses, annotations, comments, decals, selection sets, plates, contact
+// sets, point clouds, explode views, Isolate and drawings (mitcad#6505).
+mod unique_beside_6505_tests;
+
+// Image references, gravity, mass overrides and View › Show per occurrence
+// follow Make Unique and the moves (mitcad#6507).
+mod placed_stores_6507_tests;
+
+// Display States follow Make Unique and the moves, and kinds hidden per
+// occurrence Save Component as Design with Replace (mitcad#6508).
+mod display_states_follow_6508_tests;
+
+// Isolate, Display States, analyses, explode views, contact sets and
+// annotations through Save Component as Design with Replace (mitcad#6512).
+mod replaced_stores_6512_tests;
+
+// Simulation studies follow Make Unique, the moves, Save Component as
+// Design with Replace and Discard History (mitcad#6512).
+mod studies_follow_6512_tests;
+
+// Analyses follow Move Features into a Component, also into one placed
+// otherwise (mitcad#6520).
+mod moved_analyses_6520_tests;
+// Unselectable items and shown origins follow the commands that move and
+// copy parts, and a closed Bodies folder does not hide the parts a component
+// takes in (mitcad#6520).
+mod display_follows_6520_tests;
+
+// Annotations follow Move Features into a Component, also into one placed
+// otherwise (mitcad#6523).
+mod moved_annotations_6523_tests;
+// Where a sketch was made follows Make Unique, Reparent Occurrence and Move
+// Features into a Component (mitcad#6523).
+mod sketch_places_follow_6523_tests;
+
+// Flatten keeps a linked component at each placement of the sub-assembly it
+// is in, and one placed outside as it is (mitcad#6654).
+mod flatten_twice_6654_tests;
+
+// Directions and coordinate systems of a part placed in a component and beside
+// it follow the component when it takes the part in (mitcad#6659).
+mod taken_in_placements_6659_tests;
+// The own parameters of features deleted together that use each other's
+// (mitcad#6722).
+mod deleted_together_params_6722_tests;
+
+// An explode step of one part and a study's load on a sketch area through
+// Save Component as Design with Replace and Discard History (mitcad#6653).
+mod taken_in_parts_6653_tests;
+
+// Keep as Placement: a Move of components taken out of the timeline, its
+// place kept as the components' own, and what refuses it (mitcad#6688).
+mod fold_occurrence_move_6688_tests;
+// Paste New of a component copied as its bodies keeps the stored properties
+// of the component and of its bodies (mitcad#6739).
+mod pasted_properties_6739_tests;
+
+// The occurrence a move of bodies is seen at, its `context` (mitcad#6481).
+mod move_context_6481_tests;
+
+// When components were made and copied, in the timeline (mitcad#6671).
+mod timeline_entries_6671_tests;

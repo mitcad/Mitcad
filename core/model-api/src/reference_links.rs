@@ -4,6 +4,7 @@
 //! `detach_reference` and `link_reference`, run by
 //! `Document::detach_reference` and `Document::link_reference`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

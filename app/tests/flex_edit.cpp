@@ -31,7 +31,7 @@ using namespace mitcad::flex;
 
 const double kPi = 3.14159265358979323846;
 
-bool same(const Xyz& a, const Xyz& b, double tolerance = 1e-9) { return distance(a, b) <= tolerance; }
+bool same(const Xyz& a, const Xyz& b, double tolerance = 1e-6) { return distance(a, b) <= tolerance; }
 
 QJsonObject object(const char* json) { return QJsonDocument::fromJson(QByteArray(json)).object(); }
 

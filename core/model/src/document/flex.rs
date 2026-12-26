@@ -59,7 +59,12 @@ impl<K: Kernel> Document<K> {
     /// solid failed. None when it was not evaluated (suppressed, after the
     /// marker) or failed before its nodes were placed.
     pub fn flex_output(&self, uid: FeatureUid) -> Option<Arc<FlexOutput>> {
-        self.feature_result(uid)?.output.as_deref()?.flex.clone()
+        self.feature_result(uid)?
+            .output
+            .as_deref()?
+            .extras
+            .flex
+            .clone()
     }
 
     /// [`Self::flex_output`] of the previewed feature (a previewed
@@ -72,6 +77,7 @@ impl<K: Kernel> Document<K> {
             .result(preview.uid)?
             .output
             .as_deref()?
+            .extras
             .flex
             .clone()
     }
@@ -522,7 +528,7 @@ impl DocState {
                 .get(i)
                 .filter(|found| found.uid == entry.uid)
                 .and_then(|found| found.output.as_deref())
-                .and_then(|output| output.flex.as_deref());
+                .and_then(|output| output.extras.flex.as_deref());
             let Some(found) = found else {
                 continue;
             };

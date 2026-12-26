@@ -174,9 +174,7 @@ void clickTests() {
   CHECK(takes(scope, edge, edgePick(false, false, EdgeSight::Visible, nullptr)));
   CHECK(!takes(scope, edge, edgePick(false, false, EdgeSight::Occluded, nullptr)));
   CHECK(takes(scope, edge, edgePick(false, true, EdgeSight::Occluded, nullptr)));
-  // Dimensions, constraints and profiles by a click.
-  CHECK(takes(scope, item(SelectKind::SketchDimension, kSketch, QStringLiteral("k1")), click()));
-  CHECK(takes(scope, item(SelectKind::SketchConstraint, kSketch, QStringLiteral("fix:p1")), click()));
+  // Profiles by a click.
   CHECK(takes(scope, item(SelectKind::Profile, kSketch, QStringLiteral("r1")), click()));
   // Empty rows only with Shift.
   const SelectionItem face = item(SelectKind::Face, QStringLiteral("F1.b0"), QStringLiteral("f"));
@@ -236,10 +234,6 @@ void annotationRowTests() {
   CHECK(filterRowOf(constraint, kSketch, sketchRow) == FilterRow::Constraints);
   // A Fix symbol counts as a constraint.
   CHECK(filterRowOf(fix, kSketch, sketchRow) == FilterRow::Constraints);
-  CHECK(scope.defaultState(FilterRow::Dimensions) == FilterState::Click);
-  CHECK(scope.defaultState(FilterRow::Constraints) == FilterState::Click);
-  CHECK(filterRowId(FilterRow::Dimensions) == QStringLiteral("dimensions"));
-  CHECK(filterRowId(FilterRow::Constraints) == QStringLiteral("constraints"));
   CHECK(filterRowLabel(FilterRow::Dimensions) == QStringLiteral("Dimensions"));
   CHECK(filterRowLabel(FilterRow::Constraints) == QStringLiteral("Constraints"));
   CHECK(!filterRowFromId(QStringLiteral("annotations")).has_value());
@@ -350,7 +344,6 @@ void projectTests() {
   CHECK(!takes(off, otherCurve, click()));
   CHECK(!takes(off, otherCurve, window()));
   CHECK(takes(off, otherCurve, click(true)));
-  CHECK(filterRowFromId(QStringLiteral("other-sketch-geometry")) == FilterRow::OtherSketchGeometry);
   // Project's and Intersect's (below) are the commands that have one.
   CHECK(commandSelectionScope(QStringLiteral("sketch.project")).has_value());
   CHECK(commandSelectionScope(QStringLiteral("sketch.project"))->name() == QStringLiteral("project"));

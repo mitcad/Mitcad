@@ -43,6 +43,10 @@ class QLabel;
 class QSlider;
 class QToolButton;
 
+namespace mitcad::cam {
+class CamLengthBox;
+}
+
 namespace mitcad {
 
 class CamPlayerDock : public QDockWidget {
@@ -58,6 +62,12 @@ public:
   // Goes to `seconds` on the timeline (timeChanged).
   void setTime(double seconds);
   void setReadout(const cam::PlayerReadout& readout);
+  // The design's length unit (mitcad#6456): Leftover Stock, Tolerance and
+  // the section's distance (mitcad#6621) are shown and typed in it, the
+  // lengths themselves stay and no signal is sent. The readouts are in the
+  // program's (PlayerReadout::unit).
+  void setLengthUnit(const QString& unit);
+  const QString& lengthUnit() const { return m_lengthUnit; }
   // The material left at the end in words with the legend of the stock's
   // shades (`colors`: the stock, thin, thick and cut into the part); an
   // empty text hides both.
@@ -65,10 +75,14 @@ public:
   // The stock compared with the part (S6) in words with the legend of the
   // classes (colour, words); an empty text hides both.
   void setComparison(const QString& text, const QList<std::pair<QColor, QString>>& legend);
+  // The words of the two above again, in another unit (mitcad#6636): the
+  // legend stays.
+  void setStockWords(const QString& text);
   // Leftover Stock and Tolerance (S6): shown with Comparison on a milling
   // setup that has a part; the leftover as Simulate begins (the
   // operations' Stock to Leave when they agree: `agreed`), the tolerance
-  // 0.05 mm, both kept while the dock is open.
+  // 0.05 mm, both kept while the dock is open. In mm, whatever unit the
+  // fields show.
   void showCompare(bool shown);
   void setLeftover(double leftover, bool agreed);
   double leftover() const;
@@ -81,10 +95,11 @@ public:
   void setWorst(bool left, bool gouge);
   // The section (I8, docs/cam.md "Section view in Simulate"): on or off,
   // its plane's axis (0 X, 1 Y, 2 Z, the setup's work axes), where it is
-  // (work coordinates, mm) and whether the other side is kept; a milling
-  // setup's (`showSection`), within the stock's box (`setSectionRange`,
-  // work coordinates: the plane goes to the middle when the box or the
-  // axis changes); the reading at the mouse in words beside it.
+  // (work coordinates, mm whatever unit the box shows) and whether the
+  // other side is kept; a milling setup's (`showSection`), within the
+  // stock's box (`setSectionRange`, work coordinates: the plane goes to the
+  // middle when the box or the axis changes); the reading at the mouse in
+  // words beside it.
   struct Section {
     bool on = false;
     int axis = 1;
@@ -95,11 +110,15 @@ public:
   void showSection(bool shown);
   void setSectionRange(const std::array<double, 3>& low, const std::array<double, 3>& high);
   void setSectionReading(const QString& text);
-  // The problems on the timeline (after setTimeline, which clears them).
+  // The problems on the timeline (after setTimeline, which clears them);
+  // given again in another unit, the time stays (mitcad#6636).
   // `checked`: the simulation looks for them (a milling setup's): with
   // none found, a green line says so (S6-4).
   // `fixtures`: the setup has some, checked too (FX2): the all-clear says so.
-  void setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked = true, bool fixtures = false);
+  // `changer`: what the all-clear says of a rack changer's own moves
+  // (mitcad#6620), that they are clear or why they were not checked.
+  void setProblems(const std::vector<cam::PlayerProblem>& problems, bool checked = true, bool fixtures = false,
+                   const QString& changer = {});
   const std::vector<cam::PlayerProblem>& problems() const { return m_problems; }
   // Whether play stops at each problem, kept per user (on by default).
   bool stopAtProblems() const;
@@ -180,6 +199,7 @@ private:
   std::vector<cam::PlayerProblem> m_problems;
   bool m_problemsChecked = false;
   bool m_fixturesChecked = false;
+  QString m_changerSaid;
   double m_time = 0.0;
   QSlider* m_slider = nullptr;
   QToolButton* m_previousProblem = nullptr;
@@ -206,8 +226,11 @@ private:
   QLabel* m_operation = nullptr;
   QLabel* m_action = nullptr;
   QWidget* m_compare = nullptr;
-  QDoubleSpinBox* m_leftover = nullptr;
-  QDoubleSpinBox* m_tolerance = nullptr;
+  cam::CamLengthBox* m_leftover = nullptr;
+  cam::CamLengthBox* m_tolerance = nullptr;
+  QAction* m_stockNormal = nullptr; // Stock Detail's, their tips a length
+  QAction* m_stockFine = nullptr;
+  QString m_lengthUnit = QStringLiteral("mm");
   QLabel* m_leftoverNote = nullptr;
   QToolButton* m_stockToModel = nullptr;
   QLabel* m_stockToModelValue = nullptr;
@@ -216,13 +239,13 @@ private:
   QWidget* m_section = nullptr;
   QToolButton* m_sectionOn = nullptr;
   QComboBox* m_sectionAxis = nullptr;
-  QDoubleSpinBox* m_sectionAt = nullptr;
+  cam::CamLengthBox* m_sectionAt = nullptr;
   QSlider* m_sectionSlider = nullptr;
   QToolButton* m_sectionFlip = nullptr;
   QLabel* m_sectionValue = nullptr;
   std::array<double, 3> m_sectionLow{};
   std::array<double, 3> m_sectionHigh{};
-  // The plane's place to the axis's range: the box, the slider.
+  // The plane's place (mm) to the axis's range: the box, the slider.
   void placeSection(double at);
   QLabel* m_remaining = nullptr;
   QLabel* m_legend = nullptr;

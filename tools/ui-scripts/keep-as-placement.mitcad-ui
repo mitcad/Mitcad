@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# Keep as Placement in the timeline's menu of a Move of components
+# (mitcad#6688), on the design tools/ui-scripts/keep-as-placement.json makes.
+#   1. The reported case: Move1 turns Lid:1 by 180 degrees about Z. Keep as
+#      Placement takes Move1 out of the timeline and Lid:1 stays turned; one
+#      Undo brings Move1 back, Redo folds it again.
+#   2. Move2, whose component Move3 moves too: refused, naming Move3, and
+#      nothing changes.
+#   3. Move4, suppressed: the menu does not offer it.
+# Saved, so that the script finds Lid:1 turned without Move1.
+# Run by tools/ui-keep-as-placement-test.sh in both layouts.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Move1 at ' 30
+expect-ever '^Timeline Move4 at ' 30
+expect-model-text '{"query":"components"}' 'occurrences.name=Lid:1.transform.0.3' '^-(30|29\.9999[0-9]*|30\.0000[0-9]*)$'
+capture-undo-depth start
+
+# 1. The reported case.
+mark
+context-menu-logged '^Timeline Move1 at ' 'Keep as Placement'
+wait-log '^Keep as Placement of Move1: done$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"timeline"}' 'features.name=Move1.uid' '^null$'
+expect-model-text '{"query":"timeline"}' 'features.name=Move2.uid' '^F5$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Lid:1.transform.0.3' '^-(30|29\.9999[0-9]*|30\.0000[0-9]*)$'
+expect-model-text '{"query":"components"}' 'occurrences.name=Lid:1.transform.0.0' '^-(1|0\.9999[0-9]*|1\.0000[0-9]*)$'
+mark
+command edit.undo
+wait-log '^Undo: Keep as Placement: Move1$'
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-model-text '{"query":"timeline"}' 'features.name=Move1.uid' '^F4$'
+mark
+command edit.redo
+wait-log '^Redo: Keep as Placement: Move1$'
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"timeline"}' 'features.name=Move1.uid' '^null$'
+
+# 2. Another Move of the same component.
+mark
+context-menu-logged '^Timeline Move2 at ' 'Keep as Placement'
+wait-log '^Keep as Placement of Move2 refused: Base:1 is placed by Move3 too; '
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"timeline"}' 'features.name=Move2.uid' '^F5$'
+
+# 3. A suppressed Move places nothing: not offered.
+context-menu-logged '^Timeline Move4 at ' keep-open
+expect-popup-entries '^(?=(.* [|] )?Rename( [|] |$))(?!(.* [|] )?Keep as Placement( [|] |$))'
+key Escape
+wait-idle
+
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|Keep as Placement of Move1 refused'

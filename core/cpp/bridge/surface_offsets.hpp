@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_offsets.rs.
+// C++ half of core/ffi-kernel/src/kernel/surface_offsets.rs.
 
 #include <array>
 #include <cstdint>

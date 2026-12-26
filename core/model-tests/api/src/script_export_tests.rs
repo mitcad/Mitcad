@@ -12,13 +12,15 @@
 //! kernel the ctests `cli.script_round_trip.<script>` do the same.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::BoundingBox;
+use mitcad_model::test_support::cancelled_leaves_redo;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::{Document, RecomputeMonitor};
 use mitcad_model_api::classes::{ApiClass, command_class_with};
 use mitcad_model_api::script_export::{export_script, round_trip, script_text, unsolved_script};
 use mitcad_model_api::{DocumentApi, ScriptApi};
@@ -415,6 +417,34 @@ fn run_script_is_one_undo_step_and_a_failing_step_changes_nothing() {
     assert_eq!(doc.undo_label(), Some("Run Script"));
 }
 
+/// Cancelled after its first step, a script leaves nothing of itself: the
+/// design, Undo and the user's Redo step are as before it though the
+/// monitor stays cancelled, the error names the step the cancel stopped,
+/// and the next script runs (mitcad#6795).
+#[test]
+fn a_script_that_is_cancelled_leaves_redo() {
+    // Extrude1 is evaluated by each of the first two steps.
+    let script = json!({"cmd": "run_script", "steps": [
+        {"cmd": "set_parameter", "name": "height", "expression": "30 mm"},
+        {"cmd": "set_parameter", "name": "height", "expression": "35 mm"},
+        {"cmd": "sketch.create"},
+        {"expect": {"bodies": 1}}
+    ]});
+    let text = script.to_string();
+    cancelled_leaves_redo(4, part, |doc| doc.command(&text));
+
+    let mut doc = part();
+    let monitor = Arc::new(RecomputeMonitor::new());
+    monitor.cancel_after(1);
+    doc.set_monitor(Some(monitor));
+    let failed = rejected(&mut doc, script.clone());
+    assert_eq!(failed, "Step 2: the computation was canceled");
+    assert!(doc.monitor().is_some_and(|m| m.is_cancelled()));
+    doc.set_monitor(None);
+    command(&mut doc, script);
+    assert_eq!(doc.undo_label(), Some("Run Script"));
+}
+
 #[test]
 fn scripts_are_not_offered_to_external_clients() {
     for request in [
@@ -637,6 +667,7 @@ fn a_script_is_built_for_its_round_trip_without_its_solves() {
         {"expect": {"query": {"query": "simulation_results", "study": "Airflow1"}, "result": {"solved": true}}},
         {"cmd": "solve_simulation_range", "name": "Airflow1", "parameters": []},
         {"cmd": "use_simulation_values", "name": "Airflow1", "step": 2},
+        {"cmd": "use_simulation_cooling", "name": "Cooling1", "thermal": "Heat"},
         {"query": {"query": "report"}},
         {"cmd": "use_simulation_infill", "name": "Airflow1"},
     ]);

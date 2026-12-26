@@ -29,9 +29,12 @@
 #include "check.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/persist.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/sketch_ref.hpp"
+#include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/surfaces.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 namespace test {
 namespace {

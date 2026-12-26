@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <new>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -47,13 +48,17 @@
 #include <Geom2d_Curve.hxx>
 #include <GeomAPI_IntCS.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomConvert.hxx>
 #include <GeomLib.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BoundedCurve.hxx>
 #include <Geom_BoundedSurface.hxx>
+#include <Geom_Curve.hxx>
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -66,7 +71,10 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Shell.hxx>
+#include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
@@ -190,6 +198,37 @@ std::optional<double> ruling_fold(const occ::handle<Geom_BSplineSurface>& surfac
   return nearest;
 }
 
+// A curve that ends (not closed) continued `length` past each end with
+// matching tangents, as a B-spline; null for a closed curve or where it
+// cannot be continued.
+occ::handle<Geom_Curve> continued_curve(const occ::handle<Geom_Curve>& curve, double length) {
+  if (curve.IsNull() || curve->IsClosed() || curve->IsPeriodic() || Precision::IsInfinite(curve->FirstParameter()) ||
+      Precision::IsInfinite(curve->LastParameter())) {
+    return occ::handle<Geom_Curve>();
+  }
+  try {
+    occ::handle<Geom_BoundedCurve> spline = GeomConvert::CurveToBSplineCurve(curve);
+    if (spline.IsNull()) {
+      return occ::handle<Geom_Curve>();
+    }
+    for (const bool after : {false, true}) {
+      gp_Pnt end;
+      gp_Vec tangent;
+      spline->D1(after ? spline->LastParameter() : spline->FirstParameter(), end, tangent);
+      if (tangent.Magnitude() < gp::Resolution()) {
+        return occ::handle<Geom_Curve>();
+      }
+      tangent.Normalize();
+      GeomLib::ExtendCurveToPoint(spline, end.Translated(tangent * (after ? length : -length)), 1, after);
+    }
+    return spline;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return occ::handle<Geom_Curve>();
+  }
+}
+
 // The face's surface continued past its edges until it crosses the box:
 // a plane as a face covering the box, cylinders and cones along their axes
 // (a cone up to its apex), spheres and tori whole, other surfaces to their
@@ -198,8 +237,12 @@ std::optional<double> ruling_fold(const occ::handle<Geom_BSplineSurface>& surfac
 // way only half the way to where its straight lines come together, as a
 // cone up to its apex: ruling_fold). Directions in which the surface closes
 // on itself stay as they are. The face itself when the surface cannot be
-// continued.
-TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around) {
+// continued. With `along_curve` (replace_by_slab's `along_curves`,
+// mitcad#6385), a surface of linear extrusion whose curve ends (a pad's or
+// a pocket's side on a piece of a sketch spline) is continued along the
+// curve too, `reach` past each end with matching tangents; without it such
+// a surface ends where its curve does.
+TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around, bool along_curve = false) {
   if (const auto plane = face_plane(face)) {
     return plane_face(*plane, around);
   }
@@ -236,6 +279,13 @@ TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around) {
     // A trimmed surface continues as its basis.
     while (const auto trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(geometry)) {
       geometry = trimmed->BasisSurface();
+    }
+    if (along_curve) {
+      if (const auto extrusion = occ::down_cast<Geom_SurfaceOfLinearExtrusion>(geometry)) {
+        if (const occ::handle<Geom_Curve> longer = continued_curve(extrusion->BasisCurve(), reach)) {
+          geometry = new Geom_SurfaceOfLinearExtrusion(longer, extrusion->Direction());
+        }
+      }
     }
     double a0 = 0, a1 = 0, b0 = 0, b1 = 0;
     geometry->Bounds(a0, a1, b0, b1);
@@ -629,18 +679,233 @@ double inside_share(const Shape& body, const TopoDS_Shape& cell, double cell_vol
   return classifier.State() == TopAbs_IN ? 1.0 : 0.0;
 }
 
+// (Defined with the regions the moved faces enclose, below.)
+std::optional<gp_Pnt> point_in(const TopoDS_Shape& solid);
+
+// Whether the cell of a division of space lies wholly inside the body
+// (true) or wholly outside it (false), without a boolean operation with the
+// whole body (mitcad#6822). `others` are the body's faces that did not take
+// part in the division, with their boxes. A face that did take part lies on
+// the cells' boundaries and nowhere inside a cell, so the body's surface can
+// run through this cell only on one of the others: where none of them has a
+// part in the cell, all of the cell is on the side one point of it is on
+// (`body` classifies it). Null where one of them reaches the cell or touches
+// it along a face, or where the point does not tell: the caller measures the
+// cell's share then.
+std::optional<bool> side_of_whole_cell(const TopoDS_Shape& cell,
+                                       const std::vector<std::pair<TopoDS_Face, Bnd_Box>>& others,
+                                       BRepClass3d_SolidClassifier& body) {
+  const Bnd_Box box = box_of(cell);
+  // The faces near the cell as one argument: the operation does not
+  // intersect the body's faces with each other.
+  BRep_Builder builder;
+  TopoDS_Compound nearby;
+  builder.MakeCompound(nearby);
+  bool any = false;
+  for (const auto& [face, around] : others) {
+    if (!box.IsOut(around)) {
+      builder.Add(nearby, face);
+      any = true;
+    }
+  }
+  if (any) {
+    BRepAlgoAPI_Common common;
+    NCollection_List<TopoDS_Shape> arguments;
+    arguments.Append(nearby);
+    NCollection_List<TopoDS_Shape> tools;
+    tools.Append(cell);
+    common.SetArguments(arguments);
+    common.SetTools(tools);
+    common.SetNonDestructive(true);
+    detail::build(common);
+    if (!common.IsDone() || common.HasErrors() || TopExp_Explorer(common.Shape(), TopAbs_FACE).More()) {
+      return std::nullopt;
+    }
+  }
+  const std::optional<gp_Pnt> point = point_in(cell);
+  if (!point) {
+    return std::nullopt;
+  }
+  body.Perform(*point, Precision::Confusion());
+  switch (body.State()) {
+  case TopAbs_IN:
+    return true;
+  case TopAbs_OUT:
+    return false;
+  default:
+    return std::nullopt;
+  }
+}
+
+// Whether the faces, oriented as in the solids they come from, bound one
+// solid without a hollow: each edge (but the degenerated ones) used twice,
+// once each way, and all of them connected through their edges.
+bool bound_one_solid(const std::vector<Shape::NamedFace>& faces) {
+  ShapeMap edges;
+  std::vector<std::array<int, 2>> uses;           // of each edge, forward and reversed
+  std::vector<std::vector<std::size_t>> faces_at; // of each edge
+  std::vector<std::vector<std::size_t>> edges_of(faces.size());
+  for (std::size_t f = 0; f < faces.size(); ++f) {
+    for (TopExp_Explorer it(faces[f].face, TopAbs_EDGE); it.More(); it.Next()) {
+      if (BRep_Tool::Degenerated(TopoDS::Edge(it.Current()))) {
+        continue;
+      }
+      const TopAbs_Orientation way = it.Current().Orientation();
+      if (way != TopAbs_FORWARD && way != TopAbs_REVERSED) {
+        return false;
+      }
+      const std::size_t e = static_cast<std::size_t>(edges.Add(it.Current())) - 1;
+      if (e == uses.size()) {
+        uses.push_back({0, 0});
+        faces_at.emplace_back();
+      }
+      ++uses[e][way == TopAbs_FORWARD ? 0 : 1];
+      faces_at[e].push_back(f);
+      edges_of[f].push_back(e);
+    }
+  }
+  if (faces.empty() ||
+      std::any_of(uses.begin(), uses.end(), [](const auto& use) { return use[0] != 1 || use[1] != 1; })) {
+    return false;
+  }
+  std::vector<bool> reached(faces.size(), false);
+  std::vector<std::size_t> open{0};
+  reached[0] = true;
+  std::size_t count = 1;
+  while (!open.empty()) {
+    const std::size_t f = open.back();
+    open.pop_back();
+    for (const std::size_t e : edges_of[f]) {
+      for (const std::size_t next : faces_at[e]) {
+        if (!reached[next]) {
+          reached[next] = true;
+          ++count;
+          open.push_back(next);
+        }
+      }
+    }
+  }
+  return count == faces.size();
+}
+
+// The faces round two solids of one division of space taken together: the
+// faces they share left out. None where they share no face, or where the
+// rest does not bound one solid.
+std::optional<std::vector<Shape::NamedFace>> faces_round_both(const std::vector<Shape::NamedFace>& a,
+                                                              const std::vector<Shape::NamedFace>& b) {
+  ShapeMap in_a;
+  ShapeMap in_b;
+  for (const Shape::NamedFace& face : a) {
+    in_a.Add(face.face);
+  }
+  for (const Shape::NamedFace& face : b) {
+    in_b.Add(face.face);
+  }
+  if (static_cast<std::size_t>(in_a.Extent()) != a.size() || static_cast<std::size_t>(in_b.Extent()) != b.size()) {
+    return std::nullopt; // (a face with the solid on both its sides)
+  }
+  std::vector<Shape::NamedFace> rest;
+  for (const Shape::NamedFace& face : a) {
+    if (!in_b.Contains(face.face)) {
+      rest.push_back(face);
+    }
+  }
+  if (rest.size() == a.size()) {
+    return std::nullopt;
+  }
+  for (const Shape::NamedFace& face : b) {
+    if (!in_a.Contains(face.face)) {
+      rest.push_back(face);
+    }
+  }
+  if (!bound_one_solid(rest)) {
+    return std::nullopt;
+  }
+  return rest;
+}
+
+// The cells of one division of space, those that lie face to face as one
+// solid, the faces between them left out (mitcad#6822). The division gave
+// neighbours the same face, so their union needs no intersection: it is the
+// solid the rest of their faces bound. A cell with no such neighbour stays
+// as it is.
+std::vector<ShapePtr> cells_face_to_face(const std::vector<ShapePtr>& cells) {
+  const auto faces_of = [](const Shape& cell) {
+    std::vector<Shape::NamedFace> faces;
+    for (TopExp_Explorer f(cell.occt(), TopAbs_FACE); f.More(); f.Next()) {
+      const int index = cell.face_index(f.Current());
+      faces.push_back({f.Current(), index >= 0 ? cell.face_names(index) : NameList{}});
+    }
+    return faces;
+  };
+  std::vector<ShapePtr> result;
+  std::vector<bool> taken(cells.size(), false);
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    if (taken[i]) {
+      continue;
+    }
+    std::vector<Shape::NamedFace> faces = faces_of(*cells[i]);
+    bool grown = false;
+    for (bool again = true; again;) {
+      again = false;
+      for (std::size_t j = i + 1; j < cells.size(); ++j) {
+        if (taken[j]) {
+          continue;
+        }
+        if (std::optional<std::vector<Shape::NamedFace>> both = faces_round_both(faces, faces_of(*cells[j]))) {
+          faces = std::move(*both);
+          taken[j] = true;
+          grown = true;
+          again = true;
+        }
+      }
+    }
+    if (!grown) {
+      result.push_back(cells[i]);
+      continue;
+    }
+    BRep_Builder builder;
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    for (const Shape::NamedFace& face : faces) {
+      builder.Add(shell, face.face);
+    }
+    shell.Closed(true);
+    TopoDS_Solid solid;
+    builder.MakeSolid(solid);
+    builder.Add(solid, shell);
+    result.push_back(std::make_shared<Shape>(solid, faces));
+  }
+  return result;
+}
+
 // The shape with the cells added (fuse) or removed (cut), names carried;
-// with `merge` the coincident faces merge (OCCT's SimplifyResult).
+// with `merge` the coincident faces merge (OCCT's SimplifyResult). With
+// `one_division` the cells are cells of one division of space, which share
+// the faces, edges and vertices where they meet: they go into the operation
+// as one argument, which intersects them with the shape and not with each
+// other (mitcad#6822), and the operation runs in parallel.
 ShapePtr apply(BRepAlgoAPI_BooleanOperation&& operation, const Shape& shape,
                const std::vector<ShapePtr>& cells,
                const char* failure = "the body could not be joined with the region up to the target",
-               bool merge = true) {
+               bool merge = true, bool one_division = false) {
   // On a copy of the shape and the cells, which share its faces, as a
   // boolean operation (boolean.cpp): the face merge writes into the
   // sub-shapes the boolean kept, and the shape may be the body itself.
   std::vector<TopoDS_Shape> inputs{shape.occt()};
-  for (const ShapePtr& cell : cells) {
-    inputs.push_back(cell->occt());
+  if (one_division) {
+    BRep_Builder builder;
+    TopoDS_Compound together;
+    builder.MakeCompound(together);
+    for (const ShapePtr& cell : cells) {
+      builder.Add(together, cell->occt());
+    }
+    inputs.push_back(together);
+    operation.SetRunParallel(true);
+  } else {
+    for (const ShapePtr& cell : cells) {
+      inputs.push_back(cell->occt());
+    }
   }
   const InputCopy copy(inputs);
   NCollection_List<TopoDS_Shape> arguments;
@@ -652,12 +917,19 @@ ShapePtr apply(BRepAlgoAPI_BooleanOperation&& operation, const Shape& shape,
   operation.SetArguments(arguments);
   operation.SetTools(tools);
   operation.SetNonDestructive(true);
-  detail::build(operation);
+  const std::string what = operation.Operation() == BOPAlgo_FUSE ? "region: the join" : "region: the cut";
+  {
+    TracedStep step(what);
+    detail::build(operation);
+    step.done();
+  }
   if (!operation.IsDone() || operation.HasErrors()) {
     throw std::runtime_error(failure);
   }
   if (merge) {
+    TracedStep step(what + "'s faces merged");
     operation.SimplifyResult();
+    step.done();
   }
   FaceNamer namer(operation.Shape());
   namer.carry(operation, shape, copy);
@@ -1127,8 +1399,11 @@ std::optional<TopoDS_Shape> split_at_target(const TopoDS_Shape& cell, const gp_P
 
 } // namespace
 
+TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around) { return extended(face, around); }
+
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
-                         const std::string& name, bool name_walls, bool trim_behind, bool whole_cells) {
+                         const std::string& name, bool name_walls, bool trim_behind, bool whole_cells,
+                         bool along_curves, bool cells_together) {
   std::set<int> sources(faces.begin(), faces.end());
   // The target's faces as given.
   std::vector<TopoDS_Face> given;
@@ -1191,10 +1466,14 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     });
   };
   std::set<int> on_target_faces;
-  for (int f : sources) {
-    if (lies_on_target(f)) {
-      on_target_faces.insert(f);
+  {
+    TracedStep step("region: whether the faces lie on the target already");
+    for (int f : sources) {
+      if (lies_on_target(f)) {
+        on_target_faces.insert(f);
+      }
     }
+    step.done();
   }
   if (on_target_faces.size() == sources.size()) {
     std::vector<Shape::NamedFace> named;
@@ -1234,13 +1513,21 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
                      neighbours.end());
   }
   std::vector<int> wall_of; // the wall each neighbour lies on
+  // The body's faces that divide space whole: the replaced ones and the
+  // neighbours whose own continuation (or whole plane) is a wall.
+  std::set<int> dividing(sources);
+  std::optional<TracedStep> continuing;
+  continuing.emplace("region: the neighbours continued");
   for (int n : neighbours) {
     const TopoDS_Face& face = body.face(n);
     auto wall = std::find_if(walls.begin(), walls.end(),
                              [&](const Wall& w) { return lies_on(face, w.face); });
     if (wall == walls.end()) {
-      walls.push_back({extended(face, around), body.face_names(n)});
+      walls.push_back({extended(face, around, along_curves), body.face_names(n)});
       wall = walls.end() - 1;
+      dividing.insert(n);
+    } else if (face_plane(face)) {
+      dividing.insert(n);
     }
     wall_of.push_back(static_cast<int>(wall - walls.begin()));
     TopLoc_Location a;
@@ -1249,6 +1536,8 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       moves.emplace_back(n, wall->face);
     }
   }
+  continuing->done();
+  continuing.reset();
   // A face of the body itself as the target (GitHub mitcad/Mitcad#674,
   // mitcad#2538: the ends of ribs that stick out of a rounded wall onto the
   // rounding): the new faces lie on the target's continued surface, a copy
@@ -1359,7 +1648,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     if (cap) {
       maker.AddArgument(*cap);
     }
-    maker.SetRunParallel(false);
+    maker.SetRunParallel(cells_together);
     maker.SetNonDestructive(true);
     maker.SetAvoidInternalShapes(true);
     maker.SetIntersect(true);
@@ -1393,7 +1682,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     }
     return division;
   };
-  Division division = divide(false);
+  Division division = traced("region: space divided", [&] { return divide(false); });
   // The first division lost pieces (mitcad#4427: the line where a pad's side
   // meets the target missing between the pad's other side and the cone, the
   // two-pad frustum's top): pieces of the faces in no cell (less area than
@@ -1422,7 +1711,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       detail::shell_trace("region: the division lost pieces of the faces or of the target (faces " +
                           std::to_string(faces_area) + ", pieces " + std::to_string(pieces_area) +
                           " mm2); divided again with the target larger and a plane past it");
-      division = divide(true);
+      division = traced("region: space divided again", [&] { return divide(true); });
       // With MITCAD_SHELL_TRACE: whether the second division kept every
       // piece of the faces (mitcad#4427: the half ring's flat lost the half
       // of it beyond the wall's first part).
@@ -1503,6 +1792,65 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       throw std::runtime_error("the region the faces sweep does not lie wholly inside or wholly outside the body");
     }
   };
+  // The body's faces that took no part in the division, and what tells the
+  // side of the body's surface a point is on: made once for all the cells.
+  std::vector<std::pair<TopoDS_Face, Bnd_Box>> others;
+  std::unique_ptr<BRepClass3d_SolidClassifier> in_body;
+  if (cells_together) {
+    for (int i = 0; i < body.face_count(); ++i) {
+      if (dividing.count(i) == 0) {
+        others.emplace_back(body.face(i), box_of(body.face(i)));
+      }
+    }
+  }
+  // Which side of the body's surface a cell at the target lies on, by its
+  // share inside the body; false for one that passes through the body and
+  // does not count.
+  const auto placed = [&](Cell& cell) {
+    double share = 0.0;
+    if (whole_cells) {
+      const std::optional<double> inside = volume_inside(body, cell.solid, true);
+      require_whole(inside.has_value());
+      share = *inside / cell.volume;
+    } else {
+      std::optional<bool> whole;
+      if (cells_together) {
+        whole = traced("region: whether a cell lies on one side", [&] {
+          if (!in_body) {
+            in_body = std::make_unique<BRepClass3d_SolidClassifier>(body.occt());
+          }
+          return side_of_whole_cell(cell.solid, others, *in_body);
+        });
+      }
+      if (whole) {
+        share = *whole ? 1.0 : 0.0;
+      } else {
+        share = traced("region: a cell's share inside the body",
+                       [&] { return inside_share(body, cell.solid, cell.volume); });
+      }
+    }
+    cell.share = share;
+    if (share > kMixed && share < 1.0 - kMixed) {
+      // Through the body's surface elsewhere: the target lies past the
+      // body's other faces there.
+      if (!traced("region: a cell's side of the faces",
+                  [&] { return on_material_side(body, cell.solid, source_images); })) {
+        detail::shell_trace("region: a cell at the target passes through the body, share " + std::to_string(share) +
+                            ", " + box_text(cell.solid));
+        through = true;
+        return false;
+      }
+      cell.through = true;
+    }
+    cell.inside = cell.through || share >= 0.5;
+    if (detail::shell_tracing()) {
+      detail::shell_trace("region: a cell at the target of volume " + std::to_string(cell.volume) + ", share " +
+                          std::to_string(share) + ", " + std::to_string(cell.sources.size()) + " piece(s), " +
+                          box_text(cell.solid));
+    }
+    return true;
+  };
+  std::vector<Cell> waiting; // with cells_together, the cells at the target not placed yet
   for (TopExp_Explorer it(division.cells, TopAbs_SOLID); it.More(); it.Next()) {
     Cell cell;
     cell.solid = it.Current();
@@ -1574,38 +1922,48 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       cells.push_back(cell);
       continue;
     }
-    cell.volume = whole_cells ? precise_volume(cell.solid) : volume_of(cell.solid);
+    cell.volume = traced("region: a cell's volume",
+                         [&] { return whole_cells ? precise_volume(cell.solid) : volume_of(cell.solid); });
     if (!(cell.volume > 0.0)) {
       detail::shell_trace("region: a cell at the target has no volume, " + box_text(cell.solid));
       continue;
     }
-    double share = 0.0;
-    if (whole_cells) {
-      const std::optional<double> inside = volume_inside(body, cell.solid, true);
-      require_whole(inside.has_value());
-      share = *inside / cell.volume;
-    } else {
-      share = inside_share(body, cell.solid, cell.volume);
+    if (cells_together && !whole_cells) {
+      waiting.push_back(cell);
+    } else if (placed(cell)) {
+      cells.push_back(cell);
     }
-    cell.share = share;
-    if (share > kMixed && share < 1.0 - kMixed) {
-      // Through the body's surface elsewhere: the target lies past the
-      // body's other faces there.
-      if (!on_material_side(body, cell.solid, source_images)) {
-        detail::shell_trace("region: a cell at the target passes through the body, share " + std::to_string(share) +
-                            ", " + box_text(cell.solid));
-        through = true;
+  }
+  // The smaller cells first, and none whose pieces all have a cell already:
+  // a piece takes the smallest of its cells that lie wholly on one side of
+  // the body's surface (below), so a larger one can no longer be taken
+  // (mitcad#6822). The cells keep the division's order.
+  if (!waiting.empty()) {
+    std::vector<std::size_t> order(waiting.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) { return waiting[a].volume < waiting[b].volume; });
+    std::vector<bool> usable(waiting.size(), false);
+    std::set<int> settled; // the pieces that have a cell
+    for (const std::size_t c : order) {
+      Cell& cell = waiting[c];
+      if (std::all_of(cell.sources.begin(), cell.sources.end(), [&](int s) { return settled.count(s) > 0; })) {
+        if (detail::shell_tracing()) {
+          detail::shell_trace("region: a cell at the target of volume " + std::to_string(cell.volume) +
+                              " not placed, its piece(s) have smaller ones, " + box_text(cell.solid));
+        }
         continue;
       }
-      cell.through = true;
+      usable[c] = placed(cell);
+      if (usable[c] && !cell.through) {
+        settled.insert(cell.sources.begin(), cell.sources.end());
+      }
     }
-    cell.inside = cell.through || share >= 0.5;
-    if (detail::shell_tracing()) {
-      detail::shell_trace("region: a cell at the target of volume " + std::to_string(cell.volume) + ", share " +
-                          std::to_string(share) + ", " + std::to_string(cell.sources.size()) + " piece(s), " +
-                          box_text(cell.solid));
+    for (std::size_t c = 0; c < waiting.size(); ++c) {
+      if (usable[c]) {
+        cells.push_back(waiting[c]);
+      }
     }
-    cells.push_back(cell);
   }
   // A face piece between the target on both sides moves to the nearer
   // one: of two cells at a piece, the smaller; through the body only when
@@ -1706,11 +2064,30 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
                    cells[c].solid);
   }
   if (added.empty() && removed.empty()) {
-    throw std::runtime_error(through ? "the target passes beyond the other faces of the body"
-                                     : "the target does not meet the body where the faces are");
+    if (through) {
+      throw std::runtime_error("the target passes beyond the other faces of the body");
+    }
+    throw NoRegion("the target does not meet the body where the faces are");
+  }
+  if (cells_together) {
+    for (std::vector<ShapePtr>* side : {&added, &removed}) {
+      const std::size_t before = side->size();
+      *side = cells_face_to_face(*side);
+      if (before > 0) {
+        detail::shell_trace("region: " + std::to_string(before) + " cell(s) to " +
+                            (side == &added ? "add" : "remove") + " in " + std::to_string(side->size()) + " solid(s)");
+      }
+      for (const ShapePtr& cell : *side) {
+        trace_validity(std::string("the cells face to face to ") + (side == &added ? "add " : "remove ") +
+                           box_text(cell->occt()),
+                       cell->occt());
+      }
+    }
   }
 
-  ShapePtr result = moves.empty() ? std::make_shared<Shape>(body) : on_surfaces(body, moves);
+  ShapePtr result = traced("region: the body on the continued surfaces", [&] {
+    return moves.empty() ? std::make_shared<Shape>(body) : on_surfaces(body, moves);
+  });
   trace_validity("the body before the cells", result->occt());
   // The cells added and removed, the coincident faces merged after each
   // boolean (SimplifyResult). Where the merge breaks the body, the booleans
@@ -1727,12 +2104,12 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     const std::string how = merge ? "" : " without the merge";
     if (!added.empty()) {
       made = apply(BRepAlgoAPI_Fuse(), *made, added, "the body could not be joined with the region up to the target",
-                   merge);
+                   merge, cells_together);
       trace_validity("the body with the cells added" + how, made->occt());
     }
     if (!removed.empty()) {
       made = apply(BRepAlgoAPI_Cut(), *made, removed, "the body could not be joined with the region up to the target",
-                   merge);
+                   merge, cells_together);
       trace_validity("the body with the cells removed" + how, made->occt());
     }
     if (!merge) {
@@ -1749,10 +2126,14 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   {
     const ShapePtr start = result;
     result = with_cells(start, true);
-    if (check_finding(result->occt())) {
+    const auto valid = [](const ShapePtr& made) {
+      return traced("region: the result's check", [&] { return !check_finding(made->occt()); });
+    };
+    if (!valid(result)) {
       try {
-        const ShapePtr again = with_cells(start, false);
-        if (!check_finding(again->occt())) {
+        const ShapePtr again =
+            traced("region: the cells again without the merge", [&] { return with_cells(start, false); });
+        if (valid(again)) {
           result = again;
         }
       } catch (const Cancelled&) {
@@ -3706,6 +4087,17 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
   // it joins, as does the material far behind them, the cylinder between
   // the two (mitcad#5411: a far wall's foot rounding under its chamfer).
   std::set<Sides> other_sides;
+  // Each of those cells with its sides and what it is (below: a cell at the
+  // new place matched to the nearest of them).
+  enum class Kind { other, hollow, part };
+  struct OldCell {
+    Sides sides;
+    TopoDS_Shape solid;
+    Kind kind;
+  };
+  std::vector<OldCell> old_cells;
+  // The continued surfaces' cells must outlive `old_cells`' solids.
+  BOPAlgo_MakerVolume cells;
   {
     std::vector<TopoDS_Face> continued;
     for (const Sheet& sheet : moved) {
@@ -3714,7 +4106,6 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     for (const Sheet& wall : walls) {
       continued.push_back(wall.extended);
     }
-    BOPAlgo_MakerVolume cells;
     divide(cells, continued);
     for (TopExp_Explorer it(cells.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
       const std::optional<gp_Pnt> p = point_in(it.Current());
@@ -3727,20 +4118,24 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
           return classifier.State() == TopAbs_IN;
         });
       };
+      const Sides sides = sides_of(*p, old_sides);
+      Kind kind = Kind::other;
       if (within(hollows)) {
-        hollow_sides.insert(sides_of(*p, old_sides));
+        hollow_sides.insert(sides);
+        kind = Kind::hollow;
       } else if (within(parts)) {
-        part_sides.insert(sides_of(*p, old_sides));
+        part_sides.insert(sides);
+        kind = Kind::part;
       } else {
-        other_sides.insert(sides_of(*p, old_sides));
+        other_sides.insert(sides);
       }
+      old_cells.push_back({sides, it.Current(), kind});
     }
   }
   timed.ended("the cells of the continued surfaces told apart");
   // A hollow's or a part's sides that a cell in neither also has: a cell at
-  // the new place with them is that hollow or part only where it overlaps
-  // it (the region moved with its faces: a moved cell taken back by the
-  // motion, an offset one where it is), not where it lies away from it.
+  // the new place with them is that hollow or part by where it lies
+  // (`decide` below), not by its sides alone.
   std::set<Sides> shared_sides;
   for (const std::set<Sides>* of : {&hollow_sides, &part_sides}) {
     for (const Sides& sides : *of) {
@@ -3749,29 +4144,89 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       }
     }
   }
-  const auto overlaps = [&](const TopoDS_Shape& placed_cell, const std::vector<ShapePtr>& old) {
+  // Whether a cell at the new place with shared sides is the hollow or part
+  // (`kind`, the old regions of that kind `regions_of_kind`), and how that
+  // was told, for the trace. The cell is compared where the old cells are:
+  // a moved one taken back by the motion, an offset one where it is.
+  //
+  // - It is the region where it overlaps it (by more than kMixed of its
+  //   volume).
+  // - It is not where it overlaps a cell of the same sides in neither (the
+  //   material away from the moved faces, or space outside the body).
+  // - Where it overlaps neither, it lies wholly where the faces moved
+  //   through: it is what the old cell of its sides nearest to it (middle to
+  //   middle) is. On a reported plate (mitcad#5411) each pocket corner's
+  //   narrow flat face between a side wall and a rounding it runs smoothly
+  //   into leaves, between itself and the rounding's surface continued, a
+  //   sliver of pocket narrower than the offset; it has the sides of the
+  //   corner's material beyond the rounding too, and was left as material, so
+  //   the flat face was lost and the rounding carried on past its edge.
+  struct Decision {
+    bool region;
+    std::string how;
+  };
+  const auto middle_of = [](const TopoDS_Shape& solid) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(solid, props);
+    return props.CentreOfMass();
+  };
+  const auto decide = [&](const TopoDS_Shape& placed_cell, const Sides& sides, Kind kind,
+                          const std::vector<ShapePtr>& regions_of_kind) {
     TopoDS_Shape cell = placed_cell;
     if (how.motion) {
       BRepBuilderAPI_Transform back(placed_cell, how.motion->Inverted(), true);
       if (!back.IsDone()) {
-        return false;
+        return Decision{false, "it cannot be taken back by the motion"};
       }
       cell = back.Shape();
     }
     const double volume = volume_of(cell);
     if (!(volume > 0.0)) {
-      return false;
+      return Decision{false, "it has no volume"};
     }
-    double common = 0.0;
-    for (const ShapePtr& region : old) {
+    char text[240];
+    double in_region = 0.0;
+    for (const ShapePtr& region : regions_of_kind) {
       if (const std::optional<double> inside = volume_inside(*region, cell, false)) {
-        common += *inside;
+        in_region += *inside;
       }
-      if (common > kMixed * volume) {
-        return true;
+      if (in_region > kMixed * volume) {
+        std::snprintf(text, sizeof text, "overlapping it, %.6f of it in it", in_region / volume);
+        return Decision{true, text};
       }
     }
-    return false;
+    double in_other = 0.0;
+    for (const OldCell& old : old_cells) {
+      if (old.kind != Kind::other || old.sides != sides) {
+        continue;
+      }
+      if (const std::optional<double> inside = volume_inside(Shape(old.solid), cell, false)) {
+        in_other += *inside;
+      }
+      if (in_other > kMixed * volume) {
+        std::snprintf(text, sizeof text,
+                      "overlapping a region away from the moved faces, %.6f of it in that, %.6f in the region it "
+                      "would be",
+                      in_other / volume, in_region / volume);
+        return Decision{false, text};
+      }
+    }
+    const gp_Pnt middle = middle_of(cell);
+    double to_region = std::numeric_limits<double>::infinity();
+    double to_other = std::numeric_limits<double>::infinity();
+    for (const OldCell& old : old_cells) {
+      if (old.sides != sides || (old.kind != kind && old.kind != Kind::other)) {
+        continue;
+      }
+      const double distance = middle_of(old.solid).Distance(middle);
+      double& nearest = old.kind == kind ? to_region : to_other;
+      nearest = std::min(nearest, distance);
+    }
+    std::snprintf(text, sizeof text,
+                  "overlapping neither it nor a region away from the moved faces, its middle %.6f mm from the "
+                  "middle of a cell of it, %.6f mm from one away from the moved faces",
+                  to_region, to_other);
+    return Decision{to_region < to_other, text};
   };
   if (shell_tracing()) {
     for (const Sides& sides : hollow_sides) {
@@ -3819,8 +4274,20 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
     }
     const Sides sides = sides_of(*p, new_sides);
     const bool shared = shared_sides.count(sides) > 0;
-    const bool hollow = hollow_sides.count(sides) > 0 && (!shared || overlaps(it.Current(), hollows));
-    const bool part = !hollow && part_sides.count(sides) > 0 && (!shared || overlaps(it.Current(), parts));
+    // (How a cell of shared sides was told; traced with the cell.)
+    std::string told;
+    bool hollow = hollow_sides.count(sides) > 0;
+    if (hollow && shared) {
+      const Decision decision = decide(it.Current(), sides, Kind::hollow, hollows);
+      hollow = decision.region;
+      told = decision.how;
+    }
+    bool part = !hollow && part_sides.count(sides) > 0;
+    if (part && shared) {
+      const Decision decision = decide(it.Current(), sides, Kind::part, parts);
+      part = decision.region;
+      told = decision.how;
+    }
     if (hollow) {
       new_hollows.push_back(named_cell(it.Current(), moved_walls, &new_images));
     } else if (part) {
@@ -3831,18 +4298,16 @@ ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, c
       std::snprintf(text, sizeof text, "volume %.6f, a point in it (%.4f, %.4f, %.4f), ", volume_of(it.Current()),
                     p->X(), p->Y(), p->Z());
       shell_trace(std::string("region of moved faces: a region at the new place left: its sides are also those of "
-                              "a region away from the moved faces, and it does not overlap the region it would "
-                              "be, ") +
-                  text + "sides " + sides_text(sides) + ", " + box_text(it.Current()));
+                              "a region away from the moved faces, and it is not the region it would be (") +
+                  told + "), " + text + "sides " + sides_text(sides) + ", " + box_text(it.Current()));
     }
     if (shell_tracing() && (hollow || part)) {
       char text[160];
       std::snprintf(text, sizeof text, "volume %.6f, a point in it (%.4f, %.4f, %.4f), ", volume_of(it.Current()),
                     p->X(), p->Y(), p->Z());
       shell_trace(std::string("region of moved faces: a region at the new place, ") +
-                  (hollow ? "a hollow, cut" : "a part, joined") + std::string(shared ? " (overlapping it)" : "") +
-                  ", " + text + "sides " +
-                  sides_text(sides) + ", " + box_text(it.Current()));
+                  (hollow ? "a hollow, cut" : "a part, joined") + (shared ? " (" + told + ")" : std::string()) +
+                  ", " + text + "sides " + sides_text(sides) + ", " + box_text(it.Current()));
     }
   }
 

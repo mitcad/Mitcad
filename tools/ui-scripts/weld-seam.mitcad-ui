@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Weld along a tube's own seam (mitcad#6562; app/COMMANDS.md "Weld: a groove
+# along a part's seam"), the input script of tools/ui-weld-seam-test.sh, on
+# weld-seam.json saved as weld-seam.mitcad in the work folder: one body, a
+# tube open along its side by a slot 4 wide (F1.b0).
+#   1. Build > Weld, Type Fillet as it comes: the tube picked as the Part and
+#      again as the Other Part. A fillet refuses it.
+#   2. Type Groove with the same picks, Depth 3: the refusal goes and the
+#      weld is previewed. OK: Weld1 (F6), its bead (F6.b0) along the seam:
+#      17.19615242 mm2 by 100.
+#   3. Build > Welds: one groove weld, 100 mm long.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. One part twice: refused for a fillet.
+mark
+command build.weld
+wait-log '^Command Weld started' 30
+wait-idle 30
+click-pick 'body F1[.]b0/ at '
+wait-log '^Weld Part: 1 body [[]body F1[.]b0[]]' 20
+wait-idle 30
+mark
+click-pick 'body F1[.]b0/ at '
+wait-log '^Weld Other Part: 1 body [[]body F1[.]b0[]]' 20
+wait-log '^Panel Weld error: .*Weld the part to another part[.]' 30
+
+# --- 2. A groove takes it.
+qt-choice input_type 'Groove'
+wait-log '^Panel Weld input bevel1 at ' 30
+wait-idle 30
+mark
+type-in '^Panel Weld input size at ' '3'
+wait-log '^Preview Weld: ok' 60
+wait-idle 30
+screenshot-view '${MITCAD_TEST_WORK}/weld-seam.png'
+mark
+button '^OK$'
+wait-log '^Added weld [(]Groove[)]' 60
+wait-idle 60
+capture bead 'New body \S+ [(]F6[.]b0[)]: volume ([0-9.]+) mm3' 30
+expect-near ${bead} 1719.6152 1e-6 0.01
+
+# --- 3. The Welds list.
+mark
+command build.welds
+focus-dialog '^Welds$'
+wait-log '^Welds row: Weld1: Groove, Solid, 3[.]0 mm, 1 weld[(]s[)], 100[.]0 mm, ' 30
+expect-log '^Welds list: 1 weld[(]s[)]$'
+key Escape
+expect-dialog-gone '^Welds$'
+focus-main
+wait-idle 30
+expect-never 'Recompute failed|TestDriver: FAIL'

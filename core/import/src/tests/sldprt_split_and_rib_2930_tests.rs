@@ -21,9 +21,9 @@ where
 /// history, its inputs read; a face the replay does not have is said.
 #[test]
 fn a_split_face_whose_faces_are_named_needs_no_history() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),

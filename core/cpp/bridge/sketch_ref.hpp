@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/sketch_ref.rs.
+// C++ half of core/ffi-kernel/src/kernel/sketch_ref.rs.
 
 #include <array>
 #include <cstddef>

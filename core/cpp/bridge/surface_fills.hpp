@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_fills.rs. The curve type is the
+// C++ half of core/ffi-kernel/src/kernel/surface_fills.rs. The curve type is the
 // one its bridge generates.
 
 #include <cstdint>

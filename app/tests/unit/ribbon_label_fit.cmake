@@ -32,3 +32,5 @@ if(Python3_Interpreter_FOUND)
   add_dependencies(test_app mitcad_command_labels)
   target_compile_definitions(test_app PRIVATE MITCAD_TEST_COMMAND_LABELS="${mitcad_command_labels}")
 endif()
+target_compile_definitions(test_app PRIVATE
+  MITCAD_TEST_LANGUAGES_LIST="${CMAKE_CURRENT_SOURCE_DIR}/translations/languages.txt")

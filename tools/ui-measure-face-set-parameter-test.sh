@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/InspectCommands.cpp app/commands/MeasuredParameterCommand.cpp
 # check-all sources: app/framework/CommandSession.cpp core/model/src/features/measured_parameter.rs
-# check-all sources: core/model/src/features/measured_parameter/boundary.rs core/model/src/sheet/flat.rs
-# check-all sources: core/cpp/bridge/face_set.cpp core/ffi/src/kernel/face_set.rs
+# check-all sources: core/model-leaves/src/features/measured_parameter/boundary.rs core/model/src/sheet/flat.rs
+# check-all sources: core/cpp/bridge/face_set.cpp core/ffi-kernel/src/kernel/face_set.rs
 # check-all sources: tools/ui-scripts/measure-face-set-parameter.mitcad-ui tools/ui-scripts/measure-face-set.json
 # Make Parameter… on Measure's Flat Pattern and face set rows (mitcad#5629,
 # GitHub mitcad/Mitcad#1772) through the real UI: the input script

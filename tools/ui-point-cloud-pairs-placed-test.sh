@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/PointCloudTools.cpp app/commands/MeshShapeCommands.cpp
 # check-all sources: app/commands/SketchNormal.cpp app/commands/SketchNormal.hpp app/OcctViewer.cpp
-# check-all sources: core/model/src/document/point_cloud_tools.rs core/model/src/features/mesh_shape_tools.rs
+# check-all sources: core/model-commands/src/document/point_cloud_tools.rs core/model/src/features/mesh_shape_tools.rs
 # check-all sources: tools/ui-scripts/point-cloud-pairs-placed.mitcad-ui tools/ui-scripts/point-cloud-pairs-placed.json tools/cli
 # Point pairs on bodies of a placed component (mitcad#2566) through the
 # real UI, the shared input script

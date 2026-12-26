@@ -51,6 +51,7 @@
 #include "../browser/DocumentHost.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
+#include "../framework/UndoSteps.hpp"
 #include "DraftBackground.hpp"
 #include "DraftCommandLine.hpp"
 #include "DraftingCanvas.hpp"
@@ -185,12 +186,16 @@ void DrawingWorkspace::startModelSpaceView() {
   if (!isOpen() || m_cutSheet) {
     return;
   }
-  if (!m_draftLine->runningCommand().isEmpty()) {
-    m_draftLine->cancel();
-  }
-  qDebug().noquote() << QStringLiteral("Drafting command from the toolbar: %1").arg(plotCommandName(true));
-  m_draftLine->giveText(plotCommandName(true));
-  m_draftLine->field()->setFocus(Qt::OtherFocusReason);
+  // An open drawing sketch is finished first (mitcad#6819): the frame's
+  // corners are clicked on the sheet.
+  afterOpenSketch(plotCommandName(true), [this] {
+    if (!m_draftLine->runningCommand().isEmpty()) {
+      m_draftLine->cancel();
+    }
+    qDebug().noquote() << QStringLiteral("Drafting command from the toolbar: %1").arg(plotCommandName(true));
+    m_draftLine->giveText(plotCommandName(true));
+    m_draftLine->field()->setFocus(Qt::OtherFocusReason);
+  });
 }
 
 bool DrawingWorkspace::plotTakes(const QJsonObject& input) const {
@@ -776,7 +781,7 @@ bool DrawingWorkspace::takeBackAddedSheet() {
     return false;
   }
   QJsonObject result;
-  const bool undone = m_host.runModelCommand(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("undo")}}, &result);
+  const bool undone = m_host.runModelCommand(UndoSteps::dropCommand(), &result);
   qDebug().noquote() << QStringLiteral("Drawing plot to sheet: new sheet %1 %2")
                             .arg(sheet + 1)
                             .arg(undone ? QStringLiteral("taken back") : QStringLiteral("not taken back"));

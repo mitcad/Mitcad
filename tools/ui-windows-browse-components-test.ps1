@@ -165,6 +165,11 @@ Ui-Step 'Update (Alt+U)'                 { Ui-Key 'alt+u' }
 Ui-ExpectNew "Library fetched: library Test blocks (test-blocks) from $blocks" "the block's library fetched" 30
 Ui-ExpectNew "Library fetched: library Test plates (test-plates) from $plates" "the plate's library fetched" 30
 Ui-ExpectNew 'Library fetch of 2 source(s): 0 failed' 'no failures' 30
+Ui-ExpectNew 'Library browser update report: ' "Update's report" 30
+Ui-ExpectNew 'report: Updated: Test blocks ' 'the libraries got named'
+Ui-FocusDialog '^Update$'
+Ui-Step 'close the report (Return)'      { Ui-Key 'Return' }
+Ui-FocusDialog '^Insert from Library$'
 
 Write-Host '--- 3. One view: both components, Insert'
 Ui-ExpectNew "Library search '': 2 components, 0 hidden by the licence" "both libraries' components in one view"
@@ -177,6 +182,8 @@ Ui-Mark
 Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
 Ui-FocusMain
 Ui-ExpectNew 'Part picker chose test-plates/boss-plate' 'chosen in the window'
+Ui-ExpectNew 'Command Place Component started' 'Place Component opens (mitcad#6923)'
+Ui-Step 'place it at the origin (Enter)' { Ui-Key 'Return' }
 Ui-ExpectNew 'Inserted component Boss plate (linked) from test-plates ' 'Boss plate inserted'
 
 Write-Host '--- 4. Favorites in the group tree, and the other commands'

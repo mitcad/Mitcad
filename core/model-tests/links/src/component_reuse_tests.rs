@@ -784,3 +784,28 @@ fn a_reused_component_is_grounded_as_the_first_of_an_empty_subassembly() {
             .grounded
     );
 }
+
+/// A part inserted from the library with options is made by a derived part
+/// of the timeline; placed again in the same values no feature says when,
+/// and the timeline has an entry of it (mitcad#6671).
+#[test]
+fn a_reused_component_placed_again_has_a_timeline_entry() {
+    let mut doc = shelf();
+    let first = insert(&mut doc, json!({"Width": "80 mm"}));
+    let timeline = query(&doc, json!({"query": "timeline"}));
+    assert!(timeline.get("entries").is_none(), "{timeline}");
+    let again = insert(&mut doc, json!({"Width": "80 mm"}));
+    assert_eq!(component(&again), component(&first));
+    let features = doc.features().count();
+    let name = doc.assembly().occurrence_name(occurrence(&again));
+    assert_eq!(
+        query(&doc, json!({"query": "timeline"}))["entries"],
+        json!([{"occurrence": occurrence(&again), "kind": "insert_from_library",
+                "name": name, "component": component(&first), "parent": "C0",
+                "position": features, "before_marker": true}])
+    );
+    // Undone with the placement.
+    doc.undo().unwrap();
+    let timeline = query(&doc, json!({"query": "timeline"}));
+    assert!(timeline.get("entries").is_none(), "{timeline}");
+}

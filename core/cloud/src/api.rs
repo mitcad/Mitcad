@@ -18,7 +18,7 @@ use crate::events;
 use crate::http::Service;
 use crate::session;
 use crate::types::{ResourceKind, Role};
-use crate::workcopy::{self, Choice, Origin, WorkingCopy};
+use crate::workcopy::{self, Choice, Origin, Uploaded, WorkingCopy};
 use crate::{auth, rights};
 
 pub(crate) fn text<'a>(command: &'a Value, name: &str) -> Result<&'a str> {
@@ -78,6 +78,7 @@ pub fn run(json: &str, control: Option<&Control>) -> String {
     let session = if optional(&command, "cmd") == Some("feedback_policy")
         && flag(&command, "without_account")
         || optional(&command, "cmd").is_some_and(leaves_rotated)
+        || flag(&command, "leave_session")
     {
         Value::Null
     } else {
@@ -115,7 +116,9 @@ pub fn run(json: &str, control: Option<&Control>) -> String {
 /// The commands without the network that the application runs in between
 /// and whose answer's `session` it does not read (mitcad#1959): a refresh
 /// token rotated meanwhile (a live events' thread reconnecting) waits for
-/// the next command that hands it over.
+/// the next command that hands it over. Any other command does the same
+/// with `leave_session` (a closed window's `lock_release`, whose answer
+/// nobody keeps, mitcad#6469).
 fn leaves_rotated(command: &str) -> bool {
     matches!(
         command,
@@ -207,7 +210,18 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         "project_tree" => Ok(workcopy::tree_json(&copy_of(command)?)),
         "save" => {
             let mut copy = copy_of(command)?;
-            let saved = copy.save(&strings(command, "paths"))?;
+            let paths = strings(command, "paths");
+            // What the design's file was as the window wrote over it
+            // (mitcad#6895).
+            let saved = match (command.get("from").and_then(Value::as_str), &paths[..]) {
+                (None, _) => copy.save(&paths)?,
+                (Some(from), [path]) => copy.save_over(path, from)?,
+                (Some(_), _) => {
+                    return Err(CloudError::invalid(
+                        "from tells what one file was: give one path with it",
+                    ));
+                }
+            };
             // A chat conversation saved in a design file of the folder,
             // kept in a copy outside the project (mitcad#3620).
             let mut answer =
@@ -238,8 +252,11 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
                     )
                 })?;
             let path = text(command, "path")?.to_owned();
-            let resolved =
-                session::with_api(&copy.service()?, |api| copy.resolve(api, &path, choice))?;
+            // How many saves the user was asked about (mitcad#6838).
+            let asked = command.get("saves").and_then(Value::as_u64);
+            let resolved = session::with_api(&copy.service()?, |api| {
+                copy.resolve(api, &path, choice, asked)
+            })?;
             Ok(json!({"resolved": resolved, "status": workcopy::status_json(&copy)}))
         }
         "lock" | "lock_acquire" | "lock_release" | "lock_request" | "lock_answer"
@@ -289,7 +306,7 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         "link_handoff" => crate::link::command(name, command, control),
         // Tutorial courses of MitCad Cloud (mitcad#2401).
         "tutorial_courses" | "tutorial_course_install" | "tutorial_courses_update" => {
-            crate::tutorial::command(name, command)
+            crate::tutorial::command(name, command, control)
         }
         // The Community library: the tree, the catalogue, review states,
         // versions sent and fetched (mitcad#2776).
@@ -393,10 +410,7 @@ fn open(command: &Value, control: Option<&Control>) -> Result<Value> {
     })?;
     let pulled = session::with_api(&service, |api| copy.pull(api, control))?;
     // A lone file's entry before its first download has no version.
-    copy.state
-        .files
-        .retain(|_, entry| entry.version_id.is_some());
-    copy.save_state()?;
+    copy.drop_files_without_version()?;
     Ok(
         json!({"root": copy.root.to_string_lossy(), "pulled": pulled,
               "status": workcopy::status_json(&copy)}),
@@ -501,6 +515,8 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
             "the folder for the new project is not empty",
         ));
     }
+    // Move with all saved history: read here, before anything is made.
+    let mut history = None;
     if let Some(source) = &source {
         if !source.join(mitcad_model::file::PROJECT_MARKER).is_file() {
             return Err(CloudError::invalid(
@@ -519,11 +535,16 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
                 "the project has no designs to move: only designs go to MitCad Cloud",
             ));
         }
-        // A saved version that holds a chat conversation (mitcad#3289) is
-        // refused before anything is made in MitCad Cloud.
-        if part.is_none() && optional(command, "history") == Some("all") {
-            let history = workcopy::local_history(source, &workcopy::scan(source))?;
-            workcopy::refuse_conversations(&history)?;
+        // A saved version that holds a chat conversation (mitcad#3289) or
+        // lacks data its design refers to is refused before anything is
+        // made in MitCad Cloud, a part's too (mitcad#6461).
+        if optional(command, "history") == Some("all") {
+            let saved = match &part {
+                Some(part) => workcopy::part_history(source, part)?,
+                None => workcopy::local_history(source, &workcopy::scan(source))?,
+            };
+            workcopy::refuse_conversations(&saved)?;
+            history = Some(saved);
         }
     }
     let (project, space) = session::with_api(&service, |api| {
@@ -570,21 +591,6 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
     if let Some(text) = &project_instructions {
         workcopy::write_project_instructions(&dir, text)?;
     }
-    // Move with all saved history: every saved version, oldest first,
-    // before the folder's own state is queued (equal content is no save).
-    let mut history_versions = 0;
-    if let Some(source) = &source
-        && optional(command, "history") == Some("all")
-    {
-        let history = match &part {
-            Some(part) => workcopy::part_history(source, part, &workcopy::scan(&dir))?,
-            None => workcopy::local_history(source, &workcopy::scan(&dir))?,
-        };
-        let client = client_name(command);
-        history_versions = session::with_api(&service, |api| {
-            copy.upload_history(api, &history, control, &client)
-        })?;
-    }
     let paths = if upload_existing {
         workcopy::scan(&dir)
     } else {
@@ -594,14 +600,42 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
     // files they came from keep their saved conversations. A folder made a
     // project (`upload_existing`): its designs keep theirs in copies
     // outside the project (mitcad#3620).
-    let (queued, kept) = if source.is_some() || design.is_some() {
+    let (mut queued, kept) = if source.is_some() || design.is_some() {
         (copy.save_copies(&paths)?, Vec::new())
     } else {
         let saved = copy.save(&paths)?;
         (saved.queued, saved.kept)
     };
     let client = client_name(command);
-    let uploaded = session::with_api(&service, |api| copy.upload(api, control, &client))?;
+    // Move with all saved history: every saved version, oldest first, before
+    // the folder's own files, which wait already: an interrupted move goes on
+    // at the next upload (mitcad#6491).
+    let mut history_versions = 0;
+    let mut uploaded = Uploaded::default();
+    let mut stopped = None;
+    if let (Some(source), Some(history)) = (&source, &history) {
+        copy.begin_history(source, part.as_deref(), history)?;
+        stopped = session::with_api(&service, |api| {
+            copy.upload_history(api, history, control, &client)
+        })
+        .err();
+        history_versions = copy.state.history.as_ref().map_or(0, |h| h.stored);
+        // Files whose newest saved version is what the folder holds are done.
+        queued.retain(|path| copy.state.queue.iter().any(|w| w.path == *path));
+    }
+    if stopped.is_none() {
+        match session::with_api(&service, |api| copy.upload(api, control, &client)) {
+            Ok(sent) => uploaded = sent,
+            Err(error) => stopped = Some(error),
+        }
+    }
+    // The project is made: a move that stopped is no failure, its working
+    // copy holds what waits.
+    match stopped {
+        Some(error) if source.is_some() => uploaded.stopped = Some(error),
+        Some(error) => return Err(error),
+        None => {}
+    }
     let mut answer = json!({"root": copy.root.to_string_lossy(), "project": project,
                             "queued": queued, "history_versions": history_versions,
                             "uploaded": uploaded, "status": workcopy::status_json(&copy)});

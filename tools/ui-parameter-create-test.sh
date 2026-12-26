@@ -154,7 +154,7 @@ ui_expect_new "Add User Parameter width refused: width exists already" "a taken 
 ui_mark
 ui_step "name 1x"                        ui_type_text "1x"
 ui_key Return
-ui_expect_new "Add User Parameter 1x refused: 1x is not a valid name" "an invalid name is refused"
+ui_expect_new "Add User Parameter 1x refused: 1x is not a parameter name: a name starts with a letter" "an invalid name is refused"
 ui_mark
 ui_step "Cancel (Esc)"                   ui_key Escape
 ui_expect_new "Add User Parameter cancelled for dimension gap: gap2" "cancelled, gap2 still in the field"

@@ -63,7 +63,8 @@ struct CloudNewProject {
 std::optional<CloudNewProject> askCloudNewProject(QWidget* parent, const QString& service);
 
 // A5: the choice for a held upload (`waiting`, an entry of the status's
-// "waiting"): "keep_mine", "take_theirs", "save_copy" or "keep_local".
+// "waiting"): "keep_mine", "take_theirs", "save_copy" or "keep_local"
+// (CloudChoice.hpp says which are offered).
 std::optional<QString> askCloudChoice(QWidget* parent, const QJsonObject& waiting);
 
 // A11: who has access to `path` of the working copy at `root` ("" the

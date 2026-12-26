@@ -84,9 +84,9 @@ fn appearance_data(point: [f64; 3]) -> Value {
 #[test]
 fn appearances_and_materials_come_in_on_bodies_and_faces() {
     let (items, geometry) = block_history(Vec::new());
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     // A face of the block, as the stored design has it.
     let mut reference = Document::new(kernel());
@@ -144,9 +144,9 @@ fn appearances_and_materials_come_in_on_bodies_and_faces() {
 /// given, stays shown.
 #[test]
 fn a_body_the_file_hides_comes_in_hidden() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let replay = |light_bulb: Option<bool>| {
         let (items, geometry) = block_history(Vec::new());
@@ -183,9 +183,9 @@ fn a_body_the_file_hides_comes_in_hidden() {
 /// joins the stored body of that source.
 #[test]
 fn a_body_named_by_its_source_gets_its_appearance() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let (items, geometry) = block_history(Vec::new());
     let mut data = appearance_data([0.0; 3]);
@@ -217,9 +217,9 @@ fn a_body_named_by_its_source_gets_its_appearance() {
 /// does (`appearances::apply`).
 #[test]
 fn a_stored_body_of_two_lumps_gets_its_appearance_on_both() {
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     // Two blocks, one body each.
     let mut doc = Document::new(kernel);
@@ -284,9 +284,9 @@ fn a_stored_body_of_two_lumps_gets_its_appearance_on_both() {
 
     // A stored body whose source only begins like the record's is another
     // one: not joined, and counted as a stored body no record names.
-    let mut other = Document::new(TestKernel {
+    let mut other = Document::new(MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     import_design(
         &mut other,
@@ -320,9 +320,9 @@ fn a_stored_body_of_two_lumps_gets_its_appearance_on_both() {
 /// leaves the body's own name and no folder.
 #[test]
 fn a_body_comes_in_with_the_files_name_and_in_its_body_folder() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let replay = |name: Option<&str>, folder: Option<&str>| {
         let (items, geometry) = block_history(Vec::new());
@@ -383,9 +383,9 @@ fn a_body_comes_in_with_the_files_name_and_in_its_body_folder() {
 #[test]
 fn a_body_the_file_took_out_of_the_design_comes_in_hidden() {
     let replay = |removed: Option<bool>| {
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             face_listing: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         import_design(
             &mut doc,
@@ -432,9 +432,9 @@ fn a_body_the_file_took_out_of_the_design_comes_in_hidden() {
 /// source), such a solid is only listed.
 #[test]
 fn a_stored_solid_no_body_record_names_is_hidden() {
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     // Two blocks, one body each.
     let mut doc = Document::new(kernel);

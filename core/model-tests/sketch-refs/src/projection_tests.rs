@@ -1079,3 +1079,65 @@ fn a_projection_after_an_earlier_feature_reads_the_body_as_it_left_it() {
     let file: Value = serde_json::from_str(&saved).unwrap();
     assert!(file.to_string().contains("\"after\":\"F2\""), "{saved}");
 }
+
+// Regions of the same key in two sketches (mitcad#6467).
+
+/// A sketch F4 on XY with the curves of F3 as its own, whose region so has
+/// the key of F3's, and an extrude of it (F5): the shared key.
+fn a_second_sketch_with_the_same_key(d: &mut Document<MockKernel>) -> String {
+    let entities = query(d, json!({"query": "feature", "uid": "F3"}))["def"]["entities"].clone();
+    command(
+        d,
+        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": entities}}),
+    );
+    let key = sketch(d, "F4")["regions"][0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(sketch(d, "F3")["regions"][0]["key"], key);
+    let added = command(
+        d,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+               "profiles": [{"sketch": "F4", "region": key}],
+               "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}}),
+    );
+    assert_eq!(added["uid"], "F5");
+    key
+}
+
+#[test]
+fn the_stale_clean_up_does_not_keep_curves_for_another_sketchs_region() {
+    let mut d = with_an_old_outline(json!([]), json!([]));
+    narrow(&mut d);
+    a_second_sketch_with_the_same_key(&mut d);
+    let cleaned = command(
+        &mut d,
+        json!({"cmd": "sketch.clean_up_stale_projections", "sketch": "F3"}),
+    );
+    assert_eq!(cleaned["stale"]["kept"], json!([]), "{cleaned}");
+    assert_eq!(
+        cleaned["stale"]["removed"],
+        json!(["c3", "c5", "c7", "c8"]),
+        "{cleaned}"
+    );
+    assert!(
+        !cleaned["warnings"].to_string().contains("uses the region"),
+        "{cleaned}"
+    );
+}
+
+#[test]
+fn the_clean_up_does_not_warn_of_a_feature_of_another_sketchs_region() {
+    let mut d = with_two_sources();
+    let key = a_second_sketch_with_the_same_key(&mut d);
+    let cleaned = command(
+        &mut d,
+        json!({"cmd": "sketch.clean_up_projections", "sketch": "F3"}),
+    );
+    // The region's name did change.
+    assert_ne!(sketch(&d, "F3")["regions"][0]["key"], key);
+    assert!(
+        !cleaned["warnings"].to_string().contains("uses the region"),
+        "{cleaned}"
+    );
+}

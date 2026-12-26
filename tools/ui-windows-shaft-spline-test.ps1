@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli tools/ui-scripts/shaft-spline.mitcad-ui tools/ui-scripts/shaft-spline.json
+# check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model-leaves/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli tools/ui-scripts/shaft-spline.mitcad-ui tools/ui-scripts/shaft-spline.json
 # Shaft Spline (mitcad#2646) in the build VM, as tools/ui-shaft-spline-test.sh on Linux: the
 # shared steps tools/ui-scripts/shaft-spline.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/shaft-spline.json). A shaft's side picked: Teeth filled from its diameter, a close fit, the spline added;

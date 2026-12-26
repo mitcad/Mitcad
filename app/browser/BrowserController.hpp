@@ -2,8 +2,10 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include <QByteArray>
+#include <QColor>
 #include <QObject>
 #include <QPoint>
 #include <QHash>
@@ -19,10 +21,12 @@
 #include "ActivationFollow.hpp"
 #include "BindingList.hpp"
 #include "BrowserPanel.hpp"
+#include "DesignFolds.hpp"
 #include "DocumentSnapshot.hpp"
 #include "EyeSwipe.hpp"
 #include "FindInDesign.hpp"
 #include "MountCard.hpp"
+#include "../framework/UndoSteps.hpp"
 #include "../print/MaterialsDialog.hpp"
 #include "../print/OwnSettingsDialog.hpp"
 #include "../print/ProfilesDialog.hpp"
@@ -118,8 +122,11 @@ public:
   void setShownExplodeView(const QString& name);
   // A design was opened (mitcad#426), before its refresh: the browser is
   // rebuilt with the rows' default states, folded when they would not fit
-  // (BrowserPanel::designOpened).
-  void designOpened();
+  // (BrowserPanel::designOpened), or with the folds kept for it, the
+  // timeline's groups too (mitcad#6572).
+  void designOpened(const DesignFolds& folds = {});
+  // The shown design's folds to keep; nullopt before its rows were built.
+  std::optional<DesignFolds> designFolds() const;
   // Component activation action (mitcad#3417, Preferences > Assembly): an
   // activation of `component` from the row or pick in `occurrence` (its
   // occurrence path, "" for the root or none known) is about to run; an
@@ -141,14 +148,21 @@ public:
   void showSelection(const Selection& items);
   // Closes an open rename editor; false when none was open.
   bool cancelEditing();
-  // Change Parameters.
-  void openParameters();
+  // Change Parameters. Without `activate` the keyboard stays where it is
+  // (the table opened with the design's tab, mitcad#6691).
+  void openParameters(bool activate = true);
   // Its window once opened, else null (mitcad#564: back to the edit when
   // it closes).
   ParametersDialog* parametersDialog() const;
-  // The design's name as its window's design cue shows it (mitcad#5185):
-  // the Parameters window's title names it, now and when opened later.
-  void setDesignName(const QString& design);
+  bool parametersOpen() const;
+  // The design's windows hidden with its tab or shown again (mitcad#6691,
+  // MainWindow::setPageWindowsShown): what changed meanwhile is read once
+  // they are shown.
+  void setWindowsHidden(bool hidden);
+  // The design's name, tag and Tab Color override (invalid for none) as its
+  // window's design cue shows them (mitcad#5185, mitcad#6769): the
+  // Parameters window shows them in a row, now and when opened later.
+  void setDesignCue(const QString& design, int tag, const QColor& override);
   // Configurations (mitcad#807): the configuration table's window
   // (Options, Rows, Rules); the window follows the model.
   void openConfigurations();
@@ -593,9 +607,10 @@ private:
   void moveOccurrencesToFolder(const QStringList& paths, const QString& folder, bool renameNext = false);
   void moveBodiesToFolder(const QString& component, const QString& at, const QStringList& bodies,
                           const QString& folder, bool renameNext = false);
-  // Ungroup on a folder's row: everything in it out of it, nothing
-  // deleted; one undo step `Ungroup Frame`, logged "Ungrouped Frame".
-  void ungroupFolder(const BrowserNode& folder);
+  // Dissolve Folder on a folder's row: everything in it out of it, nothing
+  // deleted; one undo step `Dissolve Folder Frame`, logged "Dissolved
+  // folder Frame".
+  void dissolveFolder(const BrowserNode& folder);
   // A selection set's row (mitcad#2192): Select picks every member, as a
   // click on the row does; Add Selection and Replace with Selection change
   // its members to the selection's (one undo step, logged "Selection set
@@ -758,6 +773,9 @@ private:
   // the session (`set_assembly_pose`), from its row's marker or its menu;
   // logged "Assembly Pose on Arm:1" ("off"). No undo step.
   void toggleAssemblyPose(const BrowserNode& node);
+  // A click on the Flat or Bent of a bent board's row: the board switched
+  // to its other shape (commands/BoardSwitchCommands.hpp).
+  void switchBoardShape(const BrowserNode& node);
   // Hide/Show (mitcad#2356): what a light bulb shows or hides, the body
   // (uid), the occurrence (path) or the sketch or construction feature
   // (uid), with its name, its light bulb and its Show When condition.
@@ -905,7 +923,19 @@ private:
   void capturePositionAgain(const BrowserNode& node);
   void featuresClicked(const QStringList& uids);
   void reorder(const QString& uid, int index);
+  // The marker to a place among the timeline's items
+  // (DocumentSnapshot::timelinePlace), the model command of it, and the
+  // log line of where it is: "Marker at 2 of 5" and, where entries of made
+  // and copied components lie (mitcad#6671), ", after 1 of 2 entries
+  // there".
   void setMarker(int position);
+  // A playback button's: setMarker, then the marker in view (mitcad#6609).
+  void playMarker(int position);
+  bool runSetMarker(int place);
+  void logMarker(int place) const;
+  // The menu of such an entry: the marker rolled to right after it, and
+  // its occurrence found in the Browser.
+  void entryMenu(const QString& uid, const QPoint& at);
   void markerDragFinished(int position);
   void newComponent(const BrowserNode& node);
   // Hybrid assemblies (mitcad#171): the question before a component is made
@@ -994,6 +1024,8 @@ private:
   // flexible occurrence of it moves in its parent (mitcad#1793).
   bool hasOwnJoints(const QString& component) const;
   int undoDepth() const;
+  // The undo steps made since the depth was `start` (mitcad#6469).
+  UndoSteps undoSteps(int start);
 
   DocumentHost& m_host;
   QWidget* m_window;
@@ -1002,8 +1034,15 @@ private:
   QToolButton* m_failures = nullptr;
   QToolButton* m_warnings = nullptr;
   bool m_compactBadges = false;
+  // The windows below that are shown read the design again.
+  void refreshOpenWindows();
+  bool m_windowsHidden = false; // with the design's tab (mitcad#6691)
+  bool m_refreshMissed = false; // a refresh came while they were
   QPointer<ParametersDialog> m_parameters;
-  QString m_designName; // mitcad#5185: the Parameters window's title
+  // The Parameters window's design row (mitcad#5185, mitcad#6769).
+  QString m_designName;
+  int m_designTag = -1;
+  QColor m_designTagOverride;
   QPointer<ConfigurationsDialog> m_configurations; // mitcad#807
   ConfigurationBar* m_configurationBar = nullptr;   // mitcad#807
   FavoriteParametersCard* m_favoriteParameters = nullptr; // mitcad#2203

@@ -22,9 +22,10 @@
 // (unless another MitCad of the same settings does already). It takes one
 // link per connection, of at most kMaxForwardedBytes, answers "ok" or
 // "refused" and closes it; nothing but the link's text is read. Every link,
-// from any of the three ways, waits until the window is ready and no
-// dialog is open, then goes to the handler one at a time, where the core's
-// strict parser reads it before anything else happens.
+// from any of the three ways, waits until the window is ready, no dialog
+// is open and no design is opening (mitcad#6763), then goes to the handler
+// one at a time, where the core's strict parser reads it before anything
+// else happens.
 //
 // Logs (for the UI tests; the links' ids only in the log): "Links:
 // listening for the links of later starts", "Links: another MitCad takes
@@ -65,10 +66,16 @@ public:
   // false when not listening (the reason logged).
   bool listen();
 
-  // A link to open; it waits for the handler and for no dialog to be open.
+  // A link to open; it waits for the handler, for no dialog to be open and
+  // for no design to be opening (setBusy).
   void deliver(const QString& link, Source source);
   // The window is ready: what waits is delivered, and what comes later.
   void setHandler(std::function<void(const QString& link, Source source)> handler);
+  // Whether the next link must wait now, as FileOpenFilter::setBusy.
+  void setBusy(std::function<bool()> busy);
+  // A link has not gone to the handler yet: a file the system sent after it
+  // waits for it.
+  bool waiting() const { return !m_pending.isEmpty(); }
 
   // The one receiver of the application (tests deliver links through it).
   static LinkReceiver* instance();
@@ -85,6 +92,7 @@ private:
 
   QLocalServer* m_server = nullptr;
   std::function<void(const QString&, Source)> m_handler;
+  std::function<bool()> m_busy;
   QVector<Pending> m_pending;
   bool m_scheduled = false;
 };

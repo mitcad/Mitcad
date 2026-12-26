@@ -334,6 +334,25 @@ void setSketchStepsPlace(SketchStepsPlace place) {
   }
 }
 
+// The Timeline strip dragged out by its edge (mitcad#6989).
+namespace {
+const char* const kTimelineDragOutSetting = "floating/timelineDragOut";
+} // namespace
+
+bool timelineDragOut() { return QSettings().value(QLatin1String(kTimelineDragOutSetting), true).toBool(); }
+
+void setTimelineDragOut(bool on) {
+  const QString key = QLatin1String(kTimelineDragOutSetting);
+  if (QSettings().contains(key) && timelineDragOut() == on) {
+    return;
+  }
+  const bool changed = timelineDragOut() != on;
+  QSettings().setValue(key, on);
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().timelineDragOutChanged();
+  }
+}
+
 BrowserPreferencesNotifier& BrowserPreferencesNotifier::instance() {
   static BrowserPreferencesNotifier notifier;
   return notifier;

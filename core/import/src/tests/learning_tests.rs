@@ -11,7 +11,7 @@ fn the_learning_dump_keeps_what_the_history_chose() {
         two_rectangles(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..1].to_vec()),
@@ -36,7 +36,7 @@ fn the_learning_dump_keeps_what_the_history_chose() {
         }),
         ..Options::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);
     assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
     let settled = std::fs::read_dir(dir.join("settled"))
@@ -85,7 +85,7 @@ fn the_learning_dump_captures_the_dressup_matcher_result() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items.clone()),
@@ -103,9 +103,9 @@ fn the_learning_dump_captures_the_dressup_matcher_result() {
         }]}]}}),
     );
     let dir = mitcad_model::testing::unique_temp_path("learn-edges");
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(
         &mut doc,
@@ -160,9 +160,9 @@ fn the_learning_dump_keeps_a_failed_dressup_without_history_or_candidates() {
         }]}]}}),
     ];
     let dir = mitcad_model::testing::unique_temp_path("learn-failed-edges");
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(
         &mut doc,

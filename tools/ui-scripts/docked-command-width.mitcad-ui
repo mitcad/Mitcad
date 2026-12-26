@@ -45,8 +45,12 @@ expect-log 'Sketch started on xy' 10
 wait-idle
 expect-log '^Palette rows cut: none [(]' 10
 expect-log '^Palette buttons clipped: none ' 10
+# Flip Sketch is among those rows and in sight (mitcad#6971).
+reveal-widget paletteFlipSketch
+expect-log '^Palette Flip Sketch at ' 10
+wait-idle
 
-# 3. The edge dragged wider: remembered, the rows whole at the new width.
+# 3.The edge dragged wider: remembered, the rows whole at the new width.
 mark
 drag-from '^Command edge at ' -150 0
 expect-log '^Command panel: dock width [0-9]+ remembered$' 10

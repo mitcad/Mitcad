@@ -32,7 +32,8 @@ pub use mitcad_model::drawing::template_def::*;
 use super::annotate::sketch_pen;
 use super::compose::{fitted, fitted_in, projection_symbol};
 use super::sheet::{Anchor, Group, Item, Pen, face_of};
-use super::{P2, Projection};
+use super::{P2, Projection, SheetSize};
+use mitcad_model::drawing::zones::{ZONE_BAND, ZONE_TEXT, ZoneGrid};
 
 /// The folder of templates in a user's or a project's library.
 pub const TEMPLATES_DIR: &str = "drawing-templates";
@@ -96,10 +97,11 @@ pub struct Filled {
 }
 
 /// The groups a filled template draws on a sheet of this size: `frame`,
-/// `title-block` and, once the drawing has a revision, `revision-table`;
-/// a template without a frame or a title block leaves its group out, the
-/// revision table going with the block (mitcad#2325).
-pub fn draw(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
+/// `zones` when it marks its frame with them (mitcad#6959), `title-block`
+/// and, once the drawing has a revision, `revision-table`; a template
+/// without a frame or a title block leaves its group out, the zones going
+/// with the frame and the revision table with the block (mitcad#2325).
+pub fn draw(filled: &Filled, size: SheetSize, width: f64, height: f64) -> Vec<Group> {
     let t = &filled.template;
     let mut out = Vec::new();
     if t.show_frame {
@@ -107,11 +109,59 @@ pub fn draw(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
         let mut frame = Group::new("frame");
         frame.rect(Pen::Frame, frame_min, frame_max);
         out.push(frame);
+        out.extend(zones(t, size, width, height));
     }
     if t.show_title_block {
         out.extend(title_block(filled, width, height));
     }
     out
+}
+
+/// The marks of a template's zones (mitcad#6959) in the margins, off the
+/// frame: a tick where two fields meet, and each field's number or letter in
+/// its middle, along every edge the sheet's size marks; None for a template
+/// that marks none.
+fn zones(t: &SheetTemplate, size: SheetSize, width: f64, height: f64) -> Option<Group> {
+    let grid = ZoneGrid::of(t, size, width, height)?;
+    let (min, max) = t.frame(width, height);
+    let [left, bottom, right, top] = t.margins;
+    let mut g = Group::new("zones");
+    // Each edge's axis (the numbers' x, the letters' y), its place across
+    // it, its margin, the way out of the frame, and whether it is marked.
+    for (k, fields, edge, margin, out, marked) in [
+        (0, &grid.columns, max[1], top, 1.0, true),
+        (0, &grid.columns, min[1], bottom, -1.0, grid.all_sides),
+        (1, &grid.rows, max[0], right, 1.0, true),
+        (1, &grid.rows, min[0], left, -1.0, grid.all_sides),
+    ] {
+        if !marked {
+            continue;
+        }
+        let band = ZONE_BAND.min(margin);
+        let letters = ZONE_TEXT * band / ZONE_BAND;
+        let at = |along: f64, off: f64| {
+            let across = edge + out * off;
+            if k == 0 {
+                [along, across]
+            } else {
+                [across, along]
+            }
+        };
+        for (i, field) in fields.iter().enumerate() {
+            if i > 0 {
+                g.line(Pen::Thin, at(field.from, 0.0), at(field.from, band));
+            }
+            let [x, y] = at((field.from + field.to) / 2.0, band / 2.0);
+            g.text(
+                [x, y - letters / 2.0],
+                letters,
+                0.0,
+                Anchor::Middle,
+                field.name.clone(),
+            );
+        }
+    }
+    Some(g)
 }
 
 /// A filled template's title block and, once the drawing has a revision,
@@ -421,7 +471,6 @@ pub fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SheetSize;
     use crate::sheet::Item;
 
     #[test]
@@ -523,7 +572,7 @@ mod tests {
                 })
                 .collect()
         };
-        let groups = draw(&filled, 420.0, 297.0);
+        let groups = draw(&filled, SheetSize::A3, 420.0, 297.0);
         let classes: Vec<&str> = groups.iter().map(|g| g.class).collect();
         assert_eq!(classes, ["frame", "title-block"]);
         let all = texts(&groups);
@@ -543,7 +592,7 @@ mod tests {
                 author: Some("JD".to_owned()),
             })
             .collect();
-        let groups = draw(&filled, 420.0, 297.0);
+        let groups = draw(&filled, SheetSize::A3, 420.0, 297.0);
         let table = groups
             .iter()
             .find(|g| g.class == "revision-table")
@@ -578,7 +627,7 @@ mod tests {
             revisions: vec![revision.clone()],
             projection: Projection::FirstAngle,
         };
-        assert!(draw(&filled, 420.0, 297.0).is_empty());
+        assert!(draw(&filled, SheetSize::A3, 420.0, 297.0).is_empty());
         // ISO without its frame: the block and the revision table only.
         let mut iso = all[0].clone();
         iso.show_frame = false;
@@ -589,7 +638,7 @@ mod tests {
             revisions: vec![revision],
             projection: Projection::FirstAngle,
         };
-        let classes: Vec<&str> = draw(&filled, 420.0, 297.0)
+        let classes: Vec<&str> = draw(&filled, SheetSize::A3, 420.0, 297.0)
             .iter()
             .map(|g| g.class)
             .collect();
@@ -650,7 +699,7 @@ mod tests {
             revisions: vec![revision("A"), revision("B")],
             projection: Projection::FirstAngle,
         };
-        let groups = draw(&filled, 420.0, 297.0);
+        let groups = draw(&filled, SheetSize::A3, 420.0, 297.0);
         let table = groups
             .iter()
             .find(|g| g.class == "revision-table")

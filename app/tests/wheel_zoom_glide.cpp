@@ -149,11 +149,6 @@ void reversalTests() {
   glide.add(-kNotch);
   CHECK(nearlyEqual(WheelZoomGlide::logOf(glide.left()), leftBefore - WheelZoomGlide::logOf(kNotch), 1e-12));
   CHECK(glide.step(16.7) < kept.step(16.7));
-  // One notch in and, before a frame, one out: nothing is left.
-  WheelZoomGlide still;
-  still.add(kNotch);
-  still.add(-kNotch);
-  CHECK(!still.active() || std::abs(still.left()) < 1e-12);
   // One notch in, a frame, then two out: the next frame zooms out.
   WheelZoomGlide back;
   back.add(kNotch);

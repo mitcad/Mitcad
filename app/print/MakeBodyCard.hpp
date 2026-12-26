@@ -160,7 +160,7 @@ public:
 
   // Shows the body's data; the rows are made again only when it changed,
   // so that a field being edited keeps its place. True when it changed.
-  bool setData(const MakeCardData& data);
+  bool setData(const MakeCardData& card);
   const MakeCardData& data() const { return m_data; }
   // A setting added without a value to start from (the slicer's default:
   // mitcad#1178): a body row with an empty field, shown until a value

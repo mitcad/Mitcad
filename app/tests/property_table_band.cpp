@@ -10,7 +10,8 @@
 //      proves the check sees it;
 //   2. the same under a style that fills a selected cell and colours its
 //      text in colours of its own, not the palette's: none of them shows,
-//      the band does, and the row's text reads on it at least 3:1.
+//      the band does, and the row's text reads on it at least 3:1; a plain
+//      tree on that style shows its colours.
 // The run's style and palette are put back.
 #include "UnitTests.hpp"
 
@@ -237,6 +238,12 @@ void ownSelectionTests(bool dark, const QString& portable) {
     CHECK(best >= 3.0,
           name + QStringLiteral(": the text reads %1:1 on the band %2").arg(best, 0, 'f', 2).arg(inside.name()));
   }
+  // A plain tree on the same style: its own fill, what the check finds.
+  QTreeWidget plain;
+  plain.setStyle(&style);
+  fill(plain, Row::Property);
+  CHECK(systemColoured(viewportImage(plain)) > 0,
+        theme + QStringLiteral(" plain tree on a style with its own selection: no colours of it to find"));
 }
 
 } // namespace

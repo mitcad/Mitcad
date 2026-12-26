@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/profile_feature.rs.
+// C++ half of core/ffi-kernel/src/kernel/profile_feature.rs.
 
 #include <memory>
 #include <optional>
@@ -48,6 +48,11 @@ CylinderOutput face_cylinder(const geometry::Shape& shape, rust::Str face);
 // (Rust's `profile_feature::bound`); none for an unset one. Shared with the
 // extrusions of body faces (mitcad#2033).
 std::optional<geometry::Target> target_of(const TargetInput& input, const ShapeList& bodies);
+
+// Whether the input stands for side one mirrored (mitcad#6958, Rust's
+// `profile_feature::mirrored`), which is no target. Shared with the
+// extrusions of body faces.
+bool is_mirrored(const TargetInput& input);
 
 // A side's walls leaned one by one (Taper Edges, mitcad#3910) as Rust's
 // `profile_feature::wall_tapers` gives them; none unless `selected`.

@@ -16,6 +16,7 @@
 #include <QToolTip>
 #include <QtLogging>
 
+#include "Diagnostics.hpp"
 #include "PlaceWatcher.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
@@ -262,6 +263,9 @@ void DiscordButton::changeEvent(QEvent* event) {
 }
 
 void DiscordButton::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || window() == nullptr) {
     return;
   }

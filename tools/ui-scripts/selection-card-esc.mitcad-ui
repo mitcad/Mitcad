@@ -12,6 +12,10 @@
 #   2. Fit needs the document while the values are read: the window waits
 #      for them without a dialog, and Esc pressed meanwhile clears the
 #      selection once Fit is done.
+#   3. A second action that needs the document comes while the window waits
+#      for the reads to stop for the first (mitcad#6716): it waits for the
+#      model's idle point. (Before, the reads were not counted as holding
+#      the model, and the second read of the document ended MitCad.)
 expect-ever 'View area'
 wait-idle
 command view.fit
@@ -53,4 +57,20 @@ wait-log '^Fit: the selection$' 10
 wait-log '^Selected: nothing$' 10
 wait-idle
 expect-selection 0 0
-expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'
+
+# 3. Fit twice during the reads.
+hold-model-query true
+mark
+click-visible-item body
+wait-log '^Selected: 1 body '
+wait-log '^Computing selection card started$' 20
+command-now view.fit
+wait-log '^Computing selection card: waits to give way$' 10
+command-now view.fit
+wait-log '^Command view[.]fit waits until the model is idle$' 10
+expect-no-log-now '^Fit: the selection$'
+hold-model-query false
+wait-log '^Fit: the selection$' 10
+wait-idle
+expect-selection 1 0
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed|TestDriver: FAIL'

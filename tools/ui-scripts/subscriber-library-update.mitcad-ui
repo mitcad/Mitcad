@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+# Update in Insert from Library (mitcad#6917) with two Community libraries
+# on this computer that have a newer version, the second run of
+# tools/ui-subscriber-library-test.sh, started signed out: example-bolts
+# 1.0.0, whose 1.1.0 is for everybody, and precision-pins 1.0.0, whose 1.1.0
+# is for Pro subscribers.
+#   1. Update asks to sign in, once for both (the wrapper counts); answered
+#      No, nothing is downloaded and the report names both versions.
+#   2. Update again, Yes: signed in, example-bolts 1.1.0 is downloaded
+#      without another question; precision-pins 1.1.0 is not asked for, and
+#      the report says what it needs.
+expect-ever 'View area'
+wait-idle
+set-setting libraries/sources []
+
+# 1. No.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: Pro and Enterprise libraries shown$' 30
+wait-idle
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: Community libraries to check: 2$' 10
+wait-log '^Library browser update: a newer version needs a sign-in$' 30
+# Before the question has the steps: a property is read in their window.
+expect-widget-property libraryUpdate enabled false
+expect-widget-property libraryPrimary enabled false
+focus-dialog '^Update$'
+button '^No$'
+wait-log '^Library browser update report: Newer versions not downloaded, because that needs a MitCad Cloud account: .*Example bolts 1[.]1[.]0' 30
+expect-log '^Library browser update report: .*Precision pins 1[.]1[.]0 [(]needs Pro or Enterprise[)]'
+expect-no-log '^Library browser update: getting '
+focus-dialog '^Update$'
+button '^OK$'
+focus-dialog '^Insert from Library$'
+wait-idle
+
+# 2. Yes.
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: a newer version needs a sign-in$' 30
+focus-dialog '^Update$'
+button '^Yes$'
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+wait-log '^Library browser update: got example-bolts 1[.]1[.]0 from the Community library$' 60
+wait-log '^Library browser update report: Updated: Example bolts 1[.]1[.]0 Not updated: Precision pins 1[.]1[.]0: This library is for MitCad Pro subscribers: getting it needs a Pro or Enterprise subscription[.] ' 30
+expect-no-log '^Library browser update: getting precision-pins '
+focus-dialog '^Update$'
+screenshot-dialog '${MITCAD_TEST_WORK}/look-needs.png'
+button '^OK$'
+focus-dialog '^Insert from Library$'
+wait-idle
+expect-widget-property libraryUpdate enabled true
+button '^Close$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

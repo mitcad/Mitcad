@@ -106,7 +106,7 @@ void MainWindow::nestParts() {
     }
     templates.append({setup.value(QStringLiteral("id")).toInt(), setup.value(QStringLiteral("name")).toString()});
   }
-  const std::optional<cam::NestPartsChoice> choice = cam::askNestParts(this, parts, selected, offcuts, templates);
+  const std::optional<cam::NestPartsChoice> choice = cam::askNestParts(this, parts, selected, offcuts, templates, lengthUnit());
   if (!choice) {
     return;
   }

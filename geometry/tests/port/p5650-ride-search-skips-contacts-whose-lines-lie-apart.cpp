@@ -37,6 +37,7 @@
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
+#include <sstream>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -89,7 +90,14 @@ std::string traced(const std::function<void()>& run) {
     path = std::filesystem::current_path();
   }
   path /= "mitcad-p5650-trace-" + std::to_string(static_cast<long long>(stamp)) + ".txt";
-  std::FILE* file = std::fopen(path.string().c_str(), "w+");
+  std::FILE* file = nullptr;
+#ifdef _MSC_VER
+  if (fopen_s(&file, path.string().c_str(), "w+") != 0) {
+    file = nullptr;
+  }
+#else
+  file = std::fopen(path.string().c_str(), "w+");
+#endif
   if (file == nullptr) {
     std::fprintf(stderr, "traced: cannot open %s\n", path.string().c_str());
     return std::string();
@@ -181,9 +189,15 @@ bool rides_line(const std::string& trace, int& pairs, int& apart) {
   const std::size_t end  = trace.find('\n', at);
   const std::string line = trace.substr(at, end == std::string::npos ? std::string::npos : end - at);
   std::printf("  %s\n", line.c_str());
-  return std::sscanf(line.c_str(), "fillet rides: %d pairs of contacts of open stripes on a face, %d of them",
-                     &pairs, &apart)
-         == 2;
+  const std::string between = " pairs of contacts of open stripes on a face, ";
+  const std::size_t middle  = line.find(between);
+  if (middle == std::string::npos) {
+    return false;
+  }
+  const std::size_t  start = std::string(kRides).size();
+  std::istringstream before(line.substr(start, middle - start));
+  std::istringstream after(line.substr(middle + between.size()));
+  return (before >> pairs) && (after >> apart);
 }
 
 // The pockets' long rim edges rounded with kRadius, the walk traced, at the

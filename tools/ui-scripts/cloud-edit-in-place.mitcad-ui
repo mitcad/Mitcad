@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# A linked design of a MitCad Cloud project written without a window of its
+# own (mitcad#6898), against the stand-in service. The runner put
+# housing.mitcad (a plate of its own and shaft.mitcad linked on it) and
+# shaft.mitcad (the components Base and Bracket) in the project Gearbox:
+#   1. Signed in, Gearbox opened, housing.mitcad shown.
+#   2. The shaft edited in place, Finish with Save Source: its file is
+#      queued and uploaded, and the edit lock the mode held is released
+#      after the upload (mitcad#6900).
+#      The runner looks at the service and writes ${MITCAD_TEST_WORK}/checked.
+#   3. The Bill of Materials, the whole project: a cell of the shaft, which
+#      is not open, is written to its file and uploaded the same way.
+#   4. The runner makes the working copy's state read-only (queue-refused):
+#      the next save in place is written and cannot be queued, and the
+#      status bar still says so once Finish has ended the mode.
+# Run by tools/ui-cloud-edit-in-place-test.sh. All geometry is synthetic.
+wait-idle
+
+# 1. The assembly open. Which design a project opens with goes by the time
+#    its files were written: the assembly is opened by its name.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+capture root '^Cloud: opening Gearbox into (.*)$' 30
+wait-log '^Cloud: opened Gearbox, 3 files fetched, 0 without access$' 60
+wait-log '^Cloud: design [a-z-]+[.]mitcad, role editor$' 60
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+set-setting documents/openInCurrentWindow true
+open-file '${root}/housing.mitcad'
+expect-ever '^Cloud: holds the edit lock of housing[.]mitcad$' 60
+expect-ever '^Browser Root/shaft:1 at ' 60
+wait-idle
+expect-document-windows 1
+
+# 2. The shaft edited in place and saved at Finish.
+mark
+context-menu-logged '^Browser Root/shaft:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: shaft[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,25],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+expect-document-modified yes
+mark
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to shaft[.]mitcad'
+button '^Save Source shaft[.]mitcad$'
+focus-main
+wait-log '^Cloud: saved shaft[.]mitcad, 1 waiting$' 30
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; ' 60
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+wait-log '^Cloud: released the edit lock of shaft[.]mitcad taken for Edit in Place$' 30
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/uploaded.png
+expect-file '${MITCAD_TEST_WORK}/checked' 60
+
+# 3. A cell of the shaft in the Bill of Materials of the project.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+qt-choice buildPartsScope 'Project'
+wait-log '^Build BOM project row: shaft: 1 x Bracket$' 60
+wait-log '^Build BOM cell shaft/Bracket Supplier at ' 10
+wait-idle
+mark
+dialog-dblclick-logged '^Build BOM cell shaft/Bracket Supplier at '
+key Ctrl+a
+type Bolt Co
+key Return
+wait-log '^Cloud: saved shaft[.]mitcad, 1 waiting$' 60
+wait-log '^Build BOM: shaft[.]mitcad changed and saved: Set Supplier of Bracket$' 60
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+wait-log '^Cloud: released the edit lock of shaft[.]mitcad taken for the Bill of Materials$' 30
+wait-idle
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/listed.png
+expect-file '${MITCAD_TEST_WORK}/queue-refused' 60
+
+# 4. A save that cannot be queued: written, and said, also after Finish.
+mark
+context-menu-logged '^Browser Root/shaft:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: shaft[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,25],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+mark
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to shaft[.]mitcad'
+button '^Save Source shaft[.]mitcad$'
+focus-main
+wait-log '^Edit in Place: saved .*/shaft[.]mitcad$' 30
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; ' 60
+capture told '^Status error: (Saved on this computer; MitCad Cloud cannot take it: .+)$'
+expect-widget-property statusLabel text '${told}'
+expect-no-log '^Cloud: saved '
+expect-never 'TestDriver: FAIL'
+quit

@@ -47,6 +47,8 @@
 
 #include "../build/BuildCatalog.hpp"
 #include "../files/Libraries.hpp"
+#include "../framework/DesignWindows.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/PanelTree.hpp"
@@ -135,6 +137,19 @@ QHash<QString, QImage>& imageCache() {
 }
 
 bool hasImage(const PickerPart& part) { return part.preview && !part.component.isEmpty(); }
+
+// The picture fields of a listed part from another of the same key
+// (mitcad#6793); false when they are the same already.
+bool takePicture(PickerPart& listed, const PickerPart& from) {
+  if (listed.preview == from.preview && listed.previewFile == from.previewFile &&
+      listed.previewGeneration == from.previewGeneration) {
+    return false;
+  }
+  listed.preview = from.preview;
+  listed.previewFile = from.previewFile;
+  listed.previewGeneration = from.previewGeneration;
+  return true;
+}
 
 // A look run's hold on pictures (mitcad#5850): the components named in
 // MITCAD_TEST_HOLD_PICTURES (ids, comma-separated) never have their
@@ -695,6 +710,18 @@ void PartGridModel::setShown(const QList<PickerPart>& shownParts, const QHash<QS
   endResetModel();
 }
 
+void PartGridModel::setPictures(const QHash<QString, PickerPart>& changed) {
+  for (int row = 0; row < m_shown.size(); ++row) {
+    const auto found = changed.constFind(m_shown.at(row).key);
+    if (found == changed.cend()) {
+      continue;
+    }
+    takePicture(m_shown[row], found.value());
+    const QModelIndex at = index(row);
+    emit dataChanged(at, at, {kImageRole, kNoImageRole, kPreviewRole});
+  }
+}
+
 void PartGridModel::refreshStars() {
   if (!m_shown.isEmpty()) {
     emit dataChanged(index(0), index(static_cast<int>(m_shown.size()) - 1), {kStarRole});
@@ -1137,6 +1164,32 @@ void PartGrid::setParts(const QList<PickerPart>& parts) {
   refill(false);
 }
 
+int PartGrid::setPictures(const QList<PickerPart>& parts) {
+  QHash<QString, PickerPart> given;
+  for (const PickerPart& part : parts) {
+    given.insert(part.key, part);
+  }
+  QHash<QString, PickerPart> changed;
+  for (PickerPart& listed : m_parts) {
+    const auto found = given.constFind(listed.key);
+    if (found != given.cend() && takePicture(listed, found.value())) {
+      changed.insert(listed.key, listed);
+    }
+  }
+  if (!changed.isEmpty()) {
+    m_model->setPictures(changed);
+  }
+  return static_cast<int>(changed.size());
+}
+
+int PartGrid::scrolled() const { return m_view->verticalScrollBar()->value(); }
+
+void PartGrid::scrollBack(int value) {
+  // The scroll range is the new tiles' once they are laid out.
+  m_view->doItemsLayout();
+  m_view->verticalScrollBar()->setValue(value);
+}
+
 void PartGrid::setOtherParts(const QList<PickerPart>& parts) {
   const auto inShown = [this](const PickerPart& part) {
     if (m_group == kInDesign) {
@@ -1237,6 +1290,11 @@ void PartGrid::showGroup(const QString& group) {
   if (item != nullptr) {
     m_groups->setCurrentItem(item);
   }
+}
+
+void PartGrid::setGroupShown(const QString& group) {
+  m_group = group;
+  m_groupPath = PartGroupPath();
 }
 
 QTreeWidgetItem* PartGrid::groupItem(const QString& group) const {
@@ -1401,6 +1459,9 @@ void PartGrid::fillGroups() {
       m_tree.add(group);
     }
   }
+  for (const PartGroupMore& more : m_more) {
+    m_tree.add(more.group);
+  }
   // The chosen group stays while a search or a filter empties it, so that
   // the search goes on inside it (mitcad#418); In this design and Other
   // likewise (shownGroups).
@@ -1453,7 +1514,27 @@ QHash<QString, int> PartGrid::countGroups(const QList<bool>& passing) const {
   for (auto it = inGroups.cbegin(); it != inGroups.cend(); ++it) {
     counts.insert(it.key(), it.value());
   }
+  if (!filtering()) {
+    for (const PartGroupMore& more : m_more) {
+      counts[groupKey(more.group.names)] += more.count;
+      if (more.group.names.size() == 1) {
+        counts[kAll] += more.count;
+      }
+    }
+  }
   return counts;
+}
+
+int PartGrid::moreInGroupShown() const {
+  int count = 0;
+  if (!filtering()) {
+    for (const PartGroupMore& more : m_more) {
+      if (m_group == kAll ? more.group.names.size() == 1 : groupKey(more.group.names) == m_group) {
+        count += more.count;
+      }
+    }
+  }
+  return count;
 }
 
 QSet<QString> PartGrid::shownGroups(const QHash<QString, int>& counts) const {
@@ -1889,6 +1970,9 @@ void PartGrid::logTiles(bool kept) const {
 }
 
 void PartGrid::logPlaces(const std::function<QString(const QWidget*, const QPoint&)>& at) const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   qDebug().noquote() << QStringLiteral("Part picker place search at %1").arg(at(m_search, m_search->rect().center()));
   qDebug().noquote() << QStringLiteral("Part picker place star at %1").arg(at(m_star, m_star->rect().center()));
   const QRect groups = m_groups->viewport()->rect();
@@ -2097,6 +2181,7 @@ PartPicker* PartPicker::of(QWidget* window) {
 
 PartPicker::PartPicker(QWidget* parent) : QDialog(parent) {
   setObjectName(QStringLiteral("partPicker"));
+  markDesignWindow(this, QStringLiteral("component picker")); // goes with its design's tab (mitcad#6691)
   setWindowTitle(tr("Component Picker"));
   setModal(false);
   // The view keeps the keyboard: the picker is there to be clicked.
@@ -2190,6 +2275,9 @@ void PartPicker::logPlacesLater() {
 }
 
 void PartPicker::logPlaces() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }
@@ -2339,9 +2427,9 @@ void PartPicker::commandEnded(const QString& ended) {
     }
     return;
   }
-  if (isVisible()) {
+  if (isVisible() || hiddenWithDesign(this)) {
     qInfo().noquote() << QStringLiteral("Part picker closed with %1").arg(ended);
-    hide();
+    closeDesignWindow(this);
   }
 }
 

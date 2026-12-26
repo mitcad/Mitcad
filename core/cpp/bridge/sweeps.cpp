@@ -280,9 +280,9 @@ geometry::LoftSpec loft_spec(rust::Str feature, const LoftInput& input, rust::Sl
   if (input.matches.size() % 3 != 0 || (count > 0 && points % count != 0)) {
     throw std::invalid_argument("a loft's matching points do not fit its sections");
   }
-  for (std::size_t at = 0; count > 0 && at < points; at += count) {
+  for (std::size_t match_at = 0; count > 0 && match_at < points; match_at += count) {
     std::vector<gp_Pnt> match;
-    for (std::size_t i = at; i < at + count; ++i) {
+    for (std::size_t i = match_at; i < match_at + count; ++i) {
       match.emplace_back(input.matches[3 * i], input.matches[3 * i + 1], input.matches[3 * i + 2]);
     }
     spec.matches.push_back(std::move(match));

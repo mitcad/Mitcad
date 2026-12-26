@@ -88,6 +88,26 @@ pub(super) fn lost_message(item: &SketchItem, i: usize) -> String {
     )
 }
 
+/// The message of a line's point whose reference leads back to the line
+/// itself (mitcad#6719), in words: a file's, drawn where it was placed.
+pub(super) fn loop_message(item: &SketchItem, i: usize) -> String {
+    format!(
+        "its {} refers back to itself, directly or through other lines; it is drawn where it was \
+         placed",
+        point_words(item, i)
+    )
+}
+
+/// Why a reference that leads back to its own item is not taken
+/// (mitcad#6719), in words.
+pub(super) fn loop_refused(item: &SketchItem, i: usize) -> String {
+    format!(
+        "its {} would refer back to itself, directly or through other lines: refer it to a point \
+         of the model",
+        point_words(item, i)
+    )
+}
+
 /// The message of a hatch with no closed area around its point.
 pub(super) const NO_AREA: &str =
     "no closed area lies around its point: the view's edges and lines do not close one there";

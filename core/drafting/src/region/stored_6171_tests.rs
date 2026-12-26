@@ -5,12 +5,13 @@
 //! version chosen, in the drawing's own and in a `.dwg`; and the probe's
 //! drawings of regions alone (holes, an elliptical arc, a clockwise arc, a
 //! spline and a rational spline), together and one by one, with the lines
-//! of a spline's record in the text form and a body MitCad wrote with a
-//! line cut written anew (mitcad#6387).
+//! of a spline's record in the text form (mitcad#6387, its last interval
+//! mitcad#6446) and a body MitCad wrote without that interval, its line cut
+//! or not, written anew.
 
 use std::f64::consts::{PI, TAU};
 
-use super::sat::{Unwritten, mask, sat_text, stored_groups, unwritten};
+use super::sat::{Unwritten, body_groups, body_text, mask, sat_text, stored_groups, unwritten};
 use super::*;
 use crate::dxf::{DxfVersion, WriteOptions, in_version, read, regions_left_out, write};
 use crate::raw::RawGroup;
@@ -537,7 +538,9 @@ fn spline_lines(text: &str) -> Vec<&str> {
     out
 }
 
-/// The lines a spline's record ends with.
+/// The lines a spline's record ends with, as in every exact curve of the
+/// version-400 bodies other writers saved: the last interval, empty, is
+/// what a strict reader missed (mitcad#6446).
 const END: [&str; 10] = [
     "0",
     "null_surface",
@@ -548,7 +551,7 @@ const END: [&str; 10] = [
     "0",
     "0",
     "0",
-    "} I I #",
+    "F 1 F 0 } I I #",
 ];
 
 /// The text form's splines line by line as a strict writer lays them out
@@ -590,13 +593,32 @@ fn a_splines_record_goes_over_lines_as_a_strict_writers() {
     assert_eq!(lines[49..], END);
 }
 
-/// A body's text as an entity's groups as MitCad wrote it until
+/// A body's text as MitCad wrote it until mitcad#6446, a spline's data
+/// without its last interval; the product given in its header.
+fn older_text(loops: &[RegionLoop], product: &str) -> String {
+    let text = sat_text(loops).unwrap();
+    assert_eq!(text.matches("F 1 F 0 }").count(), 1);
+    text.replace("F 1 F 0 }", "}")
+        .replace("6 MitCad ", &format!("{} {product} ", product.len()))
+}
+
+/// [`older_text`] as an entity's groups, a line a group 1 (as from
+/// mitcad#6387 to mitcad#6446, and a short spline before).
+fn uncut_groups(loops: &[RegionLoop], product: &str) -> Vec<RawGroup> {
+    let mut groups = vec![
+        RawGroup::new(100, "AcDbModelerGeometry"),
+        RawGroup::new(70, "1"),
+    ];
+    let text = older_text(loops, product);
+    groups.extend(text.lines().map(|l| RawGroup::new(1, mask(l))));
+    groups
+}
+
+/// [`older_text`] as an entity's groups as MitCad wrote it until
 /// mitcad#6387: a spline's record on one line, cut after 253 characters
-/// into groups 1 and 3; the product given in its header.
+/// into groups 1 and 3.
 fn cut_groups(loops: &[RegionLoop], product: &str) -> Vec<RawGroup> {
-    let text = sat_text(loops)
-        .unwrap()
-        .replace("6 MitCad ", &format!("{} {product} ", product.len()));
+    let text = older_text(loops, product);
     let mut groups = vec![
         RawGroup::new(100, "AcDbModelerGeometry"),
         RawGroup::new(70, "1"),
@@ -621,16 +643,25 @@ fn cut_groups(loops: &[RegionLoop], product: &str) -> Vec<RawGroup> {
     groups
 }
 
+/// A body MitCad wrote without its spline's last interval, its line cut
+/// (until mitcad#6387) or not (until mitcad#6446), is written anew; another
+/// writer's text, the same but for its product, is kept, and so is the text
+/// MitCad writes now.
 #[test]
-fn a_body_mitcad_cut_is_written_anew_and_another_writers_kept() {
+fn a_faulty_body_of_mitcad_is_written_anew_and_another_writers_kept() {
     let loops = [
         rational_circle([280.0, 20.0], 20.0),
         hole(round([280.0, 20.0], 6.0)),
     ];
     let area = Region::of_loops(loops.to_vec()).area();
-    for (product, anew) in [("MitCad", true), ("Other writer", false)] {
-        let cut = cut_groups(&loops, product);
-        let r = Region::of_file(cut.clone(), None);
+    for (product, old, anew) in [
+        ("MitCad", cut_groups(&loops, "MitCad"), true),
+        ("MitCad", uncut_groups(&loops, "MitCad"), true),
+        ("MitCad", body_groups(&loops), false),
+        ("Other writer", cut_groups(&loops, "Other writer"), false),
+        ("Other writer", uncut_groups(&loops, "Other writer"), false),
+    ] {
+        let r = Region::of_file(old.clone(), None);
         assert!((r.area() - area).abs() < 1e-6 * area, "{product}: read");
         let mut d = Drafting::new();
         let h = add(&mut d, r);
@@ -642,8 +673,9 @@ fn a_body_mitcad_cut_is_written_anew_and_another_writers_kept() {
             assert!((r.area() - area).abs() < 1e-6 * area, "{version:?}");
             if anew {
                 no_line_cut(&r.body);
+                assert_eq!(spline_lines(&body_text(&r.body).unwrap())[11..], END);
             } else {
-                assert_eq!(r.body, cut, "{version:?}: kept");
+                assert_eq!(r.body, old, "{version:?}: kept");
             }
         }
     }

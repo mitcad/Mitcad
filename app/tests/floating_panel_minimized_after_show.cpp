@@ -181,24 +181,8 @@ void minimizedAfterShowTests() {
   CHECK(!FloatingPanelWindow::hiddenBySystem(command));
   CHECK(shownAndOn(browser));
 
-  // A minimize a while after the show (none here) is left to the user's
-  // entry, as before (mitcad#4555).
-  FloatingPanelWindow::setMinimizedAfterShowWindow(0);
-  browser->hide();
-  settle();
-  browser->show();
-  settle();
-  minimizeBySystem(browser);
-  settle();
-  CHECK(FloatingPanelWindow::hiddenBySystem(browser));
-  CHECK(!browser->toggleViewAction()->isChecked());
-  browser->toggleViewAction()->trigger();
-  settle();
-  CHECK(shownAndOn(browser));
-  CHECK(nearlyAt(browser->geometry(), browserPlace));
-
-  // Repeated closes and reopens: shown each time.
-  FloatingPanelWindow::setMinimizedAfterShowWindow(1000);
+  // Repeated closes and reopens: shown each time. (A minimize a while after
+  // the show is floating_panel_system_hidden.cpp's.)
   for (int round = 0; round < 5; ++round) {
     browser->hide();
     settle();

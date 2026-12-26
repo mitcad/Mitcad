@@ -1601,7 +1601,10 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
     } else if (m_mode == Mode::Sketch && finish == QStringLiteral("ok")) {
       result.insert(QStringLiteral("command"), QStringLiteral("sketch.finish"));
       if (!finishSketch()) {
-        refuse(QStringLiteral("The sketch stays open: computing the features after it was canceled."));
+        // Canceled, or a block edited in this sketch refused (mitcad#6911).
+        refuse(m_lastCancelled
+                   ? QStringLiteral("The sketch stays open: computing the features after it was canceled.")
+                   : QStringLiteral("The sketch stays open: its block could not be finished (%1).").arg(m_lastError));
       }
     } else if (m_mode == Mode::Sketch && finish == QStringLiteral("cancel")) {
       // Every change made since it was opened taken back, then left: Cancel

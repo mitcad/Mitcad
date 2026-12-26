@@ -586,7 +586,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
                                                                    : session.m_testHoldDisplay;
     gate->store(a.at(0) == QStringLiteral("true"));
   } else if (name == QLatin1String("kernel-hang")) {
-    // As MITCAD_TEST_KERNEL_HANG (core/ffi/src/kernel/abandon.rs), set
+    // As MITCAD_TEST_KERNEL_HANG (core/ffi-kernel/src/kernel/abandon.rs), set
     // once the design is open (mitcad#4673: its own extrusions computed as
     // usual, the next tapered one's call does not return).
     double seconds = 0.0;

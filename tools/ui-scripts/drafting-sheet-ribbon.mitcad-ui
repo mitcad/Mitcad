@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: MIT
+# The Drafting tab on a sheet (mitcad#6208) on drafting-sheet-ribbon.json:
+# Drawing1's Sheet1 with a 100 mm plate's top view at 1:2 and the view's
+# empty Sketch1, an empty Sheet2, the layer Walls and the block Door.
+#   1. The drawing opened: the Drawing and the Drafting tab, Drawing shown.
+#   2. Drafting chosen: its groups without the Model tab's Sketch Mode and
+#      Output.
+#   3. Line, Circle and Trim from their buttons on the sheet's paper; the
+#      circle cuts the line's middle out; each undone.
+#   4. Trim and Move on a line that the view shows from the 3D model: the
+#      status bar says that it comes from the model, nothing changes.
+#   5. Walls made current in the Current Layer menu; Door inserted.
+#   6. Dimension on the view's 100 mm edge: 100, on the Drafting tab.
+#   7. Sheet2: still Drafting; the Model tab: Drafting alone, with Sketch
+#      Mode and Output; Sheet1 again: both tabs, Drafting shown.
+#   8. Sketch1 opened: the Sketch tab alone; finished: Drafting again.
+#      From the Drawing tab, cancelled: Drawing again.
+#   9. In a 1024 px wide window with the labels under the icons (chosen in
+#      Preferences with the theme) none of Drafting's groups folds and the
+#      last one's last button is in sight (groups fold from the right), and
+#      pictures of both tabs, dark and light
+#      (drafting-sheet-ribbon-floating-<theme>-<tab>.png).
+# Sheet points are in sheet millimetres (y up). The clicks land within a
+# pixel of them, which is a millimetre or more in a small window.
+# The wrappers start it with icons only: with the labels the Model tab's Draw
+# folds in a 1024 px wide window (session 0's desktop on Windows), and Sketch
+# Mode's button of step 7 with it.
+# Run in the Floating layout by tools/ui-drafting-sheet-ribbon-test.sh
+# (Linux, hidden Xvfb), tools/ui-windows-drafting-sheet-ribbon-test.ps1
+# (Windows) and tools/ui-macos-drafting-sheet-ribbon-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing command line at '
+
+# 1. Both tabs, Drawing shown.
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tab DRAFTING at '
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+
+# 2. Drafting: a sheet's groups and buttons.
+expect-ever '^Ribbon groups of DRAFTING: CLOSE DRAWING, DRAW, MODIFY, ANNOTATE, LAYERS, BLOCKS$' 10
+mark
+click-logged '^Ribbon tab DRAFTING at '
+wait-log '^Ribbon tab shown: DRAFTING$'
+wait-log '^Ribbon button drawing[.]close at '
+wait-log '^Ribbon button drafting[.]line at '
+wait-log '^Ribbon button drafting[.]trim at '
+wait-log '^Ribbon button drawing[.]dimension at '
+wait-log '^Ribbon button drafting[.]insert at '
+wait-idle
+expect-no-log '^Ribbon button drafting[.](sketch_mode|dim_linear|plot_to_sheet) at '
+expect-no-log '^Ribbon DRAFTING/OUTPUT at '
+
+# 3. Line from 40,130 to 160,130.
+mark
+click-logged '^Ribbon button drafting[.]line at '
+wait-log '^Drafting command from the toolbar: line$'
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+wait-idle
+drawing-sheet-click 40 130
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+mark
+drawing-sheet-click 160 130
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"Next point")'
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,130],"tolerance":1.5}' 'entity.type' '^LINE$'
+# Circle around 100,105 with a radius of 30: it crosses the line about 17
+# either side of its middle.
+mark
+click-logged '^Ribbon button drafting[.]circle at '
+wait-log '^Drafting command from the toolbar: circle$'
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Center point")'
+wait-idle
+drawing-sheet-click 100 105
+wait-log '^Drafting command line: (?=.*"command":"circle")(?=.*"prompt":"Radius")'
+type 30
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Circle in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[130,105],"tolerance":1.5}' 'entity.type' '^CIRCLE$'
+# Trim, Enter for every cutting edge: the line's piece inside the circle.
+mark
+click-logged '^Ribbon button drafting[.]trim at '
+wait-log '^Drafting command from the toolbar: trim$'
+wait-log '^Drafting command line: (?=.*"command":"trim")(?=.*"ask":"selection")'
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"ask":"entity")(?=.*"prompt":"Object to trim")'
+wait-idle
+mark
+drawing-sheet-click 100 130
+wait-log '^Drafting command line: (?!.*"message")(?=.*"prompt":"Object to trim")'
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Trim in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,130],"tolerance":1.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[60,130],"tolerance":1.5}' 'entity.end.0' '^(79|8[0-9])([.][0-9]*)?$'
+# Each undone, the last first.
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,130],"tolerance":1.5}' 'entity.type' '^LINE$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[130,105],"tolerance":1.5}' 'entity' '^null$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[100,130],"tolerance":1.5}' 'entity' '^null$'
+expect-no-log '^Drawing command refused'
+
+# 4. The view's own line: Trim asks for an object, Move for a selection.
+capture-undo-depth before_model_line
+mark
+click-logged '^Ribbon button drafting[.]trim at '
+wait-log '^Drafting command line: (?=.*"command":"trim")(?=.*"ask":"selection")'
+wait-idle
+key Return
+wait-log '^Drafting command line: (?=.*"ask":"entity")(?=.*"prompt":"Object to trim")'
+wait-idle
+drawing-sheet-click 145 215
+wait-log '^Drafting pick on a line of the model in view 1$'
+wait-log '^Status info: This line comes from the 3D model: '
+wait-idle
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+mark
+click-logged '^Ribbon button drafting[.]move at '
+wait-log '^Drafting command line: (?=.*"command":"move")(?=.*"ask":"selection")'
+wait-idle
+drawing-sheet-click 145 215
+wait-log '^Drafting pick on a line of the model in view 1$'
+wait-idle
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+expect-undo-depth ${before_model_line} 0
+expect-no-log '^Drawing command refused'
+
+# 5. Current Layer's menu: Walls; then Insert's list: Door at 200,120.
+mark
+button '.*' ribbonExtra_draftingCurrentLayer
+wait-log '^Drafting current layer menu: 0 [(]current[)], Walls$'
+popup Walls
+wait-log '^Drafting current layer chosen on the toolbar: '
+wait-idle
+expect-model-text '{"query":"drafting_layers","drawing":"D1"}' 'layers.name=Walls.current' '^true$'
+mark
+click-logged '^Ribbon button drafting[.]insert at '
+focus-dialog '^Insert Block$'
+wait-log '^Insert Block rows: Door$'
+focus-widget insertBlockFilter
+type Door
+key Return
+wait-log '^Insert Block chosen: Door from the drawing$'
+wait-log '^Drafting command line: (?=.*"command":"insert")(?=.*"prompt":"Insertion point")'
+focus-main
+wait-idle
+drawing-sheet-click 200 120
+wait-log '^Drafting command line: (?=.*"prompt":"Scale")'
+focus-widget draft_command_field
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Rotation")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Insert in the paper space of Sheet1 of Drawing1")'
+wait-idle
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[210,120],"tolerance":1.5}' 'entity.type' '^INSERT$'
+expect-no-log '^Drawing command refused'
+
+# 6. Dimension: the Drawing tab's, true size at the view's 1:2.
+mark
+click-logged '^Ribbon button drawing[.]dimension at '
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+drawing-sheet-click 110 205
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+drawing-sheet-click 110 185
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"dimension")'
+wait-log '^Drawing annotations drawn: (.* [|] )?[0-9]+ = 100( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+expect-no-log '^Ribbon tab shown: '
+
+# 7. The other sheet, the Model tab and the first sheet again.
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+expect-no-log '^Ribbon tab shown: |^Ribbon tabs: '
+click-logged '^Ribbon button drafting[.]line at '
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+wait-idle
+key Escape
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-idle
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon tabs: DRAFTING [(]shown DRAFTING[)]$'
+wait-log '^Ribbon groups of DRAFTING: CLOSE DRAWING, DRAW, MODIFY, ANNOTATE, LAYERS, BLOCKS, OUTPUT$'
+wait-log '^Ribbon button drafting[.]sketch_mode at '
+wait-log '^Ribbon DRAFTING/OUTPUT at '
+wait-idle
+mark
+click-logged '^Drawing Sheet tab 1 at '
+# The press leaves the model space for the sheet shown before it, Sheet2,
+# and then shows the pressed tab's sheet.
+wait-log '^Drawing model space left for sheet 2$'
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAFTING[)]$'
+wait-idle
+
+# 8. A drawing sketch: its tab alone, then the tab shown before.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-log '^Ribbon tab shown: SKETCH$'
+wait-log '^Ribbon tab DRAWING out of sight$'
+wait-log '^Ribbon tab DRAFTING out of sight$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Ribbon tab shown: DRAFTING$'
+wait-log '^Ribbon tab DRAWING at '
+wait-idle
+mark
+click-logged '^Ribbon tab DRAWING at '
+wait-log '^Ribbon tab shown: DRAWING$'
+wait-idle
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-log '^Ribbon tab shown: SKETCH$'
+wait-idle
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-log '^Ribbon tab shown: DRAWING$'
+wait-log '^Ribbon tab DRAFTING at '
+wait-idle
+
+# 9. 1024 px wide: the tabs' pictures and Drafting's last button.
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+qt-choice ribbonLabels 'Labels under icons'
+qt-choice preferencesTheme 'Dark'
+key Return
+focus-main
+wait-log '^Ribbon labels: labels [(]rows '
+wait-log '^Theme: dark [(]preference'
+wait-idle
+mark
+window-resize 1024 768
+wait-idle
+expect-no-log '^Ribbon collapsed DRAFTING: (?!none$)'
+expect-widget-theme drawingsList dark
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-floating-dark-drawing.png'
+mark
+click-logged '^Ribbon tab DRAFTING at '
+wait-log '^Ribbon tab shown: DRAFTING$'
+wait-log '^Ribbon button drafting[.]block at '
+wait-idle
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-floating-dark-drafting.png'
+mark
+command tools.preferences.appearance
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property ribbonLabels currentIndex 1
+qt-choice preferencesTheme 'Light'
+key Return
+focus-main
+wait-log '^Theme: light [(]preference'
+wait-idle
+expect-widget-theme drawingsList light
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-floating-light-drafting.png'
+mark
+click-logged '^Ribbon tab DRAWING at '
+wait-log '^Ribbon tab shown: DRAWING$'
+wait-idle
+screenshot '${MITCAD_TEST_PICTURES}/drafting-sheet-ribbon-floating-light-drawing.png'
+expect-never 'TestDriver: FAIL'

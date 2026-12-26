@@ -14,7 +14,7 @@
 //! space by the sketch's frame; an end of a 3D sketch's curve from the
 //! curve's derivatives at its end ([`space_end`]).
 //!
-//! The curve is the feature's [`FeatureOutput::curve`], one piece
+//! The curve is the feature's [`Extras::curve`], one piece
 //! `F5:curve1`, as a Helix Curve's is: a path for the features after it
 //! (`{"feature": "F5"}`), a loft rail, and taken by Project and Intersect.
 //!
@@ -53,7 +53,8 @@ use serde_json::Value;
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::sheet_edges::OpeningEdgesRef;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureDef, FeatureInfo,
+    FeatureOutput, References,
 };
 use crate::datum::Vec3;
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
@@ -634,6 +635,9 @@ fn feature_end<R: Resolver>(
     let curve = r
         .feature_curve(feature)
         .map_err(|e| feature_gone(which, &e))?;
+    // Of a curve in several runs apart (mitcad#6788) the start is the first
+    // run's, the end the last run's.
+    let curve = super::intersection_curve::end_run(&curve, at_end);
     let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
         return Err(feature_gone(
             which,
@@ -906,6 +910,15 @@ impl FeatureInfo for BlendCurveDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for BlendCurveDef {
@@ -919,7 +932,7 @@ impl<K: Kernel> Evaluate<K> for BlendCurveDef {
         let b = second.resolve(&mut *ctx, Which::Second)?;
         let curve = blend(&a, self.first.continuity, &b, self.second.continuity)?;
         Ok(FeatureOutput {
-            curve: Some(vec![PathCurve {
+            extras: Extras::of_curve(vec![PathCurve {
                 name: format!("{}:curve1", ctx.uid),
                 curve,
             }]),

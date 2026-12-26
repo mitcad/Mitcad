@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Helix Curve (mitcad#1777): a helical 3D curve about an axis, a path for
 //! the features after it as an Intersection Curve's curve is
-//! ([`FeatureOutput::curve`], `{"feature": "F5"}`; its pieces named
+//! ([`Extras::curve`], `{"feature": "F5"}`; its pieces named
 //! `F5:curve1`, ...). The axis is an origin or construction axis, a straight
 //! or circular edge, a sketch line or a cylindrical or conical face; on such
 //! a face the curve starts where the face starts along the axis (the way
@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::datum::{SurfaceGeometry, Vec3};
 use crate::kernel::{Curve3, HelixCurveSpec, Kernel};
@@ -143,6 +144,15 @@ impl FeatureInfo for HelixCurveDef {
             finite(value(g), "growth")?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
     }
 }
 
@@ -348,7 +358,7 @@ impl<K: Kernel> Evaluate<K> for HelixCurveDef {
             })
             .collect();
         Ok(FeatureOutput {
-            curve: Some(curve),
+            extras: Extras::of_curve(curve),
             ..FeatureOutput::default()
         })
     }

@@ -58,14 +58,12 @@ fn short_display() -> SketchDisplay {
 }
 
 #[test]
-fn fixed_places_and_four_for_angles_by_default() {
+fn the_default_display_is_left_out_of_the_file() {
+    // (Its values: `metric_defaults_tests.rs`.)
     let doc = Document::new(MockKernel::default());
-    let units = units(&doc);
-    assert_eq!(units["sketch_length_trim"], false);
-    assert_eq!(units["sketch_angle_decimals"], 4);
-    assert_eq!(units["sketch_angle_trim"], false);
     let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     for field in [
+        "sketch_length_decimals",
         "sketch_length_trim",
         "sketch_angle_decimals",
         "sketch_angle_trim",

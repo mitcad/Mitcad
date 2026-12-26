@@ -29,6 +29,7 @@ import re, sys
 from pathlib import Path
 steps = []
 profile_ms = None
+last_profile_ms = 0.0
 displayed = False
 last_refresh_displayed = False
 for line in Path(sys.argv[1]).read_text().splitlines():
@@ -38,10 +39,13 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     if line.startswith('Timing display profiles:'):
         displayed = True
     if line.startswith('Timing sketch drag step:'):
-        assert profile_ms is not None and profile_ms < 10, ('profiles budget', profile_ms)
+        # A held step's refresh has no profiles part (mitcad#4899): 0 ms.
+        assert last_profile_ms < 10, ('profiles budget', last_profile_ms)
         assert not last_refresh_displayed, 'drag step rebuilt profile presentations'
-        steps.append(profile_ms)
+        steps.append(last_profile_ms)
     if line.startswith('Timing refresh:'):
+        last_profile_ms = profile_ms or 0.0
+        profile_ms = None
         last_refresh_displayed = displayed
         displayed = False
     if line.startswith('Timing defer sketch profiles:'):

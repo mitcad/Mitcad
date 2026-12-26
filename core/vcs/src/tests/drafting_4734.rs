@@ -2,7 +2,8 @@
 //! A drawing's 2D drafting chunk files (`.mitcad/drafting/<aa>/<sha256>.json`,
 //! mitcad#4734) under version control as the B-rep files are: a version
 //! takes those its designs refer to and drops those none refers to, and an
-//! older version opens with its drafting read from its own tree. Remove
+//! older version opens with its drafting read from its own tree, and a
+//! restored one brings it back into the project (mitcad#6461). Remove
 //! Project keeps a design whose drafting is its only stored data
 //! (mitcad#5929).
 
@@ -146,4 +147,61 @@ fn remove_project_keeps_a_design_whose_only_stored_data_is_drafting() {
         opened.load_warnings()
     );
     assert_eq!(model_space(&opened).len(), 1);
+}
+
+/// Restoring a version whose 2D drafting a later version dropped
+/// (mitcad#6461): its chunk files come back into the project's folder with
+/// the design and are recorded with the restored version, and the design
+/// opens with its entities.
+#[test]
+fn restoring_a_version_brings_its_drafting_back() {
+    let scratch = Scratch::new("drafting-restore");
+    let (repo, mut doc, part) = project(&scratch);
+    doc.command(r#"{"cmd": "add_drawing", "size": "A3"}"#)
+        .unwrap();
+    doc.command(
+        &json!({"cmd": "drafting_add", "drawing": "D1", "entities": [
+            {"type": "LINE", "start": [0, 0], "end": [100, 0]},
+            {"type": "CIRCLE", "center": [50, 20], "radius": 10}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    doc.save_file(&part, FileFormat::Auto).unwrap();
+    let references =
+        mitcad_model::file::drafting_references(&fs::read_to_string(&part).unwrap()).unwrap();
+    let chunks: Vec<String> = references
+        .iter()
+        .map(mitcad_model::file::chunk_path)
+        .collect();
+    assert!(!chunks.is_empty());
+    repo.commit(std::slice::from_ref(&part), "Drafting", &author())
+        .unwrap();
+    let drafted = repo.resolve("HEAD").unwrap();
+    let handles: Vec<Value> = model_space(&doc)
+        .iter()
+        .map(|e| e["handle"].clone())
+        .collect();
+    doc.command(&json!({"cmd": "drafting_erase", "drawing": "D1", "handles": handles}).to_string())
+        .unwrap();
+    doc.save_file(&part, FileFormat::Auto).unwrap();
+    repo.commit(std::slice::from_ref(&part), "Nothing drafted", &author())
+        .unwrap();
+    for path in &chunks {
+        assert!(!repo.root().join(path).exists(), "{path} is still there");
+    }
+
+    let outcome = repo.restore(&part, &drafted, None, &author()).unwrap();
+    assert!(outcome.warnings.is_empty(), "{outcome:?}");
+    for path in &chunks {
+        assert!(repo.root().join(path).is_file(), "{path} did not come back");
+        assert!(outcome.written.contains(path), "{outcome:?}");
+    }
+    let opened = Document::load_design(&part, MockKernel::default()).unwrap();
+    assert!(
+        opened.load_warnings().is_empty(),
+        "{:?}",
+        opened.load_warnings()
+    );
+    assert_eq!(model_space(&opened).len(), 2);
 }

@@ -166,7 +166,10 @@ public:
   // The commands with a shortcut in the bar's menus and their submenus
   // added to the bar's window (its parent widget) where it has not got
   // them: their keys work while the bar is hidden. Again after the menus
-  // were filled again (the command layout changed).
+  // were filled again (the command layout changed). It takes none away: a
+  // menu that is filled again keeps its actions with a shortcut rather than
+  // making new ones, whose keys would be ambiguous with the old ones' (the
+  // Window menu's Minimize, mitcad#6771).
   static void keepShortcuts(QMenuBar* bar);
   // The Alt held now is part of a pointer gesture (the 3D view's Pointer
   // move navigation with Alt among its keys, mitcad#2985, GitHub

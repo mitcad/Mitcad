@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp app/commands/FilletCommands.cpp
-# check-all sources: core/ffi/src/kernel/abandon.rs core/ffi/src/kernel/cancel.rs core/ffi/src/kernel/mod.rs
+# check-all sources: core/ffi-kernel/src/kernel/abandon.rs core/ffi-kernel/src/kernel/cancel.rs core/ffi-kernel/src/kernel/mod.rs
 # check-all sources: tools/ui-scripts/fillet-preview-kernel-hang.mitcad-ui tools/ui-scripts/fillet-wheel-busy.json
 # check-all sources: tools/cli
 # Esc and the panel's Cancel during a Fillet preview whose geometry kernel
@@ -10,7 +10,7 @@
 # real UI, the input script
 # tools/ui-scripts/fillet-preview-kernel-hang.mitcad-ui on a cylinder that
 # mitcad-cli makes (tools/ui-scripts/fillet-wheel-busy.json). The app runs
-# with MITCAD_TEST_KERNEL_HANG=60 (core/ffi/src/kernel/abandon.rs): every
+# with MITCAD_TEST_KERNEL_HANG=60 (core/ffi-kernel/src/kernel/abandon.rs): every
 # fillet's kernel call first waits a minute deaf to any cancel. Each
 # preview stops within seconds of the Esc or the Cancel, the command ends,
 # and the design is as it was.

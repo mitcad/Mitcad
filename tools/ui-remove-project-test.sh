@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/projects app/files app/framework/TestDriver.cpp app/framework/AppSettings.cpp
-# check-all sources: core/vcs core/model/src/file core/ffi/src/vcs.rs core/ffi/src/projects.rs tools/cli
+# check-all sources: core/vcs core/model/src/file core/model-leaves/src/file core/ffi/src/vcs.rs core/ffi/src/projects.rs tools/cli
 # Remove Project and New Project's Create in a New Subfolder (mitcad#1562)
 # through the real UI, by the shared driver script
 # tools/ui-scripts/remove-project.mitcad-ui (the Windows counterpart is

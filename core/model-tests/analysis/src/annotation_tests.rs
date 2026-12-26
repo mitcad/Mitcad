@@ -2254,3 +2254,49 @@ fn a_note_on_a_placed_3d_sketchs_curve_follows_its_occurrence() {
     );
     close(&tip(&doc, "Note1"), [83.0, 27.5, 41.0]);
 }
+
+#[test]
+fn a_dragged_length_takes_its_line_and_text_in_one_step_and_keeps_them() {
+    // Dragging a length's text sends its line's and its text's place
+    // together (mitcad#6677); `line_reach` says how the line goes on.
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "add_annotation", "a": top(), "b": bottom()}),
+    );
+    let before = annotation(&doc, "Offset1")["drawing"].clone();
+    near_point(&before["text"]["at"], [-15.0, 0.0, 10.0]);
+    let reach = &before["line_reach"];
+    for side in [
+        &reach["sides"],
+        &reach["outlines"][0],
+        &reach["outlines"][1],
+    ] {
+        near(&side[0], -20.0);
+        near(&side[1], 0.0);
+    }
+    // To the other side of the block, 6 past it, and 14 along: past the
+    // length's lower end, the line running on under the text.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_annotation", "name": "Offset1", "line_offset": -6,
+               "text_offset": [14, 0]}),
+    );
+    let dragged = annotation(&doc, "Offset1")["drawing"].clone();
+    near_point(&dragged["extension_lines"][0][0], [20.0, 0.0, 20.0]);
+    near_point(&dragged["extension_lines"][0][1], [26.0, 0.0, 20.0]);
+    near_point(&dragged["arrows"][0]["tip"], [26.0, 0.0, 20.0]);
+    near_point(&dragged["arrows"][1]["tip"], [26.0, 0.0, 0.0]);
+    near_point(&dragged["dimension_lines"][1][1], [26.0, 0.0, -4.0]);
+    near_point(&dragged["text"]["at"], [26.0, 0.0, -4.0]);
+    // One step back and forth, the same when opened again.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(annotation(&doc, "Offset1")["drawing"], before);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(annotation(&doc, "Offset1")["drawing"], dragged);
+    let kernel = MockKernel::default();
+    kernel.measures_selections.set(true);
+    let mut loaded = Document::from_json(&doc.to_json(), kernel).unwrap();
+    command(&mut loaded, json!({"cmd": "recompute"}));
+    assert_eq!(annotation(&loaded, "Offset1")["drawing"], dragged);
+}

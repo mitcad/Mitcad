@@ -127,5 +127,24 @@ mod measure_open_edge_6374_tests;
 // Wood in a simulation study: what its numbers assume, in Check, the results
 // and the report.
 mod simulation_wood_tests;
+// Drop studies: checked, estimated, solved, shown over time and reported
+// (mitcad#6432).
+mod simulation_drop_6432_tests;
 // Interference pairs whose overlap could not be computed (mitcad#6392).
 mod interference_uncomputed_6392_tests;
+// Mating cosmetic threads in the interference check (mitcad#6575).
+mod thread_joints_6575_tests;
+// Leaders on edited rims and walls (mitcad#6677).
+mod leaders_on_rims_6677_tests;
+// Rubber in a simulation study: its law from a curve, the stretch, the force
+// over the movement and the words beside them (mitcad#6434).
+mod simulation_rubber_tests;
+// Modelled threads and the cones at threads' ends there (mitcad#6703).
+mod thread_ends_6703_tests;
+// The threads on pattern and mirror copies of a linked body (mitcad#6615).
+mod thread_joint_copies_6615_tests;
+// Cooling studies: estimated, solved, drawn, their coefficients given to a
+// thermal study, and refused (mitcad#6431).
+mod cooling_study_tests;
+// A nonlinear study's kept load steps while it is solved (mitcad#6969).
+mod simulation_live_steps_tests;

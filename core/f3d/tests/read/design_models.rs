@@ -389,6 +389,7 @@ fn fillet_and_chamfer_options_match_the_reference_dumps() {
             .collect()
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
+    let (mut fillets, mut chamfers, mut without_sets) = (0usize, 0usize, 0usize);
     for (id, f3d, json) in models(&dir) {
         let text = std::fs::read_to_string(&json).unwrap();
         let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -416,8 +417,12 @@ fn fillet_and_chamfer_options_match_the_reference_dumps() {
                 // A fillet inside a timeline group has no sets decoded (its
                 // input list is not found), as before mitcad#154.
                 (Some(ir::Detail::Fillet(_)), Some(ir::Detail::Fillet(m)))
-                    if m.edge_sets.as_ref().is_none_or(Vec::is_empty) => {}
+                    if m.edge_sets.as_ref().is_none_or(Vec::is_empty) =>
+                {
+                    without_sets += 1;
+                }
                 (Some(ir::Detail::Fillet(t)), Some(ir::Detail::Fillet(m))) => {
+                    fillets += 1;
                     check(
                         "isRollingBallCorner",
                         format!("{:?}", m.is_rolling_ball_corner),
@@ -480,6 +485,7 @@ fn fillet_and_chamfer_options_match_the_reference_dumps() {
                     }
                 }
                 (Some(ir::Detail::Chamfer(t)), Some(ir::Detail::Chamfer(m))) => {
+                    chamfers += 1;
                     check(
                         "cornerType",
                         format!("{:?}", m.corner_type),
@@ -491,13 +497,18 @@ fn fillet_and_chamfer_options_match_the_reference_dumps() {
         }
     }
     println!(
-        "fillet and chamfer options: {agree} agree, {} differ",
+        "fillet and chamfer options: {agree} agree, {} differ; {fillets} fillets and \
+         {chamfers} chamfers compared, {without_sets} fillets without sets",
         differ.len()
     );
     for d in &differ {
         println!("  {d}");
     }
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(
+        fillets > 0 && chamfers > 0,
+        "{fillets} fillets and {chamfers} chamfers compared, {without_sets} fillets without sets"
+    );
 }
 
 /// Moves (mitcad#33): the decoded transform is the dump's, and the moved
@@ -669,6 +680,10 @@ fn stored_edge_curves_match_the_reference_dumps() {
         println!("  {d}");
     }
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(
+        agree > 0,
+        "no stored edge curve compared: {without} without one"
+    );
 }
 
 /// Fillet and chamfer edges found by their names (mitcad#33): every edge
@@ -739,6 +754,7 @@ fn dressup_edges_match_the_reference_dumps() {
         println!("  {d}");
     }
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(found > 0, "no edge set compared: {missing} not decoded");
 }
 
 /// The thread fields of a `ThreadInfo` (lengths cm, the angle degrees),
@@ -1468,6 +1484,7 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut differ) = (0usize, Vec::new());
+    let (mut placed, mut unplaced) = (0usize, 0usize);
     for (id, f3d, json) in models(&dir) {
         let text = std::fs::read_to_string(&json).unwrap();
         let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -1491,6 +1508,7 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
                     !taken[*k] && d.component.clone().flatten().as_deref() == Some(&component)
                 });
             let Some((k, node)) = found else {
+                unplaced += 1;
                 continue;
             };
             taken[k] = true;
@@ -1501,8 +1519,10 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
                 .and_then(|p| p.last())
                 .and_then(|p| p.transform)
             else {
+                unplaced += 1;
                 continue;
             };
+            placed += 1;
             let close = (0..4).all(|r| (0..4).all(|c| (last[r][c] - expected[r][c]).abs() < 1e-9));
             if close {
                 agree += 1;
@@ -1568,10 +1588,12 @@ fn placements_joints_and_rigid_groups_match_the_reference_dumps() {
         }
     }
     println!(
-        "placements, joints and rigid groups: {agree} agree, {} differ",
+        "placements, joints and rigid groups: {agree} agree, {} differ; {placed} placements \
+         compared, {unplaced} not decoded",
         differ.len()
     );
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(placed > 0, "no placement compared: {unplaced} not decoded");
 }
 
 /// Extrusions' extents (mitcad#96): the object of an extent up to an
@@ -1651,7 +1673,8 @@ fn extrusion_solids_match_the_reference_dumps() {
         eprintln!("reference models not found; skipped");
         return;
     };
-    let (mut agree, mut surfaces, mut differ) = (0usize, 0usize, Vec::new());
+    let (mut agree, mut surfaces, mut undecoded) = (0usize, 0usize, 0usize);
+    let mut differ = Vec::new();
     for (id, f3d, json) in models(&dir) {
         let text = std::fs::read_to_string(&json).unwrap();
         let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -1670,6 +1693,7 @@ fn extrusion_solids_match_the_reference_dumps() {
                 .find(|d| d.index == item.index && d.index.is_some())
                 .and_then(|d| solid(d))
             else {
+                undecoded += 1;
                 continue;
             };
             match solid(item) {
@@ -1685,10 +1709,12 @@ fn extrusion_solids_match_the_reference_dumps() {
         }
     }
     println!(
-        "extrusions' solid flag: {agree} agree ({surfaces} surfaces), {} differ",
+        "extrusions' solid flag: {agree} agree ({surfaces} surfaces), {undecoded} not decoded, \
+         {} differ",
         differ.len()
     );
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(agree > 0, "no solid flag compared: {undecoded} not decoded");
 }
 
 /// Operations, thin walls and per-side extent kinds (mitcad#186): every
@@ -1701,6 +1727,7 @@ fn extrusion_options_match_the_reference_dumps() {
         return;
     };
     let (mut agree, mut thin, mut differ) = (0usize, 0usize, Vec::new());
+    let (mut sided, mut undecoded) = (0usize, 0usize);
     for (id, f3d, json) in models(&dir) {
         let text = std::fs::read_to_string(&json).unwrap();
         let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -1714,6 +1741,7 @@ fn extrusion_options_match_the_reference_dumps() {
                 .iter()
                 .find(|d| d.index == item.index && d.index.is_some())
             else {
+                undecoded += 1;
                 continue;
             };
             let theirs = serde_json::to_value(item.detail.as_ref()).unwrap_or_default();
@@ -1746,6 +1774,7 @@ fn extrusion_options_match_the_reference_dumps() {
             }
             // The side kinds: 1 a distance, 2 up to an object, 4 through all.
             if let Some(sides) = raw.and_then(|r| r.sides.as_deref()) {
+                sided += 1;
                 let kind = |extent: &serde_json::Value| match extent["_type"].as_str() {
                     Some("DistanceExtentDefinition" | "SymmetricExtentDefinition") => 1,
                     Some("ToEntityExtentDefinition") => 2,
@@ -1770,10 +1799,15 @@ fn extrusion_options_match_the_reference_dumps() {
         }
     }
     println!(
-        "extrusion options: {agree} agree ({thin} thin), {} differ",
+        "extrusion options: {agree} agree ({thin} thin, {sided} with their side kinds), {} \
+         differ, {undecoded} not decoded",
         differ.len()
     );
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(
+        thin > 0 && sided > 0,
+        "{thin} thin walls and {sided} side kinds compared, {undecoded} extrusions not decoded"
+    );
 }
 
 /// Construction axes (mitcad#154): every decoded axis line is the dump's
@@ -1895,6 +1929,8 @@ fn pattern_settings_match_the_reference_dumps() {
         "isOrientationAlongPath",
     ];
     let (mut agree, mut differ) = (0usize, Vec::new());
+    // The settings decoded for one pattern at least.
+    let mut decoded_keys = std::collections::BTreeSet::new();
     for (id, f3d, json) in models(&dir) {
         let text = std::fs::read_to_string(&json).unwrap();
         let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
@@ -1923,6 +1959,7 @@ fn pattern_settings_match_the_reference_dumps() {
                     let Some(value) = mine.get(key) else {
                         continue;
                     };
+                    decoded_keys.insert(key);
                     if theirs.get(key) == Some(value) {
                         agree += 1;
                     } else {
@@ -1941,6 +1978,12 @@ fn pattern_settings_match_the_reference_dumps() {
         println!("  {d}");
     }
     assert!(differ.is_empty(), "{differ:#?}");
+    // Each setting is in some of the models.
+    let missing: Vec<&str> = keys
+        .into_iter()
+        .filter(|k| !decoded_keys.contains(k))
+        .collect();
+    assert!(missing.is_empty(), "never decoded: {missing:?}");
 }
 
 /// Construction planes', points' and axes' definitions (mitcad#186): where
@@ -2053,6 +2096,7 @@ fn construction_definitions_match_the_reference_dumps() {
         println!("  {d}");
     }
     assert!(differ.is_empty(), "{differ:#?}");
+    assert!(agree > 0, "no definition compared: {undecoded} not decoded");
 }
 
 /// Sketch dimensions' and constraints' types (mitcad#186): for every sketch

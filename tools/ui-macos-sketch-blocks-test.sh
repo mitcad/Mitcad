@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch/SketchBlocks.cpp app/commands/SketchCommands.cpp app/browser
-# check-all sources: core/sketch core/model-api/src/sketch_blocks.rs core/model/src/document/sketch_blocks.rs tools/cli
+# check-all sources: app/MainWindow.cpp app/MainWindowVisibility.cpp app/framework/Ribbon.cpp app/view/ModeBanner.cpp
+# check-all sources: core/sketch core/model-api/src/sketch_blocks.rs core/model-commands/src/document/sketch_blocks.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-blocks.mitcad-ui tools/ui-scripts/sketch-blocks.json
 # Sketch blocks (mitcad#2110) in the Qt frontend on macOS: the shared steps
 # tools/ui-scripts/sketch-blocks.mitcad-ui on the design mitcad-cli makes
@@ -34,6 +35,8 @@ ui_expect_log 'Block instance k8 of Slot: 30[.]000 mm along its direction' 'the 
 ui_expect_log 'Exploded instance k7 of block Slot in Sketch1' 'Explode Block'
 ui_expect_log 'Deleted block Groove' 'the block deleted from the Browser'
 ui_expect_log 'Browser Sketch Blocks: none' 'its row gone with it'
+ui_expect_log 'Finish Block refused: Block Groove stays open' 'a refused Finish Block keeps the sketch of the block open'
+ui_expect_log 'Finished block Groove in its own sketch' 'finished once the text was deleted'
 ui_expect_log 'TestDriver: done' 'sketch blocks made, inserted, edited, exploded, renamed and deleted'
 ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' 'all assertions passed'
 if [ "$UI_FAILURES" -gt 0 ]; then

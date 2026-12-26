@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/topology.rs (mitcad#1095).
+// C++ half of core/ffi-kernel/src/kernel/topology.rs (mitcad#1095).
 
 #include "mitcad/geometry/shape.hpp"
 #include "rust/cxx.h"

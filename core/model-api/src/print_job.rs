@@ -5,7 +5,8 @@
 //! neither), the job-level common value (or mixed), the delivery
 //! (geometry only or a print project), its status (complete, partial or
 //! receiver-owned) with what comes from the receiver's defaults, what the
-//! destination takes, and the chosen settings it leaves out. With
+//! destination takes, the chosen settings it leaves out, and whether the
+//! slicer itself will say that the file has no settings. With
 //! `choose`, a choice in the list made by the rules of
 //! `mitcad_model::print_files::choose`; a refused one leaves the materials
 //! as they were and says why in `refused`, in plain words. See
@@ -18,10 +19,11 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::exchange::ExchangeOps;
+use mitcad_model::ids::OccurrenceUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::print_files::{self, Common};
 use mitcad_model::print_keys::Dialect;
-use mitcad_model::{BodyUid, Document, EffectivePrint, MaterialSource, PrintTarget};
+use mitcad_model::{BodyUid, Document, EffectivePrint, JobContent, MaterialSource};
 
 /// The `print_job` query.
 #[derive(Debug, Deserialize)]
@@ -40,6 +42,15 @@ pub(super) struct PrintJobQuery {
     /// A choice to make in the list.
     #[serde(default)]
     choose: Option<JobChoice>,
+    /// Per body (uid or name), the occurrences picked, as the export takes
+    /// them; those shown for a body not listed.
+    #[serde(default)]
+    occurrences: BTreeMap<String, Vec<String>>,
+    /// The design's print plates are sent, not `bodies` (mitcad#6372): the
+    /// delivery is then the plates', each body with the design's material
+    /// unless `materials` gives it one. The list stays the bodies'.
+    #[serde(default)]
+    plates: bool,
 }
 
 /// A choice in a job's material list.
@@ -122,16 +133,33 @@ pub(super) fn query<K: Kernel>(
             Err(message) => refused = Some(message),
         }
     }
-    let settings: Vec<EffectivePrint> = bodies
-        .iter()
-        .zip(&materials)
-        .map(|(uid, material)| {
-            let base = doc.effective_print(&PrintTarget::Body(*uid, None));
-            doc.job_print(base, *uid, material.as_deref())
-        })
-        .collect();
-    let refs: Vec<&EffectivePrint> = settings.iter().collect();
-    let ready = print_files::readiness(dialect, &refs);
+    let mut picked: BTreeMap<BodyUid, Vec<Vec<OccurrenceUid>>> = BTreeMap::new();
+    for (body, paths) in &query.occurrences {
+        let paths = paths
+            .iter()
+            .map(|path| {
+                doc.assembly()
+                    .find_path(path)
+                    .ok_or_else(|| ApiError(format!("there is no occurrence {path}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        picked.insert(doc.body_by_uid_or_name(body)?, paths);
+    }
+    // What the export would send, with the settings it reads: the delivery
+    // is the export's own rule on them.
+    let job = if query.plates {
+        doc.job_settings(JobContent::Plates, &given)
+    } else {
+        let chosen: BTreeMap<BodyUid, Option<String>> =
+            bodies.iter().copied().zip(materials.clone()).collect();
+        let content = JobContent::Bodies {
+            bodies: &bodies,
+            occurrences: &picked,
+        };
+        doc.job_settings(content, &chosen)
+    };
+    let refs: Vec<&EffectivePrint> = job.settings.iter().collect();
+    let ready = print_files::readiness(dialect, &refs, job.changes);
     let capabilities = print_files::capabilities(dialect);
     let listed: Vec<Value> = bodies
         .iter()
@@ -149,7 +177,7 @@ pub(super) fn query<K: Kernel>(
         Common::Same(material) => json!({"material": material, "mixed": false}),
         Common::Mixed => json!({"material": null, "mixed": true}),
     };
-    let first = settings.first();
+    let first = job.settings.first();
     let profile = |chosen: Option<&String>| match chosen {
         Some(name) => json!({"chosen": true, "name": name}),
         None => json!({"chosen": false, "name": null}),
@@ -164,6 +192,7 @@ pub(super) fn query<K: Kernel>(
         "process": profile(first.and_then(|s| s.process_name.as_ref())),
         "notes": ready.notes,
         "left_out": ready.left_out,
+        "settings_notice": ready.settings_notice,
         "capabilities": {
             "project": capabilities.project,
             "printer": capabilities.printer,

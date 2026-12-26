@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The reported design of tools/ui-simulate-nonlinear-progress-reported-test.sh (mitcad#6789) on a coarser mesh than the reporter's 1 mm (66 526 elements, 7 to 9 s for each factorisation there), so that a test sees its first increments; the study's supports, plastic curve, 100 load steps, 50 iterations and 10 halvings are the reporter's."},
+  {"cmd": "edit_simulation_study", "name": "Nonlinear1", "mesh": {"max_size": 3, "curvature": 2, "growth": 1.6}},
+  {"expect": {"query": {"query": "simulation_studies"}, "result": [{"name": "Nonlinear1", "kind": "nonlinear",
+    "nonlinear": {"steps": 100, "max_iterations": 50, "max_bisections": 10}}]}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Nonlinear1"}, "result": {"ready": true}}}
+]

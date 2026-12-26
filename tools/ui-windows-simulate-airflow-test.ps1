@@ -2,11 +2,13 @@
 # check-all sources: app/simulate app/view/AirflowOverlay.cpp app/view/FlowSceneOverlay.cpp app/browser/BrowserPanel.cpp app/framework/Ribbon.cpp app/resources/layout/default.json
 # check-all sources: core/model/src/simulation/airflow.rs core/model/src/document/simulation_airflow.rs core/flow
 # check-all sources: core/model-api/src/simulation.rs core/model-api/src/simulation_airflow.rs
-# check-all sources: tools/ui-scripts/simulate-airflow.mitcad-ui tools/ui-scripts/simulate-airflow.json
+# check-all sources: tools/ui-scripts/simulate-airflow.mitcad-ui tools/ui-scripts/simulate-airflow-docked.mitcad-ui
+# check-all sources: tools/ui-scripts/simulate-airflow.json
 # The Simulate workspace's airflow studies (mitcad#6076) in the build VM, as
 # tools/ui-simulate-airflow-test.sh on Linux: the shared steps
-# tools/ui-scripts/simulate-airflow.mitcad-ui in the Floating and the Docked
-# layout on the round bar that mitcad-cli makes
+# tools/ui-scripts/simulate-airflow.mitcad-ui in the Floating layout, and what
+# the Docked layout places of them, tools/ui-scripts/simulate-airflow-docked.mitcad-ui,
+# in that one, on the round bar that mitcad-cli makes
 # (tools/ui-scripts/simulate-airflow.json): the Airflow tab, New Study, Wind
 # with its estimate and warning, Check, Solve on the processor, the results'
 # picture and its choices, a probe, and the flow shown while it is solved.
@@ -21,11 +23,10 @@ param(
 Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
-$env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
-$env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/simulate-airflow.mitcad-ui'
+$scripts = @{ floating = 'simulate-airflow.mitcad-ui'; docked = 'simulate-airflow-docked.mitcad-ui' }
 foreach ($chrome in @('floating', 'docked')) {
-  $env:MITCAD_TEST_LAYOUT = $chrome
+  $env:MITCAD_TEST_INPUT = Join-Path (Join-Path $PSScriptRoot 'ui-scripts') $scripts[$chrome]
   # Each layout solves: the other's results of the same study not found
   # (inside the cache folder that Ui-Init empties).
   $script:UiSimulationCache = Join-Path (Join-Path $script:UiOut 'simulation-cache') $chrome
@@ -42,8 +43,10 @@ foreach ($chrome in @('floating', 'docked')) {
   Ui-ExpectLog 'Simulation study type of Airflow1: airflow' "${chrome}: an airflow study made"
   Ui-ExpectLog 'Simulation check Airflow1: ready' "${chrome}: the airflow study is ready"
   Ui-ExpectLog 'Simulation airflow of Airflow1: settled, drag 0.000' "${chrome}: the drag settled"
-  Ui-ExpectLog 'Simulation airflow so far of Airflow1: travel ' "${chrome}: the flow shown while it is solved"
-  Ui-ExpectLog 'TestDriver: done' "${chrome}: the wind, the solve, the results' picture and its choices, a probe and Cancel Solve"
+  if ($chrome -eq 'floating') {
+    Ui-ExpectLog 'Simulation airflow so far of Airflow1: travel ' "${chrome}: the flow shown while it is solved"
+  }
+  Ui-ExpectLog 'TestDriver: done' "${chrome}: the wind, the solve, the results' picture and its choices, and a probe"
   Ui-StopApp
 }
 Write-Host 'PASS: Simulate airflow studies'

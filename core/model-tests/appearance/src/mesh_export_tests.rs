@@ -324,9 +324,13 @@ fn a_file_per_body_puts_each_body_on_its_own_print_bed_face() {
         assert!(min[2].abs() <= TOL, "{body}: {min:?}");
         assert!((max[2] - height).abs() <= TOL, "{body}: {max:?}");
         assert!(
-            ((min[0] + max[0]) / 2.0 - 128.0).abs() <= TOL,
+            ((min[0] + max[0]) / 2.0 - 128.0).abs() <= TOL
+                && ((min[1] + max[1]) / 2.0 - 128.0).abs() <= TOL,
             "{body}: {min:?} {max:?}"
         );
+        if body == "F2.b0" {
+            assert_eq!(one["warnings"], json!([]));
+        }
     }
     mitcad_model::testing::remove_temp(&dir);
 }

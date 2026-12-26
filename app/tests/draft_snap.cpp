@@ -120,10 +120,11 @@ int draftSnapTests() {
       QJsonObject{{QStringLiteral("point"), xy(10.0, 0.0)}, {QStringLiteral("snap"), QStringLiteral("endpoint")}});
   check(draftSnapLog(end) == QStringLiteral("endpoint at 10,0"), "the log line of an object snap");
 
-  // The grid and a free point: no marker, no hint.
+  // The grid: no marker, its name as the hint. A free point: neither.
   const DraftSnap grid = DraftSnap::fromAnswer(
       QJsonObject{{QStringLiteral("point"), xy(10.0, 10.0)}, {QStringLiteral("guide"), QStringLiteral("grid")}});
   check(draftSnapMarker(grid) == SnapMarker::None, "the grid: no marker");
+  check(draftSnapHint(grid) == QStringLiteral("Grid"), "the grid: its name as the hint");
   const DraftSnap loose = DraftSnap::fromAnswer(QJsonObject{{QStringLiteral("point"), xy(12.5, 3.0)}});
   check(loose.valid && !loose.snapped() && draftSnapMarker(loose) == SnapMarker::None, "a free point: no snap");
   check(draftSnapHint(loose).isEmpty() && draftSnapLog(loose) == QStringLiteral("none"), "a free point: no hint");

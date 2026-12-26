@@ -136,38 +136,57 @@ is one of the groups), and select where the components come from in
   this source.
 
 The window opens where you left it: on the group that it showed and the
-component that you selected last time.
+component that you selected last time. It opens large, with room for the
+pictures. When you change its size, it keeps that size for the next time.
 
 To insert a component:
 
 1. Select a group on the left, or search by name, standard or tag
    (`4762`, `washer`). The search runs when you pause typing, so
    typing stays quick also with many libraries; Return searches at once.
+   You can also search for a supplier's article number.
 2. Select the version. The newest version is first.
-3. Select the size: first **Size**, then **Length**.
-4. Insert the component **linked** or as a **copy**. A linked component is
-   read-only. A copy is editable and has its history.
+3. Select **Linked** or **Copy**. A linked component is read-only. A copy
+   is editable and has its history.
+4. Select **Insert**. **Place Component** opens.
+5. In **Place Component**, select the size and the options, for example
+   first **Size**, then **Length**. The view shows the component at once.
+6. Press **Place** (Enter).
+
+The window does not show sizes or options. If you search for a size or for
+an article number that only one size has, or open a link with a size, the
+window names that size and **Place Component** starts with it.
 
 MitCad shows the license and the attribution before you insert the component.
 The attribution names the library's homepage, or the web address you got
 the library from. It never shows a folder on your computer.
 
-The main button is **Insert**. When the component is in the Community
-library and you do not have its library yet, **Insert** gets the
-library first, and you choose the size before you insert it (refer to
-[Community library](#community-library)).
+The main button is **Insert**. While the library of the component, or the
+version that you selected, is not on this computer, the same button is
+**Download**. It downloads the library, and then you select **Insert**
+(refer to [Community library](#community-library)).
 
 **Library Sources…** in the window opens the same window as **Tools ›
 Libraries › Library Sources…**.
 
 #### Place Component
 
-Some components know where they mount: they have **mount frames**. The
+**Place Component** opens for every component that you insert from a
+library. It shows the sizes and options of the component, the
+**Standard** and **Supplier** filters, the designation of the size and its
+supplier articles, as far as the component has them.
+
+**A component without mount frames** shows at the origin. Select its size
+and options, and press **Place** (Enter): the component goes to the origin
+and the panel closes. The message band says `Inserted <name> at the origin:
+no mount frame; join it with Joint.` Then join it to the model with
+**Joint**. **Cancel** (Esc) inserts nothing.
+
+**A component with mount frames** knows where it mounts. The
 screws, nuts, washers and wood fasteners of the MitCad parts library have
 one. A screw's frame is on its axis under the head (a countersunk screw's
 at the top of its head). A nut's or a washer's frame is on the face that
-bears on the part. When you insert such a component, **Place Component**
-opens instead of the component going to the origin:
+bears on the part. To place such a component:
 
 1. Select where it goes before **Insert from Library**, or click it in
    **Place Component**: for a screw, nut or washer the rim (the round
@@ -213,25 +232,62 @@ and **Flip** takes the other end of the hole. **Automatic**, the first
 choice, places the component by its first frame, or beside a wall board
 as described below.
 
+**Retaining rings and keys.** A ring or a key that is made for a
+standard's groove goes into a groove made with **Shaft Groove** when you
+click any face of the groove. It takes its size from the groove, and
+follows it when the shaft changes
+([Shaft grooves](more-features.md#shaft-grooves)).
+
 **A pin in a hole.** A pin, an axle or a screw goes straight into the
 hole of a component that is already in the design, for example a pin
 into a clevis. Insert the pin and click the rim of the hole in **Place
 Component**. The pin's axis goes on the hole's axis and the pin starts
 at the hole's face. When the component with the hole has a mount frame
 there, the pin goes on that frame, and the panel shows `In its hole`
-with the frame's name. **Offset** moves the pin along the axis and
+with the frame's name in words, such as *End A* for `end_a`. **Offset** moves the pin along the axis and
 **Flip** turns it over. The pin follows when you move the component with
 the hole or choose another size of it.
 
-To let the hole choose the size, open **Mount Frame** and choose the
-pin's frame with **By Diameter** after its name. MitCad takes the
-largest size that goes into the hole with at most 0.5 mm to spare and
-keeps the length that you chose; the panel shows the size. When the pin
-has no size for the hole, the panel says so, for example `no size of Pin
-fits the hole, which is 7 mm in diameter`. The size is chosen when you
-place the pin: if you change the hole's size later, change the pin's
-size too. By Diameter shows for components that come in sizes and give
-their diameter.
+**The size follows the hole.** When you click a hole, pins, screws and
+threaded pipe ends take the size that the hole asks for, and the panel's
+size field shows it. The other options, such as the length and the
+material, stay as you chose them. The panel also says what chose the size:
+`Size by the hole's thread: M8` or `Size by the hole's diameter: 8`.
+
+- **Pins and axles** take the largest size that goes into the hole with at
+  most 0.5 mm to spare.
+- **Bolts and screws** take the size of the hole's thread, its pitch
+  included. A plain hole is followed further: when there is a thread right
+  behind it, in the same body or the next one, the screw takes the size of
+  that thread, for example M6 through a 9 mm hole into an M6 nut. When there
+  is no thread, the screw is the largest one that goes through.
+- **Threaded pipe ends** take the size of the hole's thread. In a hole
+  without a thread they take the size whose thread the hole is drilled or
+  bored for. A socket, an elbow or a cap that goes onto a pipe takes its
+  size from the pipe's end in the same way.
+
+Click another hole and the size follows. To keep a size, choose it in the
+panel: it then stays, whatever hole you click. A size that came with the
+component from **Insert from Library**, from a link, the search or the
+size's picture, stays too. To let the hole choose again, open **Mount
+Frame** and choose the frame with **By Diameter** after its name.
+
+When no size fits the hole, the size stays as it is and the panel says why,
+for example `No size of Pin fits the hole, which is 7 mm in diameter.` You
+can still place the component. With **By Diameter** chosen, place it after
+you have chosen a size or another hole. The size is chosen when you place
+the component: if you change the hole's size later, change the component's
+size too. Wood screws, nails, rivet nuts, nuts and washers keep the size
+that you choose.
+
+**Threaded components.** A component whose mount frame is a threaded end,
+such as a pipe plug, goes into a threaded socket until its shoulder stands
+at the socket's rim, or as far out as the component's own default says. It
+does the same in a hole of any body, tapped or plain, and a socket goes the
+same way onto a pipe's end. The
+panel tells you when the two threads do not fit. To leave the joint more or
+less open afterwards, edit the joint and set its **Gap**: see [Joints and
+constraints](components-and-assemblies.md#joints-and-constraints).
 
 **Wall boards edge to edge.** Boards with a grid of cells, such as
 openGrid boards, join edge to edge. Insert the next board and click the
@@ -269,10 +325,8 @@ system fits as before. The **System** list of the component picker
 shows these systems too: choose `openGrid Lite` to see the Lite boards,
 the Lite snaps and everything else made for openGrid Lite.
 
-A component with options shows them in **Place Component** too, under
-the placing fields: its form (or its option choosers), starting with what
-you chose in **Insert from Library**, so you do not have to choose there
-first. Change an option and the component in the view follows at once,
+The sizes and options of a component with mount frames are under the
+placing fields: its form, or its option choosers. Change an option and the component in the view follows at once,
 also before you have clicked a place: its shape, its mount frame and the
 cells of a grid that it covers. In a narrow card a field whose label and
 value do not both fit on one line has its label above it. The
@@ -300,10 +354,8 @@ component's height comes from its own size, in the size or options that
 you insert it in. When its size gives a wrong height, for example a
 handle that folds down, give its foot frame a **Height**.
 
-Enter without a pick drops the component in at the origin. A component
-without mount frames always goes to the origin: the message band says
-`Inserted <name> at the origin: no mount frame; join it with Joint.`
-Then join it to the model with **Joint**.
+Enter without a pick drops the component in at the origin. Then join it to
+the model with **Joint**.
 
 #### Standards and suppliers
 
@@ -318,14 +370,22 @@ names its standards. When a library gives them, two filters show above
 - **Supplier** (Alt+E): **All**, or one supplier. **Size** and
   **Length** then list only the sizes that the supplier sells.
 
+The bearings, shafts, supports, guides, gears, belts and pulleys of MitCad's
+library are drawn from the standards' dimensions, or from dimensions their
+makers publish. Critical dimensions are best checked against the data of the
+part you buy. The article numbers of the supplier Motedis are with their
+sizes: choose **Motedis** in **Supplier** to see the components it sells.
+
 The filters change no component and are not saved in the design. They
-are in **Insert from Library**, **Components in This Design**, **Edit Options…**
-and the Build tab's component picker.
+are in **Place Component**, **Components in This Design**, **Edit Options…**
+and the Build tab's component picker. The **Supplier** filter of **Insert
+from Library** shows only the components that the supplier sells, and
+**Place Component** starts with the same supplier.
 
 A component that is cut to length, such as a slot profile, a rail, a
 shaft, a steel tube or a timber board of the parts library, has its
 length **L** as an option in
-**Insert from Library**, from its shortest to its longest. **Stock
+**Place Component**, from its shortest to its longest. **Stock
 length** above it lists the lengths the supplier sells: choosing one
 sets the length, and it shows **Custom** for any other length. The
 component is inserted at that length, and **Derived Component** (a
@@ -386,8 +446,8 @@ The set screws go into a hole as a screw does. Click the rim of a
 tapped hole, for example a Pulley's set screw hole, and the set screw
 sits in the hole, flush with its entry.
 
-Under the size, **Insert from Library** shows the designation of the
-size. When the suppliers sell the size, **Insert from Library**,
+Under the size, **Place Component** shows the designation of the
+size. When the suppliers sell the size, **Place Component**,
 **Components in This Design** and **Edit Options…** show a button
 **Supplier Articles (n)…** (Alt+A), where n is the number of articles.
 It opens a table with one line per article: the supplier (a link to its
@@ -502,12 +562,43 @@ Numbers**, before the library's and marked as yours:
 `Screw Shop 0061 6 20 (8.8, my number)`. A number with a product page links
 to it.
 
+#### Threads of library components
+
+The screws, nuts and other threaded components of a library have their
+threads as data. The view shows such a thread as rings, as it shows a
+thread of your own that is not modeled. Drawings, the bill of materials and
+**Interference** know its size. This keeps a design with many screws light.
+
+To cut the grooves into the bodies, for example for a 3D print or a
+picture:
+
+- Select **Modeled Threads** in **Place Component** before you press
+  **Place**. It is off at first. It shows only for a component that has a
+  thread.
+- For a component that is in the design, select **Edit Options…** in its
+  context menu, then **Modeled threads** and **OK**. This is one undo
+  step. You can turn it off in the same way.
+
+The choice belongs to the component in your design, not to the library. It
+stays when you select another size or a newer version of the library. The
+same size can be in one design with and without modeled threads: the bill
+of materials counts both as the same part.
+
+A thread gets the size, class, length and chamfers that the component gives
+it. If MitCad cannot model a thread in a size, that thread stays as rings,
+and a message says so. When you insert a **Copy**, the choice sets
+*Modeled* in the copy's own thread features and holes. You can change them
+later as your own.
+
+Some components have the grooves in their shape already, for example a
+trapezoidal nut from a supplier's file. They have no **Modeled threads**.
+
 #### Components with options
 
 Some components are configurable: they have **options** (for example
 **Color** and **Length**) and **rules** that limit the combinations
 (refer to [Configurations](configurations.md#configurations)). For such a
-component, **Insert from Library** shows a chooser per option instead of
+component, **Place Component** shows a chooser per option instead of
 the size, in the options' order:
 
 - A list of values is a drop-down list. It shows only the values that
@@ -549,16 +640,16 @@ Select **OK** to keep the options. This is one undo step. **Cancel**
 
 **Designs with a form.** When a configurable design has a form (its
 published parameters, refer to **The design's form** under Parameters),
-**Insert from Library** and **Edit Options…** show that form instead of
+**Place Component** and **Edit Options…** show that form instead of
 the choosers: the **Preset** drop-down (with **Only these rows**, the row
 the options choose, under the fields), the sections with their help, and a
 control for each field, filtered by the rules. A change is tried on the
 form at once (a note says which values the rules adjusted, a refused
-change says why). **Insert from Library** changes the design only when
-you select **Insert**; **Edit Options** shows a change in the view at
-once and keeps it when you select **OK**:
+change says why). Both show a change in the view at once. **Place
+Component** changes the design when you press **Place**, and **Edit
+Options** when you select **OK**:
 
-- **Insert from Library** inserts the component with the values on the
+- **Place Component** inserts the component with the values on the
   form. If the design already has a component of the same design and
   version with the same values, MitCad does not make another one: it
   places another occurrence of that component, and the status line says
@@ -595,9 +686,12 @@ under the grid. Click the tile, then change the options. The component that
 you place has these options.
 
 On a new installation, the list of components is empty until you press
-**Update**. **Update** fetches all enabled libraries and searches again.
-This is the same as **Fetch All** in **Library Sources…**. Press **Update**
-later to get newer versions to select from. Components that are already in a
+**Update**. **Update** fetches all enabled libraries, as **Fetch All** in
+**Library Sources…** does, and searches again. It also downloads the newer
+versions of the Community libraries that you have (refer to
+[Community library](#community-library)). Press **Update**
+later to get newer versions to select from. At the end, a report tells you
+what was updated, and what was not and why. Components that are already in a
 design keep their versions.
 
 Each linked component keeps the library version that you selected for it.
@@ -620,7 +714,9 @@ library and MitCad Cloud is off.
 
 Library components carry their standard designation (`ISO 4762 M5x16`). The
 **Bill of Materials** tab of **Components in This Design** lists every component with its
-quantity, library, version and license. It copies the list as CSV. MitCad
+quantity, library, version and license. The license is empty for the
+components of MitCad's libraries under the MitCad Part Library Licence, as
+they ask nothing of your design. It copies the list as CSV. MitCad
 records the license, the library, its URL and the version with each component
 in the design, also with a copied component.
 
@@ -665,7 +761,7 @@ on), and only when you ask with one of these commands:
 - **Update** in **Insert from Library**
 - **Check for Newer Versions** and **Get Missing Libraries** in
   **Components in This Design**
-- **Insert** of a Community library component in **Insert from Library**
+- **Download** of a Community library component in **Insert from Library**
 
 An update adds branches and tags. It removes nothing. Git's automatic
 garbage collection is off in these clones. Thus the versions that
@@ -695,20 +791,21 @@ project gridfinity-rebuilt-openscad (MIT license).
 1. In **Insert from Library**, with **Source** set to **All sources** or
    **Community**, search `Gridfinity` and select **Gridfinity Drawer
    Baseplate**. The first time, MitCad gets its library (refer to
-   [Community library](#community-library)). Type the inside of the drawer in **Drawer width**,
+   [Community library](#community-library)). Select **Insert**. In **Place
+   Component**, type the inside of the drawer in **Drawer width**,
    **Drawer depth** and **Drawer height**. **Cells across** and **Cells
    deep** show how many cells fit. **Leftover across** and **Leftover
    deep** show what the cells leave: the plate fills it as padding.
    **Padding** puts it on both sides, or the cells at the start or at the
    end. **Highest bin** shows how many height units a bin with a stacking
    lip can have.
-2. Insert the baseplate: click the drawer's floor in **Place Component**,
-   or press Enter to put it at the origin. Its **Mount Frame** is
+2. Place the baseplate: click the drawer's floor and press **Place**,
+   or press Enter without a click to put it at the origin. Its **Mount Frame** is
    **base**, the corner of its underside: the plate lies on the face the
    right way up, that corner at the click. It stays free on the face,
    so drag it into place, or join its corner with **Joint** later.
-3. Select **Gridfinity Bin** and choose its options, or a preset such as
-   **2x1x6 Dividers**. Insert it: in **Place Component**, click a cell of
+3. Insert **Gridfinity Bin**. In **Place Component**, choose its options,
+   or a preset such as **2x1x6 Dividers**, and click a cell of
    the baseplate. The bin seats in the sockets of the cells under the
    click. **Rotate** turns it by quarter turns. A cell that another bin
    stands on is refused, with the bin that stands there.
@@ -906,29 +1003,44 @@ the conditions of the license. The licenses are CC0, CC-BY, CC-BY-SA,
 MIT, Apache, BSD and CERN-OHL. MitCad hides items without a license
 unless you ask for them.
 
+The components come in parts, so in a large library more of them appear
+while you look at the first ones. You can select a group, search or
+insert a component at any time; MitCad reads the components of the
+selected group before the others.
+If MitCad Cloud cannot be reached, the components that came stay in the
+window. Select **Update** to try again.
+
+When MitCad Cloud offers you its libraries for subscribers, the window
+has the check box **Show Pro and Enterprise libraries**. Select it to add
+these libraries to the list and their groups to the tree. Clear it to
+take them away.
+
 Before you get its library, a Community component shows its picture,
 the library's version and its number of sizes. **Version** lists the
 versions of the library, the newest first. Selecting a component fetches
 nothing. To insert one:
 
-1. Select the component and select **Insert**. MitCad asks whether to
-   get the library and tells you its size. Getting a library needs a
-   MitCad Cloud account and counts against your daily download limit.
-2. MitCad gets the library and shows the progress. A version that is
-   already on this computer is not downloaded again.
+1. Select the component and select **Download**. The tooltip of the button
+   tells you what it downloads and its size. Downloading a library needs a
+   MitCad Cloud account and counts against your daily download limit. If
+   you are not signed in, MitCad asks you to sign in.
+2. MitCad downloads the library and shows the progress. Nothing is
+   inserted yet. A version that is already on this computer is not
+   downloaded again.
 3. The library is now one of the libraries that you have. The same
-   component stays selected, with its versions and its sizes or options.
-   Select the size, or set the options.
-4. Select **Insert** again. MitCad places the component with the size
-   or options that you selected, with **Place Component** when it has
-   mount frames (refer to [Place Component](#place-component)).
+   component stays selected, in the same group, and the button is now
+   **Insert**. Select it.
+4. Select the size, or set the options, in **Place Component**, and press
+   **Place** (refer to [Place Component](#place-component)).
 
 You can also start on the web: a component's page in the Community
 library of MitCad Cloud has buttons that insert it linked or as a copy.
 Your browser hands the component to MitCad, and **Insert from Library**
-opens on it, with the version, the size and **Linked** or **Copy** that you
-chose on the page. Without an open design, MitCad starts a new one. MitCad
-gets and inserts nothing until you select **Insert**, as above. When the
+opens on it, with the version and **Linked** or **Copy** that you
+chose on the page. It names the size that you chose there, and **Place
+Component** starts with that size. Without an open design, MitCad starts a new one. MitCad
+downloads nothing until you select **Download**, and inserts nothing until
+you press **Place**, as above. When the
 Community library no longer has the component or its version, MitCad tells
 you. These links open while MitCad Cloud is on; **Preferences › Links ›
 Open MitCad Cloud links** turns them off.
@@ -938,17 +1050,46 @@ MitCad records the license and the source with every component in the
 design, and the design keeps the library's version as it keeps the
 version of every library component.
 
+The curators of the Community library choose the groups of its components.
+The components keep these groups when you have the library, also offline.
+When the curators move a group, MitCad shows the components in the new
+place the next time that you open **Insert from Library**, or when you
+select **Update**. The star of the group moves with it. Your own libraries
+and libraries from other sources keep their own groups.
+
 When the curators approve a newer version of a library that you got,
 **Version** lists it with the versions you have, marked
 **(not downloaded)**, and MitCad selects the newest for a new insert.
-Until you get it, the component shows the picture and details from the
-Community library. Select **Insert** to get it as above, then **Insert**
-again to place it. **Update** in **Insert from Library** checks the
-Community libraries that you have for newer versions and tells you which
-have one; it downloads nothing. In **Components in This Design**,
-**Check for Newer Versions** names a newer version of a component's
-Community library in its **Status**; MitCad gets it only when you select
-it in **Version**, and the component changes to it only with **Update**.
+Until you download it, the component shows the picture and details from the
+Community library, in the list of components and in the details. Select
+**Download** to download it as above, then **Insert** to place it. If you
+select an older version that you have in **Version**, the button is
+**Insert** at once.
+
+**Update** in **Insert from Library** downloads the newest version of every
+Community library that you have, when there is a newer one. It does not
+download a library that you do not have, and it removes nothing: the older
+versions stay on this computer. You see the progress, and you can select
+**Cancel**: the versions downloaded before that stay. When you are not
+signed in, MitCad asks you once to sign in.
+
+At the end, a report tells you:
+
+- which libraries were updated, and to which version
+- which were not, and why: for example, the newer version needs a
+  subscription
+- when your daily download limit is used up, which libraries are left and
+  when you can download again
+
+**Update** also gets the pictures that changed, and the list shows them at
+once. Your selection and your place in the list stay. When MitCad cannot get
+a picture, for example offline, the list keeps the picture of the version
+on this computer.
+
+In **Components in This Design**, **Check for Newer Versions** names a
+newer version of a component's Community library in its **Status**; MitCad
+gets it only when you select it in **Version**, and the component changes
+to it only with **Update**.
 Components that are already in your designs keep their versions.
 
 Under the details of a Community component you see its votes. Select the
@@ -984,7 +1125,7 @@ available to you, **Insert from Library** has the check box **Show Pro and
 Enterprise libraries**. Select it to list them with the other components.
 MitCad remembers your choice. The picture of each of their components has
 the badge **Pro** or **Enterprise** in its upper left corner, and the
-details tell you what the library needs before you select **Insert**.
+details tell you what the library needs before you select **Download**.
 
 - A version that is on your computer continues to work after your
   subscription ends, also when you are signed out or offline. You can
@@ -998,10 +1139,10 @@ details tell you what the library needs before you select **Insert**.
 - On a computer that does not have the library, a design shows the
   components as you saved them. To change their size, you must have the
   library on that computer.
-- You can share and publish designs that contain these components. The
-  components keep their own license, the MitCad Part Library Licence. The
-  publish form names them, and the license of your project does not cover
-  them.
+- You can use the components in your designs with no conditions, and you
+  can share, sell and publish those designs. The one exception is a design
+  whose main purpose is to publish or pass on the components. The **Bill of
+  Materials** shows no license for these components.
 
 Every item must have a license. A library's components must have one of
 these licenses. The table is not legal advice.
@@ -1014,7 +1155,7 @@ these licenses. The table is not legal advice.
 | MIT, BSD-2-Clause, BSD-3-Clause | Keep the copyright and license notice |
 | Apache-2.0 | Keep the copyright, license and notice files |
 | CERN-OHL-P-2.0, -W-2.0, -S-2.0 | Permissive, weakly and strongly reciprocal hardware licenses |
-| MitCad Part Library Licence 1.0 | Only in MitCad's libraries for subscribers. Use the components in your designs, also in paid work, and share the designs. Do not pass on the library or its components on their own |
+| MitCad Part Library Licence 1.0 | Only in MitCad's own libraries. Use the components in your designs with no conditions. Do not pass on the library, or its components on their own |
 
 **Tools › Libraries › Publish to Library…** (also Manage › Libraries)
 adds the open design to a library of your own and sends the library to
@@ -1084,7 +1225,9 @@ Cloud when MitCad Cloud is on. Type in the search field to find a group.
 To make a new group, select the group above it and then **New Group…**.
 While you type the name, MitCad shows similar groups that exist already;
 select **Use Similar Group** when one fits. A new group is a proposal:
-MitCad marks it as proposed until the curators approve it.
+MitCad marks it as proposed until the curators approve it. When the
+curators move a group, its earlier place still leads to it, and MitCad
+does not mark that place as proposed.
 
 #### Submit to Community Library
 

@@ -11,11 +11,11 @@ use crate::Document;
 
 impl Document {
     pub fn pack_items(&self, request: &str) -> Result<String, ApiError> {
-        mitcad_model_api::pack_items(&self.0, request)
+        mitcad_ffi_queries::pack_items(&self.0, request)
     }
 
     pub fn export_pack_items(&mut self, request: &str) -> Result<String, ApiError> {
-        mitcad_model_api::export_pack_items(&mut self.0, request)
+        mitcad_ffi_commands::export_pack_items(&mut self.0, request)
     }
 }
 

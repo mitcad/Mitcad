@@ -12,7 +12,10 @@
 #include <TopExp.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/persist.hpp"
+#include "mitcad/geometry/query.hpp"
 
 namespace test {
 namespace {

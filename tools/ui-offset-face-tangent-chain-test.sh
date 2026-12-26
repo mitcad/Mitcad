@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/FaceCommands.cpp app/commands/FilletCommands.cpp app/framework/Command.hpp
 # check-all sources: app/framework/CommandSessionHover.cpp core/model/src/features/offset_face.rs
-# check-all sources: core/ffi/src/kernel/faceops.rs core/cpp/bridge/faceops.cpp geometry/src/faceops.cpp
+# check-all sources: core/ffi-kernel/src/kernel/faceops.rs core/cpp/bridge/faceops.cpp geometry/src/faceops.cpp
 # check-all sources: geometry/src/face_select.cpp geometry/src/tangent_chain.cpp tools/cli
 # Offset Face and Press Pull with Tangent Chain (mitcad#2438) through the
 # real UI, on a 60 x 40 x 30 mm box whose front right vertical corner is

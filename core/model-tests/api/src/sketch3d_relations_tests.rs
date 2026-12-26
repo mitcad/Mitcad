@@ -201,19 +201,23 @@ fn relations_about_planes_outside_the_sketch_are_saved_and_read_again() {
         "{read}"
     );
 
-    // A plane that comes after the sketch would make a link cycle or is
-    // not there yet: refused, in words.
+    // A plane that comes after the sketch is not there yet: refused, in
+    // words, for a free point that could lie on it.
     command(
         &mut doc,
         json!({"cmd": "add_feature", "def": {"type": "construction_plane",
                "definition": {"type": "offset", "plane": "xy", "distance": 40}}}),
     );
+    let free = command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_point", "sketch": s, "at": [-20, 20, 3]}),
+    );
     let error = rejected(
         &mut doc,
         json!({"cmd": "sketch3d.add_constraint", "sketch": s, "constraint":
-               {"type": "on_plane", "points": [a], "plane": {"construction": "F4"}}}),
+               {"type": "on_plane", "points": [made(&free)], "plane": {"construction": "F4"}}}),
     );
-    assert!(!error.is_empty());
+    assert!(error.contains("does not come before"), "{error}");
 }
 
 #[test]

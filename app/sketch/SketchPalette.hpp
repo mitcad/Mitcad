@@ -138,6 +138,9 @@ private:
   // The 3D Sketch box: unchecked, disabled while a tool has pending input
   // (mitcad#1544).
   void refreshSpatial();
+  // Flip Sketch: disabled with the reason on a curved face, not there for a
+  // drawing sketch, which lies on its sheet (mitcad#6971).
+  void refreshFlip();
   void logAutoLayout();
   // Logs where the Clean Up Stale Projections button is, when shown.
   void logCleanUp() const;
@@ -340,6 +343,7 @@ private:
   QList<QToolButton*> m_sectionHeadings;
   QToolButton* m_finish = nullptr; // Finish Sketch
   QAbstractButton* m_lookAt = nullptr; // Look At, logged for UI tests (mitcad#1060)
+  QAbstractButton* m_flip = nullptr;   // Flip Sketch, beside it (mitcad#6971)
   // Cancel Sketch beside Finish Sketch, both in m_finishButtons
   // (mitcad#2225, finishButtons).
   QToolButton* m_cancel = nullptr;

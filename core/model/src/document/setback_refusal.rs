@@ -93,7 +93,8 @@ fn about_listed(failure: &str, listed: &[&VertexName]) -> bool {
 /// A command that made or changed feature `uid` refused when the feature
 /// lists Setback Corners and fails at one of them in `result`
 /// (mitcad#4000): the failure's words and places, the design unchanged.
-pub(super) fn refuse_failed_setbacks<S>(
+#[doc(hidden)]
+pub fn refuse_failed_setbacks<S>(
     state: &DocState,
     result: &Recomputed<S>,
     uid: FeatureUid,
@@ -114,7 +115,8 @@ pub(super) fn refuse_failed_setbacks<S>(
 
 /// Whether a definition is a fillet or chamfer that lists Setback Corners:
 /// its creation or edit is checked by [`refuse_failed_setbacks`].
-pub(super) fn lists_setbacks<P>(def: &crate::features::FeatureDef<P>) -> bool {
+#[doc(hidden)]
+pub fn lists_setbacks<P>(def: &crate::features::FeatureDef<P>) -> bool {
     match def {
         FeatureDef::Fillet(fillet) => !fillet.setbacks.is_empty(),
         FeatureDef::Chamfer(chamfer) => !chamfer.setbacks.is_empty(),

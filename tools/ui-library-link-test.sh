@@ -11,7 +11,7 @@
 # tools/ui-scripts/library-link.mitcad-ui: MitCad started with the linked
 # form of a link to the older version, from the Start page without a
 # design; Insert from Library opens on the Hex bolt at 1.0.0 with nothing
-# fetched; Insert gets and places it; a link to it again chooses 1.0.0 on
+# fetched; Download gets it, Insert places it; a link to it again chooses 1.0.0 on
 # this computer; the copy form with a size opens on the Spacer, whose size
 # is chosen once its library is here, and places a copy; a version the
 # service does not have, and a hostile link, are refused in words.

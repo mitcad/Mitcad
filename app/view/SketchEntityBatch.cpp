@@ -2,9 +2,12 @@
 #include "view/SketchEntityBatch.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <tuple>
 
+#include <AIS_DisplayMode.hxx>
+#include <BRep_Tool.hxx>
 #include <Graphic3d_ArrayOfPoints.hxx>
 #include <Graphic3d_ArrayOfSegments.hxx>
 #include <Graphic3d_AspectLine3d.hxx>
@@ -12,16 +15,28 @@
 #include <Graphic3d_Group.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <OSD_Parallel.hxx>
+#include <Poly_Polygon3D.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
+#include <Poly_Triangulation.hxx>
 #include <Prs3d_Drawer.hxx>
+#include <Prs3d_IsoAspect.hxx>
 #include <Prs3d_LineAspect.hxx>
 #include <Prs3d_PointAspect.hxx>
+#include <Prs3d_ShadingAspect.hxx>
 #include <Quantity_ColorRGBA.hxx>
+#include <Select3D_SensitiveEntity.hxx>
+#include <SelectMgr_SensitiveEntity.hxx>
 #include <Standard_Failure.hxx>
 #include <StdPrs_WFShape.hxx>
+#include <StdSelect_BRepOwner.hxx>
+#include <StdSelect_BRepSelectionTool.hxx>
 #include <TopExp.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TopoDS_Vertex.hxx>
 
 #include "view/HiddenEdgeLines.hpp"
 
@@ -32,12 +47,85 @@ namespace {
 // Appends a polyline's segments, none without length (a wide line's quad
 // needs a direction).
 void appendSegments(const std::vector<gp_Pnt>& line, std::vector<gp_Pnt>& segments) {
+  if (line.size() > 1) {
+    segments.reserve(segments.size() + 2 * (line.size() - 1));
+  }
   for (std::size_t i = 1; i < line.size(); ++i) {
     if (line[i - 1].SquareDistance(line[i]) > 0.0) {
       segments.push_back(line[i - 1]);
       segments.push_back(line[i]);
     }
   }
+}
+
+// A line aspect of an object's own, as the one it shared (null for none).
+occ::handle<Prs3d_LineAspect> ownLine(const occ::handle<Prs3d_LineAspect>& shared) {
+  if (shared.IsNull()) {
+    return occ::handle<Prs3d_LineAspect>();
+  }
+  return new Prs3d_LineAspect(
+      occ::handle<Graphic3d_AspectLine3d>(new Graphic3d_AspectLine3d(*shared->Aspect())));
+}
+
+occ::handle<Prs3d_IsoAspect> ownIso(const occ::handle<Prs3d_IsoAspect>& shared) {
+  if (shared.IsNull()) {
+    return occ::handle<Prs3d_IsoAspect>();
+  }
+  occ::handle<Prs3d_IsoAspect> own =
+      new Prs3d_IsoAspect(shared->Aspect()->Color(), Aspect_TOL_SOLID, 1.0, shared->Number());
+  *own->Aspect() = *shared->Aspect();
+  return own;
+}
+
+// Calls task(block, from, to) for each block of a whole sketch's parts, on
+// all cores. False when one failed (its exception stays in its task).
+template <typename Task>
+bool inBlocks(std::size_t size, std::size_t block, const Task& task) {
+  std::atomic<bool> made{true};
+  OSD_Parallel::For(
+      0, static_cast<int>((size + block - 1) / block),
+      [&made, &task, size, block](int i) {
+        const std::size_t at = static_cast<std::size_t>(i);
+        try {
+          task(at, at * block, std::min(size, (at + 1) * block));
+        } catch (const Standard_Failure&) {
+          made = false;
+        }
+      },
+      size <= block);
+  return made;
+}
+
+constexpr std::size_t kPartsBlock = 256;
+
+// The numbers StdSelect_BRepSelectionTool::Load gives ComputeSensitive for
+// curves without a polyline, which a whole sketch's all have.
+constexpr int kPointsOnEdge = 9;
+constexpr double kMaxParameter = 500.0;
+
+// Whether AIS_Shape would draw and pick the curve by its 3D polygon alone:
+// it has one, no polygon on a mesh, and no point inside it.
+bool drawnByItsPolyline(const TopoDS_Edge& edge) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return false;
+  }
+  TopLoc_Location location;
+  const occ::handle<Poly_Polygon3D> polygon = BRep_Tool::Polygon3D(edge, location);
+  if (polygon.IsNull() || polygon->NbNodes() < 2) {
+    return false;
+  }
+  occ::handle<Poly_PolygonOnTriangulation> onMesh;
+  occ::handle<Poly_Triangulation> mesh;
+  BRep_Tool::PolygonOnTriangulation(edge, onMesh, mesh, location);
+  if (!onMesh.IsNull()) {
+    return false;
+  }
+  for (TopoDS_Iterator it(edge, false, true); it.More(); it.Next()) {
+    if (it.Value().Orientation() == TopAbs_INTERNAL) {
+      return false;
+    }
+  }
+  return true;
 }
 
 } // namespace
@@ -68,6 +156,68 @@ void SketchEntityShape::BoundingBox(Bnd_Box& box) {
     return;
   }
   box = AIS_Shape::BoundingBox(); // the shape's, kept while it stays
+}
+
+void SketchEntityShape::shareStyle(const occ::handle<SketchEntityShape>& styled) {
+  if (styled.IsNull() || styled.get() == this) {
+    return;
+  }
+  // What AIS_Shape's SetColor and SetWidth give an object (every aspect its
+  // drawer then has of its own), taken from the other's drawer.
+  const occ::handle<Prs3d_Drawer>& from = styled->Attributes();
+  const occ::handle<Prs3d_Drawer>& own = Attributes();
+  own->SetUIsoAspect(from->UIsoAspect());
+  own->SetVIsoAspect(from->VIsoAspect());
+  own->SetWireAspect(from->WireAspect());
+  own->SetLineAspect(from->LineAspect());
+  own->SetSeenLineAspect(from->SeenLineAspect());
+  own->SetHiddenLineAspect(from->HiddenLineAspect());
+  own->SetFreeBoundaryAspect(from->FreeBoundaryAspect());
+  own->SetUnFreeBoundaryAspect(from->UnFreeBoundaryAspect());
+  own->SetFaceBoundaryAspect(from->FaceBoundaryAspect());
+  own->SetShadingAspect(from->ShadingAspect());
+  own->SetPointAspect(from->PointAspect());
+  own->SetColor(from->Color());
+  hasOwnColor = styled->HasColor();
+  myOwnWidth = static_cast<float>(styled->Width());
+  m_sharesStyle = true;
+  styled->m_sharesStyle = true;
+}
+
+void SketchEntityShape::ownStyle() {
+  if (!m_sharesStyle) {
+    return;
+  }
+  m_sharesStyle = false;
+  const occ::handle<Prs3d_Drawer>& drawer = Attributes();
+  drawer->SetUIsoAspect(ownIso(drawer->UIsoAspect()));
+  drawer->SetVIsoAspect(ownIso(drawer->VIsoAspect()));
+  drawer->SetWireAspect(ownLine(drawer->WireAspect()));
+  drawer->SetLineAspect(ownLine(drawer->LineAspect()));
+  drawer->SetSeenLineAspect(ownLine(drawer->SeenLineAspect()));
+  drawer->SetHiddenLineAspect(ownLine(drawer->HiddenLineAspect()));
+  drawer->SetFreeBoundaryAspect(ownLine(drawer->FreeBoundaryAspect()));
+  drawer->SetUnFreeBoundaryAspect(ownLine(drawer->UnFreeBoundaryAspect()));
+  drawer->SetFaceBoundaryAspect(ownLine(drawer->FaceBoundaryAspect()));
+  if (const occ::handle<Prs3d_ShadingAspect> shared = drawer->ShadingAspect(); !shared.IsNull()) {
+    occ::handle<Prs3d_ShadingAspect> own = new Prs3d_ShadingAspect();
+    *own->Aspect() = *shared->Aspect();
+    drawer->SetShadingAspect(own);
+  }
+  if (const occ::handle<Prs3d_PointAspect> shared = drawer->PointAspect(); !shared.IsNull()) {
+    drawer->SetPointAspect(new Prs3d_PointAspect(
+        occ::handle<Graphic3d_AspectMarker3d>(new Graphic3d_AspectMarker3d(*shared->Aspect()))));
+  }
+}
+
+void SketchEntityShape::SetColor(const Quantity_Color& color) {
+  ownStyle(); // AIS_Shape changes the aspects in place
+  AIS_Shape::SetColor(color);
+}
+
+void SketchEntityShape::SetWidth(const double width) {
+  ownStyle();
+  AIS_Shape::SetWidth(width);
 }
 
 void SketchEntityShape::redraw() {
@@ -112,11 +262,166 @@ void SketchEntityShape::computeSegments(std::vector<gp_Pnt>& segments) {
   if (shape.IsNull()) {
     return;
   }
+  if (shape.ShapeType() == TopAbs_EDGE) {
+    appendSegments(edgePolyline(TopoDS::Edge(shape)), segments); // nearly every curve: no map for one edge
+    return;
+  }
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
   TopExp::MapShapes(shape, TopAbs_EDGE, edges);
   for (int i = 1; i <= edges.Extent(); ++i) {
     appendSegments(edgePolyline(TopoDS::Edge(edges(i))), segments);
   }
+}
+
+// ---------------------------------------------------------------------------
+// WholeSketchShape
+
+WholeSketchShape::WholeSketchShape(const TopoDS_Shape& shape) : AIS_Shape(shape) {
+  if (shape.IsNull() || shape.ShapeType() != TopAbs_COMPOUND) {
+    return;
+  }
+  std::vector<TopoDS_Shape> curves;
+  for (TopoDS_Iterator it(shape); it.More(); it.Next()) {
+    const TopoDS_Shape& part = it.Value();
+    if (part.ShapeType() == TopAbs_VERTEX) {
+      m_parts.push_back(part);
+    } else if (part.ShapeType() == TopAbs_EDGE) {
+      curves.push_back(part);
+    } else {
+      m_parts.clear();
+      return;
+    }
+  }
+  std::atomic<bool> plain{true};
+  const bool looked = inBlocks(curves.size(), kPartsBlock,
+                               [&curves, &plain](std::size_t, std::size_t from, std::size_t to) {
+                                 for (std::size_t at = from; at < to && plain; ++at) {
+                                   if (!drawnByItsPolyline(TopoDS::Edge(curves[at]))) {
+                                     plain = false;
+                                   }
+                                 }
+                               });
+  if (!looked || !plain || curves.empty()) {
+    m_parts.clear();
+    return;
+  }
+  m_pointCount = m_parts.size();
+  m_parts.insert(m_parts.end(), curves.begin(), curves.end());
+  m_loose = true;
+}
+
+bool WholeSketchShape::drawn(std::vector<gp_Pnt>& segments, std::vector<gp_Pnt>& points) const {
+  segments.clear();
+  points.clear();
+  if (!m_loose) {
+    return false;
+  }
+  const std::size_t curves = m_parts.size() - m_pointCount;
+  std::vector<std::vector<gp_Pnt>> made((curves + kPartsBlock - 1) / kPartsBlock);
+  if (!inBlocks(curves, kPartsBlock, [this, &made](std::size_t block, std::size_t from, std::size_t to) {
+        std::vector<gp_Pnt>& own = made[block];
+        for (std::size_t at = from; at < to; ++at) {
+          const std::vector<gp_Pnt> line = edgePolyline(TopoDS::Edge(m_parts[m_pointCount + at]));
+          for (std::size_t i = 1; i < line.size(); ++i) {
+            if (line[i - 1].SquareDistance(line[i]) > 0.0) {
+              own.push_back(line[i - 1]);
+              own.push_back(line[i]);
+            }
+          }
+        }
+      })) {
+    return false;
+  }
+  std::size_t vertices = 0;
+  for (const std::vector<gp_Pnt>& own : made) {
+    vertices += own.size();
+  }
+  segments.reserve(vertices);
+  for (const std::vector<gp_Pnt>& own : made) {
+    segments.insert(segments.end(), own.begin(), own.end());
+  }
+  points.reserve(m_pointCount);
+  for (std::size_t at = 0; at < m_pointCount; ++at) {
+    points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(m_parts[at])));
+  }
+  return true;
+}
+
+void WholeSketchShape::Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
+                               const occ::handle<Prs3d_Presentation>& presentation, const int mode) {
+  const occ::handle<Prs3d_Drawer>& drawer = Attributes();
+  std::vector<gp_Pnt> segments;
+  std::vector<gp_Pnt> points;
+  constexpr std::size_t most = static_cast<std::size_t>(std::numeric_limits<int>::max());
+  if (mode != AIS_WireFrame || !m_loose || IsInfinite() || drawer->IsAutoTriangulation() || !drawer->WireDraw() ||
+      drawer->VertexDrawMode() == Prs3d_VDM_All || !drawn(segments, points) || segments.size() > most ||
+      points.size() > most) {
+    AIS_Shape::Compute(manager, presentation, mode);
+    return;
+  }
+  // As StdPrs_WFShape::Add draws loose edges and vertices: the lines in one
+  // group, then the points in another.
+  if (!segments.empty()) {
+    const occ::handle<Graphic3d_ArrayOfSegments> lines =
+        new Graphic3d_ArrayOfSegments(static_cast<int>(segments.size()));
+    for (const gp_Pnt& point : segments) {
+      lines->AddVertex(point);
+    }
+    const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
+    group->SetGroupPrimitivesAspect(drawer->WireAspect()->Aspect());
+    group->AddPrimitiveArray(lines);
+  }
+  if (!points.empty()) {
+    const occ::handle<Graphic3d_ArrayOfPoints> markers = new Graphic3d_ArrayOfPoints(static_cast<int>(points.size()));
+    for (const gp_Pnt& point : points) {
+      markers->AddVertex(point);
+    }
+    const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
+    group->SetGroupPrimitivesAspect(drawer->PointAspect()->Aspect());
+    group->AddPrimitiveArray(markers);
+  }
+  presentation->ReCompute(); // as AIS_Shape's ends
+}
+
+void WholeSketchShape::ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) {
+  const occ::handle<Prs3d_Drawer>& drawer = Attributes();
+  if (mode != 0 || !m_loose || drawer->IsAutoTriangulation()) {
+    AIS_Shape::ComputeSelection(selection, mode);
+    return;
+  }
+  // As StdSelect_BRepSelectionTool::Load picks a compound: one owner, each
+  // vertex and then each edge by ComputeSensitive. Each task adds to a
+  // selection of its own; the picks are put into this one in order.
+  const occ::handle<StdSelect_BRepOwner> owner =
+      new StdSelect_BRepOwner(Shape(), StdSelect_BRepSelectionTool::GetStandardPriority(Shape(), TopAbs_SHAPE));
+  const double deflection = drawer->MaximalChordialDeviation();
+  const double angle = drawer->DeviationAngle();
+  std::vector<std::vector<occ::handle<Select3D_SensitiveEntity>>> made((m_parts.size() + kPartsBlock - 1) /
+                                                                       kPartsBlock);
+  const bool all = inBlocks(
+      m_parts.size(), kPartsBlock,
+      [this, &made, &owner, deflection, angle](std::size_t block, std::size_t from, std::size_t to) {
+        const occ::handle<SelectMgr_Selection> own = new SelectMgr_Selection(0);
+        for (std::size_t at = from; at < to; ++at) {
+          StdSelect_BRepSelectionTool::ComputeSensitive(m_parts[at], owner, own, deflection, angle, kPointsOnEdge,
+                                                        kMaxParameter, false);
+        }
+        made[block].reserve(to - from);
+        for (const occ::handle<SelectMgr_SensitiveEntity>& entity : own->Entities()) {
+          made[block].push_back(entity->BaseSensitive());
+        }
+        own->ChangeEntities().Clear(); // a selection's end takes the owner from the picks it still has
+      });
+  if (!all) {
+    AIS_Shape::ComputeSelection(selection, mode);
+    return;
+  }
+  for (const std::vector<occ::handle<Select3D_SensitiveEntity>>& own : made) {
+    for (const occ::handle<Select3D_SensitiveEntity>& sensitive : own) {
+      selection->Add(sensitive);
+    }
+  }
+  owner->SetSelectable(this);
 }
 
 // ---------------------------------------------------------------------------
@@ -166,6 +471,12 @@ std::vector<SketchEntityBatch::Group> SketchEntityBatch::groups() const {
   };
   std::map<LineKey, Lines> lines;
   std::map<MarkerKey, Markers> markers;
+  // Members after each other mostly share their aspects (shareStyle,
+  // mitcad#6489): the group found for the last one's is theirs too.
+  const Graphic3d_AspectLine3d* lastLine = nullptr;
+  Lines* lastLines = nullptr;
+  const Graphic3d_AspectMarker3d* lastMarker = nullptr;
+  Markers* lastMarkers = nullptr;
   for (const occ::handle<SketchEntityShape>& member : members) {
     if (member.IsNull() || member->DisplayStatus() == PrsMgr_DisplayStatus_Erased) {
       continue;
@@ -174,16 +485,20 @@ std::vector<SketchEntityBatch::Group> SketchEntityBatch::groups() const {
     if (!member->drawnSegments().empty() && !drawer->WireAspect().IsNull() &&
         !drawer->WireAspect()->Aspect().IsNull()) {
       const occ::handle<Graphic3d_AspectLine3d>& aspect = drawer->WireAspect()->Aspect();
-      const Quantity_ColorRGBA& color = aspect->ColorRGBA();
-      const LineKey key{color.GetRGB().Red(),
-                        color.GetRGB().Green(),
-                        color.GetRGB().Blue(),
-                        color.Alpha(),
-                        aspect->LineWidth(),
-                        static_cast<int>(aspect->LineType()),
-                        static_cast<int>(aspect->AlphaMode()),
-                        aspect->AlphaCutoff()};
-      Lines& group = lines[key];
+      if (aspect.get() != lastLine) {
+        const Quantity_ColorRGBA& color = aspect->ColorRGBA();
+        const LineKey key{color.GetRGB().Red(),
+                          color.GetRGB().Green(),
+                          color.GetRGB().Blue(),
+                          color.Alpha(),
+                          aspect->LineWidth(),
+                          static_cast<int>(aspect->LineType()),
+                          static_cast<int>(aspect->AlphaMode()),
+                          aspect->AlphaCutoff()};
+        lastLine = aspect.get();
+        lastLines = &lines[key];
+      }
+      Lines& group = *lastLines;
       if (group.aspect.IsNull()) {
         // A copy: the member's own may be changed in place before this
         // batch is computed again.
@@ -195,15 +510,19 @@ std::vector<SketchEntityBatch::Group> SketchEntityBatch::groups() const {
     if (!member->drawnPoints().empty() && !drawer->PointAspect().IsNull() &&
         !drawer->PointAspect()->Aspect().IsNull()) {
       const occ::handle<Graphic3d_AspectMarker3d>& aspect = drawer->PointAspect()->Aspect();
-      const Quantity_ColorRGBA& color = aspect->ColorRGBA();
-      const MarkerKey key{aspect->MarkerImage().get(),
-                          static_cast<int>(aspect->MarkerType()),
-                          aspect->MarkerScale(),
-                          color.GetRGB().Red(),
-                          color.GetRGB().Green(),
-                          color.GetRGB().Blue(),
-                          color.Alpha()};
-      Markers& group = markers[key];
+      if (aspect.get() != lastMarker) {
+        const Quantity_ColorRGBA& color = aspect->ColorRGBA();
+        const MarkerKey key{aspect->MarkerImage().get(),
+                            static_cast<int>(aspect->MarkerType()),
+                            aspect->MarkerScale(),
+                            color.GetRGB().Red(),
+                            color.GetRGB().Green(),
+                            color.GetRGB().Blue(),
+                            color.Alpha()};
+        lastMarker = aspect.get();
+        lastMarkers = &markers[key];
+      }
+      Markers& group = *lastMarkers;
       if (group.aspect.IsNull()) {
         group.aspect = new Graphic3d_AspectMarker3d(*aspect);
       }
@@ -259,12 +578,28 @@ void SketchEntityBatch::ComputeSelection(const occ::handle<SelectMgr_Selection>&
 SketchEntityBatches::SketchEntityBatches(const occ::handle<AIS_InteractiveContext>& context) : m_context(context) {}
 
 SketchEntityBatches::~SketchEntityBatches() {
-  // The members may outlive the batches (the view's lists): they tell
-  // nothing any more.
-  for (auto& [object, place] : m_where) {
-    (void)object;
-    place.member->setBatches(nullptr);
+  letGo();
+}
+
+void SketchEntityBatches::letGo() {
+  for (auto& [key, bin] : m_bins) {
+    (void)key;
+    for (const occ::handle<SketchEntityBatch>& chunk : bin.chunks) {
+      for (const occ::handle<SketchEntityShape>& member : chunk->members) {
+        // Not one taken away since and drawn by other batches.
+        if (member->m_batches == this) {
+          member->m_batches = nullptr;
+          member->m_batch = nullptr;
+        }
+      }
+    }
   }
+  m_members = 0;
+}
+
+SketchEntityShape* SketchEntityBatches::drawnHere(AIS_InteractiveObject* member) const {
+  auto* entity = dynamic_cast<SketchEntityShape*>(member);
+  return entity != nullptr && entity->m_batches == this ? entity : nullptr;
 }
 
 void SketchEntityBatches::add(const occ::handle<SketchEntityShape>& member, Graphic3d_ZLayerId layer,
@@ -273,16 +608,12 @@ void SketchEntityBatches::add(const occ::handle<SketchEntityShape>& member, Grap
     return;
   }
   const std::pair<int, int> binKey(static_cast<int>(layer), static_cast<int>(priority));
-  // Looked up and, when new, placed at once (mitcad#5495: twice before,
-  // for each of a dense drawing's 77 813 members).
-  auto place = m_where.try_emplace(member.get());
-  if (!place.second) {
-    if (place.first->second.bin == binKey) {
-      changed(member.get());
-      return;
-    }
-    remove(member.get());
-    place = m_where.try_emplace(member.get());
+  if (member->m_batches == this && member->m_bin == binKey) {
+    changed(member.get());
+    return;
+  }
+  if (member->m_batches != nullptr) {
+    member->m_batches->remove(member.get());
   }
   Bin& bin = m_bins[binKey];
   bin.layer = layer;
@@ -294,33 +625,34 @@ void SketchEntityBatches::add(const occ::handle<SketchEntityShape>& member, Grap
   batch->members.push_back(member);
   batch->dirty = true;
   m_dirty = true;
-  place.first->second.batch = batch;
-  place.first->second.bin = binKey;
-  place.first->second.member = member.get();
-  member->setBatches(this);
+  member->m_batches = this;
+  member->m_batch = batch;
+  member->m_bin = binKey;
+  ++m_members;
   // What a new member draws is taken at the next update with the others
   // (prepare(), stale until then); one moved here keeps what it took.
 }
 
-void SketchEntityBatches::remove(const AIS_InteractiveObject* member) {
-  const auto found = m_where.find(member);
-  if (found == m_where.end()) {
+void SketchEntityBatches::remove(AIS_InteractiveObject* member) {
+  SketchEntityShape* entity = drawnHere(member);
+  if (entity == nullptr) {
     return;
   }
-  // Taken out of its batch's list when the batch is computed again.
-  found->second.batch->dirty = true;
+  // Taken out of its batch's list, which holds it until then, when the
+  // batch is computed again.
+  entity->m_batch->dirty = true;
+  entity->m_batch->thinned = true;
   m_dirty = true;
-  found->second.member->setBatches(nullptr);
-  m_where.erase(found);
+  entity->m_batches = nullptr;
+  entity->m_batch = nullptr;
+  --m_members;
 }
 
-void SketchEntityBatches::changed(const AIS_InteractiveObject* member) {
-  const auto found = m_where.find(member);
-  if (found == m_where.end()) {
-    return;
+void SketchEntityBatches::changed(AIS_InteractiveObject* member) {
+  if (SketchEntityShape* entity = drawnHere(member); entity != nullptr) {
+    entity->m_batch->dirty = true;
+    m_dirty = true;
   }
-  found->second.batch->dirty = true;
-  m_dirty = true;
 }
 
 bool SketchEntityBatches::update() {
@@ -335,7 +667,8 @@ bool SketchEntityBatches::update() {
   // First the changed batches' lists: the members taken away or moved to
   // another batch leave a list, one listed twice (taken away and added
   // again) is kept once, and an empty batch goes; the members whose
-  // drawing changed are gathered.
+  // drawing changed are gathered. A list that only grew holds none of the
+  // first two and is not gone through for them (mitcad#6489).
   std::vector<SketchEntityShape*> stale;
   for (auto bin = m_bins.begin(); bin != m_bins.end();) {
     std::vector<occ::handle<SketchEntityBatch>>& chunks = bin->second.chunks;
@@ -347,17 +680,19 @@ bool SketchEntityBatches::update() {
       }
       computed = true;
       std::vector<occ::handle<SketchEntityShape>>& members = batch->members;
-      members.erase(std::remove_if(members.begin(), members.end(),
-                                   [this, batch, listing](const occ::handle<SketchEntityShape>& member) {
-                                     const auto found = m_where.find(member.get());
-                                     if (found == m_where.end() || found->second.batch != batch ||
-                                         found->second.listed == listing) {
-                                       return true;
-                                     }
-                                     found->second.listed = listing;
-                                     return false;
-                                   }),
-                    members.end());
+      if (batch->thinned) {
+        batch->thinned = false;
+        members.erase(std::remove_if(members.begin(), members.end(),
+                                     [this, batch, listing](const occ::handle<SketchEntityShape>& member) {
+                                       if (member->m_batches != this || member->m_batch != batch ||
+                                           member->m_listed == listing) {
+                                         return true;
+                                       }
+                                       member->m_listed = listing;
+                                       return false;
+                                     }),
+                      members.end());
+      }
       if (members.empty()) {
         if (batch->HasInteractiveContext()) {
           m_context->Remove(*chunk, false);
@@ -429,11 +764,7 @@ bool SketchEntityBatches::update() {
 }
 
 void SketchEntityBatches::release() {
-  for (auto& [object, place] : m_where) {
-    (void)object;
-    place.member->setBatches(nullptr);
-  }
-  m_where.clear();
+  letGo();
   m_bins.clear();
   m_dirty = false;
   m_context.Nullify();

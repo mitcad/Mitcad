@@ -5,8 +5,7 @@
 //! `perpendicular` row that saves and loads as it is; two arcs made
 //! perpendicular cross at right angles, `|c1 c2|^2 = r1^2 + r2^2`, also
 //! after a radius changes, and a Concentric of the same two conflicts.
-//! Ellipses, and a spline with anything but a line (mitcad#3902), are
-//! refused in words.
+//! An ellipse is refused in words; two lines are taken.
 
 use serde_json::{Value, json};
 
@@ -239,19 +238,9 @@ fn two_perpendicular_arcs_cross_at_right_angles() {
 }
 
 #[test]
-fn perpendicular_refuses_ellipses_and_a_spline_without_a_line_in_words() {
+fn perpendicular_refuses_an_ellipse_in_words_and_takes_two_lines() {
     let mut d = with_sketch();
     let l = line(&mut d, [1.0, 1.0], [11.0, 1.0]);
-    // Without a degree, a spline through its fit points.
-    let fitted = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 5], [10, 8], [20, 5]]}),
-    ));
-    let spline = made(&command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "degree": 3,
-               "points": [[0, 20], [5, 24], [15, 24], [20, 20]]}),
-    ));
     let ellipse = made(&command(
         &mut d,
         json!({"cmd": "sketch.ellipse", "sketch": "F1", "center": [30, 10], "major": [36, 10],
@@ -261,14 +250,6 @@ fn perpendicular_refuses_ellipses_and_a_spline_without_a_line_in_words() {
     let message = FeatureError::from_text(&error).message;
     assert!(
         message.ends_with("Perpendicular takes lines, circles, arcs and splines, not an ellipse"),
-        "{error}"
-    );
-    assert!(!names_an_id(&message), "{error}");
-    // A spline goes with a line (mitcad#3902), not with another spline.
-    let error = rejected(&mut d, constraint(&fitted, &spline, "perpendicular"));
-    let message = FeatureError::from_text(&error).message;
-    assert!(
-        message.ends_with("Perpendicular takes a spline only with a line"),
         "{error}"
     );
     assert!(!names_an_id(&message), "{error}");

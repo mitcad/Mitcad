@@ -42,6 +42,7 @@
 #include <QObject>
 #include <QString>
 
+#include "CloudLibraryData.hpp"
 #include "CommunityData.hpp"
 #include "CommunityPart.hpp"
 
@@ -71,6 +72,9 @@ public:
     // Who asks: the account's id, the app's own identity's too; "" signed
     // out (subscriberLibrariesShown).
     std::function<QString()> caller;
+    // As `run`, for work the user can cancel: what it returns cancels the
+    // command, whose answer is then of the class "cancelled" (mitcad#6917).
+    std::function<std::function<void()>(const QJsonObject& command, Answer done)> runCancellable;
   };
 
   explicit CloudCommunity(Host host, QObject* parent = nullptr);
@@ -124,6 +128,10 @@ public:
   // are sent (the Community library's, mitcad#2776, cloud/CloudLibraryData.hpp):
   // while off, `done` gets offAnswer() at once and nothing is sent.
   void command(const QJsonObject& cmd, Answer done);
+  // The same for work the user can cancel (mitcad#6917): the function
+  // returned cancels it; empty while off. `done` comes in every case, and
+  // cancelling a command that has ended does nothing.
+  std::function<void()> cancellable(const QJsonObject& cmd, Answer done);
 
   // MitCad's Pro and Enterprise libraries (mitcad#6093): whether MitCad
   // Cloud lets the application show them to this caller, as it last answered
@@ -135,6 +143,10 @@ public:
   // Asks again (the groups' answer has it); subscriberLibrariesAnswered
   // follows. A failed answer leaves the last one as it is.
   void askSubscriberLibraries();
+  // The Community library's groups with their counts of components, from the
+  // same answer (mitcad#6700); empty until this caller was answered. The
+  // counts hold the libraries for subscribers while those are shown.
+  QList<cloudlibrary::Group> communityGroups() const;
 
 signals:
   void subscriberLibrariesAnswered(bool shown);
@@ -160,6 +172,8 @@ private:
   void keepPicture(const QJsonObject& command, const QString& path, std::function<void(const QString&)> done);
 
   Host m_host;
+  QList<cloudlibrary::Group> m_groups; // communityGroups, of m_groupsCaller
+  QString m_groupsCaller;
   QList<PictureJob> m_pictures; // waiting, in order
   QList<QString> m_fetching;    // the paths being fetched
   QList<PictureJob> m_running;

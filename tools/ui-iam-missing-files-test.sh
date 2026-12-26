@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/F3dImport.cpp app/files/MissingFilesDialog.cpp app/files/IamMissingFiles.cpp
 # check-all sources: app/files/MainWindowMissingFiles.cpp app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp
-# check-all sources: app/view/ViewController.cpp core/ffi/src/iam_import.rs core/ffi/src/lib.rs core/ipt core/tests
+# check-all sources: app/view/ViewController.cpp core/ffi-imports/src/iam_import.rs core/ffi/src/lib.rs core/ipt core/tests
 # check-all sources: core/model/src/document/components.rs core/model-api/src/components.rs app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/iam-missing-files-locate.mitcad-ui tools/ui-scripts/iam-missing-files-dialog.mitcad-ui
 # check-all sources: tools/ui-scripts/iam-missing-files-remembered.mitcad-ui

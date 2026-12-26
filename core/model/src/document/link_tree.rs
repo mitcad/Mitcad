@@ -51,6 +51,10 @@
 //! that a feature of this design uses (a joint of the parent on it) stays
 //! where it was, with its saved bodies and a message; a flexible
 //! occurrence's own values of a joint gone are dropped with a message.
+//! The design's components and occurrences are followed by their numbers
+//! there, which it gives to no others once a file has had them, also after
+//! an undo (mitcad#6877, mitcad#6879, `parameter_numbers.rs`) or when an
+//! older version is restored (mitcad#6880, `file/parameter_numbers.rs`).
 //!
 //! Choosing parts on a tree prunes its components and relationships.
 //! A design without components, a link initially inserted with chosen
@@ -1171,6 +1175,8 @@ impl<K: Kernel> Document<K> {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
+        // The bodies' cosmetic threads (mitcad#6575).
+        let threads = self.design_threads(source, &result);
         // A component's own visible bodies, in its coordinates.
         let own =
             |selected: &SelectedComponent| -> Result<(Vec<BaseBody>, Vec<SourceLook>), ModelError> {
@@ -1181,9 +1187,9 @@ impl<K: Kernel> Document<K> {
                 let mut sources = Vec::new();
                 let mut number = 0;
                 let mut first_face = Some(0u32);
-                for (body, owner) in &result.owners {
+                for body in &result.bodies_of(c) {
                     let shown = source.body_attributes.get(body).is_none_or(|b| b.visible);
-                    if *owner != c || !shown || envelope_body(c, *body) {
+                    if !shown || envelope_body(c, *body) {
                         continue;
                     }
                     let Some(shape) = result.bodies.get(body) else {
@@ -1224,31 +1230,21 @@ impl<K: Kernel> Document<K> {
                         transform: Transform::IDENTITY,
                         visible: true,
                     };
-                    let mut look =
-                        super::linked_looks::source_look(source, &made, &instance, origin);
-                    // Its painted faces (mitcad#2926).
-                    super::linked_looks::add_face_looks(
+                    looks.push(super::linked_looks::whole_look(
                         kernel,
                         source,
-                        *body,
+                        &made,
+                        &instance,
                         &shape.value,
                         origin,
-                        &mut look,
-                    );
-                    // Its print appearance (mitcad#6169).
-                    super::print_appearance::add_print_appearance(
-                        kernel,
-                        source,
-                        &super::made_from::made_chain_in(&made, *body),
-                        &shape.value,
-                        &mut look,
-                    );
-                    looks.push(look);
+                    ));
                     // Its faces' names there (mitcad#3643).
                     sources.push(super::linked_faces::linked_source(
                         kernel,
                         body.to_string(),
                         &shape.value,
+                        // Its threads, in its component (mitcad#6575).
+                        &|names| threads.recorded(*body, &Transform::IDENTITY, names),
                     ));
                     numbers.push(index);
                 }
@@ -1363,10 +1359,16 @@ impl<K: Kernel> Document<K> {
                         d.b = b;
                         // Offsets measured from faces (mitcad#5789) go in
                         // as the plain values they gave, as the frames go
-                        // in fixed.
-                        let plain = result.joints.joints.get(&entry.uid).and_then(|r| r.offsets);
+                        // in fixed; threaded ends (mitcad#6756) with the
+                        // depth they stood at, their Gap in it.
+                        let made = result.joints.joints.get(&entry.uid);
+                        let seat = made.and_then(|r| r.seat.as_ref());
+                        d.gap = None;
+                        let plain = made
+                            .and_then(|r| r.offsets)
+                            .map(|[x, y, z]| [x, y, z + seat.map_or(0.0, |s| s.shift)]);
                         match plain {
-                            _ if d.offset_from.is_empty() => true,
+                            _ if d.offset_from.is_empty() && seat.is_none() => true,
                             None => false,
                             Some(plain) => {
                                 let value = |v: f64| (v != 0.0).then_some(ValueInput::Number(v));
@@ -1717,7 +1719,7 @@ impl DocState {
     /// joints on the linked parts, would hold nothing together for them.
     fn order_tree_features(&mut self, kept: &[LinkedFeature], fresh: &BTreeSet<FeatureUid>) {
         let moved = |state: &mut DocState, at: usize, to: usize| {
-            let uses = state.features[at].def.references().features;
+            let uses = state.features[at].def.info().references().features;
             if state.features[to..at].iter().any(|f| uses.contains(&f.uid)) {
                 return;
             }
@@ -2080,6 +2082,13 @@ impl DocState {
                         if let Some(path) = point.occurrence.as_mut() {
                             changed |= deepen(ComponentUid::ROOT, path, &point.point, true);
                         }
+                    }
+                }
+                // A rectangular pattern of components' directions and the
+                // objects it measures from and patterns to (mitcad#6559).
+                FeatureDef::RectangularPattern(p) => {
+                    for (geometry, path) in p.placed_references_mut() {
+                        changed |= deepen(ComponentUid::ROOT, path, geometry, true);
                     }
                 }
                 FeatureDef::MotionLink(link) => {

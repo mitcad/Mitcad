@@ -159,10 +159,10 @@ fn a_glyph_s_edges_come_with_its_outlines() {
 /// the last one before it was taken and its regions guessed).
 #[test]
 fn an_embossed_text_s_letters_are_its_profiles() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
         fonts: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),

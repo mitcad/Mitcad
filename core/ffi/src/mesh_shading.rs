@@ -2,7 +2,8 @@
 //! The view's display normals of mesh bodies (mitcad#2795): a mesh's nodes
 //! copied once per smooth group of the triangles around them, so that its
 //! hard edges are drawn sharp and its flat faces flat
-//! (`mitcad_preview::shading`; the C++ side is `app/view/MeshShading`).
+//! (`mitcad_preview::shading`; the C++ side is `app/view/MeshShading`). And
+//! the lines that outline a mesh (mitcad#6849, `mitcad_preview::mesh_outline`).
 
 #[cxx::bridge(namespace = "mitcad::bridge")]
 pub mod ffi {
@@ -18,12 +19,27 @@ pub mod ffi {
         triangles: Vec<u32>,
     }
 
+    /// The lines that outline a mesh, one after another.
+    #[derive(Debug, Clone)]
+    struct MeshOutline {
+        /// The lines' nodes (indices into the mesh's, from 0); a closed
+        /// line ends with the node it starts with.
+        nodes: Vec<u32>,
+        /// How many of them each line has, two or more.
+        lengths: Vec<u32>,
+    }
+
     extern "Rust" {
         /// The display vertices of a mesh with the nodes `nodes` (x, y and z
         /// of each) and the triangles `triangles` (three node indices each,
         /// from 0), smooth across the edges whose triangles part by less
         /// than the crease angle (`mitcad_preview::CREASE_DEGREES`).
         fn mesh_crease_shading(nodes: &[f64], triangles: &[u32]) -> MeshShading;
+
+        /// The outline of such a mesh: its border and its edges sharp by the
+        /// same crease angle; of a smooth closed mesh, which has neither,
+        /// where it turns away from each axis.
+        fn mesh_outline(nodes: &[f64], triangles: &[u32]) -> MeshOutline;
     }
 }
 
@@ -40,5 +56,15 @@ fn mesh_crease_shading(nodes: &[f64], triangles: &[u32]) -> ffi::MeshShading {
             .flat_map(|n| n.map(|c| c as f32))
             .collect(),
         triangles: shading.triangles.into_iter().flatten().collect(),
+    }
+}
+
+fn mesh_outline(nodes: &[f64], triangles: &[u32]) -> ffi::MeshOutline {
+    let (nodes, _) = nodes.as_chunks::<3>();
+    let (triangles, _) = triangles.as_chunks::<3>();
+    let lines = mitcad_preview::mesh_outline(nodes, triangles, mitcad_preview::CREASE_DEGREES);
+    ffi::MeshOutline {
+        lengths: lines.iter().map(|line| line.len() as u32).collect(),
+        nodes: lines.into_iter().flatten().collect(),
     }
 }

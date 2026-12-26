@@ -3,17 +3,19 @@
 //! a design object is made from and what is made from it, followed both
 //! ways as expandable paths, and what an edit or a deletion of it may
 //! affect. Read-only: no undo step, no recompute, no file read
-//! (`core/model/src/document/dependencies.rs`).
+//! (`core/model-commands/src/document/dependencies.rs`).
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use super::ApiError;
 use mitcad_model::Document;
+use mitcad_model::FeatureStatus;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{
+use mitcad_model_commands::{
     DependencyBranch, DependencyChange, DependencyDirection, DependencyEdge, DependencyImpact,
-    DependencyNode, DependencyTarget, FeatureStatus, TrialOutcome, dependency_tree,
+    DependencyNode, DependencyTarget, TrialOutcome, dependency_tree,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};

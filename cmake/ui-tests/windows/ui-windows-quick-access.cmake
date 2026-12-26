@@ -3,8 +3,9 @@
 # mitcad#1090) in the Docked and the Floating layout: the default items in
 # order after the fixed ☰ and Home, File removed and added back, Add to
 # Quick Access at the group's end, Hide Quick-Access Toolbar hiding only the
-# added commands, Print only with a drawing, a removed item kept removed
-# after a restart, an earlier version's choice migrated once, the group
+# added commands, an item moved with Move Button Left and Right
+# (mitcad#6694), Print only with a drawing, a removed item kept removed and
+# a moved one its place after a restart, Reset to Default, an earlier version's choice migrated once, the group
 # folded with two designs in session 0's window.
 add_test(NAME app.ui-windows-quick-access
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass

@@ -26,13 +26,13 @@ namespace mitcad {
 namespace {
 
 // The anchor or a body in the log: "F1.b0" in the root, "F1.b0 in O1".
-QString placedText(const PlacedBody& placed) {
+QString placedText(const BodyPlace& placed) {
   return placed.occurrence.isEmpty() ? placed.body : QStringLiteral("%1 in %2").arg(placed.body, placed.occurrence);
 }
 
-QString placedList(const QVector<PlacedBody>& bodies) {
+QString placedList(const QVector<BodyPlace>& bodies) {
   QStringList texts;
-  for (const PlacedBody& placed : bodies) {
+  for (const BodyPlace& placed : bodies) {
     texts << placedText(placed);
   }
   return texts.join(QStringLiteral(", "));
@@ -48,7 +48,7 @@ void MainWindow::addSurroundingToggle(QMenu& menu, QStringList& entries, const S
   if (!picked.isValid() || !onBody || picked.owner.isEmpty()) {
     return;
   }
-  const PlacedBody anchor{picked.owner, picked.occurrence};
+  const BodyPlace anchor{picked.owner, picked.occurrence};
   const bool on = m_surrounding.isActive(anchor);
   auto* action = new QAction(themeIcon(QStringLiteral("eye")), tr("Show Surrounding Bodies"), &menu);
   action->setCheckable(true);
@@ -61,7 +61,7 @@ void MainWindow::addSurroundingToggle(QMenu& menu, QStringList& entries, const S
   }
 }
 
-void MainWindow::toggleSurroundingBodies(const PlacedBody& anchor) {
+void MainWindow::toggleSurroundingBodies(const BodyPlace& anchor) {
   if (modelBusy()) {
     // Read when the computation has ended, as the design is then.
     whenIdle(this, [this, anchor] { toggleSurroundingBodies(anchor); });
@@ -69,7 +69,7 @@ void MainWindow::toggleSurroundingBodies(const PlacedBody& anchor) {
   }
   const QString logged = placedText(anchor);
   if (m_surrounding.isActive(anchor)) {
-    const QVector<PlacedBody> hiddenAgain = m_surrounding.turnOff(anchor);
+    const QVector<BodyPlace> hiddenAgain = m_surrounding.turnOff(anchor);
     showBodies();
     showStatus(tr("The hidden bodies around this body are hidden again."), NoticeLevel::Information);
     qDebug().noquote() << QStringLiteral("Surrounding bodies of %1: hidden again %2 (%3)")
@@ -102,7 +102,7 @@ void MainWindow::toggleSurroundingBodies(const PlacedBody& anchor) {
   // Those the design hides: by their own light bulbs or their parents'
   // (the query's `visible`), or left out by an isolation.
   const QVector<NearBody> listed = nearBodiesOf(answer);
-  QVector<PlacedBody> hidden;
+  QVector<BodyPlace> hidden;
   for (const NearBody& body : listed) {
     if (!body.visible || !isIsolated(body.placed.body, body.placed.occurrence)) {
       hidden.append(body.placed);
@@ -114,7 +114,7 @@ void MainWindow::toggleSurroundingBodies(const PlacedBody& anchor) {
         << QStringLiteral("Surrounding bodies of %1: none hidden (%2 near)").arg(logged).arg(listed.size());
     return;
   }
-  const QVector<PlacedBody> shown = m_surrounding.shownBy(anchor);
+  const QVector<BodyPlace> shown = m_surrounding.shownBy(anchor);
   showBodies();
   showStatus(tr("Showing %n hidden body(ies) within 1 mm of this body.", nullptr, static_cast<int>(shown.size())),
              NoticeLevel::Information);

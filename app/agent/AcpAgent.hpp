@@ -25,23 +25,17 @@
 // Stop: session/cancel; if the prompt has not ended 5 s later the process
 // is ended, and the next message loads the session again.
 
-#include <memory>
-#include <optional>
-
 #include <QByteArray>
 #include <QJsonArray>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
 
-#include "ChatAgent.hpp"
-#include "mitcad_bridge/lib.h"
-
-class QTimer;
+#include "ProgramAgent.hpp"
 
 namespace mitcad::agent {
 
-class AcpAgent : public ChatAgent {
+class AcpAgent : public ProgramAgent {
   Q_OBJECT
 
 public:
@@ -68,12 +62,10 @@ public:
   QString readinessDetail() const override { return m_detail; }
   void signIn() override {}
 
-  bool running() const override;
   bool start(const Start& start, QString* error) override;
   bool send(const Message& message, QString* error) override;
   bool steer(const QString& id, const Message& message) override;
   void stop() override;
-  void shutdown() override;
 
   QString installAction() const override { return tr("Chat Preferences…"); }
   QString privacyNotice() const override;
@@ -82,6 +74,9 @@ public:
   // As its handshake and its session's start said (mitcad#3312); true
   // until it said.
   bool takesPictures() const override { return m_takesPictures; }
+
+protected:
+  void handle(const QJsonArray& events) override;
 
 private:
   // The command of Preferences: its program found and its arguments, or
@@ -101,11 +96,9 @@ private:
   // as it was set) for the state line.
   void finishProbe(QProcess* process, const QString& key, const QString& program, const QString& shown, bool ok,
                    const QString& text);
-  bool control(const QJsonObject& request, QString* error);
+  // A control of the stream; false with `error` when it refused it.
+  bool tell(const QJsonObject& request, QString* error);
   bool submit(const QString& op, const QString& id, const Message& message, QString* error);
-  void handle(const QJsonArray& events);
-  void readOutput();
-  void processEnded(int code);
   void setModels(const QJsonArray& listed);
   void setEfforts(const QJsonArray& listed);
 
@@ -118,12 +111,6 @@ private:
   QString m_failed; // the signature of the command that did not
   QProcess* m_probe = nullptr;
 
-  QProcess* m_process = nullptr;
-  std::optional<rust::Box<ChatStream>> m_stream;
-  QByteArray m_pending;
-  QByteArray m_errors;
-  bool m_stopping = false;
-  QTimer* m_stopTimer = nullptr;
   bool m_takesPictures = true;
 };
 

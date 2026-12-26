@@ -22,12 +22,15 @@
 // drafted side is refused in words.
 //
 // Two-sided drafts and Tangent Chain with the faces given (mitcad#4819),
-// and one face given where both faces beside a curved edge fall away from
-// it (mitcad#5808): see their tests below.
+// one face given where both faces beside a curved edge fall away from it
+// (mitcad#5808), and a pocket's three walls that meet at sharp corners
+// drafted at once from its rim (mitcad#6032): see their tests below.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,6 +57,7 @@
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
@@ -737,6 +741,277 @@ void test_two_faces_falling_from_one_curved_edge() {
   std::fflush(stdout);
 }
 
+
+// A pocket's three walls drafted at once from its rim (mitcad#6032, MitCad
+// Cloud report 2337 rebuilt from its design): a block 120 x 60 under a top
+// tilted 15 degrees (rising towards +x), a pocket cut down to z = 7 from an
+// outline that is one spline (along y = 7 .. 15 on each side, round the
+// middle of a boss and back) closed by a line at x = -10, less the boss, a
+// circle of radius 14.5 about (-100, 0). The pocket's walls along it, both
+// on the spline's surface, meet the boss's round wall at sharp corners
+// (about 70 degrees inside the pocket). With pull +z, at the long walls'
+// rims the top leaves almost level and the wall falls away; at the boss the
+// top slopes down to it: without faces no side drafts all three, and each
+// refusal points to Faces. With the three walls given, 7 degrees, Tangent
+// Chain off and on: one valid solid, the rims and the top as they were,
+// each wall's normal making 7 degrees with the plane square to the pull
+// direction along its rim, the pocket narrower at its floor (material
+// added); Flip Pull Direction leans the walls the other way (material
+// removed). One chain after another, the boss's wall met the drafted long
+// wall and the other long wall's surface running on through its rim, and
+// the trim found no region at it ("the target does not meet the body where
+// the faces are"); the three are now drafted in one trim. Where a check
+// fails, the region division's trace is printed.
+const double kTopSlope = 15.0 * kPi / 180.0;
+const double kPocketAngle = 7.0 * kPi / 180.0;
+const double kBossRadius = 14.5;
+const double kPocketFloor = 7.0;
+// What the three walls drafted at once add to the block, and flipped take
+// from it (mm3), as measured before their trim was made faster
+// (mitcad#6822): the same shape from the same inputs.
+const double kPocketAdded = 5644.4094;
+const double kPocketRemoved = 5734.8487;
+
+// The top's height over x.
+double top_height(double x) { return 20.0 + (x + 87.0) * std::tan(kTopSlope); }
+
+// The pocketed block, its faces named "P:top" (the tilted top), "P:floor"
+// (the pocket's), "P:bottom", "P:boss" (the boss's round wall), "P:left"
+// and "P:right" (the walls along the pocket, y > 0 and y < 0), "P:end"
+// (the pocket's flat end at x = -10) and "P:outer<k>" (the block's sides).
+ShapePtr pocketed_block() {
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(-120.0, -30.0, 0.0), gp_Pnt(0.0, 30.0, 80.0)).Shape();
+  // The half-space above the tilted top: a large box standing on it.
+  const gp_Dir normal(-std::sin(kTopSlope), 0.0, std::cos(kTopSlope));
+  const gp_Dir along(std::cos(kTopSlope), 0.0, std::sin(kTopSlope));
+  const gp_Pnt on_top(-87.0, 0.0, top_height(-87.0));
+  const gp_Pnt corner = on_top.Translated(gp_Vec(along) * -200.0 + gp_Vec(0.0, -100.0, 0.0));
+  const TopoDS_Shape above = BRepPrimAPI_MakeBox(gp_Ax2(corner, normal, along), 400.0, 200.0, 200.0).Shape();
+  const TopoDS_Shape block = BRepAlgoAPI_Cut(box, above).Shape();
+  // The outline at the floor: from (-10, 15) along y = 7 + 8 (x + 95) / 85
+  // to x = -95, round the boss's middle and back on the other side.
+  std::vector<gp_Pnt> through;
+  for (int i = 0; i <= 17; ++i) {
+    const double x = -10.0 - 5.0 * i;
+    through.push_back(gp_Pnt(x, 7.0 + 8.0 * (x + 95.0) / 85.0, kPocketFloor));
+  }
+  const std::array<std::array<double, 2>, 7> round_end{{{-100.0, 6.5},
+                                                         {-104.0, 5.0},
+                                                         {-106.0, 2.5},
+                                                         {-106.5, 0.0},
+                                                         {-106.0, -2.5},
+                                                         {-104.0, -5.0},
+                                                         {-100.0, -6.5}}};
+  for (const std::array<double, 2>& p : round_end) {
+    through.push_back(gp_Pnt(p[0], p[1], kPocketFloor));
+  }
+  for (int i = 17; i >= 0; --i) {
+    const double x = -10.0 - 5.0 * i;
+    through.push_back(gp_Pnt(x, -(7.0 + 8.0 * (x + 95.0) / 85.0), kPocketFloor));
+  }
+  NCollection_Array1<gp_Pnt> points(1, static_cast<int>(through.size()));
+  for (std::size_t i = 0; i < through.size(); ++i) {
+    points.SetValue(static_cast<int>(i) + 1, through[i]);
+  }
+  const GeomAPI_PointsToBSpline fit(points, 3, 8, GeomAbs_C2, 1.0e-7);
+  const occ::handle<Geom_BSplineCurve> spline = fit.Curve();
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(spline).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(spline->EndPoint(), spline->StartPoint()).Edge());
+  const TopoDS_Face outline = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
+  // The circle's seam on the far side of the boss, outside the pocket, so
+  // that the boss's wall in the pocket is one face with one rim.
+  const gp_Ax2 boss_axis(gp_Pnt(-100.0, 0.0, kPocketFloor), gp_Dir(0.0, 0.0, 1.0), gp_Dir(-1.0, 0.0, 0.0));
+  const TopoDS_Edge circle = BRepBuilderAPI_MakeEdge(gp_Circ(boss_axis, kBossRadius)).Edge();
+  const TopoDS_Face disk = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(circle).Wire(), true).Face();
+  const gp_Vec rise(0.0, 0.0, 80.0);
+  const TopoDS_Shape hollow =
+      BRepAlgoAPI_Cut(BRepPrimAPI_MakePrism(outline, rise).Shape(), BRepPrimAPI_MakePrism(disk, rise).Shape()).Shape();
+  const TopoDS_Shape cut = BRepAlgoAPI_Cut(block, hollow).Shape();
+  TopoDS_Shape solid;
+  for (TopExp_Explorer s(cut, TopAbs_SOLID); s.More() && solid.IsNull(); s.Next()) {
+    solid = s.Current();
+  }
+  CHECK(!solid.IsNull());
+  std::vector<Shape::NamedFace> named;
+  int outer = 0;
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()));
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(f.Current(), props);
+    const gp_Pnt centre = props.CentreOfMass();
+    std::string name;
+    if (surface.GetType() == GeomAbs_Plane) {
+      const gp_Dir d = surface.Plane().Axis().Direction();
+      if (std::abs(d.Dot(normal)) > 0.999) {
+        name = "P:top";
+      } else if (std::abs(d.Z()) > 0.999) {
+        name = centre.Z() > 1.0 ? "P:floor" : "P:bottom";
+      } else if (std::abs(d.X()) > 0.999 && std::abs(centre.X() + 10.0) < 1.0e-3) {
+        name = "P:end";
+      } else {
+        name = "P:outer" + std::to_string(outer++);
+      }
+    } else if (surface.GetType() == GeomAbs_Cylinder) {
+      name = "P:boss";
+    } else {
+      name = centre.Y() > 0.0 ? "P:left" : "P:right";
+    }
+    named.push_back({f.Current(), {name}});
+  }
+  return std::make_shared<Shape>(solid, named);
+}
+
+// What the long walls' rulings leaning by `angle` from their rims add below
+// them or take, the boss's wall and the corners left out: per unit of
+// length along x h^2 tan(angle) / 2, h the rim's height over the floor,
+// from the boss's corners (x about -87.7) to the pocket's end, both walls.
+double along_long_walls(double angle) {
+  const double from = -87.7;
+  const double to = -10.0;
+  const int steps = 400;
+  double total = 0.0;
+  for (int i = 0; i < steps; ++i) {
+    const double h = top_height(from + (to - from) * (i + 0.5) / steps) - kPocketFloor;
+    total += h * h * std::tan(angle) / 2.0 * ((to - from) / steps);
+  }
+  return 2.0 * total;
+}
+
+void test_three_walls_meeting_at_corners() {
+  const ShapePtr block = pocketed_block();
+  CHECK(BRepCheck_Analyzer(block->occt()).IsValid());
+  for (const char* face : {"P:top", "P:floor", "P:boss", "P:left", "P:right", "P:end"}) {
+    CHECK(count_named(*block, face) == 1);
+  }
+  const std::vector<std::string> walls{"P:left", "P:boss", "P:right"};
+  std::vector<std::string> rims;
+  std::vector<std::vector<gp_Pnt>> on_rims;
+  for (const std::string& wall : walls) {
+    rims.push_back(make_edge_name(wall, "P:top"));
+    CHECK(block->find_edges(rims.back()).size() == 1);
+    on_rims.push_back(points_along(*block, rims.back()));
+    CHECK(on_rims.back().size() == 5);
+  }
+  const double before = volume(*block);
+  const double top_before = face_area(*block, "P:top");
+
+  // No faces: no side drafts the three walls (the top leaves the long
+  // walls' rims almost level and slopes down to the boss), and every
+  // refusal points to Faces.
+  DraftSpec spec;
+  spec.plane = Tool::of_plane(xy());
+  spec.angle = kPocketAngle;
+  spec.parting_edges = rims;
+  spec.tangent_chain = false;
+  CHECK(throws_with([&] { draft("F3", *block, spec); },
+                    "no face beside an edge of the parting line lies on the pull side of it; pick the face to "
+                    "draft in Faces"));
+  for (const bool other : {false, true}) {
+    for (const bool flip : {false, true}) {
+      DraftSpec without = spec;
+      without.other_side = other;
+      without.flip = flip;
+      CHECK(throws_with([&] { draft("F3", *block, without); }, "; pick the face to draft in Faces"));
+    }
+  }
+  DraftSpec other_flipped = spec;
+  other_flipped.other_side = true;
+  other_flipped.flip = true;
+  CHECK(throws_with([&] { draft("F3", *block, other_flipped); },
+                    "no face beside an edge of the parting line lies on the other side of it; pick the face to "
+                    "draft in Faces"));
+
+  // The three walls given, Tangent Chain off and on, and flipped.
+  DraftSpec given = spec;
+  given.faces = walls;
+  DraftSpec chained = given;
+  chained.tangent_chain = true;
+  DraftSpec flipped = given;
+  flipped.flip = true;
+  double drafted_volume = 0.0;
+  for (const auto& [label, case_spec] :
+       std::vector<std::pair<std::string, DraftSpec>>{{"given", given}, {"chained", chained}, {"flipped", flipped}}) {
+    const int failures_before = failures;
+    ShapePtr drafted;
+    std::string refused;
+    std::vector<std::string> trace;
+    {
+      const detail::ShellTraceCapture capture;
+      try {
+        drafted = draft("F3", *block, case_spec);
+      } catch (const std::exception& error) {
+        refused = error.what();
+      }
+      trace = capture.lines();
+    }
+    // The steps' times (mitcad#6822), which tell where a slow draft's go.
+    for (const char* const step : {"step parting: the faces drafted at once: ", "step region: space divided: ",
+                                   "step region: the result's check: "}) {
+      CHECK(std::any_of(trace.begin(), trace.end(), [&](const std::string& line) {
+        return line.rfind(step, 0) == 0 && line.size() > 2 && line.compare(line.size() - 2, 2, " s") == 0;
+      }));
+    }
+    // Leaning into the pocket the drafted walls cross at its corners and
+    // give several cells, face to face: joined to the block as fewer solids
+    // than cells (mitcad#6822).
+    if (!case_spec.flip) {
+      CHECK(std::any_of(trace.begin(), trace.end(), [](const std::string& line) {
+        // "region: <n> cell(s) to add in <m> solid(s)", read as words.
+        std::istringstream words(line);
+        std::string region;
+        std::string cell_word;
+        std::string to;
+        std::string add;
+        std::string in;
+        int cells = 0;
+        int solids = 0;
+        words >> region >> cells >> cell_word >> to >> add >> in >> solids;
+        return !words.fail() && region == "region:" && cell_word == "cell(s)" && to == "to" && add == "add" &&
+               in == "in" && solids >= 1 && solids < cells;
+      }));
+    }
+    CHECK(drafted != nullptr);
+    if (drafted) {
+      CHECK(BRepCheck_Analyzer(drafted->occt()).IsValid());
+      CHECK(count_named(*drafted, "P:top") == 1);
+      CHECK_NEAR_TOL(face_area(*drafted, "P:top"), top_before, 1.0e-6);
+      for (std::size_t w = 0; w < walls.size(); ++w) {
+        CHECK(count_named(*drafted, walls[w]) == 1);
+        CHECK(drafted->find_edges(rims[w]).size() == 1);
+        CHECK(off_face(*drafted, walls[w], on_rims[w]) < 1.0e-6);
+        CHECK(off_face(*drafted, "P:top", on_rims[w]) < 1.0e-6);
+        const double z = case_spec.flip ? -std::sin(kPocketAngle) : std::sin(kPocketAngle);
+        CHECK(normal_z_off(*drafted, walls[w], on_rims[w], z) < 2.0e-3);
+      }
+      const double change = volume(*drafted) - before;
+      std::printf("three walls meeting at corners, %s: volume %+.4f, the long walls' wedges about %.4f\n",
+                  label.c_str(), change, along_long_walls(kPocketAngle));
+      if (case_spec.flip) {
+        CHECK(-change > along_long_walls(kPocketAngle) * 0.9);
+        CHECK_NEAR_TOL(-change, kPocketRemoved, 0.05);
+      } else {
+        CHECK(change > along_long_walls(kPocketAngle) * 0.9);
+        CHECK_NEAR_TOL(change, kPocketAdded, 0.05);
+        if (case_spec.tangent_chain) {
+          CHECK_NEAR_TOL(volume(*drafted), drafted_volume, 1.0e-9);
+        } else {
+          drafted_volume = volume(*drafted);
+        }
+      }
+    } else {
+      std::printf("three walls meeting at corners, %s: refused: %s\n", label.c_str(), refused.c_str());
+    }
+    if (failures != failures_before) {
+      std::printf("three walls meeting at corners, %s: its shell trace (%zu lines)\n", label.c_str(), trace.size());
+      for (const std::string& line : trace) {
+        std::printf("%s trace: %s\n", label.c_str(), line.c_str());
+      }
+    }
+    std::fflush(stdout);
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -747,6 +1022,7 @@ MITCAD_BUNDLED_TEST(draft_parting_line) {
   test::guarded("two-sided curved parting line", test::test_two_sided_curved_parting_line);
   test::guarded("tangent chain with faces given", test::test_tangent_chain_with_faces_given);
   test::guarded("two faces falling from one curved edge", test::test_two_faces_falling_from_one_curved_edge);
+  test::guarded("three walls meeting at corners", test::test_three_walls_meeting_at_corners);
   if (test::failures == 0) {
     std::puts("test_draft_parting_line: all checks passed");
   }

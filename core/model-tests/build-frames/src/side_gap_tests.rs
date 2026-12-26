@@ -6,7 +6,8 @@
 //! side's end when the cross member moves or the side's length changes;
 //! when the cross member goes, each keeps its place, bound to the nearer
 //! end of the side. An edit to Middle of Gap keeps a part in place and
-//! binds it the same way.
+//! binds it the same way. A profile removed takes its slide's parameter
+//! along also when its own length uses it (mitcad#6722).
 
 use serde_json::{Value, json};
 
@@ -230,4 +231,34 @@ fn an_edit_to_middle_of_gap_keeps_the_part_in_place_and_binds_it() {
     all_ok(&doc);
     assert_at(&doc, &m, 600.0);
     assert_at(&doc, &p, 292.5);
+}
+
+#[test]
+fn a_removed_profile_takes_its_slide_that_its_own_length_uses() {
+    // mitcad#6722: its joint goes before the profile does.
+    let mut doc = design();
+    let (t, slot) = target(&mut doc);
+    let m = on_side(&mut doc, &t, &slot, json!({"point": [0.0, 15.0, 503.0]}));
+    assert_at(&doc, &m, 500.0);
+    let (m_slide, _) = slide(&doc, &m);
+    let length = doc.part_info(component(&m)).unwrap().length.unwrap().0;
+    let length = doc.parameters().name(length);
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": length, "expression": format!("{m_slide} * 0.4")}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    command(
+        &mut doc,
+        json!({"cmd": "build_remove", "component": m["component"]}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    for name in [&m_slide, &length] {
+        assert!(
+            doc.parameters().find(name).is_none(),
+            "{name} is still a parameter"
+        );
+    }
 }

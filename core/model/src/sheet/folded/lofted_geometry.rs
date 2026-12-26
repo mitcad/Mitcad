@@ -66,7 +66,8 @@ use crate::sheet::BoundedCurve2Ext;
 use crate::sketch::geometry::{Curve2, angle_after};
 use crate::topo::{FaceName, RoleKey};
 
-pub(super) type V3 = [f64; 3];
+#[doc(hidden)]
+pub type V3 = [f64; 3];
 pub(super) type P2 = [f64; 2];
 
 /// Points closer than this are one (mm).
@@ -2546,7 +2547,7 @@ fn hermite_knots(n: usize) -> (Vec<f64>, Vec<u32>) {
 }
 
 /// A planar B-spline through stations, for a chart's curved edge.
-pub(super) fn chart_spline(points: &[P2], derivatives: &[P2]) -> SegmentGeometry {
+pub(in crate::sheet::folded) fn chart_spline(points: &[P2], derivatives: &[P2]) -> SegmentGeometry {
     let (knots, multiplicities) = hermite_knots(points.len() - 1);
     // Derivatives by the knot parameter: the fraction times the spans.
     SegmentGeometry::BSpline {

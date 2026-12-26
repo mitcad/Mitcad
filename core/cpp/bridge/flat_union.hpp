@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/flat_union.rs (mitcad#5994): flat layers
+// C++ half of core/ffi-kernel/src/kernel/flat_union.rs (mitcad#5994): flat layers
 // united in their plane (mitcad/geometry/flat_union.hpp).
 
 #include <memory>

@@ -14,11 +14,12 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::cam::threading::{Form, ThreadCut, auto_depth};
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::features::thread_table::{self, ThreadStandard};
 use mitcad_model::kernel::{Axis, Cylinder, Plane};
+use mitcad_model::notice::{FeatureError, NoticePlace};
 use mitcad_model::testing::MockKernel;
+use mitcad_model_cam::cam::threading::{Form, ThreadCut, auto_depth};
 
 use crate::v_carve_5836_tests::{command, query, refusal};
 
@@ -393,6 +394,24 @@ fn over_solid_it_is_refused_until_the_hole_is_drilled() {
     let e = generate(&mut doc, checked(3)).unwrap_err();
     assert!(e.contains("undrilled material at X15 Y15"), "{e}");
     assert!(e.contains("tick Already Drilled"), "{e}");
+    // The hole is the refusal's place; the person reads the heights with
+    // their unit and no coordinates (mitcad#6648).
+    let refused = FeatureError::from_text(&e);
+    assert!(
+        refused
+            .message
+            .starts_with("Tool 3 would cut into undrilled material: the stock there is at Z")
+            && refused.message.contains(" mm. Drill Ø")
+            && refused.message.ends_with(
+                " mm first, in an earlier operation of this setup, or tick Already Drilled."
+            ),
+        "{refused:?}"
+    );
+    let [NoticePlace::Point { at: place }] = refused.places.as_slice() else {
+        panic!("{:?}", refused.places);
+    };
+    near(place[0], BLIND[0]);
+    near(place[1], BLIND[1]);
     let mut doc = plate();
     command(
         &mut doc,
@@ -437,7 +456,16 @@ fn a_hole_drilled_narrower_than_the_mill_is_refused() {
                 let e = made.unwrap_err();
                 assert!(e.contains(words), "{e}");
             }
-            None => assert!(made.is_ok(), "{drilled} {mill}: {made:?}"),
+            None => {
+                assert!(made.is_ok(), "{drilled} {mill}: {made:?}");
+                // With next to no room on the way down it is told.
+                let told = notes(&mut doc);
+                assert_eq!(
+                    told.iter().any(|n| n.contains("mm to spare across")),
+                    mill == 22,
+                    "{mill}: {told:?}"
+                );
+            }
         }
     }
 }
@@ -582,7 +610,20 @@ fn a_boss_is_threaded_outside_once_the_room_round_it_is_cut() {
     let mut op = thread("F8:side0", 3, kind);
     op["depths"] = json!({"top": 0, "bottom": -10});
     let e = generate(&mut doc, op.clone()).unwrap_err();
-    assert!(e.contains("round the boss"), "{e}");
+    let refused = FeatureError::from_text(&e);
+    assert!(
+        refused
+            .message
+            .contains(" mm. Clear the stock round the boss down to Z-10 mm first, "),
+        "{refused:?}"
+    );
+    assert!(
+        refused
+            .agent_text()
+            .contains("Clear the stock round the boss down to Z-10 first, "),
+        "{refused:?}"
+    );
+    assert_eq!(refused.places.len(), 1, "{refused:?}");
     op["kind"]["already_drilled"] = json!(true);
     let path = generate(&mut doc, op).unwrap();
     let cut = milled(&path, BOSS);
@@ -678,6 +719,8 @@ fn a_thread_deeper_than_the_tool_reaches_is_refused() {
     add(21, 40.0, 10.0, Value::Null);
     add(22, 40.0, 10.0, json!({"diameter": 5, "length": 12}));
     add(23, 11.0, 5.0, Value::Null);
+    add(24, 40.0, 8.0, Value::Null);
+    add(25, 40.0, 8.0, json!({"diameter": 5, "length": 12}));
     let mut put = serde_json::Map::new();
     for key in ["id", "machine", "tools"] {
         put.insert(key.to_owned(), machine[key].clone());
@@ -689,7 +732,12 @@ fn a_thread_deeper_than_the_tool_reaches_is_refused() {
     assert!(e.contains("The Ø10 shank does not go into"), "{e}");
     let e = made(23).unwrap_err();
     assert!(e.contains("the tool sticks out 11 mm"), "{e}");
-    near(milled(&made(22).unwrap(), BLIND).low, -12.0);
+    // It goes into the hole, but is wider than the mill it goes round with.
+    let e = made(24).unwrap_err();
+    assert!(e.contains("would cut into the thread"), "{e}");
+    for reaches in [22, 25] {
+        near(milled(&made(reaches).unwrap(), BLIND).low, -12.0);
+    }
 }
 
 #[test]
@@ -714,4 +762,40 @@ fn it_opens_as_it_was_saved() {
     assert_eq!(tools(&doc), tools(&again));
     assert_eq!(tools(&doc)["tools"][5]["shape"]["left_hand"], true);
     assert_eq!(tools(&doc)["tools"][4]["shape"]["tip_radius"], 0.05);
+}
+
+/// An M30 x 3.5 needs a hole 26.2 mm wide: 24 mm, a tenth too small, would
+/// press the mill's core into its wall.
+#[test]
+fn a_large_hole_a_tenth_too_small_is_refused() {
+    let doc = plate();
+    let mut machine = query(&doc, json!({"query": "cam_machines"}))["machines"][0].clone();
+    let tools = machine["tools"]["tools"].as_array_mut().unwrap();
+    let drill = json!({"kind": "drill", "point_angle": 118});
+    tools.push(tool(21, drill.clone(), 24.0, 35.0));
+    tools.push(tool(22, drill, 26.0, 35.0));
+    let mut put = serde_json::Map::new();
+    for key in ["id", "machine", "tools"] {
+        put.insert(key.to_owned(), machine[key].clone());
+    }
+    let put = json!({"cmd": "cam_machine_put", "machine": put});
+    for (drilled, passes) in [(21, false), (22, true)] {
+        let mut doc = plate();
+        command(&mut doc, put.clone());
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+                "kind": {"type": "drill", "oversize_ok": true}, "tool": drilled,
+                "inputs": [at("F7:hole0.wall")]}}),
+        );
+        let m30 = json!({"diameter": 30, "pitch": 3.5, "already_drilled": false});
+        let mut op = thread("F7:hole0.wall", 3, m30);
+        // (Over the drill's point.)
+        op["depths"] = json!({"bottom": -6});
+        let made = generate(&mut doc, op);
+        assert_eq!(made.is_ok(), passes, "{drilled}: {made:?}");
+        if let Err(e) = made {
+            assert!(e.contains("undrilled material at X38 Y15"), "{e}");
+        }
+    }
 }

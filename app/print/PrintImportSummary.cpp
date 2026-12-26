@@ -162,6 +162,14 @@ PrintImportSummary printImportSummary(const QString& file, const QString& into, 
   listed(QObject::tr("Printer"), QObject::tr("Printers"), items.printers);
   listed(QObject::tr("Process"), QObject::tr("Processes"), items.processes);
   listed(QObject::tr("Material"), QObject::tr("Materials"), items.materials);
+  // The nozzles a project's plate gives its filaments (mitcad#6676).
+  if (!result.value(QStringLiteral("nozzle_assignments"))
+           .toObject()
+           .value(QStringLiteral("nozzles"))
+           .toArray()
+           .isEmpty()) {
+    imported << QObject::tr("The filaments' nozzle assignments");
+  }
   imported << outcome;
   // Without a heading: the title above says "Imported" already (mitcad#655).
   summary.sections.append({QString(), imported});

@@ -31,7 +31,8 @@ use crate::recompute::FeatureResult;
 
 /// The results of a document before a marker move that rolled features
 /// back, with the marker they were evaluated at.
-pub(crate) struct HeldResults<S> {
+#[doc(hidden)]
+pub struct HeldResults<S> {
     /// The marker before the move: a recompute at it or past it releases
     /// the results.
     marker: usize,
@@ -41,7 +42,8 @@ pub(crate) struct HeldResults<S> {
 
 impl<S> HeldResults<S> {
     /// The held results, for the memory they take.
-    pub(crate) fn results(&self) -> &[FeatureResult<S>] {
+    #[doc(hidden)]
+    pub fn results(&self) -> &[FeatureResult<S>] {
         &self.results
     }
 }
@@ -90,14 +92,14 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Releases the held results once the document's results reach the
-    /// marker they were held at, and trims the cache to its budget then.
+    /// marker they were held at, or the timeline's end (a feature removed
+    /// during the edit, such as a block's own sketch, leaves it before that
+    /// marker), and trims the cache to its budget then.
     /// Called after every recompute's results are taken.
     pub(super) fn settle_held_results(&mut self) {
-        if self
-            .held_results
-            .as_ref()
-            .is_some_and(|held| self.state.marker >= held.marker)
-        {
+        if self.held_results.as_ref().is_some_and(|held| {
+            self.state.marker >= held.marker || self.state.marker == self.state.features.len()
+        }) {
             self.release_held_results();
         }
     }

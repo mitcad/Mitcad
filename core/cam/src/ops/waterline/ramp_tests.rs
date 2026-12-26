@@ -366,6 +366,10 @@ fn bad_ramp_values_are_refused_in_words() {
             "The ramping angle must be more than 0 and less than 90 degrees.",
         ),
         (
+            ramp(90.0, None),
+            "The ramping angle must be more than 0 and less than 90 degrees.",
+        ),
+        (
             ramp(2.0, Some(1000.0)),
             "The maximum ramp stepdown is deeper than the tool's flutes are long.",
         ),

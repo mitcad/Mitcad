@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "FormulaEditor.hpp"
+#include "Diagnostics.hpp"
 #include "ModelMessages.hpp"
 
 #include <algorithm>
@@ -263,6 +264,7 @@ QTextCharFormat formulaTokenFormat(const QString& kind, const QPalette& palette)
 QString formulaKindName(ParameterKind kind) {
   return kind == ParameterKind::Text ? QStringLiteral("text") :
          kind == ParameterKind::Angle ? QStringLiteral("angle") :
+         kind == ParameterKind::Ratio ? QStringLiteral("ratio") :
          kind == ParameterKind::Unitless ? QStringLiteral("unitless") : QStringLiteral("length");
 }
 
@@ -455,6 +457,9 @@ void FormulaEditor::showEvent(QShowEvent* event) {
 }
 
 void FormulaEditor::logButtons() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // In the main window's coordinates, as the other logged places.
   QWidget* top = window();
   while (top->parentWidget() != nullptr) {
@@ -841,7 +846,7 @@ void FormulaEditor::updateCompletions(bool mayOpen) {
             entry.source = linkedSourceLabel(*parameter);
             entry.tip = linkedSourceSentence(*parameter);
             if (!entry.source.isEmpty()) {
-              entry.logged = QStringLiteral("%1 [from %2]").arg(name, parameter->sourceParameter);
+              entry.logged = QStringLiteral("%1 [from %2]").arg(name, linkedSourceName(*parameter));
             }
           }
           entries.push_back(entry);

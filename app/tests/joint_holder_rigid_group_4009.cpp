@@ -4,8 +4,8 @@
 // Switch:1, a rigid placement of the linked design Switch. A rigid group's
 // members reach the free parts of Flexible placements, so the question
 // offers Switch:1 Flexible as it does for Joint, never Switch itself; its
-// text says the group joins the parts; with Switch:1 Flexible already and
-// the picks free in it, nothing is asked and the group stays in Root.
+// text says the group joins the parts. When it is asked does not depend on
+// the command (joint_holder_linked_4005.cpp).
 #include "UnitTests.hpp"
 #include "browser/JointHolderQuestion.hpp"
 
@@ -57,37 +57,6 @@ QJsonObject linkedRigid() {
           {QStringLiteral("flexible"), flexible}};
 }
 
-// The same with Switch:1 Flexible already: the picks are free parts.
-QJsonObject linkedFlexible() {
-  QJsonObject answer = linkedRigid();
-  QJsonObject flexible = answer.value(QStringLiteral("flexible")).toObject();
-  flexible.insert(QStringLiteral("make"), QJsonArray());
-  flexible.insert(QStringLiteral("make_names"), QJsonArray());
-  flexible.insert(QStringLiteral("free"), true);
-  answer.insert(QStringLiteral("flexible"), flexible);
-  return answer;
-}
-
-void offerTests() {
-  // The offer does not depend on the command: Rigid Group gets Flexible as
-  // Joint does, whatever Edit in Place's availability.
-  CHECK(jointHolderOffer(linkedRigid(), true) == JointHolderOffer::Flexible);
-  CHECK(jointHolderOffer(linkedRigid(), false) == JointHolderOffer::Flexible);
-  // A person is asked, whatever the preference; an agent's request is not.
-  for (const JointHolderChoice choice : {JointHolderChoice::Ask, JointHolderChoice::Holder, JointHolderChoice::Active}) {
-    CHECK(jointHolderStep(linkedRigid(), QString(), QString(), choice, false, JointHolderOffer::Flexible) ==
-          JointHolderStep::Ask);
-    CHECK(jointHolderStep(linkedRigid(), QString(), QString(), choice, true, JointHolderOffer::Flexible) ==
-          JointHolderStep::None);
-  }
-  // Flexible already, the picks free: the group stays in Root, unasked.
-  const QJsonObject free = linkedFlexible();
-  CHECK(jointHolderStep(free, QString(), QString(), JointHolderChoice::Ask, false, jointHolderOffer(free, true)) ==
-        JointHolderStep::None);
-  CHECK(jointHolderStep(free, QString(), QString(), JointHolderChoice::Holder, false, jointHolderOffer(free, true)) ==
-        JointHolderStep::None);
-}
-
 void textTests() {
   const JointHolderQuestion group =
       jointHolderQuestion(linkedRigid(), QStringLiteral("assemble.rigid_group"), JointHolderOffer::Flexible);
@@ -120,20 +89,12 @@ void textTests() {
                        "placements alone?"));
   CHECK(two.flexibleNotice(QStringLiteral("Rigid Group")) ==
         QStringLiteral("Panel:1 and Switch:1 are Flexible now; Rigid Group joins their parts in Root."));
-
-  // A joint's words stay as they were (mitcad#4005).
-  const JointHolderQuestion joint =
-      jointHolderQuestion(linkedRigid(), QStringLiteral("assemble.joint"), JointHolderOffer::Flexible);
-  CHECK(joint.text().contains(QStringLiteral("A joint made in Root moves Switch:1 only as a whole")));
-  CHECK(joint.flexibleNotice(QStringLiteral("Joint")) ==
-        QStringLiteral("Switch:1 is Flexible now; Joint moves its parts in Root."));
 }
 
 } // namespace
 
 int jointHolderRigidGroup4009Tests() {
   failures = 0;
-  offerTests();
   textTests();
   return failures;
 }

@@ -340,6 +340,11 @@ fn delete_component_on_a_connector_takes_its_holes_and_fasteners_along() {
     )
     .unwrap();
     all_ok(&doc);
+    assert_eq!(
+        removed["removed"]["components"].as_array().unwrap().len(),
+        3,
+        "{removed}"
+    );
     assert!(doc.assembly().component(connector).is_none());
     assert!(doc.feature(hole).is_none(), "the hole is left: {removed}");
     for c in &fasteners {

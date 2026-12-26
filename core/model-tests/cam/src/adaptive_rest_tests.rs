@@ -325,3 +325,33 @@ fn an_area_too_small_for_the_helix_is_left_with_a_note() {
     assert_eq!(least("0.5 mm", None)["value"], json!(0.5));
     assert_eq!(least("4 mm", Some("2 mm"))["value"], json!(2.0));
 }
+
+/// Rest Machining after a patterned operation, itself outside the pattern:
+/// what every copy cut is known, not the first's alone, and it goes out of
+/// date with the pattern.
+#[test]
+fn rest_machining_after_a_pattern_knows_what_every_copy_cut() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [4, 8], "width": 20, "height": 24},
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F6", "corner": [32, 8], "width": 20, "height": 24},
+        ]),
+    );
+    let big = add(&mut doc, adaptive(1, &["F5"], None));
+    let small = add(&mut doc, adaptive(2, &["F5", "F6"], previous()));
+    let first_alone = cut_length(&generate(&mut doc), small);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
+            {"name": "Pockets", "operations": [big],
+             "kind": {"type": "linear", "count": 2, "spacing": 28}}]}}),
+    );
+    assert_ne!(state(&doc, small), "up_to_date");
+    let both = cut_length(&generate(&mut doc), small);
+    assert!(both < 0.6 * first_alone, "{first_alone} -> {both}");
+    assert_eq!(state(&doc, small), "up_to_date");
+}

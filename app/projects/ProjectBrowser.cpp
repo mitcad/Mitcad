@@ -734,6 +734,9 @@ void BrowserDialog::finish(std::optional<ProjectBrowserResult> result, const QSt
 void BrowserDialog::updateButtons() { m_open->setEnabled(entryOf(m_contents->currentItem()) != nullptr); }
 
 void BrowserDialog::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Once the layout has placed what changed (many changes make one log).
   if (m_placesQueued) {
     return;

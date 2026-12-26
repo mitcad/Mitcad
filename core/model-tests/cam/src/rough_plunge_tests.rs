@@ -9,7 +9,7 @@
 //! bore's recess and a curved undercut are the engine's tests
 //! (`core/cam/src/turning/rough_plunge_tests.rs`); which roughings let a
 //! finish go deeper than its insert cuts is the model's
-//! (`core/model/src/document/cam/turning_rough_tests.rs`).
+//! (`core/model-cam/src/document/cam/turning_rough_tests.rs`).
 
 use serde_json::{Value, json};
 

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "Ribbon.hpp"
+#include "Diagnostics.hpp"
 #include "DisabledButtonMenu.hpp"
 #include "RibbonFit.hpp"
 
 #include <algorithm>
 #include <functional>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -90,8 +92,9 @@ const QString kBuild = QStringLiteral("BUILD");
 // BUILD; a cut sheet's (mitcad#853) has a page of its own.
 const QString kDrawing = QStringLiteral("DRAWING");
 const QString kCutSheet = QStringLiteral("CUT SHEET");
-// A drawing's tab while its Model tab shows the model space (mitcad#5348):
-// the 2D drafting commands in place of the sheet's tools.
+// The 2D drafting commands: a drawing's one tab while its Model tab shows
+// the model space (mitcad#5348), and beside DRAWING on a sheet
+// (mitcad#6208), without what works on the Model tab only.
 const QString kDrafting = QStringLiteral("DRAFTING");
 // Making a design (mitcad#1049): the Make workspace's tabs, one per
 // manufacturing method (the owner, 18.11.2026): 3D Print, Laser and CNC,
@@ -189,6 +192,10 @@ bool isModeTab(int page) {
   return page == kSketchPage || page == kDrawingPage || page == kCutSheetPage || page == kRenderPage ||
          page == kDraftingPage || page == kSketchModePage;
 }
+// An open drawing's tabs (setDrawingMode).
+bool isDrawingPage(int page) {
+  return page == kDrawingPage || page == kCutSheetPage || page == kDraftingPage || page == kSketchModePage;
+}
 // The toolbar panel's workspaces (Ribbon::setPanel, mitcad#1990).
 const QString kDesignWorkspace = QStringLiteral("DESIGN");
 const QString kMakeWorkspace = QStringLiteral("MAKE");
@@ -198,7 +205,7 @@ const QString kSimulateWorkspace = QStringLiteral("SIMULATE");
 const QString kRenderWorkspace = QStringLiteral("RENDER");
 const QString kDrawingWorkspace = QStringLiteral("DRAWING");
 // The model's workspaces: their tabs stay in the bar (shown or hidden by
-// the selector), unlike Render's and a drawing's, which are alone there.
+// the selector), unlike Render's and a drawing's, which take their place.
 bool isModelWorkspace(const QString& workspace) {
   return workspace == kDesignWorkspace || workspace == kSimulateWorkspace || workspace == kMakeWorkspace;
 }
@@ -674,11 +681,16 @@ private:
   bool m_labelShown = false;
 };
 
+// On a row's button that waits, hidden, for what it shows during
+// (Ribbon::setDuring, mitcad#6569).
+const char* const kAwayProperty = "mitcadButtonAway";
+
 // The first button of a group's row, whose command a collapsed group shows.
 QToolButton* firstRowButton(const QWidget* row) {
   QLayout* layout = row != nullptr ? row->layout() : nullptr;
   for (int item = 0; layout != nullptr && item < layout->count(); ++item) {
-    if (auto* button = qobject_cast<QToolButton*>(layout->itemAt(item)->widget())) {
+    if (auto* button = qobject_cast<QToolButton*>(layout->itemAt(item)->widget());
+        button != nullptr && !button->property(kAwayProperty).toBool()) {
       return button;
     }
   }
@@ -2867,10 +2879,65 @@ void Ribbon::build() {
 void Ribbon::resolveLayout() {
   // Each command as the registry knows it (an alias its command); one it
   // does not know, or without an action, is left out with a log line.
-  m_layout = commandLayout().resolved([this](const QString& id) {
+  m_fullLayout = commandLayout().resolved([this](const QString& id) {
     const CommandDef* def = m_registry.find(id);
     return def != nullptr && m_registry.action(def->id) != nullptr ? def->id : QString();
   });
+  m_layout = m_fullLayout.forSpace(m_space);
+}
+
+void Ribbon::setSpace(const QString& space) {
+  if (space == m_space) {
+    return;
+  }
+  m_space = space;
+  m_layout = m_fullLayout.forSpace(m_space);
+  // Only the DRAFTING tab has entries of one space.
+  remakePage(kDraftingPage, kDrafting);
+}
+
+void Ribbon::remakePage(int page, const QString& tab) {
+  QWidget* row = m_pageOfTab.value(tab);
+  if (row == nullptr) {
+    return; // not built yet: made from m_layout then
+  }
+  // What rebuild() forgets of every page, of this one: its groups' and
+  // submenus' keys start with the tab's.
+  const QString prefix = tab + QLatin1Char('/');
+  const auto forget = [&prefix](auto& byPlace) {
+    for (auto it = byPlace.begin(); it != byPlace.end();) {
+      it = it.key().startsWith(prefix) ? byPlace.erase(it) : std::next(it);
+    }
+  };
+  forget(m_groupButtons);
+  forget(m_splitButtons);
+  forget(m_splitFamilies);
+  m_pageOfTab.remove(tab);
+  m_groupsOfPage.remove(row);
+  m_classicPages.remove(row);
+  m_overflowButtons.remove(row);
+  m_contentOfPage.remove(row);
+  m_loggedCollapsed.remove(tab);
+  m_loggedOverflow.remove(tab);
+  QWidget* old = m_pages->widget(page);
+  const int shown = m_pages->currentIndex();
+  {
+    // The page shown stays the one shown: no page between them.
+    const QSignalBlocker blocker(m_pages);
+    m_pages->removeWidget(old);
+    m_pages->insertWidget(page, createPage(tab));
+    m_pages->setCurrentIndex(shown);
+  }
+  old->hide();
+  old->deleteLater();
+  if (m_groupCards) {
+    m_groupCards = false;
+    setGroupCards(true);
+  }
+  if (m_panel) {
+    stylePanelPages();
+  }
+  layoutButtonRows();
 }
 
 ToolbarPins::Command Ribbon::pinCommand(const QString& id) const {
@@ -2878,11 +2945,13 @@ ToolbarPins::Command Ribbon::pinCommand(const QString& id) const {
   if (def == nullptr || m_registry.action(def->id) == nullptr) {
     return {};
   }
-  const LayoutPlace home = m_layout.home(def->id);
+  // Of both of a drawing's spaces: a pin is not lost while the other one is
+  // shown (mitcad#6208).
+  const LayoutPlace home = m_fullLayout.home(def->id);
   // Every toolbar group that holds it (mitcad#2996: a pin per placement),
   // a submenu's as its group's.
   QStringList places;
-  for (const QString& place : m_layout.placesOf(def->id)) {
+  for (const QString& place : m_fullLayout.placesOf(def->id)) {
     const QString group = place.section(QLatin1Char('/'), 0, 1);
     if (!place.startsWith(QLatin1String("menu/")) && !places.contains(group)) {
       places.append(group);
@@ -2946,7 +3015,8 @@ void Ribbon::createPages() {
                              kSimTopology}) {
     m_pages->addWidget(createPage(tab));
   }
-  // DRAFTING (mitcad#5348): a drawing's tab while its Model tab is shown.
+  // DRAFTING (mitcad#5348): a drawing's tab while its Model tab is shown,
+  // and beside DRAWING on a sheet (mitcad#6208).
   m_pages->addWidget(createPage(kDrafting));
   // Print Strength (mitcad#5986), after Topology in the bar.
   m_pages->addWidget(createPage(kSimPrintStrength));
@@ -4237,9 +4307,25 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
     if (commands.size() == 1) {
       // A command of its own, also a submenu of one (Line, Text, Project).
       const LayoutEntry* command = commands.front();
-      menu->addAction(m_registry.action(command->id));
+      // One shown only while something lasts (setDuring, mitcad#6569) is
+      // made with the others and waits, hidden, outside the menu.
+      const bool away = !command->during.isEmpty() && !m_during.contains(command->during);
+      QAction* action = m_registry.action(command->id);
+      if (!away) {
+        menu->addAction(action);
+      }
+      QToolButton* button = nullptr;
       if (command->button) {
-        ownButton(command->id, key(tab, group), command->id);
+        button = ownButton(command->id, key(tab, group), command->id);
+        if (away) {
+          button->setProperty(kAwayProperty, true);
+          button->hide();
+          --pinnedCount;
+          ownButtons.removeLast();
+        }
+      }
+      if (!command->during.isEmpty()) {
+        info->lasting.append(GroupInfo::Lasting{action, button, command->during});
       }
       continue;
     }
@@ -4406,10 +4492,10 @@ QWidget* Ribbon::finishGroup(QWidget* widget, QWidget* row, QToolButton* menuBut
   if (auto* caption = dynamic_cast<GroupCaption*>(menuButton)) {
     int entries = 0;
     int commands = 0;
-    for (const QAction* row : menu->actions()) {
-      if (!row->isSeparator() && row->isVisible()) {
+    for (const QAction* entry : menu->actions()) {
+      if (!entry->isSeparator() && entry->isVisible()) {
         ++entries;
-        commands += commandOfRow(row).isEmpty() ? 0 : 1;
+        commands += commandOfRow(entry).isEmpty() ? 0 : 1;
       }
     }
     const bool single = entries == 1 && commands == 1;
@@ -5088,7 +5174,7 @@ int Ribbon::apartGaps(const GroupInfo& info, int pins, bool place) const {
       }
       continue;
     }
-    if (!widget->property(kButtonKeyProperty).isValid()) {
+    if (!widget->property(kButtonKeyProperty).isValid() || widget->property(kAwayProperty).toBool()) {
       continue;
     }
     if (widget->property(kPinIdProperty).isValid() && pin++ >= pins) {
@@ -5155,6 +5241,15 @@ int Ribbon::addPinnedButtons(const QString& tab, const QString& group, QWidget* 
         row->findChild<QToolButton*>(QStringLiteral("ribbon_") + id) != nullptr) {
       continue;
     }
+    // One of a drawing's other space (Sketch Mode on a sheet) is left out
+    // as its entry is (mitcad#6208).
+    if (m_layout.commandPlace(place, id).isEmpty() && !m_fullLayout.commandPlace(place, id).isEmpty()) {
+      continue;
+    }
+    // Nor one whose entry waits for what it shows during (mitcad#6869).
+    if (const QString during = m_layout.duringAt(place, id); !during.isEmpty() && !m_during.contains(during)) {
+      continue;
+    }
     const CommandDef* def = m_registry.find(id);
     QToolButton* button = commandButton(action, mac, m_labels, shortLabelOf(def, id));
     button->setObjectName(QStringLiteral("ribbonPinned_") + id);
@@ -5210,6 +5305,90 @@ void Ribbon::updatePinnedButtons(const QString& tab, const QString& group) {
                             .arg(key(tab, group), pinned.isEmpty() ? QStringLiteral("none") : pinned.join(QStringLiteral(", ")));
   buttons->activate();
   page->layout()->activate();
+  fitGroups();
+  updateGroupMask();
+  // Logged once the scroll area and the cards have followed the new size.
+  TestSync::singleShot(100, this, [this] {
+    updateGroupMask();
+    logLayoutIfChanged();
+  });
+}
+
+void Ribbon::setDuring(const QString& what, bool on) {
+  if (m_during.contains(what) == on) {
+    return;
+  }
+  if (on) {
+    m_during.insert(what);
+  } else {
+    m_during.remove(what);
+  }
+  bool changed = false;
+  // The groups where the user pinned one of these commands (mitcad#6869).
+  QList<QPair<QString, QString>> pinnedIn;
+  for (auto page = m_groupsOfPage.begin(); page != m_groupsOfPage.end(); ++page) {
+    for (GroupInfo& info : page.value()) {
+      const auto* caption = qobject_cast<QToolButton*>(m_groupButtons.value(key(info.tab, info.group)));
+      QMenu* menu = caption != nullptr ? caption->menu() : nullptr;
+      const QStringList pinned = m_pins.pins(info.tab, info.group);
+      if (std::any_of(pinned.cbegin(), pinned.cend(), [this, &info, &what](const QString& id) {
+            return m_layout.duringAt(key(info.tab, info.group), id) == what;
+          })) {
+        pinnedIn.append({info.tab, info.group});
+      }
+      QStringList shown;
+      bool here = false;
+      for (const GroupInfo::Lasting& entry : std::as_const(info.lasting)) {
+        if (entry.during != what) {
+          continue;
+        }
+        here = true;
+        if (menu != nullptr && on) {
+          menu->addAction(entry.action); // the group's last entries
+        } else if (menu != nullptr) {
+          menu->removeAction(entry.action);
+        }
+        if (entry.button != nullptr) {
+          entry.button->setProperty(kAwayProperty, !on);
+          entry.button->setVisible(on);
+          info.ownButtons += on ? 1 : -1;
+        }
+        if (on) {
+          shown << commandOfRow(entry.action);
+        }
+      }
+      if (!here) {
+        continue;
+      }
+      changed = true;
+      // Every pinned button in the row while it is measured (sizeGroup), as
+      // in layoutButtonRows: fitGroups folds them again.
+      int pins = 0;
+      for (const QPointer<QToolButton>& pin : std::as_const(info.pinButtons)) {
+        if (!pin.isNull()) {
+          pin->setVisible(true);
+          ++pins;
+        }
+      }
+      info.buttons->layout()->invalidate();
+      sizeGroup(&info, info.ownButtons + pins);
+      info.buttons->layout()->activate();
+      if (QLayout* row = page.key()->layout()) {
+        row->invalidate();
+        row->activate();
+      }
+      qDebug().noquote() << QStringLiteral("Ribbon group %1 while %2: %3")
+                                .arg(key(info.tab, info.group), what,
+                                     shown.isEmpty() ? QStringLiteral("none") : shown.join(QStringLiteral(", ")));
+    }
+  }
+  if (!changed) {
+    return;
+  }
+  // Their pinned buttons come and go with them.
+  for (const auto& [tab, group] : std::as_const(pinnedIn)) {
+    updatePinnedButtons(tab, group);
+  }
   fitGroups();
   updateGroupMask();
   // Logged once the scroll area and the cards have followed the new size.
@@ -5665,6 +5844,7 @@ int Ribbon::fitPage(QList<GroupInfo>& infos, int fixed, int available, std::vect
   for (std::size_t i = 0; i < count; ++i) {
     GroupInfo& info = infos[static_cast<int>(i)];
     RibbonFitGroup& group = groups[i];
+    info.keep = false;
     if (const LayoutTab* defaultTab = defaults.tab(info.tab)) {
       for (std::size_t place = 0; place < defaultTab->groups.size(); ++place) {
         if (defaultTab->groups[place].key == info.group) {
@@ -5674,6 +5854,14 @@ int Ribbon::fitPage(QList<GroupInfo>& infos, int fixed, int available, std::vect
           break;
         }
       }
+    }
+    // Finish Block and Cancel Block stay in sight while a block is edited
+    // (setDuring, mitcad#6569).
+    if (std::any_of(info.lasting.cbegin(), info.lasting.cend(), [this](const GroupInfo::Lasting& entry) {
+          return entry.button != nullptr && m_during.contains(entry.during);
+        })) {
+      info.keep = true;
+      group.keep = true;
     }
     group.collapsible = info.collapsible;
     group.ownButtons = info.ownButtons;
@@ -5874,7 +6062,8 @@ void Ribbon::setButtonLabels(bool labels) {
         QStringList shown;
         QLayout* row = info.buttons->layout();
         for (int i = 0; i < row->count(); ++i) {
-          if (const auto* button = qobject_cast<QToolButton*>(row->itemAt(i)->widget())) {
+          if (const auto* button = qobject_cast<QToolButton*>(row->itemAt(i)->widget());
+              button != nullptr && !button->property(kAwayProperty).toBool()) {
             shown << loggedButtonLabel(button);
           }
         }
@@ -6217,8 +6406,12 @@ QString Ribbon::workspace() const {
 }
 
 bool Ribbon::drawingTabShown() const {
-  return tabOfPage(kDrawingPage) >= 0 || tabOfPage(kCutSheetPage) >= 0 || tabOfPage(kDraftingPage) >= 0 ||
-         tabOfPage(kSketchModePage) >= 0;
+  for (int i = 0; i < m_tabs->count(); ++i) {
+    if (isDrawingPage(m_tabs->tabData(i).toInt())) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool Ribbon::renderTabShown() const { return tabOfPage(kRenderPage) >= 0; }
@@ -6229,7 +6422,7 @@ QStringList Ribbon::tabsOfWorkspace(const QString& workspace) const {
     return {kRender};
   }
   if ((drawingTabShown() || renderTabShown()) && workspace != kDrawingWorkspace) {
-    // A drawing's or the Render workspace's tab is alone in the bar
+    // A drawing's or the Render workspace's tabs are alone in the bar
     // (setDrawingMode, setRenderMode): the model's workspaces have the
     // tabs that come back when it closes.
     for (const QString& tab : modelTabOrder()) {
@@ -6254,13 +6447,18 @@ void Ribbon::applyWorkspaceTabVisibility() {
   }
   // Hiding a tab may make Qt show another one: not followed.
   const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
+  // A drawing sketch edited on the sheet (mitcad#5845): only its tools show
+  // (mitcad#6208), the drawing's tabs again once it ends.
+  const bool drawingSketch = tabOfPage(kSketchPage) >= 0 && drawingTabShown();
   bool changed = false;
   for (int i = 0; i < m_tabs->count(); ++i) {
     const int page = m_tabs->tabData(i).toInt();
     // The Start tab is the title row's Home in the toolbar panel, and
     // first in the Docked tab row (no Home there, mitcad#2082).
-    const bool shown =
-        isModeTab(page) || (page == kStartPage ? !m_panel : workspaceOfTab(tabName(page)) == m_workspace);
+    const bool shown = drawingSketch ? page == kSketchPage
+                                     : isModeTab(page) || (page == kStartPage
+                                                               ? !m_panel
+                                                               : workspaceOfTab(tabName(page)) == m_workspace);
     if (m_tabs->isTabVisible(i) != shown) {
       m_tabs->setTabVisible(i, shown);
       changed = true;
@@ -6426,8 +6624,8 @@ void Ribbon::openWorkspaceMenu() {
   const QString current = workspace();
   QStringList logged;
   for (const QString& key : workspaces()) {
-    // A model workspace's line names its tabs; Render and Drawing are one
-    // tab each, named by the entry itself, and have no line.
+    // A model workspace's line names its tabs; Render and Drawing are named
+    // by the entry itself, and have no line.
     QStringList names;
     if (isModelWorkspace(key)) {
       for (const QString& tab : tabsOfWorkspace(key)) {
@@ -6970,6 +7168,13 @@ void Ribbon::setSketchMode(bool sketching) {
       // The tab Qt picks while SKETCH goes is not shown, not even for a
       // moment (removeTabShowing): the one it started from is.
       const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
+      // A drawing's tabs, hidden while its sketch was edited
+      // (applyWorkspaceTabs), are there to go back to.
+      for (int i = 0; i < m_tabs->count(); ++i) {
+        if (isDrawingPage(m_tabs->tabData(i).toInt()) && !m_tabs->isTabVisible(i)) {
+          m_tabs->setTabVisible(i, true);
+        }
+      }
       removeTabShowing(shown, m_pageBeforeSketch);
     }
     followCurrentTab();
@@ -6980,61 +7185,99 @@ void Ribbon::setSketchMode(bool sketching) {
 
 void Ribbon::setDrawingMode(bool open, bool cutSheet, bool modelSpace, bool sketchMode) {
   // A cut sheet's tab, the Model tab's (mitcad#5348; its Sketch Mode's,
-  // mitcad#5926) or the sheet's.
-  const int page = cutSheet     ? kCutSheetPage
-                   : modelSpace ? (sketchMode ? kSketchModePage : kDraftingPage)
-                                : kDrawingPage;
-  int shown = -1;
-  for (const int drawingPage : {kDrawingPage, kCutSheetPage, kDraftingPage, kSketchModePage}) {
-    if (shown < 0) {
-      shown = tabOfPage(drawingPage);
+  // mitcad#5926) or a sheet's two (mitcad#6208), in the bar's order.
+  QList<int> pages;
+  if (open) {
+    if (cutSheet) {
+      pages = {kCutSheetPage};
+    } else if (modelSpace) {
+      pages = {sketchMode ? kSketchModePage : kDraftingPage};
+    } else {
+      pages = {kDrawingPage, kDraftingPage};
     }
   }
+  QList<int> present;
+  for (int i = 0; i < m_tabs->count(); ++i) {
+    const int page = m_tabs->tabData(i).toInt();
+    if (isDrawingPage(page)) {
+      present << page;
+    }
+  }
+  if (present == pages) {
+    return;
+  }
+  // The page shown; under a drawing sketch's tab the one it goes back to.
+  const bool sketching = tabOfPage(kSketchPage) >= 0;
+  const int current = m_tabs->currentIndex() >= 0 ? m_tabs->tabData(m_tabs->currentIndex()).toInt() : kSolidPage;
+  if (present.isEmpty()) {
+    // Back to the tab the drawing was opened from afterwards (SOLID or
+    // BUILD).
+    m_pageBeforeDrawing = current;
+    // A drawing made from the Start tab (mitcad#1258) closes to SOLID (to
+    // the workspace's tab shown last in the toolbar panel, mitcad#1990).
+    if (m_pageBeforeDrawing == kStartPage) {
+      m_pageBeforeDrawing =
+          m_workspaces ? m_workspacePage.value(m_workspace, firstPageOfWorkspace(m_workspace)) : kSolidPage;
+    }
+    // A drawing opened shows its sheet's DRAWING tab.
+    m_sheetPage = kDrawingPage;
+  } else if (present.contains(kDrawingPage)) {
+    // Its sheets left (for the Model tab, a cut sheet): the tab chosen
+    // there shows again with the next sheet (mitcad#6208).
+    m_sheetPage = sketching ? m_pageBeforeSketch : current;
+  }
   if (open) {
-    if (shown >= 0 && m_tabs->tabData(shown).toInt() == page) {
-      return;
+    if (!cutSheet) {
+      // The DRAFTING tab with what works there.
+      setSpace(modelSpace ? LayoutEntry::kModelSpace : LayoutEntry::kSheetSpace);
     }
-    if (shown < 0) {
-      // Back to the tab the drawing was opened from afterwards (SOLID or
-      // BUILD).
-      m_pageBeforeDrawing = m_tabs->currentIndex() >= 0 ? m_tabs->tabData(m_tabs->currentIndex()).toInt() : kSolidPage;
-      // A drawing made from the Start tab (mitcad#1258) closes to SOLID (to
-      // the workspace's tab shown last in the toolbar panel, mitcad#1990).
-      if (m_pageBeforeDrawing == kStartPage) {
-        m_pageBeforeDrawing =
-            m_workspaces ? m_workspacePage.value(m_workspace, firstPageOfWorkspace(m_workspace)) : kSolidPage;
-      }
-    }
-    // The drawing's tab alone: SOLID and BUILD (or another drawing's tab)
+    const int page = pages.contains(m_sheetPage) ? m_sheetPage : pages.constFirst();
+    // The drawing's tabs alone: SOLID and BUILD (or another drawing's tabs)
     // go until it closes, so that the toolbar is one row.
-    const int index = m_tabs->addTab(displayName(tabName(page)));
-    m_tabs->setTabData(index, page);
-    m_tabs->setTabTextColor(index, accentColor(palette()));
-    m_tabs->setTabToolTip(index, cutSheet ? tr("Cut Sheet: the tools of the cut sheet open")
-                                 : page == kSketchModePage
-                                     ? tr("Sketch Mode: the sketch tools on the drawing's model space")
-                                 : modelSpace ? tr("Drafting: the 2D drafting commands of the drawing's model space")
-                                              : tr("Drawing: the tools of the drawing open"));
+    const int first = m_tabs->count();
     {
       // The model's workspace stays the one to come back to (mitcad#1990).
       const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
-      m_tabs->setCurrentIndex(index);
-      for (int i = m_tabs->count() - 1; i >= 0; --i) {
-        if (m_tabs->tabData(i).toInt() != page) {
+      for (const int added : std::as_const(pages)) {
+        const int index = m_tabs->addTab(displayName(tabName(added)));
+        m_tabs->setTabData(index, added);
+        m_tabs->setTabTextColor(index, accentColor(palette()));
+        m_tabs->setTabToolTip(
+            index, added == kCutSheetPage     ? tr("Cut Sheet: the tools of the cut sheet open")
+                   : added == kSketchModePage ? tr("Sketch Mode: the sketch tools on the drawing's model space")
+                   : added == kDrawingPage    ? tr("Drawing: the tools of the drawing open")
+                   : modelSpace ? tr("Drafting: the 2D drafting commands of the drawing's model space")
+                                : tr("Drafting: the 2D drafting commands on the sheet's paper"));
+      }
+      if (sketching) {
+        // A sketch's tab stays the one shown; it ends to the new page.
+        m_pageBeforeSketch = page;
+      } else {
+        m_tabs->setCurrentIndex(first + static_cast<int>(pages.indexOf(page)));
+      }
+      for (int i = first - 1; i >= 0; --i) {
+        if (!sketching || m_tabs->tabData(i).toInt() != kSketchPage) {
           m_tabs->removeTab(i);
         }
       }
     }
     applyWorkspaceTabs();
   } else {
-    if (shown < 0) {
-      return;
-    }
-    const int drawingPage = m_tabs->tabData(shown).toInt();
     {
       const QScopedValueRollback<bool> applying(m_applyingWorkspace, true);
       addModelTabs();
-      removeTabShowing(tabOfPage(drawingPage), m_pageBeforeDrawing);
+      {
+        // Its other tabs first, quietly; the last one's going shows the
+        // tab the drawing was opened from.
+        const QSignalBlocker blocker(m_tabs);
+        for (int i = m_tabs->count() - 1; i >= 0; --i) {
+          const int page = m_tabs->tabData(i).toInt();
+          if (isDrawingPage(page) && page != present.constFirst()) {
+            m_tabs->removeTab(i);
+          }
+        }
+      }
+      removeTabShowing(tabOfPage(present.constFirst()), m_pageBeforeDrawing);
     }
     // The tab it was opened from, or the workspace the selector chose
     // (setWorkspace), with that workspace's tabs.
@@ -7447,6 +7690,9 @@ QStringList Ribbon::layoutLines() const {
 }
 
 void Ribbon::logLayout() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   m_loggedLayout = layoutLines();
   for (const QString& line : std::as_const(m_loggedLayout)) {
     qDebug().noquote() << line;
@@ -7457,6 +7703,9 @@ void Ribbon::logLayout() const {
 }
 
 void Ribbon::logLayoutIfChanged() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (layoutLines() != m_loggedLayout) {
     logLayout();
   }

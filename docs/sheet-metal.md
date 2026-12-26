@@ -395,7 +395,8 @@ not from a world-axis test. The line partitions one planar domain into two
 panels and a `BA`-wide strip. Apply endpoint reliefs before verifying that the
 moving side connects only through the new bend. A line ending inside material
 without sufficient relief, curved/branched lines and inadequate material are
-rejected.
+rejected; a curved line on board is a fold of its own kind ([Fold along a
+curved line](#fold-along-a-curved-line-mitcad6787)).
 
 For two coplanar regions totalling 60 mm across a full-width seam, a centred
 Fold using the rule above consumes `BA/2` from each planar side. Fully developing
@@ -1307,6 +1308,15 @@ Decisions made while closing the import gaps of mitcad#211:
   Line each: volume `2 A + 4 pi w + 30 w` (t 2, r 3, a 15 mm wall; `A` the
   plate's area past the setback line, `w` its width there) and the flat
   pattern `A + (BA + 15) w` in one outline whose sides run straight.
+- **A wall that keeps the edge's width (mitcad#6439).** With the flange's
+  `keep_width` (the `.ipt` import's flanges) a side that leans outward from
+  the edge's end, such as a chamfered corner's, widens the bend on the panel
+  only: the wall keeps the edge's width, and the bend's end is the straight
+  line in its strip from the panel's corner on the fixed tangent line to the
+  wall's on the moving one (a trapezoid strip, as a Diagonal corner's,
+  mitcad#3520). The panel's trim is the same with and without it. CLI
+  `sheet_flange_beside_chamfer`; the reported part is
+  `cli.ipt_sheet_flange_reported`.
 - **Patterns of straight cuts with many copies.** A pattern whose copies
   are all of one straight sheet cut cuts the copies that keep clear of the
   bends' seams (the box of each copy's tool does not reach a seam's line on
@@ -1386,6 +1396,29 @@ Decisions made while closing the import gaps of mitcad#211:
   were checked (`checked for collisions 1, 2 of 7 regions checked`) and
   marks the one with the holes filled (`Timing sheet chart shape (holes
   filled)`).
+- **Regions are compared in convex pieces where their hulls overlap
+  (mitcad#6782).** A plane keeps two regions apart only where it keeps their
+  convex hulls apart, and a blank's base reaches round its neighbours: with
+  one flap folded, the flap beside it still flat puts the folded one's bend
+  inside the base's hull, and a tab through a slot is inside it for good.
+  So the self-interference check still ran at all but one to three of each
+  Standard Box's Folds and was most of a box's time. Two regions whose
+  hulls overlap are now cut into convex pieces (`convex_pieces`: trapezoids
+  between the levels of the outline's points, its holes left out of them,
+  and each stretch of a curved side as a piece of its own), and planes are
+  looked for between the pieces (`pieces_apart`) with the same distances:
+  four tolerances, or touching within one where a port joins the two. When
+  every piece of the one is kept from every piece of the other, the regions
+  cannot meet and are not checked; a pair left over is checked as before, so
+  what is refused and kept is unchanged. At no Fold of the FEFCO 0201, 0203,
+  0421 and 0427 boxes is a region left to check. An outline over 600 points
+  is taken with its holes filled, and more than 1024 pairs of pieces beside
+  each other are left to the check. `SheetChartGeometry::regions_checked`
+  says how many regions were checked (geometry tests `sheet tab through a
+  window`, `sheet tab through a round window`, `sheet flap beside a
+  tongue`); the CLI tests of those boxes (`sheet_board_box`,
+  `sheet_board_0203`, `sheet_board_0421`, `sheet_board_0427` and its
+  polypropylene twin) fail when a Fold checks any.
 - **Double bends in the Bend panel.** The panel's Bend Type (Bend, Double
   Bend) writes `port_mode: "double"` and Whole Face the `fixed` boundary;
   editing a double bend (the `.ipt` import's) loads both, so an edit keeps
@@ -4887,9 +4920,16 @@ reads before any kernel call; a newly available participant must invalidate
 both the cached failure and its blocker set. Preview diagnostic metadata is
 not the source of this footprint. Downstream sheet operations read the blocked
 state and fail rather than building on the last valid shape and clearing an
-earlier error. A blocker disappears only when its responsible feature succeeds,
-is suppressed, lies after rollback, or is removed. Query and export use the
-same validity rules.
+earlier error. A feature type that changes existing bodies names them in its
+`changed_bodies`, which `sheet::footprint` reads; where its new bodies are of
+their own, the sheet's state is not read (mitcad#6463). Bodies that its
+evaluation leaves out of every body of the component or of its cut scope (the
+bodies a Thicken thickens, the tools of a Combine's cut across components)
+are named there as left out and are not blocked (mitcad#6843). Pocket Insert,
+which reaches anywhere in the design, has its target blocked by
+`sheet::block_pocket_target`. A blocker
+disappears only when its responsible feature succeeds, is suppressed, lies
+after rollback, or is removed. Query and export use the same validity rules.
 
 Native feature definitions and flat settings are the source of truth in file
 v2 and project snapshots. Old files default to no sheet rules/state/items and
@@ -4980,3 +5020,101 @@ Run affected tests in the host's approved isolated build environment under the
 normal scoped validation policy. The design document itself needs publication
 checks, not a build. Record unimplemented or unvalidated acceptance rows openly;
 do not close #125 based on successful early phases.
+
+## Fold along a curved line (mitcad#6787)
+
+A fold along arcs and straight lines with one angle is a developable shape
+known in closed form, so nothing about it is approximated, and it needs
+neither bends nor joins: the sheet stays one chart, the drawn blank, with one
+embedding, `SheetEmbedding::Creased` (`core/model-base/src/sheet_creased.rs`).
+
+- **The crease.** With `a` half the angle and `k` the drawn line's curvature,
+  the folded line is plane, has the same length and the curvature
+  `k / cos a`; the two sides leave it at the angle `a` to its plane's
+  principal normal, one to each side. A side's rulings are square to the
+  drawn line, so a place of the blank is its distance along the line and its
+  distance from it. Along a straight part the side is a plane, along an arc a
+  cone about the circle's axis.
+- **The thickness.** The surfaces at height `h` from the middle meet off the
+  drawn line by `h tan a`: inside the fold each ends that much short of it,
+  outside it runs as much past it. The two amounts cancel, so the volume is
+  the blank's area times the thickness exactly. The joint's reach
+  `(t / 2) tan a` is the least width of a side.
+- **The limits** follow from the same form: a side may be as wide as the
+  rulings of its arcs run before they meet (at the circle's centre), and the
+  whole turn, `k / cos a` along the line, stays under 360 degrees.
+- **The solid** is written face by face (`creased_body.rs`) with the edges
+  the faces share, and `Kernel::exact_body` assembles it without sewing,
+  fitting or intersecting; the kernel's checker has the last word. An edge of
+  the blank that is no straight crossing and no parallel of the line becomes
+  a cubic curve through exact points and tangents, kept within 2e-8 mm, and
+  its wall is ruled between the two.
+- **Slanted crossings.** Where an outline crosses the crease at a slant, the
+  walls of the two sides, each square to its own side, end on the joint in two
+  different lines. The strips of the joint between them are faces of the
+  solid (`sheet_crease`).
+- **What reads the state** treats the crease as no bend: there is no bend
+  record, `sheet_of` refuses other features on the folded sheet in words,
+  Unfold keeps the embedding in `opened_panels`, and the flat outputs ask
+  `creased::crease` for the line's pieces on the material.
+- **Outside it**: splines, closed lines, an angle that changes along the
+  line and several curved folds need other shapes than planes and cones, or
+  relations between folds that this form does not have.
+
+### Swept Flange (mitcad#6670)
+
+`sheet_swept_flange` carries an open profile along connected edges of a flat
+face and joins it to the sheet
+([its API](../core/model-api/src/reference/sheet-metal.md#sheet_swept_flange)).
+
+- **Path** (`swept::picked`, `rounded`, `runs`): the edges in the outline's
+  order. A sharp corner between two lines becomes an arc whose radius leaves
+  the section at least the transverse radius from the arc's axis:
+  `R + greatest reach` about a center on the face's side, `R - least reach`
+  about one on the flange's side. The face is rounded with it (`round_face`)
+  and its edges keep their names. A curve that turns both ways is a run for
+  each way.
+- **Body**: the sheet built from its charts, joined with the kernel's sweep of
+  the section along the path with the face's normal as binormal. The join is
+  checked by volume.
+- **Panel**: one chart, `SheetEmbedding::Swept`, in the coordinates of the
+  face's chart, so the two charts together are the blank. No port joins them:
+  `swept::links` ties them where the sheet is moved or developed, and
+  `fuse_coplanar` joins them in the Flat Pattern.
+- **Map** (`swept_map.rs`): beside a straight run a point lies as far from the
+  path as the profile is long to it at the longitudinal K-factor. Where the
+  path turns by `T`, the blank up to the developed distance `s` has the area
+  of the formed neutral surface, `L s - T m(s)`, `m(s)` the integral of that
+  surface's distance outwards from the path, at the transverse K-factor
+  through the thickness. The rulings run to one center, 2.5 flange widths from
+  the path where the straight runs beside the turn are long enough, so the
+  turn is laid flat over some of them as well. The same map places cuts.
+- **Unfold and Refold** (`swept::unfold`, `refold`): the panel is laid in the
+  face's plane; Refold gives back the sheet and the body from before the
+  Unfold, and is refused when the sheet was changed in between, as the sheet
+  construction forms no swept flange.
+
+**How far the blank is an estimate.** Along straight edges it is exact. At a
+turn it keeps the area, as the blank of a drawn cup does; where that area
+lies, how the sheet thins and thickens, and springback depend on the tools,
+so a trial part decides there. The Flat Pattern says so with the free edge's
+strain at each turn. For the reported stepped edge (steps of 30 degrees, a
+profile 10 out and 20 down, t 2; longitudinal and transverse radius and
+K-factor):
+
+| R1, K1; R2, K2 | Blank mm² | Shrunk turn: area mm², free edge | Stretched turn: area mm², free edge |
+| --- | --- | --- | --- |
+| 4, 0.4; 6, 0.3 | 10851.965 | 1217.906, -17.5 % | 1020.336, +36.9 % |
+| 3, 0.4; 6, 0.3 | 10911.926 | 1236.408, -17.8 % | 1051.714, +36.9 % |
+| 4, 0.5; 6, 0.3 | 10895.770 | 1230.908, -17.8 % | 1043.712, +36.8 % |
+| 4, 0.4; 8, 0.3 | 10850.806 | 1217.179, -17.5 % | 1019.609, +37.0 % |
+| 4, 0.4; 6, 0.45 | 10858.499 | 1221.173, -17.2 % | 1023.603, +36.7 % |
+
+The reference areas are integrals over the section and the path worked out
+apart from the model. The blank's area at a turn agrees with the formed
+one's by construction; the tests hold both to 1e-5 of it.
+
+Tests: `swept_map_tests.rs`, `swept_tests.rs` (no kernel);
+`cli.sheet_swept_flange_straight`, `_curved` (a cup's wall and a hole's
+collar), `_stepped`, `_edits` and `_edits_reopen` (OCCT);
+`tools/ui-sheet-swept-flange-test.sh`.

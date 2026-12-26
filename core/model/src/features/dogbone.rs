@@ -24,7 +24,9 @@ use serde::{Deserialize, Serialize};
 use super::base::apply_tool;
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::BodyUid;
 // The relief's placement is the kernel's input.
 pub use crate::kernel::DogboneKind;
@@ -148,6 +150,14 @@ impl FeatureInfo for DogboneDef {
             check_extra(value(extra))?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

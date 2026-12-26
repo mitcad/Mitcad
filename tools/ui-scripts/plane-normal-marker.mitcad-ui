@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: MIT
+# The Plane normal marker (mitcad#6564, GitHub mitcad/Mitcad#1910: "it
+# should be starting from the plane origin point, and also be shown when you
+# click on a plane or highlight a plane", its color "the same as the dark
+# bg"), on plane-normal-marker.json:
+#   1. Offset Plane on the box's top face: the marker starts at the plane's
+#      origin (0, 0, 40), not at a corner of the drawn rectangle nor at the
+#      face's middle, where the Distance arrow stands. Dark ink on the light
+#      view, light ink on the dark one. Reverse Normal turns it round where
+#      it is.
+#   2. Offset Plane on Plane1, whose middle is its origin: the Distance
+#      arrow shows the normal there, so there is no marker; with Reverse
+#      Normal, against the arrow, there is.
+#   3. Tangent Plane on the cylinder: the Offset arrow shows the normal, no
+#      marker; with Reverse Normal there is.
+#   4. The finished Plane1 clicked: its size handles and its normal from its
+#      origin, down as saved (Reverse Normal), also with the pointer
+#      elsewhere, on a light and a dark view; gone with the selection.
+#   5. Plane1 hovered in the view: its normal; gone with the pointer.
+#   6. Plane2, kept at a size on the screen, clicked: its normal, no handles.
+#   7. Plane1's and Bracket Plane's rows hovered in the Browser: their
+#      normals, the placed component's where its occurrence places it; gone
+#      when a command starts, the pointer still on the row.
+#   8. Plane1 hidden with its light bulb: its row hovered shows no normal.
+# Run by tools/ui-plane-normal-marker-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+color-scheme light
+wait-idle
+expect-view-background light
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. From the plane's origin, readable on a light and a dark view.
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Offset Plane Plane: 1 face'
+wait-log '^Preview Offset Plane: ok' 30
+wait-log '^Preview marker direction Offset Plane normal: 0[.]000,0[.]000,1[.]000$' 30
+wait-log '^Preview marker caption Offset Plane: Plane normal$' 30
+wait-log '^Preview marker color Offset Plane normal: #2b3a4a on a light view$' 30
+capture mx '^Preview marker Offset Plane normal world ([-0-9.e+]+),'
+capture my '^Preview marker Offset Plane normal world [-0-9.e+]+,([-0-9.e+]+),'
+capture mz '^Preview marker Offset Plane normal world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) at '
+expect-near ${mx} 0 0 0.001
+expect-near ${my} 0 0 0.001
+expect-near ${mz} 40 0 0.001
+capture ax '^Handle world Offset Plane distance: origin ([-0-9.e+]+),'
+expect-near ${ax} 20 0 0.01
+wait-idle
+mark
+color-scheme dark
+wait-idle
+expect-view-background dark
+wait-log '^Preview marker color Offset Plane normal: #e6ebf1 on a dark view$' 30
+mark
+click-logged '^Panel Offset Plane input flip at '
+wait-log '^Offset Plane: Reverse Normal = on$'
+wait-log '^Preview marker direction Offset Plane normal: 0[.]000,0[.]000,-1[.]000$' 30
+capture mx '^Preview marker Offset Plane normal world ([-0-9.e+]+),'
+capture mz '^Preview marker Offset Plane normal world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) at '
+expect-near ${mx} 0 0 0.001
+expect-near ${mz} 40 0 0.001
+color-scheme light
+wait-idle
+expect-view-background light
+button '^Cancel$'
+wait-idle
+
+# 2. The Distance arrow shows the normal: no marker beside it.
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Preview Offset Plane: ok' 30
+wait-log '^Arrow direction Offset Plane distance: 0[.]000,0[.]000,-1[.]000$' 30
+wait-log '^Preview datum in the design: origin [(][-0-9.e]+, [-0-9.e]+, 90[)], normal [(][-0-9.e]+, [-0-9.e]+, -1[)]$' 30
+wait-idle
+expect-no-log '^Preview marker (direction )?Offset Plane normal'
+mark
+click-logged '^Panel Offset Plane input flip at '
+wait-log '^Offset Plane: Reverse Normal = on$'
+wait-log '^Preview marker direction Offset Plane normal: 0[.]000,0[.]000,1[.]000$' 30
+capture mz '^Preview marker Offset Plane normal world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) at '
+expect-near ${mz} 90 0 0.001
+button '^Cancel$'
+wait-idle
+
+# 3. A tangent plane's Offset arrow likewise.
+mark
+command construct.tangent_plane
+wait-log '^Command Tangent Plane started' 30
+wait-idle
+click-pick 'face F2[.]b0/F2:side0 at '
+wait-log '^Preview Tangent Plane: ok' 30
+wait-log '^Arrow direction Tangent Plane offset: ' 30
+wait-idle
+expect-no-log '^Preview marker (direction )?Tangent Plane normal'
+mark
+click-logged '^Panel Tangent Plane input flip at '
+wait-log '^Tangent Plane: Reverse Normal = on$'
+wait-log '^Preview marker direction Tangent Plane normal: ' 30
+button '^Cancel$'
+wait-idle
+
+# 4. The finished plane selected.
+move-view-point 86,13,0
+wait-idle
+mark
+click-logged '^Datum F3 at '
+wait-log '^Selected: .*\[plane F3\]' 30
+wait-log '^Datum handle F3 corner [1-4] at ' 30
+wait-log '^Plane normal F3 world 0[.]000,0[.]000,100[.]000 direction 0[.]000,0[.]000,-1[.]000 color #2b3a4a on a light view$' 30
+wait-idle
+# The pointer off the plane. Selecting it drew the plane anew, which may
+# have ended its hover already: no mark in between.
+move-view-point 86,13,0
+wait-log '^Idle hover: nothing$' 20
+wait-idle
+expect-no-log '^Plane normal none$'
+mark
+color-scheme dark
+wait-idle
+expect-view-background dark
+wait-log '^Plane normal F3 world .* color #e6ebf1 on a dark view$' 30
+color-scheme light
+wait-idle
+expect-view-background light
+mark
+key Escape
+wait-log '^Selected: nothing' 30
+wait-log '^Plane normal none$' 30
+wait-idle
+
+# 5. Hovered in the view.
+mark
+hover-logged '^Datum F3 at '
+wait-log '^Idle hover: plane F3$' 20
+wait-log '^Plane normal F3 world 0[.]000,0[.]000,100[.]000 direction 0[.]000,0[.]000,-1[.]000 ' 20
+mark
+move-view-point 86,13,0
+wait-log '^Idle hover: nothing$' 20
+wait-log '^Plane normal none$' 20
+
+# 6. Kept at a size on the screen: the normal, no handles.
+mark
+click-logged '^Datum F4 at '
+wait-log '^Selected: .*\[plane F4\]' 30
+wait-log '^Plane normal F4 world 0[.]000,0[.]000,200[.]000 direction 0[.]000,0[.]000,1[.]000 ' 30
+wait-idle
+expect-no-log '^Datum handle F4 corner'
+move-view-point 86,13,0
+wait-log '^Idle hover: nothing$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 30
+wait-log '^Plane normal none$' 30
+wait-idle
+
+# 7. The Browser's rows; a command's start.
+mark
+hover-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Browser hover datum: Root/Construction/Plane1$' 20
+wait-log '^Plane normal F3 world 0[.]000,0[.]000,100[.]000 direction 0[.]000,0[.]000,-1[.]000 ' 20
+mark
+hover-logged '^Browser Root/Bracket:1/Construction/Bracket Plane at '
+wait-log '^Plane normal F5 in O1 world 0[.]000,180[.]000,0[.]000 direction 0[.]000,-1[.]000,0[.]000 ' 20
+mark
+command construct.midplane
+wait-log '^Command Midplane started' 30
+wait-log '^Plane normal none$' 20
+wait-idle
+expect-no-log '^Plane normal F'
+button '^Cancel$'
+wait-idle
+
+# 8. Hidden: no normal.
+move-view-point 86,13,0
+wait-idle
+mark
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+wait-log '^Construction shown: ' 20
+wait-idle
+mark
+hover-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Browser hover datum: Root/Construction/Plane1$' 20
+sleep 500
+expect-no-log '^Plane normal F3 '
+expect-never 'Recompute failed|TestDriver: FAIL'

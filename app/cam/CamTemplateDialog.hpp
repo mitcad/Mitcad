@@ -14,9 +14,11 @@
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QString>
 
 class QComboBox;
 class QLabel;
+class QPlainTextEdit;
 class QPushButton;
 class QTableWidget;
 
@@ -31,6 +33,10 @@ public:
     std::function<QJsonObject(const QJsonObject&)> query;
     // A model command (cam_template_delete); false when refused (said).
     std::function<bool(const QJsonObject&)> command;
+    // The design's length unit: how a machine's tool differs from the
+    // template's is shown in it (mitcad#6644), and why an operation's Hole
+    // Selection cannot be used (mitcad#6650).
+    QString lengthUnit;
   };
 
   // `setup`: the setup the operations go into (operation templates), or 0
@@ -43,11 +49,20 @@ public:
   // machine has not got the same of.
   QJsonArray answers() const;
 
+protected:
+  // The tools' columns follow their table's width (mitcad#6657).
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
   void list();
   void plan();
   void fillTools();
+  // The two tools' columns as wide as their texts, but no wider than leaves
+  // the Notes a readable width (mitcad#6657).
+  void fitToolColumns();
   void fillOperations();
+  // The G-code the template brings in as it was typed, to be read first.
+  void fillCode();
   void deleteTemplate();
 
   Host m_host;
@@ -61,11 +76,16 @@ private:
   QLabel* m_about = nullptr;
   QTableWidget* m_tools = nullptr;
   QTableWidget* m_operations = nullptr;
+  QLabel* m_codeLabel = nullptr;
+  QPlainTextEdit* m_code = nullptr;
   QLabel* m_summary = nullptr;
   void addSummary(const QString& text);
   QPushButton* m_insert = nullptr;
   QPushButton* m_delete = nullptr;
   bool m_filling = false;
+  bool m_fittingToolColumns = false;
+  // A column of the tools was dragged: it stays until the next plan.
+  bool m_toolColumnsByHand = false;
 };
 
 } // namespace mitcad

@@ -52,7 +52,8 @@ use crate::datum::{
 };
 use crate::features::pattern::none;
 use crate::features::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -468,6 +469,15 @@ impl FeatureInfo for ConstructionPlaneDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: a datum, made again.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
@@ -630,8 +640,11 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
         let drawn = self.drawn(ctx, &plane);
         Ok(FeatureOutput {
             datum: Some(datum),
-            drawn,
-            path_limits: limits,
+            extras: Extras {
+                drawn,
+                path_limits: limits,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }
@@ -1248,7 +1261,7 @@ impl ConstructionPlaneDef {
 /// An origin datum or a fixed plane, axis or point as the fixed one where
 /// `transform` takes it, its frame exactly as it resolves; None for any
 /// other reference.
-fn fixed_in(reference: &GeomRef, transform: &Transform) -> Option<GeomRef> {
+pub(crate) fn fixed_in(reference: &GeomRef, transform: &Transform) -> Option<GeomRef> {
     let datum = match reference {
         GeomRef::Origin(origin) => origin.datum(),
         GeomRef::FixedPlane {

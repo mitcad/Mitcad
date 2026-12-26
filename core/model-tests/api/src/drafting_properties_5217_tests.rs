@@ -5,10 +5,10 @@
 //! selection's common rows and one kind's own rows (a circle's radius
 //! typed on two circles, a hatch's scale), a block reference's attribute
 //! value and a dynamic property set through its rows, each one undo step,
-//! transparencies typed as percents (an entity's and a layer's), a plot
-//! style refused in a drawing of color-dependent plot styles, a locked
-//! layer's entities refused, and a large selection's answer listing a
-//! thousand handles at most.
+//! an entity's transparency typed as percents, a plot style refused in a
+//! drawing of color-dependent plot styles, a locked layer's entities
+//! refused, and a large selection's answer listing a thousand handles at
+//! most.
 
 use std::path::PathBuf;
 
@@ -164,7 +164,7 @@ fn the_model_space_selection_shows_and_sets_its_properties() {
 }
 
 #[test]
-fn transparencies_are_typed_as_percents_and_a_layer_has_its_own() {
+fn transparencies_are_typed_as_percents() {
     let mut doc = drawing();
     let h = add(
         &mut doc,
@@ -182,18 +182,6 @@ fn transparencies_are_typed_as_percents_and_a_layer_has_its_own() {
                "transparency": "95"}),
     );
     assert!(error.contains("90"), "{error}");
-
-    command(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "0", "transparency": 30}),
-    );
-    let layers = query(&doc, json!({"query": "drafting_layers", "drawing": "D1"}));
-    assert_eq!(layers["layers"][0]["transparency"], 30, "{layers}");
-    let error = refusal(
-        &mut doc,
-        json!({"cmd": "drafting_edit_layer", "drawing": "D1", "layer": "0", "transparency": 95}),
-    );
-    assert!(error.contains("0 to 90"), "{error}");
 
     // A new drawing plots with color-dependent plot styles: its entities
     // have no plot style of their own.

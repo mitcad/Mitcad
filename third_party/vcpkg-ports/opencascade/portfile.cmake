@@ -661,6 +661,27 @@ vcpkg_from_github(
         6287-brepoffset-sharp-wall-of-a-notched-cup-built.patch
         6493-shapeupgrade-unifysamedomain-degenerated-edge-before-the-edge-past-it.patch
         6217-chfi3d-rounding-beside-an-earlier-one-takes-it-away-to-the-plane-beyond.patch
+        6269-chfi3d-rounding-whose-contact-crosses-a-seam-beside-a-tip.patch
+        6340-chfi3d-groove-floor-narrower-than-the-ball-against-a-cone-wall.patch
+        6343-brepoffset-strip-along-the-seam-of-the-face-beside-a-removed-one.patch
+        6382-chfi3d-walk-ends-where-its-contour-stops-on-tangent-faces.patch
+        6419-chfi3d-start-of-a-rounding-near-a-seam-or-a-tip.patch
+        6436-bopalgo-removefeatures-each-feature-takes-its-own-part-of-a-shared-extension.patch
+        6437-brepoffset-same-offset-in-every-run.patch
+        6514-brepoffset-no-offset-with-faces-left-untrimmed.patch
+        6070-intcurve-curves-of-a-zone-projected-and-boxed-once.patch
+        6246-chfi3d-rounding-whose-contact-runs-over-a-dome-s-tip.patch
+        6216-chfi3d-rounding-ridden-on-a-ledges-far-edge-rolls-on-over-the-step-at-its-end.patch
+        6219-chfi3d-bevels-of-two-stripes-joined-over-a-flat-in-one-side-face.patch
+        6270-chfi3d-contact-along-a-seam-at-the-place-that-bounds-the-kept-side.patch
+        6282-brepsweep-end-meridian-of-an-arc-that-starts-on-the-axis.patch
+        6450-chfi3d-second-rounding-past-a-first-ones-end-at-a-crossing.patch
+        6515-brepoffset-maps-of-shapes-visited-in-the-bodys-order.patch
+        6582-chfi3d-rounding-ended-past-a-tip-shorter-than-its-width.patch
+        6590-brepoffset-thick-solid-tangent-cap-crossed-by-several-notches-in-line.patch
+        6337-bopalgo-face-pair-stopped-by-a-user-break.patch
+        6808-geom-osculating-surface-looked-up-by-several-threads.patch
+        6132-bopalgo-preserve-the-tangent-spherical-rim-during-defeaturing.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

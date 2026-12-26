@@ -103,7 +103,10 @@ from the installation still runs, the updater asks what to do before it
 runs the installer (mitcad#1584), in a window titled *MitCad Update*. It
 names the programs and how many run, for example "3 MCP bridges of AI
 assistant sessions (mitcad-cli.exe)", "MitCad (mitcad.exe)" or "a render
-worker (mitcad-render.exe)", with *End Them and Install* and *Cancel*:
+worker (mitcad-render.exe)", with *End Them and Install* and *Cancel*.
+The `mitcad-cli.exe` that a running MitCad keeps to write a hang's dump
+(mitcad#6553) is not named, by the installer neither: it is a part of that
+MitCad and ends with it. The two buttons:
 
 - *End Them and Install* first asks another MitCad (`mitcad.exe` from
   the installation) to close, as quitting it does: one design window at

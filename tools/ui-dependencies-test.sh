@@ -3,7 +3,7 @@
 # check-all sources: app/browser/DependenciesDialog.cpp app/browser/DependenciesDialog.hpp
 # check-all sources: app/browser/BrowserController.cpp app/MainWindowContextMenu.cpp
 # check-all sources: app/browser/TimelineHistoryList.cpp app/browser/TimelineWidget.cpp
-# check-all sources: core/model/src/document/dependencies.rs core/model-api/src/dependencies.rs
+# check-all sources: core/model-commands/src/document/dependencies.rs core/model-api/src/dependencies.rs
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/dependencies.mitcad-ui tools/ui-scripts/dependencies.json
 # Dependencies… (mitcad#5752, GitHub mitcad/Mitcad#1809; mitcad#5799)

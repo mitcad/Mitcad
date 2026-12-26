@@ -232,7 +232,7 @@ CommandDef MainWindow::simulationLoadCasesCommand() {
                  valueInput(kFactor, tr("Factor"), ValueKind::Unitless, QStringLiteral("1"))
                      .withVisible([](const CommandState& row) { return row.checked(kActs); })
                      .withoutMakeDefault()
-                     .withTooltip(tr("Multiplies the load's force; for 20 % more speed of a rotation, type 1.44"))},
+                     .withTooltip(tr("Multiplies the load's force; for 20\u00a0% more speed of a rotation, type 1.44"))},
                 QString(), QString(), 0)
           .withRowsOnOneLine(QString())
           .withFixedRows()

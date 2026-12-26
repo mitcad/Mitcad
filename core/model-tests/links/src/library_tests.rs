@@ -911,3 +911,60 @@ fn library_parts_without_row_blocks_read_as_before() {
     let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
     assert!(!saved.to_string().contains("supplier_parts"));
 }
+
+/// A library part copied into the design has its features in the timeline
+/// and an entry right before them (mitcad#6671); a linked one's bodies are
+/// a feature that says when already.
+#[test]
+fn a_copied_library_part_has_a_timeline_entry_before_its_features() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_link_resolver(Some(Library::new()));
+    doc.add_sketch(SketchPlane::Xy).unwrap();
+    doc.insert_library_component(&part(V1, None), &InsertOptions::default())
+        .unwrap();
+    let linked = doc.features().count();
+    let timeline = query(&doc, json!({"query": "timeline"}));
+    assert!(timeline.get("entries").is_none(), "{timeline}");
+    let copied = InsertOptions {
+        link: false,
+        ..InsertOptions::default()
+    };
+    let (_, occurrence) = doc
+        .insert_library_component(&part(V1, Some("M10x20")), &copied)
+        .unwrap();
+    assert!(doc.features().count() > linked);
+    let entries = query(&doc, json!({"query": "timeline"}))["entries"].clone();
+    assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
+    assert_eq!(entries[0]["kind"], "insert_from_library");
+    assert_eq!(entries[0]["occurrence"], json!(occurrence));
+    assert_eq!(entries[0]["position"], json!(linked));
+}
+
+/// A design file inserted as a copy has an entry too, a linked one none
+/// (mitcad#6671).
+#[test]
+fn a_design_inserted_as_a_copy_has_a_timeline_entry_and_a_linked_one_none() {
+    let dir = mitcad_model::testing::unique_temp_dir("6671-insert");
+    std::fs::write(dir.join("pin.mitcad"), pin(rows_v1()).to_json()).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let insert = |doc: &mut Document<MockKernel>, link: bool| {
+        doc.insert_component(
+            "pin.mitcad",
+            &InsertOptions {
+                link,
+                base: Some(dir.clone()),
+                ..InsertOptions::default()
+            },
+        )
+        .unwrap()
+        .1
+    };
+    let copy = insert(&mut doc, false);
+    insert(&mut doc, true);
+    let entries = query(&doc, json!({"query": "timeline"}))["entries"].clone();
+    assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
+    assert_eq!(entries[0]["kind"], "insert_component");
+    assert_eq!(entries[0]["occurrence"], json!(copy));
+    assert_eq!(entries[0]["position"], json!(0));
+    mitcad_model::testing::remove_temp(&dir);
+}

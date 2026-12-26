@@ -7,8 +7,8 @@
 # rounded by 6 mm together in Fillet2, each chain alone and one after the
 # other in both orders; every fillet built (the slanted top's chain in a
 # Fillet of its own too, where the pocket wall above it narrows to nothing,
-# mitcad#5873, its volume checked), only the second Fillet of each order
-# built or refused in words, Fillet1 kept, Mirror1 rebuilt, one valid
+# mitcad#5873, its volume checked, and the second Fillet of each order,
+# mitcad#6450), Fillet1 kept, Mirror1 rebuilt, one valid
 # solid. Each case's words are printed first and each fillet's
 # input and kernel builds written for the OCCT lab into the work folder's
 # dump-<case>, the deck cases' dressup trace into <case>-trace.txt

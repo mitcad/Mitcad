@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/free_curves.rs (mitcad#3540): curves of
+// C++ half of core/ffi-kernel/src/kernel/free_curves.rs (mitcad#3540): curves of
 // given geometry as one shape of free edges, a sketch written to IGES.
 
 #include <memory>

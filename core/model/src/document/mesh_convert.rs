@@ -23,7 +23,8 @@ use crate::recompute::FeatureStatus;
 /// mesh edit's (mitcad#1871: Decimate, Repair, Remove Region, Segment, Fit
 /// Surface; mitcad#2515: Smooth, Combine's target and tools, Offset and
 /// Shell, Align's moved mesh, Plane Cut). None when it hides none.
-pub(super) fn hidden_mesh(def: &FeatureDef<ValueInput>) -> Option<Vec<BodyUid>> {
+#[doc(hidden)]
+pub fn hidden_mesh(def: &FeatureDef<ValueInput>) -> Option<Vec<BodyUid>> {
     let meshes = match def {
         FeatureDef::MeshConvert(convert) => convert.replaced_mesh().into_iter().collect(),
         // The mesh edits of reverse engineering (mitcad#1871, mitcad#2515).
@@ -48,7 +49,8 @@ impl<K: Kernel> Document<K> {
     /// Adds a feature that hides the mesh bodies `meshes` (see the module
     /// docs) to `component`, at the marker or at `position` (at most the
     /// marker, which stays after the feature it was after).
-    pub(super) fn add_hiding_mesh(
+    #[doc(hidden)]
+    pub fn add_hiding_mesh(
         &mut self,
         def: &FeatureDef<ValueInput>,
         name: Option<&str>,

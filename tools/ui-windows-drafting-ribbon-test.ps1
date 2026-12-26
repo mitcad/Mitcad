@@ -6,7 +6,7 @@
 # steps tools/ui-scripts/drafting-ribbon.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/drafting-ribbon.json): the Model tab
 # shows the Drafting tab with its groups, Line and Rectangle draw from their
-# buttons by picks, and a sheet's tab brings the Drawing tab back.
+# buttons by picks, and a sheet's tab brings the sheet's two tabs back.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-ribbon-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

@@ -61,6 +61,16 @@ pub enum MassTarget {
 }
 
 impl MassTarget {
+    /// A body at a path from the root; the root's own body, whose path is
+    /// empty, is there once.
+    pub(super) fn body_at(body: BodyUid, path: Vec<OccurrenceUid>) -> Self {
+        if path.is_empty() {
+            Self::Body(body)
+        } else {
+            Self::BodyAt(body, path)
+        }
+    }
+
     /// Whether it stands for a component with all it holds.
     pub fn is_component(&self) -> bool {
         matches!(self, Self::Component(_) | Self::Occurrence(_))
@@ -89,6 +99,16 @@ impl MassOverride {
             check_inertia(inertia)?;
         }
         Ok(())
+    }
+
+    /// The same measured values in the coordinates `place` takes the
+    /// target's own to (a rigid placement).
+    pub(super) fn placed(&self, place: &Transform) -> Self {
+        Self {
+            mass: self.mass,
+            center: self.center.map(|center| place.apply_point(center)),
+            inertia: self.inertia.map(|inertia| turned(&inertia, place)),
+        }
     }
 
     /// The inertia tensor of six values (`ixx`, `iyy`, `izz`, `ixy`, `ixz`,
@@ -284,7 +304,8 @@ impl DocState {
     /// The overrides of the body `old`, everywhere and at one placement,
     /// are those of `new`, which took its place in its component (Convert
     /// to Features, mitcad#6308).
-    pub(crate) fn replace_mass_body(&mut self, old: BodyUid, new: BodyUid) {
+    #[doc(hidden)]
+    pub fn replace_mass_body(&mut self, old: BodyUid, new: BodyUid) {
         if self.mass_overrides.is_empty() {
             return;
         }

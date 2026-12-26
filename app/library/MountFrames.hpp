@@ -36,8 +36,33 @@ QString mountJointText(const QString& joint);
 // shaft", "a grid", "on a grid".
 QString mountKindText(const QString& kind);
 
-// "foot (on a grid, fixed)".
+// A frame's name in words, as the app shows it (mitcad#6920): `_` and `-` as
+// spaces and each word with a capital ("end_a": "End A", "seat": "Seat"); a
+// name written so already ("BottomEdge") stays. Commands, files and logs
+// keep the name as it is.
+QString mountFrameWords(const QString& name);
+
+// The name of a joint origin as the app's texts show it: one named after its
+// mount frame ("mount:end_a", as Build's components name theirs) by the
+// frame in words ("End A"), any other as it is.
+QString mountOriginWords(const QString& name);
+
+// "Foot (on a grid, fixed)": the frame in words, for people.
 QString mountFrameLabel(const MountFrameInfo& frame);
+
+// "foot (on a grid, fixed)": with the name as it is, for the log.
+QString mountFrameLog(const MountFrameInfo& frame);
+
+// The options a person set by hand hold a part's size (mitcad#6920;
+// `mount_preview`'s `sizes`: {"<frame>": {"by", "options"}}): one of those
+// that set the size of `frame`, or the row itself (kRowByName) where only
+// the rows set it.
+inline const char* const kRowByName = "(row)";
+bool mountSizeByHand(const QJsonObject& sizes, const QString& frame, const QStringList& byHand);
+
+// Whether the size at `frame` follows the hole: a hole can choose it, and
+// no person has.
+bool mountSizeFollows(const QJsonObject& sizes, const QString& frame, const QStringList& byHand);
 
 // Whether a frame of the kind goes on an axis (a hole's wall or rim, a
 // shaft) rather than on a plane (a face, a grid).
@@ -46,10 +71,10 @@ bool mountTakesAxes(const QString& kind);
 // Cells as the answers give them ([[1, 0], [2, 0]]): "(1, 0) and (2, 0)".
 QString mountCellsText(const QJsonArray& cells);
 
-// Whether Insert from Library starts Place Component for a component with
-// this `mounts` block: when it lists a frame. A Build part without one (a
-// slot profile, its frames in `build.frames`) is dropped in at the origin
-// (mitcad#3997 keeps it so).
+// Whether Place Component places a component with this `mounts` block by a
+// mount frame: when it lists one. A Build part without one (a slot profile,
+// its frames in `build.frames`; mitcad#3997) goes in at the origin, as any
+// other (mitcad#6923).
 bool insertPlacesByFrames(const QJsonValue& mounts);
 
 // The systems of a `mounts` block (mitcad#3997; docs/libraries.md, "Mount

@@ -1,0 +1,18 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Thread Location over the whole face (mitcad#6672, tools/ui-thread-location-test.sh): a 10 mm shaft 30 long (Sketch1 F1, Extrude1 F2) and a 30 x 30 x 30 block at x 40 (Sketch2 F3, Extrude2 F4) with an 8.5 mm bore through it (Sketch3 F5, cut by Extrude3 F6). Both ends of the shaft and of the bore are free. The test's Thread commands add F7 and F8."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F1","center":[0,0],"diameter":10},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1}"}],
+    "extent":{"type":"distance","distance":30},"operation":"new_body"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F3","corner":[25,-15],"width":30,"height":30},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F3","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent":{"type":"distance","distance":30},"operation":"new_body"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F5","center":[40,0],"diameter":8.5},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F5","region":"r{c1}"}],
+    "extent":{"type":"through_all"},"operation":"cut","participants":["F4.b0"]}},
+  {"expect":{"feature":"Extrude1","status":"ok","body":"F2.b0","has_face":"F2:side(c1)"}},
+  {"expect":{"feature":"Extrude3","status":"ok","body":"F4.b0","has_face":"F6:side(c1)"}}
+]

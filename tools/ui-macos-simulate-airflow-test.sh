@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/simulate app/view/AirflowOverlay.cpp app/view/FlowSceneOverlay.cpp app/browser/BrowserPanel.cpp app/framework/Ribbon.cpp app/resources/layout/default.json
-# check-all sources: tools/ui-scripts/simulate-airflow.mitcad-ui tools/ui-scripts/simulate-airflow.json
+# check-all sources: tools/ui-scripts/simulate-airflow.mitcad-ui tools/ui-scripts/simulate-airflow-docked.mitcad-ui
+# check-all sources: tools/ui-scripts/simulate-airflow.json
 # The Simulate workspace's airflow studies (mitcad#6076) in the Qt frontend on
-# macOS, in the Floating layout and the Docked toolbar: the shared steps
-# tools/ui-scripts/simulate-airflow.mitcad-ui on the round bar mitcad-cli
+# macOS: the shared steps tools/ui-scripts/simulate-airflow.mitcad-ui in the
+# Floating layout, and what the Docked toolbar's layout places of them,
+# tools/ui-scripts/simulate-airflow-docked.mitcad-ui, on the round bar mitcad-cli
 # makes (tools/ui-scripts/simulate-airflow.json): the Airflow tab, New Study,
 # Wind with its estimate and warning, Check, Solve on the processor, the
 # results' picture and its choices, a probe, and the flow shown while it is
@@ -21,20 +23,22 @@ if [ $# -lt 2 ] || [ $# -gt 3 ]; then
 fi
 cli=$2
 ui_init "$1" "${3:-ui-macos-simulate-airflow}"
-export MITCAD_TEST_WORK=$UI_OUT/files
-mkdir -p "$MITCAD_TEST_WORK"
+mkdir -p "$UI_OUT/files"
 UI_TIMEOUT=240
 for chrome in floating docked; do
-  export MITCAD_TEST_LAYOUT=$chrome
+  script=simulate-airflow.mitcad-ui
+  if [ "$chrome" = docked ]; then
+    script=simulate-airflow-docked.mitcad-ui
+  fi
   # Each layout solves: the other's results of the same study not found.
   export MITCAD_SIMULATION_CACHE=$UI_ROOT/simulation-cache/$chrome
-  design=$MITCAD_TEST_WORK/simulate-airflow-$chrome.mitcad
+  design=$UI_OUT/files/simulate-airflow-$chrome.mitcad
   "$cli" run "$here/ui-scripts/simulate-airflow.json" --save "$design" \
     > "$UI_OUT/setup-$chrome.log" 2>&1 || { cat "$UI_OUT/setup-$chrome.log" >&2; exit 1; }
-  MITCAD_TEST_INPUT=$here/ui-scripts/simulate-airflow.mitcad-ui \
+  MITCAD_TEST_INPUT=$here/ui-scripts/$script \
     ui_run_app "simulate-airflow-$chrome" --ui=qt --no-recovery --no-mcp --chrome="$chrome" --open "$design"
-  ui_expect_log 'TestDriver: done' \
-    "$chrome: an airflow study, its wind, solve, results and the flow while it is solved"
+  # The Floating script waits for the flow shown while it is solved.
+  ui_expect_log 'TestDriver: done' "$chrome: an airflow study, its wind, solve and results"
   ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' "$chrome: all assertions passed"
   ui_expect_log '^Simulation airflow of Airflow1: settled, drag 0[.]000[0-9]+ N, checked, ' \
     "$chrome: the drag settled, held to measurements"

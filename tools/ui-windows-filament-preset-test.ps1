@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/framework/NoteRow.cpp app/browser/LibraryPicker.cpp
-# check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp core/model core/3mf core/zip tools/cli
+# check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp core/model core/model-commands core/model-leaves core/model-cam core/3mf core/zip tools/cli
 # Input-driven Windows UI test of a material's filament preset per slicer
 # (mitcad#1062) in the build VM (tools/ui-windows-lib.ps1 says how the
 # input is posted), as tools/ui-filament-preset-test.sh does on Linux, on

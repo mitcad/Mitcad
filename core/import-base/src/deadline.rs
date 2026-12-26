@@ -88,8 +88,12 @@ mod tests {
     #[test]
     fn the_time_left_is_shared_and_not_started_again() {
         mitcad_model::monitor::wall_pace_for_tests();
-        let deadline = ImportDeadline::from_now(Some(60.0)).expect("a deadline");
-        std::thread::sleep(Duration::from_millis(100));
+        // Deadlines of an import that started 100 ms ago.
+        let started = now() - Duration::from_millis(100);
+        let deadline = ImportDeadline {
+            started,
+            seconds: 60.0,
+        };
         // A try run again copies the deadline: it has what is left.
         let again = deadline;
         let left = again.left();
@@ -98,9 +102,11 @@ mod tests {
             "the copy started the limit again: {left} s left"
         );
         assert!(left > 0.0);
-        let short = ImportDeadline::from_now(Some(0.05)).expect("a deadline");
+        let short = ImportDeadline {
+            started,
+            seconds: 0.05,
+        };
         let copied = short;
-        std::thread::sleep(Duration::from_millis(100));
         assert!(short.over() && copied.over());
         assert_eq!(copied.left(), 0.0);
     }

@@ -1517,7 +1517,7 @@ fn height_on_face(crossings: &[f64], height: f64) -> f64 {
     if !crossings.len().is_multiple_of(2) {
         return height;
     }
-    let stretches = || crossings.as_chunks::<2>().0.iter().map(|s| (s[0], s[1]));
+    let stretches = || crossings.as_chunks::<2>().0.iter().map(|&[a, b]| (a, b));
     if stretches().any(|(low, high)| low < height && height < high) {
         return height;
     }

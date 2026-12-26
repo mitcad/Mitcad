@@ -19,6 +19,8 @@
 #include <gp_Trsf.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/sheet.hpp"
 #include "mitcad/geometry/sheet_trim.hpp"
 #include "bundled_test.hpp"
 

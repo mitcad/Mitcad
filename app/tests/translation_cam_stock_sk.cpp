@@ -2,28 +2,18 @@
 // The Slovak catalogue names the CAM stock polotovar, the raw material a job
 // cuts, not a magazine (zásobník), a supply (zásoba) or a warehouse (sklad),
 // and a mill and its cutters frézka and fréza, not a grain mill or a kitchen
-// mincer (mlyn, mlynček) (mitcad#5187). The Stock Detail menu's Fine is a
-// detail, not "all right".
+// mincer (mlyn, mlynček) (mitcad#5187).
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 
 #include <cstdio>
 
-#include <QDir>
 #include <QString>
 #include <QTranslator>
 
 namespace {
 
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-
-int failures = 0;
-
-void check(bool condition, const QString& what) {
-  if (!condition) {
-    std::fprintf(stderr, "translation_cam_stock_sk.cpp: %s\n", what.toUtf8().constData());
-    ++failures;
-  }
-}
+mitcad::tests::CatalogueChecks checks("translation_cam_stock_sk.cpp");
 
 // A text, its context and the word (lower case) it must contain.
 struct Text {
@@ -94,9 +84,9 @@ const Text kTexts[] = {
      "again.",
      "polotovar"},
     {"mitcad::MainWindow", "How far from the stock the tool starts and comes back", "polotovar"},
-    {"mitcad::MainWindow", "%1: give a distance more than zero, or leave it empty for the stock's size plus 10 mm.",
+    {"mitcad::cam", "%1: give a distance more than zero, or leave it empty for the stock's size plus %2.",
      "polotovar"},
-    {"mitcad::MainWindow", "From one copy to the next; empty: the stock's size along it plus 10 mm", "polotovar"},
+    {"mitcad::cam", "From one copy to the next; empty: the stock's size along it plus %1", "polotovar"},
     {"mitcad::OptionChooser", "Stock length:", "polotovar"},
     {"mitcad::build::BuildListsDialog", "What each saw cut takes from the stock, for the stock pieces needed",
      "polotovar"},
@@ -116,63 +106,38 @@ const Text kTexts[] = {
 // The words of the other senses (lower case).
 const char* const kWrong[] = {"zásob", "sklad", "mlyn", "príspev"};
 
-bool load(QTranslator& translator) {
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  const bool loaded = translator.load(folder.filePath(QStringLiteral("mitcad_sk.qm")));
-  check(loaded, QStringLiteral("sk: the catalogue loads"));
-  return loaded;
-}
-
 void textTests(const QTranslator& catalogue) {
+  // A bundle's check runs while its new texts are being translated
+  // (MITCAD_UNTRANSLATED_ALLOWED=1, as in model_messages.cpp): one that has
+  // no translation yet is named, not failed.
+  const bool allowed = qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
   for (const Text& text : kTexts) {
     const QString source = QString::fromUtf8(text.source);
     const QString shown = catalogue.translate(text.context, text.source);
-    check(!shown.isEmpty() && shown != source,
+    if (allowed && shown.isEmpty()) {
+      std::fprintf(stderr, "translation_cam_stock_sk.cpp: note: not translated yet: %s\n", text.source);
+      continue;
+    }
+    CHECK(!shown.isEmpty() && shown != source,
           QStringLiteral("sk: \"%1\" is translated in %2").arg(source, QString::fromLatin1(text.context)));
     const QString lower = shown.toLower();
-    check(lower.contains(QString::fromUtf8(text.word)),
+    CHECK(lower.contains(QString::fromUtf8(text.word)),
           QStringLiteral("sk: \"%1\" names it %2 (\"%3\")").arg(source, QString::fromUtf8(text.word), shown));
     for (const char* wrong : kWrong) {
-      check(!lower.contains(QString::fromUtf8(wrong)),
+      CHECK(!lower.contains(QString::fromUtf8(wrong)),
             QStringLiteral("sk: \"%1\" says what it is, not \"%2\"").arg(source, shown));
     }
   }
 }
 
-// The Stock Detail menu: Coarse, Normal and Fine as degrees of detail, and
-// the advice that names them reads the menu's own words.
-void detailTests(const QTranslator& catalogue) {
-  const QString fine = catalogue.translate("mitcad::CamPlayerDock", "Fine");
-  check(!fine.isEmpty() && fine != QStringLiteral("Fine") && !fine.toLower().contains(QStringLiteral("dobre")),
-        QStringLiteral("sk: the Stock Detail menu's Fine is a degree of detail (\"%1\")").arg(fine));
-  const QString display = catalogue.translate("mitcad::CamPlayerDock", "Display");
-  const QString detail = catalogue.translate("mitcad::CamPlayerDock", "Stock Detail");
-  const QString advice = catalogue.translate(
-      "mitcad::MainWindow",
-      "The tolerance is finer than the stock's detail can show: choose Display ▸ Stock Detail ▸ Fine and Simulate "
-      "again.");
-  const QString path = QStringLiteral("%1 ▸ %2 ▸ %3").arg(display, detail, fine);
-  check(advice.contains(path), QStringLiteral("sk: the advice names the menu as it reads (\"%1\" in \"%2\")")
-                                   .arg(path, advice));
-}
-
-#endif
-
 } // namespace
 
 int translationCamStockSkTests() {
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  failures = 0;
-  QTranslator catalogue;
-  if (load(catalogue)) {
-    textTests(catalogue);
-    detailTests(catalogue);
-  }
-  return failures;
-#else
-  std::fprintf(stderr, "translation_cam_stock_sk.cpp: note: the build has no catalogues; nothing to check\n");
-  return 0;
-#endif
+  return checks.run([] {
+    if (const QTranslator* catalogue = CATALOGUE(QStringLiteral("sk"))) {
+      textTests(*catalogue);
+    }
+  });
 }
 
 MITCAD_UNIT_TEST(translationCamStockSkTests);

@@ -16,7 +16,8 @@ use super::{GeomRef, Want, distinct, finite};
 use crate::datum::{Datum, DatumAxis, SurfaceGeometry, Vec3};
 use crate::features::mapping::map_params;
 use crate::features::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -141,6 +142,15 @@ impl FeatureInfo for ConstructionAxisDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: a datum, made again.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for ConstructionAxisDef {
@@ -214,7 +224,10 @@ impl<K: Kernel> Evaluate<K> for ConstructionAxisDef {
         let drawn = self.drawn(ctx, &axis);
         Ok(FeatureOutput {
             datum: Some(datum),
-            drawn,
+            extras: Extras {
+                drawn,
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }

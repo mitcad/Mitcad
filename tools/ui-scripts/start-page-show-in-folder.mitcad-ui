@@ -9,6 +9,7 @@
 #   3. start-a's card (its file gone), found by the search (the fourth card
 #      of Recent is below the page's fold, so its place is not logged
 #      there): Show in Folder off, as Open is.
+#   4. The menu of the project Shop and of its folder parts (mitcad#6695).
 # Run with MITCAD_START_PAGE=1 by tools/ui-start-page-test.sh.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
@@ -51,4 +52,23 @@ wait-idle
 expect-no-qt-popup
 expect-no-log '^Start page: show in folder '
 expect-no-log '^Open URL '
+
+# 4. A local project's and a folder's menus (mitcad#6695): Rename… and what
+# Remove from List does, said by its tooltip; a folder's Rename… and Delete.
+sleep 300
+mark
+context-menu-logged '^Start page project Shop at ' cancel
+wait-log '^Context menu: Open \| Rename… \| Move Project to MitCad Cloud…( \(off\))? \| Remove from List$' 10
+expect-log '^Context menu tooltip: Remove from List: Takes the project off this list; its folder and designs stay on this computer$'
+wait-idle
+sleep 300
+click-logged '^Start page project Shop at '
+wait-log '^Start page folder Shop/parts/ at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page folder Shop/parts/ at ' cancel
+wait-log '^Context menu: New Folder… \| Rename… \| Delete$' 10
+wait-idle
+expect-no-qt-popup
 expect-never 'TestDriver: FAIL'

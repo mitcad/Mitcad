@@ -166,6 +166,7 @@ LocalResult ordinary(const Shape& body, const TopoDS_Shape& tool, LocalOperation
   boolean.SetRunParallel(true);
   build(boolean);
   if (!boolean.IsDone() || boolean.HasErrors()) {
+    trace_failed_boolean(boolean);
     throw std::runtime_error("the boolean operation failed");
   }
   FaceNamer namer(boolean.Shape());

@@ -3,7 +3,7 @@
 Reader for `.dwg` drawings, R13 to R2018, for the import of their 3D
 content (mitcad#453), and a writer of 2D drawings in R2000 for the drawing
 export ([Writer](#writer), mitcad#728). No geometry: the bodies are built
-by the import (`core/ffi/src/dwg_import.rs`, the `import_dwg` command,
+by the import (`core/ffi-imports/src/dwg_import.rs`, the `import_dwg` command,
 `mitcad-cli import-dwg`).
 
 The format knowledge comes from the *Open Design Specification for .dwg
@@ -77,13 +77,34 @@ annotation objects' layouts and corrected these:
 - **Multileader styles of R2007** have the text angle type (175) and the
   always-left-align bit (297) already; the attachment directions (271 to
   273) come with R2010. Multileaders of R2007 read as the decoder had them
-  (36 of them); none of R2010 or later was in the samples.
+  (36 of them); none of R2010 or later was in the samples. A
+  multileader's data of its own scale starts with its leaders: it has no
+  handle of a scale and none of the flags of a context data object,
+  though the specification says it inherits them (mitcad#6522: after the
+  common data the first handle of each of the 36 is its content's text
+  style or block, the next its style's; none is a scale's).
+- **Annotative context data objects** have one bit after their version
+  (the default flag, DXF 290), where the specification lists two: the
+  R2018 sample's eleven texts end at their data's end with one and past
+  it with two (mitcad#6522).
+- **The class records of multileader styles** have the version of the
+  program that saved the file, not of the file's format: (29, 2) and
+  (29, 37) in R2010, (31, 125) in R2013, (33, 155), (33, 197) and
+  (27, 25) in R2018, (33, 228) in a file of R2007 saved by a later
+  program. In the one drawing with multileaders their class has the
+  style's version. So that version does not tell a layout (mitcad#6522;
+  whether a strict reader looks at it is not known).
 - **Tables of R2007** store each cell's text as a typed value after the
   cell's overrides (a BL before it, then the value's flags, type, data,
   unit type, format and the text shown; a field's cell stores no data and
   no text), with no text of its own; a cell's override of its alignment
-  is a BS; each text cell has one handle after the table's block and
+  is a BS (the specification says RS, six bits longer for the samples'
+  values); each text cell has one handle after the table's block and
   style, its field object's. All four tables read to their data's end.
+  They hold one override each, an alignment's: a cell's fill, colors,
+  text style, text height and borders and the whole table's overrides are
+  written as the specification gives them, in R2007 too, unchecked
+  against a drawing (mitcad#6522).
   Their proxy graphics are a transform, texts and polylines.
 - **Table styles of R2010 on** are cell styles: a version byte, the
   description, flags, a template, the table's own cell style (its margins
@@ -92,9 +113,14 @@ annotation objects' layouts and corrected these:
   style, height, alignment, color), margins and borders by edge. All 16
   read to their data's end; those of R2007 read as the specification has
   them.
-- No sample has a table of R2010 or later: that layout (a table content)
+- No sample has a table of R2010 or later, nor does one of R2007 keep a
+  table content beside its table (looked for in the 2D and 3D samples of
+  R2004 to R2018, mitcad#6522): that layout (a table content)
   is read as the specification gives it, not yet checked against a
-  drawing. Read and written so since mitcad#4877: a cell's own overrides
+  drawing. The specification does not list the block reference's part
+  (place, scale, rotation, the block's handle) there, as it does up to
+  R2007; the writer and the reader have it. A probe has the table without
+  it (below). Read and written so since mitcad#4877: a cell's own overrides
   of its style (a cell style, before its style's id) and the formatted
   table data's (before the merged ranges), the short of 38 after the
   content, and at least one row range (the table at its place, from its
@@ -615,7 +641,10 @@ object's handle.
   reference's rotation 50, place 10, scales 41 to 43; a hatch's pattern
   lines 78, 53, 43 to 46, 79 and 49); `region.rs` regions with their
   modeler data in the text form (`AcDbModelerGeometry`, 70 1, the record's
-  lines in groups 1 and 3, masked as DXF masks them: c → 0x9F - c, the
+  lines in groups 1, one over 255 characters broken between two fields
+  into further lines, as a strict writer breaks its records, and in
+  groups 3 only inside a string too long for a line (mitcad#6446); masked
+  as DXF masks them: c → 0x9F - c, the
   space kept, a masked `A` as DXF's caret and a space) or in the binary
   form (290 and the body's revision 2, the body itself, from the entity
   or the data storage, a record of the `ACDSDATA` section with the
@@ -811,7 +840,7 @@ objects compared by handle.
   and their context data from R2010 on (the drafting crate's `.dwg` of
   those versions has the multileaders not as leaders either; its `.dxf`
   keeps them). Their layouts stay, written only by their tests
-  (`write_refused_too`); kept as stored, in the version they came in,
+  (`write_beyond`); kept as stored, in the version they came in,
   they go back as they were.
 - **Left out and named** in `Written::left_out`: fields, the field list,
   tables and table styles in R2000 (which has none: written there, a
@@ -823,6 +852,75 @@ objects compared by handle.
   crate's writer never gives a multileader there: its `.dxf` and its
   `.dwg` of those versions have each as the older equivalent, leaders
   with its multiline text or block reference, linked to each other).
+- **What belongs to what is left out** (mitcad#6524,
+  `from_dxf/belongings.rs`, after everything is written): an object whose
+  owner is not in the file is left out with all it owns and counted (a
+  left-out multileader's extension dictionary with the dictionaries under
+  it, a left-out table's fields and their children), unless something
+  else in the file names it: a dictionary's entry, an extension
+  dictionary, a part's handle or a hard pointer, an extended record's
+  (DXF 340 to 369, 390 to 399, 480 and 481) too. Then it stays with what
+  it owns, and what names it is its owner. Reactors and a field list's
+  soft pointers keep nothing, as in the format. Dictionaries, groups and
+  field lists are then written without the objects the file does not have,
+  and every object's reactors and extension dictionary are those it has:
+  the common data of the bytes written is rewritten and the rest of its
+  bits copied, so an object kept as stored is mended the same way.
+- **What an entity or a field names in its own data** (mitcad#6533, the
+  same pass): a hatch, a leader, a viewport, an image or a field that
+  names an object the file does not have is written again without it. A
+  hatch's boundary objects (DXF 330) and a viewport's frozen layers (331)
+  are counted without the missing ones; a leader's annotation (340), a
+  viewport's clip outline (340) and its other references, an image's
+  definition and its reactor (340, 360), a field's children and objects
+  (360, 331) and an object as a field's value (330) are none (0). A
+  field's lists keep their length, as its code names what is in them by
+  its place. What is drawn stays: the hatch's boundary curves, the
+  leader's points. An entity or object kept as stored is not looked into
+  for these.
+- **Tables, multileaders, context data, multilines, materials and plot
+  styles** (mitcad#6535, the same pass): none (0) where the file does not
+  have what they name. A table's style and block (342, 343), its cells'
+  fields, blocks and attribute definitions (344, 340, 331; a cell without
+  its field shows its own text); a multileader's and its style's styles,
+  line types, arrow heads, blocks and attribute definitions, in its context
+  data and leader lines too; the scale of annotative context data (340); a
+  layer's and every entity's material and plot style (347, 390), those of
+  attributes, vertices, their ends and a block's own entities too: by layer
+  then. A multiline (340) has the style of its name (2) then, or the
+  standard one, if the file has it. An image definition reactor's image
+  (330) is its owner in a `.dwg`: the reactor goes with it.
+- **Tables' entries, layouts and the header** (mitcad#6548): the same pass
+  writes an entry of a table or a layout again without what the file does
+  not have. A dimension style's arrow blocks and line types (341 to 347),
+  a named coordinate system's base (346), a block record's layout (340),
+  the text and shape styles of a line type's dashes (340), a view's and a
+  viewport table entry's background, live section, coordinate systems,
+  visual style and sun (332, 334, 345, 346, 348, 361) and a layout's active
+  viewport and coordinate systems (331, 345, 346) are none (0) then; a
+  dimension style's text style (340) is the standard one, and the model's
+  layout names the active viewport table entry, as when the drawing gives
+  none. The header, written last, names a dictionary and the current
+  multiline style only when the file has them; the multiline style is the
+  standard one, or the first the file has.
+- **Extended data, extended records and page setups** (mitcad#6551, the
+  same pass): a handle in extended data (DXF 1005) of any entity, object
+  or table entry is none (0) where the file does not have what it names.
+  It is taken out of the bytes written, so an object kept as stored is
+  mended too; there a missing layer (1003) is none as well, and a run of an
+  application the file does not have goes. In an extended record the
+  handles the format keeps right (330 to 369, 390 to 399, 480 and 481) are
+  none in their place, as an application reads its data in order; 320 to
+  329 stay as the drawing has them, as the format takes these as they are
+  and only their application knows what they mean. A page setup's visual
+  style (333) is none.
+- **A block's entities** (mitcad#6551): whether an entity is written is
+  known before anything is (`from_dxf/entities.rs`, `supported`), also of a
+  dimension of an unknown kind and of one kept as stored whose bytes do not
+  read. The block record's list, the layout's viewports and in R2000 the
+  links between the entities have only those written. An entity of the
+  `ENTITIES` section whose owner is a block other than the two spaces is
+  written in that block.
 
 ## Tests
 
@@ -875,7 +973,8 @@ objects compared by handle.
   written read back the same, record by record (the R2000 file's header
   too), the kinds `refused` left out of the versions they are not checked
   in, counted and said; the tables' and multileaders' tests write their
-  layouts all the same (`write_refused_too`); a layout's viewports, the
+  layouts all the same (`write_beyond`, each unchecked layout turned on
+  by itself: `Beyond`, mitcad#6522); a layout's viewports, the
   active one first, and the view it plots; the R2004 to R2018 files
   whole (the header data's CRC and copy, the page map, each page's checksums, compressed pages of their whole
   size, the sections with ids one after another, the auxiliary header,
@@ -895,7 +994,9 @@ objects compared by handle.
   and `4877/layout-field-<type>-<version>`); a kept constraint group written
   back as stored, into R2013 as a proxy object with its data, strings and
   handles, into the other versions left out (the layouts between every
-  two versions tested, kept as `4877/proxies-<from>-<version>.dwg`); a
+  two versions tested, kept as `4877/proxies-<from>-<version>.dwg` with
+  the objects and `4877/proxy-entities-<from>-<version>.dwg` with the
+  entity); a
   region (its body as text to R2010, from R2013 on byte for byte in the
   data storage), an image definition reactor and the context data of each
   kind decoded, in every version, and a dimension's context data from the
@@ -918,15 +1019,50 @@ objects compared by handle.
   and the drawing as a file has it, `layout-mleader-none-…`, tell which
   record a strict reader's refusal is about; the same for tables:
   `layout-table-none-…`, `-plain-…` (plain texts), `-field-…`, `-cells-…`
-  (a merged and a block cell) and `-overrides-…` (mitcad#6406).
+  (a merged and a block cell) and `-overrides-…` (mitcad#6406), and the
+  overrides in parts, `-overrides-alignment-…`, `-fill-…`, `-text-…`,
+  `-borders-…` and `-whole-…` (the whole table's, before R2010;
+  mitcad#6522).
+- Each probe file has one unchecked kind only (mitcad#6522): a table's
+  has the drawing's multileader left out where a file leaves it out, a
+  field's value (`layout-field-…`, a text's field, which stays where the
+  table and its fields are left out) is in the file a drawing gives, and the
+  kept objects' proxies are apart from the kept entity's. Two files have a
+  table's record as the specification's text has it, beside the one as the
+  writer has it, and differ from it in that record only:
+  `specified-alignment-R2004` (the alignment's override a raw short,
+  beside `layout-table-overrides-alignment-R2004`) and
+  `specified-no-reference-…` from R2010 on (beside `layout-table-plain-…`).
 - `from_dxf::order_tests` in `core.dwg` (mitcad#6406): a draw order, the
   raster variables and a page setup written in every version and from a
   file of each version into every other with the same groups, an erased
   entity without a place in the draw order, one that does not read kept as
   stored; kept as `4877/draw-order-<version>.dwg`. The drafting crate's
   `dxf::draw_order_tests` take a draw order through `.dxf` and `.dwg`.
+- `from_dxf::hatch_tests` in `core.dwg` (mitcad#6536): hatches whose paths
+  end in a spline edge without fit data, have one with fit data before
+  another edge or at their end, or give the count of no fit points,
+  written in every version with the same edges and boundary objects, the
+  fit data from R2010 on (the versions before have no place for it).
+- `from_dxf::belongings_tests` in `core.dwg` (mitcad#6524): the 2D test
+  drawing, the one of R2007 with its fields and the multileaders' drawing
+  written in every version, every owner, reactor, extension dictionary and
+  dictionary, group and field list entry an object of the file; what goes
+  with a left-out table and multileader and is counted, what another
+  object's name keeps and under which owner, an object kept as stored with
+  missing reactors. What hatches, leaders, viewports, images and fields
+  name (mitcad#6533), and tables, multileaders and their styles, context
+  data, multilines, layers and entities' materials and plot styles
+  (mitcad#6535), dimension styles, coordinate systems, block records, line
+  types, views, viewport table entries, layouts and the header
+  (mitcad#6548), extended data, an extended record and a page setup
+  (mitcad#6551), when the version leaves it out: byte for byte the file of
+  the drawing that names nothing there. The extended data of an object kept
+  as stored; and the lists and links of blocks with entities left out for
+  their own data, byte for byte the file without these (mitcad#6551).
 - Every probe file under `4877/` has a manifest beside it,
-  `manifest-<name>-<version>.tsv` (the file, its version, `must open` or
+  `manifest-<name>-<version>.tsv` (the file, its version, `must open` for
+  what a drawing's file has in that version, a `layout-` file too, or
   `for information`; `from_dxf/probe_file_tests.rs` and the drafting crate's
   `dwg/probe_file_tests.rs`): the probe opens the files the manifests name.
 - The class records (`classes`): each version's flags, versions, object

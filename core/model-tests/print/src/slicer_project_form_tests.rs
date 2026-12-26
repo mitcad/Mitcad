@@ -298,7 +298,6 @@ fn installed_presets_reach_the_project_in_its_own_form() {
         // The printer's structure is whole: no warning of it.
         assert!(!said("different lengths"), "{warnings:?}");
         assert!(!said("does not have"), "{warnings:?}");
-        assert!(!said("bookkeeping"), "{warnings:?}");
         // Imported after the templates were read (mitcad#4397): no
         // stale-preset warning; the keys as data, none in the messages.
         assert!(!said("imported before"), "{warnings:?}");
@@ -418,9 +417,7 @@ fn a_design_imported_before_writes_a_project_the_loader_reads() {
             .any(|w| parts.iter().all(|part| w.contains(part)))
     };
     assert!(said(&["nozzle_diameter", "2 extruders"]), "{warnings:?}");
-    // The bookkeeping left out is how the export works, no warning
-    // (mitcad#4397); the preset's include says that it is stale.
-    assert!(!said(&["bookkeeping"]), "{warnings:?}");
+    // The preset's include says that it is stale (mitcad#4397).
     assert!(warnings.iter().any(|w| w == STALE_PRESET), "{warnings:?}");
     assert!(
         said(&["per nozzle variant", "different lengths"]),
@@ -437,10 +434,10 @@ fn a_design_imported_before_writes_a_project_the_loader_reads() {
 /// with `include` and bookkeeping, a material with `filament_dev_ams_*`
 /// keys the other slot's material does not keep): the warnings give their
 /// keys as data (`warning_keys`), none in the plain messages
-/// (`warning_messages`), no warning of the bookkeeping left out, and the
-/// stale-preset warning in plain words with its next step; the agents'
-/// `warnings` still name the keys. What is written is as before: none of
-/// the bookkeeping, every value of a type the loader reads.
+/// (`warning_messages`), and the stale-preset warning in plain words with
+/// its next step; the agents' `warnings` still name the keys. What is
+/// written is as before: none of the bookkeeping, every value of a type
+/// the loader reads.
 #[test]
 fn send_warnings_give_their_keys_as_data() {
     let ams = [
@@ -478,16 +475,12 @@ fn send_warnings_give_their_keys_as_data() {
         assert!(!settings.contains_key(key), "{key}");
     }
 
-    // For agents: the keys named, and no bookkeeping warning.
+    // For agents: the keys named.
     let warnings = warnings_of(&result);
     assert!(
         warnings
             .iter()
             .any(|w| ams.iter().all(|key| w.contains(key))),
-        "{warnings:?}"
-    );
-    assert!(
-        !warnings.iter().any(|w| w.contains("bookkeeping")),
         "{warnings:?}"
     );
 
@@ -518,7 +511,6 @@ fn send_warnings_give_their_keys_as_data() {
         {
             assert!(!message.contains(raw), "{raw} in {message}");
         }
-        assert!(!message.contains("bookkeeping"), "{message}");
     }
 }
 
@@ -596,9 +588,7 @@ fn a_two_extruder_project_names_its_bed_surface_filaments_and_variants() {
         json!(["500", "500", "500", "500"])
     );
     // The purge multiplier stays a list per extruder.
-    if let Some(multiplier) = settings["flush_multiplier"].as_array() {
-        assert_eq!(multiplier.len(), 2, "{multiplier:?}");
-    }
+    assert_eq!(settings["flush_multiplier"], json!(["1", "1"]));
     // The bed surface is no preset's setting.
     let listed = |settings: &Map<String, Value>| {
         settings["different_settings_to_system"]
@@ -668,16 +658,19 @@ fn a_two_extruder_project_names_its_bed_surface_filaments_and_variants() {
 }
 
 /// mitcad#5785, the nozzle: a printer of two extruders imported from a
-/// preset that did not have `nozzle_type` keeps none, and the slicer then
-/// takes an undefined nozzle of hardness 0, softer than the PETG needs
-/// (`required_nozzle_HRC` 3): every plate reported a nozzle error. With
-/// the slicer's own preset of the printer installed (a synthetic data
-/// folder), the Bambu Studio project gets the preset's `nozzle_type` as it
-/// is (an entry per nozzle variant), not listed as the design's own; the
-/// bed surface every filament prints on and the filaments' numbers are
-/// written beside it. Without the preset: a warning with the key, in
-/// words. A printer that keeps its own nozzle type keeps it, and another
-/// slicer's project gets nothing from Bambu Studio's preset.
+/// preset that did not have `nozzle_type` keeps none. Bambu Studio up to
+/// 02.08.03 reads the key, and without it takes an undefined nozzle of
+/// hardness 0, softer than the PETG needs (`required_nozzle_HRC` 3); from
+/// 02.08.04.57 on the loader drops it as obsolete and the presets do not
+/// have it (mitcad#6448). With the slicer's own preset of the printer
+/// installed (a synthetic data folder), the Bambu Studio project gets the
+/// preset's `nozzle_type` as it is (an entry per nozzle variant), not
+/// listed as the design's own; the bed surface every filament prints on
+/// and the filaments' numbers are written beside it. Without the preset: a
+/// warning with the key, in words. The preset found without the key (a
+/// newer slicer's): no key and no warning. A printer that keeps its own
+/// nozzle type keeps it, and another slicer's project gets nothing from
+/// Bambu Studio's preset.
 #[test]
 fn a_two_extruder_project_gets_its_nozzle_type_from_the_slicers_preset() {
     use mitcad_model::print_files::installed::SlicerFolder;
@@ -708,6 +701,25 @@ fn a_two_extruder_project_gets_its_nozzle_type_from_the_slicers_preset() {
     let installed = vec![SlicerFolder {
         dialect: Dialect::BambuStudio,
         folder: folder.clone(),
+        flatpak: false,
+    }];
+    // A newer slicer's preset of the same printer: no `nozzle_type`
+    // (mitcad#6448, as Bambu Studio 02.08.04.57 on ships it).
+    let newer = mitcad_model::testing::unique_temp_dir("nozzle-preset-newer").join("BambuStudio");
+    let newer_machine = newer.join("system").join("Acme").join("machine");
+    write(
+        &newer_machine.join("fdm_acme_common.json"),
+        &json!({"type": "machine", "name": "fdm_acme_common", "instantiation": "false",
+                "nozzle_diameter": ["0.4", "0.4"], "printer_model": "Acme Duo"}),
+    );
+    write(
+        &newer_machine.join("Acme Duo 0.4 nozzle.json"),
+        &json!({"type": "machine", "name": "Acme Duo 0.4 nozzle",
+                "inherits": "fdm_acme_common", "printer_extruder_id": ["1", "1", "2", "2"]}),
+    );
+    let installed_newer = vec![SlicerFolder {
+        dialect: Dialect::BambuStudio,
+        folder: newer.clone(),
         flatpak: false,
     }];
     let mut doc = Document::new(MockKernel::default());
@@ -794,6 +806,17 @@ fn a_two_extruder_project_gets_its_nozzle_type_from_the_slicers_preset() {
     assert_eq!(keys, ["nozzle_type"]);
     assert!(message.contains("nozzle type"), "{message}");
     assert!(!message.contains("nozzle_type"), "{message}");
+
+    // The preset found without `nozzle_type` (a slicer that no longer
+    // reads it, mitcad#6448): no key written and no warning, though the
+    // PETG needs a harder nozzle.
+    doc.set_slicer_folders(Some(installed_newer));
+    let (result, data) = export_to(&mut doc, "nozzle-newer.3mf", "bambu_studio");
+    let settings = project_settings(&data);
+    assert_eq!(settings["printer_settings_id"], "Acme Duo 0.4 nozzle");
+    assert_eq!(settings["required_nozzle_HRC"], json!(["3", "3"]));
+    assert!(!settings.contains_key("nozzle_type"), "{result}");
+    assert!(nozzle_warning(&result).is_none(), "{result}");
 
     // The printer's own nozzle type stays its own, the preset installed.
     doc.set_slicer_folders(Some(installed));

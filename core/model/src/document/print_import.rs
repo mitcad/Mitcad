@@ -10,7 +10,6 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::print_settings::hex_color;
 use super::{Document, ModelError, invalid};
 use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
@@ -19,11 +18,18 @@ use crate::print_files::installed::{self, PresetEnv};
 use crate::print_files::{self, Imported};
 use crate::print_keys::Dialect;
 use crate::print_library::{ItemData, ItemKind, LibraryKind, item_path};
+use crate::print_nozzles::{ImportedNozzles, NozzleAssignment};
 use crate::print_profile::ProfileKind;
 use crate::properties::{PropertyOwner, Source};
 
 /// The library an import's copies name as their origin.
 pub const IMPORT_ORIGIN: &str = "3mf";
+
+/// What an import says to agents when the target of the project's nozzle
+/// assignments is theirs to choose (mitcad#6676).
+const CHOOSE_PLATES: &str = "the project's nozzle assignments are not in the design yet: choose \
+     the plate each of them is for and set its nozzles with edit_print_plate (without plate in \
+     a design that has no print plates)";
 
 /// Reads a slicer's settings file. A panic of the reader (of a 3MF
 /// package, a preset or a bundle) is its error (mitcad#922): it runs in
@@ -48,17 +54,14 @@ pub fn read_print_file(path: &str, dialect: Option<Dialect>) -> Result<Imported,
             } else {
                 None
             };
-            let Some(resolved) = resolved else {
+            let Some(mut resolved) = resolved else {
                 return print_files::read_file(name, &data, dialect)
                     .map_err(|e| invalid(format!("{name}: {e}")));
             };
-            let text = Value::Object(resolved.map).to_string();
+            let text = Value::Object(std::mem::take(&mut resolved.map)).to_string();
             let mut imported = print_files::read_file(name, text.as_bytes(), dialect)
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
-            for note in &mut imported.report.filaments {
-                note.inherits.clone_from(&resolved.chain);
-                note.missing.clone_from(&resolved.missing);
-            }
+            imported.resolved_from(&resolved);
             Ok(imported)
         },
         ModelError::Invalid,
@@ -118,7 +121,8 @@ impl<K: Kernel> Document<K> {
     /// extruders ([`Document::printer_extruders`], mitcad#2207) and, for
     /// Bambu Studio, its values of [`print_files::PRESET_PRINTER_KEYS`]
     /// the design's printer does not keep (mitcad#5785), from the same
-    /// preset. Nothing for another slicer, or when no preset is found.
+    /// preset, and whether that preset was found (mitcad#6448). Nothing
+    /// for another slicer, or when no preset is found.
     pub(crate) fn slicer_printer(
         &self,
         dialect: Dialect,
@@ -154,13 +158,16 @@ impl<K: Kernel> Document<K> {
         }
         if let Some((names, model)) = Self::printer_preset_names(dialect, printer) {
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            out.values = installed::printer_preset_values(
+            if let Some(values) = installed::printer_preset_values(
                 &self.slicer_folders(),
                 dialect,
                 &names,
                 model.as_deref(),
                 &missing,
-            );
+            ) {
+                out.values = values;
+                out.preset_found = true;
+            }
         }
         out
     }
@@ -229,6 +236,15 @@ impl<K: Kernel> Document<K> {
 
     /// Imports already read settings. The caller controls all source reads;
     /// passing no library target changes only the document.
+    ///
+    /// **Nozzle assignments** (mitcad#6676): the plates of a Bambu Studio
+    /// project whose filaments are assigned to nozzles by hand. Into the
+    /// design, one mapping (every such plate's alike) goes with the choice
+    /// of the profiles (`choose`) to the design's build, or to its one
+    /// print plate; otherwise the target is the user's to say, and the
+    /// answer's `nozzle_assignments` gives each plate's under `choose`,
+    /// ready for `edit_print_plate`. A library keeps none, and the report
+    /// says so.
     pub fn import_print_settings_read(
         &mut self,
         path: &str,
@@ -251,6 +267,14 @@ impl<K: Kernel> Document<K> {
             .and_then(|n| n.to_str())
             .unwrap_or(path)
             .to_owned();
+        let nozzles = std::mem::take(&mut imported.nozzles);
+        if into.is_some() && !nozzles.is_empty() {
+            imported.report.left_out.push(
+                "the nozzle assignments of the plates (a library keeps no plates: import into \
+                 the design to use them)"
+                    .to_owned(),
+            );
+        }
         let report = imported.report.to_json();
         let dialect_id = imported.dialect.map(|d| d.id());
         match into {
@@ -322,6 +346,15 @@ impl<K: Kernel> Document<K> {
                     declined: None,
                 };
                 let label = format!("Import Print Settings {file}");
+                // Where the nozzle assignments go (mitcad#6676): a plate's
+                // id, or none for the build; no target: the user says.
+                let one_mapping = nozzles
+                    .first()
+                    .is_some_and(|f| nozzles.iter().all(|n| n.filaments == f.filaments));
+                let plates = &self.state.print_plates;
+                let target: Option<Option<String>> = (choose && one_mapping && plates.len() <= 1)
+                    .then(|| plates.first().map(|p| p.id.clone()));
+                let applied = target.clone();
                 let made = self.apply_with(move |state| {
                     let mut printers = Vec::new();
                     for mut profile in imported.printers {
@@ -347,6 +380,29 @@ impl<K: Kernel> Document<K> {
                             state.set_purge_override(from, to, Some(volume));
                         }
                     }
+                    // Each plate's nozzles by its filaments' materials here.
+                    let nozzles: Vec<(ImportedNozzles, Vec<NozzleAssignment>)> = nozzles
+                        .into_iter()
+                        .map(|plate| {
+                            let mut own: Vec<NozzleAssignment> = Vec::new();
+                            for &(filament, nozzle, volume) in &plate.filaments {
+                                if let Some(material) = materials.get(filament)
+                                    && !own.iter().any(|a| a.material == *material)
+                                {
+                                    own.push(NozzleAssignment {
+                                        material: material.clone(),
+                                        appearance: None,
+                                        nozzle,
+                                        volume,
+                                    });
+                                }
+                            }
+                            (plate, own)
+                        })
+                        .collect();
+                    if let (Some(plate), Some((_, own))) = (target, nozzles.first()) {
+                        state.put_nozzles(plate, own.clone());
+                    }
                     let root = PropertyOwner::Component(ComponentUid::ROOT);
                     if choose {
                         if let Some(id) = printers.first() {
@@ -366,9 +422,9 @@ impl<K: Kernel> Document<K> {
                             );
                         }
                     }
-                    Ok((label, (printers, processes, materials), false))
+                    Ok((label, (printers, processes, materials, nozzles), false))
                 })?;
-                let (printers, processes, materials) = made;
+                let (printers, processes, materials, nozzles) = made;
                 let named = |ids: &[String], kind: ItemKind| -> Vec<Value> {
                     ids.iter()
                         .map(|id| {
@@ -381,7 +437,8 @@ impl<K: Kernel> Document<K> {
                         .collect()
                 };
                 // Each material with its colour (its default appearance's,
-                // `#RRGGBB`) and the file it came from (its origin), so
+                // `#RRGGBB`, or `#RRGGBBAA` for one kept with its alpha,
+                // mitcad#6675) and the file it came from (its origin), so
                 // that two filaments of one name are told apart
                 // (mitcad#1728).
                 let materials: Vec<Value> = materials
@@ -391,7 +448,7 @@ impl<K: Kernel> Document<K> {
                         let colour = material
                             .and_then(|m| m.appearance_list().into_iter().next())
                             .and_then(|look| self.appearance(&look))
-                            .map(|look| hex_color(look.display_color()));
+                            .map(|look| look.filament_colour());
                         let source = material
                             .and_then(|m| m.origin.as_ref())
                             .map_or_else(|| file.clone(), |origin| origin.id.clone());
@@ -403,7 +460,7 @@ impl<K: Kernel> Document<K> {
                         })
                     })
                     .collect();
-                Ok(json!({
+                let mut out = json!({
                     "dialect": dialect_id,
                     "into": "design",
                     "printers": named(&printers, ItemKind::Printer),
@@ -411,7 +468,31 @@ impl<K: Kernel> Document<K> {
                     "materials": materials,
                     "chosen": choose,
                     "report": report,
-                }))
+                });
+                if !nozzles.is_empty() {
+                    out["nozzle_assignments"] = match applied {
+                        Some(plate) => json!({
+                            "plate": plate,
+                            "nozzles": self.nozzles_json(
+                                self.nozzle_assignments(plate.as_deref()),
+                            ),
+                        }),
+                        None => {
+                            let choose: Vec<Value> = nozzles
+                                .iter()
+                                .map(|(plate, own)| {
+                                    json!({
+                                        "number": plate.number,
+                                        "name": plate.name,
+                                        "nozzles": own,
+                                    })
+                                })
+                                .collect();
+                            json!({"choose": choose, "message": CHOOSE_PLATES})
+                        }
+                    };
+                }
+                Ok(out)
             }
         }
     }

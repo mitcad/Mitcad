@@ -266,7 +266,10 @@ them in this order:
    printer and process read, and each filament becomes a material. Only
    headless `model_command` takes it, from a file in the workspace; in the
    live application ask the user to choose Import from Slicer… in Send to
-   Slicer.
+   Slicer. When its result has `nozzle_assignments` with `choose`, the
+   project's plates assign nozzles by hand and nothing took them yet: set
+   each on its plate with `edit_print_plate` and `nozzles`
+   (`print_plates` with `"filaments": true` shows what each filament has).
 4. **Materials**: `set_component_material` gives the component its
    filament's material, `set_body_material` a body that prints in
    another. `print_settings` shows what a body prints with.

@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: MIT
+# A design closed while a menu of its Browser or its timeline is open
+# (mitcad#6568, GitHub mitcad/Mitcad#1923), as context-menu-close.mitcad-ui
+# does with the 3D View's: the closing design is menus.mitcad (the plate
+# Extrude1, the component Part:1 and the linked Bracket:1 of
+# context-menu-fits.json), beside part.mitcad (a 20 mm cube, opened by the
+# runner), in the Floating layout. Each time the open menu, with its
+# submenu, closes with its design, no popup is left, and the closed window
+# stays until the menu has returned ("Closed window kept until its menu has
+# returned"; MitCad aborted there in 0.87.0).
+#   1. File › Close with the menu of Part:1's Browser row open.
+#   2. The tab's × with the menu of Bracket:1 and its Link submenu open.
+#   3. File › Close with the timeline's menu of Extrude1 open, Sort menus
+#      alphabetically on (the sorted copy shows).
+#   4. Another design opened in the same window with the menu of Part:1 and
+#      its Pose submenu open: the window stays, the menu closes.
+#   5. A window of its own, closed by its close button, with the menu of
+#      Part:1 and its Move to Folder submenu open; part.mitcad's Browser
+#      menu then opens and its Collapse All runs.
+#   6. Quit (File › Exit) with the menu of Part:1 open: MitCad quits; the
+#      runner checks that the session ended cleanly.
+# Run by tools/ui-context-menu-close-browser-test.sh (Linux),
+# tools/ui-windows-context-menu-close-browser-test.ps1 (Windows) and
+# tools/ui-macos-context-menu-close-browser-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1280 800
+wait-idle
+expect-document-windows 1
+capture-document-window part
+
+# 1. File › Close, a Browser row's menu open.
+mark
+open-file '${MITCAD_TEST_WORK}/menus.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Browser Root/Part:1 at ' 30
+wait-idle 30
+expect-document-windows 2
+mark
+context-menu-logged '^Browser Root/Part:1 at ' keep-open
+wait-log '^Context menu: '
+command file.close
+wait-log '^Context menu closed: its design closed$' 10
+wait-log '^Closed window kept until its menu has returned: ' 10
+expect-document-windows 1
+expect-no-qt-popup
+wait-idle
+expect-document-window-active part
+
+# 2. The tab's ×, the Link submenu open over the menu.
+mark
+open-file '${MITCAD_TEST_WORK}/menus.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Browser Root/Bracket:1 at ' 30
+wait-idle 30
+mark
+context-menu-logged '^Browser Root/Bracket:1 at ' keep-open
+wait-log '^Context menu: '
+popup 'Link'
+expect-popup-entries '^Show as Envelope'
+document-tab-close 1
+wait-log '^Document tab closed: ' 10
+wait-log '^Context menu closed: its design closed$' 10
+wait-log '^Closed window kept until its menu has returned: ' 10
+expect-document-windows 1
+expect-no-qt-popup
+wait-idle
+expect-document-window-active part
+
+# 3. File › Close, the timeline's menu open as its sorted copy.
+set-setting menus/sort true
+mark
+open-file '${MITCAD_TEST_WORK}/menus.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Timeline Extrude1 at ' 30
+wait-idle 30
+mark
+context-menu-logged '^Timeline Extrude1 at ' keep-open
+wait-log '^Menu sorted timeline menu: '
+command file.close
+wait-log '^Context menu closed: its design closed$' 10
+wait-log '^Closed window kept until its menu has returned: ' 10
+expect-document-windows 1
+expect-no-qt-popup
+set-setting menus/sort false
+wait-idle
+expect-document-window-active part
+
+# 4. Another design in the same window, the Pose submenu open.
+mark
+open-file '${MITCAD_TEST_WORK}/menus.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Browser Root/Part:1 at ' 30
+wait-idle 30
+set-setting documents/openInCurrentWindow true
+mark
+context-menu-logged '^Browser Root/Part:1 at ' keep-open
+wait-log '^Context menu: '
+popup 'Pose'
+expect-popup-entries '^Assembly Pose'
+open-file '${MITCAD_TEST_WORK}/circles.mitcad'
+wait-log '^Context menu closed: its design closed$' 30
+expect-no-qt-popup
+wait-log '^Timeline Sketch1 at ' 30
+set-setting documents/openInCurrentWindow false
+wait-idle 30
+expect-document-windows 2
+command file.close
+expect-document-windows 1
+wait-idle
+expect-document-window-active part
+
+# 5. A window of its own, the Move to Folder submenu open.
+set-setting documents/openDesignsIn windows
+mark
+open-file '${MITCAD_TEST_WORK}/menus.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Browser Root/Part:1 at ' 30
+wait-idle 30
+expect-document-windows 2
+mark
+context-menu-logged '^Browser Root/Part:1 at ' keep-open
+wait-log '^Context menu: '
+popup 'Move to Folder'
+expect-popup-entries '^New Folder'
+window-close
+wait-log '^Context menu closed: its design closed$' 10
+wait-log '^Closed window kept until its menu has returned: mitcad::DocumentFrame$' 10
+expect-document-windows 1
+expect-no-qt-popup
+set-setting documents/openDesignsIn tabs
+wait-idle
+expect-document-window-active part
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-never 'TestDriver: FAIL'
+
+# 6. Quit, a Browser row's menu open: MitCad quits before the driver's end.
+mark
+open-file '${MITCAD_TEST_WORK}/menus.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Browser Root/Part:1 at ' 30
+wait-idle 30
+mark
+context-menu-logged '^Browser Root/Part:1 at ' keep-open
+wait-log '^Context menu: '
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 20
+sleep 10000

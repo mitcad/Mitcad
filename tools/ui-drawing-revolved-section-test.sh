@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_lines.rs
-# check-all sources: core/model/src/drawing core/model-drawing/src geometry/src/drawing.cpp
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src geometry/src/drawing.cpp
 # check-all sources: tools/ui-scripts/drawing-revolved-section.mitcad-ui
 # check-all sources: tools/ui-scripts/drawing-revolved-section.json
 # A revolved cross-section made with the Section View tool with two clicks

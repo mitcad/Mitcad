@@ -280,7 +280,6 @@ fn a_point_on_a_projected_edge_of_the_face_follows_the_rod() {
             json!({"cmd": "sketch.add_point", "sketch": "F3", "at": at}),
         );
     }
-    let mut held = Vec::new();
     for (source, point) in [(&rod.top, "p1"), (&rod.straight, "p2")] {
         let projected = command(
             &mut d,
@@ -313,7 +312,6 @@ fn a_point_on_a_projected_edge_of_the_face_follows_the_rod() {
             json!({"cmd": "sketch.add_constraint", "sketch": "F3",
                    "constraint": {"type": "coincident", "point": point, "entity": curve}}),
         );
-        held.push(point);
     }
     status_ok(&d, "F3");
     let p1 = point_at(&d, "F3", "p1");
@@ -344,7 +342,6 @@ fn a_point_on_a_projected_edge_of_the_face_follows_the_rod() {
     assert!(close(p2[0], 15.0 * FRAC_PI_3), "{p2:?}");
     let p1 = point_at(&d, "F3", "p1");
     assert!(close(p1[1], 40.0), "{p1:?}");
-    assert_eq!(held, ["p1", "p2"]);
 }
 
 #[test]

@@ -30,12 +30,13 @@
 //! - A handle keeps to its own relations as a point keeps to a point's
 //!   (mitcad#4728): a driving handle length holds the tangent's length, so
 //!   a drag only turns it ([`HandleDrag::Turn`]); a driving handle angle,
-//!   or a handle made level, plumb, parallel or perpendicular to a line,
-//!   holds its direction, so a drag only changes its length
-//!   ([`HandleDrag::Length`]); both held, a drag is refused in words
+//!   or a handle made level, plumb, parallel, perpendicular or collinear
+//!   to a line or tangent to a circle (mitcad#6707), holds its direction,
+//!   so a drag only changes its length ([`HandleDrag::Length`]); both held,
+//!   or its tip held on a point (mitcad#6707), a drag is refused in words
 //!   ([`HandleDrag::Fixed`]). Relations to another handle (equal lengths,
-//!   an angle or parallel to it) leave the drag to the solve, which keeps
-//!   them as before.
+//!   an angle or parallel to it), a length equal to a line's and a tip on
+//!   a curve leave the drag to the solve, which keeps them as before.
 
 use serde::{Deserialize, Serialize};
 
@@ -145,14 +146,27 @@ pub enum HandleDrag {
 /// `curve` hold of its tangent (mitcad#4728): its length (a driving handle
 /// length on either side), its direction (a driving handle angle to a
 /// line, a handle made level, plumb, parallel or perpendicular to a
-/// line). Inactive ones and driven dimensions hold nothing; relations to
-/// another handle are left to the solve.
+/// line, on one line with it or tangent to a circle or an arc,
+/// mitcad#6707). A tip held on a point (mitcad#6707), or both across and up
+/// from points, holds both. Inactive ones and driven dimensions hold
+/// nothing; relations to another handle, a handle as long as a line, a tip
+/// on a curve and one with a single distance are left to the solve.
 fn relations_hold(def: &SketchDef, curve: EntityUid, point: EntityUid) -> (bool, bool) {
     use crate::DimensionKind as D;
+    use crate::Ref;
     use crate::spline_handles::HandleTo;
     let ours = |h: &crate::spline_handles::HandleRef| h.fit_point() == (curve, point);
+    // The other of two positions when one is our tip, as far as it holds
+    // the tip: not another handle's tip, which may move with it.
+    let from = |a: &Ref, b: &Ref| {
+        let our_tip = |r: &Ref| r.tip().is_some_and(|h| ours(&h));
+        let holds = |r: &Ref| matches!(r, Ref::Point(_) | Ref::Mid(_));
+        (our_tip(a) && holds(b)) || (our_tip(b) && holds(a))
+    };
     let mut length = false;
     let mut direction = false;
+    // Whether the tip is held across (x) and up (y).
+    let mut place = [false; 2];
     for d in def
         .dimensions
         .iter()
@@ -165,6 +179,8 @@ fn relations_hold(def: &SketchDef, curve: EntityUid, point: EntityUid) -> (bool,
                 to: HandleTo::Line(_),
                 ..
             } if ours(handle) => direction = true,
+            D::HorizontalDistance { a, b, .. } if from(a, b) => place[0] = true,
+            D::VerticalDistance { a, b, .. } if from(a, b) => place[1] = true,
             _ => {}
         }
     }
@@ -179,11 +195,44 @@ fn relations_hold(def: &SketchDef, curve: EntityUid, point: EntityUid) -> (bool,
             | ConstraintKind::HandlePerpendicular {
                 handle,
                 to: HandleTo::Line(_),
-            } if ours(handle) => direction = true,
+            }
+            | ConstraintKind::HandleCollinear {
+                handle,
+                to: HandleTo::Line(_),
+            }
+            | ConstraintKind::HandleTangent { handle, .. }
+                if ours(handle) =>
+            {
+                direction = true;
+            }
+            ConstraintKind::Coincident { point, entity } if from(point, entity) => {
+                place = [true; 2];
+            }
+            ConstraintKind::VerticalPoints { a, b } if from(a, b) => place[0] = true,
+            ConstraintKind::HorizontalPoints { a, b } if from(a, b) => place[1] = true,
             _ => {}
         }
     }
-    (length, direction)
+    let placed = place == [true; 2];
+    (length || placed, direction || placed)
+}
+
+/// Whether an active Coincident holds a tip of the fit point `point` of
+/// the spline `curve` on a point or a midpoint (mitcad#6707).
+fn tip_on_point(def: &SketchDef, curve: EntityUid, point: EntityUid) -> bool {
+    use crate::Ref;
+    let ours = |r: Ref| r.tip().is_some_and(|h| h.fit_point() == (curve, point));
+    let holds = |r: Ref| matches!(r, Ref::Point(_) | Ref::Mid(_));
+    def.constraints
+        .iter()
+        .filter(|c| c.active)
+        .any(|c| match c.kind {
+            ConstraintKind::Coincident {
+                point: a,
+                entity: b,
+            } => (ours(a) && holds(b)) || (ours(b) && holds(a)),
+            _ => false,
+        })
 }
 
 /// How a drag changes a fit point's tangent, its end held as `end`
@@ -224,7 +273,9 @@ pub struct TangentHandle {
 }
 
 /// The side of a fit point a handle's tip is on.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum HandleSide {
     /// Towards the previous fit point.
@@ -520,6 +571,16 @@ impl SketchEdit<'_> {
                         "a smooth join holds the spline's tangent at this end",
                         format!(
                             "a smooth constraint holds the tangent of c{} at p{}",
+                            curve.0, point.0
+                        ),
+                    ));
+                }
+                if handle.drag == HandleDrag::Fixed && tip_on_point(&self.def, curve, point) {
+                    return Err(crate::said(
+                        "the handle's tip is held on a point; move the point or delete the \
+                         constraint to change the tangent",
+                        format!(
+                            "a coincident constraint holds a handle's tip of c{} at p{}",
                             curve.0, point.0
                         ),
                     ));

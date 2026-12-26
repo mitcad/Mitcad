@@ -272,8 +272,14 @@ fn the_corner_angle_decides_which_bends_are_corners() {
         ..sharp
     };
     let plan_smooth = plan(&[(points, false)], &smooth);
-    assert!(!plan_smooth.paths[0].smooth.is_empty());
-    assert!(plan_smooth.paths[0].smooth[1..].iter().all(|s| *s));
+    let joins = &plan_smooth.paths[0].smooth;
+    assert!(joins.len() > 1, "one piece for the bent path");
+    assert!(joins[1..].iter().all(|s| *s));
+    assert!(
+        plan_smooth.deviation <= plan_smooth.tolerance,
+        "{}",
+        plan_smooth.deviation
+    );
 }
 
 #[test]

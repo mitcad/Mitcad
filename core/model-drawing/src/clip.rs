@@ -515,15 +515,19 @@ fn kept_ranges(breaks: &[Band], axis: usize) -> Vec<(f64, f64)> {
     out
 }
 
-/// A projection with the breaks' bands taken out: edges cut at the
-/// bands, arcs that would lie in two parts (or whose centre lies in
-/// another part) as polylines, the cut faces' loops clipped to each part.
-/// The parts stay where they are; [`ViewMap::at`] moves them together.
-pub fn without_bands(projection: &ViewProjection, breaks: &[Band]) -> ViewProjection {
+/// What the breaks' bands leave of one curve of a view (view
+/// coordinates), as [`without_bands`] cuts the view's own edges: its
+/// pieces beside the bands, none when it lies inside one. The pieces stay
+/// where they are; [`ViewMap::at`] moves them together.
+pub fn beside_bands(curve: &ViewCurve, breaks: &[Band]) -> Vec<ViewCurve> {
     if breaks.is_empty() {
-        return projection.clone();
+        return vec![curve.clone()];
     }
-    let cells = cells(breaks);
+    beside_cells(curve, breaks, &cells(breaks))
+}
+
+/// [`beside_bands`] with the breaks' `cells` found.
+fn beside_cells(curve: &ViewCurve, breaks: &[Band], cells: &[Cell]) -> Vec<ViewCurve> {
     let in_cell = |cell: &Cell, p: P2| {
         p[0] >= cell.0.0 && p[0] <= cell.0.1 && p[1] >= cell.1.0 && p[1] <= cell.1.1
     };
@@ -541,47 +545,60 @@ pub fn without_bands(projection: &ViewProjection, breaks: &[Band]) -> ViewProjec
         }
         ts
     };
+    let points = match curve {
+        ViewCurve::Line(a, b) => {
+            // A line through several parts is cut at each band; the
+            // parts are apart, so each run is one straight piece.
+            return cut_polyline(&[*a, *b], &crossings, &kept)
+                .into_iter()
+                .map(|run| ViewCurve::Line(run[0], run[run.len() - 1]))
+                .collect();
+        }
+        ViewCurve::Arc {
+            center,
+            radius,
+            start,
+            end,
+        } => {
+            let points = arc_points(*center, *radius, *start, *end);
+            let cell = cells.iter().find(|c| in_cell(c, *center));
+            if let Some(cell) = cell
+                && points.iter().all(|p| in_cell(cell, *p))
+            {
+                return vec![curve.clone()];
+            }
+            points
+        }
+        ViewCurve::Polyline(points) | ViewCurve::Spline(ViewSpline { points, .. }) => {
+            points.clone()
+        }
+    };
+    // Every way from one part to another crosses a band, so the runs
+    // each lie in one part.
+    cut_polyline(&points, &crossings, &kept)
+        .into_iter()
+        .map(ViewCurve::Polyline)
+        .collect()
+}
+
+/// A projection with the breaks' bands taken out: edges cut at the
+/// bands, arcs that would lie in two parts (or whose centre lies in
+/// another part) as polylines, the cut faces' loops clipped to each part.
+/// The parts stay where they are; [`ViewMap::at`] moves them together.
+pub fn without_bands(projection: &ViewProjection, breaks: &[Band]) -> ViewProjection {
+    if breaks.is_empty() {
+        return projection.clone();
+    }
+    let cells = cells(breaks);
     let mut edges = Vec::new();
     for edge in &projection.edges {
-        let piece = |curve: ViewCurve| ViewEdge {
-            visible: edge.visible,
-            kind: edge.kind,
-            curve,
-            source: edge.source,
-        };
-        let points = match &edge.curve {
-            ViewCurve::Line(a, b) => {
-                // A line through several parts is cut at each band; the
-                // parts are apart, so each run is one straight piece.
-                for run in cut_polyline(&[*a, *b], &crossings, &kept) {
-                    edges.push(piece(ViewCurve::Line(run[0], run[run.len() - 1])));
-                }
-                continue;
-            }
-            ViewCurve::Arc {
-                center,
-                radius,
-                start,
-                end,
-            } => {
-                let points = arc_points(*center, *radius, *start, *end);
-                let cell = cells.iter().find(|c| in_cell(c, *center));
-                if let Some(cell) = cell
-                    && points.iter().all(|p| in_cell(cell, *p))
-                {
-                    edges.push(edge.clone());
-                    continue;
-                }
-                points
-            }
-            ViewCurve::Polyline(points) | ViewCurve::Spline(ViewSpline { points, .. }) => {
-                points.clone()
-            }
-        };
-        // Every way from one part to another crosses a band, so the runs
-        // each lie in one part.
-        for run in cut_polyline(&points, &crossings, &kept) {
-            edges.push(piece(ViewCurve::Polyline(run)));
+        for curve in beside_cells(&edge.curve, breaks, &cells) {
+            edges.push(ViewEdge {
+                visible: edge.visible,
+                kind: edge.kind,
+                curve,
+                source: edge.source,
+            });
         }
     }
     let mut cuts: Vec<CutFace> = Vec::new();

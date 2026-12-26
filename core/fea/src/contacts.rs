@@ -243,7 +243,7 @@ pub struct TiePoint {
 /// its boundary triangles smaller on average), the slave and the master
 /// side's boundary triangles and how far the master side may lie from the
 /// slave side. Refused in words when a side selects nothing in the mesh.
-fn contact_sides(
+pub(crate) fn contact_sides(
     mesh: &Mesh,
     contact: &Contact,
 ) -> Result<(usize, [Vec<BoundaryFace>; 2], f64), FeaError> {

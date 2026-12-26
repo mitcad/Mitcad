@@ -27,6 +27,7 @@ use mitcad_fea::store::StoredResults;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::load_history::check_factors;
+use super::vibration::swinging_case;
 use super::{SimulationStudy, StudyKind};
 use crate::fingerprint::Fingerprint;
 use crate::material::{Material, MaterialClass, material_class};
@@ -160,8 +161,13 @@ pub struct StudyEvent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StudyFatigue {
-    /// The static study whose stresses repeat; empty: not named yet.
+    /// The static study whose stresses repeat, or the vibration study whose
+    /// stress swings (mitcad#6433); empty: not named yet.
     pub study: String,
+    /// The frequency of a vibration study the stress swings at, Hz; none:
+    /// that of its largest stress.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<f64>,
     /// The load cycles; the damage of all of them adds up, counted as if
     /// they took turns.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -194,6 +200,7 @@ impl Default for StudyFatigue {
     fn default() -> Self {
         Self {
             study: String::new(),
+            frequency: None,
             events: Vec::new(),
             criterion: Criterion::SignedVonMises,
             mean_stress: MeanStress::Goodman,
@@ -331,6 +338,9 @@ impl StudyFatigue {
         }
         if self.study == *name {
             return Err(format!("{name}: a fatigue study cannot name itself"));
+        }
+        if self.frequency.is_some_and(|f| !(f.is_finite() && f > 0.0)) {
+            return Err(format!("{name}: the frequency must be above 0"));
         }
         if self.events.len() > MAX_EVENTS {
             return Err(format!(
@@ -788,6 +798,12 @@ pub fn solve_fatigue(
     curves: &[BodyCurve],
     cancel: Option<&AtomicBool>,
 ) -> Result<FatigueResults, String> {
+    // A vibration's stress at its frequency, as one load case (mitcad#6433).
+    let source = if source.vibration.is_some() {
+        swinging_case(&source, values.frequency)?
+    } else {
+        source
+    };
     let cases: Vec<String> = source
         .solution
         .cases

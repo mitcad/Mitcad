@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files app/browser/BrowserController.cpp app/framework/NoteRow.cpp
-# check-all sources: app/framework/CommandPanel.cpp core/model core/3mf core/zip tools/cli
+# check-all sources: app/framework/CommandPanel.cpp core/model core/model-commands core/model-leaves core/model-cam core/3mf core/zip tools/cli
 # Input-driven Windows UI test of purge volumes on filament changes
 # (mitcad#705) in the build VM (tools/ui-windows-lib.ps1 says how the input
 # is posted), as tools/ui-purge-volumes-test.sh does on Linux, on a design

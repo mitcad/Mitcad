@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCam.cpp core/model/src/document/cam.rs core/model/src/cam/mod.rs
+# check-all sources: app/cam/MainWindowCam.cpp core/model-cam/src/document/cam.rs core/model/src/cam/mod.rs
 # check-all sources: tools/ui-scripts/cam-adaptive-engagement.mitcad-ui tools/ui-scripts/cam-adaptive-engagement.json
 # check-all sources: tools/cli/tests/cam_auto_bottom.json
 # Adaptive Clearing's Maximum Engagement and no Stepover (mitcad#2824,

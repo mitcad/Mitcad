@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# Surface Extrude's Taper Angle and Taper Angle 2 (mitcad#6980, GitHub
+# mitcad/Mitcad#1960), on surface-extrude-taper.json (Sketch1 F1: a circle
+# of radius 10; Sketch2 F2: an open spline):
+#   1. A profile: the circle, taken by itself, 20 mm at 3 degrees: one cone
+#      that widens, 1324.3095 mm2 (Extrude1, F3). Opened again from the
+#      timeline the panel shows 3 deg.
+#   2. A curve: the spline clicked, 20 mm at 3 degrees: one face
+#      (Extrude2, F4), its taper in the definition.
+#   3. The spline's extrusion opened from the timeline shows 3 deg; Two
+#      Sides brings Taper Angle 2, side two 6 mm at -5 degrees: two faces.
+#   4. Opened again both tapers are shown; Symmetric takes Taper Angle for
+#      both sides; Cancel. Saved.
+# Run by tools/ui-surface-extrude-taper-test.sh (Linux) and
+# tools/ui-windows-surface-extrude-taper-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The circle's profile.
+mark
+command surface.extrude
+wait-log '^Command Surface Extrude started' 30
+wait-log '^Surface Extrude Profiles: 1 profile' 20
+wait-idle 30
+expect-input-text taper '^0 deg$'
+mark
+type-in '^Panel Surface Extrude input distance at ' '20'
+wait-log '^Surface Extrude Distance: 20 = 20 mm' 20
+mark
+type-in '^Panel Surface Extrude input taper at ' '3'
+wait-log '^Surface Extrude Taper Angle: 3 = 3 deg' 20
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added surface extrude of 1 profiles and 0 curves' 60
+wait-log '^Timeline Extrude1 at ' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F3"}' 'status' '^ok$'
+capture-model-number area '{"query":"properties","bodies":["F3.b0"]}' total.area
+expect-near ${area} 1324.3095 0.001 0
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F3 with Surface Extrude$' 30
+wait-idle 30
+expect-input-text taper '^3 deg$'
+mark
+key Escape
+wait-idle 30
+
+# 2. The open spline.
+mark
+command surface.extrude
+wait-log '^Command Surface Extrude started' 30
+wait-idle 30
+click-logged '^Panel Surface Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-idle 30
+mark
+type-in '^Panel Surface Extrude input distance at ' '20'
+wait-log '^Surface Extrude Distance: 20 = 20 mm' 20
+mark
+type-in '^Panel Surface Extrude input taper at ' '3'
+wait-log '^Surface Extrude Taper Angle: 3 = 3 deg' 20
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added surface extrude of 0 profiles and 1 curves' 60
+wait-log '^Timeline Extrude2 at ' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.extent.type' '^distance$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.extent.taper' '.'
+capture-model-number faces '{"query":"properties","bodies":["F4.b0"]}' total.faces
+expect-near ${faces} 1 0 0
+
+# 3. Opened again with its taper; Two Sides.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Surface Extrude$' 30
+wait-idle 30
+expect-input-text taper '^3 deg$'
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Surface Extrude: Direction = Two Sides' 20
+wait-log '^Panel Surface Extrude input taper2 at ' 30
+wait-idle 30
+expect-input-text taper2 '^0 deg$'
+mark
+type-in '^Panel Surface Extrude input distance2 at ' '6'
+wait-log '^Surface Extrude Distance 2: 6 = 6 mm' 20
+mark
+type-in '^Panel Surface Extrude input taper2 at ' '-5'
+wait-log '^Surface Extrude Taper Angle 2: -5 = -5 deg' 20
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F4$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.extent.type' '^two_sides$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.extent.side2.taper' '.'
+capture-model-number faces '{"query":"properties","bodies":["F4.b0"]}' total.faces
+expect-near ${faces} 2 0 0
+
+# 4. Both tapers shown again; Symmetric has the one.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Surface Extrude$' 30
+wait-idle 30
+expect-input-text taper '^3 deg$'
+expect-input-text taper2 '^-5 deg$'
+mark
+qt-choice input_direction 'Symmetric'
+wait-log '^Surface Extrude: Direction = Symmetric' 20
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 30
+expect-input-text taper '^3 deg$'
+mark
+key Escape
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.extent.type' '^two_sides$'
+command file.save
+wait-log '^Saved '
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

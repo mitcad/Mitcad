@@ -15,19 +15,17 @@
 #   <dir>/<window>-<layout>-<width>-<theme>.png
 # with <layout> floating or docked, <width> narrow or wide, <theme> light or
 # dark, and <window> one of
-#   insert-from-library   Insert from Library on the Gridfinity Bin: its form
-#                         in place of the size (the form's place 2); the
+#   insert-from-library   Insert from Library on the Gridfinity Bin, without
+#                         its options (mitcad#6923: they are Place
+#                         Component's); the
 #                         tiles of the bin, the baseplate and the drawer
 #                         baseplate with their thumbnails, the carry case's
 #                         with the placeholder of a design without one
-#   insert-from-library-middle  the same scrolled to the Walls heading: the
-#                         Size and Base sections (mitcad#5612)
 #   insert-from-library-lower  the same scrolled to the details' end: the
-#                         Walls and Interior sections' rows, check boxes
-#                         and choices, the designation and the Linked or
-#                         Copy choice (mitcad#5688)
+#                         Linked or Copy choice (mitcad#5688)
 #   placing-card          Place Component's card with the bin's options
-#                         (mitcad#2778), the whole main window
+#                         (mitcad#2778, the form's place 2), the whole main
+#                         window
 #   placing-card-base     the same, the card scrolled to the end of the
 #                         Base section (the Size section's last rows and
 #                         the Base section, mitcad#5688)
@@ -335,11 +333,11 @@ for layout in floating docked; do
       command_width "$panel"
       forget_parameters_window
       run_script design "$layout" "$DIR/baseplate.mitcad"
-      windows=(insert-from-library insert-from-library-middle insert-from-library-lower placing-card
+      windows=(insert-from-library insert-from-library-lower placing-card
         placing-card-base placing-card-walls placing-card-interior edit-options-card edit-options-card-base
         edit-options-card-walls edit-options-card-interior configuration-panel edit-parameters
         edit-parameters-selected edit-parameters-form)
-      dialogs=(insert-from-library insert-from-library-middle insert-from-library-lower edit-parameters
+      dialogs=(insert-from-library insert-from-library-lower edit-parameters
         edit-parameters-selected edit-parameters-form)
       if [ "$width" = narrow ]; then
         windows+=(form-properties edit-parameters-default)
@@ -366,6 +364,15 @@ for layout in floating docked; do
       # (mitcad#5852).
       ! cmp -s "$DIR/edit-parameters-$REVIEW_VARIANT.png" "$DIR/edit-parameters-selected-$REVIEW_VARIANT.png" ||
         ui_fail "$REVIEW_VARIANT: Edit Parameters shows no selected row"
+      # The Form tab's picture has no scroll bar: the Baseplate's form fits
+      # its view at both sizes (mitcad#6527).
+      bar=$(grep '^Parameters Form tab scroll bar ' "$DIR/design-$REVIEW_VARIANT.log" | tail -1)
+      if [[ $bar =~ ' hidden: needs '([0-9]+)' px of '([0-9]+)' px'$ ]] &&
+        [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ]; then
+        echo "ok   edit-parameters-form-$REVIEW_VARIANT.png: ${bar#Parameters }"
+      else
+        ui_fail "$REVIEW_VARIANT: the Form tab's scroll bar is not hidden (${bar:-not told in design-$REVIEW_VARIANT.log})"
+      fi
       # No form's label elided and no value cut (mitcad#5610), in the
       # library's dialog and cards and in the design's panels.
       if grep -E ' layout: [^ ]+ label (elided, value [a-z]+|[a-z]+, value cut)$' \
@@ -401,7 +408,7 @@ for layout in floating docked; do
           echo "ok   the $card card stacks no row$but"
         done
       fi
-      set_aside_same insert-from-library insert-from-library-middle insert-from-library-lower
+      set_aside_same insert-from-library insert-from-library-lower
       set_aside_same placing-card placing-card-base placing-card-walls placing-card-interior
       set_aside_same edit-options-card edit-options-card-base edit-options-card-walls edit-options-card-interior
       kept=0

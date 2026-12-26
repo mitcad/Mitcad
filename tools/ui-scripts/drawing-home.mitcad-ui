@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Home while a drawing is open (mitcad#6381, GitHub mitcad/Mitcad#1890)
 # through the real UI, on drawing-home.json: a box with Drawing1 (D1) and
-# the cut sheet CutSheet1 (D2). A drawing's tab is alone in the ribbon,
+# the cut sheet CutSheet1 (D2). A drawing's tabs are alone in the ribbon,
 # without START, and Home did nothing.
-#   1. Drawing1 opened: the DRAWING tab alone, as before. Home: the
+#   1. Drawing1 opened: the DRAWING and DRAFTING tabs alone. Home: the
 #      drawing closes, the Start page shows. The design's tab leads back to
 #      the 3D view with the model's tabs.
 #   2. The same with the cut sheet, whose tab is CUT SHEET.
@@ -20,7 +20,7 @@ wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
 wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1$'
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-idle
 expect-widget-property drawingWorkspace visible true
 mark

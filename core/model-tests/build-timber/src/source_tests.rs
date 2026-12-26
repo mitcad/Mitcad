@@ -7,7 +7,7 @@
 
 use serde_json::json;
 
-use mitcad_model::features::GeomRef;
+use mitcad_model::features::{FeatureDef, GeomRef};
 use mitcad_model::file::MemoryStore;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::classes::{ApiClass, command_class_with};
@@ -128,7 +128,7 @@ fn a_source_moves_to_another_version_in_one_step() {
         let b = doc.part_bounds(component(&t)).unwrap();
         b.max[0] - b.min[0]
     };
-    assert!((width(&doc) - 30.0).abs() < 1e-9);
+    assert!((width(&doc) - 30.0).abs() < 1e-6);
     let answer = command(
         &mut doc,
         json!({"cmd": "update_library_parts", "changes": [{"source": "S1", "rev": "v1.1.0"}]}),
@@ -140,10 +140,10 @@ fn a_source_moves_to_another_version_in_one_step() {
         json!(["Profile 30x30 B8: version v1.0.0 (1111111) -> v1.1.0 (2222222)"])
     );
     assert_eq!(doc.undo_label(), Some("Update Profile 30x30 B8 to v1.1.0"));
-    assert!((width(&doc) - 32.0).abs() < 1e-9, "{}", width(&doc));
+    assert!((width(&doc) - 32.0).abs() < 1e-6, "{}", width(&doc));
     assert_eq!(doc.state().library_sources.0[0].part_number, "P30_N8_B_V2");
     doc.undo();
-    assert!((width(&doc) - 30.0).abs() < 1e-9);
+    assert!((width(&doc) - 30.0).abs() < 1e-6);
     // Listed with the library parts: the derived parts it makes.
     let parts = query(&doc, json!({"query": "library_parts"}));
     let source = parts["parts"]
@@ -194,7 +194,8 @@ fn mount_references_read_write_and_follow_copies() {
         face.features(),
         std::collections::BTreeSet::from([mitcad_model::ids::FeatureUid(7)])
     );
-    // A copy of a placed part (Paste New) keeps its derived part.
+    // A copy of a placed part (Paste New) keeps its derived part, and its
+    // hole is on the mount frame of the copy's own part.
     let mut doc = design();
     let t = first(&mut doc, "p30", [0.0; 3], 1000.0);
     let tp = derived(&doc, component(&t));
@@ -215,6 +216,24 @@ fn mount_references_read_write_and_follow_copies() {
     all_ok(&doc);
     let text = doc.to_json();
     assert!(text.matches("\"derived_part\"").count() == 2, "{pasted}");
+    let copy = component(&pasted);
+    let hole = doc
+        .features()
+        .find(|f| f.component == copy && matches!(f.def, FeatureDef::Hole(_)))
+        .unwrap_or_else(|| panic!("no hole in {copy}: {text}"));
+    let own = doc
+        .features()
+        .find(|f| f.uid != tp && matches!(f.def, FeatureDef::DerivedPart(_)))
+        .unwrap()
+        .uid;
+    let answer = query(
+        &doc,
+        json!({"query": "feature", "uid": hole.uid.to_string()}),
+    );
+    assert_eq!(
+        answer["def"]["placement"]["plane"],
+        json!({"mount": format!("{own}:mount(end_b)")})
+    );
 }
 
 #[test]

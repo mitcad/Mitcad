@@ -2,11 +2,10 @@
 // The 3D mouse's Lock rotation in sketches (mitcad#4963, GitHub
 // mitcad/Mitcad#1651): the setting's default and its key, the lock in force
 // for each combination of it, Lock rotation and a toggle in the sketch; the
-// controller with the setting on (a sketch starts locked and Lock Rotation
-// frees it, as since mitcad#1910) and off (a sketch starts as Lock rotation
-// says, Lock Rotation locks it for that sketch, the next sketch starts free
-// again); outside a sketch Lock rotation alone decides; the 3D Mouse tab's
-// check box and Preferences' search finding it.
+// controller with the setting off (a sketch starts as Lock rotation says,
+// Lock Rotation locks it for that sketch, the next sketch starts free
+// again; with it on: space_mouse.cpp); outside a sketch Lock rotation alone
+// decides; the 3D Mouse tab's check box and Preferences' search finding it.
 #include "UnitTests.hpp"
 
 #include <cstdio>
@@ -132,26 +131,8 @@ void controllerTests() {
   caught().clear();
   controller.refresh();
   const SpaceMouseAxes spin{{0.0, 0.0, 0.0, 0.0, 0.8, 0.0}};
-  const SpaceMouseAxes panAndSpin{{0.0, 0.8, 0.0, 0.0, 0.8, 0.0}};
 
-  // The setting on (the default): a sketch starts locked although Lock
-  // rotation is off; the cap pans only; Lock Rotation frees it for that
-  // sketch, the settings untouched; the next sketch starts locked again.
-  CHECK(settings.lockRotationInSketch);
-  flat = true;
-  controller.sketchChanged();
-  CHECK(controller.rotationLocked() && !reported.empty() && reported.back());
-  controller.motion(panAndSpin, false);
-  CHECK(!last.turning() && last.panY > 0.0);
-  CHECK(!controller.toggleRotationLock());
-  CHECK(!controller.rotationLocked() && !reported.back() && last.turning());
-  CHECK(caught().contains(QStringLiteral("3D mouse: rotation unlocked in the sketch")));
-  CHECK(changes == 0 && !settings.lockRotation && settings.lockRotationInSketch);
-  controller.sketchChanged();
-  CHECK(controller.rotationLocked() && reported.back() && !last.turning());
-  flat = false;
-  controller.sketchChanged();
-  CHECK(!controller.rotationLocked() && !reported.back() && last.turning());
+  // The setting on (the default) is space_mouse.cpp's (rotationLockTests).
 
   // The setting off: a sketch starts free, as outside it with Lock rotation
   // off: the cap turns the view at once, with no Lock Rotation pressed.

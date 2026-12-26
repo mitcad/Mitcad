@@ -26,13 +26,16 @@
 //!   whose design file is the same content as the snapshot (a version, or
 //!   the file in the folder), the current one among several; none for any
 //!   other content, so a design changed since a release never shows that
-//!   release.
+//!   release. A released version restored is that content too: the numbers
+//!   its next parameter, feature, occurrence and component take may differ
+//!   (mitcad#6878, mitcad#6880).
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gix::ObjectId;
 use gix::bstr::ByteSlice;
+use mitcad_model::file::parameter_numbers::same_but_next_numbers;
 use serde::{Deserialize, Serialize};
 
 use crate::{CommitOutcome, Identity, ProjectRepo, VcsError, Version, io_error};
@@ -199,10 +202,33 @@ impl ProjectRepo {
         let Some(blob) = blob else {
             return Ok(None);
         };
-        Ok(design_releases(&self.history(file)?, &records)
-            .into_iter()
-            .rev()
-            .find(|release| release.blob == blob))
+        let releases = design_releases(&self.history(file)?, &records);
+        if let Some(release) = releases.iter().rev().find(|release| release.blob == blob) {
+            return Ok(Some(release.clone()));
+        }
+        // Restored over a later version with more in it.
+        let content = match rev {
+            Some(_) => self.blob_text(&blob),
+            None => std::fs::read_to_string(self.root.join(self.relative(file)?)).ok(),
+        };
+        let Some(content) = content else {
+            return Ok(None);
+        };
+        for release in releases.into_iter().rev() {
+            let released = self.blob_text(&release.blob);
+            if released.is_some_and(|text| same_but_next_numbers(&text, &content)) {
+                return Ok(Some(release));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The text of a blob; None when it is not text or not there (a record
+    /// names it by its id).
+    fn blob_text(&self, blob: &str) -> Option<String> {
+        let id = ObjectId::from_hex(blob.as_bytes()).ok()?;
+        let data = self.repo.find_blob(id).ok()?.take_data();
+        String::from_utf8(data).ok()
     }
 
     /// Marks version `rev` of design file `file` as a release named `name`

@@ -111,8 +111,11 @@ MUST_BUILD = {"v4": {(1.0, True, True), (2.0, True, True)}}
 
 # How v5's and v6's Sharp walls, 1 and 2 mm, are refused: the words, and the
 # faces painted (mitcad#6070: the same as before the refusal came sooner).
+# Where the Rounded wall as thick was built, the refusal says so too, and only
+# there (ROUNDED_BUILDS).
 SHARP_REFUSED = ("shell failed; the faces that meet at a corner have inside walls that do not meet there at this "
                  "thickness, so the wall cannot keep that corner sharp")
+ROUNDED_BUILDS = "; with the Rounded shell type the wall rounds that corner"
 SHARP_PLACES = {
     "v5": ["F100:side(c2)", "F99:end(r{c2})#0",
            "F99:side(E{F30:end(r{c5[c21,c7],c7[c5,c10],c10[c7,c12],c12[c15,c10],c15[c12,c17],c17[c20,c15],"
@@ -127,6 +130,11 @@ SHARP_PLACES = {
 KEPT = re.compile(r"shell trace: kept in this shell: (\d+) bodies without faces \((\d+) asked for again\), "
                   r"(\d+) moved corners \((\d+) asked for again\)")
 ASKED_AGAIN = 5
+# The trace's line of the body the cavity's last way starts from: the largest
+# tolerance the cavity's own offsets left its body with, and that of the body
+# as it came, which the last way starts from (mitcad#6070).
+LAST_WAY = re.compile(r"shell trace: cavity: the largest tolerance of its body is (\S+) mm after its offsets, "
+                      r"(\S+) mm as it came; the last way starts from the body as it came")
 # The last line the shell's trace writes of each of the kernel's offsets, the
 # wall's and the cavity's (StepWatch::finish), with the steps that took
 # longest: printed, so that a check's log says which of the kernel's steps
@@ -228,6 +236,14 @@ def traced_preview(cli, work, design, case, definition):
     for line in done.stderr.splitlines():
         if OFFSET_STEPS in line:
             print(f"   {line[:OFFSET_STEPS_WIDTH]}")
+    last_ways = LAST_WAY.findall(done.stderr)
+    check(last_ways, f"{case}: the shell's trace does not say which body the cavity's last way starts from")
+    for after, came in last_ways:
+        print(f"   {case}: the last way's body: largest tolerance {came} mm, {after} mm after the cavity's offsets")
+    # (The first is the Sharp cavity's, whose copy nothing ran on yet.)
+    after, came = last_ways[0]
+    check(float(came) <= float(after), f"{case}: the last way starts from a body with a larger tolerance, "
+                                       f"{came} mm, than the cavity's own offsets left, {after} mm")
     kept = KEPT.search(done.stderr)
     check(kept, f"{case}: the shell's trace does not say what it kept")
     print(f"   {case}: {kept.group(0)}")
@@ -354,6 +370,7 @@ def main():
 
     failures = []
     outcomes = []
+    rounded_built = set()  # the walls (mm) Rounded was built with
     for wall, rounded, chain in CASES:
         case = slug(wall, rounded, chain)
         what = label(wall, rounded, chain)
@@ -375,6 +392,8 @@ def main():
             else:
                 print(f"ok   {what}: built, one valid solid, both openings clear")
                 outcomes.append(f"{what}: built")
+                if rounded:
+                    rounded_built.add(wall)
             if tracing:
                 trace(args.cli, work, design, case, definition)
             continue
@@ -387,11 +406,12 @@ def main():
             print(f"   {what}: the places: {[p.get('name') or p.get('face') or p.get('edge') for p in places][:20]}")
             print(f"   {what}: the error's detail: {str(notice.get('detail') or '')[:1200]}")
             trace(args.cli, work, design, case, definition)
+        sharp_words = SHARP_REFUSED + (ROUNDED_BUILDS if wall in rounded_built else "")
         if (wall, rounded, chain) in MUST_BUILD.get(args.part, set()):
             failures.append(f"{what}: refused, but it must build (port patch 5367): {message[:600]}")
         elif not message or re.search(r"E\{|F\d+:|\d+\.\d{3}", message) or not places:
             failures.append(f"{what}: refused without words or places: {message or json.dumps(notice)[:800]}")
-        elif sharp_places and (message != SHARP_REFUSED or [p.get("name") for p in places] != sharp_places):
+        elif sharp_places and (message != sharp_words or [p.get("name") for p in places] != sharp_places):
             failures.append(f"{what}: refused in other words or places than before: {message}; "
                             f"{[p.get('name') for p in places]}")
         else:

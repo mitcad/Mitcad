@@ -2652,7 +2652,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-3dm"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-asm",
@@ -2663,7 +2663,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-3mf"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-zip",
  "roxmltree 0.20.0",
@@ -2671,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-aero"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-airfoil",
  "mitcad-vec3",
@@ -2680,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-airfoil"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
  "serde",
@@ -2688,7 +2688,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-appinfo"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2696,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-asm"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-reading",
  "mitcad-vec3",
@@ -2704,7 +2704,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-cam"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "boostvoronoi",
  "cavalier_contours",
@@ -2715,14 +2715,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-cfb"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-test-time",
 ]
 
 [[package]]
 name = "mitcad-cloud"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "base64 0.22.1",
  "miniz_oxide 0.8.9",
@@ -2742,7 +2742,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-drafting"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "encoding_rs",
  "miniz_oxide 0.8.9",
@@ -2762,7 +2762,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-dump"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
  "serde",
@@ -2771,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-dwg"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-appinfo",
  "mitcad-asm",
@@ -2784,7 +2784,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-dxf"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-test-time",
  "mitcad-vec3",
@@ -2792,11 +2792,11 @@ dependencies = [
 
 [[package]]
 name = "mitcad-expr"
-version = "0.96.0"
+version = "0.97.0"
 
 [[package]]
 name = "mitcad-f3d"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-expr",
@@ -2809,7 +2809,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-decode"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -2822,7 +2822,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-design"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -2838,7 +2838,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-file"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
  "mitcad-zip",
@@ -2846,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-names"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -2854,38 +2854,76 @@ dependencies = [
 
 [[package]]
 name = "mitcad-fea"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "faer",
  "mitcad-gpu",
  "mitcad-vec3",
  "mitcad-voxel",
  "naga",
+ "rayon",
 ]
 
 [[package]]
 name = "mitcad-ffi"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-ffi-bridges",
 ]
 
 [[package]]
 name = "mitcad-ffi-bridges"
-version = "0.96.0"
+version = "0.97.0"
+dependencies = [
+ "cxx",
+ "mitcad-appinfo",
+ "mitcad-cloud",
+ "mitcad-ffi-commands",
+ "mitcad-ffi-imports",
+ "mitcad-ffi-kernel",
+ "mitcad-ffi-queries",
+ "mitcad-flight",
+ "mitcad-gltf",
+ "mitcad-import",
+ "mitcad-mcp",
+ "mitcad-model",
+ "mitcad-model-api",
+ "mitcad-model-commands",
+ "mitcad-model-diff",
+ "mitcad-preview",
+ "mitcad-update",
+ "mitcad-vcs",
+ "mitcad-zip",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mitcad-ffi-commands"
+version = "0.97.0"
+dependencies = [
+ "mitcad-ffi-kernel",
+ "mitcad-ffi-queries",
+ "mitcad-model",
+ "mitcad-model-api",
+ "mitcad-model-commands",
+ "mitcad-vcs",
+ "serde_json",
+]
+
+[[package]]
+name = "mitcad-ffi-imports"
+version = "0.97.0"
 dependencies = [
  "cxx",
  "mitcad-3dm",
- "mitcad-appinfo",
  "mitcad-asm",
- "mitcad-cloud",
  "mitcad-dump",
  "mitcad-dwg",
- "mitcad-f3d",
  "mitcad-f3d-design",
  "mitcad-f3d-file",
- "mitcad-flight",
- "mitcad-gltf",
+ "mitcad-ffi-commands",
+ "mitcad-ffi-kernel",
  "mitcad-ifc",
  "mitcad-import",
  "mitcad-import-fcstd",
@@ -2893,26 +2931,48 @@ dependencies = [
  "mitcad-import-rvt",
  "mitcad-import-sldprt",
  "mitcad-ipt",
- "mitcad-mcp",
  "mitcad-model",
  "mitcad-model-api",
- "mitcad-model-diff",
- "mitcad-preview",
+ "mitcad-par",
  "mitcad-reading",
  "mitcad-rvt",
  "mitcad-serp",
  "mitcad-sldprt",
- "mitcad-update",
- "mitcad-vcs",
  "mitcad-xt",
- "mitcad-zip",
  "serde",
  "serde_json",
 ]
 
 [[package]]
+name = "mitcad-ffi-kernel"
+version = "0.97.0"
+dependencies = [
+ "cxx",
+ "mitcad-asm",
+ "mitcad-f3d",
+ "mitcad-f3d-file",
+ "mitcad-import",
+ "mitcad-ipt",
+ "mitcad-model",
+ "mitcad-reading",
+ "mitcad-zip",
+ "serde_json",
+]
+
+[[package]]
+name = "mitcad-ffi-queries"
+version = "0.97.0"
+dependencies = [
+ "mitcad-ffi-kernel",
+ "mitcad-flight",
+ "mitcad-model",
+ "mitcad-model-api",
+ "serde_json",
+]
+
+[[package]]
 name = "mitcad-flight"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-aero",
  "mitcad-airfoil",
@@ -2922,8 +2982,9 @@ dependencies = [
 
 [[package]]
 name = "mitcad-flow"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
+ "libc",
  "mitcad-airfoil",
  "mitcad-gpu",
  "mitcad-vec3",
@@ -2933,7 +2994,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-freecad"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
  "mitcad-zip",
@@ -2944,7 +3005,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-geom2d"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model-base",
  "mitcad-vec3",
@@ -2952,14 +3013,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-gltf"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-gpu"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "bytemuck",
  "wgpu",
@@ -2967,7 +3028,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-ifc"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-geom2d",
  "mitcad-test-time",
@@ -2979,14 +3040,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-image-trace"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
 ]
 
 [[package]]
 name = "mitcad-import"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-f3d-design",
@@ -3008,7 +3069,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-appearances"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-f3d-file",
@@ -3020,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-base"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-vec3",
@@ -3029,7 +3090,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-fcstd"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-freecad",
  "mitcad-import-base",
@@ -3041,18 +3102,19 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-ifc"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-ifc",
  "mitcad-import-base",
  "mitcad-model",
+ "mitcad-test-time",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-import-joints"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import-base",
@@ -3065,7 +3127,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-primitives"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import-replay",
@@ -3075,7 +3137,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-replay"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -3092,7 +3154,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-rvt"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-geom2d",
  "mitcad-ifc",
@@ -3107,7 +3169,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-sheet"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import-replay",
@@ -3118,7 +3180,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-sldprt"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-model",
@@ -3128,7 +3190,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-solidcraft"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-import-base",
  "mitcad-model",
@@ -3140,7 +3202,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-ipt"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-asm",
@@ -3157,7 +3219,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-mcp"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-appinfo",
  "mitcad-model",
@@ -3170,7 +3232,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-3mf",
@@ -3187,6 +3249,7 @@ dependencies = [
  "mitcad-gltf",
  "mitcad-image-trace",
  "mitcad-model-base",
+ "mitcad-model-leaves",
  "mitcad-model-testkit",
  "mitcad-pcb",
  "mitcad-preview",
@@ -3209,7 +3272,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-api"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-aero",
@@ -3220,6 +3283,8 @@ dependencies = [
  "mitcad-flow",
  "mitcad-model",
  "mitcad-model-build",
+ "mitcad-model-cam",
+ "mitcad-model-commands",
  "mitcad-model-drawing",
  "mitcad-model-tests-support",
  "mitcad-test-time",
@@ -3231,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-base"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-expr",
  "mitcad-print-keys",
@@ -3243,7 +3308,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-build"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "serde",
@@ -3251,8 +3316,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitcad-model-cam"
+version = "0.97.0"
+dependencies = [
+ "mitcad-appinfo",
+ "mitcad-cam",
+ "mitcad-model",
+ "mitcad-model-base",
+ "mitcad-model-testkit",
+ "mitcad-model-tests-support",
+ "mitcad-sketch",
+ "mitcad-vec3",
+ "mitcad-zip",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mitcad-model-commands"
+version = "0.97.0"
+dependencies = [
+ "mitcad-drafting",
+ "mitcad-expr",
+ "mitcad-image-trace",
+ "mitcad-model",
+ "mitcad-model-base",
+ "mitcad-model-leaves",
+ "mitcad-model-testkit",
+ "mitcad-preview",
+ "mitcad-print-keys",
+ "mitcad-sketch",
+ "mitcad-subdiv",
+ "mitcad-vec3",
+ "mitcad-zip",
+ "roxmltree 0.20.0",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mitcad-model-diff"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "serde",
@@ -3261,12 +3365,13 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-drawing"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-dwg",
  "mitcad-dxf",
  "mitcad-model",
+ "mitcad-model-commands",
  "mitcad-vec3",
  "mitcad-zip",
  "serde_json",
@@ -3274,8 +3379,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "mitcad-model-leaves"
+version = "0.97.0"
+dependencies = [
+ "mitcad-3mf",
+ "mitcad-appinfo",
+ "mitcad-expr",
+ "mitcad-fea",
+ "mitcad-geom2d",
+ "mitcad-model-base",
+ "mitcad-model-testkit",
+ "mitcad-print-keys",
+ "mitcad-test-time",
+ "mitcad-vec3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mitcad-model-testkit"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model-base",
  "mitcad-vec3",
@@ -3285,8 +3408,9 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-analysis"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
+ "mitcad-fea",
  "mitcad-model",
  "mitcad-model-api",
  "mitcad-model-diff",
@@ -3297,24 +3421,26 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-api"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-cam",
  "mitcad-dwg",
  "mitcad-mcp",
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-appearance"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-diff",
  "mitcad-model-tests-support",
  "serde_json",
@@ -3322,21 +3448,23 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-assembly"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-build-frames"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
  "mitcad-model-build",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "mitcad-vec3",
  "serde_json",
@@ -3344,7 +3472,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-build-timber"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3355,17 +3483,18 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-cam"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-cam",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-drawing"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dwg",
  "mitcad-dxf",
@@ -3380,7 +3509,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-drawing-views"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dwg",
  "mitcad-dxf",
@@ -3393,7 +3522,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-construction"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3403,7 +3532,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-curves"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3413,7 +3542,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-extrude"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3423,7 +3552,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-flex"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3433,27 +3562,29 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-holes"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-features-patterns"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-features-profile"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3463,27 +3594,30 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-solid"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-cam",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-features-surface"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-features-sweep"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3493,10 +3627,11 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "mitcad-zip",
  "serde_json",
@@ -3504,12 +3639,13 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files-designs"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-dxf",
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-diff",
  "mitcad-model-tests-support",
  "mitcad-zip",
@@ -3518,7 +3654,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files-exchange"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-dxf",
@@ -3532,7 +3668,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files-formats"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-gltf",
  "mitcad-model",
@@ -3546,7 +3682,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-imports"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-ifc",
  "mitcad-import",
@@ -3563,7 +3699,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-joints"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3574,11 +3710,12 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-links"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-diff",
  "mitcad-model-tests-support",
  "mitcad-pcb",
@@ -3587,22 +3724,25 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-parts"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-print"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-fea",
+ "mitcad-mcp",
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-diff",
  "mitcad-model-tests-support",
  "mitcad-usdz",
@@ -3612,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sheet"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dxf",
  "mitcad-model",
@@ -3623,7 +3763,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3633,7 +3773,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-constraints"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3643,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-curves"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3653,17 +3793,18 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-edit"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-tests-support",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-sketch-offset"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3673,7 +3814,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-patterns"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3683,7 +3824,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-points"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3694,7 +3835,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-refs"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3705,7 +3846,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-text"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3717,17 +3858,18 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-support"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-cam",
  "mitcad-model-tests-support-queries",
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-model-tests-support-import"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import",
@@ -3737,15 +3879,24 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-support-queries"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
 ]
 
 [[package]]
+name = "mitcad-par"
+version = "0.97.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "mitcad-cfb",
+ "mitcad-xt",
+]
+
+[[package]]
 name = "mitcad-pcb"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "ruzstd",
  "serde_json",
@@ -3753,7 +3904,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-preview"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-vec3",
@@ -3762,14 +3913,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-print-keys"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-propeller"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-airfoil",
  "mitcad-vec3",
@@ -3778,18 +3929,18 @@ dependencies = [
 
 [[package]]
 name = "mitcad-pump"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
 ]
 
 [[package]]
 name = "mitcad-reading"
-version = "0.96.0"
+version = "0.97.0"
 
 [[package]]
 name = "mitcad-rvt"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-cfb",
@@ -3801,7 +3952,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-serp"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-zip",
  "serde_json",
@@ -3809,7 +3960,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-sketch"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "harfrust 0.14.0",
  "mitcad-dxf",
@@ -3818,6 +3969,7 @@ dependencies = [
  "mitcad-image-trace",
  "mitcad-model-base",
  "mitcad-solver",
+ "mitcad-test-time",
  "mitcad-vec3",
  "qrcode",
  "roxmltree 0.20.0",
@@ -3831,7 +3983,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-sldprt"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-asm",
@@ -3846,7 +3998,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-solidcraft"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-zip",
  "serde",
@@ -3855,14 +4007,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-solver"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
 ]
 
 [[package]]
 name = "mitcad-subdiv"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
  "serde",
@@ -3871,11 +4023,11 @@ dependencies = [
 
 [[package]]
 name = "mitcad-test-time"
-version = "0.96.0"
+version = "0.97.0"
 
 [[package]]
 name = "mitcad-testrun"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "libc",
  "mitcad-test-time",
@@ -3886,7 +4038,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-tetmesh"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "fieldcraft-mesh",
  "fieldcraft-model",
@@ -3898,7 +4050,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-thumbnailer"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-model",
@@ -3909,14 +4061,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-thumbnailer-capi"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-thumbnailer",
 ]
 
 [[package]]
 name = "mitcad-update"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "ed25519-dalek",
  "mitcad-appinfo",
@@ -3928,20 +4080,21 @@ dependencies = [
 
 [[package]]
 name = "mitcad-usdz"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-zip",
 ]
 
 [[package]]
 name = "mitcad-vcs"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "gix",
  "libc",
  "mitcad-appinfo",
  "mitcad-model",
  "mitcad-model-api",
+ "mitcad-model-commands",
  "mitcad-model-diff",
  "mitcad-model-tests-support",
  "reqwest",
@@ -3953,25 +4106,25 @@ dependencies = [
 
 [[package]]
 name = "mitcad-vec3"
-version = "0.96.0"
+version = "0.97.0"
 
 [[package]]
 name = "mitcad-voxel"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-vec3",
 ]
 
 [[package]]
 name = "mitcad-xt"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "mitcad-asm",
 ]
 
 [[package]]
 name = "mitcad-zip"
-version = "0.96.0"
+version = "0.97.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-reading",

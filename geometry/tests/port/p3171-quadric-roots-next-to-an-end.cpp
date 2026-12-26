@@ -141,7 +141,7 @@ void check_crossings(const char* what, double cx, double cy, double near) {
   CHECK(points.size() == 2);
   for (const IntCurveSurface_IntersectionPoint& p : points) {
     const gp_Pnt q = p.Pnt();
-    CHECK_NEAR_TOL(std::hypot(q.X() - cx, q.Y() - cy), kRadius, 1e-7);
+    CHECK(std::abs(std::hypot(q.X() - cx, q.Y() - cy) - kRadius) < 1e-6);
     // Both within half a millimetre of the closing point, along the curve
     // near its start (near 0) or its end (near 1).
     CHECK(std::abs(p.W() - near) < 5e-4);

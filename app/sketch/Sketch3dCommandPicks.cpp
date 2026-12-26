@@ -6,6 +6,7 @@
 
 #include "Sketch3dController.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -146,8 +147,18 @@ void Sketch3dController::endPanelSnap() {
 }
 
 void Sketch3dController::updatePanelSnap() {
+  std::vector<SnapTarget> candidates =
+      m_pointerInView ? snapCandidates(m_pointer, Xyz{}, std::nullopt) : std::vector<SnapTarget>();
+  // Not what the command's own preview made (mitcad#6690), which the next
+  // preview takes back.
+  candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                  [this](const SnapTarget& target) {
+                                    const QString id = target.point.isEmpty() ? target.curve : target.point;
+                                    return target.own && !id.isEmpty() && m_host.sketchItemPreviewed(id);
+                                  }),
+                   candidates.end());
   const std::optional<SnapTarget> snap =
-      m_pointerInView ? chooseSnap(snapCandidates(m_pointer, Xyz{}, std::nullopt), kPanelSnapPixels) : std::nullopt;
+      m_pointerInView ? chooseSnap(candidates, kPanelSnapPixels) : std::nullopt;
   const QString before = m_panelSnap ? snapDetail(*m_panelSnap) : QString();
   const QString now = snap ? snapDetail(*snap) : QString();
   m_panelSnap = snap;

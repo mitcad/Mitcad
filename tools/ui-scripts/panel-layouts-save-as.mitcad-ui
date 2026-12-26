@@ -8,10 +8,12 @@
 #   3. File › New Design: its first save (Save As fresh.mitcad) renames the
 #      floating Browser's title row too.
 #   4. Each floated system window's title is its panel's name.
-# The Parameters window names its design the same way (mitcad#5185):
-# "Parameters — first", open over Save As it becomes "Parameters — renamed"
-# at once and stays open; the new design's own one names it Untitled, then
-# fresh (two designs, each window naming its own).
+# The Parameters window, titled "Parameters", shows its design in a row under
+# its title bar the same way (mitcad#5185, mitcad#6769): first with its tab's
+# color; open over Save As the row says renamed at once; it goes with
+# renamed's tab, and the new design's own window opens in its place
+# (mitcad#6691) and says Untitled in the second tab's color, then fresh, and
+# follows Tab Color (Violet, then Automatic).
 # Run by tools/ui-panel-layouts-test.sh (Linux).
 expect-ever '^Dock state: none saved, the default arrangement$' 20
 expect-ever 'View area' 30
@@ -32,13 +34,16 @@ expect-widget-property browserDock mitcadDesignName first
 expect-widget-property timelineDock windowTitle Timeline
 expect-dock browserDock shown
 
-# 1b. The Parameters window names its design (mitcad#5185) and stays open.
+# 1b. The Parameters window's row names its design, in its tab's color
+# (mitcad#5185, mitcad#6769); the window stays open.
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$' 10
-wait-log '^Parameters window title: Parameters — first$' 10
-focus-dialog '^Parameters — first$' 10
-expect-widget-property parametersDialog windowTitle 'Parameters — first'
+wait-log "^Parameters window design cue: 'first' teal$" 10
+focus-dialog '^Parameters$' 10
+expect-widget-property parametersDialog windowTitle Parameters
+expect-widget-property parametersDesignRow visible true
+expect-widget-property parametersDesignRow mitcadDesignName first
 focus-main
 wait-idle
 
@@ -63,10 +68,12 @@ expect-dock-area browserDock floating
 expect-dock browserDock shown
 # The open Parameters window follows the new name at once (mitcad#5185);
 # its tabs and contents stay.
-wait-log '^Parameters window title: Parameters — renamed$' 10
-focus-dialog '^Parameters — renamed$' 10
-expect-widget-property parametersDialog windowTitle 'Parameters — renamed'
-# It stays open beside the next design's own.
+wait-log "^Parameters window design cue: 'renamed' teal$" 10
+focus-dialog '^Parameters$' 10
+expect-widget-property parametersDialog windowTitle Parameters
+expect-widget-property parametersDesignRow visible true
+expect-widget-property parametersDesignRow mitcadDesignName renamed
+# Left open: the next design's own takes its place (mitcad#6691).
 focus-main
 wait-idle
 
@@ -76,14 +83,17 @@ mark
 command file.new_design
 wait-log '^Document window created: ' 30
 wait-log "^Design cue: 'Untitled[^']*' .*; floating: browserDock$" 10
+# Its own Parameters window opens by itself, the first design's being open
+# (mitcad#6691, mitcad#6701), and names the untitled design in its own tab's
+# color (mitcad#5185). The first design's went with its tab.
+wait-log '^Windows hidden with their design: parameters [(]renamed[)]$' 10
+wait-log '^Parameters dialog opened$' 10
+wait-log "^Parameters window design cue: 'Untitled[^']*' orange$" 10
 wait-idle
 expect-dock-area browserDock floating
-# Its own Parameters window names the untitled design (mitcad#5185).
-mark
-command solid.parameters
-wait-log '^Parameters dialog opened$' 10
-wait-log '^Parameters window title: Parameters — Untitled[^—]*$' 10
-focus-dialog '^Parameters — Untitled' 10
+focus-dialog '^Parameters$' 10
+expect-widget-property parametersDialog windowTitle Parameters
+expect-widget-property parametersDesignRow visible true
 focus-main
 wait-idle
 mark
@@ -100,12 +110,30 @@ expect-widget-property browserDock windowTitle Browser
 expect-widget-property browserDock mitcadDesignName fresh
 expect-dock browserDock shown
 # The first save renames its Parameters window too (mitcad#5185).
-wait-log '^Parameters window title: Parameters — fresh$' 10
-focus-dialog '^Parameters — fresh$' 10
-expect-widget-property parametersDialog windowTitle 'Parameters — fresh'
+wait-log "^Parameters window design cue: 'fresh' orange$" 10
+expect-no-log "^Parameters window design cue: 'renamed' "
+expect-widget-property parametersDialog windowTitle Parameters
+expect-widget-property parametersDesignRow mitcadDesignName fresh
+# Its dot follows Tab Color while the window is open (mitcad#6769): a tag
+# chosen by its name, then the design's own again. In the Docked layout the
+# tab bar is there only with two designs open.
+mark
+document-tab-context 1
+popup 'Tab Color/Violet'
+wait-log '^Design tab color: chosen violet$' 10
+wait-log "^Parameters window design cue: 'fresh' violet$" 10
+mark
+document-tab-context 1
+popup 'Tab Color/Automatic'
+wait-log '^Design tab color: automatic orange$' 10
+wait-log "^Parameters window design cue: 'fresh' orange$" 10
+wait-idle
+mark
+focus-widget parametersOK
 button '^OK$'
+wait-log '^Parameters window closed at ' 10
 focus-main
-expect-dialog-gone '^Parameters — fresh$'
+expect-widget-property parametersDialog visible false
 wait-idle
 
 # 4. The other floated system windows keep their panel names too.

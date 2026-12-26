@@ -26,6 +26,7 @@ use super::link_tree_options::option_text;
 use super::linked_looks::{
     LookOrigin, PartLooks, PartSources, Recorded, paints_faces, part_sources,
 };
+use super::linked_policy::{LinkedPolicies, policy_to_take, whole_design_policy};
 use super::mounts::{Inserted, MountFrame, listed_mounts};
 use super::{DocState, Document, InsertOptions, LibraryChange, LibraryPart, ModelError, invalid};
 use crate::assembly::ExternalLink;
@@ -38,6 +39,7 @@ use crate::features::{FeatureDef, Operation, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::library::{DesignPart, LibraryRef, LibraryRequest, LibrarySource, PartRef, part_name};
+use crate::modeled_threads::DesignThreads;
 use crate::parameters::{ParamId, Parameters};
 use crate::part_options::{
     self, BrokenRule, Combination, ConfiguredSource, Naming, OptionMove, PartValue,
@@ -61,6 +63,16 @@ pub struct OptionsChange {
     /// new values (one the design has, else a new one), and a component
     /// left without occurrences goes. None: every occurrence.
     pub occurrence: Option<OccurrenceUid>,
+    /// Its threads modeled, or thread data only (mitcad#6716); None: as
+    /// they are.
+    pub modeled_threads: Option<bool>,
+}
+
+impl OptionsChange {
+    /// Whether it changes nothing.
+    pub(super) fn is_empty(&self) -> bool {
+        self.parameters.is_empty() && self.config.is_none() && self.modeled_threads.is_none()
+    }
 }
 
 /// What a change of options did.
@@ -100,6 +112,11 @@ pub struct ComponentOptions {
     pub configured: Option<ConfiguredSource>,
     pub combination: Combination,
     pub error: Option<String>,
+    /// The threads of its source's design in its options (mitcad#6716; none
+    /// known while the source cannot be configured), and whether the
+    /// component has them modeled.
+    pub threads: DesignThreads,
+    pub modeled_threads: bool,
 }
 
 impl DocState {
@@ -578,7 +595,8 @@ struct OptionsInsert {
     /// (mitcad#949); empty: the row's first.
     standard: String,
     library: bool,
-    policy: Option<Policy>,
+    /// The design's policy, which its component takes (mitcad#220).
+    policy: Policy,
     path: String,
     digest: String,
     label: Option<String>,
@@ -652,12 +670,17 @@ impl<K: Kernel> Document<K> {
         }
         let digest = design_digest(&read.text);
         let origin = library_origin(&source);
+        // As a library part without options brings it (mitcad#6600).
+        let policy = source
+            .state()
+            .map(|design| whole_design_policy(&design))
+            .map_err(|e| invalid(format!("{}: {e}", source.label())))?;
         let insert = OptionsInsert {
             source,
             config: part.config.clone(),
             standard: part.standard.clone(),
             library: true,
-            policy: None,
+            policy,
             path: read.path.clone(),
             digest,
             label: None,
@@ -705,7 +728,7 @@ impl<K: Kernel> Document<K> {
             config: options.config.clone(),
             standard: String::new(),
             library: false,
-            policy: Some(design.assembly.root_policy),
+            policy: design.assembly.root_policy,
             path: recorded,
             digest: design_digest(&text),
             label: Some(file_label(path)),
@@ -778,7 +801,8 @@ impl<K: Kernel> Document<K> {
                 .iter()
                 .map(|(name, value)| (name.clone(), option_text(&design, name, value)))
                 .collect();
-            let key = ProductKey::of(source.id, &configured.state, &texts, &pinned);
+            let key = ProductKey::of(source.id, &configured.state, &texts, &pinned)
+                .with_modeled_threads(options.modeled_threads);
             if let Some(shared) = self.reusable(&key, options.name.as_deref(), None) {
                 let undo = format!(
                     "Insert {}",
@@ -796,6 +820,10 @@ impl<K: Kernel> Document<K> {
                     configured.broken.clone(),
                 );
             }
+        }
+        // Nothing to model in a design without cosmetic threads.
+        if options.modeled_threads {
+            super::check_modeled_threads(&configured.state, &source.label())?;
         }
         let combination = part_options::combination(
             &configured.state,
@@ -900,9 +928,7 @@ impl<K: Kernel> Document<K> {
                     state.free_component_name(&unit.name)
                 };
                 let made = state.assembly.create(Some(&name), None);
-                if let Some(policy) = policy {
-                    state.assembly.set_policy(made, policy);
-                }
+                state.assembly.set_policy(made, policy);
                 let occurrence = state.assembly.place(made, parent, transform);
                 let together = *together.get_or_insert(made);
                 let def = DerivedPartDef::<ValueInput> {
@@ -918,6 +944,7 @@ impl<K: Kernel> Document<K> {
                         .as_ref()
                         .map(|p| p.bodies.clone())
                         .unwrap_or_default(),
+                    modeled_threads: options.modeled_threads,
                 };
                 let added = state.add_feature_in(&FeatureDef::DerivedPart(def), None, made)?;
                 let settled = settle_options(state, added.uid)?;
@@ -946,6 +973,7 @@ impl<K: Kernel> Document<K> {
                     tree: None,
                     board: None,
                     references: linked,
+                    policy: true,
                 });
                 component.library = reference
                     .clone()
@@ -1012,8 +1040,24 @@ impl<K: Kernel> Document<K> {
         &mut self,
         change: &OptionsChange,
     ) -> Result<OptionsChanged, ModelError> {
-        // A library part linked as its bodies in its row (mitcad#5555).
-        if let Some(reference) = self.linked_library_options(change.component).cloned() {
+        if change.modeled_threads.is_some() && !self.state.is_library_component(change.component) {
+            return Err(invalid(format!(
+                "{} is not a library component: its threads are changed in its own design",
+                self.state.assembly.name(change.component)
+            )));
+        }
+        // A library part linked as its bodies in its row (mitcad#5555); one
+        // without options too when its threads are to be modeled
+        // (mitcad#6716).
+        let linked = self
+            .linked_library_options(change.component)
+            .or_else(|| {
+                change
+                    .modeled_threads
+                    .and_then(|_| self.state.linked_threads_choice(change.component))
+            })
+            .cloned();
+        if let Some(reference) = linked {
             return self.set_linked_library_options(change, &reference);
         }
         if let Some(occurrence) = change.occurrence {
@@ -1055,7 +1099,7 @@ impl<K: Kernel> Document<K> {
                  `parameters`, or place a BUILD part"
             ))
         })?;
-        if change.parameters.is_empty() && change.config.is_none() {
+        if change.is_empty() {
             return Err(invalid("set_component_parameters: nothing to change"));
         }
         if build && change.config.is_some() {
@@ -1101,6 +1145,9 @@ impl<K: Kernel> Document<K> {
             let row = change.config.as_deref().or(def.config.as_deref());
             if let Ok(configured) = part_options::configure(source, row, &values, &pinned) {
                 check_change(source, &configured, change, &pinned)?;
+                if change.modeled_threads == Some(true) {
+                    super::check_modeled_threads(&configured.state, &label)?;
+                }
             }
         }
         // The parts of a library design inserted with it (mitcad#2909) take
@@ -1225,6 +1272,9 @@ impl<K: Kernel> Document<K> {
                 }
                 if let Some(row) = &change.config {
                     input.config = Some(row.clone());
+                }
+                if let Some(modeled) = change.modeled_threads {
+                    input.modeled_threads = modeled;
                 }
                 // A BUILD part's material follows the row its options
                 // choose, as `build_edit`'s `config` does.
@@ -1554,6 +1604,10 @@ impl DocState {
                 )
             })
             .unwrap_or_default();
+        let threads = configured
+            .as_ref()
+            .map(|c| state.component_threads(component, &c.state))
+            .unwrap_or_default();
         Some(ComponentOptions {
             component,
             part,
@@ -1564,6 +1618,8 @@ impl DocState {
             configured,
             combination,
             error,
+            threads,
+            modeled_threads: def.modeled_threads,
         })
     }
 }
@@ -1578,8 +1634,11 @@ impl<K: Kernel> Document<K> {
     /// has no options. Reads the source as the design keeps it; nothing is
     /// configured.
     pub fn component_has_options(&self, component: ComponentUid) -> bool {
-        // A library part linked as its bodies in its row (mitcad#5555).
-        if self.linked_library_options(component).is_some() {
+        // A library part linked as its bodies in its row (mitcad#5555), or
+        // one with nothing to choose but its threads (mitcad#6716).
+        if self.linked_library_options(component).is_some()
+            || self.state.linked_threads_choice(component).is_some()
+        {
             return true;
         }
         let state = &self.state;
@@ -1598,7 +1657,9 @@ impl<K: Kernel> Document<K> {
         source
             .and_then(|id| state.library_sources.get(id))
             .and_then(|source| source.state().ok())
-            .is_some_and(|design| design_has_options(&design))
+            .is_some_and(|design| {
+                design_has_options(&design) || state.component_threads(component, &design).choice
+            })
     }
 
     /// The `configure` query of an inserted component (mitcad#801): the
@@ -1625,7 +1686,10 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Value, ModelError> {
         let name = self.state.assembly.name(component);
         // A library part linked as its bodies in its row (mitcad#5555).
-        if let Some(reference) = self.linked_library_options(component) {
+        if let Some(reference) = self
+            .linked_library_options(component)
+            .or_else(|| self.state.linked_threads_choice(component))
+        {
             return self.linked_library_configure(reference, overrides, config);
         }
         // A design linked with its components and options (mitcad#2695).
@@ -1707,13 +1771,15 @@ impl<K: Kernel> Document<K> {
             answer["parameters"] = serde_json::json!(options.parameters);
             answer["error"] = options.error.map_or(Value::Null, Value::from);
         }
+        self.show_modeled_threads(&mut answer, component, def.modeled_threads);
         Ok(answer)
     }
 
     /// A component with options in the parts list (not a BUILD part's,
     /// which `build_list_entry` gives): its library record for the
     /// combination of its options.
-    pub(crate) fn options_list_entry(
+    #[doc(hidden)]
+    pub fn options_list_entry(
         &self,
         component: ComponentUid,
     ) -> Option<crate::build::part_info::ListEntry> {
@@ -1843,6 +1909,13 @@ impl<K: Kernel> Document<K> {
                 }
             };
             let old_per = self.per_occurrence_texts_of(change.component);
+            // Its design policy at the version (mitcad#6600).
+            let policy = match (&c.link, source.state()) {
+                (Some(link), Ok(design)) => {
+                    policy_to_take(&design, change.component, link, read.rev != old.rev)
+                }
+                _ => None,
+            };
             planned.push((
                 change.component,
                 part,
@@ -1852,6 +1925,7 @@ impl<K: Kernel> Document<K> {
                 looks,
                 old_per,
                 bodies,
+                policy,
             ));
         }
         let label = match planned.as_slice() {
@@ -1861,7 +1935,10 @@ impl<K: Kernel> Document<K> {
         let known = part_sources(&self.result);
         self.apply(|state| {
             let mut lines = Vec::with_capacity(planned.len());
-            for (component, part, mut source, config, line, looks, old_per, bodies) in planned {
+            for (component, part, mut source, config, line, looks, old_per, bodies, policy) in
+                planned
+            {
+                state.take_linked_policies(policy);
                 source.id = source_id(state, &source);
                 state.library_sources.keep(&source);
                 let def = part_def(state, part)?;
@@ -1902,12 +1979,15 @@ impl<K: Kernel> Document<K> {
     /// source, the new digest and what the source gives the part's bodies
     /// (mitcad#1923); a line per file that changed or could not be read. A
     /// link made before mitcad#1921 (`ExternalLink::looks` false) takes
-    /// the materials of its file once, even when the file is unchanged.
+    /// the materials of its file once, even when the file is unchanged. The
+    /// design policies the files give go into `policies` (mitcad#6600: an
+    /// unchanged file's for a link that did not take it yet).
     pub(super) fn options_file_updates(
         &self,
         base: Option<&Path>,
         only: &dyn Fn(ComponentUid) -> bool,
         messages: &mut Vec<String>,
+        policies: &mut LinkedPolicies,
     ) -> Result<Vec<OptionsUpdate>, ModelError> {
         let mut updates = Vec::new();
         for c in self
@@ -1944,6 +2024,13 @@ impl<K: Kernel> Document<K> {
             let digest = design_digest(&text);
             let origin = LookOrigin::Folder(resolved.parent().map(Path::to_path_buf));
             if digest == link.digest {
+                if !link.policy
+                    && let Ok((design, _)) = crate::file::load_state_at(&text, &resolved)
+                    && let Some(taken) = policy_to_take(&design, c.uid, link, false)
+                {
+                    messages.extend(self.state.taken_policy_line(taken, &link.path));
+                    policies.push(taken);
+                }
                 if !link.looks {
                     // Saved before mitcad#1921: the materials of the source
                     // it keeps, once.
@@ -1977,10 +2064,14 @@ impl<K: Kernel> Document<K> {
             }
             let read = crate::file::load_state_at(&text, &resolved)
                 .map_err(|e| invalid(e.to_string()))
-                .and_then(|(design, _)| file_source(&link.path, &design, &file_stem(&link.path)));
+                .and_then(|(design, _)| {
+                    let source = file_source(&link.path, &design, &file_stem(&link.path))?;
+                    Ok((source, policy_to_take(&design, c.uid, link, true)))
+                });
             match read {
-                Ok(source) => {
+                Ok((source, policy)) => {
                     messages.push(format!("{} is updated from {}", c.name, link.path));
+                    policies.extend(policy);
                     let looks = self.update_looks(part, &source, &origin, &c.name, messages)?;
                     // Its sketches and construction geometry read again in
                     // its row and values (mitcad#4271); a part whose values
@@ -2237,6 +2328,22 @@ impl<K: Kernel> Document<K> {
         c.library.as_ref().filter(|library| library.options)
     }
 
+    /// A component's `modeled_threads` in a `configure` answer (mitcad#6716,
+    /// `part_options::configure_json`): its choice `on`, where it offers
+    /// one.
+    pub(super) fn show_modeled_threads(
+        &self,
+        answer: &mut Value,
+        component: ComponentUid,
+        on: bool,
+    ) {
+        if !self.state.is_library_component(component) {
+            answer["modeled_threads"] = Value::Null;
+        } else if answer["modeled_threads"].is_boolean() {
+            answer["modeled_threads"] = Value::Bool(on);
+        }
+    }
+
     /// The `configure` answer of such a part: its library design's options
     /// in its row (`config` instead when given), `overrides` tried; its
     /// own values none (`parameters`), so its row's hold.
@@ -2330,8 +2437,14 @@ impl<K: Kernel> Document<K> {
     ) -> Result<OptionsChanged, ModelError> {
         let component = change.component;
         let name = self.state.assembly.name(component);
-        if change.parameters.is_empty() && change.config.is_none() {
+        if change.is_empty() {
             return Err(invalid("set_component_parameters: nothing to change"));
+        }
+        if change.parameters.is_empty()
+            && change.config.is_none()
+            && change.modeled_threads == Some(false)
+        {
+            return Err(invalid(format!("the threads of {name} are not modeled")));
         }
         let occurrence = match change.occurrence {
             Some(occurrence) => occurrence,
@@ -2359,6 +2472,7 @@ impl<K: Kernel> Document<K> {
             name: None,
             parameters: Some(parameters),
             config: None,
+            modeled_threads: change.modeled_threads == Some(true),
         };
         let depth = self.undo_depth();
         let replaced = self.replace_component(&replace)?;

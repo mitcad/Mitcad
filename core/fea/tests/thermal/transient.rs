@@ -679,6 +679,8 @@ fn the_results_file_and_a_chosen_time() {
         structural: None,
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     };
     let bytes = encode(&stored);
     assert_eq!(decode(&bytes).expect("reads"), stored);

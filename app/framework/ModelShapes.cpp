@@ -530,6 +530,22 @@ QJsonObject fixedPlaneDatum(const QJsonObject& plane) {
           {QStringLiteral("y_axis"), array(y.XYZ())}};
 }
 
+QJsonObject fixedAxisDatum(const QJsonObject& axis) {
+  const auto origin = pointFrom(axis.value(QStringLiteral("origin")));
+  const auto along = pointFrom(axis.value(QStringLiteral("direction")));
+  if (!origin || !along) {
+    return QJsonObject();
+  }
+  gp_Vec direction(along->XYZ());
+  if (direction.Magnitude() < 1e-12) {
+    return QJsonObject();
+  }
+  direction.Normalize();
+  return {{QStringLiteral("type"), QStringLiteral("axis")},
+          {QStringLiteral("origin"), QJsonArray{origin->X(), origin->Y(), origin->Z()}},
+          {QStringLiteral("direction"), QJsonArray{direction.X(), direction.Y(), direction.Z()}}};
+}
+
 TopoDS_Shape datumShape(const QJsonObject& datum, double size) {
   try {
     const QString type = text(datum, "type");

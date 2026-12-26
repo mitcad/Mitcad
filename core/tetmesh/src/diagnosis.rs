@@ -47,7 +47,7 @@ use fieldcraft_mesh::tet::measure;
 use fieldcraft_model::progress;
 use mitcad_vec3::{self as v3, Vec3};
 
-use crate::field::{Field, radii, radius_at, size_field};
+use crate::field::{Field, FieldSettings, hollow_sizes, radii, radius_at, size_field};
 use crate::fieldcraft::{self, Prepared, Step};
 use crate::sizes::MeshSizes;
 use crate::surface::{FaceSurface, SurfaceMesh};
@@ -138,7 +138,8 @@ pub struct DrivingFace {
 pub struct SizeReport {
     /// The largest element (mm).
     pub largest: f64,
-    /// The smallest size the field asks anywhere (mm).
+    /// The smallest element (mm): the field asks for less only on hollow
+    /// curved faces it is too large for (mitcad#6764).
     pub floor: f64,
     /// The size's largest change per unit length.
     pub grading: f64,
@@ -487,6 +488,12 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
             }
         }
     }
+    let settings = FieldSettings {
+        global,
+        options,
+        hollow: sizes.hollow_arc(),
+    };
+    let hollow = hollow_sizes(boundary, &geometry, &settings).points;
     let radii = radii(boundary, &geometry);
     let thickness = geometry.thickness();
 
@@ -501,7 +508,8 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
         if options.curvature_angle > 0.0
             && let Some(&r) = radii.get(v)
         {
-            let h = (options.curvature_angle * r).max(floor);
+            let least = hollow.get(v).copied().unwrap_or(f64::INFINITY);
+            let h = (options.curvature_angle * r).max(floor).min(least);
             let (exact_radius, exact_face) =
                 exact.get(v).copied().unwrap_or((f64::INFINITY, u32::MAX));
             if h < global {
@@ -543,7 +551,7 @@ pub fn size_report(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<SizeRepor
     let uniform = estimate(&domain, &field_of(&[], &[]), ESTIMATE_CAP);
     let field = estimate(
         &domain,
-        &size_field(boundary, &geometry, global, options),
+        &size_field(boundary, &geometry, &settings),
         ESTIMATE_CAP,
     );
     let mut sources = Vec::new();
@@ -1104,7 +1112,12 @@ fn meshed_counts(
     };
     let options = fieldcraft::quality_options(surface, sizes, global);
     let geometry = Tessellation::new(boundary, exact.to_vec());
-    let field = size_field(boundary, &geometry, global, &options);
+    let settings = FieldSettings {
+        global,
+        options: &options,
+        hollow: sizes.hollow_arc(),
+    };
+    let field = size_field(boundary, &geometry, &settings);
     let corner = |n: u32| mesh.points.get(n as usize).copied().unwrap_or_default();
     for ((e, _), w) in worst.iter().zip(counts.worst.iter_mut()) {
         let Some(c) = mesh.elements.get(*e).and_then(|n| corners_of(n)) else {

@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ConfigurationsDialog.cpp app/browser/ConfigurationsData.cpp app/browser/ConfigurationBar.cpp
 # check-all sources: core/model-base/src/configurations.rs core/model-base/src/configurations
-# check-all sources: core/model/src/document/configuration_rows_csv.rs core/model/src/document/configuration_tables.rs
-# check-all sources: core/model/src/tables_csv.rs core/model-api/src/configuration_rows_csv.rs tools/cli
+# check-all sources: core/model-commands/src/document/configuration_rows_csv.rs core/model/src/document/configuration_tables.rs
+# check-all sources: core/model-leaves/src/tables_csv.rs core/model-api/src/configuration_rows_csv.rs tools/cli
 # Filling a closed table (mitcad#1044, docs/configurations.md decision 12)
 # through the real UI, on a design mitcad-cli makes: a 10 x 10 mm
 # extrusion k high (k = 2 mm), no configurations yet; Qt's own file dialogs

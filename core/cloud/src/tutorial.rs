@@ -43,6 +43,7 @@ use mitcad_vcs::library::tutorials::{
     TUTORIAL_MANIFEST, TUTORIALS_DIR, TUTORIALS_FORMAT, TUTORIALS_MANIFEST, TutorialManifest,
     TutorialsManifest,
 };
+use mitcad_vcs::remote::Control;
 use mitcad_zip::Archive;
 use reqwest::blocking::Response;
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,7 @@ use crate::community::{self, Maker};
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Service, failure, segment};
 use crate::link::{is_id, is_lesson};
+use crate::turns::{self, Turn};
 use crate::workcopy::sha256_hex;
 
 /// The tutorial store's folder of MitCad Cloud's courses: a name that is no
@@ -567,14 +569,23 @@ fn up_to_date(folder: &Path, service: &Service, course: &Course) -> bool {
 /// Installs `course` (fetched from `service`) into the store `root`,
 /// unless it is installed at this version: its package downloaded, its hash
 /// checked, unpacked beside the course's folder and put in its place.
-/// "installed", "updated" or "unchanged".
-fn install_course(service: &Service, course: &Course, root: &Path) -> Result<&'static str> {
+/// "installed", "updated" or "unchanged". Another window that installs the
+/// same course meanwhile is waited for (mitcad#6498). Cancelled, the store
+/// stays as it was.
+fn install_course(
+    service: &Service,
+    course: &Course,
+    root: &Path,
+    control: Option<&Control>,
+) -> Result<&'static str> {
     let publication = course.id.to_ascii_lowercase();
     let folder = course_folder(root, &publication);
+    let _turn = turn(&folder, control)?;
     if up_to_date(&folder, service, course) {
         return Ok("unchanged");
     }
     let data = download(service, course)?;
+    turns::stop_when_cancelled(control)?;
     let parent = root.join(CLOUD_DIR);
     let temporary = parent.join(format!(".{publication}.{}.tmp", std::process::id()));
     let _ = fs::remove_dir_all(&temporary);
@@ -609,18 +620,32 @@ fn install_course(service: &Service, course: &Course, root: &Path) -> Result<&'s
         let _ = fs::remove_dir_all(&temporary);
         return Err(CloudError::io("cannot write the course's record", &e));
     }
-    let state = if folder.exists() {
-        fs::remove_dir_all(&folder)
-            .map_err(|e| CloudError::io("cannot replace the installed course", &e))?;
-        "updated"
-    } else {
-        "installed"
-    };
-    fs::rename(&temporary, &folder).map_err(|e| {
+    // The installed version goes aside in one step and comes back when the
+    // new one cannot take its place: MitCad may end at any time while a
+    // closed window's installation runs (mitcad#6498).
+    let old = parent.join(format!(".{publication}.{}.old", std::process::id()));
+    let _ = fs::remove_dir_all(&old);
+    let replaced = folder.exists();
+    if replaced {
+        fs::rename(&folder, &old).map_err(|e| {
+            let _ = fs::remove_dir_all(&temporary);
+            CloudError::io("cannot replace the installed course", &e)
+        })?;
+    }
+    if let Err(e) = fs::rename(&temporary, &folder) {
+        if replaced {
+            let _ = fs::rename(&old, &folder);
+        }
         let _ = fs::remove_dir_all(&temporary);
-        CloudError::io("cannot put the course in place", &e)
-    })?;
-    Ok(state)
+        return Err(CloudError::io("cannot put the course in place", &e));
+    }
+    let _ = fs::remove_dir_all(&old);
+    Ok(if replaced { "updated" } else { "installed" })
+}
+
+/// The turn to change the course at `folder` ([`crate::turns`]).
+fn turn(folder: &Path, control: Option<&Control>) -> Result<Turn> {
+    turns::take(&format!("course {}", folder.display()), control)
 }
 
 fn root_of(command: &Value) -> Result<PathBuf> {
@@ -644,7 +669,7 @@ fn service_of(command: &Value) -> Result<Service> {
 /// `tutorial_course_install`: the course `publication` installed (or
 /// brought up to date) from `service` into the store `folder`; the course
 /// as `tutorial_courses` lists it, and `state`.
-fn install(command: &Value) -> Result<Value> {
+fn install(command: &Value, control: Option<&Control>) -> Result<Value> {
     let service = service_of(command)?;
     let root = root_of(command)?;
     let publication = command
@@ -654,7 +679,7 @@ fn install(command: &Value) -> Result<Value> {
         .ok_or_else(|| refused("the command needs \"publication\", a course's id"))?
         .to_ascii_lowercase();
     let course = course(&service, &publication)?;
-    let state = install_course(&service, &course, &root)?;
+    let state = install_course(&service, &course, &root, control)?;
     let folder = course_folder(&root, &publication);
     let mark = installed(&folder).ok_or_else(|| damaged("the installed course has no record"))?;
     Ok(json!({"state": state, "course": course_json(&folder, &mark)}))
@@ -665,8 +690,8 @@ fn install(command: &Value) -> Result<Value> {
 /// installed), "unchanged", "removed" (the service no longer serves it:
 /// hidden or removed) or "failed" (with the error; the installed copy
 /// stays). Courses of another service are left as they are ("other
-/// service").
-fn update(command: &Value) -> Result<Value> {
+/// service"). Cancelled, it stops before the next course.
+fn update(command: &Value, control: Option<&Control>) -> Result<Value> {
     let service = service_of(command)?;
     let root = root_of(command)?;
     let mut results = Vec::new();
@@ -679,6 +704,7 @@ fn update(command: &Value) -> Result<Value> {
         .collect();
     folders.sort();
     for folder in folders {
+        turns::stop_when_cancelled(control)?;
         let Some(mark) = installed(&folder) else {
             continue;
         };
@@ -690,7 +716,7 @@ fn update(command: &Value) -> Result<Value> {
             continue;
         }
         match course(&service, &mark.publication) {
-            Ok(found) => match install_course(&service, &found, &root) {
+            Ok(found) => match install_course(&service, &found, &root, control) {
                 Ok(state) => {
                     result["state"] = json!(state);
                     result["version"] = json!(found.version);
@@ -701,6 +727,7 @@ fn update(command: &Value) -> Result<Value> {
                 }
             },
             Err(error) if error.class == ErrorClass::NotFound => {
+                let _turn = turn(&folder, control)?;
                 match fs::remove_dir_all(&folder) {
                     Ok(()) => result["state"] = json!("removed"),
                     Err(e) => {
@@ -723,11 +750,11 @@ fn update(command: &Value) -> Result<Value> {
 }
 
 /// The tutorial courses' commands.
-pub(crate) fn command(name: &str, command: &Value) -> Result<Value> {
+pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) -> Result<Value> {
     match name {
         "tutorial_courses" => Ok(list(&root_of(command)?)),
-        "tutorial_course_install" => install(command),
-        "tutorial_courses_update" => update(command),
+        "tutorial_course_install" => install(command, control),
+        "tutorial_courses_update" => update(command, control),
         _ => Err(refused(format!("not a tutorial courses command: {name}"))),
     }
 }

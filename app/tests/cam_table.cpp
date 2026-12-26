@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 
 namespace {
@@ -109,10 +110,13 @@ void pageTests() {
             "mesh": {"vertices": "AAAA", "triangles": "AAAA"}, "position": [-700, -450, -380.5]})"}) {
     const QJsonObject table = json(text);
     QJsonObject read;
-    CHECK(mitcad::CamMachineTablePage(table, noFile).read(length, &read, &problem));
+    CHECK(mitcad::CamMachineTablePage(table, QStringLiteral("mm"), noFile).read(length, &read, &problem));
+    CHECK(read == table);
+    // In inches the fields left as shown give the same millimetres back.
+    CHECK(mitcad::CamMachineTablePage(table, QStringLiteral("in"), noFile).read(length, &read, &problem));
     CHECK(read == table);
   }
-  mitcad::CamMachineTablePage page(json("{}"), noFile);
+  mitcad::CamMachineTablePage page(json("{}"), QStringLiteral("mm"), noFile);
   auto* kind = page.findChild<QComboBox*>(QStringLiteral("camMachineTableKind"));
   kind->setCurrentIndex(kind->findData(QStringLiteral("bed")));
   page.findChild<QLineEdit*>(QStringLiteral("camMachineTableX"))->setText(QStringLiteral("0"));
@@ -124,6 +128,33 @@ void pageTests() {
   CHECK(problem == QStringLiteral("Choose the table's part file."));
 }
 
+// The page in a design in inches (mitcad#6456).
+void inchPageTests() {
+  const auto noFile = [](const QString&, const QString&, QString*) { return QJsonObject(); };
+  // A bare number is in inches, as the model reads it there.
+  const auto length = [](const QString& typed, double* value) {
+    bool ok = false;
+    *value = QString(typed).remove(QStringLiteral("in")).trimmed().toDouble(&ok) * 25.4;
+    return ok;
+  };
+  const QString in = QStringLiteral("in");
+  mitcad::CamMachineTablePage page(json(R"({"kind": "bed", "size": [1300, 2500, 30]})"), in, noFile);
+  auto* x = page.findChild<QLineEdit*>(QStringLiteral("camMachineTableX"));
+  CHECK(x->text() == QStringLiteral("51.1811 in"));
+  x->setText(QStringLiteral("50"));
+  QJsonObject read;
+  QString problem;
+  CHECK(page.read(length, &read, &problem));
+  const QJsonArray size = read.value(QStringLiteral("size")).toArray();
+  CHECK(std::abs(size.at(0).toDouble() - 1270.0) < 1e-9);
+  CHECK(size.at(1).toDouble() == 2500.0 && size.at(2).toDouble() == 30.0);
+  // A part file's table in words.
+  const QJsonObject part = json(R"({"kind": "part", "file": "Table.step", "size": [900, 400, 60.25]})");
+  const mitcad::CamMachineTablePage made(part, in, noFile);
+  CHECK(made.findChild<QLabel*>(QStringLiteral("camMachineTablePart"))->text() ==
+        QStringLiteral("Table.step: top 35.433\u00a0×\u00a015.748\u00a0in, 2.372\u00a0in thick"));
+}
+
 } // namespace
 
 int camTableTests() {
@@ -132,6 +163,7 @@ int camTableTests() {
   partTableTests();
   fixtureTests();
   pageTests();
+  inchPageTests();
   return failures;
 }
 MITCAD_UNIT_TEST(camTableTests);

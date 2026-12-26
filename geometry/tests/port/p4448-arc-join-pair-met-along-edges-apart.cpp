@@ -39,6 +39,8 @@
 
 #include "port_test.hpp"
 
+using test::kPi;
+
 namespace {
 
 // The first solid of a shape (a boolean's result is a compound; the closed
@@ -67,7 +69,6 @@ TopoDS_Shape half_torus(double k, bool ball) {
 }
 
 void check_offset(double k, bool ball) {
-  const double kPi = std::acos(-1.0);
   const char* what = ball ? "with the ball" : "alone";
   const TopoDS_Shape body = half_torus(k, ball);
   CHECK(!body.IsNull());

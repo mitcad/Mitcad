@@ -31,7 +31,8 @@
 //
 // --seconds (default 30) stops each cut. Exits 2 when a body cannot be
 // read; with --expect-positive 1 when a cut of OCCT's stopped, failed or
-// gave a solid turned inside out; else 0: the caller reads the lines.
+// gave a solid turned inside out; else 0: the caller reads the lines. A
+// crash writes the frames of its thread first (crash_frames.hpp).
 
 #include <algorithm>
 #include <chrono>
@@ -66,6 +67,8 @@
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
+
+#include "crash_frames.hpp"
 
 namespace {
 
@@ -317,6 +320,7 @@ bool occt_cut(const char* name, const TopoDS_Shape& object, const TopoDS_Shape& 
 } // namespace
 
 int main(int argc, char** argv) {
+  mitcad_test::write_frames_at_a_crash();
   if (argc < 3) {
     std::fprintf(stderr, "usage: %s <a.bin> <b.bin> [--seconds S] [--fuzzy MM]... [--no-kernel] [--expect-positive]\n",
                  argv[0]);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/symmetry_check.rs (mitcad#3867): the
+// C++ half of core/ffi-kernel/src/kernel/symmetry_check.rs (mitcad#3867): the
 // classes of a body's faces about a plane for Symmetry Check, and a face's
 // area centroid for a plane between two faces.
 

@@ -12,10 +12,13 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::expr::{Expr, ParamSpec, Unit, is_valid_name, value_to_expression, with_decimal_points};
+use crate::expr::{
+    Expr, ParamSpec, ParseErrorKind, Unit, is_valid_name, value_to_expression, with_decimal_points,
+};
 use crate::ids::FeatureUid;
 use crate::monitor::Cancelled;
 use crate::parameters::{ParamId, ParameterError, Parameters, describe, fits_slot, slot_unit};
+use crate::ratio::{is_ratio_slot, ratio_input};
 
 /// A value in a command: a parameter by name, or a number that becomes a
 /// new dimension parameter of the feature (`d4`).
@@ -114,6 +117,14 @@ pub fn resolve_value_as(
         Unit::MM => Unit::of_length(params.context().default_length_unit),
         unit => unit,
     };
+    // `12 %` in a slot that holds a ratio is the fraction 0.12 (mitcad#6183).
+    let percent = match value {
+        ValueInput::Name(text) if is_ratio_slot(slot) => {
+            ratio_input(text).map_err(|e| invalid(format!("{slot}: {e}")))?
+        }
+        _ => None,
+    };
+    let value = percent.as_ref().unwrap_or(value);
     if unit.is_text()
         && let ValueInput::Number(number) = value
     {
@@ -160,6 +171,13 @@ pub fn resolve_value_as(
                     "{slot}: parameter {} does not exist",
                     text.trim()
                 )));
+            }
+            // `Pattern Extent = 5 mm`: no parameter name, said as that and
+            // not as an expression's fault (mitcad#6560).
+            if let Err(error) = Expr::parse(text)
+                && matches!(error.kind, ParseErrorKind::BadName { .. })
+            {
+                return Err(invalid(format!("{slot}: {}", error.message())));
             }
             if let Some(id) = own {
                 set_own_expression(params, id, text, unit).map_err(in_slot)?;

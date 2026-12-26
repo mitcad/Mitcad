@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CutTargetsPanel.cpp app/browser core/model/src/assembly_cut.rs
+# check-all sources: app/framework/CutTargetsPanel.cpp app/browser core/model-leaves/src/assembly_cut.rs
 # check-all sources: core/model/src/features/extrude_scope.rs tools/cli tools/ui-scripts/cut-linked-assembly.mitcad-ui
 # Extrude Cut, Revolve Cut and Hole in an assembly on a linked part
 # (mitcad#2131, mitcad#2160) on macOS, the same shared script as the Linux

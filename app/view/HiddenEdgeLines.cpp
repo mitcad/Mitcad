@@ -2,11 +2,14 @@
 #include "view/HiddenEdgeLines.hpp"
 
 #include <limits>
+#include <memory>
 #include <utility>
 
 #include <BRep_Tool.hxx>
 #include <Graphic3d_ArrayOfPoints.hxx>
+#include <Graphic3d_ArrayOfPrimitives.hxx>
 #include <Graphic3d_ArrayOfSegments.hxx>
+#include <Graphic3d_Aspects.hxx>
 #include <Graphic3d_Group.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_Polygon3D.hxx>
@@ -23,9 +26,32 @@
 #include <TopoDS_Edge.hxx>
 
 #include "view/AnchoredDashes.hpp"
+#include "view/DepthWrite.hpp"
 #include "view/ViewEdges.hpp"
 
 namespace mitcad {
+namespace {
+
+// A group of the presentation that leaves no depth. The hidden edges' layer
+// has no depth test, but OCCT then lets every depth pass and still writes
+// it: the edges in sight, drawn next, met their own dashes' depth instead of
+// the faces'. A dash and its edge round apart there, so an edge in sight
+// lost samples to its lighter dash, and an edge behind a face showed dark
+// on its dashes (mitcad#6673). Not the layer's setting: a layer without
+// depth writes parts the layers around it for picking.
+void addWithoutDepth(const occ::handle<Prs3d_Presentation>& presentation,
+                     const occ::handle<Graphic3d_Aspects>& aspect,
+                     const occ::handle<Graphic3d_ArrayOfPrimitives>& array) {
+  const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
+  group->SetGroupPrimitivesAspect(aspect);
+  const bool stopped = stopDepthWrites(group, std::make_shared<const bool>(true));
+  group->AddPrimitiveArray(array);
+  if (stopped) {
+    restoreDepthWrites(group);
+  }
+}
+
+} // namespace
 
 std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge) {
   std::vector<gp_Pnt> points;
@@ -103,17 +129,13 @@ void HiddenEdgeLines::Compute(const occ::handle<PrsMgr_PresentationManager>&,
     for (const gp_Pnt& point : segments) {
       lines->AddVertex(point);
     }
-    const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-    group->SetGroupPrimitivesAspect(drawer->WireAspect()->Aspect());
-    group->AddPrimitiveArray(lines);
+    addWithoutDepth(presentation, drawer->WireAspect()->Aspect(), lines);
     m_pieces = segments.size() / 2;
   }
   // The free vertices, as the edges' presentation draws them in sight.
   const occ::handle<Graphic3d_ArrayOfPoints> vertices = StdPrs_WFShape::AddVertexes(Shape(), drawer->VertexDrawMode());
   if (!vertices.IsNull()) {
-    const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-    group->SetGroupPrimitivesAspect(drawer->PointAspect()->Aspect());
-    group->AddPrimitiveArray(vertices);
+    addWithoutDepth(presentation, drawer->PointAspect()->Aspect(), vertices);
   }
 }
 

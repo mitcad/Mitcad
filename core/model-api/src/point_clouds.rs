@@ -13,6 +13,7 @@
 //! from its path into a point data file, the command `extract_contours`
 //! and the query `terrain_volume`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -31,9 +32,12 @@ use mitcad_model::point_cloud_tools::reconstruct::{self, ReconstructOptions};
 use mitcad_model::topo::FaceName;
 use mitcad_model::transform::Transform;
 use mitcad_model::{
-    AlignSettings, AlignStart, AlignTarget, CloudFilter, CloudInsert, CloudSource, ContourRequest,
-    DEFAULT_ALIGN_SAMPLES, DEFAULT_DEVIATION_TOLERANCE, DEFAULT_MAX_SAMPLES, DEFAULT_WORST,
-    Document, PointCloudDeviation, TerrainRequest,
+    CloudInsert, CloudSource, DEFAULT_DEVIATION_TOLERANCE, DEFAULT_MAX_SAMPLES, DEFAULT_WORST,
+    Document, PointCloudDeviation,
+};
+use mitcad_model_commands::{
+    AlignSettings, AlignStart, AlignTarget, CloudFilter, ContourRequest, DEFAULT_ALIGN_SAMPLES,
+    TerrainRequest,
 };
 
 /// A turn about an axis, degrees, counter-clockwise looking against the

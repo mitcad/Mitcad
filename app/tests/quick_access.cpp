@@ -6,7 +6,7 @@
 // chosen commands are read from the settings (the default set without a
 // key, none for an empty value, unknown ids kept), written at once and
 // reset; the group shows the
-// chosen commands this build has, in the menus' order; its tooltips name
+// chosen commands this build has, in the saved order; its tooltips name
 // the command and its key, and why it is disabled, in at most 80
 // characters. Whether the group shows at all (mitcad#1189) is a setting of
 // its own, shown by default, told to the group when it changes, and leaves
@@ -15,7 +15,9 @@
 // top bar's one left group (mitcad#2129) keeps its ordered items in a key
 // of its own, puts a default item back at its place, resets to its
 // defaults, migrates the old choice once and leaves out a saved
-// Preferences.
+// Preferences. An item's Move Button Left and Move Button Right
+// (mitcad#6694) take it past its neighbour in sight, save the order and
+// tell the groups.
 #include "UnitTests.hpp"
 #include "files/FileCommands.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -167,8 +169,8 @@ void fileCommandTests() {
 void settingsTests() {
   const QStringList defaults = QuickAccessSettings::defaults();
   CHECK((defaults == QStringList{QStringLiteral("file.new_design"), QStringLiteral("file.open"),
-                                 QStringLiteral("file.save"), QStringLiteral("file.print"),
-                                 QStringLiteral("file.design_properties"), QStringLiteral("tools.preferences")}));
+                                 QStringLiteral("file.save"), QStringLiteral("file.design_properties"),
+                                 QStringLiteral("file.print"), QStringLiteral("tools.preferences")}));
   const QString key = QuickAccessSettings::settingsKey();
   CHECK(key == QStringLiteral("quickAccess/commands"));
   QSettings().remove(key);
@@ -196,7 +198,7 @@ void settingsTests() {
                                ? value.toStringList().join(QLatin1Char(','))
                                : value.toString();
     CHECK(stored ==
-          QStringLiteral("file.new_design,file.save,file.print,file.design_properties,tools.preferences,view.look_at"));
+          QStringLiteral("file.new_design,file.save,file.design_properties,file.print,tools.preferences,view.look_at"));
   }
   CHECK(QuickAccessSettings::load().chosen == settings.chosen);
   // A list (an INI file's unquoted value) with spaces and a repeated id.
@@ -222,16 +224,17 @@ void shownTests() {
                               QStringLiteral("file.close"),      QStringLiteral("file.save"),
                               QStringLiteral("edit.undo"),       QStringLiteral("view.look_at"),
                               QStringLiteral("tools.preferences")};
-  CHECK((mitcad::quickAccessShown(QuickAccessSettings::defaults(), available) ==
+  CHECK((mitcad::quickAccessItems(QuickAccessSettings::defaults(), available, {}) ==
          QStringList{QStringLiteral("file.new_design"), QStringLiteral("file.open"), QStringLiteral("file.save"),
                      QStringLiteral("tools.preferences")}));
-  // Look At added: a seventh entry in the menus' order, before Preferences.
-  QStringList chosen = QuickAccessSettings::defaults();
-  chosen.append(QStringLiteral("view.look_at"));
-  CHECK((mitcad::quickAccessShown(chosen, available) ==
-         QStringList{QStringLiteral("file.new_design"), QStringLiteral("file.open"), QStringLiteral("file.save"),
-                     QStringLiteral("view.look_at"), QStringLiteral("tools.preferences")}));
-  CHECK(mitcad::quickAccessShown({}, available).isEmpty());
+  // Look At added and moved before Open: the saved order, not the menus'
+  // (mitcad#6694).
+  CHECK((mitcad::quickAccessItems(QStringList{QStringLiteral("file.new_design"), QStringLiteral("view.look_at"),
+                                              QStringLiteral("file.open"), QStringLiteral("tools.preferences")},
+                                  available, {}) ==
+         QStringList{QStringLiteral("file.new_design"), QStringLiteral("view.look_at"), QStringLiteral("file.open"),
+                     QStringLiteral("tools.preferences")}));
+  CHECK(mitcad::quickAccessItems({}, available, {}).isEmpty());
 
   CHECK(mitcad::quickAccessLabel(QStringLiteral("Save &As…")) == QStringLiteral("Save As…"));
   CHECK(mitcad::quickAccessLabel(QStringLiteral("Fit && Fill")) == QStringLiteral("Fit & Fill"));
@@ -457,6 +460,80 @@ void topBarTests() {
   QSettings().clear();
 }
 
+// Move Button Left and Move Button Right of the group's items (mitcad#6694).
+void moveTests() {
+  QSettings().clear();
+  QuickAccessSettings::setTopBarDefaults(true);
+  const QString key = QuickAccessSettings::itemsKey();
+  const QStringList defaults = QuickAccessSettings::topBarItems();
+  int told = 0;
+  const QMetaObject::Connection connection =
+      QObject::connect(&mitcad::QuickAccessNotifier::instance(), &mitcad::QuickAccessNotifier::commandsChanged,
+                       [&told] { ++told; });
+  const auto order = [] { return QuickAccessSettings::load().chosen; };
+  // What is in sight: Print has no button while nothing prints.
+  const auto inSight = [&order] {
+    QStringList shown = order();
+    shown.removeAll(QStringLiteral("file.print"));
+    return shown;
+  };
+  // The first item has no move left, the last none right, one not in sight
+  // none at all: nothing saved, nothing told.
+  CHECK(!QuickAccessSettings::move(QStringLiteral("menu.file"), inSight(), -1));
+  CHECK(!QuickAccessSettings::move(QStringLiteral("edit.redo"), inSight(), 1));
+  CHECK(!QuickAccessSettings::move(QStringLiteral("file.print"), inSight(), 1));
+  CHECK(told == 0 && !QSettings().contains(key));
+  // Open one place left, past New Design: saved at once and told once.
+  CHECK(QuickAccessSettings::move(QStringLiteral("file.open"), inSight(), -1));
+  CHECK(told == 1);
+  CHECK(storedIds(key) == QStringLiteral("menu.file,file.open,file.new_design,file.save,file.design_properties,"
+                                         "file.print,edit.undo,edit.redo"));
+  // File ˅ moves too, and back.
+  CHECK(QuickAccessSettings::move(QStringLiteral("menu.file"), inSight(), 1));
+  CHECK(order().mid(0, 2) == ids({"file.open", "menu.file"}));
+  CHECK(QuickAccessSettings::move(QStringLiteral("menu.file"), inSight(), -1));
+  // Undo left passes over the hidden Print, to before Design Properties.
+  CHECK(QuickAccessSettings::move(QStringLiteral("edit.undo"), inSight(), -1));
+  CHECK(order() == ids({"menu.file", "file.open", "file.new_design", "file.save", "edit.undo",
+                        "file.design_properties", "file.print", "edit.redo"}));
+  // Items folded into the ⋮ menu are passed over: Undo, the last in sight,
+  // has no move right, and the folded ones keep their order.
+  const QStringList unfolded = order().mid(0, 5);
+  CHECK(!QuickAccessSettings::move(QStringLiteral("edit.undo"), unfolded, 1));
+  CHECK(QuickAccessSettings::move(QStringLiteral("edit.undo"), unfolded, -1));
+  CHECK(order().mid(5) == ids({"file.design_properties", "file.print", "edit.redo"}));
+  // Reset to Default: the default order again.
+  QuickAccessSettings::reset();
+  CHECK(order() == defaults);
+
+  // An added command moved to the very front: a default item added back
+  // still comes among the others, an added command at the end.
+  QuickAccessSettings settings;
+  settings.chosen = ids({"inspect.measure"}) + defaults;
+  settings.save();
+  CHECK(QuickAccessSettings::choose(QStringLiteral("edit.redo"), false));
+  CHECK(QuickAccessSettings::choose(QStringLiteral("edit.redo"), true));
+  CHECK(order() == ids({"inspect.measure"}) + defaults);
+  CHECK(QuickAccessSettings::choose(QStringLiteral("file.save"), false));
+  CHECK(QuickAccessSettings::choose(QStringLiteral("file.save"), true));
+  CHECK(order() == ids({"inspect.measure"}) + defaults);
+  CHECK(QuickAccessSettings::choose(QStringLiteral("view.look_at"), true));
+  CHECK(order().last() == QStringLiteral("view.look_at"));
+
+  // macOS's native group (quickAccess/commands): the same moves in its own
+  // list, a default command back at its default place.
+  QuickAccessSettings::setTopBarDefaults(false);
+  CHECK(QuickAccessSettings::move(QStringLiteral("file.save"), order(), -1));
+  CHECK(storedIds(QuickAccessSettings::settingsKey()) ==
+        QStringLiteral("file.new_design,file.save,file.open,file.design_properties,file.print,tools.preferences"));
+  CHECK(QuickAccessSettings::choose(QStringLiteral("file.print"), false));
+  CHECK(QuickAccessSettings::choose(QStringLiteral("file.print"), true));
+  CHECK(order() == ids({"file.new_design", "file.save", "file.open", "file.design_properties", "file.print",
+                        "tools.preferences"}));
+  QObject::disconnect(connection);
+  QSettings().clear();
+}
+
 } // namespace
 
 int quickAccessTests() {
@@ -479,6 +556,7 @@ int quickAccessTests() {
   visibilityTests();
   chooseTests();
   topBarTests();
+  moveTests();
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

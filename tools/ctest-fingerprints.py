@@ -55,7 +55,9 @@ MCP server embeds the API reference's topic files).
     labelled extra-slow (EXTRA_SLOW, mitcad#5264) is skipped in every mode
     ("extra-slow (changed)" when its fingerprint would have run it) unless
     --extra-slow add (then it is planned as any other test) or only (then
-    only the extra-slow tests run, whatever changed).
+    only the extra-slow tests run, whatever changed). A test labelled
+    every-check (EVERY_CHECK, mitcad#5411) runs where a pass with its
+    fingerprint would skip it ("every check").
       [--categories LIST --categories-file FILE [--changes DIFF]]
     with --categories (mitcad#4909) a test whose category
     (tools/test-categories.tsv; a test not in it is in "bundle") is not in
@@ -97,6 +99,14 @@ FULL_ONLY = {"app.appimage", "core.doctests_release",
 # in a check of its own accord, not even the full one; check-all
 # --extra-slow adds them, --only-extra-slow runs only them.
 EXTRA_SLOW = "extra-slow"
+# The ctest label of the tests that run in every check, whatever passed
+# (mitcad#5411): a test that follows an open ticket's goal by what each run
+# prints and writes (a count of items still falling back, a layer's input
+# written for a port patch), which passes while the goal is not met yet;
+# skipped after a pass with the same sources, a bundle's second check
+# printed nothing of it, and the next bundle's run wrote over the files the
+# first one wrote. Its category and the extra-slow label still leave it out.
+EVERY_CHECK = "every-check"
 # What every C++ build depends on beyond its targets' folders.
 BUILD_FILES = ["CMakeLists.txt", "CMakePresets.json", "cmake", "triplets", "vcpkg.json",
                "third_party", "rust-toolchain.toml"]
@@ -859,7 +869,7 @@ def plan(args):
         decided = decision(name, extra_slow(test), fingerprint, passed_with, forced=name in forced,
                            forced_only=args.forced_only, mode=args.mode,
                            extra=getattr(args, "extra_slow", "leave"),
-                           category=category, categories=wanted, own=own)
+                           category=category, categories=wanted, own=own, every=every_check(test))
         if decided is None:
             continue
         action, reason = decided
@@ -876,8 +886,16 @@ def extra_slow(test):
     return EXTRA_SLOW in labels
 
 
+def every_check(test):
+    """Whether the test of ctest's listing carries the EVERY_CHECK label."""
+    labels = properties(test).get("LABELS", [])
+    if isinstance(labels, str):
+        labels = labels.split(";")
+    return EVERY_CHECK in labels
+
+
 def decision(name, slow, fingerprint, passed_with, *, forced=False, forced_only=False, mode="auto",
-             extra="leave", category="bundle", categories=None, own=False):
+             extra="leave", category="bundle", categories=None, own=False, every=False):
     """A test's line of the plan: (action, reason), or None when it is not
     listed. passed_with() gives the fingerprints the test passed with. An
     extra-slow test (slow) is skipped unless extra is "add" (planned as any
@@ -886,7 +904,9 @@ def decision(name, slow, fingerprint, passed_with, *, forced=False, forced_only=
     categories (--categories, mitcad#4909) a test of another category is
     skipped before the mode is asked, so that --ctest all runs exactly the
     categories given, unless its own files changed (own): then it runs; the
-    extra-slow skip stays last."""
+    extra-slow skip stays last. A test labelled every-check (every,
+    mitcad#5411) runs where it would be skipped for having passed with these
+    sources ("every check")."""
     if forced:
         return "run", "named"
     if forced_only:
@@ -899,6 +919,8 @@ def decision(name, slow, fingerprint, passed_with, *, forced=False, forced_only=
         planned = ("run", "all")
     elif name in FULL_ONLY:
         planned = ("skip", "full check only")
+    elif every:
+        planned = ("run", "every check")
     elif fingerprint in passed_with():
         planned = ("skip", "passed with these sources")
     else:

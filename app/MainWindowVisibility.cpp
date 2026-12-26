@@ -14,9 +14,12 @@
 
 #include "OcctViewer.hpp"
 #include "browser/BrowserController.hpp"
+#include "drawings/DrawingSketchEditor.hpp"
 #include "framework/CommandPanel.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Ribbon.hpp"
 #include "sketch/Sketch3dController.hpp"
+#include "sketch/SketchController.hpp"
 #include "sketch/SketchSurface.hpp"
 #include "view/ModeBanner.hpp"
 
@@ -95,15 +98,11 @@ bool MainWindow::joinVisibilitySteps(int mark, const QString& label) {
   if (mark < 0) {
     return false;
   }
-  const int depth = undoDepth();
-  if (depth <= mark) {
+  const UndoSteps steps = undoSteps(mark);
+  if (steps.steps() == 0) {
     return false;
   }
-  if (depth > mark + 1) {
-    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                {QStringLiteral("depth"), mark},
-                {QStringLiteral("label"), label}});
-  }
+  steps.merge(label);
   updateActions();
   return true;
 }
@@ -116,14 +115,7 @@ void MainWindow::takeBackVisibilitySteps(int mark) {
   // kept for Redo, which then offers none of the swipe's rows; the redo
   // steps there before stay (the press's own step cleared them, as any
   // new step does, unless it made none).
-  int undone = 0;
-  for (int guard = undoDepth() - mark + 4; undoDepth() > mark && guard > 0; --guard) {
-    if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}, {QStringLiteral("keep_redo"), false}})) {
-      break;
-    }
-    ++undone;
-  }
-  if (undone > 0) {
+  if (undoSteps(mark).rollBack() > 0) {
     refreshScene();
   }
   updateActions();
@@ -187,15 +179,35 @@ QString MainWindow::pickPlaneText() const {
              : tr("Create Sketch: pick a plane, a planar face or a cylindrical or conical face. Esc cancels.");
 }
 
-void MainWindow::updateModeBanner() {
-  if (m_modeBanner != nullptr) {
-    // Create Sketch's plane, or an annotation's pick (mitcad#702); while a
-    // 3D sketch is edited, that it is one (mitcad#1524).
-    const bool spatial = m_mode == Mode::Sketch && m_sketch3d != nullptr && m_sketch3d->isActive();
-    m_modeBanner->setText(m_mode == Mode::PickPlane ? pickPlaneText()
-                          : spatial ? tr("3D Sketch %1: Finish Sketch returns to the model.").arg(editingSketchName())
-                                    : annotationPickText());
+QString MainWindow::modeBannerText() const {
+  if (m_mode == Mode::PickPlane) {
+    return pickPlaneText(); // Create Sketch's plane
   }
+  // While a 3D sketch is edited, that it is one (mitcad#1524).
+  if (m_mode == Mode::Sketch && m_sketch3d != nullptr && m_sketch3d->isActive()) {
+    return tr("3D Sketch %1: Finish Sketch returns to the model.").arg(editingSketchName());
+  }
+  // While a block is edited in place, which one, also while a command runs
+  // in the sketch (mitcad#6569).
+  if (m_sketch != nullptr) {
+    if (const QString block = m_sketch->blockInPlaceText(); !block.isEmpty()) {
+      return block;
+    }
+  }
+  return annotationPickText(); // mitcad#702
+}
+
+void MainWindow::updateBlockEdit() {
+  if (m_ribbon != nullptr) {
+    m_ribbon->setDuring(QStringLiteral("block"), m_sketch != nullptr && !m_sketch->blockInPlaceText().isEmpty());
+  }
+  if (m_modeBanner != nullptr) {
+    m_modeBanner->setText(modeBannerText());
+  }
+}
+
+void MainWindow::updateModeBanner() {
+  updateBlockEdit();
   // Create Sketch's kind, on the command card while it waits for the plane
   // (mitcad#1524).
   showSketchKindRow(m_mode == Mode::PickPlane);
@@ -353,6 +365,11 @@ QString MainWindow::commandSketchOf(const CommandSession& session, bool* has) {
 // the Sketch's sketch, not from one lying on it that the command started
 // with.
 void MainWindow::picksChanged(const CommandSession& session) {
+  if (m_commandOnSheet && sheetSketchOpen()) {
+    // The panel's picks as the sheet draws them (mitcad#6318).
+    m_sheetSketch->controller().refreshView();
+    return;
+  }
   bool has = false;
   const QString sketch = commandSketchOf(session, &has);
   if (!has || m_commandInSketch || session.done() || m_session.data() != &session) {

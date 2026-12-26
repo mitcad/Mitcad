@@ -4,7 +4,7 @@
 # check-all sources: app/resources/layout/default.json core/model-api/src/drawing_annotations.rs
 # check-all sources: core/model-api/src/drawing_spacing.rs core/model-drawing/src/annotate.rs
 # check-all sources: core/model-drawing/src/edge_break.rs core/model/src/drawing/annotate_def.rs
-# check-all sources: core/model/src/drawing/edge_break_def.rs
+# check-all sources: core/model-leaves/src/drawing/edge_break_def.rs
 # check-all sources: tools/ui-scripts/drawing-edge-break.mitcad-ui tools/ui-scripts/drawing-edge-break.json
 # Edge break symbols (ISO 13715, mitcad#3793) through the real UI, the
 # input script tools/ui-scripts/drawing-edge-break.mitcad-ui on a design

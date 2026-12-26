@@ -479,74 +479,48 @@ fn a_monitor_within_others_stops_with_them_or_at_its_deadline() {
     assert_eq!(value(&b.doc, "d3"), 35.0);
 }
 
+/// A command of several steps cancelled in a later one goes back to its
+/// start (mitcad#6473: the undo of its steps was cancelled too, so they
+/// stayed), with the Redo step there before it; so do an import's tries.
 #[test]
-fn a_job_asks_its_user_and_takes_the_answer_once() {
-    // mitcad#283: the import asks; the thread that shows the progress sees
-    // the question until it answers; the job takes the answer once.
-    let job = RecomputeMonitor::new();
-    assert_eq!(job.question(), None);
-    // An answer without a question is dropped.
-    job.answer("keep");
-    assert_eq!(job.take_answer(), None);
-    job.ask("Keep the bodies?");
-    assert_eq!(job.question().as_deref(), Some("Keep the bodies?"));
-    assert_eq!(job.take_answer(), None);
-    job.answer("replace");
-    assert_eq!(job.question(), None);
-    assert_eq!(job.take_answer().as_deref(), Some("replace"));
-    assert_eq!(job.take_answer(), None);
-    // A new question drops an answer not taken.
-    job.ask("First?");
-    job.answer("keep");
-    job.ask("Second?");
-    assert_eq!(job.take_answer(), None);
-    assert_eq!(job.question().as_deref(), Some("Second?"));
-}
+fn steps_before_a_cancel_are_taken_back_with_the_monitor_cancelled() {
+    let same = |doc: &Document<MockKernel>| {
+        let s = snapshot(doc);
+        (s.json, s.revision, s.undo, s.redo, s.undo_depth, s.bodies)
+    };
+    let (mut b, _) = joined();
+    b.doc.set_parameter("d1", 70.0).unwrap();
+    b.doc.undo().unwrap();
+    let before = same(&b.doc);
+    assert_eq!(before.3.as_deref(), Some("Change d1"));
+    let monitor = monitor(&mut b.doc);
+    let error = b
+        .doc
+        .all_or_nothing(|doc| -> Result<(), ModelError> {
+            doc.set_parameter("d3", 35.0)?;
+            monitor.cancel();
+            doc.set_parameter("d3", 45.0)?;
+            Ok(())
+        })
+        .unwrap_err();
+    assert_eq!(error, ModelError::Cancelled);
+    assert_eq!(same(&b.doc), before);
+    assert!(b.doc.monitor().is_some(), "the job's monitor stays");
 
-#[test]
-fn the_import_s_clock_moves_at_the_share_of_the_processors_the_process_gets() {
-    // (mitcad#874) All the time wanted ran: the wall clock's pace; half of
-    // it waited for a processor: half the pace; nothing wanted (the
-    // threads blocked): the wall clock's; never stopped altogether.
-    assert_eq!(monitor::pace_rate(1_000, 0), 1.0);
-    assert_eq!(monitor::pace_rate(500, 500), 0.5);
-    assert_eq!(monitor::pace_rate(0, 0), 1.0);
-    assert!(monitor::pace_rate(0, 1_000) > 0.0);
-    // A core shared with another busy thread: no slower while no more
-    // logical processors are busy than there are cores, at the shared
-    // speed when all are busy, and between them in between.
-    assert_eq!(monitor::core_speed(16.0, 32.0, 16.0), 1.0);
+    // An import's tries: back to a depth, none of them for Redo.
+    b.doc.set_monitor(None);
+    let depth = b.doc.undo_depth();
+    let (json, bodies) = (before.0, before.5);
+    let sketch = b.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    b.doc
+        .add_rectangle(sketch, [0.0, 0.0], &num(5.0), &num(5.0))
+        .unwrap();
+    self::monitor(&mut b.doc).cancel();
+    b.doc.take_back_to(depth);
+    let after = same(&b.doc);
     assert_eq!(
-        monitor::core_speed(32.0, 32.0, 16.0),
-        monitor::SHARED_CORE_SPEED
+        (after.0, after.3, after.4, after.5),
+        (json, None, depth, bodies)
     );
-    let half = monitor::core_speed(24.0, 32.0, 16.0);
-    assert!(half > monitor::SHARED_CORE_SPEED && half < 1.0);
-    assert_eq!(monitor::core_speed(8.0, 8.0, 8.0), 1.0);
-    // It never goes back, and moves with the wall clock on a machine with
-    // processors to spare.
-    let start = monitor::now();
-    let wall = Instant::now();
-    let mut last = start;
-    while wall.elapsed() < 2 * monitor::PACE_STEP {
-        let now = monitor::now();
-        assert!(now >= last);
-        last = now;
-    }
-    assert!(monitor::since(start) > Duration::ZERO);
-    // Its pace against the wall clock (mitcad#4917): a share of the
-    // processors, never none.
-    let pace = monitor::pace();
-    assert!(pace > 0.0 && pace <= 1.0, "{pace}");
-    // A test's pace on its own thread.
-    monitor::pace_for_tests(Some(0.25));
-    assert_eq!(monitor::pace(), 0.25);
-    let start = monitor::now();
-    std::thread::sleep(Duration::from_millis(200));
-    let paced = monitor::since(start);
-    monitor::pace_for_tests(None);
-    assert!(
-        paced >= Duration::from_millis(45) && paced < Duration::from_millis(150),
-        "{paced:?}"
-    );
+    assert!(b.doc.monitor().is_some_and(|m| m.is_cancelled()));
 }

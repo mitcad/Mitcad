@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of design-folds.json changed elsewhere (mitcad#6572), tools/ui-design-folds-test.sh: the component Frame deleted, the component Lid with a cylinder new. All geometry is synthetic."},
+  {"cmd": "delete_occurrence", "occurrence": "Frame:1"},
+  {"cmd": "create_component", "name": "Lid"},
+  {"cmd": "add_feature", "name": "Disc", "def": {"type": "cylinder", "plane": "xy", "center": [80, 40],
+    "diameter": 20, "height": 3, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"}
+]

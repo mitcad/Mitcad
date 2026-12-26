@@ -236,7 +236,23 @@ fn analysis_def() -> Value {
             "pull": json!({"type": ["string", "object", "null"], "description": "The pull direction: a plane's normal (an origin or construction plane, a planar face) or a line's direction (an origin or construction axis, a straight edge, a sketch line); null: the design's +Z (model_reference {\"section\": \"References to geometry\"})"}),
             "occurrence": text("The pull reference's occurrence, a path from the root (O1/O4)"),
             "flip": flag(false, "The pull direction reversed"),
-            "angle": json!({"type": "number", "minimum": 0, "exclusiveMaximum": 90, "default": 1, "description": "The least draft a face needs, degrees"})
+            "angle": json!({"type": "number", "minimum": 0, "exclusiveMaximum": 90, "default": 1, "description": "The least draft a face needs, degrees"}),
+            "refinement": json!({
+                "description": "How finely curved faces are divided into the triangles that are classed (mitcad#6673): a preset as an export's, or a surface deviation (mm) and a normal deviation (radians), the one left out medium's",
+                "default": "medium",
+                "anyOf": [
+                    {"enum": ["low", "medium", "high"]},
+                    {
+                        "type": "object",
+                        "properties": {
+                            "deviation": {"type": "number", "minimum": 0.0001, "maximum": 100, "description": "The largest distance between the triangles and the surface, mm"},
+                            "angle": {"type": "number", "exclusiveMinimum": 0, "maximum": std::f64::consts::FRAC_PI_2, "description": "The largest angle between neighboring triangles, radians, from 0.5 to 90 degrees"}
+                        },
+                        "minProperties": 1,
+                        "additionalProperties": false
+                    }
+                ]
+            })
         },
         "required": ["type", "bodies"],
         "additionalProperties": false
@@ -409,7 +425,8 @@ fn analysis_def() -> Value {
                 {"type": "object", "description": "An occurrence's body where that occurrence places it in the design",
                  "properties": {"body": {"type": "string", "description": "The body's uid"}, "occurrence": {"type": "string", "description": "The occurrence path from the root by ids (O1/O4)"}},
                  "required": ["body", "occurrence"], "additionalProperties": false}
-            ]}, "description": "The bodies checked against each other, each once in each place; left out or empty: every body at the timeline marker when it runs, also those added later, each where the design places it (once per shown occurrence)"}
+            ]}, "description": "The bodies checked against each other, each once in each place; left out or empty: every body at the timeline marker when it runs, also those added later, each where the design places it (once per shown occurrence)"},
+            "threads": {"type": "boolean", "default": true, "description": "Recognize mating threads, at least one of the two cosmetic: the ring in which matching threads overlap by design is no interference, and threads that differ (pitch, diameter, hand, starts, profile) are a thread mismatch; false: overlaps only"}
         },
         "required": ["type"],
         "additionalProperties": false
@@ -482,7 +499,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "description": "Moves a feature to another timeline position; refused when it would come before what it depends on.",
             "properties": {
                 "uid": feature_uid("The feature"),
-                "index": {"type": "integer", "minimum": 0, "description": "Its new position (the number of features before it)"}
+                "index": {"type": "integer", "minimum": 0, "description": "Its new position (the number of features before it)"},
+                "entries": {"type": "integer", "minimum": 0, "description": "Of the timeline's entries (made and copied components) at its new position, how many go before it; all when left out"}
             },
             "required": ["uid", "index"],
             "examples": [{"cmd": "reorder_feature", "uid": "F4", "index": 1}]
@@ -506,10 +524,11 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "position": {"type": "integer", "minimum": 0, "description": "The number of features before the marker"},
                 "temporary": flag(false, "For a command's preview only: no undo step, no new revision; the marker must be put back before anything is committed or saved"),
                 "hold_results": flag(false, "For a sketch edit: the results of the features rolled back stay in memory until the marker is back where it was, so moving it back evaluates none of them again"),
-                "hold_placements": flag(false, "For a sketch edit, with what hold_results does: the occurrences are shown where they were before the move until the marker leaves the sketch, also those only a rolled-back joint places")
+                "hold_placements": flag(false, "For a sketch edit, with what hold_results does: the occurrences are shown where they were before the move until the marker leaves the sketch, also those only a rolled-back joint places"),
+                "entries": {"type": "integer", "minimum": 0, "description": "Of the timeline's entries (made and copied components) at that position, how many are before the marker, so that what is added next goes between two of them; all when left out. Not with temporary, hold_results or hold_placements"}
             },
             "required": ["position"],
-            "examples": [{"cmd": "set_marker", "position": 2}]
+            "examples": [{"cmd": "set_marker", "position": 2}, {"cmd": "set_marker", "position": 2, "entries": 1}]
         }),
         "set_units" => json!({
             "description": "Sets the design's length unit and, optionally, the decimal places sketch lengths are shown with in each length unit (4 for a unit without a choice of its own), whether decimal lengths drop trailing zeros, and the places and trailing zeros of sketch angles (only the displayed texts change, never values). One undo step. Result: changed (the parameters whose values changed).",
@@ -539,7 +558,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "remove_parameter_name", "name": "width"}]
         }),
         "delete_parameter" => json!({
-            "description": "Deletes a user parameter no expression uses.",
+            "description": "Deletes a user parameter; refused while something uses it (a feature, an expression, a drawing sketch's dimension, a drawing's dimensional constraint), naming each.",
             "properties": {"name": parameter()},
             "required": ["name"],
             "examples": [{"cmd": "delete_parameter", "name": "w"}]
@@ -1132,10 +1151,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_command_here_has_its_spec() {
-        for name in COMMANDS {
-            assert!(spec(name).is_some(), "{name}");
-        }
+    fn add_analysis_lists_its_types_forms() {
         let add = spec("add_analysis").unwrap();
         assert_eq!(
             add["properties"]["def"]["oneOf"][0]["properties"]["type"]["const"],

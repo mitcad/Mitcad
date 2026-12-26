@@ -903,6 +903,39 @@ struct EmbeddedFace {
     font: crate::sketch::fonts::FontData,
 }
 
+/// A text's characters in a font read here (one the board file embeds, or
+/// the bundled single-line one, whose strokes are drawn with the text's
+/// pen). Its capitals' height is the top of its A (else of its H); the
+/// layout needs it only for the board program's own font.
+fn shaped_glyphs(font: &crate::sketch::fonts::FontData, t: &BoardText) -> TextGlyphs {
+    let shaped = font.shape(&t.text, t.italic).glyphs;
+    let cap_height = if shaped.cap_height > 0.0 {
+        shaped.cap_height
+    } else {
+        font.shape("H", false)
+            .glyphs
+            .glyphs
+            .first()
+            .into_iter()
+            .flat_map(|g| g.contours.iter().flatten().flatten())
+            .map(|p| p[1])
+            .reduce(f64::max)
+            .unwrap_or(0.0)
+    };
+    TextGlyphs {
+        cap_height,
+        strokes: font.has_open_strokes(),
+        glyphs: shaped
+            .glyphs
+            .into_iter()
+            .map(|g| GlyphOutline {
+                advance: g.advance,
+                contours: g.contours,
+            })
+            .collect(),
+    }
+}
+
 impl Fonts {
     /// The fonts of `board`: those its file embeds read (mitcad#3192), the
     /// rest asked of the kernel.
@@ -930,8 +963,7 @@ impl Fonts {
     /// A text's characters in a font the board file embeds, when its font
     /// is one (mitcad#3192): of the embedded faces of its family, the one
     /// of its style, else the closest (an upright face slanted for an
-    /// italic text). Its capitals' height is the top of its A (else of its
-    /// H); the layout needs it only for the board program's own font.
+    /// italic text).
     fn embedded_glyphs(&self, t: &BoardText) -> Option<TextGlyphs> {
         let face = t.face.as_deref()?;
         let e = self
@@ -939,32 +971,7 @@ impl Fonts {
             .iter()
             .filter(|e| e.family.eq_ignore_ascii_case(face))
             .min_by_key(|e| usize::from(e.bold != t.bold) + usize::from(e.italic != t.italic))?;
-        let shaped = e.font.shape(&t.text, t.italic).glyphs;
-        let cap_height = if shaped.cap_height > 0.0 {
-            shaped.cap_height
-        } else {
-            e.font
-                .shape("H", false)
-                .glyphs
-                .glyphs
-                .first()
-                .into_iter()
-                .flat_map(|g| g.contours.iter().flatten().flatten())
-                .map(|p| p[1])
-                .reduce(f64::max)
-                .unwrap_or(0.0)
-        };
-        Some(TextGlyphs {
-            cap_height,
-            glyphs: shaped
-                .glyphs
-                .into_iter()
-                .map(|g| GlyphOutline {
-                    advance: g.advance,
-                    contours: g.contours,
-                })
-                .collect(),
-        })
+        Some(shaped_glyphs(&e.font, t))
     }
 
     /// The letters of the board's texts and text boxes on `layer` as areas,
@@ -1030,6 +1037,10 @@ impl Fonts {
             return Some(glyphs);
         }
         let family = t.face.as_deref().unwrap_or("");
+        // The bundled single-line font: the kernel does not know it.
+        if let Some(font) = crate::sketch::fonts::bundled(family) {
+            return Some(shaped_glyphs(font, t));
+        }
         let request = FontRequest {
             family,
             bold: t.bold,
@@ -1069,6 +1080,7 @@ impl Fonts {
         }?;
         Some(TextGlyphs {
             cap_height,
+            strokes: false,
             glyphs: found
                 .glyphs
                 .into_iter()
@@ -2838,6 +2850,19 @@ mod tests {
             fonts.messages(&board),
             ["texts in a font this computer does not have are drawn in the default font: 1"]
         );
+        // In the bundled single-line font none is missing: its strokes are
+        // drawn with the text's pen.
+        let bundled = mitcad_pcb::FONTS_BOARD.replacen(
+            "No Such Face",
+            crate::sketch::fonts::SINGLE_LINE_FONT,
+            1,
+        );
+        let lines = mitcad_pcb::parse_board(&bundled).unwrap();
+        let mut fonts = Fonts::of_board(&lines);
+        assert!(fonts.glyphs(&kernel, &lines.texts[2]).unwrap().strokes);
+        let drawn = fonts.layer_texts(&kernel, &lines, "F.SilkS");
+        assert!(drawn.len() > 4 + 3 + 3, "{}", drawn.len());
+        assert!(fonts.messages(&lines).is_empty());
         // BEAM laid out in it: its em 1.4 × 2 mm high, 4 × 0.6 em along the
         // line about x 20, from the B's ink at 0.06 em to the M's at 0.54 em
         // of the last advance; its capitals from its baseline, 0.83 mm

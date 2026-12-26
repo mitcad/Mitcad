@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The `.iam` assembly import's report as text, and its parts' light bulbs
 //! summed (mitcad#2709): the bridges' `.iam` import
-//! (`core/ffi/src/iam_import.rs`) writes its report as JSON and asks here
+//! (`core/ffi-imports/src/iam_import.rs`) writes its report as JSON and asks here
 //! for the sum and the text, below the bridges, where the tests run
 //! (mitcad#4444).
 

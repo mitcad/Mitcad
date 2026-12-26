@@ -134,7 +134,6 @@ pub fn library_command(json: &str, control: &SyncControl) -> Result<String, VcsE
 /// ([`mitcad_model::build::hole_frame_problems`]). A design that cannot be
 /// read or evaluated is the rest of the check's to name.
 fn hole_frame_errors(dir: &std::path::Path) -> Vec<String> {
-    use crate::kernel::OcctKernel;
     let Ok(text) =
         std::fs::read_to_string(dir.join(mitcad_vcs::library::manifest::LIBRARY_MANIFEST))
     else {
@@ -173,20 +172,7 @@ fn hole_frame_errors(dir: &std::path::Path) -> Vec<String> {
         let Ok(design) = std::fs::read_to_string(dir.join(path)) else {
             continue;
         };
-        let Ok(doc) = mitcad_model::Document::from_json(&design, OcctKernel) else {
-            continue;
-        };
-        let Ok(evaluated) =
-            mitcad_model::internal::features::evaluate_source(&OcctKernel, doc.state())
-        else {
-            continue;
-        };
-        for problem in mitcad_model::build::hole_frame_problems(
-            &OcctKernel,
-            &meta,
-            &evaluated.mounts,
-            &evaluated.bodies,
-        ) {
+        for problem in mitcad_ffi_commands::hole_frame_problems(&design, &meta) {
             errors.push(format!("{id}: {problem}"));
         }
     }
@@ -199,7 +185,8 @@ pub fn describe_library(command: &str, answer: &str) -> Result<String, VcsError>
 }
 
 /// The `parts_list` query's answer as text: a line per part with its
-/// quantity, and a library part's library, version and licence.
+/// quantity, and a library part's library, version and licence (left out
+/// where the list has none to name, mitcad#6936).
 pub fn describe_parts(answer: &str) -> Result<String, VcsError> {
     use std::fmt::Write;
     let value: Value = serde_json::from_str(answer)
@@ -215,18 +202,18 @@ pub fn describe_parts(answer: &str) -> Result<String, VcsError> {
         let s = |key: &str| row[key].as_str().unwrap_or("").to_owned();
         let mut line = format!("{:>3}  {}", row["quantity"], s("designation"));
         if !row["library"].is_null() {
-            let license = if s("license").is_empty() {
-                "no license".to_owned()
-            } else {
-                s("license")
+            let license = match row["license"].as_str() {
+                Some("") => Some("no license"),
+                license => license,
             };
+            let license = license.map_or_else(String::new, |l| format!("{l}, "));
             let how = if row["linked"] == true {
                 "linked"
             } else {
                 "copy"
             };
             line.push_str(&format!(
-                "  ({} {}, {license}, {how})",
+                "  ({} {}, {license}{how})",
                 s("library"),
                 s("version")
             ));

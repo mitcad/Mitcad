@@ -17,13 +17,23 @@
 // once kBreakAt seconds have passed (the removal took 55 s in the OCCT lab
 // without a break). The defeaturing grows the faces round the strips,
 // the 9.99 rounding's corners among them (spindle tori), and trims each by
-// a general fuse: before the patch without the range, so no break was asked
-// for up to 81 s while one face was trimmed, and the defeaturing returned
-// that long after the break. With the patch it returns within kReach of
-// it (the longest stretch left is one edge-face intersection against a
-// spindle torus's piece, about 14 s on the lab's nodes: mitcad#3973), as
-// a failure (stopped). The times are written for a plain build; they are
-// multiplied by MITCAD_TEST_TIME_SCALE.
+// a general fuse: before the patch without the range, so that nothing asked
+// for a break for 10.6 s while the first face was trimmed (and for 81 s at
+// the sixth), and the defeaturing returned that long after the break. With
+// the patch the steps ask all the time: the last question before the break
+// comes within kSilence of it, and the defeaturing returns within kReach
+// of it, as a failure (stopped). The break falls into the first face's
+// trims, so that the test need not wait for the sixth's. The times are
+// written for a plain build; they are multiplied by MITCAD_TEST_TIME_SCALE.
+//
+// The second patch of the same number (3818-intpatch-singular-boundary-
+// sampling): the scan of a surface's boundaries for a singular point
+// (IntPatch_Intersection::CheckSingularPoints) takes its five samples
+// whatever the boundary's length. A boundary on a sphere's pole of no
+// length, or shorter than its parameters can be told apart, has a step that
+// changes nothing: the scan stayed at its first sample for ever. Here such
+// boundaries refuse the 1000th sample, so that the test ends without the
+// patch too; with it the pole is found, at its distance from a plane.
 
 #include <atomic>
 #include <chrono>
@@ -32,6 +42,8 @@
 #include <mutex>
 #include <vector>
 
+#include <Adaptor2d_Line2d.hxx>
+#include <Adaptor3d_TopolTool.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepBndLib.hxx>
@@ -41,13 +53,20 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <GC_MakeSegment.hxx>
+#include <GeomAdaptor_Surface.hxx>
 #include <Geom_Circle.hxx>
+#include <Geom_Plane.hxx>
+#include <Geom_SphericalSurface.hxx>
+#include <IntPatch_Intersection.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
 #include <NCollection_List.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Dir2d.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
 #include "port_test.hpp"
@@ -58,32 +77,34 @@ namespace {
 using test::kPi;
 using Clock = std::chrono::steady_clock;
 
-// The break is asked for this long after the defeaturing starts (seconds).
-constexpr double kBreakAt = 20.0;
-// The defeaturing returns within this of the break (seconds, times the
-// time scale).
-constexpr double kReach = 30.0;
+// The break falls this long after the defeaturing starts: inside the first
+// face's trims (seconds, times the time scale as those below).
+constexpr double kBreakAt = 5.0;
+// The last question before the break comes within this of it (the
+// unpatched trim asks nothing for 10.6 s).
+constexpr double kSilence = 1.0;
+// The defeaturing returns within this of the break (0.001 s after it with
+// the break at 20 s, in a bundle check's log).
+constexpr double kReach = 5.0;
 
 double seconds_of(Clock::duration duration) { return std::chrono::duration<double>(duration).count(); }
 
 // A progress indicator that asks for a break once `after` seconds have
-// passed since it was made, and remembers when it first did and how often
-// it was asked.
+// passed since it was made, and remembers how often it was asked and when
+// last before that.
 class BreakAfter final : public Message_ProgressIndicator {
 public:
-  explicit BreakAfter(double after) : m_start(Clock::now()), m_after(after) {}
+  explicit BreakAfter(double after) : m_start(Clock::now()), m_after(after), m_last_before(m_start) {}
 
   bool UserBreak() override {
     const Clock::time_point now = Clock::now();
     ++m_asked;
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (seconds_of(now - m_start) < m_after) {
+      m_last_before = now;
       return false;
     }
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (!m_said) {
-      m_said = true;
-      m_first = now;
-    }
+    m_said = true;
     return true;
   }
 
@@ -93,10 +114,13 @@ public:
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_said;
   }
-  Clock::time_point first() {
+  // How long before the break the last question came, and how long after it
+  // `then` is (seconds).
+  double silence_before() {
     std::lock_guard<std::mutex> lock(m_mutex);
-    return m_first;
+    return m_after - seconds_of(m_last_before - m_start);
   }
+  double after_the_break(Clock::time_point then) const { return seconds_of(then - m_start) - m_after; }
   long long asked() const { return m_asked.load(); }
 
 private:
@@ -105,7 +129,7 @@ private:
   std::atomic<long long> m_asked{0};
   std::mutex m_mutex;
   bool m_said = false;
-  Clock::time_point m_first;
+  Clock::time_point m_last_before;
 };
 
 // The wedge of radius R, its sides at +-30 degrees from the apex at the
@@ -193,7 +217,7 @@ void test_strips_removal_stopped_by_a_break() {
   defeaturing.AddFacesToRemove(bottom);
   defeaturing.SetRunParallel(false);
   defeaturing.SetToFillHistory(false);
-  const occ::handle<BreakAfter> breaker = new BreakAfter(kBreakAt);
+  const occ::handle<BreakAfter> breaker = new BreakAfter(mitcad::test_time::limit(kBreakAt));
   const Clock::time_point start = Clock::now();
   try {
     OCC_CATCH_SIGNALS
@@ -203,15 +227,80 @@ void test_strips_removal_stopped_by_a_break() {
   }
   const Clock::time_point back = Clock::now();
   const bool said = breaker->said();
-  const double after = said ? seconds_of(back - breaker->first()) : 0.0;
-  std::printf("the strips' removal: %s after %.3f s, %lld questions, %s, back %.3f s after the break\n",
+  const double silence = breaker->silence_before();
+  const double after = breaker->after_the_break(back);
+  std::printf("the strips' removal: %s after %.3f s, %lld questions, the last %.3f s before the break, %s, "
+              "back %.3f s after it\n",
               defeaturing.IsDone() && !defeaturing.HasErrors() ? "built" : "stopped or failed",
-              seconds_of(back - start), breaker->asked(), said ? "a break asked" : "no break asked", after);
+              seconds_of(back - start), breaker->asked(), silence, said ? "a break asked" : "no break asked", after);
   CHECK(said);
   CHECK(!defeaturing.IsDone() || defeaturing.HasErrors());
+  CHECK(mitcad::test_time::within(silence, kSilence, "the silence before the break"));
   CHECK(mitcad::test_time::within(after, kReach, "the strips' removal after the break"));
 }
 
+// A line of a surface's parameters that gives 1000 points and then throws.
+class CountedLine final : public Adaptor2d_Line2d {
+public:
+  CountedLine(const gp_Pnt2d& from, const gp_Dir2d& along, double first, double last)
+      : Adaptor2d_Line2d(from, along, first, last) {}
+
+  gp_Pnt2d Value(const double x) const override {
+    if (++m_asked >= 1000) {
+      throw Standard_Failure("the boundary was sampled 1000 times");
+    }
+    return Adaptor2d_Line2d::Value(x);
+  }
+
+  int asked() const { return m_asked; }
+
+private:
+  mutable int m_asked = 0;
+};
+
+// The boundaries of a surface: one line.
+class OneBoundary final : public Adaptor3d_TopolTool {
+public:
+  explicit OneBoundary(const occ::handle<CountedLine>& line) : m_line(line) {}
+
+  void Init() override { m_more = true; }
+  bool More() override { return m_more; }
+  void Next() override { m_more = false; }
+  occ::handle<Adaptor2d_Curve2d> Value() override { return m_line; }
+
+private:
+  occ::handle<CountedLine> m_line;
+  bool m_more = false;
+};
+
+// A sphere's pole on a boundary of no length, on one a last digit long (its
+// quarter is rounded away) and on a whole one: found, 2 from the plane.
+void test_singular_boundary_scanned_in_five_samples() {
+  const occ::handle<GeomAdaptor_Surface> sphere =
+      new GeomAdaptor_Surface(new Geom_SphericalSurface(gp_Ax3(), 5.0));
+  const occ::handle<GeomAdaptor_Surface> plane =
+      new GeomAdaptor_Surface(new Geom_Plane(gp_Pnt(0.0, 0.0, 7.0), gp::DZ()));
+  for (const double last : {1.0, std::nextafter(1.0, 2.0), 2.0}) {
+    const occ::handle<CountedLine> pole =
+        new CountedLine(gp_Pnt2d(0.0, 0.5 * kPi), gp_Dir2d(1.0, 0.0), 1.0, last);
+    const occ::handle<OneBoundary> boundary = new OneBoundary(pole);
+    double distance = 0.0;
+    bool singular = false;
+    try {
+      OCC_CATCH_SIGNALS
+      singular = IntPatch_Intersection::CheckSingularPoints(sphere, boundary, plane, distance);
+    } catch (const Standard_Failure& failure) {
+      std::fprintf(stderr, "the pole's boundary, %g long: %s\n", last - 1.0, failure.what());
+    }
+    CHECK(singular);
+    CHECK(pole->asked() == 5);
+    if (singular) {
+      CHECK_NEAR(distance, 2.0);
+    }
+  }
+}
+
 MITCAD_PORT_TEST("3818", test_strips_removal_stopped_by_a_break);
+MITCAD_PORT_TEST("3818", test_singular_boundary_scanned_in_five_samples);
 
 } // namespace

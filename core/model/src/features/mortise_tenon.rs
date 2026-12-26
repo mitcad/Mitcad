@@ -65,8 +65,8 @@ use super::bearing_sizes::short_number;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
+    RecomputeRole, References, is_false,
 };
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{
@@ -378,6 +378,24 @@ impl FeatureInfo for MortiseTenonDef {
         // The pieces of a mortise body that the mortise splits.
         true
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body, self.mortise_body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn role(&self) -> RecomputeRole {
+        // Between parts placed in other components it changes their bodies
+        // (mitcad#2825).
+        if self.reaches_other_components() {
+            RecomputeRole::Barrier
+        } else {
+            RecomputeRole::Ahead
+        }
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for MortiseTenonDef {
@@ -560,8 +578,34 @@ pub(super) fn through_length<K: Kernel>(
     from: [f64; 3],
     z: [f64; 3],
 ) -> Result<Option<f64>, crate::kernel::KernelError> {
+    Ok(ways_out(kernel, body, from, z)?.last().copied())
+}
+
+/// The distances from `from` along `z` at which a line leaves the body's
+/// material, in order.
+pub(super) fn ways_out<K: Kernel>(
+    kernel: &K,
+    body: &K::Shape,
+    from: [f64; 3],
+    z: [f64; 3],
+) -> Result<Vec<f64>, crate::kernel::KernelError> {
+    Ok(ways_through(kernel, body, from, z)?
+        .into_iter()
+        .filter(|(length, enters)| !enters && *length > SLACK)
+        .map(|(length, _)| length)
+        .collect())
+}
+
+/// The distances from `from` along `z` at which a line crosses the body's
+/// faces, in order, and whether it enters the material there.
+pub(super) fn ways_through<K: Kernel>(
+    kernel: &K,
+    body: &K::Shape,
+    from: [f64; 3],
+    z: [f64; 3],
+) -> Result<Vec<(f64, bool)>, crate::kernel::KernelError> {
     let Some(bounds) = kernel.bounding_box(body)? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     let reach = bounds
         .corners()
@@ -570,11 +614,9 @@ pub(super) fn through_length<K: Kernel>(
         + 1.0;
     let crossings = kernel.segment_crossings(body, from, add(from, scale(z, reach)))?;
     Ok(crossings
-        .iter()
-        .rev()
-        .find(|(_, enters)| !enters)
-        .map(|(t, _)| t * reach)
-        .filter(|length| *length > SLACK))
+        .into_iter()
+        .map(|(t, enters)| (t * reach, enters))
+        .collect())
 }
 
 /// The end face in the tenon's axes: x along the width, y along the

@@ -44,6 +44,7 @@
 #include "canonical.hpp"
 #include "face_join.hpp"
 #include "history.hpp"
+#include "mirrored_side.hpp"
 #include "profile_fill.hpp"
 #include "sweep.hpp"
 #include "union_groups.hpp"
@@ -207,8 +208,10 @@ std::vector<detail::SweepFace> profile_faces(const ExtrudeFeatureSpec& spec, con
 // (mitcad#2118): the object lies wholly behind the start along the
 // direction and ahead of it the other way, as a face on the far side of a
 // wall from the face the sketch lies on (whose normal points out of the
-// material) does. A start on a plane not parallel to the sketch or on a
-// curved face keeps its direction.
+// material) does. The target's offset has no say in it: one longer than the
+// way back to the object would put the object ahead and send the extrusion
+// away from it (mitcad#6978). A start on a plane not parallel to the sketch
+// or on a curved face keeps its direction.
 bool turns_to_target(const ExtrudeFeatureSpec& spec) {
   if (spec.side2 || !spec.side1.target) {
     return false;
@@ -234,9 +237,11 @@ bool turns_to_target(const ExtrudeFeatureSpec& spec) {
   if (start.IsVoid()) {
     return false;
   }
-  const Target& target = *spec.side1.target;
-  return detail::lies_behind(target, spec.direction, start) &&
-         !detail::lies_behind(target, spec.direction.Reversed(), start);
+  // The object where it lies itself.
+  Target object = *spec.side1.target;
+  object.offset = 0.0;
+  return detail::lies_behind(object, spec.direction, start) &&
+         !detail::lies_behind(object, spec.direction.Reversed(), start);
 }
 
 // A tapered side along a direction off the face's normal (mitcad#539): the
@@ -270,32 +275,7 @@ ShapePtr oblique_taper(const detail::SweepFace& face, double distance, double ta
   } else {
     upright = detail::tapered(*straight, neutral, normal, std::atan(std::tan(taper) / c), caps);
   }
-  // x -> x + ((x - o) . n) (along / c - n), o on the profile's plane.
-  const gp_XYZ shift = along.XYZ() / c - normal.XYZ();
-  const gp_XYZ n = normal.XYZ();
-  gp_GTrsf shear;
-  shear.SetVectorialPart(gp_Mat(1.0 + shift.X() * n.X(), shift.X() * n.Y(), shift.X() * n.Z(),
-                                shift.Y() * n.X(), 1.0 + shift.Y() * n.Y(), shift.Y() * n.Z(),
-                                shift.Z() * n.X(), shift.Z() * n.Y(), 1.0 + shift.Z() * n.Z()));
-  shear.SetTranslationPart(shift * -neutral.Location().XYZ().Dot(n));
-  BRepBuilderAPI_GTransform operation(upright->occt(), shear, true);
-  if (!operation.IsDone()) {
-    throw std::runtime_error("the taper could not be turned along the extrusion direction");
-  }
-  detail::FaceNamer namer(operation.Shape());
-  for (int i = 0; i < upright->face_count(); ++i) {
-    const TopoDS_Shape image = operation.ModifiedShape(upright->face(i));
-    for (const std::string& name : upright->face_names(i)) {
-      namer.add(image, name);
-    }
-  }
-  detail::require_valid(namer.result(), "the tapered extrusion");
-  const ShapePtr sheared = namer.shape();
-  // (The shear makes every face a B-spline; its planes and cones back.)
-  if (ShapePtr analytic = detail::canonical_dressup(*upright, *sheared)) {
-    return analytic;
-  }
-  return sheared;
+  return detail::sheared_along(*upright, neutral.Location(), normal, along);
 }
 
 // One side swept from a face on a start plane parallel to the sketch.
@@ -663,6 +643,36 @@ std::vector<std::vector<std::size_t>> extrude_part_groups(const std::vector<Shap
 
 namespace detail {
 
+ShapePtr sheared_along(const Shape& upright, const gp_Pnt& origin, const gp_Dir& normal, const gp_Dir& along) {
+  const double c = normal.Dot(along);
+  // x -> x + ((x - o) . n) (along / c - n), o on the profile's plane.
+  const gp_XYZ shift = along.XYZ() / c - normal.XYZ();
+  const gp_XYZ n = normal.XYZ();
+  gp_GTrsf shear;
+  shear.SetVectorialPart(gp_Mat(1.0 + shift.X() * n.X(), shift.X() * n.Y(), shift.X() * n.Z(),
+                                shift.Y() * n.X(), 1.0 + shift.Y() * n.Y(), shift.Y() * n.Z(),
+                                shift.Z() * n.X(), shift.Z() * n.Y(), 1.0 + shift.Z() * n.Z()));
+  shear.SetTranslationPart(shift * -origin.XYZ().Dot(n));
+  BRepBuilderAPI_GTransform operation(upright.occt(), shear, true);
+  if (!operation.IsDone()) {
+    throw std::runtime_error("the taper could not be turned along the extrusion direction");
+  }
+  FaceNamer namer(operation.Shape());
+  for (int i = 0; i < upright.face_count(); ++i) {
+    const TopoDS_Shape image = operation.ModifiedShape(upright.face(i));
+    for (const std::string& name : upright.face_names(i)) {
+      namer.add(image, name);
+    }
+  }
+  require_valid(namer.result(), "the tapered extrusion");
+  const ShapePtr sheared = namer.shape();
+  // (The shear makes every face a B-spline; its planes and cones back.)
+  if (ShapePtr analytic = canonical_dressup(upright, *sheared)) {
+    return analytic;
+  }
+  return sheared;
+}
+
 bool leans(double taper, const WallTapers* walls) {
   if (!walls) {
     return taper != 0.0;
@@ -739,7 +749,57 @@ ShapePtr past_other_end(const Shape& solid, const gp_Pln& start, const gp_Dir& a
 
 } // namespace detail
 
-ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
+namespace {
+
+// The extrusion with its mirrored side two (ExtrudeSide::mirrored,
+// mitcad#6958) resolved: directed towards side one's target, both sides by
+// their distance to a parallel plane, or side two up to a slanting plane's
+// mirror image. Up to any other target side two stays mirrored, for
+// extrude_sides to mirror the solids of side one.
+ExtrudeFeatureSpec with_mirrored_side(const ExtrudeFeatureSpec& spec) {
+  if (!spec.side1.target) {
+    throw std::invalid_argument("only a side up to an object is repeated on the other side");
+  }
+  if (spec.start && detail::is_curved_face(*spec.start)) {
+    throw std::invalid_argument("a symmetric extrusion up to an object cannot start from a curved face");
+  }
+  const gp_Dir normal = spec.frame.normal();
+  Bnd_Box profile;
+  for (const detail::SweepFace& face : profile_faces(spec, spec.side1, false)) {
+    profile.Add(detail::bounds_of(face.face));
+  }
+  if (profile.IsVoid()) {
+    return spec;
+  }
+  gp_Pln start(spec.frame.origin.Translated(gp_Vec(normal) * spec.start_offset), normal);
+  if (spec.start) {
+    start = detail::target_plane(*spec.start, normal);
+  }
+  if (start.Axis().Direction().IsParallel(normal, 1.0e-9)) {
+    // The profile where it starts: moved along the sketch normal, also
+    // when the extrusion goes along a direction of its own.
+    gp_Trsf to_start;
+    to_start.SetTranslation(gp_Vec(normal) *
+                            gp_Vec(spec.frame.origin, start.Location()).Dot(gp_Vec(normal)));
+    profile = profile.Transformed(to_start);
+  }
+  const detail::MirroredEnd end = detail::mirrored_end(*spec.side1.target, start, spec.direction, profile);
+  ExtrudeFeatureSpec resolved = spec;
+  resolved.direction = end.along;
+  if (end.distance) {
+    resolved.side1.target.reset();
+    resolved.side1.distance = *end.distance;
+    resolved.side2->distance = *end.distance;
+    resolved.side2->mirrored = false;
+  } else if (end.target) {
+    resolved.side2->target = end.target;
+    resolved.side2->mirrored = false;
+  }
+  return resolved;
+}
+
+// extrude_feature, a mirrored side two resolved.
+ShapePtr extrude_sides(const ExtrudeFeatureSpec& spec) {
   if (spec.regions.empty() && spec.chains.empty()) {
     throw std::invalid_argument("no profiles to extrude");
   }
@@ -750,12 +810,15 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
     throw std::invalid_argument("each chain of curves needs its key");
   }
   const bool two = spec.side2.has_value();
+  const bool mirrored = two && spec.side2->mirrored;
   check_side(spec.side1, two);
   // The side of two that ends on the other side's side (a negative
   // distance, mitcad#765): 0 or 1, -1 for none.
   int short_side = -1;
   if (two) {
-    check_side(*spec.side2, two);
+    if (!mirrored) {
+      check_side(*spec.side2, two);
+    }
     if (spec.side1.thin.has_value() != spec.side2->thin.has_value()) {
       throw std::invalid_argument("both sides of a thin extrusion need a wall");
     }
@@ -870,6 +933,9 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
       // The plane the sides start from.
       const gp_Pln start_plane =
           oblique ? *oblique : gp_Pln(spec.frame.origin.Translated(gp_Vec(normal) * offset), normal);
+      // The names of each part's far cap on side one and at the same place
+      // on a mirrored side two (mitcad#6958).
+      std::vector<std::pair<NameList, NameList>> far_caps;
       for (int k = 0; k < (two ? 2 : 1); ++k) {
         // A side ending on the other side's side has no solid of its own:
         // it cuts the other side's off where it ends (mitcad#765).
@@ -878,10 +944,20 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
         }
         const ExtrudeSide& side = k == 0 ? spec.side1 : *spec.side2;
         const gp_Dir along = k == 0 ? direction : direction.Reversed();
+        if (k == 1 && mirrored) {
+          for (std::size_t i = 0; i < far_caps.size(); ++i) {
+            parts.push_back(detail::mirrored_side(*parts[i], start_plane, direction, far_caps[i].first,
+                                                  far_caps[i].second));
+          }
+          continue;
+        }
         // Touching profiles taper as one.
         for (const detail::SweepFace& face : profile_faces(spec, side, taper)) {
           const NameList near = detail::cap_names(spec.feature, two ? "mid" : "start", face);
           const NameList far = detail::cap_names(spec.feature, k == 0 && two ? "start" : "end", face);
+          if (mirrored) {
+            far_caps.emplace_back(far, detail::cap_names(spec.feature, "end", face));
+          }
           if (curved) {
             // From the face, or from where the short side ends, its cap
             // there named as that side's far cap (mitcad#765).
@@ -918,6 +994,15 @@ ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
     // sides are thin or neither); touching_groups says why.
     return joined(parts, !taper && !spec.side1.thin.has_value(), trace ? &*trace : nullptr);
   });
+}
+
+} // namespace
+
+ShapePtr extrude_feature(const ExtrudeFeatureSpec& spec) {
+  if (spec.side2 && spec.side2->mirrored) {
+    return extrude_sides(detail::run("extrude", [&] { return with_mirrored_side(spec); }));
+  }
+  return extrude_sides(spec);
 }
 
 ShapePtr extrude(const ExtrudeSpec& spec) {

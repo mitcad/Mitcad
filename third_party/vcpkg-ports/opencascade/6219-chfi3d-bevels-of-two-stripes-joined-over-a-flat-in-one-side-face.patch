@@ -1,0 +1,129 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: the bevels of two edge chains on one side face joined
+over a notch between them that is shallower than the bevel (mitcad#6219).
+
+The case: a shaft of radius 15 whose end has a keyway 10 wide and 5 deep and
+a flat 1.5 deep, the arcs of the end's rim between them (two chains, 224.7
+and 44.7 degrees) chamfered with 2. On the end the bevel reaches radius 13,
+the flat lies at 13.5: the two bevels are one cone that goes on across the
+flat's end, takes that end's edge away and ends on the flat in a curve.
+"compute of chamfer failed" for every size from the flat's depth on.
+
+- ChFi3d_JoinAcrossNotches (0241) joined two stripes' ends over a notch
+  only where the notch parts the notched side into two faces of one
+  surface; one face was taken for the two ends of one stripe only (3470).
+  Here the flat and the keyway cut the shaft's side only part of its
+  length, so it stays one face, and each bevel ended at the flat by itself.
+  Two stripes on one notched face are now joined too, where the edges
+  their contacts end on and the spines' own edges are convex: a notch cut
+  into the face. Where a face stands on the side face between them (a bead
+  on a wall, mitcad#4475; ribs on a plate at a wall's foot, mitcad#4672) the
+  blends end at it, as before.
+- cutToSection, which cuts an end's contact on the common face back to the
+  end's section, took the section's parameter on a closed line in the
+  period round the contact's end. The contact of the shorter chain runs on
+  past the flat and round to the keyway, more than half a turn past the
+  section, and the parameter came out a turn too far (7.063 for 0.780): the
+  bevel's face had a boundary of more than a whole turn, an invalid solid.
+  A section inside the contact's own range is now taken there.
+- A blend just as deep as the notch meets the notch's edge with the common
+  face in one point, where the face over the notch would be pinched: two
+  stripes on one face are not joined then and the chamfer fails, as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6219.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 427620d5..01adef97 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -35452,6 +35452,16 @@ void ChFi3d_JoinAcrossNotches(
+     {
+       const double aRef = FI.Parameter(isFirst);
+       t                 = ElCLib::InPeriod(t, aRef - 0.5 * C->Period(), aRef + 0.5 * C->Period());
++      // (Where the contact ran on past the section by more than half a turn,
++      // as a short arc's on a shaft's end over the flat beside it and round
++      // to the keyway, that is a turn off: the section lies inside the
++      // contact's own range, mitcad#6219.)
++      const double aF = FI.FirstParameter(), aL = FI.LastParameter();
++      if (t < aF || t > aL)
++      {
++        const double tIn = ElCLib::InPeriod(t, aF, aF + C->Period());
++        t                = tIn > aF && tIn < aL ? tIn : t;
++      }
+     }
+     if (isFirst ? t >= FI.LastParameter() : t <= FI.FirstParameter())
+     {
+@@ -35639,11 +35649,37 @@ void ChFi3d_JoinAcrossNotches(
+             const TopoDS_Face         Nb   = TopoDS::Face(DStr.Shape(FdB->Index(onsB)));
+             TopoDS_Face               Bb;
+             // (One face notched for the two ends of one stripe: a loop of
+-            // edges round a face broken by the notch, mitcad#3470.)
+-            if ((Nb.IsSame(Na) && SB != SA) || !faceBeyond(CPb, Nb, Bb) || nbEndsAt(Va) != 1 || nbEndsAt(Vb) != 1)
++            // edges round a face broken by the notch, mitcad#3470; or for
++            // the ends of two: a loop broken at two places, as a shaft's
++            // end with a keyway and a flat, whose side stays one face,
++            // mitcad#6219.)
++            if (!faceBeyond(CPb, Nb, Bb) || nbEndsAt(Va) != 1 || nbEndsAt(Vb) != 1)
+             {
+               continue;
+             }
++            // (Two stripes on one face only where a notch cuts into that face
++            // and the blend takes material away: the spines' edges and the
++            // edges the contacts end on convex. Where a face stands on the
++            // side face between them, a bead on a wall or ribs on a plate at a
++            // wall's foot, the blends end at it, mitcad#6219.)
++            if (Nb.IsSame(Na) && SB != SA)
++            {
++              const auto aConvex = [&EFMap](const TopoDS_Edge& E) {
++                return EFMap.Contains(E) && EFMap(E).Extent() == 2
++                       && ChFi3d::DefineConnectType(E,
++                                                    TopoDS::Face(EFMap(E).First()),
++                                                    TopoDS::Face(EFMap(E).Last()),
++                                                    1.e-5,
++                                                    false)
++                            == ChFiDS_Convex;
++              };
++              if (!aConvex(TopoDS::Edge(CPa.Arc())) || !aConvex(TopoDS::Edge(CPb.Arc()))
++                  || !aConvex(spA->Edges(aFirst ? 1 : spA->NbEdges()))
++                  || !aConvex(spB->Edges(bFirst ? 1 : spB->NbEdges())))
++              {
++                continue;
++              }
++            }
+             {
+               // The notched faces: two faces of one surface.
+               GeomAPI_ProjectPointOnSurf aPa(CPa.Point(), BRep_Tool::Surface(Nb));
+@@ -35862,6 +35898,31 @@ void ChFi3d_JoinAcrossNotches(
+               }
+               aPieces.Clear();
+             }
++            // (Two stripes on one notched face, mitcad#6219: a blend just as
++            // deep as the notch meets the notch's edge with the common face
++            // in one point, where the piece over the notch has no width and
++            // its face would be pinched, an invalid solid. Not joined.)
++            if (SB != SA && Nb.IsSame(Na))
++            {
++              bool aPinched = false;
++              for (int i = 1; i <= aPieces.Length() && !aPinched; i++)
++              {
++                const ChFiDS_FaceInterference& FC = aPieces.Value(i)->Interference(ons);
++                const ChFiDS_FaceInterference& FO = aPieces.Value(i)->Interference(opp);
++                const occ::handle<Geom_Curve>& CC = DStr.Curve(FC.LineIndex()).Curve();
++                const occ::handle<Geom_Curve>& CO = DStr.Curve(FO.LineIndex()).Curve();
++                for (int k = 0; k <= 200 && !aPinched; k++)
++                {
++                  const gp_Pnt P = CC->Value(FC.FirstParameter() + (FC.LastParameter() - FC.FirstParameter()) * k / 200.);
++                  GeomAPI_ProjectPointOnCurve aPr(P, CO);
++                  aPinched = aPr.NbPoints() > 0 && aPr.LowerDistance() <= 10. * tol3d;
++                }
++              }
++              if (aPinched)
++              {
++                aPieces.Clear();
++              }
++            }
+             if (aPieces.IsEmpty())
+             {
+               restore();

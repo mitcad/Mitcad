@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model/src/document.rs
+# check-all sources: app/files app/MainWindow.cpp app/MainWindow.hpp core/model/src/file core/model-leaves/src/file core/model/src/document.rs
 # check-all sources: core/model-api/src/lib.rs tools/cli
 # A design a newer MitCad wrote (mitcad#1132): its top-level fields this
 # MitCad does not know (here `future_notes` and `next_future_note`) are ignored.

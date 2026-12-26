@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/report core/ffi/src/f3d_import.rs core/ffi/src/f3d_references.rs core/ffi/src/rvt_import.rs
+# check-all sources: app/files app/report core/ffi-imports/src/f3d_import.rs core/ffi-imports/src/f3d_references.rs core/ffi-imports/src/rvt_import.rs
 # check-all sources: core/import-replay core/f3d-design core/rvt core/model-base/src/reader_guard.rs core/tests
 # The listings before an import run in the import process, not in the
 # application (mitcad#922):

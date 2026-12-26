@@ -268,16 +268,16 @@ pub fn largest(
                 continue;
             }
             let nodes = grid.cell_nodes(grid.cell_coords(cell));
+            // The six sums side by side (mitcad#6549).
             let mut s = [0.0; 6];
-            for (row, value) in s.iter_mut().enumerate() {
-                let mut sum = 0.0;
-                for (a, &n) in nodes.iter().enumerate() {
-                    for c in 0..3 {
-                        sum += stress[row][3 * a + c] * u[3 * n + c];
+            for (a, &n) in nodes.iter().enumerate() {
+                for (c, value) in u[3 * n..3 * n + 3].iter().enumerate() {
+                    for (sum, row) in s.iter_mut().zip(stress) {
+                        *sum += row[3 * a + c] * value;
                     }
                 }
-                *value = youngs * sum;
             }
+            let s = s.map(|sum| youngs * sum);
             let relaxed = physical[cell].clamp(1e-9, 1.0).powf(STRESS_EXPONENT);
             max = max.max(relaxed * von_mises(&s).0);
         }

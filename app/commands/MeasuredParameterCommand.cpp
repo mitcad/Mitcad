@@ -211,7 +211,7 @@ CommandDef measuredParameterCommand() {
     state.setText(kParameter, parameter);
     state.setChoice(kValue, str(feature, "value"));
     state.setText(kAlong, str(feature, "along"));
-    // The feature's component, and where it is seen first: the stored
+    // The feature's component, and where it is seen: the stored
     // paths lead from there (mitcad#4787).
     QString owner = cmd::activeComponentUid(context);
     QString at;
@@ -223,7 +223,7 @@ CommandDef measuredParameterCommand() {
                     .value(QStringLiteral("component"))
                     .toString(QStringLiteral("C0"));
       }
-      at = cmd::firstOccurrencePath(cmd::componentsOf(context), owner);
+      at = cmd::seenOccurrencePath(cmd::componentsOf(context), owner);
     } catch (const std::exception&) {
       at.clear(); // the paths shown as stored
     }

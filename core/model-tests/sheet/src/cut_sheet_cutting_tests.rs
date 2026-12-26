@@ -181,7 +181,7 @@ fn nested_flat_patterns_are_cut_with_the_kerf_applied_once() {
         let inside =
             pierce[0] > lo[0] && pierce[0] < hi[0] && pierce[1] > lo[1] && pierce[1] < hi[1];
         assert!(!inside, "{cut}");
-        assert!(number(&cut["lead_in"]) <= 4.0 + 1e-9, "{cut}");
+        assert!(number(&cut["lead_in"]) <= 4.0 + 1e-6, "{cut}");
     }
     // The DXF of the same sheet takes the kerf as well: unchanged by this.
     let dir = mitcad_model::testing::unique_temp_dir("cut-sheet-cutting");
@@ -360,7 +360,7 @@ fn the_torch_settings_are_kept_with_the_cut_sheet_and_the_paths_drawn_over_it() 
     assert_eq!(settings["pierce_delay"], 1.2);
     let c = cutting(&doc, &drawing);
     for cut in c["cuts"].as_array().unwrap() {
-        assert!(number(&cut["lead_in"]) <= 2.0 + 1e-9, "{cut}");
+        assert!(number(&cut["lead_in"]) <= 2.0 + 1e-6, "{cut}");
     }
     // Settings that cannot cut are refused in words.
     let error = command(

@@ -8,14 +8,19 @@
 #include <QRegularExpression>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
+
 namespace mitcad::cam {
 namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam", text); }
 
-// A length in mm as the tooltip shows it: at most 3 decimals, no trailing
-// zeros.
-QString mm(double value) {
+// A length as the tooltip shows it: in mm at most 3 decimals, no trailing
+// zeros; in another unit as the fields show it.
+QString spacingText(double value, const QString& unit) {
+  if (!millimetreUnit(unit)) {
+    return fieldLengthInUnit(value, unit);
+  }
   QString text = QString::number(value, 'f', 3);
   while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
     text.chop(1);
@@ -105,7 +110,7 @@ QString patternDirectionWords(const QJsonArray& direction) {
       .arg(QString::number(direction.at(0).toDouble()), QString::number(direction.at(1).toDouble()));
 }
 
-QString patternWords(const QJsonObject& pattern) {
+QString patternWords(const QJsonObject& pattern, const QString& unit) {
   const QJsonObject kind = pattern.value(QStringLiteral("kind")).toObject();
   const bool grid = kind.value(QStringLiteral("type")).toString() == QStringLiteral("grid");
   const QJsonArray first = kind.contains(QStringLiteral("direction")) ? kind.value(QStringLiteral("direction")).toArray()
@@ -121,14 +126,15 @@ QString patternWords(const QJsonObject& pattern) {
     words = tr("%1 × %2 copies").arg(count).arg(count2);
     if (spacings.size() == 2) {
       words += QStringLiteral(", ") + tr("%1 along %2 and %3 along %4")
-                                          .arg(mm(spacings.at(0).toDouble()), patternDirectionWords(first),
-                                               mm(spacings.at(1).toDouble()), patternDirectionWords(second));
+                                          .arg(spacingText(spacings.at(0).toDouble(), unit), patternDirectionWords(first),
+                                               spacingText(spacings.at(1).toDouble(), unit),
+                                               patternDirectionWords(second));
     }
   } else {
     words = count == 1 ? tr("1 copy") : tr("%1 copies").arg(count);
     if (spacings.size() == 1) {
       words += QStringLiteral(", ") +
-               tr("%1 apart along %2").arg(mm(spacings.at(0).toDouble()), patternDirectionWords(first));
+               tr("%1 apart along %2").arg(spacingText(spacings.at(0).toDouble(), unit), patternDirectionWords(first));
     }
   }
   const QString order = pattern.value(QStringLiteral("order")).toString();

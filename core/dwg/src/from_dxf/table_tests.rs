@@ -10,11 +10,18 @@
 use mitcad_dxf::Pair;
 
 use super::*;
-// The tables' layouts: written too, though left out of a file
-// ([`refused`]).
-use super::write_refused_too as write;
 use crate::sample2d::{self, handles};
 use crate::to_dxf::convert;
+
+/// The tables' layouts: written too, though left out of a file
+/// ([`refused`]), and no other unchecked layout.
+fn write(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
+    let beyond = Beyond {
+        tables: true,
+        ..Beyond::default()
+    };
+    write_beyond(pairs, options, beyond)
+}
 
 fn options(v: Version, kept: Version) -> Options {
     Options {
@@ -545,10 +552,7 @@ fn a_plain_table_comes_back() {
         if refused("ACAD_TABLE", v) {
             keep("table-none", v, &none.bytes);
         }
-        let plain = with_cells(&first.pairs, |n, cell| {
-            cell.retain(|p| !matches!(p.code, 1 | 2 | 91 | 178 | 170 | 344));
-            cell.push(pair(1, ["A1", "B1", "A2", "B2"][n]));
-        });
+        let plain = plain_with(&first.pairs, &[]);
         let written = write(&plain, &options(v, v)).unwrap();
         keep("table-plain", v, &written.bytes);
         let back = convert(&written.bytes).unwrap();
@@ -557,6 +561,165 @@ fn a_plain_table_comes_back() {
         let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
         assert_eq!(values(table, 1), ["A1", "B1", "A2", "B2"], "{v}");
         assert!(values(table, 344).is_empty(), "{v}");
+    }
+}
+
+/// The test drawing with a table of plain texts, its second cell with
+/// these groups too.
+fn plain_with(first: &[Pair], groups: &[Pair]) -> Vec<Pair> {
+    with_cells(first, |n, cell| {
+        cell.retain(|p| !matches!(p.code, 1 | 2 | 91 | 178 | 170 | 344));
+        cell.push(pair(1, ["A1", "B1", "A2", "B2"][n]));
+        if n == 1 {
+            cell.extend(groups.iter().map(copy));
+        }
+    })
+}
+
+/// A cell's overrides of its style in parts, a file each (mitcad#6522): of
+/// them the sample drawings' tables hold an alignment's only, so that the
+/// others' layouts are the specification's, unchecked in R2007 too. Each
+/// comes back alone, and is kept for a strict reader as
+/// `4877/layout-table-overrides-<part>-<version>`; the whole table's
+/// overrides, which R2010 has no place for, as `-whole-`.
+#[test]
+fn each_part_of_the_overrides_comes_back_alone() {
+    let all = cell_override_groups();
+    let borders = [69, 279, 289, 65, 275, 285, 66, 276, 286, 68, 278, 288];
+    let parts: [(&str, &str, &[i32]); 4] = [
+        ("alignment", "1", &[170]),
+        ("fill", "6", &[283, 63]),
+        ("text", "56", &[64, 140, 7]),
+        ("borders", "262080", &borders),
+    ];
+    for v in VERSIONS
+        .into_iter()
+        .filter(|v| super::table::written_in(*v))
+    {
+        let first = convert(&sample2d::drawing(v)).unwrap();
+        for (part, flags, codes) in parts {
+            let what = format!("{v} {part}");
+            let mut groups = vec![pair(91, flags), pair(178, "0")];
+            groups.extend(all.iter().filter(|p| codes.contains(&p.code)).map(copy));
+            let changed = plain_with(&first.pairs, &groups);
+            let written = write(&changed, &options(v, v)).unwrap();
+            keep(&format!("table-overrides-{part}"), v, &written.bytes);
+            let back = convert(&written.bytes).unwrap();
+            assert_eq!(back.failed, 0, "{what}: {:?}", back.warnings);
+            assert_eq!(back.kept_raw.get("ACAD_TABLE"), None, "{what}");
+            let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
+            let c = cells(table);
+            assert_eq!(values(&c[1], 91), [flags], "{what}");
+            for code in [170, 283, 63, 64, 140, 7].into_iter().chain(borders) {
+                let want: Vec<&str> = if codes.contains(&code) {
+                    values(&all, code)
+                } else {
+                    Vec::new()
+                };
+                assert_eq!(values(&c[1], code), want, "{what}: {code}");
+            }
+        }
+        if v >= Version::R2010 {
+            continue;
+        }
+        let changed = with_record(&plain_with(&first.pairs, &[]), handles::TABLE, |g| {
+            let at = g.iter().position(|p| p.code == 93).expect("its 93");
+            replace(g, at..at + 1, table_override_groups());
+        });
+        let written = write(&changed, &options(v, v)).unwrap();
+        keep("table-overrides-whole", v, &written.bytes);
+        let back = convert(&written.bytes).unwrap();
+        assert_eq!(back.failed, 0, "{v}: {:?}", back.warnings);
+        let (_, table) = by_handle(&back.pairs, handles::TABLE).unwrap();
+        assert_eq!(values(head_of(table), 93), ["8388605"], "{v}");
+        assert!(cells(table).iter().all(|c| values(c, 91).is_empty()), "{v}");
+    }
+}
+
+/// Every object of a file as stored (its bytes from its type on), by its
+/// handle.
+fn stored_objects(file: &[u8]) -> Vec<(u64, Vec<u8>)> {
+    let (v, sections) = crate::container::read(file).unwrap();
+    let classes = crate::classes::read(&sections.classes, v, sections.maintenance).unwrap();
+    crate::objmap::read(&sections.handles)
+        .unwrap()
+        .into_iter()
+        .map(|(h, at)| {
+            let o = crate::to_dxf::frame::read(&sections.objects, at as usize, v, &classes);
+            (h, o.unwrap().raw.to_vec())
+        })
+        .collect()
+}
+
+/// A table's record in the two places where the specification's text and
+/// the writer differ (mitcad#6522), kept for a strict reader, for
+/// information, beside the file that has it as the writer writes it: in
+/// R2004 a cell's alignment override as a raw short
+/// (`4877/specified-alignment-R2004` beside
+/// `layout-table-overrides-alignment-R2004`), and from R2010 on the table
+/// without its block reference's part (`specified-no-reference-<version>`
+/// beside `layout-table-plain-<version>`). The files differ in the table's
+/// record only, so which of the two opens tells which layout is right.
+#[test]
+fn a_table_as_the_specification_s_text_has_it_differs_in_its_record_only() {
+    let alignment = [pair(91, "1"), pair(178, "0"), pair(170, "4")];
+    let nothing: &[Pair] = &[];
+    for v in VERSIONS
+        .into_iter()
+        .filter(|v| super::table::written_in(*v) && refused("ACAD_TABLE", *v))
+    {
+        let early = v < Version::R2010;
+        let (name, groups) = if early {
+            ("specified-alignment", &alignment[..])
+        } else {
+            ("specified-no-reference", nothing)
+        };
+        let first = convert(&sample2d::drawing(v)).unwrap();
+        let pairs = plain_with(&first.pairs, groups);
+        let ours = write(&pairs, &options(v, v)).unwrap();
+        let beyond = Beyond {
+            tables: true,
+            raw_alignment: early,
+            no_reference: !early,
+            ..Beyond::default()
+        };
+        let theirs = write_beyond(&pairs, &options(v, v), beyond).unwrap();
+        super::probe_file_tests::keep(name, v, &theirs.bytes);
+        let (a, b) = (stored_objects(&ours.bytes), stored_objects(&theirs.bytes));
+        let handles_of = |list: &[(u64, Vec<u8>)]| list.iter().map(|o| o.0).collect::<Vec<_>>();
+        assert_eq!(handles_of(&a), handles_of(&b), "{v}");
+        let differ: Vec<u64> = a
+            .iter()
+            .zip(&b)
+            .filter(|(x, y)| x != y)
+            .map(|(x, _)| x.0)
+            .collect();
+        assert_eq!(differ, [handles::TABLE], "{v}");
+    }
+}
+
+/// A file kept for a table's layout has no other unchecked kind
+/// (mitcad#6522): the test drawing's multileader is left out of it where
+/// [`refused`] leaves it out, and what is kept as stored is there as
+/// stored. The table is the one kind it has beyond a drawing's file, with
+/// its cell's field and that field's child, which go with a table left out
+/// (mitcad#6524).
+#[test]
+fn a_table_s_probe_has_no_other_unchecked_kind() {
+    for v in VERSIONS
+        .into_iter()
+        .filter(|v| super::table::written_in(*v))
+    {
+        let first = convert(&sample2d::drawing(v)).unwrap();
+        let mut own = super::write(&first.pairs, &options(v, v)).unwrap().left_out;
+        own.remove("ACAD_TABLE");
+        // The drawing has fields from R2007 on.
+        let without = refused("ACAD_TABLE", v) && v >= Version::R2007;
+        assert_eq!(own.remove("FIELD"), without.then_some(2), "{v}");
+        let written = write(&first.pairs, &options(v, v)).unwrap();
+        assert_eq!(written.left_out, own, "{v}");
+        let left = refused("MULTILEADER", v) || !mleader::written_in(v);
+        assert_eq!(own.contains_key("MULTILEADER"), left, "{v}");
     }
 }
 
@@ -623,13 +786,17 @@ fn typed_value(data_type: i32) -> Vec<Pair> {
 /// A field's value of each data type the sample drawings' fields do not
 /// hold (a 2D point, a 3D point, a buffer, a result buffer, a general
 /// value) is written from R2004 and read back with its data; written
-/// again, the same. Kept for a strict reader as
-/// `4877/layout-field-<type>-<version>`.
+/// again, the same. It is the value of the text's field, which every
+/// version has: the table's fields go with a table left out
+/// (mitcad#6524), the only ones that do. Kept for a strict reader as
+/// `4877/layout-field-<type>-<version>`, the file a drawing gives: its
+/// table is in it in R2007 only, so that a refusal is about the field
+/// (mitcad#6522).
 #[test]
 fn field_values_of_every_type_come_back() {
     let first = convert(&sample2d::drawing(Version::R2007)).unwrap();
     for data_type in [16, 32, 128, 256, 512] {
-        let changed = with_record(&first.pairs, handles::CELL_FIELD_VALUE, |g| {
+        let changed = with_record(&first.pairs, handles::TEXT_FIELD_VALUE, |g| {
             let at = g
                 .iter()
                 .position(|p| p.code == 7 && p.value == "ACFD_FIELD_VALUE")
@@ -643,9 +810,10 @@ fn field_values_of_every_type_come_back() {
         });
         for v in VERSIONS.into_iter().filter(|v| *v >= Version::R2004) {
             let what = format!("{v} {data_type}");
-            let written = write(&changed, &options(v, Version::R2007)).unwrap();
+            let written = super::write(&changed, &options(v, Version::R2007)).unwrap();
             keep(&format!("field-{data_type}"), v, &written.bytes);
-            assert_eq!(written.left_out.get("FIELD"), None, "{what}");
+            let the_table_s = refused("ACAD_TABLE", v).then_some(&2);
+            assert_eq!(written.left_out.get("FIELD"), the_table_s, "{what}");
             let back = convert(&written.bytes).unwrap();
             assert_eq!(back.failed, 0, "{what}: {:?}", back.warnings);
             assert_eq!(
@@ -654,7 +822,7 @@ fn field_values_of_every_type_come_back() {
                 "{what}: {:?}",
                 back.warnings
             );
-            let (_, field) = by_handle(&back.pairs, handles::CELL_FIELD_VALUE).unwrap();
+            let (_, field) = by_handle(&back.pairs, handles::TEXT_FIELD_VALUE).unwrap();
             assert!(
                 values(field, 90).contains(&data_type.to_string().as_str()),
                 "{what}"
@@ -664,7 +832,7 @@ fn field_values_of_every_type_come_back() {
                 128 | 256 => assert_eq!(values(field, 310), vec!["01020304"], "{what}"),
                 _ => assert!(values(field, 1).contains(&"General"), "{what}"),
             }
-            let again = write(&back.pairs, &options(v, v)).unwrap();
+            let again = super::write(&back.pairs, &options(v, v)).unwrap();
             let again = convert(&again.bytes).unwrap();
             same_records(&back.pairs, &again.pairs, &["FIELD"], &what);
         }

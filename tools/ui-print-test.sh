@@ -49,7 +49,7 @@
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-print-test.sh
 # check-all sources: core/3mf core/zip tools/cli
-# check-all sources: core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: app/MainWindow.cpp app/MainWindowContextMenu.cpp core/model/src/document/print_bed.rs
 
 source "$(dirname "$0")/ui-test-lib.sh"

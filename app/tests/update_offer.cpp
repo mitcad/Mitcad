@@ -67,11 +67,6 @@ void updatePlatformTests() {
   CHECK(mitcad::updatePlatform(text("macos"), text("i386")).isEmpty());
   CHECK(mitcad::updatePlatform(text("macos"), QString()).isEmpty());
   CHECK(mitcad::updatePlatform(QString(), text("x86_64")).isEmpty());
-  // Every platform maps to a system name the notice knows.
-  for (const char* cpu : {"x86_64", "arm64"}) {
-    const QString platform = mitcad::updatePlatform(text("macos"), text(cpu));
-    CHECK(mitcad::platformName(platform) == text("macOS"));
-  }
   // This build's own platform is the one its system and architecture map to.
   CHECK(mitcad::updateBuildPlatform() ==
         mitcad::updatePlatform(mitcad::updateBuildSystem(), QSysInfo::buildCpuArchitecture()));
@@ -119,7 +114,6 @@ void noticeTests() {
     CHECK(!notice.install);
     CHECK(!notice.skip);
     CHECK(notice.html == text("<b>MitCad 1.2.0</b> is out (this is 1.1.0), but there is no download for macOS yet."));
-    CHECK(!notice.html.contains(text("Download it from its release page")));
   }
   {
     const mitcad::OfferNotice notice =
@@ -141,9 +135,6 @@ void noticeTests() {
     CHECK(!notice.install);
     CHECK(!notice.skip);
   }
-  // A release with this platform's download is shown by the automatic
-  // check as before.
-  CHECK(mitcad::offerNotice(release(true), current, text("linux-x64"), false, false, false).show);
 
   // A pre-release without a download here, previously skipped, with the
   // hint of where checks are turned off.

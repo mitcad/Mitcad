@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
-# check-all sources: core/model/src/sheet core/model/src/document/flat_patterns.rs core/model-api/src/lib.rs
+# check-all sources: core/model/src/sheet core/model-leaves/src/sheet core/model/src/document/flat_patterns.rs core/model-api/src/lib.rs
 # check-all sources: tools/ui-scripts/sheet-corner-edit.mitcad-ui tools/ui-scripts/sheet-corner-edit.json tools/cli
 # A saved Corner Round beside a bend edited from the timeline (mitcad#1766)
 # through the real UI, the shared input script

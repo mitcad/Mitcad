@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -1352,6 +1353,15 @@ std::invalid_argument meeting_refusal(const WallMeeting& meeting, const std::vec
 // largest of m . x over its material): exact for straight and circular
 // sides, over the poles of the exact B-spline form (which hold the curve)
 // for other curves. A region on its own was checked by the validity check.
+//
+// The support function sees a region's convex hull only, and a plate with
+// slots or tongues reaches round its neighbours: in a box's blank with its
+// flaps folded one by one, the base's hull held every bend beside a flap not
+// folded yet and every tab through a slot of the base, so the check ran at
+// nearly every Fold (mitcad#6782). Two regions their hulls do not keep apart
+// are therefore compared in convex pieces (convex_pieces, pieces_apart):
+// where a plane keeps every piece of the one from every piece of the other,
+// the regions cannot meet either.
 
 // The largest of A cos a + B sin a for a in [lo, hi].
 double turn_max(double a_coefficient, double b_coefficient, double lo, double hi) {
@@ -1401,14 +1411,39 @@ struct RegionHull {
   std::vector<ChartEdge> edges;
   // A bend's chart box: u along the turn (at the neutral radius), y along the axis.
   double u0 = 0, u1 = 0, y0 = 0, y1 = 0;
-  // Unit normals of the planes that may separate it from another region.
+  // Unit normals of the planes that may separate it from another region,
+  // each once (Directions).
   std::vector<gp_Vec> directions;
 };
 
-// The largest of w . p over a region's outline in its chart.
-double chart_support(const RegionHull& hull, const gp_Vec2d& w) {
+// Plane normals, each kept once whichever way it points: a plane is tried
+// both ways. A plate with slots has dozens of sides and three or four
+// directions among them (mitcad#6782). Normals that differ by less than
+// 1e-12 are one; leaving a plane out only ever leaves a pair to the check.
+class Directions {
+public:
+  void add(const gp_Vec& direction) {
+    std::array<long long, 3> key{std::llround(direction.X() * 1.0e12), std::llround(direction.Y() * 1.0e12),
+                                 std::llround(direction.Z() * 1.0e12)};
+    const auto leading = std::find_if(key.begin(), key.end(), [](long long k) { return k != 0; });
+    if (leading == key.end()) return;
+    if (*leading < 0) for (long long& k : key) k = -k;
+    if (m_seen.insert(key).second) m_list.push_back(direction);
+  }
+  void add(const std::vector<gp_Vec>& directions) {
+    for (const gp_Vec& direction : directions) add(direction);
+  }
+  const std::vector<gp_Vec>& list() const { return m_list; }
+
+private:
+  std::set<std::array<long long, 3>> m_seen;
+  std::vector<gp_Vec> m_list;
+};
+
+// The largest of w . p over outline sides in their chart.
+double chart_support(const std::vector<ChartEdge>& edges, const gp_Vec2d& w) {
   double best = -std::numeric_limits<double>::infinity();
-  for (const auto& edge : hull.edges) best = std::max(best, edge_support(edge, w));
+  for (const auto& edge : edges) best = std::max(best, edge_support(edge, w));
   return best;
 }
 
@@ -1449,26 +1484,66 @@ double bend_edge_max(const ChartEdge& edge, double along, double a, double b, do
   return best;
 }
 
-// The largest of m . x over a region's material. A bend's: for a fixed u
-// the material's slice is linear in y and the radius, so the most is on the
-// outline, at the inside or the outside radius.
-double support(const RegionHull& hull, const gp_Vec& m) {
-  const auto& patch = *hull.embedding->patch;
-  const double thickness = hull.embedding->thickness;
+// The largest of m . x over the material whose outline in the chart of
+// `embedding` is `edges` (a region's, or a piece's of it). A bend's: for a
+// fixed u the material's slice is linear in y and the radius, so the most is
+// on the outline, at the inside or the outside radius.
+double support(const Embedding& embedding, const std::vector<ChartEdge>& edges, const gp_Vec& m) {
+  const auto& patch = *embedding.patch;
+  const double thickness = embedding.thickness;
   if (const auto* plane = std::get_if<PlaneEmbedding>(&patch.embedding)) {
     const Frame& f = plane->front_frame;
     const gp_Vec2d w(m.Dot(gp_Vec(f.x_axis)), m.Dot(gp_Vec(f.y_axis)));
     const double across = thickness * parity(plane->front_to_back_sign) * m.Dot(gp_Vec(f.normal()));
-    return m.Dot(gp_Vec(f.origin.XYZ())) + chart_support(hull, w) + std::max(0.0, across);
+    return m.Dot(gp_Vec(f.origin.XYZ())) + chart_support(edges, w) + std::max(0.0, across);
   }
   const auto& c = std::get<CylinderEmbedding>(patch.embedding);
   const double along = m.Dot(gp_Vec(c.axis));
   const double a = m.Dot(gp_Vec(c.radial_start)), b = m.Dot(gp_Vec(c.angular_direction));
   double best = -std::numeric_limits<double>::infinity();
   for (const double d : {c.inside_radius, c.inside_radius + thickness}) {
-    for (const auto& edge : hull.edges) best = std::max(best, bend_edge_max(edge, along, a, b, c.neutral_radius, d));
+    for (const auto& edge : edges) best = std::max(best, bend_edge_max(edge, along, a, b, c.neutral_radius, d));
   }
   return m.Dot(gp_Vec(c.centre.XYZ())) + best;
+}
+
+// The largest of m . x over a region's material.
+double support(const RegionHull& hull, const gp_Vec& m) { return support(*hull.embedding, hull.edges, m); }
+
+// The support a boundary curve is on, without its trimming.
+occ::handle<Geom2d_Curve> basis_of(const detail::Curve2& curve) {
+  if (const auto trimmed = occ::handle<Geom2d_TrimmedCurve>::DownCast(curve.curve)) return trimmed->BasisCurve();
+  return curve.curve;
+}
+
+// The stretch [lo, hi] of a boundary curve that is no straight line, as
+// something that holds it: a circle's arc exactly, another curve by the
+// poles of its exact B-spline form.
+ChartEdge curved_side(const detail::Curve2& curve, double lo, double hi) {
+  ChartEdge side;
+  if (const auto circle = occ::handle<Geom2d_Circle>::DownCast(basis_of(curve)); !circle.IsNull()) {
+    const gp_Circ2d c = circle->Circ2d();
+    side.circular = true;
+    side.centre = c.Location();
+    side.x = gp_Vec2d(c.XAxis().Direction());
+    side.y = gp_Vec2d(c.YAxis().Direction());
+    side.radius = c.Radius();
+    side.lo = lo;
+    side.hi = hi;
+    return side;
+  }
+  const auto spline = bounded_spline(curve, {lo, hi});
+  for (int i = 1; i <= spline->NbPoles(); ++i) {
+    if (spline->Weight(i) <= 0) throw std::invalid_argument("sheet curve has a weight that is not positive");
+    side.points.push_back(spline->Pole(i));
+  }
+  return side;
+}
+
+// The chart box of a side: u from, u to, y from, y to.
+std::array<double, 4> box_of(const ChartEdge& side) {
+  return {-edge_support(side, gp_Vec2d(-1, 0)), edge_support(side, gp_Vec2d(1, 0)),
+          -edge_support(side, gp_Vec2d(0, -1)), edge_support(side, gp_Vec2d(0, 1))};
 }
 
 RegionHull region_hull(const MaterialRegion& region, const Embedding& embedding) {
@@ -1483,75 +1558,42 @@ RegionHull region_hull(const MaterialRegion& region, const Embedding& embedding)
     const auto curve = detail::make_sheet_curve(edge.curve);
     const double lo = std::min(curve.native_range.first, curve.native_range.last);
     const double hi = std::max(curve.native_range.first, curve.native_range.last);
-    occ::handle<Geom2d_Curve> basis = curve.curve;
-    if (const auto trimmed = occ::handle<Geom2d_TrimmedCurve>::DownCast(basis)) basis = trimmed->BasisCurve();
     ChartEdge side;
-    if (!occ::handle<Geom2d_Line>::DownCast(basis).IsNull()) {
+    if (!occ::handle<Geom2d_Line>::DownCast(basis_of(curve)).IsNull()) {
       const gp_Pnt2d a = curve.curve->Value(lo), b = curve.curve->Value(hi);
       side.line = true;
       side.points = {a, b};
       const gp_Vec2d along(a, b);
       if (along.Magnitude() > Precision::Confusion()) normals.push_back(gp_Vec2d(along.Y(), -along.X()).Normalized());
-    } else if (const auto circle = occ::handle<Geom2d_Circle>::DownCast(basis); !circle.IsNull()) {
-      const gp_Circ2d c = circle->Circ2d();
-      side.circular = true;
-      side.centre = c.Location();
-      side.x = gp_Vec2d(c.XAxis().Direction());
-      side.y = gp_Vec2d(c.YAxis().Direction());
-      side.radius = c.Radius();
-      side.lo = lo;
-      side.hi = hi;
     } else {
-      const auto spline = bounded_spline(curve, {lo, hi});
-      for (int i = 1; i <= spline->NbPoles(); ++i) {
-        if (spline->Weight(i) <= 0) throw std::invalid_argument("sheet curve has a weight that is not positive");
-        side.points.push_back(spline->Pole(i));
-      }
-    }
-    if (bend && !side.line) {
-      for (int k = 0; k < kBendSidePieces; ++k) {
-        const double from = lo + (hi - lo) * k / kBendSidePieces;
-        const double to = lo + (hi - lo) * (k + 1) / kBendSidePieces;
-        ChartEdge piece;
-        if (side.circular) {
-          piece.circular = true;
-          piece.centre = side.centre;
-          piece.x = side.x;
-          piece.y = side.y;
-          piece.radius = side.radius;
-          piece.lo = from;
-          piece.hi = to;
-        } else {
-          const auto spline = bounded_spline(curve, {from, to});
-          for (int i = 1; i <= spline->NbPoles(); ++i) {
-            if (spline->Weight(i) <= 0) throw std::invalid_argument("sheet curve has a weight that is not positive");
-            piece.points.push_back(spline->Pole(i));
-          }
-        }
-        side.boxes.push_back({-edge_support(piece, gp_Vec2d(-1, 0)), edge_support(piece, gp_Vec2d(1, 0)),
-                              -edge_support(piece, gp_Vec2d(0, -1)), edge_support(piece, gp_Vec2d(0, 1))});
+      side = curved_side(curve, lo, hi);
+      for (int k = 0; bend && k < kBendSidePieces; ++k) {
+        side.boxes.push_back(box_of(curved_side(curve, lo + (hi - lo) * k / kBendSidePieces,
+                                                lo + (hi - lo) * (k + 1) / kBendSidePieces)));
       }
     }
     hull.edges.push_back(std::move(side));
   }
   const auto& patch = *embedding.patch;
+  Directions directions;
   if (const auto* plane = std::get_if<PlaneEmbedding>(&patch.embedding)) {
     const Frame& f = plane->front_frame;
-    hull.directions.push_back(gp_Vec(f.normal()));
-    for (const auto& n : normals) hull.directions.push_back(n.X() * gp_Vec(f.x_axis) + n.Y() * gp_Vec(f.y_axis));
+    directions.add(gp_Vec(f.normal()));
+    for (const auto& n : normals) directions.add(n.X() * gp_Vec(f.x_axis) + n.Y() * gp_Vec(f.y_axis));
   } else {
     const auto& c = std::get<CylinderEmbedding>(patch.embedding);
-    hull.u0 = -chart_support(hull, gp_Vec2d(-1, 0));
-    hull.u1 = chart_support(hull, gp_Vec2d(1, 0));
-    hull.y0 = -chart_support(hull, gp_Vec2d(0, -1));
-    hull.y1 = chart_support(hull, gp_Vec2d(0, 1));
-    hull.directions.push_back(gp_Vec(c.axis));
+    hull.u0 = -chart_support(hull.edges, gp_Vec2d(-1, 0));
+    hull.u1 = chart_support(hull.edges, gp_Vec2d(1, 0));
+    hull.y0 = -chart_support(hull.edges, gp_Vec2d(0, -1));
+    hull.y1 = chart_support(hull.edges, gp_Vec2d(0, 1));
+    directions.add(gp_Vec(c.axis));
     for (const double u : {hull.u0, hull.u1}) {
       const double a = u / c.neutral_radius;
-      hull.directions.push_back(-std::sin(a) * gp_Vec(c.radial_start) + std::cos(a) * gp_Vec(c.angular_direction));
+      directions.add(-std::sin(a) * gp_Vec(c.radial_start) + std::cos(a) * gp_Vec(c.angular_direction));
     }
   }
-  for (const gp_Vec axis : {gp_Vec(1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, 0, 1)}) hull.directions.push_back(axis);
+  for (const gp_Vec axis : {gp_Vec(1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, 0, 1)}) directions.add(axis);
+  hull.directions = directions.list();
   return hull;
 }
 
@@ -1583,6 +1625,260 @@ bool kept_apart(const RegionHull& a, const RegionHull& b, const std::vector<gp_V
   return apart(shell);
 }
 
+// A region's material held by convex pieces (mitcad#6782): each piece the
+// sides of its outline in the chart, as support() reads them, and the unit
+// normals of the planes tried first between it and another piece.
+struct ConvexPiece {
+  std::vector<ChartEdge> edges;
+  std::vector<gp_Vec> directions;
+};
+
+// How many pieces a curved side is cut in for the convex pieces: each is a
+// piece of its own, held by what holds its stretch of the curve, beside the
+// pieces of the outline drawn with its chords.
+constexpr int kCurvedSideChords = 8;
+
+// The most outline points a region is cut into convex pieces with. The holes
+// are left out (filled: more material, so nothing is missed) where they take
+// it past that, as a vent pattern's do.
+constexpr std::size_t kMostPiecePoints = 600;
+
+// The most pairs of pieces compared one by one, once the pieces the whole
+// other region is kept apart from are gone; more are left to the check.
+constexpr std::size_t kMostPiecePairs = 1024;
+
+// How far the outline's points may be moved onto a common level, and how far
+// a side may cross another, for the pieces.
+constexpr double kPieceSlack = 1.0e-9;
+
+// How far a side of an outline may end from where the next one starts.
+constexpr double kPieceGap = 2.5e-8;
+
+// How much further apart than two regions their pieces are kept, for what
+// the pieces of both may fall short of their material by.
+constexpr double kPieceMargin = 2 * (kPieceGap + 2 * kPieceSlack);
+
+// The outline of `region` with its curved sides as chords, cut at the level
+// of each of its points along its longest straight side (a bend's: along the
+// turn) into trapezoids, one going on over the levels for as long as it lies
+// between the same two sides; and the stretches of its curved sides, each a
+// piece of its own. Together they hold the region's material: a point
+// between a curve and its chord is in what holds that stretch. Empty for an
+// outline this cannot read (an open gap, sides that cross, too many points):
+// the region's hull is all there is to go by then.
+std::vector<ConvexPiece> convex_pieces(const MaterialRegion& region, const Embedding& embedding) {
+  const auto& patch = *embedding.patch;
+  const auto* plane = std::get_if<PlaneEmbedding>(&patch.embedding);
+  const auto* bend = std::get_if<CylinderEmbedding>(&patch.embedding);
+  if (!plane && !bend) return {};
+  std::vector<std::vector<gp_Pnt2d>> loops;
+  // The curved sides' stretches, each with its chord.
+  using Stretch = std::pair<ChartEdge, gp_Vec2d>;
+  std::vector<Stretch> curved;
+  gp_Vec2d along(1, 0);
+  double longest = 0;
+  std::size_t points = 0;
+  for (std::size_t l = 0; l < region.loops.size(); ++l) {
+    std::vector<gp_Pnt2d> loop;
+    std::vector<Stretch> stretches;
+    gp_Pnt2d first, previous;
+    for (const auto& edge : region.loops[l].edges) {
+      const auto curve = detail::make_sheet_curve(edge.curve);
+      const double from = curve.native_range.first, to = curve.native_range.last;
+      const gp_Pnt2d start = curve.curve->Value(from), end = curve.curve->Value(to);
+      if (loop.empty()) first = start;
+      else if (previous.Distance(start) > kPieceGap) return {};
+      previous = end;
+      loop.push_back(start);
+      if (!occ::handle<Geom2d_Line>::DownCast(basis_of(curve)).IsNull()) {
+        const double length = start.Distance(end);
+        if (plane && length > longest) {
+          longest = length;
+          along = gp_Vec2d(start, end) / length;
+        }
+        continue;
+      }
+      for (int k = 0; k < kCurvedSideChords; ++k) {
+        const double a = from + (to - from) * k / kCurvedSideChords;
+        const double b = from + (to - from) * (k + 1) / kCurvedSideChords;
+        if (k > 0) loop.push_back(curve.curve->Value(a));
+        ChartEdge stretch = curved_side(curve, std::min(a, b), std::max(a, b));
+        if (bend) stretch.boxes.push_back(box_of(stretch));
+        stretches.emplace_back(std::move(stretch), gp_Vec2d(curve.curve->Value(a), curve.curve->Value(b)));
+      }
+    }
+    if (loop.empty() || previous.Distance(first) > kPieceGap) return {};
+    if (points + loop.size() > kMostPiecePoints) {
+      if (l == 0) return {};
+      continue;
+    }
+    points += loop.size();
+    loops.push_back(std::move(loop));
+    curved.insert(curved.end(), std::make_move_iterator(stretches.begin()), std::make_move_iterator(stretches.end()));
+  }
+  // Coordinates along and across the levels: (x, y) of a point p is
+  // (p . along, p . across).
+  const gp_Vec2d across(-along.Y(), along.X());
+  std::vector<double> levels;
+  for (const auto& loop : loops) for (const auto& p : loop) levels.push_back(gp_Vec2d(p.XY()).Dot(across));
+  std::sort(levels.begin(), levels.end());
+  std::size_t kept = 0;
+  for (const double level : levels) {
+    if (kept == 0 || level - levels[kept - 1] > kPieceSlack) levels[kept++] = level;
+  }
+  levels.resize(kept);
+  // The level at or next below a height, the slack given.
+  const auto level_of = [&](double y) {
+    return static_cast<std::size_t>(std::upper_bound(levels.begin(), levels.end(), y) - levels.begin()) - 1;
+  };
+  struct Slope {
+    std::size_t low, high;
+    double x_low, x_high;
+  };
+  std::vector<Slope> slopes;
+  for (const auto& loop : loops) for (std::size_t i = 0; i < loop.size(); ++i) {
+    const gp_Vec2d p(loop[i].XY()), q(loop[(i + 1) % loop.size()].XY());
+    const std::size_t a = level_of(p.Dot(across)), b = level_of(q.Dot(across));
+    if (a < b) slopes.push_back({a, b, p.Dot(along), q.Dot(along)});
+    else if (b < a) slopes.push_back({b, a, q.Dot(along), p.Dot(along)});
+  }
+  const auto at = [&](std::size_t slope, std::size_t level) {
+    const Slope& s = slopes[slope];
+    if (level == s.low) return s.x_low;
+    if (level == s.high) return s.x_high;
+    return s.x_low + (s.x_high - s.x_low) * (levels[level] - levels[s.low]) / (levels[s.high] - levels[s.low]);
+  };
+  // The planes tried for every piece: a plate's own three, a bend's axis and
+  // its two end planes, and the world's.
+  Directions common;
+  const auto in_space = [&](const gp_Vec2d& n) {
+    return n.X() * gp_Vec(plane->front_frame.x_axis) + n.Y() * gp_Vec(plane->front_frame.y_axis);
+  };
+  if (plane) {
+    common.add(gp_Vec(plane->front_frame.normal()));
+    common.add(in_space(across));
+    common.add(in_space(along));
+  } else {
+    common.add(gp_Vec(bend->axis));
+    for (const double a : {0.0, bend->angle_extent}) {
+      common.add(-std::sin(a) * gp_Vec(bend->radial_start) + std::cos(a) * gp_Vec(bend->angular_direction));
+    }
+  }
+  for (const gp_Vec axis : {gp_Vec(1, 0, 0), gp_Vec(0, 1, 0), gp_Vec(0, 0, 1)}) common.add(axis);
+  // The plane through a straight run of a plate's outline (a bend's sides
+  // lie in none).
+  const auto add_side = [&](Directions& directions, const gp_Vec2d& run) {
+    if (plane && run.Magnitude() > Precision::Confusion()) {
+      directions.add(in_space(gp_Vec2d(run.Y(), -run.X()).Normalized()));
+    }
+  };
+  std::vector<ConvexPiece> pieces;
+  const auto add = [&](std::size_t left, std::size_t right, std::size_t from, std::size_t to) {
+    const auto corner = [&](std::size_t slope, std::size_t level) {
+      const gp_Vec2d p = at(slope, level) * along + levels[level] * across;
+      return gp_Pnt2d(p.X(), p.Y());
+    };
+    const std::array<gp_Pnt2d, 4> corners{corner(left, from), corner(right, from), corner(right, to), corner(left, to)};
+    ConvexPiece piece;
+    Directions directions = common;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      const gp_Pnt2d &a = corners[i], &b = corners[(i + 1) % corners.size()];
+      ChartEdge side;
+      side.line = true;
+      side.points = {a, b};
+      piece.edges.push_back(std::move(side));
+      add_side(directions, gp_Vec2d(a, b));
+    }
+    piece.directions = directions.list();
+    pieces.push_back(std::move(piece));
+  };
+  // The trapezoids being drawn, by their two sides, with the level each
+  // starts at.
+  std::map<std::pair<std::size_t, std::size_t>, std::size_t> drawn;
+  for (std::size_t k = 0; k + 1 < levels.size(); ++k) {
+    std::vector<std::size_t> crossing;
+    for (std::size_t i = 0; i < slopes.size(); ++i) {
+      if (slopes[i].low <= k && slopes[i].high > k) crossing.push_back(i);
+    }
+    std::sort(crossing.begin(), crossing.end(), [&](std::size_t a, std::size_t b) {
+      const double xa = at(a, k) + at(a, k + 1), xb = at(b, k) + at(b, k + 1);
+      return xa != xb ? xa < xb : a < b;
+    });
+    if (crossing.size() % 2 != 0) return {};
+    std::map<std::pair<std::size_t, std::size_t>, std::size_t> now;
+    for (std::size_t i = 0; i < crossing.size(); ++i) {
+      if (i > 0 && (at(crossing[i - 1], k) > at(crossing[i], k) + kPieceSlack ||
+                    at(crossing[i - 1], k + 1) > at(crossing[i], k + 1) + kPieceSlack)) {
+        return {};
+      }
+      if (i % 2 == 0) continue;
+      const std::pair<std::size_t, std::size_t> sides{crossing[i - 1], crossing[i]};
+      const auto before = drawn.find(sides);
+      now.emplace(sides, before == drawn.end() ? k : before->second);
+    }
+    for (const auto& [sides, from] : drawn) {
+      if (now.count(sides) == 0) add(sides.first, sides.second, from, k);
+    }
+    drawn = std::move(now);
+  }
+  for (const auto& [sides, from] : drawn) add(sides.first, sides.second, from, levels.size() - 1);
+  for (const auto& [stretch, chord] : curved) {
+    Directions directions = common;
+    add_side(directions, chord);
+    pieces.push_back({{stretch}, directions.list()});
+  }
+  return pieces;
+}
+
+// Whether planes keep every piece of the one region from every piece of the
+// other, at least `gap` apart (a negative gap: overlapping at most by its
+// size): `a` and `b` are the regions' hulls, `in_a` and `in_b` their convex
+// pieces. The pieces kept apart from the whole other region go first, so
+// that only those beside each other (a slot's rim and the tab through it)
+// are compared one by one, by their own planes and those halfway between
+// one of each. False where a pair is left, or an outline has no pieces.
+bool pieces_apart(const RegionHull& a, const std::vector<ConvexPiece>& in_a, const RegionHull& b,
+                  const std::vector<ConvexPiece>& in_b, double gap) {
+  if (in_a.empty() || in_b.empty()) return false;
+  const auto separates = [&](const std::vector<ChartEdge>& first, const std::vector<ChartEdge>& second,
+                             const gp_Vec& direction) {
+    for (const gp_Vec m : {direction, direction.Reversed()}) {
+      if (support(*a.embedding, first, m) + support(*b.embedding, second, m.Reversed()) <= -gap) return true;
+    }
+    return false;
+  };
+  std::vector<const ConvexPiece*> left_a, left_b;
+  for (const auto& piece : in_a) {
+    const auto apart = [&](const gp_Vec& direction) { return separates(piece.edges, b.edges, direction); };
+    if (std::none_of(piece.directions.begin(), piece.directions.end(), apart)) left_a.push_back(&piece);
+  }
+  if (left_a.empty()) return true;
+  for (const auto& piece : in_b) {
+    const auto apart = [&](const gp_Vec& direction) { return separates(a.edges, piece.edges, direction); };
+    if (std::none_of(piece.directions.begin(), piece.directions.end(), apart)) left_b.push_back(&piece);
+  }
+  if (left_b.empty()) return true;
+  if (left_a.size() * left_b.size() > kMostPiecePairs) return false;
+  for (const ConvexPiece* first : left_a) for (const ConvexPiece* second : left_b) {
+    throw_if_cancelled();
+    const auto apart = [&](const gp_Vec& direction) { return separates(first->edges, second->edges, direction); };
+    if (std::any_of(first->directions.begin(), first->directions.end(), apart) ||
+        std::any_of(second->directions.begin(), second->directions.end(), apart)) {
+      continue;
+    }
+    bool halfway = false;
+    for (const auto& one : first->directions) {
+      for (const auto& other : second->directions) {
+        for (const gp_Vec between : {one + other, one - other}) {
+          halfway = halfway || (between.Magnitude() > 1.0e-9 && apart(between.Normalized()));
+        }
+      }
+    }
+    if (!halfway) return false;
+  }
+  return true;
+}
+
 // Whether a port joins two domains.
 bool joined_domains(const SheetChartShapeSpec& spec, const SheetDomainRef& a, const SheetDomainRef& b) {
   const auto key_a = domain_key(a), key_b = domain_key(b);
@@ -1605,20 +1901,29 @@ bool joined_domains(const SheetChartShapeSpec& spec, const SheetDomainRef& a, co
 //
 // Only these regions' faces can meet a face of another region: each other
 // region's material is on its own side of a plane from each region of the
-// shell (mitcad#2536). A folded box's tab through a slot of its base
-// leaves the tab and the base here, and its other walls out.
+// shell (mitcad#2536), or each of its convex pieces from each of the other
+// region's (mitcad#6782). A folded box's tab clear of the slot of its base
+// it goes through leaves none here; one that meets the base leaves the two.
 std::vector<std::size_t> unshown_regions(const SheetChartShapeSpec& spec, const std::vector<Embedding>& embeddings,
                                          const std::vector<RegionMembership>& membership,
                                          const std::vector<std::size_t>& member_patch,
                                          const std::vector<std::size_t>& members, std::string& unshown) {
   try {
     std::vector<RegionHull> hulls;
-    std::vector<gp_Vec> shell;
-    for (const std::size_t m : members) {
-      hulls.push_back(region_hull(spec.patches.at(member_patch[m]).regions.at(membership[m].region),
-                                  embeddings[member_patch[m]]));
-      shell.insert(shell.end(), hulls.back().directions.begin(), hulls.back().directions.end());
+    Directions shell;
+    const auto region_of = [&](std::size_t i) -> const MaterialRegion& {
+      return spec.patches.at(member_patch[members[i]]).regions.at(membership[members[i]].region);
+    };
+    for (std::size_t i = 0; i < members.size(); ++i) {
+      hulls.push_back(region_hull(region_of(i), embeddings[member_patch[members[i]]]));
+      shell.add(hulls.back().directions);
     }
+    // The regions' convex pieces, cut when a pair first asks for them.
+    std::vector<std::optional<std::vector<ConvexPiece>>> cut(hulls.size());
+    const auto pieces = [&](std::size_t i) -> const std::vector<ConvexPiece>& {
+      if (!cut[i]) cut[i] = convex_pieces(region_of(i), embeddings[member_patch[members[i]]]);
+      return *cut[i];
+    };
     std::vector<bool> suspect(hulls.size(), false);
     for (std::size_t i = 0; i < hulls.size(); ++i) {
       for (std::size_t j = i + 1; j < hulls.size(); ++j) {
@@ -1627,7 +1932,8 @@ std::vector<std::size_t> unshown_regions(const SheetChartShapeSpec& spec, const 
         const auto& first = membership[members[i]].domain;
         const auto& second = membership[members[j]].domain;
         const double gap = joined_domains(spec, first, second) ? -spec.tolerance : 4 * spec.tolerance;
-        if (!kept_apart(hulls[i], hulls[j], shell, gap)) {
+        if (!kept_apart(hulls[i], hulls[j], shell.list(), gap) &&
+            !pieces_apart(hulls[i], pieces(i), hulls[j], pieces(j), gap + kPieceMargin)) {
           if (unshown.empty()) unshown = domain_label(first) + " and " + domain_label(second);
           suspect[i] = suspect[j] = true;
         }
@@ -1639,6 +1945,7 @@ std::vector<std::size_t> unshown_regions(const SheetChartShapeSpec& spec, const 
     }
     return result;
   } catch (const std::exception& error) {
+    throw_if_cancelled();
     unshown = std::string("an outline not read: ") + error.what();
     return members;
   } catch (...) {
@@ -1908,8 +2215,9 @@ SheetChartGeometry construct(const SheetChartShapeSpec& spec, Pass pass) {
         // in a connected folded sheet. Check geometric self-interference as
         // well; where faces meet, walls that touch only along a line or at a
         // point are kept, the others refused naming both. Regions that
-        // planes keep apart pair by pair cannot meet: the check could find
-        // nothing then and is not run (mitcad#2444). Otherwise it looks at
+        // planes keep apart pair by pair, whole or in convex pieces, cannot
+        // meet: the check could find nothing then and is not run (mitcad#2444,
+        // mitcad#6782). Otherwise it looks at
         // the faces of the regions not kept apart only (mitcad#2536): a
         // face of any other region is kept apart from every region of the
         // shell, so it meets none, and walls that meet are two of those
@@ -1918,6 +2226,7 @@ SheetChartGeometry construct(const SheetChartShapeSpec& spec, Pass pass) {
           std::string unshown;
           const auto suspects = unshown_regions(spec, embeddings, membership, member_patch, group_members, unshown);
           timing.shell(suspects.size(), group_members.size(), unshown);
+          result.regions_checked += suspects.size();
           if (!suspects.empty()) {
             TopoDS_Shape checked = solid;
             if (suspects.size() < group_members.size()) {

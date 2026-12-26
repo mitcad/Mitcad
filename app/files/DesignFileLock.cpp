@@ -9,6 +9,7 @@
 
 #include "FileWorker.hpp"
 #include "LinkWatcher.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -54,7 +55,8 @@ void DesignFileLock::take(const QString& given, const QString& session, const QS
   m_asking = true;
   m_askAgain = false;
   qDebug().noquote() << QStringLiteral("Design lock: taking %1%2")
-                            .arg(QFileInfo(design).fileName(), takeOver ? QStringLiteral(" over") : QString());
+                            .arg(logname::file(QFileInfo(design).fileName()),
+                                 takeOver ? QStringLiteral(" over") : QString());
   FileWorker::locks().run(
       this,
       [design, mine = m_mine, takeOver, retryMs = retryMilliseconds()] {
@@ -84,7 +86,8 @@ void DesignFileLock::release() {
   const State before = std::exchange(m_state, State::None);
   // Failed too: the worker may have taken it on its last try.
   if (before == State::Ours || before == State::Taking || before == State::Failed) {
-    qDebug().noquote() << QStringLiteral("Design lock: releasing %1").arg(QFileInfo(m_design).fileName());
+    qDebug().noquote() << QStringLiteral("Design lock: releasing %1")
+                              .arg(logname::file(QFileInfo(m_design).fileName()));
     FileWorker::locks().run([design = m_design, session = m_mine.session] {
       releaseOwner(design, session);
       holdSession(session, false);
@@ -170,7 +173,7 @@ void DesignFileLock::answered(const OwnerAnswer& answer) {
     m_mine = answer.owner;
     m_wasOurs = true;
     if (before != State::Ours) {
-      qInfo().noquote() << QStringLiteral("Design lock taken: %1").arg(name);
+      qInfo().noquote() << QStringLiteral("Design lock taken: %1").arg(logname::file(name));
       enter(State::Ours);
       emit changed(before);
     }
@@ -189,7 +192,7 @@ void DesignFileLock::answered(const OwnerAnswer& answer) {
   }
   case OwnerAnswer::Kind::Free:
     if (before == State::Other) {
-      qInfo().noquote() << QStringLiteral("Design lock: nobody holds %1 now").arg(name);
+      qInfo().noquote() << QStringLiteral("Design lock: nobody holds %1 now").arg(logname::file(name));
       m_other = DesignOwner();
       enter(State::Free);
       emit changed(before);
@@ -202,12 +205,13 @@ void DesignFileLock::answered(const OwnerAnswer& answer) {
       // of it and still edits.
       m_other = answer.owner.isValid() ? answer.owner : m_before;
       m_takeOverFailed = true;
-      qInfo().noquote() << QStringLiteral("Design lock: %1 not taken over (%2)").arg(name, answer.error);
+      qInfo().noquote() << QStringLiteral("Design lock: %1 not taken over (%2)").arg(logname::file(name), answer.error);
       enter(State::Other);
       emit changed(before);
     } else if (before == State::Taking) {
       m_unread = answer.unread;
-      qInfo().noquote() << QStringLiteral("Design lock: %1 is edited without one (%2)").arg(name, answer.error);
+      qInfo().noquote() << QStringLiteral("Design lock: %1 is edited without one (%2)")
+                               .arg(logname::file(name), answer.error);
       enter(State::Failed);
       emit changed(before);
     } else {

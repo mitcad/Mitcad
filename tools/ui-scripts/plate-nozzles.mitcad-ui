@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# Nozzle assignments per plate (mitcad#6676), the shared input script of
+# tools/ui-plate-nozzles-test.sh (Linux), tools/ui-windows-plate-nozzles-test.ps1
+# and tools/ui-macos-plate-nozzles-test.sh, on plate-nozzles/design.json (Body1
+# and Body2, no plates) with project.3mf (plate-nozzles/project.json) beside it:
+#   1. Send to Slicer's Import from Slicer of the project, whose two plates
+#      assign nozzles differently: the plate is asked for, Right goes to this
+#      design's print;
+#   2. Plates, still without a plate: Settings names the nozzles, Plate
+#      Settings changes one, undo brings it back, Clear takes them away,
+#      undo again;
+#   3. two plates: the first takes the print's nozzles over, the second gets
+#      its own;
+#   4. Send to Slicer writes both plates (the wrappers read the 3MF).
+# The names with an ellipsis or a middle dot are matched with "." patterns.
+wait-idle
+key F6
+
+# 1. The import asks which plate's nozzles this design's print takes.
+mark
+command make.print3d
+wait-log 'Panel Send to Slicer action import\.0 at '
+click-logged 'Panel Send to Slicer action import\.0 at '
+focus-dialog '^Import from Slicer$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/project.3mf"
+sleep 300
+key Return
+wait-log '^Nozzle plates opened: 2 rows$'
+focus-dialog '^Nozzle Assignments$'
+qt-choice nozzlePlate_1 "This design's print"
+screenshot-dialog '${MITCAD_TEST_WORK}/plate-nozzles-import-${MITCAD_TEST_COLOR_SCHEME}.png'
+mark
+button '^OK$'
+wait-log "^Nozzle plates: Right on This design's print$"
+focus-main
+key Escape
+wait-log '^Command Send to Slicer cancelled'
+wait-idle
+model-command '{"cmd":"set_body_material","uid":"F1.b0","material":"fixture-red-pla"}'
+model-command '{"cmd":"set_body_material","uid":"F2.b0","material":"fixture-blue-pla"}'
+wait-idle
+
+# 2. The design's one print: changed, undone, cleared, undone.
+mark
+command make.plates
+wait-log '^Panel Plates.* note settings: Nozzle assignments: nozzles 1, 2 '
+wait-log '^Panel Plates.* action settings\.0 at '
+click-logged '^Panel Plates.* action settings\.0 at '
+focus-dialog "^This design's print .* Plate settings$"
+screenshot-dialog '${MITCAD_TEST_WORK}/plate-nozzles-print-${MITCAD_TEST_COLOR_SCHEME}.png'
+mark
+qt-choice nozzle_0 'Nozzle 2'
+wait-log '^Plate nozzles build = nozzle 2$'
+wait-log '^Panel Plates.* note settings: Nozzle assignments: nozzle 2 '
+button '^Close$'
+focus-main
+click-logged '^Panel Plates.* Close at '
+wait-idle
+command edit.undo
+wait-idle
+mark
+command make.plates
+wait-log '^Panel Plates.* note settings: Nozzle assignments: nozzles 1, 2 '
+wait-log '^Panel Plates.* action settings\.0 at '
+click-logged '^Panel Plates.* action settings\.0 at '
+focus-dialog "^This design's print .* Plate settings$"
+mark
+button '^Clear$' nozzlesClear
+wait-log '^Plate nozzles build = cleared$'
+wait-log "^Panel Plates.* note settings: As the design's "
+button '^Close$'
+focus-main
+click-logged '^Panel Plates.* Close at '
+wait-idle
+command edit.undo
+wait-idle
+
+# 3. Two plates, Body2 on the second with nozzles of its own.
+mark
+command make.plates
+wait-log '^Panel Plates.* note settings: Nozzle assignments: nozzles 1, 2 '
+wait-log '^Panel Plates.* action plate_actions\.0 at '
+click-logged '^Panel Plates.* action plate_actions\.0 at '
+wait-log 'Plates: Plate 1 chosen: nothing of its own; 2 pieces'
+wait-idle
+mark
+click-logged '^Panel Plates.* action plate_actions\.0 at '
+wait-log 'Plates: Plate 2 chosen: nothing of its own; 0 pieces'
+wait-log "^Panel Plates.* note settings: As the design's "
+wait-idle
+mark
+click-logged 'Browser Root/Bodies/Body2'
+wait-log 'Plates: Plate 2 chosen: Body2; 1 pieces'
+wait-idle
+click-logged '^Panel Plates.* action settings\.0 at '
+focus-dialog '^Plate 2 .* Plate settings$'
+mark
+qt-choice nozzle_0 'Nozzle 1'
+wait-log '^Plate nozzles plate2 = nozzle 1$'
+wait-idle
+mark
+qt-choice nozzleFlow_0 'High flow'
+wait-log '^Plate nozzles plate2 = nozzle 1$'
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/plate-nozzles-plate-${MITCAD_TEST_COLOR_SCHEME}.png'
+button '^Close$'
+focus-main
+click-logged '^Panel Plates.* Close at '
+wait-idle
+
+# 4. Both plates in one 3MF.
+mark
+command make.print3d
+wait-log 'Panel Send to Slicer input format at '
+expect-log '3D Print plates: 2'
+mark
+key Return
+wait-log '3D Print: plates one_file for bambu_studio: '
+wait-log 'Sent 2 plates to Fixture slicer'
+expect-never 'TestDriver: FAIL|Plate nozzles refused|Nozzle plates cancelled'

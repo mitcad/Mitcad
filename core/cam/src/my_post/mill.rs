@@ -13,9 +13,11 @@ use serde::{Deserialize, Serialize};
 
 use super::{check_line, check_lines, comment_text, placeholders, quote_escaped, strip_comments};
 use crate::CamError;
+use crate::gcode::{ToolWord, change_by_t_alone};
 use crate::machine::Machine;
 use crate::post::{
-    CommentStyle, CycleStyle, Job, NumberFormat, Output, PostProcessor, PostSettings, ToolChange,
+    CommentStyle, CycleStyle, Job, NumberFormat, Output, PostProcessor, PostSettings, Posted,
+    ToolChange, dialect,
 };
 use crate::program::{Coolant, Program, SpindleDirection};
 use crate::tool::Tool;
@@ -184,7 +186,7 @@ pub struct MillTemplate {
     /// (`G53 G0 Z0`). Empty (a copy saved before it, and the copies of the dialects
     /// that have none): up to the safe height in the work offset. A G53 move
     /// is also written before every later tool change and at the end, and
-    /// after such a change the tool moves across first (2026-12-13).
+    /// after such a change the tool moves across first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub first_retract: Vec<String>,
     // No first move up, and the first tool's clearance (mitcad#4319).
@@ -425,6 +427,48 @@ pub fn post_milling(
     post.validate().map_err(CamError::new)?;
     let settings = post.settings(settings);
     crate::post::post(program, &MillPost(post), &settings, machine)
+}
+
+/// [`post_milling`] with the lines of its moves and tool changes, as
+/// [`crate::post::post_with_lines`] gives them (for the checks that read
+/// the program back). `base` is the dialect the post was copied from
+/// ([`super::MyPost::base`]): what T alone does on its controller holds for
+/// the copy, whatever its lines say; for any other base, the post's own
+/// tool change says it.
+pub fn post_milling_with_lines(
+    program: &Program,
+    post: &MillTemplate,
+    base: &str,
+    settings: &PostSettings,
+    machine: Option<&Machine>,
+) -> Result<Posted, CamError> {
+    post.validate().map_err(CamError::new)?;
+    let settings = post.settings(settings);
+    let mut posted = crate::post::post_with_lines(program, &MillPost(post), &settings, machine)?;
+    if let Some(word) = dialect(base).map(|d| d.tool_word())
+        && word != ToolWord::Names
+    {
+        posted.tool_word = word;
+    }
+    Ok(posted)
+}
+
+/// A line of a post without its comments, a number in the place of each
+/// value in braces.
+fn with_numbers(line: &str) -> String {
+    let line = strip_comments(line);
+    let mut s = String::new();
+    let mut rest = line.as_str();
+    while let Some((before, (_, after))) = rest
+        .split_once('{')
+        .and_then(|(before, r)| Some((before, r.split_once('}')?)))
+    {
+        s.push_str(before);
+        s.push('1');
+        rest = after;
+    }
+    s.push_str(rest);
+    s
 }
 
 /// What a line may name in braces, as far as it is known where it is
@@ -684,6 +728,16 @@ impl PostProcessor for MillPost<'_> {
     fn helical_arcs(&self) -> bool {
         !self.0.flat_arcs
     }
+    /// A post whose tool change is a T word without M6 is for a controller
+    /// that changes the tool on it.
+    fn tool_word(&self) -> ToolWord {
+        let lines: Vec<String> = self.0.tool_change.iter().map(|l| with_numbers(l)).collect();
+        if change_by_t_alone(&lines) {
+            ToolWord::Changes
+        } else {
+            ToolWord::Names
+        }
+    }
     fn retract_before_first_tool(&self, out: &mut Output, safe_z: f64) {
         if self.0.first_retract_disabled {
             // Disabled (mitcad#4319): no move before the first change.
@@ -699,7 +753,7 @@ impl PostProcessor for MillPost<'_> {
     }
     /// A first move up in machine coordinates (G53, as the copies of
     /// LinuxCNC and Mach): written before every tool change and at the
-    /// end too, as the built-in posts do (2026-12-13); its own lines, so
+    /// end too, as the built-in posts do; its own lines, so
     /// the machine's tool change Z is the post's to write.
     fn rises_in_machine_coordinates(&self) -> bool {
         self.0

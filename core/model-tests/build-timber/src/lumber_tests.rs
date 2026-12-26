@@ -13,7 +13,7 @@ use mitcad_model_tests_support::test_library::{all_ok, command, design, part, pl
 const INCH: f64 = 25.4;
 
 fn near(value: &Value, wanted: f64) -> bool {
-    value.as_f64().is_some_and(|v| (v - wanted).abs() < 1e-9)
+    value.as_f64().is_some_and(|v| (v - wanted).abs() < 1e-6)
 }
 
 /// The timber rows of the design's cut list.

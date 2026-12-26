@@ -447,8 +447,12 @@ fn by_diameter_takes_the_pins_size_from_the_hole() {
     let mut b = bench("8");
     let by_diameter = b.mount(json!({"size": "by_diameter"}));
     let pin = b.place("6x20", by_diameter.clone());
+    let mut size = pin["mount"]["size"].clone();
+    // Which hole it was (mitcad#6920): the frame's.
+    assert_eq!(size["from"]["name"], "pin", "{pin}");
+    size.as_object_mut().unwrap().remove("from");
     assert_eq!(
-        pin["mount"]["size"],
+        size,
         json!({"by": "diameter", "hole": 8.0, "diameter": 8.0, "config": "8x20",
                "options": {"Size": "8"}}),
         "{pin}"

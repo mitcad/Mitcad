@@ -117,7 +117,18 @@ fn a_diameter_range_needs_no_pick_and_partial_holes_only_when_asked() {
     // The Ø8 is 6 deep (its drill point 1.5 below with the 5 mm drill):
     // Bottom -11 would drill it deeper; -7.5 is the drill's own point.
     let refusal = drilled(&doc)["error"].as_str().unwrap().to_owned();
-    assert!(refusal.contains("a hole 6 mm deep at X45 Y30"), "{refusal}");
+    // The person reads no coordinates; the hole is the refusal's place and
+    // its X and Y are in the detail for agents and the log (mitcad#6495).
+    let refusal = mitcad_model::notice::FeatureError::from_text(&refusal);
+    assert_eq!(
+        refusal.message,
+        "Hole Selection found a hole 6 mm deep: the drilling's Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom."
+    );
+    assert_eq!(
+        refusal.agent_text(),
+        "Hole Selection found a hole 6 mm deep at X45 Y30: the drilling's Bottom goes deeper. Tick Only Same Hole Depth, or set the Bottom."
+    );
+    assert_eq!(refusal.places.len(), 1, "{:?}", refusal.places);
     // Its fix (idea A1): the deepest Bottom the hole takes, -7.5.
     assert_eq!(drilled(&doc)["fix"], json!({"bottom": -7.5}));
     edit(&mut doc, json!({"depths": {"bottom": -7.5}}));

@@ -9,6 +9,7 @@
 @group(0) @binding(3) var<storage, read> walls: array<u32>;
 @group(0) @binding(4) var<storage, read_write> back: array<f32>;
 @group(0) @binding(5) var<storage, read_write> sums: array<vec4<f32>>;
+//@pushed
 
 // Where a third-order cumulant is large its rate goes to 1 (collide.rs).
 const LIMIT = 0.01;
@@ -56,6 +57,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     if (!ghost) {
         //@collide
+        //@kept
         if (level.average == 1u) {
             sums[cell] += vec4<f32>(drho, u, v, w);
         }

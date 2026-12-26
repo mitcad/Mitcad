@@ -243,6 +243,7 @@ pub(crate) fn spatial_relations(
         refs.iter().any(|r| match r {
             Ref::Point(p) => heights.contains_key(p),
             Ref::Curve(c) | Ref::Mid(c) => lifted_curve(*c),
+            Ref::Tip(h) => lifted_curve(h.curve),
         })
     };
     let mut out = Vec::new();

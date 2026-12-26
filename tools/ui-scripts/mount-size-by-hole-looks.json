@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/mount-size-by-hole-looks.mitcad-ui (mitcad#6920): a block 120 x 60 x 20 mm with three holes through it: F2 tapped M8, F3 plain of 6.6 mm and F4 plain of 3 mm."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-60, -30], "length": 120, "width": 60,
+    "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "placement": {"type": "face", "body": "F1.b0", "face": "F1:top",
+    "points": [[-40, 0, 20]]}, "diameter": 6.8, "extent": {"type": "through_all"},
+    "thread": {"designation": "M8x1.25"}}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 6.6, "height": 20,
+    "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [40, 0], "diameter": 3, "height": 20,
+    "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"bodies": 1}}
+]

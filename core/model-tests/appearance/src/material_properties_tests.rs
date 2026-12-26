@@ -364,8 +364,9 @@ fn a_dataset_material_is_chosen_and_saved_as_the_users_own() {
 }
 
 /// mitcad#1552: the dataset's woods and panels, read through the
-/// `material_dataset` query: 17 of the class Wood, each with its density
-/// and, for the solid woods, its Young's modulus (none for the panels);
+/// `material_dataset` query: 17 of the class Wood, in g/cm³ and MPa (each
+/// one's values are checked where the dataset is, in the model's
+/// `material_dataset`);
 /// `create_material` from `wood/walnut` makes a Wood material with its look
 /// and its source; a new Wood material starts with the class's look.
 #[test]
@@ -379,51 +380,22 @@ fn the_woods_and_panels_of_the_dataset_are_wood_materials() {
             {"name": "MitCad wood and panel materials", "license": "MIT"}
         ])
     );
-    // (id, kg/m³, GPa)
-    let expected: [(&str, f64, Option<f64>); 17] = [
-        // The panels' moduli are MitCad's own values from the makers'
-        // sheets (core/model/data/youngs_modulus.json).
-        ("panel/chipboard", 611.0, Some(1.6)),
-        ("panel/mdf_raw", 736.0, Some(2.2)),
-        ("panel/osb3", 610.0, Some(4.93)),
-        ("panel/plywood_birch", 680.0, Some(10.048)),
-        ("panel/plywood_eucalyptus", 600.0, Some(4.922)),
-        ("panel/plywood_pine", 500.0, Some(10.5)),
-        ("panel/plywood_spruce", 460.0, Some(8.17)),
-        ("wood/birch", 690.0, Some(13.86)),
-        ("wood/cedar", 370.0, Some(7.66)),
-        ("wood/cherry", 560.0, Some(10.3)),
-        ("wood/douglas_fir", 510.0, Some(12.17)),
-        ("wood/eucalyptus", 820.0, Some(18.76)),
-        ("wood/maple", 705.0, Some(12.62)),
-        ("wood/oak", 755.0, Some(12.15)),
-        ("wood/pine", 550.0, Some(10.08)),
-        ("wood/teak", 655.0, Some(12.28)),
-        ("wood/walnut", 610.0, Some(11.59)),
-    ];
-    let materials = all["materials"].as_array().unwrap();
-    let woods: Vec<&Value> = materials.iter().filter(|m| m["class"] == "wood").collect();
-    assert_eq!(woods.len(), expected.len());
-    for (id, density, modulus) in expected {
-        let entry = materials
-            .iter()
-            .find(|m| m["id"] == id)
-            .unwrap_or_else(|| panic!("{id} is missing"));
-        assert_eq!(entry["class"], "wood", "{id}");
-        // g/cm³ and MPa, the model's units.
-        assert!(close(&entry["density"], density / 1000.0), "{id}: {entry}");
-        match modulus {
-            Some(gpa) => assert!(
-                close(&entry["properties"]["youngs_modulus"], gpa * 1000.0),
-                "{id}: {entry}"
-            ),
-            None => assert!(
-                entry["properties"].get("youngs_modulus").is_none(),
-                "{id}: {entry}"
-            ),
-        }
-        assert!(entry["reference"]["source"].is_string(), "{id}");
-    }
+    let woods: Vec<&Value> = all["materials"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["class"] == "wood")
+        .collect();
+    assert_eq!(woods.len(), 17);
+    // One whole entry, in the model's units.
+    let osb3 = woods.iter().find(|m| m["id"] == "panel/osb3").unwrap();
+    assert_eq!(osb3["name"], "OSB/3");
+    assert!(close(&osb3["density"], 0.61), "{osb3}");
+    assert!(
+        close(&osb3["properties"]["youngs_modulus"], 4930.0),
+        "{osb3}"
+    );
+    assert_eq!(osb3["reference"]["source"], "EGGER", "{osb3}");
     // A search finds the oak alone.
     let found = query(&doc, json!({"query": "material_dataset", "search": "oak"}));
     let found = found["materials"].as_array().unwrap();
@@ -449,7 +421,7 @@ fn the_woods_and_panels_of_the_dataset_are_wood_materials() {
         json!({"source": "The Wood Database", "material": "Black walnut (Juglans nigra)"})
     );
     assert_eq!(undo_label(&doc), "Create Material Wood - Walnut");
-    // A panel: its own look, no modulus.
+    // A panel: its own look.
     let osb = command(
         &mut doc,
         json!({"cmd": "create_material", "dataset": "panel/osb3"}),
@@ -728,28 +700,6 @@ fn keep_both_numbers_a_name_that_differs_only_in_case() {
 #[test]
 fn common_woods_and_panels_are_built_in() {
     let mut doc = block();
-    // (id, g/cm³, MPa)
-    let expected: [(&str, f64, Option<f64>); 5] = [
-        ("wood_pine", 0.55, Some(10_080.0)),
-        ("wood_oak", 0.755, Some(12_150.0)),
-        ("wood_birch", 0.69, Some(13_860.0)),
-        ("plywood_birch", 0.68, Some(10_048.0)),
-        ("mdf_raw", 0.736, Some(2_200.0)),
-    ];
-    let names = [
-        "Wood - Pine",
-        "Wood - Oak",
-        "Wood - Birch",
-        "Plywood - birch",
-        "MDF - raw",
-    ];
-    let looks = [
-        "wood_pine",
-        "wood_oak",
-        "wood_birch",
-        "plywood_birch",
-        "panel_mdf",
-    ];
     let all = query(&doc, json!({"query": "materials"}));
     let woods: Vec<&Value> = all
         .as_array()
@@ -757,21 +707,29 @@ fn common_woods_and_panels_are_built_in() {
         .iter()
         .filter(|m| m["class"] == "wood")
         .collect();
-    assert_eq!(woods.len(), expected.len(), "{all}");
-    for (i, wood) in woods.into_iter().enumerate() {
-        let (id, density, modulus) = expected[i];
-        assert_eq!(wood["id"], id, "{wood}");
-        assert_eq!(wood["name"], names[i], "{wood}");
-        assert_eq!(wood["built_in"], true, "{wood}");
-        assert!(close(&wood["density"], density), "{wood}");
-        let given = &wood["properties"]["youngs_modulus"];
-        match modulus {
-            Some(mpa) => assert!(close(given, mpa), "{wood}"),
-            None => assert!(given.is_null(), "{wood}"),
-        }
-        assert_eq!(wood["appearance"], looks[i], "{wood}");
-        assert!(wood["reference"]["source"].is_string(), "{wood}");
-    }
+    assert!(woods.iter().all(|w| w["built_in"] == true), "{all}");
+    let ids: Vec<&Value> = woods.iter().map(|w| &w["id"]).collect();
+    assert_eq!(
+        ids,
+        [
+            "wood_pine",
+            "wood_oak",
+            "wood_birch",
+            "plywood_birch",
+            "mdf_raw"
+        ]
+    );
+    // One whole row; the others' values are checked where they are, in the
+    // model's `material`.
+    let oak = woods[1];
+    assert_eq!(oak["name"], "Wood - Oak");
+    assert!(close(&oak["density"], 0.755), "{oak}");
+    assert!(
+        close(&oak["properties"]["youngs_modulus"], 12_150.0),
+        "{oak}"
+    );
+    assert_eq!(oak["appearance"], "wood_oak");
+    assert_eq!(oak["reference"]["source"], "The Wood Database");
 
     // A body of the oak: the oak's density, its mass from it (the mock
     // kernel measures the box).

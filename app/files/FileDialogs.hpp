@@ -10,7 +10,9 @@
 #include <QStringList>
 #include <QVector>
 
+class QMessageBox;
 class QObject;
+class QPushButton;
 class QWidget;
 
 namespace mitcad {
@@ -224,11 +226,14 @@ struct InsertLinkChoice {
 // enabled; the answer is Whole with that row. Needs `rows`.
 // `rowOfCopy` (with `rowOnly`): the design linked is the copy in the
 // project (as above); false (Insert Component of several designs,
-// mitcad#5090): a design of the project, linked as it is.
+// mitcad#5090): a design of the project, linked as it is. `inProject`
+// (with `rowOfCopy`): the design is in a project; else the text names the
+// parts folder the copy goes to (mitcad#6513).
 std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
                                           const QStringList& rows = QStringList(),
                                           const QString& defaultRow = QString(), bool presets = false,
-                                          bool rowOnly = false, bool rowOfCopy = true);
+                                          bool rowOnly = false, bool rowOfCopy = true,
+                                          bool inProject = true);
 
 // Insert Component of several designs at once (mitcad#5090): linked, so
 // that they follow their files, or copies, asked once for all of them (the
@@ -292,6 +297,14 @@ std::optional<OutsideLinkChoice> askOutsideLink(QWidget* parent, const QString& 
 // of several designs, mitcad#5090): each copied into the project and linked
 // (CopyIntoProject), or inserted as a copy (Copy), the designs whole.
 std::optional<OutsideLinkChoice> askOutsideLinks(QWidget* parent, const QStringList& files, bool inProject);
+// The default button of those questions and of Duplicate Design's and Save
+// Copy As's (MainWindow::askBringLinked), so that they stay alike
+// (mitcad#6509): Copy into the Project and Link, or, where there is no
+// project, Copy into the Parts Folder and Link. `one`: one design is copied.
+QPushButton* addCopyAndLinkButton(QMessageBox& box, bool inProject, bool one);
+// The icon of a message box for its log line: "question", "warning",
+// "information", "critical" or "none".
+QString messageIconName(const QMessageBox& box);
 
 // Import or Open of a STEP file with an assembly (mitcad#1274): its parts
 // as components with an occurrence per instance ("components", the

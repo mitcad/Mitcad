@@ -5,12 +5,13 @@ use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::notice::{Notice, NoticeLevel};
 use crate::profile::{SegmentGeometry, SketchFrame};
 use crate::transform::Transform;
+pub use mitcad_model_leaves::sheet_side::SheetReferenceSide;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod adapter;
 // The sheet-domain adapter of ordinary features (mitcad#242).
-mod rederive;
+pub(crate) mod rederive;
 // Patterns and mirrors of sheet features (mitcad#242).
 pub(crate) mod replay;
 pub(crate) use adapter::planar_joins;
@@ -36,19 +37,16 @@ pub mod flat_dxf;
 pub(crate) mod flat_tears;
 pub mod pick;
 // Process profiles of sheet parts: metal, board, laser sheet (mitcad#1939).
-pub mod process;
+pub use mitcad_model_leaves::sheet::process;
 // The material charts the kernel's sheet operations take and give, below
 // the model (mitcad#777).
 pub use mitcad_model_base::sheet_charts::*;
 // Beads: ribs pressed into a panel along sketch lines (mitcad#2645).
-pub mod bead;
+pub use mitcad_model_leaves::sheet::bead;
 // Punch: library forms placed at points of a panel (mitcad#3121).
-pub mod punch;
+pub use mitcad_model_leaves::sheet::punch;
 // Bend tables and unfold equations as allowance methods (mitcad#3122).
-pub mod allowance_table;
-// A cylindrical or conical face laid flat at its own size for Export Face
-// as DXF (mitcad#4131).
-pub mod developed_face;
+pub use mitcad_model_leaves::sheet::allowance_table;
 
 pub const TOLERANCE: f64 = 1.0e-7;
 pub const ALGORITHM_VERSION: u32 = 2;
@@ -76,13 +74,6 @@ pub struct SheetPlanarPatch {
     pub id: SheetDomainId,
     pub frame: SketchFrame,
     pub region: SheetRegion,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SheetReferenceSide {
-    Front,
-    Back,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -411,10 +402,12 @@ impl EdgeChange {
     pub(crate) fn of<P>(def: &crate::features::FeatureDef<P>) -> Self {
         match def {
             crate::features::FeatureDef::Fillet(f) => {
-                if f.sets
-                    .iter()
-                    .all(|s| !s.all_edges && s.faces.is_empty() && thickness_corners(&s.edges))
-                    && !f.sets.is_empty()
+                if f.sets.iter().all(|s| {
+                    !s.all_edges
+                        && s.faces.is_empty()
+                        && s.optional().is_empty()
+                        && thickness_corners(&s.edges)
+                }) && !f.sets.is_empty()
                 {
                     Self::RoundsCorners
                 } else {
@@ -481,8 +474,10 @@ pub enum SheetChange {
     Remove,
 }
 
-pub(crate) type SheetStates = BTreeMap<BodyUid, crate::recompute::Versioned<SheetState>>;
-pub(crate) type SheetRules =
+#[doc(hidden)]
+pub type SheetStates = BTreeMap<BodyUid, crate::recompute::Versioned<SheetState>>;
+#[doc(hidden)]
+pub type SheetRules =
     BTreeMap<FeatureUid, crate::recompute::Versioned<crate::features::sheet::SheetRulesDef<f64>>>;
 
 fn version(state: &SheetState) -> u128 {
@@ -946,227 +941,20 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
     def: &crate::features::FeatureDef,
     ctx: &mut crate::features::EvalContext<'_, K>,
 ) {
-    use crate::features::{FeatureDef as F, PatternObjects};
-    let mut bodies = Vec::new();
-    let mut sources = Vec::new();
+    use crate::features::{PatternObjects, Reach};
+    let changed = def.info().changed_bodies();
+    let mut bodies = changed.bodies;
+    // Copies of bodies take their sheets along.
+    let mut sources = changed.copied;
     let mut all = false;
-    if let Some(tool) = def.info().tool_use()
-        && !tool.operation.makes_bodies()
-    {
-        all = tool.participants.is_empty();
-        bodies.extend(tool.participants);
-    }
-    let objects = match def {
-        F::SheetFace(d) => {
-            bodies.extend(d.body);
-            None
-        }
-        F::SheetFlange(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetBend(d) => {
-            bodies.extend([d.body, d.moving_body.unwrap_or(d.body)]);
-            None
-        }
-        F::SheetFold(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetCornerRound(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetCornerChamfer(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetUnfold(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetRefold(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetCornerRelief(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetCut(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetPerforate(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetConvert(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::Fillet(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::Chamfer(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::Shell(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::Draft(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::OffsetFace(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::PressPull(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::DeleteFace(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::ReplaceFace(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SplitFace(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SplitBody(d) => {
-            bodies.extend(&d.bodies);
-            None
-        }
-        F::Move(d) => {
-            if d.copy {
-                sources.extend(&d.bodies);
-            } else {
-                bodies.extend(&d.bodies);
-            }
-            None
-        }
-        F::Align(d) => {
-            bodies.extend(&d.bodies);
-            None
-        }
-        F::Scale(d) => {
-            bodies.extend(&d.bodies);
-            None
-        }
-        F::ComponentFromBodies(d) => {
-            bodies.extend(&d.bodies);
-            None
-        }
-        F::BodyTransfer(d) => {
-            bodies.extend(&d.bodies);
-            None
-        }
-        F::RemoveBody(d) => {
-            bodies.extend(&d.bodies);
-            None
-        }
-        // A cut across components (mitcad#3176) by its scope, below.
-        F::Combine(d) if d.active_cut_scope().is_none() => {
-            bodies.extend(d.target);
-            None
-        }
-        F::Thread(d) if d.modeled => {
-            bodies.extend(d.faces.iter().map(|f| f.body));
-            None
-        }
-        F::Base(d) => {
-            bodies.extend(&d.replaces);
-            None
-        }
-        F::Hole(d) if d.cut_scope.is_none() => {
-            all = d.participants.is_empty();
-            bodies.extend(&d.participants);
-            None
-        }
-        // Patterns that join copies of bodies to them change those bodies
-        // (mitcad#539), as a mirror's `combine` does.
-        F::RectangularPattern(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        F::CircularPattern(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        F::PathPattern(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        F::ScalePattern(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        F::Mirror(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        // Their `combine` too (mitcad#5483).
-        F::PatternAtPoints(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        // A table pattern's copies (mitcad#2691).
-        F::TablePattern(d) => {
-            if d.combine
-                && let PatternObjects::Bodies { bodies: selected } = &d.objects
-            {
-                bodies.extend(selected);
-            }
-            Some(&d.objects)
-        }
-        _ if def.active_cut_scope().is_some() => {
-            all = false;
+    match changed.reach {
+        // (A Pocket Insert's cut finds its target itself.)
+        Reach::Named | Reach::Design => {}
+        Reach::Component => all = true,
+        // A cut across components by its scope.
+        Reach::Scope => {
             let scope = def.active_cut_scope().expect("checked");
-            // A saved explicit scope reads only what it names (mitcad#4588):
-            // its places, and the bodies of the components it includes.
-            let named_only = scope.reads_named_only(ctx);
-            if named_only {
-                scope.read_places(ctx);
-            } else {
-                // The open command's preview of an explicit scope's
-                // (mitcad#5464).
-                scope.read_listing(ctx);
-                ctx.reads.push(crate::recompute::Read::Assembly(
-                    crate::features::extrude_scope::assembly_key(&ctx.env),
-                ));
-            }
+            let named_only = read_scope(scope, ctx);
             let components: Vec<_> = std::iter::once(ComponentUid::ROOT)
                 .chain(ctx.env.assembly.components.iter().map(|c| c.uid))
                 .filter(|c| !named_only || scope.included().iter().any(|t| t.component == *c))
@@ -1192,82 +980,10 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
                     );
                 }
             }
-            None
         }
-        // Boundary Fill (mitcad#457): its participants, and the tools it
-        // removes.
-        F::BoundaryFill(d) => {
-            if !d.operation.makes_bodies() {
-                all = d.participants.is_empty();
-                bodies.extend(&d.participants);
-            }
-            if d.remove_tools {
-                bodies.extend(&d.tools);
-            }
-            None
-        }
-        // Plastic part features (mitcad#459); Rest and Snap Fit say so by
-        // their tool use.
-        F::Boss(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::Lip(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::Groove(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // Fill Cavity (mitcad#1818): material joined to its body.
-        F::FillCavity(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // A bead pressed into a sheet (mitcad#2645).
-        F::SheetBead(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // An edge of a sheet extended (mitcad#3117).
-        F::SheetExtend(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // Library forms punched into a sheet (mitcad#3121).
-        F::SheetPunch(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // A contour flange on an edge of a sheet (mitcad#3127).
-        F::SheetContourFlange(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // Corner Seam and Rip (mitcad#3123).
-        F::SheetCornerSeam(d) => {
-            bodies.push(d.body);
-            None
-        }
-        F::SheetRip(d) => {
-            bodies.push(d.body);
-            None
-        }
-        // A contour roll joined to a sheet (mitcad#3216).
-        F::SheetContourRoll(d) => {
-            bodies.extend(d.body);
-            None
-        }
-        // A bend of a sheet replaced by bump bends (mitcad#5823).
-        F::SheetBumpBend(d) => {
-            bodies.extend(d.body);
-            None
-        }
-        _ => None,
-    };
-    if let Some(objects) = objects {
-        match objects {
+    }
+    if let Some(repeats) = &changed.repeats {
+        match &repeats.objects {
             PatternObjects::Bodies { bodies: selected } => sources.extend(selected),
             PatternObjects::Faces { body, .. } => bodies.push(*body),
             PatternObjects::Features { features } => {
@@ -1283,11 +999,20 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
     if all {
         bodies.extend(ctx.bodies().into_iter().map(|(b, _)| b));
     }
+    // What the evaluation leaves out of them (mitcad#6843).
+    bodies.retain(|b| !changed.left_out.contains(b));
     for body in sources {
         ctx.sheet(body);
     }
     bodies.sort();
     bodies.dedup();
+    if changed.makes_own_bodies {
+        // Their sheets are blocked when it fails, but not read: a read
+        // sheet would make its new bodies pieces of it without a sheet of
+        // their own ([`complete_changes`]).
+        ctx.sheet_footprint.extend(bodies);
+        return;
+    }
     for body in bodies {
         if let Some(owner) = ctx.env.owners.get(&body).copied() {
             let version = ctx
@@ -1304,6 +1029,57 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
         ctx.sheet(body);
         ctx.sheet_footprint.insert(body);
     }
+    block_pocket_target(def, ctx);
+}
+
+/// Reads the assembly as the cut scope's evaluation does; whether it reads
+/// only what the scope names.
+fn read_scope<K: crate::kernel::Kernel>(
+    scope: &crate::features::extrude_scope::CutScope,
+    ctx: &mut crate::features::EvalContext<'_, K>,
+) -> bool {
+    // A saved explicit scope reads only what it names (mitcad#4588): its
+    // places, and the bodies of the components it includes.
+    let named_only = scope.reads_named_only(ctx);
+    if named_only {
+        scope.read_places(ctx);
+    } else {
+        // The open command's preview of an explicit scope's (mitcad#5464).
+        scope.read_listing(ctx);
+        ctx.reads.push(crate::recompute::Read::Assembly(
+            crate::features::extrude_scope::assembly_key(&ctx.env),
+        ));
+    }
+    named_only
+}
+
+/// Blocks a failed Pocket Insert's target (mitcad#6463). It reaches anywhere
+/// in the design, so [`footprint`] names no body of it; every other type says
+/// which bodies it changes (`changed_bodies`). The definition alone names the
+/// target, so its sheet is not read: a read sheet would make the new bodies of
+/// a feature that succeeds copies of it without a sheet of their own
+/// ([`complete_changes`]).
+fn block_pocket_target<K: crate::kernel::Kernel>(
+    def: &crate::features::FeatureDef,
+    ctx: &mut crate::features::EvalContext<'_, K>,
+) {
+    let crate::features::FeatureDef::PocketInsert(d) = def else {
+        return;
+    };
+    read_scope(&d.scope(), ctx);
+    // The target, or the pieces that earlier cuts left of it at its
+    // occurrence (mitcad#2131).
+    let mut bodies = Vec::new();
+    let machined = ctx.env.machined;
+    let target = machined.replaced_by(d.target.body).unwrap_or(d.target.body);
+    match machined
+        .at(&d.target.occurrence.0)
+        .and_then(|o| o.replaced.get(&target))
+    {
+        Some(pieces) => bodies.extend(pieces),
+        None => bodies.push(target),
+    }
+    ctx.sheet_footprint.extend(bodies);
 }
 
 #[cfg(test)]

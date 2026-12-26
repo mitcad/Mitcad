@@ -88,7 +88,9 @@ QString OcctViewer::sketchCameraKey() const {
   const gp_Pnt eye = camera->Eye();
   const gp_Pnt center = camera->Center();
   const gp_Dir up = camera->Up();
-  return QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8 %9 %10 %11")
+  // The field of view and the aspect too: a lens change or a resized view
+  // moves what is drawn as a camera move does (mitcad#6625).
+  return QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8 %9 %10 %11 %12 %13")
       .arg(eye.X(), 0, 'g', 12)
       .arg(eye.Y(), 0, 'g', 12)
       .arg(eye.Z(), 0, 'g', 12)
@@ -99,7 +101,9 @@ QString OcctViewer::sketchCameraKey() const {
       .arg(up.Y(), 0, 'g', 9)
       .arg(up.Z(), 0, 'g', 9)
       .arg(camera->Scale(), 0, 'g', 12)
-      .arg(camera->IsOrthographic() ? 0 : 1);
+      .arg(camera->IsOrthographic() ? 0 : 1)
+      .arg(camera->FOVy(), 0, 'g', 12)
+      .arg(camera->Aspect(), 0, 'g', 12);
 }
 
 void OcctViewer::lookAtSketch() { lookAtSketchPlane(false); }

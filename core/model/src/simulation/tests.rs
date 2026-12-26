@@ -6,10 +6,12 @@
 use serde_json::json;
 
 use super::cache::{KeyBody, ResultsFolder, results_key};
-use super::problem::{BodyInput, BodyMesh, build_problem, solver_memory, solver_settings};
+use super::problem::{
+    BodyInput, BodyMesh, SizedBy, build_problem, solve_error, solver_memory, solver_settings,
+};
 use super::*;
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
-use mitcad_fea::{BoundaryFace, Control, Material, Mesh, Tet10};
+use mitcad_fea::{BoundaryFace, Control, FeaError, Material, Mesh, Tet10};
 
 /// The six faces of a block: their names in the order of the mesh's tags
 /// (x = 0, x = max, y = 0, y = max, z = 0, z = max).
@@ -324,6 +326,40 @@ fn a_solve_may_use_half_of_the_free_memory() {
     // A computer that does not say.
     assert_eq!(solver_memory(None), 4 * GIB);
     assert!(solver_settings(&study()).memory_limit >= GIB);
+}
+
+/// A solve refused as too large says which size to change (mitcad#6762):
+/// the numbers are the reported nonlinear study's.
+#[test]
+fn a_too_large_error_names_the_size_to_change() {
+    let refused = |sized_by| {
+        let error = FeaError::TooLarge {
+            dofs: 2_546_821,
+            needed: 7261 << 20,
+            limit: 4096 << 20,
+        };
+        solve_error(error, sized_by)
+    };
+    assert_eq!(
+        refused(SizedBy::Elements),
+        "the model is too large: 2546821 degrees of freedom need 7261 MiB, 4096 MiB allowed; a larger Element Size in Mesh Settings needs less"
+    );
+    // The optimisations solve on voxels of their own.
+    let topology = refused(SizedBy::TopologyVoxels);
+    assert!(
+        topology.ends_with("allowed; a larger Voxel Size in Topology Settings needs less"),
+        "{topology}"
+    );
+    let infill = refused(SizedBy::InfillVoxels);
+    assert!(
+        infill.ends_with("allowed; a larger Voxel Size in Optimize Infill needs less"),
+        "{infill}"
+    );
+    // Every other error is the solver's own.
+    assert_eq!(
+        solve_error(FeaError::Cancelled, SizedBy::Elements),
+        FeaError::Cancelled.to_string()
+    );
 }
 
 #[test]

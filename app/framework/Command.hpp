@@ -24,6 +24,7 @@
 #include <QKeySequence>
 #include <QList>
 #include <QPair>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -37,11 +38,14 @@
 #include "DragProxy.hpp"
 #include "LengthUnits.hpp"
 #include "NoteChart.hpp"
+#include "NoteFigure.hpp"
 #include "NoteTable.hpp"
 #include "NoticeLevel.hpp"
+#include "QueryAnswer.hpp"
 #include "RememberedValues.hpp"
 #include "Selection.hpp"
 #include "Theme.hpp"
+#include "../library/PlacedLooks.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "MeasureReadout.hpp"
 
@@ -58,6 +62,10 @@ public:
 
   // A JSON query (reference/core.md); throws rust::Error when it is rejected.
   virtual QJsonValue query(const QJsonObject& query) const = 0;
+  // The same with the JSON text it came as (mitcad#6624: the snapshot's key
+  // is made of the answers' bytes). The default writes the value; a context
+  // that asks the model gives the model's own text.
+  virtual QueryAnswer queryAnswer(const QJsonObject& query) const;
   QJsonArray queryArray(const QString& name) const;
   QJsonObject queryObject(const QJsonObject& query) const;
 
@@ -85,6 +93,15 @@ public:
   // root is or nowhere) and without a window. An origin item without an
   // occurrence is then the root's own only while this is not empty.
   virtual QString originDrawnAt() const { return QString(); }
+  // The occurrence the view places a sketch's curves and profiles by, or
+  // another feature's geometry (empty in the root component, for a feature
+  // it does not know and without a window): a sketch where it was made and
+  // Isolate keeps it (sketch_place::drawnAt), anything else where its
+  // component is seen. Profiles a command takes from elsewhere than a click
+  // (the newest, a loaded definition) are highlighted where they are shown,
+  // and a click on one is on the same entry (mitcad#199); a link's source
+  // is there too when the pick names no occurrence (mitcad#6471).
+  virtual QString profileOccurrence(const QString& /*sketch*/) const { return QString(); }
   // An origin datum's `label` ("Origin YZ", or the name Preferences gives
   // it) with the occurrence it is another component's origin at ("Origin
   // YZ of B:1"), or the root's name for the root's own (itemText).
@@ -147,9 +164,50 @@ public:
   // commands' start takes the areas of a drawn sketch before a hidden
   // one's. Without a view every sketch counts as drawn.
   virtual bool sketchDrawn(const QString& /*sketch*/) const { return true; }
+
+  // The state of the model its answers are of (mitcad#6628): the document
+  // and a count of what may have changed it. Equal states give equal
+  // answers. None while a job computes the model, and for a context that
+  // cannot tell.
+  struct ModelState {
+    const void* document = nullptr;
+    quint64 changes = 0;
+    bool operator==(const ModelState& other) const {
+      return document == other.document && changes == other.changes;
+    }
+  };
+  virtual std::optional<ModelState> modelState() const { return std::nullopt; }
+  // Of a 3D sketch's curves, what those tests need of the `sketch3d` query's
+  // answer (mitcad#6639).
+  struct SpatialCurves {
+    QString name;                         // the sketch's name, its uid when it has none
+    QHash<QString, QString> types;        // its curves' types by id
+    std::optional<QSet<QString>> inPlane; // the curves in its sketch plane; none when it did not solve
+    bool oneRoute = false;                // whether the whole sketch is one path (wholeRoute)
+  };
+  // What the pick tests ask of a sketch for each of its curves under the
+  // pointer or in a window, and an edited feature's inputs for each curve
+  // they hold (commands/SketchCurvePicks.cpp): empty until worked out, kept
+  // while modelState() stays the same. Without a state nothing is kept:
+  // every call gives empty facts. The reference is good until the next
+  // call.
+  struct SketchFacts {
+    std::optional<bool> spatial;                 // whether it is a 3D sketch
+    std::optional<QSet<QString>> boundingCurves; // the ids of the curves that bound its profiles
+    std::optional<SpatialCurves> spatialCurves;  // of a 3D sketch: its curves (mitcad#6639)
+    std::optional<QHash<QString, QString>> planarTypes; // of a 2D sketch: its curves' types by id (mitcad#6640)
+  };
+  SketchFacts& sketchFacts(const QString& sketch) const;
+
+private:
+  mutable std::optional<ModelState> m_sketchFactsState;
+  mutable QHash<QString, SketchFacts> m_sketchFacts;
 };
 
-enum class ValueKind { Length, Angle, Unitless };
+// What a value input holds. A ratio (mitcad#6184) is a unitless share typed
+// and shown as a percentage: "12 %" is 0.12, and so is "0.12" (the model
+// reads both, `evaluate` with the kind `ratio`).
+enum class ValueKind { Length, Angle, Unitless, Ratio };
 
 // What a choice shown as a tile shows (InputDef::choiceTile, mitcad#427):
 // the chosen option's picture (null: none), its name and a smaller line
@@ -409,6 +467,13 @@ struct PreviewMarker {
   // the log keeps (a construction plane's normal, logged as "normal" and
   // captioned Plane normal, mitcad#3895); empty: the label.
   QString caption{};
+  // With a direction, in a preview: left out while a drag arrow of the
+  // command shows the same direction at the point (arrowShowsWay,
+  // mitcad#6564: a plane's normal under Offset Plane's Distance arrow).
+  bool unlessArrow = false;
+  // In a preview: its name in the log where that is not the label (a mount
+  // frame's own name, "end_a", labelled End A, mitcad#6920); empty: the label.
+  QString logged{};
 };
 
 // An InputNote action's "icon" that shows it as a link (mitcad#655): after
@@ -488,6 +553,9 @@ struct InputNote {
   // numbers and its kept results side by side, NoteTable.hpp); none without
   // lines.
   NoteTable table{};
+  // A dimensioned figure under them (mitcad#6571: the Weld panel's section
+  // with the size each field sets, NoteFigure.hpp); none without areas.
+  NoteFigure figure{};
   // What each line of the table is about in the view (mitcad#6149: a
   // support of a load case's reactions), by the line's place: highlighted
   // while the pointer is over the line, instead of the row's own `hover`.
@@ -495,7 +563,8 @@ struct InputNote {
   QVector<Selection> lineHover{};
 
   bool isEmpty() const {
-    return text.isEmpty() && actions.isEmpty() && notice.isEmpty() && chart.isEmpty() && table.isEmpty();
+    return text.isEmpty() && actions.isEmpty() && notice.isEmpty() && chart.isEmpty() && table.isEmpty() &&
+           figure.isEmpty();
   }
 };
 
@@ -1153,10 +1222,17 @@ struct InputDef {
   // row says Spacing or Extent by its Distance Type, mitcad#545); `label`
   // when unset. A frontend that builds its labels once shows `label`.
   std::function<QString(const CommandState&)> labelFor;
+  // Value: a number without a unit of its own that the design's unit gives
+  // a meaning (mitcad#6478: a surface speed, in ft/min in an inch design).
+  // Its text as Make Default and Repeat keep it, the same in every design,
+  // and a kept text as this design's field has it; as typed when unset.
+  std::function<QString(const QString& text)> toKept;
+  std::function<QString(const QString& kept)> fromKept;
   // The tooltip in a state, where it follows other inputs (mitcad#4819:
   // Draft's Pull Direction, optional in Fixed Plane and needed in Parting
-  // Line); `tooltip` when unset. A frontend that builds its tooltips once
-  // shows `tooltip`.
+  // Line; mitcad#6458: a length in it in the design's unit); `tooltip` when
+  // unset. On a value's field as on its label. A frontend that builds its
+  // tooltips once shows `tooltip`.
   std::function<QString(const CommandState&)> tooltipFor;
 
   // The heading of a section above the row, shown and hidden with it: the
@@ -1279,6 +1355,10 @@ struct InputDef {
   // placeholder's color (mitcad#2691: Table Pattern's Suppressed, "None —
   // click a dot to leave a row out"); none when empty.
   QString placeholder;
+  // Text: the same read from the model, in an application panel too, as
+  // autoFromModel's are (mitcad#6728: the name a support or a load gets while
+  // Name is empty).
+  std::function<QString(const CommandState&, const CommandContext&)> placeholderText;
   // Value: `autoText` is the model's worked-out value also in an application
   // panel (CommandDef::accept), read after each preview while the model is
   // idle (mitcad#2792: a CAM operation's Bottom, the depth the model
@@ -1317,6 +1397,7 @@ struct InputDef {
   // The slider's greatest value in a state, where it follows the results
   // (mitcad#6152: a thermal study's last time); none: sliderMaximum.
   std::function<double(const CommandState&)> sliderMaximumFor;
+  int sliderToSteps = 1000; // up to there
   bool hasSlider() const { return type == Type::Value && sliderMaximum > sliderMinimum; }
   // Text: a box of several lines (mitcad#2029: Edit Text's Text), a few
   // lines tall and growing with its content up to a limit, where Enter
@@ -1497,6 +1578,11 @@ struct InputDef {
   }
   InputDef& withLabel(std::function<QString(const CommandState&)> shown) {
     labelFor = std::move(shown);
+    return *this;
+  }
+  InputDef& withKept(std::function<QString(const QString&)> keep, std::function<QString(const QString&)> start) {
+    toKept = std::move(keep);
+    fromKept = std::move(start);
     return *this;
   }
   InputDef& withTooltipFor(std::function<QString(const CommandState&)> shown) {
@@ -1778,6 +1864,11 @@ struct InputDef {
     placeholder = text;
     return *this;
   }
+  InputDef& withPlaceholderFromModel(std::function<QString(const CommandState&, const CommandContext&)> text) {
+    placeholderText = std::move(text);
+    autoFromModel = true;
+    return *this;
+  }
   InputDef& withAuto(std::function<QString(const CommandState&, const CommandContext&)> text) {
     autoText = std::move(text);
     return *this;
@@ -1842,8 +1933,9 @@ struct InputDef {
     sliderDecimals = decimals;
     return *this;
   }
-  // A slider from 0 to an end that follows the state, in a thousand steps.
-  InputDef& withSliderTo(std::function<double(const CommandState&)> most) {
+  // A slider from 0 to an end that follows the state, in so many steps.
+  InputDef& withSliderTo(std::function<double(const CommandState&)> most, int steps = 1000) {
+    sliderToSteps = steps;
     sliderMinimum = 0.0;
     sliderMaximum = 1.0;
     sliderMaximumFor = std::move(most);
@@ -2239,8 +2331,18 @@ struct Inspection {
   // Build's next placement before its click): the panel shows it as a
   // hint, not as a failure, and OK stays off until the input is given.
   bool asks = false;
+  // What the inputs ask for is still being made (mitcad#6519: Print
+  // Appearance's relief, read in the background), in words: the busy mark
+  // beside OK says so, and the OK of a command with `apply` stays off until
+  // an inspection without it. Enter pressed meanwhile is done then. The
+  // command asks for that inspection itself (CommandSession::previewAgain).
+  QString waits;
   TopoDS_Shape shape; // drawn over the view (overlaps, the section plane)
   bool red = false;   // the shape is a problem (interference)
+  // The bodies of a component being placed (mitcad#6717: Place Component,
+  // Mount Component), drawn in their own appearances in place of `shape`
+  // (OcctViewer::setPlacedPreview); none: `shape` in the preview's look.
+  std::vector<PlacedBody> placed;
   // Occurrences (paths from the root) the view leaves out while this is
   // shown (CommandHost::setOccurrencesHidden, mitcad#4533): Mount
   // Component's component at its place now while `shape` draws it where it
@@ -2573,6 +2675,15 @@ struct CommandDef {
   // Inspections (U4: Measure, Interference, Section Analysis): the panel
   // shows the answer while the inputs change, OK closes it.
   std::function<Inspection(const CommandState&, const CommandContext&)> inspect;
+  // The panel shows this inspection now (mitcad#6920: Place Component's
+  // options take the size the hole chose), on the UI thread. True when what
+  // the inputs offer changed with it: the panel's rows are read again. It
+  // asks for no other inspection.
+  std::function<bool(const Inspection&)> inspected;
+  // With `inspect` and `apply`: OK is off from each change of the inputs,
+  // not only from the inspection that follows it, until one without
+  // Inspection::waits (mitcad#6519: Print Appearance).
+  bool okWaitsForInspection = false;
   // The command changes nothing in the design while its panel is open
   // (mitcad#2281): Measure, Interference, Section Analysis and Print
   // Analysis. Work that arrives meanwhile (a Component from Web download, a
@@ -2668,6 +2779,12 @@ struct CommandDef {
   // named Close: what was applied stays; else it closes.
   std::function<bool(CommandState&, const CommandContext&)> apply;
   bool repeats = false;
+  // With `repeats`, whether what it applies now is one of several
+  // (mitcad#6923: Place Component of a component without a mount frame goes
+  // to the origin, where a second one would lie on the first: its panel
+  // closes, with Cancel). None: always.
+  std::function<bool()> repeatsNow;
+  bool staysOpen() const { return repeats && (!repeatsNow || repeatsNow()); }
   // Sketch commands whose picks apply at once (mitcad#3836, GitHub
   // mitcad/Mitcad#1337: Project): each pick taken in the first selection
   // input runs the commands `build` gives for it alone (a state with only
@@ -3105,7 +3222,8 @@ struct CommandDef {
   // only is offered for their items only; `offeredFor`, when set, must also
   // hold for the command to be offered; `completes`, when set, says whether
   // a selection its inputs would complete does, in place of the rule for
-  // creation commands.
+  // creation commands. An action (no inputs) with `offeredFor` is offered
+  // where that holds, first in the submenu of its kind.
   bool surfaceBodiesOnly = false;
   std::function<bool(const Selection&)> offeredFor;
   std::function<bool(const Selection&)> completes;

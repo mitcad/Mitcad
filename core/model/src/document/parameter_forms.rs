@@ -12,7 +12,7 @@
 //!   a command; one starred before (a favourite of an older file) keeps its
 //!   star for the Favorite Parameters card, but is not on the form.
 //! - Conditions (`visible_when`) and formulas are expressions: renames
-//!   rewrite them, and a parameter they use cannot be deleted.
+//!   rewrite them, and a parameter or a table they use cannot be deleted.
 //! - [`DocState::form`] is the form as data: the sections, the fields,
 //!   the values the configuration allows, the rows and the problems. It
 //!   reads the state only, so a component's form can later be made from
@@ -22,7 +22,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::bindings::holds;
 use super::{DocState, Document, ModelError, invalid};
-use crate::configurations::{Domain, DomainValue, OptionReport, OptionValue, RuleWarning};
+use crate::configurations::{
+    ConfigurationMove, Domain, DomainValue, OptionReport, OptionValue, RuleViolation, RuleWarning,
+};
 use crate::expr::{
     DEFAULT_DECIMALS, Expr, ParamKind, ParamType, Unit, Value, format_value, replace_references,
     text_literal, value_to_expression,
@@ -183,6 +185,18 @@ pub struct Form {
     pub warnings: Vec<RuleWarning>,
 }
 
+/// The design's form with values tried ([`Document::form_trying`],
+/// mitcad#6708).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TriedForm {
+    pub form: Form,
+    /// The options the cascade moves for the values.
+    pub moves: Vec<ConfigurationMove>,
+    /// The rule that refuses the values: the `configure` command with them
+    /// would change nothing.
+    pub refused: Option<RuleViolation>,
+}
+
 /// Whether two values are the same: numbers within rounding.
 fn same_value(a: &OptionValue, b: &OptionValue) -> bool {
     match (a, b) {
@@ -304,15 +318,27 @@ impl DocState {
     /// condition of the field Hole_size`, `the formula of Wall`, `the
     /// condition of the section Holes`. A parameter's own condition is
     /// left out.
-    pub(crate) fn form_users(&self, name: &str) -> Vec<String> {
+    #[doc(hidden)]
+    pub fn form_users(&self, name: &str) -> Vec<String> {
+        self.form_users_where(Some(name), &|expr| expr.references().contains(&name))
+    }
+
+    /// The conditions and formulas of the form for which `uses` holds, in
+    /// words, as [`DocState::form_users`] names them; those of the parameter
+    /// `but` are left out.
+    pub(super) fn form_users_where(
+        &self,
+        but: Option<&str>,
+        uses: &dyn Fn(&Expr) -> bool,
+    ) -> Vec<String> {
+        let by_expression = uses;
         let uses = |text: &str| {
-            !text.is_empty()
-                && Expr::parse(text).is_ok_and(|expr| expr.references().contains(&name))
+            !text.is_empty() && Expr::parse(text).is_ok_and(|expr| by_expression(&expr))
         };
         let mut users = Vec::new();
         for (id, field) in &self.parameter_forms {
             let owner = self.parameters.name(*id);
-            if owner == name {
+            if but == Some(owner.as_str()) {
                 continue;
             }
             if uses(field.visible_when.as_str()) {

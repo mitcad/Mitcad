@@ -7,6 +7,7 @@
 //! references within one component or for the features that use the
 //! referencing sketch in turn, and nothing once the reference is gone.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;

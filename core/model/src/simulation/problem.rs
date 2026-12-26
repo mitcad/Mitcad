@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use mitcad_fea::{
-    Axis, BodySetup, Load, LoadCase, LoadKind, Material, Mesh, Selection, SolverChoice,
+    Axis, BodySetup, FeaError, Load, LoadCase, LoadKind, Material, Mesh, Selection, SolverChoice,
     SolverSettings, StaticProblem, Support, SupportKind, Target,
 };
 
@@ -39,12 +39,28 @@ pub struct BodyInput {
 }
 
 /// A design material as the solver reads it: the density from g/cm³ to
-/// t/mm³ (the solver's units with mm, N and MPa).
+/// t/mm³ (the solver's units with mm, N and MPa). A rubber
+/// (mitcad#6434) that gives no Young's modulus or no Poisson's ratio below
+/// 0.5 has its law's at a small stretch.
 pub fn solver_material(material: &crate::material::Material) -> Material {
+    let properties = &material.properties;
+    let small = properties
+        .rubber
+        .as_ref()
+        .and_then(|rubber| rubber.resolved(properties.poissons_ratio).ok())
+        .map(|resolved| resolved.rubber.small_strain());
     Material {
         name: material.name.clone(),
-        youngs_modulus: material.properties.youngs_modulus,
-        poisson_ratio: material.properties.poissons_ratio,
+        youngs_modulus: properties
+            .youngs_modulus
+            .or(small.map(|(youngs, _)| youngs)),
+        poisson_ratio: match small {
+            Some((_, nu)) => properties
+                .poissons_ratio
+                .filter(|given| *given < 0.5)
+                .or(Some(nu)),
+            None => properties.poissons_ratio,
+        },
         density: Some(material.density * 1e-9),
         yield_strength: material.properties.yield_strength,
     }
@@ -72,6 +88,45 @@ pub fn solver_settings(study: &SimulationStudy) -> SolverSettings {
         tolerance: study.solver.tolerance.unwrap_or(defaults.tolerance),
         memory_limit: solver_memory(mitcad_flow::solve::free_memory()),
         ..defaults
+    }
+}
+
+/// The size that decides how large a solve's system is, and so which one
+/// needs less memory when it is larger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SizedBy {
+    /// The mesh of the study's bodies.
+    Elements,
+    /// A topology study's voxels, which its optimised shape's mesh follows.
+    TopologyVoxels,
+    /// An infill optimisation's voxels.
+    InfillVoxels,
+}
+
+/// Why a solve failed, in words. One refused as too large for the memory
+/// also says what to change (mitcad#6762): the solver itself knows of no
+/// Mesh Settings.
+pub(super) fn solve_error(error: FeaError, sized_by: SizedBy) -> String {
+    let FeaError::TooLarge {
+        dofs,
+        needed,
+        limit,
+    } = error
+    else {
+        return error.to_string();
+    };
+    let needed = needed.div_ceil(1 << 20);
+    let limit = limit / (1 << 20);
+    match sized_by {
+        SizedBy::Elements => format!(
+            "the model is too large: {dofs} degrees of freedom need {needed} MiB, {limit} MiB allowed; a larger Element Size in Mesh Settings needs less"
+        ),
+        SizedBy::TopologyVoxels => format!(
+            "the model is too large: {dofs} degrees of freedom need {needed} MiB, {limit} MiB allowed; a larger Voxel Size in Topology Settings needs less"
+        ),
+        SizedBy::InfillVoxels => format!(
+            "the model is too large: {dofs} degrees of freedom need {needed} MiB, {limit} MiB allowed; a larger Voxel Size in Optimize Infill needs less"
+        ),
     }
 }
 

@@ -10,6 +10,24 @@
 #   3. Update asks the picture again with its ETag: the changed one is
 #      fetched and the tile shows it (160 x 120).
 #   4. Update again: the service answers 304, nothing is downloaded.
+# Then a library on this computer, many-pins with 40 components, pin-01 to
+# pin-40. The wrapper waits for this script's pictures (step-<name>.png),
+# changes the stand-in and answers with a file (did-<name>):
+#   5. 1.0.0 got: no newer version, no picture asked.
+#   6. The service offers 1.1.0 but refuses its pictures; the window opened
+#      again: the tiles keep the pictures of 1.0.0 (mitcad#6793).
+#   7. The pictures answered, the window opened again: the tiles and the
+#      details change to 1.1.0's (200 x 150) by themselves. The older version
+#      chosen by hand changes no tile.
+#   8. The service offers 1.2.0; Update in the open window, its tiles
+#      scrolled to the end, downloads it without a question (mitcad#6917)
+#      and not example-bolts, which is not on this computer: Version has
+#      1.2.0, the button is Insert, the selection, the group and the scroll
+#      position stay; one report.
+#   9. The older version chosen by hand, Update again: nothing downloaded,
+#      nothing newer, the older version stays chosen.
+#  10. The service offers 1.3.0 and has the day's downloads used up: Update
+#      stops there, and its report says it in the service's words.
 expect-ever 'View area'
 wait-idle
 set-setting libraries/sources []
@@ -59,4 +77,134 @@ wait-idle
 key Escape
 focus-main
 wait-idle
+
+# 5. many-pins 1.0.0 on this computer, nothing newer.
+screenshot '${MITCAD_TEST_WORK}/step-got.png'
+expect-file '${MITCAD_TEST_WORK}/did-got' 60
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: 41 Community components$' 30
+wait-log '^Library browser versions of the installed Community library many-pins: v1[.]0[.]0 [(][0-9a-f]+[)]; chosen v1[.]0[.]0 ' 30
+wait-log '^Library browser selected many-pins/pin-01: version v1[.]0[.]0 ' 30
+wait-idle
+expect-no-log '^Library preview [a-z ]+: many-pins/'
+
+# 6. 1.1.0 without its pictures: the window opened again.
+screenshot-dialog '${MITCAD_TEST_WORK}/step-refused.png'
+expect-file '${MITCAD_TEST_WORK}/did-refused' 60
+key Escape
+focus-main
+wait-idle
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser selected many-pins/pin-01: version 1[.]1[.]0 not downloaded$' 30
+wait-log '^Library preview not fetched: many-pins/pin-01$' 30
+wait-log '^Library preview not fetched: many-pins/pin-40$' 30
+wait-idle
+sleep 600
+expect-no-log '^Part picker picture of many-pins/.* from the kept file$'
+expect-no-log '^Library browser details picture of many-pins/'
+key Escape
+focus-main
+wait-idle
+
+# 7. Its pictures answered: opened again, nothing pressed.
+screenshot '${MITCAD_TEST_WORK}/step-answered.png'
+expect-file '${MITCAD_TEST_WORK}/did-answered' 60
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser versions of the installed Community library many-pins: 1[.]1[.]0 [(]not downloaded[)], v1[.]0[.]0 [(][0-9a-f]+[)]; chosen 1[.]1[.]0 [(]not downloaded[)]$' 30
+wait-log '^Library preview fetched: many-pins/pin-40$' 30
+wait-log '^Library browser pictures changed: [0-9]+ tile[(]s[)]; current many-pins/pin-01, ' 30
+wait-log '^Part picker picture of many-pins/pin-01: 200x150 from the kept file$' 30
+wait-log '^Library browser details picture of many-pins/pin-01: version 1[.]1[.]0, 200x150$' 30
+wait-idle
+sleep 600
+mark
+focus-widget libraryVersion
+key Down
+wait-log '^Library browser selected many-pins/pin-01: version v1[.]0[.]0 ' 30
+wait-idle
+sleep 600
+expect-no-log '^Library browser pictures changed: '
+expect-no-log '^Library preview '
+
+# 8. 1.2.0 offered while the window is open, its tiles scrolled to the end.
+mark
+key Up
+wait-log '^Library browser selected many-pins/pin-01: version 1[.]1[.]0 not downloaded$' 30
+wait-idle
+expect-widget-property libraryPrimary text '&Download'
+screenshot-dialog '${MITCAD_TEST_WORK}/step-newer.png'
+expect-file '${MITCAD_TEST_WORK}/did-newer' 60
+# A page at most for each turn; the 14 rows of tiles are under five pages.
+wheel-widget libraryResults -60
+wheel-widget libraryResults -60
+wheel-widget libraryResults -60
+wheel-widget libraryResults -60
+wheel-widget libraryResults -60
+wait-log '^Part picker picture of many-pins/pin-40: 200x150 from the kept file$' 30
+wait-idle
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: Community libraries to check: 1$' 30
+wait-log '^Library browser update: many-pins has a newer version 1[.]2[.]0 in the Community library$' 30
+wait-log '^Library browser update: getting many-pins 1[.]2[.]0 from the Community library$' 30
+wait-log '^Library browser update: got many-pins 1[.]2[.]0 from the Community library$' 60
+wait-log '^Library browser kept the selection component[|].*[|]pin-01$' 30
+wait-log '^Library browser selected many-pins/pin-01: version v1[.]2[.]0 ' 30
+wait-log '^Library browser update report: Updated: Many pins 1[.]2[.]0 Components already in a design keep their versions[.]$' 30
+wait-log '^Part picker picture of many-pins/pin-40: 240x180$' 30
+expect-no-log '^Library browser update: getting example-bolts '
+focus-dialog '^Update$'
+screenshot-dialog '${MITCAD_TEST_WORK}/look-report.png'
+key Return
+focus-dialog '^Insert from Library$'
+wait-idle
+expect-dialog-gone '^(Update|Update Libraries|Get Library|Download Library)$'
+expect-widget-property libraryPrimary text '&Insert'
+
+# 9. The older version chosen by hand; Update again downloads nothing.
+mark
+focus-widget libraryVersion
+key Down
+wait-log '^Library browser selected many-pins/pin-01: version 1[.]1[.]0 not downloaded$' 30
+wait-idle
+key Down
+wait-log '^Library browser selected many-pins/pin-01: version v1[.]0[.]0 ' 30
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/step-again.png'
+expect-file '${MITCAD_TEST_WORK}/did-again' 60
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: Community libraries with a newer version: none$' 30
+wait-log '^Library browser update report: The libraries on this computer have no newer versions[.]$' 30
+wait-log '^Library browser versions of the installed Community library many-pins: v1[.]2[.]0 [(][0-9a-f]+[)], 1[.]1[.]0 [(]not downloaded[)], v1[.]0[.]0 [(][0-9a-f]+[)]; chosen v1[.]0[.]0 [(][0-9a-f]+[)]$' 30
+expect-no-log '^Library browser update: getting '
+focus-dialog '^Update$'
+key Return
+focus-dialog '^Insert from Library$'
+wait-idle
+
+# 10. The day's downloads used up.
+screenshot-dialog '${MITCAD_TEST_WORK}/step-limit.png'
+expect-file '${MITCAD_TEST_WORK}/did-limit' 60
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: getting many-pins 1[.]3[.]0 from the Community library$' 30
+wait-log '^Library browser update report: Not downloaded: Many pins 1[.]3[.]0 Your daily download allowance is used up[.] It starts again at midnight UTC[.]$' 30
+expect-no-log '^Library browser update: got '
+focus-dialog '^Update$'
+screenshot-dialog '${MITCAD_TEST_WORK}/look-limit.png'
+key Return
+focus-dialog '^Insert from Library$'
+wait-idle
+expect-widget-property libraryUpdate enabled true
+key Escape
+focus-main
+wait-idle
+expect-never '^Library browser: getting '
 expect-never 'TestDriver: FAIL'

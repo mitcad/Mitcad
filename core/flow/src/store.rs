@@ -236,18 +236,18 @@ pub fn decode(bytes: &[u8]) -> Result<(String, Results), FlowError> {
     ))
 }
 
-fn damaged(why: &str) -> FlowError {
+pub(crate) fn damaged(why: &str) -> FlowError {
     FlowError::Damaged(why.to_owned())
 }
 
-struct Writer(Vec<u8>);
+pub(crate) struct Writer(pub Vec<u8>);
 
 impl Writer {
-    fn number(&mut self, v: f64) {
+    pub fn number(&mut self, v: f64) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
 
-    fn numbers(&mut self, values: &[f64]) {
+    pub fn numbers(&mut self, values: &[f64]) {
         values.iter().for_each(|v| self.number(*v));
     }
 
@@ -255,15 +255,15 @@ impl Writer {
         self.numbers(&v);
     }
 
-    fn count(&mut self, n: usize) {
+    pub fn count(&mut self, n: usize) {
         self.0.extend_from_slice(&(n as u64).to_le_bytes());
     }
 
-    fn flag(&mut self, v: bool) {
+    pub fn flag(&mut self, v: bool) {
         self.0.push(u8::from(v));
     }
 
-    fn maybe(&mut self, v: Option<f64>) {
+    pub fn maybe(&mut self, v: Option<f64>) {
         self.flag(v.is_some());
         self.number(v.unwrap_or(0.0));
     }
@@ -274,10 +274,10 @@ impl Writer {
     }
 }
 
-struct Reader<'a>(&'a [u8]);
+pub(crate) struct Reader<'a>(pub &'a [u8]);
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], FlowError> {
+    pub fn take(&mut self, n: usize) -> Result<&'a [u8], FlowError> {
         let (taken, rest) = self
             .0
             .split_at_checked(n)
@@ -296,15 +296,15 @@ impl<'a> Reader<'a> {
         Ok(self.array::<1>()?[0])
     }
 
-    fn flag(&mut self) -> Result<bool, FlowError> {
+    pub fn flag(&mut self) -> Result<bool, FlowError> {
         Ok(self.byte()? != 0)
     }
 
-    fn u32(&mut self) -> Result<u32, FlowError> {
+    pub fn u32(&mut self) -> Result<u32, FlowError> {
         Ok(u32::from_le_bytes(self.array()?))
     }
 
-    fn number(&mut self) -> Result<f64, FlowError> {
+    pub fn number(&mut self) -> Result<f64, FlowError> {
         Ok(f64::from_le_bytes(self.array()?))
     }
 
@@ -312,14 +312,14 @@ impl<'a> Reader<'a> {
         Ok([self.number()?, self.number()?, self.number()?])
     }
 
-    fn maybe(&mut self) -> Result<Option<f64>, FlowError> {
+    pub fn maybe(&mut self) -> Result<Option<f64>, FlowError> {
         let some = self.flag()?;
         let value = self.number()?;
         Ok(some.then_some(value))
     }
 
     /// A count of things of at least `size` bytes each.
-    fn count(&mut self, size: usize) -> Result<usize, FlowError> {
+    pub fn count(&mut self, size: usize) -> Result<usize, FlowError> {
         let count = u64::from_le_bytes(self.array()?);
         usize::try_from(count)
             .ok()

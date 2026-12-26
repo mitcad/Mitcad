@@ -152,13 +152,15 @@ public:
   virtual bool usesConstruction() const { return false; }
   // Whether it picks the tangent handles of Fit Point Splines
   // (mitcad#3619: Sketch Dimension, Horizontal, Vertical, Parallel,
-  // Perpendicular, Equal): their tips are shown while it runs, on every
-  // spline whose tangents can be held.
+  // Perpendicular, Equal; mitcad#6707: Coincident, Collinear, Tangent):
+  // their tips are shown while it runs, on every spline whose tangents can
+  // be held. A pick is the handle as a line, or its tip as a point, by what
+  // the tool takes.
   virtual bool picksHandles() const { return false; }
   // Whether it picks the control polygon segments of Control Point Splines
   // (mitcad#4706: Sketch Dimension, Horizontal/Vertical, Parallel,
-  // Perpendicular, Equal) as line operands, through
-  // SketchController::segmentOr.
+  // Perpendicular, Equal; mitcad#6573: Coincident, Midpoint, Collinear) as
+  // line operands, through SketchController::segmentOr.
   virtual bool picksSegments() const { return false; }
 
 protected:

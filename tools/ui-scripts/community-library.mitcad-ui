@@ -10,20 +10,31 @@
 #   2. Community Library opens Insert from Library with the Source
 #      Community: the catalogue's Hex bolt before its library is got, its
 #      picture fetched, its library's versions read (the Version row, the
-#      newest chosen); the older 1.0.0 chosen.
-#   3. Insert asks before getting 1.0.0 (its size named); Yes gets it, and
-#      the Hex bolt is then selected as an installed component at 1.0.0 to
-#      configure; a second Insert places it.
+#      newest chosen); its curated group Workshop/Bolts, where the wrapper
+#      had it moved from the manifest's Fasteners/Screws, and the older
+#      1.0.0 chosen.
+#   3. The main button is Download (mitcad#6917). A download that the
+#      service refuses (the wrapper has the day's downloads used up, asked
+#      with step-refused.png and answered with did-refused; then again) says
+#      why and leaves Download and 1.0.0 chosen. Download then gets 1.0.0
+#      without a question, and the Hex bolt is selected as an installed
+#      component at 1.0.0, in the group it was selected in (mitcad#6930); the
+#      same button, as wide as before, is Insert, which opens Place Component
+#      (mitcad#6923), and Enter there places it.
 #   4. Components in This Design: Check for Newer Versions names 1.1.0 of
 #      the Community library for the part, not downloaded; nothing is got.
-#   5. Opened again: the got library is listed as installed, once; its
-#      Version row offers 1.1.0 (not downloaded), chosen as the newest;
-#      Insert asks and gets it, selected as installed; a second Insert
+#   5. The curators move the group to Workshop/Screws. Opened again: the
+#      group shown and its star go there with the Hex bolt (mitcad#6930);
+#      the got library is listed as installed, once; its Version row offers
+#      1.1.0 (not downloaded), chosen as the newest: the button is Download,
+#      and Insert on the older 1.0.0 chosen in Version; with 1.1.0 again, a
+#      double-click on the tile downloads it and places nothing; Insert
 #      places it.
 #   6. Components in This Design: the first part keeps 1.0.0, the second
 #      has 1.1.0.
 expect-ever 'View area'
 wait-idle
+set-setting partPicker/starredGroups '["workshop/bolts"]'
 
 # 1. Sign in.
 mark
@@ -48,31 +59,69 @@ wait-log '^Library browser: 1 Community components$' 30
 wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1\.1\.0, licence ' 30
 wait-log '^Library preview fetched: example-bolts/hex-bolt$' 30
 wait-log '^Library browser versions of the Community library example-bolts: 1\.1\.0, 1\.0\.0; chosen 1\.1\.0$' 30
-wait-log '^Library browser button: Insert$' 10
+wait-log '^Library browser button: Download$' 10
 expect-no-log '^Library browser: getting '
+expect-no-log '^Library browser button: Insert$'
+wait-idle
+mark
+focus-widget partPickerGroups
+type 'B'
+wait-log '^Part picker group Workshop/Bolts: 1 parts, first example-bolts/hex-bolt$' 10
 wait-idle
 qt-choice libraryVersion '1.0.0'
-
-# 3. Insert: the question, then 1.0.0 got and the Hex bolt selected as an
-# installed component at it; a second Insert places it.
 wait-idle
+expect-widget-property libraryPrimary text '&Download'
+capture-widget-property buttonWidth libraryPrimary width
+
+# 3. A refused download leaves Download, at the version chosen.
+screenshot-dialog '${MITCAD_TEST_WORK}/step-refused.png'
+expect-file '${MITCAD_TEST_WORK}/did-refused' 60
 sleep 300
 mark
-button '^Insert$' libraryPrimary
-focus-dialog '^Get Library$'
-button '^Yes$'
+button '^Download$' libraryPrimary
+wait-log '^Library browser: getting example-bolts failed: Your daily download allowance is used up[.] It starts again at midnight UTC[.]$' 60
+focus-dialog '^Download Library$'
+button '^OK$'
 focus-dialog '^Insert from Library$'
+expect-log '^Library browser button: Download [(]off[)]$'
+wait-log '^Library browser button: Download$' 10
+wait-log '^Library browser versions of the Community library example-bolts: 1\.1\.0, 1\.0\.0; chosen 1\.0\.0$' 10
+wait-idle
+expect-widget-property libraryPrimary text '&Download'
+expect-widget-property libraryPrimary enabled true
+expect-widget-property libraryUpdate enabled true
+
+# Download, no question: 1.0.0 got and the Hex bolt selected as an
+# installed component at it; the same button is Insert, which places it.
+screenshot-dialog '${MITCAD_TEST_WORK}/step-allowed.png'
+expect-file '${MITCAD_TEST_WORK}/did-allowed' 60
+sleep 300
+mark
+button '^Download$' libraryPrimary
 wait-log '^Library browser: getting example-bolts 1\.0\.0 from the Community library$' 10
 wait-log '^Library browser got example-bolts 1\.0\.0 from the Community library$' 60
+wait-log '^Part picker group Workshop/Bolts: 1 parts, first example-bolts/hex-bolt$' 30
 wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
 wait-log '^Library browser selected example-bolts/hex-bolt: version v1\.0\.0 ' 30
+expect-no-log '^Part picker groups: .*Fasteners'
+expect-no-log '^Part picker group .* has not the part chosen'
+wait-log '^Library browser button: Insert$' 10
+expect-dialog-gone '^(Get Library|Download Library)$'
 expect-no-log '^Inserted component'
 wait-idle
+expect-widget-property libraryPrimary text '&Insert'
+expect-widget-property libraryPrimary width '${buttonWidth}'
+expect-widget-property libraryPrimary default true
+screenshot-dialog '${MITCAD_TEST_WORK}/look-insert.png'
 sleep 300
 mark
 button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$' 30
+wait-idle
+key Return
 wait-log '^Inserted component .* [(]linked[)] from example-bolts v1[.]0[.]0 ' 60
+wait-log '^Done Place Component$' 10
 wait-idle
 
 # 4. Components in This Design: the newer version named, nothing got.
@@ -89,34 +138,61 @@ key Escape
 focus-main
 wait-idle
 
-# 5. Again: the got library listed as installed, its newer version offered
-# as not downloaded and chosen; Insert gets it, a second Insert places it.
+# 5. Again, the group moved meanwhile: the group shown and its star go with
+# it; the got library listed as installed, its newer version offered as not
+# downloaded and chosen. Download on it, Insert on the older one; a
+# double-click on the tile downloads it, Insert places it.
+screenshot '${MITCAD_TEST_WORK}/move-group.png'
+expect-file '${MITCAD_TEST_WORK}/moved-group' 30
 mark
 command tools.community_library
 focus-dialog '^Insert from Library$'
+wait-log '^Library browser opened where it was left: group workshop/bolts, component ' 10
 wait-log '^Library browser: 1 Community components$' 30
+wait-log '^Library browser: the groups of example-bolts changed$' 30
+wait-log '^Library browser group workshop/bolts moved to workshop/screws$' 30
+wait-log '^Part picker group Workshop/Screws: 1 parts, first example-bolts/hex-bolt$' 30
+expect-setting partPicker/starredGroups '["workshop/screws"]'
 wait-log '^Library browser versions of the installed Community library example-bolts: 1\.1\.0 [(]not downloaded[)], v1\.0\.0 [(][0-9a-f]+[)]; chosen 1\.1\.0 [(]not downloaded[)]$' 30
 wait-log '^Library browser selected example-bolts/hex-bolt: version 1\.1\.0 not downloaded$' 30
 expect-no-log '^Library browser selected example-bolts/hex-bolt of the Community library'
+wait-log '^Library browser button: Download$' 10
+expect-no-log '^Library browser: getting '
+wait-idle
+expect-widget-property libraryPrimary text '&Download'
+mark
+focus-widget libraryVersion
+key Down
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1\.0\.0 ' 30
+wait-log '^Library browser button: Insert$' 10
+wait-idle
+expect-widget-property libraryPrimary text '&Insert'
+mark
+key Up
+wait-log '^Library browser selected example-bolts/hex-bolt: version 1\.1\.0 not downloaded$' 30
+wait-log '^Library browser button: Download$' 10
 expect-no-log '^Library browser: getting '
 wait-idle
 sleep 300
 mark
-button '^Insert$' libraryPrimary
-focus-dialog '^Get Library$'
-button '^Yes$'
-focus-dialog '^Insert from Library$'
+dialog-dblclick-logged '^Library browser tile example-bolts/hex-bolt at '
 wait-log '^Library browser: getting example-bolts 1\.1\.0 from the Community library$' 10
 wait-log '^Library browser got example-bolts 1\.1\.0 from the Community library$' 60
 wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
 wait-log '^Library browser selected example-bolts/hex-bolt: version v1\.1\.0 ' 30
-expect-no-log '^Inserted component'
+wait-log '^Library browser button: Insert$' 10
+expect-dialog-gone '^(Get Library|Download Library)$'
 wait-idle
-sleep 300
+sleep 600
+expect-no-log '^(Inserted component|Part picker chose)'
 mark
 button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$' 30
+wait-idle
+key Return
 wait-log '^Inserted component .* [(]linked[)] from example-bolts v1[.]1[.]0 ' 60
+wait-log '^Done Place Component$' 10
 wait-idle
 
 # 6. Components in This Design: each part keeps its version.

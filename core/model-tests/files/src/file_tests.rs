@@ -406,7 +406,7 @@ fn expressions_and_units_round_trip() {
     );
     assert_invalid(
         edit(json!({"name": "mm", "expression": "2", "unit": "mm"})),
-        &["parameters[3]: mm is a unit, function or constant"],
+        &["parameters[3]: mm is a unit, not a parameter name"],
     );
     let error = rejected(&edited(&json, |v| v["units"]["length"] = json!("deg")));
     assert_invalid(error, &["units: “deg” is not a length unit"]);
@@ -880,6 +880,40 @@ fn version_1_converts_to_the_current_model() {
     // Saved as version 2, it loads back to the same model.
     let again = load(&doc.to_json()).unwrap();
     assert_eq!(again.state(), doc.state());
+}
+
+/// A version 1 file restored over a later version with more parameters
+/// (mitcad#6878), features and components (mitcad#6880) keeps their numbers
+/// from new ones.
+#[test]
+fn version_1_restored_over_a_later_version_numbers_on_after_it() {
+    use mitcad_model::file::parameter_numbers::{NextNumbers, with_next_numbers};
+
+    let number_of_new = |json: &str| {
+        let mut doc = load(json).unwrap();
+        doc.command(r#"{"cmd": "add_parameter", "name": "Gap", "expression": "8 mm"}"#)
+            .unwrap();
+        let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+        let (component, occurrence) = doc
+            .create_component(Some("Box"), Transform::IDENTITY, false)
+            .unwrap();
+        NextNumbers {
+            parameters: doc.parameters().find("Gap").unwrap().raw(),
+            features: sketch.0,
+            occurrences: occurrence.0,
+            components: component.0,
+        }
+    };
+    let own = number_of_new(EXAMPLE_V1);
+    assert_eq!((own.parameters, own.occurrences, own.components), (9, 1, 1));
+    let had = NextNumbers {
+        parameters: 12,
+        features: own.features + 5,
+        occurrences: 4,
+        components: 3,
+    };
+    let restored = with_next_numbers(EXAMPLE_V1, had).unwrap();
+    assert_eq!(number_of_new(&restored), had);
 }
 
 #[test]
@@ -1424,6 +1458,54 @@ fn the_next_feature_and_occurrence_numbers_are_kept_where_needed() {
         rejected(&edited(EXAMPLE, |v| {
             v["next_occurrence"] = json!(occurrence)
         })),
+        &[message.as_str()],
+    );
+}
+
+/// mitcad#6879: the number of a deleted last component is given to no other
+/// one after a save and a load; the file has the next one's only then. Read
+/// back, and refused when malformed or in the reserve, as the others.
+#[test]
+fn a_deleted_last_component_s_number_is_not_given_again_after_a_reload() {
+    let mut doc = load(EXAMPLE).unwrap();
+    let create = |doc: &mut Document<MockKernel>, name: &str| {
+        doc.create_component(Some(name), Transform::IDENTITY, false)
+            .unwrap()
+    };
+    let (base, _) = create(&mut doc, "Base");
+    let (lid, placed) = create(&mut doc, "Lid");
+    assert!(saved_top(&doc).get("next_component").is_none());
+    doc.delete_occurrence(placed).unwrap();
+    assert!(doc.assembly().exists(base) && !doc.assembly().exists(lid));
+    let saved = doc.to_json();
+    assert_eq!(saved_top(&doc)["next_component"], json!(lid.0 + 1));
+
+    let mut opened = load(&saved).unwrap();
+    assert!(opened.unknown_fields().fields.is_empty());
+    assert_eq!(opened.to_json(), saved);
+    let (next, _) = create(&mut opened, "Box");
+    assert_eq!(next, ComponentUid(lid.0 + 1));
+    assert!(saved_top(&opened).get("next_component").is_none());
+
+    // Also when no component is left.
+    let mut doc = load(EXAMPLE).unwrap();
+    let (only, placed) = create(&mut doc, "Lid");
+    doc.delete_occurrence(placed).unwrap();
+    let mut opened = load(&doc.to_json()).unwrap();
+    assert_ne!(create(&mut opened, "Box").0, only);
+
+    for value in [json!(0), json!("C7"), json!(4_294_967_296_u64)] {
+        let error = rejected(&edited(EXAMPLE, |v| v["next_component"] = value));
+        assert!(matches!(error, FileError::Schema(_)), "{error:?}");
+        assert_message(error, &["next_component"]);
+    }
+    let largest = edited(EXAMPLE, |v| v["next_component"] = json!(LARGEST_U32_ID + 1));
+    assert!(load(&largest).is_ok());
+    let component: u32 = LARGEST_U32_ID + 2;
+    let message: String =
+        format!("next_component: invalid component id C{component} (at most C{LARGEST_U32_ID}");
+    assert_invalid(
+        rejected(&edited(EXAMPLE, |v| v["next_component"] = json!(component))),
         &[message.as_str()],
     );
 }

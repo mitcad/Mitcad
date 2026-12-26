@@ -622,6 +622,18 @@ impl System {
         (*chord > 0.0).then(|| [self.params[x] / chord, self.params[y] / chord])
     }
 
+    /// Where a handle's tip is now (mitcad#6707): the place for the point a
+    /// [`Constraint::HandleTip`] holds there. None for a handle the spline
+    /// does not have or whose tangent is not free.
+    pub fn handle_tip(&self, h: Handle) -> Option<[f64; 2]> {
+        let EntityData::Fitted { fit, .. } = self.ent(h.spline).ok()? else {
+            return None;
+        };
+        let from = self.xy(*fit.get(h.fit)?);
+        let v = self.handle_vector(h).ok()?;
+        Some([from.x + v.x, from.y + v.y])
+    }
+
     /// A tangent handle's vector from its fit point to its tip
     /// (mitcad#3619): `C'(t)` times a third of the stretch's parameter
     /// span on its side, reversed before the point. None for a handle the
@@ -1267,7 +1279,11 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
         HandleHorizontal(h) | HandleVertical(h) | HandleLength { handle: h, .. } => {
             vec![h.spline]
         }
-        HandleParallel(h, to) | HandlePerpendicular(h, to) | HandleAngle { handle: h, to, .. } => {
+        HandleTip(h, _) => vec![h.spline],
+        HandleParallel(h, to)
+        | HandlePerpendicular(h, to)
+        | HandleEqual(h, to)
+        | HandleAngle { handle: h, to, .. } => {
             vec![
                 h.spline,
                 match to {
@@ -1276,7 +1292,6 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
                 },
             ]
         }
-        HandleEqual(a, b) => vec![a.spline, b.spline],
         _ => Vec::new(),
     }
 }
@@ -1329,6 +1344,8 @@ pub(crate) fn constraint_points(c: &Constraint) -> Vec<PointId> {
         SymmetricAbout { center, .. } => vec![center],
         // Guided copies of sketch patterns (mitcad#3525).
         Slid { a, b, .. } => vec![a, b],
+        // The stand-in for a handle's tip (mitcad#6707).
+        HandleTip(_, p) => vec![p],
         _ => Vec::new(),
     }
 }
@@ -1433,14 +1450,13 @@ impl System {
         }
         match rec.def.clone() {
             // Tangent handles of fitted splines (mitcad#3619).
-            HandleHorizontal(h) | HandleVertical(h) | HandleLength { handle: h, .. } => {
+            HandleHorizontal(h)
+            | HandleVertical(h)
+            | HandleTip(h, _)
+            | HandleLength { handle: h, .. } => {
                 self.check_handle(h)?;
             }
-            HandleEqual(a, b) => {
-                self.check_handle(a)?;
-                self.check_handle(b)?;
-            }
-            HandleParallel(h, to) | HandlePerpendicular(h, to) => {
+            HandleParallel(h, to) | HandlePerpendicular(h, to) | HandleEqual(h, to) => {
                 self.check_handle(h)?;
                 self.direction_of(to)?;
             }

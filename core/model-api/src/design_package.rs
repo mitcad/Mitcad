@@ -4,14 +4,16 @@
 //! Include the design), [`Document::write_design_package`]. See
 //! `reference/app-and-agents.md`, "The design packed for a report".
 
+use mitcad_model_commands::prelude::*;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
+use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, PackageExtra};
+use mitcad_model_commands::PackageExtra;
 
 /// The `design_package` query.
 #[derive(Debug, Deserialize)]

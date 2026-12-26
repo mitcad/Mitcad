@@ -10,12 +10,15 @@
 // no model.
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -92,6 +95,53 @@ std::vector<Point3> arcPoints(const Point3& from, const Point3& to, const std::a
 // milling setup's toolpaths, mitcad#3017); else they are entries, as a
 // lathe's toolpaths and the points profiles always were.
 PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::optional<Point3>& at, bool ramps = false);
+
+// An operation's lines as the view keeps them (mitcad#6622): of the
+// toolpath with the fingerprint `generated`, in the work frame `frame`,
+// from where the tool was then (`start`, work coordinates; none: the
+// setup's first toolpath) to its last point (`end`), where the next
+// operation's first rapid starts.
+struct KeptToolpath {
+  QString generated;
+  WorkFrame frame;
+  std::optional<Point3> start;
+  std::optional<Point3> end;
+  PathLines lines;
+};
+
+// Per operation id, the newest first, at most three.
+using KeptToolpaths = QHash<int, QList<KeptToolpath>>;
+
+// An operation whose toolpath is up to date: its id and the fingerprint
+// Generate recorded.
+struct GeneratedOperation {
+  int id = 0;
+  QString generated;
+};
+
+// Brings `kept` up to date with a setup's up-to-date operations, in the
+// setup's order (`frame`: its work frame). `read` gives the
+// `cam_toolpaths` answer of the operations asked, and is asked only for
+// those without lines of their fingerprint in that frame, then for those
+// whose lines start where the tool no longer is: the operation before
+// ends elsewhere, or is another one since a reorder. The lines are the
+// ones reading every operation would give. Gives the operations whose
+// moves were read, in the setup's order; what `read` throws comes out
+// with `kept` as it was.
+QList<int> keepToolpaths(const QList<GeneratedOperation>& operations, const WorkFrame& frame,
+                         const std::function<QJsonObject(const QJsonArray& ids)>& read, KeptToolpaths& kept);
+
+// The kept lines of an operation with this fingerprint; null: none.
+const KeptToolpath* keptToolpath(const KeptToolpaths& kept, int operation, const QString& generated);
+
+// Whether a setup (of `cam_setups`) plays in Simulate's own window, which
+// draws the moves of `cam_toolpaths` itself: a lathe setup with an
+// operation of a live tool or on the sub-spindle that is not suppressed.
+bool playsMillTurn(const QJsonObject& setup);
+
+// Whether an operation of `cam_toolpaths` has a toolpath with moves: their
+// list, or their number (asked with `"moves": false`).
+bool hasMoves(const QJsonObject& operation);
 
 // A place of the tool tip along a setup's toolpaths, for Simulate: where
 // (design coordinates), in which operation (its index in the playback's
@@ -207,20 +257,29 @@ struct ToolpathScene {
   // counted in the log line.
   std::vector<float> machine;
   // A place Simulate points at (S6-3: the worst leftover or gouge framed),
-  // as segments; not counted in the log line.
+  // as segments; the log line names them and the middle of their box.
   std::vector<float> marks;
 
+  // Nothing to draw: no segment, no tool, no machine's part and no mark.
   bool empty() const;
+  // All but the groups: what moves or changes while the lines stay (S4d),
+  // which the view draws as an object of its own (mitcad#6619).
+  ToolpathScene moving() const;
   // "CAM toolpath overlay: 3 groups, 412 segments (rapid 40, feed 300,
-  // entry 72); profile 8; tool at 10, 20, 5" (profile only while points
-  // profiles are drawn), "CAM toolpath overlay: none": the view's
-  // log line (UI tests).
+  // entry 72); profile 8; tool at 10, 20, 5; marks 3 at 12, 8, -2" (profile
+  // only while points profiles are drawn, marks only while a place is
+  // marked), "CAM toolpath overlay: none": the view's log line (UI tests).
   QString log() const;
 };
 
 // "Contour 1: 120 moves (rapid 12, feed 96, entry 12), 118 segments": an
 // operation's line of the log.
 QString pathLinesLog(const QString& name, const PathLines& lines);
+
+// "Contour 1 from 0, 0, 5 to 40, 30, 15, 118 segments" ("from none": the
+// setup's first toolpath): where kept lines start and end (work
+// coordinates), for the log.
+QString toolpathLinkLog(const QString& name, const KeptToolpath& kept);
 
 // A number for the log, without trailing zeros ("12.5", "3").
 QString shortNumber(double value);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "framework/JointHighlight.hpp"
 
+#include "library/MountFrames.hpp"
+
 #include <utility>
 
 #include <QChar>
@@ -258,8 +260,10 @@ QString cardGeometryText(const JointSide& side, const std::function<QString(cons
     const int open = mount.indexOf(QStringLiteral(":mount("));
     if (open > 0 && mount.endsWith(QLatin1Char(')'))) {
       const int start = open + 7;
+      // In words on the card (mitcad#6920), as it is in the log above.
       return QStringLiteral("mount frame %1 of %2")
-          .arg(mount.mid(start, mount.size() - start - 1), named(mount.left(open), QStringLiteral("its part")));
+          .arg(mountFrameWords(mount.mid(start, mount.size() - start - 1)),
+               named(mount.left(open), QStringLiteral("its part")));
     }
     return QStringLiteral("mount frame");
   }
@@ -269,7 +273,8 @@ QString cardGeometryText(const JointSide& side, const std::function<QString(cons
 
 } // namespace
 
-QString jointCardText(const JointHighlight& joint, const std::function<QString(const QString&)>& name) {
+QString jointCardText(const JointHighlight& joint, const std::function<QString(const QString&)>& name,
+                      const QString& gap) {
   QStringList parts;
   parts << joint.kind.toHtmlEscaped();
   for (const JointSide& side : joint.sides) {
@@ -281,6 +286,9 @@ QString jointCardText(const JointHighlight& joint, const std::function<QString(c
       text += QStringLiteral(" (its frame)");
     }
     parts << QStringLiteral("%1 = %2").arg(sideKey(side), text).toHtmlEscaped();
+  }
+  if (!gap.isEmpty()) {
+    parts << QStringLiteral("Gap = %1").arg(gap).toHtmlEscaped();
   }
   return QStringLiteral("<b>%1</b>: %2").arg(joint.name.toHtmlEscaped(), parts.join(QStringLiteral(", ")));
 }

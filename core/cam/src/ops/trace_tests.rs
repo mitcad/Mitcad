@@ -222,6 +222,16 @@ fn one_way_comes_back_through_the_air() {
     let p = trace(&o, &tool).unwrap();
     assert_eq!(level_cuts(&p), [[20.0, 0.0, -0.5], [20.0, 0.0, -1.0]]);
     assert_rapids_above(&p, 2.0);
+    // The way back at the clearance: with its Top on a pocket's floor a
+    // boss may stand higher than the retract.
+    let mut at = p.moves[0].to();
+    for m in &p.moves[1..] {
+        let to = m.to();
+        if matches!(m, Move::Rapid { .. }) && dist2([at[0], at[1]], [to[0], to[1]]) > 1.0 {
+            assert_eq!(to[2], 10.0, "{:?}", p.moves);
+        }
+        at = to;
+    }
 }
 
 #[test]
@@ -424,6 +434,16 @@ fn a_short_way_is_taken_lower_down_but_over_all_the_stock() {
     }
     assert_eq!(across, [3.0, 10.0]);
     assert_rapids_above(&p, 2.0);
+    // A clamp between the two words sends it up to the clearance there.
+    let clamp = [[12.0, -5.0, 8.0], [13.0, -5.0, 8.0], [12.5, 5.0, 8.0]];
+    let check = |around: Vec<[[f64; 3]; 3]>| {
+        HopCheck::new(around, &crate::spindle::SpindleModel::default(), &tool)
+    };
+    let p = trace_with(&o, &tool, Some(&check(vec![clamp]))).unwrap();
+    assert!(p.moves.iter().all(|m| m.to()[2] != 3.0));
+    let aside = clamp.map(|c| [c[0], c[1] + 60.0, c[2]]);
+    let p = trace_with(&o, &tool, Some(&check(vec![aside]))).unwrap();
+    assert!(p.moves.iter().any(|m| m.to()[2] == 3.0));
     // Between two texts something may stand up: at the clearance.
     let p = trace(&apart, &tool).unwrap();
     assert!(p.moves.iter().all(|m| m.to()[2] != 3.0));

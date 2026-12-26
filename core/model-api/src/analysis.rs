@@ -16,6 +16,7 @@ use super::physical_extent::{
     mass_override_json, resolve_masses,
 };
 use super::prelude::*;
+use super::thread_joints::{JointSide, ThreadJoint, joint_of, thread_lines};
 use super::{ApiError, parse, read_json};
 use mitcad_model::analysis::{
     self, CompareOptions, Comparison, Measurement, PhysicalProperties, Selection, Separation,
@@ -266,6 +267,10 @@ pub(super) struct InterferenceQuery {
     /// mm³; smaller overlaps are not reported.
     #[serde(default = "min_volume")]
     min_volume: f64,
+    /// Whether mating cosmetic threads are recognised (mitcad#6575,
+    /// `thread_joints.rs`); left out: as the kept check has it, else yes.
+    #[serde(default)]
+    threads: Option<bool>,
 }
 
 fn min_volume() -> f64 {
@@ -391,6 +396,23 @@ fn placed_shapes<'s, K: Kernel>(
         .collect())
 }
 
+/// From each instance's body into the coordinates its shape was checked in
+/// ([`placed_shapes`]): its placement where it was moved, none where all are
+/// checked where they are made.
+fn placements<S>(checked: &[CheckedInstance<'_, S>], moved: &[Option<S>]) -> Vec<Transform> {
+    checked
+        .iter()
+        .zip(moved)
+        .map(|(c, m)| {
+            if m.is_some() {
+                c.placed
+            } else {
+                Transform::IDENTITY
+            }
+        })
+        .collect()
+}
+
 /// An interference pair's side as text (mitcad#2685): the body's name, and
 /// where a component places it, the occurrence's names in brackets.
 fn interference_side(pair: &Value, i: usize) -> String {
@@ -479,6 +501,10 @@ enum ShapeRequest {
     Interference {
         a: InterferenceTarget,
         b: InterferenceTarget,
+        /// Without what mating cosmetic threads overlap by design, where
+        /// something else is left (mitcad#6575).
+        #[serde(default)]
+        threads: bool,
     },
     /// The developed solid of a body's valid Flat Pattern (mitcad#210), in
     /// the body's coordinates; none for an invalid one.
@@ -876,6 +902,39 @@ impl MeasureCache {
     }
 }
 
+/// The nearest points of picks found before (mitcad#6677,
+/// [`AnalysisOps::nearest_on_pick`]), by the pick's key
+/// ([`AnalysisOps::picks_key`]) and the point asked about: the annotations
+/// are answered again after every command, and only a leader whose body,
+/// placement or point changed asks the kernel again. A pick the kernel
+/// found none on is kept as such. The least recently used go first, as in
+/// [`MeasureCache`].
+#[derive(Default)]
+pub(crate) struct NearestCache {
+    entries: std::sync::Mutex<VecDeque<(u128, Option<Vec3>)>>,
+}
+
+impl NearestCache {
+    fn found(&self, key: u128) -> Option<Option<Vec3>> {
+        // A hit moves to the back.
+        let mut entries = self.entries.lock().ok()?;
+        let i = entries.iter().position(|(k, _)| *k == key)?;
+        let entry = entries.remove(i)?;
+        entries.push_back(entry);
+        Some(entry.1)
+    }
+
+    fn keep(&self, key: u128, point: Option<Vec3>, most: usize) {
+        if let Ok(mut entries) = self.entries.lock() {
+            entries.retain(|(k, _)| *k != key);
+            entries.push_back((key, point));
+            while entries.len() > most {
+                entries.pop_front();
+            }
+        }
+    }
+}
+
 /// A measurement object's pick (mitcad#649) as a selection given as fields.
 fn selection_arg(pick: &MeasurePick) -> SelectionArg {
     SelectionArg::Fields(Box::new(SelectionInput {
@@ -1074,15 +1133,38 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
             TextQuery::Interference(q) => {
                 let result = self.interference_json(&q)?;
                 let pairs = result["pairs"].as_array().cloned().unwrap_or_default();
+                // Threaded joints apart (mitcad#6575).
+                let (joints, pairs): (Vec<Value>, Vec<Value>) =
+                    pairs.into_iter().partition(|pair| pair["kind"] == "thread");
                 let _ = writeln!(text, "Interferences: {}", pairs.len());
                 for pair in pairs {
+                    let volume = pair["remaining_volume"]
+                        .as_f64()
+                        .or_else(|| pair["volume"].as_f64());
                     let _ = writeln!(
                         text,
                         "  {} and {}: {:.3} mm3",
                         interference_side(&pair, 0),
                         interference_side(&pair, 1),
-                        pair["volume"].as_f64().unwrap_or(0.0)
+                        volume.unwrap_or(0.0)
                     );
+                    for line in thread_lines(&pair) {
+                        let _ = writeln!(text, "    {line}");
+                    }
+                }
+                if !joints.is_empty() {
+                    let _ = writeln!(text, "Threaded joints: {}", joints.len());
+                    for pair in joints {
+                        let _ = writeln!(
+                            text,
+                            "  {} and {}",
+                            interference_side(&pair, 0),
+                            interference_side(&pair, 1)
+                        );
+                        for line in thread_lines(&pair) {
+                            let _ = writeln!(text, "    {line}");
+                        }
+                    }
                 }
                 if let Some(warning) = result["warning"].as_str() {
                     let _ = writeln!(text, "Warning: {warning}");
@@ -1210,15 +1292,25 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                     .map(Some)
                     .map_err(kernel_error("section"))
             }
-            ShapeRequest::Interference { a, b } => {
+            ShapeRequest::Interference { a, b, threads } => {
                 let checked = [self.placed_target(&a)?, self.placed_target(&b)?];
                 let mut moved = Vec::new();
                 let shapes = placed_shapes(kernel, &checked, &mut moved)?;
                 let found = kernel
                     .interferences(&shapes, min_volume())
                     .map_err(kernel_error("interference"))?;
-                let Some(overlap) = found.into_iter().next().map(|i| i.shape) else {
+                let Some(overlap) = found.into_iter().next() else {
                     return Ok(None);
+                };
+                let overlap = if threads {
+                    let known = self.mating_threads_on(&checked.iter().map(|c| c.uid).collect());
+                    let placed = placements(&checked, &moved);
+                    let pair = [0, 1].map(|i| JointSide::new(&known, checked[i].uid, &placed[i]));
+                    joint_of(kernel, &overlap, &pair, min_volume())
+                        .left
+                        .unwrap_or(overlap.shape)
+                } else {
+                    overlap.shape
                 };
                 // Found where both are made: moved into the design.
                 let placed = checked[0].placed;
@@ -1269,6 +1361,13 @@ pub(super) trait AnalysisOps<K: Kernel> {
         a: &MeasurePick,
         b: Option<&MeasurePick>,
     ) -> Result<MeasuredPicks, ApiError>;
+
+    /// The point of a body's face, edge or whole body picked nearest `to`
+    /// (mitcad#6677), both in the design's coordinates: on the bounded
+    /// geometry the pick names now ([`Kernel::nearest_point`]). None for
+    /// other picks (a vertex, a datum, a sketch's geometry) and where the
+    /// kernel finds none. Asked once, then kept ([`NearestCache`]).
+    fn nearest_on_pick(&self, pick: &MeasurePick, to: Vec3) -> Option<Vec3>;
 
     /// The fingerprint of what a measurement object's picks are measured
     /// from (mitcad#716), found without the kernel: each pick as named, its
@@ -1670,6 +1769,29 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         Ok(found)
     }
 
+    fn nearest_on_pick(&self, pick: &MeasurePick, to: Vec3) -> Option<Vec3> {
+        if pick.body.is_none() || pick.vertex.is_some() {
+            return None;
+        }
+        let mut fp = Fingerprint::new("nearest-on-pick-v1");
+        fp.u128(self.picks_key(pick, None).ok()?);
+        for c in to {
+            fp.f64(c);
+        }
+        let key = fp.finish();
+        let cache = self.side_cache::<NearestCache>();
+        if let Some(found) = cache.found(key) {
+            return found;
+        }
+        let point = self.nearest_on_pick_now(pick, to);
+        cache.keep(
+            key,
+            point,
+            CACHED_MEASURES.max(self.annotations().len() + 1),
+        );
+        point
+    }
+
     fn picks_key(&self, a: &MeasurePick, b: Option<&MeasurePick>) -> Result<u128, ApiError> {
         let mut fp = Fingerprint::new("measured-picks-v1");
         self.pick_key(&mut fp, a)?;
@@ -1793,6 +1915,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
     fn interference_json(&self, query: &InterferenceQuery) -> Result<Value, ApiError> {
         // A kept check's bodies (mitcad#2664), or why they are not there.
         let kept: Vec<InterferenceTarget>;
+        let mut recognise = true;
         let targets: &[InterferenceTarget] = match &query.name {
             Some(name) => {
                 if !query.bodies.is_empty() {
@@ -1809,6 +1932,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                     return Err(ApiError(format!("{name} is not an interference check")));
                 };
                 self.interference_check(def).map_err(ApiError)?;
+                recognise = def.threads;
                 kept = def.bodies.iter().map(InterferenceTarget::from).collect();
                 &kept
             }
@@ -1841,6 +1965,40 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             None => self.kernel().interference_check(&shapes, query.min_volume),
         }
         .map_err(kernel_error("interference"))?;
+        // The mating cosmetic threads of the pairs found (mitcad#6575).
+        let recognise = query.threads.unwrap_or(recognise);
+        let involved = found
+            .pairs
+            .iter()
+            .filter(|_| recognise)
+            .flat_map(|pair| [bodies[pair.first].uid, bodies[pair.second].uid])
+            .collect();
+        let known = self.mating_threads_on(&involved);
+        let placed = placements(&bodies, &moved);
+        let joint = |pair: &analysis::Interference<K::Shape>| {
+            let sides = [pair.first, pair.second]
+                .map(|i| JointSide::new(&known, bodies[i].uid, &placed[i]));
+            joint_of(self.kernel(), pair, &sides, query.min_volume)
+        };
+        let joints: Vec<Option<ThreadJoint<K::Shape>>> = {
+            let all = || {
+                found
+                    .pairs
+                    .iter()
+                    .map(|pair| recognise.then(|| joint(pair)))
+                    .collect()
+            };
+            match self.monitor() {
+                Some(monitor) => {
+                    let joints = self.kernel().interruptible(monitor, all);
+                    if monitor.is_cancelled() {
+                        return Err(ModelError::Cancelled.into());
+                    }
+                    joints
+                }
+                None => all(),
+            }
+        };
         let assembly = self.assembly();
         let pair_of = |first: usize, second: usize| {
             let (a, b) = (&bodies[first], &bodies[second]);
@@ -1859,9 +2017,13 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         let pairs: Vec<Value> = found
             .pairs
             .iter()
-            .map(|i| {
+            .zip(&joints)
+            .map(|(i, joint)| {
                 let mut pair = pair_of(i.first, i.second);
                 pair["volume"] = json!(i.volume);
+                if let Some(joint) = joint {
+                    joint.write(&mut pair);
+                }
                 pair
             })
             .collect();
@@ -2006,6 +2168,10 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             if self.appearance_set_by_hand(uid) {
                 value["appearance_set_by_hand"] = json!(true);
             }
+        } else if let Some(look) = self.component_look(uid) {
+            // Its component's, with the default material it is made of
+            // (mitcad#6570): shown, not its own.
+            value["component_appearance"] = json!(look);
         }
         // The way its wood grain runs when it is set: its own (mitcad#4366),
         // else its Build panel's (mitcad#2604); the views lay their wood
@@ -2257,6 +2423,9 @@ trait AnalysisLocal<K: Kernel> {
         a: &MeasurePick,
         b: Option<&MeasurePick>,
     ) -> Result<MeasuredPicks, ApiError>;
+
+    /// [`AnalysisOps::nearest_on_pick`] asked of the kernel.
+    fn nearest_on_pick_now(&self, pick: &MeasurePick, to: Vec3) -> Option<Vec3>;
 
     /// What an annotation of these picks is placed by (mitcad#894,
     /// [`MeasuredPicks::extent`] and [`MeasuredPicks::faces`]): the corners
@@ -2962,6 +3131,31 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             faces,
             outlines: [self.pick_outline(a), self.pick_outline(b)],
         })
+    }
+
+    fn nearest_on_pick_now(&self, pick: &MeasurePick, to: Vec3) -> Option<Vec3> {
+        let resolved = self.resolve_selection(&selection_arg(pick)).ok()?;
+        let kernel = self.kernel();
+        let t = resolved.placed;
+        // In the body's own coordinates where a rigid motion places it, as
+        // it is measured (measure_resolved); else on a placed copy.
+        if t.is_rigid() {
+            let local = mitcad_model::assembly::inverse(&t).apply_point(to);
+            return kernel
+                .nearest_point(&resolved.selection(), local)
+                .ok()
+                .map(|p| t.apply_point(p));
+        }
+        let shape = placed_shape(kernel, &resolved, "the nearest point").ok()?;
+        kernel
+            .nearest_point(
+                &Selection {
+                    shape: &shape,
+                    name: resolved.name.as_ref(),
+                },
+                to,
+            )
+            .ok()
     }
 
     fn pick_surroundings(&self, picks: &[&MeasurePick]) -> (Vec<Vec3>, Vec<Vec3>) {
@@ -4049,39 +4243,10 @@ mod boundary_split_tests {
         assert!(!text.contains("outer boundary length"), "{text}");
     }
 
-    // A curved face with holes (mitcad#4688, GitHub #1544): a perforated
-    // cylindrical wall gives the same two fields and text as a planar face;
-    // a closed surface bounded only by cutouts (a drilled ball) gives
-    // outer 0, not none.
+    // A closed surface bounded only by cutouts (a drilled ball,
+    // mitcad#4688, GitHub #1544) gives outer 0, not none.
     #[test]
-    fn a_curved_face_with_holes_has_its_outline_and_holes_apart() {
-        let wall = Measurement {
-            kind: "face".to_owned(),
-            area: Some(1500.0),
-            boundary_length: Some(316.10467410744377),
-            outer_boundary_length: Some(237.07963267948966),
-            inner_boundary_length: Some(79.02504142795411),
-            ..Measurement::default()
-        };
-        let value = measurement_json(&wall);
-        assert_eq!(
-            value["outer_boundary_length"].as_f64(),
-            Some(237.07963267948966)
-        );
-        assert_eq!(
-            value["inner_boundary_length"].as_f64(),
-            Some(79.02504142795411)
-        );
-        let mut text = String::new();
-        measurement_text(&mut text, "wall", &value);
-        assert!(
-            text.contains(
-                "boundary length 316.104674 mm, outer boundary length 237.079633 mm, \
-                 inner boundary length 79.025041 mm"
-            ),
-            "{text}"
-        );
-
+    fn a_closed_surface_with_holes_has_an_outer_length_of_0() {
         let holes = 12.0 * std::f64::consts::PI;
         let ball = Measurement {
             kind: "face".to_owned(),

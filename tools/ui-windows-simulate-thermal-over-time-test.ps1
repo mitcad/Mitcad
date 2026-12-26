@@ -27,6 +27,7 @@ $env:MITCAD_TEST_WORK = $work
 $env:MITCAD_TEST_STEP_MS = '100'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/simulate-thermal-over-time.mitcad-ui'
 Set-Content -Path (Join-Path $work 'heater.csv') -Value @('Time (min),Factor', '0,1', '10,1', '10,0') -Encoding Ascii
+Set-Content -Path (Join-Path $work 'notes.csv') -Value @('Heater on at noon', 'Off after ten minutes') -Encoding Ascii
 $made = Join-Path $work 'simulate-thermal-over-time.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/simulate-thermal-over-time.json') --save $made
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }

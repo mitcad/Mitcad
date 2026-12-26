@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowPrint app/files/Print3d app/browser/BrowserPanel app/framework/CommandSession app/platform/macos/NativeForms app/platform/macos/NativeMacWindow
-# check-all sources: core/3mf core/model/src/exchange core/model-api/src/exchange tools/cli
+# check-all sources: core/3mf core/model/src/exchange core/model-leaves/src/exchange core/model-api/src/exchange tools/cli
 # 3MF occurrence and bed face UI parity (mitcad#856, #857), with local boxes:
 # one picked occurrence, two separate print-bed objects, then a selected
 # component sent as assembled by its button or put on a picked green face.

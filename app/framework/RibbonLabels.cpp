@@ -43,7 +43,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"make.split_for_bed", QT_TRANSLATE_NOOP("RibbonLabel", "Split")},
     {"make.print_regions", QT_TRANSLATE_NOOP("RibbonLabel", "Regions")},
     {"make.support_regions", QT_TRANSLATE_NOOP("RibbonLabel", "Supports")},
-    {"make.print_appearance", QT_TRANSLATE_NOOP("RibbonLabel", "Relief")},
+    {"make.print_appearance", QT_TRANSLATE_NOOP("RibbonLabel", "Appearance")},
     // Manage
     {"solid.parameters", QT_TRANSLATE_NOOP("RibbonLabel", "Parameters")},
     {"solid.configurations", QT_TRANSLATE_NOOP("RibbonLabel", "Configs")},
@@ -286,6 +286,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"sheet.bend_order", QT_TRANSLATE_NOOP("RibbonLabel", "Bend Order")},
     {"sheet.contour_flange", QT_TRANSLATE_NOOP("RibbonLabel", "Contour Flange")},
     {"sheet.contour_roll", QT_TRANSLATE_NOOP("RibbonLabel", "Contour Roll")},
+    {"sheet.swept_flange", QT_TRANSLATE_NOOP("RibbonLabel", "Swept Flange")},
     {"sheet.corner_relief", QT_TRANSLATE_NOOP("RibbonLabel", "Corner Relief")},
     {"sheet.corner_round", QT_TRANSLATE_NOOP("RibbonLabel", "Corner Round")},
     {"sheet.corner_seam", QT_TRANSLATE_NOOP("RibbonLabel", "Corner Seam")},
@@ -351,6 +352,8 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"sketch.split", QT_TRANSLATE_NOOP("RibbonLabel", "Split at Point")},
     {"sketch.trace_image", QT_TRANSLATE_NOOP("RibbonLabel", "Trace Image")},
     {"solid.belt_drive", QT_TRANSLATE_NOOP("RibbonLabel", "Belt Drive")},
+    {"solid.bend_again", QT_TRANSLATE_NOOP("RibbonLabel", "Bend Again")},
+    {"solid.bend_board", QT_TRANSLATE_NOOP("RibbonLabel", "Bend Board")},
     {"solid.boundary_fill", QT_TRANSLATE_NOOP("RibbonLabel", "Boundary Fill")},
     {"solid.box", QT_TRANSLATE_NOOP("RibbonLabel", "Box")},
     {"solid.cell_grid", QT_TRANSLATE_NOOP("RibbonLabel", "Cell Grid")},
@@ -363,6 +366,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.emboss", QT_TRANSLATE_NOOP("RibbonLabel", "Emboss")},
     {"solid.envelope", QT_TRANSLATE_NOOP("RibbonLabel", "Envelope")},
     {"solid.fill_cavity", QT_TRANSLATE_NOOP("RibbonLabel", "Fill Cavity")},
+    {"solid.flatten_board", QT_TRANSLATE_NOOP("RibbonLabel", "Flatten Board")},
     {"solid.flex", QT_TRANSLATE_NOOP("RibbonLabel", "Flex")},
     {"solid.form_bridge", QT_TRANSLATE_NOOP("RibbonLabel", "Bridge")},
     {"solid.form_edit", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Form")},
@@ -396,6 +400,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.replace_face", QT_TRANSLATE_NOOP("RibbonLabel", "Replace Face")},
     {"solid.rib", QT_TRANSLATE_NOOP("RibbonLabel", "Rib")},
     {"solid.router_edge", QT_TRANSLATE_NOOP("RibbonLabel", "Router Edge")},
+    {"solid.shaft_groove", QT_TRANSLATE_NOOP("RibbonLabel", "Shaft Groove")},
     {"solid.shaft_spline", QT_TRANSLATE_NOOP("RibbonLabel", "Shaft Spline")},
     {"solid.split_body", QT_TRANSLATE_NOOP("RibbonLabel", "Split Body")},
     {"solid.split_face", QT_TRANSLATE_NOOP("RibbonLabel", "Split Face")},
@@ -511,30 +516,21 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"view.show_surface_bodies", QT_TRANSLATE_NOOP("RibbonLabel", "Surfaces")},
     {"view.show_mesh_bodies", QT_TRANSLATE_NOOP("RibbonLabel", "Meshes")},
     {"view.show_annotations", QT_TRANSLATE_NOOP("RibbonLabel", "Annot.")},
-    // The drawing view sketch's commands in Drawing › Geometry (mitcad#5811,
-    // mitcad#5882): whole in English, but Sketch Line, Sketch Circle, Hatch
-    // Fill, Finish Sketch and Cancel Sketch were too wide under the icon in
-    // 15 languages. The label is the name in English and a shorter form of
-    // it where the name does not fit: a verb ("Finish"), or for the line,
-    // the circle and the hatch one that is not the drawing's own Line,
-    // Circle or Hatch on the same tab (mitcad#6451).
-    {"drawing.sketch_line", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Line")},
-    {"drawing.sketch_circle", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Circle")},
+    // The drawing view sketch's commands (mitcad#5811, mitcad#5882), Finish
+    // Sketch and Cancel Sketch in Drawing › Geometry, the others in Sketch ›
+    // Modify (mitcad#6869): whole in English, but Hatch Fill, Finish Sketch
+    // and Cancel Sketch were too wide under the icon in 15 languages. The
+    // label is the name in English and a shorter form of it where the name
+    // does not fit: a verb ("Finish"), or for the hatch one that is not the
+    // drawing's own Hatch (mitcad#6451).
     {"drawing.sketch_hatch", QT_TRANSLATE_NOOP("RibbonLabel", "Hatch Fill")},
     {"drawing.sketch_finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish Sketch")},
     {"drawing.sketch_cancel", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Sketch")},
     // The drafting commands' names over or near the room (mitcad#6414).
-    // Plot Style Tables… and Sketch Rectangle are whole in English in
-    // Segoe UI only, so their labels are shorter in English too; Sketch
-    // Rect. and Sketch Dim. stay apart from the drawing's own Rectangle and
-    // Dimension on the same tab: no one or two whole words of the names are
-    // both apart from those and narrow enough (mitcad#6451). Each label
-    // takes at most nine tenths of the room (ribbon_label_fit's
-    // kRoomyLabels).
+    // Plot Style Tables… is whole in English in Segoe UI only, so its label
+    // is shorter in English too. Each label takes at most nine tenths of the
+    // room (ribbon_label_fit's kRoomyLabels).
     {"drawing.plot_style_tables", QT_TRANSLATE_NOOP("RibbonLabel", "Plot Styles")},
-    {"drawing.sketch_rectangle", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Rect.")},
-    {"drawing.sketch_constraint", QT_TRANSLATE_NOOP("RibbonLabel", "Constraint")},
-    {"drawing.sketch_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Sketch Dim.")},
     {"drawing.sketch_line_type", QT_TRANSLATE_NOOP("RibbonLabel", "Line Type")},
     {"drawing.sketch_delete", QT_TRANSLATE_NOOP("RibbonLabel", "Delete")},
     // Sketch Mode and its tab's constraints; those the Design sketch has
@@ -592,6 +588,9 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"drafting.export_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "As Symbol")},
     {"drafting.update_symbol", QT_TRANSLATE_NOOP("RibbonLabel", "Update")},
     {"tools.symbol_library", QT_TRANSLATE_NOOP("RibbonLabel", "Symbol Library")},
+    // Open Linked Design (mitcad#6574) pinned to the toolbar: the whole name
+    // is too wide under the icon.
+    {"assemble.open_linked_design", QT_TRANSLATE_NOOP("RibbonLabel", "Open Linked")},
 };
 
 // Names at the edge of the room in English: whole under an icon in one
@@ -663,6 +662,9 @@ const std::pair<const char*, const char*> kEdgeNameLabels[] = {
     {"simulate.bearing", QT_TRANSLATE_NOOP("RibbonLabel", "Bearing Load")},
     {"simulate.heat_flux", QT_TRANSLATE_NOOP("RibbonLabel", "Heat Flux")},
     {"simulate.radiation", QT_TRANSLATE_NOOP("RibbonLabel", "Radiation")},
+    // Airfoils in sketches (mitcad#6184).
+    {"sketch.airfoil", QT_TRANSLATE_NOOP("RibbonLabel", "Airfoil")},
+    {"sketch.edit_airfoil", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Airfoil")},
 };
 
 // The short labels whose English word means another thing on another

@@ -9,7 +9,7 @@ use serde_json::json;
 use super::cache::{KeyBody, results_key};
 use super::tests::body_input;
 use super::*;
-use mitcad_fea::Control;
+use mitcad_fea::{Control, SolverSettings};
 
 /// A bar pulled 1 % past its length, held on three symmetry planes, plastic
 /// with bilinear hardening, in its file form.
@@ -148,6 +148,25 @@ fn a_bar_is_solved_past_yield() {
     );
 }
 
+/// mitcad#6762: a nonlinear study that needs more memory than the solver
+/// may use says that a larger element size needs less.
+#[test]
+fn a_study_refused_for_its_memory_names_the_element_size() {
+    let study = study();
+    let body = body_input("Bar", [40.0, 10.0, 10.0]);
+    let problem = problem::build_problem(&study, vec![body]).unwrap();
+    let little = SolverSettings {
+        memory_limit: 0,
+        ..SolverSettings::default()
+    };
+    let error = nonlinear::solve(&study, &problem, &little, &Control::none()).expect_err("refused");
+    assert!(error.starts_with("the model is too large: "), "{error}");
+    assert!(
+        error.ends_with(", 0 MiB allowed; a larger Element Size in Mesh Settings needs less"),
+        "{error}"
+    );
+}
+
 #[test]
 fn the_key_follows_the_settings() {
     let study = study();
@@ -241,6 +260,36 @@ fn a_plastic_body_takes_its_materials_law() {
     );
 }
 
+/// mitcad#6794: a curve typed in percent is told from one in fractions by its
+/// first point: 47.6 MPa at 0.44 in aluminum, whose elastic strain there is
+/// 0.0007. Curves that start at yield, or at the 0.2 % proof stress of a soft
+/// metal, are fractions.
+#[test]
+fn a_curve_in_percent_is_told_from_fractions() {
+    let looks = |curve: &[[f64; 2]], youngs: Option<f64>| {
+        let mut body = study().nonlinear.plastic[0].clone();
+        body.tangent_modulus = None;
+        nonlinear::curve_looks_like_percent(&body.with_material_curve(curve), youngs)
+    };
+    let aluminum = Some(68_900.0);
+    assert!(looks(
+        &[[0.440933, 47.592701], [1.803063, 71.368614]],
+        aluminum
+    ));
+    assert!(!looks(
+        &[[0.00440933, 47.592701], [0.01803063, 71.368614]],
+        aluminum
+    ));
+    // Steel at yield, in percent and as a fraction.
+    assert!(looks(&[[0.12, 250.0], [5.0, 330.0]], Some(210_000.0)));
+    assert!(!looks(&[[0.0012, 250.0], [0.05, 330.0]], Some(210_000.0)));
+    // Soft copper's proof stress: 0.2 % and the elastic strain.
+    assert!(!looks(&[[0.0023, 33.0], [0.3, 210.0]], Some(117_000.0)));
+    // Without a curve or a Young's modulus there is nothing to say.
+    assert!(!looks(&[], aluminum));
+    assert!(!looks(&[[0.44, 47.6]], None));
+}
+
 /// mitcad#3354: the bar of `a_bar_is_solved_past_yield` along its
 /// material's stress–strain curve instead of a law of the study's: at 1 %
 /// strain the curve (250 MPa at yield, a hardening slope over the plastic
@@ -288,4 +337,87 @@ fn a_bar_is_solved_along_its_materials_curve() {
     let mut other = study.clone();
     other.nonlinear.plastic[0].curve[1][1] = 340.0;
     assert_ne!(results_key(&study, &bodies), results_key(&other, &bodies));
+}
+
+/// mitcad#6969: the load steps kept so far are seen while the study is
+/// solved, one more after each, and the results are those of a solve that
+/// nobody looked at, also when somebody still reads the steps at its end.
+#[test]
+fn the_kept_steps_are_seen_while_it_is_solved() {
+    use super::live_steps::LiveSteps;
+    use super::study_bodies::StudyBodies;
+    use mitcad_fea::LoopProgress;
+    use std::cell::{Cell, RefCell};
+
+    let study = study();
+    let solve = |control: &Control| {
+        solve_meshed(
+            &study,
+            "key".to_owned(),
+            vec![body_input("Bar", [40.0, 10.0, 10.0])],
+            String::new(),
+            control,
+        )
+        .expect("solves")
+    };
+    let unseen = solve(&Control::none());
+
+    let origins = StudyBodies {
+        solids: study.bodies.clone(),
+        ..StudyBodies::default()
+    };
+    let live = LiveSteps::new(
+        "key".to_owned(),
+        vec!["Bar".to_owned()],
+        origins.clone(),
+        String::new(),
+    );
+    let reader = RefCell::new(None);
+    let last_seen = Cell::new(0);
+    let look = |progress: LoopProgress| {
+        let LoopProgress::Load(at) = progress else {
+            return;
+        };
+        // The step being solved is not kept yet, those before it are.
+        let kept = at.step - 1;
+        assert_eq!(live.reached().map_or(0, |(steps, _)| steps), kept);
+        if kept == last_seen.get() {
+            return;
+        }
+        last_seen.set(kept);
+        // The first step was read while the second one was kept: it joins
+        // once the reader is done.
+        if kept == 2 {
+            let before = live.results().expect("the first step");
+            assert_eq!(before.solution.cases.len(), 1);
+            drop(before);
+            drop(reader.take());
+        }
+        let results = live.results().expect("the steps so far");
+        assert_eq!(results.key, "key");
+        assert_eq!(results.mesh, unseen.mesh);
+        assert_eq!(StudyBodies::of(&results), Some(origins.clone()));
+        assert_eq!(results.solution.cases, unseen.solution.cases[..kept]);
+        let so_far = results.nonlinear.as_ref().expect("the steps' section");
+        let whole = unseen.nonlinear.as_ref().expect("the steps' section");
+        assert_eq!(so_far.summary.factors, whole.summary.factors[..kept]);
+        assert_eq!(so_far.summary.increments, whole.summary.increments[..kept]);
+        assert_eq!(so_far.plastic_strain, whole.plastic_strain[..kept]);
+        assert_eq!(
+            live.reached(),
+            Some((kept, whole.summary.factors[kept - 1]))
+        );
+        // Read on: past the second step, and past the end.
+        if kept == 1 || kept == 3 {
+            *reader.borrow_mut() = Some(results);
+        }
+    };
+    let seen = solve(&Control::none().with_loops(&look).with_steps(&live));
+    assert_eq!(last_seen.get(), 3);
+    assert_eq!(seen.solution.cases, unseen.solution.cases);
+    assert_eq!(seen.nonlinear, unseen.nonlinear);
+    // Taken back at the end; the reader keeps what it read.
+    assert!(live.results().is_none() && live.reached().is_none());
+    let read = reader.take().expect("read past the end");
+    assert_eq!(read.solution.cases.len(), 3);
 }

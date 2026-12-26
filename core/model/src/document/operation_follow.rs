@@ -30,10 +30,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use serde_json::Value;
-
-use super::copy::{PARAM, TEXT_FIELDS};
 use super::{DocState, Document, ModelError, invalid};
+use crate::def_json::{self, edit_def, read_references, walk_references};
 use crate::features::{FeatureDef, FeatureEntry, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -129,20 +127,6 @@ fn follow_target(
     }
 }
 
-/// The definition's JSON form with its parameters as markers, and the
-/// parameters by marker (as copies of definitions write it).
-fn marked_json(def: &FeatureDef) -> Result<(Value, Vec<crate::parameters::ParamId>), ModelError> {
-    let mut slots = Vec::new();
-    let marked = def
-        .map_params(&mut |_, id: &crate::parameters::ParamId| {
-            slots.push(*id);
-            Ok::<_, ()>(format!("{PARAM}{}", slots.len() - 1))
-        })
-        .expect("never fails");
-    let value = serde_json::to_value(&marked).map_err(|e| invalid(e.to_string()))?;
-    Ok((value, slots))
-}
-
 /// `def` with every reference to a body of `old` set to `body`; the same
 /// definition when it names none of them.
 pub(crate) fn retarget_bodies(
@@ -150,85 +134,40 @@ pub(crate) fn retarget_bodies(
     old: &BTreeSet<BodyUid>,
     body: BodyUid,
 ) -> Result<FeatureDef, ModelError> {
-    let (mut value, slots) = marked_json(def)?;
     let new = body.to_string();
-    if !replace_bodies(&mut value, old, &new) {
-        return Ok(def.clone());
-    }
-    let written: FeatureDef<String> =
-        serde_json::from_value(value).map_err(|e| invalid(format!("retarget: {e}")))?;
-    written.map_params(&mut |slot, marker: &String| {
-        marker
-            .strip_prefix(PARAM)
-            .and_then(|i| i.parse::<usize>().ok())
-            .and_then(|i| slots.get(i).copied())
-            .ok_or_else(|| invalid(format!("retarget: {slot} lost its parameter")))
-    })
-}
-
-/// Replaces the body ids of `old` in the JSON form; whether any was.
-fn replace_bodies(value: &mut Value, old: &BTreeSet<BodyUid>, new: &str) -> bool {
-    match value {
-        Value::String(s) => {
-            if s.parse::<BodyUid>().is_ok_and(|b| old.contains(&b)) {
-                *s = new.to_owned();
-                true
-            } else {
-                false
+    let retargeted = edit_def(def, &mut |value| {
+        walk_references(value, &mut |text| {
+            let names = text.parse::<BodyUid>().is_ok_and(|b| old.contains(&b));
+            if names {
+                text.clone_from(&new);
             }
-        }
-        Value::Array(items) => items
-            .iter_mut()
-            .fold(false, |any, item| replace_bodies(item, old, new) | any),
-        Value::Object(fields) => fields
-            .iter_mut()
-            .filter(|(key, _)| !TEXT_FIELDS.contains(&key.as_str()))
-            .fold(false, |any, (_, item)| replace_bodies(item, old, new) | any),
-        _ => false,
-    }
+            names
+        })
+    })
+    .map_err(|e| invalid(format!("retarget: {e}")))?;
+    Ok(retargeted.unwrap_or_else(|| def.clone()))
 }
 
 /// The topological names in a definition that name only `feature`'s faces.
 fn own_names(def: &FeatureDef, feature: FeatureUid) -> Vec<TopoName> {
-    let Ok((value, _)) = marked_json(def) else {
+    let Ok((value, _)) = def_json::to_json(def) else {
         return Vec::new();
     };
     let mut names = Vec::new();
-    collect_names(&value, feature, &mut names);
+    read_references(&value, &mut |text| {
+        let Ok(name) = text.parse::<TopoName>() else {
+            return;
+        };
+        let features = match &name {
+            TopoName::Face(face) => face.features(),
+            TopoName::Edge(edge) => edge.features(),
+            TopoName::Vertex(vertex) => vertex.faces().iter().flat_map(|f| f.features()).collect(),
+        };
+        if features.len() == 1 && features.contains(&feature) {
+            names.push(name);
+        }
+    });
     names
-}
-
-fn collect_names(value: &Value, feature: FeatureUid, names: &mut Vec<TopoName>) {
-    match value {
-        Value::String(s) if !s.starts_with(PARAM) => {
-            let Ok(name) = s.parse::<TopoName>() else {
-                return;
-            };
-            let features = match &name {
-                TopoName::Face(face) => face.features(),
-                TopoName::Edge(edge) => edge.features(),
-                TopoName::Vertex(vertex) => {
-                    vertex.faces().iter().flat_map(|f| f.features()).collect()
-                }
-            };
-            if features.len() == 1 && features.contains(&feature) {
-                names.push(name);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                collect_names(item, feature, names);
-            }
-        }
-        Value::Object(fields) => {
-            for (key, item) in fields {
-                if !TEXT_FIELDS.contains(&key.as_str()) {
-                    collect_names(item, feature, names);
-                }
-            }
-        }
-        _ => {}
-    }
 }
 
 /// The bodies a feature's result sets, in its order; none without a
@@ -269,7 +208,8 @@ impl<K: Kernel> Document<K> {
     /// feature does not build with the new definition. Evaluates the
     /// edited feature with the features before it (the cache keeps them),
     /// not the features after it.
-    pub(crate) fn operation_follow(
+    #[doc(hidden)]
+    pub fn operation_follow(
         &mut self,
         uid: FeatureUid,
         def: &FeatureDef<ValueInput>,

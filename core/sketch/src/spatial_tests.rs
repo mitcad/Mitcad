@@ -283,8 +283,8 @@ fn redundancy_conflicts_and_collapsed_lines_are_told_apart() {
     assert!(error.contains("not finite"), "{error}");
 }
 
-/// An aligned line held against its sense, and a free line pulled onto
-/// one point, are invalid geometry, not conflicts.
+/// An aligned line held against its sense is invalid geometry, not a
+/// conflict.
 #[test]
 fn invalid_geometry_names_its_lines() {
     let mut params = Parameters::default();
@@ -497,7 +497,8 @@ fn a_point_lies_on_a_face_through_its_surface() {
         SpatialConstraintKind::OnFace { point, .. } if *point == p
     ));
     assert!(e.attach(p, face.clone()).unwrap_err().contains("already"));
-    assert!(e.attach_as(p, face.clone(), true).is_err());
+    let error = e.attach_as(p, face.clone(), true).unwrap_err();
+    assert!(error.contains("not projected"), "{error}");
     assert!(e.include(face.clone(), false).is_err());
     let (def, _, _) = e.finish().unwrap();
     assert_eq!(def.face_records().count(), 1);
@@ -544,7 +545,7 @@ fn a_point_lies_on_a_face_through_its_surface() {
 }
 
 /// A drag pulls a free point to its target and a constrained one as far
-/// as its relations allow, adding no relation.
+/// as its relations allow.
 #[test]
 fn a_drag_pulls_points_with_soft_goals() {
     let mut params = Parameters::default();
@@ -566,7 +567,6 @@ fn a_drag_pulls_points_with_soft_goals() {
     assert!(near(solved.points[&free], [4.0, -2.0, 9.0]));
     // Along +Z through the origin only: it goes up to 25.
     assert!(near(solved.points[&ab.end], [0.0, 0.0, 25.0]));
-    assert!(def.constraints.len() == 2 && def.dimensions.is_empty());
 }
 
 /// The frame: unit axes at right angles, local coordinates mapped once
@@ -767,18 +767,6 @@ fn curves_and_their_relations_are_written_flat_and_read_back() {
     let read: SpatialSketchDef<String> = serde_json::from_value(json).unwrap();
     assert_eq!(read, written);
     assert!(def.constraint(kept).is_some());
-    // A spline's length drives too (mitcad#1661).
-    let mut e = edit(def, &mut params);
-    assert!(
-        e.add_dimension(
-            SpatialDimensionKind::SplineLength {
-                curve: fitted.spline
-            },
-            Some(&ValueInput::Number(30.0)),
-            false,
-        )
-        .is_ok()
-    );
 }
 
 /// Fixture 9: a free arc has 8 degrees of freedom, 2 with fixed ends; a

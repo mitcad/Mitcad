@@ -662,7 +662,7 @@ chamfered.
   `ThreadDef::thread_on`, `ThreadDef::thread_on_by`, `threaded_by`
   (`core/model/src/features/thread.rs`); `Kernel::threaded_shell`
   (`core/model-base/src/kernel.rs`, the OCCT kernel's in
-  `core/ffi/src/kernel/mod.rs`); `geometry::threaded_shell`, `wall_section`,
+  `core/ffi-kernel/src/kernel/mod.rs`); `geometry::threaded_shell`, `wall_section`,
   `wall_inside`, `screw_offset`, `holding_radius`, `kNoWall`
   (`geometry/src/thread.cpp`, `geometry/include/mitcad/geometry/thread.hpp`;
   the solid along the thread's local booleans `detail::local_boolean_all`,
@@ -984,7 +984,16 @@ other side; the parting line and the faces beyond it stay where they are.
   cannot tell them apart: without `faces` the draft is refused, pointing
   to the faces ("both faces beside an edge of the parting line lie on the
   other side of it; pick the face to draft in Faces", or "… lie on the
-  drafted side of it; …"), and the face given alone is drafted. The Draft
+  drafted side of it; …"), and the face given alone is drafted. So is an
+  edge with no face on the drafted side (a pocket's wall under a top that
+  leaves the rim almost level: "no face beside an edge of the parting line
+  lies on the pull side of it; pick the face to draft in Faces", or "… on
+  the other side of it; …"). Faces given that meet at
+  corners, their parting edges in separate chains (a pocket's walls), are
+  drafted in one trim: each drafted surface continued past its chain's
+  ends, the region between them and the faces closed by the faces around,
+  so that each ends where it crosses the next (where that fails, one
+  chain after another as before). The Draft
   command's Faces in the Parting Line type writes `faces` (app/COMMANDS.md,
   "Draft: Faces of a Parting Line draft").
 - **Both sides.** With `angle2`, or with `symmetric` (`angle` on both
@@ -1500,6 +1509,7 @@ too).
 | `body`, `faces` | the faces of one body to move |
 | `transform` | a move's motion ([move, align, scale](solid-features.md#motions-of-a-move): `free`, `translate_xyz`, `translate_along`, `rotate`, `point_to_point`, `point_to_position`, also `free_values` and `frame_to_frame`); it must be a rotation and a translation ("the faces' motion must be a rotation and a translation") and must move something ("the faces' motion moves nothing") |
 | `to_object` | instead of `transform`: up to an object ([below](#move-face-up-to-an-object)) |
+| `context` | optional: the absolute path of the occurrence of the feature's component the move is seen at, as a [move](solid-features.md#move)'s |
 
 Each face keeps its surface, moved; the neighbouring faces stay on their
 surfaces and extend or shorten up to the moved ones. An edge between a
@@ -1887,6 +1897,10 @@ until they close the gap. The other faces keep their names.
 - A rounding between faces a file stores as B-splines (planar B-spline
   patches, an extruded side as a B-spline surface closed but not periodic
   round the outline) is taken away as on a body of planes.
+- Several parts deleted together (faces that do not touch each other) are
+  closed each as it is alone, so their order in `faces` does not change the
+  body, also where they border one free-form face and one of them is many
+  times longer than another.
 - Refused, the body keeping its faces: "the faces cannot be deleted: the
   neighbouring faces do not close the gap" (two opposite sides of a box),
   "a face could not be deleted".
@@ -1915,7 +1929,8 @@ a line deleted, a valid block of six faces), `geometry.delete_channel_wall`
 `geometry.port.*` of the patches, `cli.delete_face_closed_over`
 (`tools/cli/tests/delete_face_closed_over.json`), `cli.f3d_channel_wall_delete.<content id>`
 (the design's two versions by their content ids under `MITCAD_F3D_BACKUP`
-and `MITCAD_F3D_CORPUS`), `delete_face_closed_over_tests`
+and `MITCAD_F3D_CORPUS`), `cli.delete_faces_any_order_reported` (a reported
+body's slivers, strip and plate sides in four orders), `delete_face_closed_over_tests`
 (`core/model-tests/features-solid`, mock kernel), the Linux UI test
 `tools/ui-delete-face-closed-over-test.sh` (Floating and Docked).
 
@@ -2198,10 +2213,15 @@ beside a body splits it where the line carried on would cut it:
 
 The lengthened curves keep their names: the cut faces are still
 `<split>:split(<split>:side(<curve>))`, a spline's straight piece's `#k`
-beside its own. With `extend` false the curves cut as drawn; curves that
-bound regions, planes, faces and bodies are not lengthened. A line that,
-carried on, still passes beside the body fails the split ("the splitting
-tool does not divide the body").
+beside its own. With `extend` false the curves cut as drawn; planes, faces
+and bodies are not lengthened. A line that, carried on, still passes beside
+the body fails the split ("the splitting tool does not divide the body").
+
+Curves that bound regions cut as the regions' edges and are not lengthened.
+The exception is a `split_body` whose region edge ends inside a body
+although the chosen curve goes on, with the edges leaving a body whole: it
+sweeps the chosen curves themselves, as open curves
+([Extend Splitting Tool lengthens open sketch curves](solid-features.md#extend-splitting-tool-lengthens-open-sketch-curves)).
 
 A preview of `split_body`, `split_face` or `trim_surface` with `extend` and
 a plane, face or sketch-curve tool shows the tool as the feature extends
@@ -2228,7 +2248,7 @@ imports do not make it. The app logs its box (`Preview extended tool:`).
 - `SplitBodyDef`, `KeepPiece`, `PieceChoice`
   (`core/model/src/features/split_body.rs`); the ids in
   `core/model/src/features/pieces.rs`; `extended_chains`
-  (`core/model/src/features/tool_curves.rs`, the geometry of the ends),
+  (`core/model-leaves/src/features/tool_curves.rs`, the geometry of the ends),
   `extended_open_chains` and `curves_sheet`
   (`core/model/src/features/face_refs.rs`), `TrimSurfaceDef::curve_chains`
   (`trim_surface.rs`); the kernel's `bounding_box`, `free_curves`,

@@ -5,7 +5,7 @@
 //! component's origin by default, or an origin plane, a construction plane,
 //! a Coordinate System or a planar face (its plane with its X and Y axes,
 //! Z along its normal). It is a path for the features after it as a Helix
-//! Curve's curve is ([`FeatureOutput::curve`], `{"feature": "F5"}`; its one
+//! Curve's curve is ([`Extras::curve`], `{"feature": "F5"}`; its one
 //! piece named `F5:curve1`): Sweep and Pipe, Loft rails, Intersection Curve,
 //! construction planes and axes on a curve.
 //!
@@ -33,8 +33,9 @@
 //!   the formulas do: a natural spline's straight ends (no curvature) left
 //!   a Pipe's frame along the curve undefined there, and the sweep failed.
 //! - **Following the parameters.** The parameters its formulas and range
-//!   name are read, so a change of one makes the curve again (and the
-//!   features after it); a renamed parameter is renamed in its formulas
+//!   name are read, and the tables they look values up in (mitcad#6696),
+//!   so a change of one makes the curve again (and the features after
+//!   it); a renamed parameter is renamed in its formulas
 //!   (`document/equation_curves.rs`), and one its formulas name cannot be
 //!   deleted.
 //! - **Refusals.** Formulas or a range that do not read, are empty or
@@ -59,11 +60,14 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::geom_ref::{GeomRef, Want};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    References,
+};
 use crate::datum::{DatumPlane, Vec3};
 use crate::expr::{
     Dims, EvalContext as ExprContext, Expr, ParameterTable, Quantity, Unit, format_number,
-    replace_references,
+    replace_references, replace_table_references,
 };
 use crate::kernel::{Curve3, Kernel};
 use crate::parameters::ParamId;
@@ -275,6 +279,20 @@ impl<P> EquationCurveDef<P> {
         names
     }
 
+    /// The tables its formulas and range look values up in (mitcad#6696).
+    pub fn table_names(&self) -> BTreeSet<String> {
+        [&self.x, &self.y, &self.z, &self.start, &self.end]
+            .into_iter()
+            .filter_map(|text| Expr::parse(text).ok())
+            .flat_map(|expr| {
+                expr.table_references()
+                    .into_iter()
+                    .map(|(table, _)| table.to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Rewrites the references to a renamed parameter; whether any
     /// changed. Inside the formulas `t` is the variable.
     pub fn rename_parameter(&mut self, old: &str, new: &str) -> bool {
@@ -297,6 +315,30 @@ impl<P> EquationCurveDef<P> {
         rename(&mut self.end, false);
         changed
     }
+
+    /// Whether `uses` holds for one of its formulas or an end of its range.
+    pub fn any_expression(&self, uses: &dyn Fn(&Expr) -> bool) -> bool {
+        [&self.x, &self.y, &self.z, &self.start, &self.end]
+            .into_iter()
+            .any(|text| Expr::parse(text).is_ok_and(|expr| uses(&expr)))
+    }
+
+    /// Rewrites the formulas' and the range's references to the renamed
+    /// table `table` (`column` None) or to its renamed column
+    /// (mitcad#6687).
+    pub fn rename_table(&mut self, table: &str, column: Option<&str>, new: &str) {
+        for text in [
+            &mut self.x,
+            &mut self.y,
+            &mut self.z,
+            &mut self.start,
+            &mut self.end,
+        ] {
+            if let Ok(expr) = Expr::parse(text) {
+                *text = replace_table_references(text, &expr, table, column, new);
+            }
+        }
+    }
 }
 
 impl FeatureInfo for EquationCurveDef {
@@ -314,6 +356,15 @@ impl FeatureInfo for EquationCurveDef {
             Some(frame) => frame.check(ctx, Want::Plane),
             None => Ok(()),
         }
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
     }
 }
 
@@ -1223,13 +1274,17 @@ fn in_frame(frame: &DatumPlane, p: Vec3) -> Vec3 {
 
 impl<K: Kernel> Evaluate<K> for EquationCurveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        // The parameters it names are read, so that a change of one makes
-        // the curve again.
+        // The parameters it names and the tables it looks values up in are
+        // read, so that a change of one makes the curve again.
         for name in self.parameter_names() {
             if let Some(id) = ctx.env.params.find(&name) {
                 // A text parameter gives no number; the formula says so.
                 let _ = ctx.param(id);
             }
+        }
+        for name in self.table_names() {
+            // A table the design lacks: the formula says so.
+            let _ = ctx.table(&name);
         }
         let placed = place(self, ctx.env.params.table())?;
         let frame = match &self.frame {
@@ -1282,7 +1337,7 @@ impl<K: Kernel> Evaluate<K> for EquationCurveDef {
         ));
         let uid = ctx.uid;
         Ok(FeatureOutput {
-            curve: Some(vec![PathCurve {
+            extras: Extras::of_curve(vec![PathCurve {
                 name: format!("{uid}:curve1"),
                 curve,
             }]),

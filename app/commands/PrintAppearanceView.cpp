@@ -247,6 +247,15 @@ QVector<QJsonObject> printAppearanceQueries(const QVector<PrintPick>& picks, con
   return queries;
 }
 
+QVector<QJsonObject> printAppearanceChecks(const QVector<QJsonObject>& queries) {
+  QVector<QJsonObject> checks = queries;
+  for (QJsonObject& query : checks) {
+    query.remove(QStringLiteral("mesh"));
+    query.insert(QStringLiteral("check"), true);
+  }
+  return checks;
+}
+
 PrintAppearanceReport printAppearanceReport(const QVector<QJsonObject>& answers) {
   PrintAppearanceReport report;
   for (const QJsonObject& answer : answers) {

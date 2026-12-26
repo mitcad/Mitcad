@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/browser/LibraryPicker.cpp app/framework/CommandPanel.cpp
-# check-all sources: app/framework/Dialogs.cpp core/model/src/print_library.rs core/model/src/document/library_items.rs
+# check-all sources: app/framework/Dialogs.cpp core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs
 # check-all sources: tools/cli tools/libraries/print-library
 # Input-driven Windows UI test of hidden built-ins (mitcad#1270) in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted), as

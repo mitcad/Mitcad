@@ -95,6 +95,14 @@ int camTabPositionsTests() {
   CHECK(items.value(0) == first);
   CHECK(items.value(1) == vertex);
   CHECK(items.value(2) == placed);
+
+  // The other points of an operation that are places (mitcad#6681): picks
+  // that give the same reference back; other references are none.
+  const SelectionItem place = cam::placeItem(at, QStringLiteral("O1"));
+  CHECK(place == placed && place.reference().toObject() == at);
+  CHECK(!cam::placeItem(sketchPoint, QStringLiteral("O1")).isValid());
+  CHECK(!cam::placeItem(QJsonValue(QStringLiteral("F3")), QString()).isValid());
+  CHECK(!cam::placeItem(QJsonValue(), QString()).isValid());
   return failures;
 }
 

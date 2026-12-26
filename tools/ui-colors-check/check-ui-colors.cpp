@@ -114,7 +114,8 @@ const Allowed kAllowed[] = {
     // Recorded exceptions of the color principles.
     {"sketch/PointMarkers.cpp", 10,
      "the sketch points' 1 px marker outlines: darker variants of the sketch roles for small marks (mitcad#946)"},
-    {"framework/ManipulatorOverlay.cpp", 4, "a belt's pitch line (the command's own geometry) and a marker's label"},
+    {"framework/ManipulatorOverlay.cpp", 3, "a belt's pitch line (the command's own geometry), a value box and a marker"},
+    {"framework/PointingMarker.cpp", 1, "a marker's label box, near white over the 3D view (from ManipulatorOverlay)"},
     {"library/PartStar.cpp", 1, "the favorite star: yellow, told apart from a warning by its shape"},
     {"framework/Icons.cpp", 64,
      "the icon artwork's source colors, each the key of an icon role (the error, success and warning ones "

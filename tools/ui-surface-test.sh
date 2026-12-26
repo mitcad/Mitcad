@@ -26,7 +26,7 @@
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-test.sh
-# check-all sources: tools/cli core/model
+# check-all sources: tools/cli core/model core/model-leaves core/model-commands core/model-cam
 
 source "$(dirname "$0")/ui-test-lib.sh"
 
@@ -75,6 +75,10 @@ ui_step "the profiles input"               ui_click_logged "Panel Surface Extrud
 ui_step "take the newest profile away"     ui_click_pick "profile F8/"
 ui_step "pick the rectangle"               ui_click_pick "profile F1/"
 ui_step "pick a line of the L"             ui_click_logged "Sketch entity F1/c9"
+# The rectangle's preview has logged its ok already, and a pick made while
+# its display meshes are refined waits for that job: OK only once the panel
+# has the line.
+ui_expect_log "Surface Extrude Profiles: 1 profile, 1 sketch curve" "the line taken beside the rectangle"
 ui_expect_log "Preview Surface Extrude: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added surface extrude of 1 profiles and 1 curves" "surface extrude added"

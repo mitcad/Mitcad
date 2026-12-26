@@ -61,7 +61,8 @@ impl<K: Kernel> Document<K> {
     /// The appearance the body of a new feature `def` in `component`
     /// takes: an Envelope's source's (see the module docs); None for
     /// other features and a source without one.
-    pub(super) fn made_appearance(
+    #[doc(hidden)]
+    pub fn made_appearance(
         &self,
         def: &FeatureDef<ValueInput>,
         component: ComponentUid,
@@ -294,11 +295,20 @@ impl<K: Kernel> Document<K> {
             _ => Vec::new(),
         };
         // What the file gives: the component's own bodies (Switch, Split)
-        // and those of a component made for the occurrences (Twin, Split).
+        // and those of a component made for the occurrences (Twin, Split);
+        // the components that take the file take the design policy of a
+        // changed one too (mitcad#6600).
+        let mut policy = None;
+        let mut read_policy = |text: &str, source: &DocState| {
+            let changed = digest(text) != link.digest;
+            policy = super::linked_policy::policy_to_take(source, component, &link, changed)
+                .map(|(_, policy)| policy);
+        };
         let (own, made): (Option<LinkParts>, Option<LinkParts>) = match plan {
             Plan::Move { .. } => (None, None),
             Plan::Switch => {
                 let (text, source) = self.read_link(&link, base)?;
+                read_policy(&text, &source);
                 let parts = if show {
                     let (bodies, mounts, used) = self.design_envelope_chosen(
                         &source,
@@ -316,6 +326,7 @@ impl<K: Kernel> Document<K> {
             }
             Plan::Twin => {
                 let (text, source) = self.read_link(&link, base)?;
+                read_policy(&text, &source);
                 let (bodies, mounts, used) = self.design_envelope_chosen(
                     &source,
                     &link.path,
@@ -330,6 +341,7 @@ impl<K: Kernel> Document<K> {
             }
             Plan::Split { to } => {
                 let (text, source) = self.read_link(&link, base)?;
+                read_policy(&text, &source);
                 let (bodies, mounts) = self.design_full(&source, &link)?;
                 let made = match to {
                     Some(_) => None,
@@ -349,13 +361,19 @@ impl<K: Kernel> Document<K> {
             }
         };
         self.apply(|state| {
+            let mut read = Vec::new();
             if let Some(parts) = own {
                 state.switch_link(component, &link, parts, frames)?;
+                read.push(component);
             }
             let twin = match made {
                 Some(parts) => Some(state.add_link_twin(component, &link, parts)?),
                 None => None,
             };
+            read.extend(twin);
+            if let Some(policy) = policy {
+                state.take_linked_policies(read.into_iter().map(|c| (c, policy)));
+            }
             let now = match plan {
                 Plan::Switch => component,
                 Plan::Move { to, drop } => {
@@ -753,7 +771,8 @@ fn unnumbered(name: &str) -> &str {
 impl DocState {
     /// Gives the first body of the feature `made` the appearance
     /// [`Document::made_appearance`] found, if any.
-    pub(super) fn take_appearance(&mut self, made: FeatureUid, appearance: Option<&str>) {
+    #[doc(hidden)]
+    pub fn take_appearance(&mut self, made: FeatureUid, appearance: Option<&str>) {
         if let Some(appearance) = appearance {
             self.body_attributes
                 .entry(BodyUid::new(made, 0))
@@ -843,6 +862,8 @@ impl DocState {
             tree: None,
             board: None,
             references: None,
+            // It has the policy of `of` (mitcad#6600).
+            policy: link.policy,
         });
         // The design's purchased items, as `of` lists them (mitcad#2950).
         self.assembly.component_mut(made).expect("made").purchased = rows;

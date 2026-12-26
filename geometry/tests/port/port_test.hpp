@@ -31,7 +31,7 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 
-#include "../check.hpp"
+#include "../check_core.hpp"
 #include "test_time_scale.hpp"
 
 namespace port {

@@ -507,7 +507,7 @@ fn the_shops_cutting_data_file_and_the_calculator() {
     mitcad_model::testing::temp::remove_temp(&user);
 }
 
-/// A Contour's Width of Cut (user 2026-12-14): none, a slot as before; a
+/// A Contour's Width of Cut: none, a slot as before; a
 /// share of the tool or a length narrower than it, a side cut that wide
 /// with its feed raised for the thinner chip and the side cut's deeper
 /// step down; the whole tool or more, a slot. The toolpath never reads it.
@@ -551,7 +551,7 @@ fn a_contours_width_of_cut_makes_it_a_side_cut() {
     );
     assert_eq!(full["cut"], json!("slot"), "{full}");
     assert_eq!(full["changes"], slot["changes"]);
-    // A Height of Cut (user 2026-12-15) is the cut's height in place of
+    // A Height of Cut is the cut's height in place of
     // the step down, which it leaves as it is; a 20 mm slot in steel on
     // the 7.5 kW spindle costs feed, not height; taller than the flutes
     // is refused.
@@ -603,7 +603,7 @@ fn a_contours_width_of_cut_makes_it_a_side_cut() {
     assert!(e.contains("at most 100 %"), "{e}");
 }
 
-/// No spindle power given: a heavy cut is said (user 2026-12-15), a light
+/// No spindle power given: a heavy cut is said, a light
 /// one not.
 #[test]
 fn a_heavy_cut_on_a_machine_of_unknown_power_is_said() {

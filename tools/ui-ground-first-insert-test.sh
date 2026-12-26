@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindow.cpp app/files/MainWindowFiles.cpp app/webbrowser/MainWindowComponentWeb.cpp
 # check-all sources: app/framework/MessageLog.cpp app/framework/MessageBand.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/first_ground.rs core/model/src/document/policy.rs
+# check-all sources: core/model-commands/src/document/first_ground.rs core/model/src/document/policy.rs
 # check-all sources: core/model-api/src/components.rs tools/cli tools/ui-scripts/ground-first-insert.mitcad-ui
 # check-all sources: tools/ui-scripts/linked-subassembly-row-holder.json tools/ui-scripts/hidden-parent-insert-part.json
 # check-all sources: tools/ui-scripts/isolated-insert-part.json

@@ -326,7 +326,7 @@ std::optional<ProjectedItem> projectedLike(const SketchModel& model, const BodyI
 
 QString coincidentPoint(const SketchModel& model, const QString& point) {
   for (const ConstraintData& k : model.constraints) {
-    if (k.type != QStringLiteral("coincident") || !k.refs.contains(point)) {
+    if (k.type != QStringLiteral("coincident") || k.holdsTip() || !k.refs.contains(point)) {
       continue;
     }
     for (const QString& other : k.refs) {

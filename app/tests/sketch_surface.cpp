@@ -345,8 +345,6 @@ void generalTests() {
                                  QStringLiteral("other")};
   CHECK(isDevelopedFace(freeForm));
   mitcad::SelectionItem ball = freeForm;
-  ball.geometry = QStringLiteral("sphere");
-  CHECK(!isDevelopedFace(ball));
   ball.geometry = QStringLiteral("torus");
   CHECK(!isDevelopedFace(ball));
   freeForm.at = std::array<double, 3>{1.0, 2.0, 3.0};

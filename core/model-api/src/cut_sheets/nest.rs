@@ -32,6 +32,7 @@
 //! number there in reading order) shared by the PDF, the setups' bodies
 //! and the `cam_nests` query.
 
+use mitcad_model_cam::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

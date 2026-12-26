@@ -60,11 +60,11 @@
 # (Extrude19) cuts its letters 0.1 mm deep: the 0.1 mm is the cut's
 # depth where the font's letters (18.57 mm3) miss the file's (23.85 mm3);
 # the file's 27 letter outlines were not matched in the planes looked at.
-# The probe writes the chamfers' failing inputs with their stored states
-# (`b8695c61.dressups`) and the five items' bodies (`b8695c61.items`),
-# folders in the check's build/tools/cli, for the port tests and the
-# first deviations still to show (core/import/docs/f3d-history.md, "The
-# report #1997 design in a bundle check's trace").
+# A probe (a second import, gone since mitcad#6087 and mitcad#6267 are
+# done) wrote the chamfers' failing inputs with their stored states
+# (`MITCAD_IMPORT_DRESSUPS`) and the items' bodies (`MITCAD_IMPORT_DUMP`),
+# for the port tests and the first deviations (core/import/docs/
+# f3d-history.md, "The report #1997 design in a bundle check's trace").
 # mitcad#5628: Extrude19's text stands on its construction arc of 50 mm
 # from outside, its characters' up away from the arc's centre, reading
 # clockwise against the arc; the replay laid it on the arc's left (inside,
@@ -255,7 +255,6 @@ face difference: 0
 replay matches: yes
 check time: 120
 deviation trace: yes
-probe: MITCAD_IMPORT_DRESSUPS=b8695c61.dressups MITCAD_IMPORT_DUMP=b8695c61.items MITCAD_IMPORT_DUMP_ITEMS=Chamfer17,Extrude2,Extrude8,Chamfer9,Chamfer15,Chamfer2,Chamfer4,Extrude19,Extrude23 MITCAD_IMPORT_TRACE_MISS=1
 # mitcad#5849, read from bundle-dev-1164's traces of this row (no import
 # run): the first face that differs is Chamfer17's (#3), 19 faces against
 # the file's state 3's 20. Its 3 mm bevel on Extrude14's top stops 0.00009
@@ -271,8 +270,7 @@ probe: MITCAD_IMPORT_DRESSUPS=b8695c61.dressups MITCAD_IMPORT_DUMP=b8695c61.item
 # slits of the report #1997 design: Chamfer17's strip"). Left: Extrude8's
 # area search leaves out a region of about 1e-8 mm2 beside `c82` at x 31.7
 # (two faces); Extrude2's line `c101` is 1e-4 rad off the file's (the
-# grazing corner, Chamfer2's bevel in two pieces); the probe now dumps
-# Chamfer17, Extrude2 and Extrude8 for them. With mitcad#5839 (#16
+# grazing corner, Chamfer2's bevel in two pieces). With mitcad#5839 (#16
 # parametric) the row's face difference is to be lowered to what the bundle
 # check's note gives.
 # mitcad#5944, read from the traces of bundle-dev-1167 (with mitcad#5849)

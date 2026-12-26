@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# Folds kept for a design's next opening (mitcad#6572, GitHub
+# mitcad/Mitcad#1918), the first start, with first.mitcad open in the
+# Floating layout and the timeline as the History list:
+#   1. first.mitcad opens at the defaults; the component Frame and the
+#      timeline group Posts are folded by their arrows.
+#   2. second.mitcad, the same content, opens at the defaults; its Bodies
+#      folder is folded. third.mitcad: its Frame is folded. Both closed.
+#   3. The Timeline's card and the Browser's card are collapsed by their
+#      chevrons. A tab opened now has both collapsed.
+#   4. first.mitcad closed and opened again: as left.
+# MitCad ends with both cards collapsed.
+# Run by tools/ui-design-folds-test.sh (Linux), before
+# design-folds-restart.mitcad-ui.
+expect-ever 'View area' 30
+wait-idle
+window-resize 1260 960
+wait-idle
+
+# 1. The defaults, then a component and a timeline group folded.
+expect-ever '^Timeline panel: history list under the Browser$' 30
+expect-ever '^Browser opened expanded: ' 30
+expect-ever '^History list: Base, \[Posts: Post, Cap\], New Component Frame:1, Pin; ' 30
+expect-ever '^Browser Root/Frame:1/Bodies at ' 30
+expect-never '^Browser opened as left'
+expect-never ' card: collapsed'
+mark
+click-logged '^Browser arrow Root/Frame:1 at '
+wait-log '^Browser row collapsed: Root/Frame:1$'
+wait-idle
+mark
+click-logged '^History group Posts arrow at '
+wait-log '^Timeline group Posts collapsed$'
+wait-log '^History list: Base, \[Posts folded\], New Component Frame:1, Pin; '
+wait-idle
+
+# 2. Two more designs, each with folds of its own.
+mark
+open-file "${MITCAD_TEST_WORK}/second.mitcad"
+wait-log '^Browser Root/Frame:1/Bodies at ' 30
+wait-log '^Browser arrow Root/Bodies at ' 30
+wait-log '^History list: Base, \[Posts: Post, Cap\], New Component Frame:1, Pin; ' 30
+wait-idle
+expect-no-log '^Browser opened as left'
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser row collapsed: Root/Bodies$'
+wait-idle
+mark
+open-file "${MITCAD_TEST_WORK}/third.mitcad"
+wait-log '^Browser arrow Root/Frame:1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Frame:1 at '
+wait-log '^Browser row collapsed: Root/Frame:1$'
+wait-idle
+mark
+document-tab-close 2
+wait-log '^Design folds kept: third[.]mitcad: 1 row\(s\), 0 group\(s\)$'
+wait-idle
+mark
+document-tab-close 1
+wait-log '^Design folds kept: second[.]mitcad: 1 row\(s\), 0 group\(s\)$'
+wait-idle
+
+# 3. The cards collapsed, also in the next tab.
+mark
+collapse-card timelineDock true
+wait-log '^Timeline card: collapsed, remembered$'
+collapse-card browserDock true
+wait-log '^Browser card: collapsed, remembered$'
+expect-setting browser/cardCollapsed true
+expect-setting timeline/listCardCollapsed true
+mark
+open-file "${MITCAD_TEST_WORK}/second.mitcad"
+wait-log '^Browser card: collapsed \(remembered\)$' 30
+wait-log '^Timeline card: collapsed \(remembered\)$' 30
+wait-log '^Browser opened as left: 1 rows remembered$' 30
+wait-idle
+expect-no-log '^Timeline groups opened as left'
+
+# 4. first.mitcad closed and opened again.
+mark
+document-tab-close 0
+wait-log '^Design folds kept: first[.]mitcad: 1 row\(s\), 1 group\(s\)$'
+wait-idle
+mark
+open-file "${MITCAD_TEST_WORK}/first.mitcad"
+wait-log '^Browser card: collapsed \(remembered\)$' 30
+wait-log '^Timeline card: collapsed \(remembered\)$' 30
+wait-log '^Browser opened as left: 1 rows remembered$' 30
+wait-log '^Timeline groups opened as left: 1 remembered$' 30
+wait-log '^History list: Base, \[Posts folded\], New Component Frame:1, Pin; ' 30
+wait-idle
+expect-setting browser/cardCollapsed true
+expect-setting timeline/listCardCollapsed true
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -142,6 +142,80 @@ void hatch(std::vector<float>& out, const Point3& a, const Point3& b, const Poin
   }
 }
 
+// ---------------------------------------------------------------------------
+// The solids (mitcad#6728)
+
+constexpr int kSides = 12; // around a cone or a shaft
+constexpr float kTurn = 2.0f * 3.14159265f;
+
+void corner(GlyphSolid& out, const Point3& at, const Point3& normal) {
+  out.points.insert(out.points.end(), {at[0], at[1], at[2]});
+  out.normals.insert(out.normals.end(), {normal[0], normal[1], normal[2]});
+}
+
+// A triangle whose corners have these normals.
+void facet(GlyphSolid& out, const std::array<Point3, 3>& at, const std::array<Point3, 3>& normals) {
+  for (std::size_t k = 0; k < 3; ++k) {
+    corner(out, at[k], normals[k]);
+  }
+}
+
+// A round solid from `from` to `to`, its radii there, closed at both ends: a
+// shaft, or a cone where one radius is 0.
+void turned(GlyphSolid& out, const Point3& from, const Point3& to, float radiusFrom, float radiusTo) {
+  Point3 axis = sub(to, from);
+  const float tall = length(axis);
+  if (!unit(axis)) {
+    return;
+  }
+  const auto [u, v] = across(axis);
+  // The side leans by the radii's difference over its length.
+  const float lean = (radiusFrom - radiusTo) / tall;
+  const auto spoke = [first = u, second = v](int k) {
+    const float angle = kTurn * static_cast<float>(k) / static_cast<float>(kSides);
+    return add(scaled(first, std::cos(angle)), scaled(second, std::sin(angle)));
+  };
+  for (int k = 0; k < kSides; ++k) {
+    const Point3 a = spoke(k);
+    const Point3 b = spoke(k + 1);
+    Point3 na = add(a, scaled(axis, lean));
+    Point3 nb = add(b, scaled(axis, lean));
+    unit(na);
+    unit(nb);
+    const Point3 a0 = add(from, scaled(a, radiusFrom));
+    const Point3 b0 = add(from, scaled(b, radiusFrom));
+    const Point3 a1 = add(to, scaled(a, radiusTo));
+    const Point3 b1 = add(to, scaled(b, radiusTo));
+    if (radiusFrom > 0.0f) {
+      facet(out, {a0, b0, b1}, {na, nb, nb});
+      facet(out, {from, b0, a0}, {scaled(axis, -1.0f), scaled(axis, -1.0f), scaled(axis, -1.0f)});
+    }
+    if (radiusTo > 0.0f) {
+      facet(out, {a0, b1, a1}, {na, nb, na});
+      facet(out, {to, a1, b1}, {axis, axis, axis});
+    }
+  }
+}
+
+// A box around `centre`: `half` its half sizes along the three unit
+// directions `along`.
+void block(GlyphSolid& out, const Point3& centre, const std::array<Point3, 3>& along, const std::array<float, 3>& half) {
+  for (std::size_t k = 0; k < 3; ++k) {
+    const Point3 u = scaled(along[(k + 1) % 3], half[(k + 1) % 3]);
+    const Point3 v = scaled(along[(k + 2) % 3], half[(k + 2) % 3]);
+    for (const float side : {-1.0f, 1.0f}) {
+      const Point3 normal = scaled(along[k], side);
+      const Point3 middle = add(centre, scaled(normal, half[k]));
+      const Point3 a = sub(sub(middle, u), v);
+      const Point3 b = sub(add(middle, u), v);
+      const Point3 c = add(add(middle, u), v);
+      const Point3 d = add(sub(middle, u), v);
+      facet(out, {a, b, c}, {normal, normal, normal});
+      facet(out, {a, c, d}, {normal, normal, normal});
+    }
+  }
+}
+
 } // namespace
 
 GlyphSet GlyphSet::of(const QJsonObject& answer) {
@@ -243,6 +317,9 @@ QString GlyphSet::log() const {
 }
 
 float GlyphSet::symbolSize() const {
+  if (size > 0.0f) {
+    return size;
+  }
   Point3 low{std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
              std::numeric_limits<float>::max()};
   Point3 high{std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(),
@@ -272,11 +349,48 @@ float GlyphSet::symbolSize() const {
   return diagonal > 0.0f && std::isfinite(diagonal) ? diagonal / 40.0f : 1.0f;
 }
 
-GlyphLines glyphLines(const GlyphSet& set) {
+GlyphSet GlyphSet::between(const GlyphSet& rest, float share) const {
+  GlyphSet moved = *this;
+  if (rest.glyphs.size() != glyphs.size()) {
+    return moved;
+  }
+  const auto mix = [share](std::vector<float>& to, const std::vector<float>& from) {
+    if (to.size() != from.size()) {
+      return;
+    }
+    for (std::size_t i = 0; i < to.size(); ++i) {
+      to[i] = from[i] + share * (to[i] - from[i]);
+    }
+  };
+  const auto place = [share](const Point3& from, const Point3& to) { return add(from, scaled(sub(to, from), share)); };
+  for (std::size_t g = 0; g < glyphs.size(); ++g) {
+    StudyGlyph& glyph = moved.glyphs[g];
+    const StudyGlyph& still = rest.glyphs[g];
+    mix(glyph.triangles, still.triangles);
+    mix(glyph.segments, still.segments);
+    mix(glyph.points, still.points);
+    if (glyph.anchors.size() == still.anchors.size()) {
+      for (std::size_t i = 0; i < glyph.anchors.size(); ++i) {
+        glyph.anchors[i].at = place(still.anchors[i].at, glyph.anchors[i].at);
+      }
+    }
+    if (glyph.arrows.size() == still.arrows.size()) {
+      for (std::size_t i = 0; i < glyph.arrows.size(); ++i) {
+        glyph.arrows[i].at = place(still.arrows[i].at, glyph.arrows[i].at);
+      }
+    }
+  }
+  return moved;
+}
+
+GlyphLines glyphLines(const GlyphSet& set, bool shaded) {
   GlyphLines out;
   const float size = set.symbolSize();
   for (const StudyGlyph& glyph : set.glyphs) {
     if (glyph.kind == StudyGlyph::Kind::Support) {
+      if (shaded) {
+        continue;
+      }
       const bool fixed = glyph.type == QStringLiteral("fixed");
       const bool elastic = glyph.type == QStringLiteral("elastic");
       for (const StudyGlyph::Anchor& anchor : glyph.anchors) {
@@ -319,6 +433,9 @@ GlyphLines glyphLines(const GlyphSet& set) {
       }
     } else if (glyph.kind == StudyGlyph::Kind::Load) {
       for (const StudyGlyph::Arrow& arrow : glyph.arrows) {
+        if (shaded) {
+          break;
+        }
         if (glyph.type == QStringLiteral("rotation")) {
           turning(out.load, arrow.at, arrow.direction, arrow.length, std::min(0.25f * arrow.length, 1.5f * size));
           continue;
@@ -333,7 +450,7 @@ GlyphLines glyphLines(const GlyphSet& set) {
       }
       if (glyph.type == QStringLiteral("point_mass")) {
         // An octahedron at its center, lines to the faces that carry it.
-        for (std::size_t i = 0; i + 2 < glyph.points.size(); i += 3) {
+        for (std::size_t i = 0; !shaded && i + 2 < glyph.points.size(); i += 3) {
           const Point3 at{glyph.points[i], glyph.points[i + 1], glyph.points[i + 2]};
           const Point3 tips[6] = {add(at, {size, 0.0f, 0.0f}), add(at, {0.0f, size, 0.0f}),
                                   sub(at, {size, 0.0f, 0.0f}), sub(at, {0.0f, size, 0.0f}),
@@ -353,6 +470,81 @@ GlyphLines glyphLines(const GlyphSet& set) {
         for (std::size_t i = 0; i + 8 < glyph.triangles.size(); i += 9) {
           const float* t = glyph.triangles.data() + i;
           hatch(out.load, {t[0], t[1], t[2]}, {t[3], t[4], t[5]}, {t[6], t[7], t[8]}, 0.8f * size);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+GlyphSolids glyphSolids(const GlyphSet& set) {
+  GlyphSolids out;
+  const float size = set.symbolSize();
+  for (const StudyGlyph& glyph : set.glyphs) {
+    if (glyph.kind == StudyGlyph::Kind::Support) {
+      const bool fixed = glyph.type == QStringLiteral("fixed");
+      const bool elastic = glyph.type == QStringLiteral("elastic");
+      for (const StudyGlyph::Anchor& anchor : glyph.anchors) {
+        const auto [u, v] = across(anchor.normal);
+        const Point3 out1 = add(anchor.at, scaled(anchor.normal, size));
+        if (elastic) {
+          // A spring: discs on a rod, under its plate.
+          turned(out.support, anchor.at, add(anchor.at, scaled(anchor.normal, 1.3f * size)), 0.12f * size, 0.12f * size);
+          for (int k = 0; k < 4; ++k) {
+            const Point3 low = add(anchor.at, scaled(anchor.normal, (0.15f + 0.28f * static_cast<float>(k)) * size));
+            turned(out.support, low, add(low, scaled(anchor.normal, 0.12f * size)), 0.35f * size, 0.35f * size);
+          }
+          block(out.support, add(anchor.at, scaled(anchor.normal, 1.4f * size)), {u, v, anchor.normal},
+                {0.6f * size, 0.6f * size, 0.1f * size});
+          continue;
+        }
+        // A cone standing on the surface by its tip; a fixed one's plate on
+        // its base.
+        turned(out.support, anchor.at, out1, 0.0f, 0.45f * size);
+        if (fixed) {
+          block(out.support, add(anchor.at, scaled(anchor.normal, 1.1f * size)), {u, v, anchor.normal},
+                {0.6f * size, 0.6f * size, 0.1f * size});
+        }
+      }
+    } else if (glyph.kind == StudyGlyph::Kind::Load) {
+      for (const StudyGlyph::Arrow& arrow : glyph.arrows) {
+        const float headSize = std::min(0.3f * arrow.length, 1.5f * size);
+        const float shaft = 0.13f * headSize;
+        const auto headAt = [&out, headSize](const Point3& tip, const Point3& direction) {
+          turned(out.load, sub(tip, scaled(direction, headSize)), tip, 0.4f * headSize, 0.0f);
+        };
+        if (glyph.type == QStringLiteral("rotation")) {
+          // The axis and three quarters of a ring about it, as the lines.
+          const Point3 half = scaled(arrow.direction, 0.6f * arrow.length);
+          turned(out.load, sub(arrow.at, half), add(arrow.at, half), shaft, shaft);
+          const auto [u, v] = across(arrow.direction);
+          const float radius = 0.4f * arrow.length;
+          constexpr int kSteps = 18;
+          constexpr float kStep = 0.75f * kTurn / static_cast<float>(kSteps);
+          const auto around = [&arrow, radius, first = u, second = v](float angle) {
+            return add(arrow.at, scaled(add(scaled(first, std::cos(angle)), scaled(second, std::sin(angle))), radius));
+          };
+          for (int k = 0; k < kSteps; ++k) {
+            turned(out.load, around(kStep * static_cast<float>(k)), around(kStep * static_cast<float>(k + 1)), shaft, shaft);
+          }
+          const float end = kStep * static_cast<float>(kSteps);
+          const Point3 way = add(scaled(u, -std::sin(end)), scaled(v, std::cos(end)));
+          headAt(add(around(end), scaled(way, headSize)), way);
+          continue;
+        }
+        const Point3 tail = sub(arrow.at, scaled(arrow.direction, arrow.length));
+        turned(out.load, tail, sub(arrow.at, scaled(arrow.direction, headSize)), shaft, shaft);
+        headAt(arrow.at, arrow.direction);
+        if (arrow.twin) {
+          headAt(sub(arrow.at, scaled(arrow.direction, 0.7f * headSize)), arrow.direction);
+        }
+      }
+      if (glyph.type == QStringLiteral("point_mass")) {
+        // Two cones base to base at its center.
+        for (std::size_t i = 0; i + 2 < glyph.points.size(); i += 3) {
+          const Point3 at{glyph.points[i], glyph.points[i + 1], glyph.points[i + 2]};
+          turned(out.load, sub(at, {0.0f, 0.0f, size}), at, 0.0f, size);
+          turned(out.load, at, add(at, {0.0f, 0.0f, size}), size, 0.0f);
         }
       }
     }

@@ -4,6 +4,7 @@
 //! face to model from, calibrated by two points, with their opacity and
 //! light bulb. See `reference/app-and-agents.md`, "Image references".
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -18,10 +19,8 @@ use mitcad_model::image_trace::Detect;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::sketch::Ref;
 use mitcad_model::sketch::trace_fit::Piece;
-use mitcad_model::{
-    CalibrationPoint, Document, ImageEdit, ImageSize, ImageSource, ImageTarget, ImageTrace,
-    TraceMode, TracePreview, TraceRegion, TraceSettings,
-};
+use mitcad_model::{CalibrationPoint, Document, ImageEdit, ImageSize, ImageSource, ImageTarget};
+use mitcad_model_commands::{ImageTrace, TraceMode, TracePreview, TraceRegion, TraceSettings};
 
 named_enum! {
     #[derive(Debug, Deserialize)]

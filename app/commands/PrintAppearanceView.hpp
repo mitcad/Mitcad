@@ -93,6 +93,9 @@ QJsonArray printAppearanceLookCommands(const PrintPick& pick, const QString& app
 // `triangles` how many the view shows in all (0: the numbers only).
 QVector<QJsonObject> printAppearanceQueries(const QVector<PrintPick>& picks, const PrintAppearanceValues& values,
                                             const QString& appearance, const QString& folder, int triangles);
+// The same queries asking whether the print can have that relief
+// (mitcad#6519): made as an export makes it, without triangles for the view.
+QVector<QJsonObject> printAppearanceChecks(const QVector<QJsonObject>& queries);
 
 // The answers of all bodies together.
 struct PrintAppearanceReport {

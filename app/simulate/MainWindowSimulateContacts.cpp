@@ -355,7 +355,7 @@ CommandDef MainWindow::simulationBoltCommand() {
             }
             return choices;
           })
-          .withTooltip(tr("What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa"))
+          .withTooltip(tr("What the bolt is made of, whatever the parts are; bolt steel: 210\u00a0000\u00a0MPa"))
           .withVisible([](const CommandState& state) { return !boltBody(state); }),
       choiceInput(QStringLiteral("preload"), tr("Preload"),
                   {{QStringLiteral("force"), QStringLiteral("Force")},

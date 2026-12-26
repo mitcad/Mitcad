@@ -3,6 +3,8 @@
 // ModeShapes.hpp.
 #include "ModeShapes.hpp"
 
+#include "SimulationUnits.hpp"
+
 #include <cmath>
 #include <cstddef>
 
@@ -21,10 +23,13 @@ QString modeLabel(const QJsonObject& mode) {
                ? QCoreApplication::translate("SimulationModes", "%1: ×%2, reversed").arg(name, value)
                : QCoreApplication::translate("SimulationModes", "%1: ×%2").arg(name, value);
   }
-  const QString frequency = QString::number(mode.value(QStringLiteral("frequency")).toDouble(), 'g', 3);
+  const QString frequency =
+      withUnit(QString::number(mode.value(QStringLiteral("frequency")).toDouble(), 'g', 3), QStringLiteral("Hz"));
   return mode.value(QStringLiteral("rigid")).toBool()
-             ? QCoreApplication::translate("SimulationModes", "%1: %2 Hz, rigid").arg(name, frequency)
-             : QCoreApplication::translate("SimulationModes", "%1: %2 Hz").arg(name, frequency);
+             //: %1 the mode, %2 its frequency with its unit ("0 Hz").
+             ? QCoreApplication::translate("SimulationModes", "%1: %2, rigid").arg(name, frequency)
+             //: %1 the mode, %2 its frequency with its unit ("52.2 Hz").
+             : QCoreApplication::translate("SimulationModes", "%1: %2").arg(name, frequency);
 }
 
 QStringList bucklingLines(const QJsonObject& results) {
@@ -49,6 +54,8 @@ ModeAnimation::ModeAnimation(const ResultsMesh& rest, const ResultsMesh& deforme
   }
   m_rest = rest.points;
   m_deformed = deformed;
+  m_restGlyphs = rest.glyphs;
+  m_deformed.glyphs.size = deformed.glyphs.symbolSize();
   // The markers stay at the deformed places: not drawn while it moves.
   m_deformed.showMarkers = false;
   m_swing = swing;
@@ -66,6 +73,7 @@ ResultsMesh ModeAnimation::frame(double phase) const {
     const double moved = static_cast<double>(m_deformed.points[i]);
     mesh.points[i] = static_cast<float>(rest + swing * (moved - rest));
   }
+  mesh.glyphs = m_deformed.glyphs.between(m_restGlyphs, static_cast<float>(swing));
   return mesh;
 }
 

@@ -136,6 +136,14 @@ impl Expr {
         pairs
     }
 
+    /// Whether the expression looks values up in the table `table`
+    /// (`column` None) or in its column `column`.
+    pub fn uses_table(&self, table: &str, column: Option<&str>) -> bool {
+        self.column_reference_spans()
+            .iter()
+            .any(|&(t, c, _)| t == table && column.is_none_or(|column| column == c))
+    }
+
     /// Every column reference with its position in the source text, in
     /// source order (mitcad#667). The span covers `Table.Column`; as no
     /// spaces stand around the dot, the table's name is its first

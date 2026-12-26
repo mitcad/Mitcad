@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ConstructCommands.cpp app/commands/CommandSupport.cpp app/OcctViewer.cpp
-# check-all sources: geometry/src/datum.cpp core/model/src/features/construction core/model/src/sheet tools/cli
+# check-all sources: geometry/src/datum.cpp core/model/src/features/construction core/model/src/sheet core/model-leaves/src/sheet tools/cli
 # Construction geometry on the edges of sheet bodies through the real UI
 # (mitcad#1537). Design (mitcad-cli, as cli.sheet_datums): rules t = 2,
 # r = 3, K = 0.3, the reference side the front;

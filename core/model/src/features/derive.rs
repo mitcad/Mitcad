@@ -27,7 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
@@ -109,6 +110,14 @@ impl FeatureInfo for DeriveDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::uses(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

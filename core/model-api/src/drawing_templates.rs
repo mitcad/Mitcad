@@ -58,7 +58,8 @@ use mitcad_model::drawing::parameter_text::Named;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, MassTarget, SUMMARY_SET};
+use mitcad_model::{Document, MassTarget};
+use mitcad_model_commands::SUMMARY_SET;
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
@@ -120,6 +121,10 @@ pub(super) struct TitleBlockCommand {
     show_frame: Option<bool>,
     #[serde(default)]
     show_title_block: Option<bool>,
+    /// Whether the template marks its frame with zones (mitcad#6959), off
+    /// without its frame; as it is when left out.
+    #[serde(default)]
+    zones: Option<bool>,
     /// The template's own properties (mitcad#4505), replacing its list;
     /// as they are when left out.
     #[serde(default)]
@@ -220,6 +225,7 @@ pub(super) fn editable_template(sheet: &DrawingSheet) -> SheetTemplate {
             t.size = None;
             t.projection = None;
             t.standard = None;
+            t.dimension_color = None;
             t.for_sheet()
         }
     }
@@ -314,7 +320,8 @@ pub(super) trait DrawingTemplatesOps<K: Kernel> {
     /// Stores a sheet's title block as edited on the sheet (mitcad#1625):
     /// in its template's copy, or in a copy of the ISO template's frame
     /// for a sheet of the simple title block; with the template's
-    /// `show_frame` and `show_title_block` when given (mitcad#2325), and
+    /// `show_frame`, `show_title_block` (mitcad#2325) and `zones`
+    /// (mitcad#6959) when given, and
     /// its revision table when given (mitcad#5159: added, changed or, as
     /// null, removed). A sheet without a title block is refused unless the
     /// command puts it back.
@@ -522,6 +529,8 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         t.size = Some(sheet.size);
         t.projection = Some(sheet.projection);
         t.standard = Some(drawing.defaults.standard);
+        // Its New Dimension Color too, or none (mitcad#6704).
+        t.dimension_color = drawing.defaults.dimension_color;
         t.library = None;
         let project = c.project.as_deref().map(Path::new);
         let path = template::save(&t, c.library.trim(), project).map_err(ApiError)?;
@@ -570,6 +579,9 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         if let Some(shown) = c.show_title_block {
             t.show_title_block = shown;
         }
+        // The zones stand along the frame: none is kept without it
+        // (mitcad#6959).
+        t.zones = c.zones.unwrap_or(t.zones) && t.show_frame;
         if let Some(table) = c.revision_table {
             t.revision_table = table;
         }

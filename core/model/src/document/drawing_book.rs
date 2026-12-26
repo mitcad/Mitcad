@@ -316,10 +316,11 @@ impl<K: Kernel> Document<K> {
     /// The file of a linked design (mitcad#3661, a linked drawing view's
     /// source): the link of `component` when it is still a linked
     /// component (so that a link pointed at another file follows), else
-    /// the link saved as `path`; followed from `base` (left out: the folder
-    /// the design was read from, or the one an insert recorded while it is
-    /// not saved). In words why not: no longer linked, not followed or not
-    /// there.
+    /// the link saved as `path`; without a `component`, a view copied from
+    /// another design (mitcad#6487), the file `path` itself, linked here or
+    /// not. Followed from `base` (left out: the folder the design was read
+    /// from, or the one an insert recorded while it is not saved). In words
+    /// why not: no longer linked, not followed or not there.
     pub fn linked_design_file(
         &self,
         component: Option<ComponentUid>,
@@ -327,22 +328,12 @@ impl<K: Kernel> Document<K> {
         base: Option<&Path>,
     ) -> Result<PathBuf, String> {
         let label = file_label(path);
-        let link = component
-            .and_then(|c| self.state.assembly.component(c))
-            .filter(|c| c.library.is_none())
-            .and_then(|c| c.link.as_ref())
-            .map(|l| l.path.clone())
-            .or_else(|| {
-                self.state
-                    .assembly
-                    .components
-                    .iter()
-                    .filter(|c| c.library.is_none())
-                    .filter_map(|c| c.link.as_ref())
-                    .find(|l| l.path == path)
-                    .map(|l| l.path.clone())
-            })
-            .ok_or_else(|| format!("{label} is no longer linked in this design"))?;
+        let link = match component {
+            Some(component) => self
+                .linked_path(component, path)
+                .ok_or_else(|| format!("{label} is no longer linked in this design"))?,
+            None => path.to_owned(),
+        };
         let base = base
             .map(Path::to_path_buf)
             .or_else(|| self.source_directory())
@@ -353,6 +344,23 @@ impl<K: Kernel> Document<K> {
             return Err(format!("{} is not there", file_label(&link)));
         }
         Ok(file)
+    }
+
+    /// The path of the link of `component`, else of a linked component whose
+    /// link is saved as `path`; None when neither is linked.
+    fn linked_path(&self, component: ComponentUid, path: &str) -> Option<String> {
+        let a = &self.state.assembly;
+        a.component(component)
+            .filter(|c| c.library.is_none())
+            .and_then(|c| c.link.as_ref())
+            .or_else(|| {
+                a.components
+                    .iter()
+                    .filter(|c| c.library.is_none())
+                    .filter_map(|c| c.link.as_ref())
+                    .find(|l| l.path == path)
+            })
+            .map(|l| l.path.clone())
     }
 
     /// The book's drawings in its order, each checked against `sources`

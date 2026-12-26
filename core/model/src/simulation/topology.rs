@@ -35,7 +35,9 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use super::problem::{BodyInput, join_bodies, solver_settings, static_problem};
+use super::problem::{
+    BodyInput, SizedBy, join_bodies, solve_error, solver_settings, static_problem,
+};
 use super::{Entities, LoadSpec, SimulationStudy, StudyBody, StudyKind, SupportSpec};
 use crate::ids::BodyUid;
 use crate::topo::FaceName;
@@ -758,14 +760,14 @@ pub fn solve_topology(
     };
     control.report(mitcad_fea::Stage::Check, 0.0);
     let model = mitcad_fea::topology::voxel_model(&problem, &fea, &inputs.obstacles)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| solve_error(e, SizedBy::TopologyVoxels))?;
     if let Some(mass) = settings.mass {
         fea.volume_fraction = mass_share(&problem, &model, mass)?;
     }
     let design_space = mitcad_fea::topology::body_volumes(&problem, &model.plan.grid);
     control.check().map_err(|e| e.to_string())?;
     let mut result = mitcad_fea::topology::optimise_model(&model, &fea, control, Some(&observer))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| solve_error(e, SizedBy::TopologyVoxels))?;
     let shape = shape_of(&result, settings.threshold, settings.smoothing);
     let empty = || StaticSolution {
         cases: Vec::new(),
@@ -836,6 +838,8 @@ pub fn solve_topology(
         structural: None,
         topology: Some(result),
         printed: None,
+        vibration: None,
+        impact: None,
     })
 }
 
@@ -1018,8 +1022,10 @@ pub fn verify(
         load_cases: problem.load_cases.clone(),
         contacts: Vec::new(),
     };
-    let solution = mitcad_fea::solve_static(&checked_problem, solver, control)
-        .map_err(|e| format!("the optimised shape cannot be solved: {e}"))?;
+    let solution = mitcad_fea::solve_static(&checked_problem, solver, control).map_err(|e| {
+        let why = solve_error(e, SizedBy::TopologyVoxels);
+        format!("the optimised shape cannot be solved: {why}")
+    })?;
     // The loads' work: Σ f · u per case.
     let density = |_: usize| checked_problem.materials[0].required_density();
     let forces: Vec<Vec<Vec3>> = checked_problem

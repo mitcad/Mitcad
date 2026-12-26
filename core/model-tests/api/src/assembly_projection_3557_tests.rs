@@ -16,6 +16,7 @@
 //!   placement of the part inside a subassembly is refused, while the
 //!   plate and the subassembly's own body stay linkable.
 
+use mitcad_model_commands::prelude::*;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -28,10 +29,9 @@ use mitcad_model::sketch::assembly_projection::AssemblyNames;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{
-    AssemblyProjectionRequest, Document, FaceName, FileFormat, InsertOptions, TopoName, VertexName,
-};
+use mitcad_model::{Document, FaceName, FileFormat, InsertOptions, TopoName, VertexName};
 use mitcad_model_api::{DocumentApi, begin_edit_in_place, finish_edit_in_place};
+use mitcad_model_commands::AssemblyProjectionRequest;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc

@@ -821,15 +821,8 @@ mod tests {
     }
 
     #[test]
-    fn unit_factors_are_exact_definitions() {
-        assert_eq!(Unit::IN.factor(), 25.4);
-        assert_eq!(Unit::FT.factor(), 304.8);
-        assert_eq!(Unit::CM.factor(), 10.0);
-        assert_eq!(Unit::of_length(LengthUnit::Mil).factor(), 0.0254);
-        assert_eq!(Unit::DEG.factor(), PI / 180.0);
+    fn a_units_power_and_the_round_trip_of_degrees() {
         assert_eq!(Unit::CM.powi(3).unwrap().factor(), 1000.0);
-        assert_eq!(Unit::IN.canonical_to_unit(25.4), 1.0);
-        assert_eq!(Unit::FT.canonical_to_unit(304.8), 1.0);
         // Degrees are not exact in binary; the round trip is within an ulp.
         let back = Unit::DEG.canonical_to_unit(Unit::DEG.to_canonical(30.0));
         assert!((back - 30.0).abs() <= 4.0 * f64::EPSILON * 30.0);

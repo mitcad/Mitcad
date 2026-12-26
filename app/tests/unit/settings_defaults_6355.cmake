@@ -5,7 +5,7 @@
 # through the settings' own tests too.
 target_sources(test_app PRIVATE tests/settings_defaults_6355.cpp
                browser/BrowserPreferences.cpp commands/HolePresets.cpp commands/JointNaming.cpp
-               files/Print3d.cpp framework/AppSettings.cpp framework/MessageBandTime.cpp
+               files/Print3d.cpp framework/AppSettings.cpp framework/CommandLayout.cpp framework/MessageBandTime.cpp
                framework/NavigationBarPins.cpp framework/QuickAccess.cpp framework/RibbonLabels.cpp
                sketch/BodyReferenceConstruction.cpp view/BodyEdgeLook.cpp view/ConstrainedCurveLook.cpp
                view/ProfileFillLook.cpp view/SelectionLook.cpp view/ViewLighting.cpp)

@@ -5,8 +5,8 @@
 //!
 //! A set is organisation only, like a folder of the Bodies folder: its
 //! members are a component's sketches (planar and 3D), construction
-//! geometry (planes, axes, points, coordinate systems, intersection and
-//! helix curves) and bodies, by uid. They keep their component, their place
+//! geometry (planes, axes, points, coordinate systems and the curve
+//! features, [`FeatureDef::construction_feature`]) and bodies, by uid. They keep their component, their place
 //! in the timeline and their references; the set changes no geometry,
 //! timeline, bill of materials or export, and its commands recompute
 //! nothing.
@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{DocState, Document, ModelError, invalid};
 use crate::exchange::BodyKind;
-use crate::features::FeatureEntry;
+use crate::features::{FeatureDef, FeatureEntry};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::recompute::Recomputed;
@@ -70,16 +70,10 @@ fn is_false(value: &bool) -> bool {
 /// 3D) or construction geometry, the features of the Browser's Sketches
 /// and Construction folders.
 pub fn construction_kind(entry: &FeatureEntry) -> bool {
-    let kind = entry.def.type_name();
     matches!(
-        kind,
-        "sketch"
-            | "spatial_sketch"
-            | "coordinate_system"
-            | "intersection_curve"
-            | "helix_curve"
-            | "equation_curve"
-    ) || kind.starts_with("construction_")
+        entry.def,
+        FeatureDef::Sketch(_) | FeatureDef::SpatialSketch(_)
+    ) || entry.def.construction_feature()
 }
 
 /// A set's name as given: trimmed; an empty one is refused.
@@ -154,7 +148,8 @@ impl DocState {
     /// The member that is the body `old` is `new`, which took its place in
     /// its component (Convert to Features, mitcad#6311): in the same set, at
     /// the same place in it.
-    pub(crate) fn replace_construction_body(&mut self, old: BodyUid, new: BodyUid) {
+    #[doc(hidden)]
+    pub fn replace_construction_body(&mut self, old: BodyUid, new: BodyUid) {
         for member in self
             .construction_sets
             .iter_mut()
@@ -441,12 +436,12 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Deletes a set, never its items: they go back to their usual places
-    /// in the Browser. One undo step (`Delete Construction Set Guides`)
+    /// in the Browser. One undo step (`Dissolve Construction Set Guides`)
     /// that recomputes nothing.
     pub fn delete_construction_set(&mut self, name: &str) -> Result<(), ModelError> {
         let i = self.construction_set_index(name)?;
         let label = format!(
-            "Delete Construction Set {}",
+            "Dissolve Construction Set {}",
             self.state.construction_sets[i].name
         );
         self.apply_with(|state| {

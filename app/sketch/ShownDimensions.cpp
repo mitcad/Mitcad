@@ -16,6 +16,7 @@
 #include <QWidget>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../view/ConstrainedCurveLook.hpp"
@@ -263,6 +264,9 @@ bool ShownDimensions::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void ShownDimensions::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Once the camera rests: a pause in an orbit is no rest (mitcad#2296).
   if (m_viewer.isNavigating()) {
     return;

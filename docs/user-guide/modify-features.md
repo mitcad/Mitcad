@@ -1513,6 +1513,143 @@ between them than a kerf is wide, or a cut deeper than the bit reaches
 makes the feature fail with the reason. The board keeps its name, and you
 can edit the values later.
 
+**Slanted kerfs and helices.** *Kerf Angle* leans the kerfs from square to
+the board's edges, so that the bent board winds as a helix instead of
+closing into a ring; *Hand* (Right by default, or Left) says which way it
+winds. Specify By also offers three helix descriptions, each with the
+*Radius*, and the *Turns* when Extent is In Longer Board (End to End winds
+the whole board): *Helix: Radius + Rise* (how far the helix rises
+in one turn), *Helix: Radius + Gap* (the gap between one turn and the
+next) and *Helix: Radius + Height* (the height of the whole helix). They
+work out the Kerf Angle for you, and the result lists the rise, the gap,
+the height and how much of the board the helix uses. Turns must not
+overlap, and the feature fails with the rise or Kerf Angle that avoids it.
+The centers are measured along the board's center line; because slanted
+kerfs reach the board's edges at a different place than on the center
+line, the panel adds the offset at the edges, for marking out by hand. A
+corner of the first or last kerf may run out through the end of the board:
+Kerf Cuts then warns that you should trim the end or move the bend in, and
+leaves the trimming to you.
+
+### Bend Board
+
+**Bend Board** bends a board that Kerf Cuts has cut, in the model itself:
+each kerf becomes a hinge in the wood left under it, and the board folds
+about it until the kerfs close. The result is real geometry (later
+features and other components can use it, and the faces keep their names),
+and the Kerf Cuts stay as they are. [Flatten
+Board](#flatten-board-and-bend-again) lays the board flat again, for CAM
+or for more cuts. Bend Board is in the Solid tab's Modify group, after Kerf
+Cuts.
+
+- *Board*: the body to bend.
+- *Bends*: a row for each Kerf Cuts of the board that no other Bend Board
+  bends yet. Check the ones to bend, and give each its *Amount*, from 0 %
+  (flat) to 100 % (the Kerf Cuts' own angle). One Bend Board can bend
+  several Kerf Cuts, each by its own Amount, when their kerfs are
+  parallel, none lies between the kerfs of another, no kerf overlaps one
+  of another, and all are on one straight stretch of the board (one face
+  or the face opposite, not on two legs of an earlier bend). Kerf Cuts you
+  leave unchecked can be bent by a later Bend Board.
+- *Fixed*: which end of the bends stays where it is, From End (the end
+  the first Kerf Cuts measured from) or Other End.
+
+The panel lists one line for each bend: how many degrees it bent (or, for
+a helix, how many turns), the kerfs' opening left and, at 100 % with two
+kerfs or more, the radius. At less than 100 % it also says how much each
+hinge turns. A Kerf Cuts on the
+face opposite to the first bend's turns the board the other way, closing
+its own kerfs, and its line says "the other way": one Bend Board makes a Z,
+up and down. Slanted kerfs on opposite faces need opposite hands to be
+parallel. A helix bends like any other Kerf Cuts, and its line shows the
+turns.
+
+Type an Amount, or give it a parameter or a Configurations row, and the
+board moves between flat and bent when you change it. Amount is not driven
+by Drive Joint, Animate Joint, Motion Study or Contact Sets, and a bend
+stops at 100 %.
+
+You can move or align the board between its Kerf Cuts and Bend Board: it
+bends where it is. A board with a window in it, or with an end cut like a
+fork, bends too. The flaps of a tray bend in any order, one Bend Board after
+another, whether you cut its corners out before the Kerf Cuts, after them or
+between two bends.
+
+Bend Board fails, with the reason, for a Kerf Cuts that failed or is
+suppressed, kerfs that are not parallel, kerfs of two Kerf Cuts that
+overlap, Kerf Cuts on either side of a bend an earlier Bend Board made (bend
+them with a Bend Board each), a board you flattened (use Bend Again first),
+or a board changed after its Kerf Cuts so that a kerf is no longer there or
+no longer divides it.
+
+### Flatten Board and Bend Again
+
+A board that Bend Board bent has two shapes, flat and bent, and you can
+switch between them at any time. **Flatten Board** lays it flat, all its
+bends at once, and **Bend Again** bends it back to the same angles, wherever
+you have moved it since. It stays one board: what you cut or join in one shape
+is there in the other too.
+
+The board's row in the Browser shows the shape it has now, **Bent** or
+**Flat**, after its name. There are three ways to switch it:
+
+- Click **Bent** or **Flat** in the row. (Where the Browser is too narrow for
+  the board's name and the word, the word is left out: make the Browser wider
+  or use the menu.)
+- Right-click the row, or the board in the 3D view (there the command is
+  under **Solid**), and choose **Flatten Board** or **Bend Again**.
+- Choose Flatten Board or Bend Again in the Solid tab's Modify group, after
+  Bend Board. Select the board first, one at a time; with nothing selected
+  they take the only board there is to switch.
+
+A switch is a step in the timeline, FlattenBoard1 or BendAgain1. When you
+switch back and nothing happened to the board in between (no cut, no move, no
+toolpath computed on it), MitCad takes that step away again instead of adding
+another one. Either way, one Undo takes the switch back. The steps have no
+settings: a double-click on one only says that it has no edit panel.
+
+**A hole through a bend.** The wood under a kerf stretches when the board
+bends, so a hole there has another shape on the flat board. Take a 10 mm hole
+drilled through the corner of a board folded by 90° with 2 mm of wood left:
+on the flat board it is about 14 mm wide in the middle of the bend and about
+10 mm at the outside face, with walls that lean by 45°. The model has these
+walls exactly, but a router that moves in three axes cuts them straight down.
+Where a hole at a bend must fit, drill it after bending the real board. Real
+wood also squeezes a little on the inside of a bend, which the model leaves
+out, so test on scrap first. Holes away from the bends are the same in both
+shapes.
+
+**CAM** needs the board flat: flatten it before you make the setup and its
+toolpaths. While the board is bent, these toolpaths are out of date. Flatten
+it again and, if nothing else changed the board, they are up to date without
+computing them again. Only a toolpath from before the first Bend Board has to
+be computed once more on the flattened board.
+
+A switch is refused, with the reason, and nothing changes, when:
+
+- wood is joined across a bend, such as a block glued into the corner that
+  touches both sides (join it to one side only);
+- the board would fall apart in the other shape, because a cut goes through
+  it under a kerf or a piece touches the rest of the board only in the shape
+  it has now;
+- the board was scaled, mirrored or otherwise changed as a whole (a copy made
+  with Move/Copy does switch, on its own);
+- you moved the board into another component with **Move only the bodies**: that
+  ends the switching. Use Move to Component without that check, which takes
+  the board's features along;
+- the body is a piece that was split off the board. Split off while the board
+  is bent, it can never be flattened; split off while it is flat, it can
+  never be bent again. To get two pieces that switch, copy the board with
+  Move/Copy and cut one part away from each copy;
+- the changes to the board cannot be carried over exactly.
+
+A cut that lies only in the stretched wood of a bend has no width on the flat
+board: it is missing there, with a warning, and comes back when the board is
+bent again. Wood that you joined while the board had one shape and that runs
+into another part of the board in the other shape becomes one with it, also
+with a warning. Split Face changes no wood, so its split shows only in the
+shape in which you made it.
+
 ### Dogbone
 
 **Dogbone** cuts reliefs at the inside corners of a body, for parts cut
@@ -1673,8 +1810,12 @@ Parting Line and pick:
   each edge of the parting line. Leave it empty and Draft takes the face
   on the side the pull direction gives. Pick the face yourself where
   both faces beside an edge fall away from it on the same side, such as
-  a curved end wall under a sloping top: Draft cannot tell which of the
-  two you mean and asks you to pick it in Faces. While Faces holds a
+  a curved end wall under a sloping top, or where neither lies on the
+  side the pull direction gives, such as a pocket's wall under a top that
+  leaves its rim almost level: Draft cannot tell which face you mean and
+  asks you to pick it in Faces. Faces that meet at corners, such as a
+  pocket's walls, are drafted together, each ending where it meets the
+  next. While Faces holds a
   face, Other Side is off, because the faces you picked decide what is
   drafted; Flip Pull Direction still decides which way the face leans.
   Clear Faces and Other Side counts again. A face of another body, both
@@ -1750,7 +1891,9 @@ take the edges that continue a selected edge smoothly. Shell, Draft,
 Replace Face, Offset Face and Press Pull also take the faces that are
 joined to a selected face through smooth edges. The hover then shows the
 whole chain before the click. With the option off, the hover shows only
-the edge or the face under the pointer.
+the edge or the face under the pointer. A Fillet can still run on past the
+end of a selected edge along a round wall, such as a tube's bore, where
+an earlier rounding rises before it, because it cannot stop there.
 
 Some drawing programs close an outline a hundredth of a micrometre short
 of its start. A pocket extruded from such an outline then has a wall
@@ -1851,7 +1994,10 @@ the face beyond turns
 the other way, towards the rounding (the rounded end of a slot), the
 rounding or bevel runs out over the next edge instead: it gets shallower
 along that edge and ends just before the edge's far end. Where the next
-edge is too short for that, it ends flat at the corner. A chamfer also
+edge is too short for that, it ends flat at the corner. A fillet between
+two round faces does neither: where an earlier rounding rises before it
+along a tube's bore, it follows that rounding up at its full size, and the
+flat face the rounding runs into cuts it off. A chamfer also
 ends flat where the face beside the selected edge narrows to nothing at
 the edge's end while the next edge carries on smoothly: a sloped face
 running up into a top face, its side edge curving round a rounded wall
@@ -2072,7 +2218,10 @@ in the labels in the view, and choose *Make Parameter…* beside *Copy*.
 included, along the distance Main Distance shows.
 MitCad asks for the name and proposes one from the value, for example
 `total_length1` or `distance1`; if you type `name = value` as in a value
-field, the name before `=` is taken. It adds a *Measured Parameter* to
+field, the name before `=` is taken. If the name cannot be used (it has a
+space, it is a unit such as `mm`, or it is already in use), the dialog
+says why under the field and *OK* stays disabled until you change it. It
+adds a *Measured Parameter* to
 the timeline at the marker, in one Undo step, and Measure stays open. Its
 parameter is read-only (of the kind reference), as a driven dimension's:
 the features after it use the name in their expressions, for example an
@@ -2316,13 +2465,14 @@ opens the Annotations window.
 **Hole callouts.** Choose *Hole Callout* in the Annotate group of a
 Make tab and pick a hole — its wall, its counterbore's or countersink's
 face, or its rim — then click *Add*. MitCad writes the hole as a drawing does, from the hole
-feature, in the symbols of ISO 129-1: how many holes the feature has
-(`4x`), the drill's diameter (`Ø6.6`) or a tapped hole's thread (`M8x1.25
+feature, in the symbols of ISO 129-1: how many holes the feature has on
+that body, with the copies patterns and mirrors made of them (`4x`), the drill's diameter (`Ø6.6`) or a tapped hole's thread (`M8x1.25
 - 6H`, a custom thread's designation or size, class and number of starts), `THRU` or the depth
 (`↧ 15`), and on a second line the counterbore (`⌴ Ø11 ↧ 6.8`) or the
 countersink (`⌵ Ø12 × 90°`). The arrow points at the hole's edge where
 you clicked it. The callout follows the hole: change its size, depth or
-thread and the text changes too. A round face that is not from a hole
+thread and the text changes too. On a pattern's copy of another size
+(*Size per Step*, a stepped parameter) it writes the copy's own sizes. A round face that is not from a hole
 feature gets its diameter. To add a position frame under it, as on a
 drawing, select it in the Annotations window and click *Add Frame…*.
 
@@ -2426,11 +2576,35 @@ down and out), with a short landing level with the first line, without
 crossing those placed before it and off the dimension lines; their lines
 are set flush left. A datum label stands on its stem off the face. A
 frame added to a hole callout hangs under its lines, flush with them. *Automatic* in the editor places it so again. An annotation whose
-plane you see edge on fades away. Drag the text of an annotation to move
-it, or drag a length's dimension line (an angle's arc) to move it
-farther from or nearer the measured points; a place you dragged it to is
-kept. The places are kept relative to the picks, so the annotation
-follows the design when it changes.
+plane you see edge on fades away.
+
+Drag an annotation to move it:
+
+- *The text of a length.* Drag it away from or towards the measured
+  points and its dimension line, arrows and extension lines go with it;
+  drag it along the line and it slides there, the line running on under
+  it past an end. Release to keep the place, one undo step.
+- *The dimension line of a length, or an angle's arc.* Drag it farther
+  from or nearer the measured points; the text goes along. You can take
+  the line of a length between two flat faces to the other side of the
+  part; between the faces' two edges it stays at the nearer one.
+- *The text of any other annotation* (a radius, a diameter, an angle, a
+  note, a callout): only the text moves, and its leader follows.
+
+A place you dragged it to is kept. The places are kept relative to the
+picks, so the annotation follows the design when it changes: a note or a
+hole callout on a round edge or a hole's wall keeps its arrow on that
+edge or wall, on the side you picked, also when the part's height or the
+hole's size changes. On a mesh body the arrow goes to the nearest point of
+the changed mesh.
+
+Click an annotation to select it, in the view or in the Annotations
+window. MitCad draws it in the selection's blue and outlines the faces
+and edges it is attached to, with a mark at a point. On a mesh body the
+outline follows the mesh's border and its sharp edges. Click an empty place
+in the view or press Esc to deselect it. Press Delete to delete the
+selected annotation; the part's geometry stays, also when you had
+selected a body before it. Undo brings the annotation back.
 
 Double-click an annotation in the view to edit it: its name, kind,
 prefix (Ø, R), decimals, your own text before or after the value or in
@@ -2665,16 +2839,34 @@ that the view shows. These are the options:
 - **Flip:** the pull goes the other way.
 - **Angle** (1 degree, from 0 to less than 90): the least draft a face
   needs to come out of the mold.
+- **Refinement** (**Low**, **Medium**, **High** or **Custom**; Medium at
+  first): how finely curved faces are divided into flat triangles, each of
+  which has one color. A finer division follows the border between two
+  colors on a curved face more closely and gives a more exact area. It
+  also takes longer. A coarse division can color triangles beside a hole
+  or a slot in a curved face wrongly; choose a finer one if you see that.
+  **Custom** shows two fields: **Surface Deviation**
+  (from 0.0001 mm to 100 mm) is the largest distance between the triangles
+  and the face, and **Normal Deviation** (from 0.5 to 90 degrees) is the
+  largest angle between neighboring triangles. The refinement changes only
+  this analysis, not the body, the view or an export.
 
 In the view and in the panel's legend, each face has one of three
-colors, lighter on a dark view background:
+colors, the same on a light and on a dark view background:
 
+- **light orange:** the face has less draft than the angle, either way. It
+  needs more draft.
 - **blue:** the face has the angle or more towards the pull. It comes
   out when the mold half moves along the pull.
-- **raspberry:** the face has less draft than the angle, either way. It
-  needs more draft.
 - **violet:** the face has the angle or more against the pull. It comes
   out only when the other mold half moves the opposite way.
+
+The colors are lightly shaded, so that you see the shape of a curved face.
+The edges of the bodies are drawn over the colors as the visual style
+draws them: with **View › Visual Style › Shaded with Visible Edges Only**
+you see the edges in front, with **Shaded** none. The edges have the color
+and the width from Preferences. The borders of the triangles are not
+drawn.
 
 A curved face is colored where it is steep, not as a whole. The panel
 shows, for each body and in total, the area of each color and its share
@@ -2685,7 +2877,8 @@ draft.
 **OK** keeps the analysis in the **Analysis** folder of the browser as
 `Draft1`. Use the light bulb to show or hide it; one analysis is shown
 at a time. Double-click it to edit it. You can rename and delete it like
-a section analysis. The pull direction follows the face or edge when
+a section analysis. The analysis keeps its refinement; one from an older
+design has Medium. The pull direction follows the face or edge when
 the model changes. If a body or the pull direction is gone, the analysis
 is red and its tooltip tells why.
 
@@ -3135,6 +3328,11 @@ overlap and by how much. It changes no body and no feature.
 
 - **Bodies:** the bodies to check against each other. Leave it empty to
   check every body of the design.
+- **Recognize Threads:** leaves out the overlap a screw and its tapped
+  hole have by design, also when one of the two threads is modeled. Turn
+  it off to see every overlap.
+- **Show Threaded Joints:** also lists the pairs that only overlap where
+  their threads fit each other.
 
 Bodies are checked where the design places them, as the view shows them:
 components placed side by side do not overlap, and a component placed
@@ -3165,6 +3363,37 @@ look at where they meet with **Section Analysis**.
   **Unisolate** in the Browser's context menu brings the rest
   back. Each can be undone on its own, also after the check is
   canceled; the check itself adds no undo step.
+
+A thread that is not modeled is drawn on a rod of its full diameter and
+in a hole of its core diameter, so the two overlap although the screw
+fits. With **Recognize Threads** on:
+
+- a pair that only overlaps in such threads is a threaded joint, not an
+  interference. The panel says how many there are; **Show Threaded
+  Joints** lists them with both threads, such as
+  `M10x1.5 6H / M10x1.5 6g`;
+- a pair that overlaps elsewhere too stays in the list with the volume
+  that is left;
+- **Thread Mismatches** lists the threads that sit in each other but do not
+  fit, and what differs, such as `M10x1 in M10x1.5: pitch`. Their whole
+  overlap stays in the list.
+
+The same goes for a modeled thread and one that is not modeled. Two
+modeled threads are checked by their shape alone. This holds for library
+components too, with **Modeled threads** on for a screw, its nut or both.
+
+A countersink or chamfer at the end of a thread belongs to it: all of a
+chamfer made with **Thread**, and of any other the part within one pitch
+of the thread. A modeled thread counts there only as far as it is cut into
+the cone.
+
+The threads must lie on one line. The panel compares their profile,
+diameter, pitch, number of starts and hand; it shows the tolerance classes
+but does not judge the fit, the engagement or the strength. A tapered or a
+parallel outside pipe thread (R or G) fits a parallel inside one (Rp) of
+its size. Modeled threads whose own diameters leave more material than
+their size has are not compared. When a thread cannot be compared, the
+pair stays in the list and a warning tells why.
 
 In the Floating layout you can drag the panel's card wider by its left
 edge to read long names; it keeps that width the next time.

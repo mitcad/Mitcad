@@ -664,9 +664,15 @@ QVector<ListTable> weldsTables(const QJsonArray& welds, const LengthFormat& unit
     if (!built) {
       problem = row.contains(QStringLiteral("error")) ? text(row, "error") : QObject::tr("Suppressed or rolled back");
     }
+    // A fillet's two legs where they differ (mitcad#6571): "6.0 × 4.0".
+    QString size = length(row.value(QStringLiteral("size")));
+    const QString leg2 = length(row.value(QStringLiteral("leg2")));
+    if (!leg2.isEmpty() && leg2 != size) {
+      size += QStringLiteral(" × ") + leg2;
+    }
     table.rows.append({text(row, "name"), words.value(text(row, "kind"), text(row, "kind")),
                        parts.join(QStringLiteral(" / ")), words.value(text(row, "side"), text(row, "side")),
-                       words.value(text(row, "bead"), text(row, "bead")), length(row.value(QStringLiteral("size"))),
+                       words.value(text(row, "bead"), text(row, "bead")), size,
                        built ? countText(count) : QString(), built ? length(row.value(QStringLiteral("length"))) : QString(),
                        built ? volumeText(row.value(QStringLiteral("volume"))) : QString(),
                        built ? listMassText(row.value(QStringLiteral("mass")), units) : QString(), text(row, "process"),

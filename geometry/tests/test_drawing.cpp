@@ -45,6 +45,7 @@
 #include <GC_MakeArcOfCircle.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <HLRAlgo_EdgeStatus.hxx>
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
@@ -75,6 +76,7 @@
 #include <gp_Vec.hxx>
 
 #include "../src/drawing_outline.hpp"
+#include "../src/hlr_short_parts.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/drawing.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
@@ -4362,6 +4364,262 @@ void test_an_outline_going_into_an_overlapping_shape() {
   CHECK(drawn_along(drawn, true, 40.0, 0.0, 40.0, kOn) >= 40.0 - 1e-6);
 }
 
+// The seen parts of the edge's status, one after another.
+std::vector<std::array<double, 2>> seen_parts(const HLRAlgo_EdgeStatus& status) {
+  std::vector<std::array<double, 2>> parts;
+  for (int k = 1; k <= status.NbVisiblePart(); ++k) {
+    double from = 0.0;
+    double to = 0.0;
+    float from_tolerance = 0.0F;
+    float to_tolerance = 0.0F;
+    status.VisiblePart(k, from, from_tolerance, to, to_tolerance);
+    parts.push_back({from, to});
+  }
+  return parts;
+}
+
+// The parts of no length the exact hiding leaves on a round edge
+// (mitcad#6790) joined to the parts beside them: a quarter arc hidden but
+// for 5e-8 at each end is all hidden, one seen but for a hidden 1e-7 all
+// seen, and parts of a length stay as they are.
+void test_short_parts_of_a_round_edge() {
+  using mitcad::geometry::detail::join_short_parts;
+  const double quarter = test::kPi / 2.0;
+  const auto arc = [&] { return HLRAlgo_EdgeStatus(0.0, 1e-8F, quarter, 1e-8F); };
+
+  HLRAlgo_EdgeStatus ends = arc();
+  ends.Hide(5e-8, 1e-9F, quarter - 5e-8, 1e-9F, false, false);
+  CHECK(ends.NbVisiblePart() == 2);
+  CHECK(join_short_parts(ends));
+  CHECK(ends.AllHidden());
+  CHECK(ends.NbVisiblePart() == 0);
+
+  HLRAlgo_EdgeStatus gap = arc();
+  gap.Hide(0.5, 0.0F, 0.5 + 1e-7, 0.0F, false, false);
+  CHECK(gap.NbVisiblePart() == 2);
+  CHECK(join_short_parts(gap));
+  CHECK(!gap.AllHidden());
+  const std::vector<std::array<double, 2>> whole = seen_parts(gap);
+  CHECK(whole.size() == 1 && near_value(whole[0][0], 0.0) && near_value(whole[0][1], quarter));
+
+  HLRAlgo_EdgeStatus start = arc();
+  start.Hide(5e-8, 1e-9F, 1.0, 1e-9F, false, false);
+  CHECK(start.NbVisiblePart() == 2);
+  CHECK(join_short_parts(start));
+  const std::vector<std::array<double, 2>> rest = seen_parts(start);
+  CHECK(rest.size() == 1 && near_value(rest[0][0], 1.0) && near_value(rest[0][1], quarter));
+
+  HLRAlgo_EdgeStatus parts = arc();
+  parts.Hide(0.5, 1e-9F, 1.0, 1e-9F, false, false);
+  CHECK(!join_short_parts(parts));
+  CHECK(parts.NbVisiblePart() == 2);
+  HLRAlgo_EdgeStatus seen = arc();
+  CHECK(!join_short_parts(seen));
+  CHECK(seen.AllVisible());
+}
+
+// A flange standing at x from `x` to `x` + 1, 100 wide (y -50 to 50) and 40
+// high, its top corners rounded to 10 at y -50 and 5 at y 50, moved by
+// `shift` in y and z; with `hole` a hole of radius 4 through its middle.
+TopoDS_Shape rounded_flange(double x, double shift, bool hole) {
+  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(x, -50.0, 0.0), 1.0, 100.0, 40.0).Shape();
+  BRepFilletAPI_MakeFillet fillet(plate);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(plate, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const BRepAdaptor_Curve curve(TopoDS::Edge(edges(i)));
+    const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    if (curve.Line().Direction().IsParallel(gp_Dir(1.0, 0.0, 0.0), 1e-9) && middle.Z() > 39.0) {
+      fillet.Add(middle.Y() < 0.0 ? 10.0 : 5.0, TopoDS::Edge(edges(i)));
+    }
+  }
+  TopoDS_Shape flange = fillet.Shape();
+  if (hole) {
+    flange = BRepAlgoAPI_Cut(
+                 flange, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x - 1.0, 0.0, 20.0), gp_Dir(1.0, 0.0, 0.0)), 4.0, 3.0)
+                             .Shape())
+                 .Shape();
+  }
+  if (shift != 0.0) {
+    gp_Trsf move;
+    move.SetTranslation(gp_Vec(0.0, shift, shift));
+    flange = BRepBuilderAPI_Transform(flange, move, true).Shape();
+  }
+  return flange;
+}
+
+// The reported sheet-metal part (mitcad#6790): a 200 x 100 plate of 1 mm
+// with a flange at each end, their corners rounded alike, so that seen
+// square to a flange all eight corner arcs lie on two; `shift` moves the far
+// flange by a rounding error. The near one has a hole with `hole`.
+ShapePtr rounded_flanges(double shift, bool hole) {
+  BRep_Builder builder;
+  TopoDS_Compound part;
+  builder.MakeCompound(part);
+  builder.Add(part, BRepPrimAPI_MakeBox(gp_Pnt(-100.0, -50.0, 0.0), 200.0, 100.0, 1.0).Shape());
+  builder.Add(part, rounded_flange(100.0, 0.0, hole));
+  builder.Add(part, rounded_flange(-101.0, shift, false));
+  return std::make_shared<Shape>(part);
+}
+
+// The corner arc about (cx, cy) with `radius` from angle `from` a quarter
+// turn on: seen all along, no arc about that centre longer than a quarter
+// turn, seen or hidden; with `one`, one arc is all of it. Where two arcs
+// meet, one of them of the copy a rounding error off, their ends lie within
+// kJoin (radians) of each other: a millionth of a millimetre on the larger
+// corner.
+void check_corner_arc(const DrawnView& drawn, double cx, double cy, double radius, double from, bool one,
+                      const std::string& name) {
+  constexpr double kNear = 1e-3;
+  constexpr double kJoin = 1e-7;
+  const double quarter = test::kPi / 2.0;
+  const double turn = 2.0 * test::kPi;
+  std::array<bool, 89> covered{};
+  double longest = 0.0;
+  double longest_seen = 0.0;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (c.type != DrawnCurve::Type::Arc || std::hypot(c.center[0] - cx, c.center[1] - cy) > kNear ||
+        std::abs(c.radius - radius) > kNear) {
+      continue;
+    }
+    const double sweep = c.end - c.start;
+    longest = std::max(longest, sweep);
+    if (!c.visible) {
+      continue;
+    }
+    longest_seen = std::max(longest_seen, sweep);
+    for (std::size_t k = 0; k < covered.size(); ++k) {
+      double at = std::fmod(from + quarter * static_cast<double>(k + 1) / 90.0 - c.start, turn);
+      at += at < 0.0 ? turn : 0.0;
+      covered[k] = covered[k] || at <= sweep + kJoin || at >= turn - kJoin;
+    }
+  }
+  const auto missing = std::count(covered.begin(), covered.end(), false);
+  if (missing != 0 || longest > quarter + 1e-3 || (one && std::abs(longest_seen - quarter) > 1e-3)) {
+    std::fprintf(stderr,
+                 "%s: the corner of radius %.0f: %d of 89 degrees not seen, the longest arc %.6f, the longest seen "
+                 "one %.6f radians\n",
+                 name.c_str(), radius, static_cast<int>(missing), longest, longest_seen);
+    // What is drawn there, seen or hidden, and as what.
+    for (const DrawnCurve& c : drawn.curves) {
+      if (c.type == DrawnCurve::Type::Arc) {
+        if (std::hypot(c.center[0] - cx, c.center[1] - cy) <= radius) {
+          std::fprintf(stderr, "  %s arc about %.7f, %.7f radius %.7f from %.7f to %.7f\n",
+                       c.visible ? "seen" : "hidden", c.center[0], c.center[1], c.radius, c.start, c.end);
+        }
+      } else if (!c.points.empty() && std::hypot(c.points.front()[0] - cx, c.points.front()[1] - cy) < 1.1 * radius &&
+                 std::hypot(c.points.back()[0] - cx, c.points.back()[1] - cy) < 1.1 * radius) {
+        std::fprintf(stderr, "  %s curve of type %d, %d points, from %.7f, %.7f to %.7f, %.7f\n",
+                     c.visible ? "seen" : "hidden", static_cast<int>(c.type), static_cast<int>(c.points.size()),
+                     c.points.front()[0], c.points.front()[1], c.points.back()[0], c.points.back()[1]);
+      }
+    }
+    ++test::failures;
+  }
+}
+
+// Whether a drawn curve other than an arc ends where it starts.
+bool closed_curve(const DrawnCurve& c) {
+  return c.type != DrawnCurve::Type::Arc && c.points.size() > 3 &&
+         std::hypot(c.points.back()[0] - c.points.front()[0], c.points.back()[1] - c.points.front()[1]) < 1e-3;
+}
+
+// A thin plate's rounded corners seen square are quarter arcs, not whole
+// circles (mitcad#6790, GitHub #1948): the reported part from both ends and
+// from an angle, on the exact and the polygonal path, without and with
+// hidden lines, whole and in a section, the far flange's arcs exactly behind
+// the near one's and a rounding error off them. The near flange's hole stays
+// a whole circle.
+void test_rounded_corners_seen_square() {
+  for (const double shift : {0.0, 2e-8, 5e-8, 1e-7}) {
+    const ShapePtr part = rounded_flanges(shift, true);
+    for (const bool exact : {true, false}) {
+      for (const bool hidden : {false, true}) {
+        const std::string how = std::string(exact ? "exact" : "polygonal") + (hidden ? ", hidden lines" : "") +
+                                ", far flange " + std::to_string(shift * 1e9) + " pm off";
+        // From +X: y to the right, z up.
+        DrawingViewSpec spec = view(gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), hidden);
+        spec.exact = exact;
+        const DrawnView right = project_view({part}, spec);
+        CHECK(right.polygonal != exact);
+        const bool one = exact || shift == 0.0;
+        check_corner_arc(right, -40.0, 30.0, 10.0, test::kPi / 2.0, one, "right, " + how);
+        check_corner_arc(right, 45.0, 35.0, 5.0, 0.0, one, "right, " + how);
+        CHECK(has_arc_near(right, 0.0, 20.0, 4.0));
+        if (exact) {
+          CHECK(has_circle(right, 0.0, 20.0, 4.0, true));
+        }
+        // From -X, the far flange in front: -y to the right.
+        spec.toward_eye = gp_Dir(-1, 0, 0);
+        spec.x_axis = gp_Dir(0, -1, 0);
+        const DrawnView left = project_view({part}, spec);
+        check_corner_arc(left, 40.0, 30.0, 10.0, 0.0, one, "left, " + how);
+        check_corner_arc(left, -45.0, 35.0, 5.0, test::kPi / 2.0, one, "left, " + how);
+        // Cut between the flanges, towards the far one's inner side.
+        spec.toward_eye = gp_Dir(1, 0, 0);
+        spec.x_axis = gp_Dir(0, 1, 0);
+        spec.section = DrawingSection{gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1, 0, 0)};
+        const DrawnView cut = project_view({part}, spec);
+        check_corner_arc(cut, -40.0, 30.0, 10.0, test::kPi / 2.0, true, "section, " + how);
+        check_corner_arc(cut, 45.0, 35.0, 5.0, 0.0, true, "section, " + how);
+      }
+    }
+  }
+  // At an angle, without the hole: no corner is a whole ellipse.
+  const ShapePtr plain = rounded_flanges(0.0, false);
+  for (const bool exact : {true, false}) {
+    DrawingViewSpec spec = view(gp_Dir(1, -1, 1), gp_Dir(1, 1, 0), true);
+    spec.exact = exact;
+    const DrawnView angled = project_view({plain}, spec);
+    CHECK(!angled.curves.empty());
+    CHECK(std::none_of(angled.curves.begin(), angled.curves.end(), closed_curve));
+    CHECK(std::none_of(angled.curves.begin(), angled.curves.end(), [](const DrawnCurve& c) {
+      return c.type == DrawnCurve::Type::Arc && c.end - c.start > test::kPi;
+    }));
+  }
+}
+
+// Two cylinders on each other, the upper one a rounding error off the lower,
+// seen from above at an angle (mitcad#6790): of the edges where they meet,
+// two copies of one ellipse in the view, only the near half is seen, on
+// either path; no seen line there closes on itself.
+void test_two_copies_of_a_tilted_circle() {
+  constexpr double kRadius = 10.0;
+  constexpr double kHeight = 10.0;
+  // The height of the edges' centre in the view: the view's up is
+  // (-1, 1, 2) / sqrt(6).
+  const double level = kHeight * 2.0 / std::sqrt(6.0);
+  for (const double shift : {0.0, 2e-8, 5e-8, 1e-7}) {
+    const auto lower = std::make_shared<Shape>(BRepPrimAPI_MakeCylinder(kRadius, kHeight).Shape());
+    const auto upper = std::make_shared<Shape>(
+        BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(shift, shift, kHeight), gp_Dir(0.0, 0.0, 1.0)), kRadius, kHeight)
+            .Shape());
+    for (const bool exact : {true, false}) {
+      DrawingViewSpec spec = view(gp_Dir(1, -1, 1), gp_Dir(1, 1, 0), true);
+      spec.exact = exact;
+      const DrawnView drawn = project_view({lower, upper}, spec);
+      CHECK(!drawn.curves.empty());
+      const auto whole = std::count_if(drawn.curves.begin(), drawn.curves.end(), [&](const DrawnCurve& c) {
+        if (!c.visible || !closed_curve(c)) {
+          return false;
+        }
+        double low = c.points.front()[1];
+        double high = low;
+        for (const Point2& p : c.points) {
+          low = std::min(low, p[1]);
+          high = std::max(high, p[1]);
+        }
+        return std::abs(0.5 * (low + high) - level) < 1.0;
+      });
+      if (whole != 0) {
+        std::fprintf(stderr, "two cylinders %.0f pm off each other, %s: %d whole ellipses seen where they meet\n",
+                     shift * 1e9, exact ? "exact" : "polygonal", static_cast<int>(whole));
+        ++test::failures;
+      }
+    }
+  }
+}
+
 // --hexagon-flange: every case of the reported end view (mitcad#5700) on
 // every path, hidden lines on and off, a line each: what the view draws
 // inside the flange, and what OCCT's exact hiding by itself (exact path)
@@ -4486,6 +4744,9 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("a ring behind a hub on the quick path", test_a_ring_behind_a_hub_on_the_quick_path);
   test::guarded("a round body behind a hexagon flange", test_a_round_body_behind_a_hexagon_flange);
   test::guarded("an outline going into an overlapping shape", test_an_outline_going_into_an_overlapping_shape);
+  test::guarded("short parts of a round edge", test_short_parts_of_a_round_edge);
+  test::guarded("rounded corners seen square", test_rounded_corners_seen_square);
+  test::guarded("two copies of a tilted circle", test_two_copies_of_a_tilted_circle);
   if (test::failures == 0) {
     std::puts("test_drawing: all checks passed");
   }

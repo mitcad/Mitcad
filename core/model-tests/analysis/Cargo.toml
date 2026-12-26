@@ -17,5 +17,7 @@ mitcad-model-api = { path = "../../model-api" }
 mitcad-model-diff = { path = "../../model-diff" }
 serde_json.workspace = true
 mitcad-vec3 = { path = "../../vec3" }
+# A solve's progress calls, inside which a test asks (mitcad#6969).
+mitcad-fea = { path = "../../fea" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }

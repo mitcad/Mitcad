@@ -13,5 +13,5 @@ pub fn tutorial_query(
     open_sketch: &str,
     design: &str,
 ) -> Result<String, ApiError> {
-    mitcad_model_api::tutorial_query(&document.0, request, open_sketch, design)
+    mitcad_ffi_queries::tutorial_query(&document.0, request, open_sketch, design)
 }

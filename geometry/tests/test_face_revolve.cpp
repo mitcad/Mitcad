@@ -3,10 +3,10 @@
 // mitcad#539): a block's side turned a quarter about the edge it has on the
 // X axis, to two sides and a full turn; a ring's top turned about a line
 // in its plane outside it, its hole kept; faces that are not planar, not
-// there or pierced by the axis refused. Up to an object (mitcad#5751): the
-// reported split tube's face turned up to the other piece's turned end, a
-// block's side up to a plane, a face and a body, and targets the turn
-// never reaches refused. Across the axis (mitcad#5888): the face parted at
+// there, pierced by the axis or square to it (mitcad#6472) refused. Up to
+// an object (mitcad#5751): the reported split tube's face turned up to the
+// other piece's turned end, a block's side up to a plane, a face and a
+// body, and targets the turn never reaches refused. Across the axis (mitcad#5888): the face parted at
 // the axis for a turn of less than half and up to an object, refused for
 // more, naming how far it reaches past the axis.
 
@@ -164,6 +164,40 @@ void test_refusals() {
                     "passes through face"));
   CHECK(throws_with([&] { revolve_face(*block, spec_of(side("F2", 1, 0), kXAxis, 0.0)); },
                     "must be greater than zero"));
+}
+
+// A block's top turned about an upright axis (mitcad#6472): beside the
+// block, along the upright edge at the top's own corner (an easy pick, where
+// the axis meets the face's rim) and along one in the middle of a side. The
+// top turns within its own plane and sweeps nothing: refused by an angle, to
+// two sides, a full turn and up to an object, with the axis either way up.
+// One that leans sweeps a solid and is made.
+void test_axis_square_to_the_face() {
+  const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 60, 40)}, 0, 20);
+  const std::string top = end_cap("F2", 1);
+  const char* const refused = "the revolve axis is square to the face";
+  for (const gp_Pnt& at : {gp_Pnt(-10.0, 0.0, 0.0), gp_Pnt(0.0, 0.0, 0.0), gp_Pnt(30.0, 0.0, 0.0)}) {
+    for (const double up : {1.0, -1.0}) {
+      const gp_Ax1 axis(at, gp_Dir(0.0, 0.0, up));
+      CHECK(throws_with([&] { revolve_face(*block, spec_of(top, axis, kPi / 2.0)); }, refused));
+      CHECK(throws_with([&] { revolve_face(*block, spec_of(top, axis, 2.0 * kPi)); }, refused));
+    }
+  }
+  const gp_Ax1 beside(gp_Pnt(-10.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+  FaceRevolveSpec two = spec_of(top, beside, kPi / 2.0);
+  two.angle2 = kPi / 4.0;
+  CHECK(throws_with([&] { revolve_face(*block, two); }, refused));
+  FaceRevolveSpec up_to = spec_of(top, beside, 0.0);
+  Target plane;
+  plane.plane = gp_Pln(gp_Pnt(-10.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0));
+  up_to.target = plane;
+  CHECK(throws_with([&] { revolve_face(*block, up_to); }, refused));
+  // Leaning by a fifth of a radian: the turn times the face's first moment
+  // about the line x = -10, by the part of the axis along the face.
+  const double lean = 0.2;
+  const gp_Ax1 leaning(gp_Pnt(-10.0, 0.0, 20.0), gp_Dir(0.0, std::sin(lean), std::cos(lean)));
+  const double swept = 0.5 * std::sin(lean) * 60.0 * 40.0 * (30.0 + 10.0);
+  CHECK_NEAR_TOL(volume_of(*revolve_face(*block, spec_of(top, leaning, 0.5))), swept, 1e-4);
 }
 
 // Up to an object (mitcad#5751).
@@ -412,6 +446,7 @@ void face_revolve_tests() {
   guarded("test_block_side_turned", test_block_side_turned);
   guarded("test_annular_face_keeps_its_hole", test_annular_face_keeps_its_hole);
   guarded("test_refusals", test_refusals);
+  guarded("test_axis_square_to_the_face", test_axis_square_to_the_face);
   guarded("test_split_tube_up_to_the_turned_end", test_split_tube_up_to_the_turned_end);
   guarded("test_up_to_plane_face_and_body", test_up_to_plane_face_and_body);
   guarded("test_face_across_the_axis", test_face_across_the_axis);

@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# The reported case of mitcad#6698 (cloud report 2448; the design is a
+# private test file): a frame of eight tubes, its component active, and a
+# mounted bearing downloaded for Mount Component whose name the design has
+# already (MITCAD_TEST_PART, from the runner). Seen from the front, as the
+# reporter saw it, the bearing's underside faces the view: its mount face,
+# with two slots.
+#   1. Mount Component, Source From Web: the bearing comes in as
+#      <its name> (2) with no error, alone in the view; the panel asks for
+#      the component's own face and the message band says that the rest of
+#      the design comes back.
+#   2. A click on the underside, between a slot and the foot's end: its two
+#      slots are picked with it, the tubes are shown again and Profile Side
+#      takes the next click.
+# Run by tools/ui-build-mount-web-test.sh.
+expect-ever 'View area' 60
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.front
+wait-idle
+view-scale 0.3
+wait-idle
+expect-model-text '{"query": "instances", "shown": true}' 'component=C2.body' '^F1[.]b0$'
+
+# 1. The download.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component input source=web at '
+wait-log '^Component from Web: inserted .* as component ${MITCAD_TEST_PART:re} [(]2[)] [(]C[0-9]+, occurrence O[0-9]+, 7 body[(]ies[)][)], part number ' 60
+wait-log '^Mount Component: C[0-9]+ placed at the view.s middle, isolated for its mount setup$' 30
+wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band full: hint Only ${MITCAD_TEST_PART:re} [(]2[)]:1 is shown while you pick its mount face and holes[.] The rest of the design comes back after that[.]$' 30
+wait-log '^Panel Mount Component message: hint: Click the component.s flat face that will lie on the profile, or a round face for a shaft$' 30
+wait-idle
+expect-no-log '^Message band: error'
+expect-model-text '{"query": "instances", "shown": true}' 'component=C2.body' '^null$'
+
+# 2. The underside: 139.7 mm long along X, its slots up to 8.3 mm from its
+# ends. The place 4.5 mm in from the end, halfway up its 38.9 mm width, at
+# 0.3 mm a pixel.
+capture-model-number right '{"query": "properties", "components": ["${MITCAD_TEST_PART} (2)"]}' total.bbox.max.0
+capture-model-number low '{"query": "properties", "components": ["${MITCAD_TEST_PART} (2)"]}' total.bbox.min.2
+mark
+click-view-point-offset ${right},0,${low} -15 -65
+wait-log '^Mount Component: mount face picked, [1-9][0-9]* hole[(]s[)] of its most common size' 30
+wait-log '^Mount Component: the isolation for the mount setup ended$' 30
+wait-log '^Message band full: hint Mount Component: Click a side of a profile to mount it on[.]' 30
+wait-idle
+expect-model-text '{"query": "instances", "shown": true}' 'component=C2.body' '^F1[.]b0$'
+expect-never 'TestDriver: FAIL'

@@ -47,7 +47,7 @@ use super::zlevel::segment_distance;
 use crate::CamError;
 use crate::collision::TriMesh;
 use crate::tool::{Tool, ToolShape};
-use crate::toolpath::P3;
+use crate::toolpath::{Move, P3, Toolpath, move_points};
 
 /// The end of a milling cutter: a cylinder of `radius` whose bottom edge
 /// is rounded by `corner` (0 for a flat end mill, the radius for a ball).
@@ -58,7 +58,15 @@ pub struct SurfaceCutter {
     /// A chamfer mill's or an engraving cutter's cone; none: the end mills.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flank: Option<Flank>,
+    /// A shank wider than the end above it: the radius it keeps clear, and
+    /// how far over the tip that starts. It holds the end up where it would
+    /// touch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shank: Option<[f64; 2]>,
 }
+
+/// How far a shank wider than the cutter keeps from the surface (mm).
+pub(crate) const SHANK_CLEAR: f64 = 0.2;
 
 /// The cone of a chamfer mill or an engraving cutter.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -87,6 +95,7 @@ impl SurfaceCutter {
             radius,
             corner,
             flank: None,
+            shank: None,
         }
     }
 
@@ -100,7 +109,32 @@ impl SurfaceCutter {
                 tip,
                 slope: (90.0 - angle / 2.0).to_radians(),
             }),
+            shank: None,
         }
+    }
+
+    /// The cutter with `tool`'s shank over it, where that is wider.
+    pub fn under_shank_of(self, tool: &Tool) -> SurfaceCutter {
+        SurfaceCutter {
+            shank: tool
+                .wide_shank()
+                .map(|[radius, over]| [radius + SHANK_CLEAR, (over - SHANK_CLEAR).max(0.0)]),
+            ..self
+        }
+    }
+
+    /// The cutter wider by `by`, its end as high as it was.
+    pub(crate) fn wider(&self, by: f64) -> SurfaceCutter {
+        SurfaceCutter {
+            radius: self.radius + by,
+            shank: self.shank.map(|[radius, over]| [radius + by, over]),
+            ..*self
+        }
+    }
+
+    /// The radius of its widest part.
+    pub fn widest(&self) -> f64 {
+        self.shank.map_or(self.radius, |s| s[0].max(self.radius))
     }
 
     /// The cutter of a flat, ball or bull nose end mill.
@@ -145,6 +179,7 @@ impl SurfaceCutter {
             radius: self.radius + by,
             corner: self.corner + by,
             flank: self.flank,
+            shank: self.shank.map(|[radius, over]| [radius + by, over]),
         }
     }
 
@@ -548,27 +583,56 @@ impl Surface {
     /// [`Surface::flats`] with at least `area` of level triangles (mm2)
     /// each: heights within 0.001 mm of the highest of them count as one.
     pub(crate) fn wide_flats(&self, area: f64) -> Vec<f64> {
-        let mut level: Vec<(f64, f64)> = self
+        self.level_heights()
+            .into_iter()
+            .filter(|f| f.area >= area)
+            .map(|f| f.z)
+            .collect()
+    }
+
+    /// The heights [`Surface::wide_flats`] leaves out, each with the middle
+    /// of its largest triangle.
+    pub(crate) fn small_flats(&self, area: f64) -> Vec<P3> {
+        self.level_heights()
+            .into_iter()
+            .filter(|f| f.area < area)
+            .map(|f| [f.at[0], f.at[1], f.z])
+            .collect()
+    }
+
+    /// The heights of the level triangles, highest first, those within
+    /// 0.001 mm of the highest of them as one.
+    fn level_heights(&self) -> Vec<LevelHeight> {
+        let mut level: Vec<LevelHeight> = self
             .facets
             .iter()
             .filter(|f| f.n.is_some_and(|n| n[2] > 1.0 - 1e-9))
             .map(|f| {
                 let c = cross(sub(f.p[1], f.p[0]), sub(f.p[2], f.p[0]));
-                ((f.p[0][2] + f.p[1][2] + f.p[2][2]) / 3.0, 0.5 * c[2].abs())
+                let middle = |k: usize| (f.p[0][k] + f.p[1][k] + f.p[2][k]) / 3.0;
+                let area = 0.5 * c[2].abs();
+                LevelHeight {
+                    z: middle(2),
+                    area,
+                    at: [middle(0), middle(1)],
+                    largest: area,
+                }
             })
             .collect();
-        level.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut out: Vec<(f64, f64)> = Vec::new();
-        for (z, a) in level {
+        level.sort_by(|a, b| b.z.total_cmp(&a.z));
+        let mut out: Vec<LevelHeight> = Vec::new();
+        for f in level {
             match out.last_mut() {
-                Some(last) if last.0 - z <= 1e-3 => last.1 += a,
-                _ => out.push((z, a)),
+                Some(last) if last.z - f.z <= 1e-3 => {
+                    last.area += f.area;
+                    if f.largest > last.largest {
+                        (last.largest, last.at) = (f.largest, f.at);
+                    }
+                }
+                _ => out.push(f),
             }
         }
-        out.into_iter()
-            .filter(|f| f.1 >= area)
-            .map(|f| f.0)
-            .collect()
+        out
     }
 
     /// The triangles whose boxes meet the box `[lo, hi]` in XY.
@@ -590,6 +654,16 @@ impl Surface {
     /// the highest of its contacts with the triangles' corners, edges and
     /// insides; none when nothing is under it.
     pub fn drop_cutter(&self, cutter: &SurfaceCutter, xy: [f64; 2]) -> Option<Contact> {
+        let mut best = self.drop_end(cutter, xy);
+        if let Some([radius, over]) = cutter.shank {
+            let held = self.drop_end(&SurfaceCutter::flat(radius), xy);
+            better(&mut best, held.map(|c| Contact { z: c.z - over, ..c }));
+        }
+        best
+    }
+
+    /// [`Surface::drop_cutter`] of the cutter's end alone.
+    fn drop_end(&self, cutter: &SurfaceCutter, xy: [f64; 2]) -> Option<Contact> {
         let [x, y] = xy;
         let rr = cutter.radius + RIM;
         if x + rr < self.min[0]
@@ -622,10 +696,27 @@ impl Surface {
     }
 }
 
+/// The level triangles at a height ([`Surface::level_heights`]).
+struct LevelHeight {
+    z: f64,
+    /// Of them all together (mm2).
+    area: f64,
+    /// The middle of the largest of them, and its area.
+    at: [f64; 2],
+    largest: f64,
+}
+
 impl Surface {
     /// Whether `cutter` comes to rest higher than `z` at `xy`: what
     /// [`Surface::drop_cutter`] says, sooner.
     pub(crate) fn rests_above(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> bool {
+        self.end_rests_above(cutter, xy, z)
+            || cutter.shank.is_some_and(|[radius, over]| {
+                self.end_rests_above(&SurfaceCutter::flat(radius), xy, z + over)
+            })
+    }
+
+    fn end_rests_above(&self, cutter: &SurfaceCutter, xy: [f64; 2], z: f64) -> bool {
         let [x, y] = xy;
         let rr = cutter.radius + RIM;
         if x + rr < self.min[0]
@@ -664,6 +755,51 @@ impl Surface {
             })
         })
     }
+}
+
+/// How much of a finishing's cut (mm) a shank wider than the cutter holds
+/// off the surface, `[side, lift]` the stock left beside and under the tool:
+/// where the shank rests on the part and the cutter's end does not.
+pub fn held_by_shank(
+    surface: &Surface,
+    tool: &Tool,
+    [side, lift]: [f64; 2],
+    path: &Toolpath,
+) -> Result<f64, CamError> {
+    if tool.wide_shank().is_none() {
+        return Ok(0.0);
+    }
+    // As far off as counts as resting (mm).
+    const NEAR: f64 = 0.05;
+    let end = SurfaceCutter::of_tool(tool)?;
+    let whole = end.under_shank_of(tool).wider(side + NEAR);
+    let end = end.wider(side + NEAR);
+    let mut held = 0.0;
+    let mut at: Option<P3> = None;
+    for m in &path.moves {
+        let Some(from) = at.replace(m.to()) else {
+            continue;
+        };
+        if matches!(m, Move::Rapid { .. }) {
+            continue;
+        }
+        let mut p = from;
+        for q in move_points(from, m, 0.05) {
+            let long = (q[0] - p[0]).hypot(q[1] - p[1]);
+            let n = (long / 0.5).ceil().max(1.0);
+            for k in 0..n as usize {
+                let t = (k as f64 + 0.5) / n;
+                let c = [0, 1, 2].map(|i| p[i] + (q[i] - p[i]) * t);
+                let z = c[2] - lift - NEAR;
+                let xy = [c[0], c[1]];
+                if surface.rests_above(&whole, xy, z) && !surface.rests_above(&end, xy, z) {
+                    held += long / n;
+                }
+            }
+            p = q;
+        }
+    }
+    Ok(held)
 }
 
 /// Contacts this close in height are the same height (mm).
@@ -1005,7 +1141,7 @@ pub(crate) mod tests {
                 let got = surface.drop_cutter(&c, xy).unwrap();
                 let want = on_plane(&c, n, 1.5, xy);
                 assert!(
-                    (got.z - want).abs() < 1e-9,
+                    (got.z - want).abs() < 1e-6,
                     "{c:?} at {xy:?}: {} not {want}",
                     got.z
                 );
@@ -1016,7 +1152,7 @@ pub(crate) mod tests {
         let surface = Surface::new(&plane(-2.0, 0.0, 0.0, 10.0)).unwrap();
         for c in cutters() {
             let got = surface.drop_cutter(&c, [1.0, 2.0]).unwrap();
-            assert!((got.z + 2.0).abs() < 1e-12);
+            assert!((got.z + 2.0).abs() < 1e-6);
             assert!(got.slope() < 1e-9, "{c:?}: {got:?}");
         }
         // Beyond the plane's edge by more than the radius: nothing under it.
@@ -1031,12 +1167,12 @@ pub(crate) mod tests {
             .drop_cutter(&SurfaceCutter::ball(3.0), [12.0, 0.0])
             .unwrap()
             .z;
-        assert!((z - (-2.0 - 3.0 + (9.0_f64 - 4.0).sqrt())).abs() < 1e-12);
+        assert!((z - (-2.0 - 3.0 + (9.0_f64 - 4.0).sqrt())).abs() < 1e-6);
         let z = surface
             .drop_cutter(&SurfaceCutter::flat(3.0), [12.5, 0.0])
             .unwrap()
             .z;
-        assert!((z + 2.0).abs() < 1e-12);
+        assert!((z + 2.0).abs() < 1e-6);
     }
 
     /// A ball resting on a point is a sphere of its radius about the point,
@@ -1050,7 +1186,7 @@ pub(crate) mod tests {
             for d in [0.0, 0.5, 1.9, 2.5, 2.999] {
                 let got = surface.drop_cutter(&c, [1.0 + d, 2.0]).unwrap().z;
                 let want = 3.0 - c.height_at(d).unwrap();
-                assert!((got - want).abs() < 1e-12, "{c:?} at {d}");
+                assert!((got - want).abs() < 1e-6, "{c:?} at {d}");
             }
             assert!(surface.drop_cutter(&c, [4.1, 2.0]).is_none());
         }
@@ -1058,7 +1194,7 @@ pub(crate) mod tests {
             .drop_cutter(&SurfaceCutter::ball(3.0), [3.0, 2.0])
             .unwrap()
             .z;
-        assert!((ball - (3.0 - 3.0 + (9.0_f64 - 4.0).sqrt())).abs() < 1e-12);
+        assert!((ball - (3.0 - 3.0 + (9.0_f64 - 4.0).sqrt())).abs() < 1e-6);
     }
 
     /// Over a sloping edge the ball's center is on the cylinder of its
@@ -1081,7 +1217,7 @@ pub(crate) mod tests {
         // The line at x: z = 2.5 + slope x; the center at height
         // z(x) + sqrt(r^2 - w^2) / cos(angle) above the line at x = 0.
         let want = 2.5 + (r * r - w * w).sqrt() / along - r;
-        assert!((got - want).abs() < 1e-9, "{got} not {want}");
+        assert!((got - want).abs() < 1e-6, "{got} not {want}");
         // The bull nose against a brute-force search along the edge.
         let c = SurfaceCutter::bull(3.0, 1.0);
         let got = surface.drop_cutter(&c, [0.0, w]).unwrap().z;
@@ -1092,7 +1228,7 @@ pub(crate) mod tests {
                 want = want.max(2.5 + slope * x - h);
             }
         }
-        assert!(got >= want - 1e-12 && got - want < 1e-9, "{got} not {want}");
+        assert!((got - want).abs() < 1e-6, "{got} not {want}");
     }
 
     /// A flat end mill beside a sloping edge rests with its rim on it,

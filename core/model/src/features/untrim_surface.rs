@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -83,6 +83,18 @@ impl FeatureInfo for UntrimSurfaceDef {
 
     fn creates_bodies(&self) -> bool {
         !self.in_place
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        if self.in_place {
+            ChangedBodies::these([self.body])
+        } else {
+            ChangedBodies::uses([self.body])
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

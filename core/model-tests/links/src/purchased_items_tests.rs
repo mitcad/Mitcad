@@ -338,8 +338,9 @@ impl LinkResolver for Library {
     }
 }
 
-#[test]
-fn an_inserted_design_lists_its_items_by_its_options_and_placements() {
+/// A design with the case inserted from the library, its options 150 mm
+/// wide, three cells and magnets on, and the case's component.
+pub(super) fn with_case_of_options() -> (Document<MockKernel>, ComponentUid) {
     let mut doc = Document::new(MockKernel::default());
     doc.set_link_resolver(Some(Arc::new(Library {
         text: case().to_json(),
@@ -351,7 +352,13 @@ fn an_inserted_design_lists_its_items_by_its_options_and_placements() {
                "parameters": {"Width": "150 mm", "Cells": "3", "Magnets": "1"}}),
     )
     .unwrap();
-    let case: ComponentUid = answer["component"].as_str().unwrap().parse().unwrap();
+    let case = answer["component"].as_str().unwrap().parse().unwrap();
+    (doc, case)
+}
+
+#[test]
+fn an_inserted_design_lists_its_items_by_its_options_and_placements() {
+    let (mut doc, case) = with_case_of_options();
     let at = json!(case);
     // The case's rows: its items as its options give them, of its
     // component, once.

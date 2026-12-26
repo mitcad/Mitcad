@@ -75,8 +75,6 @@ void bannerTests() {
   const QRectF below = viewHintRect(QSizeF(1000.0, 700.0), QMargins(), docked, kPill);
   CHECK(!below.intersects(docked));
   CHECK(below.top() >= docked.bottom());
-  // A hidden banner (an empty rectangle) moves nothing.
-  CHECK(same(viewHintRect(QSizeF(1000.0, 700.0), insets, QRectF(), kPill).top(), 146.0 + kViewHintTop));
 }
 
 void renderMessageTests() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/HoleCommands.cpp app/framework core/model/src/document/thread_fit.rs
+# check-all sources: app/commands/HoleCommands.cpp app/framework core/model-commands/src/document/thread_fit.rs
 # check-all sources: core/model/src/features/thread core/model-api/src/lib.rs tools/cli tools/ui-scripts/thread-fit.mitcad-ui
 # The Thread panel's fit of a hole too small for the thread (mitcad#1632)
 # through the real UI, the shared input script

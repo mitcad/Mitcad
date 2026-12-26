@@ -143,28 +143,28 @@ fn finishing_passes_step_in_to_the_wall_outermost_first() {
     o.finish_feed = Some(400.0);
     let p = contour(&o, &tool()).unwrap();
     // The passes 7, 5 and 3 mm out from the rectangle (radius 3 + 2 + 2),
-    // in that order: each pass's left-most X at the bottom.
-    let bottom = cuts_at(&p, -6.0);
-    let mut lefts: Vec<f64> = Vec::new();
-    let mut feeds: Vec<f64> = Vec::new();
-    let mut current = f64::INFINITY;
-    let mut last_feed = 0.0;
-    for (feed, to) in &bottom {
-        if *feed != last_feed && last_feed != 0.0 {
-            lefts.push(current);
-            feeds.push(last_feed);
-            current = f64::INFINITY;
-        }
-        current = current.min(to[0]);
-        last_feed = *feed;
+    // in that order, each through both depths: where the rectangle's left
+    // side is cut.
+    let want = [
+        (-7.0, -3.0),
+        (-7.0, -6.0),
+        (-5.0, -3.0),
+        (-5.0, -6.0),
+        (-3.0, -3.0),
+        (-3.0, -6.0),
+    ];
+    let left = left_side_order(&p);
+    assert_eq!(left.len(), want.len(), "{left:?}");
+    for (a, b) in left.iter().zip(want) {
+        assert!(
+            (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+            "{left:?}"
+        );
     }
-    lefts.push(current);
-    feeds.push(last_feed);
     // Two passes at the cutting feed, then the wall at the finish feed.
-    assert_eq!(feeds, vec![1000.0, 400.0], "{bottom:?}");
-    let (min, _) = p.bounds().unwrap();
-    assert!((min[0] + 7.0).abs() < 1e-6, "{min:?}");
-    assert!((lefts[1] + 3.0).abs() < 1e-6, "{lefts:?}");
+    let mut feeds: Vec<f64> = cuts_at(&p, -6.0).iter().map(|(feed, _)| *feed).collect();
+    feeds.dedup();
+    assert_eq!(feeds, vec![1000.0, 400.0]);
     // Every pass goes down through all depths before the next one: the
     // tool goes up to the clearance between passes.
     let ups = p
@@ -363,12 +363,12 @@ fn the_overlap_stops_short_of_the_first_tab() {
     let spans = tab_spans(&plain, o.tabs.as_ref().unwrap(), 6.0).unwrap();
     let total = plain.length();
     let first = spans[0].0;
-    // The cut at the bottom is the loop's length less the tabs, plus at
-    // most the run up to the first tab.
+    // The cut at the bottom is the loop's length less the tabs, plus the
+    // whole run up to the first tab.
     let tabbed: f64 = spans.iter().map(|(a, e)| e - a).sum();
     let bottom = cut_length_at(&p, -6.0);
     assert!(
-        bottom <= total - tabbed + first + 1e-6,
+        (bottom - (total - tabbed + first)).abs() < 1e-6,
         "{bottom} {total} {tabbed} {first}"
     );
 }

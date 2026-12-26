@@ -159,7 +159,7 @@ QString SketchModel::pointAxes(const QString& id) const {
   bool onX = false;
   bool onY = false;
   for (const ConstraintData& k : constraints) {
-    if (!k.active || k.type != QStringLiteral("coincident") || !k.refs.contains(id)) {
+    if (!k.active || k.type != QStringLiteral("coincident") || k.holdsTip() || !k.refs.contains(id)) {
       continue;
     }
     for (const QString& ref : k.refs) {

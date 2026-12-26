@@ -16,7 +16,9 @@
 #   4. Cube Size 75 % and 150 %: the controls scale with the cube, stay
 #      clear and inside the corner, and still pan and zoom.
 #   5. The Command card stacked on the upper right keeps clear of them.
-#   6. A narrow and a wide window.
+#   6. A narrow and a wide window. After a resize the script waits for the
+#      view's own line of its rested size, so that the places it reads next
+#      are the last ones.
 #   7. Compact view with room (the cube nested beside the tabs) and without
 #      (its fallback below the rows): the controls in the corner, panning.
 #   8. The cube moved to the lower left: the controls go with it and pan;
@@ -45,7 +47,6 @@ expect-widget-property orientationCubeZoom visible true
 expect-widgets-disjoint orientationCubePan orientationCube_left
 expect-widgets-disjoint orientationCubeZoom orientationCube_down
 expect-widgets-disjoint orientationCubeZoom orientationCube_left
-screenshot '${MITCAD_TEST_WORK}/cube-navigate-face.png'
 mark
 command view.iso
 wait-log '^Orientation cube front at ' 30
@@ -116,7 +117,6 @@ mark
 drag-from '^Orientation cube Zoom control at ' 0 50
 wait-log '^Orientation cube Zoom control released$'
 wait-idle
-screenshot '${MITCAD_TEST_WORK}/cube-navigate-150.png'
 mark
 pointer-logged press '^Orientation cube front at ' right
 pointer-logged release '^Orientation cube front at ' right
@@ -142,6 +142,7 @@ wait-idle
 mark
 window-resize 1100 600
 wait-log '^Orientation cube Pan control at '
+wait-log '^View: resized to '
 wait-idle
 expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
 mark
@@ -151,12 +152,15 @@ wait-idle
 mark
 window-resize 1600 960
 wait-log '^Orientation cube Pan control at '
+wait-log '^View: resized to '
 wait-idle
 mark
 drag-from '^Orientation cube Zoom control at ' 0 -40
 wait-log '^Orientation cube Zoom control released$'
 wait-idle
+mark
 window-resize 1560 900
+wait-log '^View: resized to '
 wait-idle
 
 # 7. Compact view: nested with room, below the rows without.
@@ -175,7 +179,6 @@ wait-log '^Preferences: compact view on$'
 wait-idle
 expect-cube-corner nested at-right
 expect-ever '^Orientation cube navigation controls 100 %: 22x22 icon 14; clear by [1-9][0-9]* px, inside the corner$'
-screenshot '${MITCAD_TEST_WORK}/cube-navigate-compact.png'
 mark
 drag-from '^Orientation cube Pan control at ' 40 40
 wait-log '^Orientation cube Pan control released$'
@@ -187,13 +190,16 @@ mark
 click-logged '^Ribbon tab SOLID at '
 wait-log '^Ribbon tab shown: SOLID$'
 window-resize 820 900
+wait-log '^View: resized to '
 wait-idle
 expect-cube-corner below at-right
 mark
 drag-from '^Orientation cube Zoom control at ' 0 -40
 wait-log '^Orientation cube Zoom control released$'
 wait-idle
+mark
 window-resize 1560 900
+wait-log '^View: resized to '
 wait-idle
 mark
 command tools.preferences.appearance

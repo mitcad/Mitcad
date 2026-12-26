@@ -25,6 +25,7 @@
 #include <QtLogging>
 
 #include "../framework/BandTable.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/UserText.hpp"
@@ -676,6 +677,9 @@ void AnnotationsWindow::moveEvent(QMoveEvent* event) {
 }
 
 void AnnotationsWindow::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

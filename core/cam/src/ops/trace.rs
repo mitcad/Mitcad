@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::contour::shape_loops;
+use super::drill::HopCheck;
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{Path, dist2, distance_to, seg_length, seg_point};
 use super::pocket::{open_offset, shape_offset};
@@ -76,8 +77,9 @@ pub struct TraceOp {
     /// along it (mm).
     #[serde(default)]
     pub extension: f64,
-    /// An open line cut the way it is drawn at every depth, back through
-    /// the air between them; else back and forth. Beside the line always.
+    /// An open line cut the way it is drawn at every depth, back at the
+    /// clearance height between them; else back and forth. Beside the line
+    /// always the way it is drawn, back at the retract height without this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub one_way: bool,
     /// Repeat Passes: how many more times each line is cut at the bottom.
@@ -429,6 +431,16 @@ fn center_lines(op: &TraceOp, tool: &Tool, line: &Contour) -> Result<Vec<Contour
 
 /// The toolpath of a trace.
 pub fn trace(op: &TraceOp, tool: &Tool) -> Result<Toolpath, CamError> {
+    trace_with(op, tool, None)
+}
+
+/// [`trace`], its short ways ([`Hop`]) taken only where `hops` finds the
+/// way clear, at the clearance height elsewhere.
+pub fn trace_with(
+    op: &TraceOp,
+    tool: &Tool,
+    hops: Option<&HopCheck>,
+) -> Result<Toolpath, CamError> {
     check(op, tool)?;
     let mut cuts = Vec::new();
     for l in &op.lines {
@@ -480,6 +492,7 @@ pub fn trace(op: &TraceOp, tool: &Tool) -> Result<Toolpath, CamError> {
     let mut last_text = 0;
     for mut cuts in rounds {
         while !cuts.is_empty() {
+            crate::stop::check()?;
             let at = b.at().map_or([0.0, 0.0], |p| [p[0], p[1]]);
             // Both ways, an open line may start at either end.
             let either = !op.preserve_order && op.sideways == Sideways::Off && !op.one_way;
@@ -510,7 +523,7 @@ pub fn trace(op: &TraceOp, tool: &Tool) -> Result<Toolpath, CamError> {
                 }
             }
             let same_text = cut.text != 0 && cut.text == last_text;
-            cut_line(&mut b, op, tool, &cut, same_text);
+            cut_line(&mut b, op, tool, &cut, same_text, hops);
             last_text = cut.text;
         }
     }
@@ -532,23 +545,38 @@ fn ends(c: &Contour) -> ([f64; 2], [f64; 2]) {
 
 /// Cuts one line at its depths, then its repeats at the last; the tool is
 /// left at the end of the cut.
-fn cut_line(b: &mut PathBuilder, op: &TraceOp, tool: &Tool, cut: &Cut, same_text: bool) {
+fn cut_line(
+    b: &mut PathBuilder,
+    op: &TraceOp,
+    tool: &Tool,
+    cut: &Cut,
+    same_text: bool,
+    hops: Option<&HopCheck>,
+) {
     let heights = &op.heights;
     let mut path = Path::of(&cut.line);
     let (start, _) = ends(&cut.line);
     let feed = op.cutting.feed;
     // Across at the clearance height, or a short way within a text lower
-    // down, over all the stock whatever was cut before.
-    let across = match (op.hop, b.at()) {
-        (Some(h), Some(at)) if same_text && dist2([at[0], at[1]], start) <= h.within => {
-            h.height.clamp(heights.retract, heights.clearance)
-        }
-        _ => heights.clearance,
-    };
+    // down, over all the stock whatever was cut before, where nothing else
+    // stands in the way.
+    let low = op.hop.zip(b.at()).and_then(|(h, at)| {
+        let from = [at[0], at[1]];
+        let z = h.height.clamp(heights.retract, heights.clearance);
+        let clear = || hops.is_none_or(|check| check.clear(from, start, z));
+        (same_text && dist2(from, start) <= h.within && clear()).then_some(z)
+    });
+    let across = low.unwrap_or(heights.clearance);
     b.retract_to(start, across);
     b.rapid([start[0], start[1], heights.approach()]);
     let back = |b: &mut PathBuilder| {
-        b.retract_to(start, heights.retract);
+        // (One Way over what may stand beside a line that lies lower; else
+        // as a Contour beside an open outline.)
+        let over = match op.one_way {
+            true => heights.clearance,
+            false => heights.retract,
+        };
+        b.retract_to(start, over);
         b.rapid([start[0], start[1], heights.approach()]);
     };
     let one_way = !cut.line.closed && (op.one_way || op.sideways != Sideways::Off);

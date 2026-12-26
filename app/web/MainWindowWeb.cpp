@@ -32,6 +32,7 @@
 #include "../files/VersionHistory.hpp"
 #include "ProjectWeb.hpp"
 #include "WebPage.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -227,12 +228,12 @@ void MainWindow::writeWebViewer(bool turnOn) {
     const NewestVersion& version = newest[static_cast<std::size_t>(i)];
     if (!page.ok) {
       qWarning().noquote() << QStringLiteral("Web viewer: could not write the page of %1: %2")
-                                  .arg(designs[i], page.error);
+                                  .arg(logname::file(designs[i]), page.error);
       failed << QStringLiteral("%1: %2").arg(designs[i], page.error);
       continue;
     }
     for (const QString& warning : page.warnings) {
-      qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(designs[i], warning);
+      qWarning().noquote() << QStringLiteral("Web viewer: %1: %2").arg(logname::file(designs[i]), warning);
     }
     web::DesignCard card;
     card.name = QFileInfo(designs[i]).completeBaseName();
@@ -246,7 +247,7 @@ void MainWindow::writeWebViewer(bool turnOn) {
       paths << QDir(folder).filePath(card.thumbnailFile());
     }
     qInfo().noquote() << QStringLiteral("Web viewer: page of %1: %2 (%3 bytes%4)")
-                             .arg(designs[i], card.page())
+                             .arg(logname::file(designs[i]), card.page())
                              .arg(page.bytes)
                              .arg(card.thumbnail ? QStringLiteral(", thumbnail") : QString());
     cards.push_back(card);
@@ -387,7 +388,7 @@ QStringList MainWindow::webViewerOnSave(const Project& project, const QString& p
   }
   if (!written.ok) {
     qWarning().noquote() << QStringLiteral("Web viewer: could not write the page of %1: %2")
-                                .arg(relative, written.error);
+                                .arg(logname::file(relative), written.error);
     return {};
   }
   for (const QString& warning : std::as_const(written.warnings)) {
@@ -420,7 +421,7 @@ QStringList MainWindow::webViewerOnSave(const Project& project, const QString& p
   }
   paths << update.written << update.removed;
   qInfo().noquote() << QStringLiteral("Web viewer: wrote the page of %1 and the index in %2 (%3 bytes)")
-                           .arg(relative, folder)
+                           .arg(logname::file(relative), folder)
                            .arg(written.bytes);
   return paths;
 }

@@ -39,6 +39,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use mitcad_geom2d::geometry::P2;
 
+use crate::blocks::BlockEdit;
 use crate::entity::{
     Color, Entity, EntityKind, LinetypeRef, Lineweight, STANDARD_LINEWEIGHTS, Transparency,
 };
@@ -335,10 +336,16 @@ pub(crate) fn blocked_layers(tables: &Tables) -> HashSet<Handle> {
 }
 
 /// Whether an entity drawn alone can be selected, its layers that cannot
-/// given: [`crate::select::selectable`] without resolving its other
-/// properties.
-pub(crate) fn selectable_on(e: &Entity, blocked: &HashSet<Handle>) -> bool {
-    e.common.visible && !blocked.contains(&e.common.layer)
+/// and the block edited in place given: [`crate::select::selectable`]
+/// without resolving its other properties.
+pub(crate) fn selectable_on(
+    e: &Entity,
+    blocked: &HashSet<Handle>,
+    edit: Option<&BlockEdit>,
+) -> bool {
+    e.common.visible
+        && !blocked.contains(&e.common.layer)
+        && !edit.is_some_and(|edit| edit.locks(e.handle))
 }
 
 /// The units a space's values are typed and shown in: the drawing's in
@@ -984,7 +991,7 @@ pub fn quick_select(
     let kind = filter.wanted_type();
     let bit = kind.map_or(u32::MAX, type_bit);
     let wanted = |e: &Entity| -> bool {
-        selectable_on(e, &blocked)
+        selectable_on(e, &blocked, tables.block_edit.as_ref())
             && kind.is_none_or(|k| e.kind.dxf_name().eq_ignore_ascii_case(k))
             && test.meets(e, tables, &units) != exclude
     };

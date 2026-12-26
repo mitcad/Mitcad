@@ -29,8 +29,8 @@ use serde::{Deserialize, Serialize};
 use super::joint::JointOrigin;
 use super::pattern::none;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{FeatureUid, OccurrenceUid};
 use crate::joints::Motion;
@@ -389,6 +389,14 @@ impl FeatureInfo for MotionLinkDef {
 
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         check_sizes(self, &mut |id| Ok(value(id)))
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

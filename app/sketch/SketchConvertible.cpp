@@ -18,6 +18,12 @@ bool SketchModel::convertible(const QString& id) const {
   }
   const bool listed = std::any_of(projections.cbegin(), projections.cend(),
                                   [&id](const ProjectionData& p) { return p.entities.contains(id); });
+  // A curve or a point of an airfoil: the airfoil becomes ordinary geometry
+  // whole (mitcad#6184).
+  if (std::any_of(airfoils.cbegin(), airfoils.cend(),
+                  [&id](const AirfoilData& a) { return a.members.contains(id); })) {
+    return true;
+  }
   for (const PointData& p : points) {
     if (p.id == id) {
       return p.reference || listed;

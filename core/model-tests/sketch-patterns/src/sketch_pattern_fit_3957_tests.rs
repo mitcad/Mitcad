@@ -106,18 +106,25 @@ fn count(s: &Value) -> Value {
     s["patterns"][0]["count"].clone()
 }
 
-/// Where the copies put the circle's centre, sorted by x then y, rounded
-/// to a micrometre's thousandth.
+/// Where the copies put the circle's centre, sorted by x then y.
 fn copy_centres(s: &Value, centre: &str) -> Vec<[f64; 2]> {
     let mut out: Vec<[f64; 2]> = s["patterns"][0]["copies"]
         .as_array()
         .unwrap()
         .iter()
         .map(|c| at(s, c["entities"][centre].as_str().unwrap()))
-        .map(|p| p.map(|v| (v * 1e6).round() / 1e6))
         .collect();
     out.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     out
+}
+
+/// As many places as wanted, each within 1e-6 of its own.
+fn assert_near(got: &[[f64; 2]], want: &[[f64; 2]]) {
+    let near = |a: &[f64; 2], b: &[f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) <= 1e-6;
+    assert!(
+        got.len() == want.len() && got.iter().zip(want).all(|(a, b)| near(a, b)),
+        "{got:?}, expected {want:?}"
+    );
 }
 
 fn row(xs: &[f64]) -> Vec<[f64; 2]> {
@@ -146,11 +153,7 @@ fn extent_places_the_first_and_last_positions_the_extent_apart() {
                "count": [5, 1], "spacing": [100, 10], "distance_type": ["extent", "spacing"]}),
     );
     let s = sketch(&d);
-    assert_eq!(
-        copy_centres(&s, &centre),
-        row(&[25.0, 50.0, 75.0, 100.0]),
-        "{s}"
-    );
+    assert_near(&copy_centres(&s, &centre), &row(&[25.0, 50.0, 75.0, 100.0]));
     assert_eq!(
         s["patterns"][0]["distance_type"],
         json!(["extent", "spacing"])
@@ -164,9 +167,9 @@ fn extent_places_the_first_and_last_positions_the_extent_apart() {
                "count": [5, 1], "spacing": [100, 10], "symmetric": [true, false],
                "distance_type": ["extent", "spacing"]}),
     );
-    assert_eq!(
-        copy_centres(&sketch(&d), &centre),
-        row(&[-50.0, -25.0, 25.0, 50.0])
+    assert_near(
+        &copy_centres(&sketch(&d), &centre),
+        &row(&[-50.0, -25.0, 25.0, 50.0]),
     );
 }
 
@@ -176,7 +179,7 @@ fn fit_to_extent_follows_the_parameters_undo_redo_and_saving() {
     // 12 mm circles, 2 mm apart, in 40 mm: 3 with the original.
     let s = sketch(&d);
     assert_eq!(count(&s), json!([3, 1]), "{s}");
-    assert_eq!(copy_centres(&s, &centre), row(&[14.0, 28.0]));
+    assert_near(&copy_centres(&s, &centre), &row(&[14.0, 28.0]));
     assert_eq!(s["patterns"][0]["distance_type"], json!(["fit", "spacing"]));
     status_ok(&d);
 
@@ -187,7 +190,7 @@ fn fit_to_extent_follows_the_parameters_undo_redo_and_saving() {
     );
     let s = sketch(&d);
     assert_eq!(count(&s), json!([4, 1]), "{s}");
-    assert_eq!(copy_centres(&s, &centre), row(&[14.0, 28.0, 42.0]));
+    assert_near(&copy_centres(&s, &centre), &row(&[14.0, 28.0, 42.0]));
     status_ok(&d);
 
     // A larger circle: 16 mm + 2 mm in 54 mm holds 3, 18 mm apart.
@@ -197,14 +200,17 @@ fn fit_to_extent_follows_the_parameters_undo_redo_and_saving() {
     );
     let s = sketch(&d);
     assert_eq!(count(&s), json!([3, 1]), "{s}");
-    assert_eq!(copy_centres(&s, &centre), row(&[18.0, 36.0]));
+    assert_near(&copy_centres(&s, &centre), &row(&[18.0, 36.0]));
     status_ok(&d);
 
     // Undo and redo the diameter.
     command(&mut d, json!({"cmd": "undo"}));
-    assert_eq!(copy_centres(&sketch(&d), &centre), row(&[14.0, 28.0, 42.0]));
+    assert_near(
+        &copy_centres(&sketch(&d), &centre),
+        &row(&[14.0, 28.0, 42.0]),
+    );
     command(&mut d, json!({"cmd": "redo"}));
-    assert_eq!(copy_centres(&sketch(&d), &centre), row(&[18.0, 36.0]));
+    assert_near(&copy_centres(&sketch(&d), &centre), &row(&[18.0, 36.0]));
 
     // Saved and opened again: the mode, the expressions and the places.
     let before = sketch(&d);
@@ -212,7 +218,7 @@ fn fit_to_extent_follows_the_parameters_undo_redo_and_saving() {
     loaded.recompute();
     let after = sketch(&loaded);
     assert_eq!(after["patterns"], before["patterns"]);
-    assert_eq!(copy_centres(&after, &centre), row(&[18.0, 36.0]));
+    assert_near(&copy_centres(&after, &centre), &row(&[18.0, 36.0]));
     // The extent and the gap still the design's parameters.
     assert_eq!(after["patterns"][0]["spacing"][0], "span", "{after}");
     assert_eq!(after["patterns"][0]["gap"][0], "gap", "{after}");
@@ -230,10 +236,10 @@ fn edit_pattern_switches_the_distance_type_and_refuses_a_short_span() {
                "spacing": [100, 10]}),
     );
     let s = sketch(&d);
+    assert_near(&copy_centres(&s, &centre), &row(&[25.0, 50.0, 75.0, 100.0]));
     assert_eq!(
-        copy_centres(&s, &centre),
-        row(&[25.0, 50.0, 75.0, 100.0]),
-        "{s}"
+        s["patterns"][0]["distance_type"],
+        json!(["extent", "spacing"])
     );
     // And back to Fit to Extent in 40 mm: the count is computed.
     command(
@@ -244,7 +250,7 @@ fn edit_pattern_switches_the_distance_type_and_refuses_a_short_span() {
     );
     let s = sketch(&d);
     assert_eq!(count(&s), json!([3, 1]), "{s}");
-    assert_eq!(copy_centres(&s, &centre), row(&[14.0, 28.0]));
+    assert_near(&copy_centres(&s, &centre), &row(&[14.0, 28.0]));
     // A span shorter than the circle: refused with the reason, the
     // pattern as it was.
     let refused = rejected(

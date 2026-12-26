@@ -91,9 +91,18 @@ pub fn delivery_of(parts: &[ExportPart<'_>], changes: usize) -> Delivery {
     }
 }
 
+/// The metadata by which OrcaSlicer (2.5 and later) knows a 3MF that comes
+/// without settings for the receiver to load, on purpose: "published",
+/// here with no setting published (the key map's module documentation,
+/// "A file without settings").
+const ORCA_PUBLISHED: (&str, &str) = ("orca_published", "1");
+
 /// The Bambu family's geometry-only files: `model_settings.config` with
 /// each object's name and slot and its parts (name and slot, nothing
 /// else), and the print plates with their objects; no project settings.
+/// OrcaSlicer's names no slicer as its writer (mitcad#6372): one that does
+/// is announced there as a project of an older version that lost its
+/// settings.
 pub(super) fn bambu_geometry(
     shared: &Shared<'_>,
     model_name: &str,
@@ -174,13 +183,25 @@ pub(super) fn bambu_geometry(
         model.push_str("  </plate>\n");
     }
     model.push_str("</config>\n");
-    let application = match shared.dialect {
-        Dialect::QidiStudio => format!("QIDIStudio-{}", super::bambu::VERSION),
-        _ => format!("BambuStudio-{}", super::bambu::VERSION),
+    let family = || vec![("BambuStudio:3mfVersion".to_owned(), "1".to_owned())];
+    let (application, metadata) = match shared.dialect {
+        // The model keeps MitCad's own name.
+        Dialect::OrcaSlicer => (
+            None,
+            vec![(ORCA_PUBLISHED.0.to_owned(), ORCA_PUBLISHED.1.to_owned())],
+        ),
+        Dialect::QidiStudio => (
+            Some(format!("QIDIStudio-{}", super::bambu::VERSION)),
+            family(),
+        ),
+        _ => (
+            Some(format!("BambuStudio-{}", super::bambu::VERSION)),
+            family(),
+        ),
     };
     ExportOutput {
-        application: Some(application),
-        metadata: vec![("BambuStudio:3mfVersion".to_owned(), "1".to_owned())],
+        application,
+        metadata,
         namespaces: vec![(
             super::bambu::NAMESPACE.0.to_owned(),
             super::bambu::NAMESPACE.1.to_owned(),
@@ -420,12 +441,25 @@ pub struct Readiness {
     pub status: Status,
     pub notes: Vec<String>,
     pub left_out: Vec<String>,
+    /// Whether the slicer itself will say, on opening the file, that it
+    /// has no settings ([`announces_no_settings`]): nothing is wrong then.
+    pub settings_notice: bool,
 }
 
-/// The readiness of a job whose bodies print with `settings` (one each)
-/// to a slicer.
-pub fn readiness(dialect: Dialect, settings: &[&EffectivePrint]) -> Readiness {
-    let project = settings.iter().any(|s| chooses(s));
+/// Whether a slicer announces a geometry-only file as one without settings
+/// whatever the file says of itself (mitcad#6372): Bambu Studio and QIDI
+/// Studio do. OrcaSlicer takes the file's word ([`ORCA_PUBLISHED`]), and
+/// PrusaSlicer and Cura load geometry as such (the key map's module
+/// documentation, "A file without settings").
+fn announces_no_settings(dialect: Dialect) -> bool {
+    matches!(dialect, Dialect::BambuStudio | Dialect::QidiStudio)
+}
+
+/// The readiness of a job whose placements print with `settings` (one
+/// each) to a slicer; `changes`: filament changes or pauses at print
+/// heights go with it, which make it a project as in [`delivery_of`].
+pub fn readiness(dialect: Dialect, settings: &[&EffectivePrint], changes: bool) -> Readiness {
+    let project = changes || settings.iter().any(|s| chooses(s));
     let delivery = if project {
         Delivery::Project
     } else {
@@ -442,6 +476,7 @@ pub fn readiness(dialect: Dialect, settings: &[&EffectivePrint]) -> Readiness {
             status: Status::Receiver,
             notes,
             left_out,
+            settings_notice: announces_no_settings(dialect),
         };
     }
     let printer = settings.iter().any(|s| s.printer.is_some());
@@ -496,6 +531,7 @@ pub fn readiness(dialect: Dialect, settings: &[&EffectivePrint]) -> Readiness {
             status,
             notes: vec![CURA_NOTE.to_owned()],
             left_out,
+            settings_notice: false,
         };
     }
     if !printer {
@@ -535,6 +571,7 @@ pub fn readiness(dialect: Dialect, settings: &[&EffectivePrint]) -> Readiness {
         status,
         notes,
         left_out,
+        settings_notice: false,
     }
 }
 
@@ -598,17 +635,43 @@ mod tests {
     fn nothing_chosen_is_geometry_only_and_receiver_owned() {
         let none = EffectivePrint::default();
         assert!(!chooses(&none));
-        let ready = readiness(Dialect::BambuStudio, &[&none]);
+        let ready = readiness(Dialect::BambuStudio, &[&none], false);
         assert_eq!(ready.delivery, Delivery::Geometry);
         assert_eq!(ready.status, Status::Receiver);
         let chosen = EffectivePrint {
             material_chosen: true,
             ..EffectivePrint::default()
         };
-        let ready = readiness(Dialect::BambuStudio, &[&chosen]);
+        let ready = readiness(Dialect::BambuStudio, &[&chosen], false);
         assert_eq!(ready.delivery, Delivery::Project);
         assert_eq!(ready.status, Status::Partial);
         assert_eq!(ready.notes.len(), 2, "{:?}", ready.notes);
+        // A schedule of filament changes alone is a project too.
+        let ready = readiness(Dialect::BambuStudio, &[&none], true);
+        assert_eq!(ready.delivery, Delivery::Project);
+    }
+
+    #[test]
+    fn only_bambu_and_qidi_studio_announce_geometry_without_settings() {
+        // mitcad#6372: and only for geometry, never for a project.
+        let none = EffectivePrint::default();
+        let chosen = EffectivePrint {
+            material_chosen: true,
+            ..EffectivePrint::default()
+        };
+        for (dialect, notice) in [
+            (Dialect::BambuStudio, true),
+            (Dialect::QidiStudio, true),
+            (Dialect::OrcaSlicer, false),
+            (Dialect::PrusaSlicer, false),
+            (Dialect::Cura, false),
+        ] {
+            let of =
+                |s: &EffectivePrint, changes| readiness(dialect, &[s], changes).settings_notice;
+            assert_eq!(of(&none, false), notice, "{dialect:?}");
+            assert!(!of(&chosen, false), "{dialect:?}");
+            assert!(!of(&none, true), "{dialect:?}");
+        }
     }
 
     #[test]
@@ -624,7 +687,7 @@ mod tests {
             )),
             ..EffectivePrint::default()
         };
-        let ready = readiness(Dialect::Cura, &[&chosen]);
+        let ready = readiness(Dialect::Cura, &[&chosen], false);
         assert_eq!(ready.status, Status::Partial);
         assert_eq!(ready.left_out.len(), 2, "{:?}", ready.left_out);
         assert!(capabilities(Dialect::BambuStudio).project);

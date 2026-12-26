@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamToolFit.cpp app/cam/CamToolFit.hpp app/cam/MainWindowCam.cpp
 # check-all sources: app/cam/CamOperationSections.cpp app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
-# check-all sources: core/cam/src/ops core/model/src/cam core/model/src/document/cam.rs
-# check-all sources: core/model/src/document/cam tools/cli
+# check-all sources: core/cam/src/ops core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs
+# check-all sources: core/model-cam/src/document/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-vcarve-clearance.mitcad-ui tools/ui-scripts/cam-vcarve-clearance.json
 # V-Carve Clearance in the CNC panel (mitcad#5844; app/COMMANDS.md "V-Carve
 # Clearance in the CNC panel"), the input script

@@ -17,14 +17,14 @@ impl Document {
         request: &str,
     ) -> Result<Box<SimulationRange>, ApiError> {
         Ok(Box::new(SimulationRange(
-            mitcad_model_api::prepare_simulation_range(&self.0, request)?,
+            mitcad_ffi_commands::prepare_simulation_range(&self.0, request)?,
         )))
     }
 }
 
 impl SimulationRange {
     pub(crate) fn run(&self) -> Result<String, ApiError> {
-        Ok(self.0.run()?.to_string())
+        Ok(mitcad_ffi_commands::run_simulation_range(&self.0)?.to_string())
     }
 
     pub(crate) fn cancel(&self) {

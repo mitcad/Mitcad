@@ -1,0 +1,299 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+2D curve intersection: the points of a tangency zone are projected with one
+sampling of the curve, and the segments of a polygon are boxed once
+(mitcad#6070, after mitcad#4180). The results are the same to the last bit.
+
+IntCurve_IntPolyPolyGen::findIntersect (Geom2dInt_GInter's and HLRBRep's
+intersection of two parametric curves) had two places that worked the same
+things out again and again. On a reported body one sliver that cannot be
+removed took 5.3 s in the OCCT lab, 5.0 s of it here: the general fuse that
+trims an extended face corrects every pair of curves that meet at a vertex
+(BOPTools_AlgoTools::CorrectCurveOnSurface, tolerance 1e-10).
+
+- zoneCurvesApart (patch 4180) projects up to 4096 points of each curve of
+  an unresolved zone onto the other. TheProjPCur::FindParameter samples the
+  curve's interval for each point, to start from the nearest sample, and the
+  local search from there evaluates the derivative at eleven points of the
+  whole curve; on a B-spline both rebuild the evaluation's cache span by
+  span. IntCurve_ProjectionsOnPCurve (new, TheProjPCur::Projections) keeps
+  the samples and the search for all the points of the zone.
+- Intf_InterferencePolygon2d::Interference made the box of each segment of
+  the second polygon anew for each segment of the first. The boxes are made
+  once, with those of runs of 16 segments, and a run away from the segment
+  is passed over whole. The pairs that are intersected, and their order, are
+  the same.
+
+FindParameter itself is unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6070.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/Geom2dInt/Geom2dInt_TheProjPCurOfGInter.hxx b/src/ModelingAlgorithms/TKGeomAlgo/Geom2dInt/Geom2dInt_TheProjPCurOfGInter.hxx
+index 57c14f6b..f7e47604 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/Geom2dInt/Geom2dInt_TheProjPCurOfGInter.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/Geom2dInt/Geom2dInt_TheProjPCurOfGInter.hxx
+@@ -18,6 +18,8 @@
+ #define _Geom2dInt_TheProjPCurOfGInter_HeaderFile
+ 
+ #include <Geom2dInt_TheCurveLocatorOfTheProjPCurOfGInter.hxx>
++#include <Geom2dInt_TheLocateExtPCOfTheProjPCurOfGInter.hxx>
++#include <IntCurve_ProjectionsOnPCurve.hxx>
+ #include <Standard.hxx>
+ #include <Standard_DefineAlloc.hxx>
+ 
+@@ -30,6 +32,12 @@ class Geom2dInt_TheProjPCurOfGInter
+ public:
+   DEFINE_STANDARD_ALLOC
+ 
++  //! The projections of many points onto the same interval of a curve:
++  //! FindParameter's parameters, its samples taken once (mitcad#6070).
++  using Projections = IntCurve_ProjectionsOnPCurve<Adaptor2d_Curve2d,
++                                                   Geom2dInt_Geom2dCurveTool,
++                                                   Geom2dInt_TheLocateExtPCOfTheProjPCurOfGInter>;
++
+   //! Returns the parameter V of the point on the
+   //! parametric curve corresponding to the Point Pnt.
+   //! The Correspondence between Pnt and the point P(V)
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/FILES.cmake b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/FILES.cmake
+index 5aea25f8..0eb2d91a 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/FILES.cmake
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/FILES.cmake
+@@ -30,5 +30,6 @@ set(OCCT_IntCurve_FILES
+   IntCurve_Polygon2dGen.lxx
+   IntCurve_ProjectOnPConicTool.cxx
+   IntCurve_ProjectOnPConicTool.hxx
++  IntCurve_ProjectionsOnPCurve.hxx
+   IntCurve_UserIntConicCurveGen.gxx
+ )
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx
+index 0e4f06f9..175ac9cd 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_IntPolyPolyGen.gxx
+@@ -143,13 +143,15 @@ static bool zoneCurvesApart(const TheCurve&        C1,
+     widenedRange(aDir == 0 ? U1 : V1, aDir == 0 ? U2 : V2, 0.1, aDir == 0 ? D1 : D2, aS1, aS2);
+     widenedRange(aDir == 0 ? V1 : U1, aDir == 0 ? V2 : U2, 0.25, aDir == 0 ? D2 : D1, aP1, aP2);
+     const double aEnd = 1.e-9 * (aP2 - aP1);
++    // All onto the same interval: sampled once (mitcad#6070).
++    TheProjPCur::Projections aFeet(aCp, aP1, aP2);
+     for (int i = 0; i <= NbSamples; ++i)
+     {
+       const double aS = aS1 + (aS2 - aS1) * i / NbSamples;
+       gp_Pnt2d     aPs, aPp;
+       gp_Vec2d     aTs, aTp;
+       TheCurveTool::D1(aCs, aS, aPs, aTs);
+-      const double aP = TheProjPCur::FindParameter(aCp, aPs, aP1, aP2, TheCurveTool::EpsX(aCp));
++      const double aP = aFeet.Parameter(aPs);
+       TheCurveTool::D1(aCp, aP, aPp, aTp);
+       if (aPs.Distance(aPp) <= TolConf)
+       {
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_ProjectionsOnPCurve.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_ProjectionsOnPCurve.hxx
+new file mode 100644
+index 00000000..341c3fcb
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurve/IntCurve_ProjectionsOnPCurve.hxx
+@@ -0,0 +1,87 @@
++// Mitcad's addition to OCCT 8.0.1 (mitcad#6070), under OCCT's licence:
++// SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
++
++#ifndef _IntCurve_ProjectionsOnPCurve_HeaderFile
++#define _IntCurve_ProjectionsOnPCurve_HeaderFile
++
++#include <NCollection_Array1.hxx>
++#include <Standard_DefineAlloc.hxx>
++#include <Standard_Real.hxx>
++#include <gp_Pnt2d.hxx>
++
++#include <algorithm>
++
++//! Projects many points onto the same interval of a parametric curve: the
++//! parameters TheProjPCur::FindParameter returns for them, one by one.
++//!
++//! What FindParameter makes anew for every point is made once: the samples of
++//! the interval of which it takes the nearest to start from, at the parameters
++//! of Extrema_GCurveLocator::Locate, and the local search from there, whose
++//! preparation evaluates the curve's derivative at eleven more points. On a
++//! B-spline curve both rebuild the evaluation's cache span by span.
++//!
++//! The curve is referred to, not copied: it outlives the projections.
++//!
++//! @tparam TheCurve       the curve type
++//! @tparam TheCurveTool   the curve tool providing curve operations
++//! @tparam TheLocateExtPC the local search (an Extrema_GenLocateExtPC)
++template <typename TheCurve, typename TheCurveTool, typename TheLocateExtPC>
++class IntCurve_ProjectionsOnPCurve
++{
++public:
++  DEFINE_STANDARD_ALLOC
++
++  //! Samples theC between theLow and theHigh.
++  IntCurve_ProjectionsOnPCurve(const TheCurve& theC, const double theLow, const double theHigh)
++      : myParams(1, std::max(1, TheCurveTool::NbSamples(theC) - 1)),
++        myPoints(1, myParams.Upper())
++  {
++    const double aFirst = TheCurveTool::FirstParameter(theC);
++    const double aLast  = TheCurveTool::LastParameter(theC);
++    double       aLow   = std::min(theLow, theHigh);
++    double       aHigh  = std::max(theLow, theHigh);
++    if (aLow < std::min(aFirst, aLast) - RealEpsilon())
++    {
++      aLow = std::min(aFirst, aLast);
++    }
++    if (aHigh > std::max(aFirst, aLast) + RealEpsilon())
++    {
++      aHigh = std::max(aFirst, aLast);
++    }
++    const double aStep = (aHigh - aLow) / myParams.Upper();
++    double       aU    = aLow;
++    for (int i = 1; i <= myParams.Upper(); ++i, aU += aStep)
++    {
++      myParams.SetValue(i, aU);
++      myPoints.SetValue(i, TheCurveTool::Value(theC, aU));
++    }
++    myLocal.Initialize(theC, aFirst, aLast, TheCurveTool::EpsX(theC));
++  }
++
++  //! Returns the parameter of the point of the curve nearest to thePnt, as
++  //! FindParameter does: the local search's from the nearest sample, or that
++  //! sample's own where the search finds no minimum.
++  double Parameter(const gp_Pnt2d& thePnt)
++  {
++    double aMin   = RealLast();
++    double aStart = 0.;
++    for (int i = 1; i <= myPoints.Upper(); ++i)
++    {
++      const double aDist = myPoints.Value(i).SquareDistance(thePnt);
++      if (aDist < aMin)
++      {
++        aMin   = aDist;
++        aStart = myParams.Value(i);
++      }
++    }
++    myLocal.Perform(thePnt, aStart);
++    return myLocal.IsDone() && myLocal.IsMin() ? myLocal.Point().Parameter() : aStart;
++  }
++
++private:
++  NCollection_Array1<double>   myParams;
++  NCollection_Array1<gp_Pnt2d> myPoints;
++  TheLocateExtPC               myLocal;
++};
++
++#endif // _IntCurve_ProjectionsOnPCurve_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/Intf/Intf_InterferencePolygon2d.cxx b/src/ModelingAlgorithms/TKGeomAlgo/Intf/Intf_InterferencePolygon2d.cxx
+index 0fd6a0fa..f81cb33d 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/Intf/Intf_InterferencePolygon2d.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/Intf/Intf_InterferencePolygon2d.cxx
+@@ -17,13 +17,17 @@
+ 
+ #include <Intf_InterferencePolygon2d.hxx>
+ #include <Intf_Polygon2d.hxx>
++#include <Bnd_Box2d.hxx>
+ #include <Intf_SectionPoint.hxx>
++#include <NCollection_Array1.hxx>
+ #include <NCollection_Sequence.hxx>
+ #include <Intf_TangentZone.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Integer.hxx>
+ #include <NCollection_List.hxx>
+ 
++#include <algorithm>
++
+ // Angular precision (sinus) below that value two right segments
+ // are considered as having a potential zone of tangency.
+ namespace
+@@ -142,12 +146,35 @@ void Intf_InterferencePolygon2d::Interference(const Intf_Polygon2d& Obje1,
+                                               const Intf_Polygon2d& Obje2)
+ {
+   Bnd_Box2d bSO;
+-  Bnd_Box2d bST;
+ 
+   int    iObje1, iObje2, n1 = nbso, n2 = Obje2.NbSegments();
+   double d1 = Obje1.DeflectionOverEstimation(), d2 = Obje2.DeflectionOverEstimation();
++  if (n1 < 1 || n2 < 1)
++  {
++    return;
++  }
+ 
+   gp_Pnt2d p1b, p1e, p2b, p2e;
++
++  // The boxes of the second polygon's segments, and of runs of them, made
++  // once: each segment of the first one passes over the runs away from it
++  // whole and meets the others in the same order as one by one (mitcad#6070).
++  constexpr int                 THE_RUN = 16;
++  NCollection_Array1<Bnd_Box2d> aBoxes(1, n2);
++  NCollection_Array1<Bnd_Box2d> aRunBoxes(0, (n2 - 1) / THE_RUN);
++  for (iObje2 = 1; iObje2 <= n2; iObje2++)
++  {
++    Obje2.Segment(iObje2, p2b, p2e);
++    Bnd_Box2d& aBox = aBoxes.ChangeValue(iObje2);
++    aBox.Add(p2b);
++    aBox.Add(p2e);
++    aBox.Enlarge(d2);
++    Bnd_Box2d& aRunBox = aRunBoxes.ChangeValue((iObje2 - 1) / THE_RUN);
++    aRunBox.Add(p2b);
++    aRunBox.Add(p2e);
++    aRunBox.Enlarge(d2);
++  }
++
+   for (iObje1 = 1; iObje1 <= n1; iObje1++)
+   {
+     bSO.SetVoid();
+@@ -157,16 +184,20 @@ void Intf_InterferencePolygon2d::Interference(const Intf_Polygon2d& Obje1,
+     bSO.Enlarge(d1);
+     if (!Obje2.Bounding().IsOut(bSO))
+     {
+-      for (iObje2 = 1; iObje2 <= n2; iObje2++)
++      for (int aRun = aRunBoxes.Lower(); aRun <= aRunBoxes.Upper(); aRun++)
+       {
+-        bST.SetVoid();
+-        Obje2.Segment(iObje2, p2b, p2e);
+-        bST.Add(p2b);
+-        bST.Add(p2e);
+-        bST.Enlarge(d2);
+-        if (!bSO.IsOut(bST))
++        if (bSO.IsOut(aRunBoxes.Value(aRun)))
+         {
+-          Intersect(iObje1, iObje2, p1b, p1e, p2b, p2e);
++          continue;
++        }
++        const int aLast = std::min(n2, (aRun + 1) * THE_RUN);
++        for (iObje2 = aRun * THE_RUN + 1; iObje2 <= aLast; iObje2++)
++        {
++          if (!bSO.IsOut(aBoxes.Value(iObje2)))
++          {
++            Obje2.Segment(iObje2, p2b, p2e);
++            Intersect(iObje1, iObje2, p1b, p1e, p2b, p2e);
++          }
+         }
+       }
+     }
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_TheProjPCurOfCInter.hxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_TheProjPCurOfCInter.hxx
+index 03a476ae..b7489ae6 100644
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_TheProjPCurOfCInter.hxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_TheProjPCurOfCInter.hxx
+@@ -18,6 +18,8 @@
+ #define _HLRBRep_TheProjPCurOfCInter_HeaderFile
+ 
+ #include <HLRBRep_TheCurveLocatorOfTheProjPCurOfCInter.hxx>
++#include <HLRBRep_TheLocateExtPCOfTheProjPCurOfCInter.hxx>
++#include <IntCurve_ProjectionsOnPCurve.hxx>
+ #include <Standard.hxx>
+ #include <Standard_DefineAlloc.hxx>
+ #include <Standard_Handle.hxx>
+@@ -32,6 +34,12 @@ class HLRBRep_TheProjPCurOfCInter
+ public:
+   DEFINE_STANDARD_ALLOC
+ 
++  //! The projections of many points onto the same interval of a curve:
++  //! FindParameter's parameters, its samples taken once (mitcad#6070).
++  using Projections = IntCurve_ProjectionsOnPCurve<HLRBRep_CurvePtr,
++                                                   HLRBRep_CurveTool,
++                                                   HLRBRep_TheLocateExtPCOfTheProjPCurOfCInter>;
++
+   //! Returns the parameter V of the point on the
+   //! parametric curve corresponding to the Point Pnt.
+   //! The Correspondence between Pnt and the point P(V)

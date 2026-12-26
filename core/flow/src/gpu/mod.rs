@@ -13,8 +13,11 @@
 //! - **Precision** is f32 on both backends. The operations round in
 //!   another order, so the flows agree in their mean and forces, not bit
 //!   by bit.
+//! - **Heat** (mitcad#6431) is stepped by kernels of its own ([`warm`]), opened
+//!   when a cooling is first solved: the airflow does not wait for them.
 
 mod shaders;
+mod warm;
 
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -23,6 +26,7 @@ use mitcad_gpu::{Batch, Device, bytemuck, wgpu};
 use wgpu::util::DeviceExt;
 
 use self::shaders::Kernel;
+use self::warm::Warm;
 use crate::backend::{Backend, Macro, Sample, reflect};
 use crate::cpu::own_cells;
 use crate::error::FlowError;
@@ -60,33 +64,52 @@ impl std::ops::Deref for Opened {
 
 static HARDWARE: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
 static ANY: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
+/// The same with the heat's kernels.
+static WARM_HARDWARE: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
+static WARM_ANY: OnceLock<Option<Arc<Opened>>> = OnceLock::new();
 
 /// The best hardware GPU, opened once; none when there is none.
 pub fn hardware() -> Option<Arc<Opened>> {
-    HARDWARE.get_or_init(|| open(false)).clone()
+    HARDWARE.get_or_init(|| open(false, false)).clone()
 }
 
 /// The best GPU, an emulation on the CPU when there is no other.
 pub fn any() -> Option<Arc<Opened>> {
-    hardware().or_else(|| ANY.get_or_init(|| open(true)).clone())
+    hardware().or_else(|| ANY.get_or_init(|| open(true, false)).clone())
 }
 
-fn open(software: bool) -> Option<Arc<Opened>> {
+/// [`hardware`] for a flow that carries heat.
+pub fn warm_hardware() -> Option<Arc<Opened>> {
+    WARM_HARDWARE.get_or_init(|| open(false, true)).clone()
+}
+
+/// [`any`] for a flow that carries heat.
+pub fn warm_any() -> Option<Arc<Opened>> {
+    warm_hardware().or_else(|| WARM_ANY.get_or_init(|| open(true, true)).clone())
+}
+
+fn open(software: bool, warm: bool) -> Option<Arc<Opened>> {
+    let kernels: &[Kernel] = if warm {
+        &Kernel::ALL
+    } else {
+        &Kernel::ALL[..Kernel::AIRFLOW]
+    };
+    let buffers = if warm { 8 } else { 6 };
     let suits = |limits: &wgpu::Limits| {
         limits.max_compute_invocations_per_workgroup >= GROUP as u32
             && limits.max_compute_workgroup_size_x >= GROUP as u32
             && limits.max_compute_workgroup_size_z >= SIDE as u32
             && limits.max_compute_workgroup_storage_size >= (2 * 16 * GROUP) as u32
-            && limits.max_storage_buffers_per_shader_stage >= 6
+            && limits.max_storage_buffers_per_shader_stage >= buffers
     };
-    let kernels = |device: &Device| {
-        let sources: Vec<(&str, String)> = Kernel::ALL
+    let made = |device: &Device| {
+        let sources: Vec<(&str, String)> = kernels
             .iter()
             .map(|kernel| (kernel.label(), kernel.source()))
             .collect();
         device.kernels(&sources)
     };
-    mitcad_gpu::open("flow", software, suits, kernels)
+    mitcad_gpu::open("flow", software, suits, made)
         .ok()
         .map(|(base, pipelines)| Arc::new(Opened { base, pipelines }))
 }
@@ -102,7 +125,11 @@ struct Step {
 struct Block {
     f: wgpu::Buffer,
     kinds: wgpu::Buffer,
+    walls: wgpu::Buffer,
+    back: wgpu::Buffer,
     sums: wgpu::Buffer,
+    /// The ghost cells of the box inside it, and their number.
+    ghosts: Option<(wgpu::Buffer, usize)>,
     /// By the parity before the step, then without and with the mean.
     step: [[Step; 2]; 2],
     /// By the parity after the last step; none when no body is in it.
@@ -112,7 +139,8 @@ struct Block {
     coalesce: Option<[Step; 2]>,
     /// Adds its force to the sample.
     total: Step,
-    uniforms: [wgpu::Buffer; 2],
+    /// By the parity, then without and with the mean.
+    uniforms: [[wgpu::Buffer; 2]; 2],
 }
 
 /// The GPU backend.
@@ -128,6 +156,8 @@ pub struct Gpu<'t> {
     averaged: usize,
     samples: wgpu::Buffer,
     batch: Batch,
+    /// The heat the air carries.
+    warm: Option<Warm<'t>>,
 }
 
 /// A box's uniform (`header.wgsl`, `Level`).
@@ -301,6 +331,7 @@ impl<'t> Gpu<'t> {
             averaged: 0,
             samples,
             batch: Batch::new(1, MOST_STEPS, BATCH),
+            warm: None,
             gpu,
         })
     }
@@ -328,13 +359,32 @@ impl<'t> Gpu<'t> {
         {
             self.dispatch(pass, &enter[parity]);
         }
+        let warm = self.warm.as_ref();
+        if index == 0
+            && let Some(edges) = warm.and_then(|warm| warm.edges.as_ref())
+        {
+            self.dispatch(pass, &edges[parity]);
+        }
+        let heat = warm.map(|warm| &warm.blocks[index]);
         if let (Some(explode), Some(coalesce)) = (&block.explode, &block.coalesce) {
             self.dispatch(pass, &explode[parity]);
+            if let Some(explode) = heat.and_then(|heat| heat.explode.as_ref()) {
+                self.dispatch(pass, &explode[parity]);
+            }
             self.advance(pass, index + 1, false, false, average);
             self.advance(pass, index + 1, true, last, average);
             self.dispatch(pass, &coalesce[parity]);
         }
-        self.dispatch(pass, &block.step[parity][usize::from(last && average)]);
+        let averaged = usize::from(last && average);
+        if let Some(heat) = heat {
+            if let Some(seam) = &heat.seam {
+                self.dispatch(pass, &seam[parity]);
+            }
+            self.dispatch(pass, &heat.heat[parity][averaged]);
+            self.dispatch(pass, &heat.step[parity][averaged]);
+        } else {
+            self.dispatch(pass, &block.step[parity][averaged]);
+        }
         if last && let Some(force) = &block.force {
             self.dispatch(pass, &force[1 - parity]);
         }
@@ -532,18 +582,21 @@ impl Making<'_> {
                         self.over(beside.len()),
                     )
                 }));
+                around.ghosts = Some((ghosts_buffer, ghosts.len()));
             }
-            let [[even, _], [odd, _]] = uniforms;
             blocks.push(Block {
                 f,
                 kinds,
+                walls,
+                back,
                 sums,
+                ghosts: None,
                 step,
                 force,
                 explode: None,
                 coalesce: None,
                 total,
-                uniforms: [even, odd],
+                uniforms,
             });
         }
         let enter = if tank.bounds.is_empty() {
@@ -555,7 +608,7 @@ impl Making<'_> {
             Some([0, 1].map(|odd: usize| {
                 self.step(
                     Kernel::Enter,
-                    &[&outermost.uniforms[odd], &outermost.f, &bounds],
+                    &[&outermost.uniforms[odd][0], &outermost.f, &bounds],
                     self.over(words.len()),
                 )
             }))
@@ -595,6 +648,9 @@ impl Backend for Gpu<'_> {
             for block in &self.blocks {
                 encoder.clear_buffer(&block.sums, 0, None);
             }
+            for block in self.warm.iter().flat_map(|warm| &warm.blocks) {
+                encoder.clear_buffer(&block.sums, 0, None);
+            }
         })?)
     }
 
@@ -607,7 +663,7 @@ impl Backend for Gpu<'_> {
         let parity = usize::from(level == 0 && self.odd);
         let gather = make.step(
             Kernel::Gather,
-            &[&block.uniforms[parity], &block.f, &block.kinds, &flow],
+            &[&block.uniforms[parity][0], &block.f, &block.kinds, &flow],
             over_cells(&self.tank.levels[level]),
         );
         self.read_cells(level, &flow, Some(&gather), 1.0)

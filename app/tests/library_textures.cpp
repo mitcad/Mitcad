@@ -62,9 +62,13 @@ void waitFor(const std::function<bool()>& done, int ms = 10000) {
   }
 }
 
-// Lets queued calls run, for checks that nothing happened.
+// Lets queued calls run, for checks that nothing happened. A request goes
+// through two of them (the use, then the source's answer); no timer runs
+// here.
 void settle() {
-  waitFor([] { return false; }, 200);
+  for (int round = 0; round < 5; ++round) {
+    QCoreApplication::processEvents();
+  }
 }
 
 QByteArray jpeg(const QColor& color) {

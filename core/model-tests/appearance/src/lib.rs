@@ -64,3 +64,14 @@ mod keep_appearances_tools_5763_tests;
 mod keep_appearances_joins_5765_tests;
 // A material's look is used only while a body shows it (mitcad#6411).
 mod material_looks_6411_tests;
+// A deleted feature's own parameter that only its own bindings use goes
+// with it (mitcad#6713).
+mod own_binding_params_6713_tests;
+// Paste New of a component made from bodies keeps its default material,
+// that one's appearance and its color (mitcad#6740).
+mod pasted_component_material_6740_tests;
+// Copied components' properties and the parameters they refer to
+// (mitcad#6735).
+mod copied_properties_6735_tests;
+// The material new designs start with (mitcad#6570).
+mod start_material_6570_tests;

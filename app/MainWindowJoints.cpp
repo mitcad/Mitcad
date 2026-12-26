@@ -13,13 +13,15 @@
 //     for the session (`pose_occurrence`: no undo step, no timeline
 //     feature; it turns the Assembly Pose on). Its Assembly Pose off, it
 //     drags so in idle mode all the same (mitcad#5166), unless an
-//     occurrence above it drags by its joints; Esc during any component's
-//     drag puts it back. A joined component whose Assembly Pose is off
-//     shows where it is built and does not drag. With several components
-//     selected (Browser rows, picks in the view), a drag on a body of one
-//     of them poses all of them by the same translation (mitcad#5418,
-//     selectionDragAnswer); a selection with one that would not be posed
-//     so drags nothing and says which and why.
+//     occurrence above it drags by its joints; a component inside the
+//     active one is posed on its own, not with the active one
+//     (mitcad#6692); Esc during any component's drag puts it back. A
+//     joined component whose Assembly Pose is off shows where it is built
+//     and does not drag. With several components selected (Browser rows,
+//     picks in the view), a drag on a body of one of them poses all of
+//     them by the same translation (mitcad#5418, selectionDragAnswer); a
+//     selection with one that would not be posed so drags nothing and says
+//     which and why.
 //   - Animate Joint: a joint's free motion shown back and forth through its
 //     range until Esc, Animate Joint again, another command, a change of
 //     the timeline's selection or an edit (mitcad#1790; once for an
@@ -266,6 +268,19 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
   QString refusal;
   bool unjoined = false; // the innermost reason: no joints of its own
   QString freeIn;        // the flexible occurrence the innermost one is free in
+  // The active component's place on the path, when the body is in a
+  // component inside it (mitcad#6692): a drag poses what is inside the
+  // active component, never that one or what holds it, so that the
+  // components inserted into a new design's Component1 drag one by one.
+  // 0: not inside it (the root is active, another component is, or the
+  // body is the active component's own).
+  int activeDepth = 0;
+  for (int depth = 1; depth < static_cast<int>(uids.size()); ++depth) {
+    const DocumentSnapshot::Occurrence* occurrence = occurrences.value(uids.at(depth - 1));
+    if (occurrence != nullptr && occurrence->component == m_snapshot.activeComponent) {
+      activeDepth = depth;
+    }
+  }
   // The outermost occurrence no joint holds that a drag poses although its
   // Assembly Pose is off (mitcad#5166): taken when no occurrence of the
   // path drags otherwise; 0: none.
@@ -308,6 +323,12 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
       // Its Assembly Pose on (mitcad#3494): it drags freely, posed for the
       // session, with no timeline feature.
       if (self != nullptr && self->assemblyPoseOn && !self->joined) {
+        if (depth <= activeDepth) {
+          // The active component, or one that holds it, posed before
+          // (mitcad#6692): what is inside it drags on its own, or says why
+          // it does not.
+          break;
+        }
         answer.start = OccurrenceDragStart::Drag;
         answer.path = uids.mid(0, depth).join(QLatin1Char('/'));
         answer.text = tr("Drag to pose %1 (Assembly Pose: no timeline feature)").arg(name);
@@ -317,11 +338,12 @@ MainWindow::DragAnswer MainWindow::dragAnswer(const SelectionItem& item) const {
       // Its Assembly Pose off (mitcad#5166): it drags all the same, posed
       // for the session, unless an occurrence above it drags by its
       // joints; the outermost such one, so that a subassembly no joint
-      // holds moves as a whole. Not under a reason found further in, nor
+      // holds moves as a whole; inside the active component, the outermost
+      // one in it (mitcad#6692). Not under a reason found further in, nor
       // inside a flexible occurrence, nor from a body of a component with
       // several bodies.
-      if (self != nullptr && !self->joined && refusal.isEmpty() && freeIn.isEmpty() && !multiBody &&
-          !inFlexibleChain(depth)) {
+      if (depth > activeDepth && self != nullptr && !self->joined && refusal.isEmpty() && freeIn.isEmpty() &&
+          !multiBody && !inFlexibleChain(depth)) {
         poseDepth = depth;
       }
       // No joints of its own in the parent component; an occurrence above

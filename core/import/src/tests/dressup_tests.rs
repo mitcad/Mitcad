@@ -10,7 +10,7 @@ fn edges_the_decoder_found_by_their_names_come_first() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -27,9 +27,9 @@ fn edges_the_decoder_found_by_their_names_come_first() {
         let fillet = json!({"index": 2, "name": "Fillet1", "objectType": "FilletFeature",
                             "detail": {"edgeSets": [set]}});
         items.push(fillet);
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         import_design(
             &mut doc,
@@ -94,7 +94,7 @@ fn edges_the_file_no_longer_has_are_left_out() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -118,9 +118,9 @@ fn edges_the_file_no_longer_has_are_left_out() {
             json!({"index": 2, "name": "Fillet1", "objectType": "FilletFeature",
                           "detail": {"edgeSets": [set]}}),
         );
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         import_design(
             &mut doc,
@@ -170,7 +170,7 @@ fn a_chamfer_of_a_faces_edges_is_read() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -194,9 +194,9 @@ fn a_chamfer_of_a_faces_edges_is_read() {
                        "edgeSets": [{"edges": [edge], "isTangentChain": true,
                                      "distance": param("d5", "2 mm", 0.2, "mm")}]}}),
         );
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -231,7 +231,7 @@ fn fillet_and_chamfer_options_come_in_as_their_definitions() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -277,9 +277,9 @@ fn fillet_and_chamfer_options_come_in_as_their_definitions() {
                "detail": {"edgeSets": [{"edges": [edge], "distance": radius}],
                           "cornerType": "MiterCornerType"}}),
     ] {
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let mut items = block_items.clone();
         items.push(item);
@@ -368,7 +368,7 @@ fn a_distance_and_angle_chamfers_face_comes_from_the_history() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut block = Document::new(TestKernel::default());
+    let mut block = Document::new(replay_kernel());
     import_design(
         &mut block,
         &timeline_dump(block_items.clone()),
@@ -388,9 +388,9 @@ fn a_distance_and_angle_chamfers_face_comes_from_the_history() {
     );
     let full = timeline_dump(items);
     let import = |geometry: &mut dyn StoredGeometry<MockShape>| {
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(&mut doc, &full, geometry, &Options::default());
         let uid = report.items[2].features[0].clone();
@@ -440,7 +440,7 @@ fn a_chamfer_without_its_tangent_chain_comes_in_or_falls_back() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut block = Document::new(TestKernel::default());
+    let mut block = Document::new(replay_kernel());
     import_design(
         &mut block,
         &timeline_dump(block_items.clone()),
@@ -465,9 +465,9 @@ fn a_chamfer_without_its_tangent_chain_comes_in_or_falls_back() {
     };
     let two = dump(param("d5", "2 mm", 0.2, "mm"));
     let import = |full: &Dump, geometry: &mut dyn StoredGeometry<MockShape>| {
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(&mut doc, full, geometry, &Options::default());
         (doc, report)
@@ -532,7 +532,7 @@ fn replace_face_history() -> (Vec<Value>, TestGeometry, String) {
                "detail": {"targetFaces": [{"kind": "construction_plane", "name": "XY", "origin": "XY"}],
                           "isTangentChain": true}}),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -562,7 +562,7 @@ fn replace_face_history() -> (Vec<Value>, TestGeometry, String) {
 #[test]
 fn replace_faces_come_in_with_the_faces_the_history_lost() {
     let (items, mut geometry, top) = replace_face_history();
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items.clone()),
@@ -587,7 +587,7 @@ fn replace_faces_come_in_with_the_faces_the_history_lost() {
     assert_eq!(def["tangent_chain"], false);
 
     // Without a history the faces are not known: the file's bodies instead.
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -621,9 +621,9 @@ fn replace_faces_the_file_names_come_in_read() {
         items[2]["detail"]["sourceFaces"] = json!([{"kind": "face", "objectType": "BRepFace",
             "geometry": {"type": "Plane"}, "point_on_face": point.map(|x| x / 10.0),
             "_f3d": {"recipe": "face"}}]);
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             face_listing: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -682,7 +682,7 @@ fn replace_faces_the_file_names_come_in_read() {
 #[test]
 fn replace_faces_with_the_files_tangent_chain_carry_it() {
     let (items, geometry, top) = replace_face_history();
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -705,9 +705,9 @@ fn replace_faces_with_the_files_tangent_chain_carry_it() {
     items[2]["detail"]["sourceFaces"] = json!([{"kind": "face", "objectType": "BRepFace",
         "geometry": {"type": "Plane"}, "point_on_face": point.map(|x| x / 10.0),
         "_f3d": {"recipe": "face"}}]);
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(
         &mut doc,
@@ -750,11 +750,11 @@ fn a_fillet_with_edge_references_the_file_lost_says_so() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items.clone()),
@@ -794,9 +794,9 @@ fn a_fillet_with_edge_references_the_file_lost_says_so() {
             items: HashMap::from([(1, 1), (2, 2)]),
             ..TestGeometry::default()
         };
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         import_design(
             &mut doc,
@@ -891,7 +891,7 @@ fn a_shell_removes_the_faces_the_history_lost() {
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
         shell,
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -915,7 +915,7 @@ fn a_shell_removes_the_faces_the_history_lost() {
         items: HashMap::from([(1, 1), (2, 2)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items.clone()),
@@ -936,7 +936,7 @@ fn a_shell_removes_the_faces_the_history_lost() {
     assert_eq!(def["faces"], json!([top]));
 
     // Without a history the faces are not known.
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -951,9 +951,9 @@ fn a_shell_removes_the_faces_the_history_lost() {
 /// negative; profiles moved across the face are not translated.
 #[test]
 fn an_emboss_comes_in_on_its_face() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1040,9 +1040,9 @@ fn an_emboss_comes_in_on_its_face() {
 
 #[test]
 fn moved_faces_come_in_as_a_move_face() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1136,9 +1136,9 @@ fn moved_faces_come_in_as_a_move_face() {
 /// guess after it, and a zero angle is not translated.
 #[test]
 fn drafts_come_in_about_their_neutral_plane() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1257,9 +1257,9 @@ fn drafts_come_in_about_their_neutral_plane() {
 /// leaves the inputs not fully accounted for.
 #[test]
 fn a_one_face_offset_comes_in_with_its_inputs_read() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1345,10 +1345,10 @@ fn a_one_face_offset_comes_in_with_its_inputs_read() {
 /// one for one are not translated.
 #[test]
 fn drafts_about_fixed_edges_come_in_with_each_face_s_edge() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1463,10 +1463,10 @@ fn drafts_about_fixed_edges_come_in_with_each_face_s_edge() {
 /// comes in with its second angle on the other side (mitcad#4819).
 #[test]
 fn parting_line_drafts_come_in_with_the_edges_at_the_parting_tool() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1607,9 +1607,9 @@ fn parting_line_drafts_come_in_with_the_edges_at_the_parting_tool() {
 /// the removed faces to the history (mitcad#6194).
 #[test]
 fn a_shell_removes_the_face_the_file_names() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -1630,7 +1630,20 @@ fn a_shell_removes_the_face_the_file_names() {
         .cloned()
         .expect("a top face");
     let on_top = face_point(&top).map(|x| x / 10.0);
-    let run = |point: [f64; 3]| {
+    // The file's history: nothing, the block, the block hollowed out with
+    // its top removed.
+    let block = shapes(&reference);
+    add(
+        &mut reference,
+        json!({"type": "shell", "body": "F2.b0", "faces": [top.to_string()], "inside": 1,
+               "tangent_chain": false}),
+    );
+    let mut history = TestGeometry {
+        states: vec![Vec::new(), block, shapes(&reference)],
+        items: HashMap::from([(1, 1), (2, 2)]),
+        ..TestGeometry::default()
+    };
+    let run = |point: [f64; 3], geometry: &mut dyn StoredGeometry<MockShape>| {
         let mut items = base.clone();
         items.push(
             json!({"index": 2, "name": "Shell1", "objectType": "ShellFeature",
@@ -1648,27 +1661,35 @@ fn a_shell_removes_the_face_the_file_names() {
         let report = import_design(
             &mut doc,
             &timeline_dump(items),
-            &mut NoGeometry,
+            geometry,
             &Options::default(),
         );
-        (doc, report)
+        // The faces the shell removed.
+        let faces = report.items[2].features.first().map(|uid| {
+            let value: Value = serde_json::from_str(
+                &doc.query(&json!({"query": "feature", "uid": uid}).to_string())
+                    .unwrap(),
+            )
+            .unwrap();
+            value["def"]["faces"].clone()
+        });
+        (report, faces)
     };
-    let (doc, report) = run(on_top);
+    let (report, faces) = run(on_top, &mut NoGeometry);
     let shell = &report.items[2];
     assert_eq!(shell.outcome, Outcome::Parametric, "{}", report.text());
     assert_eq!(shell.input_provenance, Some(InputProvenance::Read));
-    let value: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature", "uid": shell.features[0]}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(value["def"]["faces"], json!([top.to_string()]));
+    assert_eq!(faces, Some(json!([top.to_string()])));
 
-    let (_, report) = run([500.0, 500.0, 500.0]);
-    assert_ne!(
-        report.items[2].outcome,
-        Outcome::Parametric,
+    // A face not on the body: the face the next state lost.
+    let (report, faces) = run([500.0, 500.0, 500.0], &mut history);
+    let shell = &report.items[2];
+    assert_eq!(shell.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(
+        shell.input_provenance,
+        Some(InputProvenance::Inferred),
         "{}",
         report.text()
     );
+    assert_eq!(faces, Some(json!([top.to_string()])));
 }

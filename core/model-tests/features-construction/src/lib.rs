@@ -5,10 +5,9 @@
 //!
 //! Split from `features-solid` so that cargo compiles the two in parallel
 //! (mitcad#2867, core/model-tests/README.md). The construction tests'
-//! kernel (`GeoKernel`, the mock plus the geometry of extruded rectangles)
-//! is shared by the Coordinate System tests and compiles the api for a
-//! kernel of its own, so the two stay here together and apart from the
-//! other crates.
+//! kernel (`prism_kernel`, the mock kernel with the geometry of extruded
+//! rectangles) is shared by the Coordinate System and move tests, so they
+//! stay here together.
 #![cfg(test)]
 
 // The api's commands for the mock kernel come compiled from the support
@@ -43,3 +42,10 @@ mod free_pivot_4926_tests;
 // Tube: a cylinder less a coaxial cylinder beside the other primitives
 // (mitcad#5761).
 mod tube_5761_tests;
+// Wing: a solid panel from a root and a tip airfoil (mitcad#6185).
+mod wing_6185_tests;
+// A wing with an airfoil file's section at an end (mitcad#6186).
+mod wing_file_6186_tests;
+// A wing whose ends are of other NACA families than the four-digit one, each
+// its own or following the root's values (mitcad#6187).
+mod wing_family_6187_tests;

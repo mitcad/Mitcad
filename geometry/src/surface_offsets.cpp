@@ -2397,7 +2397,9 @@ ShapePtr offset_surface(const std::string& feature, const Shape& body, const std
       BRepOffset_MakeOffset maker;
       maker.Initialize(shell, d, kTolerance, BRepOffset_Skin, false, false, GeomAbs_Intersection, false);
       detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
-      if (!maker.IsDone()) {
+      // An offset with faces left untrimmed is not done (mitcad#6514), but
+      // tells the side and the face the distance closes; refused below.
+      if (!detail::offset_readable(maker)) {
         // A C0 face is refused before any offset (mitcad#5969): its
         // crease is the cause, not its curvature.
         if (maker.Error() == BRepOffset_C0Geometry) {
@@ -2451,6 +2453,11 @@ ShapePtr offset_surface(const std::string& feature, const Shape& body, const std
           refuse_closed_face(body, closed, distance);
         }
         require_bounded(body, picked, kept, maker.Shape(), distance, tolerance);
+        if (!maker.IsDone()) {
+          const std::string said = "offset surface: the offset is left untrimmed: the offsets of the faces do not "
+                                   "meet at this distance";
+          throw std::runtime_error(placed_error(said, said));
+        }
         namer.finish();
         return namer.shape();
       }

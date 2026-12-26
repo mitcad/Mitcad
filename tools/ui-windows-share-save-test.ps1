@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp app/report core/model/src/file core/ffi/src/lib.rs
+# check-all sources: app/MainWindow.cpp app/report core/model/src/file core/model-leaves/src/file core/ffi/src/lib.rs
 # check-all sources: tools/ui-scripts/share-save.mitcad-ui tools/cli
 # Save and Save As on a network share (mitcad#4218) in the build VM, by the
 # driver script tools/ui-scripts/share-save.mitcad-ui. The design is in a

@@ -86,12 +86,12 @@ const QString kCurve = QStringLiteral("curve");
     QT_TRANSLATE_NOOP("Choice", "Bending"),
     QT_TRANSLATE_NOOP("Choice", "Pull and Push"),
     QT_TRANSLATE_NOOP("Choice", "Twisting"),
-    QT_TRANSLATE_NOOP("Choice", "50 %"),
-    QT_TRANSLATE_NOOP("Choice", "90 %"),
-    QT_TRANSLATE_NOOP("Choice", "95 %"),
-    QT_TRANSLATE_NOOP("Choice", "99 %"),
-    QT_TRANSLATE_NOOP("Choice", "99.9 %"),
-    QT_TRANSLATE_NOOP("Choice", "99.99 %"),
+    QT_TRANSLATE_NOOP("Choice", "50\u00a0%"),
+    QT_TRANSLATE_NOOP("Choice", "90\u00a0%"),
+    QT_TRANSLATE_NOOP("Choice", "95\u00a0%"),
+    QT_TRANSLATE_NOOP("Choice", "99\u00a0%"),
+    QT_TRANSLATE_NOOP("Choice", "99.9\u00a0%"),
+    QT_TRANSLATE_NOOP("Choice", "99.99\u00a0%"),
     // What the view shows.
     QT_TRANSLATE_NOOP("Choice", "Life"),
     QT_TRANSLATE_NOOP("Choice", "Damage"),
@@ -254,6 +254,7 @@ QString MainWindow::showFatigueResults(const QString& study, const QJsonObject& 
   mesh.showMarkers = true;
   mesh.rigid = true;
   mesh.title = quantityName(quantity);
+  mesh.colorScale = simulate::colorScaleOf(str(display, "colors")); // mitcad#6728
   simulate::showInUnits(mesh, simulate::unitsFor(lengthUnit()));
   m_simulationCurrent = mesh.current;
   setSimulationShown(mesh);
@@ -617,12 +618,12 @@ CommandDef MainWindow::fatigueSettingsCommand() {
                   QStringLiteral("axial"))
           .withTooltip(tr("What the loads mostly do to the part: one pulled all over cracks sooner than one bent")),
       choiceInput(QStringLiteral("reliability"), tr("Reliability"),
-                  {{QStringLiteral("50"), QStringLiteral("50 %")},
-                   {QStringLiteral("90"), QStringLiteral("90 %")},
-                   {QStringLiteral("95"), QStringLiteral("95 %")},
-                   {QStringLiteral("99"), QStringLiteral("99 %")},
-                   {QStringLiteral("99.9"), QStringLiteral("99.9 %")},
-                   {QStringLiteral("99.99"), QStringLiteral("99.99 %")}},
+                  {{QStringLiteral("50"), QStringLiteral("50\u00a0%")},
+                   {QStringLiteral("90"), QStringLiteral("90\u00a0%")},
+                   {QStringLiteral("95"), QStringLiteral("95\u00a0%")},
+                   {QStringLiteral("99"), QStringLiteral("99\u00a0%")},
+                   {QStringLiteral("99.9"), QStringLiteral("99.9\u00a0%")},
+                   {QStringLiteral("99.99"), QStringLiteral("99.99\u00a0%")}},
                   QStringLiteral("99"))
           .withTooltip(tr("How many parts of a hundred live at least as long")),
       valueInput(QStringLiteral("notch"), tr("Notch Factor"), ValueKind::Unitless, QStringLiteral("1"))
@@ -741,6 +742,7 @@ CommandDef MainWindow::fatigueResultsCommand() {
   def.inputs = {
       choiceInput(QStringLiteral("quantity"), tr("Quantity"), fatigueQuantities(), QStringLiteral("life"))
           .withTooltip(tr("What the bodies' colors show")),
+      simulationColorScaleInput(),
       noteInput(QStringLiteral("stale"),
                 [this](const CommandState&) {
                   InputNote note;
@@ -838,8 +840,10 @@ CommandDef MainWindow::fatigueResultsCommand() {
         flowQuery("simulation_results", study, {{QStringLiteral("cache"), simulationCacheFolder()}});
     state.setObject(QStringLiteral("results"), answer);
     if (opening) {
-      const QString last =
-          str(m_simulationDisplays.value(study).value(QStringLiteral("flow")).toObject(), "quantity");
+      const QJsonObject shown = m_simulationDisplays.value(study).value(QStringLiteral("flow")).toObject();
+      state.setChoice(QStringLiteral("colors"),
+                      simulate::colorScaleKey(simulate::colorScaleOf(str(shown, "colors"))));
+      const QString last = str(shown, "quantity");
       if (!last.isEmpty()) {
         state.setChoice(QStringLiteral("quantity"), last);
       }
@@ -865,7 +869,8 @@ CommandDef MainWindow::fatigueResultsCommand() {
     return Built::of(QJsonObject{
         {QStringLiteral("study"), simulationStudy()},
         {QStringLiteral("flow"),
-         QJsonObject{{QStringLiteral("quantity"), state.choice(QStringLiteral("quantity"))}}}});
+         QJsonObject{{QStringLiteral("quantity"), state.choice(QStringLiteral("quantity"))},
+                     {QStringLiteral("colors"), state.choice(QStringLiteral("colors"))}}}});
   };
   def.acceptPreview = [this](const QJsonObject& field) {
     if (field.isEmpty()) {

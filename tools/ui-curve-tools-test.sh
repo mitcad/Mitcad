@@ -3,7 +3,7 @@
 # check-all sources: app/commands app/browser app/framework/CommandSession.cpp
 # check-all sources: core/model/src/features/helix_curve.rs core/model/src/features/intersection_curve.rs
 # check-all sources: core/model/src/features/helix.rs geometry/src/intersection_curve.cpp
-# check-all sources: geometry/src/surface_sweeps.cpp geometry/src/path_sweep.cpp tools/cli core/model
+# check-all sources: geometry/src/surface_sweeps.cpp geometry/src/path_sweep.cpp tools/cli core/model core/model-commands core/model-leaves core/model-cam
 # The curve tools (mitcad#1777) through the real UI, each made through its
 # panel:
 #   - Helix Curve on Cylinder1's side face (20 mm diameter, 20 high about

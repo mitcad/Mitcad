@@ -215,7 +215,7 @@ key Down
 key Return
 wait-log '^Ribbon workspace chosen: DRAWING$'
 wait-log '^Workspace DRAWING: opened D1$'
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-log '^Drawing docks hidden: commandDock, projectsDock$'
 wait-idle
 expect-dock browserDock shown

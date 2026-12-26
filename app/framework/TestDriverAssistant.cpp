@@ -933,7 +933,7 @@ void TestDriver::testAssistantSetup(const QString& mode) {
         [connected](const QStringList& ids) {
           connected->removeIf([&ids](const mcp::ConnectedAgent& agent) { return ids.contains(agent.id); });
         },
-        work, {}};
+        work, {}, {}};
     std::unique_ptr<mcp::ConnectAssistantDialog> own(new mcp::ConnectAssistantDialog(std::move(host)));
     auto* ownSetup = own->findChild<QPushButton*>(QStringLiteral("assistantSetup"));
     auto* ownStatus = own->findChild<QLabel*>(QStringLiteral("assistantConnectionState"));
@@ -952,6 +952,22 @@ void TestDriver::testAssistantSetup(const QString& mode) {
         actionOf(ownSetup) == QStringLiteral("disconnect")) {
       fail(m_line, QStringLiteral("Other's Disconnect did not end only its own client")); return;
     }
+    // Claude Code let go while idle (mitcad#6605): the line says that it
+    // connects again by itself, not how to reconnect it, and offers nothing.
+    mcp::ConnectAssistantDialog::Host idleHost{[] { return QList<mcp::ConnectedAgent>(); }, {}, work,
+        [] { return QStringList{QStringLiteral("claude-code")}; }, [] { return QStringList{QStringLiteral("claude-code")}; }};
+    std::unique_ptr<mcp::ConnectAssistantDialog> idle(new mcp::ConnectAssistantDialog(std::move(idleHost)));
+    auto* idleSetup = idle->findChild<QPushButton*>(QStringLiteral("assistantSetup"));
+    auto* idleStatus = idle->findChild<QLabel*>(QStringLiteral("assistantConnectionState"));
+    if (!idleSetup || !idleStatus) { fail(m_line, QStringLiteral("the dialog's setup controls missing")); return; }
+    chooseAssistant(idle.get(), mcp::AssistantClient::ClaudeCode);
+    if (stateOf(idleStatus) != QStringLiteral("released") || !actionOf(idleSetup).isEmpty() ||
+        idleStatus->text() != QStringLiteral("Claude Code is idle and connects again by itself when it uses MitCad")) {
+      fail(m_line, QStringLiteral("a Claude Code let go while idle was not said to connect by itself: ") +
+                       idleStatus->text());
+      return;
+    }
+    chooseAssistant(idle.get(), mcp::AssistantClient::Other); // the choice kept, as before
   } else {
     fail(m_line, QStringLiteral("unknown assistant setup test mode")); return;
   }

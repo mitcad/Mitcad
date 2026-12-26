@@ -111,6 +111,9 @@ struct ProjectPickerOptions {
   std::function<ProjectFolderMade(const QString& root, const QString& path)> makeFolder;
   // Design: several designs may be chosen (Insert Component, mitcad#5090).
   bool multiple = false;
+  // Place, without `root`: the project listed last, so that another one is
+  // selected at first (Move to Project, mitcad#6695); "" none.
+  QString lastRoot;
 };
 
 struct ProjectPickerResult {

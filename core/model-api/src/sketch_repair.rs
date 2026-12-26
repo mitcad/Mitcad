@@ -283,8 +283,12 @@ pub(super) fn clean_up<K: Kernel>(
     )
 }
 
-/// The sketch's definition.
-fn sketch_of<K: Kernel>(doc: &Document<K>, sketch: FeatureUid) -> Option<&SketchDef> {
+/// The sketch's definition; a drawing sketch's while a command edits it
+/// under its uid (mitcad#6318).
+pub(super) fn sketch_of<K: Kernel>(doc: &Document<K>, sketch: FeatureUid) -> Option<&SketchDef> {
+    if let Some(redirect) = doc.sketch_redirect().filter(|r| r.uid == sketch) {
+        return Some(&redirect.def);
+    }
     match doc.feature(sketch).map(|f| &f.def) {
         Some(FeatureDef::Sketch(def)) => Some(def),
         _ => None,
@@ -328,7 +332,10 @@ fn joined_json<K: Kernel>(doc: &Document<K>, sketch: FeatureUid, joined: &Joined
         "after": counts_json(&joined.after),
         "joined": joined.joined.iter().map(|j| json!({
             "point": point_name(j.kept),
-            "gone": point_name(j.gone),
+            // Both points stay where a Coincident holds them together
+            // (mitcad#6586).
+            "gone": j.held.is_none().then(|| point_name(j.gone)),
+            "held": j.held.map(|k| k.to_string()),
             "gap": j.gap,
             "at": j.at,
             "place": place(doc, sketch, j.at),

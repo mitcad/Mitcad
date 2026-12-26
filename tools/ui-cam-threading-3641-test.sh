@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCamTurning.cpp core/model/src/cam/threading.rs core/model/src/cam/mod.rs
-# check-all sources: core/model/src/document/cam/turning.rs core/model/src/document/cam.rs
-# check-all sources: core/model-api/src/threads.rs core/model-api/src/cam.rs tools/cli
+# check-all sources: app/cam/MainWindowCamTurning.cpp core/model-cam/src/cam/threading.rs core/model/src/cam/mod.rs
+# check-all sources: core/model-cam/src/document/cam/turning.rs core/model-cam/src/document/cam.rs
+# check-all sources: core/model/src/document/threads.rs core/model-api/src/threads.rs core/model-api/src/cam.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-threading-3641.mitcad-ui tools/ui-scripts/cam-threading-3641.json
 # Insert Tip Radius on Turn Threading (mitcad#3641, GitHub
 # mitcad/Mitcad#1253, app/COMMANDS.md "Turn Threading from the thread table

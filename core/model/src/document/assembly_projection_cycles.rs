@@ -46,20 +46,22 @@ const MAX_DEPTH: usize = 32;
 /// The holder's side of a design edited in place (mitcad#3557), kept while
 /// the mode lasts, for the check at Link to Assembly that the picked
 /// geometry is not made from the design through other designs.
-pub(crate) struct HolderDesign {
+#[doc(hidden)]
+pub struct HolderDesign {
     /// The holder's definition when the mode began.
-    pub(crate) state: DocState,
+    pub state: DocState,
     /// The holder's folder.
-    pub(crate) base: Option<PathBuf>,
+    pub base: Option<PathBuf>,
     /// The file of the design edited in place, as the holder follows its
     /// link.
-    pub(crate) design: Option<PathBuf>,
+    pub design: Option<PathBuf>,
 }
 
 impl HolderDesign {
     /// Whether the geometry of the body at `path` in the holder is made
     /// from the design edited in place.
-    pub(crate) fn made_from_design(&self, path: &[OccurrenceUid]) -> bool {
+    #[doc(hidden)]
+    pub fn made_from_design(&self, path: &[OccurrenceUid]) -> bool {
         let Some(design) = self.design.as_deref() else {
             return false;
         };
@@ -75,7 +77,8 @@ impl HolderDesign {
 
 /// The designs a check has read, by their files (None: not readable).
 #[derive(Default)]
-pub(crate) struct Designs {
+#[doc(hidden)]
+pub struct Designs {
     read: BTreeMap<PathBuf, Option<Arc<DocState>>>,
 }
 
@@ -109,7 +112,8 @@ enum Made {
 /// Whether the geometry of the body at `path` in `holder` (an assembly in
 /// memory whose folder is `base`) is made from the design in the file
 /// `design` (see the module documentation).
-pub(crate) fn made_from(
+#[doc(hidden)]
+pub fn made_from(
     designs: &mut Designs,
     holder: &DocState,
     base: Option<&Path>,

@@ -7,6 +7,7 @@
 //! cube with a face on foreign geometry, and an assembly of two instances
 //! of one named cube.
 
+use crate::convert::Attribute;
 use crate::read::Value;
 use crate::schema::node;
 use crate::write::{Writer, base_node};
@@ -146,6 +147,91 @@ struct Extras<'a> {
     /// The first face's surface foreign geometry, which the converter does
     /// not read.
     foreign_face: bool,
+    /// The body's attributes, and those of its second face (+x)
+    /// (mitcad#6766).
+    body_attributes: &'a [Attribute],
+    face_attributes: &'a [Attribute],
+}
+
+/// The nodes of a list of attributes (mitcad#6766): each one's attribute,
+/// definition, name and values, chained in their order.
+struct AttributeIds(Vec<[u32; 6]>);
+
+impl AttributeIds {
+    fn new(ids: &mut Ids, attributes: &[Attribute]) -> AttributeIds {
+        AttributeIds(
+            attributes
+                .iter()
+                .map(|_| std::array::from_fn(|_| ids.next()))
+                .collect(),
+        )
+    }
+
+    /// The first attribute's node, `after` when there is none.
+    fn first(&self, after: u32) -> u32 {
+        self.0.first().map_or(after, |a| a[0])
+    }
+
+    /// Writes the attributes of `owner`, `after` the node after the last.
+    fn write(&self, w: &mut Writer, owner: u32, attributes: &[Attribute], after: u32) {
+        for (i, (a, ids)) in attributes.iter().zip(&self.0).enumerate() {
+            let [attribute, definition, identifier, ints, reals, text] = *ids;
+            let next = self.0.get(i + 1).map_or(after, |n| n[0]);
+            let held = |held: bool, id: u32| if held { id } else { 0 };
+            w.node(base_node(
+                node::ATTRIBUTE,
+                attribute,
+                &[
+                    ("definition", p(definition)),
+                    ("owner", p(owner)),
+                    ("next", p(next)),
+                    (
+                        "fields",
+                        Value::Ptrs(vec![
+                            held(!a.ints.is_empty(), ints),
+                            held(!a.reals.is_empty(), reals),
+                            held(!a.text.is_empty(), text),
+                        ]),
+                    ),
+                ],
+            ));
+            w.node(base_node(
+                node::ATTRIB_DEF,
+                definition,
+                &[
+                    ("identifier", p(identifier)),
+                    ("type_id", Value::Int(9100)),
+                    ("fields", Value::Ints(vec![1, 2, 3])),
+                ],
+            ));
+            w.node(base_node(
+                node::ATT_DEF_ID,
+                identifier,
+                &[("string", Value::Text(a.name.clone()))],
+            ));
+            if !a.ints.is_empty() {
+                w.node(base_node(
+                    node::INT_VALUES,
+                    ints,
+                    &[("values", Value::Ints(a.ints.clone()))],
+                ));
+            }
+            if !a.reals.is_empty() {
+                w.node(base_node(
+                    node::REAL_VALUES,
+                    reals,
+                    &[("values", Value::Reals(a.reals.clone()))],
+                ));
+            }
+            if !a.text.is_empty() {
+                w.node(base_node(
+                    node::CHAR_VALUES,
+                    text,
+                    &[("values", Value::Text(a.text.clone()))],
+                ));
+            }
+        }
+    }
 }
 
 /// The cube's nodes, their indices from `ids` on; the body's index.
@@ -193,8 +279,11 @@ fn cube_nodes(w: &mut Writer, ids: &mut Ids, size: f64, partition: bool, extras:
     let face_id = [ids.next(), ids.next(), ids.next(), ids.next()];
     let later_id = [ids.next(), ids.next()];
     let name_ids = extras.name.map(|_| NameIds::new(ids));
+    let body_attributes = AttributeIds::new(ids, extras.body_attributes);
+    let face_attributes = AttributeIds::new(ids, extras.face_attributes);
 
-    write_frame(w, &f, face_ids[0], name_ids.map_or(0, |n| n.attribute));
+    let name_first = name_ids.map_or(0, |n| n.attribute);
+    write_frame(w, &f, face_ids[0], body_attributes.first(name_first));
     for (i, (corners, normal)) in faces.iter().enumerate() {
         let x_axis = if normal[2].abs() > 0.5 {
             [1.0, 0.0, 0.0]
@@ -213,6 +302,8 @@ fn cube_nodes(w: &mut Writer, ids: &mut Ids, size: f64, partition: bool, extras:
         ];
         if i == 5 {
             fields.push(("attributes_groups", p(colour[0])));
+        } else if i == 1 {
+            fields.push(("attributes_groups", p(face_attributes.first(0))));
         }
         w.node(base_node(node::FACE, face_ids[i], &fields));
         w.node(base_node(
@@ -408,6 +499,8 @@ fn cube_nodes(w: &mut Writer, ids: &mut Ids, size: f64, partition: bool, extras:
     if let (Some(n), Some(name)) = (name_ids, extras.name) {
         n.write(w, f.body, name);
     }
+    body_attributes.write(w, f.body, extras.body_attributes, name_first);
+    face_attributes.write(w, face_ids[1], extras.face_attributes, 0);
     f.body
 }
 
@@ -472,6 +565,15 @@ pub fn cube_file(size: f64, text: bool) -> Vec<u8> {
     } else {
         Writer::part(true)
     };
+    cube_nodes(&mut w, &mut Ids(0), size, false, Extras::default());
+    w.finish_file()
+}
+
+/// [`version_13_cube`] as an XT file in the text form, whose header has no
+/// user field size (mitcad#6693): the block of `**`-lines gives it,
+/// `user_fields`, and so many follow each node of a type that has them.
+pub fn version_13_cube_file(size: f64, user_fields: u32) -> Vec<u8> {
+    let mut w = Writer::version_13_text_part(user_fields);
     cube_nodes(&mut w, &mut Ids(0), size, false, Extras::default());
     w.finish_file()
 }
@@ -730,4 +832,162 @@ fn cylinder_nodes(w: &mut Writer, ids: &mut Ids, radius: f64, height: f64, parti
     ));
     w.node(fin(fin_top, top_loop, fin_side_top, top_edge, b'+'));
     w.node(fin(fin_side_top, side_top_loop, fin_top, top_edge, b'-'));
+}
+
+/// The cube as an XT file in neutral binary (a partition or a part) whose
+/// body, and whose +x face, carry `body` and `face`: the attributes another
+/// format gives them (mitcad#6766).
+pub fn cube_with_attributes(
+    size: f64,
+    partition: bool,
+    body: &[Attribute],
+    face: &[Attribute],
+) -> Vec<u8> {
+    let mut w = if partition {
+        Writer::partition(true)
+    } else {
+        Writer::part(true)
+    };
+    let extras = Extras {
+        body_attributes: body,
+        face_attributes: face,
+        ..Extras::default()
+    };
+    cube_nodes(&mut w, &mut Ids(0), size, partition, extras);
+    w.finish_file()
+}
+
+/// A square of `size` metres on the xy plane from the origin, a surface
+/// body of one face, as an XT part file whose body carries `attributes`
+/// (mitcad#6766).
+pub fn square_with_attributes(size: f64, attributes: &[Attribute]) -> Vec<u8> {
+    let mut w = Writer::part(true);
+    let mut ids = Ids(0);
+    let [body, region, shell, face, face_loop, plane] = std::array::from_fn(|_| ids.next());
+    let edges: [u32; 4] = std::array::from_fn(|_| ids.next());
+    let lines: [u32; 4] = std::array::from_fn(|_| ids.next());
+    let vertices: [u32; 4] = std::array::from_fn(|_| ids.next());
+    let points: [u32; 4] = std::array::from_fn(|_| ids.next());
+    // Each edge's fin in the face's loop, and the one on no face.
+    let fins: [u32; 4] = std::array::from_fn(|_| ids.next());
+    let free: [u32; 4] = std::array::from_fn(|_| ids.next());
+    let attribute_ids = AttributeIds::new(&mut ids, attributes);
+    let corners = [
+        [0.0, 0.0, 0.0],
+        [size, 0.0, 0.0],
+        [size, size, 0.0],
+        [0.0, size, 0.0],
+    ];
+    w.node(base_node(
+        node::BODY,
+        body,
+        &[
+            ("body_type", Value::Int(3)),
+            ("region", p(region)),
+            ("attributes_groups", p(attribute_ids.first(0))),
+        ],
+    ));
+    w.node(base_node(
+        node::REGION,
+        region,
+        &[("body", p(body)), ("shell", p(shell)), ("type", c(b'V'))],
+    ));
+    w.node(base_node(
+        node::SHELL,
+        shell,
+        &[
+            ("body", p(body)),
+            ("region", p(region)),
+            ("face", p(face)),
+            ("front_face", p(face)),
+        ],
+    ));
+    w.node(base_node(
+        node::FACE,
+        face,
+        &[
+            ("loop", p(face_loop)),
+            ("shell", p(shell)),
+            ("front_shell", p(shell)),
+            ("surface", p(plane)),
+            ("sense", c(b'+')),
+        ],
+    ));
+    w.node(base_node(
+        node::LOOP,
+        face_loop,
+        &[("fin", p(fins[0])), ("face", p(face))],
+    ));
+    w.node(base_node(
+        node::PLANE,
+        plane,
+        &[
+            ("owner", p(face)),
+            ("sense", c(b'+')),
+            ("pvec", v([0.0; 3])),
+            ("normal", v([0.0, 0.0, 1.0])),
+            ("x_axis", v([1.0, 0.0, 0.0])),
+        ],
+    ));
+    for i in 0..4 {
+        let next = (i + 1) % 4;
+        w.node(base_node(
+            node::FIN,
+            fins[i],
+            &[
+                ("loop", p(face_loop)),
+                ("forward", p(fins[next])),
+                ("backward", p(fins[(i + 3) % 4])),
+                ("vertex", p(vertices[next])),
+                ("other", p(free[i])),
+                ("edge", p(edges[i])),
+                ("sense", c(b'+')),
+            ],
+        ));
+        w.node(base_node(
+            node::FIN,
+            free[i],
+            &[
+                ("vertex", p(vertices[i])),
+                ("other", p(fins[i])),
+                ("edge", p(edges[i])),
+                ("sense", c(b'-')),
+            ],
+        ));
+        w.node(base_node(
+            node::EDGE,
+            edges[i],
+            &[
+                ("fin", p(fins[i])),
+                ("curve", p(lines[i])),
+                ("owner", p(body)),
+            ],
+        ));
+        let (a, b) = (corners[i], corners[next]);
+        w.node(base_node(
+            node::LINE,
+            lines[i],
+            &[
+                ("owner", p(edges[i])),
+                ("sense", c(b'+')),
+                ("pvec", v(a)),
+                (
+                    "direction",
+                    v(std::array::from_fn(|k| (b[k] - a[k]) / size)),
+                ),
+            ],
+        ));
+        w.node(base_node(
+            node::VERTEX,
+            vertices[i],
+            &[("point", p(points[i])), ("owner", p(body))],
+        ));
+        w.node(base_node(
+            node::POINT,
+            points[i],
+            &[("owner", p(vertices[i])), ("pvec", v(a))],
+        ));
+    }
+    attribute_ids.write(&mut w, body, attributes, 0);
+    w.finish_file()
 }

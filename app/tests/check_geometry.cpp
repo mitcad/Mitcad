@@ -232,6 +232,7 @@ void rowsTests() {
     CHECK(several.values[2].name == QStringLiteral("Not listed"));
     CHECK(several.values[2].value == QStringLiteral("3 finding(s)"));
   }
+  CHECK(several.groups.size() == 3);
   if (several.groups.size() == 3) {
     CHECK(several.groups[2].values[0].value == QStringLiteral("Body1: 0.005 mm long"));
   }
@@ -283,7 +284,8 @@ void betweenTests() {
     CHECK(result.values[0].value == QStringLiteral("Surface body: 1 warning(s)"));
     CHECK(result.values[1].value == QStringLiteral("Surface body: 1 warning(s)"));
   }
-  CHECK(result.groups.size() == 1);
+  // The gap once, not once for each of its bodies.
+  CHECK(result.groups.size() == 1 && result.groups[0].values.size() == 1);
   if (result.groups.size() == 1 && result.groups[0].values.size() == 1) {
     const auto& row = result.groups[0].values[0];
     CHECK(row.name == QStringLiteral("Gap between bodies 1"));

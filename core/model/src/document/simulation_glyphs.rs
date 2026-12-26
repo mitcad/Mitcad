@@ -10,7 +10,7 @@ use mitcad_vec3 as v3;
 use super::{Document, ModelError};
 use crate::kernel::Kernel;
 use crate::simulation::glyphs::{Glyph, GlyphBody, study_glyphs};
-use crate::simulation::mesher;
+use crate::simulation::{SimulationStudy, mesher};
 use crate::topo::{FaceName, VertexName};
 
 /// The triangulation's largest distance from the surface, as a share of
@@ -25,16 +25,23 @@ impl<K: Kernel> Document<K> {
     /// as the design has them now; a body that is gone or cannot be
     /// triangulated has none.
     pub fn simulation_glyphs(&self, name: &str) -> Result<Vec<Glyph>, ModelError> {
+        Ok(self.simulation_glyphs_of(self.simulation_study(name)?))
+    }
+
+    /// The glyphs `study` would have in the design as it is now: one of the
+    /// document's, or a copy of one with a support or a load as a panel has
+    /// it before its OK (mitcad#6728).
+    pub fn simulation_glyphs_of(&self, study: &SimulationStudy) -> Vec<Glyph> {
         // Supports and loads given in a coordinate system drawn in the
         // design's axes (mitcad#5178).
-        let placed = self.simulation_study_in_design(self.simulation_study(name)?);
+        let placed = self.simulation_study_in_design(study);
         let mut placed = placed.into_owned();
         // The thrust of the propeller studies its loads name (mitcad#6074).
         self.with_known_propeller_loads(&mut placed);
         // The faces its loads' areas lie on (mitcad#6151); the check tells
         // of an area off them.
         self.fill_area_faces(&mut placed);
-        let study: &crate::simulation::SimulationStudy = &placed;
+        let study: &SimulationStudy = &placed;
         let vertices: Vec<&VertexName> = study
             .supports
             .iter()
@@ -73,7 +80,7 @@ impl<K: Kernel> Document<K> {
                 ));
             }
         }
-        Ok(glyphs)
+        glyphs
     }
 
     /// A placed body's surface for the glyphs; None when the kernel cannot

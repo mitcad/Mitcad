@@ -20,12 +20,14 @@ use fieldcraft_mesh::tet::{Order, QualityMesh, QualityOptions};
 use fieldcraft_model::{ElementKind, progress};
 use mitcad_vec3::{self as v3, Vec3};
 
+use crate::chords::{HollowSplits, Shortest};
+use crate::field::FieldSettings;
 use crate::reference::Reference;
-use crate::sizes::{LocalRegion, MeshSizes};
+use crate::sizes::{LocalRegion, MeshSizes, OWN_SMALLEST};
 use crate::stages;
 use crate::surface::{FaceSurface, SurfaceMesh, Triangulation};
 use crate::surface_sizing::{Onto, SizingSeconds, SurfaceSizing, sized_boundary};
-use crate::volume::{BoundaryTriangle, MeshControl, MeshError, VolumeMesh, VolumeMesher};
+use crate::volume::{BoundaryTriangle, MeshControl, MeshError, MeshStep, VolumeMesh, VolumeMesher};
 use crate::walls::Walls;
 
 /// The most tetrahedra one body's mesh may have.
@@ -363,8 +365,11 @@ pub(crate) fn prepare(surface: &SurfaceMesh, sizes: &MeshSizes) -> Result<Prepar
         &given,
         &canonical,
         &smooth,
-        global,
-        &options,
+        &FieldSettings {
+            global,
+            options: &options,
+            hollow: sizes.hollow_arc(),
+        },
         &tolerance,
         reference.is_some().then_some(&onto as Onto<'_>),
     )
@@ -881,8 +886,15 @@ pub(crate) fn mesh_observed(
         progress::stage(STAGE_SIZES, None, "");
         // One exact surface per face: kept for the step below.
         let exact = canonical.clone();
-        let mut mesh = crate::quality::quality_mesh(&boundary, &cdt, canonical, global, &options)
-            .map_err(|e| {
+        let mut mesh = crate::quality::quality_mesh(
+            &boundary,
+            &cdt,
+            canonical,
+            global,
+            &options,
+            sizes.hollow_arc(),
+        )
+        .map_err(|e| {
             observe(Step::Refused(&e));
             error(e)
         })?;
@@ -961,7 +973,13 @@ pub(crate) fn mesh_observed(
             &surfaces,
             reference.as_ref(),
             sizes.arc(),
-            crate::surface_sizing::COLLAPSE * smallest,
+            Shortest {
+                half: crate::surface_sizing::COLLAPSE * smallest,
+                hollow: sizes.hollow_arc().map(|arc| HollowSplits {
+                    arc: crate::surface_sizing::COLLAPSE * arc,
+                    half: crate::surface_sizing::COLLAPSE * OWN_SMALLEST * global,
+                }),
+            },
             control,
         )?;
         stages::mark("edges-across-bends");
@@ -977,6 +995,21 @@ pub(crate) const STAGE_SURFACE_SIZING: &str = "Surface sized to the field";
 pub(crate) const STAGE_CONSTRAINED: &str = "Constrained Delaunay";
 pub(crate) const STAGE_SIZES: &str = "Size field and coarsening";
 pub(crate) const STAGE_ELEMENTS: &str = "Elements";
+
+/// The step a stage's name stands for; the mesher starts without a name.
+pub(crate) fn step_of(stage: &str) -> Option<MeshStep> {
+    Some(match stage {
+        "" | STAGE_SURFACE => MeshStep::Surface,
+        STAGE_SURFACE_SIZING => MeshStep::SurfaceSizing,
+        STAGE_CONSTRAINED => MeshStep::Fill,
+        STAGE_SIZES => MeshStep::Sizing,
+        "Refinement round" => MeshStep::Refine,
+        "Improvement pass" => MeshStep::Improve,
+        "Snapping to the geometry" => MeshStep::Fit,
+        STAGE_ELEMENTS => MeshStep::Smooth,
+        _ => return None,
+    })
+}
 
 impl VolumeMesher for FieldCraftMesher {
     fn mesh(
@@ -1026,6 +1059,50 @@ mod tests {
             triangles,
             faces,
         }
+    }
+
+    /// One body's meshing says where it is all the way (mitcad#6747): read
+    /// on the mesher's own thread as it passes from stage to stage.
+    #[test]
+    fn a_meshing_tells_each_of_its_steps() {
+        let (low, high) = ([0.0; 3], [10.0; 3]);
+        let planes = [
+            (low, [0.0, 0.0, -1.0]),
+            (high, [0.0, 0.0, 1.0]),
+            (low, [0.0, -1.0, 0.0]),
+            (high, [0.0, 1.0, 0.0]),
+            (high, [1.0, 0.0, 0.0]),
+            (low, [-1.0, 0.0, 0.0]),
+        ];
+        let surface = SurfaceMesh {
+            triangulation: box_triangulation([10.0; 3]),
+            surfaces: planes
+                .map(|(point, normal)| FaceSurface::Plane { point, normal })
+                .to_vec(),
+            reference: None,
+            volume: Some(1000.0),
+        };
+        let sizes = MeshSizes {
+            max_size: Some(3.0),
+            ..MeshSizes::default()
+        };
+        let control = MeshControl::new();
+        assert_eq!(control.step(), Some((MeshStep::Surface, 0)));
+        let mut seen = Vec::new();
+        mesh_observed(&surface, &sizes, &control, &mut |_| {
+            seen.push(control.step().expect("a step of the mesher's").0);
+        })
+        .expect("meshes");
+        assert_eq!(
+            seen,
+            [MeshStep::SurfaceSizing, MeshStep::Fill, MeshStep::Fit]
+        );
+        let (step, round) = control.step().expect("a step");
+        assert_eq!(step, MeshStep::Smooth);
+        assert!(round >= 3, "the rounds are counted: {round}");
+        assert_eq!(step_of("Refinement round"), Some(MeshStep::Refine));
+        assert_eq!(step_of("Improvement pass"), Some(MeshStep::Improve));
+        assert_eq!(step_of("another stage"), None);
     }
 
     #[test]
@@ -1197,6 +1274,56 @@ mod tests {
         // 0.98 mm, below the size but above the 0.79 mm the bore's
         // curvature asks for already.
         assert!(chord_sizes(&tube(2.0, 5.0, 10.0, 48), 1.3, 0.01, ARC, 0.02).is_empty());
+    }
+
+    /// A bore of 2 mm radius on elements of 12 mm, 4 mm the smallest: three
+    /// elements per 90° ask for 1.05 mm there, where the smallest element
+    /// alone left three edges round it (mitcad#6764). A study that asks for
+    /// two per 90° itself, and the outside of the tube, keep the 4 mm, and
+    /// the mesher's own smallest element (0.24 mm) asks for nothing more.
+    #[test]
+    fn a_hole_smaller_than_the_smallest_element_keeps_its_arc() {
+        let surface = tube(2.0, 30.0, 20.0, 48);
+        let size = |sizes: &MeshSizes, p: Vec3| {
+            let prepared = prepare(&surface, sizes).expect("a sized surface");
+            let geometry = fieldcraft_mesh::tet::geometry::Tessellation::new(
+                &prepared.boundary,
+                prepared.canonical.clone(),
+            );
+            let settings = FieldSettings {
+                global: sizes.global(100.0),
+                options: &prepared.options,
+                hollow: sizes.hollow_arc(),
+            };
+            let field = crate::field::size_field(&prepared.boundary, &geometry, &settings);
+            fieldcraft_mesh::size::SizeField::size(&field, p)
+        };
+        let coarse = MeshSizes {
+            max_size: Some(12.0),
+            min_size: Some(4.0),
+            ..MeshSizes::default()
+        };
+        let (bore, rim) = ([2.0, 0.0, 10.0], [2.0, 0.0, 0.0]);
+        let asked = 2.0 * std::f64::consts::FRAC_PI_6;
+        for p in [bore, rim] {
+            let h = size(&coarse, p);
+            assert!((h - asked).abs() < 0.1, "{h} at {p:?}");
+            // A mesh finer by 0.7 is finer by 0.7 there as well.
+            let finer = size(&coarse.finer(0.7, 100.0), p);
+            assert!((finer - 0.7 * asked).abs() < 0.07, "{finer} at {p:?}");
+        }
+        let few = MeshSizes {
+            curvature: 2.0,
+            ..coarse.clone()
+        };
+        let h = size(&few, bore);
+        assert!(h >= 4.0 - 1e-9, "{h}");
+        let own = MeshSizes {
+            min_size: None,
+            ..coarse
+        };
+        let h = size(&own, bore);
+        assert!((h - 2.0 * ARC).abs() < 0.05, "{h}");
     }
 
     #[test]

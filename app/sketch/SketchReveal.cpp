@@ -297,6 +297,11 @@ QString SketchController::editCommandOf(const SelectionItem& item) const {
   if (kind == SelectKind::SketchCurve && m_model.equationOf(item.name) != nullptr) {
     return QStringLiteral("sketch.edit_equation_curve");
   }
+  // An airfoil opens with its values from any of its curves and points
+  // (mitcad#6184).
+  if (m_model.airfoilOf(item.name) != nullptr) {
+    return QStringLiteral("sketch.edit_airfoil");
+  }
   if (m_model.offsetOf(item.name) != nullptr) {
     return QStringLiteral("sketch.edit_offset");
   }

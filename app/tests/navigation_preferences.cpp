@@ -160,8 +160,9 @@ int navigationPreferencesTests() {
     CHECK(slider && reset);
     if (!slider || !reset) continue;
     CHECK(slider->value() == 100);
+    const int before = changes;
     slider->setValue(235);
-    CHECK(changes > 0);
+    CHECK(changes > before);
     reset->click();
     CHECK(slider->value() == 100);
   }
@@ -792,6 +793,65 @@ int navigationPreferencesTests() {
     auto* hint = hinted.findChild<QLabel*>(QStringLiteral("navigationSpaceMouseDriverDominantHint"));
     spaceMouseStatus().driverDominant = false;
     CHECK(hint && hint->text().contains(QStringLiteral("turn off Dominant")) && hint->wordWrap());
+  }
+  // The 3D Mouse tab's Action column (mitcad#6563): a list per axis with
+  // the view's six motions, each axis its own by default; a choice is a
+  // change at once, leaves On and Reverse alone, and holds through a save
+  // and a reload.
+  {
+    const QStringList motions{QStringLiteral("Pan left and right"),   QStringLiteral("Pan up and down"),
+                              QStringLiteral("Zoom (pull and push)"), QStringLiteral("Tilt forward and back"),
+                              QStringLiteral("Spin"),                 QStringLiteral("Roll sideways")};
+    const auto actionOf = [](const NavigationPreferences& page, int axis) {
+      return page.findChild<QComboBox*>(QStringLiteral("navigationSpaceMouseAction%1").arg(axis));
+    };
+    NavigationPreferences page(NavigationSettings(), schemes);
+    int pageChanges = 0;
+    page.changed = [&pageChanges] { ++pageChanges; };
+    bool heading = false;
+    const QList<QLabel*> labels = page.findChildren<QLabel*>();
+    for (const QLabel* label : labels) {
+      heading = heading || label->text() == QStringLiteral("Action");
+    }
+    CHECK(heading);
+    for (int axis = 0; axis < 6; ++axis) {
+      const QComboBox* action = actionOf(page, axis);
+      CHECK(action != nullptr);
+      if (action == nullptr) continue;
+      QStringList offered;
+      for (int row = 0; row < action->count(); ++row) offered << action->itemText(row);
+      CHECK(offered == motions && action->currentText() == motions.at(axis));
+      CHECK(action->accessibleName() == motions.at(axis) + QStringLiteral(" action"));
+      CHECK(!action->toolTip().isEmpty() && action->toolTip().size() <= 100);
+    }
+    CHECK(actionOf(page, 6) == nullptr && page.chosen().spaceMouse.actions == kSpaceMouseOwnMotions);
+    // The cap's roll set to pan.
+    if (QComboBox* roll = actionOf(page, 5)) roll->setCurrentIndex(roll->findText(motions.at(0)));
+    SpaceMouseActions expected = kSpaceMouseOwnMotions;
+    expected[5] = SpaceMouseMotion::PanX;
+    CHECK(pageChanges == 1 && page.chosen().spaceMouse.actions == expected);
+    CHECK(page.chosen().spaceMouse.axisOn == SpaceMouseSettings().axisOn &&
+          page.chosen().spaceMouse.reversed == SpaceMouseSettings().reversed);
+    QTemporaryDir actionFolder;
+    CHECK(actionFolder.isValid());
+    if (actionFolder.isValid()) {
+      const QString path = actionFolder.filePath(QStringLiteral("action.ini"));
+      {
+        QSettings store(path, QSettings::IniFormat);
+        saveNavigationDetails(store, page.chosen());
+      }
+      NavigationSettings restarted;
+      {
+        QSettings store(path, QSettings::IniFormat);
+        loadNavigationDetails(store, restarted);
+      }
+      NavigationPreferences reopenedPage(restarted, schemes);
+      CHECK(reopenedPage.chosen().spaceMouse.actions == expected);
+      for (int axis = 0; axis < 6; ++axis) {
+        const QComboBox* action = actionOf(reopenedPage, axis);
+        CHECK(action && action->currentText() == motions.at(axis == 5 ? 0 : axis));
+      }
+    }
   }
   return failures;
 }

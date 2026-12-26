@@ -42,23 +42,40 @@
 # across a notch in the rim, onto the 7 mm of edge below each: 1832.544 mm3
 # where the file's removes 1757.433. It ends at the ribs with port patch
 # 6282.
-# Open, as the check of 23.12.2026 shows them:
+# The seven open items of the check of 23.12.2026 and their causes. In the
+# check of 24.12.2026 (622 s, 2922 MiB) two of them are parametric, #19 and
+# #176; #36, #49, #51, #53 and #252 still fall back:
+# - #252 CutPasteBodies2 copied another piece of Split1 (249516 mm3) than the
+#   file's (277908 mm3): the replay keeps the split body's id on another piece
+#   than the file, and a body that a cut and paste moves was looked for by the
+#   index alone. Its record gives the file's piece. Open: `recorded_piece`,
+#   meant to take it, does not where the item itself is read, so the index's
+#   piece is copied still; the trace does not say which condition it misses.
+# - #176 Split2, by a sketch's line across a face's projected outline: the
+#   line was swept from outline to outline (z -605.0 to -575.2) and the body
+#   reaches farther (-606.0 to -574.9). The line itself is swept there
+#   (`resolve_split_tool`).
+# - #49 Revolve1 turns a ring about a line its outer circle (radius 19)
+#   touches. Since #47 comes in, the ring is the replay's own, its centre 7e-15
+#   mm farther from the line than the radius, and the kernel takes its side for
+#   a torus, whose outline crossed itself (port patch 6282-brepsweep). The
+#   ring is built now. Open: its join with the body is refused, as it leaves
+#   out part of the body, or widens the edges where the two meet.
+# - #51 Extrude15 and #53 Fillet5 were built on the body that stood in for
+#   #49: one new face of 346.55 mm2 0.0104 mm off, the tolerance being 0.01.
+#   Both were parametric with #49 on 8.12.2026.
+# - #19 R-Pattern1 (1077 copies) ran out of its item's time: the join looked
+#   for each of the 1071 bosses in the whole body anew, 14 s of a join's 16,
+#   and two definitions without the bosses' roundings were tried before the
+#   file's. One classifier is kept, and the state's faces (4269 more, four to
+#   a boss) put the definition with the roundings first.
 # - #36 Extrude9, a cut of 20 mm of two slivers between projected arcs and
 #   splines, 30.62 mm3: the profile is read exactly, four regions of 12.36
 #   and 0.80 mm2, two on either side; the boolean fails in the file's
 #   direction with every definition that has the second 0.80 mm2 region, c682
-#   and c683, and with none tried that has the first in its place.
-# - #176 Split2, by a sketch's line: "the splitting tool does not divide the
-#   body" (Split1 and Split5, by lines too, are parametric).
-# - #252 CutPasteBodies2: the body it names, a piece of Split1, is in the
-#   replay, and the import finds no move to try.
-# - #19 R-Pattern1 (1077 copies): out of its item's time, its first
-#   definition cut short after 20 s.
-# - #49 Revolve1: two of the three curves its profile names are no longer in
-#   its sketch; the joins of the region tried leave out part of the body.
-# - #51 Extrude15: the volume is the file's, one new face of 346.55 mm2 is
-#   0.0104 mm off, the tolerance being 0.01.
-# - #53 Fillet5 works on the stored body that stands in for #51.
+#   and c683, and with none tried that has the first in its place. Open: the
+#   kernel's builder fails (BOPAlgo_AlertBuilderFailed) after it found no
+#   curve on a face of 5 edges, 0.04 by 20 by 2.31 mm.
 # Two check runs before it did not get through: the first ended at item 80,
 # where an allocation of 22 MiB failed under its limit of 4 GiB (hence
 # `check memory:`), the second ran out of its time in the trace of one missed
@@ -68,6 +85,6 @@
 parametric: #0,#2,#4,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#82,#83,#84,#85,#86,#87,#88,#89,#90,#91,#92,#93,#94,#95,#96,#98,#100,#101,#102,#103,#106,#108,#110,#112,#113,#114,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#130,#131,#132,#133,#134,#135,#136,#137,#138,#139,#140,#141,#143,#144,#145,#146,#147,#148,#149,#150,#151,#152,#153,#154,#155,#156,#157,#158,#161,#163,#164,#165,#168,#170,#172,#174,#175,#176,#177,#178,#179,#180,#181,#182,#183,#184,#185,#186,#187,#188,#189,#190,#191,#192,#193,#194,#195,#196,#197,#198,#199,#200,#201,#202,#203,#204,#205,#206,#207,#208,#209,#210,#211,#212,#213,#214,#215,#216,#217,#218,#219,#220,#221,#222,#223,#224,#225,#226,#227,#228,#229,#230,#231,#232,#233,#234,#235,#236,#237,#238,#239,#240,#241,#242,#243,#244,#245,#246,#247,#248,#249,#250,#251,#252,#253,#254,#255
 inferred: #40,#49,#65,#72,#87,#121,#151
 check time: 649
-check memory: 2883
-diagnosis: R-Pattern1, Extrude9, Revolve1, Extrude15, Fillet5, Split2 and CutPasteBodies2 fall back (mitcad#6282)
+check memory: 2952
+diagnosis: Extrude9, Revolve1, Extrude15, Fillet5 and CutPasteBodies2 fall back (mitcad#6282)
 own test: 649 s in the coverage run of 8.12.2026 (mitcad#6282)

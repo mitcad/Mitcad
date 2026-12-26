@@ -37,15 +37,12 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepCheck_Result.hxx>
-#include <BRepTools.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -131,28 +128,6 @@ void print_faults(const TopoDS_Shape& shape) {
   }
 }
 
-// Writes a shape as BREP into the folder MITCAD_PORT_3375_DUMP names, if
-// any (for the OCCT lab).
-void dump(const TopoDS_Shape& shape, const char* name) {
-  std::string folder;
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MITCAD_PORT_3375_DUMP") == 0 && value != nullptr) {
-    folder = value;
-    std::free(value);
-  }
-#else
-  if (const char* value = std::getenv("MITCAD_PORT_3375_DUMP")) {
-    folder = value;
-  }
-#endif
-  if (!folder.empty() && !shape.IsNull()) {
-    const std::string path = folder + "/" + name;
-    std::printf("written %s: %d\n", path.c_str(), BRepTools::Write(shape, path.c_str()) ? 1 : 0);
-  }
-}
-
 struct Rounding {
   TopoDS_Shape shape;
   int contour_edges = 0;
@@ -210,11 +185,9 @@ void test_fin_side_rounded_tip_to_tip_after_its_concave_top() {
   if (side_edge.IsNull()) {
     return;
   }
-  dump(concave.shape, "concave.brep");
   const double before = port::volume_of(concave.shape);
   const double taken[3] = {0.05344, 0.07224, 0.11556};
   const double radii[3] = {1.25, 1.5, 2.0};
-  const char* const names[3] = {"convex_1.25.brep", "convex_1.5.brep", "convex_2.brep"};
   for (int i = 0; i < 3; ++i) {
     const Rounding convex = rounded_as_mitcad(concave.shape, side_edge, radii[i]);
     std::printf("radius %.2f: contour of %d edges\n", radii[i], convex.contour_edges);
@@ -226,11 +199,10 @@ void test_fin_side_rounded_tip_to_tip_after_its_concave_top() {
     if (!port::valid(convex.shape)) {
       std::printf("radius %.2f: not valid\n", radii[i]);
       print_faults(convex.shape);
-      dump(convex.shape, names[i]);
     }
     const double change = before - port::volume_of(convex.shape);
     std::printf("radius %.2f: %.5f taken away\n", radii[i], change);
-    CHECK_NEAR_TOL(change, taken[i], 5e-4);
+    CHECK(std::abs(change - taken[i]) <= 2e-5);
     if (i == 2) {
       // (Port patch 3375-chfi3d-blend-end-cut-by-the-face-beyond-its-
       // contact-edge: each end cut by the nut's cylinder and run along the

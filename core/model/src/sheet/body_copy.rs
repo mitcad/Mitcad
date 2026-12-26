@@ -212,16 +212,27 @@ pub(crate) fn image(state: &SheetState, transform: &Transform, body: BodyUid) ->
         }
     }
     if transform.determinant() < 0.0 {
-        for chart in &mut copy.charts {
+        let turned = |embedding: &mut SheetEmbedding| {
             if let SheetEmbedding::Plane {
                 front_to_back_sign, ..
-            } = &mut chart.embedding
+            }
+            // The flat sheet a curved fold is made from (mitcad#6787), also
+            // while it lies flat.
+            | SheetEmbedding::Creased(CreasedEmbedding {
+                front_to_back_sign, ..
+            }) = embedding
             {
                 *front_to_back_sign = match front_to_back_sign {
                     MaterialParity::Positive => MaterialParity::Negative,
                     MaterialParity::Negative => MaterialParity::Positive,
                 };
             }
+        };
+        for chart in &mut copy.charts {
+            turned(&mut chart.embedding);
+        }
+        for opened in &mut copy.opened_panels {
+            turned(&mut opened.folded);
         }
     }
     copy.body = body;

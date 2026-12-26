@@ -48,8 +48,6 @@ void namesSayGitNotCloud() {
   CHECK(projectStorageName(ProjectStorage::Local) == QStringLiteral("Local"));
   CHECK(projectStorageName(ProjectStorage::Git) == QStringLiteral("Git"));
   CHECK(projectStorageName(ProjectStorage::MitCadCloud) == QStringLiteral("MitCad Cloud"));
-  // The word "Cloud" alone is MitCad Cloud's: never the git-shared kind's.
-  CHECK(!projectStorageName(ProjectStorage::Git).contains(QStringLiteral("Cloud")));
   // The logs keep the core's word for Git, so that old tests read them.
   CHECK(projectStorageLogWord(ProjectStorage::Local) == QStringLiteral("local"));
   CHECK(projectStorageLogWord(ProjectStorage::Git) == QStringLiteral("cloud"));

@@ -60,7 +60,10 @@ use super::geom_ref::{GeomRef, Resolver, Want};
 use super::joint::OccurrencePath;
 use super::mapping::map_params;
 use super::pattern::none;
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
+    RecomputeRole, References,
+};
 use crate::datum::{CurveGeometry, SurfaceGeometry, Vec3};
 use crate::ids::{EntityUid, FeatureUid};
 use crate::kernel::Curve3;
@@ -273,6 +276,19 @@ impl FeatureInfo for EdgeFrameDef {
             }
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: it measures a length.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
     }
 }
 
@@ -824,8 +840,10 @@ impl<K: Kernel> Evaluate<K> for EdgeFrameDef {
         mounts.insert(START.to_owned(), placement.after(&run.start));
         mounts.insert(END.to_owned(), placement.after(&run.end));
         Ok(FeatureOutput {
-            mounts,
-            measured,
+            extras: Extras {
+                measured,
+                ..Extras::of_mounts(mounts)
+            },
             ..FeatureOutput::default()
         })
     }

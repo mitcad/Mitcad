@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# mitcad#6695 (cloud report #2442): a design moved to another project in the
+# Projects panel. The runner makes two projects, Alpha (base, and parts/arm,
+# which links it) and Beta (gate, sub/plate), and opens Alpha/base.mitcad.
+#   1. Beta's gate opened in a second tab: both projects are listed, Alpha
+#      folded there (not the tab's own project) and unfolded with Right. The
+#      Browser is hidden: the Projects dock, a third of the column above
+#      it, shows four rows, and the drags need both projects' rows in sight.
+#   2. A design's menu has Move to Project… after Duplicate Design….
+#   3. A folder dragged onto the other project is refused.
+#   4. Alpha's parts/arm dragged onto Beta's folder sub: asked once, and once
+#      about the design it links, which comes along.
+#   5. Alpha's base, open in the first tab, dragged onto Beta: its tab's
+#      design closes, and the design is only in Beta.
+# Run by tools/ui-projects-move-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-document-windows 1
+expect-ever '^Open projects: [^|]*/Alpha$' 30
+
+# 1. Both projects.
+mark
+command view.projects
+wait-log '^Projects panel: 1 project: Alpha$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/Beta/gate.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+wait-log '^Projects panel: 2 projects: Alpha \| Beta$' 30
+wait-log '^Projects row Beta/sub/ at ' 30
+wait-idle
+mark
+menu View/Panels/Browser
+expect-dock browserDock hidden
+wait-log '^Projects row Beta/gate\.mitcad at ' 10
+wait-idle
+sleep 500
+mark
+click-logged '^Projects row Alpha at '
+focus-widget projectsTree
+key Right
+wait-log '^Projects row Alpha/parts/arm\.mitcad at ' 10
+wait-log '^Projects row Beta/sub/ at ' 10
+focus-main
+wait-idle
+
+# 2. The menu.
+sleep 300
+mark
+context-menu-logged '^Projects row Alpha/parts/arm\.mitcad at ' cancel
+wait-log '^Context menu: Open \| Rename \| Duplicate Design… \| Move to Project… \| Delete \| ' 10
+wait-idle
+
+# 3. A folder stays in its project.
+sleep 300
+mark
+drag-logged '^Projects row Alpha/parts/ at ' '^Projects row Beta/sub/ at '
+wait-log '^Projects panel: drop of Alpha/parts/ refused on Beta/sub/$' 10
+expect-no-log '^Move to Project dialog: '
+wait-idle
+
+# 4. The arm, with the design it links.
+sleep 300
+mark
+drag-logged '^Projects row Alpha/parts/arm\.mitcad at ' '^Projects row Beta/sub/ at '
+wait-log '^Projects panel: drag Alpha/parts/arm\.mitcad to Beta/sub/ of another project$' 10
+wait-log '^Move to Project dialog: parts/arm\.mitcad to .*/Beta/sub/arm\.mitcad; linked by none$' 20
+focus-dialog '^Move to Project$'
+button '^Move$'
+wait-log '^Move to Project outside the project: 1 designs: base\.mitcad \(project\); ' 20
+focus-dialog '^Move to Project$'
+key Return
+focus-main
+wait-log '^Copied design: 1 linked design\(s\) copied along: base\.mitcad$' 30
+wait-log '^Projects panel: moved .*/Alpha/parts/arm\.mitcad to .*/Beta/sub/arm\.mitcad$' 30
+wait-log '^Projects tree: Beta .*sub/arm\.mitcad v1' 30
+wait-idle
+
+# 5. The open design: its tab closes it.
+sleep 500
+mark
+drag-logged '^Projects row Alpha/base\.mitcad at ' '^Projects row Beta at '
+wait-log '^Move to Project dialog: base\.mitcad to .*/Beta/base\.mitcad; linked by none; open$' 20
+focus-dialog '^Move to Project$'
+button '^Move$'
+focus-main
+wait-log '^Move to Project: closed .*/Alpha/base\.mitcad$' 30
+wait-log '^Projects panel: moved .*/Alpha/base\.mitcad to .*/Beta/base\.mitcad$' 30
+wait-log '^Projects tree: Beta .* base\.mitcad v1' 30
+wait-idle
+expect-never 'TestDriver: FAIL'

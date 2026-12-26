@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The skeleton of tools/ui-parameters-linked-group-test.sh (mitcad#6566): no body, a construction plane 7 mm above XY, and the user parameters Width = 400 mm in the group Frame and Height = 300 mm."},
+  {"cmd": "add_parameter", "name": "Width", "unit": "mm", "expression": "400 mm", "group": "Frame"},
+  {"cmd": "add_parameter", "name": "Height", "unit": "mm", "expression": "300 mm", "comment": "Overall height"},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 7}}},
+  {"expect": {"bodies": 0}}
+]

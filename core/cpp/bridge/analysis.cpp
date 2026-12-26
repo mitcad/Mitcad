@@ -34,6 +34,8 @@
 #include <BRepClass_FaceExplorer.hxx>
 #include <BRepGProp_Face.hxx>
 #include <IntCurvesFace_Intersector.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Circ.hxx>
 #include <ElCLib.hxx>
@@ -80,6 +82,7 @@
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/reference.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/io/mesh.hpp"
 #include "mitcad/io/step.hpp"
@@ -1094,6 +1097,16 @@ AnalysisSeparation analysis_between(const geometry::Shape& a, rust::Str a_name,
   });
 }
 
+AnalysisNearest analysis_nearest(const geometry::Shape& shape, rust::Str name, double x, double y, double z) {
+  return guarded("nearest point", [&] {
+    const Selected selected = select(shape, std::string(name));
+    analysis::require_evaluable(selected.shape, "the nearest point");
+    AnalysisNearest result{};
+    result.point = xyz(analysis::nearest_point(selected.shape, analysis::Vec3{x, y, z}));
+    return result;
+  });
+}
+
 AnalysisFaceGap analysis_face_gap(const geometry::Shape& a, rust::Str a_name,
                                   const geometry::Shape& b, rust::Str b_name) {
   return guarded("maximum face gap", [&] {
@@ -1165,6 +1178,65 @@ std::unique_ptr<AnalysisInterferences> analysis_interferences(const ShapeList& b
     return std::make_unique<AnalysisInterferences>(
         analysis::check_interferences(occt(bodies), options, stop.range()));
   });
+}
+
+AnalysisWithoutRings analysis_without_rings(const geometry::Shape& overlap, rust::Slice<const AnalysisRing> rings) {
+  std::vector<analysis::Ring> each;
+  each.reserve(rings.size());
+  for (const AnalysisRing& ring : rings) {
+    analysis::Ring made;
+    made.origin = {ring.origin[0], ring.origin[1], ring.origin[2]};
+    made.axis = {ring.axis[0], ring.axis[1], ring.axis[2]};
+    made.length = ring.length;
+    made.inner = ring.inner;
+    made.outer = ring.outer;
+    each.push_back(made);
+  }
+  return guarded("interference", [&] {
+    geometry::CancelRange stop;
+    const analysis::WithoutRings left = analysis::without_rings(overlap.occt(), each, stop.range());
+    AnalysisWithoutRings result{};
+    result.excused = left.excused;
+    result.remaining = left.remaining;
+    result.shape = std::make_shared<geometry::Shape>(left.shape);
+    return result;
+  });
+}
+
+rust::Vec<AnalysisEndCone> analysis_end_cones(const geometry::Shape& shape, const std::array<double, 3>& origin,
+                                              const std::array<double, 3>& direction, double radius, bool internal) {
+  geometry::CylinderFace cylinder;
+  cylinder.axis =
+      gp_Ax1(gp_Pnt(origin[0], origin[1], origin[2]), gp_Dir(direction[0], direction[1], direction[2]));
+  cylinder.radius = radius;
+  cylinder.internal = internal;
+  rust::Vec<AnalysisEndCone> found;
+  for (const geometry::EndCone& cone : geometry::end_cones(shape, cylinder)) {
+    AnalysisEndCone each{};
+    each.junction = cone.junction;
+    each.near_end = cone.near_end;
+    each.far_end = cone.far_end;
+    each.slope = cone.slope;
+    found.push_back(each);
+  }
+  return found;
+}
+
+AnalysisSpan analysis_faces_along(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                                  const std::array<double, 3>& origin, const std::array<double, 3>& direction) {
+  std::vector<std::string> names;
+  names.reserve(faces.size());
+  for (const rust::String& face : faces) {
+    names.emplace_back(std::string(face));
+  }
+  const gp_Ax1 axis(gp_Pnt(origin[0], origin[1], origin[2]), gp_Dir(direction[0], direction[1], direction[2]));
+  AnalysisSpan span{};
+  if (const auto found = geometry::faces_along(shape, names, axis)) {
+    span.found = true;
+    span.low = found->first;
+    span.high = found->second;
+  }
+  return span;
 }
 
 std::unique_ptr<AnalysisSection> analysis_section(const geometry::Shape& shape,
@@ -2271,17 +2343,17 @@ rust::Vec<double> analysis_segments_crossings(const geometry::Shape& shape, rust
     rust::Vec<double> out;
     for (auto& crossings : found) {
       std::sort(crossings.begin(), crossings.end());
-      std::vector<double> kept;
+      std::vector<double> distinct;
       for (std::size_t i = 0; i < crossings.size(); ++i) {
         if (i > 0 && std::abs(crossings[i].first - crossings[i - 1].first) < 1e-9 &&
             crossings[i].second == crossings[i - 1].second) {
           continue;
         }
-        kept.push_back(crossings[i].first);
-        kept.push_back(crossings[i].second);
+        distinct.push_back(crossings[i].first);
+        distinct.push_back(crossings[i].second);
       }
-      out.push_back(static_cast<double>(kept.size() / 2));
-      for (const double v : kept) {
+      out.push_back(static_cast<double>(distinct.size() / 2));
+      for (const double v : distinct) {
         out.push_back(v);
       }
     }
@@ -2356,6 +2428,10 @@ std::size_t analysis_face_count(const geometry::Shape& shape) {
   // import counts the faces of every body it measures, and mapping a body
   // of 23 000 faces again each time took a tenth of its replay (mitcad#119).
   return static_cast<std::size_t>(shape.face_count());
+}
+
+std::size_t analysis_edge_count(const geometry::Shape& shape) {
+  return static_cast<std::size_t>(shape.edge_count());
 }
 
 // Face boxes (the .f3d import's face lookups through a point, mitcad#119).

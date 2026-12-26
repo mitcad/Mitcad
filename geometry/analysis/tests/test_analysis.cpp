@@ -890,6 +890,29 @@ void test_distances() {
   CHECK(!d.parallel_faces && !dv.parallel_faces);
 }
 
+// Where an annotation's arrow meets its pick (mitcad#6677): on the bounded
+// edge or face, not on its curve or surface continued past it.
+void test_nearest_points() {
+  using mitcad::analysis::nearest_point;
+  using mitcad::analysis::Vec3;
+  // A quarter of a circle of radius 4 about Z, from X to Y.
+  const TopoDS_Edge arc =
+      BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, 3), gp::DZ()), 4.0), 0.0, kPi / 2.0).Edge();
+  const double half = 4.0 / std::sqrt(2.0);
+  CHECK(near_vec(nearest_point(arc, Vec3{half, half, 3.0}), half, half, 3.0, 1e-7));
+  CHECK(near_vec(nearest_point(arc, Vec3{half, -half, 3.0}), 4.0, 0.0, 3.0, 1e-7));
+  // A cylinder's wall, 20 high: past its end on its rim, straight below.
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(5.0, 20.0).Shape();
+  const TopoDS_Face wall = face_of_type(cylinder, GeomAbs_Cylinder);
+  CHECK(near_vec(nearest_point(wall, Vec3{3.0, 4.0, 12.0}), 3.0, 4.0, 12.0, 1e-7));
+  CHECK(near_vec(nearest_point(wall, Vec3{3.0, 4.0, 35.0}), 3.0, 4.0, 20.0, 1e-7));
+  // A solid's faces, from outside and from inside it.
+  const TopoDS_Shape block = box(0, 0, 0, 10, 10, 10);
+  CHECK(near_vec(nearest_point(block, Vec3{4.0, 5.0, 30.0}), 4.0, 5.0, 10.0, 1e-7));
+  CHECK(near_vec(nearest_point(block, Vec3{4.0, 5.0, 9.0}), 4.0, 5.0, 10.0, 1e-7));
+  CHECK(throws([&] { nearest_point(TopoDS_Shape(), Vec3{}); }));
+}
+
 // The distance between two solids, and whether one lies partly inside the
 // other, as OCCT's extrema give them, though only the vertices in the other
 // solid's box are looked for inside it (mitcad#6055).
@@ -1367,6 +1390,63 @@ void test_touching_bodies_do_not_interfere() {
   CHECK(mitcad::analysis::interferences({block, ball}).empty());                     // a ball on its top
 }
 
+// Rings taken off an overlap (mitcad#6575): what of a tapped plate and a
+// threaded rod's overlap lies in the ring their threads share, and what is
+// left; the overlap stays as it was.
+void test_rings_taken_off_an_overlap() {
+  using mitcad::analysis::Ring;
+  using mitcad::analysis::without_rings;
+  const double minor = 4.188101;
+  const auto rod = [](double radius, double z, double height) {
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0.0, 0.0, z), gp::DZ()), radius, height).Shape();
+  };
+  const TopoDS_Shape plate = BRepAlgoAPI_Cut(box(-20, -20, 0, 40, 40, 5), rod(minor, -1.0, 7.0)).Shape();
+  const auto shared = mitcad::analysis::interferences({plate, rod(5.0, -15.0, 20.0)});
+  CHECK(shared.size() == 1);
+  if (shared.size() != 1) {
+    return;
+  }
+  const double area = kPi * (25.0 - minor * minor);
+  const TopoDS_Shape& overlap = shared[0].common;
+  CHECK(near(shared[0].volume, 5.0 * area, 1e-6));
+  // The whole ring, along the axis or against it: nothing left.
+  const std::vector<Ring> either_way = {Ring{{0, 0, 0}, {0, 0, 1}, 5.0, minor, 5.0},
+                                        Ring{{0, 0, 5}, {0, 0, -2}, 5.0, minor, 5.0}};
+  for (const Ring& ring : either_way) {
+    const auto none = without_rings(overlap, {ring});
+    CHECK(near(none.excused, 5.0 * area, 1e-6) && std::abs(none.remaining) < 1e-9);
+  }
+  // Two of its five millimetres, given twice: counted once.
+  const Ring part{{0, 0, 0}, {0, 0, 1}, 2.0, minor, 5.0};
+  const auto left = without_rings(overlap, {part, part});
+  CHECK(near(left.excused, 2.0 * area, 1e-4) && near(left.remaining, 3.0 * area, 1e-4));
+  CHECK(near(left.excused + left.remaining, 5.0 * area, 1e-6));
+  CHECK(near(mitcad::analysis::physical_properties(left.shape).volume, left.remaining, 1e-7));
+  // No rings, and one beside it: the overlap as it is.
+  const auto as_is = without_rings(overlap, {});
+  CHECK(as_is.excused == 0.0 && near(as_is.remaining, 5.0 * area, 1e-6));
+  const auto beside = without_rings(overlap, {Ring{{0, 0, 10}, {0, 0, 1}, 2.0, minor, 5.0}});
+  CHECK(std::abs(beside.excused) < 1e-9 && near(beside.remaining, 5.0 * area, 1e-6));
+  // A solid cylinder: no inner wall.
+  const auto full = mitcad::analysis::interferences({box(-20, -20, 0, 40, 40, 5), rod(5.0, -15.0, 20.0)});
+  CHECK(full.size() == 1);
+  if (full.size() == 1) {
+    const auto core = without_rings(full[0].common, {Ring{{0, 0, 0}, {0, 0, 1}, 5.0, minor, 5.0}});
+    CHECK(near(core.remaining, 5.0 * kPi * minor * minor, 1e-4));
+    const auto all = without_rings(full[0].common, {Ring{{0, 0, 0}, {0, 0, 1}, 5.0, 0.0, 5.0}});
+    CHECK(near(all.excused, 125.0 * kPi, 1e-6) && std::abs(all.remaining) < 1e-9);
+  }
+  CHECK(near(mitcad::analysis::physical_properties(overlap).volume, 5.0 * area, 1e-6));
+  // A ring without room is refused.
+  bool refused = false;
+  try {
+    (void)without_rings(overlap, {Ring{{0, 0, 0}, {0, 0, 1}, 5.0, 5.0, 5.0}});
+  } catch (const mitcad::analysis::Error&) {
+    refused = true;
+  }
+  CHECK(refused);
+}
+
 // A bead laid along a pipe in straight steps, as a fillet weld's leg is
 // (cli.weld_pipe_branch): each step dips up to 0.001 mm into the pipe,
 // 0.04 mm3 in all. It touches the pipe; the check does not refuse it.
@@ -1585,6 +1665,35 @@ TopoDS_Shape mesh_box(double dx, double dy, double dz) {
   TopoDS_Face face;
   BRep_Builder().MakeFace(face, mesh);
   return face;
+}
+
+// Where an annotation's arrow meets a mesh's face (mitcad#6849): on its
+// triangles, as nothing else of it is there.
+void test_nearest_points_on_meshes() {
+  using mitcad::analysis::nearest_point;
+  using mitcad::analysis::Vec3;
+  const TopoDS_Shape mesh = mesh_box(10, 20, 30);
+  // Over a triangle, over the side two of them share, past an edge and past
+  // a corner; from inside the box too.
+  CHECK(near_vec(nearest_point(mesh, Vec3{7.0, 4.0, 42.0}), 7.0, 4.0, 30.0, 1e-9));
+  CHECK(near_vec(nearest_point(mesh, Vec3{5.0, 10.0, 42.0}), 5.0, 10.0, 30.0, 1e-9));
+  CHECK(near_vec(nearest_point(mesh, Vec3{14.0, 4.0, 33.0}), 10.0, 4.0, 30.0, 1e-9));
+  CHECK(near_vec(nearest_point(mesh, Vec3{-3.0, 25.0, 31.0}), 0.0, 20.0, 30.0, 1e-9));
+  CHECK(near_vec(nearest_point(mesh, Vec3{4.0, 9.0, 29.0}), 4.0, 9.0, 30.0, 1e-9));
+  // On it already: the point itself.
+  CHECK(near_vec(nearest_point(mesh, Vec3{10.0, 7.0, 11.0}), 10.0, 7.0, 11.0, 1e-9));
+  // Placed: in the place's coordinates.
+  gp_Trsf aside;
+  aside.SetTranslation(gp_Vec(100.0, 0.0, 0.0));
+  CHECK(near_vec(nearest_point(mesh.Moved(TopLoc_Location(aside)), Vec3{107.0, 4.0, 42.0}), 107.0, 4.0, 30.0, 1e-9));
+  // Beside a solid: whichever is nearer.
+  TopoDS_Compound both;
+  BRep_Builder builder;
+  builder.MakeCompound(both);
+  builder.Add(both, mesh);
+  builder.Add(both, box(50, 0, 0, 10, 10, 10));
+  CHECK(near_vec(nearest_point(both, Vec3{14.0, 4.0, 5.0}), 10.0, 4.0, 5.0, 1e-7));
+  CHECK(near_vec(nearest_point(both, Vec3{47.0, 4.0, 5.0}), 50.0, 4.0, 5.0, 1e-7));
 }
 
 // Sections and clips of mesh bodies work on the triangles (mitcad#392):
@@ -2410,6 +2519,8 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_measures_in_one_pass();
     test_products_and_several_bodies();
     test_distances();
+    test_nearest_points();
+    test_nearest_points_on_meshes();
     test_distance_of_solids();
     test_distance_cancelled();
     test_parallel_faces();
@@ -2417,6 +2528,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_angles();
     test_lengths_and_circles();
     test_interference();
+    test_rings_taken_off_an_overlap();
     test_touching_bodies_do_not_interfere();
     test_a_bead_laid_in_steps_touches_its_pipe();
     test_sections();

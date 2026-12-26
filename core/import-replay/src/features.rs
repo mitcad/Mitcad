@@ -2797,6 +2797,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             (Some(Detail::Other(m)), "BoundaryPatchFeature") if m.contains_key("profile") => {
                 self.boundary_patch(index, m)
             }
+            // Generated spur gears' teeth the `.ipt` decoder read (mitcad#6220).
+            (Some(Detail::Other(m)), "SpurGearFeature") => self.spur_gear(m),
             // Patterns at points the `.sldprt` decoder read (mitcad#2930).
             (Some(Detail::Other(m)), "PointPatternFeature") => self.point_pattern(m),
             // Knits of surfaces the `.sldprt` decoder read (mitcad#2930).
@@ -4747,16 +4749,18 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             .get("_cut_wall_points")
                             .and_then(|v| serde_json::from_value(v.clone()).ok())
                             .unwrap_or_default();
+                        // Where it takes the regions its file lists, those
+                        // tell where it reached (mitcad#5499).
+                        let listed = listed();
                         if walls.is_empty() {
                             later.anywhere = true;
                             later.unwalled = true;
-                            // Where it takes the regions its file lists,
-                            // those tell where it reached (mitcad#5499).
-                            match listed() {
-                                Some(regions) => later.listed.push(regions),
+                            match &listed {
+                                Some((sketch, _)) => later.listed_unwalled.push(*sketch),
                                 None => later.unknown_reach = true,
                             }
                         }
+                        later.listed.extend(listed);
                         // Its reach: one side's distance (mm); None for
                         // through all, both sides or an end it goes up to.
                         let one_side = d.symmetric_extent.is_none()
@@ -5211,6 +5215,31 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             return false;
         };
         only_adds(&self.current_sigs(), &after)
+    }
+
+    /// Whether the file's own history says that the join at `index` met no
+    /// body: its state holds every body of the state before it as it was
+    /// and bodies more (mitcad#6709). The two states are compared with each
+    /// other, so that what the replay's earlier items are off does not count;
+    /// the replay's bodies stand in for the state before where the replay is
+    /// not at one.
+    fn join_met_no_body(&mut self, index: i64) -> bool {
+        if !self.oracle.enabled {
+            return false;
+        }
+        let Some(state) = self.oracle.item_state(index) else {
+            return false;
+        };
+        let kernel = self.doc.kernel();
+        let before = self
+            .oracle
+            .cursor
+            .filter(|&c| self.pending.is_empty() && c < state)
+            .and_then(|c| self.oracle.try_sigs(kernel, c));
+        let Some(after) = self.oracle.try_sigs(kernel, state) else {
+            return false;
+        };
+        only_adds(&before.unwrap_or_else(|| self.current_sigs()), &after)
     }
 
     /// The decoded participants, once each; none unless every one is
@@ -5795,7 +5824,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .map(|listed| {
                 let later = self.may_remove_after(index);
                 let set = crate::timed_step("the regions the file lists", || {
-                    self.listed_set(listed, sketch, operation, reach, &later, false)
+                    self.listed_set(listed, sketch, operation, reach, &walls, &later, false)
                 });
                 // Its last list, which holds those regions and more, where
                 // the stored bodies agree with that too (they do with the
@@ -5810,7 +5839,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 };
                 let both_sides = self.cut_both_sides;
                 let more = crate::timed_step("the regions the file lists", || {
-                    self.listed_set(fuller, sketch, operation, reach, &later, false)
+                    self.listed_set(fuller, sketch, operation, reach, &walls, &later, false)
                 });
                 if more.is_err() {
                     self.cut_both_sides = both_sides;
@@ -5840,7 +5869,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 let check = json!({"kind": "regions_and_contours", "value": value, "as_is": loops});
                 let later = self.may_remove_after(index);
                 let set = crate::timed_step("the contours the file lists", || {
-                    self.listed_set(&check, sketch, operation, reach, &later, false)
+                    self.listed_set(&check, sketch, operation, reach, &walls, &later, false)
                 });
                 match set {
                     Ok(set) => Some((set, value)),
@@ -5872,7 +5901,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             let listed = json!({"kind": "regions", "value": loops});
             let set = crate::timed_step("the regions the file lists", || {
-                self.listed_set(&listed, sketch, operation, reach, &later, true)
+                self.listed_set(&listed, sketch, operation, reach, &walls, &later, true)
             });
             match set {
                 Ok(set) if !set.exact => Some(set),
@@ -5982,7 +6011,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
         // Extents: (extent, flip, guess, length swept in mm when known).
         let mut extents: Vec<ExtentChoice> = Vec::new();
-        if symmetric
+        if surface && d.other.get("_ipt_spans_part") == Some(&json!(true)) {
+            let (extent, flip) = self
+                .part_span(self.sketches[&sketch].uid)
+                .ok_or("the part has no flat ends across the surface's direction")?;
+            extents.push((extent, flip, false, None));
+        } else if symmetric
             && d.symmetric_extent
                 .as_ref()
                 .unwrap_or(&one)
@@ -7183,6 +7217,58 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         a["type"] == b["type"] && a["body"] == b["body"] && a["face"] == b["face"]
     }
 
+    /// The extent of a `.ipt` surface extruded through all
+    /// (`_ipt_spans_part`, mitcad#6209), and whether it goes against its
+    /// sketch's normal: from one end of the component's bodies to the
+    /// other, up to the outermost planar faces across the sketch's normal.
+    /// (MitCad's through all ends past the bodies, where a solid's end does
+    /// not matter; a surface's does.) `None` where an end is no such face.
+    fn part_span(&self, sketch: FeatureUid) -> Option<(Value, bool)> {
+        let frame = self.doc.sketch_output(sketch)?.frame;
+        let normal = geom::normal(&frame);
+        // Per side of the sketch's plane, how far its outermost face lies
+        // and the face.
+        let mut ends: [Option<(f64, Value)>; 2] = [None, None];
+        for (body, face, plane) in refs::planar_faces(self.doc) {
+            if self.doc.body_component(body) != Some(self.component) {
+                continue;
+            }
+            let along = geom::dot(plane.normal, normal);
+            if along.abs() < 1.0 - 1e-9 {
+                continue;
+            }
+            // An end faces outwards: along the normal ahead of the other.
+            let height = geom::dot(geom::sub(plane.origin, frame.origin), normal);
+            let (end, reach) = if along > 0.0 {
+                (&mut ends[0], height)
+            } else {
+                (&mut ends[1], -height)
+            };
+            if end.as_ref().is_none_or(|(r, _)| reach > *r) {
+                *end = Some((
+                    reach,
+                    json!({"type": "to_object", "object": {
+                        "type": "face", "body": body.to_string(),
+                        "face": face.to_string(), "chained": false}}),
+                ));
+            }
+        }
+        let [Some((ahead, top)), Some((behind, bottom))] = ends else {
+            return None;
+        };
+        // A side the part does not reach has no wall.
+        let reached = refs::geometric_tolerance();
+        match (ahead > reached, behind > reached) {
+            (true, true) => Some((
+                json!({"type": "two_sides", "side1": top, "side2": bottom}),
+                false,
+            )),
+            (true, false) if behind.abs() <= reached => Some((top, false)),
+            (false, true) if ahead.abs() <= reached => Some((bottom, true)),
+            _ => None,
+        }
+    }
+
     /// Whether the extrusion goes against its sketch's normal: by the
     /// decoded direction vector when there is one (it is stored in the
     /// component's coordinates, so it tells for sketches on any plane),
@@ -7997,6 +8083,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let operation = self.operation_here(d.operation.as_deref());
         let participant_options =
             self.participant_options(index, &d.participant_bodies, operation, info.uid);
+        let met_no_body = operation == "join" && !surface && self.join_met_no_body(index);
         let ext = d
             .extent_definition
             .clone()
@@ -8243,6 +8330,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         c.note = Some("the profiles as decoded".to_owned());
                     }
                     candidates.extend(with_participants(&c, &participant_options));
+                    // The file makes a body of its own of a revolution that
+                    // its join finds no body for (mitcad#6709: the second
+                    // tube of a part, drawn far from the first, which a
+                    // later revolution joins to it), where MitCad's join
+                    // refuses: the same decoded inputs, after the join.
+                    if met_no_body && !c.guess {
+                        candidates.extend(crate::joined_to_none(&c));
+                    }
                 }
             }
         }
@@ -9223,6 +9318,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             )
                         });
                         c.input_provenance = InputProvenance::Inferred;
+                        // A pattern's copies may have an edge the body lacks
+                        // here (mitcad#3375).
+                        self.keep_lost_edges(&mut c, &fingerprints, &subset);
                         let chains = self.by_chains(&c);
                         // The lost references in their place as the edges
                         // that join the others end to end along a face all
@@ -9954,9 +10052,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     .iter()
                     .filter_map(|e| e.as_str().map(str::to_owned))
                     .collect();
-                for chain in tangent_chains(kernel, &shape, &edges) {
+                for (k, chain) in tangent_chains(kernel, &shape, &edges)
+                    .into_iter()
+                    .enumerate()
+                {
                     let mut one = set.clone();
                     one["edges"] = json!(chain);
+                    if k > 0 {
+                        crate::lost_edges::without_optional_edges(&mut one);
+                    }
                     let mut d = def.clone();
                     d["sets"] = json!([one]);
                     chained.push((chain, d));
@@ -11461,10 +11565,13 @@ pub struct LaterRemovals {
     /// (mm; the part reader's, mitcad#2929): points in the space their
     /// cylinders emptied.
     pub hole_walls: Vec<Vec<[f64; 3]>>,
-    /// The later cuts without walls that take the regions their file lists
-    /// (the `.sldprt` import's `_profile_listed`, mitcad#5199): each one's
-    /// sketch (timeline index) and its decoded loops (mitcad#5499).
+    /// The later cuts that take the regions their file lists (the `.sldprt`
+    /// import's `_profile_listed`, mitcad#5199): each one's sketch (timeline
+    /// index) and its decoded loops (mitcad#5499).
     pub listed: Vec<(i64, Value)>,
+    /// The sketches (timeline indices) of those of `listed` without walls:
+    /// only their regions tell where they reached (mitcad#6490).
+    pub listed_unwalled: Vec<i64>,
     /// An item that may empty material anywhere whose reach is not told:
     /// no walls read and no regions listed (mitcad#5499).
     pub unknown_reach: bool,
@@ -13568,8 +13675,11 @@ mod inside_along_tests {
     #[test]
     fn no_points_need_no_kernel() {
         use mitcad_model::testing::{MockKernel, MockShape};
+        // (A shape without a box: its points would be classified, which this
+        // kernel refuses.)
         let kernel = MockKernel::default();
-        let shape = MockShape::imported("a", 6);
+        let mut shape = MockShape::imported("a", 6);
+        shape.bounds = None;
         assert_eq!(
             inside_both_ways(&kernel, &shape, &[], [0.0, 0.0, 1.0], &[1.0]),
             Some([Vec::new(), Vec::new()])

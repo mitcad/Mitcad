@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp app/files/MainWindowPlates.cpp
 # check-all sources: app/print/PrintKeys.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/exchange core/model/src/print_files core/model-api/src/print_plates.rs tools/cli
+# check-all sources: core/model/src/exchange core/model-leaves/src/exchange core/model/src/print_files core/model-leaves/src/print_files core/model-api/src/print_plates.rs tools/cli
 # File > Export of a 3MF file with the design's print plates (mitcad#1679)
 # on Windows, the shared input script tools/ui-scripts/export-plates.mitcad-ui
 # as tools/ui-export-plates-test.sh runs it on Linux: all plates in one file

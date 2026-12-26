@@ -316,8 +316,7 @@ pub struct SpindleAssembly {
 
 impl SpindleAssembly {
     /// The tool's parts from its definition (the flutes, which cut, and
-    /// the shank above them up to the gauge line, of the tool's diameter),
-    /// and the model's parts raised by the tool's stick-out.
+    /// the neck and the shank above them up to the gauge line), and the model's parts raised by the tool's stick-out.
     pub fn new(model: &SpindleModel, tool: &Tool) -> SpindleAssembly {
         let mut parts = tool_parts(tool);
         parts.extend(model.parts.iter().map(|p| SpindlePart {
@@ -330,8 +329,8 @@ impl SpindleAssembly {
 
 /// The tool as parts: the cutting end by its shape (a drill's point and a
 /// V-bit's cone as cones, the other ends as the full diameter, which holds
-/// a ball or a rounded corner), up to the flutes' length; the shank of the
-/// same diameter above them up to the stick-out.
+/// a ball or a rounded corner), up to the flutes' length; above them the
+/// neck and the shank ([`Tool::above_flutes`]) up to the stick-out.
 fn tool_parts(tool: &Tool) -> Vec<SpindlePart> {
     let r = tool.radius().max(0.0);
     let length = tool.length.max(0.0);
@@ -379,14 +378,17 @@ fn tool_parts(tool: &Tool) -> Vec<SpindlePart> {
         shape: PartShape::Revolved { sections },
         margin: 0.0,
     }];
-    if length > flutes + 1e-9 {
+    let above: Vec<Frustum> = tool
+        .above_flutes()
+        .into_iter()
+        .map(|[z0, z1, r]| Frustum::cylinder(z0, z1, r))
+        .collect();
+    if !above.is_empty() {
         parts.push(SpindlePart {
             name: tool.name.clone(),
             kind: PartKind::Shank,
             cutting: false,
-            shape: PartShape::Revolved {
-                sections: vec![Frustum::cylinder(flutes, length, r)],
-            },
+            shape: PartShape::Revolved { sections: above },
             margin: 0.0,
         });
     }
@@ -664,6 +666,20 @@ mod tests {
             a.parts[2].shape,
             PartShape::Revolved {
                 sections: vec![Frustum::cylinder(25.0, 45.0, 17.5)]
+            }
+        );
+        // A neck and a shank wider than the cutter as they are.
+        tool.shank = Some(crate::tool::Shank {
+            diameter: 10.0,
+            neck: Some([5.0, 4.0]),
+        });
+        assert_eq!(
+            tool_parts(&tool)[1].shape,
+            PartShape::Revolved {
+                sections: vec![
+                    Frustum::cylinder(15.0, 19.0, 2.5),
+                    Frustum::cylinder(19.0, 25.0, 5.0)
+                ]
             }
         );
         let mut v = Tool::flat_end_mill(2, 6.0);

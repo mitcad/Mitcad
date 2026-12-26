@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser/DependenciesDialog.cpp app/browser/DependenciesDialog.hpp app/browser/BrowserController.cpp app/MainWindowContextMenu.cpp app/browser/TimelineHistoryList.cpp app/browser/TimelineWidget.cpp core/model/src/document/dependencies.rs core/model-api/src/dependencies.rs tools/cli tools/ui-scripts/dependencies.mitcad-ui tools/ui-scripts/dependencies.json
+# check-all sources: app/browser/DependenciesDialog.cpp app/browser/DependenciesDialog.hpp app/browser/BrowserController.cpp app/MainWindowContextMenu.cpp app/browser/TimelineHistoryList.cpp app/browser/TimelineWidget.cpp core/model-commands/src/document/dependencies.rs core/model-api/src/dependencies.rs tools/cli tools/ui-scripts/dependencies.mitcad-ui tools/ui-scripts/dependencies.json
 # Dependencies... (mitcad#5752, GitHub mitcad/Mitcad#1809; mitcad#5799) in
 # the build VM, as tools/ui-dependencies-test.sh on Linux: the shared steps
 # tools/ui-scripts/dependencies.mitcad-ui on the design that mitcad-cli

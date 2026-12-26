@@ -1,0 +1,289 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+During the 6132 wedge defeaturing, the reconstructed image of one spindle
+rounding can disappear where a tangent sphere replaces its boundary.
+Rejoin the volume cells only for a single solid with no originally shared
+faces, one discarded torus adjacent to the set of removed faces, and a
+matching spherical support. Require the spherical patches to cover the
+retired rim and the resulting solid to be BRep-valid. If exactly one tiny
+cylindrical face has a misoriented outer wire, reverse its wire and the face
+together, preserving the shared shell edge directions and the face history.
+The ordinary reconstruction path and other missing-face checks are unchanged.
+
+The unchanged 6132 gate and the neighboring 3818 gate pass on the Mac.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -34,6 +34,12 @@
+
+ #include <BRepBndLib.hxx>
+ #include <BRepCheck_Analyzer.hxx>
++#include <BRepBuilderAPI_MakeVertex.hxx>
++#include <BRepClass_FaceClassifier.hxx>
++#include <BRepExtrema_DistShapeShape.hxx>
++#include <BRepCheck_Result.hxx>
++#include <BRepGProp.hxx>
++#include <GProp_GProps.hxx>
+
+ #include <BRepBuilderAPI_Copy.hxx>
+ #include <BRepLib.hxx>
+@@ -1474,6 +1480,143 @@
+
+ //=================================================================================================
+
++// A spherical rounding tangent to the spindle torus can replace the small
++// toroidal rim where the removed strips made the roundings nearly meet.
++static TopoDS_Compound FindTangentSphericalBoundary(const gp_Torus& theTorus,
++                                                     const TopoDS_Shape& theShape)
++{
++  const double aRingRadius = theTorus.MajorRadius();
++  const double aSphereRadius = theTorus.MinorRadius() + aRingRadius;
++  const gp_Vec anAxis(theTorus.Axis().Direction());
++  const double aTolerance = Precision::Confusion();
++  BRep_Builder aBuilder;
++  TopoDS_Compound aBoundary;
++  for (TopExp_Explorer aFace(theShape, TopAbs_FACE); aFace.More(); aFace.Next())
++  {
++    const BRepAdaptor_Surface aSurface(TopoDS::Face(aFace.Current()));
++    if (aSurface.GetType() != GeomAbs_Sphere)
++    {
++      continue;
++    }
++    const gp_Sphere aSphere = aSurface.Sphere();
++    const gp_Vec aShift(theTorus.Location(), aSphere.Location());
++    if (std::abs(aSphere.Radius() - aSphereRadius) > aTolerance
++        || aShift.CrossMagnitude(anAxis) > aTolerance
++        || std::abs(std::abs(aShift.Dot(anAxis)) - aRingRadius) > aTolerance)
++    {
++      continue;
++    }
++    if (aBoundary.IsNull())
++    {
++      aBuilder.MakeCompound(aBoundary);
++    }
++    aBuilder.Add(aBoundary, aFace.Current());
++  }
++  return aBoundary;
++}
++
++static bool CoverDisplacedTorusWithSphere(const TopoDS_Face& theTorusFace,
++                                           const TopoDS_Shape& theSolid)
++{
++  if (!BRepCheck_Analyzer(theSolid).IsValid())
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface aSurface(theTorusFace);
++  const gp_Torus aTorus = aSurface.Torus();
++  const TopoDS_Compound aSpheres = FindTangentSphericalBoundary(aTorus, theSolid);
++  if (aSpheres.IsNull())
++  {
++    return false;
++  }
++  const double aLimit = aTorus.MajorRadius() + Precision::Confusion();
++  double aUMin, aUMax, aVMin, aVMax;
++  BRepTools::UVBounds(theTorusFace, aUMin, aUMax, aVMin, aVMax);
++  int aSamples = 0;
++  for (int i = 0; i < 5; ++i)
++  {
++    for (int j = 0; j < 5; ++j)
++    {
++      const double aU = aUMin + (aUMax - aUMin) * (i + 0.5) / 5.0;
++      const double aV = aVMin + (aVMax - aVMin) * (j + 0.5) / 5.0;
++      if (BRepClass_FaceClassifier(theTorusFace, gp_Pnt2d(aU, aV), Precision::PConfusion()).State()
++          != TopAbs_IN)
++      {
++        continue;
++      }
++      const TopoDS_Vertex aPoint = BRepBuilderAPI_MakeVertex(aSurface.Value(aU, aV)).Vertex();
++      const BRepExtrema_DistShapeShape aDistance(aPoint, aSpheres);
++      if (!aDistance.IsDone() || aDistance.Value() > aLimit)
++      {
++        return false;
++      }
++      ++aSamples;
++    }
++  }
++  return aSamples >= 5;
++}
++
++static TopoDS_Shape OrientCylindricalSliver(const TopoDS_Shape& theSolid,
++                                            const double theMaxArea,
++                                            occ::handle<BRepTools_History>& theHistory)
++{
++  const BRepCheck_Analyzer anAnalyzer(theSolid);
++  if (anAnalyzer.IsValid())
++  {
++    return theSolid;
++  }
++  TopoDS_Face aSliver;
++  for (TopExp_Explorer aFace(theSolid, TopAbs_FACE); aFace.More(); aFace.Next())
++  {
++    const TopoDS_Face& aCurrent = TopoDS::Face(aFace.Current());
++    const occ::handle<BRepCheck_Result>& aResult = anAnalyzer.Result(aCurrent);
++    if (aResult.IsNull() || aResult->Status().Extent() != 1
++        || aResult->Status().First() != BRepCheck_BadOrientationOfSubshape)
++    {
++      continue;
++    }
++    if (!aSliver.IsNull() || BRepAdaptor_Surface(aCurrent).GetType() != GeomAbs_Cylinder)
++    {
++      return TopoDS_Shape();
++    }
++    aSliver = aCurrent;
++  }
++  if (aSliver.IsNull())
++  {
++    return TopoDS_Shape();
++  }
++  const TopoDS_Face aForward = TopoDS::Face(aSliver.Oriented(TopAbs_FORWARD));
++  GProp_GProps aProperties;
++  BRepGProp::SurfaceProperties(aForward, aProperties);
++  if (std::abs(aProperties.Mass()) > theMaxArea)
++  {
++    return TopoDS_Shape();
++  }
++  TopoDS_Iterator aWire(aForward);
++  if (!aWire.More() || aWire.Value().ShapeType() != TopAbs_WIRE)
++  {
++    return TopoDS_Shape();
++  }
++  const TopoDS_Shape aBoundary = aWire.Value();
++  aWire.Next();
++  if (aWire.More())
++  {
++    return TopoDS_Shape();
++  }
++
++  // Reverse both the face and its outer wire. The shell still sees each
++  // shared edge in its original direction, and the 3D curves are untouched.
++  TopoDS_Face aCorrected = TopoDS::Face(aForward.EmptyCopied());
++  BRep_Builder().Add(aCorrected, aBoundary.Reversed());
++  aCorrected.Orientation(TopAbs::Reverse(aSliver.Orientation()));
++  const occ::handle<BRepTools_ReShape> aReplace = new BRepTools_ReShape();
++  aReplace->Replace(aSliver,aCorrected);
++  const TopoDS_Shape aRebuilt = aReplace->Apply(theSolid);
++  theHistory = new BRepTools_History();
++  theHistory->AddModified(aSliver, aCorrected);
++  return aRebuilt;
++}
++
+ bool BOPAlgo_RemoveFeatures::RemoveFeature(
+   const TopoDS_Shape&                                                  theFeature,
+   const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theSolids,
+@@ -1556,6 +1699,10 @@
+   TopoDS_Compound anOrigF;
+   aBB.MakeCompound(anOrigF);
+   int aNbFK = aFacesToBeKept.Extent();
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aParentByExtension;
++  TopoDS_Shape aDisplacedTorus;
++  occ::handle<BRepTools_History> aRimHistory;
++
+   for (int i = 1; i <= aNbFK; ++i)
+   {
+     aBB.Add(anOrigF, aFacesToBeKept(i));
+@@ -1579,6 +1726,7 @@
+       const TopoDS_Shape& aFA = aLFA.First();
+       aMV.AddArgument(aFA);
+       aFacesToBeKept.Add(aFA);
++      aParentByExtension.Bind(aFA,theAdjFaces.FindKey(i));
+     }
+     else
+     {
+@@ -1593,6 +1741,7 @@
+
+       aMV.AddArgument(anAdjF);
+       aFacesToBeKept.Add(anAdjF);
++      aParentByExtension.Bind(anAdjF,theAdjFaces.FindKey(i));
+     }
+
+     if (HasHistory())
+@@ -1683,6 +1832,24 @@
+       }
+     }
+     bValid = anExpF.More();
++    if (!bValid && aDisplacedTorus.IsNull() && theSolids.Extent() == 1 && aSharedFaces.IsEmpty())
++    {
++      const TopoDS_Shape* aParent = aParentByExtension.Seek(aS);
++      if (aParent != nullptr)
++      {
++        const BRepAdaptor_Surface aSurface(TopoDS::Face(*aParent));
++        if (aSurface.GetType() == GeomAbs_Torus)
++        {
++          const gp_Torus aTorus = aSurface.Torus();
++          if (aTorus.MajorRadius() < aTorus.MinorRadius() &&
++              !FindTangentSphericalBoundary(aTorus, myShape).IsNull())
++          {
++            aDisplacedTorus = *aParent;
++            bValid = true;
++          }
++        }
++      }
++    }
+   }
+
+   if (!bValid)
+@@ -1700,14 +1867,41 @@
+   NCollection_List<TopoDS_Shape> aLSRes;
+   // Remember the removed shapes
+   NCollection_List<TopoDS_Shape> aRemovedShapes;
+-  GetValidSolids(aMV,
+-                 aFacesToCheckOri,
+-                 aSharedFaces,
+-                 anOrigF,
+-                 theSolids.Extent(),
+-                 aLSRes,
+-                 aRemovedShapes);
+-
++  if (aDisplacedTorus.IsNull())
++  {
++    GetValidSolids(aMV,
++                   aFacesToCheckOri,
++                   aSharedFaces,
++                   anOrigF,
++                   theSolids.Extent(),
++                   aLSRes,
++                   aRemovedShapes);
++  }
++  else
++  {
++    for (TopExp_Explorer aSolid(aMV.Shape(), TopAbs_SOLID); aSolid.More(); aSolid.Next())
++    {
++      aLSRes.Append(aSolid.Current());
++    }
++    // Rejoin cells cut only by the extended neighbor faces, before removing
++    // cells by orientation. The original boundary must cover the recovered rim.
++    AvoidExtraSharedFaces(aLSRes, aSharedFaces, aMV, aRemovedShapes);
++    if (aLSRes.Extent() == 1)
++    {
++      const TopoDS_Face& aTorusFace = TopoDS::Face(aDisplacedTorus);
++      const double aRingRadius = BRepAdaptor_Surface(aTorusFace).Torus().MajorRadius();
++      const TopoDS_Shape aRecovered = OrientCylindricalSliver(aLSRes.First(), aRingRadius * aRingRadius, aRimHistory);
++      if (!aRecovered.IsNull() && CoverDisplacedTorusWithSphere(aTorusFace,aRecovered))
++      {
++        aLSRes.Clear();
++        aLSRes.Append(aRecovered);
++      }
++      else
++      {
++        aLSRes.Clear();
++      }
++    }
++  }
+   if (aLSRes.Extent() != theSolids.Extent())
+   {
+     // Add warning for the feature
+@@ -1726,6 +1920,11 @@
+   myHistory->Merge(theAdjFacesHistory);
+   // History of intersection
+   myHistory->Merge(aMV.History());
++  if (!aRimHistory.IsNull())
++  {
++    myHistory->Merge(aRimHistory);
++  }
++
+
+   if (HasHistory())
+   {

@@ -46,7 +46,6 @@ the programs. Run with `python3 -I`.
 
 import bisect
 import fnmatch
-import glob
 import os
 import re
 import sys
@@ -56,6 +55,32 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lclib  # noqa: E402
 
 CHECK = "test-links"
+
+
+class Files:
+    """The files a check reads: the worktree's. cpp-slips.py puts a commit's
+    in their place (mitcad#6777), so that a merged tree is read the same."""
+
+    def read(self, root, name):
+        return lclib.read_text(root, name)
+
+    def has(self, root, name):
+        return os.path.isfile(os.path.join(root, name))
+
+    def walk(self, root, folder, suffixes):
+        return lclib.walk(root, folder, suffixes)
+
+    def defining(self, root, files, names):
+        """Those of the files that may define one of the names."""
+        return files
+
+    def matching(self, root, pattern):
+        folder, _, last = pattern.rpartition("/")
+        path = os.path.join(root, folder)
+        return [f"{folder}/{name}" for name in sorted(fnmatch.filter(os.listdir(path), last))] if os.path.isdir(path) else []
+
+
+FILES = Files()
 SOURCE = (".cpp", ".cc", ".cxx")
 HEADER = (".hpp", ".h", ".hh", ".hxx")
 
@@ -385,8 +410,8 @@ class Sources:
                           "MITCAD_TEST_BUNDLE_DIR": "tools/test-bundle"}
         files = []
         for pattern, folder in program.cmake:
-            for path in sorted(glob.glob(os.path.join(root, pattern))):
-                files.append((os.path.relpath(path, root).replace(os.sep, "/"), folder))
+            for path in FILES.matching(root, pattern):
+                files.append((path, folder))
         for name, folder in files:
             self.read(name, folder)
 
@@ -419,7 +444,7 @@ class Sources:
         return [os.path.normpath(expanded).replace(os.sep, "/")]
 
     def read(self, name, folder):
-        text = cmake_strip(lclib.read_text(self.root, name))
+        text = cmake_strip(FILES.read(self.root, name))
         for match in COMMAND.finditer(text):
             command = match.group(1).lower()
             args, _ = cmake_arguments(text, match.end())
@@ -478,7 +503,7 @@ class Index:
     def __init__(self, root, program):
         self.root = root
         self.program = program
-        self.files = [name for name in lclib.walk(root, program.local.rstrip("/"), SOURCE)
+        self.files = [name for name in FILES.walk(root, program.local.rstrip("/"), SOURCE)
                       if not name.startswith(program.excluded)]
         self.parsed = set()
         self.done = set()
@@ -495,10 +520,10 @@ class Index:
         pattern = None
         if len(wanted) <= 64:
             pattern = re.compile(r"\b(?:" + "|".join(re.escape(name) for name in wanted) + r")\s*\(")
-        for name in self.files:
+        for name in FILES.defining(self.root, self.files, wanted):
             if name in self.parsed:
                 continue
-            raw = lclib.read_text(self.root, name)
+            raw = FILES.read(self.root, name)
             if pattern and not pattern.search(raw):
                 continue
             self.parsed.add(name)
@@ -521,13 +546,13 @@ class Headers:
     def resolve(self, including, include):
         for folder in [os.path.dirname(including)] + list(self.program.include_roots):
             candidate = os.path.normpath(os.path.join(folder, include)).replace(os.sep, "/")
-            if os.path.isfile(os.path.join(self.root, candidate)):
+            if FILES.has(self.root, candidate):
                 return candidate
         return None
 
     def stripped(self, name):
         if name not in self.cache:
-            raw = lclib.read_text(self.root, name)
+            raw = FILES.read(self.root, name)
             text = strip(raw)
             self.cache[name] = (raw, text, bodies(text))
         return self.cache[name]
@@ -630,7 +655,7 @@ def selected(selection, root, program, sources):
         return fnmatch.fnmatch(name, program.registrations + "*.cmake")
     if selection.mode == "all":
         return [(name, None) for name in sorted(every)
-                if os.path.isfile(os.path.join(root, name))]
+                if FILES.has(root, name)]
     chosen = selection.files(lambda name: is_source(name) or is_registration(name))
     whole = set()
     for name in chosen:
@@ -638,7 +663,7 @@ def selected(selection, root, program, sources):
             whole.update(path for path in sources.listed_by.get(name, ()) if path.endswith(SOURCE))
     out = []
     for name in sorted(whole):
-        if os.path.isfile(os.path.join(root, name)):
+        if FILES.has(root, name):
             out.append((name, None))
     for name in chosen:
         if is_source(name) and name not in whole:
@@ -653,7 +678,7 @@ def main():
     findings = []
     checked = 0
     for program in PROGRAMS:
-        if not os.path.isdir(os.path.join(root, program.local)):
+        if not FILES.walk(root, program.local.rstrip("/"), SOURCE):
             continue
         sources = Sources(root, program)
         files = selected(selection, root, program, sources)
@@ -663,7 +688,7 @@ def main():
         headers = Headers(root, program)
         read = []
         for name, lines in files:
-            raw = lclib.read_text(root, name)
+            raw = FILES.read(root, name)
             text = strip(raw)
             read.append((name, raw, text, counted_calls(text, lines)))
         index.need(call for _, _, _, found in read for _, call, _, _ in found)

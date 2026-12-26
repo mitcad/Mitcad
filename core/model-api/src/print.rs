@@ -26,7 +26,8 @@ use mitcad_model::exchange::{MeshTolerance, Refinement, TriangleMesh};
 use mitcad_model::features::geom_ref::GeomRef;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::internal::document::{
-    check_draft_angle, check_minimum_wall, check_overhang_angle, print_material,
+    check_draft_angle, check_draft_refinement, check_minimum_wall, check_overhang_angle,
+    print_material,
 };
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::{BoundingBox, Kernel};
@@ -930,6 +931,10 @@ pub(super) struct DraftQuery {
     /// The least draft a face needs, degrees.
     #[serde(default = "default_draft_angle")]
     angle: f64,
+    /// How finely the bodies are meshed (mitcad#6673): the definition's.
+    #[serde(default)]
+    refinement: Refinement,
+    /// A surface deviation (mm) in place of the refinement's.
     #[serde(default)]
     deviation: Option<f64>,
     /// Each class' triangles per body; false answers the areas only.
@@ -962,7 +967,15 @@ pub(super) trait DraftOps<K: Kernel> {
 impl<K: Kernel> DraftOps<K> for Document<K> {
     fn draft_analysis_json(&self, query: &DraftQuery) -> Result<Value, ApiError> {
         check_draft_angle(query.angle).map_err(ApiError)?;
-        let tolerance = print_tolerance(query.deviation)?;
+        check_draft_refinement(&query.refinement).map_err(ApiError)?;
+        let refined = query.refinement.tolerance();
+        let tolerance = MeshTolerance {
+            deviation: match query.deviation {
+                Some(_) => print_tolerance(query.deviation)?.deviation,
+                None => refined.deviation,
+            },
+            ..refined
+        };
         let bodies = match self.print_bodies(&query.bodies) {
             Ok(bodies) => bodies,
             Err(error) => return Ok(json!({"error": error})),
@@ -973,6 +986,7 @@ impl<K: Kernel> DraftOps<K> for Document<K> {
             occurrence: query.occurrence.clone(),
             flip: query.flip,
             angle: query.angle,
+            refinement: query.refinement,
         };
         let pull = match self.draft_pull(&def) {
             Ok(pull) => pull,
@@ -983,17 +997,28 @@ impl<K: Kernel> DraftOps<K> for Document<K> {
         let (mut area, mut areas) = (0.0, [0.0; 3]);
         for body in &bodies {
             self.print_stop()?;
-            let key = result_key("draft-analysis-v1", body, &tolerance, &settings);
+            let key = result_key("draft-analysis-v2", body, &tolerance, &settings);
             let value = match self.print_cache().result(key) {
                 Some(value) => value,
                 None => {
-                    let mesh = match self.print_mesh(body, &tolerance) {
-                        Ok(mesh) => mesh,
-                        Err(error) => return Ok(json!({"error": error})),
+                    // The mesh Print Analysis has, with each triangle's face:
+                    // the view shades a face's triangles as one surface
+                    // (mitcad#6673).
+                    let faced = match self.kernel().triangle_mesh_faces(body.shape, &tolerance) {
+                        Ok(faced) => faced,
+                        Err(error) => {
+                            return Ok(json!({"error": format!("{}: {error}", body.name)}));
+                        }
                     };
                     self.print_stop()?;
-                    let mesh = print_analysis::placed(&mesh, &body.placement);
+                    let mesh = print_analysis::placed(&faced.mesh, &body.placement);
                     let found = print_analysis::drafts(&mesh, pull, query.angle);
+                    let faces = |triangles: &[usize]| -> Vec<u32> {
+                        triangles
+                            .iter()
+                            .map(|t| faced.faces.get(*t).copied().unwrap_or_default())
+                            .collect()
+                    };
                     let flat = |triangles: &[usize]| -> Vec<[f64; 9]> {
                         triangles
                             .iter()
@@ -1006,7 +1031,19 @@ impl<K: Kernel> DraftOps<K> for Document<K> {
                             "under": flat(&found.under),
                             "negative": flat(&found.negative),
                         },
+                        "triangle_faces": {
+                            "positive": faces(&found.positive),
+                            "under": faces(&found.under),
+                            "negative": faces(&found.negative),
+                        },
                     });
+                    // One face with sharp edges of its own in it.
+                    if matches!(
+                        self.kernel().body_kind(body.shape),
+                        Ok(mitcad_model::exchange::BodyKind::Mesh)
+                    ) {
+                        value["mesh"] = json!(true);
+                    }
                     draft_areas(
                         &mut value,
                         found.area,
@@ -1026,6 +1063,7 @@ impl<K: Kernel> DraftOps<K> for Document<K> {
                 && let Some(fields) = value.as_object_mut()
             {
                 fields.remove("triangles");
+                fields.remove("triangle_faces");
             }
             results.push(value);
         }

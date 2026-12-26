@@ -658,6 +658,37 @@ fn what_cannot_hold_is_refused_in_words() {
     near(view_place(&doc, 1), place);
 }
 
+/// A click on a model space view takes nothing on a layer the view freezes
+/// (mitcad#6468): another view of the same drafting does.
+#[test]
+fn a_view_s_frozen_layer_is_not_snapped_to() {
+    let (mut doc, _, _) = layout();
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_add_layer", "drawing": "D1", "name": "Walls"}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_add", "drawing": "D1", "entities": [
+            {"type": "LINE", "layer": "Walls", "start": [500, 500], "end": [700, 500]}
+        ]}),
+    );
+    let (frozen, thawed) = (plan_view(&mut doc), plan_view(&mut doc));
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_viewport_layers", "drawing": "D1", "view": frozen,
+               "freeze": ["Walls"]}),
+    );
+    // (500, 500) of the plans, 50 left of their middle at 1:10.
+    let ask = |view: u64| {
+        json!({"query": "drafting_viewport_snap", "drawing": "D1", "view": view,
+               "at": [200, 150]})
+    };
+    near(point(&query(&doc, ask(thawed))["point"]), [500.0, 500.0]);
+    let nothing = query(&doc, ask(frozen));
+    assert_eq!(nothing["entity"], Value::Null, "{nothing}");
+}
+
 /// The `drawing_link_distance` answer for the offset from `first` to view
 /// 1's left edge's foot along `axis`, with `text` typed.
 fn distance_from(

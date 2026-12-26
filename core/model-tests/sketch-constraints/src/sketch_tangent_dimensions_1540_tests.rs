@@ -143,14 +143,14 @@ fn tangent_to_tangent_between_two_circles_solves_to_the_typed_value() {
         19.25,
         "10 + 4.25 + 5",
     );
-    // A circle with itself is refused.
+    // A circle with itself is refused, by the solve.
     let error = rejected(
         &mut d,
         json!({"cmd": "sketch.add_dimension", "sketch": "F1",
                "dimension": {"type": "tangent_circle_distance", "a": a, "b": a},
                "value": 3}),
     );
-    assert!(!error.is_empty());
+    assert!(error.contains("can't hold"), "{error}");
 }
 
 #[test]

@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# The Start page's designs scroll in a list of their own (mitcad#6967, a
+# user's report: with many designs the whole page scrolled). One Local
+# project, Shop, with the 24 designs part-01 … part-24 at its top and
+# parts/gear (made by the test), the Start page at launch, 1280 x 800:
+#   1. Shop as cards: the list has a scroll range of its own. In a window
+#      lower than the page's least height the page scrolls too; at 1280 x
+#      800 again it does not.
+#   2. The wheel over a card scrolls the list; the quick actions, the search,
+#      Resources and the drop strip stay where they are.
+#   3. List rows: the wheel reaches the last design, everything else in its
+#      place; pinned and unpinned there, the list stays at it.
+#   4. Tree: Enter on the project goes to its first design, the list scrolled
+#      back to it; Tab and Down walk to the last one, the list following to
+#      its end, the tree and the rest in their places.
+#   5. A folder whose design fits: no scroll at all. Then the views back as
+#      they were, for the other layout's start.
+# Run by tools/ui-start-page-list-scroll-test.sh (Linux) and
+# tools/ui-windows-start-page-list-scroll-test.ps1 (Windows), Floating and
+# Docked, with MITCAD_START_PAGE=1.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page projects: Shop \(local\)$' 30
+expect-ever '^Start page project Shop at ' 10
+window-resize 1280 800
+wait-idle
+
+# 1. The project's designs: more than fit.
+sleep 300
+mark
+click-logged '^Start page project Shop at '
+expect-log '^Start page place: Shop \(1 folders, 24 designs\)$'
+wait-log '^Start page list scroll: [0-9]+ px$' 10
+wait-idle
+mark
+window-resize 1280 520
+wait-log '^Start page vertical scroll: [0-9]+ px$' 10
+wait-idle
+mark
+window-resize 1280 800
+wait-log '^Start page vertical scroll: none$' 10
+wait-idle
+capture action '^Start page action New Design at (.*)$'
+capture search '^Start page search at (.*)$'
+capture resource '^Start page resource User Guide at (.*)$'
+capture drop '^Start page drop area at (.*)$'
+
+# 2. The wheel over the cards: only they move.
+sleep 300
+mark
+wheel-logged '^Start page card Shop/part-01\.mitcad at ' -10
+wait-log '^Start page card Shop/part-' 10
+wait-idle
+expect-log '^Start page action New Design at ${action:re}$'
+expect-log '^Start page search at ${search:re}$'
+expect-log '^Start page resource User Guide at ${resource:re}$'
+expect-log '^Start page drop area at ${drop:re}$'
+expect-no-log '^Start page card Shop/part-01\.mitcad at '
+expect-no-log '^Start page vertical scroll: [0-9]+ px$'
+
+# 3. List rows: down to the last design with the wheel.
+sleep 300
+mark
+click-logged '^Start page view List at '
+expect-log '^Start page view: list$'
+wait-log '^Start page list scroll: [0-9]+ px$' 10
+wait-log '^Start page card Shop/part-01\.mitcad at ' 10
+wait-idle
+sleep 300
+wheel-logged '^Start page card Shop/part-' -10
+wait-idle
+wheel-logged '^Start page card Shop/part-' -10
+wait-idle
+wheel-logged '^Start page card Shop/part-' -10
+wait-idle
+wheel-logged '^Start page card Shop/part-' -10
+wait-idle
+wheel-logged '^Start page card Shop/part-' -10
+wait-idle
+wheel-logged '^Start page card Shop/part-' -10
+wait-log '^Start page card Shop/part-24\.mitcad at ' 10
+wait-idle
+expect-log '^Start page action New Design at ${action:re}$'
+expect-log '^Start page search at ${search:re}$'
+expect-log '^Start page resource User Guide at ${resource:re}$'
+expect-log '^Start page drop area at ${drop:re}$'
+expect-no-log '^Start page vertical scroll: [0-9]+ px$'
+# A pin makes the cards anew: the list stays where it is, so the star is
+# still under the pointer.
+sleep 300
+mark
+click-logged '^Start page star Shop/part-24\.mitcad at '
+expect-log '^Start page pinned: Shop/part-24\.mitcad$'
+wait-idle
+sleep 300
+mark
+click-logged '^Start page star Shop/part-24\.mitcad at '
+expect-log '^Start page unpinned: Shop/part-24\.mitcad$'
+wait-idle
+
+# 4. The keyboard, from the tree.
+sleep 300
+mark
+click-logged '^Start page browse Tree at '
+expect-log '^Start page browse view: tree$'
+wait-log '^Start page tree folder Shop at ' 10
+wait-idle
+capture tree '^Start page tree folder Shop at (.*)$'
+# The rest's places as the tree has them: on a 1024 px wide screen (Windows)
+# the tree beside the cards needs more width than the page has, so the page
+# gets a horizontal bar and its columns stand a few pixels narrower.
+capture action '^Start page action New Design at (.*)$'
+capture search '^Start page search at (.*)$'
+capture resource '^Start page resource User Guide at (.*)$'
+sleep 300
+click-logged '^Start page tree folder Shop at '
+wait-idle
+mark
+key Return
+expect-log '^Start page keyboard: card Shop/part-01\.mitcad$'
+expect-log '^Start page list scrolled to card Shop/part-01\.mitcad: 0 of [0-9]+ px$'
+wait-log '^Start page card Shop/part-01\.mitcad at ' 10
+wait-idle
+mark
+key Tab Tab Tab
+key Down Down Down Down Down Down Down Down Down Down
+key Down Down Down Down Down Down Down Down Down Down
+expect-log '^Start page list scrolled to card Shop/part-24\.mitcad: ([0-9]+) of \1 px$'
+wait-log '^Start page card Shop/part-24\.mitcad at ' 10
+wait-idle
+expect-log '^Start page tree folder Shop at ${tree:re}$'
+expect-log '^Start page action New Design at ${action:re}$'
+expect-log '^Start page search at ${search:re}$'
+expect-log '^Start page resource User Guide at ${resource:re}$'
+expect-no-log '^Start page vertical scroll: [0-9]+ px$'
+
+# 5. One design: nothing scrolls.
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/parts/ at '
+expect-log '^Start page place: Shop/parts/ \(0 folders, 1 designs\)$'
+wait-log '^Start page list scroll: none$' 10
+wait-idle
+expect-no-log '^Start page vertical scroll: [0-9]+ px$'
+sleep 300
+mark
+click-logged '^Start page browse Cards at '
+expect-log '^Start page browse view: cards$'
+wait-idle
+sleep 300
+mark
+click-logged '^Start page view Cards at '
+expect-log '^Start page view: cards$'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -41,6 +41,13 @@
 //! cut short by the item's time) can differ, as they do between two runs
 //! without workers.
 //!
+//! A fillet's or chamfer's edge guesses are found one history state at a
+//! time ([`crate::Guesses`]), the next ones once those before gave no state.
+//! While the importer waits for a definition on its worker and another
+//! worker would have nothing to evaluate ([`Importer::spare_worker`]), it
+//! finds the next ones and gives them to the workers too (mitcad#6804): the
+//! importer comes to them when, and only if, it would have asked for them.
+//!
 //! Only the plain candidate lists are evaluated ahead
 //! ([`Importer::try_state`], and each set of bodies of an item without a
 //! state of its own): the closer definition after a loose match, the
@@ -249,6 +256,21 @@ pub(crate) struct Ahead<K: Kernel> {
 pub(crate) const EARLIER_ENDED: &str = "a definition ranked before it has ended";
 
 impl<K: Kernel> Ahead<K> {
+    /// The list's definitions were all evaluated already, on the bodies
+    /// before a retry on the state exactly, and none was taken: its first is
+    /// no likelier than the others, so those after it are evaluated beside
+    /// it from the start (mitcad#6804).
+    pub(crate) fn tried_before(&mut self) {
+        self.tried = true;
+    }
+
+    /// Whether candidate `k` is still evaluated on a worker.
+    fn running(&mut self, k: usize) -> bool {
+        self.jobs
+            .get_mut(&k)
+            .is_some_and(|job| job.alive() && job.finished.is_none())
+    }
+
     /// A candidate the importer passes over: its worker is not needed.
     pub(crate) fn forget(&mut self, k: usize) {
         if let Some(job) = self.jobs.remove(&k) {
@@ -506,6 +528,42 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         true
     }
 
+    /// Gives candidate `k`, which the importer is about to evaluate, to a
+    /// worker of its own, so that it can go on past its share: whether it is
+    /// on one.
+    pub(crate) fn start_guess(
+        &mut self,
+        ahead: &mut Ahead<K>,
+        candidates: &[Candidate],
+        k: usize,
+        name: Option<&str>,
+    ) -> bool {
+        if ahead.jobs.contains_key(&k) {
+            return true;
+        }
+        if ahead.off || !self.worker_free() || !self.launch_one(ahead, candidates, k, name) {
+            return false;
+        }
+        trace!(
+            "{}: definition {} evaluated on a worker, to go on past its share",
+            name.unwrap_or("?"),
+            k + 1
+        );
+        true
+    }
+
+    /// Whether a worker would have nothing to evaluate while candidate `k`
+    /// runs on its own ([`Importer::start_guess`]), with the first `listed`
+    /// candidates given out: the next ones are then worth finding now
+    /// (mitcad#6804).
+    pub(crate) fn spare_worker(&self, ahead: &mut Ahead<K>, listed: usize, k: usize) -> bool {
+        if ahead.off || !ahead.tried || !ahead.running(k) || !self.worker_free() {
+            return false;
+        }
+        let waiting = listed.saturating_sub(ahead.next.max(k + 1));
+        self.workers.load(Ordering::SeqCst) + 1 + waiting < self.options.threads
+    }
+
     /// Evaluates candidate `k` of `candidates` (the modelling item `index`)
     /// for at most `share` seconds ([`Importer::try_candidate_for`]): with
     /// `ahead`, the candidates after it, up to `until`, go to free workers
@@ -537,17 +595,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             if !again {
                 // The definition itself on a worker, so that it can go on
                 // past its share.
-                if share.is_some()
-                    && !ahead.jobs.contains_key(&k)
-                    && !ahead.off
-                    && self.worker_free()
-                    && self.launch_one(ahead, candidates, k, name)
-                {
-                    trace!(
-                        "{}: definition {} evaluated on a worker, to go on past its share",
-                        name.unwrap_or("?"),
-                        k + 1
-                    );
+                if share.is_some() {
+                    self.start_guess(ahead, candidates, k, name);
                 }
                 // The ones after it not before the first definition was
                 // rejected: it is usually the one taken, and workers

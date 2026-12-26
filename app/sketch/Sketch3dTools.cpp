@@ -26,6 +26,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchController.hpp"
@@ -1083,6 +1084,9 @@ void Sketch3dController::endRotationDrag(bool keep) {
 }
 
 void Sketch3dController::logHandles() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isActive() || !toolActive() || m_rotation.active || !m_model.hasFrame) {
     return;
   }
@@ -1965,10 +1969,15 @@ int Sketch3dController::undoDepth() const {
   }
 }
 
+UndoSteps Sketch3dController::undoSteps() {
+  return UndoSteps([this](const QJsonObject& command) { return m_host.runCommand(command); },
+                   [this] { return undoDepth(); }, [this] { return m_host.lastCancelled(); });
+}
+
 bool Sketch3dController::commitSteps(const QJsonObject& first,
                                      const std::function<QJsonArray(const QJsonObject&)>& then, const QString& label,
                                      QJsonObject* result) {
-  const int depth = undoDepth();
+  const UndoSteps steps = undoSteps();
   QJsonObject made;
   toolLog(QStringLiteral("3D sketch command: %1").arg(compact(first)));
   if (!m_host.runCommand(first, &made)) {
@@ -1984,11 +1993,7 @@ bool Sketch3dController::commitSteps(const QJsonObject& first,
     QJsonObject answer;
     if (!m_host.runCommand(next.toObject(), &answer)) {
       // Nothing of the edit stays.
-      for (int guard = 0; guard <= more.size() && undoDepth() > depth; ++guard) {
-        if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-          break;
-        }
-      }
+      steps.rollBack();
       toolLog(QStringLiteral("3D sketch %1: refused by the model; nothing kept").arg(logName(m_tool)));
       m_host.refreshScene();
       return false;
@@ -1996,11 +2001,7 @@ bool Sketch3dController::commitSteps(const QJsonObject& first,
     notes << shownTexts(answer, QStringLiteral("notes"), QStringLiteral("note_messages"));
   }
   notes.removeDuplicates();
-  if (undoDepth() > depth + 1) {
-    m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                       {QStringLiteral("depth"), depth},
-                       {QStringLiteral("label"), label}});
-  }
+  steps.merge(label);
   if (result != nullptr) {
     *result = made;
   }

@@ -14,12 +14,16 @@
 #include <initializer_list>
 #include <QVector>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QTranslator>
 
 namespace {
 
@@ -69,17 +73,106 @@ void listing() {
   CHECK(!isDesign(QStringLiteral("notes.txt")));
 }
 
+#ifdef MITCAD_TEST_TRANSLATIONS_DIR
+// The line about `count` releases in the build's catalogue of `language`.
+QString releasesIn(const char* language, int count) {
+  QTranslator catalogue;
+  CHECK(catalogue.load(QDir(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR))
+                           .filePath(QStringLiteral("mitcad_%1.qm").arg(QLatin1String(language)))));
+  CHECK(QCoreApplication::installTranslator(&catalogue));
+  mitcad::moving::Listing listing;
+  listing.releases = count;
+  const QString text = mitcad::moving::releasesText(listing);
+  QCoreApplication::removeTranslator(&catalogue);
+  return text;
+}
+#endif
+
+// The releases marked in the project (mitcad#6480): counted from its
+// `.mitcad/` folder, named as staying, never listed as files; the line in
+// the plural forms of the catalogues (mitcad#6664), Polish having three.
+void releases() {
+  using namespace mitcad::moving;
+  const QString design = QStringLiteral("lamp.mitcad");
+  const QString first = QStringLiteral(".mitcad/releases/0123456789ab.json");
+  const Listing none = listingOf({design, QStringLiteral(".mitcad/project.json"),
+                                  QStringLiteral(".mitcad/releases/notes.txt")});
+  CHECK(none.releases == 0);
+  CHECK(releasesText(none).isEmpty());
+  const Listing one = listingOf({design, first});
+  CHECK(one.releases == 1);
+  CHECK(one.others.isEmpty());
+  const Listing two = listingOf({design, first, QStringLiteral(".mitcad/releases/ba9876543210.json")});
+  CHECK(two.releases == 2);
+#ifdef MITCAD_TEST_TRANSLATIONS_DIR
+  CHECK(releasesIn("en", one.releases) ==
+        QStringLiteral("1 release stays marked only in the local project: MitCad Cloud keeps no releases."));
+  CHECK(releasesIn("en", two.releases) ==
+        QStringLiteral("2 releases stay marked only in the local project: MitCad Cloud keeps no releases."));
+  CHECK(releasesIn("pl", 1).startsWith(QStringLiteral("1 wydanie pozostaje ")));
+  CHECK(releasesIn("pl", 2).startsWith(QStringLiteral("2 wydania pozostają ")));
+  CHECK(releasesIn("pl", 5).startsWith(QStringLiteral("5 wydań pozostaje ")));
+#endif
+}
+
+#ifdef MITCAD_TEST_TRANSLATIONS_DIR
+// `text` of `listing` in the build's catalogue of `language`.
+QString worded(const char* language, QString (*text)(const mitcad::moving::Listing&),
+               const mitcad::moving::Listing& listing) {
+  QTranslator catalogue;
+  CHECK(catalogue.load(QDir(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR))
+                           .filePath(QStringLiteral("mitcad_%1.qm").arg(QLatin1String(language)))));
+  CHECK(QCoreApplication::installTranslator(&catalogue));
+  const QString words = text(listing);
+  QCoreApplication::removeTranslator(&catalogue);
+  return words;
+}
+
+// A project of `count` designs, all at its top or each in a folder of its
+// own, and `count` other files.
+mitcad::moving::Listing project(int count, bool folders) {
+  QStringList paths;
+  for (int i = 1; i <= count; ++i) {
+    paths << (folders ? QStringLiteral("part%1/leg.mitcad") : QStringLiteral("leg%1.mitcad")).arg(i)
+          << QStringLiteral("notes%1.txt").arg(i);
+  }
+  return mitcad::moving::listingOf(paths);
+}
+#endif
+
+// The counts in the plural forms of the catalogues (mitcad#6680): English
+// has two, Polish three.
 void counts() {
   using namespace mitcad::moving;
-  CHECK(countText(listingOf({QStringLiteral("a.mitcad")})) == QStringLiteral("1 design"));
-  CHECK(countText(listingOf({QStringLiteral("a.mitcad"), QStringLiteral("b.mitcad")})) == QStringLiteral("2 designs"));
-  CHECK(countText(listingOf({QStringLiteral("parts/a.mitcad")})) == QStringLiteral("1 design in 1 folder"));
-  CHECK(countText(listingOf({QStringLiteral("a.mitcad"), QStringLiteral("parts/b.mitcad")})) ==
-        QStringLiteral("2 designs in 2 folders"));
   CHECK(countText(listingOf({})) == QStringLiteral("0 designs"));
   CHECK(othersText(listingOf({QStringLiteral("a.mitcad")})).isEmpty());
-  CHECK(othersText(listingOf({QStringLiteral("a.mitcad"), QStringLiteral(".gitignore")})) ==
-        QStringLiteral("1 other file stays on this computer: only designs are uploaded."));
+#ifdef MITCAD_TEST_TRANSLATIONS_DIR
+  const struct {
+    const char* language;
+    int count;
+    const char* designs;
+    const char* inFolders;
+    const char* others;
+  } cases[] = {
+      {"en", 1, "1 design", "1 design in 1 folder",
+       "1 other file stays on this computer: only designs are uploaded."},
+      {"en", 2, "2 designs", "2 designs in 2 folders",
+       "2 other files stay on this computer: only designs are uploaded."},
+      {"pl", 1, "1 model", "1 model w 1 folderze",
+       "1 inny plik pozostaje na tym komputerze: przesyłane są tylko modele."},
+      {"pl", 2, "2 modele", "2 modele w 2 folderach",
+       "2 inne pliki pozostają na tym komputerze: przesyłane są tylko modele."},
+      {"pl", 5, "5 modeli", "5 modeli w 5 folderach",
+       "5 innych plików pozostaje na tym komputerze: przesyłane są tylko modele."},
+  };
+  for (const auto& expected : cases) {
+    const Listing top = project(expected.count, false);
+    const Listing folders = project(expected.count, true);
+    CHECK(worded(expected.language, countText, top) == QString::fromUtf8(expected.designs));
+    CHECK(worded(expected.language, countText, folders) == QString::fromUtf8(expected.inFolders));
+    CHECK(worded(expected.language, othersText, top) == QString::fromUtf8(expected.others));
+  }
+#endif
 }
 
 void rows() {
@@ -154,27 +247,60 @@ void form() {
             .endsWith(QStringLiteral("In Example Machines › Chair: private to the organization.")));
 }
 
-// A folder read as the move reads it: git's and `.mitcad/` left out.
+// All saved history, interrupted (mitcad#6491): which designs' versions wait
+// for the next upload and which could not all go; the projects of a project
+// per folder told together.
+void savedVersions() {
+  using namespace mitcad::moving;
+  const auto answer = [](const QJsonArray& waiting, const QJsonArray& leftOut) {
+    return QJsonObject{{QStringLiteral("status"), QJsonObject{{QStringLiteral("history_waiting"), waiting}}},
+                       {QStringLiteral("uploaded"), QJsonObject{{QStringLiteral("history_left_out"), leftOut}}}};
+  };
+  CHECK(savedVersionsText({}).isEmpty());
+  CHECK(savedVersionsText(answer({}, {})).isEmpty());
+  CHECK(withSavedVersions({}, answer({}, {})).isEmpty());
+  const QJsonObject one = answer({QStringLiteral("lamp.mitcad"), QStringLiteral("parts/shade.mitcad")}, {});
+  CHECK(versionsWaitText(one) ==
+        QStringLiteral("The saved versions of lamp, shade are not all in MitCad Cloud yet. The project's next upload "
+                       "goes on with them."));
+  CHECK(versionsLeftOutText(one).isEmpty());
+  CHECK(savedVersionsText(one) == versionsWaitText(one));
+  const QJsonObject other = answer({QStringLiteral("hook.mitcad")}, {QStringLiteral("base.mitcad")});
+  CHECK(versionsLeftOutText(other) ==
+        QStringLiteral("MitCad Cloud gets only the newest version of base: the earlier saved versions could not all "
+                       "be uploaded."));
+  const QJsonObject sum = withSavedVersions(withSavedVersions({}, one), other);
+  CHECK(versionsWaitText(sum).contains(QStringLiteral("lamp, shade, hook")));
+  CHECK(savedVersionsText(sum) == versionsWaitText(sum) + QLatin1Char(' ') + versionsLeftOutText(sum));
+}
+
+// A folder read as the move reads it: git's and `.mitcad/` left out, the
+// releases marked in it counted.
 void folder(const QString& root) {
   using namespace mitcad::moving;
   for (const char* path : {"lamp.mitcad", "parts/shade.mitcad", ".gitignore", "parts/.gitkeep", ".mitcad/project.json",
-                           ".mitcad/brep/ab/x.zlib", ".git/HEAD", ".git/objects/ab/cdef"}) {
+                           ".mitcad/brep/ab/x.zlib", ".mitcad/releases/0123456789ab.json", ".git/HEAD",
+                           ".git/objects/ab/cdef"}) {
     write(root, QString::fromLatin1(path));
   }
   const Listing listing = listProject(root);
   CHECK(listing.designs == QStringList({QStringLiteral("lamp.mitcad"), QStringLiteral("parts/shade.mitcad")}));
   CHECK(listing.others == QStringList({QStringLiteral(".gitignore"), QStringLiteral("parts/.gitkeep")}));
   CHECK(countText(listing) == QStringLiteral("2 designs in 2 folders"));
+  CHECK(listing.releases == 1);
 }
 
 int moveProjectTests() {
   failures = 0;
   listing();
+  releases();
   counts();
   rows();
   words();
   form();
+  savedVersions();
   QTemporaryDir root;
+  CHECK(root.isValid());
   if (root.isValid()) {
     folder(root.path());
   }

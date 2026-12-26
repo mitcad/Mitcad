@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: core/ffi/src/kernel/abandon.rs core/ffi/src/kernel/cancel.rs core/ffi/src/kernel/mod.rs
+# check-all sources: core/ffi-kernel/src/kernel/abandon.rs core/ffi-kernel/src/kernel/cancel.rs core/ffi-kernel/src/kernel/mod.rs
 # check-all sources: app/mcp/LiveServer.cpp app/framework/DocumentSession.cpp app/MainWindowJobs.cpp
 # check-all sources: tools/cli
 # A fillet whose geometry kernel call does not return (mitcad#1917), through
 # the real UI on Xvfb and the actual MCP bridge (`mitcad-cli mcp --connect`).
 # Every fillet's kernel call first waits a minute deaf to any cancel
-# (MITCAD_TEST_KERNEL_HANG, core/ffi/src/kernel/abandon.rs), as OCCT's
+# (MITCAD_TEST_KERNEL_HANG, core/ffi-kernel/src/kernel/abandon.rs), as OCCT's
 # fillet did where it never looked at its progress range:
 #   1. MCP: a model_command that adds a fillet runs; the client's
 #      notifications/cancelled of that call ends it within a second with

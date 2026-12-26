@@ -2,16 +2,20 @@
 // Toolpaths in the 3D view (mitcad#1013, cam/CamToolpaths.hpp): the work
 // frame placing work coordinates in the design, the moves sorted into
 // rapids, cuts and entries (a plunge, a ramp, a helix), arcs drawn in
-// steps with their sweep and direction, the tool's places for Simulate and
-// the log lines the UI tests read.
+// steps with their sweep and direction, the tool's places for Simulate,
+// the lines kept between Generates (mitcad#6622: only what changed is read)
+// and the log lines the UI tests read.
 #include "UnitTests.hpp"
 #include "cam/CamToolpaths.hpp"
 
 #include <cmath>
 #include <cstdio>
+#include <stdexcept>
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 
 namespace {
 
@@ -152,6 +156,189 @@ void rampLinesTests() {
   CHECK(turnedLines.segments() == milled.segments());
 }
 
+// A setup as `cam_toolpaths` answers for it: its operations' moves by id,
+// and what was asked of it.
+struct FakeSetup {
+  QHash<int, QJsonArray> moves;
+  QJsonObject work{{QStringLiteral("origin"), xyz(10, 20, 30)}};
+  bool turning = false;
+  QList<QList<int>> asked;
+
+  QJsonObject answer(const QJsonArray& ids) {
+    QList<int> these;
+    QJsonArray operations;
+    for (const QJsonValue& id : ids) {
+      these.append(id.toInt());
+      operations.append(QJsonObject{{QStringLiteral("id"), id},
+                                    {QStringLiteral("toolpath"),
+                                     QJsonObject{{QStringLiteral("moves"), moves.value(id.toInt())}}}});
+    }
+    asked.append(these);
+    QJsonObject out{{QStringLiteral("work"), work}, {QStringLiteral("operations"), operations}};
+    if (turning) {
+      out.insert(QStringLiteral("turning"), true);
+    }
+    return out;
+  }
+};
+
+QList<int> keep(FakeSetup& setup, const QList<mitcad::cam::GeneratedOperation>& operations,
+                mitcad::cam::KeptToolpaths& kept) {
+  setup.asked.clear();
+  return mitcad::cam::keepToolpaths(
+      operations, mitcad::cam::WorkFrame::of(setup.work),
+      [&setup](const QJsonArray& ids) { return setup.answer(ids); }, kept);
+}
+
+// The kept lines are those of a setup read whole.
+bool asReadWhole(FakeSetup& setup, const QList<mitcad::cam::GeneratedOperation>& operations,
+                 const mitcad::cam::KeptToolpaths& kept) {
+  mitcad::cam::KeptToolpaths whole;
+  keep(setup, operations, whole);
+  for (const mitcad::cam::GeneratedOperation& op : operations) {
+    const mitcad::cam::KeptToolpath* a = mitcad::cam::keptToolpath(kept, op.id, op.generated);
+    const mitcad::cam::KeptToolpath* b = mitcad::cam::keptToolpath(whole, op.id, op.generated);
+    if (a == nullptr || b == nullptr) {
+      if (a != b) {
+        return false;
+      }
+      continue;
+    }
+    if (a->start != b->start || a->end != b->end || a->lines.moves != b->lines.moves ||
+        a->lines.rapidMoves != b->lines.rapidMoves || a->lines.rapids != b->lines.rapids ||
+        a->lines.feeds != b->lines.feeds || a->lines.entries != b->lines.entries || a->lines.ramps != b->lines.ramps) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void keptLinesTests() {
+  using Operations = QList<mitcad::cam::GeneratedOperation>;
+  const auto cut = [](double x, double y, double up) {
+    return QJsonArray{rapid(x, y, 5), line(x, y, -1), line(x + 10, y, -2), rapid(x + 10, y, up)};
+  };
+  FakeSetup setup;
+  setup.moves = {{1, cut(0, 0, 5)}, {2, cut(0, 10, 5)}, {3, cut(0, 20, 5)}};
+  mitcad::cam::KeptToolpaths kept;
+  Operations operations{{1, QStringLiteral("a")}, {2, QStringLiteral("b")}, {3, QStringLiteral("c")}};
+
+  // The first Generate reads every operation, once.
+  CHECK((keep(setup, operations, kept) == QList<int>{1, 2, 3}));
+  CHECK((setup.asked == QList<QList<int>>{{1, 2, 3}}));
+  CHECK(asReadWhole(setup, operations, kept));
+  // Nothing changed: nothing is asked.
+  CHECK(keep(setup, operations, kept).isEmpty());
+  CHECK(setup.asked.isEmpty());
+
+  // One changed, its end where it was: it alone.
+  setup.moves[2] = QJsonArray{rapid(0, 10, 5), line(0, 10, -3), rapid(10, 10, 5)};
+  operations[1].generated = QStringLiteral("b2");
+  CHECK((keep(setup, operations, kept) == QList<int>{2}));
+  CHECK((setup.asked == QList<QList<int>>{{2}}));
+  CHECK(asReadWhole(setup, operations, kept));
+  // Its end moved: it and the one after it.
+  setup.moves[2] = cut(0, 10, 9);
+  operations[1].generated = QStringLiteral("b3");
+  CHECK((keep(setup, operations, kept) == QList<int>{2, 3}));
+  CHECK((setup.asked == QList<QList<int>>{{2}, {3}}));
+  CHECK(asReadWhole(setup, operations, kept));
+  // The last one's end is nobody's start.
+  setup.moves[3] = cut(0, 20, 9);
+  operations[2].generated = QStringLiteral("c2");
+  CHECK((keep(setup, operations, kept) == QList<int>{3}));
+  CHECK(asReadWhole(setup, operations, kept));
+
+  // Undone to a fingerprint still kept: only the one after it, whose lines
+  // start where that one ends.
+  setup.moves[2] = QJsonArray{rapid(0, 10, 5), line(0, 10, -3), rapid(10, 10, 5)};
+  operations[1].generated = QStringLiteral("b2");
+  CHECK((keep(setup, operations, kept) == QList<int>{3}));
+  CHECK(kept.value(2).size() == 3 && kept.value(2).first().generated == QStringLiteral("b2"));
+  CHECK(asReadWhole(setup, operations, kept));
+
+  // Reordered: the last one first has no rapid to it, and the tool comes
+  // from it to the one that was first; the third follows the same one as
+  // before.
+  operations = {operations.at(2), operations.at(0), operations.at(1)};
+  CHECK((keep(setup, operations, kept) == QList<int>{3, 1}));
+  CHECK(asReadWhole(setup, operations, kept));
+  CHECK(!mitcad::cam::keptToolpath(kept, 3, QStringLiteral("c2"))->start);
+  // One left out (suppressed): the one after it starts elsewhere.
+  operations.removeAt(1);
+  CHECK((keep(setup, operations, kept) == QList<int>{2}));
+  CHECK(asReadWhole(setup, operations, kept));
+  // An operation without moves leaves the tool where it is, and is no
+  // toolpath to keep.
+  setup.moves[4] = QJsonArray();
+  operations.insert(1, mitcad::cam::GeneratedOperation{4, QStringLiteral("d")});
+  CHECK(keep(setup, operations, kept).isEmpty());
+  CHECK(mitcad::cam::keptToolpath(kept, 4, QStringLiteral("d")) == nullptr);
+  CHECK(asReadWhole(setup, operations, kept));
+
+  // The setup's work frame elsewhere in the design: every one is drawn
+  // there.
+  setup.work.insert(QStringLiteral("origin"), xyz(10, 20, 35));
+  CHECK((keep(setup, operations, kept) == QList<int>{3, 2}));
+  CHECK(asReadWhole(setup, operations, kept));
+
+  // A lathe's ramps stay with its entries.
+  FakeSetup lathe;
+  lathe.turning = true;
+  lathe.moves.insert(1, cut(0, 0, 5));
+  mitcad::cam::KeptToolpaths turnedLines;
+  keep(lathe, Operations{mitcad::cam::GeneratedOperation{1, QStringLiteral("a")}}, turnedLines);
+  CHECK(turnedLines.value(1).first().lines.rampMoves == 0 && turnedLines.value(1).first().lines.entryMoves == 2);
+
+  // The log's: where the lines start and end.
+  CHECK(mitcad::cam::toolpathLinkLog(QStringLiteral("Contour 1"), turnedLines.value(1).first()) ==
+        QStringLiteral("Contour 1 from none to 10, 0, 5, 3 segments"));
+
+  // A read that fails keeps what there was.
+  operations[0].generated = QStringLiteral("c3");
+  const mitcad::cam::WorkFrame frame = mitcad::cam::WorkFrame::of(setup.work);
+  bool thrown = false;
+  try {
+    mitcad::cam::keepToolpaths(
+        operations, frame, [](const QJsonArray&) -> QJsonObject { throw std::runtime_error("refused"); }, kept);
+  } catch (const std::runtime_error&) {
+    thrown = true;
+  }
+  CHECK(thrown);
+  CHECK(mitcad::cam::keptToolpath(kept, 3, QStringLiteral("c2")) != nullptr);
+}
+
+void simulateKindTests() {
+  const auto setup = [](bool turning, const QJsonArray& operations) {
+    QJsonObject out{{QStringLiteral("operations"), operations}};
+    if (turning) {
+      out.insert(QStringLiteral("turning"), true);
+    }
+    return out;
+  };
+  const auto operation = [](const char* type) {
+    return QJsonObject{{QStringLiteral("kind"), QJsonObject{{QStringLiteral("type"), QLatin1String(type)}}}};
+  };
+  QJsonObject sub = operation("turn_face");
+  sub.insert(QStringLiteral("sub_spindle"), true);
+  QJsonObject suppressed = operation("contour");
+  suppressed.insert(QStringLiteral("suppressed"), true);
+  CHECK(!mitcad::cam::playsMillTurn(setup(false, {operation("contour")})));
+  CHECK(!mitcad::cam::playsMillTurn(setup(true, {operation("turn_rough"), operation("turn_drill"), suppressed})));
+  CHECK(mitcad::cam::playsMillTurn(setup(true, {operation("turn_rough"), operation("contour")})));
+  CHECK(mitcad::cam::playsMillTurn(setup(true, {operation("turn_rough"), sub})));
+
+  // The moves, or only their number.
+  const auto path = [](const QJsonValue& moves) {
+    return QJsonObject{{QStringLiteral("toolpath"), QJsonObject{{QStringLiteral("moves"), moves}}}};
+  };
+  CHECK(mitcad::cam::hasMoves(path(QJsonArray{rapid(0, 0, 5)})));
+  CHECK(mitcad::cam::hasMoves(path(12)));
+  CHECK(!mitcad::cam::hasMoves(path(QJsonArray())));
+  CHECK(!mitcad::cam::hasMoves(path(0)));
+  CHECK(!mitcad::cam::hasMoves({{QStringLiteral("error"), QStringLiteral("no tool")}}));
+}
+
 void playbackTests() {
   const QJsonArray moves{rapid(0, 0, 5), line(0, 0, -1), arc(10, 0, -1, 5, 0, true)};
   std::optional<Point3> at;
@@ -176,6 +363,30 @@ void sceneTests() {
         QStringLiteral("CAM toolpath overlay: 3 groups, 6 segments (rapid 2, feed 3, entry 1, stale 0)"));
   scene.tool = mitcad::cam::ToolpathScene::Tool{{10, 20.5, -1}, {0, 0, 1}, 6.0, 18.0};
   CHECK(scene.log().endsWith(QStringLiteral("; tool at 10, 20.5, -1")));
+  // Without marks the line ends with the tool, as before.
+  CHECK(!scene.log().contains(QStringLiteral("marks")));
+
+  // A cross alone (Frame Worst Leftover and Gouge, mitcad#6619): something
+  // to draw, named in the log with its place.
+  mitcad::cam::ToolpathScene cross;
+  cross.marks = {8.0f,  20.5f, -1.0f, 12.0f, 20.5f, -1.0f, 10.0f, 18.5f, -1.0f,
+                 10.0f, 22.5f, -1.0f, 10.0f, 20.5f, -3.0f, 10.0f, 20.5f, 1.0f};
+  CHECK(!cross.empty());
+  CHECK(cross.log() == QStringLiteral("CAM toolpath overlay: 0 groups, 0 segments (rapid 0, feed 0, entry 0, "
+                                      "stale 0); marks 3 at 10, 20.5, -1"));
+  // What the view draws apart from the lines has them, the tool and the
+  // machine's parts, and no group.
+  scene.marks = cross.marks;
+  scene.machine = std::vector<float>(6, 1.0f);
+  CHECK(scene.log().endsWith(QStringLiteral("; tool at 10, 20.5, -1; marks 3 at 10, 20.5, -1")));
+  const mitcad::cam::ToolpathScene moving = scene.moving();
+  CHECK(moving.groups.empty());
+  CHECK(moving.marks == scene.marks && moving.machine == scene.machine);
+  CHECK(moving.tool && same(moving.tool->tip, scene.tool->tip));
+  CHECK(!cross.moving().empty());
+  cross.marks.clear();
+  CHECK(cross.empty());
+  CHECK(cross.log() == QStringLiteral("CAM toolpath overlay: none"));
   CHECK(mitcad::cam::shortNumber(-0.0001) == QStringLiteral("0"));
   CHECK(mitcad::cam::shortNumber(12.5) == QStringLiteral("12.5"));
 }
@@ -189,6 +400,8 @@ int camToolpathsTests() {
   arcTests();
   linesTests();
   rampLinesTests();
+  keptLinesTests();
+  simulateKindTests();
   playbackTests();
   sceneTests();
   return failures;

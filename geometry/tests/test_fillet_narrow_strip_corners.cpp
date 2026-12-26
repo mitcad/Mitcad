@@ -32,7 +32,9 @@
 //   fails in the narrow face's words, less passes, and under the
 //   contact-line ride it passes; elsewhere a result left
 //   open fails, that it cannot be built cleanly, while a grown tolerance
-//   (the kernel's own) and a clean result pass.
+//   (the kernel's own) and a clean result pass. It measures the width of
+//   a face beside the edges once, and none where nothing asks for it
+//   (mitcad#6753).
 // - The design as saved (mitcad#5974): the eight selections at 2 on the
 //   contact line (ContactLineRidesScope, fillets saved before mitcad#5622)
 //   with the kernel's corners: each built clean within its plate (every
@@ -781,6 +783,36 @@ void test_an_unclean_result_fails_in_words() {
   }
 }
 
+// What the checks of a fillet's result measure (mitcad#6753): on a gear
+// whose side faces have 205 edges each, all rounded, they integrated the
+// side face's width again at every edge and searched each flank for the
+// point nearest the edge's middle, as long as the rounding itself.
+void test_the_checks_measure_each_face_once() {
+  // Two rims of one side: three faces beside them, the side beside both.
+  const ShapePtr body = plate();
+  FilletSet rims;
+  rims.edges = {top_rim(1), bottom_rim(1)};
+  rims.radius = 2.0;
+  const detail::ResultCheckMeasures before = detail::result_check_measures();
+  detail::refuse_unclean_fillet_result(*body, {rims}, *body);
+  CHECK(detail::result_check_measures().widths - before.widths == 3);
+  // An edge of a block, no face narrow: a whole fillet and its checks
+  // measure no width, and find the normals beside the edge by its curves.
+  PrimitiveSpec spec;
+  spec.feature = "F1";
+  spec.a = 10.0;
+  spec.b = 10.0;
+  spec.c = 10.0;
+  const ShapePtr block = primitive(spec);
+  FilletSet one;
+  one.edges = {top_rim(1)};
+  one.radius = 1.0;
+  const detail::ResultCheckMeasures whole = detail::result_check_measures();
+  CHECK(fillet("F2", *block, {one}) != nullptr);
+  CHECK(detail::result_check_measures().widths == whole.widths);
+  CHECK(detail::result_check_measures().projections == whole.projections);
+}
+
 // How far the farthest end of an edge's curve in the shape lies from its
 // vertex (mitcad#5974; what the reporter measured).
 double farthest_curve_end_off(const Shape& shape) {
@@ -1029,6 +1061,7 @@ MITCAD_BUNDLED_TEST(fillet_narrow_strip_corners) {
   test::guarded("all twelve edges dragged from 0.9 to 3", test::test_all_twelve_dragged);
   test::guarded("the drag from 0.9 to 3", test::test_drag_from_0_9_to_3);
   test::guarded("an unclean result fails in words", test::test_an_unclean_result_fails_in_words);
+  test::guarded("the checks measure each face once", test::test_the_checks_measure_each_face_once);
   test::guarded("the saved plates at 2 on the contact line", test::test_saved_plates_at_2_on_the_contact_line);
   test::guarded("unequal roundings across a narrow face", test::test_unequal_roundings_across_a_narrow_face);
   test::guarded("a curve ending off its vertex fails in words",

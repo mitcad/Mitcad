@@ -105,8 +105,6 @@ void overTheBudget() {
   CHECK(std::abs(pngFit.image.width() * 3 - pngFit.image.height() * 4) <= 4);
   // What is sent is the encoding of the image reported.
   CHECK(pngFit.bytes == png(pngFit.image));
-  // Its base64 in the image block: 4 characters for every 3 bytes.
-  CHECK(pngFit.bytes.toBase64().size() == (pngFit.bytes.size() + 2) / 3 * 4);
 
   // JPEG kept as JPEG.
   const auto jpeg = [](const QImage& image) { return encodeImage(image, true, 90); };

@@ -42,6 +42,7 @@
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
@@ -431,7 +432,7 @@ void MainWindow::createChat() {
     // Where its width grip is, for UI tests: "Chat card edge at x,y" (main
     // window coordinates) when it moved.
     new PlaceWatcher(card, [card, logged = QString()]() mutable {
-      if (!card->isVisible() || !card->isWidthAdjustable()) {
+      if (!uiPlacesLogged() || !card->isVisible() || !card->isWidthAdjustable()) {
         return;
       }
       const QPoint at = GlassCard::mapToHost(card, card->widthGripCenter());

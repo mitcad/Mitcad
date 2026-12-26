@@ -42,7 +42,6 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
-#include "../cloud/MoveProject.hpp"
 #include "PublicationFiles.hpp"
 #include "RecentDesigns.hpp"
 
@@ -378,10 +377,6 @@ StartProjectCard::StartProjectCard(Host host, QWidget* parent) : QWidget(parent)
   m_viewerLine = dim();
   m_viewerLine->setObjectName(QStringLiteral("startPublishViewer"));
   form->addWidget(m_viewerLine);
-  m_partsNote = dim();
-  m_partsNote->setObjectName(QStringLiteral("startPublishParts"));
-  m_partsNote->hide();
-  form->addWidget(m_partsNote);
   m_status = dim();
   m_status->setObjectName(QStringLiteral("startPublishStatus"));
   m_status->hide();
@@ -735,14 +730,6 @@ void StartProjectCard::showPublish(bool on) {
     m_viewerLine->setText(designCount == 0 ? tr("No 3D view: open the project on this computer to include one")
                                            : tr("A 3D view of %n design(s) for the web, made as it is published",
                                                 nullptr, static_cast<int>(designCount)));
-    // The designs' parts that keep their own licence (mitcad#6093).
-    m_partsNote->hide();
-    publication::readLicensedParts(this, designs(), [this, projectId = m_projectId](const QStringList& parts) {
-      if (projectId == m_projectId) {
-        m_partsNote->setText(moving::licensedPartsText(parts));
-        m_partsNote->setVisible(!parts.isEmpty());
-      }
-    });
     m_status->hide();
     qInfo().noquote() << QStringLiteral("Start page publish description: %1").arg(logged(item->description));
     // The gallery's categories.

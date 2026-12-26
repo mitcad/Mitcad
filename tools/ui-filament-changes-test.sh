@@ -3,7 +3,7 @@
 # check-all sources: app/files/MainWindowFilamentChanges.cpp app/files/MainWindowPrint.cpp app/print/FilamentChangeDialog.cpp
 # check-all sources: app/view/FilamentChangeOverlay.cpp app/MainWindowContextMenu.cpp app/framework/TestDriver.cpp
 # check-all sources: app/files/MainWindowPlates.cpp app/framework/NoteRow.cpp app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
-# check-all sources: core/model tools/cli tools/ui-scripts/filament-changes.mitcad-ui tools/ui-scripts/filament-changes.json
+# check-all sources: core/model core/model-commands core/model-leaves core/model-cam tools/cli tools/ui-scripts/filament-changes.mitcad-ui tools/ui-scripts/filament-changes.json
 # Send to Slicer's Filament changes (mitcad#1643, mitcad#1800) through the
 # real UI, by the shared input script
 # tools/ui-scripts/filament-changes.mitcad-ui (also run by

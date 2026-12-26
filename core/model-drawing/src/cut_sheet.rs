@@ -616,6 +616,52 @@ pub struct BendLine {
     pub start: P2,
     pub end: P2,
     pub up: bool,
+    /// An arc of a curved fold's crease (mitcad#6787) from `start` to `end`;
+    /// none for a straight line.
+    pub arc: Option<BendArc>,
+}
+
+/// The circle a bend line runs along: its centre and radius, and the angle
+/// it starts at and turns by (radians, counter-clockwise when positive).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BendArc {
+    pub center: P2,
+    pub radius: f64,
+    pub start: f64,
+    pub sweep: f64,
+}
+
+impl BendLine {
+    pub fn line(start: P2, end: P2, up: bool) -> Self {
+        Self {
+            start,
+            end,
+            up,
+            arc: None,
+        }
+    }
+
+    pub fn along(arc: BendArc, up: bool) -> Self {
+        let at = |a: f64| polar(arc.center, arc.radius, a);
+        Self {
+            start: at(arc.start),
+            end: at(arc.start + arc.sweep),
+            up,
+            arc: Some(arc),
+        }
+    }
+
+    pub fn piece(&self) -> Piece {
+        match self.arc {
+            None => Piece::Line(self.start, self.end),
+            Some(a) => Piece::Arc {
+                center: a.center,
+                radius: a.radius,
+                start: a.start,
+                sweep: a.sweep,
+            },
+        }
+    }
 }
 
 /// A Flat Pattern as a cut sheet's part (mitcad#1980): its loops put end
@@ -1523,6 +1569,11 @@ pub fn placed_bends(view: &PartView, place: P2, degrees: f64) -> Vec<BendLine> {
             start: f(b.start),
             end: f(b.end),
             up: b.up,
+            arc: b.arc.map(|a| BendArc {
+                center: f(a.center),
+                start: a.start + angle,
+                ..a
+            }),
         })
         .collect()
 }
@@ -1723,11 +1774,7 @@ pub fn sheet(width: f64, height: f64, title: &str, parts: &[PlacedPart]) -> Shee
         }
         // A Flat Pattern's bend lines (mitcad#1980).
         for bend in &part.bends {
-            group.items.push(Item::Line {
-                pen: Pen::Chain,
-                a: bend.start,
-                b: bend.end,
-            });
+            group.items.push(item(Pen::Chain, &bend.piece()));
         }
         groups.push(group);
         let mut label = Group::new("view-label");
@@ -1873,10 +1920,7 @@ pub fn dxf(parts: &[PlacedPart], labels: bool) -> mitcad_dxf::Drawing {
                 } else {
                     preset.bend_down.as_str()
                 },
-                Geometry::Line {
-                    start: p(bend.start),
-                    end: p(bend.end),
-                },
+                geometry_of(&bend.piece()),
             );
         }
         for mark in &part.marks {
@@ -2033,14 +2077,35 @@ pub fn svg(parts: &[PlacedPart], width: f64, height: f64, labels: bool) -> Strin
             );
             for part in parts {
                 for bend in part.bends.iter().filter(|b| b.up == up) {
+                    let mut to = String::new();
+                    match bend.arc {
+                        None => {
+                            let _ = write!(to, "L {} {}", n(bend.end[0]), n(height - bend.end[1]));
+                        }
+                        // A curved fold's crease (mitcad#6787), in two
+                        // halves; the sheet's y runs up, SVG's down.
+                        Some(a) => {
+                            let flag = u8::from(a.sweep < 0.0);
+                            for half in [0.5, 1.0] {
+                                let q = polar(a.center, a.radius, a.start + a.sweep * half);
+                                let _ = write!(
+                                    to,
+                                    "{}A {} {} 0 0 {flag} {} {}",
+                                    if half < 1.0 { "" } else { " " },
+                                    n(a.radius),
+                                    n(a.radius),
+                                    n(q[0]),
+                                    n(height - q[1])
+                                );
+                            }
+                        }
+                    }
                     let _ = writeln!(
                         s,
-                        r#"<path data-part="{}" d="M {} {} L {} {}"/>"#,
+                        r#"<path data-part="{}" d="M {} {} {to}"/>"#,
                         part.id,
                         n(bend.start[0]),
                         n(height - bend.start[1]),
-                        n(bend.end[0]),
-                        n(height - bend.end[1])
                     );
                 }
             }
@@ -2694,6 +2759,7 @@ mod kerf_tests {
                 start: [0.0, 5.0],
                 end: [10.0, 5.0],
                 up: false,
+                arc: None,
             }],
             marks: vec![
                 placed[0].clone(),

@@ -147,6 +147,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-sketch-highlights-on-curves", 1, 1, TestDriver::kIdle},
     {"expect-sketch-point-markers", 2, 2, TestDriver::kIdle},
     {"expect-sketch-dimension-reach", 2, 2, TestDriver::kIdle}, // mitcad#2809
+    {"expect-sketch-layouts", 1, 1, TestDriver::kIdle}, // mitcad#6625
     // A drag and the wheel at drawing sheet points (mitcad#3390).
     {"drawing-sheet-drag", 4, 6, TestDriver::kInputOfMain},
     {"drawing-sheet-wheel", 3, 4, TestDriver::kInputOfMain},
@@ -545,6 +546,42 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
                                .arg(dimension->text->y, 0, 'f', 2);
       return true;
     }, 6, QStringLiteral("dimension %1's value is not %2 in the view").arg(id, a.at(1)));
+  } else if (name == QLatin1String("expect-sketch-layouts")) {
+    // mitcad#6625: how often the overlay laid out its dimensions and symbols
+    // since the last such step, and that the kept ones are where they would
+    // be laid out now.
+    const QString expected = a.at(0);
+    if (expected != QLatin1String("same") && expected != QLatin1String("new") && expected != QLatin1String("any")) {
+      fail(line, QStringLiteral("expect-sketch-layouts same|new|any"));
+      return;
+    }
+    whenReady([this, expected] {
+      auto* window = qobject_cast<MainWindow*>(m_main.data());
+      if (!window || window->modelBusy()) return false;
+      auto* controller = window->findChild<sketch::SketchController*>();
+      if (!controller || !controller->isActive() || controller->viewPlacesPending()) {
+        m_waitDetail = QStringLiteral("no edited sketch in a view at rest");
+        return false;
+      }
+      const auto& overlay = controller->overlay();
+      const sketch::OverlayLayoutCounts counts = overlay.layoutCounts();
+      const int dimensions = counts.dimensions - m_sketchLayoutsSeen.first;
+      const int symbols = counts.symbols - m_sketchLayoutsSeen.second;
+      m_waitDetail = QStringLiteral("%1 layout(s) of the dimensions, %2 of the symbols").arg(dimensions).arg(symbols);
+      if ((expected == QLatin1String("same") && (dimensions != 0 || symbols != 0)) ||
+          (expected == QLatin1String("new") && dimensions == 0)) {
+        return false;
+      }
+      const QString difference = overlay.layoutDifference();
+      if (!difference.isEmpty()) {
+        m_waitDetail += QStringLiteral("; kept at an old place: ") + difference;
+        return false;
+      }
+      const sketch::OverlayLayoutCounts now = overlay.layoutCounts();
+      m_sketchLayoutsSeen = {now.dimensions, now.symbols};
+      qInfo().noquote() << QStringLiteral("TestDriver: sketch layouts %1: %2").arg(expected, m_waitDetail);
+      return true;
+    }, 6, QStringLiteral("the sketch's layouts are not %1").arg(expected));
   } else if (name == QLatin1String("expect-sketch-dimensions-apart")) {
     // The values of the dimensions whose text matches, as drawn, overlap
     // none of the others (mitcad#1673).

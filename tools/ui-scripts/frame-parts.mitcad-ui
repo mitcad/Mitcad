@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# What a frame's timed part says it drew (mitcad#6552), on the demo block
+# (60 x 40 x 20 mm at the origin), the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1) and every step's parts
+# (MITCAD_TEST_STEP_PARTS=1):
+#   1. Drags of the orientation cube's Pan and Zoom controls and a drag of
+#      the middle button in the view: the camera moves inside each frame.
+#   2. The pointer from one face of the block to another: each hover's
+#      highlight is drawn over the kept scene.
+# tools/ui-frame-parts-test.sh runs it and counts the frames of the drag
+# steps and of the steps from "move-view-point" on.
+wait-idle 30
+command view.iso
+command view.fit
+wait-idle
+
+# 1. The drags.
+wait-log '^Orientation cube Pan control at ' 30
+drag-from '^Orientation cube Pan control at ' 60 30
+wait-log '^Orientation cube Pan control moved the view: ' 30
+wait-idle
+drag-from '^Orientation cube Zoom control at ' 0 60
+wait-log '^Orientation cube Zoom control moved the view: ' 30
+wait-idle
+mark
+drag 60 70 70 60 middle
+wait-log '^View navigation: [0-9]+ frame' 30
+wait-idle
+command view.fit
+wait-idle
+
+# 2. The hovers: onto the block's top, then its other faces.
+move-view-point 30,20,20
+wait-idle
+move-view-point 60,20,10
+wait-idle
+move-view-point 30,20,20
+wait-idle
+expect-never 'OCCT view event failed'

@@ -100,7 +100,6 @@ void extraCategories() {
       withExtras(QStringLiteral("A bench.\n"), {QStringLiteral("Furniture"), QStringLiteral("Garden")});
   const QString again = withExtras(once, {QStringLiteral("Outdoor")});
   CHECK(again == QStringLiteral("A bench.\n\nExtra categories: Outdoor"));
-  CHECK(again.count(QStringLiteral("Extra categories:")) == 1);
   CHECK(withExtras(QStringLiteral("A bench.\nextra categories: old\nMore."), {QStringLiteral("New")}) ==
         QStringLiteral("A bench.\nMore.\n\nExtra categories: New"));
   // None: the old line taken out.

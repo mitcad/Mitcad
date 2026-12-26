@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#6471: Motor:1 (O1, C1) at the origin with a 40 x 20 x 10 box (F1), Sketch1 (F2) with a line from (0, -40) to (40, -40) and Sketch2 (F3) with a circle of diameter 10 about (80, -40), both on its XY. Frame (C2) with a 20 x 20 x 5 box (F4) placed twice: Frame:1 (O2) hidden, 100 mm up, and Frame:2 (O3) shown, at (0, 60, 0). Frame active. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Motor"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [0, -40], "end": [40, -40]},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [80, -40], "diameter": 10},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Frame", "transform": {"translation": [0, 0, 100]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 20, "width": 20, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "O2", "transform": {"translation": [0, 60, 0]}},
+  {"cmd": "set_occurrence_visible", "occurrence": "O2", "visible": false},
+  {"cmd": "activate_component", "component": "Frame"},
+  {"expect": {"query": {"query": "components"}, "result": {"active": "C2", "occurrences": [
+    {"uid": "O1", "component": "C1", "visible": true},
+    {"uid": "O2", "component": "C2", "visible": false},
+    {"uid": "O3", "component": "C2", "visible": true}]}}}
+]

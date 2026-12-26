@@ -26,14 +26,18 @@ USAGE_ERROR = 2
 # The exit status of a check that found nothing that fails but warns
 # (run-all prints it as WARN and does not count it as a failure).
 WARNED = 3
+# A check that read nothing (every part of it skipped): neither ok nor a finding.
+NOTHING = 4
 
 
 class SetupError(Exception):
     """A check cannot run: a missing file it needs, git failing."""
 
 
-def git(root, *args, check=True):
-    result = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True)
+def git(root, *args, check=True, errors=None):
+    # Beside many others on one machine: two threads at most.
+    result = subprocess.run(["git", "-c", "grep.threads=2", "-c", "pack.threads=2", "-C", root, *args],
+                            capture_output=True, text=True, errors=errors)
     if check and result.returncode != 0:
         raise SetupError(f"git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout
@@ -55,6 +59,30 @@ def changed_files(root, base):
 
 
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+def added_lines_of(root, base, names):
+    """{name: added_lines()} of many files, git asked once."""
+    tracked = set(git(root, "ls-files", "-z", "--", *names).split("\0"))
+    out = {name: set() if name in tracked else added_lines(root, base, name) for name in names}
+    at = None
+    for line in git(root, "-c", "core.quotePath=false", "diff", "-U0", "--no-prefix", merge_base(root, base), "--",
+                    *(name for name in names if name in tracked), errors="replace").split("\n") if tracked - {""} else ():
+        if line.startswith("diff --git "):
+            at = None
+        elif at is None and line.startswith("+++ "):
+            at = out.get(line[4:].rstrip("\t"))
+            if at is None:              # a name git quotes, or a file taken away
+                at = set()
+        elif at is not None:
+            match = HUNK.match(line)
+            if match:
+                start, count = int(match.group(1)), match.group(2)
+                at.update(range(start, start + (int(count) if count is not None else 1)))
+    for name in names:
+        if name in tracked and any(c in name for c in '"\\\t\n'):
+            out[name] = added_lines(root, base, name)
+    return out
 
 
 def added_lines(root, base, name):
@@ -118,6 +146,8 @@ class Selection:
         self.mode = "all" if args.all else "files" if args.files else "changed"
         self.given = [name.replace(os.sep, "/") for name in (args.files or [])]
         self._changed = None
+        self._asked = []
+        self._lines = {}
 
     def files(self, accept, every=None):
         """The selected files that `accept(name)` takes; with --all,
@@ -128,14 +158,19 @@ class Selection:
             return [name for name in self.given if accept(name) and os.path.isfile(os.path.join(self.root, name))]
         if self._changed is None:
             self._changed = changed_files(self.root, self.base)
-        return [name for name in self._changed if accept(name)]
+        self._asked = [name for name in self._changed if accept(name)]
+        return list(self._asked)
 
     def lines(self, name):
         """The lines of a selected file that count: those the branch added,
         or every line with --files and --all."""
         if self.mode != "changed":
             return None
-        return added_lines(self.root, self.base, name)
+        if name not in self._lines:
+            names = self._asked if name in self._asked else [name]
+            for start in range(0, len(names), 500):
+                self._lines.update(added_lines_of(self.root, self.base, names[start:start + 500]))
+        return self._lines[name]
 
 
 def report(check, findings, what, warnings=()):

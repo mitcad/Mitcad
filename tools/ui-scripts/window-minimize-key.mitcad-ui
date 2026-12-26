@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# Ctrl+M after the Window menu was filled again, with the menu bar hidden
+# (mitcad#6771), on a saved cube in the Floating layout. The Window menu is
+# filled again as a design opens, is modified and closes; at each point
+# exactly one shown action of the design window has Ctrl+M, the Minimize now
+# in the menu. The menu ends with the open designs, which shows that it was
+# filled again:
+#   1. The design alone.
+#   2. A new design opened: in its window and in the first one's.
+#   3. The first design modified.
+#   4. The new design closed.
+#   5. Another one opened and the command layout changed (Revolve moved in
+#      Create), which gives the windows their menus' keys again.
+# The script stays; tools/ui-window-minimize-key-test.sh then presses the
+# real Ctrl+M.
+expect-ever 'View area' 30
+wait-idle 30
+capture-document-window first
+expect-ever '^Menu bar hidden: Floating$'
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){1}$'
+
+# 2. A second design.
+key ctrl+n
+wait-idle
+expect-document-windows 2
+capture-document-window second
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){2}$'
+focus-document-window first
+wait-idle
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){2}$'
+
+# 3. The first design modified.
+model-command '{"cmd":"add_parameter","name":"width","unit":"mm","expression":"10 mm"}'
+expect-model-parameter width 10 user
+wait-idle
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){2}$'
+
+# 4. The second design closed.
+close-document second
+expect-document-window-gone second
+wait-idle
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){1}$'
+
+# 5. A third design, in it the command layout changed.
+key ctrl+n
+wait-idle
+expect-document-windows 2
+capture-document-window third
+mark
+context-menu-logged '^Ribbon button solid\.revolve at ' 'Move Button Left' disabled
+wait-log '^Layout: moved the button solid\.revolve in SOLID/CREATE: '
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){2}$'
+focus-document-window first
+wait-idle
+expect-window-key ctrl+m windowMenu 'Open Designs[^|]*( [|] [^|]+){2}$'
+stay

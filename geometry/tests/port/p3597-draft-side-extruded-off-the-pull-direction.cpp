@@ -171,13 +171,13 @@ void test_arm_drafted_about_its_sloped_top() {
     return;
   }
   std::printf("arm: volume %.3f\n", port::volume_of(drafted));
-  CHECK_NEAR_TOL(port::volume_of(drafted), 112786.0, 1.0);
+  CHECK_NEAR_TOL(port::volume_of(drafted), 112786.0, 1e-5);
   Bnd_Box box;
   BRepBndLib::AddOptimal(drafted, box, false, false);
   double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
   box.Get(x0, y0, z0, x1, y1, z1);
-  CHECK_NEAR_TOL(x0, -35.0, 1e-3);
-  CHECK_NEAR_TOL(x1, 35.0, 1e-3);
+  CHECK_NEAR(x0, -35.0);
+  CHECK_NEAR(x1, 35.0);
   // The two straight sides of one area, the tip no cylinder any more.
   double areas[2] = {0.0, 0.0};
   for (const TopoDS_Face& face : faces_of(drafted, GeomAbs_Plane)) {
@@ -193,7 +193,7 @@ void test_arm_drafted_about_its_sloped_top() {
   }
   std::printf("arm: sides %.4f %.4f\n", areas[0], areas[1]);
   CHECK(areas[0] > 2000.0);
-  CHECK_NEAR_TOL(areas[1], areas[0], 1e-6 * areas[0]);
+  CHECK_NEAR(areas[1], areas[0]);
   CHECK(faces_of(drafted, GeomAbs_Cylinder).empty());
 }
 

@@ -6,6 +6,7 @@
 //! `parameter_groups` queries, and the design file (a file written before
 //! groups reads with every parameter ungrouped).
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;

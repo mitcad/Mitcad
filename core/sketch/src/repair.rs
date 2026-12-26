@@ -7,10 +7,17 @@
 //!   different curves within the tolerance (0.05 mm by default) become one
 //!   point, nearest pairs first, each end joined once. A line's or a
 //!   spline's end moves onto an arc's, which cannot move without bending
-//!   the arc; two ends of one kind meet halfway. The open and closed
-//!   outlines are counted before and after. Wider gaps are only bridged
-//!   with lines on request (`bridge`, the widest gap to bridge); otherwise
-//!   the ones up to a reach are told, for the person to decide.
+//!   the arc; two ends of one kind meet halfway, and a fixed end stays
+//!   where it is (mitcad#6467). Constraints, dimensions, text frames and
+//!   patterns on either end stay on the joined one. A Fit Point Spline's
+//!   own two ends, one of them with a tangent of its own, are held together
+//!   by a Coincident instead (`hold_ends`, mitcad#6586): one point has one
+//!   tangent, so as one point an end would lose its shape. A repair that
+//!   removes the spline takes that Coincident and the two points along
+//!   (`drop_held_ends`, mitcad#6870). The open and closed outlines are
+//!   counted before and after. Wider gaps are only bridged with lines on
+//!   request (`bridge`, the widest gap to bridge); otherwise the ones up to
+//!   a reach are told, for the person to decide.
 //! - **Close with a Line** ([`SketchEdit::close_with_line`]): the two loose
 //!   ends of one open chain joined by a line.
 //! - **Remove Duplicates** ([`SketchEdit::remove_duplicates`]): pieces of
@@ -48,7 +55,7 @@ use crate::regions::for_near_pairs;
 use crate::repair_check::{CheckOptions, Problem};
 use crate::repair_fit::{LineArcOptions, LinesAndArcs};
 use crate::repair_merge::Merged;
-use crate::{ConstraintKind, Entity, EntityIndex, EntityKind, Ref};
+use crate::{ConstraintKind, ConstraintUid, Entity, EntityIndex, EntityKind, Ref};
 
 /// Join Open Ends' default tolerance (mm).
 pub const JOIN_TOLERANCE: f64 = 0.05;
@@ -295,7 +302,12 @@ impl JoinOptions {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Join {
     pub kept: EntityUid,
+    /// The other end's point. It stays when `held` says so.
     pub gone: EntityUid,
+    /// The Coincident that holds the two points together in place of making
+    /// them one: a Fit Point Spline's own two ends, one of them with a
+    /// tangent of its own (mitcad#6586).
+    pub held: Option<ConstraintUid>,
     pub gap: f64,
     pub at: P2,
 }
@@ -508,7 +520,7 @@ impl SketchEdit<'_> {
             ..Joined::default()
         };
         for (a, b, gap) in self.end_pairs(&before.loose, None, options.tolerance, false) {
-            out.joined.push(self.join_pair(a, b, gap));
+            out.joined.extend(self.join_pair(a, b, gap));
         }
         let mut scope = scope.clone();
         if let Some(widest) = options.bridge {
@@ -588,20 +600,30 @@ impl SketchEdit<'_> {
         out
     }
 
-    /// Joins two loose ends into one point (see the module documentation).
-    pub(crate) fn join_pair(&mut self, a: LooseEnd, b: LooseEnd, gap: f64) -> Join {
-        let round = |s: &Self, id: EntityUid| {
-            s.def.entity(id).is_some_and(|e| {
+    /// Joins two loose ends into one point (see the module documentation);
+    /// None when both are fixed and neither can become the other.
+    pub(crate) fn join_pair(&mut self, a: LooseEnd, b: LooseEnd, gap: f64) -> Option<Join> {
+        let of =
+            |s: &Self, id: EntityUid, is: fn(&Entity) -> bool| s.def.entity(id).is_some_and(is);
+        let round = |s: &Self, end: LooseEnd| {
+            of(s, end.curve, |e| {
                 matches!(
                     e.kind,
                     EntityKind::Arc { .. } | EntityKind::EllipticalArc { .. }
                 )
             })
         };
-        let middle = [(a.at[0] + b.at[0]) / 2.0, (a.at[1] + b.at[1]) / 2.0];
-        let (keep, go, at) = match (round(self, a.curve), round(self, b.curve)) {
-            (true, false) => (a, b, a.at),
-            (false, true) => (b, a, b.at),
+        // A fixed point, a projected one among them, or an end of a fixed
+        // curve.
+        let fixed = |s: &Self, end: LooseEnd| {
+            of(s, end.point, |e| e.fixed) || of(s, end.curve, |e| e.fixed)
+        };
+        let still = (fixed(self, a), fixed(self, b));
+        let (keep, go, at) = match (still, round(self, a), round(self, b)) {
+            ((true, false), _, _) => (a, b, a.at),
+            ((false, true), _, _) => (b, a, b.at),
+            (_, true, false) => (a, b, a.at),
+            (_, false, true) => (b, a, b.at),
             _ => {
                 // The point constraints or dimensions name stays, else the
                 // older one.
@@ -611,24 +633,96 @@ impl SketchEdit<'_> {
                     (false, true) => false,
                     _ => a.point <= b.point,
                 };
-                if first {
-                    (a, b, middle)
+                let (keep, go) = if first { (a, b) } else { (b, a) };
+                // Two fixed ends do not meet halfway: the kept one stays.
+                let at = if still == (true, true) {
+                    keep.at
                 } else {
-                    (b, a, middle)
-                }
+                    [(a.at[0] + b.at[0]) / 2.0, (a.at[1] + b.at[1]) / 2.0]
+                };
+                (keep, go, at)
             }
         };
+        if still == (true, true) && self.merge_order(keep.point, go.point).is_none() {
+            return None;
+        }
         for end in [keep, go] {
             self.follow_end(end, at);
+            self.place_point(end.point, at);
         }
-        self.place_point(keep.point, at);
-        self.merge_point(go.point, keep.point);
-        Join {
-            kept: keep.point,
-            gone: go.point,
+        // (Both ends were placed at `at` above.)
+        let (kept, gone, held) = if self.ends_with_own_tangent(keep.point, go.point) {
+            let held = self.hold_ends(keep.point, go.point);
+            (keep.point, go.point, Some(held))
+        } else {
+            let (kept, gone) = self.unite_points(keep.point, go.point)?;
+            (kept, gone, None)
+        };
+        Some(Join {
+            kept,
+            gone,
+            held,
             gap,
             at,
+        })
+    }
+
+    /// Whether two points are the two ends of one open Fit Point Spline,
+    /// one of them at least with a tangent of its own (mitcad#6586). A fit
+    /// point has one tangent: as one point both ends would run along it, or
+    /// it would have two.
+    fn ends_with_own_tangent(&self, a: EntityUid, b: EntityUid) -> bool {
+        self.def.entities.iter().any(|e| {
+            let EntityKind::FittedSpline { tangents, .. } = &e.kind else {
+                return false;
+            };
+            e.kind
+                .ends()
+                .is_some_and(|(s, t)| (s, t) == (a, b) || (s, t) == (b, a))
+                && tangents.iter().any(|t| t.point == a || t.point == b)
+        })
+    }
+
+    /// Holds two points at one place together with a Coincident, as the
+    /// constraint of that name does with the two ends of one curve
+    /// (`SketchEdit::coincident_merge`). The constraints and dimensions that
+    /// would say nothing were they one point (a distance between the two)
+    /// go, as a merge drops them (`points.rs`); one between the
+    /// handles at the two stays. Of two fixed points `kept` stays fixed,
+    /// which holds the other too.
+    fn hold_ends(&mut self, kept: EntityUid, other: EntityUid) -> ConstraintUid {
+        let map: BTreeMap<EntityUid, EntityUid> = [(other, kept)].into_iter().collect();
+        let gone: BTreeSet<ConstraintUid> = self
+            .def
+            .constraints
+            .iter()
+            .filter(|c| {
+                let mut one = c.kind.clone();
+                remap(&mut one, &map);
+                c.kind.handles().is_empty() && !c.kind.names_twice() && one.names_twice()
+            })
+            .map(|c| c.id)
+            .chain(
+                self.def
+                    .dimensions
+                    .iter()
+                    .filter(|d| {
+                        let mut one = d.kind.clone();
+                        remap_dimension(&mut one, &map);
+                        d.kind.handles().is_empty() && !d.kind.names_twice() && one.names_twice()
+                    })
+                    .map(|d| d.id),
+            )
+            .collect();
+        if !gone.is_empty() {
+            self.drop_constraints(&gone);
         }
+        if self.def.entity(kept).is_some_and(|e| e.fixed)
+            && let Some(e) = self.def.entity_mut(other)
+        {
+            e.fixed = false;
+        }
+        self.add_constraint(ConstraintKind::coincident(other, Ref::Point(kept)))
     }
 
     /// Whether a constraint or a dimension names a point.
@@ -688,71 +782,21 @@ impl SketchEdit<'_> {
         }
     }
 
-    /// The point `gone` becomes `kept` wherever it was named: curves,
-    /// constraints and dimensions. Constraints and dimensions that then
-    /// say nothing go, and `gone` with them when nothing names it any
-    /// more.
-    pub(crate) fn merge_point(&mut self, gone: EntityUid, kept: EntityUid) {
-        if gone == kept {
-            return;
-        }
-        let map: BTreeMap<EntityUid, EntityUid> = [(gone, kept)].into_iter().collect();
-        for e in &mut self.def.entities {
-            e.kind.replace_point(gone, kept);
-        }
-        for c in &mut self.def.constraints {
-            remap(&mut c.kind, &map);
-        }
-        for d in &mut self.def.dimensions {
-            remap_dimension(&mut d.kind, &map);
-        }
-        self.drop_idle();
-        if self.def.entity(gone).is_some() && !self.referred_to(gone, gone) {
-            self.drop_entities(&[gone].into_iter().collect());
-        }
-    }
-
-    /// Constraints and dimensions that name one item twice, or hold a point
-    /// on a curve it is a point of.
-    fn drop_idle(&mut self) {
-        let gone: BTreeSet<_> = {
-            let index = EntityIndex::new(&self.def.entities);
-            let idle = |refs: Vec<Ref>| {
-                let ids: BTreeSet<EntityUid> = refs.iter().map(|r| r.uid()).collect();
-                ids.len() < refs.len()
-            };
-            self.def
-                .constraints
-                .iter()
-                .filter(|c| {
-                    idle(c.kind.refs())
-                        || matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(on) }
-                            if index.get(on).is_some_and(|e| e.kind.points().contains(&point)))
-                })
-                .map(|c| c.id)
-                .chain(
-                    self.def
-                        .dimensions
-                        .iter()
-                        .filter(|d| idle(d.kind.refs()))
-                        .map(|d| d.id),
-                )
-                .collect()
-        };
-        if !gone.is_empty() {
-            self.drop_constraints(&gone);
-        }
-    }
-
-    /// Removes curves and their points that nothing else uses.
+    /// Removes curves and their points that nothing else uses, with the
+    /// Coincidents that only held the curves' ends together.
     pub(crate) fn drop_curves(&mut self, curves: &BTreeSet<EntityUid>) {
         let mut points: BTreeSet<EntityUid> = BTreeSet::new();
+        let mut ends: BTreeSet<EntityUid> = BTreeSet::new();
         for id in curves {
             if let Some(e) = self.def.entity(*id) {
                 points.extend(e.kind.points());
+                if let Some((s, t)) = e.kind.ends() {
+                    ends.extend([s, t]);
+                }
             }
         }
         self.drop_entities(curves);
+        self.drop_held_ends(&ends);
         let lonely: BTreeSet<EntityUid> = points
             .into_iter()
             .filter(|p| self.def.entity(*p).is_some() && !self.referred_to(*p, *p))
@@ -760,6 +804,54 @@ impl SketchEdit<'_> {
         if !lonely.is_empty() {
             self.drop_entities(&lonely);
         }
+    }
+
+    /// Removes each of `ends`, the end points of curves just removed, that
+    /// only a Coincident with another of them still names, and that
+    /// Coincident with it (mitcad#6870): one spline's own two ends, as
+    /// `hold_ends` holds them, or the ends of two curves that both went. The
+    /// other point is left for the caller, fixed when the one that goes was.
+    /// Where something else names both, both stay held together.
+    fn drop_held_ends(&mut self, ends: &BTreeSet<EntityUid>) {
+        while let Some((gone, kept, active)) = self.idle_held_end(ends) {
+            if active
+                && self.def.entity(gone).is_some_and(|e| e.fixed)
+                && let Some(e) = self.def.entity_mut(kept)
+            {
+                e.fixed = true;
+            }
+            // (The Coincident names it, so it goes too.)
+            self.drop_entities(&BTreeSet::from([gone]));
+        }
+    }
+
+    /// The next point [`SketchEdit::drop_held_ends`] removes, the one it is
+    /// held at, and whether the Coincident is active. A point that a repair
+    /// may not make another (`merge_order`: a pattern's, a block
+    /// instance's, a projected one) is none.
+    fn idle_held_end(&self, ends: &BTreeSet<EntityUid>) -> Option<(EntityUid, EntityUid, bool)> {
+        let pair = |kind: &ConstraintKind| match *kind {
+            ConstraintKind::Coincident {
+                point: Ref::Point(a),
+                entity: Ref::Point(b),
+            } if a != b => Some((a, b)),
+            _ => None,
+        };
+        let only_held = |gone: EntityUid, kept: EntityUid| {
+            self.def.constraints.iter().all(|c| {
+                c.kind.refs().iter().all(|r| r.uid() != gone)
+                    || pair(&c.kind).is_some_and(|p| p == (gone, kept) || p == (kept, gone))
+            }) && !self.referred_beside_constraints(gone, gone)
+        };
+        self.def
+            .constraints
+            .iter()
+            .filter_map(|c| pair(&c.kind).map(|(a, b)| (a, b, c.active)))
+            .filter(|(a, b, _)| ends.contains(a) && ends.contains(b))
+            .flat_map(|(a, b, active)| [(a, b, active), (b, a, active)])
+            .find(|&(gone, kept, _)| {
+                only_held(gone, kept) && self.merge_order(kept, gone) == Some((kept, gone))
+            })
     }
 
     /// Close with a Line: the two loose ends of the open outline `curve` is
@@ -959,7 +1051,17 @@ impl SketchEdit<'_> {
             } else {
                 (s, t)
             };
-            self.merge_point(gone, kept);
+            if self.ends_with_own_tangent(kept, gone) {
+                // The piece closed a Fit Point Spline whose ends keep their
+                // tangents (mitcad#6586).
+                let place = EntityIndex::new(&self.def.entities).point(kept);
+                if let Some(place) = place {
+                    self.place_point(gone, place);
+                }
+                self.hold_ends(kept, gone);
+            } else {
+                self.unite_points(kept, gone);
+            }
         }
         self.drop_curves(&[id].into_iter().collect());
         Some(Duplicate {

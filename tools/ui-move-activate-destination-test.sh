@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/browser/BrowserPanel.hpp
 # check-all sources: app/framework/MoveToComponentDialog.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/components.rs core/model/src/document/move_destination.rs
+# check-all sources: core/model/src/document/components.rs core/model-commands/src/document/move_destination.rs
 # check-all sources: core/model/src/document/move_features.rs core/model-api/src/move_features.rs tools/cli
 # check-all sources: tools/ui-scripts/move-activate-destination.json
 # check-all sources: tools/ui-scripts/move-activate-destination.mitcad-ui

@@ -138,6 +138,15 @@ std::optional<DecimalAlignDelegate::Placement> DecimalAlignDelegate::placement(c
   return place;
 }
 
+int DecimalAlignDelegate::blockWidth(int column, const QFont& font) const {
+  if (std::find(m_columns.cbegin(), m_columns.cend(), column) == m_columns.cend()) {
+    return 0;
+  }
+  measure(font);
+  const int width = m_layouts[column].width;
+  return width > 0 ? width + 2 * margin() : 0;
+}
+
 void DecimalAlignDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
                                  const QModelIndex& index) const {
   QStyleOptionViewItem opt = option;

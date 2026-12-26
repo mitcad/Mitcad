@@ -35,7 +35,8 @@
 // delete goes to the window through the signals (MainWindow, in
 // projects/MainWindowProjectsPanel.cpp), which runs the core's commands
 // and calls refresh(). New Design, New Folder and Rename are named in place;
-// a drag moves designs and folders within their project.
+// a drag moves designs and folders within their project, and a design also
+// to another project, after a question (mitcad#6695).
 //
 // Other files (mitcad#2204): a project's pictures, PDFs, spreadsheets and
 // archives are rows of their own after the designs of their folder, with
@@ -191,7 +192,8 @@ public:
   // (Esc), as the tree's editor's end.
   void finishNativeEditing(const QString& text, bool accepted);
   // Its row drags, with the tree's rules: a design or a folder moves onto a
-  // folder, a project or a design (its folder) of the same project.
+  // folder, a project or a design (its folder) of the same project, a
+  // design also of another one (mitcad#6695).
   // dropRow takes the drop as a release does, a refused one with its
   // feedback (`over` invalid: outside the rows); while `dragged` is
   // dragged, the rows read wait as for the tree's own drag.
@@ -234,6 +236,11 @@ signals:
   // Duplicate Design… of a design row (mitcad#6254): the window asks the
   // copy's place and name and writes it.
   void duplicateRequested(const QString& root, const QString& path);
+  // Move to Project… of a design row, or a design dragged onto another
+  // project (mitcad#6695): the window moves it into `toFolder` (relative)
+  // of the project at `toRoot`, or asks where (`toRoot` "").
+  void moveToProjectRequested(const QString& root, const QString& path, const QString& toRoot,
+                              const QString& toFolder);
   void versionHistoryRequested(const QString& root, const QString& path);
   void showInFolderRequested(const QString& folder);
   void projectSettingsRequested(const QString& root);
@@ -264,6 +271,10 @@ signals:
   void recordRequested(const QString& root, const QString& path);
   // A message for the status bar (a name refused).
   void statusMessage(const QString& message, bool error);
+  // The hint of a design's drag over the 3D view, how many designs its
+  // drop inserts (mitcad#6692); empty when the drag leaves the view or
+  // ends.
+  void dropHintChanged(const QString& hint);
   void contentHeightChanged();
   // The Docked panel's dock was resized by a drag of its edge (the left
   // button held), and the drag rests: its width (mitcad#529).
@@ -385,13 +396,22 @@ private:
   // "Projects folders <project key>: <folder>/ open, <folder>/ folded, ..."
   // per project with folders, when it changed (the rows' state as shown).
   void logFolders();
-  // A row dragged onto another: the folder it moves to, or none.
+  // A row dragged onto another: the folder it moves to, or none. A design
+  // of a Local or Cloud project also goes into another project that keeps
+  // versions (mitcad#6695); files and folders stay in theirs.
   bool dropTarget(const QTreeWidgetItem* dragged, const QTreeWidgetItem* over, QString* folder) const;
   void dropped(QTreeWidgetItem* dragged, QTreeWidgetItem* over);
   // A design row dragged out of the panel (mitcad#2428): whether the 3D
   // view at the global point takes it, and the drop there (Host).
   bool viewTakes(const QTreeWidgetItem* dragged, const QPoint& global) const;
   void droppedOnView(QTreeWidgetItem* dragged, const QPoint& global);
+  // The designs a drop of `dragged` on the 3D view inserts (mitcad#5418):
+  // it, then the others selected with it in the rows' order; none for a
+  // row that is no design. And the hint that says how many while the drag
+  // is over the view (mitcad#6692; null: the hint goes). Logged "Projects
+  // panel: a drop inserts 2 designs".
+  QList<QTreeWidgetItem*> designsOfDrag(QTreeWidgetItem* dragged) const;
+  void showDropHint(QTreeWidgetItem* dragged);
   // Several designs selected at once (mitcad#5418): the selected design
   // rows in the rows' order; and the selection kept to designs, or to one
   // row of any other kind (folders, files and projects stay single, as do

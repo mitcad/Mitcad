@@ -1,0 +1,267 @@
+# SPDX-License-Identifier: MIT
+# Thread Location on a thread over the whole face (mitcad#6672, GitHub
+# mitcad/Mitcad#1796), on thread-location.json: a 10 mm shaft 30 long
+# (Extrude1 F2) and a block with an 8.5 mm bore through it (Extrude3 F6),
+# both ends of each free. The end a chamfer is at is read from the body the
+# view shows, the preview's too: its cone is named thread_chamfer_low or
+# thread_chamfer_high.
+#   1. A new Thread on the shaft: Thread Location is there with Full Length
+#      on. The reported steps: Full Length off, Low End, Chamfer Ends at the
+#      Start with a Custom size, Full Length on again: Low End stays, and
+#      the preview chamfers the low end. High End moves the chamfer to the
+#      other end, so does End, and Both is both ends. OK saves Low End
+#      without a length or an offset.
+#   2. The same on the bore, cosmetic and then modeled, Full Length never
+#      off.
+#   3. Saved, closed and opened again: the shaft's thread shows Low End;
+#      Full Length off and on keeps it, and so does an edit that makes it
+#      left-hand and modeled.
+#   4. The bore's thread edited to High End is saved without a location,
+#      and opens as High End.
+# Run by tools/ui-thread-location-test.sh (Linux),
+# tools/ui-windows-thread-location-test.ps1 (Windows) and
+# tools/ui-macos-thread-location-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The shaft, cosmetic.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-log '^Pick places:' 20
+wait-log '^Panel Thread input location at -?[0-9]+,-?[0-9]+$'
+expect-choice-text location '^High End$'
+click-pick 'face F2[.]b0/F2:side[(]c1[)]'
+wait-log '^Thread Faces: 1 face'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Thread input full_length at '
+wait-log '^Thread: Full Length = off$'
+wait-idle 30
+mark
+qt-choice input_location 'Low End'
+wait-log '^Thread: Thread Location = Low End$'
+wait-idle 30
+mark
+click-logged '^Panel Thread input chamfer at '
+wait-log '^Thread: Chamfer Ends = on$'
+wait-idle 30
+mark
+qt-choice input_chamfer_ends 'Start'
+wait-log '^Thread: Ends = Start$'
+wait-idle 30
+mark
+qt-choice input_chamfer_size 'Custom'
+wait-log '^Thread: Chamfer Size = Custom$'
+wait-idle 30
+mark
+type-in '^Panel Thread input chamfer_diameter at ' '8 mm'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Thread input full_length at '
+wait-log '^Thread: Full Length = on$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-choice-text location '^Low End$'
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_low[(]' yes
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_high[(]' no
+# A cone from 8 to 10 mm across, 1 mm deep, off one end.
+expect-shown-body F2.b0 - 2341.5337244755924
+mark
+qt-choice input_location 'High End'
+wait-log '^Thread: Thread Location = High End$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_high[(]' yes
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_low[(]' no
+mark
+qt-choice input_location 'Low End'
+wait-log '^Thread: Thread Location = Low End$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+qt-choice input_chamfer_ends 'End'
+wait-log '^Thread: Ends = End$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_high[(]' yes
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_low[(]' no
+mark
+qt-choice input_chamfer_ends 'Both'
+wait-log '^Thread: Ends = Both$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_high[(]' yes
+expect-shown-face F2.b0 - '^F[0-9]+:thread_chamfer_low[(]' yes
+expect-shown-body F2.b0 - 2326.87295875884
+mark
+qt-choice input_chamfer_ends 'Start'
+wait-log '^Thread: Ends = Start$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added cosmetic thread M10x1[.]5 6g on 1 face[(]s[)]' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.location '^low_end$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.length '^null$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.offset '^null$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.chamfer '^start$'
+expect-shown-face F2.b0 - '^F7:thread_chamfer_low[(]' yes
+expect-shown-face F2.b0 - '^F7:thread_chamfer_high[(]' no
+
+# 2. The bore, modeled.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-log '^Pick places:' 20
+click-pick 'face F4[.]b0/F6:side[(]c1[)]'
+wait-log '^Thread Faces: 1 face'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+qt-choice input_location 'Low End'
+wait-log '^Thread: Thread Location = Low End$'
+wait-idle 30
+mark
+click-logged '^Panel Thread input chamfer at '
+wait-log '^Thread: Chamfer Ends = on$'
+wait-idle 30
+mark
+qt-choice input_chamfer_ends 'Start'
+wait-log '^Thread: Ends = Start$'
+wait-idle 30
+mark
+qt-choice input_chamfer_size 'Custom'
+wait-log '^Thread: Chamfer Size = Custom$'
+wait-idle 30
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_low[(]' yes
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_high[(]' no
+mark
+qt-choice input_chamfer_ends 'End'
+wait-log '^Thread: Ends = End$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_high[(]' yes
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_low[(]' no
+mark
+qt-choice input_chamfer_ends 'Both'
+wait-log '^Thread: Ends = Both$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_high[(]' yes
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_low[(]' yes
+mark
+qt-choice input_chamfer_ends 'Start'
+wait-log '^Thread: Ends = Start$'
+wait-idle 30
+mark
+click-logged '^Panel Thread input modeled at '
+wait-log '^Thread: Modeled = on$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_low[(]' yes
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_high[(]' no
+mark
+qt-choice input_location 'High End'
+wait-log '^Thread: Thread Location = High End$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_high[(]' yes
+expect-shown-face F4.b0 - '^F[0-9]+:thread_chamfer_low[(]' no
+mark
+qt-choice input_location 'Low End'
+wait-log '^Thread: Thread Location = Low End$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added modeled thread M10x1[.]5 6H on 1 face[(]s[)]' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F8"}' status '^(ok|warning)$'
+expect-model-text '{"query":"feature","uid":"F8"}' def.location '^low_end$'
+expect-model-text '{"query":"feature","uid":"F8"}' def.length '^null$'
+expect-shown-face F4.b0 - '^F8:thread_chamfer_low[(]' yes
+expect-shown-face F4.b0 - '^F8:thread_chamfer_high[(]' no
+
+# 3. Saved and opened again: the shaft's thread keeps its Low End.
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle 30
+command file.close
+expect-document-frame-design none
+open-file '${MITCAD_TEST_WORK}/thread-location.mitcad'
+expect-document-frame-design open
+wait-idle 60
+mark
+dblclick-logged '^Timeline Thread1 at '
+wait-log '^Editing F7 with Thread' 30
+wait-idle 60
+expect-choice-text location '^Low End$'
+expect-log '^Panel Thread checks: .*full_length=on'
+mark
+click-logged '^Panel Thread input full_length at '
+wait-log '^Thread: Full Length = off$'
+wait-idle 30
+expect-choice-text location '^Low End$'
+mark
+click-logged '^Panel Thread input full_length at '
+wait-log '^Thread: Full Length = on$'
+wait-idle 30
+expect-choice-text location '^Low End$'
+mark
+qt-choice input_direction 'Left Hand'
+wait-log '^Thread: Direction = Left Hand$'
+wait-idle 30
+mark
+click-logged '^Panel Thread input modeled at '
+wait-log '^Thread: Modeled = on$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+expect-shown-face F2.b0 - '^F7:thread[(]' yes
+expect-shown-face F2.b0 - '^F7:thread_chamfer_low[(]' yes
+expect-shown-face F2.b0 - '^F7:thread_chamfer_high[(]' no
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' def.thread.right_handed '^false$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.modeled '^true$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.location '^low_end$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.length '^null$'
+expect-shown-face F2.b0 - '^F7:thread_chamfer_low[(]' yes
+
+# 4. The bore's thread to High End: no location stored, read as High End.
+mark
+dblclick-logged '^Timeline Thread2 at '
+wait-log '^Editing F8 with Thread' 30
+wait-idle 60
+expect-choice-text location '^Low End$'
+mark
+qt-choice input_location 'High End'
+wait-log '^Thread: Thread Location = High End$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F8' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F8"}' def.location '^null$'
+expect-shown-face F4.b0 - '^F8:thread_chamfer_high[(]' yes
+expect-shown-face F4.b0 - '^F8:thread_chamfer_low[(]' no
+mark
+dblclick-logged '^Timeline Thread2 at '
+wait-log '^Editing F8 with Thread' 30
+wait-idle 60
+expect-choice-text location '^High End$'
+mark
+key Escape
+wait-log '^Command Thread cancelled'
+wait-idle 30
+expect-never 'TestDriver: FAIL'

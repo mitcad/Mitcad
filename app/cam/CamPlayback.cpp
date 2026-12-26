@@ -11,6 +11,8 @@
 #include <QJsonValue>
 #include <QLocale>
 
+#include "../framework/LengthUnits.hpp"
+
 namespace mitcad::cam {
 namespace {
 
@@ -26,14 +28,21 @@ Point3 point(const QJsonValue& value) {
 
 QString grouped(double value) { return QLocale().toString(std::round(value), 'f', 0); }
 
-QString coordinates(const Point3& p) {
-  return QStringLiteral("X %1  Y %2  Z %3")
-      .arg(QString::number(p[0], 'f', 3), QString::number(p[1], 'f', 3), QString::number(p[2], 'f', 3));
+QString spindleText(double rpm) { return unitsJoined(tr("S %1 rpm"), "1").arg(grouped(rpm)); }
+
+// A coordinate in the program's unit: three decimals of a millimetre, four
+// of an inch.
+QString coordinate(double millimetres, const QString& unit) {
+  return QString::number(millimetres / lengthUnitSize(unit), 'f', millimetreUnit(unit) ? 3 : 4);
+}
+
+QString coordinates(const Point3& p, const QString& unit) {
+  return QStringLiteral("X %1  Y %2  Z %3").arg(coordinate(p[0], unit), coordinate(p[1], unit), coordinate(p[2], unit));
 }
 
 // A lathe's: X as the program writes it, a diameter.
-QString latheCoordinates(const Point3& p) {
-  return QStringLiteral("X %1 (Ø)  Z %2").arg(QString::number(2.0 * p[0], 'f', 3), QString::number(p[2], 'f', 3));
+QString latheCoordinates(const Point3& p, const QString& unit) {
+  return QStringLiteral("X %1 (Ø)  Z %2").arg(coordinate(2.0 * p[0], unit), coordinate(p[2], unit));
 }
 
 } // namespace
@@ -215,17 +224,19 @@ QString timeText(double seconds) {
   return QStringLiteral("%1:%2.%3").arg(minutes).arg(secs, 2, 10, QLatin1Char('0')).arg(tenths % 10);
 }
 
-PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, const Point3& tip) {
+PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, const Point3& tip,
+                      const QString& unit) {
   PlayerReadout out;
+  out.unit = unit;
   out.time = QStringLiteral("%1 / %2").arg(timeText(place.time), timeText(timeline.total));
   if (timeline.toolChanges > 0) {
     out.time += QLatin1Char(' ') +
                 QCoreApplication::translate("CamPlayer", "+ %n tool change(s)", nullptr, timeline.toolChanges);
   }
-  out.work = timeline.turning ? latheCoordinates(tip) : coordinates(tip);
+  out.work = timeline.turning ? latheCoordinates(tip, unit) : coordinates(tip, unit);
   if (timeline.machineOrigin && !timeline.turning) {
     const Point3& o = *timeline.machineOrigin;
-    out.machine = coordinates({tip[0] + o[0], tip[1] + o[1], tip[2] + o[2]});
+    out.machine = coordinates({tip[0] + o[0], tip[1] + o[1], tip[2] + o[2]}, unit);
   } else {
     out.machine = QStringLiteral("—");
   }
@@ -242,16 +253,16 @@ PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, 
   }
   const bool changing = event != nullptr && event->kind == QStringLiteral("tool_change");
   if (op != nullptr && op->spindleRpm > 0.0 && !changing) {
-    out.spindle = tr("S %1 rpm").arg(grouped(op->spindleRpm));
+    out.spindle = spindleText(op->spindleRpm);
   }
   if (place.move >= 0) {
     const TimedMove& m = timeline.moves.at(static_cast<std::size_t>(place.done));
+    const QString feed = roundedFeedInUnit(m.feed, unit);
     if (m.kind == QStringLiteral("rapid")) {
-      out.feed = tr("Rapid %1 mm/min").arg(grouped(m.feed));
+      out.feed = tr("Rapid %1").arg(feed);
       out.action = tr("Rapid");
     } else {
-      out.feed = m.perRev > 0.0 ? tr("F %1 mm/rev (%2 mm/min)").arg(QString::number(m.perRev, 'g', 4), grouped(m.feed))
-                                : tr("F %1 mm/min").arg(grouped(m.feed));
+      out.feed = m.perRev > 0.0 ? tr("F %1 (%2)").arg(feedPerTurnInUnit(m.perRev, unit), feed) : tr("F %1").arg(feed);
       out.action = m.kind == QStringLiteral("plunge")   ? tr("Plunge")
                    : m.kind == QStringLiteral("arc")    ? tr("Arc")
                    : m.kind == QStringLiteral("thread") ? tr("Thread")
@@ -260,7 +271,7 @@ PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, 
     // Turning: the spindle's speed there (a constant surface speed's
     // changes with the radius).
     if (m.rpm > 0.0) {
-      out.spindle = tr("S %1 rpm").arg(grouped(m.rpm));
+      out.spindle = spindleText(m.rpm);
     }
   } else if (event != nullptr) {
     if (changing) {
@@ -268,7 +279,7 @@ PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, 
       out.action = event->change == QStringLiteral("manual") ? tr("Tool change (by hand: the program stops)")
                                                              : tr("Tool change");
     } else if (event->kind == QStringLiteral("spin_up")) {
-      out.spindle = tr("S %1 rpm").arg(grouped(event->rpm));
+      out.spindle = spindleText(event->rpm);
       out.action = tr("Spindle speeding up");
     } else if (event->kind == QStringLiteral("retract")) {
       out.action = tr("Retract");

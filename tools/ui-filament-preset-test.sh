@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files/MainWindowPrint.cpp app/framework/NoteRow.cpp app/browser/LibraryPicker.cpp
-# check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp core/model core/3mf core/zip tools/cli
+# check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp core/model core/model-commands core/model-leaves core/model-cam core/3mf core/zip tools/cli
 # A material's filament preset per slicer (mitcad#1062) through the real
 # UI, on a box whose material (Shop PETG HF, made in MitCad) names no
 # slicer preset:

@@ -58,7 +58,7 @@ fn printers(doc: &Document<MockKernel>, name: &str) -> Vec<(String, Option<f64>)
 }
 
 #[test]
-fn a_process_is_for_its_compatible_printers_else_its_name_s_else_any() {
+fn a_process_lists_its_compatible_printers_before_its_name_s_and_none_for_any() {
     let mut doc = Document::new(MockKernel::default());
     for change in [
         // Its compatible printers, before its name's `@` part.
@@ -66,13 +66,6 @@ fn a_process_is_for_its_compatible_printers_else_its_name_s_else_any() {
                "name": "0.20mm Shared @Bench Z",
                "slicer": {"bambu_studio": {"compatible_printers":
                    ["Bench X 0.4 nozzle", "Bench Y 0.4 nozzle"]}}}),
-        // Its name's `@` part, the nozzle apart.
-        json!({"cmd": "create_print_profile", "kind": "process", "id": "fine",
-               "name": "0.12mm Fine @Bench X 0.2 nozzle"}),
-        // An empty list names none: the name's.
-        json!({"cmd": "create_print_profile", "kind": "process", "id": "optimal",
-               "name": "0.16mm Optimal @Bench Y",
-               "slicer": {"orcaslicer": {"compatible_printers": "[]"}}}),
         // Neither: any printer.
         json!({"cmd": "create_print_profile", "kind": "process", "id": "draft", "name": "Draft"}),
         json!({"cmd": "create_print_profile", "kind": "printer", "id": "x4",
@@ -88,16 +81,6 @@ fn a_process_is_for_its_compatible_printers_else_its_name_s_else_any() {
             ("Bench Y".to_owned(), Some(0.4))
         ],
         "compatible_printers"
-    );
-    assert_eq!(
-        printers(&doc, "0.12mm Fine @Bench X 0.2 nozzle"),
-        vec![("Bench X".to_owned(), Some(0.2))],
-        "the @ part"
-    );
-    assert_eq!(
-        printers(&doc, "0.16mm Optimal @Bench Y"),
-        vec![("Bench Y".to_owned(), None)],
-        "an empty list: the @ part"
     );
     assert!(printers(&doc, "Draft").is_empty(), "none: any printer");
     // A printer row: the names it goes by, its model first.

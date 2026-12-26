@@ -113,9 +113,9 @@ int mountSystemsTests() {
   // All systems: everything.
   CHECK(shown(QString()).size() == listed().size());
 
-  // A slot profile of Build (no `mounts`, its frames `build.frames`) is
-  // dropped in by Insert from Library as before, not placed by frames; a
-  // board with frames goes to Place Component.
+  // A slot profile of Build (no `mounts`, its frames `build.frames`) goes in
+  // at the origin on Place Component's card, not placed by frames
+  // (mitcad#6923); a board is placed by its frames.
   const QJsonObject profile = QJsonDocument::fromJson(QByteArray(R"({
       "id": "profile-b8", "name": "Profile 30x30 B8",
       "build": {"role": "profile", "system": {"type": "B", "slot": 8, "grid": 30},

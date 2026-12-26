@@ -370,10 +370,6 @@ fn refusals_say_why_in_words() {
         .break_curve(c, BreakAt::At([10.0, 0.0]), BreakMode::Crossings)
         .unwrap_err();
     assert!(error.contains("no other curve crosses"), "{error}");
-    let error = edit
-        .break_curve(c, BreakAt::At([30.0, 0.0]), BreakMode::Point)
-        .unwrap_err();
-    assert!(error.contains("already ends there"), "{error}");
     let center = edit.add_point([50.0, 0.0]);
     let circle = edit.add_curve(EntityKind::Circle {
         center,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetProcessCommands.cpp app/commands/SheetCommands.cpp core/model/src/features/sheet.rs core/model/src/sheet app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/commands/SheetProcessCommands.cpp app/commands/SheetCommands.cpp core/model/src/features/sheet.rs core/model/src/sheet core/model-leaves/src/sheet app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/kerf-bend.mitcad-ui tools/ui-scripts/kerf-bend.json
 # Kerf Bend (mitcad#1939): the shared input script tools/ui-scripts/kerf-bend.mitcad-ui of
 # tools/ui-kerf-bend-test.sh in the Qt frontend. A kerf bend edited from the timeline opens in Kerf Bend with its slit lattice, its row pitch changed.

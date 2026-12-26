@@ -729,38 +729,25 @@ TopoDS_Shape rounded_apart(const TopoDS_Shape& body, const gp_Pnt& e1, double r1
 }
 
 void test_roundings_cut_by_each_other_where_the_top_narrows() {
-  // A block whose top narrows from 10.4 to 5.8 in the middle (its long
+  // A block whose top narrows from 10.4 to 5 in the middle (its long
   // sides concave arcs), both top edges rounded with 4: the contacts on
   // the top cross each other twice, where the top is 8 wide. Between the
   // crossings the two tori cut each other, and the top is left in two
   // pieces, one at each end; the body is the block rounded at each edge
-  // alone, the two in common.
-  struct Case {
-    double cut, r1, r2;
-    bool splines;
-  };
-  for (const Case& c : {Case{3.1, 4.0, 4.0, false}, Case{3.5, 4.0, 3.0, false}, Case{3.5, 4.0, 4.0, true}}) {
-    TopoDS_Shape body = waisted_block(c.cut);
-    if (c.splines) {
-      // Stored as splines: the roundings are walked.
-      body = BRepBuilderAPI_NurbsConvert(body).Shape();
-    }
-    const gp_Pnt e1(10, c.cut, 10), e2(10, 12 - c.cut, 10);
-    BRepFilletAPI_MakeFillet maker(body);
-    maker.Add(c.r1, edge_near(body, e1));
-    maker.Add(c.r2, edge_near(body, e2));
-    maker.Build();
-    const TopoDS_Shape both =
-        maker.IsDone() && BRepCheck_Analyzer(maker.Shape()).IsValid() ? maker.Shape() : TopoDS_Shape();
-    const TopoDS_Shape apart = rounded_apart(body, e1, c.r1, e2, c.r2, false);
-    CHECK(!both.IsNull());
-    CHECK(!apart.IsNull());
-    if (!both.IsNull() && !apart.IsNull()) {
-      // (Walked roundings on splines: their approximation.)
-      CHECK_NEAR_TOL(exact_volume_of(both), exact_volume_of(apart), c.splines ? 1e-6 : 1e-9);
-      // The block's six faces, the top in two, two roundings.
-      CHECK(faces_of(both) == 9);
-    }
+  // alone, the two in common. Stored as splines the roundings are walked;
+  // the block as it is, with equal and unequal roundings, is
+  // geometry.port.0271's.
+  const TopoDS_Shape body = BRepBuilderAPI_NurbsConvert(waisted_block(3.5)).Shape();
+  const gp_Pnt e1(10, 3.5, 10), e2(10, 8.5, 10);
+  const TopoDS_Shape both = occt_fillet(body, {e1, e2}, 4.0);
+  const TopoDS_Shape apart = rounded_apart(body, e1, 4.0, e2, 4.0, false);
+  CHECK(!both.IsNull());
+  CHECK(!apart.IsNull());
+  if (!both.IsNull() && !apart.IsNull()) {
+    // (Walked roundings on splines: their approximation.)
+    CHECK_NEAR_TOL(exact_volume_of(both), exact_volume_of(apart), 1e-6);
+    // The block's six faces, the top in two, two roundings.
+    CHECK(faces_of(both) == 9);
   }
 }
 

@@ -68,21 +68,24 @@ QJsonObject explodeViewOf(const QString& name, const CommandContext& context) {
   return QJsonObject();
 }
 
-// The path from the root that places a component (the first; empty for
-// the root or a component placed nowhere) and where it puts it.
-QString placingPath(const QString& component, const CommandContext& context) {
+// The occurrence of the view's component that `path` (from the root) leads
+// through (mitcad#6494): the empty path for the root; none for a path
+// outside the component.
+std::optional<QString> copyOnPath(const QString& path, const QString& component, const CommandContext& context) {
   if (component.isEmpty() || component == kRoot) {
     return QString();
   }
-  QString found;
-  eachOccurrence(context, [&](const QJsonObject& node, const QString& path) {
-    if (found.isEmpty() && str(node, "component") == component) {
-      found = path;
+  const QStringList steps = path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+  for (qsizetype count = steps.size(); count > 0; --count) {
+    const QString at = steps.mid(0, count).join(QLatin1Char('/'));
+    if (occurrenceComponent(at, context) == component) {
+      return at;
     }
-  });
-  return found;
+  }
+  return std::nullopt;
 }
 
+// Where an occurrence path puts its component in the design.
 gp_Trsf worldOfPath(const QString& path, const CommandContext& context) {
   gp_Trsf found;
   if (path.isEmpty()) {
@@ -101,6 +104,28 @@ QString viewComponent(const CommandState& state, const CommandContext& context) 
   const QString view = state.text(QStringLiteral("view"));
   const QString component = view.isEmpty() ? QString() : str(explodeViewOf(view, context), "component");
   return component.isEmpty() ? kRoot : component;
+}
+
+// The occurrence of the view's component the step is made at (mitcad#6494):
+// the one its first picked part lies in, else where the component is seen
+// (seenOccurrence: the shown one when its first is hidden). The component's
+// axes and the step's kept vectors are placed there.
+QString viewCopy(const CommandState& state, const CommandContext& context) {
+  const QString component = viewComponent(state, context);
+  for (const SelectionItem& item : state.items(QStringLiteral("occurrences"))) {
+    const auto copy = copyOnPath(item.occurrence, component, context);
+    if (copy) {
+      return *copy;
+    }
+  }
+  return seenOccurrence(component, context);
+}
+
+// Whether a body is the view's component's own, which a step moves as a
+// body: the root's, or one at an occurrence of the component itself.
+bool ownBody(const SelectionItem& item, const QString& component, const CommandContext& context) {
+  return item.kind == SelectKind::Body &&
+         (item.occurrence.isEmpty() || copyOnPath(item.occurrence, component, context) == item.occurrence);
 }
 
 // A component picked in the browser, or the occurrence that places a body
@@ -142,7 +167,7 @@ std::optional<gp_Dir> namedAxis(const QString& choice) {
 std::optional<gp_Dir> designDirection(const CommandState& state, const QString& key, const CommandContext& context) {
   const QString choice = state.choice(key);
   if (const auto axis = namedAxis(choice)) {
-    return axis->Transformed(worldOfPath(placingPath(viewComponent(state, context), context), context));
+    return axis->Transformed(worldOfPath(viewCopy(state, context), context));
   }
   const Selection& picked = state.items(key + QStringLiteral("_geometry"));
   if (!picked.isEmpty()) {
@@ -169,7 +194,7 @@ std::optional<gp_Dir> designDirection(const CommandState& state, const QString& 
   if (kept.size() == 3) {
     const gp_Vec v(kept[0].toDouble(), kept[1].toDouble(), kept[2].toDouble());
     if (v.Magnitude() > 1e-12) {
-      return gp_Dir(v).Transformed(worldOfPath(placingPath(viewComponent(state, context), context), context));
+      return gp_Dir(v).Transformed(worldOfPath(viewCopy(state, context), context));
     }
   }
   // Geometry kept that no pick shows (mitcad#2328): the way it points now.
@@ -194,23 +219,28 @@ std::optional<QJsonArray> componentVector(const CommandState& state, const QStri
   if (!design) {
     return std::nullopt;
   }
-  const gp_Trsf back = worldOfPath(placingPath(viewComponent(state, context), context), context).Inverted();
+  // Picked geometry of the component as the copy it was picked at has it.
+  const Selection& picked = state.items(key + QStringLiteral("_geometry"));
+  const auto at =
+      picked.isEmpty() ? std::nullopt : copyOnPath(picked.first().occurrence, viewComponent(state, context), context);
+  const gp_Trsf back = worldOfPath(at ? *at : viewCopy(state, context), context).Inverted();
   const gp_Dir local = design->Transformed(back);
   const auto clean = [](double v) { return std::abs(v) < 1e-12 ? 0.0 : std::round(v * 1e9) / 1e9; };
   return QJsonArray{clean(local.X()), clean(local.Y()), clean(local.Z())};
 }
 
-// A path from the root as a path from the view's component placed at
-// `prefix` (its path from the root; empty for the root): empty for the
-// component's own geometry; none for a path outside it.
-std::optional<QString> pathInComponent(const QString& path, const QString& prefix) {
-  if (prefix.isEmpty() || path == prefix) {
-    return prefix.isEmpty() ? path : QString();
+// A path from the root as a path from the view's component, whichever of
+// its occurrences it leads through: empty for the component's own geometry;
+// none for a path outside it.
+std::optional<QString> pathInComponent(const QString& path, const QString& component, const CommandContext& context) {
+  const auto copy = copyOnPath(path, component, context);
+  if (!copy) {
+    return std::nullopt;
   }
-  if (path.startsWith(prefix + QLatin1Char('/'))) {
-    return path.mid(prefix.size() + 1);
+  if (copy->isEmpty()) {
+    return path;
   }
-  return std::nullopt;
+  return path == *copy ? QString() : path.mid(copy->size() + 1);
 }
 
 // The step's direction or axis for the model (mitcad#2328): picked geometry
@@ -246,7 +276,7 @@ std::optional<QJsonValue> stepAxis(const CommandState& state, const QString& key
   }
   const SelectionItem& item = picked.first();
   const QJsonValue geometry = item.reference();
-  const auto path = pathInComponent(item.occurrence, placingPath(viewComponent(state, context), context));
+  const auto path = pathInComponent(item.occurrence, viewComponent(state, context), context);
   if (!path || geometry.isNull() || geometry.isUndefined()) {
     return QJsonValue(*vector);
   }
@@ -293,14 +323,6 @@ std::optional<Manipulator> turnHandle(const CommandState& state, const CommandCo
   const gp_Dir x(1, 0, 0);
   handle.reference = std::abs(about->Dot(x)) < 0.9 ? x : gp_Dir(0, 1, 0);
   return handle;
-}
-
-// A path from the root as a path from the view's component.
-QString pathFromComponent(const QString& path, const QString& prefix) {
-  if (prefix.isEmpty()) {
-    return path;
-  }
-  return path.startsWith(prefix + QLatin1Char('/')) ? path.mid(prefix.size() + 1) : path;
 }
 
 // The choice a kept direction shows: an axis, else Picked Geometry (the
@@ -371,7 +393,11 @@ CommandDef explodeStepCommand(const CommandContext& context) {
                      SelectKind::Component | SelectKind::Body, 1, 0)
           .withTooltip(QObject::tr("Components in the browser, or bodies they place"))
           .withAccepts(isPart)
-          .withConvert(partItem),
+          .withConvert(partItem)
+          // The view's component's own body stays a body (mitcad#6494).
+          .withConvertNow([](const SelectionItem& item, const CommandState& state, const CommandContext& context) {
+            return ownBody(item, viewComponent(state, context), context) ? item : partItem(item);
+          }),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kAxes, QStringLiteral("z"))
           .withTooltip(QObject::tr("The assembly's X, Y or Z the components move along, or Picked Geometry")),
       selectionInput(QStringLiteral("direction_geometry"), QObject::tr("Direction Geometry"),
@@ -405,22 +431,33 @@ CommandDef explodeStepCommand(const CommandContext& context) {
   };
   def.build = [](const CommandState& state, const CommandContext& context) {
     const QString view = state.text(QStringLiteral("view"));
-    const QString prefix = placingPath(viewComponent(state, context), context);
+    const QString component = viewComponent(state, context);
     QJsonArray occurrences;
     QJsonArray bodies;
+    QJsonArray placedBodies;
+    // A part's path from the component. One outside the component, or the
+    // component itself, by its whole path, which the model refuses in words.
+    const auto partPath = [&component, &context](const QString& path) {
+      const auto inside = pathInComponent(path, component, context);
+      return inside && !inside->isEmpty() ? *inside : path;
+    };
     for (const SelectionItem& item : state.items(QStringLiteral("occurrences"))) {
-      if (item.kind == SelectKind::Body && item.occurrence.isEmpty()) {
+      if (ownBody(item, component, context)) {
         if (!bodies.contains(item.owner)) {
           bodies.append(item.owner);
         }
+      } else if (item.kind == SelectKind::Body) {
+        // One the step edited has (a pick is its component's, partItem).
+        placedBodies.append(QJsonObject{{QStringLiteral("body"), item.owner},
+                                        {QStringLiteral("occurrence"), partPath(item.occurrence)}});
       } else if (!item.occurrence.isEmpty()) {
-        const QString path = pathFromComponent(item.occurrence, prefix);
+        const QString path = partPath(item.occurrence);
         if (!occurrences.contains(path)) {
           occurrences.append(path);
         }
       }
     }
-    if (occurrences.isEmpty() && bodies.isEmpty()) {
+    if (occurrences.isEmpty() && bodies.isEmpty() && placedBodies.isEmpty()) {
       return Built::failure(QObject::tr("Select the components the step moves."), QStringLiteral("occurrences"));
     }
     const double distance = state.value(QStringLiteral("distance"));
@@ -439,6 +476,7 @@ CommandDef explodeStepCommand(const CommandContext& context) {
     }
     QJsonObject step{{QStringLiteral("occurrences"), occurrences},
                      {QStringLiteral("bodies"), bodies},
+                     {QStringLiteral("placed_bodies"), placedBodies},
                      {QStringLiteral("trails"), state.checked(QStringLiteral("trails"))},
                      {QStringLiteral("seconds"), seconds}};
     if (moves) {
@@ -499,7 +537,8 @@ CommandDef explodeStepCommand(const CommandContext& context) {
     if (index < 0 || step.isEmpty()) {
       return;
     }
-    const QString prefix = placingPath(viewComponent(state, context), context);
+    // The step's parts and picks where the view shows its component.
+    const QString prefix = seenOccurrence(viewComponent(state, context), context);
     state.setText(QStringLiteral("step_name"), str(step, "own_name"));
     Selection items;
     for (const QJsonValue& value : step.value(QStringLiteral("occurrences")).toArray()) {
@@ -510,6 +549,13 @@ CommandDef explodeStepCommand(const CommandContext& context) {
     }
     for (const QJsonValue& value : step.value(QStringLiteral("bodies")).toArray()) {
       items.append(SelectionItem{SelectKind::Body, str(value.toObject(), "body"), QString(), QString()});
+    }
+    // Single bodies of components placed below (mitcad#6653): kept as such.
+    for (const QJsonValue& value : step.value(QStringLiteral("placed_bodies")).toArray()) {
+      SelectionItem item{SelectKind::Body, str(value.toObject(), "body"), QString(), QString()};
+      const QString path = str(value.toObject(), "occurrence");
+      item.occurrence = prefix.isEmpty() ? path : prefix + QLatin1Char('/') + path;
+      items.append(item);
     }
     state.setItems(QStringLiteral("occurrences"), items);
     const QJsonObject direction = step.value(QStringLiteral("direction")).toObject();

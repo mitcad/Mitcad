@@ -358,7 +358,10 @@ fn stock_to_model_reads_between_the_nodes() {
 #[test]
 fn accuracy_is_half_the_coarser_step() {
     let g = Grid::covering([0.0, 0.0], [10.0, 5.0], 0.2);
-    assert!((accuracy(&g) - 0.1).abs() < 1e-9);
+    for step in [[0.2, 0.3], [0.3, 0.2]] {
+        let a = accuracy(&Grid { step, ..g });
+        assert!((a - 0.15).abs() < 1e-9, "{step:?}: {a}");
+    }
 }
 
 #[test]

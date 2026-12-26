@@ -25,6 +25,8 @@ fn bend(feature: u64, x: f64, angle: f64, direction: &'static str) -> FlatBend {
         }],
         tangents: vec![],
         slits: vec![],
+        crease: vec![],
+        curved: false,
     }
 }
 

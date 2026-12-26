@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: tools/ui-scripts/urdf.mitcad-ui tools/ui-scripts/urdf.json
 # URDF export for ROS 2 (mitcad#2100) through the real UI, the shared input
 # script tools/ui-scripts/urdf.mitcad-ui (also run by

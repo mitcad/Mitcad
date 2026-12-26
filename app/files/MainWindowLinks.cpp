@@ -32,6 +32,8 @@
 
 #include "../WindowManager.hpp"
 #include "../drawings/DrawingWorkspace.hpp"
+#include "../framework/CommandRegistry.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
@@ -42,6 +44,7 @@
 #include "LinkWatcher.hpp"
 #include "LinkedFiles.hpp"
 #include "LinkedSource.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -62,6 +65,9 @@ void MainWindow::showActionStatus(const QString& message, NoticeLevel level, con
 }
 
 void MainWindow::logStatusActionPlace() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // As the Floating band logs its button, so that a UI test clicks either.
   if (m_statusActionButton == nullptr) {
     return;
@@ -186,6 +192,34 @@ void MainWindow::openLinkedDesign(const QString& component) {
     }
   }
   showError(tr("%1 is not a linked design.").arg(component));
+}
+
+void MainWindow::registerLinkedDesignCommands() {
+  // The context menus' Open Linked Design by a key of the user's own
+  // (mitcad#6574): no default key, Keyboard Shortcuts binds it.
+  CommandDef open;
+  open.id = QStringLiteral("assemble.open_linked_design");
+  open.name = tr("Open Linked Design");
+  open.icon = QStringLiteral("open");
+  open.tooltip = tr("Opens the selected component's linked design in its own tab");
+  open.kind = CommandDef::Kind::Action;
+  open.mode = CommandDef::Mode::Model;
+  open.keywords = {QStringLiteral("linked"), QStringLiteral("link"),   QStringLiteral("open"),
+                   QStringLiteral("source"), QStringLiteral("design"), QStringLiteral("component")};
+  open.run = [this] { openSelectedLinkedDesign(); };
+  m_registry->add(open);
+}
+
+void MainWindow::openSelectedLinkedDesign() {
+  const QString design = linkedDesignToOpen(m_snapshot, selectedComponent(m_snapshot, m_selection),
+                                            [this](const QString& link) { return linkWithoutAccess(link); });
+  if (design.isEmpty()) {
+    showStatus(tr("Select a linked component or a body of it to open its linked design."), NoticeLevel::Information);
+    qDebug().noquote()
+        << QStringLiteral("Open Linked Design: nothing to open in %1 item(s)").arg(m_selection.size());
+    return;
+  }
+  openLinkedDesign(design);
 }
 
 void MainWindow::openLibrarySource(const QString& source) {
@@ -575,7 +609,7 @@ void MainWindow::checkLinkedFiles(const QString& file) {
     }
     const QStringList uids = components.value(linked);
     qInfo().noquote() << QStringLiteral("Linked file changed: %1 (%2); Update offered")
-                             .arg(name, uids.join(QStringLiteral(", ")));
+                             .arg(logname::file(name), uids.join(QStringLiteral(", ")));
     showActionStatus(text, NoticeLevel::Information, tr("Update"), [this, uids, name] {
       if (uids.size() == 1) {
         updateLink(uids.first());
@@ -591,7 +625,7 @@ void MainWindow::checkLinkedFiles(const QString& file) {
                                     {QStringLiteral("base"), base}});
       }
       if (runNamedModelCommands(commands, tr("Update Link %1").arg(name))) {
-        qInfo().noquote() << QStringLiteral("Update Link %1: %2 components").arg(name).arg(uids.size());
+        qInfo().noquote() << QStringLiteral("Update Link %1: %2 components").arg(logname::file(name)).arg(uids.size());
         showStatus(tr("Updated from %1").arg(name), NoticeLevel::Information);
       }
     });
@@ -604,7 +638,8 @@ void MainWindow::linkedDesignSaved(const QString& path) {
   if (m_drawingWorkspace != nullptr) {
     for (const QString& file : m_drawingWorkspace->containingSourceFiles()) {
       if (sameFile(file, path)) {
-        qInfo().noquote() << QStringLiteral("Design that uses this one saved in another tab: %1").arg(fileName(path));
+        qInfo().noquote() << QStringLiteral("Design that uses this one saved in another tab: %1")
+                                 .arg(logname::file(fileName(path)));
         refreshLinkedDrawing();
         return;
       }
@@ -615,7 +650,7 @@ void MainWindow::linkedDesignSaved(const QString& path) {
   }
   for (const QString& file : m_linkWatcher->files()) {
     if (sameFile(file, path)) {
-      qInfo().noquote() << QStringLiteral("Linked design saved in another tab: %1").arg(fileName(path));
+      qInfo().noquote() << QStringLiteral("Linked design saved in another tab: %1").arg(logname::file(fileName(path)));
       checkLinkedFiles(file);
       refreshLinkedDrawing();
       return;

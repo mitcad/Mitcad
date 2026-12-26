@@ -3,6 +3,7 @@
 #include "CamToolEditor.hpp"
 #include "CamMachinesDialog.hpp"
 #include "CamMachinesShared.hpp"
+#include "CamMessages.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -44,6 +45,7 @@
 #include <QtLogging>
 
 #include "../framework/Dialogs.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
@@ -324,8 +326,13 @@ const char* const kFieldOrder[] = {"width",       "nose_radius",    "corner_radi
                                    "quirk",       "pitch",          "tap_drill",     "left_hand",   "forming",
                                    "inside",      "pilot_diameter", "pilot_length",  "min_diameter", "max_diameter"};
 
-QString lengthText(const QJsonValue& value) {
-  return value.isDouble() ? plain(value.toDouble()) + QStringLiteral(" mm") : value.toString();
+// A length greyed in an empty field, the value it then has: "0 mm" in the
+// design's unit; any other text as it is.
+QString placeholderText(const KindField& field, const QString& unit) {
+  if (field.type == KindField::Length && qstrcmp(field.placeholder, "0 mm") == 0) {
+    return lengthToRead(0.0, unit);
+  }
+  return CamMachinesDialog::tr(field.placeholder);
 }
 
 QString numberText(const QJsonValue& value) { return value.isDouble() ? plain(value.toDouble()) : value.toString(); }
@@ -384,28 +391,34 @@ QJsonObject calculatorLimits(const QJsonObject& machine) {
 QString grouped(double value, int decimals = 0) { return QLocale::system().toString(value, 'f', decimals); }
 
 // The calculator's answer in words: the speeds, then Vc, chip load and
-// power small, then each cap or cut-back.
-QString calculatorText(const QJsonObject& answer) {
+// power small, then each cap or cut-back; lengths and feeds in `unit`, the
+// design's.
+QString calculatorText(const QJsonObject& answer, const QString& unit) {
+  const QLocale locale = QLocale::system();
+  const double size = lengthUnitSize(unit);
   QStringList lines;
-  lines << CamMachinesDialog::tr("Spindle Speed: %1 rpm").arg(grouped(answer.value(QStringLiteral("spindle_rpm")).toDouble()))
-        << CamMachinesDialog::tr("Feed: %1 mm/min").arg(grouped(answer.value(QStringLiteral("feed")).toDouble()))
-        << CamMachinesDialog::tr("Plunge Feed: %1 mm/min").arg(grouped(answer.value(QStringLiteral("plunge_feed")).toDouble()));
+  lines << unitsJoined(CamMachinesDialog::tr("Spindle Speed: %1 rpm"), "1")
+               .arg(grouped(answer.value(QStringLiteral("spindle_rpm")).toDouble()))
+        << CamMachinesDialog::tr("Feed: %1")
+               .arg(roundedFeedInUnit(answer.value(QStringLiteral("feed")).toDouble(), unit, locale))
+        << CamMachinesDialog::tr("Plunge Feed: %1")
+               .arg(roundedFeedInUnit(answer.value(QStringLiteral("plunge_feed")).toDouble(), unit, locale));
   // The tool keeps only the speeds: the step down the power is worked out
   // for is said with it, not as a value of its own.
-  QString small = CamMachinesDialog::tr("Cutting speed %1 m/min, chip load %2 mm")
-                      .arg(grouped(answer.value(QStringLiteral("vc")).toDouble(), 1),
-                           QString::number(answer.value(QStringLiteral("chip_load")).toDouble(), 'g', 3));
+  QString small = unitsJoined(CamMachinesDialog::tr("Cutting speed %1, chip load %2 %3"), "2")
+                      .arg(surfaceSpeedInUnit(answer.value(QStringLiteral("vc")).toDouble(), unit, locale),
+                           QString::number(answer.value(QStringLiteral("chip_load")).toDouble() / size, 'g', 3), unit);
   if (answer.value(QStringLiteral("power_kw")).isDouble()) {
     const QJsonValue depth = answer.value(QStringLiteral("stepdown"));
-    small += depth.isDouble() ? CamMachinesDialog::tr(", power %1 kW in a full-width cut %2 mm deep")
+    small += depth.isDouble() ? unitsJoined(CamMachinesDialog::tr(", power %1 kW in a full-width cut %2 %3 deep"), "12")
                                     .arg(grouped(answer.value(QStringLiteral("power_kw")).toDouble(), 1),
-                                         grouped(depth.toDouble(), 1))
-                              : CamMachinesDialog::tr(", power %1 kW")
+                                         grouped(depth.toDouble() / size, decimalsInUnit(1, unit)), unit)
+                              : unitsJoined(CamMachinesDialog::tr(", power %1 kW"), "1")
                                     .arg(grouped(answer.value(QStringLiteral("power_kw")).toDouble(), 1));
   }
   lines << QString() << small;
   for (const QJsonValue& note : answer.value(QStringLiteral("notes")).toArray()) {
-    lines << note.toString();
+    lines << cam::camMessage(note.toString(), unit);
   }
   return lines.join(QLatin1Char('\n'));
 }
@@ -468,7 +481,7 @@ std::optional<QJsonObject> calculateCamToolRow(QWidget* parent, const QJsonObjec
                                              {QStringLiteral("machine"), limits}})
                                      .toObject();
       row = answer.value(QStringLiteral("row")).toObject();
-      result->setText(calculatorText(answer));
+      result->setText(calculatorText(answer, options.lengthUnit));
       use->setEnabled(!row.isEmpty());
       qInfo().noquote() << QStringLiteral("CAM calculator: %1 on %2: %3 rpm, %4 mm/min, plunge %5 mm/min%6")
                                .arg(material->currentData().toString(), machine->currentText())
@@ -479,9 +492,9 @@ std::optional<QJsonObject> calculateCamToolRow(QWidget* parent, const QJsonObjec
                                         ? QString()
                                         : QStringLiteral(" (%1)").arg(answer.value(QStringLiteral("notes")).toArray().first().toString()));
     } catch (const std::exception& e) {
-      const QString reason = modelMessage(userText(QString::fromUtf8(e.what())));
+      const QString reason = cam::camMessage(userText(QString::fromUtf8(e.what())), options.lengthUnit);
       result->setText(reason);
-      qInfo().noquote() << QStringLiteral("CAM calculator refused: %1").arg(reason);
+      qInfo().noquote() << QStringLiteral("CAM calculator refused: %1").arg(withPlainSpaces(reason));
     }
   };
   QObject::connect(material, &QComboBox::currentIndexChanged, &dialog, work);
@@ -504,6 +517,11 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
   dialog.resize(780, 540);
   auto* layout = new QVBoxLayout(&dialog);
   const bool lathe = options.lathe;
+  // The design's unit (mitcad#6456): a stored length as a field shows it.
+  const QString unit = options.lengthUnit;
+  const auto lengthText = [&unit](const QJsonValue& value) {
+    return value.isDouble() ? fieldLengthInUnit(value.toDouble(), unit) : value.toString();
+  };
 
   // The kinds offered: a lathe's tools (and its live tools when it mills),
   // else the milling kinds and router bits. A tool of a kind not offered
@@ -758,11 +776,11 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
       mine->setObjectName(QStringLiteral("camToolHolderMine"));
       for (const QJsonValue& entry : own) {
         const QJsonObject h = entry.toObject();
-        const QString name = text(h, "name");
-        mine->addAction(tr("%1 (gauge length %2 mm, \u00d8%3 mm)")
-                            .arg(name, plain(h.value(QStringLiteral("gauge_length")).toDouble()),
-                                 plain(h.value(QStringLiteral("diameter")).toDouble())),
-                        holder, [holder, name] { holder->setText(name); });
+        const QString holderName = text(h, "name");
+        mine->addAction(tr("%1 (gauge length %2, \u00d8%3)")
+                            .arg(holderName, lengthToRead(h.value(QStringLiteral("gauge_length")).toDouble(), unit),
+                                 lengthToRead(h.value(QStringLiteral("diameter")).toDouble(), unit)),
+                        holder, [holder, holderName] { holder->setText(holderName); });
       }
       if (own.isEmpty()) {
         QAction* none = mine->addAction(tr("None yet: right-click a holder body and choose Save as Holder…"));
@@ -786,11 +804,12 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
         if (sub == nullptr) {
           sub = holderMenu->addMenu(taper);
         }
-        const QString name = text(h, "name");
-        sub->addAction(tr("%1 (grips %2 to %3 mm)")
-                           .arg(name, plain(h.value(QStringLiteral("grips")).toArray().at(0).toDouble()),
-                                plain(h.value(QStringLiteral("grips")).toArray().at(1).toDouble())),
-                       holder, [holder, name] { holder->setText(name); });
+        const QString holderName = text(h, "name");
+        const QJsonArray grips = h.value(QStringLiteral("grips")).toArray();
+        sub->addAction(tr("%1 (grips %2 to %3)")
+                           .arg(holderName, fieldNumberInUnit(grips.at(0).toDouble(), unit),
+                                lengthToRead(grips.at(1).toDouble(), unit)),
+                       holder, [holder, holderName] { holder->setText(holderName); });
       }
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("CAM tool editor: no holder library: %1").arg(QString::fromUtf8(e.what()));
@@ -814,11 +833,15 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
   auto* cuttingPage = new QWidget;
   auto* cuttingForm = new QFormLayout(cuttingPage);
   auto* rpm = edit("camToolRpm", QString(), tr("Spindle speed, revolutions per minute"));
-  auto* feed = edit("camToolFeed", QString(), tr("Cutting feed, mm/min"));
-  auto* plunge = edit("camToolPlunge", QString(), tr("Plunge feed, mm/min"));
+  auto* feed = edit("camToolFeed", QString(), tr("Cutting feed, %1").arg(feedUnit(unit)));
+  auto* plunge = edit("camToolPlunge", QString(), tr("Plunge feed, %1").arg(feedUnit(unit)));
+  const QString feedLabel = tr("Feed (%1)").arg(feedUnit(unit));
+  const QString plungeLabel = tr("Plunge Feed (%1)").arg(feedUnit(unit));
   cuttingForm->addRow(tr("Spindle Speed (rpm)"), rpm);
-  cuttingForm->addRow(tr("Feed (mm/min)"), feed);
-  cuttingForm->addRow(tr("Plunge Feed (mm/min)"), plunge);
+  cuttingForm->addRow(feedLabel, feed);
+  cuttingForm->addRow(plungeLabel, plunge);
+  cuttingForm->labelForField(feed)->setObjectName(QStringLiteral("camToolFeedLabel"));
+  cuttingForm->labelForField(plunge)->setObjectName(QStringLiteral("camToolPlungeLabel"));
   auto* cuttingNote = new QLabel(tr("All three or none: the speeds of a setup without a Stock Material, or of one this "
                                     "tool has no row for."));
   cuttingNote->setWordWrap(true);
@@ -826,8 +849,7 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
   // A row per work material: a setup of that Stock Material takes it.
   auto* rows = new QTableWidget(0, 4);
   rows->setObjectName(QStringLiteral("camToolCuttingRows"));
-  rows->setHorizontalHeaderLabels(
-      {tr("Stock Material"), tr("Spindle Speed (rpm)"), tr("Feed (mm/min)"), tr("Plunge Feed (mm/min)")});
+  rows->setHorizontalHeaderLabels({tr("Stock Material"), tr("Spindle Speed (rpm)"), feedLabel, plungeLabel});
   rows->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   rows->horizontalHeader()->setStretchLastSection(true);
   for (int column = 1; column < 3; ++column) {
@@ -848,8 +870,14 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
   cuttingForm->addRow(new QLabel(tr("Speeds per Stock Material")));
   cuttingForm->addRow(rows);
   cuttingForm->addRow(rowButtons);
-  // Puts a row in, in place of the material's row if it has one.
-  const auto setRow = [rows](const QJsonObject& row) {
+  // A speed or a feed of a row as its cell shows it: a feed in the design's
+  // unit per minute, as the column's heading says.
+  const auto cellText = [&unit](int column, double value) {
+    return column == 1 ? plain(value) : fieldNumberInUnit(value, unit);
+  };
+  // Puts a row in, in place of the material's row if it has one. Each cell
+  // keeps the row's own number: left as shown, it is sent back exactly.
+  const auto setRow = [rows, cellText](const QJsonObject& row) {
     const QString word = row.value(QStringLiteral("material")).toString();
     int at = rows->rowCount();
     for (int i = 0; i < rows->rowCount(); ++i) {
@@ -866,7 +894,10 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
     rows->setItem(at, 0, name);
     int column = 1;
     for (const char* key : {"spindle_rpm", "feed", "plunge_feed"}) {
-      rows->setItem(at, column++, new QTableWidgetItem(plain(row.value(QLatin1String(key)).toDouble())));
+      const double value = row.value(QLatin1String(key)).toDouble();
+      auto* cell = new QTableWidgetItem(cellText(column, value));
+      cell->setData(Qt::UserRole, value);
+      rows->setItem(at, column++, cell);
     }
   };
   const auto setRows = [rows, setRow](const QJsonArray& list) {
@@ -923,7 +954,7 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
             shown = true;
             kindLabels[key]->setText(CamMachinesDialog::tr(f.label));
             if (auto* line = qobject_cast<QLineEdit*>(w)) {
-              line->setPlaceholderText(f.required ? tr("Needed") : CamMachinesDialog::tr(f.placeholder));
+              line->setPlaceholderText(f.required ? tr("Needed") : placeholderText(f, unit));
             }
           }
         }
@@ -938,10 +969,12 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
       diameter->setToolTip(now == QStringLiteral("boring") ? tr("The bar's diameter: it must fit the stock's bore")
                                                            : tr("The holder's size, for the tool's default name"));
       fluteLabel->setText(tr("Depth of Cut"));
-      fluteLength->setPlaceholderText(tr("Empty: 4 mm, grooving 5 mm, parting 25 mm"));
+      fluteLength->setPlaceholderText(tr("Empty: %1, grooving %2, parting %3")
+                                          .arg(lengthToRead(4.0, unit), lengthToRead(5.0, unit),
+                                               lengthToRead(25.0, unit)));
       fluteLength->setToolTip(tr("The deepest cut in one pass"));
       stickOutLabel->setText(tr("Overhang"));
-      stickOut->setPlaceholderText(tr("Empty: the depth of cut and 5 mm"));
+      stickOut->setPlaceholderText(tr("Empty: the depth of cut and %1").arg(lengthToRead(5.0, unit)));
       stickOut->setToolTip(tr("How far the tool reaches out of the turret"));
     } else {
       diameterLabel->setText(tr("Diameter"));
@@ -950,7 +983,7 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
       fluteLength->setPlaceholderText(router ? tr("Empty: the profile's height") : tr("Empty: 3 × the diameter"));
       fluteLength->setToolTip(tr("The deepest cut in one pass"));
       stickOutLabel->setText(tr("Stick-Out"));
-      stickOut->setPlaceholderText(tr("Empty: the flute length and 10 mm"));
+      stickOut->setPlaceholderText(tr("Empty: the flute length and %1").arg(lengthToRead(10.0, unit)));
       stickOut->setToolTip(tr("How far the tool reaches out of its holder"));
     }
     holderForm->setRowVisible(holderRow, !latheTool);
@@ -1077,15 +1110,16 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
   // The nose radius: a new tool's 0.4 mm until it is edited (an insert code
   // typed meanwhile takes its place with the code's radius); a tool whose
   // radius is its insert code's shows the field empty.
-  const QString defaultNose = QStringLiteral("0.4 mm");
+  const QString defaultNose = lengthText(0.4);
   auto* nose = qobject_cast<QLineEdit*>(kindWidgets[QStringLiteral("nose_radius")]);
   auto noseDefault = std::make_shared<bool>(tool.isEmpty());
   if (tool.isEmpty()) {
     showKind();
-    diameter->setText(lathe ? QStringLiteral("20 mm") : QStringLiteral("6 mm"));
-    nose->setText(defaultNose);
+    const double size = lathe ? 20.0 : 6.0;
+    show(diameter, lengthText(size), size);
+    show(nose, defaultNose, 0.4);
     // A grooving or parting insert's usual width.
-    qobject_cast<QLineEdit*>(kindWidgets[QStringLiteral("width")])->setText(QStringLiteral("3 mm"));
+    show(qobject_cast<QLineEdit*>(kindWidgets[QStringLiteral("width")]), lengthText(3.0), 3.0);
   } else {
     for (const QString& field : fields) {
       fill(field, tool.value(field));
@@ -1214,11 +1248,18 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
         int column = 1;
         for (const char* key : {"spindle_rpm", "feed", "plunge_feed"}) {
           bool ok = false;
-          const QTableWidgetItem* cell = rows->item(i, column++);
-          const double v = cell ? cell->text().trimmed().toDouble(&ok) : 0.0;
+          const QTableWidgetItem* cell = rows->item(i, column);
+          const QString typed = cell ? cell->text().trimmed() : QString();
+          double v = typed.toDouble(&ok);
           if (!ok) {
             why = tr("Give each stock material's spindle speed, feed and plunge feed as numbers.");
+          } else if (const QVariant kept = cell->data(Qt::UserRole);
+                     kept.isValid() && cellText(column, kept.toDouble()) == typed) {
+            v = kept.toDouble();
+          } else if (column > 1) {
+            v *= lengthUnitSize(unit); // the row is kept in mm/min
           }
+          ++column;
           row.insert(QLatin1String(key), v);
         }
         list.append(row);
@@ -1274,7 +1315,7 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
       return options.query({{QStringLiteral("query"), QStringLiteral("cam_tool_shape")}, {QStringLiteral("tool"), built}})
           .toObject();
     } catch (const std::exception& e) {
-      *refusal = modelMessage(userText(QString::fromUtf8(e.what())));
+      *refusal = cam::camMessage(userText(QString::fromUtf8(e.what())), unit);
       return {};
     }
   };
@@ -1337,7 +1378,7 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
       holderProfile << QPointF(point.toArray().at(0).toDouble(), point.toArray().at(1).toDouble());
     }
     picture->setHolder(holderProfile, numberOf(shaped.value(QStringLiteral("tool")).toObject(), "length"));
-    holderNote->setText(modelMessage(userText(shaped.value(QStringLiteral("holder_note")).toString())));
+    holderNote->setText(cam::camMessage(userText(shaped.value(QStringLiteral("holder_note")).toString()), unit));
     insertPicture->setOutline(shaped.value(QStringLiteral("outline")).toObject());
     const QJsonObject kept = shaped.value(QStringLiteral("tool")).toObject().value(QStringLiteral("insert")).toObject();
     tipAngle->setPlaceholderText(kept.contains(QStringLiteral("tip_angle")) ? plain(numberOf(kept, "tip_angle")) : QString());
@@ -1345,8 +1386,9 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
         kept.contains(QStringLiteral("approach_angle")) ? plain(numberOf(kept, "approach_angle")) : QString());
     const QJsonObject code = shaped.value(QStringLiteral("insert")).toObject();
     if (insert) {
-      nose->setPlaceholderText(code.isEmpty() ? QStringLiteral("0 mm")
-                                              : tr("%1 mm from the insert code").arg(plain(numberOf(code, "nose_radius"))));
+      nose->setPlaceholderText(code.isEmpty() ? lengthToRead(0.0, unit)
+                                              : tr("%1 from the insert code")
+                                                    .arg(lengthToRead(numberOf(code, "nose_radius"), unit)));
     }
     backAngle->setText(shaped.contains(QStringLiteral("back_angle"))
                            ? tr("%1°").arg(plain(numberOf(shaped, "back_angle")))
@@ -1449,7 +1491,7 @@ std::optional<QJsonObject> editCamTool(QWidget* parent, const QJsonObject& tool,
     check(built, &refusal);
     if (!refusal.isEmpty()) {
       message->setText(refusal);
-      qInfo().noquote() << QStringLiteral("CAM tool editor refused: %1").arg(refusal);
+      qInfo().noquote() << QStringLiteral("CAM tool editor refused: %1").arg(withPlainSpaces(refusal));
       return;
     }
     result = built;

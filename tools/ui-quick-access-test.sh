@@ -28,10 +28,13 @@
 #      default items stay in sight; Show Quick-Access Toolbar (Floating) or
 #      Preferences › Appearance › Show quick-access toolbar (Docked) shows it
 #      again.
-#   7. Redo removed (its right-click while it is disabled, nothing to
-#      redo), then a drawing opened (Create
-#      Drawing): Print shows in the group.
-#   8. A restart: Redo stays removed, Measure stays (quickAccess/items).
+#   7. Open moved one place left with Move Button Left in its right-click
+#      menu (mitcad#6694): before New Design; File ˅, the first item, has no
+#      Move Button Left, Measure, the last, no Move Button Right, and Redo,
+#      disabled (nothing to redo), has both. Then Redo removed, then a
+#      drawing opened (Create Drawing): Print shows in the group.
+#   8. A restart: Redo stays removed, Measure and Open's place stay
+#      (quickAccess/items); Reset to Default gives the default order back.
 #   9. A profile with an earlier version's quickAccess/commands (Look At,
 #      Preferences, Open): Look At after the default items, once ("Quick
 #      access migrated"), Preferences left out (the bar has its own), Open
@@ -40,7 +43,9 @@
 #      added (the defaults alone fit there): the group folds its last
 #      items into its ⋮ ("Quick access folded: ... view.look_at"), Look At
 #      first in the ⋮'s menu, File still in sight, and both document tabs
-#      stay in sight, not elided ("Title row tabs: ").
+#      stay in sight, not elided ("Title row tabs: "). The last item in
+#      sight has no Move Button Right (the folded ones are passed over);
+#      File ˅ moved right moves in both designs' windows.
 # The Windows counterpart is tools/ui-windows-quick-access-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -140,32 +145,42 @@ place() {
   ui_quick_access_place "$1" "$line"
 }
 
-# item_menu id entry: an item's right-click menu (Remove from Quick
-# Access), its entry chosen; the item in sight first (a folded one has no
+# item_menu id first|middle|last [entry]: an item's right-click menu, its
+# entries by the item's place among those in sight (the first has no Move
+# Button Left, the last no Move Button Right, mitcad#6694), then the entry
+# chosen (none: Escape); the item in sight first (a folded one has no
 # right-click). Also for a disabled item, which gets no context menu event
 # from Qt: its right press opens the menu.
 item_menu() {
+  local entries="Move Button Left | Move Button Right | Remove from Quick Access"
+  [ "$2" != first ] || entries=${entries#Move Button Left | }
+  [ "$2" != last ] || entries=${entries/Move Button Right | /}
   in_sight "$1" yes
   ui_mark
   ui_step "right-click $1"                 ui_click_logged "Quick access $1" 3
   ui_expect_new "Quick access item menu: $1" "$1's right-click menu"
-  ui_expect_new "Context menu: Remove from Quick Access" "its Remove from Quick Access"
+  ui_expect_new "Context menu: $entries" "$1, the $2 item: $entries"
   ui_mark
-  ui_menu_choose "$2"
+  if [ -n "${3:-}" ]; then
+    ui_menu_choose "$3"
+  else
+    ui_key Escape
+    ui_sync
+  fi
 }
 
 # no_remove name: a leading widget's right-click (☰ or Home) offers no
-# Remove from Quick Access.
+# Remove from Quick Access and no move.
 no_remove() {
   ui_mark
   ui_step "right-click $1"                 ui_click_logged "Quick access leading $1" 3
   ui_sync
   sleep 0.5
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q -e "^Quick access item menu: " -e "^Context menu: Remove from Quick Access" &&
-    ui_fail "$1 offers Remove from Quick Access"
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q -e "^Quick access item menu: " -e "^Context menu: .*Remove from Quick Access" -e "^Context menu: .*Move Button" &&
+    ui_fail "$1 offers Remove from Quick Access or a move"
   ui_key Escape
   ui_sync
-  echo "ok   $1 offers no Remove from Quick Access"
+  echo "ok   $1 offers no Remove from Quick Access and no move"
 }
 
 # open_menu: the add button's (⋮) menu, its entries logged: the File Menu
@@ -264,7 +279,7 @@ layout_steps() {
   no_remove titleHome
 
   echo "--- 3. File ˅ removed and added back"
-  item_menu menu.file "Remove from Quick Access"
+  item_menu menu.file first "Remove from Quick Access"
   ui_expect_new "Quick access removed menu.file" "$layout: File removed"
   ui_expect_new "Quick access: " "$layout: the group made again"
   expect_group "$layout: without File" "${DEFAULTS[@]:1}"
@@ -315,11 +330,18 @@ layout_steps() {
   ui_expect_new "Quick access: " "$layout: the group made again"
   expect_defaults "$layout: Measure in sight again" inspect.measure
 
-  echo "--- 7. Redo removed; Print with a drawing"
-  item_menu edit.redo "Remove from Quick Access"
+  echo "--- 7. Open moved left; Redo removed; Print with a drawing"
+  # Open before New Design, the rest as it was.
+  local moved=(menu.file file.open file.new_design "${DEFAULTS[@]:3:4}")
+  item_menu inspect.measure last
+  item_menu file.open middle "Move Button Left"
+  ui_expect_new "Quick access moved file.open: menu.file, file.open, file.new_design, " "$layout: Open moved left"
+  ui_expect_new "Quick access: " "$layout: the group made again"
+  expect_group "$layout: Open before New Design" "${moved[@]}" edit.redo inspect.measure
+  item_menu edit.redo middle "Remove from Quick Access"
   ui_expect_new "Quick access removed edit.redo" "$layout: Redo removed"
   ui_expect_new "Quick access: " "$layout: the group made again"
-  expect_group "$layout: without Redo" "${DEFAULTS[@]:0:7}" inspect.measure
+  expect_group "$layout: without Redo" "${moved[@]}" inspect.measure
   ui_mark
   ui_step "Create Drawing (search)"        ui_command "Create Drawing"
   ui_expect_new "Create Drawing dialog opened" "$layout: its dialog"
@@ -331,13 +353,19 @@ layout_steps() {
   in_sight file.print yes
   ui_stop_app
 
-  echo "--- 8. a restart: Redo stays removed"
+  echo "--- 8. a restart: Redo stays removed, the order stays; Reset to Default"
   ui_start_app --chrome="$layout" --no-native-dialogs --open "$file"
   ui_expect_log "Opened $file" "$layout: opened again"
   ui_step "a wide window"                  xdotool windowsize "$UI_WINDOW" 1600 900
   ui_sync
-  expect_group "$layout: Redo still removed after a restart" "${DEFAULTS[@]:0:7}" inspect.measure
+  expect_group "$layout: Redo still removed and Open still before New Design after a restart" "${moved[@]}" inspect.measure
   grep -q "^items=.*edit.redo" "$CONF" && ui_fail "$layout: Redo is in quickAccess/items again ($CONF)"
+  open_menu
+  ui_mark
+  ui_menu_choose "Reset to Default"
+  ui_expect_new "Quick access reset to the default" "$layout: Reset to Default"
+  ui_expect_new "Quick access: " "$layout: the group made again"
+  expect_defaults "$layout: the default items in their order again"
   ui_stop_app
 
   echo "--- 9. an earlier version's quickAccess/commands"
@@ -385,6 +413,19 @@ layout_steps() {
   [ "$(tr ';' '\n' <<< "${tabs#*; }" | grep -c " elided no$")" = 2 ] ||
     ui_fail "$layout: the two document tabs are not both whole in sight: '$tabs'"
   place "$layout: the left group at 1024 px"
+  # The last item in sight: none of the folded ones is its neighbour.
+  local id last_in_sight="" windows
+  for id in "${DEFAULTS[@]}" inspect.measure view.look_at; do
+    [[ $(grep -E "^Quick access $id (at |out of sight)" "$UI_LOG" | tail -1) == *" at "* ]] && last_in_sight=$id
+  done
+  item_menu "$last_in_sight" last
+  # A move is every open window's: each design has a group of its own.
+  item_menu menu.file first "Move Button Right"
+  ui_expect_new "Quick access moved menu.file: file.new_design, menu.file, file.open, " "$layout: File moved right"
+  ui_expect_new "Quick access: file.new_design, menu.file, file.open, " "$layout: the group made again"
+  ui_sync
+  windows=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c "^Quick access: file.new_design, menu.file, file.open, ")
+  [ "$windows" -ge 2 ] || ui_fail "$layout: $windows groups made again after the move, expected both designs'"
   echo "ok   $layout: folded ($folded), both document tabs in sight"
   ui_stop_app
 }

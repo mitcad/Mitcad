@@ -28,6 +28,7 @@
 #include <QToolButton>
 #include <QVariant>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/FlowLayout.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
@@ -422,6 +423,9 @@ void DraftTextToolbar::refresh() {
 }
 
 void DraftTextToolbar::logPlaces() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   for (const QToolButton* button : m_buttons) {
     const QPoint at = mapToHost(button, button->rect().center());
     qDebug().noquote()

@@ -47,6 +47,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "replace component driver failed (exit code $exitCode)"
 }
 Ui-ExpectLog 'Replace Component: Bracket replaced by Bracket in 2 occurrences, 0 unmatched' 'all occurrences replaced, the joint kept, the name kept'
+Ui-ExpectLog 'the replacement has no mount frame End B; the mount frame Wall takes its place, matched by order: check that it is the right one' 'the details say that the mount frame was matched by order'
 Ui-ExpectLog 'Replace Component canceled' 'This one previewed and canceled'
 Ui-ExpectLog 'TestDriver: done' 'replacing a component'
 Ui-StopApp

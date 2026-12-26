@@ -208,6 +208,13 @@ public:
   // the user (a drag's handoff, mitcad#3828): the field's first typed key
   // may open the value editor in the view (givenValueTyped, mitcad#4142).
   virtual bool focusValueGiven(const QString& key) { return focusValue(key); }
+  // Whether a value field has the keyboard only because focusFirstValue gave
+  // it (mitcad#6689): nobody has typed into the field, clicked it or reached
+  // it with Tab since. Still so when the keyboard arrives later, with the
+  // panel's own window that the platform activates after the call, or comes
+  // back from a popup or another window. False when the frontend cannot
+  // tell.
+  virtual bool keyboardGiven(const QString& /*key*/) const { return false; }
   // A stop of the panel's Tab (mitcad#1181): an input's field (a value or
   // text field, a tile, a choice's rows), by the input's scoped key
   // ("distance", "<list>.<row>.<id>"). A card's settings button in its

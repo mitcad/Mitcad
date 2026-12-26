@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The autosave keeps a drawing's 2D drafting (mitcad#5229): a design whose
-// drawing holds 100 000 entities read from a DXF file, one of them edited
+// drawing holds 1000 entities read from a DXF file, one of them edited
 // after the last save, is autosaved as the app does it (the idle document's
 // to_json published by publishAutosave), its snapshot found after the app
 // stopped through the session's metadata, as Recovery's findRecoverable
 // finds it (the design file it names, its size and digest), and read back
 // as MainWindow::restoreRecovered reads it (load_document): the drawing has
 // every entity, the edit made after the save and its constraint. The
-// model's side is tested in
+// model's side, with the reported size of 100 000 entities, is tested in
 // core/model-tests/api/src/drafting_recover_5229_tests.rs.
 #include "bundled_test.hpp"
 #include "files/Autosave.hpp"
@@ -28,7 +28,7 @@
 
 namespace {
 
-constexpr int kEntities = 100000;
+constexpr int kEntities = 1000;
 
 int failures = 0;
 

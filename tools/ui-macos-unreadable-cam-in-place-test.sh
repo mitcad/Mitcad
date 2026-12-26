@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/MainWindowMcp.cpp app/framework/TestDriverCommands.cpp app/framework/TestDriverModel.cpp app/framework/TestDriverPointer.cpp
-# check-all sources: core/model/src/file core/model-api/src/lib.rs tools/cli
+# check-all sources: core/model/src/file core/model-leaves/src/file core/model-api/src/lib.rs tools/cli
 # check-all sources: tools/ui-scripts/unreadable-cam-in-place.mitcad-ui tools/ui-scripts/unreadable-cam-file.py
 # check-all sources: tools/ui-scripts/edit-in-place-part.json tools/ui-scripts/edit-in-place-holder.json
 # Edit in Place of a linked design whose CAM section this MitCad cannot

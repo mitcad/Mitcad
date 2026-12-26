@@ -362,8 +362,8 @@ pub struct Publication {
     pub forked_from: Option<Lineage>,
     #[serde(default)]
     pub publications: Vec<PublicationSummary>,
-    /// The parts of Pro and Enterprise libraries it uses, which keep their
-    /// own licence (the service's `SubscriberPart`, mitcad#6093).
+    /// The parts of Pro and Enterprise libraries it uses (the service's
+    /// `SubscriberPart`, mitcad#6093).
     #[serde(default)]
     pub subscriber_parts: Vec<SubscriberPart>,
 }

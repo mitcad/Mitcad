@@ -26,7 +26,9 @@
 // midpoints and curves win ties. The midpoints of lines and arcs as
 // acquired points (mitcad#5755): their guides, crossings, a deleted source
 // and the pixel limits at several zoom levels, and the reported setup with
-// Line Extensions, Point Alignment or both.
+// Line Extensions, Point Alignment or both. The control polygon segments of
+// Control Point Splines and their middles (mitcad#6573) as lines, left out
+// where the spline or a control point is, and the constraints for them.
 #include "UnitTests.hpp"
 #include "sketch/SketchSnap.hpp"
 
@@ -1100,7 +1102,8 @@ namespace {
 // mitcad/Mitcad#1808), on the reported setup: a sloping line c1 from (10,
 // 10) to (30, 20), its midpoint at (20, 15), and a sketch point p4 at (50,
 // 40); with an arc c5 (centre p8 at (80, 0), radius 10, its midpoint at
-// (80, 10)) and a plumb line c9 from (60, 0) to (60, 40).
+// (80, 10)), a plumb line c9 from (60, 0) to (60, 40) and a circle c12
+// about (25, 100) of radius 5, halfway along it at (20, 100).
 SketchModel midpointAlignmentModel() {
   SketchModel model;
   addPoint(model, "p2", V2{10.0, 10.0});
@@ -1114,6 +1117,7 @@ SketchModel midpointAlignmentModel() {
   addPoint(model, "p10", V2{60.0, 0.0});
   addPoint(model, "p11", V2{60.0, 40.0});
   addCurve(model, "c9", "line", Curve2::line(V2{60.0, 0.0}, V2{60.0, 40.0}), "p10", "p11", "");
+  addCurve(model, "c12", "circle", Curve2::circle(V2{25.0, 100.0}, 5.0), "", "", "");
   return model;
 }
 
@@ -1212,6 +1216,8 @@ void midpointAlignmentTests() {
   // A midpoint id of a curve the sketch never had, or of a curve without
   // one (a circle has no midpoint), gives none.
   settings.alignPoints = QStringList{QStringLiteral("c99:mid")};
+  CHECK(snapAt(settings, V2{20.3, 30.0}).kind == Snap::Kind::None);
+  settings.alignPoints = QStringList{QStringLiteral("c12:mid")};
   CHECK(snapAt(settings, V2{20.3, 30.0}).kind == Snap::Kind::None);
 
   // The tolerances in pixels at three zoom levels: 6 pixels onto a guide,
@@ -1409,6 +1415,108 @@ void alignmentSnapTests() {
   midpointAlignmentTests();
 }
 
+// A cubic Control Point Spline c5 by p1 (0, 60), p2 (10, 90), p3 (30, 90)
+// and p4 (40, 60): its span p2-p3 runs level, well above the curve.
+SketchModel splineSketch() {
+  SketchModel model;
+  addPoint(model, "p1", V2{0.0, 60.0});
+  addPoint(model, "p2", V2{10.0, 90.0});
+  addPoint(model, "p3", V2{30.0, 90.0});
+  addPoint(model, "p4", V2{40.0, 60.0});
+  Curve2 cubic;
+  cubic.type = Curve2::Type::Spline;
+  cubic.degree = 3;
+  cubic.control = {V2{0.0, 60.0}, V2{10.0, 90.0}, V2{30.0, 90.0}, V2{40.0, 60.0}};
+  cubic.knots = {0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0};
+  addCurve(model, "c5", "spline", cubic, "", "", "");
+  model.curves.back().points = QStringList{QStringLiteral("p1"), QStringLiteral("p2"), QStringLiteral("p3"),
+                                           QStringLiteral("p4")};
+  return model;
+}
+
+// Onto the control polygon segments of a Control Point Spline and to their
+// middles (mitcad#6573, GitHub mitcad/Mitcad#1920), as onto a line, and the
+// constraint that holds a point placed there.
+void polygonSegmentSnapTests() {
+  const QString span = QStringLiteral("c5:p2-p3");
+  const V2 onto{14.0, 90.3};
+  SketchModel model = splineSketch();
+  SnapSettings settings;
+  settings.model = &model;
+  settings.toScreen = screenOf;
+  settings.grid = false;
+
+  Snap s = snapAt(settings, onto);
+  CHECK(s.kind == Snap::Kind::OnCurve && s.segment && s.curve == span && sameAt(s.at, V2{14.0, 90.0}));
+  CHECK(s.onGeometry() && s.alongCurve() && !s.atPoint());
+  auto hold = segmentHold(QStringLiteral("p9"), s);
+  CHECK(hold.has_value());
+  if (hold) {
+    CHECK(hold->value(QStringLiteral("type")).toString() == QStringLiteral("segment_coincident"));
+    CHECK(hold->value(QStringLiteral("point")).toString() == QStringLiteral("p9"));
+    CHECK(hold->value(QStringLiteral("segment")).toString() == span);
+  }
+  // Not the segment's own control point, and not without a point.
+  CHECK(!segmentHold(QStringLiteral("p2"), s) && !segmentHold(QString(), s));
+
+  // The middle, within its larger distance; past it, along the segment.
+  s = snapAt(settings, V2{20.3, 90.6});
+  CHECK(s.kind == Snap::Kind::Midpoint && s.segment && s.curve == span && sameAt(s.at, V2{20.0, 90.0}));
+  hold = segmentHold(QStringLiteral("p9"), s);
+  CHECK(hold && hold->value(QStringLiteral("type")).toString() == QStringLiteral("segment_midpoint"));
+  CHECK(snapAt(settings, V2{21.0, 90.3}).kind == Snap::Kind::OnCurve);
+  // A control point wins over the segments that end there.
+  s = snapAt(settings, V2{10.4, 90.0});
+  CHECK(s.kind == Snap::Kind::Point && s.point == QStringLiteral("p2") && !s.segment);
+  // Farther than a line's distance (6 px), nothing.
+  CHECK(snapAt(settings, V2{14.0, 90.7}).kind == Snap::Kind::None);
+
+  // Left out: the spline, a single segment and those at a control point
+  // that moves.
+  settings.skipCurves = {QStringLiteral("c5")};
+  CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
+  settings.skipCurves = {span};
+  CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
+  settings.skipCurves.clear();
+  settings.skipPoints = {QStringLiteral("p3")};
+  CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
+  settings.skipPoints.clear();
+
+  // A line's level or plumb end goes to where it crosses the segment.
+  s = snapAt(settings, V2{14.1, 90.1});
+  const V2 start{14.0, 50.0};
+  const auto moved = alignedLineSnap(model, s, start, V2{14.0, 90.1}, 0.6);
+  CHECK(moved.has_value());
+  if (moved) {
+    CHECK(moved->segment && moved->curve == span && sameAt(moved->at, V2{14.0, 90.0}));
+  }
+
+  // A line drawn along the segment wins, and the sketch's axis does not.
+  SketchModel covered = splineSketch();
+  addCurve(covered, "c7", "line", Curve2::line(V2{10.0, 90.0}, V2{30.0, 90.0}), "p2", "p3", "");
+  settings.model = &covered;
+  s = snapAt(settings, onto);
+  CHECK(s.kind == Snap::Kind::OnCurve && !s.segment && s.curve == QStringLiteral("c7"));
+  CHECK(!segmentHold(QStringLiteral("p9"), s));
+
+  // None on a projected spline, by its flag or its projection, nor at a
+  // control point the model computes.
+  SketchModel reference = splineSketch();
+  reference.curves.back().reference = true;
+  settings.model = &reference;
+  CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
+  SketchModel projected = splineSketch();
+  ProjectionData projection;
+  projection.entities << QStringLiteral("c5");
+  projected.projections.push_back(projection);
+  settings.model = &projected;
+  CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
+  SketchModel derived = splineSketch();
+  derived.points[1].derived = true;
+  settings.model = &derived;
+  CHECK(snapAt(settings, onto).kind == Snap::Kind::None);
+}
+
 int sketchSnapTests() {
   failures = 0;
   bodyTargetTests();
@@ -1421,6 +1529,7 @@ int sketchSnapTests() {
   alignedLineSnapTests();
   projectedPointSnapTests();
   alignmentSnapTests();
+  polygonSegmentSnapTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchSnapTests);

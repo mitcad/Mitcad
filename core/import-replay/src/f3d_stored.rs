@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The `.f3d` file's stored bodies as the bridges' timeline import reads
-//! them (`core/ffi/src/f3d_import.rs`, which builds them with OCCT): what
+//! them (`core/ffi-imports/src/f3d_import.rs`, which builds them with OCCT): what
 //! tells a blob's bodies apart, which operations are an item's, which
 //! history states the replay asks for first and which of their bodies are
 //! healed while the file is read, and the design's mesh bodies. Here,

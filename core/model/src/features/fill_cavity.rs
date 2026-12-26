@@ -32,7 +32,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::datum::Vec3;
 use crate::ids::{BodyUid, FeatureUid};
@@ -102,6 +103,14 @@ impl FeatureInfo for FillCavityDef {
             check_faces(ctx, std::slice::from_ref(seed), "seed face")?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

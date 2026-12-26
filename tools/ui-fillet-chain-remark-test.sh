@@ -3,7 +3,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
 # check-all sources: app/browser/DocumentSnapshot.cpp app/browser/TimelineWidget.cpp app/browser/FeatureStatus.cpp
 # check-all sources: core/model/src/features/mod.rs core/model/src/recompute.rs core/model/src/document
-# check-all sources: core/model-api/src/lib.rs core/ffi/src/kernel/dressup.rs core/cpp/bridge/dressup.cpp
+# check-all sources: core/model-api/src/lib.rs core/ffi-kernel/src/kernel/dressup.rs core/cpp/bridge/dressup.cpp
 # check-all sources: geometry/src/dressup.cpp geometry/include/mitcad/geometry/shape.hpp
 # check-all sources: tools/ui-scripts/fillet-chain-remark.mitcad-ui app/framework/TestDriver.cpp app/main.cpp
 # A fillet's short tangent chain is a remark, not a warning (mitcad#1914),

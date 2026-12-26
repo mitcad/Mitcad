@@ -54,7 +54,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use mitcad_model::file::{PROJECT_MARKER, brep_path, write_atomically};
+use mitcad_model::file::{PROJECT_MARKER, write_atomically};
 use mitcad_vcs::remote::Control;
 use serde_json::{Value, json};
 
@@ -64,7 +64,7 @@ use crate::http::{Api, Service, client, failure, network, segment};
 use crate::libraries;
 use crate::session;
 use crate::types::{ResourceKind, Role, Version};
-use crate::workcopy::{WorkingCopy, brep_name, sha256_hex};
+use crate::workcopy::{WorkingCopy, sha256_hex};
 
 /// The scheme of MitCad links.
 pub const SCHEME: &str = "mitcad";
@@ -824,8 +824,9 @@ fn keep(folder: &Path, relative: &str, data: &[u8]) -> Result<PathBuf> {
 
 /// `link_version`: version `version` of the design `file` of the working
 /// copy at `root`, written as a project folder of its own in `dir` (new or
-/// empty): its marker, the design under its name and its B-rep files, so
-/// that it opens as any design; nothing of the working copy changes.
+/// empty): its marker, the design under its name and the B-rep and 2D
+/// drafting files it names, so that it opens as any design; nothing of the
+/// working copy changes.
 fn version_folder(command: &Value) -> Result<Value> {
     let copy = WorkingCopy::find(Path::new(text(command, "root")?))?;
     let file = segment(text(command, "file")?)?.to_owned();
@@ -849,7 +850,7 @@ fn version_folder(command: &Value) -> Result<Value> {
         .ok_or_else(|| not_found("the design is not in the project on this computer"))?;
     let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
     let service = copy.service()?;
-    let (version, content, breps) = session::with_api(&service, |api| {
+    let (version, content, blobs) = session::with_api(&service, |api| {
         let version = find_version(api, &file, number)?;
         let content = api.blob(&file, &version.id, &version.content.sha256)?;
         if sha256_hex(&content) != version.content.sha256 {
@@ -858,26 +859,28 @@ fn version_folder(command: &Value) -> Result<Value> {
                 "the download of the version was damaged",
             ));
         }
-        let mut breps = Vec::new();
+        let mut blobs = Vec::new();
         for blob in &version.blob_refs {
             let stored = api.blob(&file, &version.id, &blob.sha256)?;
             if sha256_hex(&stored) != blob.sha256 {
                 return Err(CloudError::new(
                     ErrorClass::Other,
-                    "a B-rep file of the version was damaged in the download",
+                    "a file of the version was damaged in the download",
                 ));
             }
-            breps.push(stored);
+            blobs.push(stored);
         }
-        Ok((version, content, breps))
+        Ok((version, content, blobs))
     })?;
     keep(
         &dir,
         PROJECT_MARKER,
         b"{\"format\": \"mitcad-project\", \"version\": 1}\n",
     )?;
-    for stored in &breps {
-        keep(&dir, &brep_path(&brep_name(stored)?), stored)?;
+    let drafting = crate::stores::drafting_of(&content);
+    for stored in blobs {
+        let (relative, data) = crate::stores::unpack(stored, &drafting)?;
+        keep(&dir, &relative, &data)?;
     }
     let design = keep(&dir, &name, &content)?;
     Ok(

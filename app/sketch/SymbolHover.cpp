@@ -107,4 +107,16 @@ QStringList tangentPairCurves(const SketchModel& model, const ConstraintData& co
   return QStringList{a, b};
 }
 
+QStringList symbolPlaces(const ConstraintData& constraint) {
+  if (constraint.type != QStringLiteral("horizontal_points") && constraint.type != QStringLiteral("vertical_points")) {
+    return constraint.refs;
+  }
+  const auto isTip = [](const QString& id) {
+    return id.endsWith(QStringLiteral(":after")) || id.endsWith(QStringLiteral(":before"));
+  };
+  const QString a = constraint.json.value(QStringLiteral("a")).toString();
+  const QString b = constraint.json.value(QStringLiteral("b")).toString();
+  return isTip(a) || isTip(b) ? QStringList{a, b} : constraint.refs;
+}
+
 } // namespace mitcad::sketch

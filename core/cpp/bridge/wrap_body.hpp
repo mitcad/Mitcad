@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/wrap_body.rs (mitcad#5024): bodies bent
+// C++ half of core/ffi-kernel/src/kernel/wrap_body.rs (mitcad#5024): bodies bent
 // round an axis parallel to a neutral plane.
 
 #include <memory>

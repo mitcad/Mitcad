@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/intersection_curve.rs (mitcad#1405; the
+// C++ half of core/ffi-kernel/src/kernel/intersection_curve.rs (mitcad#1405; the
 // curve tools' helices and sections of shapes, mitcad#1777; isoparametric
 // curves, mitcad#2522; curves on faces and offset curves, mitcad#3532).
 

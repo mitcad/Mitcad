@@ -15,6 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::problem::{SizedBy, solve_error};
 use super::{SimulationStudy, StudyKind, SupportSpec};
 use mitcad_fea::{
     BucklingSettings, Control, EigenSolution, ModalSettings, ModeRequest, SolverSettings,
@@ -139,7 +140,7 @@ pub fn solve(
                 settings,
                 control,
             )
-            .map_err(|e| e.to_string())
+            .map_err(|e| solve_error(e, SizedBy::Elements))
         }
         StudyKind::Buckling => {
             let load_case = case_index(study, eigen.load_case.as_deref())?;
@@ -152,7 +153,7 @@ pub fn solve(
                 settings,
                 control,
             )
-            .map_err(|e| e.to_string())
+            .map_err(|e| solve_error(e, SizedBy::Elements))
         }
         StudyKind::Static => Err(format!("{} is a static study", study.name)),
         StudyKind::Thermal | StudyKind::ThermalStress => {
@@ -166,6 +167,9 @@ pub fn solve(
         StudyKind::Pump => Err(format!("{} is a pump study", study.name)),
         StudyKind::Aerodynamics => Err(format!("{} is an aerodynamics study", study.name)),
         StudyKind::Fatigue => Err(format!("{} is a fatigue study", study.name)),
+        StudyKind::Vibration => Err(format!("{} is a vibration study", study.name)),
+        StudyKind::Drop => Err(format!("{} is a drop study", study.name)),
+        StudyKind::Cooling => Err(format!("{} is a cooling study", study.name)),
     }
 }
 
@@ -201,16 +205,22 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
         | StudyKind::Airflow
         | StudyKind::Pump
         | StudyKind::Aerodynamics
-        | StudyKind::Fatigue => {}
+        | StudyKind::Fatigue
+        | StudyKind::Vibration
+        | StudyKind::Drop
+        | StudyKind::Cooling => {}
     }
     problems
 }
 
-/// What a modal or buckling study's check says besides its problems: with a
+/// What a modal, buckling or vibration study's check says besides its problems: with a
 /// frictionless support the modes that move across it are left out, among
 /// them the sway of a part of which only one half is modeled.
 pub fn notes(study: &SimulationStudy) -> Vec<String> {
-    let seeks_modes = matches!(study.kind, StudyKind::Modal | StudyKind::Buckling);
+    let seeks_modes = matches!(
+        study.kind,
+        StudyKind::Modal | StudyKind::Buckling | StudyKind::Vibration
+    );
     let slides = study
         .supports
         .iter()

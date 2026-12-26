@@ -348,6 +348,8 @@ fn all_corners_of_a_profile_of_lines_and_arcs_at_once() {
             arc_centers(&s, 2.0)
         );
     }
+    // A corner point stays, on the line and on the arc's circle.
+    assert_eq!(point_id(&s, [0.0, 30.0]), corners[2]);
     assert_eq!(s["dof"], 0, "{}", s["fully_constrained"]);
 }
 

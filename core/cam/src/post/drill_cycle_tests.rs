@@ -77,9 +77,10 @@ fn a_dwell_is_g82_with_its_seconds_where_the_controller_has_cycles() {
     // Haas: seconds with a point, as its G4.
     let haas = posted("haas_pre_ngc", &op(false, 2.0, 0.0), true);
     assert!(
-        haas.contains("G82 X10. Y0. Z-9. R2. P2. F150.") || haas.contains(" P2."),
+        haas.contains("\nG98 G82 X10. Y0. Z-9. R2. P2. F150.\nX30. Y0.\nG80\n"),
         "{haas}"
     );
+    assert!(!haas.contains("G4 P"), "{haas}");
 }
 
 #[test]

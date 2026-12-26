@@ -16,8 +16,8 @@ use super::mapping::map_params;
 use super::pattern::none;
 use super::point_pattern::{axis_in, direction_in, move_point_in, placement, plane_in};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureEntry, FeatureInfo, FeatureOutput,
-    OccurrencePath, References, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureEntry, FeatureInfo,
+    FeatureOutput, OccurrencePath, References, is_false,
 };
 use mitcad_vec3::{add, cross, dot, scale as scaled, sub, unit};
 
@@ -44,7 +44,8 @@ use crate::transform::{Instance, Transform};
 /// occurrence of its parent is taken through that one, so that it lands on
 /// the picked target there), else through the occurrence a
 /// `move_occurrence` records in `parent_occurrence` (mitcad#2307: both
-/// points at the root level), else through its first occurrence. Without
+/// points at the root level) or a `move` or `move_face` in `context`
+/// (mitcad#6481), else through its first occurrence. Without
 /// one, the reference is in the feature's component's coordinates, as
 /// before.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -585,10 +586,21 @@ pub struct MoveDef<P = ParamId> {
     /// Intersection Curves and the other features that make one
     /// ([`super::FeatureDef::makes_curve`]), of the feature's component.
     /// The moved curves are this feature's own curve, as a curve
-    /// feature's ([`FeatureOutput::curve`], `{"feature": "<move>"}`);
+    /// feature's ([`super::Extras::curve`], `{"feature": "<move>"}`);
     /// without `copy` a curve it moved is no longer drawn where it was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub curves: Vec<FeatureUid>,
+    /// The occurrence of the feature's component the move is seen at, its
+    /// absolute path from the root (`"O3"`), when that is not the
+    /// component's first one (mitcad#6481: the first one hidden): a point
+    /// or axis picked in another component is taken into the feature's
+    /// component through it when none of the motion's picked paths passes
+    /// through an occurrence of that component ([`MoveSpec::resolve`]), as
+    /// through a `move_occurrence`'s `parent_occurrence`. A path that does
+    /// not end in an occurrence of the feature's component (deleted or
+    /// made unique since) is not used: the first one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<OccurrencePath>,
 }
 
 impl<P> MoveDef<P> {
@@ -601,6 +613,7 @@ impl<P> MoveDef<P> {
             transform: map,
             copy: copy,
             curves: clone,
+            context: clone,
         }
     }
 }
@@ -816,6 +829,21 @@ impl<P> MoveSpec<P> {
         }
     }
 
+    /// The path from the root at which the move sees its feature's
+    /// component: through the occurrence of it on a picked path, else the
+    /// first one ([`from_world`]).
+    pub(crate) fn seen_at(
+        &self,
+        assembly: &Assembly,
+        component: ComponentUid,
+    ) -> Result<Vec<OccurrenceUid>, String> {
+        let through = self
+            .occurrence_paths()
+            .into_iter()
+            .find_map(|path| frame_path(assembly, component, &path.0));
+        crate::links::first_path(assembly, component, through)
+    }
+
     /// The occurrence paths the points and axes were picked in.
     pub(crate) fn occurrence_paths(&self) -> Vec<&OccurrencePath> {
         self.placed_references()
@@ -927,7 +955,8 @@ impl MoveSpec {
 
     /// The motion in the feature's component's coordinates. `parent`: the
     /// occurrence of the feature's component what moves was picked
-    /// through (a `move_occurrence`'s `parent_occurrence`, mitcad#2307),
+    /// through (a `move_occurrence`'s `parent_occurrence`, mitcad#2307) or
+    /// is seen at (a `move`'s or `move_face`'s `context`, mitcad#6481),
     /// the frame when no picked path passes through one. `moving`: what
     /// the motion moves, whose middle Point to Point's Origin Middle starts
     /// from (mitcad#5474).
@@ -1457,6 +1486,11 @@ pub(crate) fn check_bodies(ctx: &CheckContext<'_>, bodies: &[BodyUid]) -> Result
     Ok(())
 }
 
+/// What a copying Move names its copies' faces by.
+pub(crate) fn copy_instance(uid: FeatureUid) -> Instance {
+    Instance::new(uid, 1)
+}
+
 /// Moves the bodies, or copies them with `copy`: the output shared by
 /// moves, alignments and scales.
 pub(crate) fn place_bodies<K: Kernel>(
@@ -1471,7 +1505,7 @@ pub(crate) fn place_bodies<K: Kernel>(
     let mut made_from = std::collections::BTreeMap::new();
     for (j, body) in bodies.iter().enumerate() {
         let shape = ctx.body(*body)?;
-        let instance = copy.then_some(Instance::new(ctx.uid, 1));
+        let instance = copy.then_some(copy_instance(ctx.uid));
         // A rigid motion moves the body as a location on its own shape, its
         // faces keeping their display meshes (mitcad#838); a scale copies.
         let moved = if transform.is_rigid() {
@@ -1495,6 +1529,7 @@ pub(crate) fn place_bodies<K: Kernel>(
         sheets,
         changes,
         made_from,
+        moved: transform.is_rigid().then_some(*transform),
         ..FeatureOutput::default()
     })
 }
@@ -1521,6 +1556,20 @@ impl FeatureInfo for MoveDef {
 
     fn creates_bodies(&self) -> bool {
         self.copy
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        let bodies = self.bodies.iter().copied();
+        if self.copy {
+            ChangedBodies::copies(bodies)
+        } else {
+            ChangedBodies::these(bodies)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        // The curves it moves are not stored: moved again.
+        self.curves.is_empty()
     }
 }
 
@@ -1572,12 +1621,12 @@ fn moved_curves<K: Kernel>(
 
 impl<K: Kernel> Evaluate<K> for MoveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let transform = self
-            .transform
-            .resolve(ctx, None, Moving::Bodies(&self.bodies))?;
+        let transform =
+            self.transform
+                .resolve(ctx, self.context.as_ref(), Moving::Bodies(&self.bodies))?;
         let mut output = place_bodies(ctx, &self.bodies, &transform, self.copy)?;
         if !self.curves.is_empty() {
-            output.curve = Some(moved_curves(ctx, &self.curves, &transform)?);
+            output.extras.curve = Some(Arc::new(moved_curves(ctx, &self.curves, &transform)?));
         }
         Ok(output)
     }
@@ -1585,7 +1634,13 @@ impl<K: Kernel> Evaluate<K> for MoveDef {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::store::ResultStore;
+    use crate::test_support::{block, def};
+    use crate::testing::MockKernel;
+    use crate::{Document, FeatureStatus};
 
     fn near(a: Vec3, b: Vec3) -> bool {
         (0..3).all(|i| (a[i] - b[i]).abs() <= 1e-12)
@@ -1639,5 +1694,57 @@ mod tests {
         let written = serde_json::to_value(&spec).unwrap();
         assert_eq!(written["origin"], "middle", "{written}");
         assert!(written.get("from").is_none(), "{written}");
+    }
+
+    /// What the feature's result says it moved its bodies by.
+    fn moved(doc: &Document<MockKernel>, uid: FeatureUid) -> Option<Transform> {
+        let result = doc.feature_result(uid).expect("a result");
+        result.output.as_ref().expect("an output").moved
+    }
+
+    /// Move/Copy and Align keep the rigid motion they made, a copy too, also
+    /// in a result read back from the store; a Scale keeps none.
+    #[test]
+    fn a_move_keeps_its_transform() {
+        let folder = std::env::temp_dir().join(format!("mitcad-moved-{}", std::process::id()));
+        let store = || ResultStore::new(&folder, "test build");
+        let mut b = block();
+        let mut add = |value: serde_json::Value| {
+            let uid = b.doc.add_feature(&def(value), None).unwrap().uid;
+            assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
+            uid
+        };
+        let shift = serde_json::json!({"type": "translate_xyz", "x": 10, "y": 5, "z": 0});
+        let shifted = add(serde_json::json!({"type": "move", "bodies": ["F2.b0"],
+                                             "transform": shift}));
+        let copied = add(
+            serde_json::json!({"type": "move", "bodies": ["F2.b0"], "copy": true,
+                                            "transform": shift}),
+        );
+        let aligned = add(serde_json::json!({"type": "align", "bodies": ["F2.b0"],
+            "from": {"type": "point", "point": {"type": "fixed", "point": [1, 2, 3]}},
+            "to": {"type": "point", "point": {"type": "origin"}}}));
+        let scaled = add(serde_json::json!({"type": "scale", "bodies": ["F2.b0"],
+            "point": {"type": "origin"}, "scale": {"type": "uniform", "factor": 2}}));
+        let expected = [
+            (shifted, Some(Transform::translation([10.0, 5.0, 0.0]))),
+            (copied, Some(Transform::translation([10.0, 5.0, 0.0]))),
+            (aligned, Some(Transform::translation([-1.0, -2.0, -3.0]))),
+            (scaled, None),
+        ];
+        for (uid, motion) in expected {
+            assert_eq!(moved(&b.doc, uid), motion, "{uid}");
+        }
+
+        b.doc.set_result_store(Some(store()));
+        b.doc.persist_results(Duration::ZERO);
+        let mut opened = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
+        opened.set_result_store(Some(store()));
+        opened.recompute();
+        for (uid, motion) in expected {
+            assert!(opened.stats().restored.contains(&uid), "{uid}");
+            assert_eq!(moved(&opened, uid), motion, "{uid}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -268,13 +268,17 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// Undoes the steps after the first `depth` (a failed import).
+    /// Undoes the steps after the first `depth` (a failed import), as one
+    /// and not kept for Redo. Without the document's monitor: the cancel
+    /// that made the import fail (the user's, the memory guard's) would
+    /// stop this too and leave the import's steps there (mitcad#6775).
     pub(crate) fn undo_back_to(&mut self, depth: usize) {
-        while self.undo_depth() > depth {
-            if self.undo().is_none() {
-                break;
-            }
-        }
+        let monitor = self.monitor().cloned();
+        self.set_monitor(None);
+        let label = self.undo_label().unwrap_or_default().to_owned();
+        self.merge_undo(depth, &label);
+        while self.undo_depth() > depth && matches!(self.try_undo_dropping(), Ok(Some(_))) {}
+        self.set_monitor(monitor);
     }
 
     /// The import of [`Document::import_file_structured`], with `wrap` in
@@ -379,14 +383,6 @@ impl<K: Kernel> Document<K> {
         let source = file_name(path);
         let label = format!("Import {source}");
         let depth = self.undo_depth();
-        let wrapper = if wrap {
-            Some(self.add_import_wrapper(path)?)
-        } else {
-            None
-        };
-        let parent = wrapper
-            .as_ref()
-            .map_or_else(|| self.active_component(), |w| w.component);
         let mut placing = Placing {
             parts,
             filled,
@@ -395,12 +391,19 @@ impl<K: Kernel> Document<K> {
             made_parts: Vec::new(),
             warnings,
         };
-        let result = self.place_parts(&mut placing, &placed, parent, &source, &label);
-        if let Err(e) = result {
-            self.undo_back_to(depth);
-            return Err(e);
-        }
-        self.merge_undo(depth, &label);
+        let wrapper = self.taken_back_if_failed(|doc| {
+            let wrapper = if wrap {
+                Some(doc.add_import_wrapper(path)?)
+            } else {
+                None
+            };
+            let parent = wrapper
+                .as_ref()
+                .map_or_else(|| doc.active_component(), |w| w.component);
+            doc.place_parts(&mut placing, &placed, parent, &source, &label)?;
+            doc.merge_undo(depth, &label);
+            Ok::<_, ModelError>(wrapper)
+        })?;
         Ok((
             ImportedFile::Components {
                 components: placing.made,

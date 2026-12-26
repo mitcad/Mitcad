@@ -41,26 +41,16 @@ void parseTests() {
   CHECK(version::versionText(version::FileVersion{}) == QStringLiteral("unread"));
 }
 
-void startsTests() {
-  // Windows 10 and 11 (both 10.0 in their files).
-  CHECK(version::chromiumStarts(version::parseVersion(QStringLiteral("10.0.10240.16384"))));
-  CHECK(version::chromiumStarts(version::parseVersion(QStringLiteral("10.0.22621.6060"))));
-  CHECK(version::chromiumStarts(version::parseVersion(QStringLiteral("10.0.26300.1"))));
-  // Older, as the reported machine's read (Windows 8 and 7, Vista, none).
-  CHECK(!version::chromiumStarts(version::parseVersion(QStringLiteral("6.2.9200.16384"))));
-  CHECK(!version::chromiumStarts(version::parseVersion(QStringLiteral("6.1.7601.0"))));
-  CHECK(!version::chromiumStarts(version::parseVersion(QStringLiteral("6.0"))));
-  CHECK(!version::chromiumStarts(version::parseVersion(QStringLiteral("0.0.0.0"))));
-  // Unread: Chromium's own check of the read ends the process too.
-  CHECK(!version::chromiumStarts(version::FileVersion{}));
-}
-
 // An unread version and one older than Windows 10 are two refusals
 // (mitcad#3346), each with its own words.
 void startCheckTests() {
   using version::StartCheck;
   CHECK(version::startCheck(version::parseVersion(QStringLiteral("10.0.26100.9974"))) == StartCheck::Starts);
   CHECK(version::startCheck(version::parseVersion(QStringLiteral("10"))) == StartCheck::Starts);
+  // The first Windows 10, and Windows 8 and 7.
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("10.0.10240.16384"))) == StartCheck::Starts);
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("6.2.9200.16384"))) == StartCheck::OlderThan10);
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("6.1.7601.0"))) == StartCheck::OlderThan10);
   CHECK(version::startCheck(version::parseVersion(QStringLiteral("6.3.9600.0"))) == StartCheck::OlderThan10);
   CHECK(version::startCheck(version::parseVersion(QStringLiteral("0.0.0.0"))) == StartCheck::OlderThan10);
   CHECK(version::startCheck(version::FileVersion{}) == StartCheck::Unread);
@@ -129,7 +119,6 @@ void cacheTests() {
 
 int browserWindowsVersionTests() {
   parseTests();
-  startsTests();
   startCheckTests();
   tryTextTests();
   cacheTests();

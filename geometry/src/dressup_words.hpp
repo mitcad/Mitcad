@@ -63,12 +63,23 @@ int fold_refusals();
 
 // The rounding builds of the geometry kernel this thread's fillets have made
 // so far, and those they left out because the same build had failed before in
-// the same fillet (mitcad#6069). For tests.
+// the same fillet (mitcad#6069) or in another (mitcad#6804). For tests.
 struct RoundingBuilds {
   int made = 0;
   int left_out = 0;
 };
 RoundingBuilds rounding_builds();
+
+// The measures that grow with a body's faces, taken so far by the checks
+// of the results of this thread's fillets (refuse_fillet_edges_left_sharp,
+// refuse_unclean_fillet_result; mitcad#6753): `widths`, faces whose width
+// was integrated, and `projections`, points looked for on a whole surface
+// for its normal. For tests.
+struct ResultCheckMeasures {
+  int widths = 0;
+  int projections = 0;
+};
+ResultCheckMeasures result_check_measures();
 
 // While one lives on this thread, a fillet makes every build of the kernel
 // again, also one that failed before in it: only for the tests that a build

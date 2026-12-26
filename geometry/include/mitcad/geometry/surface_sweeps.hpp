@@ -31,6 +31,29 @@ ShapePtr open_faces(const Shape& shape, const std::string& feature, const std::v
 ShapePtr extrude_sheet(const std::string& feature, const std::vector<Path>& chains, const gp_Vec& shift,
                        const gp_Dir& direction, double one, double two);
 
+// A tapered surface extrusion of chains (mitcad#6980): extrude_sheet's with
+// leaning walls. `one` runs along `direction`, `two` against it, from where
+// the chains (moved by `shift`) lie; one of them may be negative (it ends on
+// the other side's side), together they add up to more than zero. At the
+// distance t along a side the curves lie moved sideways by t tan(taper), in
+// the plane across `view`, seen against which left and right are told: the
+// sketch normal for curves in a plane, the direction for curves that leave
+// one. A chain's `left` says whether a positive taper moves it to its left
+// as it runs (else to its right). Lines give planes; arcs across the view
+// cones (extruded along it), other curves the surfaces ruled to their
+// offsets. A wall that two sides bend is two pieces (#0, #1); two tapers
+// that lean straight through the chains' plane give one. The angles in
+// radians, less than a quarter turn. Throws in words where a wall folds, the
+// walls cross each other, or a corner cannot be made.
+struct SheetTaper {
+  double one = 0.0;
+  double two = 0.0;
+  gp_Dir view{0.0, 0.0, 1.0};
+  std::vector<bool> left; // one per chain
+};
+ShapePtr extrude_leaning_sheet(const std::string& feature, const std::vector<Path>& chains, const gp_Vec& shift,
+                               const gp_Dir& direction, double one, double two, const SheetTaper& taper);
+
 // The chains turned about `axis` by `angle1` (right hand about the axis
 // direction) and `angle2` the other way; at most a full turn together.
 // Faces "<feature>:side(<curve>)".

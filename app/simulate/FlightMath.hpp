@@ -179,14 +179,23 @@ private:
 QString motionRateText(double rate);
 
 // The readouts, each with its unit: "8.2 m/s", "29 m", "3.1°"; an inch
-// design's in ft/s and ft.
+// design's in ft/s and ft. A nonbreaking space joins the two (withUnit).
 QString flightSpeedText(double speed, const Units& units);
 QString flightHeightText(double height, const Units& units);
 QString flightAngleText(double radians);
+// "Throttle 45 %", from a share of 0 to 1.
+QString flightThrottleText(double share);
 // "Stalled" while more than a tenth of the wing and tail is; else empty.
 QString flightStallText(double stalled);
 // Why a flight ended: it hit the ground at a speed, or (`speed` negative)
 // its motion became too fast to compute.
 QString flightEndText(double speed, const Units& units);
+
+// A start field's text as Qt hands it to the field's validate: Qt has already
+// put the suffix after a text that does not end with it, so a pasted "30 m"
+// comes with the unit twice. One unit after the number, joined by an ordinary
+// or a nonbreaking space, becomes the field's suffix; any other text is left
+// for the field to refuse (mitcad#6813).
+void joinTypedUnit(QString& text, const QString& suffix);
 
 } // namespace mitcad::simulate

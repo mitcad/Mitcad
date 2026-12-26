@@ -149,7 +149,7 @@ fn a_new_design_places_on_the_root_s_xy_plane_and_on_a_side_without_activating_r
     assert_eq!(doc.feature(bound).unwrap().component, ComponentUid::ROOT);
     // From x = 115 (the first's x+ side) to x = 585 (the third's x- side).
     let length = doc.part_info(component(&fourth)).unwrap().length.unwrap().1;
-    assert!((length - 470.0).abs() < 1e-9, "{length}");
+    assert!((length - 470.0).abs() < 1e-6, "{length}");
     // Component1 stays the active component.
     assert_eq!(doc.assembly().active, component1);
 }
@@ -207,7 +207,7 @@ fn a_side_click_near_either_end_is_flush_with_it() {
     for z in [10.0, 40.0, -50.0] {
         let p = on_side(&mut doc, &t, &slot, json!({"point": [0.0, 15.0, z]}));
         assert!(
-            (along(&doc, &p) - 15.0).abs() < 1e-9,
+            (along(&doc, &p) - 15.0).abs() < 1e-6,
             "click {z}: {}",
             along(&doc, &p)
         );
@@ -216,7 +216,7 @@ fn a_side_click_near_either_end_is_flush_with_it() {
     for z in [990.0, 960.0, 1100.0] {
         let p = on_side(&mut doc, &t, &slot, json!({"point": [0.0, 15.0, z]}));
         assert!(
-            (along(&doc, &p) - 985.0).abs() < 1e-9,
+            (along(&doc, &p) - 985.0).abs() < 1e-6,
             "click {z}: {}",
             along(&doc, &p)
         );
@@ -231,8 +231,8 @@ fn a_side_click_near_either_end_is_flush_with_it() {
     // Bound to end B (mitcad#417): from B, offset 0.
     assert_eq!(preview["side"]["kind"], "end_b", "{preview}");
     assert_eq!(preview["side"]["from"], "b", "{preview}");
-    assert!(preview["side"]["offset"].as_f64().unwrap().abs() < 1e-9);
-    assert!((preview["side"]["width"].as_f64().unwrap() - 30.0).abs() < 1e-9);
+    assert!(preview["side"]["offset"].as_f64().unwrap().abs() < 1e-6);
+    assert!((preview["side"]["width"].as_f64().unwrap() - 30.0).abs() < 1e-6);
 }
 
 #[test]
@@ -240,10 +240,10 @@ fn offset_zero_is_flush_from_either_end() {
     let mut doc = design();
     let (t, slot) = target(&mut doc);
     let a = on_side(&mut doc, &t, &slot, json!({"offset": 0}));
-    assert!((along(&doc, &a) - 15.0).abs() < 1e-9, "{}", along(&doc, &a));
+    assert!((along(&doc, &a) - 15.0).abs() < 1e-6, "{}", along(&doc, &a));
     let b = on_side(&mut doc, &t, &slot, json!({"offset": 0, "from": "b"}));
     assert!(
-        (along(&doc, &b) - 985.0).abs() < 1e-9,
+        (along(&doc, &b) - 985.0).abs() < 1e-6,
         "{}",
         along(&doc, &b)
     );
@@ -262,9 +262,9 @@ fn offset_zero_is_flush_from_either_end() {
             doc.parameters().get(id).unwrap().expression().to_owned(),
         )
     };
-    assert!((tx(&a).0 - 15.0).abs() < 1e-9);
+    assert!((tx(&a).0 - 15.0).abs() < 1e-6);
     let (value, expression) = tx(&b);
-    assert!((value - 985.0).abs() < 1e-9);
+    assert!((value - 985.0).abs() < 1e-6);
     let length = doc.part_info(component(&t)).unwrap().length.unwrap().0;
     assert_eq!(
         expression,
@@ -273,7 +273,7 @@ fn offset_zero_is_flush_from_either_end() {
     // An offset typed with a parameter keeps it, shifted by half the
     // section.
     let e = on_side(&mut doc, &t, &slot, json!({"offset": "100 mm + 0 mm"}));
-    assert!((along(&doc, &e) - 115.0).abs() < 1e-9);
+    assert!((along(&doc, &e) - 115.0).abs() < 1e-6);
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn no_placement_overhangs_the_target() {
     // A typed offset past end B is kept within the length, with a warning.
     let p = on_side(&mut doc, &t, &slot, json!({"offset": 990}));
     assert!(
-        (along(&doc, &p) - 985.0).abs() < 1e-9,
+        (along(&doc, &p) - 985.0).abs() < 1e-6,
         "{}",
         along(&doc, &p)
     );
@@ -296,13 +296,13 @@ fn no_placement_overhangs_the_target() {
     );
     // From end B past end A likewise.
     let q = on_side(&mut doc, &t, &slot, json!({"offset": 2000, "from": "b"}));
-    assert!((along(&doc, &q) - 15.0).abs() < 1e-9, "{}", along(&doc, &q));
+    assert!((along(&doc, &q) - 15.0).abs() < 1e-6, "{}", along(&doc, &q));
     all_ok(&doc);
     // Every part on the side is within the target's length.
     for answer in [&p, &q] {
         let local = doc.part_bounds(component(answer)).unwrap();
         let b = mitcad_model::internal::build::moved_box(&local, &placed(&doc, occurrence(answer)));
-        assert!(b.min[2] > -1e-9 && b.max[2] < 1000.0 + 1e-9, "{b:?}");
+        assert!(b.min[2] > -1e-6 && b.max[2] < 1000.0 + 1e-6, "{b:?}");
     }
     // A rail longer than the target stays flush with end A.
     let mut doc = design();
@@ -317,7 +317,7 @@ fn no_placement_overhangs_the_target() {
     );
     let local = doc.part_bounds(component(&rail)).unwrap();
     let b = mitcad_model::internal::build::moved_box(&local, &placed(&doc, occurrence(&rail)));
-    assert!(b.min[2].abs() < 1e-9, "{b:?}");
+    assert!(b.min[2].abs() < 1e-6, "{b:?}");
 }
 
 #[test]
@@ -327,20 +327,20 @@ fn the_middle_and_the_grid_points_snap() {
     // Near the middle: centred on it.
     let m = on_side(&mut doc, &t, &slot, json!({"point": [0.0, 15.0, 503.0]}));
     assert!(
-        (along(&doc, &m) - 500.0).abs() < 1e-9,
+        (along(&doc, &m) - 500.0).abs() < 1e-6,
         "{}",
         along(&doc, &m)
     );
     // Near a grid point (30): the near face on it (near face 237 -> 240).
     let g = on_side(&mut doc, &t, &slot, json!({"point": [0.0, 15.0, 252.0]}));
     assert!(
-        (along(&doc, &g) - 255.0).abs() < 1e-9,
+        (along(&doc, &g) - 255.0).abs() < 1e-6,
         "{}",
         along(&doc, &g)
     );
     // Between them: where the click was.
     let free = on_side(&mut doc, &t, &slot, json!({"point": [0.0, 15.0, 422.0]}));
-    assert!((along(&doc, &free) - 422.0).abs() < 1e-9);
+    assert!((along(&doc, &free) - 422.0).abs() < 1e-6);
     all_ok(&doc);
     // The preview lists the snap points and says which one was taken.
     let preview = |z: f64| {

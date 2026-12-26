@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MIT
+# Constraints and dimensions on a line's end that is held on an ellipse's
+# derived offset (mitcad#6424, GitHub mitcad/Mitcad#1898), on
+# sketch-offset-held-picks.json's Sketch1. The offset's end and the line's
+# end lie at one place, (2, 8), the offset's first in the sketch's list.
+#   1. Only the offset's computed point there: Symmetry on it is refused
+#      and says why.
+#   2. The construction line drawn from the offset's end to the circle's
+#      bottom (2, 17): it gets a point of its own at the offset's end.
+#   3. The reported clicks: Symmetry, the line's upper end, its lower end,
+#      the end p7 of the free ellipse's major axis: added on the line's own
+#      point, p7 at the line's middle (2, 12.5); it stays there as the
+#      ellipse's rim is dragged; undo and redo.
+#   4. The same three selected first (the click in the sketch selects the
+#      offset's point): Symmetry adds it at once.
+#   5. Horizontal/Vertical with p9, by clicks.
+#   6. Sketch Dimension to p10 by clicks, and to p11 with both selected
+#      first.
+#   7. Coincident: with the line c15 the line's own point, which goes on
+#      c15; with the free point p12 the offset's computed point, on which
+#      p12 is held.
+# The clicks stay within x -30..30 mm, y -25..25 mm.
+# Run by tools/ui-sketch-offset-held-picks-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-model-text end '{"query": "sketch", "uid": "F1"}' entities.type=spline.control.0
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${end}.derived '^true$'
+
+# 1. The computed point alone: refused in words.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 2 8
+sketch-click -26 5
+sketch-click 5 13
+wait-log '^Constraint symmetric refused: ' 20
+wait-log '^Status error: Symmetry not added: .*computed from an offset of a spline or an ellipse' 10
+expect-no-log '^Added constraint symmetric '
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+wait-idle
+
+# 2. The line from the offset's end to the circle's bottom.
+mark
+command sketch.line
+sketch-click 2 8
+sketch-click 2 17
+wait-log '^Added line c[0-9]+ from ' 20
+capture line '^Added line (c[0-9]+) from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line' 10
+wait-idle
+capture-model-text low '{"query": "sketch", "uid": "F1"}' entities.id=${line}.start
+capture-model-text high '{"query": "sketch", "uid": "F1"}' entities.id=${line}.end
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=${low}.entity '^${end}$'
+
+# 3. The reported clicks.
+mark
+command sketch.constraint.symmetric
+wait-log '^Sketch tool Symmetry$' 10
+sketch-click 2 17
+sketch-click 2 8
+sketch-click 5 13
+wait-log '^Added constraint symmetric k[0-9]+ on ${high}, ${low}, p7$' 20
+wait-idle
+expect-no-log '^Constraint symmetric refused: '
+capture-model-number p7x '{"query": "sketch", "uid": "F1"}' entities.id=p7.at.0
+capture-model-number p7y '{"query": "sketch", "uid": "F1"}' entities.id=p7.at.1
+expect-near ${p7x} 2 0 0.001
+expect-near ${p7y} 12.5 0 0.001
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-held-picks.png'
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+mark
+sketch-drag -14 -6 -16 -6
+wait-log '^Dragged c8 to ' 20
+wait-idle
+capture-model-number p7x '{"query": "sketch", "uid": "F1"}' entities.id=p7.at.0
+capture-model-number p7y '{"query": "sketch", "uid": "F1"}' entities.id=p7.at.1
+expect-near ${p7x} 2 0 0.001
+expect-near ${p7y} 12.5 0 0.001
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p7.type '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p7.type '^symmetric$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p7.b '^${low}$'
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.axis=p7.type '^null$'
+
+# 4. The selection made first: the click selects the computed point.
+mark
+sketch-click 2 8
+wait-log '^Selected: 1 sketch point [[]sketch point ${end} of F1[]]$' 10
+sketch-click 2 17 ctrl
+expect-selection 2 0
+sketch-click 5 13 ctrl
+expect-selection 3 0
+capture-undo-depth before
+mark
+command sketch.constraint.symmetric
+wait-log '^Added constraint symmetric k[0-9]+ on ${low}, ${high}, p7$' 20
+wait-idle
+expect-undo-depth ${before} 1
+capture-model-number p7y '{"query": "sketch", "uid": "F1"}' entities.id=p7.at.1
+expect-near ${p7y} 12.5 0 0.001
+key Escape
+wait-idle
+
+# 5. One more constraint on the same end.
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch tool Horizontal/Vertical$' 10
+sketch-click 2 8
+sketch-click -26 5
+wait-log '^Added constraint horizontal_points k[0-9]+ on ${low}, p9$' 20
+wait-idle
+capture-model-number p9y '{"query": "sketch", "uid": "F1"}' entities.id=p9.at.1
+expect-near ${p9y} 8 0 0.001
+key Escape
+wait-log '^Sketch tool ended: Horizontal/Vertical$' 10
+
+# 6. A dimension by clicks, then one on the selection.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click 2 8
+sketch-click 27 2
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 14 -14
+wait-log '^Sketch value editor at ' 10
+key ctrl+a
+type 24
+key Return
+wait-log '^Added dimension k[0-9]+ horizontal_distance d[0-9]+ = 24 mm$' 20
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.b=p10.a '^${low}$'
+capture-model-number p10x '{"query": "sketch", "uid": "F1"}' entities.id=p10.at.0
+expect-near ${p10x} 26 0 0.001
+mark
+sketch-click 2 8
+expect-selection 1 0
+sketch-click 27 -14 ctrl
+expect-selection 2 0
+mark
+command sketch.dimension
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 14 -22
+wait-log '^Sketch value editor at ' 10
+key ctrl+a
+type 23
+key Return
+wait-log '^Added dimension k[0-9]+ horizontal_distance d[0-9]+ = 23 mm$' 20
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.b=p11.a '^${low}$'
+
+# 7. Coincident: the line's own point on another line; a point of the
+# sketch on the computed point.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 2 8
+sketch-click -28 14
+wait-log '^Added constraint coincident k[0-9]+ on ${low}, c15$' 20
+wait-idle
+sketch-click 2 8
+sketch-click -28 -18
+wait-log '^Added constraint coincident k[0-9]+ on ${end}, p12$' 20
+wait-idle
+capture-model-number p12x '{"query": "sketch", "uid": "F1"}' entities.id=p12.at.0
+capture-model-number p12y '{"query": "sketch", "uid": "F1"}' entities.id=p12.at.1
+expect-near ${p12x} 2 0 0.001
+expect-near ${p12y} 8 0 0.001
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+command sketch.finish
+wait-log '^Sketch finished' 20
+expect-never 'TestDriver: FAIL'

@@ -223,3 +223,41 @@ fn formula_help_checks_in_a_new_parameters_unit() {
         .is_err()
     );
 }
+
+/// mitcad#6560 (GitHub mitcad/Mitcad#1916): a bad name is refused as that,
+/// with the reason, in every command that names a parameter; never as a
+/// comparison and without an automatic name (`d9`) the user never typed.
+#[test]
+fn a_bad_name_is_refused_with_its_reason() {
+    const SPACES: &str =
+        "a b is not a parameter name: a name has no spaces, use letters, digits and _";
+    let mut doc = Document::new(MockKernel::default());
+    run(&mut doc, add("width", "40 mm"));
+    let rename = |to: &str| json!({"cmd": "rename_parameter", "name": "width", "new_name": to});
+    assert_eq!(refused(&mut doc, add("a b", "5 mm")).0, SPACES);
+    assert_eq!(refused(&mut doc, rename("a b")).0, SPACES);
+    assert_eq!(
+        refused(&mut doc, rename("mm")).0,
+        "mm is a unit, not a parameter name"
+    );
+    assert_eq!(
+        refused(&mut doc, rename("1a")).0,
+        "1a is not a parameter name: a name starts with a letter or _"
+    );
+    // `name = value` in a value slot.
+    let block = |length: &str| {
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+               "length": length, "width": 40, "height": 20, "operation": "new_body"}})
+    };
+    let (shown, _) = refused(&mut doc, block("a b = 5 mm"));
+    assert!(shown.contains(SPACES), "{shown}");
+    assert!(!shown.contains("compare"), "{shown}");
+    assert!(!shown.contains("d1"), "{shown}");
+    // The value fields' check while it is typed.
+    let error = query(&doc, json!({"query": "evaluate", "expression": "a b = 5"})).unwrap_err();
+    assert_eq!(FeatureError::from_text(&error).message, SPACES);
+    // Nothing was added or renamed; the good name works.
+    let parameters = query(&doc, json!({"query": "parameters"})).unwrap();
+    assert_eq!(parameters.as_array().unwrap().len(), 1);
+    run(&mut doc, block("PatternExtent = 5 mm"));
+}

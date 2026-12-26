@@ -322,6 +322,37 @@ fn through_the_stock_it_is_told_unless_its_bottom_is_typed() {
     }
 }
 
+/// A sketch at the block's foot, the block the stock and no part in it: no
+/// check for gouges sees that the Trace cuts through, a note tells it.
+#[test]
+fn a_trace_at_the_foot_of_a_stock_without_a_part_is_told() {
+    let mut doc = mill_design();
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    let sketch = last_feature(&doc);
+    let curve = line(&mut doc, &sketch, [10.0, 15.0], [30.0, 15.0]);
+    let inputs = json!([{"kind": "curves", "sketch": sketch, "curves": [curve]}]);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+            "stock": {"kind": "body", "body": "F2.b0"}}}),
+    );
+    for (more, told) in [
+        (json!({}), true),
+        (json!({"depths": {"bottom": -1}}), false),
+    ] {
+        let made = add(&mut doc, trace(1, inputs.clone(), json!({}), more));
+        let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let op = &generated["setups"][0]["operations"][0];
+        assert_eq!(op["state"], json!("up_to_date"), "{op}");
+        let notes = op["notes"].to_string();
+        assert_eq!(notes.contains("cuts through the stock"), told, "{op}");
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_delete", "operation": made}),
+        );
+    }
+}
+
 /// Beside the block's own outline a Trace on its inner side cuts into the
 /// part, as a Contour there would, and is told; on its outer side nothing
 /// is.
@@ -388,6 +419,41 @@ fn it_runs_beside_a_line_and_on_past_its_ends() {
     );
     let e = cuts(&doc).unwrap_err();
     assert!(e.contains("Sideways Compensation to Off"), "{e}");
+}
+
+/// Beside a line at the block's foot, its Top 6 mm down: back between the
+/// passes over the block, not at the Retract Height inside it. With its Top
+/// on the block's the Retract Height is over it.
+#[test]
+fn beside_a_line_low_in_the_stock_it_goes_back_over_it() {
+    let mut doc = mill_design();
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    let sketch = last_feature(&doc);
+    let l = line(&mut doc, &sketch, [10.0, 40.0], [40.0, 40.0]);
+    let picks = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
+    let mut back = |depths: Value| -> Vec<f64> {
+        let more = json!({"depths": depths});
+        add(
+            &mut doc,
+            trace(1, picks.clone(), json!({"sideways": "left"}), more),
+        );
+        let made = last_toolpath(&doc)["toolpath"]["moves"].clone();
+        let ends: Vec<[f64; 3]> = made
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| std::array::from_fn(|i| m["to"][i].as_f64().unwrap()))
+            .collect();
+        // The ways back, at the height they run at.
+        ends.windows(2)
+            .filter(|w| w[0][0] - w[1][0] > 1.0)
+            .map(|w| w[1][2])
+            .collect()
+    };
+    let low = back(json!({"top": -6, "bottom": -8, "step_down": 1}));
+    assert!(low.len() == 1 && low[0] > 2.0, "{low:?}");
+    let high = back(json!({"bottom": -2, "step_down": 1}));
+    assert!(high.len() == 1 && close(high[0], 2.0), "{high:?}");
 }
 
 #[test]
@@ -483,6 +549,50 @@ fn a_single_line_fonts_strokes_are_cut_once() {
     assert!((length - 21.0).abs() < 1e-6, "{length}: {made:?}");
     assert!(close(lowest(&made), -0.15));
     assert_eq!(notes(&mut doc), Vec::<String>::new());
+    // From stroke to stroke at the retract height, unless a fixture stands
+    // there.
+    let ways = |doc: &Document<MockKernel>| -> usize {
+        let moves = last_toolpath(doc)["toolpath"]["moves"].clone();
+        let at = |m: &Value, k: usize| m["to"][k].as_f64().unwrap();
+        let moves = moves.as_array().unwrap();
+        let low = moves.windows(2).filter(|w| {
+            let apart = (at(&w[0], 0) - at(&w[1], 0)).hypot(at(&w[0], 1) - at(&w[1], 1));
+            w[1]["kind"] == json!("rapid") && apart > 0.1 && close(at(&w[1], 2), 2.0)
+        });
+        low.count()
+    };
+    assert!(ways(&doc) > 0);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [5, 15],
+               "length": 30, "width": 30, "height": 40, "operation": "new_body"}}),
+    );
+    let clamp = format!("{}.b0", last_feature(&doc));
+    let with = |doc: &mut Document<MockKernel>, fixtures: Value| {
+        command(
+            doc,
+            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"fixtures": fixtures}}),
+        );
+    };
+    with(&mut doc, json!([clamp]));
+    assert_eq!(ways(&doc), 0);
+    with(&mut doc, json!([]));
+    let last = last_feature(&doc);
+    command(&mut doc, json!({"cmd": "delete_feature", "uid": last}));
+    // Letters as areas: a font of the user's own has none either.
+    let picks = json!([{"kind": "region", "sketch": sketch, "region": format!("r{{{text}}}")}]);
+    for (kind, tool) in [("v_carve", 2), ("pocket", 1)] {
+        let id = add(
+            &mut doc,
+            trace(tool, picks.clone(), json!({"type": kind}), json!({})),
+        );
+        let e = cuts(&doc).unwrap_err();
+        assert!(e.contains("is a single-line font"), "{kind}: {e}");
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_delete", "operation": id}),
+        );
+    }
     // The whole sketch is that text.
     add(
         &mut doc,

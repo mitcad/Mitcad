@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model-api/src/drawing_annotations.rs core/model/src/drawing/custom_table_def.rs
+# check-all sources: core/model-api/src/drawing_annotations.rs core/model-leaves/src/drawing/custom_table_def.rs
 # check-all sources: core/model-drawing/src/custom_table.rs core/model-drawing/src/annotate.rs
 # check-all sources: tools/ui-scripts/drawing-custom-table.mitcad-ui tools/ui-scripts/drawing-view-sketch.json
 # Custom Table (mitcad#5430, GitHub mitcad/Mitcad#1721) through the real

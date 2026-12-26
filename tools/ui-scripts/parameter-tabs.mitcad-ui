@@ -57,7 +57,7 @@ expect-widget-property parametersFormula enabled true
 mark
 key alt+f
 wait-log '^Parameters tab shown: Form$'
-wait-log '^Parameters bottom row: OK$'
+wait-log '^Parameters bottom row: Update at once, OK$'
 wait-idle
 expect-mnemonics-unique
 mark

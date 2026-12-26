@@ -57,6 +57,11 @@ public:
   void clear() { m_active = false; }
   // The types it leaves out while on, sorted (for the log).
   QStringList hiddenTypes() const;
+  // Whether both draw the same (the overlay's kept layouts, mitcad#6625).
+  bool operator==(const SymbolFilter& other) const {
+    return m_active == other.m_active && m_projected == other.m_projected && m_hidden == other.m_hidden;
+  }
+  bool operator!=(const SymbolFilter& other) const { return !(*this == other); }
 
 private:
   bool m_active = false;

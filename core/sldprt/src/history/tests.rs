@@ -1775,17 +1775,23 @@ fn a_holes_second_sketch_without_its_plane() {
 }
 
 /// A hole placed on a 3D sketch first, then its plane's sketch; and a
-/// tapped hole with its cosmetic threads between its two sketches: their
-/// sizes after the sketches are read.
+/// tapped hole with its cosmetic threads between its two sketches, or a
+/// hole without them, whose second sketch keeps no plane read and is the
+/// hole's by its default name: their sizes after the sketches are read.
 #[test]
 fn a_holes_3d_sketch_and_threads_between_its_sketches() {
-    for (first, threads) in [("3DSketch1", 0), ("Sketch4", 1), ("Sketch4", 2)] {
+    for (first, threads) in [
+        ("3DSketch1", 0),
+        ("Sketch4", 0),
+        ("Sketch4", 1),
+        ("Sketch4", 2),
+    ] {
         let (_, stored) = holed_plate(true);
         let mut d = plate(true);
         let mut s = Stream::new(true);
         s.declare("moHoleWzd_c");
         s.named("Ø5.0 (5) Diameter Hole1", 0x4000_0000, HOLE.0);
-        if threads == 0 {
+        if first.starts_with("3D") {
             // The 3D sketch first, then the placement sketch.
             s.reference(0x11);
             s.name(first, 0x4000_0000);
@@ -1816,6 +1822,11 @@ fn a_holes_3d_sketch_and_threads_between_its_sketches() {
         assert_eq!(
             design.counts()["hole"],
             (1, 1),
+            "{first} {threads}: {:?}",
+            design.features
+        );
+        assert!(
+            design.replayable(),
             "{first} {threads}: {:?}",
             design.features
         );
@@ -3045,4 +3056,20 @@ fn a_sketched_bend_is_listed_as_not_translated_with_its_bend() {
         "{:?}",
         design.features
     );
+}
+
+/// The layout part the import's tests read (`write::layout_part`,
+/// mitcad#6674) keeps no body, and its history is one sketch read whole.
+#[test]
+fn the_layout_part_written_for_tests_holds_a_sketch_only() {
+    use crate::container::ContainerKind;
+    for kind in [ContainerKind::Compound, ContainerKind::Records] {
+        let part = crate::PartFile::parse(crate::write::layout_part(kind)).expect("a part");
+        let id = part.active().expect("its configuration").id;
+        let read = part.bodies(id, &mitcad_xt::Options::default());
+        assert!(read.bodies.is_empty() && read.errors.is_empty());
+        let design = super::design_of(&part, id, "outline").expect("its history");
+        assert!(design.sketches_only(), "{:?}", design.features);
+        assert_eq!(design.features.len(), 1);
+    }
 }

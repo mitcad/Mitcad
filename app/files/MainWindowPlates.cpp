@@ -14,8 +14,9 @@
 //     plate; its tooltip and the note under the rows say so, and that a
 //     hidden body stays off the plates unless it is an item, mitcad#2222);
 //   - Spiral Vase, and Settings with Plate Settings…: the plate's own
-//     process values in the same settings form as the profiles
-//     (OwnSettingsDialog::setPlate).
+//     process values in the same settings form as the profiles, and the
+//     nozzles of its filaments (mitcad#6676; also those of the one print of
+//     a design without plates) (OwnSettingsDialog::setPlate).
 //
 // Every change is its own undo step, as 3D Print's choices are: Close
 // keeps them. Send to Slicer sends the plates (MainWindowPrint.cpp).
@@ -47,6 +48,7 @@
 #include "../OcctViewer.hpp"
 #include "../browser/BrowserController.hpp"
 #include "../framework/TestSync.hpp"
+#include "../print/NozzleAssignments.hpp"
 #include "mitcad/geometry/import.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -110,14 +112,25 @@ QString plateItemsText(const QJsonObject& plate) {
   return names.join(QStringLiteral(", "));
 }
 
-// The plate's own values in a line: "Spiral vase: true; Layer height: 0.3 mm".
+// The plate's own values in a line: "Spiral vase: true; Layer height: 0.3 mm",
+// and the nozzles its filaments are assigned to (mitcad#6676).
 QString valuesText(const QJsonObject& plate) {
   QStringList shown;
   for (const QJsonValue& value : plate.value(QStringLiteral("values")).toArray()) {
     const QJsonObject entry = value.toObject();
     shown << QStringLiteral("%1: %2").arg(text(entry, "name"), text(entry, "text"));
   }
+  const QString nozzles = nozzlesText(plate.value(QStringLiteral("nozzles")).toArray());
+  if (!nozzles.isEmpty()) {
+    shown << QCoreApplication::translate("mitcad::MainWindow", "Nozzle assignments: %1").arg(nozzles);
+  }
   return shown.join(QStringLiteral("; "));
+}
+
+// Whether a design without plates has nozzles to assign for its one print
+// (mitcad#6676).
+bool buildNozzles(const QJsonObject& answer) {
+  return platesOf(answer).isEmpty() && nozzlesOffered(answer, answer);
 }
 
 bool vaseOn(const QJsonObject& plate) {
@@ -495,7 +508,11 @@ CommandDef MainWindow::platesCommand() {
       noteInput(
           QStringLiteral("settings"),
           [panel](const CommandState& state) {
-            const QJsonObject plate = plateOf(panel->plates, state.choice(QStringLiteral("plate")));
+            // Without plates the design's one print has its nozzles there
+            // (mitcad#6676).
+            const bool build = buildNozzles(panel->plates);
+            const QJsonObject plate =
+                build ? panel->plates : plateOf(panel->plates, state.choice(QStringLiteral("plate")));
             const QString values = valuesText(plate);
             InputNote note{values.isEmpty() ? tr("As the design's") : values, {tr("Plate Settings…")}, {}};
             note.oneLine = true;
@@ -505,10 +522,14 @@ CommandDef MainWindow::platesCommand() {
             const QJsonObject plate = plateOf(panel->plates, state.choice(QStringLiteral("plate")));
             if (!plate.isEmpty()) {
               m_controller->openPlateSettings(text(plate, "id"), text(plate, "name"));
+            } else if (buildNozzles(panel->plates)) {
+              m_controller->openPlateSettings(QString(), tr("This design's print"));
             }
           },
           tr("Settings"))
-          .withVisible(hasPlate),
+          .withVisible([panel, hasPlate](const CommandState& state) {
+            return hasPlate(state) || buildNozzles(panel->plates);
+          }),
       // What prints on the first plate besides its items, and what keeps a
       // body off the plates (mitcad#2222): an item taken off goes back to
       // the first plate; a hidden body that no item names prints nowhere.

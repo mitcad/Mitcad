@@ -3,7 +3,7 @@
 The `.rvt` import (mitcad#274, mitcad#275, mitcad#333): a project's
 building elements, read by [`mitcad-rvt`](../rvt/README.md), as a MitCad
 design, one component per level, generic over the model's `Kernel`
-(`mitcad-ffi` runs it with OCCT: `core/ffi/src/rvt_import.rs`, the
+(`mitcad-ffi` runs it with OCCT: `core/ffi-imports/src/rvt_import.rs`, the
 `import_rvt` command, `mitcad-cli import-rvt`). The crate docs
 (`src/lib.rs`) describe what comes in how.
 

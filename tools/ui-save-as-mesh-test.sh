@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowSaveAsMesh.cpp app/files/SaveAsMesh.cpp app/files/Print3d.cpp
-# check-all sources: app/MainWindowContextMenu.cpp app/browser core/model/src/exchange core/3mf geometry/io tools/cli
+# check-all sources: app/MainWindowContextMenu.cpp app/browser core/model/src/exchange core/model-leaves/src/exchange core/3mf geometry/io tools/cli
 # check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp
 # Save As Mesh (mitcad#734) through the real UI, on a design that
 # mitcad-cli makes: Plate (F1.b0, 40 x 20 x 10, its top the print bed

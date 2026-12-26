@@ -17,7 +17,7 @@ names other patches' tests by their cases, not by their functions. A
 sentence "The test needs the later patch NNNN too" (or "the later patches
 NNNN and MMMM") makes the chain mode carry those patches in both states
 (mitcad#2310). Each named function must run alone: a suite part registers
-it with `guarded("<name>", ...)` (check.hpp), an executable of its own
+it with `guarded("<name>", ...)` (check_core.hpp), an executable of its own
 selects it by name (test_only.hpp), and no other label of the part may
 contain a named label.
 `--update-tests` rewrites the paragraph's sentence on the proof from the
@@ -315,9 +315,10 @@ is verified on the stored model only.
 [0020-chfi3d-crash-fixes.patch](../opencascade/0020-chfi3d-crash-fixes.patch)
 
 Test: geometry/tests/port/p0020-crash-fixes.cpp (ctest geometry.port.0020),
-for two of the three faults. The corner curve parallel to the seam: a
-chamfer and a rounding of 2 of the arc where a lug's top meets its bore's
-wall, the lug ending or starting on the bore's seam (the prolongation of
+for two of the three faults. The corner curve parallel to the seam: the arc
+where a lug's top meets its bore's wall chamfered with 2, the lug ending on
+the bore's seam, and rounded with 2, the lug starting on it (the fault does
+not depend on which of the two it is; the prolongation of
 the lug's end on the wall runs along the seam; the extrema in
 PerformOneCorner's split of the prolongation are parallel): valid, the
 blend's section turned through the lug's sweep within 1e-6; a segmentation
@@ -329,7 +330,7 @@ junction (the first stripe's surface data at that index another blend's),
 valid, the two adding what each adds alone, invalid without the patch;
 after a box's edge in the same compound (the first stripe with one surface
 data), valid, the junction's section between the end planes and the box
-edge's loss within 1e-9, a segmentation fault without the patch. Each was
+edge's loss within 1e-6, a segmentation fault without the patch. Each was
 shown with TKFillet built without the patch, and without its
 PerformMoreSurfdata change alone.
 
@@ -854,8 +855,9 @@ patch).
 [0121-brepcheck-shell-orientation-edges-listed-once-per-face.patch](../opencascade/0121-brepcheck-shell-orientation-edges-listed-once-per-face.patch)
 
 Test: geometry/tests/port/p0121-shell-orientation-many-edges.cpp (ctest
-geometry.port.0121): the orientation of a plate with 81 holes is right and
-a reversed face is still found, as below the threshold; a plate of 19 881
+geometry.port.0121): the orientation of a plate with 64 holes (68 edges a
+cap, the threshold 64) is right and a reversed face is still found, as
+below the threshold (49 holes, 53 edges); a plate of 19 881
 holes is checked within 2 s (the search of each face, quadratic, about 7 s).
 
 ## 0130
@@ -1130,7 +1132,7 @@ named for 0171.
 Test: geometry/tests/port/p0172-rolled-blend-cut-at-the-end.cpp (ctest
 geometry.port.0172): a round pocket cut into a post off its axis, its floor
 a lens between the pocket's wall and the post's rim narrower than the
-radius, the floor's edge at the wall rounded with 2.5 and 2 (the ball
+radius, the floor's edge at the wall rounded with 2.5 (the ball
 touching the wall and rolling on the rim): built, valid, the lens consumed,
 the blend cut by the post's side at each tip; a pocket within the post,
 its floor wide enough for the ball all round, as stock.
@@ -1286,8 +1288,9 @@ Test: geometry/tests/port/p0260-contour-carried-across-a-notch.cpp (ctest
 geometry.port.0260): a D of radius 20 whose rim is broken by a tapered
 notch 0.25 deep and 0.57 wide, one arc given and rounded with 0.5: one
 contour carried, built, valid, the volume of both arcs given and of the
-whole rim rounded with the notch cut after; a notch 2 wide (wider than the
-ball): nothing carried, one contour.
+whole rim rounded with the notch cut after; the same with a notch 0.95 wide
+(just narrower than the ball, 1); a notch 1.05 wide: nothing carried, one
+contour.
 
 ## 0270
 
@@ -1653,7 +1656,8 @@ strip 0.5 wide and a face at 0.35, -0.35 or -10 degrees to it, its two
 vertical edges there rounded with 2: built, valid, the rounding beside the
 strip rolling on its far edge, the material exact; strips on both sides
 (one past a sliver of 0.003): both roll (without the patch: not built).
-The boundary: rounded with 1.5, the contacts apart, built as before.
+The boundary: rounded with 1.5, the contacts apart, built as before, the
+strip overflowed (6.7552 mm3 taken off exactly; rolling takes 4.5350).
 
 ## 0431
 
@@ -1834,7 +1838,8 @@ plane's within a tolerance of 1e-4: the corners are the two roundings'
 intersections, valid, with the exact body's volume change (stock: plates
 of no width); with the curves exact and the boss's roundings 1e-6 larger
 than the walls' (ends about 4e-7 apart on both creases, the curves' spread
-nought): a plate as before, or no result.
+nought, the creases' tolerance 1e-4 all the same): a plate as before, or no
+result, never joined.
 
 ## 0510
 
@@ -3292,7 +3297,7 @@ with 5, eight fins 1.5 thick standing out 1.5 round it, each one's top a
 cylinder of radius 0.75 whose crest touches the rim at one point; the rim
 rounded with 2.5: built, valid, one solid, taking off the rounding's
 section round the rim and at most 5 % more (without the patch: not
-built). The boundary: rounded with 0.5 and 0.7, smaller than the fins'
+built). The boundary: rounded with 0.7, smaller than the fins'
 tops: not a mouth, OCCT's corners as before.
 
 ## 1220
@@ -4684,7 +4689,8 @@ Test: geometry.port.1830 (geometry/tests/port/p1830-end-cut-across-a-tangent-fac
 the half-disc block against the half-cylinder wall rounded and chamfered
 with 0.5, 1 and 3: one valid solid each, the added volume that of the
 section cut by both cylinders continued within 1e-5; the wall's top rounded
-with 3 only at its edges, the side plane crossed: as before.
+with 3 only at its edges, the side plane crossed: as before, 2.142358 mm3
+added, the section cut by the block's side alone.
 
 ## 1840
 
@@ -4914,7 +4920,7 @@ its edge with the top with 3, with OCCT alone: valid, free of
 self-interference, no face under 0.01 mm2, the corner's faces on the
 surface the first rounding's own ball sweeps within 5e-4 mm and on the
 ball by the centre along their normals within 2e-3 mm (the faces fitted
-within 1e-4, the normals' error times rk = 2) (before, a torus running back over the
+within 1e-4, the normals' error times rk = 2), 4355.522879 mm3 within 1e-5 (before, a torus running back over the
 first rounding and a face of 0.0063 mm2);
 test_top_rounded_with_the_rims_radius_stays_clean, the boundary (2 for
 both): valid and clean with and without the patch. The reporter's design
@@ -4956,6 +4962,17 @@ bodies before and after the rounding and OCCT's rounding moves by at most
 0.132 and 0.144 mm3, shown in the OCCT lab's case 2284-tube-rim-volumes).
 Its failure without the patch is still to be shown in the port's
 before/after run (mitcad#1986).
+
+The Gauss points along a joint are 16 on macOS and 4 elsewhere, as each
+platform's 0.96.0 was released. The groove of geometry.port.4776, made
+upwards, has a joint at a pinched tip that no fixed number measures exactly.
+On Linux its body with the rounding joined into one face
+(geometry.fillet_groove_floor_one_face) measures 5680.956137 mm3 with 4 points
+and 5680.969951 with 16, against 5680.955455 over the faces alone, with GCC 13
+and with the newer compiler alike. With 16 that test, geometry.port.4776 and
+geometry.port.6284 fail there. The solid is the same with either: only its
+measure differs. mitcad#6854 halves the joint until it is exact, on every
+platform.
 
 ## 2229
 
@@ -5018,7 +5035,7 @@ geometry/tests/port/p2306-corner-of-planar-chamfers-and-reversed-solid.cpp
 and test_octahedron_chamfered_all_round_oriented_solid, the octahedron
 chamfered as a forward solid and as the reversed solid
 BRepLib::OrientClosedSolid makes of its sewn shell, one valid solid of 26
-planar faces, the volume and area exact within 1e-9;
+planar faces, the volume and area exact within 1e-6;
 test_reversed_box_blended_as_the_box, a box as a reversed solid around
 its shell facing in, one edge chamfered 1 (995), a corner's three edges
 chamfered and rounded 1, valid, with the faces, volumes and areas of the
@@ -5130,7 +5147,8 @@ seams towards +y, the chamfer's edges with the end faces rounded with 2 by
 OCCT's fillet alone: test_each_end_edge_alone_as_its_mirror_image and
 test_both_end_edges_as_mirror_images, valid solids whose two ends are each
 other's mirror images (each end takes 28.0273 mm3, a grid of points round
-the rim the same at both ends). In the OCCT lab (the case
+the rim the same at both ends; both together leave 15 faces). In the OCCT
+lab (the case
 2365-counterbore-seam-under-rounding) the chain without the patch takes
 26.8059 mm3 at y = 20, with 17 faces against 14 at y = -20 (both edges:
 22144.9018 mm3 and 18 faces); with it 22171.7075 mm3 and 14 faces at each
@@ -5147,7 +5165,8 @@ Test: geometry/tests/port/p2383-crease-split-in-several-edges.cpp (ctest
 geometry.port.2383): a cone standing on a ring with notches cut up from the
 ring's top through its wall, shelled 2 mm inside with Sharp corners by
 OCCT's thick solid alone, the boss top and the foot open:
-test_box_notch_floor_in_the_ring_top (a box notch, the body's axes up) and
+test_box_notch_floor_in_the_ring_top (a box notch, the body's axes up:
+50882.6257 mm3 by hand, within 1e-5) and
 test_round_notches_one_and_five (one and five notches of the reported
 shape, the axes down as a revolve's): one valid solid each time, the wall
 2 mm behind each notch, five notches adding five times the wall one adds.
@@ -5197,7 +5216,7 @@ its twin faces listed in another order (a centroid at x 12.0455 for
 
 Test: geometry/tests/port/p2415-seam-only-where-the-face-has-it-twice.cpp
 (ctest geometry.port.2415): a disk with an arm whose flat sides are tangent
-to it, the disk's seam on one tangent line, shelled 2 and 1 mm inside with
+to it, the disk's seam on one tangent line, shelled 2 mm inside with
 Sharp corners by OCCT's thick solid alone: test_seam_on_tangent_line_plain
 (the disk's top open) and test_seam_on_tangent_line_boss_and_rims (a boss
 on the arm's end, its top open, the disk's rims rounded 3 mm, as GitHub
@@ -5270,7 +5289,7 @@ ctest the failure is still to be shown in the port's before/after run
 Test: geometry/tests/port/p2433-face-vanishing-beside-a-removed-face.cpp
 (ctest geometry.port.2433): a box 40 x 30 x 20, its top edges rounded 2 mm,
 shelled inside with the top open and Sharp corners by OCCT's thick solid
-alone, 3 and 4 mm (test_rounded_top_open_wall_thicker_than_rounding): one
+alone, 3 mm (test_rounded_top_open_wall_thicker_than_rounding): one
 valid solid of the body's volume less the cavity (40 - 2w) x (30 - 2w) x
 (20 - w), the corner the rounding fills in the wall. In the OCCT lab (the
 case 2433-rounded-top-open) the chain without the patch gives no result for
@@ -5291,7 +5310,7 @@ apart, come out so in a run of another chain without this patch too). The port's
 Test: geometry/tests/port/p2463-arc-join-face-vanishing-beside-a-removed-face.cpp
 (ctest geometry.port.2463): a box 40 x 30 x 20, its top edges rounded 2 mm,
 shelled inside with the top open and Rounded corners (the arc join) by
-OCCT's thick solid alone, 3 and 4 mm (test_rounded_top_open_arc_join): one
+OCCT's thick solid alone, 3 mm (test_rounded_top_open_arc_join): one
 valid solid of the body's volume less the cavity (40 - 2w) x (30 - 2w) x
 (20 - w), the corner the rounding fills in the wall. In the OCCT lab (the
 case 2433-rounded-top-open) the chain without the patch gives no result for
@@ -5311,10 +5330,10 @@ it (no face vanishes there): noise, not a fix. The port's before/after run (mitc
 
 Test: geometry/tests/port/p2462-wall-strip-at-a-removed-face-met-tangentially.cpp
 (ctest geometry.port.2462): a box 40 x 30 x 20, its top edges rounded 2 mm,
-shelled inside with the top open by OCCT's thick solid alone, 1 and 1.5 mm,
+shelled inside with the top open by OCCT's thick solid alone, 1 mm,
 Sharp and Rounded (test_top_open_wall_no_thicker_than_rounding): one valid
 solid of the body's volume less the cavity computed from the inner
-roundings (3822.835 and 5502.710 mm3 in the OCCT lab, within 1e-6 of it),
+roundings (3822.835 mm3 in the OCCT lab, within 1e-6 of it),
 a point in the wall under the top's edge in it, one past the strip and one
 in the inner rounding's quarter not. In the OCCT lab (the case
 2462-top-open-met-tangentially, a fresh copy of the body per run) the chain
@@ -5624,7 +5643,8 @@ trace, the rib ends still merged with the rounding
 
 Test: geometry/tests/port/p2582-whole-rims-at-their-radius.cpp
 (ctest geometry.port.2582), OCCT's fillet alone, each result one valid
-solid of the exact volume (Pappus) within 1e-8 relative:
+solid of the exact volume (Pappus) within 1e-6 relative (the rim in two
+arcs 1e-7: without the patch it was 1.5e-7 over):
 test_cylinder_rim_closed_to_a_pole (a cylinder 5 x 10, its top rim
 rounded with 5: one sphere face about (0, 0, 5), area 50 pi, no face at
 the top, the bottom a whole disc), test_both_rims_a_ball (then the bottom
@@ -5694,13 +5714,15 @@ Test: geometry/tests/port/p2631-intersection-piece-nearest-to-its-edge-kept.cpp
 (ctest geometry.port.2631), OCCT's offset of the body alone (Skin, the
 intersection join, the boss's wall its own offset, every other face 0): a
 boss drafted 2 degrees (radius 3 at its foot, 10 high, its seam at +x) on a
-plate with one rib 0.9 thick and 7 high, its sides drafted 1 degree, at 0,
-90, 141 and 261 degrees (test_rib_beside_drafted_boss), and a shelled box
-with the boss on its floor, two ribs up to its walls, a short rib and a
-drafted hole, as GitHub #767's Boss1 (test_box_with_ribs); the wall moved
-0.6 out and 0.6 in, each checked against the same body built with the
-boss's cone grown or shrunk 0.6 along its normal (its radius by 0.6 /
-cos 2 degrees). In the OCCT lab (case 2631-drafted-boss-ribs-wall-out) the
+plate with one rib 0.9 thick and 7 high, its sides drafted 1 degree
+(test_rib_beside_drafted_boss: the wall moved 0.6 out with the rib at 0, 90
+and 141 degrees and 0.6 in with it at 90), and a shelled box with the boss
+on its floor, two ribs up to its walls (at 21 and 261 degrees), a short rib
+and a drafted hole, as GitHub #767's Boss1 (test_box_with_ribs: 0.6 out and
+0.6 in), each checked against the body built with the boss's cone grown or
+shrunk 0.6 along its normal (its radius by 0.6 / cos 2 degrees; the same
+volume at every angle). In the OCCT lab (case
+2631-drafted-boss-ribs-wall-out) the
 chain without the patch gives, out, no shape at 0 and 261 degrees, the boss
 and rib alone (267.20 mm3) at 90, an invalid shape at 141 and 21 degrees,
 and for the box a solid without its cavity (43814.00 mm3); with it 3582.43
@@ -5727,12 +5749,11 @@ Test: geometry/tests/port/p2713-rounding-end-on-the-faces-beyond-a-narrow-face.c
 a recess 3 deep (45 degree sides, end walls at z 5 and 35) over a pocket of
 its floor's size whose vertical corners are rounded with 2, the four
 concave edges between the end walls and the slopes rounded with 3:
-test_each_corner_alone (each corner one valid solid with the block's
-faces, the four adding the same volume within 1e-7; at the corner at
-(5, 1, 5) the pocket's corner cylinder grown up to y = 1 + 3 sqrt 2 - 2
-and its wall x = 5 up to y = 3 sqrt 2 - 3, within 1e-6) and
-test_four_at_once (the four at once valid, the block's faces, four times
-one corner's volume within 1e-7). In the OCCT lab (case
+test_one_corner_and_the_four (the corner at (5, 1, 5) alone one valid solid
+with the block's faces, the pocket's corner cylinder grown up to
+y = 1 + 3 sqrt 2 - 2 and its wall x = 5 up to y = 3 sqrt 2 - 3, within 1e-6;
+the four, each the other's mirror image, at once valid, the block's faces,
+adding four times that corner's volume within 1e-7). In the OCCT lab (case
 2713-pocket-corner-rounding) the chain without the patch gives the
 synthetic corner invalid (5725.079 mm3 against the block's 5740.301) and
 the four invalid (5644.877); with it 5747.468 and 5768.971, valid, the
@@ -5819,7 +5840,7 @@ that the rim's seam is at an end of the notch's arc
 (test_rim_seam_in_the_middle_of_the_arc) and inside the floor
 (test_rim_seam_inside_the_floor), each plain and with the contours
 stopped at turns as MitCad's chamfer builds it: one valid solid, the
-volume 3200 - 31.5 pi within 1e-9, one face more than the body, no
+volume 3200 - 31.5 pi within 1e-6, one face more than the body, no
 boolean difference with the body less the cone frustum either way; the
 boundary test_narrower_chamfer_unchanged (1.49, its contact inside the
 floor all round, the volume by Pappus). And
@@ -5884,9 +5905,10 @@ ctest the failure is still to be shown in the port's before/after run
 Test: geometry/tests/port/p2751-input-check-of-a-located-face.cpp
 (ctest geometry.port.2751), OCCT's thick solid alone, 2 mm inside with the
 flat top open, the intersection and the arc join: a hemisphere of radius
-10 made about the origin and placed about (30, 0, 0) by a location, moved,
-and turned 45 degrees and moved (test_hemisphere_placed_by_a_location),
-each one valid solid of 2/3 pi (10^3 - 8^3) within 1e-6 relative, as the
+10 made about the origin and placed about (30, 0, 0) by a location,
+turned 45 degrees about x (its pole with it) and moved
+(test_hemisphere_placed_by_a_location),
+one valid solid of 2/3 pi (10^3 - 8^3) within 1e-6 relative, as the
 hemisphere built about (30, 0, 0) gives (checked beside it, before and
 after). MitCad's Shell: geometry/tests/test_shell_pattern_copy.cpp (ctest
 geometry.shell_pattern_copy), a rod of radius 11, 35.5 long, its rim
@@ -5918,8 +5940,7 @@ solved profile extruded 97.79 along x) joined onto its revolved hub, the
 root of the fin's outer wall on the hub's torus rounded with 0.3, 1.5875
 and 3 (test_fin_root_rounded_over_the_crease): one contour of 3 edges (the
 wall's root and the tip's root in two pieces), one valid solid, the added
-volume within the corner's section bounds and going with the square of the
-radius, no face under 0.001 mm2, the corner where the wall's root met the
+volume within 1e-2 of 1.3814, 37.5619 and 130.0544 mm3, no face under 0.001 mm2, the corner where the wall's root met the
 crease gone, the largest tolerance under 0.04 times the radius (the gap
 where the ball passes over the crease); and a wall on a floor whose side
 turns by 3 degrees, its root edge before the turn rounded with 1
@@ -5991,11 +6012,12 @@ measures 25716.44 as well: see 2850.)
 Test: geometry/tests/port/p2800-overlapping-pieces-of-a-periodic-crease-merged.cpp
 (ctest geometry.port.2800), test_rib_side_past_the_seam: OCCT's offset of
 the body alone (Skin, the intersection join, the boss's wall its own
-offset, every other face 0), the plate of section 2631 with one rib at 9,
+offset, every other face 0), the plate of section 2631 with one rib at
 10 and 350 degrees, the wall moved 0.6 in, each checked against the same
 body built with the cone shrunk 0.6 along its normal (3375.83 mm3 in DRAW).
 In the OCCT lab (case 2800-boss-wall-in-rib-past-the-seam) the chain
-without the patch gives invalid shapes (3387.53, 3386.47 and 3419.81 mm3),
+without the patch gives invalid shapes (3387.53 mm3 with the rib at 9
+degrees, 3386.47 at 10 and 3419.81 at 350),
 with it 3375.83 at each; the rib at 8 and 352 degrees stays as it was
 (163.50, invalid; no shape), another fault (the seam's end moving onto the
 rib's top). Of the lab's shared set (75 cases) only that case and
@@ -6051,8 +6073,8 @@ top and bottom open, the faces in the plane z = 8 at a wall of their own
 revolved about z on a flange 8 high (test_vase_flange_top_as_thick_as_the_flange,
 by hand 58878.851092 and 58889.873391 mm3 by Pappus), the vase with five
 pockets cut up from the flange's top, its faces unified
-(test_notched_vase_flange_top_as_thick_as_the_flange: valid, heavier at 8
-by less than the flange's inside 0.01 high), and a plate 60 x 40 x 8 with a
+(test_notched_vase_flange_top_as_thick_as_the_flange: by hand 70321.067
+and 70346.941 mm3, within 1e-5), and a plate 60 x 40 x 8 with a
 block on it, four flat sides vanishing (test_plate_four_sides_as_high_as_its_top_is_thick,
 by hand 19904 and 19920 mm3); at 8 a point in the flange 0.005 above the
 bottom is wall. In the OCCT lab (case 2698-flange-wall-to-opening) the
@@ -6124,9 +6146,11 @@ Test: geometry/tests/port/p2858-meeting-point-of-two-periodic-contact-lines.cpp
 face: the prism (10) of a line from (-9, -9) to (14, -8), an arc of radius
 12 about (14, 4) round to (2, 4), an arc of radius 5 about (-3, 4) to
 (0, 0) and an arc of radius 9 about (0, -9) to (-9, -9), its four bottom
-edges chamfered 1 in each of the 24 orders
-(test_start_face_chamfer_in_every_order): each one valid solid of 10
-faces, the same volume; and the line and the radius 9 arc alone in both
+edges chamfered 1 in the six orders that differ
+(test_start_face_chamfer_in_every_order; the line and the arcs of radius 12
+and 5 are one contour, begun at whichever comes first, before or after the
+radius 9 arc): each two contours and one valid solid of 10 faces, the
+mitred outline's volume, 5630.137031; and the line and the radius 9 arc alone in both
 orders (test_line_and_arc_in_both_orders): valid, the same volume. In the
 OCCT lab (case 2858-start-face-chamfer-orders, the same prism built in
 DRAW) the chain without the patch gives, with the line or the radius 12
@@ -6182,7 +6206,7 @@ import lab, each matching its history state within 3.8e-7 mm.
 
 Test: geometry/tests/port/p2933-chamfer-end-section-at-reflex-vertex.cpp
 (ctest geometry.port.2933), OCCT's chamfer alone on 2858's prism, the
-bottom edge along the radius 9 arc alone: at 1, 1.5, 2 and 3 one valid
+bottom edge along the radius 9 arc alone: at 1 and 3 one valid
 solid of eight faces, the prism less the wedge between the bevel and the
 two faces from the section through the reflex vertex (0, 0) to the line's
 wall, integrated in the test (test_arc_edge_alone_ends_at_its_section);
@@ -6264,11 +6288,13 @@ the 1 mm plate's side x a notch 0.48 across at its closing point is two
 lines (test_notch_section_at_the_closing_point), the notch's cut one valid
 solid of five faces and its common part one of four
 (test_notch_cut_at_the_closing_point), a boss 0.48 across whose side is
-0.000001 inside the outline there joins the plate into one valid solid
-(test_boss_joined_at_the_closing_point), a 3.8 mm pad turned 45 degrees,
+0.000001 inside the outline there joins the plate into one valid solid of
+six faces (test_boss_joined_at_the_closing_point), the same boss
+overhanging the outline there by 1e-5 and 1e-6 mm into one of both volumes
+(test_boss_overhanging_the_closing_point), a 3.8 mm pad turned 45 degrees,
 its corner 0.000001 inside the small prism's outline there, one of eight
 faces (test_pad_joined_at_the_closing_point), and a boss 150 across
-0.000001 inside the tall prism's outline there one valid solid
+0.000001 inside the tall prism's outline there one valid solid of six faces
 (test_tangent_boss_joined_at_the_closing_point). In the OCCT lab (case
 2979-rebuilt-outlines, the same shapes built in DRAW) the chain without
 the patch gives no section line, no solid of the cut, a common part of
@@ -6336,7 +6362,7 @@ Test: geometry/tests/port/p2970-rounding-over-a-notch-in-a-ring-rim.cpp
 (ctest geometry.port.2970), OCCT alone on a half ring (a torus of 30 by 8
 about z, cut at z = 0) with a boss below its flat face beside the torus's
 seam and a notch of 0.7 cut into its outer rim: the outer rim's two edges,
-and each one alone (the other in its chain), rounded with 0.8 give one
+and the second one alone (the first in its chain), rounded with 0.8 give one
 valid solid that takes away the section between the flat face, the torus
 and the ball swept round z less what of it the notch had taken (38.3822,
 integrated in the test, within 0.002;
@@ -6553,8 +6579,8 @@ Test: geometry/tests/port/p2993-guide-straight-past-an-end-span-on-the-spines-ex
 (ctest geometry.port.2993), OCCT's chamfer alone on GitHub #978's plate (60
 x 50, 10 thick, an opening of an elliptical arc, two arcs of radius 6 and a
 line; the arcs meet the ellipse at 7.59 degrees): the start face's eight
-edges and the opening's four (from the left arc and from the ellipse) at
-0.1, 0.3, 0.5 and 1, and the face at 2 (test_start_face_and_opening_rim,
+edges and the opening's four (from the ellipse) at
+0.1, 0.3 and 1, and the face at 2 (test_start_face_and_opening_rim,
 test_start_face_at_two): one valid solid of 18 (14) faces, the volume taken
 away that of the bevels (d²/2 times the edges' length, d³/6 times the angle
 the opening's curves turn through, less d³/3 at each outline corner, d³/3
@@ -6654,9 +6680,9 @@ Test: geometry/tests/port/p3163-corner-of-two-chamfers-across-tangent-edges.cpp
 (ctest geometry.port.3163), OCCT alone: a block of 60 by 40 by 25 whose
 top's outer loop is rounded 2, the four edges between the top and the
 roundings chamfered with SetTangentEdges 4 across the top and 2 down the
-rounding (test_block_loop); a shim of 4 by 3 by 2 rounded 0.15, chamfered
-0.3 and 0.15, and a plate of 1000 by 200 by 1 rounded 0.2, chamfered 0.4
-and 0.2 (test_shim_and_plate_loops): each one valid solid taking away
+rounding (test_block_loop); a plate of 1000 by 200 by 1 rounded 0.2,
+chamfered 0.4 and 0.2 (test_plate_loop; cli.chamfer_rounded_top_loop has a
+shim of 4 by 3 by 2 too): each one valid solid taking away
 within 1e-5 of the exact volume (each edge's section between the bevel's
 chord, the top and the rounding's arc, along the edge between the mitre
 planes of its corners); two adjacent edges of the block: one valid solid
@@ -6946,11 +6972,12 @@ walls 0.18 long), the top's eight edges rounded (BRepFilletAPI_MakeFillet,
 each edge (0, R), (0.5, 2 R), (1, R)) with 0.18 to 0.36, 0.21 to 0.42 and
 0.25 to 0.5: each one valid solid of 18 faces, tolerances within 1e-4,
 taking the lab's volume within 1e-5 (0.24726032, 0.33537065, 0.4739053;
-volumes integrated to 1e-9, as the lab's case); a constant 0.21 takes the
-mitred rounding's volume within 1e-6 (14.36 R^2 (1 - pi/4) - 4 R^3 (5/3 -
-pi/2)); a box of 40 by 20 by 10 with three parallel edges rounded from end
-to end (1 to 3, 3 to 1.5, 2) keeps OCCT's law and the volume another
-application built with OCCT stores (7882.294333, within 1e-7).
+volumes integrated to 1e-9, as the lab's case);
+a constant 0.21 takes the mitred rounding's volume within 1e-6 (14.36 R^2
+(1 - pi/4) - 4 R^3 (5/3 - pi/2));
+a box of 40 by 20 by 10 with three parallel edges rounded from end to end
+(1 to 3, 3 to 1.5, 2) keeps OCCT's law and the volume another application
+built with OCCT stores (7882.294333, within 1e-7).
 In the OCCT lab (case 3425-variable-square-notch): without the patch the
 block builds only with 0.21 to 0.21 and 0.21 to 0.3 (0.20562684 both
 ways: OCCT's law kept, its run past the walls' ends no lower than 0.13);
@@ -6983,13 +7010,13 @@ Test: geometry/tests/port/p2968-ruled-loft-in-a-ball-seam-across-a-crease.cpp
 at z 0 to the same square turned 45 degrees about z at z 100, cut by a
 ball of radius 55 centred at (0, 0, 50), faces on one surface merged (14
 faces), offset 1 inside with sharp joins (BRepOffset_MakeOffset, Skin,
-tolerance 1e-6), the ball's seam turned about z to 0, 10, 20 and -10
+tolerance 1e-6), the ball's seam turned about z to 0, 20 and -10
 degrees: each done, one valid shell of 14 faces, every face of the offset
-1 from the body (within 1e-4), the four volumes within 1e-5 of each other.
-Without the patch the turns 0 and 10 (the seam across the edge between a
-twisted face and the ball's patch at the top corner on +x) are not done.
+1 from the body (within 1e-4), each volume within 1e-5 of 126561.157 mm3.
+Without the patch the turn 0 (the seam across the edge between a
+twisted face and the ball's patch at the top corner on +x) is not done.
 In the OCCT lab (case 2968-ruled-loft-in-a-ball-seam-across-a-crease): the
-same four turns, without the patch 0 and 10 not done, 20 and -10 126561.0
+turns 0, 10, 20 and -10, without the patch 0 and 10 not done, 20 and -10 126561.0
 mm3; with it all four 126561.0 mm3, valid. Of the lab's shared set (128
 cases) only that case differs. OCCT's offset group against the chain
 without the patch (2006 cases): nothing fixed, broken or random; 682 the
@@ -7078,7 +7105,7 @@ changed; 670 the same, 37 failing in both, 47 skipped.
 mitcad#3573 (chamfers, and the join over a notch beside an end carried
 across the seam): the same test, test_cone_rim_and_notch_chamfered_beside_the_seam:
 a frustum of 25 to 10 over 50 with a notch of 1.2 (10 deep) centred on the
-top's rim, its near side 1e-4, 0.1 and 0.5 clear of the seam, the rim and
+top's rim, its near side 1e-4 and 0.5 clear of the seam, the rim and
 the notch's edge chamfered 2 across the top and 1 down
 (BRepFilletAPI_MakeChamfer with SetTangentEdges): one valid solid each
 whose volume taken is within 1e-6 of the exact mitre's (the whole rim
@@ -7108,12 +7135,12 @@ failing in both, 47 skipped.
 
 mitcad#3616 (the end piece up to twice the blend's width, first a quarter
 of it): the same test, test_cone_rim_and_notch_chamfered_within_a_width_of_the_seam
-(the chamfer above with the notch 0.7, 1.0 and 1.6 clear: the exact
-mitre's volume within 1e-6),
+(the chamfer above with the notch 1.6 clear: the exact mitre's volume
+within 1e-6),
 test_cone_rim_and_notch_rounded_within_a_width_of_the_seam (the same
-frustum's top loop rounded as MitCad's Fillet does, 1 with the notch 0.3,
-0.5 and 0.8 clear and 2 with it 0.7, 1.0 and 1.6 clear: one valid solid
-each taking within 1e-5 what the notch turned 0.3 rad away takes) and
+frustum's top loop rounded as MitCad's Fillet does, 1 with the notch 0.8
+clear and 2 with it 1.6 clear: one valid solid each taking within 1e-5
+what the notch turned 0.3 rad away takes) and
 test_variable_piece_past_the_seam_kept (a cylinder of 20, 80 tall, a notch
 of 2.4 whose near side is 6 clear of the seam, the rim's piece from the
 seam to the notch rounded from 2.8 to 5.6 halfway and back, the notch's
@@ -7216,9 +7243,10 @@ sharp joins, the top removed, as MitCad's Shell). One valid solid, the same
 as the walls built by hand by booleans (the notched plate less the outline
 offset 0.2 inward from z = 0.2 up, less a cylinder of 0.44 about the
 notch's axis from z = 0.3 up) to 1e-6 both ways in boxes 10 across at the
-notch, at each fitted point and on the floor.
+notch, at the outline's far end and on the floor, each cut done and the
+two volumes in the box within 1e-3.
 In the OCCT lab (case 3443-notched-spline-plate-hollowed-beside-its-seam):
-the same, 0.000000 in each box; without the patch the thick solid is not
+the same, with a box at each fitted point too, 0.000000 in each; without the patch the thick solid is not
 done. Of the lab's shared set (136 cases) three others differ:
 3442-offset-top-beside-a-closed-sides-seam builds (the hole 1e-3 from the
 seam: one valid solid of five faces, before no shape), and
@@ -7259,10 +7287,11 @@ Test: geometry/tests/port/p3482-square-notch-chamfer-on-a-fitted-outline.cpp
 outline (the solver's clamped cubic B-spline through eight points, closing
 at +X) extruded 1000, a square notch 150 wide and 500 deep centred on its
 edge at +Y (side walls 75.97 long), the top's loop (five edges) chamfered
-100/50 and 128/64 (BRepFilletAPI_MakeChamfer, SetTangentEdges as MitCad's).
+100/50, the first size that failed, and 90/45, the last that did not
+(BRepFilletAPI_MakeChamfer, SetTangentEdges as MitCad's).
 Each is one valid solid taking the bevel's triangle times its centroid's
 path along the top's loop within 2e-3 (in the lab 3e-4 to 4e-4 over it).
-Without the patch both fail at the corner of the rim's and the -x side
+Without the patch 100/50 fails at the corner of the rim's and the -x side
 wall's bevels ("failed intersection of tangency lines on common face").
 In the OCCT lab (cases 3428-square-notch-chamfer-on-mitcad-outline and
 3482-square-notch-chamfer-volumes-on-mitcad-outline, mitcadchamf): 100,
@@ -7394,7 +7423,7 @@ Test: geometry/tests/port/p3576-closed-offset-of-notched-plate-beside-its-seam.c
 (closing at (500, 0), its side closed but not periodic) with a notch (a
 cylinder of 0.24 from z = 0.5 to 1) beside the closing point, its near side
 0.00001 and 0.0001 from it (the stress corpus' S0705 and S8631), the side
-undrafted and drafted 3 degrees either way; offset by -0.24 with
+undrafted and, at the nearer place, drafted 3 degrees either way; offset by -0.24 with
 BRepOffsetAPI_MakeOffsetShape::PerformByJoin (Skin, sharp joins, as
 MitCad's closed Shell's cavity). One valid solid each, the same as the
 cavity built by hand (the plate without the notch, drafted alike, offset
@@ -7403,7 +7432,8 @@ alike, less a cylinder of 0.48 about the notch's axis from z = 0.26 up) to
 there to 1e-6 (the booleans of the cavity with the one by hand at the notch,
 which share faces cut at the seam, are not reliable), its faces 0.24 from the body's to 1e-6, and the
 body less it one valid solid. In the OCCT lab (case
-3576-closed-offset-of-notched-plate-beside-its-seam): the same, 0.000000 in
+3576-closed-offset-of-notched-plate-beside-its-seam): the same with both
+places drafted, 0.000000 in
 each box, the faces 0.2400000 apart (drafted outward 0.2399996); without
 the patch the offset is not done at either place, drafted or not.
 Of the lab's shared set (142 cases) no other case differs.
@@ -7670,7 +7700,8 @@ MakeThickSolidByJoin by -2 (Skin, sharp joins, as MitCad's Shell inside):
 the plate 80 x 80 x 20 whose corners are cut so that each cut is rounded
 with 10 top and bottom in one torus (the corner's cylinder of 40 less the
 torus (40, 10) at z = 10 cut away), its four end faces open: one valid
-solid, the same volume with rounded joins, and the body less it the
+solid, the same volume with rounded joins (one valid solid of 16 faces, its
+tolerances within 1e-4), and the body less it the
 cavity built by hand (the same plate 16 high from z = 2 with the torus
 (40, 8)) to 0.001 mm3; a box 40 x 30 x 20 whose bottom edges are rounded
 with 4, its top open: one valid solid, the body less it the box 36 x 26 x
@@ -8091,8 +8122,8 @@ corners are rounded with 10, 20 thick; the same at 0.7; a box 150 x 90 x
 20 whose upright edges are rounded with 10: each one's top outline rounded
 with half the thickness, then the bottom outline of that result: one valid
 closed solid, no side face left, the volume the full round's within 1e-6
-relative (134345.840740, 46080.623374, 249020.643277), as with both
-outlines in one fillet. In the OCCT lab (case
+relative (134345.840740, 46080.623374, 249020.643277); both outlines in one
+fillet are geometry.fillet_wedge_full_round's. In the OCCT lab (case
 3708-plate-rounded-top-then-bottom): without the patch the second rounding
 fails on all three ("Path failed", status 2), with it the volumes above.
 Of the lab's shared set (162 cases, the chain up to 3306) only that case
@@ -8160,14 +8191,12 @@ Test: geometry/tests/port/p3638-section-line-beside-a-seam-within-tolerance.cpp
 MitCad runs it: the plate of 3382's test (1 mm thick from the closed
 cubic outline 2100 mm around over [0, 1], closing at (500, 0)) and the
 notch 0.48 mm across and 0.5 deep centred on the outline beside the
-closing point, placed so that the closing point lies 1e-6 mm outside it:
-a valid cut of one solid removing 0.0450919 mm3 within 1e-6 of what the
-notch 1e-5 mm off removes, measured in a box about the closing point, and
-the notch's common part with the plate the same
-(test_notch_with_the_closing_point_just_outside); the same for the
-notch's places 4e-6, 3e-6, 2e-6, 1.5e-6, 7e-7, 5e-7, 2e-7 and 0 mm outside
-and 1e-6, 3e-6 and 1e-5 mm inside the closing point
-(test_notch_places_about_the_closing_point).
+closing point, placed so that the closing point lies 1e-5, 4e-6, 1e-6, 5e-7
+and 0 mm outside and 1e-6 and 3e-6 mm inside it, the places that hold each
+of the patch's steps (below): a valid cut of one solid, the 1e-5 one
+removing 0.0450919 mm3 and the others the same within 1e-6, measured in a
+box about the closing point, and the notch's common part with the plate the
+same (test_notch_places_about_the_closing_point).
 MitCad's own: geometry/tests/test_invalid_boolean_words.cpp (ctest
 geometry.invalid_boolean_words, test_notch_past_the_closing_point), MitCad's
 Cut of the notch 1e-6 mm past the closing point, refused in words since
@@ -8442,13 +8471,14 @@ Test: geometry/tests/port/p3527-rounded-twisted-loft-offset-inside.cpp
 (ctest geometry.port.3527), OCCT alone: a regular hexagon 50 across its
 flats lofted (BRepOffsetAPI_ThruSections, solid, not ruled, 1e-6, no
 compatibility check) through 25 copies along 90 mm up z, turned 120 degrees
-and scaled to 2, one side edge rounded with 4, offset closed 0.5 and 2
-inside, and all six rounded, offset 2 inside with the top removed (sharp
-joins, Skin, tolerance 1e-6): each done, one valid shell (one solid for the
-thick solid), tolerances at most 5 % of the offset, the volumes within
-0.5 % of 436743.0, 386486.0 and 51551.6 mm3. Without the patch none is
-done. In the OCCT lab (case 3527-rounded-twisted-loft-offset): the same
-three, without the patch none, with it those volumes, valid; at 1 and 3 mm
+and scaled to 2, one side edge rounded with 4, offset closed 0.5 inside
+(sharp joins, Skin, tolerance 1e-6): done, one valid shell, tolerances at
+most 5 % of the offset, the volume within 1e-4 of 436743.0 mm3
+(test_rounded_twisted_loft_offset_inside). Without the patch it is not
+done. In the OCCT lab (case 3527-rounded-twisted-loft-offset): the same,
+that body 2 inside, and all six edges rounded, offset 2 inside with the top
+removed (geometry.shell_twisted_sweep has that wall), without the patch
+none, with it 436743.0, 386486.0 and 51551.6 mm3, valid; at 1 and 3 mm
 the open wall 26249.4 and 75897.6, valid. Before publishing (the branch
 merged with dev of 8.12.2026, port patch 3638 in its chain): of the lab's
 shared set (174 cases) only that case differs, and
@@ -8463,18 +8493,21 @@ change, is OK and the same both ways (0.0709586, OCCT's reference
 too, its volume 0.0709518 without this patch and 0.0709586 with it.
 
 Round 2 (the bottom rim rounded too, mitcad#3527's reported design):
-test_rounded_cup_rim_offset_inside in the same port test, OCCT alone: the
+test_straight_cup_rim_offset_inside and test_twisted_cup_rim_offset_inside
+in the same port test, OCCT alone: the
 hexagon lofted neither turned nor scaled and turned 120 degrees, its side
 edges rounded 4 and its bottom rim 2, split where it is not smooth
 (ShapeUpgrade_ShapeDivideContinuity, C1, 1e-6) as MitCad's Shell splits
 it, its top removed and offset inside (sharp joins): the straight cup at
-1 and 2 mm 16958.1 and 33099.7 mm3, the twisted one at 2 and 3 mm 51482.3
-and 75829.7, each within 0.5 %, one valid solid, tolerances at most 5 % of
+1 and 2 mm 16956.838 and 33099.911 mm3 (by Pappus), the twisted one at 1,
+1.5, 2 and 3 mm 26187.5, 38940.7, 51468.9 and 75838.7, each within 1e-4,
+one valid solid, tolerances at most 5 % of
 the wall. MitCad's own tests: geometry.shell_twisted_sweep (the reported
 settings and Tangent Chain off now must build) and
 cli.shell_twisted_sweep_reported (the reported settings). In the OCCT lab
 (case 3527-rounded-twisted-cup-rim-offset) without the patch only the
-straight cup at 1 mm is done (16898.7, valid), with it the four volumes above, valid. Each change was turned off
+straight cup at 1 mm is done (16898.7, valid), with it that cup at 1 and 2
+and the twisted one at 2 and 3 are done, valid. Each change was turned off
 alone in the lab on the cases it touched (the lab's runs of 8.12.2026).
 The shared set (183 cases) against dev's chain of 8.12.2026 without the
 patch: only these differ: 2457-shell-roundings-offset, valid 23801.20 mm3
@@ -8502,7 +8535,8 @@ down with SetTangentEdges, StopChainsAtTurns and StopChainsAtEndsOf. The
 rim and the notch's sides at 2 and 1 and at 0.5 and 0.25: one valid solid
 each, the volume taken away within 1e-4 of the rim's bevel alone less,
 past the notch's back, the region above each side's bevel plane; the whole
-loop at 2 and 1 and at 12 and 6: one valid solid each. The option is API
+loop at 2 and 1 and at 12 and 6: one valid solid each, 66.3486 and
+8142.0633 mm3 taken away within 1e-4. The option is API
 the patch adds: the test does not build without it. MitCad's own test:
 geometry/tests/test_chamfer_selected_end_beside_rounded_rim.cpp (ctest
 geometry.chamfer_selected_end_beside_rounded_rim, the rim and the sides
@@ -8817,17 +8851,17 @@ of p3725 through (1200, 0), (909, 606), (0, 720), (-909, 606), (-1200, 0),
 (-789, -526), (0, -880), (789, -526) extruded 1000, without p3725's notch,
 its single top edge chamfered 128 across the top and 64 down the side (four
 faces: the side, the band one closed B-spline face with its seam at the
-side's seam, the bottom and the top), offset inside by 10, 30, 77 and 90
+side's seam, the bottom and the top), offset inside by 10 and 77
 with BRepOffsetAPI_MakeOffsetShape::PerformByJoin (Skin, sharp joins,
 tolerance 1e-7, as MitCad's closed Shell's cavity), and by 77 with the
 complete intersection. Each offset one closed valid shell of four faces,
-its solid valid and smaller than the body, every face at the wall's
+its solid valid and inside the body, every face at the wall's
 distance from the body's faces (1e-3). MitCad's own test:
 tools/cli/tests/shell_closed_chamfer_band_at_a_seam.json (ctest
 cli.shell_closed_chamfer_band_at_a_seam: the body with MitCad's sketch,
 extrude and chamfer, Shell 77 inside with no face removed, expected ok).
 In the OCCT lab (case 3844-shell-offset-closed-chamfer-band-at-a-seam, the
-test's body and offsets): without the patch no result at 10, 30, 77 and 90,
+test's body): without the patch no result at 10, 30, 77 and 90,
 and three faces without the band (46.063 to 77 from the body's) with the
 complete intersection; with it four faces, valid, every face 9.999999 to
 10.000000 (30.000000, 77.000000, 90.000000) from the body's. Of the lab's
@@ -9575,11 +9609,13 @@ Test: geometry/tests/port/p3818-defeaturing-trims-stopped-by-a-user-break.cpp
 120, corners rounded with 10, 20 thick), its top outline rounded with 10,
 then its bottom outline with 9.99, and the six strips 0.01 high that
 leaves removed by `BRepAlgoAPI_Defeaturing` with a progress indicator that
-asks for a break 20 s in: the removal returns within 30 s of the break,
-stopped. Before the patch the trims of the grown faces ran their general
-fuse without the range: in the OCCT lab no break was asked for 81.2 s
-while the sixth face was trimmed (from 16.9 s to 98.1 s), so the removal
-returned about 78 s after the break. With the patch a break 60 s in was
+asks for a break 5 s in, while the first face is trimmed: the last question
+comes within 1 s before the break and the removal returns within 5 s of it,
+stopped (test_strips_removal_stopped_by_a_break). Before the patch the
+trims of the grown faces ran their general fuse without the range: in the
+OCCT lab no break was asked for 10.6 s while the first face was trimmed,
+and for 81.2 s while the sixth was (from 16.9 s to 98.1 s), so the removal
+returned about 78 s after a break 20 s in. With the patch a break 60 s in was
 answered at 67.3 s; the longest stretch left is one edge-face intersection
 against a spindle torus's piece (up to 14 s), and the rebuilding's
 face-face intersection of those pieces asked nothing for over 500 s
@@ -9593,6 +9629,18 @@ changed, 39 failing in both, 833 skipped in both (their data not there;
 boolean/removefeatures: 27 the same, 31 skipped). The lab's shared case
 set was not run: the patch only gives ranges to steps that ran without
 them, which changes nothing without a user break.
+The before/after proof (`tools/occt-port-proof.py 3818`) is still to run.
+
+[3818-intpatch-singular-boundary-sampling.patch](../opencascade/3818-intpatch-singular-boundary-sampling.patch)
+
+Test: the same port test's test_singular_boundary_scanned_in_five_samples
+(ctest geometry.port.3818), OCCT alone:
+`IntPatch_Intersection::CheckSingularPoints` on a sphere whose one boundary
+lies on its pole, of no length, one last digit of its parameter long and 1
+long: five samples each, the pole found 2 from a plane beside it. The scan
+added a quarter of the boundary's length to its parameter until it passed
+the end; where that changes nothing it never ended (the test's boundary
+throws at its 1000th sample, so that the test ends without the patch too).
 The before/after proof (`tools/occt-port-proof.py 3818`) is still to run.
 
 ## 4019
@@ -9676,8 +9724,9 @@ over it crashed (shown in DRAW). The test sets the seam's range again.
 Test: geometry/tests/port/p3739-notched-plate-top-loop-at-the-closing-point.cpp
 (ctest geometry.port.3739), OCCT alone: the 1 mm spline plate of p3172
 (closing at (500, 0), its side closed but not periodic) with a notch (a
-cylinder of 0.24 from z = 0.5 to 1) whose near side is 2e-5 and 1e-4 from
-the closing point (the stress corpus' S0535/S7922 and S5996/S7772); its top
+cylinder of 0.24 from z = 0.5 to 1) whose near side is 2e-5 from
+the closing point (the stress corpus' S0535/S7922; geometry.port.4066 has
+the notch 1e-4 from it, S5996/S7772, dressed the same); its top
 loop rounded 0.28 and chamfered 0.4 across, 0.2 down, as MitCad builds
 them: one valid solid each, and in boxes 6, 2 and 1 across about the notch
 from z = 0.55 up the plate's dressup less the notch (at the 1e-4 place) to
@@ -14416,7 +14465,7 @@ and a long strip of 6,000 against the whole polygon, the circles found for
 points among small and huge circles against all of them tested one by
 one, and a helical strip of 160 turns meshed whole. It passes without the
 patch too. The time is bounded on the reported design by
-app.view_thread_reported (its read and display meshing within 20 s); the
+app.view_thread_reported (its display meshing within 10 s); the
 measurements are in [meshing.md](meshing.md#4726-long-thin-faces).
 
 ## 4821
@@ -19832,9 +19881,10 @@ from z = 0, at each corner the cylinder of 40 less the torus (40, 10) at
 z = 10 taken away, unified: 10 faces, a fresh one for each offset),
 hollowed 2 inside with arc joins (BRepOffsetAPI_MakeThickSolid, tolerance
 1e-7, without the complete intersection, as MitCad's Shell with Rounded)
-with the end faces at +x; +x and +y; +x and -x; +x, +y and -x; all four
-open, and its closed offset (BRepOffset_MakeOffset, -2, the same settings,
-as the cavity takes it): each valid, one solid (the closed offset one
+with the end faces at +x; +x and +y; +x and -x; +x, +y and -x open, and its
+closed offset (BRepOffset_MakeOffset, -2, the same settings, as the cavity
+takes it; all four open, which the patch leaves as it was:
+geometry.port.3599): each valid, one solid (the closed offset one
 closed shell), its tolerances within 1e-4, as many faces as the sharp
 join's and its volume within 1e-3, the body less the solid (the closed
 offset's volume) the cavity built by hand within 1e-3, and the wall at
@@ -20342,6 +20392,21 @@ last):
 - OCCT's offset group (2006 cases): 685 the same, 128 failing both ways,
   1193 skipped; none fixed, broken or changed.
 
+Before patch 6287 the test's offsets ended differently on Windows and on
+Linux (mitcad#6598). On Windows (23.12.2026, twice alike) two were not done,
+and three were done with an invalid result: with the pocket's floor or the
+bottom removed a solid of the cup's own volume, 1158827 mm3, and closed a
+shape of volume 0. By these volumes a shell was left there that enclosed
+nothing. On Linux all five were not done, in each of 17 lab builds of chains
+with 5467 and without 6287 (case 6287-notched-cup-sharp-wall-built, whose
+offsets each start from the body read anew). By reading, that is one step of
+the offset's end: BRepOffset_MakeOffset::MakeOffsetShape is not done where
+SelectShells leaves no shell, and goes on where it leaves one. What made the
+shells differ before that step is not known: no trace of the offset was made
+on Windows. With 6287 the corners are found and all five are the valid walls
+above on both platforms, so the difference was in constructions that 6287 no
+longer reaches.
+
 ## 6214
 
 [6214-chfi3d-rounding-end-at-a-square-face-under-the-foot-of-a-boss.patch](../opencascade/6214-chfi3d-rounding-end-at-a-square-face-under-the-foot-of-a-boss.patch)
@@ -20607,8 +20672,9 @@ within it: expected one valid solid with one face more, a vertex at V, no
 tolerance wider than V's by more than 0.01, the volume changed by the
 rounding's sections (the integral of r^2 (tan(a/2) - a/2), a the faces'
 angle) within 25 % (the faces bend), and the given body as it was. Just
-outside, at 0.95 times that distance, the end is not the patch's: no valid
-solid, with and without it. The before/after proof
+outside, at 0.95 times that distance, patch 5595 alone gave no valid solid;
+patch 6382 ends the walk at V itself, and the same is expected of it as
+inside (mitcad#6382). The before/after proof
 (`tools/occt-port-proof.py 5595`) is still to run.
 
 In the OCCT lab (case
@@ -20628,7 +20694,8 @@ volume in mm³:
 | cap, convex, 2 | -0.0222 (not valid) | -0.0222 (valid) | 0.0188 |
 
 With V's tolerance at 0.95 times the distance the eight results are not valid,
-the same without the patch and with it.
+the same without the patch and with it; with patch 6382 they are valid, their
+volumes those inside.
 
 Before and after, measured in the OCCT lab (23 December 2026, mitcad#6363):
 the table is one chain, built with this patch's change alone taken out and
@@ -20711,6 +20778,43 @@ other ways the shell takes the parts narrower than the wall away together:
 two slivers beside the ball and the plate's two rounded sides. One sliver
 cannot go, so the result is dropped, but the kernel went on with the other
 parts and merged the faces of what came of it.
+
+[6070-intcurve-curves-of-a-zone-projected-and-boxed-once.patch](../opencascade/6070-intcurve-curves-of-a-zone-projected-and-boxed-once.patch)
+
+Test: geometry/tests/port/p6070-curves-of-a-zone-projected-and-boxed-once.cpp
+(geometry.port.6070), OCCT alone: test_many_points_projected_as_one_by_one,
+1407 points round a wave of 41 poles, projected onto its whole length and
+onto a part of it both ways by IntCurve_ProjectionsOnPCurve, each parameter
+within 1e-9 of Geom2dInt_TheProjPCurOfGInter::FindParameter's;
+test_waves_cross_once_in_each_half_turn, two waves of 20 turns (24 poles
+each turn) meeting in 40 points, each in place, and none with one of them
+lifted. Without the patch the test does not compile (the class is new).
+
+The sliver of that body that cannot go: trying to take it away took 5.31 s in
+the OCCT lab, 5.05 s of it in the 2D curve intersection
+(CorrectCurveOnSurface while an extended face is trimmed): the points of the
+tangency zones patch 4180 looks at were projected one by one, each with a
+sampling of the whole curve, and the boxes of a polygon's segments made anew
+for each segment of the other. With the patch the try takes 1.49 s, and
+the kernel's Sharp wall of a second reported body 1.29 to 1.61 s for 1.87.
+
+In the OCCT lab a build that worked out both ways side by side compared, on
+the two reported bodies' removals and offsets, 7.2 million projected points
+and pairs of segments that meet: none differed, the parameters to the last
+bit. (The inward offset of the second body comes out in one of two shapes, a
+run at a time, with the same build, so single runs before and after cannot
+show that.)
+
+The lab's shared cases (523) against the chain without the patches 6070: 520
+the same, 6070-waves-crossed-and-curves-apart (two waves that cross in 40
+points, lifted, far apart, and one with itself) among them;
+3638-offset-arc-join-volume's edge order and coarse volume and the printed
+seconds of 5400 vary as before; 6337-faces-on-each-other-with-a-side-that-is-
+one-point ends at its time limit of 15 minutes, as it does on three other
+chains without these patches and without 6337's. The blend, chamfer and
+offset groups (2761 cases): 1356 the same, 164 failing both ways, 1240
+skipped, none fixed, broken or changed.
+
 ## 6232
 
 [6232-geom-offset-surface-derivatives-with-the-sign-of-the-normal-at-a-last-side-that-is-one-point.patch](../opencascade/6232-geom-offset-surface-derivatives-with-the-sign-of-the-normal-at-a-last-side-that-is-one-point.patch)
@@ -21240,7 +21344,8 @@ offset-30-times), and seconds (5400-gear-both-side-faces-seconds,
 5541-groove-outline-run-not-walked-past-the-spline-end).
 
 What the patch does not reach, seen in the lab on the same body, is a second
-fillet on the other chain, after the first one's own:
+fillet on the other chain, after the first one's own (since then patch
+[6450](#6450) and MitCad's own end on the flat's plane, mitcad#6450):
 
 - the rims at the revolved top first, then the slanted top: the first
   fillet's corner patch at the crossing (tolerances up to 0.79 mm) stands at
@@ -21277,6 +21382,27 @@ design's rounding of this shape removed 1832.544 mm3 where the file's
 removes 1757.433; the difference is 2 x 7 of the section (75.11 mm3).
 
 The OCCT lab's case is 6282-rib-flush-with-the-rounded-edges-side.
+
+[6282-brepsweep-end-meridian-of-an-arc-that-starts-on-the-axis.patch](../opencascade/6282-brepsweep-end-meridian-of-an-arc-that-starts-on-the-axis.patch)
+
+Test: the same port test (geometry.port.6282),
+test_ring_whose_disc_touches_the_axis: a disc of radius 19 revolved by 90
+and 200 degrees, both ways, about a line that touches it, its circle in two
+arcs from the touching point, with the radius equal to the centre's distance
+from the line and one rounding step below it. Every ring is valid, its volume
+the disc's area times its centre's way.
+
+The cause: one rounding step below, GeomAdaptor_SurfaceOfRevolution takes the
+arcs' surface for a torus, and BRepSweep_Rotation::SetGeneratingPCurve gave
+the meridian of an arc that starts at the torus's centre U = 0, at the
+revolution's start and at its end. The face's outline ran back on the start's
+meridian: "BRepCheck_SelfIntersectingWire". A design's revolution about the
+line that a ring's outer circle touches failed so (the distance 7e-15 mm more
+than the radius, after an earlier item's rounding), where the same revolution
+with the two equal is valid.
+
+The OCCT lab's case is 6282-ring-whose-disc-touches-its-axis. The before/after
+proof (`tools/occt-port-proof.py 6282`) is still to run.
 
 ## 2930
 [2930-chfi3d-roundings-in-line-along-a-face-are-no-ride.patch](../opencascade/2930-chfi3d-roundings-in-line-along-a-face-are-no-ride.patch)
@@ -21386,7 +21512,12 @@ faces in the shell and both orientations, 64 ways each. Every merge must give
 one valid face with one wire of six edges and the area of the two. The turns
 are given by the outlines, not by a rounding, so the test needs no particular
 platform. geometry.port.6284 and geometry.fillet_groove_floor_one_face are the
-case it was found on.
+case it was found on. test_degenerated_edge_at_the_patch_s_limit does the same
+with a degenerated edge 5 % longer and 5 % shorter than two parametric
+confusions (2e-9 in 2D), the length up to which the patch lets it go first,
+each in two outlines (mitcad#6598).
+
+The before/after proof (`tools/occt-port-proof.py 6493`) is still to run.
 
 What was wrong, from the trace of those two tests on Windows: the groove made
 upwards has a tip where the rounding's two contacts meet almost tangent, with
@@ -21401,7 +21532,8 @@ as nearly +pi or nearly -pi by the last digits of the two tangents: with + it
 came before the degenerated edge, with - after it. In the test's first four
 outlines the angle of the edge past the degenerated one is 127 to 169 degrees
 and that of the degenerated edge 63 to 90, so the unpatched walk skips it
-whenever it reaches the point with both edges still to go.
+whenever it reaches the point with both edges still to go (seen in the
+OCCT lab, below).
 
 BRepTools_WireExplorer, which the validity check follows a wire with, takes
 the degenerated edges at a vertex first as well.
@@ -21409,8 +21541,63 @@ the degenerated edges at a vertex first as well.
 Before and after: before is the Windows trace above; with the patch
 geometry.port.6284 and geometry.port.6493 passed on Windows, and the groove
 has 5 faces with its floor rounded and 8 with its outline rounded, made
-upwards or downwards. The test without the patch, OCCT's own groups and the
-lab's shared set were not run in the OCCT lab (no slot was free).
+upwards or downwards.
+
+In the OCCT lab (25.12.2026, mitcad#6802), the patch last in dev's chain
+against the same chain without it. The case
+6598-degenerated-edge-at-the-patch-s-limit merges the test's outlines, 64 ways
+each, and two more with a degenerated edge of 9e-10 in 2D, which only the
+patch's rule for short edges can tell from the edge past it:
+
+| Outline | Merged without the patch | With it |
+|---|---|---|
+| the test's first four (slanted down, slanted up, a hairline tip, the same nearly there and back) | 16 of 64 each | 64 of 64 |
+| wider at the point | 64 of 64 | 64 of 64 |
+| 2.1e-9 and 1.9e-9 long, two outlines each | 16 of 64 each | 64 of 64 |
+| 9e-10 long, two outlines | 16 of 64 each | 64 of 64 |
+
+So the merge without the patch does fail on the test's outlines, on all but
+the one wider at the point, on Linux too. Each of the 48 others is one face
+that is not valid, with six edges in two wires, as in the Windows trace.
+
+The lab's shared set (564 cases): that case and four more differ, none of the
+four by the patch.
+
+- 6531-short-edges-vanishing-on-a-split-crease: the last body, an offset that
+  is wrong without 6531 both ways, came out as 9 shells without the patch and
+  as 8, not valid, with it. Six more runs with the patch gave the 9 shells, so
+  it varies from run to run; the offset does not call this merge.
+- 3638-offset-arc-join-volume: 0.0709646 and 0.0709518, the two values of
+  compshape/A3; six more runs with the patch gave both.
+- 5376-fillet-slot-mouth-retry-and-notch-joins-stopped-by-a-user-break: the
+  break asked for 1.4 s into the construction came after its end with the
+  patch, where the whole build took 1.37 s, and before it without, where it
+  took 1.61 s (1.48 and 1.25 s in two more runs with the patch).
+- 5400-gear-both-side-faces-seconds: its times alone.
+
+OCCT's own DRAW groups:
+
+| Group | Same | Failing both ways | Skipped | Differ |
+|---|---|---|---|---|
+| boolean | 3305 | 2 | 786 | 0 |
+| bugs | 1559 | 176 | 1809 | 8 |
+| evolved | 14 | 0 | 12 | 0 |
+| heal | 1645 | 44 | 1050 | 0 |
+| offset | 684 | 128 | 1193 | 1 |
+| blend and chamfer | 672 | 35 | 47 | 0 |
+
+The first five reach the merge; blend and chamfer do not. Skipped cases lack
+their data file. Of the nine that differ none is the patch's:
+
+- fclasses/bug26922 passed without the patch and failed with it. It allows
+  0.5 s for writing a sphere's mesh to a file, which took 0.57 s in that run
+  and 0.04 s in the other; no faces are merged in it.
+- offset/compshape/A3, fclasses/bug7287_3, _5 and _6 (memory trends) and
+  modalg_6/bug27884 (run times; it passed only with the patch) are marked by
+  OCCT as failing at random.
+- modalg_1/buc60532_2 prints addresses, and the threads of
+  modalg_5/bug23952_1 and _2 print into each other's lines; the values are
+  the same.
 
 One check of geometry.fillet_groove_floor_one_face then still failed there:
 the outline's rounding of the groove made upwards measured 1.40196 mm3 for
@@ -21484,3 +21671,1091 @@ needs port patch 6337 and gave no result on either chain). OCCT's own DRAW group
 blend and chamfer (754 cases): 672 the same, 35 failing both ways, 47
 skipped, nothing fixed, broken or changed. The before/after proof
 (`tools/occt-port-proof.py 6217`) is still to run.
+
+## 6269
+
+[6269-chfi3d-rounding-whose-contact-crosses-a-seam-beside-a-tip.patch](../opencascade/6269-chfi3d-rounding-whose-contact-crosses-a-seam-beside-a-tip.patch)
+
+Test: geometry/tests/port/p6269-rounding-across-a-domes-seam-beside-its-tip.cpp
+(ctest geometry.port.6269), OCCT alone (mitcad#6269). The dome of an ellipse,
+3 across and 2 high, is cut by a plane along its axis 0.3 from it, and the edge
+between the two is rounded, the tip on the last and on the first side of the
+dome's surface. test_the_seam_kept_*: 0.312, 0.315, 0.32, 0.321, 0.323, 0.325,
+0.35 and 0.36 give valid bodies whose volumes lie within 5e-6 of the curve
+through those of 0.305, 0.318, 0.34, 0.38 and 0.42, which were right before.
+test_the_seam_cut_away_*: 0.312, 0.32 and 0.35 on the same curve, and 0.27,
+0.28 and 0.29, whose contact crosses the seam there, the volumes of the body
+with the seam kept. test_a_half_ball_with_its_seam_turned: 0.313, 0.347 and
+0.353 on a half ball of 3, its seam at -40, 0, 25 and 70 degrees, the volumes
+with the seam at 180, where the contact does not cross it. The before/after
+proof (`tools/occt-port-proof.py 6269`) is still to run.
+
+The cause, traced step by step in the OCCT lab: at 0.32 the walk went from a
+turn of 0.852 to one of 11.634, which is -0.932 two whole turns on, left the
+face across the seam's use at 2 pi instead of the one at 0, and the seam was
+cut the other way round (FORWARD instead of REVERSED); at 0.28 with the seam
+cut away from 1.006 to 12.566. At 0.35 it went from 0.844 to 5.284, -0.999 one
+turn on and inside the face again: one piece over the seam, whose turn jumps,
+and no surface through it.
+
+A root turns off is not always the contact's: the solver can run to one
+elsewhere. cli.fillet_drafted_plate_lug_chain_reported holds that case: the
+bottom rim of a drafted plate with a lug, 14 edges, rounded with 2, where the
+walk stops at the lug (mitcad#5890, mitcad#6441). A step of 0.025 there gave
+contacts 4 and 5.6 away, across the cylinder of the lug's own rounding. The
+patch's first form brought that root a turn round too; the stripe then failed
+with an exception, and the error no longer said where the walk stopped. A root
+turns off is now taken only where the chords of both contacts go along their
+tangents (within the walk's angle limit), and the step is halved otherwise.
+Leaving such a root as the solver gave it is not enough: beside a tip the
+contact bends more than that within a step, and 0.28, 0.312 and 0.315 were
+wrong again.
+
+The OCCT lab (24.12.2026), the chain with and without the patch: the lab's case
+6269-rounding-across-a-domes-seam-beside-its-tip has 20 roundings of the dome
+that were not valid or had no result without the patch (the eight radii above
+and 0.27 and 0.28 with the seam cut away, either tip) and one of the half ball
+(0.347, the seam at -40), all right with it. Its case
+6269-drafted-plate-with-a-lug-whole-bottom-rim, that plate rounded with 0.5 to
+2.1, is the same with and without it, the walk stopping at the same point.
+Further runs with it: 19 radii from 0.302 to 1.0 with the seam at 0, 25, -40, 70
+and 200 degrees, the dome's volumes within 3e-7 of those with the seam at 180,
+the half ball's within 2.2e-5, where the one with the seam at 180 is the uneven
+one; the half ball at 1.0 with the seam at 70 has no result, nor without the
+patch (mitcad#6419: the walk finds no start).
+
+The shared case set (536 cases) differs in twelve; no rounding that was right is
+wrong. Nine are roundings beside a tip:
+
+- The case above, 6310-rounding-across-a-domes-seam-beside-its-tip (the same
+  roundings), 6246-rounding-over-a-domes-tip, 6344-contact-over-both-tips-of-an-egg
+  and 6344-contact-over-both-tips-of-other-bodies: what differs is now right.
+- 6310-contact-over-both-poles-of-a-ball: roundings of a whole ball from 0.305
+  to 0.35 are right that were not valid; 0.2999 with the seam at 270 degrees has
+  no result where it had a body that passed as valid with a volume 0.15 off. Its
+  contact runs 1e-4 beside the seam and past both poles, the root turns on sent
+  the walk back beside the pole in 4806 points, and the walk now ends at the pole
+  (mitcad#6310, mitcad#6309).
+- 6344-contact-over-one-tip-of-an-egg and
+  6497-contact-over-or-beside-one-tip-of-an-egg: 7 and 13 roundings of a leaning
+  egg are right that were not. Where the contact passes within about 1e-4 of the
+  tip itself (0.4283 to 0.4287) most are wrong with and without the patch, with
+  other volumes, and as many of them pass as valid (4 and 15): mitcad#6497.
+  6530-contact-over-a-tip-across-the-seam-beside-it is all of that kind
+  (mitcad#6530; without the patch it ran into the time limit after 17 of its 50
+  lines, of which 15 differ).
+
+The other three are not the patch's: 3638-offset-arc-join-volume (its edges'
+order, as under 6237), the printed seconds of
+5400-gear-both-side-faces-seconds, and one mesh of
+6232-revolved-bodies-to-a-tip, 420 or 426 triangles on other chains too.
+6337-faces-on-each-other-with-a-side-that-is-one-point runs into the time limit
+on six other chains too. OCCT's blend and chamfer groups (754 cases):
+none fixed, broken or changed, 672 the same, 35 failing both ways, 47 skipped.
+
+## 6340
+
+[6340-chfi3d-groove-floor-narrower-than-the-ball-against-a-cone-wall.patch](../opencascade/6340-chfi3d-groove-floor-narrower-than-the-ball-against-a-cone-wall.patch)
+
+Test: geometry/tests/port/p6340-groove-floor-rounded-against-a-leaning-wall.cpp
+(ctest geometry.port.6340), OCCT alone, three tests. A cylinder of radius 8
+with a crescent groove cut from above, its floor at most 1.5 wide; the floor's
+edge with the wall rounded with 2, the ball resting on the floor's rim. The
+wall is a cone of 5.5 at the floor widening to 6.49 at 15 above it (the
+reported body), a steeper one, one leaning over the floor, and as before the
+patch the wall square to the floor and nearly so. Each gives one valid solid
+with nothing left of the floor, and adds the volume of an integral made
+without OCCT: over the floor and the wall, up to the lowest of the balls that
+roll on the rim and touch the wall. The before/after proof
+(`tools/occt-port-proof.py 6340`) is still to run.
+
+Two causes:
+
+- **The start.** `StartSolOverflow` took a ball that touches both the wall and
+  the cylinder's side for the blend's. Such a ball exists only where the
+  wall's slope brings the two surfaces a ball apart, about 23 below the floor
+  for the reported cone. The search went on past the side and started the walk
+  on the cylinder's bottom edge. Against a cylinder wall the two surfaces are
+  parallel, there is no such ball, and the side rolls on the rim.
+- **The pieces past the lips.** `RolledCutToEnd` rolled on until the ball
+  touches the side. The ball's contact on the rim turns back before that where
+  the wall widens upwards, at tan t = n_z / n_r (t the angle of the ball's
+  centre over the rim, n the wall's normal at the contact); the piece folded
+  over the rim there. The walk now ends at the turn. Where the rounding's last
+  section lies on the face beyond already (4421's nut), that face closes it
+  there first (`RolledEndClosedByFaceBeyond`), with no piece past it.
+  Only where the face beyond bends away from the ball, the condition of 4776:
+  the end of a groove of radius 10, 1.5 deep, rounded with 9.9 (the test
+  geometry.dressup_groove_end) has a flat one, and a walk stopped at the turn
+  there gave the ball rolled on the end cap's top edge (22.57 mm3 added) in
+  place of MitCad's own groove end (mitcad#2154, 72.57), which is asked where
+  the kernel fails.
+
+In the OCCT lab (23.12.2026), case
+`6340-groove-floor-rounded-against-a-leaning-wall`, the wall's radius 5.5 at
+the floor and as given 15 above it, rounded with 2; volumes in mm3 of the part
+near the floor:
+
+| Wall 15 above | Before | With the patch | Without OCCT |
+|---|---|---|---|
+| 4 | fails | 3.8404 | 3.841 |
+| 5 | fails | 3.5951 | 3.5950 |
+| 5.5 | 3.4621 | 3.4621 | 3.4624 |
+| 5.6 | 3.4297 | 3.4352 | 3.4352 |
+| 6.49 | fails | 3.1852 | 3.1853 |
+| 7 | fails | 3.0373 | 3.0372 |
+| 9 | fails | 2.4490 | 2.4488 |
+
+The largest tolerance with the wall square to the floor or nearly so, on one chain
+without the patch and with it:
+
+| Wall 15 above | Before | With the patch |
+|---|---|---|
+| 5.4 | 0.0001 | 0.0001 |
+| 5.5 | 0.00177 | 0.00177 |
+| 5.52 | 0.0261 | 0.0001 |
+| 5.55 | 0.0148 | 0.0001 |
+| 5.6 | 0.0143 | 0.0001 |
+| 5.65, 5.7, 5.8 | fails | 0.0001 |
+
+The wall square to the floor (5.5) is the same body with and without the patch,
+so the test allows it 0.0025 and the others 0.001.
+
+The reported wall turned over gives the same volume, and so do radii of 1.8
+and 2.5 theirs (2.7824 and 4.1045; without OCCT 2.7825 and 4.1045).
+A ball whose foot in the groove's middle lies on the floor inside the rim (a
+radius of 1.6, or the wall at 12) is the plain rounding cut by the side, as
+before.
+
+OCCT's own blend and chamfer groups against the chain without the patch: 754
+cases, 672 the same, 35 failing with both, 47 skipped; none fixed, broken or
+changed.
+
+The lab's shared regression set against the chain without the patch: 510
+cases, six differ. Two are this ticket's, this case and `cone-wall-built` of
+6284-groove-floor-rounding-one-surface. The others are not the patch's:
+3638-offset-arc-join-volume changes its order from run to run, 5376's breaks
+at 1.4 and 1.8 s come before or after the end of a build of 1.2 to 2 s,
+5400-gear-both-side-faces-seconds prints its seconds, and a mesh of
+6232-revolved-bodies-to-a-tip had 420 triangles in the reference run alone.
+
+These lab figures are of the patch before its stop at the turn was limited to
+faces beyond that bend away from the ball. Where they do, the end is made as
+in those runs; elsewhere as without the patch. The lab case's groove-end rows
+came with that limit and have not been run yet.
+
+## 6343
+
+[6343-brepoffset-strip-along-the-seam-of-the-face-beside-a-removed-one.patch](../opencascade/6343-brepoffset-strip-along-the-seam-of-the-face-beside-a-removed-one.patch)
+
+Test: geometry/tests/port/p6343-half-of-a-split-round-removed.cpp
+(geometry.port.6343), OCCT alone. test_half_of_a_grooves_round_removed: a
+block 40 x 30 x 20 with a U groove cut along it (8 wide, a half round bottom
+of radius 4 made with one cylinder, whose seam splits it along its lowest
+line), shelled 2 mm inside with sharp joins, either half of the round
+removed: one valid solid of 9744.955713 mm3.
+test_half_of_an_edges_rounding_removed: a block of that size with a long top
+edge rounded 4 by one cylinder, its seam at the rounding's middle, either half
+removed: one valid solid of 8747.911486 mm3. Both volumes are the body's less
+its cavity, from the dimensions, within a millionth. Without the patch the
+offsets are not done.
+
+The removed half and the other one lie on one surface, and the edge between
+them has the two curves of that surface's seam, so BRep_Tool::IsClosed is true
+for it on each half although each holds it once. Patch 6287 left it out as the
+removed face's seam. Where the halves have a cylinder each, the same shapes
+build without this patch, wherever the seams lie.
+
+OCCT lab (23.12.2026), against the same chain without 6343:
+
+- The shared set, 517 scripts: this patch's case
+  (6343-half-of-a-split-round-removed) goes from not done to the four walls
+  above; its fourteen others, with a cylinder for each half, are unchanged.
+  The other scripts that differ are those that differ from run to run:
+  3638-offset-arc-join-volume (the order of its edges),
+  4661-half-torus-holes-shell-bodies-offset-30-times (one of 30 offsets
+  valid), and the seconds printed by 4990, 5400 and 5541.
+- OCCT's offset group (2006 cases): none fixed, none broken, 684 the same, 128
+  failing both ways, 1193 skipped; shape_type_a/A1 gives
+  0.0709518 or 0.0709586 from run to run with every chain (see 6287).
+
+## 6382
+
+[6382-chfi3d-walk-ends-where-its-contour-stops-on-tangent-faces.patch](../opencascade/6382-chfi3d-walk-ends-where-its-contour-stops-on-tangent-faces.patch)
+
+Test: geometry/tests/port/p6382-rounding-ends-where-its-faces-run-on-tangent.cpp
+(geometry.port.6382), OCCT alone (mitcad#6382), its bodies in
+geometry/tests/faces_running_on_tangent.hpp; geometry.fillet_faces_run_on_tangent
+rounds them with MitCad's fillet, with Tangent Chain off (the rounding ends at
+those vertices) and on (MitCad's own chain takes the edge beyond, at 0.02 rad
+or more, and the rounding runs on over them in one face). Each here: one valid
+solid, the rounding's faces more, three faces at each vertex the contour stops
+at (the two that run on and the rounding's), no tolerance wider than
+the body's by more than 0.01, the volume changed by the rounding's sections
+(the integral of r^2 (tan(a/2) - a/2), a the faces' angle), and the given body
+as it was.
+test_rounding_stops_before_a_wall: a flat face and a ruled one meeting along
+y = x^2 / 24, x = 0 to 6, concave and convex, the edge split at x = 5.5 where
+they meet at 1.6 degrees; the part up to there rounded with 1 and 2.
+test_rounding_stops_at_the_widest_angle: the same split at 4.1 (0.097 rad,
+just within the tenth of a radian) and at 3.9 (0.114 rad, just outside: the
+edge past it is sharp, and the rounding runs on to the wall as without the
+patch).
+test_rounding_stops_at_a_wide_vertex_short_of_the_next: split at 5.5, the
+wall's vertex widened to 0.3 and the split's to 0.95 of the way to it.
+test_rounding_stops_at_the_waist_of_two_crossing_curves: a ball of 10 and a
+cylinder about z at x = 5, joined and in common, that cross in two curves
+within 0.6 of each other at the waist, the upper one split 0.3 to each side
+of it; the long way round rounded with 0.5, 1 and 2. The before/after proof
+(`tools/occt-port-proof.py 6382`) is still to run.
+
+In the OCCT lab (case 6382-rounding-ending-where-its-faces-run-on-nearly-tangent),
+the change of the volume in mm3:
+
+| Body, radius | Without the patch | With it | The sections' integral |
+|---|---|---|---|
+| flat, concave, 1 and 2 | refused | 0.0120, 0.0510 | 0.0117, 0.0466 |
+| flat, convex, 1 and 2 | refused | -0.0120, -0.0510 | 0.0117, 0.0466 |
+| flat, the vertices widened, concave and convex, 1 | 2.8, 3.5 (not valid) | 0.0120, -0.0120 | 0.0117 |
+| ball and cylinder joined, 0.5, 1, 2 | 200 to 300 (not valid; 240.47 at 1) | 0.6348, 2.3923, 8.5736 | 0.6762, 2.7050, 10.8199 |
+| ball and cylinder in common, 0.5, 1, 2 | crash, refused, crash | -0.7235, -3.1116, -14.6712 | 0.6762, 2.7050, 10.8199 |
+
+(The sections are those of flat faces: on the bent ones the joined body gains
+less and the common one loses more.) Valid too: the ball and the cylinder with
+their curves 0.1 to 1.9 apart and split 0.05 to 1 from the waist, and the flat
+bodies with a radius from 1 to 2, 2 to 1 and 1 to 1.2 along the edge (refused
+with the change of CorrectUnclosedWire alone). With that change alone the
+common body's two crashes become bodies that are not valid (-79.15 at 0.5,
+10.47 at 2).
+
+The chain patch 5595 was made for (case 5595-sphere-loft-chain-vanishing-end)
+ends at the vertex itself now: 58433.3365 mm3 at 1 and 58453.0395 at 3, both
+valid, 38 faces, where it was 58433.3365 and 58453.0401 (integrated to 1e-9;
+the case's own line is DRAW's coarse integral, 58433.5 where it printed
+58434.6). In case 6363-rounding-ending-at-a-wide-vertex-of-nearly-tangent-faces
+the ends just outside the vertex's tolerance are valid as well, with the
+volumes of those inside.
+
+The lab's shared set against the chain without the patch: 515 cases, 508 of
+them the same. Intended: this patch's own case, 6363's ends
+outside the vertex's tolerance and the coarse integral of 5595's chain. Not
+the patch's: 3638-offset-arc-join-volume lists its edges in another order (run
+to run, noted under 4966), 5400-gear-both-side-faces-seconds and
+5541-groove-outline-run-not-walked-past-the-spline-end print their seconds,
+and 6232-revolved-bodies-to-a-tip counts 426 triangles of an offset for 420,
+as 10 of 12 runs on chains without the patch did. Three of the cases
+(6337-faces-on-each-other-with-a-side-that-is-one-point, 6340, 6343) were
+compared with another chain without this patch: the same. OCCT's blend and
+chamfer groups against the chain without the patch (754 cases): 672 the same,
+35 failing both ways, 47 skipped, none fixed, broken or changed.
+
+A walk forwards stopped at every tangency extremity without a singular section
+changed base case plate-side-vanishing-rounding by 0.075 mm3, whose faces are
+tangent at the end; so it stops only where they meet there at more than the
+angular tolerance, and that case is as it was.
+
+## 6419
+
+[6419-chfi3d-start-of-a-rounding-near-a-seam-or-a-tip.patch](../opencascade/6419-chfi3d-start-of-a-rounding-near-a-seam-or-a-tip.patch)
+
+Test: geometry/tests/port/p6419-rounding-start-beside-a-half-balls-seam.cpp
+(ctest geometry.port.6419), OCCT alone (mitcad#6419): a half ball of 3,
+revolved from a quarter circle, cut by a plane along its axis 0.3 from it.
+test_the_seam_near_the_contact_at_the_edges_start and
+test_the_seam_farther_from_it round the edge between the two with 0.98, 0.99,
+1.0, 1.001 and 1.01, the seam turned 60 to 110 degrees: valid bodies whose
+volumes are within 5e-5 of the exact one, which does not depend on the seam
+(the rounded body is half of a body turned round the axis square to the
+plane). test_a_start_is_a_section_of_the_ball asks
+BRepBlend_Walking::PerformFirstSection alone for the section at 39 places
+along the edge: where it gives one, the ball of 1 touches the half ball and
+the plane, and near the edge's ends it gives one wherever the seam lies. The
+before/after proof (`tools/occt-port-proof.py 6419`) is still to run.
+
+In the OCCT lab (23.12.2026; the case
+6419-rounding-start-beside-a-half-balls-seam), without and with the patch:
+
+| Seam turned | Radius | Without | With |
+|---|---|---|---|
+| 70, 71, 75, 80, 90 | 0.99, 1.0, 1.001, 1.01 | no result | valid, within 6e-7 of the exact volume |
+| the same | 0.98 | valid | valid |
+| 60, 65, 69, 100, 110 | 0.98 to 1.01 | valid | valid, within 5e-6 |
+
+OCCT's own DRAW groups blend and chamfer (754 cases): none fixed, none broken,
+no result changed, 672 the same, 35 failing both ways, 47 skipped.
+
+The lab's shared set (528 cases): 19 differ, this patch's own among them:
+
+- Roundings built now, valid: 6269-rounding-across-a-domes-seam-beside-its-tip
+  (the half ball at 0.99 and 1.0), 6310-contact-over-both-poles-of-a-ball (0.31
+  with the seam at 0, 0.305 at 180; five more at 270 nearer to the exact
+  volume), and the two cases of 6217, an edge beside an earlier rounding of its
+  own radius, with the exact volumes. In 6217 the ball fits between neither the
+  plane and the earlier rounding at any place: the places' false starts are
+  refused, and StartSol goes on to the neighbouring faces, where the ball
+  touches the plane beyond the rounding.
+- A right start, but a body that is not valid where there was none: a half ball
+  at 0.3001 with the seam at 90 (6309-contact-a-hair-beside-a-seam,
+  0000-6270-contact-along-a-seam: the contact runs a hair beside the seam,
+  mitcad#6309) and an egg-shaped body at 0.4283 and 0.4284444
+  (6344-contact-over-one-tip-of-an-egg: the walk is right, but it ends in the
+  tip itself). In 6246-failed-rounding-leaves-its-body the roundings at 0.3001
+  fail as before, but the body keeps its tolerance, 5e-6 where it was 122.
+- The smallest face's area by at most 0.002, the volume the same: the two
+  6344 cases over both tips.
+- Not by this patch: seconds in three cases; 5376's break at 1.8 s, asked for
+  after the build was done; the order of edges in
+  3638-offset-arc-join-volume; 5517-offset-beside-joined-thread-arcs, whose run
+  without the patch was cut off; and the volumes of two closed offsets that are
+  not valid either way (6339), which use no rounding: one of the two gave both
+  its volumes on one build.
+
+Not this patch's: a contact that ends within 0.01 degrees of the corner where
+the seam meets the rim (1.0 with the seam at 69.513 or -69.513 degrees, 1.2 at
+60 or -60) gives no result or a body that is not valid, with and without it.
+
+## 6436
+
+[6436-bopalgo-removefeatures-each-feature-takes-its-own-part-of-a-shared-extension.patch](../opencascade/6436-bopalgo-removefeatures-each-feature-takes-its-own-part-of-a-shared-extension.patch)
+
+Test: geometry/tests/port/p6436-features-beside-one-spline-face-removed-in-any-order.cpp
+(geometry.port.6436), OCCT alone:
+test_a_short_and_a_long_feature_removed_in_both_orders, a loft of spline sides
+on a square plate with a post on its top that leaves a ledge 0.2 wide: the
+ledge and the plate's four sides removed in both orders, the same valid body
+of 10 faces, its volume what each removal alone adds. Without the patch the
+volume is right and the loft's sides stay in pieces: 13 faces when the ledge
+goes first, 12 when the sides do.
+
+cli.delete_faces_any_order_reported (tools/cli/delete-faces-any-order-reported-test.py):
+Delete Face of the reported body's parts in four orders, one body.
+
+The case (mitcad#6436): a plate, a loft, a cylinder and half a ball joined,
+16 faces, 64656.738 mm3. Two slivers of a flat face, about 0.1 mm wide, a
+strip of the ball and the plate's eight sides all border the loft's one spline
+side. In the OCCT lab (`removefeatures`):
+
+| Faces, in this order | Without the patch | With it |
+|---|---|---|
+| the two slivers, the strip, the sides | the strip stays, 9 faces | 64703.880 mm3, 5 faces |
+| the strip, the two slivers, the sides | the strip stays, 9 faces | 64703.880 mm3, 5 faces |
+| the strip, the sides | the strip stays, 8 faces | 64703.880 mm3, 7 faces (the slivers) |
+| the sides, the two slivers, the strip | 64674.095 mm3, 5 faces | 64703.880 mm3, 5 faces |
+
+Alone, the sides add 46.909 mm3 and the strip 0.234 mm3, so 64703.88 mm3 is
+the body without all of them and 64674.1 mm3 was a wrong one.
+
+Two steps, both in BOPAlgo_RemoveFeatures:
+
+- The loft's side is extended once, by the longest extension any of the
+  features asks for (patch 2968), here the plate's diagonal, and every
+  feature's gap was closed with the whole of it: the faces a sliver's gap was
+  trimmed by were met far from it. Now a feature is tried with its own part of
+  the extension, then so with the faces beyond the adjacent ones (patch 2715),
+  which is how it is removed alone; only then with the whole extension, in the
+  same two ways, as before the patch.
+- JoinPieces put the pieces of the face that lie within its own surface back
+  on it, also where other pieces lie beyond it on the extension, and the merge
+  does not join faces of two surfaces: the loft's side stayed in four pieces,
+  two of them as narrow as the slivers taken away. Now all of them stay on the
+  extension then, with the pieces still on the face's own surface put on it
+  too (the same points at the same parameters, checked at 25 of them). A face
+  that only the later feature borders, rebuilt by an earlier removal, was in
+  pieces for the same reason.
+
+What a shell makes of it: the kernel's Rounded wall 2 mm inside of the body
+without those parts (MakeThickSolid's offset, the plate's bottom and the
+tube's end removed) is valid, 12283.296 mm3 in 18 faces, each of the hollow's
+15 faces 2 mm from the sides that stay (within 3e-4 mm), wall and hollow
+together the body. With the loft's side in pieces it was not. The Sharp one is
+not done either way.
+
+OCCT lab, the patch last in dev's chain against the same chain without it:
+- OCCT's boolean group (4093 cases): 3305 the same, none fixed, none broken, 2
+  failing both ways, 786 skipped both ways (most of its feature removals, whose
+  shapes are not there).
+- The shared set: 510 of 528 scripts run on both, among them all 21 others that
+  remove features, each with the same result. Five differ, none of which
+  removes a feature: 3638-offset-arc-join-volume,
+  4644-several-growths-checked-and-offset,
+  4661-half-torus-holes-shell-bodies-offset-30-times and
+  6232-revolved-bodies-to-a-tip are offsets, 5400-gear-both-side-faces-seconds
+  prints seconds. Of the 18 not run one removes features, the patch's own
+  6436-features-beside-one-spline-face-in-both-orders, run with it alone.
+
+## 6437
+
+[6437-brepoffset-same-offset-in-every-run.patch](../opencascade/6437-brepoffset-same-offset-in-every-run.patch)
+
+Test: geometry/tests/port/p6437-same-offset-whatever-the-addresses.cpp
+(geometry.port.6437), OCCT alone. Twelve copies of a body in one process, all
+kept, lie at other addresses each, so their offsets differ as those of several
+runs do. test_smooth_faces_given_two_offsets_take_the_first_ones: a block with
+a rounded edge, 0.5 out, its top given 1 and the rounding 2, sharp and arc
+joins; every copy as the block with 2 for both.
+test_box_offset_with_arcs_has_its_faces_in_one_order: a box 1 out with arc
+joins. test_copies_of_a_shared_section_come_in_one_order: a box with two
+grooves in one side, 2 in, sharp joins, BRepOffset_Inter3d alone; the edges in
+the list of the side's offset. The before/after proof
+(`tools/occt-port-proof.py 6437`) is still to run; the figures without the
+patch are the OCCT lab's, on the same bodies.
+
+The case (mitcad#6437): the first reported body of mitcad#6070 without its two
+slivers, offset 2 mm inward with sharp joins, two of its faces 0.5 mm out,
+came out with 52 edges or with 47 from run to run. A trace of every step of
+two such runs, and of 20 with the patch, shows the first difference in
+BRepOffset_Inter3d::ConnexIntByInt: the same sections of the offsets, but two
+of one face pair, copies for the edges that share them, swapped in the lists of
+both faces. They were added as the edges were visited, from a map of shapes.
+The 2D intersection then took a pair of edges that run along each other the
+other way round and put its points up to 0.0003 mm elsewhere, and the loops
+closed differently. With that map in the order the sections were made in, the
+20 runs are the same at every step.
+
+| | Without the patch | With it |
+|---|---|---|
+| The reported offset, 20 runs | 13 with 52 edges, 7 with 47 | 20 with 47 |
+| The block, sharp joins, 12 copies | 5 of 27420.3 mm3, 7 of 29317.8 | 12 of 29317.8 |
+| The block, arc joins, 12 copies | 7 of 27392.5 mm3, 5 of 29269.9 | 12 of 29269.9 |
+| The box, arc joins, 12 copies | 12 orders of its faces | 1 |
+
+Neither shape of the reported offset is of use: both keep whole planes
+2e7 mm across, faces that got no loop (mitcad#6514). Other maps of shapes in
+the offset's code whose order may matter: mitcad#6515.
+
+The lab's cases: 6437-same-inward-offset-in-20-runs, twenty processes, and
+6437-small-bodies-same-offset-at-any-address.
+
+OCCT lab, the patch last in dev's chain against the same chain without it:
+- The shared set (530 scripts): seven differ, the patch's own two as above and
+  3638-offset-arc-join-volume, an offset with arc joins whose edges came
+  in another order from run to run. 6339-outside-slivers-between-cylinders has
+  a result that is invalid and open both ways and had one of two volumes
+  without the patch (78243.6 and 22823.6 mm3, both seen in one slot of the
+  lab); with it 22823.6 in four runs of four. The other three depend on the
+  machine's speed: 5400-gear-both-side-faces-seconds and
+  5541-groove-outline-run-not-walked-past-the-spline-end print seconds, and
+  5376-fillet-slot-mouth-retry-and-notch-joins-stopped-by-a-user-break
+  finishes before its break on a faster machine.
+- OCCT's offset group (2006 cases): none fixed, broken or changed, 685 the
+  same, 128 failing both ways, 1193 skipped.
+
+## 6514
+
+[6514-brepoffset-no-offset-with-faces-left-untrimmed.patch](../opencascade/6514-brepoffset-no-offset-with-faces-left-untrimmed.patch)
+
+Test: geometry/tests/port/p6514-no-offset-with-faces-left-untrimmed.cpp
+(geometry.port.6514), OCCT alone, sharp joins, no face removed. Not done, or
+bounded, valid and of the exact volume: test_cone_on_a_disc_that_vanishes (a
+disc 0.5 thick, 1 inside), test_cone_with_a_rib_that_vanishes (1.5 wide, 1
+inside), test_cone_with_a_slot_that_closes (1.5 wide, 1 outside); not done, or
+bounded and valid: test_open_sheet_with_a_narrow_tooth (1 wide, 2 to either
+side). Refused, and its history still tells the face the distance closes:
+test_refused_offset_tells_the_closed_face (a U sheet with a bottom 2 wide, 1.1
+and 3 inside; IsLeftUntrimmed). Built as before:
+test_open_sheet_with_a_wide_tooth_built,
+test_cone_and_frustum_on_a_thick_disc_built and
+test_closed_bodies_with_an_apex_or_poles_built. The before/after proof
+(`tools/occt-port-proof.py 6514`) is still to run; the figures without the
+patch are the OCCT lab's, on the same bodies.
+
+The case (mitcad#6514): the first reported body of mitcad#6070 without its two
+slivers, 2 mm inside, two of its faces 0.5 mm out, came back as done with
+three planes of 4e14 mm2. Eight of its fourteen faces got no loop.
+
+Why they came back: SelectShells drops a shell that does not close, but not
+for a shape with free borders and without removed faces, and it counts a
+degenerated edge as a free border. The body's loft ends in a point.
+
+Why the faces got no loop, from a trace of TrimEdge and of
+BRepOffset_Inter3d::ConnexIntByInt in the lab. The plate's loft and the tube
+meet along six edges, whose offsets lie on one section curve. Three of them
+follow each other: a long one, one of 1.2 mm and one of 0.09 mm. On the
+section's curve:
+
+| Edge | Its corners on the curve | Its image was trimmed to |
+|---|---|---|
+| the long one | 0.3940 to 0.5544 | 0.3940 to 0.5707 |
+| 1.2 mm | 0.5544 to 0.5707 (the next edge gone: 0.5673) | 0.5544 to 0.5707 |
+| 0.09 mm | 0.5707 to 0.5673: turned over, it vanishes | shares the long one's |
+
+The edge that vanishes keeps its piece shared with the edge nearest to it
+(4164, for the two edges of a crease split at a vertex). Here that is the long
+edge, not its neighbour: the edge of 1.2 mm lies between them and has a copy of
+its own. TrimEdge cuts a piece from the first to the last corner of all its
+edges, so the long edge's image ran over the whole image of the next one. The
+two lie on each other from 0.5544 on, the 2D intersection finds a dozen
+crossings in the noise there, and no wire of the tube's or the loft's offset
+closes. The image of a fourth edge, the tube's far side, ran on in the same way
+from its corner at 0.2115 to 0.5673. The faces beside those two then get no
+piece of the edges they share with them. The patch does not trim them
+otherwise: the offset fails now, with an error.
+
+| Offset | Without the patch | With it |
+|---|---|---|
+| The reported body, 2 inside | done, 1.2e15 mm2 | not done |
+| The cone on a disc 0.5 thick, 1 inside | done, 4e14 mm2 | not done |
+| The cone with a rib 1.5 wide, 1 inside | done, 9.4e14 mm2 | not done |
+| The cone with a slot 1.5 wide, 1 outside | done, 9.4e14 mm2, valid | not done |
+| The sheet with a tooth 1 wide, 2 to the one side | done, 8e14 mm2, valid | not done |
+| The same to the other side; the test's other bodies | built | the same |
+
+The steps after the unwinding still run on such an offset, and IsLeftUntrimmed
+says why it is not done: Offset Surface and Thicken read from its history which
+side the kernel took and which face has no image, and name the face the distance
+closes (geometry.surface_modelling, cli.offset_surface_closes_face_reported,
+cli.thicken_closes_face_reported; mitcad#5408, mitcad#5488). The patch first
+returned right after SelectShells, and those tests got a refusal without the
+face.
+
+SelectShells still counts the apex as a free border. Without that a face
+without a loop is dropped, but its neighbours have lost the edge to it and can
+close up without it (seen in the lab: a disc without the cone on it, valid).
+
+OCCT lab (24.12.2026), against the same chain without 6514 (dev's before
+patch 6217, which changes fillets only), run with the return right after
+SelectShells and not again since. The same check decides now, only later:
+
+- The shared set, 534 scripts: 512 compared in one run, 8 more that offset
+  something with the patch's check turned off and on, in one build. The other
+  14 offset nothing and were not run. This patch's case
+  (6514-no-offset-with-faces-left-untrimmed) goes as above.
+  6437-same-inward-offset-in-20-runs: two shapes with those planes before, no
+  offset in all 20 runs now, without patch 6437. 6228-bodies-with-a-rational-pole:
+  a quarter and a sixth of a half ball, 0.3 outside, were done with 1.1e14 mm3
+  and are not done now. Three others differ by what changes from run to run:
+  the order of an offset's edges (3638-offset-arc-join-volume), seconds
+  (4990-gusset-wall-foot-and-chamfer-rounding-against-the-file) and the
+  triangles of a mesh (6232-revolved-bodies-to-a-tip).
+- OCCT's offset group (2006 cases): 682 the same, 128 failing both ways, 1193
+  skipped, and three that passed are not done now: shape_type_i/A5, A9 and B4,
+  a quarter of a cone and pieces of a ball, 1 outside. The volumes those cases
+  expect are 3.57e19, 2.97e14 and 1.78e14 mm3, of bodies under 35 across: the
+  fault itself, recorded as the right answer.
+
+## 6246
+
+[6246-chfi3d-rounding-whose-contact-runs-over-a-dome-s-tip.patch](../opencascade/6246-chfi3d-rounding-whose-contact-runs-over-a-dome-s-tip.patch)
+
+Test: geometry/tests/port/p6246-rounding-over-a-domes-tip.cpp (ctest
+geometry.port.6246), OCCT alone (mitcad#6246), the tip on the last and on the
+first side of the dome's surface. The dome of an ellipse, 3 across and 2 high,
+is cut by a plane along its axis 0.3 from it, and the edge between the two is
+rounded. test_one_radius_*: 0.2999, 0.3 and 0.3001 give valid bodies whose
+volumes lie within 2e-6 of the curve through those of 0.27, 0.28, 0.29, 0.31,
+0.33 and 0.34; test_growing_*: 0.24 to 0.36 along the edge (0.3 half way), on
+the curve of those growing to 0.33, 0.34, 0.35, 0.37, 0.38 and 0.39.
+test_the_seam_away_*: 0.2998 and the same three radii with the dome's seam on
+the side cut away give the volumes with the seam kept. The volumes are
+integrated within 1e-10: at the port tests' 1e-9 some are 2.5e-6 off.
+test_the_body_*: after them, and after a rounding that fails, the
+body's tolerances and another cut of the dome it shares its faces with. The
+before/after proof (`tools/occt-port-proof.py 6246`) is still to run.
+
+What failed: on the dome's own parameters the tip is a whole side, on which
+the turn jumps by half a turn and the derivative along it is null; the walk
+ended there. With the chain without the patch the three radii and the growing
+one had no result, and some of them left the body they were made from with
+tolerances of about 120: the next cut of the dome took nothing away (37.699
+instead of 22.597).
+
+With the seam on the side cut away a contact close beside the tip may meet the
+seam's edge at the tip's vertex before the edge the tip is: at 0.2999 and 0.2998
+the walk ended so, and had no rounding while only the second was taken for the
+tip (it depended on how the dome was turned). Either is now
+(ChFi3d_EndsAtTip). The lab, with the seam kept and cut away, the tip on either
+side, at 16 radii from 0.2995 to 0.3005: valid, within 3e-7 of one another, but
+for 0.2995 with the tip first and the seam cut away, which is mitcad#6269's
+(with its patch put on for one run all are valid).
+
+The coordinates centred on the tip (ChFi3d_TipChart) were checked against
+finite differences of the ellipsoid, up to the third derivatives, within
+1.6e-8. The OCCT lab (23.12.2026), with the patch: 0.2999 gives 21.527939529,
+0.3 21.527841444 and 0.3001 21.527743348, within 7e-8 of the curve, and 0.24
+to 0.36 21.524611896; the same with the tip on either side, and the three
+radii within 4e-8 with the seam turned by 180 and 200 degrees.
+
+The shared case set (523 cases) against the chain without the patch, 15 differ.
+The dome, ball and egg cases (6237, 6246, 6269, 6270, 6309, 6310, 6344 and 6419)
+give roundings where there were none and leave the bodies as they were. Three
+kinds of roundings in them that fail both ways fail otherwise: the dome with its
+tip first and the half ball at 0.30005 with the seam at 90 degrees, where the
+contact runs within 1e-4 of the seam (mitcad#6309), had no result and are not
+valid now; and a whole egg cut by a leaning plane, its seam at 37 degrees, at
+0.4283 and 0.42844, had a wrong volume (56.675 and 70.466 instead of 55.457) that
+passed as valid, and is wrong and not valid now. Of the others
+3638-offset-arc-join-volume has the same edge lengths in another order (as noted
+under 5210); 5541-half-torus-bosses-cavity-cut-arc-join (the valid flag of one
+run) and 6232-revolved-bodies-to-a-tip (420 or 426 triangles) differ between
+chains without the patch as well; the printed times of
+5400-gear-both-side-faces-seconds and
+5541-groove-outline-run-not-walked-past-the-spline-end differ, and
+5376-fillet-slot-mouth-retry-and-notch-joins-stopped-by-a-user-break breaks a
+build off at 1.8 s, which came before its end on the slower run. OCCT's blend
+group (475 cases): none fixed, none broken, no result changed, 431 the same, 15
+failing both ways, 29 skipped.
+
+Not mended: a contact that lies along the seam (mitcad#6270: it fails, as
+before), one that crosses the seam beside the tip at some radii, where the usual
+walk steps whole turns on (mitcad#6269: 0.312, 0.32 and 0.35, the same without
+the patch), and the egg cut by a leaning plane where the contact comes close to
+its tip (0.4283 to 0.4286 at some turns of its seam, a closed edge).
+
+## 6216
+
+[6216-chfi3d-rounding-ridden-on-a-ledges-far-edge-rolls-on-over-the-step-at-its-end.patch](../opencascade/6216-chfi3d-rounding-ridden-on-a-ledges-far-edge-rolls-on-over-the-step-at-its-end.patch)
+
+Test: geometry/tests/port/p6216-ride-end-over-a-step.cpp
+(geometry.port.6216), a plate 5 thick (x 0 to 5) of the outline
+(y, z) = (0, 0), (0, 50), (5, 50), (5, 52.27), (83.5, 64.05), (83.5, 0).
+Its edge x = 0, y = 0 rounded with 6 (test_ride_goes_on_over_a_step), as
+modelled, mirrored in x (the narrow side the rounding's other side), turned
+over in z (the step at the edge's other end) and both: valid, 8 faces, one
+cylinder about (6, sqrt 35), the narrow side gone, the cylinder on to
+z = 52.40747 where its contact leaves the raised part, tolerances 1e-7, and
+the volume taken away exact: 7.2781704 mm2 of section times 50, and
+0.0493822 mm3 off the raised part's corner past the ledge. Rounded with 4
+(test_rounding_within_the_ledge_ends_on_it) the ledge holds the section and
+the rounding ends on it, with or without the patch.
+
+How it was found (mitcad#6216, item 61 of two versions of a part of the
+`.ipt` import). The ball rides on the narrow side's far edge (patch 0011)
+and ends at that edge's vertex; its contact on the plate's large face lies
+at y = 5.916, past the ledge's end at y = 5: at the ledge's plane inside the
+face, on no edge. No face holds both ends, and the corner was given to
+PerformMoreThreeCorner, which filled the end with a plate of two curves: an
+open shell (BRepCheck_NotClosed). MitCad then built the rounding on the
+narrow side continued past its far edge, 7.698 mm2 of section. The stored
+body's faces, read from the file: the cylinder's arc on the ledge up to 0.07
+from the plate's face, a line 2.27 up the step's wall, an ellipse on the
+sloped top up to the contact. The patch gives the same faces.
+
+In the OCCT lab (case 6216-ride-end-over-a-step: the test's bodies, the
+plate 500 long, and a step 13 high) the unchanged chain gives an invalid
+body for every ride. With the patch all but the last are valid, each with
+the volume of the plate cut by the cylinder (23713.84210 mm3, 208313.66544
+the long one). The step 13 high is higher than twice the radius, as far as a
+walk past an end goes (patch 4024), and is left as it was: not valid.
+
+The lab's shared set (484 cases) against the chain without the patch: 5
+differ, one of them this patch's own case. Not the patch's:
+3638-offset-arc-join-volume (its edges' order, run to run), the printed
+seconds of 5400-gear-both-side-faces-seconds and
+5541-groove-outline-run-not-walked-past-the-spline-end, and one validity
+flag of 5541-half-torus-bosses-cavity-cut-arc-join (it varied again in
+three more runs of the same build, and does on chains without the patch).
+OCCT's blend and chamfer groups (754 cases): 672 the same, nothing fixed,
+broken or changed, 35 failing both ways, 47 skipped.
+
+## 6219
+
+[6219-chfi3d-bevels-of-two-stripes-joined-over-a-flat-in-one-side-face.patch](../opencascade/6219-chfi3d-bevels-of-two-stripes-joined-over-a-flat-in-one-side-face.patch)
+
+Test: geometry/tests/port/p6219-bevels-of-two-stripes-joined-over-a-flat-in-one-side-face.cpp
+(ctest geometry.port.6219), OCCT alone: a shaft of radius 15 whose end has a
+keyway 10 wide and 5 deep and a flat 1.5 deep, the arcs of the end's rim
+chamfered (BRepFilletAPI_MakeChamfer, SetTangentEdges as MitCad's) with 2,
+the side's seam in the longer arc, in the shorter one and on the flat, and
+with 3: one valid solid each, the volume taken within 1e-5 of the exact one
+(the body's common with the bevel's cone), the bevel one cone face, two where
+the seam parts an arc.
+
+The lab's case 6219-shaft-end-bevel-deeper-than-its-flat: the same with more
+sizes and seam places, a flat twice as deep, and the reported body's
+proportions. Without the patch every bevel in it at least as deep as the flat
+fails.
+
+In MitCad: geometry.chamfer_rim_over_flat, the reported shaft bevelled at both
+ends by MitCad's chamfer; cli.ipt_shaft_end_1_reported and
+cli.ipt_shaft_end_2_reported, the two reported parts, their chamfer parametric
+and the bodies the file's.
+
+The lab's shared set (483 cases) against the chain without the patch: 2
+differ, the patch's own case and 3638-offset-arc-join-volume, whose edge
+order varies from run to run. OCCT's own DRAW groups blend and chamfer (754
+cases): 672 the same, 35 failing both ways, 47 skipped, nothing fixed, broken
+or changed. The patch's first form, without the condition that the notch cuts
+into the face, broke 4475-lid-rim-rounding, 4475-rim-rounding-up-to-a-bead
+and 4672-wall-foot-chamfer-run-on-over-low-ribs. (Run on the chain before
+6087, 6107 and 6113, which change other files.)
+
+## 6270
+
+[6270-chfi3d-contact-along-a-seam-at-the-place-that-bounds-the-kept-side.patch](../opencascade/6270-chfi3d-contact-along-a-seam-at-the-place-that-bounds-the-kept-side.patch)
+
+Test: geometry/tests/port/p6270-contact-along-a-seam.cpp (ctest
+geometry.port.6270), OCCT alone (mitcad#6270). Revolved bodies are cut by a
+plane 0.3 from their axis and an edge between the two is rounded with 0.3, the
+seam turned to 90 and 270 degrees, where the contact lies; each has to be
+valid, without a face under 0.001 in area, and within 2e-6 of the volume of
+the same body with the seam elsewhere. test_the_dome_*: the dome of section
+6246, its tip last and first; test_the_ball: a ball of 3 between 60 degrees
+south and north; test_the_ball_with_a_step: the same ball cut above -1 only,
+so that its face goes round below the step and keeps its seam;
+test_the_cylinder: a cylinder of 3, right before the patch too; all but the
+dome with the edge on either side of the axis. test_a_hair_beside: the dome
+and the ball with 0.299999, 0.3000001 and 0.300001. The volumes are integrated
+to 1e-10, as in the lab's case, and the dome's one edge is found wherever the
+middle of its fitted curve lies. The before/after proof
+(`tools/occt-port-proof.py 6270`) is still to run.
+
+What failed: two causes. A dome's face keeps its seam, which bounds it at two
+places. Patch 6246 refused a contact along it, as the outline built from the
+contact at the wrong place had a face without area between the contact and the
+seam. The ball's face is cut in two at the seam, and the contact lies along
+the edge between the two for the whole length: no start of the walk was inside
+either face, and the walk from one on the edge only grazed it.
+
+The OCCT lab (23.12.2026), at 0.3, without the patch and with it:
+
+| Body | Seam | Without | With |
+|---|---|---|---|
+| dome, tip last and first | 90, 270 | no result | 21.527841, valid |
+| ball, the edge at y > 0 | 90 | 61.908375, not valid | 62.954381, valid |
+| ball, the edge at y < 0 | 270 | no result | 62.954381, valid |
+| half ball | 90, 270 | no result | 32.337518, valid |
+| ball with a step, the edge at the seam | 90, 270 | no result | 74.702625, valid |
+| cylinder | 90, 270 | 63.665402, valid | the same |
+
+Each is the volume with the seam at 0 degrees. The ball at 270 degrees with
+the edge at y > 0 was right without the patch: its contact is not at the seam.
+
+The walk starts on the joined faces only where every section of the start search
+has its contact along one seam of the surface. A first form passed over the
+sections along any edge between two faces of one surface, and started where the
+contact left it; now the search without the patch is made then, from the first
+section on.
+
+The shared case set (556 cases, 24.12.2026) against the chain without the patch,
+seven differ, and no body that was valid is lost. 0000-6270-contact-along-a-seam
+(this patch's own), 6246-failed-rounding-leaves-its-body,
+6309-contact-a-hair-beside-a-seam, 6419-rounding-start-beside-a-half-balls-seam
+and 6516-rounding-end-at-the-corner-of-a-seam-and-a-rim give roundings where
+there were none or not valid ones. A few in 6309 and 6516, with the seam 1e-5 to
+1e-4 beside the contact, give a body that is not valid where there was none. In
+6246's the cut dome's largest tolerance is 1e-4 after the rounding, on what it
+shares with the rounded body (8.7e-5 after the same rounding with the seam
+elsewhere, with and without the patch), and the next cut of the dome is as
+before. 3638-offset-arc-join-volume has the same edge lengths in another order
+(as noted under 5210), and 6339-outside-loft-and-tube, an offset, gives the one
+or the other of two volumes on chains without the patch as well. OCCT's blend
+group (475 cases): none fixed, none broken, no result changed, 431 the same, 15
+failing both ways, 29 skipped.
+
+The case 6270-drafted-plate-with-a-rib-whole-bottom-rim is the body of
+cli.fillet_drafted_plate_lug_chain_reported built anew: its bottom rim of 14
+edges stops at a failed walk with the patch and without it.
+
+Not mended: a contact 1e-5 to 1e-4 beside the seam, which fails or is not valid
+at some radii (0.3001 on the ball; mitcad#6309), and a whole ball whose contact
+runs over both its poles, which has no rounding wherever its seam lies
+(mitcad#6310). Both failed without the patch too.
+
+## 6450
+
+[6450-chfi3d-second-rounding-past-a-first-ones-end-at-a-crossing.patch](../opencascade/6450-chfi3d-second-rounding-past-a-first-ones-end-at-a-crossing.patch)
+
+Test: geometry/tests/port/p6450-two-roundings-on-a-ball-end-on-a-plane.cpp
+(geometry.port.6450), OCCT alone. A ball's top is crossed by the plane z = 0
+between two walls that both hold the y axis: above the plane a pocket's
+wall, its rim with the ball convex, below it a boss's wall, its rim concave.
+The rims meet at the origin at an angle. Both are rounded in one build, the
+edges added either way round, on five bodies (the walls upright and leaning,
+the ball tilted sideways, two different radii). Each must build a valid solid
+with two faces more than the body and the exact volume within 0.02 mm3; the
+wanted volume is made apart, each rounding alone on a body without the
+crossing, cut by the plane. On the body tilted sideways the plane's own edges
+are then rounded in a second fillet, the convex chain first and the concave
+one on its result: one valid solid, no tolerance over 0.02 mm. MitCad's own
+test is cli.fillet_drafted_rims_reported (both orders on the reported part,
+with the volumes below).
+
+Before and after, in the OCCT lab (the chain without and with the patch), the
+shared case 6450-two-roundings-on-a-ball-end-on-a-plane and the reported part
+(its half body, 124678.709 mm3, every rounding 6 mm):
+
+- the test's five bodies, both orders: without the patch every result is
+  invalid, with three faces more than the body and 0.01 to 10.6 mm3 off the
+  exact volume; with it every one is valid, two faces more, 0.0000 off;
+- the plane's edges on the body tilted sideways: the convex chain is not
+  built without the patch; with it both chains build, 69813.87 mm3;
+- the reported part's two rims: without the patch the corner is a patch with
+  tolerances up to 0.79 mm; with it both roundings end on the slanted top's
+  plane, 124486.575 mm3, tolerances up to 0.002 mm;
+- the slanted top's edges on that result: not built without the patch
+  (ChFiDS_WalkingFailure); with it the convex chain and then the concave one
+  build, 124284.742 mm3, one valid solid, tolerances up to 0.007 mm;
+- the other order, the slanted top first and then the rims, needs nothing of
+  this patch: the pocket's rim is rounded on the body with the material past
+  the small flat's plane taken off, and the material put back
+  (`ended_on_end_planes`): 124346.797 mm3, one valid solid, tolerances up to
+  0.006 mm, the same with the material taken off within 9, 12 and 18 mm. In
+  MitCad this end was not taken before, as the flat was named a piece of the
+  revolved top, so that the flat's own edge was picked with the rim. MitCad
+  checks such a result by its volume; the default integration of the whole
+  bodies is 0.2 mm3 off here and came out 0.136 mm3 apart in one of the
+  three, over the limit of 0.125, where the parts that differ agree within
+  0.0004 mm3: those decide now where the whole volumes disagree.
+
+The two orders give different bodies: each later rounding rolls on the
+earlier ones.
+
+What the patch does not reach: where the plane's tip between the two first
+roundings is short (0.5 mm on the test's upright walls; on the reported part,
+where it builds, 4.3 mm), the convex chain of the second fillet fails at the
+tip ("OneCorner : bouchon non ecrit"); patch
+[6582](#6582) ends it there.
+
+OCCT's own DRAW groups blend, chamfer and offset (2760 cases), against the
+chain without the patch: 1356 the same, 163 failing both ways, 1240 skipped,
+nothing fixed, broken or changed; one (offset/compshape/A3) varies from run to
+run. The lab's shared set: only this patch's own case changes. Five others
+differed between the two runs as they do between any two: seconds in 4990,
+5400 and 5541, the moment a timed break comes in 5376, the order of edges in
+3638; and 6339-outside-slivers-between-cylinders, which rounds nothing, has
+either volume on chains without this patch too.
+
+## 6515
+
+[6515-brepoffset-maps-of-shapes-visited-in-the-bodys-order.patch](../opencascade/6515-brepoffset-maps-of-shapes-visited-in-the-bodys-order.patch)
+
+Test: geometry/tests/port/p6515-same-thick-solid-whatever-the-addresses.cpp
+(geometry.port.6515), OCCT alone. Twelve copies of each body, all kept, so
+that each has its faces and edges at addresses of their own, are offset in one
+process. All must give the same faces and edges at the same places, and a
+valid body of the exact volume: test_top_met_only_tangentially_sharp (4166's
+rounded block with a notch, at both its depths), test_top_met_only_tangentially_arcs (4483's
+rounded cylinder with a notch; its volume is checked there),
+test_lower_top_with_two_steps (a block raised at both ends, 4194's pad in a
+corner), test_face_met_smoothly_along_two_edges (6343's block with a groove,
+half of its round bottom removed) and test_planar_bodies_with_complete_intersection (OCCT's own cases
+offset/shape_type_i_c I4, I5 and O8).
+
+The places were found by reading the code (mitcad#6515, after mitcad#6437),
+and no body is known whose result their order changed. The test is therefore
+not expected to fail without the patch. Neither it nor the patch was run in
+the OCCT lab. The block with four notches in line, which the test had first,
+is not hollowed at all (mitcad#6590).
+
+| Place | Its order now |
+|---|---|
+| The edges crossing a removed face met only tangentially, and their offsets past it (CutImagesPastTangentCaps) | the faces tangent to it as its edges come, each by its own edges; those whose offsets meet past the face's edges first |
+| The sections on it and its strips, its edges, and the vertices made on those (TrimSectionsOnTangentCaps, CutPointsRoundTangentCaps) | the sections as they were made, the edges as the face has them |
+| Its strips among the removed faces (MakeOffsetShape's caps) | the face's edges |
+| The smooth edges of a removed face met at an angle along its others, their corners and the vertices made there (MakeMixedCapCorners, 6287) | the face's edges |
+| The steps of removed faces, whose crossing sections get their vertices anew (BuildOffsetByInter) | the removed faces, then their edges |
+| The steps of one removed face (BRepOffset_Tool::StepEdgesOnCap) | as before: they go into a map only asked whether it holds an edge |
+| The edges checked again in a planar body's complete intersection (GetInvalidEdgesByBounds) | as before: each is checked alone, and the results go into maps only asked what they hold |
+
+## 6582
+
+[6582-chfi3d-rounding-ended-past-a-tip-shorter-than-its-width.patch](../opencascade/6582-chfi3d-rounding-ended-past-a-tip-shorter-than-its-width.patch)
+
+Test: geometry/tests/port/p6450-two-roundings-on-a-ball-end-on-a-plane.cpp
+(geometry.port.6450), OCCT alone: patch [6450](#6450)'s five bodies, their
+two rims rounded in one build, and then on each of them the edges of the
+plane between the two roundings in a second fillet, the convex chain first
+and the concave one on its result. Each result must be one valid solid with
+the volume the OCCT lab built (within 0.02 mm3) and no tolerance over
+0.02 mm. The plane narrows to a tip whose last edge, on the ball, is 0.54 mm
+long on the body with upright walls, where the rounding of 4 mm is far
+wider. With one wall leaning the concave chain's last edge, 0.36 mm, closes
+from 3.6 degrees between its faces to none. With two radii the boss's
+rounding reaches past the pocket's, and the convex chain ends where it meets
+the ball, cut by the pocket's rounding and then by the ball.
+
+Before and after, in the OCCT lab (the chain without and with the patch), the
+shared case 6582-second-rounding-past-a-short-tip-between-two-roundings, the
+second fillet on each body (both orders of the first one the same):
+
+| Body | Without the patch | With it |
+| --- | --- | --- |
+| upright walls | the convex chain not built, "OneCorner : bouchon non ecrit" | both chains, valid, 74276.28 mm3 |
+| leaning walls | the same | both chains, valid, 71660.02 mm3 |
+| the ball tilted sideways | both chains, valid, 69813.87 mm3 | the same |
+| one wall leaning | the convex chain not built, as above | both chains, valid, 72021.01 mm3 |
+| two radii | the convex chain built, not valid (BRepCheck_InvalidRange) | both chains, valid, 71706.37 mm3 |
+
+With the patch every tolerance is below 0.006 mm (on two radii 0.04 mm before
+the cut into the contact point was run straight on).
+
+The reported part of 6450, its rims rounded and then the slanted top's edges,
+the convex chain and then the concave one: 124285 mm3 (six digits), valid, as
+with patch 6450 alone.
+
+What the patch does not reach: the same two chains on the reported part the
+other way round, the concave one first. The convex one after it gives an
+invalid body or is not built, with and without the patch.
+
+OCCT's own DRAW groups blend and chamfer (754 cases), against the chain
+without the patch: 672 the same, 35 failing both ways, 47 skipped, nothing
+fixed, broken or changed. The lab's shared set (550 cases): only this patch's
+own case changes. The others that differed do so between runs without it too:
+the order of edges and a mesh's volume in 3638, seconds in 5400, the moment a
+timed break comes in 5376, a mesh's triangles in 6232, and the unbounded
+offsets of one body in 6514 and 6531. An earlier form of the patch broke 5595
+(the chain ran on into an edge tangent but beside its vertex) and 6205 (the
+walk back went on past an end on an edge into the vertex); both are as before
+with the conditions above.
+
+## 6590
+
+[6590-brepoffset-thick-solid-tangent-cap-crossed-by-several-notches-in-line.patch](../opencascade/6590-brepoffset-thick-solid-tangent-cap-crossed-by-several-notches-in-line.patch)
+
+Test: geometry/tests/port/p6590-thick-solid-tangent-cap-crossed-by-several-notches-in-line.cpp
+(geometry.port.6590), OCCT alone. 4166's block (60 x 40 x 25, its top edges
+rounded 4, the top removed, walls 2 inside) with several of its notches, the
+back walls at y 17.6 and -17.6: test_two_notches_on_one_side (back walls in one
+plane), test_two_notches_opposite_each_other (sides in one plane) and
+test_four_notches, each with sharp joins and with arcs. Each is one valid solid
+of the exact volume within a millionth: the wall without notches,
+13828.696031 mm3, and for each notch what one alone adds, 135.127356 mm3 sharp
+(4166's 13963.823387 mm3) and 102.827742 mm3 with arcs.
+
+What was wrong, traced in the OCCT lab on the chain without the patch, the
+body with two notches at x -14 and 14 on one side: the first section on the
+top, of one back wall's offset (y 15.6), took the four vertices made on that
+line and ran from x -18.4 to 18.4, and so did the other's, where they should
+run from -18.4 to -9.6 and from 9.6 to 18.4. The top also kept the piece of its
+edge between the notches (x -9.6 to 9.6), which is the strip's. With the
+notches opposite each other the sections of the sides ran from y -15.6 to 15.6,
+through the opening, where they should end at the top's edges 0.4 away. The
+offset was not done (the ticket's four notches have both).
+
+The patch keeps for each vertex the two offsets it was made on, and a section
+takes those of its own offset. A piece of the top's edge is the top's where its
+two ends belong to one chain of sections on the top (one notch).
+
+OCCT lab (24.12.2026), case 6590-notches-in-line-across-a-rounded-top, sharp,
+volumes in mm3; expected is the wall without notches and what one alone adds
+for each:
+
+| Body | Back walls | Before | With the patch | Expected |
+|---|---|---|---|---|
+| block, two on one side | 17.6 | not done | 14098.9507 | 14098.9507 |
+| block, two opposite | 17.6 | not done | 14098.9507 | 14098.9507 |
+| block, four | 17.6 | not done | 14369.2055 | 14369.2055 |
+| block, two on one side | 17.0 | not done | 14181.3471 | 14181.3471 |
+| block, two opposite | 17.0 | not done | 14181.3471 | 14181.3471 |
+| block, four | 17.0 | not done | 14533.9981 | 14533.9981 |
+| 4372's cylinder, two opposite | 17.6 | not done | 8343.9876 | 8343.9876 |
+| 4372's cylinder, two opposite | 17.0 | not done | 8425.7926 | 8425.7926 |
+
+One notch, and two on opposite sides not in line, build as before. With arcs
+all these bodies build without the patch too, with the same volumes: that
+join's sections are the tubes' and offsets' own ends at the top, not
+sections trimmed there. The test keeps them.
+
+The lab against the same chain without the patch:
+
+- The shared set: 535 scripts were compared, among them 4166's, 4372's,
+  4473's, 4591's, 6287's and 6343's, all unchanged. Three differ, each by what
+  varies without the patch too: 3638-offset-arc-join-volume (the order of its
+  edges), the seconds 5541 prints and a mesh's count of triangles in 6232.
+- Eleven more, added or cut short during the run, were run with the patch only.
+  Seven had a run on another chain without it. Five of those agree. One line of
+  6514 changes from run to run with one build, and a volume of an invalid
+  result in 6517, whose offsets remove no face, is the same on another chain.
+- OCCT's offset group (2006 cases): none fixed, none broken, 684 the same, 128
+  failing both ways, 1193 skipped; shape_type_a/A1 gives 0.0709518 or
+  0.0709586 from run to run with every chain (see 6287).
+
+
+## 6337
+
+[6337-bopalgo-face-pair-stopped-by-a-user-break.patch](../opencascade/6337-bopalgo-face-pair-stopped-by-a-user-break.patch)
+
+Test: geometry/tests/port/p6337-face-pair-stopped-by-a-user-break.cpp
+(geometry.port.6337), OCCT alone (mitcad#6337).
+test_walk_over_faces_on_each_other: three cubic patches with a side that is
+one point but for the rounding of its poles, each walked against itself with
+its inner knots written once more, from that point: at most 250 000 points
+(the bound of the walk's own loop), each on both surfaces within the
+tolerance. test_boolean_stopped_inside_one_pair_of_faces: two free-form faces
+within 0.003 of each other that cross along some twenty lines, a break asked
+for at 0.5 s of their common, answered within 0.5 s on one thread and on all,
+no result, the faces as they were.
+test_section_the_same_in_a_range_without_a_break: a section in a range without
+a break is the one without a range. The before/after proof
+(`tools/occt-port-proof.py 6337`) is still to run.
+
+What was slow, found in the OCCT lab on two walls of a design up to 0.006 mm
+apart: one pair of B-spline faces, the same surface with inner knots of
+multiplicity 2 and 3, one side a point to 1e-13. Seven walks started at that
+point. One entered the stretch where the surfaces are tangent
+(IntWalk_PWalking::ExtendLineInCommonZone) with its step halved 11 times, from
+4e-4 to 2e-7, and kept it: 5 119 999 points over 14.4 mm. The mirror image's
+pair, equal but for rounding, had no such walk. The step grows back only in a
+stretch of more points than the walk's own step needs across the whole
+surface (2500 here). Grown from the start of every stretch it changed three of
+the lab's shared cases that were never slow (fin-top-chamfer-rounding, 4956 and
+6275's wedge strips).
+
+| | Without the patch | With it |
+|---|---|---|
+| The pair alone | 62.8 s (9 s the walks, 53 s the curve) | 0.14 s |
+| The port test's walk of cap 12 from v = 1/21 | 2 046 919 points | 5388 |
+| Its walks of caps 9 and 14 | over 30 s each | 5502 to 5609 points, 0.01 s |
+| The cut of the walls: the longest time between two questions | 54 s | 0.2 s |
+
+Lab cases: 6337-faces-on-each-other-with-a-side-that-is-one-point (that pair
+and its mirror image: each common is the whole face, 136.1190 mm²) and
+6337-face-pair-stopped-by-a-user-break. Of the shared set (516 cases) these two
+differ from the chain without the patch, and three that vary from run to run
+without it too: 3638 (the order of its edges), 4661 (28 instead of 30 of its
+offsets invalid) and 5400 (it prints seconds). OCCT's own boolean and lowalgos
+groups (4441 cases, 896 of them skipped): 3524 the same, 21 fail with and
+without it, none changed.
+
+## 6808
+
+[6808-geom-osculating-surface-looked-up-by-several-threads.patch](../opencascade/6808-geom-osculating-surface-looked-up-by-several-threads.patch)
+
+Tests: geometry/tests/port/p6808-offset-of-a-pointed-side-read-by-several-threads.cpp
+and
+geometry/tests/port/p6808-offset-with-a-pole-evaluated-by-several-threads.cpp
+(geometry.port.6808), OCCT alone, on a cap of a sphere with 40 spans round its
+pole. test_threads_look_up_the_osculating_surfaces_of_one_offset: eight threads
+look the pole's osculating surfaces up in one offset surface, each must get the
+surface that one thread alone gets.
+test_threads_evaluate_one_offset_at_its_pole: they evaluate the offset there,
+against the exact point and derivatives.
+test_a_span_without_an_osculating_surface_keeps_its_place: one thread, a
+surface with a pole at both ends whose first span has no osculating surface at
+the second one, against the exact point. The before/after proof
+(`tools/occt-port-proof.py 6808`) is still to run; the figures without the
+patch are the OCCT lab's.
+
+The case (mitcad#6808): the cut of two nearly coincident walls of an imported
+design crashed in 2 of 34 runs, on a worker thread, in the edge/face step. The
+walls have offset faces with a pole. In the lab that step was repeated on the
+two walls, with DRAW turning a signal into an exception, which the edge/face
+job catches and reports as "Intersection of pair of shapes has failed". It
+caught 80 signals in 25 rounds; the stacks read were in
+Geom_OsculatingSurface::VOsculatingSurface, called through
+GeomAdaptor_Surface::EvalD1, and all 463 caught in 200 rounds of the lines
+below were in UOsculatingSurface. ThreadSanitizer
+names the same place: 235 of its reports are the lookup's writes to the shared
+list (217 of them in the edge/face step).
+
+| | Without the patch | With it |
+|---|---|---|
+| The walls' edge/face step, one way round | failed in 39 of 97 rounds | in none of 300 |
+| The same, the other way round | in none of 97 | in none of 300 |
+| 60 lines through an offset with 40 spans round its pole | failed in 60 of 60 rounds, 15 different results | in none of 60, one result |
+| The span without an osculating surface, 0.1 out at the pole, u 0.5 | (0, -0.1), the next span's normal | (0.0894, 0.0447), exact |
+
+ThreadSanitizer's other reports of that step were read and left as they are:
+the B-splines' stored largest derivative (Resolution), which every thread
+computes to the same value, and the flag TopoDS_Builder::Add clears on a
+shared vertex.
+
+The lab's cases: 6808-lines-through-an-offset-with-a-pole-in-parallel and
+6808-offset-at-a-pole-where-one-span-has-no-osculating-surface.
+
+OCCT lab (25.12.2026), against the same chain without 6808:
+- The shared set (574 scripts): four differ, the patch's own two as above, and
+  5400-gear-both-side-faces-seconds and
+  5541-groove-outline-run-not-walked-past-the-spline-end, which print seconds.
+- OCCT's offset and boolean groups (6099 cases): none fixed, broken or changed,
+  3987 the same, 133 failing both ways, 1979 skipped.

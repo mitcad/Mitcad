@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework core/model core/ffi tools/cli
+# check-all sources: app/framework core/model core/model-commands core/model-leaves core/model-cam core/ffi core/ffi-kernel core/ffi-queries core/ffi-commands core/ffi-imports tools/cli
 """Selection owners and bounded face gaps in both Qt layouts, through MCP.
 
 Run in the approved platform VM (Linux under Xvfb):

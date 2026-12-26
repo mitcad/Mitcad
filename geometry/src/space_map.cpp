@@ -2,8 +2,11 @@
 #include "space_map.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
@@ -738,6 +741,47 @@ void trace(const std::string& what) {
   std::fflush(stderr);
 }
 
+// Whether MITCAD_LOG_TIMING (not `0`) asks for step times, as the model's
+// evaluations are timed by it.
+bool timing_on() {
+  static const bool on = [] {
+#if defined(_MSC_VER)
+    // (std::getenv is C4996 there.)
+    char* own = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&own, &length, "MITCAD_LOG_TIMING") != 0 || own == nullptr) {
+      return false;
+    }
+    const std::string text(own);
+    std::free(own);
+#else
+    const char* value = std::getenv("MITCAD_LOG_TIMING");
+    const std::string text = value != nullptr ? value : "";
+#endif
+    return !text.empty() && text != "0";
+  }();
+  return on;
+}
+
+// The times of mapped_solid's steps, traced as each ends where they are
+// asked for: "step <name>: 1.234 s" (mitcad#6594).
+class StepTimes {
+public:
+  void ended(const char* name) {
+    if (!timing_on()) {
+      return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    char text[96];
+    std::snprintf(text, sizeof text, "step %s: %.3f s", name, std::chrono::duration<double>(now - m_start).count());
+    trace(text);
+    m_start = now;
+  }
+
+private:
+  std::chrono::steady_clock::time_point m_start = std::chrono::steady_clock::now();
+};
+
 // What the checker finds wrong, by the kinds of sub-shapes and their
 // statuses.
 std::string check_report(const TopoDS_Shape& shape) {
@@ -860,6 +904,7 @@ ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& 
   occ::handle<Bend> bend;
   try {
     OCC_CATCH_SIGNALS
+    StepTimes times;
     Bnd_Box box;
     BRepBndLib::Add(shape.occt(), box);
     if (box.IsVoid()) {
@@ -872,6 +917,7 @@ ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& 
       return failed("not prepared: " + bend->failure(), bend->failure_words(), bend->failure_places());
     }
     trace("prepared: " + std::to_string(shape.face_count()) + " faces, tolerance " + std::to_string(tolerance));
+    times.ended("faces and edges fitted");
     Bending bending(shape.occt(), bend);
     if (!bending.IsDone() || bending.Shape().IsNull()) {
       // (Where it stopped on an edge that could not be laid, that is said.)
@@ -880,16 +926,22 @@ ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& 
                  : failed("the modifier failed: " + bend->failure(), bend->failure_words(), bend->failure_places());
     }
     const TopoDS_Shape bent = bending.Shape();
+    times.ended("shape rebuilt");
     BRepLib::SameParameter(bent, tolerance, true);
+    times.ended("edges made same-parameter");
     if (const int marked = mark_same_parameter(bent); marked > 0) {
       trace("same-parameter within the bend's tolerance: " + std::to_string(marked) + " edges");
     }
+    times.ended("same-parameter edges checked");
     BRepLib::UpdateTolerances(bent);
     // (The faces turned over as the map turns space; each solid's material
     // made sure to lie inside it. OrientClosedSolid turns the handle it is
     // given, so the turned solids make up the result.)
     const TopoDS_Shape result = material_inside(bent);
-    if (!is_valid(result)) {
+    times.ended("tolerances and orientation");
+    const bool valid = is_valid(result);
+    times.ended("result checked");
+    if (!valid) {
       // The checker's first finding in the detail, and the input's face it
       // is about where it is one of the bent faces (check_report's statuses
       // of every sub-shape in the trace).
@@ -929,7 +981,9 @@ ShapePtr mapped_solid(const Shape& shape, const SpaceMap& map, const LaidFaces& 
         namer.add(image, name);
       }
     }
-    return namer.shape();
+    ShapePtr named = namer.shape();
+    times.ended("names");
+    return named;
   } catch (const Cancelled&) {
     throw;
   } catch (const Standard_Failure& occt_failure) {

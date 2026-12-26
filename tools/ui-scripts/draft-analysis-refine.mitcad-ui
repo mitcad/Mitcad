@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Draft Analysis' refinement (mitcad#6673), the first part of the input
+# script of tools/ui-draft-analysis-look-test.sh (Linux),
+# tools/ui-windows-draft-analysis-look-test.ps1 (Windows) and
+# tools/ui-macos-draft-analysis-look-test.sh (macOS), on
+# draft-analysis-look.json saved as draft-look.mitcad in the work folder;
+# draft-analysis-look.mitcad-ui follows it in the same window. The print
+# overlay's line, logged when it changes, has each class' triangle count:
+# another refinement, another count, with the areas of the same answer.
+#   1. Inspect > Draft Analysis starts at Medium. High and Low mesh the
+#      round part anew.
+#   2. Custom shows its two fields with Medium's numbers. A surface
+#      deviation of 0 is refused in words; 0.5 mm and 40 degrees are not.
+#   3. Kept as Draft1, edited: the panel has what was chosen; Low, then Esc
+#      leaves Draft1 as it was. Saved (the runner reads the file).
+# ASCII only: the Windows runner copies it as ASCII.
+expect-ever 'View area' 600
+wait-idle 600
+
+# --- 1. The presets.
+mark
+command inspect.draft_analysis
+wait-log '^Command Draft Analysis started' 20
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-log '^Print overlay: .* draft [1-9][0-9]* along #5fc0f5, [1-9][0-9]* under #ffcb90, [1-9][0-9]* against #b08cee; legend Draft Analysis: #5fc0f5 ' 30
+wait-log '^Draft classes drawn: shaded, the bodies. edges over them$' 20
+wait-idle 60
+expect-choice-text refinement '^Medium$'
+mark
+qt-choice input_refinement 'High'
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-log '^Print overlay: .* draft [1-9][0-9]* along .*; legend Draft Analysis: ' 30
+wait-idle 60
+mark
+qt-choice input_refinement 'Low'
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-log '^Print overlay: .* draft [1-9][0-9]* along .*; legend Draft Analysis: ' 30
+wait-idle 60
+
+# --- 2. Custom.
+mark
+qt-choice input_refinement 'Custom'
+wait-log '^Panel Draft Analysis input surface_deviation at ' 20
+wait-log '^Panel Draft Analysis input normal_deviation at ' 20
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-idle 60
+expect-input-text surface_deviation '^0[.]03 mm$'
+expect-input-text normal_deviation '^15 deg$'
+mark
+type-in '^Panel Draft Analysis input surface_deviation at ' '0 mm'
+wait-log '^Inspect Draft Analysis: failed: Surface Deviation: from 0[.]0001 mm to 100 mm[.]$' 30
+wait-idle 60
+mark
+type-in '^Panel Draft Analysis input surface_deviation at ' '0.5 mm'
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-idle 60
+mark
+type-in '^Panel Draft Analysis input normal_deviation at ' '40 deg'
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-log '^Print overlay: .* draft [1-9][0-9]* along .*; legend Draft Analysis: ' 30
+wait-idle 60
+
+# --- 3. Kept, edited and left as it was, saved.
+mark
+button '^OK$'
+wait-log '^Kept Draft Analysis as Draft1' 30
+wait-log '^Browser Root/Analysis/Draft1 at ' 30
+wait-log '^Draft analysis Draft1: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-idle 60
+mark
+dblclick-logged '^Browser Root/Analysis/Draft1 at '
+wait-log '^Editing analysis Draft1 with Draft Analysis' 20
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-idle 60
+expect-choice-text refinement '^Custom$'
+expect-input-text surface_deviation '^0[.]5 mm$'
+expect-input-text normal_deviation '^40 deg$'
+capture-undo-depth kept
+mark
+qt-choice input_refinement 'Low'
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: Body1 along ' 60
+wait-idle 60
+mark
+key escape
+wait-log '^Command Draft Analysis cancelled' 20
+wait-log '^Print overlay: .*; legend Draft1: ' 60
+wait-idle 60
+expect-undo-depth ${kept} 0
+mark
+command file.save
+wait-log 'Saved .*draft-look[.]mitcad' 30
+wait-idle

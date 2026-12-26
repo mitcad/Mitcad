@@ -40,6 +40,8 @@ fn bend(feature: u64, start: [f64; 2], end: [f64; 2], radius: f64) -> FlatBend {
         centerlines: vec![FlatLine { start, end }],
         tangents: vec![],
         slits: vec![],
+        crease: vec![],
+        curved: false,
     }
 }
 

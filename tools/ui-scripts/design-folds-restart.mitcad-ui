@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Folds kept for a design's next opening (mitcad#6572), the start after
+# design-folds.mitcad-ui, with first.mitcad open:
+#   1. Both cards are collapsed; opened, they show the component Frame and
+#      the timeline group Posts folded.
+#   2. second.mitcad has its own: Bodies folded, Frame and Posts open.
+#   3. third.mitcad, changed between the starts (Frame deleted, Lid new):
+#      it opens, Lid at its default, and Frame's fold is dropped.
+#   4. The list's card collapsed, then the timeline as the strip: the strip
+#      shows as always, and the card stays remembered as collapsed.
+# Run by tools/ui-design-folds-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle
+window-resize 1260 960
+wait-idle
+
+# 1. As left.
+expect-ever '^Browser card: collapsed \(remembered\)$' 30
+expect-ever '^Timeline card: collapsed \(remembered\)$' 30
+expect-ever '^Browser opened as left: 1 rows remembered$' 30
+expect-ever '^Timeline groups opened as left: 1 remembered$' 30
+expect-ever '^History list: Base, \[Posts folded\], New Component Frame:1, Pin; ' 30
+mark
+collapse-card browserDock false
+wait-log '^Browser card: expanded, remembered$'
+wait-log '^Browser arrow Root/Frame:1 at '
+collapse-card timelineDock false
+wait-log '^Timeline card: expanded, remembered$'
+wait-log '^History group Posts at '
+wait-idle
+expect-log '^Browser Root/Bodies/'
+expect-no-log '^Browser Root/Frame:1/Bodies at '
+expect-no-log '^History row Post at '
+
+# 2. Another design's own.
+mark
+open-file "${MITCAD_TEST_WORK}/second.mitcad"
+wait-log '^Browser opened as left: 1 rows remembered$' 30
+wait-log '^Browser Root/Frame:1/Bodies at ' 30
+wait-log '^History list: Base, \[Posts: Post, Cap\], New Component Frame:1, Pin; ' 30
+wait-idle
+expect-no-log '^Browser Root/Bodies/'
+expect-no-log ' card: collapsed'
+
+# 3. Changed elsewhere.
+mark
+open-file "${MITCAD_TEST_WORK}/third.mitcad"
+wait-log '^Browser opened as left: 1 rows remembered$' 30
+wait-log '^Browser Root/Lid:1/Bodies at ' 30
+wait-idle
+expect-no-log '^Browser Root/Frame:1 at '
+mark
+document-tab-close 2
+wait-log '^Design folds kept: third[.]mitcad: 0 row\(s\), 0 group\(s\)$'
+wait-idle
+
+# 4. The strip, with the list's card collapsed.
+mark
+collapse-card timelineDock true
+wait-log '^Timeline card: collapsed, remembered$'
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+wait-log '^Timeline panel: strip at the bottom$'
+wait-log '^Timeline Base at '
+wait-idle
+expect-no-log '^Timeline card: expanded'
+expect-setting timeline/listCardCollapsed true
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -16,6 +16,7 @@
 
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
@@ -266,6 +267,15 @@ void diskStateTests(const QDir& dir) {
   consent.give(unread);
   CHECK(consent.covers(unread) && !consent.covers(asked));
   CHECK(lookAtDisk(path, fileDigest("other")).digest == fileDigest(content));
+  // What a save in a MitCad Cloud project goes over (mitcad#6895): the
+  // whole file's SHA-256, of the last look, whatever was agreed to before.
+  CHECK(lookAtDisk(path, fileDigest(content)).sha256.isEmpty());
+  CHECK(consent.over().sha256.isEmpty());
+  consent.goesOver(lookAtDisk(path, fileDigest(content), true));
+  CHECK(consent.over().sha256 ==
+        QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex()));
+  consent.goesOver(lookAtDisk(dir.filePath(QStringLiteral("none.mitcad")), fileDigest(content), true));
+  CHECK(consent.over().state == DiskState::Missing && consent.over().sha256.isEmpty());
 
   // Each content told once, again after it was as known in between.
   const QString base = QStringLiteral("base");

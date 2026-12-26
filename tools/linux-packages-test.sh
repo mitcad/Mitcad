@@ -104,6 +104,7 @@ fi
 if [ -n "$RPM" ]; then
   if command -v rpm > /dev/null; then
     [ "$(rpm -qp --qf '%{NAME}' "$DIR/$RPM" 2> /dev/null)" = mitcad ] || fail "$RPM is not the package mitcad"
+    [ "$(rpm -qp --qf '%{BUILDHOST}' "$DIR/$RPM" 2> /dev/null)" = mitcad.org ] || fail "$RPM names the machine it was built on"
     check_paths .rpm "$(rpm -qlp "$DIR/$RPM" 2> /dev/null)"
     requires=$(rpm -qp --requires "$DIR/$RPM" 2> /dev/null)
     grep -q '^libc\.so\.6(GLIBC_[0-9.]*)(64bit)$' <<< "$requires" || fail "the .rpm requires no glibc version"

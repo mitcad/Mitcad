@@ -185,6 +185,12 @@ fn later_sheet_features_work_on_a_new_component_contour() {
     .unwrap();
     assert_eq!(state["status"], "valid", "{state}");
     assert_eq!(state["owner"], json!(component), "{state}");
+    // As a new body again, the component goes; undone, it is back.
+    let plain = contour(rules, sketch, &["c1"], json!({}));
+    doc.edit_feature(uid, &def(plain)).unwrap();
+    assert!(doc.assembly().created_by(uid).is_none());
+    doc.undo();
+    assert_eq!(doc.assembly().created_by(uid), Some(component));
     // The panel's far end (its rectangle's side at x = 40, slot 51).
     let flange = json!({"type":"sheet_flange","body":body,
         "boundary":{"panel":{"feature":uid,"slot":0},

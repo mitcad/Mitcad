@@ -22,6 +22,11 @@
 //                          line "TestDriver: time <s> s" with the seconds
 //                          since the driver started (mitcad#5330: where a
 //                          long test's time goes); the echo itself unchanged
+//   MITCAD_TEST_STEP_PARTS=1  at each step's end a line "TestDriver: parts of
+//                          line <n> (<step>): <part> <ms> ms[, <n> times];
+//                          ..." with all its timed parts (StepTimings),
+//                          however short the step and they are (mitcad#6552:
+//                          a test of what a part's name says)
 //   MITCAD_TEST_DRAG_WAIT_PREVIEW=1  after a drag's final move, keep its
 //                          button held until a new exact preview is installed
 //                          while dragging (requires MITCAD_LOG_TIMING=1);
@@ -128,7 +133,8 @@
 //                           or for the open popup menu. <key> is a portable
 //                           key text: r, F6, Return, Escape, Tab, Down,
 //                           ctrl+z, ctrl+shift+s, alt+r, shift (Shift
-//                           alone), ... A key with a
+//                           alone), capslock (Caps Lock alone; the letters
+//                           `type` sends stay as written), ... A key with a
 //                           shortcut (a QAction, a QShortcut, a button's
 //                           mnemonic) triggers it unless the focused widget
 //                           takes the key as text.
@@ -390,6 +396,18 @@
 //                           pixel and at most 2 % of them (a line and its
 //                           halo at one depth may round apart); logs
 //                           "TestDriver: view line solid: ..."
+//   expect-view-line-color <x,y,z> <x,y,z> <beside x,y,z> <line colour>
+//                           <other colour>  wait until the OCCT framebuffer
+//                           shows the segment between the first two model
+//                           points as a line in the line's colour, not the
+//                           other (as expect-view-line-solid reads them),
+//                           over the plain face seen at the third point:
+//                           each pixel read as a colour that covers part of
+//                           it over that face, so that a thin smoothed
+//                           line's paler pixels count as its colour, which
+//                           expect-view-line-solid may take for a grayer
+//                           one; logs "TestDriver: view line color: ..."
+//                           (mitcad#6972)
 //   view-line-width <var> <least px> <regex>|sketch:<x>,<y> [<narrower var>]
 //                           wait until the line the OCCT framebuffer shows
 //                           at the view's pick point whose "Pick <kind>
@@ -438,6 +456,19 @@
 //                           behind them); logs "TestDriver: view smooth: ..."
 //   expect-view-stepped <least %>  the same, at least that share stepped
 //                           (the old double-sided look caught)
+//   expect-drawn-looks <least bodies> [<least instanced copies>]  every
+//                           body of the design (not a command's preview) is
+//                           drawn in the color, see-through level and
+//                           painted faces it asks for, read from the object
+//                           that draws it, an instanced copy's from its
+//                           set's; fails at once and names each body that
+//                           is not (mitcad#6848). In a shaded style
+//   stain-drawn-looks <regex> <#rrggbb>  the objects of the bodies whose
+//                           key ("F1.b0@O1") matches given another color
+//                           behind their bodies' back, for a test of the
+//                           comparison (mitcad#6848)
+//   expect-drawn-looks-differ <count> <regex>  exactly that many bodies
+//                           are named by the comparison, each as the regex
 //   expect-view-face-unstepped <picture> <x,y,z> <half> <most %>  wait
 //                           until, in a square of <half> logical pixels
 //                           each way round a model point's place on a
@@ -712,6 +743,12 @@
 //                           view, overlaps no other symbol or value drawn
 //                           and is what a click at its middle picks
 //                           (mitcad#3707)
+//   expect-sketch-layouts same|new|any   the edited sketch's dimensions and
+//                           symbols laid out no more since the last such
+//                           step (same), again (new) or either (any, to
+//                           count from here), once the view rests; those
+//                           kept lie where they would be laid out now
+//                           (mitcad#6625)
 //   expect-sketch-dimensions-apart <text regex>   at least two dimensions'
 //                           values match, and none of their drawn value
 //                           boxes overlaps another (mitcad#1673)
@@ -811,6 +848,9 @@
 //   expect-input-text <id> <regex> check the actual Qt or AppKit field text
 //   expect-choice-text <id> <regex> check the option a Qt panel choice shows
 //                           (a combo's text, an icon row's pressed button)
+//   expect-accessible-name <objectName> <regex>   the accessible name of a
+//                           shown control in the window the steps go to
+//                           (mitcad#6998)
 //   expect-model-parameter <name> <value|absent> [user|model|reference]
 //                           check a parameter in mm; kind defaults to user
 //   model-command <JSON object> send one synthetic model mutation through
@@ -850,12 +890,25 @@
 //   expect-document-cache-sharing <total bytes> actual per-document budgets
 //   system-window-menu <entry> the owned macOS Window menu's actual action
 //   expect-system-menu-bar <titles...> the active macOS frame's usable menus and application roles
+//   expect-window-key <key> <menu> <regex> exactly one shown action of the
+//                           design window has the key; it is in the menu bar's
+//                           menu of that object name as filled now, whose
+//                           entries (joined with " | ") match, and with the
+//                           menu bar hidden it is the window's own too
+//                           (mitcad#6771)
 //   expect-document-windows <count> the actual process window registry's count
 //   expect-document-window-gone <name> its normal close removed that document
 //   expect-document-tabs <count> actual macOS NSWindow tab group membership
 //   open-file <path>        open through the external-file document host
 //   open-file-now <path>    use that same host while its preview owns the model
 //                           (Finder or drops), including save/lock questions
+//   system-open <path or link> [turn] the system's own request to open a file
+//                           or a mitcad: link (a QFileOpenEvent, as macOS
+//                           sends it for Finder and the Dock), on every
+//                           platform; "turn": sent once the event loop turns
+//                           inside a long step, as an open showing its design
+//                           (BusyTurns.hpp, MITCAD_BUSY_TURN_MS=0), the step
+//                           itself going on at once (mitcad#6763)
 //   file-dialog save|directory <initial> [filters] [selected-filter]
 //                           open a shared chooser with explicit initial state
 //   menu <Top>/<Item>[/...] trigger an entry of the main window's menu bar
@@ -1064,7 +1117,8 @@
 //   close-document <capture> close a captured design as its tab's × does
 //                           (WindowManager::closeDesign), with no input to
 //                           any window: also while a design list is open
-//                           (mitcad#4641)
+//                           (mitcad#4641) or a dialog blocks the window
+//                           (mitcad#6498)
 //   window-state normal|minimized|maximized|fullscreen change the document state
 //   expect-window-state normal|minimized|maximized|fullscreen await its actual
 //                           state (maximized: Qt windows only, mitcad#1710)
@@ -1115,9 +1169,9 @@
 //   view-context-menu-logged <regex> cancel|item right click a logged position
 //   view-pointer press|move|release <x%> <y%> none|left|right|middle [mods]
 //                           separate events can simulate a release lost to menus
-//   pointer-logged press|move|release <regex> none|left|right [dx dy]   the same at
-//                           a logged place, dx, dy pixels off it: a drag held
-//                           between steps (a screenshot of it under way).
+//   pointer-logged press|move|release <regex> none|left|right|middle [dx dy]
+//                           the same at a logged place, dx, dy pixels off it:
+//                           a drag held between steps (a screenshot of it under way).
 //                           While a press of it is held, move and release
 //                           are off the pressed place, whatever was logged
 //                           since (a dragged handle logs its place anew)
@@ -1257,7 +1311,7 @@
 //                           released, also through a cancel: a read that
 //                           gives way slowly (mitcad#3826)
 //   kernel-hang <seconds>   from now on the geometry kernel's calls that
-//                           may not return (core/ffi/src/kernel/abandon.rs)
+//                           may not return (core/ffi-kernel/src/kernel/abandon.rs)
 //                           first wait that long, deaf to any cancel, as
 //                           MITCAD_TEST_KERNEL_HANG; 0 for none (mitcad#4673)
 //   queue-cloud-action-refresh queue the real Cloud signals during a held
@@ -1287,6 +1341,11 @@
 //                           where the view places it (io::triangulation_on_face);
 //                           logs "TestDriver: shown body <uid>[ in
 //                           <occurrence>]: N of N faces meshed on their faces"
+//   expect-shown-face <uid> <occurrence|-> <face name regex> yes|no  wait
+//                           until the body as the view shows it, an open
+//                           command's preview included, has (or has not) a
+//                           face whose name matches (mitcad#6672: the end a
+//                           thread's preview chamfers)
 //   expect-body-edges-unmeshed <uid> wait until no edge of the shown body's
 //                           own shape has a 3D polygon, which only the view's
 //                           presentations meshing an edge by itself write
@@ -1311,7 +1370,11 @@
 //                           type and button then go to it. A message box has
 //                           no title on macOS: the regex is matched with its
 //                           text and informative text there (a script
-//                           gives both: '^Restore Version$|^Restore v1 ')
+//                           gives both: '^Restore Version$|^Restore v1 ').
+//                           A window with its design's name in a row under
+//                           its title bar (Parameters) also matches as
+//                           "<title> — <design>": '^Parameters — Bracket$'
+//                           is that design's of several open (mitcad#6873)
 //   focus-main              give them to the main window again (a dialog
 //                           that closed is replaced by the main window too)
 //   reveal-widget <objectName> scroll a named, visible Qt widget into view
@@ -1361,7 +1424,8 @@
 //                           least 3:1 against what is behind it; logs
 //                           "TestDriver: focus ring: …" (mitcad#6317)
 //   wheel-widget <objectName> <notches>  turn the wheel over the center of
-//                           a visible widget in the target window
+//                           a visible widget in the target window; a list
+//                           scrolls at most a page for one such step
 //   dialog-resize <w> <h>   resize the focused Qt dialog in logical pixels
 //   expect-dialog-appearance light|dark inspect its actual palette and scale;
 //                           MITCAD_UI_REQUIRE_RETINA=1 additionally requires 2x
@@ -1486,6 +1550,8 @@
 //   capture <var> <regex> [seconds]   the last line since the mark that
 //                           matches (10 s); group 1 (or all) into ${var}
 //   set <var> <value>
+//   tab-focus-value <var> <all-controls> <text-only>
+//                           store the value for the current Qt tab focus setting
 //   expect-near <actual> <expected> [rel] [abs]   numbers: |a - e| <=
 //                           max(rel * |e|, abs); rel 1e-6, abs 0.01 by default
 //   expect-less <smaller> <larger>   numbers: smaller < larger
@@ -1508,10 +1574,12 @@
 //                           since the last such step (the first: since the
 //                           start), kept as ${name}, ${name}main and
 //                           ${name}wall (mitcad#5745)
-//   freeze-ui <ms>          the UI thread blocked for the time, its event
-//                           loop not run: a hang for the hang marker
+//   freeze-ui <ms> [loader-lock]   the UI thread blocked for the time, its
+//                           event loop not run: a hang for the hang marker
 //                           (HangWatchdog.hpp, MITCAD_HANG_WATCHDOG_MS;
-//                           mitcad#1896), noted as its last action
+//                           mitcad#1896), noted as its last action; with
+//                           loader-lock it holds Windows' loader lock
+//                           meanwhile (mitcad#6553)
 //   command-memory-limit <MiB>   the memory guard of model commands with a
 //                           limit of its own (1: every guarded command
 //                           refused before it runs, as with no memory
@@ -1652,6 +1720,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <QElapsedTimer>
@@ -1666,6 +1735,7 @@
 #include <QString>
 #include <QStringList>
 
+class QAction;
 class QImage;
 class QRegularExpression;
 class QRegularExpressionMatch;
@@ -1816,9 +1886,10 @@ private:
   // system did not activate it); `window` gets the target window.
   QWidget* keyReceiver(QWidget*& window);
   // The shortcut of the key, as the platform's key handling runs it: an
-  // action, a QShortcut or a button whose key it is, or (mitcad#2095) the
-  // next key of a sequence started by the keys before it; a key that starts
-  // or continues a sequence and ends none waits for the next one.
+  // action, a QShortcut or a button of a shown widget whose key it is (never
+  // a hidden tab's, mitcad#6770), or (mitcad#2095) the next key of a sequence
+  // started by the keys before it; a key that starts or continues a sequence
+  // and ends none waits for the next one.
   bool triggerShortcut(QWidget* window, const KeyPress& press);
   GlassCard* cardAt(const QPoint& windowPos) const;
   // The window the pointer steps' places are in (pointer-window,
@@ -1920,12 +1991,24 @@ private:
   // cards (mitcad#2152, TestDriverNativeWindows.cpp): runs the step if it
   // is one of those.
   bool runNativeWindowStep(const QString& name, const QStringList& args, int line);
-  // startLines: the log's lines when the walked item was started (-1: a
-  // wait after a close, which waits notBefore out); seenLines and
-  // quietSince: the lines last seen and since when there were no more
-  // (TestDriverWalk.cpp, mitcad#5989).
-  void walkClose(qint64 notBefore, qint64 until, int line, int startLines = -1, int seenLines = -1,
-                 qint64 quietSince = -1);
+  // The closing of one walked command or context menu, carried from look to
+  // look (TestDriverWalk.cpp, mitcad#5989, mitcad#7042); times of m_clock,
+  // -1 for none yet.
+  struct WalkWait {
+    int line = 0;           // the walk's step
+    QString item;           // the command; empty for a row and the last look
+    qint64 begun = 0;       // when the command was started
+    qint64 until = -1;      // when the walk gives it up
+    qint64 since = -1;      // the first look, or the first after a close
+    bool closing = false;   // something was closed already
+    int startLines = 0;     // the log's lines when it was started
+    int seenLines = -1;     // the lines last seen,
+    qint64 quietSince = -1; // and since when there were no more
+    qint64 computed = -1;   // when the model last computed
+    qint64 escaped = -1;    // when Esc was last pressed
+  };
+  void walkNext(const QList<QPointer<QAction>>& actions, qsizetype index, int line);
+  void walkClose(WalkWait wait);
 
   // A step's spec, from TestDriver.cpp's table or an area's; the area of a
   // step that an area file runs (mitcad#2173).
@@ -1987,6 +2070,7 @@ private:
   int m_stepMs = 50;
   int m_settleMs = 250;
   bool m_stepTimes = false; // MITCAD_TEST_STEP_TIMES=1 (mitcad#5330)
+  bool m_stepParts = false; // MITCAD_TEST_STEP_PARTS=1 (mitcad#6552)
   // The step being timed for the slow steps (mitcad#5740): m_clock's time at
   // its start (-1: none), its line and text; the script's file name.
   qint64 m_stepStartMs = -1;
@@ -2039,6 +2123,9 @@ private:
   QPointer<QObject> m_found;  // what a wait found
   QList<QPointer<QWidget>> m_walkKeep; // the windows a walk leaves open
   QString m_walkCommand;               // and the command it leaves open
+  // How long each command of the walk took from its start until it was
+  // closed, for the step's slow line (mitcad#7042).
+  QList<std::pair<qint64, QString>> m_walkTimes;
   mutable QPointer<QWidget> m_viewer;
 
   std::deque<std::function<void()>> m_micro;
@@ -2048,6 +2135,9 @@ private:
   QList<QKeyCombination> m_sequenceKeys;
   QPointer<QWidget> m_sequenceWindow;
   void dropSequence(const QString& why);
+  // The edited sketch's layouts counted at the last expect-sketch-layouts:
+  // of the dimensions, of the symbols (mitcad#6625).
+  std::pair<int, int> m_sketchLayoutsSeen{0, 0};
   bool m_waiting = false;
   std::function<bool()> m_ready;
   std::function<void()> m_then;

@@ -107,6 +107,7 @@ pub(crate) fn tilt_plan(
             x_axis: Some(x),
             shift: Some(shift),
             relative: None,
+            thread_end: false,
         },
         foot_b,
         foot: (angle, lean),

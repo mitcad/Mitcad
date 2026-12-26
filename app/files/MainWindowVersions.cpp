@@ -48,6 +48,7 @@
 #include "StartPage.hpp"
 #include "VersionDialogs.hpp"
 #include "VersionHistory.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -204,7 +205,8 @@ bool MainWindow::saveVersion() {
     return save();
   }
   if (m_filePath.isEmpty() || !versionedProject(m_filePath, &why)) {
-    qInfo().noquote() << QStringLiteral("Save with Description: no version history for %1").arg(documentName());
+    qInfo().noquote() << QStringLiteral("Save with Description: no version history for %1")
+                             .arg(logname::design(documentName()));
     QMessageBox box(QMessageBox::Question, tr("Save with Description"),
                     tr("%1 has no version history.").arg(documentName()), QMessageBox::Cancel, this);
     box.setInformativeText(tr("Versions are kept for the designs of projects: Save to Project puts it in "
@@ -358,11 +360,11 @@ MainWindow::VersionRecord MainWindow::recordVersion(const Project& project, cons
   const int number = versionCount(project, path);
   QString status;
   if (commit.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Version unchanged: %1 (v%2)").arg(name).arg(number);
+    qInfo().noquote() << QStringLiteral("Version unchanged: %1 (v%2)").arg(logname::file(name)).arg(number);
     status = number > 0 ? tr("Saved %1, no changes since version %2").arg(name).arg(number) : tr("Saved %1").arg(name);
   } else {
     qInfo().noquote() << QStringLiteral("Version recorded: %1 %2 v%3: %4")
-                             .arg(name, shortId(commit))
+                             .arg(logname::file(name), shortId(commit))
                              .arg(number)
                              .arg(message.section(QLatin1Char('\n'), 0, 0));
     status = tr("Saved %1 as version %2 (%3)").arg(name).arg(number).arg(shortId(commit));
@@ -406,7 +408,8 @@ void MainWindow::applyVersionRelease(const Project& project, const QString& path
     }
     const QString kept = answer.value(QStringLiteral("release")).toString();
     qInfo().noquote() << QStringLiteral("Version release of %1: %2")
-                             .arg(QFileInfo(path).fileName(), kept.isEmpty() ? QStringLiteral("none") : kept);
+                             .arg(logname::file(QFileInfo(path).fileName()),
+                                  kept.isEmpty() ? QStringLiteral("none") : kept);
   } catch (const std::exception& e) {
     qWarning().noquote() << QStringLiteral("Version release not given to the design: %1").arg(errorText(e));
     return;
@@ -451,7 +454,7 @@ VersionReleaseResult MainWindow::markVersionRelease(const QString& file, const F
   const bool created = answer.value(QStringLiteral("created")).toBool();
   qInfo().noquote() << QStringLiteral("Release %1: %2 of %3 %4%5")
                            .arg(created ? QStringLiteral("marked") : QStringLiteral("made current"), releaseName,
-                                fileName, version.labelWithId(),
+                                logname::file(fileName), version.labelWithId(),
                                 commit.isEmpty() ? QString() : QStringLiteral(", recorded as %1").arg(shortId(commit)));
   const QString status = created ? tr("Marked %1 of %2 as release %3, the current release.")
                                        .arg(version.label(), fileName, releaseName)
@@ -478,7 +481,7 @@ QString MainWindow::followRename(const Project& project, const QString& path) {
       return {};
     }
     qInfo().noquote() << QStringLiteral("Renamed from %1%2")
-                             .arg(from, answer.value(QStringLiteral("display_moved")).toBool()
+                             .arg(logname::file(from), answer.value(QStringLiteral("display_moved")).toBool()
                                             ? QStringLiteral(": its display state moved along")
                                             : QString());
     return QDir::cleanPath(QDir(projectRoot(project)).filePath(from));
@@ -628,7 +631,8 @@ void MainWindow::createRemote() {
 void MainWindow::showVersionHistory() {
   QString why;
   if (m_filePath.isEmpty() || !versionedProject(m_filePath, &why)) {
-    qInfo().noquote() << QStringLiteral("Version History: no version history for %1").arg(documentName());
+    qInfo().noquote() << QStringLiteral("Version History: no version history for %1")
+                             .arg(logname::design(documentName()));
     QMessageBox box(QMessageBox::Question, tr("Version History"),
                     tr("%1 has no version history.").arg(documentName()), QMessageBox::Cancel, this);
     if (m_filePath.isEmpty() && m_project.hasHistory()) {
@@ -791,7 +795,7 @@ void MainWindow::openVersion(const QString& file, const FileVersion& version) {
   QString error;
   if (!installDocument(name, QString(), read, error)) {
     if (error.isEmpty()) {
-      qInfo().noquote() << QStringLiteral("Opening %1 cancelled").arg(name);
+      qInfo().noquote() << QStringLiteral("Opening %1 cancelled").arg(logname::file(name));
       showHint(tr("Opening %1 canceled.").arg(name));
     } else {
       const QString message =
@@ -809,7 +813,7 @@ void MainWindow::openVersion(const QString& file, const FileVersion& version) {
     qWarning().noquote() << QStringLiteral("Version warning: %1").arg(warning);
   }
   qInfo().noquote() << QStringLiteral("Opened version %1 of %2 as %3")
-                           .arg(version.labelWithId(), QFileInfo(file).fileName(), name);
+                           .arg(version.labelWithId(), logname::file(QFileInfo(file).fileName()), logname::file(name));
   if (release.isEmpty()) {
     showHint(tr("Opened %1 of %2 as a new design; Save As keeps it as a file of its own.")
                  .arg(version.label(), QFileInfo(file).fileName()));
@@ -887,7 +891,8 @@ void MainWindow::restoreVersion(const QString& file, const FileVersion& version,
                       .arg(name, recorded.failure));
         return;
       }
-      qInfo().noquote() << QStringLiteral("Restore: %1 changed outside MitCad, recorded first").arg(name);
+      qInfo().noquote() << QStringLiteral("Restore: %1 changed outside MitCad, recorded first")
+                               .arg(logname::file(name));
     }
   } catch (const std::exception& e) {
     showError(tr("Could not check %1 before restoring: %2. Restore canceled.").arg(name, errorText(e)));
@@ -923,11 +928,11 @@ void MainWindow::restoreVersion(const QString& file, const FileVersion& version,
                  .arg(version.label(), name, skipped);
     problem = true;
   } else if (commit.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Version unchanged: %1 (v%2)").arg(name).arg(number);
+    qInfo().noquote() << QStringLiteral("Version unchanged: %1 (v%2)").arg(logname::file(name)).arg(number);
     status = tr("%1 of %2 is the latest version's design already.").arg(version.label(), name);
   } else {
     qInfo().noquote() << QStringLiteral("Version restored: %1 %2 as v%3 (%4)")
-                             .arg(name, version.labelWithId())
+                             .arg(logname::file(name), version.labelWithId())
                              .arg(number)
                              .arg(shortId(commit));
     status = tr("Restored %1 of %2 as version %3 (%4).").arg(version.label(), name).arg(number).arg(shortId(commit));
@@ -1033,7 +1038,8 @@ void MainWindow::saveVersionCopy(QWidget* parent, const QString& file, const Fil
     sheetWarning(parent, tr("Save Copy As"), failure);
     return;
   }
-  qInfo().noquote() << QStringLiteral("Saved a copy of %1 %2 as %3").arg(name, version.labelWithId(), target);
+  qInfo().noquote() << QStringLiteral("Saved a copy of %1 %2 as %3")
+                           .arg(logname::file(name), version.labelWithId(), logname::file(target));
   VersionRecord status;
   status.status = tr("Saved %1 of %2 as %3.").arg(version.label(), name, QDir::toNativeSeparators(target));
   // In a project with version history the copy is a version of its own,

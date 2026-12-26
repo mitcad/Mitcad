@@ -684,6 +684,7 @@ pub(super) fn place_definition<K: Kernel>(
                 | GeomRef::Vertex { body, .. }
                 | GeomRef::Body(body) => links.push((body.to_string(), link)),
                 GeomRef::Datum(feature)
+                | GeomRef::Mount { feature, .. }
                 | GeomRef::SketchPoint {
                     sketch: feature, ..
                 } => datum_links.push((feature.to_string(), link)),

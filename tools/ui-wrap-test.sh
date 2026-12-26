@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands core/model geometry app/framework/CommandSessionAuto.cpp
+# check-all sources: app/commands core/model core/model-commands core/model-leaves core/model-cam geometry app/framework/CommandSessionAuto.cpp
 # Extrude's Wrap Onto (mitcad#473) through the real UI: a 6 x 6 rectangle
 # on a plane through a rod's axis extruded 1, wrapped onto the rod's side
 # and joined, then edited to flipped and, by hand, cut (engraved: an edit

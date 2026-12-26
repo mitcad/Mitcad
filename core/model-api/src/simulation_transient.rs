@@ -18,8 +18,8 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::simulation::transient::{StudyOverTime, over_time};
 use mitcad_model::simulation::{SimulationStudy, StudyProbe};
 
-use super::ApiError;
 use super::simulation_report::{escape, table};
+use super::{ApiError, simulation_drop};
 
 /// The solver's heat over time (mJ) in J.
 const SOLVER_ENERGY_TO_J: f64 = 1e-3;
@@ -45,7 +45,12 @@ pub(super) fn check_time<K: Kernel>(
     let Some(time) = time else {
         return Ok(());
     };
-    let Some(settings) = over_time(doc.simulation_study(study)?) else {
+    let found = doc.simulation_study(study)?;
+    // A drop study's moments (mitcad#6432).
+    if simulation_drop::is_drop(found) {
+        return simulation_drop::check_time(found, time);
+    }
+    let Some(settings) = over_time(found) else {
         return Err(no_times(study));
     };
     if (0.0..=settings.end).contains(&time) {
@@ -60,7 +65,7 @@ pub(super) fn check_time<K: Kernel>(
 
 fn no_times(study: &str) -> ApiError {
     ApiError(format!(
-        "{study} has no times to choose: it is not a thermal study over time"
+        "{study} has no times to choose: it is neither a thermal study over time nor a drop study"
     ))
 }
 

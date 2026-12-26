@@ -395,31 +395,39 @@ fn a_tapped_screw_in_a_tube_ends_short_of_its_far_wall() {
 
 #[test]
 fn a_library_screw_takes_its_row_of_the_size_and_length() {
-    // The library's ISO 4762 in rows M5x16, M5x20 and M5x25 (mitcad#4533):
-    // tapped M5 in the 2 mm wall needs 4 + 7.5, so the row M5x16.
-    let (mut doc, tube, made) = setup(2.0);
-    let screw = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
-                       "component": "iso4762"});
-    let fields = wall_fields(
-        &tube,
-        made,
-        "tapped",
-        json!({"screw_part": screw, "washer": false, "size": "M5"}),
-    );
-    let planned = preview(&doc, &fields);
-    for h in planned["holes"].as_array().expect("its holes") {
-        assert!(
-            (h["screw_length"].as_f64().unwrap() - 16.0).abs() < EPS,
-            "{h}"
-        );
+    // The library's ISO 4762 in rows M5x16 (its default), M5x20 and M5x25
+    // (mitcad#4533): tapped M5 in the 2 mm wall needs 4 + 7.5, so the row
+    // M5x16; a length of 20 asked for takes M5x20.
+    for (length, wanted, row) in [(None, 16.0, "M5x16"), (Some(20), 20.0, "M5x20")] {
+        let (mut doc, tube, made) = setup(2.0);
+        let screw = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
+                           "component": "iso4762"});
+        let mut hardware = json!({"screw_part": screw, "washer": false, "size": "M5"});
+        if let Some(length) = length {
+            hardware["length"] = json!(length);
+        }
+        let fields = wall_fields(&tube, made, "tapped", hardware);
+        let planned = preview(&doc, &fields);
+        for h in planned["holes"].as_array().expect("its holes") {
+            assert!(
+                (h["screw_length"].as_f64().unwrap() - wanted).abs() < EPS,
+                "{row}: {h}"
+            );
+        }
+        let mounted = command(&mut doc, fields).unwrap();
+        all_ok(&doc);
+        let rows: Vec<Value> = mounted["hardware"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                let c: ComponentUid = c.as_str().unwrap().parse().unwrap();
+                let record = doc.assembly().component(c).and_then(|d| d.build.clone());
+                feature_def(&doc, record.unwrap().part.unwrap())["config"].clone()
+            })
+            .collect();
+        assert_eq!(rows, [row; 4], "{mounted}");
     }
-    let mounted = command(&mut doc, fields).unwrap();
-    all_ok(&doc);
-    assert_eq!(
-        mounted["hardware"].as_array().unwrap().len(),
-        4,
-        "{mounted}"
-    );
 }
 
 /// A component's placement in the design.

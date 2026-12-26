@@ -2,7 +2,7 @@
 //! H2c reaming and boring through the posts: G85 and G89 with its dwell
 //! where the controller's boring cycles are known (LinuxCNC, Haas), the
 //! same motion as moves elsewhere: out at the feed, the dwell as `G4`.
-//! Stop Boring is never G86 (user 2026-12-15).
+//! Stop Boring is never G86.
 
 use super::*;
 use crate::ops::drill::{BoreOut, DrillOp, drill};
@@ -104,7 +104,7 @@ fn linuxcnc_writes_g85_and_g89_never_g86() {
         "{bore}"
     );
     assert!(!bore.contains("G4 P"), "{bore}");
-    // Stop Boring is never G86 (user 2026-12-15): its moves, on every
+    // Stop Boring is never G86: its moves, on every
     // controller.
     for dialect in ["linuxcnc", "haas_pre_ngc"] {
         for dwell in [0.0, 0.2] {

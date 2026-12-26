@@ -408,7 +408,8 @@ fn the_glyphs_of_the_conditions() {
     let motor = named("Motor");
     assert_eq!(motor.type_name, "point_mass");
     assert_eq!(motor.points, [[20.0, 5.0, 25.0]]);
-    assert_eq!((motor.segments.len(), motor.arrows.len()), (2, 1));
+    // Lines to places all over the face (mitcad#6728).
+    assert_eq!((motor.segments.len(), motor.arrows.len()), (12, 1));
     let water = named("Water");
     assert!(water.hatched);
     assert!((covered("Water") - 120.0).abs() < 1e-9);

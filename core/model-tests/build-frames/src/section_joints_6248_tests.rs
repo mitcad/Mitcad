@@ -9,12 +9,14 @@
 //! timeline rolled back; a section too wide for a stem and back; the whole
 //! frame given another section, or a library's component and back; and a
 //! section drawn after the frame, its sketch moved to before it, or refused
-//! when it needs what comes after.
+//! when it needs what comes after, with Undo and Redo as before
+//! (mitcad#6784).
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::{ComponentUid, FeatureUid};
+use mitcad_model::test_support::{fails_and_leaves_redo, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_build::prelude::*;
 use mitcad_model_tests_support::test_library::*;
@@ -508,13 +510,9 @@ fn a_section_drawn_after_the_frame_moves_to_before_it() {
     }
 }
 
-#[test]
-fn a_section_that_needs_what_comes_after_the_frame_is_refused_in_words() {
-    // On a plane over a body made after the frame.
-    let mut later_body = frame(40.0, &FRAME, &SIDES, "mitre");
-    let body = block(&mut later_body.doc);
-    // On one over a body made before the frame and moved after it: before
-    // the frame, the sketch would lie 10 mm lower.
+/// A frame and a body made before it and moved after it: before the frame,
+/// a sketch on that body would lie 10 mm lower.
+fn frame_before_a_move() -> (Frame, String) {
     let mut doc = Document::new(MockKernel::default());
     let moved = block(&mut doc);
     let mut later_move = frame_in(doc, 40.0, &FRAME, &SIDES, "mitre", &json!({"lines": {}}));
@@ -523,6 +521,16 @@ fn a_section_that_needs_what_comes_after_the_frame_is_refused_in_words() {
         json!({"type": "move", "bodies": [format!("{moved}.b0")],
                "transform": {"type": "translate_xyz", "x": 0, "y": 0, "z": 10}}),
     );
+    (later_move, moved)
+}
+
+#[test]
+fn a_section_that_needs_what_comes_after_the_frame_is_refused_in_words() {
+    // On a plane over a body made after the frame.
+    let mut later_body = frame(40.0, &FRAME, &SIDES, "mitre");
+    let body = block(&mut later_body.doc);
+    // On one over a body moved after it.
+    let (later_move, moved) = frame_before_a_move();
     for (mut f, body, words) in [
         (
             later_body,
@@ -550,4 +558,21 @@ fn a_section_that_needs_what_comes_after_the_frame_is_refused_in_words() {
             assert_same(words, &shown(&f), &narrow);
         }
     }
+}
+
+/// One member's edit makes its step, finds the section's sketch elsewhere
+/// and is refused (mitcad#6784).
+#[test]
+fn a_section_that_changes_when_it_is_moved_leaves_redo() {
+    let (mut f, body) = frame_before_a_move();
+    let top = json!({"body": format!("{body}.b0"), "face": format!("{body}:top")});
+    let [_, late] = section_over(&mut f.doc, &top, 5.0, 60.0);
+    let edit = json!({"cmd": "build_edit", "component": f.members[1], "set": false,
+                      "part": section(&f.doc, &late)});
+    undo_a_step(&mut f.doc);
+    let refused = fails_and_leaves_redo(&mut f.doc, |doc| command(doc, edit));
+    assert!(
+        refused.contains("follows a change that comes after the profiles in the timeline"),
+        "{refused}"
+    );
 }

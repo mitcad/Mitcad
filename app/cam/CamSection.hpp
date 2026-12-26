@@ -7,8 +7,8 @@
 // the player holds them): the cut face, coloured by what it is (material
 // left over the part, the part under it, the part cut into), its
 // outlines, and what it reads at a point of it (the stock's and the
-// part's top there, the width of the material at that height). Plain
-// arithmetic: no view, no model.
+// part's top there, the width of the material at that height), also in
+// words. Plain arithmetic: no view, no model.
 
 #include <optional>
 #include <vector>
@@ -91,6 +91,16 @@ struct SectionReading {
   bool inside = false; // the point is in the material
 };
 std::optional<SectionReading> sectionReading(const StockSection& section, const Point3& work);
+
+// The reading at `work` in words, its places and its widths in the
+// design's length `unit` (mitcad#6621), the places without it: "X 23.40:
+// stock top Z -5.00, part top Z -5.20 (0.2 mm left); at Z -3.00 the
+// material is 2.35 mm wide", a level section's "Z -3.00: the material 2.35
+// mm wide in X, 4 mm in Y". The places have two decimals in mm, in another
+// unit as many as show as much ("X 0.9213" in inches). Each width is joined
+// to its unit with a nonbreaking space (mitcad#6779).
+QString sectionReadingText(const StockSection& section, const SectionReading& reading, const Point3& work,
+                           const QString& unit);
 
 // "CAM section: Y = 30, 101 places, 0 cut into the part" ("Z = -5, 2310
 // nodes, ...", ", flipped", "misses the stock"): for the log.

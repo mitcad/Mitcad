@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/exchange.rs.
+// C++ half of core/ffi-kernel/src/kernel/exchange.rs.
 
 #include <cstddef>
 #include <cstdint>

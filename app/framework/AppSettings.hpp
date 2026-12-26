@@ -138,6 +138,13 @@ struct GeneralSettings {
   // model's set_ground_first_component, applyGroundFirstComponent()).
   // Opened and imported designs are not changed by it.
   bool groundFirstComponent = false;
+  // Default material (mitcad#6570; the setting documents/newDesignMaterial):
+  // the material new designs start with as their root's default, a library
+  // item's key "<place>/<id>" of a built-in material (`mitcad`) or one of
+  // My library (`user`). Steel, the default, puts nothing in a new design;
+  // opened designs are not changed by it (files/NewDesignMaterial.hpp).
+  static QString steelMaterial() { return QStringLiteral("mitcad/steel"); }
+  QString newDesignMaterial = steelMaterial();
   // What an ordinary launch does (mitcad#3546; Start action, the setting
   // documents/startAction): "start_page" (the default: the Start page),
   // "new_design", "open_last_design" or "browse" (files/StartAction.hpp).

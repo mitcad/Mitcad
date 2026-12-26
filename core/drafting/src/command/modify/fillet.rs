@@ -203,7 +203,7 @@ fn every_corner(cx: &mut Context<'_>, pick: Picked, chamfer: bool) -> Result<(),
             "No corner of the polyline takes this radius.".to_string()
         });
     }
-    set_kind(cx, pick.handle, polyline_of(&path, p.width))
+    set_kind(cx, pick.handle, polyline_of(&path, p.width, p.linetype_gen))
 }
 
 /// The vertex between the segments of one polyline picked at `a` and `b`.
@@ -242,7 +242,7 @@ fn polyline_corner(
     } else {
         path.fillet_vertex(corner, radius(cx.drafting))?;
     }
-    set_kind(cx, a.handle, polyline_of(&path, p.width))
+    set_kind(cx, a.handle, polyline_of(&path, p.width, p.linetype_gen))
 }
 
 /// A line or an arc an entity is; refused in words otherwise.

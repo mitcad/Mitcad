@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::notice::{FeatureError, NoticePlace};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -120,20 +121,68 @@ fn the_pocket_is_entered_in_the_drilled_hole() {
             (0..2).all(|i| (from[i] - hole[i]).abs() < 1e-6 && (to[i] - hole[i]).abs() < 1e-6),
             "{from:?} to {to:?}, the hole at {hole:?}"
         );
-        // The other one is in no area: said, once.
+        // The other one is in no area: said, once, the position its place,
+        // on the stock's top (mitcad#6648).
         let notes = op["notes"].to_string();
-        assert_eq!(notes.matches("predrill position").count(), 1, "{notes}");
+        let unused: Vec<FeatureError> = op["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| FeatureError::from_text(n.as_str().unwrap()))
+            .filter(|n| n.message.contains("is not used"))
+            .collect();
+        assert_eq!(unused.len(), 1, "{notes}");
+        assert_eq!(
+            unused[0].message,
+            "A predrill position is not used: it is outside the areas."
+        );
+        assert_eq!(
+            unused[0].agent_text(),
+            format!(
+                "The predrill position at X{} Y{} is not used: it is outside the areas.",
+                50.0 - origin[0],
+                35.0 - origin[1]
+            )
+        );
+        let [NoticePlace::Point { at }] = unused[0].places.as_slice() else {
+            panic!("{:?}", unused[0].places);
+        };
         assert!(
-            notes.contains("is not used: it is outside the areas"),
-            "{notes}"
+            (at[0] - 50.0).abs() < 1e-6
+                && (at[1] - 35.0).abs() < 1e-6
+                && (at[2] - 10.0).abs() < 1e-6,
+            "{at:?}"
         );
         // No drilling comes before: the hole the used one needs is told.
-        assert!(
-            notes.contains(&format!(
+        // Where it is: the note's place, its X and Y only in the detail for
+        // agents and the log (mitcad#6644).
+        let told: Vec<FeatureError> = op["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| FeatureError::from_text(n.as_str().unwrap()))
+            .filter(|n| n.message.contains("goes straight down"))
+            .collect();
+        assert_eq!(told.len(), 1, "{notes}");
+        assert_eq!(
+            told[0].message,
+            "The tool goes straight down at a predrill position: drill a hole there first, at least 5 mm wide and down to Z-8 mm."
+        );
+        assert_eq!(
+            told[0].agent_text(),
+            format!(
                 "The tool goes straight down at X{} Y{}: drill a hole there first, at least 5 mm wide and down to Z-8.",
                 hole[0], hole[1]
-            )),
-            "{notes}"
+            )
+        );
+        let [NoticePlace::Point { at }] = told[0].places.as_slice() else {
+            panic!("{:?}", told[0].places);
+        };
+        assert!(
+            (at[0] - 12.0).abs() < 1e-6
+                && (at[1] - 15.0).abs() < 1e-6
+                && (at[2] - (origin[2] - 8.0)).abs() < 1e-6,
+            "{at:?}"
         );
     }
     let cut = query(&doc, json!({"query": "cam_simulate", "setup": 1}));

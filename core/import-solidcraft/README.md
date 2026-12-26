@@ -3,7 +3,7 @@
 The `.solidcraft` import (mitcad#450): a design read by
 [`mitcad-solidcraft`](../solidcraft/README.md) and built again as MitCad
 features through the model's commands, generic over the model's `Kernel`
-(`mitcad-ffi` runs it with OCCT: `core/ffi/src/solidcraft_import.rs`).
+(`mitcad-ffi` runs it with OCCT: `core/ffi-imports/src/solidcraft_import.rs`).
 The file keeps no bodies to check against, so every feature is evaluated
 by MitCad. The crate docs (`src/lib.rs`) describe what comes in how;
 [docs/solidcraft.md](docs/solidcraft.md) holds the notes.

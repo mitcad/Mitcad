@@ -15,7 +15,11 @@
 #      of it, its edges behind its faces in HoverHiddenEdge, those in sight
 #      in the Body edge color, the look logged; 2-revealed.png shows the
 #      face's hover tint on it, with the default Hover color on the light
-#      background).
+#      background). In the view's pixels (mitcad#6972): the rear bottom
+#      edge, where Body1's right face is in front of it and the hover tint
+#      is not, is a line in HoverHiddenEdge; the front corner's edge, in
+#      sight between the front and the right face, one in Edge; and the
+#      bottom edge in sight has no HoverHiddenEdge of the lines under it.
 #   4. The pointer leaves the view: the reveal ends (3-left.png); back on
 #      Body1's top face it shows again.
 #   5. Body2's top face: Body2 revealed instead.
@@ -71,6 +75,9 @@ wait-log '^View hover reveal: F1[.]b0 shown$' 20
 wait-log '^View hover reveal look: faces #[0-9a-f]{6} with a veil at 25%, edges behind faces #4436a0, edges in sight #[0-9a-f]{6} [0-9.]+ px$' 20
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/2-revealed.png'
+expect-view-line-color 21,30,0 30,30,0 30,12,5 HoverHiddenEdge Edge
+expect-view-line-color 30,0,0 30,0,10 30,12,5 Edge HoverHiddenEdge
+expect-view-color-absent HoverHiddenEdge 30,3,2 30,18,2 30,18,-2 30,3,-2
 
 # 4. The pointer out of the view: the reveal ends; back on Body1 it shows.
 mark

@@ -15,6 +15,7 @@
 #include "RemoteTask.hpp"
 #include "VersionQueue.hpp"
 #include "mitcad_bridge/lib.h"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -131,7 +132,8 @@ void BackgroundSync::runNext() {
       // Its window's remote work checks it, and takes its newer versions
       // when its designs allow.
       it->last = QDateTime::currentDateTimeUtc();
-      qDebug().noquote() << QStringLiteral("Background sync: %1 is open: its window syncs it").arg(it->name);
+      qDebug().noquote() << QStringLiteral("Background sync: %1 is open: its window syncs it")
+                                .arg(logname::project(it->name));
       continue;
     }
     // Preferences' defaults read here; the project's own settings on the
@@ -184,7 +186,8 @@ void BackgroundSync::finished(const QString& key, const QJsonObject& answer) {
     it->minutes = answer.value(QStringLiteral("check_minutes")).toInt();
   }
   it->answer = answer;
-  qInfo().noquote() << QStringLiteral("Background sync: %1 %2").arg(it->name, background::logged(answer));
+  qInfo().noquote() << QStringLiteral("Background sync: %1 %2")
+                           .arg(logname::project(it->name), background::logged(answer));
   emit projectSynced(it->root, background::changed(answer));
 }
 

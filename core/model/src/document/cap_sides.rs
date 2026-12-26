@@ -18,16 +18,17 @@
 //! vertices included, as a fillet's `E{F2:end(…)|F2:side(…)}` or a face
 //! extrusion's `F5:end(F2:end(…))`), the annotations' picks, the stores
 //! beside the timeline ([`Follow::Renamed`]) and the bodies' face
-//! appearances and print bed faces, in the undo step of the edit. Each
-//! face keeps its place: one side's far cap is two sides' far cap of side
-//! one, and the cap on the sketch plane becomes side two's far cap, which
-//! faces the same way; the swap back restores the names.
+//! appearances, the expressions those follow, the faces' filament
+//! materials, the print bed faces and the print appearances' faces
+//! ([`super::BodyAttributes::rename_faces`]), in the undo step of the
+//! edit. Each face keeps its place: one side's far cap is two sides' far
+//! cap of side one, and the cap on the sketch plane becomes side two's far
+//! cap, which faces the same way; the swap back restores the names.
 //!
 //! Whether a feature has two sides is decided as the kernel's spec gets
 //! it: a side of length zero leaves one side, and a Revolve whose second
 //! angle ends past the profile turns one way only.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -51,8 +52,10 @@ pub(super) fn two_sided_caps(
     let zero_side = |side: &Side| matches!(side, Side::Distance { distance, .. } if zero(distance));
     match def {
         FeatureDef::Extrude(extrude) => Some(match &extrude.extent {
-            Extent::Distance { .. } | Extent::ToObject { .. } | Extent::ToNext { .. } => false,
-            Extent::ThroughAll { both_sides, .. } => *both_sides,
+            Extent::Distance { .. } | Extent::ToNext { .. } => false,
+            Extent::ThroughAll { both_sides, .. } | Extent::ToObject { both_sides, .. } => {
+                *both_sides
+            }
             Extent::Symmetric { .. } => true,
             // A side of length zero leaves the other one alone.
             Extent::TwoSides { side1, side2, .. } => !zero_side(side1) && !zero_side(side2),
@@ -89,8 +92,7 @@ impl DocState {
             if matches!(entry.def, FeatureDef::Base(_)) {
                 continue;
             }
-            if let Some(def) = edit_def(&entry.def, &mut |value| Ok(rename_value(value, &rename)))?
-            {
+            if let Some(def) = edit_def(&entry.def, &mut |value| rename_value(value, &rename))? {
                 self.features[later] = Arc::new(FeatureEntry {
                     def,
                     ..(*entry).clone()
@@ -104,37 +106,7 @@ impl DocState {
             rename_value(value, &rename)
         }));
         for attributes in self.body_attributes.values_mut() {
-            if attributes
-                .face_appearances
-                .keys()
-                .any(|face| rename(face).is_some())
-            {
-                let looks = std::mem::take(&mut attributes.face_appearances);
-                attributes.face_appearances = looks
-                    .into_iter()
-                    .map(|(face, look)| (rename(&face).unwrap_or(face), look))
-                    .collect::<BTreeMap<_, _>>();
-            }
-            // The faces' filament materials (mitcad#5758) alike.
-            if attributes
-                .face_materials
-                .keys()
-                .any(|face| rename(face).is_some())
-            {
-                let materials = std::mem::take(&mut attributes.face_materials);
-                attributes.face_materials = materials
-                    .into_iter()
-                    .map(|(face, material)| (rename(&face).unwrap_or(face), material))
-                    .collect::<BTreeMap<_, _>>();
-            }
-            if let Some(face) = attributes.print_bed_face.as_deref().and_then(rename) {
-                attributes.print_bed_face = Some(face);
-            }
-            // The faces of the print appearance (mitcad#6169).
-            if let Some(print) = attributes.print_appearance.as_mut() {
-                *print =
-                    print.renamed(|face| Some(rename(face).unwrap_or_else(|| face.to_owned())));
-            }
+            attributes.rename_faces(&rename);
         }
         Ok(())
     }

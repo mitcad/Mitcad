@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SurfaceCommands.cpp app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp
 # check-all sources: app/browser/DocumentSnapshot.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/features/reference_geometry.rs core/model/src/document/reference_links.rs
+# check-all sources: core/model/src/features/reference_geometry.rs core/model-commands/src/document/reference_links.rs
 # check-all sources: core/model-api/src/reference_links.rs tools/cli
 # check-all sources: tools/ui-scripts/reference-geometry.mitcad-ui tools/ui-scripts/reference-geometry.json
 # Reference Geometry and Reference Edges (mitcad#3444, follow-up of

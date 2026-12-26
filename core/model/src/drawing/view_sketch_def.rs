@@ -16,11 +16,16 @@
 //!   the view and its Horizontal and Vertical stay as they were drawn.
 //! - Driving dimensions keep their value as written (`10 mm`, `0.5 in`, an
 //!   expression of the design's parameters): evaluated in model units on
-//!   every solve, so a new view scale changes nothing of them.
+//!   every solve, so a new view scale changes nothing of them. They follow
+//!   renames and copies of what they name (`design_names.rs`).
 //! - Projected lines ([`SketchLink`]) are fixed reference curves linked to
 //!   an edge the view shows (its [`ViewPick`]): found again on every draw,
 //!   moved where the view sees the edge now before the solve, kept where
 //!   they were (and named broken) when it is gone.
+//! - On a model space view a link names a drafted line, arc, circle or
+//!   polyline segment instead ([`LinkSource::Drafted`], mitcad#6831), by
+//!   its handle and the block references it is seen through: found again
+//!   and followed in the same way.
 //! - Each own curve draws with its own width and pattern
 //!   ([`SketchLinePen`]); Hidden curves ([`ViewSketch::hidden`]) are not
 //!   drawn on the sheet but still bound hatches and hold constraints;
@@ -33,9 +38,12 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use mitcad_drafting::DraftedItem;
+
 use super::P2;
 use super::annotate_def::{PenPattern, PenWidth, ViewPick};
 use super::hatch_def::{HATCH_SPACING_MAX, HATCH_SPACING_MIN, HatchAngle};
+use crate::expr::Expr;
 use crate::ids::EntityUid;
 use crate::sketch::solve::{DimensionInput, Solved, solve};
 use crate::sketch::{
@@ -111,13 +119,97 @@ pub struct ViewSketch {
     pub hatches: Vec<SketchHatch>,
 }
 
-/// A curve of a drawing sketch projected from an edge its view shows: a
-/// fixed reference curve where the view sees the edge.
+/// A curve of a drawing sketch projected from what its view shows: a fixed
+/// reference curve where the view sees it. In files `{"curve", "pick"}`
+/// for an edge of the model and `{"curve", "drafted"}` for an item of the
+/// 2D drafting (mitcad#6831).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "SketchLinkForm", into = "SketchLinkForm")]
 pub struct SketchLink {
     pub curve: Ref,
-    pub pick: ViewPick,
+    pub source: LinkSource,
+}
+
+/// What a projected curve was projected from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LinkSource {
+    /// An edge of a body a design view shows.
+    Edge(Box<ViewPick>),
+    /// A drafted line, arc, circle or polyline segment a model space view
+    /// shows.
+    Drafted(DraftedItem),
+}
+
+impl SketchLink {
+    /// The edge it follows, when it follows one.
+    pub fn edge(&self) -> Option<&ViewPick> {
+        match &self.source {
+            LinkSource::Edge(pick) => Some(pick),
+            LinkSource::Drafted(_) => None,
+        }
+    }
+
+    /// [`SketchLink::edge`], to change.
+    pub fn edge_mut(&mut self) -> Option<&mut ViewPick> {
+        match &mut self.source {
+            LinkSource::Edge(pick) => Some(pick),
+            LinkSource::Drafted(_) => None,
+        }
+    }
+
+    /// The drafted item it follows, when it follows one.
+    pub fn drafted(&self) -> Option<&DraftedItem> {
+        match &self.source {
+            LinkSource::Edge(_) => None,
+            LinkSource::Drafted(item) => Some(item),
+        }
+    }
+}
+
+/// A [`SketchLink`] as files keep it.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SketchLinkForm {
+    curve: Ref,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pick: Option<Box<ViewPick>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drafted: Option<DraftedItem>,
+}
+
+impl TryFrom<SketchLinkForm> for SketchLink {
+    type Error = String;
+
+    fn try_from(form: SketchLinkForm) -> Result<Self, String> {
+        let source = match (form.pick, form.drafted) {
+            (Some(pick), None) => LinkSource::Edge(pick),
+            (None, Some(item)) => LinkSource::Drafted(item),
+            _ => {
+                return Err(
+                    "a projected curve follows either an edge of the model or a drafted item"
+                        .to_owned(),
+                );
+            }
+        };
+        Ok(Self {
+            curve: form.curve,
+            source,
+        })
+    }
+}
+
+impl From<SketchLink> for SketchLinkForm {
+    fn from(link: SketchLink) -> Self {
+        let (pick, drafted) = match link.source {
+            LinkSource::Edge(pick) => (Some(pick), None),
+            LinkSource::Drafted(item) => (None, Some(item)),
+        };
+        Self {
+            curve: link.curve,
+            pick,
+            drafted,
+        }
+    }
 }
 
 /// The width and the pattern of a drawing sketch's own curve.
@@ -254,6 +346,37 @@ impl ViewSketch {
         self.links.iter().find(|l| l.curve.uid() == curve)
     }
 
+    /// Whether a curve of it follows the 2D drafting (mitcad#6831).
+    pub fn follows_drafting(&self) -> bool {
+        self.links.iter().any(|l| l.drafted().is_some())
+    }
+
+    /// Forgets the drafted items its curves follow (mitcad#6831: pasted
+    /// into another drawing, whose drafting is another one): the curves
+    /// stay where they are as fixed reference lines.
+    pub fn leave_drafting(&mut self) {
+        self.links.retain(|l| l.drafted().is_none());
+    }
+
+    /// Moves everything in it by `by` of its view's coordinates.
+    pub fn moved_in_view(&mut self, by: P2) {
+        let by = self.from_view(by);
+        let moved = |p: &mut P2| *p = [p[0] + by[0], p[1] + by[1]];
+        for e in &mut self.entities {
+            if let EntityKind::Point { at } = &mut e.kind {
+                moved(at);
+            }
+        }
+        for d in &mut self.dimensions {
+            if let Some(at) = &mut d.text {
+                moved(at);
+            }
+        }
+        for h in &mut self.hatches {
+            moved(&mut h.at);
+        }
+    }
+
     /// The width and pattern its own curve draws with.
     pub fn pen(&self, curve: EntityUid) -> (PenWidth, PenPattern) {
         self.pens
@@ -341,6 +464,33 @@ impl ViewSketch {
         let id = ConstraintUid(self.next_constraint());
         self.dimensions.push(Dimension::new(id, kind, value));
         id
+    }
+
+    /// Whether the value of a driving dimension reads the design's
+    /// parameter `name` (mitcad#6734).
+    pub fn uses_parameter(&self, name: &str) -> bool {
+        self.a_value_reads(name, &|expr| expr.references().contains(&name))
+    }
+
+    /// Whether the value of a driving dimension looks something up in the
+    /// design's table `table`, in its column `column` when given
+    /// (mitcad#6734).
+    pub fn uses_table(&self, table: &str, column: Option<&str>) -> bool {
+        self.a_value_reads(table, &|expr| {
+            expr.table_references()
+                .into_iter()
+                .any(|(t, c)| t == table && column.is_none_or(|column| column == c))
+        })
+    }
+
+    /// Whether `reads` holds for a driving dimension's value; only values
+    /// with `name` in their text are parsed.
+    fn a_value_reads(&self, name: &str, reads: &dyn Fn(&Expr) -> bool) -> bool {
+        self.dimensions
+            .iter()
+            .filter_map(|d| d.value.as_deref())
+            .filter(|text| text.contains(name))
+            .any(|text| Expr::parse(text).is_ok_and(|expr| reads(&expr)))
     }
 
     /// Marks a curve and its points as fixed reference geometry: a
@@ -630,6 +780,46 @@ mod tests {
         assert_eq!(removed, ["p1", "p2", "c3", "k1", "h1"]);
         assert!(s.entities.is_empty() && s.constraints.is_empty());
         assert!(s.pens.is_empty() && s.hidden.is_empty() && s.hatches.is_empty());
+    }
+
+    /// A link to the drafting beside one to an edge (mitcad#6831): each in
+    /// its own form in the file, an edge's as before, and neither or both
+    /// refused.
+    #[test]
+    fn a_link_names_an_edge_or_a_drafted_item() {
+        let edge = serde_json::json!({"curve": "c3",
+            "pick": {"body": "F2.b0", "edge": "E{F2:side(c5)|F2:side(c5)}"}});
+        let read: SketchLink = serde_json::from_value(edge.clone()).unwrap();
+        assert!(read.edge().is_some_and(|p| p.edge.is_some()) && read.drafted().is_none());
+        assert_eq!(serde_json::to_value(&read).unwrap(), edge);
+        let drafted = serde_json::json!({"curve": "c3", "drafted": {"entity": "2F", "segment": 1,
+            "references": [{"reference": "31"}, {"reference": "3A", "column": 2}]}});
+        let read: SketchLink = serde_json::from_value(drafted.clone()).unwrap();
+        let item = read.drafted().unwrap();
+        assert_eq!((item.entity.0, item.segment), (0x2F, Some(1)));
+        assert_eq!((item.references[1].column, item.references[1].row), (2, 0));
+        assert_eq!(serde_json::to_value(&read).unwrap(), drafted);
+        for wrong in [
+            serde_json::json!({"curve": "c3"}),
+            serde_json::json!({"curve": "c3", "pick": edge["pick"], "drafted": drafted["drafted"]}),
+        ] {
+            let error = serde_json::from_value::<SketchLink>(wrong).unwrap_err();
+            assert!(error.to_string().contains("either an edge"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_sketch_moves_as_a_whole_in_its_turned_view() {
+        let mut s = line_sketch();
+        s.turn = 90.0;
+        let before = s.to_view([7.0, 1.0]);
+        s.moved_in_view([3.0, 4.0]);
+        let Some(EntityKind::Point { at }) = s.entity(EntityUid(2)).map(|e| e.kind.clone()) else {
+            panic!("the line's end is gone");
+        };
+        let after = s.to_view(at);
+        assert!((after[0] - before[0] - 3.0).abs() < 1e-9, "{after:?}");
+        assert!((after[1] - before[1] - 4.0).abs() < 1e-9, "{after:?}");
     }
 
     #[test]

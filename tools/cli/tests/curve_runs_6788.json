@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A crossing in several separate runs kept as an Intersection Curve, with the geometry kernel (mitcad#6788, GitHub mitcad/Mitcad#1950). The report's own steps first: Extrude1 (F2), a tube of radius 20 about Z as a surface, z -60 to 60, and Extrude2 (F4), a tube of radius 8 about X, x -60 to 60; IntersectionCurve1 (F5) of the two: two closed loops, y^2 + z^2 = 64 on x = +-sqrt(400 - y^2), which failed before."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.circle", "sketch": "F3", "mode": "center", "center": [0, 0], "radius": 8},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F3", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]}, "second": {"geometry": [{"body": "F4.b0"}]}}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"expect": {"query": {"query": "feature_curves"}, "some": {"uid": "F5", "name": "IntersectionCurve1"}}},
+
+  {"comment": "Trim1 (F6) of the big tube by the curve uses both loops: the tube without the two patches inside them, 2 pi 20 120 - 2 A, A = 205.3467600541615 (the integral of 2 z 20 / sqrt(400 - y^2) over y from -8 to 8)."},
+  {"cmd": "add_feature", "def": {"type": "trim_surface", "body": "F2.b0", "tool": {"feature": "F5"}, "keep": [[0, 20, 0]]}},
+  {"expect": {"feature": "Trim1", "status": "ok", "body": "F2.b0", "area": 14668.951217122683, "tolerance": 1e-5}},
+
+  {"comment": "Pipe1 (F7), 1 mm along the curve: two loops are no path, refused in words. (With a keep point: cli.curve_runs_pipe_6788 and cli.curve_runs_pipe_seam_6788.)"},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"feature": "F5"}, "size": 1, "operation": "new_body"}},
+  {"expect": {"feature": "Pipe1", "status": "error", "error_contains": "is in 2 separate runs"}},
+
+  {"comment": "A keep point beside each loop in turn: the trim opens that one only."},
+  {"cmd": "edit_feature", "uid": "F5", "def": {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]}, "second": {"geometry": [{"body": "F4.b0"}]}, "keep": [15, 2, 6]}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"expect": {"feature": "Trim1", "status": "ok", "explain": [{"query": "feature", "uid": "F6"}]}},
+  {"expect": {"body": "F2.b0", "area": 14874.297977176845, "tolerance": 1e-5}},
+  {"cmd": "edit_feature", "uid": "F5", "def": {"type": "intersection_curve", "first": {"geometry": [{"body": "F2.b0"}]}, "second": {"geometry": [{"body": "F4.b0"}]}, "keep": [-15, 2, 6]}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"expect": {"feature": "Trim1", "status": "ok", "explain": [{"query": "feature", "uid": "F6"}]}},
+  {"expect": {"body": "F2.b0", "area": 14874.297977176845, "tolerance": 1e-5}}
+]

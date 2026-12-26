@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam core/model/src/cam core/model-api/src/cam.rs core/cam tools/cli
+# check-all sources: app/cam core/model/src/cam core/model-cam/src/cam core/model-api/src/cam.rs core/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-machine-controllers.mitcad-ui tools/ui-scripts/cam-machine-controllers.json
 # The Controller list of Machines and Tools... > Edit Machine (mitcad#2119)
 # on Windows, the shared input script

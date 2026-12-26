@@ -3,14 +3,16 @@
 //! the command `discard_history`, run by `Document::discard_history`, and
 //! the query of the same name, by `Document::discard_history_plan`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::components::ComponentsCrateOps;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{DiscardHistoryOptions, DiscardHistoryPlan, Document};
+use mitcad_model_commands::{DiscardHistoryOptions, DiscardHistoryPlan};
 
 named_enum! {
     #[derive(Debug, Deserialize)]

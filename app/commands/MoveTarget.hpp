@@ -51,9 +51,22 @@ MoveTarget moveTargetOf(const QStringList& paths, const QString& home, const QJs
 // The occurrence path whose placement (`world`) is the frame of a move in
 // `component`: the parent occurrence of the first of `paths` placed in
 // `component` (the occurrence on the picked path, so that a component
-// placed twice is drawn where it was picked), else the component's first
-// occurrence in the tree; empty for the root or when the tree has none.
-QString frameOccurrenceOf(const QStringList& paths, const QString& component, const QJsonArray& tree);
+// placed twice is drawn where it was picked), else `context`, the
+// occurrence the move's definition says it is seen at (mitcad#6481), while
+// that places the component, else the component's first occurrence in the
+// tree, shown or hidden: the one the model takes the move's other points
+// through, so that the panel and the model agree; empty for the root or
+// when the tree has none.
+QString frameOccurrenceOf(const QStringList& paths, const QString& component, const QJsonArray& tree,
+                          const QString& context = QString());
+
+// The `context` of a new move of bodies or faces of `component` picked at
+// `paths` (mitcad#6494): the first path that places the component, so that
+// the move is seen, turned and measured at the copy it was picked at; with
+// no such path where the component is seen (contextPathToWrite). Empty for
+// the component's first occurrence, which the model takes for a definition
+// without a context, and for the root.
+QString pickedContextOf(const QStringList& paths, const QString& component, const QJsonArray& tree);
 
 // --- The paths a move's definition records (mitcad#2307)
 

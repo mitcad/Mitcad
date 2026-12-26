@@ -12,8 +12,7 @@
 use mitcad_model_tests_support as _;
 
 mod sketch_text_473_tests;
-// An SVG drawing with a DOCTYPE, and the limits on its entities
-// (mitcad#1721).
+// An SVG drawing with a DOCTYPE, and a file that is not XML (mitcad#1721).
 mod sketch_svg_doctype_1721_tests;
 // Sketches on cylindrical and conical faces: developed coordinates, profiles
 // raised and sunk, Split Face, lengths on the face (mitcad#1768).
@@ -49,3 +48,6 @@ mod svg_place_5773_tests;
 mod text_profiles_apart_6080_tests;
 // Text in the bundled single-line font: letters of lines, for engraving.
 mod single_line_font_tests;
+// An SVG drawing whose `use` elements refer to a group they are in, and
+// the limit on what uses repeat (mitcad#6472).
+mod sketch_svg_use_6472_tests;

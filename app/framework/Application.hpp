@@ -25,7 +25,9 @@ namespace mitcad {
 // before (app/COMMANDS.md, "Background computation"). Not on macOS, where
 // Qt is built without exception support and a throw inside its event
 // delivery terminates before it reaches notify() (mitcad#1382): there the
-// read itself must catch ModelBusy.
+// read itself must catch ModelBusy, or the step a timer starts runs through
+// dropWhenModelBusy (ModelBusyDrop.hpp), as every step of an open does
+// (OpenSteps.hpp, mitcad#6763).
 //
 // A model error (rust::Error: a query of an item no longer there, a
 // command the model refuses) is caught where it is asked for (mitcad#4158):
@@ -44,6 +46,12 @@ public:
   Application(int& argc, char** argv);
 
   bool notify(QObject* receiver, QEvent* event) override;
+
+  // Whether a quit of the whole application (Qt's QEvent::Quit) is being
+  // delivered: Qt closes every window in it, also those that a person did
+  // not close (mitcad#6701: the Parameters window left open stays noted as
+  // open).
+  static bool quitting();
 
   // Keep the existing wheel handling of a control or panel and its inputs.
   static void keepFieldWheelHandling(QWidget& widget);

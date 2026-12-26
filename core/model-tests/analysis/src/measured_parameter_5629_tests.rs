@@ -9,7 +9,7 @@
 //! that do not give the value are refused. The real kernel's bracket with
 //! two bends and a hole is `tools/cli/tests/measured_parameter_boundary.json`;
 //! the rules the boundary is worked out by are
-//! `core/model/src/features/measured_parameter/boundary_tests.rs`.
+//! `core/model-leaves/src/features/measured_parameter/boundary_tests.rs`.
 
 use serde_json::{Value, json};
 

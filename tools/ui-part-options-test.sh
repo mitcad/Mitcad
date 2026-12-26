@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/library app/files app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp
 # check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
+# check-all sources: app/commands/MountCommands.cpp
 # Options of configurable library parts in the part pickers (mitcad#810;
 # docs/configurations.md, "Part pickers and BUILD") through the real UI,
 # on synthetic parts mitcad-cli makes in a local git library (no network):
-#   1. Insert from Library, an open table: a shelf board with the options
+# The options are on Place Component's card, where Insert from Library's
+# Insert leads (mitcad#6923); its window has none.
+#   1. An open table: a shelf board with the options
 #      Color (Black, White, Red) and Length (300 mm … 2000 mm, step 10 mm),
 #      the rule "Black is short" (Length at most 1000 mm when Color is
 #      Black) and the row Standard (White, 1200 mm). Black chosen: the rule
@@ -115,34 +118,47 @@ ui_library_fetched '^Library Sources$'
 ui_step "close (Alt+C)"                    ui_key alt+c
 ui_focus_main
 
-echo "--- 1. Insert from Library: an open table's options, filtered by the rule"
+# open_card component: Insert, then Place Component's card with the options
+# (mitcad#6923: Insert from Library has none), its fields' places logged.
+open_card() {
+  ui_mark
+  ui_step "Insert (Alt+I)"                 ui_key alt+i
+  ui_focus_main
+  ui_expect_new "Command Place Component started" "Place Component opens"
+  ui_expect_new "Placing options of $1: " "with the component's options"
+}
+
+echo "--- 1. Insert from Library, Place Component: an open table's options, filtered by the rule"
 ui_mark
 ui_step "Insert from Library"              ui_command "Insert from Library"
 ui_focus_dialog '^Insert from Library$'
 ui_step "search Shelf board"               xdotool type --delay 40 "Shelf board"
 ui_expect_new "Library search 'Shelf board': 1 components" "the search finds it"
 ui_expect_new "Library browser selected test-options/shelf-board: version v1.0.0 (" "the board selected"
-ui_expect_new "Library browser options of test-options/shelf-board: Color = White, Length = 1200" \
+grep -qE "^Library (browser )?option" "$UI_LOG" && ui_fail "Insert from Library shows options (mitcad#6923)"
+open_card test-options/shelf-board
+ui_expect_new "Placing options of test-options/shelf-board: Color = White, Length = 1200" \
   "the options start with the default row's values"
 ui_expect_new "(row Standard)" "the combination is the row Standard"
-ui_expect_new "Library option Color allowed Black, White, Red" "Color lists its values"
-ui_expect_new "Library option Length allowed 300 mm … 2000 mm, step 10 mm" "Length within its range"
+ui_expect_new "Placing options Color at " "the options' places logged"
+ui_expect_new "Placing options option Color allowed Black, White, Red" "Color lists its values"
+ui_expect_new "Placing options option Length allowed 300 mm … 2000 mm, step 10 mm" "Length within its range"
 ui_mark
-ui_step "Color Black (Alt+V, Tab, B)"      eval 'ui_key alt+v; ui_sync; ui_key Tab; ui_sync; xdotool type --delay 80 "B"'
-ui_expect_new "Library option Color chosen: Black" "Black chosen"
-ui_expect_new "Library option moves: Length 1200" "the rule moves Length"
+ui_step "Color Black"                      ui_choose_text "Placing options Color" "B"
+ui_expect_new "Placing options option Color chosen: Black" "Black chosen"
+ui_expect_new "Placing options option moves: Length 1200" "the rule moves Length"
 ui_expect_new ": Black is short" "the move names the rule"
-ui_expect_new "Library option Length allowed 300 mm … 1000 mm, step 10 mm (Black is short)" \
+ui_expect_new "Placing options option Length allowed 300 mm … 1000 mm, step 10 mm (Black is short)" \
   "the rule narrows Length's range"
-ui_expect_new "Library options: Color = Black, Length = 1000" "Length at the rule's maximum"
+ui_expect_new "Placing options options: Color = Black, Length = 1000" "Length at the rule's maximum"
 ui_mark
-ui_step "Length 800 (Tab, type, Tab)"      eval 'ui_key Tab; ui_sync; ui_key ctrl+a; xdotool type --delay 60 "800"; ui_key Tab'
-ui_expect_new "Library option Length chosen: 800 mm" "800 mm chosen"
-ui_expect_new "Library options: Color = Black, Length = 800" "Black and 800 mm"
+ui_step "Length 800 (click, type, Tab)"    eval 'ui_click_logged "Placing options Length"; ui_sync;
+  ui_key ctrl+a; xdotool type --delay 60 "800"; ui_key Tab'
+ui_expect_new "Placing options option Length chosen: 800 mm" "800 mm chosen"
+ui_expect_new "Placing options options: Color = Black, Length = 800" "Black and 800 mm"
 ui_expect_new "(no row)" "a combination without a row"
 ui_mark
-ui_step "Insert (Alt+I)"                   ui_key alt+i
-ui_focus_main
+ui_step "Place (click)"                    ui_click_logged "Panel Place Component OK"
 ui_expect_new "Inserted component " "the board inserted"
 ui_expect_new "with options Color = 'Black', Length = 800 mm (no row)" "with the options chosen"
 NAME=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/.*Inserted component \(.*\) (linked) from test-options .*/\1/p' |
@@ -191,18 +207,19 @@ ui_step "Insert from Library"              ui_command "Insert from Library"
 ui_focus_dialog '^Insert from Library$'
 ui_step "search Spacer"                    xdotool type --delay 40 "Spacer"
 ui_expect_new "Library browser selected test-options/spacer: version v1.0.0 (" "the spacer selected"
-ui_expect_new ", size Short, licence CC0-1.0" "its default row"
-if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Library browser options of test-options/spacer"; then
+open_card test-options/spacer
+ui_expect_new "Placing options of test-options/spacer: Short" "its default row"
+ui_expect_new "Placing options Size at " "its Size's place logged"
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Placing options options: "; then
   ui_fail "a closed table was offered options"
 fi
 echo "ok   a closed table has no option choosers"
 ui_mark
-ui_step "Size L (Alt+V, Tab, L)"           eval 'ui_key alt+v; ui_sync; ui_key Tab; ui_sync; xdotool type --delay 80 "L"'
-ui_expect_new "Library size Long" "the row Long chosen by its Size"
-ui_step "Insert (Alt+I)"                   ui_key alt+i
-ui_focus_main
+ui_step "Size L"                           ui_choose_text "Placing options Size" "L"
+ui_expect_new "Placing options size Long" "the row Long chosen by its Size"
+ui_step "Place (click)"                    ui_click_logged "Panel Place Component OK"
 ui_expect_new "Inserted component " "the spacer inserted"
-tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "with options" && ui_fail "a closed table's part was inserted with options"
+ui_expect_new "with options none (row Long)" "by its row, with no options of its own"
 expect_volume_new "New body [^(]* ([^)]*): volume \([0-9.]*\) mm3" 12000 "the spacer Long, 20 x 20 x 30"
 
 ui_finish "UI part options test"

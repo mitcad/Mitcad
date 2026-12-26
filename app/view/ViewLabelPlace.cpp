@@ -11,10 +11,15 @@
 
 #include <QBrush>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPalette>
 #include <QPen>
 
 namespace mitcad {
 namespace {
+
+constexpr qreal kMarkEdge = 1.0; // the width of a mark's edge
+constexpr qreal kMarkRing = 2.0; // and of its ring
 
 // A label's sides, the best first.
 constexpr std::size_t kSides = 6;
@@ -54,11 +59,30 @@ QString labelSideName(LabelSide side) {
   return QStringLiteral("right");
 }
 
+void drawViewMark(QPainter& painter, const QPointF& middle, ViewMark mark, const QColor& color, const QColor& edge,
+                  qreal radius) {
+  if (mark == ViewMark::None) {
+    return;
+  }
+  if (mark == ViewMark::Dot) {
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(edge);
+    painter.drawEllipse(middle, radius + kMarkEdge, radius + kMarkEdge);
+    painter.setBrush(color);
+    painter.drawEllipse(middle, radius, radius);
+    return;
+  }
+  const qreal line = radius - kMarkRing / 2.0; // the radius of the ring's middle line
+  painter.setBrush(Qt::NoBrush);
+  painter.setPen(QPen(edge, kMarkRing + 2.0 * kMarkEdge));
+  painter.drawEllipse(middle, line, line);
+  painter.setPen(QPen(color, kMarkRing));
+  painter.drawEllipse(middle, line, line);
+}
+
 QImage viewMarkImage(ViewMark mark, const QColor& color, const QColor& edge, qreal radius, qreal ratio) {
-  constexpr qreal kEdge = 1.0; // the edge's width
-  constexpr qreal kRing = 2.0; // the ring's
   // An even side: the point lies between two pixels.
-  const qreal side = 2.0 * std::ceil(radius + kEdge + 0.5);
+  const qreal side = 2.0 * std::ceil(radius + kMarkEdge + 0.5);
   const int pixels = std::max(1, static_cast<int>(std::ceil(side * ratio)));
   QImage image(pixels, pixels, QImage::Format_ARGB32_Premultiplied);
   image.setDevicePixelRatio(ratio);
@@ -68,23 +92,20 @@ QImage viewMarkImage(ViewMark mark, const QColor& color, const QColor& edge, qre
   }
   QPainter painter(&image);
   painter.setRenderHint(QPainter::Antialiasing);
-  const QPointF middle(side / 2.0, side / 2.0);
-  if (mark == ViewMark::Dot) {
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(edge);
-    painter.drawEllipse(middle, radius + kEdge, radius + kEdge);
-    painter.setBrush(color);
-    painter.drawEllipse(middle, radius, radius);
-  } else {
-    const qreal line = radius - kRing / 2.0; // the radius of the ring's middle line
-    painter.setBrush(Qt::NoBrush);
-    painter.setPen(QPen(edge, kRing + 2.0 * kEdge));
-    painter.drawEllipse(middle, line, line);
-    painter.setPen(QPen(color, kRing));
-    painter.drawEllipse(middle, line, line);
-  }
+  drawViewMark(painter, QPointF(side / 2.0, side / 2.0), mark, color, edge, radius);
   painter.end();
   return image;
+}
+
+void drawViewCard(QPainter& painter, const QRectF& rect, const QPalette& palette) {
+  QColor background = palette.color(QPalette::Window);
+  background.setAlpha(235);
+  QPainterPath path;
+  path.addRoundedRect(rect, 6.0, 6.0);
+  painter.fillPath(path, background);
+  painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
+  painter.setBrush(Qt::NoBrush); // only its border: not the marker's dot's colour
+  painter.drawPath(path);
 }
 
 QRectF labelBox(const QPointF& at, const QSizeF& size, LabelSide side) {

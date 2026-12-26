@@ -41,7 +41,7 @@ class ManipulatorOverlay : public QWidget {
 public:
   struct Handle {
     QString key;   // the value input it drags
-    QString label; // for the log
+    QString label; // for the log; a marker's is drawn beside it
     Manipulator manipulator;
     double value = 0.0; // mm or radians
     // The value as the box shows it ("12.5 mm", Manipulator::valueBox).
@@ -71,6 +71,9 @@ public:
     // (editorPlace; mitcad#4638). Not while the value editor of its input
     // is open (setEditorKey): that one box follows the drag instead.
     bool dragBox = false;
+    // A preview's marker: its name in the log (PreviewMarker::logged,
+    // mitcad#6920); `label` when empty.
+    QString logged = QString();
   };
 
   ManipulatorOverlay(OcctViewer& viewer, const QString& command);

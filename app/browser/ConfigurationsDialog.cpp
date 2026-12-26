@@ -49,6 +49,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
@@ -59,6 +60,7 @@
 #include "../platform/NativeDialogs.hpp"
 #include "ConfigurationBindingsPage.hpp"
 #include "DocumentHost.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -1049,7 +1051,7 @@ private:
       m_summary->setText(tr("%1: %2").arg(m_file, problem));
       m_problem->hide();
       m_import->setEnabled(false);
-      qDebug().noquote() << QStringLiteral("Rows import preview of %1 refused: %2").arg(m_file, problem);
+      qDebug().noquote() << QStringLiteral("Rows import preview of %1 refused: %2").arg(logname::file(m_file), problem);
       return;
     }
     const QString summary = answer.value(QStringLiteral("summary")).toString();
@@ -1059,7 +1061,7 @@ private:
                   "allowed.");
     }
     m_summary->setText(tr("%1: %2.%3").arg(m_file, summary, closes));
-    qDebug().noquote() << QStringLiteral("Rows import preview of %1: %2").arg(m_file, summary);
+    qDebug().noquote() << QStringLiteral("Rows import preview of %1: %2").arg(logname::file(m_file), summary);
 
     QStringList created;
     for (const QJsonValue& name : answer.value(QStringLiteral("created")).toArray()) {
@@ -2538,7 +2540,8 @@ void ConfigurationsDialog::importRows() {
   if (!input.open(QIODevice::ReadOnly)) {
     const QString problem = tr("Could not read %1: %2").arg(QDir::toNativeSeparators(path), input.errorString());
     showMessage(problem, true);
-    qDebug().noquote() << QStringLiteral("Import of configuration rows from %1 refused: %2").arg(file, problem);
+    qDebug().noquote() << QStringLiteral("Import of configuration rows from %1 refused: %2")
+                              .arg(logname::file(file), problem);
     return;
   }
   const QString csv = QString::fromUtf8(input.readAll());
@@ -2546,7 +2549,7 @@ void ConfigurationsDialog::importRows() {
   RowsImportDialog dialog(m_host, csv, file, this);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
-    qDebug().noquote() << QStringLiteral("Import of configuration rows from %1 cancelled").arg(file);
+    qDebug().noquote() << QStringLiteral("Import of configuration rows from %1 cancelled").arg(logname::file(file));
     refresh();
     return;
   }
@@ -2558,12 +2561,13 @@ void ConfigurationsDialog::importRows() {
     const QString text = moves.isEmpty() ? imported : QStringLiteral("%1 %2").arg(imported, moves);
     showMessage(text, false);
     m_host.showStatus(text, NoticeLevel::Information);
-    qDebug().noquote() << QStringLiteral("Configurations imported rows from %1: %2").arg(file, summary);
+    qDebug().noquote() << QStringLiteral("Configurations imported rows from %1: %2").arg(logname::file(file), summary);
     if (!moves.isEmpty()) {
       qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(moves);
     }
   } else if (!m_reason.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Import of configuration rows from %1 refused: %2").arg(file, m_reason);
+    qDebug().noquote() << QStringLiteral("Import of configuration rows from %1 refused: %2")
+                              .arg(logname::file(file), m_reason);
   }
   refresh();
 }
@@ -2606,6 +2610,9 @@ void ConfigurationsDialog::exportRows() {
 // The log, for UI tests
 
 void ConfigurationsDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

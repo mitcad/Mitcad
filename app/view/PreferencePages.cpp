@@ -75,7 +75,7 @@ const std::vector<PreferencePage>& allPreferencePages() {
       {"graphics", QT_TRANSLATE_NOOP("View", "Graphics"), "look", "render-method", "cpu", "display",
        QT_TRANSLATE_NOOP("View", "This computer's graphics: the render device and the smoothing of edges"),
        "display render device gpu cuda worker optix anti-aliasing antialiasing smoothing graphics card computer "
-       "simulation simulate solver"},
+       "simulation simulate solver glyphs supports loads arrows lines shaded"},
       // Work
       {"general", QT_TRANSLATE_NOOP("View", "General"), "work", "settings", "gearshape", "",
        QT_TRANSLATE_NOOP("View", "The language, what MitCad does when it starts, and how designs open"),
@@ -84,7 +84,8 @@ const std::vector<PreferencePage>& allPreferencePages() {
        QT_TRANSLATE_NOOP("View", "Units, import tolerance, the distance new features start with, and picking"),
        "general display units inch new design preset tolerance import temperature fahrenheit celsius decimal "
        "decimals places precision resolution default distance activate component ask picked face click adds "
-       "selection pick priority active hold ctrl hide preview ground grounded first"},
+       "selection pick priority active hold ctrl hide preview ground grounded first "
+       "default_material material steel pla filament"},
       {"sketch", QT_TRANSLATE_NOOP("View", "Sketch"), "work", "sketch", "pencil.and.ruler", "pencil",
        QT_TRANSLATE_NOOP("View", "How sketches open and finish, draw, dimension and look"),
        "sketch dimension first scale proportion drawn size click select selection add ctrl multiple "
@@ -280,6 +281,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"newDesignSave", "files", "Saving"},
       {"newDesignPreset", "design", "New designs"},
       {"groundFirstComponent", "design", "New designs"},
+      {"newDesignMaterial", "design", "New designs"}, // mitcad#6570
       {"preferencesStartAction", "general", "Start and quit"},
       {"preferencesExtrudeStart", "extrude", "Extrude"},
       {"preferencesQuickSnapshotFormat", "files", "Snapshots"},
@@ -298,6 +300,8 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"nativeMacInterfaceNote", "appearance", "Layout"},
       // The GPU for simulation (mitcad#3282).
       {"simulationGpu", "graphics", "Simulation"},
+      // How a study's supports and loads are drawn (mitcad#6728).
+      {"simulationGlyphs", "graphics", "Simulation"},
       // The form "sketch".
       {"scaleToFirstDimension", "sketch", "Dimensions and values"},
       {"clickAddsToSelection", "sketch", "Selection"},
@@ -429,6 +433,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"planeColor", "view3d", "Origin and planes"},
       {"screenCalibration", "view3d", "Screen"},
       {"preferencesLightSources", "view3d", "Light sources"},
+      {"timelineDragOut", "browser", "Timeline"}, // mitcad#6989
   };
   return places;
 }

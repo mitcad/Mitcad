@@ -109,6 +109,9 @@ public:
   // The listener did not start (or was not asked to), and why.
   void setUnavailable(const QString& reason);
   void setAgents(const QList<ConnectedAgent>& agents);
+  // The clients the listener let go while idle that have not come back
+  // (mitcad#6605): they connect again by themselves.
+  void setReleased(const QStringList& names) { m_released = names; }
   // The chat panel's agent while it works on a message (mitcad#947): "Claude
   // Code working" instead of the connections; empty when it does not.
   void setChatWorking(const QString& agentName);
@@ -117,6 +120,7 @@ public:
   const QList<ConnectedAgent>& agents() const { return m_agents; }
   // Clients initialized in this run, also while the setup dialog was closed.
   const QStringList& previousClients() const { return m_previousClients; }
+  const QStringList& releasedClients() const { return m_released; }
   // The rows of Incoming connections, in the menu's order (mitcad#1299).
   QList<IncomingRow> incomingRows() const;
   // A row unchecked (blocked: its clients end and are refused) or checked
@@ -171,6 +175,7 @@ private:
   QString m_reason;
   QList<ConnectedAgent> m_agents;
   QStringList m_previousClients;
+  QStringList m_released;
   QString m_chatWorking;
   QMenu* m_menu = nullptr;
   QString m_logged;

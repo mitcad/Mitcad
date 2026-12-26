@@ -23,6 +23,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../flex/FlexEdit.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
@@ -636,6 +637,9 @@ flex::RopeView GravityController::ropeView() const {
 }
 
 void GravityController::logHandles() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!m_hanging || !m_viewer.isVisible()) {
     return;
   }
@@ -660,6 +664,9 @@ void GravityController::logHandles() {
 }
 
 void GravityController::logMarker() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const Scene shown = scene();
   QString logged;
   if (shown.marker) {

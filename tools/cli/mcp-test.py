@@ -187,6 +187,58 @@ def print_project(path):
     return settings
 
 
+def nozzle_project(path, plates):
+    """A synthetic Bambu Studio project of five PLA filaments of one preset
+    in five colours on a printer of two nozzles, its own mode automatic, with
+    `plates` assigned by hand: (name, nozzles, volume types) of each."""
+    settings = {
+        "printer_settings_id": "Fixture duo", "printer_model": "Fixture duo",
+        "printable_area": ["0x0", "256x0", "256x256", "0x256"],
+        "printable_height": "250", "nozzle_diameter": ["0.4", "0.4"],
+        "extruder_type": ["Direct Drive", "Direct Drive"],
+        "print_settings_id": "Fixture process", "layer_height": "0.2",
+        "filament_settings_id": ["Fixture PLA"] * 5, "filament_type": ["PLA"] * 5,
+        "filament_colour": ["#FFFFFF", "#101010", "#C02020", "#2060C0", "#20A040"],
+        "nozzle_temperature": ["220"] * 5, "filament_density": ["1.24"] * 5,
+        "filament_map_mode": "Auto For Flush", "filament_map": ["1", "2", "2", "1", "2"]}
+    blocks = "".join(
+        f'<plate><metadata key="plater_id" value="{number}"/>'
+        f'<metadata key="plater_name" value="{name}"/>'
+        '<metadata key="filament_map_mode" value="Manual"/>'
+        f'<metadata key="filament_maps" value="{nozzles}"/>'
+        f'<metadata key="filament_volume_maps" value="{volumes}"/></plate>'
+        for number, (name, nozzles, volumes) in enumerate(plates, 1))
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as package:
+        package.writestr("[Content_Types].xml", '<?xml version="1.0"?>'
+                         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                         '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+                         '</Types>')
+        package.writestr("3D/3dmodel.model", '<?xml version="1.0"?>'
+                         '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+                         '<metadata name="Application">BambuStudio-02.09.02.65</metadata>'
+                         '<resources/><build/></model>')
+        package.writestr("Metadata/project_settings.config", json.dumps(settings))
+        package.writestr("Metadata/model_settings.config",
+                         f'<?xml version="1.0" encoding="UTF-8"?><config>{blocks}</config>')
+
+
+def written_nozzles(path):
+    """What a written project says: its own mode, each plate's keys and the
+    objects it names, and the objects the file builds."""
+    with zipfile.ZipFile(path) as package:
+        project = json.loads(package.read("Metadata/project_settings.config"))
+        root = ElementTree.fromstring(package.read("Metadata/model_settings.config"))
+        model = ElementTree.fromstring(package.read("3D/3dmodel.model"))
+    plates = []
+    for plate in root.findall("plate"):
+        keys = {m.get("key"): m.get("value") for m in plate.findall("metadata")}
+        keys["objects"] = {m.get("value") for i in plate.findall("model_instance")
+                           for m in i.findall("metadata") if m.get("key") == "object_id"}
+        plates.append(keys)
+    built = {i.get("objectid") for i in model.iter() if i.tag.rsplit("}", 1)[-1] == "item"}
+    return project.get("filament_map_mode"), plates, built
+
+
 def slicer_fixture(root):
     """Only test-owned user presets and their two-level system inheritance."""
     files = {
@@ -438,14 +490,30 @@ class FakeWindow:
     for an assistant disconnected there (mitcad#1289). While full is set,
     it refuses each authentication as the listener does with all its client
     slots taken (mitcad#5208).
+
+    With idle_release its record and its answers are those of a listener
+    that lets idle bridges go (mitcad#6605): it knows a probe and a bridge's
+    id, let_go() lets the connected bridge go, and with let_go_at_call the
+    next tool call crosses the release: it is not run, as the listener reads
+    nothing after it. While crowded is set, its slots are all taken and an
+    idle client would give way.
     """
 
-    def __init__(self, discovery, instance, refuse=None, full=False):
+    def __init__(self, discovery, instance, refuse=None, full=False, idle_release=False):
         self.instance = instance
         self.token = instance[0] * 64
         self.refuse = refuse
         self.full = full
         self.refused_full = 0
+        self.idle_release = idle_release
+        self.crowded = False
+        self.let_go_at_call = False
+        self.accepted = 0
+        self.probes = 0
+        self.bridges = []
+        self.crossed = []
+        self.bridge_closed = threading.Event()
+        self.live = None
         self.messages = []
         self.errors = []
         self.connections = []
@@ -458,7 +526,8 @@ class FakeWindow:
         self.record = discovery / (instance + ".json")
         self.record.write_text(json.dumps({"protocol": 1, "host": "127.0.0.1",
                                            "port": self.listener.getsockname()[1], "pid": os.getpid(),
-                                           "instance": instance, "token": self.token}), encoding="utf-8")
+                                           "instance": instance, "token": self.token,
+                                           **({"idle_release": True} if idle_release else {})}), encoding="utf-8")
         make_private(self.record, False)
         self.thread = threading.Thread(target=self.serve, daemon=True)
         self.thread.start()
@@ -468,6 +537,19 @@ class FakeWindow:
 
     def __exit__(self, *_):
         self.close()
+
+    def let_go(self, connection=None):
+        """The connected bridge is let go, as LiveServer's release() does;
+        the bridge closes the connection."""
+        self.bridge_closed.clear()
+        (connection or self.live).sendall(json.dumps({
+            "jsonrpc": "2.0", "method": "notifications/mitcad/released",
+            "params": {"input_tools": True, "cloud_tools": False}}).encode("utf-8") + b"\n")
+
+    def calls(self):
+        """The tool calls the window ran."""
+        with self.lock:
+            return [message for message in self.messages if message.get("method") == "tools/call"]
 
     def close(self):
         """The window closes: its record, its listener and its connections go."""
@@ -495,13 +577,23 @@ class FakeWindow:
                 return
             with self.lock:
                 self.connections.append(connection)
+                self.accepted += 1
             threading.Thread(target=self.talk, args=(connection,), daemon=True).start()
 
     def talk(self, connection):
         try:
             connection.settimeout(None)
             source = connection.makefile("rb")
-            if json.loads(source.readline()) != {"mitcadAuth": self.token}:
+            line = json.loads(source.readline())
+            if self.idle_release and line == {"mitcadAuth": self.token, "mitcadProbe": True}:
+                with self.lock:
+                    self.probes += 1
+                connection.sendall(json.dumps({"authenticated": True, "full": self.full or self.crowded,
+                                               "room": not self.full}).encode("utf-8") + b"\n")
+                connection.shutdown(socket.SHUT_RDWR)
+                return
+            bridge = line.pop("mitcadBridge", None)
+            if line != {"mitcadAuth": self.token} or (bridge is not None) != self.idle_release:
                 raise AssertionError("Unexpected authentication frame")
             if self.full:
                 with self.lock:
@@ -510,8 +602,17 @@ class FakeWindow:
                 connection.shutdown(socket.SHUT_RDWR)
                 return
             connection.sendall(b'{"authenticated":true}\n')
+            with self.lock:
+                self.live = connection
+                self.bridges.append(bridge)
             for line in source:
                 message = json.loads(line)
+                if self.let_go_at_call and message.get("method") == "tools/call":
+                    self.let_go_at_call = False
+                    self.crossed.append(message)
+                    self.let_go(connection)
+                    source.read()
+                    break
                 with self.lock:
                     self.messages.append(message)
                 if "id" not in message:
@@ -540,8 +641,9 @@ class FakeWindow:
                     result = {}
                 connection.sendall(json.dumps({"jsonrpc": "2.0", "id": message["id"],
                                                "result": result}).encode("utf-8") + b"\n")
+            self.bridge_closed.set()
         except OSError:
-            pass  # the bridge or the test closed the connection
+            self.bridge_closed.set()  # the bridge or the test closed the connection
         except (AssertionError, ValueError) as error:
             self.errors.append(error)
 
@@ -797,10 +899,11 @@ class McpTest(unittest.TestCase):
         # mitcad#5208: a window whose 8 client slots are all taken refuses
         # the probe "too many clients". It runs: the listing shows it as
         # full, a bridge without --instance answers the calls with the
-        # words "too many assistants", never "MitCad is not running", and
-        # keeps looking until a place is free.
+        # words "8 assistants are working", never "MitCad is not running",
+        # and each call asks for a place again, also one right after a refusal
+        # (mitcad#6913); between the calls the bridge does not (mitcad#6605).
         discovery, env = self.private_discovery()
-        too_many = "MitCad has too many assistants connected (8 at most)"
+        too_many = "8 assistants are working in MitCad"
         with FakeWindow(discovery, "a" * 32, full=True) as window:
             listed = subprocess.run([CLI, "mcp", "--list-instances"], env=env,
                                     capture_output=True, timeout=TIMEOUT)
@@ -811,33 +914,36 @@ class McpTest(unittest.TestCase):
                 info = client.initialize()
                 self.assertEqual(info["serverInfo"]["name"], "mitcad")
                 for _ in range(2):
+                    refused = window.refused_full
                     response = client.request("tools/call", {"name": "document_list", "arguments": {}})
+                    self.assertEqual(window.refused_full, refused + 1, "The call did not ask for a place")
                     self.assertNotIn("error", response)
                     result = response["result"]
                     self.assertTrue(result["isError"], result)
                     text = result["content"][0]["text"]
                     self.assertIn(too_many, text)
-                    self.assertIn("assistant indicator", text)
+                    self.assertIn("try again when one of them has finished", text)
+                    self.assertNotIn("isconnect", text)
                     self.assertNotIn("not running", text)
-                    time.sleep(0.3)
                 client.stderr.seek(0)
                 said = client.stderr.read().decode("utf-8")
                 self.assertIn(too_many, said)
                 self.assertNotIn("not running", said)
-                # A place is free: the bridge that kept looking connects.
+                # Longer than a bridge without a window waits for its next
+                # look (2 s).
+                asked = window.accepted
+                time.sleep(2.5)
+                self.assertEqual(window.accepted, asked, "The bridge looked for a place with no call waiting")
+                # A place becomes free right after a refusal: the next call
+                # gets it, and is not told the refusal again (mitcad#6913).
+                result = client.request("tools/call", {"name": "document_list", "arguments": {}})["result"]
+                self.assertIn(too_many, result["content"][0]["text"])
                 window.full = False
-                deadline = time.monotonic() + TIMEOUT
-                while True:
-                    result = client.request("tools/call", {"name": "document_list", "arguments": {}})["result"]
-                    if not result.get("isError"):
-                        self.assertEqual(result["structuredContent"], {"window": window.instance})
-                        break
-                    self.assertIn(too_many, result["content"][0]["text"])
-                    self.assertLess(time.monotonic(), deadline, "The bridge did not connect once a place was free")
-                    time.sleep(0.2)
+                result = client.request("tools/call", {"name": "document_list", "arguments": {}})["result"]
+                self.assertFalse(result.get("isError"), result)
+                self.assertEqual(result["structuredContent"], {"window": window.instance})
                 self.assertEqual(window.methods()[:2], ["initialize", "notifications/initialized"])
                 client.finish()
-            self.assertGreater(window.refused_full, 0)
         self.assertFalse(window.errors, window.errors)
 
     def test_a_bridge_for_one_window_answers_its_client_when_the_window_is_full(self):
@@ -854,7 +960,7 @@ class McpTest(unittest.TestCase):
                 self.assertNotIn("result", response)
                 self.assertEqual(response["error"]["code"], -32001)
                 message = response["error"]["message"]
-                self.assertIn("MitCad has too many assistants connected (8 at most)", message)
+                self.assertIn("8 assistants are working in MitCad", message)
                 self.assertNotIn("not running", message)
                 # Every request gets the same answer; a notification none.
                 client.notify("notifications/initialized")
@@ -863,8 +969,144 @@ class McpTest(unittest.TestCase):
                 client.process.stdin.close()
                 self.assertEqual(client.process.wait(timeout=TIMEOUT), 1)
                 client.stderr.seek(0)
-                self.assertIn("too many assistants", client.stderr.read().decode("utf-8"))
+                self.assertIn("8 assistants are working", client.stderr.read().decode("utf-8"))
             self.assertEqual(window.methods(), [])
+        self.assertFalse(window.errors, window.errors)
+
+    @staticmethod
+    def ask(client, method, params=None):
+        """A request's answer, and the notifications that came before it."""
+        client.next_id += 1
+        client.send({"jsonrpc": "2.0", "id": client.next_id, "method": method, "params": params or {}})
+        notes = []
+        while True:
+            message = client.receive()
+            if "id" not in message:
+                notes.append(message)
+                continue
+            assert message["id"] == client.next_id, message
+            return message, notes
+
+    def test_a_released_bridge_waits_for_its_clients_next_call(self):
+        # mitcad#6605: the window lets the idle bridge go for a new client.
+        # The bridge answers the lists and model_reference itself, with the
+        # tools the window listed, makes no connection until the client's
+        # next call, and then connects as the client was: initialize,
+        # initialized, the subscription, an update of the subscribed
+        # resource, and the call. A read connects it as well.
+        discovery, env = self.private_discovery()
+        updated = {"jsonrpc": "2.0", "method": "notifications/resources/updated",
+                   "params": {"uri": "mitcad://comments"}}
+        with FakeWindow(discovery, "a" * 32, idle_release=True) as window, \
+                Session(self.workspace, connect=True, env=env) as client:
+            client.initialize()
+            self.assertEqual(client.request("resources/subscribe", {"uri": "mitcad://comments"})["result"], {})
+            window.let_go()
+            self.assertTrue(window.bridge_closed.wait(TIMEOUT), "The bridge kept its connection")
+            connections, seen = window.accepted, len(window.messages)
+            tools = {tool["name"] for tool in client.request("tools/list")["result"]["tools"]}
+            # let_go() said: the input tools, not the Cloud's.
+            self.assertTrue({"document_list", "ui_click"} <= tools, tools)
+            self.assertNotIn("cloud_publish_suggest", tools)
+            reference = client.request("tools/call", {"name": "model_reference", "arguments": {}})["result"]
+            self.assertFalse(reference.get("isError"), reference)
+            self.assertIn("result", client.request("ping"))
+            # Longer than a bridge without a window waits for its next look
+            # (2 s).
+            time.sleep(2.5)
+            self.assertEqual(window.accepted, connections, "The released bridge connected without a call")
+            answer, notes = self.ask(client, "tools/call", {"name": "document_list", "arguments": {}})
+            self.assertEqual(answer["result"]["structuredContent"], {"window": window.instance})
+            self.assertEqual(notes, [updated])
+            self.assertEqual([message["method"] for message in window.messages[seen:]],
+                             ["initialize", "notifications/initialized", "resources/subscribe", "tools/call"])
+            # The same bridge came back: it names itself as before.
+            self.assertEqual(len(window.bridges), 2)
+            self.assertEqual(len(set(window.bridges)), 1, window.bridges)
+            window.let_go()
+            self.assertTrue(window.bridge_closed.wait(TIMEOUT), "The bridge kept its connection")
+            answer, notes = self.ask(client, "resources/read", {"uri": "mitcad://camera"})
+            self.assertEqual(answer["result"], {}, "The window did not answer the read")
+            self.assertEqual(notes, [updated])
+            # Let go, and MitCad then full of working assistants: said so,
+            # also to a read of what only the window knows.
+            window.let_go()
+            self.assertTrue(window.bridge_closed.wait(TIMEOUT), "The bridge kept its connection")
+            window.full = True
+            answer, _ = self.ask(client, "tools/call", {"name": "document_list", "arguments": {}})
+            self.assertIn("8 assistants are working in MitCad", answer["result"]["content"][0]["text"])
+            answer, _ = self.ask(client, "resources/read", {"uri": "mitcad://camera"})
+            self.assertIn("8 assistants are working in MitCad", answer["error"]["message"])
+            # One of them ended: the call right after the refusal gets the
+            # place (mitcad#6913).
+            window.full = False
+            answer, notes = self.ask(client, "tools/call", {"name": "document_list", "arguments": {}})
+            self.assertEqual(answer["result"].get("structuredContent"), {"window": window.instance}, answer)
+            self.assertEqual(notes, [updated])
+            client.finish()
+        self.assertFalse(window.errors, window.errors)
+
+    def test_a_call_that_crosses_the_release_runs_once(self):
+        # mitcad#6605: calls sent as the window lets the bridge go were never
+        # read there: the bridge sends them again on its next connection, in
+        # order, and each is run and answered once.
+        discovery, env = self.private_discovery()
+        with FakeWindow(discovery, "a" * 32, idle_release=True) as window, \
+                Session(self.workspace, connect=True, env=env) as client:
+            client.initialize()
+            window.let_go_at_call = True
+            for ident in (101, 102):
+                client.send({"jsonrpc": "2.0", "id": ident, "method": "tools/call",
+                             "params": {"name": "document_list", "arguments": {}}})
+            answers = [client.receive(), client.receive()]
+            self.assertEqual([answer["id"] for answer in answers], [101, 102])
+            for answer in answers:
+                self.assertEqual(answer["result"]["structuredContent"], {"window": window.instance})
+            self.assertEqual([message["id"] for message in window.crossed], [101])
+            self.assertEqual([message["id"] for message in window.calls()], [101, 102])
+            client.finish()
+        self.assertFalse(window.errors, window.errors)
+
+    def test_a_released_bridge_for_one_window_ends_with_it(self):
+        # mitcad#6605: with --instance the bridge is let go the same way and
+        # does not end for it; it still ends as its window closes, without a
+        # connection to find out.
+        discovery, env = self.private_discovery()
+        with FakeWindow(discovery, "b" * 32, idle_release=True) as window, \
+                Session(self.workspace, connect=True, env=env, instance=window.instance) as client:
+            client.initialize()
+            window.let_go()
+            self.assertTrue(window.bridge_closed.wait(TIMEOUT), "The bridge kept its connection")
+            answer, _ = self.ask(client, "tools/call", {"name": "document_list", "arguments": {}})
+            self.assertEqual(answer["result"]["structuredContent"], {"window": window.instance})
+            window.let_go()
+            self.assertTrue(window.bridge_closed.wait(TIMEOUT), "The bridge kept its connection")
+            self.assertIsNone(client.process.poll(), "The bridge ended as it was let go")
+            connections = window.accepted
+            window.close()
+            self.assertEqual(client.process.wait(timeout=TIMEOUT), 1)
+            self.assertEqual(window.accepted, connections)
+            client.stderr.seek(0)
+            self.assertIn("The MitCad instance disconnected", client.stderr.read().decode("utf-8"))
+        self.assertFalse(window.errors, window.errors)
+
+    def test_a_listing_takes_no_place(self):
+        # mitcad#6605: the listing says it is a probe, so that a window whose
+        # slots are all taken answers it without letting an idle client go;
+        # it is listed as full, and a bridge still connects there.
+        discovery, env = self.private_discovery()
+        with FakeWindow(discovery, "c" * 32, idle_release=True) as window:
+            window.crowded = True
+            listed = subprocess.run([CLI, "mcp", "--list-instances"], env=env, capture_output=True, timeout=TIMEOUT)
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            self.assertEqual([(item["instance"], item.get("full")) for item in json.loads(listed.stdout)["instances"]],
+                             [(window.instance, True)])
+            self.assertEqual((window.accepted, window.probes, window.bridges), (1, 1, []))
+            with Session(self.workspace, connect=True, env=env) as client:
+                client.initialize()
+                answer, _ = self.ask(client, "tools/call", {"name": "document_list", "arguments": {}})
+                self.assertEqual(answer["result"]["structuredContent"], {"window": window.instance})
+                client.finish()
         self.assertFalse(window.errors, window.errors)
 
     def test_connect_ends_after_a_request_with_an_unusable_id(self):
@@ -1335,6 +1577,30 @@ class McpTest(unittest.TestCase):
             "document": document, "query": {"query": name}})["result"]
                 for name in ("document", "print_profiles", "materials", "bodies")}
 
+    def test_model_import_of_an_assembly(self):
+        # mitcad#6766: an .asm assembly with the .par file beside it that it
+        # links, in one undo step; what did not come in is in the notices.
+        # import_file's own fields do not go with it.
+        folder = self.workspace / "rig"
+        subprocess.run([CLI, "import-par", "--write-test", str(folder)], check=True, timeout=60)
+        with Session(self.workspace) as client:
+            client.initialize()
+            document = client.tool("document_create", {})["document"]
+            state = client.tool("model_query", {"document": document, "query": {"query": "document"}})["result"]
+            result = client.tool("model_import", {"document": document, "path": "rig/Whole.asm"})["result"]
+            self.assertEqual((result["file"], result["format"], result["report"]["pass"]), ("Whole.asm", "asm", True))
+            self.assertEqual([(f["name"], f["found_by"], f["occurrences"]) for f in result["report"]["files"]],
+                             [("Block.par", "beside", 2)])
+            self.assertTrue(any("feature history was not brought in" in notice["message"]
+                                for notice in result["notices"]), result["notices"])
+            after = client.tool("model_query", {"document": document, "query": {"query": "document"}})["result"]
+            self.assertEqual((after["undo_depth"], after["undo"]), (state["undo_depth"] + 1, "Import Whole.asm"))
+            refused = client.tool("model_import", {"document": document, "path": "rig/Block.par", "unit_mm": 25.4},
+                                  error=True)
+            self.assertIn("their own names and unit", refused["error"])
+            client.tool("document_close", {"document": document, "discard": True})
+            client.finish()
+
     def test_workspace_print_settings_are_used_by_plate_export(self):
         """mitcad#1570: all three imported layers reach the actual 3MF output."""
         source = self.workspace / "profiles" / "source.3mf"
@@ -1367,6 +1633,84 @@ class McpTest(unittest.TestCase):
             self.assertAlmostEqual(float(written["layer_height"]), 0.28)
             self.assertEqual(written["filament_settings_id"], expected["filament_settings_id"])
             self.assertAlmostEqual(float(written["nozzle_temperature"][0]), 223)
+            client.finish()
+
+    def test_nozzle_assignments_of_plates_are_kept_and_edited(self):
+        """mitcad#6676: a plate's nozzles assigned by hand reach the exported
+        project after a save, are edited, undone and cleared, and two plates
+        keep their own."""
+        nozzle_project(self.workspace / "one.3mf", [("", "1 1 1 1 1", "0 0 0 0 0")])
+        nozzle_project(self.workspace / "two.3mf", [("Left", "1 1 1 1 1", "0 0 0 0 0"),
+                                                    ("Right", "2 1 2 2 2", "0 1 0 0 0")])
+        with Session(self.workspace) as client:
+            client.initialize()
+
+            def command(document, body):
+                return client.tool("model_command", {"document": document, "command": body})["result"]
+
+            def plates(document):
+                return client.tool("model_query", {"document": document, "query": {
+                    "query": "print_plates", "filaments": True}})["result"]
+
+            def export(document, name, **fields):
+                client.tool("model_export", {"document": document, "path": name, "format": "3mf",
+                                             "dialect": "bambu_studio", **fields})
+                return written_nozzles(self.workspace / name)
+
+            def solids(document, materials):
+                for index, material in enumerate(materials):
+                    box = json.loads(json.dumps(BOX))
+                    box["def"]["corner"] = [index * 40, 0]
+                    command(document, [box, {"cmd": "set_body_material", "uid": f"F{index + 1}.b0",
+                                             "material": material["id"]}])
+
+            # The reported plate: applied by the import, there after a save.
+            document = client.tool("document_create", {})["document"]
+            imported = command(document, {"cmd": "import_print_profile", "path": "one.3mf"})
+            self.assertEqual(len(imported["nozzle_assignments"]["nozzles"]), 5, imported)
+            solids(document, imported["materials"])
+            client.tool("document_save", {"document": document, "path": "nozzles.mitcad"})
+            document = client.tool("document_open", {"path": "nozzles.mitcad"})["document"]
+            mode, written, built = export(document, "reported.3mf")
+            self.assertEqual(mode, "Auto For Flush")
+            self.assertEqual(len(written), 1, written)
+            self.assertEqual(written[0]["filament_map_mode"], "Manual")
+            self.assertEqual(written[0]["filament_maps"], "1 1 1 1 1")
+            self.assertEqual(written[0]["filament_volume_maps"], "0 0 0 0 0")
+            self.assertTrue(built)
+            self.assertEqual(written[0]["objects"], built)
+
+            # Edited, undone, cleared.
+            rows = plates(document)["filaments"]
+            self.assertEqual([row["nozzle"] for row in rows], [1] * 5, rows)
+            nozzles = [dict(row["assignment"], nozzle=2 if index == 1 else 1)
+                       for index, row in enumerate(rows)]
+            command(document, {"cmd": "edit_print_plate", "nozzles": nozzles})
+            self.assertEqual([row["nozzle"] for row in plates(document)["filaments"]], [1, 2, 1, 1, 1])
+            command(document, {"cmd": "undo"})
+            self.assertEqual([row["nozzle"] for row in plates(document)["filaments"]], [1] * 5)
+            command(document, {"cmd": "edit_print_plate", "nozzles": None})
+            self.assertNotIn("nozzles", plates(document))
+            mode, written, _ = export(document, "cleared.3mf")
+            self.assertEqual(written, [])
+
+            # Two plates: which takes which is the caller's to say.
+            document = client.tool("document_create", {})["document"]
+            imported = command(document, {"cmd": "import_print_profile", "path": "two.3mf"})
+            choose = imported["nozzle_assignments"]["choose"]
+            self.assertEqual([plate["name"] for plate in choose], ["Left", "Right"], imported)
+            self.assertNotIn("nozzles", plates(document))
+            solids(document, imported["materials"][:2])
+            command(document, [
+                {"cmd": "add_print_plate", "name": "Left"}, {"cmd": "add_print_plate", "name": "Right"},
+                {"cmd": "place_on_plate", "plate": "Right", "items": [{"body": "F2.b0"}]},
+                *({"cmd": "edit_print_plate", "plate": plate["name"], "nozzles": plate["nozzles"]}
+                  for plate in choose)])
+            mode, written, built = export(document, "plates.3mf", plates="one_file")
+            self.assertEqual(mode, "Auto For Flush")
+            self.assertEqual([(plate["filament_maps"], plate["filament_volume_maps"]) for plate in written],
+                             [("1 1", "0 0"), ("2 1", "0 1")], written)
+            self.assertEqual(written[0]["objects"] | written[1]["objects"], built)
             client.finish()
 
     def test_print_export_without_a_profile_is_geometry_only(self):

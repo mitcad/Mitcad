@@ -12,6 +12,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -23,7 +24,7 @@ use mitcad_model_base::ids::FeatureUid;
 use mitcad_model_base::internal::kernel::simple_extrude;
 use mitcad_model_base::kernel::{
     Axis, Cylinder, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, HoleEnd, HoleSpec, Plane,
-    RevolveSpec, SideEnd, Target, ThreadSpec, WallLocation,
+    RevolveSpec, SheetLean, SideEnd, Target, ThreadSpec, WallLocation,
 };
 use mitcad_model_base::kernel::{
     BooleanOp, BooleanOutput, BooleanPiece, BoundingBox, Chamfer, ChamferCorner, ExtrudeSpec,
@@ -54,6 +55,14 @@ pub mod temp;
 pub use temp::{remove_temp, unique_temp_dir, unique_temp_path};
 // The mock's profile offsets (mitcad#3211).
 mod profile_offset;
+// Extruded profiles measured exactly (mitcad#6562).
+mod profile_prisms;
+use profile_prisms::MockPrism;
+// The geometry of extruded rectangles and circles (mitcad#6630).
+mod prisms;
+pub use prisms::{Prism, PrismGeometry};
+/// The design import's tests (mitcad#6630).
+pub mod replay;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MockShape {
@@ -65,6 +74,9 @@ pub struct MockShape {
     pub bounds: Option<BoundingBox>,
     /// The solids of a shape made of several, else empty.
     pub parts: Vec<MockShape>,
+    /// The extrusions the shape is made of, with
+    /// [`MockKernel::prism_geometry`], else empty.
+    pub prisms: Vec<Arc<Prism>>,
 }
 
 impl MockShape {
@@ -104,6 +116,7 @@ impl MockShape {
             edges,
             bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 }
@@ -127,6 +140,9 @@ pub struct MockKernel {
     pub boolean_fail_targets: RefCell<BTreeSet<String>>,
     /// A boolean fails when its tool has this exact shape history.
     pub boolean_fail_tools: RefCell<BTreeSet<String>>,
+    /// An intersection finds nothing, without an error, when its tool has
+    /// this exact shape history, however the two lie.
+    pub intersect_empty_tools: RefCell<BTreeSet<String>>,
     /// Operations that fail with this text, as the geometry kernel's
     /// (mitcad#1612: a text with its places, `placed_error`'s tail, or an
     /// older one that names faces, edges and points).
@@ -274,8 +290,9 @@ pub struct MockKernel {
     /// `bottom` and `top` (-z, +z) and `side0` to `side3` (-y, +x, +y, -x)
     /// there, `face_boxes` each face's slab of the bounds,
     /// `face_point_normal` the point of that slab nearest to a point
-    /// (mitcad#1603), and `segment_crossings` where a segment enters and
-    /// leaves the bounds.
+    /// (mitcad#1603), `segment_crossings` where a segment enters and
+    /// leaves the bounds, and `face_meshes` and `triangle_mesh_faces` each
+    /// face's triangles (mitcad#6902).
     pub box_faces: Cell<bool>,
     /// A stitch's faces close up into a solid (mitcad#456); a surface body
     /// otherwise.
@@ -328,6 +345,12 @@ pub struct MockKernel {
     /// the first piece below it along the normal, the second above
     /// (mitcad#714); otherwise each piece keeps the body's bounds.
     pub split_bounds: Cell<bool>,
+    /// `split_body` into two by a flat patch (a face `patch_regions` made)
+    /// square to an axis cuts the bounds there as `split_bounds` does, the
+    /// piece on its high side first: the patch's normal is not known, so
+    /// the order says nothing of which side is which (Bend Board finds its
+    /// sides by where the pieces lie).
+    pub split_patch_bounds: Cell<bool>,
     /// `face_geometries` and `edge_geometries` describe every face and
     /// edge as `face_geometry` (else `face_plane`) and `edge_geometry` do
     /// (mitcad#714); otherwise the kernel has neither.
@@ -447,6 +470,13 @@ pub struct MockKernel {
     /// face, the shape's first), `boundary_distances` each point's distance
     /// from the bounds' surface; otherwise both are unsupported.
     pub copies_by_bounds: Cell<bool>,
+    /// An extruded region of straight lines is measured exactly (mitcad#6562:
+    /// a tube rolled of sheet, open at its seam): its edges, its faces'
+    /// points and normals, `points_inside` and `segment_crossings` of a
+    /// shape made of it; a cut shape's as before the cut.
+    pub prism_profiles: Cell<bool>,
+    /// Those extrusions by feature, shared with the workers' forks.
+    pub prisms: Arc<Mutex<BTreeMap<FeatureUid, MockPrism>>>,
     /// Narrow gaps between bodies that touch (mitcad#1672): the face pairs
     /// `face_separations` gives for any two shapes (those less than the
     /// distance asked for apart); without them it is unsupported.
@@ -720,6 +750,9 @@ pub struct MockKernel {
     /// `<feature>:replace(<first face>)` (mitcad#5763); unsupported
     /// without this, as before.
     pub replaces_faces: Cell<bool>,
+    /// The faces `replace_faces` takes away besides those it is given
+    /// (mitcad#6561: a face of the part covered by the new one).
+    pub replace_loses: RefCell<Vec<FaceName>>,
     /// With `box_faces`, a box's corners lie on its bounds (mitcad#5789):
     /// `vertex_point` of a vertex not in `vertex_points` whose three faces
     /// are box sides square to each other is the corner of the bounds
@@ -738,11 +771,165 @@ pub struct MockKernel {
     /// face's `measure` gives its Outer (its edges) and Inner (this) apart,
     /// as the kernel does for a face with holes.
     pub face_holes: RefCell<BTreeMap<String, f64>>,
+    /// With `measures_selections` (mitcad#6677: an annotation's arrow on
+    /// its pick), `measure` of a round face gives its circle
+    /// (`face_cylinder`, about the middle of its length), and
+    /// `nearest_point` answers: on a circle or an arc of `edge_curves`, on a
+    /// round face between its ends, on a planar face within the bounds, on a
+    /// body's box. An edge between a round face and a planar one square to
+    /// its axis is a circle there, wherever the bounds put that face now.
+    pub nearest_points: Cell<bool>,
     /// Faces stored as B-spline surfaces (mitcad#5960):
     /// `face_surface_types` gives each as `spline`, lying on the plane,
     /// cylinder, cone, sphere or torus `surfaces` gives it (a plane when
     /// it gives none), or on none when `surfaces` gives another kind.
     pub spline_faces: RefCell<BTreeSet<String>>,
+    /// The box of what `sweep` makes (mitcad#6473: a swept body whose
+    /// volume `measures` gives); None: it has none.
+    pub swept_bounds: Cell<Option<BoundingBox>>,
+    /// The geometry of extruded rectangles and circles (mitcad#6630, the
+    /// construction tests' planes, axes and points): with this, shapes keep
+    /// the extrusions they are made of ([`MockShape::prisms`]), from which
+    /// `face_geometry`, `edge_geometry`, `vertex_point`, `path_point` and
+    /// `face_point_normal` answer, `physical_properties` measures the
+    /// bounding box, and the kernel has only the operations these tests
+    /// use: every other one is unsupported, and it has no forks.
+    pub prism_geometry: Cell<Option<PrismGeometry>>,
+    /// The kernel of the design import's tests ([`replay`], mitcad#6630):
+    /// it measures solids by their histories, and has only the operations
+    /// these tests use, every other one unsupported. The settings after
+    /// this one are for it; each does nothing by default.
+    pub replays: bool,
+    /// Mock B-rep history -> the written shape's fingerprint.
+    pub fingerprints: RefCell<BTreeMap<String, String>>,
+    /// Whether edges have middles ([`replay::edge_point`]), so that the
+    /// edge fingerprints of external dumps resolve.
+    pub edge_points: bool,
+    /// Whether faces are listed with a point each ([`replay::face_point`]),
+    /// so that face fingerprints resolve, and can be offset and read as
+    /// cylinders.
+    pub face_listing: bool,
+    /// Whether the solids this kernel's extrusions make come out 3e-4
+    /// larger than the same extrusion of another kernel (a marker in their
+    /// history), as an extrusion of regions next to the file's would.
+    pub skew: bool,
+    /// Whether solids without copies of a pattern all measure the same, so
+    /// that only patterns tell extrusions of different regions apart.
+    pub alike: bool,
+    /// Whether the kernel lists the faces a body has and others lack
+    /// (`Kernel::new_faces`): by their names without feature numbers, a
+    /// point each ([`replay::face_point`]), so that a skewed body lies on
+    /// the stored one (mitcad#283).
+    pub lists_new_faces: bool,
+    /// Whether the solids this kernel's fillets make come out 3e-4 larger
+    /// (as `skew` for extrusions): an approximation of the file's own kind
+    /// that the bodies after them carry (mitcad#283).
+    pub skew_fillets: bool,
+    /// Whether this kernel's fillets carry a marker (`≈` in their history)
+    /// that makes them measure `fillet_noise` mm³ more than they bound, as
+    /// a stored rounding whose edges lie off its faces measures
+    /// (mitcad#235).
+    pub noisy_fillets: bool,
+    /// mm³ this kernel's fillets take from their body, where given (else
+    /// their volume comes from their history as other solids').
+    pub fillet_takes: Option<f64>,
+    pub fillet_noise: f64,
+    /// mm³ this kernel's fillets (with `fillet_takes`) leave on their body
+    /// beyond what they should take, marked `∆` in their history: a result
+    /// that deviates from the file's in its volume only (mitcad#379).
+    pub fillet_off: f64,
+    /// The slack `Kernel::changed_volume` gives, where it measures at all:
+    /// the change as the bodies' volumes, noise left out.
+    pub change_slack: Option<f64>,
+    /// mm³ this kernel's joins add to the bodies they join, where given
+    /// (else their volume comes from their history as other solids').
+    pub join_adds: Option<f64>,
+    /// Whether the solids this kernel's joins make come out 3e-4 larger (as
+    /// `skew` for extrusions): a join that comes only within the tolerance
+    /// of its state (mitcad#6465).
+    pub skew_joins: bool,
+    /// Whether an edge's middle ([`replay::edge_point`]) lies on the shapes
+    /// that have the edge, so that the edges a history state lost are
+    /// found; without it no edge's middle lies on any shape.
+    pub edges_bound: bool,
+    /// The fillets this kernel and its forks are asked for, where kept
+    /// (mitcad#6804).
+    pub fillets: Option<Arc<replay::FilletLog>>,
+    /// Runs in each kernel call of this name ("extrude_feature", "fillet",
+    /// "offset_faces", "mass_properties", "transform_shape") before it is
+    /// made: a call that blocks or takes long (mitcad#68, mitcad#69,
+    /// mitcad#71, mitcad#82). A kernel with a hook has no forks.
+    pub on_call: RefCell<Option<(&'static str, replay::CallHook)>>,
+    /// How many of the next extrusions fail as an operation whose
+    /// allocation failed does (mitcad#80). A kernel with some left has no
+    /// forks.
+    pub extrusions_out_of_memory: Cell<usize>,
+    /// Extrusions that take long, every time (mitcad#78).
+    pub slow: Option<replay::SlowExtrusions>,
+    /// Whether the slow extrusions fail once their time has run, where
+    /// nothing stopped them, as a rounding the kernel fails on after
+    /// seconds (mitcad#4880).
+    pub slow_fails: bool,
+    /// How many slow extrusions this kernel was asked for (not its forks).
+    pub slow_calls: Cell<usize>,
+    /// How many slow extrusions began, and how many were cut short by a
+    /// request to stop, in this kernel and its forks (mitcad#95).
+    pub began: Arc<AtomicUsize>,
+    pub stopped: Arc<AtomicUsize>,
+    /// Whether extrusions against the sketch's normal differ from those
+    /// along it (a marker in their history; the mock kernel's are alike),
+    /// and partial revolves turned one way about their axis line from those
+    /// turned the other (their axis direction in their history, mitcad#4648:
+    /// the model turns a negative angle about the reversed axis, and the
+    /// mock's revolves of one angle are alike whichever way they turn).
+    pub directed: bool,
+    /// Whether a shape moved without copying (`transform_shape` without an
+    /// instance) measures as the shape it was, its centre moved by the
+    /// translation, as a rigid motion keeps a solid's measures (mitcad#465).
+    pub rigid: bool,
+    /// Shapes whose history contains this are invalid for the kernel's
+    /// checker (`Kernel::is_valid`), the others valid; None: no checker.
+    pub invalid: Option<&'static str>,
+    /// How many times a replaying kernel was asked to classify points
+    /// (probing regions against the history, mitcad#181), in this kernel
+    /// and its forks; it does not classify them.
+    pub probes: Arc<AtomicUsize>,
+    /// Faces (by the start of their names) whose normal (with
+    /// `face_listing`) points along -x instead of +x: a face lying on
+    /// another one and facing the other way, as the split faces of a
+    /// split's two pieces (mitcad#4383).
+    pub facing_back: Vec<String>,
+    /// Whether every solid measures as a block of [`replay::BORES_BLOCK`]
+    /// (volume, area) with the bores of its holes cut out (each hole's
+    /// diameter and depth, a mark in the hole tool's history), so that
+    /// holes of another diameter measure apart by their bores (mitcad#4835:
+    /// a tapped hole's bores widened by 4 µm).
+    pub bores: bool,
+    /// The volume (mm³) and area (mm²) of every solid with `bores` before
+    /// its holes, in place of [`replay::BORES_BLOCK`]: a large body, on
+    /// which a tapped hole's widening is below the measures' noise relative
+    /// to the body (mitcad#4898).
+    pub bores_block: Option<(f64, f64)>,
+    /// Whether a replaying kernel lays out sketch texts as the mock kernel
+    /// does (`Kernel::font_glyphs`), so that a text's letters bound regions
+    /// (mitcad#5404: a text embossed); without it texts have no outlines.
+    pub fonts: bool,
+    /// Whether every solid measures as the prisms of its extrusions together
+    /// (a mark in their history, the regions' bounds times the distance), so
+    /// that a join's state adds its tool's volume (mitcad#6282).
+    pub prism_volumes: bool,
+    /// The cones `end_cones` gives for every cylinder of a side
+    /// (mitcad#6703: a countersink at the end of a thread), with whether
+    /// they are in bores; none otherwise.
+    pub end_cones: RefCell<Vec<(bool, mitcad_model_base::analysis::EndCone)>>,
+    /// How far faces reach along an axis, by name: what `faces_along`
+    /// gives for those of them the shape has; unsupported without any
+    /// (mitcad#6703).
+    pub spans_along: RefCell<BTreeMap<String, [f64; 2]>>,
+    /// With `copies_by_bounds`: boxes `points_inside` takes as outside
+    /// every shape, the voids a cut leaves that a shape's bounds do not
+    /// show (Bend Board's kerfs).
+    pub hollows: RefCell<Vec<BoundingBox>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -1158,6 +1345,7 @@ fn emptied(shape: &MockShape) -> MockShape {
         edges: Vec::new(),
         bounds: None,
         parts: Vec::new(),
+        prisms: Vec::new(),
     }
 }
 
@@ -1274,11 +1462,39 @@ impl MockShape {
                 max: [10.0; 3],
             }),
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 }
 
 impl MockKernel {
+    /// The operations this kernel has, by their names in [`Kernel`], when a
+    /// setting that stands for a smaller kernel limits them; None: all.
+    fn operations(&self) -> Option<&'static [&'static str]> {
+        if self.replays {
+            return Some(replay::OPERATIONS);
+        }
+        self.prism_geometry.get().map(|_| prisms::OPERATIONS)
+    }
+
+    /// Whether a setting limits this kernel to operations other than this.
+    fn lacks(&self, operation: &'static str) -> bool {
+        self.operations()
+            .is_some_and(|offers| !offers.contains(&operation))
+    }
+
+    /// Refuses `operation` as unsupported, before it counts as a call, when
+    /// this kernel [lacks](Self::lacks) it (mitcad#6630), so that a test
+    /// sees what the model does with a kernel without it. `what` is what
+    /// the default method of [`Kernel`] calls it. Every method below that a
+    /// kernel may leave out begins with this.
+    fn offered(&self, operation: &'static str, what: &'static str) -> Result<(), KernelError> {
+        if self.lacks(operation) {
+            return Err(KernelError::Unsupported(what));
+        }
+        Ok(())
+    }
+
     fn call(&self, op: &'static str) -> Result<(), KernelError> {
         *self.calls.borrow_mut().entry(op).or_default() += 1;
         if let Some(log) = &*self.workers.borrow() {
@@ -1831,6 +2047,7 @@ impl Kernel for MockKernel {
         spec: &mitcad_model_base::sheet_charts::SheetShapeSpec<'_>,
         _prefix: &str,
     ) -> Result<mitcad_model_base::sheet_charts::SheetGeometry<MockShape>, KernelError> {
+        self.offered("sheet_shape", "sheet shape construction")?;
         self.call("sheet_shape")?;
         let mut solids = Vec::new();
         for patch in spec.patches {
@@ -1902,6 +2119,7 @@ impl Kernel for MockKernel {
                         .collect(),
                     edges: Vec::new(),
                     parts: Vec::new(),
+                    prisms: Vec::new(),
                     bounds: Some(BoundingBox {
                         min: std::array::from_fn(|i| {
                             points
@@ -1941,6 +2159,14 @@ impl Kernel for MockKernel {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(feature, spec.direction);
+        if self.prism_profiles.get()
+            && let Some(prism) = MockPrism::of(spec)
+        {
+            self.prisms
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(feature, prism);
+        }
         let mut parts = Vec::new();
         for region in spec.regions {
             let start = FaceName::start(feature, region.key.clone());
@@ -2002,6 +2228,7 @@ impl Kernel for MockKernel {
                     }),
                 }),
                 parts: Vec::new(),
+                prisms: Vec::new(),
             });
         }
         self.extrusion_ends(feature);
@@ -2009,8 +2236,12 @@ impl Kernel for MockKernel {
         for part in &mut parts {
             self.rename_faces(part);
         }
+        let prisms = self.prisms_of(spec);
         if parts.len() == 1 {
-            return Ok(parts.remove(0));
+            return Ok(MockShape {
+                prisms,
+                ..parts.remove(0)
+            });
         }
         let all: Vec<&MockShape> = parts.iter().collect();
         let mut shape = MockShape::merged(
@@ -2023,6 +2254,7 @@ impl Kernel for MockKernel {
             &[],
         );
         shape.parts = parts;
+        shape.prisms = prisms;
         Ok(shape)
     }
 
@@ -2034,7 +2266,11 @@ impl Kernel for MockKernel {
         Ok(if shape.parts.is_empty() {
             vec![shape.clone()]
         } else {
-            shape.parts.clone()
+            let solid = |part: &MockShape| MockShape {
+                prisms: shape.prisms.clone(),
+                ..part.clone()
+            };
+            shape.parts.iter().map(solid).collect()
         })
     }
 
@@ -2058,6 +2294,13 @@ impl Kernel for MockKernel {
         }
         if self.boolean_fail_tools.borrow().contains(&tool.history) {
             return Err(KernelError::failed("tool Boolean failed"));
+        }
+        if op == BooleanOp::Intersect && self.intersect_empty_tools.borrow().contains(&tool.history)
+        {
+            return Ok(BooleanOutput {
+                pieces: Vec::new(),
+                touched: vec![false; targets.len()],
+            });
         }
         let mut touched = self
             .touch
@@ -2084,7 +2327,8 @@ impl Kernel for MockKernel {
         }
         let lost = self.lose.borrow().clone();
         if op != BooleanOp::Join && self.box_booleans.get() {
-            return Ok(box_boolean(op, targets, tool, &lost));
+            let output = box_boolean(op, targets, tool, &lost);
+            return Ok(prisms::carried(output, targets, tool));
         }
         let mut pieces = Vec::new();
         if op == BooleanOp::Join {
@@ -2189,7 +2433,11 @@ impl Kernel for MockKernel {
                 piece.shape = emptied(&piece.shape);
             }
         }
-        Ok(BooleanOutput { pieces, touched })
+        let mut output = BooleanOutput { pieces, touched };
+        if op == BooleanOp::Join {
+            self.mark_join(&mut output, targets);
+        }
+        Ok(prisms::carried(output, targets, tool))
     }
 
     fn fillet(
@@ -2199,6 +2447,10 @@ impl Kernel for MockKernel {
         sets: &[FilletSet<'_>],
         rolling_ball_corners: bool,
     ) -> Result<MockShape, KernelError> {
+        self.hook("fillet");
+        if let Some(log) = &self.fillets {
+            log.begin(sets);
+        }
         let sizes: Vec<String> = sets
             .iter()
             .map(|set| {
@@ -2221,14 +2473,15 @@ impl Kernel for MockKernel {
             .collect();
         let corners = if rolling_ball_corners { "" } else { ",setback" };
         let edges = set_edges(body, sets.iter().map(|s| (s.edges, s.faces)));
-        self.dress(
+        let shape = self.dress(
             "fillet",
             FaceName::fillet,
             feature,
             body,
             &edges,
             format!("{}{corners}", sizes.join(";")),
-        )
+        )?;
+        Ok(self.marked_fillet(body, shape))
     }
 
     fn chamfer(
@@ -2238,6 +2491,7 @@ impl Kernel for MockKernel {
         sets: &[Chamfer<'_>],
         corner: ChamferCorner,
     ) -> Result<MockShape, KernelError> {
+        self.offered("chamfer", "chamfer")?;
         let sizes: Vec<String> = sets
             .iter()
             .map(|set| {
@@ -2273,6 +2527,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         spec: &ShellSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("shell", "shell")?;
         self.call("shell")?;
         // Faces with their own thickness (mitcad#2443), when there are any:
         // `,own=<face>:<inside>/<outside>;…`.
@@ -2326,6 +2581,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         spec: &DraftSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("draft", "draft")?;
         self.call("draft")?;
         let point = |p: [f64; 3]| {
             let p: Vec<String> = p.iter().map(|v| number(round(*v))).collect();
@@ -2391,6 +2647,11 @@ impl Kernel for MockKernel {
         distance: f64,
         tangent_chain: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("offset_faces", "offset faces")?;
+        self.hook("offset_faces");
+        if self.replays && !self.face_listing {
+            return Err(KernelError::Unsupported("offset faces"));
+        }
         self.call("offset_faces")?;
         // The tangent chain (mitcad#2438) is marked only where it is on.
         let chain = if tangent_chain { ",tangent_chain" } else { "" };
@@ -2408,6 +2669,14 @@ impl Kernel for MockKernel {
         _faces: &[FaceName],
         distance: f64,
     ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "offset_faces_carrying_tangent",
+            "offset faces carrying their tangent faces",
+        )?;
+        self.hook("offset_faces");
+        if self.replays && !self.face_listing {
+            return Err(KernelError::Unsupported("offset faces"));
+        }
         self.call("offset_faces_carrying_tangent")?;
         Ok(MockShape {
             history: format!(
@@ -2427,6 +2696,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         spec: &mitcad_model_base::kernel::KnurlSpec<'_>,
     ) -> Result<mitcad_model_base::kernel::Knurled<MockShape>, KernelError> {
+        self.offered("knurl", "knurls")?;
         self.call("knurl")?;
         for face in spec.faces {
             if !body.has_face(&face.face) {
@@ -2475,6 +2745,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         };
         Ok(mitcad_model_base::kernel::Knurled {
             body: knurled,
@@ -2488,6 +2759,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         faces: &[FaceName],
     ) -> Result<MockShape, KernelError> {
+        self.offered("delete_faces", "delete face")?;
         self.call("delete_faces")?;
         Ok(MockShape::merged(
             format!("delete({})", body.history),
@@ -2497,20 +2769,32 @@ impl Kernel for MockKernel {
     }
 
     /// With `replaces_faces` (mitcad#5763): the faces gone, one new face
-    /// `<feature>:replace(<first face>)` in their place.
+    /// `<feature>:replace(<first face>)` in their place; those of
+    /// `replace_loses` go with them.
     fn replace_faces(
         &self,
         feature: FeatureUid,
         body: &MockShape,
         faces: &[FaceName],
         _target: &ToolInput<'_, MockShape>,
-        _tangent_chain: bool,
+        tangent_chain: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("replace_faces", "replace face")?;
+        if self.replays {
+            return Ok(Self::replay_replaced(
+                "replace",
+                feature,
+                body,
+                faces,
+                tangent_chain,
+            ));
+        }
         if !self.replaces_faces.get() {
             return Err(KernelError::Unsupported("replace face"));
         }
         self.call("replace_faces")?;
-        let gone = faces_matching(body, faces);
+        let mut gone = faces_matching(body, faces);
+        gone.extend(faces_matching(body, &self.replace_loses.borrow()));
         let Some(first) = faces.first() else {
             return Err(KernelError::failed("no faces to replace"));
         };
@@ -2530,13 +2814,26 @@ impl Kernel for MockKernel {
         tool: &ToolInput<'_, MockShape>,
         _extend: bool,
     ) -> Result<Vec<MockShape>, KernelError> {
+        self.offered("split_body", "split body")?;
         self.call("split_body")?;
         let count = self.split.get().unwrap_or(2);
-        // With `split_bounds`: the axis and place of a plane square to it.
+        // With `split_bounds` (`split_patch_bounds`): the axis and place
+        // of a plane (a patch) square to it.
         let cut = match tool {
             ToolInput::Plane { origin, normal } if self.split_bounds.get() && count == 2 => (0..3)
                 .find(|&i| (normal[i].abs() - 1.0).abs() < 1e-9)
                 .map(|axis| (axis, origin[axis], normal[axis] > 0.0)),
+            ToolInput::Face { shape, .. }
+                if self.split_patch_bounds.get()
+                    && count == 2
+                    && shape.history.starts_with("patch(") =>
+            {
+                shape.bounds.and_then(|b| {
+                    (0..3)
+                        .find(|&i| (b.max[i] - b.min[i]).abs() < 1e-9)
+                        .map(|axis| (axis, b.min[axis], false))
+                })
+            }
             _ => None,
         };
         // With `split_keys` (mitcad#5763): the cut face named after the
@@ -2577,6 +2874,7 @@ impl Kernel for MockKernel {
         _tool: &ToolInput<'_, MockShape>,
         _extend: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("split_faces", "split face")?;
         self.call("split_faces")?;
         let mut shape = MockShape {
             history: format!("split_faces({})", body.history),
@@ -2602,6 +2900,7 @@ impl Kernel for MockKernel {
     }
 
     fn count_faces(&self, shape: &MockShape, face: &FaceName) -> Result<usize, KernelError> {
+        self.offered("count_faces", "face lookup")?;
         Ok(usize::from(
             shape.has_face(face) || self.aliased(shape, face).is_some(),
         ))
@@ -2613,6 +2912,13 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<mitcad_model_base::kernel::FaceInfo>, KernelError> {
+        self.offered("faces", "face listing")?;
+        if self.replays {
+            if !self.face_listing {
+                return Err(KernelError::Unsupported("face listing"));
+            }
+            return Ok(self.replay_faces(shape));
+        }
         let surfaces = self.surfaces.borrow();
         let areas = self.face_areas.borrow();
         Ok(shape
@@ -2640,6 +2946,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<mitcad_model_base::kernel::EdgeInfo>, KernelError> {
+        self.offered("edges", "edge listing")?;
         let names: Vec<EdgeName> = shape
             .edges
             .iter()
@@ -2673,11 +2980,16 @@ impl Kernel for MockKernel {
     }
 
     fn bounding_box(&self, shape: &MockShape) -> Result<Option<BoundingBox>, KernelError> {
+        self.offered("bounding_box", "bounding boxes")?;
         Ok(shape.bounds)
     }
 
     /// The bounding box's volume and centre, when [`MockKernel::measures`].
     fn mass_properties(&self, shape: &MockShape) -> Result<MassProperties, KernelError> {
+        self.offered("mass_properties", "mass properties")?;
+        if self.replays {
+            return Ok(self.replay_measures(shape));
+        }
         if !self.measures.get() {
             return Err(KernelError::Unsupported("mass properties"));
         }
@@ -2699,6 +3011,10 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         density: f64,
     ) -> Result<mitcad_model_base::analysis::PhysicalProperties, KernelError> {
+        self.offered("physical_properties", "physical properties")?;
+        if self.prism_geometry.get().is_some() {
+            return prisms::physical_properties(shape, density);
+        }
         if !self.physical.get() {
             return Err(KernelError::Unsupported("physical properties"));
         }
@@ -2725,6 +3041,7 @@ impl Kernel for MockKernel {
         datum: &mitcad_model_base::datum::Datum,
         size: f64,
     ) -> Result<MockShape, KernelError> {
+        self.offered("datum_shape", "datum display")?;
         use mitcad_model_base::datum::Datum;
         if !self.measures_selections.get() {
             return Err(KernelError::Unsupported("datum display"));
@@ -2755,6 +3072,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: points_box(&points),
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -2762,6 +3080,7 @@ impl Kernel for MockKernel {
         &self,
         selection: &mitcad_model_base::analysis::Selection<'_, MockShape>,
     ) -> Result<mitcad_model_base::analysis::Measurement, KernelError> {
+        self.offered("measure", "measurement")?;
         use mitcad_model_base::topo::TopoName;
         if !self.measures_selections.get() {
             return Err(KernelError::Unsupported("measurement"));
@@ -2815,6 +3134,22 @@ impl Kernel for MockKernel {
                 CurveGeometry::Other { .. } => {}
             }
         }
+        // A round face's circle (mitcad#6677, `nearest_points`).
+        if self.nearest_points.get()
+            && let Some(TopoName::Face(face)) = selection.name
+            && let Ok(cylinder) = self.face_cylinder(selection.shape, face)
+        {
+            circle = Some(mitcad_model_base::analysis::CircleMeasure {
+                center: mitcad_vec3::add_scaled(
+                    cylinder.axis.origin,
+                    cylinder.axis.direction,
+                    cylinder.length / 2.0,
+                ),
+                axis: cylinder.axis.direction,
+                radius: cylinder.radius,
+                sweep: 0.0,
+            });
+        }
         // A face's boundary (mitcad#6005, `measures_face_boundaries`): the
         // edges that bound it, its holes apart where `face_holes` has them.
         let (mut boundary_length, mut outer_boundary_length, mut inner_boundary_length) =
@@ -2855,6 +3190,7 @@ impl Kernel for MockKernel {
         a: &mitcad_model_base::analysis::Selection<'_, MockShape>,
         b: &mitcad_model_base::analysis::Selection<'_, MockShape>,
     ) -> Result<mitcad_model_base::analysis::Separation, KernelError> {
+        self.offered("measure_between", "measurement")?;
         use mitcad_vec3::{distance, dot};
         if !self.measures_selections.get() {
             return Err(KernelError::Unsupported("measurement"));
@@ -2877,12 +3213,88 @@ impl Kernel for MockKernel {
         })
     }
 
+    // An annotation's arrow on its pick (mitcad#6677, `nearest_points`).
+    fn nearest_point(
+        &self,
+        selection: &mitcad_model_base::analysis::Selection<'_, MockShape>,
+        to: [f64; 3],
+    ) -> Result<[f64; 3], KernelError> {
+        use mitcad_model_base::topo::TopoName;
+        use mitcad_vec3::{add_scaled, cross, distance, dot, sub, unit};
+        self.offered("nearest_point", "the nearest point of a selection")?;
+        if !self.nearest_points.get() {
+            return Err(KernelError::Unsupported("the nearest point of a selection"));
+        }
+        self.call("nearest_point")?;
+        if let Some(TopoName::Edge(edge)) = selection.name {
+            match self.edge_geometry(selection.shape, edge)? {
+                CurveGeometry::Circle {
+                    center,
+                    normal,
+                    radius,
+                    start,
+                    end,
+                } => {
+                    let off = sub(to, center);
+                    let on = unit(add_scaled(off, normal, -dot(off, normal)))
+                        .map_or(start, |radial| add_scaled(center, radial, radius));
+                    // An arc from its start to its end about the normal:
+                    // the point where it lies within, else the nearer end.
+                    let turn = |p: [f64; 3]| {
+                        let (u, v) = (sub(start, center), sub(p, center));
+                        let angle = dot(cross(u, v), normal).atan2(dot(u, v));
+                        if angle < -1e-9 {
+                            angle + std::f64::consts::TAU
+                        } else {
+                            angle
+                        }
+                    };
+                    if distance(start, end) <= 1e-9 || turn(on) <= turn(end) + 1e-9 {
+                        return Ok(on);
+                    }
+                    return Ok(if distance(to, start) <= distance(to, end) {
+                        start
+                    } else {
+                        end
+                    });
+                }
+                CurveGeometry::Line { start, end } => {
+                    let along = sub(end, start);
+                    let t = (dot(sub(to, start), along) / dot(along, along)).clamp(0.0, 1.0);
+                    return Ok(add_scaled(start, along, t));
+                }
+                CurveGeometry::Other { .. } => {
+                    return Err(KernelError::failed("no nearest point on this curve"));
+                }
+            }
+        }
+        if let Some(TopoName::Face(face)) = selection.name
+            && let Ok(cylinder) = self.face_cylinder(selection.shape, face)
+        {
+            let axis = cylinder.axis.direction;
+            let off = sub(to, cylinder.axis.origin);
+            let along = dot(off, axis);
+            let foot = add_scaled(
+                cylinder.axis.origin,
+                axis,
+                along.clamp(0.0, cylinder.length),
+            );
+            let radial = unit(add_scaled(off, axis, -along)).unwrap_or([1.0, 0.0, 0.0]);
+            return Ok(add_scaled(foot, radial, cylinder.radius));
+        }
+        let (bounds, _) = self.selection_box(selection.shape, selection.name)?;
+        Ok(std::array::from_fn(|i| {
+            to[i].clamp(bounds.min[i], bounds.max[i])
+        }))
+    }
+
     // A path pattern's Tangent Chain (mitcad#3419): the chains set.
     fn tangent_chains(
         &self,
         _shape: &MockShape,
         faces: bool,
     ) -> Result<Vec<Vec<String>>, KernelError> {
+        self.offered("tangent_chains", "tangent chains")?;
         let chains = self.tangent_edge_chains.borrow();
         if faces || chains.is_empty() {
             return Err(KernelError::Unsupported("tangent chains"));
@@ -2895,6 +3307,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         name: &mitcad_model_base::topo::TopoName,
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("curves_of", "edge geometry")?;
         self.call("curves_of")?;
         if let Some(curve) = self.named_curves.borrow().get(&name.to_string()) {
             return Ok(vec![curve.clone()]);
@@ -2948,6 +3361,7 @@ impl Kernel for MockKernel {
         _shape: &MockShape,
         edge: &EdgeName,
     ) -> Result<EdgeVertices, KernelError> {
+        self.offered("edge_vertices", "edge vertices")?;
         self.named_edge_vertices
             .borrow()
             .get(&edge.to_string())
@@ -2960,6 +3374,7 @@ impl Kernel for MockKernel {
         _shape: &MockShape,
         face: &FaceName,
     ) -> Result<Vec<(FaceBoundaryRef, mitcad_model_base::kernel::Curve3)>, KernelError> {
+        self.offered("face_boundary", "named face boundaries")?;
         Ok(self
             .face_boundaries
             .borrow()
@@ -2980,6 +3395,7 @@ impl Kernel for MockKernel {
         kind: mitcad_model_base::kernel::ElementKind,
         index: usize,
     ) -> Result<Option<mitcad_model_base::kernel::IndexedElement>, KernelError> {
+        self.offered("indexed_element", "elements by index")?;
         use mitcad_model_base::kernel::ElementKind;
         let name = match kind {
             ElementKind::Face => shape
@@ -3018,15 +3434,21 @@ impl Kernel for MockKernel {
         data: &[u8],
         first_face: u32,
     ) -> Result<(MockShape, u32), KernelError> {
+        self.offered("import_brep", "imported bodies")?;
         self.call("import")?;
         read_mock_brep(feature, data, first_face)
     }
 
     fn brep_data(&self, shape: &MockShape) -> Result<Vec<u8>, KernelError> {
+        self.offered("brep_data", "B-rep data")?;
+        if self.replays {
+            self.remember_written(shape);
+        }
         Ok(format!("{} {}", shape.faces.len(), shape.history).into_bytes())
     }
 
     fn compound(&self, shapes: &[MockShape]) -> Result<MockShape, KernelError> {
+        self.offered("compound", "compounds")?;
         let all: Vec<&MockShape> = shapes.iter().collect();
         let history: Vec<&str> = shapes.iter().map(|s| s.history.as_str()).collect();
         let mut shape = MockShape::merged(format!("compound({})", history.join(",")), &all, &[]);
@@ -3035,6 +3457,7 @@ impl Kernel for MockKernel {
     }
 
     fn body_kind(&self, shape: &MockShape) -> Result<BodyKind, KernelError> {
+        self.offered("body_kind", "body kinds")?;
         Ok(if shape.faces.is_empty() {
             BodyKind::Empty
         } else if shape.history.starts_with("mesh") || shape.history.contains(",mesh") {
@@ -3052,6 +3475,7 @@ impl Kernel for MockKernel {
         path: &str,
         options: &ReadOptions,
     ) -> Result<Vec<ImportBody<MockShape>>, KernelError> {
+        self.offered("read_file", "reading files")?;
         self.read_units.borrow_mut().push(options.unit_mm);
         self.read_transfer()?;
         self.files
@@ -3067,6 +3491,7 @@ impl Kernel for MockKernel {
         bodies: &[ExportBody<'_, MockShape>],
         options: &ExportOptions,
     ) -> Result<(), KernelError> {
+        self.offered("write_file", "writing files")?;
         self.call("write")?;
         self.write_units.borrow_mut().push(options.unit);
         self.written_placements
@@ -3106,6 +3531,8 @@ impl Kernel for MockKernel {
         transform: &Transform,
         instance: Option<Instance>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("transform_shape", "transforms")?;
+        self.hook("transform_shape");
         self.call("transform")?;
         let moved = transformed(shape, transform, instance);
         if self.measures_selections.get() {
@@ -3117,6 +3544,7 @@ impl Kernel for MockKernel {
     }
 
     fn unite(&self, shapes: &[&MockShape]) -> Result<MockShape, KernelError> {
+        self.offered("unite", "unions")?;
         self.call("unite")?;
         let history = format!(
             "unite({})",
@@ -3149,6 +3577,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         faces: &[FaceName],
     ) -> Result<(MockShape, BooleanOp), KernelError> {
+        self.offered("face_tool", "patterns of faces")?;
         self.call("face_tool")?;
         let mut tool = MockShape {
             history: format!("faces({})", body.history),
@@ -3156,6 +3585,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         };
         for face in faces {
             let found: Vec<FaceName> = body
@@ -3184,6 +3614,10 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         face: &FaceName,
     ) -> Result<SurfaceGeometry, KernelError> {
+        self.offered("face_geometry", "face geometry")?;
+        if let Some(reading) = self.prism_geometry.get() {
+            return self.prism_surface(reading, shape, face);
+        }
         if let Some(surface) = self.surfaces.borrow().get(&face.to_string()) {
             return Ok(surface.clone());
         }
@@ -3212,6 +3646,22 @@ impl Kernel for MockKernel {
         face: &FaceName,
         near: [f64; 3],
     ) -> Result<mitcad_model_base::datum::SurfacePoint, KernelError> {
+        self.offered("face_point_normal", "face normals")?;
+        if self.replays {
+            if !self.face_listing || !shape.faces.contains(face) {
+                return Err(KernelError::Unsupported("face normals"));
+            }
+            return Ok(self.replay_face_normal(face));
+        }
+        if let Some(found) = self
+            .prism_of(shape)
+            .and_then(|p| p.point_normal(face, near))
+        {
+            return Ok(found);
+        }
+        if let Some(reading) = self.prism_geometry.get() {
+            return prisms::nearest_on(&self.prism_surface(reading, shape, face)?, near);
+        }
         if self.cylinder_points.get()
             && let Some(SurfaceGeometry::Cylinder {
                 origin,
@@ -3269,6 +3719,7 @@ impl Kernel for MockKernel {
     }
 
     fn primitive(&self, spec: &PrimitiveSpec) -> Result<MockShape, KernelError> {
+        self.offered("primitive", "primitives")?;
         self.call("primitive")?;
         let feature = spec.feature;
         let (kind, size, roles): (&str, [f64; 3], &[&str]) = match spec.shape {
@@ -3392,6 +3843,7 @@ impl Kernel for MockKernel {
                 }),
             }),
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -3401,14 +3853,19 @@ impl Kernel for MockKernel {
         &self,
         spec: &ExtrudeFeatureSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        if self.lacks("extrude_feature") {
+            return simple_extrude(self, spec);
+        }
+        self.hook("extrude_feature");
+        self.delay_extrusion(spec)?;
         self.specs.borrow_mut().push(describe_extrude(spec));
         if let Ok(shape) = simple_extrude(self, spec) {
-            return Ok(shape);
+            return Ok(self.marked_extrusion(spec, shape));
         }
         // A prism along the first side's distance (or 10 up to a target).
         let length = match spec.side1.end {
             SideEnd::Distance(d) => d,
-            SideEnd::Target(_) => 10.0,
+            SideEnd::Target(_) | SideEnd::Mirrored => 10.0,
         };
         let extrusion = ExtrudeSpec {
             feature: spec.feature,
@@ -3418,10 +3875,12 @@ impl Kernel for MockKernel {
             start: 0.0,
             end: length,
         };
-        self.extrude(&extrusion)
+        let shape = self.extrude(&extrusion)?;
+        Ok(self.marked_extrusion(spec, shape))
     }
 
     fn revolve(&self, spec: &RevolveSpec<'_, MockShape>) -> Result<MockShape, KernelError> {
+        self.offered("revolve", "revolve")?;
         self.call("revolve")?;
         self.specs.borrow_mut().push(format!(
             "revolve {} axis {:?} {:?} angles {} {:?} target {}",
@@ -3493,18 +3952,23 @@ impl Kernel for MockKernel {
                 edges,
                 bounds: None,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             });
         }
+        let mark = self.turn_mark(spec, full);
         if parts.len() == 1 {
-            return Ok(parts.remove(0));
+            let mut shape = parts.remove(0);
+            shape.history.push_str(&mark);
+            return Ok(shape);
         }
         let all: Vec<&MockShape> = parts.iter().collect();
-        let mut shape = MockShape::merged(history, &all, &[]);
+        let mut shape = MockShape::merged(history + &mark, &all, &[]);
         shape.parts = parts;
         Ok(shape)
     }
 
     fn hole_tool(&self, spec: &HoleSpec<'_, MockShape>) -> Result<MockShape, KernelError> {
+        self.offered("hole_tool", "holes")?;
         self.call("hole")?;
         let end = match &spec.end {
             HoleEnd::Distance(d) => format!("depth {}", number(*d)),
@@ -3671,11 +4135,17 @@ impl Kernel for MockKernel {
             edges.push((face("wall"), face("tip")));
         }
         Ok(MockShape {
-            history: format!("hole({}:{})", spec.feature, spec.positions.len()),
+            history: format!(
+                "hole({}:{}){}",
+                spec.feature,
+                spec.positions.len(),
+                self.bore_marks(spec)
+            ),
             faces,
             edges,
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -3684,6 +4154,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         spec: &ThreadSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("modeled_thread", "modeled threads")?;
         self.call("thread")?;
         // Extra clearance only when there is some (other specs stay as they were).
         let clearance = if spec.radial_clearance != 0.0 || spec.flank_clearance != 0.0 {
@@ -3791,7 +4262,7 @@ impl Kernel for MockKernel {
                 if !self.thread_pieces.get() {
                     shape.faces.push(named("thread"));
                 }
-                if let Ok(cylinder) = self.face_cylinder(body, face) {
+                if let Ok(cylinder) = self.cylinder_of(body, face) {
                     let crest = if cylinder.internal {
                         spec.minor / 2.0 + spec.radial_clearance
                     } else {
@@ -3881,7 +4352,7 @@ impl Kernel for MockKernel {
                     }
                     shape.faces.retain(|f| f != face);
                 } else if let (Some((l, offset, high)), Ok(cylinder)) =
-                    (spec.part, self.face_cylinder(body, face))
+                    (spec.part, self.cylinder_of(body, face))
                 {
                     let length = cylinder.length;
                     let (from, to) = if high {
@@ -3919,6 +4390,7 @@ impl Kernel for MockKernel {
 
     /// End caps lie on the top and bottom of the bounds.
     fn face_plane(&self, shape: &MockShape, face: &FaceName) -> Result<Plane, KernelError> {
+        self.offered("face_plane", "face planes")?;
         if !shape.has_face(face) {
             return Err(KernelError::failed(format!("the body has no face {face}")));
         }
@@ -3965,6 +4437,7 @@ impl Kernel for MockKernel {
     /// With `box_faces` (mitcad#524): each face's slab of the bounds (a
     /// box's face), else the bounds.
     fn face_boxes(&self, shape: &MockShape) -> Result<Vec<[[f64; 3]; 2]>, KernelError> {
+        self.offered("face_boxes", "face boxes")?;
         if !self.box_faces.get() {
             let points = self.piece_points.borrow();
             if points.is_empty() {
@@ -4006,6 +4479,10 @@ impl Kernel for MockKernel {
     /// With `copies_by_bounds` (mitcad#1588): the centres of the bounds'
     /// six faces, as one face named after the shape's first.
     fn face_points(&self, shape: &MockShape) -> Result<Vec<FacePoints>, KernelError> {
+        self.offered("face_points", "points inside faces")?;
+        if self.replays {
+            return Ok(Self::replay_face_points(shape));
+        }
         if !self.copies_by_bounds.get() {
             return Err(KernelError::Unsupported("points inside faces"));
         }
@@ -4035,6 +4512,10 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         points: &[[f64; 3]],
     ) -> Result<Vec<f64>, KernelError> {
+        self.offered("boundary_distances", "distances to faces")?;
+        if self.replays {
+            return Ok(self.replay_distances(shape, points));
+        }
         if !self.copies_by_bounds.get() {
             return Err(KernelError::Unsupported("distances to faces"));
         }
@@ -4066,13 +4547,24 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         points: &[[f64; 3]],
     ) -> Result<Vec<bool>, KernelError> {
+        self.offered("points_inside", "point classification")?;
+        if self.replays {
+            self.probes.fetch_add(1, Ordering::SeqCst);
+            return Err(KernelError::Unsupported("point classification"));
+        }
+        if let Some(prism) = self.prism_of(shape) {
+            return Ok(points.iter().map(|p| prism.inside(*p)).collect());
+        }
         if !self.copies_by_bounds.get() {
             return Err(KernelError::Unsupported("point classification"));
         }
         let b = shape.bounds.ok_or(KernelError::failed("no bounds"))?;
+        let hollows = self.hollows.borrow();
+        let within =
+            |p: &[f64; 3], b: &BoundingBox| (0..3).all(|i| p[i] > b.min[i] && p[i] < b.max[i]);
         Ok(points
             .iter()
-            .map(|p| (0..3).all(|i| p[i] > b.min[i] && p[i] < b.max[i]))
+            .map(|p| within(p, &b) && !hollows.iter().any(|hollow| within(p, hollow)))
             .collect())
     }
 
@@ -4088,6 +4580,7 @@ impl Kernel for MockKernel {
         faces: &[FaceName],
         points: &[[f64; 3]],
     ) -> Result<Vec<(f64, [f64; 3])>, KernelError> {
+        self.offered("boundary_nearest", "closest points on faces")?;
         if !self.copies_by_bounds.get() {
             return Err(KernelError::Unsupported("closest points on faces"));
         }
@@ -4151,6 +4644,10 @@ impl Kernel for MockKernel {
         from: [f64; 3],
         to: [f64; 3],
     ) -> Result<Vec<(f64, bool)>, KernelError> {
+        self.offered("segment_crossings", "segment crossings")?;
+        if let Some(prism) = self.prism_of(shape) {
+            return Ok(prism.crossings(from, to));
+        }
         if let Some(floor) = self.blind_hole_floor.get()
             && (0..2)
                 .all(|i| (from[i] - floor[i]).abs() <= 1e-6 && (to[i] - floor[i]).abs() <= 1e-6)
@@ -4219,6 +4716,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         segments: &[([f64; 3], [f64; 3])],
     ) -> Result<Vec<Vec<(f64, bool)>>, KernelError> {
+        self.offered("segments_crossings", "crossings of several segments")?;
         segments
             .iter()
             .map(|(from, to)| self.segment_crossings(shape, *from, *to))
@@ -4228,102 +4726,18 @@ impl Kernel for MockKernel {
     /// Side faces of closed curves and hole walls are cylinders along z,
     /// as wide as the bounds; hole walls are internal.
     fn face_cylinder(&self, shape: &MockShape, face: &FaceName) -> Result<Cylinder, KernelError> {
-        if !shape.has_face(face) {
-            return Err(KernelError::failed(format!("the body has no face {face}")));
+        self.offered("face_cylinder", "face cylinders")?;
+        if self.replays && !self.face_listing {
+            return Err(KernelError::Unsupported("face cylinders"));
         }
-        // A revolve's side along its axis (mitcad#1632).
-        if let Some(cylinder) = self.face_cylinders.borrow().get(&face.to_string()) {
-            return Ok(*cylinder);
-        }
-        // A pattern's copy of a face (`F6:inst1(F4:side(c1))`) is what the
-        // face is.
-        let mut plain = face;
-        while let (true, Some(RoleKey::Face(inner))) = (
-            mitcad_model_base::transform::is_copy_role(&plain.role),
-            &plain.key,
-        ) {
-            plain = inner;
-        }
-        let internal = plain.role.ends_with(".wall");
-        let closed = matches!(&plain.key, Some(RoleKey::Segment(s)) if s.ends.is_none());
-        // (A cylinder primitive's side has its radius, mitcad#1632.)
-        let primitive_side =
-            plain.role == "side0" && self.hole_radii.borrow().contains_key(&plain.to_string());
-        if !internal && !(plain.role == "side" && closed) && !primitive_side {
-            return Err(KernelError::failed(format!(
-                "face {face} is not cylindrical"
-            )));
-        }
-        let bounds = shape.bounds.unwrap_or(BoundingBox {
-            min: [0.0; 3],
-            max: [10.0; 3],
-        });
-        // An extrusion's side along its direction (`extrusion_axes`,
-        // mitcad#1315): from the bounds' end against it, through their
-        // middle, as wide as the bounds across it.
-        let along = (self.extrusion_axes.get() && plain.role == "side")
-            .then(|| {
-                self.extrusion_directions
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get(&plain.feature)
-                    .copied()
-            })
-            .flatten()
-            .and_then(mitcad_vec3::unit);
-        if let Some(d) = along {
-            let size: [f64; 3] = std::array::from_fn(|i| bounds.max[i] - bounds.min[i]);
-            let length: f64 = (0..3).map(|i| d[i].abs() * size[i]).sum();
-            let across = (0..3)
-                .min_by(|&a, &b| d[a].abs().total_cmp(&d[b].abs()))
-                .unwrap_or(0);
-            return Ok(Cylinder {
-                axis: Axis {
-                    origin: std::array::from_fn(|i| {
-                        (bounds.min[i] + bounds.max[i]) / 2.0 - d[i] * length / 2.0
-                    }),
-                    direction: d,
-                },
-                radius: size[across] / 2.0,
-                length,
-                internal,
-            });
-        }
-        // What a modelled thread left of the face (mitcad#628), else the
-        // bounds' height.
-        let (from, to) = self
-            .face_spans
-            .borrow()
-            .get(&(shape.history.clone(), face.to_string()))
-            .copied()
-            .unwrap_or((0.0, bounds.max[2] - bounds.min[2]));
-        Ok(Cylinder {
-            axis: Axis {
-                origin: [
-                    (bounds.min[0] + bounds.max[0]) / 2.0,
-                    (bounds.min[1] + bounds.max[1]) / 2.0,
-                    bounds.min[2] + from,
-                ],
-                direction: [0.0, 0.0, 1.0],
-            },
-            // (A pattern's copy has its original's radius, mitcad#1262.)
-            radius: {
-                let radii = self.hole_radii.borrow();
-                radii
-                    .get(&face.to_string())
-                    .or_else(|| radii.get(&plain.to_string()))
-                    .copied()
-                    .unwrap_or((bounds.max[0] - bounds.min[0]) / 2.0)
-            },
-            length: to - from,
-            internal,
-        })
+        self.cylinder_of(shape, face)
     }
 
     // Sweeps, lofts, pipes, coils, ribs and webs (F3): shapes with the
     // OCCT facade's face names, the spec described in `specs`.
 
     fn sweep(&self, spec: &SweepSpec<'_>) -> Result<MockShape, KernelError> {
+        self.offered("sweep", "sweeps")?;
         self.call("sweep")?;
         if let Some(mitcad_model_base::sweeps::PathFrame::Auxiliary { curve, .. }) = spec.path_frame
         {
@@ -4445,8 +4859,9 @@ impl Kernel for MockKernel {
             history: format!("sweep({}:{})", spec.feature, names.join(",")),
             faces,
             edges,
-            bounds: None,
+            bounds: self.swept_bounds.get(),
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -4458,6 +4873,7 @@ impl Kernel for MockKernel {
         spec: &SweepSpec<'_>,
         surfaces: &[mitcad_model_base::sweeps::GuideSurface<'_, MockShape>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("surface_sweep", "sweeps along guide surfaces")?;
         for surface in surfaces {
             if !surface.body.faces.contains(surface.face) {
                 return Err(KernelError::Failed(format!(
@@ -4475,6 +4891,7 @@ impl Kernel for MockKernel {
     }
 
     fn loft(&self, spec: &LoftSpec<'_, MockShape>) -> Result<MockShape, KernelError> {
+        self.offered("loft", "lofts")?;
         self.call("loft")?;
         if let Some(centerline) = spec.centerline {
             self.guide_paths
@@ -4658,10 +5075,12 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
     fn pipe(&self, spec: &PipeSpec<'_>) -> Result<MockShape, KernelError> {
+        self.offered("pipe", "pipes")?;
         self.call("pipe")?;
         let names: Vec<&str> = spec.path.iter().map(|p| p.name.as_str()).collect();
         self.pipe_paths
@@ -4704,10 +5123,12 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
     fn coil(&self, spec: &CoilSpec) -> Result<MockShape, KernelError> {
+        self.offered("coil", "coils")?;
         self.call("coil")?;
         // Flat ends (mitcad#3361), only when there are any.
         let ends = if spec.ends.iter().all(|a| *a == 0.0) {
@@ -4743,10 +5164,12 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
     fn rib(&self, spec: &RibSpec<'_, MockShape>) -> Result<MockShape, KernelError> {
+        self.offered("rib", "ribs and webs")?;
         self.call("rib")?;
         let chains: Vec<String> = spec
             .chains
@@ -4823,6 +5246,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -4833,6 +5257,10 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         vertex: &mitcad_model_base::topo::VertexName,
     ) -> Result<mitcad_model_base::datum::Vec3, KernelError> {
+        self.offered("vertex_point", "vertex positions")?;
+        if self.prism_geometry.get().is_some() {
+            return self.prism_corner(shape, vertex);
+        }
         if let Some(point) = self.vertex_points.borrow().get(&vertex.to_string()) {
             return Ok(*point);
         }
@@ -4871,6 +5299,10 @@ impl Kernel for MockKernel {
         edges: &[EdgeName],
         at: mitcad_model_base::datum::PathParameter,
     ) -> Result<mitcad_model_base::datum::PathPoint, KernelError> {
+        self.offered("path_point", "paths")?;
+        if self.prism_geometry.get().is_some() {
+            return self.prism_path_point(shape, edges, at);
+        }
         use mitcad_model_base::datum::{PathParameter, PathPoint};
         if !self.edge_paths.get() || edges.is_empty() {
             return Err(KernelError::Unsupported("paths"));
@@ -4931,8 +5363,18 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         edge: &EdgeName,
     ) -> Result<CurveGeometry, KernelError> {
+        self.offered("edge_geometry", "edge geometry")?;
+        if self.replays && !self.edge_curves.borrow().contains_key(&edge.to_string()) {
+            return Err(KernelError::Unsupported("edge geometry"));
+        }
+        if self.prism_geometry.get().is_some() {
+            return self.prism_curve(shape, edge);
+        }
         if shape.matching_edges(edge).is_empty() {
             return Err(KernelError::failed(format!("the body has no edge {edge}")));
+        }
+        if let Some(curve) = self.prism_of(shape).and_then(|p| p.edge(edge)) {
+            return Ok(curve);
         }
         // A copied open edge (mitcad#6374).
         if let Some(curve) = self.free_edge_copies.borrow().get(&shape.history) {
@@ -4940,6 +5382,34 @@ impl Kernel for MockKernel {
         }
         if let Some(curve) = self.edge_curves.borrow().get(&edge.to_string()) {
             return Ok(curve.clone());
+        }
+        // A round face's rim on a planar face square to its axis
+        // (mitcad#6677, `nearest_points`): it moves with that face.
+        if self.nearest_points.get() {
+            let [a, b] = edge.faces();
+            for (round, flat) in [(a, b), (b, a)] {
+                if let (Ok(cylinder), Ok(plane)) = (
+                    self.face_cylinder(shape, round),
+                    self.face_plane(shape, flat),
+                ) {
+                    let axis = cylinder.axis.direction;
+                    let from = cylinder.axis.origin;
+                    if mitcad_vec3::dot(axis, plane.normal).abs() < 1.0 - 1e-9 {
+                        continue;
+                    }
+                    let level = mitcad_vec3::dot(mitcad_vec3::sub(plane.origin, from), axis);
+                    let center = mitcad_vec3::add_scaled(from, axis, level);
+                    // (The mock's cylinders stand along z.)
+                    let start = mitcad_vec3::add_scaled(center, [1.0, 0.0, 0.0], cylinder.radius);
+                    return Ok(CurveGeometry::Circle {
+                        center,
+                        normal: axis,
+                        radius: cylinder.radius,
+                        start,
+                        end: start,
+                    });
+                }
+            }
         }
         // A box's edge on its bounds (mitcad#1814).
         if self.box_faces.get()
@@ -4980,6 +5450,10 @@ impl Kernel for MockKernel {
     /// two, `C` and `S` a curved top (a quadratic piece), `~` an outline
     /// with a gap (bounds no profile); 0.7 em advance.
     fn font_glyphs(&self, request: &FontRequest<'_>) -> Result<FontGlyphs, KernelError> {
+        self.offered("font_glyphs", "sketch text")?;
+        if self.replays && !self.fonts {
+            return Err(KernelError::Unsupported("sketch text"));
+        }
         self.call("font_glyphs")?;
         let rect = |x0: f64, y0: f64, x1: f64, y1: f64, ccw: bool| {
             let mut corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -5056,6 +5530,7 @@ impl Kernel for MockKernel {
         &self,
         request: &FontRequest<'_>,
     ) -> Result<mitcad_model_base::kernel::FontSource, KernelError> {
+        self.offered("font_source", "font files of installed fonts")?;
         let file = match request.family {
             "Liberation Sans" => "LiberationSans-Regular.ttf",
             "Noto Sans Arabic" => "NotoSansArabic-Regular.ttf",
@@ -5092,11 +5567,13 @@ impl Kernel for MockKernel {
     // The result store (P7d): a shape as JSON.
 
     fn shape_bytes(&self, shape: &MockShape) -> Result<Vec<u8>, KernelError> {
+        self.offered("shape_bytes", "storing shapes")?;
         self.call("shape_bytes")?;
         Ok(serde_json::to_vec(&StoredMock::new(shape)).expect("mock shapes serialize"))
     }
 
     fn shape_from_bytes(&self, bytes: &[u8]) -> Result<MockShape, KernelError> {
+        self.offered("shape_from_bytes", "reading stored shapes")?;
         self.call("shape_from_bytes")?;
         serde_json::from_slice::<StoredMock>(bytes)
             .map(StoredMock::shape)
@@ -5105,6 +5582,9 @@ impl Kernel for MockKernel {
 
     /// A kilobyte a face, so that tests can reckon with the memory budget.
     fn shape_memory(&self, shape: &MockShape) -> u64 {
+        if self.lacks("shape_memory") {
+            return 0;
+        }
         1000 * shape.faces.len() as u64
     }
 
@@ -5113,11 +5593,13 @@ impl Kernel for MockKernel {
     // stay packed only with `lazy`.
 
     fn display_mesh_bytes(&self, shape: &MockShape) -> Result<Vec<u8>, KernelError> {
+        self.offered("display_mesh_bytes", "storing display meshes")?;
         self.call("display_mesh_bytes")?;
         Ok(serde_json::to_vec(&shape.faces).expect("face names serialize"))
     }
 
     fn restore_display_mesh(&self, shape: &MockShape, bytes: &[u8]) -> Result<usize, KernelError> {
+        self.offered("restore_display_mesh", "restoring display meshes")?;
         self.call("restore_display_mesh")?;
         let faces: Vec<FaceName> = serde_json::from_slice(bytes)
             .map_err(|e| KernelError::failed(format!("not mock display meshes: {e}")))?;
@@ -5132,6 +5614,7 @@ impl Kernel for MockKernel {
     fn shape_unpacker(
         &self,
     ) -> Result<mitcad_model_base::kernel::ShapeUnpacker<MockShape>, KernelError> {
+        self.offered("shape_unpacker", "unpacking stored shapes later")?;
         if !self.lazy.get() {
             return Err(KernelError::Unsupported("unpacking stored shapes later"));
         }
@@ -5147,6 +5630,7 @@ impl Kernel for MockKernel {
                 edges: Vec::new(),
                 bounds: None,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             },
         })
     }
@@ -5170,6 +5654,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         tolerance: &mitcad_model_base::exchange::MeshTolerance,
     ) -> Result<mitcad_model_base::exchange::TriangleMesh, KernelError> {
+        self.offered("triangle_mesh", "triangle meshes")?;
         self.call("triangle_mesh")?;
         self.mesh_tolerances.borrow_mut().push(*tolerance);
         if let Some(mesh) = self.shape_meshes.borrow().get(&shape.history) {
@@ -5206,8 +5691,9 @@ impl Kernel for MockKernel {
 
     /// The shape's bounding box, each face of [`MockShape::faces`] (six
     /// without any) a side of the box (the sides in turn: -Z, +Z, -Y, +Y,
-    /// -X, +X) of two triangles with its own four vertices and the side's
-    /// normal; the tolerances go to `mesh_tolerances`. A textured mesh
+    /// -X, +X; with `box_faces` a box's face the side it lies on,
+    /// mitcad#6902) of two triangles with its own four vertices and the
+    /// side's normal; the tolerances go to `mesh_tolerances`. A textured mesh
     /// body's (`textured_triangle_body`) vertices have texture coordinates
     /// (mitcad#1874): x and y across the box, 0 to 1.
     fn face_meshes(
@@ -5215,6 +5701,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         tolerance: &mitcad_model_base::exchange::MeshTolerance,
     ) -> Result<mitcad_model_base::exchange::FaceMeshes, KernelError> {
+        self.offered("face_meshes", "face meshes")?;
         self.call("face_meshes")?;
         self.mesh_tolerances.borrow_mut().push(*tolerance);
         if let Some(mesh) = self.shape_face_meshes.borrow().get(&shape.history) {
@@ -5247,7 +5734,7 @@ impl Kernel for MockKernel {
             shape.faces.len()
         };
         for face in 0..count {
-            let (quad, normal) = sides[face % 6];
+            let (quad, normal) = sides[self.meshed_side(shape, face)];
             let first = mesh.vertices.len() as u32;
             for i in quad {
                 mesh.vertices.push(corner(i));
@@ -5281,6 +5768,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::sweeps::HelixSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("helix", "helices")?;
         self.call("helix")?;
         let growth = if spec.growth == 0.0 {
             String::new()
@@ -5337,18 +5825,29 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
     // Definitions evaluated in parallel (the .f3d import, mitcad#95): a
     // kernel with the same settings, its own calls and requests.
     fn fork(&self) -> Option<Self> {
+        if self.lacks("fork") {
+            return None;
+        }
+        // Not with the hooks of a test that counts or blocks calls.
+        if self.on_call.borrow().is_some() || self.extrusions_out_of_memory.get() > 0 {
+            return None;
+        }
         Some(MockKernel {
             measures: self.measures.clone(),
+            end_cones: self.end_cones.clone(),
+            spans_along: self.spans_along.clone(),
             fail: self.fail.clone(),
             fail_text: self.fail_text.clone(),
             boolean_fail_targets: self.boolean_fail_targets.clone(),
             boolean_fail_tools: self.boolean_fail_tools.clone(),
+            intersect_empty_tools: self.intersect_empty_tools.clone(),
             out_of_memory: self.out_of_memory.clone(),
             touch: self.touch.clone(),
             join_parts: self.join_parts.clone(),
@@ -5397,6 +5896,7 @@ impl Kernel for MockKernel {
             face_areas: self.face_areas.clone(),
             item_boxes: self.item_boxes.clone(),
             split_bounds: self.split_bounds.clone(),
+            split_patch_bounds: self.split_patch_bounds.clone(),
             lists_geometry: self.lists_geometry.clone(),
             thread_pieces: self.thread_pieces.clone(),
             face_aliases: Arc::clone(&self.face_aliases),
@@ -5410,6 +5910,8 @@ impl Kernel for MockKernel {
             intersects_by_bounds: self.intersects_by_bounds.clone(),
             projected_faces: self.projected_faces.clone(),
             copies_by_bounds: self.copies_by_bounds.clone(),
+            prism_profiles: self.prism_profiles.clone(),
+            prisms: Arc::clone(&self.prisms),
             face_gaps: self.face_gaps.clone(),
             cuts_by_bounds: self.cuts_by_bounds.clone(),
             flex_problems: self.flex_problems.clone(),
@@ -5438,10 +5940,44 @@ impl Kernel for MockKernel {
             square_tube_inner_reversed: self.square_tube_inner_reversed.clone(),
             renamed_faces: self.renamed_faces.clone(),
             measures_edge_lengths: self.measures_edge_lengths.clone(),
+            nearest_points: self.nearest_points.clone(),
             shape_face_meshes: self.shape_face_meshes.clone(),
             taper_takes_whole_face: self.taper_takes_whole_face.clone(),
             split_keys: self.split_keys.clone(),
             replaces_faces: self.replaces_faces.clone(),
+            swept_bounds: self.swept_bounds.clone(),
+            replace_loses: self.replace_loses.clone(),
+            replays: self.replays,
+            fingerprints: self.fingerprints.clone(),
+            edge_points: self.edge_points,
+            face_listing: self.face_listing,
+            skew: self.skew,
+            alike: self.alike,
+            lists_new_faces: self.lists_new_faces,
+            skew_fillets: self.skew_fillets,
+            noisy_fillets: self.noisy_fillets,
+            fillet_takes: self.fillet_takes,
+            fillet_noise: self.fillet_noise,
+            fillet_off: self.fillet_off,
+            change_slack: self.change_slack,
+            join_adds: self.join_adds,
+            skew_joins: self.skew_joins,
+            edges_bound: self.edges_bound,
+            fillets: self.fillets.clone(),
+            slow: self.slow,
+            slow_fails: self.slow_fails,
+            began: Arc::clone(&self.began),
+            stopped: Arc::clone(&self.stopped),
+            directed: self.directed,
+            rigid: self.rigid,
+            invalid: self.invalid,
+            probes: Arc::clone(&self.probes),
+            facing_back: self.facing_back.clone(),
+            bores: self.bores,
+            bores_block: self.bores_block,
+            fonts: self.fonts,
+            prism_volumes: self.prism_volumes,
+            hollows: self.hollows.clone(),
             ..MockKernel::default()
         })
     }
@@ -5451,6 +5987,13 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<mitcad_model_base::kernel::EdgeMiddle>, KernelError> {
+        self.offered("edge_middles", "edge listing")?;
+        if self.replays {
+            if !self.edge_points {
+                return Err(KernelError::Unsupported("edge middles"));
+            }
+            return Ok(Self::replay_edge_middles(shape));
+        }
         let middles = self.middles.borrow();
         Ok(shape
             .edges
@@ -5479,6 +6022,7 @@ impl Kernel for MockKernel {
         before: &MockShape,
         after: &MockShape,
     ) -> Result<mitcad_model_base::kernel::FeatureChanges<MockShape>, KernelError> {
+        self.offered("feature_changes", "the faces of features")?;
         self.call("feature_changes")?;
         let piece = |label: &str, from: &MockShape, lacking: &MockShape| {
             let faces: Vec<FaceName> = from
@@ -5498,6 +6042,7 @@ impl Kernel for MockKernel {
                 faces,
                 bounds: from.bounds,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             })
         };
         Ok(mitcad_model_base::kernel::FeatureChanges {
@@ -5510,6 +6055,7 @@ impl Kernel for MockKernel {
                         edges: Vec::new(),
                         bounds: solid.bounds,
                         parts: Vec::new(),
+                        prisms: Vec::new(),
                     }),
                     solid,
                 })
@@ -5525,6 +6071,7 @@ impl Kernel for MockKernel {
         _body: &MockShape,
         copies: &[(&MockShape, Option<&MockShape>)],
     ) -> Result<Vec<Option<MockShape>>, KernelError> {
+        self.offered("supported_copies", "copies standing on a body")?;
         self.call("supported_copies")?;
         let unsupported = self.unsupported.borrow();
         Ok(copies
@@ -5540,6 +6087,7 @@ impl Kernel for MockKernel {
         _body: &MockShape,
         _tools: &[&MockShape],
     ) -> Result<Option<MockShape>, KernelError> {
+        self.offered("join_copied_pieces", "pieces of copied faces")?;
         self.call("join_copied_pieces")?;
         Ok(None)
     }
@@ -5552,6 +6100,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         first_face: u32,
     ) -> Result<(MockShape, u32), KernelError> {
+        self.offered("adopt_shape", "adopted bodies")?;
         self.call("adopt")?;
         let (mut adopted, faces) = read_mock_brep(feature, &self.brep_data(shape)?, first_face)?;
         if self.adopts_bounds.get() {
@@ -5567,6 +6116,7 @@ impl Kernel for MockKernel {
         &self,
         body: &mitcad_model_base::boundary::BoundaryBody,
     ) -> Result<(MockShape, mitcad_model_base::boundary::BoundaryReport), KernelError> {
+        self.offered("boundary_body", "bodies from boundaries")?;
         self.call("boundary_body")?;
         body.check().map_err(KernelError::Failed)?;
         if body.faces.is_empty() {
@@ -5594,6 +6144,7 @@ impl Kernel for MockKernel {
         points: &[[f64; 3]],
         triangles: &[[u32; 3]],
     ) -> Result<MockShape, KernelError> {
+        self.offered("triangle_body", "mesh bodies from triangles")?;
         self.call("triangle_body")?;
         if triangles.is_empty()
             || triangles
@@ -5621,6 +6172,10 @@ impl Kernel for MockKernel {
         triangles: &[[u32; 3]],
         uvs: &[[f64; 2]],
     ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "textured_triangle_body",
+            "mesh bodies with texture coordinates",
+        )?;
         self.call("textured_triangle_body")?;
         if uvs.len() != points.len() || uvs.iter().flatten().any(|v| !v.is_finite()) {
             return Err(KernelError::failed("texture coordinates not one per point"));
@@ -5638,6 +6193,7 @@ impl Kernel for MockKernel {
         tool: &MockShape,
         bodies: &[&MockShape],
     ) -> Result<Vec<mitcad_model_base::kernel::ToolContact>, KernelError> {
+        self.offered("tool_contacts", "tool contacts")?;
         use mitcad_model_base::kernel::ToolContact;
         let tool_box = tool
             .bounds
@@ -5675,6 +6231,7 @@ impl Kernel for MockKernel {
         tool: &MockShape,
         tolerance: f64,
     ) -> Result<BooleanOutput<MockShape>, KernelError> {
+        self.offered("join_within", "joins within a tolerance")?;
         self.specs
             .borrow_mut()
             .push(format!("join within {tolerance}"));
@@ -5690,6 +6247,7 @@ impl Kernel for MockKernel {
         tool: &MockShape,
         tolerance: f64,
     ) -> Result<BooleanOutput<MockShape>, KernelError> {
+        self.offered("cut_within", "cuts within a tolerance")?;
         self.specs
             .borrow_mut()
             .push(format!("cut within {tolerance}"));
@@ -5705,6 +6263,7 @@ impl Kernel for MockKernel {
         prefix: &str,
         renames: &[(FaceName, FaceName)],
     ) -> Result<MockShape, KernelError> {
+        self.offered("rename_faces", "renaming faces")?;
         self.call("rename_faces")?;
         let wrap = if prefix.is_empty() {
             None
@@ -5730,6 +6289,7 @@ impl Kernel for MockKernel {
         face: Option<&FaceName>,
         plane: &mitcad_model_base::datum::DatumPlane,
     ) -> Result<Vec<mitcad_model_base::kernel::SectionCurve>, KernelError> {
+        self.offered("section_curves", "section curves")?;
         self.call("section_curves")?;
         let (Some(bounds), true) = (shape.bounds, face.is_none_or(|f| shape.has_face(f))) else {
             return Ok(Vec::new());
@@ -5802,6 +6362,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         plane: &mitcad_model_base::datum::DatumPlane,
     ) -> Result<mitcad_model_base::analysis::Section<MockShape>, KernelError> {
+        self.offered("section", "sections")?;
         if !self.sections.get() {
             return Err(KernelError::Unsupported("sections"));
         }
@@ -5839,6 +6400,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         };
         Ok(mitcad_model_base::analysis::Section {
             curves: empty(),
@@ -5860,6 +6422,7 @@ impl Kernel for MockKernel {
         shapes: &[&MockShape],
         tolerance: f64,
     ) -> Result<MockShape, KernelError> {
+        self.offered("unite_within", "unions within a tolerance")?;
         self.specs
             .borrow_mut()
             .push(format!("unite within {tolerance}"));
@@ -5877,6 +6440,7 @@ impl Kernel for MockKernel {
         pairs: &[mitcad_model_base::kernel::PlacedPair<'_, MockShape>],
         tolerance: f64,
     ) -> Result<Vec<f64>, KernelError> {
+        self.offered("overlap_volumes", "contact between moving bodies")?;
         let placed = |s: &MockShape, t: &Transform| -> Option<BoundingBox> {
             let b = s.bounds?;
             let mut min = [f64::INFINITY; 3];
@@ -5925,6 +6489,7 @@ impl Kernel for MockKernel {
         bodies: &[&MockShape],
         min_volume: f64,
     ) -> Result<mitcad_model_base::analysis::InterferenceCheck<MockShape>, KernelError> {
+        self.offered("interference_check", "interference")?;
         if !self.box_interferences.get() {
             return Err(KernelError::Unsupported("interference"));
         }
@@ -5957,6 +6522,7 @@ impl Kernel for MockKernel {
                             edges: Vec::new(),
                             bounds: Some(BoundingBox { min, max }),
                             parts: Vec::new(),
+                            prisms: Vec::new(),
                         },
                     });
                 }
@@ -5978,6 +6544,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::EmbossWrapSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("wrapped_emboss", "profiles wrapped onto cylinders")?;
         self.call("wrapped_emboss")?;
         let axis = |v: [f64; 3]| v.map(number).join(" ");
         self.specs.borrow_mut().push(format!(
@@ -6020,6 +6587,7 @@ impl Kernel for MockKernel {
         spec: &ExtrudeFeatureSpec<'_, MockShape>,
         chains: &[Vec<PathCurve>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("extrude_curves", "thin extrusions along sketch curves")?;
         self.call("extrude_curves")?;
         let closed = |chain: &[PathCurve]| mitcad_model_base::curves::is_closed(chain);
         let described: Vec<String> = chains
@@ -6090,7 +6658,7 @@ impl Kernel for MockKernel {
         }
         let length = match spec.side1.end {
             SideEnd::Distance(d) => d,
-            SideEnd::Target(_) => 10.0,
+            SideEnd::Target(_) | SideEnd::Mirrored => 10.0,
         };
         let far: [f64; 3] = std::array::from_fn(|i| spec.direction[i] * length);
         let bounds = (min[0] <= max[0]).then(|| BoundingBox {
@@ -6103,6 +6671,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -6119,6 +6688,7 @@ impl Kernel for MockKernel {
         tools: &[&MockShape],
         points: &[mitcad_model_base::datum::Vec3],
     ) -> Result<Vec<mitcad_model_base::kernel::BoundaryCell<MockShape>>, KernelError> {
+        self.offered("boundary_cells", "boundary fill")?;
         self.call("boundary_cells")?;
         let mut cells = Vec::with_capacity(points.len());
         for p in points {
@@ -6197,6 +6767,7 @@ impl Kernel for MockKernel {
         planes: &[mitcad_model_base::datum::DatumPlane],
         points: &[mitcad_model_base::datum::Vec3],
     ) -> Result<mitcad_model_base::kernel::BoundaryRegions<MockShape>, KernelError> {
+        self.offered("boundary_regions", "boundary fill with surfaces and planes")?;
         use mitcad_model_base::kernel::{BoundaryPlace, BoundaryRegion, BoundaryRegions};
         self.call("boundary_regions")?;
         const FLAT: f64 = 1e-9;
@@ -6255,6 +6826,7 @@ impl Kernel for MockKernel {
                             edges: Vec::new(),
                             bounds: Some(BoundingBox { min, max }),
                             parts: Vec::new(),
+                            prisms: Vec::new(),
                         },
                         point,
                     });
@@ -6302,6 +6874,7 @@ impl Kernel for MockKernel {
         frame: &mitcad_model_base::profile::SketchFrame,
         regions: &[mitcad_model_base::profile::ProfileRegion],
     ) -> Result<Vec<MockShape>, KernelError> {
+        self.offered("patch_regions", "patches of sketch regions")?;
         self.call("patch_regions")?;
         let mut patches = Vec::new();
         for region in regions {
@@ -6328,6 +6901,7 @@ impl Kernel for MockKernel {
                 edges: Vec::new(),
                 bounds: points_box(&corners),
                 parts: Vec::new(),
+                prisms: Vec::new(),
             });
         }
         Ok(patches)
@@ -6339,6 +6913,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<mitcad_model_base::surfaces::OpenBoundary>, KernelError> {
+        self.offered("open_boundaries", "open boundaries")?;
         self.call("open_boundaries")?;
         if self.body_kind(shape)? != BodyKind::Sheet {
             return Ok(Vec::new());
@@ -6363,6 +6938,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         opening: &mitcad_model_base::surface_modelling::OpeningEdges<'_>,
     ) -> Result<Vec<mitcad_model_base::surface_modelling::FreeEdgeCurve>, KernelError> {
+        self.offered("opening_curves", "curves of free edges")?;
         self.call("opening_curves")?;
         let boundaries = self.open_boundaries(shape)?;
         let Some(boundary) = boundaries.get(opening.index) else {
@@ -6423,6 +6999,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::surfaces::PatchLoopSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("patch_loop", "patches of edge loops")?;
         self.call("patch_loop")?;
         let boundary = match spec.boundary {
             mitcad_model_base::surfaces::PatchBoundary::Edges(edges) => {
@@ -6470,6 +7047,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: spec.body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -6480,6 +7058,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::RimBandSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("rim_band", "lip and groove bands")?;
         self.call("rim_band")?;
         // Tangent following and a side's lean (mitcad#2511) only when
         // asked for, so that older specs read as before.
@@ -6525,6 +7104,7 @@ impl Kernel for MockKernel {
             ],
             bounds: spec.body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -6535,6 +7115,7 @@ impl Kernel for MockKernel {
     /// kernel refuses them (mitcad#4246). Surface bodies alone are taken
     /// as sewn.
     fn stitch(&self, shapes: &[&MockShape], tolerance: f64) -> Result<MockShape, KernelError> {
+        self.offered("stitch", "stitch")?;
         self.call("stitch")?;
         self.specs.borrow_mut().push(format!(
             "stitch({} bodies, {})",
@@ -6565,6 +7146,7 @@ impl Kernel for MockKernel {
         thickness: f64,
         symmetric: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("thicken", "thicken")?;
         self.call("thicken")?;
         let side = if symmetric { "symmetric" } else { "one side" };
         self.specs.borrow_mut().push(format!(
@@ -6589,6 +7171,7 @@ impl Kernel for MockKernel {
             edges,
             bounds: shape.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -6610,6 +7193,7 @@ impl Kernel for MockKernel {
         shapes: &[&MockShape],
         spec: &mitcad_model_base::drawing_view::ViewSpec,
     ) -> Result<mitcad_model_base::drawing_view::ViewProjection, KernelError> {
+        self.offered("project_view", "drawing views")?;
         use mitcad_model_base::drawing_view::{
             CutPath, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection,
         };
@@ -6904,6 +7488,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<mitcad_model_base::drawing_view::RoundHole>, KernelError> {
+        self.offered("round_holes", "round holes")?;
         self.call("round_holes")?;
         let (Some(diameter), Some(b)) = (self.box_holes.get(), shape.bounds) else {
             return Ok(Vec::new());
@@ -6929,6 +7514,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::GearSweepSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("gear_sweep", "gears")?;
         self.call("gear_sweep")?;
         let length: f64 = spec.steps.iter().map(|s| s.length).sum();
         let twist: f64 = spec.steps.iter().map(|s| s.twist).sum();
@@ -6963,6 +7549,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::GearConeSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("gear_cone", "bevel gears")?;
         self.call("gear_cone")?;
         self.specs.borrow_mut().push(format!(
             "gear_cone {} at {:?} apex {} scale {}",
@@ -6991,6 +7578,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::GearLoftSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("gear_loft", "crown gears")?;
         self.call("gear_loft")?;
         self.specs.borrow_mut().push(format!(
             "gear_loft {} sections {}",
@@ -7030,6 +7618,7 @@ impl Kernel for MockKernel {
         feature: FeatureUid,
         roles: &[&str],
     ) -> Result<MockShape, KernelError> {
+        self.offered("open_faces", "surface sweeps")?;
         self.call("open_faces")?;
         self.specs.borrow_mut().push(format!(
             "open_faces({feature}: {} of {} faces)",
@@ -7044,10 +7633,11 @@ impl Kernel for MockKernel {
         spec: &ExtrudeFeatureSpec<'_, MockShape>,
         chains: &[Vec<PathCurve>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("extrude_sheet", "surface extrusions of curves")?;
         self.call("extrude_sheet")?;
         let distance = |side: &ExtrudeSide<MockShape>| match side.end {
             SideEnd::Distance(d) => Ok(d),
-            SideEnd::Target(_) => Err(KernelError::Unsupported(
+            SideEnd::Target(_) | SideEnd::Mirrored => Err(KernelError::Unsupported(
                 "a surface extrusion of curves to an object",
             )),
         };
@@ -7073,11 +7663,58 @@ impl Kernel for MockKernel {
         ))
     }
 
+    fn extrude_leaning_sheet(
+        &self,
+        spec: &ExtrudeFeatureSpec<'_, MockShape>,
+        chains: &[Vec<PathCurve>],
+        lean: &SheetLean,
+    ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "extrude_leaning_sheet",
+            "a taper on a surface extrusion of curves",
+        )?;
+        self.call("extrude_leaning_sheet")?;
+        let side = |side: &ExtrudeSide<MockShape>| match side.end {
+            SideEnd::Distance(d) => Ok(format!(
+                "{} at {} deg",
+                number(d),
+                number(round(side.taper.to_degrees()))
+            )),
+            // Mirrored goes beside a side up to an object alone.
+            SideEnd::Target(_) | SideEnd::Mirrored => Err(KernelError::Unsupported(
+                "a surface extrusion of curves to an object",
+            )),
+        };
+        let one = side(&spec.side1)?;
+        let two = match &spec.side2 {
+            Some(two) => format!(" back {}", side(two)?),
+            None => String::new(),
+        };
+        self.specs.borrow_mut().push(format!(
+            "extrude_leaning_sheet({}: {} along [{}] {one}{two} to {} of [{}])",
+            spec.feature,
+            describe_chains(chains),
+            spec.direction.map(|v| number(round(v))).join(", "),
+            lean.left
+                .iter()
+                .map(|left| if *left { "left" } else { "right" })
+                .collect::<Vec<_>>()
+                .join(", "),
+            lean.view.map(|v| number(round(v))).join(", ")
+        ));
+        Ok(sheet_of_chains(
+            format!("extrude_leaning_sheet({},sheet)", spec.feature),
+            spec.feature,
+            chains,
+        ))
+    }
+
     fn revolve_sheet(
         &self,
         spec: &RevolveSpec<'_, MockShape>,
         chains: &[Vec<PathCurve>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("revolve_sheet", "surface revolutions of curves")?;
         self.call("revolve_sheet")?;
         self.specs.borrow_mut().push(format!(
             "revolve_sheet({}: {} angles {} {:?})",
@@ -7098,6 +7735,7 @@ impl Kernel for MockKernel {
         spec: &SweepSpec<'_>,
         chains: &[Vec<PathCurve>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("sweep_sheet", "surface sweeps of curves")?;
         self.call("sweep_sheet")?;
         let path: Vec<&str> = spec.path.iter().map(|p| p.name.as_str()).collect();
         self.specs.borrow_mut().push(format!(
@@ -7125,6 +7763,7 @@ impl Kernel for MockKernel {
         closed: bool,
         merge_tangent_edges: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("loft_sheet", "surface lofts of curves")?;
         self.call("loft_sheet")?;
         if sections.len() < 2 {
             return Err(KernelError::failed("a loft needs two or more sections"));
@@ -7159,6 +7798,7 @@ impl Kernel for MockKernel {
         distance: f64,
         chain: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("offset_surface", "offset surfaces")?;
         self.call("offset_surface")?;
         for face in faces {
             if !body.has_face(face) {
@@ -7187,6 +7827,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -7195,6 +7836,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::surface_modelling::RuledSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("ruled_surface", "ruled surfaces")?;
         self.call("ruled_surface")?;
         for edge in spec.edges {
             if spec.body.matching_edges(edge).is_empty() {
@@ -7240,6 +7882,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: spec.body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -7252,6 +7895,7 @@ impl Kernel for MockKernel {
         distance: f64,
         mode: mitcad_model_base::surface_modelling::ExtendMode,
     ) -> Result<MockShape, KernelError> {
+        self.offered("extend_surface", "surface extensions")?;
         self.call("extend_surface")?;
         for edge in edges {
             if body.matching_edges(edge).is_empty() {
@@ -7279,6 +7923,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::surface_modelling::TrimSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("trim_surface", "trimmed surfaces")?;
         self.call("trim_surface")?;
         let tool = match &spec.tool {
             mitcad_model_base::surface_modelling::TrimTool::Tool(ToolInput::Plane { .. }) => {
@@ -7328,6 +7973,7 @@ impl Kernel for MockKernel {
         outer: bool,
         in_place: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered("untrim_surface", "untrimmed surfaces")?;
         self.call("untrim_surface")?;
         if !body.has_face(face) {
             return Err(KernelError::failed(format!("the body has no face {face}")));
@@ -7350,6 +7996,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -7360,6 +8007,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         faces: &[FaceName],
     ) -> Result<mitcad_model_base::kernel::Unstitched<MockShape>, KernelError> {
+        self.offered("unstitch", "unstitch")?;
         self.call("unstitch")?;
         for face in faces {
             if !body.has_face(face) {
@@ -7372,6 +8020,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         };
         self.specs
             .borrow_mut()
@@ -7396,6 +8045,7 @@ impl Kernel for MockKernel {
             faces: left,
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         });
         let pieces = body
             .faces
@@ -7412,6 +8062,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         faces: &[FaceName],
     ) -> Result<MockShape, KernelError> {
+        self.offered("reverse_faces", "reversed faces")?;
         self.call("reverse_faces")?;
         for face in faces {
             if !body.has_face(face) {
@@ -7434,6 +8085,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::surface_modelling::BlendSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("blend_surface", "blend surfaces")?;
         self.call("blend_surface")?;
         let mut ends = Vec::new();
         for end in [&spec.from, &spec.to] {
@@ -7460,6 +8112,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::surface_modelling::BoundarySpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("boundary_surface", "boundary surfaces")?;
         use mitcad_model_base::surface_modelling::{BoundaryCurve, BoundaryCurves};
         self.call("boundary_surface")?;
         let describe = |curves: &[BoundaryCurve<'_, MockShape>]| -> Result<String, KernelError> {
@@ -7532,6 +8185,7 @@ impl Kernel for MockKernel {
         target: &mitcad_model_base::surface_modelling::BodyEdges<'_, MockShape>,
         continuity: mitcad_model_base::surfaces::PatchContinuity,
     ) -> Result<MockShape, KernelError> {
+        self.offered("match_surface", "matched surfaces")?;
         self.call("match_surface")?;
         match face {
             Some(face) if !body.has_face(face) => {
@@ -7563,6 +8217,7 @@ impl Kernel for MockKernel {
         faces: &[FaceName],
         fairing: mitcad_model_base::surface_modelling::Fairing,
     ) -> Result<MockShape, KernelError> {
+        self.offered("fair_surface", "faired surfaces")?;
         self.call("fair_surface")?;
         for face in faces {
             if !body.has_face(face) {
@@ -7592,6 +8247,7 @@ impl Kernel for MockKernel {
         faces: &[FaceName],
         motion: &Transform,
     ) -> Result<MockShape, KernelError> {
+        self.offered("move_faces", "move faces")?;
         self.call("move_faces")?;
         for face in faces {
             if !body.has_face(face) {
@@ -7626,6 +8282,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::FaceExtrudeSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("extrude_face", "extrusions of body faces")?;
         self.call("extrude_face")?;
         let body = spec.body;
         let face = spec.face;
@@ -7667,7 +8324,7 @@ impl Kernel for MockKernel {
         // A side's length, 10 up to a target (mitcad#2033), and its text.
         let length = |side: &SideEnd<MockShape>| match side {
             SideEnd::Distance(d) => *d,
-            SideEnd::Target(_) => 10.0,
+            SideEnd::Target(_) | SideEnd::Mirrored => 10.0,
         };
         let text = |side: &SideEnd<MockShape>| match side {
             SideEnd::Distance(d) => number(*d),
@@ -7676,6 +8333,7 @@ impl Kernel for MockKernel {
                 describe_target(&bound.target),
                 number(bound.offset)
             ),
+            SideEnd::Mirrored => "mirrored".to_owned(),
         };
         let (low, high) = match &spec.side2 {
             Some(two) => (-length(two), length(&spec.side1)),
@@ -7775,6 +8433,7 @@ impl Kernel for MockKernel {
             edges,
             bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -7789,6 +8448,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::FaceRevolveSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("revolve_face", "revolutions of body faces")?;
         self.call("revolve_face")?;
         let body = spec.body;
         let face = spec.face;
@@ -7879,6 +8539,7 @@ impl Kernel for MockKernel {
             edges,
             bounds: body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -7889,6 +8550,7 @@ impl Kernel for MockKernel {
         spec: &SweepSpec<'_>,
         profile: &mitcad_model_base::sweeps::ProfileFace<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("face_sweep", "sweeps of body faces")?;
         self.call("face_sweep")?;
         let (body, face) = (profile.body, profile.face);
         let matching = body.faces.iter().filter(|f| f.matches(face)).count();
@@ -7931,6 +8593,7 @@ impl Kernel for MockKernel {
             edges,
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -7943,6 +8606,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<(Vec<String>, SurfaceGeometry)>, KernelError> {
+        self.offered("face_geometries", "face geometries")?;
         if !self.lists_geometry.get() {
             return Err(KernelError::Unsupported("face geometries"));
         }
@@ -7965,6 +8629,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<(Option<String>, CurveGeometry)>, KernelError> {
+        self.offered("edge_geometries", "edge geometries")?;
         if !self.lists_geometry.get() {
             return Err(KernelError::Unsupported("edge geometries"));
         }
@@ -7997,6 +8662,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         faces: &[usize],
     ) -> Result<Vec<SurfaceGeometry>, KernelError> {
+        self.offered("recognised_face_geometries", "recognised face geometries")?;
         if !self.lists_geometry.get() {
             return Err(KernelError::Unsupported("recognised face geometries"));
         }
@@ -8019,6 +8685,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         edges: &[usize],
     ) -> Result<Vec<CurveGeometry>, KernelError> {
+        self.offered("recognised_edge_geometries", "recognised edge geometries")?;
         if !self.lists_geometry.get() {
             return Err(KernelError::Unsupported("recognised edge geometries"));
         }
@@ -8045,6 +8712,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         faces: &[usize],
     ) -> Result<Vec<Option<BoundingBox>>, KernelError> {
+        self.offered("face_bounding_boxes", "face bounding boxes")?;
         let boxes = self.item_boxes.borrow();
         faces
             .iter()
@@ -8074,6 +8742,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         edges: &[usize],
     ) -> Result<Vec<Option<BoundingBox>>, KernelError> {
+        self.offered("edge_bounding_boxes", "edge bounding boxes")?;
         let infos = self.edges(shape)?;
         let boxes = self.item_boxes.borrow();
         edges
@@ -8107,6 +8776,7 @@ impl Kernel for MockKernel {
         extend: bool,
         bounds: &BoundingBox,
     ) -> Result<MockShape, KernelError> {
+        self.offered("extended_tool", "extended tools")?;
         self.call("extended_tool")?;
         let tool = match tool {
             ToolInput::Plane { .. } => "plane".to_owned(),
@@ -8120,6 +8790,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: Some(*bounds),
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -8132,6 +8803,7 @@ impl Kernel for MockKernel {
         edge: &EdgeName,
         plane: &mitcad_model_base::datum::DatumPlane,
     ) -> Result<Vec<[f64; 3]>, KernelError> {
+        self.offered("section_points", "section points")?;
         self.call("section_points")?;
         use mitcad_vec3::{dot, sub};
         let name = mitcad_model_base::topo::TopoName::Edge(edge.clone());
@@ -8172,6 +8844,7 @@ impl Kernel for MockKernel {
         _deflection: f64,
         _angle: f64,
     ) -> Result<Vec<Vec<[f64; 3]>>, KernelError> {
+        self.offered("edge_polylines", "edge polylines")?;
         self.call("edge_polylines")?;
         let mut picked: Vec<EdgeName> = Vec::new();
         for edge in edges {
@@ -8224,6 +8897,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::DogboneSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("dogbone_tool", "dogbones")?;
         self.call("dogbone")?;
         let list = |names: Vec<String>| names.join(", ");
         self.specs.borrow_mut().push(format!(
@@ -8267,6 +8941,7 @@ impl Kernel for MockKernel {
             edges,
             bounds: spec.body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -8282,6 +8957,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::EmbossProjectSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("projected_emboss", "profiles projected onto faces")?;
         self.call("projected_emboss")?;
         for face in std::iter::once(spec.face).chain(spec.more_faces) {
             if !spec.body.has_face(face) {
@@ -8330,6 +9006,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<mitcad_model_base::kernel::TopologyCounts, KernelError> {
+        self.offered("topology_counts", "topology counts")?;
         let solids = shape.parts.len().max(1);
         let faces = shape.faces.len();
         let edges = shape.edges.len();
@@ -8350,6 +9027,7 @@ impl Kernel for MockKernel {
         face: &FaceName,
         direction: [f64; 3],
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("face_outline", "face outlines")?;
         self.call("face_outline")?;
         let Some(round) = self.round_faces.borrow().get(&face.to_string()).copied() else {
             return Err(KernelError::Unsupported("face outlines"));
@@ -8369,6 +9047,7 @@ impl Kernel for MockKernel {
         options: &ReadOptions,
         keep_assembly: bool,
     ) -> Result<mitcad_model_base::exchange::FileRead<MockShape>, KernelError> {
+        self.offered("read_file_structure", "the assembly structure of files")?;
         use mitcad_model_base::exchange::FileRead;
         if keep_assembly && let Some(assembly) = self.assemblies.borrow().get(path) {
             self.read_units.borrow_mut().push(options.unit_mm);
@@ -8383,6 +9062,7 @@ impl Kernel for MockKernel {
     /// No solid for an [`MockKernel::empty_results`] result; other shapes
     /// are not counted (as a kernel that cannot tell).
     fn solid_count(&self, shape: &MockShape) -> Result<usize, KernelError> {
+        self.offered("solid_count", "solid counts")?;
         if shape.history.starts_with("empty(") {
             Ok(0)
         } else if self.counts_solids.get() {
@@ -8401,6 +9081,7 @@ impl Kernel for MockKernel {
         bodies: &[&MockShape],
         _tolerance: f64,
     ) -> Result<Vec<mitcad_model_base::kernel::RigidCopy>, KernelError> {
+        self.offered("rigid_copies", "repeated parts")?;
         self.call("rigid_copies")?;
         let by_size = self.copies_by_size.get();
         let parts: Vec<Option<(String, [f64; 3])>> = bodies
@@ -8472,6 +9153,7 @@ impl Kernel for MockKernel {
         second: &[PathCurve],
         second_direction: [f64; 3],
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("intersection_curves", "intersection curves")?;
         use mitcad_model_base::kernel::Curve3;
         self.call("intersection_curves")?;
         let names = |path: &[PathCurve]| {
@@ -8525,6 +9207,7 @@ impl Kernel for MockKernel {
         _b: &MockShape,
         within: f64,
     ) -> Result<Vec<mitcad_model_base::kernel::FaceSeparation>, KernelError> {
+        self.offered("face_separations", "face separations")?;
         self.call("face_separations")?;
         match &*self.face_gaps.borrow() {
             Some(gaps) => Ok(gaps
@@ -8547,6 +9230,7 @@ impl Kernel for MockKernel {
     /// gives `flex_problems` as the problems of the route. Nodes all at
     /// one point are an error.
     fn flex_route(&self, spec: &FlexRouteSpec<'_, MockShape>) -> Result<FlexRoute, KernelError> {
+        self.offered("flex_route", "flex routes")?;
         use mitcad_model_base::kernel::Curve3;
         self.call("flex_route")?;
         let point = |p: [f64; 3]| format!("{},{},{}", number(p[0]), number(p[1]), number(p[2]));
@@ -8642,6 +9326,7 @@ impl Kernel for MockKernel {
     /// of the section (a round one with its diameter), the wall and the
     /// number of samples in `specs`.
     fn flex_solid(&self, spec: &FlexSolidSpec<'_>) -> Result<MockShape, KernelError> {
+        self.offered("flex_solid", "flex solids")?;
         self.call("flex_solid")?;
         let (kind, sides) = match spec.section {
             FlexSection::Round { diameter } => (format!("round {}", number(*diameter)), 1),
@@ -8673,12 +9358,14 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
     /// The port set in `end_ports` for the cap face; a face the shape
     /// lacks is an error, one without a port set is unsupported.
     fn end_port(&self, shape: &MockShape, cap: &FaceName) -> Result<EndPort, KernelError> {
+        self.offered("end_port", "end ports")?;
         self.call("end_port")?;
         if !shape.has_face(cap) {
             return Err(KernelError::failed(format!("the body has no face {cap}")));
@@ -8698,6 +9385,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::HelixCurveSpec,
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("helix_curve", "growing helical curves")?;
         use mitcad_model_base::kernel::Curve3;
         self.call("helix_curve")?;
         self.specs.borrow_mut().push(format!(
@@ -8739,6 +9427,7 @@ impl Kernel for MockKernel {
         first: &[mitcad_model_base::kernel::SectionPart<'_, MockShape>],
         second: &[mitcad_model_base::kernel::SectionPart<'_, MockShape>],
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("shape_section", "sections of faces and bodies")?;
         self.call("shape_section")?;
         let side = |parts: &[mitcad_model_base::kernel::SectionPart<'_, MockShape>]| {
             parts
@@ -8768,6 +9457,7 @@ impl Kernel for MockKernel {
         spec: &mitcad_model_base::sweeps::HelixSpec<'_, MockShape>,
         chains: &[Vec<PathCurve>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("helix_sheet", "helices of curves")?;
         self.call("helix_sheet")?;
         self.specs.borrow_mut().push(format!(
             "helix_sheet({}: {} axis {:?} {:?} pitch {} revolutions {} left {} growth {} ends {:?})",
@@ -8788,6 +9478,54 @@ impl Kernel for MockKernel {
         ))
     }
 
+    /// Records the solid in `specs`: a shape with the given faces, an edge
+    /// for each two that share one, and the box of the vertices
+    /// (mitcad#6787). Refused as the real kernel refuses it: faces that do
+    /// not close and edges further off them than the tolerance.
+    fn exact_body(
+        &self,
+        spec: &mitcad_model_base::exact_body::ExactBodySpec,
+    ) -> Result<MockShape, KernelError> {
+        self.call("exact_body")?;
+        if !spec.closed() {
+            return Err(KernelError::failed("exact body: its faces do not close"));
+        }
+        let off = spec.deviation();
+        if off.is_nan() || off > spec.tolerance {
+            return Err(KernelError::failed(format!(
+                "exact body: an edge lies {off} mm off its face"
+            )));
+        }
+        self.specs
+            .borrow_mut()
+            .push(format!("exact_body({} faces)", spec.faces.len()));
+        let mut sharing: Vec<Vec<usize>> = vec![Vec::new(); spec.edges.len()];
+        for (i, face) in spec.faces.iter().enumerate() {
+            for used in face.loops.iter().flatten() {
+                sharing[used.edge].push(i);
+            }
+        }
+        let mut bounds: Option<BoundingBox> = None;
+        for p in &spec.vertices {
+            let point = BoundingBox { min: *p, max: *p };
+            bounds = Some(match bounds {
+                Some(b) => b.union(&point),
+                None => point,
+            });
+        }
+        // From the shape of nothing: whatever else a mock shape holds is empty.
+        let mut shape =
+            MockShape::merged(format!("exact_body({} faces)", spec.faces.len()), &[], &[]);
+        shape.faces = spec.faces.iter().map(|f| f.name.clone()).collect();
+        shape.edges = sharing
+            .iter()
+            .filter(|s| s.len() == 2 && s[0] != s[1])
+            .map(|s| (spec.faces[s[0]].name.clone(), spec.faces[s[1]].name.clone()))
+            .collect();
+        shape.bounds = bounds;
+        Ok(shape)
+    }
+
     // Subdivision surfaces (mitcad#1757).
 
     /// Records the patches in `specs` (how many, whether they close); a
@@ -8797,6 +9535,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::PatchBodySpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("patch_body", "bodies of surface patches")?;
         use mitcad_model_base::kernel::SurfacePatch;
         self.call("patch_body")?;
         self.specs.borrow_mut().push(format!(
@@ -8846,6 +9585,7 @@ impl Kernel for MockKernel {
             edges,
             bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -8862,6 +9602,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::CavitySpec<'_, MockShape>,
     ) -> Result<Vec<MockShape>, KernelError> {
+        self.offered("cavity_pieces", "cavity fills")?;
         self.call("cavity_pieces")?;
         let text = |p: [f64; 3]| p.map(|x| number(round(x))).join(" ");
         self.specs.borrow_mut().push(format!(
@@ -8881,6 +9622,7 @@ impl Kernel for MockKernel {
             edges: vec![(spec.top.clone(), side)],
             bounds: spec.body.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         }];
         let height = |p: [f64; 3]| {
             (0..3)
@@ -8919,6 +9661,7 @@ impl Kernel for MockKernel {
                 edges: Vec::new(),
                 bounds: clipped(&cavity.bounds, spec.origin, spec.normal),
                 parts: Vec::new(),
+                prisms: Vec::new(),
             });
         }
         Ok(pieces)
@@ -8926,12 +9669,48 @@ impl Kernel for MockKernel {
 
     // Sketches on cylindrical and conical faces (mitcad#1768).
 
+    /// The cones of `end_cones` on the cylinder's side.
+    fn end_cones(
+        &self,
+        _shape: &MockShape,
+        cylinder: &Cylinder,
+    ) -> Result<Vec<mitcad_model_base::analysis::EndCone>, KernelError> {
+        self.offered("end_cones", "cones at a cylinder's ends")?;
+        Ok(self
+            .end_cones
+            .borrow()
+            .iter()
+            .filter(|(internal, _)| *internal == cylinder.internal)
+            .map(|(_, cone)| *cone)
+            .collect())
+    }
+
+    /// The spans of `spans_along` of the faces the shape has, together.
+    fn faces_along(
+        &self,
+        shape: &MockShape,
+        faces: &[FaceName],
+        _axis: &Axis,
+    ) -> Result<Option<[f64; 2]>, KernelError> {
+        self.offered("faces_along", "faces along an axis")?;
+        let spans = self.spans_along.borrow();
+        if spans.is_empty() {
+            return Err(KernelError::Unsupported("faces along an axis"));
+        }
+        Ok(faces
+            .iter()
+            .filter(|face| shape.has_face(face))
+            .filter_map(|face| spans.get(&face.to_string()).copied())
+            .reduce(|[a, b], [c, d]| [a.min(c), b.max(d)]))
+    }
+
     /// The cone `face_cones` holds for the face, if the shape has it.
     fn face_cone(
         &self,
         shape: &MockShape,
         face: &FaceName,
     ) -> Result<mitcad_model_base::kernel::ConeFace, KernelError> {
+        self.offered("face_cone", "face cones")?;
         match self.face_cones.borrow().get(&face.to_string()) {
             Some(cone) if shape.has_face(face) => Ok(*cone),
             _ => Err(KernelError::failed(format!("face {face} is not conical"))),
@@ -8946,6 +9725,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::WrappedCurvesSpec<'_>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("wrapped_curves", "curves laid onto curved faces")?;
         self.call("wrapped_curves")?;
         let axis = |v: [f64; 3]| v.map(number).join(" ");
         let names: Vec<&str> = spec.curves.iter().map(|c| c.name.as_str()).collect();
@@ -8979,6 +9759,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -8998,6 +9779,7 @@ impl Kernel for MockKernel {
         faces: &[FaceName],
         spec: &mitcad_model_base::kernel::PressPullSpec,
     ) -> Result<MockShape, KernelError> {
+        self.offered("press_pull", "press pull straight or along the walls")?;
         use mitcad_model_base::kernel::{PressPullRun, PressPullTaper};
         self.call("press_pull")?;
         let mut picked: Vec<FaceName> = Vec::new();
@@ -9079,6 +9861,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         face: &FaceName,
     ) -> Result<mitcad_model_base::kernel::FaceRun, KernelError> {
+        self.offered("face_run", "how a face's walls continue")?;
         use mitcad_model_base::kernel::{FaceAlong, FaceRun};
         self.call("face_run")?;
         // A body without bounds (a revolution's): its face at the origin,
@@ -9140,6 +9923,7 @@ impl Kernel for MockKernel {
         tree: &mitcad_model_base::exchange::ExportTree<'_, MockShape>,
         options: &ExportOptions,
     ) -> Result<(), KernelError> {
+        self.offered("write_step_tree", "STEP component trees")?;
         if !self.step_trees.get() {
             return Err(KernelError::Unsupported("STEP component trees"));
         }
@@ -9187,6 +9971,7 @@ impl Kernel for MockKernel {
         face: &FaceName,
         _direction: [f64; 3],
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("face_silhouettes", "face silhouettes")?;
         self.call("face_silhouettes")?;
         let Some(curves) = self.silhouettes.borrow().get(&face.to_string()).cloned() else {
             return Err(KernelError::Unsupported("face silhouettes"));
@@ -9211,6 +9996,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &DrapeStepSpec<'_, MockShape>,
     ) -> Result<DrapeStep, KernelError> {
+        self.offered("flex_drape_step", "hanging flex items")?;
         self.call("flex_drape_step")?;
         let pinned: Vec<String> = (0..spec.points.len())
             .filter(|i| spec.pinned.get(*i).copied().unwrap_or(false))
@@ -9298,6 +10084,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &DrapeNodesSpec<'_, MockShape>,
     ) -> Result<DrapeNodes, KernelError> {
+        self.offered("flex_drape_nodes", "hanging flex items")?;
         self.call("flex_drape_nodes")?;
         let count = spec.points.len();
         if count < 2 {
@@ -9328,17 +10115,26 @@ impl Kernel for MockKernel {
     /// [`Kernel::triangle_mesh`]'s box (counted as its call too), each
     /// side's two triangles on a face of [`MockShape::faces`]: side `i`
     /// (-Z, +Z, -Y, +Y, -X, +X) on face `i`, on face `i` modulo their
-    /// number for a shape of fewer faces.
+    /// number for a shape of fewer faces; with `box_faces` on the box's
+    /// face that lies there (mitcad#6902). A mesh of `shape_meshes` has its
+    /// triangles on the faces in turn, two on each.
     fn triangle_mesh_faces(
         &self,
         shape: &MockShape,
         tolerance: &mitcad_model_base::exchange::MeshTolerance,
     ) -> Result<mitcad_model_base::exchange::FacedTriangleMesh, KernelError> {
+        self.offered("triangle_mesh_faces", "triangle meshes with their faces")?;
         self.call("triangle_mesh_faces")?;
         let mesh = self.triangle_mesh(shape, tolerance)?;
-        let count = shape.faces.len().max(1) as u32;
-        let faces = (0..mesh.triangles.len() as u32)
-            .map(|t| (t / 2) % count)
+        let count = shape.faces.len().max(1);
+        let own_mesh = self.shape_meshes.borrow().contains_key(&shape.history);
+        let face_on = |side: usize| {
+            (0..shape.faces.len())
+                .find(|&face| !own_mesh && self.meshed_side(shape, face) == side)
+                .unwrap_or(side % count)
+        };
+        let faces = (0..mesh.triangles.len())
+            .map(|t| face_on(t / 2) as u32)
             .collect();
         Ok(mitcad_model_base::exchange::FacedTriangleMesh { mesh, faces })
     }
@@ -9349,14 +10145,15 @@ impl Kernel for MockKernel {
     /// sphere's or a cone's radius or a torus' minor radius; 0 for a plane,
     /// another surface or a face without one. Where: the middle of the box
     /// side [`Kernel::triangle_mesh_faces`] puts the face on (side `i` of
-    /// -Z, +Z, -Y, +Y, -X, +X for face `i` modulo 6; the origin without
-    /// bounds). Every face, or each one named (an error for a name the
-    /// shape lacks).
+    /// -Z, +Z, -Y, +Y, -X, +X for face `i` modulo 6, or where `box_faces`
+    /// has it; the origin without bounds). Every face, or each one named
+    /// (an error for a name the shape lacks).
     fn face_curvatures(
         &self,
         shape: &MockShape,
         faces: &[FaceName],
     ) -> Result<Vec<mitcad_model_base::kernel::FaceCurvature>, KernelError> {
+        self.offered("face_curvatures", "the curvature of faces")?;
         self.call("face_curvatures")?;
         let indices: Vec<usize> = if faces.is_empty() {
             (0..shape.faces.len()).collect()
@@ -9387,7 +10184,7 @@ impl Kernel for MockKernel {
                     _ => 0.0,
                 };
                 let at = shape.bounds.as_ref().map_or([0.0; 3], |b| {
-                    let side = i % 6;
+                    let side = self.meshed_side(shape, i);
                     let axis = 2 - side / 2;
                     let mut middle: [f64; 3] = std::array::from_fn(|k| (b.min[k] + b.max[k]) / 2.0);
                     middle[axis] = if side % 2 == 1 {
@@ -9423,6 +10220,7 @@ impl Kernel for MockKernel {
         held: mitcad_model_base::kernel::IsoParameter,
         place: &mitcad_model_base::kernel::IsoPlace,
     ) -> Result<Vec<mitcad_model_base::kernel::IsoCurve>, KernelError> {
+        self.offered("iso_curves", "isoparametric curves")?;
         use mitcad_model_base::kernel::{Curve3, IsoCurve, IsoParameter, IsoPlace};
         use mitcad_vec3::{add, cross, dot, scale, sub, unit};
         self.call("iso_curves")?;
@@ -9556,6 +10354,7 @@ impl Kernel for MockKernel {
         faces: &[FaceName],
         tolerance: &mitcad_model_base::exchange::MeshTolerance,
     ) -> Result<mitcad_model_base::surface_quality::SurfaceSamples, KernelError> {
+        self.offered("surface_samples", "the curvature of faces")?;
         self.call("surface_samples")?;
         self.mesh_tolerances.borrow_mut().push(*tolerance);
         let mut samples = mitcad_model_base::surface_quality::SurfaceSamples::default();
@@ -9582,6 +10381,7 @@ impl Kernel for MockKernel {
         count: u32,
         _deviation: f64,
     ) -> Result<Vec<mitcad_model_base::surface_quality::IsoCurve>, KernelError> {
+        self.offered("face_isocurves", "iso curves of faces")?;
         self.call("face_isocurves")?;
         let mut curves = Vec::new();
         for (face, (quad, normal)) in mock_face_sides(shape, faces)?.into_iter().enumerate() {
@@ -9618,6 +10418,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<(Option<String>, mitcad_model_base::datum::Vec3)>, KernelError> {
+        self.offered("vertex_positions", "vertex positions")?;
         let faces: BTreeSet<String> = shape.faces.iter().map(ToString::to_string).collect();
         Ok(self
             .vertex_points
@@ -9645,6 +10446,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         pairs: &[(FaceName, FaceName)],
     ) -> Result<mitcad_model_base::kernel::Midsurface<MockShape>, KernelError> {
+        self.offered("midsurface", "midsurface")?;
         self.call("midsurface")?;
         for face in pairs.iter().flat_map(|(a, b)| [a, b]) {
             if !shape.has_face(face) {
@@ -9715,6 +10517,7 @@ impl Kernel for MockKernel {
                 edges: Vec::new(),
                 bounds: shape.bounds,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             },
             patches,
             unmatched,
@@ -9730,6 +10533,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         distance: f64,
     ) -> Result<MockShape, KernelError> {
+        self.offered("offset_solid", "solid offsets")?;
         self.call("offset_solid")?;
         if distance.is_nan() || distance <= 0.0 {
             return Err(KernelError::failed(
@@ -9743,6 +10547,7 @@ impl Kernel for MockKernel {
                 max: b.max.map(|v| v + distance),
             }),
             parts: Vec::new(),
+            prisms: Vec::new(),
             ..shape.clone()
         };
         let mut grown = grow(body);
@@ -9759,6 +10564,7 @@ impl Kernel for MockKernel {
         travel: f64,
         from_back: bool,
     ) -> Result<(MockShape, bool), KernelError> {
+        self.offered("insertion_prism", "insertion prism")?;
         self.call("insertion_prism")?;
         let exit = std::array::from_fn(|i| axis_at[i] + travel * direction[i]);
         let end = BoundingBox {
@@ -9779,6 +10585,7 @@ impl Kernel for MockKernel {
     // What a shape's validity check finds (mitcad#3085): the problems a
     // test gives in `validity_problems`, unsupported without them.
     fn validity_problems(&self, _shape: &MockShape) -> Result<Vec<String>, KernelError> {
+        self.offered("validity_problems", "validity problems")?;
         self.call("validity_problems")?;
         self.validity_problems
             .borrow()
@@ -9796,6 +10603,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         spec: &mitcad_model_base::kernel::GeometryCheckSpec,
     ) -> Result<mitcad_model_base::kernel::GeometryCheckReport, KernelError> {
+        self.offered("check_geometry", "the check of a body's geometry")?;
         use mitcad_model_base::kernel::{GeometryCheckReport, GeometryFinding};
         const KINDS: [&str; 13] = [
             "opening",
@@ -9892,6 +10700,7 @@ impl Kernel for MockKernel {
         bodies: &[(&MockShape, &Transform)],
         spec: &mitcad_model_base::kernel::GeometryCheckSpec,
     ) -> Result<mitcad_model_base::kernel::BodyGapsReport, KernelError> {
+        self.offered("check_gaps_between", "gaps between bodies")?;
         use mitcad_model_base::kernel::{BodyGap, BodyGapsReport, FreeEdgeName, GapSide};
         self.call("check_gaps_between")?;
         self.specs
@@ -9986,6 +10795,7 @@ impl Kernel for MockKernel {
     // between them, each group `piece(<k>,<shape>)` with the shape's
     // bounds; a shape without faces none.
     fn connected_pieces(&self, shape: &MockShape) -> Result<Vec<MockShape>, KernelError> {
+        self.offered("connected_pieces", "the separate pieces of a body")?;
         self.call("connected_pieces")?;
         if !shape.parts.is_empty() {
             return Ok(shape.parts.clone());
@@ -10043,6 +10853,7 @@ impl Kernel for MockKernel {
                     edges,
                     bounds: shape.bounds,
                     parts: Vec::new(),
+                    prisms: Vec::new(),
                 }
             })
             .collect())
@@ -10056,6 +10867,7 @@ impl Kernel for MockKernel {
         regions: &[mitcad_model_base::profile::ProfileRegion],
         distance: f64,
     ) -> Result<Vec<mitcad_model_base::profile::ProfileRegion>, KernelError> {
+        self.offered("offset_regions", "profile offsets")?;
         self.call("offset_regions")?;
         let offset = profile_offset::offset_regions(regions, distance);
         // What came out: each region's loops, a line `L`, a circle or an
@@ -10085,6 +10897,7 @@ impl Kernel for MockKernel {
         edges: &[EdgeName],
         curves: &[FaceName],
     ) -> Result<MockShape, KernelError> {
+        self.offered("edge_copies", "copies of edges")?;
         self.call("edge_copies")?;
         if edges.is_empty() {
             return Err(KernelError::failed("copies of edges: no edges are given"));
@@ -10107,10 +10920,12 @@ impl Kernel for MockKernel {
             edges: curves.iter().map(|c| (c.clone(), c.clone())).collect(),
             bounds: shape.bounds,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
     fn free_curve_count(&self, shape: &MockShape) -> Result<usize, KernelError> {
+        self.offered("free_curve_count", "free curves")?;
         Ok(mock_free_curve_count(&shape.history))
     }
 
@@ -10118,6 +10933,7 @@ impl Kernel for MockKernel {
     // `<c>` is none of its faces, in edge order; an imported one without a
     // name of its own is `<F>:import_curve(<k>)` (`read_mock_brep`).
     fn free_curve_names(&self, shape: &MockShape) -> Result<Vec<Option<FaceName>>, KernelError> {
+        self.offered("free_curve_names", "names of free curves")?;
         self.call("free_curve_names")?;
         Ok(mock_free_curves(shape)
             .into_iter()
@@ -10133,6 +10949,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         curves: &[Option<FaceName>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("with_free_curve_names", "names of free curves")?;
         self.call("with_free_curve_names")?;
         let free = mock_free_curves(shape);
         if free.len() != curves.len() {
@@ -10163,6 +10980,7 @@ impl Kernel for MockKernel {
         face: &FaceName,
         points: &[[f64; 3]],
     ) -> Result<mitcad_model_base::kernel::Curve3, KernelError> {
+        self.offered("curve_on_face", "curves on faces")?;
         self.call("curve_on_face")?;
         if !shape.has_face(face) {
             return Err(KernelError::failed(format!("the body has no face {face}")));
@@ -10206,6 +11024,7 @@ impl Kernel for MockKernel {
         source: &[mitcad_model_base::sweeps::PathCurve],
         distance: f64,
     ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        self.offered("offset_curve_on_face", "offset curves on faces")?;
         use mitcad_model_base::curves::curve_ends;
         use mitcad_vec3::{add, cross, scale, sub, unit};
         self.call("offset_curve_on_face")?;
@@ -10265,6 +11084,7 @@ impl Kernel for MockKernel {
         points: &[[f64; 3]],
         ends: &[mitcad_model_base::kernel::FaceCurveEnd; 2],
     ) -> Result<mitcad_model_base::kernel::Curve3, KernelError> {
+        self.offered("curve_on_face_with_ends", "held ends of curves on faces")?;
         use mitcad_model_base::kernel::FaceCurveHold;
         self.call("curve_on_face_with_ends")?;
         if !shape.has_face(face) {
@@ -10332,6 +11152,7 @@ impl Kernel for MockKernel {
         &self,
         curves: &[mitcad_model_base::kernel::Curve3],
     ) -> Result<MockShape, KernelError> {
+        self.offered("free_curves", "free curves of given geometry")?;
         self.call("free_curves")?;
         if curves.is_empty() {
             return Err(KernelError::failed("free curves: no curves are given"));
@@ -10349,6 +11170,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -10365,6 +11187,7 @@ impl Kernel for MockKernel {
         target: &mitcad_model_base::surface_modelling::ExtendTarget<'_, MockShape>,
         mode: mitcad_model_base::surface_modelling::ExtendMode,
     ) -> Result<MockShape, KernelError> {
+        self.offered("extend_surface_to", "surface extensions up to an object")?;
         use mitcad_model_base::surface_modelling::ExtendTarget;
         self.call("extend_surface_to")?;
         for edge in edges {
@@ -10425,6 +11248,7 @@ impl Kernel for MockKernel {
         normal: [f64; 3],
         tolerance: f64,
     ) -> Result<Vec<mitcad_model_base::kernel::FaceSymmetry>, KernelError> {
+        self.offered("symmetry_faces", "symmetry check")?;
         use mitcad_model_base::kernel::{FaceSymmetry, SymmetryClass};
         self.call("symmetry_faces")?;
         if self.symmetry_undecided.borrow().iter().any(|m| {
@@ -10496,6 +11320,7 @@ impl Kernel for MockKernel {
         normals: &[[f64; 3]],
         tolerance: f64,
     ) -> Result<mitcad_model_base::kernel::SymmetricPlane, KernelError> {
+        self.offered("symmetric_plane", "symmetry test")?;
         use mitcad_model_base::kernel::{SymmetricPlane, SymmetryClass};
         self.call("symmetric_plane")?;
         let mut found = SymmetricPlane::default();
@@ -10521,6 +11346,7 @@ impl Kernel for MockKernel {
     /// of the box side [`Kernel::triangle_mesh_faces`] puts it on. An error
     /// for a face the shape lacks.
     fn face_centroid(&self, shape: &MockShape, face: &FaceName) -> Result<[f64; 3], KernelError> {
+        self.offered("face_centroid", "face centroids")?;
         self.call("face_centroid")?;
         let index = shape
             .faces
@@ -10560,6 +11386,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         corners: &[mitcad_model_base::kernel::VertexChamfer<'_>],
     ) -> Result<MockShape, KernelError> {
+        self.offered("vertex_chamfer", "vertex chamfer")?;
         use mitcad_model_base::kernel::VertexChamferDistances;
         self.call("vertex_chamfer")?;
         let mut spec = Vec::new();
@@ -10626,6 +11453,10 @@ impl Kernel for MockKernel {
         rolling_ball_corners: bool,
         setbacks: &[mitcad_model_base::kernel::CornerSetback],
     ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "fillet_with_setbacks",
+            "setback distances of fillet corners",
+        )?;
         let corners = self.fillet_setback_corners(body, sets, rolling_ball_corners)?;
         let mut shape = self.fillet(feature, body, sets, rolling_ball_corners)?;
         shape.history = with_setbacks(&shape.history, body, &corners, 1.5, setbacks)?;
@@ -10640,6 +11471,10 @@ impl Kernel for MockKernel {
         corner: ChamferCorner,
         setbacks: &[mitcad_model_base::kernel::CornerSetback],
     ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "chamfer_with_setbacks",
+            "setback distances of chamfer corners",
+        )?;
         let corners = self.chamfer_setback_corners(body, sets, corner)?;
         let mut shape = self.chamfer(feature, body, sets, corner)?;
         shape.history = with_setbacks(&shape.history, body, &corners, 2.0, setbacks)?;
@@ -10652,6 +11487,10 @@ impl Kernel for MockKernel {
         sets: &[FilletSet<'_>],
         rolling_ball_corners: bool,
     ) -> Result<Vec<mitcad_model_base::kernel::CornerSetback>, KernelError> {
+        self.offered(
+            "fillet_setback_corners",
+            "setback distances of fillet corners",
+        )?;
         if rolling_ball_corners && !sets.iter().any(|s| s.curvature) {
             return Ok(Vec::new());
         }
@@ -10673,6 +11512,10 @@ impl Kernel for MockKernel {
         sets: &[Chamfer<'_>],
         corner: ChamferCorner,
     ) -> Result<Vec<mitcad_model_base::kernel::CornerSetback>, KernelError> {
+        self.offered(
+            "chamfer_setback_corners",
+            "setback distances of chamfer corners",
+        )?;
         if corner != ChamferCorner::Blend {
             return Ok(Vec::new());
         }
@@ -10697,6 +11540,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         face: &FaceName,
     ) -> Result<mitcad_model_base::sheet_charts::SheetFaceDevelopment, KernelError> {
+        self.offered("face_development", "faces laid flat")?;
         if !shape.has_face(face) {
             return Err(KernelError::failed("the body has no such face"));
         }
@@ -10712,6 +11556,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         face: &FaceName,
     ) -> Result<mitcad_model_base::sheet_charts::FaceBending, KernelError> {
+        self.offered("face_bending", "the bending of faces")?;
         let gaussian = self
             .face_bendings
             .borrow()
@@ -10735,6 +11580,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         face: &FaceName,
     ) -> Result<mitcad_model_base::kernel::FaceRulings, KernelError> {
+        self.offered("face_rulings", "the straight lines of faces")?;
         self.face_rulings
             .borrow()
             .get(&face.to_string())
@@ -10753,6 +11599,7 @@ impl Kernel for MockKernel {
         &self,
         spec: &mitcad_model_base::kernel::FaceEmbossSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("face_emboss", "profiles raised on a face")?;
         self.call("face_emboss")?;
         let regions: Vec<String> = spec
             .regions
@@ -10813,6 +11660,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -10824,6 +11672,7 @@ impl Kernel for MockKernel {
         feature: FeatureUid,
         bands: &[mitcad_model_base::kernel::RuledBand],
     ) -> Result<MockShape, KernelError> {
+        self.offered("ruled_bands", "ruled bands")?;
         self.call("ruled_bands")?;
         let names: Vec<&str> = bands.iter().map(|b| b.name.as_str()).collect();
         self.specs
@@ -10839,6 +11688,7 @@ impl Kernel for MockKernel {
             edges: Vec::new(),
             bounds: None,
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
     }
 
@@ -10858,6 +11708,7 @@ impl Kernel for MockKernel {
         points: &[[f64; 3]],
         ends: &[mitcad_model_base::kernel::FaceCurveEnd; 2],
     ) -> Result<mitcad_model_base::kernel::Curve3, KernelError> {
+        self.offered("curve_on_faces", "curves on several faces")?;
         use mitcad_model_base::kernel::FaceCurveHold;
         self.call("curve_on_faces")?;
         if faces.is_empty() {
@@ -10937,6 +11788,10 @@ impl Kernel for MockKernel {
         body: &MockShape,
         tolerance: f64,
     ) -> Result<Option<mitcad_model_base::kernel::SliverCleaned<MockShape>>, KernelError> {
+        self.offered(
+            "clean_sliver_faces",
+            "faces narrower than a tolerance taken out",
+        )?;
         if tolerance <= 0.0 || tolerance.is_nan() {
             return Err(KernelError::failed(
                 "the tolerance must be greater than zero",
@@ -10969,6 +11824,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         spec: &mitcad_model_base::kernel::WrapBodySpec,
     ) -> Result<MockShape, KernelError> {
+        self.offered("wrap_body", "wrapping bodies round an axis")?;
         self.call("wrap_body")?;
         let rounded = |v: [f64; 3]| v.map(|x| number(round(x))).join(", ");
         self.specs.borrow_mut().push(format!(
@@ -11027,6 +11883,10 @@ impl Kernel for MockKernel {
         chains: &[Vec<PathCurve>],
         extend: bool,
     ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "split_faces_along_curves",
+            "splitting faces along curves on them",
+        )?;
         self.call("split_faces_along_curves")?;
         let named: Vec<String> = faces.iter().map(ToString::to_string).collect();
         self.specs.borrow_mut().push(format!(
@@ -11057,6 +11917,7 @@ impl Kernel for MockKernel {
         &self,
         curve: &mitcad_model_base::kernel::Curve3,
     ) -> Result<Option<String>, KernelError> {
+        self.offered("curve_refusal", "checking that a curve can be built")?;
         let mitcad_model_base::kernel::Curve3::BSpline {
             degree,
             poles,
@@ -11111,6 +11972,10 @@ impl Kernel for MockKernel {
         plane: &mitcad_model_base::datum::DatumPlane,
         key: mitcad_model_base::abandon::ContinuedKey,
     ) -> Result<Vec<mitcad_model_base::kernel::SectionCurve>, KernelError> {
+        self.offered(
+            "continued_section_curves",
+            "sections that go on past a cancel",
+        )?;
         let Some(hold) = self.continued_section_hold.borrow().clone() else {
             return Err(KernelError::Unsupported(
                 "sections that go on past a cancel",
@@ -11153,6 +12018,7 @@ impl Kernel for MockKernel {
         shape: &MockShape,
         faces: &[FaceName],
     ) -> Result<mitcad_model_base::kernel::FaceSetEdges, KernelError> {
+        self.offered("face_set_edges", "the boundary of a set of faces")?;
         use mitcad_model_base::kernel::{FaceSetEdge, FaceSetEdges};
         let unsupported = KernelError::Unsupported("the boundary of faces other than a box's");
         let (true, true, Some(bounds)) = (self.box_faces.get(), self.box_edges.get(), shape.bounds)
@@ -11220,6 +12086,10 @@ impl Kernel for MockKernel {
         setbacks: &[mitcad_model_base::kernel::CornerSetback],
         kept_strip: f64,
     ) -> Result<MockShape, KernelError> {
+        self.offered(
+            "chamfer_keeping_strips",
+            "chamfers that keep the strips they leave",
+        )?;
         self.call("chamfer_keeping_strips")?;
         self.kept_strips.borrow_mut().push(kept_strip);
         if setbacks.is_empty() {
@@ -11239,6 +12109,7 @@ impl Kernel for MockKernel {
         rolling_ball_corners: bool,
         setbacks: &[mitcad_model_base::kernel::CornerSetback],
     ) -> Result<MockShape, KernelError> {
+        self.offered("fillet_as_imported", "an importer's fillet")?;
         self.call("fillet_as_imported")?;
         if setbacks.is_empty() {
             self.fillet(feature, body, sets, rolling_ball_corners)
@@ -11255,6 +12126,7 @@ impl Kernel for MockKernel {
         b: &MockShape,
         distance: f64,
     ) -> Result<bool, KernelError> {
+        self.offered("touch_within", "measurement")?;
         if !self.measures_selections.get() {
             return Err(KernelError::Unsupported("measurement"));
         }
@@ -11273,6 +12145,7 @@ impl Kernel for MockKernel {
         _tool: &MockShape,
         spec: &LoftSpec<'_, MockShape>,
     ) -> Result<Vec<Vec<[f64; 3]>>, KernelError> {
+        self.offered("loft_connections", "loft connection lines")?;
         self.call("loft_connections")?;
         let at = |i: usize| match spec.sections[i] {
             LoftSection::Point(p) => p,
@@ -11293,6 +12166,7 @@ impl Kernel for MockKernel {
         features: &std::collections::BTreeMap<FeatureUid, FeatureUid>,
         renamed: &dyn Fn(&str) -> Option<String>,
     ) -> Result<MockShape, KernelError> {
+        self.offered("copied_shape", "shapes under a copy's names")?;
         self.call("copied_shape")?;
         let face = |face: &FaceName| -> Result<FaceName, KernelError> {
             renamed(&face.to_string())
@@ -11333,6 +12207,7 @@ impl Kernel for MockKernel {
                 .iter()
                 .map(|part| self.copied_shape(part, features, renamed))
                 .collect::<Result<_, _>>()?,
+            prisms: Vec::new(),
         })
     }
 
@@ -11343,6 +12218,7 @@ impl Kernel for MockKernel {
         &self,
         shape: &MockShape,
     ) -> Result<Vec<mitcad_model_base::kernel::FaceSurfaceType>, KernelError> {
+        self.offered("face_surface_types", "surface types of faces")?;
         self.call("face_surface_types")?;
         let surfaces = self.surfaces.borrow();
         let splines = self.spline_faces.borrow();
@@ -11387,6 +12263,7 @@ impl Kernel for MockKernel {
         body: &MockShape,
         spec: &mitcad_model_base::kernel::FlattenSpec<'_>,
     ) -> Result<mitcad_model_base::kernel::Flattened<MockShape>, KernelError> {
+        self.offered("flatten_faces", "laying faces flat as one net")?;
         self.call("flatten_faces")?;
         let picked: Vec<FaceName> = body
             .faces
@@ -11444,6 +12321,7 @@ impl Kernel for MockKernel {
                 edges,
                 bounds: body.bounds,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             },
             folds,
         })
@@ -11460,6 +12338,7 @@ impl Kernel for MockKernel {
         opening: &mitcad_model_base::surface_modelling::OpeningEdges<'_>,
         curve: &FaceName,
     ) -> Result<MockShape, KernelError> {
+        self.offered("free_edge_copy", "copies of open edges")?;
         self.call("free_edge_copy")?;
         let [point] = opening.at else {
             return Err(KernelError::failed(
@@ -11491,7 +12370,66 @@ impl Kernel for MockKernel {
             edges: vec![(curve.clone(), curve.clone())],
             bounds: points_box(&nearest.points),
             parts: Vec::new(),
+            prisms: Vec::new(),
         })
+    }
+
+    // What the design import asks of a kernel ([`replay`], mitcad#6630).
+
+    /// By [`MockKernel::invalid`].
+    fn is_valid(&self, shape: &MockShape) -> Result<bool, KernelError> {
+        match self.invalid {
+            Some(marker) => Ok(!shape.history.contains(marker)),
+            None => Err(KernelError::Unsupported("validity checks")),
+        }
+    }
+
+    /// With [`MockKernel::lists_new_faces`].
+    fn new_faces(
+        &self,
+        before: &[&MockShape],
+        after: &MockShape,
+        _count: usize,
+    ) -> Result<Vec<mitcad_model_base::kernel::NewFace>, KernelError> {
+        if !self.lists_new_faces {
+            return Err(KernelError::Unsupported("new faces"));
+        }
+        Ok(Self::replay_new_faces(before, after))
+    }
+
+    /// With [`MockKernel::change_slack`].
+    fn changed_volume(
+        &self,
+        before: &[&MockShape],
+        after: &[&MockShape],
+    ) -> Result<(f64, f64), KernelError> {
+        let slack = self
+            .change_slack
+            .ok_or(KernelError::Unsupported("changed volume"))?;
+        Ok((self.replay_change(before, after), slack))
+    }
+
+    /// With [`MockKernel::replays`] (mitcad#4429): as `replace_faces`, a
+    /// history of its own.
+    fn replace_faces_carrying_tangent(
+        &self,
+        feature: FeatureUid,
+        body: &MockShape,
+        faces: &[FaceName],
+        _target: &ToolInput<'_, MockShape>,
+    ) -> Result<MockShape, KernelError> {
+        if !self.replays {
+            return Err(KernelError::Unsupported(
+                "replace face carrying its tangent faces",
+            ));
+        }
+        Ok(Self::replay_replaced(
+            "replace_carried",
+            feature,
+            body,
+            faces,
+            false,
+        ))
     }
 }
 
@@ -11926,6 +12864,7 @@ fn one_face_sheet(feature: FeatureUid, role: &str) -> MockShape {
         edges: Vec::new(),
         bounds: None,
         parts: Vec::new(),
+        prisms: Vec::new(),
     }
 }
 
@@ -11952,6 +12891,7 @@ fn open_mock(shape: &MockShape, feature: FeatureUid, roles: &[&str]) -> MockShap
             .iter()
             .map(|p| open_mock(p, feature, roles))
             .collect(),
+        prisms: Vec::new(),
     }
 }
 
@@ -12019,6 +12959,7 @@ fn sheet_of_chains(history: String, feature: FeatureUid, chains: &[Vec<PathCurve
         edges,
         bounds: None,
         parts: Vec::new(),
+        prisms: Vec::new(),
     }
 }
 
@@ -12056,6 +12997,7 @@ fn mock_gear(
         edges: Vec::new(),
         bounds,
         parts: Vec::new(),
+        prisms: Vec::new(),
     })
 }
 
@@ -12097,6 +13039,7 @@ fn renamed(
             .iter()
             .map(|p| renamed(p, wrap, renames))
             .collect(),
+        prisms: Vec::new(),
     }
 }
 
@@ -12303,6 +13246,35 @@ impl MockPiece {
             }
         }
         (a + b) / 2.0
+    }
+}
+
+impl MockKernel {
+    /// The side of the bounds (0 to 5: -Z, +Z, -Y, +Y, -X, +X) the triangles
+    /// of a shape's face `index` lie on: with `box_faces` a box's face where
+    /// [`Kernel::face_plane`] has it (mitcad#6902), any other the sides in
+    /// turn.
+    fn meshed_side(&self, shape: &MockShape, index: usize) -> usize {
+        shape
+            .faces
+            .get(index)
+            .filter(|_| self.box_faces.get())
+            .and_then(|face| box_side(plain_role(face)))
+            .map_or(index % 6, |(axis, high)| 2 * (2 - axis) + usize::from(high))
+    }
+
+    /// The extrusion a shape is made of, measured exactly
+    /// ([`MockKernel::prism_profiles`], mitcad#6562).
+    fn prism_of(&self, shape: &MockShape) -> Option<MockPrism> {
+        if !self.prism_profiles.get() {
+            return None;
+        }
+        let feature = shape.faces.first()?.feature;
+        self.prisms
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&feature)
+            .cloned()
     }
 }
 
@@ -12565,6 +13537,7 @@ fn read_mock_brep(
             max: [10.0; 3],
         }),
         parts: Vec::new(),
+        prisms: Vec::new(),
     };
     Ok((shape, count))
 }
@@ -12672,6 +13645,7 @@ impl StoredMock {
             edges: self.edges,
             bounds: self.bounds.map(|(min, max)| BoundingBox { min, max }),
             parts: self.parts.into_iter().map(Self::shape).collect(),
+            prisms: Vec::new(),
         }
     }
 }
@@ -12721,6 +13695,7 @@ fn transformed(shape: &MockShape, transform: &Transform, instance: Option<Instan
             .iter()
             .map(|p| transformed(p, transform, instance))
             .collect(),
+        prisms: prisms::moved(&shape.prisms, transform),
     }
 }
 
@@ -12744,6 +13719,7 @@ fn describe_extrude(spec: &ExtrudeFeatureSpec<'_, MockShape>) -> String {
                 describe_target(&bound.target),
                 number(bound.offset)
             ),
+            SideEnd::Mirrored => "mirrored".to_owned(),
         };
         let thin = side
             .thin
@@ -12880,6 +13856,102 @@ fn mock_face_symmetry(
 pub type MockOpening = ([f64; 2], [f64; 2], Option<f64>);
 
 impl MockKernel {
+    /// A face's cylinder, whether or not a setting hides it from
+    /// `face_cylinder`: side faces of closed curves and hole walls are
+    /// cylinders along z, as wide as the bounds; hole walls are internal.
+    fn cylinder_of(&self, shape: &MockShape, face: &FaceName) -> Result<Cylinder, KernelError> {
+        if !shape.has_face(face) {
+            return Err(KernelError::failed(format!("the body has no face {face}")));
+        }
+        // A revolve's side along its axis (mitcad#1632).
+        if let Some(cylinder) = self.face_cylinders.borrow().get(&face.to_string()) {
+            return Ok(*cylinder);
+        }
+        // A pattern's copy of a face (`F6:inst1(F4:side(c1))`) is what the
+        // face is.
+        let mut plain = face;
+        while let (true, Some(RoleKey::Face(inner))) = (
+            mitcad_model_base::transform::is_copy_role(&plain.role),
+            &plain.key,
+        ) {
+            plain = inner;
+        }
+        let internal = plain.role.ends_with(".wall");
+        let closed = matches!(&plain.key, Some(RoleKey::Segment(s)) if s.ends.is_none());
+        // (A cylinder primitive's side has its radius, mitcad#1632.)
+        let primitive_side =
+            plain.role == "side0" && self.hole_radii.borrow().contains_key(&plain.to_string());
+        if !internal && !(plain.role == "side" && closed) && !primitive_side {
+            return Err(KernelError::failed(format!(
+                "face {face} is not cylindrical"
+            )));
+        }
+        let bounds = shape.bounds.unwrap_or(BoundingBox {
+            min: [0.0; 3],
+            max: [10.0; 3],
+        });
+        // An extrusion's side along its direction (`extrusion_axes`,
+        // mitcad#1315): from the bounds' end against it, through their
+        // middle, as wide as the bounds across it.
+        let along = (self.extrusion_axes.get() && plain.role == "side")
+            .then(|| {
+                self.extrusion_directions
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(&plain.feature)
+                    .copied()
+            })
+            .flatten()
+            .and_then(mitcad_vec3::unit);
+        if let Some(d) = along {
+            let size: [f64; 3] = std::array::from_fn(|i| bounds.max[i] - bounds.min[i]);
+            let length: f64 = (0..3).map(|i| d[i].abs() * size[i]).sum();
+            let across = (0..3)
+                .min_by(|&a, &b| d[a].abs().total_cmp(&d[b].abs()))
+                .unwrap_or(0);
+            return Ok(Cylinder {
+                axis: Axis {
+                    origin: std::array::from_fn(|i| {
+                        (bounds.min[i] + bounds.max[i]) / 2.0 - d[i] * length / 2.0
+                    }),
+                    direction: d,
+                },
+                radius: size[across] / 2.0,
+                length,
+                internal,
+            });
+        }
+        // What a modelled thread left of the face (mitcad#628), else the
+        // bounds' height.
+        let (from, to) = self
+            .face_spans
+            .borrow()
+            .get(&(shape.history.clone(), face.to_string()))
+            .copied()
+            .unwrap_or((0.0, bounds.max[2] - bounds.min[2]));
+        Ok(Cylinder {
+            axis: Axis {
+                origin: [
+                    (bounds.min[0] + bounds.max[0]) / 2.0,
+                    (bounds.min[1] + bounds.max[1]) / 2.0,
+                    bounds.min[2] + from,
+                ],
+                direction: [0.0, 0.0, 1.0],
+            },
+            // (A pattern's copy has its original's radius, mitcad#1262.)
+            radius: {
+                let radii = self.hole_radii.borrow();
+                radii
+                    .get(&face.to_string())
+                    .or_else(|| radii.get(&plain.to_string()))
+                    .copied()
+                    .unwrap_or((bounds.max[0] - bounds.min[0]) / 2.0)
+            },
+            length: to - from,
+            internal,
+        })
+    }
+
     /// A face's surface as `face_geometry` reads it, else its `face_plane`
     /// (a box's sides with `box_faces`); a face neither describes is a
     /// plane of unknown place (`Other`), as `face_geometries` lists it.

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <exception>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -75,6 +76,7 @@
 #include "../browser/DocumentHost.hpp"
 #include "../files/Print3d.hpp"
 #include "../files/StartPage.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/CommandDockWidth.hpp"
@@ -101,6 +103,7 @@
 #include "DraftCommandLine.hpp"
 #include "DraftImages.hpp"
 #include "DraftSnapToggles.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::drawings {
 namespace {
@@ -1257,6 +1260,34 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   if (drawnLine == QStringLiteral("line_end")) {
     return DrawingWorkspace::tr("End of Line in View");
   }
+  // A Circle or an Arc drawn in the view (mitcad#6705): itself, its center,
+  // or its tangent point from a dimension's first pick.
+  if (drawnLine == QStringLiteral("circle")) {
+    return DrawingWorkspace::tr("Circle in View");
+  }
+  if (drawnLine == QStringLiteral("arc")) {
+    return DrawingWorkspace::tr("Arc in View");
+  }
+  if (drawnLine == QStringLiteral("circle_center")) {
+    return DrawingWorkspace::tr("Center of Circle in View");
+  }
+  if (drawnLine == QStringLiteral("arc_center")) {
+    return DrawingWorkspace::tr("Center of Arc in View");
+  }
+  if (drawnLine == QStringLiteral("circle_point") || drawnLine == QStringLiteral("arc_point")) {
+    const bool circle = drawnLine == QStringLiteral("circle_point");
+    const QString side = answer.value(QStringLiteral("tangent")).toString();
+    if (side == QStringLiteral("near")) {
+      return circle ? DrawingWorkspace::tr("Tangent near point of Circle in View")
+                    : DrawingWorkspace::tr("Tangent near point of Arc in View");
+    }
+    if (side == QStringLiteral("far")) {
+      return circle ? DrawingWorkspace::tr("Tangent far point of Circle in View")
+                    : DrawingWorkspace::tr("Tangent far point of Arc in View");
+    }
+    return circle ? DrawingWorkspace::tr("Tangent point of Circle in View")
+                  : DrawingWorkspace::tr("Tangent point of Arc in View");
+  }
   // The outer end of a Center Mark's line or an end of a Centerline
   // (mitcad#4289): a point of the annotation, not of the body.
   const QString centerEnd = answer.value(QStringLiteral("center_end")).toString();
@@ -1470,6 +1501,12 @@ QString edgesTip() {
 
 QString edgesUnshadedReason() {
   return QCoreApplication::translate("DrawingWorkspace", "Only a shaded view can leave out its edges");
+}
+
+// Show Zone in Label (mitcad#6959): what it adds, and what it needs.
+QString showZoneTip() {
+  return QCoreApplication::translate("DrawingWorkspace",
+                                     "Adds the sheet and zone of the circle or section line, on a sheet with zones");
 }
 
 // Whether Section View's options cut a local section (mitcad#3519), and
@@ -2141,7 +2178,8 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
       [this](int view, const QPointF& at, const QPoint& pointer) { return openPickList(view, at, pointer); });
   // The Dimension tool's right-click menu over a circle or an arc
   // (mitcad#4285), and its direction menu while both measured picks are
-  // placed (mitcad#5674); elsewhere the right click is the tool's Esc.
+  // placed (mitcad#5674); Re-attach's of a dimension while it asks one of
+  // them (mitcad#6962); elsewhere the right click is the tool's Esc.
   m_sheetView->setToolMenu([this](int view, const QPointF& at, const QPoint& global) {
     return openTangentMenu(view, at, global) || openDirectionMenu(view, at, global);
   });
@@ -2250,6 +2288,9 @@ bool DrawingWorkspace::open(const QString& uid) {
   // asked about before (mayDropTitleBlock, mitcad#6418).
   if (m_blockEditor && uid != m_drawing) {
     finishTitleBlock(false);
+  }
+  if (uid != m_drawing) {
+    leaveOpenSketch(QStringLiteral("another drawing"));
   }
   const QString previous = m_drawing;
   // Another drawing: Shows as it was before the selection's (mitcad#2399).
@@ -2418,16 +2459,28 @@ void DrawingWorkspace::refresh() {
 }
 
 void DrawingWorkspace::sheetGone(const QString& why) {
+  // The title block edited on it ends with it: its Done would write to a
+  // sheet that is not there. Undo, Redo and Delete kept its changes or asked
+  // about them before (mitcad#6420); by any other way they are lost here,
+  // which is said once the drawing shows what is left.
+  const bool lost = titleBlockChanged();
+  if (m_blockEditor) {
+    finishTitleBlock(false);
+  }
   // A sheet that is gone (an undo): the first one; a drawing that is
   // gone: back to the model.
   if (m_sheet > 0) {
     m_sheet = 0;
     dropPicks();
     refresh();
-    return;
+  } else {
+    qDebug().noquote() << QStringLiteral("Drawing %1 is gone: %2").arg(m_drawing, why);
+    closeDrawing();
   }
-  qDebug().noquote() << QStringLiteral("Drawing %1 is gone: %2").arg(m_drawing, why);
-  closeDrawing();
+  if (lost) {
+    qDebug().noquote() << QStringLiteral("Title block changes: lost with their sheet");
+    setStatus(tr("The sheet whose title block you were editing is gone, and the changes with it."), true);
+  }
 }
 
 void DrawingWorkspace::drawInJob(const QJsonObject& query) {
@@ -2838,19 +2891,11 @@ void DrawingWorkspace::startTool(const QString& id) {
     setStatus(tr("Flat Pattern View: the design has no sheet-metal body."), true);
     return;
   }
-  // While the Design sketch editor edits the open sketch (mitcad#5845), its
-  // Sketch tab and Sketch Palette take the place of the drawing's own
-  // sketch tools.
-  if (m_sketchEditorOpen && isSketchTool(id) && id != QStringLiteral("drawing.sketch_finish") &&
-      id != QStringLiteral("drawing.sketch_cancel")) {
-    qDebug().noquote() << QStringLiteral("Drawing tool %1 refused: the Design sketch editor is open").arg(tool->name);
-    setStatus(tr("%1 is edited with the Sketch tab's tools and the Sketch Palette while it is open.")
-                  .arg(activeSketch().name),
-              true);
-    return;
-  }
   // Drawing sketches (mitcad#5811): Finish Sketch and Cancel Sketch close
-  // the open one; the other sketch tools need one open.
+  // the open one; the other sketch tools need one open (their commands are
+  // disabled without one; the bar's own buttons say so here). While one is
+  // on, the Design sketch editor leaves it the sheet's clicks (mitcad#6816,
+  // toolChanged).
   if (id == QStringLiteral("drawing.sketch_finish") || id == QStringLiteral("drawing.sketch_cancel") ||
       (isSketchTool(id) && activeSketch().view <= 0)) {
     if (activeSketch().view <= 0) {
@@ -2870,7 +2915,21 @@ void DrawingWorkspace::startTool(const QString& id) {
     }
     return;
   }
-  setTool(m_tool == tool ? nullptr : tool);
+  // A tool that is not the sketch's finishes the open sketch first
+  // (mitcad#6819).
+  const auto start = [this, tool] {
+    // A drafting command running (the DRAFTING tab's or typed) ends, as Esc
+    // ends it: it would take the tool's clicks (mitcad#6208).
+    if (m_tool != tool && !m_draftLine->runningCommand().isEmpty()) {
+      m_draftLine->cancel();
+    }
+    setTool(m_tool == tool ? nullptr : tool);
+  };
+  if (isSketchTool(id)) {
+    start();
+  } else {
+    afterOpenSketch(tool->name, start);
+  }
 }
 
 QString DrawingWorkspace::component() const {
@@ -2963,6 +3022,8 @@ void DrawingWorkspace::setTool(const DrawingToolDef* tool) {
   m_reattachAlong.clear();
   m_reattachOwn = QJsonArray();
   m_reattachAlone = false;
+  m_reattachMade.clear();
+  m_reattachAsked = QJsonArray();
   // And a local section's depth or boundary still to be clicked
   // (mitcad#3854).
   m_localBoundary = ToolPicks();
@@ -3938,7 +3999,7 @@ void DrawingWorkspace::applyTool() {
     picks.picks.append(view);
     ids << QString::number(view);
   }
-  const QJsonObject command = tool->command(m_drawing, m_sheet, picks, m_options.value(tool->id));
+  const QJsonObject command = toolCommand(*tool, picks, m_options.value(tool->id));
   if (command.isEmpty()) {
     setStatus(tr("%1: choose what it brings in.").arg(tool->name), true);
     return;
@@ -4263,6 +4324,30 @@ void DrawingWorkspace::fillDrawingSettings() {
            tr("The width of extra thick lines chosen with Edit Line, %1").arg(paper), refused,
            tr("Extra Thick Line Width (%1)").arg(paper), "drawingDefaultExtraThickWidth");
   }
+  // New Dimension Color (mitcad#6704): what a dimension added from now on
+  // starts with, Auto (none) or a drafting color, drawn as an annotation's
+  // Color row; each dimension's own Color still changes it.
+  const QString ownColor = m_answer.value(QStringLiteral("dimension_color")).toString();
+  qDebug().noquote() << QStringLiteral("Drawing settings New Dimension Color: %1")
+                            .arg(ownColor.isEmpty() ? QStringLiteral("auto") : ownColor);
+  // A sheet still being worked out lists no colors yet: its own is named all
+  // the same.
+  QJsonArray palette = m_sheetView->annotationColors();
+  if (!ownColor.isEmpty() && std::none_of(palette.cbegin(), palette.cend(), [&ownColor](const QJsonValue& value) {
+        return value.toObject().value(QStringLiteral("color")).toString() == ownColor;
+      })) {
+    palette.append(QJsonObject{{QStringLiteral("color"), ownColor}});
+  }
+  QComboBox* color = colorCombo(palette, ownColor, false);
+  color->setObjectName(QStringLiteral("drawingDefaultDimensionColor"));
+  color->setToolTip(tr("The color new dimensions start with; those already placed keep theirs"));
+  connect(color, &QComboBox::currentIndexChanged, this, [send, color, ownColor] {
+    const QString chosen = color->currentData().toString();
+    if (chosen != ownColor) {
+      send(QStringLiteral("dimension_color"), chosen);
+    }
+  });
+  m_form->addRow(tr("New Dimension Color"), color);
 }
 
 void DrawingWorkspace::fillLinkedViewPanel(int id, const QJsonObject& json) {
@@ -4892,6 +4977,17 @@ void DrawingWorkspace::fillViewPanel(int id) {
     }
   });
   m_form->addRow(tr("Label"), named(label, "drawingViewLabel"));
+  // Show Zone in Label (mitcad#6959): the sheet and the zone of a detail's
+  // circle or a section's line after the label.
+  if (type == QStringLiteral("section") || type == QStringLiteral("detail")) {
+    auto* zone = new QCheckBox(tr("Show Zone in Label"));
+    zone->setChecked(json.value(QStringLiteral("show_zone")).toBool());
+    zone->setToolTip(showZoneTip());
+    connect(zone, &QCheckBox::toggled, this, [edit](bool on) {
+      edit(QStringLiteral("show_zone"), on ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    m_form->addRow(named(zone, "drawingViewShowZone"));
+  }
   // What the model works out for the view: centre marks and centrelines
   // on its round edges and faces, the sketch dimensions it sees square on.
   for (const auto& [flag, caption, object] :
@@ -5615,7 +5711,7 @@ void DrawingWorkspace::addShows(int view, const QJsonObject& subject, const QJso
     QAction* useView = menu.addAction(tr("Use View Style"));
     useView->setToolTip(tr("The row's hidden and tangent edges as the view's Hidden Edges and Tangent Edges"));
     useView->setEnabled(bodyEdgesChosen(edgeChoices, body, path));
-    if (menu.exec(tree->viewport()->mapToGlobal(at)) == useView) {
+    if (execMenu(&menu, tree->viewport()->mapToGlobal(at)) == useView) {
       const QJsonObject command = bodyEdgesEdit(m_drawing, view, body, path, QString(), false, true);
       qDebug().noquote() << QStringLiteral("Drawing view %1 Shows %2 uses the view style").arg(view).arg(showsRowKey(row));
       if (!command.isEmpty()) {
@@ -5840,7 +5936,7 @@ void DrawingWorkspace::picked(ToolPicks picks) {
       picks = m_localBoundary;
     }
   }
-  QJsonObject command = m_tool->command(m_drawing, m_sheet, picks, options);
+  QJsonObject command = toolCommand(*m_tool, picks, options);
   // Of what is drawn on the sheet (mitcad#5553): on the sheet shown.
   if (m_pickSheet && !command.isEmpty() && !command.contains(QStringLiteral("view"))) {
     command.insert(QStringLiteral("sheet"), m_sheet);
@@ -5886,6 +5982,13 @@ void DrawingWorkspace::picked(ToolPicks picks) {
   if (command.isEmpty()) {
     if (annotating) {
       clearToolPicks();
+    }
+    // A sketch tool whose options ask for nothing says which one it needs
+    // (mitcad#6816), rather than leaving the click without an answer.
+    if (activeSketch().view > 0 && m_tool->id == QStringLiteral("drawing.sketch_line_type")) {
+      setStatus(tr("Choose a Width or a Pattern for the line first."), true);
+    } else if (activeSketch().view > 0 && m_tool->id == QStringLiteral("drawing.sketch_hatch")) {
+      setStatus(tr("The hatch's Spacing is a number of millimeters greater than zero."), true);
     }
     showHint();
     return;
@@ -6084,7 +6187,7 @@ QJsonObject DrawingWorkspace::placingCommand(QPointF at) const {
   picks.picks = m_toolPicks;
   picks.points = {at};
   picks.clicks = m_pickClicks;
-  QJsonObject command = m_tool->command(m_drawing, m_sheet, picks, options);
+  QJsonObject command = toolCommand(*m_tool, picks, options);
   // Of what is drawn on the sheet (mitcad#5553): on the sheet shown.
   if (m_pickSheet && !command.isEmpty() && !command.contains(QStringLiteral("view"))) {
     command.insert(QStringLiteral("sheet"), m_sheet);
@@ -7604,7 +7707,10 @@ void DrawingWorkspace::startReattach(int id) {
   // Its edge that sets the direction (mitcad#5429), kept by Enter when
   // Parallel to Edge or Perpendicular to Edge is chosen (mitcad#5674).
   m_reattachReference = shown->json.value(QStringLiteral("reference"));
+  m_reattachFirstAt = QJsonArray();
   m_reattachFirstEdge = QJsonArray();
+  m_reattachMade.clear();
+  m_reattachAsked = QJsonArray();
   // A dimension's Type starts at Auto, as a new one's (mitcad#5246).
   m_reattachChoice = reattachRetypes(type) ? QStringLiteral("auto") : QString();
   m_reattachAlone = false;
@@ -7674,6 +7780,51 @@ bool DrawingWorkspace::reattachAsksReference() const {
   return m_reattach != 0 && reattachByEdge(m_reattachChoice) && m_reattachIndex == 2;
 }
 
+bool DrawingWorkspace::reattachAsksMeasured() const {
+  if (m_reattach == 0 || m_tool != nullptr || m_reattachChoice.isEmpty() || reattachAsksReference()) {
+    return false;
+  }
+  // Auto, Linear, Aligned, Parallel to Edge, Perpendicular to Edge, Tangent
+  // Near and Tangent Far; an angle, a radius or a diameter has nothing to
+  // choose, as in the tool.
+  const QString type = reattachTypeOf(m_reattachChoice);
+  return type == QStringLiteral("auto") || type == QStringLiteral("linear") || type == QStringLiteral("dimension");
+}
+
+QJsonValue DrawingWorkspace::reattachOther() const {
+  // One the view does not show has no place to measure from.
+  if (m_reattachMade.size() != 1 || m_reattachMade.contains(m_reattachIndex) ||
+      m_reattachMade.constBegin().value().isEmpty()) {
+    return {};
+  }
+  return m_reattachPicks.at(m_reattachMade.constBegin().key());
+}
+
+void DrawingWorkspace::addReattachFrom(QJsonObject& query) {
+  // Kept with Enter: where its view shows it, as if clicked.
+  if (m_reattachFirstAt.size() != 2 && reattachOther().isObject()) {
+    noteReattachKept(m_reattachMade.constBegin().key());
+  }
+  if (m_reattachFirstAt.size() == 2) {
+    query.insert(QStringLiteral("from"), m_reattachFirstAt);
+  }
+  if (m_reattachFirstEdge.size() == 2) {
+    query.insert(QStringLiteral("from_edge"), m_reattachFirstEdge);
+  }
+}
+
+void DrawingWorkspace::noteReattachKept(int index) {
+  try {
+    noteReattachFirst(readModel().queryObject({{QStringLiteral("query"), QStringLiteral("drawing_pick")},
+                                               {QStringLiteral("drawing"), m_drawing},
+                                               {QStringLiteral("sheet"), m_sheet},
+                                               {QStringLiteral("view"), m_reattachView},
+                                               {QStringLiteral("pick"), m_reattachPicks.at(index)}}));
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Drawing pick not shown: %1").arg(QString::fromUtf8(e.what()));
+  }
+}
+
 void DrawingWorkspace::noteReattachFirst(const QJsonObject& answer) {
   m_reattachFirstAt = answer.value(QStringLiteral("at")).toArray();
   m_reattachFirstEdge = QJsonArray();
@@ -7721,6 +7872,7 @@ bool DrawingWorkspace::reattachTangentAnswer(int view, QPointF at, const QString
       return false;
     }
     m_reattachPicks.replace(m_reattachFirst, first.value(QStringLiteral("pick")));
+    m_reattachMade.insert(m_reattachFirst, first.value(QStringLiteral("items")).toArray()); // its mark with it
     qDebug().noquote() << QStringLiteral("Drawing Re-attach: pick %1 of annotation %2 takes its tangent %3 point")
                               .arg(m_reattachFirst + 1)
                               .arg(m_reattach)
@@ -7735,9 +7887,13 @@ bool DrawingWorkspace::reattachTangentAnswer(int view, QPointF at, const QString
 
 void DrawingWorkspace::reattachAlone() {
   const QJsonValue first = m_reattachPicks.at(m_reattachFirst);
+  const QJsonArray marks = m_reattachMade.value(m_reattachFirst);
   m_reattachPicks = QJsonArray{first};
   m_reattachFirst = 0;
   m_reattachIndex = 0;
+  m_reattachMade.clear();
+  m_reattachMade.insert(0, marks);
+  showReattachMarks();
   qDebug().noquote() << QStringLiteral("Drawing Re-attach: annotation %1 dimensions its first pick alone")
                             .arg(m_reattach);
   afterEvent([this] { finishReattach(); });
@@ -7791,6 +7947,7 @@ void DrawingWorkspace::fillReattachPanel() {
     afterEvent([this, choice] { setReattachChoice(choice); });
   });
   m_form->addRow(tr("Type"), type);
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach panel Type: %1").arg(type->currentText());
 }
 
 void DrawingWorkspace::setReattachChoice(const QString& choice) {
@@ -7814,6 +7971,17 @@ void DrawingWorkspace::resetReattachPicks() {
                                                                                                      : 2;
   m_reattachView = m_reattachHome;
   m_reattachPicks = m_reattachOwn;
+  fitReattachPicks(count);
+  m_reattachMade.clear();
+  m_reattachChanged = false;
+  m_reattachAlone = false;
+  m_reattachFirstAt = QJsonArray();
+  m_reattachFirstEdge = QJsonArray();
+  m_reattachFirst = 0;
+  m_reattachIndex = 0;
+}
+
+void DrawingWorkspace::fitReattachPicks(qsizetype count) {
   while (m_reattachPicks.size() > count) {
     m_reattachPicks.removeLast();
   }
@@ -7821,16 +7989,38 @@ void DrawingWorkspace::resetReattachPicks() {
     m_reattachPicks.append(QJsonValue());
   }
   // Parallel to Edge and Perpendicular to Edge (mitcad#5674): the edge
-  // that sets the direction third, its own when it has one.
-  if (reattachByEdge(choice)) {
-    m_reattachPicks.append(m_reattachReference.isObject() ? m_reattachReference : QJsonValue());
+  // that sets the direction third, its own when it has one on this view.
+  if (reattachByEdge(m_reattachChoice)) {
+    m_reattachPicks.append(m_reattachReference.isObject() && m_reattachView == m_reattachHome ? m_reattachReference
+                                                                                              : QJsonValue());
   }
-  m_reattachChanged = false;
+}
+
+void DrawingWorkspace::chooseReattachDirection(const QString& along) {
+  if (!reattachAsksMeasured() || !reattachByEdge(along)) {
+    return;
+  }
+  m_reattachChoice = along;
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach type: %1").arg(along);
+  // The two it measures between, those clicked or kept as they are, then
+  // the edge; an angle's third pick and on have no place in it.
+  fitReattachPicks(2);
   m_reattachAlone = false;
-  m_reattachFirstAt = QJsonArray();
-  m_reattachFirstEdge = QJsonArray();
-  m_reattachFirst = 0;
-  m_reattachIndex = 0;
+  for (auto it = m_reattachMade.begin(); it != m_reattachMade.end();) {
+    it = it.key() < 2 ? std::next(it) : m_reattachMade.erase(it);
+  }
+  if (m_reattachFirst >= 2) {
+    m_reattachFirst = 0;
+    m_reattachFirstAt = QJsonArray();
+    m_reattachFirstEdge = QJsonArray();
+  }
+  if (m_reattachIndex >= 2) {
+    m_reattachIndex = !m_reattachMade.contains(0) ? 0 : !m_reattachMade.contains(1) ? 1 : 2;
+  }
+  fillPanel(); // its Type
+  // Enter and Esc to the sheet, as after the panel's Type.
+  m_sheetView->setFocus(Qt::OtherFocusReason);
+  askReattachPick();
 }
 
 void DrawingWorkspace::askReattachPick() {
@@ -7882,14 +8072,44 @@ void DrawingWorkspace::askReattachPick() {
                              .arg(m_reattach));
   }
   // The pick asked for, marked where its view shows it now; a broken one
-  // has no place to mark.
+  // has no place to mark. Those made stay marked (mitcad#6962); one asked
+  // again (the model refused it) is not made.
   const QJsonArray items = pickMarks(m_reattachView, m_reattachPicks.at(m_reattachIndex));
-  m_sheetView->setPickMarks(items);
+  m_reattachMade.remove(m_reattachIndex);
+  m_reattachAsked = items;
   qDebug().noquote() << QStringLiteral("Drawing Re-attach asks pick %1 of %2 of annotation %3: %4")
                             .arg(m_reattachIndex + 1)
                             .arg(count)
                             .arg(m_reattach)
                             .arg(items.isEmpty() ? QStringLiteral("not shown") : QStringLiteral("marked"));
+  showReattachMarks();
+}
+
+void DrawingWorkspace::showReattachMarks() {
+  QJsonArray items;
+  QStringList made;
+  for (auto it = m_reattachMade.constBegin(); it != m_reattachMade.constEnd(); ++it) {
+    for (const QJsonValue& item : it.value()) {
+      items.append(item);
+    }
+    made << QStringLiteral("%1%2").arg(it.key() + 1).arg(it.value().isEmpty() ? QStringLiteral(" (not shown)")
+                                                                             : QString());
+  }
+  // The one asked over them, dashed (DrawingSheetView::setPickMarks): it is
+  // still to be clicked or kept.
+  const bool asks = !m_reattachMade.contains(m_reattachIndex);
+  if (asks) {
+    for (const QJsonValue& value : m_reattachAsked) {
+      QJsonObject item = value.toObject();
+      item.insert(QStringLiteral("asked"), true);
+      items.append(item);
+    }
+  }
+  m_sheetView->setPickMarks(items);
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach marks: made %1, asked %2")
+                            .arg(made.isEmpty() ? QStringLiteral("none") : made.join(QStringLiteral(", ")),
+                                 asks && !m_reattachAsked.isEmpty() ? QString::number(m_reattachIndex + 1)
+                                                                    : QStringLiteral("none"));
 }
 
 QJsonArray DrawingWorkspace::pickMarks(int view, const QJsonValue& pick) {
@@ -7931,16 +8151,11 @@ void DrawingWorkspace::keepReattachPick() {
   // where its view shows it, for the second's `from` and `from_edge`, as if
   // clicked.
   if (!dimensionTangentSide(m_reattachChoice).isEmpty() && m_reattachIndex == m_reattachFirst) {
-    try {
-      noteReattachFirst(readModel().queryObject({{QStringLiteral("query"), QStringLiteral("drawing_pick")},
-                                                    {QStringLiteral("drawing"), m_drawing},
-                                                    {QStringLiteral("sheet"), m_sheet},
-                                                    {QStringLiteral("view"), m_reattachView},
-                                                    {QStringLiteral("pick"), m_reattachPicks.at(m_reattachIndex)}}));
-    } catch (const std::exception& e) {
-      qDebug().noquote() << QStringLiteral("Drawing pick not shown: %1").arg(QString::fromUtf8(e.what()));
-    }
+    noteReattachKept(m_reattachIndex);
   }
+  // Marked on (mitcad#6962), as if clicked.
+  m_reattachMade.insert(m_reattachIndex, m_reattachAsked);
+  showReattachMarks();
   nextReattachPick();
 }
 
@@ -7948,10 +8163,16 @@ void DrawingWorkspace::nextReattachPick() {
   if (m_reattach == 0) {
     return;
   }
-  // In turn from the one asked first, around to the one before it.
+  // In turn from the one asked first, around to the one before it; the edge
+  // that sets the direction after the two it measures between, whichever of
+  // them was asked first (mitcad#6962).
   const int count = static_cast<int>(m_reattachPicks.size());
-  const int next = (m_reattachIndex + 1) % std::max(count, 1);
-  if (next == m_reattachFirst) {
+  const bool byEdge = reattachByEdge(m_reattachChoice) && count == 3;
+  const int measured = byEdge ? 2 : std::max(count, 1);
+  int next = (m_reattachIndex + 1) % measured;
+  if (byEdge && m_reattachIndex < measured && next == m_reattachFirst) {
+    next = measured;
+  } else if (m_reattachIndex >= measured || next == m_reattachFirst) {
     finishReattach();
     return;
   }
@@ -8094,6 +8315,8 @@ void DrawingWorkspace::endReattach() {
   m_reattachFirstAt = QJsonArray();
   m_reattachFirstEdge = QJsonArray();
   m_reattachReference = QJsonValue();
+  m_reattachMade.clear();
+  m_reattachAsked = QJsonArray();
   // Its hover's marks go with it (mitcad#5246).
   m_hoverTimer->stop();
   m_hoverView = -1;
@@ -8101,6 +8324,9 @@ void DrawingWorkspace::endReattach() {
   m_sheetView->setHoverWords(QString());
   m_sheetView->setPickMarks(QJsonArray());
   m_sheetView->setPick(SheetPick::None, false);
+  if (m_sheetView->pickMarks().isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Drawing Re-attach marks: gone");
+  }
   showHint();
   // The annotation's own panel again, not its Type.
   if (typed) {
@@ -8198,20 +8424,26 @@ bool DrawingWorkspace::reattachPick(int view, QPointF at) {
     m_host.showStatus(why, NoticeLevel::Hint);
     return true;
   }
+  takeReattachPick(answer, view);
+  return true;
+}
+
+void DrawingWorkspace::takeReattachPick(const QJsonObject& answer, int view) {
   if (m_reattachIndex < 0 || m_reattachIndex >= m_reattachPicks.size()) {
-    return true;
+    return;
   }
+  const QJsonValue pick = answer.value(QStringLiteral("pick"));
   // A dimension's same pick twice measures nothing (as the Dimension
   // tool's, mitcad#1272); the edge that sets the direction may be one of
   // the two measured (mitcad#5429).
-  if (!m_reattachChoice.isEmpty() && !reference) {
+  if (!m_reattachChoice.isEmpty() && !reattachAsksReference()) {
     for (qsizetype i = 0; i < m_reattachPicks.size(); ++i) {
       if (i != m_reattachIndex && m_reattachPicks.at(i) == pick) {
         qDebug().noquote() << QStringLiteral("Drawing Re-attach: pick %1 of annotation %2 picked already")
                                   .arg(m_reattachIndex + 1)
                                   .arg(m_reattach);
         m_host.showStatus(tr("Picked already: click another edge, circle or corner."), NoticeLevel::Hint);
-        return true;
+        return;
       }
     }
   }
@@ -8223,12 +8455,15 @@ bool DrawingWorkspace::reattachPick(int view, QPointF at) {
     }
     m_reattachFirst = m_reattachIndex;
     m_reattachView = view;
+    m_reattachMade.clear(); // those kept are on the view it leaves
     qDebug().noquote() << QStringLiteral("Drawing Re-attach: annotation %1 moves to view %2").arg(m_reattach).arg(view);
   }
   // The asked pick replaced (mitcad#4574); the next one asked, or all
   // written after the last.
   m_reattachPicks.replace(m_reattachIndex, pick);
   m_reattachChanged = true;
+  // Marked until Re-attach ends (mitcad#6962), also where it was before.
+  m_reattachMade.insert(m_reattachIndex, answer.value(QStringLiteral("items")).toArray());
   qDebug().noquote() << QStringLiteral("Drawing Re-attach pick %1 of annotation %2: %3")
                             .arg(m_reattachIndex + 1)
                             .arg(m_reattach)
@@ -8252,9 +8487,9 @@ bool DrawingWorkspace::reattachPick(int view, QPointF at) {
                               .arg(m_reattachAlone ? QStringLiteral("dimensions alone")
                                                    : QStringLiteral("needs a second pick"));
   }
+  showReattachMarks();
   // After the click's own events: the edit refreshes the sheet.
   afterEvent([this] { nextReattachPick(); });
-  return true;
 }
 
 void DrawingWorkspace::reattachTo(int id, int index, const QJsonObject& pick) {
@@ -8310,7 +8545,12 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
     reattach->setToolTip(tr("Click the geometry it should use instead; its settings stay"));
     // After the click: starting it fills the panel again.
     connect(reattach, &QPushButton::clicked, this,
-            [this, id] { afterEvent([this, id] { startReattach(id); }); });
+            [this, id] {
+              // An open drawing sketch would take its clicks (mitcad#6820).
+              afterEvent([this, id] {
+                afterOpenSketch(QStringLiteral("Re-attach"), [this, id] { startReattach(id); });
+              });
+            });
     m_form->addRow(named(reattach, "drawingAnnotationReattach"));
     const QJsonArray picks = json.value(QStringLiteral("picks")).toArray();
     const int gone = shown->broken ? gonePick(picks) : -1;
@@ -8377,6 +8617,7 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
       }
     };
     m_form->addRow(label, named(box, object));
+    return box;
   };
   // A line break logged as \n (mitcad#2212).
   const auto escaped = [](QString text) { return text.replace(QLatin1Char('\n'), QStringLiteral("\\n")); };
@@ -8560,6 +8801,31 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
   // are now its placeholder and, while replaced, beside it. Each a box of
   // lines: a line break makes a line of its own on the sheet.
   if (type == QStringLiteral("hole_callout")) {
+    // The circle its holes lie on (mitcad#6706): a line of its own with
+    // the circle's diameter, the holes' spacing on it; off, with why, where
+    // the holes lie on none or are not evenly spaced.
+    const QJsonObject circle = json.value(QStringLiteral("hole_circle")).toObject();
+    const auto box = [this, &json, &field, &named](const QString& name, bool possible, const QString& label,
+                                                   const QString& tip, const QString& reason, const char* object) {
+      auto* check = new QCheckBox(label);
+      check->setChecked(possible && json.value(name).toBool());
+      check->setEnabled(possible);
+      check->setToolTip(possible ? tip : reason);
+      connect(check, &QCheckBox::toggled, this, [field, name](bool on) {
+        field(name, on ? QStringLiteral("true") : QStringLiteral("false"), QJsonObject());
+      });
+      m_form->addRow(named(check, object));
+      return !possible          ? QStringLiteral("unavailable")
+             : check->isChecked() ? QStringLiteral("on")
+                                  : QStringLiteral("off");
+    };
+    const QString pitchCircle = box(QStringLiteral("pitch_circle"), !circle.isEmpty(), tr("Pitch Circle"),
+                                    tr("Adds a line with the diameter of the circle the holes are on"),
+                                    tr("Needs three or more holes on one circle"), "drawingAnnotationPitchCircle");
+    const QString spacing =
+        box(QStringLiteral("angular_spacing"), circle.value(QStringLiteral("angle")).isDouble(), tr("Angular Spacing"),
+            tr("Adds EQSP for holes evenly spaced all the way round, else the angle between them"),
+            tr("Needs three or more holes evenly spaced on one circle"), "drawingAnnotationAngularSpacing");
     const QJsonObject format = json.value(QStringLiteral("format")).toObject();
     const QString measured = json.value(QStringLiteral("measured")).toString();
     lines(QStringLiteral("before"), format.value(QStringLiteral("before")).toString(), tr("Text Before"),
@@ -8568,7 +8834,34 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
           "drawingAnnotationAfter", QString());
     const QJsonValue replaceValue = format.value(QStringLiteral("replace"));
     const QString replaced = replaceValue.isString() ? replaceValue.toString() : QString();
-    lines(QStringLiteral("replace"), replaced, tr("Replace Value"), "drawingAnnotationReplace", measured);
+    // Its placeholders are filled from the hole on every draw (mitcad#6706).
+    lines(QStringLiteral("replace"), replaced, tr("Replace Value"), "drawingAnnotationReplace", measured)
+        ->setToolTip(tr("Your own lines; <quantity>, <hole_specification>, <pcd> and <angle> are filled from the holes"));
+    // Those left as typed, each named: unknown ones, then those the holes
+    // have no value for.
+    const auto listed = [&json](const QString& key) {
+      QStringList names;
+      for (const QJsonValue& name : json.value(key).toArray()) {
+        names << name.toString();
+      }
+      return names.join(QStringLiteral(", "));
+    };
+    const QString unknown = listed(QStringLiteral("unknown_placeholders"));
+    const QString missing = listed(QStringLiteral("missing_placeholders"));
+    const auto leftAsTyped = [this, &named](const QString& text, const char* object) {
+      auto* why = new QLabel;
+      why->setTextFormat(Qt::PlainText);
+      why->setText(text);
+      why->setWordWrap(true);
+      setWarningStyleSheet(why);
+      m_form->addRow(named(why, object));
+    };
+    if (!unknown.isEmpty()) {
+      leftAsTyped(tr("Not a placeholder MitCad knows: %1").arg(unknown), "drawingAnnotationUnknownPlaceholders");
+    }
+    if (!missing.isEmpty()) {
+      leftAsTyped(tr("These holes have no value for %1").arg(missing), "drawingAnnotationMissingPlaceholders");
+    }
     if (replaceValue.isString() && !measured.isEmpty()) {
       auto* measuredLabel = new QLabel(measured);
       measuredLabel->setWordWrap(true);
@@ -8579,6 +8872,9 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
                                    escaped(format.value(QStringLiteral("after")).toString()),
                                    replaceValue.isString() ? replaced : QStringLiteral("none"),
                                    QString(measured).replace(QLatin1Char('\n'), QStringLiteral(" / ")));
+    qDebug().noquote() << QStringLiteral("Drawing panel hole circle: Pitch Circle %1, Angular Spacing %2, unknown %3, no value %4")
+                              .arg(pitchCircle, spacing, unknown.isEmpty() ? QStringLiteral("none") : unknown,
+                                   missing.isEmpty() ? QStringLiteral("none") : missing);
   }
   if (type == QStringLiteral("note") || type == QStringLiteral("text")) {
     auto* change = new QPushButton(tr("Text…"));
@@ -9637,19 +9933,24 @@ void DrawingWorkspace::startLocalEdit(int view, int index, bool depthOnly) {
   if (section == nullptr) {
     return;
   }
-  setTool(section);
-  // Section View's Local Section on, for this local section only.
-  m_options[section->id].insert(QStringLiteral("local"), QStringLiteral("true"));
-  m_localView = view;
-  m_localIndex = index;
-  m_localDepthOnly = depthOnly;
-  m_sheetView->setPick(depthOnly ? SheetPick::Point : localSectionPick(m_options.value(section->id)), false);
-  qDebug().noquote() << QStringLiteral("Drawing local section %1 of view %2: %3")
-                            .arg(index + 1)
-                            .arg(view)
-                            .arg(depthOnly ? QStringLiteral("depth picked") : QStringLiteral("boundary drawn again"));
-  fillPanel();
-  showHint();
+  // An open drawing sketch is finished first, as by the tool itself
+  // (mitcad#6819).
+  afterOpenSketch(section->name, [this, section, view, index, depthOnly] {
+    setTool(section);
+    // Section View's Local Section on, for this local section only.
+    m_options[section->id].insert(QStringLiteral("local"), QStringLiteral("true"));
+    m_localView = view;
+    m_localIndex = index;
+    m_localDepthOnly = depthOnly;
+    m_sheetView->setPick(depthOnly ? SheetPick::Point : localSectionPick(m_options.value(section->id)), false);
+    qDebug().noquote() << QStringLiteral("Drawing local section %1 of view %2: %3")
+                              .arg(index + 1)
+                              .arg(view)
+                              .arg(depthOnly ? QStringLiteral("depth picked")
+                                             : QStringLiteral("boundary drawn again"));
+    fillPanel();
+    showHint();
+  });
 }
 
 void DrawingWorkspace::editNoteText(int id) {
@@ -9691,6 +9992,7 @@ bool DrawingWorkspace::switchSheet(int index) {
     showModelSpace(false);
     return true;
   }
+  leaveOpenSketch(QStringLiteral("another sheet"));
   m_sheet = index;
   // The sheet shown, not the model space (mitcad#4737).
   showModelSpace(false);
@@ -10817,7 +11119,9 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
     // Other picks for it, its settings kept (mitcad#4574): the panel's
     // Re-attach… button.
     if (canReattach(shown)) {
-      add(tr("Re-attach…"), later([this, note] { startReattach(note); }));
+      add(tr("Re-attach…"), later([this, note] {
+            afterOpenSketch(QStringLiteral("Re-attach"), [this, note] { startReattach(note); });
+          }));
     }
     // An angle measures the corner beside it, 180° less (mitcad#4500): one
     // ray reversed, the one whose sector lies nearer its value; one undo
@@ -10915,15 +11219,27 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
     if (!edgePick.isEmpty() || !markHere.isEmpty() || hatching || hiding) {
       menu.addSeparator();
     }
-    // The views made from it: their tools, from this view.
-    add(tr("Projected View"), later([this, viewId] {
-          setTool(drawingTool(QStringLiteral("drawing.projected_view")));
-          m_sheetView->setParentView(viewId);
-        }));
-    add(tr("Auxiliary View"), later([this] { setTool(drawingTool(QStringLiteral("drawing.auxiliary_view"))); }));
-    add(tr("Section View"), later([this] { setTool(drawingTool(QStringLiteral("drawing.section_view"))); }));
-    add(tr("Detail View"), later([this] { setTool(drawingTool(QStringLiteral("drawing.detail_view"))); }));
-    add(tr("Break"), later([this] { setTool(drawingTool(QStringLiteral("drawing.break"))); }));
+    // The views made from it: their tools, from this view; an open drawing
+    // sketch is finished first (mitcad#6819).
+    const auto choose = [this, later](const QString& id, int parent = 0) {
+      return later([this, id, parent] {
+        const DrawingToolDef* tool = drawingTool(id);
+        if (tool == nullptr) {
+          return;
+        }
+        afterOpenSketch(tool->name, [this, tool, parent] {
+          setTool(tool);
+          if (parent != 0) {
+            m_sheetView->setParentView(parent);
+          }
+        });
+      });
+    };
+    add(tr("Projected View"), choose(QStringLiteral("drawing.projected_view"), viewId));
+    add(tr("Auxiliary View"), choose(QStringLiteral("drawing.auxiliary_view")));
+    add(tr("Section View"), choose(QStringLiteral("drawing.section_view")));
+    add(tr("Detail View"), choose(QStringLiteral("drawing.detail_view")));
+    add(tr("Break"), choose(QStringLiteral("drawing.break")));
     // A quarter turn either way (mitcad#729); a detail turns with its
     // parent.
     if (shown != nullptr && shown->type != QStringLiteral("detail")) {
@@ -11001,6 +11317,11 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
     if (shown != nullptr && shown->type == QStringLiteral("section")) {
       toggle(tr("Hatching"), QStringLiteral("hatch"), json.value(QStringLiteral("hatch")).toBool(true));
     }
+    // Show Zone in Label (mitcad#6959), as in the panel.
+    if (shown != nullptr &&
+        (shown->type == QStringLiteral("section") || shown->type == QStringLiteral("detail"))) {
+      toggle(tr("Show Zone in Label"), QStringLiteral("show_zone"), json.value(QStringLiteral("show_zone")).toBool());
+    }
     menu.addSeparator();
     // Off the sheet, kept with its annotations (mitcad#2620); its eye in
     // the Drawings card shows it again.
@@ -11008,7 +11329,10 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
     add(tr("Delete View"), later([this, viewId] { deleteView(viewId); }));
   } else {
     add(tr("Sheet…"), later([this] { editSheet(); }));
-    add(tr("Edit Title Block"), later([this] { editTitleBlock(m_sheet); }));
+    // An open drawing sketch would take its clicks (mitcad#6820).
+    add(tr("Edit Title Block"), later([this] {
+          afterOpenSketch(QStringLiteral("Edit Title Block"), [this] { editTitleBlock(m_sheet); });
+        }));
     add(tr("Add Revision…"), later([this] { addRevision(); }));
     add(tr("Add Sheet"), later([this] { addSheet(); }));
     // Snap to Grid, the drawing's (mitcad#4137), at hand while working.
@@ -11440,6 +11764,9 @@ void DrawingWorkspace::editHatch(int view, const QJsonObject& found) {
 }
 
 void DrawingWorkspace::logLines(const QJsonObject& sheet) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList views;
   for (const QJsonValue& value : sheet.value(QStringLiteral("views")).toArray()) {
     const QJsonObject view = value.toObject();
@@ -11909,6 +12236,7 @@ void DrawingWorkspace::addSheet() {
   if (!keepTitleBlock()) {
     return;
   }
+  leaveOpenSketch(QStringLiteral("a new sheet"));
   QJsonObject result;
   if (run({{QStringLiteral("cmd"), QStringLiteral("add_drawing_sheet")}, {QStringLiteral("drawing"), m_drawing}},
           &result)) {
@@ -11936,6 +12264,10 @@ void DrawingWorkspace::deleteSheet(int index) {
     after = shown - 1;
   } else if (index == shown) {
     after = std::min(shown, count - 2);
+    // The drawing's only sheet stays: its sketch then does too.
+    if (count > 1) {
+      leaveOpenSketch(QStringLiteral("its sheet deleted"));
+    }
   }
   // The title block edited (mitcad#1841): a sheet before its sheet deleted,
   // its index moves up with it, so that Done writes the block onto the
@@ -11993,21 +12325,28 @@ void DrawingWorkspace::finishTabDrag() {
   moveSheet(from, to);
 }
 
+namespace {
+
+// The place of the sheet at `index` once the sheet at `from` is moved to
+// `to`: the moved one at `to`, the ones it passed one place toward where it
+// was.
+int sheetPlaceAfterMove(int index, int from, int to) {
+  if (index == from) {
+    return to;
+  }
+  if (from < to && index > from && index <= to) {
+    return index - 1;
+  }
+  if (to < from && index >= to && index < from) {
+    return index + 1;
+  }
+  return index;
+}
+
+} // namespace
+
 void DrawingWorkspace::moveSheet(int from, int to) {
-  // A sheet's place after the move: the moved one at `to`, the ones it
-  // passed one place toward where it was.
-  const auto after = [from, to](int index) {
-    if (index == from) {
-      return to;
-    }
-    if (from < to && index > from && index <= to) {
-      return index - 1;
-    }
-    if (to < from && index >= to && index < from) {
-      return index + 1;
-    }
-    return index;
-  };
+  const auto after = [from, to](int index) { return sheetPlaceAfterMove(index, from, to); };
   // The sheet shown stays shown at its new place, and a title block edited
   // stays on its sheet; set before the command, as the refresh after it
   // asks for the sheet shown.
@@ -12111,7 +12450,7 @@ QStringList DrawingWorkspace::addSheetActions(QMenu& menu, const QString& drawin
         openDrawing();
       }
       if (drawing == m_drawing) {
-        editTitleBlock(index);
+        afterOpenSketch(QStringLiteral("Edit Title Block"), [this, index] { editTitleBlock(index); });
       }
     });
   }));
@@ -12194,8 +12533,11 @@ void DrawingWorkspace::renumberSheets(const QString& drawing) {
 }
 
 void DrawingWorkspace::addSheetAfter(const QString& drawing, int index) {
-  if (drawing == m_drawing && !keepTitleBlock()) {
-    return; // as addSheet (mitcad#6418)
+  if (drawing == m_drawing) {
+    if (!keepTitleBlock()) {
+      return; // as addSheet (mitcad#6418)
+    }
+    leaveOpenSketch(QStringLiteral("a new sheet"));
   }
   QJsonObject result;
   if (!run({{QStringLiteral("cmd"), QStringLiteral("add_drawing_sheet")},
@@ -12223,8 +12565,11 @@ void DrawingWorkspace::showAddedSheet(int sheet) {
 
 void DrawingWorkspace::duplicateSheet(const QString& drawing, int index) {
   // As addSheet (mitcad#6418); the copy has the kept title block too.
-  if (drawing == m_drawing && !keepTitleBlock()) {
-    return;
+  if (drawing == m_drawing) {
+    if (!keepTitleBlock()) {
+      return;
+    }
+    leaveOpenSketch(QStringLiteral("a new sheet"));
   }
   QJsonObject result;
   if (!run({{QStringLiteral("cmd"), QStringLiteral("duplicate_drawing_sheet")},
@@ -12423,7 +12768,7 @@ void DrawingWorkspace::importTemplate(const QString& drawing, int sheet) {
   const QJsonObject made = checked.value(QStringLiteral("template")).toObject();
   const QJsonArray notes = checked.value(QStringLiteral("notes")).toArray();
   qDebug().noquote() << QStringLiteral("Drawing template import checked: %1, %2 notes")
-                            .arg(QFileInfo(path).fileName())
+                            .arg(logname::file(QFileInfo(path).fileName()))
                             .arg(notes.size());
   QDialog dialog(this);
   dialog.setWindowTitle(tr("Import Template"));
@@ -12539,6 +12884,8 @@ bool DrawingWorkspace::editTitleBlock(int sheet) {
   qDebug().noquote() << QStringLiteral("Title block options: frame %1, title block %2")
                             .arg(m_blockEditor->showFrame() ? QStringLiteral("on") : QStringLiteral("off"),
                                  m_blockEditor->showTitleBlock() ? QStringLiteral("on") : QStringLiteral("off"));
+  qDebug().noquote() << QStringLiteral("Title block zones: %1")
+                            .arg(m_blockEditor->zones() ? QStringLiteral("on") : QStringLiteral("off"));
   qDebug().noquote() << (m_blockEditor->hasRevisionTable()
                              ? QStringLiteral("Title block revision table: on, %1 rows").arg(m_blockEditor->revisionRows())
                              : QStringLiteral("Title block revision table: off"));
@@ -12560,6 +12907,9 @@ bool DrawingWorkspace::finishTitleBlock(bool keep) {
                               {QStringLiteral("title_block"), m_blockEditor->toJson()},
                               {QStringLiteral("show_frame"), m_blockEditor->showFrame()},
                               {QStringLiteral("show_title_block"), m_blockEditor->showTitleBlock()},
+                              // Its zones (mitcad#6959), none without the
+                              // frame.
+                              {QStringLiteral("zones"), m_blockEditor->zones()},
                               // The template's own properties (mitcad#4505).
                               {QStringLiteral("properties"), m_blockEditor->propertiesJson()},
                               // Its revision table, or null for none
@@ -12645,6 +12995,127 @@ bool DrawingWorkspace::keepTitleBlock() {
 }
 
 bool DrawingWorkspace::mayDropTitleBlock(TitleBlockLoss loss) {
+  if (loss == TitleBlockLoss::Design) {
+    return askTitleBlock(tr("Going on discards them, and Undo does not bring them back. To keep them, choose "
+                            "Keep Editing, then Done."),
+                         QStringLiteral("the design is saved, closed or replaced"));
+  }
+  return askTitleBlock(tr("Leaving the drawing discards them, and Undo does not bring them back. To keep "
+                          "them, choose Keep Editing, then Done."),
+                       QStringLiteral("the drawing is left"));
+}
+
+bool DrawingWorkspace::beforeHistoryStep(bool back, bool ask) {
+  m_blockSheetAfter.reset();
+  if (!m_blockEditor) {
+    return true;
+  }
+  if (m_askingTitleBlock) {
+    return false; // asked about, not answered yet
+  }
+  bool drawingStays = true;
+  QJsonValue sheet;
+  try {
+    const QJsonObject after = readModel().queryObject(
+        {{QStringLiteral("query"), QStringLiteral("drawing_sheet_after")},
+         {QStringLiteral("drawing"), m_drawing},
+         {QStringLiteral("sheet"), m_blockSheet},
+         {QStringLiteral("step"), back ? QStringLiteral("undo") : QStringLiteral("redo")}});
+    drawingStays = after.value(QStringLiteral("drawing_stays")).toBool(true);
+    sheet = after.value(QStringLiteral("sheet"));
+  } catch (const std::exception& e) {
+    // Not told: the step is refused as well, or sheetGone ends the editor.
+    qDebug().noquote() << QStringLiteral("Title block: its sheet after the step not told: %1")
+                              .arg(QString::fromUtf8(e.what()));
+    return true;
+  }
+  if (sheet.isDouble()) {
+    if (sheet.toInt() != m_blockSheet) {
+      m_blockSheetAfter = sheet.toInt();
+    }
+    return true;
+  }
+  if (!ask) {
+    if (titleBlockChanged()) {
+      return false;
+    }
+  } else {
+    const QString lost =
+        back ? (drawingStays ? tr("Undo takes the sheet away and discards them, and Redo does not bring them back. "
+                                  "To keep them, choose Keep Editing, then Done.")
+                             : tr("Undo takes the drawing away and discards them, and Redo does not bring them back. "
+                                  "To keep them, choose Keep Editing, then Done."))
+             : (drawingStays ? tr("Redo takes the sheet away and discards them, and Undo does not bring them back. "
+                                  "To keep them, choose Keep Editing, then Done.")
+                             : tr("Redo takes the drawing away and discards them, and Undo does not bring them back. "
+                                  "To keep them, choose Keep Editing, then Done."));
+    const QString logged = QStringLiteral("%1 takes the %2 away")
+                               .arg(back ? QStringLiteral("Undo") : QStringLiteral("Redo"),
+                                    drawingStays ? QStringLiteral("sheet") : QStringLiteral("drawing"));
+    if (!askTitleBlock(lost, logged)) {
+      return false;
+    }
+  }
+  // Without changes it is still on: it ends before its sheet goes, as
+  // another sheet may take that place.
+  finishTitleBlock(false);
+  return true;
+}
+
+bool DrawingWorkspace::beforeAgentCommand(const QJsonObject& command) {
+  m_blockSheetAfter.reset();
+  if (!m_blockEditor) {
+    return true;
+  }
+  const QString kind = command.value(QStringLiteral("cmd")).toString();
+  if (kind == QStringLiteral("undo") || kind == QStringLiteral("redo")) {
+    return beforeHistoryStep(kind == QStringLiteral("undo"), false);
+  }
+  // By its id or its name, as the model finds it.
+  const QString drawing = command.value(QStringLiteral("drawing")).toString();
+  if (drawing != m_drawing && drawing != m_name) {
+    return true;
+  }
+  const int sheet = command.value(QStringLiteral("sheet")).toInt(-1);
+  const bool deletesSheet = kind == QStringLiteral("delete_drawing_sheet");
+  if (kind == QStringLiteral("delete_drawing") || (deletesSheet && sheet == m_blockSheet)) {
+    if (m_askingTitleBlock || titleBlockChanged()) {
+      return false;
+    }
+    finishTitleBlock(false);
+    return true;
+  }
+  int after = m_blockSheet;
+  if (sheet < 0) {
+    // A sheet added last, or no sheet's command.
+  } else if (deletesSheet && sheet < m_blockSheet) {
+    after = m_blockSheet - 1;
+  } else if ((kind == QStringLiteral("add_drawing_sheet") && sheet <= m_blockSheet) ||
+             (kind == QStringLiteral("duplicate_drawing_sheet") && sheet < m_blockSheet)) {
+    after = m_blockSheet + 1;
+  } else if (kind == QStringLiteral("move_drawing_sheet")) {
+    after = sheetPlaceAfterMove(m_blockSheet, sheet, command.value(QStringLiteral("to")).toInt(sheet));
+  }
+  if (after != m_blockSheet) {
+    m_blockSheetAfter = after;
+  }
+  return true;
+}
+
+void DrawingWorkspace::stepDone(bool ran) {
+  const std::optional<int> after = std::exchange(m_blockSheetAfter, std::nullopt);
+  if (!ran || !after || !m_blockEditor) {
+    return;
+  }
+  // The sheet edited is the one shown, at its new place; the paper drawn
+  // last was the sheet's at its old one.
+  m_blockSheet = *after;
+  m_sheet = *after;
+  m_drawnSheet.clear();
+  qDebug().noquote() << QStringLiteral("Title block editor: its sheet is now sheet %1").arg(m_blockSheet + 1);
+}
+
+bool DrawingWorkspace::askTitleBlock(const QString& lost, const QString& logged) {
   if (!m_blockEditor) {
     return true;
   }
@@ -12659,18 +13130,12 @@ bool DrawingWorkspace::mayDropTitleBlock(TitleBlockLoss loss) {
   const QScopedValueRollback<bool> asking(m_askingTitleBlock, true);
   QMessageBox box(QMessageBox::Warning, tr("Edit Title Block"),
                   tr("The title block has changes that are not in the drawing yet."), QMessageBox::NoButton, this);
-  const bool design = loss == TitleBlockLoss::Design;
-  box.setInformativeText(design ? tr("Going on discards them, and Undo does not bring them back. To keep them, choose "
-                                     "Keep Editing, then Done.")
-                                : tr("Leaving the drawing discards them, and Undo does not bring them back. To keep "
-                                     "them, choose Keep Editing, then Done."));
+  box.setInformativeText(lost);
   QPushButton* discard = box.addButton(tr("&Discard Changes"), QMessageBox::DestructiveRole);
   QPushButton* keep = box.addButton(tr("&Keep Editing"), QMessageBox::RejectRole);
   box.setDefaultButton(keep);
   box.setEscapeButton(keep);
-  qDebug().noquote() << QStringLiteral("Title block changes: asked before the %1")
-                            .arg(design ? QStringLiteral("design is saved, closed or replaced")
-                                        : QStringLiteral("drawing is left"));
+  qDebug().noquote() << QStringLiteral("Title block changes: asked before %1").arg(logged);
   prepareModal(&box);
   execDialog(&box);
   if (box.clickedButton() == discard) {
@@ -12711,7 +13176,8 @@ void DrawingWorkspace::chooseTitleBlockImage() {
     return;
   }
   m_blockEditor->setPendingImage(QString::fromLatin1(bytes.toBase64()), format);
-  qDebug().noquote() << QStringLiteral("Title block image chosen: %1 (%2)").arg(QFileInfo(path).fileName(), format);
+  qDebug().noquote() << QStringLiteral("Title block image chosen: %1 (%2)")
+                            .arg(logname::file(QFileInfo(path).fileName()), format);
   m_sheetView->titleBlockChanged();
   m_sheetView->setFocus(Qt::OtherFocusReason);
   showHint();
@@ -12933,9 +13399,26 @@ void DrawingWorkspace::fillTitleBlockPanel() {
     });
     return box;
   };
-  m_form->addRow(QString(), optionBox(QStringLiteral("titleBlockShowFrame"), tr("Frame"),
-                                      tr("Draws the frame inside the sheet's margins"), editor.showFrame(),
-                                      &TitleBlockEditor::setShowFrame, QStringLiteral("frame")));
+  QCheckBox* frameBox = optionBox(QStringLiteral("titleBlockShowFrame"), tr("Frame"),
+                                  tr("Draws the frame inside the sheet's margins"), editor.showFrame(),
+                                  &TitleBlockEditor::setShowFrame, QStringLiteral("frame"));
+  m_form->addRow(QString(), frameBox);
+  // The frame's zones (mitcad#6959): off and greyed without the frame, back
+  // as they were chosen with it.
+  QCheckBox* zonesBox = optionBox(QStringLiteral("titleBlockZones"), tr("Zones"), QString(), editor.zones(),
+                                  &TitleBlockEditor::setZones, QStringLiteral("zones"));
+  const auto offerZones = [zonesBox](bool frame) {
+    zonesBox->setEnabled(frame);
+    zonesBox->setToolTip(frame ? tr("Marks the frame with letters and numbers that name each field of the sheet")
+                               : tr("Zones are marked along the frame: turn on Frame first"));
+  };
+  offerZones(editor.showFrame());
+  connect(frameBox, &QCheckBox::toggled, this, [this, zonesBox, offerZones](bool frame) {
+    const QSignalBlocker blocked(zonesBox);
+    zonesBox->setChecked(m_blockEditor && m_blockEditor->zones());
+    offerZones(frame);
+  });
+  m_form->addRow(QString(), zonesBox);
   m_form->addRow(QString(), optionBox(QStringLiteral("titleBlockShowTitleBlock"), tr("Title block"),
                                       tr("Draws the title block, its fields and the revision table"),
                                       editor.showTitleBlock(), &TitleBlockEditor::setShowTitleBlock,
@@ -13090,10 +13573,10 @@ void DrawingWorkspace::fillTitleBlockPanel() {
                                  : QStringLiteral("Line tool");
     const BlockLineStyle shown = editor.shownLineStyle();
     const QString continuous = QStringLiteral("continuous");
-    QComboBox* widthBox = comboOf(widthChoices(), shown.width);
-    widthBox->setObjectName(QStringLiteral("titleBlockLineWidth"));
-    widthBox->setToolTip(ofLine ? tr("How wide the selected line is drawn")
-                                : tr("How wide the Line tool draws its next lines"));
+    QComboBox* lineWidthBox = comboOf(widthChoices(), shown.width);
+    lineWidthBox->setObjectName(QStringLiteral("titleBlockLineWidth"));
+    lineWidthBox->setToolTip(ofLine ? tr("How wide the selected line is drawn")
+                                    : tr("How wide the Line tool draws its next lines"));
     QComboBox* patternBox = comboOf(patternChoices(), shown.pattern);
     patternBox->setObjectName(QStringLiteral("titleBlockLinePattern"));
     patternBox->setToolTip(ofLine ? tr("How the selected line is broken into dashes")
@@ -13115,12 +13598,12 @@ void DrawingWorkspace::fillTitleBlockPanel() {
                               .arg(whose, describe(shown),
                                    scaleBox->isEnabled() ? QStringLiteral("scale editable")
                                                          : QStringLiteral("scale disabled"));
-    const auto chosen = [this, widthBox, patternBox, scaleBox, continuous, describe] {
+    const auto chosen = [this, lineWidthBox, patternBox, scaleBox, continuous, describe] {
       if (!m_blockEditor) {
         return;
       }
       BlockLineStyle style;
-      style.width = widthBox->currentData().toString();
+      style.width = lineWidthBox->currentData().toString();
       style.pattern = patternBox->currentData().toString();
       style.patternScale = scaleBox->value();
       scaleBox->setEnabled(style.pattern != continuous);
@@ -13134,10 +13617,10 @@ void DrawingWorkspace::fillTitleBlockPanel() {
                                      describe(style));
       m_sheetView->titleBlockChanged();
     };
-    connect(widthBox, &QComboBox::currentIndexChanged, this, chosen);
+    connect(lineWidthBox, &QComboBox::currentIndexChanged, this, chosen);
     connect(patternBox, &QComboBox::currentIndexChanged, this, chosen);
     connect(scaleBox, &QDoubleSpinBox::valueChanged, this, chosen);
-    m_form->addRow(tr("Line Width"), widthBox);
+    m_form->addRow(tr("Line Width"), lineWidthBox);
     m_form->addRow(tr("Line Pattern"), patternBox);
     m_form->addRow(tr("Pattern Scale"), scaleBox);
   }
@@ -13263,20 +13746,21 @@ void DrawingWorkspace::fillTitleBlockPanel() {
     });
     m_form->addRow(tr("Align"), align);
     // The label's and the text's Bold, Italic and Underline (mitcad#5430).
-    for (const bool label : {true, false}) {
-      const FieldStyle own = label ? field.labelStyle : field.style;
+    for (const bool ofLabel : {true, false}) {
+      const FieldStyle own = ofLabel ? field.labelStyle : field.style;
       QWidget* checks = textStyleChecks(
-          fieldStyleJson(own), label ? QStringLiteral("titleBlockFieldLabelStyle") : QStringLiteral("titleBlockFieldStyle"),
-          [this, label, logField](const QJsonValue& chosen) {
-            if (m_blockEditor && m_blockEditor->setFieldStyle(label, fieldStyleOf(chosen.toObject()))) {
+          fieldStyleJson(own),
+          ofLabel ? QStringLiteral("titleBlockFieldLabelStyle") : QStringLiteral("titleBlockFieldStyle"),
+          [this, ofLabel, logField](const QJsonValue& chosen) {
+            if (m_blockEditor && m_blockEditor->setFieldStyle(ofLabel, fieldStyleOf(chosen.toObject()))) {
               m_sheetView->titleBlockChanged();
               qDebug().noquote() << QStringLiteral("Title block field %1 style: %2")
-                                        .arg(label ? QStringLiteral("label") : QStringLiteral("text"),
+                                        .arg(ofLabel ? QStringLiteral("label") : QStringLiteral("text"),
                                              textStyleWords(chosen.toObject()));
             }
             logField();
           });
-      m_form->addRow(label ? tr("Label Style") : tr("Text Style"), checks);
+      m_form->addRow(ofLabel ? tr("Label Style") : tr("Text Style"), checks);
     }
   }
   if (editor.selectedKind() != TitleBlockEditor::Kind::None) {
@@ -13572,7 +14056,7 @@ void DrawingWorkspace::exportDrawing(const QString& format) {
   const QString title = m_cutSheet ? tr("Export Cut Sheet") : tr("Export Drawing");
   qInfo().noquote() << QStringLiteral("%1 suggests %2")
                            .arg(m_cutSheet ? QStringLiteral("Export Cut Sheet") : QStringLiteral("Export Drawing"),
-                                QFileInfo(suggested).fileName());
+                                logname::file(QFileInfo(suggested).fileName()));
   if (format == QStringLiteral("dxf")) {
     // In the sheet's length unit (the design's when it has none) unless
     // another is chosen (mitcad#1408).
@@ -13855,7 +14339,7 @@ void DrawingWorkspace::place() {
   }
   // "Drawing column at x,y beside card x,y WxH" (or "beside no card"): where
   // the bar and the sheet start and the card left of them, in the window.
-  if (window() != nullptr) {
+  if (uiPlacesLogged() && window() != nullptr) {
     const QPoint column = m_viewer->mapTo(window(), QPoint(area.left() + besideLeft, area.top()));
     QString beside = QStringLiteral("no card");
     if (leftCard.isValid()) {
@@ -14210,6 +14694,10 @@ void DrawingWorkspace::logButtons() {
   {
     QEvent request(QEvent::LayoutRequest);
     QCoreApplication::sendEvent(m_panelScroll, &request);
+  }
+  // The layouts are settled for every user; the rest only makes the places.
+  if (!uiPlacesLogged()) {
+    return;
   }
   QStringList lines;
   const auto at = [this](const QWidget* widget) {
@@ -14622,12 +15110,12 @@ void DrawingWorkspace::logButtons() {
             // and where the list's rows end, in window x.
             if (auto* shows = dynamic_cast<ShowsTree*>(list)) {
               for (const int column : {kShowsHiddenColumn, kShowsTangentColumn}) {
-                const QPoint at = list->viewport()->mapTo(window(), shows->boxRect(*it, column).center());
+                const QPoint boxAt = list->viewport()->mapTo(window(), shows->boxRect(*it, column).center());
                 lines << QStringLiteral("Drawing panel %1 row %2 %3 box at %4,%5")
                              .arg(field->objectName(), (*it)->text(0),
                                   column == kShowsHiddenColumn ? QStringLiteral("hidden") : QStringLiteral("tangent"))
-                             .arg(at.x())
-                             .arg(at.y());
+                             .arg(boxAt.x())
+                             .arg(boxAt.y());
               }
               const int nameEnd = list->header()->sectionViewportPosition(0) + list->header()->sectionSize(0);
               const int needs = shows->nameNeeds(*it);

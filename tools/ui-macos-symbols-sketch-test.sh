@@ -3,7 +3,7 @@
 # check-all sources: app/symbols app/sketch/SketchSymbols.cpp app/sketch/SketchController.cpp app/MainWindow.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/GlassCard.cpp app/resources/layout/default.json tools/cli
 # check-all sources: core/drafting/src/symbols core/drafting/src/symbols.rs core/sketch/src/symbol_blocks.rs core/model/src/symbol_library.rs
-# check-all sources: core/model/src/document/symbols.rs core/model-api/src/symbols.rs
+# check-all sources: core/model-commands/src/document/symbols.rs core/model-api/src/symbols.rs
 # check-all sources: tools/ui-scripts/symbols-sketch.mitcad-ui tools/ui-scripts/symbols-sketch.json
 # The Symbol Library in a sketch (mitcad#6225) on macOS, as
 # tools/ui-symbols-sketch-test.sh on Linux: the shared steps
@@ -25,6 +25,7 @@ if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
   exit 2
 fi
 ui_init "$1" "${3:-ui-macos-symbols-sketch}"
+ui_fixture_documents
 UI_TIMEOUT=150
 cli=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 
@@ -32,9 +33,14 @@ cli=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 # its own.
 run() {
   local name=$1
-  local work=$UI_OUT/files-$1
+  local work
   echo "--- $name"
-  mkdir -p "$work"
+  # A warm build keeps earlier exports. Each layout needs a new path so
+  # the export does not open a confirmation for an older run's file.
+  work=$(mktemp -d "$UI_OUT/files-$name.XXXXXX") || {
+    ui_fail "could not create the work directory ($name)"
+    return
+  }
   export MITCAD_PRINT_LIBRARY_DIR=$UI_ROOT/print-library-$name
   "$cli" run "$here/ui-scripts/symbols-sketch.json" --save "$work/slots.mitcad" > "$UI_OUT/setup.log" 2>&1 || {
     cat "$UI_OUT/setup.log" >&2

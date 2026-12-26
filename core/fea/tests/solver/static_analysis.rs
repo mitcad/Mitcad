@@ -647,6 +647,48 @@ fn conflicting_supports_are_refused() {
     }
 }
 
+/// Three supports meet at a node and two of them conflict (mitcad#6902):
+/// the message names those two, wherever they are in the study's order.
+#[test]
+fn a_conflict_names_the_two_supports_that_conflict() {
+    let displaced = |name: &str, faces: &[u32], axes, x| {
+        let values = [Some(x), None, None];
+        support(name, faces, SupportKind::Displacement { axes, values })
+    };
+    // Every node of the wall is on it and held by all three supports.
+    let wall = &[0];
+    let up = [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    let slide = displaced("Slide", wall, up, 0.0);
+    let hold = support("Hold", wall, SupportKind::Frictionless);
+    let grip = displaced("Grip", wall, GLOBAL, 0.1);
+    let refused = |supports: &[&Support]| {
+        let mut setup = problem(block([10.0, 10.0, 10.0], [1, 1, 1]), "Block");
+        setup.supports = supports.iter().map(|s| (*s).clone()).collect();
+        match precheck(&setup) {
+            Err(FeaError::Setup(text)) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    for (order, named) in [
+        ([&hold, &slide, &grip], "supports Hold and Grip prescribe"),
+        ([&slide, &hold, &grip], "supports Hold and Grip prescribe"),
+        ([&grip, &hold, &slide], "supports Grip and Hold prescribe"),
+    ] {
+        let text = refused(&order);
+        assert!(text.starts_with(named), "{text}");
+    }
+
+    // Any two of these agree, the three together do not: all are named.
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let slanted = [[half, 0.0, half], [-half, 0.0, half], [0.0, -1.0, 0.0]];
+    let pull = displaced("Pull", wall, slanted, 0.1);
+    let text = refused(&[&hold, &slide, &pull]);
+    assert!(
+        text.starts_with("supports Hold, Slide and Pull prescribe"),
+        "{text}"
+    );
+}
+
 #[test]
 fn support_selecting_nothing_is_refused() {
     let mut setup = problem(block([10.0, 10.0, 10.0], [1, 1, 1]), "Block");

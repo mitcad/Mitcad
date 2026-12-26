@@ -16,7 +16,7 @@
 //!   of a Form (mitcad#1757).
 //! - [`testfile`]: a writer of small archives for the tests.
 //!
-//! The import (`core/ffi/src/import_3dm.rs`, `import_3dm`) builds the
+//! The import (`core/ffi-imports/src/import_3dm.rs`, `import_3dm`) builds the
 //! bodies, meshes and block instances.
 
 pub mod archive;

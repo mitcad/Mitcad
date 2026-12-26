@@ -368,8 +368,9 @@ pub fn horizontal(
     for floor in &op.floors {
         floor.region.validate().map_err(CamError::new)?;
     }
-    let mut envelope = SurfaceCutter::of_tool(tool)?;
-    envelope.radius += op.stock_to_leave;
+    let envelope = SurfaceCutter::of_tool(tool)?
+        .under_shank_of(tool)
+        .wider(op.stock_to_leave);
     let flat = tool.flat_width() / 2.0;
     let finish = Finish {
         op,
@@ -408,6 +409,7 @@ pub fn horizontal(
     let mut b = PathBuilder::new();
     let mut left = false;
     while !areas.is_empty() {
+        crate::stop::check()?;
         let floor = areas[0].z;
         let same = areas
             .iter()
@@ -445,7 +447,10 @@ pub fn horizontal(
             .any(|a| finish.open(a) && !finish.reached(a, &placed));
         let pieces = regions
             .iter()
-            .map(|r| finish.piece(r))
+            .map(|r| {
+                crate::stop::check()?;
+                finish.piece(r)
+            })
             .collect::<Result<Vec<Piece>, CamError>>()?;
         finish.cut(&mut b, pieces, floor + op.floor_stock);
     }

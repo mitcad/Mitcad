@@ -51,7 +51,8 @@ use crate::transform::Transform;
 /// An export with the relief (`print_textures`): where the design's image
 /// files are, the folder the design was read from or saved to when None.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Textures<'a> {
+#[doc(hidden)]
+pub struct Textures<'a> {
     pub folder: Option<&'a Path>,
 }
 
@@ -766,24 +767,35 @@ impl<K: Kernel> Document<K> {
             setting.detail,
             setting.depth,
         )?;
+        self.printable_relief(&body.name, &made.0)?;
+        Ok(Some(made))
+    }
+
+    /// Whether a body's mesh with the relief can be printed: closed and
+    /// not through itself; a refusal in words.
+    fn printable_relief(&self, name: &str, made: &TriangleMesh) -> Result<(), ModelError> {
         self.export_stopped()?;
-        let joined = mesh_tools::joined(&made.0);
+        let joined = mesh_tools::joined(made);
+        self.export_stopped()?;
         if !check::openings(&joined).closed() {
             return Err(invalid(format!(
-                "{} would not be closed with its print appearance: leave out the faces where its \
-                 surface is open, or send it without Print Textures",
-                body.name
+                "{name} would not be closed with its print appearance: leave out the faces where \
+                 its surface is open, or send it without Print Textures"
             )));
         }
         self.export_stopped()?;
-        if check::crossings(&joined).pairs > 0 {
+        let stopped = || self.export_stopped().is_err();
+        let Some(crossings) = check::crossings_until(&joined, &stopped) else {
+            self.export_stopped()?;
+            return Err(ModelError::Cancelled);
+        };
+        if crossings.pairs > 0 {
             return Err(invalid(format!(
-                "the relief of {} would run into itself: choose a smaller Depth, or leave out the \
-                 faces that stand close to each other",
-                body.name
+                "the relief of {name} would run into itself: choose a smaller Depth, or leave out \
+                 the faces that stand close to each other"
             )));
         }
-        Ok(Some(made))
+        Ok(())
     }
 
     /// The relief's triangles, a refusal in words.
@@ -817,7 +829,9 @@ impl<K: Kernel> Document<K> {
     /// faces in the appearance `look` when given. With
     /// `most` above 0 the body's mesh with the relief too, made coarser
     /// than the setting's detail where the faces would get more than `most`
-    /// triangles.
+    /// triangles. With `check` the relief is also made at the setting's own
+    /// detail, as a print export makes it, and refused as there when it
+    /// cannot be printed.
     pub fn print_appearance_report(
         &self,
         uid: BodyUid,
@@ -825,6 +839,7 @@ impl<K: Kernel> Document<K> {
         look: Option<&str>,
         folder: Option<&Path>,
         most: usize,
+        check: bool,
     ) -> Result<PrintAppearanceReport, ModelError> {
         let look = look
             .map(|id| {
@@ -913,6 +928,29 @@ impl<K: Kernel> Document<K> {
             triangle_faces: Vec::new(),
             shown_detail: setting.detail,
         };
+        if check && setting.is_on() {
+            let (heights, _) = self.relief_heights(
+                uid,
+                setting,
+                setting.detail,
+                &mesh,
+                &faces,
+                &report.faces,
+                &shown,
+                folder,
+            )?;
+            if !heights.is_empty() {
+                let made = self.made_relief(
+                    &body.name,
+                    &mesh,
+                    &of,
+                    &heights,
+                    setting.detail,
+                    setting.depth,
+                )?;
+                self.printable_relief(&body.name, &made.0)?;
+            }
+        }
         if most > 0 {
             let most = most.min(MOST_TRIANGLES);
             if area > 0.0 {

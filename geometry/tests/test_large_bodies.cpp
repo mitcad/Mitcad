@@ -62,6 +62,7 @@
 
 #include "../src/util.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/query.hpp"
 

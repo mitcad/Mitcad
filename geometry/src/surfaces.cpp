@@ -595,7 +595,9 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
     BRepOffset_MakeOffset maker;
     maker.Initialize(offset_input(copy->occt()), d, kTolerance, BRepOffset_Skin, false, false, join, false);
     detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
-    if (!maker.IsDone()) {
+    // (An offset with faces left untrimmed tells the side the kernel took,
+    // mitcad#6514; refused below when that is the side asked for.)
+    if (!detail::offset_readable(maker)) {
       if (maker.Error() == BRepOffset_C0Geometry) {
         throw std::runtime_error(detail::creased_offset_error(
             sheet, {}, "thicken failed; the surface could not be offset by half the thickness", "thicken"));
@@ -625,6 +627,9 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
       }
     }
     if (right_side) {
+      if (!maker.IsDone()) {
+        break;
+      }
       namer.finish();
       return namer.shape();
     }
@@ -1222,9 +1227,10 @@ std::unique_ptr<BRepOffset_MakeOffset> traced_offset(const Shape& sheet, double 
 }
 
 // Whether the kernel's offset gave a solid the checker finds sound (`what`
-// names it for the trace).
+// names it for the trace). One with faces left untrimmed can be sound too
+// (mitcad#6514); thick_solid refuses it once it knows its side.
 bool sound_solid(const BRepOffset_MakeOffset& maker, const char* what) {
-  if (!maker.IsDone() || !TopExp_Explorer(maker.Shape(), TopAbs_SOLID).More()) {
+  if (!detail::offset_readable(maker) || !TopExp_Explorer(maker.Shape(), TopAbs_SOLID).More()) {
     return false;
   }
   const ThickenStep step(std::string("the check of ") + what);
@@ -1279,7 +1285,9 @@ int closing_face(const Shape& sheet, double wall) {
       maker.Initialize(offset_input(copy->occt()), d, kTolerance, BRepOffset_Skin, false, false,
                        GeomAbs_Intersection, false);
       detail::interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
-      if (!maker.IsDone()) {
+      // (Where a face closes, its neighbours are left untrimmed and the
+      // offset is not done, mitcad#6514: its history tells the face.)
+      if (!detail::offset_readable(maker)) {
         continue;
       }
       NCollection_List<TopoDS_Shape> arguments;
@@ -1367,7 +1375,10 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     ShapePtr copy = detail::working_copy(sheet);
     std::unique_ptr<BRepOffset_MakeOffset> maker =
         traced_offset(*copy, d, creased ? GeomAbs_Arc : GeomAbs_Intersection);
-    if (!maker->IsDone()) {
+    // (An offset with faces left untrimmed, not done, still tells the side
+    // the kernel took: made the other way when that is the wrong one, else
+    // refused below, mitcad#6514.)
+    if (!detail::offset_readable(*maker)) {
       // A C0 face is refused before any offset (mitcad#5969): its crease
       // is the cause, not its curvature or the thickness.
       if (maker->Error() == BRepOffset_C0Geometry) {
@@ -1503,8 +1514,8 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
       if (name == face_name(feature, "wall")) {
         // A wall stands on a free edge of the sheet: the face its middle
         // lies on.
-        for (const auto& [middle, face] : free_middles) {
-          if (contains_point(image, middle, tolerance)) {
+        for (const auto& [edge_middle, face] : free_middles) {
+          if (contains_point(image, edge_middle, tolerance)) {
             name = face_name(feature, "wall", face);
             break;
           }
@@ -1526,7 +1537,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     }
     Bnd_Box reach = detail::exact_box(copy->occt());
     reach.Enlarge(detail::kOffsetReach * std::abs(wall) + side_tolerance);
-    if (!detail::box_inside(detail::exact_box(result), reach)) {
+    if (!maker->IsDone() || !detail::box_inside(detail::exact_box(result), reach)) {
       const std::string said = "thicken: the wall is left untrimmed, far larger than the surface: the offsets "
                                "of its faces do not meet at this thickness";
       refuse_wall(sheet, wall, placed_error(said, said + " (the solid reaches far past the surface's box)"),

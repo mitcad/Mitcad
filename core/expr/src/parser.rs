@@ -3,10 +3,10 @@
 
 use std::fmt;
 
-use super::Span;
 use super::ast::{Arity, BinaryOp, ColumnPlace, Constant, Function, Node, NodeKind};
 use super::lexer::{Tok, Token, lex, text_of};
 use super::units::{Unit, base_unit, is_unit_name, unit_power};
+use super::{NameProblem, Span, misnamed_value};
 
 /// Deepest accepted nesting of parentheses, unary operators and calls.
 const MAX_NESTING: usize = 100;
@@ -36,6 +36,14 @@ pub enum ParseErrorKind {
     PowerOperator,
     /// `=`; comparisons use `==`.
     SingleEquals,
+    /// `name = value` whose left side `name` is no parameter name
+    /// (mitcad#6560); `compares` when that side is an expression, so that a
+    /// comparison may be meant.
+    BadName {
+        name: String,
+        problem: NameProblem,
+        compares: bool,
+    },
     Unexpected {
         found: String,
         expected: &'static str,
@@ -111,6 +119,16 @@ impl ParseError {
             ParseErrorKind::InvalidNumber => f.write_str("number out of range")?,
             ParseErrorKind::PowerOperator => f.write_str("use '^' for powers, not '**'")?,
             ParseErrorKind::SingleEquals => f.write_str("use '==' to compare, not '='")?,
+            ParseErrorKind::BadName {
+                name,
+                problem,
+                compares: false,
+            } => f.write_str(&problem.describe(name))?,
+            ParseErrorKind::BadName {
+                name,
+                problem,
+                compares: true,
+            } => write!(f, "{}; to compare, use '=='", problem.describe(name))?,
             ParseErrorKind::Unexpected { found, expected } => {
                 write!(f, "expected {expected}, found “{found}”")?;
             }
@@ -192,6 +210,17 @@ impl fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 pub(crate) fn parse(text: &str) -> Result<Node, ParseError> {
+    if let Some((span, problem)) = misnamed_value(text) {
+        let name = &text[span.start..span.end];
+        return Err(ParseError::new(
+            ParseErrorKind::BadName {
+                name: name.to_owned(),
+                problem,
+                compares: parse(name).is_ok(),
+            },
+            span,
+        ));
+    }
     let tokens = lex(text)?;
     if tokens.is_empty() {
         return Err(ParseError::new(

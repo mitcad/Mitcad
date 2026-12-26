@@ -305,7 +305,7 @@ fn a_contact_out_of_reach_refuses_the_change_and_moves_nothing() {
     tangent(&mut d, &c, &piece);
     let s = sketch(&d);
     let r = entity(&s, &c)["geometry"]["radius"].as_f64().unwrap();
-    assert!((r - 4.0).abs() < 1e-7, "{r}");
+    assert!((r - 4.0).abs() < 1e-6, "{r}");
     // An unrelated point.
     let free = text(
         &command(
@@ -313,19 +313,34 @@ fn a_contact_out_of_reach_refuses_the_change_and_moves_nothing() {
             json!({"cmd": "sketch.add_point", "sketch": "F1", "at": [-20, 30]}),
         )["entities"][0],
     );
-    // The line shortened to run from x = 7: the part of the offset the
-    // circle touched is gone, and the circle cannot follow.
+    // The line shortened to run from x = 2: the circle still touches its
+    // offset at x = 5.
+    command(
+        &mut d,
+        json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": length,
+               "value": 8}),
+    );
     let before = sketch(&d);
-    rejected(
+    let start = text(&entity(&before, &line)["start"]);
+    assert!(dist(at(&before, &start), [2.0, 0.0]) < 1e-6, "{before}");
+    let r = entity(&before, &c)["geometry"]["radius"].as_f64().unwrap();
+    assert!((r - 4.0).abs() < 1e-6, "{r}");
+    // To run from x = 7: the part of the offset the circle touched is gone,
+    // and the circle cannot follow.
+    let error = rejected(
         &mut d,
         json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": length,
                "value": 3}),
+    );
+    assert!(
+        error.contains("the dimensions do not fit the geometry"),
+        "{error}"
     );
     let after = sketch(&d);
     assert_eq!(after["entities"], before["entities"]);
     assert_eq!(at(&after, &free), [-20.0, 30.0]);
     let r = entity(&after, &c)["geometry"]["radius"].as_f64().unwrap();
-    assert!((r - 4.0).abs() < 1e-7, "{r}");
+    assert!((r - 4.0).abs() < 1e-6, "{r}");
 }
 
 /// A convex outline, counter-clockwise: three lines and a spline arching

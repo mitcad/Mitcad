@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowContextMenu.cpp app/MainWindow.cpp app/files/MainWindowPrint.cpp
 # check-all sources: app/commands/InspectCommands.cpp app/browser core/model/src/document/print_bed.rs
-# check-all sources: core/model/src/exchange core/3mf tools/cli
+# check-all sources: core/model/src/exchange core/model-leaves/src/exchange core/3mf tools/cli
 # check-all sources: app/files/Print3d.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp
 # A body's print bed face (mitcad#731) through the real UI, on a 40 x 20 x
 # 10 box (Plate, F1.b0) that mitcad-cli makes, with a fake slicer (a script

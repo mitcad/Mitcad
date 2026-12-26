@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/WindowManager.cpp app/MainWindow.cpp app/files app/framework/OpenSteps.hpp
 # check-all sources: app/framework/Application.cpp app/framework/TestDriverEnvironment.cpp
-# check-all sources: core/ffi/src/command_memory.rs tools/ui-scripts/open-memory-refusal.mitcad-ui
+# check-all sources: core/ffi/src/command_memory.rs core/ffi-kernel/src/guard_reading.rs
+# check-all sources: tools/ui-scripts/open-memory-refusal.mitcad-ui
 # Open while the memory guard of model commands refuses every command it
 # guards (mitcad#4335, MitCad Cloud report 1652 on Windows: Open's shortcut
 # ended MitCad when the system could commit no more memory), in the build

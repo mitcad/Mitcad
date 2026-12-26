@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ConvertToFeatures.cpp app/browser/BrowserController.cpp app/MainWindowContextMenu.cpp
-# check-all sources: app/framework/TestDriver.cpp tools/cli core/model/src/document/convert_derived.rs core/model-api/src/convert_derived.rs
+# check-all sources: app/framework/TestDriver.cpp tools/cli core/model-commands/src/document/convert_derived.rs core/model-api/src/convert_derived.rs
 # Convert to Features (mitcad#1815) on macOS, through the test driver
 # (tools/ui-scripts/convert-features.mitcad-ui, the same script as the
 # Linux and Windows tests'): a library of one synthetic timber member made

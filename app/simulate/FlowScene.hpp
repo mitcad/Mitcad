@@ -47,6 +47,10 @@ struct FlowMark {
   QString caption;
 };
 
+// A shown text as the log has it, with ordinary spaces for the nonbreaking
+// ones between numbers and units: the UI tests read the log.
+QString loggedText(QString text);
+
 struct FlowScene {
   std::vector<FlowArrow> arrows;
   std::vector<FlowLine> lines;

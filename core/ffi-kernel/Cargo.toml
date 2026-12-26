@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-ffi-kernel"
+description = "The model's geometry kernel on OCCT, with its C++ bridges"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No test binary, as the bridges' crate (mitcad#4433, core/ffi/Cargo.toml):
+# a program of this crate links only with the bridges' C++ side and OCCT.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+cxx.workspace = true
+mitcad-model.workspace = true
+# The body reader of .f3d files (brep_import.rs): the ASM B-rep reader and
+# the document of the file; the facade for the test references that the C++
+# tests write.
+mitcad-asm = { path = "../asm" }
+mitcad-f3d-file = { path = "../f3d-file" }
+mitcad-f3d = { path = "../f3d" }
+# The import's progress, which a long build reports to, its workers' stack
+# (kernel/cancel.rs, kernel/abandon.rs) and when freed memory goes back to
+# the system (guard_reading.rs).
+mitcad-import = { path = "../import" }
+# The test files the C++ tests write.
+mitcad-ipt = { path = "../ipt" }
+mitcad-zip = { path = "../zip" }
+# The stop of a long read of an .f3d file (mitcad#6090).
+mitcad-reading = { path = "../reading" }
+serde_json.workspace = true

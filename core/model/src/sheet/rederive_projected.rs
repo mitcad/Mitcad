@@ -32,7 +32,7 @@ use super::super::folded::cut::{straight_profiles, straight_range, straight_tool
 use super::super::folded::develop::{
     chart_coordinates, chart_point, chord, domain_label, region_area,
 };
-use super::super::folded::{lofted, name_walls, port_ends, publish_pieces, roll};
+use super::super::folded::{lofted, name_walls, port_ends, publish_pieces, roll, swept};
 use super::bends::{cut_lost, cylinder_footprint, difference};
 use super::*;
 use crate::features::sheet_cut::{SheetCutDef, SheetCutExtent, SheetCutSurface};
@@ -546,7 +546,10 @@ pub(crate) fn projected_cut<K: Kernel>(
     d: &SheetCutDef<f64>,
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
-    if lofted::is_lofted(ctx, d.body) || roll::is_rolled(ctx, d.body) {
+    if lofted::is_lofted(ctx, d.body)
+        || roll::is_rolled(ctx, d.body)
+        || swept::is_swept(ctx, d.body)
+    {
         return Err(NOT_FLAT.into());
     }
     let (state, rules) = read(ctx, d.body)?;

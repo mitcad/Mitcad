@@ -2557,3 +2557,110 @@ pub fn circular_pattern_design(major: u8, against: bool) -> Vec<([u8; 16], Vec<u
     w.states(&[(node, 2, 1), (pattern_node, 3, 2)]);
     w.finish()
 }
+
+/// A composite of one surface that lies in the part's B-rep record
+/// (`stored`, a converted part's, mitcad#6209) or in none; the feature's
+/// record with the design.
+pub fn composite_design(major: u8, stored: bool) -> (crate::testdata::Records, usize) {
+    use crate::design::{COMPOSITE, COMPOSITE_SOURCES, STORED_BREP, STORED_SURFACE};
+    let mut w = DesignWriter::new(major);
+    let brep = w.push(STORED_BREP, vec![0; 40]);
+    let mut source = vec![0u8; 10];
+    source.push(3);
+    source.extend_from_slice(&if stored { r(brep) } else { [0; 4] });
+    source.extend_from_slice(&0u32.to_le_bytes());
+    source.extend_from_slice(&44u32.to_le_bytes());
+    let source = w.push(STORED_SURFACE, source);
+    let mut sources = w.header(None);
+    sources.extend_from_slice(&w.prefix());
+    sources.extend_from_slice(&0u32.to_le_bytes());
+    sources.extend_from_slice(&list(2, &[source]));
+    let sources = w.push(COMPOSITE_SOURCES, sources);
+    let (composite, node) = w.feature(&[Some(sources), None, None]);
+    w.label(composite, "Verbund1", &[], crate::dc::type_id(COMPOSITE));
+    w.top.push(composite);
+    w.states(&[(node, 3, 4)]);
+    (w.finish(), composite)
+}
+
+/// The cube's design with another operation and extent of its extrusion
+/// (operation 5 a surface).
+pub fn cube_design_operation(major: u8, operation: u16, extent: u16) -> Vec<([u8; 16], Vec<u8>)> {
+    let mut records = cube_design_extent(major, extent);
+    // The operation's value follows the enumeration's kind (5), at the end
+    // of its record.
+    let (_, bytes) = records
+        .iter_mut()
+        .find(|(class, _)| *class == ENUM_OPERATION)
+        .expect("the extrusion's operation");
+    let at = bytes.len() - 2;
+    bytes[at..].copy_from_slice(&operation.to_le_bytes());
+    records
+}
+
+/// Which way the teeth of [`spur_gear_design`] run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GearTeeth {
+    Straight,
+    LeftHand,
+}
+
+/// The teeth of a generated spur gear (mitcad#6220): 32 teeth of a tip
+/// diameter `da_da` = 34 mm, a root diameter `da_df` = 29.5 mm and a width
+/// `da_b` = 6 mm on the cylinder of 34 mm about Z, from the plane z = 0
+/// whose normal is -Z; the history state table names state 5 for them.
+pub fn spur_gear_design(major: u8, teeth: GearTeeth) -> Vec<([u8; 16], Vec<u8>)> {
+    let mut w = DesignWriter::new(major);
+    let length = w.unit(LENGTH, 1.0);
+    let mm = w.unit(METRE, 1e-3);
+    let none = w.unit(UNITLESS, 1.0);
+    let straight = f64::from(u8::from(teeth == GearTeeth::Straight));
+    let mut slots: Vec<Option<usize>> = vec![None; 58];
+    for (slot, name, cm) in [
+        (18, "da_b", 0.6),
+        (20, "da_d", 3.2),
+        (21, "da_da", 3.4),
+        (22, "da_df", 2.95),
+    ] {
+        let n = w.number(cm, mm);
+        slots[slot] = Some(w.parameter(name, length, n, cm));
+    }
+    for (slot, name, value) in [
+        (19, "da_beta", 0.0),
+        (24, "da_lefttooth", 1.0 - straight),
+        (25, "da_righttooth", 0.0),
+        (26, "da_straighttooth", straight),
+        (27, "da_z", 32.0),
+    ] {
+        let n = w.number(value, none);
+        slots[slot] = Some(w.parameter(name, none, n, value));
+    }
+    // The blank's cylinder: zeros, a u32 1 and 0, the cosine and sine of
+    // its half angle, a point on its axis, its radii, its axis and a
+    // direction across it.
+    let mut blank = w.header(None);
+    blank.extend_from_slice(&w.prefix());
+    blank.extend_from_slice(&vec![0; if major <= 22 { 12 } else { 16 }]);
+    blank.extend_from_slice(&1u32.to_le_bytes());
+    blank.extend_from_slice(&0u32.to_le_bytes());
+    for v in [
+        1.0f64, 0.0, 0.0, 0.0, 0.0, 1.7, 1.7, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0,
+    ] {
+        blank.extend_from_slice(&v.to_le_bytes());
+    }
+    blank.extend_from_slice(&[0; 40]);
+    slots[14] = Some(w.push(crate::gear::GEOMETRY, blank));
+    let start = w.work_plane([0.0; 3], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    slots[15] = Some(start);
+    slots[17] = Some(start);
+    let (gear, node) = w.feature(&slots);
+    w.label(
+        gear,
+        "Stirnrad",
+        &[],
+        crate::dc::type_id(crate::gear::SPUR_GEAR),
+    );
+    w.top.push(gear);
+    w.states(&[(node, 4, 5)]);
+    w.finish()
+}

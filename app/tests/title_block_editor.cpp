@@ -220,6 +220,19 @@ int titleBlockEditorTests() {
     CHECK(blank->setShowTitleBlock(true) && blank->showTitleBlock() && blank->changed());
     CHECK(blank->setShowFrame(true) && blank->showFrame());
   }
+  // Zones (mitcad#6959): off unless the template says so, none without the
+  // frame, and back as chosen with it.
+  CHECK(plain && !plain->zones() && !plain->setZones(false) && !plain->changed());
+  if (plain) {
+    CHECK(plain->setZones(true) && plain->zones() && plain->changed());
+    CHECK(plain->setShowFrame(false) && !plain->zones() && !plain->setZones(false));
+    CHECK(plain->setShowFrame(true) && plain->zones());
+  }
+  QJsonObject zonedSheet = sheet();
+  zonedSheet.insert(QStringLiteral("template"),
+                    QJsonObject{{QStringLiteral("id"), QStringLiteral("iso")}, {QStringLiteral("zones"), true}});
+  const std::optional<TitleBlockEditor> zoned = TitleBlockEditor::fromSheet(zonedSheet);
+  CHECK(zoned.has_value() && zoned->zones() && !zoned->changed());
 
   // Esc with the button still held during a move (mitcad#4402): the item
   // goes back where the move started, the move ends and the release that
@@ -417,12 +430,12 @@ int titleBlockEditorTests() {
     e.select(TitleBlockEditor::Kind::Field, 0);
     CHECK(e.setFieldAlign(FieldAlign::Center) && !e.setFieldAlign(FieldAlign::Center));
     CHECK(e.setFieldLabelHeight(1.8) && !e.setFieldLabelHeight(1.8));
-    QJsonObject field = e.toJson().value(QStringLiteral("fields")).toArray().at(0).toObject();
-    CHECK(field.value(QStringLiteral("align")).toString() == QStringLiteral("center"));
-    CHECK(field.value(QStringLiteral("label_height")).toDouble() == 1.8);
+    QJsonObject firstField = e.toJson().value(QStringLiteral("fields")).toArray().at(0).toObject();
+    CHECK(firstField.value(QStringLiteral("align")).toString() == QStringLiteral("center"));
+    CHECK(firstField.value(QStringLiteral("label_height")).toDouble() == 1.8);
     CHECK(e.setFieldAlign(FieldAlign::Left) && e.setFieldLabelHeight(0.0));
-    field = e.toJson().value(QStringLiteral("fields")).toArray().at(0).toObject();
-    CHECK(!field.contains(QStringLiteral("align")) && !field.contains(QStringLiteral("label_height")));
+    firstField = e.toJson().value(QStringLiteral("fields")).toArray().at(0).toObject();
+    CHECK(!firstField.contains(QStringLiteral("align")) && !firstField.contains(QStringLiteral("label_height")));
     CHECK(fieldAlignOf(QStringLiteral("right")) == FieldAlign::Right && fieldAlignOf(QString()) == FieldAlign::Left);
 
     // The template's own properties: read, added, renamed (the fields'
@@ -473,9 +486,10 @@ int titleBlockEditorTests() {
       CHECK(e.lines().size() == 2 && e.lineStyles().size() == 2);
       CHECK(e.lineStyles().at(0).plain());
       CHECK(e.lines().at(1) == QLineF(0.0, 9.0, 90.0, 9.0));
-      const BlockLineStyle& own = e.lineStyles().at(1);
-      CHECK(own.width == QStringLiteral("thick") && own.pattern == QStringLiteral("dashed") && own.patternScale == 2.0);
-      CHECK(blockLinePen(own) == QStringLiteral("dashed_thick"));
+      const BlockLineStyle& dashedStyle = e.lineStyles().at(1);
+      CHECK(dashedStyle.width == QStringLiteral("thick") && dashedStyle.pattern == QStringLiteral("dashed") &&
+            dashedStyle.patternScale == 2.0);
+      CHECK(blockLinePen(dashedStyle) == QStringLiteral("dashed_thick"));
       // Given back as read: the bare line four numbers, the other its
       // object.
       QJsonArray back = e.toJson().value(QStringLiteral("lines")).toArray();

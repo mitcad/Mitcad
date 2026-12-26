@@ -5,11 +5,14 @@
 //! levels solved as the direct solver solves it, with the rigid-body
 //! motions as the near-null space.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use mitcad_fea::solver::{Prepared, prepare};
 use mitcad_fea::sparse::CsrMatrix;
 use mitcad_fea::{
-    BodySetup, Control, Load, LoadKind, Material, Method, Selection, SolverChoice, SolverSettings,
-    StaticProblem, Support, SupportKind, Target, solve_static,
+    BodySetup, ComputeChoice, Control, FeaError, Load, LoadKind, Material, Method, Selection,
+    SolverChoice, SolverSettings, StaticProblem, Support, SupportKind, SystemEstimate, Target,
+    solve_static,
 };
 
 use crate::blocks::{block, nodes_at_x};
@@ -84,6 +87,33 @@ fn multigrid_solves_a_poisson_system_over_several_levels() {
         .sum::<f64>()
         .sqrt();
     assert!(residual <= 1e-9 * (n as f64).sqrt(), "residual {residual}");
+}
+
+/// Large enough that its iterations run in a pool of threads (mitcad#7015):
+/// Cancel reaches them there, and the same system then solves.
+#[test]
+fn a_large_solve_stops_at_cancel_and_solves_after_it() {
+    let a = poisson(40);
+    let settings = SolverSettings {
+        choice: SolverChoice::Iterative,
+        compute: ComputeChoice::Cpu,
+        ..SolverSettings::default()
+    };
+    let name = |number: usize| (number, 0);
+    let prepared = prepare(a.clone(), &settings, &Control::none(), &name).expect("prepared");
+    let b = vec![1.0; a.n];
+    let cancel = AtomicBool::new(true);
+    let stopped = prepared.solve(&b, &Control::none().with_cancel(&cancel));
+    assert!(matches!(stopped, Err(FeaError::Cancelled)));
+    cancel.store(false, Ordering::Relaxed);
+    let (x, iterations) = prepared
+        .solve(&b, &Control::none().with_cancel(&cancel))
+        .expect("solves");
+    assert!((1..60).contains(&iterations), "{iterations} iterations");
+    let mut ax = vec![0.0; a.n];
+    a.mul(&x, &mut ax);
+    let largest = ax.iter().map(|v| (v - 1.0).abs()).fold(0.0, f64::max);
+    assert!(largest < 1e-6, "off by {largest}");
 }
 
 fn cantilever(cells: [usize; 3]) -> StaticProblem {
@@ -179,4 +209,67 @@ fn multigrid_iterations_hardly_grow_with_the_mesh() {
         fine <= 2 * coarse + 20,
         "{coarse} iterations, then {fine} on the finer mesh"
     );
+}
+
+/// A thin plate bent at one edge, the study the parallel sweeps are for
+/// (mitcad#6544): large enough that the matrix' products run on several
+/// threads, solved in as many iterations and to the same bits each time, as
+/// the direct solver solves it, and in the memory the estimate gives.
+#[test]
+fn a_bent_plate_is_solved_the_same_every_time_and_as_the_direct_solver() {
+    let mut setup = cantilever([24, 24, 1]);
+    setup.mesh = block([0.0; 3], [100.0, 100.0, 3.0], [24, 24, 1]);
+    let solve = |choice| {
+        let settings = SolverSettings {
+            choice,
+            tolerance: 1e-10,
+            ..SolverSettings::default()
+        };
+        solve_static(&setup, &settings, &Control::none()).expect("solves")
+    };
+    let first = solve(SolverChoice::Iterative);
+    let again = solve(SolverChoice::Iterative);
+    assert_eq!(first.method, Method::Iterative);
+    assert!(first.dofs > 20_000, "{} equations", first.dofs);
+    assert_eq!(first.cases[0].iterations, again.cases[0].iterations);
+    assert!(first.cases[0].displacement == again.cases[0].displacement);
+    // What the solver held is what a model is refused by: an entry for every
+    // two unknowns whose nodes share an element.
+    let held = nodes_at_x(&setup.mesh, 0.0);
+    let mut pairs = std::collections::HashSet::new();
+    for element in &setup.mesh.elements {
+        let mut free = element.nodes.to_vec();
+        free.retain(|node| !held.contains(node));
+        for &a in &free {
+            pairs.extend(free.iter().map(|&b| (a, b)));
+        }
+    }
+    let estimate = SystemEstimate {
+        nodes: setup.mesh.nodes.len() as f64,
+        unknowns: first.dofs as f64,
+        entries: 9.0 * pairs.len() as f64,
+    };
+    let share = first.memory as f64 / estimate.iterative();
+    assert!(
+        (0.75..1.1).contains(&share),
+        "{} bytes held, {} estimated",
+        first.memory,
+        estimate.iterative()
+    );
+    let iterations = first.cases[0].iterations;
+    assert!((1..300).contains(&iterations), "{iterations} iterations");
+    let direct = solve(SolverChoice::Direct);
+    let (_, largest) = direct.cases[0].max_displacement();
+    for (u, v) in direct.cases[0]
+        .displacement
+        .iter()
+        .zip(&first.cases[0].displacement)
+    {
+        for k in 0..3 {
+            assert!(
+                (u[k] - v[k]).abs() <= 1e-5 * largest,
+                "direct {u:?} against iterative {v:?}"
+            );
+        }
+    }
 }

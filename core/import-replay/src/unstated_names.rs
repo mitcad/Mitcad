@@ -40,7 +40,7 @@ pub(crate) struct FileFace {
 }
 
 impl FileFace {
-    fn of(name: &EntityName) -> Option<Self> {
+    pub(crate) fn of(name: &EntityName) -> Option<Self> {
         (!name.ops.is_empty()).then(|| FileFace {
             tag: name.tag.clone(),
             ops: name.ops.clone(),

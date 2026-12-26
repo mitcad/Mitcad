@@ -25,6 +25,7 @@
 
 #include "Dialogs.hpp"
 #include "PanelTree.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -237,7 +238,7 @@ private:
     QJsonObject result;
     if (!m_model.run(command, &result)) { return; }
     qDebug().noquote() << QStringLiteral("Transferred %1 into %2 (%3)")
-                             .arg(m_transferNames.join(QStringLiteral(", ")),
+                             .arg(logname::component(m_transferNames).join(QStringLiteral(", ")),
                                   result.value(QStringLiteral("component_name")).toString(),
                                   result.value(QStringLiteral("name")).toString());
     activateDestination(result.value(QStringLiteral("component")).toString(),

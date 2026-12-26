@@ -102,19 +102,32 @@ Ui-ExpectNew 'Selected: nothing' 'the selection cleared'
 Write-Host '--- Tangent at each end of the spline'
 # The spline is the natural cubic through its points: x = -30 + 40 t,
 # y = -30 - 40 t^3 + 30 t on its first half, mirrored on the second; at
-# t = 0.2 and 0.8 it is at (-22, -24.32) and (2, -24.32).
+# t = 0.25 and 0.75 it is at (-20, -23.125) and (0, -23.125). Tangent takes
+# the tips of the spline's handles too (mitcad#6707), those of its start and
+# its middle point at (-23.33, -25) and (-16.67, -20) and mirrored: these
+# places lie between them, 3.8 mm and more from each. The Linux test clicks
+# at t = 0.2, 1.5 mm from a tip, which in the small view of session 0's
+# desktop is on the tip's grip and takes the handle.
 Ui-Mark
 Ui-Step 'tangent (F8)'                   { Ui-Key 'F8' }
-Ui-Step 'pick the spline near its start' { Ui-SketchClick -22 -24.32 }
+Ui-Step 'pick the spline near its start' { Ui-SketchClick -20 -23.125 }
+Ui-ExpectNew 'Sketch overlay picks: c1 in ' 'the click on the curve takes the curve, not a handle'
 Ui-Step 'pick the first line'            { Ui-SketchClick -50 -45 }
 Ui-ExpectNew 'Added constraint tangent k' 'a tangent added'
 Ui-ExpectNew 'Tangent would apply at p2' 'while picking, the glyph is at the end it will use'
 Ui-ExpectNew ' on c1, c5 at p2' "at the spline's start, where it was picked"
 Ui-Mark
-Ui-Step 'pick the spline near its end'   { Ui-SketchClick 2 -24.32 }
+Ui-Step 'pick the spline near its end'   { Ui-SketchClick 0 -23.125 }
+Ui-ExpectNew 'Sketch overlay picks: c1 in ' 'the curve again, near its other end'
 Ui-Step 'pick the second line'           { Ui-SketchClick 30 -45 }
 Ui-ExpectNew 'Tangent would apply at p4' 'while picking, the glyph is at the other end'
 Ui-ExpectNew ' on c1, c7 at p4' "at the spline's end: tangent at both ends"
+# The start's handle tip, beside the curve (mitcad#6707): the clicks above
+# took the curve, one on the grip itself takes the handle.
+Ui-Mark
+Ui-Step 'pick the handle on its grip'    { Ui-SketchClick -23.33 -25 }
+Ui-ExpectNew 'Sketch overlay picks: c1:p2:after in ' 'a click on the grip takes the handle, not the curve'
+Ui-Step 'drop the pick (Esc)'            { Ui-Key 'Escape' }
 Ui-Step 'end the tool (Esc)'             { Ui-Key 'Escape' }
 if (@(Ui-LogLines | Where-Object { $_.Contains('Constraint tangent refused') }).Count -gt 0) {
   Ui-Fail 'a tangent was refused'

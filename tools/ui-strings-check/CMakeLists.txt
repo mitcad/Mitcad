@@ -5,7 +5,8 @@
 # texts through tr(), in the app's texts, the user guide and the README; and
 # the quoting of values in the core's Rust messages. The commands'
 # developer document (app/COMMANDS.md with its continuations COMMANDS-2.md
-# and COMMANDS-3.md) is read for the British spellings only (mitcad#1478).
+# and COMMANDS-3.md, and the folder app/command-notes with a file per newer
+# section, mitcad#6632) is read for the British spellings only (mitcad#1478).
 add_executable(mitcad-check-ui-strings check-ui-strings.cpp)
 mitcad_utf8_code_page(mitcad-check-ui-strings)
 target_link_libraries(mitcad-check-ui-strings PRIVATE mitcad_warnings)
@@ -19,10 +20,15 @@ target_compile_options(mitcad-check-ui-strings PRIVATE
 # changes.
 file(GLOB mitcad_ui_strings_guide CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/user-guide/*.md")
 list(SORT mitcad_ui_strings_guide)
+# The folder of the developer notes is read whole; its files are named as
+# what the test reads, for the same fingerprint.
+file(GLOB_RECURSE mitcad_ui_strings_notes CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/app/command-notes/*.md")
+list(SORT mitcad_ui_strings_notes)
 add_test(NAME repo.ui-strings
          COMMAND mitcad-check-ui-strings "${PROJECT_SOURCE_DIR}/app" "${PROJECT_SOURCE_DIR}/core"
                  "${PROJECT_SOURCE_DIR}/docs/user-guide.md" ${mitcad_ui_strings_guide} "${PROJECT_SOURCE_DIR}/README.md"
                  --spelling "${PROJECT_SOURCE_DIR}/app/COMMANDS.md" "${PROJECT_SOURCE_DIR}/app/COMMANDS-2.md"
-                 "${PROJECT_SOURCE_DIR}/app/COMMANDS-3.md")
+                 "${PROJECT_SOURCE_DIR}/app/COMMANDS-3.md" "${PROJECT_SOURCE_DIR}/app/command-notes")
+set_tests_properties(repo.ui-strings PROPERTIES REQUIRED_FILES "${mitcad_ui_strings_notes}")
 # The scan finds the texts planted in it, and only those.
 add_test(NAME repo.ui-strings-self-test COMMAND mitcad-check-ui-strings --self-test)

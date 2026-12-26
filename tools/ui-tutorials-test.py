@@ -79,7 +79,9 @@ tutorial's page open, started from the Start page's card at launch, its
 first step started (in the Docked layout the Start page shown again over
 it). CEF ends at the shutdown before the window and its tutorial pane go;
 the run must end with exit code 0 and no fatal check of the browser
-component. Every run of every mode fails on such a line in its log.
+component. Every run of every mode fails on such a line in its log, and
+on a helper process of the web browser that ended on a signal
+(tools/ui_web_helpers.py, mitcad#6810).
 
 With hold (mitcad#2368, a test of its own): a tutorial of the test's own
 whose step with "hold" is done as the rectangle tool is picked in a sketch;
@@ -175,7 +177,7 @@ compatibility layers, the program, its working folder, elevation) are
 printed, a failed run's too. Every run, and the installer just for the
 current user, is started without administrator rights (Safer's normal user
 level at medium integrity), as a person's start is by either route, also
-where the tests' session is elevated; each run's line must say elevated no.
+where the tests' session is elevated; each started process must have it.
 In each scope one more run, started as the installer's last page starts it,
 has no web browser component yet: it is downloaded when the tutorial is
 started (this build's component, signed with a key of the test's own, from a
@@ -217,6 +219,9 @@ import zipfile
 # No lock of Chromium's left in a run's browsing profile
 # (tools/ui_web_profile.py, mitcad#2876).
 import ui_web_profile
+# No helper process of the web browser ended on a signal
+# (tools/ui_web_helpers.py, mitcad#6810).
+import ui_web_helpers
 
 # The example tutorials repository (docs/tutorials.md).
 EXAMPLE = Path(__file__).resolve().parent.parent / "docs" / "examples" / "tutorials"
@@ -1372,6 +1377,7 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
             environment["GIT_CONFIG_GLOBAL"] = str(configuration)
         log_path = directory / (name + ".log")
         command = [app, "--ui=qt", "--no-native-dialogs", "--no-recovery", "--no-mcp", *arguments]
+        started = time.time()
         with log_path.open("wb") as log:
             try:
                 if unelevated:
@@ -1395,6 +1401,7 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
         fatal = [line for line in lines if ":FATAL:" in line or "Check failed:" in line]
         if fatal:
             raise RuntimeError("the application logged a fatal check: %s (%s)" % (fatal[0], log_path))
+        ui_web_helpers.check(text, started, log_path, cwd)
         # The browser's sandbox named as it starts (mitcad#2679).
         if re.search(r"Component browser: CEF \S+ started from ", text):
             state = sandbox_state(text)
@@ -3533,6 +3540,41 @@ def unelevated_token():
     return token
 
 
+def integrity_of(process):
+    """The integrity level of a started process (its handle), as the last
+    part of its label: 8192 medium, as a person's program has, 12288 high,
+    an administrator's."""
+    import ctypes  # Windows only
+    from ctypes import wintypes
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi.OpenProcessToken.restype = wintypes.BOOL
+    advapi.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                           ctypes.POINTER(wintypes.DWORD)]
+    advapi.GetTokenInformation.restype = wintypes.BOOL
+    advapi.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+    advapi.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+    advapi.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    advapi.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    token = wintypes.HANDLE()
+    # TOKEN_QUERY
+    if not advapi.OpenProcessToken(process, 8, ctypes.byref(token)):
+        raise OSError(ctypes.get_last_error(), "the started process's token could not be opened")
+    try:
+        # TokenIntegrityLevel (25): a SID_AND_ATTRIBUTES, then its SID.
+        label = ctypes.create_string_buffer(256)
+        size = wintypes.DWORD()
+        if not advapi.GetTokenInformation(token, 25, label, len(label), ctypes.byref(size)):
+            raise OSError(ctypes.get_last_error(), "the started process's integrity level could not be read")
+        sid = ctypes.cast(label, ctypes.POINTER(ctypes.c_void_p))[0]
+        last = advapi.GetSidSubAuthorityCount(sid)[0] - 1
+        return advapi.GetSidSubAuthority(sid, last)[0]
+    finally:
+        kernel.CloseHandle(token)
+
+
 def run_unelevated(command, environment, cwd, log, timeout):
     """`command` (a list) with the variables of `environment` in the
     working folder `cwd` (this process's when None), as this process's user
@@ -3601,6 +3643,11 @@ def run_unelevated(command, environment, cwd, log, timeout):
         kernel.CloseHandle(token)
     try:
         kernel.CloseHandle(information.thread)
+        integrity = integrity_of(information.process)
+        if integrity > 8192:
+            kernel.TerminateProcess(information.process, 1)
+            raise RuntimeError("%s was started with administrator rights (integrity level %d)"
+                               % (command[0], integrity))
         # WAIT_TIMEOUT
         if kernel.WaitForSingleObject(information.process, int(timeout * 1000)) == 0x102:
             kernel.TerminateProcess(information.process, 1)
@@ -3715,10 +3762,9 @@ def installed_run_record(text, log_path, program, folder, components=None):
         raise RuntimeError("the run's program is %s, not the installed %s: %s" % (run.group(2), program, log_path))
     if os.path.normcase(os.path.abspath(run.group(3).strip())) != os.path.normcase(os.path.abspath(folder)):
         raise RuntimeError("the run's working folder is %s, not %s: %s" % (run.group(3), folder, log_path))
-    # As a person's start by either route (mitcad#3504, second round).
-    if run.group(4) != "no":
-        raise RuntimeError("the run was not started without administrator rights (elevated %s): %s"
-                           % (run.group(4), log_path))
+    # (Its "elevated" says how the session's token was made, and stays "yes"
+    # for a token whose rights were taken away: run_unelevated checks the
+    # started process's integrity level instead, mitcad#3504.)
     opened = len(re.findall(r"Tutorial: opened ", text))
     if opened < 2:
         raise RuntimeError("the tutorial opened %d time(s), not twice (Start, then Start Again): %s"

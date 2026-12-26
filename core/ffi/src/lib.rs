@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: MIT
-//! C++ bridges: the document for the Qt application and `mitcad-cli`, and
-//! the model's [`mitcad_model::Kernel`] implemented with the OCCT geometry
-//! library (`kernel`).
+//! C++ bridges: the document for the Qt application and `mitcad-cli`.
+//!
+//! What it stands on is in crates of their own (mitcad#6633,
+//! `docs/architecture.md`, "The bridges' crates"): the model's
+//! [`mitcad_model::Kernel`] on the OCCT geometry library
+//! (`mitcad-ffi-kernel`), the api's queries and commands compiled for it
+//! (`mitcad-ffi-queries`, `mitcad-ffi-commands`) and the imports
+//! (`mitcad-ffi-imports`). This crate calls their plain functions, not the
+//! api's traits.
 //!
 //! The application talks to the document with JSON commands and queries
 //! (`core/model-api/src/reference/README.md`) and gets geometry as shared `Shape`
 //! handles, so a new command needs no change here.
 
-pub mod kernel;
+pub use mitcad_ffi_kernel::{kernel, memory};
+use mitcad_model_commands::prelude::*;
 
-mod brep_import;
-mod exchange;
-// .f3d import with the timeline (T1).
-mod f3d_import;
-// The documents an .f3d design refers to, from local files (mitcad#196).
-mod f3d_references;
+use mitcad_ffi_commands::Model;
+use mitcad_ffi_imports::{
+    abandoned_imports, dwg_report_passes, dwg_report_text, dwg_write_test_file, ifc_test_building,
+    import_3dm_report_passes, import_3dm_report_text, import_3dm_write_test_file,
+    par_report_passes, par_report_text, par_write_test_files, rvt_write_building_test,
+    rvt_write_test_file, serp_write_test_file, sldprt_report_passes, sldprt_report_text,
+    sldprt_write_test_files, solidcraft_file_check, xt_report_passes, xt_report_text,
+    xt_write_test_files,
+};
+
 // Background computation (P7).
 mod jobs;
 // The result store (P7d).
@@ -25,45 +36,18 @@ mod vcs;
 mod diff;
 // Remote repositories (P12 remote).
 mod remote;
-// FreeCAD .FCStd import.
-mod fcstd_import;
 // Automatic updates (mitcad#9).
 mod update;
-// The .ipt import (mitcad#60).
-mod ipt_history;
-mod ipt_import;
-// The .iam import (mitcad#60, stage 4).
-mod iam_import;
 // Component libraries (mitcad#64, mitcad#63).
 mod libraries;
 // A Rust panic's message for the application's crash reports (mitcad#62).
 mod panic_note;
-// The process's memory against its limits, for the import (mitcad#80).
-pub mod memory;
 // Local and Cloud projects (mitcad#89).
 mod projects;
 // Live updates (mitcad#89).
 mod live;
 // Local headless MCP tools (mitcad#124).
 mod mcp;
-// The IFC import (mitcad#273).
-mod ifc_import;
-use ifc_import::ifc_test_building;
-// The .rvt and .rfa import, phase 1 (mitcad#274).
-mod rvt_import;
-use rvt_import::{rvt_write_building_test, rvt_write_test_file};
-// The .solidcraft import (mitcad#450).
-mod solidcraft_import;
-use solidcraft_import::solidcraft_file_check;
-// The .dwg import (mitcad#453).
-mod dwg_import;
-use dwg_import::{dwg_report_passes, dwg_report_text, dwg_write_test_file};
-// The .3dm import (mitcad#1715).
-mod import_3dm;
-use import_3dm::{import_3dm_report_passes, import_3dm_report_text, import_3dm_write_test_file};
-// The .serp import's test file (mitcad#1870).
-mod serp_test;
-use serp_test::serp_write_test_file;
 // The AI chat panel's logic (mitcad#947).
 mod chat;
 use chat::{ChatStream, agent_chat, new_chat_stream};
@@ -74,7 +58,6 @@ use cxx::SharedPtr;
 use mitcad_model::monitor::memory_guard::GuardedWork;
 use mitcad_model::{BodyUid, FeatureUid, RegionKey};
 use mitcad_model_api::ApiError;
-use mitcad_model_api::{AnalysisApi, DocumentApi, ReportApi, ScriptApi};
 
 use jobs::{JobControl, new_job_control};
 use kernel::{OcctKernel, Shape};
@@ -97,8 +80,6 @@ use libraries::{
     configure_libraries, default_libraries_directory, describe_library, describe_parts,
     library_command,
 };
-// Import threads the hang watchdog gave up (mitcad#82).
-use f3d_import::abandoned_imports;
 // Local and Cloud projects (mitcad#89).
 use projects::{projects_command, projects_command_text};
 // Live updates (mitcad#89).
@@ -149,14 +130,6 @@ use tutorial_bridge::tutorial_query;
 // The view's display normals of mesh bodies (mitcad#2795; a bridge of its
 // own, mitcad_bridge/mesh_shading.h).
 mod mesh_shading;
-// The .sldprt and .sldasm import (mitcad#2929): bodies and assembly
-// structure.
-mod sldprt_import;
-use sldprt_import::{sldprt_report_passes, sldprt_report_text, sldprt_write_test_files};
-// A .sldprt part's feature history replayed (mitcad#2930).
-mod sldprt_history;
-// A .sldasm assembly's mates as joints (mitcad#2930) are
-// `mitcad_import_sldprt::mates`, where their tests run (mitcad#4444).
 // The conversation saved with a design (mitcad#3289).
 mod conversation;
 // Export Drawing Pack: a project's deliverables in one run (mitcad#3493).
@@ -165,15 +138,12 @@ use pack::pack_file_names;
 // The command line tool's saves draw a design's missing preview
 // (mitcad#5009).
 mod drawn_preview;
-// The assembly imports' walk on a thread with a stack of its own
-// (mitcad#4325).
-mod assembly_stack;
-// The XT import (.x_t, .x_b; mitcad#5979): bodies and assembly structure.
-mod xt_import;
-use xt_import::{xt_report_passes, xt_report_text, xt_write_test_files};
 // The state a recovery copy is written from (mitcad#5863).
 mod recovery_state;
 use recovery_state::RecoveryState;
+// The free memory given back after a large selection (mitcad#6488).
+mod selection_memory;
+use selection_memory::give_back_selection_memory;
 
 #[cxx::bridge(namespace = "mitcad")]
 mod ffi {
@@ -351,13 +321,22 @@ mod ffi {
         /// `sketch_length_trim`, `sketch_angle_decimals`,
         /// `sketch_angle_trim`; empty: as before) and, when `ground_first`
         /// (mitcad#6033, Preferences › Design › Ground first component),
-        /// its Component1:1 grounded: no undo step, not modified.
+        /// its Component1:1 grounded: no undo step, not modified. With
+        /// `material` (mitcad#6570, Preferences › Design › Default
+        /// material: `mitcad/<id>` or `user/<id>`; empty or
+        /// `mitcad/steel`: none) that material is its root's default, a
+        /// library's one copied in; an error when it is not found.
         fn new_design_document_with(
             unit: &str,
             preset: &str,
             sketch_display: &str,
             ground_first: bool,
+            material: &str,
         ) -> Result<Box<Document>>;
+        /// Why new designs cannot start with the material `key` names
+        /// (mitcad#6570; for the log), as it was deleted from My library;
+        /// empty when they can.
+        fn new_design_material_problem(key: &str) -> String;
         /// The preset of the design in the file at `path` (mitcad#3547:
         /// the design lists' icons), read from its saved policies and
         /// structure without loading it: `hybrid`, `assembly`, `part`, or
@@ -533,7 +512,8 @@ mod ffi {
         /// the check and the meshing on the document's thread, refused in
         /// words; `run` solves on any thread and answers as the command,
         /// `cancel` stops it soon after, `progress` gives
-        /// `{"stage", "fraction"}` while it runs.
+        /// `{"stage", "fraction"}` while it runs, with `meshing` in the
+        /// stage `mesh` (mitcad#6747).
         fn prepare_simulation_solve(self: &Document, request: &str)
         -> Result<Box<SimulationSolve>>;
         type SimulationSolve;
@@ -544,6 +524,10 @@ mod ffi {
         /// `{"iteration", "points", "triangles", "volume", "dropped"}`, or
         /// `{}` before its first iteration.
         fn topology_shape(self: &SimulationSolve) -> String;
+        /// A nonlinear solve's increments that have ended, without the
+        /// first `from` (mitcad#6789): `[{"step", "from", "to",
+        /// "iterations", "converged", "reason", "halved"}]`.
+        fn nonlinear_increments(self: &SimulationSolve, from: usize) -> String;
         // Base features from shapes and .f3d bodies (exchange.rs; files
         // are imported and exported with JSON commands).
 
@@ -656,6 +640,19 @@ mod ffi {
         fn xt_report_text(json: &str) -> String;
         /// Whether an `import_xt` report given as JSON passes its checks.
         fn xt_report_passes(json: &str) -> bool;
+        /// Imports a .par or .psm component's bodies or an .asm assembly's
+        /// components with their files' bodies (options in
+        /// reference/import-export.md, `import_par`, mitcad#6766); returns
+        /// the import report as JSON, or text with `{"text": true}`.
+        fn import_par(self: &mut Document, path: &str, json: &str) -> Result<String>;
+        /// Writes the .par/.psm/.asm import's test files into a folder
+        /// (`Block.par`, `Folded.psm`, `Changed.par`, `Top.asm` and others,
+        /// core/ffi-imports/src/par_import.rs; tests).
+        fn par_write_test_files(dir: &str) -> Result<()>;
+        /// The text form of an `import_par` report given as JSON.
+        fn par_report_text(json: &str) -> String;
+        /// Whether an `import_par` report given as JSON passes its checks.
+        fn par_report_passes(json: &str) -> bool;
     }
 
     // Background computation (P7, jobs.rs): the application computes a
@@ -693,6 +690,9 @@ mod ffi {
         fn progress(self: &JobControl) -> JobProgress;
         /// For tests: every evaluation of the job takes `ms` longer.
         fn set_test_delay(self: &JobControl, ms: u32);
+        /// For tests: cancelled once `evaluations` evaluations of the job
+        /// were kept, as between two features.
+        fn set_test_cancel_after(self: &JobControl, evaluations: usize);
         /// The job's question to the user waiting for an answer (one
         /// line), empty when none waits: the .f3d import asks what to do
         /// with the bodies it imported (mitcad#283).
@@ -703,6 +703,14 @@ mod ffi {
         /// is cancelled) until detach_job.
         fn attach_job(self: &mut Document, control: &JobControl);
         fn detach_job(self: &mut Document);
+        /// The end of a command's job (mitcad#6624): the Flat Pattern of
+        /// each sheet at the marker that has one worked out and kept, so
+        /// that the `sheet_bodies` query unfolds nothing; how many were
+        /// not kept yet. A cancelled job keeps none.
+        fn keep_flat_patterns(self: &Document) -> usize;
+        /// How many times a sheet was unfolded for its Flat Pattern so
+        /// far; a kept one given again is not counted.
+        fn flat_unfolds(self: &Document) -> u64;
     }
 
     // The result store (P7d, result_store.rs): results of costly
@@ -903,6 +911,9 @@ mod ffi {
         fn designs_to_bring(self: &Document, previous: &str, path: &str) -> Result<Vec<String>>;
         /// The same of the design file `source`.
         fn designs_to_bring_from(source: &str, path: &str) -> Result<Vec<String>>;
+        /// The designs of its project that use the design file `path`
+        /// (mitcad#6695): linked as a component, or shown in a drawing.
+        fn designs_linking(path: &str) -> Result<Vec<String>>;
         /// What opening the file changed or could not find (missing B-rep
         /// data, renamed parameters).
         fn load_warnings(self: &Document) -> Vec<String>;
@@ -1645,8 +1656,10 @@ mod ffi {
         /// Meshes on any thread and answers as the command.
         fn run(self: &SimulationMeshing) -> Result<String>;
         fn cancel(self: &SimulationMeshing);
-        /// How much of the meshing is done, 0 to 1.
-        fn progress(self: &SimulationMeshing) -> f64;
+        /// JSON (mitcad#6747): bodies, done, the body under way with the
+        /// mesher's step and its round, least_elements; null when the
+        /// study's mesh is taken as it is.
+        fn progress(self: &SimulationMeshing) -> String;
         /// A `simulation_mesh_estimate` query prepared with copies of the
         /// bodies (its fields); refused in words.
         fn prepare_simulation_mesh_estimate(
@@ -1663,7 +1676,50 @@ mod ffi {
         /// has stopped since.
         fn take_gpu_fault() -> String;
     }
+
+    // Look At on a plane or a planar face (mitcad#6565, look_at.rs).
+
+    /// How the view shows a plane it looks straight at, unit vectors in the
+    /// design's coordinates.
+    struct UprightView {
+        /// The plane's normal towards the eye.
+        normal: [f64; 3],
+        /// The screen's up.
+        up: [f64; 3],
+    }
+
+    extern "Rust" {
+        /// The view a new upright sketch opens in on the plane with the
+        /// unit normal x, y, z in the design: the design's +Z up, +Y up on
+        /// a horizontal plane, from the normal's side. `plane`: an origin
+        /// plane's id (`xz` is seen from the design's front); any other
+        /// plane's or none changes nothing.
+        fn upright_view(plane: &str, x: f64, y: f64, z: f64) -> UprightView;
+    }
+
+    // The free memory given back after a large selection (mitcad#6488,
+    // selection_memory.rs).
+
+    /// The process's resident memory in MiB before and after the free
+    /// memory was given back; `given` false when there was no need.
+    struct SelectionMemory {
+        given: bool,
+        before_mib: u64,
+        after_mib: u64,
+    }
+
+    extern "Rust" {
+        /// Gives the memory the C library's allocator holds free back to
+        /// the system when the process has grown by 64 MiB or more since
+        /// the last time (and the first time); Linux with glibc only,
+        /// nothing elsewhere.
+        fn give_back_selection_memory() -> SelectionMemory;
+    }
 }
+
+// Look At's view of a plane (mitcad#6565).
+mod look_at;
+use look_at::upright_view;
 
 // AI assistant content (mitcad#5776): the store and checks for the
 // application.
@@ -1711,11 +1767,20 @@ use write_guard::guard_design_writes;
 /// their inputs, which earlier results share, and OCCT keeps a face's
 /// triangulation in the face (ThreadSanitizer finds the flag writes). The
 /// caches of `geometry::Shape` are locked. This is the reasoning of
-/// `f3d_import::Handover`.
-pub struct Document(mitcad_model::Document<OcctKernel>);
+/// `f3d_import::Handover` (`core/ffi-imports`).
+///
+/// It holds the imports' document, whose methods the imports are, and is
+/// the model's document through it. CXX takes only a type of this crate.
+pub struct Document(mitcad_ffi_imports::Document);
+
+impl Document {
+    fn boxed(model: Model) -> Box<Self> {
+        Box::new(Self(mitcad_ffi_imports::Document(model)))
+    }
+}
 
 fn new_document() -> Box<Document> {
-    Box::new(Document(mitcad_model::Document::new(OcctKernel)))
+    Document::boxed(mitcad_model::Document::new(OcctKernel))
 }
 
 fn unsolved_script(json: &str) -> Result<String, ApiError> {
@@ -1726,25 +1791,25 @@ fn unsolved_script(json: &str) -> Result<String, ApiError> {
 /// empty component Component1, active, both with the general defaults
 /// (mitcad#421).
 fn new_design_document() -> Box<Document> {
-    Box::new(Document(mitcad_model::Document::new_design(OcctKernel)))
+    Document::boxed(mitcad_model::Document::new_design(OcctKernel))
 }
 
 /// A new, empty design in the length unit named (the application's default
 /// units for new designs, mitcad#1036).
 fn new_design_document_in(unit: &str) -> Result<Box<Document>, String> {
     let length = mitcad_model::file::parse_length_unit(unit)?;
-    Ok(Box::new(Document(mitcad_model::Document::new_design_in(
+    Ok(Document::boxed(mitcad_model::Document::new_design_in(
         OcctKernel, length,
-    ))))
+    )))
 }
 
 fn new_design_document_from_preset(unit: &str, preset: &str) -> Result<Box<Document>, String> {
     let length = mitcad_model::file::parse_length_unit(unit)?;
     let preset = mitcad_model::policy::DesignPreset::from_id(preset)
         .ok_or_else(|| format!("{preset} is not a design preset"))?;
-    Ok(Box::new(Document(
+    Ok(Document::boxed(
         mitcad_model::Document::new_design_from_preset(OcctKernel, length, preset),
-    )))
+    ))
 }
 
 fn new_design_document_with(
@@ -1752,6 +1817,7 @@ fn new_design_document_with(
     preset: &str,
     sketch_display: &str,
     ground_first: bool,
+    material: &str,
 ) -> Result<Box<Document>, String> {
     let length = mitcad_model::file::parse_length_unit(unit)?;
     // A built-in preset or the user's own one (mitcad#4973).
@@ -1764,7 +1830,20 @@ fn new_design_document_with(
             .ok_or_else(|| format!("{preset} is not a design preset"))?
     };
     let display = mitcad_model::SketchDisplay::from_json_text(sketch_display)?;
-    Ok(Box::new(Document(match start {
+    // Its root's default material (mitcad#6570).
+    if let Some(material) = mitcad_model::StartMaterial::find(material)? {
+        return Ok(Document::boxed(
+            mitcad_model::Document::new_design_with_material(
+                OcctKernel,
+                length,
+                start,
+                &display,
+                ground_first,
+                Some(&material),
+            ),
+        ));
+    }
+    Ok(Document::boxed(match start {
         // Its first component grounded (mitcad#6033).
         start if ground_first => {
             mitcad_model::Document::new_design_start(OcctKernel, length, start, &display, true)
@@ -1773,7 +1852,13 @@ fn new_design_document_with(
             mitcad_model::Document::new_design_with(OcctKernel, length, preset, &display)
         }
         start => mitcad_model::Document::new_design_for(OcctKernel, length, start, &display),
-    })))
+    }))
+}
+
+fn new_design_material_problem(key: &str) -> String {
+    mitcad_model::StartMaterial::find(key)
+        .err()
+        .unwrap_or_default()
 }
 
 fn design_preset_of_file(path: &str) -> Result<String, String> {
@@ -1851,31 +1936,27 @@ fn new_demo_document() -> Box<Document> {
               "profiles": [{{"sketch": "F1", "region": "{region}"}}],
               "extent": {{"type": "distance", "distance": 20}}, "operation": "new_body"}}}}]"#
     );
-    document
-        .0
-        .command(&commands)
-        .expect("the demo commands are valid");
+    mitcad_ffi_commands::command(&mut document.0, &commands).expect("the demo commands are valid");
     document
 }
 
 fn load_document(json: &str) -> Result<Box<Document>, mitcad_model::FileError> {
-    mitcad_model::Document::from_json(json, OcctKernel).map(|doc| Box::new(Document(doc)))
+    mitcad_ffi_commands::from_json(json).map(Document::boxed)
 }
 
 fn load_design(path: &str) -> Result<Box<Document>, mitcad_model::DesignError> {
-    mitcad_model::Document::load_design(std::path::Path::new(path), OcctKernel)
-        .map(|doc| Box::new(Document(doc)))
+    mitcad_ffi_commands::load_design(std::path::Path::new(path)).map(Document::boxed)
 }
 
-fn linked_designs(bring: bool) -> mitcad_model::file::LinkedDesigns {
+fn linked_designs(bring: bool) -> mitcad_model_commands::file::LinkedDesigns {
     if bring {
-        mitcad_model::file::LinkedDesigns::Bring
+        mitcad_model_commands::file::LinkedDesigns::Bring
     } else {
-        mitcad_model::file::LinkedDesigns::Keep
+        mitcad_model_commands::file::LinkedDesigns::Keep
     }
 }
 
-fn copied_files(copied: mitcad_model::file::CopiedDesign) -> ffi::CopiedDesignFiles {
+fn copied_files(copied: mitcad_model_commands::file::CopiedDesign) -> ffi::CopiedDesignFiles {
     ffi::CopiedDesignFiles {
         links_not_followed: copied.links_not_followed,
         brought: path_texts(copied.brought.into_iter().map(|(_, to)| to)),
@@ -1894,10 +1975,9 @@ fn duplicate_design(
     path: &str,
     bring_linked: bool,
 ) -> Result<ffi::CopiedDesignFiles, mitcad_model::DesignError> {
-    mitcad_model::Document::duplicate_file(
+    mitcad_ffi_commands::duplicate_file(
         std::path::Path::new(source),
         std::path::Path::new(path),
-        OcctKernel,
         linked_designs(bring_linked),
     )
     .map(copied_files)
@@ -1909,9 +1989,33 @@ fn designs_to_bring_from(source: &str, path: &str) -> Result<Vec<String>, ApiErr
         .map_err(|e| ApiError(e.to_string()))
 }
 
+fn designs_linking(path: &str) -> Result<Vec<String>, ApiError> {
+    mitcad_model::designs_linking(std::path::Path::new(path))
+        .map(path_texts)
+        .map_err(|e| ApiError(e.to_string()))
+}
+
 fn load_document_at(json: &str, path: &str) -> Result<Box<Document>, mitcad_model::FileError> {
-    mitcad_model::Document::from_json_at(json, std::path::Path::new(path), OcctKernel)
-        .map(|doc| Box::new(Document(doc)))
+    mitcad_ffi_commands::from_json_at(json, std::path::Path::new(path)).map(Document::boxed)
+}
+
+/// What the memory guard takes a command for, for the words of its refusal:
+/// a file's import says so (mitcad#2032), a sketch edit's advises freeing
+/// memory (mitcad#2437). None: not stopped by the guard. Undo and redo take
+/// back states whose results the cache mostly keeps, and they put back what
+/// a refused command array changed (mitcad#689); nor are the file's
+/// bookkeeping after a save and the commands that take work back or free
+/// memory stopped (mitcad#4281: a refused `mark_saved` after Save ended the
+/// application).
+fn guarded_as(command: &serde_json::Value) -> Option<GuardedWork> {
+    match command.get("cmd").and_then(|c| c.as_str()) {
+        Some(c) if mitcad_model::monitor::memory_guard::unguarded(c) => None,
+        Some("import_file") => Some(GuardedWork::Import),
+        Some(c) if c.starts_with("sketch.") || c.starts_with("sketch3d.") => {
+            Some(GuardedWork::Sketch)
+        }
+        _ => Some(GuardedWork::Command),
+    }
 }
 
 /// A refusal as the application reads it (mitcad#1612,
@@ -2001,7 +2105,7 @@ impl Document {
     fn use_project_policy(&mut self, path: &str) -> Result<String, ApiError> {
         let policy = mitcad_model::project_policy::of_file(std::path::Path::new(path));
         self.0.set_project_policy(policy);
-        self.0.query(r#"{"query": "project_policy"}"#)
+        mitcad_ffi_queries::query(&self.0, r#"{"query": "project_policy"}"#)
     }
 
     fn to_json(&self) -> String {
@@ -2120,37 +2224,16 @@ impl Document {
                         | "import_3dm"
                         | "import_sldprt"
                         | "import_xt"
+                        | "import_par"
                         // A missing file of an .iam import located later
                         // (mitcad#2658): imported into its component.
                         | "locate_missing_file"
                 )
             )
         };
-        // Undo and redo take back states whose results the cache mostly
-        // keeps, and they put back what a refused command array changed
-        // (mitcad#689): not stopped by the memory guard (mitcad#1480); nor
-        // the file's bookkeeping after a save and the commands that take
-        // work back or free memory (mitcad#4281: a refused `mark_saved`
-        // after Save ended the application).
-        let unguarded = value
+        let work = value
             .as_ref()
-            .and_then(|v| v.get("cmd"))
-            .and_then(|c| c.as_str())
-            .is_some_and(mitcad_model::monitor::memory_guard::unguarded);
-        // A file's import says so when the memory guard stops it
-        // (mitcad#2032); a sketch edit's error advises freeing memory
-        // (mitcad#2437).
-        let work = match value
-            .as_ref()
-            .and_then(|v| v.get("cmd"))
-            .and_then(|c| c.as_str())
-        {
-            Some("import_file") => GuardedWork::Import,
-            Some(c) if c.starts_with("sketch.") || c.starts_with("sketch3d.") => {
-                GuardedWork::Sketch
-            }
-            _ => GuardedWork::Command,
-        };
+            .map_or(Some(GuardedWork::Command), guarded_as);
         // The user's preference which features hide a sketch when they
         // first use it (mitcad#2393, mitcad#3414), for the commands a person or an
         // agent gives; a file's import replays its design as the file
@@ -2208,18 +2291,26 @@ impl Document {
                     let result = if is_import(&command) {
                         self.import_command(command)
                     } else {
-                        self.0
-                            .command(&command.to_string())
+                        // Under the memory guard as it is alone
+                        // (mitcad#6464).
+                        self.model_command(&command.to_string(), guarded_as(&command))
                             .map(|r| serde_json::from_str(&r).expect("results are JSON"))
                     };
                     results.push(result.map_err(|e| ApiError(format!("commands[{i}]: {e}")))?);
                 }
                 Ok(serde_json::Value::Array(results).to_string())
             }
-            _ if unguarded => self.0.command(json),
-            // Under the memory guard where the process turned it on
-            // (mitcad#1480).
-            _ => self.guarded_command(json, work),
+            _ => self.model_command(json, work),
+        }
+    }
+
+    /// A command of the model's (none of the bridge's imports): for `work`
+    /// under the memory guard where the process turned it on (mitcad#1480),
+    /// for None without it ([`guarded_as`]).
+    fn model_command(&mut self, json: &str, work: Option<GuardedWork>) -> Result<String, ApiError> {
+        match work {
+            Some(work) => self.guarded_command(json, work),
+            None => mitcad_ffi_commands::command(&mut self.0, json),
         }
     }
 
@@ -2229,18 +2320,19 @@ impl Document {
         command: serde_json::Value,
     ) -> Result<serde_json::Value, ApiError> {
         let mut result = match command.get("cmd").and_then(|c| c.as_str()) {
-            Some("import_fcstd") => self.import_fcstd_command(command),
-            Some("import_ipt") => self.import_ipt_command(command),
-            Some("import_iam") => self.import_iam_command(command),
-            Some("import_ifc") => self.import_ifc_command(command),
-            Some("import_rvt") => self.import_rvt_command(command),
-            Some("import_solidcraft") => self.import_solidcraft_command(command),
-            Some("import_dwg") => self.import_dwg_command(command),
-            Some("import_3dm") => self.import_3dm_command(command),
-            Some("import_sldprt") => self.import_sldprt_command(command),
-            Some("import_xt") => self.import_xt_command(command),
-            Some("locate_missing_file") => self.locate_missing_file_command(command),
-            _ => self.import_f3d_command(command),
+            Some("import_fcstd") => self.0.import_fcstd_command(command),
+            Some("import_ipt") => self.0.import_ipt_command(command),
+            Some("import_iam") => self.0.import_iam_command(command),
+            Some("import_ifc") => self.0.import_ifc_command(command),
+            Some("import_rvt") => self.0.import_rvt_command(command),
+            Some("import_solidcraft") => self.0.import_solidcraft_command(command),
+            Some("import_dwg") => self.0.import_dwg_command(command),
+            Some("import_3dm") => self.0.import_3dm_command(command),
+            Some("import_sldprt") => self.0.import_sldprt_command(command),
+            Some("import_xt") => self.0.import_xt_command(command),
+            Some("import_par") => self.0.import_par_command(command),
+            Some("locate_missing_file") => self.0.locate_missing_file_command(command),
+            _ => self.0.import_f3d_command(command),
         }?;
         // Every import's warnings as notices too (mitcad#1040), beside
         // those of its outcomes.
@@ -2252,13 +2344,13 @@ impl Document {
     }
 
     fn query(&self, json: &str) -> Result<String, ApiError> {
-        let answer = self.0.query(json).map_err(placed_refusal)?;
+        let answer = mitcad_ffi_queries::query(&self.0, json).map_err(placed_refusal)?;
         // The caches' diagnostics (P7d) with the process's memory.
         Ok(result_store::with_process_memory(json, answer))
     }
 
     fn preview(&mut self, json: &str) -> Result<String, ApiError> {
-        self.0.preview(json).map_err(placed_refusal)
+        mitcad_ffi_commands::preview(&mut self.0, json).map_err(placed_refusal)
     }
 
     fn clear_preview(&mut self) {
@@ -2266,22 +2358,24 @@ impl Document {
     }
 
     fn run_script(&mut self, json: &str) -> Result<String, ApiError> {
-        let results = self.0.run_script(json)?;
+        let results = mitcad_ffi_commands::run_script(&mut self.0, json, None)?;
         Ok(mitcad_model_api::script_notes(&results))
     }
 
     fn run_script_timings(&mut self, json: &str) -> Result<String, ApiError> {
         let mut times = String::new();
-        let results = self.0.run_script_timed(json, Some(&mut times))?;
+        let results = mitcad_ffi_commands::run_script(&mut self.0, json, Some(&mut times))?;
         times.push_str(&mitcad_model_api::script_notes(&results));
         Ok(times)
     }
 
     fn run_script_answers(&mut self, json: &str, timings: bool) -> Result<Vec<String>, ApiError> {
         let mut times = String::new();
-        let answers = self
-            .0
-            .run_script_steps(json, timings.then_some(&mut times))?;
+        let answers = mitcad_ffi_commands::run_script_steps(
+            &mut self.0,
+            json,
+            timings.then_some(&mut times),
+        )?;
         let results = serde_json::Value::Array(answers.iter().flatten().cloned().collect());
         times.push_str(&mitcad_model_api::script_notes(&results.to_string()));
         let answers = answers
@@ -2292,9 +2386,9 @@ impl Document {
     }
 
     fn export_script(&self, upto: &str, path: &str) -> Result<String, ApiError> {
-        use mitcad_model_api::script_export::{export_script, script_text};
+        use mitcad_model_api::script_export::script_text;
         let upto = (!upto.is_empty()).then_some(upto);
-        let exported = export_script(&self.0, upto)?;
+        let exported = mitcad_ffi_queries::export_script(&self.0, upto)?;
         let text = script_text(&exported.script);
         if path.is_empty() {
             return Ok(text);
@@ -2312,8 +2406,7 @@ impl Document {
     }
 
     fn script_round_trip(&self) -> Result<String, ApiError> {
-        let mut replay = mitcad_model::Document::new(OcctKernel);
-        let found = mitcad_model_api::script_export::round_trip(&self.0, &mut replay)?;
+        let found = mitcad_ffi_commands::script_round_trip(&self.0)?;
         Ok(match found.skipped {
             Some(why) => format!("Skipped: {why}"),
             None => found.report,
@@ -2321,7 +2414,7 @@ impl Document {
     }
 
     fn report(&self, json: bool) -> Result<String, ApiError> {
-        self.0.report(json)
+        mitcad_ffi_queries::report(&self.0, json)
     }
 
     fn body_shape(&self, uid: &str) -> SharedPtr<Shape> {
@@ -2394,32 +2487,98 @@ impl Document {
     }
 
     fn analysis(&self, query: &str, json: bool) -> Result<String, ApiError> {
-        self.0.analysis(query, json)
+        mitcad_ffi_queries::analysis(&self.0, query, json)
     }
 
     fn analysis_shape(&self, request: &str) -> Result<SharedPtr<Shape>, ApiError> {
-        Ok(self
-            .0
-            .analysis_shape(request)?
-            .unwrap_or_else(SharedPtr::null))
+        Ok(mitcad_ffi_queries::analysis_shape(&self.0, request)?.unwrap_or_else(SharedPtr::null))
     }
 
     fn analysis_clips(&self, request: &str) -> Result<Box<ClippedBodies>, ApiError> {
-        Ok(Box::new(ClippedBodies(self.0.analysis_clips(request)?)))
+        Ok(Box::new(ClippedBodies(mitcad_ffi_queries::analysis_clips(
+            &self.0, request,
+        )?)))
     }
 
     fn prepare_clips(&self, request: &str) -> Result<Box<PreparedClips>, ApiError> {
-        Ok(Box::new(PreparedClips(self.0.prepare_clips(request)?)))
+        Ok(Box::new(PreparedClips(mitcad_ffi_queries::prepare_clips(
+            &self.0, request,
+        )?)))
     }
 
     fn prepare_query(&self, request: &str) -> Result<Box<PreparedQuery>, ApiError> {
-        Ok(Box::new(PreparedQuery(self.0.prepare_query(request)?)))
+        Ok(Box::new(PreparedQuery(mitcad_ffi_queries::prepare_query(
+            &self.0, request,
+        )?)))
     }
 
     fn prepare_simulation_solve(&self, request: &str) -> Result<Box<SimulationSolve>, ApiError> {
         Ok(Box::new(SimulationSolve(
-            mitcad_model_api::prepare_simulation_solve(&self.0, request)?,
+            mitcad_ffi_queries::prepare_simulation_solve(&self.0, request)?,
         )))
+    }
+}
+
+/// The imports (`mitcad-ffi-imports`), handed on.
+impl Document {
+    fn add_base_feature(
+        &mut self,
+        shapes: &kernel::shape::ffi::ShapeList,
+        json: &str,
+    ) -> Result<String, ApiError> {
+        self.0.add_base_feature(shapes, json)
+    }
+
+    fn import_f3d(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_f3d(path, json)
+    }
+
+    fn import_f3d_timeline(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_f3d_timeline(path, json)
+    }
+
+    fn import_fcstd(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_fcstd(path, json)
+    }
+
+    fn import_ipt(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_ipt(path, json)
+    }
+
+    fn import_iam(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_iam(path, json)
+    }
+
+    fn import_ifc(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_ifc(path, json)
+    }
+
+    fn import_rvt(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_rvt(path, json)
+    }
+
+    fn import_solidcraft(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_solidcraft(path, json)
+    }
+
+    fn import_dwg(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_dwg(path, json)
+    }
+
+    fn import_3dm(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_3dm(path, json)
+    }
+
+    fn import_sldprt(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_sldprt(path, json)
+    }
+
+    fn import_xt(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_xt(path, json)
+    }
+
+    fn import_par(&mut self, path: &str, json: &str) -> Result<String, ApiError> {
+        self.0.import_par(path, json)
     }
 }
 
@@ -2428,7 +2587,7 @@ pub struct PreparedClips(mitcad_model_api::PreparedClips<OcctKernel>);
 
 impl PreparedClips {
     fn run(&self) -> Box<ClippedBodies> {
-        Box::new(ClippedBodies(self.0.run(&OcctKernel)))
+        Box::new(ClippedBodies(mitcad_ffi_queries::run_clips(&self.0)))
     }
 
     fn input(&self, index: usize) -> SharedPtr<Shape> {
@@ -2447,7 +2606,7 @@ pub struct PreparedQuery(mitcad_model_api::PreparedQuery<OcctKernel>);
 
 impl PreparedQuery {
     fn run(&self) -> Result<String, ApiError> {
-        Ok(self.0.run(&OcctKernel)?.to_string())
+        Ok(mitcad_ffi_queries::run_query(&self.0)?.to_string())
     }
 }
 
@@ -2469,6 +2628,10 @@ impl SimulationSolve {
 
     fn topology_shape(&self) -> String {
         self.0.topology_shape().to_string()
+    }
+
+    fn nonlinear_increments(&self, from: usize) -> String {
+        self.0.nonlinear_increments(from).to_string()
     }
 }
 

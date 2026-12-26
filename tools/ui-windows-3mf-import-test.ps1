@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/3mf core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/3mf core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # 3MF import (mitcad#2156) in the build VM, as tools/ui-3mf-import-test.sh
 # on Linux: mitcad-cli writes plate.3mf with MitCad's 3MF export
 # (tools/ui-scripts/3mf-import.json: Plate placed once, Pin placed twice);

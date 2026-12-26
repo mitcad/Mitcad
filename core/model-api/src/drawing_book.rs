@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::ApiError;
 use super::dispatch::named_enum;
-use super::{ApiError, DocumentApi};
+use super::drawing::{DrawingOps, ExportDrawingCommand};
 use mitcad_model::drawing::def::DrawingUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{BookDrawing, BookEntry, BookSource, Document};
@@ -271,15 +272,17 @@ pub(crate) fn sheets_json<K: Kernel>(
             None => query.title.clone(),
         };
         let path = folder.join(format!("book-{}.svg", i + 1));
-        let mut export = json!({"cmd": "export_drawing", "drawing": entry.drawing.drawing,
+        // The export's own function, not the command: a query runs no
+        // command (mitcad#6633, `tools/light-checks/query-commands.py`).
+        let mut export = json!({"drawing": entry.drawing.drawing,
                                 "path": path.to_string_lossy()});
         if let Some(title) = title.filter(|t| !t.is_empty()) {
             export["title"] = json!(title);
         }
-        let answer = design
-            .command(&export.to_string())
+        let export: ExportDrawingCommand = serde_json::from_value(export)
             .map_err(|e| ApiError(format!("cannot draw {}: {e}", entry.name)))?;
-        let answer: Value = serde_json::from_str(&answer)
+        let answer = design
+            .export_drawing_command(export)
             .map_err(|e| ApiError(format!("cannot draw {}: {e}", entry.name)))?;
         let written: Vec<String> = answer["files"]
             .as_array()

@@ -96,6 +96,22 @@ QString valueStepHint(bool macKeys) {
 
 std::optional<QString> steppedValue(const QString& text, ParameterKind kind, double step,
                                     const ValueStepLimit& limit, double bareUnit) {
+  if (kind == ParameterKind::Ratio) {
+    // A step is 1 %: of "12 %" the number before the sign, of the fraction
+    // 0.12 a hundredth (mitcad#6184).
+    static const QRegularExpression percent(QStringLiteral(R"(\s*%\s*$)"));
+    const QRegularExpressionMatch sign = percent.match(text);
+    const double hundredth = sign.hasMatch() ? 1.0 : 0.01;
+    ValueStepLimit shown = limit;
+    shown.minimum = limit.minimum * 100.0 * hundredth;
+    const std::optional<QString> next =
+        steppedValue(text.left(sign.hasMatch() ? sign.capturedStart() : text.size()), ParameterKind::Unitless,
+                     step * hundredth, shown);
+    if (!next || !sign.hasMatch()) {
+      return next;
+    }
+    return *next + QStringLiteral(" %");
+  }
   if (kind == ParameterKind::Text || !std::isfinite(step) || step == 0.0) {
     return std::nullopt;
   }

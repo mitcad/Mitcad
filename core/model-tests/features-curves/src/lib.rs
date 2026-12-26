@@ -77,3 +77,6 @@ mod projected_curve_4962_tests;
 // Straight curve features as lines, points and sketch circles for
 // Coordinate System, and its Y Axis (mitcad#5478).
 mod frame_picks_5478_tests;
+// An Intersection Curve in several runs apart: kept in order, one kept by a
+// Keep Point, refused in words where one curve is needed (mitcad#6788).
+mod intersection_curve_runs_6788_tests;

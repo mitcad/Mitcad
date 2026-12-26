@@ -78,6 +78,7 @@
 #include "TutorialChoice.hpp"
 #include "TutorialGuide.hpp"
 #include "TutorialSources.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -294,7 +295,7 @@ bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QS
   // user's designs stay as they are.
   if (!browserMayStartHere(tr("Tutorials"))) {
     qInfo().noquote() << QStringLiteral("Tutorial: %1 not opened: the web browser cannot start here")
-                             .arg(QFileInfo(folder).fileName());
+                             .arg(logname::file(QFileInfo(folder).fileName()));
     return false;
   }
   const QString id = QFileInfo(folder).fileName();
@@ -1168,7 +1169,8 @@ void MainWindow::tutorialDesignInstalled(const QString& path) {
     // Its starting design: the design the page reads from now on.
     m_tutorialOpening.clear();
     m_tutorialDocumentId = m_mcpDocumentId;
-    qInfo().noquote() << QStringLiteral("Tutorial: works in its starting design %1").arg(QFileInfo(path).fileName());
+    qInfo().noquote() << QStringLiteral("Tutorial: works in its starting design %1")
+                             .arg(logname::file(QFileInfo(path).fileName()));
     return;
   }
   // Another design in the tutorial's window (mitcad#2615): the page reads

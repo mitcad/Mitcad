@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# Quitting while a MitCad Cloud design's upload has no answer (mitcad#6484):
+# signed in, Gearbox opened from its working copy with the box of
+# cloud-close-upload.mitcad-ui, a second box added and saved, File › Exit.
+# MitCad quits by itself while the stand-in service still holds the answer;
+# the steps after it are not reached. Run by
+# tools/ui-cloud-close-upload-test.sh, after cloud-close-upload.mitcad-ui.
+wait-idle
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+expect-model-bodies 1 1000
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[50,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+wait-log '^Cloud: saved [a-z-]+[.]mitcad, 1 waiting$' 30
+wait-log '^Version queue: upload started in ' 30
+command file.exit
+wait-log '^Cloud: upload goes on without its window$' 10
+wait-log '^Document windows closed: empty process registry$' 20
+# Not reached when MitCad quit.
+sleep 5000
+expect-never 'TestDriver: FAIL'

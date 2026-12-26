@@ -20,7 +20,7 @@ fn design(base_after: Option<i64>) -> (Vec<Value>, TestGeometry) {
     items.extend((1..=BODIES).map(|i| extrude(i, 0, "NewBodyFeatureOperation", "d2")));
     // The sketch alone; the bodies are added to it.
     let sketched = || {
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         import_design(
             &mut doc,
             &timeline_dump(items[..1].to_vec()),
@@ -65,9 +65,9 @@ fn design(base_after: Option<i64>) -> (Vec<Value>, TestGeometry) {
 fn run(
     replay_only: Option<Vec<(i64, i64)>>,
     base_after: Option<i64>,
-) -> (DesignReport, Document<TestKernel>) {
+) -> (DesignReport, Document<MockKernel>) {
     let (items, mut geometry) = design(base_after);
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let options = Options {
         replay_only,
         ..Options::default()
@@ -80,7 +80,7 @@ fn note(report: &DesignReport, i: usize) -> String {
     report.items[i].note.clone().unwrap_or_default()
 }
 
-fn base_features(doc: &Document<TestKernel>) -> usize {
+fn base_features(doc: &Document<MockKernel>) -> usize {
     doc.features()
         .filter(|f| matches!(f.def, FeatureDef::Base(_)))
         .count()

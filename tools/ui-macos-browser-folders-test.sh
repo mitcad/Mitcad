@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/framework/TestDriver.cpp core/model/src/document/occurrence_folders.rs
+# check-all sources: app/browser app/framework/TestDriver.cpp core/model-commands/src/document/occurrence_folders.rs
 # check-all sources: core/model/src/document/bodies.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/browser-folders.mitcad-ui tools/ui-scripts/browser-folders-check.json
+# check-all sources: core/model/src/document/construction_sets.rs core/model/src/document/groups.rs
 # Folders in the Browser (mitcad#2103) on macOS, the same shared script as
 # the Linux and Windows tests' (tools/ui-scripts/browser-folders.mitcad-ui)
 # on the design mitcad-cli makes (tools/ui-scripts/browser-folders.json):
 # components and bodies into folders from the row menu and by dragging,
-# the folder's eye, Rename, Ungroup and Undo; the saved design checked with
-# browser-folders-check.json.
+# the folder's eye, Rename, Dissolve Folder and Undo; a construction set
+# dissolved and a timeline group ungrouped (mitcad#6606); the saved design
+# checked with browser-folders-check.json.
 # Usage: tools/ui-macos-browser-folders-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

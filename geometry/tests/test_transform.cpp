@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <exception>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,11 +32,20 @@
 #include <gp_Pnt2d.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/build.hpp"
+#include "mitcad/geometry/datum.hpp"
+#include "mitcad/geometry/dressup.hpp"
+#include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/contact.hpp"
 #include "mitcad/geometry/import.hpp"
+#include "mitcad/geometry/pattern.hpp"
+#include "mitcad/geometry/primitive.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
+#include "mitcad/geometry/split.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 namespace test {
 namespace {
@@ -92,6 +102,53 @@ void test_moves_keep_or_rename_faces() {
   CHECK(faces_named(*turned, "F9:inst1(" + end_cap("F2", 1) + ")") == 1);
   CHECK(faces_named(*turned, end_cap("F2", 1)) == 0);
   CHECK(edge_names_unique(*turned));
+}
+
+// A rigid copy has its source's volume, area and centre, whichever is
+// measured first (mitcad#6594): what it answers is what measuring its own
+// faces gives, by a location, by a copy and along a chain of moves; a
+// mirrored or scaled copy is measured for itself.
+void test_rigid_copies_share_measures() {
+  const auto same = [](const Shape& shape) {
+    CHECK(shape.measured().has_value());
+    const MassProperties told = mass_properties(shape);
+    // (Another Shape of the same B-rep, which remembers nothing.)
+    const MassProperties own = mass_properties(Shape(shape.occt()));
+    CHECK(near(told.volume, own.volume));
+    CHECK(near(told.area, own.area));
+    CHECK(told.center.Distance(own.center) <= 1e-6);
+  };
+  Affine turn = rotation_z(0.7);
+  turn.translation = {120.0, -30.0, 5.0};
+  // The source (a Shape nothing has measured) measured after its copies
+  // were made.
+  const auto original =
+      std::make_shared<Shape>(extrude("F2", {rectangle(1, 5, 0, 60, 40), circle(5, 90, 20, 8)}, 0, 20)->occt());
+  const ShapePtr located = move_shape(*original, turn, "F9:inst1");
+  const ShapePtr copied = transform_shape(*original, turn);
+  const ShapePtr chained = move_shape(*located, translation(0.0, 0.0, 12.5));
+  const ShapePtr renamed = transform_shape(*chained, Affine(), "F10:inst1");
+  Affine mirror;
+  mirror.linear = {{{-1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
+  const ShapePtr mirrored = transform_shape(*original, mirror);
+  Affine twice;
+  twice.linear = {{{2.0, 0.0, 0.0}, {0.0, 2.0, 0.0}, {0.0, 0.0, 2.0}}};
+  const ShapePtr scaled = transform_shape(*original, twice);
+  CHECK(!original->measured() && !located->measured() && !chained->measured());
+  const double volume_of_one = mass_properties(*original).volume;
+  for (const ShapePtr& shape : {original, located, copied, chained, renamed}) {
+    same(*shape);
+  }
+  CHECK(!mirrored->measured() && !scaled->measured());
+  CHECK(near(mass_properties(*scaled).volume, 8.0 * volume_of_one));
+  // A copy measured first tells its source and the other copies.
+  const ShapePtr source = extrude("F3", {rectangle(1, 0, 0, 10, 30)}, 0, 4);
+  const ShapePtr first = move_shape(*source, turn);
+  const ShapePtr second = move_shape(*source, rotation_z(-1.1));
+  mass_properties(*first);
+  for (const ShapePtr& shape : {first, source, second}) {
+    same(*shape);
+  }
 }
 
 // A copied feature's result (mitcad#6081): every carried name replaced, the
@@ -1164,6 +1221,7 @@ void test_scale_across_keeps_cylinders() {
 void transform_tests() {
   test_moves_keep_or_rename_faces();
   test_carried_names_of_a_copy();
+  test_rigid_copies_share_measures();
   test_mirrors_and_scales();
   test_flattened_spheres();
   test_plate_with_flattened_spheres();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/view/AnnotationDialogs.cpp core/model/src/drawing core/model/src/document.rs
+# check-all sources: app/drawings app/view/AnnotationDialogs.cpp core/model/src/drawing core/model-leaves/src/drawing core/model/src/document.rs
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs
 # check-all sources: core/model-api/src/drawing_templates.rs tools/cli
 # Parameters in a drawing's texts (mitcad#2483) through the real UI, in the

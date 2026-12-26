@@ -162,8 +162,9 @@ QJsonObject routerFields(const CommandState& state, QString* why, QString* input
   }
   op.insert(QStringLiteral("kind"),
             QJsonObject{{QStringLiteral("type"), kRouterEdgeType}, {QStringLiteral("feature"), feature}});
-  // Left at the Router Edge's bit, a new operation's tool is the model's
-  // choice; an edit keeps the tool it has.
+  // Left at the Router Edge's bit, the tool of a new operation and of one
+  // edited into another setup is the model's choice; an edit in its own
+  // setup keeps the tool it has.
   const QString tool = state.choice(QStringLiteral("tool"));
   if (!tool.isEmpty() && tool != kItsBit) {
     op.insert(QStringLiteral("tool"), tool.toInt());
@@ -369,9 +370,15 @@ bool MainWindow::acceptCamRouterEdge(const CommandState& state) {
   const QJsonObject edited = state.object(QStringLiteral("edited"));
   if (!edited.isEmpty()) {
     const int id = idOf(edited);
-    if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("cam_operation_edit")},
-                          {QStringLiteral("operation"), id},
-                          {QStringLiteral("changes"), fields}})) {
+    QJsonObject edit{{QStringLiteral("cmd"), QStringLiteral("cam_operation_edit")},
+                     {QStringLiteral("operation"), id},
+                     {QStringLiteral("changes"), fields}};
+    // Into another setup (last there) when one was chosen, in the same
+    // command: the tool is that setup's machine's (mitcad#6642).
+    if (setup != edited.value(QStringLiteral("setup_id")).toInt()) {
+      edit.insert(QStringLiteral("setup"), setup);
+    }
+    if (!runModelCommand(edit)) {
       qInfo().noquote() << QStringLiteral("CAM operation refused: %1").arg(m_lastError);
       return false;
     }

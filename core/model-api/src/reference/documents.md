@@ -16,7 +16,7 @@ in progress.
 |---|---|---|
 | `undo` | optional `keep_redo` (default true) | `label`: the label of the step taken back, or null when there is none. The state before the step becomes the state again and the step goes on the redo stack. With `keep_redo: false` the step is dropped instead of kept for `redo`, and the redo steps already there stay: an action taken back as if it had not been made (the Browser's eye swipe cancelled with Esc) |
 | `redo` | | `label`: the label of the step brought back, or null when there is none. The step's state becomes the state again and the state it replaces goes back on the undo stack |
-| `merge_undo` | `depth` (the undo depth before the action, at most the current depth), `label`; optional `sketch_steps` (default true) | `undo_depth`. The undo steps after `depth` become one step named `label`, and the redo steps are dropped; with no step after `depth` nothing changes. The state and its revision stay. Unless `sketch_steps` is false, the sketch work steps the merged commands recorded become one per sketch ([The work steps of a sketch](sketch-geometry.md#the-work-steps-of-a-sketch)); `false` leaves them as recorded (a whole sketch edit of several tools, at Finish Sketch or Cancel Sketch, keeps a work step per tool). A `depth` past the last step is refused: `undo depth 5 is past the last step (3)` |
+| `merge_undo` | `depth` (the undo depth before the action, at most the current depth), `label`; optional `sketch_steps` (default true) | `undo_depth`. The undo steps after `depth` become one step named `label`, and the redo steps are dropped; with no step after `depth` nothing changes. The state and its revision stay, unless the merge drops a parameter that a deletion among the steps left (below). Unless `sketch_steps` is false, the sketch work steps the merged commands recorded become one per sketch ([The work steps of a sketch](sketch-geometry.md#the-work-steps-of-a-sketch)); `false` leaves them as recorded (a whole sketch edit of several tools, at Finish Sketch or Cancel Sketch, keeps a work step per tool). A `depth` past the last step is refused: `undo depth 5 is past the last step (3)` |
 | `begin_command` | | `token`: an opaque string naming a checkpoint of the current definition, its revision, the saved state and both undo and redo stacks. Refused while another checkpoint is active |
 | `restore_command` | `token` | the checkpoint restored after its state computes; the token stays valid for retries. A stale or unknown token is refused |
 | `discard_command` | `token` | the checkpoint released, the definition and the undo and redo stacks unchanged. A stale or unknown token is refused |
@@ -83,7 +83,11 @@ caller reads `undo_depth` (`document` query) before the action, runs its
 commands and merges them with `merge_undo`, or undoes back to that depth
 to take the action back. The library files the merged steps wrote go
 with the merged step. MCP's live server makes each `model_command` call
-one undo step by itself.
+one undo step by itself. Features that several of the merged steps deleted
+(the selected features deleted together, a command each) went together:
+the own parameter of one that a step left as a user parameter only because
+a feature deleted by a later step used it goes at the merge, and the state
+gets a new revision then.
 
 **Command checkpoints.** An asynchronous frontend begins one checkpoint
 before temporary marker moves or applied sketch previews. Cancel restores
@@ -102,9 +106,10 @@ finish the command before marking a saved file or replacing the document.
   command that changes nothing, a recompute and a preview keep it. Undo
   and redo take back the revision of the state they restore, so undoing
   to the saved state is unmodified again; `merge_undo` keeps the current
-  revision. A new command after undo gets a new revision even when it
-  makes the same definition. `update_links` gives a new revision when it
-  takes new bodies (no undo step).
+  revision, unless it drops such a parameter. A new command after undo
+  gets a new revision even when it makes the same definition.
+  `update_links` gives a new revision when it takes new bodies (no undo
+  step).
 - A new document is not `modified`. A design file read
   (`Document::from_json`, the bridge's `load_document`) is modified until
   `mark_saved`, because it need not be the file it will be saved to (an
@@ -133,7 +138,7 @@ commands):
 | Command | Fields | Result |
 |---|---|---|
 | `releases` | `path` | `path` (relative), `releases` in the order they became current (the current one last): `id` (12 hex digits, persistent), `name`, `version` (its id in the current history) and `number` (v1 the oldest), `path` (the design's path in that version), `blob`, `marked_by` (`Name <email>`), `marked` and `current_since` (seconds, UTC), `current`; `current` (the current release's id or null) |
-| `release_of` | `path`, `rev` (optional) | `path`, `release`: the design's release whose design file is the content of version `rev`, or of the file in the folder without `rev` (the current one among several), as `releases` lists it; null for content no release has |
+| `release_of` | `path`, `rev` (optional) | `path`, `release`: the design's release whose design file is the content of version `rev`, or of the file in the folder without `rev` (the current one among several), as `releases` lists it; null for content no release has. A released version that was restored keeps its release, also when the numbers its next parameter, feature, occurrence and component take were raised |
 | `mark_release` | `path`, `rev`, `name` (optional: the next free `R<n>` of the design), `author`, `fallback_author` | `release` (as `releases` lists it), `created` (false: the version's own release made current again, its name kept, or current already), `commit` (the version recorded, null when nothing changed), `warnings`, `path` |
 
 - A release is one file in the project's history,
@@ -357,7 +362,7 @@ These are not document commands:
 | `commit` | `paths` (the saved files; a missing one is removed), `message` (default `Save <paths>`), `author` (`"Name <email>"`, optional), `fallback_author` (used when neither `author` nor git's configuration gives one) | `commit` (id or null), `skipped` (why not: HEAD detached, a merge or rebase in progress), `written`, `removed`, `deleted` (B-rep files deleted from the folder), `warnings`, `files` |
 | `history` | `path`, `summaries` (default false) | `path` (relative to the project), `versions`, newest first: `id`, `short_id`, `time` (seconds, UTC), `offset` (seconds), `date` (`2026-10-05 14:03:12 +0300`), `author` {`name`, `email`}, `summary`, `message` (without MitCad's trailers), `path` (in that version), `blob` (null: the version deleted it), `renamed_from`; with `summaries` also `changes` (below) |
 | `read_version` | `path`, `rev` | `id`, `path`, `text` |
-| `restore` | `path`, `rev`, `message` (default `Restore <path> from <id>`), `author`, `fallback_author` | as `commit`; the version is read under the path the file had there and written to its current path |
+| `restore` | `path`, `rev`, `message` (default `Restore <path> from <id>`), `author`, `fallback_author` | as `commit`; the version is read under the path the file had there and written to its current path, with the B-rep files and the drawings' 2D drafting files it refers to that the project no longer has; its next parameter, feature, occurrence and component take no number that one of the design had before the restore (`next_parameter`, `next_feature`, `next_occurrence` and `next_component`), nothing else of it changes |
 | `changes` | `from`, `to` (default HEAD) | `from`, `to` (ids), `changes`: `kind` (`added`, `deleted`, `modified`, `renamed`), `path`, `from` (renamed) |
 | `diff` | `path`, `from`, `to` | see [Comparison of versions](#comparison-of-versions) |
 | `status` | `path` | `path`, `head` and `file` (blob ids or null), `modified`, `renamed_from` (a design file not in HEAD whose content is that of a path of HEAD gone from the folder, renamed or moved outside MitCad; else null) |
@@ -1041,7 +1046,7 @@ Two reservations on one computer take turns (a lock file in
 `next`, so the second to sync meets a conflict that the sync reports,
 never a number given twice in silence.
 
-Code: `core/model/src/file/part_numbering.rs` (the rules, the
+Code: `core/model-leaves/src/file/part_numbering.rs` (the rules, the
 reservation, the numbers a design file stores),
 `core/model/src/file/settings.rs`, `core/vcs/src/projects/part_numbers.rs`.
 Tests: the modules' own, `core/vcs/src/tests/part_numbers_3538.rs`.
@@ -1062,9 +1067,9 @@ so a project opens everywhere.
 |---|---|---|
 | `project_tree` | `session` (optional: the application's lock session), `author`, `fallback_author` (optional: who `same_owner` compares with) | below; no network and no writes |
 | `create_folder` | `path` | the folder (and those above it) with an empty placeholder, `.gitkeep` (git records files, not folders; never listed), recorded as `Add folder <path>` |
-| `new_design` | `path` (ends with `.mitcad`), `text` (optional: the design; default an empty design, `mitcad_model::file::empty_design()`), `units` (optional, not with `text`: the empty design's length unit, `mm` when left out; [New designs in other units](core.md#new-designs-in-other-units)), `sketch_display` (optional, not with `text`: the empty design's sketch display, an object of the file's fields `sketch_length_decimals`, `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim`; [New-design sketch display](sketch-geometry.md#sketch-length-decimal-places)), `ground_first` (optional, not with `text`: true starts the empty design with its first component grounded; [Ground first component](assemblies.md#ground-first-component)) | the design (folders above it made), recorded as `Add <path>` |
+| `new_design` | `path` (ends with `.mitcad`), `text` (optional: the design; default an empty design, `mitcad_model::file::empty_design()`), `units` (optional, not with `text`: the empty design's length unit, `mm` when left out; [New designs in other units](core.md#new-designs-in-other-units)), `sketch_display` (optional, not with `text`: the empty design's sketch display, an object of the file's fields `sketch_length_decimals`, `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim`; [New-design sketch display](sketch-geometry.md#sketch-length-decimal-places)), `ground_first` (optional, not with `text`: true starts the empty design with its first component grounded; [Ground first component](assemblies.md#ground-first-component)), `material` (optional, not with `text`: the default material of the empty design's root, `mitcad/<id>` or `user/<id>`; [The material new designs start with](app-and-agents.md#the-material-new-designs-start-with)) | the design (folders above it made), recorded as `Add <path>` |
 | `move` | `from`, `to` | a design (to a design's name), another file (not to a design's name; [Other files](#other-files-of-a-project)) or a folder with everything in it, recorded as one version, `Move <from> to <to>`; folders above `to` made |
-| `delete` | `path`, `force` (default false) | a design, another file or a folder with everything in it, deleted from the folder and recorded as `Delete <path>`; the history keeps what its versions hold |
+| `delete` | `path`, `force` (default false), `dry_run` (default false: true changes nothing and answers the same refusals, for a caller that writes something else first) | a design, another file or a folder with everything in it, deleted from the folder and recorded as `Delete <path>`; the history keeps what its versions hold |
 | `add_files` | `files` (paths of files anywhere, at least one), `folder` (optional: the project's folder they go in; default its top), `allow_large` (default false) | [Other files](#other-files-of-a-project): the files copied in, recorded as `Add <path>` (several: `Add a, b and c`) |
 | `record` | `path` (optional: a file or a folder; default the whole project), `allow_large` (default false) | [Other files](#other-files-of-a-project): their changes made elsewhere recorded as `Record <path>`, `Record changes in <folder>` or `Record changes` |
 
@@ -1085,7 +1090,8 @@ as after a Save. Their answer is `commit`'s ({`commit`, `skipped`,
   display states followed: `.mitcad/local/display/`, as `follow_rename`);
   the design opened last (`.mitcad/local/recent.json`) follows too;
   `links_updated` lists designs whose component source paths changed;
-- `delete`: `path`, `deleted_designs` (the designs deleted);
+- `delete`: `path`, `deleted_designs` (the designs deleted), `dry_run`
+  (true after a dry run, which records no version);
 - `add_files`: `folder`, `added` (the paths the files got, in the order
   given);
 - `record`: `path`, `recorded` (the paths recorded, sorted; empty, with
@@ -1673,7 +1679,8 @@ computer) or a working copy (`root`, a folder inside one, whose state
 names the service). Every answer has `error` (null, or `class`, `message`
 and `detail`) and `session` (null, or `{"refresh_token", "generation"}`: a
 rotated refresh token the application stores in place of the one it
-keeps; a higher generation is newer). A failed command that names a
+keeps; a higher generation is newer; a command with `leave_session` true
+answers null and leaves it to the next command). A failed command that names a
 working copy also answers its `status`.
 
 Error classes: `signed_out`, `sign_in_ended` (sign in again),
@@ -1703,27 +1710,59 @@ redirect; tokens never written to disk by the core):
 | `browse` | `service` | `account`, `spaces` (the personal space first; `root_id`, `kind`, `role`), `shared` (resources granted to the user outside their spaces) |
 | `children` | `service`, `id` | `items`: folders, projects or files with the user's `access` (null: listed without access; a Restricted one the user cannot read is not listed at all) and a project's `licence` |
 | `open` | `service`, `id` (a project, or a file shared alone), `dir` | `root`, `pulled`, `status`: the working copy made in `dir` (or brought up to date when it is that project's already) |
-| `create_project` | `service`, `parent_id` (a space root or folder), `name`, `dir`, `licence` (optional: an SPDX id the service takes, CC-BY-4.0, CC-BY-SA-4.0, CC-BY-NC-4.0, CC-BY-NC-SA-4.0, CC0-1.0, MIT, Apache-2.0, CERN-OHL-P/W/S-2.0; another is refused, `bad_request`), `upload_existing` or `source` (optional), `history` (`all`, with `source`) | `root`, `project` (with its `licence` as the service keeps it), `queued`, `uploaded`, `history_versions`, `status`: a new project with its marker; `upload_existing` uploads the files in `dir`; `source` copies a local project's designs (`*.mitcad`), its `.mitcad/` folder's own files and its B-rep store into `dir` first (Move Project to MitCad Cloud; the source stays as it is; every other file, such as `.gitignore`, `.gitattributes` or notes, stays behind, and a source without a design is refused, `invalid`; `upload_existing` likewise uploads only those), and with `history` `all` every saved version of each design is uploaded first, oldest first (its git history; a version's B-rep files from that version), the folder's unsaved changes then as the newest |
+| `create_project` | `service`, `parent_id` (a space root or folder), `name`, `dir`, `licence` (optional: an SPDX id the service takes, CC-BY-4.0, CC-BY-SA-4.0, CC-BY-NC-4.0, CC-BY-NC-SA-4.0, CC0-1.0, MIT, Apache-2.0, CERN-OHL-P/W/S-2.0; another is refused, `bad_request`), `upload_existing` or `source` (optional), `history` (`all`, with `source`) | `root`, `project` (with its `licence` as the service keeps it), `queued`, `uploaded`, `history_versions`, `status`: a new project with its marker; `upload_existing` uploads the files in `dir`; `source` copies a local project's designs (`*.mitcad`), its marker and picture and its stores (B-rep and 2D drafting) into `dir` first (Move Project to MitCad Cloud; the source stays as it is; every other file, such as `.gitignore`, `.gitattributes`, notes or the marks of its releases (`.mitcad/releases/`), stays behind, and a source without a design is refused, `invalid`; `upload_existing` likewise uploads only those), and with `history` `all` every saved version of each design is uploaded first, oldest first (its git history; a version's B-rep and 2D drafting files from that version), the folder's unsaved changes then as the newest |
 
 **A working copy** (`root`): a folder laid out as any project, its state
 in `.mitcad/local/cloud.json` (never uploaded; `inspect_folder` reports
 it as `mitcad_cloud`). A version is a file's whole content: a design
-file's B-rep files go as its blob references.
+file's B-rep files and its drawings' 2D drafting files go as its blob
+references (a drafting file as zlib data of its JSON, so that both kinds
+are named by their decompressed data). A save whose design names stored
+data that is missing or damaged is refused (`invalid`) and waits.
 
 | Command | Fields | Answer |
 |---|---|---|
-| `status` | | no network: `service`, `space`, `project`, `role`, `license`, `files`, `no_access` (paths listed without access), `waiting` (each save not uploaded: `path`, `saves`, `size`, `first_saved`, `last_saved`, `state` `waiting` / `conflict` / `locked` / `quota_full` / `forbidden` / `gone`, `newer` of a lost race: `author_name`, `number`, `created_at`; `holder` of a lock), `waiting_files`, `waiting_saves`, `waiting_bytes`, `needs_choice`, `last_upload`, `last_failure`, `signed_in` |
+| `status` | | no network: `service`, `space`, `project`, `role`, `license`, `files`, `no_access` (paths listed without access), `waiting` (each save not uploaded: `path`, `saves`, `size`, `first_saved`, `last_saved`, `state` `waiting` / `conflict` / `locked` / `quota_full` / `forbidden` / `gone`, `newer` of a lost race: `author_name`, `number`, `created_at`; `holder` of a lock; `can_save_copy` of a save that needs a choice, `conflict`, `forbidden` or `gone`: whether `resolve` can save it as a new file beside the other), `waiting_files`, `waiting_saves`, `waiting_bytes`, `needs_choice`, `last_upload`, `last_failure`, `signed_in` |
 | `project_tree` | | no network: the Projects panel's row, as a project's own `project_tree` answers ("Folders and designs"): `folders`, `designs` (`recorded`, `changed`, `version` with `number`, `time`, `date`, `author`; `lock` null), `read` (its `files`; `history` false), `kind` `mitcad_cloud`, `display_name` (the project's name) and `mitcad_cloud` (`space`, `project`, `role`, `waiting_files`, `needs_choice`, `last_failure`, `no_access`) |
 | `file` | `path` | no network: `in_cloud`, `no_access`, `role`, `number`, `author_name`, `saved_at`, `waiting`, `linked_no_access` (linked designs whose files the user cannot read) |
-| `save` | `paths` | `queued`: saves recorded for upload (a file equal to its version is not); the base version kept from the first waiting save |
-| `upload` | `client` (optional, shown with a lock) | `uploaded` (`sent`, `held`, `stopped`: the failure that holds for every file: offline, the storage full, the sign-in ended), `status`; missing blobs first, then each version on its base; a lock taken when none is held. The project's picture `.mitcad/preview.png` (the app writes it with a save) goes first and never waits for a choice: a lost race goes on the newest version, a file someone else holds, that is gone or not editable leaves the queue (neither sent nor held), and its lock is released after each version |
-| `pull` | | `pulled` (`added`, `updated`, `removed`, `lost_access`, `no_access`, `skipped`), `status`: newer versions of files without waiting saves |
-| `resolve` | `path`, `choice` | `resolved` (`copy`, `queued`), `status`: `keep_mine` (uploaded on the newest version), `take_theirs` (mine kept in `.mitcad/local/cloud-copies/`), `save_copy` (mine as a new file "… (mine)", theirs taken), `keep_local` (mine kept on this computer only) |
+| `save` | `paths`, `from` (optional, with one path: the SHA-256, in hex digits, of the content the file had when it was last compared before the write) | `queued`: saves recorded for upload (a file equal to its version is not); the base version kept from the first waiting save. A file MitCad Cloud does not take (no design, nor a file MitCad itself saves in the project) is refused, `invalid`, and nothing of that save is recorded |
+| `upload` | `client` (optional, shown with a lock) | `uploaded` (`sent`, `held`, `stopped`: the failure that holds for every file: offline, the storage full, the sign-in ended), `status`; missing blobs first, then each version on its base; a lock taken when none is held, its file named in `uploaded`'s `locks` (left out when there is none): it stays taken until `lock_release`, which the app sends when no window has that design open. The project's picture `.mitcad/preview.png` (the app writes it with a save) goes first and never waits for a choice: a lost race goes on the newest version, a file someone else holds, that is gone or not editable leaves the queue (neither sent nor held), and its lock is released after each version |
+| `pull` | | `pulled` (`added`, `updated`, `removed`, `lost_access`, `kept`: files saved here meanwhile, left as they are, `no_access`, `skipped`), `status`: newer versions of files without waiting saves |
+| `resolve` | `path`, `choice`, `saves` (optional: the `saves` of the `waiting` entry the user was asked about; without it, those that wait as the command starts) | `resolved` (`choice`: what was done, `copy`, `queued`, `saved_again`: the file was saved again since, so that save stays), `status`: `keep_mine` (uploaded on the newest version), `take_theirs` (mine kept in `.mitcad/local/cloud-copies/`), `save_copy` (mine as a new file "… (mine)", theirs taken; where `can_save_copy` is false, of the project's marker or picture, of a file shared alone or in a project the user only reads, done as `keep_local`), `keep_local` (mine kept on this computer only) |
 | `lock`, `lock_acquire` (`idle`), `lock_release` (`hand_to`, `force`), `lock_request` (`message`), `lock_answer` (`request_id`, `answer` received / keep / declined), `lock_withdraw` (`request_id`), `lock_take_over` | `path` | `lock_state` (the service's lock and requests), `mine`, `role` |
 | `access` | `path` (none: the project) | `resource`, `role`, `access` (who has access and why), `grants` (for a Manager), `can_manage` |
 | `grant_add` | `path`, `email`, `role` | `grant` (a Manager's) |
 | `grant_remove` | `path`, `grant_id` | `removed` |
 | `usage` | | the space's `used_bytes` and `limit_bytes` |
+
+What a transfer learned goes into the working copy's state file by file, as
+the state is by then: a `save` during an `upload` stays queued, on the
+version just stored, and a `pull` that stops half-way or is cancelled leaves
+each file as the state says. An `upload` whose answer never came is found on
+the service by its content the next time and is no lost race. A `save` of the
+file during its `resolve` with `take_theirs`, `save_copy` or `keep_local` is
+kept too: the save the choice was about is in `copy`, the later one stays the
+folder's file and waits for a choice of its own, and the service's version is
+not taken (`saved_again` true). When it was saved again before the `resolve`
+began (more `saves` wait than given), nothing is done and `copy` is null. A
+`save` while a move's saved versions go stays queued behind them.
+
+A design's file written without a `save` yet counts as well: a `pull` neither
+replaces nor removes a design that is not the version the working copy
+recorded for it, nor one written while it is exchanged, and names it in
+`kept`; a `resolve` leaves one written meanwhile in the same way
+(`saved_again` true). The later `save` queues it on the version it started
+from, and its `upload` waits for a choice (`conflict`, or `gone` for a file
+that is no longer on the service).
+
+The same holds for a design written just after a `pull` or a `resolve`
+replaced or removed its file, when `save` gets `from`: the working copy
+remembers what a design's file was before (its last 8 contents), and a save
+made over one of these goes on the version that content was, so that its
+`upload` waits for a choice. Otherwise the save goes on the version recorded:
+without `from`, with the content of that version (what the user agreed to
+overwrite) or with one the working copy does not know. A save of a file whose
+earlier save still waits stays on the version of that one.
 
 **Live events** (the service's WebSocket on a thread of the core's own,
 reconnecting after a pause that grows to a minute):
@@ -1737,7 +1776,14 @@ reconnecting after a pause that grows to a minute):
 `mitcad-cli cloud test-server [--port N] [--address-file FILE] [--scenario
 journeys]` serves the in-process stand-in for the service the tests use
 (`core/cloud/src/fake`): two accounts, an organization's project with a
-Restricted file, a file shared alone; `/fake/…` controls drive it. Its
+Restricted file, a file shared alone; `/fake/…` controls drive it
+(`/fake/lock-request` with `{"as", "path"}` asks for a file's edit lock as
+that account, `/fake/grant` with `{"as", "path", "role"}` gives it a role on
+a file; `/fake/hold-releases` with `{"hold": true}` leaves the edit locks'
+releases unanswered until `false`, at most 60 s; `/fake/hold-uploads` the
+same for a design's new version, which is stored at once;
+`/fake/hold-answers` with `{"of": "<text>"}` for every request whose
+`METHOD path` holds the text, which is carried out at once, until `{}`). Its
 scenarios answer the user's versions of designs, not of the project's own
 `.mitcad/` files (the picture each save writes).
 
@@ -1765,7 +1811,10 @@ at the service, uploads each attachment in chunks at the offset the
 service has (a broken chunk continues from what arrived), then submits it;
 nobody else sees it before. Offline, signed out or the service busy, it
 waits in the outbox (`waiting` in the answer, failures included) and goes
-with `feedback_retry`; one the service refuses is removed. A crash's or an
+with `feedback_retry`; one the service refuses is removed. Whoever sends a
+report holds its entry's lock file (`sending.lock`), so a `feedback_retry`
+of another window or another MitCad passes it over (`sending` in the
+answer); a cancelled `feedback_retry` leaves the report waiting. A crash's or an
 internal error's `duplicate_key` (`mitcad-<hash>`) joins the issue with the
 same key as an occurrence.
 
@@ -1779,7 +1828,7 @@ private).
 |---|---|---|
 | `feedback_policy` | `service`, `without_account` (optional: request the public Community policy without a token) | `policy`: `organisation_name` (null: a Community user), `forced_private`, `defaults` (the preselected visibility of `text`, `diagnostics`, `screenshot`, `logs`, `design`, `files`; Community: text and diagnostics public, the rest private), `max_report_bytes`, `max_attachments` |
 | `feedback_send` | `service`, `outbox`, `report` (`kind` bug / wish / other, `title`, `text` Markdown, `text_visibility`, `diagnostics`, `diagnostics_visibility`, `duplicate_key`, `version`, `platform`, `contact`: only MitCad's team sees it), `attachments` (`path`, `name`, `section`, `visibility`, `owned`), `policy` (optional: the answer of `feedback_policy`; a forced policy makes every part private) | `report` (`id`, `issue_id`, `number`, `title`, `status`, `visibility`, `organisation_name`, `url` the issue's page, `duplicate_of_known`, `occurrences`, `attachments`), `waiting`; progress "Sending <name>" with a percentage; Cancel removes it |
-| `feedback_retry` | `service`, `outbox` | `sent` (reports), `refused` (titles), `waiting` |
+| `feedback_retry` | `service`, `outbox` | `sent` (reports), `refused` (titles), `waiting` (those being sent included), `sending` (how many another one sends now) |
 | `feedback_waiting` | `outbox` | no network: `waiting`, `titles` |
 | `feedback_reports` | `service` | `items`: the user's own reports, newest first, with their issue's `status` (new, needs_info, confirmed, planned, in_progress, fixed with `fixed_in`, wont_do, duplicate), `visibility`, `replies_count`, `last_reply`, `updated_at` |
 | `feedback_report` | `service`, `id` | `report` with its `replies` (`author_name`, `staff`, `text`, `created_at`) |
@@ -1823,7 +1872,7 @@ other account (another `id`).
 
 | Command | Fields | Answer |
 |---|---|---|
-| `installation_register` | `service`, `display_name` (optional; the service's "MitCad app user" when left out) | `account` (`kind` `installation`, `limited`), `installation_key`: the session started; progress "Solving the bot check", "Registering this computer". Refused: the service's own words in `message` (`too_many_requests` for the network's hourly or daily limit of new app accounts) |
+| `installation_register` | `service`, `display_name` (optional; the service's "MitCad app user" when left out) | `account` (`kind` `installation`, `limited`), `installation_key`: the session started; progress "Solving the bot check", "Registering this computer". Refused: the service's own words in `message` (`too_many_requests` for the network's hourly or daily limit of new app accounts). One at a time for each service: a second one waits and answers with the identity the first one made |
 | `installation_resume` | `service`, `installation_key` | `account` (the application's start); a key the service does not know (a reinstall, the account deleted) answers `sign_in_ended` with the code `unknown_key`: the application forgets it |
 | `session` | `service` | as above, with `installation` true for the app's identity |
 | `notices` | `service`, `unread` (default true) | `items` (`id`, `kind` `feedback.reply`, `feedback.status`, `feedback.merged`…, `title` the issue's, `detail`, `link` a path, `url` it absolute, `created_at`, `read`), `unread` |
@@ -1860,7 +1909,7 @@ Community row, app/COMMANDS.md "The Start tab").
 | `publication` | `service`, `ref` (an id or a short id) | `publication` (the service's `Publication`: `title`, `description` as written, `description_html`, `tags`, `category`, `licence`, `author`, `files` (`ord`, `kind` `image`, `thumb`, `viewer` or `download`, `name`, `media_type`, `size`, `width`, `height`), `designs`, `attribution`, `attribution_line`, `forked_from`, `publications`; `url` its page, made absolute when the service gives a path, empty when it is no web address), `account` (whether the session is an account's, which may copy it) |
 | `publication_file` | `service`, `ref`, `ord`, `path` | `path`, `size`: the file (an image, the thumbnail) written to `path` whole (at most 32 MB); nothing written on a failure |
 | `publication_fork` | `service`, `ref`, `licence` (optional: one the original's `fork_to` allows; default the original's), `name` (optional; default the publication's project's), `parent_id` (optional; default the personal space), `reuse` (optional, default false: an earlier fork of the same designs in the same place answered instead of a new one) | `fork` (`project` the new project, a resource with its `licence`, `files`, `attribution`, `attribution_text`, `reused`), `space_name` (the project's space, for its working copy's folder); then `open` makes its working copy. Refused: `signed_out` without an account, `bad_request` with the code `licence_not_allowed` for a license the original does not allow |
-| `publish` | `service`, `project_id`, `space_id` (the project's space, where the pictures go as blobs), `title` (at most 200 characters), `category` (one of `community`'s), `licence` (an SPDX id of `community`'s licences), `description` (optional, Markdown), `tags` (optional, at most 12; left out: the project's), `files` (optional: the designs' file ids; left out: every design at its newest version), `images` (absolute paths of the pictures the app made, the first the thumbnail), `designs` (optional: absolute paths of the design files; the components of MitCad Cloud's libraries they use go with the publication, whose `subscriber_parts` then name those that keep their own licence, [Libraries for Pro and Enterprise subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)) | `publication` (the service's `Publication`, as `publication`'s, `url` made absolute): the pictures the service lacks are uploaded first, then the publication is made (`createPublication`); the project's licence becomes the publication's. Refused: `invalid` without a title, category or licence (before anything is sent), `bad_request` for a category or licence the service does not take, `forbidden` without the project's Manager role |
+| `publish` | `service`, `project_id`, `space_id` (the project's space, where the pictures go as blobs), `title` (at most 200 characters), `category` (one of `community`'s), `licence` (an SPDX id of `community`'s licences), `description` (optional, Markdown), `tags` (optional, at most 12; left out: the project's), `files` (optional: the designs' file ids; left out: every design at its newest version), `images` (absolute paths of the pictures the app made, the first the thumbnail), `designs` (optional: absolute paths of the design files; the components of MitCad Cloud's libraries they use go with the publication, whose `subscriber_parts` are then those of closed libraries, [Libraries for Pro and Enterprise subscribers](linked-designs.md#libraries-for-pro-and-enterprise-subscribers)) | `publication` (the service's `Publication`, as `publication`'s, `url` made absolute): the pictures the service lacks are uploaded first, then the publication is made (`createPublication`); the project's licence becomes the publication's. Refused: `invalid` without a title, category or licence (before anything is sent), `bad_request` for a category or licence the service does not take, `forbidden` without the project's Manager role |
 | `project_public` | `service`, `project_id` | `project` (the service's `PublicProject`: `name`, `licence`, `tags`, `owner`, `public`, `readable`, `files`, `version_count`, `newest_at`, `publications` newest first, each `short_id`, `title`, `licence`, `created_at`, `current`, `designs` and, where the service gives it, `url` made absolute; `current_short_id`): the project card's "Published <date>" (`getPublicProject`, public) |
 
 The stand-in (`fake`, `cloud test-server --scenario community`): Cleo
@@ -1904,7 +1953,7 @@ as MitCad projects only (no STEP, 3MF or STL).
 | Command | Fields | Answer |
 |---|---|---|
 | `community_projects` | as `publications`' (`q`, `category`, `tags`, `cursor`, `limit`, `sort`: `new`, `popular`, `liked`, `forks`, `relevance`), and `include_drafts` (optional, default false: the drafts too, Show drafts) | `items` (each the service's `PublicProjectCard`: `id` the project, `name`, `title`, `state` (`draft` or `published`), `licence`, `category`, `tags`, `updated_at`, `published_at`, `publication_short_id` (its current publication; null for a draft), `owner` (`handle`, `name`), `thumbnail_url`, `summary`, `likes`, `remixes`, `downloads`, and `thumbnail_ord` as `publications`' items), `total`, `next_cursor` |
-| `publication_part` | `service`, `ref` (a publication's id or short id) or `project` (a draft's project id), `dir` (the cache of Community parts), `licence` (optional: the fork's, one the original allows; default the original's) | `root` (the part's folder: `<dir>/<service key>/<publication id>`, a draft's `<dir>/<service key>/draft-<project id>`, the service key the first 16 hexadecimal digits of the SHA-256 of its address; a folder an earlier fetch did not finish, or of older versions, is left and the next free name, `<name>-2`, … taken), `designs` (the project's MitCad designs in the folder, absolute, in its order), `cached` (true: taken from the cache, nothing sent but the publication's or the draft's page), `part` (the record kept beside the files as `community-part.json`: `format` `mitcad-community-part`, `version` 1, `service`, `publication` (`id` and `short_id` (empty for a draft), `url`, `title`, `licence`, `author`, `author_handle`, `project_id` the original project, `project_name`, `created_at` (a draft's newest save), `attribution_line`, `state` `published` or `draft`), `fork` (`project_id`, `licence`, `reused`), `attribution` and `attribution_text` (the fork's), `designs` (`path`, `file_id`, `version_id`, `number`: the versions fetched, so that a newer publication of the project can be offered later), `fetched_at`). `ATTRIBUTION.txt` beside them holds the attribution text. Refused: `signed_out` without an account for a part not in the cache (before anything is forked or written), `invalid` for a project without a MitCad design, the fork's refusals |
+| `publication_part` | `service`, `ref` (a publication's id or short id) or `project` (a draft's project id), `dir` (the cache of Community parts), `licence` (optional: the fork's, one the original allows; default the original's) | `root` (the part's folder: `<dir>/<service key>/<publication id>`, a draft's `<dir>/<service key>/draft-<project id>`, the service key the first 16 hexadecimal digits of the SHA-256 of its address; a fetch that fails or is cancelled removes its folder; one that MitCad's end cut off, or of older versions, is left and the next free name, `<name>-2`, … taken; a part is fetched once at a time: a second fetch waits and takes it from the cache), `designs` (the project's MitCad designs in the folder, absolute, in its order), `cached` (true: taken from the cache, nothing sent but the publication's or the draft's page), `part` (the record kept beside the files as `community-part.json`: `format` `mitcad-community-part`, `version` 1, `service`, `publication` (`id` and `short_id` (empty for a draft), `url`, `title`, `licence`, `author`, `author_handle`, `project_id` the original project, `project_name`, `created_at` (a draft's newest save), `attribution_line`, `state` `published` or `draft`), `fork` (`project_id`, `licence`, `reused`), `attribution` and `attribution_text` (the fork's), `designs` (`path`, `file_id`, `version_id`, `number`: the versions fetched, so that a newer publication of the project can be offered later), `fetched_at`). `ATTRIBUTION.txt` beside them holds the attribution text. Refused: `signed_out` without an account for a part not in the cache (before anything is forked or written), `invalid` for a project without a MitCad design, the fork's refusals |
 
 The application inserts the part's design linked, with its origin, license
 and attribution in the component's properties (app/COMMANDS.md, "Insert
@@ -1960,17 +2009,20 @@ organization's space) and, with `source`, `part`: Move to MitCad Cloud as a
 project per folder, one command per part, `part` a top-level folder of the
 source whose contents become the new project's top, or "/" for the files at
 the source's top alone; `history` `all` takes each part's own files'
-history. The working copies' `project_tree` names their `space_id` and
+history. A saved version that cannot go (it holds a chat conversation, or
+data its design refers to is missing from the history) is refused
+(`invalid`) before a project or a folder is made, for a part as for a
+whole project. The working copies' `project_tree` names their `space_id` and
 `project_id` under `mitcad_cloud`.
 
 `create_project` with `design` (a design file's path, not with `source`;
 Publish Design to MitCad Cloud) makes a project of its own
 from a copy of that one design: the file as it is saved, at the new
-project's top under its own name, with the B-rep files it refers to from
-the store of the project that holds it (none for a design outside a
-project). Nothing else of its folder or project goes, and both stay as
-they are. A file that is not a design, B-rep data it refers to that is
-missing, or `design` with `source` is refused (`invalid`) before anything
+project's top under its own name, with the B-rep and 2D drafting files it
+refers to from the stores of the project that holds it (none for a design
+outside a project). Nothing else of its folder or project goes, and both stay as
+they are. A file that is not a design, B-rep data or drafting it refers to
+that is missing, or `design` with `source` is refused (`invalid`) before anything
 is made in MitCad Cloud.
 
 The stand-in (`fake`, `cloud test-server --scenario groups`): the seeded
@@ -2215,7 +2267,7 @@ link or another special file (by the entry's Unix mode).
 | Command | Fields | Answer |
 |---|---|---|
 | `tutorial_courses` | `folder` (the store) | no network: `courses`, each installed course's record (`service`, `publication`, `short_id`, `title`, `author`, `licence`, `url`, `version`, `sha256`, `lessons`, `installed_at`) with `folder`, `tutorials` (its tutorials' manifests in the course's order, each with its `folder` and `start_path`, the first page's path) and `problems` (manifests that cannot be read, as `tutorial_list`'s) |
-| `tutorial_course_install` | `service`, `publication`, `folder` (the store) | the course read from the service, then installed (`state` `installed`), replaced by its newer version (`updated`) or left as it is at the same version and hash from the same service (`unchanged`, nothing downloaded); `course` as `tutorial_courses` lists it. Without an account where the service asks for one: `signed_out` with `detail.code` `sign_in_needed` (the app signs in and asks again); `not_found` for a course the service does not serve; the installed copy is kept whenever it fails |
+| `tutorial_course_install` | `service`, `publication`, `folder` (the store) | the course read from the service, then installed (`state` `installed`), replaced by its newer version (`updated`) or left as it is at the same version and hash from the same service (`unchanged`, nothing downloaded); `course` as `tutorial_courses` lists it. Without an account where the service asks for one: `signed_out` with `detail.code` `sign_in_needed` (the app signs in and asks again); `not_found` for a course the service does not serve; the installed copy is kept whenever it fails or is cancelled; a course is installed once at a time: a second one waits |
 | `tutorial_courses_update` | `service`, `folder` (the store) | `courses`: each installed course with `publication`, `title`, `version` and `state`: `updated` (a newer version installed), `unchanged`, `removed` (the service does not serve it, hidden or removed: its folder deleted), `failed` (with `error`; the copy stays) or `other_service` (installed from another service: left as it is) |
 
 `mitcad-cli cloud test-server --scenario links` also serves Cleo
@@ -2378,7 +2430,8 @@ checked: the size table is in the component's design, which is fetched only
 by `community_library_fetch`.
 
 In the application the link opens Insert from Library on that component,
-which fetches and inserts only when the user chooses Insert there
+which fetches only when the user chooses Download there; its Insert opens
+Place Component, which starts on the link's `row` and inserts at Place
 (app/COMMANDS.md "Insert links of the Community library").
 
 ## MitCad Cloud: a trial version's channel
@@ -2417,3 +2470,34 @@ lower-case letters, digits and hyphens) is refused before anything is sent.
 `/fake/trials-close` (`closed`), `/fake/trials-terms` (`accepted`), and
 `/fake/trials-release` (`manifest`) sets the releases' manifest that
 `/fake/trials-release-manifest` serves.
+
+## MitCad Cloud: an interrupted move with all saved history
+
+`create_project` with `source` and `history` `all` queues the folder's
+files before it uploads the first saved version, and notes in the working
+copy which versions are not stored yet. When the upload ends early (offline,
+the storage full, the sign-in ended, cancelled), the project is made, so the
+command does not fail: it answers `root` and the rest as usual, with
+
+- `uploaded.stopped`: why it ended;
+- `history_versions`: how many versions are stored so far;
+- `queued` and `status.waiting`: the files that wait;
+- `status.history_waiting`: the designs (project paths) whose saved versions
+  are not all stored. Every `status` has it, empty when none wait.
+
+A move without history that ends early answers the same way.
+
+The working copy's next `upload` goes on: the versions not stored yet first,
+oldest first, read again from the local project (those of the move, not
+versions saved there later), then the waiting saves. While versions wait, the
+saves wait behind them. The `upload` (or the `create_project`) that ends the
+history has in `uploaded`
+
+- `history_versions`: how many versions were stored in all;
+- `history_left_out`: the designs whose versions could not all go. Their
+  newest version is uploaded alone.
+
+Both are absent otherwise. Versions are left out when the local project or
+its history no longer has them, when someone else saved the design since
+(the waiting save is then a `conflict`, as any lost race), or when the
+service refuses that file.

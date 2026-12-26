@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_layers.rs core/model-api/src/drafting_line.rs core/drafting/src/layers.rs
-# check-all sources: core/drafting/src/layers core/drafting/src/command/layer_cmds.rs core/model/src/drawing
+# check-all sources: core/drafting/src/layers core/drafting/src/command/layer_cmds.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-layer-states.mitcad-ui tools/ui-scripts/drafting-layer-states.json
 # Layer merge, delete and layer states of 2D drafting (mitcad#5224) in the
 # build VM: the steps tools/ui-scripts/drafting-layer-states.mitcad-ui on

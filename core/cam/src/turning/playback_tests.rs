@@ -116,6 +116,15 @@ fn live_tools_and_the_sub_spindle_wait_for_mill_turn() {
     assert!(two_axis(&program).is_ok());
     program.operations[2].sub = true;
     assert!(two_axis(&program).unwrap_err().contains("sub-spindle"));
+    let live = crate::turning::live_tests::flange_program();
+    let first = live.operations.iter().find(|o| o.live.is_some()).unwrap();
+    assert_eq!(
+        two_axis(&live).unwrap_err(),
+        format!(
+            "{}: the player takes turning in X and Z for now; live tools come with mill-turn.",
+            first.name
+        )
+    );
 }
 
 #[test]

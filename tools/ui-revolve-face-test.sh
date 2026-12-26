@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/CommandSupport.cpp
 # check-all sources: app/framework/Command.hpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/features/revolve.rs core/ffi/src/kernel/face_revolve.rs
+# check-all sources: core/model/src/features/revolve.rs core/ffi-kernel/src/kernel/face_revolve.rs
 # check-all sources: core/cpp/bridge/face_revolve.cpp geometry/src/face_revolve.cpp tools/cli
 # Revolve with a planar body face as the profile (mitcad#543, as Extrude's
 # since mitcad#535) through the real UI, on a design mitcad-cli makes: a

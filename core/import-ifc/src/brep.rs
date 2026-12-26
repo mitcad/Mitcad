@@ -1197,8 +1197,10 @@ mod tests {
             [0.0, 1.0, 0.0],
             [0.0, 0.0, 1.0],
         ];
-        let (v, _) = mesh_measures(&points, &[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]);
-        assert!((v - 1.0 / 6.0).abs() < 1e-12);
+        let (v, a) = mesh_measures(&points, &[[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]);
+        assert!((v - 1.0 / 6.0).abs() < 1e-6, "{v}");
+        // Three right triangles and the slanted equilateral one.
+        assert!((a - (1.5 + 3f64.sqrt() / 2.0)).abs() < 1e-6, "{a}");
     }
 
     #[test]

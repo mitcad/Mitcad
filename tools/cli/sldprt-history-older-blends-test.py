@@ -11,12 +11,13 @@ one shelled 2 mm inwards, its back face open.
 The first part imported with mitcad-cli import-sldprt --check --save
 --report: the history is replayed and kept (every stored body matched, no
 body replaced or added), with two fillets and a chamfer translated, as the
-timeline's features of the file's names, each without an error. Then each
-value is edited on its own (the 10 mm radius to 8 mm, the 2 mm one to
-1.5 mm, the chamfer's distance to 1.5 mm and its angle to 40 degrees), the
-design saved and opened again: every feature rebuilds without an error,
-still one body, of another volume; the value set back gives the imported
-volume again.
+timeline's features of the file's names, each without an error. Then, in
+one opening (parameter_changes.py), each value is edited on its own (the
+10 mm radius to 8 mm, the 2 mm one to 1.5 mm, the chamfer's distance to
+1.5 mm and its angle to 40 degrees) and the edit undone before the next:
+every feature rebuilds without an error, still one body, of another volume;
+after the last undo the volume is the imported one again. The first of the
+edits is also made on its own, saved and opened again: the same volume.
 
 The second part the same way (mitcad#6107): its shell a feature too, the
 one body of the volume the file stores; its wall edited to 1.5 mm and the
@@ -28,7 +29,7 @@ refused and the stored body came in alone.
 The third part (mitcad#6212), a sheet metal plate 1.5 mm thick with a
 sketched bend of 90 degrees, is imported and checked the same way: its base
 flange and its bend translated, the replayed body the stored one, the bend's
-angle edited to 60 degrees, saved, reopened and set back.
+angle edited to 60 degrees and the edit undone, and saved and reopened.
 
 Skipped when the variable is not set or the folder holds no such archive.
 
@@ -44,6 +45,7 @@ import subprocess
 import sys
 import zipfile
 
+from parameter_changes import run_changes
 from reported_designs import check, load, run
 
 FOLDER = "github-1840"
@@ -53,7 +55,8 @@ SHELLED = "d680263b"  # the same block shelled
 SHEET = "7c50d4fe"  # the sheet metal plate with a sketched bend
 SKIP = "sldprt history older blends: skipped"
 # The features edited and their values: (name, the value as imported, as
-# edited); lengths in mm, angles in degrees.
+# edited); lengths in mm, angles in degrees. A part's first edit is also
+# saved and reopened.
 EDITS = [
     ("ﾌｨﾚｯﾄ" + "1", "length", 10.0, 8.0),
     ("ﾌｨﾚｯﾄ" + "2", "length", 2.0, 1.5),
@@ -142,12 +145,10 @@ def same(a, b):
     return abs(a - b) <= SAME * max(abs(a), abs(b))
 
 
-def parameters_of(cli, work, case, design, feature):
-    """The model parameters of the feature (a saved design's record)."""
-    _, answer = run(cli, work, case, design, [], query={"query": "parameters"})
-    rows = answer.get("parameters", answer) if isinstance(answer, dict) else answer
+def parameters_of(parameters, feature):
+    """The feature's (a saved design's record) of the model parameters."""
     owners = {str(feature.get("uid")), str(feature.get("name"))}
-    return [p for p in rows if str(p.get("owner")) in owners]
+    return [p for p in parameters if str(p.get("owner")) in owners]
 
 
 def value_of(parameter, kind):
@@ -169,7 +170,8 @@ def part_case(cli, work, part, label, edits, counts, stored=None):
                            "--report", report_path],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     output = (done.stdout or "") + (done.stderr or "")
-    line = next((x for x in output.splitlines() if x.startswith("feature history:")), "")
+    line = next((x.strip() for x in output.splitlines()
+                 if x.strip().startswith("feature history:")), "")
     print(f"note {label}: {line}")
     check(done.returncode == 0, f"{label}: the import failed ({done.returncode}):\n{output[-4000:]}")
     with open(report_path, encoding="utf-8") as f:
@@ -190,46 +192,60 @@ def part_case(cli, work, part, label, edits, counts, stored=None):
         check(shell.get("type") == "shell" and len(shell.get("faces", [])) == 1
               and shell["faces"][0].startswith("F2:start("),
               f"{label}: {SHELL} is no shell open at the back: {json.dumps(shell, ensure_ascii=False)}")
-    base = built(cli_json([cli, "info", imported, "--json"], f"{label} info"), label)
-    print(f"note {label} as imported: {base:.3f} mm3")
-    check(stored is None or same(base, stored),
-          f"{label}: {base:.6f} mm3 as imported, the file's body has {stored}")
+    # The parameter of each edit, from one query of the design as imported.
+    _, answer = run(cli, work, f"{label}-parameters", imported, [], query={"query": "parameters"})
+    parameters = answer.get("parameters", answer) if isinstance(answer, dict) else answer
+    changes = []  # (the edit's label, [(the parameter's name, the value set)])
     for k, (name, kind, before, after) in enumerate(edits):
         feature = by_name.get(name)
         check(feature is not None, f"{label}: no feature {name}: {sorted(by_name)}")
-        rows = parameters_of(cli, work, f"{label}-parameters-{k}", imported, feature)
+        rows = parameters_of(parameters, feature)
         mine = [p for p in rows if value_of(p, kind) is not None
                 and abs(abs(value_of(p, kind)) - before) < 1e-6]
         check(len(mine) == 1, f"{label}: {name} has {len(mine)} {kind} parameters of {before}: "
                               f"{json.dumps(rows, ensure_ascii=False)[:2000]}")
-        parameter = mine[0]
         # A fold's angle is signed by the side of the sheet it turns towards.
-        sign = "-" if value_of(parameter, kind) < 0.0 else ""
+        sign = "-" if value_of(mine[0], kind) < 0.0 else ""
         unit = "deg" if kind == "angle" else "mm"
-        case = f"{label}-edit-{k}"
-        edited = os.path.join(work, f"{case}.mitcad")
-        script = os.path.join(work, f"{case}-script.json")
-        with open(script, "w", encoding="utf-8") as f:
-            json.dump([{"cmd": "set_parameter", "name": parameter["name"],
-                        "expression": f"{sign}{after} {unit}"}], f)
-        got = built(cli_json([cli, "run", script, "--open", imported, "--save", edited,
-                              "--json"], case), case)
-        check(not same(got, base), f"{case}: {name} {before} -> {after} {unit} leaves the "
+        changes.append((f"{label}-edit-{k}", [(mine[0]["name"], f"{sign}{after} {unit}")]))
+
+    # Every edit in one opening, each undone before the next.
+    folder = os.path.join(work, label)
+    os.makedirs(folder, exist_ok=True)
+    ran, why = run_changes(cli, folder, imported, changes)
+    check(ran is not None, f"{label}: {why}")
+    opened, reports, back = ran
+    base = built(opened, f"{label} as imported")
+    print(f"note {label} as imported: {base:.3f} mm3")
+    check(stored is None or same(base, stored),
+          f"{label}: {base:.6f} mm3 as imported, the file's body has {stored}")
+    volumes = {}
+    for (case, sets), (name, _, before, _) in zip(changes, edits):
+        got = volumes[case] = built(reports[case], case)
+        check(not same(got, base), f"{case}: {name} {before} -> {sets[0][1]} leaves the "
                                    f"volume at {got:.3f} mm3")
-        # Saved and opened again: the same.
-        reopened = built(cli_json([cli, "info", edited, "--json"], f"{case} reopened"),
-                         f"{case} reopened")
-        check(same(reopened, got), f"{case}: reopened {reopened:.3f} mm3, saved {got:.3f}")
-        # The value set back: the shape as imported.
-        restore = os.path.join(work, f"{case}-restore-script.json")
-        with open(restore, "w", encoding="utf-8") as f:
-            json.dump([{"cmd": "set_parameter", "name": parameter["name"],
-                        "expression": f"{sign}{before} {unit}"}], f)
-        back = built(cli_json([cli, "run", restore, "--open", edited, "--json"],
-                              f"{case} restored"), f"{case} restored")
-        check(same(back, base), f"{case}: set back {back:.3f} mm3, imported {base:.3f}")
-        print(f"ok   {label}: {name} {before} -> {after} {unit}: {got:.3f} mm3, "
-              f"reopened the same, set back {back:.3f} mm3")
+        print(f"ok   {label}: {name} {before} -> {sets[0][1]}: {got:.3f} mm3")
+    # The last edit undone too: the shape as imported.
+    undone = built(back, f"{label} with its edits undone")
+    check(same(undone, base), f"{label}: with its edits undone {undone:.3f} mm3, "
+                              f"imported {base:.3f}")
+
+    # The first edit saved and opened again: the same.
+    case, sets = changes[0]
+    edited = os.path.join(work, f"{case}.mitcad")
+    script = os.path.join(work, f"{case}-script.json")
+    with open(script, "w", encoding="utf-8") as f:
+        json.dump([{"cmd": "set_parameter", "name": name, "expression": value}
+                   for name, value in sets], f)
+    got = built(cli_json([cli, "run", script, "--open", imported, "--save", edited, "--json"],
+                         f"{case} saved"), f"{case} saved")
+    check(same(got, volumes[case]), f"{case}: saved {got:.3f} mm3, {volumes[case]:.3f} in the "
+                                    f"opening of every edit")
+    reopened = built(cli_json([cli, "info", edited, "--json"], f"{case} reopened"),
+                     f"{case} reopened")
+    check(same(reopened, got), f"{case}: reopened {reopened:.3f} mm3, saved {got:.3f}")
+    print(f"ok   {label}: edits undone {undone:.3f} mm3; {case} saved and reopened "
+          f"{reopened:.3f} mm3")
 
 
 def main():

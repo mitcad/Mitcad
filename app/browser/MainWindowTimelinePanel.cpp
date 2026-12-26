@@ -25,8 +25,10 @@
 //     place kept under floating/timelineWindow/ and restored in the first
 //     window of the next start, on a connected display
 //     (timelineWindowGeometry); dragging the strip by its edge (the card's
-//     margins, not the timeline) out of its place does it as well. Never
-//     hidden at the edge: it stays until it is hidden or closed.
+//     margins, not the timeline) out of its place does it as well, unless
+//     Preferences › Browser and Timeline › Drag the Timeline out by its
+//     edge is off (timelineDragOut, mitcad#6989): then the strip stays.
+//     Never hidden at the edge: it stays until it is hidden or closed.
 //   - Restore Default Layout: shown, at the bottom of the window.
 // Logged:
 //   Timeline hidden (Alt+Shift+T)            the command, with its key
@@ -35,6 +37,9 @@
 //   Timeline reveal band at x,y: wxh         the band's middle (ToolbarPanelReveal)
 //   Timeline revealed at bottom edge: panel x,y wxh
 //   Timeline hidden again (the pointer left it)
+//   Timeline edge at x,y                     the strip's lower edge, for the UI tests
+//   Timeline dragged out of the window
+//   Timeline drag-out off: the strip stays   a drag-out the setting refused
 //   Timeline in its own window: x,y wxh on <screen>
 //   Timeline back in the design window
 //   Timeline window placed: x,y wxh on <screen>   kept after a move or resize
@@ -65,6 +70,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/FloatingPanelWindow.hpp"
 #include "../framework/GlassCard.hpp"
@@ -210,7 +216,30 @@ void MainWindow::setUpTimelinePanel() {
     // Dragged by its edge (the card's margins, not the timeline, whose
     // drags move features and the marker) out of its place: a window.
     GlassCard* card = m_timelineCard;
-    card->setToolTip(tr("Drag the strip by its edge to put the Timeline in a window of its own"));
+    // Not while Preferences keeps the strip in its place (mitcad#6989): the
+    // tooltip goes too, in every window at once.
+    const auto showTip = [card] {
+      card->setToolTip(timelineDragOut()
+                           ? tr("Drag the strip by its edge to put the Timeline in a window of its own")
+                           : QString());
+    };
+    showTip();
+    connect(&BrowserPreferencesNotifier::instance(), &BrowserPreferencesNotifier::timelineDragOutChanged, card,
+            showTip);
+    if (uiPlacesLogged()) {
+      // The middle of the card's lower margin, where a UI test takes hold
+      // of the strip's edge.
+      auto* places = new EventHook(card, [card](QObject* watched, QEvent* event) {
+        if (watched == card && card->isVisible() &&
+            (event->type() == QEvent::Show || event->type() == QEvent::Move || event->type() == QEvent::Resize)) {
+          const QPoint at = GlassCard::mapToHost(
+              card, QPoint(card->width() / 2, card->height() - GlassCard::barMargins().bottom() / 2));
+          qInfo().noquote() << QStringLiteral("Timeline edge at %1,%2").arg(at.x()).arg(at.y());
+        }
+        return false;
+      });
+      card->installEventFilter(places);
+    }
     auto start = std::make_shared<QPoint>();
     auto* drag = new EventHook(card, [this, start](QObject* watched, QEvent* event) {
       const auto* widget = qobject_cast<QWidget*>(watched);
@@ -230,7 +259,11 @@ void MainWindow::setUpTimelinePanel() {
         if (!start->isNull() && move->buttons().testFlag(Qt::LeftButton) &&
             (at - *start).manhattanLength() >= kDragOut && !m_timelineDetached &&
             timelinePresentation() == TimelinePresentation::Strip) {
-          *start = QPoint();
+          *start = QPoint(); // once for each press
+          if (!timelineDragOut()) {
+            qInfo().noquote() << QStringLiteral("Timeline drag-out off: the strip stays");
+            break;
+          }
           qInfo().noquote() << QStringLiteral("Timeline dragged out of the window");
           setTimelineDetached(true, at);
           return true;

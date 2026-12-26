@@ -36,7 +36,9 @@
 //!   ordinary fit point spline for everything else (profiles, offsets,
 //!   exports). A curve that is no longer a fit point spline (deleted,
 //!   trimmed, broken, a point inserted) loses its record and stays the
-//!   geometry it is.
+//!   geometry it is. So does one that goes into a sketch block
+//!   (`free_in_blocks`, mitcad#6907): the instance keeps its block's
+//!   shape.
 
 use std::collections::BTreeSet;
 
@@ -45,7 +47,7 @@ use serde::{Deserialize, Serialize};
 use crate::edit::SketchEdit;
 use crate::expr::{
     AngleUnit, ColumnError, Dims, EvalContext, Expr, Lookup, ParameterTable, Quantity, TableColumn,
-    Unit, replace_references,
+    Unit, replace_references, replace_table_references,
 };
 use crate::geometry::{Curve2, Nurbs, dist};
 use crate::ids::EntityUid;
@@ -341,6 +343,24 @@ impl EquationCurve {
         names
     }
 
+    /// The tables its formulas and range look values up in (mitcad#6696).
+    /// The variable stands for no table: `x.Length` is a column of the
+    /// table `x`.
+    pub fn table_names(&self) -> BTreeSet<String> {
+        self.formulas()
+            .into_iter()
+            .map(|(_, text)| text)
+            .chain([self.start.as_str(), self.end.as_str()])
+            .filter_map(|text| Expr::parse(text).ok())
+            .flat_map(|expr| {
+                expr.table_references()
+                    .into_iter()
+                    .map(|(table, _)| table.to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Rewrites the references to a renamed parameter; whether any
     /// changed. Inside the formulas the variable's name is the variable.
     pub fn rename_parameter(&mut self, old: &str, new: &str) -> bool {
@@ -363,6 +383,33 @@ impl EquationCurve {
         rename(&mut self.start, false);
         rename(&mut self.end, false);
         changed
+    }
+
+    /// Whether `uses` holds for one of its formulas or an end of its range.
+    pub fn any_expression(&self, uses: &dyn Fn(&Expr) -> bool) -> bool {
+        self.formulas()
+            .into_iter()
+            .map(|(_, text)| text)
+            .chain([self.start.as_str(), self.end.as_str()])
+            .any(|text| Expr::parse(text).is_ok_and(|expr| uses(&expr)))
+    }
+
+    /// Rewrites the formulas' and the range's references to the renamed
+    /// table `table` (`column` None) or to its renamed column
+    /// (mitcad#6687). The variable stands for no table: `x.Length` is a
+    /// column of the table `x`.
+    pub fn rename_table(&mut self, table: &str, column: Option<&str>, new: &str) {
+        for text in [
+            &mut self.x,
+            &mut self.y,
+            &mut self.r,
+            &mut self.start,
+            &mut self.end,
+        ] {
+            if let Ok(expr) = Expr::parse(text) {
+                *text = replace_table_references(text, &expr, table, column, new);
+            }
+        }
     }
 }
 
@@ -795,6 +842,15 @@ pub fn used_parameters(def: &crate::def::SketchDef) -> BTreeSet<String> {
         .collect()
 }
 
+/// The tables a sketch's equation curves look values up in: what its
+/// evaluation reads beside the parameters (mitcad#6696).
+pub fn used_tables(def: &crate::def::SketchDef) -> BTreeSet<String> {
+    def.equations
+        .iter()
+        .flat_map(EquationCurve::table_names)
+        .collect()
+}
+
 /// The spline of a curve's record: its points and whether it is closed;
 /// None when the curve is gone or no longer a fit point spline.
 fn spline_of(entities: &[Entity], curve: EntityUid) -> Option<(Vec<EntityUid>, bool)> {
@@ -817,16 +873,49 @@ fn set_fixed_point(entities: &mut [Entity], id: EntityUid, at: [f64; 2]) {
     }
 }
 
+/// The equation curves of closed block instances made the block's plain
+/// splines (mitcad#6907): their records go and their points are free, as a
+/// copy's are. The instance binds the points to its block's shape, where
+/// formulas and fixed points would ask for a second one and hold it in
+/// place. An instance open for an edit in place keeps them until it closes.
+fn free_in_blocks(def: &mut crate::def::SketchDef) {
+    if def.equations.is_empty() || def.blocks.is_empty() {
+        return;
+    }
+    let held: BTreeSet<EntityUid> = def
+        .blocks
+        .iter()
+        .filter(|b| b.open.is_none())
+        .flat_map(|b| b.entities.values().map(|r| r.uid()))
+        .collect();
+    let (freed, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut def.equations)
+        .into_iter()
+        .partition(|q| held.contains(&q.curve));
+    def.equations = kept;
+    for q in freed {
+        let points = spline_of(&def.entities, q.curve).map(|(points, _)| points);
+        for p in points.unwrap_or_default() {
+            if let Some(e) = def.entity_mut(p) {
+                e.fixed = false;
+            }
+        }
+    }
+}
+
 /// A sketch's equation curves placed again from their formulas with the
 /// parameters of `table`, the same number of points each, before a solve:
-/// the records whose curves are no longer fit point splines are dropped,
-/// and each curve's points are fixed where its formulas put them now. What
-/// a person is to know comes back as warnings: a curve that keeps its last
-/// shape because its formulas fail now (a parameter deleted, a value with
-/// no finite result), one that deviates from its formulas more than its
-/// tolerance with the points it has, a profile curve that crosses itself.
+/// the records whose curves are no longer fit point splines, or are in a
+/// block instance (`free_in_blocks`), are dropped, and each curve's points
+/// are fixed where its formulas put them now. What a person is to know
+/// comes back as warnings: a curve that keeps its last shape because its
+/// formulas fail now (a parameter deleted, a value with no finite result),
+/// one that deviates from its formulas more than its tolerance with the
+/// points it has, a profile curve that crosses itself.
 pub fn follow_formulas(def: &mut crate::def::SketchDef, table: &ParameterTable) -> Vec<String> {
     let mut warnings = Vec::new();
+    // First, so that a point shared with a curve that keeps its formulas is
+    // fixed again below.
+    free_in_blocks(def);
     let entities = &def.entities;
     def.equations
         .retain(|q| spline_of(entities, q.curve).is_some());

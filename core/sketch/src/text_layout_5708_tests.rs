@@ -349,7 +349,7 @@ fn fit_to_frame_makes_a_text_that_would_not_fit_smaller_and_never_larger() {
 }
 
 #[test]
-fn a_text_without_the_new_fields_is_saved_and_laid_out_as_before() {
+fn a_text_without_the_new_fields_is_saved_as_before() {
     let text = SketchText::new(EntityUid(4), "AB", [1.0, 2.0], 3.0);
     let saved = serde_json::to_value(&text).unwrap();
     for key in ["width_scale", "frame_margin", "fit_frame", "line_spacing"] {

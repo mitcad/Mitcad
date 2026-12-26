@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/edge_copies.rs (mitcad#3360): copies of
+// C++ half of core/ffi-kernel/src/kernel/edge_copies.rs (mitcad#3360): copies of
 // a body's edges as free curves, which a Reference Geometry collects into
 // one body.
 

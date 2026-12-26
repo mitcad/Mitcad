@@ -18,9 +18,13 @@
 #   6. the study's eye hides the colors and shows them again;
 #   7. more cycles: the verdict follows without a solve, the plate cracks;
 #   8. the static study changed: the results are out of date.
+# A panel's table is logged as shown, a value and its unit kept together with
+# a no-break space (mitcad#6603); the "Simulation ..." lines have ordinary ones.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
+# The quoted character is a no-break space.
+set nbsp ' '
 command view.fit
 wait-idle
 
@@ -53,13 +57,15 @@ mark
 command simulate.fatigue_settings
 wait-log '^Fatigue settings panel: Fatigue1$'
 wait-log '^Panel Fatigue Settings chart factors: Cycles / Stress amplitude [(]MPa[)]: curves Smooth specimen, Part; [0-9]+ points, '
-wait-log '^Panel Fatigue Settings table factors: Smooth specimen.s endurance limit: 80 MPa; Surface finish: '
+wait-log '^Panel Fatigue Settings table factors: Smooth specimen.s endurance limit: 80${nbsp}MPa; Surface finish: '
 wait-idle
 mark
 qt-choice input_finish 'Polished'
 qt-choice input_loading 'Bending'
-qt-choice input_reliability '50 %'
-wait-log '^Panel Fatigue Settings table factors: .*; Notch: .*; Part.s endurance limit: 80 MPa$'
+# The choice's number and percent sign are kept together with a nonbreaking
+# space too (mitcad#6613).
+qt-choice input_reliability '50${nbsp}%'
+wait-log '^Panel Fatigue Settings table factors: .*; Notch: .*; Part.s endurance limit: 80${nbsp}MPa$'
 screenshot '${MITCAD_TEST_WORK}/simulate-fatigue-${MITCAD_TEST_LAYOUT}-settings.png'
 mark
 button '^OK$'

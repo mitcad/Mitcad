@@ -17,10 +17,10 @@ impl Document {
         path: &str,
         format: &str,
     ) -> Result<PreviewedSave, ApiError> {
-        let saved = self
-            .0
-            .save_file_drawing_preview(Path::new(path), design_format(format)?)
-            .map_err(|e| ApiError(e.to_string()))?;
+        let format = design_format(format)?;
+        let saved =
+            mitcad_ffi_commands::save_file_drawing_preview(&mut self.0, Path::new(path), format)
+                .map_err(|e| ApiError(e.to_string()))?;
         Ok(PreviewedSave {
             text: saved.text,
             warning: saved.warning.unwrap_or_default(),

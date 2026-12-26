@@ -42,6 +42,7 @@
 #include "view/Decals.hpp"
 #include "view/HeifDecoder.hpp"
 #include "view/ImageFile.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -394,7 +395,8 @@ CommandDef MainWindow::decalCommand() {
                 dialogOpenFileName(this, tr("Insert Decal"), dialogFolder(DialogGroup::Import), filter);
             if (!path.isEmpty()) {
               rememberDialogFolder(DialogGroup::Import, path);
-              qDebug().noquote() << QStringLiteral("Decal file chosen: %1").arg(QFileInfo(path).fileName());
+              qDebug().noquote() << QStringLiteral("Decal file chosen: %1")
+                                        .arg(logname::file(QFileInfo(path).fileName()));
               // Into Image as if typed (mitcad#2474): the panel is evaluated
               // again at once, its message, preview and OK follow the file.
               if (!chooseInCommand(kDecalId, QStringLiteral("file"), QDir::toNativeSeparators(path))) {

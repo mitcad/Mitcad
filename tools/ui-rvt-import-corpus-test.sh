@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files core/rvt core/cfb core/import-rvt core/import-ifc core/import-base core/ffi/src/rvt_import.rs core/tests tools/cli
+# check-all sources: app/files core/rvt core/cfb core/import-rvt core/import-ifc core/import-base core/ffi-imports/src/rvt_import.rs core/tests tools/cli
 # check-all time limit: 896 (mitcad#4802: the known-good 669 s of tools/ui-rvt-import-test.sh with this project in it, the most of 5.-8.12.2026; a quarter more and 60 s)
 # The .rvt import through File > Open of the corpus's MIT-licensed project
 # (mitcad#274; a test of its own since mitcad#4802, so that the test

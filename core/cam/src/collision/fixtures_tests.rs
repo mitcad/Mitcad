@@ -229,3 +229,18 @@ fn the_hits_are_the_collision_checks() {
     assert!(a.len() > 10 && a.len() < 120, "{}", a.len());
     assert_eq!(a, b);
 }
+
+/// A thread mill is in the program without its teeth: beside a fixture it
+/// is as wide as it is.
+#[test]
+fn a_thread_mill_is_held_against_a_fixture_with_its_teeth() {
+    // The core, 3 mm in radius, passes the jaw 1 mm off.
+    let mut p = program(15.0, &[along("Thread Milling 1", 4.0, -14.0)]);
+    assert_eq!(fixture_collisions(&p, &nose(), &[jaw()]), []);
+    p.own_diameters.push((1, 9.8));
+    let hits = fixture_collisions(&p, &nose(), &[jaw()]);
+    assert_eq!(
+        hits[0].message,
+        "Thread Milling 1: the cutter runs into the fixture Vise."
+    );
+}

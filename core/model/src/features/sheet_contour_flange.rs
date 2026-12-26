@@ -19,7 +19,9 @@
 use super::geom_ref::{GeomRef, Want};
 use super::sheet::{Relief, warn_legacy_bend_relief};
 use super::sheet_folded::{SheetMiter, SheetMiterCorner, boundary_ref, map_relief};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -248,6 +250,14 @@ impl FeatureInfo for SheetContourFlangeDef {
         Ok(())
     }
     fn creates_bodies(&self) -> bool {
+        true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
         true
     }
 }

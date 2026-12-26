@@ -13,6 +13,7 @@ doctest = false
 
 [dev-dependencies]
 mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-model-commands = { path = "../../model-commands" }
 mitcad-model-api = { path = "../../model-api" }
 mitcad-model-diff = { path = "../../model-diff" }
 serde_json.workspace = true

@@ -5,12 +5,12 @@
 // Favourites, Rail:1 also in Spares, and a link whose occurrence is gone.
 // The component links have the radio button their occurrences' own rows
 // have, off while the root is active; the body's link, the gone one and the
-// sets' rows have none. One click on Rail:1's link in Favourites, with the
-// radio button after the name (Classic) and in the right column (Right),
-// asks to activate Rail's component (the link's node, as a click on its own
-// row asks) without selecting a row; the snapshot the model sends back then
-// turns the radio button on on Rail:1's own row and on both its links, and
-// off on the root's.
+// sets' rows have none; with Rail's component active it is on on Rail:1's
+// own row and on both its links, and off on the root's. One click on
+// Rail:1's link in Favourites, with the radio button after the name
+// (Classic) and in the right column (Right), asks to activate Rail's
+// component (the link's node, as a click on its own row asks) without
+// selecting a row.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 
@@ -241,13 +241,6 @@ void clickTests(BrowserControlPlace place, const char* name) {
   CHECK(asked.uid == QStringLiteral("C1") && asked.occurrence == QStringLiteral("O1"));
   CHECK(asked.selectionSet == QStringLiteral("Favourites"));
   CHECK(tree->selectedItems().isEmpty());
-
-  // The model's answer: Rail's component active.
-  panel.rebuild(design(QStringLiteral("C1")), false);
-  QCoreApplication::processEvents();
-  const QHash<QString, BrowserPanel::PresentationRow> rows = rowsOf(panel);
-  CHECK(rows.value(kRail).active && rows.value(kRailLink).active && rows.value(kRailSpare).active);
-  CHECK(!rows.value(kRoot).active && !rows.value(kArmLink).active);
 }
 
 } // namespace

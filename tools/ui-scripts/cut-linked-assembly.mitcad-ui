@@ -23,6 +23,9 @@
 #   6. Saved: the wrapper checks the file with cut-linked-assembly-check.json
 #      (the three cuts on plate:1, 3362.920 mm3 shown) and the part's file as
 #      it was written.
+#   7. plate:1's row selected, the command Open Linked Design (mitcad#6574)
+#      opens plate.mitcad in a tab of its own and says that it opens without
+#      the cuts made here.
 # Run by tools/ui-cut-linked-assembly-test.sh (Linux),
 # tools/ui-windows-cut-linked-assembly-test.ps1 (Windows) and
 # tools/ui-macos-cut-linked-assembly-test.sh (macOS).
@@ -152,4 +155,15 @@ expect-model-bodies 1 4000
 mark
 command file.save
 wait-log '^Saved .*holder[.]mitcad$'
+
+# 7. Open Linked Design of the machined occurrence, by the command.
+mark
+click-logged '^Browser Root/plate:1 at '
+wait-log '^Selected: 1 component \[component C1 in O1\]$'
+command assemble.open_linked_design
+wait-log '^Open Linked Design of machined C1$'
+wait-log '^Message band: hint plate opens as its own design, without the cuts this assembly machines it with[.]$'
+wait-log '^Open Linked Design: .*/plate[.]mitcad$'
+wait-idle
+expect-document-windows 2
 expect-never 'TestDriver: FAIL'

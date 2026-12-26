@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_text.rs core/drafting/src/text core/drafting/src/command core/drafting/src/render
-# check-all sources: core/model/src/drawing tools/ui-scripts/drafting-text.mitcad-ui tools/ui-scripts/drafting-text.json
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing tools/ui-scripts/drafting-text.mitcad-ui tools/ui-scripts/drafting-text.json
 # Texts, multileaders and text styles of 2D drafting (mitcad#4744): the
 # shared input script tools/ui-scripts/drafting-text.mitcad-ui of
 # tools/ui-drafting-text-test.sh in the Qt frontend: Text, Text Style,

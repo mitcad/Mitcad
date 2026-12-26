@@ -14,18 +14,20 @@
 //! history (the rest deleted from the copy, the root bodies left out taken
 //! out by Remove Bodies), in one undo step; a component placed more than
 //! once and ticked differently in its places is refused before anything
-//! changes. Through the application: `tools/ui-body-paste-test.sh`.
+//! changes; one cancelled at any point leaves the design as it was
+//! (mitcad#6473). Through the application: `tools/ui-body-paste-test.sh`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{BodyUid, ComponentUid, OccurrenceUid};
-use mitcad_model::test_support::{def, extrude, num};
+use mitcad_model::test_support::{def, extrude, fails_and_leaves_redo, num, undo_a_step};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, RecomputeMonitor};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Result<Value, String> {
@@ -449,4 +451,70 @@ fn a_component_placed_twice_and_ticked_differently_is_refused_before_anything_ch
                                          format!("{}/{}", source.board2, source.cap)]}}),
     )
     .unwrap();
+}
+
+/// A chosen body the design does not make is found when the copy is in and
+/// the parts not chosen are out: the copy goes, and Redo offers the user's
+/// step (mitcad#6778).
+#[test]
+fn a_copy_of_chosen_parts_that_fails_leaves_redo() {
+    let source = assembly("4094-redo");
+    let (mut doc, _) = plate();
+    undo_a_step(&mut doc);
+    let error = fails_and_leaves_redo(&mut doc, |doc| {
+        insert_copy(
+            doc,
+            &source,
+            json!({"bodies": ["F99.b0"], "occurrences": [source.board1.to_string()]}),
+        )
+    });
+    assert!(error.contains("untick it"), "{error}");
+}
+
+/// Cancelled at any point, also when the whole copy is in and the parts not
+/// chosen are being taken out, the insert leaves the design, its undo steps
+/// and its Redo step as they were (mitcad#6473: the whole design stayed
+/// inserted).
+#[test]
+fn a_cancelled_copy_of_chosen_parts_leaves_the_design_as_it_was() {
+    let source = assembly("6473-cancelled-copy");
+    let parts = json!({"bodies": [source.a.to_string()],
+                       "occurrences": [source.board1.to_string()]});
+    let watched = |doc: &mut Document<MockKernel>| {
+        let monitor = Arc::new(RecomputeMonitor::new());
+        doc.set_monitor(Some(Arc::clone(&monitor)));
+        monitor
+    };
+    let (mut doc, _) = plate();
+    let monitor = watched(&mut doc);
+    insert_copy(&mut doc, &source, parts.clone()).unwrap();
+    let evaluated = monitor.progress().evaluated;
+    assert!(evaluated > 2, "{evaluated}");
+    for after in 1..evaluated {
+        let (mut doc, _) = plate();
+        doc.create_component(Some("Undone"), shift(0.0, 0.0, 0.0), false)
+            .unwrap();
+        doc.undo().unwrap();
+        let state = |doc: &Document<MockKernel>| {
+            (
+                doc.to_json(),
+                doc.revision(),
+                doc.undo_depth(),
+                doc.redo_label().map(str::to_owned),
+                doc.bodies().len(),
+            )
+        };
+        let before = state(&doc);
+        assert!(before.3.is_some());
+        let monitor = watched(&mut doc);
+        monitor.cancel_after(after);
+        let error = insert_copy(&mut doc, &source, parts.clone()).unwrap_err();
+        assert_eq!(error, "the computation was canceled", "after {after}");
+        assert_eq!(state(&doc), before, "after {after}");
+        assert!(doc.monitor().is_some(), "the job's monitor stays");
+        doc.set_monitor(None);
+        insert_copy(&mut doc, &source, parts.clone()).unwrap();
+        assert_eq!(doc.undo_depth(), before.2 + 1);
+    }
+    mitcad_model::testing::remove_temp(&source.dir);
 }

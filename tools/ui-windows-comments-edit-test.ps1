@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindowComments.cpp app/view/Comments.cpp app/view/CommentsWindow.cpp app/view/CommentImages.cpp app/view/CommentMarkup.cpp app/framework/TestDriver.cpp core/model/src/document core/model/src/file core/model-api/src tools/cli tools/ui-scripts/comments-edit.mitcad-ui tools/ui-scripts/comments-edit-reopen.mitcad-ui tools/ui-scripts/comments-attachments.json
+# check-all sources: app/MainWindowComments.cpp app/view/Comments.cpp app/view/CommentsWindow.cpp app/view/CommentImages.cpp app/view/CommentMarkup.cpp app/framework/TestDriver.cpp core/model/src/document core/model/src/file core/model-leaves/src/file core/model-api/src tools/cli tools/ui-scripts/comments-edit.mitcad-ui tools/ui-scripts/comments-edit-reopen.mitcad-ui tools/ui-scripts/comments-attachments.json
 # Editing comments and replies after they were written (mitcad#3549,
 # mitcad#3738) in the build VM, as tools/ui-comments-edit-test.sh on Linux:
 # the shared steps tools/ui-scripts/comments-edit.mitcad-ui and

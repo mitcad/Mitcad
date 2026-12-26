@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp app/MainWindowSheet.cpp app/MainWindow.cpp app/framework/CommandSession.cpp core/model/src/sheet core/model/src/document/flange_profile.rs tools/cli
+# check-all sources: app/commands/SheetCommands.cpp app/MainWindowSheet.cpp app/MainWindow.cpp app/framework/CommandSession.cpp core/model/src/sheet core/model-leaves/src/sheet core/model/src/document/flange_profile.rs tools/cli
 # A Flange's profile sketch edited from its panel (mitcad#1648, GitHub
 # mitcad/Mitcad#237) in the build VM, as tools/ui-sheet-flange-profile-test.sh
 # on Linux: the shared steps tools/ui-scripts/sheet-flange-profile.mitcad-ui

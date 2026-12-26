@@ -5,6 +5,7 @@
 
 #include "CamMachinesShared.hpp"
 #include "CamToolLibraryDialog.hpp"
+#include "CamUnitTexts.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
@@ -487,24 +488,9 @@ void CamLibrariesDialog::showHolder() {
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("CAM libraries: holder %1: %2").arg(name, QString::fromUtf8(e.what()));
     }
-    m_holderDetails->setText(tr("<b>%1</b><br>Your own holder (%2), saved from a body.<br>Gauge length %3 mm, "
-                                "diameter %4 mm.")
-                                 .arg(name.toHtmlEscaped(),
-                                      text(h, "library") == QStringLiteral("design") ? tr("in this design")
-                                                                                       : tr("in your library"),
-                                      plain(h.value(QStringLiteral("gauge_length")).toDouble()),
-                                      plain(h.value(QStringLiteral("diameter")).toDouble())));
+    m_holderDetails->setText(cam::ownHolderText(h, m_host.lengthUnit));
   } else {
-    const QJsonArray grips = h.value(QStringLiteral("grips")).toArray();
-    m_holderDetails->setText(tr("<b>%1</b><br>Taper %2, %3 (%4).<br>Gauge length %5 mm; grips %6 to %7 mm; nose "
-                                "%8 mm long.")
-                                 .arg(name.toHtmlEscaped(), text(h, "taper").toHtmlEscaped(),
-                                      text(h, "system").toHtmlEscaped(),
-                                      text(h, "kind") == QStringLiteral("drill_chuck") ? tr("drill chuck")
-                                                                                         : tr("collet chuck"),
-                                      plain(h.value(QStringLiteral("gauge_length")).toDouble()),
-                                      plain(grips.at(0).toDouble()), plain(grips.at(1).toDouble()),
-                                      plain(h.value(QStringLiteral("nose_length")).toDouble())));
+    m_holderDetails->setText(cam::commonHolderText(h, m_host.lengthUnit));
   }
   m_holderPicture->setProfile(profile);
   qInfo().noquote() << QStringLiteral("CAM libraries holder shown: %1").arg(name);

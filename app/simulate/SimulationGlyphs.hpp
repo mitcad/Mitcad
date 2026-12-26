@@ -52,6 +52,9 @@ struct StudyGlyph {
 struct GlyphSet {
   QString study;
   std::vector<StudyGlyph> glyphs;
+  // The symbols' size when it is not by the places (0: by them): a moving
+  // shape's symbols keep theirs (mitcad#6728).
+  float size = 0.0f;
 
   bool empty() const { return glyphs.empty(); }
   // The answer of `simulation_glyphs`; a glyph whose arrays do not come
@@ -63,8 +66,12 @@ struct GlyphSet {
   // with beams or shells adds ", 1 member(s)".
   QString log() const;
   // The size of a support's symbol and of a hatch's spacing: a
-  // fortieth of the box around every place of the glyphs.
+  // fortieth of the box around every place of the glyphs, or `size`.
   float symbolSize() const;
+  // The same glyphs with each place `share` of the way from its place in
+  // `rest` to its own (mitcad#6728: a shape in motion); as they are when
+  // `rest` has not the same ones.
+  GlyphSet between(const GlyphSet& rest, float share) const;
 };
 
 // The lines that draw the glyphs, six numbers per segment: the supports'
@@ -74,6 +81,21 @@ struct GlyphLines {
   std::vector<float> support;
   std::vector<float> load;
 };
-GlyphLines glyphLines(const GlyphSet& set);
+// `shaded`: only what the solids below do not draw, a pressure's hatching and
+// a point mass' lines to its faces.
+GlyphLines glyphLines(const GlyphSet& set, bool shaded = false);
+
+// The glyphs as lit solids (mitcad#6728, Preferences' Simulation Glyphs:
+// Shaded): cones, shafts and bars as triangles, three points of three
+// numbers each, with a normal per point.
+struct GlyphSolid {
+  std::vector<float> points;
+  std::vector<float> normals;
+};
+struct GlyphSolids {
+  GlyphSolid support;
+  GlyphSolid load;
+};
+GlyphSolids glyphSolids(const GlyphSet& set);
 
 } // namespace mitcad::simulate

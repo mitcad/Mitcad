@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/browser app/MainWindow.cpp core/model/src/drawing core/model/src/document/drawings.rs
+# check-all sources: app/drawings app/browser app/MainWindow.cpp core/model/src/drawing core/model-leaves/src/drawing core/model/src/document/drawings.rs
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing.rs core/model-api/src/lib.rs tools/cli
 # Input-driven Windows UI test of a drawing that keeps what was put into it
 # (mitcad#1293, GitHub #144) in the build VM (tools/ui-windows-lib.ps1 says

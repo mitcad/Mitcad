@@ -19,9 +19,13 @@
 // A third case (mitcad#6194) has the cylinder's side split into two sectors
 // along a line of it and along its own seam, as an extruded disc's side
 // joined to a body beside it is: one face again.
+//
+// A fourth (mitcad#6506) has a dozen such cylinders in one body: each side
+// one face again, all of them made in at most one pass over the body.
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <sstream>
 #include <string>
@@ -35,6 +39,7 @@
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepCheck_Result.hxx>
@@ -57,6 +62,7 @@
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
@@ -68,6 +74,8 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "../src/face_join.hpp"
 #include "bundled_test.hpp"
@@ -373,12 +381,55 @@ void test_two_sectors() {
   }
 }
 
+void test_many_rings_in_one_pass() {
+  const TopoDS_Shape one = side_in_two_sectors();
+  CHECK(!one.IsNull());
+  if (one.IsNull()) {
+    return;
+  }
+  constexpr std::size_t kCount = 12;
+  const BRep_Builder builder;
+  TopoDS_Compound all;
+  builder.MakeCompound(all);
+  for (std::size_t i = 0; i < kCount; ++i) {
+    gp_Trsf aside;
+    aside.SetTranslation(gp_Vec(3.0 * kRadius * static_cast<double>(i), 0.0, 0.0));
+    builder.Add(all, BRepBuilderAPI_Transform(one, aside, true).Shape());
+  }
+  CHECK(BRepCheck_Analyzer(all).IsValid());
+  CHECK(cylinder_faces(all).size() == 2 * kCount);
+  const detail::BandJoinCounts before = detail::band_join_counts();
+  const ShapePtr joined = detail::join_same_surfaces(named(all));
+  const detail::BandJoinCounts now = detail::band_join_counts();
+  CHECK(joined != nullptr);
+  if (joined == nullptr) {
+    return;
+  }
+  const std::vector<TopoDS_Face> after = cylinder_faces(joined->occt());
+  std::printf("join closed bands: %zu rings of two sectors: %zu faces joined, %zu rings tried in %zu passes\n", kCount,
+              after.size(), now.rings - before.rings, now.passes - before.passes);
+  CHECK(after.size() == kCount);
+  CHECK(now.passes - before.passes <= 1);
+  CHECK(BRepCheck_Analyzer(joined->occt()).IsValid());
+  print_refused(joined->occt(), "the joined rings");
+  const double expected = static_cast<double>(kCount) * test::kPi * kRadius * kRadius * kLower;
+  CHECK(std::abs(volume_of(joined->occt()) - expected) < 1.0e-6 * expected);
+  // Each joined side holds its own two pieces' names.
+  for (int i = 0; i < joined->face_count(); ++i) {
+    if (BRepAdaptor_Surface(joined->face(i), false).GetType() == GeomAbs_Cylinder) {
+      CHECK(joined->face_names(i).size() == 2);
+      CHECK(has_seam(joined->face(i)));
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_closed_bands) {
   test::guarded("upper_axis_up", test_upper_axis_up);
   test::guarded("upper_axis_down", test_upper_axis_down);
   test::guarded("two_sectors", test_two_sectors);
+  test::guarded("many_rings_in_one_pass", test_many_rings_in_one_pass);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

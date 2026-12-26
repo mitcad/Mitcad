@@ -6,7 +6,7 @@
 //
 // A boss drafted 2 degrees (radius 3 at its foot, 10 high, its seam at +x)
 // on a plate, with a rib 0.9 thick and 7 high, its sides drafted 1 degree,
-// at 9, 10 or 350 degrees about the boss's axis. The boss's foot (the
+// at 10 or 350 degrees about the boss's axis. The boss's foot (the
 // crease between the plate's top and the cone) is two edges, split where
 // the cone's seam meets it: a long arc round the free side of the boss and
 // a short one (about 1.4 degrees) from the seam to the rib's side. Moved
@@ -14,7 +14,7 @@
 // seam: the short arc turned over, its image ran from the seam's vertex
 // the other way round the circle, over the long arc's image, and the
 // offset gave an invalid shape (the boss's foot two overlapping arcs;
-// 3386.47 mm3 at 10 degrees, 3387.53 at 9). At 350 degrees the rib's side
+// 3386.47 mm3 at 10 degrees; at 9 alike). At 350 degrees the rib's side
 // also crosses the cone's offset on the seam's second pcurve, which the 2D
 // intersection of the face's edges did not look at: the seam was not split
 // there (3419.81 mm3, invalid).
@@ -206,7 +206,7 @@ void check_moved(double angle, double distance) {
 
 void test_rib_side_past_the_seam() {
   // Before: invalid at each angle. DRAW: 3375.83 mm3 at each.
-  for (const double angle : {9.0, 10.0, 350.0}) {
+  for (const double angle : {10.0, 350.0}) {
     check_moved(angle, -0.6);
   }
 }

@@ -97,16 +97,23 @@ void pastePreviewTests() {
 void anotherApplicationsCopyTests() {
   QClipboard* clipboard = QGuiApplication::clipboard();
   if (clipboard == nullptr) {
+    std::printf("sketch_drafting_clip: no clipboard, another application's copy is left out\n");
     return;
   }
   putDraftingClip(QByteArray(kClip));
   clipboard->setText(QStringLiteral("text of another application"));
   if (clipboard->text() != QStringLiteral("text of another application")) {
-    // A clipboard that cannot be written: nothing to test here.
+    // latestCopyWinsTests has read the kept copy then.
+    std::printf("sketch_drafting_clip: the clipboard cannot be written, another application's copy is left out\n");
     return;
   }
   // The kept copy is used only while the clipboard holds nothing at all.
   CHECK(draftingClipOnClipboard().isEmpty());
+  CHECK(sketchFragmentOnClipboard().isEmpty());
+  clipboard->clear();
+  QString source;
+  CHECK(draftingClipOnClipboard(&source) == QByteArray(kClip));
+  CHECK(source.startsWith(QStringLiteral("the application")));
   CHECK(sketchFragmentOnClipboard().isEmpty());
 }
 

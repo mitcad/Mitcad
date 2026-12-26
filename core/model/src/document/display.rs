@@ -17,9 +17,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Document, InstanceView, ModelError, invalid};
+use super::{DocState, Document, InstanceView, ModelError, invalid};
 use crate::exchange::BodyKind;
-use crate::features::{FeatureDef, is_false};
+use crate::features::{FeatureDef, OccurrencePath, is_false};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 
@@ -70,7 +70,8 @@ pub struct DisplayState {
     pub shown_joints: BTreeSet<FeatureUid>,
     /// Where each sketch of a component without links was made
     /// (mitcad#4478, `sketch_places.rs`): an occurrence path from the root
-    /// (`O1/O4`), by sketch. None in designs saved before.
+    /// (`O1/O4`), by sketch. None in designs saved before. It follows the
+    /// commands that change the path (mitcad#6523).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sketch_places: BTreeMap<FeatureUid, String>,
     /// What View › Show hides in one occurrence and everything below it
@@ -87,11 +88,23 @@ pub struct DisplayState {
     pub occurrence_origins: BTreeSet<String>,
 }
 
+impl Isolated {
+    /// Its occurrence as a path from the root; an empty one for a body of
+    /// the root. None when it cannot be read.
+    pub(super) fn path(&self) -> Option<Vec<OccurrenceUid>> {
+        if self.occurrence.is_empty() {
+            return Some(Vec::new());
+        }
+        path_uids(&self.occurrence).ok()
+    }
+}
+
 impl DisplayState {
     /// What is kept of the body `old` is that of `new`, which took its place
     /// in its component (Convert to Features, mitcad#6325): its place in the
     /// isolation and its row's Selectable, in each occurrence.
-    pub(super) fn replace_body(&mut self, old: BodyUid, new: BodyUid) {
+    #[doc(hidden)]
+    pub fn replace_body(&mut self, old: BodyUid, new: BodyUid) {
         let mut replaced = false;
         for item in &mut self.isolated {
             if item.body == Some(old) {
@@ -523,6 +536,75 @@ impl DisplayState {
     /// (mitcad#5530): only then are the bodies' kinds asked for.
     pub fn hides_body_kinds(&self) -> bool {
         self.hidden.hides_bodies() || self.scoped.values().any(HiddenKinds::hides_bodies)
+    }
+}
+
+impl DocState {
+    /// The items the view is isolated to, the display's and the Display
+    /// States', as `change` changes them; it tells whether it did
+    /// (mitcad#6508: the moves of features and bodies).
+    #[doc(hidden)]
+    pub fn follow_isolated(&mut self, change: &dyn Fn(&mut Isolated) -> bool) {
+        change_isolated(&mut self.display.isolated, change);
+        self.follow_saved_isolated(change);
+    }
+
+    /// The same of the Display States alone (Reparent Occurrence rewrites
+    /// the display's own in its plan).
+    pub(super) fn follow_saved_isolated(&mut self, change: &dyn Fn(&mut Isolated) -> bool) {
+        for saved in &mut self.display_states {
+            change_isolated(&mut saved.isolated, change);
+        }
+    }
+
+    /// The occurrences View › Show hides kinds in, the display's and the
+    /// Display States', with their paths as `lead` changes them; `lead`
+    /// tells whether it did (mitcad#6507: Make Unique, Reparent Occurrence).
+    pub(super) fn lead_shown_scopes(&mut self, lead: &dyn Fn(&mut OccurrencePath) -> bool) {
+        lead_scopes(&mut self.display.scoped, lead);
+        for saved in &mut self.display_states {
+            lead_scopes(&mut saved.scoped, lead);
+        }
+    }
+}
+
+fn change_isolated(items: &mut Vec<Isolated>, change: &dyn Fn(&mut Isolated) -> bool) {
+    let mut changed = false;
+    for item in items.iter_mut() {
+        changed |= change(item);
+    }
+    if changed {
+        // In the order Isolate keeps them.
+        items.sort();
+        items.dedup();
+    }
+}
+
+fn lead_scopes(
+    scoped: &mut BTreeMap<String, HiddenKinds>,
+    lead: &dyn Fn(&mut OccurrencePath) -> bool,
+) {
+    let mut changed = false;
+    let followed: Vec<(String, HiddenKinds)> = scoped
+        .iter()
+        .map(|(scope, kinds)| {
+            if let Ok(uids) = path_uids(scope) {
+                let mut path = OccurrencePath(uids);
+                if lead(&mut path) {
+                    changed = true;
+                    return (path.to_string(), *kinds);
+                }
+            }
+            (scope.clone(), *kinds)
+        })
+        .collect();
+    if !changed {
+        return;
+    }
+    scoped.clear();
+    for (scope, kinds) in followed {
+        let kept = scoped.entry(scope).or_default();
+        *kept = kept.with(kinds);
     }
 }
 

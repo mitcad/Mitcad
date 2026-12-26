@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCamNest.cpp app/cam/MainWindowCamNestView.cpp app/MainWindowJoints.cpp app/MainWindowMotion.cpp app/MainWindowExplode.cpp app/cam/NestPartsDialog.cpp app/OcctViewer.cpp core/model/src/document/cam/nest.rs core/model-api/src/cut_sheets/nest.rs core/model-drawing/src/nesting.rs app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/cam/MainWindowCamNest.cpp app/cam/MainWindowCamNestView.cpp app/MainWindowJoints.cpp app/MainWindowMotion.cpp app/MainWindowExplode.cpp app/cam/NestPartsDialog.cpp app/OcctViewer.cpp core/model-cam/src/document/cam/nest.rs core/model-api/src/cut_sheets/nest.rs core/model-drawing/src/nesting.rs app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/nest-parts.mitcad-ui tools/ui-scripts/nest-parts.json
 # Nest Parts (mitcad#3698, follow-up of mitcad#3362) through the real UI:
 # the shared input script tools/ui-scripts/nest-parts.mitcad-ui (also run

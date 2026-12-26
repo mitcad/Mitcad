@@ -265,15 +265,9 @@ fn face_normals(mesh: &Mesh, tags: &[u32]) -> Vec<(usize, Vec3)> {
         .collect()
 }
 
-/// A node's basis from its conditions.
-fn node_basis(
-    node: usize,
-    conditions: &[(Vec3, f64, usize)],
-    supports: &[Support],
-) -> Result<NodeBasis, FeaError> {
-    if conditions.is_empty() {
-        return Ok(NodeBasis::FREE);
-    }
+/// The orthonormal axes the conditions' directions span, and the components
+/// along them that meet every condition best.
+fn best_components(conditions: &[(Vec3, f64, usize)]) -> (Vec<Vec3>, Vec<f64>) {
     let mut axes: Vec<Vec3> = Vec::with_capacity(3);
     for (d, _, _) in conditions {
         let mut rest = *d;
@@ -310,31 +304,79 @@ fn node_basis(
             }
         }
     }
+    (axes, components)
+}
+
+/// Whether the components along the axes give every condition its value.
+fn meets_all(conditions: &[(Vec3, f64, usize)], axes: &[Vec3], components: &[f64]) -> bool {
     let scale = conditions
         .iter()
         .map(|(_, value, _)| value.abs())
         .fold(0.0, f64::max);
-    for (d, value, support) in conditions {
+    !conditions.iter().any(|(d, value, _)| {
         let reached: f64 = axes
             .iter()
-            .zip(&components)
+            .zip(components)
             .map(|(axis, c)| v3::dot(*d, *axis) * c)
             .sum();
-        if (reached - value).abs() > 1e-3 * scale + 1e-12 {
-            let first = supports[*support].name.as_str();
-            let other = conditions
-                .iter()
-                .map(|(_, _, other)| supports[*other].name.as_str())
-                .find(|other| *other != first);
-            return Err(FeaError::Setup(match other {
-                Some(other) => format!(
-                    "supports {first} and {other} prescribe conflicting displacements at node {node}"
-                ),
-                None => {
-                    format!("support {first} prescribes conflicting displacements at node {node}")
-                }
-            }));
+        (reached - value).abs() > 1e-3 * scale + 1e-12
+    })
+}
+
+/// The supports (by index, in the study's order) that conflict at a node
+/// whose conditions cannot all be met: no more than it takes, so that
+/// without any one of them the rest agree. Two as a rule; one that
+/// contradicts itself, or three whose directions only conflict together.
+fn conflicting_supports(conditions: &[(Vec3, f64, usize)]) -> Vec<usize> {
+    let mut found: Vec<usize> = conditions.iter().map(|(_, _, support)| *support).collect();
+    found.sort_unstable();
+    found.dedup();
+    // The last ones first: of several conflicts the earliest supports' stays.
+    for at in (0..found.len()).rev() {
+        let without: Vec<(Vec3, f64, usize)> = conditions
+            .iter()
+            .filter(|(_, _, support)| *support != found[at] && found.contains(support))
+            .copied()
+            .collect();
+        if without.is_empty() {
+            continue;
         }
+        let (axes, components) = best_components(&without);
+        if !meets_all(&without, &axes, &components) {
+            found.remove(at);
+        }
+    }
+    found
+}
+
+/// A node's basis from its conditions.
+fn node_basis(
+    node: usize,
+    conditions: &[(Vec3, f64, usize)],
+    supports: &[Support],
+) -> Result<NodeBasis, FeaError> {
+    if conditions.is_empty() {
+        return Ok(NodeBasis::FREE);
+    }
+    let (mut axes, components) = best_components(conditions);
+    let rank = axes.len();
+    if !meets_all(conditions, &axes, &components) {
+        let names: Vec<&str> = conflicting_supports(conditions)
+            .into_iter()
+            .map(|support| supports[support].name.as_str())
+            .collect();
+        return Err(FeaError::Setup(match names.split_last() {
+            Some((other, rest)) if !rest.is_empty() => {
+                let first = rest.join(", ");
+                format!(
+                    "supports {first} and {other} prescribe conflicting displacements at node {node}"
+                )
+            }
+            _ => {
+                let first = names.concat();
+                format!("support {first} prescribes conflicting displacements at node {node}")
+            }
+        }));
     }
     let mut values = [0.0; 3];
     match rank {

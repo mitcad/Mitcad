@@ -173,6 +173,8 @@ pub fn anchor_at(solved: &Solved, anchor: Ref) -> Option<P2> {
         },
         // No anchor of an equal spacing (mitcad#3356), but where it is.
         Ref::Mid(c) => solved.curves.get(&c)?.middle(),
+        // Nor is a handle's tip (mitcad#6707).
+        Ref::Tip(h) => crate::spline_handles::handle_tip(&solved.fit_handles, h),
     }
 }
 

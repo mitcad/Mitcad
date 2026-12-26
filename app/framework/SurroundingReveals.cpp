@@ -24,12 +24,12 @@ QVector<NearBody> nearBodiesOf(const QJsonObject& answer) {
   return found;
 }
 
-bool SurroundingReveals::isActive(const PlacedBody& anchor) const {
+bool SurroundingReveals::isActive(const BodyPlace& anchor) const {
   return std::any_of(m_reveals.begin(), m_reveals.end(),
                      [&anchor](const Reveal& reveal) { return reveal.anchor == anchor; });
 }
 
-QVector<PlacedBody> SurroundingReveals::shownBy(const PlacedBody& anchor) const {
+QVector<BodyPlace> SurroundingReveals::shownBy(const BodyPlace& anchor) const {
   for (const Reveal& reveal : m_reveals) {
     if (reveal.anchor == anchor) {
       return reveal.shown;
@@ -39,14 +39,14 @@ QVector<PlacedBody> SurroundingReveals::shownBy(const PlacedBody& anchor) const 
 }
 
 bool SurroundingReveals::isShown(const QString& body, const QString& occurrence) const {
-  const PlacedBody placed{body, occurrence};
+  const BodyPlace placed{body, occurrence};
   return std::any_of(m_reveals.begin(), m_reveals.end(),
                      [&placed](const Reveal& reveal) { return reveal.shown.contains(placed); });
 }
 
-bool SurroundingReveals::turnOn(const PlacedBody& anchor, const QVector<PlacedBody>& hidden) {
+bool SurroundingReveals::turnOn(const BodyPlace& anchor, const QVector<BodyPlace>& hidden) {
   Reveal reveal{anchor, {}};
-  for (const PlacedBody& placed : hidden) {
+  for (const BodyPlace& placed : hidden) {
     if (placed != anchor && !reveal.shown.contains(placed)) {
       reveal.shown.append(placed);
     }
@@ -61,16 +61,16 @@ bool SurroundingReveals::turnOn(const PlacedBody& anchor, const QVector<PlacedBo
   return true;
 }
 
-QVector<PlacedBody> SurroundingReveals::turnOff(const PlacedBody& anchor) {
+QVector<BodyPlace> SurroundingReveals::turnOff(const BodyPlace& anchor) {
   const auto found = std::find_if(m_reveals.begin(), m_reveals.end(),
                                   [&anchor](const Reveal& reveal) { return reveal.anchor == anchor; });
   if (found == m_reveals.end()) {
     return {};
   }
-  const QVector<PlacedBody> shown = found->shown;
+  const QVector<BodyPlace> shown = found->shown;
   m_reveals.erase(found);
-  QVector<PlacedBody> hiddenAgain;
-  for (const PlacedBody& placed : shown) {
+  QVector<BodyPlace> hiddenAgain;
+  for (const BodyPlace& placed : shown) {
     if (!isShown(placed.body, placed.occurrence)) {
       hiddenAgain.append(placed);
     }

@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# A held drag in a drawing's sketch does not read the whole design at each
+# step (mitcad#6875) on drawing-sketch-drag-reads.json: Drawing1's top view
+# at 2:1 holds Sketch1, one free line from 140,220 to 160,225 on the sheet.
+# With MITCAD_LOG_TIMING:
+#   1. Sketch1 opened in the Design sketch editor on the sheet.
+#   2. The line's first point pressed and moved, the button held: each step
+#      keeps the last snapshot of the design, and no profiles are read.
+#   3. Another command of the open sketch, as an agent's, while the button is
+#      held: its refresh reads everything, so the Drawings card has the
+#      sketch's new name.
+#   4. The point moved on: the steps keep that snapshot, again none read.
+#   5. The button released: the model has the point where it was dropped and
+#      the sheet shows the line there, none of it where it was.
+#   6. The line's other point dragged, and a command that is not the sketch's
+#      while the button is held: it finishes the sketch (mitcad#6820) and the
+#      drag with it, and everything is read; the point stays where the last
+#      step had it, and the release drops nothing.
+# Run by tools/ui-drawing-sketch-drag-reads-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+
+# 1. Opened in the editor: the line drawn where it starts.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-log '^Sketch view '
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/drag-1.png'
+expect-sheet-ink '${MITCAD_TEST_WORK}/drag-1.png' 60 100 143,220.75 157,224.25
+
+# 2. Pressed and moved (Shift: no snapping, so that the point is dropped
+#    where it is let go). A step's own line comes after its refresh.
+mark
+drawing-sheet-pointer press 140 220
+drawing-sheet-pointer move 137 223 shift
+wait-log '^Timing sketch drag step: '
+drawing-sheet-pointer move 134 226 shift
+wait-idle
+expect-log '^Timing refresh snapshot: [0-9.]+ ms, held drag: the last one kept$'
+expect-no-log '^Timing refresh snapshot: [0-9.]+ ms$'
+expect-no-log '^Timing profiles (read|query): '
+expect-no-log '^Timing autoselect profiles: '
+expect-no-log '^Dragged '
+
+# 3. Another command of the sketch meanwhile: the sketch stays open.
+mark
+model-command '{"cmd": "edit_drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1, "name": "Outline"}'
+wait-log '^Timing refresh snapshot: [0-9.]+ ms$'
+wait-log '^Timing profiles query: '
+wait-log '^Drawings card sheet 1: .*[{]Outline[}]'
+wait-idle
+expect-no-log '^Drawing sketch editor: closed'
+expect-no-log '^Dragged '
+
+# 4. The same drag goes on.
+mark
+drawing-sheet-pointer move 132 228 shift
+wait-log '^Timing sketch drag step: '
+drawing-sheet-pointer move 130 230 shift
+wait-idle
+expect-log '^Timing refresh snapshot: [0-9.]+ ms, held drag: the last one kept$'
+expect-no-log '^Timing refresh snapshot: [0-9.]+ ms$'
+expect-no-log '^Timing profiles (read|query): '
+expect-no-log '^Timing autoselect profiles: '
+expect-no-log '^Dragged '
+
+# 5. Released: everything read again, the point where it was dropped. The
+#    sheet shows about one pixel per millimetre here: within 1 mm.
+mark
+drawing-sheet-pointer release 130 230 shift
+wait-log '^Dragged p[0-9]+ to [(]'
+wait-log '^Timing refresh snapshot: [0-9.]+ ms$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'points.0.sheet.0' '^(129|130|131)([.]|$)'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'points.0.sheet.1' '^(229|230|231)([.]|$)'
+# The pointer away: its readouts cover neither place.
+drawing-sheet-move 260 150
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/drag-2.png'
+expect-sheet-ink '${MITCAD_TEST_WORK}/drag-2.png' 60 100 133,229.5 157,225.5
+expect-sheet-ink '${MITCAD_TEST_WORK}/drag-2.png' 0 0 140,220 146,221.5
+
+# 6. A command that finishes the sketch while the button is held.
+mark
+drawing-sheet-pointer press 160 225
+drawing-sheet-pointer move 164 229 shift
+wait-log '^Timing sketch drag step: '
+wait-idle
+expect-no-log '^Timing refresh snapshot: [0-9.]+ ms$'
+expect-no-log '^Timing profiles (read|query): '
+mark
+model-command '{"cmd": "add_drawing", "size": "A3"}'
+wait-log '^Drawing sketch left for add_drawing: '
+wait-log '^Timing refresh snapshot: [0-9.]+ ms$'
+wait-log '^Timing profiles query: '
+wait-log '^Drawings card: .*Drawing2'
+wait-idle
+drawing-sheet-pointer release 164 229 shift
+wait-idle
+expect-no-log '^Dragged '
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'points.1.sheet.0' '^(163|164|165)([.]|$)'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'points.1.sheet.1' '^(228|229|230)([.]|$)'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

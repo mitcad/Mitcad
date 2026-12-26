@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowPrintAppearance.cpp app/commands/PrintAppearanceView.cpp app/print/MakeBodyCard.cpp
-# check-all sources: core/model/src/exchange/print_textures.rs core/model/src/mesh_tools/relief.rs
+# check-all sources: core/model/src/exchange/print_textures.rs core/model-leaves/src/mesh_tools/relief.rs
 # check-all sources: core/model/src/document/print_appearance.rs core/model-api/src/print_appearances.rs
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/print-appearance.mitcad-ui tools/ui-scripts/print-appearance.json

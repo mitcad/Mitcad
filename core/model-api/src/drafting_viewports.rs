@@ -20,6 +20,7 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::drafting_dxf::model_space_view;
 use mitcad_model::Document;
+use mitcad_model::drafting::dxf::show_middle;
 use mitcad_model::drafting::kinds::Viewport;
 use mitcad_model::drafting::properties::palette::VIEWPORT_LOCKED;
 use mitcad_model::drafting::{EntityKind, Handle, Rect, SpaceId};
@@ -289,8 +290,9 @@ fn shape(vp: &mut Viewport, place: [f64; 2], window: &Rect, scale: f64, mm: f64)
     vp.center = place;
     vp.width = window.width() * paper;
     vp.height = window.height() * paper;
-    vp.view_center = window.center();
     vp.view_height = window.height();
+    // A file's own one keeps its view target (mitcad#6841).
+    show_middle(vp, window.center());
 }
 
 /// Writes a view's place, window and scale into its frame `VIEWPORT`,
@@ -637,6 +639,9 @@ pub(crate) fn run<K: Kernel>(
                     }
                 }
             }
+            // A drawing sketch that follows the drafting stays on it
+            // (mitcad#6831).
+            changed.keep_sketches_on_drafting(si, view, &window0);
             set_frame(&mut changed, si, view, None)?;
             let result = answer(&changed, si, view);
             // Show Frame alone names its own undo step.

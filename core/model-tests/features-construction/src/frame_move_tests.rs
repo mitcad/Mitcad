@@ -3,7 +3,7 @@
 //! `frame_to_frame` takes bodies and feature curves from a start frame onto
 //! a target frame, each a coordinate system or defined in the move from
 //! a point and axes, with the kernel of the construction tests
-//! (`GeoKernel`: the mock plus the geometry of extruded rectangles), so
+//! (the mock with the geometry of extruded rectangles, `prism_kernel`), so
 //! that the frames follow the bodies they are on. Save as Component fixes
 //! only a frame's references outside the saved component (mitcad#3450).
 
@@ -11,18 +11,19 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::ids::BodyUid;
+use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{EdgeName, FaceName, VertexName};
 use mitcad_model_api::DocumentApi;
 
 use crate::construction_tests::{
-    BACK, FRONT, GeoKernel, LEFT, REGION, RIGHT, assert_near, block, command, edge, face, query,
+    BACK, FRONT, LEFT, REGION, RIGHT, assert_near, block, command, edge, face, prism_kernel, query,
     side, top, vertex,
 };
 
 /// The block of [`block`] (F2.b0: x 0..60, y 0..40, z 0..20, its height
 /// d3) and a 10 x 10 x 5 block beside it (sketch F3, extrude F4, body
 /// F4.b0: x 100..110, y 0..10, z 0..5).
-fn two_blocks() -> Document<GeoKernel> {
+fn two_blocks() -> Document<MockKernel> {
     let mut doc = block();
     command(
         &mut doc,
@@ -55,13 +56,13 @@ fn top_frame() -> Value {
 }
 
 /// Adds a feature; returns its uid.
-fn add(doc: &mut Document<GeoKernel>, def: Value) -> String {
+fn add(doc: &mut Document<MockKernel>, def: Value) -> String {
     let added = command(doc, json!({"cmd": "add_feature", "def": def}));
     added["uid"].as_str().unwrap().to_owned()
 }
 
 /// Adds a move that evaluates; returns its uid.
-fn moved(doc: &mut Document<GeoKernel>, def: Value) -> String {
+fn moved(doc: &mut Document<MockKernel>, def: Value) -> String {
     let uid = add(doc, def.clone());
     let feature = query(doc, json!({"query": "feature", "uid": uid}));
     assert_eq!(feature["status"], "ok", "{def}: {}", feature["error"]);
@@ -69,7 +70,7 @@ fn moved(doc: &mut Document<GeoKernel>, def: Value) -> String {
 }
 
 /// Why the model refuses a move of these fields.
-fn refusal(doc: &mut Document<GeoKernel>, def: Value) -> String {
+fn refusal(doc: &mut Document<MockKernel>, def: Value) -> String {
     let command = json!({"cmd": "add_feature", "def": def});
     doc.command(&command.to_string())
         .map(|r| panic!("{command} succeeded: {r}"))
@@ -78,7 +79,7 @@ fn refusal(doc: &mut Document<GeoKernel>, def: Value) -> String {
 }
 
 /// The error a move of these fields fails with when evaluated.
-fn failure(doc: &mut Document<GeoKernel>, def: Value) -> String {
+fn failure(doc: &mut Document<MockKernel>, def: Value) -> String {
     let uid = add(doc, def.clone());
     let feature = query(doc, json!({"query": "feature", "uid": uid}));
     feature["error"]
@@ -94,17 +95,17 @@ fn move_small(from: Value, to: Value, copy: bool) -> Value {
 }
 
 /// A body's bounds, low corner then high corner.
-fn bounds(doc: &Document<GeoKernel>, body: &str) -> (Value, Value) {
+fn bounds(doc: &Document<MockKernel>, body: &str) -> (Value, Value) {
     let uid: BodyUid = body.parse().unwrap();
     let shape = doc
         .body_shape(uid)
         .unwrap_or_else(|| panic!("no body {body}"));
-    let bounds = shape.bounds().expect("bounds");
+    let bounds = shape.bounds.expect("bounds");
     (json!(bounds.min), json!(bounds.max))
 }
 
 #[track_caller]
-fn assert_bounds(doc: &Document<GeoKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
+fn assert_bounds(doc: &Document<MockKernel>, body: &str, min: [f64; 3], max: [f64; 3]) {
     let (low, high) = bounds(doc, body);
     assert_near(&low, min);
     assert_near(&high, max);
@@ -201,7 +202,7 @@ fn a_frame_to_frame_move_is_saved_and_reopened() {
         feature["transform"],
         json!({"type": "frame_to_frame", "from": {"origin": small_corner()}, "to": top_frame()})
     );
-    let mut loaded = Document::from_json(&saved, GeoKernel::default()).unwrap();
+    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
     loaded.recompute();
     assert_eq!(loaded.to_json(), saved);
     assert_bounds(&loaded, "F4.b0", [50.0, 30.0, 20.0], [60.0, 40.0, 25.0]);
@@ -266,7 +267,7 @@ fn frames_that_cannot_be_built_are_refused_in_words() {
 }
 
 /// The `feature_curves` query's curve of a feature.
-fn drawn_curve(doc: &Document<GeoKernel>, uid: &str) -> Option<Vec<[f64; 3]>> {
+fn drawn_curve(doc: &Document<MockKernel>, uid: &str) -> Option<Vec<[f64; 3]>> {
     let curves = query(doc, json!({"query": "feature_curves"}));
     let curve = curves
         .as_array()
@@ -353,8 +354,8 @@ fn a_helix_curve_moves_from_frame_to_frame() {
 /// The blocks of [`two_blocks`], the big one (F2.b0, its height d3) in a
 /// component Base whose occurrence places it 200 mm along X, the small one
 /// (F4.b0) in the root; the occurrence's path and Base's uid.
-fn blocks_in_two_components() -> (Document<GeoKernel>, String, String) {
-    let mut doc = Document::new(GeoKernel::default());
+fn blocks_in_two_components() -> (Document<MockKernel>, String, String) {
+    let mut doc = Document::new(prism_kernel());
     let made = command(
         &mut doc,
         json!({"cmd": "create_component", "name": "Base",
@@ -433,7 +434,7 @@ fn a_body_moved_onto_a_frame_on_a_body_of_another_component_follows_that_body() 
         .find(|f| f["uid"] == uid.as_str())
         .expect("the move");
     assert_eq!(feature["transform"]["to"], top_frame_in(&base));
-    let mut loaded = Document::from_json(&saved, GeoKernel::default()).unwrap();
+    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
     loaded.recompute();
     assert_bounds(&loaded, "F4.b0", [350.0, 30.0, 25.0], [360.0, 40.0, 30.0]);
 }
@@ -504,7 +505,7 @@ fn a_frame_defined_in_the_move_takes_an_offset_and_an_angle() {
         "{to}"
     );
     let saved = doc.to_json();
-    let mut loaded = Document::from_json(&saved, GeoKernel::default()).unwrap();
+    let mut loaded = Document::from_json(&saved, prism_kernel()).unwrap();
     loaded.recompute();
     assert_eq!(loaded.to_json(), saved);
     assert_bounds(&loaded, "F4.b0", [60.0, 30.0, 20.0], [70.0, 40.0, 25.0]);
@@ -558,7 +559,7 @@ fn turned_onto_base(h: f64) -> ([f64; 3], [f64; 3]) {
 #[test]
 fn save_as_component_fixes_only_the_frame_references_outside_it() {
     let dir = mitcad_model::testing::unique_temp_dir("3450-frame");
-    let mut doc = Document::new(GeoKernel::default());
+    let mut doc = Document::new(prism_kernel());
     let made = command(
         &mut doc,
         json!({"cmd": "create_component", "name": "Base",
@@ -654,7 +655,7 @@ fn save_as_component_fixes_only_the_frame_references_outside_it() {
     // Opened: the move builds to the same place, its origin a fixed point
     // where Base's corner is, its axes still Mover's geometry.
     let text = std::fs::read_to_string(&path).unwrap();
-    let mut opened = Document::from_json(&text, GeoKernel::default()).unwrap();
+    let mut opened = Document::from_json(&text, prism_kernel()).unwrap();
     opened.recompute();
     for f in opened.features() {
         assert!(

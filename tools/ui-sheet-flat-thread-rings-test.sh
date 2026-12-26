@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp app/OcctViewer.hpp core/model-api/src/threads.rs
+# check-all sources: core/model/src/document/threads.rs app/MainWindow.cpp app/OcctViewer.hpp core/model-api/src/threads.rs
 # check-all sources: core/model/src/sheet/flat.rs core/model/src/document/flat_patterns.rs tools/cli
 # A cosmetic tapped hole's rings on a sheet shown flat (mitcad#5757, the
 # reported case: a tapped hole in a flange, the Flat Pattern shown), through

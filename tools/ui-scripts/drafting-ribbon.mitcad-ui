@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
 # The Model tab's ribbon of 2D drafting (mitcad#5348) on
 # drafting-ribbon.json (Drawing1, one A3 sheet, its model space empty):
-#   1. The drawing opened on its sheet: the Drawing tab.
-#   2. The Model tab shown: the Drafting tab in its place, with the groups
+#   1. The drawing opened on its sheet: its two tabs, Drawing shown.
+#   2. The Model tab shown: the Drafting tab alone, with the groups
 #      Close Drawing, Draw, Modify, Annotate, Layers and Blocks.
 #   3. Line from its button: the command line's Line starts, two points
 #      picked in the drawing area and Enter: a line from 10,10 to 60,10.
 #   4. Rectangle from its button: two corners picked: a closed polyline
 #      from 20,30 to 50,50.
-#   5. The sheet's tab: the Drawing tab back at once.
+#   5. The sheet's tab: its Drawing and Drafting tabs back at once.
 # Run by tools/ui-windows-drafting-ribbon-test.ps1 (Windows),
 # tools/ui-drafting-ribbon-test.sh (Linux, hidden Xvfb) and
 # tools/ui-macos-drafting-ribbon-test.sh (macOS).
@@ -20,7 +20,7 @@ wait-log '^Drawing Model tab at '
 wait-log '^Drawing command line at '
 
 # 1. The sheet's ribbon.
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-idle
 
 # 2. The Model tab: the Drafting tab and its groups.
@@ -92,10 +92,10 @@ expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[35,30],"toleran
 expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[50,40],"tolerance":0.5}' 'entity.type' '^LWPOLYLINE$'
 expect-no-log '^Drawing command refused'
 
-# 5. The sheet's tab: the Drawing tab back.
+# 5. The sheet's tab: its two tabs back, Drawing shown as before.
 mark
 click-logged '^Drawing Sheet tab 1 at '
 wait-log '^Drawing model space left for sheet 1'
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-idle
 expect-never 'TestDriver: FAIL'

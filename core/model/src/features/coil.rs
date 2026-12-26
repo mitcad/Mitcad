@@ -14,7 +14,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::helix::HelixEnd;
 use super::place_at::{PlaceAt, map_at};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    ToolUse, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -326,6 +327,14 @@ impl FeatureInfo for CoilDef {
 
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

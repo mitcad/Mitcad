@@ -543,13 +543,18 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
         return;
       }
     }
-    // The preselected (or current) project first, the others by name; what
-    // they show compared in that order.
+    // The preselected (or current) project first, the others by name, the
+    // one a design moves from last; what they show compared in that order.
     std::stable_sort(rows.begin(), rows.end(), [&options](const ProjectRow& a, const ProjectRow& b) {
       const bool aFirst = !options.root.isEmpty() && sameRoot(a.root, options.root);
       const bool bFirst = !options.root.isEmpty() && sameRoot(b.root, options.root);
       if (aFirst != bFirst) {
         return aFirst;
+      }
+      const bool aLast = !options.lastRoot.isEmpty() && sameRoot(a.root, options.lastRoot);
+      const bool bLast = !options.lastRoot.isEmpty() && sameRoot(b.root, options.lastRoot);
+      if (aLast != bLast) {
+        return bLast;
       }
       return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
     });

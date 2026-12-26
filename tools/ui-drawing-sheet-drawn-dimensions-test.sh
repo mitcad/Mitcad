@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model-api/src/drawing_annotations.rs core/model-api/src/drawing_annotations
-# check-all sources: core/model-api/src/drawing_spacing.rs core/model/src/drawing core/model-drawing/src/annotate.rs
+# check-all sources: core/model-api/src/drawing_spacing.rs core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src/annotate.rs
 # check-all sources: tools/ui-scripts/drawing-sheet-drawn-dimensions.mitcad-ui tools/ui-scripts/drawing-sheet-drawn-dimensions.json
 # Snaps and picks on geometry drawn on the sheet (mitcad#5553) through the
 # real UI, the shared input script

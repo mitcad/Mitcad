@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 
+#include <QHash>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -39,6 +40,17 @@ struct LayoutEntry {
   // anywhere, but never the command's home while it has a place without
   // this mark.
   bool repeat = false;
+  // Where in a drawing the entry shows (mitcad#6208): kModelSpace only
+  // while its Model tab shows the model space, kSheetSpace only on a
+  // sheet; empty: on both, as on every tab that is no drawing's. Left out
+  // elsewhere, not disabled (forSpace).
+  QString space;
+  // A command shown in its toolbar group only while something lasts
+  // ("while" in the file, mitcad#6569): "block", a sketch block edited in
+  // place, "sheet_sketch", a drawing sketch edited on its sheet
+  // (mitcad#6869) (Ribbon::setDuring). Such entries are the last of their
+  // group, in no submenu. Empty: always.
+  QString during;
   // A submenu of the menu bar: its icon's name (app/icons without .svg).
   QString icon;
   // A submenu's entries.
@@ -46,6 +58,10 @@ struct LayoutEntry {
 
   static LayoutEntry command(const QString& id, bool button = false);
   static LayoutEntry separator();
+
+  // The values of `space`, as the layout file has them.
+  static const QString kModelSpace; // "model"
+  static const QString kSheetSpace; // "sheet"
 };
 
 // A toolbar group and a tab of them.
@@ -113,6 +129,10 @@ public:
   // "menu/TOOLS"); empty for a command in none (mitcad#1983: the command
   // search's place line).
   QStringList placesOf(const QString& id) const;
+  // The same for every command of the layout, by its id: one walk of the
+  // layout for all of them, not one for each (mitcad#6577: the command
+  // search lists every command). A command in no place has no entry.
+  QHash<QString, QStringList> placesOfAll() const;
   // Every command id of the tabs and the menus, once each, in order.
   QStringList placedCommands() const;
   // Every toolbar group's and submenu's key, for the captions to translate.
@@ -126,11 +146,25 @@ public:
   // MODIFY: no such command"), silently for an `optional` command.
   CommandLayout resolved(const std::function<QString(const QString& id)>& canonical) const;
 
+  // The layout without the toolbar entries of a drawing's other space
+  // (LayoutEntry::space, mitcad#6208): the DRAFTING tab as it shows on the
+  // Model tab (kModelSpace) or on a sheet (kSheetSpace). A group left
+  // without commands stays, empty, so that the tab's groups keep their
+  // order; the toolbar does not show it.
+  CommandLayout forSpace(const QString& space) const;
+  // Where the command shows on the toolbar: the `space` of its entry, or
+  // of the submenu it is in, at its first place that is no repeat; empty
+  // for one shown in both or placed on no tab.
+  QString spaceOf(const QString& id) const;
+
   // The place that holds the command's own entry at `place` or in one of
   // its submenus ("SOLID/CREATE" or "SOLID/CREATE/Pattern"), the place
   // itself first; empty when neither has it (mitcad#1991: a group menu's
   // row of a submenu of one command is the group's row).
   QString commandPlace(const QString& place, const QString& id) const;
+  // What the command's entry at the place, or in one of its submenus, shows
+  // during (LayoutEntry::during); empty for one always shown or not there.
+  QString duringAt(const QString& place, const QString& id) const;
   // Whether the command's entry at the place (no submenu of it) has a
   // button of its own.
   bool hasButton(const QString& place, const QString& id) const;

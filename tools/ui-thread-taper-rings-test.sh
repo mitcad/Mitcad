@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/MainWindow.cpp core/model-api/src/threads.rs
+# check-all sources: core/model/src/document/threads.rs app/MainWindow.cpp core/model-api/src/threads.rs
 # check-all sources: core/model/src/features/thread.rs geometry/src/thread.cpp tools/cli
 # A cosmetic tapering taper pipe thread's rings in the view (mitcad#5546),
 # the reported case of mitcad#5137, through the real UI on designs

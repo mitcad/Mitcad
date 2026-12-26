@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# A drawing sketch open in one design's window while another design's
+# drawing is used (mitcad#6820): the open sketch is each window's own. The
+# wrapper opens first.mitcad (drawing-sketch-other-tools.json: Drawing1 with
+# the empty Sketch1), the script second.mitcad (drawing-sketch-two-windows.json:
+# the drawing Plan with a view and an empty Sheet2), each in a window of its
+# own in one frame of tabs.
+#   1. The second design: Plan opened, its view turned three times (three
+#      undo steps).
+#   2. The first design: Drawing1 opened, Sketch1 opened and a line drawn.
+#   3. The second design: Sheet2 chosen. It is shown, no sketch is left or
+#      finished, and its three undo steps are three still.
+#   4. The first design: Sketch1 is still open; another line is drawn and
+#      Cancel Sketch takes both back.
+# Sheet points are in sheet millimetres (y up).
+# Run by tools/ui-drawing-sketch-two-windows-test.sh (Linux, hidden Xvfb).
+wait-idle
+expect-ever '^Browser Root/Drawings/Drawing1 at ' 30
+capture-document-window first
+
+# 1. Three steps in the second design's drawing.
+mark
+open-file '${MITCAD_TEST_WORK}/second.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Browser Root/Drawings/Plan at ' 30
+wait-idle
+capture-document-window second
+expect-document-frame-tabs 2
+mark
+dblclick-logged '^Browser Root/Drawings/Plan at '
+wait-log '^Drawing opened: D1 Plan, sheet 1 of 2'
+wait-log '^Drawings card Plan/Sheet2 at '
+wait-idle
+capture-undo-depth loaded
+drawing-sheet-context-menu 150 150 'Rotate 90° Left'
+wait-idle
+expect-undo-depth ${loaded} 1
+drawing-sheet-context-menu 150 150 'Rotate 90° Left'
+wait-idle
+expect-undo-depth ${loaded} 2
+drawing-sheet-context-menu 150 150 'Rotate 90° Left'
+wait-idle
+expect-undo-depth ${loaded} 3
+
+# 2. The sketch open in the first design's window.
+document-tab-click 0
+expect-document-window-active first
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+capture-undo-depth entered
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 110 200
+drawing-sheet-click 150 200
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.id' '^c[0-9]+$'
+
+# 3. Another sheet in the second design's window.
+document-tab-click 1
+expect-document-window-active second
+wait-idle
+expect-command-enabled sketch.cancel false
+mark
+click-logged '^Drawings card Plan/Sheet2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+expect-no-log '^Drawing sketch (left|finished|cancelled|editor: closed)'
+expect-no-log '^Drawing command: .*"cmd":"merge_undo"'
+expect-undo-depth ${loaded} 3
+
+# 4. The first window's sketch, still open.
+document-tab-click 0
+expect-document-window-active first
+wait-idle
+expect-command-enabled sketch.cancel true
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 200
+drawing-sheet-click 260 200
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.id' '^c[0-9]+$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.0.id' '^null$'
+expect-undo-depth ${entered} 0
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

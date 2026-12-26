@@ -106,6 +106,11 @@ fn known(id8: &str, element: i64, field: &str) -> bool {
         .any(|(f, ids, what, _)| *f == id8 && *what == field && ids.contains(&element))
 }
 
+/// How many level disagreements [`level_explained`] explains, by content id
+/// (`README.md`, the explained differences); none in every other file. More
+/// or fewer means that elements lost their level or bind it otherwise.
+const EXPLAINED_LEVELS: [(&str, usize); 3] = [("6dc833f9", 132), ("33271010", 66), ("037165e5", 1)];
+
 /// A level disagreement explained: the reference binds by one of its
 /// geometric or indirect rules (nearest level below the box, a host of
 /// the same class, a constraint read by position), and this reader's
@@ -584,6 +589,16 @@ fn check_file(dir: &Path, path: &str, id8: &str, release: Option<u32>, kind: &st
     {
         let mut tally = Tally::default();
         compare_elements(id8, &model, &reference, &mut tally);
+        let levels = tally.explained.get("level").copied().unwrap_or_default();
+        let known = EXPLAINED_LEVELS
+            .iter()
+            .find(|(f, _)| *f == id8)
+            .map_or(0, |(_, n)| *n);
+        if levels != known {
+            check.failures.push(fail(format!(
+                "{levels} levels differ by the reference's own rules, {known} are known"
+            )));
+        }
         line += &format!("; agree {:?}", tally.ok);
         if !tally.explained.is_empty() {
             line += &format!("; explained {:?}", tally.explained);

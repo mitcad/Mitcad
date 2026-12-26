@@ -1029,3 +1029,104 @@ fn a_minimum_safety_factor_holds_the_stress_during_the_optimisation() {
         ))
     );
 }
+
+/// The filter goes over the voxels a line at a time (mitcad#6549): each
+/// design voxel's density is the weighted mean of its neighbours' over the
+/// design space, and the same to the bit with several threads.
+#[test]
+fn filtered_densities_are_the_weighted_means_of_their_neighbours() {
+    let grid_of = |cells: [usize; 3]| VoxelGrid {
+        origin: [0.0; 3],
+        size: 0.5,
+        cells,
+    };
+    let roles_of = |grid: &VoxelGrid| -> Vec<Role> {
+        sequence(grid.cell_count(), 0.6)
+            .iter()
+            .map(|&v| {
+                if v < 0.2 {
+                    Role::Void
+                } else if v < 0.3 {
+                    Role::Solid
+                } else {
+                    Role::Design
+                }
+            })
+            .collect()
+    };
+    let radius = 1.3;
+    let grid = grid_of([7, 5, 3]);
+    let roles = roles_of(&grid);
+    let pipeline = Pipeline::new(grid, roles.clone(), &[], None, None, None, radius, 1);
+    let x = sequence(pipeline.variables(), 0.15);
+    let filtered = pipeline.forward(&x, 0.0).filtered;
+    let value = |cell: usize| match roles[cell] {
+        Role::Void => 0.0,
+        Role::Solid => 1.0,
+        Role::Design => x[pipeline.variable_of(cell).unwrap()],
+    };
+    for cell in 0..grid.cell_count() {
+        if roles[cell] != Role::Design {
+            assert_eq!(filtered[cell], value(cell), "voxel {cell}");
+            continue;
+        }
+        let centre = grid.cell_centre(grid.cell_coords(cell));
+        let (mut sum, mut weights) = (0.0, 0.0);
+        for other in 0..grid.cell_count() {
+            let at = grid.cell_centre(grid.cell_coords(other));
+            let weight = radius - mitcad_vec3::distance(centre, at);
+            if weight > 0.0 && roles[other] != Role::Void {
+                sum += weight * value(other);
+                weights += weight;
+            }
+        }
+        assert!(
+            (filtered[cell] - sum / weights).abs() < 1e-12,
+            "voxel {cell}: {} and {}",
+            filtered[cell],
+            sum / weights
+        );
+    }
+    // Enough voxels for more than one thread.
+    let grid = grid_of([40, 20, 20]);
+    let [one, many] = [1, 8].map(|threads| {
+        let roles = roles_of(&grid);
+        let pipeline = Pipeline::new(grid, roles, &[], None, None, None, radius, threads);
+        let x = sequence(pipeline.variables(), 0.15);
+        let densities = pipeline.forward(&x, 2.0);
+        let back = pipeline.backward(&densities, &densities.filtered);
+        (densities.physical, back)
+    });
+    assert!(one == many, "the threads change the filter");
+}
+
+/// With the filter alone the volume of any design follows from another's
+/// and its sensitivities, preserved and void voxels among them, which is
+/// what the optimality criteria's bisection takes instead of filtering each
+/// candidate (mitcad#6549); not with the projection, milling or overhang.
+#[test]
+fn the_filter_alone_makes_the_volume_linear() {
+    let up = Direction::axis(2, true);
+    let milling = Milling {
+        direction: up,
+        two_sided: false,
+    };
+    let pipeline = pipeline_with(&[], None, None, None);
+    assert!(pipeline.is_linear(0.0) && !pipeline.is_linear(1.0));
+    assert!(!pipeline_with(&[], None, Some(milling), None).is_linear(0.0));
+    let overhang = Some((up, std::f64::consts::FRAC_PI_4));
+    assert!(!pipeline_with(&[], None, None, overhang).is_linear(0.0));
+    let volume = |x: &[f64]| -> f64 { pipeline.forward(x, 0.0).physical.iter().sum() };
+    let one: Vec<f64> = pipeline
+        .roles()
+        .iter()
+        .map(|role| if *role == Role::Design { 1.0 } else { 0.0 })
+        .collect();
+    let x = sequence(pipeline.variables(), 0.2);
+    let slopes = pipeline.backward(&pipeline.forward(&x, 0.0), &one);
+    let other = sequence(pipeline.variables(), 0.8);
+    let moved = other.iter().zip(&x).zip(&slopes);
+    let expected = volume(&x) + moved.map(|((new, old), v)| v * (new - old)).sum::<f64>();
+    let direct = volume(&other);
+    assert!((direct - expected).abs() < 1e-11, "{direct} and {expected}");
+}

@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/MenuSort.hpp"
@@ -555,7 +556,7 @@ void NavigationBar::logNow() {
                 .arg(holder->width())
                 .arg(holder->height());
   }
-  if (place != m_loggedPlace) {
+  if (uiPlacesLogged() && place != m_loggedPlace) {
     m_loggedPlace = place;
     qDebug().noquote() << place;
   }
@@ -578,7 +579,7 @@ void NavigationBar::logNow() {
   // its shortcut.
   lines << QStringLiteral("Navigation bar tooltips: %1").arg(tips.join(QStringLiteral(" | ")));
   const QString buttons = lines.join(QLatin1Char('\n'));
-  if (buttons != m_loggedButtons) {
+  if (uiPlacesLogged() && buttons != m_loggedButtons) {
     m_loggedButtons = buttons;
     for (const QString& line : std::as_const(lines)) {
       qDebug().noquote() << line;

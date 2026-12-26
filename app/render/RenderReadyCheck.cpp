@@ -9,6 +9,8 @@
 #include <QJsonValue>
 #include <QTemporaryFile>
 
+#include "framework/Appearances.hpp"
+
 namespace mitcad::render {
 
 namespace {
@@ -39,7 +41,7 @@ QList<ReadyFinding> readyFindings(const ReadyInput& input) {
       continue;
     }
     ++shown;
-    if (body.value(QStringLiteral("appearance")).toString().isEmpty() &&
+    if (shownBodyAppearance(body).isEmpty() &&
         !body.contains(QStringLiteral("face_appearances"))) {
       ++defaultLook;
     }

@@ -136,7 +136,6 @@ int drawingPaperUnitsTests() {
   // a decimal point or comma, in the paper unit; a choice by its caption is
   // its own step, also where the caption reads back a little off.
   {
-    const QString mm = QStringLiteral("mm");
     QList<QPair<QString, QString>> steps;
     for (const double step : {1.0, 2.0, 5.0, 10.0}) {
       steps.append({QString::number(step), paperLengthCaption(step, mm)});

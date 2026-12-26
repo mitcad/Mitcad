@@ -586,6 +586,7 @@ fn cut_scope_linked_target_is_disabled_and_never_modified() {
             tree: None,
             board: None,
             references: None,
+            policy: false,
         });
     let mut doc = Document::from_state(MockKernel::default(), state);
     doc.recompute();

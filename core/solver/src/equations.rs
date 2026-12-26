@@ -482,6 +482,14 @@ pub(crate) enum EqKind {
         flip: f64,
         sigma: f64,
     },
+    /// `(p - from - a)[axis]`: `p` at the end of the arrow from `from`
+    /// (mitcad#6707).
+    ArrowTip {
+        p: P,
+        from: P,
+        a: Arrow,
+        axis: usize,
+    },
     // Guided copies and size increments of sketch patterns (mitcad#3525).
     /// `(b - a - by) x dir`: `b` is `a` moved by `by` and then along the
     /// unit vector `dir`.
@@ -1339,6 +1347,9 @@ impl EqKind {
                 let target = wrap_angle(theta.val() - sigma * value);
                 shifted(theta, target).mulf(scale)
             }
+            ArrowTip { p, from, a, axis } => {
+                pt(x, *p).sub(pt(x, *from)).sub(arrow(x, *a)).get(*axis)
+            }
             // Guided copies and size increments of sketch patterns
             // (mitcad#3525).
             Slid { a, b, by, dir } => {
@@ -1608,6 +1619,13 @@ mod tests {
                 b: Arrow::Between([2, 3], [4, 5]),
                 flip: -1.0,
                 sigma: 1.0,
+            },
+            // The point at a handle's tip (mitcad#6707).
+            EqKind::ArrowTip {
+                p: [2, 3],
+                from: [4, 5],
+                a: Arrow::Scaled([0, 1], 0.5),
+                axis: 1,
             },
             EqKind::SymMid {
                 p: [0, 1],

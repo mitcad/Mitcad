@@ -51,7 +51,8 @@ wait-log '^Settings sync: round done, Desktop: [0-9]+ sent, 1 received, ' 30
 wait-log '^Settings sync: changes wait until the open dialog closes$' 10
 expect-widget-property preferencesSyncEnabled checked true
 screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-3-on.png
-key Escape
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
 focus-main
 wait-log '^Settings sync: applied view/showVersion$' 15
 wait-idle
@@ -95,7 +96,8 @@ wait-log '^Preferences sync: 3 profiles$' 30
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesSyncLocked text 'Locked by “Example standard”: Units of new designs'
 screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-7-locked.png
-key Escape
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
 focus-main
 mark
 command tools.preferences.design
@@ -103,7 +105,8 @@ focus-dialog '^(Preferences|Settings)$'
 wait-log "^Preferences: newDesignUnits locked by the organization's profile$" 10
 expect-widget-property newDesignUnits enabled false
 screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-8-locked-page.png
-key Escape
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
 focus-main
 mark
 set-setting units/newDesigns in
@@ -118,7 +121,8 @@ button '^Sync this computer' preferencesSyncEnabled
 wait-log '^Settings sync: off$' 10
 expect-widget-property preferencesSyncEnabled checked false
 screenshot-dialog ${MITCAD_CLOUD_SHOTS}/sync-9-off.png
-key Escape
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
 focus-main
 expect-setting units/newDesigns mm
 expect-setting appearance/theme light

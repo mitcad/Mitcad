@@ -41,7 +41,9 @@
 #   5. start-page-show-in-folder, start-a.mitcad's file moved away first: a
 #      card's Show in Folder (mitcad#5998) opens the folder of a design on
 #      this computer and is off on the card of the recent design whose file
-#      is gone (found by the search, as the fourth card is below the fold).
+#      is gone (found by the search, as the fourth card is below the fold);
+#      then the menus of the project Shop, with Remove from List's tooltip,
+#      and of its folder parts (mitcad#6695).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-test.sh
@@ -150,4 +152,7 @@ else
 fi
 ui_expect_log 'Context menu: Open (off) | Pin | Show in Folder (off) | Remove from List' \
   'Show in Folder off for a recent design whose file is gone'
+ui_expect_log 'Context menu tooltip: Remove from List: Takes the project off this list; its folder and designs stay on this computer' \
+  'a project'"'"'s Remove from List says what it does (mitcad#6695)'
+ui_expect_log 'Context menu: New Folder… | Rename… | Delete' 'a project folder'"'"'s menu has Rename… and Delete'
 ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design, the quick actions named by their commands, a card'"'"'s Show in Folder and the Start page at every launch'

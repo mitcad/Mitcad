@@ -63,8 +63,49 @@ QString mountKindText(const QString& kind) {
   return QStringLiteral("on a face");
 }
 
+QString mountFrameWords(const QString& name) {
+  QString words = name;
+  words.replace(QLatin1Char('_'), QLatin1Char(' ')).replace(QLatin1Char('-'), QLatin1Char(' '));
+  words = words.simplified();
+  bool starts = true;
+  for (QChar& letter : words) {
+    if (starts) {
+      letter = letter.toUpper();
+    }
+    starts = letter == QLatin1Char(' ');
+  }
+  return words.isEmpty() ? name : words;
+}
+
+QString mountOriginWords(const QString& name) {
+  const QString prefix = QStringLiteral("mount:");
+  return name.startsWith(prefix) && name.size() > prefix.size() ? mountFrameWords(name.mid(prefix.size())) : name;
+}
+
 QString mountFrameLabel(const MountFrameInfo& frame) {
+  return QStringLiteral("%1 (%2, %3)")
+      .arg(mountFrameWords(frame.name), mountKindText(frame.kind), mountJointText(frame.joint));
+}
+
+QString mountFrameLog(const MountFrameInfo& frame) {
   return QStringLiteral("%1 (%2, %3)").arg(frame.name, mountKindText(frame.kind), mountJointText(frame.joint));
+}
+
+bool mountSizeByHand(const QJsonObject& sizes, const QString& frame, const QStringList& byHand) {
+  const QJsonArray options = sizes.value(frame).toObject().value(QStringLiteral("options")).toArray();
+  if (options.isEmpty()) {
+    return byHand.contains(QLatin1String(kRowByName));
+  }
+  for (const QJsonValue& option : options) {
+    if (byHand.contains(option.toString())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool mountSizeFollows(const QJsonObject& sizes, const QString& frame, const QStringList& byHand) {
+  return sizes.contains(frame) && !mountSizeByHand(sizes, frame, byHand);
 }
 
 bool mountTakesAxes(const QString& kind) { return kind == QStringLiteral("hole") || kind == QStringLiteral("shaft"); }

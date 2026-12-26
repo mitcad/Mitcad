@@ -182,6 +182,8 @@ int drawingBalloonDragTests() {
   int asked = 0;
   int moved = 0;
   int cancelled = 0;
+  int dragCancelled = 0;
+  int tipMoved = 0;
   QPointF movedBy;
   QObject::connect(&sheet, &DrawingSheetView::annotationDragged, &sheet, [&](int id, QPointF delta, bool) {
     ++asked;
@@ -197,6 +199,8 @@ int drawingBalloonDragTests() {
     CHECK(id == 5);
   });
   QObject::connect(&sheet, &DrawingSheetView::toolCancelled, &sheet, [&] { ++cancelled; });
+  QObject::connect(&sheet, &DrawingSheetView::dragCancelled, &sheet, [&] { ++dragCancelled; });
+  QObject::connect(&sheet, &DrawingSheetView::annotationTipMoved, &sheet, [&] { ++tipMoved; });
 
   // Straight up: the preview's leader keeps off the saved balloon's place.
   const QPointF delta(0.0, 40.0);
@@ -224,6 +228,7 @@ int drawingBalloonDragTests() {
   QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
   QApplication::sendEvent(&sheet, &escape);
   CHECK(cancelled == 0);
+  CHECK(dragCancelled == 1);
   image = sheet.grab().toImage();
   CHECK(inkIn(sheet, image, kCenter).dark > 10);
   CHECK(inkIn(sheet, image, target).dark == 0);
@@ -233,6 +238,7 @@ int drawingBalloonDragTests() {
   CHECK(inkIn(sheet, sheet.grab().toImage(), kCenter + delta * 1.5).dark == 0);
   mouse(sheet, QEvent::MouseButtonRelease, sheet.toWidget(grip + delta * 1.5), Qt::LeftButton, Qt::NoButton);
   CHECK(moved == 0);
+  CHECK(tipMoved == 0);
   CHECK(inkIn(sheet, sheet.grab().toImage(), kCenter).dark > 10);
 
   // 3. Dragged again, zoomed in while held: the preview where the pointer

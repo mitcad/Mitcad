@@ -324,7 +324,8 @@ fn table_came_back(e: &Drafting, d: &Drafting, left: &BTreeMap<String, usize>, v
 /// table styles come back from R2004 on, the table with its rows, columns
 /// and cells from R2007 (the other versions leave it out, counted,
 /// [`mitcad_dwg::from_dxf::refused`]); R2007's fields and field list
-/// come back from R2004 on, R2000 leaves them out (its version has none).
+/// come back from R2004 on, a left-out table's cell's gone with it
+/// (mitcad#6524), R2000 leaves them all out (its version has none).
 /// Kept for a strict reader as `4877/tables-<version>` and
 /// `4877/table-fields-<version>`.
 #[test]
@@ -357,7 +358,13 @@ fn tables_and_fields_come_back() {
             continue;
         }
         assert_eq!(table_styles(e), table_styles(d), "{v}");
-        assert_eq!(objects(e, "FIELD"), objects(d, "FIELD"), "{v}");
+        let mut fields = objects(d, "FIELD");
+        if mitcad_dwg::from_dxf::refused("ACAD_TABLE", v) {
+            use sample2d::handles::{CELL_FIELD, CELL_FIELD_VALUE};
+            fields.retain(|(h, _)| ![CELL_FIELD, CELL_FIELD_VALUE].contains(h));
+            assert_eq!(left.get("FIELD"), Some(&2), "{v}: {left:?}");
+        }
+        assert_eq!(objects(e, "FIELD"), fields, "{v}");
         assert_eq!(objects(e, "FIELDLIST").len(), 1, "{v}");
     }
 }

@@ -163,6 +163,9 @@ public:
   // `counts`: the design's uses of each shown tile by its key (mitcad#518:
   // per size, a tile of one configuration row counts that row's uses).
   void setShown(const QList<PickerPart>& shownParts, const QHash<QString, int>& counts);
+  // The pictures of these tiles (by their keys) changed: painted again, in
+  // the same places (PartGrid::setPictures).
+  void setPictures(const QHash<QString, PickerPart>& changed);
   // The stars changed: the tiles are painted again, in the same places.
   void refreshStars();
   const PickerPart* part(int row) const;
@@ -214,6 +217,24 @@ public:
   // search or a filter that empties the group keeps it).
   void setOtherParts(const QList<PickerPart>& parts);
   const QList<PickerPart>& allParts() const { return m_parts; }
+  // Components that are still to come, by group (mitcad#6700: Insert from
+  // Library reads the Community library page by page): the next setParts
+  // makes those groups' rows and adds the numbers to the counts, All
+  // components' too, except under a search or a filter, which they are not
+  // known for.
+  void setMoreInGroups(const QList<PartGroupMore>& more) { m_more = more; }
+  const QList<PartGroupMore>& moreInGroups() const { return m_more; }
+  // How many of them the group shown has.
+  int moreInGroupShown() const;
+  // Only the pictures of the listed parts, by their keys (mitcad#6793:
+  // `preview`, `previewFile`, `previewGeneration`): the tiles, the current
+  // one, the group and the scroll position stay as they are, and nothing is
+  // signalled. How many tiles' pictures changed.
+  int setPictures(const QList<PickerPart>& parts);
+  // How far the tiles are scrolled, and back there after the parts were set
+  // again (setParts scrolls to the current tile).
+  int scrolled() const;
+  void scrollBack(int value);
   // The design's library parts (In this design, the tiles' xN): a tile of
   // one configuration row counts the uses of that row (mitcad#518), a tile
   // without a row its component's.
@@ -233,6 +254,10 @@ public:
   // shows All parts.
   void showGroup(const QString& group);
   QString groupShown() const { return m_group; }
+  // The group the next setParts shows, by its key, in place of the one shown
+  // (a group that moved, mitcad#6930): the tiles, the current one and the
+  // scroll position go on in it. Signals nothing.
+  void setGroupShown(const QString& group);
   void setSystem(const QString& system);
   // The Supplier filter (mitcad#949): a supplier's id, empty for All. Kept
   // in the settings; a supplier none of the parts has shows as All.
@@ -377,6 +402,7 @@ private:
   int countOf(const PickerPart& part) const;
 
   QList<PickerPart> m_parts;
+  QList<PartGroupMore> m_more; // setMoreInGroups
   QStringList m_haystacks; // makeHaystacks
   TypingPause* m_typing = nullptr;
   UsedCounts m_used;

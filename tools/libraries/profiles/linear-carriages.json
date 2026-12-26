@@ -3,13 +3,18 @@
     "id": "carriage-hgw15ca",
     "name": "Guide carriage HGW15CA",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-HGW15CA/HGW15CA.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":24,"clearance":4.3,"width":47,"length":61.4,"block_length":39.4,"rail_width":15,"rail_height":15,"hole_spacing":[38,30],"tapped":"M5","thread_depth":6,"flange":6,"color":[191,191,191],"place":{"origin":[0,9,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "HGW15CA",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-HGW15CA",
+    "checked": "2026-10-16",
     "designation": "Guide carriage HGW15CA",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the flange's thickness is MitCad's own; the body round them is MitCad's own",
+    "rows": [
+      {"name":"15","values":{"RailWidth":"15 mm"},"part_number":"HGW15CA"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
@@ -24,13 +29,18 @@
     "id": "carriage-hgw20ca",
     "name": "Guide carriage HGW20CA",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-HGW20CA/HGW20CA.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":30,"clearance":4.6,"width":63,"length":77.5,"block_length":50.5,"rail_width":20,"rail_height":17.5,"hole_spacing":[53,40],"tapped":"M6","thread_depth":8,"flange":8,"color":[95,95,95],"place":{"origin":[0,37.75,30],"z":[0,0,1],"x":[0,1,0]}},
     "supplier": "Motedis",
     "part_number": "HGW20CA",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-HGW20CA",
+    "checked": "2026-10-16",
     "designation": "Guide carriage HGW20CA",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the flange's thickness is MitCad's own; the body round them is MitCad's own",
+    "rows": [
+      {"name":"20","values":{"RailWidth":"20 mm"},"part_number":"HGW20CA"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
@@ -45,13 +55,18 @@
     "id": "carriage-hgw25ca",
     "name": "Guide carriage HGW25CA",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-HGW25CA/HGW25CA.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":36,"clearance":5.5,"width":70,"length":84,"block_length":58,"rail_width":23,"rail_height":22,"hole_spacing":[57,45],"tapped":"M8","thread_depth":8,"flange":8,"color":[95,95,95],"place":{"origin":[0,41,36],"z":[0,0,1],"x":[0,1,0]}},
     "supplier": "Motedis",
     "part_number": "HGW25CA",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-HGW25CA",
+    "checked": "2026-10-16",
     "designation": "Guide carriage HGW25CA",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the flange's thickness is MitCad's own; the body round them is MitCad's own",
+    "rows": [
+      {"name":"25","values":{"RailWidth":"23 mm"},"part_number":"HGW25CA"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
@@ -66,20 +81,25 @@
     "id": "carriage-hrc15fn",
     "name": "Guide carriage HRC15FN",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-HRC15FN-SZ-V0-N-BLOCK/Motedis_HRC15FN-SZ-V0-N-BLOCK.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":24,"clearance":3.3,"width":47,"length":55.5,"block_length":40.3,"rail_width":15,"rail_height":15,"hole_spacing":[38,30],"tapped":"M5","thread_depth":7,"flange":7,"color":[192,192,192],"place":{"origin":[0,0,0],"z":[0,1,0],"x":[0,0,1]}},
     "supplier": "Motedis",
     "part_number": "7789",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-HRC15FN-SZ-V0-N-BLOCK",
+    "checked": "2026-10-16",
     "designation": "Guide carriage HRC15FN",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"15","values":{"RailWidth":"15 mm"},"part_number":"7789"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
       "linear": {"kind":"carriage","mate":{"frame":"rail","on":"rail","joint":"slider","axis":"x"}}
     },
     "frames": [
-      {"name":"rail","origin":[0,-8.7,0],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
+      {"name":"rail","origin":[0,-9,0],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
       {"name":"top","origin":[0,0,0],"z":[0,1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
@@ -87,20 +107,25 @@
     "id": "carriage-hrc20fl",
     "name": "Guide carriage flange HRC20FL",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-flange-HRC20FL-SZ-V0-N/Motedis_HRC20FL-SZ-V0-N.STEP",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":30,"clearance":5,"width":63,"length":87.2,"block_length":70.2,"rail_width":20,"rail_height":20,"hole_spacing":[53,40],"tapped":"M6","thread_depth":10,"flange":10,"color":[192,192,192],"place":{"origin":[0,0,0],"z":[0,1,0],"x":[0,0,1]}},
     "supplier": "Motedis",
     "part_number": "6345",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-flange-HRC20FL-SZ-V0-N",
+    "checked": "2026-10-16",
     "designation": "Guide carriage flange HRC20FL",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"20 long","values":{"RailWidth":"20 mm"},"part_number":"6345"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
       "linear": {"kind":"carriage","mate":{"frame":"rail","on":"rail","joint":"slider","axis":"x"}}
     },
     "frames": [
-      {"name":"rail","origin":[0,-9.7,0],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
+      {"name":"rail","origin":[0,-10,0],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
       {"name":"top","origin":[0,0,0],"z":[0,1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
@@ -108,20 +133,25 @@
     "id": "carriage-hrc20fn",
     "name": "Guide carriage flange HRC20FN",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-flange-HRC20FN-SZ-V0-N/Motedis_HRC20FN-SZ-V0-N.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":30,"clearance":5,"width":63,"length":69,"block_length":52,"rail_width":20,"rail_height":20,"hole_spacing":[53,40],"tapped":"M6","thread_depth":10,"flange":10,"color":[192,192,192],"place":{"origin":[0,0,0],"z":[0,1,0],"x":[0,0,1]}},
     "supplier": "Motedis",
     "part_number": "6114",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-flange-HRC20FN-SZ-V0-N",
+    "checked": "2026-10-16",
     "designation": "Guide carriage flange HRC20FN",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"20","values":{"RailWidth":"20 mm"},"part_number":"6114"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
       "linear": {"kind":"carriage","mate":{"frame":"rail","on":"rail","joint":"slider","axis":"x"}}
     },
     "frames": [
-      {"name":"rail","origin":[0,-9.7,0],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
+      {"name":"rail","origin":[0,-10,0],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
       {"name":"top","origin":[0,0,0],"z":[0,1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
@@ -129,20 +159,25 @@
     "id": "carriage-hrc25fl",
     "name": "Guide carriage HRC25FL",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-HRC25FL-SZ-V0-N-BLOCK/Motedis_HRC25FL-SZ-V0-N.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":36,"clearance":6,"width":70,"length":105,"block_length":86,"rail_width":23,"rail_height":23,"hole_spacing":[57,45],"tapped":"M8","thread_depth":10,"flange":12,"color":[255,255,255],"place":{"origin":[0,18.8,43],"z":[0,1,0],"x":[0,0,1]}},
     "supplier": "Motedis",
     "part_number": "7791",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-HRC25FL-SZ-V0-N-BLOCK",
+    "checked": "2026-10-16",
     "designation": "Guide carriage HRC25FL",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"25 long","values":{"RailWidth":"23 mm"},"part_number":"7791"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
       "linear": {"kind":"carriage","mate":{"frame":"rail","on":"rail","joint":"slider","axis":"x"}}
     },
     "frames": [
-      {"name":"rail","origin":[0,6.3,43],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
+      {"name":"rail","origin":[0,5.8,43],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
       {"name":"top","origin":[0,18.8,43],"z":[0,1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
@@ -150,20 +185,25 @@
     "id": "carriage-hrc25fn",
     "name": "Guide carriage HRC25FN",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-HRC25FN-SZ-V0-N-BLOCK/Motedis_HRC25FN-SZ-V0-N.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":36,"clearance":6,"width":70,"length":81.2,"block_length":62.2,"rail_width":23,"rail_height":23,"hole_spacing":[57,45],"tapped":"M8","thread_depth":10,"flange":12,"color":[255,255,255],"place":{"origin":[0,18.8,31.1],"z":[0,1,0],"x":[0,0,1]}},
     "supplier": "Motedis",
     "part_number": "7790",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-HRC25FN-SZ-V0-N-BLOCK",
+    "checked": "2026-10-16",
     "designation": "Guide carriage HRC25FN",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-1; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"25","values":{"RailWidth":"23 mm"},"part_number":"7790"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
       "linear": {"kind":"carriage","mate":{"frame":"rail","on":"rail","joint":"slider","axis":"x"}}
     },
     "frames": [
-      {"name":"rail","origin":[0,6.3,31.1],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
+      {"name":"rail","origin":[0,5.8,31.1],"z":[0,-1,0],"x":[0,0,1],"kind":"rail"},
       {"name":"top","origin":[0,18.8,31.1],"z":[0,1,0],"x":[0,0,1],"kind":"face"}
     ]
   },
@@ -171,13 +211,18 @@
     "id": "carriage-mgn12ca",
     "name": "Guide carriage miniature MGN12CA, stainless steel",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-Miniature-MGN-12CA-Stainless-steel/MGN-12CA.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":13,"clearance":3,"width":27,"length":34.7,"block_length":21.7,"rail_width":12,"rail_height":8,"hole_spacing":[20,15],"tapped":"M3","thread_depth":3.5,"color":[192,192,192],"place":{"origin":[0,17.35,13],"z":[0,0,1],"x":[0,1,0]}},
     "supplier": "Motedis",
     "part_number": "MGN 12CA",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-Miniature-MGN-12CA-Stainless-steel",
+    "checked": "2026-10-16",
     "designation": "Guide carriage miniature MGN12CA, stainless steel",
-    "rows": [],
+    "standard": "ISO 12090-2",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-2; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"12","values":{"RailWidth":"12 mm"},"part_number":"MGN 12CA"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
@@ -192,13 +237,18 @@
     "id": "carriage-mr12m",
     "name": "Guide carriage miniature MR12M, chrome steel",
     "category": "linear",
-    "source": "dynamic-m/MGN-12CA-Miniature-Trolley-Guide-chrome-steel/MGN-12CA_CS.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":13,"clearance":3,"width":27,"length":34.7,"block_length":21.7,"rail_width":12,"rail_height":8,"hole_spacing":[20,15],"tapped":"M3","thread_depth":3.5,"color":[192,192,192],"place":{"origin":[0,17.35,13],"z":[0,0,1],"x":[0,1,0]}},
     "supplier": "Motedis",
     "part_number": "MGN 12CA-CS",
     "supplier_url": "https://www.motedis.com/en/MGN-12CA-Miniature-Trolley-Guide-chrome-steel",
+    "checked": "2026-10-16",
     "designation": "Guide carriage miniature MR12M, chrome steel",
-    "rows": [],
+    "standard": "ISO 12090-2",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-2; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"12","values":{"RailWidth":"12 mm"},"part_number":"MGN 12CA-CS"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
@@ -213,13 +263,18 @@
     "id": "carriage-mr12ml",
     "name": "Guide carriage miniature MR12ML, stainless steel",
     "category": "linear",
-    "source": "dynamic-m/Guide-Carriage-Miniature-MR12ML-SS-V0-N-stainless-steel/Motedis_MR12ML-SS-V0-N.STEP",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":13,"clearance":2.8,"width":27,"length":47.6,"block_length":34,"rail_width":12,"rail_height":7.5,"hole_spacing":[20,20],"tapped":"M3","thread_depth":3.5,"place":{"origin":[-50,13,0],"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "6344",
     "supplier_url": "https://www.motedis.com/en/Guide-Carriage-Miniature-MR12ML-SS-V0-N-stainless-steel",
+    "checked": "2026-10-16",
     "designation": "Guide carriage miniature MR12ML, stainless steel",
-    "rows": [],
+    "standard": "ISO 12090-2",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-2; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
+    "rows": [
+      {"name":"12 long","values":{"RailWidth":"12 mm"},"part_number":"6344"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],
@@ -234,12 +289,13 @@
     "id": "carriage-mgn12ha",
     "name": "Guide carriage miniature MGN12HA",
     "category": "linear",
-    "source": "uncategorized/item/MGN-12HA.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"rail_carriage","height":13,"clearance":3,"width":27,"length":45.4,"block_length":32.4,"rail_width":12,"rail_height":8,"hole_spacing":[20,20],"tapped":"M3","thread_depth":3.5,"color":[192,192,192],"place":{"origin":[0,22.7,13],"z":[0,0,1],"x":[0,1,0]}},
     "supplier": "Motedis",
     "designation": "Guide carriage miniature MGN12HA",
-    "description": "The long carriage of the MGN12 rail (45.8 mm against the MGN12CA's 35.1 mm).",
-    "rows": [],
+    "description": "The long carriage of the MGN12 rail (45.4 mm against the MGN12CA's 34.7 mm).",
+    "standard": "ISO 12090-2",
+    "data_source": "the width, the height, the holes and the rail's width of ISO 12090-2; the lengths, the clearance and the rail's height as the makers publish them; the body round them is MitCad's own",
     "build": {
       "role": "linear",
       "frames": [{"name":"rail","kind":"rail"},{"name":"top","kind":"face"}],

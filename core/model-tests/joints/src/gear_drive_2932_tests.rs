@@ -72,7 +72,7 @@ fn gear_frame(doc: &Document<MockKernel>, gear: FeatureUid) -> ([f64; 3], [f64; 
         .last_result()
         .result(gear)
         .and_then(|r| r.output.as_ref())
-        .and_then(|o| o.mounts.as_ref())
+        .and_then(|o| o.extras.mounts.as_ref())
         .and_then(|m| m.get(MOUNT).copied())
         .unwrap_or_else(|| panic!("{gear} has no mount"));
     let column = |c: usize| -> [f64; 3] { std::array::from_fn(|r| t.linear[r][c]) };

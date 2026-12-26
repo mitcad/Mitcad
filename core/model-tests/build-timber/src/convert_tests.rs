@@ -4,16 +4,18 @@
 //! joint on a mount frame, an assembly constraint on a side face, a bound
 //! length and a sketch projecting its end face all holding and every
 //! occurrence where it was; undo bringing the derived part back; a mitred
-//! part's cuts as features with the reference to its mitre; and a
-//! reference no feature makes refusing with nothing changed.
+//! part's cuts as features with the reference to its mitre; a reference no
+//! feature makes refusing with nothing changed; and the cut list row of a
+//! converted part, also of its copy by Paste New as its bodies.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::datum::SurfaceGeometry;
-use mitcad_model::features::{FeatureDef, GeomRef};
-use mitcad_model::ids::{FeatureUid, OccurrenceUid};
+use mitcad_model::features::{FeatureDef, GeomRef, SketchPlane};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Curve3;
+use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model_build::prelude::*;
@@ -514,4 +516,76 @@ fn a_source_without_a_section_to_extrude_becomes_a_plain_body() {
     command(&mut doc, json!({"cmd": "undo"})).unwrap();
     assert_eq!(doc.feature(cp), Some(&part_def));
     assert!(doc.feature(bases[0]).is_none());
+}
+
+#[test]
+fn a_converted_member_that_took_a_body_in_is_pasted_with_its_cut_list_row() {
+    // A timber member, 2400 long, converted to features, and a block of
+    // the root moved into it: Paste New copies it as its bodies, and the
+    // cut list counts the copy with the original (mitcad#6743).
+    let mut doc = design();
+    let post = place(
+        &mut doc,
+        json!({"part": part("post98"), "at": {"point": [0, 0, 0]}, "length": 2400}),
+    );
+    let c = component(&post);
+    convert(&mut doc, &post, false).unwrap();
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
+        .unwrap()
+        .region;
+    let block = doc
+        .add_feature(&extrude(sketch, &[&region], 5.0, "new_body", &[]), None)
+        .unwrap()
+        .uid;
+    let block = BodyUid::new(block, 0);
+    doc.transfer_bodies(&[block], None, c, None, None).unwrap();
+    all_ok(&doc);
+    assert_eq!(doc.body_component(block), Some(c));
+    let options = mitcad_model_build::CutListOptions::default();
+    let before = doc.build_cut_list(options);
+    let row = before
+        .rows
+        .iter()
+        .find(|r| r.components.contains(&c))
+        .cloned()
+        .expect("the converted member has a cut list row");
+    assert_eq!((row.quantity, row.length), (1, 2400.0), "{row:?}");
+    assert_eq!(before.stock.len(), 1, "{:?}", before.stock);
+
+    let (copy, _) = doc
+        .paste_new(
+            occurrence(&post),
+            Some(Transform::translation([500.0, 0.0, 0.0])),
+        )
+        .unwrap();
+    all_ok(&doc);
+    // Copied as its bodies: one base feature holds both.
+    let features: Vec<&str> = doc
+        .features()
+        .filter(|f| f.component == copy)
+        .map(|f| f.def.type_name())
+        .collect();
+    assert_eq!(features, ["base"]);
+    assert_eq!(doc.component_bodies(copy).len(), 2);
+    // The same row, counting both, and a piece of the same stock for each.
+    let after = doc.build_cut_list(options);
+    let mut both = row.clone();
+    both.quantity = 2;
+    both.components = vec![c, copy];
+    let timber = both.timber.as_mut().expect("a timber row");
+    timber.running_metres *= 2.0;
+    timber.volume *= 2.0;
+    assert_eq!(after.rows, [both]);
+    assert_eq!(after.stock.len(), 1, "{:?}", after.stock);
+    assert_eq!(after.stock[0].pieces, [2400.0, 2400.0]);
+    assert_eq!(after.stock[0].designation, before.stock[0].designation);
+    assert_eq!(after.stock[0].stock_length, before.stock[0].stock_length);
+    assert!(after.cut.contains(&c) && after.cut.contains(&copy));
+
+    // Undo takes the copy and its piece away.
+    command(&mut doc, json!({"cmd": "undo"})).unwrap();
+    assert_eq!(doc.build_cut_list(options).rows, [row]);
 }

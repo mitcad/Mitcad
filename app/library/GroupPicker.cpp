@@ -22,6 +22,7 @@
 #include <QtLogging>
 
 #include "../cloud/CloudCommunity.hpp"
+#include "../cloud/CommunityCatalogue.hpp"
 #include "../cloud/CommunityData.hpp"
 #include "../files/Libraries.hpp"
 #include "../framework/Dialogs.hpp"
@@ -72,16 +73,6 @@ CommunityGroupsQuery communityGroupsQuery(CloudCommunity* cloud) {
                          done(groups, error);
                        });
   };
-}
-
-bool isCommunityPlace(const QString& path, const QList<cloudlibrary::Group>& groups) {
-  const QString key = keyOf(path);
-  for (const cloudlibrary::Group& group : groups) {
-    if (keyOf(group.path) == key) {
-      return true;
-    }
-  }
-  return false;
 }
 
 QStringList installedGroupPaths() {
@@ -159,7 +150,7 @@ GroupPicker::GroupPicker(const QStringList& local, CommunityGroupsQuery communit
     bool proposal = false;
     for (const Node& node : m_nodes) {
       if (keyOf(node.path) == keyOf(path)) {
-        proposal = node.proposal;
+        proposal = isProposal(node);
       }
     }
     m_note->setText(proposal ? tr("A new group: it is proposed to the curators with the library's next version, "
@@ -225,7 +216,7 @@ void GroupPicker::rebuild() {
     auto* item = new QTreeWidgetItem;
     item->setText(0, names.isEmpty() ? node.path : names.last());
     QStringList from;
-    if (node.proposal) {
+    if (isProposal(node)) {
       from << tr("Proposed");
     } else {
       if (node.community) {
@@ -278,7 +269,13 @@ QString GroupPicker::selectedPath() const {
   return item == nullptr ? QString() : item->data(0, kPathRole).toString();
 }
 
-bool GroupPicker::proposed() const { return m_communityKnown && !isCommunityPlace(m_chosen, m_groups); }
+bool GroupPicker::proposed() const {
+  return m_communityKnown && !cloudlibrary::isCommunityPlace(m_chosen, m_groups);
+}
+
+bool GroupPicker::isProposal(const Node& node) const {
+  return node.proposal && !(m_communityKnown && cloudlibrary::isCommunityPlace(node.path, m_groups));
+}
 
 void GroupPicker::choose() {
   const QString path = selectedPath();

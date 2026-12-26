@@ -416,7 +416,8 @@ pub(crate) struct SourceInput {
 }
 
 /// Runs `sheet.insert_source` (see the module's text): one undo step
-/// `Insert Sheet Parts from <file>`.
+/// `Insert Sheet Parts from <file>`, or none and Redo as it was when it
+/// fails.
 pub(super) fn insert_source<K: Kernel>(
     doc: &mut Document<K>,
     input: SourceInput,
@@ -475,7 +476,9 @@ pub(super) fn insert_source<K: Kernel>(
 
     let label = format!("{SOURCE_LABEL}{file}");
     let depth = doc.undo_depth();
-    let made = (|| -> Result<(FeatureUid, String, Vec<Vec<EntityUid>>), ApiError> {
+    // A drawing that cannot be inserted takes its new sketch back and leaves
+    // Redo as it was (mitcad#6786).
+    let (uid, name, entity_curves) = doc.taken_back_if_failed(|doc| {
         let created = doc.run_sketch_command(SketchCommand::Create {
             plane: input.plane.clone(),
             frame: None,
@@ -499,19 +502,9 @@ pub(super) fn insert_source<K: Kernel>(
             doc.edit_sketch(uid, "Insert Sheet Parts into {sketch}", |edit| {
                 mitcad_model::sketch::dxf::insert_drawing_as(edit, &drawing, at, &roles)
             })?;
-        Ok((uid, name, inserted.entity_curves))
-    })();
-    let (uid, name, entity_curves) = match made {
-        Ok(made) => made,
-        Err(error) => {
-            if doc.undo_depth() > depth {
-                doc.merge_undo(depth, &label);
-                let _ = doc.try_undo_dropping();
-            }
-            return Err(error);
-        }
-    };
-    doc.merge_undo(depth, &label);
+        doc.merge_undo(depth, &label);
+        Ok::<_, ApiError>((uid, name, inserted.entity_curves))
+    })?;
 
     // The record: which entity, on which layer, became which curve.
     let mut layer_of: BTreeMap<EntityUid, String> = BTreeMap::new();

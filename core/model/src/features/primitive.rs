@@ -27,8 +27,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::place_at::{PlaceAt, map_at};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Operation, References,
-    ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Operation,
+    References, ToolUse, is_false,
 };
 use mitcad_vec3::{add, scale as scaled};
 
@@ -36,6 +36,7 @@ use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
+use crate::profile::SketchFrame;
 use crate::transform::{PrimitiveShape, PrimitiveSpec, Transform};
 
 /// Where a torus lies relative to its diameter (Position).
@@ -75,7 +76,7 @@ impl<P> Default for Coord<P> {
 
 /// A position left out: the origin. (A named default, so that serde asks no
 /// `Default` of the parameter type, as `#[serde(default)]` would.)
-fn origin<P>() -> [Coord<P>; 2] {
+pub(super) fn origin<P>() -> [Coord<P>; 2] {
     [Coord::Number(0.0), Coord::Number(0.0)]
 }
 
@@ -122,7 +123,7 @@ fn map_corner<P, Q, E>(
     map_point("corner", corner, f)
 }
 
-fn map_center<P, Q, E>(
+pub(super) fn map_center<P, Q, E>(
     center: &[Coord<P>; 2],
     f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
 ) -> Result<[Coord<Q>; 2], E> {
@@ -130,7 +131,7 @@ fn map_center<P, Q, E>(
 }
 
 /// Checks a position's values: finite.
-fn check_point(
+pub(super) fn check_point(
     what: &str,
     point: &[Coord; 2],
     value: &dyn Fn(ParamId) -> f64,
@@ -442,21 +443,22 @@ impl<P> TorusDef<P> {
     }
 }
 
-/// What the four primitives share: placement, operation and participants.
-struct Common<'a> {
-    what: &'static str,
-    plane: Option<&'a GeomRef>,
+/// What the primitives and the wing (mitcad#6185) share: placement,
+/// operation and participants.
+pub(super) struct Common<'a> {
+    pub(super) what: &'static str,
+    pub(super) plane: Option<&'a GeomRef>,
     /// Placed by picked geometry (mitcad#656).
-    at: Option<&'a PlaceAt>,
-    point: &'a [Coord; 2],
-    operation: Operation,
-    participants: &'a [BodyUid],
+    pub(super) at: Option<&'a PlaceAt>,
+    pub(super) point: &'a [Coord; 2],
+    pub(super) operation: Operation,
+    pub(super) participants: &'a [BodyUid],
     /// Bodies of other components the plane's face is on.
-    links: &'a BTreeMap<BodyUid, OccurrenceLink>,
+    pub(super) links: &'a BTreeMap<BodyUid, OccurrenceLink>,
 }
 
 impl Common<'_> {
-    fn references(&self) -> References {
+    pub(super) fn references(&self) -> References {
         let mut references = References::default();
         if let Some(plane) = self.plane {
             plane.add_to(&mut references);
@@ -470,7 +472,7 @@ impl Common<'_> {
         references
     }
 
-    fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+    pub(super) fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         // On a plane, or placed by picked geometry (mitcad#656).
         match (self.plane, self.at) {
             (Some(plane), None) => plane.check(ctx, Want::Plane)?,
@@ -512,6 +514,24 @@ impl Common<'_> {
         Ok(())
     }
 
+    /// Where it is placed: the position on the plane, the plane's axes.
+    pub(super) fn frame<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<SketchFrame, String> {
+        match (self.plane, self.at) {
+            // Placed by picked geometry (mitcad#656).
+            (_, Some(at)) => Ok(ctx.place_def(at)?.frame),
+            (Some(plane), None) => {
+                let point = [self.point[0].read(ctx)?, self.point[1].read(ctx)?];
+                let mut frame = ctx.plane(plane)?.frame();
+                frame.origin = frame.point(point);
+                Ok(frame)
+            }
+            (None, None) => Err(format!("a {} needs a plane or a placement", self.what)),
+        }
+    }
+
     /// The solid, named after `feature`, on the plane moved by `placement`;
     /// `lift` moves it along the plane's normal, `flip` then turns its
     /// frame over (the normal reversed, the x axis kept).
@@ -523,17 +543,7 @@ impl Common<'_> {
         sized: ShapeAt,
     ) -> Result<K::Shape, String> {
         let ShapeAt { shape, lift, flip } = sized;
-        let mut frame = match (self.plane, self.at) {
-            // Placed by picked geometry (mitcad#656).
-            (_, Some(at)) => ctx.place_def(at)?.frame,
-            (Some(plane), None) => {
-                let point = [self.point[0].read(ctx)?, self.point[1].read(ctx)?];
-                let mut frame = ctx.plane(plane)?.frame();
-                frame.origin = frame.point(point);
-                frame
-            }
-            (None, None) => return Err(format!("a {} needs a plane or a placement", self.what)),
-        };
+        let mut frame = self.frame(ctx)?;
         frame.origin = add(frame.origin, scaled(frame.normal(), lift));
         if flip {
             frame.y_axis = scaled(frame.y_axis, -1.0);
@@ -546,7 +556,7 @@ impl Common<'_> {
         ctx.kernel.primitive(&spec).map_err(|e| e.to_string())
     }
 
-    fn evaluate<K: Kernel>(
+    pub(super) fn evaluate<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
         tool: K::Shape,
@@ -575,7 +585,7 @@ impl Common<'_> {
         })
     }
 
-    fn tool_use(&self) -> ToolUse {
+    pub(super) fn tool_use(&self) -> ToolUse {
         ToolUse {
             operation: self.operation,
             participants: self.participants.to_vec(),
@@ -890,6 +900,14 @@ macro_rules! primitive_feature {
             fn new_component(&self) -> bool {
                 self.common().tool_use().operation == Operation::NewComponent
             }
+
+            fn changed_bodies(&self) -> ChangedBodies {
+                ChangedBodies::by_operation(self.operation, &self.participants)
+            }
+
+            fn stored(&self) -> bool {
+                true
+            }
         }
 
         impl<K: Kernel> Evaluate<K> for $def {
@@ -970,39 +988,6 @@ primitive_feature!(TubeDef, |self, value| {
     tube_diameters(value(self.diameter), value(self.inner_diameter))?;
     nonzero("tube height", value(self.height)).map(|_| ())
 });
-
-impl<P> super::FeatureDef<P> {
-    /// A primitive's links to the bodies of other components its plane's
-    /// face is on (mitcad#4306); None for other features. Copies, moves,
-    /// reparents and saves as a component carry them as the other
-    /// features' links.
-    pub(crate) fn primitive_links(&self) -> Option<&BTreeMap<BodyUid, OccurrenceLink>> {
-        use super::FeatureDef as D;
-        Some(match self {
-            D::Box(p) => &p.links,
-            D::Cylinder(p) => &p.links,
-            D::Sphere(p) => &p.links,
-            D::Torus(p) => &p.links,
-            D::Cone(p) => &p.links,
-            D::Tube(p) => &p.links,
-            _ => return None,
-        })
-    }
-
-    /// The same, to change.
-    pub(crate) fn primitive_links_mut(&mut self) -> Option<&mut BTreeMap<BodyUid, OccurrenceLink>> {
-        use super::FeatureDef as D;
-        Some(match self {
-            D::Box(p) => &mut p.links,
-            D::Cylinder(p) => &mut p.links,
-            D::Sphere(p) => &mut p.links,
-            D::Torus(p) => &mut p.links,
-            D::Cone(p) => &mut p.links,
-            D::Tube(p) => &mut p.links,
-            _ => return None,
-        })
-    }
-}
 
 #[cfg(test)]
 mod tests {

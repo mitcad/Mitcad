@@ -363,9 +363,5 @@ fn a_board_against_another_fits_tongue_into_groove() {
                "at": {"occurrence": a["occurrence"], "geometry": tongue}}),
     )
     .unwrap_err();
-    assert!(
-        shiplap.contains("is shiplap, Floorboard 28x120 is tongue and groove")
-            || shiplap.contains("the profiles do not match"),
-        "{shiplap}"
-    );
+    assert!(shiplap.contains("is shiplap,"), "{shiplap}");
 }

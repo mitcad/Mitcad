@@ -7,10 +7,14 @@
 #include "cam/CamOperationSections.hpp"
 
 #include <cstdio>
+#include <memory>
 
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QString>
 #include <QStringList>
+
+#include <TopoDS_Shape.hxx>
 
 namespace {
 
@@ -26,8 +30,18 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
 namespace cam = mitcad::cam;
+using mitcad::CommandContext;
 using mitcad::CommandState;
 using mitcad::InputDef;
+
+// A summary's context without a model behind it.
+class NoModel : public CommandContext {
+public:
+  QJsonValue query(const QJsonObject&) const override { return QJsonValue(); }
+  std::shared_ptr<mitcad::geometry::Shape> bodyShape(const QString&) const override { return nullptr; }
+  TopoDS_Shape itemShape(const mitcad::SelectionItem&) const override { return TopoDS_Shape(); }
+  TopoDS_Shape analysisShape(const QJsonObject&) const override { return TopoDS_Shape(); }
+};
 
 InputDef input(const char* id, bool beside = false) {
   InputDef def;
@@ -46,10 +60,9 @@ int camOperationSectionsTests() {
                            input("stepover"),  input("coolant"), input("tabs"),        input("notes"),
                            input("mystery")};
   inputs[8].heading = QStringLiteral("Heights");
-  int asked = 0;
-  cam::arrangeOperationSections(inputs, false, [&asked](cam::OpSection, const CommandState&, const auto&) {
-    ++asked;
-    return QString();
+  // Each section's summary here: its own heading.
+  cam::arrangeOperationSections(inputs, false, [](cam::OpSection section, const CommandState&, const CommandContext&) {
+    return cam::operationSectionHeading(section);
   });
   QStringList ids;
   for (const InputDef& def : inputs) {
@@ -75,14 +88,20 @@ int camOperationSectionsTests() {
   CHECK(inputs[4].headingFolded && inputs[4].headingFolded(state));
   CHECK(inputs[7].headingFolded && !inputs[7].headingFolded(state));
   CHECK(inputs[12].headingFolded && inputs[12].headingFolded(state));
+  CHECK(inputs[13].headingFolded && inputs[13].headingFolded(state));
   state.setChecked(QStringLiteral("tabs"), true);
   CHECK(!inputs[12].headingFolded(state));
   CHECK(inputs[12].headingRemember.isEmpty());
   CHECK(inputs[13].headingRemember == QStringLiteral("cam_op.heights"));
   CHECK(cam::operationSectionRemembered(cam::OpSection::Heights, true) == QStringLiteral("cam_op.heights_drill"));
   CHECK(!cam::operationSectionFolded(cam::OpSection::Heights, true, state));
-  // Every section heading has its summary.
-  CHECK(inputs[4].headingSummary != nullptr);
+  // Every section heading has its own section's summary.
+  const NoModel context;
+  for (const InputDef& def : inputs) {
+    if (!def.heading.isEmpty()) {
+      CHECK(def.headingSummary && def.headingSummary(state, context) == def.heading);
+    }
+  }
   bool known = true;
   cam::operationSectionOf(QStringLiteral("mystery"), &known);
   CHECK(!known);

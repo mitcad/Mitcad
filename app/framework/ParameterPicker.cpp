@@ -19,6 +19,7 @@
 
 #include "../OcctViewer.hpp"
 #include "CommandSession.hpp"
+#include "Diagnostics.hpp"
 #include "ParameterSuggest.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
@@ -291,6 +292,9 @@ void ParameterPicker::paintEvent(QPaintEvent*) {
 }
 
 void ParameterPicker::logDrawn(const std::vector<Label>& labels) {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList lines;
   for (const Label& label : labels) {
     const QPoint at = mapTo(window(), label.rect.center().toPoint());
@@ -309,6 +313,9 @@ void ParameterPicker::logDrawn(const std::vector<Label>& labels) {
 }
 
 void ParameterPicker::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

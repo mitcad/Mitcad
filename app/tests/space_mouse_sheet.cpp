@@ -269,20 +269,19 @@ void sheetViewTests() {
   CHECK(!sheet.spaceMouseMoving());
 
   // The wheel is ignored while the cap is deflected, then zooms again once
-  // no motion has been seen for a while (a sheet of its own: the quiet
-  // time has a clock of the sheet's).
+  // no motion has been seen for a while (SpaceMouseWheelGuard's quiet time).
   sheet.spaceMouseInput(true);
   const double beforeWheel = sheet.zoom();
   wheel(sheet, middle, 2);
   CHECK(sheet.zoom() == beforeWheel);
   sheet.spaceMouseInput(false);
-  DrawingSheetView other;
-  other.resize(800, 600);
-  other.show();
-  other.setSheet(blankSheet(297.0, 210.0));
-  const double otherZoom = other.zoom();
-  wheel(other, middle, 2);
-  CHECK(other.zoom() > otherZoom);
+  QElapsedTimer quiet;
+  quiet.start();
+  while (sheet.zoom() == beforeWheel && quiet.elapsed() < 3000) {
+    QThread::msleep(20);
+    wheel(sheet, middle, 2);
+  }
+  CHECK(sheet.zoom() > beforeWheel);
 
   // A hidden sheet keeps still, and one hidden during a motion stops.
   sheet.setSpaceMouseRates(right, SpaceMouseMode::Object);

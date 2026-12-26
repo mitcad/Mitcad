@@ -351,12 +351,33 @@ fn a_later_problem_keeps_the_last_name_and_says_why() {
         component_row(&doc, PLATE)["name_formula"]["formula"],
         "concat(Timber)"
     );
-    // A parameter deleted: the name stays, and Rename says why.
-    command(
+    // The parameter is not deleted under the formula (mitcad#6697).
+    let message = refused(
         &mut doc,
         json!({"cmd": "delete_parameter", "name": "Timber"}),
     );
-    assert_eq!(doc.assembly().name(PLATE), "Elm");
+    assert!(
+        message.ends_with("parameter Timber is used by the name of the component Elm"),
+        "{message}"
+    );
+
+    // A value the formula cannot be worked out with: the name stays, and
+    // Rename says why.
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Count", "expression": "2", "unit": ""}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "rename_component", "component": "Elm",
+               "formula": "Timber & ' ' & 6 / Count"}),
+    );
+    assert_eq!(doc.assembly().name(PLATE), "Elm 3");
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Count", "expression": "0"}),
+    );
+    assert_eq!(doc.assembly().name(PLATE), "Elm 3");
     let problem = component_row(&doc, PLATE)["name_formula"]["problem"].clone();
     assert!(
         problem

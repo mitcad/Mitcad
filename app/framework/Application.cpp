@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QMetaEnum>
 #include <QObject>
+#include <QScopeGuard>
 #include <QSlider>
 #include <QVariant>
 #include <QtGlobal>
@@ -37,11 +38,20 @@ Application::ErrorShown& errorShown() {
   return shown;
 }
 
+// The quit events being delivered (a save question's event loop inside one
+// can deliver another).
+int& quitDepth() {
+  static int depth = 0;
+  return depth;
+}
+
 } // namespace
 
 Application::Application(int& argc, char** argv) : QApplication(argc, argv) {
   installEventFilter(this);
 }
+
+bool Application::quitting() { return quitDepth() > 0; }
 
 void Application::keepFieldWheelHandling(QWidget& widget) {
   widget.setProperty(kOwnFieldWheelHandling, true);
@@ -96,6 +106,15 @@ bool Application::eventFilter(QObject* receiver, QEvent* event) {
 }
 
 bool Application::notify(QObject* receiver, QEvent* event) {
+  const bool quit = event != nullptr && event->type() == QEvent::Quit;
+  if (quit) {
+    ++quitDepth();
+  }
+  const auto delivered = qScopeGuard([quit] {
+    if (quit) {
+      --quitDepth();
+    }
+  });
   try {
     return QApplication::notify(receiver, event);
   } catch (const ModelBusy&) {

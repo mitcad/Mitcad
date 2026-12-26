@@ -1,0 +1,165 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_MakeOffset: an offset does not come back as done with faces left
+as large as they were enlarged to (mitcad#6514).
+
+The sharp join enlarges each face's offset (a plane to 2e7 across) and cuts it
+back by its loops. A face that gets no loop goes on as it was enlarged
+(BuildOffsetByInter), for the unwinding (SelectShells) to drop with the shell
+it ends up in, which does not close. But a shape with free borders and without
+removed faces is not unwound, and SelectShells counts an apex or a pole, a
+degenerated edge with its one face, as a free border too. So the offset of an
+open shell, and of a closed body with a loft or a cone ending in a point, came
+back as done with whole enlarged planes in it.
+
+The enlarged faces without a loop are kept (myFacesWithoutLoop), and where one
+is still in the result after SelectShells (HasUntrimmedFace, new) the offset
+is not done, BRepOffset_UnknownError, as where the unwinding keeps no shell
+(2457). A closed surface, whose edges are all seams and degenerated ones,
+needs no loop and is left alone.
+
+IsLeftUntrimmed (new) says that this is why the offset is not done. The steps
+after the unwinding still run, so that Shape() and the history tell which face
+of the initial shape has no image: Offset Surface and Thicken name the face a
+distance closes from it (mitcad#5408, mitcad#5488).
+
+The apex goes on counting as a free border. Unwinding such a body would drop
+the face without a loop, but its neighbours get no piece of the edge they
+share with it either (BRepOffset_MakeLoops hands on the pieces the first
+face used) and can close up without it: a disc with a cone on it whose side
+got no loop came out as the disc alone, valid, the cone gone.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6514.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 90eedab2ce..e6525e627a 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -3504,6 +3504,9 @@ void BRepOffset_MakeOffset::Clear()
+   myResMap.Clear();
+   // (the walls of an earlier run, mitcad#2462)
+   myWalls.Clear();
++  // (the enlarged faces without a loop, mitcad#6514)
++  myFacesWithoutLoop.Clear();
++  myLeftUntrimmed = false;
+   // (the faces put aside, mitcad#2968)
+   myFacesApart.Clear();
+   myEdgesTowardApart.Clear();
+@@ -4932,6 +4935,16 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     myError = BRepOffset_UnknownError;
+     return;
+   }
++  // (mitcad#6514) SelectShells unwinds no shape with free borders and
++  // without caps, nor a closed body with an apex or a pole (a degenerated
++  // edge has one face, as a free border has): a face without a loop stays
++  // in it with the borders it was enlarged to, up to 1e7 away. Such an
++  // offset is not done; that is said at the end, so that the shape and the
++  // history still tell which face has no image in it.
++  // (Unwinding the closed body would be no cure: the faces beside such a
++  // face lose their common edge too and can close up without it, a cone's
++  // side missing from the disc it stands on.)
++  myLeftUntrimmed = HasUntrimmedFace();
+   //----------------------------------
+   // Remove INTERNAL edges if necessary
+   //----------------------------------
+@@ -4997,6 +5010,13 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+     }
+   }
+ 
++  if (myLeftUntrimmed)
++  {
++    // (mitcad#6514) Faces as large as they were enlarged to: not done.
++    myError = BRepOffset_UnknownError;
++    return;
++  }
++
+   myDone = true;
+ }
+ 
+@@ -7695,6 +7715,9 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+           continue;
+         }
+         //
++        // (mitcad#6514) No loop closed on it: it goes on as it was enlarged,
++        // and must not stay so in the result (HasUntrimmedFace).
++        myFacesWithoutLoop.Add(OF);
+         myInitOffsetFace.Bind(FI, OF);
+         myImageOffset.SetRoot(OF);
+         const NCollection_List<TopoDS_Shape>& LE = AsDes->Descendant(OF);
+@@ -10940,6 +10963,35 @@ void BRepOffset_MakeOffset::SelectShells()
+ 
+ //=================================================================================================
+ 
++bool BRepOffset_MakeOffset::HasUntrimmedFace() const
++{
++  if (myFacesWithoutLoop.IsEmpty())
++  {
++    return false;
++  }
++  for (TopExp_Explorer aExpF(myOffsetShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
++  {
++    const TopoDS_Face& aF = TopoDS::Face(aExpF.Current());
++    if (!myFacesWithoutLoop.Contains(aF))
++    {
++      continue;
++    }
++    // (A closed surface, a whole sphere or torus, has only seams and
++    // degenerated edges and needs no loop.)
++    for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++      if (!BRep_Tool::Degenerated(aE) && !BRepTools::IsReallyClosed(aE, aF))
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ const BRepAlgo_Image& BRepOffset_MakeOffset::OffsetFacesFromShapes() const
+ {
+   return myInitOffsetFace;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index 27434e8898..6c0964f44b 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -102,6 +102,12 @@ public:
+ 
+   Standard_EXPORT bool IsDone() const;
+ 
++  //! (mitcad#6514) Whether MakeOffsetShape is not done because faces of the
++  //! offset got no loop and are as large as they were enlarged to. Shape()
++  //! and the history then hold that offset, to tell which face of the
++  //! initial shape has no image in it; it is no result.
++  bool IsLeftUntrimmed() const { return myLeftUntrimmed; }
++
+   Standard_EXPORT const TopoDS_Shape& Shape() const;
+ 
+   const TopoDS_Shape& InitShape() const { return myInitialShape; }
+@@ -215,6 +221,10 @@ private:
+ 
+   Standard_EXPORT void SelectShells();
+ 
++  //! (mitcad#6514) Whether a face of the offset is an enlarged one that got
++  //! no loop and ends where it was enlarged to.
++  Standard_EXPORT bool HasUntrimmedFace() const;
++
+   Standard_EXPORT void EncodeRegularity();
+ 
+   //! Replace roots in history maps
+@@ -371,6 +381,10 @@ private:
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> myFacePlanfaceMap;
+   NCollection_List<TopoDS_Shape>                                           myGenerated;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>                   myResMap;
++  // (mitcad#6514) The enlarged offset faces that got no loop.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myFacesWithoutLoop;
++  // (mitcad#6514) Whether one of them is in the offset.
++  bool myLeftUntrimmed = false;
+ };
+ 
+ #endif // _BRepOffset_MakeOffset_HeaderFile

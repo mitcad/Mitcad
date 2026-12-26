@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/CamToolFit.cpp app/cam/CamToolFit.hpp app/cam/MainWindowCam.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
-# check-all sources: core/cam/src/ops core/model/src/cam core/model/src/document/cam.rs tools/cli
+# check-all sources: core/cam/src/ops core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-tool-fit.mitcad-ui tools/ui-scripts/cam-tool-fit.json
 # The milling panels' Tool (mitcad#2590, GitHub mitcad/Mitcad#748;
 # app/COMMANDS.md "The CNC group"), the input script

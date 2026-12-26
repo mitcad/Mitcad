@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: MIT
+# A study's eye before its first solve, and a nonlinear study's load steps
+# while it is solved (mitcad#6969, app/command-notes/simulation-steps-so-far.md),
+# the input script of tools/ui-simulate-steps-so-far-test.sh and
+# tools/ui-windows-simulate-steps-so-far-test.ps1 on
+# tools/ui-scripts/simulate-steps-so-far.json (the nonlinear studies Long,
+# Short and Slow of one block):
+#
+#   1. the eye of a study with neither a mesh nor results says so; Slow
+#      meshed by Generate Mesh, its eye off and on: the mesh is back;
+#   2. the same while Slow is solved, before it has kept a load step; the
+#      mesh stays when the solve is canceled;
+#   3. Long solved: its last kept step is shown, marked with its share of the
+#      load; its eye off and on shows it again; Results opens on it, its
+#      Load (%) reaches the kept steps only and goes on with them, an earlier
+#      step stays; canceled, the steps go;
+#   4. Short solved to its end with Results open: the whole load in place of
+#      the steps so far, without the mark.
+#
+# A panel's note keeps a number and its unit together with a no-break space
+# (mitcad#6612), the quoted character; the "Simulation ..." lines have
+# ordinary ones.
+set nbsp ' '
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# The studies' rows in sight (simulate-result-eyes.mitcad-ui says why so).
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser eye Root/Simulation Studies/Long at ' 30
+wait-log '^Browser eye Root/Simulation Studies/Short at ' 30
+wait-log '^Browser eye Root/Simulation Studies/Slow at ' 30
+wait-idle
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-idle
+
+# 1. Nothing to show: said. Slow, the current study (the last one), meshed;
+# its eye off and on.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Short at '
+wait-log '^Simulation study eye Short: no results$'
+wait-idle
+mark
+command simulate.generate_mesh
+wait-log '^Simulation mesh of Slow: [1-9][0-9]* elements, meshed$' 60
+wait-log '^Command Show Mesh started'
+wait-log '^Simulation mesh panel: Slow, meshed$'
+wait-log '^Simulation results shown: Slow element_quality$'
+key Return
+wait-log '^Simulation mesh kept: Simulation results overlay: Slow +element_quality, '
+wait-log '^Browser study eyes: Slow on$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Slow at '
+wait-log '^Simulation study eye Slow: off; results switch off$'
+wait-log '^Simulation results shown: none$'
+wait-log '^Browser study eyes: none on$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Slow at '
+wait-log '^Simulation study eye Slow: on; results switch on$'
+wait-log '^Simulation results shown: Slow element_quality$'
+wait-log '^Browser study eyes: Slow on$'
+wait-idle
+
+# 2. The same while it is solved.
+mark
+command simulate.solve
+wait-log '^Simulation solve Slow started$' 60
+wait-log '^Message band: progress Solving Slow: step 1 of 1, [0-9.]+% of the load, iteration [0-9]+ of 50' 60
+mark
+click-logged '^Browser eye Root/Simulation Studies/Slow at '
+wait-log '^Simulation study eye Slow: off; results switch off$'
+wait-log '^Simulation results shown: none$'
+wait-log '^Browser study eyes: none on$'
+mark
+click-logged '^Browser eye Root/Simulation Studies/Slow at '
+wait-log '^Simulation study eye Slow: on; results switch on$'
+wait-log '^Simulation results shown: Slow element_quality$'
+wait-log '^Browser study eyes: Slow on$'
+# Still being solved, and no step of it was kept.
+expect-no-log-now '^Simulation (solved|solve) Slow'
+mark
+command simulate.cancel
+wait-log '^Simulation solve Slow stopped: .*the analysis was cancelled$' 60
+wait-idle
+expect-no-log '^Simulation results shown: '
+
+# 3. Long: its last kept step, marked.
+mark
+click-logged '^Browser Root/Simulation Studies/Long at '
+wait-log '^Simulation results shown: none$'
+wait-log '^Simulation glyphs: Long 1 support[(]s[)], 1 load[(]s[)], '
+mark
+command simulate.solve
+wait-log '^Simulation solve Long started$' 60
+wait-log '^Simulation load steps so far of Long: [1-9][0-9]* kept to [0-9.]+ %$' 90
+wait-log '^Simulation results shown: Long von_mises$'
+wait-log '^Browser study eyes: Long on$'
+wait-log '^Simulation legend: .*; load [1-9][0-9]? % of the full load, still solving$'
+# Its eye off: the steps that come stay out of the view. On: the last one.
+mark
+click-logged '^Browser eye Root/Simulation Studies/Long at '
+wait-log '^Simulation study eye Long: off; results switch off$'
+wait-log '^Simulation results shown: none$'
+wait-log '^Browser study eyes: none on$'
+# From here on only: a step kept between the mark above and the click was
+# still followed.
+mark
+sleep 600
+expect-no-log-now '^Simulation results shown: Long|^Simulation load steps so far of Long: '
+mark
+click-logged '^Browser eye Root/Simulation Studies/Long at '
+wait-log '^Simulation study eye Long: on; results switch on$'
+wait-log '^Simulation results shown: Long von_mises$'
+wait-log '^Browser study eyes: Long on$'
+wait-log '^Simulation legend: .*; load [1-9][0-9]? % of the full load, still solving$'
+
+# Results on the last kept step; the slider ends there and goes on with it.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Long, being solved$'
+wait-log '^Panel Results slider load to [1-9][0-9]?$'
+wait-log '^Panel Results note so_far: Still solving: the load steps kept so far, up to [1-9][0-9]?${nbsp}% of the full load[.]$'
+mark
+wait-log '^Simulation load steps so far of Long: ' 60
+wait-log '^Panel Results slider load to [1-9][0-9]?$'
+# An earlier step stays while others come, the slider's end still moving.
+mark
+type-in '^Panel Results input load at ' '1'
+wait-log '^Simulation results overlay: Long Step 1 von_mises, '
+wait-log '^Simulation legend: .*; load 1 % of the full load, still solving$'
+mark
+wait-log '^Simulation load steps so far of Long: ' 60
+wait-log '^Panel Results slider load to [1-9][0-9]?$'
+expect-no-log-now '^Simulation results overlay: Long Step ([2-9]|[1-9][0-9]+) '
+# The whole load is not there yet: the last kept step.
+mark
+type-in '^Panel Results input load at ' '100'
+wait-log '^Simulation results overlay: Long Step ([2-9]|[1-9][0-9]) von_mises, '
+wait-log '^Simulation legend: .*; load ([2-9]|[1-9][0-9]) % of the full load, still solving$'
+expect-no-log-now '^Panel Results slider load to 100$'
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Long Step [0-9]+ von_mises, '
+# Without the panel too, the view goes on with the steps.
+mark
+wait-log '^Simulation load steps so far of Long: ' 60
+wait-log '^Simulation results overlay: Long Step [0-9]+ von_mises, '
+expect-no-log-now '^Simulation solved Long'
+mark
+command simulate.cancel
+wait-log '^Simulation solve Long stopped: .*the analysis was cancelled$' 60
+wait-log '^Simulation results shown: none$'
+wait-log '^Browser study eyes: none on$'
+wait-idle
+
+# 4. Short to its end, with Results open.
+mark
+click-logged '^Browser Root/Simulation Studies/Short at '
+wait-log '^Simulation glyphs: Short 1 support[(]s[)], 1 load[(]s[)], '
+mark
+command simulate.solve
+wait-log '^Simulation solve Short started$' 60
+wait-log '^Simulation load steps so far of Short: [1-9][0-9]* kept to [0-9.]+ %$' 60
+wait-log '^Simulation legend: .*; load [1-9][0-9]? % of the full load, still solving$'
+command simulate.results
+wait-log '^Simulation results panel: Short, (being solved|solved)$'
+wait-log '^Simulation solved Short: 20 load case[(]s[)], solved$' 90
+wait-log '^Simulation steps of Short: 20 kept to 100 %, completed$'
+wait-log '^Panel Results slider load to 100$'
+wait-log '^Simulation results overlay: Short Step 20 von_mises, '
+# Its legend ends with the deformation again.
+wait-log '^Simulation legend: [^;]*; [^;]*$'
+wait-idle
+mark
+key Return
+wait-log '^Simulation results kept: Simulation results overlay: Short Step 20 von_mises, '
+wait-idle
+expect-no-log 'still solving'
+expect-never 'TestDriver: FAIL|Simulation (solve|mesh of) [^ ]+ refused|Simulation results of [^ ]+ not (read|shown)|Simulation results not read'

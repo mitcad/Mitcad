@@ -14,7 +14,10 @@
 # on the five blocks of tools/ui-scripts/interference-display.json
 # (mitcad#5423): the overlap inside a plate seen through it, the rows
 # hovered, chosen, sorted and isolated, the Command card dragged wider and
-# kept at the next start.
+# kept at the next start; and interference-threads.mitcad-ui on the plate
+# and rods of tools/ui-scripts/interference-threads.json (mitcad#6575),
+# Docked and Floating: thread mismatches, threaded joints and Recognize
+# Threads.
 # Usage: tools/ui-macos-interference-check-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -75,4 +78,23 @@ MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
   ui_run_app interference-display-restart --ui=qt --no-recovery --no-mcp --chrome=floating --open "$display"
 ui_expect_log 'TestDriver: done' 'the Command card at its width again'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
+# Mating cosmetic threads (mitcad#6575) in both layouts.
+for layout in docked floating; do
+  threads=$files/interference-threads-$layout.mitcad
+  "$cli" run "$here/ui-scripts/interference-threads.json" --save "$threads" > "$UI_OUT/setup-threads.log" 2>&1 || {
+    cat "$UI_OUT/setup-threads.log" >&2
+    exit 1
+  }
+  MITCAD_TEST_WORK=$files MITCAD_TEST_STEP_MS=70 \
+    MITCAD_TEST_INPUT=$here/ui-scripts/interference-threads.mitcad-ui \
+    ui_run_app "interference-threads-$layout" --ui=qt --no-recovery --no-mcp --chrome=$layout --open "$threads"
+  ui_expect_log 'Kept Interference as Interference2' "the threads recognised, $layout"
+  ui_expect_log 'TestDriver: done' "threaded joints and mismatches told apart, $layout"
+  ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
+  if grep -q '"threads": false' "$threads"; then
+    echo "ok   Recognize Threads is in the saved file, $layout"
+  else
+    ui_fail "Recognize Threads not saved, $layout"
+  fi
+done
 [ "$UI_FAILURES" = 0 ] || exit 1

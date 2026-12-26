@@ -119,6 +119,7 @@ MARK = re.compile(r'QT_TRANSLATE_NOOP3?\s*\(\s*"Choice"\s*,\s*' + LITERALS)
 CHOICE_CALL = re.compile(r'\btranslate\s*\(\s*"Choice"\s*,\s*' + LITERALS + r"\s*(?:,\s*" + LITERALS + r")?\s*[,)]")
 STRING_PIECE = re.compile(LITERAL)
 LETTER = re.compile(r"[^\W\d_]")
+ESCAPE = re.compile(r"\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(.))")
 # What may stand before the R of a raw string: nothing of a name, or an
 # encoding prefix (u8R"(...)").
 RAW_PREFIX = re.compile(r"(?:^|[^\w])(?:u8|u|U|L)?$")
@@ -127,57 +128,70 @@ OPEN = "([{"
 CLOSE = ")]}"
 
 
+# What masked() stops at; every other character stays as it is.
+STOP = re.compile(r"//|/\*|R\"|[\"']")
+NO_BREAK = re.compile(r"[^\n]")
+LITERAL_END = {quote: re.compile(r"(?:\\(?:.|\n|\Z)|[^" + quote + r"\\\n])*") for quote in "\"'"}
+# A file without any of these words has no fixed choice list and no mark.
+WORDS = ("hoices", "choiceInput", "QPair", "QT_TRANSLATE_NOOP")
+
+
 def masked(text):
     """(code, shape): the text with its comments blanked, and the same with
     the contents of its string and character literals blanked too. Both keep
     every offset and line break."""
-    code = list(text)
-    shape = list(text)
+    code = []
+    shape = []
+    done = 0            # how far both are written
     i = 0
     n = len(text)
 
-    def blank(chars, start, end):
-        for k in range(start, end):
-            if chars[k] != "\n":
-                chars[k] = " "
+    def blank(start, end, literal):
+        nonlocal done
+        between = text[done:start]
+        blanked = NO_BREAK.sub(" ", text[start:end])
+        code.append(between)
+        code.append(text[start:end] if literal else blanked)
+        shape.append(between)
+        shape.append(blanked)
+        done = max(done, end)
 
-    while i < n:
-        c = text[i]
-        if text.startswith("//", i):
+    while True:
+        stop = STOP.search(text, i)
+        if not stop:
+            break
+        i = stop.start()
+        c = stop.group(0)
+        if c == "//":
             end = text.find("\n", i)
             end = n if end < 0 else end
-            blank(code, i, end)
-            blank(shape, i, end)
+            blank(i, end, False)
             i = end
-        elif text.startswith("/*", i):
+        elif c == "/*":
             end = text.find("*/", i + 2)
             end = n if end < 0 else end + 2
-            blank(code, i, end)
-            blank(shape, i, end)
+            blank(i, end, False)
             i = end
-        elif c == "R" and text.startswith('"', i + 1) and RAW_PREFIX.search(text[max(0, i - 3):i]):
-            # A raw string: R"delim( ... )delim".
+        elif c == 'R"':
             paren = text.find("(", i + 2)
-            if paren < 0:
+            if paren < 0 or not RAW_PREFIX.search(text[max(0, i - 3):i]):
                 i += 1
                 continue
+            # A raw string: R"delim( ... )delim".
             delim = text[i + 2:paren]
             end = text.find(")" + delim + '"', paren)
             end = n if end < 0 else end + len(delim) + 2
-            blank(shape, i + 2, end - 1)
+            blank(i + 2, max(i + 2, end - 1), True)
             i = end
         elif c == "'" and i > 0 and text[i - 1].isdigit():
             # A digit separator (1'000).
             i += 1
-        elif c in "\"'":
-            k = i + 1
-            while k < n and text[k] != c and text[k] != "\n":
-                k += 2 if text[k] == "\\" else 1
-            end = min(k + 1, n)
-            blank(shape, i + 1, end - 1)
-            i = end
         else:
-            i += 1
+            end = min(LITERAL_END[c].match(text, i + 1).end() + 1, n)
+            blank(i + 1, max(i + 1, end - 1), True)
+            i = end
+    code.append(text[done:])
+    shape.append(text[done:])
     return "".join(code), "".join(shape)
 
 
@@ -282,10 +296,26 @@ class Lists:
         self.operand(start, end, owner)
 
 
+# How a list's type and a call that takes a list begin, for each().
+TYPE_START = re.compile(r"Choices|Q(?:Vector|List)")
+CALL_START = re.compile(r"choiceInput|withChoices")
+
+
+def each(pattern, start, shape):
+    """pattern.finditer(shape) of a pattern that matches only where `start`
+    does: that one is found many times faster than the pattern's `\\b`."""
+    end = 0
+    for at in start.finditer(shape):
+        m = pattern.match(shape, at.start()) if at.start() >= end else None
+        if m:
+            end = m.end()
+            yield m
+
+
 def regions(shape):
     """The choice lists of a file (Lists)."""
     lists = Lists(shape)
-    for m in DECLARATION.finditer(shape):
+    for m in each(DECLARATION, TYPE_START, shape):
         owner = None if m.group(1) else m.group(3)
         if not m.group(1):
             lists.declared.add(m.group(3))
@@ -295,7 +325,7 @@ def regions(shape):
             lists.spans.append((m.end() - 1, matching(shape, m.end() - 1), owner))
         else:
             lists.lambda_or_operand(m.end(), statement_end(shape, m.end()), owner)
-    for m in FUNCTION.finditer(shape):
+    for m in each(FUNCTION, TYPE_START, shape):
         params_end = matching(shape, m.end() - 1)
         body = FUNCTION_BODY.match(shape, params_end)
         if body:
@@ -307,7 +337,7 @@ def regions(shape):
             lists.body(body.end() - 1, matching(shape, body.end() - 1), owner)
     for m in LAMBDA.finditer(shape):
         lists.body(m.end() - 1, matching(shape, m.end() - 1), None)
-    for m in CALL.finditer(shape):
+    for m in each(CALL, CALL_START, shape):
         paren = m.end() - 1
         parts = top_level_parts(shape, paren + 1, matching(shape, paren) - 1)
         if m.group(1) == "choiceInput":
@@ -411,6 +441,19 @@ def other_context(part):
     return "".join(p[1:-1] for p in STRING_PIECE.findall(literals))
 
 
+def read_escapes(text):
+    """A literal's text with its escapes read as the compiler reads them: a
+    nonbreaking space written \\u00a0 is that character (mitcad#6613)."""
+
+    def character(m):
+        number = m.group(1) or m.group(2)
+        if number:
+            return chr(int(number, 16))
+        return {"n": "\n", "t": "\t"}.get(m.group(3), m.group(3))
+
+    return ESCAPE.sub(character, text)
+
+
 def labels(code, shape, lists, name, used):
     """The (offset, label, translated) of every literal label of a fixed
     choice list in a file: those its definition does not translate itself
@@ -427,11 +470,11 @@ def labels(code, shape, lists, name, used):
             seen.add(offset)
             if TRANSLATED.match(part):
                 text = other_context(part)
-                if text is not None and LETTER.search(text):
+                if text is not None and LETTER.search(read_escapes(text)):
                     found.append((offset, text, True))
                 continue
             text = label_text(part)
-            if text is None or not LETTER.search(text):
+            if text is None or not LETTER.search(read_escapes(text)):
                 continue
             found.append((offset, text, False))
     return found
@@ -446,6 +489,8 @@ def scan(files, every=False):
     parsed = []
     marked = set()
     for name, text in files:
+        if not any(word in text for word in WORDS):
+            continue
         code, shape = masked(text)
         marked |= marks(code)
         parsed.append((name, text, code, shape, regions(shape)))
@@ -469,8 +514,7 @@ CONTEXT = "CONTEXT"
 
 def unescaped(literals):
     """The text of C string literals (concatenated), their escapes read."""
-    text = "".join(p[1:-1] for p in STRING_PIECE.findall(literals))
-    return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), text)
+    return read_escapes("".join(p[1:-1] for p in STRING_PIECE.findall(literals)))
 
 
 def looked_up(files):
@@ -480,7 +524,7 @@ def looked_up(files):
     translated with translate("Choice", ...)."""
     found = set()
     for name, _, label, _ in scan(files, every=True):
-        found.add((re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), label), ""))
+        found.add((read_escapes(label), ""))
     for _, text in files:
         code, _ = masked(text)
         for m in MARK.finditer(code):
@@ -645,6 +689,19 @@ def self_test():
             return 1
     if any(text.startswith("%1") or text.startswith("Formatted") for text, _ in listed):
         print("choice labels self-test failed: a text made at run time is in the looked-up texts")
+        return 1
+    # A label is looked up with its escapes read (mitcad#6613): a nonbreaking
+    # space, in a list, a mark and a disambiguated text. A number with a sign
+    # has no letter in it, however its space is written, and needs no mark.
+    escaped = [("a.cpp", 'const Choices kA = {{QStringLiteral("a"), QStringLiteral("5\\u00a0mm")},\n'
+                         '                    {QStringLiteral("b"), QStringLiteral("7\\u00a0%")}};\n'
+                         'QT_TRANSLATE_NOOP("Choice", "50\\u00a0%")\n'
+                         'QCoreApplication::translate("Choice", "9\\U000000A0mm", "a\\u00a0size")\n')]
+    if looked_up(escaped) != [("50\u00a0%", ""), ("5\u00a0mm", ""), ("9\u00a0mm", "a\u00a0size")]:
+        print("choice labels self-test failed: the escapes were read as %r" % (looked_up(escaped),))
+        return 1
+    if scan(escaped) != [("a.cpp", 1, "5\\u00a0mm", UNMARKED)]:
+        print("choice labels self-test failed: the labels with escapes gave %r" % (scan(escaped),))
         return 1
     print("choice labels self-test passed: %d planted labels found" % len(found))
     return 0

@@ -72,12 +72,6 @@ int propertyDialogTextsTests() {
     CHECK(levelItems[3].text == QStringLiteral("Panel"));
     CHECK(levelItems[3].value == QStringLiteral("F2.b0"));
   }
-  // No stored kind at the start of an item ("component Root").
-  for (const PropertyChoice& item : levelItems) {
-    CHECK(!item.text.startsWith(QStringLiteral("component ")));
-    CHECK(!item.text.startsWith(QStringLiteral("occurrence ")));
-    CHECK(!item.text.startsWith(QStringLiteral("body ")));
-  }
 
   // The standard types as the model names them.
   const QStringList& standard = propertyStandardTypes();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/edge_continuity.rs (mitcad#2521): the
+// C++ half of core/ffi-kernel/src/kernel/edge_continuity.rs (mitcad#2521): the
 // continuity across a body's edges for Continuity Analysis.
 
 #include "mitcad/geometry/shape.hpp"

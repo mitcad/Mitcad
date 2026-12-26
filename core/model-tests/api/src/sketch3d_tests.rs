@@ -1746,13 +1746,13 @@ fn corners_are_filleted_and_their_radius_edited() {
 
 /// Path selection in the application (mitcad#1527): the `sketch3d`
 /// query's `route` orders picked curves as a Pipe runs along them, either
-/// way, a whole chain from one pick and a sub-chain, and says why other
-/// picks are no path (a branch, a curve that only starts where another
-/// ends, an unknown curve) in the words a Pipe along them fails with; a
-/// Pipe's 3D sketch is listed among its sketches and stays shown; a rib
-/// takes the planar form of a 3D sketch's curves in its sketch plane and
-/// fails on one out of it, naming the sketch (mitcad#1550), and the query
-/// lists the curves in the plane.
+/// way, a whole chain from one pick and a sub-chain, and says why a curve
+/// that only starts where another ends is no path with it, in the words a
+/// Pipe along them fails with (a branch and an unknown curve:
+/// `sketch3d_user_text_tests.rs`); a Pipe's 3D sketch is listed among its
+/// sketches and stays shown; a rib takes the planar form of a 3D sketch's
+/// curves in its sketch plane and fails on one out of it, naming the
+/// sketch (mitcad#1550), and the query lists the curves in the plane.
 #[test]
 fn routes_are_ordered_and_refused_as_paths() {
     let mut doc = Document::new(MockKernel::default());
@@ -1820,15 +1820,9 @@ fn routes_are_ordered_and_refused_as_paths() {
         json!({"cmd": "sketch3d.add_line", "sketch": "F1", "start": [0, 0, 0],
                "end": [-10, 0, 0]}),
     );
-    let r = route_of(&doc, json!({"curves": [ab_c], "chain": true}));
-    let error = r["error"].as_str().unwrap_or_else(|| panic!("{r}"));
-    assert!(error.contains("the path branches at"), "{error}");
     let r = route_of(&doc, json!({"curves": [ab_c, made(&apart)]}));
     let error = r["error"].as_str().unwrap_or_else(|| panic!("{r}"));
     assert!(error.contains("does not join the others"), "{error}");
-    let r = route_of(&doc, json!({"curves": ["c99"]}));
-    let error = r["error"].as_str().unwrap_or_else(|| panic!("{r}"));
-    assert!(error.contains("has no curve c99"), "{error}");
     let feature = query(&doc, json!({"query": "feature", "uid": added["uid"]}));
     assert!(feature["error"].is_null(), "{feature}");
 

@@ -38,6 +38,7 @@
 #include "framework/CommandRegistry.hpp"
 #include "framework/CommandSession.hpp"
 #include "framework/Dialogs.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -220,7 +221,8 @@ void MainWindow::registerSheetActions() {
     // "<design> - <body>" as a Flat Pattern's DXF (mitcad#5790).
     const QString suggested =
         QDir(dialogFolder(DialogGroup::Export)).filePath(designBodyFileBase(m_filePath, name) + QStringLiteral(".dxf"));
-    qInfo().noquote() << QStringLiteral("Export Die Line suggests %1").arg(QFileInfo(suggested).fileName());
+    qInfo().noquote() << QStringLiteral("Export Die Line suggests %1")
+                             .arg(logname::file(QFileInfo(suggested).fileName()));
     const QString path = dialogSaveFileName(this, tr("Export Die Line"), suggested,
                                             tr("Die line for cutting tables (*.dxf);;Die line as PDF (*.pdf)"));
     if (path.isEmpty()) {
@@ -283,7 +285,9 @@ void MainWindow::exportFlatPattern(const QString& body) {
         approximate = sheet.value(QStringLiteral("flat_pattern"))
                           .toObject()
                           .value(QStringLiteral("approximation"))
-                          .isObject();
+                          .toObject()
+                          .value(QStringLiteral("method"))
+                          .toString() == QStringLiteral("triangulation");
       }
     }
   } catch (const std::exception&) {
@@ -293,7 +297,8 @@ void MainWindow::exportFlatPattern(const QString& body) {
   // file.
   const QString suggested =
       QDir(dialogFolder(DialogGroup::Export)).filePath(designBodyFileBase(m_filePath, name) + QStringLiteral(".dxf"));
-  qInfo().noquote() << QStringLiteral("Export Flat Pattern suggests %1").arg(QFileInfo(suggested).fileName());
+  qInfo().noquote() << QStringLiteral("Export Flat Pattern suggests %1")
+                           .arg(logname::file(QFileInfo(suggested).fileName()));
   // In the design's length unit unless another is chosen (mitcad#1408).
   QString unit = lengthUnit();
   const QString path = dialogSaveDxf(this, tr("Export Flat Pattern"), suggested, unit);
@@ -460,6 +465,7 @@ void MainWindow::resumeSketchingCommand() {
   }
   m_session = session;
   m_mode = Mode::Command;
+  updatePlaneNormals(); // a hovered construction plane's goes (mitcad#6564)
   if (page) {
     m_commandPages->setCurrentWidget(page);
   }

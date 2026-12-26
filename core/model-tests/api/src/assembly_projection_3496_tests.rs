@@ -21,7 +21,7 @@ use mitcad_model::features::{FeatureDef, SketchPlane};
 use mitcad_model::ids::{ComponentUid, EntityUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{Curve3, Kernel};
 use mitcad_model::sketch::EntityKind;
-use mitcad_model::test_support::{extrude, num};
+use mitcad_model::test_support::{extrude, fails_and_leaves_redo, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::RegionKey;
 use mitcad_model::transform::Transform;
@@ -40,12 +40,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
-}
-
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .expect_err("refused")
-        .to_string()
 }
 
 /// A block of 10 × 10 × 5 at x = `x` in the active component.
@@ -541,10 +535,12 @@ fn a_circular_reference_is_refused_and_unlinked_picks_stay_fixed() {
         json!({"cmd": "sketch.project", "sketch": sketch, "source": face, "body": bodies[1],
                "linked": true, "assembly_link": assembly_link, "occurrence": occurrence})
     };
-    let depth = linked.undo_depth();
-    let error = refused(&mut linked, project(true));
+    // A sketch undone before it: Redo offers it still when the projection,
+    // made and then not linked, is taken back (mitcad#6778).
+    command(&mut linked, json!({"cmd": "sketch.create"}));
+    linked.undo().expect("the sketch is undone");
+    let error = fails_and_leaves_redo(&mut linked, |doc| doc.command(&project(true).to_string()));
     assert!(error.contains("circular reference"), "{error}");
-    assert_eq!(linked.undo_depth(), depth);
     // Without Link to Assembly the pick is fixed where it is, as before.
     let fixed = command(&mut linked, project(false));
     let notices = fixed["in_place_notices"].to_string();

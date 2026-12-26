@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/sliver_faces.rs (mitcad#4822): faces
+// C++ half of core/ffi-kernel/src/kernel/sliver_faces.rs (mitcad#4822): faces
 // narrower than a tolerance taken out of stored bodies.
 
 #include <cstdint>

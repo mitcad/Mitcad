@@ -7,7 +7,7 @@
 //! the packs of a supplier whose part numbers mean packs (mitcad#6313),
 //! and the same pieces in every view of the Bill of Materials,
 //! grouped or not. The list's rules part by part, and its upload files, are
-//! in `core/model/src/order_list.rs`.
+//! in `core/model-leaves/src/order_list.rs`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

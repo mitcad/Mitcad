@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCam.cpp app/cam/CamOperationSections.cpp core/model/src/document/cam.rs core/model/src/cam/mod.rs core/cam/src/ops/adaptive.rs
+# check-all sources: app/cam/MainWindowCam.cpp app/cam/CamOperationSections.cpp core/model-cam/src/document/cam.rs core/model/src/cam/mod.rs core/cam/src/ops/adaptive.rs
 # check-all sources: tools/ui-scripts/cam-adaptive-rest.mitcad-ui tools/ui-scripts/cam-adaptive-ramp.json
 # check-all sources: tools/cli/tests/cam_auto_bottom.json
 # Adaptive Clearing's Rest Machining (app/COMMANDS.md "Adaptive Clearing's

@@ -708,6 +708,28 @@ fn a_face_extrudes_up_to_planes_bodies_and_on_two_sides() {
     }
 }
 
+/// To Next along a direction of its own takes only bodies that reach past
+/// the face's plane (mitcad#6987): the block whose top is extruded lies
+/// behind it and is no target, going into the block it is.
+#[test]
+fn a_face_to_next_along_a_direction_leaves_the_bodies_behind_it() {
+    let mut b = block();
+    let top = top(&b);
+    let mut out = face_extrusion(b.body, &top, json!({"type": "to_next"}), "new_body");
+    out["direction"] = json!([0.6, 0.0, 0.8]);
+    let uid = add(&mut b.doc, out.clone());
+    let why = error(&b.doc, uid);
+    assert!(why.contains("To Next finds no body ahead"), "{why}");
+    out["flip"] = json!(true);
+    b.doc.edit_feature(uid, &def(out)).unwrap();
+    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
+    assert!(
+        last_spec(&b.doc).contains("to body prism(F2:0..20) through false"),
+        "{}",
+        last_spec(&b.doc)
+    );
+}
+
 /// Through all: a cut of the block's top into it reaches past the block's
 /// far side (its depth 20, by a quarter and 1 mm more), both ways alike;
 /// a curved face along a direction from every point it may start at.

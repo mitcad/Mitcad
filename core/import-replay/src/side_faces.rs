@@ -90,7 +90,7 @@ pub(crate) fn unplaced_face_name(fp: &Fingerprint) -> Option<&EntityName> {
 
 impl<K: Kernel> Importer<'_, K> {
     /// The timeline item at `index`.
-    fn item_at(&self, index: i64) -> Option<&TimelineItem> {
+    pub(crate) fn item_at(&self, index: i64) -> Option<&TimelineItem> {
         self.dump
             .timeline_items()
             .iter()
@@ -101,7 +101,7 @@ impl<K: Kernel> Importer<'_, K> {
 
     /// The item whose operations include `op`, among the items of
     /// `component` where it is known; `None` unless exactly one is.
-    fn item_of_operation(&self, op: i64, component: Option<u64>) -> Option<i64> {
+    pub(crate) fn item_of_operation(&self, op: i64, component: Option<u64>) -> Option<i64> {
         let found: Vec<i64> = self
             .dump
             .timeline_items()

@@ -11,7 +11,8 @@
 #   3. Generate: every operation up to date;
 #   4. Simulate in the player: the turned section compared with Pin,
 #      played to the end and drawn revolved, nothing cut into the
-#      profile; cleared on closing.
+#      profile; what is left in words follows the design's unit changed
+#      with the player open, and its Undo (mitcad#6636); cleared on closing.
 wait-idle
 command view.fit
 wait-idle
@@ -52,6 +53,19 @@ wait-log '^CAM turned stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles
 focus-widget camPlayerSlider
 key End
 wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+# A text to read keeps the number and its unit together (mitcad#6774).
+set nbsp ' '
+expect-widget-property camPlayerRemaining text 'The turned part: at most 0.4${nbsp}mm of material left over it. No tool cuts into the part.'
+mark
+model-command '{"cmd":"set_units","length":"in"}'
+wait-log '^CAM player words in in: The turned part: at most 0[.]01[0-9]+ in of material left over it[.] No tool cuts into the part[.]$'
+wait-idle
+command edit.undo
+wait-log '^CAM player words in mm: The turned part: at most 0[.]4 mm of material left over it[.] No tool cuts into the part[.]$'
+wait-idle
+expect-widget-property camPlayerRemaining text 'The turned part: at most 0.4${nbsp}mm of material left over it. No tool cuts into the part.'
+expect-no-log '^CAM player: |^CAM player at '
+focus-widget camPlayerSlider
 key Escape
 wait-log '^CAM simulate closed$'
 wait-log '^CAM stock overlay: none$'

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ExtrudeCommands.cpp app/OcctViewer.cpp app/framework/TestDriver.cpp
-# check-all sources: core/sketch core/model core/model-base core/model-api core/ffi core/cpp geometry/src/sketch_ref.cpp tools/cli
+# check-all sources: core/sketch core/model core/model-commands core/model-leaves core/model-cam core/model-base core/model-api core/ffi core/ffi-kernel core/ffi-queries core/ffi-commands core/ffi-imports core/cpp geometry/src/sketch_ref.cpp tools/cli
 param(
   [string]$App,
   [string]$Fixture,

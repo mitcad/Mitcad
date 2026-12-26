@@ -865,3 +865,94 @@ fn a_sheets_viewports_fade_while_a_block_is_edited_in_place_on_the_sheet() {
     both.sort();
     assert_eq!(both, [(None, 1), (Some(128), 1)]);
 }
+
+/// A snap into a reference takes only what the reference shows
+/// (mitcad#6468): not a block's line on a layer that is off, nor its line
+/// on layer 0 where the reference's own layer is off; and not the hidden
+/// reference a block is edited in place through.
+#[test]
+fn snaps_into_references_take_only_what_shows() {
+    use crate::layers::LayerEdit;
+
+    let mut d = Drafting::new();
+    let walls = {
+        let Drafting { tables, seed, .. } = &mut d;
+        std::sync::Arc::make_mut(tables)
+            .add_layer(seed, "Walls")
+            .unwrap()
+    };
+    let plain = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
+    let on_walls = d
+        .add(
+            &SpaceId::Model,
+            Common::on(walls),
+            EntityKind::Line(Line {
+                start: [0.0, 5.0],
+                end: [10.0, 5.0],
+            }),
+        )
+        .unwrap();
+    let block = d
+        .define_block(
+            &SpaceId::Model,
+            "Pair",
+            [0.0, 0.0],
+            &[plain, on_walls],
+            Originals::Delete,
+        )
+        .unwrap()
+        .0;
+    let layer = layer0(&d);
+    let first = d
+        .insert_block(
+            &SpaceId::Model,
+            Common::on(layer),
+            &InsertSpec::at(block, [100.0, 0.0]),
+        )
+        .unwrap();
+    let second = d
+        .insert_block(
+            &SpaceId::Model,
+            Common::on(walls),
+            &InsertSpec::at(block, [200.0, 0.0]),
+        )
+        .unwrap();
+    let settings = SnapSettings {
+        running: vec![SnapKind::Endpoint],
+        tracking: false,
+        polar: false,
+        ..SnapSettings::default()
+    };
+    let found = |d: &Drafting, cursor: P2| {
+        let ask = SnapAsk {
+            cursor,
+            aperture: 1.0,
+            base: None,
+            only: None,
+            acquired: &[],
+            ucs: Ucs::WORLD,
+            settings: &settings,
+        };
+        snap_in(&d.tables, &d.model, &ask).entities
+    };
+    assert_eq!(found(&d, [110.0, 5.2]), [first]);
+    assert_eq!(found(&d, [210.0, 0.2]), [second]);
+    let off = LayerEdit {
+        on: Some(false),
+        ..LayerEdit::default()
+    };
+    std::sync::Arc::make_mut(&mut d.tables)
+        .edit_layer(walls, &off)
+        .unwrap();
+    assert_eq!(found(&d, [110.0, 0.2]), [first], "its line on layer 0");
+    assert!(
+        found(&d, [110.0, 5.2]).is_empty(),
+        "its line on the layer off"
+    );
+    assert!(found(&d, [210.0, 0.2]).is_empty(), "a reference on it");
+    d.open_block_edit(&SpaceId::Model, Some(first), None)
+        .unwrap();
+    let edited = found(&d, [110.0, 0.2]);
+    assert_eq!(edited.len(), 1);
+    assert_ne!(edited, [first], "the working line, not the reference");
+}

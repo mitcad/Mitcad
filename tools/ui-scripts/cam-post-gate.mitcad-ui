@@ -11,7 +11,13 @@
 #   3. Post Process… again: Write Anyway…, asked a second time, writes
 #      anyway.nc with the problem listed at its start;
 #   4. the Facing up to the block's top: Post Process… writes clean.nc
-#      without asking.
+#      without asking;
+#   5. a rack changer whose lines run into a keep-out zone (mitcad#6620):
+#      held by the tool change's problem, which Simulate lists too;
+#   6. the same changer free of contacts (mitcad#6865): Simulate does not
+#      say that its moves are clear, as the first way to the rack was not
+#      checked, and neither does the status after Post Process…, which
+#      writes rack.ngc.
 wait-idle
 
 mark
@@ -31,7 +37,7 @@ command make.cam_post
 focus-dialog '^Post Process$'
 wait-log '^CAM post dialog: setup Setup 1, linuxcnc, millimetres$'
 button '^Post'
-wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: Facing 1: the tool cuts into the part, 1[.]50 mm deep' 60
+wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: Facing 1: the tool cuts into the part, 1[.]50.mm deep' 60
 focus-dialog '^Post Process$'
 screenshot-dialog ${MITCAD_TEST_WORK}/post-gate-held.png
 key Escape
@@ -85,6 +91,58 @@ key Ctrl+a
 type "${MITCAD_TEST_WORK}/clean.ngc"
 key Return
 wait-log '^CAM post written: .*clean[.]ngc: linuxcnc, millimetres, [1-9][0-9]* lines$' 30
+# An earlier setup sheet of that name: replaced only when told to.
+focus-dialog '^Setup Sheet$'
+button '^No$'
+wait-log '^CAM setup sheet there already: kept$'
 expect-no-log '^CAM post held|^CAM post written anyway'
 expect-file "${MITCAD_TEST_WORK}/clean.ngc"
+
+# 5. A rack changer (mitcad#6620): its lines slide the tool out of its slot
+#    into the dust extractor. The program is held by the tool change's
+#    problem, and Simulate lists it.
+mark
+model-command '{"cmd": "cam_machine_put", "machine": {"id": "mill", "machine": {"name": "Mill", "controller": "linuxcnc", "travel": {"min": [0, 0, -300], "max": [600, 450, 0]}, "spindle": {"min_rpm": 100, "max_rpm": 10000, "spin_up_seconds": 2, "nose_diameter": 60, "nose_length": 80}, "max_feed": 6000, "rapid_feed": 6000, "zones": [{"name": "the dust extractor", "bounds": {"min": [300, 320, -300], "max": [340, 340, -140]}}], "tool_changer": {"kind": "macro", "safe_z": -5, "slots": [{"tool": 1, "position": [320, 400, -120]}], "unload": ["G53 G0 Z{safe_z}"], "load": ["G53 G0 X{x} Y{y}", "G53 G1 Z{z} F500", "M64 P0", "G53 G0 Y300", "G53 G0 Z{safe_z}"]}}, "tools": {"tools": [{"number": 1, "name": "10 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 10, "flute_length": 25, "length": 40, "cutting": {"spindle_rpm": 8000, "feed": 1000, "plunge_feed": 300}}]}}}'
+model-command '{"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": [300, 200, -150]}}'
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+wait-log '^CAM post held: Setup 1, 1 problem[(]s[)]: The tool change before Facing 1: the cutter runs into the dust extractor[.]$' 60
+focus-dialog '^Post Process$'
+expect-widget-property camPostHeldProblems plainText 'The tool change before Facing 1: the cutter runs into the dust extractor.'
+screenshot-dialog ${MITCAD_TEST_WORK}/post-gate-tool-change.png
+button '.*' camPostHeldShow
+wait-log '^CAM post held: Simulate at the first problem, [0-9.]+ s: The tool change before Facing 1: the cutter runs into the dust extractor[.]$' 60
+expect-log '^CAM problem: tool_change at move 1 '
+expect-log "^CAM tool changes not checked: Not all of the tool changer's moves before Facing 1 were checked: "
+expect-no-log '^CAM post written'
+
+# 6. Without the dust extractor nothing is in the changer's way, but its
+#    first way to the rack starts where the program does not say.
+mark
+model-command '{"cmd": "cam_machine_put", "machine": {"id": "mill", "machine": {"name": "Mill", "controller": "linuxcnc", "travel": {"min": [0, 0, -300], "max": [600, 450, 0]}, "spindle": {"min_rpm": 100, "max_rpm": 10000, "spin_up_seconds": 2, "nose_diameter": 60, "nose_length": 80}, "max_feed": 6000, "rapid_feed": 6000, "tool_changer": {"kind": "macro", "safe_z": -5, "slots": [{"tool": 1, "position": [320, 400, -120]}], "unload": ["G53 G0 Z{safe_z}"], "load": ["G53 G0 X{x} Y{y}", "G53 G1 Z{z} F500", "M64 P0", "G53 G0 Y300", "G53 G0 Z{safe_z}"]}}, "tools": {"tools": [{"number": 1, "name": "10 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 10, "flute_length": 25, "length": 40, "cutting": {"spindle_rpm": 8000, "feed": 1000, "plunge_feed": 300}}]}}}'
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Facing 1 up_to_date, ' 60
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM problems: 0$' 60
+wait-log "^CAM tool changes not checked: Not all of the tool changer's moves before Facing 1 were checked: where the spindle is at the start of the program is not known[.]$"
+wait-idle
+expect-widget-property camPlayerProblem text "✓ No problems: no cut into the part, no rapid into the stock, the holder and spindle clear of it, within the machine's limits. Not all of the tool changer's moves before Facing 1 were checked: where the spindle is at the start of the program is not known."
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/rack.ngc"
+key Return
+wait-log '^CAM post written: .*rack[.]ngc: linuxcnc, millimetres, [1-9][0-9]* lines$' 30
+wait-log "^Status .*: Wrote the program of Setup 1 to .*rack[.]ngc.* Not all of the tool changer's moves before Facing 1 were checked: where the spindle is at the start of the program is not known[.]$"
+expect-no-log '^CAM post held|^CAM post written anyway'
 expect-never 'TestDriver: FAIL|CAM post refused'

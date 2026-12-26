@@ -31,6 +31,7 @@ impl StoredGeometry<MockShape> for StoredFace {
                 edges: vec![(face.clone(), face)],
                 bounds: None,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             },
             name: None,
             source: source.to_owned(),

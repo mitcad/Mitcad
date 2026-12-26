@@ -5,8 +5,8 @@ Browse material dataset… in the Materials manager searches it offline, and
 a material picked from it is created as the user's own with its values
 (`create_material`'s `dataset`, [reference/app-and-agents.md](../../core/model-api/src/reference/app-and-agents.md),
 "Material properties"). The model compiles `materials.json` in
-(`core/model/src/material_dataset.rs`) and reads it with the materials
-import (`core/model/src/material_exchange.rs`), converting its units.
+(`core/model-leaves/src/material_dataset.rs`) and reads it with the materials
+import (`core/model-leaves/src/material_exchange.rs`), converting its units.
 
 - Source: https://github.com/KittyCAD/material-properties, commit
   `61088092d5a90bcf4e0beee0c6a36783776a3a88` (8.10.2024).
@@ -76,7 +76,7 @@ import (`core/model/src/material_exchange.rs`), converting its units.
   thermal expansion, maximum service temperature, Young's modulus and
   Poisson's ratio only for some entries. The model adds MitCad's own
   values to its entries when it reads them (mitcad#3333, mitcad#5713:
-  `core/model/data/<property>.json`, MIT, each from a public source:
+  `core/model-leaves/data/<property>.json`, MIT, each from a public source:
   [material-files.md](../../docs/material-files.md), "MitCad's own
   values"); this file is not changed by them.
 

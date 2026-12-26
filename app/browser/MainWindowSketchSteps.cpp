@@ -538,14 +538,14 @@ void MainWindow::showSketchStepsPreview(const QString& sketch, const QRect& anch
   GlassCard* card = m_stepsPreviewCard;
   const bool same = card->isShown() && m_stepsPreviewSketch == sketch;
   if (!same) {
-    QJsonObject data;
+    QJsonObject sketchData;
     try {
-      data = queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), sketch}});
+      sketchData = queryObject({{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), sketch}});
     } catch (const std::exception&) {
       hideSketchStepsPreview(); // a sketch the model could not answer for
       return;
     }
-    if (!m_stepsPreview->showPreview(sketch, data)) {
+    if (!m_stepsPreview->showPreview(sketch, sketchData)) {
       hideSketchStepsPreview(); // no steps or items to show
       return;
     }

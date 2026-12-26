@@ -4,12 +4,15 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include <QPoint>
 #include <QToolButton>
 
 #include <AIS_ViewCube.hxx>
+#include <Graphic3d_ArrayOfTriangles.hxx>
 #include <Graphic3d_Camera.hxx>
+#include <V3d_TypeOfOrientation.hxx>
 #include <gp_Dir.hxx>
 #include <gp_XYZ.hxx>
 
@@ -136,6 +139,22 @@ bool setViewCubeBody(AIS_ViewCube& cube, std::shared_ptr<const CubeBodyMesh> bod
 int viewCubeBodyColorCount(const AIS_ViewCube& cube);
 // Whether a body stands for the cube.
 bool viewCubeShowsBody(const AIS_ViewCube& cube);
+
+// The hover of the cube's part under the pointer as drawn (mitcad#6567): the
+// part, its triangles in the cube's own coordinates as drawn
+// (viewCubePoint), and how far (in the cube's units, device pixels) the
+// farthest of their corners lies from where that part's hover belongs as the
+// cube is now, 0 on the part. The cube redisplayed (after setViewCubeEye,
+// setViewCubePerspective or setViewCubeBody) makes the hover in sight again
+// with it, so that it stays on its part while the camera turns. For tests
+// and the log.
+struct ViewCubeHover {
+  V3d_TypeOfOrientation part = V3d_Xpos;
+  occ::handle<Graphic3d_ArrayOfTriangles> triangles;
+  double gap = 0.0;
+};
+// None while no part of the cube is lit.
+std::optional<ViewCubeHover> viewCubeHover(const AIS_ViewCube& cube);
 
 // The Home button at the cube: a small capsule of the cube's glass, its
 // house in the colour of the cube's names, the accent on hover and as the

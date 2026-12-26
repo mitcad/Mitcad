@@ -65,6 +65,10 @@ public:
   std::optional<Placement> placement(const QString& text, int column, const QFont& font, int cellWidth,
                                      Qt::Alignment alignment = Qt::AlignLeft) const;
 
+  // The width a cell of `column` needs to show the column's numbers on their
+  // axis in `font`; 0 when it is not one of this delegate's or has none.
+  int blockWidth(int column, const QFont& font) const;
+
   void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override;
 
 protected:

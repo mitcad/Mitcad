@@ -4,7 +4,7 @@
 # check-all sources: app/MainWindowContextMenu.cpp app/sketch/SketchController.cpp app/sketch/SketchModel.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverCommands.cpp
 # check-all sources: app/framework/TestDriverModel.cpp app/framework/TestDriverSketch.cpp
-# check-all sources: core/model/src/document/assembly_projections.rs core/model/src/document/assembly_projection_cycles.rs
+# check-all sources: core/model-commands/src/document/assembly_projections.rs core/model/src/document/assembly_projection_cycles.rs
 # check-all sources: core/model/src/document/edit_in_place.rs core/model-api/src/sketch.rs
 # check-all sources: core/model-api/src/edit_in_place.rs core/sketch/src/assembly_projection.rs tools/cli
 # check-all sources: tools/ui-scripts/assembly-projections.mitcad-ui tools/ui-scripts/edit-in-place-part.json

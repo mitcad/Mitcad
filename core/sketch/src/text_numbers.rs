@@ -289,22 +289,33 @@ impl SketchDef {
     /// Text `t` with its numbers that follow parameters set from the
     /// values `params` has now ([`SketchDef::refresh_text_numbers`]).
     pub fn text_with_numbers(&self, t: &SketchText, params: &Parameters) -> SketchText {
-        let id = t.id;
-        let mut t = t.clone();
-        for n in self.text_numbers.iter().filter(|n| n.text == id) {
-            if n.of.placed() && !free(&t) {
-                continue;
-            }
-            if let Some(v) = params
-                .value(n.value)
-                .filter(|_| params.text(n.value).is_none())
-                .filter(|v| n.of.check(*v).is_ok())
-            {
-                n.of.set(&mut t, v);
-            }
-        }
-        t
+        with_numbers(&self.text_numbers, t, params)
     }
+}
+
+/// Text `t` with those of its numbers `numbers` lists set from the values
+/// `params` has now, where they are valid (a planar sketch's and a 3D
+/// sketch's texts, mitcad#6467).
+pub(crate) fn with_numbers(
+    numbers: &[TextNumber<ParamId>],
+    t: &SketchText,
+    params: &Parameters,
+) -> SketchText {
+    let id = t.id;
+    let mut t = t.clone();
+    for n in numbers.iter().filter(|n| n.text == id) {
+        if n.of.placed() && !free(&t) {
+            continue;
+        }
+        if let Some(v) = params
+            .value(n.value)
+            .filter(|_| params.text(n.value).is_none())
+            .filter(|v| n.of.check(*v).is_ok())
+        {
+            n.of.set(&mut t, v);
+        }
+    }
+    t
 }
 
 /// The number a plain number typed as text gives (`5`, `5 mm`, `30 deg`,

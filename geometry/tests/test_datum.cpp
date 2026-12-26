@@ -44,6 +44,9 @@
 #include <gp_Vec.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/datum.hpp"
+#include "mitcad/geometry/query.hpp"
 
 namespace test {
 namespace {

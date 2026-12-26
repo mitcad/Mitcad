@@ -912,6 +912,70 @@ bool is_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, Wh
   return !local_finding(check);
 }
 
+std::vector<RefusedFace> refused_where_changed(const TopoDS_Shape& result, const ShapeMap& kept) {
+  throw_if_cancelled();
+  const BRep_Builder builder;
+  TopoDS_Compound changed;
+  builder.MakeCompound(changed);
+  ShapeMap faces;
+  for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
+    const int k = kept.FindIndex(f.Current());
+    if ((k > 0 && kept(k).IsEqual(f.Current())) || faces.Contains(f.Current())) {
+      continue;
+    }
+    faces.Add(f.Current());
+    builder.Add(changed, f.Current());
+  }
+  std::vector<RefusedFace> refused;
+  if (faces.IsEmpty()) {
+    return refused;
+  }
+  const std::size_t failed = failed_allocations_in_thread();
+  const BRepCheck_Analyzer analyzer(changed, true, true);
+  throw_if_allocation_failed(failed);
+  if (analyzer.IsValid()) {
+    return refused;
+  }
+  const auto problem = [](const auto& statuses) {
+    for (const BRepCheck_Status status : statuses) {
+      if (status != BRepCheck_NoError) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    const TopoDS_Shape& face = faces(i);
+    const occ::handle<BRepCheck_Result>& of_face = analyzer.Result(face);
+    RefusedFace found;
+    found.face = face;
+    bool bad = !of_face.IsNull() && problem(of_face->Status());
+    ShapeMap parts;
+    TopExp::MapShapes(face, TopAbs_WIRE, parts);
+    TopExp::MapShapes(face, TopAbs_EDGE, parts);
+    TopExp::MapShapes(face, TopAbs_VERTEX, parts);
+    for (int p = 1; p <= parts.Extent(); ++p) {
+      const TopoDS_Shape& part = parts(p);
+      bool part_bad = !of_face.IsNull() && of_face->IsStatusOnShape(part) && problem(of_face->StatusOnShape(part));
+      const occ::handle<BRepCheck_Result>& own = analyzer.Result(part);
+      if (!own.IsNull() && !part_bad) {
+        part_bad = problem(own->Status());
+        for (own->InitContextIterator(); own->MoreShapeInContext() && !part_bad; own->NextShapeInContext()) {
+          part_bad = problem(own->StatusOnShape());
+        }
+      }
+      if (part_bad) {
+        found.parts.push_back(part);
+        bad = true;
+      }
+    }
+    if (bad) {
+      refused.push_back(std::move(found));
+    }
+  }
+  return refused;
+}
+
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
                                  WhereChanged* report) {
   require_valid_where_changed_explained(result, kept, operation, report, nullptr);

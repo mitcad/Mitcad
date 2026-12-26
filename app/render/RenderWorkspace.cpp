@@ -63,6 +63,7 @@
 #include "render/RenderImagePanel.hpp"
 #include "render/RenderMode.hpp"
 #include "render/RenderReadyCheck.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/InputTurn.hpp"
 
 namespace mitcad {
@@ -1193,7 +1194,7 @@ QString RenderWorkspace::appearanceOfPick(const SelectionItem& item) const {
           }
         }
       }
-      return body.value(QStringLiteral("appearance")).toString();
+      return shownBodyAppearance(body);
     }
     return QString();
   };
@@ -1201,7 +1202,7 @@ QString RenderWorkspace::appearanceOfPick(const SelectionItem& item) const {
     for (const QJsonValue& value : m_bodies) {
       const QJsonObject body = value.toObject();
       if (body.value(QStringLiteral("component")).toString() == item.owner) {
-        return body.value(QStringLiteral("appearance")).toString();
+        return shownBodyAppearance(body);
       }
     }
     return QString();
@@ -2142,6 +2143,9 @@ void RenderWorkspace::chooseOutputShot(const QString& id) {
 // Places
 
 void RenderWorkspace::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!m_open || !m_stages->isVisible()) {
     return;
   }

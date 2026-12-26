@@ -185,7 +185,34 @@ fn the_corpus_histories_read() {
         println!("{line}");
     }
     keep_census(&lines);
+    // Shares, not counts: a shard holds every n-th part.
+    let of = |k: &str| counts.get(k).copied().unwrap_or_default();
+    assert_eq!(of("parts not opened"), 0);
+    let trees = of("parts with a feature tree");
+    let without = of("parts without a feature tree") + of("parts without configurations");
+    assert!(
+        trees > 0 && trees >= 9 * without,
+        "{trees} parts with a feature tree, {without} without"
+    );
+    for (kind, percent) in TRANSLATED_AT_LEAST {
+        let (read, translated) = kinds.get(kind).copied().unwrap_or_default();
+        assert!(
+            read > 0 && 100 * translated >= percent * read,
+            "{kind}: {translated} of {read} translated, at least {percent} % expected"
+        );
+    }
 }
+
+/// The share (%) of the commonest kinds a shard translates at least. In the
+/// full check of 23.12.2026 the lowest of the twelve shards had 97 % of the
+/// sketches, 97 % of the extrusions, 86 % of the fillets and 96 % of the
+/// holes.
+const TRANSLATED_AT_LEAST: [(&str, usize); 4] = [
+    ("sketch", 92),
+    ("extrude", 92),
+    ("fillet", 78),
+    ("hole", 88),
+];
 
 /// The counts kept in `MITCAD_SLDPRT_CENSUS_DIR` (mitcad#5774), one file
 /// per shard (`reader-census-<i>-of-<n>.txt`, `reader-census.txt` without

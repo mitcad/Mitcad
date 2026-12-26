@@ -121,8 +121,8 @@ void words() {
   CHECK(settingValueText(text("shortcuts/sketch.line"), text("L")) == text("L"));
   CHECK(settingValueText(text("shortcuts/sketch.line"), text("")) == text("None"));
   // The message band's time as Preferences lists it (mitcad#6438).
-  CHECK(settingValueText(text("view/messageBandTime"), text("6s")) == text("6 s (warnings 10 s)"));
-  CHECK(settingValueText(text("view/messageBandTime"), text("15s")) == text("15 s (warnings 25 s)"));
+  CHECK(settingValueText(text("view/messageBandTime"), text("6s")) == text("6\u00a0s (warnings 10\u00a0s)"));
+  CHECK(settingValueText(text("view/messageBandTime"), text("15s")) == text("15\u00a0s (warnings 25\u00a0s)"));
   CHECK(settingValueText(text("view/messageBandTime"), text("until-closed")) == text("Until closed"));
   CHECK(settingValueText(text("view/messageBandTime"), QJsonValue()) == text("Default"));
   // Nothing of a layout or a list is shown as it is stored.

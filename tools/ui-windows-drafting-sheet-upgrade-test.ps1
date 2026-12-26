@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
-# check-all sources: core/model/src/drawing core/model/src/file core/model-drawing/src
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing core/model/src/file core/model-leaves/src/file core/model-drawing/src
 # check-all sources: tools/ui-scripts/drafting-sheet-upgrade.mitcad-ui tools/ui-scripts/drafting-sheet-upgrade.json
 # A sheet of before looks the same after the upgrade (mitcad#4734) in the
 # build VM: mitcad-cli makes Drawing1 with two blank A3 sheets, a thick

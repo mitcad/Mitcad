@@ -25,7 +25,8 @@
 //! it follows a ramp, a valley between two ramps and a corner by itself and
 //! never makes a break wider than asked; where anything else of the part is
 //! in the way it rests higher. A piece where nothing is left to cut so, or
-//! where a fixture or the holder is in the way, is left out and told.
+//! where a fixture, a shank wider than the cutter or the holder is in the
+//! way, is left out and told.
 
 use serde::{Deserialize, Serialize};
 
@@ -33,12 +34,15 @@ mod edges;
 #[cfg(test)]
 mod tests;
 mod trimmed;
+mod uncovered;
+
+pub use self::uncovered::deburr_uncovered;
 
 use self::edges::{Break, Chain, Flank, Sharp, along, dot, sub};
 use super::contour::shape_loops;
 use super::path::{Path, dist2};
 use super::pocket::{open_offset, shape_offset};
-use super::surface::{Surface, SurfaceCutter};
+use super::surface::{SHANK_CLEAR, Surface, SurfaceCutter};
 use super::{Direction, Heights};
 use crate::CamError;
 use crate::collision::TriMesh;
@@ -58,6 +62,11 @@ const JOIN: f64 = 0.001;
 /// A cut raised by more than this share of the break's depth cuts next to
 /// nothing.
 const RAISED: f64 = 0.9;
+
+/// A cut raised by more than this share of the break's depth, over more than
+/// [`TOLD`] (mm), is told as a narrow one.
+const NARROW: f64 = 0.5;
+const TOLD: f64 = 1.0;
 
 /// How near a picked edge's line an edge of the mesh lies (mm).
 const PICKED: f64 = 0.03;
@@ -138,7 +147,23 @@ fn one() -> u32 {
 #[derive(Clone, Copy, Debug)]
 pub struct DeburrPart<'a> {
     pub bodies: &'a TriMesh,
+    /// The part's other bodies, whose edges are left: in the way as `bodies`
+    /// are.
+    pub others: Option<&'a TriMesh>,
     pub fixtures: Option<&'a TriMesh>,
+}
+
+/// The whole part: the bodies deburred and the others.
+fn whole(on: DeburrPart<'_>) -> std::borrow::Cow<'_, TriMesh> {
+    let Some(others) = on.others else {
+        return std::borrow::Cow::Borrowed(on.bodies);
+    };
+    let mut all = on.bodies.clone();
+    let base = all.vertices.len() as u32;
+    all.vertices.extend_from_slice(&others.vertices);
+    all.triangles
+        .extend(others.triangles.iter().map(|t| t.map(|i| i + base)));
+    std::borrow::Cow::Owned(all)
 }
 
 /// Why an edge, or a piece of one, was left as it is.
@@ -158,13 +183,18 @@ pub enum Why {
     Fixture,
     /// The holder would touch.
     Holder,
+    /// The tool's shank, wider than its cutter, would touch the part.
+    Shank,
     /// The tool does not fit in where it would run.
     NoRoom,
     /// The tip would go below the bottom height.
     Below,
+    /// It is broken, but less than half as wide as asked: the part holds the
+    /// tool up.
+    Narrow,
 }
 
-/// Edges left as they are for one reason.
+/// Edges left as they are, or broken too narrow, for one reason.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Left {
     pub why: Why,
@@ -351,12 +381,15 @@ struct Room<'a> {
     part: &'a Surface,
     fixtures: Option<Surface>,
     holder: Option<&'a DeburrHolder>,
+    /// A shank wider than the cutter: its radius, and how far over the tip
+    /// it starts.
+    shank: Option<[f64; 2]>,
     clearance: f64,
     bottom: Option<f64>,
 }
 
 impl Room<'_> {
-    /// Whether a fixture or the holder is in the way of the tip at `z`.
+    /// Whether a fixture, the shank or the holder is in the way of the tip at `z`.
     fn blocked(&self, q: [f64; 2], z: f64) -> Option<Why> {
         if self.bottom.is_some_and(|b| z < b - 1e-6) {
             return Some(Why::Below);
@@ -367,6 +400,18 @@ impl Room<'_> {
                 .is_some_and(|c| c.z + self.clearance > z + 1e-6)
         {
             return Some(Why::Fixture);
+        }
+        if let Some([radius, over]) = self.shank {
+            let hits = |s: &Surface, off: f64| {
+                s.drop_cutter(&SurfaceCutter::flat(radius + off), q)
+                    .is_some_and(|c| c.z + off > z + over + 1e-6)
+            };
+            if hits(self.part, self.clearance.min(SHANK_CLEAR)) {
+                return Some(Why::Shank);
+            }
+            if (self.fixtures.as_ref()).is_some_and(|f| hits(f, self.clearance)) {
+                return Some(Why::Fixture);
+            }
         }
         for &[radius, over] in self.holder.iter().flat_map(|h| &h.cylinders) {
             let flat = SurfaceCutter::flat(radius + self.clearance);
@@ -430,9 +475,11 @@ fn pass(
         if line.closed && places.len() > 1 && dist2(places[0], places[places.len() - 1]) < 1e-6 {
             places.pop();
         }
+        let mut narrow = vec![false; places.len()];
         let looked: Vec<(P3, usize, Option<Why>)> = places
             .iter()
-            .map(|&q| {
+            .enumerate()
+            .map(|(k, &q)| {
                 let (i, past) = nearest(chain, q);
                 let law = chain.breaks[i].tip_at(q, width, room.flank);
                 let stop = rest.drop_cutter(&room.cutter, q).map(|c| c.z);
@@ -449,12 +496,29 @@ fn pass(
                 } else {
                     room.blocked(q, z)
                 };
+                narrow[k] = why.is_none() && !past && z - law > NARROW * deep;
                 ([q[0], q[1], z], i, why)
             })
             .collect();
         let n = looked.len();
         if n < 2 {
             continue;
+        }
+        // What is broken too narrow, a piece at a time.
+        let mut k = 0;
+        while k < n {
+            let mut e = k;
+            while e + 1 < n && narrow[e + 1] == narrow[k] {
+                e += 1;
+            }
+            let length: f64 = looked[k..=e]
+                .windows(2)
+                .map(|w| dist2([w[0].0[0], w[0].0[1]], [w[1].0[0], w[1].0[1]]))
+                .sum();
+            if narrow[k] && length > TOLD {
+                left(Why::Narrow, length, looked[(k + e) / 2].0);
+            }
+            k = e + 1;
         }
         let whole = line.closed && looked.iter().all(|p| p.2.is_none());
         // Round from just after a place that is left, so that no piece of a
@@ -567,8 +631,10 @@ fn cut(b: &mut PathBuilder, op: &DeburrOp, room: &Room, run: &Run) {
 pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, CamError> {
     op.validate()?;
     let flank = flank(tool)?;
-    let part = Surface::new(on.bodies)?;
-    op.heights.validate(part.bounds().1[2])?;
+    let part = Surface::new(&whole(on))?;
+    let highest = on.bodies.vertices.iter().map(|v| v[2]);
+    op.heights
+        .validate(highest.fold(f64::NEG_INFINITY, f64::max))?;
     let mut tally = Tally::default();
     // The edges, and what the tool makes of them.
     let least = if op.picked.is_some() {
@@ -669,6 +735,7 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
         part: &part,
         fixtures: on.fixtures.map(Surface::new).transpose()?,
         holder: op.holder.as_ref(),
+        shank: tool.wide_shank(),
         clearance: op.clearance,
         bottom: op.bottom,
     };
@@ -678,6 +745,7 @@ pub fn deburr(op: &DeburrOp, tool: &Tool, on: DeburrPart) -> Result<Deburred, Ca
         let width = op.width * f64::from(k) / f64::from(op.passes);
         let rest = trimmed::trimmed(&part, &chains, width)?;
         for (chain, runs) in chains.iter().zip(&mut jobs) {
+            crate::stop::check()?;
             let (offset, past) = offset_of(chain, width);
             let past = past + 0.1 * op.width;
             let lines = center_lines(chain, offset, past);

@@ -47,14 +47,18 @@ impl CsrMatrix {
         &self.cols[self.row_start[row]..self.row_start[row + 1]]
     }
 
+    /// Which of row `row`'s entries is in column `col`, which the pattern
+    /// must hold.
+    pub(crate) fn place(&self, row: usize, col: usize) -> usize {
+        self.row_cols(row)
+            .binary_search(&col)
+            .expect("the pattern holds every entry an element adds")
+    }
+
     /// Adds `value` to entry (`row`, `col`), which the pattern must hold.
     pub fn add(&mut self, row: usize, col: usize, value: f64) {
-        let start = self.row_start[row];
-        let offset = self
-            .row_cols(row)
-            .binary_search(&col)
-            .expect("the pattern holds every entry an element adds");
-        self.vals[start + offset] += value;
+        let at = self.row_start[row] + self.place(row, col);
+        self.vals[at] += value;
     }
 
     /// Entry (`row`, `col`), zero when the pattern lacks it.

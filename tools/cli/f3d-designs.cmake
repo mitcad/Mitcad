@@ -204,9 +204,10 @@
 #
 # A row's `check script:` (mitcad#6053) names a script of tools/cli that
 # checks more of the design's own run, with the traces its `check traces:`
-# asks for: a test that imported the same design once more for a few items
-# is then a part of the one import here. Its lines are printed, and its
-# failure is one of the design's problems.
+# asks for and, with `check saved:`, the design the import saves: a test
+# that imported the same design once more for a few items is then a part of
+# the one import here. Its lines are printed, and its failure is one of the
+# design's problems.
 #
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DSLOWER=<factor>] [-DRUNNER=<mitcad_run_parallel>]
 #         [-DROWS=<folder of row files>] [-DPART=<k> -DPARTS=<n> | -DOWN=<id>] -P f3d-designs.cmake
@@ -265,6 +266,7 @@ set(broken_rows "${f3d_broken_in_design}")
 set(accepted_rows "${f3d_accepted_deviations}")
 set(script_rows "${f3d_check_scripts}")
 set(script_trace_rows "${f3d_check_traces}")
+set(script_saved_rows "${f3d_check_saved}")
 
 # One part of the designs (mitcad#4782): dealt by their check times, as the
 # configure step dealt them for the parts' timeouts.
@@ -1383,6 +1385,11 @@ foreach(design IN LISTS designs)
       file(REMOVE "${WORK}/${id}.mitcad")
     endif()
   endforeach()
+  # A row's `check saved: yes`: the design is saved for its check script.
+  if(id IN_LIST script_saved_rows AND NOT save_args)
+    set(save_args --save "${WORK}/${id}.mitcad")
+    file(REMOVE "${WORK}/${id}.mitcad")
+  endif()
   # A row's `deviation trace: yes` (mitcad#4868): each modelling item's
   # bodies against its history state, printed below.
   set(trace_env "")

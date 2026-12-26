@@ -7,12 +7,20 @@ cmake_minimum_required(VERSION 3.24)
 # WORK, so that nothing is written beside the private files. mitcad-cli run
 # sets a static study of one of its bodies up and solves it
 # (tests/simulation_owner_design.json: checked ready, meshed and solved, its
-# mesh, report and results read), saves it, and mitcad-cli simulate solves
-# the saved study again headless with its report: the mesh keeps every face
-# and the body's volume within 1 %, the support carries the load (10 N,
-# within 1 %), the largest displacement and von Mises stress are positive
-# and finite, and the report has the study's set-up, mesh and results.
-# Skipped without the design.
+# mesh, report and results read), its results kept in WORK/results, and
+# saves it. mitcad-cli simulate on the saved study with the same results
+# folder takes those results as current, without solving again, and writes
+# the report: the mesh keeps every face and the body's volume within 1 %, the
+# support carries the load (10 N, within 1 %), the largest displacement and
+# von Mises stress are positive and finite, and the report has the study's
+# set-up, mesh and results. Skipped without the design.
+#
+# The study is meshed and solved once (mitcad#6539): simulate runs the same
+# command as the script, solve_simulation_study, and a second solve took as
+# long as the first. cli.simulate_cantilever and cli.simulate_report solve a
+# saved study headless. Each run's wall-clock time, the script's steps and
+# the parts of the meshing and the stages of the solve of 1 s or more and the
+# mesh's nodes and elements are printed, the times in WORK/steps.log.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P simulate-owner-design-test.cmake
 
@@ -22,8 +30,12 @@ foreach(var CLI SCRIPTS WORK)
   endif()
 endforeach()
 
-# The design's content id and the study its script makes.
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
+
+# The design's content id, its size in bytes (only files of that size are
+# hashed) and the study its script makes.
 set(design_id "025aacdc")
+set(design_bytes 139935)
 set(study "Lid")
 
 set(corpus "$ENV{MITCAD_DESIGN_CORPUS}")
@@ -38,6 +50,10 @@ foreach(dir IN LISTS corpus)
   file(GLOB_RECURSE found LIST_DIRECTORIES false "${dir}/*.mitcad")
   list(FILTER found EXCLUDE REGEX "/\\.mitcad/")
   foreach(candidate IN LISTS found)
+    file(SIZE "${candidate}" bytes)
+    if(NOT bytes EQUAL design_bytes)
+      continue()
+    endif()
     file(SHA256 "${candidate}" sum)
     string(SUBSTRING "${sum}" 0 8 id)
     if(id STREQUAL design_id)
@@ -64,21 +80,47 @@ if(IS_DIRECTORY "${folder}/.mitcad")
 endif()
 file(COPY_FILE "${design}" "${project}/design.mitcad")
 
-execute_process(COMMAND "${CLI}" run "${SCRIPTS}/simulation_owner_design.json" --open "${project}/design.mitcad"
-                        --save "${project}/study.mitcad"
+# (The script names its results folder relative to WORK.)
+mitcad_slow_steps_env(traced)
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND ${traced} MITCAD_MESH_STAGES=1 MITCAD_SOLVE_STAGES=1
+                        "${CLI}" run "${SCRIPTS}/simulation_owner_design.json" --open "${project}/design.mitcad"
+                        --save "${project}/study.mitcad" --timings
+                WORKING_DIRECTORY "${WORK}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR wall "${ended} - ${began}")
+file(WRITE "${WORK}/steps.log" "${out}${err}")
+message(STATUS "simulate owner design: set up, meshed, solved and read in ${wall} s of the wall clock")
+mitcad_slow_steps("simulate owner design" "${WORK}/steps.log")
+string(REGEX MATCHALL "(mesh|solve) stage: [^\n]+" stages "${err}")
+foreach(stage IN LISTS stages)
+  if(stage MATCHES "^(mesh|solve) stage: (.+) ([0-9.]+) s" AND CMAKE_MATCH_3 GREATER_EQUAL 1)
+    message(STATUS "simulate owner design: ${CMAKE_MATCH_1}, ${CMAKE_MATCH_2}: ${CMAKE_MATCH_3} s")
+  endif()
+endforeach()
 if(NOT status EQUAL 0)
-  message(FATAL_ERROR "simulation_owner_design.json failed (${status}):\n${out}${err}")
+  mitcad_log_tail(tail "${err}")
+  message(FATAL_ERROR "simulation_owner_design.json failed (${status}):\n${out}${tail}\n(whole log: ${WORK}/steps.log)")
 endif()
 message(STATUS "ok   the study set up, meshed, solved and read")
 
 set(report "${WORK}/report.html")
-execute_process(COMMAND "${CLI}" simulate "${project}/study.mitcad" "${study}" --cache "${WORK}/cache"
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND "${CLI}" simulate "${project}/study.mitcad" "${study}" --cache "${WORK}/results"
                         --report "${report}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR wall "${ended} - ${began}")
+message(STATUS "simulate owner design: the saved study opened and its results taken in ${wall} s of the wall clock")
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "simulate ${study} failed (${status}):\n${out}${err}")
 endif()
+string(JSON kept ERROR_VARIABLE problem GET "${out}" from_cache)
+if(problem OR NOT kept)
+  message(FATAL_ERROR "simulate solved the saved study again instead of taking the results kept for it: ${problem}\n${out}")
+endif()
+message(STATUS "ok   the kept results are current for the saved study")
 
 # A number of the answer, required.
 function(answer_number name)
@@ -89,6 +131,9 @@ function(answer_number name)
   set(${name} "${value}" PARENT_SCOPE)
 endfunction()
 
+answer_number(nodes mesh bodies 0 nodes)
+answer_number(elements mesh bodies 0 elements)
+message(STATUS "simulate owner design: the mesh has ${nodes} nodes and ${elements} elements")
 answer_number(missing mesh bodies 0 missing_faces)
 if(NOT missing EQUAL 0)
   message(FATAL_ERROR "the mesh left ${missing} face(s) of the body out")
@@ -108,7 +153,7 @@ foreach(value IN ITEMS "${displacement}" "${stress}")
     message(FATAL_ERROR "a result is not a positive number: ${value}\n${out}")
   endif()
 endforeach()
-message(STATUS "ok   solved headless: displacement ${displacement} mm, von Mises ${stress} MPa, reaction ${reaction} N")
+message(STATUS "ok   the results read headless: displacement ${displacement} mm, von Mises ${stress} MPa, reaction ${reaction} N")
 
 if(NOT EXISTS "${report}")
   message(FATAL_ERROR "no report written to ${report}")

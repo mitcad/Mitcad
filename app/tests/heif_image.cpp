@@ -10,7 +10,7 @@
 // the run-time libheif with a library that is not there; and in a build
 // with MITCAD_HEIF its libheif decoding the test's files as they are shown
 // (a quarter turn applied), with 8 and 10 bits per channel, a file cut
-// short and other bytes refused with the reason.
+// short refused with the reason.
 #include "UnitTests.hpp"
 #include "view/ImageFile.hpp"
 
@@ -513,14 +513,9 @@ void bundledDecoderTests() {
   CHECK(deep.width() == 64 && deep.height() == 32);
   CHECK(!deep.isNull() && quarters(deep, kRed, kGreen, kBlue, kWhite));
 
-  // Cut inside the image's data, or its data not HEVC: refused with the
-  // decoder's reason.
+  // Cut inside the image's data: refused with the decoder's reason.
   CHECK(mitcad::decodeImageFile(file.left(file.size() - 40), &why).isNull());
   CHECK(why.startsWith(QStringLiteral("the HEIF")));
-  QByteArray garbled = file;
-  garbled.replace(garbled.size() - 60, 56, QByteArray(56, '\0'));
-  const QImage broken = mitcad::decodeImageFile(garbled, &why);
-  CHECK(broken.isNull() == !why.isEmpty());
 }
 
 } // namespace

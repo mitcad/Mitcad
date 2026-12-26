@@ -416,9 +416,11 @@ stay stored, so you can fix them in the panel.
 **To Object goes toward the object.** A one-sided extrusion up to an
 object goes the way the object lies, whichever way Flip points: a cut
 sketched on the top face of a plate goes down to the plate's bottom face
-although the sketch's normal points up, out of the plate. Flip matters
-only for an object that lies on both sides of the profile. An object in
-the profile's own plane is not reached either way, and the panel says so.
+although the sketch's normal points up, out of the plate. A positive
+**Offset** always makes the extrusion longer, past the object, also when
+it is longer than the way to the object. Flip matters only for an object
+that lies on both sides of the profile. An object in the profile's own
+plane is not reached either way, and the panel says so.
 
 **To Object in another component.** The object of To Object or of
 Start: Object can be a face or a body of another component, picked
@@ -472,7 +474,8 @@ axis is reached by both parts after the same angle. For half a turn or
 more, a full turn, or an object that a part reaches only after half a
 turn or more, the parts would overlap. The panel then says how far the
 profile reaches past the axis, so that you can find a small overhang in
-the sketch and correct it.
+the sketch and correct it. An axis at right angles to the profile or to
+the face is refused: the turn would stay flat and make no solid.
 
 **To Next stops at the next face.** Set Extent (or Extent 2) to To Next
 and the extrusion ends at the first face of the bodies it meets, without
@@ -532,7 +535,9 @@ line, also of the same body. For example, to make a stepped block level,
 select the lower step's top face, set Extent to To Object, click the
 higher step's top face and keep Extend at To Selected Face. With Join,
 the block becomes one level body. An Offset ends it beyond the object
-(a negative one ends it before). All goes through all bodies, for
+(a negative one ends it before). An object behind the face turns the
+extrusion round: it goes into the material up to the object, whichever
+way Flip points, and MitCad selects Cut for you. All goes through all bodies, for
 example to cut the face's shape through the whole part with Flip. The
 Start offers Profile Plane and Offset only, because the extrusion of a
 face starts at the face.
@@ -978,6 +983,125 @@ path. Or it is at the same fraction of the length of the rail as of
 the path. An optional *Second Rail* (sketch curves or edges)
 turns and sizes the profile with the line between the two rails.
 
+### Wing
+
+**Wing** (Create, after Pipe) makes a solid wing panel: a straight piece
+of a wing, a fin, a rudder or a strut with an airfoil at its root and one
+at its tip. You need no sketch, no plane and no loft for it. Every value is
+a parameter: you can name it, write a formula in it and use it in other
+features.
+
+![A wing panel from the tip, from above and from the front, with its axes, sizes and angles](../images/wing/axes-and-signs.svg)
+
+**Place it.** Select in **Place On** where the wing goes ([Placing a
+feature](more-features.md#placing-a-feature)). The quarter chord of the
+root, a quarter of the way from the leading edge, lies there. The chord
+runs along the placement's x axis (on a face, Reference 1; on an origin
+plane, the plane's own X axis), and the span runs along its normal.
+**Angle**, **Align to** and **Flip** under **More** turn it. For a wing
+that spans along Y with its upper surface up, select the origin plane XZ
+and set **Flip**: the leading edge then faces −X, the wing spans towards
+−Y, and with a negative Span towards +Y.
+
+**Size**
+
+- **Span** goes from the root to the tip square to the root. It is the
+  projected span: Sweep Angle and Dihedral Angle do not change it. A
+  negative Span goes the other way and makes the same panel for the other
+  hand.
+- **Root Chord** and **Tip Chord** are the lengths from the leading to the
+  trailing edge. A formula such as `RootChord * 0.6` in Tip Chord keeps the
+  taper when the root changes.
+- **Trailing Edge** is **Standard** (as the airfoil's definition gives it),
+  **Sharp**, or **Custom Thickness** with an **Edge Thickness** that is the
+  same along the whole span.
+
+**Angles**
+
+- **Sweep Angle** is the angle of the line through the quarter chords, not
+  of the leading edge. Positive moves the tip towards the trailing edge.
+- **Dihedral Angle** raises the tip when it is positive.
+- **Incidence Angle** raises the leading edge of the root when it is
+  positive.
+- **Twist Angle** is how much more incidence the tip has than the root. It
+  grows evenly along the span. A negative twist (washout) lowers the tip's
+  leading edge.
+- **Twist Axis** is the point of each chord that the incidence and the
+  twist turn it about: 0 % is the leading edge, 25 % the quarter chord, 100 %
+  the trailing edge.
+
+**Root profile and Tip profile**
+
+Type a **Designation**, for example *NACA 2412*, or the values themselves:
+**Camber**, **Camber Position** and **Thickness**, in percent of the chord.
+**Profile Type** has [the other NACA
+families](sketches.md#naca-airfoil-families), each with its own values, and a
+code of one of them, such as *23012* or *63A210*, chooses it.
+A designation sets the values and leaves your formulas as they are. With
+**Shape** under Tip profile set to **Same as Root**, the tip follows every change of the
+root's profile. **Own Profile** gives the tip values of its own; the
+surfaces blend evenly from one to the other.
+
+The root and the tip can be of different families. To let the tip follow the
+root all the same, type formulas: with *Lift = 0.3* and *Thick = 12 %* at the
+root, `Lift - 0.1` and `Thick * 0.8` at the tip. When you change the family of an
+end, the values that both families have keep their formulas, and the panel names
+the formulas that it leaves out.
+
+The families end differently in the **Standard** trailing edge. A NACA 6-series
+profile ends in a point, so with another family at the other end choose
+**Sharp** or **Custom Thickness**. A 6A-series profile has a very thin edge,
+0.42 % of its thickness. On ordinary wings that is enough: a tip chord of 80 mm
+with a 6 % profile has an edge of 0.02 mm, and a wing with a span of 3 m needs
+0.006 mm. Only on a panel that is some hundred chords long, or with a profile of
+1 to 2 %, MitCad can say that the trailing edge is too thin for the wing. Choose
+**Custom Thickness** there, such as 0.5 mm, or **Sharp**.
+
+With **Profile Type** set to **Airfoil File** the root or the tip takes the
+section of a coordinate file ([An airfoil from a
+file](sketches.md#an-airfoil-from-a-file)). A file at one end goes with a
+standard profile, or with another file, at the other. Both ends need the
+same kind of trailing edge. Where a file ends in a point and the other
+profile has a thin blunt edge, MitCad says so: set **Trailing Edge** to
+**Sharp** or to **Custom Thickness**, which then holds for both ends. The
+same helps when the two ends of a file are almost, but not quite, one point
+and the edge between them is too thin for the size of the wing.
+
+**An example.** Add three user parameters in [**Edit
+Parameters**](browser-timeline-and-parameters.md#parameters-and-expressions):
+*Span* 800 mm, *RootChord* 300 mm and *Thick* 0.12 (no unit). Place a wing
+on XZ with Flip, and type:
+
+| Value | Type | Result |
+| --- | --- | --- |
+| **Span** | `Span` | 800 mm |
+| **Root Chord** | `RootChord` | 300 mm |
+| **Tip Chord** | `RootChord * 0.6` | 180 mm |
+| **Sweep Angle** | `12 deg` | the tip's quarter chord 170.05 mm aft |
+| **Dihedral Angle** | `5 deg` | and 69.99 mm up |
+| **Incidence Angle** | `2 deg` | |
+| **Twist Angle** | `-3 deg` | the tip at −1° |
+| **Designation** (root) | `NACA 2412` | |
+| **Thickness** (root) | `Thick` | 12 %: 36 mm at the root |
+
+Now use the names in other features: `RootChord * Thick` is the thickness
+of the root, 36 mm. Change *RootChord* to 400 mm, and the wing, its taper
+and that dimension (48 mm) follow. For the other wing half, mirror the panel
+in its root's plane, or add a second Wing with `-Span`.
+
+**What stands on a wing stays.** The upper and lower surface, the trailing
+edge, the root and the tip keep their identity when you change a size, an
+angle or a profile. A hole in the tip or a plane on the root follows. Only
+the change between a sharp and another trailing edge adds or takes away the
+trailing edge's face.
+
+The surfaces are exact to 0.000 002 of the longer chord (0.0006 mm for
+300 mm). MitCad refuses, and says why, a span of 0, a chord of 0 or less, an
+angle of 90° or more, a twist too large for a very short span, and an **Edge
+Thickness** too thin for the size of the wing (under about 0.002 mm on a wing
+of 1 m). The model's definition is in
+[reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#wing-a-solid-panel-from-two-airfoils).
+
 ### Intersection Curve
 
 **Intersection Curve** (Create, after Pipe) makes a 3D curve from two
@@ -1010,8 +1134,18 @@ surfaces that they make meet.
   Isoparametric Curve.
 - If the curve cannot be made, the panel shows the reason: the planes
   of the sketches are parallel, the curves do not meet, or the result
-  divides into branches or into separate pieces (with the points where
-  that occurs).
+  divides into branches.
+- The result can be in several separate runs. For example, a tube through
+  a tube gives two closed loops, and a plane along the axis of a tube gives
+  two lines. The curve keeps all of them. Project, Intersect, Trim, Split
+  Face, Surface Extrude and Surface Revolve use every run.
+- Sweep, Pipe, the rails, the centerline and the sections of Loft, Pattern
+  on Path, a construction plane or point along a path, Boundary Surface,
+  Composite Curve, Rib and Web need one continuous curve. They refuse a
+  curve in several runs and say so. To use one run, click the *Keep Point*
+  row of the curve, and then click in the view near the run that you want.
+  Only the run nearest to that point stays. Without a keep point the curve
+  has every run.
 - First Curves and Second Curves can also be faces, surface bodies or
   solid bodies. Select faces in the view, or bodies in the Browser. Then
   the curve is where the faces or bodies meet, as they are. For example,
@@ -1050,15 +1184,19 @@ direction, as a shadow falls.
   along that instead. A direction in the sketch's own plane is refused.
 - *Both Sides*: off, the curves move only along the direction (*Flip*
   turns it the other way); on, they move both ways.
-- The result must be one curve. Where the direction meets the faces
-  twice (both sides of a cylinder, for example), the curves fall in
-  separate pieces and the panel says so: project one way only, or select
-  only the faces that the curve must lie on. If the curves miss the
-  faces, the panel says that too.
-- The curve is a path, as Intersection Curve's is: Sweep, Pipe, Loft,
-  Pattern on Path, construction along a path, and Project and Intersect
-  in a later sketch take it. It follows the sketch, the faces and the
-  direction, and it shows in the Browser's Construction folder.
+- *Keep Point*: where the direction meets the faces twice (both sides of a
+  cylinder, for example), the result is in several separate runs, and the
+  curve keeps all of them. To use the curve as a path, keep one run: click
+  this row, and then click in the view near that run. You can also project
+  one way only, or select only the faces that the curve must lie on. The
+  features that need one continuous curve are listed under
+  [Intersection Curve](#intersection-curve).
+- If the curves miss the faces, or the result divides into branches, the
+  panel says so.
+- A curve in one run is a path, as Intersection Curve's is: Sweep, Pipe,
+  Loft, Pattern on Path, construction along a path, and Project and
+  Intersect in a later sketch take it. It follows the sketch, the faces and
+  the direction, and it shows in the Browser's Construction folder.
 - Its default name is ProjectedCurve1, ProjectedCurve2, and so on.
   Double-click it in the timeline to edit it with the same panel.
 - It is not the sketch's **Project**, which takes geometry into a
@@ -2190,7 +2328,7 @@ A hole with *Hole Tap Type* **Tapped** takes the same *Thread Type*,
 *Size* and *Designation* as Thread, M36x1 and the other ISO metric fine pitches included. When the
 pitch you need is not listed, for example a large hole at a fine pitch,
 set *Thread Type* to **Custom** and type the thread's *Major Diameter*
-and *Pitch*, such as 45 mm and 1 mm. Check *Modeled* to cut the thread
+and *Pitch*, such as 45 mm and 0.75 mm. Check *Modeled* to cut the thread
 into the wall; without it the thread is cosmetic, drawn and listed but
 not cut.
 
@@ -2234,10 +2372,21 @@ A modeled thread's grooves run into the recess as they do into a
 shaft's undercut (see Thread): no flat wall at the thread's end, and
 the recess's rounded corner and the hole's floor stay whole.
 
-When you mirror or pattern a hole with a cosmetic thread, each copy has
-the thread too. It has the same size, class, direction and length as
-the original, measured from the copy's own mouth. Change the thread on
-the original hole and every copy follows.
+When you mirror or pattern a hole with a cosmetic thread, or the body it
+is in, each copy of the hole has the thread too. The same applies to the
+holes in these copies:
+
+- a body that **Move/Copy** copies with **Create Copy** checked
+- a derived body: a copy of another component's body that follows it
+- the bodies of a mirrored component, which **Mirror** of Components
+  makes (Bracket Mirrored)
+
+A copy of such a copy has the thread too. Each copy's thread has the
+same size, class, direction and length as the original, measured from
+the copy's own mouth. If a pattern scales a copy with **Size per Step
+(%)**, the copy takes the thread size that suits its scaled size (M10 at
+90 % becomes M9). Change the thread on the original hole and every copy
+follows.
 
 **Clearance holes.** With *Hole Tap Type* **Clearance** the hole is for
 a screw that passes through it: no thread is cut. Choose the *Screw
@@ -2504,6 +2653,30 @@ the size as before, and the other settings start from their defaults.
 Editing a thread and Cancel do not change what is kept. MitCad keeps
 these settings on this computer, not in the design.
 
+*Thread Location* selects the end from which the thread is measured.
+**High End** is the end to which the axis of the cylinder points. It is
+the default. **Low End** is the opposite end. If the preview shows a
+chamfer at the wrong end, select the other one. *Thread Location* does
+two things:
+
+- It is the start for *Ends*, *Undercut Ends* and *Fade Ends*. This is
+  also so with *Full Length* on. For example, to chamfer only one end of a
+  shaft, check *Chamfer Ends*, set *Ends* to **Start** and select the end
+  with *Thread Location*. Do the same in the hole that the shaft goes into.
+- With *Full Length* off, *Offset* and *Length* are measured from that
+  end. On a face 30 mm long, a *Length* of 10 mm and an *Offset* of 2 mm
+  give a thread from 2 mm to 12 mm from the low end with **Low End**, and
+  from 18 mm to 28 mm from the low end with **High End**.
+
+*Thread Location* does not change the hand of the thread, which is
+*Direction*.
+
+*Thread Type* **ANSI Taper Pipe Threads (NPT)** has the sizes 1/16 to 12
+of ASME B1.20.1 and its large sizes 14, 16, 18, 20 and 24, which threaded
+flanges use. The standard calls these 14 OD to 24 OD, because they are
+named by the pipe's outside diameter in inches: *Size* 14 is 14-8 NPT, on
+a pipe 14 in (355.6 mm) across.
+
 A taper pipe thread (*Thread Type* NPT, or ISO Taper Pipe Threads with
 *R* sizes for shafts and *Rc* sizes for holes) is *Tapered* by default:
 1:16 on the diameter. It starts at the free end of the face: the mouth
@@ -2525,8 +2698,12 @@ general purpose series for each *Size*. Some sizes also list the fine
 pitches that lens mounts, camera adapters and filter threads use, after
 the ISO 261 ones: M42x1 and M42x0.75 at *Size* 42, and M48x0.75,
 M50x0.75, M52x0.75 and M55x0.75. *Size* 36 also lists M36x1, a large
-diameter at a fine pitch. They have the same 60-degree basic
-profile and the same classes as the other ISO metric sizes, in
+diameter at a fine pitch. Many sizes also list the finer pitches that
+ISO 261 allows where its own are not fine enough: 0.5 mm up to M22,
+0.75 mm up to M33, 1 mm up to M76, 1.5 mm up to M150 and 2 mm up to
+M200, for example M10x0.5, M12x0.5, M50x1 and M160x2. They all have
+the same 60-degree basic profile and the same classes as the other ISO
+metric sizes, in
 **Thread** and in a tapped **Hole**. The classes are labels: MitCad
 checks no tolerance or fit, so check the mating part's drawing for
 those. A suggested size is still the coarse pitch, the first
@@ -2536,7 +2713,7 @@ not have, use **Custom**; the *Designation* tooltip says so too.
 *Thread Type* **Custom** makes a thread of your own size, for example a
 longer pitch than any standard has for a 3D-printed part, or a large
 diameter at a fine pitch that the ISO metric list does not have, such as
-36 mm at 0.75 mm or 45 mm at 1 mm. Type its *Major Diameter* and
+36 mm at 0.75 mm or 100 mm at 1 mm. Type its *Major Diameter* and
 *Pitch*; a shaft you pick fills in its diameter. Check *Modeled* to cut
 the thread into the face. Both can be expressions, so the thread
 follows your parameters. It is cosmetic or modeled like a standard
@@ -2677,8 +2854,8 @@ chamfers an external thread to below its minor diameter. It
 countersinks an internal thread past its major diameter. Ends against
 more material get no chamfer, and neither does an end that runs out
 into a cone: that cone is its chamfer already. *Ends* selects both
-ends, the start or the end. The start is the end from which the thread
-location measures. By default it is the high end.
+ends, the start or the end. The start is the end that *Thread Location*
+names. By default it is the high end.
 
 When a modeled thread is shorter than its face, an end inside the face
 with *Chamfer Ends* gets a run-out instead. The grooves go on past the
@@ -2797,12 +2974,22 @@ happened:
 
 When you mirror or pattern a cosmetic thread together with the feature
 that makes its face, or mirror or pattern the body after the thread,
-each copy of the face has the thread too, drawn where the copy is. It
-has the same size, class, direction, length and offset as the original,
-measured from the copy's own end. Change the thread and every copy
-follows. A copy of the face made without the thread (the boss mirrored
-on its own, or the body mirrored before the thread) is a plain
-cylinder.
+each copy of the face has the thread too, drawn where the copy is. The
+same applies to these copies made after the thread:
+
+- a body that **Move/Copy** copies with **Create Copy** checked
+- a derived body: a copy of another component's body that follows it
+- the bodies of a mirrored component, which **Mirror** of Components
+  makes (Bracket Mirrored)
+
+A copy of such a copy has the thread too. Each copy's thread has the
+same size, class, direction, length and offset as the original, measured
+from the copy's own end. Change the thread and every copy follows.
+
+A copy of the face made without the thread is a plain cylinder: the boss
+mirrored on its own, or the body mirrored, copied or derived before the
+thread. If you put a Thread on a copy, the copy has that thread only,
+and so have the copies that you make of it afterwards.
 
 #### Threads modeled in an imported part
 
@@ -2884,8 +3071,8 @@ change the quantities, suppress an instance, save and reopen: what you
 attach to a copy stays attached to the same copy. If a component that
 the pattern repeats, or an object that it uses, is no longer in the
 design, the pattern fails and its message says so, and the copies are
-gone until you repair the pattern. Patterns of components use Spacing
-or Extent; they are not scaled or joined.
+gone until you repair the pattern. Copies of components are not scaled
+or joined.
 
 **Release from Pattern.** Right-click a copy that a pattern of
 components made, in the Browser, and choose **Release from Pattern**.
@@ -3059,6 +3246,13 @@ and Direction 3 have their own From, To Object and Offset. If the object
 is no longer in the design, or a face is not at right angles to the
 direction, the pattern fails and its message says which object it is.
 Pattern on Path keeps Spacing and Extent.
+
+To Object works for components too: set Pattern Type to Components, pick
+From on the component that you repeat, and pick To Object on any
+component of the assembly, for example a construction plane of a rail.
+The copies are spaced again when the object or its component moves, when
+you change the Quantity, and when the repeated component gets wider or
+you replace it with another one.
 
 **Compute Option Optimized** (Rectangular Pattern, Circular Pattern and
 Pattern on Path of Features) leaves out a copy that does not fit. MitCad

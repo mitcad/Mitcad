@@ -69,14 +69,4 @@ fn a_key_path_without_an_array_is_refused() {
         error.starts_with("steps[0]: expected an array at marker in the answer to"),
         "{error}"
     );
-    // `at` alone still keeps or compares a number.
-    let error = run(
-        &mut doc,
-        json!([{"expect": {"query": {"query": "document"}, "at": "features"}}]),
-    )
-    .unwrap_err();
-    assert_eq!(
-        error,
-        "steps[0]: expected \"keep\" or \"value_kept\" beside \"at\""
-    );
 }

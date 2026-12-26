@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "RecoveryFiles.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -198,13 +199,13 @@ RecoveryFiles::Copy RecoveryFiles::writeHeld() {
     held.about.insert(QStringLiteral("saved_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     if (publish(ticket, held.revision, held.name, design, held.about, error)) {
       qInfo().noquote() << QStringLiteral("Recovery copy of %1 written from its last finished state: %2 bytes to %3")
-                               .arg(held.name, QString::number(design.size()), m_directory);
+                               .arg(logname::design(held.name), QString::number(design.size()), m_directory);
       return Copy::Written;
     }
   } catch (const std::exception& e) {
     error = QString::fromUtf8(e.what());
   }
-  qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(held.name, error);
+  qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(logname::design(held.name), error);
   return Copy::Failed;
 }
 

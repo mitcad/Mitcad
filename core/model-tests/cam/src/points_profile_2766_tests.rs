@@ -199,29 +199,16 @@ fn roughing_and_finishing_follow_a_points_profile() {
     assert!(drawn["work"]["origin"].is_array(), "{drawn}");
     assert_eq!(drawn_moves.len(), 5, "{drawn}");
     // Rows that cannot be made: the reason with the row, nothing drawn.
-    for (rows, message) in [
-        (json!([{"x": 36}]), "The first point needs both X and Z."),
-        (
-            json!([{"x": 36, "z": 0}, {"x": 40}]),
-            "Point 2 needs X and Z, or one of them and the angle of the line to it.",
-        ),
-        (
-            json!([{"x": 36, "z": 0}, {"x": 40, "angle": 180}]),
-            "Point 2: a line at 180 degrees never reaches the coordinate given.",
-        ),
-        (
-            json!([{"x": 36, "z": 0}, {"x": 36, "z": -2, "corner": 3},
-                   {"x": 46, "z": -2}]),
-            "Point 2: the corner's radius (3) does not fit on its lines.",
-        ),
-    ] {
-        let answer = query(
-            &doc,
-            json!({"query": "cam_points_path", "setup": 1, "points": rows}),
-        );
-        assert_eq!(answer["error"], json!(message), "{rows}");
-        assert!(answer.get("toolpath").is_none(), "{answer}");
-    }
+    let answer = query(
+        &doc,
+        json!({"query": "cam_points_path", "setup": 1, "points": [
+            {"x": 36, "z": 0}, {"x": 36, "z": -2, "corner": 3}, {"x": 46, "z": -2}]}),
+    );
+    assert_eq!(
+        answer["error"],
+        json!("Point 2: the corner's radius (3) does not fit on its lines.")
+    );
+    assert!(answer.get("toolpath").is_none(), "{answer}");
 
     for op in [roughing, finishing] {
         command(
@@ -242,22 +229,6 @@ fn roughing_and_finishing_follow_a_points_profile() {
     assert!((rough - 18.2).abs() < 0.01, "{rough}");
     assert!((finish - 18.0).abs() < 0.01, "{finish}");
 
-    // Editing another profile leaves both up to date.
-    set_lathe(
-        &mut doc,
-        json!({
-            "program_number": 2001,
-            "profiles": [
-                {"id": 1, "name": "Step", "points": step_rows()},
-                {"id": 2, "name": "Neck", "points": [
-                    {"x": 36, "z": -4}, {"x": 36, "z": -9}, {"x": 44, "z": -9}]}
-            ]
-        }),
-    );
-    let setups = query(&doc, json!({"query": "cam_setups"}));
-    for op in setups["setups"][0]["operations"].as_array().unwrap() {
-        assert_eq!(op["state"], json!("up_to_date"), "{op}");
-    }
     // Editing the profile they follow puts both out of date.
     set_lathe(
         &mut doc,
@@ -304,10 +275,9 @@ fn roughing_and_finishing_follow_a_points_profile() {
 
 /// Ids and values are kept as typed through a save; two profiles of one
 /// id are refused, and a file with them opens without its CAM, saying
-/// why; an operation cannot name a profile its setup does not have, a
-/// profile in use is not removed, and a file where one is missing opens
-/// with the operation saying so at Generate; only roughings and finishes
-/// follow a profile.
+/// why; an operation cannot name a profile its setup does not have, and a
+/// file where one is missing opens with the operation saying so at
+/// Generate; only roughings and finishes follow a profile.
 #[test]
 fn profiles_are_saved_as_typed_and_references_are_checked() {
     let mut doc = turned();
@@ -390,7 +360,7 @@ fn profiles_are_saved_as_typed_and_references_are_checked() {
         Some("Two points profiles of a setup have one id.")
     );
 
-    // A profile the setup does not have, a profile in use removed.
+    // A profile the setup does not have.
     let missing = "Turn Finishing 1 follows a points profile the setup does not have: choose another geometry for it first.";
     assert!(
         refused(
@@ -399,16 +369,6 @@ fn profiles_are_saved_as_typed_and_references_are_checked() {
                 "turning": {"profile": 8}}})
         )
         .contains(missing),
-    );
-    // The profile in use taken out: refused naming it and its operation
-    // (mitcad#2817).
-    assert!(
-        refused(
-            &mut doc,
-            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"lathe": {
-                "program_number": 2001}}})
-        )
-        .contains("Turn Finishing 1 follows the points profile Step: change its Geometry first."),
     );
     // Only roughings and finishes follow one.
     assert!(

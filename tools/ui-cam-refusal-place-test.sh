@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/MainWindow.cpp app/MainWindowNoticeHover.cpp
 # check-all sources: app/framework/MessageBand.cpp app/framework/MessageLog.cpp app/framework/NoticePlaces.hpp
-# check-all sources: app/framework/UserText.hpp core/cam/src/ops core/model/src/document/cam.rs
-# check-all sources: core/model/src/document/cam tools/cli
+# check-all sources: app/framework/UserText.hpp core/cam/src/ops core/model-cam/src/document/cam.rs
+# check-all sources: core/model-cam/src/document/cam tools/cli
 # check-all sources: tools/ui-scripts/cam-refusal-place.mitcad-ui tools/ui-scripts/cam-refusal-place.json
 # A CAM refusal's place painted on hover (mitcad#3273, after mitcad#3079;
 # app/COMMANDS.md "A CAM refusal's place on hover"), the input script

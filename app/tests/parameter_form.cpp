@@ -33,9 +33,14 @@
 // its line, a long label or check box's text wrapped at its words there),
 // and the narrow Docked Edit Options card's outputs (mitcad#5902: Inside
 // height and Outside height, driven by a formula, whole beside their help
-// marks). On Qt's offscreen platform.
+// marks), and the page the Form tab scrolls in (mitcad#6527,
+// forms/FormPage: its scroll bar only while the form is higher than the
+// view, the form's width the same with and without it), and edits held
+// (mitcad#6708: the marks of the values not applied, what is typed and not
+// sent, several edits refused together). On Qt's offscreen platform.
 #include "UnitTests.hpp"
 #include "forms/FormData.hpp"
+#include "forms/FormPage.hpp"
 #include "forms/ParameterForm.hpp"
 #include "framework/UiSizes.hpp"
 
@@ -58,6 +63,7 @@
 #include <QLineEdit>
 #include <QObject>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStringList>
@@ -346,6 +352,71 @@ void buildsAndSends() {
   auto* empty = form.findChild<QLabel*>(QStringLiteral("parameterFormEmpty"));
   CHECK(empty != nullptr && empty->isVisibleTo(&form));
   CHECK(form.control(QStringLiteral("Width")) == nullptr);
+}
+
+// Edits held (mitcad#6708): the sink gets the same `configure`; the form
+// shown in the values held marks the fields that show another value than the
+// design's, in words too, and nothing else of a row changes.
+void editsHeld() {
+  QVector<QJsonObject> sent;
+  ParameterForm form([&sent](const QJsonObject& command) { sent << command; });
+  form.setHolding(true);
+  form.setForm(bracket(true, 2, true));
+  form.resize(400, 300);
+  auto* width = qobject_cast<QSpinBox*>(form.control(QStringLiteral("Width")));
+  auto* diameter = qobject_cast<QLineEdit*>(form.control(QStringLiteral("Hole_D")));
+  CHECK(width != nullptr && diameter != nullptr);
+  if (width == nullptr || diameter == nullptr) {
+    return;
+  }
+  const QString help = width->toolTip();
+  width->stepBy(1);
+  CHECK(sent.size() == 1 && sent.last() == configure(QStringLiteral("Width"), 3));
+  // The owner's answer: the form with Width 3 and Holes off tried.
+  form.setApplied(bracket(true, 2, true));
+  form.setForm(bracket(false, 3, true));
+  CHECK(form.control(QStringLiteral("Width")) == width && width->value() == 3);
+  CHECK(width->toolTip() == QStringLiteral("Not applied: the design has 2\n") + help);
+  CHECK(width->accessibleDescription() == QStringLiteral("Not applied: the design has 2"));
+  QWidget* holes = form.control(QStringLiteral("Holes"));
+  CHECK(holes != nullptr && holes->toolTip() == QStringLiteral("Not applied: the design has on"));
+  QWidget* finish = form.control(QStringLiteral("Finish"));
+  CHECK(finish != nullptr && finish->toolTip().isEmpty() && finish->accessibleDescription().isEmpty());
+  CHECK(forms::formLog(form.form()).contains(QStringLiteral("Width = 3 (spin, not applied)")));
+  // Several refused together are named together.
+  const QJsonObject refused{
+      {QStringLiteral("refused"), QJsonObject{{QStringLiteral("rule"), QStringLiteral("Narrow wall")},
+                                              {QStringLiteral("message"), QString()},
+                                              {QStringLiteral("text"), QStringLiteral("the rule Narrow wall")}}}};
+  form.showResult(refused);
+  CHECK(form.noticeText().startsWith(QStringLiteral("Width = 3 is refused: ")));
+  form.noteSent(QJsonObject{
+      {QStringLiteral("cmd"), QStringLiteral("configure")},
+      {QStringLiteral("values"), QJsonObject{{QStringLiteral("Holes"), false}, {QStringLiteral("Width"), 3}}}});
+  CHECK(form.noticeText().isEmpty());
+  CHECK(sent.size() == 1); // the owner runs it itself
+  form.showResult(refused);
+  CHECK(form.noticeText().startsWith(QStringLiteral("The changes are refused: ")));
+  // Typed and not sent yet: taken along, once, or dropped.
+  CHECK(!form.typing());
+  diameter->setText(QStringLiteral("7"));
+  diameter->setModified(true);
+  CHECK(form.typing());
+  form.commitTyped();
+  CHECK(sent.size() == 2 && sent.last() == configure(QStringLiteral("Hole_D"), QStringLiteral("7 mm")));
+  CHECK(!form.typing());
+  form.commitTyped();
+  CHECK(sent.size() == 2);
+  diameter->setText(QStringLiteral("8"));
+  diameter->setModified(true);
+  form.dropTyped();
+  CHECK(!form.typing());
+  // The design's own again: no marks.
+  form.setApplied(QJsonObject());
+  form.setForm(bracket(true, 2, true));
+  CHECK(sent.size() == 2);
+  CHECK(width->value() == 2 && width->toolTip() == help && width->accessibleDescription().isEmpty());
+  CHECK(diameter->text() == QStringLiteral("5 mm"));
 }
 
 // Counts the layout requests delivered to any widget.
@@ -1277,6 +1348,32 @@ void ownerRowsWithTheForm() {
   ownerRowsIn("a wide room, the card's fields too wide", 520, false, false, true, 98, 1000, false, false);
 }
 
+// mitcad#6893: where the form's rows are stacked, a check box's row is one
+// line: the box carries its label's text, with no empty label's line above
+// it.
+void stackedCheckBoxes() {
+  ParameterForm form([](const QJsonObject&) {});
+  form.setCompact(true);
+  form.resize(180, 2400);
+  form.setForm(fullBinForm());
+  form.show();
+  form.relayout();
+  settle();
+  int boxes = 0;
+  for (const QString& name : binFields()) {
+    const auto* box = qobject_cast<const QCheckBox*>(form.control(name));
+    if (box == nullptr || !box->isVisibleTo(&form)) {
+      continue;
+    }
+    ++boxes;
+    const QLabel* label = form.fieldLabel(name);
+    CHECK(!box->text().isEmpty());
+    CHECK(label != nullptr && !label->isVisibleTo(&form));
+    CHECK(topIn(box, box->parentWidget()) < box->fontMetrics().height());
+  }
+  CHECK(boxes > 0);
+}
+
 // The bin's whole form with its Base section as the library's bin has it
 // (mitcad#6341): the longest choice of Holes "Magnets and screws", and the
 // check box "Holes in the corners only", hidden while Holes is None, whose
@@ -1612,10 +1709,62 @@ void narrowDockedOutputs() {
   }
 }
 
+// The Form tab's page (mitcad#6527): its scroll bar hidden while the form
+// fits and shown while it is higher than the view, as the window's height
+// or the form's fields change; the form as wide with the bar as without it,
+// in a narrow and a wide window.
+void formPage() {
+  for (const int width : {420, 720, 1580}) {
+    auto* form = new ParameterForm([](const QJsonObject&) {});
+    FormPage page(form);
+    const QScrollBar* bar = page.verticalScrollBar();
+    form->setForm(fullBinForm());
+    page.resize(width, 2000);
+    page.show();
+    settle();
+    CHECK(page.neededHeight() <= page.viewport()->height());
+    CHECK(!bar->isVisible());
+    CHECK(page.scrollBarText().startsWith(QStringLiteral("hidden: ")));
+    const int formWidth = form->width();
+    CHECK(formWidth > 0 && formWidth <= width - bar->sizeHint().width());
+
+    // A lower window: the form no longer fits.
+    page.resize(width, 200);
+    settle();
+    CHECK(page.neededHeight() > page.viewport()->height());
+    CHECK(bar->isVisible() && bar->maximum() > 0);
+    CHECK(page.scrollBarText().startsWith(QStringLiteral("shown: ")));
+    CHECK(form->width() == formWidth);
+
+    // Just high enough: no bar; one pixel less brings it.
+    const int needed = page.neededHeight();
+    page.resize(width, needed);
+    settle();
+    CHECK(!bar->isVisible());
+    CHECK(form->width() == formWidth);
+    page.resize(width, needed - 1);
+    settle();
+    CHECK(bar->isVisible());
+    CHECK(form->width() == formWidth);
+
+    // The same window with fewer fields, then with all of them again.
+    form->setForm(bracket(false, 3, false));
+    settle();
+    CHECK(page.neededHeight() < needed);
+    CHECK(!bar->isVisible());
+    CHECK(form->width() == formWidth);
+    form->setForm(fullBinForm());
+    settle();
+    CHECK(bar->isVisible());
+    CHECK(form->width() == formWidth);
+  }
+}
+
 } // namespace
 
 int parameterFormTests() {
   failures = 0;
+  editsHeld();
   readsTheForm();
   buildsAndSends();
   laysOut();
@@ -1627,8 +1776,10 @@ int parameterFormTests() {
   editOptionsCard(238);
   libraryWidth();
   ownerRowsWithTheForm();
+  stackedCheckBoxes();
   wideDockedCard();
   narrowDockedOutputs();
+  formPage();
   return failures;
 }
 MITCAD_UNIT_TEST(parameterFormTests);

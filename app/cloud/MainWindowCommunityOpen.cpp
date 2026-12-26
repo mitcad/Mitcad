@@ -33,6 +33,7 @@
 #include "CloudController.hpp"
 #include "CommunityData.hpp"
 #include "CommunityPart.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -87,7 +88,7 @@ bool MainWindow::openCommunityDesign(const QString& path, const QString& title, 
       m_windowManager->present(existing);
       existing->leaveStartPageForDesign();
       qInfo().noquote() << QStringLiteral("Community publication: its tab brought forward");
-      qInfo().noquote() << QStringLiteral("Community publication opened read-only: %1").arg(title);
+      qInfo().noquote() << QStringLiteral("Community publication opened read-only: %1").arg(logname::design(title));
       return true;
     }
   }
@@ -124,8 +125,9 @@ bool MainWindow::openCommunityDesign(const QString& path, const QString& title, 
   }
   // Read-only from now on: the actions' state and the log's "Read-only: on".
   target->readOnlyChanged();
-  qInfo().noquote() << QStringLiteral("Community publication opened read-only: %1").arg(title);
-  qInfo().noquote() << QStringLiteral("Community publication tab: %1").arg(target->communityTabTitle());
+  qInfo().noquote() << QStringLiteral("Community publication opened read-only: %1").arg(logname::design(title));
+  qInfo().noquote() << QStringLiteral("Community publication tab: %1")
+                           .arg(logname::design(target->communityTabTitle()));
   target->showStatus(tr("%1 is open read-only. Copy to My Projects makes a copy you can change.").arg(title),
                      NoticeLevel::Information);
   return true;

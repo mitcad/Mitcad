@@ -247,7 +247,7 @@ impl SketchCurveFit {
 
 /// The inner control points of a spline by control points: all but its
 /// first and last.
-fn inner_points(kind: &EntityKind) -> Vec<EntityUid> {
+pub(crate) fn inner_points(kind: &EntityKind) -> Vec<EntityUid> {
     match kind {
         EntityKind::Spline { control, .. } if control.len() > 2 => {
             let (first, last) = (control[0], control[control.len() - 1]);

@@ -81,8 +81,8 @@ use super::face_refs::{
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::datum::SurfaceGeometry;
 use crate::ids::{BodyUid, FeatureUid};
@@ -352,6 +352,14 @@ impl FeatureInfo for DraftDef {
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         check_angle(value(self.angle))?;
         self.angle2.map_or(Ok(()), |a| check_angle(value(a)))
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

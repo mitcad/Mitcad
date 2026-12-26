@@ -43,6 +43,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -358,7 +359,7 @@ bool MainWindow::readSheetSource(QString* error) {
   refreshScene();
   qInfo().noquote() << QStringLiteral("Insert Sheet Parts source %1: %2 curves, %3 profiles, %4 chosen, "
                                       "%5 open ends, %6 duplicates removed, %7 gaps closed, %8 bend lines")
-                           .arg(source.name)
+                           .arg(logname::file(source.name))
                            .arg(answer.value(QStringLiteral("curves")).toInt())
                            .arg(answer.value(QStringLiteral("regions")).toArray().size())
                            .arg(answer.value(QStringLiteral("automatic")).toArray().size())
@@ -374,11 +375,7 @@ void MainWindow::takeBackSheetSource() {
     return;
   }
   // Taken back as if never made: nothing to redo.
-  while (undoDepth() > m_sheetParts->depth) {
-    if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}, {QStringLiteral("keep_redo"), false}})) {
-      break;
-    }
-  }
+  takeBack(undoSteps(m_sheetParts->depth));
   m_sheetParts->made = false;
   m_sheetParts->answer = QJsonObject();
   m_sheetParts->sketch.clear();
@@ -631,7 +628,8 @@ CommandDef MainWindow::sheetPartsPanelCommand() {
   def.ended = [this](bool committed) {
     if (!committed && m_sheetParts) {
       takeBackSheetSource();
-      qDebug().noquote() << QStringLiteral("Insert Sheet Parts cancelled: nothing of %1 kept").arg(m_sheetParts->name);
+      qDebug().noquote() << QStringLiteral("Insert Sheet Parts cancelled: nothing of %1 kept")
+                                .arg(logname::file(m_sheetParts->name));
     }
     m_sheetParts.reset();
   };
@@ -759,7 +757,7 @@ bool MainWindow::makeSheetParts(const CommandState& state) {
   const QJsonObject layoutResult = result.value(QStringLiteral("layout")).toObject();
   qInfo().noquote() << QStringLiteral("Inserted sheet parts from %1: %2 parts in %3 components (%4), cut sheet %5, "
                                       "%6 nests, %7 warnings")
-                           .arg(source.name)
+                           .arg(logname::file(source.name))
                            .arg(result.value(QStringLiteral("parts")).toInt())
                            .arg(names.size())
                            .arg(names.join(QStringLiteral(", ")))

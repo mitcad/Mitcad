@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/query.rs.
+// C++ half of core/ffi-kernel/src/kernel/query.rs.
 
 #include <array>
 #include <cstddef>

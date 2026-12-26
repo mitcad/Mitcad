@@ -96,27 +96,111 @@ pub fn dxf_mask_byte(b: u8) -> u8 {
     }
 }
 
+/// The longest value of a group 1 or 3, in characters.
+const DXF_LINE: usize = 255;
+
+/// The first version of the text form whose strings are marked with an `@`
+/// before their length, but for the header's.
+const MARKED_STRINGS: usize = 700;
+
+/// Which bytes of the text form (unmasked) are spaces between two fields,
+/// where a line may end instead: not the space after a string's length nor
+/// one inside the string. Before [`MARKED_STRINGS`], and in the header, a
+/// string's length is a bare number: there each whole number that a field
+/// ends that many characters after counts as one.
+fn between_fields(text: &[u8]) -> Vec<bool> {
+    let mut out = vec![false; text.len()];
+    let word_at = |at: usize| {
+        let rest = &text[at..];
+        let n = rest.iter().position(u8::is_ascii_whitespace);
+        &rest[..n.unwrap_or(rest.len())]
+    };
+    let number = |word: &[u8]| -> Option<usize> { std::str::from_utf8(word).ok()?.parse().ok() };
+    let first = text.iter().position(|b| !b.is_ascii_whitespace());
+    let marked = first
+        .and_then(|at| number(word_at(at)))
+        .is_some_and(|version| version >= MARKED_STRINGS);
+    // The header's strings are on its second line; its first has none.
+    let line_end = |from: usize| {
+        let n = text[from..].iter().position(|&b| b == b'\n');
+        n.map_or(text.len(), |n| from + n + 1)
+    };
+    let counts = line_end(0);
+    let header = line_end(counts);
+    let mut at = 0;
+    // Where the strings begun so far end.
+    let mut held = 0;
+    while at < text.len() {
+        if text[at].is_ascii_whitespace() {
+            out[at] = at >= held;
+            at += 1;
+            continue;
+        }
+        let word = word_at(at);
+        let bare = at >= counts && (!marked || at < header);
+        let end = at + word.len();
+        at = end;
+        let (mark, length) = match word.strip_prefix(b"@") {
+            Some(length) => (true, number(length)),
+            None => (false, number(word).filter(|n| bare && *n > 0)),
+        };
+        let Some(last) = length.and_then(|n| n.checked_add(end + 1)) else {
+            continue;
+        };
+        let ends = match text.get(last) {
+            Some(b) => b.is_ascii_whitespace() || *b == b'#',
+            None => last == text.len(),
+        };
+        if mark {
+            at = last.min(text.len());
+        } else if ends {
+            held = held.max(last);
+        }
+    }
+    out
+}
+
 /// The text form (unmasked) as DXF's groups of a region or a solid: each
-/// line in a group 1, a line of more than 255 characters continued in
-/// groups 3, each piece ended and begun away from a space (a DXF reader
-/// drops a value's trailing spaces); the characters masked
-/// ([`dxf_mask_byte`]) and a `^` among them (a masked `A`) written as
-/// DXF's `^ `. Empty lines are left out.
+/// line in a group 1, one of more than 255 characters broken between two
+/// fields into further groups 1 (mitcad#6446), as strict writers have a
+/// record on many short lines (a space and a line's end are the same to a
+/// reader). Only a string too long for a line goes on in groups 3, each
+/// piece ended and begun away from a space (a DXF reader drops a value's
+/// trailing spaces). The characters are masked ([`dxf_mask_byte`]) and a
+/// `^` among them (a masked `A`) written as DXF's `^ `. Empty lines are
+/// left out.
 pub fn dxf_lines(text: &[u8]) -> Vec<(i32, String)> {
+    let between = between_fields(text);
     let mut out = Vec::new();
+    let mut start = 0;
     for bytes in text.split(|&b| b == b'\n') {
+        let own = &between[start..start + bytes.len()];
+        start += bytes.len() + 1;
         let mut line: Vec<char> = Vec::with_capacity(bytes.len());
-        for &b in bytes.iter().filter(|&&b| b != b'\r') {
+        // Per character of the line, whether it may end there instead.
+        let mut breaks: Vec<bool> = Vec::with_capacity(bytes.len());
+        for (&b, &may) in bytes.iter().zip(own).filter(|(b, _)| **b != b'\r') {
             let c = char::from(dxf_mask_byte(b));
             line.push(c);
+            breaks.push(may);
             if c == '^' {
                 line.push(' ');
+                breaks.push(false);
             }
         }
         let mut rest = &line[..];
         let mut code = 1;
         while !rest.is_empty() {
-            let mut n = rest.len().min(255);
+            let own = &breaks[line.len() - rest.len()..];
+            if rest.len() > DXF_LINE
+                && let Some(n) = (1..=DXF_LINE).rev().find(|&n| own[n])
+            {
+                out.push((code, rest[..n].iter().collect()));
+                rest = &rest[n + 1..];
+                code = 1;
+                continue;
+            }
+            let mut n = rest.len().min(DXF_LINE);
             while n > 1 && n < rest.len() && (rest[n - 1] == ' ' || rest[n] == ' ') {
                 n -= 1;
             }
@@ -129,8 +213,8 @@ pub fn dxf_lines(text: &[u8]) -> Vec<(i32, String)> {
 }
 
 /// The text form (unmasked) from DXF's groups (the inverse of
-/// [`dxf_lines`]): each group 1 a line, the groups 3 after it its
-/// continuation, DXF's `^ ` a `^`; other groups are passed over. A space
+/// [`dxf_lines`], but for the spaces where it broke a long line): each
+/// group 1 a line, the groups 3 after it its continuation, DXF's `^ ` a `^`; other groups are passed over. A space
 /// left after a `^` would lengthen a name whose length the text gives
 /// before it (`3 ASM`), and a modeller stops on that. None without a
 /// group 1.
@@ -172,8 +256,9 @@ mod tests {
         }
         let text = format!("700 0 1 0\n@7 unknown 15 ASM 7.0 #\n{long} #\nEnd-of-ASM-data\n");
         let groups = dxf_lines(text.as_bytes());
-        assert_eq!(groups[0].0, 1);
-        assert!(groups.iter().any(|g| g.0 == 3));
+        // Broken between two fields: no group 3, no field cut (mitcad#6446).
+        assert!(groups.iter().all(|g| g.0 == 1), "{groups:?}");
+        assert!(groups.len() > 4, "{groups:?}");
         for (_, value) in &groups {
             assert!(value.chars().count() <= 255);
             assert!(
@@ -184,8 +269,72 @@ mod tests {
             assert!(!value.contains("ASM"));
         }
         let back = from_dxf_lines(groups.iter().map(|(c, v)| (*c, v.as_str()))).unwrap();
-        assert_eq!(back, text.as_bytes());
+        assert_eq!(fields(&back), fields(text.as_bytes()));
         assert_eq!(from_dxf_lines([(70, "1")]), None);
+    }
+
+    /// A text's words.
+    fn fields(text: &[u8]) -> Vec<&[u8]> {
+        text.split(|b| b.is_ascii_whitespace())
+            .filter(|w| !w.is_empty())
+            .collect()
+    }
+
+    /// The groups' text again; no value is longer than a group's.
+    fn back_of(groups: &[(i32, String)]) -> String {
+        for (_, value) in groups {
+            assert!(value.chars().count() <= 255, "{value:?}");
+        }
+        String::from_utf8(from_dxf_lines(groups.iter().map(|(c, v)| (*c, v.as_str()))).unwrap())
+            .unwrap()
+    }
+
+    /// A spline's record on one long line, as another writer's `.dwg` may
+    /// have it, is broken between its numbers in every version of the text
+    /// form (mitcad#6446); short lines stay as they are.
+    #[test]
+    fn a_long_record_is_broken_between_its_numbers() {
+        for version in [400, 700] {
+            let mut record = String::from("intcurve-curve $-1 forward { exactcur nubs 3 open 2");
+            record.push_str(" 0 3 1 3");
+            for i in 0..40 {
+                record.push_str(&format!(" {}.123456789012345 -{i}.5 0", 100 + i));
+            }
+            record.push_str(" 0 null_surface null_surface nullbs nullbs I I 0 0 0 F 1 F 0 } I I #");
+            let head = format!("{version} 2 1 0\n6 Writer 3 1.0 4 date\n1 1e-06 1e-10\n");
+            let text = format!("{head}{record}\npoint $-1 1 2 0 #\n");
+            let groups = dxf_lines(text.as_bytes());
+            assert!(groups.iter().all(|g| g.0 == 1), "{version}: {groups:?}");
+            let back = back_of(&groups);
+            assert_eq!(fields(back.as_bytes()), fields(text.as_bytes()));
+            assert!(back.starts_with(&head) && back.ends_with("\npoint $-1 1 2 0 #\n"));
+        }
+    }
+
+    /// No line ends inside a string, marked or not: its spaces are its own.
+    /// One too long for a line goes on in groups 3.
+    #[test]
+    fn a_long_line_is_not_broken_inside_a_string() {
+        let words = "some words ".repeat(8) + "end";
+        let filler = "1.25 ".repeat(45);
+        for (version, mark) in [(400, ""), (700, "@")] {
+            let string = format!("{mark}{} {words}", words.len());
+            let text = format!(
+                "{version} 1 1 0\n6 Writer 3 1.0 4 date\n1 1e-06 1e-10\n\
+                 name-attrib $-1 {filler}{string} 2.5 #\n"
+            );
+            let groups = dxf_lines(text.as_bytes());
+            assert!(groups.iter().all(|g| g.0 == 1), "{version}: {groups:?}");
+            assert_eq!(groups.len(), 5, "{version}: {groups:?}");
+            assert!(back_of(&groups).contains(&string), "{version}");
+
+            let long = "some words ".repeat(40) + "end";
+            let string = format!("{mark}{} {long}", long.len());
+            let text = format!("{version} 1 1 0\nname-attrib $-1 {string} 2.5 #\n");
+            let groups = dxf_lines(text.as_bytes());
+            assert!(groups.iter().any(|g| g.0 == 3), "{version}: {groups:?}");
+            assert!(back_of(&groups).contains(&string), "{version}");
+        }
     }
 
     /// A masked `A` is a `^`, which DXF writes as `^ `: the text's own

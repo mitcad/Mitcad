@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The library parts that design files hold (mitcad#6093), read from the
 //! files as they are: no geometry, no library, no network. Publishing a
-//! design asks for them, to name those that keep a licence of their own
-//! and to tell MitCad Cloud which components of its libraries are used.
+//! design asks for them, to tell MitCad Cloud which components of its
+//! libraries are used.
 //!
 //! A part says where it came from in its `library` record
 //! ([`LibraryRef`]): a component inserted linked or as a copy, one inside
@@ -94,7 +94,7 @@ pub fn parts_of_files<'a>(
 /// (absolute paths). `parts`: each with its `library`, `component`, `name`
 /// (its designation, else the component's id), `version`, `license`,
 /// `license_name` (for people), `license_note`, `url` and `subscriber`, whether its licence is the
-/// subscriber libraries', which the design's own licence never covers.
+/// Part Library Licence, which asks nothing of the design (mitcad#6936).
 pub(super) fn command(command: &Value) -> Result<Value, VcsError> {
     let paths: Vec<&Path> = command
         .get("designs")

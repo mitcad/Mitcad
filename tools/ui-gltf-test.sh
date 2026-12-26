@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/web app/files app/render/Renderer.hpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/gltf core/model/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
+# check-all sources: core/gltf core/model/src/exchange core/model-leaves/src/exchange core/model/src/exchange.rs core/model-api/src/exchange.rs
 # check-all sources: app/browser/AppearanceDialog.cpp app/framework/Appearances.cpp
 # check-all sources: tools/ui-scripts/gltf.mitcad-ui tools/ui-scripts/gltf-open.mitcad-ui
 # check-all sources: tools/ui-scripts/gltf.json tools/ui-scripts/gltf-read.json

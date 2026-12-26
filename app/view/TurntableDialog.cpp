@@ -36,6 +36,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -656,7 +657,7 @@ std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDial
                             .arg(size->currentData().toString(), style->currentData().toString(),
                                  ffmpeg.isEmpty() ? QStringLiteral("none") : ffmpeg);
   // The file or folder proposed (mitcad#4886: beside the last one).
-  qDebug().noquote() << QStringLiteral("Turntable dialog file: %1").arg(file->text());
+  qDebug().noquote() << QStringLiteral("Turntable dialog file: %1").arg(logname::file(file->text()));
   // Where the inputs are, in the dialog's own coordinates.
   qDebug().noquote() << QStringLiteral("Turntable dialog animate: %1, %2 exploded view(s), %3 motion stud(ies)")
                             .arg(animate->currentData().toString())

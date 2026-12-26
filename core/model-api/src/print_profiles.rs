@@ -4,6 +4,7 @@
 //! profiles, what a body, occurrence or component prints with, and the
 //! design printer's build volume. See `reference/printing.md`, "Print profiles".
 
+use mitcad_model_commands::prelude::*;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -22,7 +23,8 @@ use mitcad_model::print_keys::Dialect;
 use mitcad_model::print_library::{ItemKind, LibraryKind};
 use mitcad_model::print_profile::{ProfileChange, ProfileKind};
 use mitcad_model::properties::PropertyOwner;
-use mitcad_model::{Document, ModelError, PresetChoice, PrintTarget, SameName};
+use mitcad_model::{Document, ModelError, PrintTarget};
+use mitcad_model_commands::{PresetChoice, SameName};
 
 /// Supplies all files consumed by a print import, including inherited presets.
 /// External clients can provide a confined reader instead of installed discovery.

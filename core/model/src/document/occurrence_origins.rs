@@ -8,10 +8,37 @@
 //! nothing, as the folders' eyes (`display.rs`). The component's own Show
 //! Origins (`set_folder_visible`, folder `origins`) still gates it; the
 //! application decides the rest (View › Show, the root's Origin folder,
-//! the occurrence's light bulb, Isolate, the active component).
+//! the occurrence's light bulb, Isolate, the active component). The eyes
+//! follow their occurrences through the commands that change the paths to
+//! them (mitcad#6520, [`DocState::follow_occurrence_origins`]).
 
-use super::{Document, ModelError, invalid};
+use super::display::path_uids;
+use super::{DocState, Document, ModelError, invalid};
+use crate::features::OccurrencePath;
 use crate::kernel::Kernel;
+
+impl DocState {
+    /// The occurrences whose Origin folder's eye is on, with their paths as
+    /// `change` changes them. One that leads to the root goes: its origin
+    /// has a light bulb of its own.
+    pub(super) fn follow_occurrence_origins(&mut self, change: &dyn Fn(&mut OccurrencePath)) {
+        let shown = &mut self.display.occurrence_origins;
+        if shown.is_empty() {
+            return;
+        }
+        *shown = std::mem::take(shown)
+            .into_iter()
+            .filter_map(|text| {
+                let Ok(uids) = path_uids(&text) else {
+                    return Some(text);
+                };
+                let mut path = OccurrencePath(uids);
+                change(&mut path);
+                (!path.is_empty()).then(|| path.to_string())
+            })
+            .collect();
+    }
+}
 
 impl<K: Kernel> Document<K> {
     /// Turns the eye of an occurrence's Origin folder on or off (`Show
@@ -59,9 +86,9 @@ impl<K: Kernel> Document<K> {
 
     /// The occurrences whose Origin folder's eye is on (mitcad#6001) that
     /// are still in the design, each placed in the one before it: their
-    /// paths from the root by uids (`O1/O4`), in order. A deleted or
-    /// reparented occurrence's eye is left out (and comes back with an
-    /// undo that brings the occurrence back).
+    /// paths from the root by uids (`O1/O4`), in order. A deleted
+    /// occurrence's eye is left out (and comes back with an undo that brings
+    /// the occurrence back).
     pub fn occurrence_origins_shown(&self) -> Vec<String> {
         let assembly = self.assembly();
         self.state
@@ -69,7 +96,7 @@ impl<K: Kernel> Document<K> {
             .occurrence_origins
             .iter()
             .filter(|path| {
-                super::display::path_uids(path).is_ok_and(|uids| {
+                path_uids(path).is_ok_and(|uids| {
                     !uids.is_empty() && assembly.find_path(path).is_some_and(|found| found == uids)
                 })
             })

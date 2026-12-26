@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/framework/Dialogs.cpp app/framework/TestDriver.cpp app/WindowManager.cpp
-# check-all sources: core/model-api/src/lib.rs core/ffi/src/ipt_import.rs core/ipt core/tests tools/cli
+# check-all sources: core/model-api/src/lib.rs core/ffi-imports/src/ipt_import.rs core/ipt core/tests tools/cli
 # check-all sources: tools/ui-scripts/import-into-design.mitcad-ui tools/ui-scripts/import-into-design.json
 # Design files of other formats into the open design as components
 # (mitcad#1894) through the real UI, the shared input script

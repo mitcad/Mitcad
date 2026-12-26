@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/mesh.rs: triangle meshes of bodies for 3D
+// C++ half of core/ffi-kernel/src/kernel/mesh.rs: triangle meshes of bodies for 3D
 // printing (3MF export, mitcad#13).
 
 #include <cstdint>

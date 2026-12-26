@@ -8,7 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::base::{Joined, body_lumps, join_pieces, warn_stray};
-use super::{BodyChange, EvalContext, FeatureEntry, Operation};
+use super::board_state::{
+    BoardChange, BoardStep, FromBent, board_changes, board_steps, came_from_bent,
+};
+use super::{BodyChange, EvalContext, FeatureDef, FeatureEntry, Operation};
 use crate::exchange::BodyKind;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BooleanOp, Kernel};
@@ -160,7 +163,12 @@ pub(crate) fn is_sheet<K: Kernel>(kernel: &K, shape: &K::Shape) -> bool {
 
 /// [`apply_tool`]; without `strays` a Join's tool solids that touch
 /// nothing are left out instead of becoming bodies (a pattern's copies
-/// applied at once, as Adjust skips copies that reach no body).
+/// applied at once, as Adjust skips copies that reach no body). One that
+/// touches a participant but merges with none (along an edge, or a
+/// bearing's ball along an arc of its groove) becomes a body with the
+/// warning all the same, as the feature's own tool does and as the copy
+/// does when it is applied alone (mitcad#6209: seven of a bearing's eight
+/// balls were left out without a word).
 pub(crate) fn apply_tool_strays<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     bodies: &mut BodySet<K::Shape>,
@@ -224,7 +232,7 @@ pub(crate) fn apply_tool_strays<K: Kernel>(
             match joined {
                 Joined::Body(i, shape) => bodies.set(uids[i], shape),
                 Joined::Merged(i) => bodies.remove(uids[i]),
-                Joined::Stray(_) if !strays => {}
+                Joined::Stray(shape) if !strays && !touches_any(ctx, &refs, &shape) => {}
                 Joined::Stray(shape) => {
                     // Said, as an extrusion's (mitcad#2127).
                     warn_stray(ctx, &shape);
@@ -259,6 +267,18 @@ pub(crate) fn apply_tool_strays<K: Kernel>(
         }
     }
     Ok(true)
+}
+
+/// Whether a solid a join left apart from every target touches one of them
+/// all the same: what the join of that solid alone says. False where that
+/// join fails.
+fn touches_any<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    targets: &[&K::Shape],
+    solid: &K::Shape,
+) -> bool {
+    ctx.boolean(BooleanOp::Join, targets, solid)
+        .is_ok_and(|alone| alone.touched.contains(&true))
 }
 
 impl<K: Kernel> EvalContext<'_, K> {
@@ -414,5 +434,106 @@ impl<K: Kernel> EvalContext<'_, K> {
             .result_of(uid)
             .and_then(|r| r.output.as_ref())
             .and_then(|o| o.copy_steps.clone())
+    }
+
+    /// What an earlier Kerf Cuts feature found (its layout and board), for
+    /// a Bend Board: one that is suppressed, failed or is no Kerf Cuts is
+    /// said as the Bend Board needs it. The read covers the feature's whole
+    /// result.
+    pub(crate) fn kerf_cuts_output(
+        &mut self,
+        uid: FeatureUid,
+    ) -> Result<Arc<super::KerfCutsOutput>, String> {
+        let result = self.env.result_of(uid);
+        let output = result.and_then(|r| r.output.as_ref());
+        self.reads
+            .push(Read::Output(uid, output.map(|o| o.version)));
+        let name = self.feature_name(uid);
+        match (result.map(|r| &r.status), output) {
+            (Some(FeatureStatus::Suppressed), _) => {
+                Err(format!("Bend Board needs {name}, which is suppressed"))
+            }
+            (Some(FeatureStatus::Failed(_)), _) => {
+                Err(format!("Bend Board needs {name}, which failed"))
+            }
+            (_, Some(output)) => output
+                .extras
+                .kerf_cuts
+                .clone()
+                .ok_or_else(|| format!("{name} is not a Kerf Cuts feature")),
+            _ => Err(format!("Bend Board needs {name}, which has no result")),
+        }
+    }
+
+    /// That the earlier Flatten Board `uid` has a result, for a Bend Again:
+    /// one that is suppressed or failed is said as that needs it. The read
+    /// covers the feature's whole result.
+    pub(crate) fn needs_flatten_board(&mut self, uid: FeatureUid) -> Result<(), String> {
+        let result = self.env.result_of(uid);
+        let output = result.and_then(|r| r.output.as_ref());
+        self.reads
+            .push(Read::Output(uid, output.map(|o| o.version)));
+        let name = self.feature_name(uid);
+        match (result.map(|r| &r.status), output) {
+            (Some(FeatureStatus::Suppressed), _) => {
+                Err(format!("Bend Again needs {name}, which is suppressed"))
+            }
+            (Some(FeatureStatus::Failed(_)), _) => {
+                Err(format!("Bend Again needs {name}, which failed"))
+            }
+            (_, Some(_)) => Ok(()),
+            _ => Err(format!("Bend Again needs {name}, which has no result")),
+        }
+    }
+
+    /// The steps of the board `body` before this feature
+    /// ([`board_steps`]). The reads cover the body, whose version tells of
+    /// every feature that set it: one that becomes one of its steps does. On
+    /// a board with a Bend Board, also one that failed or is suppressed, they
+    /// cover the whole result of every Bend Board and move of it too.
+    ///
+    /// Without a Bend Board they are the body's one read and no more: the
+    /// reads make the version of what this feature gives, which a design's
+    /// toolpaths are saved with, and a Kerf Cuts on a board that was never
+    /// bent must keep the one it had before there were Bend Boards.
+    pub(crate) fn board_steps(&mut self, body: BodyUid) -> Vec<BoardStep> {
+        let env = self.env;
+        let read = Read::Body(body, env.bodies.get(&body).map(|b| b.version));
+        if !self.reads.contains(&read) {
+            self.reads.push(read);
+        }
+        let mut results = Vec::new();
+        let mut bends = false;
+        let steps = board_steps(
+            env.history,
+            |uid| env.feature(uid),
+            body,
+            |result| {
+                bends |= env
+                    .feature(result.uid)
+                    .is_some_and(|entry| matches!(entry.def, FeatureDef::BendBoard(_)));
+                let version = result.output.as_ref().map(|o| o.version);
+                results.push(Read::Output(result.uid, version));
+            },
+        );
+        if bends {
+            self.reads.append(&mut results);
+        }
+        steps
+    }
+
+    /// What changed the board `body` before this feature besides its
+    /// `steps` ([`board_changes`]). Read after [`Self::board_steps`]: every
+    /// one of them set the body, whose read covers them.
+    pub(crate) fn board_changes(&self, body: BodyUid, steps: &[BoardStep]) -> Vec<BoardChange> {
+        let env = self.env;
+        board_changes(env.history, |uid| env.feature(uid), body, steps)
+    }
+
+    /// Whether `body` was made from a bent board other than by Move/Copy
+    /// ([`came_from_bent`]); the body's read covers what it was made from.
+    pub(crate) fn came_from_bent(&self, body: BodyUid) -> Option<FromBent> {
+        let env = self.env;
+        came_from_bent(env.history, |uid| env.feature(uid), body)
     }
 }

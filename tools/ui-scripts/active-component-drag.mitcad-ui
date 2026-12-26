@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MIT
+# mitcad#6692 (cloud report 2450): designs dropped from the Projects panel
+# into a new design's active Component1 drag one by one in the view, and a
+# drop says how many designs it inserts and leaves only the dragged row
+# selected. The shared input script of tools/ui-active-component-drag-test.sh
+# (Linux) and tools/ui-windows-active-component-drag-test.ps1. The runner
+# made the Local project Box with open.mitcad (an empty active Component1),
+# opened here, and bracket.mitcad, clip.mitcad and washer.mitcad, each a
+# 10 x 10 x 5 mm block from its origin. All files are synthetic.
+#   1. washer.mitcad dragged slowly onto the empty view, its first moves
+#      shorter than a drag's start: the hint says one design; it goes in at
+#      the origin, grounded as the base.
+#   2. A plain click on bracket.mitcad after that drag selects it alone
+#      (before, every row from washer.mitcad to it), clip.mitcad is added
+#      with Ctrl+click, and clip.mitcad is dropped on the washer: the hint
+#      says two designs, both go in, only clip.mitcad stays selected.
+#   3. bracket.mitcad dropped once more takes that design only.
+#   4. A drag on a component in Component1 poses that one, not Component1.
+#   5. With the root active, the drag poses Component1 whole (mitcad#5166).
+#   6. Component1 active again, its Assembly Pose on since step 5: a drag
+#      still poses the component inside it; the grounded one is refused; two
+#      selected ones are posed together, without Component1.
+expect-ever '^Projects row Box at ' 30
+wait-idle
+click-logged '^Projects row Box at '
+focus-widget projectsTree
+key Right
+wait-log '^Projects row Box/washer\.mitcad at ' 10
+focus-main
+wait-idle
+
+# 1. One design, the press moved a few pixels first, as a hand moves it.
+mark
+pointer-logged press '^Projects row Box/washer\.mitcad at ' left
+pointer-logged move '^Projects row Box/washer\.mitcad at ' left 2 1
+pointer-logged move '^Projects row Box/washer\.mitcad at ' left 4 2
+pointer-logged move '^Projects row Box/washer\.mitcad at ' left 60 10
+pointer-logged move '^Projects row Box/washer\.mitcad at ' left 500 40
+wait-log '^Projects panel: dragging Box/washer\.mitcad over the 3D view$' 10
+wait-log '^Projects panel: a drop inserts 1 designs$' 10
+wait-log '^Message band: hint Drop to insert 1 design' 10
+pointer-logged release '^Projects row Box/washer\.mitcad at ' left 500 40
+wait-log '^Projects panel: drop of Box/washer\.mitcad on the 3D view$' 10
+wait-log '^Projects panel: selected after the drop: Box/washer\.mitcad$' 10
+wait-log '^Insert Component asked: washer\.mitcad$' 20
+focus-dialog '^Insert Component$|^Insert washer\.mitcad linked' 20
+key Return
+focus-main
+wait-log '^Inserted component washer \(linked\) from washer\.mitcad$' 30
+wait-idle 30
+command view.fit
+wait-idle
+
+# 2. Two designs. The plain click takes one row, whatever the drag before.
+mark
+click-logged '^Projects row Box/bracket\.mitcad at '
+wait-log '^Projects panel selected Box/bracket\.mitcad$' 10
+expect-no-log '^Projects panel selected [0-9]+ designs: '
+click-logged '^Projects row Box/clip\.mitcad at ' left ctrl
+wait-log '^Projects panel selected 2 designs: Box/bracket\.mitcad \| Box/clip\.mitcad$' 10
+focus-main
+wait-idle
+drag-logged-to-view-point '^Projects row Box/clip\.mitcad at ' 5,5,5
+wait-log '^Projects panel: a drop inserts 2 designs$' 10
+wait-log '^Message band: hint Drop to insert 2 design' 10
+wait-log '^Projects panel: drop of Box/clip\.mitcad \| Box/bracket\.mitcad on the 3D view$' 10
+wait-log '^Projects panel: selected after the drop: Box/clip\.mitcad$' 10
+wait-log '^Insert Component asked: 2 designs: clip\.mitcad, bracket\.mitcad$' 20
+focus-dialog '^Insert Component$' 20
+key Return
+focus-main
+wait-log '^Insert Component: 2 of 2 designs in: clip\.mitcad, bracket\.mitcad$' 30
+wait-idle 30
+command view.fit
+wait-idle
+# The washer at the origin, the clip on its top at (5, 5, 5) and the bracket
+# 10 mm past the clip along X, all in Component1.
+capture-model-number clipx '{"query":"components"}' occurrences.0.children.1.world.0.3
+capture-model-number bracketx '{"query":"components"}' occurrences.0.children.2.world.0.3
+expect-near ${clipx} 5 0 0.5
+expect-near ${bracketx} 25 0 1
+
+# 3. Another bracket: that design only, on the first one's top.
+mark
+drag-logged-to-view-point '^Projects row Box/bracket\.mitcad at ' 30,5,5
+wait-log '^Projects panel: a drop inserts 1 designs$' 10
+wait-log '^Projects panel: drop of Box/bracket\.mitcad on the 3D view$' 10
+wait-log '^Projects panel: selected after the drop: Box/bracket\.mitcad$' 10
+wait-log '^Insert Component asked: bracket\.mitcad$' 20
+focus-dialog '^Insert Component$|^Insert bracket\.mitcad linked' 20
+key Return
+focus-main
+wait-log '^Inserted component bracket[^/]* \(linked\) from bracket\.mitcad$' 30
+wait-idle 30
+expect-model-bodies 4 2000
+command view.fit
+wait-idle
+capture-undo-depth inserted
+
+# 4. Component1 active, no Assembly Pose on: the first bracket on its own.
+mark
+move-view-point 27,3,5
+wait-log '^Drag hint: Drag to pose bracket:1 \(Assembly Pose: no timeline feature\)$' 10
+drag-view-point 27,3,5 60 30
+wait-log '^Drag of bracket:1 started at \(.*\) to pose it$' 10
+wait-log '^Posed bracket:1 by \(' 30
+wait-log '^Browser assembly pose marker [^/]+/Component1:1/bracket:1: on$' 20
+wait-idle
+expect-no-log '^Posed Component1:1|^Drag of Component1:1|/Component1:1: on$|^Drag refused: '
+capture-model-number x '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${x} 0
+capture-model-number x '{"query":"components"}' occurrences.0.children.1.world.0.3
+expect-near ${x} ${clipx}
+expect-undo-depth ${inserted} 0
+model-command '{"cmd": "reset_assembly_pose", "occurrence": "Component1:1/bracket:1"}'
+wait-idle
+
+# 5. The root active: a drag on the clip, whose Assembly Pose is off, moves
+#    the subassembly it is in as a whole.
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle
+mark
+move-view-point 10,10,10
+wait-log '^Drag hint: Drag to pose Component1:1 \(Assembly Pose: no timeline feature\)$' 10
+drag-view-point 10,10,10 60 30
+wait-log '^Posed Component1:1 by \(' 30
+wait-log '^Browser assembly pose marker [^/]+/Component1:1: on$' 20
+wait-idle
+expect-no-log '^Posed clip:1'
+model-command '{"cmd": "reset_assembly_pose", "occurrence": "Component1:1"}'
+wait-idle
+
+# 6. Component1 active again, posed before.
+model-command '{"cmd":"activate_component","component":"Component1"}'
+wait-idle
+# Each activation is an undo step of its own; the poses below are none.
+capture-undo-depth activated
+mark
+move-view-point 10,10,10
+wait-log '^Drag hint: Drag to pose clip:1 \(Assembly Pose: no timeline feature\)$' 10
+drag-view-point 10,10,10 60 30
+wait-log '^Posed clip:1 by \(' 30
+wait-idle
+expect-no-log '^Posed Component1:1|^Drag of Component1:1'
+model-command '{"cmd": "reset_assembly_pose", "occurrence": "Component1:1/clip:1"}'
+wait-idle
+mark
+drag-view-point 2.5,2.5,5 60 30
+wait-log '^Drag refused: washer:1 is grounded$' 10
+wait-idle
+expect-no-log '^Posed |^Drag of '
+mark
+# The row's name: "[^/]+" for the root would take its radio button's line too.
+click-logged '^Browser Root/Component1:1/clip:1 at '
+wait-log '^Selected: 1 component' 10
+click-logged '^Browser Root/Component1:1/bracket:1 at ' left ctrl
+wait-log '^Selected: 2 components' 10
+drag-view-point 10,10,10 60 30
+wait-log '^Drag of clip:1, bracket:1 started at \(.*\) to pose them$' 10
+wait-log '^Posed clip:1, bracket:1 by \(' 30
+wait-idle
+expect-no-log '^Posed Component1:1|^Drag refused: '
+capture-model-number x '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${x} 0
+expect-undo-depth ${activated} 0
+expect-never 'TestDriver: FAIL'

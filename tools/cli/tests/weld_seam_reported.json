@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#6562 (MitCad Cloud report #2408): the reporter's design (mitcad-reported/cloud-2408/), opened. One body, F1.b0: a tube rolled of 4 mm sheet along x, 320 long, 140 round outside and 132 inside, open at its seam on the side towards -y. The lips stand radially: 4.2424 mm apart outside (z from -2.12146 to 2.12097) and 4.0000 inside. A weld refused one part as both before."},
+  {"expect": {"bodies": 1}},
+
+  {"comment": "Type Groove, Depth 4 as reported, the body as Part and Other Part, no joint edges (Weld1, F3), previewed and added: along the seam's outer edge, the root as wide as the lips are apart 4 mm down (4.0), the 60 degree V 2 (2 + 4 tan 30 deg) = 8.6188 wide at the mouth: 25.23760 mm2 along 320, 8076.0334 mm3, filling the V and the gap from the outside to the bore."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "weld", "kind": "groove", "body": "F1.b0", "other": "F1.b0", "size": 4}}},
+  {"cmd": "add_feature", "def": {"type": "weld", "kind": "groove", "body": "F1.b0", "other": "F1.b0", "size": 4}},
+  {"expect": {"feature": "Weld1", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F3.b0", "volume": 8076.0334, "tolerance": 1e-4}},
+  {"expect": {"body": "F3.b0", "min": [0, -69.96785, -4.3096], "max": [320, -65.96785, 4.3092], "tolerance": 1e-3}},
+
+  {"comment": "Both valid, and touching without overlapping: the V is cut from both lips."},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0", "F3.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}, {"valid": true}]}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F3.b0"], "min_volume": 0.1},
+    "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "The Welds list: one groove weld 320 long, its part once."},
+  {"expect": {"query": {"query": "welds"}, "tolerance": 1e-3, "result": {"count": 1, "length": 320,
+    "welds": [{"name": "Weld1", "kind": "groove", "status": "ok", "parts": ["Body1"], "joints": 1, "welds": 1,
+               "all_around": false, "length": 320}]}}},
+
+  {"comment": "Its symbol on a drawing's front view (from -y, onto the seam): a V 4 deep on the arrow side."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [200, 150], "scale": "1:2"},
+  {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "from_model": true},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{"annotations": [
+    {"type": "weld", "weld": {"joint": "weld:F3", "arrow_side": {"symbol": "v", "size": 4}}}]}]}}}
+]

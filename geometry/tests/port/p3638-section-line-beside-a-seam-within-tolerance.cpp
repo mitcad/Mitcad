@@ -24,7 +24,7 @@
 // whole notch cut away. With the patch, cut non-destructively as MitCad
 // cuts, the cut is valid and removes what the notch 1e-5 mm off the closing
 // point removes, 0.0450919 mm3, the notch's common part with the plate the
-// same; so do the notch's other places from 1e-5 mm outside to 1e-5 mm
+// same; so do the notch's other places from 4e-6 mm outside to 3e-6 mm
 // inside the closing point.
 
 #include <cmath>
@@ -158,24 +158,18 @@ double removed_by(const TopoDS_Shape& plate, double plate_there, double outside)
   return removed;
 }
 
-void test_notch_with_the_closing_point_just_outside() {
-  const TopoDS_Shape plate = spline_plate();
-  const double plate_there = about_the_closing_point(plate);
-  const double clear = removed_by(plate, plate_there, 1e-5);
-  CHECK(std::abs(clear - 0.0450919) < 1e-6);
-  const double just_outside = removed_by(plate, plate_there, 1e-6);
-  CHECK(std::abs(just_outside - clear) < 1e-6);
-}
-
-// The places the OCCT lab's case 3638-notch-places-cut-non-destructively
-// runs: before the patch 7e-7 to 4e-6 mm outside were invalid, 5e-7 mm
-// outside took out the whole notch (0.0904779 mm3) and 1e-6 mm inside left
-// no solid.
+// The notch 1e-5 mm off the closing point, right before the patch too, and
+// the places that hold each of the patch's steps (more of them in the OCCT
+// lab's case 3638-notch-places-cut-non-destructively): before it 4e-6 and
+// 1e-6 mm outside were invalid, 5e-7 mm outside took out the whole notch
+// (0.0904779 mm3) and 1e-6 mm inside left no solid; with some of the steps
+// 3e-6 mm inside had the whole notch for its common part.
 void test_notch_places_about_the_closing_point() {
   const TopoDS_Shape plate = spline_plate();
   const double plate_there = about_the_closing_point(plate);
   const double clear = removed_by(plate, plate_there, 1e-5);
-  for (const double outside : {4e-6, 3e-6, 2e-6, 1.5e-6, 7e-7, 5e-7, 2e-7, 0.0, -1e-6, -3e-6, -1e-5}) {
+  CHECK(std::abs(clear - 0.0450919) < 1e-6);
+  for (const double outside : {4e-6, 1e-6, 5e-7, 0.0, -1e-6, -3e-6}) {
     const double removed = removed_by(plate, plate_there, outside);
     CHECK(std::abs(removed - clear) < 1e-6);
   }
@@ -183,5 +177,4 @@ void test_notch_places_about_the_closing_point() {
 
 } // namespace
 
-MITCAD_PORT_TEST("3638", test_notch_with_the_closing_point_just_outside);
 MITCAD_PORT_TEST("3638", test_notch_places_about_the_closing_point);

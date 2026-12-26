@@ -8,7 +8,9 @@
 # the theme's background; Model space background #202020 and Sheet paper
 # #fff0c0 chosen in Preferences > Display, the line's ink white along it
 # and the chosen background beside it, the sheet's paper in its color;
-# both back to their defaults, the line in black again.
+# both back to their defaults, the line in black again; the Theme changed
+# to Dark and back with the sheet shown, the area round its paper following
+# (mitcad#6869).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drafting-background-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -44,6 +46,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Drafting background #202020 (chosen), ink #ffffff' 'the dark model space background drawn, the ink white'
 Ui-ExpectLog 'Drawing sheet backgrounds: paper #fff0c0' 'the paper in the chosen color'
 Ui-ExpectLog 'Preferences: drafting backgrounds model theme, paper white, workspace theme' 'the defaults again'
+Ui-ExpectLog 'Drawing sheet painted (theme): ' 'the sheet painted again when the theme changed'
 Ui-ExpectLog 'TestDriver: done' 'the drafting areas followed the backgrounds'
 Ui-StopApp
 Write-Host 'PASS: drafting background'

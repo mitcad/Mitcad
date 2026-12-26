@@ -24,6 +24,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "BoardInsert.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -91,7 +92,7 @@ void MainWindow::editBoardOptions(const QString& component, const QString& name)
   // As Update Link: the board's file is followed from the design's folder,
   // so a design not saved yet is not read again (the model refuses it).
   if (m_filePath.isEmpty()) {
-    qInfo().noquote() << QStringLiteral("Board Options of %1: the design is not saved").arg(name);
+    qInfo().noquote() << QStringLiteral("Board Options of %1: the design is not saved").arg(logname::file(name));
     showWarning(tr("Save the design first: a linked board is read again from the design's folder."));
     return;
   }
@@ -124,7 +125,8 @@ void MainWindow::editBoardOptions(const QString& component, const QString& name)
     qInfo().noquote() << QStringLiteral("Board: %1").arg(message.toString());
   }
   qInfo().noquote() << QStringLiteral("Board Options of %1: %2, %3 line(s)")
-                           .arg(name, changed ? QStringLiteral("read again") : QStringLiteral("unchanged"))
+                           .arg(logname::file(name),
+                                changed ? QStringLiteral("read again") : QStringLiteral("unchanged"))
                            .arg(lines.size());
   // The copper or silkscreen layers that could not be built (mitcad#3161),
   // as Insert Board says them.

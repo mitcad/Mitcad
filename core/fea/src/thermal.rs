@@ -39,8 +39,8 @@
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::contacts::{self, Contact, Ties};
-use crate::control::{Control, Stage};
-use crate::element::{self, GAUSS4, NODE_NATURAL};
+use crate::control::{Control, LoopProgress, Stage};
+use crate::element::{self, GAUSS4};
 use crate::error::FeaError;
 use crate::mesh::Mesh;
 use crate::outside::{FacePoints, Outside};
@@ -968,13 +968,25 @@ pub fn solve_thermal(
     let mut solver_iterations = 0;
     let mut memory = 0;
     let mut device = String::new();
+    // With radiation the linear solver runs once per iteration: the
+    // iteration is told, not the stages of each run (mitcad#6789).
+    let inner = if radiation { control.quiet() } else { *control };
+    if radiation {
+        control.report(Stage::Solve, 0.0);
+    }
     let method: Method = loop {
         iterations += 1;
-        let (matrix, right) = system(problem, &checked, &equations, &pattern, &current, control)?;
-        let prepared = solver::prepare(matrix, settings, control, &name)?;
-        control.report(Stage::Solve, 0.0);
-        let (x, linear) = prepared.solve(&right, control)?;
-        control.report(Stage::Solve, 1.0);
+        if radiation {
+            control.report_loop(LoopProgress::Radiation {
+                iteration: iterations,
+                max_iterations: MAX_RADIATION_ITERATIONS,
+            });
+        }
+        let (matrix, right) = system(problem, &checked, &equations, &pattern, &current, &inner)?;
+        let prepared = solver::prepare(matrix, settings, &inner, &name)?;
+        inner.report(Stage::Solve, 0.0);
+        let (x, linear) = prepared.solve(&right, &inner)?;
+        inner.report(Stage::Solve, 1.0);
         solver_iterations += linear;
         memory = memory.max(prepared.memory());
         prepared.device().clone_into(&mut device);
@@ -1006,6 +1018,10 @@ pub fn solve_thermal(
             });
         }
     };
+    if radiation {
+        control.report(Stage::Solve, 1.0);
+        control.report_loop(LoopProgress::Done);
+    }
     control.report(Stage::Recovery, 0.0);
     let flux = recover_flux(mesh, &checked.conductivity, &current, control)?;
     let heat = condition_heat(problem, &checked, &current, control)?;
@@ -1025,7 +1041,7 @@ pub fn solve_thermal(
 }
 
 /// The heat flux `−k ∇T` at each element's ten nodes, `conductivity` by
-/// body.
+/// body, taken as the strain is ([`element::nodal_values`], mitcad#6764).
 pub(crate) fn recover_flux(
     mesh: &Mesh,
     conductivity: &[f64],
@@ -1039,16 +1055,15 @@ pub(crate) fn recover_flux(
         }
         let points = mesh.element_points(index);
         let k = conductivity[tet.body];
-        let mut values = [[0.0; 3]; 10];
-        for (value, xi) in values.iter_mut().zip(NODE_NATURAL) {
-            let geometry = element::geometry_at(&points, xi)
-                .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is flat")))?;
+        let values = element::nodal_values(&points, |xi| {
+            let geometry = element::geometry_at(&points, xi)?;
             let mut gradient = [0.0; 3];
             for (g, node) in geometry.gradients.iter().zip(&tet.nodes) {
                 gradient = v3::add_scaled(gradient, *g, temperature[*node]);
             }
-            *value = v3::scale(gradient, -k);
-        }
+            Some(v3::scale(gradient, -k))
+        })
+        .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is flat")))?;
         flux.push(values);
     }
     Ok(flux)

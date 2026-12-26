@@ -57,7 +57,12 @@ writes a color literal (see [The checks](checks.md#5-the-checks)).
    squares (`SketchOpenEnd`, mitcad#5753, as GitHub mitcad/Mitcad#1810
    asked): told apart from an error by the square shape round a curve's
    end, and named in words by the palette's check box and its
-   **Open ends: N** beside it.
+   **Open ends: N** beside it; Simulate's Color Scale choices **Green to
+   Red** (green, yellow, orange, red) and **Thermal** (dark blue through
+   purple, red and orange to pale yellow) (mitcad#6728) use status hues
+   for a value's place on the scale, not for a status: the user chooses
+   them, the default **Blue to Violet** avoids the status hues, and the
+   legend with its values is always shown.
 3. **One meaning, one role.** Selection and hover use the same role in
    the 3D view, sketch, drawings, dimension picker and Timeline.
 4. **Light, dark and the view background.** Every chrome role has light

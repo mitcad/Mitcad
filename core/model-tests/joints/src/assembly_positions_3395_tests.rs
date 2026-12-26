@@ -24,6 +24,9 @@ use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
+// A parameter that Positions set renamed (mitcad#6737).
+mod rename_6737;
+
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
@@ -187,7 +190,18 @@ impl Carriage {
 /// along x (its width the user parameter `carriage_width`), the chassis's
 /// sketch after the joint.
 fn carriage() -> Carriage {
+    let rig = carriage_at(&[], &json!(0));
+    assert!(rig.carriage_x().abs() < 1e-9, "the carriage at 0");
+    rig
+}
+
+/// [`carriage`] in a design that `setup`'s commands begin, the slide's
+/// position `tx`.
+fn carriage_at(setup: &[Value], tx: &Value) -> Carriage {
     let mut doc = Document::new(MockKernel::default());
+    for cmd in setup {
+        command(&mut doc, cmd.clone());
+    }
     command(
         &mut doc,
         json!({"cmd": "add_parameter", "name": "carriage_width", "expression": "10 mm"}),
@@ -216,7 +230,7 @@ fn carriage() -> Carriage {
     let slide = uid(&command(
         &mut doc,
         json!({"cmd": "add_joint", "kind": "slider", "slide_axis": "x", "flip": true,
-               "a": bottom, "b": top, "position": {"tx": 0}}),
+               "a": bottom, "b": top, "position": {"tx": tx}}),
     ));
     doc.activate_component(chassis_component).unwrap();
     let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
@@ -231,7 +245,6 @@ fn carriage() -> Carriage {
         sketch,
     };
     assert_eq!(rig.doc.status(slide), Some(&FeatureStatus::Ok));
-    assert!(rig.carriage_x().abs() < 1e-9, "the carriage at 0");
     rig
 }
 
@@ -733,4 +746,215 @@ fn a_look_parameter_evaluates_nothing_where_a_sketch_sees_a_position() {
     let width = wide.iter().map(|p| p[0]).fold(f64::MIN, f64::max)
         - wide.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
     assert!((width - 20.0).abs() < 1e-6, "{wide:?}");
+}
+
+/// The carriage at `Offset`, worked out from `Slide` with `offset` after
+/// `setup`'s commands: 20 mm in the design, where Slide is 10 mm. The
+/// chassis's sketch sees it as the design is (projection 0) and in the
+/// Position Far, which sets Slide to 15 mm (projection 1). The parameters
+/// Spare, which follows Slide, and Free move nothing (mitcad#6732).
+fn followed(setup: &[Value], offset: &str) -> Carriage {
+    let parameter = |name: &str, expression: &str| {
+        json!({"cmd": "add_parameter", "name": name, "unit": "mm",
+               "expression": expression})
+    };
+    let mut commands = vec![parameter("Slide", "10 mm")];
+    commands.extend_from_slice(setup);
+    commands.push(parameter("Offset", offset));
+    commands.push(parameter("Spare", "Slide * 2"));
+    commands.push(parameter("Free", "8 mm"));
+    let mut rig = carriage_at(&commands, &json!("Offset"));
+    rig.run(json!({"cmd": "set_parameter", "name": "Slide", "expression": "15 mm"}));
+    let far = rig.run(json!({"cmd": "capture_assembly_position", "name": "Far",
+                             "parameters": ["Slide"]}));
+    assert_eq!(far["joints"], json!([]), "the slide follows Slide");
+    rig.run(json!({"cmd": "set_parameter", "name": "Slide", "expression": "10 mm"}));
+    rig.project(None);
+    rig.project(Some("Far"));
+    rig.assert_seen(30.0);
+    rig
+}
+
+/// `set_table` of the table Stops: where the slide goes for a Slide of 10,
+/// 15 and 99 mm.
+fn stops(reach: [f64; 3]) -> Value {
+    json!({"cmd": "set_table", "name": "Stops", "table": {
+        "columns": [{"name": "At", "unit": "mm"}, {"name": "Reach", "unit": "mm"}],
+        "rows": [[10, reach[0]], [15, reach[1]], [99, reach[2]]]}})
+}
+
+fn set_expression(name: &str, expression: &str) -> Value {
+    json!({"cmd": "set_parameter", "name": name, "expression": expression})
+}
+
+impl Carriage {
+    /// The design's carriage is at 20 mm, and the sketch sees it at `far`
+    /// in the Position.
+    #[track_caller]
+    fn assert_seen(&self, far: f64) {
+        assert!(
+            (self.carriage_x() - 20.0).abs() < 1e-9,
+            "the design's own carriage at {}",
+            self.carriage_x()
+        );
+        assert_eq!(self.doc.status(self.sketch), Some(&FeatureStatus::Ok));
+        let said = warnings(&self.doc, self.sketch);
+        assert!(!said.contains("position"), "{said}");
+        let design = self.points(0);
+        assert_near(&self.points(1), &shifted(&design, far - 20.0), "in Far");
+    }
+
+    /// An edit that keeps the design's values and moves the carriage in the
+    /// Position: one undo step, in which the sketch is made again; undo and
+    /// redo give the places of before and after.
+    #[track_caller]
+    fn edit_moves(&mut self, edit: Value, label: &str, before: f64, after: f64) {
+        self.assert_seen(before);
+        let depth = self.doc.undo_depth();
+        self.run(edit);
+        assert_eq!(self.doc.undo_depth(), depth + 1);
+        assert_eq!(self.doc.undo_label(), Some(label));
+        let evaluated = self.doc.stats().evaluated;
+        assert!(evaluated.contains(&self.sketch), "{evaluated:?}");
+        self.assert_seen(after);
+        assert_eq!(self.doc.undo().as_deref(), Some(label));
+        self.assert_seen(before);
+        self.run(json!({"cmd": "redo"}));
+        self.assert_seen(after);
+    }
+
+    /// An edit that changes nothing the Position uses: an undo step that
+    /// recomputes nothing.
+    #[track_caller]
+    fn edit_keeps(&mut self, edit: Value) {
+        let recomputes = self.doc.recompute_count();
+        let versions = self.doc.versions();
+        let depth = self.doc.undo_depth();
+        self.run(edit.clone());
+        assert_eq!(self.doc.undo_depth(), depth + 1, "{edit}");
+        assert_eq!(self.doc.recompute_count(), recomputes, "{edit}");
+        assert_eq!(self.doc.versions(), versions, "{edit}");
+    }
+}
+
+/// An expression and a limit edited so that the design's value stays and
+/// the Position's changes: the projection in the Position follows in the
+/// edit's undo step. Expressions whose values the Position's joints do not
+/// use recompute nothing (mitcad#6732).
+#[test]
+fn a_projection_in_a_position_follows_an_expression_that_keeps_the_design_s_value() {
+    let mut rig = followed(&[], "Slide * 2");
+    rig.edit_moves(
+        set_expression("Offset", "Slide + 10 mm"),
+        "Change Offset",
+        30.0,
+        25.0,
+    );
+    rig.edit_moves(
+        json!({"cmd": "set_parameter", "name": "Offset", "max": "22 mm"}),
+        "Change Limits of Offset",
+        25.0,
+        22.0,
+    );
+    // One that nothing follows, one whose own value changes in the
+    // Position where nothing reads it, and one with the same values in both.
+    rig.edit_keeps(set_expression("Free", "4 mm * 2"));
+    rig.edit_keeps(set_expression("Spare", "Slide + 10 mm"));
+    rig.edit_keeps(set_expression("Offset", "10 mm + Slide"));
+    rig.assert_seen(22.0);
+}
+
+/// A cell of a table that only the Position's value looks up, and one that
+/// neither does (mitcad#6732).
+#[test]
+fn a_projection_in_a_position_follows_a_cell_only_the_position_looks_up() {
+    let mut rig = followed(
+        &[stops([20.0, 30.0, 7.0])],
+        "XLOOKUP(Slide; Stops.At; Stops.Reach)",
+    );
+    rig.edit_moves(stops([20.0, 25.0, 7.0]), "Edit Table Stops", 30.0, 25.0);
+    rig.edit_keeps(stops([20.0, 25.0, 8.0]));
+    rig.edit_keeps(set_expression("Free", "4 mm * 2"));
+    rig.assert_seen(25.0);
+}
+
+/// A limit that the design's value keeps and the Position's does not: the
+/// sketch says at once that the Position cannot be used, and follows it
+/// again when the limit gives way (mitcad#6732).
+#[test]
+fn a_projection_says_when_a_limit_refuses_the_position_s_value() {
+    let mut rig = followed(&[], "Slide * 2");
+    let refused = "a parameter the saved position sets does not take its saved value";
+    rig.run(json!({"cmd": "set_parameter", "name": "Slide", "max": "12 mm", "strict": true}));
+    let said = warnings(&rig.doc, rig.sketch);
+    assert!(said.contains(refused), "{said}");
+    // The same problem still: nothing to make again.
+    rig.edit_keeps(set_expression("Free", "4 mm * 2"));
+    rig.doc.undo().unwrap();
+    rig.doc.undo().unwrap();
+    rig.assert_seen(30.0);
+    rig.run(json!({"cmd": "redo"}));
+    let said = warnings(&rig.doc, rig.sketch);
+    assert!(said.contains(refused), "{said}");
+    rig.run(json!({"cmd": "set_parameter", "name": "Slide", "max": "40 mm"}));
+    rig.assert_seen(30.0);
+}
+
+/// [`followed`] with Offset twice what a driven dimension measures: Slide,
+/// 10 mm in the design and 15 mm in the Position. And the dimension's
+/// parameter.
+fn followed_measure() -> (Carriage, String) {
+    let mut rig = followed(
+        &[
+            json!({"cmd": "sketch.create"}),
+            json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0],
+                   "width": 60, "height": "Slide"}),
+            json!({"cmd": "sketch.add_dimension", "sketch": "F1",
+                   "dimension": {"type": "length", "line": "c4"}, "driven": true}),
+        ],
+        "Slide * 2",
+    );
+    let parameters = query(&rig.doc, json!({"query": "parameters"}));
+    let measured = parameters
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["kind"] == "reference")
+        .unwrap_or_else(|| panic!("the driven dimension's parameter: {parameters}"));
+    assert_eq!(measured["owner"], "F1");
+    assert!((measured["value"].as_f64().unwrap() - 10.0).abs() < 1e-9);
+    let measured = measured["name"].as_str().unwrap().to_owned();
+    rig.run(set_expression("Offset", &format!("{measured} * 2")));
+    (rig, measured)
+}
+
+/// The slide follows a driven dimension: what it measures in the Position
+/// counts there, for an expression that moves the carriage and for one that
+/// does not (mitcad#6732).
+#[test]
+fn a_projection_in_a_position_follows_an_expression_of_a_driven_dimension() {
+    let (mut rig, measured) = followed_measure();
+    rig.edit_moves(
+        set_expression("Offset", &format!("{measured} + 10 mm")),
+        "Change Offset",
+        30.0,
+        25.0,
+    );
+    rig.edit_keeps(set_expression("Free", "4 mm * 2"));
+    rig.assert_seen(25.0);
+}
+
+/// In the design, the slide takes what the driven dimension measures in the
+/// edit that changes it, not in the next one (mitcad#6732); the Position's
+/// carriage stays.
+#[test]
+fn a_slide_follows_a_driven_dimension_in_the_edit_that_changes_it() {
+    let (mut rig, _) = followed_measure();
+    rig.run(set_expression("Slide", "12 mm"));
+    assert!((rig.carriage_x() - 24.0).abs() < 1e-9);
+    assert_near(&rig.points(1), &shifted(&rig.points(0), 6.0), "in Far");
+    rig.doc.undo().unwrap();
+    rig.assert_seen(30.0);
+    rig.run(json!({"cmd": "redo"}));
+    assert!((rig.carriage_x() - 24.0).abs() < 1e-9);
 }

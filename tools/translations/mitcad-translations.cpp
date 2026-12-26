@@ -8,7 +8,9 @@
 //       the ctest repo.translations: every language listed has its .ts file
 //       beside the list and every mitcad_*.ts there is listed; no obsolete
 //       or vanished entries; each finished translation keeps its source's
-//       placeholders (%1, %L2, %n) and its accelerator (&); and the count of
+//       placeholders (%1, %L2, %n) and its accelerator (&), splits no number
+//       of the source with a space ("0. 01") and has no ordinary space
+//       between a quotation mark and a placeholder; and the count of
 //       unfinished entries is the language's baseline in the list, which
 //       only goes down as the language is completed (a lower count asks for
 //       the lower baseline, a higher one fails)
@@ -350,6 +352,126 @@ bool hasAccelerator(const std::string& text) {
   return false;
 }
 
+// The number of the source that a translation splits with a space after its
+// decimal point, as the source writes it: "0.01" for "0. 01" (mitcad#6785).
+// Empty when there is none. A decimal comma counts as the point; numbers of a
+// list ("20, 2") are split only where the source has "20.2" and does not list
+// them so itself ("99, 99.9 or 99.99" has both).
+std::string splitNumber(const std::string& source, const std::string& text) {
+  const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+  // Whether `in` has the number between other digits' ends: "0.01" is not in
+  // "10.01" nor in "0.015".
+  const auto has = [&digit](const std::string& in, const std::string& number) {
+    for (std::size_t at = in.find(number); at != std::string::npos; at = in.find(number, at + 1)) {
+      const std::size_t end = at + number.size();
+      if ((at == 0 || !digit(in[at - 1])) && (end == in.size() || !digit(in[end]))) return true;
+    }
+    return false;
+  };
+  // The length of the space at `at`: ordinary, no-break or narrow no-break.
+  const auto spaceLength = [&text](std::size_t at) -> std::size_t {
+    for (const char* space : {" ", "\xc2\xa0", "\xe2\x80\xaf"}) {
+      const std::size_t length = std::strlen(space);
+      if (text.compare(at, length, space) == 0) return length;
+    }
+    return 0;
+  };
+  for (std::size_t i = 1; i < text.size(); ++i) {
+    if ((text[i] != '.' && text[i] != ',') || !digit(text[i - 1])) continue;
+    std::size_t after = i + 1;
+    while (after < text.size() && spaceLength(after) > 0) after += spaceLength(after);
+    if (after == i + 1 || after >= text.size() || !digit(text[after])) continue;
+    std::size_t begin = i;
+    while (begin > 0 && digit(text[begin - 1])) --begin;
+    std::size_t end = after;
+    while (end < text.size() && digit(text[end])) ++end;
+    const std::string whole = text.substr(begin, i - begin);
+    const std::string decimals = text.substr(after, end - after);
+    const std::string number = whole + "." + decimals;
+    if (has(source, number) && !has(source, whole + ". " + decimals) && !has(source, whole + ", " + decimals)) {
+      return number;
+    }
+  }
+  return std::string();
+}
+
+// Quotation marks and what closes each: a language opens with the mark
+// another closes with (German and Czech close with the English opening one).
+struct QuotationMark {
+  const char* open;
+  std::vector<std::string> close;
+};
+
+// Whether a text has an ordinary space between a quotation mark and a
+// placeholder inside its quotes, "“ %1 ”" (mitcad#6785). French writes
+// no-break spaces there.
+bool hasLooseQuotes(const std::string& text) {
+  static const std::vector<QuotationMark> marks = {
+      {"\"", {"\""}},
+      {"\xe2\x80\x9c", {"\xe2\x80\x9d", "\xe2\x80\x9c"}},             // “ closed by ” or “
+      {"\xe2\x80\x9e", {"\xe2\x80\x9c", "\xe2\x80\x9d"}},             // „ closed by “ or ”
+      {"\xe2\x80\x9d", {"\xe2\x80\x9d"}},                             // ” closed by ”
+      {"\xe2\x80\x98", {"\xe2\x80\x99"}},                             // ‘ closed by ’
+      {"\xe2\x80\x9a", {"\xe2\x80\x98", "\xe2\x80\x99"}},             // ‚ closed by ‘ or ’
+      {"\xc2\xab", {"\xc2\xbb"}},                                     // « closed by »
+      {"\xc2\xbb", {"\xc2\xab", "\xc2\xbb"}},                         // » closed by « or »
+      {"\xe3\x80\x8c", {"\xe3\x80\x8d"}},                             // 「 closed by 」
+      {"\xe3\x80\x8e", {"\xe3\x80\x8f"}},                             // 『 closed by 』
+  };
+  const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+  // %1 to %99, with or without L, and %n: one that starts at `at`, one that
+  // ends before `end`.
+  const auto starts = [&](std::size_t at) {
+    if (at >= text.size() || text[at] != '%') return false;
+    ++at;
+    if (at < text.size() && text[at] == 'L') ++at;
+    return at < text.size() && (text[at] == 'n' || (digit(text[at]) && text[at] != '0'));
+  };
+  const auto ends = [&](std::size_t end) {
+    for (std::size_t length = 2; length <= 4 && length <= end; ++length) {
+      const std::size_t at = end - length;
+      if (!starts(at)) continue;
+      std::size_t first = at + 1;
+      if (text[first] == 'L') ++first;
+      if (first < end && (text[first] == 'n' ? first + 1 == end
+                                             : std::all_of(text.begin() + static_cast<std::ptrdiff_t>(first),
+                                                           text.begin() + static_cast<std::ptrdiff_t>(end), digit))) {
+        return true;
+      }
+    }
+    return false;
+  };
+  std::vector<const QuotationMark*> open;
+  for (std::size_t i = 0; i < text.size();) {
+    std::size_t length = 0;
+    if (!open.empty()) {
+      for (const std::string& mark : open.back()->close) {
+        if (text.compare(i, mark.size(), mark) == 0) length = mark.size();
+      }
+    }
+    if (length > 0) {
+      std::size_t before = i;
+      while (before > 0 && text[before - 1] == ' ') --before;
+      if (before < i && ends(before)) return true;
+      open.pop_back();
+      i += length;
+      continue;
+    }
+    for (const QuotationMark& mark : marks) {
+      const std::size_t size = std::strlen(mark.open);
+      if (text.compare(i, size, mark.open) != 0) continue;
+      length = size;
+      std::size_t after = i + size;
+      while (after < text.size() && text[after] == ' ') ++after;
+      if (after > i + size && starts(after)) return true;
+      open.push_back(&mark);
+      break;
+    }
+    i += std::max<std::size_t>(1, length);
+  }
+  return false;
+}
+
 struct Counts {
   int unfinished = 0;
   int finished = 0;
@@ -392,6 +514,15 @@ Counts examine(const Catalogue& catalogue) {
                                     (hasAccelerator(message.source) ? "has no" : "has an") +
                                     " accelerator (&), the source " +
                                     (hasAccelerator(message.source) ? "has one" : "has none"));
+        }
+        const std::string split = splitNumber(message.source, text);
+        if (!split.empty()) {
+          counts.problems.push_back(where + ": \"" + text + "\" has a space inside the number " + split);
+        }
+        if (hasLooseQuotes(text) && !hasLooseQuotes(message.source)) {
+          counts.problems.push_back(where + ": \"" + text +
+                                    "\" has a space between a quotation mark and a placeholder (French: a no-break "
+                                    "space, &#xa0;)");
         }
       }
     }
@@ -666,6 +797,36 @@ std::string accented(char c) {
   return found != letters.end() ? std::string(found->second) : std::string(1, c);
 }
 
+// The length of a size that begins at `i`: a number, a space and a length's
+// unit ("25 mm", "1 in"), or 0. A size is an example to type or a value to
+// read, so a language keeps its unit (mitcad#6780), and the pseudo-language
+// does too. Not a number that is a part of a word ("D1 in the view"), nor a
+// word that only begins with a unit ("2 inputs").
+std::size_t sizeLength(const std::string& text, std::size_t i, std::size_t end) {
+  const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+  const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+  const auto numberChar = [&digit](char c) { return digit(c) || c == '.' || c == ','; };
+  if (!digit(text[i])) return 0;
+  if (i > 0 && (numberChar(text[i - 1]) || letter(text[i - 1]))) return 0;
+  std::size_t k = i;
+  while (k < end && numberChar(text[k])) ++k;
+  if (k < end && text[k] == ' ') {
+    ++k;
+  } else if (k + 1 < end && text.compare(k, 2, "\xc2\xa0") == 0) {
+    k += 2;
+  } else {
+    return 0;
+  }
+  for (const char* unit : {"mm", "cm", "m", "in", "ft"}) {
+    const std::size_t after = k + std::strlen(unit);
+    if (after <= end && text.compare(k, after - k, unit) == 0 &&
+        (after == end || !(letter(text[after]) || digit(text[after])))) {
+      return after - i;
+    }
+  }
+  return 0;
+}
+
 // The pseudo-language's text of a source.
 std::string pseudo(const std::string& source) {
   if (source.empty()) return source;
@@ -731,6 +892,11 @@ std::string pseudo(const std::string& source) {
       }
       out += '&';
       ++i;
+      continue;
+    }
+    if (const std::size_t size = sizeLength(source, i, end); size > 0) {
+      out += source.substr(i, size);
+      i += size;
       continue;
     }
     const std::size_t length = codePointLength(source, i);
@@ -1880,6 +2046,45 @@ int selfTest() {
                                           std::to_string(counts.problems.size()));
   expect(placeholders("%1 and %L2, %n, 100%") == std::set<std::string>{"%1", "%2", "%n"}, "placeholders");
   expect(hasAccelerator("&File") && !hasAccelerator("A && B") && !hasAccelerator("A & B"), "accelerators");
+  // Spaces inside a number and inside the quotes of a placeholder
+  // (mitcad#6785): the forms the catalogues had, and those they may have.
+  expect(splitNumber("reached evenly (0.01 to 100)", "(0. 01' den 100' e)") == "0.01" &&
+             splitNumber("less than 0.001 mm", "0. 001 mm' den az") == "0.001" &&
+             splitNumber("splines of 37.5 and 45 degrees", "37. 5 ve 45 derecelik") == "37.5" &&
+             splitNumber("less than 0.001 mm", "alle 0,\xc2\xa0""001 mm") == "0.001",
+         "a number split by a space");
+  expect(splitNumber("(0.01 to 100)", "(0.01 ile 100)").empty() && splitNumber("0.5 mm", "0,5 mm").empty() &&
+             splitNumber("such as 20, 2 in or d1 * 2", "20, 2 in veya d1 * 2").empty() &&
+             splitNumber("0.5 mm in 2 steps", "2 adet 0.5. 2 mm").empty() &&
+             splitNumber("10.01 mm", "0. 01 mm").empty() && splitNumber("version 1.", "1. 2").empty() &&
+             splitNumber("50, 99, 99.9 or 99.99 %", "50, 99, 99,9 o 99,99 %").empty(),
+         "no number split by a space");
+  expect(hasLooseQuotes("\xe2\x80\x9c %1 \xe2\x80\x9d nevar") && hasLooseQuotes("{\"sketch\": \" %3 \", \"curves\"}") &&
+             hasLooseQuotes("\xe2\x80\x9e%1 \xe2\x80\x9c") && hasLooseQuotes("\xc2\xab at%12 \xc2\xbb") &&
+             hasLooseQuotes("\" %L1\"") && hasLooseQuotes("\"%n \""),
+         "a space inside a placeholder's quotes");
+  expect(!hasLooseQuotes("\xe2\x80\x9c%1\xe2\x80\x9d is") && !hasLooseQuotes("\"%1\" %2 \"%3\"") &&
+             !hasLooseQuotes("\xc2\xab\xc2\xa0%1\xc2\xa0\xc2\xbb %2") &&
+             !hasLooseQuotes("\xe2\x80\x9e%1\xe2\x80\x9c %2 \xe2\x80\x9e%3\xe2\x80\x9c") &&
+             !hasLooseQuotes("\xe2\x80\x9d%1\xe2\x80\x9d %2 \xe2\x80\x9d%3\xe2\x80\x9d") &&
+             !hasLooseQuotes("%1 \"0.00\" ya da %2"),
+         "no space inside a placeholder's quotes");
+  {
+    Catalogue spaced;
+    expect(parse("<TS version=\"2.1\" language=\"tr\">\n<context>\n    <name>ModelMessage</name>\n"
+                 "    <message>\n        <source>less than 0.001 mm</source>\n        <translation>0. 001 mm&apos; den "
+                 "az</translation>\n    </message>\n"
+                 "    <message>\n        <source>&quot;%1&quot; is no unit</source>\n        <translation>&quot; %1 "
+                 "&quot; birim de\xc4\x9fildir</translation>\n    </message>\n"
+                 "    <message>\n        <source>&quot;%1&quot; of 0.5 mm</source>\n        <translation>0.5 mm "
+                 "&quot;%1&quot;</translation>\n    </message>\n</context>\n</TS>\n",
+                 spaced, error),
+           "the catalogue with spaces parses: " + error);
+    const std::vector<std::string> found = examine(spaced).problems;
+    expect(found.size() == 2 && found[0].find("inside the number 0.001") != std::string::npos &&
+               found[1].find("between a quotation mark and a placeholder") != std::string::npos,
+           "two problems (a split number, spaced quotes), not " + std::to_string(found.size()));
+  }
   // The English catalogue's plural forms (mitcad#1756): the planted one's
   // non-plural messages are problems, its forms have no bracketed plural.
   expect(hasBracketedPlural("%n body(ies)") && hasBracketedPlural("Face(s)") && !hasBracketedPlural("f (s) x") &&
@@ -1920,6 +2125,17 @@ int selfTest() {
   expect(hasAccelerator(pseudo("E&xit")) && !hasAccelerator(pseudo("A && B")), "pseudo accelerators kept");
   expect(pseudo(" min") == " [m\xc3\xad\xc3\xb1 \xc2\xb7\xc2\xb7]", "pseudo leading space kept: " + pseudo(" min"));
   expect(pseudo("<b>Bold</b>").find("<b>") != std::string::npos, "pseudo markup kept");
+  // A size keeps its unit as it is typed (mitcad#6811), the words beside it
+  // are marked, also an "in" after a placeholder or a name.
+  const std::string sizes = pseudo("%1 needs a length, such as 25 mm or 1 in.");
+  expect(sizes.find(" 25 mm \xc3\xb3r 1 in ") != std::string::npos, "pseudo sizes kept: " + sizes);
+  const std::string joined = pseudo("0.5\xc2\xa0in or 2,5 cm");
+  expect(joined.rfind("[0.5\xc2\xa0in \xc3\xb3r 2,5 cm ", 0) == 0, "pseudo joined sizes kept: " + joined);
+  for (const char* const words : {"%1 in %2", "D1 in it", "2 inputs", "2 cmd"}) {
+    const std::string marked = pseudo(words);
+    expect(marked.find(" in") == std::string::npos && marked.find(" cm") == std::string::npos,
+           "pseudo words marked: " + marked);
+  }
   Catalogue pseudoParsed;
   expect(parse(pseudoCatalogue(catalogue), pseudoParsed, error), "the pseudo-language parses");
   const Counts pseudoCounts = examine(pseudoParsed);

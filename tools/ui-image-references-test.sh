@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowImageReferences.cpp app/OcctViewer.cpp app/view app/browser app/framework tools/cli app/platform/unix app/platform/PlatformHeif.hpp tools/heif-test-photo.sh
-# check-all sources: core/model/src/document core/model/src/file core/model-api/src core/model-base/src
+# check-all sources: core/model/src/document core/model/src/file core/model-leaves/src/file core/model-api/src core/model-base/src
 # Image references (mitcad#782) through the real UI, in the Docked layout,
 # on a 60 x 60 x 3 plate and a 200 x 100 pixel grey BMP file that states
 # 4000 pixels per metre (0.25 mm each):

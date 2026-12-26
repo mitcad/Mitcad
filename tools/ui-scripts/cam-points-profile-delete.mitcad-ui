@@ -16,7 +16,12 @@
 #   5. Spare and Alpha in one selection, the Delete key: both out, one
 #      undo step; Undo brings both back;
 #   6. Pin with both operations that follow it, the Delete key: all three
-#      out, one undo step; Undo brings them back.
+#      out, one undo step; Undo brings them back;
+#   7. Turn Finishing 1 copied and pasted into Setup 2, whose profile Other
+#      has Pin's number (mitcad#6638): the copy follows none and the
+#      message names it; Undo;
+#   8. Turn Finishing 1 dragged into Setup 2: the same; Undo brings it back
+#      following Pin.
 wait-idle
 command view.fit
 wait-idle
@@ -139,4 +144,42 @@ wait-log '^Browser CAM: Setup 1 \[Alpha manual, Turn Facing 1 [^,]*, Turn Roughi
 wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare, Stub hidden\]$'
 wait-idle
 expect-undo-depth ${start} 0
+
+# 7. Turn Finishing 1 pasted into a setup whose profile Other has Pin's
+# number: it does not follow Other, the message names it.
+mark
+model-command '{"cmd":"cam_setup_add","setup":{"machine":"lathe","stock":{"kind":"around_bodies","side":2,"top":1,"bottom":5},"lathe":{"program_number":2002,"profiles":[{"id":1,"name":"Other","points":[{"x":30,"z":0},{"x":30,"z":-6},{"x":40,"z":-6},{"x":40,"z":-10}]}]}}}'
+wait-log '^Browser CAM points profiles: .*Setup 2 \[Other\]'
+wait-idle
+capture-undo-depth second
+mark
+click-logged '^Browser Root/CAM/Setup 1/Turn Finishing 1 at '
+context-menu-logged '^Browser Root/CAM/Setup 1/Turn Finishing 1 at ' 'Copy'
+wait-log '^CAM operations copied: 1$'
+mark
+context-menu-logged '^Browser Root/CAM/Setup 2 at ' 'Paste Operations'
+wait-log '^CAM operations pasted: 1 into setup [0-9]+; Pick the geometry of: Turn Finishing 1 [(]2[)][.]$'
+wait-log '^Status warning: Pick the geometry of: Turn Finishing 1 [(]2[)][.]$'
+wait-idle
+expect-undo-depth ${second} 1
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.name' '^Turn Finishing 1 [(]2[)]$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.turning.profile' '^null$'
+command edit.undo
+wait-idle
+expect-undo-depth ${second} 0
+
+# 8. Dragged into it: the same.
+mark
+drag-logged '^Browser Root/CAM/Setup 1/Turn Finishing 1 at ' '^Browser Root/CAM/Setup 2 at '
+wait-log '^Browser CAM drop: Turn Finishing 1 onto Setup 2$'
+wait-log '^CAM operation Turn Finishing 1 moved to 1 of Setup 2$'
+wait-log '^Status warning: Pick the geometry of: Turn Finishing 1[.]$'
+wait-idle
+expect-undo-depth ${second} 1
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.name' '^Turn Finishing 1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.turning.profile' '^null$'
+command edit.undo
+wait-idle
+expect-undo-depth ${second} 0
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.2.turning.profile' '^1$'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|Cannot delete'

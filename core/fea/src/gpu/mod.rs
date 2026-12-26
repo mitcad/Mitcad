@@ -51,7 +51,6 @@ use crate::amg::{Amg, COARSEST_SWEEPS, Coarsest, Rect};
 use crate::compute::{ComputeBackend, InnerSolve, InnerSolver, Precision};
 use crate::control::Control;
 use crate::error::{FeaError, GpuFailure};
-use crate::sparse::CsrMatrix;
 use crate::voxel::VoxelSystem;
 
 /// Invocations per workgroup (every kernel's).
@@ -354,13 +353,13 @@ impl<'g> Uploads<'g> {
         &mut self,
         rows: usize,
         start: &[usize],
-        index: &[usize],
+        index: &[u32],
         value: &[f64],
     ) -> Result<Matrix, FeaError> {
         Ok(Matrix {
             rows,
             start: self.indices("fea_rows", start.iter().copied())?,
-            cols: self.indices("fea_columns", index.iter().copied())?,
+            cols: self.indices("fea_columns", index.iter().map(|&col| col as usize))?,
             vals: self.floats("fea_values", value.iter().copied())?,
         })
     }
@@ -577,15 +576,10 @@ impl ComputeBackend for GpuBackend {
         Precision::Single
     }
 
-    fn sparse(
-        &self,
-        a: &Arc<CsrMatrix>,
-        amg: &Arc<Amg>,
-        control: &Control,
-    ) -> Result<Box<dyn InnerSolver>, FeaError> {
+    fn sparse(&self, amg: &Arc<Amg>, control: &Control) -> Result<Box<dyn InnerSolver>, FeaError> {
         control.check()?;
         let gpu = Arc::clone(&self.gpu);
-        let (cg, bytes) = gpu.copying(|| sparse_cg(&gpu, a.n, amg))?;
+        let (cg, bytes) = gpu.copying(|| sparse_cg(&gpu, amg))?;
         Ok(Box::new(GpuInner {
             gpu,
             cg: Mutex::new(cg),
@@ -686,7 +680,8 @@ fn inverse_of(diagonal: &[f64]) -> impl Iterator<Item = f64> + '_ {
 
 /// Conjugate gradients of the sparse system with the V-cycle of its
 /// hierarchy, and the bytes they hold.
-fn sparse_cg(gpu: &Gpu, n: usize, amg: &Amg) -> Result<(Cg, u64), FeaError> {
+fn sparse_cg(gpu: &Gpu, amg: &Amg) -> Result<(Cg, u64), FeaError> {
+    let n = amg.matrix().rows;
     let mut up = Uploads::new(gpu);
     let mut levels = Vec::with_capacity(amg.levels().len());
     for level in amg.levels() {

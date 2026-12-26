@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: tools/ui-drawings-test.sh app/drawings app/browser app/files app/MainWindow.cpp
-# check-all sources: core/model/src/drawing core/model-drawing/src core/model-api/src/drawings.rs core/model-api/src/drawing.rs
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src core/model-api/src/drawings.rs core/model-api/src/drawing.rs
 # check-all sources: core/model/src/document/drawings.rs tools/cli core/model-api/src/drawing_annotations.rs
 # check-all sources: core/model-api/src/annotations.rs core/model/src/document/library_parts.rs
 # check-all sources: core/model-api/src/drawing_tables.rs core/model-api/src/drawing_templates.rs

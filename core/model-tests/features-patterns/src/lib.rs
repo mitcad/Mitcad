@@ -92,3 +92,22 @@ mod stepped_placement_5891_tests;
 // Stepped copies of slots on undulating curves, fanned between rounded
 // squares and shortening toward opposite corners (mitcad#5982).
 mod stepped_examples_5982_tests;
+// Stepped copies of features with a chamfer among them: left out where they
+// say so, and never called suppressed (mitcad#6473).
+mod stepped_dressups_6473_tests;
+// A fillet's edges rounded only where the body has them, at a pattern's
+// copies (`optional_edges`, mitcad#3375).
+mod optional_edges_3375_tests;
+// A table pattern's rows follow a changed cell of another table that their
+// parameters look values up in (mitcad#6721).
+mod table_lookup_rows_6721_tests;
+// Stepped copies and table rows follow the tables and expressions their
+// values are worked out from where the design's own values stay
+// (mitcad#6729).
+mod copy_formulas_6729_tests;
+// A table pattern's rows follow a changed cell of another table that a
+// feature's suppression condition reads (mitcad#6715).
+mod table_condition_6715_tests;
+// Hole callouts on a pattern's copies write the copies' own sizes
+// (mitcad#6723).
+mod copied_hole_callouts_6723_tests;

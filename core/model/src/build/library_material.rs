@@ -119,6 +119,7 @@ pub fn library_material(
         filament: Default::default(),
         slicer: Default::default(),
         variants: Vec::new(),
+        user_presets: Default::default(),
         appearances: Vec::new(),
         based_on: None,
         class,

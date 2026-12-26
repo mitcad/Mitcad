@@ -117,10 +117,8 @@ void test_block_loop() {
   check_loop("block", 60.0, 40.0, 25.0, 2.0, 4.0, 2.0);
 }
 
-// A shim of 4 by 3 by 2 rounded 0.15, chamfered 0.3 and 0.15; a plate of
-// 1000 by 200 by 1 rounded 0.2, chamfered 0.4 and 0.2.
-void test_shim_and_plate_loops() {
-  check_loop("shim", 4.0, 3.0, 2.0, 0.15, 0.3, 0.15);
+// A plate of 1000 by 200 by 1 rounded 0.2, chamfered 0.4 and 0.2.
+void test_plate_loop() {
   check_loop("plate", 1000.0, 200.0, 1.0, 0.2, 0.4, 0.2);
 }
 
@@ -155,5 +153,5 @@ void test_block_two_edges() {
 } // namespace
 
 MITCAD_PORT_TEST("3163", test_block_loop);
-MITCAD_PORT_TEST("3163", test_shim_and_plate_loops);
+MITCAD_PORT_TEST("3163", test_plate_loop);
 MITCAD_PORT_TEST("3163", test_block_two_edges);

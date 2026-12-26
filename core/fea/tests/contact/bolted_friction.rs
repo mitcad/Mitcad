@@ -19,8 +19,8 @@ use std::time::Duration;
 use mitcad_fea::bolts::{Bolt, BoltKind, Preload};
 use mitcad_fea::contact_analysis::{ContactSolution, PRELOAD_CASE};
 use mitcad_fea::{
-    ContactKind, ContactSettings, Control, FeaError, Load, LoadCase, LoadKind, SolverSettings,
-    StaticProblem, SupportKind, solve_contact_static,
+    ContactKind, ContactSettings, Control, FeaError, Load, LoadCase, LoadKind, SolverChoice,
+    SolverSettings, StaticProblem, SupportKind, solve_contact_static,
 };
 
 use crate::blocks::{block, join};
@@ -38,9 +38,23 @@ const LIMIT: Duration = Duration::from_secs(120);
 /// it, their meshes not matching (5 mm cells on the plate, 2.5 mm across
 /// the block, its sides at 15 and 25).
 fn study() -> (StaticProblem, Vec<Bolt>) {
+    meshed(
+        [8, 8, 2],
+        [4, 4, 8],
+        ContactKind::Friction { coefficient: 0.2 },
+    )
+}
+
+/// The same with the plate and the block of these cells and a contact of
+/// this kind.
+fn meshed(
+    plate: [usize; 3],
+    standing: [usize; 3],
+    kind: ContactKind,
+) -> (StaticProblem, Vec<Bolt>) {
     let mesh = join(vec![
-        block([0.0, 0.0, 0.0], [40.0, 40.0, 10.0], [8, 8, 2]),
-        block([15.0, 15.0, 10.0], [10.0, 10.0, 40.0], [4, 4, 8]),
+        block([0.0, 0.0, 0.0], [40.0, 40.0, 10.0], plate),
+        block([15.0, 15.0, 10.0], [10.0, 10.0, 40.0], standing),
     ]);
     let mut setup = problem(
         mesh,
@@ -48,13 +62,7 @@ fn study() -> (StaticProblem, Vec<Bolt>) {
         vec![material("Shop steel", STEEL_E, 0.3)],
     );
     setup.supports = vec![support("Fixed1", &[0], SupportKind::Fixed)];
-    setup.contacts = vec![contact(
-        "Contact1",
-        ContactKind::Friction { coefficient: 0.2 },
-        &[10],
-        &[5],
-        0.01,
-    )];
+    setup.contacts = vec![contact("Contact1", kind, &[10], &[5], 0.01)];
     setup.loads = vec![Load {
         name: "Pressure1".to_string(),
         kind: LoadKind::Pressure {
@@ -157,5 +165,68 @@ fn plate_and_block_with_friction_and_a_bolt_connector_solve_in_time() {
     // Path dependent: in the automatic four load steps.
     for case in &solved.contact.cases {
         assert_eq!(case.steps, 4, "{}", case.load_case);
+    }
+    // A work cap (mitcad#6543): the bodies are factorised once, not for
+    // each change of the contact, which made at least two in each of the
+    // eight load steps.
+    assert!(
+        solved.factorisations.len() < 8,
+        "{:#?}",
+        solved.factorisations
+    );
+}
+
+/// The one factorisation's results are those of each iteration's own matrix
+/// (mitcad#6543), which the iterative solver takes: a small mesh of the
+/// same plate, block and connector, the contact sticking (its system is
+/// symmetric, as the iterative solver needs).
+#[test]
+fn one_factorisation_gives_the_results_of_each_iterations_matrix() {
+    let (setup, bolts) = meshed([4, 4, 1], [2, 2, 2], ContactKind::Separating);
+    let solve = |choice: SolverChoice| {
+        solve_contact_static(
+            &setup,
+            &bolts,
+            None,
+            &ContactSettings::default(),
+            &SolverSettings {
+                choice,
+                ..SolverSettings::default()
+            },
+            &Control::none(),
+        )
+        .expect("solves")
+    };
+    let once = solve(SolverChoice::Direct);
+    let each = solve(SolverChoice::Iterative);
+    // The faces lie on each other, their gaps rounding: every point starts
+    // closed, so that no iteration leaves the block to hinge on a few of
+    // them, which the one factorisation cannot solve.
+    assert_eq!(once.factorisations.len(), 1, "{:#?}", once.factorisations);
+    assert!(
+        each.factorisations.len() >= 16,
+        "{:#?}",
+        each.factorisations
+    );
+    for (a, b) in once.solution.cases.iter().zip(&each.solution.cases) {
+        let largest = b
+            .displacement
+            .iter()
+            .flatten()
+            .fold(0.0f64, |most, u| most.max(u.abs()));
+        assert!(largest > 0.0);
+        for (u, w) in a
+            .displacement
+            .iter()
+            .flatten()
+            .zip(b.displacement.iter().flatten())
+        {
+            assert!((u - w).abs() < 1e-5 * largest, "{u} and {w}");
+        }
+    }
+    for name in [PRELOAD_CASE, "Load case 1"] {
+        let (a, b) = (case_values(&once, name), case_values(&each, name));
+        assert!(relative(a.0, b.0) < 1e-5, "bolt {} and {}", a.0, b.0);
+        assert!(relative(a.1, b.1) < 1e-5, "contact {} and {}", a.1, b.1);
     }
 }

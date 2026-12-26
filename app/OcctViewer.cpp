@@ -62,6 +62,7 @@
 #include "view/PickFacing.hpp"
 #include "view/PickGrid.hpp"
 #include "view/PickSpread.hpp"
+#include "view/SelectionMemory.hpp"
 #include "view/SectionHatch.hpp"
 #include "view/ViewCube.hpp"
 #include "view/ViewCubeLabel.hpp"
@@ -85,17 +86,20 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
+#include <system_error>
 #include <tuple>
 #include <typeinfo>
 #include <unordered_map>
@@ -165,6 +169,7 @@
 #include <BRepTools.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <Bnd_Box.hxx>
 #include <ElCLib.hxx>
 #include <Extrema_ExtPC.hxx>
@@ -269,6 +274,9 @@ Quantity_Color viewRole(ColorRole role, bool darkBackground = false) {
 const Quantity_Color kBodyColor = viewRole(ColorRole::Body);
 const Quantity_Color kEdgeColor = viewRole(ColorRole::Edge);
 const Quantity_Color kSketchColor = viewRole(ColorRole::SketchFree);
+// What a sketch command's applied preview made (mitcad#6690), as the
+// drawing tools' previews.
+const Quantity_Color kPreviewedSketchColor = viewRole(ColorRole::SketchPreview);
 // Fully constrained geometry and centre lines, light and dark (mitcad#253).
 const Quantity_Color kConstrainedColor = viewRole(ColorRole::SketchFixed, false);
 const Quantity_Color kCenterlineColor = viewRole(ColorRole::SketchCenterline, false);
@@ -1500,6 +1508,18 @@ void behindSection(const occ::handle<AIS_Shape>& body, bool sectioned) {
                                                        kSectionedBodyOffsetUnits);
 }
 
+// A component being placed (mitcad#6717, setPlacedPreview): its faces drawn
+// a little behind a body's at the same place, so that a component placed
+// already is seen where the two lie in one place (each dropped in at the
+// origin). OCCT draws a body's faces with the factor and the units 1.
+void behindBodies(const occ::handle<AIS_Shape>& body) {
+  const occ::handle<Prs3d_Drawer>& drawer = body->Attributes();
+  if (!drawer->HasOwnShadingAspect()) {
+    drawer->SetupOwnShadingAspect();
+  }
+  drawer->ShadingAspect()->Aspect()->SetPolygonOffsets(Aspect_POM_Fill, 2.0f, 2.0f);
+}
+
 // Whether a shape is closed solids only: every face in a solid's shell and
 // every shell closed (its flag, or its edges each shared by two of its
 // faces). The inside of such a shape is never seen but through its front
@@ -1563,7 +1583,8 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
                                       const std::shared_ptr<const ViewEdges>& edges,
                                       const std::shared_ptr<const MeshShading>& meshShading,
                                       const std::array<double, 2>& grainOffset,
-                                      const render::GrainDirection& grainAlong, const PlainEdges& plain) {
+                                      const render::GrainDirection& grainAlong, const PlainEdges& plain,
+                                      bool placing = false) {
   const TopoDS_Shape& shape = named.occt();
   // A cone's tip and every other apex shaded as the surface is up to it
   // (mitcad#5624): each apex node of the view's meshes, one per triangle
@@ -1585,6 +1606,9 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
     occ::handle<AIS_Shape> body = object();
     body->SetColor(kPreviewColor);
     behindSection(body, sectioned);
+    if (placing) {
+      behindBodies(body);
+    }
     body->SetTransparency(0.5);
     return body;
   }
@@ -1602,6 +1626,9 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
     body->SetColor(color.isValid() ? occtColor(color) : kBodyColor);
     setBodyHighlight(body);
     behindSection(body, sectioned);
+    if (placing) {
+      behindBodies(body);
+    }
     body->SetTransparency(kGhostTransparency);
     return body;
   }
@@ -1628,6 +1655,9 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
   // Before the faces' own colours: their aspects copy the body's.
   setBodyHighlight(body);
   behindSection(body, sectioned);
+  if (placing) {
+    behindBodies(body);
+  }
   if (faceColors) {
     for (const BodyDisplay::FaceLook& look : faceLooks) {
       for (const int face : look.faces) {
@@ -2127,6 +2157,14 @@ public:
 
   // The edges of a shown curve's shape (placed as it is drawn).
   void add(const TopoDS_Shape& curve) {
+    if (curve.ShapeType() == TopAbs_EDGE) { // nearly every curve
+      if (!BRep_Tool::Degenerated(TopoDS::Edge(curve))) {
+        Curve added;
+        added.edge = TopoDS::Edge(curve);
+        m_curves.push_back(std::move(added));
+      }
+      return;
+    }
     for (TopExp_Explorer edges(curve, TopAbs_EDGE); edges.More(); edges.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
       if (!BRep_Tool::Degenerated(edge)) {
@@ -2360,21 +2398,30 @@ public:
     return edges;
   }
 
-  // The copies its outline leaves to the curves, by their TShapes; whether
-  // that changed (its presentation is then to be computed again).
-  bool setCovered(std::unordered_set<const TopoDS_TShape*> covered) {
+  // Which of the copies its outline leaves to the curves (1; else 0), in
+  // outline()'s order (mitcad#6489: a set of them before, a node for each
+  // of a dense drawing's 42 771 edges); whether that changed (its
+  // presentation is then to be computed again).
+  bool setCovered(std::vector<unsigned char> covered) {
+    const auto left =
+        static_cast<std::size_t>(std::count(covered.begin(), covered.end(), static_cast<unsigned char>(1)));
+    if (left == 0) {
+      covered.clear();
+    }
     if (covered == m_covered) {
       return false;
     }
     m_covered = std::move(covered);
+    m_coveredEdges = left;
     m_outline.Nullify();
     if (m_edges && !m_covered.empty()) {
       TopoDS_Compound outline;
       BRep_Builder builder;
       builder.MakeCompound(outline);
       bool any = false;
-      for (TopExp_Explorer edge(m_edges->drawn(), TopAbs_EDGE); edge.More(); edge.Next()) {
-        if (m_covered.count(edge.Current().TShape().get()) == 0) {
+      std::size_t at = 0;
+      for (TopExp_Explorer edge(m_edges->drawn(), TopAbs_EDGE); edge.More(); edge.Next(), ++at) {
+        if (at >= m_covered.size() || m_covered[at] == 0) {
           builder.Add(outline, edge.Current());
           any = true;
         }
@@ -2388,7 +2435,7 @@ public:
 
   // Its outline's edges, and how many of them the curves draw.
   std::size_t outlineEdges() const { return m_outlineEdges; }
-  std::size_t coveredEdges() const { return m_covered.size(); }
+  std::size_t coveredEdges() const { return m_coveredEdges; }
 
 protected:
   void Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
@@ -2411,7 +2458,8 @@ protected:
   }
 
 private:
-  std::unordered_set<const TopoDS_TShape*> m_covered;
+  std::vector<unsigned char> m_covered; // empty: none
+  std::size_t m_coveredEdges = 0;
   TopoDS_Shape m_outline; // null when the curves draw all of it
   std::size_t m_outlineEdges = 0;
 };
@@ -2625,9 +2673,11 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_viewer->InsertLayerBefore(m_gridLayer, underlay, Graphic3d_ZLayerId_Default);
   // The hidden-edge styles: edges behind faces are drawn dashed without a
   // depth test, then the edges in sight over them against the faces' depth.
-  // Depth writes stay on (OpenGL writes no depth without the test anyway):
-  // layers that share the depth buffer and its writes are one group for
-  // picking, so highlights in the top layer do not win over closer items.
+  // Depth writes stay on: layers that share the depth buffer and its writes
+  // are one group for picking, so highlights in the top layer do not win
+  // over closer items. Without the test OCCT lets every depth pass and
+  // writes it, so the dashes turn their writes off themselves
+  // (view/HiddenEdgeLines.cpp, mitcad#6673).
   Graphic3d_ZLayerSettings hidden;
   hidden.SetName("hidden edges");
   hidden.SetEnableDepthTest(false);
@@ -2780,9 +2830,11 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   // layer, so that the face, edge or vertex hover and the selection lie
   // over them. Immediate, as the top layer is (OCCT draws the immediate
   // layers after all the others, over the frame kept). Depth writes stay on,
-  // as the hidden edges' layer's (without the test OpenGL writes none):
-  // before the top layer, a layer that writes no depth would split the
-  // bodies' picking group from the top layer's. Nothing in them is picked.
+  // as the hidden edges' layer's: before the top layer, a layer that writes
+  // no depth would split the bodies' picking group from the top layer's.
+  // Without the test OCCT lets every depth pass and writes it, so the first
+  // lines turn their writes off themselves (view/HiddenEdgeLines.cpp,
+  // mitcad#6972). Nothing in them is picked.
   Graphic3d_ZLayerSettings revealHidden;
   revealHidden.SetName("hover reveal, edges behind faces");
   revealHidden.SetImmediate(true);
@@ -2843,6 +2895,13 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   cubeSettings.SetName("orientation cube");
   cubeSettings.SetLights(m_cubeLights);
   m_viewer->InsertLayerBefore(m_cubeLayer, cubeSettings, m_camWorkZeroLayer);
+  // A simulation's supports and loads over its results (mitcad#6728): right
+  // after the topmost layer, which has the results' surface, with a depth of
+  // its own, so that the colors never hide them. Nothing in it is picked.
+  Graphic3d_ZLayerSettings simulationGlyphs = m_viewer->ZLayerSettings(Graphic3d_ZLayerId_Topmost);
+  simulationGlyphs.SetName("simulation glyphs over the results");
+  simulationGlyphs.SetClearDepth(true);
+  m_viewer->InsertLayerAfter(m_simulationGlyphLayer, simulationGlyphs, Graphic3d_ZLayerId_Topmost);
   // The selection's face fills (mitcad#5809, drawHighlight): see-through
   // fills of selected faces, features' faces and bodies, and a selected
   // body's face shadows (drawHighlightShadows), blended with the bodies'
@@ -3197,6 +3256,12 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_highlightTimer->setSingleShot(true);
   connect(m_highlightTimer, &QTimer::timeout, this, &OcctViewer::drawHighlightSlice);
   TestSync::watch(m_highlightTimer);
+  // The memory of highlights that are gone (setHighlights, mitcad#6488); UI
+  // tests wait for it, as they read the process's memory after a selection.
+  m_selectionMemoryTimer = new QTimer(this);
+  m_selectionMemoryTimer->setSingleShot(true);
+  connect(m_selectionMemoryTimer, &QTimer::timeout, this, &OcctViewer::returnSelectionMemory);
+  TestSync::watch(m_selectionMemoryTimer);
   // The picks' search trees ahead of them (startPickTrees, mitcad#5877). UI
   // tests do not wait for it: a click or a search finds what is built so
   // far, as a user's does.
@@ -3822,6 +3887,7 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
   if (m_playbackPoses > 0) {
     update = BodiesUpdate::PlaybackPose; // a panel set aside while its Animate plays (mitcad#3568)
   }
+  endBodyLook(); // the bodies come: no sample beside them (mitcad#6088)
   closePickList(QStringLiteral("bodies changed")); // its items may be gone (mitcad#1703)
   ScopedTiming timing("display");
   int shown = 0;
@@ -3842,6 +3908,8 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
                        [](const auto& entry) { return entry.second.style != BodyDisplay::Style::New; });
   };
   const bool wasEmpty = m_bodies.empty();
+  // Bodies kept as they are drawn, where they are.
+  int unchanged = 0;
   // Bodies shown again from the objects they had when set aside
   // (mitcad#5397).
   int restored = 0;
@@ -3885,8 +3953,18 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
     const BodyDisplay::Style style = ghosted ? BodyDisplay::Style::Ghost : body.style;
     // Outside the active component: drawn as a ghost that stays pickable.
     const bool inactive = isInactive(QString::fromStdString(body.occurrence));
+    // The object that draws it is in the look it was drawn in (mitcad#6848).
+    const auto inItsLook = [&](const BodyEntry& drawn) {
+      const QString fault = drawnLookFault(drawn);
+      if (!fault.isEmpty()) {
+        qWarning().noquote() << QStringLiteral("View body %1 in another look than its own, drawn anew: %2")
+                                    .arg(QString::fromStdString(key), fault);
+      }
+      return fault.isEmpty();
+    };
     // Drawn from the same shape in the same look: its objects can show it,
-    // placed where it is now.
+    // placed where it is now. By what the body asked for when it was drawn
+    // and by the object itself: one in another look by now is not kept.
     const auto drawnAlike = [&](const BodyEntry& drawn) {
       return drawn.style == style && drawn.inactive == inactive && drawn.transparent == body.transparent &&
              !drawn.object.IsNull() && drawn.object->Shape().IsEqual(shape) && drawn.component == body.component &&
@@ -3894,10 +3972,11 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
              viewTextureKey(drawn.appearance) == viewTextureKey(body.appearance) &&
              drawn.sectioned == body.sectioned && drawn.tone == body.tone && drawn.fade == body.fade &&
              sameFaceColors(drawn.faceLooks, body.faceLooks) && drawn.grain == body.grain &&
-             drawn.sketchBackdrop == body.sketchBackdrop;
+             drawn.sketchBackdrop == body.sketchBackdrop && inItsLook(drawn);
     };
     auto existing = m_bodies.find(key);
-    if (existing != m_bodies.end() && drawnAlike(existing->second) &&
+    const bool keeps = existing != m_bodies.end() && drawnAlike(existing->second);
+    if (keeps &&
         sameTransformation(existing->second.placement.Transformation(), body.placement.Transformation())) {
       BodyEntry entry = existing->second;
       entry.shape = body.shape; // the same geometry may come with new names
@@ -3913,9 +3992,10 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
       }
       m_bodies.erase(existing);
       kept.emplace(key, entry);
+      ++unchanged;
       continue;
     }
-    if (existing != m_bodies.end() && drawnAlike(existing->second)) {
+    if (keeps) {
       // Only placed elsewhere (a component moved, a Move's drag, mitcad#838):
       // its objects move, nothing is drawn anew from its faces.
       BodyEntry entry = existing->second;
@@ -3943,7 +4023,7 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
     // The same shape set aside in the same look (mitcad#5397): shown again
     // from its objects, placed where it is now.
     const auto parked = std::find_if(m_parkedBodies.begin(), m_parkedBodies.end(), [&](const ParkedBody& candidate) {
-      return candidate.key == key && drawnAlike(candidate.entry) && candidate.look == parkedLook(candidate.entry) &&
+      return candidate.key == key && candidate.look == parkedLook(candidate.entry) && drawnAlike(candidate.entry) &&
              instanceLook(candidate.entry).empty();
     });
     if (parked != m_parkedBodies.end()) {
@@ -4035,6 +4115,16 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate 
   logInactiveGhosts();
   logTransparent();
   logFaded();
+  if (bodyLooksLogged()) {
+    // For the UI tests (mitcad#6848): how many bodies the objects they had
+    // still show.
+    qDebug().noquote() << QStringLiteral("View bodies drawn: %1 kept, %2 placed elsewhere, %3 shown again, %4 anew")
+                              .arg(unchanged)
+                              .arg(placed)
+                              .arg(restored)
+                              .arg(shown);
+  }
+  logBodyLooks();
   sceneChanged();
   if (changed) {
     if (update == BodiesUpdate::Design) {
@@ -4099,6 +4189,38 @@ void OcctViewer::logTransparent() {
 bool OcctViewer::drawnSeeThrough(const BodyEntry& entry) const {
   return entry.transparent && entry.style == BodyDisplay::Style::Normal && !entry.inactive &&
          shadedFaces(m_visualStyle);
+}
+
+bool OcctViewer::drawnFaded(const BodyEntry& entry) const {
+  return entry.fade > 0.0 && entry.style == BodyDisplay::Style::Normal && !entry.inactive &&
+         shadedFaces(m_visualStyle);
+}
+
+QColor OcctViewer::lookColor(const BodyEntry& entry) const {
+  if (!m_componentColors || entry.style == BodyDisplay::Style::New) {
+    return entry.color;
+  }
+  // The component palette (mitcad#1041): the colour of the component's
+  // band in the timeline and of its section caps, so that they agree; the
+  // root's bodies the root's section cap colour.
+  // The palette in effect (mitcad#3134) by the view's background, as the
+  // view's other roles.
+  return entry.componentColor >= 0 ? componentPaletteColor(entry.componentColor, m_backgroundDark) : kCapColor;
+}
+
+double OcctViewer::lookTransparency(const BodyEntry& entry) const {
+  const bool translucent = drawnTranslucent(entry);
+  const bool faded = drawnFaded(entry);
+  if (drawnSeeThrough(entry) || faded) {
+    const double fade = std::clamp(entry.fade, 0.0, 1.0);
+    const double transparency =
+        faded ? std::max(fade, entry.transparent ? m_transparentLevel : 0.0) : m_transparentLevel;
+    // Never more solid than the style's other bodies (mitcad#3256).
+    return translucent ? std::max(transparency, kGhostTransparency) : transparency;
+  }
+  const bool ghost = entry.style == BodyDisplay::Style::Ghost ||
+                     (entry.inactive && entry.style == BodyDisplay::Style::Normal) || translucent;
+  return ghost ? kGhostTransparency : 0.0;
 }
 
 void OcctViewer::logSeeThrough() {
@@ -4249,6 +4371,17 @@ void OcctViewer::applyLights() {
   // set takes the change at the next frame (OCCT reads its revision).
   apply(ViewLighting::defaults(), m_cubeAmbientLight, m_cubeDirectionalLights);
   m_viewer->UpdateLights();
+  // A Draft Analysis' shaded classes by the directional lights
+  // (mitcad#6673, DraftTriangles in view/PrintOverlay.cpp).
+  ViewLighting directional = m_lighting;
+  directional.ambientIntensity = 0;
+  const double classes = draftReflectance(brightestLight(directional, scale));
+  if (std::abs(classes - m_draftReflectance) > 1e-9) {
+    m_draftReflectance = classes;
+    if (!m_draftBodies.isEmpty()) {
+      recolorPrintOverlay();
+    }
+  }
   // The selection's lit fill (mitcad#5422, litFillMaterial): no selected
   // face brighter than the fill's colour under these lights. Drawn again
   // with it when it changes (once there is a selection to draw).
@@ -4801,16 +4934,8 @@ void OcctViewer::drawBody(BodyEntry& entry, bool shared) {
                               .arg(steps.lap(), 0, 'f', 2);
   });
   const TopoDS_Shape& shape = entry.shape->occt();
-  QColor color = entry.color;
+  const QColor color = lookColor(entry);
   const bool componentColors = m_componentColors && entry.style != BodyDisplay::Style::New;
-  if (componentColors) {
-    // The component palette (mitcad#1041): the colour of the component's
-    // band in the timeline and of its section caps, so that they agree; the
-    // root's bodies the root's section cap colour.
-    // The palette in effect (mitcad#3134) by the view's background, as the
-    // view's other roles.
-    color = entry.componentColor >= 0 ? componentPaletteColor(entry.componentColor, m_backgroundDark) : kCapColor;
-  }
   // A normal body outside the active component (mitcad#420) looks like a
   // command's ghost, and stays pickable.
   const bool inactive = entry.inactive && entry.style == BodyDisplay::Style::Normal;
@@ -4820,8 +4945,7 @@ void OcctViewer::drawBody(BodyEntry& entry, bool shared) {
   // Faded while a 2D sketch is edited (mitcad#3236): drawn as a transparent
   // one, as see-through as Fade bodies says, its edges faded too; picked as
   // usual.
-  const bool faded = entry.fade > 0.0 && entry.style == BodyDisplay::Style::Normal && !inactive &&
-                     shadedFaces(m_visualStyle);
+  const bool faded = drawnFaded(entry);
   const bool seeThrough = drawnSeeThrough(entry) || faded;
   // The Translucent style (mitcad#3256): every other normal body drawn as
   // one outside the active component, pickable as in the other styles; a
@@ -5004,13 +5128,7 @@ void OcctViewer::drawBody(BodyEntry& entry, bool shared) {
   }
   if (seeThrough) {
     const double fade = std::clamp(entry.fade, 0.0, 1.0);
-    double transparency =
-        faded ? std::max(fade, entry.transparent ? m_transparentLevel : 0.0) : m_transparentLevel;
-    if (translucent) {
-      // Never more solid than the style's other bodies (mitcad#3256).
-      transparency = std::max(transparency, kGhostTransparency);
-    }
-    entry.object->SetTransparency(transparency);
+    entry.object->SetTransparency(lookTransparency(entry));
     const occ::handle<Prs3d_Drawer>& drawer = entry.object->Attributes();
     drawer->SetFaceBoundaryDraw(true);
     const Quantity_Color edges = faded ? inactiveColor(plain.color, m_paper, fade) : plain.color;
@@ -5282,6 +5400,8 @@ void OcctViewer::logParkedMisses(const std::string& key, const BodyDisplay& body
       miss = QStringLiteral("another look");
     } else if (!(parked.look == parkedLook(drawn))) {
       miss = QStringLiteral("another look of the view");
+    } else if (!drawnLookFault(drawn).isEmpty()) {
+      miss = QStringLiteral("not in its own look any more"); // mitcad#6848
     } else {
       miss = QStringLiteral("an instanced copy");
     }
@@ -5649,8 +5769,8 @@ std::size_t OcctViewer::unmeshableFaces(const TopoDS_Shape& shape, const geometr
       bodies.push_back(entry.shape.get());
     }
   }
-  for (const auto& shape : left) {
-    bodies.push_back(shape.get());
+  for (const auto& kept : left) {
+    bodies.push_back(kept.get());
   }
   std::sort(bodies.begin(), bodies.end());
   bodies.erase(std::unique(bodies.begin(), bodies.end()), bodies.end());
@@ -5760,6 +5880,7 @@ void OcctViewer::redrawBodies() {
     showBody(entry);
   }
   showInstancedCopies();
+  drawPlacedPreview(); // a component being placed (mitcad#6717)
   sceneChanged();
 }
 
@@ -5776,6 +5897,7 @@ void OcctViewer::setVisualStyle(VisualStyle style) {
     showBody(entry);
   }
   showInstancedCopies();
+  drawPlacedPreview(); // a component being placed (mitcad#6717)
   // Shown or ended for the body under the pointer (mitcad#5160); the
   // presentations drawn anew are taken by sceneChanged's refresh.
   updateHoverReveal();
@@ -5955,13 +6077,23 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
   // reads them (mitcad#1586): sketchEntities (framework/ModelShapes) builds each
   // anew from the sketch query's numbers, projected and intersected curves
   // too (their geometry comes as numbers, not as the bodies' edges).
-  SketchEntityKeys shown = std::move(m_sketchEntityKeys);
-  m_sketchEntityKeys.clear();
-  m_sketchEntityKeys.reserve(entities.size()); // mitcad#5392
-  m_sketchEntities.clear();
-  // Found again by activateAllPicking's next pass (mitcad#5495).
-  m_sketchOwnPriority.clear();
-  m_sketchOwnPriorityKnown = false;
+  // The list as it is shown (sketch mode's entry, a selection's refresh):
+  // every entity is kept where it is, and no map is made again (mitcad#6489:
+  // each of a dense drawing's 50 192 was found, taken out of its map and put
+  // into another, 0.2 s on a loaded machine).
+  const bool unchanged = sameSketchEntities(entities);
+  SketchEntityKeys shown;
+  if (!unchanged) {
+    shown = std::move(m_sketchEntityKeys);
+    m_sketchEntityKeys.clear();
+    m_sketchEntityKeys.reserve(entities.size()); // mitcad#5392
+    m_sketchEntities.clear();
+    m_sketchEntityEntries.clear();
+    m_sketchEntityEntries.reserve(entities.size());
+    // Found again by activateAllPicking's next pass (mitcad#5495).
+    m_sketchOwnPriority.clear();
+    m_sketchOwnPriorityKnown = false;
+  }
   int made = 0;
   // Where the time goes (mitcad#4966), in the timing line's detail: the
   // entities kept, those made, their copies through the bodies (counted in
@@ -6027,8 +6159,11 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
     look.point = entry.isPoint;
     look.construction = entity.construction;
     look.centerline = entity.centerline;
-    look.constrained = entity.constrained;
-    look.reference = entity.reference;
+    // What a command's preview made is drawn as not yet made (mitcad#6690):
+    // no constrained or projected colour, width or halo.
+    look.previewed = entity.previewed;
+    look.constrained = entity.constrained && !entity.previewed;
+    look.reference = entity.reference && !entity.previewed;
     look.temporary = entity.temporary;
     look.darkFace = darkSketchFace(entity.faceColor);
     look.centre = entity.centre;
@@ -6081,8 +6216,9 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
   };
   // Each entity's key and whether it is kept, then the objects of those not
   // kept, on all cores (mitcad#5335): 50 192 for a dense drawing's open.
-  // Only read here, `shown` is changed in the loop below.
-  const std::size_t count = entities.size();
+  // Only read here, `shown` is changed in the loop below. None of them for
+  // the list as it is shown.
+  const std::size_t count = unchanged ? 0 : entities.size();
   std::vector<QString> keys(count);
   std::vector<unsigned char> isNew(count, 0);
   const qint64 premadeStart = now(); // in the objects' step
@@ -6125,8 +6261,10 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
   const QString* lastChanged = nullptr; // the entities come sketch by sketch
   // Room for the new ones in the maps by object (mitcad#5392): not grown
   // step by step through a dense drawing's tens of thousands.
-  m_sketchEntityLooks.reserve(m_sketchEntityLooks.size() + fresh.size());
-  m_pickInfo.reserve(m_pickInfo.size() + fresh.size());
+  if (!fresh.empty()) {
+    m_sketchEntityLooks.reserve(m_sketchEntityLooks.size() + fresh.size());
+    m_pickInfo.reserve(m_pickInfo.size() + fresh.size());
+  }
   // A curve's style or a point's marker image, for the entity itself or its
   // copy through the bodies: found again only when the look, or whether it
   // is drawn pale, differs from the last one's (mitcad#5495: nothing else
@@ -6158,6 +6296,12 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
   };
   // Whether a kept entity may be drawn pale, or was: looked at only then.
   const bool anyInactive = ghostsShown() || !m_inactiveObjects.empty();
+  if (unchanged) {
+    const qint64 keptStart = now();
+    keepSketchEntities(entities);
+    keptNs = now() - keptStart;
+    throughNs = keptNs; // looked at together
+  }
   for (std::size_t at = 0; at < count; ++at) {
     const SketchEntityDisplay& entity = entities[at];
     if (entity.shape.IsNull()) {
@@ -6192,7 +6336,8 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
       m_sketchEntities.push_back(existing->second.second);
       // Its entry moved over whole (mitcad#5335): no copy of its key,
       // signature and object, nor a new node, for each kept entity.
-      m_sketchEntityKeys.insert(shown.extract(existing));
+      const auto moved = m_sketchEntityKeys.insert(shown.extract(existing));
+      m_sketchEntityEntries.push_back(&*moved.position);
       keptNs += now() - entityStart;
       continue;
     }
@@ -6215,7 +6360,10 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
     m_sketchEntities.push_back(object);
     // A key shown twice (not expected) keeps the first in the map; the
     // other is displayed with the rest and taken away below.
-    if (!m_sketchEntityKeys.emplace(key, std::make_pair(entity.signature, object)).second) {
+    const auto entered = m_sketchEntityKeys.emplace(key, std::make_pair(entity.signature, object));
+    if (entered.second) {
+      m_sketchEntityEntries.push_back(&*entered.first);
+    } else {
       shown.emplace(key + QStringLiteral("#%1").arg(made), std::make_pair(QString(), object));
       m_sketchEntities.pop_back();
     }
@@ -6249,53 +6397,100 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
     giveViewEdgePolygons(shapes);
   }
   const qint64 curvesNs = now() - freshStart;
+  // The styles given to a block of objects, each made once and shared by
+  // those of the block drawn alike (SketchEntityShape::shareStyle,
+  // mitcad#6489: some 12 aspects made for each of a dense drawing's 77 813
+  // entities and copies were most of the time of the picks' step and of
+  // the copies). A block is one task's, so no two tasks share a style.
+  struct BlockStyles {
+    std::vector<std::pair<SketchCurveStyle, occ::handle<SketchEntityShape>>> curves;
+    std::vector<std::pair<const Graphic3d_MarkerImage*, occ::handle<SketchEntityShape>>> points;
+    int made = 0;
+
+    void giveCurve(const occ::handle<SketchEntityShape>& object, const SketchCurveStyle& style) {
+      for (const auto& given : curves) {
+        if (given.first == style) {
+          object->shareStyle(given.second);
+          laySketchDash(object, style);
+          return;
+        }
+      }
+      applySketchCurveStyle(object, style);
+      curves.emplace_back(style, object);
+      ++made;
+    }
+    void givePoint(const occ::handle<SketchEntityShape>& object, const occ::handle<Graphic3d_MarkerImage>& image) {
+      for (const auto& given : points) {
+        if (given.first == image.get()) {
+          object->shareStyle(given.second);
+          return;
+        }
+      }
+      setPointImage(object, image);
+      points.emplace_back(image.get(), object);
+      ++made;
+    }
+  };
+  static constexpr std::size_t kStyleBlock = 128;
+  // Calls task(from, to) for each block of `size` objects, on all cores.
+  const auto inBlocks = [](std::size_t size, const auto& task) {
+    OSD_Parallel::For(
+        0, static_cast<int>((size + kStyleBlock - 1) / kStyleBlock),
+        [size, &task](int block) {
+          const std::size_t from = static_cast<std::size_t>(block) * kStyleBlock;
+          task(from, std::min(size, from + kStyleBlock));
+        },
+        size <= kStyleBlock);
+  };
+  std::atomic<int> stylesMade{0};
   // Before its picks, a curve's style found above (mitcad#5257), a point's
   // marker image (mitcad#5335), then the context's defaults under its own
   // style, as its display links them.
   const occ::handle<Prs3d_Drawer> defaults = m_context->DefaultDrawer();
-  OSD_Parallel::For(
-      0, static_cast<int>(fresh.size()),
-      [&fresh, &defaults](int i) {
-        FreshEntity& entity = fresh[static_cast<std::size_t>(i)];
-        const occ::handle<SketchEntityShape>& object = entity.object;
-        if (entity.style) {
-          applySketchCurveStyle(object, *entity.style);
-        }
-        if (entity.isPoint) {
-          setPointImage(object, entity.pointImage);
-        }
-        object->Attributes()->SetLink(defaults);
-        try {
-          object->RecomputePrimitives(0);
-          // Their search trees built as the display's own computation
-          // builds them.
-          if (const occ::handle<SelectMgr_Selection>& selection = object->Selection(0); !selection.IsNull()) {
-            StdSelect_BRepSelectionTool::PreBuildBVH(selection);
-            // Its pick width and a construction curve's rank, given here
-            // as activatePicking gives them after the display (mitcad#5636):
-            // the display then activates the picks as they are, and the
-            // window's thread does not go through each entity's modes
-            // again. Each task changes its own object's picks only.
-            if (entity.pickPixels >= 0) {
-              selection->SetSensitivity(entity.pickPixels);
-              if (entity.constructionCurve) {
-                const TopExp_Explorer edge(object->Shape(), TopAbs_EDGE);
-                if (edge.More()) {
-                  const int priority =
-                      StdSelect_BRepSelectionTool::GetStandardPriority(edge.Current(), TopAbs_SHAPE) - 1;
-                  for (const occ::handle<SelectMgr_SensitiveEntity>& sensitive : selection->Entities()) {
-                    sensitive->BaseSensitive()->OwnerId()->SetPriority(priority);
-                  }
+  inBlocks(fresh.size(), [&fresh, &defaults, &stylesMade](std::size_t from, std::size_t to) {
+    BlockStyles styles;
+    for (std::size_t at = from; at < to; ++at) {
+      FreshEntity& entity = fresh[at];
+      const occ::handle<SketchEntityShape>& object = entity.object;
+      if (entity.style) {
+        styles.giveCurve(object, *entity.style);
+      }
+      if (entity.isPoint) {
+        styles.givePoint(object, entity.pointImage);
+      }
+      object->Attributes()->SetLink(defaults);
+      try {
+        object->RecomputePrimitives(0);
+        // Their search trees built as the display's own computation
+        // builds them.
+        if (const occ::handle<SelectMgr_Selection>& selection = object->Selection(0); !selection.IsNull()) {
+          StdSelect_BRepSelectionTool::PreBuildBVH(selection);
+          // Its pick width and a construction curve's rank, given here
+          // as activatePicking gives them after the display (mitcad#5636):
+          // the display then activates the picks as they are, and the
+          // window's thread does not go through each entity's modes
+          // again. Each task changes its own object's picks only.
+          if (entity.pickPixels >= 0) {
+            selection->SetSensitivity(entity.pickPixels);
+            if (entity.constructionCurve) {
+              const TopExp_Explorer edge(object->Shape(), TopAbs_EDGE);
+              if (edge.More()) {
+                const int priority =
+                    StdSelect_BRepSelectionTool::GetStandardPriority(edge.Current(), TopAbs_SHAPE) - 1;
+                for (const occ::handle<SelectMgr_SensitiveEntity>& sensitive : selection->Entities()) {
+                  sensitive->BaseSensitive()->OwnerId()->SetPriority(priority);
                 }
               }
-              entity.picksReady = true;
             }
+            entity.picksReady = true;
           }
-        } catch (const Standard_Failure&) {
-          // Computed on its display instead, as before.
         }
-      },
-      fresh.size() < 64);
+      } catch (const Standard_Failure&) {
+        // Computed on its display instead, as before.
+      }
+    }
+    stylesMade += styles.made;
+  });
   const qint64 picksNs = now() - freshStart - curvesNs;
   // The new entities' copies through the bodies (mitcad#1762), made as
   // updateSketchThrough makes them: here, their curves' styles given on
@@ -6310,11 +6505,33 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
     occ::handle<Graphic3d_MarkerImage> pointImage;
   };
   std::vector<FreshThrough> throughs;
-  // The batches' room for the new entities and, at most, a copy of each
-  // (mitcad#5910).
-  m_sketchBatches->reserve(2 * fresh.size());
+  // What names their picks, put into its map beside the displays below
+  // (mitcad#6489), which do not read it: by another thread when there are
+  // many and every one's picks are ready (else display() writes the map).
+  const auto keepInfo = [this, &fresh] {
+    for (FreshEntity& entity : fresh) {
+      if (entity.picksReady) {
+        m_pickInfo[entity.object.get()] = std::move(entity.info);
+      }
+    }
+  };
+  std::future<void> infoKept;
+  if (fresh.size() >= 1024 &&
+      std::all_of(fresh.begin(), fresh.end(), [](const FreshEntity& entity) { return entity.picksReady; })) {
+    try {
+      infoKept = std::async(std::launch::async, keepInfo);
+    } catch (const std::system_error&) {
+      // No thread to be had: here, below.
+    }
+  }
+  if (!infoKept.valid()) {
+    keepInfo();
+  }
+  const qint64 contextStart = now();
+  if (fresh.size() >= 1024) {
+    reserveDisplayed(m_context, fresh.size());
+  }
   for (FreshEntity& entity : fresh) {
-    const occ::handle<SketchEntityShape>& object = entity.object;
     if (entity.picksReady) {
       // Its picks made on all cores with the width and rank
       // activatePicking would give them (mitcad#5636): displayed as
@@ -6323,17 +6540,25 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
       // read their modes back and set their width once more here). A
       // sketch entity takes no screen-sized transform (origin and datums
       // only).
-      m_pickInfo[object.get()] = std::move(entity.info);
-      m_context->Display(object, SketchEntityShape::kBatchedMode, 0, false);
+      m_context->Display(entity.object, SketchEntityShape::kBatchedMode, 0, false);
     } else {
-      display(object, SketchEntityShape::kBatchedMode, std::move(entity.info), true);
+      display(entity.object, SketchEntityShape::kBatchedMode, std::move(entity.info), true);
     }
+  }
+  const qint64 contextNs = now() - contextStart;
+  if (infoKept.valid()) {
+    infoKept.get();
+  }
+  for (const FreshEntity& entity : fresh) {
+    const occ::handle<SketchEntityShape>& object = entity.object;
     // Over the faces a sketch lies on; points after the curves and their
     // highlights (mitcad#897): its batch draws it in its layer at its
     // priority.
     m_sketchBatches->add(object, entity.layer,
                          entity.isPoint ? kSketchPointPriority : Graphic3d_DisplayPriority_Normal);
-    updateSketchHalo(object, entity.look);
+    if (hasSketchHalo(entity.look)) { // a new object has none to take away
+      updateSketchHalo(object, entity.look);
+    }
   }
   {
     // The edited sketch's copies through the bodies (mitcad#1762).
@@ -6364,27 +6589,30 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
       throughs.push_back(std::move(through));
     }
     const Graphic3d_ZLayerId throughLayer = m_sketchThroughLayer;
-    OSD_Parallel::For(
-        0, static_cast<int>(throughs.size()),
-        [&throughs, throughLayer](int i) {
-          FreshThrough& through = throughs[static_cast<std::size_t>(i)];
-          // The entity's own edge, with the polygons it was given (one
-          // shape, drawn from that polyline, never meshed by its size); a
-          // curve's dashes laid on it (mitcad#3076).
-          const TopoDS_Shape& shape = through.of->Shape();
-          through.copy = through.look->point ? occ::handle<SketchEntityShape>(new SketchEntityShape(shape))
-                                             : occ::handle<SketchEntityShape>(new SketchDashLines(shape));
-          through.copy->Attributes()->SetAutoTriangulation(false);
-          through.copy->SetZLayer(throughLayer); // made in its layer (mitcad#4966)
-          if (through.look->point) {
-            setPointImage(through.copy, through.pointImage);
-          } else if (through.style) {
-            applySketchCurveStyle(through.copy, *through.style);
-          }
-        },
-        throughs.size() < 64);
-    m_sketchEntityThrough.reserve(m_sketchEntityThrough.size() + throughs.size());
-    m_sketchThroughStyles.reserve(m_sketchThroughStyles.size() + throughs.size());
+    inBlocks(throughs.size(), [&throughs, &stylesMade, throughLayer](std::size_t from, std::size_t to) {
+      BlockStyles styles;
+      for (std::size_t at = from; at < to; ++at) {
+        FreshThrough& through = throughs[at];
+        // The entity's own edge, with the polygons it was given (one
+        // shape, drawn from that polyline, never meshed by its size); a
+        // curve's dashes laid on it (mitcad#3076).
+        const TopoDS_Shape& shape = through.of->Shape();
+        through.copy = through.look->point ? occ::handle<SketchEntityShape>(new SketchEntityShape(shape))
+                                           : occ::handle<SketchEntityShape>(new SketchDashLines(shape));
+        through.copy->Attributes()->SetAutoTriangulation(false);
+        through.copy->SetZLayer(throughLayer); // made in its layer (mitcad#4966)
+        if (through.look->point) {
+          styles.givePoint(through.copy, through.pointImage);
+        } else if (through.style) {
+          styles.giveCurve(through.copy, *through.style);
+        }
+      }
+      stylesMade += styles.made;
+    });
+    if (!throughs.empty()) {
+      m_sketchEntityThrough.reserve(m_sketchEntityThrough.size() + throughs.size());
+      m_sketchThroughStyles.reserve(m_sketchThroughStyles.size() + throughs.size());
+    }
     for (const FreshThrough& through : throughs) {
       // Not displayed itself, nor picked (mitcad#5257): the batch of the
       // copies' layer draws it with the others.
@@ -6424,18 +6652,20 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
   }
   // The regions of those sketches: their edges on the curves shown now
   // (mitcad#5779), timed apart from the entities taken away (mitcad#5495).
+  const qint64 lookedUpStart = now();
+  const ShownSketchEntities shownNow = shownSketchEntities(); // for the outlines and the logs (mitcad#6489)
   const qint64 outlinesStart = now();
   if (!changedSketches.empty()) {
-    coverProfileOutlinesOf(&changedSketches);
+    coverProfileOutlinesOf(&changedSketches, &shownNow);
   }
   const qint64 logStart = now();
   updateReadableHovers(); // a command input's hover on them (mitcad#3180)
-  logSketchHalos(); // with the fully constrained curves' lines and their copies' (logConstrainedCurves)
+  logSketchHalos(&shownNow); // with the fully constrained curves' lines and their copies' (logConstrainedCurves)
   logSketchLayers();
-  logSketchPointMarkers();
+  logSketchPointMarkers(&shownNow);
   // The copies through the bodies are all made by now: their curves'
   // lines were logged with the halos, not gone through again (mitcad#5335).
-  logSketchThrough(false);
+  logSketchThrough(false, &shownNow);
   // For UI tests (mitcad#286): per shown sketch (and the occurrence placing
   // it), how many of its entities take the fully constrained colour and how
   // many the unconstrained blue; construction, centre lines and projected
@@ -6480,6 +6710,7 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
     m_loggedSketchColours = line;
     qDebug().noquote() << QStringLiteral("Sketch colours: %1").arg(line);
   }
+  logPreviewedSketchEntities(entities);
   const qint64 highlightStart = now();
   // A selected curve now construction geometry or a centre line, or no
   // longer: its highlight in its new line type (mitcad#1619).
@@ -6495,21 +6726,157 @@ void OcctViewer::setSketchEntities(const std::vector<SketchEntityDisplay>& entit
                                                    .arg(std::max(0.0, waitedTo - waitedFrom), 0, 'f', 1)
                                              : QString();
   timing.setDetail(QStringLiteral("%1 entities, %2 new; kept %3 ms, made %4 ms, through the bodies %5, "
-                                  "%6 taken away %7 ms, regions' outlines %8 ms, logs %9 ms, highlights %10 ms")
+                                  "%6 taken away %7 ms, regions' outlines %8 ms, logs %9 ms, highlights %10 ms, "
+                                  "looked up %11 ms")
                        .arg(static_cast<qulonglong>(entities.size()))
                        .arg(made)
                        .arg(ms(keptNs), ms(madeNs), throughText)
                        .arg(static_cast<qulonglong>(removed))
-                       .arg(ms(outlinesStart - removeStart), ms(logStart - outlinesStart),
-                            ms(highlightStart - logStart), ms(now() - highlightStart)) +
+                       .arg(ms(lookedUpStart - removeStart), ms(logStart - outlinesStart),
+                            ms(highlightStart - logStart), ms(now() - highlightStart),
+                            ms(outlinesStart - lookedUpStart)) +
                    // The made ones' steps (mitcad#5257): objects and
                    // styles, polylines and picks on all cores, display
-                   // (with their copies through the bodies).
+                   // (with their copies through the bodies), and of it the
+                   // context's own part; then how many styles they and
+                   // their copies share (mitcad#6489).
                    (made == 0 ? QString()
                               : QStringLiteral("; made in steps: objects %1 ms, polylines %2 ms, picks %3 ms, "
-                                               "display %4 ms")
-                                    .arg(ms(objectsNs), ms(curvesNs), ms(picksNs), ms(displayNs))) +
-                   waitedText);
+                                               "display %4 ms (%5 ms in the context); %6 styles made")
+                                    .arg(ms(objectsNs), ms(curvesNs), ms(picksNs), ms(displayNs), ms(contextNs))
+                                    .arg(stylesMade.load())) +
+                   (unchanged ? QStringLiteral("; the list as shown") : QString()) + waitedText);
+}
+
+bool OcctViewer::sameSketchEntities(const std::vector<SketchEntityDisplay>& entities) const {
+  const std::size_t count = entities.size();
+  if (count == 0 || count != m_sketchEntityEntries.size() || count != m_sketchEntities.size() ||
+      count != m_sketchEntityKeys.size()) {
+    return false;
+  }
+  // Whether an entry's key is the entity's "<sketch>/<id>@<occurrence>",
+  // without making it.
+  const auto keyOf = [](const QString& key, const SketchEntityDisplay& entity) {
+    const qsizetype sketch = entity.sketch.size();
+    const qsizetype id = entity.id.size();
+    return key.size() == sketch + id + entity.occurrence.size() + 2 && key.at(sketch) == QLatin1Char('/') &&
+           key.at(sketch + 1 + id) == QLatin1Char('@') && key.startsWith(entity.sketch) &&
+           QStringView(key).mid(sketch + 1, id) == entity.id && key.endsWith(entity.occurrence);
+  };
+  std::atomic<bool> same{true};
+  OSD_Parallel::For(
+      0, static_cast<int>(count),
+      [this, &entities, &keyOf, &same](int i) {
+        if (!same.load(std::memory_order_relaxed)) {
+          return;
+        }
+        const std::size_t at = static_cast<std::size_t>(i);
+        const SketchEntityDisplay& entity = entities[at];
+        const SketchEntityKeys::value_type& entry = *m_sketchEntityEntries[at];
+        if (entity.shape.IsNull() || entity.signature.isEmpty() || entry.second.first != entity.signature ||
+            !keyOf(entry.first, entity)) {
+          same.store(false, std::memory_order_relaxed);
+        }
+      },
+      count < 1024);
+  return same.load();
+}
+
+void OcctViewer::keepSketchEntities(const std::vector<SketchEntityDisplay>& entities) {
+  // Looked up on all cores, then gone through in order: nearly always
+  // nothing of an entity changes. An entity's or a copy's style given below
+  // changes entries of its own only, so the others looked up stay good.
+  const ShownSketchEntities known = shownSketchEntities();
+  std::vector<const SketchThroughStyle*> given(known.size(), nullptr);
+  std::vector<unsigned char> pale(known.size(), 0);
+  OSD_Parallel::For(
+      0, static_cast<int>(known.size()),
+      [this, &known, &given, &pale](int i) {
+        const std::size_t at = static_cast<std::size_t>(i);
+        const AIS_InteractiveObject* object = known[at].object->get();
+        if (const auto style = m_sketchThroughStyles.find(object); style != m_sketchThroughStyles.end()) {
+          given[at] = &style->second;
+        }
+        pale[at] = m_inactiveObjects.count(object) != 0 ? 1 : 0;
+      },
+      known.size() < 1024);
+  // The same for all entities of a sketch at its occurrence: whether they
+  // are pale outside the active component (mitcad#420), whether they are
+  // drawn through the bodies, and the face under them (mitcad#2034).
+  bool wantedPale = false;
+  bool drawnThrough = false;
+  bool darkFace = false;
+  // A copy's style, found again when the look or the paleness differs from
+  // the last one's (as setSketchEntities' styledAs): curves, points.
+  struct Found {
+    bool known = false;
+    bool pale = false;
+    SketchEntityLook look;
+    SketchThroughStyle style;
+  };
+  std::array<Found, 2> found;
+  const SketchEntityDisplay* previous = nullptr;
+  for (std::size_t at = 0; at < known.size(); ++at) {
+    const ShownSketchEntity& entry = known[at];
+    if (entry.look == nullptr || entry.info == nullptr) {
+      continue; // every shown entity has both
+    }
+    const SketchEntityDisplay& entity = entities[at];
+    const occ::handle<AIS_Shape>& object = *entry.object;
+    const SketchEntityLook& look = *entry.look;
+    if (previous == nullptr || entity.sketch != previous->sketch || entity.occurrence != previous->occurrence ||
+        entity.faceColor != previous->faceColor) {
+      wantedPale = isInactiveItem(entry.info->item);
+      drawnThrough = sketchDrawnThrough(entry.info->item.owner);
+      darkFace = darkSketchFace(entity.faceColor);
+    }
+    previous = &entity;
+    if (wantedPale != (pale[at] != 0) && markInactive(object, wantedPale)) {
+      styleSketchEntity(object, look);
+      redisplaySketchEntity(object);
+    }
+    bool current = entry.through == nullptr; // no copy, and none wanted
+    if (drawnThrough && !look.hidden) {
+      Found& last = found[look.point ? 1 : 0];
+      if (!last.known || last.pale != wantedPale || !(last.look == look)) {
+        last.known = true;
+        last.pale = wantedPale;
+        last.look = look;
+        last.style = sketchThroughStyle(object, look);
+      }
+      current = entry.through != nullptr && given[at] != nullptr && *given[at] == last.style;
+    }
+    if (!current) {
+      updateSketchThrough(object, look); // mitcad#1762
+    }
+    if (darkFace != look.darkFace) {
+      SketchEntityLook& changed = m_sketchEntityLooks[object.get()];
+      changed.darkFace = darkFace;
+      updateSketchHalo(object, changed);
+    }
+  }
+}
+
+void OcctViewer::logPreviewedSketchEntities(const std::vector<SketchEntityDisplay>& entities) {
+  int curves = 0;
+  int construction = 0;
+  int points = 0;
+  for (const SketchEntityDisplay& entity : entities) {
+    if (entity.previewed && !entity.shape.IsNull()) {
+      ++(entity.geometry == QStringLiteral("point") ? points : entity.construction ? construction : curves);
+    }
+  }
+  const QString line = curves + construction + points == 0
+                           ? QStringLiteral("none")
+                           : QStringLiteral("%1 curves in %2, %3 construction, %4 points")
+                                 .arg(curves)
+                                 .arg(viewColor(ColorRole::SketchPreview, m_backgroundDark).name())
+                                 .arg(construction)
+                                 .arg(points);
+  if (line != m_loggedPreviewedSketch) {
+    m_loggedPreviewedSketch = line;
+    qDebug().noquote() << QStringLiteral("Sketch entities of the preview: %1").arg(line);
+  }
 }
 
 QImage OcctViewer::sketchPointMarker(const occ::handle<AIS_Shape>& object, const SketchEntityLook& look,
@@ -6521,7 +6888,14 @@ QImage OcctViewer::sketchPointMarker(const occ::handle<AIS_Shape>& object, const
                                    : look.construction ? sketch::PointState::Construction
                                    : look.constrained  ? sketch::PointState::Constrained
                                                        : sketch::PointState::Free;
-  const sketch::PointMarkerLook plain = sketch::pointMarkerLook(state, m_backgroundDark);
+  sketch::PointMarkerLook plain = sketch::pointMarkerLook(state, m_backgroundDark);
+  if (look.previewed && !look.construction) {
+    // Of a command's preview (mitcad#6690): outlined as the drawing tools
+    // outline the points the next click makes, with no word on how
+    // constrained it is.
+    plain.outline = viewColor(ColorRole::SketchPreview, m_backgroundDark);
+    plain.dot = false;
+  }
   const sketch::PointMarkerLook marker = drawnInactive(object) ? sketch::fadedLook(plain, m_paper, kInactiveFade)
                                          : look.temporary ? sketch::fadedLook(plain, m_paper, kTemporaryFade)
                                                           : plain;
@@ -6551,13 +6925,14 @@ occ::handle<Graphic3d_MarkerImage> OcctViewer::sketchPointImage(const occ::handl
                                                                 const SketchEntityLook& look, bool through,
                                                                 double ratio) const {
   // Found once per look (mitcad#5335), by what sketchPointMarker reads:
-  // the point's state, whether it is drawn inactive, temporary, hidden or
-  // crossed, the copy through the bodies, the background, the paper's
-  // color and the device pixel ratio.
+  // the point's state, whether it is drawn inactive, temporary, hidden,
+  // crossed or as a preview's, the copy through the bodies, the background,
+  // the paper's color and the device pixel ratio.
   const int state = look.reference ? 1 : look.construction ? 2 : look.constrained ? 3 : 0;
   const int flags = state | (drawnInactive(object) ? 1 << 2 : 0) | (look.temporary ? 1 << 3 : 0) |
                     (look.hidden ? 1 << 4 : 0) | (look.crossed ? 1 << 5 : 0) | (through ? 1 << 6 : 0) |
-                    (m_backgroundDark ? 1 << 7 : 0) | (m_paper.isValid() ? 1 << 8 : 0);
+                    (m_backgroundDark ? 1 << 7 : 0) | (m_paper.isValid() ? 1 << 8 : 0) |
+                    (look.previewed ? 1 << 9 : 0);
   const SketchPointImageKey known(flags, static_cast<unsigned int>(m_paper.rgba()),
                                   ratio > 0.0 ? ratio : devicePixelRatioF());
   if (const auto found = m_sketchPointImages.find(known); found != m_sketchPointImages.end()) {
@@ -6607,6 +6982,7 @@ Quantity_Color OcctViewer::sketchCurveColor(const occ::handle<AIS_Shape>& object
   const Quantity_Color own = customConstrainedStroke(look) ? occtColor(m_constrainedLook.color)
                              : look.reference              ? kReferenceColor
                              : look.construction           ? (look.constrained ? fixed : construction)
+                             : look.previewed   ? kPreviewedSketchColor // (mitcad#6690)
                              : look.centerline  ? (m_backgroundDark ? kCenterlineColorDark : kCenterlineColor)
                              : look.constrained ? fixed
                                                 : kSketchColor;
@@ -6657,12 +7033,16 @@ OcctViewer::SketchCurveStyle OcctViewer::sketchCurveStyle(const occ::handle<AIS_
 
 void OcctViewer::applySketchCurveStyle(const occ::handle<AIS_Shape>& object, const SketchCurveStyle& style) {
   setEdgeStyle(object, style.color, style.width);
+  laySketchDash(object, style);
+  if (style.through) {
+    setLineOpacity(object, kSketchThroughOpacity);
+  }
+}
+
+void OcctViewer::laySketchDash(const occ::handle<AIS_Shape>& object, const SketchCurveStyle& style) {
   if (const occ::handle<SketchDashLines> lines = occ::handle<SketchDashLines>::DownCast(object); !lines.IsNull()) {
     lines->setDash(style.dash, style.inset);
     lines->setPeriod(style.period);
-  }
-  if (style.through) {
-    setLineOpacity(object, kSketchThroughOpacity);
   }
 }
 
@@ -6739,15 +7119,15 @@ void OcctViewer::setSketchThrough(const QString& sketch) {
     return through.isEmpty() ? m_sketchesThroughBodies : owner == through;
   };
   int updated = 0;
-  for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
-    const auto info = m_pickInfo.find(object.get());
-    if (info != m_pickInfo.end() &&
-        drawnThrough(before, info->second.item.owner) == drawnThrough(sketch, info->second.item.owner)) {
+  // Looked up on all cores (mitcad#6489); a copy made or taken away below
+  // changes none of what is read here of the others.
+  for (const ShownSketchEntity& entry : shownSketchEntities()) {
+    if (entry.info != nullptr &&
+        drawnThrough(before, entry.info->item.owner) == drawnThrough(sketch, entry.info->item.owner)) {
       continue;
     }
-    const auto look = m_sketchEntityLooks.find(object.get());
-    if (look != m_sketchEntityLooks.end()) {
-      updateSketchThrough(object, look->second);
+    if (entry.look != nullptr) {
+      updateSketchThrough(*entry.object, *entry.look);
       ++updated;
     }
   }
@@ -6898,20 +7278,23 @@ void OcctViewer::removeSketchThrough(const AIS_InteractiveObject* object) {
   m_sketchThroughStyles.erase(object);
 }
 
-void OcctViewer::logSketchThrough(bool constrainedCurves) {
+void OcctViewer::logSketchThrough(bool constrainedCurves, const ShownSketchEntities* shown) {
   int curves = 0;
   int points = 0;
+  ShownSketchEntities found;
+  if (shown == nullptr) {
+    found = shownSketchEntities();
+    shown = &found;
+  }
   // None is counted while no sketch is edited (mitcad#5495: a dense
   // drawing's 27 621 copies were gone through for a line without them).
   if (!m_throughSketch.isEmpty()) {
-    for (const auto& [object, through] : m_sketchEntityThrough) {
-      const auto look = m_sketchEntityLooks.find(object);
-      const auto info = m_pickInfo.find(object);
+    for (const ShownSketchEntity& entity : *shown) {
       // The edited sketch's only (other sketches' copies are logged by
       // logSketchesThrough, mitcad#1931).
-      if (look != m_sketchEntityLooks.end() && info != m_pickInfo.end() &&
-          info->second.item.owner == m_throughSketch) {
-        ++(look->second.point ? points : curves);
+      if (entity.through != nullptr && entity.look != nullptr && entity.info != nullptr &&
+          entity.info->item.owner == m_throughSketch) {
+        ++(entity.look->point ? points : curves);
       }
     }
   }
@@ -6925,13 +7308,13 @@ void OcctViewer::logSketchThrough(bool constrainedCurves) {
     m_loggedSketchThrough = line;
     qDebug().noquote() << QStringLiteral("Sketch through the bodies: %1").arg(line);
   }
-  logSketchesThrough();
+  logSketchesThrough(shown);
   if (constrainedCurves) {
-    logConstrainedCurves(); // their copies through the bodies (mitcad#3201)
+    logConstrainedCurves(shown); // their copies through the bodies (mitcad#3201)
   }
 }
 
-void OcctViewer::logSketchesThrough() {
+void OcctViewer::logSketchesThrough(const ShownSketchEntities* shown) {
   QString line;
   if (!m_sketchesThroughBodies) {
     line = QStringLiteral("off");
@@ -6946,26 +7329,35 @@ void OcctViewer::logSketchesThrough() {
       QStringList regions;
     };
     std::map<QString, Counts> counts;
-    for (const auto& [object, through] : m_sketchEntityThrough) {
-      const auto look = m_sketchEntityLooks.find(object);
-      const auto info = m_pickInfo.find(object);
-      if (look != m_sketchEntityLooks.end() && info != m_pickInfo.end()) {
-        Counts& sketch = counts[info->second.item.owner];
-        ++(look->second.point ? sketch.points : sketch.curves);
+    ShownSketchEntities found;
+    if (shown == nullptr) {
+      found = shownSketchEntities();
+      shown = &found;
+    }
+    const QString* owner = nullptr; // the entities come sketch by sketch
+    Counts* sketch = nullptr;
+    for (const ShownSketchEntity& entity : *shown) {
+      if (entity.through == nullptr || entity.look == nullptr || entity.info == nullptr) {
+        continue;
       }
+      if (owner == nullptr || *owner != entity.info->item.owner) {
+        owner = &entity.info->item.owner;
+        sketch = &counts[*owner];
+      }
+      ++(entity.look->point ? sketch->points : sketch->curves);
     }
     for (const auto& [key, through] : m_profileThrough) {
       counts[QString::fromStdString(key.first)].regions << QString::fromStdString(key.second);
     }
     QStringList parts;
-    for (const auto& [sketch, shown] : counts) {
+    for (const auto& [uid, drawn] : counts) {
       QString part = QStringLiteral("%1 %2 curve(s), %3 point(s), %4 profile(s)")
-                         .arg(sketch)
-                         .arg(shown.curves)
-                         .arg(shown.points)
-                         .arg(shown.regions.size());
-      if (!shown.regions.isEmpty()) {
-        part += QStringLiteral(" [%1]").arg(shown.regions.join(QStringLiteral(", ")));
+                         .arg(uid)
+                         .arg(drawn.curves)
+                         .arg(drawn.points)
+                         .arg(drawn.regions.size());
+      if (!drawn.regions.isEmpty()) {
+        part += QStringLiteral(" [%1]").arg(drawn.regions.join(QStringLiteral(", ")));
       }
       parts << part;
     }
@@ -7030,9 +7422,11 @@ void OcctViewer::refreshSketchHighlightLines() {
 
 bool OcctViewer::hasSketchHalo(const SketchEntityLook& look) const {
   // None under a curve in the custom style (mitcad#3201): its colour is the
-  // user's, not the background's.
-  return !look.point && !look.reference && (look.constrained || (look.centerline && !look.construction)) &&
-         (m_backgroundDark || look.darkFace) && !customConstrainedStroke(look);
+  // user's, not the background's. Nor under a command's preview
+  // (mitcad#6690), drawn in one colour on either.
+  return !look.point && !look.previewed && !look.reference &&
+         (look.constrained || (look.centerline && !look.construction)) && (m_backgroundDark || look.darkFace) &&
+         !customConstrainedStroke(look);
 }
 
 bool OcctViewer::customConstrainedStroke(const SketchEntityLook& look) const {
@@ -7372,7 +7766,7 @@ void OcctViewer::logProfileFill() {
   }
 }
 
-void OcctViewer::logConstrainedCurves() {
+void OcctViewer::logConstrainedCurves(const ShownSketchEntities* shown) {
   // The fully constrained curves, those outlined and those drawn through
   // the bodies; the first one's line and its copy's as OCCT draws them.
   int curves = 0;
@@ -7392,16 +7786,25 @@ void OcctViewer::logConstrainedCurves() {
         .arg(qtColor(aspect->Aspect()->Color()).name());
   };
   std::vector<occ::handle<AIS_Shape>> projected; // for logProjectedCurves
-  for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
-    const auto look = m_sketchEntityLooks.find(object.get());
-    if (look == m_sketchEntityLooks.end() || look->second.point || look->second.reference) {
-      if (look != m_sketchEntityLooks.end() && projectedStroke(look->second)) {
+  ShownSketchEntities found;
+  if (shown == nullptr) {
+    found = shownSketchEntities();
+    shown = &found;
+  }
+  for (const ShownSketchEntity& entity : *shown) {
+    if (entity.look == nullptr) {
+      continue;
+    }
+    const occ::handle<AIS_Shape>& object = *entity.object;
+    const SketchEntityLook& look = *entity.look;
+    if (look.point || look.reference) {
+      if (projectedStroke(look)) {
         projected.push_back(object);
       }
       continue;
     }
-    if (look->second.construction) {
-      QString& stroke = look->second.constrained ? fixedConstruction : freeConstruction;
+    if (look.construction) {
+      QString& stroke = look.constrained ? fixedConstruction : freeConstruction;
       if (stroke.isEmpty()) {
         const auto dashed = occ::handle<SketchDashLines>::DownCast(object);
         stroke = drawnLine(object);
@@ -7410,12 +7813,12 @@ void OcctViewer::logConstrainedCurves() {
         }
       }
     }
-    if (!look->second.constrained) {
+    if (!look.constrained) {
       continue;
     }
     if (curves++ == 0) {
-      const double logical = customConstrainedStroke(look->second) ? constrainedCurveWidth(m_constrainedLook.width)
-                                                                    : kSketchLineWidth;
+      const double logical = customConstrainedStroke(look) ? constrainedCurveWidth(m_constrainedLook.width)
+                                                           : kSketchLineWidth;
       const occ::handle<Prs3d_LineAspect>& aspect = object->Attributes()->WireAspect();
       line = aspect.IsNull() ? QStringLiteral("? px")
                              : QStringLiteral("%1 px (%2 x ratio %3) in %4")
@@ -7427,11 +7830,8 @@ void OcctViewer::logConstrainedCurves() {
     if (m_sketchEntityHalos.count(object.get()) != 0) {
       ++outlined;
     }
-    const auto copy = m_sketchEntityThrough.find(object.get());
-    if (copy != m_sketchEntityThrough.end()) {
-      if (through++ == 0) {
-        throughLine = drawnLine(copy->second);
-      }
+    if (entity.through != nullptr && through++ == 0) {
+      throughLine = drawnLine(*entity.through);
     }
   }
   QString text = m_constrainedLook.describe() + QStringLiteral("; ");
@@ -7494,7 +7894,7 @@ QColor OcctViewer::sketchHaloColor() const {
   return QColor::fromRgbF(static_cast<float>(r), static_cast<float>(g), static_cast<float>(b));
 }
 
-void OcctViewer::logSketchHalos() {
+void OcctViewer::logSketchHalos(const ShownSketchEntities* shown) {
   const QString line =
       QStringLiteral("%1 %2")
           .arg(m_sketchEntityHalos.size())
@@ -7503,7 +7903,7 @@ void OcctViewer::logSketchHalos() {
     m_loggedSketchHalos = line;
     qDebug().noquote() << QStringLiteral("Sketch halos: %1").arg(line);
   }
-  logConstrainedCurves(); // their style and outlines (mitcad#3201)
+  logConstrainedCurves(shown); // their style and outlines (mitcad#3201)
 }
 
 void OcctViewer::logSketchLayers() {
@@ -7544,12 +7944,16 @@ void OcctViewer::logSketchLayers() {
   }
 }
 
-void OcctViewer::logSketchPointMarkers() {
+void OcctViewer::logSketchPointMarkers(const ShownSketchEntities* shown) {
   SketchPointMarkers markers;
-  for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
-    const auto look = m_sketchEntityLooks.find(object.get());
-    if (look != m_sketchEntityLooks.end() && look->second.point) {
-      countSketchPointMarker(look->second, markers);
+  ShownSketchEntities found;
+  if (shown == nullptr) {
+    found = shownSketchEntities();
+    shown = &found;
+  }
+  for (const ShownSketchEntity& entity : *shown) {
+    if (entity.look != nullptr && entity.look->point) {
+      countSketchPointMarker(*entity.look, markers);
     }
   }
   const QString line = sketchPointMarkerCounts(markers);
@@ -8192,8 +8596,32 @@ void OcctViewer::setProfilesFirst(bool on) {
   sceneChanged();
 }
 
+OcctViewer::ShownSketchEntities OcctViewer::shownSketchEntities() const {
+  ShownSketchEntities shown(m_sketchEntities.size());
+  // Each task reads the maps and writes its own entry only.
+  OSD_Parallel::For(
+      0, static_cast<int>(shown.size()),
+      [this, &shown](int i) {
+        const std::size_t at = static_cast<std::size_t>(i);
+        ShownSketchEntity& entry = shown[at];
+        entry.object = &m_sketchEntities[at];
+        const AIS_InteractiveObject* object = m_sketchEntities[at].get();
+        if (const auto look = m_sketchEntityLooks.find(object); look != m_sketchEntityLooks.end()) {
+          entry.look = &look->second;
+        }
+        if (const auto info = m_pickInfo.find(object); info != m_pickInfo.end()) {
+          entry.info = &info->second;
+        }
+        if (const auto through = m_sketchEntityThrough.find(object); through != m_sketchEntityThrough.end()) {
+          entry.through = &through->second;
+        }
+      },
+      shown.size() < 1024);
+  return shown;
+}
+
 void OcctViewer::coverProfileOutlines(const std::vector<std::pair<occ::handle<AIS_Shape>, QString>>& profiles,
-                                      bool redisplay) {
+                                      bool redisplay, const ShownSketchEntities* shown) {
   if (profiles.empty()) {
     return;
   }
@@ -8206,19 +8634,25 @@ void OcctViewer::coverProfileOutlines(const std::vector<std::pair<occ::handle<AI
     for (const auto& entry : profiles) {
       covers.try_emplace(entry.second);
     }
-    for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
-      const auto look = m_sketchEntityLooks.find(object.get());
-      if (look == m_sketchEntityLooks.end() || look->second.point || look->second.construction ||
-          look->second.centerline) {
+    ShownSketchEntities found;
+    if (shown == nullptr) {
+      found = shownSketchEntities();
+      shown = &found;
+    }
+    auto cover = covers.end();
+    const QString* owner = nullptr; // the entities come sketch by sketch
+    for (const ShownSketchEntity& entity : *shown) {
+      if (entity.look == nullptr || entity.info == nullptr || entity.look->point || entity.look->construction ||
+          entity.look->centerline) {
         continue;
       }
-      const auto info = m_pickInfo.find(object.get());
-      if (info == m_pickInfo.end()) {
-        continue;
+      if (owner == nullptr || *owner != entity.info->item.owner) {
+        owner = &entity.info->item.owner;
+        cover = covers.find(*owner);
       }
-      const auto cover = covers.find(info->second.item.owner);
-      if (cover != covers.end() && !object->Shape().IsNull()) {
-        cover->second.add(object->Shape());
+      const TopoDS_Shape& shape = (*entity.object)->Shape();
+      if (cover != covers.end() && !shape.IsNull()) {
+        cover->second.add(shape);
       }
     }
     for (auto& entry : covers) {
@@ -8260,11 +8694,9 @@ void OcctViewer::coverProfileOutlines(const std::vector<std::pair<occ::handle<AI
         asked.covered = asked.curves->coversEdge(asked.edge);
       },
       edges.size() < 16);
-  std::vector<std::unordered_set<const TopoDS_TShape*>> covered(count);
+  std::vector<std::vector<unsigned char>> covered(count); // each region's edges, in outline()'s order
   for (const OutlineEdge& asked : edges) {
-    if (asked.covered) {
-      covered[asked.region].insert(asked.edge.TShape().get());
-    }
+    covered[asked.region].push_back(asked.covered ? 1 : 0);
   }
   int changed = 0;
   for (std::size_t at = 0; at < count; ++at) {
@@ -8281,7 +8713,7 @@ void OcctViewer::coverProfileOutlines(const std::vector<std::pair<occ::handle<AI
   timing.setDetail(QStringLiteral("%1 regions, %2 changed").arg(count).arg(changed));
 }
 
-void OcctViewer::coverProfileOutlinesOf(const std::set<QString>* sketches) {
+void OcctViewer::coverProfileOutlinesOf(const std::set<QString>* sketches, const ShownSketchEntities* shown) {
   std::vector<std::pair<occ::handle<AIS_Shape>, QString>> profiles;
   for (const auto& [key, profile] : m_profiles) {
     const QString sketch = QString::fromStdString(key.first);
@@ -8289,7 +8721,7 @@ void OcctViewer::coverProfileOutlinesOf(const std::set<QString>* sketches) {
       profiles.emplace_back(profile, sketch);
     }
   }
-  coverProfileOutlines(profiles, true);
+  coverProfileOutlines(profiles, true, shown);
   logProfileOutlines();
 }
 
@@ -8466,7 +8898,17 @@ void OcctViewer::setHighlights(const std::vector<HighlightDisplay>& highlights) 
   m_selectionThroughCopies = 0;
   m_selectionFills = 0; // mitcad#5809
   m_selectionFillShadows = 0;
-  if (&highlights != &m_shownHighlights) {
+  if (m_shownHighlights.size() >= kSelectionMemoryItems && m_selectionMemoryTimer != nullptr) {
+    // Their buffers go with the next frame (OCCT releases what was removed
+    // as a redraw begins), which starts the timer anew.
+    m_selectionMemoryWanted = true;
+    m_selectionMemoryTimer->start(kSelectionMemoryLatestMs);
+  }
+  if (highlights.empty()) {
+    // Not kept with room for as many (mitcad#6488): a cleared selection of
+    // tens of thousands of edges held tens of megabytes here.
+    std::vector<HighlightDisplay>().swap(m_shownHighlights);
+  } else if (&highlights != &m_shownHighlights) {
     m_shownHighlights = highlights;
   }
   HighlightBuild build;
@@ -8570,6 +9012,15 @@ constexpr int kPickTreesSliceMs = 5;
 constexpr int kPickTreesRetryMs = 100;
 
 } // namespace
+
+void OcctViewer::returnSelectionMemory() {
+  if (!m_selectionMemoryWanted || highlightsPending() || isNavigating() ||
+      PressedMouseButtons() != Aspect_VKeyMouse_NONE) {
+    return; // the next frame starts the timer again
+  }
+  m_selectionMemoryWanted = false;
+  giveBackSelectionMemory();
+}
 
 void OcctViewer::startPickTrees() {
   if ((m_pickTreesWanted || m_pickTreesQueued) && !m_pickTreesTimer->isActive()) {
@@ -8721,6 +9172,80 @@ void OcctViewer::drawHighlightSlice() {
   m_drawingHighlights = false;
 }
 
+void OcctViewer::prepareBodyLook() {
+  if (m_bodyLookPrepared || m_bodyLook || m_view.IsNull() || m_context.IsNull() || m_fitPending || !isVisible()) {
+    return;
+  }
+  // Only the look the shaded styles with their edges in sight draw apart
+  // have, the default's: its passes (view/BodyStencil.hpp) take the most.
+  if (!shadedFaces(m_visualStyle) || !drawsEdgeLayers(m_visualStyle) || showsRenderedImage()) {
+    return;
+  }
+  m_bodyLookPrepared = true;
+  if (std::any_of(m_bodies.begin(), m_bodies.end(),
+                  [](const auto& body) { return body.second.style == BodyDisplay::Style::Normal; })) {
+    return; // drawn already
+  }
+  try {
+    // Beside the view at the depth of its centre: nothing of the sample is
+    // in the picture, and the view's depth range stays as it is. No fit
+    // meets it: none waits (above), and new bodies end it first
+    // (setBodies).
+    const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
+    const gp_XYZ extent = camera->ViewDimensions();
+    const gp_Vec right = gp_Vec(camera->Direction()).Crossed(gp_Vec(camera->Up())).Normalized();
+    const gp_Pnt corner = camera->Center().Translated(right * (10.0 * std::max({extent.X(), extent.Y(), 1.0})));
+    const TopoDS_Shape box = BRepPrimAPI_MakeBox(corner, 1.0, 1.0, 1.0).Shape();
+    BRepMesh_IncrementalMesh(box, 0.1);
+    BodyEntry sample;
+    sample.uid = "look";
+    sample.style = BodyDisplay::Style::Normal;
+    sample.shape = std::make_shared<geometry::Shape>(box);
+    sample.shape->set_display_meshed();
+    drawBody(sample, true);
+    m_bodyLook = std::move(sample);
+    // Outside the picture OCCT leaves an object out, except an infinite
+    // one. The infinite state reaches only the presentations an object has
+    // when it is set, and a layer reads it when a structure is added
+    // (view/BodyStencil.cpp, BodyStencilFinisher): displayed, marked, and
+    // displayed again.
+    const auto show = [this](const occ::handle<AIS_Shape>& object, int mode) {
+      m_context->Display(object, mode, -1, false);
+      object->SetInfiniteState(true);
+      m_context->Erase(object, false);
+      m_context->Display(object, mode, -1, false);
+    };
+    show(m_bodyLook->object, AIS_Shaded);
+    for (const auto& [edges, layer] :
+         {std::pair{m_bodyLook->hiddenEdges, m_hiddenLayer}, std::pair{m_bodyLook->visibleEdges, m_edgeLayer}}) {
+      if (!edges.IsNull()) {
+        m_context->SetZLayer(edges, layer);
+        show(edges, AIS_WireFrame);
+      }
+    }
+    m_frameWhole = false; // until the frame that draws it
+    sceneChanged();
+  } catch (const Standard_Failure& failure) {
+    // The first bodies make it, as without the sample.
+    qDebug().noquote() << QStringLiteral("View body look not prepared: %1").arg(QString::fromUtf8(failure.what()));
+    endBodyLook();
+  }
+}
+
+void OcctViewer::endBodyLook() {
+  if (!m_bodyLook) {
+    return;
+  }
+  for (const occ::handle<AIS_Shape>* object :
+       {&m_bodyLook->object, &m_bodyLook->hiddenEdges, &m_bodyLook->visibleEdges}) {
+    if (!object->IsNull()) {
+      m_context->Remove(*object, false);
+    }
+  }
+  m_bodyLook.reset();
+  m_bodyStencilDirty = true;
+}
+
 void OcctViewer::markBodyStencil() {
   if (!m_bodyStencilDirty || m_context.IsNull()) {
     return;
@@ -8767,6 +9292,18 @@ void OcctViewer::markBodyStencil() {
     faces->setRole(BodyStencilStructure::Role::Faces, id, offset, m_bodyStencil);
     edges->setRole(BodyStencilStructure::Role::Edges, id, offset, m_bodyStencil);
     numbered.emplace(key, std::make_pair(id, offset));
+  }
+  if (m_bodyLook && !m_bodyLook->object.IsNull() && !m_bodyLook->visibleEdges.IsNull()) {
+    // prepareBodyLook's sample takes part as a body does (mitcad#6088).
+    const occ::handle<BodyStencilStructure> faces = structureOf(m_bodyLook->object);
+    const occ::handle<BodyStencilStructure> edges = structureOf(m_bodyLook->visibleEdges);
+    if (!faces.IsNull() && !edges.IsNull()) {
+      const auto id = static_cast<std::uint8_t>(1 + next % 255);
+      const Graphic3d_PolygonOffset offset =
+          m_bodyLook->object->Attributes()->ShadingAspect()->Aspect()->PolygonOffset();
+      faces->setRole(BodyStencilStructure::Role::Faces, id, offset, m_bodyStencil);
+      edges->setRole(BodyStencilStructure::Role::Edges, id, offset, m_bodyStencil);
+    }
   }
   // The highlights drawn as objects of their own on a numbered body
   // (mitcad#5399): their lines by its number in the immediate layers, the
@@ -8968,7 +9505,12 @@ bool OcctViewer::drawHighlightShadows(const HighlightDisplay& highlight) {
   // (view/BodyStencil.hpp, BodyStencilShadow).
   look->BasicFillAreaAspect()->SetPolygonOffsets(Aspect_POM_Fill, -1.0f, -4.0f);
   const occ::handle<Graphic3d_StructureManager> manager = m_viewer->StructureManager();
+  const bool outlined = onDraftClasses(highlight); // mitcad#6673
   for (const ShadowSource& source : sources) {
+    if (outlined && !source.edges) {
+      m_selectionShadowSources.emplace_back(source.presentation.get(), source.presentation->Transformation().get());
+      continue;
+    }
     occ::handle<Prs3d_PresentationShadow> shadow = new Prs3d_PresentationShadow(manager, source.presentation);
     // The faces over the body with the bodies' frame (mitcad#5809, see
     // m_selectionFillLayer; in the top layer before, blended again over the
@@ -9172,12 +9714,25 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
   // A whole sketch's highlight from the shown sketch's own shapes
   // (MainWindow::itemShape), drawn as they are where each edge has its
   // polyline (mitcad#5257): no copy of each of a dense drawing's 22 571
-  // edges, cut again as it was cut, at each click on its row.
-  occ::handle<AIS_Shape> object =
-      sketchLine != Aspect_TOL_SOLID ? occ::handle<AIS_Shape>(new SketchDashLines(highlight.shape))
-      : kind == SelectKind::Sketch && !highlight.inputLines && edgesHavePolylines(highlight.shape)
-          ? occ::handle<AIS_Shape>(new AIS_Shape(highlight.shape))
-          : fineShape(boundaryPicks ? highlight.shape.Located(TopLoc_Location()) : highlight.shape, ownBody);
+  // edges, cut again as it was cut, at each click on its row. Its points and
+  // curves are drawn and picked by what is made on all cores (mitcad#6489).
+  const auto wholeSketchObject = [&highlight]() -> occ::handle<AIS_Shape> {
+    const occ::handle<WholeSketchShape> whole = new WholeSketchShape(highlight.shape);
+    if (whole->loose()) {
+      return occ::handle<AIS_Shape>(whole.get());
+    }
+    return edgesHavePolylines(highlight.shape) ? occ::handle<AIS_Shape>(new AIS_Shape(highlight.shape))
+                                               : occ::handle<AIS_Shape>();
+  };
+  occ::handle<AIS_Shape> object;
+  if (sketchLine != Aspect_TOL_SOLID) {
+    object = new SketchDashLines(highlight.shape);
+  } else if (kind == SelectKind::Sketch && !highlight.inputLines) {
+    object = wholeSketchObject();
+  }
+  if (object.IsNull()) {
+    object = fineShape(boundaryPicks ? highlight.shape.Located(TopLoc_Location()) : highlight.shape, ownBody);
+  }
   if (boundaryPicks && !highlight.shape.Location().IsIdentity()) {
     object->SetLocalTransformation(highlight.shape.Location().Transformation());
   }
@@ -9297,7 +9852,11 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
     // redraws only the immediate layers, and a tint is in the default
     // layer already.
     if (!highlight.light && !highlight.hoverLook && m_selectionFillLayer != Graphic3d_ZLayerId_UNKNOWN &&
-        (highlight.item.kind == SelectKind::Face || highlight.item.kind == SelectKind::Feature || whole)) {
+        (highlight.item.kind == SelectKind::Face || highlight.item.kind == SelectKind::Feature || whole) &&
+        onDraftClasses(highlight)) {
+      drawer->ShadingAspect()->Aspect()->SetInteriorStyle(Aspect_IS_EMPTY); // outlined only (mitcad#6673)
+    } else if (!highlight.light && !highlight.hoverLook && m_selectionFillLayer != Graphic3d_ZLayerId_UNKNOWN &&
+               (highlight.item.kind == SelectKind::Face || highlight.item.kind == SelectKind::Feature || whole)) {
       occ::handle<AIS_Shape> fill = new AIS_Shape(object->Shape());
       if (object->HasTransformation()) {
         fill->SetLocalTransformation(object->LocalTransformation());
@@ -9674,7 +10233,7 @@ void OcctViewer::logSelectionThrough() {
   }
 }
 
-void OcctViewer::setPreview(const TopoDS_Shape& shape, PreviewStyle style) {
+void OcctViewer::dropPreviews() {
   if (!m_preview.IsNull()) {
     m_context->Remove(m_preview, false);
     m_preview.Nullify();
@@ -9700,11 +10259,384 @@ void OcctViewer::setPreview(const TopoDS_Shape& shape, PreviewStyle style) {
     m_context->Remove(m_previewEmphasis, false);
     m_previewEmphasis.Nullify();
   }
-  m_previewInterference = style == PreviewStyle::Interference;
+  m_previewInterference = false;
+  // And a component being placed (mitcad#6717).
+  for (const occ::handle<AIS_Shape>& body : m_placedPreview) {
+    m_context->Remove(body, false);
+  }
+  m_placedPreview.clear();
+  m_placedBodies.clear();
   // So does Measure's readout (mitcad#3551).
   if (m_measureReadoutOverlay != nullptr) {
     setMeasureReadout(MeasureReadout(), MeasureReadoutActions());
   }
+}
+
+void OcctViewer::setPlacedPreview(const std::vector<PlacedBody>& bodies) {
+  dropPreviews();
+  m_placedBodies = bodies;
+  drawPlacedPreview();
+  sceneChanged();
+}
+
+void OcctViewer::drawPlacedPreview() {
+  for (const occ::handle<AIS_Shape>& body : m_placedPreview) {
+    m_context->Remove(body, false);
+  }
+  m_placedPreview.clear();
+  if (m_placedBodies.empty()) {
+    logPlacingLook(QStringLiteral("none"));
+    return;
+  }
+  // As the visual style draws the design's bodies: their colours and
+  // textures in the shaded styles, see-through in Translucent; the
+  // wireframe styles draw no faces' colours, there it is the preview's blue.
+  const bool ownLook = shadedFaces(m_visualStyle);
+  const BodyDisplay::Style style = !ownLook                                    ? BodyDisplay::Style::New
+                                   : m_visualStyle == VisualStyle::Translucent ? BodyDisplay::Style::Ghost
+                                                                               : BodyDisplay::Style::Normal;
+  const bool edges = m_visualStyle == VisualStyle::ShadedVisibleEdges ||
+                     m_visualStyle == VisualStyle::ShadedHiddenEdges;
+  PlainEdges plain;
+  plain.color = m_bodyEdgeLook.color.isValid() ? occtColor(m_bodyEdgeLook.color) : kEdgeColor;
+  plain.width = plainEdgeWidth(BodyEntry());
+  const auto colorOfLook = [](const PlacedLook& look) {
+    return look.appearance.id.isEmpty() ? QColor() : look.appearance.displayColor;
+  };
+  const auto lookName = [](const PlacedLook& look) {
+    return look.appearance.id.isEmpty() ? QStringLiteral("default") : look.appearance.id;
+  };
+  QStringList looks;
+  for (const PlacedBody& body : m_placedBodies) {
+    if (!body.shape || body.shape->occt().IsNull()) {
+      continue;
+    }
+    std::vector<BodyDisplay::FaceLook> faceLooks;
+    QString faceText;
+    for (const auto& [faces, look] : body.faces) {
+      BodyDisplay::FaceLook faceLook;
+      faceLook.faces = faces;
+      faceLook.color = colorOfLook(look);
+      faceLook.appearance = look.appearance;
+      faceText += QStringLiteral(", %1 faces %2 %3")
+                      .arg(faces.size())
+                      .arg(lookName(look), faceLook.color.isValid() ? faceLook.color.name() : qtColor(kBodyColor).name());
+      faceLooks.push_back(std::move(faceLook));
+    }
+    occ::handle<AIS_Shape> first;
+    for (const gp_Trsf& place : body.places) {
+      const occ::handle<AIS_Shape> object =
+          makeBodyObject(*body.shape, style, colorOfLook(body.look), &body.look.appearance, faceLooks, m_visualStyle,
+                         m_paper, false, nullptr, nullptr, std::array<double, 2>{0.0, 0.0}, body.grain, plain, true);
+      // Meshed here only where no job meshed it, as the preview's shape.
+      drawWithoutMeshing(object);
+      if (ownLook && edges) {
+        const occ::handle<Prs3d_Drawer>& drawer = object->Attributes();
+        drawer->SetFaceBoundaryDraw(true);
+        drawer->SetFaceBoundaryAspect(new Prs3d_LineAspect(plain.color, Aspect_TOL_SOLID, plain.width));
+      }
+      object->SetLocalTransformation(place);
+      m_context->Display(object, AIS_Shaded, -1, false);
+      if (!m_provisional.IsNull()) {
+        // A provisional drag presentation stands in for it (mitcad#636).
+        m_context->Erase(object, false);
+      }
+      if (first.IsNull()) {
+        first = object;
+      }
+      m_placedPreview.push_back(object);
+    }
+    if (first.IsNull()) {
+      continue;
+    }
+    // The colour the object has, not the one it was asked for.
+    Quantity_Color drawn;
+    first->Color(drawn);
+    const bool textured = dynamic_cast<const TexturedBody*>(first.get()) != nullptr;
+    looks << QStringLiteral("%1 %2%3%4").arg(lookName(body.look), qtColor(drawn).name(),
+                                             textured ? QStringLiteral(" textured") : QString(), faceText);
+  }
+  logPlacingLook(!ownLook          ? QStringLiteral("preview color")
+                 : looks.isEmpty() ? QStringLiteral("none")
+                                   : looks.join(QStringLiteral("; ")));
+}
+
+void OcctViewer::logPlacingLook(const QString& look) {
+  if (look != m_loggedPlacingLook) {
+    m_loggedPlacingLook = look;
+    qDebug().noquote() << QStringLiteral("View placing look: %1").arg(look);
+  }
+}
+
+namespace {
+
+// The colour the faces of a presentation's group are drawn in; none for
+// lines and points.
+std::optional<Quantity_Color> filledColor(const occ::handle<Graphic3d_Group>& group) {
+  if (group.IsNull()) {
+    return std::nullopt;
+  }
+  const occ::handle<Graphic3d_AspectFillArea3d> fill =
+      occ::handle<Graphic3d_AspectFillArea3d>::DownCast(group->Aspects());
+  if (fill.IsNull()) {
+    return std::nullopt;
+  }
+  return fill->InteriorColor();
+}
+
+} // namespace
+
+QString OcctViewer::drawnLookFault(const BodyEntry& entry) const {
+  if (!shadedFaces(m_visualStyle) ||
+      (entry.style != BodyDisplay::Style::Normal && entry.style != BodyDisplay::Style::Ghost)) {
+    return QString();
+  }
+  occ::handle<AIS_Shape> object = entry.object;
+  if (!entry.instanceLook.empty()) {
+    // A copy draws its set's shared presentation (mitcad#3742).
+    const auto set = m_instanceSets.find(entry.instanceLook);
+    if (set == m_instanceSets.end()) {
+      return QStringLiteral("without the set it is a copy of");
+    }
+    object = set->second.body;
+  }
+  if (object.IsNull() || !entry.shape) {
+    return QStringLiteral("not drawn");
+  }
+  const auto asked = [](const QColor& color) -> Quantity_Color {
+    return color.isValid() ? occtColor(color) : kBodyColor;
+  };
+  const auto differs = [](const Quantity_Color& is, const Quantity_Color& wanted) -> QString {
+    return QStringLiteral("drawn %1, not %2").arg(qtColor(is).name(), qtColor(wanted).name());
+  };
+  const Quantity_Color own = asked(lookColor(entry));
+  Quantity_Color drawn;
+  object->Color(drawn);
+  if (!drawn.IsEqual(own)) {
+    return differs(drawn, own);
+  }
+  const double seeThrough = lookTransparency(entry);
+  if (std::abs(object->Transparency() - seeThrough) > 1e-3) {
+    return QStringLiteral("drawn %1% see-through, not %2%")
+        .arg(qRound(object->Transparency() * 100.0))
+        .arg(qRound(seeThrough * 100.0));
+  }
+  // A see-through body and the component palette draw no faces in colours
+  // of their own (drawBody).
+  static const std::vector<BodyDisplay::FaceLook> none;
+  const std::vector<BodyDisplay::FaceLook>& faceLooks =
+      seeThrough > 0.0 || m_componentColors ? none : entry.faceLooks;
+  if (const auto* textured = dynamic_cast<const TexturedBody*>(object.get())) {
+    if (textured->looks() != faceLooks.size() + 1) {
+      return QStringLiteral("drawn with %1 looks, not %2")
+          .arg(static_cast<qulonglong>(textured->looks()))
+          .arg(static_cast<qulonglong>(faceLooks.size() + 1));
+    }
+    // The body's look first, then its face groups' in their order, each as
+    // texturedBodyOf makes it.
+    for (std::size_t i = 0; i <= faceLooks.size(); ++i) {
+      const ViewLook wanted = i == 0 ? viewLookOf(&entry.appearance, entry.color)
+                                     : viewLookOf(&faceLooks[i - 1].appearance, faceLooks[i - 1].color);
+      const Quantity_Color& lit = wanted.texture.IsNull() ? wanted.color : wanted.tint;
+      if (!textured->litColor(i).IsEqual(lit)) {
+        return differs(textured->litColor(i), lit);
+      }
+    }
+    return QString();
+  }
+  if (const auto* colored = dynamic_cast<const AIS_ColoredShape*>(object.get())) {
+    // One face of each look: a look's faces were given their colour
+    // together.
+    for (const BodyDisplay::FaceLook& look : faceLooks) {
+      const auto face = std::find_if(look.faces.begin(), look.faces.end(), [&entry](int index) {
+        return index >= 0 && index < entry.shape->face_count();
+      });
+      if (face == look.faces.end()) {
+        continue;
+      }
+      const auto* aspects = colored->CustomAspectsMap().Seek(entry.shape->face(*face));
+      if (aspects == nullptr || aspects->IsNull()) {
+        return QStringLiteral("drawn without a painted face's color");
+      }
+      const Quantity_Color painted = (*aspects)->ShadingAspect()->Color();
+      if (!painted.IsEqual(asked(look.color))) {
+        return QStringLiteral("a painted face %1").arg(differs(painted, asked(look.color)));
+      }
+    }
+    return QString();
+  }
+  if (!faceLooks.empty()) {
+    return QStringLiteral("drawn without its painted faces");
+  }
+  // What its presentation was given to draw: the groups' own aspects.
+  for (NCollection_Sequence<occ::handle<PrsMgr_Presentation>>::Iterator it(object->Presentations()); it.More();
+       it.Next()) {
+    const occ::handle<PrsMgr_Presentation>& presentation = it.Value();
+    if (presentation.IsNull() || presentation->Mode() != AIS_Shaded || presentation->MustBeUpdated()) {
+      continue;
+    }
+    for (NCollection_Sequence<occ::handle<Graphic3d_Group>>::Iterator group(presentation->Groups()); group.More();
+         group.Next()) {
+      const std::optional<Quantity_Color> filled = filledColor(group.Value());
+      if (filled && !filled->IsEqual(own)) {
+        return QStringLiteral("its faces %1").arg(differs(*filled, own));
+      }
+    }
+  }
+  return QString();
+}
+
+QString OcctViewer::drawnOver() const {
+  QStringList over;
+  if (!m_preview.IsNull() && m_context->IsDisplayed(m_preview)) {
+    Quantity_Color drawn;
+    m_preview->Color(drawn);
+    over << QStringLiteral("a preview %1, %2% see-through")
+                .arg(qtColor(drawn).name())
+                .arg(qRound(m_preview->Transparency() * 100.0));
+  }
+  if (!m_placedPreview.empty()) {
+    over << QStringLiteral("%1 bodies being placed").arg(static_cast<qulonglong>(m_placedPreview.size()));
+  }
+  if (!m_highlights.empty()) {
+    over << QStringLiteral("%1 highlights").arg(static_cast<qulonglong>(m_highlights.size()));
+  }
+  for (const auto& [key, entry] : m_bodies) {
+    if (entry.object.IsNull()) {
+      continue;
+    }
+    bool highlighted = false;
+    bool waits = false;
+    for (NCollection_Sequence<occ::handle<PrsMgr_Presentation>>::Iterator it(entry.object->Presentations()); it.More();
+         it.Next()) {
+      const occ::handle<PrsMgr_Presentation>& presentation = it.Value();
+      if (!presentation.IsNull()) {
+        highlighted = highlighted || presentation->IsHighlighted();
+        waits = waits || presentation->MustBeUpdated();
+      }
+    }
+    if (highlighted) {
+      over << QStringLiteral("%1 highlighted whole").arg(QString::fromStdString(key));
+    }
+    if (waits) {
+      over << QStringLiteral("%1 not updated").arg(QString::fromStdString(key));
+    }
+  }
+  return over.isEmpty() ? QStringLiteral("none") : over.join(QStringLiteral("; "));
+}
+
+OcctViewer::DrawnLooks OcctViewer::drawnLooks() const {
+  DrawnLooks found;
+  found.over = drawnOver();
+  found.shaded = shadedFaces(m_visualStyle);
+  for (const auto& [key, entry] : m_bodies) {
+    if (entry.style != BodyDisplay::Style::Normal && entry.style != BodyDisplay::Style::Ghost) {
+      continue;
+    }
+    ++found.bodies;
+    found.copies += entry.instanceLook.empty() ? 0 : 1;
+    const QString name = QString::fromStdString(key);
+    if (const QString fault = drawnLookFault(entry); !fault.isEmpty()) {
+      found.faults << QStringLiteral("%1 %2").arg(name, fault);
+    }
+    const auto set = m_instanceSets.find(entry.instanceLook);
+    const occ::handle<AIS_Shape>& object =
+        !entry.instanceLook.empty() && set != m_instanceSets.end() ? set->second.body : entry.object;
+    if (object.IsNull()) {
+      continue;
+    }
+    Quantity_Color drawn;
+    object->Color(drawn);
+    const QColor asked = lookColor(entry);
+    found.looks << QStringLiteral("%1 %2 %3 drawn %4")
+                       .arg(name, entry.appearance.id.isEmpty() ? QStringLiteral("default") : entry.appearance.id,
+                            asked.isValid() ? asked.name() : qtColor(kBodyColor).name(), qtColor(drawn).name());
+  }
+  return found;
+}
+
+int OcctViewer::stainDrawnLooks(const QRegularExpression& bodies, const QColor& color) {
+  int stained = 0;
+  for (const auto& [key, entry] : m_bodies) {
+    if (!bodies.match(QString::fromStdString(key)).hasMatch()) {
+      continue;
+    }
+    const auto set = m_instanceSets.find(entry.instanceLook);
+    const occ::handle<AIS_Shape>& object =
+        !entry.instanceLook.empty() && set != m_instanceSets.end() ? set->second.body : entry.object;
+    if (object.IsNull()) {
+      continue;
+    }
+    object->SetColor(occtColor(color));
+    ++stained;
+  }
+  qDebug().noquote() << QStringLiteral("View drawn looks stained %1 (test): %2 bodies").arg(color.name()).arg(stained);
+  sceneChanged();
+  return stained;
+}
+
+bool OcctViewer::bodyLooksLogged() {
+  static const bool on = qEnvironmentVariableIsSet("MITCAD_LOG_BODY_LOOKS");
+  return on;
+}
+
+void OcctViewer::logBodyLooks() {
+  if (!bodyLooksLogged()) {
+    return;
+  }
+  QStringList looks;
+  QStringList faults;
+  for (const auto& [key, entry] : m_bodies) {
+    if (const QString fault = drawnLookFault(entry); !fault.isEmpty()) {
+      faults << QStringLiteral("%1 %2").arg(QString::fromStdString(key), fault);
+    }
+    if (entry.style != BodyDisplay::Style::Normal) {
+      continue;
+    }
+    // A copy drawn instanced has its set's object's colour (mitcad#3742).
+    const auto set = m_instanceSets.find(entry.instanceLook);
+    const occ::handle<AIS_Shape>& object =
+        !entry.instanceLook.empty() && set != m_instanceSets.end() ? set->second.body : entry.object;
+    if (object.IsNull()) {
+      continue;
+    }
+    Quantity_Color drawn;
+    object->Color(drawn);
+    QString look = QStringLiteral("%1 %2 %3")
+                       .arg(QString::fromStdString(key),
+                            entry.appearance.id.isEmpty() ? QStringLiteral("default") : entry.appearance.id,
+                            qtColor(drawn).name());
+    for (const BodyDisplay::FaceLook& face : entry.faceLooks) {
+      look += QStringLiteral(", %1 faces %2 %3")
+                  .arg(face.faces.size())
+                  .arg(face.appearance.id.isEmpty() ? QStringLiteral("default") : face.appearance.id,
+                       face.color.isValid() ? face.color.name() : qtColor(kBodyColor).name());
+    }
+    looks << look;
+  }
+  const QString text = looks.isEmpty() ? QStringLiteral("none") : looks.join(QStringLiteral("; "));
+  if (text != m_loggedBodyLooks) {
+    m_loggedBodyLooks = text;
+    qDebug().noquote() << QStringLiteral("View body looks: %1").arg(text);
+  }
+  const QString differing = faults.join(QStringLiteral("; "));
+  if (differing != m_loggedLookFaults) {
+    m_loggedLookFaults = differing;
+    for (const QString& fault : std::as_const(faults)) {
+      qWarning().noquote() << QStringLiteral("View drawn look differs: %1").arg(fault);
+    }
+  }
+  const QString over = drawnOver();
+  if (over != m_loggedDrawnOver) {
+    m_loggedDrawnOver = over;
+    qDebug().noquote() << QStringLiteral("View over the bodies: %1").arg(over);
+  }
+}
+
+void OcctViewer::setPreview(const TopoDS_Shape& shape, PreviewStyle style) {
+  dropPreviews();
+  logPlacingLook(QStringLiteral("none")); // a component being placed went with them (mitcad#6717)
+  m_previewInterference = style == PreviewStyle::Interference;
   // A measurement's dimension line and end marks are an optional overlay:
   // drawn and logged from their usable parts only, so that an edge without
   // a curve cannot take Measure down; its values stay in the panel
@@ -10817,8 +11749,10 @@ void OcctViewer::drawHoverReveal(const BodyEntry* entry,
   }
   m_hoverRevealShadows.clear();
   if (entry == nullptr) {
-    if (!m_hoverRevealEdges.IsNull() && m_context->IsDisplayed(m_hoverRevealEdges)) {
-      m_context->Erase(m_hoverRevealEdges, false);
+    for (const occ::handle<AIS_Shape>& edges : {m_hoverRevealHidden, m_hoverRevealEdges}) {
+      if (!edges.IsNull() && m_context->IsDisplayed(edges)) {
+        m_context->Erase(edges, false);
+      }
     }
     if (drawn && !m_view.IsNull()) {
       m_view->Invalidate();
@@ -10826,9 +11760,14 @@ void OcctViewer::drawHoverReveal(const BodyEntry* entry,
     return;
   }
   // The style's faces draw no edges, so the body's presentation has none:
-  // its edges are an object of their own, from the same copies of its
+  // its edges are two objects of their own, from the same copies of its
   // edges the other styles draw (mitcad#1633; a mesh body's from its mesh),
-  // made again only for another body or shape.
+  // made again only for another body or shape: those in sight, and all of
+  // them for the ones behind its faces, as the hidden-edge styles draw them
+  // (view/HiddenEdgeLines.hpp, solid). Not one presentation drawn twice:
+  // the lines behind leave no depth, which is set in their own groups; with
+  // it the lines in sight met that depth instead of the faces' and covered
+  // them all (mitcad#6972).
   const TopoDS_Shape& source = entry->object->Shape();
   // In sight as the other styles draw a body's edges: Preferences ›
   // Display › Body edge color and width (mitcad#3839).
@@ -10841,30 +11780,43 @@ void OcctViewer::drawHoverReveal(const BodyEntry* entry,
                            .arg(plainWidth);
   bool restyled = false;
   if (m_hoverRevealEdges.IsNull() || !m_hoverRevealSource.IsSame(source)) {
-    if (!m_hoverRevealEdges.IsNull()) {
-      m_context->Remove(m_hoverRevealEdges, false);
+    for (const occ::handle<AIS_Shape>& edges : {m_hoverRevealHidden, m_hoverRevealEdges}) {
+      if (!edges.IsNull()) {
+        m_context->Remove(edges, false);
+      }
     }
     m_hoverRevealSource = source;
-    m_hoverRevealEdges = new AIS_Shape(entry->edges ? entry->edges->drawn() : edgesOf(source));
+    const TopoDS_Shape copies = entry->edges ? entry->edges->drawn() : edgesOf(source);
+    m_hoverRevealHidden = new HiddenEdgeLines(copies);
+    m_hoverRevealEdges = new AIS_Shape(copies);
+    drawWithoutMeshing(m_hoverRevealHidden);
     drawWithoutMeshing(m_hoverRevealEdges);
     m_hoverRevealLook.clear();
   }
   if (look != m_hoverRevealLook) {
-    // Its lines take the aspects when computed: drawn anew below.
+    // Their lines take the aspects when computed: drawn anew below. Behind
+    // the faces in a colour apart from the faces, the hover's tint and the
+    // edges in sight (HoverHiddenEdge, docs/ui-conventions.md).
+    setEdgeStyle(m_hoverRevealHidden, viewRole(ColorRole::HoverHiddenEdge), plainWidth);
     setEdgeStyle(m_hoverRevealEdges, plainColor, plainWidth);
     restyled = !m_hoverRevealLook.isEmpty();
     m_hoverRevealLook = look;
   }
-  // Placed and cut (Section Analysis) as the body is.
-  m_hoverRevealEdges->SetLocalTransformation(entry->object->Transformation());
-  m_hoverRevealEdges->SetClipPlanes(entry->object->ClipPlanes());
-  // In sight: against the scene's depth, which holds the body's faces.
-  m_context->SetZLayer(m_hoverRevealEdges, m_hoverRevealSightLayer);
-  if (!m_context->IsDisplayed(m_hoverRevealEdges)) {
-    m_context->Display(m_hoverRevealEdges, AIS_WireFrame, -1, false); // never picked
-  }
-  if (restyled) {
-    m_context->Redisplay(m_hoverRevealEdges, false);
+  // Behind its faces: all its edges, without depth. In sight: against the
+  // scene's depth, which holds the body's faces; they cover the first where
+  // nothing hides them; no hidden lines computed.
+  for (const auto& [edges, layer] : {std::pair{m_hoverRevealHidden, m_hoverRevealHiddenLayer},
+                                     std::pair{m_hoverRevealEdges, m_hoverRevealSightLayer}}) {
+    // Placed and cut (Section Analysis) as the body is.
+    edges->SetLocalTransformation(entry->object->Transformation());
+    edges->SetClipPlanes(entry->object->ClipPlanes());
+    m_context->SetZLayer(edges, layer);
+    if (!m_context->IsDisplayed(edges)) {
+      m_context->Display(edges, AIS_WireFrame, -1, false); // never picked
+    }
+    if (restyled) {
+      m_context->Redisplay(edges, false);
+    }
   }
   // Shadows draw their presentation's own groups with its placement and
   // clipping: nothing is computed for them. Highlighted, they take the
@@ -10904,19 +11856,6 @@ void OcctViewer::drawHoverReveal(const BodyEntry* entry,
   const occ::handle<Prs3d_Drawer> veil = lookOf(own, kVeilTransparency);
   for (const occ::handle<Graphic3d_Structure>& presentation : presentations) {
     addShadow(presentation, m_hiddenLayer, veil);
-  }
-  // Behind its faces: the same edges' presentation again, without depth,
-  // in a colour apart from the faces, the hover's tint and the edges in
-  // sight (HoverHiddenEdge, docs/ui-conventions.md), solid. The edges in
-  // sight cover it where nothing hides them; no hidden lines computed.
-  for (NCollection_Sequence<occ::handle<PrsMgr_Presentation>>::Iterator it(m_hoverRevealEdges->Presentations());
-       it.More(); it.Next()) {
-    const occ::handle<PrsMgr_Presentation>& presentation = it.Value();
-    if (presentation.IsNull() || !presentation->IsDisplayed() || presentation->MustBeUpdated()) {
-      continue;
-    }
-    addShadow(presentation, m_hoverRevealHiddenLayer, lookOf(viewRole(ColorRole::HoverHiddenEdge), 0.0f));
-    break;
   }
   // For the UI tests (mitcad#5425): the look drawn, when it changes.
   const QString logged = QStringLiteral("View hover reveal look: faces %1 with a veil at %2%, edges behind "
@@ -12881,12 +13820,21 @@ void OcctViewer::restoreCamera() {
   endViewAnimation();
   if (!m_savedCamera.IsNull()) {
     const CameraProjection projection = cameraProjection();
-    // In the view's aspect now, with the height the saved view showed: the
-    // window may have been resized in the sketch (mitcad#1996).
-    mitcad::copyCameraKeepingAspect(*m_view->Camera(), m_savedCamera);
+    Graphic3d_Camera& camera = *m_view->Camera();
+    // Use the current OCCT viewport dimensions. The camera can still have
+    // the old aspect when a resize and Finish Sketch arrive together.
+    if (!m_view->Window().IsNull()) {
+      int pixelsWide = 0;
+      int pixelsHigh = 0;
+      m_view->Window()->Size(pixelsWide, pixelsHigh);
+      if (pixelsWide > 0 && pixelsHigh > 0) {
+        camera.SetAspect(static_cast<double>(pixelsWide) / pixelsHigh);
+      }
+    }
+    // Fit the height of the saved view to the current aspect (mitcad#1996).
+    mitcad::copyCameraKeepingAspect(camera, m_savedCamera);
     m_savedCamera.Nullify();
     // Anaglyph 3D switched in the sketch stays as it is (mitcad#1449).
-    Graphic3d_Camera& camera = *m_view->Camera();
     keepProjection(camera);
     // A projection chosen while editing also applies to the restored view.
     if (!m_anaglyph && !m_orthographicFaces &&
@@ -13316,6 +14264,11 @@ QRectF OcctViewer::previewScreenBox() const {
   if (!m_preview.IsNull() && m_context->IsDisplayed(m_preview)) {
     BRepBndLib::Add(m_preview->Shape(), box);
   }
+  for (const occ::handle<AIS_Shape>& body : m_placedPreview) {
+    if (m_context->IsDisplayed(body)) {
+      BRepBndLib::Add(body->Shape().Moved(TopLoc_Location(body->LocalTransformation())), box);
+    }
+  }
   if (!m_previewGuide.IsNull() && m_context->IsDisplayed(m_previewGuide)) {
     BRepBndLib::Add(m_previewGuide->Shape(), box);
   }
@@ -13343,6 +14296,11 @@ QImage OcctViewer::grabWithoutPreviews() {
   }
   if (!m_preview.IsNull() && m_context->IsDisplayed(m_preview)) {
     hidden.emplace_back(m_preview, m_previewMode);
+  }
+  for (const occ::handle<AIS_Shape>& body : m_placedPreview) {
+    if (m_context->IsDisplayed(body)) {
+      hidden.emplace_back(body, static_cast<int>(AIS_Shaded));
+    }
   }
   if (!m_previewGuide.IsNull() && m_context->IsDisplayed(m_previewGuide)) {
     hidden.emplace_back(m_previewGuide, static_cast<int>(AIS_WireFrame));
@@ -14042,6 +15000,7 @@ bool OcctViewer::setCubeBody(const TopoDS_Shape& shape, const gp_Trsf& placement
     drawCubeBody(m_cubeBodyMesh, colors); // other colours at most
     return true;
   }
+  ScopedTiming timing("cube body"); // with "cube places" where those are logged (mitcad#6429)
   // Turned into the design's axes as its occurrence places it (mitcad#5886).
   auto mesh = std::make_shared<CubeBodyMesh>(cubeBodyMesh(shape, placement));
   if (mesh->empty()) {
@@ -14131,6 +15090,9 @@ void OcctViewer::sizeCubeButtons() {
 }
 
 void OcctViewer::logCubeCorner() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // "Orientation cube corner 150 %: area 285, offset 150, cube 105.0 px,
   // font 16.8 px; home 54x36 icon 21 at -110,-137; arrows 39x39 icon 18,
   // up 0,-102 down 0,102 ...; closest 0 px apart" (mitcad#2071, for UI
@@ -14345,15 +15307,23 @@ void OcctViewer::applyCubePersistence() {
   // From the anchor corner OCCT keeps it at (mitcad#3347): at the default
   // place the upper right, its middle cubeOffset plus the cube insets in
   // from the right and the top, as before.
-  const QPoint middle = cubeMiddle();
-  const CubeAnchor anchor = cubePersistenceAnchor();
+  m_cubeStand = cubeStand();
+  const auto& [anchor, offset, ratio] = *m_cubeStand;
   const bool left = anchor == CubeAnchor::TopLeft || anchor == CubeAnchor::BottomLeft;
   const bool top = anchor == CubeAnchor::TopLeft || anchor == CubeAnchor::TopRight;
   const Aspect_TypeOfTriedronPosition corner = top ? (left ? Aspect_TOTP_LEFT_UPPER : Aspect_TOTP_RIGHT_UPPER)
                                                    : (left ? Aspect_TOTP_LEFT_LOWER : Aspect_TOTP_RIGHT_LOWER);
-  const QPoint offset(left ? middle.x() : width() - middle.x(), top ? middle.y() : height() - middle.y());
-  m_orientationCube->SetTransformPersistence(cubePersistence(m_cubeRatio, corner, offset));
+  m_orientationCube->SetTransformPersistence(cubePersistence(ratio, corner, offset));
   logCubeAxes(); // the letters moved with the corner (mitcad#5669)
+}
+
+OcctViewer::CubeStand OcctViewer::cubeStand() const {
+  const QPoint middle = cubeMiddle();
+  const CubeAnchor anchor = cubePersistenceAnchor();
+  const bool left = anchor == CubeAnchor::TopLeft || anchor == CubeAnchor::BottomLeft;
+  const bool top = anchor == CubeAnchor::TopLeft || anchor == CubeAnchor::TopRight;
+  const QPoint offset(left ? middle.x() : width() - middle.x(), top ? middle.y() : height() - middle.y());
+  return {anchor, offset, m_cubeRatio};
 }
 
 void OcctViewer::setCoveredRects(const std::vector<QRect>& rects) {
@@ -14456,7 +15426,15 @@ void OcctViewer::setOverlayInsets(const QMargins& insets, const QMargins& cube) 
     line += QStringLiteral(", cube %1 %2").arg(cube.top()).arg(cube.right()); // nested (mitcad#2872)
   }
   qDebug().noquote() << line;
-  applyCubePlacement();
+  if (m_cubeStand == cubeStand()) {
+    // The cube stays where it is (the message band's row came or went):
+    // taken out and shown again it would lose its hover, which a drag on it
+    // does not pick again (mitcad#6567).
+    logCubeAxes();
+    sceneChanged();
+  } else {
+    applyCubePlacement();
+  }
   placeHomeButton();
   placeCubeArrows();
   for (QWidget* overlay : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
@@ -14479,7 +15457,7 @@ void OcctViewer::placeHomeButton() {
   const QPoint middle = cubeMiddle();
   m_homeButton->move(middle.x() - cubeScaled(73), middle.y() - cubeOffset() + cubeScaled(9));
   m_homeButton->raise();
-  if (m_cubeMove) {
+  if (m_cubeMove || !uiPlacesLogged()) {
     return; // logged where the corner is dropped
   }
   const QPoint at = mapTo(window(), m_homeButton->geometry().center());
@@ -14535,12 +15513,12 @@ void OcctViewer::updateCubeArrows() {
     changed = changed || arrow->isHidden() == shown;
     arrow->setVisible(shown);
   }
-  if (shown) {
+  if (shown && uiPlacesLogged()) {
     for (const auto& [id, arrow] : m_cubeArrows) {
       const QPoint at = mapTo(window(), arrow->geometry().center());
       qDebug().noquote() << QStringLiteral("Orientation cube arrow %1 at %2,%3").arg(id).arg(at.x()).arg(at.y());
     }
-  } else if (changed) {
+  } else if (!shown && changed) {
     qDebug().noquote() << "Orientation cube arrows hidden";
   }
 }
@@ -14633,6 +15611,9 @@ bool OcctViewer::isOnOrientationCube(const QPointF& position) {
 void OcctViewer::cameraMoved() { m_restTimer->start(); }
 
 void OcctViewer::logViewArea() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Where the view is in the window, for UI tests that click in it.
   const QPoint corner = mapTo(window(), QPoint(0, 0));
   qDebug().noquote() << QStringLiteral("View area %1 %2 %3 %4")
@@ -14690,11 +15671,13 @@ void OcctViewer::logCamera() {
   // View › Turntable keeps it moving (mitcad#3249), and so does a held drag
   // of the orientation cube's Pan or Zoom control (mitcad#3794), also when
   // the application's button state does not show it (input sent to the
-  // control): its rest is where it was let go, not a pause of the drag.
+  // control): its rest is where it was let go, not a pause of the drag. So
+  // does a held drag on the cube itself (mitcad#6567).
   // Export Turntable's Preview too (mitcad#5433): its frames keep their
   // projection, as the export's do.
   const bool moving = !ViewAnimation()->IsStopped() || QGuiApplication::mouseButtons() != Qt::NoButton ||
-                      m_turntable.has_value() || m_cubeNavigate.has_value() || !m_turntablePreviewLast.IsNull();
+                      m_turntable.has_value() || m_cubeNavigate.has_value() || m_cubePress ||
+                      !m_turntablePreviewLast.IsNull();
   if (moving) {
     m_restTimer->start();
     return;
@@ -14806,22 +15789,30 @@ void OcctViewer::logOrientationCube() {
   // the places on a grid that pick it, the one nearest their middle whose
   // neighbours pick it too. The cube's own perspective as the camera looks
   // now, as the next frame draws it.
-  updateCubeEye();
+  ScopedTiming timing("cube places"); // in a slow UI test step's timed parts (mitcad#6429)
+  const bool turned = updateCubeEye();
+  const bool hovered = m_context->HasDetected(); // a highlight that goes below
   constexpr int kStep = 2;
   const QRect area = cubeArea().toRect();
   const int columns = area.width() / kStep;
   const int rows = area.height() / kStep;
-  // The part each place picks, -1 for none. A pick at every place took about
-  // a second, each time the camera came to rest (mitcad#6429): the places in
-  // the middle of a part and beside the cube are told by those around them.
+  // The part each place picks, -1 for none, as MoveTo would detect it but
+  // without its highlight (detectQuietly()): each change from one part to
+  // another built the new part's highlight and took the old one's away, so
+  // that this took a second and more each time the camera came to rest, with
+  // few picks too (mitcad#6429). The places in the middle of a part and
+  // beside the cube are told by those around them.
   constexpr int kPitch = 4;
+  int picks = 0;
   const std::vector<int> grid = pickGrid(columns, rows, kPitch, [&](int i, int j) {
     const NCollection_Vec2<int> pixel =
         toDevicePixels(QPointF(area.left() + i * kStep, area.top() + j * kStep));
-    m_context->MoveTo(pixel.x(), pixel.y(), m_view, false);
-    const auto owner = occ::handle<AIS_ViewCubeOwner>::DownCast(m_context->DetectedOwner());
+    ++picks;
+    const PixelAccepts accepted(this); // each owner tested once
+    const auto owner = occ::handle<AIS_ViewCubeOwner>::DownCast(detectQuietly(pixel));
     return owner.IsNull() ? -1 : static_cast<int>(owner->MainOrientation());
   });
+  timing.setDetail(QStringLiteral("%1 pick(s) for %2 place(s)").arg(picks).arg(grid.size()));
   const auto at = [&](int i, int j) { return grid[static_cast<std::size_t>(j * columns + i)]; };
   std::map<int, std::vector<std::pair<int, int>>> places;
   // The extent of the places that pick the cube (grid cells).
@@ -14911,7 +15902,9 @@ void OcctViewer::logOrientationCube() {
                                    cubeInPerspective() ? QStringLiteral("perspective")
                                                        : QStringLiteral("orthographic"));
   }
-  requestFrame();
+  if (turned || hovered) {
+    requestFrame(); // the picks themselves change nothing drawn
+  }
 }
 
 QRectF OcctViewer::cubeOutline() const {
@@ -15325,6 +16318,27 @@ bool OcctViewer::updateCubeEye() {
     m_context->RecomputeSelectionOnly(m_orientationCube); // picked as drawn
   }
   return true;
+}
+
+void OcctViewer::logCubeHoverDrawn() {
+  if (!qEnvironmentVariableIsSet("MITCAD_LOG_ORIENTATION_CUBE") || !m_context->IsDisplayed(m_orientationCube)) {
+    return;
+  }
+  const std::optional<ViewCubeHover> hover = viewCubeHover(*m_orientationCube);
+  QString text;
+  if (hover) {
+    text = QStringLiteral("Orientation cube part lit: %1, %2 px off its part, looking %3 (%4)")
+               .arg(cubeName(hover->part))
+               .arg(hover->gap, 0, 'f', 2)
+               .arg(vectorText(m_view->Camera()->Direction().XYZ()),
+                    cubeInPerspective() ? QStringLiteral("perspective") : QStringLiteral("orthographic"));
+  }
+  if (text != m_cubeHoverDrawn) {
+    m_cubeHoverDrawn = text;
+    if (hover) {
+      qDebug().noquote() << text;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -16260,19 +17274,6 @@ void OcctViewer::logSectionCaps() {
   }
 }
 
-void OcctViewer::setThreads(const TopoDS_Shape& rings) {
-  if (!m_threads.IsNull()) {
-    m_context->Remove(m_threads, false);
-    m_threads.Nullify();
-  }
-  if (!rings.IsNull()) {
-    m_threads = new AIS_Shape(rings);
-    setEdgeStyle(m_threads, kThreadColor, 1.0);
-    m_context->Display(m_threads, AIS_WireFrame, -1, false);
-  }
-  sceneChanged();
-}
-
 void OcctViewer::setFlatForms(const TopoDS_Shape& lines) {
   if (!m_flatForms.IsNull()) {
     m_context->Remove(m_flatForms, false);
@@ -16781,9 +17782,14 @@ void OcctViewer::sceneChanged() {
   // The sketch batches whose entities changed (mitcad#5257), before the
   // shadows below and the frame read the scene.
   syncSketchBatches();
+  followDraftBodies(); // a shown Draft Analysis' classes and the edges (mitcad#6673)
   m_view->Invalidate(); // a cached frame is no longer valid
   refreshBrowserHover(); // a body of a browser row's drawn anew (mitcad#1022)
   refreshSelectionShadows(); // a selected body's likewise (mitcad#1631)
+  if (bodyLooksLogged() && !m_drawingBodyList && !m_instancesPending) {
+    // Also without a change of the bodies (mitcad#6924).
+    logBodyLooks();
+  }
   requestFrame();
 }
 
@@ -16816,6 +17822,45 @@ void OcctViewer::syncSketchBatches() {
   qDebug().noquote() << QStringLiteral("View sketch batches: %1 batch objects draw %2 entities and copies")
                             .arg(static_cast<qulonglong>(counts.first))
                             .arg(static_cast<qulonglong>(counts.second));
+}
+
+void OcctViewer::warmLooks() {
+  if (m_context.IsNull() || m_view.IsNull() || !m_lookWarmer.IsNull()) {
+    return;
+  }
+  // The dashed lines a selected feature's hidden faces are drawn with
+  // (drawHidden in the highlights): the same line style, in the same
+  // layer, at the camera's centre, a ten-thousandth of a millimetre long
+  // and in the background's colour, so that no pixel shows it. Infinite,
+  // so that a fit while it is drawn does not count it, and never picked.
+  try {
+    const gp_Pnt at = m_view->Camera()->Center();
+    const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(at, at.Translated(gp_Vec(1.0e-4, 0.0, 0.0))).Edge();
+    occ::handle<AIS_Shape> warmer = new AIS_Shape(edge);
+    setEdgeStyle(warmer, m_view->BackgroundColor(), 1.5, Aspect_TOL_DASH);
+    warmer->SetInfiniteState(true);
+    m_context->Display(warmer, AIS_WireFrame, -1, false);
+    m_context->SetZLayer(warmer, Graphic3d_ZLayerId_Topmost);
+    m_lookWarmer = warmer;
+  } catch (const Standard_Failure& failure) {
+    qWarning() << "View looks not drawn ahead:" << failure.what();
+    return;
+  }
+  m_view->Invalidate();
+  requestFrame();
+}
+
+void OcctViewer::takeLookWarmerAway() {
+  if (m_lookWarmer.IsNull() || m_context.IsNull()) {
+    return;
+  }
+  m_context->Remove(m_lookWarmer, false);
+  m_lookWarmer.Nullify();
+  if (!m_view.IsNull()) {
+    m_view->Invalidate();
+  }
+  requestFrame();
+  qDebug().noquote() << QStringLiteral("View looks drawn ahead: the dashed lines of a selection's hidden faces");
 }
 
 void OcctViewer::setDocumentVisible(bool visible) {
@@ -17968,6 +19013,9 @@ void OcctViewer::watchHeadlessParent() {
 }
 
 void OcctViewer::logHeadlessViewArea() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // A headless test's view never initializes OpenGL, so resizeGL does not
   // log its place. Its layout still places it (it keeps its size while
   // hidden): the same line, for scripts that wait for the window's layout.
@@ -18606,11 +19654,10 @@ void OcctViewer::paintView() {
   stepTurntable();
 
   m_view->InvalidateImmediate();
-  // What the frame draws, for the UI tests' slow steps (StepTimings,
-  // mitcad#5877): the whole scene again (a display, a camera, a pick place
-  // search that cleared a hover, sceneChanged) or the kept scene with what
-  // is drawn over it (a hover's highlight, a preview's immediate layer).
-  timing.setStepPart(m_view->IsInvalidated() ? "frame of the whole scene" : "frame over the kept scene");
+  // The view's last redraw of the whole scene before this frame's, for the
+  // frame's name after it (mitcad#6552).
+  const auto stencilView = occ::handle<BodyStencilView>::DownCast(m_view->View());
+  const unsigned int sceneBefore = stencilView.IsNull() ? 0 : stencilView->lastFullRedraw();
   // Where a slow frame's time goes (mitcad#5714): the picking before the
   // redraw, the redraw, and the shader programs made in it (a look drawn for
   // the first time compiles its own).
@@ -18638,6 +19685,26 @@ void OcctViewer::paintView() {
   } catch (const std::exception& failure) {
     // A click on the cube turns the view here (mitcad#773).
     qWarning() << "OCCT view event failed:" << failure.what();
+  }
+  // What the frame drew, for the UI tests' slow steps (StepTimings,
+  // mitcad#5877): the whole scene again (a display, a camera, a pick place
+  // search that cleared a hover, sceneChanged) or the kept scene with what
+  // is drawn over it (a hover's highlight, a preview's immediate layer).
+  // Asked of the view after its redraw (mitcad#6552): a drag's pan, zoom or
+  // orbit, or an animation, moves the camera only inside FlushViewEvents. A
+  // frame that drew nothing stays "frame".
+  if (!stencilView.IsNull() && m_frameRedraw.began >= eventsBegan) {
+    timing.setStepPart(stencilView->lastFullRedraw() != sceneBefore ? "frame of the whole scene"
+                                                                    : "frame over the kept scene");
+  }
+  // The looks a first selection draws, made once early (mitcad#5714,
+  // warmLooks): drawn after the view's first frame, taken away after the
+  // frame that drew them.
+  if (!m_lookWarmer.IsNull()) {
+    QTimer::singleShot(0, this, [this] { takeLookWarmerAway(); });
+  } else if (!m_looksWarmed) {
+    m_looksWarmed = true;
+    QTimer::singleShot(0, this, [this] { warmLooks(); });
   }
   // The first frame after another view let go of its context
   // (mitcad#5171): what it left read, with OCCT's context still current.
@@ -18733,6 +19800,14 @@ void OcctViewer::paintView() {
   }
   updateNavigation();
   startPickTrees();
+  if (m_selectionMemoryWanted) {
+    m_selectionMemoryTimer->start(kSelectionMemoryAfterMs);
+  }
+  if (m_bodyLook && m_frameWhole) {
+    // Its frame is drawn: the sample goes, nothing of it was in the picture.
+    qDebug().noquote() << QStringLiteral("View body look prepared: its frame took %1 ms").arg(m_sceneFrameMs);
+    QTimer::singleShot(0, this, &OcctViewer::endBodyLook);
+  }
   emit viewChanged();
   // Also when a stream of poses began or ended without moving the camera:
   // the camera resource's `motion` follows (mitcad#3224).
@@ -21768,6 +22843,7 @@ void OcctViewer::handleViewRedraw(const occ::handle<AIS_InteractiveContext>& con
   if (fullFrame) {
     m_sceneFrameMs = drawing.elapsed(); // drawHighlightSlice (mitcad#5721)
   }
+  logCubeHoverDrawn();
   stepSketchGlide(false); // its frames between the views counted, its end logged
   // What their texture upload and draw found in this frame (GL errors,
   // times; mitcad#2406): logged, and a failure turns them into widgets over

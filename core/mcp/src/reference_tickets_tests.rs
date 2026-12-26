@@ -64,7 +64,7 @@ fn no_heading_or_text_of_the_reference_names_a_ticket() {
     assert!(
         found.is_empty(),
         "the reference names tickets (say what MitCad does, without the ticket; a heading \
-         renamed gets its row in tools/reference-move/manifest.tsv and its links):\n{}",
+         renamed: its links too):\n{}",
         found.join("\n")
     );
 }

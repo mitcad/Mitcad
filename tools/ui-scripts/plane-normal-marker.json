@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Plane normal marker (mitcad#6564), tools/ui-plane-normal-marker-test.sh: a box 40 x 20 x 30 on XY from the origin (F1), a cylinder of diameter 20 and height 30 on XY about (200, 0) (F2), Plane1 (F3) 100 mm above XY with Reverse Normal, Plane2 (F4) 200 mm above XY with Keep Screen Size, and Bracket:1 (O1) moved to (0, 200, 0) and turned 90 degrees about X with Bracket Plane (F5) 20 mm off its own XY: in the design its origin is (0, 180, 0), its normal (0, -1, 0). The ground about (86, 13, 0) is empty in the isometric view. The root is active again at the end. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [200, 0], "diameter": 20,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "flip": true,
+    "definition": {"type": "offset", "plane": "xy", "distance": 100}}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 200}}},
+  {"cmd": "set_datum_screen_size", "uid": "F4", "on": true},
+  {"cmd": "create_component", "name": "Bracket",
+   "transform": {"translation": [0, 200, 0], "rotation": {"axis": [1, 0, 0], "angle": 1.5707963267948966}}},
+  {"cmd": "add_feature", "name": "Bracket Plane", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 2}}
+]

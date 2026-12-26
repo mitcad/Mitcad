@@ -66,8 +66,9 @@ after the replay: 15
 # Diagnosed instead (mitcad#5261, 16.12.2026): no single runs are made,
 # so the bundle check is where the patterns' time is measured. The design
 # is imported with the whole faces (its threads' line and the face copy's
-# steps of #20, #32 and #33), then once more with a face per turn (the
-# probe), both runs' times printed item by item; #51's fallback is a
+# steps of #20, #32 and #33); a probe imported it once more with a face per
+# turn (`MITCAD_THREAD_WHOLE=0`, gone since mitcad#5491 is done: the times
+# below) and printed both runs' times item by item. #51's fallback is a
 # diagnosis line, not a failure. Back to a plain row once #51 is
 # parametric and #20 and #32 are back within the check time.
 # The probe's first output (bundle-dev-1016, read in mitcad#5395): the
@@ -105,6 +106,5 @@ after the replay: 15
 # against 1.87 s and 1.84 s, the copies' union 0.41 s and 0.36 s
 # against 0.64 s and 0.62 s, its cut 0.70 s and 0.77 s against 1.37 s
 # and 1.40 s (core/import/docs/f3d-performance.md).
-diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces are measured against a face per turn (the probe) since mitcad#5261, the threads' crest check cut in mitcad#5395, its checks again after the thread in mitcad#5491
-probe: MITCAD_THREAD_WHOLE=0
+diagnosis: item #51 falls back until mitcad#5079; the patterns' times with whole faces were measured against a face per turn in mitcad#5261, the threads' crest check cut in mitcad#5395, its checks again after the thread in mitcad#5491
 own test: up to 99 s in the bundle checks of 22.12.2026 (mitcad#6060)

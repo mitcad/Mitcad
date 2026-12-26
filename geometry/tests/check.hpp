@@ -1,115 +1,25 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Minimal test helpers for the geometry tests: plain checks keep the build
-// free of test frameworks.
+// The helpers of the tests of MitCad's geometry: check_core.hpp's checks,
+// regions, bodies and names. It brings the headers its own declarations use
+// (profile.hpp, shape.hpp and naming.hpp); a test includes the headers of
+// the operations it tests itself. Not mitcad/geometry/geometry.hpp here: a
+// change in any header of the geometry would compile every test again
+// (mitcad#6631; tools/geometry-test-includes.py adds a test's includes).
 
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <exception>
 #include <string>
 #include <vector>
 
-#include "mitcad/geometry/geometry.hpp"
+#include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/profile.hpp"
+#include "mitcad/geometry/shape.hpp"
 
-// windows.h (which OCCT headers such as OSD_Parallel.hxx bring in on Windows)
-// defines near and far as empty macros, which would break near() below in
-// every test that includes an OCCT header first.
-#ifdef near
-#undef near
-#endif
-#ifdef far
-#undef far
-#endif
+// After the headers above, whose OCCT headers may bring in windows.h: it
+// takes that header's macros near and far away.
+#include "check_core.hpp"
 
 namespace test {
-
-inline int failures = 0;
-
-inline void check(bool condition, const char* expression, const char* file, int line) {
-  if (!condition) {
-    std::fprintf(stderr, "%s:%d: check failed: %s\n", file, line, expression);
-    ++failures;
-  }
-}
-
-#define CHECK(expr) ::test::check((expr), #expr, __FILE__, __LINE__)
-
-inline constexpr double kPi = 3.14159265358979323846;
-
-inline bool near(double a, double b, double relative = 1e-6) {
-  return std::abs(a - b) <= relative * std::max(1.0, std::abs(b));
-}
-
-// A check of near(a, b, relative) that prints both values when it fails.
-inline void check_near(double a, double b, double relative, const char* expression,
-                       const char* file, int line) {
-  if (!near(a, b, relative)) {
-    std::fprintf(stderr, "%s:%d: check failed: %s: %.9g != %.9g\n", file, line, expression, a, b);
-    ++failures;
-  }
-}
-
-#define CHECK_NEAR(a, b) ::test::check_near((a), (b), 1e-6, #a " ~ " #b, __FILE__, __LINE__)
-#define CHECK_NEAR_TOL(a, b, relative)                                                             \
-  ::test::check_near((a), (b), (relative), #a " ~ " #b, __FILE__, __LINE__)
-
-// Runs a test function; an exception it throws counts as a failure. With
-// MITCAD_TEST_ONLY set, only the tests whose names contain it run. A test
-// that takes a second or more prints its time, so that a run's output
-// shows where a part's time goes (mitcad#870).
-template <class F>
-void guarded(const char* name, F&& f) {
-  std::string only;
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MITCAD_TEST_ONLY") == 0 && value != nullptr) {
-    only = value;
-    std::free(value);
-  }
-#else
-  if (const char* value = std::getenv("MITCAD_TEST_ONLY")) {
-    only = value;
-  }
-#endif
-  if (!only.empty() && std::string(name).find(only) == std::string::npos) {
-    return;
-  }
-  const auto start = std::chrono::steady_clock::now();
-  try {
-    f();
-  } catch (const std::exception& error) {
-    std::fprintf(stderr, "%s: unexpected error: %s\n", name, error.what());
-    ++failures;
-  }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  if (seconds >= 1.0) {
-    std::printf("%s: %.1f s\n", name, seconds);
-    // Written out at once: a test killed at its time limit then still shows
-    // the times of the parts that ended (stdout into a pipe is buffered,
-    // mitcad#4976).
-    std::fflush(stdout);
-  }
-}
-
-template <class F>
-bool throws_with(F&& f, const char* text) {
-  try {
-    f();
-  } catch (const std::exception& error) {
-    if (std::string(error.what()).find(text) != std::string::npos) {
-      return true;
-    }
-    std::fprintf(stderr, "unexpected error: %s\n", error.what());
-    return false;
-  }
-  std::fprintf(stderr, "no error, expected: %s\n", text);
-  return false;
-}
 
 using mitcad::geometry::Region;
 using mitcad::geometry::Segment;
@@ -133,9 +43,6 @@ std::string side(const std::string& feature, int first, int i);
 std::string start_cap(const std::string& feature, int first);
 std::string end_cap(const std::string& feature, int first);
 std::string edge(const std::string& a, const std::string& b);
-
-// Removed by a fillet of radius r along one straight 90-degree edge, per unit length.
-inline double fillet_loss(double r) { return r * r - kPi * r * r / 4.0; }
 
 bool has_name(const mitcad::geometry::NameList& names, const std::string& name);
 // Number of faces that carry exactly this name.

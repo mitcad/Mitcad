@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "LinkWatcher.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <utility>
 
@@ -87,7 +88,7 @@ void LinkWatcher::settle() {
       continue;
     }
     m_watcher->addPath(file);
-    qDebug().noquote() << QStringLiteral("%1 changed on disk: %2").arg(m_what, file);
+    qDebug().noquote() << QStringLiteral("%1 changed on disk: %2").arg(m_what, logname::file(file));
     emit changed(file);
   }
 }

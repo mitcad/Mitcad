@@ -320,7 +320,11 @@ public:
 
   // What the model found for an annotation tool's clicks so far, drawn
   // over the sheet (the `drawing_pick` query's `items`); empty: none.
+  // An item with `asked` true is the pick Re-attach asks for next
+  // (mitcad#6962): the same place, color and width, a line dashed and a
+  // point a ring, apart from the picks made.
   void setPickMarks(const QJsonArray& items);
+  const QJsonArray& pickMarks() const { return m_pickMarks; }
   // What a Ctrl+click on a view without a tool asks first (mitcad#5933):
   // whether it took an edge of the view there (into the edges Edit Line…
   // changes at once, or out of them); when it did not, the click adds the
@@ -925,6 +929,7 @@ protected:
   bool asksPlaceHover() const;
   bool event(QEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
+  void changeEvent(QEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
   void hideEvent(QHideEvent* event) override;
   void showEvent(QShowEvent* event) override;
@@ -1230,6 +1235,8 @@ private:
   // Whether the sheet shows a frame and a title block, as logged last
   // (mitcad#2325).
   QString m_loggedBorder;
+  // Whether its frame is marked with zones, as logged last (mitcad#6959).
+  bool m_loggedZones = false;
   // The annotations drawn in a color of their own, as logged last
   // (mitcad#3188).
   QString m_loggedColors;

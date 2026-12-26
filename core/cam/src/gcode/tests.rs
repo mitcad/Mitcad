@@ -139,9 +139,98 @@ fn a_tool_change_forgets_the_position_and_brings_its_length() {
     assert_eq!(moves[2].to, [Some(5.0), Some(6.0), Some(40.0)]);
     // T alone changes the tool where the controller says so.
     let mut reader = plain();
-    reader.select_on_t = true;
+    reader.tool_word = ToolWord::Changes;
     reader.read("G0 X1 Y2 Z3\nT4\n").unwrap();
     assert_eq!((reader.tool(), reader.at()), (Some(4), [None; 3]));
+}
+
+#[test]
+fn a_t_word_alone_loses_the_position_only_where_it_may_move_the_machine() {
+    use ToolWord::{Changes, Names, RunsMacros};
+    // The line, whether it may have moved the machine, the tool after it.
+    for (word, line, lost, tool) in [
+        (Names, "T4", false, Some(1)),
+        (Names, "T4 P0", false, Some(1)),
+        (Changes, "T4", true, Some(4)),
+        // P picks macros on RepRapFirmware only.
+        (Changes, "T4 P0", true, Some(4)),
+        (RunsMacros, "T4", true, Some(4)),
+        (RunsMacros, "T4 P0", false, Some(4)),
+        (RunsMacros, "T4 P0 ; no macros", false, Some(4)),
+        (RunsMacros, "T T4 P0", false, Some(4)),
+        (RunsMacros, "T4 P1", true, Some(4)),
+        (RunsMacros, "T4 P4", true, Some(4)),
+        // No macro has the bit 8.
+        (RunsMacros, "T4 P8", false, Some(4)),
+        // The P is the dwell's.
+        (RunsMacros, "T4 G4 P0", true, Some(4)),
+        (RunsMacros, "T-1", true, None),
+        (RunsMacros, "T-1 P0", false, None),
+        (RunsMacros, "T R1", true, None),
+        // Only reports the tool.
+        (RunsMacros, "T", false, Some(1)),
+        (RunsMacros, "T ; which one", false, Some(1)),
+    ] {
+        let mut reader = plain();
+        reader.tool_word = word;
+        reader.set_tool(Some(1));
+        reader.read("G0 X1 Y2 Z3\n").unwrap();
+        let moves = reader.line(line, 2).unwrap();
+        let what = format!("{word:?} {line}");
+        assert!(moves.is_empty(), "{what}");
+        assert_eq!(reader.lost(), lost, "{what}");
+        assert_eq!(reader.at() == [None; 3], lost, "{what}");
+        assert_eq!(reader.tool(), tool, "{what}");
+    }
+    // Neither is a form of the other controllers' T.
+    for (line, message) in [
+        ("T-1", "A tool number must be a whole number."),
+        ("T", "A word of a line has no number."),
+    ] {
+        for word in [Names, Changes] {
+            let mut reader = plain();
+            reader.tool_word = word;
+            assert_eq!(reader.line(line, 1).unwrap_err().message, message);
+        }
+    }
+}
+
+#[test]
+fn the_dialects_say_which_controllers_change_the_tool_on_t_alone() {
+    let on_t: Vec<(&str, ToolWord)> = dialects()
+        .iter()
+        .map(|d| (d.id(), d.tool_word()))
+        .filter(|(_, word)| *word != ToolWord::Names)
+        .collect();
+    assert_eq!(
+        on_t,
+        [
+            ("reprapfirmware", ToolWord::RunsMacros),
+            ("millenniumos", ToolWord::RunsMacros),
+            ("richauto_dsp", ToolWord::Changes),
+        ]
+    );
+}
+
+#[test]
+fn a_line_that_goes_where_the_program_does_not_say_is_told_apart() {
+    for (line, lost) in [
+        ("G28", true),
+        ("T2 M6", true),
+        ("M98 P100", true),
+        ("M97 P100", true),
+        ("G0 X5", false),
+        ("M3 S1000", false),
+    ] {
+        let mut reader = plain();
+        reader.read("G0 X1 Y2 Z3\n").unwrap();
+        reader.line(line, 2).unwrap();
+        assert_eq!(reader.lost(), lost, "{line}");
+        assert_eq!(reader.at() == [None; 3], lost, "{line}");
+        // Told of the last line only.
+        reader.line("G0 X1 Y2 Z3", 3).unwrap();
+        assert!(!reader.lost(), "{line}");
+    }
 }
 
 #[test]
@@ -217,6 +306,31 @@ fn what_the_reader_does_not_follow_is_refused_with_its_line() {
     ] {
         let e = plain().read(text).unwrap_err();
         assert_eq!((e.line, e.message.as_str()), (line, message), "{text}");
+    }
+}
+
+#[test]
+fn a_parameter_or_an_expression_in_a_words_place_is_named_as_such() {
+    for text in [
+        "#1 = 5",
+        "G53 G0 X#5221 Y10",
+        "G0 X-#1",
+        "G0 X #<slot_x>",
+        "G0 X[#1 + 2]",
+        "G0 X-[2 * 3]",
+        "G0 X SIN[30]",
+        "IF [#1 GT 2] GOTO 10",
+    ] {
+        let e = plain().read(text).unwrap_err();
+        assert_eq!(
+            e.message, "A line uses parameters or expressions, which the reader does not follow.",
+            "{text}"
+        );
+    }
+    // Nothing of the kind: the number is only missing.
+    for text in ["G0 X", "G0 X Y5", "G0 X- Y5", "G0 X (#1)", "G0 X ; [1]"] {
+        let e = plain().read(text).unwrap_err();
+        assert_eq!(e.message, "A word of a line has no number.", "{text}");
     }
 }
 
@@ -442,8 +556,7 @@ fn every_dialects_program_reads_back_as_its_moves_within_the_rounding() {
                 assert_eq!(posted.moves.len(), 2, "{what}");
                 assert_eq!(posted.changes.len(), 2, "{what}");
                 let mut reader = plain();
-                reader.select_on_t =
-                    matches!(d.id(), "reprapfirmware" | "millenniumos" | "richauto_dsp");
+                reader.tool_word = posted.tool_word;
                 let read = reader.read(&posted.text).unwrap_or_else(|e| {
                     panic!("{what}: line {}: {}\n{}", e.line, e.message, posted.text)
                 });

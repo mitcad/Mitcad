@@ -6,8 +6,9 @@ A plate 120 x 80 x 10 (F1) with a Hole (F2) and its mirrored copy (F3), a
 hole cut with a circle (F4), a bore with a modelled thread (F5, F6), one
 with a cosmetic thread (F7, F8), a round boss with a cosmetic thread
 outside (F9, F10), a gear on top (F11), a pocket with rounded corners (F12,
-F13), a snap fit (F14) and an emboss (F15, F16). Its appearance has a
-height image; the print appearance's depth is 0.6, its detail 1.
+F13), a snap fit (F14), an emboss (F15, F16) and two patterned copies of the
+Hole (F17, mitcad#6519). Its appearance has a height image; the print
+appearance's depth is 0.6, its detail 1.
 
 - With each Exclude box alone exactly its faces lose the relief: the
   `print_appearance` query's triangles, told apart by where they are.
@@ -17,6 +18,7 @@ height image; the print appearance's depth is 0.6, its detail 1.
   and 3MF files are the same byte for byte; the volume is as it was.
 - A hole made after the depth was set stays smooth, and so does the bore
   of a body imported from a STEP file.
+- The query's `check` finds that the print can have the relief exported.
 - A white image with a dark spot lifts a face by the depth, a half white one
   its half.
 
@@ -124,10 +126,15 @@ def plate():
         add({"type": "emboss", "profiles": [{"sketch": "F15", "region": "r{c1}"}],
              "face": {"body": BODY, "face": "F1:top"}, "depth": 1, "mode": "raise"}),
         ok("F16"),
+        # The Hole twice more towards its mirrored copy, 20 apart.
+        add({"type": "rectangular_pattern", "objects": {"type": "features", "features": ["F2"]},
+             "direction1": {"axis": "y", "quantity": 3, "distance": 20}, "distance_type": "spacing"}),
+        ok("F17"),
     ]
 
 
-ROUND = {"hole": (15, -25, 3.0), "mirrored": (15, 25, 3.0), "circle": (35, -25, 4.0),
+ROUND = {"hole": (15, -25, 3.0), "mirrored": (15, 25, 3.0), "patterned": (15, -5, 3.0),
+         "patterned twice": (15, 15, 3.0), "circle": (35, -25, 4.0),
          "modelled": (55, -25, 5.2), "cosmetic": (75, -25, 4.188), "outside": (105, -25, 5.0)}
 Z_SAME = 1e-3
 
@@ -230,9 +237,9 @@ def excluded(here):
     """Each Exclude box alone: exactly its faces have no relief."""
     # A thread's flanks and a gear's are neither planes nor cylinders: some
     # of theirs are smooth whatever is checked.
-    all_regions = {"plate", "bed", "hole", "mirrored", "circle", "cosmetic", "outside", "gear", "corner",
-                   "snap", "emboss"}
-    gone = {"holes": {"hole", "mirrored", "circle", "cosmetic"},
+    all_regions = {"plate", "bed", "hole", "mirrored", "patterned", "patterned twice", "circle", "cosmetic",
+                   "outside", "gear", "corner", "snap", "emboss"}
+    gone = {"holes": {"hole", "mirrored", "patterned", "patterned twice", "circle", "cosmetic"},
             "threads": {"cosmetic", "outside"},
             "machine_elements": {"gear"},
             "fits_and_joints": {"snap"},
@@ -264,7 +271,8 @@ def exported(here):
     """The file with the relief: smooth faces to the last bit."""
     plain, textured = stl(here.path("smooth.stl")), stl(here.path("relief.stl"))
     points = {corner for triangle in textured for corner in triangle}
-    smooth = {"bed", "hole", "mirrored", "circle", "modelled", "cosmetic", "outside", "gear", "snap"}
+    smooth = {"bed", "hole", "mirrored", "patterned", "patterned twice", "circle", "modelled", "cosmetic",
+              "outside", "gear", "snap"}
     seen = set()
     for triangle in plain:
         where = region(numbers(triangle))
@@ -275,7 +283,7 @@ def exported(here):
     check(seen == smooth, f"no smooth triangles of {sorted(smooth - seen)}")
     # A bore's wall has only the points it had, and more on its rims.
     known = {corner for triangle in plain for corner in triangle}
-    for name in ("hole", "mirrored", "circle", "cosmetic"):
+    for name in ("hole", "mirrored", "patterned", "patterned twice", "circle", "cosmetic"):
         cx, cy, r = ROUND[name]
         near = [c for c in points if math.hypot(struct.unpack("<3f", c)[0] - cx, struct.unpack("<3f", c)[1] - cy)
                 < r + 1e-3]
@@ -333,6 +341,9 @@ def main():
     # A hole made after the depth was set.
     query = {"query": "print_appearance", "body": BODY}
     old, = here.run("before", NOTHING, [query], opened="plate.mitcad")
+    # Whether the print can have it: the relief exported above can be made.
+    checked, = here.run("checked", NOTHING, [dict(query, check=True)], opened="plate.mitcad")
+    check(checked == old, f"the check changed the answer: {old} {checked}")
     new, = here.run("later", [hole(90, -12)], [query], opened="plate.mitcad")
     check(new["left_out"] == old["left_out"] + 1 and new["kinds"]["holes"] == old["kinds"]["holes"] + 1,
           f"the later hole has relief: {old} {new}")

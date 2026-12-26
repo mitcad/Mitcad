@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design tools/ui-scripts/keep-as-placement.mitcad-ui saved (mitcad#6688), opened again by mitcad-cli: no Move1, Lid:1 (O2) placed by itself. Its own placement can be set, which a Move in the timeline would refuse."},
+  {"expect": {"query": {"query": "feature", "uid": "F4"}, "error_contains": "F4"}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"cmd": "set_occurrence_transform", "occurrence": "O2", "transform": {"translation": [30, 0, 0]}}
+]

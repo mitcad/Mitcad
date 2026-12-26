@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/flatten.rs (mitcad#6260): faces of a body
+// C++ half of core/ffi-kernel/src/kernel/flatten.rs (mitcad#6260): faces of a body
 // laid flat as one net.
 
 #include <memory>

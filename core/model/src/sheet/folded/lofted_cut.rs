@@ -43,6 +43,12 @@
 //! cone its sketch touches and sunk through the thickness along its
 //! normals ([`Through::Wrapped`]).
 //!
+//! A sheet with a Swept Flange (mitcad#6670) takes them on the flange and on
+//! its flat panels, as a joined roll's does. The flange starts in the plane
+//! of the face it is formed from, so an edge of a cut can run from one onto
+//! the other: it is divided where it crosses the path ([`parted`]), and
+//! each part laid into its own chart.
+//!
 //! Fillet and Chamfer on a thickness edge (mitcad#5373) come here as any
 //! ordinary feature's change: their faces through the thickness at a
 //! corner of a flat facet or region are square to the sheet, and the blank
@@ -54,6 +60,7 @@ use super::*;
 use crate::features::sheet_cut::SheetCutDef;
 use crate::kernel::{Curve3, KernelError};
 use crate::sheet::BoundedCurve2Ext;
+use crate::sheet::folded::swept_map::SweptMap;
 
 /// Why a lofted flange's sheet does not follow an ordinary feature.
 pub(crate) enum Refused {
@@ -99,14 +106,19 @@ const SAMPLES: usize = 64;
 enum Developed {
     Lofted(LoftedEmbedding),
     Rolled(RolledEmbedding),
+    /// A Swept Flange (mitcad#6670).
+    Swept(Box<SweptMap>),
     /// A flat panel of the sheet a contour roll joins (mitcad#5792): its
     /// front's frame, its material along the frame's normal (1) or against
     /// it (-1), and its material regions as polygons in its chart, which a
-    /// point of it lies on or beside.
+    /// point of it lies on or beside. Of a sheet with a Swept Flange
+    /// (mitcad#6670) `beside` is the flange, whose own points in the panel's
+    /// plane are not the panel's.
     Plane {
         frame: SketchFrame,
         sign: f64,
         area: Vec<Vec<Vec<[f64; 2]>>>,
+        beside: Option<Box<SweptMap>>,
     },
 }
 
@@ -121,14 +133,18 @@ struct On {
 impl Developed {
     /// The chart's index in the sheet, its panel and its surface.
     fn of(state: &SheetState) -> Result<(usize, PanelId, Self), String> {
-        let none = || "the sheet has no lofted flange's or contour roll's chart".to_owned();
+        let none = || {
+            "the sheet has no lofted flange's, contour roll's or swept flange's chart".to_owned()
+        };
         let index = state
             .charts
             .iter()
             .position(|p| {
                 matches!(
                     p.embedding,
-                    SheetEmbedding::Lofted(_) | SheetEmbedding::Rolled(_)
+                    SheetEmbedding::Lofted(_)
+                        | SheetEmbedding::Rolled(_)
+                        | SheetEmbedding::Swept(_)
                 )
             })
             .ok_or_else(none)?;
@@ -139,6 +155,7 @@ impl Developed {
         let surface = match &patch.embedding {
             SheetEmbedding::Lofted(l) => Self::Lofted(l.clone()),
             SheetEmbedding::Rolled(r) => Self::Rolled(r.clone()),
+            SheetEmbedding::Swept(e) => Self::Swept(Box::new(SweptMap::new(e)?)),
             _ => return Err(none()),
         };
         Ok((index, panel, surface))
@@ -146,10 +163,15 @@ impl Developed {
 
     /// Every chart of a sheet a cut is laid into, with its panel: the
     /// lofted flange's or the roll's ([`Self::of`]), and for a roll joined
-    /// to a sheet's edge (mitcad#5792) each flat panel of that sheet too.
+    /// to a sheet's edge (mitcad#5792) each flat panel of that sheet too, as
+    /// for a Swept Flange (mitcad#6670).
     fn all(state: &SheetState) -> Result<Vec<(PanelId, Self)>, String> {
         let (index, panel, surface) = Self::of(state)?;
-        let joined = matches!(surface, Self::Rolled(_)) && state.charts.len() > 1;
+        let joined = matches!(surface, Self::Rolled(_) | Self::Swept(_)) && state.charts.len() > 1;
+        let beside = match &surface {
+            Self::Swept(map) => Some(map.clone()),
+            _ => None,
+        };
         let mut out = vec![(panel, surface)];
         if !joined {
             return Ok(out);
@@ -172,6 +194,7 @@ impl Developed {
                         frame: *front_frame,
                         sign: front_to_back_sign.sign(),
                         area: material_areas(&patch.regions)?,
+                        beside: beside.clone(),
                     },
                 ));
             }
@@ -201,6 +224,13 @@ impl Developed {
                 "it adds material to the sheet: a contour roll's sheet takes holes and cuts \
                  through its thickness"
             }
+            Self::Swept(_)
+            | Self::Plane {
+                beside: Some(_), ..
+            } => {
+                "it adds material to the sheet: a sheet with a swept flange takes holes and cuts \
+                 through its thickness"
+            }
             Self::Plane { .. } => {
                 "it adds material to the sheet: a contour roll joined to a sheet takes holes and \
                  cuts through its thickness"
@@ -219,6 +249,13 @@ impl Developed {
                 "a cut in a contour roll's sheet runs through its thickness at right angles to \
                  it: this one is slanted, or does not go through"
             }
+            Self::Swept(_)
+            | Self::Plane {
+                beside: Some(_), ..
+            } => {
+                "a cut in a sheet with a swept flange runs through its thickness at right angles \
+                 to it: this one is slanted, or does not go through"
+            }
             Self::Plane { .. } => {
                 "a cut in the sheet a contour roll joins runs through its thickness at right \
                  angles to it: this one is slanted, or does not go through"
@@ -231,6 +268,10 @@ impl Developed {
         match self {
             Self::Lofted(_) => "it removes all of the lofted flange's sheet",
             Self::Rolled(_) => "it removes all of the contour roll's sheet",
+            Self::Swept(_) => "it removes all of the swept flange",
+            Self::Plane {
+                beside: Some(_), ..
+            } => "it removes all of a flat face of the sheet with the swept flange",
             Self::Plane { .. } => {
                 "it removes all of a flat face of the sheet the contour roll joins"
             }
@@ -245,6 +286,13 @@ impl Developed {
             }
             Self::Rolled(_) => {
                 "it parts the contour roll's sheet in pieces: its sheet stays one piece"
+            }
+            Self::Swept(_) => "it parts the swept flange in pieces: the flange stays one piece",
+            Self::Plane {
+                beside: Some(_), ..
+            } => {
+                "it parts a flat face of the sheet with the swept flange in pieces: the face \
+                 stays one piece"
             }
             Self::Plane { .. } => {
                 "it parts a flat face of the sheet the contour roll joins in pieces: the sheet \
@@ -261,6 +309,13 @@ impl Developed {
             }
             Self::Rolled(_) => {
                 "the cut parts the contour roll's sheet in pieces: its sheet stays one piece"
+            }
+            Self::Swept(_)
+            | Self::Plane {
+                beside: Some(_), ..
+            } => {
+                "the cut parts the sheet with the swept flange in pieces: the sheet stays one \
+                 piece"
             }
             Self::Plane { .. } => {
                 "the cut parts a flat face of the sheet the contour roll joins in pieces: the \
@@ -297,10 +352,33 @@ impl Developed {
                     front_to_back,
                 })
             }
-            Self::Plane { frame, sign, area } => {
+            Self::Swept(map) => {
+                let (chart, depth) = map.coordinates(p)?;
+                if distance(map.point(chart, depth)?, p) > ON {
+                    return None;
+                }
+                let [_, _, _, front_to_back] = map.tangent(chart)?;
+                Some(On {
+                    chart,
+                    depth,
+                    front_to_back,
+                })
+            }
+            Self::Plane {
+                frame,
+                sign,
+                area,
+                beside,
+            } => {
                 let d = sub(p, frame.origin);
                 let chart = [dot(d, frame.x_axis), dot(d, frame.y_axis)];
                 let front_to_back = scale(frame.normal(), *sign);
+                // Beside a swept flange only what is not the flange's.
+                let slack = match beside {
+                    Some(map) if past_path(map, p, PAST_PATH) => return None,
+                    Some(_) => slack.min(SQUARE),
+                    None => slack,
+                };
                 let on = area.iter().any(|loops| in_area(loops, chart))
                     || area
                         .iter()
@@ -320,6 +398,7 @@ impl Developed {
         match self {
             Self::Lofted(l) => super::chart_point(l, chart, depth),
             Self::Rolled(r) => r.point(chart, depth),
+            Self::Swept(map) => map.point(chart, depth).unwrap_or([f64::NAN; 3]),
             Self::Plane { frame, sign, .. } => add(
                 add(
                     frame.origin,
@@ -329,6 +408,62 @@ impl Developed {
             ),
         }
     }
+}
+
+/// Whether a point of the body lies on a swept flange, more than `by` off
+/// the path it starts at (mitcad#6670).
+fn past_path(map: &SweptMap, p: V3, by: f64) -> bool {
+    map.coordinates(p).is_some_and(|(chart, depth)| {
+        map.point(chart, depth)
+            .is_some_and(|q| distance(p, q) <= ON)
+            && map.distance_at(chart).is_some_and(|s| s > by)
+    })
+}
+
+/// A point farther than this (mm) from the path is a swept flange's alone.
+const PAST_PATH: f64 = 1e-7;
+/// Where an edge crosses the path it is divided this near (mm) to it: its two
+/// parts then end on the path within much less than the tolerance the sheet's
+/// faces take their ends as one vertex with.
+const AT_PATH: f64 = 1e-11;
+
+/// An edge of a cut on a sheet with a swept flange (`charts`, the flange's
+/// first) in the parts that lie on the flange and beside it (mitcad#6670):
+/// divided where it crosses the path, each the edge itself with its share
+/// `[from, to]` of its parameter. Whole on any other sheet.
+fn parted(charts: &[(PanelId, Developed)], curve: &Curve3) -> Vec<[f64; 2]> {
+    let whole = vec![[0.0, 1.0]];
+    let Some((_, Developed::Swept(map))) = charts.first() else {
+        return whole;
+    };
+    let on = |s: f64, by: f64| point_at(curve, s).is_some_and(|p| past_path(map, p, by));
+    let mut cuts = vec![0.0];
+    let mut last = on(0.0, PAST_PATH);
+    // (The first and the last sample may lie on the path itself.)
+    for i in 1..=SAMPLES {
+        let (s0, s1) = ((i - 1) as f64 / SAMPLES as f64, i as f64 / SAMPLES as f64);
+        let now = on(s1, PAST_PATH);
+        if now != last {
+            let (mut a, mut b) = (s0, s1);
+            for _ in 0..60 {
+                let middle = 0.5 * (a + b);
+                if on(middle, AT_PATH) == last {
+                    a = middle;
+                } else {
+                    b = middle;
+                }
+            }
+            cuts.push(0.5 * (a + b));
+            last = now;
+        }
+    }
+    cuts.push(1.0);
+    let parts: Vec<[f64; 2]> = cuts
+        .windows(2)
+        .filter(|w| w[1] - w[0] > 1e-9)
+        .map(|w| [w[0], w[1]])
+        .collect();
+    if parts.is_empty() { whole } else { parts }
 }
 
 /// The distance from a point to a closed polygon's edges.
@@ -349,11 +484,11 @@ fn polygon_distance(polygon: &[[f64; 2]], p: [f64; 2]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-/// An edge's points at `SAMPLES + 1` equal steps of its parameter, None
-/// for a point or a helix.
-fn sampled(curve: &Curve3) -> Option<Vec<V3>> {
+/// The points of an edge's part `[from, to]` at `SAMPLES + 1` equal steps
+/// of its parameter, None for a point or a helix.
+fn sampled(curve: &Curve3, [from, to]: [f64; 2]) -> Option<Vec<V3>> {
     (0..=SAMPLES)
-        .map(|i| point_at(curve, i as f64 / SAMPLES as f64))
+        .map(|i| point_at(curve, from + (to - from) * i as f64 / SAMPLES as f64))
         .collect()
 }
 
@@ -423,17 +558,33 @@ fn to_polyline(p: V3, points: &[V3], reach: f64) -> f64 {
 /// A front edge laid into the chart: on a lofted flange exactly by a
 /// facet's map where every point of it lies on that facet, on a contour
 /// roll as a line where its points lie on one in the chart (mitcad#5356),
-/// otherwise a spline through its points laid flat one by one.
+/// otherwise a spline through its points laid flat one by one. `part` is
+/// the share of the edge's parameter laid ([`parted`]), `points` its points.
 fn charted(
     surface: &Developed,
     curve: &Curve3,
+    [from, to]: [f64; 2],
     points: &[V3],
     slack: f64,
 ) -> Result<SegmentGeometry, String> {
     let lost = || "an edge of the cut could not be laid flat with the sheet".to_owned();
     // A flat panel of the sheet a roll joins (mitcad#5792): exactly.
     if let Developed::Plane { frame, .. } = surface {
-        return crate::sheet::rederive::planar_curve(curve, frame);
+        let whole = crate::sheet::rederive::planar_curve(curve, frame)?;
+        if [from, to] == [0.0, 1.0] {
+            return Ok(whole);
+        }
+        // The part of it that runs through the part's middle (mitcad#6670).
+        let flat = |p: &V3| {
+            let d = sub(*p, frame.origin);
+            [dot(d, frame.x_axis), dot(d, frame.y_axis)]
+        };
+        let (Some(a), Some(m), Some(b)) =
+            (points.first(), points.get(points.len() / 2), points.last())
+        else {
+            return Err(lost());
+        };
+        return planar_part(&whole, [flat(a), flat(m), flat(b)]);
     }
     if let Developed::Lofted(l) = surface {
         let at = |p: V3| located(l, p, 0.0, slack).ok_or_else(lost);
@@ -458,7 +609,7 @@ fn charted(
         .iter()
         .map(|p| at(*p).map(|a| a.chart))
         .collect::<Result<_, _>>()?;
-    if matches!(surface, Developed::Rolled(_))
+    if matches!(surface, Developed::Rolled(_) | Developed::Swept(_))
         && let Some(line) = chart_line(&chart)
     {
         return Ok(line);
@@ -468,12 +619,70 @@ fn charted(
     for i in 0..chart.len() {
         let s = i as f64 / SAMPLES as f64;
         let (s0, s1) = ((s - h).max(0.0), (s + h).min(1.0));
-        let p0 = point_at(curve, s0).ok_or_else(lost)?;
-        let p1 = point_at(curve, s1).ok_or_else(lost)?;
+        let p0 = point_at(curve, from + s0 * (to - from)).ok_or_else(lost)?;
+        let p1 = point_at(curve, from + s1 * (to - from)).ok_or_else(lost)?;
         let (c0, c1) = (at(p0)?.chart, at(p1)?.chart);
         derivatives.push([(c1[0] - c0[0]) / (s1 - s0), (c1[1] - c0[1]) / (s1 - s0)]);
     }
     Ok(super::geometry::chart_spline(&chart, &derivatives))
+}
+
+/// The part of a plane curve from its point `a` to its point `b` through
+/// `m` (mitcad#6670).
+fn planar_part(
+    whole: &SegmentGeometry,
+    [a, m, b]: [[f64; 2]; 3],
+) -> Result<SegmentGeometry, String> {
+    let curve = BoundedCurve2::from_geometry(whole.clone())?;
+    let support = curve.support()?;
+    let ParamSpan { first, last } = curve.range;
+    let closed = matches!(
+        whole,
+        SegmentGeometry::Circle { .. } | SegmentGeometry::Ellipse { .. }
+    );
+    let turning = closed
+        || matches!(
+            whole,
+            SegmentGeometry::Arc { .. } | SegmentGeometry::EllipseArc { .. }
+        );
+    // A conic's parameters follow its range on from its start; its two ends
+    // a hair before the start are at the start.
+    let at = |p: [f64; 2]| {
+        let t = support.closest(p).0;
+        if !turning {
+            return t.clamp(first, last);
+        }
+        let on = (t - first).rem_euclid(std::f64::consts::TAU);
+        if on > std::f64::consts::TAU - 1e-7 {
+            first
+        } else if closed {
+            first + on
+        } else {
+            (first + on).min(last)
+        }
+    };
+    let (ta, tm, tb) = (at(a), at(m), at(b));
+    let (mut lo, mut hi) = (ta.min(tb), ta.max(tb));
+    if closed && !(lo..=hi).contains(&tm) {
+        // Across the closed curve's start.
+        (lo, hi) = (hi, lo + std::f64::consts::TAU);
+    }
+    BoundedCurve2 {
+        geometry: match whole {
+            SegmentGeometry::Circle { center, radius, .. } => SegmentGeometry::Arc {
+                center: *center,
+                radius: *radius,
+                start_angle: lo,
+                end_angle: hi,
+            },
+            other => other.clone(),
+        },
+        range: ParamSpan {
+            first: lo,
+            last: hi,
+        },
+    }
+    .geometry_piece()
 }
 
 /// The line through laid points that lie on one, in order, from the first
@@ -531,7 +740,8 @@ pub(crate) fn rederived<K: Kernel>(
         .map(|f| format!("{f}:"))
         .collect();
     // Each chart's front edges of the cuts' walls and their back edges.
-    let mut front: Vec<Vec<(Curve3, Vec<V3>)>> = vec![Vec::new(); charts.len()];
+    type Front = (Curve3, [f64; 2], Vec<V3>);
+    let mut front: Vec<Vec<Front>> = vec![Vec::new(); charts.len()];
     let mut back: Vec<Vec<Vec<V3>>> = vec![Vec::new(); charts.len()];
     for (names, _) in &faces {
         let Some(name) = names.first() else {
@@ -545,24 +755,26 @@ pub(crate) fn rederived<K: Kernel>(
             .parse()
             .map_err(|_| "a face of the result has no usable name")?;
         for curve in kernel(ctx.kernel.curves_of(shape, &topo))? {
-            let Some(points) = sampled(&curve) else {
-                continue;
-            };
-            for (k, (_, surface)) in charts.iter().enumerate() {
-                let on = |depth: f64| {
-                    points.iter().all(|p| {
-                        surface
-                            .locate(*p, depth, slack)
-                            .is_some_and(|at| (at.depth - depth).abs() <= ON)
-                    })
+            for part in parted(&charts, &curve) {
+                let Some(points) = sampled(&curve, part) else {
+                    continue;
                 };
-                if on(0.0) {
-                    front[k].push((curve.clone(), points.clone()));
-                    break;
-                }
-                if on(thickness) {
-                    back[k].push(points.clone());
-                    break;
+                for (k, (_, surface)) in charts.iter().enumerate() {
+                    let on = |depth: f64| {
+                        points.iter().all(|p| {
+                            surface
+                                .locate(*p, depth, slack)
+                                .is_some_and(|at| (at.depth - depth).abs() <= ON)
+                        })
+                    };
+                    if on(0.0) {
+                        front[k].push((curve.clone(), part, points.clone()));
+                        break;
+                    }
+                    if on(thickness) {
+                        back[k].push(points.clone());
+                        break;
+                    }
                 }
             }
         }
@@ -577,8 +789,8 @@ pub(crate) fn rederived<K: Kernel>(
         // cuts'.
         let regions = patch.regions.clone();
         let mut laid: Vec<(SegmentGeometry, &[V3])> = Vec::new();
-        for (curve, points) in &front[k] {
-            let geometry = charted(surface, curve, points, slack)?;
+        for (curve, part, points) in &front[k] {
+            let geometry = charted(surface, curve, *part, points, slack)?;
             if !on_boundary(&geometry, &regions)? {
                 laid.push((geometry, points.as_slice()));
             }
@@ -1198,6 +1410,9 @@ pub(crate) fn sheet_cut<K: Kernel>(
     if super::super::roll::is_rolled(ctx, d.body) {
         return rolled_cut(d, ctx);
     }
+    if super::super::swept::is_swept(ctx, d.body) {
+        return swept_cut(d, ctx);
+    }
     let (state, rules) = super::super::read_any(ctx, d.body)?;
     let panel = super::lofted_panel(&state).ok_or("the sheet has no lofted flange's chart")?;
     if d.profiles.is_empty() {
@@ -1414,6 +1629,60 @@ fn rolled_cut<K: Kernel>(
              touching a curved region (a line along the axis or slanted to it) along one of \
              its lines, or on that curved face"
         })
+    })
+}
+
+/// A developed Sheet Cut on a sheet with a swept flange (mitcad#6670), from
+/// sketches on the front or the back of a flat part of the flange or of a
+/// flat face of its sheet.
+fn swept_cut<K: Kernel>(
+    d: &SheetCutDef<f64>,
+    ctx: &mut EvalContext<'_, K>,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    let (state, rules) = super::super::read_rolled(ctx, d.body)?;
+    if d.profiles.is_empty() {
+        return Err("no profiles selected".into());
+    }
+    let known = |panel: PanelId| {
+        let domain = SheetDomainRef::Panel(panel);
+        state.charts.iter().any(|p| p.domain == domain)
+    };
+    if d.stationary.is_some_and(|s| !known(s)) {
+        return Err(
+            "a sheet cut on a sheet with a swept flange cuts the flange or the sheet's flat \
+             faces: pick one of their faces"
+                .into(),
+        );
+    }
+    if !d.open_bends.is_empty() {
+        return Err(
+            "a sheet cut does not cross the bends of a sheet with a formed swept flange: draw \
+             the cut within one flat part of the flange or on a flat face, or make it before the \
+             swept flange"
+                .into(),
+        );
+    }
+    if d.second_stationary.is_some() {
+        return Err(
+            "a sheet cut on a sheet with a swept flange cuts one face: a second face is not taken"
+                .into(),
+        );
+    }
+    let (_, _, surface) = Developed::of(&state)?;
+    let Developed::Swept(map) = &surface else {
+        return Err("the sheet has no swept flange".into());
+    };
+    let t = rules.thickness;
+    let sheet = state.clone();
+    cut_through(ctx, d, state, &rules, &surface, &|sketch| {
+        map.flat_side(&sketch.frame)
+            .or_else(|| panel_side(&sheet, &sketch.frame, t))
+            .filter(|_| sketch.developed.is_none())
+            .map(Through::Along)
+            .ok_or(
+                "the cut's sketch does not lie on the front or the back of a flat part of the \
+                 swept flange or of a flat face of its sheet",
+            )
     })
 }
 
@@ -1820,7 +2089,7 @@ impl Developed {
         match self {
             Self::Lofted(l) => extended_point(l, chart, depth),
             Self::Rolled(r) => r.point(chart, depth),
-            Self::Plane { .. } => self.point(chart, depth),
+            Self::Swept(_) | Self::Plane { .. } => self.point(chart, depth),
         }
     }
 
@@ -1851,7 +2120,7 @@ impl Developed {
                 ys.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
                 ys.into_iter().map(|y| [[0.0, y], [1.0, y]]).collect()
             }
-            Self::Plane { .. } => Vec::new(),
+            Self::Swept(_) | Self::Plane { .. } => Vec::new(),
         }
     }
 
@@ -1863,7 +2132,7 @@ impl Developed {
                 "the cut runs across a fold of the lofted flange that Across Bends does not list: \
                  add that bend, or keep the cut within the facet its sketch lies on"
             }
-            Self::Rolled(_) | Self::Plane { .. } => {
+            Self::Rolled(_) | Self::Swept(_) | Self::Plane { .. } => {
                 "the cut runs across an arc of the contour roll's profile that Across Bends does \
                  not list: add that bend, or keep the cut within the region its sketch lies on"
             }

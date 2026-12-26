@@ -23,9 +23,11 @@ use crate::material::Material;
 use crate::simulation::bolts::needs_contact_analysis;
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::fatigue::{
-    BodyCurve, FatigueResults, StudyFatigue, body_curve, fatigue_key, solve_fatigue,
+    BodyCurve, EventCycle, FatigueResults, StudyFatigue, body_curve, fatigue_key, solve_fatigue,
 };
 use crate::simulation::light_results::SessionResults;
+use crate::simulation::meshing::MeshingProgress;
+use crate::simulation::vibration::SWING_CASE;
 use crate::simulation::{SimulationStudy, StudyKind};
 
 /// The fatigue results of this session.
@@ -116,6 +118,15 @@ impl FatigueSolveJob {
         }
     }
 
+    /// How far the static study's meshing is, while that is solved
+    /// (mitcad#6747).
+    pub fn meshing(&self) -> Option<MeshingProgress> {
+        match &self.source {
+            Source::Job(job) => Some(job.meshing()),
+            Source::Solved(_) => None,
+        }
+    }
+
     /// Solves the static study if it has to be, then counts the damage;
     /// once.
     pub fn run(&self) -> Result<FatigueReport, String> {
@@ -142,6 +153,43 @@ impl FatigueSolveJob {
     }
 }
 
+/// What keeps the stress of a vibration study from being counted, in words
+/// (mitcad#6433): a random shaking, load cycles other than reversed ones, a
+/// frequency it does not have.
+fn swing_problems(values: &StudyFatigue, source: &SimulationStudy) -> Vec<String> {
+    let name = &source.name;
+    let vibration = &source.vibration;
+    if source.kind != StudyKind::Vibration {
+        return if values.frequency.is_some() {
+            vec![format!(
+                "{name} is a static study and has no frequency to choose"
+            )]
+        } else {
+            Vec::new()
+        };
+    }
+    let mut problems = Vec::new();
+    if vibration.shaking.is_random() {
+        problems.push(format!(
+            "{name} shakes at random: only the stress of a shaking at one frequency at a time can be counted"
+        ));
+    }
+    if values
+        .events
+        .iter()
+        .any(|event| !matches!(event.load, EventCycle::Reversed { .. }))
+    {
+        problems.push(format!(
+            "the stress of {name} swings both ways: its load cycles must be fully reversed"
+        ));
+    }
+    let [from, to] = vibration.range();
+    if values.frequency.is_some_and(|f| f < from || f > to) {
+        problems.push(format!("the frequency is outside the range of {name}"));
+    }
+    problems
+}
+
 impl<K: Kernel> Document<K> {
     /// A fatigue study by name; one of another kind is refused.
     fn fatigue_study(&self, name: &str) -> Result<&SimulationStudy, ModelError> {
@@ -160,14 +208,21 @@ impl<K: Kernel> Document<K> {
             return Err("choose the static study whose loads repeat".to_owned());
         }
         match self.simulation_study(name) {
-            Ok(found) if found.kind == StudyKind::Static => Ok(found),
-            Ok(_) => Err(format!("{name} is not a static study")),
+            // A vibration study's stress swings (mitcad#6433).
+            Ok(found) if matches!(found.kind, StudyKind::Static | StudyKind::Vibration) => {
+                Ok(found)
+            }
+            Ok(_) => Err(format!("{name} is neither a static nor a vibration study")),
             Err(_) => Err(format!("there is no static study {name}")),
         }
     }
 
     /// The names of the load cases a static study solves.
+    /// A vibration study has one, its stress at a frequency (mitcad#6433).
     pub fn static_load_cases(&self, study: &SimulationStudy) -> Vec<String> {
+        if study.kind == StudyKind::Vibration {
+            return vec![SWING_CASE.to_owned()];
+        }
         if study.load_cases.is_empty() {
             return vec![ONLY_CASE.to_owned()];
         }
@@ -223,6 +278,7 @@ impl<K: Kernel> Document<K> {
             }
         };
         let name = &source.name;
+        problems.extend(swing_problems(values, source));
         if needs_contact_analysis(source) {
             problems.push(format!(
                 "{name} has bolts or contacts that open and slide: its stresses do not follow the loads in proportion, so their cycles cannot be told from it"

@@ -39,7 +39,8 @@ use crate::joints::path_placement;
 use crate::kernel::{BoundingBox, Kernel};
 use crate::transform::Transform;
 
-type Vec3 = [f64; 3];
+#[doc(hidden)]
+pub type Vec3 = [f64; 3];
 
 /// The longest a step may simulate, seconds.
 pub const HANG_MOST_SECONDS: f64 = 10.0;
@@ -993,14 +994,7 @@ impl<K: Kernel> Document<K> {
                 .or_else(|| assembly.occurrence(o).map(|o| o.transform))
                 .unwrap_or(Transform::IDENTITY)
         };
-        let owners = &self.result.owners;
-        let bodies = |c: ComponentUid| -> Vec<BodyUid> {
-            owners
-                .iter()
-                .filter(|(_, owner)| **owner == c)
-                .map(|(b, _)| *b)
-                .collect()
-        };
+        let bodies = |c: ComponentUid| self.result.bodies_of(c);
         let position = self.state.position(uid).unwrap_or(usize::MAX);
         let mut out = Vec::new();
         for instance in assembly.instances(&placement, &bodies) {
@@ -1087,7 +1081,7 @@ fn kept_whole<S>(
     let flex = result
         .output
         .as_deref()
-        .and_then(|output| output.flex.as_deref());
+        .and_then(|output| output.extras.flex.as_deref());
     if let Some(flex) = flex {
         let points: Vec<Vec3> = flex.samples.iter().map(|s| s.point).collect();
         if turns_back(&points) {

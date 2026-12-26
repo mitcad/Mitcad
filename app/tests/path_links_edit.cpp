@@ -6,9 +6,10 @@
 // component's own curves and edges write none. An edited Loft puts the
 // picks back where their links were made, so that it is written again as
 // saved. An edited Sweep whose auxiliary curve (a frame the panel keeps
-// without showing) is another component's keeps that curve's link. The
-// Surface Loft's rails and centre line and the Surface Sweep's path and
-// frame alike (mitcad#5487).
+// without showing) is another component's keeps that curve's link, an
+// edited Surface Sweep's too (mitcad#5487). Where the links lead
+// (mitcad#6471): a new path's to the active component's shown occurrence,
+// an edited one's to the target it was saved with.
 #include "UnitTests.hpp"
 #include "commands/PathLinks.hpp"
 
@@ -117,6 +118,51 @@ void pickTests() {
   CHECK(curves == (QJsonObject{{QStringLiteral("F8"), link(QStringLiteral("O1"))}}));
 }
 
+// Part (C2) placed twice, at O2 and O3, and active; the skeleton at O1.
+QJsonObject twoParts(bool firstShown) {
+  const auto placed = [](const char* uid, const char* component, bool visible) {
+    return QJsonObject{{QStringLiteral("uid"), QLatin1String(uid)},
+                       {QStringLiteral("component"), QLatin1String(component)},
+                       {QStringLiteral("visible"), visible}};
+  };
+  return {{QStringLiteral("active"), QStringLiteral("C2")},
+          {QStringLiteral("occurrences"),
+           QJsonArray{placed("O1", "C1", true), placed("O2", "C2", firstShown), placed("O3", "C2", true)}}};
+}
+
+void homeTests() {
+  // A new Pipe in Part, its first occurrence hidden: linked to the one the
+  // view shows (O2 before, where nothing is drawn).
+  PathLinkHome home = pathLinkHome(twoParts(false), QJsonObject());
+  CHECK(home.component == QStringLiteral("C2"));
+  CHECK(home.occurrence == QStringLiteral("O3"));
+  QJsonObject links;
+  addPickLinks(Selection{spline(QStringLiteral("O1"))}, home.component, home.occurrence, componentOf, links);
+  CHECK(links == (QJsonObject{{QStringLiteral("F12"), link(QStringLiteral("O1"), QStringLiteral("O3"))}}));
+  // Edited after Part:1 is shown again: the target stays, so that the pipe
+  // does not move; and the other way round.
+  CHECK(pathLinkHome(twoParts(true), links).occurrence == QStringLiteral("O3"));
+  CHECK(pathLinkHome(twoParts(true), QJsonObject()).occurrence == QStringLiteral("O2"));
+  const QJsonObject older{{QStringLiteral("F12"), link(QStringLiteral("O1"), QStringLiteral("O2"))}};
+  CHECK(pathLinkHome(twoParts(false), older).occurrence == QStringLiteral("O2"));
+  // Edited with another component active: still the path's own.
+  QJsonObject rootActive = twoParts(false);
+  rootActive.insert(QStringLiteral("active"), QStringLiteral("C0"));
+  home = pathLinkHome(rootActive, links);
+  CHECK(home.component == QStringLiteral("C2") && home.occurrence == QStringLiteral("O3"));
+  // Links without a target (the root's) stay without one; a target no
+  // longer in the design gives way to where the active component is seen.
+  CHECK(pathLinkHome(twoParts(false), QJsonObject{{QStringLiteral("F12"), link(QStringLiteral("O1"))}})
+            .occurrence.isEmpty());
+  const QJsonObject gone{{QStringLiteral("F12"), link(QStringLiteral("O1"), QStringLiteral("O9"))}};
+  CHECK(pathLinkHome(twoParts(false), gone).occurrence == QStringLiteral("O3"));
+  // The root, and a model that answers nothing: no occurrence.
+  home = pathLinkHome(rootActive, QJsonObject());
+  CHECK(home.component == QStringLiteral("C0") && home.occurrence.isEmpty());
+  home = pathLinkHome(QJsonObject(), QJsonObject());
+  CHECK(home.component == QStringLiteral("C0") && home.occurrence.isEmpty());
+}
+
 void editTests() {
   // A saved Loft in Part along the spline: its picks as the definition
   // gives them, in no occurrence, go back to Skeleton:1 and write the same
@@ -166,38 +212,11 @@ void frameTests() {
   CHECK(picked.value(QStringLiteral("F8")).toObject() == link(QStringLiteral("O1"), QStringLiteral("O2")));
 }
 
-// The Surface Loft and Surface Sweep panels (mitcad#5487): a surface
-// loft's rails and centre line, and a surface sweep's path, link as the
-// solid panels' do; a free edge of a surface body links nothing; an edited
-// surface sweep's frame is written again with its auxiliary curve's link
-// while it stays perpendicular.
+// The Surface Sweep panel (mitcad#5487): an edited surface sweep's frame is
+// written again with its auxiliary curve's link while it stays
+// perpendicular. The links of its path and of a Surface Loft's rails are
+// pickTests' and editTests': the functions do not know which panel asks.
 void surfaceTests() {
-  // A surface loft in Part (seen at Part:1) with two rails: the
-  // skeleton's spline picked at Skeleton:1 and a free edge of a surface
-  // body of Part's own; and its centre line along the same spline.
-  const SelectionItem freeEdge{SelectKind::Edge, QStringLiteral("F7.b0"), QStringLiteral("open:0"),
-                               QStringLiteral("line"), QString()};
-  QJsonObject links;
-  addPickLinks(Selection{spline(QStringLiteral("O1"))}, QStringLiteral("C2"), QStringLiteral("O2"), componentOf,
-               links);
-  addPickLinks(Selection{freeEdge}, QStringLiteral("C2"), QStringLiteral("O2"), componentOf, links);
-  addPickLinks(Selection{spline(QStringLiteral("O1"))}, QStringLiteral("C2"), QStringLiteral("O2"), componentOf,
-               links);
-  const QJsonObject saved{{QStringLiteral("F12"), link(QStringLiteral("O1"), QStringLiteral("O2"))}};
-  CHECK(links == saved);
-  // Edited: each rail's picks back where they were picked, the free edge
-  // as it was; written again the same.
-  Selection first{spline(QString())};
-  Selection second{freeEdge};
-  CHECK(relinkPicks(first, saved));
-  CHECK(!relinkPicks(second, saved));
-  CHECK(first.value(0).occurrence == QStringLiteral("O1"));
-  CHECK(second.value(0).occurrence.isEmpty());
-  QJsonObject again;
-  addPickLinks(first, QStringLiteral("C2"), QStringLiteral("O2"), componentOf, again);
-  addPickLinks(second, QStringLiteral("C2"), QStringLiteral("O2"), componentOf, again);
-  CHECK(again == saved);
-
   // A surface sweep in the root along the spline whose auxiliary curve is
   // the skeleton's 3D sketch's line c5, both linked.
   const QJsonObject frame{{QStringLiteral("type"), QStringLiteral("auxiliary")},
@@ -229,6 +248,7 @@ int pathLinksEditTests() {
   failures = 0;
   keyTests();
   pickTests();
+  homeTests();
   editTests();
   frameTests();
   surfaceTests();

@@ -9,9 +9,8 @@
 //! its insert and holder has no known room behind its nose: Turn Roughing
 //! and Turn Finishing refuse it there in words, before any path, rather
 //! than send it straight down. The same tool given its insert ramps in no
-//! steeper than its back angle allows; Free goes straight down as asked,
-//! Tool geometry asks for the insert; a limit that needs no entry into the
-//! stock is not refused.
+//! steeper than its back angle allows; Free goes straight down as asked;
+//! a limit that needs no entry into the stock is not refused.
 
 use serde_json::{Value, json};
 
@@ -306,23 +305,9 @@ fn the_other_plunge_modes_keep_their_entry() {
         stays_behind_the_limit(&points);
         over_the_ramp(&points, ENTRY);
         assert!(!straight_down(&points), "{points:?}");
-    }
-
-    // Tool geometry without the insert asks for it, as before.
-    let mut doc = lathe();
-    let asked = [
-        limited(&mut doc, "turn_rough", "tool", 1),
-        limited(&mut doc, "turn_finish", "tool", 1),
-    ];
-    let ops = generate(&mut doc);
-    for i in asked {
-        assert_eq!(ops[i]["state"], json!("failed"), "{}", ops[i]);
-        assert_eq!(
-            ops[i]["error"],
-            json!(
-                "Plunge by Tool geometry needs the insert and holder of tool 1: give them in Machines and Tools (Edit Tool), or choose Free or Don't plunge."
-            )
-        );
+        // Further in, it cuts down to the diameter (and the roughing's
+        // stock to leave).
+        assert!(points.iter().any(|p| p[0] < 20.2 + 1e-6), "{points:?}");
     }
 }
 

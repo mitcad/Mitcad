@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT
 //! Sketch blocks (mitcad#2110): a block from a selection, instances placed
 //! and turned by constraints, an edited block's instances following, a
-//! lost constraint, explode, nesting and the refusals.
+//! lost constraint, explode, nesting, the refusals and equation curves;
+//! curves drawn in an open block from points outside it (mitcad#6912).
 
 use std::f64::consts::FRAC_PI_6;
 
 use super::block::{SketchBlock, holds, sync_nested};
 use super::edit::{PointInput, SketchEdit};
-use super::geometry::{Curve2, P2};
+use super::equation::{EquationInput, follow_formulas};
+use super::geometry::P2;
 use super::modify::Item;
 use super::tools::SlotMode;
 use super::*;
 use crate::def::SketchDef;
+use crate::expr::{ParamSpec, Unit};
 use crate::ids::FeatureUid;
 use crate::parameters::Parameters;
 use crate::values::ValueInput;
@@ -127,13 +130,8 @@ fn a_selection_becomes_a_block_and_an_instance_in_place() {
     // Its region is there as it was.
     let regions = edit.def.regions_of(&solved, &[]);
     assert_eq!(regions.len(), 1);
-    // Sampled boundaries: within a per cent.
     let area = 20.0 * 6.0 + std::f64::consts::PI * 9.0;
-    assert!(
-        (regions[0].area - area).abs() < area * 0.01,
-        "{}",
-        regions[0].area
-    );
+    assert!((regions[0].area - area).abs() < 1e-6, "{}", regions[0].area);
 }
 
 #[test]
@@ -464,7 +462,8 @@ fn a_block_edited_in_place_takes_what_the_edit_made() {
 #[test]
 fn a_copied_instance_pastes_as_an_instance() {
     let mut params = Parameters::default();
-    let (def, _) = slot_block(&mut params);
+    let (def, block) = slot_block(&mut params);
+    let first = def.blocks[0].id;
     let items = everything(&def);
     let fragment = super::clipboard::copy(&def, &params, FeatureUid(1), &items).unwrap();
     assert_eq!(fragment.instances.len(), 1);
@@ -473,15 +472,22 @@ fn a_copied_instance_pastes_as_an_instance() {
     let (def, report) = edit.finish().unwrap();
     assert_eq!(def.blocks.len(), 2);
     assert_eq!(report.status.dof, 6);
+    // The new one lies 50 mm above the first, not turned.
+    let pasted = def.blocks.iter().find(|b| b.id != first).unwrap().id;
+    let got = instance_points(&def, pasted, &block);
+    let want = placed_points(&block, [10.0, 50.0], 0.0);
+    for (g, w) in got.iter().zip(&want) {
+        assert!(near(*g, *w), "{g:?} {w:?}");
+    }
     // Each region is a slot.
     let edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
     let solved = edit.solved().unwrap();
-    assert!(
-        solved
-            .curves
-            .values()
-            .all(|c| !matches!(c, Curve2::Line { a, b } if a == b))
-    );
+    let regions = edit.def.regions_of(&solved, &[]);
+    assert_eq!(regions.len(), 2);
+    let area = 20.0 * 6.0 + std::f64::consts::PI * 9.0;
+    for region in &regions {
+        assert!((region.area - area).abs() < 1e-6, "{}", region.area);
+    }
 }
 
 #[test]
@@ -505,4 +511,481 @@ fn a_coincident_between_two_instances_base_points_stays_a_constraint() {
     let (def, _) = edit.finish().unwrap();
     assert!(def.blocks.iter().any(|i| i.id == a));
     assert!(def.blocks.iter().any(|i| i.id == b));
+}
+
+/// An equation curve made a block is a plain spline of its instance, free
+/// with it (mitcad#6907). A design made before that has the formulas and
+/// the fixed points still: the next solve lets go of them, whatever the
+/// parameter is now.
+#[test]
+fn an_equation_curve_in_an_instance_has_no_formulas_and_free_points() {
+    let mut params = Parameters::default();
+    let h = params
+        .add(ParamSpec::user("h", "8 mm", Unit::MM), None)
+        .unwrap();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let made = edit
+        .equation_curve(&EquationInput {
+            y: Some("h * (1 + x^2 / 100)".to_owned()),
+            start: Some(ValueInput::Name("0".to_owned())),
+            end: Some(ValueInput::Name("10".to_owned())),
+            ..EquationInput::default()
+        })
+        .unwrap();
+    let (before, _) = edit.finish().unwrap();
+    let record = before.equations[0].clone();
+    let mut edit = SketchEdit::new(before, &mut params, FeatureUid(1), "Sketch1");
+    let (block, id) = edit
+        .make_block(
+            1,
+            "Arch",
+            &[Item::Entity(Ref::Curve(made.curve))],
+            [0.0, 8.0],
+            0.0,
+            true,
+        )
+        .unwrap();
+    let (def, report) = edit.finish().unwrap();
+    let free = |def: &SketchDef| {
+        def.equations.is_empty() && made.points.iter().all(|p| !def.entity(*p).unwrap().fixed)
+    };
+    assert!(free(&def), "{:?}", def.equations);
+    assert_eq!(report.status.dof, 3);
+
+    // As it was saved before, the parameter changed since.
+    let mut older = def;
+    older.equations.push(record);
+    for p in &made.points {
+        older.entity_mut(*p).unwrap().fixed = true;
+    }
+    params.set_expression(h, "4 mm").unwrap();
+    let mut followed = older.clone();
+    let warnings = follow_formulas(&mut followed, params.table());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(free(&followed), "{:?}", followed.equations);
+    let edit = SketchEdit::new(older, &mut params, FeatureUid(1), "Sketch1");
+    let (older, report) = edit.finish().unwrap();
+    assert!(free(&older), "{:?}", older.equations);
+    assert_eq!(report.status.dof, 3);
+    let got = instance_points(&older, id, &block);
+    let want = placed_points(&block, [0.0, 8.0], 0.0);
+    for (g, w) in got.iter().zip(&want) {
+        assert!(near(*g, *w), "{g:?} {w:?}");
+    }
+}
+
+// Curves drawn in an open block from points outside it (mitcad#6912).
+
+fn line_between(edit: &mut SketchEdit<'_>, start: EntityUid, end: EntityUid) -> EntityUid {
+    edit.add_curve(EntityKind::Line {
+        start,
+        end,
+        centerline: false,
+    })
+}
+
+/// Every point that the block's curves name is in the block.
+#[track_caller]
+fn names_its_own_points(content: &super::clipboard::Fragment) {
+    let index = EntityIndex::new(&content.entities);
+    for e in &content.entities {
+        for p in e.kind.points() {
+            assert!(index.point(p).is_some(), "{p:?} of {e:?} is not there");
+        }
+    }
+}
+
+/// Where the instance's `curve` starts in its block's frame.
+fn start_in_block(def: &SketchDef, content: &super::clipboard::Fragment, curve: EntityUid) -> P2 {
+    let (from, _) = def.blocks[0]
+        .entities
+        .iter()
+        .find(|(_, to)| to.uid() == curve)
+        .expect("the curve is the block's");
+    let index = EntityIndex::new(&content.entities);
+    let (start, _) = index.get(from.uid()).unwrap().kind.ends().unwrap();
+    index.point(start).unwrap()
+}
+
+fn start_of(def: &SketchDef, curve: EntityUid) -> EntityUid {
+    def.entity(curve).unwrap().kind.ends().unwrap().0
+}
+
+/// The Coincident constraints of the sketch between two points.
+fn joins(def: &SketchDef) -> Vec<(EntityUid, EntityUid)> {
+    def.constraints
+        .iter()
+        .filter_map(|c| match c.kind {
+            ConstraintKind::Coincident {
+                point: Ref::Point(a),
+                entity: Ref::Point(b),
+            } => Some((a, b)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_curve_in_an_open_block_gets_a_point_of_its_own_for_each_kind_of_point_outside() {
+    // What the line starts on, where that is in the block's frame (its base
+    // point is at (10, 0)), and whether a Coincident holds the two after.
+    let cases = [
+        ("free", [40.0, 5.0], true),
+        ("fixed", [40.0, 5.0], true),
+        ("origin", [-10.0, 0.0], true),
+        ("other instance", [0.0, 50.0], true),
+        ("base", [0.0, 0.0], false),
+        ("tip", [f64::NAN; 2], false),
+    ];
+    for (name, local, joined) in cases {
+        let mut params = Parameters::default();
+        let (def, block) = slot_block(&mut params);
+        let instance = def.blocks[0].clone();
+        let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+        let other = SketchBlock {
+            id: 2,
+            name: "Other".to_owned(),
+            ..block.clone()
+        };
+        let tip = instance.tip(&EntityIndex::new(&edit.def.entities)).unwrap();
+        let on = match name {
+            "free" => edit.add_point([50.0, 5.0]),
+            "fixed" => {
+                let p = edit.add_point([50.0, 5.0]);
+                edit.set_fixed(&[Ref::Point(p)], true).unwrap();
+                p
+            }
+            "origin" => edit.origin(),
+            "other instance" => {
+                let id = edit.insert_block(&other, [10.0, 50.0], 0.0).unwrap();
+                edit.def.blocks.iter().find(|b| b.id == id).unwrap().base
+            }
+            "base" => instance.base,
+            _ => tip,
+        };
+        let place = edit.at(on).unwrap();
+        let local = if local[0].is_nan() {
+            [place[0] - 10.0, place[1]]
+        } else {
+            local
+        };
+        edit.open_block(instance.id, &block, false).unwrap();
+        let end = edit.add_point([5.0, -30.0]);
+        let line = line_between(&mut edit, on, end);
+        let closed = edit.close_block(instance.id).unwrap();
+        names_its_own_points(&closed.content);
+        let (def, report) = edit
+            .finish()
+            .unwrap_or_else(|e| panic!("on the {name} point: {e}"));
+        assert!(report.status.conflicts.is_empty(), "{name}");
+        assert!(report.status.redundant.is_empty(), "{name}");
+        let at = start_in_block(&def, &closed.content, line);
+        assert!(near(at, local), "{name}: {at:?}, not {local:?}");
+        // The sketch's point is where it was, and only the instance's base
+        // point is the line's as well.
+        let index = EntityIndex::new(&def.entities);
+        assert!(near(index.point(on).unwrap(), place), "{name}");
+        let own = start_of(&def, line);
+        assert_eq!(own == on, name == "base", "{name}");
+        assert!(near(index.point(own).unwrap(), place), "{name}");
+        let want = if joined { vec![(own, on)] } else { Vec::new() };
+        assert_eq!(joins(&def), want, "{name}");
+    }
+}
+
+#[test]
+fn what_holds_a_block_to_the_point_a_curve_starts_on_goes_into_the_block() {
+    let mut params = Parameters::default();
+    let (def, block) = slot_block(&mut params);
+    let id = def.blocks[0].id;
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    // The sketch's own line, upright, on the point.
+    let on = edit.add_point([50.0, 0.0]);
+    let top = edit.add_point([50.0, 30.0]);
+    let outer = line_between(&mut edit, on, top);
+    let upright = edit.add_constraint(ConstraintKind::Vertical { line: outer });
+    let height = edit
+        .add_dimension(
+            DimensionKind::Distance {
+                a: Ref::Point(on),
+                b: Ref::Point(top),
+            },
+            Some(&ValueInput::Number(30.0)),
+            false,
+            None,
+        )
+        .unwrap();
+    edit.open_block(id, &block, false).unwrap();
+    let end = edit.add_point([80.0, 0.0]);
+    let line = line_between(&mut edit, on, end);
+    let level = edit.add_constraint(ConstraintKind::HorizontalPoints {
+        a: Ref::Point(on),
+        b: Ref::Point(end),
+    });
+    let length = edit
+        .add_dimension(
+            DimensionKind::Distance {
+                a: Ref::Point(on),
+                b: Ref::Point(end),
+            },
+            Some(&ValueInput::Number(30.0)),
+            false,
+            None,
+        )
+        .unwrap();
+    let closed = edit.close_block(id).unwrap();
+    names_its_own_points(&closed.content);
+    let (def, report) = edit.finish().unwrap();
+    assert!(report.status.redundant.is_empty());
+    // The instance's turn, the point, and nothing more of the upright line.
+    assert_eq!(report.status.dof, 3);
+    let content = EntityIndex::new(&closed.content.entities);
+    let refs = |k: ConstraintUid| -> Vec<Ref> {
+        let constraint = closed.content.constraints.iter().find(|c| c.id == k);
+        let dimension = closed.content.dimensions.iter().find(|d| d.id == k);
+        match (constraint, dimension) {
+            (Some(c), _) => c.kind.refs(),
+            (_, Some(d)) => d.kind.refs(),
+            _ => panic!("{k} is not in the block"),
+        }
+    };
+    for k in [level, length] {
+        let at: Vec<P2> = refs(k)
+            .iter()
+            .map(|r| content.point(r.uid()).expect("a point of the block"))
+            .collect();
+        assert!(
+            near(at[0], [40.0, 0.0]) && near(at[1], [70.0, 0.0]),
+            "{at:?}"
+        );
+        assert!(def.constraints.iter().all(|c| c.id != k));
+        assert!(def.dimensions.iter().all(|d| d.id != k));
+    }
+    // The sketch's line and what holds it are as they were.
+    assert_eq!(
+        def.entity(outer).unwrap().kind.ends(),
+        Some((on, top)),
+        "the sketch's line keeps the point"
+    );
+    assert!(def.constraints.iter().any(|c| c.id == upright));
+    let kept = def.dimensions.iter().find(|d| d.id == height).unwrap();
+    assert_eq!(kept.kind.refs(), vec![Ref::Point(on), Ref::Point(top)]);
+    let own = start_of(&def, line);
+    assert_eq!(joins(&def), vec![(own, on)]);
+
+    // Opened again, a second line from the same point: in the block the two
+    // lines are joined, and the instance stays on the sketch's point.
+    let block = SketchBlock {
+        content: closed.content,
+        ..block
+    };
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    edit.open_block(id, &block, false).unwrap();
+    let end = edit.add_point([70.0, -20.0]);
+    let second = line_between(&mut edit, on, end);
+    let closed = edit.close_block(id).unwrap();
+    names_its_own_points(&closed.content);
+    assert_eq!(
+        closed.content.constraints.len(),
+        block.content.constraints.len() + 1
+    );
+    let (def, report) = edit.finish().unwrap();
+    assert!(report.status.redundant.is_empty());
+    assert_eq!(report.status.dof, 3);
+    assert_eq!(joins(&def), vec![(start_of(&def, second), on)]);
+}
+
+#[test]
+fn a_handle_relation_of_two_splines_on_the_point_names_each_ones_own_point() {
+    use super::spline_handles::{HandleRef, HandleTo};
+    use super::spline_tangents::HandleSide;
+
+    let mut params = Parameters::default();
+    let (def, block) = slot_block(&mut params);
+    let id = def.blocks[0].id;
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    let spline = |edit: &mut SketchEdit<'_>, points: Vec<EntityUid>| {
+        edit.add_curve(EntityKind::FittedSpline {
+            points,
+            closed: false,
+            tangents: Vec::new(),
+        })
+    };
+    let from = edit.add_point([30.0, 40.0]);
+    let on = edit.add_point([50.0, 40.0]);
+    let outer = spline(&mut edit, vec![from, on]);
+    edit.open_block(id, &block, false).unwrap();
+    let to = edit.add_point([70.0, 40.0]);
+    let inner = spline(&mut edit, vec![on, to]);
+    let handle = |curve, side| HandleRef {
+        curve,
+        point: on,
+        side,
+    };
+    let smooth = edit.add_constraint(ConstraintKind::HandleParallel {
+        handle: handle(outer, HandleSide::Before),
+        to: HandleTo::Handle(handle(inner, HandleSide::After)),
+    });
+    let closed = edit.close_block(id).unwrap();
+    names_its_own_points(&closed.content);
+    let own = start_of(&edit.def, inner);
+    assert_ne!(own, on);
+    let kept = edit.def.constraints.iter().find(|c| c.id == smooth);
+    assert_eq!(
+        kept.expect("it stays in the sketch").kind,
+        ConstraintKind::HandleParallel {
+            handle: handle(outer, HandleSide::Before),
+            to: HandleTo::Handle(HandleRef {
+                curve: inner,
+                point: own,
+                side: HandleSide::After,
+            }),
+        }
+    );
+    edit.def.check_definition().unwrap();
+}
+
+#[test]
+fn a_pattern_in_the_block_keeps_its_copies_when_its_curve_gets_a_point() {
+    let mut params = Parameters::default();
+    let (def, block) = slot_block(&mut params);
+    let id = def.blocks[0].id;
+    let mut edit = SketchEdit::new(def, &mut params, FeatureUid(1), "Sketch1");
+    let on = edit.add_point([50.0, 0.0]);
+    edit.open_block(id, &block, false).unwrap();
+    let end = edit.add_point([60.0, 0.0]);
+    let line = line_between(&mut edit, on, end);
+    let step = ValueInput::Number(5.0);
+    edit.rectangular_pattern(
+        &[Ref::Curve(line)],
+        [0.0, 1.0],
+        None,
+        [3, 1],
+        [&step, &step],
+        [false, false],
+    )
+    .unwrap();
+    let closed = edit.close_block(id).unwrap();
+    names_its_own_points(&closed.content);
+    // The line and its two copies, three entities each.
+    assert_eq!(
+        closed.content.entities.len(),
+        block.content.entities.len() + 9
+    );
+    let own = start_of(&edit.def, line);
+    for copy in &edit.def.patterns[0].copies {
+        assert!(copy.entities.contains_key(&Ref::Point(own)));
+        assert!(!copy.entities.contains_key(&Ref::Point(on)));
+    }
+    let before = edit.def.entities.len();
+    edit.sync_patterns().unwrap();
+    assert_eq!(edit.def.entities.len(), before, "no copy is made again");
+}
+
+/// The Coincident constraints of `def` that hold a point on `curve`.
+fn held_on(def: &SketchDef, curve: EntityUid) -> usize {
+    def.constraints
+        .iter()
+        .filter(|c| {
+            matches!(c.kind, ConstraintKind::Coincident { entity, .. } if entity == Ref::Curve(curve))
+        })
+        .count()
+}
+
+#[test]
+fn a_line_trimmed_at_a_block_stays_where_it_was_cut_when_the_edit_is_canceled() {
+    // A circle block of radius 10, and one of radius 5 made 10 while it is
+    // open: a level line 8 above the centre, trimmed at the circle, ends at
+    // (6, 8). Back at radius 5 the circle does not reach the line: the end
+    // is no longer held on it, and the sketch solves.
+    for (radius, holds) in [(10.0, 1), (5.0, 0)] {
+        let mut params = Parameters::default();
+        let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+        let center = edit.add_point([0.0, 0.0]);
+        let circle = edit.add_curve(EntityKind::Circle {
+            center,
+            radius,
+            start: 0.0,
+        });
+        let items = [
+            Item::Entity(Ref::Point(center)),
+            Item::Entity(Ref::Curve(circle)),
+        ];
+        let (block, id) = edit
+            .make_block(1, "Hole", &items, [0.0, 0.0], 0.0, true)
+            .unwrap();
+        let start = edit.add_point([-20.0, 8.0]);
+        let end = edit.add_point([20.0, 8.0]);
+        let line = edit.add_curve(EntityKind::Line {
+            start,
+            end,
+            centerline: false,
+        });
+        edit.def.entity_mut(start).unwrap().fixed = true;
+        edit.add_constraint(ConstraintKind::Horizontal { line });
+
+        edit.open_block(id, &block, false).unwrap();
+        if let EntityKind::Circle { radius, .. } = &mut edit.def.entity_mut(circle).unwrap().kind {
+            *radius = 10.0;
+        }
+        edit.trim(line, [15.0, 8.0]).unwrap();
+        assert_eq!(held_on(&edit.def, circle), 1);
+        edit.cancel_block(id, &block).unwrap();
+        let (def, _) = edit.finish().unwrap();
+
+        let index = EntityIndex::new(&def.entities);
+        let Some(EntityKind::Line { start, end, .. }) = index.get(line).map(|e| &e.kind) else {
+            panic!("the line is gone");
+        };
+        assert!(near(index.point(*start).unwrap(), [-20.0, 8.0]));
+        assert!(near(index.point(*end).unwrap(), [6.0, 8.0]));
+        assert_eq!(held_on(&def, circle), holds, "radius {radius}");
+        assert!(matches!(
+            index.get(circle).unwrap().kind,
+            EntityKind::Circle { radius: r, .. } if (r - radius).abs() < TOL
+        ));
+        assert!(def.blocks[0].open.is_none());
+    }
+}
+
+#[test]
+fn a_canceled_trim_of_the_blocks_own_line_keeps_what_the_sketch_holds_on_it() {
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let line = |edit: &mut SketchEdit<'_>, a: P2, b: P2| {
+        let (start, end) = (edit.add_point(a), edit.add_point(b));
+        edit.add_curve(EntityKind::Line {
+            start,
+            end,
+            centerline: false,
+        })
+    };
+    let upright = line(&mut edit, [0.0, -10.0], [0.0, 10.0]);
+    let items = everything(&edit.def);
+    let (block, id) = edit
+        .make_block(1, "Rib", &items, [0.0, -10.0], 0.0, true)
+        .unwrap();
+    let across = line(&mut edit, [-20.0, 0.0], [20.0, 0.0]);
+    let held = edit.add_point([0.0, -5.0]);
+    edit.add_constraint(ConstraintKind::Coincident {
+        point: Ref::Point(held),
+        entity: Ref::Curve(upright),
+    });
+
+    edit.open_block(id, &block, false).unwrap();
+    edit.trim(upright, [0.0, 5.0]).unwrap();
+    edit.cancel_block(id, &block).unwrap();
+    let (def, _) = edit.finish().unwrap();
+
+    let index = EntityIndex::new(&def.entities);
+    let ends = |curve: EntityUid| {
+        let (a, b) = index.get(curve).unwrap().kind.ends().unwrap();
+        [index.point(a).unwrap(), index.point(b).unwrap()]
+    };
+    let [low, high] = ends(upright);
+    assert!(near(low, [0.0, -10.0]) && near(high, [0.0, 10.0]));
+    let [left, right] = ends(across);
+    assert!(near(left, [-20.0, 0.0]) && near(right, [20.0, 0.0]));
+    assert_eq!(held_on(&def, upright), 1);
+    assert!(def.blocks[0].lost.is_empty());
 }

@@ -241,7 +241,7 @@ void overlayTests() {
 
 // In an inch design (mitcad#3391, GitHub mitcad/Mitcad#1136): the closest
 // points in the result area, the view's label and its legend in inches; a
-// mm design (its unit "mm" or none) as before, the log always in mm.
+// mm design (its unit "mm" or none) as before.
 void designUnitTests() {
   const std::array<QColor, 2> colors = {QColor(0x00, 0xa6, 0xb4), QColor(0xd0, 0x20, 0x20)};
   const auto inches = [](double millimetres) { return QStringLiteral("%1 in").arg(millimetres / 25.4); };
@@ -252,7 +252,6 @@ void designUnitTests() {
   const auto millimetres = [](double value) { return QStringLiteral("%1 mm").arg(value); };
   CHECK(mitcad::minimumDistanceText(apartAnswer(true), millimetres, colors, QStringLiteral("mm"))
             .contains(QStringLiteral("From Body1 at (5, 5, 10)")));
-  CHECK(mitcad::minimumDistanceLog(apartAnswer(true)).startsWith(QStringLiteral("5.000 mm from Body1 (5, 5, 10)")));
 
   const QColor overhang(0x7e, 0x3f, 0xd0);
   const QColor thin(0xc2, 0x18, 0x8b);

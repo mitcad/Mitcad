@@ -22,6 +22,7 @@
 #include <QWindow>
 #include <QtLogging>
 
+#include "Diagnostics.hpp"
 #include "Icons.hpp"
 #include "SubmenuKeeper.hpp"
 #include "TestSync.hpp"
@@ -300,6 +301,9 @@ void MenuBarButton::resizeEvent(QResizeEvent* event) {
 void MenuBarButton::schedulePlace() { m_placeTimer->start(); }
 
 void MenuBarButton::logPlace() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

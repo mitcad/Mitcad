@@ -13,7 +13,10 @@ use super::limits::{self, Bounds, LimitError, LimitExprs, Limited, ParamLimits, 
 use super::lookups::{ColumnError, TableColumn};
 use super::parser::ParseError;
 use super::units::{Quantity, Unit};
-use super::{ExprError, is_name_char, is_name_start, is_reserved_name, with_decimal_points};
+use super::{
+    ExprError, NameProblem, is_name_char, is_name_start, is_reserved_name, name_problem,
+    with_decimal_points,
+};
 
 /// Stable handle to a parameter in a [`ParameterTable`]. A table never
 /// hands out the same id twice, and ids increase in creation order.
@@ -41,6 +44,9 @@ pub enum ParamKind {
     /// The read-only value a driven sketch dimension measures (mitcad#231):
     /// it can be renamed and used in expressions, never set.
     Reference,
+    /// A user parameter of a linked skeleton design (mitcad#6566): it
+    /// follows that design, and is only used here.
+    Linked,
 }
 
 impl ParamKind {
@@ -49,6 +55,7 @@ impl ParamKind {
             Self::User => "user",
             Self::Model => "model",
             Self::Reference => "reference",
+            Self::Linked => "linked",
         }
     }
 }
@@ -319,6 +326,68 @@ impl Parameter {
         }
         pairs
     }
+
+    /// How its value is worked out from those of its
+    /// [`dependencies`](Self::dependencies) (mitcad#6729): its unit, its
+    /// expression and its limits as written, each parameter's name replaced
+    /// by its place among the dependencies. Two parameters with the same
+    /// formula and the same dependencies have the same value whatever the
+    /// dependencies' values are (with the same tables and default units),
+    /// and a rename of a parameter changes neither.
+    pub fn formula(&self) -> String {
+        let mut out = format!(
+            "{:?} {:?} {:?} {}",
+            self.unit, self.expression_context, self.limits.value_type, self.limits.strict
+        );
+        // In the order the dependencies are resolved in: the expression's
+        // names, then the limits', each once.
+        let mut names: Vec<&str> = Vec::new();
+        push_unnamed(&mut out, "=", &self.expression, &self.expr, &mut names);
+        for (which, expr) in self.limit_exprs.iter() {
+            let text = self.limits.text(which).unwrap_or_default();
+            push_unnamed(&mut out, &format!("{which:?}"), text, expr, &mut names);
+        }
+        // Allowed values that are a column (mitcad#806) name no parameter.
+        if let Some((table, column)) = self.limit_exprs.values_column() {
+            out.push_str(&format!("\nvalues {table}.{column}"));
+        }
+        let values = self.limits.values.as_deref().unwrap_or_default();
+        for (text, expr) in values.iter().zip(self.limit_exprs.values()) {
+            push_unnamed(&mut out, "value", text, expr, &mut names);
+        }
+        out
+    }
+}
+
+/// Adds a line of `label` and `text` to `out`, each parameter that `expr`
+/// (what `text` was parsed to) names written as its place among `names`,
+/// which gets the new ones.
+fn push_unnamed<'a>(
+    out: &mut String,
+    label: &str,
+    text: &str,
+    expr: &'a Expr,
+    names: &mut Vec<&'a str>,
+) {
+    out.push('\n');
+    out.push_str(label);
+    out.push(' ');
+    let mut copied = 0;
+    for (name, span) in expr.reference_spans() {
+        let place = match names.iter().position(|n| *n == name) {
+            Some(place) => place,
+            None => {
+                names.push(name);
+                names.len() - 1
+            }
+        };
+        out.push_str(&text[copied..span.start]);
+        // Between characters no expression has, so that it reads as no
+        // number of the expression's own.
+        out.push_str(&format!("\u{1}{place}\u{1}"));
+        copied = span.end;
+    }
+    out.push_str(&text[copied..]);
 }
 
 /// A parameter's value with its limits applied.
@@ -433,14 +502,12 @@ impl fmt::Display for TableError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownId(id) => write!(f, "no parameter with id {}", id.0),
-            Self::InvalidName(name) => write!(
-                f,
-                "{name} is not a valid parameter name: use letters, digits and '_', starting with a letter"
-            ),
-            Self::ReservedName(name) => write!(
-                f,
-                "{name} is a unit, function or constant and cannot name a parameter"
-            ),
+            // Why, in the words every client and name field gives
+            // (mitcad#6560).
+            Self::InvalidName(name) | Self::ReservedName(name) => {
+                let problem = name_problem(name).unwrap_or(NameProblem::Reserved);
+                f.write_str(&problem.describe(name))
+            }
             Self::DuplicateName(name) => write!(f, "parameter {name} already exists"),
             Self::Parse { parameter, error } => write!(f, "parameter {parameter}: {error}"),
             Self::Eval { parameter, error } => write!(f, "parameter {parameter}: {error}"),
@@ -761,6 +828,18 @@ impl ParameterTable {
         }
     }
 
+    /// The number the next parameter's id takes: past every id the table
+    /// has handed out, also those of deleted parameters.
+    pub fn next_id(&self) -> u32 {
+        self.next_id
+    }
+
+    /// Keeps the ids below `next` from new parameters (mitcad#6566: a saved
+    /// design's last ones deleted, whose ids are not given again).
+    pub fn reserve_ids(&mut self, next: u32) {
+        self.next_id = self.next_id.max(next);
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }
@@ -951,11 +1030,24 @@ impl ParameterTable {
         &mut self,
         expressions: &[(ParamId, &str)],
     ) -> Result<ChangeSet, TableError> {
-        if expressions.is_empty() {
+        let mut updates = Vec::with_capacity(expressions.len());
+        for &(id, expression) in expressions {
+            updates.push((id, expression, self.param(id)?.unit));
+        }
+        self.update_together(&updates)
+    }
+
+    /// [`ParameterTable::set_expressions`] with each parameter's unit
+    /// changed too.
+    pub fn update_together(
+        &mut self,
+        updates: &[(ParamId, &str, Unit)],
+    ) -> Result<ChangeSet, TableError> {
+        if updates.is_empty() {
             return Ok(ChangeSet::new());
         }
         let mut candidate = self.clone();
-        for &(id, expression) in expressions {
+        for &(id, expression, unit) in updates {
             let i = candidate.index(id).ok_or(TableError::UnknownId(id))?;
             let name = &candidate.items[i].name;
             let expr = parse(name, expression)?;
@@ -964,6 +1056,7 @@ impl ParameterTable {
             let p = &mut candidate.items[i];
             p.expression = with_decimal_points(expression).into_owned();
             p.expr = expr;
+            p.unit = unit;
             p.dependencies = dependencies;
         }
         let order = candidate

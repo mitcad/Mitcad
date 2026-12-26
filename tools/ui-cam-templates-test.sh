@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamTemplateDialog.cpp app/browser/BrowserController.cpp
-# check-all sources: core/model/src/cam/templates.rs core/model/src/document/cam/templates.rs
+# check-all sources: core/model-cam/src/cam/templates.rs core/model-cam/src/document/cam/templates.rs
 # check-all sources: tools/ui-scripts/cam-templates.mitcad-ui tools/ui-scripts/cam-templates.json
 # CAM templates (C1, docs/cam.md "Templates"): an operation and a whole
 # setup saved in the library; the operation inserted after itself (its

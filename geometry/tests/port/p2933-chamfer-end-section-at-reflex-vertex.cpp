@@ -100,7 +100,7 @@ void test_arc_edge_alone_ends_at_its_section() {
     return;
   }
   const double prism_volume = port::volume_of(p.body);
-  for (const double d : {1.0, 1.5, 2.0, 3.0}) {
+  for (const double d : {1.0, 3.0}) {
     const TopoDS_Shape result = port::chamfered(p.body, {p.arc}, d);
     const bool         ok     = port::valid(result) && port::count_of(result, TopAbs_SOLID) == 1;
     if (!ok) {

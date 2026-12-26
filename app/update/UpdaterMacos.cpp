@@ -114,17 +114,17 @@ int bundleStatus(const std::string& bundle, bool ask = false, std::string* descr
   if (programs.empty()) {
     return 0;
   }
-  for (const auto& [label, count] : programs) {
+  for (const auto& [label, processes] : programs) {
     if (!description->empty()) {
       *description += ", ";
     }
     if (label == bridgeLabel) {
-      *description += count == 1 ? "MCP bridge of an AI assistant session (mitcad-cli)"
-                                 : label + " (mitcad-cli, " + std::to_string(count) + " processes)";
+      *description += processes == 1 ? "MCP bridge of an AI assistant session (mitcad-cli)"
+                                     : label + " (mitcad-cli, " + std::to_string(processes) + " processes)";
     } else {
       *description += label;
-      if (count > 1) {
-        *description += " (" + std::to_string(count) + " processes)";
+      if (processes > 1) {
+        *description += " (" + std::to_string(processes) + " processes)";
       }
     }
   }

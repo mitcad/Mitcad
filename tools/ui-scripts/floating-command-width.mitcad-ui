@@ -62,4 +62,7 @@ expect-log '^Floating cards: .*; commandDock [0-9]+,[0-9]+ ([6-9][0-9][0-9]|[0-9
 expect-log '^Palette rows cut: none [(]' 10
 expect-log '^Palette buttons clipped: none ' 10
 expect-log '^Palette Constraints: [0-9]+ buttons in 2 rows of 7$' 10
+# Flip Sketch is among those rows and in sight (mitcad#6971).
+reveal-widget paletteFlipSketch
+expect-log '^Palette Flip Sketch at ' 10
 expect-never 'TestDriver: FAIL'

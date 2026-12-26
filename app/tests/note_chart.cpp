@@ -59,8 +59,8 @@ int noteChartTests() {
   CHECK(sameTicks(chartTicks(0.0, 100.0, 6), {0.0, 20.0, 40.0, 60.0, 80.0, 100.0}));
   CHECK(sameTicks(chartTicks(0.0, 0.37, 6), {0.0, 0.1, 0.2, 0.3, 0.4}));
   CHECK(sameTicks(chartTicks(0.0, 1.3, 6), {0.0, 0.5, 1.0, 1.5}));
-  CHECK(sameTicks(chartTicks(-3.0, 7.0, 6), {-4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0}) ||
-        sameTicks(chartTicks(-3.0, 7.0, 6), {-5.0, 0.0, 5.0, 10.0}));
+  // Steps of 2 would be 7 ticks (-4 to 8), more than the 6 asked for.
+  CHECK(sameTicks(chartTicks(-3.0, 7.0, 6), {-5.0, 0.0, 5.0, 10.0}));
   for (const auto& [low, high] : std::vector<std::pair<double, double>>{{0.0, 0.0123}, {0.0, 37.5}, {-1.2, 0.0}}) {
     const std::vector<double> ticks = chartTicks(low, high, 6);
     CHECK(ticks.size() >= 2 && ticks.size() <= 6);
@@ -136,8 +136,9 @@ int noteChartTests() {
   };
   const QStringList lines = mitcad::simulate::strengthLines(resultsCase, {QStringLiteral("MPa"), 1.0});
   CHECK(lines.size() == 2);
-  CHECK(lines.value(0) ==
-        QStringLiteral("Largest von Mises stress 264.7 MPa: 66.2 % of the tensile strength there (400 MPa)"));
+  // A number and its unit stay on one line (mitcad#6612).
+  CHECK(lines.value(0) == QStringLiteral("Largest von Mises stress 264.7\u00a0MPa: 66.2\u00a0% of the tensile strength "
+                                         "there (400\u00a0MPa)"));
   CHECK(lines.value(1) == QStringLiteral("Lowest tensile strength over the stress: 1.51"));
   // None given (a material without a tensile strength): no lines.
   const QJsonObject without{

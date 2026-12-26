@@ -39,8 +39,8 @@ use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::thread::{ThreadDef, length_text};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    References, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
+    FeatureOutput, References, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Kernel, KernelError, ShellFace, ShellSpec, ThreadSpec};
@@ -204,6 +204,14 @@ impl FeatureInfo for ShellDef {
             }
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

@@ -114,6 +114,14 @@ private:
   std::shared_ptr<const MeshShading> m_shading;
 };
 
+// The lines that outline a face without a surface (mitcad#6849), which has
+// no edges of its own: its triangles' border and their edges sharp by the
+// crease angle; of a smooth closed mesh, which has neither, where it turns
+// away from each axis (`mitcad_preview::mesh_outline`). In the face's own
+// frame, wherever `face` is placed; each line one edge that carries its
+// polyline and no curve. Null when the face has a surface or no triangles.
+TopoDS_Shape meshOutline(const TopoDS_Face& face);
+
 // Gives each owner in `selection` of a decomposed face that has a copy in
 // `shading` a hover and selection highlight drawn from the copy (OCCT would
 // shade the model's face with its averaged normals); its picking stays the

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/GearCommands.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
-# check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
-# check-all sources: core/model/src/features/gear_profile/crown.rs core/model/src/features/gear_profile/lantern.rs
-# check-all sources: core/model/src/features/gear_profile/hypocycloid.rs core/model/src/features/gear_profile/spherical.rs
+# check-all sources: core/model/src/features/gear.rs core/model-leaves/src/features/gear_profile.rs geometry/src/gear.cpp
+# check-all sources: core/model-leaves/src/features/gear_profile/cycloid.rs core/model-leaves/src/features/gear_profile/worm.rs
+# check-all sources: core/model-leaves/src/features/gear_profile/crown.rs core/model-leaves/src/features/gear_profile/lantern.rs
+# check-all sources: core/model-leaves/src/features/gear_profile/hypocycloid.rs core/model-leaves/src/features/gear_profile/spherical.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # Input-driven Windows UI test of Gear (mitcad#472) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted); the Linux

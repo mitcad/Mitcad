@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A CAM operation's refusal about a place (mitcad#3273, after mitcad#3079):
 // the model gives the error as its words with a placed tail
-// (core/model/src/document/cam.rs, run_placed; the turning undercut's
+// (core/model-cam/src/document/cam.rs, run_placed; the turning undercut's
 // too_deep_refusal). The person reads only the words, without the point or
 // the work coordinates; the place is kept for the view, which paints it
 // while the pointer is over the message: the message band's entry keeps

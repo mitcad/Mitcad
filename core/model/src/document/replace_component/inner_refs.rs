@@ -13,9 +13,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::frames::feature_map;
 use super::inner::{InnerMap, going};
-use super::{Element, ReplaceMatch, Wanted, feature_map, map_body};
+use super::{Element, InnerEdit, ReplaceMatch, Wanted, map_body};
 use crate::document::Document;
+use crate::features::GeomRef;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 
@@ -91,15 +93,6 @@ pub(super) struct InnerRefs {
     going: BTreeSet<ComponentUid>,
     lands: HashMap<Vec<OccurrenceUid>, Option<Land>>,
     groups: BTreeMap<(ComponentUid, ComponentUid), Group>,
-}
-
-/// By place when either was.
-fn worse(a: ReplaceMatch, b: ReplaceMatch) -> ReplaceMatch {
-    if a == ReplaceMatch::Geometry || b == ReplaceMatch::Geometry {
-        ReplaceMatch::Geometry
-    } else {
-        ReplaceMatch::Name
-    }
 }
 
 impl InnerRefs {
@@ -229,7 +222,7 @@ impl InnerRefs {
         }
         let at = *group.index.get(&(body, element.text()))?;
         let (b, e, how) = group.matches.get(at)?.clone()?;
-        Some((b, e, worse(how, land.how)))
+        Some((b, e, how.max(land.how)))
     }
 
     /// The counterpart of a body read through `tail`, by the feature map,
@@ -249,13 +242,47 @@ impl InnerRefs {
     }
 
     /// The counterpart of a sketch or construction geometry read through
-    /// `tail`, by the feature map.
-    pub(super) fn feature(&self, tail: &[OccurrenceUid], uid: FeatureUid) -> Option<FeatureUid> {
+    /// `tail`, by the feature map, and how its path was matched. A mount
+    /// frame's is [`super::frames::FrameMap`]'s.
+    pub(super) fn feature(
+        &self,
+        tail: &[OccurrenceUid],
+        uid: FeatureUid,
+    ) -> Option<(FeatureUid, ReplaceMatch)> {
         let (land, group) = self.landed(tail)?;
         if land.from == land.to {
-            return Some(uid);
+            return Some((uid, land.how));
         }
-        group.features.get(&uid).copied()
+        let to = group.features.get(&uid).copied()?;
+        Some((to, land.how))
+    }
+
+    /// A derived part's own mount frame read through `tail` on the derived
+    /// part that stands for it, when that has the frame, and how its path
+    /// was matched (mitcad#6937). None: it goes by
+    /// [`Document::frame_landing`].
+    pub(super) fn frame<K: Kernel>(
+        &self,
+        doc: &Document<K>,
+        tail: &[OccurrenceUid],
+        geometry: &GeomRef,
+    ) -> Option<InnerEdit> {
+        let (land, group) = self.landed(tail)?;
+        let to = if land.from == land.to {
+            geometry.clone()
+        } else {
+            doc.pointed(geometry, &group.features)?
+        };
+        Some((land.tail.clone(), to, land.how))
+    }
+
+    /// The features of the components that go with the replaced one, each
+    /// with its counterpart, where a reference was read into them.
+    pub(super) fn feature_pairs(&self) -> impl Iterator<Item = (FeatureUid, FeatureUid)> + '_ {
+        self.groups
+            .iter()
+            .filter(|((from, to), _)| from != to && self.going.contains(from))
+            .flat_map(|(_, group)| group.features.iter().map(|(from, to)| (*from, *to)))
     }
 
     /// Whether the texts of what is read through `tail` (its bodies, faces,

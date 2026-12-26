@@ -1860,55 +1860,132 @@ struct RolledOn {
   gp_Pnt centre;
 };
 
-// How many times the ball rolls on past an open end of its walk, each time
-// by its radius (mitcad#5042).
+// The rolling ball at two contacts: its centre where the faces' normals
+// there meet (the middle of their nearest points) and the signed distances
+// along them.
+struct Ball {
+  gp_Pnt centre;
+  double along_a = 0.0;
+  double along_b = 0.0;
+};
+
+// The ball touching face A at `pa` and face B at `pb`; none where the
+// normals there do not meet within kOnFace.
+std::optional<Ball> ball_at(const TopoDS_Face& face_a, const TopoDS_Face& face_b, const gp_Pnt& pa,
+                            const gp_Pnt& pb) {
+  const auto fa = face_foot(face_a, pa);
+  const auto fb = face_foot(face_b, pb);
+  if (!fa || !fb) {
+    return std::nullopt;
+  }
+  const gp_Vec na(fa->second);
+  const gp_Vec nb(fb->second);
+  const gp_Vec w(pb, pa);
+  const double d = na.Dot(nb);
+  const double denom = 1.0 - d * d;
+  if (denom < 1.0e-8) {
+    return std::nullopt;
+  }
+  const double wa = na.Dot(w);
+  const double wb = nb.Dot(w);
+  const double s = (d * wb - wa) / denom;
+  const double t = (wb - d * wa) / denom;
+  const gp_Pnt on_a = pa.Translated(na * s);
+  const gp_Pnt on_b = pb.Translated(nb * t);
+  if (on_a.Distance(on_b) > kOnFace) {
+    return std::nullopt;
+  }
+  return Ball{gp_Pnt((on_a.XYZ() + on_b.XYZ()) / 2.0), s, t};
+}
+
+// Whether a curve runs straight from `from` to `to`: sampled points within
+// Precision::Confusion() of its chord there.
+bool runs_straight(const occ::handle<Geom_Curve>& curve, double from, double to) {
+  const gp_Pnt start = curve->Value(from);
+  const gp_Vec chord(start, curve->Value(to));
+  const double length = chord.Magnitude();
+  if (length < Precision::Confusion()) {
+    return false;
+  }
+  constexpr int kSamples = 8;
+  for (int k = 1; k < kSamples; ++k) {
+    const gp_Vec there(start, curve->Value(from + (to - from) * k / kSamples));
+    if (there.Crossed(chord).Magnitude() / length > Precision::Confusion()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// How far the ball's distances from the faces may differ between the tip of
+// a walk's straight end piece and its start for the tip to be a contact.
+constexpr double kSameBall = 1.0e-4;
+
+// Where the ball's contacts end on a walked surface, at the start of its
+// walk or its end, a parameter along the walk (mitcad#6842). Where both
+// contacts leave their faces at an end, the kernel ends the surface with a
+// straight piece past its last section (ChFi3d_Builder::StoreData,
+// GeomLib::ExtendSurfByLength with continuity 1): both sides go on along
+// their tangents, from a knot of the walk at which the surface goes on only
+// tangentially. Round a curved edge the piece leaves the contacts, so at its
+// tip the normals do not meet, or they meet at another distance than the
+// ball's radius: the contacts end at that knot. Along a straight edge the
+// tip is a contact as every point before it, and the walk ends there. Only
+// knots on the end's own side of `middle` count.
+double contacts_end(const occ::handle<Geom_BSplineSurface>& walked, const occ::handle<Geom_Curve>& guide_a,
+                    const occ::handle<Geom_Curve>& guide_b, const TopoDS_Face& face_a, const TopoDS_Face& face_b,
+                    double middle, bool at_start) {
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  walked->Bounds(u0, u1, v0, v1);
+  double end = at_start ? v0 : v1;
+  if (walked->IsVPeriodic()) {
+    return end;
+  }
+  const int first = walked->FirstVKnotIndex();
+  const int last = walked->LastVKnotIndex();
+  std::optional<Ball> ball = ball_at(face_a, face_b, guide_a->Value(end), guide_b->Value(end));
+  for (int k = at_start ? first + 1 : last - 1; k > first && k < last; k += at_start ? 1 : -1) {
+    const double knot = walked->VKnot(k);
+    if ((at_start ? knot >= middle : knot <= middle) || walked->VDegree() - walked->VMultiplicity(k) >= 2 ||
+        !runs_straight(guide_a, knot, end) || !runs_straight(guide_b, knot, end)) {
+      break;
+    }
+    const std::optional<Ball> there = ball_at(face_a, face_b, guide_a->Value(knot), guide_b->Value(knot));
+    if (ball && there && std::abs(ball->along_a - there->along_a) <= kSameBall &&
+        std::abs(ball->along_b - there->along_b) <= kSameBall) {
+      break; // (the piece keeps to the contacts)
+    }
+    end = knot;
+    ball = there;
+  }
+  return end;
+}
+
+// How far the ball rolls on past an open end of its walk, in steps of its
+// radius (mitcad#5042).
 constexpr int kRollOnSteps = 4;
+// The most steps it takes besides them along the straight piece the kernel
+// ends the walk with (mitcad#6842).
+constexpr int kMostStepsAlongPiece = 8;
 
 // The rolling ball rolled on past the end of its walk where its contacts
 // are `a` and `b` (`a_in` and `b_in` a little inside the walk give the way
-// out), kRollOnSteps times by its radius (mitcad#5042). Each place is
+// out), by kRollOnSteps times its radius (mitcad#5042) and before that by
+// `along_piece`, the length of the kernel's straight piece past the
+// contacts (mitcad#6842; 0 without one), in even steps. Each place is
 // exact: the centre at the ball's distance from both faces (Newton's steps
 // over their tangent planes moved out by it) in the plane across the
 // centre's path. Fewer places where a step does not converge, a face's
 // surface ends, the contacts close up or the path turns back; none where
 // the end's centre is not found (the faces' normals there do not meet).
 std::vector<RolledOn> roll_on(const TopoDS_Face& face_a, const TopoDS_Face& face_b, const gp_Pnt& a, const gp_Pnt& b,
-                              const gp_Pnt& a_in, const gp_Pnt& b_in) {
+                              const gp_Pnt& a_in, const gp_Pnt& b_in, double along_piece) {
   std::vector<RolledOn> places;
-  // The centre where the normals at the contacts meet (the middle of their
-  // nearest points) and the signed distances along them.
-  struct Ball {
-    gp_Pnt centre;
-    double along_a = 0.0;
-    double along_b = 0.0;
-  };
-  const auto ball_at = [&](const gp_Pnt& pa, const gp_Pnt& pb) -> std::optional<Ball> {
-    const auto fa = face_foot(face_a, pa);
-    const auto fb = face_foot(face_b, pb);
-    if (!fa || !fb) {
-      return std::nullopt;
-    }
-    const gp_Vec na(fa->second);
-    const gp_Vec nb(fb->second);
-    const gp_Vec w(pb, pa);
-    const double d = na.Dot(nb);
-    const double denom = 1.0 - d * d;
-    if (denom < 1.0e-8) {
-      return std::nullopt;
-    }
-    const double wa = na.Dot(w);
-    const double wb = nb.Dot(w);
-    const double s = (d * wb - wa) / denom;
-    const double t = (wb - d * wa) / denom;
-    const gp_Pnt on_a = pa.Translated(na * s);
-    const gp_Pnt on_b = pb.Translated(nb * t);
-    if (on_a.Distance(on_b) > kOnFace) {
-      return std::nullopt;
-    }
-    return Ball{gp_Pnt((on_a.XYZ() + on_b.XYZ()) / 2.0), s, t};
-  };
-  const std::optional<Ball> end = ball_at(a, b);
-  const std::optional<Ball> inside = ball_at(a_in, b_in);
+  const std::optional<Ball> end = ball_at(face_a, face_b, a, b);
+  const std::optional<Ball> inside = ball_at(face_a, face_b, a_in, b_in);
   if (!end || !inside) {
     return places;
   }
@@ -1918,11 +1995,17 @@ std::vector<RolledOn> roll_on(const TopoDS_Face& face_a, const TopoDS_Face& face
   if (radius < Precision::Confusion() || way.Magnitude() < 1.0e-9) {
     return places;
   }
+  int count = kRollOnSteps;
+  if (along_piece > Precision::Confusion()) {
+    count += static_cast<int>(
+        std::clamp(std::ceil(along_piece / radius), 1.0, static_cast<double>(kMostStepsAlongPiece)));
+  }
+  const double stride = (along_piece + kRollOnSteps * radius) / count;
   gp_Dir dir(way);
   gp_Pnt centre = end->centre;
   constexpr int kSteps = 40;
-  for (int k = 0; k < kRollOnSteps; ++k) {
-    const gp_Pnt guess = centre.Translated(gp_Vec(dir) * radius);
+  for (int k = 0; k < count; ++k) {
+    const gp_Pnt guess = centre.Translated(gp_Vec(dir) * stride);
     gp_Pnt c = guess;
     bool converged = false;
     for (int step = 0; step < kSteps; ++step) {
@@ -1954,7 +2037,7 @@ std::vector<RolledOn> roll_on(const TopoDS_Face& face_a, const TopoDS_Face& face
         std::abs(fb->first.Distance(c) - std::abs(end->along_b)) > kOnSurfaces ||
         gp_Vec(fa->first, c).Dot(gp_Vec(fa->second)) * end->along_a <= 0.0 ||
         gp_Vec(fb->first, c).Dot(gp_Vec(fb->second)) * end->along_b <= 0.0 ||
-        fa->first.Distance(fb->first) < 0.25 * width || gp_Vec(centre, c).Dot(gp_Vec(dir)) < 0.5 * radius) {
+        fa->first.Distance(fb->first) < 0.25 * width || gp_Vec(centre, c).Dot(gp_Vec(dir)) < 0.5 * stride) {
       break;
     }
     places.push_back(RolledOn{fa->first, fb->first, c});
@@ -1966,7 +2049,12 @@ std::vector<RolledOn> roll_on(const TopoDS_Face& face_a, const TopoDS_Face& face
 
 // The curve through `points` (chord length parameters), tangent at its
 // last point (`at_end`) or its first to `tangent`: a rail's piece past an
-// open end of the walk, joining the walk's rail there.
+// open end of the walk, joining the walk's rail there. Along chord lengths a
+// curve runs at unit speed, so the tangent is given as a unit one and not
+// scaled: the kernel's scaling measures a single tangent on the parabola
+// through the first three points, so a piece that ends at the walk got one
+// of another length than a piece that starts there, and the two ends of a
+// blend were not made alike (mitcad#6812).
 occ::handle<Geom_BSplineCurve> rail_piece(const std::vector<gp_Pnt>& points, const gp_Vec& tangent, bool at_end) {
   const int n = static_cast<int>(points.size());
   occ::handle<NCollection_HArray1<gp_Pnt>> poles = new NCollection_HArray1<gp_Pnt>(1, n);
@@ -1986,9 +2074,9 @@ occ::handle<Geom_BSplineCurve> rail_piece(const std::vector<gp_Pnt>& points, con
     tangents.SetValue(i, gp_Vec());
     flags->SetValue(i, false);
   }
-  tangents.SetValue(at_end ? n : 1, tangent);
+  tangents.SetValue(at_end ? n : 1, gp_Vec(gp_Dir(tangent)));
   flags->SetValue(at_end ? n : 1, true);
-  interpolate.Load(tangents, flags, true);
+  interpolate.Load(tangents, flags, false);
   interpolate.Perform();
   if (!interpolate.IsDone()) {
     throw std::runtime_error("a fillet's rail past its walk could not be made");
@@ -2641,8 +2729,140 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
         reshape.Replace(edge, made.Edge().Oriented(TopAbs_FORWARD));
       }
     }
-    const double inner_lo = std::max(lo_a, lo_b);
-    const double inner_hi = std::min(hi_a, hi_b);
+    // (mitcad#5042) Past an open end of the walk (where the blend is cut,
+    // not ended by a conic) the conic surface goes on as the rolling ball
+    // rolls on: the conic lies nearer the edge than the ball's arc, so a
+    // face that crosses the blend at a shallow angle cuts it further along
+    // than the rolling ball's blend, past the walk's end, and the cut must
+    // lie on the surface. The walk's own sections and rails stay as they
+    // are up to where the ball's contacts end; the pieces past that go
+    // through the rolled-on contacts, tangent to the rails where they join
+    // them.
+    struct OpenEnd {
+      double at = 0.0;              // where the surface leaves the walk
+      std::vector<RolledOn> places; // from there outwards
+      std::vector<occ::handle<Geom_Curve>> sections;
+    };
+    // The section of each rolled-on place, in the plane of its contacts and
+    // its centre; the places from the first whose section is not made are
+    // left out.
+    const auto rolled_sections = [&](std::vector<RolledOn>& places) {
+      std::vector<occ::handle<Geom_Curve>> sections_there;
+      for (std::size_t k = 0; k < places.size(); ++k) {
+        const RolledOn& place = places[k];
+        const gp_Vec across = gp_Vec(place.a, place.b).Crossed(gp_Vec(place.a, place.centre));
+        occ::handle<Geom_Curve> section;
+        if (across.Magnitude() > 1.0e-12) {
+          try {
+            OCC_CATCH_SIGNALS
+            section = section_curve(gp_Dir(across), place.a, face_a, place.b, face_b, stripe.kind);
+          } catch (const Cancelled&) {
+            throw;
+          } catch (const std::exception&) { // (Standard_Failure too)
+          }
+        }
+        if (section.IsNull()) {
+          places.resize(k);
+          break;
+        }
+        sections_there.push_back(section);
+      }
+      return sections_there;
+    };
+    // The ball rolled on from the walk's sections at `at`.
+    const auto rolled_from = [&](double at, bool at_start, double along_piece) {
+      OpenEnd end;
+      end.at = at;
+      const double inside = at + (at_start ? 1.0e-3 : -1.0e-3) * (stripe.v1 - stripe.v0);
+      try {
+        OCC_CATCH_SIGNALS
+        end.places = roll_on(face_a, face_b, guide_a->Value(at), guide_b->Value(at), guide_a->Value(inside),
+                             guide_b->Value(inside), along_piece);
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::exception&) { // (Standard_Failure too)
+        end.places.clear();
+      }
+      end.sections = rolled_sections(end.places);
+      return end;
+    };
+    // Whether the blend's outline follows a contact line past `at` (beyond
+    // the ball's contacts, along the kernel's straight piece). The faces
+    // beside it end on that piece there, so the surface must keep to it.
+    const auto outlined_past = [&](double at, bool at_start) {
+      for (TopExp_Explorer it(rolled.face(stripe.face), TopAbs_VERTEX); it.More(); it.Next()) {
+        const TopoDS_Vertex& vertex = TopoDS::Vertex(it.Current());
+        const std::optional<std::pair<int, double>> on = on_contact(stripe, vertex);
+        if (!on || (at_start ? on->second >= at : on->second <= at)) {
+          continue;
+        }
+        const gp_Pnt there = (on->first == 0 ? guide_a : guide_b)->Value(at);
+        if (BRep_Tool::Pnt(vertex).Distance(there) > std::max(kOnFace, BRep_Tool::Tolerance(vertex))) {
+          return true;
+        }
+      }
+      return false;
+    };
+    // (mitcad#6842) An open end leaves the walk where the ball's contacts
+    // end, not at the tip of the straight piece the kernel ends it with:
+    // from that tip the ball was not found (the normals there do not meet),
+    // or it rolled on with a slightly wrong radius from a point off the
+    // contacts. The surface must reach the tip all the same, the rolling
+    // ball's blend being cut there; where the ball does not roll that far (a
+    // face's surface ends), or the outline follows the piece, the end stays
+    // at the tip.
+    const auto open_end = [&](bool at_start) {
+      const double tip = at_start ? stripe.v0 : stripe.v1;
+      double leave = tip;
+      try {
+        OCC_CATCH_SIGNALS
+        leave = contacts_end(stripe.walked, guide_a, guide_b, face_a, face_b, stripe.middle, at_start);
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::exception&) { // (Standard_Failure too)
+        leave = tip;
+      }
+      if (leave != tip) {
+        const gp_Vec piece_a(guide_a->Value(leave), guide_a->Value(tip));
+        const gp_Vec piece_b(guide_b->Value(leave), guide_b->Value(tip));
+        const double length = std::max(piece_a.Magnitude(), piece_b.Magnitude());
+        const bool outlined = outlined_past(leave, at_start);
+        OpenEnd end;
+        if (!outlined) {
+          end = rolled_from(leave, at_start, length);
+        }
+        const bool reaches = !end.places.empty() &&
+                             gp_Vec(guide_a->Value(tip), end.places.back().a).Dot(piece_a) > 0.0 &&
+                             gp_Vec(guide_b->Value(tip), end.places.back().b).Dot(piece_b) > 0.0;
+        if (chamfer_trace_on()) {
+          std::fprintf(stderr,
+                       "dressup-trace: conic re-cut: the walk of the blend of %s ends in a straight piece %.3g mm "
+                       "long at its %s, off the ball's contacts: %s\n",
+                       body.edge_name(stripe.edge).c_str(), length, at_start ? "start" : "end",
+                       reaches    ? "left out"
+                       : outlined ? "kept, the blend's outline follows it"
+                                  : "kept, the ball does not roll on past it");
+        }
+        if (reaches) {
+          return end;
+        }
+      }
+      return rolled_from(tip, at_start, 0.0);
+    };
+    OpenEnd before; // past the walk's start
+    OpenEnd after;  // past its end
+    if (stripe.seam < 0 && low.IsNull()) {
+      before = open_end(true);
+      lo_a = before.at;
+      lo_b = before.at;
+    }
+    if (stripe.seam < 0 && high.IsNull()) {
+      after = open_end(false);
+      hi_a = after.at;
+      hi_b = after.at;
+    }
+    double inner_lo = std::max(lo_a, lo_b);
+    double inner_hi = std::min(hi_a, hi_b);
     if (!(inner_hi > inner_lo)) {
       throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend is too short for its conics"));
     }
@@ -2665,82 +2885,29 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
         }
       }
     }
-    std::vector<occ::handle<Geom_Curve>> profiles;
-    profiles.push_back(low.IsNull() ? occ::handle<Geom_Curve>(iso_section(stripe.v0)) : occ::handle<Geom_Curve>(low));
-    for (int k = 1; k <= count; ++k) {
-      profiles.push_back(iso_section(inner_lo + (inner_hi - inner_lo) * k / (count + 1)));
-    }
-    profiles.push_back(high.IsNull() ? occ::handle<Geom_Curve>(iso_section(stripe.v1))
-                                     : occ::handle<Geom_Curve>(high));
+    // The walk's own sections, from where the surface joins it to where it
+    // leaves it.
+    const auto walk_sections = [&]() {
+      std::vector<occ::handle<Geom_Curve>> profiles;
+      profiles.push_back(low.IsNull() ? occ::handle<Geom_Curve>(iso_section(lo_a)) : occ::handle<Geom_Curve>(low));
+      for (int k = 1; k <= count; ++k) {
+        profiles.push_back(iso_section(inner_lo + (inner_hi - inner_lo) * k / (count + 1)));
+      }
+      profiles.push_back(high.IsNull() ? occ::handle<Geom_Curve>(iso_section(hi_a)) : occ::handle<Geom_Curve>(high));
+      return profiles;
+    };
     const auto trimmed = [](const occ::handle<Geom_Curve>& guide, double from, double to) {
       return occ::handle<Geom_Curve>(GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(guide, from, to)));
     };
-    // (mitcad#5042) Past an open end of the walk (where the blend is cut,
-    // not ended by a conic) the conic surface goes on as the rolling ball
-    // rolls on: the conic lies nearer the edge than the ball's arc, so a
-    // face that crosses the blend at a shallow angle cuts it further along
-    // than the rolling ball's blend, past the walk's end, and the cut must
-    // lie on the surface. The walk's own sections and rails stay as they
-    // are; the pieces past it go through the rolled-on contacts, tangent to
-    // the rails where they join them.
-    std::vector<RolledOn> before; // from the walk's start outwards
-    std::vector<RolledOn> after;  // from the walk's end outwards
-    if (stripe.seam < 0) {
-      const double inward = 1.0e-3 * (stripe.v1 - stripe.v0);
-      try {
-        OCC_CATCH_SIGNALS
-        if (low.IsNull()) {
-          before = roll_on(face_a, face_b, guide_a->Value(stripe.v0), guide_b->Value(stripe.v0),
-                           guide_a->Value(stripe.v0 + inward), guide_b->Value(stripe.v0 + inward));
-        }
-        if (high.IsNull()) {
-          after = roll_on(face_a, face_b, guide_a->Value(stripe.v1), guide_b->Value(stripe.v1),
-                          guide_a->Value(stripe.v1 - inward), guide_b->Value(stripe.v1 - inward));
-        }
-      } catch (const Cancelled&) {
-        throw;
-      } catch (const std::exception&) { // (Standard_Failure too)
-        before.clear();
-        after.clear();
-      }
-    }
-    // The section of a rolled-on place, in the plane of its contacts and
-    // its centre; the places from the first whose section is not made are
-    // left out.
-    const auto rolled_sections = [&](std::vector<RolledOn>& places) {
-      std::vector<occ::handle<Geom_Curve>> sections;
-      for (std::size_t k = 0; k < places.size(); ++k) {
-        const RolledOn& place = places[k];
-        const gp_Vec across = gp_Vec(place.a, place.b).Crossed(gp_Vec(place.a, place.centre));
-        occ::handle<Geom_Curve> section;
-        if (across.Magnitude() > 1.0e-12) {
-          try {
-            OCC_CATCH_SIGNALS
-            section = section_curve(gp_Dir(across), place.a, face_a, place.b, face_b, stripe.kind);
-          } catch (const Cancelled&) {
-            throw;
-          } catch (const std::exception&) { // (Standard_Failure too)
-          }
-        }
-        if (section.IsNull()) {
-          places.resize(k);
-          break;
-        }
-        sections.push_back(section);
-      }
-      return sections;
-    };
-    const std::vector<occ::handle<Geom_Curve>> sections_before = rolled_sections(before);
-    const std::vector<occ::handle<Geom_Curve>> sections_after = rolled_sections(after);
     // A rail: the walk's from `from` to `to`, with the pieces past its open
     // ends through the rolled-on contacts on its side.
     const auto rail = [&](const occ::handle<Geom_Curve>& guide, double from, double to, bool side_a) {
       const occ::handle<Geom_BSplineCurve> walk =
           GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(guide, from, to));
       GeomConvert_CompCurveToBSplineCurve joined(walk);
-      if (!before.empty()) {
+      if (!before.places.empty()) {
         std::vector<gp_Pnt> points;
-        for (auto it = before.rbegin(); it != before.rend(); ++it) {
+        for (auto it = before.places.rbegin(); it != before.places.rend(); ++it) {
           points.push_back(side_a ? it->a : it->b);
         }
         points.push_back(guide->Value(from));
@@ -2748,9 +2915,9 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
           throw std::runtime_error("a fillet's rail past the start of its walk does not join it");
         }
       }
-      if (!after.empty()) {
+      if (!after.places.empty()) {
         std::vector<gp_Pnt> points{guide->Value(to)};
-        for (const RolledOn& place : after) {
+        for (const RolledOn& place : after.places) {
           points.push_back(side_a ? place.a : place.b);
         }
         if (!joined.Add(rail_piece(points, guide->DN(to, 1), false), Precision::Confusion(), true)) {
@@ -2759,12 +2926,13 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
       }
       return occ::handle<Geom_Curve>(joined.BSplineCurve());
     };
-    if (!before.empty() || !after.empty()) {
+    if (!before.places.empty() || !after.places.empty()) {
       try {
         OCC_CATCH_SIGNALS
-        std::vector<occ::handle<Geom_Curve>> network(sections_before.rbegin(), sections_before.rend());
+        const std::vector<occ::handle<Geom_Curve>> profiles = walk_sections();
+        std::vector<occ::handle<Geom_Curve>> network(before.sections.rbegin(), before.sections.rend());
         network.insert(network.end(), profiles.begin(), profiles.end());
-        network.insert(network.end(), sections_after.begin(), sections_after.end());
+        network.insert(network.end(), after.sections.begin(), after.sections.end());
         stripe.surface =
             blend_surface(network, {rail(guide_a, lo_a, hi_a, true), rail(guide_b, lo_b, hi_b, false)}, true);
       } catch (const Cancelled&) {
@@ -2777,9 +2945,21 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
       }
     }
     if (stripe.surface.IsNull()) {
-      before.clear();
-      after.clear();
-      stripe.surface = blend_surface(profiles, {trimmed(guide_a, lo_a, hi_a), trimmed(guide_b, lo_b, hi_b)}, true);
+      // The walk's alone, all of it: an open end back at the walk's tip.
+      before = OpenEnd{};
+      after = OpenEnd{};
+      if (low.IsNull()) {
+        lo_a = stripe.v0;
+        lo_b = stripe.v0;
+      }
+      if (high.IsNull()) {
+        hi_a = stripe.v1;
+        hi_b = stripe.v1;
+      }
+      inner_lo = std::max(lo_a, lo_b);
+      inner_hi = std::min(hi_a, hi_b);
+      stripe.surface =
+          blend_surface(walk_sections(), {trimmed(guide_a, lo_a, hi_a), trimmed(guide_b, lo_b, hi_b)}, true);
     }
     if (chamfer_trace_on()) {
       // (mitcad#5042) With the size of its surface: the operations after
@@ -2794,7 +2974,7 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
       std::fprintf(stderr,
                    "dressup-trace: conic re-cut: the blend of %s extended by %zu sections past its walk's start "
                    "and %zu past its end; its surface %s\n",
-                   body.edge_name(stripe.edge).c_str(), before.size(), after.size(), size.c_str());
+                   body.edge_name(stripe.edge).c_str(), before.places.size(), after.places.size(), size.c_str());
     }
     if (chamfer_trace_on()) {
       // (MITCAD_DRESSUP_TRACE, mitcad#5042) Each blend: the faces it runs
@@ -2804,8 +2984,14 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
                    "the conic surface from A %.6g B %.6g (%s) to A %.6g B %.6g (%s); %zu meets, %zu ends, %s\n",
                    body.edge_name(stripe.edge).c_str(), stripe.face, traced_face(rolled, stripe.face_a).c_str(),
                    traced_face(rolled, stripe.face_b).c_str(), stripe.v0, stripe.v1, lo_a, lo_b,
-                   low.IsNull() ? "the walk's start" : "an end's conic", hi_a, hi_b,
-                   high.IsNull() ? "the walk's end" : "an end's conic", stripe.meets.size(), stripe.ends.size(),
+                   !low.IsNull()       ? "an end's conic"
+                   : lo_a == stripe.v0 ? "the walk's start"
+                                       : "where its contacts start",
+                   hi_a, hi_b,
+                   !high.IsNull()      ? "an end's conic"
+                   : hi_a == stripe.v1 ? "the walk's end"
+                                       : "where its contacts end",
+                   stripe.meets.size(), stripe.ends.size(),
                    stripe.seam >= 0 ? "a seam" : "no seam");
     }
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/profile.rs: profile regions from Rust
+// C++ half of core/ffi-kernel/src/kernel/profile.rs: profile regions from Rust
 // converted to the geometry library's types.
 
 #include <memory>

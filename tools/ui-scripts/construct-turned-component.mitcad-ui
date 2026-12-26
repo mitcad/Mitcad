@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: MIT
+# Construct commands in a component that its occurrence turns 90 degrees
+# about X and moves (mitcad#6581), on construct-turned-component.json:
+# (x, y, z) of Bracket is (100 + x, 50 - z, 20 + y) in the design. Its
+# cylinder F2 of diameter 20 lies there along Y about (100, 20), from y = 50
+# to 20. The commands compared and drew Bracket's own planes in Bracket's
+# coordinates with a face and an axis read in the design.
+#   1. Tangent Plane, the cylinder clicked on its top line: XZ and 0 deg
+#      filled in, the plane previewed on top without a further pick, the
+#      Angle ring about the cylinder with its knob along that plane.
+#   2. The same on its bottom line, seen from below: XZ and 180 deg, the
+#      plane previewed below, the knob the other way.
+#   3. Offset Plane on Plane1: the Distance arrow from the plane along its
+#      normal as the view shows it, its knob on the previewed plane.
+#   4. Plane at Angle about Axis1 from Plane2: the ring about the axis, its
+#      knob along the previewed plane (at right angles to its normal).
+#   5. In the root component, Tangent Plane on the design's own cylinder
+#      clicked at its +X side: YZ and 0 deg, the plane and the ring's knob
+#      there, as before.
+# Run by tools/ui-construct-turned-component-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+model-command '{"cmd":"activate_component","component":"C1"}'
+wait-idle
+# Bracket's cylinder alone, in the middle of the view.
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F5","visible":false}'
+wait-idle
+
+# 1. Tangent Plane on the top line, (0, 10, 15) of Bracket.
+command view.iso
+command view.fit
+wait-idle 30
+mark
+command construct.tangent_plane
+wait-log '^Command Tangent Plane started' 30
+wait-idle
+click-view-point 100,35,30
+wait-log '^Tangent Plane: reference plane xz, angle 0 deg$' 30
+wait-log '^Preview Tangent Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(]100, 50, 30[)], normal [(]0, 0, 1[)]$' 30
+wait-log '^Ring knob direction Tangent Plane angle: 1[.]000,0[.]000,0[.]000$' 30
+wait-idle 30
+# (The middle of the meshed face's box.)
+capture cx '^Handle world Tangent Plane angle: center ([-0-9.e+]+),'
+capture cz '^Handle world Tangent Plane angle: center [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+), '
+expect-near ${cx} 100 0 0.5
+expect-near ${cz} 20 0 0.5
+button '^Cancel$'
+wait-idle
+
+# 2. The bottom line, (0, -10, 15) of Bracket.
+command view.bottom
+command view.fit
+wait-idle 30
+mark
+command construct.tangent_plane
+wait-log '^Command Tangent Plane started' 30
+wait-idle
+click-view-point 100,35,10
+wait-log '^Tangent Plane: reference plane xz, angle 180 deg$' 30
+wait-log '^Preview Tangent Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(]100, 50, 10[)], normal [(]0, 0, -1[)]$' 30
+wait-log '^Ring knob direction Tangent Plane angle: -1[.]000,0[.]000,0[.]000$' 30
+button '^Cancel$'
+wait-idle
+
+# 3. Offset Plane on Plane1, 10 mm.
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":true}'
+wait-idle
+command view.iso
+command view.fit
+wait-idle 30
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+sleep 500
+click-logged '^Datum F3 in O1 at '
+wait-log '^Offset Plane Plane: 1 ' 30
+wait-log '^Preview Offset Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(]100, 50, 70[)], normal [(]0, 0, 1[)]$' 30
+wait-log '^Arrow direction Offset Plane distance: 0[.]000,0[.]000,1[.]000$' 30
+wait-idle 30
+capture oz '^Handle world Offset Plane distance: origin [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+), knob '
+capture kz '^Handle world Offset Plane distance: origin [^ ]+, knob [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+), '
+expect-near ${oz} 60 0 0.01
+expect-near ${kz} 70 0 0.01
+button '^Cancel$'
+wait-idle
+
+# 4. Plane at Angle about Axis1 from Plane2, 45 degrees.
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":true}'
+model-command '{"cmd":"set_feature_visible","uid":"F5","visible":true}'
+wait-idle
+command view.fit
+wait-idle 30
+mark
+command construct.plane_angle
+wait-log '^Command Plane at Angle started' 30
+wait-idle
+sleep 500
+click-logged '^Datum F5 in O1 at '
+wait-log '^Plane at Angle Line: 1 ' 30
+wait-idle 30
+sleep 500
+click-logged '^Datum F4 in O1 at '
+wait-log '^Plane at Angle Reference Plane: 1 ' 30
+wait-log '^Preview Plane at Angle: ok' 30
+wait-log '^Preview datum in the design: origin [(]100, 0, 20[)], normal [(]-0[.]707107, -0[.]707107, 0[)]$' 30
+wait-log '^Ring knob direction Plane at Angle angle: 0[.]707,-0[.]707,0[.]000$' 30
+wait-idle 30
+button '^Cancel$'
+wait-idle
+
+# 5. The root component, its own cylinder: as before.
+model-command '{"cmd":"activate_component","component":"Root"}'
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F5","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":false}'
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":true}'
+wait-idle
+command view.fit
+wait-idle 30
+mark
+command construct.tangent_plane
+wait-log '^Command Tangent Plane started' 30
+wait-idle
+click-view-point 10,0,15
+wait-log '^Tangent Plane: reference plane yz, angle 0 deg$' 30
+wait-log '^Preview Tangent Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(]10, 0, 0[)], normal [(]1, 0, 0[)]$' 30
+wait-log '^Ring knob direction Tangent Plane angle: 0[.]000,-1[.]000,0[.]000$' 30
+button '^Cancel$'
+wait-idle
+expect-never 'Preview (Tangent Plane|Offset Plane|Plane at Angle): failed|Recompute failed|TestDriver: FAIL'

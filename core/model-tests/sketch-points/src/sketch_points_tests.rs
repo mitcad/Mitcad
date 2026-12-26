@@ -650,6 +650,10 @@ fn an_extended_end_keeps_its_point_its_constraints_and_its_dimension() {
     assert_eq!(on.len(), 1, "{s}");
     assert_eq!(on[0]["point"], "p3");
     assert_eq!(on[0]["entity"], "c4");
+    // The line reached is not split.
+    assert_eq!(count(&s, "line"), 2, "{s}");
+    assert_eq!(entity(&s, "c4")["start"], "p5", "{s}");
+    assert_eq!(entity(&s, "c4")["end"], "p6", "{s}");
     // The distance stays a dimension of its parameter, which measures the
     // new place.
     let kept = s["dimensions"]

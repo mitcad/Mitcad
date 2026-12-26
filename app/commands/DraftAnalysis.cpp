@@ -6,6 +6,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QtMath>
 
 #include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
@@ -95,8 +96,49 @@ QString nameOf(const QJsonObject& body, const BodyNames& name) {
 
 } // namespace
 
+QJsonValue DraftRefinement::json() const {
+  if (choice == QStringLiteral("custom")) {
+    return QJsonObject{{QStringLiteral("deviation"), surfaceDeviation},
+                       {QStringLiteral("angle"), qDegreesToRadians(normalDeviation)}};
+  }
+  return choice == QStringLiteral("low") || choice == QStringLiteral("high") ? QJsonValue(choice)
+                                                                              : QJsonValue(QJsonValue::Undefined);
+}
+
+DraftRefinement DraftRefinement::of(const QJsonObject& def) {
+  DraftRefinement refinement;
+  const QJsonValue value = def.value(QStringLiteral("refinement"));
+  if (value.isObject()) {
+    const QJsonObject own = value.toObject();
+    refinement.choice = QStringLiteral("custom");
+    // The one left out is Medium's, as the model reads it.
+    refinement.surfaceDeviation = own.value(QStringLiteral("deviation")).toDouble(refinement.surfaceDeviation);
+    const QJsonValue angle = own.value(QStringLiteral("angle"));
+    if (angle.isDouble()) {
+      refinement.normalDeviation = qRadiansToDegrees(angle.toDouble());
+    }
+  } else if (value.toString() == QStringLiteral("low") || value.toString() == QStringLiteral("high")) {
+    refinement.choice = value.toString();
+  }
+  return refinement;
+}
+
+std::pair<QString, QString> DraftRefinement::problem() const {
+  if (choice != QStringLiteral("custom")) {
+    return {};
+  }
+  // The model's ranges (check_draft_refinement), an angle a rounding off.
+  if (!(surfaceDeviation >= 0.0001 && surfaceDeviation <= 100.0)) {
+    return {QStringLiteral("surface_deviation"), QObject::tr("Surface Deviation: from 0.0001 mm to 100 mm.")};
+  }
+  if (!(normalDeviation >= 0.5 - 1e-9 && normalDeviation <= 90.0 + 1e-9)) {
+    return {QStringLiteral("normal_deviation"), QObject::tr("Normal Deviation: from 0.5° to 90°.")};
+  }
+  return {};
+}
+
 QJsonObject draftAnalysisDef(const QJsonArray& bodies, const QJsonValue& pull, const QString& occurrence,
-                             bool flip, double angle) {
+                             bool flip, double angle, const DraftRefinement& refinement) {
   QJsonObject def{{QStringLiteral("type"), QStringLiteral("draft")},
                   {QStringLiteral("bodies"), bodies},
                   {QStringLiteral("pull"), pull.isObject() || pull.isString() ? pull : QJsonValue(QJsonValue::Null)},
@@ -104,6 +146,9 @@ QJsonObject draftAnalysisDef(const QJsonArray& bodies, const QJsonValue& pull, c
                   {QStringLiteral("angle"), angle}};
   if ((pull.isObject() || pull.isString()) && !occurrence.isEmpty()) {
     def.insert(QStringLiteral("occurrence"), occurrence);
+  }
+  if (const QJsonValue chosen = refinement.json(); !chosen.isUndefined()) {
+    def.insert(QStringLiteral("refinement"), chosen);
   }
   return def;
 }
@@ -126,6 +171,9 @@ QJsonObject draftAnalysisQuery(const QJsonObject& def) {
     if (occurrence.isString()) {
       request.insert(QStringLiteral("occurrence"), occurrence);
     }
+  }
+  if (const QJsonValue refinement = DraftRefinement::of(def).json(); !refinement.isUndefined()) {
+    request.insert(QStringLiteral("refinement"), refinement);
   }
   return request;
 }
@@ -176,13 +224,27 @@ QString draftAnalysisLog(const QJsonObject& answer, const BodyNames& name) {
 QJsonObject draftOverlayJson(const QJsonObject& def, const QJsonObject& answer, const QString& title) {
   QJsonObject draft{{QStringLiteral("angle"), draftAngleOf(def)}};
   for (const char* const name : kClasses) {
-    // Each body's triangles of the class, one array per body.
+    // Each body's triangles of the class, one array per body, and the
+    // faces they lie on (mitcad#6673).
     QJsonArray parts;
+    QJsonArray faces;
     for (const QJsonValue& value : answer.value(QStringLiteral("bodies")).toArray()) {
-      parts.append(value.toObject().value(QStringLiteral("triangles")).toObject().value(QLatin1String(name)).toArray());
+      const QJsonObject body = value.toObject();
+      parts.append(body.value(QStringLiteral("triangles")).toObject().value(QLatin1String(name)).toArray());
+      faces.append(body.value(QStringLiteral("triangle_faces")).toObject().value(QLatin1String(name)).toArray());
     }
     draft.insert(QLatin1String(name), parts);
+    draft.insert(QStringLiteral("%1_faces").arg(QLatin1String(name)), faces);
   }
+  QJsonArray bodies;
+  QJsonArray meshes;
+  for (const QJsonValue& value : answer.value(QStringLiteral("bodies")).toArray()) {
+    const QJsonObject body = value.toObject();
+    bodies.append(body.value(QStringLiteral("body")));
+    meshes.append(body.value(QStringLiteral("mesh")).toBool());
+  }
+  draft.insert(QStringLiteral("bodies"), bodies);
+  draft.insert(QStringLiteral("meshes"), meshes);
   return {{QStringLiteral("draft"), draft}, {QStringLiteral("title"), title}};
 }
 

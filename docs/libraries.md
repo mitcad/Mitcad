@@ -248,6 +248,7 @@ writes it, so that an address made from it later finds the article:
 | Würth (`wurth`) | The article number in its groups, separated by single spaces: `0084 6 10` |
 | Etra (`etra`) | The product code as the catalogue writes it, without spaces added or left out |
 | McMaster-Carr (`mcmaster`) | The part number as its site writes it, in one group: `91292A137`. It names one pack; the libraries do not record the pack's size |
+| Motedis (`motedis`) | The article number as its product page writes it, spaces and hyphens too: `9572`, `SC-AJ8`, `MGN 12HA-CA CS` |
 
 **Designations.** In a pattern, `{standard}` is the standard the row is
 named by: the standard chosen in the Standard filter when the row has
@@ -259,7 +260,7 @@ part whose row an option chose, or that is changed to another row, is named
 by that row's standard and lists that row's articles, a Build part too. The part records the standard it is named by and its row's articles
 (reference/linked-designs.md, [Standards and suppliers of library rows](../core/model-api/src/reference/linked-designs.md#standards-and-suppliers-of-library-rows)).
 
-**Filters.** Insert from Library, Components in This Design, Edit Options and the
+**Filters.** Place Component, Components in This Design, Edit Options and the
 Build tab's component picker show a Standard and a Supplier filter above the
 size choosers when the rows name standards or articles. They narrow the
 sizes to the rows that match. The part grid's Supplier filter hides the
@@ -289,7 +290,7 @@ ignores `rows` and `suppliers`, and reads the library as before.
 A library stores its suppliers' part numbers and no addresses. MitCad
 makes the product links when it shows the articles (mitcad#950), from its
 own list of the suppliers' shops by region
-(`core/model/src/supplier_shops.rs`; the commands are in reference/linked-designs.md,
+(`core/model-leaves/src/supplier_shops.rs`; the commands are in reference/linked-designs.md,
 [Suppliers' shops and product links](../core/model-api/src/reference/linked-designs.md#suppliers-shops-and-product-links)).
 The list lives in MitCad, not in a library: a design keeps the library
 version it was inserted from, so addresses stored with that version would
@@ -476,6 +477,28 @@ libraries' `categories`, then by name. A group has the place of the
 first category that names it. A category that the list lacks is a
 group of its id at the top. It comes after the others.
 
+**The curated groups of a Community library.** (mitcad#6930.) The
+curators of MitCad Cloud can put a category in another group than the
+manifest does. MitCad shows the components of such a library in the
+curated groups, before and after you get the library:
+
+- Each category of a component goes to its curated group. MitCad finds
+  it by the path of the category in the manifest. A category that the
+  curators have not placed keeps the path of the manifest.
+- MitCad keeps the placement in the library cache, in the file
+  `mitcad-placement.json` beside the clone of the library. The tree is
+  thus the same offline. Without that file, the groups of the manifest
+  show.
+- MitCad reads the placement when it gets the library, when Insert from
+  Library reads the catalog (once for each window), and with Update.
+- The files of the library do not change. A library from another source,
+  and a folder of your own, keep the groups of their manifest.
+- When the curators move a group, its star and the group that you had
+  open move with it.
+
+The curated groups come after the groups of the other libraries, by
+name.
+
 **What `library check` warns of.** `library check` warns of:
 
 - A `parent` that is no category of the library. MitCad shows the
@@ -490,7 +513,8 @@ These are warnings. The library stays usable.
 component its `category` (the home), its `categories` (every one, the
 home first) and its `groups`. `groups` has one entry for each
 category: `{"category", "path": [names from the top], "order": [each
-name's place]}`. `library_search`'s `category` finds a component by any
+name's place]}`. For a library of MitCad Cloud, `groups` has the curated
+groups. `library_search`'s `category` finds a component by any
 of its categories. `library_add` takes `category` as one id or a list.
 For a new home category, it takes `category_name` (a path name) and
 `category_parent`.
@@ -598,8 +622,8 @@ that name. It is fixed.
 | `kind` | The frame | Placed on | `joint` (how it moves) |
 |---|---|---|---|
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
-| `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial; or a `hole` frame of another component, by itself or by a click on that hole's rim. With `diameter` in the component's sizes, Place Component's By Diameter chooses the size that fits the hole | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
-| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide/build-tab.md#mount-component)) | A shaft: its round face or its end rim, or a `shaft` frame of another component. A pin placed in the hole goes on this frame, and By Diameter reads the hole's `diameter` here | As `shaft` |
+| `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial; or a `hole` frame of another component, by itself or by a click on that hole's rim. In Place Component a click on a hole chooses the size: a screw's by the hole's thread, else by its diameter, a pin's with `diameter` in the component's sizes by the diameter (*Sizes by the hole* below) | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
+| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide/build-tab.md#mount-component)) | A shaft: its round face or its end rim, or a `shaft` frame of another component. A pin placed in the hole goes on this frame, and its size is chosen by the hole's `diameter` here | As `shaft` |
 | `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) and `system` (the name of the system its cells are made for, [Systems](#systems-of-mount-frames)) | Other components stand on it. With `height`, one that reaches higher is refused. Beside it, another component with a grid of its pitch, by an edge frame ([Boards edge to edge](#boards-edge-to-edge)) | `rigid` |
 | `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits), optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) and optionally `systems` (the grid systems that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
@@ -618,6 +642,50 @@ one), a pitch and a height as lengths above 0. Joint Origin does not take anothe
 value, and a parameter change that brings one in makes the Joint Origin
 fail with the value that is wrong. A design whose frames have plain
 numbers is read and saved as before.
+
+**Threaded ends.** A `shaft` or a `hole` frame can say that it is on a
+thread (mitcad#6756): a pipe's end, a plug's, a socket's. Its `thread` has:
+
+- `side`: `outside` on a `shaft` frame, `inside` on a `hole` frame, either
+  on a `face` frame;
+- the thread's size: `features`, the design's thread features, so that you
+  do not write it twice, or `designation` (`R 1/2`, `M10x1.5`);
+- `length`: the usable length of the thread;
+- `shoulder` (outside) or `rim` (inside): where it is along the frame's z,
+  which points out of the component. An outside end without a shoulder goes
+  in by the smaller of the two usable lengths;
+- `gap`: how far a joint leaves the shoulder off the rim by default.
+
+Each value can be a column of the table or an expression, so that every
+row has its own. Two components joined on such frames stand with the
+shoulder at the rim plus the gap, whatever the lengths of their threads
+are; Place Component does the same, also in a tapped or a plain hole, and
+on a pipe's end, of a body without such a frame. All the fields:
+[Threaded ends](../core/model-api/src/reference/linked-designs.md#threaded-ends).
+
+```json
+{"id": "plug", "path": "plugs/plug.mitcad", "name": "Plug",
+ "mounts": [{"name": "end", "kind": "shaft", "joint": "rigid",
+             "thread": {"side": "outside", "designation": "R 1/2", "length": 13, "shoulder": -13, "gap": 2}}]}
+```
+
+**Sizes by the hole.** Place Component chooses a component's size by the
+hole that is clicked (mitcad#6920), when its sizes tell what goes into the
+hole. For a component of your library:
+
+- a **pin** or an axle: `diameter` on its `shaft` frame, a parameter that the
+  size sets;
+- a **screw**: a thread feature on the shank, cosmetic or modeled, and an
+  option whose values are the threads' names (`M8`, `M8x1`, `1/4-20 UNC`),
+  or a thread whose size follows the table's columns;
+- a **pipe's end**: `thread` on its frame, with a size for each row, or
+  `diameter`, the thread's outside diameter, on a frame of a design that has
+  pipe threads (`G`, `R`, `Rp`, `Rc`, `NPT`).
+
+The other options (length, material) stay as chosen, so give each size the
+same ones where the standard has them. A component without these is placed
+in the size that the user chose. All the rules:
+[Placing on a hole frame](../core/model-api/src/reference/linked-designs.md#placing-on-a-hole-frame).
 
 **Publishing writes them.** `library_add` (Publish to Library,
 `mitcad-cli library add`) writes the design's mount frames into the
@@ -651,15 +719,49 @@ design's default). `library check` checks the block:
 - Only a grid has `system` and only a foot `systems`: names (a list of
   them for `systems` and `system_options`).
 - Only a hole or a shaft has `diameter`, a length above 0.
+- A grid and a foot have no `thread`. A shaft's is `outside`, a hole's
+  `inside`, a face's either; its `length` is above 0 and its `gap` 0 or
+  more.
+- A grid or a foot has no `groove`. A `groove` has a known `standard`,
+  and only a key's has `length`.
 
 It also checks the design:
 
 - Every listed frame is a mount frame of the design that says the
   same: kind, joint, cells, footprint, pitch, height, system and
-  systems (a system's name without regard to case), diameter, and the
-  same `system_options`.
+  systems (a system's name without regard to case), diameter, thread,
+  groove, and the same `system_options`.
 - Every mount of the design is a sound one.
+- The options that a frame's `groove` names are parameters of the design
+  that take a length.
 - A mount frame of the design that the block leaves out is a warning.
+
+**Retaining rings and keys** (mitcad#6397) say which groove they go into.
+The frame of such a component has `groove`: the `standard` (`din_471`,
+`din_472`, `din_6799`, `din_6885_1` or `asme_b17_1`), and the names of the
+design's options that take the groove's `size` and, for a key, the
+keyway's `length`:
+
+```json
+{"id": "din471", "path": "rings/din471.mitcad", "name": "Retaining ring DIN 471",
+ "mounts": [{"name": "groove", "kind": "shaft", "joint": "rigid",
+             "groove": {"standard": "din_471", "size": "Size"}}]}
+{"id": "din6885a", "path": "keys/din6885a.mitcad", "name": "Parallel key DIN 6885-1 A",
+ "mounts": [{"name": "keyway", "kind": "face", "joint": "rigid",
+             "groove": {"standard": "din_6885_1", "size": "Width", "length": "Length"}}]}
+```
+
+A click on a face of a groove that Shaft Groove made puts the frame into
+the groove and gives the options the groove's values. The component then
+follows the groove when the shaft changes. A groove of another standard is
+refused. Make the frame so:
+
+- A ring's frame is on its axis, on the face that bears on the groove's
+  far wall. Its z points out of the ring.
+- A key's frame is in the middle of its underside. Its z points out of the
+  key, and its x goes along the key.
+
+Publish to Library writes `groove` into `mounts`.
 
 **A mount setup** (mitcad#4345) is a face frame and hole frames with
 their diameters: what Build's Mount Component puts a component on a
@@ -674,11 +776,12 @@ face frames and hole frames than its mount setup: Mount Component takes the
 first face that has hole frames with a diameter in its plane, and those
 holes (mitcad#6095).
 
-**Placing a component.** Insert from Library drops a component without
-mount frames in at the origin, and the message band says so (`Inserted
-<name> at the origin: no mount frame; join it with Joint.`). You join it
-later with Joint. A component with mount frames opens Place Component
-instead. There, a click on a
+**Placing a component.** Insert from Library opens Place Component for
+every component; its sizes and options are chosen there. A component
+without mount frames shows at the origin, and Place puts it there: the
+message band says so (`Inserted <name> at the origin: no mount frame; join
+it with Joint.`), and you join it later with Joint. For a component with
+mount frames, a click on a
 face, a hole or a grid snaps the selected frame to it and makes the
 joint that the frame asks for. What was selected before Insert from
 Library is the click when the frame takes it (mitcad#1197): a hole's rim
@@ -688,6 +791,17 @@ and Place (Enter) places it. Enter without a click still drops the
 component in at the origin
 ([app/COMMANDS.md](../app/COMMANDS-2.md#component-libraries)). A
 component's mount frames are then its joint origins, ready for Joint.
+
+**Replacing a component** (mitcad#6931). Replace Component pairs the frames
+of the two components by their names, whatever order they were made in: a
+tube on a fitting's `end_b` goes to the `end_b` of the fitting that takes
+its place. A frame may be on the component itself in one design and on a
+part inside it in the other: the name is looked for in the whole of the
+replacement (mitcad#6933). So give the same names to the frames of
+components that can stand for each other. A frame whose name the replacement does not have is
+paired by order among the frames left on both sides, and the dialog says
+to check it. When no frame is left, what was on it is marked as broken
+([How mount frames are paired](../core/model-api/src/reference/linked-designs.md#how-mount-frames-are-paired)).
 
 **The fasteners of mitcad-parts** have a mount frame (mitcad#1197), at
 the origin of each design (an ISO or inch part's z is -Z, a wood fastener's +Z):
@@ -1565,6 +1679,12 @@ design:
 }
 ```
 
+- `threads`: `any` (the design has a thread), `choice` (it has a cosmetic
+  thread, so that inserting it offers **Modeled threads**, mitcad#6716)
+  and `conditional` (another row or other options may have other threads:
+  MitCad then asks the design). An index written before MitCad kept them
+  has none: MitCad reads the design when you select the component. Write
+  the index again to spare that.
 - `choices`: the design's user parameters, their groups and form
   properties, the tables that they look values up in and the
   configuration table, as a design file without features. A design with
@@ -1604,19 +1724,23 @@ is not legal advice.
 | Apache-2.0 | Keep the copyright, licence and notice files |
 | CERN-OHL-P-2.0, -W-2.0, -S-2.0 | Permissive, weakly and strongly reciprocal hardware licences |
 
-MitCad's own libraries for the subscribers of MitCad Cloud have a licence
-of their own, the MitCad Part Library Licence
+MitCad's own closed libraries, for the subscribers of MitCad Cloud, and
+its free ones under the same terms have a licence of their own, the MitCad Part Library Licence
 (`LicenseRef-MitCad-Part-Library-1.0`, [its
 text](https://cloud.mitcad.org/legal/part-library-licence)): use the
-components in any design, also in paid work, and share the designs that
-contain them; do not pass on the library or its components on their own.
+components in your designs with no conditions; do not pass on the library,
+or its components on their own. A user has full rights to a component in a
+design of theirs. The one exception is a design whose main purpose is to
+publish or pass on the components.
 MitCad knows it as it knows the ones above, and offers it for no library
 or project ([Libraries for Pro and Enterprise
 subscribers](#libraries-for-pro-and-enterprise-subscribers)).
 
 MitCad records the licence, the library, its URL and the version with
 each component in the design, also for a copied component. Components in This Design › Components
-List shows them.
+List shows them. The Bill of Materials there, and its CSV, names no licence
+for a component under the MitCad Part Library Licence, which asks nothing
+of the design.
 
 ## Making and publishing a library
 
@@ -1690,7 +1814,9 @@ Library also sends the library's new version at once).
   approve it, rename it or merge it into a group, and record where each
   category went (the placement). At the next version, the Submit dialog
   offers that placement as an update of your manifest, so a corrected
-  group is not proposed again.
+  group is not proposed again. The earlier path of a group that the
+  curators moved still leads to it: it proposes no new group, and MitCad
+  does not mark it as proposed.
 - Publish Design to MitCad Cloud is different: it makes one design a
   project of its own, public at once.
 
@@ -1708,10 +1834,13 @@ sizes (the rows of its configuration table). The Version row lists the
 library's versions from `library_info` (`GET /libraries/{ref}`, newest
 first, hidden versions left out). Nothing is fetched when a component is
 selected: a library's files need an account, count against the daily
-download limit and can be large. Insert fetches it:
+download limit and can be large. The window's main button is Download
+while the component's library, or the version chosen, is not on this
+computer, and Insert otherwise (mitcad#6917). Download fetches it:
 
-1. Insert asks whether to get the library, naming the version's size
-   (from `library_info`).
+1. The button's tooltip names the library, the version and its size (from
+   `library_info`). There is no question before the download; without an
+   account MitCad asks to sign in.
 2. The library's version is fetched with progress
    (`community_library_fetch`): it becomes a commit of a clone in the
    library cache at the library's address (`<MitCad Cloud>/libraries/<id>`,
@@ -1719,17 +1848,18 @@ download limit and can be large. Insert fetches it:
    the cache is not downloaded again.
 3. The library is then an installed library, and the same component is
    selected as an installed one, with its picture, versions, size table
-   or options and mount frames. Its Community tile is gone.
-4. A second Insert places it with the chosen size or options as every
-   library component is placed (Place Component where it has mount
-   frames), and the design pins the version as it pins every library
-   component.
+   or options and mount frames. Its Community tile is gone. It stays in
+   its curated group ([Groups](#groups)). Nothing has been inserted; the
+   button is now Insert. After a failed download it stays Download.
+4. Insert opens Place Component as for every library component, which has
+   its size or options (mitcad#6923), and the design pins the version as it
+   pins every library component.
 
 The **Insert** buttons of a component's page on the web open Insert from
 Library on that component (mitcad#6182;
 `mitcad://library/insert?library=…&version=…&component=…[&row=…][&copy=1]`):
 its library's version, its size and Linked or Copy are those of the page.
-Nothing is fetched before Insert, which works as above. An older version is
+Nothing is fetched before Download, which works as above. An older version is
 kept chosen, also when a newer one is there; the size is chosen when the
 library is on this computer, as its table comes with it.
 
@@ -1743,15 +1873,29 @@ out). A version not in the cache yet is marked as such, e.g.
 - The newest version is chosen for a new insert, as for any library.
   While a version not downloaded is chosen, its details and picture come
   from the catalogue (`GET /library-components?library=<id>`).
-- Insert on it gets it as above (the question with its size, the fetch,
-  then the component selected as installed at that version); a second
-  Insert places it. A version in the cache is never downloaded again.
-- **Update** in Insert from Library fetches the Library Sources as
-  before. While MitCad Cloud is on, it also reads the Community catalogue
-  and each fetched Community library's `library_info` again. It
-  downloads nothing; its report names the Community libraries that have
-  a newer version. A Community library is not a git source, so it is
-  never fetched as one.
+- Its component's tile shows the same picture (mitcad#6793): that of the
+  version Version chooses by itself. The window asks for the versions of
+  the Community libraries whose components it lists, then for the pictures
+  of a newer version. Until a picture has come, and when it cannot be
+  fetched, the tile keeps the picture of the version in the cache. A
+  version chosen by hand changes the details only.
+- Download on it gets it as above (then the component is selected as
+  installed at that version); Insert places it. A version in the cache is
+  never downloaded again.
+- **Update** in Insert from Library fetches the enabled Library Sources.
+  While MitCad Cloud is on, it also reads the Community catalogue and each
+  fetched Community library's `library_info` again, fetches the pictures
+  that are new or changed, and downloads the newest version of every
+  Community library in the cache that has a newer one (mitcad#6917), one
+  after another, with progress and Cancel. It asks nothing but, once and
+  without an account, to sign in. A library that is not in the cache is
+  not downloaded, and older versions stay in the cache. A version that
+  needs a subscription is not asked for. When the daily download limit is
+  used up, Update stops; another failure does not stop the other
+  libraries. One report at the end names what was updated, with the
+  versions, and what was not, with the reason, or says that nothing is
+  newer. A Community library is not a git source, so it is never fetched
+  as one; Auto-update fetches git sources only.
 - Components in This Design › **Check for Newer Versions** asks MitCad
   Cloud for the versions of the parts' Community libraries. A newer one
   is named in the part's Status ("a newer version in the Community
@@ -1804,9 +1948,9 @@ MitCad's own libraries can be for the subscribers of MitCad Cloud
   message says that the library is not on the computer, and its Status in
   Components in This Design that getting it needs a subscription. Changing
   the size needs the library.
-- **Published designs** may contain the components, linked or as copies.
-  The publish forms name them and their licence, and MitCad Cloud's page
-  does too; the project's licence does not cover them.
+- **Published designs** may contain the components, linked or as copies,
+  with no conditions. The publish forms say nothing about them; MitCad
+  tells MitCad Cloud which components the designs use, for its counts.
 
 The level a version was got with is kept beside its clone in the cache
 (`mitcad-access.json`), not in the version's commit, which stays the same
@@ -1947,7 +2091,7 @@ that MitCad offers. It is kept in a repository of its own
     the wall; `screw` (hole) on the head's top, z out of it, as a nut's:
     the screw goes into the nut there.
   - The rows are the model's rivet nut table
-    (`core/model/data/hole_sizes.json`, `rivet_nut`), the one the Hole's
+    (`core/model-leaves/data/hole_sizes.json`, `rivet_nut`), the one the Hole's
     Rivet Nut option takes its mounting hole from and the model chooses a
     grip from for a wall (`RivetNut::grip_for`, for Mount Component's
     rivet nuts in tube walls). No standard tabulates rivet
@@ -2130,17 +2274,30 @@ that MitCad offers. It is kept in a repository of its own
   head, countersunk head and socket head screws with a Torx drive in M5.
   ISO 4017 keeps its keyword `set screw`.
 - The Build tab's slot profiles, connectors, nuts, caps, panels and
-  linear parts. They are made parametric from the supplier's CAD files.
-  Every component names its `supplier` and, when it has one, its
-  `part_number`. Components that the supplier sells without a CAD file are
-  modelled from their dimensions:
-  - Sheets and plates
-  - The round precision shafts h6 (6 to 25 mm)
-  - The trapezoidal lead screws (Tr8x1.5 to Tr16x4)
-  - The threaded rods DIN 976 (M5 to M12)
+  linear parts. Every component names its `supplier` and, when it has one,
+  its `part_number`. The slot system's own parts are made parametric from
+  the supplier's CAD files; sheets and plates that the supplier sells
+  without a CAD file are modelled from their dimensions.
+- The machine elements among them, 201 components (mitcad#6750), are
+  drawn from the standards' values and from dimensions that the makers
+  publish, never from a CAD file
+  ([Machine elements](#machine-elements-drawn-from-dimensions)):
+  - Ball bearings, linear bearings and plain bushes
+  - Shaft supports, linear bearing housings, pillow blocks and flange
+    bearings
+  - Guide rails and carriages, and the supported rail
+  - Gears, racks, timing belts and pulleys
+  - Precision shafts h6, threaded rods DIN 976, trapezoidal lead screws, a
+    hexagon bar and a toothed bar T10
+  - The flange nut DIN 6923, two star knobs and the 4 mm aluminium
+    plate
 
-  The screws and the rods have their threads as cosmetic thread
-  features.
+  The screws, the rods and the parts with threaded holes or clamp screws
+  (slot nuts, thread plates, feet, handles, shaft supports, carriages) have
+  their threads as cosmetic thread features or tapped holes. Some nuts have
+  their thread's turns in the supplier's solid (the trapezoidal nuts), and
+  some of the supplier's data does not say the size of a hole's thread: such
+  a part has none.
 - The timber components ([Timber components](#timber-components)). They are MitCad's
   own, in industry-standard sizes, and name no supplier:
   - Sawn, planed and dimensioned timber. Each is one component, with its
@@ -2251,7 +2408,7 @@ tools/libraries/make-parts-library.py --cli <mitcad-cli> --source <folder of the
     [--render-worker <mitcad-render>] [--no-render] [--rerender] [--designs <folder>]... [--commit]
 tools/libraries/make-fastener-library.py --cli <mitcad-cli> --out <folder> [--sizes M3,M5,1/4]
     [--standards iso4762,iso4032] [--version 1.0.0] [--render-worker <mitcad-render>] [--no-render]
-    [--rerender] [--merge] [--commit]
+    [--rerender] [--merge] [--commit] [--jobs 4]
 tools/libraries/make-profile-library.py --cli <mitcad-cli> --source <folder of the supplier's files>
     --out <folder> [--groups <folder>] [--only id,id] [--version 1.0.0] [--work <folder>]
     [--render-worker <mitcad-render>] [--no-render] [--rerender] [--merge] [--commit]
@@ -2292,7 +2449,10 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
 - `make-fastener-library.py` builds the fasteners from the standards'
   dimension tables. Each screw, nut and washer has the option Material, which
   sets its physical material and appearance, and each fastener has a
-  rendered preview ([Previews](#previews)).
+  rendered preview ([Previews](#previews)). `--jobs N` makes N parts at the
+  same time (default 1). The library is the same for every N. A change to a
+  design is one `mitcad-cli run`, whose own report (`--json`) tells what it
+  made; the design is not opened again to look (mitcad#7010).
 - `make-profile-library.py` makes the Build components
   ([The Build components](#the-build-components)).
 - `connector_holes.py` (mitcad#3653) reads the through holes of each slot
@@ -2336,9 +2496,11 @@ fails, also in any of its configuration rows (each row applied in turn;
 `--no-rows` leaves that out). It makes the manifest entry with `library
 add` in a library of its work folder, so that the mount frames are listed
 as the application lists them (with the numbers their expressions give in
-the design's default row), renders a preview when a render worker is
-there, and copies the entry, the design and the preview into the library
-at `--out`. The entry takes `description` and the other fields of
+the design's default row), renders a preview with the threads modeled
+when a render worker is there, and copies the entry, the design and the preview into the library
+at `--out`. An entry with `"threaded": true` is refused without a thread
+feature in its script, and when its picture could not show the thread.
+The entry takes `description` and the other fields of
 `designs.json`; the folder's categories join the library's, and its
 `SOURCES.md` becomes a section of the library's. Nothing in the step
 knows what the designs are. On its own it adds them to a library of
@@ -2677,6 +2839,9 @@ primitives), so the folder has no `.mitcad/brep` to send.
   turning frames and the mount holes' frames): the covers or the body with the mounting holes'
   core holes, the bore, the rod's hole, a port in each cover; a piston
   that leaves the stroke and 1 mm in the bore, the rod and its thread.
+  The rod's end, the mounting holes, the ports, the round cylinder's nose
+  and nut, the rod clevis and the rod eye have cosmetic thread features
+  whose sizes follow the bore (mitcad#6716).
   The pictures show the cylinders with the rod half out (`preview`'s
   commands drive the slider to half the stroke) in their aluminium and
   steel finishes.
@@ -2712,7 +2877,8 @@ on a plate by its rear frame and inserts a rod clevis and a flange
 frames), reads the frames' joint origins from the inserts'
 answers, joins the clevis to the rod end's frame and the flange to the
 front frame without overlaps, and drives the rod: the clevis follows it
-to the stroke and back (`mount-b.json.in`); a motion study keyed for the
+to the stroke and back, the rod's thread in the clevis's the only
+overlap and a threaded joint (`mount-b.json.in`); a motion study keyed for the
 flexible occurrence moves the clevis and holds at the stroke
 (`study.json.in`). It puts the foot and the flange for the bores 32, 63
 and 125 on a profile with `build_mount` and no mount setup step
@@ -2722,7 +2888,7 @@ screws.
 
 Not in these designs yet: bores of ISO 15552 over 125 mm, ISO 15552's
 other mountings (trunnions, clevis brackets), cushioning screws, sensor
-slots and tie rods, threads as thread features, the ISO 6432 front
+slots and tie rods, the ISO 6432 front
 mounting parts, and the cylinders' joints between their parts when
 inserted with `parts`.
 
@@ -2808,10 +2974,13 @@ name a finish:
 
 The designs keep the finish. Thus a placed component shows it too.
 
-**Threads and heads.** Every screw's design has a cosmetic thread
-feature on its shank (`modeled: false`). The `threads` query lists it.
-The view shows it. It has no geometry. The thread's cone chamfers the
-tip. That is the thread's `chamfer`, at the free end only: about the
+**Threads and heads.** Every design of a part that has a thread in
+reality has a cosmetic thread feature (`modeled: false`): a screw on its
+shank, a nut or a rivet nut in its bore. The `threads` query lists it.
+The view shows it. It has no geometry. Who inserts the component can have
+it modeled ([Modeled
+Threads](../core/model-api/src/reference/linked-designs.md#modeled-threads-of-a-library-component),
+mitcad#6716). A screw's thread cone chamfers the tip. That is the thread's `chamfer`, at the free end only: about the
 thread's depth at 45 degrees. The head's top edge is rounded or
 chamfered. Each is one feature. Thus assemblies stay light:
 
@@ -2821,17 +2990,37 @@ chamfered. Each is one feature. Thus assemblies stay light:
 | ISO 10642 | ISO metric coarse, over b = 2d + 12 mm, at most the shank under the head | The top edge rounded, radius 0.03 dk |
 | ISO 4017 | ISO metric coarse, to the head | The hexagon's six top edges chamfered 0.06 s |
 | Wood screws, connector and structural screws | The nearest ISO 1478 forming screw thread (`ST4.8` for a 5 mm screw). It is a stand-in for the wood screw's own thread, which the thread feature has no profile of. It goes over 60 % of the length from the tip (the connector screw's to the head) | The head's outer edge rounded, radius 0.08 of its diameter |
+| Nuts, rivet nuts | ISO metric or Unified, all through. The bore is the thread's minor diameter, `d - 1.0825317547 * P` | None |
 | The slot systems' screws (made from the supplier's solids) | ISO metric coarse of the size in the name (`M8x20`), on the solid's cylindrical faces of that diameter. A self-forming screw (`S7x25`) gets the metric coarse thread of its diameter as a stand-in. A part whose solid models its thread itself (`"thread": "source"` in its group file: the `S12x30` self-forming screw's shank is thread rings, no plain cylinder) keeps that thread and gets none of its own | The supplier's |
 
-A design's thread has its default row's size. A configuration row sets
-parameters only. Thus another row's shank follows its size but keeps
-that designation. The generator leaves out a feature that it cannot
+**The thread's size follows the row** (mitcad#6716). A configuration row
+sets parameters only, and a designation is no parameter. Thus the thread
+is a custom one of the row's parameters: `"thread": {"standard":
+"custom"}, "custom": {"major": "d", "pitch": "P"}`, for the inch
+fasteners with `"basis": "unified"`. MitCad names it by the standard's
+size that it has (`M5x0.8`, `1/4-20 UNC`) where it draws, checks and
+lists a linked component's threads. A tapping screw's thread form has no
+custom size: its design has a thread feature for each size, and each has
+a condition that leaves it out of the other sizes' rows. The features
+added to a design that was published come after all of its others, so that
+the features before them keep their uids, which designs refer to. The
+generator leaves out a feature that it cannot
 make (an edge or a face not found) and warns. The component stays as it
 was. The tip's chamfer diameter is an expression of the row's own
 size. For ISO threads it is `d - 1.182532 * P`, the minor diameter
-less a tenth of a pitch. For wood screws it is `0.58 * D`. Thus the
-chamfer follows the rows that the designation does not. Nails, nuts
-and washers have no thread.
+less a tenth of a pitch. For wood screws it is `0.58 * D`, and a wood
+screw of several diameters has a thread feature for each. Nails and
+washers have no thread.
+
+**A threaded part without its thread is told.** The fastener generator
+expects a thread on every component but the washers. The profile
+generator expects one where the part's name speaks of a thread, a screw,
+a nut or a bolt: its group file gives the thread (its
+fields `threads`, `thread` and `no_thread`, below) or says why there is
+none. A
+`designs.json` entry says `"threaded": true`, and its script then has a
+thread feature. A part without its thread is a warning, or a failure with
+`--strict` (a script's design is refused). Test: `cli.library_threads`.
 
 The **previews** make the component's cosmetic thread modelled on the
 rendered copy only (`edit_feature` with `modeled: true`: the same
@@ -2859,8 +3048,9 @@ that component's picture and warns, with the component's name.
 **Other parts.** A section component's picture is its section seen from end
 B, drawn from its curves. The generator renders a `board`'s rows from
 their ends (`row_previews`, [The Build components](#the-build-components)). It
-renders the other Build components from the iso view with the design's own
-render settings. Fasteners have no `row_previews`. Their rows differ
+renders the other Build components from the iso view, a machine element
+from its kind's view, with the design's own
+render settings and with the threads modelled. Fasteners have no `row_previews`. Their rows differ
 in size only.
 
 **The render worker.** The render worker is `--render-worker`. Without
@@ -3016,6 +3206,13 @@ with its reason. Each entry is one library component:
 - `supplier`, `part_number`, `supplier_url`, `designation`,
   `description`, `keywords`, `standard` and `license` go to the manifest
   as they are.
+- `checked` (a date, `YYYY-MM-DD`): when the part numbers of the entry's
+  rows were read from its supplier's pages. With it, the manifest's `rows`
+  give each row's number as an article of the supplier
+  ([Machine elements](#machine-elements-drawn-from-dimensions)).
+- `no_standard` (a text): why the component has no `standard`. It goes to
+  SOURCES.md, not to the manifest. The generator refuses it beside a
+  `standard`.
 - `build` goes to the manifest with what the generator fills in (refer
   to **What the generator fills in** below).
 
@@ -3170,6 +3367,9 @@ design, and the rows set them:
   against the exact area of the section in its default row. With both
   bores, it also checks a row of the other kind of corner.
 
+The machine elements' shapes are in a section of their own:
+[Machine elements](#machine-elements-drawn-from-dimensions).
+
 **`sizes`** (instead of `rows`, for a `board`, a `fastener`, a `sheet`
 or a tube) makes the rows from a compact table:
 
@@ -3301,6 +3501,33 @@ no build block to carry it (it mounts on no slot profile), or whose metal
 the supplier leaves open. The generator refuses it beside a
 `build.material`; the manifest does not get it.
 
+**`threads`** (mitcad#6716): the threads that a part made from its source
+(`section` or `solid`) has in reality, a list. The generator finds each
+thread's hole or shank in the solid by its diameter and adds a cosmetic
+thread feature. Each has:
+
+- `designation`: a metric or trapezoidal size (`M6`, `M10x1.25`,
+  `Tr8x1.5`). A size that the thread table does not have is a custom
+  thread of that name.
+- `external` (true): on a shank. Without it, in the holes of that size's
+  bore.
+- `diameter` (mm): the hole as the source draws it, when that is not the
+  thread's bore. The generator fills the hole and bores it at the
+  thread's minor diameter.
+- `by`: the option whose value is each row's size, for a part of several
+  thread sizes with one solid (`{"designation": "M6", "by": "Thread"}`).
+  Each row then has its own bore and thread.
+- `through` (true, a `section` with `diameter`): the hole along the
+  whole part.
+
+**`thread`**: `"source"` for a part whose solid has the turns of its
+thread. It keeps them and gets no thread feature. They are always
+modeled, so that inserting it offers no choice.
+
+**`no_thread`** (a text): why a part whose name speaks of a thread has
+none (a plate with clearance holes for M6). The generator refuses it
+beside a thread; the manifest does not get it.
+
 **`appearance`**: a library appearance's id (`steel_satin`), a
 finish's name (`zinc_plated`, `stainless`, `black_oxide` or `brass`,
 [Previews](#previews)), or one of the design's own
@@ -3322,8 +3549,15 @@ A `board` with a `grain` gets a second appearance of its own,
 400 mm tile, with the pith off the section). The members placed from
 the board show the rings on their ends.
 
-**`data_source`** (a part of no supplier and no source file): what its
-sizes are, for SOURCES.md (`industry-standard sizes of sawn timber`).
+**`data_source`** (a part of no source file): what its sizes are, for
+SOURCES.md (`industry-standard sizes of sawn timber`).
+
+**`preview`** (`{"from": [x, y, z], "up": [x, y, z]}`, in the design's
+coordinates; optional): the direction the picture is seen from and what is
+up in it. A machine element has a view of its kind without it. A part more
+than five times as long as its next size is shown as a piece of its end,
+and a rod with a thread as a short piece with the thread cut, in the
+picture only. A fastener takes `up` alone.
 
 **`rows`**: configuration rows (`name`, `select`, `values`,
 `part_number`, `supplier_url`, `designation`, `source`) for components sold
@@ -3470,8 +3704,17 @@ MitCad's one library of components. MitCad fetches it when you ask.
   - A panel and an angle modelled from their dimensions
   - A shaft and a Tr8x1.5 lead screw modelled as rods. The test checks
     their length, end B and thread at two lengths.
+  - One part of every machine element kind
+    (`tools/cli/profile-library-kinds-test.py`). The test checks that its
+    bodies are valid solids, its bounds, its round faces, tapped holes and
+    mount frames, and a row's article number in the manifest.
 
   It has a row's own file and a file left out in SOURCES.md.
+- ctest `cli.parts-from-standards`
+  (`tools/cli/parts-from-standards-test.py`) reads the group files only.
+  Of the 201 machine elements, none names a source file. Each has its
+  standard or the reason it has none, and the article numbers, rows, `build`
+  block and mount frames it had in 2.13.0.
 - ctest `build.profiles` (`tools/cli/build-profiles-test.cmake`) runs on
   the generated library that `MITCAD_PROFILES_LIBRARY` names. It
   places:
@@ -3669,7 +3912,10 @@ Libraries). These commands ask for it:
 - Libraries › Fetch
 - Update in the library browser
 - Components in This Design › Check for Newer Versions
-- Get Library
+- Insert from Library › Download, for a Community library
+- Components in This Design › a version not downloaded, chosen in Version
+  (Get Library)
+- Components in This Design › Get Missing Libraries
 
 A source with Auto-update is fetched in the background when MitCad
 starts, without a dialog. The setting `autoUpdate` is kept with the
@@ -3746,3 +3992,94 @@ with it, and says so. Components in This Design › Get Missing Libraries shows 
 addresses and then fetches them. A Community library is got from MitCad
 Cloud at the versions the design uses, after a sign-in; its address is
 never one of the Library Sources (mitcad#6099).
+
+## Machine elements drawn from dimensions
+
+201 components of the parts library are parts that a standard describes, or
+whose sizes the makers of a pattern agree on (mitcad#6750): bearings,
+shafts, supports, guides, gears, belts and pulleys. MitCad draws them from
+those values. The supplier gives only what is needed to buy them, its
+article number.
+
+**Where a dimension comes from.** From the standard's table. Where the
+table is not open to read, or no standard has the part, from a value on
+which the published data of two independent makers agree. The component's
+line in `SOURCES.md` (its group entry's `data_source`) names the standard
+and what is not the standard's, and says so of a dimension that no second
+source confirms. The body round the fitting dimensions is MitCad's own
+plain shape, without a maker's name or lettering. The manifest's `standard`
+is the standard of the whole part (a ball bearing's ISO 15), or that of
+its fitting dimensions (a carriage's ISO 12090-1). A part whose size its
+standard does not have, or that has none, has `no_standard` instead in its
+group entry: the reason.
+
+**The kinds.** Each is a `dimensions.shape` of a `model` entry, drawn by a
+function of its name in `tools/libraries/standard_parts.py`, whose text
+says how it lies and what each size means. A further size of a kind is one
+entry:
+
+```json
+{"id": "sk10", "name": "Shaft support SH10/SK10", "category": "linear", "make": "model",
+ "dimensions": {"shape": "shaft_support", "bore": 10, "axis_height": 20, "width": 42, "length": 14,
+                "height": 32.8, "foot_height": 6, "block_width": 18, "hole_spacing": 32, "hole_diameter": 5.5,
+                "clamp_screw": "M4", "color": [192, 192, 192], "place": {"origin": [0, 20, 7]}},
+ "supplier": "Motedis", "part_number": "SH10", "checked": "2026-10-16",
+ "no_standard": "...", "data_source": "...",
+ "rows": [{"name": "10 mm", "values": {"Bore": "10 mm"}, "part_number": "SH10"}],
+ "build": {"...": "as above"}, "frames": ["..."]}
+```
+
+| `shape` | The part |
+|---|---|
+| `ball_bearing` | Two rings and the seals between them, no balls |
+| `linear_bearing` | A linear ball bearing with its two circlip grooves; with a `slit` (adjustable clearance), or with `tracks` in its bore (a plain linear bearing) |
+| `flanged_bush` | A plain bush with a flange |
+| `shaft_support`, `shaft_flange` | A shaft clamped in a block, on a foot or on a flange with two holes; the clamp screw a body of its own |
+| `bearing_housing` | A block with a linear bearing in it and four tapped holes; closed with an adjusting slit, or `open` for a supported rail |
+| `pillow_block`, `flange_bearing` | The small bearing units on a foot or on a flange |
+| `guide_rail`, `supported_rail` | A profiled rail, and a shaft on its support, with their screw holes at `build.length.pitch` |
+| `rail_carriage` | A guide carriage: the steel block with its channel and tapped holes, and the two end caps |
+| `spur_gear`, `gear_rack` | MitCad's [gear](../core/model-api/src/reference/holes-machine-elements.md#gear) feature: the basic rack of ISO 53 |
+| `toothed_pulley` | MitCad's [pulley](../core/model-api/src/reference/holes-machine-elements.md#pulley) feature with its flanges and hub; one of fewer teeth than the feature takes has its grooves cut |
+| `timing_belt` | A belt laid out straight with its teeth: a piece of one sold by the metre, or a closed belt over its pitch length |
+| `toothed_bar`, `hexagon_bar` | A bar with the grooves of a T10 pulley, and a hexagon bar |
+| `flange_nut` | A hexagon nut with a flange; its thread, `thread_size` and `pitch`, in a `bore` of its minor diameter |
+
+- Threads (mitcad#6716) are thread data, as every library part's. The
+  holes `tapped` and those of a pulley's `set_screw` are tapped holes. A
+  `clamp_screw` has a thread on its shank and one in the part of the
+  block that it is screwed into. No other field is needed: a kind with
+  one of these sizes has its thread.
+- Sizes are numbers in mm. Each becomes a user parameter of the design
+  (`Bore`, `AxisHeight`; the length of a part cut to length is `L`). The
+  sketches follow them.
+- `place` `{"origin", "z", "x"}` puts the kind's own coordinates into the
+  design's: where its origin lies, and where its z and x go.
+- `color` (sRGB, 0 to 255) is the part's; seals, end caps and clamp
+  screws have their own. Without it the part has the look of its material.
+- The precision shafts, threaded rods and lead screws are the shape `rod`,
+  the plate is a `plate`, and the star knobs are `none` with `commands`.
+
+**Article numbers.** Motedis is one of the library's `suppliers`. Each
+article number is on the row of its size, as `supplier_parts` with the date
+it was read ([Standards and suppliers of rows](#standards-and-suppliers-of-rows)):
+
+- A part of one size has that size as its one row (`8x15x24`). One row is
+  no option to choose, and the designation does not have the row's name.
+  Thus the part's name and its options are as they were without a row.
+- A part cut to length has the number on the row of the stock length that
+  is sold under it, or of 1000 mm for one sold by the metre.
+- The component's own `supplier`, `part_number` and `supplier_url` stay.
+  The Build tab's lists and the product page read them.
+- The precision shafts, the threaded rods M6 to M12 and the carriage
+  MGN12HA have no article number. They name the supplier only, so that the
+  Supplier filter finds them.
+
+The library's version 2.13.0 and those before have these parts made from the
+supplier's CAD files. In a design, a part stays as it is until you update it. The
+new bodies lie at the same mount frames. The frames that were wrong by the
+dimensions, and are corrected, are: the axis height of `sk40`
+(60 mm), `kp001` (19 mm) and `kp08` (15 mm), the mounting face of `scj8uu`,
+and the rail's place under the carriages `carriage-hrc15fn`,
+`carriage-hrc20fn`, `carriage-hrc20fl`, `carriage-hrc25fn` and
+`carriage-hrc25fl` (9, 10 and 13 mm below the mounting face).

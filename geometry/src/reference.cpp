@@ -3,21 +3,29 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepGProp.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_Surface.hxx>
 #include <Precision.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
 
 #include "face_select.hpp"
 #include "mitcad/geometry/datum.hpp"
@@ -77,6 +85,32 @@ gp_Dir outward_normal(const TopoDS_Face& face, gp_Pnt& point) {
     normal.Reverse();
   }
   return normal;
+}
+
+// Takes the ends of a face along the axis into `low` and `high`: its
+// vertices, and points of its edges.
+void extend_along(const TopoDS_Face& face, const gp_Ax1& axis, double& low, double& high) {
+  constexpr int kSamples = 32;
+  const auto take = [&](const gp_Pnt& point) {
+    const double t = gp_Vec(axis.Location(), point).Dot(gp_Vec(axis.Direction()));
+    low = std::min(low, t);
+    high = std::max(high, t);
+  };
+  for (TopExp_Explorer it(face, TopAbs_VERTEX); it.More(); it.Next()) {
+    take(BRep_Tool::Pnt(TopoDS::Vertex(it.Current())));
+  }
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    for (int k = 0; k <= kSamples; ++k) {
+      take(curve.Value(first + (last - first) * k / kSamples));
+    }
+  }
 }
 
 } // namespace
@@ -180,6 +214,88 @@ ConeFace face_cone(const Shape& shape, const std::string& face) {
     const gp_Vec radial = from - along * from.Dot(along);
     result.internal = radial.Dot(gp_Vec(normal)) < 0.0;
     return result;
+  });
+}
+
+std::vector<EndCone> end_cones(const Shape& shape, const CylinderFace& cylinder) {
+  // How far a cone's axis may lie from the cylinder's, mm and radians: what
+  // the features' own arithmetic leaves.
+  constexpr double kSameLine = 1.0e-5;
+  constexpr double kSameDirection = 1.0e-6;
+  return detail::run("cones at a cylinder's ends", [&] {
+    const gp_Lin line(cylinder.axis);
+    const gp_Vec along(cylinder.axis.Direction());
+    std::vector<EndCone> found;
+    for (int i = 0; i < shape.face_count(); ++i) {
+      const TopoDS_Face face = shape.face(i);
+      // (Its kind is kept: a thread's many spline flanks are read once.)
+      const char* const kind = analytic_kind(face);
+      if (kind == nullptr || std::strcmp(kind, "cone") != 0) {
+        continue;
+      }
+      const std::optional<gp_Cone> cone = cone_of(face);
+      if (!cone || !cone->Axis().Direction().IsParallel(cylinder.axis.Direction(), kSameDirection) ||
+          line.Distance(cone->Apex()) > kSameLine) {
+        continue;
+      }
+      gp_Pnt point;
+      const gp_Dir normal = outward_normal(face, point);
+      const double height = gp_Vec(line.Location(), point).Dot(along);
+      const gp_Vec radial(line.Location().Translated(along * height), point);
+      if ((radial.Dot(gp_Vec(normal)) < 0.0) != cylinder.internal) {
+        continue;
+      }
+      // Where the radius grows along the cylinder's axis, and by how much.
+      // (OCCT's semi-angle is negative when it shrinks along the cone's.)
+      const bool same_way = cone->Axis().Direction().Dot(cylinder.axis.Direction()) > 0.0;
+      const double grows = (cone->SemiAngle() > 0.0) == same_way ? 1.0 : -1.0;
+      const double slope = std::tan(std::abs(cone->SemiAngle()));
+      EndCone own;
+      own.slope = slope;
+      own.junction = gp_Vec(line.Location(), cone->Apex()).Dot(along) + grows * cylinder.radius / slope;
+      double low = std::numeric_limits<double>::infinity();
+      double high = -std::numeric_limits<double>::infinity();
+      extend_along(face, cylinder.axis, low, high);
+      // Away from the cylinder a bore widens and a shaft narrows.
+      const bool upwards = (grows > 0.0) == cylinder.internal;
+      own.near_end = upwards ? low : high;
+      own.far_end = upwards ? high : low;
+      if (upwards ? own.far_end <= own.junction : own.far_end >= own.junction) {
+        continue;
+      }
+      const auto same = std::find_if(found.begin(), found.end(), [&](const EndCone& other) {
+        return std::abs(other.junction - own.junction) <= kSameLine &&
+               std::abs(other.slope - own.slope) <= kSameDirection &&
+               (other.far_end > other.junction) == upwards;
+      });
+      if (same == found.end()) {
+        found.push_back(own);
+      } else if (upwards) {
+        same->near_end = std::min(same->near_end, own.near_end);
+        same->far_end = std::max(same->far_end, own.far_end);
+      } else {
+        same->near_end = std::max(same->near_end, own.near_end);
+        same->far_end = std::min(same->far_end, own.far_end);
+      }
+    }
+    return found;
+  });
+}
+
+std::optional<std::pair<double, double>> faces_along(const Shape& shape, const std::vector<std::string>& faces,
+                                                     const gp_Ax1& axis) {
+  return detail::run("faces along an axis", [&]() -> std::optional<std::pair<double, double>> {
+    double low = std::numeric_limits<double>::infinity();
+    double high = -std::numeric_limits<double>::infinity();
+    for (const std::string& face : faces) {
+      for (const int i : shape.matching_faces(face)) {
+        extend_along(shape.face(i), axis, low, high);
+      }
+    }
+    if (low > high) {
+      return std::nullopt;
+    }
+    return std::make_pair(low, high);
   });
 }
 

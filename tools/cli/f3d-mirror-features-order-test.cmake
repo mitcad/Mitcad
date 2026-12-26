@@ -16,10 +16,9 @@
 # Imported with mitcad-cli import-f3d: Mirror3 parametric and verified from
 # the features' mirror (no "inputs not decoded" guess), without a retry on
 # the file's exact state, and no warning that a base feature brings the
-# bodies that differ to the file's state after it or at it. The items
-# after it that still fall back (Fillet34, item 137, and Fillet44, item
-# 191: mitcad#4960) are not asked here. Each design's test is skipped when
-# the design is not there.
+# bodies that differ to the file's state after it or at it. The item after
+# it that still falls back (Fillet34, item 137: mitcad#4960) is not asked
+# here. Each design's test is skipped when the design is not there.
 #
 # Extrude43 (item 125, mitcad#5027): its four profiles as decoded, two of
 # them made before their sketch was edited (a pocket whose lines were

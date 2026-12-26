@@ -3124,6 +3124,9 @@ pub(super) fn walk_part(
         if let (Some(full), Some(last)) = (cut_back.take(), runs.last_mut()) {
             last.path = full;
         }
+        if crate::stop::asked() {
+            break;
+        }
         let t_pass = std::time::Instant::now();
         tg.iters += 1;
         let climb_was = climb_now;

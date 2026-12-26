@@ -254,3 +254,115 @@ fn a_tap_is_its_cycle_even_with_canned_cycles_off() {
     .unwrap();
     assert!(rigid.contains("G33.1 Z-12 K1.25"), "{rigid}");
 }
+
+/// The feed is the written speed's: 300.4 rpm is written S300, so the feed
+/// is 300 turns of the pitch, or the tap is pulled out of its thread.
+#[test]
+fn the_feed_is_that_of_the_speed_written() {
+    let tool = Tool::flat_end_mill(7, 6.8);
+    let mut o = tapping(false, false, 0.0);
+    o.cutting.spindle_rpm = 300.4;
+    assert_eq!(drill(&o, &tool).unwrap().cycles[0].feed, 375.0);
+    o.cutting.spindle_rpm = 0.4;
+    assert!(drill(&o, &tool).is_err());
+}
+
+/// In inches a pitch has six decimals, as four make 0.015 mm in 20 mm of an
+/// M6 thread.
+#[test]
+fn a_pitch_keeps_its_decimals_in_inches() {
+    let mut o = tapping(false, true, 0.0);
+    o.tap = Some(Tap {
+        pitch: 1.0,
+        left_hand: false,
+        rigid: true,
+    });
+    let settings = PostSettings {
+        units: Units::Inches,
+        ..PostSettings::default()
+    };
+    let program = program_of(&o, SpindleDirection::Cw);
+    let text = post(
+        &program,
+        dialect("linuxcnc").unwrap().as_ref(),
+        &settings,
+        None,
+    )
+    .unwrap();
+    assert!(text.contains(" K0.03937\n"), "{text}");
+    o.tap = Some(Tap {
+        pitch: 1.25,
+        left_hand: false,
+        rigid: true,
+    });
+    let program = program_of(&o, SpindleDirection::Cw);
+    let text = post(
+        &program,
+        dialect("linuxcnc").unwrap().as_ref(),
+        &settings,
+        None,
+    )
+    .unwrap();
+    assert!(text.contains(" K0.049213\n"), "{text}");
+}
+
+/// G33.1 gives no feed: the next cut at the tapping's own feed writes it.
+#[test]
+fn the_feed_after_a_rigid_tapping_is_written() {
+    let o = tapping(false, true, 0.0);
+    let mut p = program_of(&o, SpindleDirection::Cw);
+    let mut path = crate::toolpath::PathBuilder::new();
+    path.rapid([50.0, 0.0, 10.0]);
+    path.line([50.0, 0.0, -1.0], 375.0);
+    path.rapid([50.0, 0.0, 10.0]);
+    p.operations.push(ProgramOp {
+        name: "Next".into(),
+        toolpath: path.finish(),
+        ..p.operations[0].clone()
+    });
+    let text = post(
+        &p,
+        dialect("linuxcnc").unwrap().as_ref(),
+        &PostSettings::default(),
+        None,
+    )
+    .unwrap();
+    assert!(text.contains("Z-1 F375"), "{text}");
+}
+
+/// A block in one way between three holes: every way goes over the
+/// Clearance Height, as one cycle has one height; they were mixed, which no
+/// cycle can say, and the tapping was refused.
+#[test]
+fn a_block_in_one_way_takes_every_way_over_it() {
+    use crate::ops::drill::{HopCheck, drill_with};
+    use crate::spindle::SpindleModel;
+    let tool = Tool::flat_end_mill(7, 6.8);
+    let mut o = tapping(false, false, 0.0);
+    o.points = vec![[10.0, 0.0], [30.0, 0.0], [50.0, 0.0], [70.0, 0.0]];
+    let wall = |x: f64| vec![[[x, -5.0, 5.0], [x, 5.0, 5.0], [x + 1.0, 0.0, 5.0]]];
+    let model = SpindleModel::default();
+    let check = HopCheck::new(wall(40.0), &model, &tool);
+    let mut p = program_of(&o, SpindleDirection::Cw);
+    p.operations[0].toolpath = drill_with(&o, &tool, Some(&check)).unwrap();
+    let settings = PostSettings::default();
+    let text = post(
+        &p,
+        dialect("haas_pre_ngc").unwrap().as_ref(),
+        &settings,
+        None,
+    )
+    .unwrap();
+    assert!(text.contains("G98 G84") && !text.contains("G99"), "{text}");
+    // Out of the way: along the Retract Height.
+    let check = HopCheck::new(wall(400.0), &model, &tool);
+    p.operations[0].toolpath = drill_with(&o, &tool, Some(&check)).unwrap();
+    let text = post(
+        &p,
+        dialect("haas_pre_ngc").unwrap().as_ref(),
+        &settings,
+        None,
+    )
+    .unwrap();
+    assert!(text.contains("G99 G84"), "{text}");
+}

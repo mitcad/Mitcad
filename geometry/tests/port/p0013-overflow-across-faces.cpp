@@ -75,7 +75,7 @@ void check_corner_rounded_with_five(const TopoDS_Shape& body, const TopoDS_Shape
   if (!port::valid(rounded)) {
     return;
   }
-  CHECK_NEAR_TOL(port::volume_of(rounded), 20.0 * 10.0 * 40.0 - test::fillet_loss(5.0) * 40.0, 1e-7);
+  CHECK_NEAR(port::volume_of(rounded), 20.0 * 10.0 * 40.0 - test::fillet_loss(5.0) * 40.0);
   CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) - 1);
 }
 
@@ -115,7 +115,7 @@ void test_overlapping_roundings_of_a_bevel_are_one() {
       std::fprintf(stderr, "bevel %g: no valid rounding\n", d);
       continue;
     }
-    CHECK_NEAR_TOL(port::volume_of(rounded), 20.0 * 10.0 * 40.0 - test::fillet_loss(5.0) * 40.0, 1e-7);
+    CHECK_NEAR(port::volume_of(rounded), 20.0 * 10.0 * 40.0 - test::fillet_loss(5.0) * 40.0);
     CHECK(port::count_of(rounded, TopAbs_FACE) == 7);
   }
 }
@@ -133,7 +133,7 @@ void test_roundings_apart_on_a_wide_bevel_are_as_stock() {
     return;
   }
   const double each = std::tan(test::kPi / 8.0) - test::kPi / 8.0;
-  CHECK_NEAR_TOL(port::volume_of(rounded), (200.0 - 8.0 - 2.0 * each) * 40.0, 1e-7);
+  CHECK_NEAR(port::volume_of(rounded), (200.0 - 8.0 - 2.0 * each) * 40.0);
   CHECK(port::count_of(rounded, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 2);
 }
 

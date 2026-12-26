@@ -51,7 +51,8 @@ use crate::point_cloud_store::{self, StoreReader, StoreWriter, StoredPoints};
 use crate::topo::FaceName;
 use crate::transform::Transform;
 
-type Vec3 = [f64; 3];
+#[doc(hidden)]
+pub type Vec3 = [f64; 3];
 
 /// The largest coordinate (mm) of a cloud's origin and of a point from it.
 pub use crate::point_cloud_files::MAX_COORD;
@@ -507,7 +508,8 @@ impl PointCloud {
     }
 
     /// Why the cloud cannot be kept, if it cannot.
-    pub(crate) fn check(&self) -> Result<(), String> {
+    #[doc(hidden)]
+    pub fn check(&self) -> Result<(), String> {
         if self.name.trim().is_empty() {
             return Err("the point cloud needs a name".to_owned());
         }
@@ -573,7 +575,8 @@ impl PointCloud {
 }
 
 /// The inverse of a rigid motion.
-pub(super) fn rigid_inverse(t: &Transform) -> Transform {
+#[doc(hidden)]
+pub fn rigid_inverse(t: &Transform) -> Transform {
     let linear: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| t.linear[c][r]));
     let back = Transform {
         linear,
@@ -667,7 +670,8 @@ pub struct PointCloudDeviation {
 
 impl PointCloudDeviation {
     /// Why the settings cannot be kept, if they cannot (not the geometry).
-    pub(crate) fn check(&self) -> Result<(), String> {
+    #[doc(hidden)]
+    pub fn check(&self) -> Result<(), String> {
         if self.cloud.trim().is_empty() {
             return Err("the deviation needs a point cloud".to_owned());
         }

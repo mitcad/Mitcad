@@ -7,16 +7,27 @@
 #      libraries: the check box appears, off, and the kept library's tile has
 #      its badge. On, the catalog's are listed with theirs; off again.
 #   1. Insert from Library, not signed in: the version on this computer is
-#      the one chosen, 1.1.0 says what it needs; Insert on 1.1.0 asks to sign
-#      in, answered No.
+#      the one chosen, 1.1.0 says what it needs; Download on 1.1.0 asks to
+#      sign in, answered No. The details name the license with its note
+#      (mitcad#6936).
 #   2. The version on this computer is inserted.
-#   3. Signed in without a subscription: Insert on 1.1.0 says in words what
-#      it needs, and nothing is got.
+#   3. Signed in without a subscription: Download on 1.1.0 says in words
+#      what it needs, and nothing is got; the button stays Download.
 #   4. Components in This Design: Check for Newer Versions says the same in
-#      the part's status.
+#      the part's status. Its row in the Bill of Materials has no license
+#      (mitcad#6936).
+#      With a subscription, which the wrapper gives, Version chooses 1.1.0 and
+#      the tile shows its picture from the catalog (mitcad#6793); nothing is
+#      got. The wrapper ends the subscription again.
 #   5. The wrapper turns MitCad Cloud's switch off while MitCad runs: at the
 #      next opening the check box and the badge go and nothing names a
 #      subscription; the version on this computer is listed and inserted.
+#   6. More than a page of components (mitcad#6700; the wrapper adds them and
+#      turns the switch on again): 50 open ones in Workshop, 50 for Pro in
+#      Motors, 6 for Enterprise in Lifting. All of the open ones are listed.
+#      With Workshop shown, the check box brings Motors and Lifting into the
+#      tree with their counts; Motors, whose components all come after the
+#      first page, opens and lists them; the check box off takes both away.
 # The browser opens with the Dowel pin chosen. It asks the service for the
 # library's versions and for the catalog, and each answer fills the Version
 # row again: both are waited for before the row is used.
@@ -68,13 +79,16 @@ wait-log '^Library browser: 1 Community components$' 30
 wait-log '^Library browser versions of the installed Community library precision-pins: 1\.1\.0 [(]needs Pro or Enterprise[)], v1\.0\.0 [(][0-9a-f]+[)]; chosen v1\.0\.0 [(][0-9a-f]+[)]$' 30
 wait-log '^Library browser selected precision-pins/dowel-pin: version v1\.0\.0 ' 30
 expect-no-log '^Library browser selected precision-pins/dowel-pin: version 1\.1\.0 not downloaded$'
+wait-log '^Library browser details license: MitCad Part Library Licence 1\.0; Use the components in your designs with no conditions; do not pass on the library, or its components on their own\.$' 10
 wait-idle
+# The tile keeps the picture of the version chosen, the one on this computer.
+expect-no-log '^Library preview [a-z ]+: precision-pins/'
 qt-choice libraryVersion '1.1.0 (needs Pro or Enterprise)'
 wait-log '^Library browser selected precision-pins/dowel-pin: version 1\.1\.0 not downloaded$' 10
 wait-idle
 sleep 300
-button '^Insert$' libraryPrimary
-focus-dialog '^Get Library$'
+button '^Download$' libraryPrimary
+focus-dialog '^Download Library$'
 button '^No$'
 focus-dialog '^Insert from Library$'
 expect-log '^Library browser: getting precision-pins needs a sign-in$'
@@ -94,6 +108,9 @@ wait-idle
 sleep 300
 button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$' 30
+wait-idle
+key Return
 wait-log '^Inserted component .* [(]linked[)] from precision-pins v1[.]0[.]0 ' 60
 wait-idle
 
@@ -127,10 +144,11 @@ qt-choice libraryVersion '1.1.0 (needs Pro or Enterprise)'
 wait-log '^Library browser selected precision-pins/dowel-pin: version 1\.1\.0 not downloaded$' 10
 wait-idle
 sleep 300
-button '^Insert$' libraryPrimary
-focus-dialog '^Get Library$'
+button '^Download$' libraryPrimary
+focus-dialog '^Download Library$'
 button '^OK$'
 focus-dialog '^Insert from Library$'
+expect-widget-property libraryPrimary text '&Download'
 expect-log '^Library browser: getting precision-pins failed: This library is for MitCad Pro subscribers: getting it needs a Pro or Enterprise subscription[.] '
 expect-no-log '^Library browser got '
 button '^Close$'
@@ -142,10 +160,28 @@ mark
 command tools.library_parts
 focus-dialog '^Components in This Design$'
 wait-log '^Library part .*: precision-pins v1\.0\.0 [(][0-9a-f]+[)], .*newest version$' 10
+expect-log '^Parts list row: 1 x [^(]*[(]precision-pins v1\.0\.0 [(][0-9a-f]+[)][)]$'
 button '^Check for Newer Versions$'
 wait-log '^Library part .*: precision-pins v1\.0\.0 [(][0-9a-f]+[)], .*a newer version in the Community library: 1\.1\.0 [(]needs Pro or Enterprise[)]$' 30
 expect-no-log '^Components in This Design: getting '
 key Escape
+focus-main
+wait-idle
+
+# With a subscription: the newer version is the one chosen, its picture the
+# tile's and the details'.
+screenshot '${MITCAD_TEST_WORK}/subscribe.png'
+expect-file '${MITCAD_TEST_WORK}/subscribed' 30
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser versions of the installed Community library precision-pins: 1\.1\.0 [(]not downloaded[)], v1\.0\.0 [(][0-9a-f]+[)]; chosen 1\.1\.0 [(]not downloaded[)]$' 30
+wait-log '^Library browser pictures changed: [0-9]+ tile[(]s[)]; current precision-pins/dowel-pin, ' 30
+wait-log '^Part picker picture of precision-pins/dowel-pin: 128x96 from the kept file$' 30
+wait-log '^Library browser details picture of precision-pins/dowel-pin: version 1\.1\.0, 128x96$' 30
+expect-no-log '^Library browser: getting '
+wait-idle
+button '^Close$'
 focus-main
 wait-idle
 
@@ -175,5 +211,49 @@ expect-no-log '^Library browser versions of .*needs '
 sleep 300
 button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$' 30
+wait-idle
+key Return
 wait-log '^Inserted component .* [(]linked[)] from precision-pins v1[.]0[.]0 ' 60
+wait-idle
+
+# 6. More than a page of components (the wrapper sees the picture).
+screenshot '${MITCAD_TEST_WORK}/catalog-grows.png'
+expect-file '${MITCAD_TEST_WORK}/catalog-grown' 30
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: Pro and Enterprise libraries shown$' 30
+wait-log '^Library browser: Community catalog "" in all groups, next page$' 30
+wait-log '^Library browser: 51 Community components$' 30
+wait-log '^Part picker groups: .*, Fasteners [(]2[)], Fasteners/Pins [(]1[)], Fasteners/Screws [(]1[)], Workshop [(]50[)]' 10
+wait-idle
+expect-no-log '^Part picker groups: .*(Motors|Lifting)'
+mark
+focus-widget partPickerGroups
+type 'W'
+wait-log '^Part picker group Workshop: 50 parts, first workshop-grid/workshop-grid-01$' 10
+wait-idle
+mark
+button '^Show Pro and Enterprise libraries$' librarySubscriber
+wait-log '^Library browser: Pro and Enterprise libraries listed$' 10
+wait-log '^Part picker groups: .*, Fasteners [(]3[)], Fasteners/Pins [(]2[)], Fasteners/Screws [(]1[)], Lifting [(]6[)], Motors [(]50[)], Workshop [(]50[)]' 10
+wait-log '^Library browser: 109 Community components$' 30
+wait-idle
+mark
+focus-widget partPickerGroups
+type 'M'
+wait-log '^Part picker group Motors: 50 parts, first drive-motors/drive-motors-01$' 30
+wait-log '^Library browser selected drive-motors/drive-motors-01 of the Community library 1\.0\.0, ' 10
+wait-idle
+mark
+button '^Show Pro and Enterprise libraries$' librarySubscriber
+wait-log '^Library browser: Pro and Enterprise libraries not listed$' 10
+wait-log '^Part picker group Motors has none of the parts: All components$' 10
+wait-log '^Part picker groups: .*, Fasteners [(]2[)], Fasteners/Pins [(]1[)], Fasteners/Screws [(]1[)], Workshop [(]50[)]' 10
+wait-idle
+expect-no-log '^Part picker groups: .*(Motors|Lifting)'
+button '^Close$'
+focus-main
+wait-idle
 expect-never 'TestDriver: FAIL'

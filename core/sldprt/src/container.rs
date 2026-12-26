@@ -455,8 +455,13 @@ mod tests {
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].as_ref().unwrap(), &partition);
         assert_eq!(t[1].as_ref().unwrap(), &part);
-        // Cut short: an error, not a panic.
-        let short = xt_transmits(&stream[..stream.len() / 2]);
-        assert!(short.iter().any(Result::is_err) || short.len() < 2);
+        // Cut short inside the first piece's data (after the block's size,
+        // its mark and the piece's two sizes): an error, not a panic, and
+        // not the pieces so far.
+        let cut = 4 + BLOCK_ID.len() + 8 + 4;
+        assert_eq!(
+            xt_transmits(&stream[..cut]),
+            [Err("a compressed block is cut short".to_owned())]
+        );
     }
 }

@@ -17,15 +17,9 @@
 #include <Graphic3d_Texture2D.hxx>
 #include <Graphic3d_ZLayerId.hxx>
 
-class QPainter;
-class QPalette;
-class QRectF;
+#include "ViewLabelPlace.hpp" // drawViewCard
 
 namespace mitcad {
-
-// A card over the view, as the view's banner draws one: the window's
-// colour a little see-through, a rounded border.
-void drawViewCard(QPainter& painter, const QRectF& rect, const QPalette& palette);
 
 // An image of `size` (the view's logical pixels) at the ratio, cleared,
 // for QPainter to paint in.

@@ -73,5 +73,14 @@
     "nonlinear": {"large_displacements": false, "steps": 4, "plastic": [{"body": "F1.b0", "tangent_modulus": 2100}]}},
   {"expect": {"query": {"query": "simulation_check", "study": "Pull"}, "result": {"ready": true, "problems": []}}},
   {"expect": {"query": {"query": "simulation_studies"}, "result": [{"name": "Pull",
-    "plastic_bodies": [{"body": "F1.b0", "law": "bilinear", "from_material": true}]}]}}
+    "plastic_bodies": [{"body": "F1.b0", "law": "bilinear", "from_material": true}]}]}},
+
+  {"comment": "A curve typed in percent (mitcad#6794) can be solved, but the check notes it; the same curve in fractions has no note."},
+  {"cmd": "edit_simulation_study", "name": "Pull",
+    "nonlinear": {"steps": 4, "plastic": [{"body": "F1.b0", "curve": [[0.2, 250], [5, 330]]}]}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Pull"}, "result": {"ready": true, "problems": [],
+    "notes": ["body Body1: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)"]}}},
+  {"cmd": "edit_simulation_study", "name": "Pull",
+    "nonlinear": {"steps": 4, "plastic": [{"body": "F1.b0", "curve": [[0.002, 250], [0.05, 330]]}]}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Pull"}, "result": {"ready": true, "problems": [], "notes": []}}}
 ]

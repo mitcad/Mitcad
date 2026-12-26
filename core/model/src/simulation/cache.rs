@@ -25,6 +25,8 @@ use crate::transform::Transform;
 pub const EXTENSION: &str = "fea";
 /// The extension of an airflow study's results file (mitcad#6076).
 pub const AIRFLOW_EXTENSION: &str = "airflow";
+/// The extension of a cooling study's results file (mitcad#6431).
+pub const COOLING_EXTENSION: &str = "cooling";
 /// The cache's folder in a project, relative to its root.
 pub const PROJECT_FOLDER: &str = ".mitcad/cache/simulation";
 
@@ -231,6 +233,40 @@ impl ResultsFolder {
         )
     }
 
+    /// The cooling results of a key (mitcad#6431), None when the folder has
+    /// none. A damaged file is an error in words.
+    pub fn read_cooling(&self, key: &str) -> io::Result<Option<mitcad_flow::CoolingResults>> {
+        let path = self.folder.join(format!("{key}.{COOLING_EXTENSION}"));
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let damaged = |why: String| io::Error::new(io::ErrorKind::InvalidData, why);
+        let (found, results) =
+            mitcad_flow::cooling_store::decode(&bytes).map_err(|e| damaged(e.to_string()))?;
+        if found != key {
+            return Err(damaged(format!(
+                "the results file of {key} holds the results of {found}"
+            )));
+        }
+        Ok(Some(results))
+    }
+
+    /// Writes cooling results under their key, whole or not at all.
+    pub fn write_cooling(
+        &self,
+        key: &str,
+        results: &mitcad_flow::CoolingResults,
+    ) -> io::Result<PathBuf> {
+        fs::create_dir_all(&self.folder)?;
+        self.put(
+            key,
+            COOLING_EXTENSION,
+            &mitcad_flow::cooling_store::encode(key, results),
+        )
+    }
+
     /// The results files and their sizes in bytes.
     pub fn files(&self) -> io::Result<Vec<(PathBuf, u64)>> {
         let entries = match fs::read_dir(&self.folder) {
@@ -250,10 +286,9 @@ impl ResultsFolder {
                     .is_some_and(|key| key.ends_with('.'))
             };
             let is_results = !name.starts_with('.')
-                && (path
-                    .extension()
-                    .is_some_and(|e| e == EXTENSION || e == AIRFLOW_EXTENSION)
-                    || light_results::SUFFIXES.iter().any(light));
+                && (path.extension().is_some_and(|e| {
+                    e == EXTENSION || e == AIRFLOW_EXTENSION || e == COOLING_EXTENSION
+                }) || light_results::SUFFIXES.iter().any(light));
             if is_results && entry.file_type()?.is_file() {
                 files.push((path, entry.metadata()?.len()));
             }

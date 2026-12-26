@@ -38,9 +38,16 @@ namespace mitcad::geometry {
 // sides: `distance2` or `target2`) up to its own, as a side of an extrusion
 // of sketch profiles does (see Target: a plane, a face or a body, moved by
 // its offset): the face's prism past the target, trimmed where it reaches
-// it. The other side may be a distance, negative too (it ends on the
+// it. One side alone of a planar face goes toward its target: a target
+// wholly behind the start, where it lies without its offset, turns the sweep
+// round (mitcad#6987). The other side may be a distance, negative too (it ends on the
 // target's side). A side up to a target takes a taper only along the face's
 // normal; a curved face's side has no taper and no start offset.
+//
+// mitcad#6958: with `mirrored` (two sides; `distance2` and `target2` unset)
+// side one runs up to `target1`, turned towards it whichever side of the
+// face it lies on, and side two as far along every line of the sweep, as
+// ExtrudeSide::mirrored. Only a planar face.
 //
 // Faces are named after `feature`, as an extrusion's:
 //   side(<edge>)   swept from an edge of the face, by the edge's name in
@@ -84,6 +91,7 @@ struct FaceExtrudeSpec {
   std::optional<Target> target1;
   std::optional<Target> target2;
   double profile_offset = 0.0;
+  bool mirrored = false;
 };
 
 ShapePtr extrude_face(const Shape& body, const FaceExtrudeSpec& spec);

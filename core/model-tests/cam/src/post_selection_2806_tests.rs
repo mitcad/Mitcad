@@ -617,8 +617,18 @@ fn a_milling_setup_writes_its_manual_g_code_between_the_operations() {
         whole.contains("M0 (move the clamp)\nG4 P1\n(MANUAL CODE END)\nG90 G94 G17\nG21\nG54\n"),
         "{whole}"
     );
-    // Only the blocks' lines added: taken out, the program is as before.
+    // Only the blocks' lines added: every operation cuts as before.
     assert_eq!(simulated(&doc), sim_before);
+    let comments: Vec<String> = ops.iter().map(|(_, name)| format!("({name})")).collect();
+    for comment in &comments {
+        let moves = cutting_moves(&whole, comment, &comments);
+        assert!(!moves.is_empty(), "{comment} in {whole}");
+        assert_eq!(
+            moves,
+            cutting_moves(&before, comment, &comments),
+            "{comment}"
+        );
+    }
 
     // The pocket alone: the facing's block left out with the facing.
     let alone = text(&post(&doc, Some(json!([ops[1].0]))));
@@ -681,7 +691,6 @@ fn a_milling_setup_writes_its_manual_g_code_between_the_operations() {
         json!({"cmd": "cam_operation_delete", "operation": ops[0].0}),
     );
     assert_eq!(cleared, text(&post(&fresh, None)));
-    assert!(!before.contains("MANUAL CODE"));
 }
 
 /// Feed Height (LK4a) on the pocket: its rapids down end at the Feed
@@ -716,6 +725,7 @@ fn a_feed_height_ends_the_rapid_down_where_the_feed_starts() {
             .collect()
     };
     let pocket = ops[1].0;
+    let others = [ops[0].0, ops[2].0].map(|id| (id, moves(&doc, id)));
     let old = feed_starts(&moves(&doc, pocket));
     assert!(!old.is_empty());
     let top = query(
@@ -749,8 +759,10 @@ fn a_feed_height_ends_the_rapid_down_where_the_feed_starts() {
     );
     assert_eq!(values["values"]["feed_height"]["source"], "set", "{values}");
     // The other operations untouched.
-    let after = text(&post(&doc, None));
-    assert_ne!(after, before);
+    for (id, as_before) in &others {
+        assert_eq!(&moves(&doc, *id), as_before, "operation {id}");
+    }
+    assert_ne!(text(&post(&doc, None)), before);
 
     // Above the retract height: the operation's error says so.
     command(

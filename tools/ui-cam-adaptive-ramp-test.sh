@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCam.cpp core/model/src/document/cam.rs core/model/src/cam/mod.rs core/cam/src/ops/adaptive.rs
+# check-all sources: app/cam/MainWindowCam.cpp core/model-cam/src/document/cam.rs core/model/src/cam/mod.rs core/cam/src/ops/adaptive.rs
 # check-all sources: tools/ui-scripts/cam-adaptive-ramp.mitcad-ui tools/ui-scripts/cam-adaptive-ramp.json
 # check-all sources: tools/cli/tests/cam_auto_bottom.json
 # Adaptive Clearing's Both Ways and the Ramp section (GitHub

@@ -28,6 +28,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/UserText.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -268,7 +269,7 @@ DrawingPackDialog::DrawingPackDialog(const QString& project, const QVector<Drawi
 
   qInfo().noquote() << QStringLiteral("Export Drawing Pack opened: %1 design(s) in %2, %3 face(s) picked")
                            .arg(designs.size())
-                           .arg(project)
+                           .arg(logname::project(project))
                            .arg(faces.size());
   rename();
   showOutputs();

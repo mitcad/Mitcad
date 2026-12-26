@@ -85,7 +85,9 @@
 #include <QToolTip>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
+#include <QTextCursor>
 #include <QTextDocument>
+#include <QTextEdit>
 #include <QWheelEvent>
 #include <QWidget>
 #include <QWindow>
@@ -988,12 +990,17 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       }
     }
     const QPoint center = widget->rect().center();
-    if (!widget->visibleRegion().contains(center)) {
+    // The child under the pointer gets the wheel, and is what must be in
+    // view: visibleRegion() leaves out what opaque children cover, so a
+    // list's own viewport made the list's centre count as hidden
+    // (mitcad#6793).
+    QWidget* target = widget->childAt(center);
+    if (target == nullptr) target = widget;
+    if (!target->visibleRegion().contains(target->mapFrom(widget, center))) {
       fail(line, QStringLiteral("the center of '%1' is out of view").arg(a.at(0)));
       return;
     }
-    QWidget* target = widget->childAt(center);
-    sendWheelTo(target != nullptr ? target : widget, widget->mapToGlobal(center), notches, Qt::NoModifier);
+    sendWheelTo(target, widget->mapToGlobal(center), notches, Qt::NoModifier);
   } else if (name == QLatin1String("dialog-resize")) {
     double width = 0;
     double height = 0;
@@ -1240,6 +1247,11 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
           } else if (auto* lines = qobject_cast<QPlainTextEdit*>(field)) {
             shown = lines->toPlainText();
             part = lines->textCursor().selectedText();
+            part.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+          } else if (auto* rich = qobject_cast<QTextEdit*>(field)) {
+            // The in-place editor of drafting texts (mitcad#6765).
+            shown = rich->toPlainText();
+            part = rich->textCursor().selectedText();
             part.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
           } else {
             m_waitDetail = QStringLiteral("no single text field %1").arg(widgetName);

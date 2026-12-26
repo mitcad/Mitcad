@@ -207,3 +207,8 @@ mod centerline_tilted_6139_tests;
 // A circle or an arc seen tilted picked and marked on the ellipse the view
 // draws (mitcad#6148).
 mod tilted_circle_pick_6148_tests;
+// A Circle or an Arc drawn in a view dimensioned: its diameter or radius,
+// its center and tangent points, following the model (mitcad#6705).
+mod circle_dimension_6705_tests;
+// Hole callouts on shaft grooves (mitcad#6397).
+mod shaft_groove_callout_tests;

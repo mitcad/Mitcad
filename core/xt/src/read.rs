@@ -18,6 +18,11 @@
 //! one short `r` (the value plus one) when the value is below 32767, else
 //! as `-(value % 32767 + 1)` and `value / 32767`.
 //!
+//! The text form has the same fields but for one: without an embedded
+//! schema (version 13 and before) it gives no user field size, the nodes
+//! follow the schema's name and the size is the one the block of
+//! `**`-lines gives (mitcad#6693).
+//!
 //! The reader checks every length against the bytes that are left, so a
 //! damaged file gives an error, never a large allocation or a hang.
 
@@ -339,10 +344,10 @@ impl XtFile {
     /// before the data).
     pub fn read(data: &[u8]) -> Result<XtFile, XtError> {
         let _p = crate::profile::scope("parse");
-        let data = after_header_block(data)?;
+        let (block, data) = header_block_and_data(data)?;
         if data.first() == Some(&b'T') {
             let mut input = Text::new(data);
-            let header = input.header()?;
+            let header = input.header(block)?;
             input.file(header)
         } else {
             let mut input = Binary { data, at: 0 };
@@ -360,19 +365,19 @@ pub fn header(data: &[u8]) -> Result<Header, XtError> {
 
 /// The header of an XT file of either form ([`XtFile::read`]) alone.
 pub fn file_header(data: &[u8]) -> Result<Header, XtError> {
-    let data = after_header_block(data)?;
+    let (block, data) = header_block_and_data(data)?;
     if data.first() == Some(&b'T') {
-        Text::new(data).header()
+        Text::new(data).header(block)
     } else {
         header(data)
     }
 }
 
-/// The data after a file's header block (the lines from `**` to the one
-/// of `**END_OF_HEADER`), the data itself when it has none.
-fn after_header_block(data: &[u8]) -> Result<&[u8], XtError> {
+/// A file's header block (the lines from `**` to the one of
+/// `**END_OF_HEADER`; empty when it has none) and the data after it.
+fn header_block_and_data(data: &[u8]) -> Result<(&[u8], &[u8]), XtError> {
     if !data.starts_with(b"**") {
-        return Ok(data);
+        return Ok((&data[..0], data));
     }
     const END: &[u8] = b"**END_OF_HEADER";
     let at = data
@@ -387,7 +392,22 @@ fn after_header_block(data: &[u8]) -> Result<&[u8], XtError> {
     while let [b'\r' | b'\n', more @ ..] = rest {
         rest = more;
     }
-    Ok(rest)
+    Ok((&data[..at], rest))
+}
+
+/// The user field size a file's header block gives: the `USFLD_SIZE=` of
+/// its `**PART2;`, 0 when it has none (mitcad#6693).
+fn block_user_field_size(block: &[u8]) -> Result<u32, XtError> {
+    let block = latin1(block);
+    let part = block.split_once("**PART2;").map_or("", |(_, rest)| rest);
+    let part = part.split_once("**PART3;").map_or(part, |(part, _)| part);
+    part.split(';')
+        .find_map(|field| field.trim().strip_prefix("USFLD_SIZE="))
+        .map_or(Ok(0), |size| {
+            size.trim()
+                .parse::<u32>()
+                .map_err(|_| XtError::Invalid("a user field size that does not read".into()))
+        })
 }
 
 /// The base schema a schema's name gives against (13006 in
@@ -435,6 +455,64 @@ pub fn transmit_kind(data: &[u8]) -> Option<TransmitKind> {
     }
     let n = usize::from(u16::from_be_bytes([*data.get(4)?, *data.get(5)?]));
     Some(kind_of(&latin1(data.get(6..6 + n)?)))
+}
+
+/// The node types a deltas transmit begins with (mitcad#6766): the
+/// partition and its marks.
+const PARTITION: i16 = 3;
+const PMARK: i16 = 4;
+
+/// Reads the start of a node of `node_type` (in an embedded schema its
+/// type is the base's: both types are in every transmit seen).
+fn begins(input: &mut Binary<'_>, node_type: i16, embedded: bool) -> Result<(), XtError> {
+    if input.i16()? == node_type && (!embedded || input.u8()? == 0xff) {
+        Ok(())
+    } else {
+        Err(XtError::Invalid(
+            "the changes do not begin with their marks".into(),
+        ))
+    }
+}
+
+/// Whether the changes of a deltas transmit all lead back from its
+/// partition (mitcad#6766): the partition stored beside it is then the
+/// model's last state, and the changes only what Undo goes back through.
+/// False when changes were made after the stored partition.
+///
+/// The transmit begins with the partition and its current mark; the mark
+/// says which way its own change leads (`delta_is_forward`) and which
+/// marks follow it. Reads that start only; the header block of a file
+/// (`**`) may come before it.
+pub fn deltas_lead_back(data: &[u8]) -> Result<bool, XtError> {
+    let (_block, data) = header_block_and_data(data)?;
+    let mut input = Binary { data, at: 0 };
+    let header = input.header()?;
+    if header.kind != TransmitKind::Deltas {
+        return Err(XtError::Invalid("not the changes of a partition".into()));
+    }
+    let embedded = header.base_schema.is_some();
+    begins(&mut input, PARTITION, embedded)?;
+    let _partition = input.ptr()?;
+    let current = input.ptr()?;
+    let _highest_id = input.i32()?;
+    if current == 0 {
+        // No mark: no change was kept.
+        return Ok(true);
+    }
+    begins(&mut input, PMARK, embedded)?;
+    if input.ptr()? != current {
+        return Err(XtError::Invalid(
+            "the changes do not begin with the current mark".into(),
+        ));
+    }
+    let _preceding = input.ptr()?;
+    let following = input.ptr()?;
+    // The mark's siblings, its three counts and its change's key.
+    let _next_sibling = input.ptr()?;
+    let _previous_sibling = input.ptr()?;
+    input.take(4 * 4)?;
+    let forward = input.u8()? != 0;
+    Ok(following == 0 && !forward)
 }
 
 /// The kind of a transmit from its modeller's text.
@@ -1000,7 +1078,8 @@ impl Text {
         Ok(s)
     }
 
-    fn header(&mut self) -> Result<Header, XtError> {
+    /// The header; `block` is the file's header block (empty without one).
+    fn header(&mut self, block: &[u8]) -> Result<Header, XtError> {
         if self.next_char().ok() != Some(b'T') {
             return Err(XtError::NotNeutralBinary("no XT header".into()));
         }
@@ -1009,12 +1088,16 @@ impl Text {
         let n = self.count()?;
         let schema = self.string(n)?;
         let base_schema = base_schema_of(&schema);
-        if base_schema.is_some() {
+        let user_field_size = if base_schema.is_some() {
             // The number of node types: not needed to read the nodes.
             self.integer()?;
-        }
-        let user_field_size = u32::try_from(self.integer()?)
-            .map_err(|_| XtError::Invalid("a negative user field size".into()))?;
+            u32::try_from(self.integer()?)
+                .map_err(|_| XtError::Invalid("a negative user field size".into()))?
+        } else {
+            // Without an embedded schema the text form gives no size here
+            // (neutral binary does): the first node follows (mitcad#6693).
+            block_user_field_size(block)?
+        };
         Ok(header_of(
             Form::Text,
             modeller,

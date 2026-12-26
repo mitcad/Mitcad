@@ -42,3 +42,6 @@ mod explicit_scope_cache_4588_tests;
 // Body edges as the profile of Extrude and Revolve, solid from closed
 // planar loops, surface otherwise (mitcad#5020).
 mod profile_edges_5020_tests;
+// Symmetric extrusions up to an object, of the same component or another
+// (mitcad#6958).
+mod symmetric_to_object_6958_tests;

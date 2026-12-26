@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# The default material for new designs (mitcad#6570), run by
+# tools/ui-new-design-material-test.sh. My library has Shop PLA (orange) and
+# Shop PETG; New replaces the untouched untitled design.
+#   1. Preferences › Design: Default material shows Steel; Shop PLA chosen,
+#      OK: saved, and the untitled design starts again with it.
+#   2. New Design has it, not modified and without an undo step.
+#   3. The Materials manager: Shop PETG's context menu has Use for New
+#      Designs; then the button of Shop PLA, with "Used for new designs" in
+#      its place after it.
+#   4. Preferences shows the manager's choice; Restore Defaults › Current
+#      Group (Design) returns Steel; Shop PLA chosen again.
+#   5. A new body is made of it and shows its orange, and the Material tool's
+#      Default names it.
+expect-ever 'View area'
+wait-idle
+# The test's start is over: it takes the keyboard no more.
+expect-file '${MITCAD_TEST_WORK}/new-design-material.started' 60
+
+# 1. The preference.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences: default material lists [0-9]+ materials, Steel chosen$' 30
+expect-widget-property newDesignMaterial visible true
+expect-widget-property newDesignMaterial currentText Steel
+expect-widget-property newDesignMaterial currentIndex 0
+focus-widget newDesignMaterial
+key space
+wait-log '^Default Material picker opened: [0-9]+ entries, current Steel$'
+focus-dialog '^Default Material Picker$'
+type 'Shop PLA'
+wait-log '^Default Material picker search: Shop PLA, first Shop PLA$'
+key Return
+wait-log '^Default Material picker chose: Shop PLA$'
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property newDesignMaterial currentText 'Shop PLA'
+key Return
+wait-log '^Preferences: default material user/shop-pla$'
+wait-log '^New design with the default material user/shop-pla$' 30
+focus-main
+wait-idle
+expect-setting documents/newDesignMaterial user/shop-pla
+
+# 2. New Design.
+mark
+command file.new_design
+wait-log '^New design with the default material user/shop-pla$' 30
+wait-idle
+expect-undo-depth 0 0
+expect-model-text '{"query":"document"}' 'modified' '^false$'
+expect-model-text '{"query":"materials"}' 'name=Shop PLA.components.0' '^C0$'
+
+# 3. The Materials manager.
+mark
+command solid.materials
+focus-dialog '^Materials$'
+wait-log '^Materials row: [a-z_]+/shop-pla Shop PLA \(user\), used for new designs$' 60
+wait-log '^Materials user item Shop PETG at ' 30
+wait-idle
+mark
+dialog-context-menu-logged '^Materials user item Shop PETG at ' 'Use for New Designs'
+wait-log '^Context menu: Duplicate \| Use for New Designs \| Delete$'
+wait-log '^Material used for new designs: Shop PETG \(user\)$'
+wait-log '^New design with the default material user/shop-petg$' 30
+wait-idle
+focus-dialog '^Materials$'
+expect-setting documents/newDesignMaterial user/shop-petg
+expect-widget-property materialUsedForNewDesigns visible true
+expect-widget-property materialUseForNewDesigns visible false
+mark
+dialog-click-logged '^Materials user item Shop PLA at '
+wait-log '^Material selected: Shop PLA \(user\)$'
+expect-widget-property materialUsedForNewDesigns visible false
+button '^Use for New Designs$' materialUseForNewDesigns
+wait-log '^Material used for new designs: Shop PLA \(user\)$'
+wait-log '^New design with the default material user/shop-pla$' 30
+wait-idle
+focus-dialog '^Materials$'
+expect-setting documents/newDesignMaterial user/shop-pla
+expect-widget-property materialUsedForNewDesigns visible true
+button '^Close$' printManagerClose
+focus-main
+wait-idle
+
+# 4. Preferences shows it; Restore Defaults.
+mark
+command tools.preferences.design
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences: default material lists [0-9]+ materials, Shop PLA chosen$' 30
+expect-widget-property newDesignMaterial currentText 'Shop PLA'
+mark
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Design)'
+focus-dialog '^(Restore Defaults|Restore the defaults of the Design settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: design$'
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences: default material lists [0-9]+ materials, Steel chosen$' 30
+expect-widget-property newDesignMaterial currentText Steel
+expect-setting documents/newDesignMaterial mitcad/steel
+mark
+focus-widget newDesignMaterial
+key space
+wait-log '^Default Material picker opened: [0-9]+ entries, current Steel$'
+focus-dialog '^Default Material Picker$'
+type 'Shop PLA'
+wait-log '^Default Material picker search: Shop PLA, first Shop PLA$'
+key Return
+wait-log '^Default Material picker chose: Shop PLA$'
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property newDesignMaterial currentText 'Shop PLA'
+key Return
+wait-log '^New design with the default material user/shop-pla$' 30
+focus-main
+wait-idle
+
+# 5. A body made of it, in its orange; the Material tool's Default.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+capture-model-text body '{"query":"bodies"}' '0.uid'
+expect-model-text '{"query":"body_material","body":"${body}"}' 'name' '^Shop PLA$'
+expect-model-text '{"query":"body_material","body":"${body}"}' 'source' '^component$'
+key F6
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff6600' Body
+mark
+click-logged '^Body ${body:re}( in [^ ]+)? at '
+wait-log '^Selected: 1 '
+command solid.material
+wait-log '^Panel Material tile material: Default \(Shop PLA\)' 30
+key Escape
+wait-idle
+expect-never 'Preferences row not placed'
+expect-never 'TestDriver: FAIL'

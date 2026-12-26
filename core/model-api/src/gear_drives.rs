@@ -1209,7 +1209,7 @@ fn gear_frame<K: Kernel>(doc: &Document<K>, uid: FeatureUid) -> Result<Frame, Ap
         .result(uid)
         .filter(|r| r.status.is_ok())
         .and_then(|r| r.output.as_ref())
-        .and_then(|o| o.mounts.as_ref())
+        .and_then(|o| o.extras.mounts.as_ref())
         .and_then(|m| m.get(gear::MOUNT).copied())
         .ok_or_else(|| ApiError("a gear of the drive was not made".to_owned()))?;
     let column = |c: usize| -> [f64; 3] { std::array::from_fn(|r| t.linear[r][c]) };

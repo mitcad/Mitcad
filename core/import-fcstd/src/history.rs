@@ -598,6 +598,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
     pub(super) fn import_history(&mut self) {
         let order = self.timeline();
         for name in order {
+            // (Stopped by the memory guard: the import is taken back.)
+            if mitcad_import_base::whole_import::stopped() {
+                return;
+            }
             let Some(o) = self.sources[0].object(&name).cloned() else {
                 continue;
             };

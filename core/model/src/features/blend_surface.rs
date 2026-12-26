@@ -15,8 +15,8 @@ use super::face_refs::kernel_error;
 use super::mapping::map_params;
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -129,6 +129,19 @@ impl FeatureInfo for BlendSurfaceDef {
 
     fn creates_bodies(&self) -> bool {
         !self.stitch
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        let sides = [self.from.body, self.to.body];
+        if self.stitch {
+            ChangedBodies::these(sides)
+        } else {
+            ChangedBodies::uses(sides)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

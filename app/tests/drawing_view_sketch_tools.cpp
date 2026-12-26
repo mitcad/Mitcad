@@ -220,7 +220,7 @@ int drawingViewSketchToolsTests() {
                         {SnappedPoint{2, QPointF(150, 150), center}});
   CHECK(drawn.value(QStringLiteral("refs")).toArray().size() == 3);
   CHECK(drawn.value(QStringLiteral("refs")).toArray().at(0).toObject() == center);
-  // Hatch: in the Geometry group after Arc, a click in a view at section
+  // Hatch: in the Geometry group, a click in a view at section
   // hatching's 45 degrees and 2.5 mm; 135 degrees chosen.
   CHECK(hatch->pick == SheetPick::Point && toolGroup(*hatch) == 1);
   CHECK(annotationName(QStringLiteral("hatch")) == QStringLiteral("Hatch"));
@@ -242,8 +242,9 @@ int drawingViewSketchToolsTests() {
   CHECK(hatch->command(QStringLiteral("D1"), 0, pickedOn(2, {QPointF(140, 140)}),
                        {{QStringLiteral("spacing"), QStringLiteral("wide")}})
             .isEmpty());
-  // Its references and angle are a Line's and a Hatch's only.
-  CHECK(!withPointRefs(drawn, pickedOn(2, {QPointF(140, 140)}), snapped).contains(QStringLiteral("refs")));
+  // A hatch's click keeps no reference, also where it snapped.
+  CHECK(!withPointRefs(drawn, pickedOn(2, {QPointF(140, 140)}), {SnappedPoint{2, QPointF(140, 140), cornerPick()}})
+             .contains(QStringLiteral("refs")));
   // A selected hatch's angle and spacing.
   QJsonObject edit = annotationEdit(QStringLiteral("D1"), 4, QStringLiteral("angle"), QStringLiteral("135"));
   CHECK(edit.value(QStringLiteral("angle")).toDouble() == 135.0);

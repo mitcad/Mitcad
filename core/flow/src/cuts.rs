@@ -26,10 +26,27 @@ const ON: f32 = 1e-6;
 
 /// The bodies' cells and cut links in a grid.
 pub fn cuts(grid: &VoxelGrid, bodies: &[Vec<[Vec3; 3]>]) -> Cuts {
-    let mut solid = vec![false; grid.cell_count()];
-    let mut links: HashMap<usize, [f32; Q]> = HashMap::new();
+    let (owners, mut links) = cells_of(grid, bodies);
+    let mut solid: Vec<bool> = owners.into_iter().map(|owner| owner > 0).collect();
+    for cell in shut_in(&links) {
+        solid[cell] = true;
+    }
+    enclose(grid, &mut solid, &links);
+    mend(grid, &solid, &mut links);
+    links.retain(|cell, _| !solid[*cell]);
+    Cuts { solid, links }
+}
+
+/// The links bodies cut, by cell ([`Cuts::links`]), of the cells inside them too.
+pub(crate) type Links = HashMap<usize, [f32; Q]>;
+
+/// Which body each cell's middle lies in, counted from 1 (0: none; the first
+/// of several), and the links their surfaces cut.
+pub(crate) fn cells_of(grid: &VoxelGrid, bodies: &[Vec<[Vec3; 3]>]) -> (Vec<u32>, Links) {
+    let mut owners = vec![0u32; grid.cell_count()];
+    let mut links = Links::new();
     let high = [0, 1, 2].map(|d| grid.origin[d] + grid.cells[d] as f64 * grid.size);
-    for body in bodies {
+    for (index, body) in bodies.iter().enumerate() {
         let near = body.iter().any(|t| {
             t.iter()
                 .any(|p| (0..3).all(|d| p[d] >= grid.origin[d] && p[d] <= high[d]))
@@ -41,22 +58,34 @@ pub fn cuts(grid: &VoxelGrid, bodies: &[Vec<[Vec3; 3]>]) -> Cuts {
         if !near && !around {
             continue;
         }
-        for (cell, within) in solid.iter_mut().zip(inside(grid, body)) {
-            *cell |= within;
+        for (owner, within) in owners.iter_mut().zip(inside(grid, body)) {
+            if within && *owner == 0 {
+                *owner = index as u32 + 1;
+            }
         }
         for triangle in body {
             cross(grid, triangle, &mut links);
         }
     }
-    // A cell on a face counts as body. As air it would be shut in between two
-    // walls at no distance: it keeps its first speed for ever, turned round each
-    // step, and gives the face a force that is not there.
-    for (cell, q) in &links {
-        let on = |i: usize| (0.0..ON).contains(&q[i]);
-        solid[*cell] |= (0..Q / 2).any(|i| on(i) && on(opposite(i)));
-    }
-    enclose(grid, &mut solid, &links);
-    // A link into a body whose crossing was missed by rounding.
+    (owners, links)
+}
+
+/// The cells on a face, which count as body. As air such a cell would be shut
+/// in between two walls at no distance: it keeps its first speed for ever,
+/// turned round each step, and gives the face a force that is not there.
+pub(crate) fn shut_in(links: &Links) -> Vec<usize> {
+    links
+        .iter()
+        .filter(|(_, q)| {
+            let on = |i: usize| (0.0..ON).contains(&q[i]);
+            (0..Q / 2).any(|i| on(i) && on(opposite(i)))
+        })
+        .map(|(cell, _)| *cell)
+        .collect()
+}
+
+/// Cuts the links into a body whose crossing was missed by rounding.
+pub(crate) fn mend(grid: &VoxelGrid, solid: &[bool], links: &mut Links) {
     let [nx, ny, nz] = grid.cells;
     for (cell, _) in solid.iter().enumerate().filter(|(_, s)| **s) {
         let here = grid.cell_coords(cell);
@@ -76,8 +105,6 @@ pub fn cuts(grid: &VoxelGrid, bodies: &[Vec<[Vec3; 3]>]) -> Cuts {
             }
         }
     }
-    links.retain(|cell, _| !solid[*cell]);
-    Cuts { solid, links }
 }
 
 /// The box around points.

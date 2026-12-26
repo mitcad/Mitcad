@@ -116,7 +116,7 @@ ui_step "Update (Alt+U)"                   ui_key alt+u
 ui_expect_new "Library fetched: library Test blocks (test-blocks) from $BLOCKS" "the block's library fetched" 30
 ui_expect_new "Library fetched: library Test plates (test-plates) from $PLATES" "the plate's library fetched" 30
 ui_expect_new "Library fetch of 2 source(s): 0 failed" "no failures" 30
-ui_library_fetched '^Insert from Library$'
+ui_library_updated "report: Updated: Test blocks "
 
 echo "--- 3. One view: both components, Insert"
 ui_expect_new "Library search '': 2 components, 0 hidden by the licence" "both libraries' components in one view"
@@ -129,6 +129,8 @@ ui_mark
 ui_step "Insert (Alt+I)"                   ui_key alt+i
 ui_focus_main
 ui_expect_new "Part picker chose test-plates/boss-plate" "chosen in the window"
+ui_expect_new "Command Place Component started" "Place Component opens (mitcad#6923)"
+ui_step "place it at the origin (Enter)"   ui_key Return
 ui_expect_new "Inserted component Boss plate (linked) from test-plates " "Boss plate inserted"
 
 echo "--- 4. Favorites in the group tree, and the other commands"

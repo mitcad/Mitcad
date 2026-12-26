@@ -693,6 +693,7 @@ pub fn contour_with_part(
             .map(|((c, entry), places)| (c, entry, places))
             .collect();
         while !remaining.is_empty() {
+            crate::stop::check()?;
             // The nearest outline next, started where it is nearest (or at
             // its entry position).
             let (i, _) = remaining

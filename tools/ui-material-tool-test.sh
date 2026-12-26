@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/MaterialCommands.cpp app/commands/MaterialBinding.cpp app/browser/LibraryPicker.cpp app/browser/BrowserController.cpp app/browser/BrowserMaterialMenu.cpp app/framework/CommandPanel.cpp app/framework/CommandSession.cpp app/files/MainWindowPrint.cpp app/print core/model tools/cli
+# check-all sources: app/commands/MaterialCommands.cpp app/commands/MaterialBinding.cpp app/browser/LibraryPicker.cpp app/browser/BrowserController.cpp app/browser/BrowserMaterialMenu.cpp app/framework/CommandPanel.cpp app/framework/CommandSession.cpp app/files/MainWindowPrint.cpp app/print core/model core/model-commands core/model-leaves core/model-cam tools/cli
 # The Material and Appearance tools (mitcad#1059) through the real UI, on
 # three boxes of the default material (Steel), a material of the design's
 # own (Acme PETG), a user library with Shop PETG, the text parameter Color

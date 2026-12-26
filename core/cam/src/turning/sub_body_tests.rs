@@ -287,91 +287,19 @@ fn turned_program() -> TurningProgram {
 fn a_z_only_control_gets_y_and_c_turned_round() {
     let program = turned_program();
     let turned = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    assert!(turned.contains("\nG0 X12. C90.\n"), "{turned}");
-    assert!(turned.contains("\nG0 C30.\n"), "{turned}");
-    assert!(turned.contains("\nY5. F400.\n"), "{turned}");
+    let mut expected = turned;
+    for (line, mirrored) in [
+        ("\nG0 X12. C90.\n", "\nG0 X12. C-90.\n"),
+        ("\nG0 C30.\n", "\nG0 C-30.\n"),
+        ("\nY5. F400.\n", "\nY-5. F400.\n"),
+    ] {
+        assert_eq!(expected.matches(line).count(), 1, "{line} in {expected}");
+        expected = expected.replace(line, mirrored);
+    }
     let mut program = turned_program();
     program.mill_turn.sub_mirror_z_only = true;
     let text = turning_post(&program, &FanucTurning, &PostSettings::default()).unwrap();
-    let (_, body) = text.split_once("G54\n").expect("the header's work offset");
-    let expected = "\
-(HAND-OVER TO THE SUB-SPINDLE)
-G0 X100. Z50.
-G97 S500 M3
-M213
-M79
-G0 A25.
-G98
-G1 A-5. F1000.
-G99
-M78
-(PART OFF)
-G0 X100. Z50.
-T0202
-G97 S800 M3
-M8
-G0 X24. Z-23.
-G1 X0. F0.05
-G0 X24.
-M9
-G0 A25.
-M212
-M5
-M205
-G55
-(BACK FACE)
-G0 X100. Z50.
-T0101
-G50 S3000
-G96 S200 M203
-M8
-G0 X24. Z0.
-G1 X0. F0.1
-G0 X4. Z2.
-(BACK HOLE)
-M9
-G0 X100. Z50.
-T0505
-M205
-M254
-G28 H0.
-G98
-M133 P2000
-M8
-G0 X12. C-90.
-Z5.
-Z1.
-M114
-G1 Z-4. F100.
-G0 Z5.
-(BACK FLAT)
-M9
-M135
-G0 X100. Z50.
-T0606
-M133 P2500
-M8
-M115
-G0 C-30.
-M114
-G19
-G0 Y0. Z0.
-X32.
-X24.
-G1 X18. F200.
-Y-5. F400.
-G0 X32.
-G18
-M9
-M135
-M115
-M255
-G99
-G0 X100. Z50.
-M30
-%
-";
-    assert_eq!(body, expected);
+    assert_eq!(text, expected);
     // Read back with the lathe's codes: the flat's cut along Y the other
     // way.
     let read = check_program_with(&text, &program.mill_turn).unwrap();

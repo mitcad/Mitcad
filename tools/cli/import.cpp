@@ -619,7 +619,7 @@ int import_ipt(const std::vector<std::string>& args) {
   std::string problem;
   if (!parse_arguments(args,
                        {"--save", "--report", "--reference", "--max-relative", "--dump", "--design", "--time-limit",
-                        "--hang-limit"},
+                        "--hang-limit", "--last-item"},
                        {"--deviation", "--json", "--bodies-only", "--no-verify", "--no-fallback", "--no-compare"}, a,
                        problem)) {
     return usage(problem);
@@ -654,6 +654,17 @@ int import_ipt(const std::vector<std::string>& args) {
       return usage("--hang-limit needs a number");
     }
     options += R"(, "hang_limit": )" + *limit;
+  }
+  // The last timeline item replayed, as import-f3d's (mitcad#6216).
+  if (const std::string* index = a.option("--last-item")) {
+    bool valid = !index->empty() && index->size() <= 9;
+    for (const char c : *index) {
+      valid = valid && c >= '0' && c <= '9';
+    }
+    if (!valid) {
+      return usage("--last-item needs a timeline index (0 or more)");
+    }
+    options += R"(, "last_item": )" + std::to_string(std::stol(*index));
   }
   if (const std::string* path = a.option("--report")) {
     options += R"(, "report_path": )" + json_string(*path);
@@ -1179,6 +1190,57 @@ int import_xt(const std::vector<std::string>& args) {
   const bool pass = mitcad::xt_report_passes(json_report);
   // The text form of the same report, without importing again.
   const std::string report = json ? json_report : std::string(mitcad::xt_report_text(json_report));
+  if (const std::string* save = a.option("--save")) {
+    save_document(*document, *save);
+  }
+  if (json) {
+    std::cout << R"({"import": )" << report << R"(, "document": )"
+              << std::string(document->query(R"({"query": "report"})")) << "}\n";
+  } else {
+    std::cout << report << std::string(document->report(false));
+  }
+  // --check: the exit status says whether the report's checks pass.
+  return a.flag("--check") && !pass ? 1 : 0;
+}
+
+// A .par or .psm component's bodies or an .asm assembly's components
+// (mitcad#6766).
+int import_par(const std::vector<std::string>& args) {
+  Arguments a;
+  std::string problem;
+  if (!parse_arguments(args, {"--save", "--report", "--search", "--write-test"},
+                       {"--json", "--check", "--list-files"}, a, problem)) {
+    return usage(problem);
+  }
+  // The import's test files, for the tests.
+  if (const std::string* dir = a.option("--write-test")) {
+    mitcad::par_write_test_files(*dir);
+    return 0;
+  }
+  if (a.positional.size() != 1) {
+    return usage(a.positional.empty() ? "no .par, .psm or .asm file" : "more than one file");
+  }
+  const bool json = a.flag("--json");
+  std::string options = R"({"text": false)";
+  if (const std::string* path = a.option("--report")) {
+    options += R"(, "report_path": )" + json_string(*path);
+  }
+  if (const std::string* folder = a.option("--search")) {
+    options += R"(, "search_paths": [)" + json_string(*folder) + "]";
+  }
+  if (a.flag("--list-files")) {
+    options += R"(, "list_files": true)";
+  }
+  options += "}";
+  rust::Box<mitcad::Document> document = mitcad::new_document();
+  const std::string json_report(document->import_par(a.positional[0], options));
+  if (a.flag("--list-files")) {
+    std::cout << json_report << "\n";
+    return 0;
+  }
+  const bool pass = mitcad::par_report_passes(json_report);
+  // The text form of the same report, without importing again.
+  const std::string report = json ? json_report : std::string(mitcad::par_report_text(json_report));
   if (const std::string* save = a.option("--save")) {
     save_document(*document, *save);
   }

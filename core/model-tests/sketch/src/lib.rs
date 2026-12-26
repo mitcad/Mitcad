@@ -50,3 +50,6 @@ mod sketch_brief_definition_5495_tests;
 // Horizontal and vertical distances with a stored direction, never refused
 // for their sign; angles modulo a whole turn (mitcad#5804).
 mod sketch_directions_5804_tests;
+// Convert to 3D Sketch keeps the sketch's origin and its texts' formulas,
+// and tells what it does not keep (mitcad#6467).
+mod sketch_convert_keeps_6467_tests;

@@ -126,7 +126,7 @@ void latheTests() {
     high = std::max(high, static_cast<double>(solid.parts[0].points[static_cast<std::size_t>(v) * 3 + 1]));
   }
   CHECK(near(high - low, 4.76));
-  // The holder hidden: the insert alone (as ECAM can show it).
+  // The holder hidden: the insert alone.
   const ToolSolid insert = mitcad::cam::toolSolid(body, false);
   CHECK(insert.parts.size() == 1 && insert.parts[0].kind == SolidPart::Kind::Insert);
 }

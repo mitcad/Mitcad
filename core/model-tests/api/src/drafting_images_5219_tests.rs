@@ -6,8 +6,9 @@
 //! `drafting_image_settings` change it, `drafting_detach_image` takes it
 //! out (undone as one step); `drafting_attach_pdf` attaches a PDF page,
 //! `drafting_underlay_layer` turns a layer of it off; what is out of range
-//! or not there is refused in words; attaching reads a file and MCP may
-//! not run it, while clip and adjust are its own. A drawing with both is
+//! or not there is refused in words. (Attaching reads a file and MCP may
+//! not run it, while clip and adjust are its own: the tests of
+//! `core/model-api/src/classes.rs`.) A drawing with both is
 //! exported as DXF in every version and imported again: the image and its
 //! clip and adjustments come back in each, the underlay from R2010 on, and
 //! the import counts an image whose file is not there. With
@@ -23,7 +24,6 @@ use mitcad_model::Document;
 use mitcad_model::drafting::underlay::samples;
 use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model_api::DocumentApi;
-use mitcad_model_api::classes::{self, ApiClass};
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -242,32 +242,6 @@ fn a_pdf_page_is_attached_its_layer_turned_off_and_clipped() {
                "layer": "Roof", "on": false}),
     );
     assert!(e.contains("no layer"), "{e}");
-}
-
-#[test]
-fn attaching_reads_a_file_while_clip_and_adjust_are_the_model_s_own() {
-    for name in ["drafting_attach_image", "drafting_attach_pdf"] {
-        assert_eq!(
-            classes::command_class(name),
-            Some(ApiClass::FileIo),
-            "{name}"
-        );
-        assert!(!classes::external_commands().contains(&name), "{name}");
-    }
-    for name in [
-        "drafting_clip_image",
-        "drafting_adjust_image",
-        "drafting_underlay_layer",
-        "drafting_detach_image",
-        "drafting_image_settings",
-    ] {
-        assert_eq!(
-            classes::command_class(name),
-            Some(ApiClass::Model),
-            "{name}"
-        );
-        assert!(classes::external_commands().contains(&name), "{name}");
-    }
 }
 
 /// The DXF versions exported: the export's name and whether it has PDF

@@ -318,7 +318,9 @@ file, and every program starts with the same notice as comments.
    selected, **Add Tool…** and **Edit Tool…** set a tool's number, name, shape (flat, ball or bull
    nose end mill, drill, chamfer mill, engraving cutter, router bit), diameter, shank
    diameter, flute length, stick-out, holder and the speeds and feeds the
-   operations use unless they set their own. **Save to Library** writes
+   operations use unless they set their own. Sizes and feeds are shown
+   and typed in the design's length unit: in a design in inches **Feed
+   (in/min)** takes 30 as 30 inches per minute. **Save to Library** writes
    the machine with its tools and zones to your library or the project's,
    so other designs can import it. The design keeps its own copy.
    **Default for new setups** saves the selected machine to your library
@@ -420,8 +422,9 @@ file, and every program starts with the same notice as comments.
    chosen still comes first. The default machine for new setups is set in
    **Machines and Tools…**. For a mill, turn on
    **Set the Work Zero's Machine Position** to enter **Machine X**,
-   **Machine Y** and **Machine Z**. To clear the machine position, use the
-   setup's **Edit** action in the Browser and turn the option off.
+   **Machine Y** and **Machine Z**, in the design's length unit. To clear the
+   machine position, use the setup's **Edit** action in the Browser and turn
+   the option off.
    **Work Zero** sets the origin in the design. With MillenniumOS,
    **Probe the Work Zero First** starts the program by probing it.
    **Notes** (folded while empty) holds your words for the operator:
@@ -945,10 +948,12 @@ again successfully, and the status line says how many failed. A setup
 that cannot be computed at all is shown in red too, its tooltip says
 why: its work zero or stock cannot be found, or it has no machine to
 take its tools from (choose one in its panel).
-Double-click a setup or an operation to edit it in its panel. The
-right-click menu has **Edit**, **Generate**, **Suppress**, **Move Up**,
-**Move Down** and **Delete** (a setup also **Simulate** and **Post
-Process…**); drag an operation onto another to put it there, or onto a
+Double-click a setup or an operation to edit it in its panel. Choose
+another **Setup** in an operation's panel and it goes there, last, with
+your other changes, in one undo step; **Tool** then lists the tools of
+that setup's machine. The right-click menu has **Edit**, **Generate**,
+**Suppress**, **Move Up**, **Move Down** and **Delete** (a setup also
+**Simulate** and **Post Process…**); drag an operation onto another to put it there, or onto a
 setup to move it to the end of that setup. An operation's menu also has
 **Duplicate**: a copy with the same tool, inputs and values comes right
 below it, named with " (2)" (" (3)" when that name is taken), ready to
@@ -1055,7 +1060,8 @@ one, the design's Z through the middle of the bodies).
    with the lathe's tool its kind and **Side** need. **Generate**,
    **Simulate** and **Post Process…** work as for milling; the toolpaths
    are drawn in the plane through the spindle axis, and Simulate shows
-   the turned stock.
+   the turned stock. **Surface Speed** is in meters per minute, and in a
+   design in inches in feet per minute.
    **Turn Drill** drills a hole on center with the drill standing still
    and the part turning; the drill must be set so that X0 is on center.
    Its **Depth** is the full diameter's, the point goes deeper, unless
@@ -1220,7 +1226,11 @@ one, the design's Z through the middle of the bodies).
    that is nearer the chuck), and the tool comes in there as at any
    limit. A finish counts only the roughings that follow the same
    geometry. Changing a profile puts the operations that follow it out
-   of date.
+   of date. The profiles are each setup's own: choose another **Setup** in
+   the panel and **Geometry** goes back to **From model**, to pick one of
+   that setup's profiles. **OK** on an operation you edit moves it into the
+   **Setup** chosen, last there, with your other changes; one **Undo**
+   brings it back.
 
    **Without a model**: in a design with no bodies, the setup turns the
    bar alone. Give the bar's **Bar Diameter** and **Bar Length** (its
@@ -1371,8 +1381,8 @@ Component**, **Choose Linked Parts…**).
    keeps a BUILD panel's grain (its own, else along its longer side) and
    leaves other bodies free to turn; **Along its length** or **Along its
    width** fixes it; **None: free to turn** frees a panel.
-2. Give the stock sheets: a row per size with its width, its height, how
-   many there are (**As needed** or a count) and which way its grain
+2. Give the stock sheets, in the design's length unit: a row per size
+   with its width, its height, how many there are (**As needed** or a count) and which way its grain
    runs. **Offcut** takes a closed sketch profile drawn round an offcut:
    it is filled before new sheets. Set the **Spacing** (at least the
    cutter's diameter) and the **Edge clearance**; **Thickness** is the

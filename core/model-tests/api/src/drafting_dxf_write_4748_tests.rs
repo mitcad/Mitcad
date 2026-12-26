@@ -151,6 +151,83 @@ fn a_layout_becomes_a_sheet_with_its_viewports_and_is_written_back() {
     assert!(error.contains("no block"), "{error}");
 }
 
+/// The window of the first sheet's only model space viewport.
+fn window_of(doc: &Document<MockKernel>) -> [[f64; 2]; 2] {
+    let sheet = &doc.find_drawing("D1").unwrap().sheets[0];
+    assert_eq!(sheet.views.len(), 1);
+    let Some(Subject::ModelSpace { window, .. }) = &sheet.views[0].subject else {
+        panic!("not a model space viewport: {:?}", sheet.views[0].subject);
+    };
+    [window.min, window.max]
+}
+
+/// The view center and target of the first sheet's only model space
+/// viewport's `VIEWPORT`.
+fn center_and_target(doc: &Document<MockKernel>) -> ([f64; 2], [f64; 3]) {
+    doc.find_drawing("D1")
+        .unwrap()
+        .paper(0)
+        .unwrap()
+        .iter()
+        .find_map(|e| match &e.kind {
+            EntityKind::Viewport(v) if v.id != 1 => Some((v.view_center, v.view_target)),
+            _ => None,
+        })
+        .expect("the model space viewport")
+}
+
+/// D1 written to a file and read into a design of its own.
+fn there_and_back(doc: &mut Document<MockKernel>, path: &std::path::Path) -> Document<MockKernel> {
+    let path = path.to_str().unwrap();
+    command(
+        doc,
+        json!({"cmd": "drafting_export_dxf", "drawing": "D1", "path": path}),
+    );
+    let mut again = Document::new(MockKernel::default());
+    command(
+        &mut again,
+        json!({"cmd": "drafting_import_dxf", "path": path}),
+    );
+    again
+}
+
+/// A viewport whose view target is off the origin (mitcad#6841) shows the
+/// model about its view center from that target, 50,25 from 30,-20: read,
+/// written back and read again, as the file has it and panned.
+#[test]
+fn a_viewport_with_a_view_target_keeps_its_window_there_and_back() {
+    let dir = unique_temp_dir("drafting-dxf-6841");
+    let path = dir.join("target.dxf");
+    let origin = "17\n0\n27\n0\n37\n0\n";
+    let file = plan();
+    assert_eq!(file.matches(origin).count(), 1);
+    std::fs::write(&path, file.replace(origin, "17\n30\n27\n-20\n37\n5\n")).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_import_dxf", "path": path.to_str().unwrap()}),
+    );
+    let target = [30.0, -20.0, 5.0];
+    let shown = [[-20.0, -45.0], [180.0, 55.0]];
+    assert_eq!(window_of(&doc), shown);
+    let back = there_and_back(&mut doc, &dir.join("as-read.dxf"));
+    assert_eq!(window_of(&back), shown);
+    assert_eq!(center_and_target(&back), ([50.0, 25.0], target));
+
+    // Panned by 10,5: the sheet's own frame and the file written follow.
+    let view = doc.find_drawing("D1").unwrap().sheets[0].views[0].id;
+    command(
+        &mut doc,
+        json!({"cmd": "drafting_edit_viewport", "drawing": "D1", "view": view, "pan": [10, 5]}),
+    );
+    let panned = [[-10.0, -40.0], [190.0, 60.0]];
+    assert_eq!(window_of(&doc), panned);
+    assert_eq!(center_and_target(&doc), ([60.0, 30.0], target));
+    let back = there_and_back(&mut doc, &dir.join("panned.dxf"));
+    assert_eq!(window_of(&back), panned);
+    assert_eq!(center_and_target(&back), ([60.0, 30.0], target));
+}
+
 #[test]
 fn a_new_drawing_is_written_with_its_sheets_as_layouts() {
     let dir = unique_temp_dir("drafting-dxf-4748-new");

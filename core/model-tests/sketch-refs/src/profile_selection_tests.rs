@@ -2,7 +2,7 @@
 //! Selected profile areas (mitcad#199): the area a list of profile
 //! references selects (`extrude::selected_regions`, what preview and
 //! evaluation extrude) for nested, overlapping, holed and touching shapes,
-//! in any order of clicks and with references listed twice or under a key
+//! in any order and with references listed twice or under a key
 //! that changed with the sketch; the `profile` query; features and
 //! previews of such lists.
 
@@ -71,24 +71,9 @@ fn region_at(doc: &Document<MockKernel>, at: [f64; 2]) -> ProfileRef {
     ProfileRef::new(F1, region.profile.key.clone())
 }
 
-/// A click on a region as the application's selection inputs take it
-/// (`toggleEntry`): a selected region goes out, another one comes in.
-fn toggle(selection: &mut Vec<ProfileRef>, profile: &ProfileRef) {
-    match selection.iter().position(|p| p == profile) {
-        Some(i) => {
-            selection.remove(i);
-        }
-        None => selection.push(profile.clone()),
-    }
-}
-
-/// The selection after clicks on `clicks`, from nothing.
-fn clicked(clicks: &[&ProfileRef]) -> Vec<ProfileRef> {
-    let mut selection = Vec::new();
-    for profile in clicks {
-        toggle(&mut selection, profile);
-    }
-    selection
+/// The references as a feature lists them, in the order given.
+fn picked(profiles: &[&ProfileRef]) -> Vec<ProfileRef> {
+    profiles.iter().map(|p| (*p).clone()).collect()
 }
 
 /// The area `profiles` select in Sketch1, as features extrude it: the
@@ -129,7 +114,7 @@ fn close(actual: f64, expected: f64) {
 
 /// Squares A (60), B (40) and C (20) nested about the origin: the regions
 /// are the ring a between A and B (B its hole), the ring b between B and
-/// C, and the square c. A click at a point toggles the region there.
+/// C, and the square c.
 fn nested() -> (Document<MockKernel>, ProfileRef, ProfileRef, ProfileRef) {
     let doc = sketch(&[
         [-30.0, -30.0, 60.0, 60.0],
@@ -148,27 +133,24 @@ fn nested_areas_compose_by_odd_even() {
     let (area_a, area_b, area_c) = (3600.0, 1600.0, 400.0);
     // Each selectable area is a region with its holes: the ring a alone
     // keeps B open, it is not filled and B is not taken away twice.
-    close(selected_area(&doc, &clicked(&[&a])), area_a - area_b);
+    close(selected_area(&doc, &picked(&[&a])), area_a - area_b);
+    let output = doc.sketch_output(F1).unwrap();
+    let ring = selected_regions(output, std::slice::from_ref(&a)).unwrap();
+    assert_eq!(ring.len(), 1);
+    assert_eq!(ring[0].loops.len(), 2, "B stays the ring's hole");
     // Filled A is all three regions; A minus B (A xor B) the ring a; A
     // minus B plus C (A xor B xor C) the ring a and the square c.
-    close(selected_area(&doc, &clicked(&[&a, &b, &c])), area_a);
+    close(selected_area(&doc, &picked(&[&a, &b, &c])), area_a);
     close(
-        selected_area(&doc, &clicked(&[&a, &c])),
+        selected_area(&doc, &picked(&[&a, &c])),
         area_a - area_b + area_c,
     );
     // A xor C, A minus C: the rings a and b.
-    close(selected_area(&doc, &clicked(&[&a, &b])), area_a - area_c);
-    // Clicking b off again leaves what a and c select, in any order.
-    let toggled = clicked(&[&a, &b, &c, &b]);
-    close(selected_area(&doc, &toggled), area_a - area_b + area_c);
-    assert_eq!(
-        selected_keys(&doc, &toggled),
-        selected_keys(&doc, &clicked(&[&c, &a]))
-    );
+    close(selected_area(&doc, &picked(&[&a, &b])), area_a - area_c);
 }
 
 #[test]
-fn the_order_of_clicks_does_not_matter() {
+fn the_order_of_the_references_does_not_matter() {
     let (doc, a, b, c) = nested();
     let orders: [[&ProfileRef; 3]; 6] = [
         [&a, &b, &c],
@@ -178,18 +160,11 @@ fn the_order_of_clicks_does_not_matter() {
         [&c, &a, &b],
         [&c, &b, &a],
     ];
-    let expected = selected_keys(&doc, &clicked(&orders[0]));
+    let expected = selected_keys(&doc, &picked(&orders[0]));
     for order in &orders {
-        let selection = clicked(order);
+        let selection = picked(order);
         assert_eq!(selected_keys(&doc, &selection), expected, "{order:?}");
         close(selected_area(&doc, &selection), 3600.0);
-        // A click on a selected region gives back the area before it.
-        for profile in order {
-            let mut again = selection.clone();
-            toggle(&mut again, profile);
-            toggle(&mut again, profile);
-            assert_eq!(selected_keys(&doc, &again), expected, "{order:?}");
-        }
     }
 }
 
@@ -207,16 +182,11 @@ fn partly_overlapping_areas_leave_out_the_overlap() {
     );
     // The parts covered by exactly one of P and Q: P xor Q.
     close(
-        selected_area(&doc, &clicked(&[&p, &q])),
+        selected_area(&doc, &picked(&[&p, &q])),
         400.0 + 400.0 - 2.0 * 100.0,
     );
     // The overlap too: their union.
-    close(selected_area(&doc, &clicked(&[&q, &both, &p])), 700.0);
-    // Clicked off again, the overlap is left out again.
-    close(
-        selected_area(&doc, &clicked(&[&p, &both, &q, &both])),
-        600.0,
-    );
+    close(selected_area(&doc, &picked(&[&q, &both, &p])), 700.0);
 }
 
 #[test]
@@ -233,10 +203,10 @@ fn a_holed_region_keeps_its_hole() {
         2,
         "the square stays the plate's hole"
     );
-    close(selected_area(&doc, &clicked(&[&plate])), 10_000.0 - 1600.0);
-    close(selected_area(&doc, &clicked(&[&island])), 1600.0);
+    close(selected_area(&doc, &picked(&[&plate])), 10_000.0 - 1600.0);
+    close(selected_area(&doc, &picked(&[&island])), 1600.0);
     // Both: the whole plate, the hole filled by the island once.
-    close(selected_area(&doc, &clicked(&[&island, &plate])), 10_000.0);
+    close(selected_area(&doc, &picked(&[&island, &plate])), 10_000.0);
 }
 
 #[test]

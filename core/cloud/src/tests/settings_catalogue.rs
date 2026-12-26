@@ -12,6 +12,9 @@
 //! A synced setting also has its default in `settings/defaults.tsv`, or a
 //! place in `NO_DEFAULT` with the reason why it has none (mitcad#6438).
 //!
+//! Every synced setting also goes with Preferences › Export Settings, or
+//! has a reason here not to (mitcad#6470).
+//!
 //! `tools/light-checks/settings-catalogue.py` finds such a key before a
 //! build by the same reading, with the rows and `NOT_SETTINGS` read from
 //! here: a change of the reading goes into both.
@@ -49,6 +52,7 @@ const NOT_SETTINGS: &[&str] = &[
     "my_library", // a group of an exported settings file, not a key
     "notifications/",
     "plunge/min",
+    "resources/read",
     "run-",
     "sketch/editor", // an outline's roles, not stored
     "sketch/tool",
@@ -314,6 +318,63 @@ fn every_synced_setting_shows_its_lock() {
         })
         .collect();
     assert!(gone.is_empty(), "no control has these names: {gone:#?}");
+}
+
+/// Synced settings that Preferences › Export Settings leaves out, each with
+/// its reason.
+const NOT_EXPORTED: &[(&str, &str)] = &[
+    ("sketch/curvatureComb", "no longer read"),
+    ("sketch/showPoints", "no longer read"),
+    ("sketch3d/curvatureComb", "no longer read"),
+    ("start/showAtLaunch", "no longer read"),
+];
+
+/// The keys and prefixes a settings file carries: the application's rows
+/// `{"<key>", "<group>", PathKind::…}`.
+fn exported_rows(source: &str) -> Vec<&str> {
+    source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .filter_map(|line| line.split_once("{\"")?.1.split_once("\", \""))
+        .filter(|(_, rest)| {
+            rest.split_once("\", ")
+                .is_some_and(|(_, kind)| kind.starts_with("PathKind::"))
+        })
+        .map(|(key, _)| key)
+        .collect()
+}
+
+/// A setting that follows its user through settings sync also goes with
+/// Export Settings: it has a row in the application's table, or a reason
+/// above (mitcad#6470).
+#[test]
+fn every_synced_setting_is_exported() {
+    let table = repository().join("app/framework/SettingsTransfer.cpp");
+    let table = std::fs::read_to_string(&table).expect("app/framework/SettingsTransfer.cpp");
+    let rows = exported_rows(&table);
+    assert!(rows.len() > 200, "only {} rows were found", rows.len());
+    let exported = |key: &str| {
+        let key = key.trim_end_matches('*');
+        rows.iter()
+            .any(|row| key == *row || row.ends_with(['/', '.']) && key.starts_with(*row))
+    };
+    let missing: Vec<&str> = RULES
+        .iter()
+        .filter(|rule| rule.class == Class::Synced)
+        .map(|rule| rule.key)
+        .filter(|key| !exported(key) && !NOT_EXPORTED.iter().any(|(not, _)| not == key))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "Export Settings leaves these settings out; add a row for each to kRules and to \
+         kKeptWhenAbsent in app/framework/SettingsTransfer.cpp, or a reason to NOT_EXPORTED \
+         here: {missing:#?}"
+    );
+    for (key, reason) in NOT_EXPORTED {
+        assert!(!reason.is_empty(), "{key} has no reason");
+        assert!(synced_rule(key).is_some(), "{key} is not synced");
+        assert!(!exported(key), "{key} is exported");
+    }
 }
 
 #[test]

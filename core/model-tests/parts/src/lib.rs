@@ -49,3 +49,14 @@ mod wrap_body_tests;
 // Mirror and patterns of components that pick the active component, or one
 // containing it: the refusal says what to do (mitcad#5528).
 mod component_pattern_contain_5528_tests;
+// Rectangular Pattern of components with Distance Type To Object: up to
+// planes, points and faces of other components (mitcad#6559).
+mod component_to_object_6559_tests;
+// Copies of an assembly with a pattern or a mirror of its components
+// (mitcad#6459).
+mod component_pattern_copy_6459_tests;
+// Shaft Groove (mitcad#6397).
+mod shaft_groove_tests;
+// Patterns of components in a component below the root whose axis, path,
+// plane or followed pattern is the root's (mitcad#6494).
+mod component_pattern_root_picks_6494_tests;

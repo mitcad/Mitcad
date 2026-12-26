@@ -370,12 +370,24 @@ void saveAsWidthTests() {
   }
   QApplication::setFont(large);
   {
-    const QString scaledFile = nestedPathWider(large, opening);
+    // Just wider than the field of a short path's window at this size, so
+    // that the widened window still fits the screen.
+    int scaledOpening = 0;
+    {
+      SaveAsPlacesDialog scaledShort(widthOptions(QDir::rootPath() + QStringLiteral("a/bracket.mitcad")));
+      scaledShort.show();
+      auto* path = scaledShort.findChild<QLineEdit*>(QStringLiteral("saveAsPath"));
+      CHECK(path != nullptr);
+      scaledOpening = path != nullptr ? path->width() : opening;
+      scaledShort.hide();
+    }
+    const QString scaledFile = nestedPathWider(large, scaledOpening);
     SaveAsPlacesDialog scaled(widthOptions(scaledFile));
     scaled.show();
     auto* path = scaled.findChild<QLineEdit*>(QStringLiteral("saveAsPath"));
     CHECK(path != nullptr);
-    if (path != nullptr && scaled.frameGeometry().width() < area.width()) {
+    CHECK(scaled.frameGeometry().width() < area.width());
+    if (path != nullptr) {
       CHECK(showsWithRoom(path));
     }
     scaled.hide();

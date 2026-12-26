@@ -24,17 +24,18 @@
 //! sketch in the `sketch` query's form, in the sketch's own coordinates
 //! (true size), with the view's `map` to the sheet.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use super::drawing_sketches::{refresh_links, solve_view_sketch};
+use super::drawing_sketch_breaks::map_json;
+use super::drawing_sketches::{SketchOn, refresh_links, solve_view_sketch};
 use super::drawings::view_map;
 use super::prelude::*;
 use super::sketch::{SketchSource, parse_sketch_command, sketch_def_json, with_shown_texts};
-use mitcad_model::expr::{Unit, with_decimal_points};
+use mitcad_model::expr::{Unit, rename_names, with_decimal_points};
 use mitcad_model::features::SketchPlane;
 use mitcad_model::features::sketch::SketchDef;
 use mitcad_model::ids::FeatureUid;
@@ -61,9 +62,9 @@ pub(super) const DRAWING_SKETCH_UID: FeatureUid = FeatureUid(u64::MAX - 1);
 
 /// The `sketch.*` commands a drawing sketch takes: those that draw points,
 /// lines, circles and arcs, constrain and dimension them, drag, move,
-/// trim, extend, break, fillet, chamfer and delete. The commands' JSON
-/// Schemas (`core/mcp/src/schemas/sketch.rs`) list `drawing_sketch` for
-/// these.
+/// scale, offset, mirror, trim, extend, break, fillet, chamfer, repair and
+/// delete. The commands' JSON Schemas (`core/mcp/src/schemas/sketch.rs`)
+/// list `drawing_sketch` for these.
 pub const TAKEN: &[&str] = &[
     "sketch.add_point",
     "sketch.add_line",
@@ -92,7 +93,26 @@ pub const TAKEN: &[&str] = &[
     "sketch.chamfer",
     "sketch.extend_to_meet",
     "sketch.separate_point",
+    // The commands with a panel (mitcad#6318).
+    "sketch.offset",
+    "sketch.mirror",
+    "sketch.scale",
+    "sketch.add_equal_spacing",
+    "sketch.edit_equal_spacing",
+    "sketch.auto_constrain",
+    "sketch.join_open_ends",
+    "sketch.close_with_line",
+    "sketch.remove_duplicates",
+    "sketch.merge_regions",
+    "sketch.fit_lines_and_arcs",
+    "sketch.check",
+    "sketch.clean_up",
 ];
+
+/// An offset linked to its source, which a drawing sketch does not keep
+/// (mitcad#6318): its curves are made plain ones.
+const OFFSET_STAYS_PLAIN: &str = "a drawing sketch keeps an offset's curves as plain curves, \
+     not linked to their source: give “constrained” as false";
 
 /// What a drawing sketch cannot keep.
 const KEEPS_ONLY: &str = "a drawing sketch keeps points, lines, circles and arcs with their \
@@ -103,9 +123,50 @@ fn not_taken(command: &str) -> String {
     let name = command.strip_prefix("sketch.").unwrap_or(command);
     format!(
         "a drawing sketch does not take “{name}”: it takes the sketch commands that draw \
-         points, lines, circles and arcs, constrain, dimension, drag, move, trim, extend, \
-         break, fillet, chamfer and delete"
+         points, lines, circles and arcs, constrain, dimension, drag, move, scale, offset, \
+         mirror, trim, extend, break, fillet, chamfer, repair and delete"
     )
+}
+
+/// What each of the sketch's own values is written as, by the name its
+/// parameter has only while a command edits the sketch (mitcad#6318). A
+/// command may write one value by another's name (the later corners of a
+/// chamfer by the first one's): the drawing sketch keeps no such names, so
+/// what is stored says the other's value itself.
+fn own_values(params: &Parameters) -> HashMap<String, String> {
+    let mut written: HashMap<String, String> = params
+        .owned_by(DRAWING_SKETCH_UID)
+        .into_iter()
+        .filter_map(|id| params.get(id))
+        .map(|p| (p.name().to_owned(), p.expression().to_owned()))
+        .collect();
+    // A value written by another's name that is written by a third's: no
+    // longer a chain than there are values (they are not circular).
+    for _ in 0..written.len() {
+        let next: HashMap<String, String> = written
+            .iter()
+            .map(|(name, text)| (name.clone(), without_own_names(text, &written)))
+            .collect();
+        if next == written {
+            break;
+        }
+        written = next;
+    }
+    written
+}
+
+/// An expression with the sketch's own parameters' names (`own_values`)
+/// replaced by what they are written as: in parentheses beside anything
+/// else.
+fn without_own_names(text: &str, own: &HashMap<String, String>) -> String {
+    if let Some(value) = own.get(text.trim()) {
+        return value.clone();
+    }
+    let nested: HashMap<String, String> = own
+        .iter()
+        .map(|(name, value)| (name.clone(), format!("({value})")))
+        .collect();
+    rename_names(text, &nested)
 }
 
 /// The unit a dimension's value is written in when it gives none.
@@ -178,6 +239,7 @@ pub(super) fn store_def(
     if def.entities.iter().any(|e| !kept_kind(&e.kind)) {
         return Err(KEEPS_ONLY.to_owned());
     }
+    let own = own_values(params);
     let mut dimensions: Vec<Dimension<String>> = Vec::with_capacity(def.dimensions.len());
     for d in &def.dimensions {
         let mut driving = d.clone();
@@ -185,7 +247,7 @@ pub(super) fn store_def(
         let mut stored = driving.map_value(&mut |_, id| {
             params
                 .get(*id)
-                .map(|p| p.expression().to_owned())
+                .map(|p| without_own_names(p.expression(), &own))
                 .ok_or_else(|| "a dimension of the sketch lost its value".to_owned())
         })?;
         // Written as before where it did not change.
@@ -259,12 +321,22 @@ impl<K: Kernel> DrawingSketchEditorOps<K> for Document<K> {
                     address.view, address.sketch
                 ))
             })?;
+        // Said once the sketch is found: a wrong address is named first, as
+        // for the other commands.
+        if name == "sketch.offset" && command.get("constrained") != Some(&Value::Bool(false)) {
+            return Err(ApiError(OFFSET_STAYS_PLAIN.to_owned()));
+        }
         let mut sketch = view.sketches[k].clone();
         // Its projected curves where the view sees their edges now.
         {
             let evaluated = self.evaluate_views(&old, si);
             let at = self.view_at(&old, si, &evaluated, address.view).ok();
-            refresh_links(self, at.as_ref(), &mut sketch);
+            let on = SketchOn {
+                drawing: &old,
+                si,
+                view: address.view,
+            };
+            refresh_links(self, on, at.as_ref(), &mut sketch);
         }
         let (def, params) = sketch_def(&sketch, self.parameters()).map_err(ApiError)?;
         if let Some(fields) = command.as_object_mut() {
@@ -332,7 +404,12 @@ impl<K: Kernel> DrawingSketchEditorOps<K> for Document<K> {
         let warnings = {
             let evaluated = self.evaluate_views(drawing, si);
             let at = self.view_at(drawing, si, &evaluated, address.view).ok();
-            refresh_links(self, at.as_ref(), &mut sketch)
+            let on = SketchOn {
+                drawing,
+                si,
+                view: address.view,
+            };
+            refresh_links(self, on, at.as_ref(), &mut sketch)
         };
         let (def, params) = sketch_def(&sketch, self.parameters()).map_err(ApiError)?;
         let mut answer = sketch_def_json(
@@ -358,8 +435,7 @@ impl<K: Kernel> DrawingSketchEditorOps<K> for Document<K> {
         // `drawing_sketch` query's `map` says.
         answer["frame"] = json!({"origin": [0.0, 0.0, 0.0], "x_axis": [1.0, 0.0, 0.0],
                                  "y_axis": [0.0, 1.0, 0.0], "normal": [0.0, 0.0, 1.0]});
-        answer["map"] = json!({"scale": map.scale, "anchor": map.anchor, "place": map.place,
-                               "turn": sketch.turn});
+        answer["map"] = map_json(&map, sketch.turn);
         // Its projected curves are the view's edges: fixed, and linked.
         let projected: Vec<String> = sketch.links.iter().map(|l| l.curve.to_string()).collect();
         answer["projected"] = json!(projected);

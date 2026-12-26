@@ -8,11 +8,11 @@ use super::*;
 use mitcad_model_api::DocumentApi;
 
 /// The test kernel whose solids measure by their holes' bores.
-fn kernel() -> TestKernel {
-    TestKernel {
+fn kernel() -> MockKernel {
+    MockKernel {
         face_listing: true,
         bores: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     }
 }
 

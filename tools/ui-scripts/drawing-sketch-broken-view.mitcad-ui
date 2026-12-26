@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# The Design sketch editor on a broken view (mitcad#6318) on
+# drawing-sketch-broken-view.json: Drawing1's top view at 2:1, its origin at
+# 60,120 on the sheet, x 20 to 80 taken out to 20 mm of paper (100 to 120 on
+# the sheet), and Sketch1 with a line across the break.
+#   1. Sketch1 opened: the editor's map has the view's break.
+#   2. Line with a first click in the gap, which is no place of the sketch,
+#      then two clicks beyond the break at 140,190 and 180,190: the line
+#      runs from (90, 35) to (110, 35) in the model.
+#   3. A click where the sheet draws it selects it; one where the unbroken
+#      view would have drawn it picks nothing.
+#   4. The line across the break: a click on its near piece selects it, one
+#      in the gap's middle, farther from both pieces than a click reaches,
+#      picks nothing.
+# Sheet points are in sheet millimetres (y up). A click lands within half a
+# pixel, about half a sheet millimetre here, 0.25 mm of the 2:1 view.
+# Run by tools/ui-drawing-sketch-broken-view-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+
+# 1. Opened, with the view's break.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch opened: Sketch1 in view 1$'
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, .*, broken x 20[.]000 to 80[.]000 [(]gap 20[)]'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/broken-1.png'
+
+# 2. A line beyond the break.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 110 190
+wait-idle
+drawing-sheet-click 140 190
+drawing-sheet-click 180 190
+wait-idle
+focus-widget drawingSheet
+# The first Esc ends the chain, the second the tool.
+key Escape
+wait-log '^Line chain ended$'
+key Escape
+wait-log '^Sketch tool ended: Line$'
+wait-idle
+capture-model-text LINE '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.id'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1,"form":"sketch"}' 'entities.id=${LINE}.geometry.start.0' '^(89[.][4-9][0-9]*|90([.][0-5][0-9]*)?)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1,"form":"sketch"}' 'entities.id=${LINE}.geometry.start.1' '^(34[.][4-9][0-9]*|35([.][0-5][0-9]*)?)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1,"form":"sketch"}' 'entities.id=${LINE}.geometry.end.0' '^(109[.][4-9][0-9]*|110([.][0-5][0-9]*)?)$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1,"form":"sketch"}' 'entities.id=${LINE}.geometry.end.1' '^(34[.][4-9][0-9]*|35([.][0-5][0-9]*)?)$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/broken-2.png'
+
+# 3. Selected where it is drawn, and nowhere else.
+mark
+drawing-sheet-click 160 190
+wait-log '^Drawing sketch editor picked ${LINE}$'
+wait-log '^Drawing sketch editor selection: ${LINE}$'
+mark
+drawing-sheet-click 260 190
+wait-log '^Drawing sketch editor picked nothing$'
+
+# 4. The line across the break: its piece, and the gap.
+mark
+drawing-sheet-click 90 210
+wait-log '^Drawing sketch editor picked c[0-9]+$'
+expect-no-log '^Drawing sketch editor picked ${LINE}$'
+mark
+drawing-sheet-click 110 210
+wait-log '^Drawing sketch editor picked nothing$'
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/broken-3.png'
+mark
+command sketch.finish
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-idle
+expect-no-log '^Sketch command .* refused'
+expect-never 'TestDriver: FAIL'

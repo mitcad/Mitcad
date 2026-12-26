@@ -21,8 +21,9 @@ use mitcad_model::{Document, OptionsChanged};
 /// written, by option), `row` (its combination's row, or null),
 /// `designation`, `error` (the rule a bound value breaks, or why its
 /// source cannot be made; null), `options` (as the `configure` query
-/// gives them, its bound ones driven) and `warnings` (the warnings of its
-/// source's rules that apply to its values, mitcad#2691). None for
+/// gives them, its bound ones driven), `warnings` (the warnings of its
+/// source's rules that apply to its values, mitcad#2691), `threads` and
+/// `modeled_threads` (mitcad#6716). None for
 /// another component.
 pub(crate) fn options_json<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Option<Value> {
     let options = doc.component_options(component)?;
@@ -47,6 +48,10 @@ pub(crate) fn options_json<K: Kernel>(doc: &Document<K>, component: ComponentUid
         // Its variants (mitcad#2691): the components of its source in its
         // values but for those kept per occurrence.
         "variants": doc.component_variants(component),
+        // Whether it has threads, and its choice Modeled Threads (null
+        // where there is nothing to choose, mitcad#6716).
+        "threads": options.threads.any,
+        "modeled_threads": options.threads.choice_json(options.modeled_threads),
     }))
 }
 

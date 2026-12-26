@@ -21,6 +21,7 @@
 //! not the chunk files: it opens with the warning, the references kept and
 //! edits refused.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

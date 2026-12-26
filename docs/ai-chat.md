@@ -835,11 +835,12 @@ with the thread id that `thread/start` returns.
 The chat's bridge always gets into MitCad's listener, also when 8
 assistants connected from elsewhere take all of its client slots
 ([mcp.md](mcp.md), mitcad#5208). A bridge refused for that answers Codex's
-`initialize` with the words "MitCad has too many assistants connected",
+`initialize` with the words "8 assistants are working in MitCad",
 and the panel's notice names that cause. When the conversation ends (the
 window closes, the design or the model changes, **New Conversation**),
 Codex's input is closed and it has 3 s to end before it is ended, also
-when its window is gone meanwhile or MitCad quits.
+when its window is gone meanwhile or MitCad quits. Claude Code and a custom
+command are ended the same way (mitcad#6469).
 
 The protocol messages were checked against the JSON Schema that `codex
 app-server generate-json-schema` writes for codex-cli 0.157.1 (its
@@ -974,3 +975,7 @@ format and the tool calls' group rows (`tool_groups`). The panel, the processes 
 (`app/agent/ChatAgent.hpp`: `ClaudeCodeAgent`, `CodexAgent`, `ApiAgent`
 for the API endpoints and local models and `AcpAgent` for a custom
 command), so that the panel does not change with an agent's protocol.
+What the three that are programs share is their base class, `ProgramAgent`
+(mitcad#6469): the process started, its lines read into the chat logic's
+stream, a turn that does not stop ended, and the program's time to end by
+itself.

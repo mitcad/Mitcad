@@ -105,6 +105,32 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
+    /// The alpha of the filament colour a body's look prints in
+    /// (mitcad#6675): its appearance's, else that of the material it is
+    /// made of ([`Document::body_look`]); None for one without an alpha.
+    pub(crate) fn body_filament_alpha(&self, uid: BodyUid) -> Option<u8> {
+        self.body_look(uid, None)
+            .and_then(|id| self.appearance(id))
+            .and_then(Appearance::filament_alpha)
+    }
+
+    /// The alphas of the faces with appearances of their own whose filament
+    /// colour is kept with one (mitcad#6675), by the face's index as in
+    /// [`Document::face_colors`].
+    pub(crate) fn face_filament_alphas(&self, uid: BodyUid) -> BTreeMap<usize, u8> {
+        let mut alphas = BTreeMap::new();
+        for (id, faces) in self.face_appearance_indices(uid) {
+            let alpha = self.appearance(&id).and_then(Appearance::filament_alpha);
+            for face in faces {
+                match alpha {
+                    Some(alpha) => alphas.insert(face, alpha),
+                    None => alphas.remove(&face),
+                };
+            }
+        }
+        alphas
+    }
+
     /// The document appearance of an imported body or face colour: the one
     /// made for its bytes in this import, else an appearance of the
     /// document of its name and colour, else a new one.

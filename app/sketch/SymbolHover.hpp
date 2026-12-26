@@ -47,4 +47,12 @@ struct ConstraintData;
 // sketch lacks, or a curve tangent to itself.
 QStringList tangentPairCurves(const SketchModel& model, const ConstraintData& constraint);
 
+// The entities a constraint between two points (Horizontal, Vertical) shows
+// its symbols at: its refs, but where one of the two is the tip of a Fit
+// Point Spline's tangent handle (`c4:p3:after`, mitcad#6707) the tip itself
+// by the handle's id, not the spline and the fit point refs lists for it.
+// Any other constraint: its refs. The overlay and File › Print place them
+// alike.
+QStringList symbolPlaces(const ConstraintData& constraint);
+
 } // namespace mitcad::sketch

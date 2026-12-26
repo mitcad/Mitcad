@@ -1253,16 +1253,20 @@ segmented control, as the Floating title row shows it after the tabs
 (mitcad#1090, `QuickAccessGroup`): in the same item, so that a toolbar
 configuration AppKit saved before shows it too. `refreshNativeActions`
 hands `setQuickAccess` the commands of the setting `quickAccess/commands`
-by the Qt group's rules (`QuickAccessGroup::availableIds`, the File, Edit,
-View and Tools menus' order), each button's tooltip from `quickAccessTooltip`
+that the File, Edit, View and Tools menus have
+(`QuickAccessGroup::availableIds`), in the saved order (mitcad#6694,
+`quickAccessItems`), each button's tooltip from `quickAccessTooltip`
 with `MainWindow::unavailableReason` while the native command is disabled,
 and the menus' commands for its menu. A button (`native.quickAccess.<id>`)
 is the command's CAD artwork and state and runs it as the menus do; after
 them a separator and the ⋮ (`native.quickAccessMenu`, DotsButton's three
 dots) open the group's menu: while folded the commands themselves, then
-File, Edit, View and Tools with their commands as checks, Reset to
-Default and Hide Quick-Access Toolbar (mitcad#1189). A check, the reset or
-the hide changes the shared setting through `QuickAccessSettings` once the
+File, Edit, View and Tools with their commands as checks, Move Button Left
+and Move Button Right (mitcad#6694), Reset to Default and Hide
+Quick-Access Toolbar (mitcad#1189). The buttons have no menu of their own,
+so each move is a submenu there with the commands that have a neighbor that
+way; both are left out while the group is folded. A check, a move, the
+reset or the hide changes the shared setting through `QuickAccessSettings` once the
 menu has closed. Settings › Appearance › Show quick-access toolbar and the
 hide are one setting (`quickAccess/visible`): `QuickAccessNotifier` makes
 `refreshNativeActions` hand `setQuickAccess` its `visible`, and a group
@@ -1280,7 +1284,8 @@ overflowed control's missing frame is not free space for the title.
 opens a saved plate and checks the default buttons, Save disabled with
 "no unsaved changes" in its tooltip and enabled once the origin's light
 bulb changed the display state, View › Look At checked in the ⋮ menu
-adding a button before Preferences, Reset to Default, the group folded
+adding a button at the group's end, moved before Preferences with Move
+Button Left, Reset to Default, the group folded
 in a narrow window and unfolded in a wide one, and Hide Quick-Access
 Toolbar hiding the whole group.
 

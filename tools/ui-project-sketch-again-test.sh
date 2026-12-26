@@ -3,7 +3,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentHost.hpp app/MainWindow.cpp
 # check-all sources: app/commands/SketchCommands.cpp app/sketch/SketchModel.cpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/sketch_again.rs core/model-api/src/sketch_again.rs
+# check-all sources: core/model-commands/src/document/sketch_again.rs core/model-api/src/sketch_again.rs
 # check-all sources: core/sketch/src/whole_again.rs tools/cli
 # check-all sources: tools/ui-scripts/project-sketch-again.mitcad-ui tools/ui-scripts/project-sketch-again.json
 # Project Sketch Again from the Timeline's and the Browser's menus

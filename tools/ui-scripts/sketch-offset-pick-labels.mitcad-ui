@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+# A pick in a sketch command's panel leaves the drawn dimensions as they are
+# (mitcad#6689, GitHub mitcad/Mitcad#1926), on sketch-offset-pick-labels.json:
+# Sketch2 (F2) edited beside the finished, shown Sketch1 (F1), whose
+# dimensions the panel's value field can label (mitcad#250). The first pick
+# gives Offset Position the keyboard by itself, at once in a panel of the
+# main window and a moment later in a floated panel, once its window is
+# activated; neither shows a label.
+#   1. Show dimensions on: Offset, the circle c4 clicked (the first pick),
+#      the picks cleared with the row's cross and c4 clicked again; no label
+#      of Sketch1's dimensions, and Sketch2's stay drawn.
+#   2. Show dimensions off: the same, none drawn; nor after a drop-down of
+#      the panel gave the keyboard back to the field.
+#   3. A click into Offset Position shows the labels, as before: the names
+#      to pick there.
+#   4. Edit Offset, whose selection takes one curve: its pick shows none
+#      either.
+# Show dimensions is on again at the end, the design unchanged: the wrapper
+# runs these steps again with the Command panel floated. It replaces
+# POINTER_PANEL and POINTER_DESIGN with the steps that turn the pointer to
+# the floated panel's window and back, else with wait-idle.
+# Run by tools/ui-sketch-offset-pick-labels-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)'
+command view.fit
+wait-idle
+expect-widget-property paletteDimensions checked true
+
+# 1. Show dimensions on.
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-idle
+mark
+sketch-click 16 0
+wait-log '^Offset Curves: 1 sketch curve \[sketch curve c4 of F2\]'
+wait-log '^Parameter labels for Offset wait for a click or typing in distance$'
+wait-log '^Preview Offset made: '
+wait-idle
+expect-no-log '^Parameter labels for Offset: '
+expect-no-log '^Sketch dimensions shown outside sketch mode: '
+expect-no-log '^Sketch dimension halos: 0 '
+expect-no-log '^Show dimensions '
+mark
+button '.' clear_curves
+wait-log '^Offset Curves: nothing'
+wait-idle
+mark
+sketch-click 16 0
+wait-log '^Offset Curves: 1 sketch curve \[sketch curve c4 of F2\]'
+wait-log '^Preview Offset made: '
+wait-idle
+expect-no-log '^Parameter labels for Offset: '
+expect-no-log '^Sketch dimension halos: 0 '
+mark
+button '^Cancel$' commandCancel
+wait-log '^Command Offset cancelled'
+wait-idle
+
+# 2. Show dimensions off.
+mark
+button '^Dimensions$' paletteDimensions
+wait-log '^Show dimensions off$'
+wait-idle
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-idle
+mark
+sketch-click 16 0
+wait-log '^Offset Curves: 1 sketch curve \[sketch curve c4 of F2\]'
+wait-log '^Parameter labels for Offset wait for a click or typing in distance$'
+wait-log '^Preview Offset made: '
+wait-idle
+expect-no-log '^Parameter labels for Offset: '
+expect-no-log '^Sketch dimensions shown outside sketch mode: '
+expect-no-log '^Sketch dimension halos: '
+expect-no-log '^Sketch (hover reveals|step reveal: )'
+expect-no-log '^Show dimensions '
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-pick-labels.png'
+mark
+qt-choice input_geometry_type 'Construction'
+wait-log '^Offset: Geometry Type = Construction' 20
+wait-idle
+expect-no-log '^Parameter labels for Offset: '
+mark
+button '.' clear_curves
+wait-log '^Offset Curves: nothing'
+wait-idle
+mark
+sketch-click 16 0
+wait-log '^Offset Curves: 1 sketch curve \[sketch curve c4 of F2\]'
+wait-log '^Preview Offset made: '
+wait-idle
+expect-no-log '^Parameter labels for Offset: '
+expect-no-log '^Sketch dimension halos: '
+
+# 3. The user's click into the field asks for the names.
+POINTER_PANEL
+mark
+click-logged '^Panel Offset input distance at '
+wait-log '^Parameter labels for Offset: Sketch1 k7 d[0-9]+, Sketch1 k10 d[0-9]+$'
+POINTER_DESIGN
+wait-idle
+mark
+button '^Cancel$' commandCancel
+wait-log '^Command Offset cancelled'
+wait-idle
+
+# 4. Edit Offset takes one curve. What the panel left selected is dropped
+# first, so that the pick is made in the panel.
+key Escape
+wait-idle
+expect-selection 0 0
+mark
+command sketch.edit_offset
+wait-log '^Command Edit Offset started'
+wait-idle
+mark
+sketch-click -24.95 -15.05
+wait-log '^Edit Offset Offset: 1 sketch curve '
+wait-log '^Parameter labels for Edit Offset wait for a click or typing in distance$'
+wait-log '^Preview Edit Offset: ok'
+wait-idle
+expect-no-log '^Parameter labels for Edit Offset: '
+expect-no-log '^Sketch dimension halos: '
+mark
+button '^Cancel$' commandCancel
+wait-log '^Command Edit Offset cancelled'
+wait-idle
+
+# Show dimensions on again, as it was.
+mark
+button '^Dimensions$' paletteDimensions
+wait-log '^Show dimensions on$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

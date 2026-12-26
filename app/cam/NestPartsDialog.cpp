@@ -6,7 +6,6 @@
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -23,6 +22,7 @@
 #include <vector>
 
 #include "../framework/Dialogs.hpp"
+#include "CamLengthBox.hpp"
 
 namespace mitcad::cam {
 namespace {
@@ -40,17 +40,6 @@ const char* const kHeightKey = "cam/nestHeight";
 const char* const kSpacingKey = "cam/nestSpacing";
 const char* const kEdgeKey = "cam/nestEdge";
 
-QDoubleSpinBox* lengthBox(const QString& name, double low, double high, double value, const QString& tooltip) {
-  auto* box = new QDoubleSpinBox;
-  box->setObjectName(name);
-  box->setRange(low, high);
-  box->setDecimals(1);
-  box->setSuffix(QStringLiteral(" mm"));
-  box->setValue(value);
-  box->setToolTip(tooltip);
-  return box;
-}
-
 // A grain choice: the values `nest_parts` takes, the first one's text
 // standing for "left out".
 QComboBox* grainBox(const QString& name, const QList<std::pair<QString, QString>>& choices, const QString& tooltip) {
@@ -65,8 +54,8 @@ QComboBox* grainBox(const QString& name, const QList<std::pair<QString, QString>
 
 // A row of the stock table.
 struct StockRow {
-  QDoubleSpinBox* width = nullptr;
-  QDoubleSpinBox* height = nullptr;
+  CamLengthBox* width = nullptr;
+  CamLengthBox* height = nullptr;
   QSpinBox* count = nullptr;
   QComboBox* grain = nullptr;
 };
@@ -80,7 +69,15 @@ QList<std::pair<QString, QString>> stockGrains() {
 
 std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPartRow>& parts,
                                             const QStringList& selected, const QList<NestOffcut>& offcuts,
-                                            const QList<NestTemplate>& templates) {
+                                            const QList<NestTemplate>& templates, const QString& unit) {
+  // A length in the design's unit, from `low` to `high` mm.
+  const auto lengthBox = [&unit](const QString& name, double low, double high, double value, const QString& tooltip) {
+    auto* box = new CamLengthBox(low, high, 1, 1.0, unit);
+    box->setObjectName(name);
+    box->setMillimetres(value);
+    box->setToolTip(tooltip);
+    return box;
+  };
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("nestPartsDialog"));
   dialog.setWindowTitle(Text::tr("Nest Parts"));
@@ -146,7 +143,7 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   stockTable->setSelectionMode(QAbstractItemView::NoSelection);
   stockTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
   std::vector<StockRow> stocks;
-  const auto addStock = [stockTable, &stocks](double width, double height) {
+  const auto addStock = [stockTable, &stocks, &lengthBox](double width, double height) {
     const int row = stockTable->rowCount();
     stockTable->insertRow(row);
     StockRow stock;
@@ -193,13 +190,13 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   }
   QComboBox* offcutGrain =
       grainBox(QStringLiteral("nestPartsOffcutGrain"), stockGrains(), Text::tr("Which way the offcut's grain runs"));
-  QDoubleSpinBox* spacing = lengthBox(QStringLiteral("nestPartsSpacing"), 0.0, 1000.0,
-                                      settings.value(QString::fromLatin1(kSpacingKey), 6.0).toDouble(),
-                                      Text::tr("The room between parts: at least the cutter's diameter"));
-  QDoubleSpinBox* edge = lengthBox(QStringLiteral("nestPartsEdge"), 0.0, 1000.0,
-                                   settings.value(QString::fromLatin1(kEdgeKey), 10.0).toDouble(),
-                                   Text::tr("The room between the parts and the stock's edges"));
-  QDoubleSpinBox* thickness =
+  CamLengthBox* spacing = lengthBox(QStringLiteral("nestPartsSpacing"), 0.0, 1000.0,
+                                    settings.value(QString::fromLatin1(kSpacingKey), 6.0).toDouble(),
+                                    Text::tr("The room between parts: at least the cutter's diameter"));
+  CamLengthBox* edge = lengthBox(QStringLiteral("nestPartsEdge"), 0.0, 1000.0,
+                                 settings.value(QString::fromLatin1(kEdgeKey), 10.0).toDouble(),
+                                 Text::tr("The room between the parts and the stock's edges"));
+  CamLengthBox* thickness =
       lengthBox(QStringLiteral("nestPartsThickness"), 0.0, 1000.0, 0.0,
                 Text::tr("The stock's thickness; parts of another thickness are listed and not nested"));
   thickness->setSpecialValueText(Text::tr("The parts' most common"));
@@ -262,8 +259,8 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
   }
   for (const StockRow& stock : stocks) {
     QJsonObject value{{QStringLiteral("kind"), QStringLiteral("rectangle")},
-                      {QStringLiteral("width"), stock.width->value()},
-                      {QStringLiteral("height"), stock.height->value()},
+                      {QStringLiteral("width"), stock.width->millimetres()},
+                      {QStringLiteral("height"), stock.height->millimetres()},
                       {QStringLiteral("grain"), stock.grain->currentData().toString()}};
     if (stock.count->value() > 0) {
       value.insert(QStringLiteral("count"), stock.count->value());
@@ -277,13 +274,13 @@ std::optional<NestPartsChoice> askNestParts(QWidget* parent, const QList<NestPar
                                      {QStringLiteral("region"), offcuts.at(chosenOffcut).region},
                                      {QStringLiteral("grain"), offcutGrain->currentData().toString()}});
   }
-  choice.spacing = spacing->value();
-  choice.edge = edge->value();
-  choice.thickness = thickness->value();
+  choice.spacing = spacing->millimetres();
+  choice.edge = edge->millimetres();
+  choice.thickness = thickness->millimetres();
   choice.templateSetup = setup->currentData().toInt();
   if (!stocks.empty()) {
-    settings.setValue(QString::fromLatin1(kWidthKey), stocks.front().width->value());
-    settings.setValue(QString::fromLatin1(kHeightKey), stocks.front().height->value());
+    settings.setValue(QString::fromLatin1(kWidthKey), stocks.front().width->millimetres());
+    settings.setValue(QString::fromLatin1(kHeightKey), stocks.front().height->millimetres());
   }
   settings.setValue(QString::fromLatin1(kSpacingKey), choice.spacing);
   settings.setValue(QString::fromLatin1(kEdgeKey), choice.edge);

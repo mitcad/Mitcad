@@ -25,7 +25,7 @@ pub(crate) mod geometry;
 mod held;
 // A library part's material (mitcad#1817).
 mod library_material;
-mod meta;
+pub(crate) mod meta;
 // What BUILD reads of a placed part; the parts list and the properties
 // use it (mitcad#777).
 pub(crate) mod part_info;
@@ -35,9 +35,6 @@ pub(crate) mod sources;
 // Carriages joined by a Rigid joint or a Rigid Group move together
 // (mitcad#2274).
 pub(crate) mod follow;
-// A slot connector's hole frames on its holes (mitcad#3653).
-mod hole_frames;
-pub use hole_frames::{HoleFit, ON_HOLE, hole_fit, hole_frame_problems};
 // A sketch's region as a profile's section (mitcad#5762).
 pub(crate) mod sketch_section;
 pub use sketch_section::{SECTION_LENGTH, SketchSection};

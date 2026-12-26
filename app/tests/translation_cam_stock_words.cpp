@@ -5,26 +5,15 @@
 // with a warehouse, an inventory or a supply (mitcad#5354). The Swedish Git
 // text about another history names the repository with one word and keeps
 // its whole first sentence.
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 
-#include <cstdio>
-
-#include <QDir>
 #include <QString>
 #include <QTranslator>
 
 namespace {
 
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-
-int failures = 0;
-
-void check(bool condition, const QString& what) {
-  if (!condition) {
-    std::fprintf(stderr, "translation_cam_stock_words.cpp: %s\n", what.toUtf8().constData());
-    ++failures;
-  }
-}
+mitcad::tests::CatalogueChecks checks("translation_cam_stock_words.cpp");
 
 // A language, the stem (lower case) of its stock word as the glossary gives
 // it, and the words (lower case) of a warehouse, an inventory or a supply,
@@ -68,30 +57,23 @@ const Text kTexts[] = {
     {"mitcad::build::BuildListsDialog", "What each saw cut takes from the stock, for the stock pieces needed"},
 };
 
-bool load(QTranslator& translator, const QString& code) {
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  const bool loaded = translator.load(folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code)));
-  check(loaded, QStringLiteral("%1: the catalogue loads").arg(code));
-  return loaded;
-}
-
 void stockTests(const Language& language) {
   const QString code = QString::fromLatin1(language.code);
-  QTranslator catalogue;
-  if (!load(catalogue, code)) {
+  const QTranslator* catalogue = CATALOGUE(code);
+  if (catalogue == nullptr) {
     return;
   }
   const QString stock = QString::fromUtf8(language.stock);
   for (const Text& text : kTexts) {
     const QString source = QString::fromUtf8(text.source);
-    const QString translation = catalogue.translate(text.context, text.source);
-    check(!translation.isEmpty() && translation != source,
+    const QString translation = catalogue->translate(text.context, text.source);
+    CHECK(!translation.isEmpty() && translation != source,
           QStringLiteral("%1: \"%2\" is translated").arg(code, source));
     const QString lower = translation.toLower();
-    check(lower.contains(stock),
+    CHECK(lower.contains(stock),
           QStringLiteral("%1: \"%2\" names the stock %3 (\"%4\")").arg(code, source, stock, translation));
     for (const char* const* wrong = language.wrong; *wrong != nullptr; ++wrong) {
-      check(!lower.contains(QString::fromUtf8(*wrong)),
+      CHECK(!lower.contains(QString::fromUtf8(*wrong)),
             QStringLiteral("%1: \"%2\" names the stock, not a store or supply (\"%3\")").arg(code, source, translation));
     }
   }
@@ -106,38 +88,31 @@ QString swedishRepository() {
 
 void swedishRepositoryTests() {
   const QString repository = swedishRepository();
-  QTranslator catalogue;
-  if (!load(catalogue, QStringLiteral("sv"))) {
+  const QTranslator* catalogue = CATALOGUE(QStringLiteral("sv"));
+  if (catalogue == nullptr) {
     return;
   }
   const char* const source =
       "This repository has another history: Change… only takes a new address of the same repository. Choose an empty "
       "repository with Stop Syncing and Share, or open that project with Open from Git.";
-  const QString text = catalogue.translate("ProjectDialogs", source).toLower();
-  check(text.count(repository) == 3,
+  const QString text = catalogue->translate("ProjectDialogs", source).toLower();
+  CHECK(text.count(repository) == 3,
         QStringLiteral("sv: the text names the repository %1 three times (\"%2\")").arg(repository, text));
-  check(!text.contains(QStringLiteral("lager")) && !text.contains(QStringLiteral("lagringsplats")),
+  CHECK(!text.contains(QStringLiteral("lager")) && !text.contains(QStringLiteral("lagringsplats")),
         QStringLiteral("sv: the text has one word for the repository (\"%1\")").arg(text));
-  check(text.contains(QStringLiteral("samma %1.").arg(repository)),
+  CHECK(text.contains(QStringLiteral("samma %1.").arg(repository)),
         QStringLiteral("sv: the first sentence ends with the repository (\"%1\")").arg(text));
 }
-
-#endif
 
 } // namespace
 
 int translationCamStockWordsTests() {
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  failures = 0;
-  for (const Language& language : kLanguages) {
-    stockTests(language);
-  }
-  swedishRepositoryTests();
-  return failures;
-#else
-  std::fprintf(stderr, "translation_cam_stock_words.cpp: note: the build has no catalogues; nothing to check\n");
-  return 0;
-#endif
+  return checks.run([] {
+    for (const Language& language : kLanguages) {
+      stockTests(language);
+    }
+    swedishRepositoryTests();
+  });
 }
 
 MITCAD_UNIT_TEST(translationCamStockWordsTests);

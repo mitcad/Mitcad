@@ -46,6 +46,7 @@ function Run-Steps([string]$Scenario, [string]$Script, [string]$Name, [string]$W
   Ui-ExpectLog 'TestDriver: done' $What
   Ui-StopApp
 }
+$env:MITCAD_TEST_PREFERENCES_DONE = 'Escape'
 Run-Steps 'sync' 'settings-sync.mitcad-ui' 'settings-sync' 'the settings sync steps'
 # Another computer: a settings folder and application data of its own,
 # where sync was never on, and no stored setting (in the default layout,

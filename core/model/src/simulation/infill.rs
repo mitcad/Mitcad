@@ -25,6 +25,7 @@ use mitcad_fea::topology::infill::{
 use mitcad_fea::{Control, FeaError, SolverSettings, StaticProblem, StaticSolution};
 
 use super::printed::PrintedInputs;
+use super::problem::{SizedBy, solve_error};
 use super::{LoadSpec, SimulationStudy, SupportSpec};
 
 /// The most design iterations a study may ask for.
@@ -216,8 +217,12 @@ pub(super) fn solve_optimised(
             zoned_materials(&problem.mesh, print.layout, &inputs.bodies, &infills)
                 .map_err(FeaError::Setup)?;
         let quiet = Control::none().with_gpu(control.gpu_allowed());
-        let solution =
-            mitcad_fea::solve_static_with_materials(problem, &materials, solver, &quiet)?;
+        let solution = mitcad_fea::solve_static_with_materials(problem, &materials, solver, &quiet)
+            .map_err(|e| match e {
+                // On the study's mesh, not the search's voxels.
+                FeaError::TooLarge { .. } => FeaError::Setup(solve_error(e, SizedBy::Elements)),
+                other => other,
+            })?;
         let lowest = |which| {
             printed
                 .min_safety(&problem.mesh, &solution.cases, which)
@@ -248,7 +253,7 @@ pub(super) fn solve_optimised(
         &mut check,
         &observer,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| solve_error(e, SizedBy::InfillVoxels))?;
     let (solution, mut printed) = kept.ok_or("no wall count was analysed")?;
     printed.optimised = Some(Box::new(results));
     Ok((solution, printed))

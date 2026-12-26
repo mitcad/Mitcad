@@ -3,8 +3,9 @@
 # (mitcad#5365, GitHub mitcad/Mitcad#1718): the first start
 # (sketch-show-annotations.mitcad-ui) left both unchecked; this start opens
 # Sketch1 of sketch-show-annotations.json with both still unchecked, no
-# value and no symbol drawn. A (Hide/Show Constraints and Dimensions)
-# checks both again, draws them and saves them, which the next start reads
+# value and no symbol drawn. A (Hide/Show Constraints and Dimensions) steps
+# on from there (mitcad#6970, GitHub mitcad/Mitcad#1978): dimensions only,
+# constraints only, both, each drawn and saved; the next start reads the last
 # (sketch-show-annotations-reopen.mitcad-ui).
 # Run by tools/ui-sketch-show-annotations-test.sh (Linux).
 expect-ever 'View area'
@@ -24,15 +25,40 @@ expect-widget-property paletteConstraints checked false
 expect-no-log '^Sketch dimension halos: '
 screenshot '${MITCAD_TEST_WORK}/sketch-show-annotations-restart-off.png'
 
-# A shows both again, and saves them.
+# A shows the dimensions only, and saves that.
 mark
 key a
-wait-log '^Sketch dimensions and constraints shown$' 10
+wait-log '^Sketch dimensions shown, constraints hidden$' 10
 wait-log '^Show dimensions on$' 10
-wait-log '^Show constraints on$' 10
-wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
 wait-log '^Sketch dimension halos: 1 (dark|light)$' 10
 wait-idle
+expect-no-log '^Show constraints '
+expect-no-log '^Sketch symbols drawn: '
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked false
+expect-setting sketch/showDimensions true
+expect-setting sketch/showConstraints false
+
+# The next A: the constraints only.
+mark
+key a
+wait-log '^Sketch dimensions hidden, constraints shown$' 10
+wait-log '^Show dimensions off$' 10
+wait-log '^Show constraints on$' 10
+wait-log '^Sketch symbols drawn: (fix|horizontal) [0-9]+' 10
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked true
+expect-setting sketch/showDimensions false
+expect-setting sketch/showConstraints true
+
+# The next A: both.
+mark
+key a
+wait-log '^Sketch dimensions shown, constraints shown$' 10
+wait-log '^Show dimensions on$' 10
+wait-idle
+expect-no-log '^Show constraints '
 expect-widget-property paletteDimensions checked true
 expect-widget-property paletteConstraints checked true
 expect-setting sketch/showDimensions true

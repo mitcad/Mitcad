@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ParameterField.hpp"
+#include "Diagnostics.hpp"
 #include "ModelMessages.hpp"
 
 #include <algorithm>
@@ -1120,7 +1121,7 @@ bool ParameterField::fill() {
     }
     // Logged in English, for the UI tests.
     const QString shownName =
-        linked.isEmpty() ? p.name : QStringLiteral("%1 [from %2]").arg(p.name, p.sourceParameter);
+        linked.isEmpty() ? p.name : QStringLiteral("%1 [from %2]").arg(p.name, linkedSourceName(p));
     logged << (choice.problem.isEmpty() ? shownName : QStringLiteral("%1 (%2)").arg(shownName, choice.problem));
   }
   // The field's own parameter where a value that uses it keeps it as a user
@@ -1383,6 +1384,9 @@ void ParameterField::place() {
 }
 
 void ParameterField::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isOpen()) {
     return;
   }
@@ -1416,6 +1420,9 @@ void ParameterField::logPlaces() {
 }
 
 void ParameterField::logFx() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!m_edit->isVisible()) {
     return;
   }
@@ -1625,6 +1632,9 @@ void ParameterField::updateStepButtons() {
 
 void ParameterField::logStepPlaces() {
   m_stepPlacesQueued = false;
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QWidget* buttons = stepButtons();
   if (buttons == nullptr || !buttons->isVisible()) {
     return;
@@ -1866,6 +1876,7 @@ void ParameterField::openCreateEditor() {
     setup.unit = QStringLiteral("deg");
     break;
   case ParameterKind::Unitless:
+  case ParameterKind::Ratio:
     break;
   case ParameterKind::Text:
     setup.unit = QStringLiteral("Text");

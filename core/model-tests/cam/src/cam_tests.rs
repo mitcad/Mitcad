@@ -7,9 +7,7 @@
 //! (and up to date again by its undo), the G-code in millimetres and
 //! inches, a pocket on a round face whose arcs stay arcs, refusals in
 //! words, the design file's `cam` section read back (and read tolerantly;
-//! one that cannot be read opens the design without its CAM, mitcad#2581,
-//! and a design recovered from autosave takes it over from its file,
-//! mitcad#2587)
+//! one that cannot be read opens the design without its CAM, mitcad#2581)
 //! and the machine library's files; a setup's eye kept in the design and
 //! undone; inputs picked in each placement of a component placed twice
 //! outlined where that placement puts them; values that name a parameter
@@ -54,6 +52,8 @@ mod tap_h2b_tests;
 // Toolpath patterns (PT1).
 #[path = "pattern_earlier_6477_tests.rs"]
 mod pattern_earlier_6477_tests;
+#[path = "pattern_parameters_6686_tests.rs"]
+mod pattern_parameters_6686_tests;
 #[path = "pattern_pt1_tests.rs"]
 mod pattern_pt1_tests;
 #[path = "sort_pt3_tests.rs"]
@@ -554,7 +554,14 @@ fn a_setup_is_written_in_millimetres_or_inches() {
     assert_eq!(post["extension"], json!("ngc"));
     assert!(post["text"].as_str().unwrap().contains("G20"));
     let dialects = query(&doc, json!({"query": "cam_dialects"}));
-    assert!(dialects["dialects"].as_array().unwrap().len() >= 7);
+    // Each controller as the engine names it, a milling one without `lathe`.
+    assert!(
+        dialects["dialects"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"id": "estlcam", "label": "Estlcam", "extension": "nc"})),
+        "{dialects}"
+    );
 }
 
 #[test]
@@ -707,17 +714,6 @@ fn the_cam_section_is_saved_and_read_back() {
     newer["cam"]["machines"][0]["probe"] = json!({"kind": "touch"});
     let read = Document::from_json(&newer.to_string(), MockKernel::default()).unwrap();
     assert_eq!(read.to_json(), saved);
-
-    // Two operations with one id: the section cannot be read, and the
-    // design opens without it (mitcad#2581, the next test).
-    let mut twice = file.clone();
-    twice["cam"]["setups"][0]["operations"][1]["id"] = json!(2);
-    let read = Document::from_json(&twice.to_string(), MockKernel::default()).unwrap();
-    assert_eq!(
-        read.unknown_fields().unreadable_cam.as_deref(),
-        Some("two setups or operations have the same id")
-    );
-    assert!(!read.to_json().contains("\"cam\""));
 }
 
 /// The open warning of a design whose CAM section could not be read
@@ -914,22 +910,19 @@ fn a_cam_section_that_cannot_be_read_opens_the_design_without_it() {
     ));
 }
 
-/// A design recovered from autosave (mitcad#2587) is read from text that
-/// has neither the CAM section that could not be read nor the fields of a
-/// newer MitCad: it takes them over from the file it will be saved over, so
-/// that saving over that file is flagged as the design opened from it is.
+/// What a design's text has that is not read (mitcad#2587): a CAM section
+/// that cannot be read, with the reason, and the fields of a newer MitCad.
+/// A design recovered from autosave takes them over from its file
+/// (`recovered_fields_not_read_2587_tests.rs` in the files crate); a path
+/// without a file gives it none, though it has fields of its own.
 #[test]
-fn a_recovered_design_takes_what_its_file_has_not_read_from_the_file() {
+fn fields_not_read() {
     let mut doc = machined();
     command(&mut doc, json!({"cmd": "cam_generate"}));
     let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     file["cam"]["setups"][0]["operations"][1]["id"] = json!(2);
     file["future_notes"] = json!([]);
-    let dir = unique_temp_dir("recovered-unreadable-cam");
-    let path = dir.join("design.mitcad");
-    let other = dir.join("copy.mitcad");
     let text = file.to_string();
-    std::fs::write(&path, &text).unwrap();
 
     // Only the top level and the CAM section are read.
     let found = mitcad_model::file::fields_not_read(&text).unwrap();
@@ -950,64 +943,14 @@ fn a_recovered_design_takes_what_its_file_has_not_read_from_the_file() {
         Err(FileError::Syntax(_))
     ));
 
-    // The autosaved text of the design opened from the file has neither.
-    let opened = Document::load_design(&path, MockKernel::default()).unwrap();
-    assert_eq!(
-        opened.fields_dropped_by_saving(&path),
-        ["cam", "future_notes"]
-    );
-    let recovered = Document::from_json(&opened.to_json(), MockKernel::default()).unwrap();
-    assert!(recovered.fields_dropped_by_saving(&path).is_empty());
-
-    // Taken over from the file: a save over it drops them, flagged first;
-    // another file's save drops nothing.
-    let kept = recovered.keep_fields_not_read(&path).unwrap();
-    assert_eq!(kept.not_read(), ["cam", "future_notes"]);
-    assert_eq!(recovered.unknown_fields(), kept);
-    assert_eq!(
-        recovered.fields_dropped_by_saving(&path),
-        ["cam", "future_notes"]
-    );
-    assert!(recovered.fields_dropped_by_saving(&other).is_empty());
-    let answer = query(
-        &recovered,
-        json!({"query": "unknown_fields", "path": path.display().to_string()}),
-    );
-    assert_eq!(answer["fields"], json!(["cam", "future_notes"]));
-    assert_eq!(
-        answer["unreadable"],
-        json!([{"field": "cam", "reason": "two setups or operations have the same id"}])
-    );
-    assert_eq!(
-        answer["message"],
-        "saving over this design drops its CAM (machines, setups and operations), which this \
-         MitCad could not read, and the field `future_notes` that a newer MitCad wrote"
-    );
-    recovered.save_file(&other, FileFormat::Single).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "Save As");
-    recovered.save_file(&path, FileFormat::Single).unwrap();
-    let written = file_value(&path);
-    assert!(written.get("cam").is_none());
-    assert!(written.get("future_notes").is_none());
-    assert_eq!(written["features"], file["features"]);
-    assert!(recovered.fields_dropped_by_saving(&path).is_empty());
-
-    // A path without a file keeps nothing; a file that is no design is an
-    // error, and what was kept stays.
     let again = Document::from_json(&text, MockKernel::default()).unwrap();
     assert_eq!(again.unknown_fields().not_read(), ["cam", "future_notes"]);
-    let missing = dir.join("missing.mitcad");
+    let missing = std::path::Path::new("no-such-folder/missing.mitcad");
     assert_eq!(
-        again.keep_fields_not_read(&missing).unwrap().not_read(),
+        again.keep_fields_not_read(missing).unwrap().not_read(),
         Vec::<String>::new()
     );
-    assert!(again.fields_dropped_by_saving(&missing).is_empty());
-    let broken = dir.join("broken.mitcad");
-    std::fs::write(&broken, "{\"format\": ").unwrap();
-    let before = recovered.keep_fields_not_read(&other).unwrap();
-    assert!(recovered.keep_fields_not_read(&broken).is_err());
-    assert_eq!(recovered.unknown_fields(), before);
-    remove_temp(&dir);
+    assert!(again.fields_dropped_by_saving(missing).is_empty());
 }
 
 #[test]
@@ -2045,7 +1988,7 @@ fn generate_computes_only_the_operations_that_changed() {
 
     // The pocket's stepover made finer: Generate computes the pocket and
     // the drilling after it, whose Auto Top follows what the earlier
-    // operations cut (user 2026-12-15, answer 6b); not the others.
+    // operations cut; not the others.
     let pocket =
         query(&doc, json!({"query": "cam_setups"}))["setups"][0]["operations"][1]["id"].clone();
     command(

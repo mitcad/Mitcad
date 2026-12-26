@@ -128,6 +128,16 @@ int sketchConvertibleTests() {
   linked.curveFits.push_back(fit);
   CHECK(linked.convertible(QStringLiteral("c20")));
   CHECK(!linked.convertible(QStringLiteral("c4")));
+  // Any curve or point of an airfoil converts it whole (mitcad#6184).
+  SketchModel drawn = reported();
+  AirfoilData airfoil;
+  airfoil.id = QStringLiteral("k30");
+  airfoil.upper = QStringLiteral("c9");
+  airfoil.members = {QStringLiteral("c9"), QStringLiteral("p7")};
+  drawn.airfoils.push_back(airfoil);
+  CHECK(drawn.convertible(QStringLiteral("c9")));
+  CHECK(drawn.convertible(QStringLiteral("p7")));
+  CHECK(!drawn.convertible(QStringLiteral("c4")));
   return failures;
 }
 

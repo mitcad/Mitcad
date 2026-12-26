@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/ExtrudeCommands.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp
+# check-all sources: app/commands/ExtrudeCommands.cpp app/commands/SketchCurvePicks.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/cli
 # An open spline clicked in Extrude without changing Type (mitcad#2594) in
 # the build VM, as tools/ui-extrude-thin-open-curve-test.sh on Linux: the

@@ -4614,9 +4614,9 @@ side with 2 (MitCad's options, `mitcadblend`):
 
 The difference at a copy, 0.609 + 0.782 = 1.391 mm³, is the file's gap at
 each S-shaped copy (1.40 mm³, mitcad#5412's volumes). The copy at 162°,
-where the cylinder's helical top edge ends inside the fin's lens, has the
-fourth edge over part of the lens only. The kernel does not round it
-there: a case of its own.
+where the cylinder's helical top edge ends inside the fin's lens, is a
+case of its own: the kernel does not round the fourth edge there, and
+neither did the file (the tenth round).
 
 What is left of the ticket's chain for C-Pattern1 (item 138), in order:
 
@@ -4630,7 +4630,7 @@ What is left of the ticket's chain for C-Pattern1 (item 138), in order:
    keeping Fillet5's fourth edge by its two faces (the fin's top
    `F143:start(r{c4[c5,c5]#0,c5[c4,c4]#0})` and the nut's cylinder
    `F17:side(c7)`), so that the pattern's copies find it by name.
-3. The copy at 162°: the concave edge over part of the lens.
+3. The copy at 162° (the tenth round).
 4. `f3d.sweep_carried` checking item 138.
 
 | Group | Achieved / target | Cause of the gap |
@@ -4639,7 +4639,7 @@ What is left of the ticket's chain for C-Pattern1 (item 138), in order:
 | the end's faces against the file's (tip pieces, end faces' rests) | 4 / 4 | within 0.003 mm² |
 | the two-step top on the replay's copies (234°, 306°, 18°) | 3 / 3 | |
 | the top's volume against the file's at those copies | 1 / 1 | 1.391 against 1.40 mm³ |
-| the copy at 162° | 0 / 1 | the concave edge over part of the lens fails in the kernel |
+| the copy at 162° | 0 / 1 | the concave edge fails in the kernel (the file kept it, the tenth round) |
 | C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the dressup's order, the fillet set's edges and the import's lost edge not written yet; the copy at 162° |
 
 The bundle check then failed `geometry.port.3375` at radius 2: not valid,
@@ -4656,6 +4656,103 @@ guide eased there, within 3.4 µm of its course (the port's notes,
 the contacts' curves loop"). Radius 2 on the test's body: valid, 12 faces,
 0.11556 mm³ taken away, tolerances at most 0.0082; the replay's copies as
 above.
+
+#### Tenth round: the order, the edge and the copy the file did not round (mitcad#3375)
+
+**The order.** `round_edges` (`geometry/src/dressup.cpp`) already rounds a
+foot corner's convex edges after its concave ones (`FootCorners`), but one
+corner at a time, with every other corner's edges in the first build. With
+several fins that first build holds the other fins' pairs, which do not
+build together, so no corner's passes succeed. Where none does, each
+corner's part in its own group of edges the kernel rounds apart is now
+tried on its own (`in_apart_groups`). The parts that build are then made
+one after the other, each with its concave edges first and its convex ones
+after, and all the other edges last, in one build. The foot's two edges,
+whose concave one does not build alone, are among those last.
+
+The feet come last for a reason. Until bundle-dev-1233 the first build held
+the feet and every top's concave edge. That build succeeded; the pass along
+the tops' convex edges after it was built by the kernel and then refused by
+the dressup's checks of its result, with three copies as with one fin. (The
+trace did not say which check; it now names what failed.) Built group by
+group, a top before its own foot, all three copies came through. What the
+fillet fell back on differed: two fins went group by group and got the
+S-shaped top, one fin alone built at once with its top joined as its foot is.
+
+| One fin's top and foot, radius 2: areas in mm² | the top's roundings | the foot's | left over |
+|---|---|---|---|
+| the file's S-shaped tops (234°, 306°, 18°) | 4.17 and 3.48 | 4.84 and 3.92 | none |
+| two fins in one fillet, group by group | 4.167 and 3.494 | 4.845 and 3.919 | none |
+| one fin in the kernel's single build | 4.845 and 3.919 | 4.845 and 3.919 | 1.330 |
+
+The group by group way also built the foot at 162° 0.1 % smaller. The
+kernel's error for all the groups named that foot, and a group so named was
+not tried again at its exact size (mitcad#4855). But a lens's two roundings
+are joined only where the whole build comes through, so its failure may be
+another group's: such a group (`rounds_a_lens`) is now tried at its size.
+
+Test: `geometry.fillet_lens_top_concave_first` (one lens top; one fin and
+two with tops and feet, the top's two areas and every fin alike).
+
+**The edge.** A fillet set may name edges it rounds only where the body
+has them (`optional_edges`, the API reference's dress-ups). The import
+writes Fillet5's fourth edge there, between the fin's top and the nut's
+cylinder, found by the two faces (`core/import-replay/src/lost_edges.rs`).
+The original lacks it, and the pattern's copies find it by its name.
+
+**The copy at 162°.** The eighth and ninth rounds took the edge to exist
+over part of the lens there. Read from the bodies (no run: the replay's
+state before the copies' rounding and the file's state after the pattern,
+both kept by earlier checks):
+
+| At 162° | The replay's body before the rounding | The file's body after the pattern |
+|---|---|---|
+| the edge between the fin's top and the nut's cylinder | whole, 156.156° to 167.844° | still there, a circle's arc of radius 25 at the top's height, 157.308° to 166.692° |
+| the fin's top | the lens, unrounded | the convex rounding only: 6.51 mm² in one face, where the replay's is 6.02 + 2 × 0.25 |
+| the rounding of the concave edge | the kernel gives no result | none |
+
+Beside the edge, the tip of the helical pocket in the nut's wall reaches
+over the lens's end (its ceiling 0 to 0.013 mm above the edge's rounding
+contact, up to 157.1°); the concave rounding's contact would cross it at
+about 156.5°. The file has no rounding there: it left the edge as it is
+and rounded the other three. The 0.35 mm² face at the rim, which the
+mitcad#5412 section lists, is a sliver at most 4.4 µm off the plain wall.
+At 234°, 306° and 18° the file's body has no edge left on that arc.
+
+So a kernel that rounded the edge at 162° would take the copy about
+1.4 mm³ away from the file's, and no port patch is needed. The pattern's
+definition says it instead: a circular pattern of features names, by
+copy, edges its fillets leave as they are (`unrounded_edges`, the API
+reference's solid features). The import reads them from the file's body
+after the pattern: an edge the original lacks, whose place at a copy still
+lies on that body's edges at a quarter, half and three quarters of its
+length, within the import's geometric tolerance, was not rounded there.
+Its place is where its two faces meet, beside the curve the file stores
+for it: that curve is older than the fin's top, which lies 0.5 mm higher
+since (40.932 against 41.432). It is one reading: nothing is varied and no definition is
+tried for it.
+
+**The first bundle check** (bundle-dev-1229) showed that the edge was
+still left out, so nothing after it was tried. The nut's wall is one face
+joined of two features' faces, named by both in the file, and both names'
+faces carry the stored curve: the import took them for two faces and did
+not choose. The fin's foot edge, which is found, names the same joined
+face, and now tells it. An edge's place was also looked for on the stored
+curve itself, 0.5 mm below the edge; it is taken from the two faces now.
+
+The row `db73863f` now holds #138 to its verified result carried on
+(`carried:`), with no base feature between it and the item before it.
+Nothing was imported in this round; the values are bundle-dev-1245's, where
+all eight groups of the copies' edges were built together at their exact
+size in 10.1 s (group by group before, 25 s for the definition).
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| Fillet5's edges named (item 137) | 4 / 4 | (three read, the fourth by its two faces, inferred) |
+| the copies' concave edge as the file has it: rounded at 234°, 306°, 18°, left at 162° | 4 / 4 | |
+| the kernel steps the copies need (the ninth round, OCCT lab) | 3 / 3 | |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 1 / 1 | |
+| the copies' tops with the file's face areas (4.166 and 3.493 mm² against 4.166 and 3.477; 6.513 against 6.513 at 162°) | 4 / 4 | |
 
 ## A rounding over a boss's rounded foot that touches its edge (mitcad#3944)
 
@@ -7119,7 +7216,8 @@ is left out as an edge the file no longer has. At the copies at 234°,
 306° and 18° the cylinder goes on above the fin's top and the edge is
 there. The file rounds it with the others: the S-shaped blend
 (mitcad#3375's second round measured it, the concave rounding first). At
-162° the edge exists over part of the lens only. The distances the check
+162° the file left the edge as it is (mitcad#3375's tenth round; this
+round took it to exist over part of the lens only). The distances the check
 prints at its off points (0.04 and 0.08 mm, the replay's bodies before
 the item and the file's alike) do not show this. They compare the bodies
 before the item at one point, and the nut's top beside each copy differs
@@ -7148,7 +7246,7 @@ round), so this round wrote no code.
 |---|---|---|
 | definition 1's end face off, explained | 1 / 1 | the foot's rounding, missing in that definition |
 | the copies' sides and feet against the file's | 4 / 4 | |
-| the copies' tops against the file's | 0 / 4 | the file rounds the edge between the fin's top and the nut's cylinder, which only the copies have (three whole, one in part) |
+| the copies' tops against the file's | 0 / 4 | the file rounds the edge between the fin's top and the nut's cylinder, which only the copies have (at 234°, 306° and 18°; kept at 162°) |
 | the volume gap accounted for | 4.21 / 4.21 mm³ | three S-shaped tops, 1.40 mm³ each |
 | definition 2 matched from state 86 | 0 / 1 | mitcad#3375's open chain (1 to 3 above), first the OCCT corner at the tips |
 
@@ -7448,8 +7546,8 @@ mirrored ends, on input that is the same at both.
 gives the file's x = -6.2 end. If it does, the whole difference comes
 from #38's short end, which the real rounding does not make on that
 input; if it does not, the kernel's corner differs from the file's on
-the same input as well. The designs row now writes #38's and #39's
-bodies in a probe (`probe: MITCAD_IMPORT_DUMP=5ef2dbd5.items
+the same input as well. The designs row wrote #38's and #39's bodies in
+a probe until mitcad#5907 was done (`probe: MITCAD_IMPORT_DUMP=5ef2dbd5.items
 MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13`), into the build's
 `tools/cli/5ef2dbd5.items/`, and
 `tools/import-dump/5ef2dbd5-tab-end-roundings.tcl` runs both items on the

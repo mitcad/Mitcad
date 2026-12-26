@@ -152,6 +152,7 @@ impl<K: Kernel> Document<K> {
         self.feature_result(uid)?
             .output
             .as_deref()?
+            .extras
             .spatial
             .as_deref()
     }
@@ -246,7 +247,7 @@ impl<K: Kernel> Document<K> {
             .or_else(|| result.result(entry.uid));
         if let Some(output) = found
             .and_then(|r| r.output.as_ref())
-            .and_then(|o| o.spatial.clone())
+            .and_then(|o| o.extras.spatial.clone())
         {
             return Ok(output);
         }

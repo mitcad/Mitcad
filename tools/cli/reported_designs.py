@@ -51,6 +51,10 @@ TRACE_CLOCK = re.compile(r"^(\S+: )[0-9.]+ s: (.*)$")
 # step of a shell (MITCAD_SHELL_TRACE, `shell trace: step the cavity:
 # 14.694 s`, `… failed after 1.782 s`).
 OWN_TIMES = re.compile(r"^((?:dressup-tries|shell trace): .*?)(?: in|: failed after|:) ([0-9.]+) s$")
+# A timed step as it ends (MITCAD_STEP_TIMES or MITCAD_SHELL_TRACE), and a
+# feature's evaluation as it starts and ends (evaluation_steps, mitcad#6822).
+STEP_ENDED = re.compile(r"^shell trace: step (.*?)(: failed after|:) ([0-9.]+) s$")
+EVALUATION = re.compile(r"^Timing evaluate (\S+) .*: (started|[0-9.]+ ms)$")
 SLOW_STEP = 1.0  # seconds: a step printed from this long on
 SLOWEST_STEPS = 8  # steps printed per run
 # A traced step that says why something was refused, printed however long
@@ -197,7 +201,8 @@ def timed_run(case, arguments, **options):
     timed as it comes, so that the steps of a kernel trace the caller
     turns on in `env` (TRACED_STEPS, written as each step begins) that took
     a second or more are printed too (print_slow_steps, mitcad#4915). The
-    completed process, its stderr without the timing and trace lines."""
+    completed process, its stderr without the timing and trace lines, the
+    whole of it in `timing` (evaluation_steps)."""
     env = dict(options.pop("env", None) or os.environ, MITCAD_LOG_TIMING="1")
     started = time.monotonic()
     process = subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -219,7 +224,9 @@ def timed_run(case, arguments, **options):
     print_slow_steps(lines, ended)
     print_trace_causes(lines)
     print_own_times(stderr)
-    return subprocess.CompletedProcess(arguments, process.returncode, stdout, untimed(stderr))
+    done = subprocess.CompletedProcess(arguments, process.returncode, stdout, untimed(stderr))
+    done.timing = stderr
+    return done
 
 
 def print_trace_causes(lines):
@@ -299,19 +306,45 @@ def print_times(case, seconds, stderr):
         print(f"  ... {len(slow) - SLOWEST} more of a second or more")
 
 
+def evaluation_steps(timing, uid):
+    """The evaluations of the feature `uid` that ran timed steps, in their
+    order, from a run's `timing` (timed_run with MITCAD_STEP_TIMES in its
+    `env`): (seconds, steps) each, the steps {name: [times run, seconds,
+    times failed]} in the order they first ended. A step's time holds that
+    of the steps inside it."""
+    found = []
+    steps = {}
+    for line in (timing or "").splitlines():
+        m = EVALUATION.match(line)
+        if m:
+            if m.group(2) != "started" and m.group(1) == uid and steps:
+                found.append((float(m.group(2).split()[0]) / 1000.0, steps))
+            steps = {}
+            continue
+        m = STEP_ENDED.match(line)
+        if m:
+            step = steps.setdefault(m.group(1), [0, 0.0, 0])
+            step[0] += 1
+            step[1] += float(m.group(3))
+            step[2] += 1 if "failed" in m.group(2) else 0
+    return found
+
+
 def untimed(text):
     """The output without MITCAD_LOG_TIMING's lines and the traced steps'."""
     return "".join(line for line in (text or "").splitlines(keepends=True)
                    if not line.startswith(("Timing ",) + TRACED_STEPS))
 
 
-def run(cli, work, case, design, steps, preview=None, query=None, save=None):
+def run(cli, work, case, design, steps, preview=None, query=None, save=None, store=None):
     """mitcad-cli run of the script `steps` on `design`; returns the
     preview's answer of `preview` (a command) and the answer of `query`,
     each None when not asked; with `save` the design is written there.
     `query` may be a list of queries, asked in turn of the same document
     (one opening of the design for them all, mitcad#4858): its answer is
-    then the list of their answers."""
+    then the list of their answers. With `store` the opening takes the
+    results that result store holds (`import-f3d --result-store`'s) instead
+    of evaluating every feature again, as the application opens an import."""
     script = os.path.join(work, f"{case}-script.json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump([{"comment": f"mitcad#3748: {case}."}] + steps, f, indent=1)
@@ -328,6 +361,8 @@ def run(cli, work, case, design, steps, preview=None, query=None, save=None):
         arguments += [f"--{key.rstrip('0123456789')}", asked, answers[key]]
     if save is not None:
         arguments += ["--save", save]
+    if store is not None:
+        arguments += ["--result-store", store]
     done = timed_run(case, arguments)
     if done.returncode != 0:
         fail(f"{case}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")

@@ -28,7 +28,7 @@ link elements (under a thousand objects).
 Entry points: `mitcad-cli import-fcstd <file.FCStd> [--save out.mitcad]
 [--report report.json] [--bodies-only] [--reference dump.json] [--set
 name=expression]... [--json]`; the `import_fcstd` command, run with OCCT by
-`core/ffi/src/fcstd_import.rs`. The application runs it in the import
+`core/ffi-imports/src/fcstd_import.rs`. The application runs it in the import
 process, like the `.f3d` import.
 
 ## Stage 1: structure and stored bodies
@@ -1046,9 +1046,9 @@ another), and the lines come in the documents' order. The ctest
 checks single documents found by their content ids under those folders
 and the folders beside them (reported documents): no fallback (a document
 that falls back is in the lab queue by its content id; the count an entry
-could allow, mitcad#1557, went with mitcad#2739), and the
-Body's volume within the bounds it gives (FreeCAD's within 1e-6
-relative). A full run for
+could allow, mitcad#1557, went with mitcad#2739), the Body's volume within
+the bounds it gives (FreeCAD's within 1e-6 relative), and the outcomes of
+the objects listed for it. A full run for
 numbers before and after a change:
 `MITCAD_CORPUS_JOBS=8 ctest --test-dir build/dev -R freecad.corpus -V`,
 or with a release build's CLI

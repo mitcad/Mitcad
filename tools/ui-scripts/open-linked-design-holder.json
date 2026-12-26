@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The holder of tools/ui-open-linked-design-test.sh (mitcad#6574), run in the folder of part.mitcad (tools/ui-scripts/linked-design-part.json) and sub.mitcad (tools/ui-scripts/linked-subassembly-edit-sub.json): a plate of its own (Plate:1, O1, 40 x 40 x 5, 8000 mm3), the part linked on its far corner (part:1, O2, 1000 mm3) and sub linked with its components on its near one (sub:1, O3: Bracket's cube 1000 mm3 and Pin's 8 mm3)."},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+    "length": 40, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "insert_component", "path": "part.mitcad", "transform": [[1, 0, 0, 25], [0, 1, 0, 25], [0, 0, 1, 5]]},
+  {"cmd": "insert_component", "path": "sub.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 5]]},
+  {"expect": {"bodies": 4, "world_volume": 10008}}
+]

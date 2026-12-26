@@ -631,3 +631,34 @@ fn the_older_g_pipe_sizes_are_in_the_catalogue_and_fill_the_panel() {
         assert!(near(bore["diameter"].as_f64().unwrap(), minor), "{bore}");
     }
 }
+
+/// The finer ISO metric pitches of ISO 261's clause 5.4 (mitcad#7006): the
+/// standard query fills their pitch, their major diameter outside and their
+/// basic minor diameter inside; a size past the clause's limits is refused.
+#[test]
+fn the_clause_5_4_pitches_fill_the_panel() {
+    let doc = threaded("fanuc_turning");
+    for (designation, major, minor, pitch) in [
+        ("M10x0.5", 10.0, 9.458734, 0.5),
+        ("M50x1", 50.0, 48.917468, 1.0),
+        ("M160x2", 160.0, 157.834936, 2.0),
+    ] {
+        let outside = query(
+            &doc,
+            json!({"query": "cam_thread_standard", "standard": "iso_metric",
+                   "designation": designation}),
+        );
+        assert_eq!(outside["pitch"], json!(pitch), "{outside}");
+        assert_eq!(outside["diameter"], json!(major), "{outside}");
+        let bore = query(
+            &doc,
+            json!({"query": "cam_thread_standard", "standard": "iso_metric",
+                   "designation": designation, "inside": true}),
+        );
+        assert!(near(bore["diameter"].as_f64().unwrap(), minor), "{bore}");
+    }
+    query_refused(
+        &doc,
+        json!({"query": "cam_thread_standard", "standard": "iso_metric", "designation": "M160x1.5"}),
+    );
+}

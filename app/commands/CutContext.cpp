@@ -9,16 +9,21 @@ namespace mitcad::cmd {
 namespace {
 
 // The path of the occurrence of the `components` query's tree that places
-// `component` first (depth first); empty when it is placed nowhere.
-QString firstPlacing(const QJsonArray& level, const QString& parent, const QString& component) {
+// `component` first (depth first); empty when it is placed nowhere. With
+// `shownOnly`, the first one shown with every occurrence above it.
+QString firstPlacing(const QJsonArray& level, const QString& parent, const QString& component, bool shownOnly) {
   for (const QJsonValue& value : level) {
     const QJsonObject occurrence = value.toObject();
+    if (shownOnly && !occurrence.value(QStringLiteral("visible")).toBool(true)) {
+      continue;
+    }
     const QString uid = occurrence.value(QStringLiteral("uid")).toString();
     const QString path = parent.isEmpty() ? uid : parent + QLatin1Char('/') + uid;
     if (occurrence.value(QStringLiteral("component")).toString() == component) {
       return path;
     }
-    const QString inside = firstPlacing(occurrence.value(QStringLiteral("children")).toArray(), path, component);
+    const QString inside =
+        firstPlacing(occurrence.value(QStringLiteral("children")).toArray(), path, component, shownOnly);
     if (!inside.isEmpty()) {
       return inside;
     }
@@ -70,12 +75,31 @@ QString firstOccurrencePath(const QJsonObject& components, const QString& compon
   if (component.isEmpty() || component == QStringLiteral("C0")) {
     return QString();
   }
-  return firstPlacing(components.value(QStringLiteral("occurrences")).toArray(), QString(), component);
+  return firstPlacing(components.value(QStringLiteral("occurrences")).toArray(), QString(), component, false);
 }
 
-QString cutContextPath(const QJsonObject& components, const QString& component, const QString& seen) {
+QString seenOccurrencePath(const QJsonObject& components, const QString& component) {
+  if (component.isEmpty() || component == QStringLiteral("C0")) {
+    return QString();
+  }
+  const QString shown =
+      firstPlacing(components.value(QStringLiteral("occurrences")).toArray(), QString(), component, true);
+  return shown.isEmpty() ? firstOccurrencePath(components, component) : shown;
+}
+
+QString contextPathToWrite(const QJsonObject& components, const QString& component) {
+  const QString seen = seenOccurrencePath(components, component);
+  return seen == firstOccurrencePath(components, component) ? QString() : seen;
+}
+
+QString cutContextPath(const QJsonObject& components, const QString& component, const QString& seen,
+                       const QString& home) {
   const PathWalk walk = walkPath(components, component, seen);
-  return walk.placing ? walk.placed : firstOccurrencePath(components, component);
+  if (walk.placing) {
+    return walk.placed;
+  }
+  const PathWalk kept = walkPath(components, component, home);
+  return kept.placing && kept.placed == home ? home : seenOccurrencePath(components, component);
 }
 
 bool repairCutContext(QJsonObject& scope, const QJsonObject& components) {
@@ -92,6 +116,8 @@ bool repairCutContext(QJsonObject& scope, const QJsonObject& components) {
   if (!walk.listed || (walk.placing && walk.placed == occurrence)) {
     return false;
   }
+  // The first occurrence whatever is shown: the links saved with such a
+  // scope lead there (mitcad#6471).
   const QString path = walk.placing ? walk.placed : firstOccurrencePath(components, component);
   if (path == occurrence) {
     // A component placed nowhere: nothing better to name.

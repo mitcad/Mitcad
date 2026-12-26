@@ -495,7 +495,7 @@ fn members_and_sets_change_without_a_recompute_and_the_items_stay() {
     assert_eq!(query(&doc, json!({"query": "timeline"})), timeline);
     assert_eq!(doc.recompute_count(), recomputes);
     for label in [
-        "Delete Construction Set Guides",
+        "Dissolve Construction Set Guides",
         "Rename Construction Set ConstructionSet1",
         "Add Construction Set Skins",
         "Change Construction Set ConstructionSet1",
@@ -523,4 +523,42 @@ fn members_and_sets_change_without_a_recompute_and_the_items_stay() {
     assert_eq!(listed["type"], "spatial_sketch");
     assert_eq!(listed["exists"], true);
     assert_eq!(listed["active"], true);
+}
+
+/// Every curve feature is construction geometry (mitcad#6473): a new
+/// Composite Curve joins the active set in its own undo step, and one made
+/// while no set was active can be added.
+#[test]
+fn a_curve_feature_joins_the_active_set_and_can_be_added() {
+    let mut doc = Document::new(MockKernel::default());
+    let guide = sketch(&mut doc);
+    let made = command(
+        &mut doc,
+        json!({"cmd": "sketch.add_line", "sketch": guide, "start": [0, 0], "end": [60, 0]}),
+    );
+    let line = made["made"][0].clone();
+    let composite = |doc: &mut Document<MockKernel>| {
+        uid(&command(
+            doc,
+            json!({"cmd": "add_feature", "def": {"type": "composite_curve",
+                   "curves": [{"sketch": guide, "curve": line}]}}),
+        ))
+    };
+    let earlier = composite(&mut doc);
+    command(
+        &mut doc,
+        json!({"cmd": "add_construction_set", "name": "Guides"}),
+    );
+    let depth = doc.undo_depth();
+    let new = composite(&mut doc);
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let name = |f: FeatureUid| format!("feature {}", doc.feature(f).unwrap().name);
+    let (earlier_name, new_name) = (name(earlier), name(new));
+    assert_eq!(members(&doc, "Guides"), std::slice::from_ref(&new_name));
+    command(
+        &mut doc,
+        json!({"cmd": "set_construction_set_members", "name": "Guides",
+               "add": [{"feature": earlier}]}),
+    );
+    assert_eq!(members(&doc, "Guides"), [new_name, earlier_name]);
 }

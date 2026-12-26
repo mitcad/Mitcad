@@ -3,7 +3,7 @@
 # check-all sources: app/commands/SurfaceAnalysis.cpp app/commands/SurfaceAnalysis.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/commands/PrintAnalysis.cpp app/commands/PrintAnalysis.hpp app/MainWindowPrintAnalysis.cpp
 # check-all sources: app/view/PrintOverlay.cpp app/view/PrintOverlay.hpp app/browser app/framework/Theme.cpp
-# check-all sources: core/model/src/document/surface_analyses.rs core/model/src/surface_analysis.rs
+# check-all sources: core/model/src/document/surface_analyses.rs core/model-leaves/src/surface_analysis.rs
 # check-all sources: core/model-api/src/surface_quality.rs core/cpp/bridge/surface_quality.cpp
 # check-all sources: tools/ui-scripts/surface-analysis.mitcad-ui tools/ui-scripts/surface-analysis.json tools/cli
 # Surface quality analyses (mitcad#2517) through the real UI, the shared

@@ -9,8 +9,8 @@
 // former place that cannot be checked, two histories that fit, a changed
 // file and an older history without a recorded place move nothing; Attach
 // Conversation's detach and attach keep both conversations.
-// An executable of its own (app.chat_history_match): it needs the Rust
-// bridge, which test_app does not link.
+// In the bundle test_app_services (app.chat_history_match): it needs the
+// Rust bridge, which test_app does not link.
 #include "agent/ChatHistoryStore.hpp"
 #include "agent/ChatLogic.hpp"
 

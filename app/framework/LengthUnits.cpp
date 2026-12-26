@@ -255,6 +255,67 @@ double curvatureInUnit(double perMillimetre, int power, const QString& unit) {
   return perMillimetre * std::pow(lengthUnitSize(unit), power);
 }
 
+QString fieldNumberInUnit(double millimetres, const QString& unit) {
+  return plainDecimal(millimetres / lengthUnitSize(unit), 4);
+}
+
+QString fieldLengthInUnit(double millimetres, const QString& unit) {
+  return fieldNumberInUnit(millimetres, unit) + QLatin1Char(' ') + unitName(unit);
+}
+
+QString lengthToRead(double millimetres, const QString& unit) {
+  return fieldNumberInUnit(millimetres, unit) + kNoBreakSpace + unitName(unit);
+}
+
+QString unitsJoined(QString text, const char* places) {
+  for (const char* place = places; *place != '\0'; ++place) {
+    const QString number = QLatin1Char('%') + QString(QLatin1Char(*place));
+    text.replace(number + QLatin1Char(' '), number + kNoBreakSpace);
+  }
+  return text;
+}
+
+int decimalsInUnit(int millimetreDecimals, const QString& unit) {
+  const int more = static_cast<int>(std::ceil(std::log10(lengthUnitSize(unit)) - 1e-9));
+  return std::clamp(millimetreDecimals + more, 0, 12);
+}
+
+QString feedUnit(const QString& unit) { return unitName(unit) + QStringLiteral("/min"); }
+
+QString feedPerTurnUnit(const QString& unit) { return unitName(unit) + QStringLiteral("/rev"); }
+
+QString feedInUnit(double millimetresPerMinute, const QString& unit) {
+  return fieldNumberInUnit(millimetresPerMinute, unit) + kNoBreakSpace + feedUnit(unit);
+}
+
+QString roundedFeedInUnit(double millimetresPerMinute, const QString& unit, const QLocale& locale) {
+  const auto rounded = [](double value, int decimals) {
+    const double scale = std::pow(10.0, decimals);
+    return std::round(value * scale) / scale;
+  };
+  const double value = millimetresPerMinute / lengthUnitSize(unit);
+  int decimals = decimalsInUnit(0, unit);
+  const double shown = rounded(value, decimals);
+  while (decimals > 0 && std::abs(rounded(shown, decimals - 1) - shown) < 1e-9) {
+    --decimals;
+  }
+  return locale.toString(shown, 'f', decimals) + kNoBreakSpace + feedUnit(unit);
+}
+
+QString feedPerTurnInUnit(double millimetres, const QString& unit) {
+  return QString::number(millimetres / lengthUnitSize(unit), 'g', 4) + kNoBreakSpace + feedPerTurnUnit(unit);
+}
+
+QString surfaceSpeedUnit(const QString& unit) {
+  return knownUnit(unit) && !metric(unit) ? QStringLiteral("ft/min") : QStringLiteral("m/min");
+}
+
+QString surfaceSpeedInUnit(double metresPerMinute, const QString& unit, const QLocale& locale) {
+  const QString label = surfaceSpeedUnit(unit);
+  const bool feet = label == QLatin1String("ft/min");
+  return locale.toString(feet ? metresPerMinute / 0.3048 : metresPerMinute, 'f', feet ? 0 : 1) + kNoBreakSpace + label;
+}
+
 QString fractionalLengthText(double millimetres, LengthDisplay display) {
   // Counted in 64ths of an inch, exactly up to 2^53.
   constexpr double kLargest = 9.0e15;

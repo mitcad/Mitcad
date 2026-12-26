@@ -151,7 +151,7 @@ fn the_simulation_cuts_every_copy_and_no_rapid_runs_into_a_copy() {
 }
 
 #[test]
-fn the_timeline_and_the_findings_say_which_copy() {
+fn the_timeline_says_which_copy() {
     let doc = patterned(json!({"order": "preserve_order", "skipped": [2]}));
     let timeline = query(&doc, json!({"query": "cam_timeline", "setup": 1}));
     let rows: Vec<(String, Value)> = timeline["operations"]

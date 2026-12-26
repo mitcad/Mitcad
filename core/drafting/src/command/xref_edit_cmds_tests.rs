@@ -238,3 +238,43 @@ fn edit_reference_and_close_reference_save_a_line_into_the_file() {
         "the reference loaded again"
     );
 }
+
+/// While a reference is edited in place, Quick Select and Select Similar
+/// find its entities alone, as a click and a window do (mitcad#6468): the
+/// drawing round it is locked.
+#[test]
+fn quick_select_leaves_the_locked_drawing_out_of_a_reference_edit() {
+    use crate::quick_select::{Filter, quick_select, similar::select_similar};
+
+    let dir = folder("quick");
+    let (mut d, _) = host(&dir);
+    let common = d.new_common();
+    let outside = d
+        .add(
+            &SpaceId::Model,
+            common,
+            EntityKind::Line(Line {
+                start: [0.0, 300.0],
+                end: [100.0, 300.0],
+            }),
+        )
+        .unwrap();
+    let every_line = Filter {
+        kind: Some("LINE".to_string()),
+        ..Filter::default()
+    };
+    let found = |d: &Drafting| quick_select(d, &SpaceId::Model, &every_line, &[]).unwrap();
+    assert_eq!(found(&d), [outside]);
+
+    let mut line = CommandLine::default();
+    line.set_files(Some(files(&dir)));
+    text(&mut line, &mut d, "refedit");
+    give(&mut line, &mut d, Input::Point { at: [50.0, 10.0] });
+    assert!(d.block_edit().is_some_and(|e| e.xref.is_some()));
+    let working = found(&d);
+    assert_eq!(working.len(), 2, "the site's two lines");
+    assert!(!working.contains(&outside));
+    // By type alone, whatever the lines' layers.
+    let similar = select_similar(&d, &SpaceId::Model, &working[..1], &[]).unwrap();
+    assert_eq!(similar, working);
+}

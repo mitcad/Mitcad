@@ -218,6 +218,20 @@ fn a_t_joint_gets_a_fillet_weld_all_around_on_its_edge() {
 #[test]
 fn a_member_picked_on_the_view_chooses_its_joints() {
     let (mut doc, post, rail) = frame();
+    // A second rail on the post's other side: a joint that is not picked.
+    doc.kernel().lists_geometry.set(false);
+    let pd = derived(&doc, component(&post));
+    place(
+        &mut doc,
+        json!({"part": {"source": "S1"},
+               "at": {"occurrence": post["occurrence"],
+                      "geometry": {"mount": format!("{pd}:mount(slot_x-_1)")},
+                      "offset": 500.0},
+               "length": 300}),
+    );
+    all_ok(&doc);
+    doc.kernel().lists_geometry.set(true);
+    assert_eq!(doc.build_junctions(None).len(), 2);
     let body = format!("{}.b0", derived(&doc, component(&rail)));
     let edge = edge_names(&doc, component(&rail))
         .into_iter()
@@ -232,6 +246,7 @@ fn a_member_picked_on_the_view_chooses_its_joints() {
         1,
         "{answer}"
     );
+    assert_eq!(answer["skipped"], json!([]), "{answer}");
     assert_eq!(
         welds(&doc)[0]["weld"]["joint"],
         format!("{}:end_a|{}:slot_x+_1", component(&rail), component(&post))

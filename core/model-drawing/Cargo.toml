@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 # The model with the drawings' definitions, re-exported (mitcad#777).
 mitcad-model.workspace = true
+mitcad-model-commands = { path = "../model-commands" }
 # Vector helpers on [f64; 3] and in 2D.
 mitcad-vec3 = { path = "../vec3" }
 # Sheets written as DXF.

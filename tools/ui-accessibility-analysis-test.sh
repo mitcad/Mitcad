@@ -3,7 +3,7 @@
 # check-all sources: app/commands/AccessibilityAnalysis.cpp app/commands/AccessibilityAnalysis.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/commands/PrintAnalysis.cpp app/commands/PrintAnalysis.hpp app/MainWindowPrintAnalysis.cpp
 # check-all sources: app/framework/ResultRows.cpp app/framework/CommandSession.cpp app/view/PrintOverlay.cpp app/browser
-# check-all sources: core/model/src/accessibility.rs core/model/src/document/accessibility_analyses.rs
+# check-all sources: core/model-leaves/src/accessibility.rs core/model/src/document/accessibility_analyses.rs
 # check-all sources: core/model-api/src/accessibility.rs
 # check-all sources: tools/ui-scripts/accessibility-analysis.mitcad-ui tools/ui-scripts/accessibility-analysis.json tools/cli
 # Accessibility Analysis (mitcad#2638) through the real UI, the shared input

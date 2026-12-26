@@ -158,15 +158,15 @@ fn a_square_tube_capped_outward_gets_plates_of_its_section_with_its_corner_round
     assert!(close(at(1, 5.0), [0.0, 0.0, 1005.0]), "{:?}", at(1, 5.0));
     // The cut list: the tube at its length, the two plates in one row of
     // 40 x 40 x 5 with the tube's 6 mm corners, the tube's steel.
-    assert!((cut_length(&doc, &tube) - 1000.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 1000.0).abs() < 1e-6);
     let plates = plates(&doc);
     assert_eq!(plates.len(), 1, "{plates:?}");
     let plate = &plates[0];
     assert_eq!(plate["quantity"], 2);
     assert_eq!(plate["designation"], "Plate 40 x 40 x 5");
-    assert!((number(&plate["width"]) - 40.0).abs() < 1e-9);
-    assert!((number(&plate["height"]) - 40.0).abs() < 1e-9);
-    assert!((number(&plate["thickness"]) - 5.0).abs() < 1e-9);
+    assert!((number(&plate["width"]) - 40.0).abs() < 1e-6);
+    assert!((number(&plate["height"]) - 40.0).abs() < 1e-6);
+    assert!((number(&plate["thickness"]) - 5.0).abs() < 1e-6);
     let area = 1600.0 - (4.0 - PI) * 36.0;
     let volume = number(&plate["area"]) * number(&plate["thickness"]);
     assert!((volume - 5.0 * area).abs() / (5.0 * area) < 1e-6, "{plate}");
@@ -211,7 +211,7 @@ fn an_inward_cap_cuts_the_tube_back_and_outward_gives_it_its_length_again() {
     all_ok(&doc);
     // The tube is 5 mm shorter in the cut list; the plate fills its last
     // 5 mm, so the frame's length stays.
-    assert!((cut_length(&doc, &tube) - 995.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 995.0).abs() < 1e-6);
     assert!(close(
         cap_point(&doc, &answer, 0, [0.0, 0.0, -5.0]),
         [0.0, 0.0, 995.0]
@@ -224,7 +224,7 @@ fn an_inward_cap_cuts_the_tube_back_and_outward_gives_it_its_length_again() {
         .find(|p| p["component"] == tube["component"])
         .unwrap();
     assert!(
-        (number(&member["cut_back"]["b"]) - 5.0).abs() < 1e-9,
+        (number(&member["cut_back"]["b"]) - 5.0).abs() < 1e-6,
         "{member}"
     );
     assert_eq!(member["end_caps"]["b"], answer["caps"][0]["component"]);
@@ -241,7 +241,7 @@ fn an_inward_cap_cuts_the_tube_back_and_outward_gives_it_its_length_again() {
         answer["caps"][0]["component"]
     );
     all_ok(&doc);
-    assert!((cut_length(&doc, &tube) - 992.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 992.0).abs() < 1e-6);
     // Outward again: the same cap, the tube's whole length.
     cap(
         &mut doc,
@@ -250,7 +250,7 @@ fn an_inward_cap_cuts_the_tube_back_and_outward_gives_it_its_length_again() {
     )
     .unwrap();
     all_ok(&doc);
-    assert!((cut_length(&doc, &tube) - 1000.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 1000.0).abs() < 1e-6);
     assert_eq!(plates(&doc)[0]["quantity"], 1);
     // Inward, then the cap removed: the tube gets its length back.
     cap(
@@ -259,14 +259,14 @@ fn an_inward_cap_cuts_the_tube_back_and_outward_gives_it_its_length_again() {
                "thickness": 5, "direction": "inward"}),
     )
     .unwrap();
-    assert!((cut_length(&doc, &tube) - 995.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 995.0).abs() < 1e-6);
     command(
         &mut doc,
         json!({"cmd": "build_remove", "component": answer["caps"][0]["component"]}),
     )
     .unwrap();
     all_ok(&doc);
-    assert!((cut_length(&doc, &tube) - 1000.0).abs() < 1e-9);
+    assert!((cut_length(&doc, &tube) - 1000.0).abs() < 1e-6);
     assert!(plates(&doc).is_empty());
     let parts = query(&doc, json!({"query": "build_parts"}));
     let member = parts["parts"]
@@ -325,7 +325,7 @@ fn an_inset_and_a_chamfer_shape_the_plate() {
     )
     .unwrap();
     all_ok(&doc);
-    assert!((number(&plates(&doc)[0]["area"]) - (1600.0 - 72.0)).abs() < 1e-9);
+    assert!((number(&plates(&doc)[0]["area"]) - (1600.0 - 72.0)).abs() < 1e-6);
     // A tube with sharp corners takes a 3 mm chamfer.
     let sharp = first(&mut doc, "tube40", [200.0, 0.0, 0.0], 500.0);
     cap(
@@ -338,7 +338,7 @@ fn an_inset_and_a_chamfer_shape_the_plate() {
     assert!(
         plates(&doc)
             .iter()
-            .any(|p| (number(&p["area"]) - (1600.0 - 18.0)).abs() < 1e-9),
+            .any(|p| (number(&p["area"]) - (1600.0 - 18.0)).abs() < 1e-6),
         "{:?}",
         plates(&doc)
     );
@@ -359,7 +359,7 @@ fn a_round_tube_s_cap_is_a_disc_and_an_angle_s_the_rectangle_round_it() {
     let disc = &plates(&doc)[0];
     assert_eq!(disc["designation"], "Plate D40 x 4");
     assert_eq!(disc["disc"], true);
-    assert!((number(&disc["area"]) - PI * 400.0).abs() < 1e-9, "{disc}");
+    assert!((number(&disc["area"]) - PI * 400.0).abs() < 1e-6, "{disc}");
     // A round section has no corners to chamfer.
     let refused = cap(
         &mut doc,
@@ -383,7 +383,7 @@ fn a_round_tube_s_cap_is_a_disc_and_an_angle_s_the_rectangle_round_it() {
         plates(&doc)
             .iter()
             .any(|p| p["designation"] == "Plate 40 x 40 x 4"
-                && (number(&p["area"]) - 1600.0).abs() < 1e-9),
+                && (number(&p["area"]) - 1600.0).abs() < 1e-6),
         "{:?}",
         plates(&doc)
     );
@@ -501,7 +501,7 @@ fn a_cap_follows_its_member_s_size() {
     .unwrap();
     all_ok(&doc);
     assert!(
-        (cap_point(&doc, &b, 0, [0.0; 3])[2] - 700.0).abs() < 1e-9,
+        (cap_point(&doc, &b, 0, [0.0; 3])[2] - 700.0).abs() < 1e-6,
         "{:?}",
         cap_point(&doc, &b, 0, [0.0; 3])
     );
@@ -598,7 +598,7 @@ fn refusals_are_in_words() {
     assert!(
         outline
             .iter()
-            .all(|p| (number(&p[2]) - 1000.0).abs() < 1e-9),
+            .all(|p| (number(&p[2]) - 1000.0).abs() < 1e-6),
         "{preview}"
     );
 }

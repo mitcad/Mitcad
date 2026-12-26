@@ -211,6 +211,10 @@ void limitAndBoxTests() {
   reference.insert(QStringLiteral("kind"), QStringLiteral("reference"));
   CHECK(parameterSortKey(reference, ParameterColumn::Strict).blank);
   CHECK(!parameterSortKey(reference, ParameterColumn::Value).blank);
+  // Nor has a linked skeleton's parameter (mitcad#6566).
+  reference.insert(QStringLiteral("kind"), QStringLiteral("linked"));
+  CHECK(parameterSortKey(reference, ParameterColumn::Strict).blank);
+  CHECK(!parameterSortKey(reference, ParameterColumn::Value).blank);
 }
 
 } // namespace

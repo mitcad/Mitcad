@@ -388,6 +388,24 @@ std::function<std::vector<Manipulator>(const CommandState&, const CommandContext
   };
 }
 
+// A side's Taper Angle in Surface Extrude (mitcad#6980): of profiles, closed
+// curves and open ones, which lean to a side of their own.
+InputDef sheetTaperInput(const QString& id, const QString& label) {
+  return valueInput(id, label, ValueKind::Angle, QStringLiteral("0 deg"))
+      .withTooltip(QObject::tr("Positive: widens profiles, leans open curves' walls to their left as drawn. "
+                               "Negative: the other way"));
+}
+
+// A side's distance and, where it is not zero, its taper.
+QJsonObject sheetSide(const CommandState& state, const QString& distance, const QString& taper) {
+  QJsonObject side{{QStringLiteral("type"), QStringLiteral("distance")},
+                   {QStringLiteral("distance"), state.expression(distance)}};
+  if (nonZero(state, taper)) {
+    side.insert(QStringLiteral("taper"), state.expression(taper));
+  }
+  return side;
+}
+
 CommandDef surfaceExtrudeCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.extrude", QObject::tr("Surface Extrude"), "surface-extrude",
                                   QObject::tr("Pushes profiles' boundaries and sketch curves into surfaces, "
@@ -420,11 +438,15 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How far the surfaces reach from the profiles' sketch plane; Symmetric: each way"))
           .withDefaultDistance()
           .withManipulators(sheetDistanceArrows(false)),
+      // The walls' lean on each side (mitcad#6980), as the solid Extrude's.
+      sheetTaperInput(QStringLiteral("taper"), QObject::tr("Taper Angle")),
       valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("10 mm"))
           .withTooltip(QObject::tr("How far side two reaches against the normal; negative: it ends on the other side"))
           .withDefaultDistance()
           .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides))
           .withManipulators(sheetDistanceArrows(true)),
+      sheetTaperInput(QStringLiteral("taper2"), QObject::tr("Taper Angle %1").arg(QStringLiteral("2")))
+          .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides)),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible(choiceIs(QStringLiteral("direction"), kOneSide)),
   };
   def.init = newestProfile;
@@ -440,14 +462,12 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
       return result;
     }
     const QString direction = state.choice(QStringLiteral("direction"));
-    const QJsonObject distance{{QStringLiteral("type"), QStringLiteral("distance")},
-                               {QStringLiteral("distance"), state.expression(QStringLiteral("distance"))}};
+    const QJsonObject distance = sheetSide(state, QStringLiteral("distance"), QStringLiteral("taper"));
     if (direction == kTwoSides) {
       QJsonObject extent{{QStringLiteral("type"), kTwoSides},
                          {QStringLiteral("side1"), distance},
                          {QStringLiteral("side2"),
-                          QJsonObject{{QStringLiteral("type"), QStringLiteral("distance")},
-                                      {QStringLiteral("distance"), state.expression(QStringLiteral("distance2"))}}}};
+                          sheetSide(state, QStringLiteral("distance2"), QStringLiteral("taper2"))}};
       // Signed distances (mitcad#765), as the solid Extrude's panel sends
       // them (mitcad#3614; an edited signed extrusion keeps them,
       // mitcad#3592): a negative one ends on the other side's side, so 10
@@ -467,9 +487,9 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
       }
       definition.insert(QStringLiteral("extent"), extent);
     } else if (direction == kSymmetric) {
-      definition.insert(QStringLiteral("extent"),
-                        QJsonObject{{QStringLiteral("type"), kSymmetric},
-                                    {QStringLiteral("distance"), state.expression(QStringLiteral("distance"))}});
+      QJsonObject extent = distance;
+      extent.insert(QStringLiteral("type"), kSymmetric);
+      definition.insert(QStringLiteral("extent"), extent);
     } else {
       definition.insert(QStringLiteral("extent"), distance);
       if (state.checked(QStringLiteral("flip"))) {
@@ -547,28 +567,31 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
                 extent.value(QStringLiteral("side1")).toObject().value(QStringLiteral("distance")), feature, context);
       loadValue(state, QStringLiteral("distance2"),
                 extent.value(QStringLiteral("side2")).toObject().value(QStringLiteral("distance")), feature, context);
+      loadValue(state, QStringLiteral("taper"),
+                extent.value(QStringLiteral("side1")).toObject().value(QStringLiteral("taper")), feature, context);
+      loadValue(state, QStringLiteral("taper2"),
+                extent.value(QStringLiteral("side2")).toObject().value(QStringLiteral("taper")), feature, context);
     } else {
       state.setChoice(QStringLiteral("direction"), type == kSymmetric ? kSymmetric : kOneSide);
       loadValue(state, QStringLiteral("distance"), extent.value(QStringLiteral("distance")), feature, context);
+      loadValue(state, QStringLiteral("taper"), extent.value(QStringLiteral("taper")), feature, context);
     }
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
   };
-  // Distances only, from the profile plane; the solid Extrude's panel has
-  // the other extents.
+  // Distances with their tapers (mitcad#6980), from the profile plane; the
+  // solid Extrude's panel has the other extents.
   def.canEdit = [&context](const QJsonObject& feature) {
     if (!sheetEditable(feature, context) || feature.contains(QStringLiteral("start"))) {
       return false;
     }
     const QJsonObject extent = feature.value(QStringLiteral("extent")).toObject();
     const QString type = str(extent, "type");
-    const auto plain = [](const QJsonObject& side) {
-      return str(side, "type") == QStringLiteral("distance") && !side.contains(QStringLiteral("taper"));
-    };
+    const auto plain = [](const QJsonObject& side) { return str(side, "type") == QStringLiteral("distance"); };
     if (type == kTwoSides) {
       return plain(extent.value(QStringLiteral("side1")).toObject()) &&
              plain(extent.value(QStringLiteral("side2")).toObject());
     }
-    return (type == QStringLiteral("distance") || type == kSymmetric) && !extent.contains(QStringLiteral("taper")) &&
+    return (type == QStringLiteral("distance") || type == kSymmetric) &&
            !extent.value(QStringLiteral("full_length")).toBool();
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
@@ -819,7 +842,7 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
     // Curves of other components the path runs along (mitcad#5487), linked
     // from where they were picked as the solid Sweep's panel links them.
     QJsonObject datumLinks;
-    addPathLinks(state.items(QStringLiteral("path")), model, datumLinks);
+    addPathLinks(state.items(QStringLiteral("path")), model, state.object(kSurfaceKeptPathLinks), datumLinks);
     const bool parallel = state.choice(QStringLiteral("orientation")) == QStringLiteral("parallel");
     if (parallel) {
       definition.insert(QStringLiteral("orientation"), QStringLiteral("parallel"));
@@ -1460,7 +1483,7 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       }
       addKeptReversed(rail, keptPaths, picked);
       rails.append(rail);
-      addPathLinks(picked, model, datumLinks);
+      addPathLinks(picked, model, state.object(kSurfaceKeptPathLinks), datumLinks);
     }
     // The centre line while Guide Type is Centerline (mitcad#4669; an
     // edited loft's, mitcad#4625): with profiles and faces, as the model
@@ -1491,7 +1514,7 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
           return result;
         }
         addKeptReversed(centerline, keptPaths, picked);
-        addPathLinks(picked, model, datumLinks);
+        addPathLinks(picked, model, state.object(kSurfaceKeptPathLinks), datumLinks);
       }
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("loft")},

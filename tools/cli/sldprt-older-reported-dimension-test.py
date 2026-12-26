@@ -5,8 +5,16 @@ with a 20 mm through hole, in the reporter's ZIP attachment in
 `github-1657/` under MITCAD_MITCAD_REPORTED, the archive and the part found
 by their content ids (the first 8 hex digits of their SHA-256).
 
-Imported with mitcad-cli import-sldprt --save: its history is replayed,
-its square's sketch carries the file's two 50 mm dimensions (and the
+Imported with mitcad-cli import-sldprt --check --save: its tree is kept in
+its model stream (no feature stream) with Japanese default names, and its
+"feature history:" line says that its two sketches, its extrusion (30 mm)
+and its cut (through all) are translated and the history is replayed, its
+result the stored body (before, the part was said to keep no feature tree
+and its stored body came in alone). On a failure of the import or its line
+the import's whole output is printed with its standard error, the import's
+traces the ctest turns on.
+
+Its square's sketch carries the file's two 50 mm dimensions (and the
 horizontal and vertical sides and the corner at the origin that they need),
 its circle's sketch the 20 mm diameter. One side's dimension set to 60 mm:
 the sketch still solves and the block rebuilds 60 x 50 x 30 mm with its
@@ -21,6 +29,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -31,6 +40,9 @@ FOLDER = "github-1657"
 ARCHIVE = "f90eefc5"  # the reporter's archive
 PART = "956090d9"  # the part in it
 SKIP = "sldprt older reported dimension: skipped"
+# The import's "feature history:" line.
+COUNTS = "feature history: extrude 2/2, sketch 2/2; "
+REPLAYED = "replayed, its result is the stored bodies"
 HOLE = math.pi * 10.0 ** 2 * 30.0
 IMPORTED = 50.0 * 50.0 * 30.0 - HOLE
 EDITED = 60.0 * 50.0 * 30.0 - HOLE
@@ -99,15 +111,24 @@ def main():
 
     imported = os.path.join(work, "imported.mitcad")
     report_path = os.path.join(work, "report.json")
-    done = subprocess.run([options.cli, "import-sldprt", part, "--save", imported,
+    done = subprocess.run([options.cli, "import-sldprt", part, "--check", "--save", imported,
                            "--report", report_path],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     output = (done.stdout or "") + (done.stderr or "")
-    check(done.returncode == 0, f"the import failed ({done.returncode}):\n{output[-4000:]}")
+    history_line = re.search("feature history: [^\n]*", done.stdout or "")
+    history_line = history_line.group(0) if history_line else ""
+    print(f"note {history_line}")
+    check(done.returncode == 0, f"the import failed ({done.returncode}):\n{output}")
+    # The counts first: a feature not translated is the reader's, a replay
+    # that gives other bodies the import's.
+    check(history_line.startswith(COUNTS),
+          f"expected the counts \"{COUNTS}\", got \"{history_line}\":\n{output}")
+    check(history_line == COUNTS + REPLAYED,
+          f"expected \"{COUNTS}{REPLAYED}\", got \"{history_line}\":\n{output}")
     with open(report_path, encoding="utf-8") as f:
         report = json.load(f)
     check(report.get("history", {}).get("replayed") is True,
-          f"the history is not replayed:\n{output[-4000:]}")
+          f"the history is not replayed:\n{output}")
 
     stored = load(imported)
     sketches = [f for f in stored.get("features", []) if f.get("type") == "sketch"]

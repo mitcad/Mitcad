@@ -56,7 +56,9 @@ grep -qF 'Browser simulation: Nonlinear1 [Fixed1 fixed, Pressure1 pressure, Body
 grep -qF 'Browser simulation: Nonlinear1 [Fixed1 fixed, Pressure1 pressure, Body1 plastic bilinear material] ready' "$UI_LOG" ||
   ui_fail "the plastic body's Browser row did not show its bilinear law"
 echo "ok   the plastic body's Browser rows"
-grep -qE '% of the tensile strength there [(]360 MPa[)]' "$UI_LOG" ||
+# The note as shown: a no-break space before the unit (mitcad#6612).
+NBSP=$'\xc2\xa0'
+grep -qF "% of the tensile strength there (360${NBSP}MPa)" "$UI_LOG" ||
   ui_fail "the tensile strength was not shown with the results"
 echo "ok   the tensile strength against the largest stress"
 ui_finish "UI Simulate: nonlinear studies"

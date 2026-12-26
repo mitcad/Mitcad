@@ -1493,6 +1493,7 @@ private:
     const InputDef& input = *row->input;
     options.kind = input.valueKind == ValueKind::Angle      ? ParameterKind::Angle
                    : input.valueKind == ValueKind::Unitless ? ParameterKind::Unitless
+                   : input.valueKind == ValueKind::Ratio    ? ParameterKind::Ratio
                                                             : ParameterKind::Length;
     const CommandState scope = row->list.isEmpty() ? m_state : m_state.row(row->list, row->index);
     options.own = scope.parameterName(input.id);

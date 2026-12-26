@@ -18,12 +18,17 @@
 #      the body in the Browser, the study's results still current; selected
 #      in the Browser, its zones' outlines in the view;
 #   5. the row double-clicked: Infill Zones, the first zone's density
-#      changed;
+#      changed, one over 100 % refused in words;
 #   6. File > Export: a 3MF for PrusaSlicer (the wrappers read its modifier
 #      volumes).
+# The texts a person reads keep a number and its percent sign together with a
+# no-break space (mitcad#6595): the solve's message, a zone's share and the
+# refusal, read from the log lines that repeat them as shown.
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
+# The quoted character is a no-break space.
+set nbsp ' '
 set-setting export/type 3mf
 command view.fit
 wait-idle
@@ -60,6 +65,7 @@ command simulate.solve
 wait-log '^Simulation solve PrintStrength1 started$' 60
 wait-log '^Simulation solved PrintStrength1: 1 load case[(]s[)], solved$' 300
 wait-log '^Simulation infill of PrintStrength1: [23] wall loops, zones [0-9. ]+ %, stiffness gain [-0-9.]+, tried 2 3, lower safety (none|material|layer|material layer)$'
+wait-log '^Status (success|warning): PrintStrength1: .* the infill zones are [0-9.]+${nbsp}% (stiffer|less stiff) than uniform infill of the same mass[.] '
 wait-idle
 
 # 3. The zones in Results.
@@ -99,6 +105,10 @@ mark
 dblclick-logged '^Browser Root/Bodies/Body1/InfillZones1 at '
 wait-log '^Editing ${zones} with Infill Zones' 30
 wait-log '^Preview Infill Zones: ok' 60
+wait-log '^Panel Infill Zones density_1 note: [0-9]+${nbsp}% of the infill$'
+mark
+type-in '^Panel Infill Zones input density_1 at ' '120'
+wait-log '^Preview Infill Zones: not built: An infill density is from 0 to 100${nbsp}%[.]$' 30
 type-in '^Panel Infill Zones input density_1 at ' '12.5'
 wait-idle
 key Return

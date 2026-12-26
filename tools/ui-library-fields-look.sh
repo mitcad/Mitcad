@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# One label column in the library browser's side panel and in Library
-# Parts (mitcad#1007): a one-off visual check, not a recurring test (its
+# One label column on Place Component's card (mitcad#6923: the sizes moved
+# there from Insert from Library) and in Components in This Design
+# (mitcad#1007): a one-off visual check, not a recurring test (its
 # name is not ui-*-test.sh, so no check picks it up). It makes the parts
 # library's socket head cap screws (M5 and M6, their rows tagged with
 # their standards and suppliers' articles) with the generator, fetches the
-# library, opens Insert from Library on the screw, inserts it and opens
+# library, opens Insert from Library on the screw, places it and opens
 # Components in This Design, and saves pictures on the light and the dark theme (Qt's
 # GTK platform theme, MITCAD_TEST_COLOR_SCHEME):
-#   <dir>/library-fields-<theme>.png            the whole screen, the browser
-#   <dir>/library-fields-<theme>-browser.png    the browser's window alone
+#   <dir>/library-fields-<theme>-browser.png    Insert from Library's window alone
+#   <dir>/library-fields-<theme>-card.png       the whole screen, the card
 #   <dir>/library-fields-<theme>-parts.png      Components in This Design's window alone
-# The app's log as <dir>/look-<theme>.log, with the "Library fields at x:"
-# lines (the last dumps stay as <dir>/screen.xwd and <dir>/dialog.xwd).
+# The app's log as <dir>/look-<theme>.log, with the "Placing options fields
+# at x:" and "Library fields at x:" lines (the last dumps stay as <dir>/screen.xwd and <dir>/dialog.xwd).
 #
-# What to look for: in the browser's side panel the fields of Version,
-# Standard, Supplier, Size, Length and Finish start at one x (their labels
+# What to look for: no size in Insert from Library; on the card the fields
+# of Standard, Supplier, Size, Length and Finish start at one x (their labels
 # one column), and so do Version, the filters and the size's under the
 # parts table in Components in This Design; the text readable on both themes.
 #
@@ -47,9 +48,20 @@ fi
 "$CLI" library fetch "$LIB" --libraries "$MITCAD_LIBRARIES_DIR" --json > "$DIR/fetch.log" 2>&1 ||
   { cat "$DIR/fetch.log"; ui_fail "the library fetch failed"; }
 
-# shot title name [screen]: the window titled so cut out of the screen as
-# <dir>/library-fields-<name>.png (with "screen": the whole screen too, as
-# <dir>/library-fields-<theme>.png), the mouse away (no hover, no tooltip).
+# screen name: the whole screen as <dir>/library-fields-<name>.png, the mouse
+# away (no hover, no tooltip).
+screen() {
+  xdotool mousemove 5000 5000
+  ui_wait_idle
+  ui_sync
+  sleep 2
+  xwd -root -silent > "$DIR/screen.xwd"
+  python3 "$(dirname "$0")/xwd2png.py" "$DIR/screen.xwd" "$DIR/library-fields-$1.png"
+  echo "ok   $DIR/library-fields-$1.png"
+}
+
+# shot title name: the window titled so cut out of the screen as
+# <dir>/library-fields-<name>.png, the mouse away.
 shot() {
   local window
   window=$(xdotool search --onlyvisible --name "$1" 2> /dev/null | head -1)
@@ -58,11 +70,6 @@ shot() {
   ui_wait_idle
   ui_sync "$window"
   sleep 2
-  if [ "${3:-}" = screen ]; then
-    xwd -root -silent > "$DIR/screen.xwd"
-    python3 "$(dirname "$0")/xwd2png.py" "$DIR/screen.xwd" "$DIR/library-fields-$theme.png"
-    echo "ok   $DIR/library-fields-$theme.png"
-  fi
   xwd -id "$window" -silent > "$DIR/dialog.xwd"
   python3 "$(dirname "$0")/xwd2png.py" "$DIR/dialog.xwd" "$DIR/library-fields-$2.png"
   echo "ok   $DIR/library-fields-$2.png"
@@ -79,15 +86,17 @@ for theme in light dark; do
   ui_focus_dialog '^Insert from Library$'
   ui_step "search 4762"                      xdotool type --delay 40 "4762"
   ui_expect_new "Library browser selected mitcad-parts/iso4762: version " "the socket head cap screw"
-  ui_expect_new "Library fields at x: Version " "the browser's fields logged"
-  grep "^Library fields at x: " "$UI_LOG" | tail -1
-  shot '^Insert from Library$' "$theme-browser" screen
+  shot '^Insert from Library$' "$theme-browser"
   ui_mark
   ui_step "Insert (Alt+I)"                   ui_key alt+i
   ui_focus_main
   # The screw has a mount frame (mitcad#1197): Place Component, Enter
   # drops it in at the origin.
   ui_expect_new "Command Place Component started" "Place Component for the screw"
+  # Its size's fields are the card's (mitcad#6923).
+  ui_expect_new "Placing options fields at x: " "the card's fields logged"
+  grep "^Placing options fields at x: " "$UI_LOG" | tail -1
+  screen "$theme-card"
   ui_step "drop it in (Enter)"               ui_key Return
   ui_expect_new "Inserted component " "the screw inserted"
   ui_step "close Place Component (Escape)"   ui_key Escape

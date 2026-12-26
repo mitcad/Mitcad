@@ -51,6 +51,7 @@
 #include "mcp/UiCommandList.hpp"
 #include "mcp/UiKeys.hpp"
 #include "agent/AgentContent.hpp"
+#include "mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -513,7 +514,7 @@ QJsonObject MainWindow::mcpDialog(const QJsonObject& arguments) {
     }
   }
   const bool closed = !guardedWindow || !guardedWindow->isVisible();
-  qInfo().noquote() << QStringLiteral("MCP: an agent pressed %1 in the window %2").arg(pressed, title);
+  qInfo().noquote() << QStringLiteral("MCP: an agent pressed %1 in the window %2").arg(pressed, logname::design(title));
   return {{QStringLiteral("closed"), closed},
           {QStringLiteral("kind"), QStringLiteral("dialog")},
           {QStringLiteral("button"), pressed},

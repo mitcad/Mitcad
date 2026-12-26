@@ -191,6 +191,18 @@ void numberTests() {
   QLocale::setDefault(before);
 }
 
+// A number and its unit stay on one line (mitcad#6595).
+void withUnitTests() {
+  using mitcad::simulate::withUnit;
+  CHECK(withUnit(QStringLiteral("12.3"), QStringLiteral("g")) == QStringLiteral("12.3\u00a0g"));
+  CHECK(withUnit(QStringLiteral("5"), QStringLiteral("°")) == QStringLiteral("5°"));
+  CHECK(withUnit(QStringLiteral("0.71"), QString()) == QStringLiteral("0.71"));
+  // A size a language writes its own way (mitcad#6612).
+  using mitcad::simulate::keptTogether;
+  CHECK(keptTogether(QStringLiteral("1 h 20 min")) == QStringLiteral("1\u00a0h\u00a020\u00a0min"));
+  CHECK(keptTogether(QStringLiteral("%75")) == QStringLiteral("%75"));
+}
+
 } // namespace
 
 int simulationUnitsTests() {
@@ -201,6 +213,7 @@ int simulationUnitsTests() {
   conditionTests();
   thermalTests();
   numberTests();
+  withUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(simulationUnitsTests);

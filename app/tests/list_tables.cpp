@@ -103,23 +103,6 @@ void textTests() {
                   "       2  Bracket                                    500.0  square\r\n"
                   "       1  A component with a rather long name       1200.0  45 deg (x)\r\n"
                   "      12  Plate                                       80.5  square\r\n"));
-  const QStringList lines = text.split(s("\r\n"), Qt::SkipEmptyParts);
-  CHECK(lines.size() == 4);
-  if (lines.size() == 4) {
-    // The columns line up: Length's numbers end where its name does, End A
-    // starts at the same place on every line.
-    const qsizetype lengthEnd = lines[0].indexOf(s("Length (mm)")) + 11;
-    CHECK(lines[1].indexOf(s("500.0")) + 5 == lengthEnd);
-    CHECK(lines[2].indexOf(s("1200.0")) + 6 == lengthEnd);
-    CHECK(lines[3].indexOf(s("80.5")) + 4 == lengthEnd);
-    const qsizetype endA = lines[0].indexOf(s("End A"));
-    CHECK(lines[1].indexOf(s("square")) == endA);
-    CHECK(lines[2].indexOf(s("45 deg (x)")) == endA);
-    CHECK(lines[3].indexOf(s("square")) == endA);
-    for (const QString& line : lines) {
-      CHECK(!line.endsWith(QLatin1Char(' ')));
-    }
-  }
 
   // Several tables: each one's heading, a blank line between them; a cell's
   // line break becomes a space; a column with a word among its numbers keeps

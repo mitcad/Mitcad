@@ -88,12 +88,12 @@ head and cap (`Tube_D`, `Head_D`, `Head_L`, within the standard's
 largest diameters); the pilot on the front cover only; the piston as one
 cylinder 0.4 mm smaller than the bore, its length leaving the stroke and
 1 mm (0.5 mm at each end); a 0.4 mm clearance round the rod; the mounting
-threads as their core holes (`Mount_Drill`) and the ports as theirs, on
-the +x side; the rear clevis eye of the round cylinder 2 pin diameters
+threads and the ports, on the +x side, as thread features in holes of
+their core (`Mount_Drill`); the rear clevis eye of the round cylinder 2 pin diameters
 wide; the mountings' clearance holes for the cylinder's screws, plates
-and lugs; the threaded holes of the rod clevis and the rod eye 0.2 mm
-over the thread's nominal diameter and deeper than the standards' least
-thread depth (the rod's thread is a plain cylinder of that diameter); the
+and lugs; the threaded holes of the rod clevis and the rod eye deeper
+than the standards' least thread depth, bored at the thread's basic minor
+diameter; the
 rod clevis and the rod eye on the rod's shoulder (no lock nut); and the
 rod eye's outside diameter (2.2 times its bore) and shank (1.6 times the
 thread). No cushioning screws, wrench flats, sensor slots or tie rods are

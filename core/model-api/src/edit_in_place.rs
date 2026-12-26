@@ -6,7 +6,7 @@
 //! linked design's own document, and [`finish_edit_in_place`] ends it
 //! and lets the holder take explicitly saved bodies in one undo step. While
 //! the design is edited in place, every command it runs freezes what it
-//! refers to in the assembly ([`after_command`]) and its answer says so
+//! refers to in the assembly ([`run_command`]) and its answer says so
 //! (`in_place_notices`); the `document` query tells the mode (`in_place`).
 
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ApiError, parse, read_json};
+use super::{ApiError, DocumentCrateOps, parse, read_json};
 use mitcad_model::Document;
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::kernel::Kernel;
@@ -141,29 +141,53 @@ pub fn finish_edit_in_place<K: Kernel>(
     .to_string())
 }
 
-/// After a command of a design edited in place (mitcad#2321): what it
-/// refers to in the assembly is frozen in its undo step, and the answer
-/// (the last one of an array) says so in `in_place_notices`. Undo and redo
-/// freeze nothing: their states were frozen when made.
-pub(crate) fn after_command<K: Kernel>(
+/// The commands that work on the undo and redo steps themselves, or read
+/// whether there is a step to redo (Redo typed on the drafting command
+/// line): they need Redo where it is while they run.
+const ON_THE_STEPS: [&str; 5] = [
+    "begin_command",
+    "restore_command",
+    "discard_command",
+    "merge_undo",
+    "drafting_command_line",
+];
+
+/// Runs one command. In a design edited in place (mitcad#2321) what it
+/// refers to in the assembly is then frozen in its undo step, with a line
+/// in words for each in `frozen`. All or nothing (mitcad#6784): when that
+/// is refused (a joint to the assembly) or stopped by a cancel, the design,
+/// Undo and Redo are as before the command. Undo and redo freeze nothing:
+/// their states were frozen when made.
+pub(crate) fn run_command<K: Kernel>(
     doc: &mut Document<K>,
-    command: &Value,
-    result: &mut Value,
-) -> Result<(), ApiError> {
+    command: Value,
+    frozen: &mut Vec<String>,
+) -> Result<Value, ApiError> {
     if doc.in_place_mode().is_none() {
-        return Ok(());
+        return doc.run_command(command);
     }
-    let step = |c: &Value| matches!(c.get("cmd").and_then(Value::as_str), Some("undo" | "redo"));
-    let only_steps = match command {
-        Value::Array(commands) => commands.iter().all(step),
-        command => step(command),
+    let name = command.get("cmd").and_then(Value::as_str);
+    if matches!(name, Some("undo" | "redo")) {
+        return doc.run_command(command);
+    }
+    let on_the_steps = name.is_some_and(|name| ON_THE_STEPS.contains(&name));
+    let run = |doc: &mut Document<K>| -> Result<Value, ApiError> {
+        let answer = doc.run_command(command)?;
+        frozen.extend(doc.freeze_in_place_picks()?);
+        Ok(answer)
     };
-    if only_steps {
-        return Ok(());
+    if on_the_steps {
+        run(doc)
+    } else {
+        doc.taken_back_if_failed(run)
     }
-    let notices = doc.freeze_in_place_picks()?;
-    if notices.is_empty() {
-        return Ok(());
+}
+
+/// Lists what the commands froze ([`run_command`]) in `in_place_notices` of
+/// their answer, the last one of an array.
+pub(crate) fn add_notices(result: &mut Value, frozen: Vec<String>) {
+    if frozen.is_empty() {
+        return;
     }
     let target = match result {
         Value::Array(results) => results.last_mut(),
@@ -173,13 +197,12 @@ pub(crate) fn after_command<K: Kernel>(
         // After the lines the command gave itself (Link to Assembly,
         // mitcad#3496).
         match answer.get_mut("in_place_notices") {
-            Some(Value::Array(lines)) => lines.extend(notices.into_iter().map(Value::String)),
+            Some(Value::Array(lines)) => lines.extend(frozen.into_iter().map(Value::String)),
             _ => {
-                answer.insert("in_place_notices".to_owned(), json!(notices));
+                answer.insert("in_place_notices".to_owned(), json!(frozen));
             }
         }
     }
-    Ok(())
 }
 
 /// The `document` query's `in_place` while the design is edited in place

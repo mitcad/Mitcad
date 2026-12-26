@@ -727,6 +727,13 @@ fn solved_curve<K: Kernel>(
             if !def.equations.is_empty() {
                 let _ = mitcad_model::sketch::equation::follow_formulas(&mut def, params.table());
             }
+            // Airfoils drawn from their values now (mitcad#6184).
+            mitcad_model::sketch::sketch_airfoil::follow(&mut def, &mut |p| {
+                params
+                    .value(p)
+                    .ok_or_else(|| format!("parameter {} does not exist", params.name(p)))
+            })
+            .map_err(ApiError)?;
             let solved = def
                 .solve_with(
                     &mut |p| {

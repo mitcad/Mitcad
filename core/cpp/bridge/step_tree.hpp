@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/step_tree.rs (mitcad#1915).
+// C++ half of core/ffi-kernel/src/kernel/step_tree.rs (mitcad#1915).
 
 #include <cstdint>
 

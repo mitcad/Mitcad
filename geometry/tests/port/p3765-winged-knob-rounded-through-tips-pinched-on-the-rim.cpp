@@ -211,7 +211,7 @@ void test_winged_knob_rounded_through_tips_pinched_on_the_rim() {
   }
   const double volume = port::volume_of(body);
   std::printf("body %.3f, %d faces\n", volume, port::count_of(body, TopAbs_FACE));
-  CHECK_NEAR_TOL(volume, 4033.96, 0.01);
+  CHECK(std::abs(volume - 4033.96) <= 0.01);
   CHECK(port::count_of(body, TopAbs_FACE) == 21);
   const std::vector<TopoDS_Edge> edges = top_wall_edges(body);
   CHECK(edges.size() == 21);
@@ -225,7 +225,7 @@ void test_winged_knob_rounded_through_tips_pinched_on_the_rim() {
     }
     const double taken = volume - port::volume_of(results[i]);
     std::printf("rounded %s: %.3f taken away, %d faces\n", makers[i], taken, port::count_of(results[i], TopAbs_FACE));
-    CHECK_NEAR_TOL(taken, 80.31, 0.05);
+    CHECK(std::abs(taken - 80.31) <= 0.05);
     CHECK(port::count_of(results[i], TopAbs_FACE) == 42);
   }
 }

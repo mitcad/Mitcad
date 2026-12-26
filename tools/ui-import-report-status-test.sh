@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/FileDialogs.cpp app/framework/NoticeLevel.cpp app/framework/TestDriver.cpp
 # check-all sources: core/import-base/src/report_status.rs core/import-replay/src/report.rs core/ffi/src/lib.rs
-# check-all sources: core/ffi/src/ipt_import.rs core/ffi/src/iam_import.rs core/ipt core/tests
+# check-all sources: core/ffi-imports/src/ipt_import.rs core/ffi-imports/src/iam_import.rs core/ipt core/tests
 # check-all sources: tools/ui-scripts/import-report-status.mitcad-ui tools/ui-scripts/import-report-status-iam.mitcad-ui
 # check-all sources: tools/ui-scripts/import-report-fits.mitcad-ui app/files/F3dImport.cpp app/files/ImportItemProgress.cpp
 # The Import Report's status on every row and its one-line verdict

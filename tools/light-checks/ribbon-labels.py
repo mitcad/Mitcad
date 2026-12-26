@@ -30,7 +30,6 @@ The branch's check runs when it changed a source file of app/, the layout
 or the scan. Run with `python3 -I`.
 """
 
-import importlib.util
 import os
 import re
 import sys
@@ -54,14 +53,6 @@ def table_ids(text, table):
     if not match:
         raise lclib.SetupError(f"no table {table}")
     return set(re.findall(r'^\s*\{\s*"([^"]+)"\s*,', match.group(1), re.M))
-
-
-def load_scan(root):
-    path = os.path.join(root, SCAN)
-    spec = importlib.util.spec_from_file_location("command_labels", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def english_widths(root, selection, args):
@@ -106,9 +97,7 @@ def main():
     for name in (LAYOUT, TEST, LABELS, SCAN):
         if not os.path.isfile(os.path.join(root, name)):
             raise lclib.SetupError(f"no {name} in the worktree")
-    scan = load_scan(root)
-    ids = scan.layout_ids(os.path.join(root, LAYOUT))
-    found = scan.scan([os.path.join(root, "app")], [os.path.join(root, "app", "tests")], ids)
+    ids, found = labelwidth.scanned(root)
     known = table_ids(lclib.read_text(root, TEST), "kCommandTexts")
     labels = lclib.read_text(root, LABELS)
     short = table_ids(labels, "kShortLabels") | table_ids(labels, "kOwnContextLabels")

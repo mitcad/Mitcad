@@ -9,7 +9,8 @@
 
 namespace mitcad {
 
-void registerModifyCommands(CommandRegistry& registry, const CommandContext& context) {
+void registerModifyCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
+                            std::function<Selection()> selection) {
   using namespace cmd;
   // Their places on the toolbar are the layout's (mitcad#1951).
   // What changes the shape of a body.
@@ -50,6 +51,11 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(alignCommand(context));
   // Kerf Cuts, above Joinery (mitcad/Mitcad#964).
   registry.add(kerfCutsCommand(context));
+  // Bend Board, right after Kerf Cuts.
+  registry.add(bendBoardCommand(context));
+  // Its two shapes, right after it.
+  registry.add(flattenBoardCommand(context, host, selection));
+  registry.add(bendAgainCommand(context, host, selection));
   // Joinery.
   registry.add(dogboneCommand(context));      // mitcad#1011
   registry.add(mortiseTenonCommand(context)); // mitcad#1012

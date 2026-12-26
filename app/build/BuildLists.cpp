@@ -58,6 +58,7 @@
 
 #include "../browser/DocumentHost.hpp"
 #include "../framework/Command.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
@@ -76,6 +77,7 @@
 
 #include "../platform/MacDialogs.hpp"
 #include "../framework/InputTurn.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::build {
 namespace {
@@ -1402,7 +1404,8 @@ void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
       otherUse(m_uses, typed, design, text(row, "owner")) != nullptr) {
     m_partsNote->setText(tr("Another part of the project has the number %1: give this part another one.").arg(typed));
     m_partsNote->setVisible(true);
-    qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3 is taken").arg(name, heading, typed);
+    qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3 is taken")
+                             .arg(logname::component(name), heading, typed);
     afterEventWhenReadable(this, [this] { load(); });
     return;
   }
@@ -1427,14 +1430,16 @@ void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
       m_partsNote->clear();
       m_partsNote->setVisible(false);
       qInfo().noquote() << QStringLiteral("Build BOM cell set: %1%2 %3: %4")
-                               .arg(project ? design + QLatin1Char('/') : QString(), name, heading, typed);
+                               .arg(project ? logname::design(design) + QLatin1Char('/') : QString(),
+                                    logname::component(name), heading, typed);
       if (heading == QObject::tr("Part Number")) {
         readNumbering();
       }
     } else {
       m_partsNote->setText(QStringLiteral("%1: %2").arg(heading, error));
       m_partsNote->setVisible(true);
-      qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4").arg(name, heading, typed, error);
+      qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4")
+                               .arg(logname::component(name), heading, typed, error);
     }
     load();
   });
@@ -1495,7 +1500,7 @@ void BuildListsDialog::assignMissingNumbers() {
         failed << why;
       }
       qInfo().noquote() << QStringLiteral("Build BOM assign: %1: %2 number(s)%3")
-                               .arg(design.isEmpty() ? QStringLiteral("this design") : design)
+                               .arg(design.isEmpty() ? QStringLiteral("this design") : logname::design(design))
                                .arg(commands.size())
                                .arg(done ? QString() : QStringLiteral(" refused: ") + why);
     }
@@ -1581,12 +1586,14 @@ void BuildListsDialog::purchasedCellChanged(QTableWidgetItem* item, const QJsonO
     if (m_host->runModelCommand(command)) {
       m_partsNote->clear();
       m_partsNote->setVisible(false);
-      qInfo().noquote() << QStringLiteral("Build BOM purchased item set: %1 %2: %3").arg(name, heading, typed);
+      qInfo().noquote() << QStringLiteral("Build BOM purchased item set: %1 %2: %3")
+                               .arg(logname::component(name), heading, typed);
     } else {
       const QString error = m_host->lastCancelled() ? tr("Canceled.") : mitcad::modelMessage(m_host->lastError());
       m_partsNote->setText(QStringLiteral("%1: %2").arg(heading, error));
       m_partsNote->setVisible(true);
-      qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4").arg(name, heading, typed, error);
+      qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4")
+                               .arg(logname::component(name), heading, typed, error);
     }
     load();
   });
@@ -1667,6 +1674,9 @@ void BuildListsDialog::showEvent(QShowEvent* event) {
 }
 
 void BuildListsDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr || !m_columns->isVisible()) {
     return;
   }
@@ -2205,7 +2215,7 @@ void BuildListsDialog::chooseArticle(const QJsonArray& choices, const QString& p
                                .arg(partNumber.isEmpty() ? QStringLiteral("cleared")
                                                          : QStringLiteral("chosen [%1]").arg(partNumber),
                                     QString::number(commands.size()),
-                                    design.isEmpty() ? QString() : QStringLiteral(" in ") + design);
+                                    design.isEmpty() ? QString() : QStringLiteral(" in ") + logname::design(design));
     }
     load(); // the order list follows
     if (!error.isEmpty() && m_orderList) {

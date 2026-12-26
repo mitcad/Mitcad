@@ -22,21 +22,27 @@
 #   launch   mitcad --version and the demo block's screenshot on a hidden X
 #            server (Xvfb, Mesa's software OpenGL)
 #   upgrade  the newer package with the package manager; the installed
-#            version is the newer one and mitcad-cli still runs
+#            version is the newer one and mitcad-cli still runs, its first
+#            line naming the newer package's MitCad version
 #   remove   the package manager removes it: no /opt/mitcad, no
 #            /usr/bin/mitcad, no desktop file, application/x-mitcad gone
 #            from the MIME database
 # Usage: linux-packages-clean-system.sh deb|dnf|zypper <older package>
 #          <newer package> <MitCad version of the newer> [refuse]
+# MITCAD_CLEAN_SYSTEM_ROOT: a folder that stands for the system's / (its
+# /etc/os-release, /opt, /usr/share, /root and /tmp), for this script's own
+# test with stand-in tools (tools/check-linux-packages-clean-system.sh);
+# empty in a container.
 set -uo pipefail
 
 FAMILY=$1
 OLD=$2
 NEW=$3
-VERSION=$4
+MITCAD_VERSION=$4
 EXPECT=${5:-install}
-export HOME=/root MITCAD_NO_UPDATE_CHECK=1 DEBIAN_FRONTEND=noninteractive
-LOG=/root/linux-packages
+ROOT=${MITCAD_CLEAN_SYSTEM_ROOT:-}
+export HOME=$ROOT/root MITCAD_NO_UPDATE_CHECK=1 DEBIAN_FRONTEND=noninteractive
+LOG=$HOME/linux-packages
 mkdir -p "$LOG"
 
 result() { echo "RESULT $*"; }
@@ -46,9 +52,15 @@ fail() {
   exit 1
 }
 
-. /etc/os-release
+# first_line <text>: a program's --version prints its version on the first
+# line and more after it (the trial identity).
+first_line() { printf '%s\n' "${1%%$'\n'*}"; }
+
+# In a shell of its own: os-release sets VERSION, NAME and more, which must
+# not replace this script's variables (mitcad#7025).
+system=$(. "$ROOT/etc/os-release" && echo "${PRETTY_NAME:-}")
 glibc=$(getconf GNU_LIBC_VERSION 2> /dev/null || ldd --version 2>&1 | head -1)
-result system ok "${PRETTY_NAME:-unknown}, ${glibc:-glibc unknown}"
+result system ok "${system:-unknown}, ${glibc:-glibc unknown}"
 
 # The package manager's steps; install_tools: the test's own tools
 # (not MitCad's dependencies): Xvfb, Mesa's drivers, desktop-file-utils and
@@ -114,8 +126,8 @@ missing=""
 while IFS= read -r -d '' file; do
   [ "$(head -c 4 "$file" | od -An -c | tr -d ' ')" = '177ELF' ] || continue
   lines=$(list_libraries "$file" | grep '=> not found' | grep -vE 'libcuda\.so|libamdhip64\.so') || true
-  [ -z "$lines" ] || missing+="${file#/opt/mitcad/}: $(echo "$lines" | awk '{print $1}' | tr '\n' ' ')"$'\n'
-done < <(find /opt/mitcad -type f -print0)
+  [ -z "$lines" ] || missing+="${file#"$ROOT"/opt/mitcad/}: $(echo "$lines" | awk '{print $1}' | tr '\n' ' ')"$'\n'
+done < <(find "$ROOT/opt/mitcad" -type f -print0)
 [ -z "$missing" ] || { echo "$missing" | head -10 > "$LOG/ldd.log"; fail files "libraries not found" "$LOG/ldd.log"; }
 result files ok "every ELF file finds its libraries"
 
@@ -124,28 +136,28 @@ case $cli in
   "mitcad-cli "*) ;;
   *) fail cli "printed '$cli'" ;;
 esac
-result cli ok "$cli"
+result cli ok "$(first_line "$cli")"
 
-desktop-file-validate /usr/share/applications/mitcad.desktop > "$LOG/desktop.log" 2>&1 ||
+desktop-file-validate "$ROOT/usr/share/applications/mitcad.desktop" > "$LOG/desktop.log" 2>&1 ||
   fail desktop "desktop-file-validate" "$LOG/desktop.log"
-[ -f /usr/share/mime/application/x-mitcad.xml ] || fail desktop "the MIME database has no application/x-mitcad"
-grep -q 'application/x-mitcad=.*mitcad\.desktop' /usr/share/applications/mimeinfo.cache 2> /dev/null ||
+[ -f "$ROOT/usr/share/mime/application/x-mitcad.xml" ] || fail desktop "the MIME database has no application/x-mitcad"
+grep -q 'application/x-mitcad=.*mitcad\.desktop' "$ROOT/usr/share/applications/mimeinfo.cache" 2> /dev/null ||
   fail desktop "the desktop database names no mitcad.desktop for application/x-mitcad"
 result desktop ok "valid desktop file, MIME type and desktop database"
 
 Xvfb :77 -screen 0 1280x800x24 +extension GLX > "$LOG/xvfb.log" 2>&1 &
 xvfb=$!
 for _ in $(seq 1 50); do
-  [ -e /tmp/.X11-unix/X77 ] && break
+  [ -e "$ROOT/tmp/.X11-unix/X77" ] && break
   sleep 0.1
 done
 export DISPLAY=:77
 version=$(timeout 120 mitcad --version 2>&1) || fail launch "mitcad --version failed: $version"
-timeout 300 mitcad --demo --screenshot /root/demo.png > "$LOG/launch.log" 2>&1 ||
+timeout 300 mitcad --demo --screenshot "$HOME/demo.png" > "$LOG/launch.log" 2>&1 ||
   fail launch "the screenshot run failed" "$LOG/launch.log"
-[ "$(head -c 4 /root/demo.png 2> /dev/null | od -An -c | tr -d ' ')" = '211PNG' ] || fail launch "no screenshot"
+[ "$(head -c 4 "$HOME/demo.png" 2> /dev/null | od -An -c | tr -d ' ')" = '211PNG' ] || fail launch "no screenshot"
 kill "$xvfb" 2> /dev/null
-result launch ok "$version, the demo block's screenshot ($(stat -c %s /root/demo.png) bytes)"
+result launch ok "$(first_line "$version"), the demo block's screenshot ($(stat -c %s "$HOME/demo.png") bytes)"
 
 if [ "$OLD" != "$NEW" ]; then
   before=$(installed_version)
@@ -153,7 +165,9 @@ if [ "$OLD" != "$NEW" ]; then
   after=$(installed_version)
   [ "$after" != "$before" ] || fail upgrade "still $before" "$LOG/upgrade.log"
   cli=$(mitcad-cli --version 2>&1) || fail upgrade "mitcad-cli --version failed after it: $cli"
-  [ "$cli" = "mitcad-cli $VERSION" ] || fail upgrade "mitcad-cli printed '$cli' after it, not 'mitcad-cli $VERSION'"
+  cli=$(first_line "$cli")
+  [ "$cli" = "mitcad-cli $MITCAD_VERSION" ] ||
+    fail upgrade "mitcad-cli printed '$cli' after it, not 'mitcad-cli $MITCAD_VERSION'"
   result upgrade ok "$before -> $after"
 else
   result upgrade skipped "one package only: make a second with --release 2"
@@ -162,6 +176,6 @@ fi
 remove_package > "$LOG/remove.log" 2>&1 || fail remove "the package manager refused it" "$LOG/remove.log"
 for path in /opt/mitcad /usr/bin/mitcad /usr/bin/mitcad-cli /usr/share/applications/mitcad.desktop \
   /usr/share/mime/packages/mitcad.xml /usr/share/mime/application/x-mitcad.xml; do
-  [ ! -e "$path" ] && [ ! -L "$path" ] || fail remove "$path is left" "$LOG/remove.log"
+  [ ! -e "$ROOT$path" ] && [ ! -L "$ROOT$path" ] || fail remove "$path is left" "$LOG/remove.log"
 done
 result remove ok "no file left"

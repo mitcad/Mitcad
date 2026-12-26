@@ -23,6 +23,11 @@ namespace mitcad {
 // slow steps (check-logs/ui-slow-steps.tsv) names where a slow step's time
 // went outside the searches too.
 //
+// Beside them each query of the document's snapshot that took over
+// kSlowQueryMs on the UI thread (mitcad#6624, DocumentSnapshot::read), by
+// its name: the snapshot's time alone does not tell which of its queries it
+// went to.
+//
 // Header only (ScopedTiming is in a header used by several targets); the
 // UI thread's only: a part timed on another thread is not added.
 class StepTimings {
@@ -43,20 +48,37 @@ public:
     parts.push_back(Part{part, milliseconds, 1});
   }
 
+  // One query of the snapshot, kept when it took over kSlowQueryMs
+  // (mitcad#6624).
+  static void addQuery(const QString& query, qint64 milliseconds) {
+    if (enabled() && onUiThread()) {
+      noteQuery(queries(), query, milliseconds);
+    }
+  }
+
   // The parts added since the last take(), as a note to append to a step's
-  // text (note()); the record starts again.
-  static QString take() {
+  // text (note(), queryNote()); the record starts again. `every`, when
+  // given, gets all of them, however short (listed(), mitcad#6552), and the
+  // slow queries.
+  static QString take(QString* every = nullptr) {
     std::vector<Part>& parts = record();
-    const QString text = note(parts);
+    std::vector<Part>& slow = queries();
+    const QString text = note(parts) + queryNote(slow);
+    if (every != nullptr) {
+      *every = listed(parts) + queryNote(slow);
+    }
     parts.clear();
+    slow.clear();
     return text;
   }
 
   // Whether parts are timed at all: only while a test driver runs.
   static bool enabled() {
     static const bool driven = !qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT");
-    return driven;
+    return driven || forTest();
   }
+  // Timed without a driver, for the unit tests.
+  static void setEnabledForTest(bool on) { forTest() = on; }
 
   struct Part {
     QString name;
@@ -78,6 +100,37 @@ public:
     if (parts.size() > kShownParts) {
       parts.resize(kShownParts);
     }
+    return QStringLiteral(" (timed: %1)").arg(listed(parts));
+  }
+
+  // Adds a query of the snapshot to those known, when it was slow.
+  static void noteQuery(std::vector<Part>& known, const QString& query, qint64 milliseconds) {
+    if (milliseconds <= kSlowQueryMs) {
+      return;
+    }
+    const auto entry =
+        std::find_if(known.begin(), known.end(), [&query](const Part& part) { return part.name == query; });
+    if (entry != known.end()) {
+      entry->totalMs += milliseconds;
+      ++entry->count;
+      return;
+    }
+    known.push_back(Part{query, milliseconds, 1});
+  }
+
+  // " (snapshot queries: sheet_bodies 822 ms; profiles 69 ms)": every one
+  // of them, the costliest first; empty without any.
+  static QString queryNote(std::vector<Part> slow) {
+    if (slow.empty()) {
+      return QString();
+    }
+    std::stable_sort(slow.begin(), slow.end(), [](const Part& a, const Part& b) { return a.totalMs > b.totalMs; });
+    return QStringLiteral(" (snapshot queries: %1)").arg(listed(slow));
+  }
+
+  // "open 2104 ms; display 640 ms, 3 times": the parts in the order given,
+  // one timed more than once with its count.
+  static QString listed(const std::vector<Part>& parts) {
     QStringList words;
     for (const Part& part : parts) {
       QString word = QStringLiteral("%1 %2 ms").arg(part.name).arg(part.totalMs);
@@ -86,18 +139,30 @@ public:
       }
       words << word;
     }
-    return QStringLiteral(" (timed: %1)").arg(words.join(QStringLiteral("; ")));
+    return words.join(QStringLiteral("; "));
   }
 
   // A part shorter than this in all is left out of the note (a hover's or
   // a frame's few milliseconds would hide the long ones).
   static constexpr qint64 kShownMs = 50;
   static constexpr std::size_t kShownParts = 6;
+  // A query of the snapshot is named when it took longer than this.
+  static constexpr qint64 kSlowQueryMs = 20;
 
 private:
   static std::vector<Part>& record() {
     static std::vector<Part> parts;
     return parts;
+  }
+
+  static std::vector<Part>& queries() {
+    static std::vector<Part> slow;
+    return slow;
+  }
+
+  static bool& forTest() {
+    static bool on = false;
+    return on;
   }
 
   static bool onUiThread() {

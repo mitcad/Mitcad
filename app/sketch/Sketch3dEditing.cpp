@@ -142,7 +142,7 @@ bool Sketch3dController::runEdit(const QJsonArray& commands, const QString& labe
   if (commands.isEmpty()) {
     return false;
   }
-  const int depth = undoDepth();
+  const UndoSteps steps = undoSteps();
   QStringList made;
   QStringList kept;
   for (const QJsonValue& next : commands) {
@@ -150,11 +150,7 @@ bool Sketch3dController::runEdit(const QJsonArray& commands, const QString& labe
     QJsonObject result;
     if (!m_host.runCommand(next.toObject(), &result)) {
       // Nothing of the edit stays.
-      for (int guard = 0; guard <= commands.size() && undoDepth() > depth; ++guard) {
-        if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
-          break;
-        }
-      }
+      steps.rollBack();
       toolLog(QStringLiteral("3D sketch edit %1: refused by the model; nothing kept").arg(log));
       m_host.refreshScene();
       return false;
@@ -176,11 +172,7 @@ bool Sketch3dController::runEdit(const QJsonArray& commands, const QString& labe
       kept << mitcad::modelMessages(shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages")));
     }
   }
-  if (undoDepth() > depth + 1) {
-    m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                       {QStringLiteral("depth"), depth},
-                       {QStringLiteral("label"), label}});
-  }
+  steps.merge(label);
   toolLog(QStringLiteral("3D sketch edit %1: done%2")
               .arg(log, made.isEmpty() ? QString() : QStringLiteral(", made %1").arg(made.join(QLatin1Char(' ')))));
   m_host.refreshScene();

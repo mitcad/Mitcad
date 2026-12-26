@@ -354,7 +354,10 @@ fn equal_handles_take_one_length() {
     for h in [a, b] {
         edit.add_constraint(ConstraintKind::HandleHorizontal { handle: h });
     }
-    edit.add_constraint(ConstraintKind::HandleEqual { a, b });
+    edit.add_constraint(ConstraintKind::HandleEqual {
+        a,
+        b: HandleTo::Handle(b),
+    });
     length(&mut edit, a, 3.0);
     let solved = edit.solved().unwrap();
     assert_eq!(solved.status.dof, 0, "{:?}", solved.status);
@@ -402,7 +405,7 @@ fn handles_a_spline_does_not_have_are_refused() {
     // The two sides of a fit point share one tangent.
     let e = refused(ConstraintKind::HandleEqual {
         a: handle(c, p[1], HandleSide::Before),
-        b: handle(c, p[1], HandleSide::After),
+        b: HandleTo::Handle(handle(c, p[1], HandleSide::After)),
     });
     assert!(e.contains("share one tangent"), "{e}");
     let e = refused(ConstraintKind::HandleParallel {

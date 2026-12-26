@@ -3,7 +3,9 @@
 
 // What the window's refresh after a roll of the timeline (set_marker, undo,
 // redo) reads of the model, read in the roll's own job (mitcad#5714,
-// app/COMMANDS.md "The refresh after a roll read in its job").
+// app/COMMANDS.md "The refresh after a roll read in its job"); since
+// mitcad#6624 also after an edit, in the edit's job
+// (DocumentSession::AfterCommand).
 //
 // An edit of a feature on a dense design rolled the timeline back in a job
 // and then read everything the scene shows on the window's thread: the
@@ -26,6 +28,7 @@
 #include <TopoDS_Shape.hxx>
 
 #include "../browser/DocumentSnapshot.hpp"
+#include "QueryAnswer.hpp"
 
 namespace mitcad {
 
@@ -73,7 +76,7 @@ struct RollReads {
   // the model refuses (after the marker) is left out. `sketchRead` gets each
   // sketch's answer, to make its entities' shapes.
   using SketchRead = std::function<void(const QString& uid, const QJsonObject& sketch)>;
-  void read(const CommandContext& model, const QJsonArray& profiles, const SketchRead& sketchRead);
+  void read(const CommandContext& model, const QueryAnswer& profiles, const SketchRead& sketchRead);
 };
 
 } // namespace mitcad

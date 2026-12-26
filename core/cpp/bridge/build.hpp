@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/build.rs.
+// C++ half of core/ffi-kernel/src/kernel/build.rs.
 
 #include <memory>
 

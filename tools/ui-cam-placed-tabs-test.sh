@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamTabPositions.cpp app/framework/Selection.cpp
-# check-all sources: core/model/src/document/cam/placed_tabs.rs core/cam/src/ops/contour.rs
+# check-all sources: core/model-cam/src/document/cam/placed_tabs.rs core/cam/src/ops/contour.rs
 # check-all sources: tools/ui-scripts/cam-placed-tabs.mitcad-ui tools/cli/tests/cam_auto_bottom.json
 # Holding tabs placed by clicks (mitcad#6197, GitHub mitcad/Mitcad#1870;
 # app/COMMANDS.md "The CNC group"), the input script

@@ -20,12 +20,13 @@
 // of the wall's floor were fused into one vertex (the thick solid valid by
 // the checker but 82361 mm3 for a wall of about 51550).
 //
-// Expected: one rounding, the closed offset 0.5 and 2 inside; all six, the
-// thick solid 2 inside with the top open: each done, one valid shell (one
-// valid solid for the thick solid), its tolerances at most 5 % of the
-// offset, its volume within 0.5 % of the lab's (OCCT lab, mitcad#3527:
-// 436743.0, 386486.0 and 51551.6 mm3; the same wall with the arc join
-// 51587.9).
+// Expected: one rounding, the closed offset 0.5 inside (2 inside takes the
+// same steps): done, one valid shell, its tolerances at most 5 % of the
+// offset, its volume within 1e-4 of the lab's (OCCT lab, mitcad#3527:
+// 436743.0 mm3). All six rounded, the thick solid 2 inside with the top
+// open: geometry.shell_twisted_sweep has that wall (51551.6 mm3 in the lab,
+// with the arc join 51587.9), and the twisted cup below the six roundings
+// with the rim besides.
 //
 // Round 2 (the reported cup): the same loft, and the loft neither turned
 // nor scaled, its side edges rounded with 4 and then its bottom rim (the
@@ -50,9 +51,11 @@
 //   rounding meet tangentially beside the crease, got two vertices 4.4e-3
 //   apart and no loop.
 // Expected: each done, valid, one solid, its tolerances at most 5 % of the
-// wall, its volume within 0.5 % of the lab's (16958.1, 33099.7, 51482.3 and
-// 75829.7 mm3; the twisted 2 mm wall 69.3 under the wall without the rim's
-// rounding, which takes 71.0 off the body).
+// wall, its volume within 1e-4 of the number below. (Without the patch the
+// straight cup 1 inside was valid with 16898.7 mm3, 0.34 % short.) The
+// straight cup's are exact: the hexagon's prism less its corners rounded
+// with 4 (3 or 2 inside), the rim by Pappus: 16956.838 and 33099.911 mm3 at
+// 1 and 2.
 //
 // mitcad#3984: the twisted cup at walls thinner than the rim's rounding (1
 // and 1.5) was invalid where its edges were split at their curves' C0
@@ -229,8 +232,8 @@ void check_offset(const char* label, const TopoDS_Shape& body, double wall, bool
   const double tolerance = port::max_tolerance(result);
   CHECK(tolerance <= 0.05 * wall);
   const double v = std::abs(split_volume(result));
-  std::printf("%s: %.4f mm3 (expected %.1f), tolerance %g\n", label, v, expected, tolerance);
-  CHECK(std::abs(v - expected) <= 5e-3 * expected);
+  std::printf("%s: %.4f mm3 (expected %.4f), tolerance %g\n", label, v, expected, tolerance);
+  CHECK_NEAR_TOL(v, expected, 1e-4);
 }
 
 // The loft's side edges rounded with 4, then its bottom rim (the tangent
@@ -271,13 +274,16 @@ TopoDS_Shape cup(const TopoDS_Shape& loft) {
   }
 }
 
-void test_rounded_cup_rim_offset_inside() {
+void test_straight_cup_rim_offset_inside() {
   const TopoDS_Shape straight = cup(hexagon_loft(0.0, 1.0));
   CHECK(!straight.IsNull() && port::valid(straight));
   if (!straight.IsNull()) {
-    check_offset("straight cup, top open, 1", straight, 1.0, true, 16958.1);
-    check_offset("straight cup, top open, 2", straight, 2.0, true, 33099.7);
+    check_offset("straight cup, top open, 1", straight, 1.0, true, 16956.838);
+    check_offset("straight cup, top open, 2", straight, 2.0, true, 33099.911);
   }
+}
+
+void test_twisted_cup_rim_offset_inside() {
   const TopoDS_Shape twisted = cup(twisted_loft());
   CHECK(!twisted.IsNull() && port::valid(twisted));
   if (!twisted.IsNull()) {
@@ -296,26 +302,19 @@ void test_rounded_twisted_loft_offset_inside() {
   }
   CHECK(port::valid(loft));
   const std::vector<TopoDS_Edge> one = side_edges(loft, 1);
-  const std::vector<TopoDS_Edge> six = side_edges(loft, 6);
   CHECK(one.size() == 1);
-  CHECK(six.size() == 6);
-  if (one.size() != 1 || six.size() != 6) {
+  if (one.size() != 1) {
     return;
   }
   const TopoDS_Shape rounded_once = port::rounded(loft, one, 4.0);
   CHECK(!rounded_once.IsNull() && port::valid(rounded_once));
   if (!rounded_once.IsNull()) {
     check_offset("one rounding, closed, 0.5", rounded_once, 0.5, false, 436743.0);
-    check_offset("one rounding, closed, 2", rounded_once, 2.0, false, 386486.0);
   }
-  const TopoDS_Shape rounded_all = port::rounded(loft, six, 4.0);
-  CHECK(!rounded_all.IsNull() && port::valid(rounded_all));
-  if (!rounded_all.IsNull()) {
-    check_offset("six roundings, top open, 2", rounded_all, 2.0, true, 51551.6);
-  }
-  test_rounded_cup_rim_offset_inside();
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("3527", test_rounded_twisted_loft_offset_inside);
+MITCAD_PORT_TEST("3527", test_straight_cup_rim_offset_inside);
+MITCAD_PORT_TEST("3527", test_twisted_cup_rim_offset_inside);

@@ -232,6 +232,12 @@ fn a_tool_the_machine_has_not_got_is_asked_for() {
     let mill = &plan["tools"][0];
     assert!(mill.get("same").is_none(), "{plan}");
     assert_eq!(mill["closest"][0]["number"], json!(1), "{plan}");
+    // In words the application shows in the design's unit (mitcad#6648).
+    let words = mill["closest"][0]["words"].as_str().unwrap();
+    assert!(
+        words.starts_with("T1 Ø") && words.contains(" mm flutes, 20 mm out"),
+        "{words}"
+    );
     let warnings = mill["closest"][0]["warnings"].to_string();
     assert!(warnings.contains("sticks out 20 mm"), "{warnings}");
     assert_eq!(mill["make_number"], json!(3), "{plan}");
@@ -554,4 +560,160 @@ fn an_adaptive_rest_follows_the_copy_of_its_operation() {
     assert_eq!(made["kind"]["rest"]["kind"], json!("operation"), "{made}");
     assert!(made["kind"]["rest"]["operation"].is_null(), "{made}");
     assert_eq!(inserted["needs_picks"], json!([made["name"]]), "{inserted}");
+}
+
+/// What a setup's template brings in as G-code typed by somebody is in the
+/// plan shown before the insert: its manual blocks, the tool change lines
+/// of a machine that comes along, and a tapping's Already Drilled.
+#[test]
+fn the_plan_names_the_g_code_a_setup_s_template_brings() {
+    let _library = lock();
+    let user = unique_temp_dir("cam-templates-code");
+    set_user_cam_library(Some(user));
+    let mut doc = open_plate();
+    let mut machine = router();
+    machine["machine"]["controller"] = json!("linuxcnc");
+    machine["machine"]["spindle"]["min_rpm"] = json!(100);
+    machine["machine"]["tool_changer"] = json!({"kind": "macro", "safe_z": -5,
+        "slots": [{"tool": 1, "position": [10, 20, -60]}],
+        "unload": ["G53 G0 Z{safe_z}", "M64 P0"], "load": ["M65 P0"]});
+    machine["tools"]["tools"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(
+        {"number": 3, "shape": {"kind": "tap", "pitch": 1}, "diameter": 6,
+         "flute_length": 15, "length": 30,
+         "cutting": {"spindle_rpm": 300, "feed": 300, "plunge_feed": 300}}));
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine}),
+    );
+    let mut ids = Vec::new();
+    for operation in [
+        json!({"name": "Face top", "kind": {"type": "facing"}, "tool": 1}),
+        json!({"name": "Threads", "kind": {"type": "drill", "already_drilled": true}, "tool": 3,
+               "inputs": [{"kind": "point", "at": {"point": [20, 20, 10]}}],
+               "depths": {"bottom": -4}}),
+    ] {
+        let added = command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
+        );
+        ids.push(added["operation"].clone());
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"manual_code": [
+            {"name": "Air on", "text": "M8\n"},
+            {"name": "Chips", "after": ids[0], "text": "G4 P2\nM9"}]}}),
+    );
+    let saved = command(
+        &mut doc,
+        json!({"cmd": "cam_template_save", "name": "With code", "setup": 1}),
+    );
+    let ask = json!({"query": "cam_template_plan", "template": saved["id"]});
+    // Into its own job: the machine is there, with its own lines.
+    let plan = query(&doc, ask.clone());
+    let manual = json!([
+        {"name": "Air on", "after": null, "lines": ["M8"]},
+        {"name": "Chips", "after": "Face top", "lines": ["G4 P2", "M9"]}]);
+    assert_eq!(plan["manual_code"], manual, "{plan}");
+    assert!(plan["tool_change"].is_null(), "{plan}");
+    assert!(
+        plan["operations"][0].get("already_drilled").is_none(),
+        "{plan}"
+    );
+    assert_eq!(
+        plan["operations"][1]["already_drilled"],
+        json!(true),
+        "{plan}"
+    );
+    // Into a design without the machine: it comes along with its lines.
+    let plan = query(&Document::new(MockKernel::default()), ask);
+    assert_eq!(plan["machine_added"], json!(true), "{plan}");
+    assert_eq!(plan["manual_code"], manual, "{plan}");
+    assert_eq!(
+        plan["tool_change"],
+        json!({"unload": ["G53 G0 Z{safe_z}", "M64 P0"], "load": ["M65 P0"]}),
+        "{plan}"
+    );
+    set_user_cam_library(None);
+}
+
+/// A V-Carve Clearance clears for the V-Carve put in with it, which comes
+/// after it, whatever numbers the job's operations have; put in alone, its
+/// V-Carve is chosen again (mitcad#6618).
+#[test]
+fn a_v_carve_clearance_clears_for_the_v_carve_put_in_with_it() {
+    let _library = lock();
+    let user = unique_temp_dir("cam-templates-v-carve");
+    set_user_cam_library(Some(user.clone()));
+    let engraving = || {
+        let mut doc = open_plate();
+        let mut machine = router();
+        machine["tools"]["tools"].as_array_mut().unwrap().push(
+            json!({"number": 3, "name": "90 degree engraver", "diameter": 6,
+                   "shape": {"kind": "engraver", "angle": 90, "tip_diameter": 0},
+                   "flute_length": 6, "length": 25,
+                   "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}}),
+        );
+        command(
+            &mut doc,
+            json!({"cmd": "cam_machine_put", "machine": machine}),
+        );
+        doc
+    };
+    let add = |doc: &mut Document<MockKernel>, index: usize, operation: Value| {
+        command(
+            doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "index": index, "operation": operation}),
+        )["operation"]
+            .clone()
+    };
+    let mut doc = engraving();
+    let carve = add(
+        &mut doc,
+        0,
+        json!({"name": "Carve", "kind": {"type": "v_carve", "flat_depth": 1}, "tool": 3}),
+    );
+    let clear = add(
+        &mut doc,
+        0,
+        json!({"name": "Clear", "tool": 1, "kind": {"type": "v_carve_clearance", "v_carve": carve}}),
+    );
+    let mut save = |name: &str, operations: Value| {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_template_save", "name": name, "operations": operations}),
+        )["id"]
+            .clone()
+    };
+    let both = save("Both", json!([clear, carve]));
+    let alone = save("Alone", json!([clear]));
+
+    // A job whose operation has the number the V-Carve had.
+    let mut other = engraving();
+    let facing = add(
+        &mut other,
+        0,
+        json!({"kind": {"type": "facing"}, "tool": 1}),
+    );
+    assert_eq!(facing, carve);
+    let inserted = command(
+        &mut other,
+        json!({"cmd": "cam_template_insert", "template": both, "setup": 1}),
+    );
+    assert_eq!(inserted["needs_picks"], json!([]), "{inserted}");
+    let made = ops(&other, 1);
+    assert_eq!(names(&other, 1)[1..], ["Clear", "Carve"]);
+    assert_ne!(made[2]["id"], carve);
+    assert_eq!(made[1]["kind"]["v_carve"], made[2]["id"], "{made:?}");
+
+    let inserted = command(
+        &mut other,
+        json!({"cmd": "cam_template_insert", "template": alone, "setup": 1}),
+    );
+    assert_eq!(inserted["needs_picks"], json!(["Clear (2)"]), "{inserted}");
+    assert!(ops(&other, 1)[3]["kind"]["v_carve"].is_null());
+    set_user_cam_library(None);
 }

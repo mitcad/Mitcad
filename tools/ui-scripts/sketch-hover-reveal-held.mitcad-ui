@@ -55,7 +55,7 @@ wait-idle
 # clicked and deleted.
 mark
 key a
-wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-log '^Sketch dimensions hidden, constraints hidden$' 10
 wait-idle
 mark
 sketch-move -12 0

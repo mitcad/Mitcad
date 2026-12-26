@@ -470,12 +470,34 @@ fn stepped_values<K: Kernel>(
     stepped: &BTreeMap<ParamId, f64>,
     sketches: &[Arc<FeatureEntry>],
 ) -> Result<RowValues, String> {
-    let mut params = ctx.env.params.clone();
+    super::table_pattern::read_copy_inputs(ctx, stepped.keys().copied());
+    for id in stepped.keys() {
+        ctx.param(*id)?;
+    }
+    let design = ctx.env.params;
+    let mut params = design.clone();
+    let changed = set_stepped(&mut params, Some(design), stepped)?;
+    super::table_pattern::copy_values(ctx, label, params, changed, sketches)
+}
+
+/// Sets each stepped parameter in `params` to its value plus its step
+/// (its value in `design` where given, else in `params` as they are by
+/// then), and gives the parameters that changed. Refused where that reaches
+/// 0 or less from above 0.
+pub(crate) fn set_stepped(
+    params: &mut Parameters,
+    design: Option<&Parameters>,
+    stepped: &BTreeMap<ParamId, f64>,
+) -> Result<BTreeSet<ParamId>, String> {
     let mut changed = BTreeSet::new();
     for (id, by) in stepped {
-        let base = ctx.param(*id)?;
-        let value = base + by;
-        if base > 0.0 && value <= 0.0 {
+        let from = match design {
+            Some(design) => design.value(*id),
+            None => params.value(*id),
+        }
+        .ok_or("a parameter a step names is no longer in the design")?;
+        let value = from + by;
+        if from > 0.0 && value <= 0.0 {
             return Err("a stepped value reaches zero or less there".to_owned());
         }
         let set = params
@@ -483,7 +505,7 @@ fn stepped_values<K: Kernel>(
             .map_err(|e| format!("a stepped value does not fit: {e}"))?;
         changed.extend(set);
     }
-    super::table_pattern::copy_values(ctx, label, params, changed, sketches)
+    Ok(changed)
 }
 
 /// The middle of the box of a pattern's originals where they are: the
@@ -911,18 +933,14 @@ impl Stepping {
     }
 }
 
-/// A pattern's [`Stepping`] from what its result kept (`record`) and its
-/// definition's increments read again (mitcad#5454): the Size per Step's
-/// factors and the parameter steps of each copy it made, for a pattern or
-/// mirror of it. None where it steps neither.
-pub(super) fn stored_stepping<K: Kernel>(
-    ctx: &mut EvalContext<'_, K>,
-    def: &FeatureDef,
-    record: &CopySteps,
-) -> Result<Option<Stepping>, String> {
-    type Direction<'a> = (Option<ParamId>, &'a [ParamStep]);
-    let none: Direction<'_> = (None, &[]);
-    let directions: Vec<Direction<'_>> = match def {
+/// A direction's Size per Step and parameter steps.
+type Increments<'a> = (Option<ParamId>, &'a [ParamStep]);
+
+/// Each direction's Size per Step and parameter steps of a pattern, in the
+/// order of its cells; None for a feature that has none.
+fn increments(def: &FeatureDef) -> Option<Vec<Increments<'_>>> {
+    let none: Increments<'_> = (None, &[]);
+    Some(match def {
         FeatureDef::RectangularPattern(d) => [
             Some(&d.direction1),
             d.direction2.as_ref(),
@@ -939,7 +957,53 @@ pub(super) fn stored_stepping<K: Kernel>(
             out
         }
         FeatureDef::PathPattern(d) => vec![(d.size_step, &d.param_steps[..])],
-        _ => return Ok(None),
+        _ => return None,
+    })
+}
+
+/// The parameters the pattern `def` stepped for its copy at element
+/// `index`, and by how much ([`Stepping::stepped`]), read after it was
+/// computed: from what its result kept (`record`) and the steps' values
+/// (mitcad#6723, `document/copied_holes.rs`).
+pub(crate) fn stepped_at(
+    def: &FeatureDef,
+    record: &CopySteps,
+    index: usize,
+    value: &dyn Fn(ParamId) -> Option<f64>,
+) -> BTreeMap<ParamId, f64> {
+    let steps: Vec<Steps> = increments(def)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(_, params)| Steps {
+            params: params
+                .iter()
+                .filter_map(|step| Some((step.parameter, value(step.step)?)))
+                .collect(),
+            ..Steps::default()
+        })
+        .collect();
+    if steps.iter().all(|s| s.params.is_empty()) {
+        return BTreeMap::new();
+    }
+    let stepping = Stepping {
+        steps,
+        cells: record.cells.clone(),
+        overridden: record.overridden.clone(),
+    };
+    stepping.stepped(index)
+}
+
+/// A pattern's [`Stepping`] from what its result kept (`record`) and its
+/// definition's increments read again (mitcad#5454): the Size per Step's
+/// factors and the parameter steps of each copy it made, for a pattern or
+/// mirror of it. None where it steps neither.
+pub(super) fn stored_stepping<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    def: &FeatureDef,
+    record: &CopySteps,
+) -> Result<Option<Stepping>, String> {
+    let Some(directions) = increments(def) else {
+        return Ok(None);
     };
     if directions
         .iter()
@@ -975,24 +1039,15 @@ pub(super) fn values_on<K: Kernel>(
     let Some(base) = base else {
         return stepped_values(ctx, label, stepped, sketches);
     };
+    super::table_pattern::read_copy_inputs(ctx, stepped.keys().copied());
+    // Read with the design's value too, so a change of it computes the
+    // pattern again.
+    for id in stepped.keys() {
+        ctx.param(*id)?;
+    }
     let mut params = base.params().clone();
     let mut changed = base.changed().clone();
-    for (id, by) in stepped {
-        // Read with the design's value too, so a change of it computes
-        // the pattern again.
-        ctx.param(*id)?;
-        let from = params
-            .value(*id)
-            .ok_or("a parameter a step names is no longer in the design")?;
-        let value = from + by;
-        if from > 0.0 && value <= 0.0 {
-            return Err("a stepped value reaches zero or less there".to_owned());
-        }
-        let set = params
-            .set_value(*id, value)
-            .map_err(|e| format!("a stepped value does not fit: {e}"))?;
-        changed.extend(set);
-    }
+    changed.extend(set_stepped(&mut params, None, stepped)?);
     super::table_pattern::copy_values(ctx, label, params, changed, sketches)
 }
 

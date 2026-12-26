@@ -37,6 +37,9 @@ pub(super) const COMMANDS: &[&str] = &[
     "cam_setup_sort_by_tool",
     // Edit as Sketch of a V-Carve's typed text (mitcad#5836).
     "cam_operation_text_to_sketch",
+    // Copy and Paste of operations and of a whole setup.
+    "cam_operations_paste",
+    "cam_setup_paste",
 ];
 
 /// Where posts of the user's own are described (mitcad#2838).
@@ -68,6 +71,11 @@ fn setup_ref(description: &str) -> Value {
 /// An operation by its id.
 fn operation_id(description: &str) -> Value {
     json!({"type": "integer", "minimum": 0, "description": description})
+}
+
+/// The machine a paste from another design brings.
+fn pasted_machine() -> Value {
+    json!({"type": "object", "description": "A machine with its tools put into the design first, as cam_machine_put puts it: the one the pasted operations cut on"})
 }
 
 /// A machine by its id.
@@ -184,13 +192,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "pocket"}, "tool": 1, "inputs": [{"kind": "region", "sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "stepover": 2.5}}]
         }),
         "cam_operation_edit" => json!({
-            "description": "Changes a CAM operation's fields.",
+            "description": "Changes a CAM operation's fields, and with setup moves it into another setup in the same undo step: checked there as it will be, so the changes may name that setup's tool and points profile. A points profile it followed stays behind; without another one in the changes it follows the model. Router Edge milling moved without a tool takes the bit like its Router Edge's from that setup's machine.",
             "properties": {
                 "operation": operation_id("The operation's id"),
+                "setup": setup_ref("Another setup to move it into, last there; its own when left out"),
                 "changes": operation_fields("The fields to set")
             },
             "required": ["operation", "changes"],
             "examples": [{"cmd": "cam_operation_edit", "operation": 4, "changes": {"tool": 2, "tabs": null}},
+                         {"cmd": "cam_operation_edit", "operation": 4, "setup": 2, "changes": {"tool": 5, "turning": {"profile": 1}}},
                          {"cmd": "cam_operation_edit", "operation": 4, "changes": {"tabs": {"spacing": "100 mm", "width": "6 mm", "height": "2 mm"}}},
                          {"cmd": "cam_operation_edit", "operation": 4, "changes": {"tabs": {"positions": [{"kind": "point", "at": {"point": [20, 0, 10]}}], "width": "6 mm", "height": "2 mm", "shape": "triangular"}}}]
         }),
@@ -201,7 +211,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "cam_operation_delete", "operation": 4}]
         }),
         "cam_operation_move" => json!({
-            "description": "Moves a CAM operation in its setup's order, or into another setup.",
+            "description": "Moves a CAM operation in its setup's order, or into another setup. Into another setup a turning operation that follows a points profile leaves it behind and follows none. Result: needs_picks (its name then, to choose its geometry; else empty).",
             "properties": {
                 "operation": operation_id("The operation's id"),
                 "setup": setup_ref("Another setup to move it into; its own when left out"),
@@ -394,7 +404,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "renumbered": [{"machine": "router", "from": 1, "to": 5}]}]
         }),
         "cam_operation_duplicate" => json!({
-            "description": "Copies a CAM operation with its values and references right after it in its setup (or into another setup at index, checked as a move into it is: its tool on that machine, the flips), named with the next free number (\" (2)\", \" (3)\"…) and not generated yet. Result: operation (the copy's id).",
+            "description": "Copies a CAM operation with its values and references right after it in its setup (or into another setup at index, checked as a move into it is: its tool on that machine, the flips), named with the next free number (\" (2)\", \" (3)\"…) and not generated yet. A rest machining after a chosen operation and a V-Carve Clearance follow the same operation as the original; in another setup they follow none (cam_operations_paste copies several that follow each other), nor does a turning operation its points profile. Result: operation (the copy's id).",
             "properties": {
                 "operation": operation_id("The operation's id"),
                 "setup": setup_ref("Another setup to put the copy in; right after the operation when left out"),
@@ -414,6 +424,29 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"operation": operation_id("The V-Carve operation's id; it must have a typed text")},
             "required": ["operation"],
             "examples": [{"cmd": "cam_operation_text_to_sketch", "operation": 4}]
+        }),
+        "cam_operations_paste" => json!({
+            "description": format!("Puts copies of CAM operations into a setup, as one undo step: this design's (operations) with their picks (a points profile only within its setup), or another design's (copied) without what names something of that design (picks but the stock, holding tabs at picked positions, a points profile; an operation that cuts a Router Edge is left out). Copies made together follow each other (a rest machining its chosen operation, a V-Carve Clearance its V-Carve); beside its original a copy keeps following the same operation, else it follows none. Give operations or copied. Result: setup, operations (the copies' ids), and by name follows_none (choose the operation to follow), needs_picks, needs_tabs, left_out ({SECTION})"),
+            "properties": {
+                "setup": setup_ref("The setup the copies go into"),
+                "operations": {"type": "array", "items": {"type": "integer", "minimum": 0}, "description": "Operations of this design by their ids; pasted in their setups' order"},
+                "copied": {"type": "array", "items": {"type": "object"}, "description": "Operations of another design, each whole as that design's cam_operations gives it (its id is only for what follows it); its tool is a number on this setup's machine"},
+                "index": index("The first copy's place in the setup's order, from 0; last when left out"),
+                "machine": pasted_machine()
+            },
+            "required": ["setup"],
+            "examples": [{"cmd": "cam_operations_paste", "setup": 2, "operations": [3, 4]}, {"cmd": "cam_operations_paste", "setup": 1, "index": 0, "copied": [{"id": 3, "name": "Pocket 1", "kind": {"type": "pocket"}, "tool": 1}]}]
+        }),
+        "cam_setup_paste" => json!({
+            "description": format!("Makes a copy of a CAM setup with its operations, toolpath patterns and manual G-code, last among the setups, as one undo step: a setup of this design (setup) whole, or another design's (copied) without its bodies, fixtures, work zero and the operations' picks. What names an operation (a rest machining, a V-Carve Clearance, a pattern, manual G-code) names its copy. Give setup or copied. Result: setup (the copy's id), operations, follows_none, needs_picks, needs_tabs and left_out as cam_operations_paste gives them ({SECTION})"),
+            "properties": {
+                "setup": setup_ref("The setup of this design to copy"),
+                "copied": {"type": "object", "description": "A setup of another design, whole as that design's cam_setups gives it; its machine must be in this design or come as machine"},
+                "name": text("The copy's name; the next free one when left out"),
+                "machine": pasted_machine()
+            },
+            "required": [],
+            "examples": [{"cmd": "cam_setup_paste", "setup": 1}, {"cmd": "cam_setup_paste", "copied": {"id": 1, "name": "Top", "operations": []}, "name": "Top (copy)"}]
         }),
         _ => return None,
     };

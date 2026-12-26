@@ -233,6 +233,10 @@ void DrawingWorkspace::setUpDraftCommandLine(QVBoxLayout* column) {
   column->addWidget(m_draftLine);
   m_draftLine->setBackend([this](const QJsonObject& input) { return draftInput(input); });
   m_draftLine->setWaits([this](std::function<void()> give) { return draftInputWaits(std::move(give)); });
+  // The window's Undo and Redo keys, the user's own too (mitcad#6791).
+  m_draftLine->setHistoryKeys([this](bool undo) {
+    return m_host.commandKeys(undo ? QStringLiteral("edit.undo") : QStringLiteral("edit.redo"));
+  });
   // The alias file read when the line first takes the keys, after the
   // focus change is done (the model command may wait for a job).
   new FocusHook(m_draftLine->field(), [this] {
@@ -767,6 +771,11 @@ void DrawingWorkspace::showModelSpace(bool shown) {
   if (m_draftCanvas == nullptr || shown == m_modelShown) {
     return;
   }
+  // An open drawing sketch is its sheet's, and only its tools show on the
+  // ribbon (mitcad#6208): the Model tab finishes it, as closing does.
+  if (shown) {
+    leaveOpenSketch(QStringLiteral("the Model tab"));
+  }
   m_modelShown = shown;
   // Sketch Mode (mitcad#5926) is the Model tab's: a sheet ends it.
   if (!shown && m_draftSketchMode) {
@@ -824,6 +833,17 @@ void DrawingWorkspace::startModelSpaceCommand(const QStringList& inputs, const Q
   if (m_draftCanvas != nullptr) {
     m_draftCanvas->setFocus(Qt::OtherFocusReason);
   }
+}
+
+void DrawingWorkspace::endDraftCommandForStep() {
+  // The app's own commands on the line (Plot to Sheet, Linked Leader, …)
+  // keep their steps: a changed drawing does not end them.
+  if (!isOpen() || m_draftLine == nullptr || m_draftLine->runningCommand().isEmpty() || m_plot.active ||
+      m_link.tool != LinkTool::None) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Drafting command ended by Undo or Redo: %1").arg(m_draftLine->runningCommand());
+  m_draftLine->cancel();
 }
 
 QJsonObject DrawingWorkspace::draftingQuery(const QJsonObject& query) const {
@@ -1069,6 +1089,9 @@ void DrawingWorkspace::draftPoint(QPointF at, double pixel, bool onSheet) {
     const QJsonObject picked = draftingQuery(query).value(QStringLiteral("entity")).toObject();
     const QString handle = picked.value(QStringLiteral("handle")).toString();
     if (handle.isEmpty()) {
+      if (onSheet) {
+        tellModelLine(at);
+      }
       return;
     }
     m_draftLine->givePick(handle, at);

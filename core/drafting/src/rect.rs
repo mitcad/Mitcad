@@ -105,6 +105,15 @@ impl Rect {
         }
     }
 
+    /// The rectangle both cover (a side or a corner when they only touch);
+    /// None when they share no point.
+    pub fn intersection(&self, other: &Rect) -> Option<Rect> {
+        self.intersects(other).then(|| Rect {
+            min: [self.min[0].max(other.min[0]), self.min[1].max(other.min[1])],
+            max: [self.max[0].min(other.max[0]), self.max[1].min(other.max[1])],
+        })
+    }
+
     /// Grows the rectangle to hold `p`.
     pub fn include(&mut self, p: P2) {
         for (k, v) in p.iter().enumerate() {

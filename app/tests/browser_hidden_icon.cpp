@@ -209,7 +209,7 @@ void panelTests(ChromeStyle style, const char* layout, bool dark) {
       }
       CHECK(shown.bulb == QStringLiteral("eye"));
       // The hidden body: the icon at 40% (255 * 0.4 = 102), the closed eye
-      // as it is, the name in TextHidden, apart from the shown name.
+      // as it is, the name in its layout's grey, apart from the shown name.
       if (qAbs(iconAlpha(hidden) - 102) > 3) {
         report(layout, dark, "the hidden body's icon is not faded to 40%", iconAlpha(hidden));
       }

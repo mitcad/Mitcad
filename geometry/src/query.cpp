@@ -537,42 +537,6 @@ std::vector<EdgeMiddle> edge_middles(const Shape& shape) {
 
 namespace {
 
-// Whether OCCT's box of the face (BRepBndLib::Add from its geometry) holds
-// all of it: the boxes of analytic and polynomial surfaces over the face's
-// parameters, and a plane's from its edges' curves, are the curves' or
-// surfaces' own or those of their poles; others are sampled.
-bool box_holds_face(const TopoDS_Face& face) {
-  switch (BRepAdaptor_Surface(face, false).GetType()) {
-  case GeomAbs_Cylinder:
-  case GeomAbs_Cone:
-  case GeomAbs_Sphere:
-  case GeomAbs_Torus:
-  case GeomAbs_BezierSurface:
-  case GeomAbs_BSplineSurface:
-    return true;
-  case GeomAbs_Plane:
-    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
-      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-      if (!BRep_Tool::IsGeometric(edge)) {
-        continue;
-      }
-      switch (BRepAdaptor_Curve(edge).GetType()) {
-      case GeomAbs_Line:
-      case GeomAbs_Circle:
-      case GeomAbs_Ellipse:
-      case GeomAbs_BezierCurve:
-      case GeomAbs_BSplineCurve:
-        break;
-      default:
-        return false;
-      }
-    }
-    return true;
-  default:
-    return false;
-  }
-}
-
 // The face's parameter bounds (its p-curves' boxes), widened by a millionth
 // of their span; false where they are not finite.
 bool widened_uv_bounds(const TopoDS_Face& face, double& u0, double& u1, double& v0, double& v1) {

@@ -7,8 +7,9 @@
 //! damaged file is never written. MCP refuses both as file IO, and the
 //! command line's Recover reads no file where it may read none. The
 //! autosave's form of a design (its JSON, as `to_json` writes it) keeps a
-//! drawing of 100 000 entities with an edit made after the last save, its
-//! constraints with it, and a design read back from it has them.
+//! drawing of several chunks of entities with an edit made after the last
+//! save, its constraints with it, and a design read back from it has them;
+//! the app's `draft_autosave.cpp` does it with 100 000 entities.
 
 use serde_json::{Value, json};
 
@@ -265,7 +266,9 @@ fn mcp_refuses_recover_as_file_io_and_the_command_line_reads_no_file_without_a_f
 
 #[test]
 fn the_autosave_keeps_a_large_drawing_s_drafting_with_an_edit_after_the_last_save() {
-    const COUNT: u64 = 100_000;
+    // Five chunks of the saved form; 100 000 entities, the ticket's size,
+    // go through the real autosave in app/tests/draft_autosave.cpp.
+    const COUNT: u64 = 5_000;
     let dir = unique_temp_dir("drafting-recover-5229-autosave");
     let path = dir.join("plan.dxf");
     std::fs::write(&path, sample_drawing(COUNT as usize)).unwrap();

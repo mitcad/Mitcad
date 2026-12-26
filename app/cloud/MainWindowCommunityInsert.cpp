@@ -116,7 +116,7 @@ void MainWindow::insertCommunityPart(const community::Publication& publication, 
           qWarning().noquote() << QStringLiteral("Insert from Community: the link not checked: %1").arg(errorText(e));
         }
       }
-      const int depth = self->undoDepth();
+      const UndoSteps steps = self->undoSteps();
       QJsonObject result;
       if (!self->runModelCommand(command, &result)) {
         return;
@@ -137,18 +137,12 @@ void MainWindow::insertCommunityPart(const community::Publication& publication, 
       }
       if (!kept) {
         const QString reason = self->lastError();
-        for (int guard = 0; guard < properties.size() + 2 && self->undoDepth() > depth; ++guard) {
-          self->runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
-        }
+        self->takeBack(steps);
         self->refreshScene();
         self->showError(tr("Could not keep the license of %1 with it, so it is not inserted: %2").arg(title, reason));
         return;
       }
-      if (self->undoDepth() > depth + 1) {
-        self->runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                          {QStringLiteral("depth"), depth},
-                          {QStringLiteral("label"), community::insertLabel(part)}});
-      }
+      steps.merge(community::insertLabel(part));
       self->updateActions();
       qInfo().noquote() << QStringLiteral("Inserted component %1 (linked%2) from the Community %3, license %4")
                                .arg(name,

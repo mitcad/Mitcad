@@ -10,6 +10,7 @@
 
 namespace mitcad::geometry {
 
+using analysis::box_holds_face;
 using analysis::trimmed_box;
 using analysis::trimmed_face_box;
 

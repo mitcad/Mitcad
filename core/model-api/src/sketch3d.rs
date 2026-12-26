@@ -1484,6 +1484,10 @@ fn conversion_json<K: Kernel>(
     if !converted.kept.is_empty() {
         value["planar"] = json!(converted.kept);
     }
+    // What it does not keep, in words (mitcad#6467).
+    if !converted.not_kept.is_empty() {
+        value["warnings"] = json!(converted.not_kept);
+    }
     value
 }
 
@@ -2715,8 +2719,14 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                     .and_then(|s| s.points.get(&p).copied())
                     .or_else(|| def.position(p))
             };
-            let outlines = def.text_outlines(&at, self.kernel());
-            let texts: Vec<Value> = def
+            // The texts that follow parameters as the evaluation laid them
+            // out, not as the last edit stored them (mitcad#6467).
+            let now: SpatialSketchDef = SpatialSketchDef {
+                texts: def.texts_now(params),
+                ..SpatialSketchDef::default()
+            };
+            let outlines = now.text_outlines(&at, self.kernel());
+            let texts: Vec<Value> = now
                 .texts
                 .iter()
                 .map(|t| {
@@ -2883,7 +2893,7 @@ fn remove(e: &mut SpatialEdit<'_>, items: &[String], dependents: bool) -> Result
                 curves.push(id);
             }
             // An entity id names no midpoint (mitcad#3356).
-            Ref::Mid(_) => {}
+            Ref::Mid(_) | Ref::Tip(_) => {}
         }
     }
     for id in texts {

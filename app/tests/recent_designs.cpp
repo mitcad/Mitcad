@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -142,7 +143,7 @@ void textTests() {
   CHECK(recent::openedText(QDateTime(), now).isEmpty());
   CHECK(recent::openedText(now.addSecs(-3600), now) == QStringLiteral("Today"));
   CHECK(recent::openedText(now.addDays(-6), now) == QStringLiteral("6 days ago"));
-  CHECK(!recent::openedText(now.addDays(-30), now).contains(QStringLiteral("ago")));
+  CHECK(recent::openedText(now.addDays(-30), now) == QLocale().toString(QDate(2026, 10, 5), QLocale::ShortFormat));
   CHECK(recent::folderText(QStringLiteral("/home/user/Projects/Robot arm/base.mitcad")) ==
         QStringLiteral("Projects / Robot arm"));
   CHECK(recent::folderText(QStringLiteral("/a/designs/base.mitcad")) == QStringLiteral("a / designs"));

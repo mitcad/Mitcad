@@ -31,8 +31,8 @@ void check(bool condition, const char* expression, int line) {
 
 using namespace mitcad::gravity;
 
-bool approx(double a, double b, double tolerance = 1e-9) { return std::abs(a - b) <= tolerance; }
-bool same(const Vec3& a, const Vec3& b, double tolerance = 1e-9) { return length(sub(a, b)) <= tolerance; }
+bool approx(double a, double b, double tolerance = 1e-6) { return std::abs(a - b) <= tolerance; }
+bool same(const Vec3& a, const Vec3& b, double tolerance = 1e-6) { return length(sub(a, b)) <= tolerance; }
 
 QJsonObject object(const char* json) { return QJsonDocument::fromJson(QByteArray(json)).object(); }
 

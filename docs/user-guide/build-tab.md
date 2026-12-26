@@ -487,9 +487,10 @@ the assembly tools.
    Component from Web. When your download comes in, Mount Component opens
    again with it. A component brought in this way stands in the middle of
    the view, without its planes and points. While it has no mount setup,
-   everything else is hidden until you have picked its face and holes.
+   everything else is hidden until you have picked its face and holes, and
+   a message tells you so. Then your profiles come back.
 2. The first time, give the component its **mount setup**: click the
-   flat face that lies on the profile (**Mount Face**). MitCad picks the
+   component's flat face that will lie on the profile (**Mount Face**). MitCad picks the
    holes of the most common size on that face for you (**Mount Holes**).
    To choose others, click a hole, its rim or its wall: MitCad then picks
    every hole of that size. A slot (an oblong hole) is one hole at its
@@ -987,14 +988,17 @@ to take a shelf with Wood Joint's Sliding Dovetail.
 plates, a frame's members, or any solid bodies. The weld is a feature of
 the design. When the parts change or move, the weld follows them.
 
-1. Choose the **Type**:
+1. Choose the **Type**. The figure under it shows the weld's section and
+   which size each field sets.
    - **Fillet**: a triangular bead in the corner where one part meets
      the other, for example a plate standing on a plate (a T joint) or a
      tube's end on another tube's side.
-   - **Groove**: two parts end to end (a butt joint). The groove is a V
-     with the **Groove Angle** you set (60° unless you change it; 0 for a
-     square groove), opened by the **Root Gap**. A solid groove weld cuts
-     the V out of both parts and fills it with the bead.
+   - **Groove**: two parts end to end (a butt joint). The groove is a V,
+     opened at its root by a gap on each side of the joint (**Root Gap
+     g1** and **Root Gap g2**). A solid groove weld cuts the V out of both
+     parts and fills it with the bead. The parts may stand apart by a gap:
+     the bead fills it too. A groove also welds one part's own seam, see
+     *A pipe's seam* below.
    - **Spot**: resistance spot welds where one sheet lies on another (a
      lap joint), spaced along the joint by **Spot Pitch** (at 0, four
      diameters apart).
@@ -1002,7 +1006,8 @@ the design. When the parts change or move, the weld follows them.
      stiffener welded through a plate from the plate's far side.
 2. Select the **Part**: the part whose edges are welded, for example the
    standing plate or the tube's end.
-3. Select the **Other Part**: the part it is welded to.
+3. Select the **Other Part**: the part it is welded to. For a seam of one
+   part, select the same part again.
 4. Leave **Joint Edges** empty to weld the whole joint: MitCad finds the
    edges of the part that lie on the other part. A fillet then goes all
    round the joint, also round its corners, but not into a tube's bore.
@@ -1011,8 +1016,23 @@ the design. When the parts change or move, the weld follows them.
    the edge's curve. On curved faces, such as a branch pipe welded round
    its seam on a main pipe, the fillet's legs lie on the faces and its
    section turns with the corner between them all round the seam.
-5. Set the **Size**: the fillet's leg, the groove's depth, the spot's
-   diameter or the stake weld's width.
+5. Set the sizes:
+   - **Fillet**: **Leg z1** goes up the part and **Leg z2** along the
+     other part. **Penetration s** is how far the bead reaches under the
+     part from the joint edge (0 unless you change it); a solid bead takes
+     that much out of the part.
+   - **Groove**: **Depth s**, and a bevel angle for each side: **Bevel
+     Angle Beta1** in the part and **Bevel Angle Beta2** in the other part
+     (30° each unless you change them). Different angles make an uneven V;
+     0 leaves that side square. **Root Gap g1** goes from the joint to the
+     groove's root in the part and **Root Gap g2** in the other part (0
+     unless you change them): the root is as wide as both together.
+   - **Spot**: the **Diameter**. **Stake**: the **Width**.
+
+   Under the sizes MitCad shows what follows from them, for reading only: a
+   fillet's angles **Alpha** and **Beta** and its **Throat a**, a groove's
+   whole **Groove Angle** and how far it opens into each part at the surface
+   (**n1** and **n2**, each with its root gap). They change as you type.
 
 More options:
 
@@ -1023,9 +1043,24 @@ More options:
   a double V.
 - **Process** is the welding process, for example 135 (MAG) or 141
   (TIG). It goes into the weld symbol's tail on drawings.
-- **Bead**: *Solid* makes the bead a body of its own. *Cosmetic* only
+- **Bead**: *Solid* makes the bead a body of its own, named WeldBody with
+  the bodies' next number, which you can rename. *Cosmetic* only
   draws the weld's runs as lines: no body, and the parts stay as they
   are.
+
+**A pipe's seam.** A pipe rolled of one sheet meets itself along a seam.
+To weld it, choose Type *Groove* and select the pipe as both the **Part**
+and the **Other Part**. Leave **Joint Edges** empty, and MitCad finds the
+part's longest seam and welds it from the outside. Or click the seam's
+edges, on one side of the gap or on both; edges in the bore weld it from
+the inside. The seam may be closed or open. In an open seam the V is cut
+into both edges, and the bead fills the V and the gap down to the
+**Depth**: set it to the sheet's thickness to fill the seam right through.
+The groove's root is as wide as the gap; **Root Gap g1** and **Root Gap g2**
+make it wider when they are more than the gap together. A gap wider than
+10 mm and wider than three times the depth is welded only when both root gaps
+together are at least as wide. The other types need two
+parts.
 
 A frame's members are separate components. You can weld them in the
 assembly that holds the frame: pick the members where you see them, and
@@ -1035,6 +1070,10 @@ follows it.
 MitCad says in words when a weld does not fit, for example "the other
 part's face does not reach under the weld's toe; a fillet weld needs a
 corner between the parts", or when the groove is deeper than the parts.
+
+Welds made before these fields existed keep their shape. When you edit one,
+its single leg stands in both leg fields, half of its groove angle in each
+bevel angle, and half of its root gap in g1 and in g2.
 
 **Welds** (Output group) lists the design's welds: their type, parts,
 size, the number of welds or spots, the total length, the filler metal's
@@ -1048,8 +1087,9 @@ you copy, save or print them.
 
 On a drawing, **Propose Welds** with **From the Model** checked adds the
 weld symbols of the model's welds: click the welded parts on a view, then
-beside them. Each weld's symbol shows its type, size, intermittent
-lengths, side, all around and process. A view shows a solid bead as any
+beside them. Each weld's symbol shows its type, size (a fillet's two legs,
+such as `z6×4`, where they differ), intermittent lengths, side, all around
+and process. A view shows a solid bead as any
 other body, and draws a cosmetic bead's outline: its edges along the
 joint and its ends, dashed where the parts hide it if the view shows
 hidden lines.
@@ -1251,7 +1291,8 @@ library: library updates and configuration rows no longer change it, and
 the Build tools that need a member (spacing, fitting fasteners by
 section, Timber Frame membership) no longer treat it as one. The Cut List and
 the Bill of Materials list it as before, with its material, grade,
-section and length, which its properties keep too. A component
+section and length, which its properties keep too. The Cut List also
+counts a copy of it made with Paste New. A component
 whose library design has no section to extrude (an imported part, a
 primitive) becomes a plain body. Your saved Display States, construction
 sets and selection sets hold the new bodies and features in place of the
@@ -1451,8 +1492,9 @@ numbers.
 a **Design** column first, also of the designs not open. A cell set there
 goes into the design that owns the part: in its window when it is open
 (undo there, saved with it), else into its file, which is saved as a
-version under its edit lock. A design someone else edits, or whose file
-is read-only, is listed but cannot be set; the note below the table names
+version under its edit lock. A design someone else edits, that you can
+only read in MitCad Cloud, or whose file is read-only, is listed but cannot
+be set; the note below the table names
 it. If its save is refused, the design stays as it was and the note says
 which design.
 
@@ -1519,7 +1561,8 @@ can type a new designation, quantity, supplier or part number into an
 item's cell; the row's menu has **Edit Purchased Item…** and **Remove
 Purchased Item**. The items a component brings from the design it was
 inserted from are shown too, but are changed in that design: their cells
-cannot be typed in, and their tooltip says where they come from.
+cannot be typed in, and their tooltip says where they come from. A copy
+of such a component made with Paste New lists the same items.
 
 The Browser lists the design's items in its **Purchased Items** folder, the
 last row under the design, apart from the modeled parts and in a dimmer

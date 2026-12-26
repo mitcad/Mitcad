@@ -213,9 +213,7 @@ fn a_coincident_that_would_join_two_curve_ends_is_refused() {
     let b = line(&mut d, [10.0, 0.0], [10.0, 10.0]);
     let s = sketch(&d);
     let (end, start) = (field(&s, &a, "end"), field(&s, &b, "start"));
-    if end == start {
-        return; // joined when drawn: nothing to refuse
-    }
+    assert_ne!(end, start, "each line has points of its own");
     let error = rejected(
         &mut d,
         auto(json!({"type": "coincident", "point": end, "entity": start})),

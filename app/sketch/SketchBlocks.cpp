@@ -455,7 +455,16 @@ void SketchController::editBlock() {
   m_host.setSelection({});
   op.commit();
   qDebug().noquote() << QStringLiteral("Editing block %1 in place at instance %2 of %3").arg(block, id, m_model.name);
-  hint(tr("Editing block %1: change its geometry, then Finish Block; Cancel Block leaves it as it was.").arg(block));
+  hint(editingBlockText(block));
+}
+
+QString SketchController::editingBlockText(const QString& block) {
+  return tr("Editing block %1: change its geometry, then Finish Block; Cancel Block leaves it as it was.").arg(block);
+}
+
+QString SketchController::blockInPlaceText() const {
+  const BlockInstanceData* open = openInstance();
+  return open == nullptr || open->temporary ? QString() : editingBlockText(open->name);
 }
 
 bool SketchController::openBlockIsTemporary() const {
@@ -471,8 +480,8 @@ void SketchController::finishBlock(bool cancel) {
   }
   const QString block = open->name;
   if (open->temporary) {
-    // The block's own sketch goes with the edit: the sketch is left first,
-    // and the edit ends then (MainWindow::finishSketch).
+    // The block's own sketch goes with the edit: the edit ends first, and
+    // the sketch is left once the model took it (MainWindow::finishSketch).
     m_cancelBlock = cancel;
     m_host.trigger(QStringLiteral("sketch.finish"));
     return;

@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/library/ComponentForm.cpp app/library/EditOptionsPanel.cpp app/files/LibraryDialogs.cpp
+# check-all sources: app/library/PlacingOptions.cpp app/commands/MountCommands.cpp
 # check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: app/files/MainWindowLibraries.cpp app/forms/ParameterForm.cpp app/forms/FormData.cpp
 # check-all sources: app/browser/BrowserController.cpp app/framework/TestDriver.cpp core/vcs/src/library tools/cli
 # check-all sources: tools/ui-scripts/library-form.mitcad-ui tools/ui-scripts/library-form.json
 # check-all sources: tools/ui-scripts/library-form-cable-box.json
-# The form of a configurable library design in Insert from Library and Edit
-# Options (mitcad#2691, docs/parameter-forms.md places 2 and 3) through the
+# The form of a configurable library design in Place Component, where Insert
+# from Library leads (mitcad#6923), and in Edit Options (mitcad#2691, docs/parameter-forms.md places 2 and 3) through the
 # real UI, the shared input script tools/ui-scripts/library-form.mitcad-ui
 # (also run by tools/ui-macos-library-form-test.sh), with a library of one
 # synthetic cable box made here (mitcad-cli) and fetched from a local git
-# repository: the form in place of the size, Length typed and inserted,
+# repository: the form on the card and not in the window, Length typed and placed,
 # the same values inserted again reusing the component, and Edit Options
 # changing one occurrence only.
 #
@@ -52,8 +53,8 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the library form driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the library form driver failed'; exit 1; }
-ui_expect_log 'Library form of test-forms/cable-box' 'Insert from Library shows the form in place of the size'
-ui_expect_log 'Library form tried: Length = 150 mm (no row)' 'Length typed is tried in the form'
+ui_expect_log 'Placing options form of test-forms/cable-box' 'Place Component shows the form'
+ui_expect_log 'Placing options tried: Length = 150 mm (no row)' 'Length typed is tried in the form'
 ui_expect_log 'with options Length = 150 mm (no row)' 'inserted with the form values'
 ui_expect_log ': reused' 'the same values again reuse the component'
 ui_expect_log 'Edit Options scope: only ' 'Edit Options offers the scope of two occurrences'

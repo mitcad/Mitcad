@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MIT
+# When components were made and copied, in the Timeline (mitcad#6671, GitHub
+# mitcad/Mitcad#1791, app/COMMANDS.md "When components were made and
+# copied"), on timeline-entries.json (Sketch1, Block:1 made empty and
+# modelled later, the group Start):
+#   1. New Component with an empty component, then Block:1 copied: Paste
+#      twice and Paste New on the root, each Move/Copy confirmed. The strip
+#      has an entry for each, named by the operation and the Browser's name.
+#   2. A click on an entry selects its own occurrence; the Browser row of
+#      the other copy selects that copy's entry.
+#   3. Roll Timeline Marker Here on Block:2's entry puts the marker between
+#      the two pastes; an Offset Plane made there stays between them once
+#      the marker is at the end again.
+#   4. The History list shows the same order, the group with the entry in
+#      it; the filter on Block shows Block's entries alone.
+#   5. Saved, for timeline-entries-reopen.mitcad-ui (the Docked layout).
+# Run by tools/ui-timeline-entries-test.sh (Linux),
+# tools/ui-windows-timeline-entries-test.ps1 (Windows) and
+# tools/ui-macos-timeline-entries-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Timeline New Component Block:1 at ' 30
+
+# 1. The components made and copied.
+mark
+command solid.new_component
+wait-log '^Command New Component started' 20
+wait-log '^Panel New Component input name at ' 20
+wait-idle
+type-in '^Panel New Component input name at ' 'Rail'
+wait-idle
+button '^OK$'
+wait-log '^Done New Component' 30
+wait-idle
+expect-log '^Timeline New Component Rail:1 at ' 20
+mark
+context-menu-logged '^Browser Root at ' 'Activate Component'
+wait-log '^Activated Root$' 20
+wait-idle
+mark
+context-menu-logged '^Browser Root/Block:1 at ' 'Copy'
+wait-log '^Copied Block:1$' 20
+mark
+context-menu-logged '^Browser Root at ' 'Paste'
+wait-log '^Pasted Block:1 as Block:2$' 30
+wait-log '^Panel Move/Copy input tx at ' 20
+wait-idle 30
+qt-type-now input_tx '40 mm'
+wait-log '^Move/Copy X Distance: 40 mm = ' 30
+wait-idle 30
+button '^OK$'
+wait-log '^Placed Block:2 at [(]40, 0, 0[)]$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Paste'
+wait-log '^Pasted Block:1 as Block:3$' 30
+wait-log '^Panel Move/Copy input tx at ' 20
+wait-idle 30
+qt-type-now input_tx '80 mm'
+wait-log '^Move/Copy X Distance: 80 mm = ' 30
+wait-idle 30
+button '^OK$'
+wait-log '^Placed Block:3 at [(]80, 0, 0[)]$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Paste New'
+wait-log '^Pasted Block:1 [(]new component[)] as ' 30
+wait-log '^Panel Move/Copy input tx at ' 20
+wait-idle 30
+qt-type-now input_tx '120 mm'
+wait-log '^Move/Copy X Distance: 120 mm = ' 30
+wait-idle 30
+button '^OK$'
+wait-log '^Placed Block [(]1[)].* at [(]120, 0, 0[)]$' 30
+wait-idle
+expect-log '^Timeline Paste Block:2 at ' 20
+expect-log '^Timeline Paste Block:3 at '
+expect-log '^Timeline Paste New Block [(]1[)]:1 at '
+screenshot '${MITCAD_TEST_WORK}/timeline-entries-strip.png'
+
+# 2. An entry is its own occurrence's, both ways.
+mark
+click-logged '^Timeline Paste Block:2 at '
+wait-log '^Timeline entry clicked: Paste Block:2$' 20
+expect-selection 1 0
+wait-idle
+mark
+click-logged '^Browser Root/Block:3 at '
+wait-log '^Timeline entry selected: Paste Block:3$' 20
+expect-selection 1 0
+expect-no-log '^Timeline entry selected: Paste Block:2$'
+wait-idle
+
+# 3. A feature between the two pastes.
+capture-undo-depth start
+mark
+context-menu-logged '^Timeline Paste Block:2 at ' 'Roll Timeline Marker Here'
+wait-log '^Marker at 3 of 5, after 2 of 4 entries there$' 20
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-idle
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-log '^Panel Offset Plane OK at ' 30
+wait-idle
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Offset Plane Plane: 1 ' 20
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle 30
+mark
+type-in '^Panel Offset Plane input distance at ' '-15'
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle 30
+button '^OK$'
+wait-log '^Added plane Plane1: ' 30
+wait-idle
+expect-undo-depth ${start} 2
+click-logged '^Browser arrow Root/Origin at '
+wait-idle
+mark
+click-logged '^Timeline button end at '
+wait-log '^Marker at 6 of 6$' 20
+wait-idle
+
+# 4. The History list: the same order, and the filter.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+wait-log '^History list: \[Start: Sketch1, New Component Block:1, Sketch2, Extrude1\], New Component Rail:1, Paste Block:2, Plane1, Paste Block:3, Paste New Block [(]1[)]:1, Sketch2, Extrude1; marker after Extrude1$' 20
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/timeline-entries-list.png'
+mark
+context-menu-logged '^Browser Root/Block:1 at ' 'Show in Timeline Only'
+wait-log '^Timeline filter: Block( with Subcomponents)?: 2 of 6 features$' 20
+# Every row, also those below the list's sight, whose places are not logged:
+# on a 1024 x 768 screen (Windows) Paste Block:3's is. The group is of the
+# features the filter shows, so it starts at Sketch2, after Block's entry.
+wait-log '^History list: [(]1 hidden[)], New Component Block:1, \[Start: Sketch2, Extrude1\], [(]1 hidden[)], Paste Block:2, [(]1 hidden[)], Paste Block:3, [(]3 hidden[)]; marker after Extrude1$' 20
+wait-log '^History row Paste Block:2 at ' 20
+expect-no-log '^History row (New Component Rail:1|Paste New Block .*|Plane1) at '
+wait-idle
+
+# 5. Saved with the marker at the end.
+mark
+command file.save
+wait-log 'Saved .*timeline-entries[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

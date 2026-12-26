@@ -137,15 +137,16 @@ expect-native-selection projectsTree *
 expect-native-layout
 expect-native-text projects.row.Nested/parts/spare.mitcad '^spare$'
 
-# Between projects: the design starts dragging from its nested row, and
-# the other project's row refuses the drop, with the shared feedback.
+# Between projects: a folder stays in its project (a design may go,
+# mitcad#6695); the other project's row refuses the drop, with the shared
+# feedback.
 mark
-native-drag projects.row.Nested/parts/spare.mitcad projects.row.Other/elsewhere.mitcad
-expect-log 'Projects panel: dragging Nested/parts/spare\.mitcad' 10
+native-drag projects.row.Nested/parts/ projects.row.Other/elsewhere.mitcad
+expect-log 'Projects panel: dragging Nested/parts/$' 10
 expect-log 'Native test: row drag .*: refused$' 10
-expect-log 'Projects panel: drop of Nested/parts/spare\.mitcad refused on Other/elsewhere\.mitcad' 10
+expect-log 'Projects panel: drop of Nested/parts/ refused on Other/elsewhere\.mitcad' 10
 expect-native-text native.messageBand.text 'move only within their project'
-expect-no-log 'Projects panel: drag parts/spare'
+expect-no-log 'Projects panel: drag '
 
 # A folder into its own subfolder: refused.
 mark

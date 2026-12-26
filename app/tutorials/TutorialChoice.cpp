@@ -36,6 +36,7 @@
 
 #include "../cloud/CloudCourses.hpp"
 #include "../files/Libraries.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
@@ -769,6 +770,9 @@ QString TutorialChoice::pictureFile(const ListedTutorial& listed) const {
 }
 
 void TutorialChoice::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_placesQueued) {
     return;
   }

@@ -322,7 +322,8 @@ fn draft_analyses_are_saved_and_read_back() {
     command(
         &mut doc,
         json!({"cmd": "add_analysis", "def": {"type": "draft", "bodies": ["F2.b0"],
-               "pull": {"body": "F2.b0", "face": format!("F2:end({R})")}, "flip": true, "angle": 3}}),
+               "pull": {"body": "F2.b0", "face": format!("F2:end({R})")}, "flip": true, "angle": 3,
+               "refinement": {"deviation": 0.05, "angle": 0.125}}}),
     );
     command(
         &mut doc,
@@ -334,7 +335,8 @@ fn draft_analyses_are_saved_and_read_back() {
         file["analyses"],
         json!([
             {"name": "Draft1", "visible": false, "type": "draft", "bodies": ["F2.b0"],
-             "pull": {"body": "F2.b0", "face": format!("F2:end({R})")}, "flip": true, "angle": 3.0},
+             "pull": {"body": "F2.b0", "face": format!("F2:end({R})")}, "flip": true, "angle": 3.0,
+             "refinement": {"deviation": 0.05, "angle": 0.125}},
             {"name": "Draft2", "type": "draft", "bodies": ["F2.b0"], "pull": null, "angle": 1.0}
         ])
     );
@@ -352,6 +354,141 @@ fn draft_analyses_are_saved_and_read_back() {
         panic!("an unknown field was read");
     };
     assert!(error.to_string().contains("analyses[0]"), "{error}");
+}
+
+/// A Draft Analysis' refinement (mitcad#6673): Medium is what a definition
+/// without one has and is not written, the others are saved, read back and
+/// edited, and the analysis' query takes the same settings.
+#[test]
+fn a_draft_analysis_keeps_its_refinement() {
+    let mut doc = block(20.0, 20.0, 20.0);
+    let def =
+        |refinement: Value| json!({"type": "draft", "bodies": ["F2.b0"], "refinement": refinement});
+    let own = json!({"deviation": 0.5, "angle": 0.25});
+    for refinement in [json!("medium"), json!("low"), json!("high"), own.clone()] {
+        command(
+            &mut doc,
+            json!({"cmd": "add_analysis", "def": def(refinement)}),
+        );
+    }
+    let kept = |doc: &Document<MockKernel>| -> Vec<Value> {
+        analyses(doc)
+            .iter()
+            .map(|a| a["refinement"].clone())
+            .collect()
+    };
+    let expected = [Value::Null, json!("low"), json!("high"), own.clone()];
+    assert_eq!(kept(&doc), expected);
+
+    let saved = doc.to_json();
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    command(&mut loaded, json!({"cmd": "recompute"}));
+    assert_eq!(kept(&loaded), expected);
+
+    // Edited back to Medium, and undone; one tolerance alone has Medium's
+    // other one (0.03 mm, 15 degrees).
+    command(
+        &mut loaded,
+        json!({"cmd": "edit_analysis", "name": "Draft4", "def": def(json!("medium"))}),
+    );
+    assert_eq!(kept(&loaded)[3], Value::Null);
+    command(&mut loaded, json!({"cmd": "undo"}));
+    assert_eq!(kept(&loaded)[3], own);
+    command(
+        &mut loaded,
+        json!({"cmd": "edit_analysis", "name": "Draft4", "def": def(json!({"angle": 0.25}))}),
+    );
+    assert!(close(&kept(&loaded)[3]["deviation"], 0.03));
+
+    // A design from before the refinement: its analysis has Medium.
+    let old = saved.replace("\"refinement\": \"low\"", "\"flip\": true");
+    assert_ne!(old, saved);
+    let old = Document::from_json(&old, MockKernel::default()).unwrap();
+    assert_eq!(kept(&old)[1], Value::Null);
+}
+
+#[test]
+fn a_draft_analysis_refuses_a_refinement_out_of_range() {
+    let mut doc = block(20.0, 20.0, 20.0);
+    for (refinement, says) in [
+        (json!("fine"), "fine"),
+        (json!({}), "needs deviation"),
+        (json!({"deviation": 0}), "surface deviation"),
+        (json!({"deviation": -1}), "surface deviation"),
+        (json!({"deviation": 100.5}), "surface deviation"),
+        (json!({"angle": 0.001}), "normal deviation"),
+        (json!({"angle": 1.6}), "normal deviation"),
+        (json!({"deviation": 0.1, "max_edge": 2}), "only"),
+        (json!({"deviation": 0.1, "face_triangles": 9}), "only"),
+    ] {
+        let error = refused(
+            &mut doc,
+            json!({"cmd": "add_analysis", "def": {"type": "draft", "bodies": ["F2.b0"],
+                   "refinement": refinement}}),
+        );
+        assert!(error.contains(says), "{refinement}: {error}");
+        // The query refuses the same settings.
+        let error = query_error(
+            &doc,
+            json!({"query": "draft_analysis", "refinement": refinement}),
+        );
+        assert!(error.contains(says), "{refinement}: {error}");
+    }
+    assert!(analyses(&doc).is_empty());
+    // The ends of the ranges.
+    for (deviation, degrees) in [(0.0001, 0.5_f64), (100.0, 90.0)] {
+        let refinement = json!({"deviation": deviation, "angle": degrees.to_radians()});
+        let answer = query(
+            &doc,
+            json!({"query": "draft_analysis", "refinement": refinement}),
+        );
+        assert!(answer.get("error").is_none(), "{answer}");
+    }
+}
+
+/// The query's refinement (mitcad#6673): none is Medium, each other one a
+/// mesh of its own, `deviation` alone as before it, and the triangles' faces
+/// beside the triangles.
+#[test]
+fn the_query_meshes_by_the_refinement() {
+    let doc = block(20.0, 20.0, 20.0);
+    let meshes = || doc.kernel().count("triangle_mesh_faces");
+    let ask = |more: Value| {
+        let mut request = json!({"query": "draft_analysis", "bodies": ["F2.b0"]});
+        for (key, value) in more.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        query(&doc, request)
+    };
+    let plain = ask(json!({}));
+    let before = meshes();
+    assert_eq!(ask(json!({"refinement": "medium"})), plain);
+    assert_eq!(ask(json!({"deviation": 0.03})), plain);
+    assert_eq!(meshes(), before, "Medium is the mesh there was");
+    ask(json!({"refinement": "high"}));
+    assert_eq!(meshes(), before + 1);
+    // The deviation given replaces the refinement's.
+    ask(json!({"refinement": {"deviation": 0.5, "angle": 0.25}}));
+    assert_eq!(meshes(), before + 2);
+    ask(json!({"refinement": {"deviation": 2, "angle": 0.25}, "deviation": 0.5}));
+    assert_eq!(meshes(), before + 2);
+
+    let body = &plain["bodies"][0];
+    for class in ["positive", "under", "negative"] {
+        let faces = body["triangle_faces"][class].as_array().unwrap();
+        let triangles = body["triangles"][class].as_array().unwrap();
+        assert_eq!(faces.len(), triangles.len(), "{class}");
+        // The mock's box has two triangles a side.
+        for pair in faces.chunks(2) {
+            assert_eq!(pair[0], pair[1], "{class}");
+        }
+    }
+    let areas = ask(json!({"triangles": false}));
+    assert!(
+        areas["bodies"][0].get("triangle_faces").is_none(),
+        "{areas}"
+    );
 }
 
 #[test]

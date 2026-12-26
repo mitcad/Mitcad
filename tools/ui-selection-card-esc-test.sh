@@ -52,5 +52,5 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail 'the input script timed out'
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
-ui_expect_log 'TestDriver: done' 'Esc cleared the selection both times'
+ui_expect_log 'TestDriver: done' 'Esc cleared the selection both times, a second Fit waited'
 ui_finish "UI Esc while the selection card's values are read"

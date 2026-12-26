@@ -20,6 +20,7 @@
 #include <gp_Vec.hxx>
 
 #include "OcctViewer.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Theme.hpp"
 
@@ -201,6 +202,9 @@ void DatumHandles::publish() {
                  .arg(place.y());
   }
   m_viewer.setHandleAreas(this, std::move(areas));
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const QString text = lines.join(QLatin1Char('\n'));
   if (text == m_loggedPlaces) {
     return;

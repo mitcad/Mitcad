@@ -80,6 +80,11 @@ struct Field {
   // expression instead of its control.
   bool bindable = false;
   QString binding;
+  // Set by the form panel too (ParameterForm::setApplied, mitcad#6708): the
+  // value shown is not applied to the design yet, and the design's own
+  // value as the form shows it.
+  bool unapplied = false;
+  QString applied;
 
   // The label shown: `label`, else the name with `_` as spaces.
   QString shownLabel() const;
@@ -171,6 +176,12 @@ struct Form {
 
 Form readForm(const QJsonObject& form);
 
+// The designation of the row the form's values choose as a tool card shows
+// it (mitcad#6920: Place Component, Edit Options): empty for a row without
+// one, whose bare name says nothing there, and for one a field of the form
+// shows already.
+QString cardDesignation(const Form& form);
+
 // The commands an edit sends: `configure` with one value, `null` to put a
 // driven default's formula back, `apply_configuration` for a row.
 QJsonObject configureCommand(const QString& name, const QJsonValue& value);
@@ -214,8 +225,8 @@ QString numberText(double number);
 // = Matte (dropdown); [Holes] Holes = on (checkbox), Hole_D = 5 mm (field,
 // hidden)", by the fields' names, with "row Standard; " first when the
 // design has rows, the published parameters of no group before the
-// sections, "by formula", "overridden", "per occurrence" and "bound"
-// among a field's marks (a bound field's value is its expression) and
+// sections, "by formula", "overridden", "per occurrence", "bound" and "not
+// applied" among a field's marks (a bound field's value is its expression) and
 // ", collapsed" or ", hidden" after a section's path; "empty" without
 // fields.
 QString formLog(const Form& form);

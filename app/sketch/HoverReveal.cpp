@@ -102,8 +102,10 @@ QStringList relatedDimensionIds(const SketchModel& model, const QSet<QString>& r
 }
 
 AnnotationDisplay toggledAnnotations(const AnnotationDisplay& now) {
-  const bool show = !now.dimensions || !now.constraints;
-  return AnnotationDisplay{show, show};
+  // The four states count up in two bits, constraints the higher one: each
+  // step flips the dimensions, and the constraints when the dimensions were
+  // on.
+  return AnnotationDisplay{!now.dimensions, now.constraints != now.dimensions};
 }
 
 bool StepReveal::followSelection(const QStringList& selectedConstraints) {

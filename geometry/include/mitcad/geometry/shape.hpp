@@ -34,6 +34,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp_Trsf.hxx>
 
 #include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/naming.hpp"
@@ -214,8 +215,15 @@ public:
   // Volume, area and centre {volume, area, x, y, z} once query.cpp's
   // mass_properties has measured them; the shape never changes, and the
   // accurate integration of curved faces is costly.
-  std::optional<std::array<double, 5>> measured() const { return m_measured.get(); }
-  void set_measured(const std::array<double, 5>& values) const { m_measured.set(values); }
+  // A shape and its rigid copies (share_measures) measure alike: once one
+  // of them is measured the others answer from it, the centre moved along.
+  std::optional<std::array<double, 5>> measured() const;
+  void set_measured(const std::array<double, 5>& values) const;
+  // Makes this shape, just made as `source` moved by the rigid `motion`,
+  // share the volume, area and centre with it, whichever is measured first
+  // (mitcad#6594: each of the 62 copies of a patterned body of curved faces
+  // was measured anew). Only while no other thread has this shape.
+  void share_measures(const Shape& source, const gp_Trsf& motion);
   // The bounding box {xmin, ymin, zmin, xmax, ymax, zmax} once query.cpp's
   // bounding_box has computed it: the optimal box of curved faces is
   // costly, and extrusions through all ask for the bodies' boxes again
@@ -481,6 +489,10 @@ private:
   std::vector<std::vector<int>> m_vertexFaces;
   std::vector<std::string> m_vertexNames;
   LazyValue<std::array<double, 5>> m_measured;
+  // The measures shared by a shape and its rigid copies, in the coordinates
+  // of the first of them, and the motion from those to this shape's.
+  std::shared_ptr<LazyValue<std::array<double, 5>>> m_common = std::make_shared<LazyValue<std::array<double, 5>>>();
+  gp_Trsf m_fromCommon;
   LazyValue<std::array<double, 6>> m_bounds;
   LazyValue<std::array<double, 6>> m_enclosingBounds;
   LazyValue<std::shared_ptr<void>> m_boundaryIndex;

@@ -76,7 +76,9 @@ fn an_offset_between_lines_in_the_plane_stays_as_it_is() {
 }
 
 /// A parameter's value becomes the expression of the parameter whose
-/// value in the plane gives it in space.
+/// value in the plane gives it in space (the expression's value and a
+/// driven dimension: `linear_in_space_tests`); a value that does not reach
+/// across the height stays as it is.
 #[test]
 fn a_parameter_value_becomes_its_distance_in_the_plane() {
     let heights: HashMap<String, f64> = [("c1".to_owned(), 0.0), ("c2".to_owned(), 3.0)]
@@ -84,21 +86,16 @@ fn a_parameter_value_becomes_its_distance_in_the_plane() {
         .collect();
     let mut value = json!({"type": "line_distance", "a": "c1", "b": "c2", "value": "5 mm"});
     assert_eq!(offset_in_space(&mut value, &heights, Some(5.0)), Some(3.0));
-    let text = value["value"].as_str().unwrap().to_owned();
-    assert_eq!(text, "sqrt((5 mm)^2 - (3 mm)^2)");
-    let q = mitcad_model::expr::evaluate(
-        &text,
-        &(),
-        &mitcad_model::expr::EvalContext::default(),
-        mitcad_model::expr::Unit::MM,
-    )
-    .unwrap();
-    assert!((q.value - 4.0).abs() < 1e-12, "{q:?}");
+    assert_eq!(value["value"], "sqrt((5 mm)^2 - (3 mm)^2)");
     // A point and a line the same.
     let mut value = json!({"type": "point_line_distance", "point": "c2", "line": "c1",
                            "value": 5.0});
     assert_eq!(offset_in_space(&mut value, &heights, Some(5.0)), Some(3.0));
     assert!((value["value"].as_f64().unwrap() - 4.0).abs() < 1e-12);
+    // Shorter than the height.
+    let mut value = json!({"type": "line_distance", "a": "c1", "b": "c2", "value": "2 mm"});
+    assert_eq!(offset_in_space(&mut value, &heights, Some(2.0)), None);
+    assert_eq!(value["value"], "2 mm");
 }
 
 /// A value that does not reach across the height, and a driven

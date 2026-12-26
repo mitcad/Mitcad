@@ -7,7 +7,7 @@
 namespace mitcad {
 
 bool NoteTable::operator==(const NoteTable& other) const {
-  return columns == other.columns &&
+  return columns == other.columns && decimalAxis == other.decimalAxis &&
          std::equal(lines.begin(), lines.end(), other.lines.begin(), other.lines.end(),
                     [](const Line& a, const Line& b) {
                       return a.name == b.name && a.cells == b.cells && a.marked == b.marked && a.tooltip == b.tooltip;

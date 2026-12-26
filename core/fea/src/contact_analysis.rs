@@ -63,7 +63,16 @@
 //! solve with and without the weak springs factorises its first matrix. A
 //! step that changed no point's status and does not lower the residual
 //! enough is shortened by a line search (Armijo's condition, mitcad#3722).
-//! At
+//!
+//! **One factorisation** (mitcad#6543): the bodies' stiffness is the same
+//! in every iteration, step and case; only the contact points' and the bolt
+//! connectors' rows change. So, where the direct solver is used and the
+//! rows are few enough to pay, the bodies with every point sticking are
+//! factorised once and each iteration is solved exactly from that factor
+//! through its rows (`contact_reduction`); the factorisations and
+//! GMRES above are for the systems that does not suit. A connector couples
+//! every node of its two end faces, a dense block that is in the matrix
+//! only when such a system needs it. At
 //! the start of a step every body held only by contacts is kept from
 //! floating by weak springs (a millionth of the contact stiffness) until
 //! the contacts close; they are taken away before the step converges, so
@@ -78,28 +87,35 @@
 //! is the preload ("Preload": the bolts' preloads, no external load), and
 //! every load case starts from it with the bolts locked.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::analysis::{self, StaticResult, StaticSolution, ThermalStrain};
 use crate::applied::Applied;
 use crate::bolts::{self, Bolt, BoltKind, Connector, Cut, Preload};
+use crate::contact_reduction::{self, Law, Reduction, Row};
 use crate::contacts::{self, Contact, ContactKind, Grid};
-use crate::control::{Control, Stage};
+use crate::control::{ContactStep, Control, LoopProgress, Stage};
 use crate::element;
 use crate::error::FeaError;
 use crate::loads;
 use crate::material::Elastic;
 use crate::mesh::Mesh;
 use crate::setup::{LoadCase, StaticProblem};
-use crate::solver::{self, Method, Prepared, SolverChoice, SolverSettings};
+use crate::solver::{self, Method, Prepared, SolverChoice, SolverSettings, SparseLdlt};
 use crate::sparse::CsrMatrix;
 use crate::surface::{SurfaceField, node_field};
 
 /// The name of the preload's results case.
 pub const PRELOAD_CASE: &str = "Preload";
+
+/// A gap below this share of the coordinates it was computed from is their
+/// rounding: the faces touch.
+const TOUCHING: f64 = 1e-12;
 
 /// The weak springs' stiffness, a share of the contact's penalty.
 const WEAK_SPRING: f64 = 1e-6;
@@ -133,7 +149,7 @@ const LINE_SEARCH_HALVINGS: usize = 6;
 const KEPT_ITERATIONS: usize = solver::GMRES_RESTART;
 
 /// GMRES iterations with the factor of the matrix' own symmetric part.
-const GMRES_ITERATIONS: usize = 20 * solver::GMRES_RESTART;
+pub(crate) const GMRES_ITERATIONS: usize = 20 * solver::GMRES_RESTART;
 
 /// How the nonlinear analysis steps and iterates.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -293,6 +309,43 @@ pub struct ContactSolution {
     /// copy in `mesh`), so that values per node of the problem's mesh can
     /// be carried over.
     pub copies: Vec<(usize, usize)>,
+    /// The matrices factorised (or prepared for the iterative solver), the
+    /// analysis' costliest step: which, and why each was needed.
+    pub factorisations: Vec<Factorisation>,
+}
+
+/// A matrix the analysis factorised (or prepared for the iterative solver).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Factorisation {
+    /// The bodies with every contact point sticking, which the iterations
+    /// are solved from through the contacts' and connectors' rows.
+    Reference,
+    /// An iteration's own matrix.
+    Iteration {
+        /// The load step.
+        step: String,
+        /// Whether the weak springs were in it.
+        weak: bool,
+        /// Why the rows gave no solution; none when the analysis is not
+        /// solved through them.
+        refused: Option<RowsRefused>,
+    },
+}
+
+/// Why an iteration has no solution through the contacts' and connectors'
+/// rows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowsRefused {
+    /// The rows' system is singular within the rounding it carries: its
+    /// smallest and largest pivots, and that rounding (relative).
+    Singular {
+        smallest: f64,
+        largest: f64,
+        rounding: f64,
+    },
+    /// The solution does not fulfil the whole system: its residual and the
+    /// size of the forces.
+    Residual { residual: f64, forces: f64 },
 }
 
 /// A contact quantity shown in colour.
@@ -509,6 +562,23 @@ pub fn solve_contact_static(
         .collect();
     let kinds: Vec<ContactKind> = problem.contacts.iter().map(|c| c.kind).collect();
     let (points, samples) = contact_points(mesh, &problem.contacts, &checked.elastic, settings)?;
+    let path_dependent = kinds
+        .iter()
+        .any(|k| matches!(k, ContactKind::Separating | ContactKind::Friction { .. }));
+    let steps = settings
+        .steps
+        .unwrap_or(if path_dependent { 4 } else { 1 })
+        .max(1);
+    let stage_count = checked.cases.len() + usize::from(!bolts.is_empty());
+    // The systems solved with one stiffness of the bodies, at least: each
+    // step's with and without the weak springs. A bolt body's shortening is
+    // an unknown in the preload only, so its cases have a stiffness of
+    // their own.
+    let same = if cuts.iter().any(Option::is_some) {
+        1
+    } else {
+        stage_count
+    };
     let size = bolts::mesh_size(mesh);
     let context = Context {
         mesh,
@@ -518,7 +588,6 @@ pub fn solve_contact_static(
         upper_of: &upper_of,
         connectors: &connectors,
         points: &points,
-        samples: &samples,
         kinds: &kinds,
         settings,
         solver: solver_settings,
@@ -527,16 +596,11 @@ pub fn solve_contact_static(
         method: Cell::new(Method::Direct),
         memory: Cell::new(0),
         device: RefCell::new("CPU".to_owned()),
+        systems: steps * same * if points.is_empty() { 1 } else { 2 },
+        factorisations: RefCell::new(Vec::new()),
+        system: RefCell::new(None),
     };
     control.report(Stage::Check, 1.0);
-
-    let path_dependent = kinds
-        .iter()
-        .any(|k| matches!(k, ContactKind::Separating | ContactKind::Friction { .. }));
-    let steps = settings
-        .steps
-        .unwrap_or(if path_dependent { 4 } else { 1 })
-        .max(1);
 
     // Every load's nodal forces once; the cases combine them.
     let density =
@@ -584,7 +648,6 @@ pub fn solve_contact_static(
         points: vec![PointState::default(); points.len()],
         delta: vec![0.0; bolts.len()],
     };
-    let stage_count = checked.cases.len() + usize::from(!bolts.is_empty());
     let mut finished: Vec<Finished> = Vec::new();
     let mut start = zero.clone();
     let no_forces = vec![[0.0; 3]; mesh.nodes.len()];
@@ -611,7 +674,9 @@ pub fn solve_contact_static(
                 forces: &no_forces,
                 support_factor: 0.0,
                 modes: &modes,
-                label: format!("step {step} of {steps} of the preload"),
+                load_case: None,
+                step,
+                steps,
             };
             control.report(
                 Stage::Solve,
@@ -655,7 +720,9 @@ pub fn solve_contact_static(
                 forces: &forces,
                 support_factor: factor,
                 modes: &locked,
-                label: format!("step {step} of {steps} of load case {}", case.name),
+                load_case: Some(&case.name),
+                step,
+                steps,
             };
             let done = finished.len() * steps + step - 1;
             control.report(Stage::Solve, done as f64 / (steps * stage_count) as f64);
@@ -665,6 +732,7 @@ pub fn solve_contact_static(
         finished.push((case.name.clone(), state, total, forces, iterations));
     }
     control.report(Stage::Solve, 1.0);
+    control.report_loop(LoopProgress::Done);
 
     // Strains, stresses and reactions; the contact forces count as forces
     // on the nodes for the reactions.
@@ -707,7 +775,13 @@ pub fn solve_contact_static(
         // the assembly (mitcad#6149).
         result.applied = Applied::of(&cut_problem.mesh.nodes, &forces);
         results.push(result);
-        let (nodes, summaries) = context.contact_values(&state, &problem.contacts);
+        let (nodes, summaries) = contact_values(
+            &points,
+            &samples,
+            &state.points,
+            &state.u,
+            &problem.contacts,
+        );
         contact_cases.push(ContactCase {
             load_case: name,
             nodes,
@@ -735,6 +809,7 @@ pub fn solve_contact_static(
             .flatten()
             .flat_map(|cut| cut.pairs.iter().copied())
             .collect(),
+        factorisations: context.factorisations.take(),
     })
 }
 
@@ -786,29 +861,30 @@ type Projection = (f64, [usize; 6], [f64; 6], Vec3, Vec3, usize);
 /// (one per integration point would lock), and a uniform pressure is
 /// carried exactly.
 #[derive(Clone, Debug)]
-struct Point {
+pub(crate) struct Point {
     /// The contact (an index into the problem's contacts).
-    contact: usize,
+    pub(crate) contact: usize,
     /// The slave corner node.
-    corner: usize,
+    pub(crate) corner: usize,
     /// The nodes its weighted relative displacement is made of (slave
     /// and master).
-    nodes: Vec<usize>,
+    pub(crate) nodes: Vec<usize>,
     /// Their shares (the slave's shape functions, the master's negated,
     /// weighed by the corner's linear function and the area).
-    coeffs: Vec<f64>,
+    pub(crate) coeffs: Vec<f64>,
     /// The master's outward unit normal (weighed likewise).
-    normal: Vec3,
-    /// The weighted gap at the start.
-    gap0: f64,
+    pub(crate) normal: Vec3,
+    /// The weighted gap at the start; zero when it is only the coordinates'
+    /// rounding ([`TOUCHING`]).
+    pub(crate) gap0: f64,
     /// The area the corner stands for (its linear function's integral).
-    area: f64,
+    pub(crate) area: f64,
     /// The penalty (pressure per length of overlap).
-    penalty: f64,
+    pub(crate) penalty: f64,
 }
 
 impl Point {
-    fn relative(&self, u: &[Vec3]) -> Vec3 {
+    pub(crate) fn relative(&self, u: &[Vec3]) -> Vec3 {
         let mut du = [0.0; 3];
         for (node, c) in self.nodes.iter().zip(&self.coeffs) {
             du = v3::add_scaled(du, u[*node], *c);
@@ -824,42 +900,45 @@ impl Point {
 /// their linear weights (the corners' functions, then the mid nodes'
 /// `4 λa λb`).
 #[derive(Clone, Debug)]
-struct Sample {
-    corners: [Option<usize>; 3],
-    phi: [f64; 3],
-    area: f64,
-    nodes: [usize; 12],
-    spread: [f64; 12],
+pub(crate) struct Sample {
+    pub(crate) corners: [Option<usize>; 3],
+    pub(crate) phi: [f64; 3],
+    pub(crate) area: f64,
+    pub(crate) nodes: [usize; 12],
+    pub(crate) spread: [f64; 12],
 }
 
 /// A contact point's multipliers and anchor, kept from step to step.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct PointState {
-    lambda_n: f64,
-    lambda_t: Vec3,
-    anchor: Vec3,
+pub(crate) struct PointState {
+    pub(crate) lambda_n: f64,
+    pub(crate) lambda_t: Vec3,
+    pub(crate) anchor: Vec3,
+    /// The pressure the friction's limit is of, when it does not follow the
+    /// point's own ([`crate::sliding`]): the tangent is then symmetric.
+    pub(crate) limit_of: Option<f64>,
 }
 
 /// A contact point's forces at a displacement.
-struct Evaluated {
-    pressure: f64,
+pub(crate) struct Evaluated {
+    pub(crate) pressure: f64,
     /// The tangential traction on the slave side.
-    traction: Vec3,
+    pub(crate) traction: Vec3,
     /// The total traction on the slave side (with the weak springs).
-    total: Vec3,
+    pub(crate) total: Vec3,
     /// The tangent `−∂traction/∂(relative displacement)`, symmetric: a
     /// sliding point's part through its pressure left out (`coupling`).
-    tangent: [[f64; 3]; 3],
+    pub(crate) tangent: [[f64; 3]; 3],
     /// A sliding point's friction through its pressure: the tangent's
     /// unsymmetric part is `coupling nᵀ` (`μ ε t̂ nᵀ`); zero otherwise.
-    coupling: Vec3,
-    gap: f64,
+    pub(crate) coupling: Vec3,
+    pub(crate) gap: f64,
     /// The tangential relative displacement.
-    slip: Vec3,
-    status: ContactStatus,
+    pub(crate) slip: Vec3,
+    pub(crate) status: ContactStatus,
 }
 
-fn evaluate(
+pub(crate) fn evaluate(
     point: &Point,
     kind: ContactKind,
     state: &PointState,
@@ -899,7 +978,7 @@ fn evaluate(
             }
             ContactKind::Separating => stick(&mut tangent),
             ContactKind::Friction { coefficient } => {
-                let limit = coefficient * trial;
+                let limit = coefficient * state.limit_of.unwrap_or(trial);
                 let size = v3::norm(tangential_trial);
                 // At the limit itself (a point that slid in the step
                 // before starts the next one there) it goes on sliding: it
@@ -912,7 +991,9 @@ fn evaluate(
                     add_tangential(&mut tangent, n, eps * share);
                     add_outer(&mut tangent, direction, direction, -eps * share);
                     // τ = μ p t̂ with p = λ̄ − ε g: −∂τ/∂Δu ∋ μ ε t̂ nᵀ.
-                    coupling = v3::scale(direction, coefficient * eps);
+                    if state.limit_of.is_none() {
+                        coupling = v3::scale(direction, coefficient * eps);
+                    }
                     (trial, v3::scale(direction, limit), ContactStatus::Sliding)
                 }
             }
@@ -955,7 +1036,7 @@ fn add_tangential(m: &mut [[f64; 3]; 3], n: Vec3, scale: f64) {
 }
 
 /// The plane-strain modulus `E / (1 − ν²)` of an element's material.
-fn plane_modulus(elastic: Elastic) -> f64 {
+pub(crate) fn plane_modulus(elastic: Elastic) -> f64 {
     let (lambda, mu) = (elastic.lambda, elastic.mu);
     let e = mu * (3.0 * lambda + 2.0 * mu) / (lambda + mu);
     let nu = lambda / (2.0 * (lambda + mu));
@@ -1131,6 +1212,20 @@ fn contact_points(
                 .filter(|(_, c)| c.abs() > 1e-14 * sum.area)
                 .map(|(node, c)| (node, c / sum.area))
                 .unzip();
+            // Faces that lie on each other have gaps of rounding, of either
+            // sign: taken as they are, most of the corners would start open
+            // and the first iteration let a body hinge on the few others
+            // and the weak springs (mitcad#6543).
+            let extent = nodes
+                .iter()
+                .flat_map(|node| mesh.nodes[*node])
+                .fold(0.0f64, |most, x| most.max(x.abs()));
+            let gap0 = sum.gap0 / sum.area;
+            let gap0 = if gap0.abs() <= TOUCHING * extent {
+                0.0
+            } else {
+                gap0
+            };
             number.insert(corner, points.len());
             points.push(Point {
                 contact: index,
@@ -1138,7 +1233,7 @@ fn contact_points(
                 nodes,
                 coeffs,
                 normal,
-                gap0: sum.gap0 / sum.area,
+                gap0,
                 area: sum.area,
                 penalty: settings.penalty * sum.modulus / sum.size.max(1e-12),
             });
@@ -1198,8 +1293,21 @@ struct StepInput<'a> {
     /// The share of the supports' prescribed values.
     support_factor: f64,
     modes: &'a [BoltMode],
+    /// Which step: of the load case, or of the bolts' preload.
+    load_case: Option<&'a str>,
+    step: usize,
+    steps: usize,
+}
+
+impl StepInput<'_> {
     /// For messages: which step.
-    label: String,
+    fn label(&self) -> String {
+        let Self { step, steps, .. } = self;
+        match self.load_case {
+            Some(case) => format!("step {step} of {steps} of load case {case}"),
+            None => format!("step {step} of {steps} of the preload"),
+        }
+    }
 }
 
 /// Where a share of a node's component goes: an equation, or a value
@@ -1250,6 +1358,41 @@ impl Layout {
             for (slot, c) in list {
                 if let Slot::Equation(e) = slot {
                     rhs[*e] += c * force[component];
+                }
+            }
+        }
+    }
+
+    /// Whether a displacement other than zero is prescribed at `node`.
+    fn prescribed(&self, node: usize) -> bool {
+        self.map[node]
+            .iter()
+            .flatten()
+            .any(|(slot, _)| matches!(slot, Slot::Value(v) if *v != 0.0))
+    }
+
+    /// The share of [`Layout::assemble`] that the prescribed displacements
+    /// have in the right-hand side.
+    fn assemble_prescribed(
+        &self,
+        rhs: &mut [f64],
+        nodes: &[usize],
+        value: impl Fn(usize, usize) -> f64,
+    ) {
+        let n = 3 * nodes.len();
+        let mut u = vec![0.0; n];
+        for (s, u) in u.iter_mut().enumerate() {
+            for (slot, c) in &self.map[nodes[s / 3]][s % 3] {
+                if let Slot::Value(v) = slot {
+                    *u += c * v;
+                }
+            }
+        }
+        for r in 0..n {
+            let force: f64 = u.iter().enumerate().map(|(s, u)| value(r, s) * u).sum();
+            for (slot, c) in &self.map[nodes[r / 3]][r % 3] {
+                if let Slot::Equation(row) = slot {
+                    rhs[*row] -= c * force;
                 }
             }
         }
@@ -1334,6 +1477,22 @@ impl Layout {
     }
 }
 
+/// The equations' matrices of one set of unknowns: every step with the
+/// same bolts' shortenings among them has these (mitcad#6543).
+struct System {
+    /// Per bolt, its shortening's equation ([`Layout::delta`]).
+    delta: Vec<Option<usize>>,
+    /// The bodies' stiffness, its pattern with room for the contact
+    /// points'.
+    base: CsrMatrix,
+    /// The same with room for the connectors' stiffness, a dense block over
+    /// the nodes of their ends: made when a system is factorised with it.
+    with_connectors: OnceCell<CsrMatrix>,
+    /// The solves through the contacts' and connectors' rows, where they
+    /// suit.
+    reduction: Option<Reduction>,
+}
+
 /// What the steps share.
 struct Context<'a> {
     mesh: &'a Mesh,
@@ -1343,7 +1502,6 @@ struct Context<'a> {
     upper_of: &'a [Option<(usize, usize)>],
     connectors: &'a [Option<Connector>],
     points: &'a [Point],
-    samples: &'a [Sample],
     kinds: &'a [ContactKind],
     settings: &'a ContactSettings,
     solver: &'a SolverSettings,
@@ -1355,6 +1513,14 @@ struct Context<'a> {
     memory: Cell<u64>,
     /// The device the last solve ran on (mitcad#3882).
     device: RefCell<String>,
+    /// The systems the analysis solves with one stiffness of the bodies,
+    /// at least.
+    systems: usize,
+    /// The matrices factorised (or prepared for the iterative solver), and
+    /// why.
+    factorisations: RefCell<Vec<Factorisation>>,
+    /// The last step's matrices, for the next.
+    system: RefCell<Option<Rc<System>>>,
 }
 
 impl Context<'_> {
@@ -1464,6 +1630,187 @@ impl Context<'_> {
         }
     }
 
+    /// The stiffness of element `index`, the elastic supports' springs with
+    /// it.
+    fn element_stiffness(&self, index: usize) -> Result<[[f64; 30]; 30], FeaError> {
+        let body = self.mesh.elements[index].body;
+        let mut k = element::stiffness(&self.mesh.element_points(index), self.elastic[body])
+            .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is flat")))?;
+        self.checked.constraints.springs.add_to(index, &mut k);
+        Ok(k)
+    }
+
+    /// The matrix pattern of the elements and the contact points, and of
+    /// the connectors with `connectors`.
+    fn pattern(&self, layout: &Layout, connectors: bool) -> CsrMatrix {
+        let element_groups = self.mesh.elements.iter().map(|e| &e.nodes[..]);
+        let point_groups = self.points.iter().map(|p| &p.nodes[..]);
+        let connector_nodes: Vec<Vec<usize>> = self
+            .connectors
+            .iter()
+            .flatten()
+            .filter(|_| connectors)
+            .map(|c| c.coupling().into_iter().map(|(node, _)| node).collect())
+            .collect();
+        let connector_groups = connector_nodes.iter().map(Vec::as_slice);
+        layout.pattern(
+            self.mesh.nodes.len(),
+            element_groups.chain(point_groups).chain(connector_groups),
+        )
+    }
+
+    /// The matrices of `layout`'s unknowns: the last step's when it had the
+    /// same, else made (`name` turns an equation into its node and
+    /// component).
+    fn system(
+        &self,
+        layout: &Layout,
+        name: &dyn Fn(usize) -> (usize, usize),
+        control: &Control,
+    ) -> Result<Rc<System>, FeaError> {
+        if let Some(system) = self.system.borrow().as_ref()
+            && system.delta == layout.delta
+        {
+            return Ok(Rc::clone(system));
+        }
+        // The last one's factor goes before the new one is made.
+        *self.system.borrow_mut() = None;
+        let mut base = self.pattern(layout, false);
+        // The prescribed displacements' forces are each step's own.
+        let mut unused = vec![0.0; layout.count];
+        control.report(Stage::Assembly, 0.0);
+        for (index, tet) in self.mesh.elements.iter().enumerate() {
+            if index % 256 == 0 {
+                control.check()?;
+            }
+            let k = self.element_stiffness(index)?;
+            layout.assemble(&mut base, &mut unused, &tet.nodes, |r, s| k[r][s]);
+        }
+        control.report(Stage::Assembly, 1.0);
+        let reduction = self.reduction(layout, &base, name, control)?;
+        let system = Rc::new(System {
+            delta: layout.delta.clone(),
+            base,
+            with_connectors: OnceCell::new(),
+            reduction,
+        });
+        *self.system.borrow_mut() = Some(Rc::clone(&system));
+        Ok(system)
+    }
+
+    /// The contact points' relative displacements (three rows each) and the
+    /// connectors' elongations (one each) in the unknowns.
+    fn rows(&self, layout: &Layout) -> Vec<Row> {
+        let mut rows = Vec::with_capacity(3 * self.points.len() + self.connectors.len());
+        let add = |row: &mut Row, node: usize, component: usize, share: f64| {
+            for (slot, c) in &layout.map[node][component] {
+                if let Slot::Equation(e) = slot {
+                    row.push((*e, share * c));
+                }
+            }
+        };
+        for point in self.points {
+            for component in 0..3 {
+                let mut row = Row::new();
+                for (node, c) in point.nodes.iter().zip(&point.coeffs) {
+                    add(&mut row, *node, component, *c);
+                }
+                rows.push(row);
+            }
+        }
+        for connector in self.connectors.iter().flatten() {
+            let mut row = Row::new();
+            for (node, c) in connector.coupling() {
+                for (component, share) in c.iter().enumerate() {
+                    if *share != 0.0 {
+                        add(&mut row, node, component, *share);
+                    }
+                }
+            }
+            rows.push(row);
+        }
+        rows
+    }
+
+    /// The solves through the contacts' and connectors' rows (mitcad#6543):
+    /// the bodies with every contact point sticking factorised once. None
+    /// where they do not suit: the iterative solver chosen (by the study,
+    /// or as the factor is large), rows that need more memory than is
+    /// allowed or more work than the factorisations they save, or bodies
+    /// that sticking contacts do not hold (only a connector does, or
+    /// nothing).
+    fn reduction(
+        &self,
+        layout: &Layout,
+        base: &CsrMatrix,
+        name: &dyn Fn(usize) -> (usize, usize),
+        control: &Control,
+    ) -> Result<Option<Reduction>, FeaError> {
+        let count = 3 * self.points.len() + self.connectors.iter().flatten().count();
+        let rows_memory = contact_reduction::memory(layout.count, count);
+        if layout.count == 0 || rows_memory > self.solver.memory_limit {
+            return Ok(None);
+        }
+        let mut matrix = base.clone();
+        let mut unused = vec![0.0; layout.count];
+        let mut reference = Vec::with_capacity(count);
+        for point in self.points {
+            let (coeffs, stiffness) = (&point.coeffs, point.area * point.penalty);
+            layout.assemble(&mut matrix, &mut unused, &point.nodes, |r, s| {
+                if r % 3 == s % 3 {
+                    stiffness * coeffs[r / 3] * coeffs[s / 3]
+                } else {
+                    0.0
+                }
+            });
+            reference.extend([stiffness; 3]);
+        }
+        reference.resize(count, 0.0);
+        let Some(symbolic) = solver::analyse_direct(&matrix, self.solver, control)? else {
+            return Ok(None);
+        };
+        let rows_work = 4.0 * symbolic.factor_entries() as f64 * count as f64;
+        let saved = (self.systems as f64 - 1.0) * symbolic.factor_work();
+        if symbolic.factor_memory() + rows_memory > self.solver.memory_limit || rows_work > saved {
+            return Ok(None);
+        }
+        control.report(Stage::Factorisation, 0.0);
+        self.factorisations
+            .borrow_mut()
+            .push(Factorisation::Reference);
+        let factor = match SparseLdlt::factor(&matrix, Arc::new(symbolic), control, name) {
+            Ok(factor) => factor,
+            Err(FeaError::Singular { .. }) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        drop(matrix);
+        let made = Reduction::new(
+            base,
+            factor,
+            self.rows(layout),
+            self.points.len(),
+            reference,
+            control,
+        )?;
+        control.report(Stage::Factorisation, 1.0);
+        if let Some(reduction) = &made {
+            self.memory.set(self.memory.get().max(reduction.memory()));
+        }
+        Ok(made)
+    }
+
+    /// The connectors' tangent and force in `mode`: their tension is
+    /// `force + stiffness · elongation`.
+    fn connector_law(connector: &Connector, mode: BoltMode) -> (f64, f64) {
+        match mode {
+            BoltMode::ConnectorForce(force) => (force, 0.0),
+            BoltMode::ConnectorSpring(shortening) => {
+                (connector.stiffness * shortening, connector.stiffness)
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
     /// Solves a step from `state`: the Newton iterations (first with weak
     /// springs keeping bodies held only by contacts in place, then without),
     /// then the augmentations. Returns the Newton iterations.
@@ -1473,33 +1820,21 @@ impl Context<'_> {
         state: &mut State,
         control: &Control,
     ) -> Result<usize, FeaError> {
+        // Each iteration told as it starts; the assembly's and the linear
+        // solver's stages would hide the step's (mitcad#6789).
+        let tell = |iteration: usize| {
+            control.report_loop(LoopProgress::Contact(ContactStep {
+                load_case: input.load_case.map(str::to_owned),
+                step: input.step,
+                steps: input.steps,
+                iteration,
+            }));
+        };
+        tell(1);
+        let control = &control.quiet();
         let mesh = self.mesh;
         let layout = self.layout(input.support_factor, input.modes);
-        let element_groups = mesh.elements.iter().map(|e| &e.nodes[..]);
-        let point_groups = self.points.iter().map(|p| &p.nodes[..]);
-        let connector_nodes: Vec<Vec<usize>> = self
-            .connectors
-            .iter()
-            .flatten()
-            .map(|c| c.coupling().into_iter().map(|(node, _)| node).collect())
-            .collect();
-        let connector_groups = connector_nodes.iter().map(Vec::as_slice);
-        let mut base = layout.pattern(
-            mesh.nodes.len(),
-            element_groups.chain(point_groups).chain(connector_groups),
-        );
         let mut external = vec![0.0; layout.count];
-        control.report(Stage::Assembly, 0.0);
-        for (index, tet) in mesh.elements.iter().enumerate() {
-            if index % 256 == 0 {
-                control.check()?;
-            }
-            let mut k = element::stiffness(&mesh.element_points(index), self.elastic[tet.body])
-                .ok_or_else(|| FeaError::InvalidMesh(format!("element {index} is flat")))?;
-            self.checked.constraints.springs.add_to(index, &mut k);
-            layout.assemble(&mut base, &mut external, &tet.nodes, |r, s| k[r][s]);
-        }
-        control.report(Stage::Assembly, 1.0);
         for (node, force) in input.forces.iter().enumerate() {
             layout.scatter(&mut external, node, *force);
         }
@@ -1528,6 +1863,45 @@ impl Context<'_> {
                 }
             })
             .collect();
+        let name = |e: usize| owner[e];
+        let system = self.system(&layout, &name, control)?;
+        let base = &system.base;
+        // The elements at nodes with a prescribed displacement: their
+        // forces are the step's.
+        let prescribed: Vec<bool> = (0..mesh.nodes.len())
+            .map(|node| layout.prescribed(node))
+            .collect();
+        for (index, tet) in mesh.elements.iter().enumerate() {
+            if index % 256 == 0 {
+                control.check()?;
+            }
+            if tet.nodes.iter().any(|node| prescribed[*node]) {
+                let k = self.element_stiffness(index)?;
+                layout.assemble_prescribed(&mut external, &tet.nodes, |r, s| k[r][s]);
+            }
+        }
+        // The external forces solved with the reference, and the rows'
+        // values without any unknown (the prescribed displacements').
+        let loaded = match &system.reduction {
+            Some(reduction) => {
+                self.method.set(Method::Direct);
+                self.device.replace("CPU".to_owned());
+                let still = layout.displacement(&vec![0.0; layout.count]);
+                let mut offset: Vec<f64> = self
+                    .points
+                    .iter()
+                    .flat_map(|point| point.relative(&still))
+                    .collect();
+                offset.extend(
+                    self.connectors
+                        .iter()
+                        .flatten()
+                        .map(|connector| connector_elongation(connector, &still)),
+                );
+                Some((reduction, reduction.load(&external, control)?, offset))
+            }
+            None => None,
+        };
         // The iterations' trace on stderr (MITCAD_TRACE_CONTACT set): the
         // points' statuses, the largest displacement, the residual, the
         // augmentations' penetration.
@@ -1535,7 +1909,7 @@ impl Context<'_> {
         if trace {
             eprintln!(
                 "contact trace: {}: {} equations, {} nodes, {} elements, {} contact points",
-                input.label,
+                input.label(),
                 layout.count,
                 mesh.nodes.len(),
                 mesh.elements.len(),
@@ -1553,12 +1927,159 @@ impl Context<'_> {
         // LU, ordered by the columns alone, stayed at factorizing for
         // minutes on a plate and a block of the UI test).
         let consistent = self.solver.choice != SolverChoice::Iterative;
-        // A direct factor kept from an earlier iteration (`kept`) is the
+        // An iteration's system solved with its own matrix, where the
+        // contacts' rows (`loaded`) give no solution (`refused`). A direct
+        // factor kept from an earlier iteration (`kept`) is the
         // preconditioner of the next iterations' GMRES while it converges
-        // in `KEPT_ITERATIONS`; otherwise the matrix is factorised anew.
-        // Every call of a solve with or without the weak springs factorises
-        // its first matrix, so that a body its contacts do not hold is
-        // still refused by its zero pivot.
+        // in `KEPT_ITERATIONS`;
+        // otherwise the matrix is factorised anew. The first one of every
+        // solve with or without the weak springs is factorised, so that a
+        // body its contacts do not hold is refused by its zero pivot.
+        let factorise = |laws: &[(Evaluated, [[f64; 3]; 3], Vec3)],
+                         weak: f64,
+                         refused: Option<RowsRefused>,
+                         kept: &mut Option<Prepared>|
+         -> Result<Vec<f64>, FeaError> {
+            let springs = input
+                .modes
+                .iter()
+                .any(|mode| matches!(mode, BoltMode::ConnectorSpring(_)));
+            let mut matrix = if springs {
+                system
+                    .with_connectors
+                    .get_or_init(|| {
+                        let mut wide = self.pattern(&layout, true);
+                        for row in 0..base.n {
+                            for entry in base.row_start[row]..base.row_start[row + 1] {
+                                wide.add(row, base.cols[entry], base.vals[entry]);
+                            }
+                        }
+                        wide
+                    })
+                    .clone()
+            } else {
+                base.clone()
+            };
+            let mut rhs = external.clone();
+            // The sliding points' unsymmetric parts.
+            let mut couplings: Vec<(usize, [[f64; 3]; 3])> = Vec::new();
+            for (index, (point, (e, _, lumped))) in self.points.iter().zip(laws).enumerate() {
+                if consistent && e.coupling != [0.0; 3] {
+                    let mut block = [[0.0; 3]; 3];
+                    add_outer(&mut block, e.coupling, point.normal, 1.0);
+                    couplings.push((index, block));
+                }
+                // K_c u_k = area c D Δu.
+                for (node, c) in point.nodes.iter().zip(point.coeffs.iter().copied()) {
+                    layout.scatter(&mut rhs, *node, v3::scale(*lumped, c * point.area));
+                }
+                let (area, coeffs, tangent) = (point.area, &point.coeffs, e.tangent);
+                layout.assemble(&mut matrix, &mut rhs, &point.nodes, |r, s| {
+                    area * coeffs[r / 3] * coeffs[s / 3] * tangent[r % 3][s % 3]
+                });
+            }
+            for (connector, mode) in self.connectors.iter().zip(input.modes) {
+                let Some(connector) = connector else { continue };
+                let coupling = connector.coupling();
+                let (force, k) = Self::connector_law(connector, *mode);
+                for (node, c) in &coupling {
+                    layout.scatter(&mut rhs, *node, v3::scale(*c, -force));
+                }
+                if k != 0.0 {
+                    let nodes: Vec<usize> = coupling.iter().map(|(n, _)| *n).collect();
+                    layout.assemble(&mut matrix, &mut rhs, &nodes, |r, s| {
+                        k * coupling[r / 3].1[r % 3] * coupling[s / 3].1[s % 3]
+                    });
+                }
+            }
+            // The whole tangent: the symmetric part and the couplings.
+            let coupled = if couplings.is_empty() {
+                None
+            } else {
+                let mut full = matrix.clone();
+                for (index, block) in &couplings {
+                    let point = &self.points[*index];
+                    let (area, coeffs) = (point.area, &point.coeffs);
+                    layout.assemble(&mut full, &mut rhs, &point.nodes, |r, s| {
+                        area * coeffs[r / 3] * coeffs[s / 3] * block[r % 3][s % 3]
+                    });
+                }
+                Some(full)
+            };
+            let reused = match kept.as_ref() {
+                Some(factor) => {
+                    let operator = coupled.as_ref().unwrap_or(&matrix);
+                    match solver::solve_gmres(operator, &rhs, factor, KEPT_ITERATIONS, control) {
+                        Ok((x, count)) => {
+                            if trace {
+                                eprintln!("contact trace:   kept factor, {count} GMRES iterations");
+                            }
+                            Some(x)
+                        }
+                        Err(FeaError::NotConverged { .. }) => None,
+                        Err(e) => return Err(self.floating(e, weak)),
+                    }
+                }
+                None => None,
+            };
+            let x = match reused {
+                Some(x) => x,
+                None => {
+                    // The kept factor goes before the new one is made.
+                    *kept = None;
+                    self.factorisations
+                        .borrow_mut()
+                        .push(Factorisation::Iteration {
+                            step: input.label(),
+                            weak: weak > 0.0,
+                            refused,
+                        });
+                    let prepared =
+                        solver::prepare_with(matrix, self.solver, control, &name, Some(&near))
+                            .map_err(|e| self.floating(e, weak))?;
+                    self.method.set(prepared.method());
+                    self.device.replace(prepared.device().to_owned());
+                    // GMRES's vectors beside the factor when it solves
+                    // with it (now, or later as the kept one).
+                    let keep = prepared.method() == Method::Direct;
+                    let gmres = if keep || coupled.is_some() {
+                        solver::gmres_memory(layout.count)
+                    } else {
+                        0
+                    };
+                    let reference = system.reduction.as_ref().map_or(0, Reduction::memory);
+                    self.memory
+                        .set(self.memory.get().max(prepared.memory() + gmres + reference));
+                    let x = match &coupled {
+                        Some(full) => {
+                            let (x, count) = solver::solve_gmres(
+                                full,
+                                &rhs,
+                                &prepared,
+                                GMRES_ITERATIONS,
+                                control,
+                            )
+                            .map_err(|e| self.floating(e, weak))?;
+                            if trace {
+                                eprintln!("contact trace:   factorised, {count} GMRES iterations");
+                            }
+                            x
+                        }
+                        None => {
+                            prepared
+                                .solve(&rhs, control)
+                                .map_err(|e| self.floating(e, weak))?
+                                .0
+                        }
+                    };
+                    if keep {
+                        *kept = Some(prepared);
+                    }
+                    x
+                }
+            };
+            Ok(x)
+        };
         let solve = |state: &mut State,
                      weak: f64,
                      tolerance: f64,
@@ -1602,146 +2123,66 @@ impl Context<'_> {
             for _ in 0..self.settings.max_iterations {
                 control.check()?;
                 *iterations += 1;
-                let mut matrix = base.clone();
-                let mut rhs = external.clone();
-                // A sliding point's friction through its pressure (the
-                // consistent tangent's unsymmetric part `coupling nᵀ`) with
+                tell(*iterations);
+                // Each point's traction there, its whole tangent (a
+                // sliding point's friction through its pressure, the
+                // consistent tangent's unsymmetric part `coupling nᵀ`, with
                 // the direct solver; conjugate gradients take the symmetric
-                // part.
-                let mut couplings: Vec<(usize, [[f64; 3]; 3])> = Vec::new();
-                for (index, (point, point_state)) in
-                    self.points.iter().zip(&state.points).enumerate()
-                {
-                    let e = evaluate(
-                        point,
-                        self.kinds[point.contact],
-                        point_state,
-                        &state.u,
-                        weak,
-                    );
-                    let mut full = e.tangent;
-                    if consistent && e.coupling != [0.0; 3] {
-                        let mut block = [[0.0; 3]; 3];
-                        add_outer(&mut block, e.coupling, point.normal, 1.0);
-                        add_outer(&mut full, e.coupling, point.normal, 1.0);
-                        couplings.push((index, block));
-                    }
-                    let du = point.relative(&state.u);
-                    // f(u_k) + K_c u_k, with K_c u_k = area c D Δu.
-                    let lumped = v3::add(e.total, mat_vec(&full, du));
-                    for (node, c) in point.nodes.iter().zip(point.coeffs.iter().copied()) {
-                        layout.scatter(&mut rhs, *node, v3::scale(lumped, c * point.area));
-                    }
-                    let (area, coeffs, tangent) = (point.area, &point.coeffs, e.tangent);
-                    layout.assemble(&mut matrix, &mut rhs, &point.nodes, |r, s| {
-                        area * coeffs[r / 3] * coeffs[s / 3] * tangent[r % 3][s % 3]
-                    });
-                }
-                for (bolt, connector) in self.connectors.iter().enumerate() {
-                    let Some(connector) = connector else { continue };
-                    let coupling = connector.coupling();
-                    match input.modes[bolt] {
-                        BoltMode::ConnectorForce(force) => {
-                            for (node, c) in &coupling {
-                                layout.scatter(&mut rhs, *node, v3::scale(*c, -force));
-                            }
+                // part) and `f(u_k) + D Δu_k`.
+                let laws: Vec<(Evaluated, [[f64; 3]; 3], Vec3)> = self
+                    .points
+                    .iter()
+                    .zip(&state.points)
+                    .map(|(point, point_state)| {
+                        let kind = self.kinds[point.contact];
+                        let e = evaluate(point, kind, point_state, &state.u, weak);
+                        let mut full = e.tangent;
+                        if consistent {
+                            add_outer(&mut full, e.coupling, point.normal, 1.0);
                         }
-                        BoltMode::ConnectorSpring(shortening) => {
-                            let k = connector.stiffness;
-                            for (node, c) in &coupling {
-                                layout.scatter(&mut rhs, *node, v3::scale(*c, -k * shortening));
-                            }
-                            let nodes: Vec<usize> = coupling.iter().map(|(n, _)| *n).collect();
-                            layout.assemble(&mut matrix, &mut rhs, &nodes, |r, s| {
-                                k * coupling[r / 3].1[r % 3] * coupling[s / 3].1[s % 3]
-                            });
+                        let lumped = v3::add(e.total, mat_vec(&full, point.relative(&state.u)));
+                        (e, full, lumped)
+                    })
+                    .collect();
+                // The system solved through the contacts' rows from the
+                // reference's factor, else its own matrix factorised.
+                let through_rows = if let Some((reduction, loaded, offset)) = &loaded {
+                    let mut law = Law {
+                        force: Vec::with_capacity(offset.len()),
+                        tangent: Vec::with_capacity(offset.len()),
+                    };
+                    for (point, (_, full, lumped)) in self.points.iter().zip(&laws) {
+                        for (row, force) in full.iter().zip(lumped) {
+                            law.force.push(point.area * force);
+                            law.tangent.push(row.map(|value| point.area * value));
                         }
-                        _ => {}
                     }
-                }
-                // The whole tangent: the symmetric part and the couplings.
-                let coupled = if couplings.is_empty() {
-                    None
+                    for (connector, mode) in self.connectors.iter().zip(input.modes) {
+                        let Some(connector) = connector else { continue };
+                        let (force, stiffness) = Self::connector_law(connector, *mode);
+                        law.force.push(-force);
+                        law.tangent.push([stiffness, 0.0, 0.0]);
+                    }
+                    reduction
+                        .solve(base, &external, loaded, offset, &law)
+                        .map_err(Some)
                 } else {
-                    let mut full = matrix.clone();
-                    for (index, block) in &couplings {
-                        let point = &self.points[*index];
-                        let (area, coeffs) = (point.area, &point.coeffs);
-                        layout.assemble(&mut full, &mut rhs, &point.nodes, |r, s| {
-                            area * coeffs[r / 3] * coeffs[s / 3] * block[r % 3][s % 3]
-                        });
-                    }
-                    Some(full)
+                    Err(None)
                 };
-                let reused = match kept.as_ref() {
-                    Some(factor) => {
-                        let operator = coupled.as_ref().unwrap_or(&matrix);
-                        match solver::solve_gmres(operator, &rhs, factor, KEPT_ITERATIONS, control)
-                        {
-                            Ok((x, count)) => {
-                                if trace {
-                                    eprintln!(
-                                        "contact trace:   kept factor, {count} GMRES iterations"
-                                    );
-                                }
-                                Some(x)
-                            }
-                            Err(FeaError::NotConverged { .. }) => None,
-                            Err(e) => return Err(self.floating(e, weak)),
+                if trace {
+                    match &through_rows {
+                        Ok(_) => {
+                            eprintln!("contact trace:   solved through the contacts' rows");
                         }
-                    }
-                    None => None,
-                };
-                let mut x = match reused {
-                    Some(x) => x,
-                    None => {
-                        // The kept factor goes before the new one is made.
-                        *kept = None;
-                        let name = |e: usize| owner[e];
-                        let prepared =
-                            solver::prepare_with(matrix, self.solver, control, &name, Some(&near))
-                                .map_err(|e| self.floating(e, weak))?;
-                        self.method.set(prepared.method());
-                        self.device.replace(prepared.device().to_owned());
-                        // GMRES's vectors beside the factor when it solves
-                        // with it (now, or later as the kept one).
-                        let keep = prepared.method() == Method::Direct;
-                        let gmres = if keep || coupled.is_some() {
-                            solver::gmres_memory(layout.count)
-                        } else {
-                            0
-                        };
-                        self.memory
-                            .set(self.memory.get().max(prepared.memory() + gmres));
-                        let x = match &coupled {
-                            Some(full) => {
-                                let (x, count) = solver::solve_gmres(
-                                    full,
-                                    &rhs,
-                                    &prepared,
-                                    GMRES_ITERATIONS,
-                                    control,
-                                )
-                                .map_err(|e| self.floating(e, weak))?;
-                                if trace {
-                                    eprintln!(
-                                        "contact trace:   factorised, {count} GMRES iterations"
-                                    );
-                                }
-                                x
-                            }
-                            None => {
-                                prepared
-                                    .solve(&rhs, control)
-                                    .map_err(|e| self.floating(e, weak))?
-                                    .0
-                            }
-                        };
-                        if keep {
-                            *kept = Some(prepared);
+                        Err(Some(refused)) => {
+                            eprintln!("contact trace:   the contacts' rows: {refused:?}");
                         }
-                        x
+                        Err(None) => {}
                     }
+                }
+                let mut x = match through_rows {
+                    Ok(x) => x,
+                    Err(refused) => factorise(&laws, weak, refused, kept)?,
                 };
                 let before = self.statuses(state);
                 let (mut size, mut reference) = measure(state, &x);
@@ -1784,7 +2225,7 @@ impl Context<'_> {
                 if trace {
                     eprintln!(
                         "contact trace: {} {} iteration {}:",
-                        input.label,
+                        input.label(),
                         if weak > 0.0 { "weak" } else { "plain" },
                         *iterations
                     );
@@ -1812,7 +2253,8 @@ impl Context<'_> {
             }
             Err(FeaError::Setup(format!(
                 "the contacts did not settle in {} iterations ({}): give the study more load steps",
-                self.settings.max_iterations, input.label
+                self.settings.max_iterations,
+                input.label()
             )))
         };
         // The history the step starts from (the return map's): an open
@@ -1823,9 +2265,8 @@ impl Context<'_> {
             match e.status {
                 ContactStatus::Open => {
                     *point_state = PointState {
-                        lambda_n: 0.0,
-                        lambda_t: [0.0; 3],
                         anchor: e.slip,
+                        ..PointState::default()
                     };
                 }
                 ContactStatus::Sliding => {
@@ -1860,9 +2301,8 @@ impl Context<'_> {
                 match e.status {
                     ContactStatus::Open => {
                         *next = PointState {
-                            lambda_n: 0.0,
-                            lambda_t: [0.0; 3],
                             anchor: e.slip,
+                            ..PointState::default()
                         };
                     }
                     ContactStatus::Sticking => {
@@ -1872,7 +2312,7 @@ impl Context<'_> {
                         *next = PointState {
                             lambda_n: e.pressure,
                             lambda_t: e.traction,
-                            anchor: point_state.anchor,
+                            ..*point_state
                         };
                     }
                     ContactStatus::Sliding => {
@@ -1896,7 +2336,8 @@ impl Context<'_> {
             if trace {
                 eprintln!(
                     "contact trace: {} augmentation: violation {violation:.3e} (tolerance {:.3e}), multipliers changed {changed:.3e} of {total:.3e}",
-                    input.label, self.gap_tolerance
+                    input.label(),
+                    self.gap_tolerance
                 );
             }
             if violation <= self.gap_tolerance || changed <= 1e-6 * total {
@@ -1907,7 +2348,8 @@ impl Context<'_> {
         }
         Err(FeaError::Setup(format!(
             "the contact pressures did not settle in {} augmentations ({})",
-            self.settings.max_augmentations, input.label
+            self.settings.max_augmentations,
+            input.label()
         )))
     }
 
@@ -2103,118 +2545,124 @@ impl Context<'_> {
         }
         Ok(out)
     }
+}
 
-    /// The values at the contact sides' nodes and each contact's summary.
-    fn contact_values(
-        &self,
-        state: &State,
-        contacts: &[Contact],
-    ) -> (Vec<ContactNode>, Vec<ContactSummary>) {
-        // Per node: Σ w, Σ w p, Σ w g, Σ w |s|, the heaviest point's status.
-        let mut sums: BTreeMap<usize, ([f64; 4], f64, ContactStatus)> = BTreeMap::new();
-        let mut summaries: Vec<Option<ContactSummary>> = contacts
-            .iter()
-            .map(|c| {
-                (!c.kind.is_bonded()).then(|| ContactSummary {
-                    contact: c.name.clone(),
-                    normal_force: 0.0,
-                    friction_force: 0.0,
-                    max_pressure: 0.0,
-                    max_penetration: 0.0,
-                    touching_area: 0.0,
-                    sliding_area: 0.0,
-                })
+/// The values at the contact sides' nodes and each contact's summary.
+pub(crate) fn contact_values(
+    points: &[Point],
+    samples: &[Sample],
+    states: &[PointState],
+    u: &[Vec3],
+    contacts: &[Contact],
+) -> (Vec<ContactNode>, Vec<ContactSummary>) {
+    // Per node: Σ w, Σ w p, Σ w g, Σ w |s|, the heaviest point's status.
+    let mut sums: BTreeMap<usize, ([f64; 4], f64, ContactStatus)> = BTreeMap::new();
+    let mut summaries: Vec<Option<ContactSummary>> = contacts
+        .iter()
+        .map(|c| {
+            (!c.kind.is_bonded()).then(|| ContactSummary {
+                contact: c.name.clone(),
+                normal_force: 0.0,
+                friction_force: 0.0,
+                max_pressure: 0.0,
+                max_penetration: 0.0,
+                touching_area: 0.0,
+                sliding_area: 0.0,
             })
-            .collect();
-        let mut friction: Vec<Vec3> = vec![[0.0; 3]; contacts.len()];
-        // Each point's values: pressure, gap, sliding, status.
-        let mut at_points: Vec<([f64; 3], ContactStatus)> = Vec::with_capacity(self.points.len());
-        for (point, point_state) in self.points.iter().zip(&state.points) {
-            let e = evaluate(point, self.kinds[point.contact], point_state, &state.u, 0.0);
-            let sliding = v3::norm(e.slip);
-            at_points.push(([e.pressure, e.gap, sliding], e.status));
-            if let Some(summary) = summaries[point.contact].as_mut() {
-                summary.normal_force += point.area * e.pressure;
-                summary.max_pressure = summary.max_pressure.max(e.pressure);
-                if e.status != ContactStatus::Open {
-                    summary.touching_area += point.area;
-                    summary.max_penetration = summary.max_penetration.max(-e.gap);
-                }
-                if e.status == ContactStatus::Sliding {
-                    summary.sliding_area += point.area;
-                }
-                friction[point.contact] =
-                    v3::add_scaled(friction[point.contact], e.traction, point.area);
+        })
+        .collect();
+    let mut friction: Vec<Vec3> = vec![[0.0; 3]; contacts.len()];
+    // Each point's values: pressure, gap, sliding, status.
+    let mut at_points: Vec<([f64; 3], ContactStatus)> = Vec::with_capacity(points.len());
+    for (point, point_state) in points.iter().zip(states) {
+        let e = evaluate(point, contacts[point.contact].kind, point_state, u, 0.0);
+        let sliding = v3::norm(e.slip);
+        at_points.push(([e.pressure, e.gap, sliding], e.status));
+        if let Some(summary) = summaries[point.contact].as_mut() {
+            summary.normal_force += point.area * e.pressure;
+            summary.max_pressure = summary.max_pressure.max(e.pressure);
+            if e.status != ContactStatus::Open {
+                summary.touching_area += point.area;
+                summary.max_penetration = summary.max_penetration.max(-e.gap);
             }
-        }
-        // The slave corners take their own values; the other nodes of the
-        // triangles (the slave's mid nodes, the master's nodes) the values
-        // interpolated linearly at the integration points around them.
-        let mut own: BTreeMap<usize, usize> = BTreeMap::new();
-        for (index, point) in self.points.iter().enumerate() {
-            own.insert(point.corner, index);
-        }
-        for sample in self.samples {
-            let mut values = [0.0; 3];
-            let mut status = (0.0, ContactStatus::Open);
-            for (corner, phi) in sample.corners.iter().zip(sample.phi) {
-                let Some(index) = corner else { continue };
-                let (point_values, point_status) = at_points[*index];
-                for (value, v) in values.iter_mut().zip(point_values) {
-                    *value += phi * v;
-                }
-                if phi > status.0 {
-                    status = (phi, point_status);
-                }
+            if e.status == ContactStatus::Sliding {
+                summary.sliding_area += point.area;
             }
-            for (node, weight) in sample.nodes.iter().zip(sample.spread) {
-                if weight <= 0.0 || own.contains_key(node) {
-                    continue;
-                }
-                let w = weight * sample.area;
-                let entry = sums
-                    .entry(*node)
-                    .or_insert(([0.0; 4], -1.0, ContactStatus::Open));
-                entry.0[0] += w;
-                entry.0[1] += w * values[0];
-                entry.0[2] += w * values[1];
-                entry.0[3] += w * values[2];
-                if w > entry.1 {
-                    entry.1 = w;
-                    entry.2 = status.1;
-                }
-            }
+            friction[point.contact] =
+                v3::add_scaled(friction[point.contact], e.traction, point.area);
         }
-        for (corner, index) in own {
-            let (values, status) = at_points[index];
-            sums.insert(
-                corner,
-                ([1.0, values[0], values[1], values[2]], 1.0, status),
-            );
-        }
-        let nodes = sums
-            .into_iter()
-            .filter(|(_, (s, _, _))| s[0] > 0.0)
-            .map(|(node, (s, _, status))| ContactNode {
-                node,
-                pressure: s[1] / s[0],
-                gap: s[2] / s[0],
-                sliding: s[3] / s[0],
-                status,
-            })
-            .collect();
-        let summaries = summaries
-            .into_iter()
-            .zip(friction)
-            .filter_map(|(summary, force)| {
-                summary.map(|mut s| {
-                    s.friction_force = v3::norm(force);
-                    s
-                })
-            })
-            .collect();
-        (nodes, summaries)
     }
+    // The slave corners take their own values; the other nodes of the
+    // triangles (the slave's mid nodes, the master's nodes) the values
+    // interpolated linearly at the integration points around them.
+    let mut own: BTreeMap<usize, usize> = BTreeMap::new();
+    for (index, point) in points.iter().enumerate() {
+        // A corner in two contacts shows the one that presses it more.
+        let shown = own.entry(point.corner).or_insert(index);
+        if at_points[index].0[0] > at_points[*shown].0[0] {
+            *shown = index;
+        }
+    }
+    for sample in samples {
+        let mut values = [0.0; 3];
+        let mut status = (0.0, ContactStatus::Open);
+        for (corner, phi) in sample.corners.iter().zip(sample.phi) {
+            let Some(index) = corner else { continue };
+            let (point_values, point_status) = at_points[*index];
+            for (value, v) in values.iter_mut().zip(point_values) {
+                *value += phi * v;
+            }
+            if phi > status.0 {
+                status = (phi, point_status);
+            }
+        }
+        for (node, weight) in sample.nodes.iter().zip(sample.spread) {
+            if weight <= 0.0 || own.contains_key(node) {
+                continue;
+            }
+            let w = weight * sample.area;
+            let entry = sums
+                .entry(*node)
+                .or_insert(([0.0; 4], -1.0, ContactStatus::Open));
+            entry.0[0] += w;
+            entry.0[1] += w * values[0];
+            entry.0[2] += w * values[1];
+            entry.0[3] += w * values[2];
+            if w > entry.1 {
+                entry.1 = w;
+                entry.2 = status.1;
+            }
+        }
+    }
+    for (corner, index) in own {
+        let (values, status) = at_points[index];
+        sums.insert(
+            corner,
+            ([1.0, values[0], values[1], values[2]], 1.0, status),
+        );
+    }
+    let nodes = sums
+        .into_iter()
+        .filter(|(_, (s, _, _))| s[0] > 0.0)
+        .map(|(node, (s, _, status))| ContactNode {
+            node,
+            pressure: s[1] / s[0],
+            gap: s[2] / s[0],
+            sliding: s[3] / s[0],
+            status,
+        })
+        .collect();
+    let summaries = summaries
+        .into_iter()
+        .zip(friction)
+        .filter_map(|(summary, force)| {
+            summary.map(|mut s| {
+                s.friction_force = v3::norm(force);
+                s
+            })
+        })
+        .collect();
+    (nodes, summaries)
 }
 
 fn floating_body() -> FeaError {

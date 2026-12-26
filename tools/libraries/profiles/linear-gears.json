@@ -3,210 +3,325 @@
     "id": "gear-m1-15t-3-pa",
     "name": "PA spur gear module 1, 15 teeth, bore 3 mm",
     "category": "linear",
-    "source": "dynamic-m/PA-Spur-gear-Module-1-15-teeth-with-15mm-width-Bore-3-mm/Motedis-PNM1-15/Motedis_PNM1-15.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":1,"teeth":15,"face_width":15,"bore":3,"hub_diameter":12,"hub_length":5,"color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "PNM1-15",
     "supplier_url": "https://www.motedis.com/en/PA-Spur-gear-Module-1-15-teeth-with-15mm-width-Bore-3-mm",
+    "checked": "2026-10-16",
     "designation": "PA spur gear module 1, 15 teeth, bore 3 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter is not published and is MitCad's own",
+    "rows": [
+      {"name":"Module 1, 15 teeth","values":{"Teeth":"15"},"part_number":"PNM1-15"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,10,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,10,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "gear-m1-15t-6-35",
     "name": "Spur gear module 1, 15 teeth, bore 6.35 mm",
     "category": "linear",
-    "source": "dynamic-m/Spur-gear-Module-1-15-teeth-with-15mm-width-drilling-635mm/Motedis_Spur_Gear-Module_1-15_teeth_with_15mm_width-drilling_6.35.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":1,"teeth":15,"face_width":15,"bore":6.35,"hub_diameter":12,"hub_length":10,"color":[192,192,192],"place":{"origin":[0,0,-7.5]}},
     "supplier": "Motedis",
     "part_number": "5425",
     "supplier_url": "https://www.motedis.com/en/Spur-gear-Module-1-15-teeth-with-15mm-width-drilling-635mm",
+    "checked": "2026-10-16",
     "designation": "Spur gear module 1, 15 teeth, bore 6.35 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter as another maker lists it",
+    "rows": [
+      {"name":"Module 1, 15 teeth","values":{"Teeth":"15"},"part_number":"5425"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "gear-m1-20t-8",
     "name": "Spur gear module 1, 20 teeth, bore 8 mm",
     "category": "linear",
-    "source": "dynamic-m/Spur-gear-Module-1-20-teeth-with-15mm-width/Motedis_Spur_Gear-Module_1-20_teeth_with_15mm_width.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":1,"teeth":20,"face_width":15,"bore":8,"hub_diameter":16,"hub_length":10,"color":[163,163,175],"place":{"origin":[0,0,-7.5]}},
     "supplier": "Motedis",
     "part_number": "5073",
     "supplier_url": "https://www.motedis.com/en/Spur-gear-Module-1-20-teeth-with-15mm-width",
+    "checked": "2026-10-16",
     "designation": "Spur gear module 1, 20 teeth, bore 8 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter as another maker lists it",
+    "rows": [
+      {"name":"Module 1, 20 teeth","values":{"Teeth":"20"},"part_number":"5073"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,5],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "gear-m3-20t-10-pa",
     "name": "PA spur gear module 3, 20 teeth, bore 10 mm",
     "category": "linear",
-    "source": "dynamic-m/PA-Spur-gear-Module-3-20-teeth-with-30mm-width-Bore-10-mm/Motedis-PNM3-20/Motedis_PNM3-20.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":3,"teeth":20,"face_width":30,"bore":10,"hub_diameter":40,"hub_length":10,"color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "PNM3-20",
     "supplier_url": "https://www.motedis.com/en/PA-Spur-gear-Module-3-20-teeth-with-30mm-width-Bore-10-mm",
+    "checked": "2026-10-16",
     "designation": "PA spur gear module 3, 20 teeth, bore 10 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter is not published and is MitCad's own",
+    "rows": [
+      {"name":"Module 3, 20 teeth","values":{"Teeth":"20"},"part_number":"PNM3-20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,20,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,20,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "gear-m3-20t-15",
     "name": "Spur gear module 3, 20 teeth, bore 15 mm",
     "category": "linear",
-    "source": "dynamic-m/Spur-gear-Module-3-20-teeth-with-30mm-width/Motedis_Spur_Gear-Module_3-20_teeth_with_30mm_width.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":3,"teeth":20,"face_width":30,"bore":15,"hub_diameter":45,"hub_length":20,"place":{"origin":[0,0,-15]}},
     "supplier": "Motedis",
     "part_number": "5475",
     "supplier_url": "https://www.motedis.com/en/Spur-gear-Module-3-20-teeth-with-30mm-width",
+    "checked": "2026-10-16",
     "designation": "Spur gear module 3, 20 teeth, bore 15 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter is not confirmed by a second source (a maker's 18 tooth gear has it)",
+    "rows": [
+      {"name":"Module 3, 20 teeth","values":{"Teeth":"20"},"part_number":"5475"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,10],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,10],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "gear-m3-36t-20",
     "name": "Spur gear module 3, 36 teeth, bore 20 mm",
     "category": "linear",
-    "source": "dynamic-m/Spur-gear-Module-3-36-teeth-with-30mm-width/Motedis_Spur_Gear-Module_3-36_teeth_with_30mm_width.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":3,"teeth":36,"face_width":30,"bore":20,"hub_diameter":70,"hub_length":20,"place":{"origin":[0,0,-15]}},
     "supplier": "Motedis",
     "part_number": "5476",
     "supplier_url": "https://www.motedis.com/en/Spur-gear-Module-3-36-teeth-with-30mm-width",
+    "checked": "2026-10-16",
     "designation": "Spur gear module 3, 36 teeth, bore 20 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter as another maker lists it",
+    "rows": [
+      {"name":"Module 3, 36 teeth","values":{"Teeth":"36"},"part_number":"5476"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,0,10],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,0,10],"z":[0,0,1],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "gear-m4-20t-10-pa",
     "name": "PA spur gear module 4, 20 teeth, bore 10 mm",
     "category": "linear",
-    "source": "dynamic-m/PA-Spur-gear-Module-4-20-teeth-with-40mm-width-Bore-10-mm/Motedis-PNM4-20/Motedis_PNM4-20.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"spur_gear","module":4,"teeth":20,"face_width":40,"bore":10,"hub_diameter":50,"hub_length":10,"color":[191,191,191],"place":{"z":[0,1,0],"x":[1,0,0]}},
     "supplier": "Motedis",
     "part_number": "PNM4-20",
     "supplier_url": "https://www.motedis.com/en/PA-Spur-gear-Module-4-20-teeth-with-40mm-width-Bore-10-mm",
+    "checked": "2026-10-16",
     "designation": "PA spur gear module 4, 20 teeth, bore 10 mm",
-    "rows": [],
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bore, the widths and the lengths as published for the article; the hub's diameter is not published and is MitCad's own",
+    "rows": [
+      {"name":"Module 4, 20 teeth","values":{"Teeth":"20"},"part_number":"PNM4-20"}
+    ],
     "build": {
       "role": "linear",
       "frames": [{"name":"bore","kind":"bore"}],
       "linear": {"kind":"gear","mate":{"frame":"bore","on":"shaft","joint":"revolute","axis":"z"}}
     },
-    "frames": [{"name":"bore","origin":[0,25,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}]
+    "frames": [
+      {"name":"bore","origin":[0,25,0],"z":[0,1,0],"x":[1,0,0],"kind":"bore"}
+    ]
   },
   {
     "id": "rack-m1-15-999-holes",
     "name": "Gear rack 15x15, Module 1, 999mm with bore holes",
     "category": "linear",
-    "source": "dynamic-m/Gear-rack-15x15-Module-1-999mm-with-bore-holes/Motedis_9775.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"gear_rack","module":1,"height":15,"width":15,"teeth":318,"holes":{"diameter":4.5,"first":62.5,"distance":125,"count":8},"color":[163,163,175],"place":{"origin":[0.0,14.0,0.0]}},
     "supplier": "Motedis",
     "part_number": "9775",
     "supplier_url": "https://www.motedis.com/en/Gear-rack-15x15-Module-1-999mm-with-bore-holes",
+    "checked": "2026-10-16",
     "designation": "Gear rack 15x15, Module 1, 999mm with bore holes",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"rack","kind":"rail"}],"linear":{"kind":"rack"}},
-    "frames": [{"name":"rack","origin":[0,14,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}]
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bar's section, its pitch line a module below the tips, and the length as published; the holes are ISO 273 clearance holes for the M4 screws it is sold for, at the 125 mm pitch usual with rack makers, which is not confirmed for this one",
+    "rows": [
+      {"name":"15x15x999","values":{"Teeth":"318"},"part_number":"9775"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"rack","kind":"rail"}],
+      "linear": {"kind":"rack"}
+    },
+    "frames": [
+      {"name":"rack","origin":[0,14,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}
+    ]
   },
   {
     "id": "rack-m1-15-1000-pa",
     "name": "PA Gear rack 15x15, Module 1, 1000mm",
     "category": "linear",
-    "source": "dynamic-m/PA-Gear-rack-15x15-Module-1-1000mm/Motedis-RNM1-15/Motedis_RNM1-15.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"gear_rack","module":1,"height":15,"width":15,"teeth":318,"length":1000,"color":[222,219,214],"place":{"origin":[0.0,14.0,0.0]}},
     "supplier": "Motedis",
     "part_number": "RNM1-15",
     "supplier_url": "https://www.motedis.com/en/PA-Gear-rack-15x15-Module-1-1000mm",
+    "checked": "2026-10-16",
     "designation": "PA Gear rack 15x15, Module 1, 1000mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"rack","kind":"rail"}],"linear":{"kind":"rack"}},
-    "frames": [{"name":"rack","origin":[0,14,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}]
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bar's section, its pitch line a module below the tips, and the length as published",
+    "rows": [
+      {"name":"15x15x1000","values":{"Teeth":"318"},"part_number":"RNM1-15"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"rack","kind":"rail"}],
+      "linear": {"kind":"rack"}
+    },
+    "frames": [
+      {"name":"rack","origin":[0,14,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}
+    ]
   },
   {
     "id": "rack-m3-30-999-holes",
     "name": "Gear rack 30x30, Module 3, 999mm with bore holes",
     "category": "linear",
-    "source": "dynamic-m/Gear-rack-30x30-Module-3-999mm-with-bore-holes/Motedis_Gear_Rack_30x30-Module_3-999mm_drilled.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"gear_rack","module":3,"height":30,"width":30,"teeth":106,"holes":{"diameter":6.6,"first":62.5,"distance":125,"count":8},"color":[190,188,186],"place":{"origin":[0.0,27.0,0.0]}},
     "supplier": "Motedis",
     "part_number": "9774",
     "supplier_url": "https://www.motedis.com/en/Gear-rack-30x30-Module-3-999mm-with-bore-holes",
+    "checked": "2026-10-16",
     "designation": "Gear rack 30x30, Module 3, 999mm with bore holes",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"rack","kind":"rail"}],"linear":{"kind":"rack"}},
-    "frames": [{"name":"rack","origin":[0,27,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}]
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bar's section, its pitch line a module below the tips, and the length as published; the holes are ISO 273 clearance holes for the M6 screws it is sold for, at the 125 mm pitch usual with rack makers, which is not confirmed for this one",
+    "rows": [
+      {"name":"30x30x999","values":{"Teeth":"106"},"part_number":"9774"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"rack","kind":"rail"}],
+      "linear": {"kind":"rack"}
+    },
+    "frames": [
+      {"name":"rack","origin":[0,27,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}
+    ]
   },
   {
     "id": "rack-m3-30-1000-pa",
     "name": "PA Gear rack 30x30, Module 3, 1000mm",
     "category": "linear",
-    "source": "dynamic-m/PA-Gear-rack-30x30-Module-3-1000mm/Motedis-RNM3-30/Motedis_RNM3-30.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"gear_rack","module":3,"height":30,"width":30,"teeth":106,"length":1000,"color":[222,219,214],"place":{"origin":[3.48,27.0,0.0]}},
     "supplier": "Motedis",
     "part_number": "RNM3-30",
     "supplier_url": "https://www.motedis.com/en/PA-Gear-rack-30x30-Module-3-1000mm",
+    "checked": "2026-10-16",
     "designation": "PA Gear rack 30x30, Module 3, 1000mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"rack","kind":"rail"}],"linear":{"kind":"rack"}},
-    "frames": [{"name":"rack","origin":[3.48,27,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}]
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bar's section, its pitch line a module below the tips, and the length as published",
+    "rows": [
+      {"name":"30x30x1000","values":{"Teeth":"106"},"part_number":"RNM3-30"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"rack","kind":"rail"}],
+      "linear": {"kind":"rack"}
+    },
+    "frames": [
+      {"name":"rack","origin":[3.48,27,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}
+    ]
   },
   {
     "id": "rack-m3-30-1980",
     "name": "Gear rack 30x30, Module 3, 1980mm",
     "category": "linear",
-    "source": "dynamic-m/Gear-rack-30x30-Module-3-1980mm/Motedis_Gear Rack 30x30 - Module 3 -1980mm.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"gear_rack","module":3,"height":30,"width":30,"teeth":210,"length":1980,"color":[192,192,192],"place":{"origin":[0.0,27.0,0.0]}},
     "supplier": "Motedis",
     "part_number": "Gear Rack 30x30 - Module 3 -1980mm",
     "supplier_url": "https://www.motedis.com/en/Gear-rack-30x30-Module-3-1980mm",
+    "checked": "2026-10-16",
     "designation": "Gear rack 30x30, Module 3, 1980mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"rack","kind":"rail"}],"linear":{"kind":"rack"}},
-    "frames": [{"name":"rack","origin":[0,27,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}]
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bar's section, its pitch line a module below the tips, and the length as published",
+    "rows": [
+      {"name":"30x30x1980","values":{"Teeth":"210"},"part_number":"Gear Rack 30x30 - Module 3 -1980mm"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"rack","kind":"rail"}],
+      "linear": {"kind":"rack"}
+    },
+    "frames": [
+      {"name":"rack","origin":[0,27,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}
+    ]
   },
   {
     "id": "rack-m4-40-1000-pa",
     "name": "PA Gear rack 40x40, Module 4, 1000mm",
     "category": "linear",
-    "source": "dynamic-m/PA-Gear-rack-40x40-Module-4-1000mm/Motedis-RNM4-40/Motedis_RNM4-40.stp",
-    "make": "solid",
+    "make": "model",
+    "dimensions": {"shape":"gear_rack","module":4,"height":40,"width":40,"teeth":79,"length":1000,"color":[222,219,214],"place":{"origin":[1.91,36.0,0.0]}},
     "supplier": "Motedis",
     "part_number": "RNM4-40",
     "supplier_url": "https://www.motedis.com/en/PA-Gear-rack-40x40-Module-4-1000mm",
+    "checked": "2026-10-16",
     "designation": "PA Gear rack 40x40, Module 4, 1000mm",
-    "rows": [],
-    "build": {"role":"linear","frames":[{"name":"rack","kind":"rail"}],"linear":{"kind":"rack"}},
-    "frames": [{"name":"rack","origin":[1.91,36,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}]
+    "standard": "ISO 53 / ISO 54",
+    "data_source": "the teeth of ISO 53's basic rack in a module of ISO 54; the bar's section, its pitch line a module below the tips, and the length as published",
+    "rows": [
+      {"name":"40x40x1000","values":{"Teeth":"79"},"part_number":"RNM4-40"}
+    ],
+    "build": {
+      "role": "linear",
+      "frames": [{"name":"rack","kind":"rail"}],
+      "linear": {"kind":"rack"}
+    },
+    "frames": [
+      {"name":"rack","origin":[1.91,36,0],"z":[0,1,0],"x":[1,0,0],"kind":"rail"}
+    ]
   }
 ]

@@ -16,6 +16,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../agent/AgentContent.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "ViewToolTip.hpp"
 
 namespace mitcad {
@@ -134,6 +135,9 @@ void CommentPinOverlay::follow() {
 }
 
 void CommentPinOverlay::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList lines;
   for (const Pin& pin : m_pins) {
     const QPointF tip = m_viewer->toWidgetF(pin.at);

@@ -202,7 +202,7 @@ impl LibraryCache {
                 rev: id.to_string(),
                 tag,
             },
-            manifest,
+            manifest: Manifest::clone(&manifest),
             files,
         })
     }

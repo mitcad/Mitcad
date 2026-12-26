@@ -12,7 +12,10 @@ use super::ApiError;
 use super::simulation::{
     FieldQuery, ResultsQuery, extremes, field_probes, outline_json, stage_name,
 };
+use super::simulation_mesh::meshing_json;
+use super::simulation_overlays as overlays;
 use super::simulation_report::{ReportSetup, Units, escape, number, table};
+use mitcad_fea::Stage;
 use mitcad_fea::probe::locate;
 use mitcad_fea::surface::node_field;
 use mitcad_model::kernel::Kernel;
@@ -254,8 +257,28 @@ pub(super) fn field_json<K: Kernel>(
     };
     let mesh = &results.source.mesh;
     let nodal = results.values(quantity);
-    let field = node_field(mesh, &nodal, None, 0.0);
+    let mut field = node_field(mesh, &nodal, None, 0.0);
     let (min_at, max_at) = extremes(&field.points, &field.values);
+    let outline = if query.outline {
+        outline_json(&field)
+    } else {
+        Value::Null
+    };
+    // What is drawn over the results (mitcad#6728).
+    let over = if query.overlays().any() {
+        let whole = field.clone();
+        let surface = overlays::Surface {
+            rest: &whole,
+            drawn: &whole,
+            solid_triangles: whole.triangles.len(),
+            edges: None,
+            plane: None,
+            load_case: None,
+        };
+        overlays::put(doc, query.overlays(), surface, &mut field)?
+    } else {
+        overlays::Overlays::default()
+    };
     let (unit, or_more) = match quantity {
         FatigueQuantity::Life => ("cycles", Some(MOST_LIFE)),
         FatigueQuantity::Damage => ("", None),
@@ -278,7 +301,7 @@ pub(super) fn field_json<K: Kernel>(
         .collect();
     let points: Vec<f64> = field.points.iter().flatten().copied().collect();
     let triangles: Vec<u32> = field.triangles.iter().flatten().copied().collect();
-    Ok(json!({
+    let mut answer = json!({
         "study": study,
         "solved": true,
         "current": is_current(doc, study, &results),
@@ -300,8 +323,10 @@ pub(super) fn field_json<K: Kernel>(
         "section": Value::Null,
         "probes": probes,
         "iso": [],
-        "outline": if query.outline { outline_json(&field) } else { Value::Null },
-    }))
+        "outline": outline,
+    });
+    over.write(&mut answer);
+    Ok(answer)
 }
 
 /// A fatigue study's solve prepared on the document's thread.
@@ -346,13 +371,17 @@ impl FatigueSolve {
 
     /// The static study's stages while it is solved, then `fatigue`.
     pub(super) fn progress(&self) -> Value {
-        let progress = match &self.0 {
-            PreparedFatigue::Current(_) => FatigueProgress::Done,
-            PreparedFatigue::Job(job) => job.progress(),
+        let (progress, meshing) = match &self.0 {
+            PreparedFatigue::Current(_) => (FatigueProgress::Done, None),
+            PreparedFatigue::Job(job) => (job.progress(), job.meshing()),
         };
         match progress {
             FatigueProgress::StaticStudy(stage, fraction) => {
-                json!({"stage": stage.map(stage_name), "fraction": fraction})
+                let mut answer = json!({"stage": stage.map(stage_name), "fraction": fraction});
+                if let (Some(Stage::Mesh), Some(meshing)) = (stage, meshing) {
+                    answer["meshing"] = meshing_json(&meshing);
+                }
+                answer
             }
             FatigueProgress::Fatigue => json!({"stage": "fatigue", "fraction": 0.0}),
             FatigueProgress::Done => json!({"stage": Value::Null, "fraction": 1.0}),
@@ -416,8 +445,8 @@ fn setting(values: &Value, key: &str) -> String {
 pub(super) fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
     let values = &setup.study.fatigue;
     let written = json!(values);
-    let list = vec![
-        row("Static study", values.study.clone()),
+    let mut list = vec![
+        row("Study", values.study.clone()),
         row("Stress", setting(&written, "criterion")),
         row("Mean stress", setting(&written, "mean_stress")),
         row("Surface finish", setting(&written, "finish")),
@@ -434,6 +463,10 @@ pub(super) fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
         ),
         row("Notch factor", number(values.notch)),
     ];
+    // Of a vibration study's stress (mitcad#6433).
+    if let Some(frequency) = values.frequency {
+        list.insert(1, row("Frequency", format!("{} Hz", number(frequency))));
+    }
     table(out, &["Setting", "Value"], &list);
     out.push_str("<h3>Load cycles</h3>\n");
     let events: Vec<Vec<String>> = values

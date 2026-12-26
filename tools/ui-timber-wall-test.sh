@@ -82,6 +82,13 @@ printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
 
 ui_start_display
 if [ "$UI_TIMBER_WALL_PART" = main ]; then
+# This start's steps timed, for where the wait after Place goes (section 3,
+# mitcad#6088), and no pick places searched: nothing is clicked in the view
+# before section 5, and after Place the search tries every face, edge and
+# corner of 110 bodies in the view, work of the tests' logs alone, which no
+# user waits for.
+export MITCAD_LOG_TIMING=1
+export MITCAD_LOG_PICKS_ONLY='^$'
 # A new design (mitcad#394): Component1 active.
 ui_start_app --no-native-dialogs
 
@@ -158,9 +165,43 @@ ui_crashed && ui_fail "crashed during 'Place (Enter)'"
 ui_guard_check "after 'Place (Enter)'"
 ui_expect_new "Frame placing: " "Place (Enter) has ended"
 echo "ok   the window takes input again $waited ms after Enter"
-# Where it went: the command on the worker and the wait for it, the meshes.
-tail -n +$((UI_MARK + 1)) "$UI_LOG" |
-  grep -E "^(Frame placing: |Computing build_frame( done in |: the worker began )|Display meshes of build_frame: )" || true
+# How much of it the sync itself waited after the window took its key: 20 ms,
+# the timers whose log lines tests read (the camera at rest, a panel's
+# places) and the visible texts read for the tests; no user waits for those.
+synced=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep '^Sync waited: ' | tail -1)
+held=$(sed -n 's/^Sync waited: \([0-9]*\) ms from the key to its answer.*/\1/p' <<< "$synced")
+[ -n "$held" ] || ui_fail "the sync did not log its time: $synced"
+echo "ok   it took the key about $((waited - held)) ms after Enter; $synced"
+# Where it went: the command on the worker and the wait for it, the meshes,
+# the first bodies' look made meanwhile, and in the order they ended the
+# window's steps of 20 ms and more (a frame's line names its redraw and the
+# shader programs made in it).
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | awk '
+  /^(Frame placing: |Computing build_frame( done in |: the worker began )|Display meshes of build_frame: )/ ||
+  /^(View body look |Searched pick places: |Applied Wall )/ { print substr($0, 1, 260); next }
+  /^Timing / && !/^Timing evaluate / {
+    ms = $0
+    sub(/^[^:]*: /, "", ms)
+    if (ms + 0 >= 20) print substr($0, 1, 260)
+  }' | head -60
+# The steps under 20 ms, added up by name: many short ones are a long wait
+# too.
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | awk '
+  /^Timing [^:]*: [0-9.]+ ms/ && !/^Timing evaluate / {
+    name = $0
+    sub(/^Timing /, "", name)
+    sub(/:.*/, "", name)
+    ms = $0
+    sub(/^[^:]*: /, "", ms)
+    if (ms + 0 < 20) { times[name]++; total[name] += ms + 0 }
+  }
+  END { for (name in total) if (total[name] >= 20) printf "Short steps %s: %d, %.0f ms together\n", name, times[name], total[name] }'
+# The joints are read a few times for the whole wall, not once for each: the
+# timeline's tooltips, read for the visible texts, read all 88 joints again
+# for each joint among them (mitcad#6088).
+reads=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c '^Timing joints query: ')
+[ "$reads" -le 20 ] || ui_fail "all joints read $reads times after Place, wanted at most 20"
+echo "ok   all joints read $reads time(s) after Place, not once for each"
 ui_expect_new "Placed frame Wall 1 (wall, lead C" "the wall frame placed" 60
 line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Placed frame Wall 1 " | tail -1)
 [[ $line == *": 22 member(s), "* ]] || ui_fail "the frame's members: $line"
@@ -192,6 +233,7 @@ ui_step "close the lists (Escape)"         ui_key Escape
 ui_focus_main
 
 echo "--- 5. Butting walls (mitcad#510): from Wall 1's side near its end A (mitcad#514)"
+unset MITCAD_LOG_TIMING MITCAD_LOG_PICKS_ONLY # section 1's
 # Wall 1 along +X and Wall 2 flush with its end B, 3000 mm to -Y (its front
 # side).
 ui_stop_app

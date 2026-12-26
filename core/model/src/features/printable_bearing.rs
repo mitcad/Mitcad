@@ -84,7 +84,8 @@ use super::geom_ref::{GeomRef, Want};
 use super::place_at::{PlaceAt, map_at};
 use super::seat::{Seat, SeatFrame};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{Axis, BooleanOp, Kernel, RevolveSpec};
@@ -1809,6 +1810,18 @@ impl FeatureInfo for PrintableBearingDef {
     fn component_name(&self, value: &dyn Fn(ParamId) -> f64) -> Option<String> {
         evaluated(self, value).component_name()
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        match &self.groove {
+            // Its raceway is cut into the face picked.
+            Some(GeomRef::Face { body, .. }) => ChangedBodies::these([*body]).making_own_bodies(),
+            _ => ChangedBodies::none(),
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for PrintableBearingDef {
@@ -1827,9 +1840,7 @@ impl<K: Kernel> Evaluate<K> for PrintableBearingDef {
         }
         output.tool = ctx.kernel.compound(&all).ok();
         for (name, frame) in mount_frames(&at, layout.width) {
-            output
-                .mounts
-                .insert(name.to_owned(), frame_transform(&frame));
+            output.extras.mount(name, frame_transform(&frame));
         }
         Ok(output)
     }

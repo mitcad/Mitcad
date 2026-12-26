@@ -99,6 +99,16 @@ void settingTests() {
   CHECK(queries.at(0).value(QStringLiteral("mesh")).toInt() == 40000);
   CHECK(queries.at(0).value(QStringLiteral("appearance")).toString() == QLatin1String("oak"));
   CHECK(queries.at(1).value(QStringLiteral("design_folder")).toString() == QLatin1String("/designs"));
+  // Whether the print can have it: the same questions without the view's
+  // triangles (mitcad#6519).
+  const QVector<QJsonObject> checks = printAppearanceChecks(queries);
+  CHECK(checks.size() == 2);
+  for (qsizetype i = 0; i < checks.size(); ++i) {
+    CHECK(checks.at(i).value(QStringLiteral("check")).toBool());
+    CHECK(!checks.at(i).contains(QStringLiteral("mesh")));
+    CHECK(checks.at(i).value(QStringLiteral("setting")) == queries.at(i).value(QStringLiteral("setting")));
+    CHECK(checks.at(i).value(QStringLiteral("appearance")) == queries.at(i).value(QStringLiteral("appearance")));
+  }
   queries = printAppearanceQueries({allBut}, values, QString(), QString(), 0);
   CHECK(queries.first().size() == 3);
   CHECK(printAppearanceQueries({}, values, QString(), QString(), 100).isEmpty());

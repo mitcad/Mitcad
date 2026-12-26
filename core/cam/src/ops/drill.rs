@@ -386,8 +386,7 @@ pub fn drill_with(
     {
         return Err(CamError::new("A hole's position is not a number."));
     }
-    // A hole deeper than the flutes is the model's note, not a refusal
-    // (user 2026-12-15).
+    // A hole deeper than the flutes is the model's note, not a refusal.
     if !(op.dwell.is_finite() && op.dwell >= 0.0) {
         return Err(CamError::new("The dwell must be zero or more seconds."));
     }
@@ -536,14 +535,26 @@ fn tap_holes(op: &DrillOp, tap: &Tapping, hops: Option<&HopCheck>) -> Result<Too
             "The bottom must be below the retract height.",
         ));
     }
-    let feed = op.cutting.spindle_rpm * tap.pitch;
+    // The programs give the speed in whole turns: the feed is that speed's.
+    let speed = op.cutting.spindle_rpm.round();
+    if speed < 1.0 {
+        return Err(CamError::new(
+            "Tapping needs a spindle speed of at least one turn a minute.",
+        ));
+    }
+    let feed = speed * tap.pitch;
     let mut b = PathBuilder::new();
-    let mut order: Vec<[f64; 2]> = Vec::new();
-    let mut at = [0.0, 0.0];
-    for p in hole_order(&op.points, op.order) {
-        let low = !order.is_empty() && hops.is_some_and(|h| h.clear(at, p, op.heights.retract));
-        order.push(p);
-        if low {
+    let order = hole_order(&op.points, op.order);
+    // A tapping cycle has one height between all its holes, and a tap is
+    // never written as moves: along the Retract Height only when every way
+    // is clear there.
+    let low = hops.is_some_and(|h| {
+        order
+            .windows(2)
+            .all(|w| h.clear(w[0], w[1], op.heights.retract))
+    });
+    for (k, p) in order.iter().copied().enumerate() {
+        if low && k > 0 {
             b.rapid([p[0], p[1], op.heights.retract]);
         } else {
             b.retract_to(p, op.heights.clearance);
@@ -551,7 +562,6 @@ fn tap_holes(op: &DrillOp, tap: &Tapping, hops: Option<&HopCheck>) -> Result<Too
         }
         b.line([p[0], p[1], op.depths.bottom], feed);
         b.line([p[0], p[1], op.heights.retract], feed);
-        at = p;
     }
     let end = b.at().expect("the tool is placed");
     b.rapid([end[0], end[1], op.heights.clearance]);
@@ -846,7 +856,7 @@ mod tests {
 
     #[test]
     fn a_hole_deeper_than_the_flutes_is_drilled() {
-        // The model notes it (user 2026-12-15: no fails to tick away).
+        // The model notes it and does not refuse it.
         let mut t = Tool::flat_end_mill(5, 2.0);
         t.flute_length = 5.0;
         assert!(drill(&op(false), &t).is_ok());

@@ -4,8 +4,8 @@
 // group makes a set in the active component and makes it the active set,
 // its Browser row then renamed in place; Deactivate Construction Set ends
 // it, so that new items go to their usual folders again. The Browser rows
-// (BrowserController) do the same, and more: Activate, Rename, Ungroup,
-// Move to and Remove from Construction Set.
+// (BrowserController) do the same, and more: Activate, Rename, Dissolve
+// Construction Set, Move to and Remove from Construction Set.
 #include "MainWindow.hpp"
 
 #include <QtLogging>

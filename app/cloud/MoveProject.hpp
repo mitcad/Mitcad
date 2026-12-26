@@ -7,14 +7,16 @@
 // uploaded, as the core's `create_project` with `source` takes them
 // (core/cloud/src/workcopy.rs, `is_moved_path`); every other file of the
 // folder (`.gitignore`, `.gitattributes`, notes, exports) stays on this
-// computer. The project's own `.mitcad/` folder goes as before and is not
-// listed. The form is the Start page's add card in its move form
-// (mitcad#2486, files/StartAddCard.hpp), the notice after the move
-// CloudController.cpp's band.
+// computer. Of the project's own `.mitcad/` folder its marker, picture and
+// stores go and are not listed; the marks of its releases stay, which the
+// form says (mitcad#6480). The form is the Start page's add card in its
+// move form (mitcad#2486, files/StartAddCard.hpp), the notice after the
+// move CloudController.cpp's band.
 //
-// The words never carry an id or a path beyond the project's own name and
-// the folders of its designs.
+// The words never carry an id or a path beyond the project's own name, its
+// designs' names and their folders.
 
+#include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -27,12 +29,14 @@ namespace mitcad::moving {
 struct Listing {
   QStringList designs; // the designs' project paths ('/'), sorted
   QStringList others;  // the other files' project paths (they stay), sorted
+  int releases = 0;    // the releases marked in it (their marks stay)
   // The folders that hold designs ("" the project's top), sorted.
   QStringList folders() const;
 };
 
 // The listing of project paths (`paths` relative, '/'): `.git` and the
-// project's own `.mitcad/` folder left out, the rest designs or others.
+// project's own `.mitcad/` folder left out, but its releases
+// (`.mitcad/releases/<id>.json`) counted; the rest designs or others.
 Listing listingOf(const QStringList& paths);
 // The listing of the project at `root`: its files read (no symbolic links;
 // at most 100 000).
@@ -50,6 +54,9 @@ QString countText(const Listing& listing);
 QString designLine(const QString& path);
 // "3 other files stay on this computer: only designs are uploaded." ("" none).
 QString othersText(const Listing& listing);
+// "2 releases stay marked only in the local project: MitCad Cloud keeps no
+// releases." ("" none, mitcad#6480).
+QString releasesText(const Listing& listing);
 // The refusal of a project without a design.
 QString noDesignsText(const QString& name);
 // A project with a git remote: "Its versions are also on github.com: the
@@ -64,6 +71,22 @@ QString remoteText(const QString& host, bool publicCopy);
 QString whereText(const QString& where, bool publicCopy, int projects = 1);
 // The band's notice: "“Lamp” moved to MitCad Cloud. " + whereText.
 QString movedText(const QString& name, const QString& where, bool publicCopy);
+// A move with all saved history that was interrupted (mitcad#6491), from the
+// answer of the core's `create_project` or `upload`: which designs' saved
+// versions wait for the project's next upload (`status`'s
+// `history_waiting`), and which design's older versions could not go
+// (`uploaded`'s `history_left_out`), "" none.
+// "The saved versions of lamp, shade are not all in MitCad Cloud yet. The
+// project's next upload goes on with them."
+QString versionsWaitText(const QJsonObject& answer);
+// "MitCad Cloud gets only the newest version of lamp: the earlier saved
+// versions could not all be uploaded."
+QString versionsLeftOutText(const QJsonObject& answer);
+// Both of a move, one after the other.
+QString savedVersionsText(const QJsonObject& answer);
+// `sum` with the designs of `answer`, for the projects of a project per
+// folder: an answer with those lists alone ({} none).
+QJsonObject withSavedVersions(const QJsonObject& sum, const QJsonObject& answer);
 // The project's page on the web, for View on the Web (as the Start page's:
 // a path on the site that the one-time web link opens; "" no project).
 QString projectPage(const QString& projectId);
@@ -113,11 +136,6 @@ QString publishCopyText();
 // Submit to Community Library sends a library to review first." In both
 // forms, a saved design's and an untitled one's.
 QString publishReviewText();
-// Both publish forms' line on the parts of MitCad's libraries for
-// subscribers in the designs (mitcad#6093): "Keeps its own license, the
-// MitCad Part Library Licence: ISO 2338 M10x20. The project's license does
-// not cover it."; at most five named, then how many more; "" for none.
-QString licensedPartsText(const QStringList& names);
 // Where the copy goes for people, from the card's group and folder: "My
 // public projects", "My public projects › Garden" (`folder` "" the group's
 // top level).

@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QString>
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -23,7 +24,7 @@ inline void logInsertedOutlines(const QString& path, const QJsonObject& result) 
   const QJsonObject outlines = result.value(QStringLiteral("outlines")).toObject();
   const int open = insertedOpenOutlines(result);
   qInfo().noquote() << QStringLiteral("Inserted %1 outlines: %2 open, %3 closed, Clean Up %4")
-                           .arg(QFileInfo(path).fileName())
+                           .arg(logname::file(QFileInfo(path).fileName()))
                            .arg(open)
                            .arg(outlines.value(QStringLiteral("closed")).toInt())
                            .arg(open > 0 ? QStringLiteral("offered") : QStringLiteral("not offered"));

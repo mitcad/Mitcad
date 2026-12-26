@@ -10,8 +10,8 @@
 # the macOS one tools/ui-macos-cloud-move-project-test.sh): a project with
 # a design in a folder and its .gitattributes and .gitignore; the Start
 # page's add card in its move form lists the design and says the other
-# files stay; it is moved with tags; after the move the band says where it
-# went; the stand-in received the design and none of the other files, and
+# files and the release marked in the project stay; it is moved with tags;
+# after the move the band says where it went; the stand-in received the design and none of the other files, and
 # the project keeps the tags.
 #
 # git's configuration and HOME are the test's own; the project is outside
@@ -49,6 +49,9 @@ mkdir -p "$work/Lamp/parts"
   ui_fail "the project was not made"
 }
 [ -f "$work/Lamp/.gitignore" ] || printf 'build/\n' > "$work/Lamp/.gitignore"
+# A release marked in it (mitcad#6480): its file stays here.
+mkdir -p "$work/Lamp/.mitcad/releases"
+printf '{}\n' > "$work/Lamp/.mitcad/releases/0123456789ab.json"
 echo "ok   the project is made"
 
 echo "--- The stand-in service"
@@ -85,7 +88,7 @@ ui_expect_log 'TestDriver: done' "the steps"
 files=$(curl -s -X POST "$SERVICE/fake/state" |
   python3 -I -c 'import json,sys; print("\n".join(f["path"] for f in json.load(sys.stdin)["files"] if "/Lamp/" in f["path"]))')
 echo "$files" | grep -q '/Lamp/parts/shade\.mitcad$' || { echo "$files" >&2; ui_fail "the design did not reach the stand-in"; }
-echo "$files" | grep -qE '/Lamp/(\.gitignore|\.gitattributes)$' && { echo "$files" >&2; ui_fail "a file that is not a design was uploaded"; }
+echo "$files" | grep -qE '/Lamp/(\.gitignore|\.gitattributes|\.mitcad/releases/.*)$' && { echo "$files" >&2; ui_fail "a file that is not a design was uploaded"; }
 echo "ok   the stand-in received the design and none of the other files"
 # The tags typed on the card, kept on the project Lamp by its path.
 tags=$(curl -s -X POST "$SERVICE/fake/state" | python3 -I -c 'import json,sys; t=json.load(sys.stdin).get("tags",{}); print("|".join(",".join(v) for k,v in t.items() if k.split("/")[-1]=="Lamp"))')

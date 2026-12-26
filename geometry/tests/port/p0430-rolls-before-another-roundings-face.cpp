@@ -21,7 +21,8 @@
 // between them at -0.35 degrees, the second strip's edge 0.003 off a sliver
 // or not) both roll. The boundary: the same window rounded with 1.5, whose
 // contacts on the face beyond (1.5 from x = 0 and 2.04) stay apart: the
-// fillet is built, valid, as before.
+// fillet is built, valid, overflowing the strip as before (6.7552 mm3 taken
+// off; rolling on the strip's edge would take 4.5350).
 
 #include <cmath>
 
@@ -155,13 +156,17 @@ void test_roundings_beside_two_strips_both_roll() {
 }
 
 // The boundary: rounded with 1.5, the overflow's contact on the face beyond
-// stays short of the other's: built and valid as before, taking off more
-// than the corner's section alone on the other side.
+// stays short of the other's: built and valid as before, the rounding beside
+// the strip touching the face beyond it: the section of the corner the side
+// x = 0 makes with that face's plane, less the triangle between the strip
+// (0.5 wide) and that plane, which holds no material.
 void test_roundings_whose_contacts_stay_apart_are_built() {
   const double       degrees = 0.35;
+  const double       rho     = radians(degrees);
   const TopoDS_Shape body    = walled_window(degrees, false, 0.0);
-  const double       removed = removed_by_both(body, 3.04 * std::tan(radians(degrees)), 1.5);
-  CHECK(removed > kHeight * corner_section(1.5, 0.5 * test::kPi + radians(degrees)));
+  const double       removed = removed_by_both(body, 3.04 * std::tan(rho), 1.5);
+  const double       beside  = corner_section(1.5, 0.5 * test::kPi - rho) - 0.5 * 0.5 * 0.5 * std::tan(rho);
+  CHECK_NEAR_TOL(removed, kHeight * (beside + corner_section(1.5, 0.5 * test::kPi + rho)), 1e-6);
 }
 
 } // namespace

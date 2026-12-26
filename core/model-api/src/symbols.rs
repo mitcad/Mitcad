@@ -14,6 +14,7 @@
 //! three meet. What changes This Design, a sketch or a drawing is one undo
 //! step; My Library is the person's own and no design's undo.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;

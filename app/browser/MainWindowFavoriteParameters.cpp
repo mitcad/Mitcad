@@ -34,6 +34,7 @@
 #include <QtLogging>
 
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
@@ -105,7 +106,7 @@ QToolButton* headerButton(const QString& name, const QString& icon, int iconSize
 // "<what> at x,y" (main window coordinates) when it moved, for UI tests.
 void logPlace(QWidget* widget, const QString& what) {
   new PlaceWatcher(widget, [widget, what, logged = QString()]() mutable {
-    if (!widget->isVisible()) {
+    if (!uiPlacesLogged() || !widget->isVisible()) {
       return;
     }
     const QPoint at = GlassCard::mapToHost(widget, widget->rect().center());

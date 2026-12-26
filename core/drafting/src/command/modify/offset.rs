@@ -120,10 +120,14 @@ fn offset(cx: &mut Context<'_>, handle: Handle, mode: Mode, side: P2) -> Result<
             let made = compute(&[(c.clone(), true)], d, c.is_closed(), None, &name)?;
             made.made.iter().map(|m| kind_of(&made_curve(m))).collect()
         }
-        Shape::Path { path, width } => path
+        Shape::Path {
+            path,
+            width,
+            linetype_gen,
+        } => path
             .offset(d)?
             .iter()
-            .map(|p| polyline_of(p, *width))
+            .map(|p| polyline_of(p, *width, *linetype_gen))
             .collect(),
     };
     if kinds.is_empty() {

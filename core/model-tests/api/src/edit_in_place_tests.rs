@@ -9,7 +9,8 @@
 //! Undo in the mode goes back only through the steps made in it; undoing
 //! the holder's step after the part was saved leaves the file as it is and
 //! marks the link changed, and Update brings the edits back; the part's
-//! file opens on its own.
+//! file opens on its own. A command the mode refuses or a cancel stops
+//! leaves the design, Undo and Redo as before it (mitcad#6784).
 
 use std::path::{Path, PathBuf};
 
@@ -20,7 +21,9 @@ use mitcad_model::features::SketchPlane;
 use mitcad_model::features::extrude_scope::AROUND_THE_DESIGN;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Plane;
-use mitcad_model::test_support::{def, extrude, num};
+use mitcad_model::test_support::{
+    cancelled_leaves_redo, def, extrude, fails_and_leaves_redo, num, undo_a_step,
+};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FileFormat, InsertOptions};
@@ -229,6 +232,24 @@ fn an_edit_in_place_changes_the_linked_design_and_the_holders_bodies() {
     let _ = std::fs::remove_dir_all(&pair.dir);
 }
 
+/// The mock kernel has the geometry of an imported body's faces only where
+/// a test gives it: the plane of the plate's top `face`, and the surface a
+/// sketch's plane is read from.
+fn give_plate_top(linked: &Document<MockKernel>, face: &str) {
+    let (origin, normal) = ([5.0, 5.0, 5.0], [0.0, 0.0, 1.0]);
+    linked.kernel().measures_selections.set(true);
+    linked
+        .kernel()
+        .side_planes
+        .borrow_mut()
+        .insert(face.to_owned(), Plane { origin, normal });
+    linked
+        .kernel()
+        .surfaces
+        .borrow_mut()
+        .insert(face.to_owned(), SurfaceGeometry::Plane { origin, normal });
+}
+
 #[test]
 fn a_pick_of_the_assembly_is_frozen_with_its_notice() {
     let pair = pair("2321-pick");
@@ -241,24 +262,7 @@ fn a_pick_of_the_assembly_is_frozen_with_its_notice() {
     // The plate's top face, 5 mm up (in the part's coordinates as in the
     // holder's: the plate is not turned).
     let face = format!("{feature}:import(0)");
-    // The mock kernel has the geometry of an imported body's faces only
-    // where a test gives it: the plane, and the surface a sketch's plane is
-    // read from.
-    linked.kernel().measures_selections.set(true);
-    linked.kernel().side_planes.borrow_mut().insert(
-        face.clone(),
-        Plane {
-            origin: [5.0, 5.0, 5.0],
-            normal: [0.0, 0.0, 1.0],
-        },
-    );
-    linked.kernel().surfaces.borrow_mut().insert(
-        face.clone(),
-        SurfaceGeometry::Plane {
-            origin: [5.0, 5.0, 5.0],
-            normal: [0.0, 0.0, 1.0],
-        },
-    );
+    give_plate_top(&linked, &face);
     let depth = linked.undo_depth();
 
     // A sketch on it: frozen at once, in the same undo step, with a line.
@@ -557,6 +561,13 @@ fn only_a_linked_design_is_edited_in_place() {
         "{refused}"
     );
     assert!(linked.in_place_mode().is_none());
+    // Nor the design's own top component.
+    let refused = holder
+        .in_place_context(ComponentUid::ROOT)
+        .err()
+        .expect("the root is refused")
+        .to_string();
+    assert!(refused.contains("is not a linked design"), "{refused}");
     // Not twice at once.
     pair.begin(&mut linked, &holder);
     let request = json!({"component": pair.component.to_string()});
@@ -865,5 +876,60 @@ fn a_design_saved_with_an_exclusion_of_the_assembly_cuts() {
         json!({"type": "automatic", "excluded": [], "excluded_bodies": []})
     );
     assert_eq!(cut_bodies(&linked, ComponentUid::ROOT), [true]);
+    let _ = std::fs::remove_dir_all(&pair.dir);
+}
+
+#[test]
+fn a_joint_to_the_assembly_is_refused_and_leaves_redo() {
+    // mitcad#6784: the check after the command refuses it.
+    const REFUSED: &str = "make joints to the assembly in the assembly itself";
+    let pair = pair("6784-joint");
+    let holder = open(&pair.holder);
+    let mut linked = open(&pair.part);
+    let begun = pair.begin(&mut linked, &holder);
+    let (_, arm) = linked
+        .create_component(Some("Arm"), Transform::IDENTITY, false)
+        .unwrap();
+    let at = |occurrence: &str| json!({"occurrence": occurrence, "geometry": {"point": [0, 0, 0]}});
+    let around = begun["occurrence"].as_str().unwrap();
+    let joint = json!({"cmd": "add_feature", "def": {"type": "joint", "kind": "rigid",
+                       "a": at(&arm.to_string()), "b": at(around)}});
+    undo_a_step(&mut linked);
+    let refused = fails_and_leaves_redo(&mut linked, |doc| doc.command(&joint.to_string()));
+    assert!(refused.contains(REFUSED), "{refused}");
+
+    // In an array the commands before it stay, as with any that fails.
+    let depth = linked.undo_depth();
+    let sketch = json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy"}});
+    let refused = linked
+        .command(&json!([sketch, joint]).to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.starts_with("commands[1]: "), "{refused}");
+    assert!(refused.contains(REFUSED), "{refused}");
+    assert_eq!(linked.undo_depth(), depth + 1);
+    assert_eq!(linked.redo_label(), None);
+    all_built(&linked);
+    let _ = std::fs::remove_dir_all(&pair.dir);
+}
+
+#[test]
+fn a_command_cancelled_while_its_picks_are_frozen_leaves_redo() {
+    // mitcad#6784: the sketch on the plate's face is made, and the cancel
+    // comes before it is fixed where it is.
+    let pair = pair("6784-cancel");
+    let holder = open(&pair.holder);
+    let begin = || {
+        let mut linked = open(&pair.part);
+        let begun = pair.begin(&mut linked, &holder);
+        let face = format!("{}:import(0)", begun["feature"].as_str().unwrap());
+        give_plate_top(&linked, &face);
+        let sketch = json!({"cmd": "sketch.create",
+                            "plane": {"face": face, "body": begun["bodies"][0]},
+                            "occurrence": begun["occurrence"]});
+        (linked, sketch.to_string())
+    };
+    let (_, sketch) = begin();
+    cancelled_leaves_redo(1, || begin().0, |doc| doc.command(&sketch));
     let _ = std::fs::remove_dir_all(&pair.dir);
 }

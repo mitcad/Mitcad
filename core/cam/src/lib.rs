@@ -32,6 +32,8 @@ pub mod toolpath;
 // phase 2).
 pub mod collision;
 pub mod spindle;
+// A Cancel while toolpaths are planned.
+pub mod stop;
 
 pub use geom::{Contour, Region, Vertex};
 pub use machine::{FindingKind, Machine, PlacedFinding, Placement, ToolChanger, check};
@@ -55,8 +57,11 @@ pub use stock::{
 // The G-code reader and the check of the tool changes' moves (mitcad#1013,
 // phase 3).
 pub mod gcode;
-pub use collision::{ChangeMove, check_tool_changes, check_with_tool_changes};
-pub use gcode::{GMove, GcodeError, GcodeReader};
+pub use collision::{
+    ChangeMove, UncheckedMove, UnknownPosition, check_tool_changes,
+    check_tool_changes_per_operation, check_with_tool_changes,
+};
+pub use gcode::{GMove, GcodeError, GcodeReader, ToolWord};
 pub use post::ChangeLines;
 // Turning on a 2-axis lathe (mitcad#1869).
 pub mod turning;
@@ -87,11 +92,25 @@ mod covered_tests;
 /// in words for the person using the app; `at`, when the refusal is about
 /// a place (a lead or an extension that runs into the part, mitcad#3079),
 /// that place in work coordinates, for the caller to show (the message
-/// never gives coordinates).
+/// never gives coordinates); `detail` the same sentence for agents and the
+/// log, where theirs is worded otherwise (a height without its unit,
+/// mitcad#6648).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CamError {
     pub message: String,
     pub at: Option<[f64; 3]>,
+    pub detail: Option<String>,
+}
+
+/// What an operation that was made tells about a place in it (mitcad#6644):
+/// `message` for the person, without coordinates; `at` the place in work
+/// coordinates, for the caller to show; `detail` the same sentence with the
+/// coordinates, for agents and the log.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedNote {
+    pub message: String,
+    pub detail: String,
+    pub at: [f64; 3],
 }
 
 // (A place's coordinates are finite numbers: an error equals itself.)
@@ -102,12 +121,19 @@ impl CamError {
         CamError {
             message: message.into(),
             at: None,
+            detail: None,
         }
     }
 
     /// The refusal about the place `at` (work coordinates).
     pub fn placed_at(mut self, at: [f64; 3]) -> Self {
         self.at = Some(at);
+        self
+    }
+
+    /// The refusal with `detail` for agents and the log (mitcad#6648).
+    pub fn detailed(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
         self
     }
 }

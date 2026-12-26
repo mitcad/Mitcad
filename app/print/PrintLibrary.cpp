@@ -785,11 +785,25 @@ void markHiddenRow(QTreeWidgetItem* row, const QPalette& palette) {
   row->setToolTip(0, QObject::tr("%1, hidden: not offered in the pickers").arg(row->text(0)));
 }
 
-ItemMenuChoice itemContextMenu(QWidget* parent, const LibraryItem& item, const QPoint& global) {
+void markForNewDesigns(QTreeWidgetItem* row) {
+  const QString words = QObject::tr("Used for new designs");
+  row->setText(1, row->text(1) + QStringLiteral("★"));
+  row->setToolTip(1, row->toolTip(1).isEmpty() ? words : row->toolTip(1) + QLatin1Char('\n') + words);
+  row->setToolTip(0, row->toolTip(0).isEmpty() ? words : row->toolTip(0) + QLatin1Char('\n') + words);
+}
+
+ItemMenuChoice itemContextMenu(QWidget* parent, const LibraryItem& item, const QPoint& global,
+                               NewDesignUse newDesigns) {
   QMenu menu(parent);
   QStringList entries;
   QAction* duplicate = menu.addAction(QObject::tr("Duplicate"));
   entries << duplicate->text();
+  QAction* forNew = nullptr;
+  if (newDesigns != NewDesignUse::Not) {
+    forNew = menu.addAction(QObject::tr("Use for New Designs"));
+    forNew->setEnabled(newDesigns == NewDesignUse::Offered);
+    entries << forNew->text();
+  }
   QAction* hide = nullptr;
   QAction* remove = nullptr;
   // A base item is hidden, the user's and the project's own deleted.
@@ -808,6 +822,9 @@ ItemMenuChoice itemContextMenu(QWidget* parent, const LibraryItem& item, const Q
   }
   if (chosen == duplicate) {
     return ItemMenuChoice::Duplicate;
+  }
+  if (chosen == forNew) {
+    return ItemMenuChoice::NewDesigns;
   }
   if (chosen == hide) {
     return ItemMenuChoice::Hide;

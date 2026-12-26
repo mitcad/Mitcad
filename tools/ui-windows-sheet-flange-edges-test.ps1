@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model/src/features/sheet_folded.rs tools/cli
+# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model-leaves/src/sheet core/model/src/features/sheet_folded.rs tools/cli
 # check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp
 # A Flange on several edges with mitred corners (mitcad#1872, GitHub
 # mitcad/Mitcad#337) in the build VM, as tools/ui-sheet-flange-edges-test.sh

@@ -11,7 +11,8 @@
 //! design's timeline. Here they meet the view: a click's sheet point goes
 //! into the sketch through the view's map and turn, a projected curve
 //! follows the edge it was projected from (`seen_pick`, as an annotation's
-//! pick is found again), a projected line's width and pattern are the
+//! pick is found again) or, on a model space view, the drafted line, arc
+//! or circle (`Drawing::drafted_curve`, mitcad#6831), a projected line's width and pattern are the
 //! view's own line style of that edge (`DrawingView::lines`,
 //! `edit_drawing_line`'s), and the sheet draws the solved curves at the
 //! view's scale with their pens, leaves out the hidden and construction
@@ -25,10 +26,12 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::drawing_annotations::{Annotated, ViewAt, drawn_item, seen_pick};
+use super::drawing_sketch_breaks as breaks;
 use super::drawing_view_sketch as view_sketch;
 use super::drawings::view_map;
 use super::prelude::*;
 use mitcad_model::Document;
+use mitcad_model::drafting::DraftedItem;
 use mitcad_model::expr::{Unit, evaluate, with_decimal_points};
 use mitcad_model::ids::EntityUid;
 use mitcad_model::kernel::Kernel;
@@ -42,11 +45,11 @@ use mitcad_model_drawing::annotate::{
     self, PenPattern, PenWidth, Seen, SketchItem, SketchPen, ViewPick,
 };
 use mitcad_model_drawing::clip::ViewMap;
-use mitcad_model_drawing::def::{DrawingView, LineStyle};
+use mitcad_model_drawing::def::{Drawing, DrawingView, LineStyle};
 use mitcad_model_drawing::hatch_def::HatchAngle;
 use mitcad_model_drawing::sheet::Group;
 use mitcad_model_drawing::view_sketch_def::{
-    REDUNDANT, SKETCH_HATCH_SPACING, SketchHatch, SketchItemId, SketchLink, ViewSketch,
+    LinkSource, REDUNDANT, SKETCH_HATCH_SPACING, SketchHatch, SketchItemId, SketchLink, ViewSketch,
     check_hatch_spacing,
 };
 
@@ -59,14 +62,35 @@ const VIEW_NOT_DRAWN: &str =
 /// What a projection cannot take.
 const NOT_PROJECTABLE: &str =
     "only an edge the view sees as a line, a circle or an arc can be projected";
+/// An edge asked of a view of the 2D drafting, which shows none
+/// (mitcad#6831).
+const NO_EDGES_THERE: &str = "a view of the 2D drafting shows no edges of the model: project a drafted line, arc or circle \
+     by a click on it";
+/// A drafted item asked of a view of the model (mitcad#6831).
+const NO_DRAFTING_THERE: &str =
+    "the view shows the model, not the 2D drafting: project an edge of it";
+/// Line Type on a curve projected from the drafting (mitcad#6831).
+const DRAFTED_LINE_TYPE: &str = "a line projected from the 2D drafting is drawn as the drafting draws it: change its line \
+     type in the model space";
 /// A projected curve's point moved or deleted by hand.
 const PROJECTED_STAYS: &str =
     "a projected line follows its edge in the view: it cannot be moved by hand";
+/// A point given in the gap of a view's break (mitcad#6318).
+const IN_BREAK: &str =
+    "the view leaves this part out: give a point beside the gap where it is broken";
 /// The most of a view's edges [`AddSketchCommand::project`] projects.
 const MOST_PROJECTED: usize = 400;
 
 fn yes() -> bool {
     true
+}
+
+/// The warning of a view with more lines than are projected at once.
+fn too_many() -> String {
+    format!(
+        "the view draws more than {MOST_PROJECTED} lines: none was projected; project the ones \
+         it needs"
+    )
 }
 
 /// A point of an edit: a sheet point (mm) or a point the sketch has
@@ -186,12 +210,16 @@ pub(super) enum SketchEdit {
         construction: bool,
     },
     /// An edge of the view as a linked reference curve: the one a click at
-    /// `at` picks, or `pick`.
+    /// `at` picks, or `pick`. On a model space view a drafted line, arc,
+    /// circle or polyline segment: the one at `at`, or `drafted`
+    /// (mitcad#6831).
     Project {
         #[serde(default)]
         at: Option<P2>,
         #[serde(default)]
         pick: Option<Box<ViewPick>>,
+        #[serde(default)]
+        drafted: Option<DraftedItem>,
     },
     Constraint {
         constraint: ConstraintKind,
@@ -284,17 +312,39 @@ pub(super) enum SketchEdit {
     },
 }
 
+/// Which view a sketch lies in: a drafted item its curves follow is found
+/// through the drawing (mitcad#6831).
+#[derive(Clone, Copy)]
+pub(super) struct SketchOn<'d> {
+    pub(super) drawing: &'d Drawing,
+    /// The sheet.
+    pub(super) si: usize,
+    pub(super) view: u32,
+}
+
 /// The view a sketch lies in, as an edit needs it: its definition, its map
 /// to the sheet and, when drawn, how it sees the model.
 struct Place<'v, 'e> {
+    on: SketchOn<'v>,
     view: &'v DrawingView,
     map: ViewMap,
     at: Option<&'v ViewAt<'e>>,
 }
 
 impl Place<'_, '_> {
-    /// A sheet point in the sketch's coordinates.
+    /// A sheet point in the sketch's coordinates. Refused in the gap of a
+    /// break (mitcad#6318): nothing is drawn in the part it leaves out.
     fn sketch_point(&self, sketch: &ViewSketch, p: P2) -> Result<P2, String> {
+        let at = self.text_point(sketch, p)?;
+        if breaks::removed(&self.map, self.map.view_point(p)) {
+            return Err(IN_BREAK.to_owned());
+        }
+        Ok(at)
+    }
+
+    /// [`Self::sketch_point`] for where a dimension's value is shown,
+    /// which may lie in the gap of a break.
+    fn text_point(&self, sketch: &ViewSketch, p: P2) -> Result<P2, String> {
         if !(p[0].is_finite() && p[1].is_finite()) {
             return Err("a point is two numbers of millimetres".to_owned());
         }
@@ -306,6 +356,8 @@ impl Place<'_, '_> {
 #[derive(Default)]
 struct Made {
     entities: Vec<String>,
+    /// What an edge projected before is in the sketch already.
+    reused: Vec<String>,
     constraints: Vec<ConstraintUid>,
     hatches: Vec<String>,
     removed: Vec<String>,
@@ -360,6 +412,29 @@ fn new_curve(
     }
     made.entities.push(Ref::Curve(id).to_string());
     id
+}
+
+/// A drafted curve (its view's coordinates) as a view sees an edge
+/// (mitcad#6831); None for a curve that is no line, arc or circle.
+pub(super) fn seen_drafted(curve: &Curve2) -> Option<Seen> {
+    let round = |center: &P2, radius: &f64, arc: Option<(f64, f64)>| Seen::Circle {
+        center: *center,
+        radius: *radius,
+        end_on: true,
+        across: [1.0, 0.0],
+        arc,
+    };
+    match curve {
+        Curve2::Line { a, b } => Some(Seen::Line(*a, *b)),
+        Curve2::Circle { center, radius, .. } => Some(round(center, radius, None)),
+        Curve2::Arc {
+            center,
+            radius,
+            start,
+            end,
+        } => Some(round(center, radius, Some((*start, *end)))),
+        _ => None,
+    }
 }
 
 /// The curve a pick's edge is seen as, made in the sketch as fixed
@@ -471,32 +546,45 @@ fn follow(sketch: &mut ViewSketch, curve: EntityUid, seen: &Seen) -> Result<(), 
 }
 
 /// The sketch's projected curves moved where the view sees their edges now
-/// (`at`: the view as drawn, None when it cannot be): the warnings, in
-/// words, of those that are not found, each once.
+/// (`at`: the view as drawn, None when it cannot be), those of a model
+/// space view where it shows their drafted items (mitcad#6831, `on`): the
+/// warnings, in words, of those that are not found, each once.
 pub(super) fn refresh_links<K: Kernel>(
     doc: &Document<K>,
+    on: SketchOn<'_>,
     at: Option<&ViewAt<'_>>,
     sketch: &mut ViewSketch,
 ) -> Vec<String> {
     if sketch.links.is_empty() {
         return Vec::new();
     }
-    let Some(at) = at else {
-        return vec![VIEW_NOT_DRAWN.to_owned()];
-    };
     let links: Vec<SketchLink> = sketch.links.clone();
     let mut lost = false;
+    let mut undrawn = false;
     for link in &links {
-        let found = seen_pick(doc, at, &link.pick)
-            .ok()
-            .and_then(|seen| follow(sketch, link.curve.uid(), &seen).ok());
+        let seen = match (&link.source, at) {
+            (LinkSource::Drafted(item), _) => on
+                .drawing
+                .drafted_curve(on.si, on.view, item)
+                .ok()
+                .and_then(|curve| seen_drafted(&curve)),
+            (LinkSource::Edge(pick), Some(at)) => seen_pick(doc, at, pick).ok(),
+            (LinkSource::Edge(_), None) => {
+                undrawn = true;
+                continue;
+            }
+        };
+        let found = seen.and_then(|seen| follow(sketch, link.curve.uid(), &seen).ok());
         lost |= found.is_none();
     }
-    if lost {
-        vec![LOST.to_owned()]
-    } else {
-        Vec::new()
+    let mut warnings = Vec::new();
+    if undrawn {
+        warnings.push(VIEW_NOT_DRAWN.to_owned());
     }
+    if lost {
+        warnings.push(LOST.to_owned());
+    }
+    warnings
 }
 
 /// A driving dimension's value (mm, radians) as its text says, with the
@@ -668,6 +756,38 @@ fn distance_to(sketch: &ViewSketch, kind: &EntityKind, p: P2) -> Option<f64> {
     }
 }
 
+/// A sketch's line, circle or arc as its stored positions draw it, in its
+/// view.
+fn stored_item(sketch: &ViewSketch, kind: &EntityKind) -> Option<SketchItem> {
+    let at = |id: EntityUid| point_at(sketch, id);
+    let curve = match kind {
+        EntityKind::Line { start, end, .. } => Curve2::Line {
+            a: at(*start)?,
+            b: at(*end)?,
+        },
+        EntityKind::Circle {
+            center,
+            radius,
+            start,
+        } => Curve2::Circle {
+            center: at(*center)?,
+            radius: *radius,
+            start: *start,
+        },
+        EntityKind::Arc { center, start, end } => {
+            let (c, s, e) = (at(*center)?, at(*start)?, at(*end)?);
+            Curve2::Arc {
+                center: c,
+                radius: (s[0] - c[0]).hypot(s[1] - c[1]),
+                start: (s[1] - c[1]).atan2(s[0] - c[0]),
+                end: (e[1] - c[1]).atan2(e[0] - c[0]),
+            }
+        }
+        _ => return None,
+    };
+    item_of(sketch, &curve, SketchPen::default())
+}
+
 /// What of the sketch a click at the sheet point `at` picks: the nearest
 /// point within reach (unless a curve is wanted), else the nearest curve.
 fn picked(sketch: &ViewSketch, place: &Place<'_, '_>, at: P2, want: Want) -> Result<Ref, String> {
@@ -677,6 +797,22 @@ fn picked(sketch: &ViewSketch, place: &Place<'_, '_>, at: P2, want: Want) -> Res
     } else {
         1.0
     };
+    // In a view with breaks as the sheet draws it (mitcad#6318): what a
+    // break leaves out is not hit, and what it moves together is hit where
+    // it is drawn.
+    let broken = |kind: &EntityKind| -> Option<f64> {
+        if let EntityKind::Point { at: point } = kind {
+            let v = sketch.to_view(*point);
+            let s = place.map.at(v);
+            return (!breaks::removed(&place.map, v))
+                .then(|| (s[0] - at[0]).hypot(s[1] - at[1]) / scale);
+        }
+        let item = stored_item(sketch, kind)?;
+        breaks::pieces(&item, &place.map)
+            .iter()
+            .map(|piece| breaks::piece_distance(piece, &place.map, at) / scale)
+            .min_by(f64::total_cmp)
+    };
     let nearest = |reach: f64, points: bool| -> Option<(f64, EntityUid)> {
         sketch
             .entities
@@ -684,6 +820,7 @@ fn picked(sketch: &ViewSketch, place: &Place<'_, '_>, at: P2, want: Want) -> Res
             .filter(|e| e.is_point() == points)
             .filter_map(|e| {
                 let d = match &e.kind {
+                    kind if !place.map.breaks.is_empty() => broken(kind)?,
                     EntityKind::Point { at } => (at[0] - p[0]).hypot(at[1] - p[1]),
                     kind => distance_to(sketch, kind, p)?,
                 };
@@ -732,10 +869,14 @@ fn hatch_at<K: Kernel>(
         .iter()
         .map(|item| drawn_item(doc, seen, item))
         .collect();
-    bounds.extend(drawn_sketches(doc, &view, Some(seen)).bounds());
+    bounds.extend(drawn_sketches(doc, place.on, &view, Some(seen)).bounds());
     let curves = view_sketch::bounding_curves(&seen.placed.projection.edges, &bounds);
     let mut areas = None;
     let p = place.map.view_point(at);
+    // Nothing is hatched in the gap of a break (mitcad#6318).
+    if breaks::removed(&place.map, p) {
+        return None;
+    }
     sketch
         .hatches
         .iter()
@@ -844,13 +985,62 @@ fn dimension_at(
         .map_err(|_| "these items take no dimension a click makes".to_owned())
 }
 
+/// The drafted line, arc or circle a click at the sheet point `at` picks
+/// on a model space view (mitcad#6831): the nearest one within an edge
+/// pick's reach, or `reach` (paper mm), with how the view shows it.
+pub(super) fn drafted_at(
+    on: SketchOn<'_>,
+    map: &ViewMap,
+    at: P2,
+    reach: Option<f64>,
+) -> Result<Option<(DraftedItem, Seen)>, String> {
+    let scale = if map.scale > 0.0 { map.scale } else { 1.0 };
+    let reach = reach.unwrap_or(annotate::PICK_REACH) / scale;
+    let found = on
+        .drawing
+        .drafted_curve_near(on.si, on.view, map.view_point(at), reach)?;
+    Ok(found.and_then(|(item, curve)| Some((item, seen_drafted(&curve)?))))
+}
+
+/// What a projection on a model space view takes (mitcad#6831): the
+/// drafted item given, or the one a click picks.
+fn drafted_of(
+    place: &Place<'_, '_>,
+    at: Option<P2>,
+    drafted: Option<DraftedItem>,
+) -> Result<(LinkSource, Seen), String> {
+    let on = place.on;
+    let (item, seen) = match (at, drafted) {
+        (Some(_), Some(_)) => {
+            return Err(
+                "a drafted line to project is given by a click or by what names it, not both"
+                    .to_owned(),
+            );
+        }
+        (Some(at), None) => drafted_at(on, &place.map, at, None)?.ok_or_else(|| {
+            "no drafted line, arc or circle is there: a text, a hatch, a dimension, an ellipse \
+             or a spline is not projected"
+                .to_owned()
+        })?,
+        (None, Some(item)) => {
+            let curve = on.drawing.drafted_curve(on.si, on.view, &item)?;
+            let seen = seen_drafted(&curve).ok_or_else(|| NOT_PROJECTABLE.to_owned())?;
+            (item, seen)
+        }
+        (None, None) => {
+            return Err("give the drafted line to project: a click on it".to_owned());
+        }
+    };
+    Ok((LinkSource::Drafted(item), seen))
+}
+
 /// The edge a projection takes: the pick given, or the one a click picks.
 fn pick_of<K: Kernel>(
     doc: &Document<K>,
     place: &Place<'_, '_>,
     at: Option<P2>,
     pick: Option<ViewPick>,
-) -> Result<(ViewPick, Seen), String> {
+) -> Result<(LinkSource, Seen), String> {
     let view = place.at.ok_or_else(|| {
         "the view cannot be drawn, so none of its edges can be projected".to_owned()
     })?;
@@ -872,23 +1062,23 @@ fn pick_of<K: Kernel>(
         return Err(NOT_PROJECTABLE.to_owned());
     }
     let seen = seen_pick(doc, view, &pick)?;
-    Ok((pick, seen))
+    Ok((LinkSource::Edge(Box::new(pick)), seen))
 }
 
-/// Projects an edge (its pick and how it is seen) unless it is already:
-/// its curve.
+/// Projects an edge or a drafted item (what names it and how it is seen)
+/// unless it is already: its curve.
 fn project_edge(
     sketch: &mut ViewSketch,
-    pick: ViewPick,
+    source: LinkSource,
     seen: &Seen,
 ) -> Result<(EntityUid, bool), String> {
-    if let Some(link) = sketch.links.iter().find(|l| l.pick == pick) {
+    if let Some(link) = sketch.links.iter().find(|l| l.source == source) {
         return Ok((link.curve.uid(), false));
     }
     let curve = projected(sketch, seen)?;
     sketch.links.push(SketchLink {
         curve: Ref::Curve(curve),
-        pick,
+        source,
     });
     Ok((curve, true))
 }
@@ -1013,15 +1203,33 @@ fn apply<K: Kernel>(
                 made.constraints.push(sketch.add_constraint(held));
             }
         }
-        SketchEdit::Project { at, pick } => {
-            let (pick, seen) = pick_of(doc, place, at, pick.map(|p| *p))?;
-            let (curve, new) = project_edge(sketch, pick, &seen)?;
-            if new && let Some(e) = sketch.entity(curve) {
+        SketchEdit::Project { at, pick, drafted } => {
+            let on = place.on;
+            let (source, seen) = if on.drawing.shows_drafting(on.si, on.view) {
+                if pick.is_some() {
+                    return Err(NO_EDGES_THERE.to_owned());
+                }
+                drafted_of(place, at, drafted)?
+            } else {
+                if drafted.is_some() {
+                    return Err(NO_DRAFTING_THERE.to_owned());
+                }
+                pick_of(doc, place, at, pick.map(|p| *p))?
+            };
+            let (curve, new) = project_edge(sketch, source, &seen)?;
+            // Projected before: used again, nothing new (mitcad#6318), as
+            // the design sketch's Project answers it.
+            let answered = if new {
+                &mut made.entities
+            } else {
+                &mut made.reused
+            };
+            if let Some(e) = sketch.entity(curve) {
                 for p in e.kind.points() {
-                    made.entities.push(Ref::Point(p).to_string());
+                    answered.push(Ref::Point(p).to_string());
                 }
             }
-            made.entities.push(Ref::Curve(curve).to_string());
+            answered.push(Ref::Curve(curve).to_string());
         }
         SketchEdit::Constraint { constraint } => {
             made.constraints.push(sketch.add_constraint(constraint));
@@ -1053,7 +1261,7 @@ fn apply<K: Kernel>(
             };
             let id = sketch.add_dimension(dimension, written);
             if let Some(t) = text {
-                let at = place.sketch_point(sketch, t)?;
+                let at = place.text_point(sketch, t)?;
                 if let Some(d) = sketch.dimensions.iter_mut().find(|d| d.id == id) {
                     d.text = Some(at);
                 }
@@ -1121,9 +1329,11 @@ fn apply<K: Kernel>(
                 return Err("give a width or a pattern".to_owned());
             }
             for curve in curves_given(sketch, place, &curves, at)? {
-                match sketch.link(curve).map(|l| l.pick.clone()) {
+                match sketch.link(curve).map(|l| l.source.clone()) {
                     // A projected line: the view's own style of its edge.
-                    Some(pick) => set_edge_style(lines, &pick, width, pattern)?,
+                    Some(LinkSource::Edge(pick)) => set_edge_style(lines, &pick, width, pattern)?,
+                    // The drafting's own (mitcad#6831).
+                    Some(LinkSource::Drafted(_)) => return Err(DRAFTED_LINE_TYPE.to_owned()),
                     None => sketch.set_pen(curve, width, pattern),
                 }
             }
@@ -1244,7 +1454,22 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
         };
         let mut sketch = ViewSketch::new(id, name.clone());
         let mut warnings: Vec<String> = Vec::new();
-        if c.project {
+        if c.project && old.shows_drafting(si, c.view) {
+            // The drafted lines, arcs and circles a model space view shows
+            // (mitcad#6831): one more than are projected tells of too many.
+            let curves = old
+                .drafted_curves(si, c.view, MOST_PROJECTED + 1)
+                .map_err(ApiError)?;
+            if curves.len() > MOST_PROJECTED {
+                warnings.push(too_many());
+            } else {
+                for (item, curve) in curves {
+                    if let Some(seen) = seen_drafted(&curve) {
+                        let _ = project_edge(&mut sketch, LinkSource::Drafted(item), &seen);
+                    }
+                }
+            }
+        } else if c.project {
             let evaluated = self.evaluate_views(&old, si);
             let at = self.view_at(&old, si, &evaluated, c.view).map_err(|_| {
                 ApiError("the view cannot be drawn, so it cannot be projected".to_owned())
@@ -1274,10 +1499,7 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
                 })
                 .collect();
             if edges.len() > MOST_PROJECTED {
-                warnings.push(format!(
-                    "the view draws more than {MOST_PROJECTED} lines: none was projected; \
-                     project the ones it needs"
-                ));
+                warnings.push(too_many());
             } else {
                 for middle in edges {
                     let Some(pick) = self.edge_pick_at(&at, map.at(middle)) else {
@@ -1288,7 +1510,8 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
                     }
                     if let Ok(seen) = seen_pick(self, &at, &pick) {
                         // An edge seen as no line, circle or arc is left out.
-                        let _ = project_edge(&mut sketch, pick, &seen);
+                        let source = LinkSource::Edge(Box::new(pick));
+                        let _ = project_edge(&mut sketch, source, &seen);
                     }
                 }
             }
@@ -1330,11 +1553,16 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
             let evaluated = self.evaluate_views(&old, si);
             let at = self.view_at(&old, si, &evaluated, c.view).ok();
             let place = Place {
+                on: SketchOn {
+                    drawing: &old,
+                    si,
+                    view: c.view,
+                },
                 view,
                 map: view_map(&old.sheets[si], view),
                 at: at.as_ref(),
             };
-            let warnings = refresh_links(self, place.at, &mut sketch);
+            let warnings = refresh_links(self, place.on, place.at, &mut sketch);
             for edit in c.edits {
                 apply(self, &mut sketch, &mut lines, &place, edit, &mut made).map_err(ApiError)?;
             }
@@ -1385,6 +1613,7 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
             "view": c.view,
             "sketch": c.sketch,
             "entities": made.entities,
+            "reused": made.reused,
             "constraints": made.constraints.iter().map(ToString::to_string).collect::<Vec<_>>(),
             "hatches": made.hatches,
             "removed": made.removed,
@@ -1447,7 +1676,12 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
         let map = view_map(&drawing.sheets[si], view);
         let evaluated = self.evaluate_views(drawing, si);
         let at = self.view_at(drawing, si, &evaluated, q.view).ok();
-        let mut warnings = refresh_links(self, at.as_ref(), &mut sketch);
+        let on = SketchOn {
+            drawing,
+            si,
+            view: q.view,
+        };
+        let mut warnings = refresh_links(self, on, at.as_ref(), &mut sketch);
         let solved = match solve(self, &mut sketch) {
             Ok(solved) => Some(solved),
             Err(e) => {
@@ -1463,14 +1697,14 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
             .filter(|e| !e.is_point())
             .map(|e| {
                 let curve = solved.as_ref().and_then(|s| s.curves.get(&e.id));
-                let (width, pattern) = match sketch.link(e.id) {
-                    Some(link) => view
+                let (width, pattern) = match sketch.link(e.id).and_then(SketchLink::edge) {
+                    Some(pick) => view
                         .lines
                         .iter()
                         .find(|l| {
-                            l.body == Some(link.pick.body)
-                                && l.path() == link.pick.path()
-                                && l.edge == link.pick.edge
+                            l.body == Some(pick.body)
+                                && l.path() == pick.path()
+                                && l.edge == pick.edge
                         })
                         .map_or((PenWidth::Thick, PenPattern::Continuous), |l| {
                             (l.width, l.pattern)
@@ -1505,6 +1739,16 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
                     }
                     _ => {}
                 }
+                // What the view's breaks leave of it (mitcad#6318).
+                if !map.breaks.is_empty()
+                    && let Some(item) =
+                        curve.and_then(|c| item_of(&sketch, c, SketchPen::default()))
+                {
+                    entry["pieces"] = breaks::pieces(&item, &map)
+                        .iter()
+                        .map(|p| breaks::piece_json(p, &map))
+                        .collect();
+                }
                 entry
             })
             .collect();
@@ -1512,13 +1756,21 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
             .entities
             .iter()
             .filter_map(|e| match &e.kind {
-                EntityKind::Point { at } => Some(json!({
-                    "id": Ref::Point(e.id).to_string(),
-                    "at": at,
-                    "sheet": on_sheet(*at),
-                    "reference": e.reference,
-                    "fixed": e.fixed,
-                })),
+                EntityKind::Point { at } => {
+                    let mut entry = json!({
+                        "id": Ref::Point(e.id).to_string(),
+                        "at": at,
+                        "sheet": on_sheet(*at),
+                        "reference": e.reference,
+                        "fixed": e.fixed,
+                    });
+                    // In a part the view leaves out: neither drawn nor hit
+                    // (mitcad#6318).
+                    if breaks::removed(&map, sketch.to_view(*at)) {
+                        entry["in_break"] = json!(true);
+                    }
+                    Some(entry)
+                }
                 _ => None,
             })
             .collect();
@@ -1548,8 +1800,7 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
             })
             .collect();
         // The editing overlays of an open sketch (mitcad#5832).
-        let (marks, free) =
-            super::drawing_sketch_marks::overlays(&sketch, solved.as_ref(), &on_sheet, map.scale);
+        let (marks, free) = super::drawing_sketch_marks::overlays(&sketch, solved.as_ref(), &map);
         let status = solved.as_ref().map(|s| &s.status);
         Ok(json!({
             "drawing": drawing.uid,
@@ -1557,9 +1808,11 @@ impl<K: Kernel> DrawingSketchesOps<K> for Document<K> {
             "sketch": sketch.id,
             "name": sketch.name,
             "shown": !sketch.off,
-            // Sheet = place + scale * (turned(p, turn) - anchor), the view's
-            // breaks aside.
-            "map": {"scale": map.scale, "anchor": map.anchor, "place": map.place, "turn": sketch.turn},
+            // On a view of the 2D drafting (mitcad#6831): Project takes
+            // drafted lines there, not edges.
+            "model_space": drawing.shows_drafting(si, q.view),
+            // With the view's breaks (mitcad#6318).
+            "map": breaks::map_json(&map, sketch.turn),
             "curves": curves,
             "points": points,
             "constraints": sketch.constraints,
@@ -1587,7 +1840,9 @@ impl DrawnSketches {
 
     /// The sketches' curves that bound hatches, in view coordinates: every
     /// curve but construction and projected ones (whose edges the view
-    /// draws), hidden ones too.
+    /// draws), hidden ones too. One projected from a block reference's
+    /// contents bounds them itself (mitcad#6831): the view's own curves
+    /// leave block references out.
     pub(super) fn bounds(&self) -> Vec<SketchItem> {
         let mut out = Vec::new();
         for (sketch, solved, _) in &self.sketches {
@@ -1595,7 +1850,11 @@ impl DrawnSketches {
                 continue;
             };
             for e in sketch.entities.iter().filter(|e| !e.is_point()) {
-                if e.construction || e.reference {
+                let in_block = sketch
+                    .link(e.id)
+                    .and_then(SketchLink::drafted)
+                    .is_some_and(|item| !item.references.is_empty());
+                if e.construction || (e.reference && !in_block) {
                     continue;
                 }
                 if let Some(item) = solved
@@ -1613,7 +1872,7 @@ impl DrawnSketches {
 
 /// A sketch's solved curve as a line or an arc drawn in its view (view
 /// coordinates); None for a curve of another kind.
-fn item_of(sketch: &ViewSketch, curve: &Curve2, pen: SketchPen) -> Option<SketchItem> {
+pub(super) fn item_of(sketch: &ViewSketch, curve: &Curve2, pen: SketchPen) -> Option<SketchItem> {
     match curve {
         Curve2::Line { a, b } => Some(SketchItem::Line {
             id: 0,
@@ -1661,6 +1920,7 @@ fn item_of(sketch: &ViewSketch, curve: &Curve2, pen: SketchPen) -> Option<Sketch
 /// sketches.
 pub(super) fn drawn_sketches<K: Kernel>(
     doc: &Document<K>,
+    on: SketchOn<'_>,
     view: &DrawingView,
     at: Option<&ViewAt<'_>>,
 ) -> DrawnSketches {
@@ -1672,7 +1932,7 @@ pub(super) fn drawn_sketches<K: Kernel>(
             .filter(|s| !s.off)
             .map(|s| {
                 let mut sketch = s.clone();
-                let mut warnings = refresh_links(doc, at, &mut sketch);
+                let mut warnings = refresh_links(doc, on, at, &mut sketch);
                 let solved = match solve(doc, &mut sketch) {
                     Ok(solved) => Some(solved),
                     Err(e) => {
@@ -1720,8 +1980,13 @@ pub(super) fn lay_out_sketches(
                 else {
                     continue;
                 };
-                let laid = annotate::lay_out_sketch(&item, map, 0.0);
-                group.items.extend(laid.group.items);
+                // Cut at the view's breaks as its own lines are
+                // (mitcad#6318).
+                group.items.extend(breaks::lay_out_curve(
+                    &item,
+                    map,
+                    SketchPen::new(width, pattern),
+                ));
             }
         }
         for h in &sketch.hatches {
@@ -1734,6 +1999,7 @@ pub(super) fn lay_out_sketches(
             let found = curves.get_or_insert_with(|| view_sketch::bounding_curves(edges, bounds));
             match view_sketch::hatch_area(found, &mut areas, sketch.to_view(h.at)) {
                 Some(loops) => {
+                    let loops = breaks::loops_beside(loops, map);
                     let laid = annotate::lay_out_hatch(h.id, &loops, map, h.angle, h.spacing);
                     group.items.extend(laid.group.items);
                 }

@@ -187,6 +187,18 @@ void test_degenerated_edge_before_the_edge_past_it() {
   check_outline("wider at the point", 0.3, 0.1, 0.9, 0.7);
 }
 
+// The patch tells the edge that starts where the wire is from the one past
+// the degenerated edge by half that edge's length in 2D. One no longer than
+// two parametric confusions goes first (mitcad#6598).
+void test_degenerated_edge_at_the_patch_s_limit() {
+  const double limit = 2.0 * Precision::PConfusion();
+  check_outline("just longer than the limit", 0.0, 0.5, 0.5 + 1.05 * limit, 1.0);
+  check_outline("just shorter than the limit", 0.0, 0.5, 0.5 + 0.95 * limit, 1.0);
+  check_outline("just longer than the limit, nearly there and back", 0.4, 0.5, 0.5 + 1.05 * limit, 0.6);
+  check_outline("just shorter than the limit, nearly there and back", 0.4, 0.5, 0.5 + 0.95 * limit, 0.6);
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("6493", test_degenerated_edge_before_the_edge_past_it);
+MITCAD_PORT_TEST("6493", test_degenerated_edge_at_the_patch_s_limit);

@@ -10,11 +10,11 @@ use mitcad_model_api::DocumentApi;
 /// box's top going down up to `to_entity`; the hole's definition and the
 /// report.
 fn hole_up_to(to_entity: Value) -> (Value, DesignReport) {
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
-    kernel.mock.measures_selections.set(true);
+    kernel.measures_selections.set(true);
     let xy = json!({"kind": "construction_plane", "origin": "XY", "timeline_index": null});
     let items = vec![
         rectangle_sketch(0),

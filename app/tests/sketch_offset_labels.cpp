@@ -83,7 +83,6 @@ int sketchOffsetLabelsTests() {
   // label per side of the Two Sides offset.
   {
     const std::vector<QString> ids = drawnIds(model, std::vector<bool>(n, true));
-    CHECK(ids.size() == 4);
     CHECK(ids == (std::vector<QString>{QStringLiteral("k22"), QStringLiteral("k40"), QStringLiteral("k52"),
                                        QStringLiteral("k62")}));
   }

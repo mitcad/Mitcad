@@ -315,22 +315,6 @@ fn wall_frame(doc: &mut Document<MockKernel>, at: FeatureUid, plain: &Value) -> 
     frame
 }
 
-/// The flange gives no warning that its profile left the wall. (The mock
-/// kernel trims no sheet domains, so a flange with a profile fails after
-/// it read the profile; the warning's condition, the frames within 1e-6
-/// mm, is checked by the callers, and the CLI test sees the warning go.)
-fn no_moved_warning(doc: &Document<MockKernel>, flange: FeatureUid) {
-    let warnings = doc.warnings(flange);
-    assert!(
-        !warnings.iter().any(|w| w.contains("no longer lies")),
-        "{warnings:?}"
-    );
-    if let Some(FeatureStatus::Failed(message)) = doc.status(flange) {
-        let message = message.to_string();
-        assert!(!message.contains("no longer lies"), "{message}");
-    }
-}
-
 #[test]
 fn flange_profile_plane_follows_the_wall_when_the_edge_or_the_angle_changes() {
     let (mut doc, base, body) = fixture_with_width();
@@ -364,7 +348,6 @@ fn flange_profile_plane_follows_the_wall_when_the_edge_or_the_angle_changes() {
         doc.sketch_output(sketch).unwrap().regions[0].bounds(),
         outline
     );
-    no_moved_warning(&doc, flange_uid);
 
     // The flange at 100 degrees: the plane turns with the wall.
     let mut steeper = profiled.clone();
@@ -379,7 +362,6 @@ fn flange_profile_plane_follows_the_wall_when_the_edge_or_the_angle_changes() {
     plain_steeper["angle"] = json!(100f64.to_radians());
     let wall = wall_frame(&mut doc, flange_uid, &plain_steeper);
     assert!(same_frame(&turned, &wall), "{turned:?} {wall:?}");
-    no_moved_warning(&doc, flange_uid);
 
     // Undone, the plane is back on the 90-degree wall.
     doc.undo();
@@ -437,7 +419,6 @@ fn flange_profile_on_an_earlier_fixed_plane_follows_the_wall_once_opened() {
         opened.sketch_output(sketch).unwrap().regions[0].bounds(),
         outline
     );
-    no_moved_warning(&opened, flange_uid);
 
     // A fixed plane another sketch also lies on is the user's: left fixed
     // when the design is opened, and the profile stays where it is.

@@ -19,7 +19,8 @@ python3 -I tools/reference-move/move.py                   # the move
 | File | What it is |
 |---|---|
 | `topics.tsv` | The topics in order: each one's file name, title and what it holds. `core/mcp/src/lib.rs` embeds the topic files in this order (`REFERENCE_FILES`); a test checks that they agree. |
-| `manifest.tsv` | Every heading: its old file (`-` for one written in a topic file), its occurrence among the headings of its title there, its level, its topic, who chose the topic (`script`, `sonnet`, `hand`) and the heading. A test checks that every heading of the topic files has a row. |
+| `manifest.tsv` | Every heading of the old files: its old file, its occurrence among the headings of its title there, its level, its topic, who chose the topic (`script`, `sonnet`, `hand`) and the heading. A test checks that a heading of the topic files that has a row (its title and level) is in the row's topic. A heading written in a topic file gets no row (mitcad#6632). |
+| `drop-topic-rows.py` | Drops the rows with the source `-`, the copies of headings written in topic files that the manifest held before mitcad#6632. Run it again when a merge of an older branch brought some back. |
 | `owners.tsv` | For each name an external client may use (command, query, feature type): the topic that owns it and every section, in any topic, that names it (`how`: table `row`, a `heading` that lists it, an `example`, or `prose`). The topics' rewrites read their names' fragments from it. |
 | `anchors.tsv` | Each old heading's anchor and its topic file's anchor, for rewriting links to the old files. |
 | `citations.tsv` | Mentions of the old files whose topic was chosen by hand: a file, a text of the mention's line, the topic. |

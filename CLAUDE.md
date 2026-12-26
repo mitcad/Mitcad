@@ -93,18 +93,21 @@ contiguous block, appended at the end:
   `feature_types!`.
 - `core/model-base/src/kernel.rs`: new `Kernel` methods with a default
   `Err(Unsupported)`, grouped under a comment naming the family.
-- `core/ffi/src/kernel/mod.rs`, `core/CMakeLists.txt` (`FILES` and
+- `core/ffi-kernel/src/kernel/mod.rs`, `core/CMakeLists.txt` (the kernel's `FILES` and
   `target_sources` of `mitcad_bridge`), `geometry/CMakeLists.txt`: one
   block per family; new families in new files.
 - `core/model-api/src/reference/<topic>.md`: a new command, query or
   feature type, or a section about one, goes at the end of its topic's
-  file, with a row for its heading in `tools/reference-move/manifest.tsv`;
+  file, and nowhere else (no row in `tools/reference-move/manifest.tsv`);
   a new topic is a new file with a row in `topics.tsv` and a line in
   `REFERENCE_FILES` (`core/mcp/src/lib.rs`)
   ([the API reference's topic files](docs/development.md#the-api-references-topic-files)).
-  README sections: a section of your own, at the end. The same for
-  `app/COMMANDS.md`: a new section at its end, older ones continue in
-  `app/COMMANDS-2.md` and `app/COMMANDS-3.md`.
+  README sections: a section of your own, at the end.
+- Developer notes on UI commands: a new section is a file of its own,
+  `app/command-notes/<name>.md`, listed nowhere
+  ([its README](app/command-notes/README.md)). `app/COMMANDS.md`,
+  `app/COMMANDS-2.md` and `app/COMMANDS-3.md` get no new sections; edit
+  their old ones where they stand.
 - `tools/dev-env/versions.sh`: tool pins shared by `setup-user.sh` and
   `setup-macos.sh` (`setup-windows.ps1` mirrors them by hand).
 

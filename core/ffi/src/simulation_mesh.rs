@@ -21,7 +21,7 @@ impl Document {
         request: &str,
     ) -> Result<Box<SimulationMeshing>, ApiError> {
         Ok(Box::new(SimulationMeshing(
-            mitcad_model_api::prepare_simulation_mesh(&self.0, request)?,
+            mitcad_ffi_queries::prepare_simulation_mesh(&self.0, request)?,
         )))
     }
 
@@ -30,7 +30,7 @@ impl Document {
         request: &str,
     ) -> Result<Box<SimulationMeshEstimate>, ApiError> {
         Ok(Box::new(SimulationMeshEstimate(
-            mitcad_model_api::prepare_simulation_mesh_estimate(&self.0, request)?,
+            mitcad_ffi_queries::prepare_simulation_mesh_estimate(&self.0, request)?,
         )))
     }
 }
@@ -44,13 +44,13 @@ impl SimulationMeshing {
         self.0.cancel();
     }
 
-    pub(crate) fn progress(&self) -> f64 {
-        self.0.progress()
+    pub(crate) fn progress(&self) -> String {
+        self.0.progress().to_string()
     }
 }
 
 impl SimulationMeshEstimate {
     pub(crate) fn run(&self) -> String {
-        self.0.run(&OcctKernel).to_string()
+        mitcad_ffi_queries::run_mesh_estimate(&self.0).to_string()
     }
 }

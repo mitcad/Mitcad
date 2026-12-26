@@ -258,7 +258,7 @@ fn a_608_dumbbell_bearing_its_section_and_its_count() {
         .last_result()
         .result(uid)
         .and_then(|r| r.output.as_ref())
-        .and_then(|o| o.mounts.clone())
+        .and_then(|o| o.extras.mounts.clone())
         .expect("the frames");
     let bore = mounts["bore"];
     assert_eq!(bore.translation, [0.0, 0.0, 0.0]);
@@ -705,7 +705,7 @@ fn mount(doc: &Document<MockKernel>, uid: FeatureUid, name: &str) -> ([f64; 3], 
         .last_result()
         .result(uid)
         .and_then(|r| r.output.as_ref())
-        .and_then(|o| o.mounts.as_ref())
+        .and_then(|o| o.extras.mounts.as_ref())
         .and_then(|m| m.get(name).copied())
         .unwrap_or_else(|| panic!("{uid} has no frame {name}"));
     (

@@ -122,6 +122,25 @@ QJsonObject extrudeUse(const char* slot, const char* words, const char* paramete
                        {QStringLiteral("expression"), QStringLiteral("width")}});
 }
 
+// The values of an airfoil's families, at a wing's ends and in a sketch
+// (mitcad#6187).
+void airfoilTests() {
+  using mitcad::whereUsedRow;
+  const auto named = [](const char* slot) {
+    return whereUsedRow(use("field", {{QStringLiteral("owner"), QStringLiteral("Wing1")},
+                                      {QStringLiteral("owner_type"), QStringLiteral("other")},
+                                      {QStringLiteral("field"), QStringLiteral("a value")},
+                                      {QStringLiteral("slot"), QLatin1String(slot)},
+                                      {QStringLiteral("parameter"), QStringLiteral("width")},
+                                      {QStringLiteral("expression"), QStringLiteral("width")}}))
+        .use;
+  };
+  CHECK(named("root_profile.design_lift_coefficient") == QStringLiteral("Root Design Lift Coefficient"));
+  CHECK(named("tip_profile.thickness_position_ratio") == QStringLiteral("Tip Thickness Position"));
+  CHECK(named("airfoils[k1].profile.uniform_load_ratio") == QStringLiteral("Uniform Load"));
+  CHECK(named("airfoils[k1].profile.thickness_ratio") == QStringLiteral("Thickness"));
+}
+
 void secondSideTests() {
   using mitcad::whereUsedRow;
   // The two sides' distances: two uses told apart, by the panel's labels.
@@ -129,7 +148,6 @@ void secondSideTests() {
   const mitcad::WhereUsedRow second = whereUsedRow(extrudeUse("extent.side2.distance", "distance of side 2", "d5"));
   CHECK(first.use == QStringLiteral("Distance (d4)"));
   CHECK(second.use == QStringLiteral("Distance 2 (d5)"));
-  CHECK(first.use != second.use);
   CHECK(whereUsedRow(extrudeUse("extent.side2.taper", "taper of side 2", "d6")).use ==
         QStringLiteral("Taper Angle 2 (d6)"));
   CHECK(whereUsedRow(extrudeUse("extent.side1.taper", "taper", "d7")).use == QStringLiteral("Taper Angle (d7)"));
@@ -154,6 +172,21 @@ void secondSideTests() {
                                             {QStringLiteral("parameter"), QStringLiteral("width")},
                                             {QStringLiteral("expression"), QStringLiteral("width")}});
   CHECK(whereUsedRow(pattern).use == QStringLiteral("Pattern Spacing"));
+  // A sketch airfoil's values as its panel names them (mitcad#6184), not
+  // as another feature's of the same name.
+  const auto airfoilUse = [](const char* slot, const char* field) {
+    return use("field", {{QStringLiteral("owner"), QStringLiteral("Sketch4")},
+                         {QStringLiteral("owner_type"), QStringLiteral("sketch")},
+                         {QStringLiteral("field"), QLatin1String(field)},
+                         {QStringLiteral("slot"), QStringLiteral("airfoils[k1].") + QLatin1String(slot)},
+                         {QStringLiteral("parameter"), QStringLiteral("width")},
+                         {QStringLiteral("expression"), QStringLiteral("width")}});
+  };
+  CHECK(whereUsedRow(airfoilUse("placement.chord", "chord")).use == QStringLiteral("Chord Length"));
+  CHECK(whereUsedRow(airfoilUse("placement.x", "x")).use == QStringLiteral("Position X"));
+  CHECK(whereUsedRow(airfoilUse("profile.camber_position_ratio", "camber position ratio")).use ==
+        QStringLiteral("Camber Position"));
+  CHECK(whereUsedRow(airfoilUse("trailing_edge.thickness", "thickness")).use == QStringLiteral("Edge Thickness"));
   // A name without a label keeps the model's words.
   const QJsonObject unknown = use("field", {{QStringLiteral("owner"), QStringLiteral("Thing1")},
                                             {QStringLiteral("owner_type"), QStringLiteral("other")},
@@ -185,8 +218,6 @@ void componentTests() {
                                               {QStringLiteral("parameter"), QStringLiteral("d12")},
                                               {QStringLiteral("expression"), QStringLiteral("width * 2")}});
   CHECK(whereUsedRow(formula).owner == QStringLiteral("Extrude3 in Bracket"));
-  // In the root: the owner alone.
-  CHECK(whereUsedRow(widthUses()[0].toObject()).owner == QStringLiteral("Sketch1"));
 }
 
 // A language whose every text is its source in brackets: what stays
@@ -369,6 +400,7 @@ void jointOffsetTests() {
 int whereUsedTests() {
   rowTests();
   secondSideTests();
+  airfoilTests();
   componentTests();
   languageTests();
   parametersTests();

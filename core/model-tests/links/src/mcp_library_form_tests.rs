@@ -147,6 +147,7 @@ impl LinkResolver for Installed {
                 rows: vec!["Standard".to_owned()],
                 default_row: Some("Standard".to_owned()),
                 published: Vec::new(),
+                threads: None,
             }],
         }])
     }

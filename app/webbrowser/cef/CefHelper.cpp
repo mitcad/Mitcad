@@ -14,6 +14,7 @@
 #include <string>
 
 #include "CefBridgeConfig.hpp"
+#include "include/base/cef_compiler_specific.h"
 #include "include/cef_app.h"
 #include "include/cef_render_process_handler.h"
 #include "include/cef_v8.h"
@@ -95,6 +96,15 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
   return CefExecuteProcess(arguments, app, nullptr);
 }
 #else
+// Without the stack guard (mitcad#6810), as CEF's own programs have their
+// main: on Linux most helpers are forks of one waiting inside
+// CefExecuteProcess, and Chromium gives each fork a new guard value
+// (base::ResetStackCanaryIfPossible). A function that was already running
+// then finds its saved value changed as it returns, and the helper ended on
+// SIGABRT, "stack smashing detected". CEF declares CefExecuteProcess
+// no_stack_protector for the same reason (cef_app.h). Everything called
+// from here keeps its guard.
+NO_STACK_PROTECTOR
 int main(int argc, char* argv[]) {
 #if defined(__APPLE__)
 #if defined(MITCAD_BROWSER_SANDBOXED_HELPERS)

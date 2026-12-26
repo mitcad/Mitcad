@@ -414,7 +414,7 @@ fn drawn_of<K: Kernel>(ctx: &mut EvalContext<'_, K>, uid: FeatureUid) -> Option<
     if result.is_some_and(|r| !r.status.is_ok()) {
         return None;
     }
-    output.and_then(|o| o.drawn)
+    output.and_then(|o| o.extras.drawn)
 }
 
 /// The bodies that references are on, each once.

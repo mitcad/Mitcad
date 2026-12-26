@@ -5,7 +5,7 @@
 # check-all sources: app/sketch/Sketch3dController.cpp app/sketch/Sketch3dController.hpp app/sketch/Sketch3dEditing.cpp
 # check-all sources: app/MainWindowSketch3d.cpp app/MainWindow.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/sketch3d-relations.mitcad-ui tools/ui-scripts/sketch3d-relations.json
-# check-all sources: tools/cli core/sketch core/solver core/model core/model-api
+# check-all sources: tools/cli core/sketch core/solver core/model core/model-commands core/model-leaves core/model-cam core/model-api
 # 3D relations applied from the 3D Sketch Palette (mitcad#1661) through the
 # real UI, the shared input script tools/ui-scripts/sketch3d-relations.mitcad-ui
 # (also run by tools/ui-windows-sketch3d-relations-test.ps1) on a design

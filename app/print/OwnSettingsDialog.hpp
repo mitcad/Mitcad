@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 
@@ -13,6 +14,7 @@ class QPushButton;
 namespace mitcad {
 
 class DocumentHost;
+class NozzleAssignments;
 class SettingsForm;
 
 // A body's, an occurrence's or a component's own process settings
@@ -45,7 +47,12 @@ public:
   // values show set, what the design prints with otherwise as the
   // placeholders; a change is `edit_print_plate` with the value (null:
   // cleared), one undo step each. Logs `Plate setting <plate> <key> =
-  // <text>` (`cleared`); the places as for an owner.
+  // <text>` (`cleared`); the places as for an owner. Over them the nozzles
+  // of the plate's filaments (mitcad#6676, NozzleAssignments), on a printer
+  // of several nozzles or when some are assigned: `edit_print_plate` with
+  // `nozzles`, one undo step each, logged `Plate nozzles <plate> = <text>`
+  // (`cleared`). No plate (an empty id): the one print of a design without
+  // plates, which has the nozzles alone.
   void setPlate(const QString& plate, const QString& name);
   QString plate() const { return m_plate; }
   // Shows the owner's values as the model has them now.
@@ -58,6 +65,8 @@ private:
   // The `print_settings` query of the owner.
   QJsonObject query() const;
   void edit(const QString& key, const QJsonValue& value);
+  void refreshNozzles();
+  void assignNozzles(const QJsonArray& nozzles);
   void scheduleLogPlaces();
   void logPlaces();
 
@@ -65,7 +74,9 @@ private:
   PrintKeyTable m_keys;
   QString m_owner;
   QString m_plate; // a print plate's id (setPlate); empty for an owner
+  bool m_build = false; // the one print of a design without plates (setPlate)
   QString m_name;
+  NozzleAssignments* m_nozzles = nullptr;
   SettingsForm* m_form = nullptr;
   QLabel* m_message = nullptr;
   QPushButton* m_close = nullptr;

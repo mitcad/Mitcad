@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # 5ef2dbd5's roundings at the tab's ends (mitcad#5870), run again on the bodies the
-# designs test writes with its row's probe (MITCAD_IMPORT_DUMP=5ef2dbd5.items,
+# designs test writes while its row has the probe (MITCAD_IMPORT_DUMP=5ef2dbd5.items,
 # MITCAD_IMPORT_DUMP_ITEMS=Fillet12,Fillet13; the folder is the build's
 # tools/cli/5ef2dbd5.items/). The row's #38 is the trace's item 39 (Fillet12, radius 2
 # along the tab's start face's bottom edge, x = -6.5 to 6.5), #39 the trace's item 40

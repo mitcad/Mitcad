@@ -141,10 +141,25 @@ fn two_forms_saved_switched_between_and_kept_by_the_file() {
     assert_eq!(second["fields"][2]["editor"], "number");
 
     // Saving the same form again changes nothing; a changed one replaces
-    // it in its place.
+    // it in its place, as one undo step.
     let depth = doc.undo_depth();
     command(&mut doc, purchasing());
     assert_eq!(doc.undo_depth(), depth);
+    command(
+        &mut doc,
+        json!({"cmd": "save_property_form", "name": "Purchasing", "fields": [
+            {"set": "Purchasing", "key": "Material number", "editor": "text"}
+        ]}),
+    );
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let kept: Vec<(&str, usize)> = doc
+        .property_forms()
+        .iter()
+        .map(|f| (f.name.as_str(), f.fields.len()))
+        .collect();
+    assert_eq!(kept, [("Purchasing", 1), ("Manufacturing", 3)]);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(doc.property_forms()[0].fields.len(), 4);
 
     // The file keeps order, editors, choices, defaults and required flags.
     let json = doc.to_json();
@@ -423,7 +438,7 @@ fn saving_applies_all_values_together_and_one_undo_restores_them() {
 
 #[test]
 fn a_populated_form_reopens_with_the_stored_values() {
-    let (mut doc, bracket, plate) = assembly();
+    let (mut doc, bracket, _) = assembly();
     command(&mut doc, purchasing());
     let c = bracket.to_string();
     command(
@@ -501,7 +516,6 @@ fn a_populated_form_reopens_with_the_stored_values() {
         other["properties"]["Purchasing/Material number"],
         Value::Null
     );
-    let _ = plate;
 }
 
 #[test]

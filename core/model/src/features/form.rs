@@ -26,8 +26,8 @@ use serde::{Deserialize, Serialize};
 use super::bodies::{BodySet, apply_tool, boolean_op, verb};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Operation,
-    References, ToolUse,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    Operation, References, ToolUse,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Kernel, PatchBodySpec, SurfacePatch};
@@ -155,6 +155,14 @@ impl FeatureInfo for FormDef {
             operation: self.operation,
             participants: self.participants.clone(),
         })
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

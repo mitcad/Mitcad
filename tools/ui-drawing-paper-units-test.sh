@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/LengthUnits.cpp tools/cli
-# check-all sources: core/model-api/src/drawings.rs core/model/src/drawing
+# check-all sources: core/model-api/src/drawings.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-paper-units.mitcad-ui tools/ui-scripts/drawing-paper-units.json
 # A drawing's Paper Units (mitcad#4580, GitHub #1598) through the real UI,
 # the input script tools/ui-scripts/drawing-paper-units.mitcad-ui on a

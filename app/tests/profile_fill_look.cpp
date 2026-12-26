@@ -49,7 +49,6 @@ int profileFillLookTests() {
   CHECK(!defaults.color.has_value());
   CHECK(defaults.opacity == 40);
   CHECK(defaults.fill() == mitcad::viewColor(mitcad::ColorRole::ProfileFill, false));
-  CHECK(defaults.fill() == mitcad::defaultProfileFillColor());
   CHECK(near(defaults.transparency(), 0.6));
   CHECK(near(defaults.paleTransparency(0.85), 0.85));
   CHECK(near(defaults.hoverTransparency(0.5f), 0.6));

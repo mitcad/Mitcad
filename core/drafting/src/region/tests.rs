@@ -786,12 +786,14 @@ fn the_written_body_has_ellipses_and_long_splines_with_no_line_cut() {
         }],
     };
     let loops = vec![ellipse, spline];
-    // The exact spline's data ends as a version-400 intcurve's: the safe
+    // The exact spline's data ends as a version-400 exact curve's: the safe
     // interval and the three discontinuity counts after the parameter
-    // curves (mitcad#5369).
+    // curves (mitcad#5369), then an empty interval (mitcad#6446).
     let text = sat_text(&loops).unwrap();
     assert!(
-        text.contains("\n0\nnull_surface\nnull_surface\nnullbs\nnullbs\nI I\n0\n0\n0\n} I I #\n"),
+        text.contains(
+            "\n0\nnull_surface\nnull_surface\nnullbs\nnullbs\nI I\n0\n0\n0\nF 1 F 0 } I I #\n"
+        ),
         "{text}"
     );
     // The long record goes over many lines, none cut into groups 3

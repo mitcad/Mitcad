@@ -109,6 +109,7 @@
 #include "Ribbon.hpp"
 #include "TestSync.hpp"
 #include "HangWatchdog.hpp"
+#include "TestLoaderLock.hpp"
 #include "SessionLog.hpp"
 #include "Dialogs.hpp"
 #include "DisplayMeshes.hpp"
@@ -139,7 +140,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The update tests' fake offer (mitcad#1890).
     {"update-fake-offer", 1, 1, TestDriver::kIdle},
     // The hang marker and the session log (mitcad#1896).
-    {"freeze-ui", 1, 1, TestDriver::kIdle},
+    {"freeze-ui", 1, 2, TestDriver::kIdle},
     // The colour scheme switched at a step (mitcad#1104).
     {"color-scheme", 1, 1, TestDriver::kPlain},
     // A test switch (MITCAD_TEST_*) set or cleared while the app runs:
@@ -347,16 +348,29 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
     UpdateController::application().useTestFakeOffer(static_cast<int>(offerSeconds));
   } else if (name == QLatin1String("freeze-ui")) {
     // A hang of the UI thread for the hang marker (mitcad#1896): the event
-    // loop does not run for the time.
+    // loop does not run for the time; with loader-lock under Windows'
+    // loader lock (mitcad#6553).
     double milliseconds = 0;
     if (!toNumber(a.at(0), milliseconds) || milliseconds < 0 || milliseconds > 60000) {
       fail(line, QStringLiteral("freeze-ui <0..60000 ms>, not '%1'").arg(a.at(0)));
       return;
     }
+    const bool locked = a.size() > 1;
+    if (locked && a.at(1) != QLatin1String("loader-lock")) {
+      fail(line, QStringLiteral("freeze-ui <ms> [loader-lock], not '%1'").arg(a.at(1)));
+      return;
+    }
     const int ms = static_cast<int>(milliseconds);
     HangWatchdog::noteActivity(QStringLiteral("test step freeze-ui %1 ms").arg(ms));
-    qDebug().noquote() << QStringLiteral("TestDriver: freezing the UI thread for %1 ms").arg(ms);
-    QThread::msleep(static_cast<unsigned long>(ms));
+    qDebug().noquote() << QStringLiteral("TestDriver: freezing the UI thread for %1 ms%2")
+                              .arg(ms)
+                              .arg(locked ? QStringLiteral(" with the loader lock") : QString());
+    if (!locked) {
+      QThread::msleep(static_cast<unsigned long>(ms));
+    } else if (!sleepHoldingLoaderLock(ms)) {
+      fail(line, QStringLiteral("freeze-ui: the loader lock could not be taken (it is Windows' own)"));
+      return;
+    }
   } else if (name == QLatin1String("color-scheme")) {
     // As MITCAD_TEST_COLOR_SCHEME at start (main.cpp), at this step
     // (mitcad#1104): after rows were styled, say.

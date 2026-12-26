@@ -58,7 +58,13 @@ if(ADD_LANGUAGE)
   endif()
 endif()
 
+# lupdate reads the sources once for all the catalogues it is given, which
+# takes the time of one language, not of thirty; each file has its language in
+# its first element. One that is not there yet (ADD_LANGUAGE) has none, and
+# is made in a run of its own.
 file(STRINGS "${list}" lines)
+set(app_files)
+set(model_files)
 foreach(line IN LISTS lines)
   string(REGEX REPLACE "#.*" "" line "${line}")
   string(STRIP "${line}" line)
@@ -66,32 +72,63 @@ foreach(line IN LISTS lines)
     continue()
   endif()
   string(REGEX MATCH "^[^ \t]+" code "${line}")
-  message(STATUS "lupdate: mitcad_${code}.ts")
   # English (mitcad#1756): its plural forms only; the model's messages
   # are English already.
-  set(plural_only "")
   if(code STREQUAL "en")
-    set(plural_only -pluralonly)
-  endif()
-  execute_process(
-    COMMAND "${LUPDATE}" "@${WORK}/lupdate-sources.lst" -I "${root}/app" -no-obsolete -locations none
-            ${plural_only} -source-language en -target-language ${code} -silent -ts "${folder}/mitcad_${code}.ts"
-    RESULT_VARIABLE status)
-  if(NOT status EQUAL 0)
-    message(FATAL_ERROR "lupdate failed for ${code} (${status})")
-  endif()
-  if(code STREQUAL "en")
+    message(STATUS "lupdate: mitcad_en.ts")
+    execute_process(
+      COMMAND "${LUPDATE}" "@${WORK}/lupdate-sources.lst" -I "${root}/app" -no-obsolete -locations none
+              -pluralonly -source-language en -target-language en -silent -ts "${folder}/mitcad_en.ts"
+      RESULT_VARIABLE status)
+    if(NOT status EQUAL 0)
+      message(FATAL_ERROR "lupdate failed for en (${status})")
+    endif()
     continue()
   endif()
-  message(STATUS "lupdate: model_${code}.ts")
-  execute_process(
-    COMMAND "${LUPDATE}" ${templates} -no-obsolete -locations none -source-language en -target-language ${code}
-            -silent -ts "${folder}/model_${code}.ts"
-    RESULT_VARIABLE status)
-  if(NOT status EQUAL 0)
-    message(FATAL_ERROR "lupdate failed for model_${code} (${status})")
+  if(EXISTS "${folder}/mitcad_${code}.ts")
+    list(APPEND app_files "${folder}/mitcad_${code}.ts")
+  else()
+    message(STATUS "lupdate: mitcad_${code}.ts")
+    execute_process(
+      COMMAND "${LUPDATE}" "@${WORK}/lupdate-sources.lst" -I "${root}/app" -no-obsolete -locations none
+              -source-language en -target-language ${code} -silent -ts "${folder}/mitcad_${code}.ts"
+      RESULT_VARIABLE status)
+    if(NOT status EQUAL 0)
+      message(FATAL_ERROR "lupdate failed for ${code} (${status})")
+    endif()
+  endif()
+  if(EXISTS "${folder}/model_${code}.ts")
+    list(APPEND model_files "${folder}/model_${code}.ts")
+  else()
+    message(STATUS "lupdate: model_${code}.ts")
+    execute_process(
+      COMMAND "${LUPDATE}" ${templates} -no-obsolete -locations none -source-language en -target-language ${code}
+              -silent -ts "${folder}/model_${code}.ts"
+      RESULT_VARIABLE status)
+    if(NOT status EQUAL 0)
+      message(FATAL_ERROR "lupdate failed for model_${code} (${status})")
+    endif()
   endif()
 endforeach()
+if(app_files)
+  message(STATUS "lupdate: mitcad_*.ts")
+  execute_process(
+    COMMAND "${LUPDATE}" "@${WORK}/lupdate-sources.lst" -I "${root}/app" -no-obsolete -locations none
+            -source-language en -silent -ts ${app_files}
+    RESULT_VARIABLE status)
+  if(NOT status EQUAL 0)
+    message(FATAL_ERROR "lupdate failed for mitcad_*.ts (${status})")
+  endif()
+endif()
+if(model_files)
+  message(STATUS "lupdate: model_*.ts")
+  execute_process(
+    COMMAND "${LUPDATE}" ${templates} -no-obsolete -locations none -source-language en -silent -ts ${model_files}
+    RESULT_VARIABLE status)
+  if(NOT status EQUAL 0)
+    message(FATAL_ERROR "lupdate failed for model_*.ts (${status})")
+  endif()
+endif()
 
 execute_process(COMMAND "${TOOL}" baseline "${list}" RESULT_VARIABLE status)
 if(NOT status EQUAL 0)

@@ -10,6 +10,8 @@ add_library(mitcad_geometry_analysis STATIC
   src/failed_pairs.cpp
   src/failed_pairs.hpp
   src/interference.cpp
+  src/left_beyond.cpp
+  src/left_beyond.hpp
   src/measure.cpp
   src/mesh_section.cpp
   src/mesh_section.hpp

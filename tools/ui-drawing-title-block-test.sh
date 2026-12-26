@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/framework/Dialogs.cpp app/framework/DialogFolders.cpp core/model/src/drawing
+# check-all sources: app/drawings app/framework/Dialogs.cpp app/framework/DialogFolders.cpp core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: core/model-drawing/src core/model-api/src/drawings.rs core/model-api/src/drawing_templates.rs tools/cli
 # The title block editor (mitcad#1625) through the real UI, in the Docked
 # layout, on a 40 x 30 x 20 block that mitcad-cli makes; the user's library

@@ -1039,6 +1039,8 @@ fn new_annotation(
         .clone()
         .unwrap_or_else(|| default_format(kind, &[]));
     annotation.tolerance = c.tolerance.clone();
+    // Its color, or the drawing's New Dimension Color (mitcad#6704).
+    annotation.color = c.color_of(kind, &drawing.defaults);
     if (c.reverse_a.is_some() || c.reverse_b.is_some()) && kind != AnnotationType::Angle {
         return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
     }

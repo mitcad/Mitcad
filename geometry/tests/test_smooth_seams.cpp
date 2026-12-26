@@ -103,6 +103,7 @@
 #include <gp_Pln.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/path_sweep.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
 #include "bundled_test.hpp"
 

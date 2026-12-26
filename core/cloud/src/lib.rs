@@ -84,6 +84,10 @@ pub mod session;
 pub mod spaces;
 pub mod types;
 pub mod workcopy;
+// The stored files a design names, B-rep and 2D drafting (mitcad#6461).
+mod stores;
+// Which files go as files of a project (mitcad#6480).
+mod project_files;
 // Tutorial courses of MitCad Cloud (mitcad#2401).
 pub mod tutorial;
 // The Community library: its tree, catalogue, review states and versions
@@ -98,6 +102,10 @@ pub mod settings;
 pub mod library_votes;
 // A trial version's channel (mitcad#5973).
 pub mod trials;
+// The saved versions an interrupted move still has to upload (mitcad#6491).
+pub mod history;
+// Work that keeps something here, one at a time by its name (mitcad#6498).
+mod turns;
 
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;

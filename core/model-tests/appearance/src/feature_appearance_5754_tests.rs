@@ -416,7 +416,7 @@ fn a_feature_that_changes_two_bodies_paints_both_in_one_step() {
 }
 
 #[test]
-fn a_suppressed_rolled_back_or_failed_feature_paints_nothing_until_restored() {
+fn a_suppressed_or_rolled_back_feature_paints_nothing_until_restored() {
     let (mut b, boss, _, _, _) = boss_with_spare_profile();
     let body = b.body;
     link(&mut b.doc, &[boss], json!("paint_red"));

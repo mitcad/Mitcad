@@ -62,6 +62,8 @@ fn solved() -> StoredResults {
         structural: None,
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     }
 }
 

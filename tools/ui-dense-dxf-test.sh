@@ -4,6 +4,7 @@
 # check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs app/browser/FeaturePresentation.hpp
 # check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs
 # check-all sources: app/browser/FeaturePresentation.hpp core/model-api/src/sketch_plane_def.rs
+# check-all sources: app/MainWindowSketchEntry.cpp app/framework/DocumentSession.cpp
 # A dense DXF drawing in the window, each stage timed (mitcad#4966, a
 # follow-up of mitcad#4885): the generated drawing of
 # tools/cli/dense-dxf-timing-test.py (R12, closed POLYLINEs of lines and
@@ -33,6 +34,8 @@
 #     on the sketch's timeline row, the pointer resting on the row and its
 #     hover answered first, mitcad#5833), each pointer move over
 #     the drawing in sketch mode answered within LIMIT_SYNC_MS;
+#   - the entities and copies drawn alike sharing their styles (at most
+#     LIMIT_STYLES made, mitcad#6489);
 #   - every edge of the 203 regions' outlines (42771) left to the sketch
 #     curve on it ("View profile outlines:", mitcad#5779), found for all of
 #     them on all cores with the scene's sketch entities (mitcad#5495);
@@ -115,6 +118,10 @@ LIMIT_THROUGH_AGAIN=100
 # The batch objects that draw the 50192 entities and their 27621 copies
 # through the bodies (some 40: at most 2048 members each, per layer).
 LIMIT_BATCH_OBJECTS=64
+# The styles made for them (some 1600: one per look for each 128 entities or
+# copies, OcctViewer::setSketchEntities' kStyleBlock; 77813 before
+# mitcad#6489).
+LIMIT_STYLES=3000
 CURVES=22571
 # The 22571 shared vertices and the centers of the 5050 arcs.
 POINTS=27621
@@ -364,7 +371,7 @@ ENTER_START=$(sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" |
 ENTER_END=$(sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" |
   sed -n 's/^Sketch mode enter ended at \([0-9]*\) ms since the epoch$/\1/p' | tail -1)
 if [ -n "$ENTER_START" ] && [ -n "$ENTER_END" ]; then
-  echo "  sketch mode's wait: $((ENTER_START - EDIT_CLICKED)) ms before the entry (the clicks, the hover, the selection, the sketch read and loaded)," \
+  echo "goal: sketch mode, in parts: $((ENTER_START - EDIT_CLICKED)) ms before the entry (the clicks, the hover, the selection, the sketch read and loaded)," \
     "$((ENTER_END - ENTER_START)) ms the entry, $((ANSWERED - ENTER_END)) ms after it to the answer (frames, the view's turn)"
 else
   echo "  sketch mode's wait: the entry's start and end not logged (Sketch mode enter started/ended at ...)"
@@ -414,6 +421,14 @@ done
 # the style they had: none computed again (every one, 50192, before).
 KEPT_ALL=$(grep -E '^Timing display sketch entities: [0-9.]+ ms, [1-9][0-9]* entities, 0 new;' "$UI_LOG")
 [ -n "$KEPT_ALL" ] || FAILURES+=("no refresh that kept the sketch's entities")
+# Sketch mode's refresh finds the list as it is shown (mitcad#6489): no
+# entity taken out of its map and put into another.
+grep -q '; the list as shown' <<< "$KEPT_ALL" ||
+  FAILURES+=("no refresh found the sketch's entities as they are shown")
+# Whether sketch mode read the sketch again, or took what the last refresh
+# read (none after a background evaluation, which may change the model).
+PREPARED=$(sed -n "$((EDIT_FROM + 1)),${EDIT_TO}p" "$UI_LOG" | grep -m 1 '^Timing sketch mode prepare: ')
+echo "goal: sketch mode, the sketch: ${PREPARED#Timing sketch mode prepare: }"
 while read -r again; do
   [ -z "$again" ] && continue
   [ "$again" -le "$LIMIT_THROUGH_AGAIN" ] ||
@@ -426,6 +441,18 @@ if [ -z "$BATCHES" ]; then
   FAILURES+=("no line says which batch objects draw the sketch entities")
 elif [ "$BATCH_MEMBERS" -lt $((CURVES + POINTS)) ] || [ "$BATCH_OBJECTS" -gt "$LIMIT_BATCH_OBJECTS" ]; then
   FAILURES+=("$BATCH_OBJECTS batch objects drew $BATCH_MEMBERS entities and copies: expected all $((CURVES + POINTS)) entities in at most $LIMIT_BATCH_OBJECTS")
+fi
+# The build that made every entity: its entities and copies drawn alike
+# share their styles (mitcad#6489; one of its own for each of the 77813
+# before, some 12 objects a style).
+BUILT=$(grep -m 1 -E "^Timing display sketch entities: [0-9.]+ ms, $((CURVES + POINTS)) entities, $((CURVES + POINTS)) new;" "$UI_LOG")
+STYLES=$(sed -n 's/.*; \([0-9]*\) styles made.*/\1/p' <<< "$BUILT")
+if [ -z "$STYLES" ]; then
+  FAILURES+=("no build of the drawing's $((CURVES + POINTS)) entities says how many styles it made")
+elif [ "$STYLES" -gt "$LIMIT_STYLES" ]; then
+  FAILURES+=("$STYLES styles made for the drawing's entities and copies, more than $LIMIT_STYLES")
+else
+  echo "ok   $STYLES styles made for the drawing's entities and their copies"
 fi
 # The whole stages a person waits for (mitcad#5257): failed over their
 # limits (a step back); over their goals below only in a diagnosis run
@@ -464,8 +491,17 @@ for i in "${!SCENE_LIST[@]}"; do
   [ -n "${SCENE_LIST[$i]}" ] || continue
   goal "the scene's sketch entities" "${SCENE_LIST[$i]}" "${SCENE_WAITED[$i]:-0}" "$GOAL_SCENE_MS"
 done
+# Where the drawing's build went, beside the goals in the check's own log
+# (mitcad#6489), so that a miss names its largest part.
+if [ -n "$BUILT" ]; then
+  echo "goal: the scene's sketch entities, in parts: ${BUILT#Timing display sketch entities: }"
+fi
 if [ "${#FAILURES[@]}" -gt 0 ]; then
   printf 'over: %s\n' "${FAILURES[@]}"
-  ui_fail "${#FAILURES[@]} stages over their limits (Times above)"
+  # The one line of a failed run that the check's own log always has (its
+  # first 300 characters) names the stages with their times (mitcad#6489: a
+  # first run on a loaded machine left only their number).
+  OVER=$(printf '; %s' "${FAILURES[@]}")
+  ui_fail "${#FAILURES[@]} stages over their limits: ${OVER#; }"
 fi
 ui_finish "a dense drawing of $CURVES curves inserted and edited, every stage within its limit"

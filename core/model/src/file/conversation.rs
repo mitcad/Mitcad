@@ -73,18 +73,18 @@ pub fn check(snapshot: &Value) -> Result<(), String> {
 }
 
 /// The spans of a JSON object's top-level members in `text`.
-struct Member {
+pub(super) struct Member {
     /// Where its key starts.
-    start: usize,
+    pub(super) start: usize,
     /// Where its value starts and ends.
-    value_start: usize,
-    end: usize,
-    key: String,
+    pub(super) value_start: usize,
+    pub(super) end: usize,
+    pub(super) key: String,
 }
 
 /// The top-level members of the JSON object `text` (a byte order mark and
 /// white space around it allowed); None when `text` is no JSON object.
-fn members(text: &str) -> Option<Vec<Member>> {
+pub(super) fn members(text: &str) -> Option<Vec<Member>> {
     let bytes = text.as_bytes();
     let mut at = if text.starts_with('\u{feff}') { 3 } else { 0 };
     let skip_space = |at: &mut usize| {
@@ -138,7 +138,7 @@ fn members(text: &str) -> Option<Vec<Member>> {
 }
 
 /// The end (one past the closing quote) of the JSON string at `at`.
-fn string_end(bytes: &[u8], at: usize) -> Option<usize> {
+pub(super) fn string_end(bytes: &[u8], at: usize) -> Option<usize> {
     if bytes.get(at) != Some(&b'"') {
         return None;
     }

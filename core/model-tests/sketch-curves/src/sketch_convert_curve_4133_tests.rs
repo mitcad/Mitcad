@@ -168,12 +168,15 @@ fn a_line_an_arc_and_a_line_become_one_spline_and_undo_and_redo() {
     let b = base(&mut d);
     let before = sketch(&d);
     let answer = convert(&mut d, &[&b.c, &b.a, &b.arc], json!({}));
+    assert_eq!(answer["replaced"].as_array().unwrap().len(), 3, "{answer}");
+    assert_eq!(answer["closed"], false, "{answer}");
     assert!((answer["tolerance"].as_f64().unwrap() - 2.0).abs() < 1e-12);
     assert!(answer["deviation"].as_f64().unwrap() <= 2.0, "{answer}");
     assert_eq!(answer["end_conditions"], json!(["position", "position"]));
     assert_eq!(answer["stretches"].as_array().unwrap().len(), 1, "{answer}");
     let spline = made(&answer);
     let e = entity(&sketch(&d), &spline).unwrap();
+    assert_eq!(e["type"], "spline", "{e}");
     let control = e["control"].as_array().unwrap();
     let ends = [control[0].clone(), control[control.len() - 1].clone()];
     assert!(
@@ -260,6 +263,9 @@ fn keep_originals_keeps_dimensions_and_attachments_after_reopen() {
         json!({"keep_originals": true}),
     );
     assert_eq!(answer["kept_originals"], true, "{answer}");
+    // Without `linked` there is no record of the conversion.
+    assert!(answer["fit"].is_null(), "{answer}");
+    assert!(sketch(&d)["curve_fits"].is_null());
     let spline = made(&answer);
     undo_and_redo(&mut d, &before);
     let d = reopened(&d);
@@ -395,8 +401,14 @@ fn a_slot_becomes_a_closed_spline_that_extrudes() {
     assert!((tolerance - 1.785398).abs() < 1e-3, "{answer}");
     assert!(answer["deviation"].as_f64().unwrap() <= tolerance);
     let s = sketch(&d);
+    let e = entity(&s, &made(&answer)).unwrap();
+    let control = e["control"].as_array().unwrap();
+    assert_eq!(control.first(), control.last(), "closed at one point: {e}");
     let regions = s["regions"].as_array().unwrap();
     assert_eq!(regions.len(), 1, "{s}");
+    let area = regions[0]["area"].as_f64().unwrap();
+    let exact = 40.0 * 20.0 + 100.0 * PI;
+    assert!((area - exact).abs() < 0.05 * exact, "area {area}");
     let key = regions[0]["key"].as_str().unwrap().to_owned();
     undo_and_redo(&mut d, &before);
     let extrude = command(
@@ -420,11 +432,13 @@ fn a_profile_a_later_feature_uses_is_refused_also_with_keep_originals() {
                "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}),
     );
     let before = sketch(&d);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": curves,
-               "keep_originals": true}),
-    );
-    assert!(error.contains("profile the path bounds"), "{error}");
-    assert_eq!(sketch(&d)["entities"], before["entities"]);
+    for keep in [false, true] {
+        let error = rejected(
+            &mut d,
+            json!({"cmd": "sketch.convert_to_curve", "sketch": "F1", "curves": curves,
+                   "keep_originals": keep}),
+        );
+        assert!(error.contains("profile the path bounds"), "{keep}: {error}");
+        assert_eq!(sketch(&d)["entities"], before["entities"], "{keep}");
+    }
 }

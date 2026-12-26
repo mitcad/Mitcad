@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The published cases at the sizes a study uses: minutes to hours, so they
 //! run only with `MITCAD_FLOW_BENCHMARKS` set, to a case's name or to
-//! `all`. Each prints its row of the crate's README and fails outside its
-//! aim; the rows without an aim are written down.
+//! `all`. Each prints all its rows of the crate's README, then fails when one
+//! is outside its aim; the rows without an aim are written down.
 
 use mitcad_flow::{Compute, Control, Results, Travel, When, solve_with};
 
@@ -10,7 +10,7 @@ use crate::cavity;
 use crate::common::{Body, off, sphere, wind};
 use crate::cylinder::{DRAG_20, channel};
 
-fn asked(name: &str) -> bool {
+pub fn asked(name: &str) -> bool {
     match std::env::var("MITCAD_FLOW_BENCHMARKS") {
         Ok(which) => which == "all" || which == name,
         Err(_) => false,
@@ -36,11 +36,28 @@ fn solved(body: Body, length: f64, reynolds: f64, cells: f64) -> Results {
     results
 }
 
-fn row(what: &str, value: f64, published: f64) {
+pub fn row(what: &str, value: f64, published: f64) {
     println!(
         "| {what} | {value:.4} | {published} | {:+.1} % |",
         100.0 * (value / published - 1.0)
     );
+}
+
+/// The rows outside their aim, told together once every row is printed: a
+/// miss does not cost the hours of the rows after it.
+#[derive(Default)]
+struct Misses(Vec<String>);
+
+impl Misses {
+    fn hold(&mut self, within: bool, what: impl Into<String>) {
+        if !within {
+            self.0.push(what.into());
+        }
+    }
+
+    fn told(self) {
+        assert!(self.0.is_empty(), "outside the aim: {}", self.0.join("; "));
+    }
 }
 
 #[test]
@@ -48,6 +65,7 @@ fn the_cavity_at_128_cells() {
     if !asked("cavity") {
         return;
     }
+    let mut misses = Misses::default();
     for (column, (reynolds, slides)) in [(100, 25.0), (400, 60.0), (1000, 120.0)]
         .into_iter()
         .enumerate()
@@ -57,8 +75,9 @@ fn the_cavity_at_128_cells() {
             "| cavity, Re {reynolds}, 128 cells | {:.2} % |",
             100.0 * off
         );
-        assert!(off < 0.01, "Re {reynolds}: {off}");
+        misses.hold(off < 0.01, format!("Re {reynolds}"));
     }
+    misses.told();
 }
 
 #[test]
@@ -78,7 +97,8 @@ fn the_rod_in_a_channel_at_40_cells() {
         },
     );
     row("rod, Re 20, drag", steady.force[0], DRAG_20);
-    assert!(off(steady.force[0], DRAG_20) < 0.01);
+    let mut misses = Misses::default();
+    misses.hold(off(steady.force[0], DRAG_20) < 0.01, "drag at Re 20");
     let shedding = channel(
         40,
         100.0,
@@ -92,10 +112,12 @@ fn the_rod_in_a_channel_at_40_cells() {
     );
     row("rod, Re 100, largest drag", shedding.most[0], 3.23);
     row("rod, Re 100, largest lift", shedding.most[2], 1.0);
-    let often = shedding.shedding.expect("a frequency");
+    // Zero when no frequency is told.
+    let often = shedding.shedding.unwrap_or(0.0);
     row("rod, Re 100, Strouhal number", often, 0.3);
-    assert!(off(shedding.most[0], 3.23) < 0.03);
-    assert!(off(often, 0.3) < 0.02);
+    misses.hold(off(shedding.most[0], 3.23) < 0.03, "largest drag at Re 100");
+    misses.hold(off(often, 0.3) < 0.02, "Strouhal number at Re 100");
+    misses.told();
 }
 
 /// Johnson and Patel 1999 (`sphere.rs`): at 250 the wake tilts and holds
@@ -118,12 +140,15 @@ fn the_sphere_to_300_at_64_cells() {
     let [drag_300, side, lift] = shedding.summary.force;
     row("sphere, Re 300, drag", drag_300, 0.656);
     row("sphere, Re 300, force across", side.hypot(lift), 0.069);
-    let often = shedding.summary.shedding.expect("a frequency");
+    // Zero when no frequency is told.
+    let often = shedding.summary.shedding.unwrap_or(0.0);
     row("sphere, Re 300, Strouhal number", often, 0.137);
-    assert!(off(steady.summary.force[0], 1.08) < 0.05);
-    assert!(off(drag, 0.70) < 0.05);
-    assert!(off(drag_300, 0.656) < 0.05);
-    assert!(off(often, 0.137) < 0.05);
+    let mut misses = Misses::default();
+    misses.hold(off(steady.summary.force[0], 1.08) < 0.05, "drag at Re 100");
+    misses.hold(off(drag, 0.70) < 0.05, "drag at Re 250");
+    misses.hold(off(drag_300, 0.656) < 0.05, "drag at Re 300");
+    misses.hold(off(often, 0.137) < 0.05, "Strouhal number at Re 300");
+    misses.told();
 }
 
 /// F. A. Morrison, "An Introduction to Fluid Mechanics", Cambridge
@@ -146,6 +171,7 @@ fn the_sphere_to_10000_at_100_cells() {
         return;
     }
     assert!(off(morrison(1000.0), 0.484) < 0.01);
+    let mut misses = Misses::default();
     for reynolds in [1000.0, 3000.0, 10_000.0] {
         let results = solved(sphere(100.0, [0.0; 3]), 100.0, reynolds, 100.0);
         let drag = results.summary.force[0];
@@ -156,9 +182,10 @@ fn the_sphere_to_10000_at_100_cells() {
         );
         if reynolds == 1000.0 {
             // Between the published computations' 0.451 and 0.534.
-            assert!((0.451..0.534).contains(&drag), "{drag}");
+            misses.hold((0.451..0.534).contains(&drag), "drag at Re 1000");
         }
     }
+    misses.told();
 }
 
 /// A flat plate of chord `c` and span `b`, turned nose up by `angle`.
@@ -176,13 +203,15 @@ fn plate(c: f64, b: f64, angle: f64) -> Body {
 /// dimensional flows around low-aspect-ratio flat-plate wings at low
 /// Reynolds numbers", J. Fluid Mech. 623 (2009) 187-207, figure 7. The
 /// lift at small angles is below Helmbold's for a wing without friction,
-/// `2 π α / (√(1 + (2/A)²) + 2/A)`, their (3.1).
+/// `2 π α / (√(1 + (2/A)²) + 2/A)`, their (3.1): the lift's row tells how far
+/// it is from that.
 #[test]
 fn low_plates_at_300() {
     if !asked("plates") {
         return;
     }
     let c = 100.0;
+    let mut misses = Misses::default();
     for aspect in [1.0, 2.0, 4.0] {
         for degrees in [10.0f64, 30.0] {
             let angle = degrees.to_radians();
@@ -192,15 +221,16 @@ fn low_plates_at_300() {
             let [drag, _, lift] = results.summary.force.map(|f| f * scale);
             let two = 2.0 / aspect;
             let helmbold = std::f64::consts::TAU * angle / ((1.0 + two * two).sqrt() + two);
-            println!(
-                "| plate, aspect {aspect}, {degrees} degrees | lift {lift:.3} | drag {drag:.3} | Helmbold {helmbold:.3} |"
-            );
-            assert!(lift > 0.0 && drag > 0.0);
+            let what = format!("plate, aspect {aspect}, {degrees} degrees");
+            println!("| {what}, drag | {drag:.4} | | |");
+            row(&format!("{what}, lift beside Helmbold's"), lift, helmbold);
+            misses.hold(lift > 0.0 && drag > 0.0, format!("{what}, direction"));
             if degrees < 15.0 {
-                assert!(lift < 1.05 * helmbold);
+                misses.hold(lift < 1.05 * helmbold, format!("{what}, lift"));
             }
         }
     }
+    misses.told();
 }
 
 /// The car body of Ahmed, Ramm and Faltin, SAE paper 840300 (1984), with

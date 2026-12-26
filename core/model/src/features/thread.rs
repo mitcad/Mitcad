@@ -77,8 +77,8 @@ pub use undercut::{ThreadUndercut, UndercutForm};
 use super::reference::FaceRef;
 use super::thread_table::{self, ThreadBasis, ThreadData, ThreadStandard};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{
@@ -1234,6 +1234,19 @@ impl FeatureInfo for ThreadDef {
             check_undercut_values(asked, value)?;
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        let faces = self.faces.iter().map(|face| face.body);
+        if self.modeled {
+            ChangedBodies::these(faces)
+        } else {
+            ChangedBodies::uses(faces)
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

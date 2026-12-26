@@ -892,7 +892,9 @@ private:
     // direction ends the line where it crosses that line. Not with the
     // palette's Auto constraints, whose direction moves the end on.
     const CurveData* onto = ontoCurve && !m_snap.onExtension() ? m_c.model().curve(m_snap.curve) : nullptr;
-    const bool lineSnap = !m_plan && onto != nullptr && onto->isLine() && onto->axis.isEmpty();
+    // A control polygon segment is a line here too (mitcad#6573).
+    const bool lineSnap = !m_plan && ((ontoCurve && m_snap.segment) ||
+                                      (onto != nullptr && onto->isLine() && onto->axis.isEmpty()));
     if (angle) {
       const V2 dir = typedDirection(*angle, end);
       end = m_start + dir * (length ? *length : std::max(0.0, dot(end - m_start, dir)));

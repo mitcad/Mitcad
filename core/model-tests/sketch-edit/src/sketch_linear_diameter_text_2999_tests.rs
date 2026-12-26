@@ -270,9 +270,9 @@ fn a_blocked_drag_leaves_the_value_in_place() {
         json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [case.line]}),
     );
     // Away from the fixed line: the diameter holds the centre where it is.
-    let _ = case.d.command(
-        &json!({"cmd": "sketch.drag", "sketch": "F1", "entity": case.centre, "to": [40, 30]})
-            .to_string(),
+    command(
+        &mut case.d,
+        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": case.centre, "to": [40, 30]}),
     );
     let s = sketch(&case.d);
     assert_near(at(&s, &case.centre), [22.5, 30.0], "the centre");

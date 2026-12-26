@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/file_structure.rs (mitcad#1274).
+// C++ half of core/ffi-kernel/src/kernel/file_structure.rs (mitcad#1274).
 
 #include "bridge/shape.hpp"
 #include "rust/cxx.h"

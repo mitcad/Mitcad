@@ -282,6 +282,9 @@ fn construction_and_sketches_stay_groups_for_designs_and_scripts_made_before() {
     );
     assert_eq!(undo_label(&old), "Show All Construction, Show All Sketches");
     assert_eq!(display(&old).get("show"), None);
+    // Nothing of it is left in the file.
+    let saved: Value = serde_json::from_str(&old.to_json()).unwrap();
+    assert_eq!(saved.get("display"), None);
     command(
         &mut old,
         json!({"cmd": "set_view_show", "construction": false}),
@@ -415,14 +418,14 @@ fn an_occurrence_hides_a_kind_in_itself_and_below_it_only() {
         json!({"cmd": "set_view_show", "annotations": false, "occurrence": frame.to_string()}),
     );
     assert!(refused.contains("whole design"), "{refused}");
+    // Frame placed a second time: Skin in it is at two paths.
+    doc.copy_occurrence(frame, Some(Transform::translation([0.0, 50.0, 0.0])))
+        .unwrap();
     let refused = refusal(
         &mut doc,
-        json!({"cmd": "set_view_show", "planes": false, "occurrence": "Skin"}),
+        json!({"cmd": "set_view_show", "planes": false, "occurrence": inner.to_string()}),
     );
-    assert!(
-        refused.contains("no such occurrence") || refused.contains("path"),
-        "{refused}"
-    );
+    assert!(refused.contains("more than one place"), "{refused}");
     let refused = refusal(
         &mut doc,
         json!({"cmd": "set_view_show", "planes": false, "occurrence": "O99"}),

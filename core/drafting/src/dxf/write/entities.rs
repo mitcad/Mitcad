@@ -680,8 +680,10 @@ impl W<'_> {
         vp.center = [v.center[0] * s, v.center[1] * s];
         vp.width = v.width * s;
         vp.height = v.height * s;
-        vp.view_center = v.view_center;
         vp.view_height = v.view_height;
+        // From its view target: any change of the target goes before this
+        // (mitcad#6841).
+        crate::dxf::show_middle(vp, v.view_center);
         vp.frozen_layers = v.frozen_layers.clone();
         if let Some(set) = &v.ucs {
             vp.extra.retain(|x| !VIEWPORT_UCS_CODES.contains(&x.0));

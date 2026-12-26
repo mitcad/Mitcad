@@ -20,11 +20,20 @@ pub(super) enum Kernel {
     Force,
     Total,
     Gather,
+    // The heat's (mitcad#6431).
+    PushedStep,
+    Heat,
+    HeatEdges,
+    HeatExplode,
+    HeatSeam,
+    HeatGiven,
+    HeatShift,
+    HeatPick,
 }
 
 impl Kernel {
     /// Every kernel, in the order of their pipelines.
-    pub(super) const ALL: [Kernel; 7] = [
+    pub(super) const ALL: [Kernel; 15] = [
         Kernel::Step,
         Kernel::Enter,
         Kernel::Explode,
@@ -32,18 +41,37 @@ impl Kernel {
         Kernel::Force,
         Kernel::Total,
         Kernel::Gather,
+        Kernel::PushedStep,
+        Kernel::Heat,
+        Kernel::HeatEdges,
+        Kernel::HeatExplode,
+        Kernel::HeatSeam,
+        Kernel::HeatGiven,
+        Kernel::HeatShift,
+        Kernel::HeatPick,
     ];
+
+    /// The airflow's own come first: it opens no others.
+    pub(super) const AIRFLOW: usize = 7;
 
     /// The kernel's source with the common header.
     pub(super) fn source(self) -> String {
         let body = match self {
-            Kernel::Step => step(),
+            Kernel::Step => step(false),
+            Kernel::PushedStep => step(true),
             Kernel::Enter => include_str!("shaders/enter.wgsl").to_owned(),
             Kernel::Explode => include_str!("shaders/explode.wgsl").to_owned(),
             Kernel::Coalesce => include_str!("shaders/coalesce.wgsl").to_owned(),
             Kernel::Force => include_str!("shaders/force.wgsl").to_owned(),
             Kernel::Total => include_str!("shaders/total.wgsl").to_owned(),
             Kernel::Gather => include_str!("shaders/gather.wgsl").to_owned(),
+            Kernel::Heat => carrying(include_str!("shaders/heat.wgsl")),
+            Kernel::HeatEdges => include_str!("shaders/heat_edges.wgsl").to_owned(),
+            Kernel::HeatExplode => include_str!("shaders/heat_explode.wgsl").to_owned(),
+            Kernel::HeatSeam => carrying(include_str!("shaders/heat_seam.wgsl")),
+            Kernel::HeatGiven => heated(include_str!("shaders/heat_given.wgsl")),
+            Kernel::HeatShift => heated(include_str!("shaders/heat_shift.wgsl")),
+            Kernel::HeatPick => include_str!("shaders/heat_pick.wgsl").to_owned(),
         };
         format!("{HEADER}\n{body}")
     }
@@ -58,14 +86,42 @@ impl Kernel {
             Kernel::Force => "flow_force",
             Kernel::Total => "flow_total",
             Kernel::Gather => "flow_gather",
+            Kernel::PushedStep => "flow_pushed_step",
+            Kernel::Heat => "flow_heat",
+            Kernel::HeatEdges => "flow_heat_edges",
+            Kernel::HeatExplode => "flow_heat_explode",
+            Kernel::HeatSeam => "flow_heat_seam",
+            Kernel::HeatGiven => "flow_heat_given",
+            Kernel::HeatShift => "flow_heat_shift",
+            Kernel::HeatPick => "flow_heat_pick",
         }
     }
 }
 
-/// The step's source with its marked lines written.
-fn step() -> String {
+/// A kernel that knows a box's heat.
+fn heated(body: &str) -> String {
+    format!("{}\n{body}", include_str!("shaders/heat_header.wgsl"))
+}
+
+/// One that lets the air carry it.
+fn carrying(body: &str) -> String {
+    heated(&format!(
+        "{}\n{body}",
+        include_str!("shaders/heat_carried.wgsl")
+    ))
+}
+
+/// The buffers of a step whose air is pushed, and what keeps its velocity.
+const PUSHED: &str = include_str!("shaders/pushed.wgsl");
+const KEPT: &str = "air[cell] = vec4<f32>(u, v, w, air[cell].w);";
+
+/// The step's source with its marked lines written; `pushed`: by the warm air's
+/// lift, fans and vents.
+fn step(pushed: bool) -> String {
     let mut out = include_str!("shaders/step.wgsl").to_owned();
     for (mark, lines) in [
+        ("//@pushed", if pushed { PUSHED } else { "" }.to_owned()),
+        ("//@kept", if pushed { KEPT } else { "" }.to_owned()),
         ("//@places", places()),
         ("//@read", each(|i| format!("var m{i} = f[p{i}];"))),
         // What the walls send back in place of what arrives.
@@ -78,7 +134,7 @@ fn step() -> String {
                 )
             }),
         ),
-        ("//@collide", collision()),
+        ("//@collide", collision(pushed)),
         // The arriving populations again: their places still hold them.
         (
             "//@before",
@@ -167,8 +223,8 @@ fn backward(out: &mut String, [n, z, p]: [usize; 3], u: &str, k: f32) {
 }
 
 /// The collision of `m0` to `m26`; leaves the density less 1 in `drho` and
-/// the velocity in `u`, `v`, `w`.
-fn collision() -> String {
+/// the velocity in `u`, `v`, `w`. `pushed`: as `collide::collide_pushed`.
+fn collision(pushed: bool) -> String {
     let mut out = String::from("var drho = m13;\nvar j = vec3<f32>(0.0);\n");
     for i in 14..Q {
         let n = opposite(i);
@@ -179,10 +235,21 @@ fn collision() -> String {
             c[0], c[1], c[2]
         );
     }
-    out.push_str(
-        "let rho = 1.0 + drho;\nlet over = 1.0 / rho;\n\
-         let u = j.x * over;\nlet v = j.y * over;\nlet w = j.z * over;\n",
-    );
+    out.push_str("let rho = 1.0 + drho;\nlet over = 1.0 / rho;\n");
+    if pushed {
+        out.push_str(
+            "let speeds = halfway(cell, j * over);\n\
+             let gained = rho * (speeds - j * over);\n",
+        );
+    } else {
+        out.push_str("let speeds = j * over;\n");
+    }
+    out.push_str("let u = speeds.x;\nlet v = speeds.y;\nlet w = speeds.z;\n");
+    let gained = if pushed {
+        ["gained.x", "gained.y", "gained.z"]
+    } else {
+        ["0.0"; 3]
+    };
     // Forwards: Z, Y, X; no moment above the third order is needed.
     for j in 0..3 {
         for i in 0..3 {
@@ -268,9 +335,9 @@ fn collision() -> String {
     );
     for (place, value) in [
         (at(0, 0, 0), "drho"),
-        (at(1, 0, 0), "0.0"),
-        (at(0, 1, 0), "0.0"),
-        (at(0, 0, 1), "0.0"),
+        (at(1, 0, 0), gained[0]),
+        (at(0, 1, 0), gained[1]),
+        (at(0, 0, 1), gained[2]),
         (at(2, 0, 0), "a"),
         (at(0, 2, 0), "b"),
         (at(0, 0, 2), "c"),
@@ -385,10 +452,47 @@ mod tests {
     /// device compare (`tests/flow/gpu.rs`).
     #[test]
     fn the_step_has_a_line_for_every_population() {
-        let source = Kernel::Step.source();
-        for i in 0..Q {
-            assert!(source.contains(&format!("var m{i} = f[p{i}];")));
-            assert!(source.contains(&format!("f[p{}] = m{i};", opposite(i))));
+        for kernel in [Kernel::Step, Kernel::PushedStep] {
+            let source = kernel.source();
+            for i in 0..Q {
+                assert!(source.contains(&format!("var m{i} = f[p{i}];")));
+                assert!(source.contains(&format!("f[p{}] = m{i};", opposite(i))));
+            }
+        }
+    }
+
+    /// A device is asked for eight buffers a kernel at most, and the airflow's
+    /// for six (`super::open`).
+    #[test]
+    fn no_kernel_has_more_buffers_than_asked_for() {
+        for (number, kernel) in Kernel::ALL.into_iter().enumerate() {
+            assert_eq!(kernel as usize, number);
+            let buffers = kernel.source().matches("var<storage").count();
+            let most = if number < Kernel::AIRFLOW { 6 } else { 8 };
+            assert!(buffers <= most, "{}: {buffers}", kernel.label());
+        }
+    }
+
+    /// The shaders' marks of a cell's record are the CPU's.
+    #[test]
+    fn a_records_marks_are_the_same_on_both() {
+        use crate::heat;
+        let source = Kernel::Heat.source();
+        for (name, value) in [
+            ("AIR", heat::AIR),
+            ("OWN", heat::OWN),
+            ("FLOWS", heat::FLOWS),
+            ("BEHIND", heat::FAR),
+            ("SEAM", heat::SEAM),
+            ("AIRY", heat::AIRY),
+            ("TOUCH", heat::TOUCH),
+            ("HELD", heat::HELD),
+            ("CELL_WORDS", heat::CELL_WORDS as u32),
+        ] {
+            assert!(
+                source.contains(&format!("const {name} = {value}u;")),
+                "{name}"
+            );
         }
     }
 }

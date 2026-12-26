@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Swept Flange through the panel (mitcad#6670, GitHub #1785; app/COMMANDS.md
+# "Swept Flange (mitcad#6670)"), on sheet-swept-flange.json (the stepped
+# plate F3.b0, t = 2, its lower edges c7, c8 and c9 of Sketch F2, the profile
+# c4, c5 of Sketch F4 at their start):
+#   1. The profile's two lines and the first edge's side face picked: the
+#      preview is a straight flange, the status line its width laid flat.
+#   2. The edges up the step and after it: the preview turns with them, both
+#      corners rounded to the rules' 3 mm, and the status line says what
+#      forming does to the free edge.
+#   3. Own Transverse Radius shows Transverse Radius at the rules' 3 mm. 90 mm
+#      is refused in the panel in words; 6 mm changes the stretch.
+#   4. OK: one sheet with its volume and its Flat Pattern's area, both
+#      worked out apart from the model.
+#   5. Edited from the timeline, the panel loads the radius of its own and
+#      no other; Own Transverse K-Factor 0.3 changes the Flat Pattern alone.
+# Run by tools/ui-sheet-swept-flange-test.sh (Linux).
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.home
+wait-idle 30
+# The camera settled before the command logs where the lines are.
+sleep 800
+
+# 1. The profile and the first edge.
+mark
+command sheet.swept_flange
+wait-log '^Command Swept Flange started' 30
+wait-log '^Sketch entity F4/c5 at ' 30
+wait-idle 30
+expect-widget-property input_radius visible false
+expect-widget-property input_k_factor visible false
+expect-widget-property input_transverse_radius visible false
+expect-widget-property input_transverse_k_factor visible false
+click-logged '^Sketch entity F4/c4 at '
+wait-idle 30
+click-logged '^Sketch entity F4/c5 at '
+wait-idle 30
+mark
+click-logged '^Panel Swept Flange input path at '
+wait-log '^Pick places:' 30
+wait-idle 30
+mark
+click-pick 'face F3[.]b0/F3:sheet_side[0-9]*[(]F2:sheet_curve[(]c7[[]c12,c8[]][)][)] at'
+wait-log '^Preview Swept Flange: ok.*info: the flange is 30[.]283 mm wide laid flat$' 60
+wait-idle 30
+
+# 2. Up the step and on.
+mark
+click-pick 'face F3[.]b0/F3:sheet_side[0-9]*[(]F2:sheet_curve[(]c8[[]c7,c9[]][)][)] at'
+wait-log '^Preview Swept Flange: ok.*info: the flange is 30[.]283 mm wide laid flat beside straight edges' 60
+wait-idle 30
+mark
+click-pick 'face F3[.]b0/F3:sheet_side[0-9]*[(]F2:sheet_curve[(]c9[[]c8,c10[]][)][)] at'
+wait-log '^Preview Swept Flange: ok.*stretched by up to 36[.]2 % and shrunk by up to 17[.]7 %' 60
+wait-log '^Panel Swept Flange message: information: .*stretched by up to 36[.]2 % and shrunk by up to 17[.]7 %' 30
+wait-idle 30
+expect-no-log '^Panel Swept Flange error: '
+
+# 3. The transverse radius of its own.
+mark
+click-logged '^Panel Swept Flange input own_transverse_radius at '
+wait-log '^Panel Swept Flange input transverse_radius at (?!.*[(]hidden[)])' 30
+wait-idle 30
+expect-widget-property input_transverse_radius visible true
+expect-widget-property input_radius visible false
+expect-input-text transverse_radius '^3( mm)?$'
+mark
+type-in '^Panel Swept Flange input transverse_radius at ' '90 mm'
+wait-log '^Panel Swept Flange error: .*too short for the bends' 60
+wait-idle 30
+mark
+type-in '^Panel Swept Flange input transverse_radius at ' '6 mm'
+wait-log '^Preview Swept Flange: ok.*stretched by up to 36[.]5 % and shrunk by up to 17[.]7 %' 60
+wait-idle 30
+
+# 4. OK: the sheet with its flange.
+focus-main
+mark
+button '^OK$'
+wait-log '^Added swept flange along 3 edge[(]s[)], longitudinal radius the rules., K-factor the rules., transverse radius 6 mm, K-factor the rules.$' 60
+capture swept '^Added Swept Flange as (F[0-9]+)$'
+wait-idle 30
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"${swept}"}' 'status' '^ok$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 21929.057163981848 1e-6 0.01
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'approximation.method' '^area$'
+capture-model-number blank '{"query":"flat_pattern","body":"F3.b0"}' area
+expect-near ${blank} 10964.528581990924 1e-5 0.05
+
+# 5. Edited: the values of its own, and a transverse K-factor.
+mark
+dblclick-logged '^Timeline SheetSweptFlange[0-9]+ at '
+wait-log '^Editing ${swept} with Swept Flange$' 30
+wait-log '^Preview Swept Flange: ok' 60
+wait-idle 30
+expect-widget-property input_transverse_radius visible true
+expect-widget-property input_transverse_k_factor visible false
+expect-widget-property input_radius visible false
+expect-widget-property input_k_factor visible false
+expect-input-text transverse_radius '^6( mm)?$'
+mark
+click-logged '^Panel Swept Flange input own_transverse_k_factor at '
+wait-log '^Panel Swept Flange input transverse_k_factor at (?!.*[(]hidden[)])' 30
+wait-idle 30
+expect-input-text transverse_k_factor '^0[.]5$'
+mark
+type-in '^Panel Swept Flange input transverse_k_factor at ' '0.3'
+wait-log '^Preview Swept Flange: ok.*stretched by up to 36[.]7 % and shrunk by up to 18[.]1 %' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited ${swept}' 60
+wait-idle 30
+expect-never 'Failed features: [^n]'
+capture-model-number volume2 '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume2} 21929.057163981848 1e-6 0.01
+capture-model-number blank2 '{"query":"flat_pattern","body":"F3.b0"}' area
+expect-near ${blank2} 10955.732122560872 1e-5 0.05

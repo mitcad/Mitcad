@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# The MitCad Cloud edit lock of a linked design without a tab of its own
+# (mitcad#6900), against the stand-in service. The runner put
+# housing.mitcad (a plate of its own, shaft.mitcad and motor-mount.mitcad
+# linked) and both linked designs in the project Gearbox; Ada, who signs in,
+# can only read motor-mount.mitcad:
+#   1. Signed in, Gearbox opened, housing.mitcad shown.
+#   2. The shaft edited in place: its edit lock is taken (the runner looks
+#      at the service). Ben asks for it: the band says so; Not Now. Finish
+#      releases the lock.
+#   3. Ben edits the shaft: Edit in Place does not start and says who edits
+#      it. The motor mount: it does not start, as Ada can only read it.
+#   4. The Bill of Materials of the project lists both read-only, with why.
+#   5. The service out of reach: the mode starts. Back again, the save in
+#      place is uploaded, the lock its upload took is the mode's, and Finish
+#      releases it.
+# A screenshot in ${MITCAD_TEST_WORK} tells the runner that a step is done,
+# a file there that the runner is.
+# Run by tools/ui-cloud-edit-in-place-lock-test.sh. All geometry is synthetic.
+wait-idle
+
+# 1. The assembly open. Which design a project opens with goes by the time
+#    its files were written: the assembly is opened by its name.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+capture root '^Cloud: opening Gearbox into (.*)$' 30
+wait-log '^Cloud: opened Gearbox, 4 files fetched, 0 without access$' 60
+wait-log '^Cloud: design [a-z-]+[.]mitcad, role ' 60
+wait-idle
+set-setting documents/openInCurrentWindow true
+open-file '${root}/housing.mitcad'
+expect-ever '^Cloud: holds the edit lock of housing[.]mitcad$' 60
+expect-ever '^Browser Root/shaft:1 at ' 60
+expect-ever '^Browser Root/motor-mount:1 at ' 60
+wait-idle
+expect-document-windows 1
+
+# 2. The lock held for the mode, asked for by Ben, and free after Finish.
+mark
+context-menu-logged '^Browser Root/shaft:1 at ' 'Edit in Place'
+wait-log '^Cloud: holds the edit lock of shaft[.]mitcad for Edit in Place$' 30
+wait-log '^Edit in Place C[0-9]+: shaft[.]mitcad read, ' 60
+wait-idle
+mark
+screenshot ${MITCAD_TEST_WORK}/held.png
+wait-log '^Cloud band: Ben Example asked to edit shaft, which you are editing in place[.] They can edit it when you finish[.] \[Finish Edit in Place, Not Now\]$' 60
+wait-log '^Cloud band Not Now at '
+click-logged '^Cloud band Not Now at '
+wait-log '^Cloud band: cleared$' 30
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: unchanged, saved; ' 60
+wait-log '^Cloud: released the edit lock of shaft[.]mitcad taken for Edit in Place$' 30
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/finished.png
+expect-file '${MITCAD_TEST_WORK}/ben-edits' 60
+
+# 3. Someone else edits it, and a design that can only be read.
+mark
+context-menu-logged '^Browser Root/shaft:1 at ' 'Edit in Place'
+wait-log '^Cloud: shaft[.]mitcad not taken for Edit in Place: held by Ben Example$' 30
+wait-log '^Status error: shaft[.]mitcad is being edited by Ben Example: it cannot be edited in place[.] To ask for it, open the linked design and choose Ask to Edit[.]$'
+wait-idle
+context-menu-logged '^Browser Root/motor-mount:1 at ' 'Edit in Place'
+wait-log '^Cloud: motor-mount[.]mitcad not taken for Edit in Place: read only$' 30
+wait-log '^Status error: You can read motor-mount[.]mitcad but not change it: it cannot be edited in place[.]$'
+wait-idle
+expect-no-log '^Edit in Place C[0-9]+: '
+
+# 4. Both read-only in the Bill of Materials of the project.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+qt-choice buildPartsScope 'Project'
+wait-log '^Build BOM: motor-mount[.]mitcad read-only: You can read this design but not change it \(Reader\)[.]$' 60
+wait-log '^Build BOM: shaft[.]mitcad read-only: Ben Example is editing this design: its rows can be set when they finish[.]$' 60
+wait-idle
+expect-no-log '^Build BOM: housing[.]mitcad read-only: '
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/listed.png
+expect-file '${MITCAD_TEST_WORK}/out-of-reach' 60
+
+# 5. Out of reach the mode starts, and its lock comes with the upload.
+mark
+context-menu-logged '^Browser Root/shaft:1 at ' 'Edit in Place'
+wait-log '^Cloud: the edit lock of shaft[.]mitcad is not confirmed for Edit in Place \(network\)$' 30
+wait-log '^Edit in Place C[0-9]+: shaft[.]mitcad read, ' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,25],"length":10,"width":10,"height":10,"operation":"new_body"}}'
+screenshot ${MITCAD_TEST_WORK}/started.png
+expect-file '${MITCAD_TEST_WORK}/in-reach' 60
+command file.save
+wait-log '^Edit in Place: saved .*/shaft[.]mitcad$' 30
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+wait-log '^Cloud: holds the edit lock of shaft[.]mitcad for Edit in Place$' 30
+expect-no-log '^Cloud: released the edit lock of shaft[.]mitcad'
+wait-idle
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; ' 60
+wait-log '^Cloud: released the edit lock of shaft[.]mitcad taken for Edit in Place$' 30
+wait-idle
+expect-never 'TestDriver: FAIL'
+quit

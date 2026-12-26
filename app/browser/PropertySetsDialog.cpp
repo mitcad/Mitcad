@@ -57,6 +57,7 @@
 
 #include "../build/ProjectBom.hpp"
 #include "../framework/Appearances.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/IdleCall.hpp"
@@ -1763,7 +1764,7 @@ void PropertySetsDialog::rowMenu(const QPoint& at) {
   menu.setToolTipsVisible(true);
   qDebug().noquote() << QStringLiteral("Context menu: %1").arg(decimals->text());
   const QPersistentModelIndex row(static_cast<PropertyTable*>(m_table)->indexOf(item, kKey));
-  if (menu.exec(m_table->viewport()->mapToGlobal(at)) != decimals) {
+  if (execMenu(&menu, m_table->viewport()->mapToGlobal(at)) != decimals) {
     return;
   }
   // After the menu has closed.
@@ -1877,6 +1878,9 @@ void PropertySetsDialog::updateButtons() {
 }
 
 void PropertySetsDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }

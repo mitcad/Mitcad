@@ -93,5 +93,5 @@ fn a_lookup_per_entity_of_a_dense_drawing_is_fast() {
         .count();
     let time = start.elapsed();
     assert_eq!(found, def.entities.len());
-    assert!(time < limit, "200 000 lookups took {time:?}");
+    mitcad_test_time::assert_within("200 000 lookups", time, limit);
 }

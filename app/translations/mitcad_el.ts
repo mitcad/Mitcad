@@ -4,12 +4,12 @@
 <context>
     <name>AirflowStudy</name>
     <message>
-        <source>%1 GB</source>
-        <translation>%1 GB</translation>
+        <source>GB</source>
+        <translation>GB</translation>
     </message>
     <message>
-        <source>%1 MB</source>
-        <translation>%1 MB</translation>
+        <source>MB</source>
+        <translation>MB</translation>
     </message>
     <message>
         <source>%1 million cells</source>
@@ -32,18 +32,6 @@
         <translation>Επιλύθηκε σε %1. Ο χρόνος γίνεται γνωστός μετά την πρώτη επίλυση</translation>
     </message>
     <message>
-        <source>the wind has traveled %1 body lengths</source>
-        <translation>ο άνεμος έχει διανύσει %1 μήκη σώματος</translation>
-    </message>
-    <message>
-        <source>, drag %1</source>
-        <translation>, οπισθέλκουσα %1</translation>
-    </message>
-    <message>
-        <source>, at most %1 left</source>
-        <translation>, απομένουν το πολύ %1</translation>
-    </message>
-    <message>
         <source>The flow so far: the study is still being solved.</source>
         <translation>Η ροή μέχρι τώρα: η μελέτη επιλύεται ακόμη.</translation>
     </message>
@@ -56,16 +44,64 @@
         <translation>Η οπισθέλκουσα σταθεροποιήθηκε.</translation>
     </message>
     <message>
-        <source>The drag settled: its last averages differ by %1 %.</source>
-        <translation>Η οπισθέλκουσα σταθεροποιήθηκε: οι τελευταίοι μέσοι όροι της διαφέρουν κατά %1 %.</translation>
+        <source>The drag settled: its last averages differ by %1.</source>
+        <translation>Η οπισθέλκουσα σταθεροποιήθηκε: οι τελευταίοι μέσοι όροι της διαφέρουν κατά %1.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended: its last averages differ by %1.</source>
+        <translation>Η οπισθέλκουσα δεν είχε σταθεροποιηθεί όταν τελείωσε η επίλυση: οι τελευταίοι μέσοι όροι της διαφέρουν κατά %1.</translation>
     </message>
     <message>
         <source>The drag had not settled when the solve ended.</source>
         <translation>Η οπισθέλκουσα δεν είχε σταθεροποιηθεί όταν τελείωσε η επίλυση.</translation>
     </message>
-    <message>
-        <source>The drag had not settled when the solve ended: its last averages differ by %1 %.</source>
-        <translation>Η οπισθέλκουσα δεν είχε σταθεροποιηθεί όταν τελείωσε η επίλυση: οι τελευταίοι μέσοι όροι της διαφέρουν κατά %1 %.</translation>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκος σώματος, απομένει λιγότερο από ένα δευτερόλεπτο</numerusform>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκη σώματος, απομένει λιγότερο από ένα δευτερόλεπτο</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκος σώματος</numerusform>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκη σώματος</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκος σώματος, απομένουν το πολύ %2</numerusform>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκη σώματος, απομένουν το πολύ %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκος σώματος, οπισθέλκουσα %2, απομένει λιγότερο από ένα δευτερόλεπτο</numerusform>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκη σώματος, οπισθέλκουσα %2, απομένει λιγότερο από ένα δευτερόλεπτο</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκος σώματος, οπισθέλκουσα %2</numerusform>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκη σώματος, οπισθέλκουσα %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκος σώματος, οπισθέλκουσα %2, απομένουν το πολύ %3</numerusform>
+            <numerusform>Επίλυση του %1: ο άνεμος έχει διανύσει %Ln μήκη σώματος, οπισθέλκουσα %2, απομένουν το πολύ %3</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: in a body or outside the air solved</source>
@@ -311,6 +347,25 @@
     <message>
         <source>no %1 “%2”</source>
         <translation>δεν υπάρχει %1 «%2»</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserBoard</name>
+    <message>
+        <source>Flat</source>
+        <translation>Επίπεδη</translation>
+    </message>
+    <message>
+        <source>Bent</source>
+        <translation>Λυγισμένη</translation>
+    </message>
+    <message>
+        <source>Flat. Click to bend the board again</source>
+        <translation>Επίπεδη. Κάντε κλικ για να λυγίσει ξανά η σανίδα</translation>
+    </message>
+    <message>
+        <source>Bent. Click to flatten the board</source>
+        <translation>Λυγισμένη. Κάντε κλικ για να γίνει επίπεδη η σανίδα</translation>
     </message>
 </context>
 <context>
@@ -602,10 +657,6 @@ m/min</translation>
 </context>
 <context>
     <name>CamHoleTool</name>
-    <message>
-        <source>This drill is %1 mm over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
-        <translation>Αυτό το τρυπάνι είναι κατά %1 mm μεγαλύτερο από τις οπές Ø%2. Είναι εντάξει για οπές διέλευσης; Ενεργοποιήστε το «Αποδοχή υπερμεγέθους».</translation>
-    </message>
     <message>
         <source>Make Hole Operations…</source>
         <translation>Δημιουργία κατεργασιών οπών…</translation>
@@ -1802,6 +1853,18 @@ m/min</translation>
         <translation>Ύψος</translation>
     </message>
     <message>
+        <source>Helix: Radius + Rise</source>
+        <translation>Έλικα: ακτίνα + ανύψωση</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Gap</source>
+        <translation>Έλικα: ακτίνα + διάκενο</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Height</source>
+        <translation>Έλικα: ακτίνα + ύψος</translation>
+    </message>
+    <message>
         <source>Saw / Straight Bit</source>
         <translation>Πριόνι / ευθύ κοπτικό</translation>
     </message>
@@ -2290,8 +2353,24 @@ m/min</translation>
         <translation>Ένα σημείο</translation>
     </message>
     <message>
+        <source>NACA 4-Digit</source>
+        <translation>NACA 4 ψηφίων</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Τυπικό</translation>
+    </message>
+    <message>
         <source>Sharp</source>
         <translation>Αιχμηρό</translation>
+    </message>
+    <message>
+        <source>Custom Thickness</source>
+        <translation>Προσαρμοσμένο πάχος</translation>
+    </message>
+    <message>
+        <source>Airfoil File</source>
+        <translation>Αρχείο αεροτομής</translation>
     </message>
     <message>
         <source>Equal Distance</source>
@@ -4218,6 +4297,54 @@ m/min</translation>
         <translation>Ανοχή</translation>
     </message>
     <message>
+        <source>DIN 471</source>
+        <translation>DIN 471</translation>
+    </message>
+    <message>
+        <source>DIN 6799</source>
+        <translation>DIN 6799</translation>
+    </message>
+    <message>
+        <source>DIN 6885-1</source>
+        <translation>DIN 6885-1</translation>
+    </message>
+    <message>
+        <source>ASME B17.1</source>
+        <translation>ASME B17.1</translation>
+    </message>
+    <message>
+        <source>Retaining Ring</source>
+        <translation>Δακτύλιος ασφάλισης</translation>
+    </message>
+    <message>
+        <source>Keyway</source>
+        <translation>Σφηναύλακα</translation>
+    </message>
+    <message>
+        <source>Custom Ring Groove</source>
+        <translation>Προσαρμοσμένη αυλάκωση δακτυλίου</translation>
+    </message>
+    <message>
+        <source>Near Side</source>
+        <translation>Κοντινή πλευρά</translation>
+    </message>
+    <message>
+        <source>Far Side</source>
+        <translation>Μακρινή πλευρά</translation>
+    </message>
+    <message>
+        <source>Normal (N9 / JS9)</source>
+        <translation>Κανονικό (N9 / JS9)</translation>
+    </message>
+    <message>
+        <source>Tight (P9)</source>
+        <translation>Σφιχτό (P9)</translation>
+    </message>
+    <message>
+        <source>Free (H9 / D10)</source>
+        <translation>Ελεύθερο (H9 / D10)</translation>
+    </message>
+    <message>
         <source>Off (Center)</source>
         <translation>Ανενεργό (κέντρο)</translation>
     </message>
@@ -4794,6 +4921,14 @@ m/min</translation>
         <translation>Χρόνος έως μια θερμοκρασία</translation>
     </message>
     <message>
+        <source>Blue to Violet</source>
+        <translation>Μπλε έως βιολετί</translation>
+    </message>
+    <message>
+        <source>Green to Red</source>
+        <translation>Πράσινο έως κόκκινο</translation>
+    </message>
+    <message>
         <source>Von Mises stress</source>
         <translation>Τάση von Mises</translation>
     </message>
@@ -5024,6 +5159,10 @@ m/min</translation>
     <message>
         <source>Fatigue</source>
         <translation>Κόπωση</translation>
+    </message>
+    <message>
+        <source>Vibration</source>
+        <translation>Ταλάντωση</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5323,28 +5462,28 @@ m/min</translation>
         <translation>Στρέψη</translation>
     </message>
     <message>
-        <source>50 %</source>
-        <translation>50 %</translation>
+        <source>50&#xa0;%</source>
+        <translation>50&#xa0;%</translation>
     </message>
     <message>
-        <source>90 %</source>
-        <translation>90 %</translation>
+        <source>90&#xa0;%</source>
+        <translation>90&#xa0;%</translation>
     </message>
     <message>
-        <source>95 %</source>
-        <translation>95 %</translation>
+        <source>95&#xa0;%</source>
+        <translation>95&#xa0;%</translation>
     </message>
     <message>
-        <source>99 %</source>
-        <translation>99 %</translation>
+        <source>99&#xa0;%</source>
+        <translation>99&#xa0;%</translation>
     </message>
     <message>
-        <source>99.9 %</source>
-        <translation>99.9 %</translation>
+        <source>99.9&#xa0;%</source>
+        <translation>99.9&#xa0;%</translation>
     </message>
     <message>
-        <source>99.99 %</source>
-        <translation>99.99 %</translation>
+        <source>99.99&#xa0;%</source>
+        <translation>99.99&#xa0;%</translation>
     </message>
     <message>
         <source>Life</source>
@@ -5502,6 +5641,74 @@ m/min</translation>
         <source>Diameter and Pitch</source>
         <translation>Διάμετρος και βήμα</translation>
     </message>
+    <message>
+        <source>NACA 5-Digit</source>
+        <translation>NACA 5 ψηφίων</translation>
+    </message>
+    <message>
+        <source>NACA Modified 4-Digit</source>
+        <translation>Τροποποιημένη NACA 4 ψηφίων</translation>
+    </message>
+    <message>
+        <source>NACA 6-Series</source>
+        <translation>NACA σειράς 6</translation>
+    </message>
+    <message>
+        <source>NACA 6A-Series</source>
+        <translation>NACA σειράς 6A</translation>
+    </message>
+    <message>
+        <source>Same as Root</source>
+        <translation>Ίδιο με τη ρίζα</translation>
+    </message>
+    <message>
+        <source>Own Profile</source>
+        <translation>Δικό του προφίλ</translation>
+    </message>
+    <message>
+        <source>By Diameter</source>
+        <translation>Κατά διάμετρο</translation>
+    </message>
+    <message>
+        <source>By Diameter (%1)</source>
+        <translation>Κατά διάμετρο (%1)</translation>
+    </message>
+    <message>
+        <source>Whole Face</source>
+        <translation>Ολόκληρη έδρα</translation>
+    </message>
+    <message>
+        <source>Rest of the Face</source>
+        <translation>Υπόλοιπο της έδρας</translation>
+    </message>
+    <message>
+        <source>Longest Key That Fits (%1)</source>
+        <translation>Η μακρύτερη σφήνα που χωράει (%1)</translation>
+    </message>
+    <message>
+        <source>Lower Left</source>
+        <translation>Κάτω αριστερά</translation>
+    </message>
+    <message>
+        <source>Lower Right</source>
+        <translation>Κάτω δεξιά</translation>
+    </message>
+    <message>
+        <source>Upper Left</source>
+        <translation>Πάνω αριστερά</translation>
+    </message>
+    <message>
+        <source>Upper Right</source>
+        <translation>Πάνω δεξιά</translation>
+    </message>
+    <message>
+        <source>From End</source>
+        <translation>Από το άκρο</translation>
+    </message>
+    <message>
+        <source>Other End</source>
+        <translation>Άλλο άκρο</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -5594,6 +5801,18 @@ m/min</translation>
     <message>
         <source>The chat conversation saved in %1 is kept in a copy of the design outside the project, %2; MitCad Cloud gets the design without it.</source>
         <translation>Η συνομιλία που αποθηκεύτηκε στο %1 διατηρείται σε αντίγραφο του μοντέλου εκτός του έργου, στο %2. Στο MitCad Cloud αποστέλλεται το μοντέλο χωρίς τη συνομιλία.</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Η αναφορά σας βρίσκεται στο MitCad Cloud ως ζήτημα %1.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when MitCad Cloud is reachable and you are signed in.</source>
+        <translation>Η αναφορά σας περιμένει σε αυτόν τον υπολογιστή και θα σταλεί όταν το MitCad Cloud είναι προσβάσιμο και έχετε συνδεθεί.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Δεν ήταν δυνατή η αποστολή της αναφοράς: %1</translation>
     </message>
     <message>
         <source>MitCad Cloud notice</source>
@@ -5837,6 +6056,10 @@ m/min</translation>
     <message>
         <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
         <translation>Διαγράφηκε ή καταργήθηκε η πρόσβασή σας. Το αντίγραφό σας δεν είναι αποθηκευμένο εκεί.</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access to save it in MitCad Cloud.</source>
+        <translation>Η αποθηκευμένη έκδοση παραμένει σε αυτόν τον υπολογιστή. Ζητήστε δικαίωμα επεξεργασίας για να την αποθηκεύσετε στο MitCad Cloud.</translation>
     </message>
     <message>
         <source>Keep mine on this computer only</source>
@@ -6864,6 +7087,10 @@ m/min</translation>
         <translation>Μήκος σκέλους (z)</translation>
     </message>
     <message>
+        <source>Second Leg</source>
+        <translation>Δεύτερο σκέλος</translation>
+    </message>
+    <message>
         <source>Penetration</source>
         <translation>Διείσδυση</translation>
     </message>
@@ -7272,10 +7499,6 @@ m/min</translation>
         <translation>Γραμμή</translation>
     </message>
     <message>
-        <source>Draws a line on the sheet or in a view, outside the design</source>
-        <translation>Σχεδιάζει γραμμή στο φύλλο ή σε μια όψη, χωρίς να αλλάζει το μοντέλο</translation>
-    </message>
-    <message>
         <source>Click the line&apos;s two ends</source>
         <translation>Κάντε κλικ στα δύο άκρα της γραμμής</translation>
     </message>
@@ -7292,10 +7515,6 @@ m/min</translation>
         <translation>Τόξο</translation>
     </message>
     <message>
-        <source>Draws an arc on the sheet or in a view, outside the design</source>
-        <translation>Σχεδιάζει τόξο στο φύλλο ή σε μια όψη, χωρίς να αλλάζει το μοντέλο</translation>
-    </message>
-    <message>
         <source>Click the arc&apos;s center, its start, then its end (counter-clockwise)</source>
         <translation>Κάντε κλικ στο κέντρο, κατόπιν στην αρχή και τέλος στο άκρο του τόξου (αριστερόστροφα)</translation>
     </message>
@@ -7304,20 +7523,12 @@ m/min</translation>
         <translation>Κύκλος</translation>
     </message>
     <message>
-        <source>Draws a circle on the sheet or in a view, outside the design</source>
-        <translation>Σχεδιάζει κύκλο στο φύλλο ή σε μια όψη, χωρίς να αλλάζει το μοντέλο</translation>
-    </message>
-    <message>
         <source>Click the circle&apos;s center, then a point on it</source>
         <translation>Κάντε κλικ στο κέντρο του κύκλου και μετά σε ένα σημείο του</translation>
     </message>
     <message>
         <source>Rectangle</source>
         <translation>Ορθογώνιο</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
-        <translation>Σχεδιάζει ορθογώνιο στο φύλλο ή σε μια όψη, χωρίς να αλλάζει το μοντέλο</translation>
     </message>
     <message>
         <source>Click two opposite corners of the rectangle</source>
@@ -7518,106 +7729,6 @@ m/min</translation>
     <message>
         <source>Click the view to sketch in</source>
         <translation>Κάντε κλικ στην όψη όπου θα σχεδιάσετε το σκίτσο</translation>
-    </message>
-    <message>
-        <source>Sketch Line</source>
-        <translation>Γραμμή σκίτσου</translation>
-    </message>
-    <message>
-        <source>Draws a line in the open drawing sketch</source>
-        <translation>Σχεδιάζει μια γραμμή στο ανοικτό σκίτσο σχεδίου</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Κύκλος σκίτσου</translation>
-    </message>
-    <message>
-        <source>Draws a circle in the open drawing sketch</source>
-        <translation>Σχεδιάζει έναν κύκλο στο ανοικτό σκίτσο σχεδίου</translation>
-    </message>
-    <message>
-        <source>Click the center, then a point on the circle</source>
-        <translation>Κάντε κλικ στο κέντρο και μετά σε ένα σημείο του κύκλου</translation>
-    </message>
-    <message>
-        <source>Sketch Rectangle</source>
-        <translation>Ορθογώνιο σκίτσου</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle in the open drawing sketch</source>
-        <translation>Σχεδιάζει ένα ορθογώνιο στο ανοικτό σκίτσο σχεδίου</translation>
-    </message>
-    <message>
-        <source>Click two opposite corners</source>
-        <translation>Κάντε κλικ σε δύο απέναντι γωνίες</translation>
-    </message>
-    <message>
-        <source>Project</source>
-        <translation>Προβολή</translation>
-    </message>
-    <message>
-        <source>Brings an edge of the view into the open sketch, linked to it</source>
-        <translation>Μεταφέρει μια ακμή της όψης στο ανοικτό σκίτσο, συνδεδεμένη με αυτήν</translation>
-    </message>
-    <message>
-        <source>Click an edge of the view</source>
-        <translation>Κάντε κλικ σε μια ακμή της όψης</translation>
-    </message>
-    <message>
-        <source>Sketch Constraint</source>
-        <translation>Περιορισμός σκίτσου</translation>
-    </message>
-    <message>
-        <source>Holds items of the open sketch to one another</source>
-        <translation>Δεσμεύει μεταξύ τους στοιχεία του ανοικτού σκίτσου</translation>
-    </message>
-    <message>
-        <source>Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)</source>
-        <translation>Κάντε κλικ στο πρώτο στοιχείο και μετά στο δεύτερο (Οριζόντια και Κατακόρυφα: στη γραμμή και μετά οπουδήποτε)</translation>
-    </message>
-    <message>
-        <source>Coincident</source>
-        <translation>Σύμπτωση</translation>
-    </message>
-    <message>
-        <source>Parallel</source>
-        <translation>Παράλληλα</translation>
-    </message>
-    <message>
-        <source>Perpendicular</source>
-        <translation>Κάθετα</translation>
-    </message>
-    <message>
-        <source>Collinear</source>
-        <translation>Συνευθειακά</translation>
-    </message>
-    <message>
-        <source>Tangent</source>
-        <translation>Εφαπτομένη</translation>
-    </message>
-    <message>
-        <source>Equal</source>
-        <translation>Ισότητα</translation>
-    </message>
-    <message>
-        <source>Concentric</source>
-        <translation>Ομοκεντρία</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension</source>
-        <translation>Διάσταση σκίτσου</translation>
-    </message>
-    <message>
-        <source>Drives the open sketch&apos;s sizes at true size</source>
-        <translation>Καθορίζει τα μεγέθη του ανοικτού σκίτσου σε πραγματικό μέγεθος</translation>
-    </message>
-    <message>
-        <source>Click an item twice for its size, or two items for the distance or angle between them</source>
-        <translation>Κάντε κλικ δύο φορές σε ένα στοιχείο για το μέγεθός του ή σε δύο στοιχεία για την απόσταση ή τη γωνία μεταξύ τους</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>Τιμή</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -7976,6 +8087,22 @@ m/min</translation>
         <translation>Κάντε κλικ σε δύο κύκλους ή σε δύο παράλληλες ακμές (οι κύκλοι που φαίνονται από το πλάι μετρούν ως ακμές)</translation>
     </message>
     <message>
+        <source>Draws a line on the sheet, or in a view that it then follows</source>
+        <translation>Σχεδιάζει μια γραμμή στο φύλλο ή σε μια όψη, την οποία ακολουθεί στη συνέχεια</translation>
+    </message>
+    <message>
+        <source>Draws an arc on the sheet, or in a view that it then follows</source>
+        <translation>Σχεδιάζει ένα τόξο στο φύλλο ή σε μια όψη, την οποία ακολουθεί στη συνέχεια</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet, or in a view that it then follows</source>
+        <translation>Σχεδιάζει έναν κύκλο στο φύλλο ή σε μια όψη, την οποία ακολουθεί στη συνέχεια</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet, or in a view that it then follows</source>
+        <translation>Σχεδιάζει ένα ορθογώνιο στο φύλλο ή σε μια όψη, την οποία ακολουθεί στη συνέχεια</translation>
+    </message>
+    <message>
         <source>Puts a surface finish symbol on a face or on the sheet</source>
         <translation>Τοποθετεί σύμβολο ποιότητας επιφάνειας σε έδρα ή στο φύλλο</translation>
     </message>
@@ -8274,6 +8401,10 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Μόνο μια σκιασμένη όψη μπορεί να παραλείψει τις ακμές της</translation>
+    </message>
+    <message>
+        <source>Adds the sheet and zone of the circle or section line, on a sheet with zones</source>
+        <translation>Προσθέτει το φύλλο και τη ζώνη του κύκλου ή της γραμμής τομής, σε φύλλο με ζώνες</translation>
     </message>
     <message>
         <source>Start</source>
@@ -9787,6 +9918,26 @@ m/min</translation>
         <translation>Το %1 προστέθηκε ως T%2.</translation>
     </message>
     <message>
+        <source>Choose the Bigger Tool in: %1.</source>
+        <translation>Επιλέξτε το «Μεγαλύτερο εργαλείο» σε: %1.</translation>
+    </message>
+    <message>
+        <source>Left out, as they cut a Router Edge of the other design: %1.</source>
+        <translation>Παραλείφθηκαν, επειδή κόβουν ένα Φρεζάρισμα ακμής του άλλου μοντέλου: %1.</translation>
+    </message>
+    <message>
+        <source>Choose the operation to follow in: %1.</source>
+        <translation>Επιλέξτε την κατεργασία που θα ακολουθηθεί στο: %1.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Επιλέξτε τη γεωμετρία για: %1.</translation>
+    </message>
+    <message>
+        <source>Place the holding tabs again in: %1.</source>
+        <translation>Τοποθετήστε ξανά τις γέφυρες συγκράτησης στο: %1.</translation>
+    </message>
+    <message>
         <source>Not shown to AI assistants</source>
         <translation>Δεν εμφανίζεται στους βοηθούς ΤΝ</translation>
     </message>
@@ -10388,6 +10539,13 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>NewDesignMaterial</name>
+    <message>
+        <source>The default material for new designs was not found: new designs start with Steel. Choose another one in Preferences › Design.</source>
+        <translation>Το προεπιλεγμένο υλικό για νέα μοντέλα δεν βρέθηκε: τα νέα μοντέλα ξεκινούν με χάλυβα. Επιλέξτε άλλο στις Προτιμήσεις › Μοντέλο.</translation>
+    </message>
+</context>
+<context>
     <name>PanelLayouts</name>
     <message>
         <source>Panel layout</source>
@@ -10490,6 +10648,21 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ParameterNameDialog</name>
+    <message>
+        <source>The parameter&apos;s name: letters, digits and _, starting with a letter or _</source>
+        <translation>Το όνομα της παραμέτρου: γράμματα, ψηφία και _, με αρχή γράμμα ή _</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Όνομα</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Πληκτρολογήστε όνομα για την παράμετρο.</translation>
+    </message>
+</context>
+<context>
     <name>ParameterSuggest</name>
     <message>
         <source>An angle</source>
@@ -10524,6 +10697,42 @@ m/min</translation>
         <translation>μήκος</translation>
     </message>
     <message>
+        <source>a parameter needs a name</source>
+        <translation>μια παράμετρος χρειάζεται όνομα</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>Το %1 δεν είναι όνομα παραμέτρου: ένα όνομα αρχίζει με γράμμα ή _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>Το %1 δεν είναι όνομα παραμέτρου: ένα όνομα δεν περιέχει «%2», χρησιμοποιήστε γράμματα, ψηφία και _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>Το %1 δεν είναι όνομα παραμέτρου: ένα όνομα δεν έχει κενά, χρησιμοποιήστε γράμματα, ψηφία και _</translation>
+    </message>
+    <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>Το %1 είναι σταθερά, όχι όνομα παραμέτρου</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>Το %1 είναι μονάδα, όχι όνομα παραμέτρου</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>Το %1 είναι δεσμευμένη λέξη, όχι όνομα παραμέτρου</translation>
+    </message>
+    <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>Το %1 είναι συνάρτηση, όχι όνομα παραμέτρου</translation>
+    </message>
+    <message>
+        <source>%1 is taken: give another name</source>
+        <translation>Το %1 χρησιμοποιείται ήδη: δώστε άλλο όνομα</translation>
+    </message>
+    <message>
         <source>%1: this field takes a %2</source>
         <translation>%1: αυτό το πεδίο δέχεται %2</translation>
     </message>
@@ -10544,16 +10753,12 @@ m/min</translation>
         <translation>Το %1 υπάρχει ήδη (%2). Χρησιμοποιήστε το ή δώστε άλλο όνομα.</translation>
     </message>
     <message>
-        <source>%1 is a unit, a function or a constant of expressions: give another name.</source>
-        <translation>Το %1 είναι μονάδα, συνάρτηση ή σταθερά παραστάσεων. Δώστε άλλο όνομα.</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid name: use letters, digits and _, starting with a letter.</source>
-        <translation>Το %1 δεν είναι έγκυρο όνομα. Χρησιμοποιήστε γράμματα, ψηφία και _, με πρώτο χαρακτήρα γράμμα.</translation>
-    </message>
-    <message>
         <source>from %1</source>
         <translation>από %1</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>Το %1 ακολουθεί το %2 του συνδεδεμένου εξαρτήματος %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of a linked component</source>
@@ -14725,8 +14930,80 @@ m/min</translation>
         <translation>Εσωτερική ή εξωτερική έδρα προφίλ πλαισίου ή έδρα ξύλινου δομικού μέλους</translation>
     </message>
     <message>
+        <source>Camber</source>
+        <translation>Κυρτότητα</translation>
+    </message>
+    <message>
+        <source>The greatest height of the mean line, in percent of the chord; 0&#xa0;% is symmetric</source>
+        <translation>Το μέγιστο ύψος της μέσης γραμμής, ως ποσοστό της χορδής. 0&#xa0;%: συμμετρική αεροτομή</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Θέση κυρτότητας</translation>
+    </message>
+    <message>
+        <source>Where the greatest camber is, in percent of the chord from the leading edge</source>
+        <translation>Η θέση της μέγιστης κυρτότητας, ως ποσοστό της χορδής από την ακμή προσβολής</translation>
+    </message>
+    <message>
         <source>Thickness</source>
         <translation>Πάχος</translation>
+    </message>
+    <message>
+        <source>The greatest thickness in percent of the chord; 0.12 without the sign is 12&#xa0;%</source>
+        <translation>Το μέγιστο πάχος ως ποσοστό της χορδής. Το 0.12 χωρίς το σύμβολο σημαίνει 12&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Συντελεστής άνωσης σχεδίασης</translation>
+    </message>
+    <message>
+        <source>The lift coefficient the mean line is designed for; 0 is symmetric</source>
+        <translation>Ο συντελεστής άνωσης για τον οποίο σχεδιάζεται η μέση γραμμή. 0: συμμετρική αεροτομή</translation>
+    </message>
+    <message>
+        <source>Series</source>
+        <translation>Σειρά</translation>
+    </message>
+    <message>
+        <source>The second digit is where the pressure is least, in tenths of the chord</source>
+        <translation>Το δεύτερο ψηφίο δείχνει πού είναι ελάχιστη η πίεση, σε δέκατα της χορδής</translation>
+    </message>
+    <message>
+        <source>Reflexed</source>
+        <translation>Με ανάκαμψη</translation>
+    </message>
+    <message>
+        <source>Turns the mean line up at the rear, for little pitching moment</source>
+        <translation>Στρέφει τη μέση γραμμή προς τα πάνω στο πίσω μέρος, για μικρή ροπή πρόνευσης</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Δείκτης ακμής προσβολής</translation>
+    </message>
+    <message>
+        <source>How round the leading edge is: 6 as the four-digit profile&apos;s, less is sharper</source>
+        <translation>Πόσο στρογγυλή είναι η ακμή προσβολής: 6 όπως στο τετραψήφιο προφίλ, μικρότερη τιμή σημαίνει πιο αιχμηρή</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Θέση πάχους</translation>
+    </message>
+    <message>
+        <source>Where the profile is thickest, in percent of the chord</source>
+        <translation>Το σημείο όπου το προφίλ έχει το μέγιστο πάχος, ως ποσοστό της χορδής</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Ομοιόμορφο φορτίο</translation>
+    </message>
+    <message>
+        <source>How far back the mean line&apos;s load is even (a), in percent of the chord</source>
+        <translation>Μέχρι πού προς τα πίσω είναι ομοιόμορφο το φορτίο της μέσης γραμμής (a), ως ποσοστό της χορδής</translation>
+    </message>
+    <message>
+        <source>%1 does not use %2: its formula %3 is left out.</source>
+        <translation>%1: δεν χρησιμοποιείται η τιμή «%2» και ο τύπος της %3 παραλείπεται.</translation>
     </message>
     <message>
         <source>The sheet&apos;s thickness, for a sheet whose source leaves it open</source>
@@ -15617,8 +15894,87 @@ m/min</translation>
         <translation>Πλήθος πλανητών, ισαπέχοντες γύρω από τον ήλιο</translation>
     </message>
     <message>
+        <source>bent %1 of %2 turns</source>
+        <translation>λυγισμένη κατά %1 από %2 στροφές</translation>
+    </message>
+    <message>
+        <source>bent %1 turns</source>
+        <translation>λυγισμένη κατά %1 στροφές</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2° the other way</source>
+        <translation>λυγισμένη κατά %1° από %2° αντίστροφα</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2°</source>
+        <translation>λυγισμένη κατά %1° από %2°</translation>
+    </message>
+    <message>
+        <source>bent %1° the other way</source>
+        <translation>λυγισμένη κατά %1° αντίστροφα</translation>
+    </message>
+    <message>
+        <source>bent %1°</source>
+        <translation>λυγισμένη κατά %1°</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hinge(s) at %1°</source>
+        <translation>
+            <numerusform>%n άρθρωση στις %1°</numerusform>
+            <numerusform>%n αρθρώσεις στις %1°</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>kerfs %1 open</source>
+        <translation>εγκοπές ανοιχτές κατά %1</translation>
+    </message>
+    <message>
+        <source>kerfs closed</source>
+        <translation>κλειστές εγκοπές</translation>
+    </message>
+    <message>
+        <source>radius %1</source>
+        <translation>ακτίνα %1</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Κάμψη σανίδας</translation>
+    </message>
+    <message>
+        <source>Bends a board cut by Kerf Cuts around each kerf</source>
+        <translation>Κάμπτει μια σανίδα με «Εγκοπές κάμψης» γύρω από κάθε εγκοπή</translation>
+    </message>
+    <message>
+        <source>The board the Kerf Cuts cut, to bend</source>
+        <translation>Η σανίδα που έκοψαν οι «Εγκοπές κάμψης», για κάμψη</translation>
+    </message>
+    <message>
+        <source>Whether this Bend Board bends this Kerf Cuts</source>
+        <translation>Αν αυτή η «Κάμψη σανίδας» κάμπτει αυτές τις «Εγκοπές κάμψης»</translation>
+    </message>
+    <message>
+        <source>How far this Kerf Cuts&apos; bend is made, in per cent: 0 is flat, 100 the Kerf Cuts&apos; angle</source>
+        <translation>Πόσο προχωρά η κάμψη αυτών των «Εγκοπών κάμψης», επί τοις εκατό: 0 είναι επίπεδη, 100 η γωνία των «Εγκοπών κάμψης»</translation>
+    </message>
+    <message>
+        <source>Bend %1</source>
+        <translation>Κάμψη %1</translation>
+    </message>
+    <message>
         <source>Fixed</source>
         <translation>Σταθερό</translation>
+    </message>
+    <message>
+        <source>Which end of the row of hinges stays where it is</source>
+        <translation>Ποιο άκρο της σειράς αρθρώσεων μένει στη θέση του</translation>
+    </message>
+    <message>
+        <source>This board has no Kerf Cuts left to bend.</source>
+        <translation>Αυτή η σανίδα δεν έχει άλλες «Εγκοπές κάμψης» για κάμψη.</translation>
+    </message>
+    <message>
+        <source>Check at least one Kerf Cuts to bend.</source>
+        <translation>Επιλέξτε τουλάχιστον μία λειτουργία «Εγκοπές κάμψης» για κάμψη.</translation>
     </message>
     <message>
         <source>The member held still; the other two turn</source>
@@ -17496,6 +17852,14 @@ m/min</translation>
     <message>
         <source>Draft %1° or more against the pull</source>
         <translation>Κλίση αποκόλλησης %1° ή μεγαλύτερη αντίθετα προς τη διεύθυνση εξαγωγής</translation>
+    </message>
+    <message>
+        <source>Surface Deviation: from 0.0001 mm to 100 mm.</source>
+        <translation>Απόκλιση επιφάνειας: από 0.0001 mm έως 100 mm.</translation>
+    </message>
+    <message>
+        <source>Normal Deviation: from 0.5° to 90°.</source>
+        <translation>Απόκλιση καθέτου: από 0.5° έως 90°.</translation>
     </message>
     <message>
         <source>Pulled along %1; a face needs %2° of draft or more.</source>
@@ -21145,6 +21509,10 @@ m/min</translation>
         <translation>Κάντε κλικ σε μια πλευρά ενός προφίλ για να στερεωθεί πάνω της.</translation>
     </message>
     <message>
+        <source>Click the component&apos;s flat face that will lie on the profile, or a round face for a shaft</source>
+        <translation>Κάντε κλικ στην επίπεδη έδρα του εξαρτήματος που θα ακουμπά στο προφίλ ή σε στρογγυλή έδρα για άξονα</translation>
+    </message>
+    <message>
         <source>drilled Ø%1 mm</source>
         <translation>διάτρηση Ø%1 mm</translation>
     </message>
@@ -21201,10 +21569,6 @@ m/min</translation>
         <translation>Πλευρά προφίλ</translation>
     </message>
     <message>
-        <source>Click the flat face of the component that lies on the profile</source>
-        <translation>Κάντε κλικ στην επίπεδη έδρα του εξαρτήματος που εφάπτεται στο προφίλ</translation>
-    </message>
-    <message>
         <source>Click its mount holes</source>
         <translation>Κάντε κλικ στις οπές στερέωσής του</translation>
     </message>
@@ -21247,10 +21611,6 @@ m/min</translation>
     <message>
         <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
         <translation>Τοποθετεί ένα εξάρτημα σε προφίλ, κόβοντας τις οπές του, ή έναν άξονα σε οπή</translation>
-    </message>
-    <message>
-        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
-        <translation>Κάντε κλικ στην επίπεδη έδρα που ακουμπά στο προφίλ ή, για άξονα, σε μια στρογγυλή έδρα</translation>
     </message>
     <message>
         <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
@@ -21622,6 +21982,14 @@ m/min</translation>
         <translation>Οπή %1, %2</translation>
     </message>
     <message>
+        <source>A tapered thread starts at a free end, else at this one; the cylinder axis points to High End</source>
+        <translation>Το κωνικό σπείρωμα ξεκινά από ελεύθερο άκρο, αλλιώς από αυτό· ο άξονας του κυλίνδρου δείχνει προς το Άνω άκρο</translation>
+    </message>
+    <message>
+        <source>The end the thread is measured from; the cylinder axis points to High End, Low End is opposite</source>
+        <translation>Το άκρο από το οποίο μετριέται το σπείρωμα· ο άξονας του κυλίνδρου δείχνει προς το Άνω άκρο, το Κάτω άκρο είναι απέναντι</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Σπειρώματα σε κυλινδρικές έδρες, συμβολικά ή μοντελοποιημένα στη γεωμετρία</translation>
     </message>
@@ -21652,10 +22020,6 @@ m/min</translation>
     <message>
         <source>Thread Location</source>
         <translation>Θέση σπειρώματος</translation>
-    </message>
-    <message>
-        <source>The end the thread is measured from; a tapered thread starts at a free end, else at this one</source>
-        <translation>Το άκρο από το οποίο μετριέται το σπείρωμα. Το κωνικό σπείρωμα ξεκινά από ελεύθερο άκρο ενώ το κυλινδρικό ξεκινά από το επιλεγμένο άκρο</translation>
     </message>
     <message>
         <source>Fit to Thread</source>
@@ -22320,6 +22684,48 @@ m/min</translation>
         <translation>Δεν ήταν δυνατός ο υπολογισμός των επικαλύψεων σε αυτά τα ζεύγη: %1. Ενδέχεται να επικαλύπτονται. Ελέγξτε τα με την «Ανάλυση τομής».</translation>
     </message>
     <message>
+        <source>profile</source>
+        <comment>a thread&apos;s</comment>
+        <translation>προφίλ</translation>
+    </message>
+    <message>
+        <source>diameter</source>
+        <comment>a thread&apos;s</comment>
+        <translation>διάμετρος</translation>
+    </message>
+    <message>
+        <source>pitch</source>
+        <comment>a thread&apos;s</comment>
+        <translation>βήμα</translation>
+    </message>
+    <message>
+        <source>starts</source>
+        <comment>a thread&apos;s</comment>
+        <translation>αρχές σπειρώματος</translation>
+    </message>
+    <message>
+        <source>hand</source>
+        <comment>a thread&apos;s</comment>
+        <translation>φορά</translation>
+    </message>
+    <message>
+        <source>%1 in %2: %3</source>
+        <comment>a thread in another and what differs</comment>
+        <translation>%1 σε %2: %3</translation>
+    </message>
+    <message>
+        <source>Thread Mismatches</source>
+        <translation>Αναντιστοιχίες σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>Threaded Joints</source>
+        <translation>Κοχλιωτές συνδέσεις</translation>
+    </message>
+    <message>
+        <source>The threads %1 share %2 more by design</source>
+        <translation>Τα σπειρώματα %1 έχουν επιπλέον κοινό όγκο %2 λόγω της μορφής τους</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>Ζεύγος</translation>
     </message>
@@ -22334,6 +22740,18 @@ m/min</translation>
     <message>
         <source>The other pairs of the %1 bodies do not overlap.</source>
         <translation>Τα υπόλοιπα ζεύγη των %1 σωμάτων δεν επικαλύπτονται.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n threaded joint(s) hidden.</source>
+        <translation>
+            <numerusform>%n κοχλιωτή σύνδεση είναι κρυφή.</numerusform>
+            <numerusform>%n κοχλιωτές συνδέσεις είναι κρυφές.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <comment>threaded joints not listed</comment>
+        <translation>Κρυφές</translation>
     </message>
     <message>
         <source>The plane is beyond the bodies: it cuts them all away. Change Distance or turn on Flip.</source>
@@ -22628,6 +23046,30 @@ m/min</translation>
         <translation>Οι έδρες χρωματίζονται ανάλογα με την κλίση τους ως προς τη διεύθυνση αποκόλλησης από τη μήτρα</translation>
     </message>
     <message>
+        <source>Refinement</source>
+        <translation>Βελτίωση ανάλυσης</translation>
+    </message>
+    <message>
+        <source>How finely curved faces are divided for the colors and areas; finer takes longer</source>
+        <translation>Πόσο λεπτομερώς διαιρούνται οι καμπύλες έδρες για τα χρώματα και τα εμβαδά. Η λεπτομερέστερη διαίρεση διαρκεί περισσότερο</translation>
+    </message>
+    <message>
+        <source>Surface Deviation</source>
+        <translation>Απόκλιση επιφάνειας</translation>
+    </message>
+    <message>
+        <source>The largest distance between the triangles and the face</source>
+        <translation>Η μέγιστη απόσταση μεταξύ των τριγώνων και της έδρας</translation>
+    </message>
+    <message>
+        <source>Normal Deviation</source>
+        <translation>Απόκλιση καθέτου</translation>
+    </message>
+    <message>
+        <source>The largest angle between neighboring triangles of a face</source>
+        <translation>Η μέγιστη γωνία μεταξύ γειτονικών τριγώνων μιας έδρας</translation>
+    </message>
+    <message>
         <source>Faces colored by the type of their surface</source>
         <translation>Έδρες χρωματισμένες ανάλογα με τον τύπο της επιφάνειάς τους</translation>
     </message>
@@ -22802,6 +23244,22 @@ m/min</translation>
     <message>
         <source>Tolerance: more than 0 mm.</source>
         <translation>Ανοχή: πάνω από 0 mm.</translation>
+    </message>
+    <message>
+        <source>Recognize Threads</source>
+        <translation>Αναγνώριση σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>Leaves out the overlap of threads that fit each other and tells which do not</source>
+        <translation>Εξαιρεί την επικάλυψη των σπειρωμάτων που ταιριάζουν μεταξύ τους και δείχνει ποια δεν ταιριάζουν</translation>
+    </message>
+    <message>
+        <source>Show Threaded Joints</source>
+        <translation>Εμφάνιση κοχλιωτών συνδέσεων</translation>
+    </message>
+    <message>
+        <source>Lists the pairs that only overlap where their threads fit each other</source>
+        <translation>Παραθέτει τα ζεύγη που επικαλύπτονται μόνο εκεί όπου τα σπειρώματά τους ταιριάζουν μεταξύ τους</translation>
     </message>
     <message>
         <source>Points: from 1 to 2000000.</source>
@@ -23566,6 +24024,10 @@ m/min</translation>
     <message>
         <source>Along the joint&apos;s Z axis</source>
         <translation>Κατά μήκος του άξονα Z του συνδέσμου</translation>
+    </message>
+    <message>
+        <source>From the shoulder of one thread to the rim of the other; empty: the parts&apos; default</source>
+        <translation>Από τον ώμο του ενός σπειρώματος έως το χείλος του άλλου· κενό: η προεπιλογή των εξαρτημάτων</translation>
     </message>
     <message>
         <source>About the joint&apos;s Z axis</source>
@@ -24336,6 +24798,13 @@ m/min</translation>
         <translation>1 κοπή %1, κλειστή στις %2°</translation>
     </message>
     <message numerus="yes">
+        <source>%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</source>
+        <translation>
+            <numerusform>%n κοπή %1 · με βήμα %2 κάθετα στις εγκοπές (%3 στην κεντρική γραμμή) · %4 ξύλο ανάμεσα · άνοιγμα εγκοπής %5 στις %6°</numerusform>
+            <numerusform>%n κοπές %1 · με βήμα %2 κάθετα στις εγκοπές (%3 στην κεντρική γραμμή) · %4 ξύλο ανάμεσα · άνοιγμα εγκοπών %5 στις %6°</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
         <translation>
             <numerusform>%n κοπή %1 με βήμα %2 · %3 ξύλο ανάμεσα · άνοιγμα εγκοπής %4 στις %5°</numerusform>
@@ -24349,6 +24818,18 @@ m/min</translation>
     <message>
         <source>Bit %1° included (%2° per side)</source>
         <translation>Κοπτικό συνολικής γωνίας %1° (%2° ανά πλευρά)</translation>
+    </message>
+    <message>
+        <source>Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of board</source>
+        <translation>Έλικα: εγκοπές στις %1° · ανύψωση %2 ανά στροφή · %3 μεταξύ στροφών · στροφές: %4 · ύψος %5 · χρησιμοποιεί %6 σανίδας</translation>
+    </message>
+    <message>
+        <source>Kerfs at %1° from square, %2 hand</source>
+        <translation>Εγκοπές στις %1° από την κάθετο, φορά: %2</translation>
+    </message>
+    <message>
+        <source>Centers on the center line, from the end (%1): %2 · ± %3 at the edges</source>
+        <translation>Κέντρα στην κεντρική γραμμή, από το άκρο (%1): %2 · ± %3 στις άκρες</translation>
     </message>
     <message>
         <source>Centers from the end (%1): %2</source>
@@ -24409,6 +24890,54 @@ m/min</translation>
     <message>
         <source>How high the bend rises over its span</source>
         <translation>Το ύψος της κάμψης πάνω από το άνοιγμά της</translation>
+    </message>
+    <message>
+        <source>Kerf Angle</source>
+        <translation>Γωνία εγκοπών</translation>
+    </message>
+    <message>
+        <source>How far the kerfs lean from square to the board&apos;s edges; 0 for a ring, more for a helix</source>
+        <translation>Πόσο γέρνουν οι εγκοπές από την κάθετο στις άκρες της σανίδας· 0 για δακτύλιο, μεγαλύτερη για έλικα</translation>
+    </message>
+    <message>
+        <source>Rise per Turn</source>
+        <translation>Ανύψωση ανά στροφή</translation>
+    </message>
+    <message>
+        <source>How far the helix climbs along its axis in one turn</source>
+        <translation>Πόσο ανεβαίνει η έλικα κατά μήκος του άξονά της σε μία στροφή</translation>
+    </message>
+    <message>
+        <source>Gap Between Turns</source>
+        <translation>Διάκενο μεταξύ στροφών</translation>
+    </message>
+    <message>
+        <source>The space between one turn of the board and the next</source>
+        <translation>Η απόσταση ανάμεσα σε μία στροφή της σανίδας και την επόμενη</translation>
+    </message>
+    <message>
+        <source>Helix Height</source>
+        <translation>Ύψος έλικας</translation>
+    </message>
+    <message>
+        <source>The height of the whole helix, the board&apos;s width included</source>
+        <translation>Το ύψος ολόκληρης της έλικας, μαζί με το πλάτος της σανίδας</translation>
+    </message>
+    <message>
+        <source>Turns</source>
+        <translation>Στροφές</translation>
+    </message>
+    <message>
+        <source>How many turns the helix makes in the board</source>
+        <translation>Πόσες στροφές κάνει η έλικα στη σανίδα</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Φορά</translation>
+    </message>
+    <message>
+        <source>Which way the helix winds, Right or Left</source>
+        <translation>Προς ποια πλευρά τυλίγεται η έλικα, δεξιά ή αριστερά</translation>
     </message>
     <message>
         <source>Measured On</source>
@@ -25402,10 +25931,6 @@ m/min</translation>
         <translation>Το %1 βρίσκεται έξω από το %2, όπου τοποθετείται το εξάρτημα.</translation>
     </message>
     <message>
-        <source>Choose a component with mount frames in Insert from Library first.</source>
-        <translation>Στην Εισαγωγή από βιβλιοθήκη, επιλέξτε πρώτα εξάρτημα με συστήματα αναφοράς στερέωσης.</translation>
-    </message>
-    <message>
         <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
         <translation>Κάντε κλικ όπου στερεώνεται το %1, σε έδρα, επίπεδο, οπή ή πλέγμα πλάκας βάσης. Το Enter το εισάγει στην αρχή των αξόνων</translation>
     </message>
@@ -25422,6 +25947,18 @@ m/min</translation>
         <translation>%1, κατά διάμετρο</translation>
     </message>
     <message>
+        <source>Size %1, length %2, from %3</source>
+        <translation>Μέγεθος %1, μήκος %2, από %3</translation>
+    </message>
+    <message>
+        <source>Size %1, from %2</source>
+        <translation>Μέγεθος %1, από %2</translation>
+    </message>
+    <message>
+        <source>Choose a component in Insert from Library first.</source>
+        <translation>Επιλέξτε πρώτα ένα εξάρτημα στην Εισαγωγή από βιβλιοθήκη.</translation>
+    </message>
+    <message>
         <source>The chosen cells %1 overlap each other: click one of them to take it out.</source>
         <translation>Τα επιλεγμένα κελιά %1 επικαλύπτονται: κάντε κλικ σε ένα από αυτά για να το αφαιρέσετε.</translation>
     </message>
@@ -25436,6 +25973,10 @@ m/min</translation>
     <message>
         <source>No cells chosen: click free cells of the grid, drag over a block of them or press Fill Free Cells.</source>
         <translation>Δεν έχουν επιλεγεί κελιά: κάντε κλικ σε ελεύθερα κελιά του πλέγματος, σύρετε πάνω από ένα μπλοκ τους ή πατήστε Συμπλήρωση ελεύθερων κελιών.</translation>
+    </message>
+    <message>
+        <source>Size by the hole&apos;s thread: %1</source>
+        <translation>Μέγεθος κατά το σπείρωμα της οπής: %1</translation>
     </message>
     <message>
         <source>The component cannot be placed on these cells.</source>
@@ -25472,6 +26013,10 @@ m/min</translation>
         <translation>Κάντε κλικ σε ένα ελεύθερο κελί για να το προσθέσετε, σε ένα επιλεγμένο για να το αφαιρέσετε· η Τοποθέτηση τα τοποθετεί όλα σε ένα βήμα</translation>
     </message>
     <message>
+        <source>Place or Enter inserts %1 at the origin</source>
+        <translation>Η Τοποθέτηση ή το Enter εισάγει το %1 στην αρχή συντεταγμένων</translation>
+    </message>
+    <message>
         <source>In its hole %1</source>
         <translation>Στην οπή του %1</translation>
     </message>
@@ -25504,6 +26049,14 @@ m/min</translation>
         <translation>Το %1 τοποθετήθηκε στο %2.</translation>
     </message>
     <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>Εισήχθη στην αρχή συντεταγμένων άλλη μία παρουσία του %1, που έχει ήδη αυτές τις επιλογές. Συνδέστε την με την εντολή Σύνδεσμος.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
+        <translation>Το %1 εισήχθη στην αρχή συντεταγμένων: δεν έχει πλαίσιο στερέωσης. Συνδέστε το με την εντολή Σύνδεσμος.</translation>
+    </message>
+    <message>
         <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
         <translation>Εισήχθη μία ακόμη εμφάνιση του %1, το οποίο έχει ήδη αυτές τις επιλογές. Συνδέστε την με Σύνδεσμο, χρησιμοποιώντας τα συστήματα αναφοράς στερέωσης ως αρχές συνδέσμων.</translation>
     </message>
@@ -25525,10 +26078,6 @@ m/min</translation>
     <message>
         <source>Place Component</source>
         <translation>Τοποθέτηση εξαρτήματος</translation>
-    </message>
-    <message>
-        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
-        <translation>Τοποθετεί εξάρτημα βιβλιοθήκης σε έδρα, επίπεδο, οπή ή πλέγμα πλάκας βάσης</translation>
     </message>
     <message>
         <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
@@ -25555,16 +26104,28 @@ m/min</translation>
         <translation>Η Συμπλήρωση ελεύθερων κελιών επιλέγει κάθε ελεύθερο κελί στο οποίο χωράει το εξάρτημα· η Εκκαθάριση κελιών καθαρίζει την επιλογή</translation>
     </message>
     <message>
-        <source>The component&apos;s frame that goes on the pick; Automatic: its first, or the edge frame facing a grid</source>
-        <translation>Το σύστημα αναφοράς του εξαρτήματος που πηγαίνει στην επιλογή· Αυτόματα: το πρώτο του ή το σύστημα της ακμής του που βλέπει προς ένα πλέγμα</translation>
-    </message>
-    <message>
         <source>Shows the component&apos;s origin and mount frames; hidden, they still work for placing and joints</source>
         <translation>Εμφανίζει την αρχή και τα συστήματα αναφοράς στερέωσης του εξαρτήματος· όταν είναι κρυμμένα, εξακολουθούν να λειτουργούν για την τοποθέτηση και τους συνδέσμους</translation>
     </message>
     <message>
+        <source>Modeled Threads</source>
+        <translation>Μοντελοποιημένα σπειρώματα</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Κόβει τις αυλακώσεις των σπειρωμάτων στο σώμα. Όταν είναι ανενεργό, το σπείρωμα εμφανίζεται ως δακτύλιοι</translation>
+    </message>
+    <message>
         <source>Show Origins</source>
         <translation>Εμφάνιση αρχών</translation>
+    </message>
+    <message>
+        <source>Places a library component on a face, plane, hole or grid, or at the origin</source>
+        <translation>Τοποθετεί ένα εξάρτημα βιβλιοθήκης σε έδρα, επίπεδο, οπή ή πλέγμα, ή στην αρχή συντεταγμένων</translation>
+    </message>
+    <message>
+        <source>The component&apos;s frame on the pick; By Diameter: its size by the hole&apos;s thread, else its diameter</source>
+        <translation>Το πλαίσιο του εξαρτήματος στο σημείο επιλογής· Κατά διάμετρο: το μέγεθός του κατά το σπείρωμα της οπής, διαφορετικά κατά τη διάμετρό της</translation>
     </message>
     <message>
         <source>About the frame&apos;s Z; on a grid in quarter turns</source>
@@ -28314,12 +28875,104 @@ m/min</translation>
         <translation>Δόντια πολύσφηνου με εξελιγμένη ή ευθύγραμμες παρειές, σε άξονα ή οπή</translation>
     </message>
     <message>
+        <source>Shaft Groove</source>
+        <translation>Αυλάκωση άξονα</translation>
+    </message>
+    <message>
+        <source>A retaining ring&apos;s groove or a keyway, sized for the shaft or bore</source>
+        <translation>Αυλάκωση δακτυλίου ασφάλισης ή σφηναύλακα, με μέγεθος ανάλογο του άξονα ή της οπής</translation>
+    </message>
+    <message>
         <source>A shaft&apos;s cylindrical side or a bore&apos;s wall</source>
         <translation>Η κυλινδρική πλευρά άξονα ή το τοίχωμα οπής</translation>
     </message>
     <message>
+        <source>The groove of a retaining ring, the keyway of a parallel key, or a ring groove of typed sizes</source>
+        <translation>Η αυλάκωση ενός δακτυλίου ασφάλισης, η σφηναύλακα μιας παράλληλης σφήνας ή μια αυλάκωση δακτυλίου με μεγέθη που πληκτρολογείτε</translation>
+    </message>
+    <message>
+        <source>The standard the groove&apos;s sizes come from; those for the picked face are offered</source>
+        <translation>Το πρότυπο από το οποίο προέρχονται τα μεγέθη της αυλάκωσης. Προσφέρονται όσα ταιριάζουν στην επιλεγμένη έδρα</translation>
+    </message>
+    <message>
+        <source>By Diameter follows the shaft or the bore; a size chosen here stays</source>
+        <translation>Το «Κατά διάμετρο» ακολουθεί τον άξονα ή την οπή. Ένα μέγεθος που επιλέγεται εδώ παραμένει</translation>
+    </message>
+    <message>
         <source>Mate With</source>
         <translation>Συναρμογή με</translation>
+    </message>
+    <message>
+        <source>A face of a shaft&apos;s keyway, in this component or another; none: Standard, Size and Angle below</source>
+        <translation>Μια έδρα της σφηναύλακας ενός άξονα, σε αυτό ή σε άλλο εξάρτημα. Καμία: ισχύουν τα Πρότυπο, Μέγεθος και Γωνία παρακάτω</translation>
+    </message>
+    <message>
+        <source>From the end of the face nearer the pick; empty: the standard&apos;s smallest margin</source>
+        <translation>Από το άκρο της έδρας που είναι πιο κοντά στο σημείο επιλογής. Κενό: το ελάχιστο περιθώριο του προτύπου</translation>
+    </message>
+    <message>
+        <source>Offset To</source>
+        <translation>Μετατόπιση έως</translation>
+    </message>
+    <message>
+        <source>Far Side is the wall the ring bears on: a bearing&apos;s width and the ring&apos;s thickness</source>
+        <translation>Η «Μακρινή πλευρά» είναι το τοίχωμα στο οποίο εδράζεται ο δακτύλιος: το πλάτος ενός εδράνου και το πάχος του δακτυλίου</translation>
+    </message>
+    <message>
+        <source>Measure from the face&apos;s other end</source>
+        <translation>Μέτρηση από το άλλο άκρο της έδρας</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length: a standard key&apos;s or a custom one</source>
+        <translation>Το μήκος της σφηναύλακας: μιας τυποποιημένης σφήνας ή προσαρμοσμένο</translation>
+    </message>
+    <message>
+        <source>Custom Length</source>
+        <translation>Προσαρμοσμένο μήκος</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length along the face, round ends included</source>
+        <translation>Το μήκος της σφηναύλακας κατά μήκος της έδρας, μαζί με τα στρογγυλά άκρα</translation>
+    </message>
+    <message>
+        <source>Round for a key of form A, square for form B</source>
+        <translation>Στρογγυλά για σφήνα μορφής A, τετράγωνα για μορφή B</translation>
+    </message>
+    <message>
+        <source>Turns the keyway about the axis</source>
+        <translation>Περιστρέφει τη σφηναύλακα γύρω από τον άξονα</translation>
+    </message>
+    <message>
+        <source>The width&apos;s tolerance class on the drawing; the model stays nominal</source>
+        <translation>Η κλάση ανοχής του πλάτους στο σχέδιο. Το μοντέλο παραμένει στην ονομαστική διάσταση</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width; empty: the table&apos;s</source>
+        <translation>Το πλάτος της αυλάκωσης. Κενό: η τιμή του πίνακα</translation>
+    </message>
+    <message>
+        <source>Bottom Diameter</source>
+        <translation>Διάμετρος πυθμένα</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; empty: the table&apos;s</source>
+        <translation>Η διάμετρος στον πυθμένα της αυλάκωσης. Κενό: η τιμή του πίνακα</translation>
+    </message>
+    <message>
+        <source>From the round surface&apos;s highest point to the keyway&apos;s bottom; empty: the table&apos;s</source>
+        <translation>Από το υψηλότερο σημείο της κυλινδρικής επιφάνειας έως τον πυθμένα της σφηναύλακας. Κενό: η τιμή του πίνακα</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width along the axis</source>
+        <translation>Το πλάτος της αυλάκωσης κατά μήκος του άξονα</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; picking the face fills it in</source>
+        <translation>Η διάμετρος στον πυθμένα της αυλάκωσης. Συμπληρώνεται με την επιλογή της έδρας</translation>
+    </message>
+    <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Επιλέξτε μια έδρα της σφηναύλακας ενός άξονα.</translation>
     </message>
     <message>
         <source>A face of a shaft&apos;s spline, in this component or another, whose sizes the bore&apos;s spline takes</source>
@@ -29358,12 +30011,16 @@ m/min</translation>
         <translation>Σταθερή έδρα</translation>
     </message>
     <message>
-        <source>The flat face that stays, or a curved face or contour roll to lay flat</source>
-        <translation>Η επίπεδη έδρα που μένει σταθερή, ή μια καμπύλη έδρα ή κυλινδρική διαμόρφωση περιγράμματος προς ανάπτυξη</translation>
+        <source>The flat face that stays, or a curved face or formed flange to lay flat</source>
+        <translation>Η επίπεδη έδρα που μένει σταθερή ή μια καμπύλη έδρα ή ένα διαμορφωμένο χείλος προς ανάπτυξη</translation>
     </message>
     <message>
         <source>Faces of the bends or roll arcs to open; none to lay a curved face flat</source>
         <translation>Έδρες των κάμψεων ή των τόξων διαμόρφωσης που θα ανοίξουν. Χωρίς επιλογή, αναπτύσσεται καμπύλη έδρα</translation>
+    </message>
+    <message>
+        <source>The swept flange is straight here: pick one of its bends, or leave Bends empty to lay the whole flange flat.</source>
+        <translation>Το χείλος σάρωσης είναι ευθύγραμμο εδώ: επιλέξτε μία από τις κάμψεις του ή αφήστε το πεδίο «Κάμψεις» κενό για να αναπτυχθεί ολόκληρο το χείλος.</translation>
     </message>
     <message>
         <source>This part of the contour roll is straight: pick it on one of its arcs, or leave Bends empty to lay the whole roll flat.</source>
@@ -29792,6 +30449,14 @@ m/min</translation>
     <message>
         <source>Select lines and arcs of one sketch.</source>
         <translation>Επιλέξτε γραμμές και τόξα ενός σκαριφήματος.</translation>
+    </message>
+    <message>
+        <source>A sketch line on the face; on board also a smooth chain of lines and arcs</source>
+        <translation>Γραμμή σκαριφήματος στην έδρα· σε χαρτόνι και ομαλή αλυσίδα γραμμών και τόξων</translation>
+    </message>
+    <message>
+        <source>A bend line is made of straight lines and arcs, open at both ends.</source>
+        <translation>Η γραμμή κάμψης αποτελείται από ευθείες και τόξα και είναι ανοιχτή και στα δύο άκρα.</translation>
     </message>
     <message>
         <source>Contour Roll</source>
@@ -30356,6 +31021,102 @@ m/min</translation>
     <message>
         <source>Select a bend of a sheet, or the lines and curves of a section.</source>
         <translation>Επιλέξτε μια κάμψη ελάσματος ή τις γραμμές και τις καμπύλες μιας τομής.</translation>
+    </message>
+    <message>
+        <source>Swept Flange</source>
+        <translation>Χείλος σάρωσης</translation>
+    </message>
+    <message>
+        <source>A flange of a sketched profile along a sheet&apos;s curved or stepped edges</source>
+        <translation>Χείλος με προφίλ από σκίτσο κατά μήκος των καμπύλων ή κλιμακωτών ακμών ενός ελάσματος</translation>
+    </message>
+    <message>
+        <source>Flange Profile</source>
+        <translation>Προφίλ χείλους</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of one sketch, square to the path, from the edge at one end of it</source>
+        <translation>Γραμμές και τόξα ενός σκίτσου, κάθετου στη διαδρομή, από την ακμή στο ένα άκρο της</translation>
+    </message>
+    <message>
+        <source>Edge Path</source>
+        <translation>Διαδρομή ακμών</translation>
+    </message>
+    <message>
+        <source>Connected free edges, or their side faces, of one flat face of the sheet</source>
+        <translation>Συνδεδεμένες ελεύθερες ακμές μίας επίπεδης έδρας του ελάσματος ή οι πλευρικές τους έδρες</translation>
+    </message>
+    <message>
+        <source>The path goes on along the edges that run on tangent from those picked</source>
+        <translation>Η διαδρομή συνεχίζεται στις ακμές που ακολουθούν εφαπτομενικά τις επιλεγμένες</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal Radius</source>
+        <translation>Προσαρμοσμένη διαμήκης ακτίνα</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange have the rules&apos; bend radius</source>
+        <translation>Ανενεργό: οι κάμψεις κατά μήκος του χείλους χρησιμοποιούν την ακτίνα κάμψης των κανόνων</translation>
+    </message>
+    <message>
+        <source>Longitudinal Radius</source>
+        <translation>Διαμήκης ακτίνα</translation>
+    </message>
+    <message>
+        <source>The inside radius of the bends along the flange, at the profile&apos;s corners</source>
+        <translation>Η εσωτερική ακτίνα των κάμψεων κατά μήκος του χείλους, στις γωνίες του προφίλ</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal K-Factor</source>
+        <translation>Προσαρμοσμένος διαμήκης συντελεστής K</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange are laid flat with the rules&apos; K-factor</source>
+        <translation>Ανενεργό: οι κάμψεις κατά μήκος του χείλους αναπτύσσονται με τον συντελεστή K των κανόνων</translation>
+    </message>
+    <message>
+        <source>Longitudinal K-Factor</source>
+        <translation>Διαμήκης συντελεστής K</translation>
+    </message>
+    <message>
+        <source>Where the neutral line of the bends along the flange lies, from the inside (0 to 1)</source>
+        <translation>Πού βρίσκεται η ουδέτερη γραμμή των κάμψεων κατά μήκος του χείλους, από το εσωτερικό (0 έως 1)</translation>
+    </message>
+    <message>
+        <source>Own Transverse Radius</source>
+        <translation>Προσαρμοσμένη εγκάρσια ακτίνα</translation>
+    </message>
+    <message>
+        <source>Off: sharp corners of the path are rounded to the rules&apos; bend radius</source>
+        <translation>Ανενεργό: οι αιχμηρές γωνίες της διαδρομής στρογγυλεύονται με την ακτίνα κάμψης των κανόνων</translation>
+    </message>
+    <message>
+        <source>Transverse Radius</source>
+        <translation>Εγκάρσια ακτίνα</translation>
+    </message>
+    <message>
+        <source>The flange&apos;s least radius where a sharp corner of the path is rounded</source>
+        <translation>Η μικρότερη ακτίνα του χείλους εκεί όπου στρογγυλεύεται μια αιχμηρή γωνία της διαδρομής</translation>
+    </message>
+    <message>
+        <source>Own Transverse K-Factor</source>
+        <translation>Προσαρμοσμένος εγκάρσιος συντελεστής K</translation>
+    </message>
+    <message>
+        <source>Off: the turns of the path are laid flat with the rules&apos; K-factor</source>
+        <translation>Ανενεργό: οι στροφές της διαδρομής αναπτύσσονται με τον συντελεστή K των κανόνων</translation>
+    </message>
+    <message>
+        <source>Transverse K-Factor</source>
+        <translation>Εγκάρσιος συντελεστής K</translation>
+    </message>
+    <message>
+        <source>Where the neutral line lies where the path turns, from the inside (0 to 1)</source>
+        <translation>Πού βρίσκεται η ουδέτερη γραμμή εκεί όπου στρίβει η διαδρομή, από το εσωτερικό (0 έως 1)</translation>
+    </message>
+    <message>
+        <source>Select edges of one sheet for one swept flange.</source>
+        <translation>Επιλέξτε ακμές ενός ελάσματος για ένα χείλος σάρωσης.</translation>
     </message>
     <message>
         <source>Finger Joint</source>
@@ -31586,12 +32347,56 @@ m/min</translation>
         <translation>Περιεχόμενο, μέγεθος τετραγώνου και διόρθωση σφαλμάτων του κωδικού QR</translation>
     </message>
     <message>
+        <source>Chord Length</source>
+        <translation>Μήκος χορδής</translation>
+    </message>
+    <message>
+        <source>From the leading edge to the trailing edge</source>
+        <translation>Από την ακμή προσβολής έως την ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>Incidence Angle</source>
+        <translation>Γωνία πρόσπτωσης</translation>
+    </message>
+    <message>
+        <source>Turns the section about its pivot; a positive angle raises the leading edge</source>
+        <translation>Περιστρέφει τη διατομή γύρω από το κέντρο περιστροφής της. Θετική γωνία ανυψώνει την ακμή προσβολής</translation>
+    </message>
+    <message>
+        <source>The point of the chord that the position gives and the incidence turns about; 0&#xa0;%: leading edge</source>
+        <translation>Το σημείο της χορδής που ορίζει η θέση και γύρω από το οποίο εφαρμόζεται η πρόσπτωση. 0&#xa0;%: ακμή προσβολής</translation>
+    </message>
+    <message>
         <source>Position X</source>
         <translation>Θέση X</translation>
     </message>
     <message>
+        <source>Where the pivot is in the sketch</source>
+        <translation>Η θέση του κέντρου περιστροφής στο σκίτσο</translation>
+    </message>
+    <message>
         <source>Position Y</source>
         <translation>Θέση Y</translation>
+    </message>
+    <message>
+        <source>An airfoil section, standard or from a file, that follows its values</source>
+        <translation>Μια διατομή αεροτομής, τυποποιημένη ή από αρχείο, που ακολουθεί τις τιμές της</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Επεξεργασία αεροτομής</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s profile, trailing edge, chord length, incidence and position</source>
+        <translation>Το προφίλ, η ακμή εκφυγής, το μήκος χορδής, η πρόσπτωση και η θέση μιας αεροτομής</translation>
+    </message>
+    <message>
+        <source>The airfoil to change, by any of its curves</source>
+        <translation>Η αεροτομή προς αλλαγή, από οποιαδήποτε καμπύλη της</translation>
+    </message>
+    <message>
+        <source>Pick an airfoil of the sketch.</source>
+        <translation>Επιλέξτε μια αεροτομή του σκίτσου.</translation>
     </message>
     <message>
         <source>Pick a QR code.</source>
@@ -32954,8 +33759,8 @@ m/min</translation>
         <translation>Απόκρυψη/εμφάνιση περιορισμών και διαστάσεων</translation>
     </message>
     <message>
-        <source>Shows the constraints and dimensions when either is hidden, else hides both</source>
-        <translation>Εμφανίζει περιορισμούς και διαστάσεις αν ένα από τα δύο είναι κρυφό. Διαφορετικά, αποκρύπτει και τα δύο</translation>
+        <source>Steps through: both hidden, dimensions only, constraints only, both shown</source>
+        <translation>Εναλλάσσει διαδοχικά: και τα δύο κρυφά, μόνο διαστάσεις, μόνο περιορισμοί, και τα δύο ορατά</translation>
     </message>
     <message>
         <source>Redefine Sketch Plane</source>
@@ -33996,6 +34801,10 @@ m/min</translation>
         <translation>Επιλέξτε καμπύλες σκίτσου ή την καμπύλη ενός χαρακτηριστικού καμπύλης, όχι και τα δύο.</translation>
     </message>
     <message>
+        <source>Positive: widens profiles, leans open curves&apos; walls to their left as drawn. Negative: the other way</source>
+        <translation>Θετική τιμή: διευρύνει τα προφίλ και γέρνει τα τοιχώματα ανοιχτών καμπυλών προς τα αριστερά τους, όπως σχεδιάστηκαν. Αρνητική: αντίστροφα</translation>
+    </message>
+    <message>
         <source>The way the surface goes: a straight edge, an axis, a sketch line or a plane&apos;s normal</source>
         <translation>Η κατεύθυνση της επιφάνειας: ευθεία ακμή, άξονας, γραμμή σκίτσου ή η κάθετος ενός επιπέδου</translation>
     </message>
@@ -34800,6 +35609,22 @@ m/min</translation>
         <translation>Επιλέξτε άξονα.</translation>
     </message>
     <message>
+        <source>Keep Point</source>
+        <translation>Σημείο διατήρησης</translation>
+    </message>
+    <message>
+        <source>For a curve in several separate runs: click near a run to keep only that one</source>
+        <translation>Για καμπύλη σε πολλά ξεχωριστά τμήματα: κάντε κλικ κοντά σε ένα τμήμα για να διατηρηθεί μόνο αυτό</translation>
+    </message>
+    <message>
+        <source>Every run</source>
+        <translation>Όλα τα τμήματα</translation>
+    </message>
+    <message>
+        <source>Click in the view near the run to keep.</source>
+        <translation>Κάντε κλικ στην προβολή κοντά στο τμήμα που θα διατηρηθεί.</translation>
+    </message>
+    <message>
         <source>Isoparametric Curve</source>
         <translation>Ισοπαραμετρική καμπύλη</translation>
     </message>
@@ -35405,10 +36230,6 @@ m/min</translation>
         <translation>Περάστε το πινέλο κατά μήκος της γραμμής της εικόνας που θέλετε να ιχνηλατήσετε.</translation>
     </message>
     <message>
-        <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
-        <translation>Γωνιακή συγκόλληση, συγκόλληση αυλάκωσης, σημειακή ή διαμπερής συγκόλληση μεταξύ δύο τεμαχίων, με τη ραφή της στο μοντέλο</translation>
-    </message>
-    <message>
         <source>Fillet: in the corner. Groove: a butt joint&apos;s V. Spot: nuggets on a lap. Stake: through the other</source>
         <translation>Γωνιακή συγκόλληση: στη γωνία. Αυλάκωση: το V μιας συγκόλλησης με μετωπική σύνδεση. Σημειακή: ροζέτες σε επικάλυψη. Διείσδυση: διαμέσου του άλλου</translation>
     </message>
@@ -35421,40 +36242,136 @@ m/min</translation>
         <translation>Άλλο τεμάχιο</translation>
     </message>
     <message>
-        <source>The part it is welded to</source>
-        <translation>Το τεμάχιο με το οποίο συγκολλάται</translation>
-    </message>
-    <message>
         <source>Joint Edges</source>
         <translation>Ακμές ένωσης</translation>
     </message>
     <message>
-        <source>The part&apos;s edges on the other part; none: every edge of the joint</source>
-        <translation>Οι ακμές του τεμαχίου πάνω στο άλλο τεμάχιο. Χωρίς επιλογή χρησιμοποιούνται όλες οι ακμές της ένωσης</translation>
+        <source>Section of a fillet weld with its sizes</source>
+        <translation>Διατομή γωνιακής συγκόλλησης με τα μεγέθη της</translation>
     </message>
     <message>
-        <source>Leg</source>
-        <translation>Σκέλος</translation>
-    </message>
-    <message>
-        <source>A fillet&apos;s leg, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
-        <translation>Το σκέλος γωνιακής συγκόλλησης, το βάθος αυλάκωσης, η διάμετρος σημειακής συγκόλλησης ή το πλάτος διαμπερούς συγκόλλησης</translation>
+        <source>Section of a groove weld with its sizes</source>
+        <translation>Διατομή συγκόλλησης αυλάκωσης με τα μεγέθη της</translation>
     </message>
     <message>
         <source>Groove Angle</source>
         <translation>Γωνία αυλάκωσης</translation>
     </message>
     <message>
-        <source>The preparation&apos;s included angle; 0 for a square groove</source>
-        <translation>Η συνολική γωνία της προετοιμασίας. 0 για αυλάκωση με ευθείες παρειές</translation>
+        <source>Section of spot welds with their sizes</source>
+        <translation>Διατομή σημειακών συγκολλήσεων με τα μεγέθη τους</translation>
     </message>
     <message>
-        <source>Root Gap</source>
-        <translation>Διάκενο ρίζας</translation>
+        <source>Section of a stake weld with its sizes</source>
+        <translation>Διατομή συγκόλλησης διείσδυσης με τα μεγέθη της</translation>
     </message>
     <message>
-        <source>How far apart the parts are at the groove&apos;s root</source>
-        <translation>Η απόσταση μεταξύ των τεμαχίων στη ρίζα της αυλάκωσης</translation>
+        <source>Alpha</source>
+        <translation>Άλφα</translation>
+    </message>
+    <message>
+        <source>The angle between the other part&apos;s face and the bead&apos;s surface; follows from the legs</source>
+        <translation>Η γωνία μεταξύ της έδρας του άλλου τεμαχίου και της επιφάνειας του κορδονιού· προκύπτει από τα σκέλη</translation>
+    </message>
+    <message>
+        <source>Beta</source>
+        <translation>Βήτα</translation>
+    </message>
+    <message>
+        <source>The angle of the bead&apos;s side in the part; follows from z1 and s</source>
+        <translation>Η γωνία της πλευράς του κορδονιού μέσα στο τεμάχιο· προκύπτει από τα z1 και s</translation>
+    </message>
+    <message>
+        <source>Throat a</source>
+        <translation>Λαιμός a</translation>
+    </message>
+    <message>
+        <source>From the joint edge to the bead&apos;s surface; follows from the legs</source>
+        <translation>Από την ακμή της ένωσης έως την επιφάνεια του κορδονιού· προκύπτει από τα σκέλη</translation>
+    </message>
+    <message>
+        <source>The angle between the groove&apos;s sides: Beta1 and Beta2 together</source>
+        <translation>Η γωνία μεταξύ των πλευρών της αυλάκωσης: Beta1 και Beta2 μαζί</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the part at the surface: g1 and what Beta1 opens</source>
+        <translation>Πόσο ανοίγει η αυλάκωση μέσα στο τεμάχιο στην επιφάνεια: g1 και όσο ανοίγει το Beta1</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the other part at the surface: g2 and what Beta2 opens</source>
+        <translation>Πόσο ανοίγει η αυλάκωση μέσα στο άλλο τεμάχιο στην επιφάνεια: g2 και όσο ανοίγει το Beta2</translation>
+    </message>
+    <message>
+        <source>A fillet, groove, spot or stake weld between two parts or along one&apos;s own seam</source>
+        <translation>Συγκόλληση γωνιακή, αυλάκωσης, σημειακή ή διείσδυσης ανάμεσα σε δύο τεμάχια ή κατά μήκος του αρμού ενός τεμαχίου</translation>
+    </message>
+    <message>
+        <source>The part it is welded to. Groove: pick the same part to weld its own seam</source>
+        <translation>Το τεμάχιο στο οποίο συγκολλάται. Αυλάκωση: επιλέξτε το ίδιο τεμάχιο για να συγκολλήσετε τον δικό του αρμό</translation>
+    </message>
+    <message>
+        <source>The part&apos;s edges on the other part or along the seam; none: the joint&apos;s own</source>
+        <translation>Οι ακμές του τεμαχίου πάνω στο άλλο τεμάχιο ή κατά μήκος του αρμού· καμία: οι ακμές της ίδιας της ένωσης</translation>
+    </message>
+    <message>
+        <source>Depth s</source>
+        <translation>Βάθος s</translation>
+    </message>
+    <message>
+        <source>Leg z1</source>
+        <translation>Σκέλος z1</translation>
+    </message>
+    <message>
+        <source>A fillet&apos;s leg up the part, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
+        <translation>Το σκέλος γωνιακής συγκόλλησης πάνω στο τεμάχιο, το βάθος αυλάκωσης, η διάμετρος σημείου ή το πλάτος συγκόλλησης διείσδυσης</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>Σκέλος z2</translation>
+    </message>
+    <message>
+        <source>The fillet&apos;s leg along the other part</source>
+        <translation>Το σκέλος της γωνιακής συγκόλλησης κατά μήκος του άλλου τεμαχίου</translation>
+    </message>
+    <message>
+        <source>Penetration s</source>
+        <translation>Διείσδυση s</translation>
+    </message>
+    <message>
+        <source>How far the bead reaches under the part from the joint edge; a solid bead takes that out of the part</source>
+        <translation>Πόσο φτάνει το κορδόνι κάτω από το τεμάχιο από την ακμή της ένωσης· ένα στερεό κορδόνι αφαιρεί αυτόν τον όγκο από το τεμάχιο</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Γωνία λοξότμησης Beta1</translation>
+    </message>
+    <message>
+        <source>The part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>Η πλευρά της αυλάκωσης στο τεμάχιο, από την κάθετο στην επιφάνειά του· 0 χωρίς λοξότμηση</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Γωνία λοξότμησης Beta2</translation>
+    </message>
+    <message>
+        <source>The other part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>Η πλευρά της αυλάκωσης στο άλλο τεμάχιο, από την κάθετο στην επιφάνειά του· 0 χωρίς λοξότμηση</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Διάκενο ρίζας g1</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the part; a wider gap is filled too</source>
+        <translation>Από την ένωση έως τη ρίζα της αυλάκωσης στο τεμάχιο· γεμίζει και μεγαλύτερο διάκενο</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Διάκενο ρίζας g2</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the other part; a wider gap is filled too</source>
+        <translation>Από την ένωση έως τη ρίζα της αυλάκωσης στο άλλο τεμάχιο· γεμίζει και μεγαλύτερο διάκενο</translation>
     </message>
     <message>
         <source>Intermittent</source>
@@ -37232,6 +38149,34 @@ m/min</translation>
         <translation>κανένα</translation>
     </message>
     <message>
+        <source>The copy of %1 in the parts folder is linked in one of its presets. Changes to the copy come in with Update Link.</source>
+        <translation>Το αντίγραφο του %1 στον φάκελο τεμαχίων είναι συνδεδεμένο σε μία από τις προεπιλογές του. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
+    </message>
+    <message>
+        <source>The copy of %1 in the parts folder is linked in one of its configuration rows. Changes to the copy come in with Update Link.</source>
+        <translation>Το αντίγραφο του %1 στον φάκελο τεμαχίων είναι συνδεδεμένο σε μία από τις γραμμές διαμόρφωσής του. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
+    </message>
+    <message>
+        <source>Copy into the Parts Folder and &amp;Link</source>
+        <translation>Αντιγραφή στον φάκελο τεμαχίων και &amp;σύνδεση</translation>
+    </message>
+    <message>
+        <source>The copy in the parts folder is linked and followed when the design opens</source>
+        <translation>Το αντίγραφο στον φάκελο τεμαχίων συνδέεται και παρακολουθείται όταν ανοίγει το μοντέλο</translation>
+    </message>
+    <message>
+        <source>The copies in the parts folder are linked and followed when the design opens</source>
+        <translation>Τα αντίγραφα στον φάκελο τεμαχίων συνδέονται και παρακολουθούνται όταν ανοίγει το μοντέλο</translation>
+    </message>
+    <message>
+        <source>A component of the active component, with the file&apos;s bodies or components</source>
+        <translation>Εξάρτημα του ενεργού εξαρτήματος, με τα σώματα ή τα εξαρτήματα του αρχείου</translation>
+    </message>
+    <message>
+        <source>%1 component files: %2 imported, %3 missing, %4 failed</source>
+        <translation>%1 αρχεία εξαρτημάτων: %2 εισήχθησαν, %3 λείπουν, %4 απέτυχαν</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (SolidCraft design %2, file format %3)&lt;br&gt;%4 timeline features: %5.&lt;br&gt;%6 bodies, %7 sketches, %8 parameters, %9 joints.&lt;br&gt;Without a MitCad counterpart: %10.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (σχέδιο SolidCraft %2, μορφή αρχείου %3)&lt;br&gt;%4 χαρακτηριστικά ιστορικού: %5.&lt;br&gt;%6 σώματα, %7 σκίτσα, %8 παράμετροι, %9 αρθρώσεις.&lt;br&gt;Χωρίς αντίστοιχο στο MitCad: %10.</translation>
     </message>
@@ -37254,6 +38199,14 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (XT file, %2)&lt;br&gt;%3 bodies stored in the file, one base feature: %4.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (αρχείο XT, %2)&lt;br&gt;%3 σώματα αποθηκευμένα στο αρχείο, ένα βασικό χαρακτηριστικό: %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly)&lt;br&gt;%2; %3 sub-assemblies, %4 occurrences placed, %5 suppressed ones left out.&lt;br&gt;Checked against the file: %6 of %7 components&apos; bodies lie within the boxes it stores for them.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (συναρμολόγηση)&lt;br&gt;%2. %3 υποσυναρμολογήσεις, %4 παρουσίες τοποθετήθηκαν, %5 απενεργοποιημένες παραλείφθηκαν.&lt;br&gt;Έλεγχος με βάση το αρχείο: τα σώματα %6 από %7 εξαρτήματα βρίσκονται εντός των κουτιών που αποθηκεύει για αυτά.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (component)&lt;br&gt;%2 bodies stored in the file, one base feature: %3.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (εξάρτημα)&lt;br&gt;%2 σώματα αποθηκευμένα στο αρχείο, ένα βασικό χαρακτηριστικό: %3.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -37837,8 +38790,16 @@ Sign in now?</source>
         <translation>Αποθήκευση στο έργο και &amp;σύνδεση</translation>
     </message>
     <message>
+        <source>Save into the Parts Folder and &amp;Link</source>
+        <translation>Αποθήκευση στον φάκελο τεμαχίων και &amp;σύνδεση</translation>
+    </message>
+    <message>
         <source>The file in the project is linked and followed when the design opens</source>
         <translation>Το αρχείο στο έργο συνδέεται και διαβάζεται όταν ανοίγει το σχέδιο</translation>
+    </message>
+    <message>
+        <source>The file in the parts folder is linked and followed when the design opens</source>
+        <translation>Το αρχείο στον φάκελο τεμαχίων συνδέεται και παρακολουθείται όταν ανοίγει το μοντέλο</translation>
     </message>
     <message>
         <source>Save &amp;There and Link</source>
@@ -38053,8 +39014,110 @@ Sign in now?</source>
         <translation>Αυτόματη αποθήκευση</translation>
     </message>
     <message>
+        <source>%1 keeps its formula %2, not the %3 of %4.</source>
+        <translation>%1: διατηρείται ο τύπος %2 και όχι η τιμή %3 της %4.</translation>
+    </message>
+    <message>
+        <source>%1 keeps its formula %2: %3, not the %4 of %5.</source>
+        <translation>%1: διατηρείται ο τύπος %2, δηλαδή %3, και όχι η τιμή %4 της %5.</translation>
+    </message>
+    <message>
+        <source>Replace Formulas</source>
+        <translation>Αντικατάσταση τύπων</translation>
+    </message>
+    <message>
+        <source>There is no file %1.</source>
+        <translation>Δεν υπάρχει αρχείο %1.</translation>
+    </message>
+    <message>
+        <source>The file is too large to be an airfoil file.</source>
+        <translation>Το αρχείο είναι υπερβολικά μεγάλο για αρχείο αεροτομής.</translation>
+    </message>
+    <message>
+        <source>The file could not be opened: %1</source>
+        <translation>Δεν ήταν δυνατό το άνοιγμα του αρχείου: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s).</source>
+        <translation>
+            <numerusform>%n σημείο.</numerusform>
+            <numerusform>%n σημεία.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n point(s).</source>
+        <translation>
+            <numerusform>%1: %n σημείο.</numerusform>
+            <numerusform>%1: %n σημεία.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1, %2 of the chord.</source>
+        <translation>Οι καμπύλες τα ακολουθούν με απόκλιση έως %1, %2 της χορδής.</translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1 of the chord.</source>
+        <translation>Οι καμπύλες τα ακολουθούν με απόκλιση έως %1 της χορδής.</translation>
+    </message>
+    <message>
         <source>File</source>
         <translation>Αρχείο</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s coordinates, Selig or Lednicer; the design keeps the section, not the file</source>
+        <translation>Οι συντεταγμένες μιας αεροτομής, σε μορφή Selig ή Lednicer. Το μοντέλο κρατά τη διατομή, όχι το αρχείο</translation>
+    </message>
+    <message>
+        <source>Choose File…</source>
+        <translation>Επιλογή αρχείου…</translation>
+    </message>
+    <message>
+        <source>Choose Airfoil File</source>
+        <translation>Επιλογή αρχείου αεροτομής</translation>
+    </message>
+    <message>
+        <source>Airfoil files (*.dat *.txt *.csv);;All files (*)</source>
+        <translation>Αρχεία αεροτομής (*.dat *.txt *.csv);;Όλα τα αρχεία (*)</translation>
+    </message>
+    <message>
+        <source>Profile Type</source>
+        <translation>Τύπος προφίλ</translation>
+    </message>
+    <message>
+        <source>The family of profiles the values below belong to, or an airfoil file</source>
+        <translation>Η οικογένεια προφίλ στην οποία ανήκουν οι παρακάτω τιμές ή ένα αρχείο αεροτομής</translation>
+    </message>
+    <message>
+        <source>Such as NACA 2412, 23012, 0012-64 or 63A210: sets the values below, not their formulas</source>
+        <translation>Π.χ. NACA 2412, 23012, 0012-64 ή 63A210: ορίζει τις παρακάτω τιμές, όχι τους τύπους τους</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>Standard: as the profile has it; Sharp: a point; Custom Thickness: the same at any chord</source>
+        <translation>Τυπικό: όπως ορίζεται στο προφίλ. Αιχμηρό: μύτη. Προσαρμοσμένο πάχος: ίδιο για κάθε χορδή</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Πάχος ακμής</translation>
+    </message>
+    <message>
+        <source>The thickness of the trailing edge</source>
+        <translation>Το πάχος της ακμής εκφυγής</translation>
+    </message>
+    <message>
+        <source>Choose an airfoil file.</source>
+        <translation>Επιλέξτε ένα αρχείο αεροτομής.</translation>
+    </message>
+    <message>
+        <source>Give the value of %1.</source>
+        <translation>Δώστε τιμή για το πεδίο «%1».</translation>
+    </message>
+    <message>
+        <source>Give the thickness of the trailing edge.</source>
+        <translation>Δώστε το πάχος της ακμής εκφυγής.</translation>
     </message>
     <message>
         <source>Restore opens each selected design in its own document window, with these changes, not saved yet and without undo history. Unselected designs stay until you restore or discard them (File › Recover Designs).</source>
@@ -38679,14 +39742,6 @@ Kept together, the components get: %2</source>
         <translation>Αποκοπή κειμένου</translation>
     </message>
     <message>
-        <source>Copy Text</source>
-        <translation>Αντιγραφή κειμένου</translation>
-    </message>
-    <message>
-        <source>Paste Text</source>
-        <translation>Επικόλληση κειμένου</translation>
-    </message>
-    <message>
         <source>Select All</source>
         <translation>Επιλογή όλων</translation>
     </message>
@@ -38973,6 +40028,10 @@ Kept together, the components get: %2</source>
         <translation>Υλικά</translation>
     </message>
     <message>
+        <source>The filaments&apos; nozzle assignments</source>
+        <translation>Οι αντιστοιχίσεις των νημάτων σε ακροφύσια</translation>
+    </message>
+    <message>
         <source>Left out</source>
         <translation>Παραλείφθηκαν</translation>
     </message>
@@ -39249,6 +40308,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1, hidden: not offered in the pickers</source>
         <translation>%1, κρυφό: δεν εμφανίζεται στους επιλογείς</translation>
+    </message>
+    <message>
+        <source>Used for new designs</source>
+        <translation>Χρησιμοποιείται για νέα μοντέλα</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Χρήση για νέα μοντέλα</translation>
     </message>
     <message>
         <source>Any printer</source>
@@ -39851,6 +40918,10 @@ Kept together, the components get: %2</source>
         <translation>Διάσταση σκαριφήματος: επιλέξτε άλλο σημείο ή καμπύλη. Δεξί κλικ: Αναφοράς.</translation>
     </message>
     <message>
+        <source>Sketch Dimension: click where the value goes. Right-click: Angle, Distance of the handle&apos;s tip or Driven.</source>
+        <translation>Διάσταση σκίτσου: κάντε κλικ εκεί όπου θα τοποθετηθεί η τιμή. Δεξί κλικ: Γωνία, Απόσταση της άκρης της λαβής ή Αναφοράς.</translation>
+    </message>
+    <message>
         <source>Sketch Dimension: click where the value goes (or pick a second entity). Right-click: Driven.</source>
         <translation>Διάσταση σκαριφήματος: κάντε κλικ στη θέση της τιμής ή επιλέξτε δεύτερη οντότητα. Δεξί κλικ: Αναφοράς.</translation>
     </message>
@@ -39877,10 +40948,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>pick a second point</source>
         <translation>επιλέξτε δεύτερο σημείο</translation>
-    </message>
-    <message>
-        <source>pick a second spline handle</source>
-        <translation>επιλέξτε δεύτερη λαβή καμπύλης spline</translation>
     </message>
     <message>
         <source>pick a line</source>
@@ -39953,6 +41020,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 added.</source>
         <translation>Προστέθηκε %1.</translation>
+    </message>
+    <message>
+        <source>a point, midpoint or spline handle&apos;s tip and another of these or a curve; two curve ends become one point</source>
+        <translation>ένα σημείο, μέσο ή άκρη λαβής καμπύλης spline και ένα ακόμη από αυτά ή μία καμπύλη. Δύο άκρα καμπυλών ενώνονται σε ένα σημείο</translation>
+    </message>
+    <message>
+        <source>a second point or midpoint, or a spline handle&apos;s tip</source>
+        <translation>ένα δεύτερο σημείο ή μέσο, ή η άκρη μιας λαβής καμπύλης spline</translation>
+    </message>
+    <message>
+        <source>two lines, two circles or arcs, or a spline handle and a line or another handle</source>
+        <translation>δύο γραμμές, δύο κύκλους ή τόξα, ή μία λαβή καμπύλης spline και μία γραμμή ή δεύτερη λαβή</translation>
     </message>
     <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
@@ -40035,6 +41114,30 @@ Kept together, the components get: %2</source>
         <translation>επιλέξτε ένα τρίτο σημείο που θα μένει στο μέσο των δύο</translation>
     </message>
     <message>
+        <source>a handle&apos;s tip cannot be at the handle&apos;s own fit point: pick another point</source>
+        <translation>η άκρη μιας λαβής δεν μπορεί να βρίσκεται στο ίδιο το σημείο παρεμβολής της: επιλέξτε άλλο σημείο</translation>
+    </message>
+    <message>
+        <source>a handle&apos;s tip cannot be held on its own spline: pick another curve</source>
+        <translation>η άκρη μιας λαβής δεν μπορεί να συγκρατείται στη δική της καμπύλη spline: επιλέξτε άλλη καμπύλη</translation>
+    </message>
+    <message>
+        <source>pick a circle or an arc to go with the spline handle</source>
+        <translation>επιλέξτε κύκλο ή τόξο για τη λαβή καμπύλης spline</translation>
+    </message>
+    <message>
+        <source>pick a line or a second spline handle</source>
+        <translation>επιλέξτε γραμμή ή δεύτερη λαβή καμπύλης spline</translation>
+    </message>
+    <message>
+        <source>pick a point to go with the control polygon segment</source>
+        <translation>επιλέξτε ένα σημείο για το τμήμα του πολυγώνου ελέγχου</translation>
+    </message>
+    <message>
+        <source>the point is an end of that segment: pick another point</source>
+        <translation>το σημείο είναι άκρο αυτού του τμήματος: επιλέξτε άλλο σημείο</translation>
+    </message>
+    <message>
         <source>pick a line, an arc or a second point</source>
         <translation>επιλέξτε μια γραμμή, ένα τόξο ή ένα δεύτερο σημείο</translation>
     </message>
@@ -40091,10 +41194,6 @@ Kept together, the components get: %2</source>
         <translation>Το %1 προστέθηκε. Η επιλογή διατηρείται για την επόμενη εντολή.</translation>
     </message>
     <message>
-        <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
-        <translation>ένα σημείο ή μέσο και ένα σημείο, μέσο ή καμπύλη. Δύο άκρα καμπυλών ενώνονται σε ένα σημείο</translation>
-    </message>
-    <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>μία γραμμή ή λαβή καμπύλης spline, ή δύο σημεία ή μέσα</translation>
     </message>
@@ -40119,10 +41218,6 @@ Kept together, the components get: %2</source>
         <translation>μια οντότητα</translation>
     </message>
     <message>
-        <source>two lines, two circles or arcs, or two spline handles</source>
-        <translation>δύο γραμμές, δύο κύκλους ή τόξα, ή δύο λαβές καμπύλης spline</translation>
-    </message>
-    <message>
         <source>two circles or arcs</source>
         <translation>δύο κύκλους ή τόξα</translation>
     </message>
@@ -40131,16 +41226,8 @@ Kept together, the components get: %2</source>
         <translation>δύο γραμμές ή μία λαβή καμπύλης spline και μία γραμμή ή δεύτερη λαβή</translation>
     </message>
     <message>
-        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
-        <translation>δύο καμπύλες ή το τελικό σημείο μιας καμπύλης και μια καμπύλη· επιλέξτε καθεμία κοντά στο άκρο όπου πρέπει να εφάπτεται</translation>
-    </message>
-    <message>
         <source>two curves; pick each near the end where it should be tangent</source>
         <translation>δύο καμπύλες. Επιλέξτε καθεμία κοντά στο άκρο όπου πρέπει να εφάπτεται στην άλλη</translation>
-    </message>
-    <message>
-        <source>two lines, or a line and a straight body edge</source>
-        <translation>δύο γραμμές ή μία γραμμή και μία ευθύγραμμη ακμή σώματος</translation>
     </message>
     <message>
         <source>two lines</source>
@@ -40169,6 +41256,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Midpoint</source>
         <translation>Μέσο σημείο</translation>
+    </message>
+    <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent; or a spline handle and a circle or arc</source>
+        <translation>δύο καμπύλες ή το τελικό σημείο μιας καμπύλης και μια καμπύλη· επιλέξτε καθεμία κοντά στο άκρο όπου πρέπει να εφάπτεται· ή μία λαβή καμπύλης spline και έναν κύκλο ή τόξο</translation>
+    </message>
+    <message>
+        <source>two lines, a line and a straight body edge, or a spline handle and a line or another handle</source>
+        <translation>δύο γραμμές, μία γραμμή και μία ευθύγραμμη ακμή σώματος, ή μία λαβή καμπύλης spline και μία γραμμή ή δεύτερη λαβή</translation>
     </message>
     <message>
         <source>Fix/Unfix</source>
@@ -41893,10 +42988,6 @@ Kept together, the components get: %2</source>
         <translation>Δημιουργία παραμέτρου</translation>
     </message>
     <message>
-        <source>Type a name for the parameter.</source>
-        <translation>Πληκτρολογήστε ένα όνομα για την παράμετρο.</translation>
-    </message>
-    <message>
         <source>Make Parameter…</source>
         <translation>Δημιουργία παραμέτρου…</translation>
     </message>
@@ -42300,8 +43391,9 @@ Kept together, the components get: %2</source>
         <translation>Πλήρωση ζώνης %1 (%)</translation>
     </message>
     <message>
-        <source>%1 % of the infill</source>
-        <translation>%1 % της πλήρωσης</translation>
+        <source>%1 of the infill</source>
+        <extracomment>%1 a zone&apos;s share of the infill&apos;s volume with its percent sign (&quot;52 %&quot;).</extracomment>
+        <translation>%1 της πλήρωσης</translation>
     </message>
     <message>
         <source>The infill density this zone is printed with, 0 to 100</source>
@@ -42323,8 +43415,145 @@ Kept together, the components get: %2</source>
         <translation>Η Χρήση στις ρυθμίσεις εκτύπωσης μιας μελέτης αντοχής εκτύπωσης δημιουργεί τις ζώνες.</translation>
     </message>
     <message>
-        <source>An infill density is from 0 to 100 %.</source>
-        <translation>Η πυκνότητα πλήρωσης είναι από 0 έως 100 %.</translation>
+        <source>An infill density is from 0 to %1.</source>
+        <extracomment>%1 the highest density with its percent sign (&quot;100 %&quot;).</extracomment>
+        <translation>Η πυκνότητα πλήρωσης είναι από 0 έως %1.</translation>
+    </message>
+    <message>
+        <source>Wing</source>
+        <translation>Πτέρυγα</translation>
+    </message>
+    <message>
+        <source>A solid wing panel from a root and a tip airfoil</source>
+        <translation>Ένα στερεό τμήμα πτέρυγας από μια αεροτομή ρίζας και μια αεροτομή ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Span</source>
+        <translation>Εκπέτασμα</translation>
+    </message>
+    <message>
+        <source>From the root to the tip, square to the root; negative: the other way</source>
+        <translation>Από τη ρίζα έως το ακροπτερύγιο, κάθετα στη ρίζα. Αρνητικό: προς την αντίθετη πλευρά</translation>
+    </message>
+    <message>
+        <source>Root Chord</source>
+        <translation>Χορδή ρίζας</translation>
+    </message>
+    <message>
+        <source>The root&apos;s length; its quarter chord lies where the wing is placed</source>
+        <translation>Το μήκος της ρίζας. Το ένα τέταρτο της χορδής της βρίσκεται εκεί όπου τοποθετείται η πτέρυγα</translation>
+    </message>
+    <message>
+        <source>Tip Chord</source>
+        <translation>Χορδή ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s length from the leading to the trailing edge; a formula of the root chord keeps the taper</source>
+        <translation>Το μήκος του ακροπτερυγίου από την ακμή προσβολής έως την ακμή εκφυγής. Τύπος με τη χορδή ρίζας διατηρεί την εκλέπτυνση</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Γωνία οπισθόκλισης</translation>
+    </message>
+    <message>
+        <source>Angles</source>
+        <translation>Γωνίες</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive moves the tip towards the trailing edge</source>
+        <translation>Της γραμμής που διέρχεται από τα τέταρτα των χορδών. Θετική τιμή μετακινεί το ακροπτερύγιο προς την ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>Δίεδρη γωνία</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive raises the tip</source>
+        <translation>Της γραμμής που διέρχεται από τα τέταρτα των χορδών. Θετική τιμή ανυψώνει το ακροπτερύγιο</translation>
+    </message>
+    <message>
+        <source>The root&apos;s; positive raises the leading edge</source>
+        <translation>Της ρίζας. Θετική τιμή ανυψώνει την ακμή προσβολής</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s incidence less the root&apos;s; negative, the leading edge down, is washout</source>
+        <translation>Η πρόσπτωση του ακροπτερυγίου μείον της ρίζας. Αρνητική τιμή, με την ακμή προσβολής προς τα κάτω, είναι washout</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Άξονας στρέψης</translation>
+    </message>
+    <message>
+        <source>The point of each chord it turns about: 0&#xa0;% the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>Το σημείο κάθε χορδής γύρω από το οποίο στρέφεται: 0&#xa0;% η ακμή προσβολής, 100&#xa0;% η ακμή εκφυγής</translation>
+    </message>
+    <message>
+        <source>Root profile</source>
+        <translation>Προφίλ ρίζας</translation>
+    </message>
+    <message>
+        <source>Tip profile</source>
+        <translation>Προφίλ ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Same as Root: the tip follows the root&apos;s profile; Own Profile: values of its own</source>
+        <translation>Ίδιο με τη ρίζα: το ακροπτερύγιο ακολουθεί το προφίλ της ρίζας. Δικό του προφίλ: έχει δικές του τιμές</translation>
+    </message>
+    <message>
+        <source>nozzle %1</source>
+        <translation>ακροφύσιο %1</translation>
+    </message>
+    <message>
+        <source>nozzles %1</source>
+        <translation>ακροφύσια %1</translation>
+    </message>
+    <message>
+        <source>Default Material</source>
+        <translation>Προεπιλεγμένο υλικό</translation>
+    </message>
+    <message>
+        <source>Reading materials…</source>
+        <translation>Ανάγνωση υλικών…</translation>
+    </message>
+    <message>
+        <source>Select a board that Bend Board bent</source>
+        <translation>Επιλέξτε σανίδα που λύγισε η «Κάμψη σανίδας»</translation>
+    </message>
+    <message>
+        <source>The board is already flat</source>
+        <translation>Η σανίδα είναι ήδη επίπεδη</translation>
+    </message>
+    <message>
+        <source>The board is already bent</source>
+        <translation>Η σανίδα είναι ήδη λυγισμένη</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Επιπέδωση σανίδας</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Επαναφορά κάμψης</translation>
+    </message>
+    <message>
+        <source>Select only one board</source>
+        <translation>Επιλέξτε μόνο μία σανίδα</translation>
+    </message>
+    <message>
+        <source>Flatten Board on %1: %2</source>
+        <translation>Επιπέδωση σανίδας στο %1: %2</translation>
+    </message>
+    <message>
+        <source>Bend Again on %1: %2</source>
+        <translation>Επαναφορά κάμψης στο %1: %2</translation>
+    </message>
+    <message>
+        <source>Lays the board that Bend Board bent flat again, to cut it or for CAM</source>
+        <translation>Κάνει ξανά επίπεδη τη σανίδα που λύγισε η «Κάμψη σανίδας», για κοπή ή για CAM</translation>
+    </message>
+    <message>
+        <source>Bends the flattened board back to the shape Bend Board gave it</source>
+        <translation>Κάμπτει την επίπεδη σανίδα πίσω στο σχήμα που της έδωσε η «Κάμψη σανίδας»</translation>
     </message>
 </context>
 <context>
@@ -42430,6 +43659,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 (cannot be converted: %2)</source>
         <translation>%1 (δεν μπορεί να μετατραπεί: %2)</translation>
+    </message>
+    <message>
+        <source>Recognizing threads</source>
+        <translation>Αναγνώριση σπειρωμάτων</translation>
     </message>
     <message>
         <source>Could not recognize threads in %1: %2</source>
@@ -44145,10 +45378,6 @@ Kept together, the components get: %2</source>
         <translation>Ζέβρα</translation>
     </message>
     <message>
-        <source>Relief</source>
-        <translation>Ανάγλυφο</translation>
-    </message>
-    <message>
         <source>JLCCNC</source>
         <translation>JLCCNC</translation>
     </message>
@@ -44237,8 +45466,28 @@ Kept together, the components get: %2</source>
         <translation>Χάραξη V</translation>
     </message>
     <message>
+        <source>Swept Flange</source>
+        <translation>Χείλος σάρ.</translation>
+    </message>
+    <message>
         <source>Sheet Parts</source>
         <translation>Τεμ. φύλλου</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Επαν. κάμψης</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Κάμψη σανίδας</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Επιπ. σανίδας</translation>
+    </message>
+    <message>
+        <source>Shaft Groove</source>
+        <translation>Αυλ. άξονα</translation>
     </message>
     <message>
         <source>Flatten</source>
@@ -44301,14 +45550,6 @@ Kept together, the components get: %2</source>
         <translation>Σημ.</translation>
     </message>
     <message>
-        <source>Sketch Line</source>
-        <translation>Γραμ. σκίτσου</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Κύκλ. σκίτσου</translation>
-    </message>
-    <message>
         <source>Hatch Fill</source>
         <translation>Πλήρωση</translation>
     </message>
@@ -44323,18 +45564,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Plot Styles</source>
         <translation>Στυλ εκτύπ.</translation>
-    </message>
-    <message>
-        <source>Sketch Rect.</source>
-        <translation>Ορθ. σκίτσου</translation>
-    </message>
-    <message>
-        <source>Constraint</source>
-        <translation>Περιορισμός</translation>
-    </message>
-    <message>
-        <source>Sketch Dim.</source>
-        <translation>Διάστ. σκίτσ.</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -44427,6 +45656,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Symbol Library</source>
         <translation>Σύμβολα</translation>
+    </message>
+    <message>
+        <source>Open Linked</source>
+        <translation>Άνοιγμα συνδ.</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -44619,6 +45852,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Radiation</source>
         <translation>Ακτινοβολία</translation>
+    </message>
+    <message>
+        <source>Airfoil</source>
+        <translation>Αεροτομή</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Επεξ. αεροτ.</translation>
     </message>
     <message>
         <source>Plane Along Path</source>
@@ -45078,6 +46319,72 @@ Kept together, the components get: %2</source>
     <message>
         <source>Project / Intersect</source>
         <translation>Προβολή / Τομή</translation>
+    </message>
+</context>
+<context>
+    <name>RubberLaw</name>
+    <message>
+        <source>Neo-Hookean</source>
+        <translation>Neo-Hooke</translation>
+    </message>
+    <message>
+        <source>Type the Shore A hardness.</source>
+        <translation>Πληκτρολογήστε τη σκληρότητα Shore A.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</source>
+        <translation>
+            <numerusform>Προσθέστε τα σημεία μιας δοκιμής εφελκυσμού: αυτός ο νόμος χρειάζεται τουλάχιστον %n σημείο εκτός από το απαραμόρφωτο.</numerusform>
+            <numerusform>Προσθέστε τα σημεία μιας δοκιμής εφελκυσμού: αυτός ο νόμος χρειάζεται τουλάχιστον %n σημεία εκτός από το απαραμόρφωτο.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Type the constants this law takes: %1.</source>
+        <extracomment>%1 the constants still missing: &quot;C10, C01&quot;.</extracomment>
+        <translation>Πληκτρολογήστε τις σταθερές αυτού του νόμου: %1.</translation>
+    </message>
+    <message>
+        <source>At most %1 from the measured points</source>
+        <translation>Απόκλιση έως %1 από τα μετρημένα σημεία</translation>
+    </message>
+    <message>
+        <source>%1 not usable</source>
+        <extracomment>%1 a law that cannot follow the measured points.</extracomment>
+        <translation>%1: δεν μπορεί να χρησιμοποιηθεί</translation>
+    </message>
+    <message>
+        <source>Each law&apos;s distance: %1</source>
+        <extracomment>%1 the laws with their deviations: &quot;Neo-Hookean 12 %, Yeoh 0.4 %&quot;.</extracomment>
+        <translation>Απόκλιση κάθε νόμου: %1</translation>
+    </message>
+    <message>
+        <source>Holds to a stretch of %1</source>
+        <translation>Ισχύει έως λόγο επιμήκυνσης %1</translation>
+    </message>
+    <message>
+        <source>Not known to which stretch it holds: a study cannot warn past it</source>
+        <translation>Δεν είναι γνωστό έως ποιον λόγο επιμήκυνσης ισχύει: μια μελέτη δεν μπορεί να προειδοποιήσει για την υπέρβασή του</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus at a small stretch: %1</source>
+        <translation>Μέτρο Young σε μικρή έκταση: %1</translation>
+    </message>
+    <message>
+        <source>A rough estimate from the hardness (%1). Give measured values for results to rely on.</source>
+        <extracomment>%1 the publication the relation is from.</extracomment>
+        <translation>Μια πρόχειρη εκτίμηση από τη σκληρότητα (%1). Δώστε μετρημένες τιμές για αξιόπιστα αποτελέσματα.</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Λόγος επιμήκυνσης</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Ονομαστική τάση (%1)</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Μετρημένα</translation>
     </message>
 </context>
 <context>
@@ -46072,6 +47379,10 @@ Kept together, the components get: %2</source>
         <translation>Βήματα σκίτσου</translation>
     </message>
     <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Εξαγωγή του ιστορικού με σύρσιμο από το άκρο του</translation>
+    </message>
+    <message>
         <source>Subcomponents in the timeline</source>
         <translation>Υποεξαρτήματα στο ιστορικό</translation>
     </message>
@@ -46186,6 +47497,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Ground first component</source>
         <translation>Στερέωση του πρώτου εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>Προεπιλεγμένο υλικό για νέα μοντέλα</translation>
     </message>
     <message>
         <source>At start</source>
@@ -46616,6 +47931,14 @@ Kept together, the components get: %2</source>
         <translation>Αναδιπλωμένη κάρτα διαμορφώσεων</translation>
     </message>
     <message>
+        <source>Browser card folded</source>
+        <translation>Αναδιπλωμένη κάρτα δέντρου μοντέλου</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Αναδιπλωμένη κάρτα ιστορικού</translation>
+    </message>
+    <message>
         <source>Timeline hidden</source>
         <translation>Κρυφό ιστορικό</translation>
     </message>
@@ -46749,14 +48072,6 @@ Kept together, the components get: %2</source>
         <translation>Η ισορροπία δεν είναι γνωστή: δώστε υλικά στα σώματα ή πληκτρολογήστε μια μάζα.</translation>
     </message>
     <message>
-        <source>Stable: the center of gravity is %1 in front of the neutral point, %2 % of the mean chord.</source>
-        <translation>Ευσταθές: το κέντρο βάρους βρίσκεται %1 μπροστά από το ουδέτερο σημείο, %2 % της μέσης χορδής.</translation>
-    </message>
-    <message>
-        <source>Not stable: the center of gravity is %1 behind the neutral point, %2 % of the mean chord.</source>
-        <translation>Ασταθές: το κέντρο βάρους βρίσκεται %1 πίσω από το ουδέτερο σημείο, %2 % της μέσης χορδής.</translation>
-    </message>
-    <message>
         <source>Lift %1, drag %2, lift-to-drag ratio %3</source>
         <translation>Άνωση %1, οπισθέλκουσα %2, λόγος άνωσης προς οπισθέλκουσα %3</translation>
     </message>
@@ -46765,8 +48080,16 @@ Kept together, the components get: %2</source>
         <translation>Η άνωση είναι %1 φορές το βάρος</translation>
     </message>
     <message>
-        <source>%1 %2 %3</source>
-        <translation>%1 %2 %3</translation>
+        <source>Stable: the center of gravity is %1 in front of the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Ευσταθές: το κέντρο βάρους βρίσκεται %1 μπροστά από το ουδέτερο σημείο, %2&#xa0;% της μέσης χορδής.</translation>
+    </message>
+    <message>
+        <source>Not stable: the center of gravity is %1 behind the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Ασταθές: το κέντρο βάρους βρίσκεται %1 πίσω από το ουδέτερο σημείο, %2&#xa0;% της μέσης χορδής.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
     </message>
     <message>
         <source>nose up</source>
@@ -46805,8 +48128,12 @@ Kept together, the components get: %2</source>
         <translation>Ένα τμήμα του αεροσκάφους έχει ξεπεράσει την απώλεια στήριξης</translation>
     </message>
     <message>
-        <source>The part nearest to its stall has %1 % of its lift left</source>
-        <translation>Στο τμήμα που είναι πιο κοντά στην απώλεια στήριξης απομένει %1 % της άνωσής του</translation>
+        <source>The part nearest to its stall has %1&#xa0;% of its lift left</source>
+        <translation>Στο τμήμα που είναι πιο κοντά στην απώλεια στήριξης απομένει %1&#xa0;% της άνωσής του</translation>
+    </message>
+    <message>
+        <source>%1, angle of attack %2°</source>
+        <translation>%1, γωνία προσβολής %2°</translation>
     </message>
     <message>
         <source>Neutral point</source>
@@ -46821,12 +48148,12 @@ Kept together, the components get: %2</source>
         <translation>Επιθυμητό κέντρο βάρους</translation>
     </message>
     <message>
-        <source>%1 %2, angle of attack %3°</source>
-        <translation>%1 %2, γωνία προσβολής %3°</translation>
+        <source>%1&#xa0;% of the way out</source>
+        <translation>στο %1&#xa0;% προς το άκρο</translation>
     </message>
     <message>
-        <source>%1, %2 %: chord %3 %4, twist %5°</source>
-        <translation>%1, %2 %: χορδή %3 %4, συστροφή %5°</translation>
+        <source>%1, %2: chord %3, twist %4°</source>
+        <translation>%1, %2: χορδή %3, συστροφή %4°</translation>
     </message>
 </context>
 <context>
@@ -46943,6 +48270,10 @@ Kept together, the components get: %2</source>
         <translation>Εμφανίζεται %1 φορές βραδύτερα από την πραγματικότητα.</translation>
     </message>
     <message>
+        <source>Throttle %1&#xa0;%</source>
+        <translation>Γκάζι %1&#xa0;%</translation>
+    </message>
+    <message>
         <source>Stalled</source>
         <translation>Σε απώλεια στήριξης</translation>
     </message>
@@ -46951,8 +48282,8 @@ Kept together, the components get: %2</source>
         <translation>Η πτήση τερματίστηκε: η κίνηση έγινε υπερβολικά γρήγορη για υπολογισμό.</translation>
     </message>
     <message>
-        <source>The aircraft hit the ground at %1 %2.</source>
-        <translation>Το αεροσκάφος χτύπησε στο έδαφος με %1 %2.</translation>
+        <source>The aircraft hit the ground at %1.</source>
+        <translation>Το αεροσκάφος χτύπησε στο έδαφος με %1.</translation>
     </message>
 </context>
 <context>
@@ -46969,11 +48300,6 @@ Kept together, the components get: %2</source>
         <translation>κανένας</translation>
     </message>
     <message>
-        <source>%1 %: %2 % of the infill</source>
-        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume.</extracomment>
-        <translation>%1 %: %2 % της πλήρωσης</translation>
-    </message>
-    <message>
         <source>%1: no interior left</source>
         <translation>%1: δεν απομένει εσωτερικό</translation>
     </message>
@@ -46986,18 +48312,24 @@ Kept together, the components get: %2</source>
         <translation>%1 (επιλέχθηκε)</translation>
     </message>
     <message>
-        <source>%1: infill %2 %, stiffness %3, safety %4 material, %5 layers</source>
-        <extracomment>%1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
-        <translation>%1: πλήρωση %2 %, δυσκαμψία %3, ασφάλεια υλικού %4, στρώσεων %5</translation>
+        <source>%1: %2 of the infill</source>
+        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume, both with their percent sign (&quot;15 %&quot;).</extracomment>
+        <translation>%1: %2 της πλήρωσης</translation>
     </message>
     <message>
-        <source>%1 % stiffer than uniform %2 % infill of the same mass</source>
-        <extracomment>%1 percent, %2 the uniform infill&apos;s density.</extracomment>
-        <translation>%1 % πιο δύσκαμπτο από ομοιόμορφη πλήρωση %2 % ίδιας μάζας</translation>
+        <source>%1: infill %2, stiffness %3, safety %4 material, %5 layers</source>
+        <extracomment>%1 the wall loops, %2 the mean infill density with its percent sign, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
+        <translation>%1: πλήρωση %2, δυσκαμψία %3, ασφάλεια υλικού %4, στρώσεων %5</translation>
     </message>
     <message>
-        <source>%1 % less stiff than uniform %2 % infill of the same mass</source>
-        <translation>%1 % λιγότερο δύσκαμπτο από ομοιόμορφη πλήρωση %2 % ίδιας μάζας</translation>
+        <source>%1 stiffer than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much stiffer, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>%1 πιο δύσκαμπτο από ομοιόμορφη πλήρωση %2 ίδιας μάζας</translation>
+    </message>
+    <message>
+        <source>%1 less stiff than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much less stiff, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>%1 λιγότερο δύσκαμπτο από ομοιόμορφη πλήρωση %2 ίδιας μάζας</translation>
     </message>
     <message>
         <source>Material safety factor %1, lower than the uniform infill&apos;s %2</source>
@@ -47016,9 +48348,9 @@ Kept together, the components get: %2</source>
         <translation>Συντελεστής ασφάλειας πρόσφυσης στρώσεων %1, ομοιόμορφη πλήρωση %2</translation>
     </message>
     <message>
-        <source>Estimated mass %1 g, filament %2 m</source>
-        <extracomment>%1 grams, %2 meters of filament.</extracomment>
-        <translation>Εκτιμώμενη μάζα %1 g, νήμα %2 m</translation>
+        <source>Estimated mass %1, filament %2</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;), %2 the filament&apos;s length with its unit (&quot;4.1 m&quot;).</extracomment>
+        <translation>Εκτιμώμενη μάζα %1, νήμα %2</translation>
     </message>
     <message>
         <source>Optimized infill: %1</source>
@@ -47032,10 +48364,13 @@ Kept together, the components get: %2</source>
         <source>Stopped before the last count: Solve tries them all</source>
         <translation>Διακόπηκε πριν από το τελευταίο πλήθος: η Επίλυση τα δοκιμάζει όλα</translation>
     </message>
-    <message>
-        <source>infill with %1 (%2 of %3), iteration %4</source>
-        <extracomment>%1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.</extracomment>
-        <translation>πλήρωση με %1 (%2 από %3), επανάληψη %4</translation>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Επίλυση του %1: πλήρωση με %n βρόχο τοιχώματος (%2 από %3), επανάληψη %4</numerusform>
+            <numerusform>Επίλυση του %1: πλήρωση με %n βρόχους τοιχώματος (%2 από %3), επανάληψη %4</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47109,6 +48444,10 @@ Kept together, the components get: %2</source>
         <translation>Μη ενημερωμένο: το μοντέλο άλλαξε</translation>
     </message>
     <message>
+        <source>Colors: %1</source>
+        <translation>Χρώματα: %1</translation>
+    </message>
+    <message>
         <source>Deformation ×%1</source>
         <translation>Παραμόρφωση ×%1</translation>
     </message>
@@ -47125,8 +48464,17 @@ Kept together, the components get: %2</source>
         <translation>, %1 ζώνες χρώματος</translation>
     </message>
     <message>
+        <source>; colors: %1</source>
+        <translation>· χρώματα: %1</translation>
+    </message>
+    <message>
         <source>; gray: not known</source>
         <translation>; γκρι: άγνωστο</translation>
+    </message>
+    <message>
+        <source>; load %1 of the full load, still solving</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>· φορτίο %1 του πλήρους, η επίλυση συνεχίζεται</translation>
     </message>
     <message>
         <source>; out of date: the design changed</source>
@@ -47147,9 +48495,46 @@ Kept together, the components get: %2</source>
         <source>Every load case watched; %1 changed the most</source>
         <translation>Παρακολουθήθηκαν όλες οι περιπτώσεις φόρτισης. Περισσότερο άλλαξε: %1</translation>
     </message>
+    <message numerus="yes">
+        <source>%n element(s): %1, changed %2</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;), %2 its change with its percent sign (&quot;1.2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>%n στοιχείο: %1, μεταβολή %2</numerusform>
+            <numerusform>%n στοιχεία: %1, μεταβολή %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n element(s): %1</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>
+            <numerusform>%n στοιχείο: %1</numerusform>
+            <numerusform>%n στοιχεία: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: settled within %1 after %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Σύγκλιση πλέγματος: σταθεροποιήθηκε εντός %1 μετά από %n πλέγμα</numerusform>
+            <numerusform>Σύγκλιση πλέγματος: σταθεροποιήθηκε εντός %1 μετά από %n πλέγματα</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: not settled within %1 in %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Σύγκλιση πλέγματος: δεν σταθεροποιήθηκε εντός %1 με %n πλέγμα</numerusform>
+            <numerusform>Σύγκλιση πλέγματος: δεν σταθεροποιήθηκε εντός %1 με %n πλέγματα</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Still finer meshes would change it by about %1 %</source>
-        <translation>Ακόμη πυκνότερα πλέγματα θα το άλλαζαν κατά περίπου %1 %</translation>
+        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
+        <translation>. Η αιχμή συνεχίζει να αυξάνεται, όπως σε αιχμηρή γωνία ή σημειακό φορτίο: διαβάστε τα αποτελέσματα μακριά από αυτήν</translation>
+    </message>
+    <message>
+        <source>Still finer meshes would change it by about %1</source>
+        <extracomment>%1 the change with its percent sign (&quot;0.96 %&quot;).</extracomment>
+        <translation>Ακόμη λεπτότερα πλέγματα θα το μετέβαλλαν κατά περίπου %1</translation>
     </message>
     <message>
         <source>A finer mesh could not be solved. The results are of the last one that was: %1</source>
@@ -47158,6 +48543,692 @@ Kept together, the components get: %2</source>
     <message>
         <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
         <translation>Το πλέγμα δεν έγινε πυκνότερο εκεί όπου διαβάζεται το αποτέλεσμα. Δώστε στις έδρες εκεί τοπικό μέγεθος στις «Ρυθμίσεις πλέγματος».</translation>
+    </message>
+    <message>
+        <source>Meshing %1…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, ανάγνωση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, ανάγνωση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, διαίρεση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, διαίρεση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, πλήρωση του όγκου…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, πλήρωση του όγκου…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, καθορισμός μεγέθους των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, καθορισμός μεγέθους των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, πύκνωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, πύκνωση των στοιχείων, γύρος %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, πύκνωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, πύκνωση των στοιχείων, γύρος %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, βελτίωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, βελτίωση των στοιχείων, γύρος %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, βελτίωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, βελτίωση των στοιχείων, γύρος %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, προσαρμογή των στοιχείων στην επιφάνεια…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, προσαρμογή των στοιχείων στην επιφάνεια…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, εξομάλυνση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2, εξομάλυνση των στοιχείων, γύρος %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, εξομάλυνση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3, εξομάλυνση των στοιχείων, γύρος %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Δημιουργία πλέγματος του %1: %2%, %3…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, ανάγνωση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, ανάγνωση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, ανάγνωση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, ανάγνωση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, διαίρεση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, διαίρεση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, διαίρεση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, διαίρεση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, πλήρωση του όγκου…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, πλήρωση του όγκου…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, πλήρωση του όγκου…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, πλήρωση του όγκου…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, καθορισμός μεγέθους των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, καθορισμός μεγέθους των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, καθορισμός μεγέθους των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, καθορισμός μεγέθους των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, πύκνωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, πύκνωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, πύκνωση των στοιχείων, γύρος %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, πύκνωση των στοιχείων, γύρος %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, πύκνωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, πύκνωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, πύκνωση των στοιχείων, γύρος %4…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, πύκνωση των στοιχείων, γύρος %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, βελτίωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, βελτίωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, βελτίωση των στοιχείων, γύρος %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, βελτίωση των στοιχείων, γύρος %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, βελτίωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, βελτίωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, βελτίωση των στοιχείων, γύρος %4…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, βελτίωση των στοιχείων, γύρος %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, εξομάλυνση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, εξομάλυνση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2, εξομάλυνση των στοιχείων, γύρος %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2, εξομάλυνση των στοιχείων, γύρος %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, εξομάλυνση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, εξομάλυνση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3, εξομάλυνση των στοιχείων, γύρος %4…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3, εξομάλυνση των στοιχείων, γύρος %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχείο: %2%, %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περισσότερα από %Ln στοιχεία: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, ανάγνωση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, ανάγνωση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, ανάγνωση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, ανάγνωση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, διαίρεση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, διαίρεση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, διαίρεση της επιφάνειας…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, διαίρεση της επιφάνειας…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, πλήρωση του όγκου…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, πλήρωση του όγκου…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, πλήρωση του όγκου…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, πλήρωση του όγκου…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, καθορισμός μεγέθους των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, καθορισμός μεγέθους των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, καθορισμός μεγέθους των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, καθορισμός μεγέθους των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, πύκνωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, πύκνωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, πύκνωση των στοιχείων, γύρος %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, πύκνωση των στοιχείων, γύρος %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, πύκνωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, πύκνωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, πύκνωση των στοιχείων, γύρος %4…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, πύκνωση των στοιχείων, γύρος %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, βελτίωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, βελτίωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, βελτίωση των στοιχείων, γύρος %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, βελτίωση των στοιχείων, γύρος %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, βελτίωση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, βελτίωση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, βελτίωση των στοιχείων, γύρος %4…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, βελτίωση των στοιχείων, γύρος %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, προσαρμογή των στοιχείων στην επιφάνεια…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, εξομάλυνση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, εξομάλυνση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2, εξομάλυνση των στοιχείων, γύρος %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2, εξομάλυνση των στοιχείων, γύρος %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, εξομάλυνση των στοιχείων…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, εξομάλυνση των στοιχείων…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3, εξομάλυνση των στοιχείων, γύρος %4…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3, εξομάλυνση των στοιχείων, γύρος %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχείο: %2%, %3…</numerusform>
+            <numerusform>Δημιουργία πλέγματος του %1, περίπου %Ln στοιχεία: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, ανάγνωση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, ανάγνωση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, διαίρεση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, διαίρεση της επιφάνειας…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, πλήρωση του όγκου…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, πλήρωση του όγκου…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, καθορισμός μεγέθους των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, καθορισμός μεγέθους των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, πύκνωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, πύκνωση των στοιχείων, γύρος %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, πύκνωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, πύκνωση των στοιχείων, γύρος %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, βελτίωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, βελτίωση των στοιχείων, γύρος %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, βελτίωση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, βελτίωση των στοιχείων, γύρος %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, προσαρμογή των στοιχείων στην επιφάνεια…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, προσαρμογή των στοιχείων στην επιφάνεια…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, εξομάλυνση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2, εξομάλυνση των στοιχείων, γύρος %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, εξομάλυνση των στοιχείων…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3, εξομάλυνση των στοιχείων, γύρος %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος του %2…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος, %2%, %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Επίλυση του %1: δημιουργία πλέγματος…</translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Περισσότερα από %Ln στοιχείο στο πρώτο πλέγμα</numerusform>
+            <numerusform>Περισσότερα από %Ln στοιχεία στο πρώτο πλέγμα</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s)</source>
+        <translation>
+            <numerusform>Περισσότερα από %Ln στοιχείο</numerusform>
+            <numerusform>Περισσότερα από %Ln στοιχεία</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Περίπου %Ln στοιχείο στο πρώτο πλέγμα</numerusform>
+            <numerusform>Περίπου %Ln στοιχεία στο πρώτο πλέγμα</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s)</source>
+        <translation>
+            <numerusform>Περίπου %Ln στοιχείο</numerusform>
+            <numerusform>Περίπου %Ln στοιχεία</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 is meshed: %Ln element(s). Solve uses this mesh.</source>
+        <extracomment>%1 the study, %Ln the elements of its mesh.</extracomment>
+        <translation>
+            <numerusform>Το πλέγμα του %1 δημιουργήθηκε: %Ln στοιχείο. Η Επίλυση χρησιμοποιεί αυτό το πλέγμα.</numerusform>
+            <numerusform>Το πλέγμα του %1 δημιουργήθηκε: %Ln στοιχεία. Η Επίλυση χρησιμοποιεί αυτό το πλέγμα.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47171,12 +49242,14 @@ Kept together, the components get: %2</source>
         <translation>%1: ×%2</translation>
     </message>
     <message>
-        <source>%1: %2 Hz, rigid</source>
-        <translation>%1: %2 Hz, άκαμπτη</translation>
+        <source>%1: %2, rigid</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;0 Hz&quot;).</extracomment>
+        <translation>%1: %2, άκαμπτη</translation>
     </message>
     <message>
-        <source>%1: %2 Hz</source>
-        <translation>%1: %2 Hz</translation>
+        <source>%1: %2</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;52.2 Hz&quot;).</extracomment>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>No buckling in the direction of the loads up to ×%1.</source>
@@ -47203,11 +49276,98 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
-    <name>SimulationSteps</name>
+    <name>SimulationReport</name>
     <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
+        <source>the file cannot be written</source>
+        <translation>δεν είναι δυνατή η εγγραφή του αρχείου</translation>
     </message>
+    <message>
+        <source>Lowest</source>
+        <translation>Ελάχιστη</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>Μέγιστη</translation>
+    </message>
+    <message>
+        <source>Lowest not shown</source>
+        <translation>Ελάχιστη, δεν εμφανίζεται</translation>
+    </message>
+    <message>
+        <source>Lowest inside</source>
+        <translation>Ελάχιστη, στο εσωτερικό</translation>
+    </message>
+    <message>
+        <source>Highest not shown</source>
+        <translation>Μέγιστη, δεν εμφανίζεται</translation>
+    </message>
+    <message>
+        <source>Highest inside</source>
+        <translation>Μέγιστη, στο εσωτερικό</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>δεν επιτεύχθηκε</translation>
+    </message>
+    <message>
+        <source>no value</source>
+        <translation>καμία τιμή</translation>
+    </message>
+    <message>
+        <source>outside the bodies</source>
+        <translation>έξω από τα σώματα</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSolve</name>
+    <message>
+        <source>Solving %1: checking %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: έλεγχος %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: assembling %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: συναρμολόγηση εξισώσεων %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: factorizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: παραγοντοποίηση %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: solving %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: επίλυση %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: optimizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: βελτιστοποίηση %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: counting the damage %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: υπολογισμός της βλάβης %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: computing the stresses %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Επίλυση του %1: υπολογισμός τάσεων %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2, compliance %3, volume %4</source>
+        <extracomment>%1 the study, %3 the compliance with its unit (&quot;1230 N·mm&quot;), %4 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>Επίλυση του %1: επανάληψη %2, ενδοτικότητα %3, όγκος %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2 of %3</source>
+        <extracomment>%1 the study, %2 the time reached and %3 the study&apos;s end, both with their unit (&quot;12.5 min&quot;).</extracomment>
+        <translation>Επίλυση του %1: %2 από %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSteps</name>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
@@ -47224,8 +49384,49 @@ Kept together, the components get: %2</source>
         <translation>%1 έως %2: δεν συνέκλινε, υπόλοιπα %3</translation>
     </message>
     <message>
-        <source>%1: %2 %3</source>
-        <translation>%1: %2 %3</translation>
+        <source>Largest stretch %1 in %2 (1 is the undeformed length)</source>
+        <extracomment>%1 how many times its length the rubber is stretched, %2 the body.</extracomment>
+        <translation>Μέγιστος λόγος επιμήκυνσης %1 στο %2 (1 είναι το απαραμόρφωτο μήκος)</translation>
+    </message>
+    <message>
+        <source>Movement (%1)</source>
+        <translation>Μετακίνηση (%1)</translation>
+    </message>
+    <message>
+        <source>Force (%1)</source>
+        <translation>Δύναμη (%1)</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress %1: %2 of the tensile strength there (%3)</source>
+        <extracomment>%1 the stress and %3 the strength with their unit (&quot;264.7 MPa&quot;), %2 their ratio with its percent sign (&quot;66.2 %&quot;).</extracomment>
+        <translation>Μέγιστη τάση von Mises %1: %2 της αντοχής σε εφελκυσμό εκεί (%3)</translation>
+    </message>
+    <message>
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6</source>
+        <extracomment>%1 the study, %2 of %3 the load steps, %4 the share of the load carried, %5 of %6 the iterations within the step.</extracomment>
+        <translation>Επίλυση του %1: βήμα %2 από %3, %4% του φορτίου, επανάληψη %5 από %6</translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time(s)</source>
+        <translation>
+            <numerusform>Επίλυση του %1: βήμα %2 από %3, %4% του φορτίου, επανάληψη %5 από %6, διαιρέθηκε στα δύο %n φορά</numerusform>
+            <numerusform>Επίλυση του %1: βήμα %2 από %3, %4% του φορτίου, επανάληψη %5 από %6, διαιρέθηκε στα δύο %n φορές</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: Bolt preload, step %2 of %3, iteration %4</source>
+        <extracomment>%1 the study, %2 of %3 the steps in which the bolts are tightened.</extracomment>
+        <translation>Επίλυση του %1: Προένταση κοχλία, βήμα %2 από %3, επανάληψη %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2, step %3 of %4, iteration %5</source>
+        <extracomment>%1 the study, %2 the load case, %3 of %4 its steps.</extracomment>
+        <translation>Επίλυση του %1: %2, βήμα %3 από %4, επανάληψη %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2 of %3</source>
+        <extracomment>%1 the study, %2 of %3 the iterations.</extracomment>
+        <translation>Επίλυση του %1: επανάληψη %2 από %3</translation>
     </message>
     <message>
         <source>Displacement (%1)</source>
@@ -47234,10 +49435,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Load (%)</source>
         <translation>Φορτίο (%)</translation>
-    </message>
-    <message>
-        <source>Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)</source>
-        <translation>Μέγιστη τάση von Mises %1 %2: %3 % της αντοχής σε εφελκυσμό εκεί (%4 %2)</translation>
     </message>
     <message>
         <source>Lowest tensile strength over the stress: %1</source>
@@ -48720,6 +50917,10 @@ Kept together, the components get: %2</source>
         <translation>Το αρχείο δεν έχει γραμμές με χρόνο και συντελεστή.</translation>
     </message>
     <message>
+        <source>Could not import %1. %2 The file needs a column of times (%3) and one of factors.</source>
+        <translation>Δεν ήταν δυνατή η εισαγωγή του %1. %2 Το αρχείο χρειάζεται μια στήλη χρόνων (%3) και μια στήλη συντελεστών.</translation>
+    </message>
+    <message>
         <source>Highest of the whole time: %1 at %2</source>
         <translation>Μέγιστη σε όλη τη διάρκεια: %1 σε %2</translation>
     </message>
@@ -50108,6 +52309,14 @@ Kept together, the components get: %2</source>
         <translation>Ακτίνα κάμψης στην ακμή</translation>
     </message>
     <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Γωνία λοξότμησης Beta1</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Γωνία λοξότμησης Beta2</translation>
+    </message>
+    <message>
         <source>Body Depth</source>
         <translation>Βάθος σώματος</translation>
     </message>
@@ -50178,6 +52387,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Diameter</source>
         <translation>Διάμετρος</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>Δίεδρη γωνία</translation>
     </message>
     <message>
         <source>Distance</source>
@@ -50308,6 +52521,10 @@ Kept together, the components get: %2</source>
         <translation>Γωνία αποκόλλησης οπής</translation>
     </message>
     <message>
+        <source>Incidence Angle</source>
+        <translation>Γωνία πρόσπτωσης</translation>
+    </message>
+    <message>
         <source>Included Angle</source>
         <translation>Περιεχόμενη γωνία</translation>
     </message>
@@ -50346,6 +52563,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Knife Edge</source>
         <translation>Λεπτή κόψη</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>Σκέλος z2</translation>
     </message>
     <message>
         <source>Length</source>
@@ -50460,6 +52681,10 @@ Kept together, the components get: %2</source>
         <translation>Περάσματα</translation>
     </message>
     <message>
+        <source>Penetration s</source>
+        <translation>Διείσδυση s</translation>
+    </message>
+    <message>
         <source>Pilot Diameter</source>
         <translation>Διάμετρος οδηγού οπής</translation>
     </message>
@@ -50552,8 +52777,20 @@ Kept together, the components get: %2</source>
         <translation>Ρίζα</translation>
     </message>
     <message>
+        <source>Root Chord</source>
+        <translation>Χορδή ρίζας</translation>
+    </message>
+    <message>
         <source>Root Gap</source>
         <translation>Διάκενο ρίζας</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Διάκενο ρίζας g1</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Διάκενο ρίζας g2</translation>
     </message>
     <message>
         <source>Rotation Angle</source>
@@ -50632,6 +52869,10 @@ Kept together, the components get: %2</source>
         <translation>Μήκος σχισμής</translation>
     </message>
     <message>
+        <source>Span</source>
+        <translation>Εκπέτασμα</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Αρχή</translation>
     </message>
@@ -50650,6 +52891,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Starts</source>
         <translation>Αρχές σπειρώματος</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Γωνία οπισθόκλισης</translation>
     </message>
     <message>
         <source>Tab Width</source>
@@ -50692,6 +52937,10 @@ Kept together, the components get: %2</source>
         <translation>Γωνία άκρου</translation>
     </message>
     <message>
+        <source>Tip Chord</source>
+        <translation>Χορδή ακροπτερυγίου</translation>
+    </message>
+    <message>
         <source>Tolerance</source>
         <translation>Ανοχή</translation>
     </message>
@@ -50714,6 +52963,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Twist Angle</source>
         <translation>Γωνία συστροφής</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Άξονας στρέψης</translation>
     </message>
     <message>
         <source>Value</source>
@@ -50782,6 +53035,102 @@ Kept together, the components get: %2</source>
     <message>
         <source>Text</source>
         <translation>Κείμενο</translation>
+    </message>
+    <message>
+        <source>Root Camber</source>
+        <translation>Κυρτότητα ρίζας</translation>
+    </message>
+    <message>
+        <source>Root Camber Position</source>
+        <translation>Θέση κυρτότητας ρίζας</translation>
+    </message>
+    <message>
+        <source>Root Thickness</source>
+        <translation>Πάχος ρίζας</translation>
+    </message>
+    <message>
+        <source>Tip Camber</source>
+        <translation>Κυρτότητα ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Tip Camber Position</source>
+        <translation>Θέση κυρτότητας ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Tip Thickness</source>
+        <translation>Πάχος ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Πάχος ακμής</translation>
+    </message>
+    <message>
+        <source>Pivot</source>
+        <translation>Κέντρο περιστροφής</translation>
+    </message>
+    <message>
+        <source>Position X</source>
+        <translation>Θέση X</translation>
+    </message>
+    <message>
+        <source>Position Y</source>
+        <translation>Θέση Y</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Θέση κυρτότητας</translation>
+    </message>
+    <message>
+        <source>Camber</source>
+        <translation>Κυρτότητα</translation>
+    </message>
+    <message>
+        <source>Root Design Lift Coefficient</source>
+        <translation>Συντελεστής άνωσης σχεδίασης ρίζας</translation>
+    </message>
+    <message>
+        <source>Root Leading Edge Index</source>
+        <translation>Δείκτης ακμής προσβολής ρίζας</translation>
+    </message>
+    <message>
+        <source>Root Thickness Position</source>
+        <translation>Θέση πάχους ρίζας</translation>
+    </message>
+    <message>
+        <source>Root Uniform Load</source>
+        <translation>Ομοιόμορφο φορτίο ρίζας</translation>
+    </message>
+    <message>
+        <source>Tip Design Lift Coefficient</source>
+        <translation>Συντελεστής άνωσης σχεδίασης ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Tip Leading Edge Index</source>
+        <translation>Δείκτης ακμής προσβολής ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Tip Thickness Position</source>
+        <translation>Θέση πάχους ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Tip Uniform Load</source>
+        <translation>Ομοιόμορφο φορτίο ακροπτερυγίου</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Συντελεστής άνωσης σχεδίασης</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Δείκτης ακμής προσβολής</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Θέση πάχους</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Ομοιόμορφο φορτίο</translation>
     </message>
     <message>
         <source>Z Offset</source>
@@ -51082,8 +53431,44 @@ Kept together, the components get: %2</source>
         <translation>Οι εργαλειοδέτες μου</translation>
     </message>
     <message>
-        <source>%1 (gauge length %2 mm, Ø%3 mm)</source>
-        <translation>%1 (μήκος αναφοράς %2 mm, Ø%3 mm)</translation>
+        <source>%1 (gauge length %2, Ø%3)</source>
+        <translation>%1 (μήκος αναφοράς %2, Ø%3)</translation>
+    </message>
+    <message>
+        <source>%1 (grips %2 to %3)</source>
+        <translation>%1 (συγκρατεί από %2 έως %3)</translation>
+    </message>
+    <message>
+        <source>Cutting feed, %1</source>
+        <translation>Πρόωση κοπής, %1</translation>
+    </message>
+    <message>
+        <source>Plunge feed, %1</source>
+        <translation>Πρόωση βύθισης, %1</translation>
+    </message>
+    <message>
+        <source>Feed (%1)</source>
+        <translation>Πρόωση (%1)</translation>
+    </message>
+    <message>
+        <source>Plunge Feed (%1)</source>
+        <translation>Πρόωση βύθισης (%1)</translation>
+    </message>
+    <message>
+        <source>Empty: %1, grooving %2, parting %3</source>
+        <translation>Κενό: %1, για αυλάκωση %2, για αποκοπή %3</translation>
+    </message>
+    <message>
+        <source>Empty: the depth of cut and %1</source>
+        <translation>Κενό: το βάθος κοπής και %1</translation>
+    </message>
+    <message>
+        <source>Empty: the flute length and %1</source>
+        <translation>Κενό: το μήκος αύλακας κοπτικού και %1</translation>
+    </message>
+    <message>
+        <source>%1 from the insert code</source>
+        <translation>%1 από τον κωδικό του κοπτικού πλακιδίου</translation>
     </message>
     <message>
         <source>None yet: right-click a holder body and choose Save as Holder…</source>
@@ -51092,10 +53477,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Open Holders Folder</source>
         <translation>Άνοιγμα φακέλου εργαλειοδετών</translation>
-    </message>
-    <message>
-        <source>%1 (grips %2 to %3 mm)</source>
-        <translation>%1 (συγκρατεί από %2 έως %3 mm)</translation>
     </message>
     <message>
         <source>Stick-Out</source>
@@ -51110,24 +53491,8 @@ Kept together, the components get: %2</source>
         <translation>Ταχύτητα ατράκτου, στροφές ανά λεπτό</translation>
     </message>
     <message>
-        <source>Cutting feed, mm/min</source>
-        <translation>Πρόωση κοπής, mm/min</translation>
-    </message>
-    <message>
-        <source>Plunge feed, mm/min</source>
-        <translation>Πρόωση βύθισης, mm/min</translation>
-    </message>
-    <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Στροφές ατράκτου (rpm)</translation>
-    </message>
-    <message>
-        <source>Feed (mm/min)</source>
-        <translation>Πρόωση (mm/min)</translation>
-    </message>
-    <message>
-        <source>Plunge Feed (mm/min)</source>
-        <translation>Πρόωση βύθισης (mm/min)</translation>
     </message>
     <message>
         <source>All three or none: the speeds of a setup without a Stock Material, or of one this tool has no row for.</source>
@@ -51218,20 +53583,12 @@ Kept together, the components get: %2</source>
         <translation>Βάθος κοπής</translation>
     </message>
     <message>
-        <source>Empty: 4 mm, grooving 5 mm, parting 25 mm</source>
-        <translation>Κενό: 4 mm, για αυλάκωση 5 mm, για αποκοπή 25 mm</translation>
-    </message>
-    <message>
         <source>The deepest cut in one pass</source>
         <translation>Η βαθύτερη κοπή σε μία διέλευση</translation>
     </message>
     <message>
         <source>Overhang</source>
         <translation>Προβολή</translation>
-    </message>
-    <message>
-        <source>Empty: the depth of cut and 5 mm</source>
-        <translation>Κενό: το βάθος κοπής και 5 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of the turret</source>
@@ -51252,10 +53609,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Empty: 3 × the diameter</source>
         <translation>Κενό: 3 × η διάμετρος</translation>
-    </message>
-    <message>
-        <source>Empty: the flute length and 10 mm</source>
-        <translation>Κενό: το μήκος αύλακας κοπτικού και 10 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of its holder</source>
@@ -51288,10 +53641,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Give each stock material&apos;s spindle speed, feed and plunge feed as numbers.</source>
         <translation>Δώστε ως αριθμούς τις στροφές ατράκτου, την πρόωση και την πρόωση βύθισης κάθε υλικού ακατέργαστου τεμαχίου.</translation>
-    </message>
-    <message>
-        <source>%1 mm from the insert code</source>
-        <translation>%1 mm από τον κωδικό του κοπτικού πλακιδίου</translation>
     </message>
     <message>
         <source>%1°</source>
@@ -52603,6 +54952,10 @@ Kept together, the components get: %2</source>
         <translation>προφίλ σημείων %1</translation>
     </message>
     <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Επιλέξτε τη γεωμετρία για: %1.</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>Μετακίνηση %1</translation>
     </message>
@@ -52633,10 +54986,6 @@ Kept together, the components get: %2</source>
             <numerusform>Μετακίνηση %n σώματος στο %1</numerusform>
             <numerusform>Μετακίνηση %n σωμάτων στο %1</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Ungroup %1</source>
-        <translation>Κατάργηση ομαδοποίησης του %1</translation>
     </message>
     <message>
         <source>Select bodies, components, sketches or features to put in %1.</source>
@@ -53682,6 +56031,10 @@ Kept together, the components get: %2</source>
         <translation>Προσομοίωση από ακατέργαστο τεμάχιο</translation>
     </message>
     <message>
+        <source>Dissolve Folder %1</source>
+        <translation>Διάλυση φακέλου %1</translation>
+    </message>
+    <message>
         <source>Setup Sheet (All Setups)…</source>
         <translation>Φύλλο ρύθμισης (όλες οι ρυθμίσεις)…</translation>
     </message>
@@ -53700,6 +56053,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Insert Template…</source>
         <translation>Εισαγωγή προτύπου…</translation>
+    </message>
+    <message>
+        <source>Removes the folder only; everything in it stays in the design</source>
+        <translation>Αφαιρεί μόνο τον φάκελο· όλα όσα περιέχει μένουν στο μοντέλο</translation>
+    </message>
+    <message>
+        <source>Dissolve Folder</source>
+        <translation>Διάλυση φακέλου</translation>
     </message>
     <message>
         <source>Edit Pattern…</source>
@@ -53802,6 +56163,14 @@ Kept together, the components get: %2</source>
         <translation>Ενεργοποίηση</translation>
     </message>
     <message>
+        <source>Removes the set only; everything in it stays in the design</source>
+        <translation>Αφαιρεί μόνο το σύνολο· όλα όσα περιέχει μένουν στο μοντέλο</translation>
+    </message>
+    <message>
+        <source>Dissolve Construction Set</source>
+        <translation>Διάλυση συνόλου βοηθητικής γεωμετρίας</translation>
+    </message>
+    <message>
         <source>Collapse</source>
         <translation>Σύμπτυξη</translation>
     </message>
@@ -53884,6 +56253,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Move the Features That Made It into the Component</source>
         <translation>Μετακίνηση των λειτουργιών που το δημιούργησαν στο εξάρτημα</translation>
+    </message>
+    <message>
+        <source>Keep as Placement</source>
+        <translation>Διατήρηση ως τοποθέτηση</translation>
     </message>
     <message>
         <source>Show Warning Again</source>
@@ -54441,6 +56814,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Ίνες κατά μήκος επιλεγμένης κατεύθυνσης</translation>
     </message>
     <message>
+        <source>Board: %1</source>
+        <translation>Σανίδα: %1</translation>
+    </message>
+    <message>
         <source>Appearance = %1</source>
         <translation>Εμφάνιση = %1</translation>
     </message>
@@ -54646,6 +57023,10 @@ Undo takes back the edit and the separation together.</source>
         <source>Flat Pattern of %1 is invalid: %2</source>
         <translation>Το ανάπτυγμα του %1 δεν είναι έγκυρο: %2</translation>
     </message>
+    <message>
+        <source>Flat Pattern of %1: %2 mm2, an estimate where the swept flange turns: its edge stretched by up to %3 % and shrunk by up to %4 %; the light bulb shows it flat</source>
+        <translation>Ανάπτυγμα του %1: %2 mm2, κατ’ εκτίμηση εκεί όπου στρίβει το χείλος σάρωσης: η ακμή του τεντώνεται έως %3 % και συρρικνώνεται έως %4 %. Ο λαμπτήρας το εμφανίζει επίπεδο</translation>
+    </message>
     <message numerus="yes">
         <source>Flat Pattern of %1: %2 mm2, %n bend(s); the light bulb shows it flat</source>
         <translation>
@@ -54821,6 +57202,20 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>%1: fatigue under the loads of %2</source>
         <translation>%1: κόπωση υπό τα φορτία της μελέτης %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: vibration of %n body(s)</source>
+        <translation>
+            <numerusform>%1: ταλάντωση %n σώματος</numerusform>
+            <numerusform>%1: ταλάντωση %n σωμάτων</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fall or knock of %n body(s)</source>
+        <translation>
+            <numerusform>%1: πτώση ή χτύπημα %n σώματος</numerusform>
+            <numerusform>%1: πτώση ή χτύπημα %n σωμάτων</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
@@ -55697,8 +58092,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>Αυτόματη (μικρότερο τρυπάνι)</translation>
     </message>
     <message>
-        <source>How wide the spot is at the top (mm); empty: the smallest drill&apos;s diameter</source>
-        <translation>Πόσο πλατύ είναι το κεντράρισμα στην κορυφή (mm). Αν είναι κενό: η διάμετρος του μικρότερου τρυπανιού</translation>
+        <source>How wide the spot is at the top; empty: the smallest drill&apos;s diameter</source>
+        <translation>Πόσο πλατύ είναι το κεντράρισμα στην κορυφή. Αν είναι κενό: η διάμετρος του μικρότερου τρυπανιού</translation>
     </message>
     <message>
         <source>Spot Tool</source>
@@ -55727,6 +58122,10 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Make Operations</source>
         <translation>Δημιουργία κατεργασιών</translation>
+    </message>
+    <message>
+        <source>The Spot Diameter is not a length above zero. Type one, or leave it empty for the smallest drill&apos;s diameter.</source>
+        <translation>Η Διάμετρος κεντραρίσματος δεν είναι μήκος μεγαλύτερο από το μηδέν. Πληκτρολογήστε ένα ή αφήστε το πεδίο κενό για τη διάμετρο του μικρότερου τρυπανιού.</translation>
     </message>
     <message>
         <source>%1 (tap drill Ø%2)</source>
@@ -55856,20 +58255,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>Επιλέξτε έναν εργαλειοδέτη για να δείτε τα μεγέθη του.</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3 mm, diameter %4 mm.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Δικός σας εργαλειοδέτης (%2), αποθηκευμένος από σώμα.&lt;br&gt;Μήκος αναφοράς %3 mm, διάμετρος %4 mm.</translation>
-    </message>
-    <message>
         <source>in this design</source>
         <translation>σε αυτό το μοντέλο</translation>
     </message>
     <message>
         <source>in your library</source>
         <translation>στη βιβλιοθήκη σας</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5 mm; grips %6 to %7 mm; nose %8 mm long.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Κώνος %2, %3 (%4).&lt;br&gt;Μήκος αναφοράς %5 mm. Συγκρατεί από %6 έως %7 mm. Μήκος μύτης %8 mm.</translation>
     </message>
     <message>
         <source>drill chuck</source>
@@ -56114,8 +58505,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>Δεν επιλέχθηκε αρχείο</translation>
     </message>
     <message>
-        <source>%1: top %2 × %3 mm, %4 mm thick</source>
-        <translation>%1: επάνω πλευρά %2 × %3 mm, πάχος %4 mm</translation>
+        <source>%1: top %2 × %3 %5, %4 %5 thick</source>
+        <translation>%1: επάνω πλευρά %2 × %3 %5, πάχος %4 %5</translation>
     </message>
     <message>
         <source>%1: a length.</source>
@@ -56265,20 +58656,20 @@ Undo takes back the edit and the separation together.</source>
         <translation>Στροφές ατράκτου: %1 rpm</translation>
     </message>
     <message>
-        <source>Feed: %1 mm/min</source>
-        <translation>Πρόωση: %1 mm/min</translation>
+        <source>Feed: %1</source>
+        <translation>Πρόωση: %1</translation>
     </message>
     <message>
-        <source>Plunge Feed: %1 mm/min</source>
-        <translation>Πρόωση βύθισης: %1 mm/min</translation>
+        <source>Plunge Feed: %1</source>
+        <translation>Πρόωση βύθισης: %1</translation>
     </message>
     <message>
-        <source>Cutting speed %1 m/min, chip load %2 mm</source>
-        <translation>Ταχύτητα κοπής %1 m/min, φορτίο ανά δόντι %2 mm</translation>
+        <source>Cutting speed %1, chip load %2 %3</source>
+        <translation>Ταχύτητα κοπής %1, φορτίο ανά δόντι %2 %3</translation>
     </message>
     <message>
-        <source>, power %1 kW in a full-width cut %2 mm deep</source>
-        <translation>, ισχύς %1 kW σε κοπή πλήρους πλάτους και βάθους %2 mm</translation>
+        <source>, power %1 kW in a full-width cut %2 %3 deep</source>
+        <translation>, ισχύς %1 kW σε κοπή πλήρους πλάτους και βάθους %2 %3</translation>
     </message>
     <message>
         <source>, power %1 kW</source>
@@ -56732,8 +59123,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>%1, μέσα σε οπή</translation>
     </message>
     <message>
-        <source>%1 rpm, %2/min, plunge %3/min</source>
-        <translation>%1 rpm, πρόωση %2/min, βύθιση %3/min</translation>
+        <source>%1 rpm, %2, plunge %3</source>
+        <translation>%1 rpm, %2, βύθιση %3</translation>
     </message>
     <message>
         <source>All kinds</source>
@@ -56948,12 +59339,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>600</translation>
     </message>
     <message>
-        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm</source>
-        <translation>Πόσο μπορεί να στρογγυλευτεί μια γωνία για να διατηρηθεί η ταχύτητα (G64 P), για τον χρόνο μηχανής. Κενό: 0.01 mm</translation>
+        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: %1</source>
+        <translation>Πόσο μπορεί να στρογγυλευτεί μια γωνία ώστε να διατηρηθεί η ταχύτητα (G64 P), για τον χρόνο μηχανής· κενό: %1</translation>
     </message>
     <message>
-        <source>0.01 mm</source>
-        <translation>0.01 mm</translation>
+        <source>The Corner Tolerance must be a length of zero or more (as %1), or empty.</source>
+        <translation>Η Ανοχή γωνίας πρέπει να είναι μήκος μηδέν ή μεγαλύτερο (όπως %1) ή κενή.</translation>
     </message>
     <message>
         <source>Acceleration (mm/s²)</source>
@@ -57440,16 +59831,12 @@ Undo takes back the edit and the separation together.</source>
         <translation>Η Ισχύς ατράκτου πρέπει να είναι αριθμός kW μεγαλύτερος από μηδέν ή να μένει κενή.</translation>
     </message>
     <message>
-        <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
-        <translation>Το Ύψος αλλαγής εργαλείου πρέπει να είναι Z μηχανής ίσο με ή κάτω από το μηδέν (π.χ. -2 mm) ή κενό.</translation>
+        <source>The Tool Change Height must be a machine Z at or under zero (as %1), or empty.</source>
+        <translation>Το Ύψος αλλαγής εργαλείου πρέπει να είναι Z μηχανής ίσο με ή κάτω από το μηδέν (π.χ. %1) ή κενό.</translation>
     </message>
     <message>
         <source>The Acceleration must be a number of mm/s² above zero, or empty.</source>
         <translation>Η Επιτάχυνση πρέπει να είναι αριθμός mm/s² μεγαλύτερος από μηδέν ή να μένει κενή.</translation>
-    </message>
-    <message>
-        <source>The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty.</source>
-        <translation>Η Ανοχή γωνίας πρέπει να είναι μήκος μηδέν ή μεγαλύτερο (όπως 0.01 mm) ή να μένει κενή.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -57885,6 +60272,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Το %1 χρειάζεται μήκος, π.χ. 25 mm ή 1 in.</translation>
     </message>
     <message>
+        <source>%1 needs a length, such as %2.</source>
+        <translation>Το %1 χρειάζεται μήκος, π.χ. %2.</translation>
+    </message>
+    <message>
         <source>Flutes needs a whole number from 1 to 16.</source>
         <translation>Το πλήθος αυλάκων κοπτικού πρέπει να είναι ακέραιος από 1 έως 16.</translation>
     </message>
@@ -57990,6 +60381,13 @@ Undo takes back the edit and the separation together.</source>
         <translation>
             <numerusform>Να προστεθεί %n εργαλείο φρεζαρίσματος από τη βιβλιοθήκη εργαλείων στο %1;</numerusform>
             <numerusform>Να προστεθούν %n εργαλεία φρεζαρίσματος από τη βιβλιοθήκη εργαλείων στο %1;</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>Προς έλεγχο (%n):</numerusform>
+            <numerusform>Προς έλεγχο (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -58222,16 +60620,8 @@ Undo takes back the edit and the separation together.</source>
         <translation>Κανονικό</translation>
     </message>
     <message>
-        <source>Down to 0.05 mm apart, at most a million points</source>
-        <translation>Σε απόσταση έως 0,05 mm, το πολύ ένα εκατομμύριο σημεία</translation>
-    </message>
-    <message>
         <source>Fine</source>
         <translation>Λεπτό</translation>
-    </message>
-    <message>
-        <source>Down to 0.02 mm apart, at most four million points: needs more memory</source>
-        <translation>Σε απόσταση έως 0,02 mm, το πολύ τέσσερα εκατομμύρια σημεία: χρειάζεται περισσότερη μνήμη</translation>
     </message>
     <message>
         <source>Stock Color</source>
@@ -58262,14 +60652,6 @@ Undo takes back the edit and the separation together.</source>
         <translation>Παρουσιάστε το κενό κομματιών προς κατεργασία σε ένα χρώμα</translation>
     </message>
     <message>
-        <source>The tool tip in the work coordinates (mm)</source>
-        <translation>Η μύτη του εργαλείου στις συντεταγμένες εργασίας (mm)</translation>
-    </message>
-    <message>
-        <source>The tool tip in the machine&apos;s coordinates (mm)</source>
-        <translation>Η μύτη του εργαλείου στις συντεταγμένες της μηχανής (mm)</translation>
-    </message>
-    <message>
         <source>The feed of the move</source>
         <translation>Η πρόωση της κίνησης</translation>
     </message>
@@ -58298,12 +60680,16 @@ Undo takes back the edit and the separation together.</source>
         <translation>Μηχανή:</translation>
     </message>
     <message>
-        <source> mm</source>
-        <translation> mm</translation>
-    </message>
-    <message>
         <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
         <translation>Το αναμενόμενο πάχος του υλικού που παραμένει στο τμήμα, για παράδειγμα το επιτόκιο που καθορίζεται για την τραχιά κατεργασία</translation>
+    </message>
+    <message>
+        <source>The tool tip in the work coordinates (%1)</source>
+        <translation>Η μύτη του εργαλείου στις συντεταγμένες εργασίας (%1)</translation>
+    </message>
+    <message>
+        <source>The tool tip in the machine&apos;s coordinates (%1)</source>
+        <translation>Η μύτη του εργαλείου στις συντεταγμένες της μηχανής (%1)</translation>
     </message>
     <message>
         <source>How far from the leftover stock still counts as within it</source>
@@ -58424,6 +60810,14 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>cut into the part</source>
         <translation>κοπή μέσα στο τεμάχιο</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most a million points</source>
+        <translation>Σε απόσταση έως και %1, το πολύ ένα εκατομμύριο σημεία</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most four million points: needs more memory</source>
+        <translation>Σε απόσταση έως και %1, το πολύ τέσσερα εκατομμύρια σημεία: χρειάζεται περισσότερη μνήμη</translation>
     </message>
     <message>
         <source>(the operations&apos; Stock to Leave)</source>
@@ -58608,6 +61002,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Γεωμετρία</translation>
     </message>
     <message>
+        <source>G-code this template brings, written into the program as it is. Read it before you insert.</source>
+        <translation>G-code που φέρνει αυτό το πρότυπο και γράφεται στο πρόγραμμα ως έχει. Διαβάστε τον πριν από την εισαγωγή.</translation>
+    </message>
+    <message>
         <source>Insert</source>
         <translation>Εισαγωγή</translation>
     </message>
@@ -58663,6 +61061,10 @@ Undo takes back the edit and the separation together.</source>
         <source>Pick its geometry after the insert</source>
         <translation>Επιλέξτε τη γεωμετρία του μετά την εισαγωγή</translation>
     </message>
+    <message>
+        <source>Choose the operation it follows after the insert</source>
+        <translation>Επιλέξτε μετά την εισαγωγή την κατεργασία την οποία ακολουθεί</translation>
+    </message>
     <message numerus="yes">
         <source>Its Hole Selection, from %n hole(s) found like the template&apos;s</source>
         <translation>
@@ -58682,12 +61084,32 @@ Undo takes back the edit and the separation together.</source>
         <source>Nothing to pick</source>
         <translation>Δεν χρειάζεται επιλογή</translation>
     </message>
+    <message>
+        <source>Already Drilled is ticked: its holes are not checked</source>
+        <translation>Το «Ήδη διατρημένες» είναι επιλεγμένο: οι οπές δεν ελέγχονται</translation>
+    </message>
     <message numerus="yes">
         <source>%n operation(s) need their geometry picked after the insert: Generate says which.</source>
         <translation>
             <numerusform>%n κατεργασία χρειάζεται επιλογή γεωμετρίας μετά την εισαγωγή: η «Δημιουργία» δείχνει ποια.</numerusform>
             <numerusform>%n κατεργασίες χρειάζονται επιλογή γεωμετρίας μετά την εισαγωγή: η «Δημιουργία» δείχνει ποιες.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1, at the start</source>
+        <translation>%1, στην αρχή</translation>
+    </message>
+    <message>
+        <source>%1, after %2</source>
+        <translation>%1, μετά από %2</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, putting a tool away</source>
+        <translation>Η αλλαγή εργαλείου της μηχανής, όταν αφήνει ένα εργαλείο</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, taking a tool</source>
+        <translation>Η αλλαγή εργαλείου της μηχανής, όταν παίρνει ένα εργαλείο</translation>
     </message>
     <message>
         <source>Delete Template</source>
@@ -59004,10 +61426,6 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>Ø %1 × %2</source>
         <translation>Ø %1 × %2</translation>
-    </message>
-    <message>
-        <source>%1 rpm, feed %2 mm/min, plunge %3 mm/min</source>
-        <translation>%1 rpm, πρόωση %2 mm/min, βύθιση %3 mm/min</translation>
     </message>
     <message>
         <source>tip %1°, approach %2°</source>
@@ -59385,6 +61803,10 @@ Undo takes back the edit and the separation together.</source>
         <translation>Το ίδιο εργαλείο σε πολλές μηχανές γίνεται ένα εργαλείο βιβλιοθήκης. Το εργαλείο κάθε μηχανής κρατά τις τιμές του: όπου διαφέρει από το εργαλείο της βιβλιοθήκης (προεξοχή, εργαλειοδέτης, ταχύτητες…), η τιμή παραμένει δική του. Δεν αλλάζει τίποτα στην κοπή ή στη μετεπεξεργασία.</translation>
     </message>
     <message>
+        <source>%1 rpm, feed %2, plunge %3</source>
+        <translation>%1 rpm, πρόωση %2, βύθιση %3</translation>
+    </message>
+    <message>
         <source>Library Tool</source>
         <translation>Εργαλείο βιβλιοθήκης</translation>
     </message>
@@ -59459,6 +61881,13 @@ Undo takes back the edit and the separation together.</source>
         <translation>
             <numerusform>Δεν διαβάστηκε %n:</numerusform>
             <numerusform>Δεν διαβάστηκαν %n:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>Προς έλεγχο (%n):</numerusform>
+            <numerusform>Προς έλεγχο (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -59610,8 +62039,16 @@ Undo takes back the edit and the separation together.</source>
         <translation>Το MitCad Cloud είναι απενεργοποιημένο. Οι αποθηκευμένες εκδόσεις αυτού του έργου παραμένουν σε αυτόν τον υπολογιστή μέχρι να το ενεργοποιήσετε.</translation>
     </message>
     <message>
+        <source>%1 has a newer version from MitCad Cloud on this computer now. Your open design has changes that are not in it: Save As keeps them.</source>
+        <translation>Αυτός ο υπολογιστής έχει πλέον νεότερη έκδοση του %1 από το MitCad Cloud. Το ανοιχτό μοντέλο σας έχει αλλαγές που δεν περιλαμβάνονται σε αυτήν: η «Αποθήκευση ως» τις διατηρεί.</translation>
+    </message>
+    <message>
         <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
         <translation>Αποθηκεύτηκε σε αυτόν τον υπολογιστή. Η αποθήκευση στο MitCad Cloud δεν ήταν δυνατή: %1</translation>
+    </message>
+    <message>
+        <source>The save of %1 needs your choice: open its MitCad Cloud project and use Retry Uploads Now.</source>
+        <translation>Η αποθήκευση του %1 χρειάζεται την επιλογή σας: ανοίξτε το έργο του στο MitCad Cloud και χρησιμοποιήστε την εντολή «Νέα προσπάθεια μεταφόρτωσης τώρα».</translation>
     </message>
     <message>
         <source>Saved to MitCad Cloud.</source>
@@ -59737,6 +62174,14 @@ Undo takes back the edit and the separation together.</source>
         <translation>Όχι τώρα</translation>
     </message>
     <message>
+        <source>%1 asked to edit %2, which you are editing in place. They can edit it when you finish.</source>
+        <translation>Ο χρήστης %1 ζήτησε να επεξεργαστεί το %2, το οποίο επεξεργάζεστε επιτόπια. Θα μπορεί να το επεξεργαστεί όταν τελειώσετε.</translation>
+    </message>
+    <message>
+        <source>Finish Edit in Place</source>
+        <translation>Ολοκλήρωση επιτόπιας επεξεργασίας</translation>
+    </message>
+    <message>
         <source>Who Has Access</source>
         <translation>Ποιος έχει πρόσβαση</translation>
     </message>
@@ -59779,6 +62224,58 @@ Undo takes back the edit and the separation together.</source>
     <message>
         <source>You can edit %1 now.</source>
         <translation>Μπορείτε τώρα να επεξεργαστείτε το %1.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Ακύρωση</translation>
+    </message>
+    <message>
+        <source>Edit Lock</source>
+        <translation>Κλείδωμα επεξεργασίας</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it: it cannot be edited in place.</source>
+        <translation>Μπορείτε να διαβάσετε το %1, αλλά όχι να το αλλάξετε: δεν μπορεί να γίνει επιτόπια επεξεργασία.</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it.</source>
+        <translation>Μπορείτε να διαβάσετε το %1, αλλά όχι να το αλλάξετε.</translation>
+    </message>
+    <message>
+        <source>Taking the edit lock of %1…</source>
+        <translation>Απόκτηση του κλειδώματος επεξεργασίας του %1…</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1: it cannot be edited in place.</source>
+        <translation>Κάποιος άλλος επεξεργάζεται το %1: δεν μπορεί να γίνει επιτόπια επεξεργασία.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1.</source>
+        <translation>Κάποιος άλλος επεξεργάζεται το %1.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2: it cannot be edited in place. To ask for it, open the linked design and choose Ask to Edit.</source>
+        <translation>Το %1 το επεξεργάζεται ο χρήστης %2: δεν μπορεί να γίνει επιτόπια επεξεργασία. Για να το ζητήσετε, ανοίξτε το συνδεδεμένο μοντέλο και επιλέξτε «Αίτημα επεξεργασίας».</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2.</source>
+        <translation>Το %1 το επεξεργάζεται ο χρήστης %2.</translation>
+    </message>
+    <message>
+        <source>The edit lock of %1 changed while it was taken: try again.</source>
+        <translation>Το κλείδωμα επεξεργασίας του %1 άλλαξε κατά την απόκτησή του. Δοκιμάστε ξανά.</translation>
+    </message>
+    <message>
+        <source>%1 is editing %2 now: what you save to it in place stays on this computer until they finish.</source>
+        <translation>Ο χρήστης %1 επεξεργάζεται τώρα το %2: ό,τι αποθηκεύετε επιτόπια σε αυτό μένει σε αυτόν τον υπολογιστή μέχρι να τελειώσει.</translation>
+    </message>
+    <message>
+        <source>Looking for who edits the project&apos;s designs…</source>
+        <translation>Αναζήτηση για το ποιος επεξεργάζεται τα μοντέλα του έργου…</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design: its rows can be set when they finish.</source>
+        <translation>Ο χρήστης %1 επεξεργάζεται αυτό το μοντέλο: οι γραμμές του θα μπορούν να οριστούν όταν τελειώσει.</translation>
     </message>
 </context>
 <context>
@@ -60512,6 +63009,10 @@ Click: %2</source>
     <message>
         <source>refused by its limits</source>
         <translation>απόρριψη βάσει των ορίων του</translation>
+    </message>
+    <message>
+        <source>%1: this %2 is part of the preview. It can be picked once OK has made it.</source>
+        <translation>%1: αυτό το στοιχείο (%2) ανήκει στην προεπισκόπηση. Θα μπορεί να επιλεγεί αφού το δημιουργήσει το OK.</translation>
     </message>
     <message>
         <source>%1: this %2 is part of the preview, made by the %1 itself. Hold %3 to hide the preview and pick the part&apos;s own %4.</source>
@@ -62596,6 +65097,37 @@ Sign in now?</source>
     </message>
 </context>
 <context>
+    <name>mitcad::DocumentSnapshot</name>
+    <message>
+        <source>New Component %1</source>
+        <translation>Νέο εξάρτημα %1</translation>
+    </message>
+    <message>
+        <source>Paste %1</source>
+        <translation>Επικόλληση του %1</translation>
+    </message>
+    <message>
+        <source>Paste New %1</source>
+        <translation>Επικόλληση του %1 ως νέου</translation>
+    </message>
+    <message>
+        <source>Move Features into %1</source>
+        <translation>Μετακίνηση λειτουργιών στο %1</translation>
+    </message>
+    <message>
+        <source>Move to Component %1</source>
+        <translation>Μετακίνηση στο εξάρτημα %1</translation>
+    </message>
+    <message>
+        <source>Insert from Library %1</source>
+        <translation>Εισαγωγή από βιβλιοθήκη: %1</translation>
+    </message>
+    <message>
+        <source>Insert Component %1</source>
+        <translation>Εισαγωγή εξαρτήματος %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DomainDialog</name>
     <message>
         <source>Possible Values</source>
@@ -63218,12 +65750,24 @@ Sign in now?</source>
         <translation>&lt;b&gt;Παραστάσεις&lt;/b&gt;</translation>
     </message>
     <message>
+        <source>%1 has no sizes or options; the choice of its threads is shared by all of its occurrences.</source>
+        <translation>Το %1 δεν έχει μεγέθη ή επιλογές. Η επιλογή για τα σπειρώματά του είναι κοινή για όλες τις παρουσίες του.</translation>
+    </message>
+    <message>
         <source>it has no options</source>
         <translation>δεν έχει επιλογές</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
         <translation>Το %1 δεν μπορεί να διαμορφωθεί εδώ: %2.</translation>
+    </message>
+    <message>
+        <source>Modeled threads</source>
+        <translation>Μοντελοποιημένα σπειρώματα</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Κόβει τις αυλακώσεις των σπειρωμάτων στο σώμα. Όταν είναι ανενεργό, το σπείρωμα εμφανίζεται ως δακτύλιοι</translation>
     </message>
     <message>
         <source>Option %1</source>
@@ -63790,8 +66334,8 @@ Sign in now?</source>
         <translation>Άνεμος</translation>
     </message>
     <message>
-        <source>The wind 2 m over the ground; it grows with the height</source>
-        <translation>Ο άνεμος 2 m πάνω από το έδαφος. Αυξάνεται με το ύψος</translation>
+        <source>The wind 2&#xa0;m over the ground; it grows with the height</source>
+        <translation>Ο άνεμος 2&#xa0;m πάνω από το έδαφος· δυναμώνει με το ύψος</translation>
     </message>
     <message>
         <source>Height</source>
@@ -63932,10 +66476,6 @@ Sign in now?</source>
     <message>
         <source>Angle of attack %1</source>
         <translation>Γωνία προσβολής %1</translation>
-    </message>
-    <message>
-        <source>Throttle %1 %</source>
-        <translation>Γκάζι %1 %</translation>
     </message>
     <message>
         <source>Up arrow: nose up</source>
@@ -64807,16 +67347,20 @@ Sign in now?</source>
         <translation>Επεξεργάσιμο, με το ιστορικό του</translation>
     </message>
     <message>
+        <source>&amp;Modeled threads</source>
+        <translation>Μοντελοποιημένα &amp;σπειρώματα</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Κόβει τις αυλακώσεις των σπειρωμάτων στο σώμα. Όταν είναι ανενεργό, το σπείρωμα εμφανίζεται ως δακτύλιοι</translation>
+    </message>
+    <message>
         <source>Li&amp;brary Sources…</source>
         <translation>&amp;Πηγές βιβλιοθηκών…</translation>
     </message>
     <message>
         <source>&amp;Update</source>
         <translation>Ε&amp;νημέρωση</translation>
-    </message>
-    <message>
-        <source>Fetch newer versions of all enabled libraries</source>
-        <translation>Λήψη νεότερων εκδόσεων για όλες τις ενεργές βιβλιοθήκες</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
@@ -64827,12 +67371,36 @@ Sign in now?</source>
         <translation>Κλείσιμο</translation>
     </message>
     <message>
+        <source>Open Place Component to choose its size and options and place it</source>
+        <translation>Ανοίγει την Τοποθέτηση εξαρτήματος για να επιλέξετε το μέγεθος και τις επιλογές του και να το τοποθετήσετε</translation>
+    </message>
+    <message>
         <source>Place the component in the design</source>
         <translation>Τοποθετήστε το εξάρτημα στο μοντέλο</translation>
     </message>
     <message>
+        <source>&amp;Download</source>
+        <translation>&amp;Λήψη</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 (%3) from MitCad Cloud</source>
+        <translation>Λήψη της βιβλιοθήκης %1 %2 (%3) από το MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 from MitCad Cloud</source>
+        <translation>Λήψη της βιβλιοθήκης %1 %2 από το MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Community · Verified</source>
         <translation>Κοινότητα · Επαληθευμένο</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Ανάγνωση των εξαρτημάτων από το MitCad Cloud…&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;The components could not be read from MitCad Cloud. Press &lt;b&gt;Update&lt;/b&gt; to try again.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Δεν ήταν δυνατή η ανάγνωση των εξαρτημάτων από το MitCad Cloud. Πατήστε &lt;b&gt;Ενημέρωση&lt;/b&gt; για νέα προσπάθεια.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -64849,6 +67417,13 @@ Sign in now?</source>
     <message>
         <source>Verified</source>
         <translation>Επαληθευμένο</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s), chosen in Place Component&lt;/p&gt;</source>
+        <translation>
+            <numerusform>&lt;p&gt;&lt;b&gt;Μεγέθη:&lt;/b&gt; %n γραμμή, με επιλογή στην Τοποθέτηση εξαρτήματος&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Μεγέθη:&lt;/b&gt; %n γραμμές, με επιλογή στην Τοποθέτηση εξαρτήματος&lt;/p&gt;</numerusform>
+        </translation>
     </message>
     <message>
         <source>none</source>
@@ -64867,6 +67442,14 @@ Sign in now?</source>
         <translation>&lt;p&gt;&lt;b&gt;Μέγεθος από τον σύνδεσμο:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud (%1); &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Η &lt;b&gt;Λήψη&lt;/b&gt; φέρνει τη βιβλιοθήκη από το MitCad Cloud (%1). Η &lt;b&gt;Εισαγωγή&lt;/b&gt; ανοίγει έπειτα την &lt;b&gt;Τοποθέτηση εξαρτήματος&lt;/b&gt;, όπου επιλέγετε το μέγεθος και τις επιλογές του.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud; &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Η &lt;b&gt;Λήψη&lt;/b&gt; φέρνει τη βιβλιοθήκη από το MitCad Cloud. Η &lt;b&gt;Εισαγωγή&lt;/b&gt; ανοίγει έπειτα την &lt;b&gt;Τοποθέτηση εξαρτήματος&lt;/b&gt;, όπου επιλέγετε το μέγεθος και τις επιλογές του.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;This version of the library has no %1.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Η συγκεκριμένη έκδοση της βιβλιοθήκης δεν περιέχει το στοιχείο %1.&lt;/p&gt;</translation>
     </message>
@@ -64883,32 +67466,44 @@ Sign in now?</source>
         <translation>χωρίς άδεια χρήσης</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size in Place Component.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Το μέγεθος του συνδέσμου δεν υπάρχει σε αυτή την έκδοση του εξαρτήματος.&lt;/b&gt; Επιλέξτε μέγεθος στην Τοποθέτηση εξαρτήματος.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size before you insert it.&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Το μέγεθος του συνδέσμου δεν υπάρχει σε αυτή την έκδοση του εξαρτήματος.&lt;/b&gt; Επιλέξτε μέγεθος πριν το εισαγάγετε.&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
+        <source>Download Library</source>
+        <translation>Λήψη βιβλιοθήκης</translation>
     </message>
     <message>
-        <source>Newer versions in the Community library:
-%1
-
-Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
-        <translation>Νεότερες εκδόσεις στη βιβλιοθήκη της Κοινότητας:
-%1
-
-Επιλέξτε μία στο πεδίο Έκδοση· η Εισαγωγή την ανακτά. Τα εξαρτήματα που υπάρχουν ήδη σε ένα μοντέλο κρατούν τις εκδόσεις τους.</translation>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Downloading %2 from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Λήψη του %2 από το MitCad Cloud…&lt;/p&gt;</translation>
     </message>
     <message>
-        <source>The Community libraries on this computer have no newer versions.</source>
-        <translation>Οι βιβλιοθήκες της Κοινότητας σε αυτόν τον υπολογιστή δεν έχουν νεότερες εκδόσεις.</translation>
+        <source>Could not download %1: %2</source>
+        <translation>Δεν ήταν δυνατή η λήψη του %1: %2</translation>
     </message>
     <message>
-        <source>Could not check:
-%1</source>
-        <translation>Δεν ήταν δυνατός ο έλεγχος:
-%1</translation>
+        <source>Looking for newer versions of the Community libraries…</source>
+        <translation>Αναζήτηση νεότερων εκδόσεων των βιβλιοθηκών της Κοινότητας…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud (%3 of %4)…</source>
+        <translation>Λήψη του %1 %2 από το MitCad Cloud (%3 από %4)…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud…</source>
+        <translation>Λήψη του %1 %2 από το MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Ακύρωση</translation>
+    </message>
+    <message>
+        <source>Update Libraries</source>
+        <translation>Ενημέρωση βιβλιοθηκών</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
@@ -64923,6 +67518,14 @@ Choose one in Version; Insert gets it. Components already in a design keep their
         <translation>Επιλογή και λήψη βιβλιοθηκών εξαρτημάτων</translation>
     </message>
     <message>
+        <source>Download newer versions of the enabled library sources and of your Community libraries</source>
+        <translation>Λήψη νεότερων εκδόσεων των ενεργοποιημένων πηγών βιβλιοθηκών και των βιβλιοθηκών σας της Κοινότητας</translation>
+    </message>
+    <message>
+        <source>Download the newer versions of the enabled library sources</source>
+        <translation>Λήψη των νεότερων εκδόσεων των ενεργοποιημένων πηγών βιβλιοθηκών</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or Ctrl+D) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Δεν υπάρχουν αγαπημένα εδώ. Επισημάνετε ένα εξάρτημα με αστέρι (στο πλακίδιό του ή με Ctrl+D) για να εμφανιστεί στα &lt;b&gt;Αγαπημένα&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
@@ -64930,24 +67533,9 @@ Choose one in Version; Insert gets it. Components already in a design keep their
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Βιβλιοθήκη:&lt;/b&gt; %1, έκδοση %2 στη βιβλιοθήκη της Κοινότητας του MitCad Cloud&lt;br&gt;&lt;b&gt;Ομάδα:&lt;/b&gt; %3&lt;/p&gt;</translation>
     </message>
-    <message numerus="yes">
-        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s) to choose from&lt;/p&gt;</source>
-        <translation>
-            <numerusform>&lt;p&gt;&lt;b&gt;Μεγέθη:&lt;/b&gt; %n γραμμή για επιλογή&lt;/p&gt;</numerusform>
-            <numerusform>&lt;p&gt;&lt;b&gt;Μεγέθη:&lt;/b&gt; %n γραμμές για επιλογή&lt;/p&gt;</numerusform>
-        </translation>
-    </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %2 %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Πρότυπο:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;Άδεια χρήσης:&lt;/b&gt; %2 %3&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud (%1); then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Η &lt;b&gt;Εισαγωγή&lt;/b&gt; λαμβάνει τη βιβλιοθήκη από το MitCad Cloud (%1). Έπειτα επιλέξτε το μέγεθος και τις επιλογές του, και η &lt;b&gt;Εισαγωγή&lt;/b&gt; το τοποθετεί.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud; then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;Η &lt;b&gt;Εισαγωγή&lt;/b&gt; λαμβάνει τη βιβλιοθήκη από το MitCad Cloud. Έπειτα επιλέξτε το μέγεθος και τις επιλογές του, και η &lt;b&gt;Εισαγωγή&lt;/b&gt; το τοποθετεί.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1&lt;/p&gt;</source>
@@ -64978,6 +67566,18 @@ Choose one in Version; Insert gets it. Components already in a design keep their
         <translation>&lt;p&gt;&lt;b&gt;Αναφορά δημιουργού:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Size:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Μέγεθος:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size from the search:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Μέγεθος από την αναζήτηση:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size with a star:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Μέγεθος με αστέρι:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;Ονομασία:&lt;/b&gt; %1</translation>
     </message>
@@ -64994,32 +67594,12 @@ Choose one in Version; Insert gets it. Components already in a design keep their
         <translation>Το αντίγραφο περιλαμβάνει ολόκληρο το μοντέλο. Επιλέξτε «Συνδεδεμένο» για να εισαγάγετε ένα μόνο μέρος</translation>
     </message>
     <message>
-        <source>Get Library</source>
-        <translation>Λήψη βιβλιοθήκης</translation>
-    </message>
-    <message>
         <source>%1 %2 (%3)</source>
         <translation>%1 %2 (%3)</translation>
     </message>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>Get the library %1 from the MitCad Cloud Community library?
-
-Then choose the component&apos;s size and options; Insert places it.</source>
-        <translation>Λήψη της βιβλιοθήκης %1 από τη βιβλιοθήκη της Κοινότητας του MitCad Cloud;
-
-Έπειτα επιλέξτε το μέγεθος και τις επιλογές του εξαρτήματος. Η «Εισαγωγή» το τοποθετεί.</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Getting %2 from MitCad Cloud…&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Λήψη του %2 από το MitCad Cloud…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>Could not get %1: %2</source>
-        <translation>Δεν ήταν δυνατή η λήψη του %1: %2</translation>
     </message>
     <message>
         <source>Update</source>
@@ -66791,6 +69371,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>This feature has no edit panel yet.</source>
+        <translation>Αυτή η λειτουργία δεν έχει ακόμη πίνακα επεξεργασίας.</translation>
+    </message>
+    <message>
+        <source>Its panel cannot edit this feature: %1</source>
+        <translation>Ο πίνακας δεν μπορεί να επεξεργαστεί αυτή τη λειτουργία: %1</translation>
     </message>
     <message>
         <source>This feature has no edit panel yet. Its values can be changed in Edit Parameters.</source>
@@ -69312,6 +71900,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Το %1 είναι πλέον σκίτσο 3D. Τα σημεία και οι καμπύλες του μπορούν να βγουν από το επίπεδό του. Με την Αναίρεση επιστρέφει σε 2D.</translation>
     </message>
     <message>
+        <source>%1 is a 3D sketch now, but not all of it was kept: %2.</source>
+        <translation>Το %1 είναι τώρα σκίτσο 3D, αλλά δεν διατηρήθηκαν όλα: %2.</translation>
+    </message>
+    <message>
         <source>Convert to 2D Sketch: finish what is open first</source>
         <translation>Μετατροπή σε σκίτσο 2D: ολοκληρώστε πρώτα την ανοιχτή εργασία</translation>
     </message>
@@ -70478,16 +73070,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Επιλέξτε πρώτα το εργαλείο της κατεργασίας.</translation>
     </message>
     <message>
-        <source>Worked out for %1: cutting speed %2 m/min, chip load %3 mm</source>
-        <translation>Υπολογίστηκε για το %1: ταχύτητα κοπής %2 m/min, φορτίο ανά δόντι %3 mm</translation>
-    </message>
-    <message>
         <source>, power %1 kW</source>
         <translation>, ισχύς %1 kW</translation>
     </message>
     <message>
         <source> (shop numbers)</source>
         <translation> (αριθμοί εργαστηρίου)</translation>
+    </message>
+    <message>
+        <source>Surface Speed (ft/min)</source>
+        <translation>Ταχύτητα κοπής (ft/min)</translation>
+    </message>
+    <message>
+        <source>Feet per minute at the drill&apos;s diameter</source>
+        <translation>Πόδια ανά λεπτό στη διάμετρο του τρυπανιού</translation>
     </message>
     <message>
         <source>%1 Z%2</source>
@@ -70524,14 +73120,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Use Feed Height %1</source>
         <translation>Χρήση ύψους πρόωσης %1</translation>
-    </message>
-    <message>
-        <source>The chamfer must be wider than the tool&apos;s tip (%1 mm).</source>
-        <translation>Η λοξότμηση πρέπει να είναι πλατύτερη από τη μύτη του εργαλείου (%1 mm).</translation>
-    </message>
-    <message>
-        <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
-        <translation>Η λοξότμηση είναι πλατύτερη από τον κώνο του εργαλείου (%1 mm): επιλέξτε μεγαλύτερο εργαλείο.</translation>
     </message>
     <message>
         <source>%1 to %2 by hole</source>
@@ -71200,14 +73788,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Αποθήκευση ως εργαλειοδέτη</translation>
     </message>
     <message>
-        <source>Gauge length %1 mm, largest diameter %2 mm; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
-
-Name:</source>
-        <translation>Μήκος αναφοράς %1 mm, μεγαλύτερη διάμετρος %2 mm. Η εικόνα του είναι το σώμα (%3 τρίγωνα). Αποθηκεύεται στη βιβλιοθήκη CAM σας: ένα εργαλείο του οποίου ο εργαλειοδέτης έχει αυτό το όνομα τον χρησιμοποιεί.
-
-Όνομα:</translation>
-    </message>
-    <message>
         <source>Your library has a holder named %1. Replace it?</source>
         <translation>Η βιβλιοθήκη σας έχει εργαλειοδέτη με όνομα %1. Να αντικατασταθεί;</translation>
     </message>
@@ -71679,6 +74259,10 @@ Name:</source>
         <translation>Προσθέτει εκχόνδριση γύρω από τα σώματα με σταθερό φορτίο: πρώτα σε βάθος, μετά προς τα πάνω στις κλίσεις</translation>
     </message>
     <message>
+        <source>There is a setup sheet named %1 already. Replace it?</source>
+        <translation>Υπάρχει ήδη φύλλο ρύθμισης με όνομα %1. Να αντικατασταθεί;</translation>
+    </message>
+    <message>
         <source>Wrote the setup sheet to %1 without the setup&apos;s pictures: %2</source>
         <translation>Το φύλλο ρύθμισης γράφτηκε στο %1 χωρίς τις εικόνες της ρύθμισης: %2</translation>
     </message>
@@ -71711,6 +74295,10 @@ Name:</source>
         <translation>Το φύλλο ρύθμισης ολόκληρης της εργασίας δίπλα στο πρόγραμμα και με το όνομά του, για τον χειριστή</translation>
     </message>
     <message>
+        <source>Wrote the program. The setup sheet %1 is the earlier one.</source>
+        <translation>Το πρόγραμμα γράφτηκε. Το φύλλο ρύθμισης %1 είναι το προηγούμενο.</translation>
+    </message>
+    <message>
         <source>Wrote the program, but no setup sheet: %1</source>
         <translation>Το πρόγραμμα γράφτηκε, αλλά χωρίς φύλλο ρύθμισης: %1</translation>
     </message>
@@ -71723,16 +74311,12 @@ Name:</source>
         <translation>Το πρόγραμμα και το φύλλο ρύθμισης γράφτηκαν, το φύλλο χωρίς εικόνες: %1</translation>
     </message>
     <message>
-        <source>Paste CAM Operations</source>
-        <translation>Επικόλληση κατεργασιών CAM</translation>
+        <source>Choose its bodies and work zero.</source>
+        <translation>Επιλέξτε τα σώματα και το μηδέν εργασίας της.</translation>
     </message>
     <message>
         <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
         <translation>Επικόλληση: δώστε πρώτα μηχανή στη ρύθμιση. Τα εργαλεία των κατεργασιών τοποθετούνται σε αυτήν.</translation>
-    </message>
-    <message>
-        <source>Pick the geometry of the pasted operations.</source>
-        <translation>Επιλέξτε τη γεωμετρία των επικολλημένων κατεργασιών.</translation>
     </message>
     <message numerus="yes">
         <source>Pasted %n operation(s) from another design. </source>
@@ -71750,24 +74334,12 @@ Name:</source>
         <translation>%1 (αντίγραφο %2)</translation>
     </message>
     <message>
-        <source>Its patterns and manual code are not copied.</source>
-        <translation>Τα μοτίβα και ο χειροκίνητος κώδικάς της δεν αντιγράφονται.</translation>
-    </message>
-    <message>
         <source>Machine %1 added with its tools.</source>
         <translation>Η μηχανή %1 προστέθηκε με τα εργαλεία της.</translation>
     </message>
     <message>
-        <source>Paste CAM Setup</source>
-        <translation>Επικόλληση ρύθμισης CAM</translation>
-    </message>
-    <message>
         <source>Pasted setup %1. </source>
         <translation>Επικολλήθηκε η ρύθμιση %1. </translation>
-    </message>
-    <message>
-        <source>Choose its bodies and work zero, then pick the operations&apos; geometry.</source>
-        <translation>Επιλέξτε τα σώματά της και το μηδέν εργασίας, και μετά τη γεωμετρία των κατεργασιών.</translation>
     </message>
     <message>
         <source>Pasted setup %1 from another design. </source>
@@ -71847,14 +74419,6 @@ Name:</source>
     <message>
         <source>Added the crib&apos;s %1 as T%2.</source>
         <translation>Το %1 της εργαλειοθήκης προστέθηκε ως T%2.</translation>
-    </message>
-    <message>
-        <source>%1 mm drill</source>
-        <translation>Τρυπάνι %1 mm</translation>
-    </message>
-    <message>
-        <source>Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
-        <translation>Δημιουργήθηκε το T%1, τρυπάνι %2 mm με %3 mm αυλάκωσης και μύτη 118°: ελέγξτε τα μήκη και τον εργαλειοδέτη του στο παράθυρο Βιβλιοθήκες.</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -71947,10 +74511,6 @@ Name:</source>
     <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>Κορυφή, σημείο ή κέντρο κυκλικής ακμής. Στον τόρνο επιτρέπεται και επίπεδη έδρα κάθετη στον άξονα</translation>
-    </message>
-    <message>
-        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it</source>
-        <translation>Η συντεταγμένη Z στο επιλεγμένο σημείο αναφοράς: 0 δίνει Z 0 στο σημείο, ενώ -50 τοποθετεί το Z 0 κατά 50 mm μπροστά του</translation>
     </message>
     <message>
         <source>Orientation</source>
@@ -72527,10 +75087,6 @@ Name:</source>
     <message>
         <source>Which holes: the picks, or like a picked hole by diameter, a diameter range or thread</source>
         <translation>Ποιες οπές: οι επιλεγμένες ή όπως μια επιλεγμένη οπή, με βάση τη διάμετρο, ένα εύρος διαμέτρων ή το σπείρωμα</translation>
-    </message>
-    <message>
-        <source>Use Bottom %1 mm</source>
-        <translation>Χρήση του Κάτω %1 mm</translation>
     </message>
     <message>
         <source>Suggest Tool from Holes</source>
@@ -73718,22 +76274,6 @@ Name:</source>
         <translation>Δεν αφαιρούν υλικό από το τεμάχιο.</translation>
     </message>
     <message>
-        <source>The live tools on the sub-spindle: at most %1 mm left over the part&apos;s back. %2</source>
-        <translation>Περιστρεφόμενα εργαλεία στη δευτερεύουσα άτρακτο: απομένουν το πολύ %1 mm υλικού στην πίσω πλευρά του τεμαχίου. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the face: at most %1 mm left over the part. %2</source>
-        <translation>Περιστρεφόμενα εργαλεία στο μέτωπο: απομένουν το πολύ %1 mm υλικού πάνω από το τεμάχιο. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on a plane: at most %1 mm left over the part. %2</source>
-        <translation>Περιστρεφόμενα εργαλεία σε επίπεδο: απομένουν το πολύ %1 mm υλικού πάνω από το τεμάχιο. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the diameter: at most %1 mm left over the part. %2</source>
-        <translation>Περιστρεφόμενα εργαλεία στη διάμετρο: απομένουν το πολύ %1 mm υλικού πάνω από το τεμάχιο. %2</translation>
-    </message>
-    <message>
         <source>Simulating %1</source>
         <translation>Προσομοίωση του %1</translation>
     </message>
@@ -73779,8 +76319,12 @@ Name:</source>
         <translation>Το τορνευμένο τεμάχιο: δεν απομένει υλικό πάνω από αυτό. %1</translation>
     </message>
     <message>
-        <source>The turned part: at most %1 mm of material left over it. %2</source>
-        <translation>Τορνιρισμένο τεμάχιο: απομένουν το πολύ %1 mm υλικού πάνω του. %2</translation>
+        <source>The turned part: at most %1 of material left over it. %2</source>
+        <translation>Τορνιρισμένο τεμάχιο: απομένουν το πολύ %1 υλικού πάνω του. %2</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves are clear.</source>
+        <translation>Οι κινήσεις του εναλλάκτη εργαλείων δεν έχουν συγκρούσεις.</translation>
     </message>
     <message numerus="yes">
         <source>The simulation found %n problem(s), marked red on Simulate&apos;s time slider. The first: %1</source>
@@ -73862,8 +76406,8 @@ Name:</source>
         <translation>Μερικές περιοχές έχουν λιγότερο υλικό από το επίδομα κατεργασίας: τόσο λίγο όσο %1.</translation>
     </message>
     <message>
-        <source>%1 mm² under overhangs not judged.</source>
-        <translation>Δεν αξιολογήθηκαν %1 mm² κάτω από προεξοχές.</translation>
+        <source>%1 under overhangs not judged.</source>
+        <translation>Δεν αξιολογήθηκαν %1 κάτω από προεξοχές.</translation>
     </message>
     <message>
         <source>Accuracy ±%1.</source>
@@ -73922,10 +76466,6 @@ Name:</source>
             <numerusform>%n κίνηση φέρνει τον εργαλειοφορέα σε σύγκρουση με το τσοκ ή με σταθερή ζώνη.</numerusform>
             <numerusform>%n κινήσεις φέρνουν τον εργαλειοφορέα σε σύγκρουση με το τσοκ ή με σταθερή ζώνη.</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>In 3D: %1 mm³ left over the part, %2 mm³ of it cut away.</source>
-        <translation>Σε 3D: %1 mm³ υλικού παραμένουν πάνω στο τεμάχιο και %2 mm³ του τεμαχίου έχουν αφαιρεθεί.</translation>
     </message>
     <message>
         <source>The simulation found a problem. %1</source>
@@ -74464,6 +77004,10 @@ Name:</source>
         <translation>Μέτρα ανά λεπτό στη διάμετρο του τρυπανιού</translation>
     </message>
     <message>
+        <source>Feet per minute at the cut, kept constant as the diameter changes</source>
+        <translation>Η ταχύτητα κοπής σε πόδια ανά λεπτό. Παραμένει σταθερή καθώς αλλάζει η διάμετρος</translation>
+    </message>
+    <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
         <translation>Η ταχύτητα κοπής σε μέτρα ανά λεπτό. Παραμένει σταθερή καθώς αλλάζει η διάμετρος</translation>
     </message>
@@ -74850,6 +77394,10 @@ Name:</source>
     <message>
         <source>the drawing&apos;s component has no sheet-metal body of its own</source>
         <translation>το εξάρτημα του σχεδίου δεν έχει δικό του σώμα από λαμαρίνα</translation>
+    </message>
+    <message>
+        <source>open a drawing sketch first</source>
+        <translation>ανοίξτε πρώτα ένα σκίτσο σχεδίου</translation>
     </message>
     <message>
         <source>PDF…</source>
@@ -75963,6 +78511,17 @@ Choose its file to repair the projections?</source>
         </translation>
     </message>
     <message>
+        <source>%1 is copied into the parts folder and linked; changes to the copy come in with Update Link.</source>
+        <translation>Το %1 αντιγράφεται στον φάκελο τεμαχίων και συνδέεται. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the parts folder and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n μοντέλο αντιγράφεται στον φάκελο τεμαχίων και συνδέεται. Οι αλλαγές του αντιγράφου εισάγονται με την Ενημέρωση σύνδεσης.</numerusform>
+            <numerusform>%n μοντέλα αντιγράφονται στον φάκελο τεμαχίων και συνδέονται. Οι αλλαγές των αντιγράφων εισάγονται με την Ενημέρωση σύνδεσης.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Insert Component stopped: the designs after the canceled one were not inserted.</source>
         <translation>Η Εισαγωγή εξαρτήματος διακόπηκε: τα μοντέλα μετά το ακυρωμένο δεν εισήχθησαν.</translation>
     </message>
@@ -76300,14 +78859,6 @@ Choose its file to repair the projections?</source>
         <source>Library &amp;Sources…</source>
         <translation>Πη&amp;γές βιβλιοθηκών…</translation>
     </message>
-    <message>
-        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
-        <translation>Εισήχθη στην αρχή συντεταγμένων άλλη μία παρουσία του %1 που έχει ήδη αυτές τις επιλογές. Συνδέστε την με την εντολή Άρθρωση.</translation>
-    </message>
-    <message>
-        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
-        <translation>Το %1 εισήχθη στην αρχή συντεταγμένων επειδή δεν έχει πλαίσιο στερέωσης. Συνδέστε το με την εντολή Άρθρωση.</translation>
-    </message>
     <message numerus="yes">
         <source>Updated %n library component(s).</source>
         <translation>
@@ -76350,6 +78901,14 @@ Choose its file to repair the projections?</source>
     <message>
         <source>%1 opens as its own design, without the cuts this assembly machines it with.</source>
         <translation>Το %1 ανοίγει ως ξεχωριστό σχέδιο, χωρίς τις κοπές που εφαρμόζει αυτή η συναρμολόγηση.</translation>
+    </message>
+    <message>
+        <source>Opens the selected component&apos;s linked design in its own tab</source>
+        <translation>Ανοίγει το συνδεδεμένο μοντέλο του επιλεγμένου εξαρτήματος σε δική του καρτέλα</translation>
+    </message>
+    <message>
+        <source>Select a linked component or a body of it to open its linked design.</source>
+        <translation>Επιλέξτε ένα συνδεδεμένο εξάρτημα ή ένα σώμα του για να ανοίξετε το συνδεδεμένο μοντέλο του.</translation>
     </message>
     <message>
         <source>The source design cannot be opened: %1</source>
@@ -76589,6 +79148,10 @@ Inserts the saved design.</source>
         <translation>Η Αποθήκευση ως στο MitCad Cloud χρειάζεται την αρχική σελίδα, η οποία δεν είναι διαθέσιμη σε αυτό το παράθυρο.</translation>
     </message>
     <message>
+        <source>Nozzle assignments: %1</source>
+        <translation>Αντιστοιχίσεις ακροφυσίων: %1</translation>
+    </message>
+    <message>
         <source>Plates…</source>
         <translation>Πλάκες εκτύπωσης…</translation>
     </message>
@@ -76663,6 +79226,10 @@ Inserts the saved design.</source>
     <message>
         <source>Plate Settings…</source>
         <translation>Ρυθμίσεις πλάκας…</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>Η εκτύπωση αυτού του μοντέλου</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -76834,6 +79401,10 @@ Inserts the saved design.</source>
     <message>
         <source>Cura uses the printer and materials chosen in Cura: MitCad sends the bodies, each body&apos;s extruder number and its process settings.</source>
         <translation>Το Cura χρησιμοποιεί τον εκτυπωτή και τα υλικά που έχουν επιλεγεί στο Cura. Το MitCad στέλνει τα σώματα, τον αριθμό εξωθητήρα κάθε σώματος και τις ρυθμίσεις διεργασίας του.</translation>
+    </message>
+    <message>
+        <source>Geometry only: %1 will say that it loads no settings, only geometry; this is expected, and its own printer, process and filaments stay in use.</source>
+        <translation>Μόνο γεωμετρία: το %1 θα αναφέρει ότι δεν φορτώνει ρυθμίσεις, μόνο γεωμετρία· αυτό είναι αναμενόμενο και οι δικές του ρυθμίσεις εκτυπωτή, διεργασίας και νημάτων παραμένουν σε χρήση.</translation>
     </message>
     <message>
         <source>Geometry only: the slicer keeps its own printer, process and filaments.</source>
@@ -77827,18 +80398,6 @@ Inserts the saved design.</source>
         <translation>Αντιγράψτε τα στον φάκελο εξαρτημάτων δίπλα στο αντίγραφο και συνδέστε τα εκεί ή κρατήστε μόνο τα σώματα που είναι αποθηκευμένα σε αυτό το μοντέλο.</translation>
     </message>
     <message>
-        <source>Copy into the Project and &amp;Link</source>
-        <translation>Αντιγραφή στο έργο και &amp;σύνδεση</translation>
-    </message>
-    <message>
-        <source>The copy in the project is linked and followed when the design opens</source>
-        <translation>Το αντίγραφο στο έργο συνδέεται και ακολουθείται όταν ανοίγει το μοντέλο</translation>
-    </message>
-    <message>
-        <source>The copies in the project are linked and followed when the design opens</source>
-        <translation>Τα αντίγραφα στο έργο συνδέονται και ακολουθούνται όταν ανοίγει το μοντέλο</translation>
-    </message>
-    <message>
         <source>Keep &amp;Saved Bodies</source>
         <translation>&amp;Διατήρηση αποθηκευμένων σωμάτων</translation>
     </message>
@@ -78147,10 +80706,6 @@ Inserts the saved design.</source>
         <translation>Γραμμή</translation>
     </message>
     <message>
-        <source>Draws straight segments from point to point (alias L)</source>
-        <translation>Σχεδιάζει ευθύγραμμα τμήματα από σημείο σε σημείο (συντόμευση L)</translation>
-    </message>
-    <message>
         <source>Polyline</source>
         <translation>Πολυγραμμή</translation>
     </message>
@@ -78163,24 +80718,28 @@ Inserts the saved design.</source>
         <translation>Ορθογώνιο</translation>
     </message>
     <message>
-        <source>Draws a rectangle by two corners (alias REC)</source>
-        <translation>Σχεδιάζει ορθογώνιο με δύο γωνίες (συντόμευση REC)</translation>
-    </message>
-    <message>
         <source>Circle</source>
         <translation>Κύκλος</translation>
-    </message>
-    <message>
-        <source>Draws a circle by its center and radius, or by points (alias C)</source>
-        <translation>Σχεδιάζει κύκλο με κέντρο και ακτίνα ή με σημεία (συντόμευση C)</translation>
     </message>
     <message>
         <source>Arc</source>
         <translation>Τόξο</translation>
     </message>
     <message>
-        <source>Draws an arc through three points, or from its center (alias A)</source>
-        <translation>Σχεδιάζει τόξο μέσω τριών σημείων ή από το κέντρο του (συντόμευση A)</translation>
+        <source>Draws segments from point to point; on a sheet, on its paper (alias L)</source>
+        <translation>Σχεδιάζει τμήματα από σημείο σε σημείο· σε φύλλο, στο χαρτί του (συντόμευση L)</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners; on a sheet, on its paper (alias REC)</source>
+        <translation>Σχεδιάζει ορθογώνιο από δύο γωνίες· σε φύλλο, στο χαρτί του (συντόμευση REC)</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center or points; on a sheet, on its paper (alias C)</source>
+        <translation>Σχεδιάζει κύκλο από το κέντρο του ή από σημεία· σε φύλλο, στο χαρτί του (συντόμευση C)</translation>
+    </message>
+    <message>
+        <source>Draws an arc by points or its center; on a sheet, on its paper (alias A)</source>
+        <translation>Σχεδιάζει τόξο από σημεία ή από το κέντρο του· σε φύλλο, στο χαρτί του (συντόμευση A)</translation>
     </message>
     <message>
         <source>Spline</source>
@@ -78742,12 +81301,63 @@ Delete all the same? Those changes are lost.</source>
         <translation>Το %1 είναι το ίδιο το μοντέλο: επιλέξτε άλλο όνομα ή φάκελο για το αντίγραφο.</translation>
     </message>
     <message>
+        <source>Move to Project</source>
+        <translation>Μετακίνηση σε έργο</translation>
+    </message>
+    <message>
         <source>Duplicated %1 as %2.</source>
         <translation>Δημιουργήθηκε αντίγραφο του %1 ως %2.</translation>
     </message>
     <message>
+        <source>Add %1: moved from another project</source>
+        <translation>Προσθήκη του %1: μετακινήθηκε από άλλο έργο</translation>
+    </message>
+    <message>
         <source>Add %1: a copy of %2</source>
         <translation>Προσθήκη %1: αντίγραφο του %2</translation>
+    </message>
+    <message>
+        <source>The project and the folder that %1 moves to, and its name there:</source>
+        <translation>Το έργο και ο φάκελος προορισμού του %1, και το όνομά του εκεί:</translation>
+    </message>
+    <message>
+        <source>&amp;Move</source>
+        <translation>&amp;Μετακίνηση</translation>
+    </message>
+    <message>
+        <source>%1 is already in that folder. Rename one of the two designs, then move it.</source>
+        <translation>Το %1 υπάρχει ήδη σε αυτόν τον φάκελο. Μετονομάστε το ένα από τα δύο μοντέλα και μετά μετακινήστε το.</translation>
+    </message>
+    <message>
+        <source>Move %1 to the project %2?</source>
+        <translation>Μετακίνηση του %1 στο έργο %2;</translation>
+    </message>
+    <message>
+        <source>Move %1 to the folder %2 of the project %3?</source>
+        <translation>Μετακίνηση του %1 στον φάκελο %2 του έργου %3;</translation>
+    </message>
+    <message>
+        <source>It leaves %1 as a new version; that project&apos;s history keeps it. In %2 it starts a version history of its own.</source>
+        <translation>Αποχωρεί από το %1 ως νέα έκδοση. Το ιστορικό εκείνου του έργου το διατηρεί. Στο %2 ξεκινά δικό του ιστορικό εκδόσεων.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) in %1 use it: %2. They no longer follow it after the move: their components keep the bodies saved with them and do not update.</source>
+        <translation>
+            <numerusform>%n μοντέλο στο %1 το χρησιμοποιεί: %2. Μετά τη μετακίνηση δεν το ακολουθεί πλέον: τα εξαρτήματά του διατηρούν τα σώματα που αποθηκεύτηκαν μαζί τους και δεν ενημερώνονται.</numerusform>
+            <numerusform>%n μοντέλα στο %1 το χρησιμοποιούν: %2. Μετά τη μετακίνηση δεν το ακολουθούν πλέον: τα εξαρτήματά τους διατηρούν τα σώματα που αποθηκεύτηκαν μαζί τους και δεν ενημερώνονται.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is copied, and it stays in %2 too: %3</source>
+        <translation>Το %1 αντιγράφηκε και παραμένει και στο %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted.</source>
+        <translation>Το %1 αντιγράφηκε, αλλά δεν ήταν δυνατή η διαγραφή του πρωτοτύπου.</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted: %2</source>
+        <translation>Το %1 αντιγράφηκε, αλλά δεν ήταν δυνατή η διαγραφή του πρωτοτύπου: %2</translation>
     </message>
     <message>
         <source>%1 could not be opened: the system has no app for files of this type, or the app did not start.</source>
@@ -79081,6 +81691,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>Το στοιχείο περιήγησης ενημερώθηκε. Το MitCad θα το χρησιμοποιήσει από την επόμενη εκκίνηση.</translation>
     </message>
     <message>
+        <source>Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.</source>
+        <translation>Εμφανίζεται μόνο το %1 όσο επιλέγετε την έδρα στερέωσης και τις οπές του. Μετά επανέρχεται το υπόλοιπο μοντέλο.</translation>
+    </message>
+    <message>
         <source>close the open command first.</source>
         <translation>κλείστε πρώτα την ανοικτή εντολή.</translation>
     </message>
@@ -79107,10 +81721,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>%1: give a whole number of copies, 1 or more.</source>
         <translation>%1: δίνει έναν ακέραιο αριθμό αντιγράφων, 1 ή περισσότερα.</translation>
-    </message>
-    <message>
-        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
-        <translation>%1: εισάγετε μια θετική απόσταση ή αφήστε το κενό για να χρησιμοποιήσετε την κενή διάσταση συν 10 χιλ.</translation>
     </message>
     <message>
         <source>Quantity</source>
@@ -79157,10 +81767,6 @@ Delete all the same? Those changes are lost.</source>
         <translation>Αριθμός αντιγράφων κατά μήκος αυτής της κατεύθυνσης. Οι αρχικές εργασίες μηχανικής κατεργασίας υπολογίζονται ως το πρώτο αντίγραφο</translation>
     </message>
     <message>
-        <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Απόσταση μεταξύ αντιγράφων. Αφήστε κενό για να χρησιμοποιήσετε τη διάσταση κενού κατά μήκος αυτού του άξονα συν 10 χιλ.</translation>
-    </message>
-    <message>
         <source>Second Direction</source>
         <translation>Η δεύτερη κατεύθυνση</translation>
     </message>
@@ -79179,10 +81785,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>How many rows along the second direction, the first row counted</source>
         <translation>Πόσες σειρές κατά τη δεύτερη κατεύθυνση, μετρώντας την πρώτη σειρά</translation>
-    </message>
-    <message>
-        <source>From one row to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Από μια σειρά στην επόμενη· κενό: το μέγεθος του ακατέργαστου τεμαχίου κατά αυτήν συν 10 mm</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps.</source>
@@ -80270,58 +82872,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Τοπικά μεγέθη: %1</translation>
     </message>
     <message>
-        <source>%1 elements: %2 %3, changed %4 %</source>
-        <translation>%1 στοιχεία: %2 %3, μεταβολή %4 %</translation>
-    </message>
-    <message>
-        <source>%1 elements: %2 %3</source>
-        <translation>%1 στοιχεία: %2 %3</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: settled within %1 % after %2 meshes</source>
-        <translation>Σύγκλιση πλέγματος: σταθεροποιήθηκε εντός %1 % μετά από %2 πλέγματα</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: not settled within %1 % in %2 meshes</source>
-        <translation>Σύγκλιση πλέγματος: δεν σταθεροποιήθηκε εντός %1 % σε %2 πλέγματα</translation>
-    </message>
-    <message>
-        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
-        <translation>. Η αιχμή συνεχίζει να αυξάνεται, όπως σε αιχμηρή γωνία ή σημειακό φορτίο: διαβάστε τα αποτελέσματα μακριά από αυτήν</translation>
-    </message>
-    <message>
-        <source>meshing</source>
-        <translation>δημιουργία πλέγματος</translation>
-    </message>
-    <message>
-        <source>checking</source>
-        <translation>γίνεται έλεγχος</translation>
-    </message>
-    <message>
-        <source>assembling</source>
-        <translation>συναρμολόγηση εξισώσεων</translation>
-    </message>
-    <message>
-        <source>factorizing</source>
-        <translation>παραγοντοποίηση</translation>
-    </message>
-    <message>
-        <source>solving</source>
-        <translation>επίλυση</translation>
-    </message>
-    <message>
-        <source>optimizing</source>
-        <translation>βελτιστοποίηση</translation>
-    </message>
-    <message>
-        <source>counting the damage</source>
-        <translation>υπολογισμός της βλάβης</translation>
-    </message>
-    <message>
-        <source>computing the stresses</source>
-        <translation>υπολογισμός τάσεων</translation>
-    </message>
-    <message>
         <source>Add a study first: New Study in the Simulate workspace.</source>
         <translation>Προσθέστε πρώτα μια μελέτη: Νέα μελέτη στον χώρο εργασίας Προσομοίωση.</translation>
     </message>
@@ -80526,8 +83076,12 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Τάσεις, συχνότητες, λυγισμός, θερμότητα, διαρροή και μεγάλες κινήσεις ή η πιο δύσκαμπτη μορφή</translation>
     </message>
     <message>
-        <source>The bodies it analyzes; none: every body</source>
-        <translation>Τα σώματα που αναλύει. Κανένα: όλα τα σώματα</translation>
+        <source>The value of the scale&apos;s first color, in the legend&apos;s unit</source>
+        <translation>Η τιμή του πρώτου χρώματος της κλίμακας, στη μονάδα του υπομνήματος</translation>
+    </message>
+    <message>
+        <source>The value of the scale&apos;s last color, in the legend&apos;s unit</source>
+        <translation>Η τιμή του τελευταίου χρώματος της κλίμακας, στη μονάδα του υπομνήματος</translation>
     </message>
     <message>
         <source>Static Study</source>
@@ -80846,12 +83400,22 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Τυπική βαρύτητα</translation>
     </message>
     <message>
-        <source>Empty: the standard gravity, 9.80665 m/s²</source>
-        <translation>Κενό: η τυπική βαρύτητα, 9.80665 m/s²</translation>
+        <source>Mass as printed: %1</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Μάζα όπως εκτυπώνεται: %1</translation>
+    </message>
+    <message>
+        <source>Filament: %1, %2 (the print&apos;s estimate)</source>
+        <extracomment>%1 the filament&apos;s length with its unit (&quot;4.12 m&quot;), %2 its mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Νήμα: %1, %2 (εκτίμηση της εκτύπωσης)</translation>
     </message>
     <message>
         <source>Lets faces slide but not lift off or sink in: symmetry planes</source>
         <translation>Αφήνει τις έδρες να ολισθαίνουν, αλλά όχι να ανασηκώνονται ή να βυθίζονται: επίπεδα συμμετρίας</translation>
+    </message>
+    <message>
+        <source>The bodies it analyzes, at first those of the current study; none: every body</source>
+        <translation>Τα σώματα που αναλύει, αρχικά αυτά της τρέχουσας μελέτης· κανένα: όλα τα σώματα</translation>
     </message>
     <message>
         <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
@@ -80860,6 +83424,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Keeps the faces from moving toward or away from the axis, all around: the pin also pulls</source>
         <translation>Εμποδίζει τις έδρες να πλησιάσουν τον άξονα ή να απομακρυνθούν από αυτόν, ολόγυρα: ο πείρος επίσης τραβά</translation>
+    </message>
+    <message>
+        <source>Empty: the standard gravity, 9.80665&#xa0;m/s²</source>
+        <translation>Κενό: η τυπική βαρύτητα, 9,80665&#xa0;m/s²</translation>
     </message>
     <message>
         <source>A cylindrical face, an axis or a circular edge, which it then follows; none: the first face&apos;s axis</source>
@@ -80990,14 +83558,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Ελάχιστοι συντελεστές ασφάλειας: υλικό %1, πρόσφυση στρώσεων %2</translation>
     </message>
     <message>
-        <source>Mass as printed: %1 g</source>
-        <translation>Μάζα όπως εκτυπώνεται: %1 g</translation>
-    </message>
-    <message>
-        <source>Filament: %1 m, %2 g (the print&apos;s estimate)</source>
-        <translation>Νήμα: %1 m, %2 g (εκτίμηση της εκτύπωσης)</translation>
-    </message>
-    <message>
         <source>Print time: at least %1, the extrusion only</source>
         <translation>Χρόνος εκτύπωσης: τουλάχιστον %1, μόνο η εξώθηση</translation>
     </message>
@@ -81036,6 +83596,11 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The share of the full load: the load step nearest it is shown</source>
         <translation>Το ποσοστό του πλήρους φορτίου: εμφανίζεται το πλησιέστερο βήμα φόρτισης</translation>
+    </message>
+    <message>
+        <source>Still solving: the load steps kept so far, up to %1 of the full load.</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>Η επίλυση συνεχίζεται: τα βήματα φόρτισης που έχουν διατηρηθεί ως τώρα, έως %1 του πλήρους φορτίου.</translation>
     </message>
     <message>
         <source>Time (min)</source>
@@ -81154,6 +83719,38 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Επισημαίνει τις θέσεις της ελάχιστης και της μέγιστης τιμής μαζί με τις τιμές τους</translation>
     </message>
     <message>
+        <source>Supports and Loads</source>
+        <translation>Στηρίξεις και φορτία</translation>
+    </message>
+    <message>
+        <source>Draws the study&apos;s supports and loads over the results, on the deformed shape</source>
+        <translation>Σχεδιάζει τις στηρίξεις και τα φορτία της μελέτης πάνω στα αποτελέσματα, στην παραμορφωμένη μορφή</translation>
+    </message>
+    <message>
+        <source>Mesh Edges</source>
+        <translation>Ακμές πλέγματος</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the results</source>
+        <translation>Σχεδιάζει τις ακμές των στοιχείων του πλέγματος πάνω στα αποτελέσματα</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Κάνναβος</translation>
+    </message>
+    <message>
+        <source>Draws evenly spaced lines on the bodies that deform with them</source>
+        <translation>Σχεδιάζει στα σώματα ισαπέχουσες γραμμές που παραμορφώνονται μαζί τους</translation>
+    </message>
+    <message>
+        <source>Grid Size</source>
+        <translation>Μέγεθος καννάβου</translation>
+    </message>
+    <message>
+        <source>How far apart the grid&apos;s lines are on the undeformed bodies</source>
+        <translation>Πόσο απέχουν οι γραμμές του καννάβου στα απαραμόρφωτα σώματα</translation>
+    </message>
+    <message>
         <source>Animate Steps</source>
         <translation>Κίνηση βημάτων</translation>
     </message>
@@ -81241,12 +83838,32 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Ελάχιστη %1 (μπλε) έως μέγιστη %2 (ιώδες)%3</translation>
     </message>
     <message>
+        <source>Lowest %1 (green) to highest %2 (red); deformation ×%3%4</source>
+        <translation>Ελάχιστη %1 (πράσινο) έως μέγιστη %2 (κόκκινο)· παραμόρφωση ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (green) to highest %2 (red)%3</source>
+        <translation>Ελάχιστη %1 (πράσινο) έως μέγιστη %2 (κόκκινο)%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3%4</source>
+        <translation>Ελάχιστη %1 (σκούρο) έως μέγιστη %2 (φωτεινό)· παραμόρφωση ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright)%3</source>
+        <translation>Ελάχιστη %1 (σκούρο) έως μέγιστη %2 (φωτεινό)%3</translation>
+    </message>
+    <message>
         <source>The section does not show every value: %1. Move it to see them.</source>
         <translation>Η τομή δεν δείχνει όλες τις τιμές: %1. Μετακινήστε την για να τις δείτε.</translation>
     </message>
     <message>
         <source>The surface does not show every value: %1. Turn on Section to see them.</source>
         <translation>Η επιφάνεια δεν δείχνει όλες τις τιμές: %1. Ενεργοποιήστε την «Τομή» για να τις δείτε.</translation>
+    </message>
+    <message>
+        <source>Force over the movement</source>
+        <translation>Δύναμη ως προς τη μετακίνηση</translation>
     </message>
     <message>
         <source>Type the temperature to reach.</source>
@@ -81267,6 +83884,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The highest value must be above the lowest.</source>
         <translation>Η μέγιστη τιμή πρέπει να είναι μεγαλύτερη από την ελάχιστη.</translation>
+    </message>
+    <message>
+        <source>Give the grid&apos;s size, above 0.</source>
+        <translation>Δώστε το μέγεθος του καννάβου, μεγαλύτερο από 0.</translation>
+    </message>
+    <message>
+        <source>Color Scale</source>
+        <translation>Χρωματική κλίμακα</translation>
+    </message>
+    <message>
+        <source>The colors from the lowest value to the highest, in the view, its legend and the report</source>
+        <translation>Τα χρώματα από την ελάχιστη έως τη μέγιστη τιμή, στην προβολή, στο υπόμνημά της και στην αναφορά</translation>
     </message>
     <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
@@ -81329,14 +83958,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>iteration %1</source>
         <translation>επανάληψη %1</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2</source>
-        <translation>Επίλυση του %1: %2</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2 %3%</source>
-        <translation>Επίλυση του %1: %2 %3%</translation>
     </message>
     <message>
         <source>Solving %1 was canceled.</source>
@@ -81431,16 +84052,12 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Η επιφάνεια της οποίας οι διατομές εμφανίζονται και διορθώνονται</translation>
     </message>
     <message>
-        <source>%1 % of the way out</source>
-        <translation>στο %1 % προς το άκρο</translation>
-    </message>
-    <message>
         <source>%1 (the study&apos;s own)</source>
         <translation>%1 (της μελέτης)</translation>
     </message>
     <message>
-        <source>From the root, 0 %, to the tip; the view shows it on the surface</source>
-        <translation>Από τη ρίζα, 0 %, έως το ακροπτερύγιο. Η προβολή τη δείχνει στην επιφάνεια</translation>
+        <source>From the root, 0&#xa0;%, to the tip; the view shows it on the surface</source>
+        <translation>Από τη ρίζα, 0&#xa0;%, έως το ακροπτερύγιο. Η προβολή τη δείχνει στην επιφάνεια</translation>
     </message>
     <message>
         <source>The study&apos;s own value</source>
@@ -82035,8 +84652,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Εκτυπώνει τις εικόνες υψομέτρου των εμφανίσεων ως ανάγλυφο στα σώματα</translation>
     </message>
     <message>
-        <source>The faces that get relief. Double-click a face for all faces of its body.</source>
-        <translation>Οι έδρες που αποκτούν ανάγλυφο. Κάντε διπλό κλικ σε μια έδρα για όλες τις έδρες του σώματός της.</translation>
+        <source>The faces that get relief</source>
+        <translation>Οι έδρες που αποκτούν ανάγλυφο</translation>
     </message>
     <message>
         <source>Select bodies or faces that show an appearance.</source>
@@ -82067,8 +84684,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Βάθος</translation>
     </message>
     <message>
-        <source>How high the relief stands on the faces. 0 takes the relief away.</source>
-        <translation>Πόσο ψηλά εξέχει το ανάγλυφο από τις έδρες. Το 0 αφαιρεί το ανάγλυφο.</translation>
+        <source>How high the relief stands on the faces</source>
+        <translation>Πόσο ψηλά προεξέχει το ανάγλυφο από τις έδρες</translation>
     </message>
     <message>
         <source>Detail</source>
@@ -82249,6 +84866,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Profiles of a sketch on the face: the load acts inside them only; none: on the whole faces</source>
         <translation>Προφίλ ενός σκίτσου στην έδρα: το φορτίο δρα μόνο μέσα τους. Κανένα: σε ολόκληρες τις έδρες</translation>
+    </message>
+    <message>
+        <source>The load acts inside the outline of a sketch that is no longer in the design. Pick profiles to replace it.</source>
+        <translation>Το φορτίο δρα μέσα στο περίγραμμα ενός σκίτσου που δεν υπάρχει πλέον στο μοντέλο. Επιλέξτε προφίλ για να το αντικαταστήσετε.</translation>
+    </message>
+    <message>
+        <source>Clear Area</source>
+        <translation>Εκκαθάριση περιοχής</translation>
+    </message>
+    <message>
+        <source>Takes the outline off the load: it acts on the whole faces</source>
+        <translation>Αφαιρεί το περίγραμμα από το φορτίο: δρα σε ολόκληρες τις έδρες</translation>
     </message>
     <message>
         <source>Distribution</source>
@@ -82579,6 +85208,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Το τοίχωμα της οπής στο παξιμάδι, ή μια έδρα όχι μεγαλύτερη από το παξιμάδι</translation>
     </message>
     <message>
+        <source>What the bolt is made of, whatever the parts are; bolt steel: 210&#xa0;000&#xa0;MPa</source>
+        <translation>Από τι είναι κατασκευασμένος ο κοχλίας, ανεξάρτητα από τα τεμάχια· χάλυβας κοχλιών: 210&#xa0;000&#xa0;MPa</translation>
+    </message>
+    <message>
         <source>Nut Faces</source>
         <translation>Έδρες περικοχλίου</translation>
     </message>
@@ -82589,10 +85222,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The bolt&apos;s stressed diameter</source>
         <translation>Η ενεργή διάμετρος του κοχλία</translation>
-    </message>
-    <message>
-        <source>What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa</source>
-        <translation>Από τι είναι κατασκευασμένος ο κοχλίας, ανεξάρτητα από τα τεμάχια. Χάλυβας κοχλιών: 210 000 MPa</translation>
     </message>
     <message>
         <source>Preload</source>
@@ -83050,17 +85679,19 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Το πλήθος είναι ακέραιος αριθμός.</translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 stiffer than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much stiffer, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: με %n βρόχο τοιχώματος οι ζώνες πλήρωσης είναι %2 % πιο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
-            <numerusform>%1: με %n βρόχους τοιχώματος οι ζώνες πλήρωσης είναι %2 % πιο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
+            <numerusform>%1: με %n βρόχο τοιχώματος οι ζώνες πλήρωσης είναι %2 πιο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
+            <numerusform>%1: με %n βρόχους τοιχώματος οι ζώνες πλήρωσης είναι %2 πιο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 less stiff than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much less stiff, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: με %n βρόχο τοιχώματος οι ζώνες πλήρωσης είναι %2 % λιγότερο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
-            <numerusform>%1: με %n βρόχους τοιχώματος οι ζώνες πλήρωσης είναι %2 % λιγότερο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
+            <numerusform>%1: με %n βρόχο τοιχώματος οι ζώνες πλήρωσης είναι %2 λιγότερο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
+            <numerusform>%1: με %n βρόχους τοιχώματος οι ζώνες πλήρωσης είναι %2 λιγότερο δύσκαμπτες από ομοιόμορφη πλήρωση ίδιας μάζας.</numerusform>
         </translation>
     </message>
     <message>
@@ -83139,8 +85770,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Συντελεστής</translation>
     </message>
     <message>
-        <source>Multiplies the load&apos;s force; for 20 % more speed of a rotation, type 1.44</source>
-        <translation>Πολλαπλασιάζει τη δύναμη του φορτίου. Για 20 % μεγαλύτερη ταχύτητα περιστροφής, πληκτρολογήστε 1.44</translation>
+        <source>Multiplies the load&apos;s force; for 20&#xa0;% more speed of a rotation, type 1.44</source>
+        <translation>Πολλαπλασιάζει τη δύναμη του φορτίου· για 20&#xa0;% μεγαλύτερη ταχύτητα περιστροφής, πληκτρολογήστε 1.44</translation>
     </message>
     <message>
         <source>The study&apos;s loads: on in the load case with a factor, or left out</source>
@@ -83159,6 +85790,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Δώστε σε κάθε φορτίο μιας περίπτωσης φόρτισης τον συντελεστή του.</translation>
     </message>
     <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
         <source>Generate Mesh</source>
         <translation>Δημιουργία πλέγματος</translation>
     </message>
@@ -83167,20 +85802,8 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Δημιουργεί το πλέγμα των σωμάτων της τρέχουσας μελέτης χωρίς επίλυση και το εμφανίζει</translation>
     </message>
     <message>
-        <source>Meshing %1…</source>
-        <translation>Δημιουργία πλέγματος του %1…</translation>
-    </message>
-    <message>
-        <source>Meshing %1: %2%</source>
-        <translation>Δημιουργία πλέγματος του %1: %2%</translation>
-    </message>
-    <message>
         <source>Meshing %1 was canceled.</source>
         <translation>Η δημιουργία πλέγματος του %1 ακυρώθηκε.</translation>
-    </message>
-    <message>
-        <source>%1 is meshed: %2 elements. Solve uses this mesh.</source>
-        <translation>Το πλέγμα του %1 δημιουργήθηκε: %2 στοιχεία. Η Επίλυση χρησιμοποιεί αυτό το πλέγμα.</translation>
     </message>
     <message>
         <source>Estimating the number of elements…</source>
@@ -83191,28 +85814,13 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Δεν ήταν δυνατή η εκτίμηση του πλήθους των στοιχείων: %1</translation>
     </message>
     <message>
-        <source>More than %1 elements in the first mesh</source>
-        <translation>Περισσότερα από %1 στοιχεία στο πρώτο πλέγμα</translation>
-    </message>
-    <message>
-        <source>About %1 elements in the first mesh</source>
-        <translation>Περίπου %1 στοιχεία στο πρώτο πλέγμα</translation>
-    </message>
-    <message>
-        <source>More than %1 elements</source>
-        <translation>Περισσότερα από %1 στοιχεία</translation>
-    </message>
-    <message>
-        <source>About %1 elements</source>
-        <translation>Περίπου %1 στοιχεία</translation>
-    </message>
-    <message>
         <source>%1 could not be estimated: %2</source>
         <translation>Δεν ήταν δυνατή η εκτίμηση για το %1: %2</translation>
     </message>
     <message>
-        <source>Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. A larger element size needs less.</source>
-        <translation>Η επίλυσή του χρειάζεται περίπου %1 GB μνήμης, περισσότερα από τα %2 GB που μπορεί να χρησιμοποιήσει ο επιλύτης. Ένα μεγαλύτερο μέγεθος στοιχείου χρειάζεται λιγότερη.</translation>
+        <source>Solving it needs about %1 of memory, more than the %2 the solver may use. A larger element size needs less.</source>
+        <extracomment>%1 and %2 amounts of memory with their unit (&quot;2.7 GB&quot;).</extracomment>
+        <translation>Η επίλυση χρειάζεται περίπου %1 μνήμης, περισσότερη από τα %2 που επιτρέπεται να χρησιμοποιήσει ο επιλύτης. Ένα μεγαλύτερο μέγεθος στοιχείου χρειάζεται λιγότερη.</translation>
     </message>
     <message>
         <source>How many elements these sizes give, estimated before any mesh is made</source>
@@ -83836,8 +86444,12 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Ιξώδες (mm²/s)</translation>
     </message>
     <message>
-        <source>The liquid&apos;s kinematic viscosity, at most 255 mm²/s</source>
-        <translation>Το κινηματικό ιξώδες του υγρού, το πολύ 255 mm²/s</translation>
+        <source>The liquid&apos;s kinematic viscosity, at most 255&#xa0;mm²/s</source>
+        <translation>Το κινηματικό ιξώδες του υγρού, το πολύ 255&#xa0;mm²/s</translation>
+    </message>
+    <message>
+        <source>The walls&apos; equivalent sand roughness: smooth 0.05&#xa0;mm, painted casting 0.1&#xa0;mm, raw cast iron 0.25&#xa0;mm</source>
+        <translation>Η ισοδύναμη τραχύτητα άμμου των τοιχωμάτων: λεία 0.05&#xa0;mm, βαμμένο χυτό 0.1&#xa0;mm, ακατέργαστος χυτοσίδηρος 0.25&#xa0;mm</translation>
     </message>
     <message>
         <source>Ring Gap</source>
@@ -83854,10 +86466,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Roughness</source>
         <translation>Τραχύτητα</translation>
-    </message>
-    <message>
-        <source>The walls&apos; equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm</source>
-        <translation>Η ισοδύναμη τραχύτητα άμμου των τοιχωμάτων: λεία 0.05 mm, βαμμένο χυτό 0.1 mm, ακατέργαστος χυτοσίδηρος 0.25 mm</translation>
     </message>
     <message>
         <source>Throat Area (mm²)</source>
@@ -83943,12 +86551,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>%1: %2 στοιχεία, δίεδρες γωνίες %3° έως %4°, λόγος ακτίνων από %5 (μέσος %6)</translation>
     </message>
     <message>
-        <source>; volume %1 % from the body&apos;s</source>
-        <translation>, όγκος %1 % από του σώματος</translation>
+        <source>; volume %1 from the body&apos;s</source>
+        <extracomment>%1 the difference with its percent sign (&quot;0.12 %&quot;).</extracomment>
+        <translation>, απόκλιση όγκου %1 από του σώματος</translation>
     </message>
     <message>
-        <source>; meshed in %1 s</source>
-        <translation>, δημιουργία πλέγματος σε %1 s</translation>
+        <source>; meshed in %1</source>
+        <extracomment>%1 the time with its unit (&quot;0.42 s&quot;).</extracomment>
+        <translation>, πλεγματοποίηση σε %1</translation>
     </message>
     <message numerus="yes">
         <source>; %n face(s) left out</source>
@@ -83986,10 +86596,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Προσθήκη προβολής στην αναφορά</translation>
     </message>
     <message>
-        <source>Adds the view as it is to the current study&apos;s report</source>
-        <translation>Προσθέτει την προβολή όπως είναι στην αναφορά της τρέχουσας μελέτης</translation>
-    </message>
-    <message>
         <source>Clear Report Views</source>
         <translation>Διαγραφή προβολών αναφοράς</translation>
     </message>
@@ -84004,6 +86610,54 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>The report of %1 shows the current view again.</source>
         <translation>Η αναφορά του %1 δείχνει ξανά την τρέχουσα προβολή.</translation>
+    </message>
+    <message>
+        <source>Adds a picture of the view to the current study&apos;s report</source>
+        <translation>Προσθέτει μια εικόνα της προβολής στην αναφορά της τρέχουσας μελέτης</translation>
+    </message>
+    <message>
+        <source>Include</source>
+        <translation>Να περιλαμβάνονται</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the shaded shape</source>
+        <translation>Σχεδιάζει τις ακμές των στοιχείων του πλέγματος πάνω στο σκιασμένο σχήμα</translation>
+    </message>
+    <message>
+        <source>Color Bar</source>
+        <translation>Χρωματική κλίμακα</translation>
+    </message>
+    <message>
+        <source>Draws the color bar with values between its ends into the picture</source>
+        <translation>Σχεδιάζει στην εικόνα τη χρωματική κλίμακα με τιμές ανάμεσα στα άκρα της</translation>
+    </message>
+    <message>
+        <source>The corner of the picture the color bar is drawn in</source>
+        <translation>Η γωνία της εικόνας όπου σχεδιάζεται η χρωματική κλίμακα</translation>
+    </message>
+    <message>
+        <source>Size (%)</source>
+        <translation>Μέγεθος (%)</translation>
+    </message>
+    <message>
+        <source>The color bar&apos;s size in the picture, 100 as in the view</source>
+        <translation>Το μέγεθος της χρωματικής κλίμακας στην εικόνα, 100 όπως στην προβολή</translation>
+    </message>
+    <message>
+        <source>Marks the places of the lowest and highest values, or Show Mesh&apos;s worst elements</source>
+        <translation>Επισημαίνει τις θέσεις της ελάχιστης και της μέγιστης τιμής ή τα χειρότερα στοιχεία της Εμφάνισης πλέγματος</translation>
+    </message>
+    <message>
+        <source>Value Table</source>
+        <translation>Πίνακας τιμών</translation>
+    </message>
+    <message>
+        <source>Lists the lowest and highest values and the probes&apos; under the picture in the report</source>
+        <translation>Παραθέτει την ελάχιστη και τη μέγιστη τιμή και τις τιμές των σημείων μέτρησης κάτω από την εικόνα στην αναφορά</translation>
+    </message>
+    <message>
+        <source>Type a size from %1 to %2 percent.</source>
+        <translation>Πληκτρολογήστε ένα μέγεθος από %1 έως %2 τοις εκατό.</translation>
     </message>
     <message>
         <source>Show the study&apos;s results first: Results in the Simulate workspace.</source>
@@ -84042,6 +86696,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Πόσα από τα χειρότερα στοιχεία επισημαίνονται στην προβολή και παρατίθενται</translation>
     </message>
     <message>
+        <source>OK keeps it in the view; Hide Results takes it off.</source>
+        <translation>Το OK το διατηρεί στην προβολή· η εντολή Απόκρυψη το αφαιρεί.</translation>
+    </message>
+    <message>
         <source>%1 has no mesh yet: generate it or solve the study first.</source>
         <translation>Το %1 δεν έχει ακόμη πλέγμα: δημιουργήστε το ή επιλύστε πρώτα τη μελέτη.</translation>
     </message>
@@ -84052,6 +86710,14 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Could not make the report of %1: %2</source>
         <translation>Δεν ήταν δυνατή η δημιουργία της αναφοράς του %1: %2</translation>
+    </message>
+    <message>
+        <source>Web page, and each view as PDF and SVG (*.html)</source>
+        <translation>Ιστοσελίδα, και κάθε προβολή ως PDF και SVG (*.html)</translation>
+    </message>
+    <message>
+        <source>PDF document, and each view as PDF and SVG (*.pdf)</source>
+        <translation>Έγγραφο PDF, και κάθε προβολή ως PDF και SVG (*.pdf)</translation>
     </message>
     <message>
         <source>Save Report</source>
@@ -84068,6 +86734,21 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Saved the report of %1 as %2.</source>
         <translation>Η αναφορά του %1 αποθηκεύτηκε ως %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) of the views are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>%n αρχείο των προβολών υπάρχει ήδη στον φάκελο. Να αντικατασταθεί;</numerusform>
+            <numerusform>%n αρχεία των προβολών υπάρχουν ήδη στον φάκελο. Να αντικατασταθούν;</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved the report as %1. The views&apos; own files were kept.</source>
+        <translation>Η αναφορά αποθηκεύτηκε ως %1. Τα ξεχωριστά αρχεία των προβολών διατηρήθηκαν.</translation>
+    </message>
+    <message>
+        <source>Could not save the view as %1: %2</source>
+        <translation>Δεν ήταν δυνατή η αποθήκευση της προβολής ως %1: %2</translation>
     </message>
     <message>
         <source>Printed the report of %1.</source>
@@ -84223,14 +86904,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
         </translation>
     </message>
     <message>
-        <source>%1: compliance %2 N·mm, volume %3 %</source>
-        <translation>%1: ενδοτικότητα %2 N·mm, όγκος %3 %</translation>
-    </message>
-    <message>
-        <source>, stress %1 %3 of %2 %3</source>
-        <translation>, τάση %1 %3 από %2 %3</translation>
-    </message>
-    <message>
         <source>The shape was not checked</source>
         <translation>Η μορφή δεν ελέγχθηκε</translation>
     </message>
@@ -84239,16 +86912,27 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Δεν ήταν δυνατός ο έλεγχος της μορφής: %1</translation>
     </message>
     <message>
-        <source>Checked as a body: compliance %1 N·mm, %2 % from the voxels&apos;</source>
-        <translation>Ελέγχθηκε ως σώμα: ενδοτικότητα %1 N·mm, %2 % από των ογκοστοιχείων</translation>
+        <source>%1: compliance %2, volume %3</source>
+        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>%1: ενδοτικότητα %2, όγκος %3</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
-        <translation>Τα ογκοστοιχεία καταλαμβάνουν %1 % περισσότερο από τα σώματα, οπότε το σχήμα προκύπτει υπερβολικά δύσκαμπτο. Επιλέξτε «Μέγεθος ογκοστοιχείου» που διαιρεί ακριβώς τη λεπτότερη πλευρά.</translation>
+        <source>, stress %1 of %2</source>
+        <extracomment>%1 the largest stress and %2 its limit, both with their unit (&quot;118 MPa&quot;).</extracomment>
+        <translation>, τάση %1 από %2</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
-        <translation>Τα ογκοστοιχεία καταλαμβάνουν %1 % λιγότερο από τα σώματα, οπότε το σχήμα προκύπτει υπερβολικά αδύναμο. Επιλέξτε «Μέγεθος ογκοστοιχείου» που διαιρεί ακριβώς τη λεπτότερη πλευρά, ή πυκνότερο πλέγμα.</translation>
+        <source>Checked as a body: compliance %1, %2 from the voxels&apos;</source>
+        <extracomment>%1 the compliance with its unit (&quot;1310 N·mm&quot;), %2 how far it is from the voxels&apos;, with its percent sign (&quot;6.2 %&quot;).</extracomment>
+        <translation>Έλεγχος ως σώμα: ενδοτικότητα %1, απόκλιση %2 από των ογκοστοιχείων</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
+        <translation>Τα ογκοστοιχεία περιέχουν %1 περισσότερο όγκο από τα σώματα, οπότε το σχήμα βγαίνει υπερβολικά δύσκαμπτο. Επιλέξτε ένα «Μέγεθος ογκοστοιχείου» που διαιρεί ακριβώς τη λεπτότερη πλευρά.</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
+        <translation>Τα ογκοστοιχεία περιέχουν %1 λιγότερο όγκο από τα σώματα, οπότε το σχήμα βγαίνει υπερβολικά αδύναμο. Επιλέξτε ένα «Μέγεθος ογκοστοιχείου» που διαιρεί ακριβώς τη λεπτότερη πλευρά ή ένα λεπτότερο πλέγμα.</translation>
     </message>
     <message>
         <source>Show Shape</source>
@@ -84511,9 +87195,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Παραθέτει την ενδοτικότητα και τον όγκο κάθε επανάληψης σχεδίασης</translation>
     </message>
     <message>
-        <source>The optimization %1; volume %2 % of the design space.
+        <source>The optimization %1; volume %2 of the design space.
 %3</source>
-        <translation>Η βελτιστοποίηση %1, όγκος %2 % του χώρου σχεδίασης.
+        <extracomment>%1 how it ended, %2 the volume with its percent sign (&quot;35.2 %&quot;), %3 the check of the shape.</extracomment>
+        <translation>Η βελτιστοποίηση %1. Όγκος %2 του χώρου σχεδίασης.
 %3</translation>
     </message>
     <message>
@@ -84531,10 +87216,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Optimized shape, %1</source>
         <translation>Βελτιστοποιημένη μορφή, %1</translation>
-    </message>
-    <message>
-        <source>iteration %1, compliance %2 N·mm, volume %3 %</source>
-        <translation>επανάληψη %1, ενδοτικότητα %2 N·mm, όγκος %3 %</translation>
     </message>
     <message>
         <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
@@ -84679,10 +87360,6 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>Import Times and Factors</source>
         <translation>Εισαγωγή χρόνων και συντελεστών</translation>
-    </message>
-    <message>
-        <source>%1 was not imported. %2 It needs a column of times (%3) and one of factors.</source>
-        <translation>Το %1 δεν εισήχθη. %2 Χρειάζεται μια στήλη χρόνων (%3) και μια στήλη συντελεστών.</translation>
     </message>
     <message>
         <source>Type the time it starts: 0 or more.</source>
@@ -85197,6 +87874,18 @@ Recover reads what can be read of the file into a new design and fixes the defec
         <translation>Υλικά κατά προέλευση και κατηγορία</translation>
     </message>
     <message>
+        <source>★ Used for new designs</source>
+        <translation>★ Χρησιμοποιείται για νέα μοντέλα</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Χρήση για νέα μοντέλα</translation>
+    </message>
+    <message>
+        <source>New designs start with this material as their default material</source>
+        <translation>Τα νέα μοντέλα ξεκινούν με αυτό ως προεπιλεγμένο υλικό τους</translation>
+    </message>
+    <message>
         <source>No material selected</source>
         <translation>Δεν έχει επιλεγεί υλικό</translation>
     </message>
@@ -85363,6 +88052,10 @@ Recover reads what can be read of the file into a new design and fixes the defec
     <message>
         <source>%1, used in this design</source>
         <translation>%1, χρησιμοποιείται σε αυτό το μοντέλο</translation>
+    </message>
+    <message>
+        <source>New designs start with this material.</source>
+        <translation>Τα νέα μοντέλα ξεκινούν με αυτό το υλικό.</translation>
     </message>
     <message>
         <source>A material with print settings is an FDM plastic</source>
@@ -86568,6 +89261,14 @@ Click for this session&apos;s messages.</source>
         <translation>Περιστροφή στο επίπεδο της οθόνης</translation>
     </message>
     <message>
+        <source>%1 action</source>
+        <translation>Ενέργεια: %1</translation>
+    </message>
+    <message>
+        <source>How the view moves when you move the cap along this axis</source>
+        <translation>Πώς κινείται η προβολή όταν μετακινείτε το καπάκι του ποντικιού 3D κατά μήκος αυτού του άξονα</translation>
+    </message>
+    <message>
         <source>%1 on</source>
         <translation>Ενεργοποίηση: %1</translation>
     </message>
@@ -86673,6 +89374,128 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>The server redirected to an address that is not HTTPS (%1).</source>
         <translation>Ο διακομιστής έκανε ανακατεύθυνση σε διεύθυνση που δεν χρησιμοποιεί HTTPS (%1).</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzleAssignments</name>
+    <message>
+        <source>Nozzle assignments</source>
+        <translation>Αντιστοιχίσεις ακροφυσίων</translation>
+    </message>
+    <message>
+        <source>The nozzle each filament of the plate prints with</source>
+        <translation>Το ακροφύσιο με το οποίο εκτυπώνεται κάθε νήμα της πλάκας</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Εκκαθάριση</translation>
+    </message>
+    <message>
+        <source>Clear nozzle assignments</source>
+        <translation>Εκκαθάριση αντιστοιχίσεων ακροφυσίων</translation>
+    </message>
+    <message>
+        <source>Lets the slicer choose the nozzles again</source>
+        <translation>Αφήνει ξανά τον τεμαχιστή να επιλέγει τα ακροφύσια</translation>
+    </message>
+    <message>
+        <source>%1 (not printed)</source>
+        <translation>%1 (δεν εκτυπώνεται)</translation>
+    </message>
+    <message>
+        <source>Nozzle of %1</source>
+        <translation>Ακροφύσιο για %1</translation>
+    </message>
+    <message>
+        <source>The nozzle this filament prints with</source>
+        <translation>Το ακροφύσιο με το οποίο εκτυπώνεται αυτό το νήμα</translation>
+    </message>
+    <message>
+        <source>Not assigned</source>
+        <translation>Χωρίς αντιστοίχιση</translation>
+    </message>
+    <message>
+        <source>Nozzle %1</source>
+        <translation>Ακροφύσιο %1</translation>
+    </message>
+    <message>
+        <source>Nozzle flow of %1</source>
+        <translation>Παροχή ακροφυσίου για %1</translation>
+    </message>
+    <message>
+        <source>The flow of the nozzle fitted there</source>
+        <translation>Η παροχή του ακροφυσίου που είναι τοποθετημένο εκεί</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Τυπική</translation>
+    </message>
+    <message>
+        <source>High flow</source>
+        <translation>Υψηλή παροχή</translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation>Υβριδική</translation>
+    </message>
+    <message>
+        <source>TPU high flow</source>
+        <translation>Υψηλή παροχή TPU</translation>
+    </message>
+    <message>
+        <source>As imported</source>
+        <translation>Όπως εισήχθη</translation>
+    </message>
+    <message>
+        <source>Nothing is printed here yet. Give the bodies materials to assign their nozzles.</source>
+        <translation>Εδώ δεν εκτυπώνεται ακόμη τίποτα. Δώστε υλικά στα σώματα για να αντιστοιχίσετε τα ακροφύσιά τους.</translation>
+    </message>
+    <message>
+        <source>The slicer chooses the nozzles.</source>
+        <translation>Ο τεμαχιστής επιλέγει τα ακροφύσια.</translation>
+    </message>
+    <message>
+        <source>Filaments without a nozzle are sent to nozzle 1.</source>
+        <translation>Τα νήματα χωρίς ακροφύσιο στέλνονται στο ακροφύσιο 1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzlePlatesDialog</name>
+    <message>
+        <source>Nozzle Assignments</source>
+        <translation>Αντιστοιχίσεις ακροφυσίων</translation>
+    </message>
+    <message>
+        <source>The imported project assigns its filaments to nozzles. Choose where each plate&apos;s assignments go in this design.</source>
+        <translation>Το έργο που εισήχθη αντιστοιχίζει τα νήματά του σε ακροφύσια. Επιλέξτε πού θα πάνε οι αντιστοιχίσεις κάθε πλάκας σε αυτό το μοντέλο.</translation>
+    </message>
+    <message>
+        <source>Plate %1</source>
+        <translation>Πλάκα %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Where the nozzles of %1 go</source>
+        <translation>Πού πηγαίνουν τα ακροφύσια του %1</translation>
+    </message>
+    <message>
+        <source>The plate that takes these nozzle assignments</source>
+        <translation>Η πλάκα που παίρνει αυτές τις αντιστοιχίσεις ακροφυσίων</translation>
+    </message>
+    <message>
+        <source>Do not use</source>
+        <translation>Να μη χρησιμοποιηθούν</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>Η εκτύπωση αυτού του μοντέλου</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Ορισμός αντιστοιχίσεων ακροφυσίων</translation>
     </message>
 </context>
 <context>
@@ -87413,6 +90236,10 @@ Click for this session&apos;s messages.</source>
         <translation>Επαναφορά στον τύπο: %1</translation>
     </message>
     <message>
+        <source>Not applied: the design has %1</source>
+        <translation>Δεν εφαρμόστηκε: το μοντέλο έχει %1</translation>
+    </message>
+    <message>
         <source>Bound to a formula</source>
         <translation>Συνδεδεμένο με τύπο</translation>
     </message>
@@ -87443,6 +90270,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>off</source>
         <translation>ανενεργό</translation>
+    </message>
+    <message>
+        <source>The changes are refused: %1</source>
+        <translation>Οι αλλαγές απορρίφθηκαν: %1</translation>
     </message>
     <message>
         <source>%1 is refused: %2</source>
@@ -87607,6 +90438,45 @@ Click for this session&apos;s messages.</source>
         <translation>Δεν υπάρχουν ακόμη δημοσιευμένες παράμετροι. Κάντε κλικ στο ★ μιας παραμέτρου στην καρτέλα «Παράμετροι χρήστη» για να την τοποθετήσετε στη φόρμα. Μια παράμετρος μοντέλου μεταφέρεται πρώτα στην καρτέλα «Παράμετροι χρήστη».</translation>
     </message>
     <message>
+        <source>Not applied: %1</source>
+        <translation>Δεν εφαρμόστηκε: %1</translation>
+    </message>
+    <message>
+        <source>No changes to apply</source>
+        <translation>Δεν υπάρχουν αλλαγές για εφαρμογή</translation>
+    </message>
+    <message>
+        <source>Apply all the changes and compute the design once, as one undo step</source>
+        <translation>Εφαρμόζει όλες τις αλλαγές και υπολογίζει το μοντέλο μία φορά, ως ένα βήμα αναίρεσης</translation>
+    </message>
+    <message>
+        <source>Drop the changes: the form shows the design&apos;s values again</source>
+        <translation>Απορρίπτει τις αλλαγές: η φόρμα εμφανίζει ξανά τις τιμές του μοντέλου</translation>
+    </message>
+    <message>
+        <source>Apply Changes</source>
+        <translation>Εφαρμογή αλλαγών</translation>
+    </message>
+    <message numerus="yes">
+        <source>Apply the changes to %n parameter(s)?</source>
+        <translation>
+            <numerusform>Εφαρμογή των αλλαγών σε %n παράμετρο;</numerusform>
+            <numerusform>Εφαρμογή των αλλαγών σε %n παραμέτρους;</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Discard drops the changes and keeps the design as it is.</source>
+        <translation>Η «Απόρριψη» καταργεί τις αλλαγές και αφήνει το μοντέλο ως έχει.</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Εφαρμογή</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Απόρριψη</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>Πί&amp;νακες</translation>
     </message>
@@ -87651,6 +90521,22 @@ Click for this session&apos;s messages.</source>
         <translation>Επεξεργασία του τύπου και των ορίων της επιλεγμένης παραμέτρου</translation>
     </message>
     <message>
+        <source>Update at &amp;once</source>
+        <translation>Ά&amp;μεση ενημέρωση</translation>
+    </message>
+    <message>
+        <source>Compute the design after each change; off, change several and apply them together</source>
+        <translation>Υπολογίζει το μοντέλο μετά από κάθε αλλαγή. Όταν είναι ανενεργό, μπορείτε να αλλάξετε πολλές τιμές και να τις εφαρμόσετε μαζί</translation>
+    </message>
+    <message>
+        <source>&amp;Revert Changes</source>
+        <translation>Επανα&amp;φορά αλλαγών</translation>
+    </message>
+    <message>
+        <source>&amp;Apply Changes</source>
+        <translation>&amp;Εφαρμογή αλλαγών</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
@@ -87661,6 +90547,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>from %1</source>
         <translation>από %1</translation>
+    </message>
+    <message>
+        <source>The design of the linked component %1 no longer has %2: %3 keeps its last value</source>
+        <translation>Το μοντέλο του συνδεδεμένου εξαρτήματος %1 δεν έχει πια το %2: το %3 διατηρεί την τελευταία τιμή του</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>Το %1 ακολουθεί το %2 του συνδεδεμένου εξαρτήματος %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
@@ -87733,6 +90627,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
         <translation>Ομάδα %1: μετονομασία με διπλό κλικ ή F2</translation>
+    </message>
+    <message>
+        <source>Parameters of the linked component %1, read-only: change them in its design, then update the link</source>
+        <translation>Παράμετροι του συνδεδεμένου εξαρτήματος %1, μόνο για ανάγνωση: αλλάξτε τις στο μοντέλο του και μετά ενημερώστε τη σύνδεση</translation>
     </message>
     <message>
         <source>%1: the change was canceled.</source>
@@ -88201,6 +91099,13 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Component Picker - %1</source>
         <translation>Επιλογέας εξαρτημάτων - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PlacingOptions</name>
+    <message>
+        <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
+        <translation>&lt;b&gt;Ονομασία:&lt;/b&gt; %1</translation>
     </message>
 </context>
 <context>
@@ -89240,6 +92145,14 @@ Click for this session&apos;s messages.</source>
         <translation>Δημιουργεί ξεχωριστό αντίγραφο του αποθηκευμένου μοντέλου. Οι μη αποθηκευμένες αλλαγές δεν περιλαμβάνονται</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Μετακίνηση σε έργο…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Μετακινεί το μοντέλο σε άλλο έργο. Το ιστορικό αυτού του έργου το διατηρεί</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>Ιστορικό εκδόσεων…</translation>
     </message>
@@ -89260,8 +92173,23 @@ Click for this session&apos;s messages.</source>
         <translation>Διαγραφή από το MitCad Cloud…</translation>
     </message>
     <message>
-        <source>Designs, files and folders move only within their project.</source>
-        <translation>Τα μοντέλα, τα αρχεία και οι φάκελοι μετακινούνται μόνο μέσα στο έργο τους.</translation>
+        <source>Files and folders move only within their project.</source>
+        <translation>Τα αρχεία και οι φάκελοι μετακινούνται μόνο μέσα στο έργο τους.</translation>
+    </message>
+    <message>
+        <source>A design of a MitCad Cloud project moves only within its project.</source>
+        <translation>Ένα μοντέλο έργου του MitCad Cloud μετακινείται μόνο μέσα στο έργο του.</translation>
+    </message>
+    <message>
+        <source>A design moves only to a project that keeps versions.</source>
+        <translation>Ένα μοντέλο μετακινείται μόνο σε έργο που διατηρεί εκδόσεις.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Drop to insert %n design(s)</source>
+        <translation>
+            <numerusform>Αφήστε για εισαγωγή %n μοντέλου</numerusform>
+            <numerusform>Αφήστε για εισαγωγή %n μοντέλων</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -90235,6 +93163,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Hide Quick-Access Toolbar</source>
         <translation>Απόκρυψη γραμμής γρήγορης πρόσβασης</translation>
+    </message>
+    <message>
+        <source>Move Button Left</source>
+        <translation>Μετακίνηση κουμπιού αριστερά</translation>
+    </message>
+    <message>
+        <source>Move Button Right</source>
+        <translation>Μετακίνηση κουμπιού δεξιά</translation>
     </message>
     <message>
         <source>Remove from Quick Access</source>
@@ -92759,6 +95695,13 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
             <numerusform>Το MitCad Cloud δεν δέχτηκε %n αναφορές που ήταν σε αναμονή.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n report(s) are being sent to MitCad Cloud already.</source>
+        <translation>
+            <numerusform>%n αναφορά αποστέλλεται ήδη στο MitCad Cloud.</numerusform>
+            <numerusform>%n αναφορές αποστέλλονται ήδη στο MitCad Cloud.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>MitCad Cloud is not reachable; the reports wait.</source>
         <translation>Δεν είναι δυνατή η σύνδεση με το MitCad Cloud. Οι αναφορές παραμένουν σε αναμονή.</translation>
@@ -93106,6 +96049,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Σχέδιο: εργαλεία για το ανοιχτό σχέδιο</translation>
     </message>
     <message>
+        <source>Drafting: the 2D drafting commands on the sheet&apos;s paper</source>
+        <translation>Τεχνική σχεδίαση: οι εντολές σχεδίασης 2D στο χαρτί του φύλλου</translation>
+    </message>
+    <message>
         <source>Render: appearances, the environment and rendered images</source>
         <translation>Απόδοση: εμφανίσεις, περιβάλλον και εικόνες απόδοσης</translation>
     </message>
@@ -93179,6 +96126,125 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The rows are already as the file has them</source>
         <translation>Οι γραμμές είναι ήδη ίδιες με εκείνες του αρχείου</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::RubberBox</name>
+    <message>
+        <source>Rubber</source>
+        <translation>Καουτσούκ</translation>
+    </message>
+    <message>
+        <source>Not a rubber</source>
+        <translation>Όχι καουτσούκ</translation>
+    </message>
+    <message>
+        <source>Law</source>
+        <translation>Νόμος</translation>
+    </message>
+    <message>
+        <source>Rubber law</source>
+        <translation>Νόμος καουτσούκ</translation>
+    </message>
+    <message>
+        <source>Constants</source>
+        <translation>Σταθερές</translation>
+    </message>
+    <message>
+        <source>Tensile test curve</source>
+        <translation>Καμπύλη δοκιμής εφελκυσμού</translation>
+    </message>
+    <message>
+        <source>Shore A hardness</source>
+        <translation>Σκληρότητα Shore A</translation>
+    </message>
+    <message>
+        <source>Where the law&apos;s constants come from</source>
+        <translation>Από πού προέρχονται οι σταθερές του νόμου</translation>
+    </message>
+    <message>
+        <source>Given by</source>
+        <translation>Ορίζεται από</translation>
+    </message>
+    <message>
+        <source>Not given</source>
+        <translation>Δεν έχει δοθεί</translation>
+    </message>
+    <message>
+        <source>A constant of the law, from the supplier or a test</source>
+        <translation>Μια σταθερά του νόμου, από τον προμηθευτή ή από δοκιμή</translation>
+    </message>
+    <message>
+        <source>The hardness on the Shore A scale, from 20 to 95</source>
+        <translation>Η σκληρότητα στην κλίμακα Shore A, από 20 έως 95</translation>
+    </message>
+    <message>
+        <source>The length over the undeformed length, and the force over the undeformed section</source>
+        <translation>Το μήκος διαιρεμένο με το απαραμόρφωτο μήκος και η δύναμη διαιρεμένη με την απαραμόρφωτη διατομή</translation>
+    </message>
+    <message>
+        <source>Add Point</source>
+        <translation>Προσθήκη σημείου</translation>
+    </message>
+    <message>
+        <source>Add a point after the current one</source>
+        <translation>Προσθήκη σημείου μετά το τρέχον</translation>
+    </message>
+    <message>
+        <source>Remove Point</source>
+        <translation>Αφαίρεση σημείου</translation>
+    </message>
+    <message>
+        <source>Remove the current point</source>
+        <translation>Αφαίρεση του τρέχοντος σημείου</translation>
+    </message>
+    <message>
+        <source>Measured points</source>
+        <translation>Μετρημένα σημεία</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Μέγιστος λόγος επιμήκυνσης</translation>
+    </message>
+    <message>
+        <source>How far the constants hold, as the length over the undeformed length; a study warns past it</source>
+        <translation>Έως πού ισχύουν οι σταθερές, ως μήκος διαιρεμένο με το απαραμόρφωτο μήκος· μια μελέτη προειδοποιεί για την υπέρβαση</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Μέτρο διόγκωσης</translation>
+    </message>
+    <message>
+        <source>How hard it is to press the volume smaller; when empty it follows from Poisson&apos;s ratio</source>
+        <translation>Πόσο δύσκολο είναι να συμπιεστεί ο όγκος· αν το πεδίο είναι κενό, προκύπτει από τον λόγο Poisson</translation>
+    </message>
+    <message>
+        <source>A Shore A hardness gives one constant, so the law is Neo-Hookean</source>
+        <translation>Μια σκληρότητα Shore A δίνει μία σταθερά, άρα ο νόμος είναι neo-Hooke</translation>
+    </message>
+    <message>
+        <source>How the material resists being stretched; nonlinear studies follow it</source>
+        <translation>Πώς αντιστέκεται το υλικό στο τέντωμα· οι μη γραμμικές μελέτες ακολουθούν αυτόν τον νόμο</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Λόγος επιμήκυνσης</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Ονομαστική τάση (%1)</translation>
+    </message>
+    <message>
+        <source>%1: use a number, or leave it empty when it is not given.</source>
+        <translation>%1: πληκτρολογήστε αριθμό ή αφήστε το πεδίο κενό αν δεν υπάρχει τιμή.</translation>
+    </message>
+    <message>
+        <source>Measured points: use a number for both values of point %1.</source>
+        <translation>Μετρημένα σημεία: χρησιμοποιήστε αριθμό και για τις δύο τιμές του σημείου %1.</translation>
+    </message>
+    <message>
+        <source>The material keeps its earlier values until then.</source>
+        <translation>Έως τότε το υλικό διατηρεί τις προηγούμενες τιμές του.</translation>
     </message>
 </context>
 <context>
@@ -94173,6 +97239,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Νέο όνομα</translation>
     </message>
     <message>
+        <source>The name shown on this computer; empty, the default name comes back</source>
+        <translation>Το όνομα που εμφανίζεται σε αυτόν τον υπολογιστή. Αν μείνει κενό, επανέρχεται το προεπιλεγμένο όνομα</translation>
+    </message>
+    <message>
         <source>Tags, separated by commas</source>
         <translation>Ετικέτες χωρισμένες με κόμματα</translation>
     </message>
@@ -94265,8 +97335,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Άνοιγμα</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project is renamed in its group under MitCad Cloud; sign in with its account first</source>
+        <translation>Ένα έργο του MitCad Cloud μετονομάζεται στην ομάδα του κάτω από το MitCad Cloud. Συνδεθείτε πρώτα με τον λογαριασμό του</translation>
+    </message>
+    <message>
+        <source>Changes the name shown on this computer; the project&apos;s folder keeps its name</source>
+        <translation>Αλλάζει το όνομα που εμφανίζεται σε αυτόν τον υπολογιστή. Ο φάκελος του έργου διατηρεί το όνομά του</translation>
+    </message>
+    <message>
         <source>Move Project to MitCad Cloud…</source>
         <translation>Μετακίνηση έργου στο MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The project is in MitCad Cloud already</source>
+        <translation>Το έργο βρίσκεται ήδη στο MitCad Cloud</translation>
     </message>
     <message>
         <source>Turn on MitCad Cloud and sign in with an account first</source>
@@ -94287,6 +97369,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Rename…</source>
         <translation>Μετονομασία…</translation>
+    </message>
+    <message>
+        <source>Takes the project off this list; its folder and designs stay on this computer</source>
+        <translation>Αφαιρεί το έργο από αυτή τη λίστα. Ο φάκελος και τα μοντέλα του παραμένουν σε αυτόν τον υπολογιστή</translation>
     </message>
     <message>
         <source>Move to Folder…</source>
@@ -94572,6 +97658,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Μετονομασία…</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Μετακίνηση σε έργο…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Μετακινεί το μοντέλο σε άλλο έργο. Το ιστορικό αυτού του έργου το διατηρεί</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <translation>Διαγραφή</translation>
     </message>
@@ -94594,6 +97688,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>New Folder…</source>
         <translation>Νέος φάκελος…</translation>
+    </message>
+    <message>
+        <source>Rename Folder</source>
+        <translation>Μετονομασία φακέλου</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -96317,6 +99415,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <source>Features of components the timeline&apos;s filter does not show</source>
         <translation>Χαρακτηριστικά εξαρτημάτων που αποκρύπτει το φίλτρο ιστορικού</translation>
     </message>
+    <message>
+        <source>Hidden by the filter</source>
+        <translation>Κρυμμένο από το φίλτρο</translation>
+    </message>
     <message numerus="yes">
         <source>%n feature(s) hidden by the filter</source>
         <translation>
@@ -96381,8 +99483,20 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         </translation>
     </message>
     <message>
+        <source>&lt;br&gt;Placed in %1</source>
+        <translation>&lt;br&gt;Τοποθετήθηκε στο %1</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;After the timeline marker; the component stays in the design</source>
+        <translation>&lt;br&gt;Μετά τον δείκτη της χρονογραμμής. Το εξάρτημα παραμένει στο μοντέλο</translation>
+    </message>
+    <message>
         <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
         <translation>Το κελί μιας στερέωσης δεν μετακινείται: η Στερέωση εξαρτήματος κρατά τις λειτουργίες της εκεί που είναι.</translation>
+    </message>
+    <message>
+        <source>It stays where the component was made or copied.</source>
+        <translation>Παραμένει εκεί όπου δημιουργήθηκε ή αντιγράφηκε το εξάρτημα.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -97785,6 +100899,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Ο υπολογισμός του μοντέλου βρίσκεται σε εξέλιξη. Επιλέξτε το σώμα για τον κύβο προσανατολισμού όταν ολοκληρωθεί.</translation>
     </message>
     <message>
+        <source>The chosen body is no longer in the design, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Το επιλεγμένο σώμα δεν υπάρχει πλέον στο μοντέλο, οπότε ο κύβος προσανατολισμού μένει όπως είναι. Επιλέξτε άλλο σώμα.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Το επιλεγμένο σώμα δεν έχει έδρες για σχεδίαση, οπότε ο κύβος προσανατολισμού μένει όπως είναι. Επιλέξτε άλλο σώμα.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be drawn, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Δεν ήταν δυνατή η σχεδίαση του επιλεγμένου σώματος, οπότε ο κύβος προσανατολισμού μένει όπως είναι. Επιλέξτε άλλο σώμα.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be read, so the orientation cube stays as it is. Try again, or choose another body.</source>
+        <translation>Δεν ήταν δυνατή η ανάγνωση του επιλεγμένου σώματος, οπότε ο κύβος προσανατολισμού μένει όπως είναι. Δοκιμάστε ξανά ή επιλέξτε άλλο σώμα.</translation>
+    </message>
+    <message>
         <source>The design has no bodies to use as the orientation cube.</source>
         <translation>Το μοντέλο δεν έχει σώματα για χρήση ως κύβος προσανατολισμού.</translation>
     </message>
@@ -97815,6 +100945,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Preferences</source>
         <translation>Ρυθμίσεις</translation>
+    </message>
+    <message>
+        <source>The design&apos;s bodies could not be read, so the orientation cube stays as it is. Try again.</source>
+        <translation>Δεν ήταν δυνατή η ανάγνωση των σωμάτων του μοντέλου, οπότε ο κύβος προσανατολισμού μένει όπως είναι. Δοκιμάστε ξανά.</translation>
     </message>
     <message>
         <source>General</source>
@@ -98362,6 +101496,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Στερέωση του πρώτου εξαρτήματος</translation>
     </message>
     <message>
+        <source>The material bodies of new designs are made of until you give them another</source>
+        <translation>Το υλικό από το οποίο είναι τα σώματα των νέων μοντέλων, μέχρι να τους δώσετε άλλο</translation>
+    </message>
+    <message>
+        <source>Default material:</source>
+        <translation>Προεπιλεγμένο υλικό:</translation>
+    </message>
+    <message>
         <source>PNG</source>
         <translation>PNG</translation>
     </message>
@@ -98396,6 +101538,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Simulate solves large models on the GPU when this computer has one</source>
         <translation>Η Προσομοίωση επιλύει μεγάλα μοντέλα στην GPU, όταν ο υπολογιστής διαθέτει GPU</translation>
+    </message>
+    <message>
+        <source>Shaded</source>
+        <translation>Σκιασμένα</translation>
+    </message>
+    <message>
+        <source>Draws a study&apos;s supports and loads as lines or as shaded cones and arrows</source>
+        <translation>Σχεδιάζει τις στηρίξεις και τα φορτία μιας μελέτης ως γραμμές ή ως σκιασμένους κώνους και βέλη</translation>
+    </message>
+    <message>
+        <source>Simulation Glyphs:</source>
+        <translation>Σύμβολα προσομοίωσης:</translation>
     </message>
     <message>
         <source>Show sketch b&amp;uttons on feature rows</source>
@@ -99131,10 +102285,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Το σώμα αντικαθιστά τον κύβο προσανατολισμού σε κάθε μοντέλο μέχρι να επιλέξετε «Επαναφορά κύβου προσανατολισμού». Οι αλλαγές του εμφανίζονται στη γωνία όσο το μοντέλο του είναι ανοικτό· το ίδιο το μοντέλο δεν αλλάζει.</translation>
     </message>
     <message>
-        <source>The chosen body has no faces to draw, so the orientation cube stays as it is.</source>
-        <translation>Το επιλεγμένο σώμα δεν έχει έδρες για σχεδίαση, οπότε ο κύβος προσανατολισμού μένει όπως είναι.</translation>
-    </message>
-    <message>
         <source>Shipped (%1)</source>
         <translation>Παρεχόμενο (%1)</translation>
     </message>
@@ -99305,6 +102455,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Sketch steps:</source>
         <translation>Βήματα σκίτσου:</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Εξαγωγή του ιστορικού με σύρσιμο από το άκρο του</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s strip stays at the bottom when its edge is dragged</source>
+        <translation>Ανενεργό: η λωρίδα της διάταξης «Αιωρούμενη» μένει στο κάτω μέρος όταν σύρεται το άκρο της</translation>
     </message>
     <message>
         <source>Show &amp;quick-access toolbar</source>
@@ -99708,12 +102866,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Αναζήτηση…</translation>
     </message>
     <message>
-        <source>6 s (warnings 10 s)</source>
-        <translation>6 δευτ. (προειδοποιήσεις 10 δευτ.)</translation>
+        <source>6&#xa0;s (warnings 10&#xa0;s)</source>
+        <translation>6&#xa0;δευτ. (προειδοποιήσεις 10&#xa0;δευτ.)</translation>
     </message>
     <message>
-        <source>15 s (warnings 25 s)</source>
-        <translation>15 δευτ. (προειδοποιήσεις 25 δευτ.)</translation>
+        <source>15&#xa0;s (warnings 25&#xa0;s)</source>
+        <translation>15&#xa0;δευτ. (προειδοποιήσεις 25&#xa0;δευτ.)</translation>
     </message>
     <message>
         <source>Until closed</source>
@@ -100184,6 +103342,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Άνοιγμα, Αποθήκευση, Αποθήκευση ως</translation>
     </message>
     <message>
+        <source>Copy and paste the selected components and bodies</source>
+        <translation>Αντιγραφή και επικόλληση των επιλεγμένων εξαρτημάτων και σωμάτων</translation>
+    </message>
+    <message>
         <source>Shift + the click that adds a constraint</source>
         <translation>Shift + το κλικ που προσθέτει περιορισμό</translation>
     </message>
@@ -100419,6 +103581,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Παράμετρος χρήστη %1 = %2</translation>
     </message>
     <message>
+        <source>Linked parameter %1 = %2</source>
+        <translation>Συνδεδεμένη παράμετρος %1 = %2</translation>
+    </message>
+    <message>
         <source>Measured value %1 of a driven dimension</source>
         <translation>Μετρούμενη τιμή %1 μιας εξαρτημένης διάστασης</translation>
     </message>
@@ -100530,10 +103696,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The custom command is not running.</source>
         <translation>Η προσαρμοσμένη εντολή δεν εκτελείται.</translation>
-    </message>
-    <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Δεν ήταν δυνατή η δημιουργία του φακέλου εργασίας της συνομιλίας.</translation>
     </message>
     <message>
         <source>Custom command</source>
@@ -100894,9 +104056,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>The account check failed: %1</source>
         <translation>Ο έλεγχος λογαριασμού απέτυχε: %1</translation>
     </message>
-    <message>
-        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
-        <translation>Τα εργαλεία του MitCad δεν ξεκίνησαν στο %1: υπάρχουν πάρα πολλοί βοηθοί συνδεδεμένοι στο MitCad. Κλείστε μερικούς ή αποσυνδέστε τους από το μενού του δείκτη βοηθών και ξεκινήστε μια νέα συνομιλία.</translation>
+    <message numerus="yes">
+        <source>MitCad&apos;s tools did not start in %1: %n assistant(s) are working in MitCad, the most it takes at once. Start a new conversation when one of them has finished.</source>
+        <translation>
+            <numerusform>Τα εργαλεία του MitCad δεν ξεκίνησαν στο %1: %n βοηθός εργάζεται στο MitCad, το μέγιστο πλήθος που δέχεται ταυτόχρονα. Ξεκινήστε νέα συνομιλία όταν τελειώσει.</numerusform>
+            <numerusform>Τα εργαλεία του MitCad δεν ξεκίνησαν στο %1: %n βοηθοί εργάζονται στο MitCad, το μέγιστο πλήθος που δέχεται ταυτόχρονα. Ξεκινήστε νέα συνομιλία όταν τελειώσει ένας από αυτούς.</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
@@ -102072,10 +105237,6 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το Claude Code %1 είναι παλαιότερο από την έκδοση %2 που απαιτεί η συνομιλία.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Δεν ήταν δυνατή η δημιουργία του φακέλου εργασίας της συνομιλίας.</translation>
-    </message>
-    <message>
         <source>The chat&apos;s instructions could not be written.</source>
         <translation>Δεν ήταν δυνατή η εγγραφή των οδηγιών της συνομιλίας.</translation>
     </message>
@@ -102174,10 +105335,6 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το Codex δεν εκτελείται.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Δεν ήταν δυνατή η δημιουργία του φακέλου εργασίας της συνομιλίας.</translation>
-    </message>
-    <message>
         <source>Codex</source>
         <translation>Codex</translation>
     </message>
@@ -102211,6 +105368,13 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Clear</source>
         <translation>Εκκαθάριση</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::ProgramAgent</name>
+    <message>
+        <source>The chat&apos;s working folder could not be made.</source>
+        <translation>Δεν ήταν δυνατή η δημιουργία του φακέλου εργασίας της συνομιλίας.</translation>
     </message>
 </context>
 <context>
@@ -103087,20 +106251,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>S %1 rpm</translation>
     </message>
     <message>
-        <source>Rapid %1 mm/min</source>
-        <translation>Ταχεία %1 mm/min</translation>
-    </message>
-    <message>
         <source>Rapid</source>
         <translation>Ταχεία</translation>
     </message>
     <message>
-        <source>F %1 mm/rev (%2 mm/min)</source>
-        <translation>F %1 mm/στρ. (%2 mm/min)</translation>
+        <source>Rapid %1</source>
+        <translation>Ταχεία %1</translation>
     </message>
     <message>
-        <source>F %1 mm/min</source>
-        <translation>F %1 mm/min</translation>
+        <source>F %1 (%2)</source>
+        <translation>F %1 (%2)</translation>
+    </message>
+    <message>
+        <source>F %1</source>
+        <translation>F %1</translation>
     </message>
     <message>
         <source>Plunge</source>
@@ -103650,6 +106814,90 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>Repeat Passes is a number from 0 to 20.</source>
         <translation>Οι Επαναλήψεις περασμάτων είναι αριθμός από 0 έως 20.</translation>
     </message>
+    <message>
+        <source>Worked out for %1: cutting speed %2, chip load %3</source>
+        <translation>Υπολογίστηκε για το %1: ταχύτητα κοπής %2, φορτίο ανά δόντι %3</translation>
+    </message>
+    <message>
+        <source>The chamfer must be wider than the tool&apos;s tip (%1).</source>
+        <translation>Η λοξότμηση πρέπει να είναι πλατύτερη από τη μύτη του εργαλείου (%1).</translation>
+    </message>
+    <message>
+        <source>The chamfer is wider than the tool&apos;s cone (%1): pick a bigger tool.</source>
+        <translation>Η λοξότμηση είναι πλατύτερη από τον κώνο του εργαλείου (%1): επιλέξτε μεγαλύτερο εργαλείο.</translation>
+    </message>
+    <message>
+        <source>Use Bottom %1</source>
+        <translation>Χρήση του Κάτω %1</translation>
+    </message>
+    <message>
+        <source>%1 drill</source>
+        <translation>Τρυπάνι %1</translation>
+    </message>
+    <message>
+        <source>Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
+        <translation>Δημιουργήθηκε το T%1, τρυπάνι %2 με %3 αυλάκωσης και μύτη 118°: ελέγξτε τα μήκη και τον εργαλειοδέτη του στο παράθυρο Βιβλιοθήκες.</translation>
+    </message>
+    <message>
+        <source>Gauge length %1, largest diameter %2; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
+
+Name:</source>
+        <translation>Μήκος αναφοράς %1, μεγαλύτερη διάμετρος %2. Η εικόνα του είναι το σώμα (%3 τρίγωνα). Αποθηκεύεται στη βιβλιοθήκη CAM σας: ένα εργαλείο του οποίου ο εργαλειοδέτης έχει αυτό το όνομα τον χρησιμοποιεί.
+
+Όνομα:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3, diameter %4.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Δικός σας εργαλειοδέτης (%2), αποθηκευμένος από σώμα.&lt;br&gt;Μήκος αναφοράς %3, διάμετρος %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5; grips %6 to %7; nose %8 long.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Κώνος %2, %3 (%4).&lt;br&gt;Μήκος αναφοράς %5. Συγκρατεί από %6 έως %7. Μήκος μύτης %8.</translation>
+    </message>
+    <message>
+        <source>From one copy to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>Από ένα αντίγραφο στο επόμενο· κενό: το μέγεθος του ακατέργαστου τεμαχίου κατά αυτήν την κατεύθυνση συν %1</translation>
+    </message>
+    <message>
+        <source>From one row to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>Από μια σειρά στην επόμενη· κενό: το μέγεθος του ακατέργαστου τεμαχίου κατά αυτήν συν %1</translation>
+    </message>
+    <message>
+        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus %2.</source>
+        <translation>%1: εισαγάγετε απόσταση μεγαλύτερη από το μηδέν ή αφήστε το κενό για το μέγεθος του ακατέργαστου τεμαχίου συν %2.</translation>
+    </message>
+    <message>
+        <source>The live tools on the sub-spindle: at most %1 left over the part&apos;s back. %2</source>
+        <translation>Περιστρεφόμενα εργαλεία στη δευτερεύουσα άτρακτο: απομένουν το πολύ %1 υλικού στην πίσω πλευρά του τεμαχίου. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the face: at most %1 left over the part. %2</source>
+        <translation>Περιστρεφόμενα εργαλεία στο μέτωπο: απομένουν το πολύ %1 υλικού πάνω από το τεμάχιο. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on a plane: at most %1 left over the part. %2</source>
+        <translation>Περιστρεφόμενα εργαλεία σε επίπεδο: απομένουν το πολύ %1 υλικού πάνω από το τεμάχιο. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the diameter: at most %1 left over the part. %2</source>
+        <translation>Περιστρεφόμενα εργαλεία στη διάμετρο: απομένουν το πολύ %1 υλικού πάνω από το τεμάχιο. %2</translation>
+    </message>
+    <message>
+        <source>In 3D: %1 left over the part, %2 of it cut away.</source>
+        <translation>Σε 3D: %1 υλικού παραμένουν πάνω στο τεμάχιο και %2 του τεμαχίου έχουν αφαιρεθεί.</translation>
+    </message>
+    <message>
+        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -%1 puts Z 0 %2 in front of it</source>
+        <translation>Η συντεταγμένη Z στο επιλεγμένο σημείο αναφοράς: 0 δίνει Z 0 στο σημείο, ενώ -%1 τοποθετεί το Z 0 κατά %2 μπροστά του</translation>
+    </message>
+    <message>
+        <source>This drill is %1 over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
+        <translation>Αυτό το τρυπάνι είναι κατά %1 μεγαλύτερο από τις οπές Ø%2. Είναι εντάξει για οπές διέλευσης; Ενεργοποιήστε το «Αποδοχή υπερμεγέθους».</translation>
+    </message>
+    <message>
+        <source>This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters.</source>
+        <translation>Αυτός ο πίνακας είναι μετρικός σε κάθε μοντέλο: ταχύτητες σε m/min, φορτία ανά δόντι και προώσεις σε χιλιοστά.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -103754,6 +107002,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το MitCad Cloud δεν προσφέρει αυτή την έκδοση τώρα.</translation>
     </message>
     <message>
+        <source>Downloading a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>Για τη λήψη βιβλιοθήκης χρειάζεται λογαριασμός MitCad Cloud: συνδεθείτε πρώτα.</translation>
+    </message>
+    <message>
         <source>You cannot vote on a component of your own library.</source>
         <translation>Δεν μπορείτε να ψηφίσετε εξάρτημα της δικής σας βιβλιοθήκης.</translation>
     </message>
@@ -103852,6 +107104,56 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>This library is for MitCad&apos;s subscribers: getting it needs a subscription. Versions on this computer keep working without one.</source>
         <translation>Αυτή η βιβλιοθήκη είναι για τους συνδρομητές του MitCad: η λήψη της απαιτεί συνδρομή. Οι εκδόσεις σε αυτόν τον υπολογιστή συνεχίζουν να λειτουργούν και χωρίς συνδρομή.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. No newer version was downloaded.</source>
+        <translation>Η ενημέρωση ακυρώθηκε. Δεν έγινε λήψη νεότερης έκδοσης.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. The versions downloaded before that stay on this computer.</source>
+        <translation>Η ενημέρωση ακυρώθηκε. Οι εκδόσεις που λήφθηκαν πριν από αυτό παραμένουν σε αυτόν τον υπολογιστή.</translation>
+    </message>
+    <message>
+        <source>Updated:
+%1</source>
+        <translation>Ενημερώθηκαν:
+%1</translation>
+    </message>
+    <message>
+        <source>Not updated:
+%1</source>
+        <translation>Δεν ενημερώθηκαν:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1
+
+%2</source>
+        <translation>Δεν λήφθηκαν:
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Newer versions not downloaded, because that needs a MitCad Cloud account:
+%1</source>
+        <translation>Νεότερες εκδόσεις που δεν λήφθηκαν, επειδή χρειάζεται λογαριασμός MitCad Cloud:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1</source>
+        <translation>Δεν λήφθηκαν:
+%1</translation>
+    </message>
+    <message>
+        <source>The libraries on this computer have no newer versions.</source>
+        <translation>Οι βιβλιοθήκες σε αυτόν τον υπολογιστή δεν έχουν νεότερες εκδόσεις.</translation>
+    </message>
+    <message>
+        <source>Components already in a design keep their versions.</source>
+        <translation>Τα εξαρτήματα που υπάρχουν ήδη σε ένα μοντέλο διατηρούν τις εκδόσεις τους.</translation>
     </message>
 </context>
 <context>
@@ -104666,6 +107968,46 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Γραμμή στην προβολή</translation>
     </message>
     <message>
+        <source>Circle in View</source>
+        <translation>Κύκλος σε όψη</translation>
+    </message>
+    <message>
+        <source>Arc in View</source>
+        <translation>Τόξο σε όψη</translation>
+    </message>
+    <message>
+        <source>Center of Circle in View</source>
+        <translation>Κέντρο κύκλου σε όψη</translation>
+    </message>
+    <message>
+        <source>Center of Arc in View</source>
+        <translation>Κέντρο τόξου σε όψη</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Circle in View</source>
+        <translation>Πλησιέστερο σημείο επαφής κύκλου σε όψη</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Arc in View</source>
+        <translation>Πλησιέστερο σημείο επαφής τόξου σε όψη</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Circle in View</source>
+        <translation>Απώτερο σημείο επαφής κύκλου σε όψη</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Arc in View</source>
+        <translation>Απώτερο σημείο επαφής τόξου σε όψη</translation>
+    </message>
+    <message>
+        <source>Tangent point of Circle in View</source>
+        <translation>Σημείο επαφής κύκλου σε όψη</translation>
+    </message>
+    <message>
+        <source>Tangent point of Arc in View</source>
+        <translation>Σημείο επαφής τόξου σε όψη</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>Άκρο σημαδιού κέντρου</translation>
     </message>
@@ -104857,6 +108199,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Σχεδίαση των όψεων…</translation>
     </message>
     <message>
+        <source>The sheet whose title block you were editing is gone, and the changes with it.</source>
+        <translation>Το φύλλο του οποίου το πλαίσιο τίτλου επεξεργαζόσασταν δεν υπάρχει πια, ούτε και οι αλλαγές.</translation>
+    </message>
+    <message>
         <source>Material…</source>
         <translation>Υλικό…</translation>
     </message>
@@ -104886,10 +108232,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Flat Pattern View: the design has no sheet-metal body.</source>
         <translation>Όψη αναπτύγματος: το μοντέλο δεν περιέχει σώμα λαμαρίνας.</translation>
-    </message>
-    <message>
-        <source>%1 is edited with the Sketch tab&apos;s tools and the Sketch Palette while it is open.</source>
-        <translation>Όσο είναι ανοιχτό, το %1 υπόκειται σε επεξεργασία με τα εργαλεία της καρτέλας «Σκίτσο» και την Παλέτα σκίτσου.</translation>
     </message>
     <message>
         <source>%1: open a sketch first with Drawing Sketch, or double-click one in the Drawings card.</source>
@@ -105048,6 +108390,18 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το βήμα του πλέγματος ενός σχεδίου είναι από %1 έως %2.</translation>
     </message>
     <message>
+        <source>The color new dimensions start with; those already placed keep theirs</source>
+        <translation>Το χρώμα με το οποίο ξεκινούν οι νέες διαστάσεις· όσες έχουν ήδη τοποθετηθεί διατηρούν το δικό τους</translation>
+    </message>
+    <message>
+        <source>New Dimension Color</source>
+        <translation>Χρώμα νέων διαστάσεων</translation>
+    </message>
+    <message>
+        <source>Show Zone in Label</source>
+        <translation>Εμφάνιση ζώνης στην ετικέτα</translation>
+    </message>
+    <message>
         <source>Show All Lines (%1)</source>
         <translation>Εμφάνιση όλων των γραμμών (%1)</translation>
     </message>
@@ -105111,6 +108465,42 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Κάντε κλικ στην προβολή όπου βρίσκονται οι άλλες επιλογές της.</translation>
     </message>
     <message>
+        <source>Pitch Circle</source>
+        <translation>Κύκλος βήματος</translation>
+    </message>
+    <message>
+        <source>Adds a line with the diameter of the circle the holes are on</source>
+        <translation>Προσθέτει μια γραμμή με τη διάμετρο του κύκλου στον οποίο βρίσκονται οι οπές</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes on one circle</source>
+        <translation>Χρειάζονται τρεις ή περισσότερες οπές σε έναν κύκλο</translation>
+    </message>
+    <message>
+        <source>Angular Spacing</source>
+        <translation>Γωνιακή απόσταση</translation>
+    </message>
+    <message>
+        <source>Adds EQSP for holes evenly spaced all the way round, else the angle between them</source>
+        <translation>Προσθέτει EQSP για οπές που ισαπέχουν σε όλη την περιφέρεια, αλλιώς τη μεταξύ τους γωνία</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes evenly spaced on one circle</source>
+        <translation>Χρειάζονται τρεις ή περισσότερες οπές που ισαπέχουν σε έναν κύκλο</translation>
+    </message>
+    <message>
+        <source>Your own lines; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; and &lt;angle&gt; are filled from the holes</source>
+        <translation>Οι δικές σας γραμμές· τα &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; και &lt;angle&gt; συμπληρώνονται από τις οπές</translation>
+    </message>
+    <message>
+        <source>Not a placeholder MitCad knows: %1</source>
+        <translation>Δεν είναι σύμβολο κράτησης θέσης που γνωρίζει το MitCad: %1</translation>
+    </message>
+    <message>
+        <source>These holes have no value for %1</source>
+        <translation>Αυτές οι οπές δεν έχουν τιμή για το %1</translation>
+    </message>
+    <message>
         <source>Which ends have an arrow and an extension line</source>
         <translation>Ποια άκρα έχουν βέλος και βοηθητική γραμμή</translation>
     </message>
@@ -105169,6 +108559,22 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The changes of the title block are kept in the drawing, as with Done.</source>
         <translation>Οι αλλαγές του πλαισίου τίτλου διατηρήθηκαν στο σχέδιο, όπως με την «Ολοκλήρωση».</translation>
+    </message>
+    <message>
+        <source>Undo takes the sheet away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Η «Αναίρεση» αφαιρεί το φύλλο και απορρίπτει τις αλλαγές, και η «Επανάληψη» δεν τις επαναφέρει. Για να τις διατηρήσετε, επιλέξτε «Συνέχεια επεξεργασίας» και μετά «Ολοκλήρωση».</translation>
+    </message>
+    <message>
+        <source>Undo takes the drawing away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Η «Αναίρεση» αφαιρεί το σχέδιο και απορρίπτει τις αλλαγές, και η «Επανάληψη» δεν τις επαναφέρει. Για να τις διατηρήσετε, επιλέξτε «Συνέχεια επεξεργασίας» και μετά «Ολοκλήρωση».</translation>
+    </message>
+    <message>
+        <source>Redo takes the sheet away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Η «Επανάληψη» αφαιρεί το φύλλο και απορρίπτει τις αλλαγές, και η «Αναίρεση» δεν τις επαναφέρει. Για να τις διατηρήσετε, επιλέξτε «Συνέχεια επεξεργασίας» και μετά «Ολοκλήρωση».</translation>
+    </message>
+    <message>
+        <source>Redo takes the drawing away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Η «Επανάληψη» αφαιρεί το σχέδιο και απορρίπτει τις αλλαγές, και η «Αναίρεση» δεν τις επαναφέρει. Για να τις διατηρήσετε, επιλέξτε «Συνέχεια επεξεργασίας» και μετά «Ολοκλήρωση».</translation>
     </message>
     <message>
         <source>The title block has changes that are not in the drawing yet.</source>
@@ -105973,6 +109379,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draw the boundary again on the view whose local section it is.</source>
         <translation>Σχεδιάστε ξανά το όριο στην όψη στην οποία ανήκει η τοπική τομή.</translation>
+    </message>
+    <message>
+        <source>Choose a Width or a Pattern for the line first.</source>
+        <translation>Επιλέξτε πρώτα Πλάτος ή Μοτίβο για τη γραμμή.</translation>
+    </message>
+    <message>
+        <source>The hatch&apos;s Spacing is a number of millimeters greater than zero.</source>
+        <translation>Η Απόσταση της διαγράμμισης πρέπει να είναι αριθμός χιλιοστών μεγαλύτερος από το μηδέν.</translation>
     </message>
     <message>
         <source>Click it, then a second edge, circle or corner to dimension it from</source>
@@ -107259,6 +110673,18 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draws the frame inside the sheet&apos;s margins</source>
         <translation>Σχεδιάζει το πλαίσιο μέσα στα περιθώρια του φύλλου</translation>
+    </message>
+    <message>
+        <source>Zones</source>
+        <translation>Ζώνες</translation>
+    </message>
+    <message>
+        <source>Marks the frame with letters and numbers that name each field of the sheet</source>
+        <translation>Σημειώνει το πλαίσιο με γράμματα και αριθμούς που ονομάζουν κάθε πεδίο του φύλλου</translation>
+    </message>
+    <message>
+        <source>Zones are marked along the frame: turn on Frame first</source>
+        <translation>Οι ζώνες σημειώνονται κατά μήκος του πλαισίου: ενεργοποιήστε πρώτα το Πλαίσιο</translation>
     </message>
     <message>
         <source>Title block</source>
@@ -108738,6 +112164,10 @@ Esc cancels.</source>
         <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
         <translation>Εξαγωγή ως σύμβολο: κάντε κλικ στο σημείο από το οποίο τοποθετείται το σύμβολο και μετά στο OK της κάρτας.</translation>
     </message>
+    <message>
+        <source>This line comes from the 3D model: the drafting commands change only what is drawn on the paper.</source>
+        <translation>Αυτή η γραμμή προέρχεται από το μοντέλο 3D: οι εντολές σχεδίασης αλλάζουν μόνο ό,τι έχει σχεδιαστεί στο χαρτί.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -109767,6 +113197,10 @@ Esc cancels.</source>
         <translation>συνδεδεμένο από %1</translation>
     </message>
     <message>
+        <source>idle, connects again by itself</source>
+        <translation>σε αδράνεια, συνδέεται ξανά μόνος του</translation>
+    </message>
+    <message>
         <source>not connected</source>
         <translation>χωρίς σύνδεση</translation>
     </message>
@@ -110001,6 +113435,10 @@ Esc cancels.</source>
         <translation>✓ Συνδέθηκε: %1</translation>
     </message>
     <message>
+        <source>%1 is idle and connects again by itself when it uses MitCad</source>
+        <translation>Το %1 είναι σε αδράνεια και συνδέεται ξανά μόνο του όταν χρησιμοποιεί το MitCad</translation>
+    </message>
+    <message>
         <source>Copied. Paste it into your assistant&apos;s settings</source>
         <translation>Αντιγράφηκε. Επικολλήστε το στις ρυθμίσεις του βοηθού σας</translation>
     </message>
@@ -110169,21 +113607,19 @@ Esc cancels.</source>
 </context>
 <context>
     <name>mitcad::moving</name>
-    <message>
-        <source>1 design</source>
-        <translation>1 μοντέλο</translation>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n μοντέλο</numerusform>
+            <numerusform>%n μοντέλα</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 designs</source>
-        <translation>%1 μοντέλα</translation>
-    </message>
-    <message>
-        <source>1 folder</source>
-        <translation>1 φάκελος</translation>
-    </message>
-    <message>
-        <source>%1 folders</source>
-        <translation>%1 φάκελοι</translation>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n φάκελο</numerusform>
+            <numerusform>%n φακέλους</numerusform>
+        </translation>
     </message>
     <message>
         <source>Move the project “%1” to MitCad Cloud</source>
@@ -110191,19 +113627,25 @@ Esc cancels.</source>
     </message>
     <message>
         <source>%1 in %2</source>
-        <translation>%1 στο %2</translation>
+        <translation>%1 σε %2</translation>
     </message>
     <message>
         <source>%1 — in %2</source>
         <translation>%1 στο %2</translation>
     </message>
-    <message>
-        <source>1 other file stays on this computer: only designs are uploaded.</source>
-        <translation>1 άλλο αρχείο παραμένει σε αυτόν τον υπολογιστή. Η μεταφόρτωση περιλαμβάνει μόνο μοντέλα.</translation>
+    <message numerus="yes">
+        <source>%n other files stay on this computer: only designs are uploaded.</source>
+        <translation>
+            <numerusform>%n άλλο αρχείο παραμένει σε αυτόν τον υπολογιστή. Η μεταφόρτωση περιλαμβάνει μόνο μοντέλα.</numerusform>
+            <numerusform>%n άλλα αρχεία παραμένουν σε αυτόν τον υπολογιστή. Η μεταφόρτωση περιλαμβάνει μόνο μοντέλα.</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 other files stay on this computer: only designs are uploaded.</source>
-        <translation>%1 άλλα αρχεία παραμένουν σε αυτόν τον υπολογιστή. Η μεταφόρτωση περιλαμβάνει μόνο μοντέλα.</translation>
+    <message numerus="yes">
+        <source>%n releases stay marked only in the local project: MitCad Cloud keeps no releases.</source>
+        <translation>
+            <numerusform>%n κυκλοφορία παραμένει σημειωμένη μόνο στο τοπικό έργο: το MitCad Cloud δεν διατηρεί κυκλοφορίες.</numerusform>
+            <numerusform>%n κυκλοφορίες παραμένουν σημειωμένες μόνο στο τοπικό έργο: το MitCad Cloud δεν διατηρεί κυκλοφορίες.</numerusform>
+        </translation>
     </message>
     <message>
         <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
@@ -110240,6 +113682,14 @@ Esc cancels.</source>
     <message>
         <source>“%1” moved to MitCad Cloud.</source>
         <translation>Το «%1» μετακινήθηκε στο MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The saved versions of %1 are not all in MitCad Cloud yet. The project&apos;s next upload goes on with them.</source>
+        <translation>Οι αποθηκευμένες εκδόσεις του %1 δεν βρίσκονται ακόμη όλες στο MitCad Cloud. Η επόμενη μεταφόρτωση του έργου θα συνεχίσει με αυτές.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud gets only the newest version of %1: the earlier saved versions could not all be uploaded.</source>
+        <translation>Το MitCad Cloud λαμβάνει μόνο τη νεότερη έκδοση του %1: δεν ήταν δυνατή η μεταφόρτωση όλων των προηγούμενων αποθηκευμένων εκδόσεων.</translation>
     </message>
     <message>
         <source>The newest version of each design</source>
@@ -110310,14 +113760,6 @@ Esc cancels.</source>
             <numerusform>%1 και %n ακόμη στοιχείο</numerusform>
             <numerusform>%1 και %n ακόμη στοιχεία</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>This part keeps its own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover it.</source>
-        <translation>Αυτό το κομμάτι διατηρεί τη δική του άδεια, τη MitCad Part Library Licence: %1. Η άδεια του έργου δεν το καλύπτει.</translation>
-    </message>
-    <message>
-        <source>These parts keep their own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover them.</source>
-        <translation>Αυτά τα κομμάτια διατηρούν τη δική τους άδεια, τη MitCad Part Library Licence: %1. Η άδεια του έργου δεν τα καλύπτει.</translation>
     </message>
     <message>
         <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
@@ -111276,25 +114718,6 @@ Esc cancels.</source>
     <message>
         <source>Drag over the part of the screenshot to keep</source>
         <translation>Σύρετε τον δείκτη πάνω από το τμήμα του στιγμιότυπου οθόνης που θέλετε να κρατήσετε</translation>
-    </message>
-</context>
-<context>
-    <name>mitcad::sketch::CurvatureCombFields</name>
-    <message>
-        <source>Density</source>
-        <translation>Πυκνότητα</translation>
-    </message>
-    <message>
-        <source>Teeth along each curve, 2 to 1000</source>
-        <translation>Δόντια κατά μήκος κάθε καμπύλης, από 2 έως 1000</translation>
-    </message>
-    <message>
-        <source>Scale</source>
-        <translation>Κλίμακα</translation>
-    </message>
-    <message>
-        <source>The longest tooth&apos;s length: 1 is a quarter of the curves&apos; size</source>
-        <translation>Μήκος του μακρύτερου δοντιού: η τιμή 1 αντιστοιχεί στο ένα τέταρτο του μεγέθους των καμπυλών</translation>
     </message>
 </context>
 <context>
@@ -113124,6 +116547,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Εκκαθάριση</translation>
     </message>
     <message>
+        <source>Airfoil</source>
+        <translation>Αεροτομή</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Επεξεργασία αεροτομής</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Βήμα σκίτσου</translation>
     </message>
@@ -113453,6 +116884,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
         <translation>Διατήρηση επιλογής</translation>
     </message>
     <message>
+        <source>Flip Sketch</source>
+        <translation>Αναστροφή σκίτσου</translation>
+    </message>
+    <message>
         <source>Open Ends</source>
         <translation>Ανοιχτά άκρα</translation>
     </message>
@@ -113542,6 +116977,10 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Μετατρέπει το σκίτσο σε σκίτσο 3D στην ίδια θέση, διατηρώντας όλη τη γεωμετρία του</translation>
+    </message>
+    <message>
+        <source>A sketch on a curved face cannot be turned over: the face gives its side</source>
+        <translation>Ένα σκίτσο σε καμπύλη έδρα δεν μπορεί να αναστραφεί: την πλευρά του την ορίζει η έδρα</translation>
     </message>
 </context>
 <context>

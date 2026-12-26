@@ -40,6 +40,7 @@
 #include "RemoteController.hpp"
 #include "VersionDialogs.hpp"
 #include "VersionHistory.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -599,7 +600,8 @@ bool MainWindow::openProjectDesign(const QString& root, const QString& preferred
       return true;
     }
     qInfo().noquote() << QStringLiteral("Open Project: %1 (%2)")
-                             .arg(design, design == last ? QStringLiteral("opened last") : QStringLiteral("newest"));
+                             .arg(logname::file(design),
+                                  design == last ? QStringLiteral("opened last") : QStringLiteral("newest"));
   }
   const QString path = QDir(root).filePath(design);
   QString error;
@@ -630,7 +632,8 @@ void MainWindow::openFromCloud(const OpenFromCloudOptions& options, bool ask) {
   MainWindow* target = windowForProject();
   target->setCurrentProject(state, false);
   qInfo().noquote() << QStringLiteral("Open from Cloud: opened %1 (%2): %3")
-                           .arg(root, result->action, designsOf(inspectFolder(root)).join(QStringLiteral(", ")));
+                           .arg(root, result->action,
+                                logname::file(designsOf(inspectFolder(root))).join(QStringLiteral(", ")));
   if (!target->openProjectDesign(root, QString())) {
     return;
   }
@@ -804,7 +807,7 @@ bool MainWindow::saveToProject() {
   // already (mitcad#4278).
   if (m_inPlaceHolder) {
     qInfo().noquote() << QStringLiteral("Save to Project: refused during Edit in Place of %1")
-                             .arg(QFileInfo(m_inPlaceFile).fileName());
+                             .arg(logname::file(QFileInfo(m_inPlaceFile).fileName()));
     showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
     return false;
   }
@@ -876,7 +879,8 @@ bool MainWindow::saveToProject() {
       project.folder = folder;
     }
   }
-  qInfo().noquote() << QStringLiteral("Save to Project: %1 into a new project").arg(path.isEmpty() ? documentName()
+  qInfo().noquote() << QStringLiteral("Save to Project: %1 into a new project")
+                           .arg(path.isEmpty() ? logname::design(documentName())
                                                                                                   : path);
   return handleNewProject(askNewProject(this, project), path.isEmpty() ? documentName() : path);
 }

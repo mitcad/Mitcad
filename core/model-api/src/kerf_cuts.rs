@@ -4,6 +4,7 @@
 //! Cuts feature's last evaluation found, or the previewed one's, for its panel's
 //! result line.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -49,6 +50,20 @@ pub(super) fn add_layout(value: &mut Value, output: &KerfCutsOutput) {
     });
     for (key, field) in fields.as_object().expect("an object") {
         value[key] = field.clone();
+    }
+    // Slanted kerfs: at a kerf angle of 0 the answer is exactly the square one.
+    if layout.bend.kerf_angle > 0.0 {
+        value["kerf_angle_deg"] = json!(layout.bend.kerf_angle.to_degrees());
+        value["hand"] = json!(output.hand);
+        value["positions"] = json!(layout.positions);
+        value["edge_offset"] = json!(layout.edge_offset);
+        if let Some(helix) = &layout.helix {
+            value["rise"] = json!(helix.rise);
+            value["turn_gap"] = json!(helix.turn_gap);
+            value["helix_height"] = json!(helix.height);
+            value["turns"] = json!(helix.turns);
+            value["board_length_used"] = json!(helix.board_length_used);
+        }
     }
 }
 

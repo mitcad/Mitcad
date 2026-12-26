@@ -55,7 +55,8 @@ use super::mapping::map_params;
 use super::mortise_tenon::{curve, one_shape};
 use super::path::{CurvePath, SketchCurves};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo,
+    FeatureOutput, References,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{Axis, BooleanOp, Curve3, Kernel, RevolveSpec};
@@ -311,6 +312,15 @@ impl FeatureInfo for RouterEdgeDef {
         }
         Ok(())
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body]).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: the bit's centre lines are made again.
+        false
+    }
 }
 
 impl RouterEdgeDef {
@@ -553,7 +563,10 @@ impl<K: Kernel> Evaluate<K> for RouterEdgeDef {
             changes,
             tool: Some(tool),
             inputs,
-            router: Some(router),
+            extras: Extras {
+                router: Some(std::sync::Arc::new(router)),
+                ..Extras::default()
+            },
             ..FeatureOutput::default()
         })
     }

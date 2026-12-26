@@ -23,6 +23,7 @@
 #include <QTransform>
 #include <QWheelEvent>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Theme.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftBackground.hpp"
@@ -754,6 +755,11 @@ void DraftingCanvas::keyPressEvent(QKeyEvent* event) {
       emit constraintDeleteRequested(constraint);
       return;
     }
+    // The selection (mitcad#6791); the focus stays here.
+    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) && m_selectHooks.erase &&
+        m_selectHooks.erase()) {
+      return;
+    }
     if (event->key() == Qt::Key_Escape && !m_markPicked.isEmpty()) {
       clearConstraintPick();
       return;
@@ -770,7 +776,14 @@ void DraftingCanvas::keyPressEvent(QKeyEvent* event) {
       return;
     }
   }
-  if (m_keyTarget != nullptr && m_keyTarget->isVisible()) {
+  // A key that a field open over the drawing (the in-place text editor, a
+  // constraint's expression) had no use for comes up here, its parent:
+  // Shift or Caps Lock pressed alone. The keyboard stays with the field
+  // (mitcad#6765: the capitals typed next went to the command line, unseen
+  // in the field, until Enter).
+  const QWidget* focus = window()->focusWidget();
+  const bool fieldTypes = focus != nullptr && focus != this && isAncestorOf(focus);
+  if (!fieldTypes && m_keyTarget != nullptr && m_keyTarget->isVisible()) {
     m_keyTarget->setFocus(Qt::OtherFocusReason);
     QCoreApplication::sendEvent(m_keyTarget, event);
     return;
@@ -847,6 +860,9 @@ void DraftingCanvas::paintConstraintMarks(QPainter& painter) {
     m_loggedMarks = placed.text;
     qDebug().noquote() << QStringLiteral("Drafting constraints: %1").arg(placed.text);
   }
+  if (!uiPlacesLogged()) {
+    return;
+  }
   // Each mark's place in the window, for the UI tests' clicks.
   QStringList places;
   for (const DraftConstraintHit& hit : placed.hits) {
@@ -903,6 +919,9 @@ QLineEdit* DraftingCanvas::openConstraintEditor(QWidget* parent, const DraftCons
 }
 
 void DraftingCanvas::logPlace() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

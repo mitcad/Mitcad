@@ -70,52 +70,7 @@ impl<K: Kernel> Document<K> {
             library
                 .chain(custom)
                 .map(|(a, library)| {
-                    // Without the embedded images' data, which is listed
-                    // as `embedded` below: the built-in woods' images
-                    // (mitcad#2186) are megabytes, and this query is asked
-                    // often.
-                    let mut listed = a.clone();
-                    if let Some(texture) = listed.texture.as_mut() {
-                        for slot in texture.slots_mut() {
-                            *slot.data = None;
-                        }
-                    }
-                    let mut value = serde_json::to_value(&listed).expect("appearances serialize");
-                    if let (Some(texture), Some(t)) = (value.get_mut("texture"), &a.texture) {
-                        appearance::each_image_json(texture, |map, image| {
-                            if let Some(data) = t.image_data(map) {
-                                image.remove("data");
-                                image.insert("embedded".to_owned(), json!(true));
-                                image.insert("image_sha256".to_owned(), json!(data.sha256()));
-                            }
-                        });
-                    }
-                    value["library"] = json!(library);
-                    if let Some(set) = appearance::online_texture(&a.id).filter(|_| library) {
-                        value["online_texture"] = json!({
-                            "source": set.source.id(),
-                            "source_name": set.source.name(),
-                            "asset": set.asset,
-                            "url": set.url(),
-                            "license": appearance::ONLINE_TEXTURE_LICENSE,
-                            "resolution": appearance::ONLINE_TEXTURE_RESOLUTION,
-                            "size": [set.size, set.size],
-                            "rotation": set.rotation.to_radians(),
-                            "projection": set.projection(),
-                            "bytes": set.bytes,
-                            "embedded": self.state.library_looks.iter().any(|l| l.id == a.id),
-                            "amount": set.amount,
-                            "height_image": self.state.library_looks.iter().any(|l| {
-                                l.id == a.id
-                                    && l.texture
-                                        .as_ref()
-                                        .is_some_and(|t| t.displacement.is_some())
-                            }),
-                        });
-                    }
-                    value["display_color"] = json!(a.display_color());
-                    // Its class, its own or worked out (mitcad#1102).
-                    value["class"] = json!(a.material_class().id());
+                    let mut value = self.appearance_json(a, library);
                     value["bodies"] = json!(self.bodies_with_appearance(&a.id));
                     value["faces"] = json!(
                         self.faces_with_appearance(&a.id)
@@ -133,6 +88,80 @@ impl<K: Kernel> Document<K> {
                 })
                 .collect(),
         )
+    }
+
+    /// One appearance `a` as the `appearances` query lists it, without what
+    /// uses it; `library`: it is one of the library's.
+    fn appearance_json(&self, a: &Appearance, library: bool) -> Value {
+        // Without the embedded images' data, which is listed as `embedded`
+        // below: the built-in woods' images (mitcad#2186) are megabytes, and
+        // the query is asked often.
+        let mut listed = a.clone();
+        if let Some(texture) = listed.texture.as_mut() {
+            for slot in texture.slots_mut() {
+                *slot.data = None;
+            }
+        }
+        let mut value = serde_json::to_value(&listed).expect("appearances serialize");
+        if let (Some(texture), Some(t)) = (value.get_mut("texture"), &a.texture) {
+            appearance::each_image_json(texture, |map, image| {
+                if let Some(data) = t.image_data(map) {
+                    image.remove("data");
+                    image.insert("embedded".to_owned(), json!(true));
+                    image.insert("image_sha256".to_owned(), json!(data.sha256()));
+                }
+            });
+        }
+        value["library"] = json!(library);
+        if let Some(set) = appearance::online_texture(&a.id).filter(|_| library) {
+            value["online_texture"] = json!({
+                "source": set.source.id(),
+                "source_name": set.source.name(),
+                "asset": set.asset,
+                "url": set.url(),
+                "license": appearance::ONLINE_TEXTURE_LICENSE,
+                "resolution": appearance::ONLINE_TEXTURE_RESOLUTION,
+                "size": [set.size, set.size],
+                "rotation": set.rotation.to_radians(),
+                "projection": set.projection(),
+                "bytes": set.bytes,
+                "embedded": self.state.library_looks.iter().any(|l| l.id == a.id),
+                "amount": set.amount,
+                "height_image": self.state.library_looks.iter().any(|l| {
+                    l.id == a.id
+                        && l.texture
+                            .as_ref()
+                            .is_some_and(|t| t.displacement.is_some())
+                }),
+            });
+        }
+        value["display_color"] = json!(a.display_color());
+        // Its class, its own or worked out (mitcad#1102).
+        value["class"] = json!(a.material_class().id());
+        value
+    }
+
+    /// An appearance a placed part shows before it is in this design
+    /// (mitcad#6717, `mount_preview`'s `looks`): as the `appearances` query
+    /// lists it, a library's as this design shows it (with the texture set
+    /// embedded here), another design's own with its embedded images as
+    /// base64 in `images`, by the map (`appearance_image` cannot give them:
+    /// this design does not have that appearance).
+    pub fn placed_appearance_json(&self, a: &Appearance) -> Value {
+        if appearance::library_appearance(&a.id) == Some(a) {
+            return self.appearance_json(self.state.look(&a.id).unwrap_or(a), true);
+        }
+        let mut value = self.appearance_json(a, false);
+        let images: serde_json::Map<String, Value> = a
+            .texture
+            .iter()
+            .flat_map(Texture::images)
+            .map(|(map, data)| (map.to_owned(), json!(data.base64())))
+            .collect();
+        if !images.is_empty() {
+            value["images"] = Value::Object(images);
+        }
+        value
     }
 
     /// The `appearance_image` query: an embedded image of an appearance's
@@ -240,7 +269,9 @@ impl<K: Kernel> Document<K> {
 
     /// Changes the given parameters or the name of a document appearance;
     /// the library's cannot change (`create_appearance` with `based_on`
-    /// copies one). A change that changes nothing is no undo step.
+    /// copies one). A change that changes nothing is no undo step. A name
+    /// kept is no reason to refuse: the slots of one filament preset in
+    /// several colours come in with one name (mitcad#6675).
     pub fn edit_appearance(
         &mut self,
         id: &str,
@@ -260,7 +291,11 @@ impl<K: Kernel> Document<K> {
         if edited == self.state.appearances[i] {
             return Ok(());
         }
-        self.check_appearance(&edited, Some(i))?;
+        if edited.name == self.state.appearances[i].name {
+            edited.check().map_err(invalid)?;
+        } else {
+            self.check_appearance(&edited, Some(i))?;
+        }
         let label = format!("Edit Appearance {}", self.state.appearances[i].name);
         self.apply_with(|state| {
             state.appearances[i] = edited;

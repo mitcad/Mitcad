@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#6424 (GitHub mitcad/Mitcad#1898): Sketch1 on XY, the reported layout: the fixed construction ellipse c5 about p3 (2, -6), its major end p4 (2, 20) and its minor radius 22 mm; its derived offset 12 mm inside, one closed spline from (2, 8); the fixed circle c6 of radius 3 about p4, its bottom at (2, 17); the free ellipse c8 about p3 with its major end p7 (5, 13) beside the line the input script draws from the offset's end to the circle's bottom. For the other constraints and the dimensions the free points p9 (-26, 5), p10 (27, 2), p11 (27, -14) and p12 (-28, -18) and the free line c15 from p13 (-30, 14) to p14 (-20, 14). Two fixed points frame the view."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-50, -38], "fixed": true},
+      {"id": "p2", "type": "point", "at": [50, 38], "fixed": true},
+      {"id": "p3", "type": "point", "at": [2, -6], "fixed": true},
+      {"id": "p4", "type": "point", "at": [2, 20], "fixed": true},
+      {"id": "c5", "type": "ellipse", "center": "p3", "major": "p4", "minor_radius": 22, "construction": true, "fixed": true},
+      {"id": "c6", "type": "circle", "center": "p4", "radius": 3, "fixed": true},
+      {"id": "p7", "type": "point", "at": [5, 13]},
+      {"id": "c8", "type": "ellipse", "center": "p3", "major": "p7", "minor_radius": 16},
+      {"id": "p9", "type": "point", "at": [-26, 5]},
+      {"id": "p10", "type": "point", "at": [27, 2]},
+      {"id": "p11", "type": "point", "at": [27, -14]},
+      {"id": "p12", "type": "point", "at": [-28, -18]},
+      {"id": "p13", "type": "point", "at": [-30, 14]},
+      {"id": "p14", "type": "point", "at": [-20, 14]},
+      {"id": "c15", "type": "line", "start": "p13", "end": "p14"}]}},
+  {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c5"], "distance": -12},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "redundant": []}}}
+]

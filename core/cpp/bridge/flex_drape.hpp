@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/flex_drape.rs (mitcad#1713): the chain of
+// C++ half of core/ffi-kernel/src/kernel/flex_drape.rs (mitcad#1713): the chain of
 // a Flex item let hang and the nodes that keep its shape
 // (mitcad/geometry/flex_drape.hpp).
 

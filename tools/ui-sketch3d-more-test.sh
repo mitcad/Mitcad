@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch app/MainWindowSketch3d.cpp app/commands/SweepCommands.cpp app/commands/ProfilePicks.cpp
+# check-all sources: app/sketch app/MainWindowSketch3d.cpp app/commands/SweepCommands.cpp app/commands/ProfilePicks.cpp app/commands/SketchCurvePicks.cpp
 # check-all sources: core/model-api/src/sketch3d.rs core/sketch/src/spatial.rs core/sketch/src/spatial_edit.rs
 # check-all sources: core/model/src/document/spatial_sketches.rs core/model/src/features/rib.rs tools/cli tools/ui-sketch3d-test.sh
 # The rest of the 3D sketches' UI test (mitcad#6062): tools/ui-sketch3d-test.sh

@@ -5,7 +5,7 @@
 # check-all sources: app/sketch/SketchPreferences.cpp app/sketch/SketchPreferences.hpp tools/cli
 # check-all sources: tools/ui-scripts/sketch-open-ends.json tools/ui-scripts/sketch-open-ends-other.json
 # check-all sources: tools/ui-scripts/sketch-open-ends-windows.mitcad-ui
-# The Sketch Palette's Open ends is one saved choice for every document
+# The Sketch Palette's Open Ends is one saved choice for every document
 # window (mitcad#6296, GitHub mitcad/Mitcad#1893), one start (Floating) on an
 # untouched settings profile (sketch-open-ends-windows.mitcad-ui): with
 # nothing saved a sketch opens with the box unchecked; checked, a second
@@ -38,7 +38,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "sketch open ends windows driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
-ui_expect_log 'Sketch Sketch1 opens with Show open ends off' 'nothing saved: a sketch opens with Open ends unchecked'
+ui_expect_log 'Sketch Sketch1 opens with Show open ends off' 'nothing saved: a sketch opens with Open Ends unchecked'
 ui_expect_log 'Sketch Sketch1 opens with Show open ends on' 'a second design window opens with it checked'
 ui_expect_log 'TestDriver: done' 'two windows agree after a change in either; Unconstrained starts off at each edit'
 ui_finish 'UI sketch open ends windows'

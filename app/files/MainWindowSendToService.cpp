@@ -29,6 +29,7 @@
 #include "../report/ReportCenter.hpp"
 #include "ManufacturingServices.hpp"
 #include "Print3d.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -151,7 +152,7 @@ void MainWindow::sendToService(const ManufacturingService& service) {
     files << file.toObject().value(QStringLiteral("name")).toString();
   }
   qInfo().noquote() << QStringLiteral("%1 wrote %2: %3")
-                           .arg(QLatin1String(service.command), path, files.join(QStringLiteral(" | ")));
+                           .arg(QLatin1String(service.command), path, logname::file(files).join(QStringLiteral(" | ")));
   // The file manager first, so that the browser comes up over it.
   showFileInManager(path);
   openExternalUrl(QUrl(QString::fromLatin1(service.quoteUrl)));

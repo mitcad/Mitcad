@@ -232,6 +232,19 @@ SketchStepsPlace sketchStepsPlace();
 // changed; Restore Defaults saves InPlace.
 void setSketchStepsPlace(SketchStepsPlace place);
 
+// Whether the Floating layout's Timeline strip is dragged out by its edge
+// into a window of its own (mitcad#6989, Preferences › Browser and Timeline
+// › Drag the Timeline out by its edge; settings "floating/timelineDragOut",
+// beside "floating/timelineWindow/" and not in it, which Restore Default
+// Layout forgets), on by default. Off, a drag on the strip's edge leaves it
+// at the bottom; View › Panels › Timeline in Separate Window works either
+// way (MainWindow::setUpTimelinePanel). Every window follows a change at
+// once; Restore Defaults turns it on.
+bool timelineDragOut();
+// Saves the choice and tells every window (timelineDragOutChanged) when it
+// changed.
+void setTimelineDragOut(bool on);
+
 // Tells the windows' Browsers that the preference changed.
 class BrowserPreferencesNotifier : public QObject {
   Q_OBJECT
@@ -269,6 +282,9 @@ signals:
   // Where a sketch's work steps show changed (mitcad#5214), read again
   // with sketchStepsPlace().
   void sketchStepsPlaceChanged();
+  // The Timeline strip's drag-out by its edge was turned on or off
+  // (mitcad#6989), read again with timelineDragOut().
+  void timelineDragOutChanged();
 };
 
 } // namespace mitcad

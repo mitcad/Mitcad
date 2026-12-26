@@ -2,7 +2,7 @@
 
 [Behavior index](README.md) · [UI standard](../ui-conventions.md)
 
-**A region without fill** (mitcad#2194): Show profiles fills a sketch's
+**A region without fill** (mitcad#2194): *Profiles* fills a sketch's
 regions with `ProfileFill`, but a region outside the sketch's outline
 set (a hole's disc in a plate) has no fill at all, only its outline in
 the sketch's color, so that it reads as the hole it is. Not a paler

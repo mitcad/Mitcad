@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SketchCommands.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/PreferenceLinks.cpp app/MainWindow.cpp
+# check-all sources: app/MainWindowPanelHelp.cpp
 # check-all sources: app/sketch/SketchController.cpp app/sketch/SketchPreferences.cpp app/view/ViewController.cpp
 # check-all sources: core/model-api/src/sketch.rs core/model/src/document.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-project-settings.mitcad-ui

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam app/view/CamStockOverlay.cpp app/framework/TestDriverViewPixels.cpp app/framework/Theme.cpp tools/cli
-# check-all sources: core/model/src/cam core/model/src/document/cam.rs core/model/src/document/cam/ core/cam
+# check-all sources: core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-cam/src/document/cam/ core/cam
 # check-all sources: tools/ui-scripts/cam-uncut-stock.mitcad-ui tools/ui-scripts/cam-uncut-stock.json
 # The uncut stock on the screen (mitcad#2569, follow-up of mitcad#2552;
 # app/COMMANDS.md "The CNC group"): the input script

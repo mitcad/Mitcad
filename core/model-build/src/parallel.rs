@@ -140,6 +140,7 @@ pub(crate) fn contact_override(
         x_axis: Some(crate::geometry::Z),
         shift: None,
         relative: None,
+        thread_end: false,
     }
 }
 

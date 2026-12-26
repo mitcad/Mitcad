@@ -6,6 +6,8 @@
 
 #include <QCoreApplication>
 
+#include "SimulationUnits.hpp"
+
 namespace mitcad::simulate {
 namespace {
 
@@ -17,7 +19,10 @@ QString wallLoops(int count) {
 // A percentage to a tenth, without a needless zero: "15", "21.4".
 QString percentNumber(double value) { return QString::number(std::round(value * 10.0) / 10.0, 'g', 6); }
 
-QString shareNumber(double share) { return QString::number(std::lround(100.0 * share)); }
+// The same with its sign, as a person reads it: "21.4 %".
+QString percentText(double value) { return withUnit(percentNumber(value), QStringLiteral("%")); }
+
+QString shareText(double share) { return withUnit(QString::number(std::lround(100.0 * share)), QStringLiteral("%")); }
 
 QString factorNumber(const QJsonValue& value) {
   return value.isDouble() ? QString::number(value.toDouble(), 'f', 2)
@@ -55,9 +60,9 @@ std::vector<InfillZone> infillZones(const QJsonArray& zones) {
 QStringList infillZoneLines(const std::vector<InfillZone>& zones) {
   QStringList lines;
   for (const InfillZone& zone : zones) {
-    //: %1 a zone's infill density, %2 its share of the infill's volume.
-    lines << QCoreApplication::translate("SimulationInfill", "%1 %: %2 % of the infill")
-                 .arg(percentNumber(zone.density), shareNumber(zone.share));
+    //: %1 a zone's infill density, %2 its share of the infill's volume, both with their percent sign ("15 %").
+    lines << QCoreApplication::translate("SimulationInfill", "%1: %2 of the infill")
+                 .arg(percentText(zone.density), shareText(zone.share));
   }
   return lines;
 }
@@ -79,10 +84,10 @@ QStringList infillTriedLines(const QJsonObject& optimised) {
     const QString name = tried.value(QStringLiteral("chosen")).toBool()
                              ? QCoreApplication::translate("SimulationInfill", "%1 (chosen)").arg(loops)
                              : loops;
-    //: %1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill's (1), %4 and %5 the lowest safety factors.
+    //: %1 the wall loops, %2 the mean infill density with its percent sign, %3 the stiffness beside the uniform infill's (1), %4 and %5 the lowest safety factors.
     lines << QCoreApplication::translate("SimulationInfill",
-                                         "%1: infill %2 %, stiffness %3, safety %4 material, %5 layers")
-                 .arg(name, percentNumber(tried.value(QStringLiteral("mean_density")).toDouble()),
+                                         "%1: infill %2, stiffness %3, safety %4 material, %5 layers")
+                 .arg(name, percentText(tried.value(QStringLiteral("mean_density")).toDouble()),
                       factorNumber(tried.value(QStringLiteral("stiffness"))),
                       factorNumber(tried.value(QStringLiteral("min_material_safety"))),
                       factorNumber(tried.value(QStringLiteral("min_layer_safety"))));
@@ -95,15 +100,15 @@ QStringList infillComparisonLines(const QJsonObject& optimised) {
   const QJsonObject uniform = optimised.value(QStringLiteral("uniform")).toObject();
   const QJsonObject chosen = chosenOf(optimised);
   const double gain = 100.0 * optimised.value(QStringLiteral("stiffness_gain")).toDouble();
-  const QString even = percentNumber(uniform.value(QStringLiteral("density")).toDouble());
+  const QString even = percentText(uniform.value(QStringLiteral("density")).toDouble());
   if (gain >= 0.0) {
-    //: %1 percent, %2 the uniform infill's density.
-    lines << QCoreApplication::translate("SimulationInfill", "%1 % stiffer than uniform %2 % infill of the same mass")
-                 .arg(percentNumber(gain), even);
+    //: %1 how much stiffer, %2 the uniform infill's density, both with their percent sign ("18 %").
+    lines << QCoreApplication::translate("SimulationInfill", "%1 stiffer than uniform %2 infill of the same mass")
+                 .arg(percentText(gain), even);
   } else {
-    lines << QCoreApplication::translate("SimulationInfill",
-                                         "%1 % less stiff than uniform %2 % infill of the same mass")
-                 .arg(percentNumber(-gain), even);
+    //: %1 how much less stiff, %2 the uniform infill's density, both with their percent sign ("18 %").
+    lines << QCoreApplication::translate("SimulationInfill", "%1 less stiff than uniform %2 infill of the same mass")
+                 .arg(percentText(-gain), even);
   }
   const QString material = factorNumber(chosen.value(QStringLiteral("min_material_safety")));
   const QString materialEven = factorNumber(uniform.value(QStringLiteral("min_material_safety")));
@@ -122,10 +127,12 @@ QStringList infillComparisonLines(const QJsonObject& optimised) {
   const QJsonObject estimate =
       optimised.value(QStringLiteral("estimate")).toObject().value(QStringLiteral("zones")).toObject();
   if (estimate.value(QStringLiteral("mass")).isDouble()) {
-    //: %1 grams, %2 meters of filament.
-    lines << QCoreApplication::translate("SimulationInfill", "Estimated mass %1 g, filament %2 m")
-                 .arg(QString::number(estimate.value(QStringLiteral("mass")).toDouble(), 'f', 1),
-                      QString::number(estimate.value(QStringLiteral("filament_length")).toDouble(), 'f', 1));
+    //: %1 the mass with its unit ("12.3 g"), %2 the filament's length with its unit ("4.1 m").
+    lines << QCoreApplication::translate("SimulationInfill", "Estimated mass %1, filament %2")
+                 .arg(withUnit(QString::number(estimate.value(QStringLiteral("mass")).toDouble(), 'f', 1),
+                               QStringLiteral("g")),
+                      withUnit(QString::number(estimate.value(QStringLiteral("filament_length")).toDouble(), 'f', 1),
+                               QStringLiteral("m")));
   }
   return lines;
 }
@@ -147,15 +154,16 @@ QString infillNote(const QJsonObject& optimised) {
   return lines.join(QLatin1Char('\n'));
 }
 
-QString infillProgressText(const QJsonObject& infill) {
+QString infillSolvingText(const QString& study, const QJsonObject& infill) {
   const int counts = infill.value(QStringLiteral("counts")).toInt();
   const int done = infill.value(QStringLiteral("done")).toInt();
-  //: %1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.
-  return QCoreApplication::translate("SimulationInfill", "infill with %1 (%2 of %3), iteration %4")
-      .arg(wallLoops(infill.value(QStringLiteral("wall_loops")).toInt()))
-      .arg(done < counts ? done + 1 : counts)
-      .arg(counts)
-      .arg(infill.value(QStringLiteral("iteration")).toInt());
+  //: %1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the design
+  //: iteration.
+  return QCoreApplication::translate("SimulationInfill",
+                                     "Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4", nullptr,
+                                     infill.value(QStringLiteral("wall_loops")).toInt())
+      .arg(study, QString::number(done < counts ? done + 1 : counts), QString::number(counts),
+           QString::number(infill.value(QStringLiteral("iteration")).toInt()));
 }
 
 QString infillLog(const QString& study, const QJsonObject& optimised) {

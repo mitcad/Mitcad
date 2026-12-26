@@ -800,7 +800,7 @@ in with 97 of its 110 items parametric, falling back at items 34
   a base feature; now an item that names an earlier item's operation is
   skipped as failed in the file, translated or not, as an item whose
   operation changed no body is (`StoredGeometry::item_shares_operation`,
-  filled by `merge_by_timeline` in `core/ffi/src/f3d_import.rs`). A base
+  filled by `merge_by_timeline` in `core/ffi-imports/src/f3d_import.rs`). A base
   feature still brings the body to the state there, which the replay's
   differs from by 0.068 mm (below). Test:
   `an_item_naming_an_earlier_item_s_operation_is_skipped_as_failed`.

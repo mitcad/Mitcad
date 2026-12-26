@@ -3,6 +3,7 @@
 #include "SimulationResults.hpp"
 
 #include "ExperimentalNotice.hpp"
+#include "SimulationUnits.hpp"
 
 #include <algorithm>
 #include <array>
@@ -61,6 +62,26 @@ ResultsMesh ResultsMesh::of(const QJsonObject& field) {
     }
     mesh.edges.push_back(k);
   }
+  // What is drawn over the results (mitcad#6728): lines between vertices,
+  // left out when they name one there is not, and the supports and loads.
+  const auto lines = [&field, vertices](const QString& key, std::vector<int>& out) {
+    const QJsonArray ends = field.value(key).toArray();
+    if (ends.size() % 2 != 0) {
+      return;
+    }
+    out.reserve(static_cast<std::size_t>(ends.size()));
+    for (const QJsonValue& index : ends) {
+      const int k = index.toInt(-1);
+      if (k < 0 || k >= vertices) {
+        out.clear();
+        return;
+      }
+      out.push_back(k);
+    }
+  };
+  lines(QStringLiteral("mesh_edges"), mesh.elementEdges);
+  lines(QStringLiteral("grid"), mesh.grid);
+  mesh.glyphs = GlyphSet::of(field);
   // The markers: the places of the lowest and highest values, or the
   // worst elements (mitcad#3352).
   const auto place = [](const QJsonValue& value, ResultsMarker& marker) {
@@ -162,6 +183,7 @@ ResultsMesh ResultsMesh::of(const QJsonObject& field) {
   mesh.unit = field.value(QStringLiteral("unit")).toString();
   mesh.scale = field.value(QStringLiteral("scale")).toDouble();
   mesh.current = field.value(QStringLiteral("current")).toBool(true);
+  mesh.soFar = field.value(QStringLiteral("so_far")).toObject().value(QStringLiteral("shown")).toDouble();
   mesh.logarithmic = field.value(QStringLiteral("scale_type")).toString() == QLatin1String("logarithmic");
   mesh.orMore = field.value(QStringLiteral("or_more")).toDouble();
   // The infill's zones for the legend (mitcad#6068).
@@ -176,11 +198,11 @@ QString ResultsMesh::log() const {
   if (empty()) {
     return QStringLiteral("Simulation results overlay: none");
   }
-  return QStringLiteral("Simulation results overlay: %1 %2 %3, %4 vertices, %5 triangles, %6 to %7")
-      .arg(study, loadCase, quantity)
-      .arg(vertices())
-      .arg(triangleCount())
-      .arg(valueText(min), valueText(max));
+  return loggedText(QStringLiteral("Simulation results overlay: %1 %2 %3, %4 vertices, %5 triangles, %6 to %7")
+                        .arg(study, loadCase, quantity)
+                        .arg(vertices())
+                        .arg(triangleCount())
+                        .arg(valueText(min), valueText(max)));
 }
 
 QString ResultsMesh::valueText(double value) const {
@@ -249,7 +271,7 @@ QString ResultsMesh::markersLog() const {
   if (worst > 0) {
     parts << QStringLiteral("%1 worst elements, lowest quality %2").arg(worst).arg(lowestQuality, 0, 'g', 2);
   }
-  return QStringLiteral("Simulation markers: %1 %2").arg(study, parts.join(QStringLiteral(", ")));
+  return loggedText(QStringLiteral("Simulation markers: %1 %2").arg(study, parts.join(QStringLiteral(", "))));
 }
 
 QString ResultsMesh::probeLabel(const ResultsProbe& probe) const {
@@ -276,7 +298,7 @@ QString ResultsMesh::probesLog() const {
               : probe.unknown    ? QStringLiteral("%1 no value").arg(probe.name)
                                  : QStringLiteral("%1 outside").arg(probe.name));
   }
-  return QStringLiteral("Simulation probes: %1 %2").arg(study, parts.join(QStringLiteral(", ")));
+  return loggedText(QStringLiteral("Simulation probes: %1 %2").arg(study, parts.join(QStringLiteral(", "))));
 }
 
 QString ResultsMesh::sectionLog() const {
@@ -303,10 +325,27 @@ QString ResultsMesh::optionsLog() const {
   if (bands >= 2) {
     parts << QStringLiteral("%1 bands").arg(bands);
   }
+  // What is drawn over the results, and their colors (mitcad#6728).
+  if (!elementEdges.empty()) {
+    parts << QStringLiteral("mesh edges %1").arg(static_cast<int>(elementEdges.size() / 2));
+  }
+  if (!grid.empty()) {
+    parts << QStringLiteral("grid %1").arg(static_cast<int>(grid.size() / 2));
+  }
+  if (!glyphs.empty()) {
+    const auto supports = std::count_if(glyphs.glyphs.begin(), glyphs.glyphs.end(), [](const StudyGlyph& glyph) {
+      return glyph.kind == StudyGlyph::Kind::Support;
+    });
+    parts << QStringLiteral("%1 supports").arg(static_cast<int>(supports))
+          << QStringLiteral("%1 loads").arg(static_cast<int>(glyphs.glyphs.size()) - static_cast<int>(supports));
+  }
+  if (colorScale != ColorScale::BlueToViolet) {
+    parts << QStringLiteral("colors %1").arg(colorScaleKey(colorScale));
+  }
   if (empty() || parts.isEmpty()) {
     return QStringLiteral("Simulation view options: none");
   }
-  return QStringLiteral("Simulation view options: %1 %2").arg(study, parts.join(QStringLiteral(", ")));
+  return loggedText(QStringLiteral("Simulation view options: %1 %2").arg(study, parts.join(QStringLiteral(", "))));
 }
 
 double scaleOf(double value, double min, double max) {
@@ -341,6 +380,74 @@ QColor scaleColor(double t, const QColor& low, const QColor& mid, const QColor& 
   QColor color;
   color.setRgbF(mix(from.redF(), to.redF()), mix(from.greenF(), to.greenF()), mix(from.blueF(), to.blueF()));
   return color;
+}
+
+QColor scaleColor(double t, const std::vector<QColor>& stops) {
+  if (stops.empty()) {
+    return QColor();
+  }
+  const double place = std::clamp(t, 0.0, 1.0) * static_cast<double>(stops.size() - 1);
+  const std::size_t from = std::min(static_cast<std::size_t>(place), stops.size() - 1);
+  const std::size_t to = std::min(from + 1, stops.size() - 1);
+  const double s = place - static_cast<double>(from);
+  const auto mix = [s](double a, double b) { return static_cast<float>(a + (b - a) * s); };
+  QColor color;
+  color.setRgbF(mix(stops[from].redF(), stops[to].redF()), mix(stops[from].greenF(), stops[to].greenF()),
+                mix(stops[from].blueF(), stops[to].blueF()));
+  return color;
+}
+
+QString colorScaleKey(ColorScale scale) {
+  switch (scale) {
+  case ColorScale::GreenToRed:
+    return QStringLiteral("green_to_red");
+  case ColorScale::Thermal:
+    return QStringLiteral("thermal");
+  case ColorScale::BlueToViolet:
+    break;
+  }
+  return QStringLiteral("blue_to_violet");
+}
+
+ColorScale colorScaleOf(const QString& key) {
+  for (const ColorScale scale : {ColorScale::GreenToRed, ColorScale::Thermal}) {
+    if (key == colorScaleKey(scale)) {
+      return scale;
+    }
+  }
+  return ColorScale::BlueToViolet;
+}
+
+QString colorScaleName(ColorScale scale) {
+  switch (scale) {
+  case ColorScale::GreenToRed:
+    return QCoreApplication::translate("Choice", "Green to Red");
+  case ColorScale::Thermal:
+    return QCoreApplication::translate("Choice", "Thermal");
+  case ColorScale::BlueToViolet:
+    break;
+  }
+  return QCoreApplication::translate("Choice", "Blue to Violet");
+}
+
+double gridSizeFor(const ResultsMesh& mesh, double unit) {
+  double longest = 0.0;
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    float low = std::numeric_limits<float>::max();
+    float high = std::numeric_limits<float>::lowest();
+    for (std::size_t i = axis; i < mesh.points.size(); i += 3) {
+      low = std::min(low, mesh.points[i]);
+      high = std::max(high, mesh.points[i]);
+    }
+    longest = std::max(longest, static_cast<double>(high) - static_cast<double>(low));
+  }
+  const double tenth = longest / (10.0 * unit);
+  if (!(tenth > 0.0) || !std::isfinite(tenth)) {
+    return 0.0;
+  }
+  const double power = std::pow(10.0, std::floor(std::log10(tenth)));
+  const double share = tenth / power;
+  return (share < 1.5 ? 1.0 : share < 3.5 ? 2.0 : share < 7.5 ? 5.0 : 10.0) * power;
 }
 
 std::vector<float> vertexNormals(const ResultsMesh& mesh) {
@@ -475,10 +582,14 @@ QString cyclesText(double cycles) {
 
 QString legendValue(double value, const QString& unit) {
   if (unit == QLatin1String("cycles")) {
-    return QCoreApplication::translate("SimulationLegend", "%1 cycles").arg(cyclesText(value));
+    // The number and its word stay together too, on whichever side of it a
+    // language has the word.
+    QString text = QCoreApplication::translate("SimulationLegend", "%1 cycles");
+    text.replace(QStringLiteral("%1 "), QStringLiteral("%1\u00a0"));
+    text.replace(QStringLiteral(" %1"), QStringLiteral("\u00a0%1"));
+    return text.arg(cyclesText(value));
   }
-  const QString number = QString::number(value, 'g', 3);
-  return unit.isEmpty() ? number : number + QLatin1Char(' ') + unit;
+  return withUnit(QString::number(value, 'g', 3), unit);
 }
 
 LegendText legendText(const ResultsMesh& mesh) {
@@ -511,6 +622,11 @@ LegendText legendText(const ResultsMesh& mesh) {
     if (!mesh.current) {
       text.footer = QCoreApplication::translate("SimulationLegend", "Out of date: the design changed");
     }
+    if (mesh.colorScale != ColorScale::BlueToViolet) {
+      const QString colors =
+          QCoreApplication::translate("SimulationLegend", "Colors: %1").arg(colorScaleName(mesh.colorScale));
+      text.footer = text.footer.isEmpty() ? colors : text.footer + QStringLiteral("; ") + colors;
+    }
     return text;
   }
   text.footer = mesh.scale > 0.0
@@ -524,6 +640,11 @@ LegendText legendText(const ResultsMesh& mesh) {
   if (mesh.bands >= 2) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; %1 bands").arg(mesh.bands);
   }
+  // Another scale than the usual one (mitcad#6728): the bar shows it, a
+  // report's words name it.
+  if (mesh.colorScale != ColorScale::BlueToViolet) {
+    text.footer += QCoreApplication::translate("SimulationLegend", "; colors: %1").arg(colorScaleName(mesh.colorScale));
+  }
   if (mesh.withoutValue) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; gray: not known");
   }
@@ -532,6 +653,12 @@ LegendText legendText(const ResultsMesh& mesh) {
   }
   if (!mesh.note.isEmpty()) {
     text.footer += QStringLiteral("; ") + mesh.note;
+  }
+  if (mesh.soFar > 0.0) {
+    const double percent = std::round(mesh.soFar * 10000.0) / 100.0;
+    //: %1 a share with its percent sign ("30 %").
+    text.footer += QCoreApplication::translate("SimulationLegend", "; load %1 of the full load, still solving")
+                       .arg(withUnit(QString::number(percent, 'g', 6), QStringLiteral("%")));
   }
   if (!mesh.current) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; out of date: the design changed");
@@ -551,10 +678,13 @@ QString legendLog(const LegendText& text) {
       parts << text.footer;
     }
     parts << text.scene;
-    return QStringLiteral("Simulation legend: %1: %2").arg(text.title, parts.join(QStringLiteral("; ")));
+    return loggedText(QStringLiteral("Simulation legend: %1: %2").arg(text.title, parts.join(QStringLiteral("; "))));
   }
   const QString line = QStringLiteral("Simulation legend: %1: %2 to %3; %4").arg(text.title, text.low, text.high, text.footer);
-  return text.zones.isEmpty() ? line : line + QStringLiteral("; zones ") + text.zones.join(QStringLiteral(", "));
+  // The values and the zones' lines keep "15 %" together on the screen
+  // (withUnit); a log line has ordinary spaces.
+  return loggedText(text.zones.isEmpty() ? line
+                                         : line + QStringLiteral("; zones ") + text.zones.join(QStringLiteral(", ")));
 }
 
 QString legendWords(const LegendText& text) {

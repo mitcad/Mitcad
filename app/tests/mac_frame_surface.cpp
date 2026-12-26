@@ -57,93 +57,107 @@ QImage filtered(const QImage& image, int width, int height) {
   return result;
 }
 
+// Says which check failed, by its line.
+void report(const char* condition, int line) {
+  std::cerr << "mac_frame_surface.cpp:" << line << ": check failed: must not hold: " << condition << '\n';
+}
+// Returns `result` from the function, after naming the check, when
+// `condition` holds.
+#define FAIL_IF(condition, result)     \
+  do {                                 \
+    if (condition) {                   \
+      report(#condition, __LINE__);    \
+      return result;                   \
+    }                                  \
+  } while (false)
+
 bool controlOwnership() {
   std::string error;
   const auto page = sysconf(_SC_PAGESIZE);
-  if (page <= 0) return false;
+  FAIL_IF(page <= 0, false);
   // Small, exact-page and multi-page pixel extents all retain packed rows;
   // padding belongs to the allocation, never to the rendered pixel stride.
   for (const auto height : {8u, 128u, 129u}) {
     render::MacFrameSurfaces allocation;
-    if (!allocation.create(16, height, error)) return false;
+    FAIL_IF(!allocation.create(16, height, error), false);
     for (std::uint32_t slot = 0; slot < render::kFrameSlots; ++slot) {
       for (std::uint32_t plane = 0; plane < render::kFramePlanes; ++plane) {
         const auto surface = allocation.surface(slot, plane);
-        if (IOSurfaceGetWidth(surface) != 16 || IOSurfaceGetHeight(surface) != height ||
-            IOSurfaceGetBytesPerRow(surface) != 128 || IOSurfaceGetAllocSize(surface) < render::planeBytes(16, height) ||
-            IOSurfaceGetAllocSize(surface) % std::size_t(page) != 0 || !IOSurfaceGetBaseAddress(surface) ||
-            reinterpret_cast<std::uintptr_t>(IOSurfaceGetBaseAddress(surface)) % std::size_t(page) != 0) return false;
+        FAIL_IF(IOSurfaceGetWidth(surface) != 16 || IOSurfaceGetHeight(surface) != height ||
+                IOSurfaceGetBytesPerRow(surface) != 128 || IOSurfaceGetAllocSize(surface) < render::planeBytes(16, height) ||
+                IOSurfaceGetAllocSize(surface) % std::size_t(page) != 0 || !IOSurfaceGetBaseAddress(surface) ||
+                reinterpret_cast<std::uintptr_t>(IOSurfaceGetBaseAddress(surface)) % std::size_t(page) != 0, false);
       }
     }
   }
   auto surfaces = std::make_shared<render::MacFrameSurfaces>();
   auto memory = std::make_shared<render::FrameMemory>();
-  if (!surfaces->create(16, 8, error) || !memory->create(sizeof(render::MacFrameControl), error)) return false;
+  FAIL_IF(!surfaces->create(16, 8, error) || !memory->create(sizeof(render::MacFrameControl), error), false);
   struct stat storage{};
-  if (page <= 0 || fstat(memory->descriptor(), &storage) != 0 || storage.st_size < 0 ||
-      !render::validMacFrameStorage(static_cast<std::size_t>(storage.st_size), static_cast<std::size_t>(page))) return false;
+  FAIL_IF(page <= 0 || fstat(memory->descriptor(), &storage) != 0 || storage.st_size < 0 ||
+          !render::validMacFrameStorage(static_cast<std::size_t>(storage.st_size), static_cast<std::size_t>(page)), false);
   for (const std::size_t syntheticPage : {std::size_t(4096), std::size_t(16384)}) {
     const auto rounded = render::macFrameControlStorageBytes(syntheticPage);
-    if (!render::validMacFrameStorage(sizeof(render::MacFrameControl), syntheticPage) ||
-        !render::validMacFrameStorage(rounded, syntheticPage) ||
-        render::validMacFrameStorage(sizeof(render::MacFrameControl) - 1, syntheticPage) ||
-        render::validMacFrameStorage(rounded + 1, syntheticPage) || render::validMacFrameStorage(rounded, 0)) return false;
+    FAIL_IF(!render::validMacFrameStorage(sizeof(render::MacFrameControl), syntheticPage) ||
+            !render::validMacFrameStorage(rounded, syntheticPage) ||
+            render::validMacFrameStorage(sizeof(render::MacFrameControl) - 1, syntheticPage) ||
+            render::validMacFrameStorage(rounded + 1, syntheticPage) || render::validMacFrameStorage(rounded, 0), false);
   }
   render::FrameMemory oversized;
-  if (!oversized.create(render::macFrameControlStorageBytes(static_cast<std::size_t>(page)) + 1, error) ||
-      fstat(oversized.descriptor(), &storage) != 0 || storage.st_size < 0 ||
-      render::validMacFrameStorage(static_cast<std::size_t>(storage.st_size), static_cast<std::size_t>(page))) return false;
+  FAIL_IF(!oversized.create(render::macFrameControlStorageBytes(static_cast<std::size_t>(page)) + 1, error) ||
+          fstat(oversized.descriptor(), &storage) != 0 || storage.st_size < 0 ||
+          render::validMacFrameStorage(static_cast<std::size_t>(storage.st_size), static_cast<std::size_t>(page)), false);
   auto* control = new (memory->data()) render::MacFrameControl();
   control->capacityWidth = 16;
   control->capacityHeight = 8;
   control->generation = 1;
   render::FrameInfo info;
-  if (render::claimMacFrame(surfaces, memory, info)) return false;
+  FAIL_IF(render::claimMacFrame(surfaces, memory, info), false);
   for (auto& frame : control->frames) { frame.width = 5; frame.height = 3; }
   control->publicationCounter = 3;
   for (std::uint32_t slot = 0; slot < render::kFrameSlots; ++slot) control->publications[slot] = slot + 1;
   control->published.store(render::kFrameSlots);
-  if (render::validMacFrameControl(*control, memory->size()) || render::claimMacFrame(surfaces, memory, info) ||
-      control->readingMask.load() != 0) return false;
+  FAIL_IF(render::validMacFrameControl(*control, memory->size()) || render::claimMacFrame(surfaces, memory, info) ||
+          control->readingMask.load() != 0, false);
   control->published.store(0);
   control->version = 0;
-  if (render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 0) return false;
+  FAIL_IF(render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 0, false);
   control->version = render::kMacFrameVersion;
   control->generation = 0;
-  if (render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 0) return false;
+  FAIL_IF(render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 0, false);
   control->generation = 1;
   auto first = render::claimMacFrame(surfaces, memory, info);
   auto duplicate = render::claimMacFrame(surfaces, memory, info);
-  if (!first || !duplicate || first->publication() != 1 || duplicate->publication() != 1 ||
-      info.width != 5 || surfaces->readers(0) != 2 || control->readingMask.load() != 1) return false;
+  FAIL_IF(!first || !duplicate || first->publication() != 1 || duplicate->publication() != 1 ||
+          info.width != 5 || surfaces->readers(0) != 2 || control->readingMask.load() != 1, false);
   first.reset();
-  if (control->readingMask.load() != 1 || surfaces->readers(0) != 1) return false;
+  FAIL_IF(control->readingMask.load() != 1 || surfaces->readers(0) != 1, false);
   control->publications[0] = 0;
-  if (render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 1) return false;
+  FAIL_IF(render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 1, false);
   control->publications[0] = 1;
   control->frames[0].width = 17;
-  if (render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 1) return false;
+  FAIL_IF(render::claimMacFrame(surfaces, memory, info) || control->readingMask.load() != 1, false);
   control->frames[0].width = 5;
   control->published.store(1);
   auto second = render::claimMacFrame(surfaces, memory, info);
   control->published.store(2);
   auto third = render::claimMacFrame(surfaces, memory, info);
-  if (!second || !third || second->publication() != 2 || third->publication() != 3 ||
-      control->readingMask.load() != 7 || render::macWritableSlot(*control) != render::kNoSlot) return false;
+  FAIL_IF(!second || !third || second->publication() != 2 || third->publication() != 3 ||
+          control->readingMask.load() != 7 || render::macWritableSlot(*control) != render::kNoSlot, false);
   second.reset();
-  if (control->readingMask.load() != 5 || render::macWritableSlot(*control) != 1) return false;
+  FAIL_IF(control->readingMask.load() != 5 || render::macWritableSlot(*control) != 1, false);
   const std::weak_ptr<render::FrameMemory> oldMemory = memory;
   const std::weak_ptr<render::MacFrameSurfaces> oldSurfaces = surfaces;
   memory.reset();
   surfaces.reset();
-  if (oldMemory.expired() || oldSurfaces.expired() || control->readingMask.load() != 5) return false;
+  FAIL_IF(oldMemory.expired() || oldSurfaces.expired() || control->readingMask.load() != 5, false);
   duplicate.reset();
-  if (control->readingMask.load() != 4) return false;
+  FAIL_IF(control->readingMask.load() != 4, false);
   third.reset();
-  if (!oldMemory.expired() || !oldSurfaces.expired()) return false;
+  FAIL_IF(!oldMemory.expired() || !oldSurfaces.expired(), false);
 
   surfaces = std::make_shared<render::MacFrameSurfaces>();
-  if (!surfaces->create(16, 8, error)) return false;
+  FAIL_IF(!surfaces->create(16, 8, error), false);
   std::array<IOSurfaceRef, render::kFrameSlots * render::kFramePlanes> imported{};
   for (std::size_t index = 0; index < imported.size(); ++index) {
     imported[index] = surfaces->surface(static_cast<std::uint32_t>(index / render::kFramePlanes),
@@ -151,17 +165,17 @@ bool controlOwnership() {
     CFRetain(imported[index]);
   }
   render::MacFrameSurfaces adopted;
-  if (!adopted.adopt(imported, 16, 8, error) || adopted.pixels(0) != surfaces->pixels(0)) return false;
+  FAIL_IF(!adopted.adopt(imported, 16, 8, error) || adopted.pixels(0) != surfaces->pixels(0), false);
   for (auto& surface : imported) { surface = surfaces->surface(0); CFRetain(surface); }
   render::MacFrameSurfaces duplicateImport;
-  if (duplicateImport.adopt(imported, 16, 8, error)) return false;
+  FAIL_IF(duplicateImport.adopt(imported, 16, 8, error), false);
   for (std::size_t index = 0; index < imported.size(); ++index) {
     imported[index] = surfaces->surface(static_cast<std::uint32_t>(index / render::kFramePlanes),
                                         static_cast<std::uint32_t>(index % render::kFramePlanes));
     CFRetain(imported[index]);
   }
   render::MacFrameSurfaces wrongDimensions;
-  if (wrongDimensions.adopt(imported, 24, 8, error)) return false;
+  FAIL_IF(wrongDimensions.adopt(imported, 24, 8, error), false);
   return true;
 }
 } // namespace
@@ -179,7 +193,7 @@ int main(int argc, char** argv) {
   target.create();
   if (!context.makeCurrent(&target)) { std::cerr << "OpenGL context unavailable\n"; return 1; }
   auto* gl = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_4_1_Core>(&context);
-  if (gl == nullptr || !gl->initializeOpenGLFunctions()) { return 1; }
+  FAIL_IF(gl == nullptr || !gl->initializeOpenGLFunctions(), 1);
   std::cout << "OpenGL renderer: " << reinterpret_cast<const char*>(gl->glGetString(GL_RENDERER))
             << "; version: " << reinterpret_cast<const char*>(gl->glGetString(GL_VERSION))
             << "; context " << context.format().majorVersion() << '.' << context.format().minorVersion() << '\n';
@@ -233,7 +247,7 @@ int main(int argc, char** argv) {
   int maximum = 0;
   for (const int scale : {1, 2}) {
     QOpenGLFramebufferObject framebuffer(5 * scale, 3 * scale);
-    if (!framebuffer.bind()) { return 1; }
+    FAIL_IF(!framebuffer.bind(), 1);
     context.functions()->glViewport(0, 0, 5 * scale, 3 * scale);
     gl->glBindSampler(0, sampler);
     gl->glBindSampler(1, sampler);
@@ -312,9 +326,9 @@ int main(int argc, char** argv) {
     QOffscreenSurface replacementTarget;
     replacementTarget.setFormat(replacement.format());
     replacementTarget.create();
-    if (!replacement.makeCurrent(&replacementTarget)) return 1;
+    FAIL_IF(!replacement.makeCurrent(&replacementTarget), 1);
     QOpenGLFramebufferObject framebuffer(5, 3);
-    if (!framebuffer.bind()) return 1;
+    FAIL_IF(!framebuffer.bind(), 1);
     replacement.functions()->glViewport(0, 0, 5, 3);
     display.draw();
     const auto actual = framebuffer.toImage().convertToFormat(QImage::Format_RGB32);

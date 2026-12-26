@@ -183,7 +183,7 @@ QString cardLinkOf(const QString& fieldLink) {
   return fieldLink;
 }
 
-QString settingsLinkOf(const CommandDef& def) {
+QString settingsLinkOf(const CommandDef& def, const CommandState* state) {
   if (!def.settingsLink.isEmpty()) {
     return def.settingsLink;
   }
@@ -191,9 +191,12 @@ QString settingsLinkOf(const CommandDef& def) {
   if (findInput(def.inputs, [&def](const InputDef& input) { return isAutoOperation(def, input); }) != nullptr) {
     return QLatin1String(kExtrudeSettingsLink);
   }
-  // A link of an input's own (Project's box, mitcad#4700).
-  if (const InputDef* own =
-          findInput(def.inputs, [](const InputDef& input) { return !input.preferenceLink.isEmpty(); })) {
+  // A link of an input's own (Project's box, mitcad#4700), while the card
+  // shows its row: where it does not, the setting has no effect
+  // (mitcad#6815).
+  if (const InputDef* own = findInput(def.inputs, [state](const InputDef& input) {
+        return !input.preferenceLink.isEmpty() && (state == nullptr || !input.visible || input.visible(*state));
+      })) {
     return cardLinkOf(own->preferenceLink);
   }
   // Preferences › Design › Default distance (mitcad#3245, mitcad#5812).

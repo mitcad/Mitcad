@@ -47,17 +47,14 @@ void card() {
   // with no review; in words, one line.
   CHECK(publishReviewText() == QStringLiteral("The project is made at once, with no review; Submit to Community "
                                               "Library sends a library to review first."));
-  CHECK(!publishReviewText().contains(QLatin1Char('\n')));
-  // The parts of MitCad's libraries for subscribers (mitcad#6093): named,
-  // five at most, with their own licence.
-  CHECK(licensedPartsText({}).isEmpty());
-  CHECK(licensedPartsText({QStringLiteral("ISO 2338 M10x20")}) ==
-        QStringLiteral("This part keeps its own license, the MitCad Part Library Licence: ISO 2338 M10x20. The "
-                       "project's license does not cover it."));
-  const QString many = licensedPartsText({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"),
-                                          QStringLiteral("d"), QStringLiteral("e"), QStringLiteral("f"),
-                                          QStringLiteral("g")});
-  CHECK(many.contains(QStringLiteral("a, b, c, d, e and 2 more. The project's license does not cover them.")));
+  // Nothing on the licenses of the design's parts (mitcad#6936): the user
+  // has full rights to a component of MitCad's libraries in a design.
+  for (const QString& line : {publishTitleText(QStringLiteral("Bench")), publishCopyText(), publishReviewText(),
+                              publishSaveText()}) {
+    CHECK(!line.isEmpty());
+    CHECK(!line.contains(QStringLiteral("license"), Qt::CaseInsensitive));
+    CHECK(!line.contains(QStringLiteral("licence"), Qt::CaseInsensitive));
+  }
   // Where it goes: the group alone at its top, else the group and folder.
   CHECK(placeText(QStringLiteral("My public projects"), QString()) == QStringLiteral("My public projects"));
   CHECK(placeText(QStringLiteral("My public projects"), QStringLiteral("Garden")) ==
@@ -120,9 +117,6 @@ void notice() {
   CHECK(publishedText(QStringLiteral("Bench"), QStringLiteral("Example Machines"), false) ==
         QStringLiteral("A copy of “Bench” is in MitCad Cloud as a project of its own. In Example Machines: private "
                        "to the organization."));
-  // Words only: no path of the design and no id.
-  CHECK(!published.contains(QLatin1Char('/')));
-  CHECK(!published.contains(QStringLiteral(".mitcad")));
 }
 
 // Published in one go (mitcad#2487): the band once the copy is in the
@@ -138,7 +132,6 @@ void gallery() {
   const QString refused = notPublishedText(QStringLiteral("Bench"), QStringLiteral("A publication needs a category."));
   CHECK(refused == QStringLiteral("“Bench” is in MitCad Cloud as a draft but could not be published: A publication "
                                   "needs a category. Publish… on its card on the Start page tries again."));
-  CHECK(!refused.contains(QStringLiteral("..")));
   CHECK(publicationPage(QStringLiteral("p7")) == QStringLiteral("/m/p7"));
   CHECK(publicationPage(QString()).isEmpty());
 }

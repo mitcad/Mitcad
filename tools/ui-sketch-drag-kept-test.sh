@@ -17,7 +17,13 @@
 #     "Sketch colours" line names it);
 #   - the drop's refresh is a whole one again (no "held drag"), the line is
 #     where it was dropped, and both sketches are shown;
-#   - Undo takes the drag back as one step, and its refresh is a whole one.
+#   - Undo takes the drag back as one step, and its refresh is a whole one;
+#   - a held step refreshes nothing else (mitcad#4899: the bodies, the
+#     datums, the Browser and every command's availability were a third of
+#     each step): "Timing refresh: …, held drag: the edited sketch only" at
+#     every step and no line of those parts, which the drop's refresh has;
+#   - the line selected and dragged again: each step refreshes the
+#     selection's highlight and card, and still nothing else.
 # The drag's timings themselves: tools/sketch-drag-timing.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -40,6 +46,20 @@ trap 'ui_cleanup' EXIT
 # extended regular expression.
 since_mark() {
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E -- "$1"
+}
+
+# held_only steps what: every refresh among the log lines `steps` is a held
+# step's own, with none of the parts a drag cannot change (mitcad#4899).
+held_only() {
+  local refreshes own others
+  refreshes=$(printf '%s\n' "$1" | grep -c '^Timing refresh: ')
+  own=$(printf '%s\n' "$1" | grep -cE '^Timing refresh: [0-9.]+ ms, held drag: the edited sketch only$')
+  [ "$refreshes" -ge 2 ] && [ "$own" -eq "$refreshes" ] ||
+    ui_fail "$2: $own of $refreshes refresh(es) showed the edited sketch only"
+  others=$(printf '%s\n' "$1" |
+    grep -E '^Timing (refresh (bodies|profiles|datums|browser|actions commands)|bodies instances|datums query): ')
+  [ -z "$others" ] || ui_fail "$2: a held step refreshed more: $(printf '%s' "$others" | head -5 | tr '\n' ';')"
+  echo "ok   $2: $own held step(s) refreshed the edited sketch only"
 }
 
 cat > "$work/model.json" << EOF
@@ -96,6 +116,7 @@ WHOLE=$(printf '%s\n' "$STEPS" | grep -E '^Timing refresh sketch entities: ' | g
 LOST=$(printf '%s\n' "$STEPS" | grep -E '^Sketch colours: ' | grep -vc ' F1 ' || true)
 [ "$LOST" -eq 0 ] || ui_fail "the first sketch was not drawn during the drag ($LOST colour line(s) without it)"
 echo "ok   the first sketch drawn at every step"
+held_only "$STEPS" "the line dragged"
 
 # The drop: a whole refresh, the line where it was dropped.
 AFTER=$(tail -n +"$DROP" "$UI_LOG" | grep -m 1 '^Timing refresh sketch entities: ')
@@ -104,6 +125,10 @@ case $AFTER in
 "Timing refresh sketch entities: "*", F2 "*" built") ;;
 *) ui_fail "the drop's refresh did not build the edited sketch: '$AFTER'" ;;
 esac
+for part in 'refresh bodies' 'refresh datums' 'refresh browser' 'refresh actions commands'; do
+  tail -n +"$DROP" "$UI_LOG" | grep -q "^Timing $part: " || ui_fail "the drop's refresh had no '$part'"
+done
+echo "ok   the drop's refresh has the parts the held steps leave out"
 DRAGGED=$(sed -n "${DROP}p" "$UI_LOG")
 awk -v line="$DRAGGED" 'BEGIN {
   if (match(line, /, -?[0-9.]+\)$/) == 0) exit 1
@@ -126,5 +151,23 @@ case $UNDONE in
 *) ui_fail "the undo's refresh did not build the edited sketch: '$UNDONE'" ;;
 esac
 echo "ok   the undo's refresh whole"
+
+echo "--- The line selected and dragged again"
+ui_mark
+ui_step "select the bottom line"         ui_sketch_click 20 30
+ui_expect_new "Selected: 1 sketch curve" "the line selected"
+ui_sync
+ui_mark
+ui_step "drag the selected line up"      ui_sketch_drag 20 30 20 34
+ui_expect_new "Dragged c" "the selected line dragged"
+ui_sync
+DROP=$(grep -n '^Dragged c' "$UI_LOG" | tail -1 | cut -d: -f1)
+STEPS=$(sed -n "$((UI_MARK + 1)),$((DROP - 1))p" "$UI_LOG")
+held_only "$STEPS" "the selected line dragged"
+HELD=$(printf '%s\n' "$STEPS" | grep -c '^Timing refresh: ')
+SELECTIONS=$(printf '%s\n' "$STEPS" | grep -c '^Timing refresh actions selection: ')
+[ "$SELECTIONS" -eq "$HELD" ] ||
+  ui_fail "the selection's highlight and card followed $SELECTIONS of $HELD held step(s)"
+echo "ok   the selection's highlight and card refreshed at every held step"
 
 ui_finish 'UI sketch drag steps build only what the drag changed'

@@ -28,6 +28,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/OpenSteps.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -36,7 +37,7 @@ bool MainWindow::offerDraftRecover(const QString& path, const QString& error) {
     return false;
   }
   const QString name = QFileInfo(path).fileName();
-  qInfo().noquote() << QStringLiteral("Recover offered for %1: %2").arg(name, error.simplified());
+  qInfo().noquote() << QStringLiteral("Recover offered for %1: %2").arg(logname::file(name), error.simplified());
   // A question (docs/ui-conventions.md "Messages and severity"): the
   // reader's reason, what Recover does, and the action's word.
   QMessageBox box(QMessageBox::Question, tr("Recover"), tr("Could not open %1.").arg(name), QMessageBox::Cancel,
@@ -58,10 +59,10 @@ bool MainWindow::offerDraftRecover(const QString& path, const QString& error) {
   prepareModal(&box);
   execDialog(&box);
   if (box.clickedButton() != recover) {
-    qInfo().noquote() << QStringLiteral("Recover declined for %1").arg(name);
+    qInfo().noquote() << QStringLiteral("Recover declined for %1").arg(logname::file(name));
     return true;
   }
-  qInfo().noquote() << QStringLiteral("Recover taken for %1").arg(name);
+  qInfo().noquote() << QStringLiteral("Recover taken for %1").arg(logname::file(name));
   // After the dialog has gone: the open shows its own progress.
   const QPointer<MainWindow> guard = this;
   QTimer::singleShot(0, this, [guard, path] {
@@ -87,7 +88,7 @@ void MainWindow::openDrawingRecovered(const QString& path) {
   // The open that follows (this window's or a new one's) reads it with
   // Recover: a .dxf file here, a .dwg in the import process.
   drawings::markDraftRecover(path);
-  qInfo().noquote() << QStringLiteral("Recovering %1").arg(name);
+  qInfo().noquote() << QStringLiteral("Recovering %1").arg(logname::file(name));
   QString error;
   bool opened = false;
   if (const QString failure = runOpenStep(QStringLiteral("recovering %1").arg(name), [&] {
@@ -117,7 +118,7 @@ QString MainWindow::noteDraftRecovered(const QString& name, const QJsonObject& a
   }
   // The model's summary and where each fault was: for the log and the UI
   // tests, never for the status line.
-  qInfo().noquote() << drawings::draftRecoverLog(name, recovered);
+  qInfo().noquote() << drawings::draftRecoverLog(logname::file(name), recovered);
   for (const QJsonValue& detail : recovered.value(QStringLiteral("details")).toArray()) {
     qInfo().noquote() << QStringLiteral("Recover detail: %1").arg(detail.toString());
   }

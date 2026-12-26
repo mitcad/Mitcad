@@ -23,19 +23,30 @@
 //!   ρ estimated by power iterations; the coarse matrix `Pᵀ A P`.
 //! - **Cycle:** a V-cycle with one forward Gauss–Seidel sweep before and
 //!   one backward sweep after the coarse correction (a symmetric
-//!   preconditioner, as conjugate gradients need), and a dense Cholesky
-//!   factor on the coarsest level.
+//!   preconditioner, as conjugate gradients need), over the blocks of
+//!   degrees of freedom color after color, on a copy of the matrix in
+//!   single precision ([`crate::smoother`], mitcad#6544), and a dense
+//!   Cholesky factor on the coarsest level.
+//!
+//! The products of the set-up and of the cycle and the sweeps run on the
+//! machine's cores ([`crate::parallel`]), with the same result on any number
+//! of them.
 //!
 //! The GPU backend (mitcad#3282, the module `gpu`) copies the hierarchy to
 //! the device and smooths with Chebyshev polynomials of `D⁻¹ A` instead of
-//! Gauss–Seidel sweeps, which run one row after another; it reads the
-//! levels through the crate-wide accessors below.
+//! Gauss–Seidel sweeps, whose colors would each be a pass of its own there;
+//! it reads the levels through the crate-wide accessors below.
 
 // The accessors and bounds only the GPU backend reads.
 #![cfg_attr(not(feature = "gpu"), allow(dead_code))]
 
-use crate::control::Control;
+use std::ops::Range;
+use std::sync::OnceLock;
+
+use crate::control::{CancelFlag, Control};
 use crate::error::FeaError;
+use crate::parallel;
+use crate::smoother::Smoother;
 use crate::sparse::CsrMatrix;
 
 /// The near-null space of a system: per block of degrees of freedom (a
@@ -77,56 +88,69 @@ const DENSE_LIMIT: usize = 3000;
 const COARSE_SWEEPS: usize = 10;
 
 /// A rectangular sparse matrix in compressed rows (read by the GPU
-/// backend, which copies the hierarchy to the device).
+/// backend, which copies the hierarchy to the device). A column takes four
+/// bytes: the hierarchy's matrices hold more entries than the system's own.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Rect {
     pub(crate) rows: usize,
     pub(crate) cols: usize,
     pub(crate) start: Vec<usize>,
-    pub(crate) index: Vec<usize>,
+    pub(crate) index: Vec<u32>,
     pub(crate) value: Vec<f64>,
 }
 
 impl Rect {
-    fn from_csr(a: &CsrMatrix) -> Self {
-        Self {
+    /// The system's matrix itself, not a second one beside it; none when
+    /// its columns cannot be counted in four bytes.
+    fn from_csr(a: CsrMatrix) -> Option<Self> {
+        u32::try_from(a.n).ok()?;
+        Some(Self {
             rows: a.n,
             cols: a.n,
-            start: a.row_start.clone(),
-            index: a.cols.clone(),
-            value: a.vals.clone(),
-        }
+            start: a.row_start,
+            index: a.cols.iter().map(|&col| col as u32).collect(),
+            value: a.vals,
+        })
+    }
+
+    /// The bytes it holds.
+    fn memory(&self) -> u64 {
+        self.nnz() as u64 * 12 + self.start.len() as u64 * 8
     }
 
     pub(crate) fn nnz(&self) -> usize {
         self.index.len()
     }
 
-    fn row(&self, row: usize) -> (&[usize], &[f64]) {
+    pub(crate) fn row(&self, row: usize) -> (&[u32], &[f64]) {
         let range = self.start[row]..self.start[row + 1];
         (&self.index[range.clone()], &self.value[range])
     }
 
+    /// Row `row` times `x`.
+    #[inline]
+    pub(crate) fn row_times(&self, row: usize, x: &[f64]) -> f64 {
+        let (cols, values) = self.row(row);
+        cols.iter()
+            .zip(values)
+            .map(|(c, v)| v * x[*c as usize])
+            .sum()
+    }
+
     /// `y = A x`.
-    fn mul(&self, x: &[f64], y: &mut [f64]) {
-        for (row, out) in y.iter_mut().enumerate() {
-            let (cols, values) = self.row(row);
-            *out = cols.iter().zip(values).map(|(c, v)| v * x[*c]).sum();
-        }
+    pub(crate) fn mul(&self, x: &[f64], y: &mut [f64]) {
+        parallel::for_rows(y, &self.start, |row, out| *out = self.row_times(row, x));
     }
 
     /// `y += A x`.
     fn mul_add(&self, x: &[f64], y: &mut [f64]) {
-        for (row, out) in y.iter_mut().enumerate() {
-            let (cols, values) = self.row(row);
-            *out += cols.iter().zip(values).map(|(c, v)| v * x[*c]).sum::<f64>();
-        }
+        parallel::for_rows(y, &self.start, |row, out| *out += self.row_times(row, x));
     }
 
     fn transpose(&self) -> Rect {
         let mut counts = vec![0usize; self.cols + 1];
         for &col in &self.index {
-            counts[col + 1] += 1;
+            counts[col as usize + 1] += 1;
         }
         for k in 0..self.cols {
             counts[k + 1] += counts[k];
@@ -138,10 +162,10 @@ impl Rect {
         for row in 0..self.rows {
             let (cols, values) = self.row(row);
             for (col, v) in cols.iter().zip(values) {
-                let at = next[*col];
-                index[at] = row;
-                value[at] = *v;
-                next[*col] += 1;
+                let next = &mut next[*col as usize];
+                index[*next] = row as u32;
+                value[*next] = *v;
+                *next += 1;
             }
         }
         Rect {
@@ -153,39 +177,88 @@ impl Rect {
         }
     }
 
-    /// `self · other` (rows in ascending column order).
+    /// `self · other` (rows in ascending column order), the rows shared by
+    /// the machine's cores.
     fn matmul(&self, other: &Rect, control: &Control) -> Result<Rect, FeaError> {
-        let mut accumulator = vec![0.0; other.cols];
-        let mut seen = vec![usize::MAX; other.cols];
-        let mut touched: Vec<usize> = Vec::new();
+        let ranges = parallel::split(self.rows, parallel::threads(self.nnz()), |row| {
+            self.start[row]
+        });
+        let stop = control.cancel_flag();
+        if ranges.len() <= 1 {
+            return self.rows_times(0..self.rows, other, stop);
+        }
+        let parts: Vec<Result<Rect, FeaError>> = std::thread::scope(|scope| {
+            let running: Vec<_> = ranges
+                .into_iter()
+                .map(|rows| scope.spawn(move || self.rows_times(rows, other, stop)))
+                .collect();
+            running
+                .into_iter()
+                .map(|part| {
+                    part.join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                })
+                .collect()
+        });
+        let parts = parts.into_iter().collect::<Result<Vec<Rect>, FeaError>>()?;
+        let stored = parts.iter().map(Rect::nnz).sum();
         let mut out = Rect {
             rows: self.rows,
             cols: other.cols,
             start: Vec::with_capacity(self.rows + 1),
+            index: Vec::with_capacity(stored),
+            value: Vec::with_capacity(stored),
+        };
+        out.start.push(0);
+        for part in parts {
+            let first = out.index.len();
+            out.start
+                .extend(part.start[1..].iter().map(|at| first + at));
+            out.index.extend_from_slice(&part.index);
+            out.value.extend_from_slice(&part.value);
+        }
+        Ok(out)
+    }
+
+    /// The rows `rows` of `self · other`.
+    fn rows_times(
+        &self,
+        rows: Range<usize>,
+        other: &Rect,
+        stop: CancelFlag<'_>,
+    ) -> Result<Rect, FeaError> {
+        let mut accumulator = vec![0.0; other.cols];
+        let mut seen = vec![usize::MAX; other.cols];
+        let mut touched: Vec<u32> = Vec::new();
+        let mut out = Rect {
+            rows: rows.len(),
+            cols: other.cols,
+            start: Vec::with_capacity(rows.len() + 1),
             ..Rect::default()
         };
         out.start.push(0);
-        for row in 0..self.rows {
+        for row in rows {
             if row % 4096 == 0 {
-                control.check()?;
+                stop.check()?;
             }
             touched.clear();
             let (cols, values) = self.row(row);
             for (k, a) in cols.iter().zip(values) {
-                let (other_cols, other_values) = other.row(*k);
-                for (j, b) in other_cols.iter().zip(other_values) {
-                    if seen[*j] != row {
-                        seen[*j] = row;
-                        accumulator[*j] = 0.0;
-                        touched.push(*j);
+                let (other_cols, other_values) = other.row(*k as usize);
+                for (col, b) in other_cols.iter().zip(other_values) {
+                    let j = *col as usize;
+                    if seen[j] != row {
+                        seen[j] = row;
+                        accumulator[j] = 0.0;
+                        touched.push(*col);
                     }
-                    accumulator[*j] += a * b;
+                    accumulator[j] += a * b;
                 }
             }
             touched.sort_unstable();
             for &j in &touched {
                 out.index.push(j);
-                out.value.push(accumulator[j]);
+                out.value.push(accumulator[j as usize]);
             }
             out.start.push(out.index.len());
         }
@@ -196,7 +269,8 @@ impl Rect {
         (0..self.rows)
             .map(|row| {
                 let (cols, values) = self.row(row);
-                cols.binary_search(&row).map_or(0.0, |at| values[at])
+                cols.binary_search(&(row as u32))
+                    .map_or(0.0, |at| values[at])
             })
             .collect()
     }
@@ -205,13 +279,23 @@ impl Rect {
 /// One level of the hierarchy: its matrix, its diagonal, the prolongator
 /// to it from the next coarser level and its transpose, and the bound on
 /// the spectral radius of `D⁻¹ A` (the GPU backend's Chebyshev smoother
-/// needs it).
+/// needs it), and the CPU's smoother, made at its first sweep.
 pub(crate) struct Level {
     pub(crate) a: Rect,
     pub(crate) diagonal: Vec<f64>,
     pub(crate) p: Rect,
     pub(crate) r: Rect,
     pub(crate) rho: f64,
+    block_start: Vec<usize>,
+    smoother: OnceLock<Smoother>,
+}
+
+impl Level {
+    /// The CPU's smoother (the GPU has one of its own and needs none).
+    fn smoother(&self) -> &Smoother {
+        self.smoother
+            .get_or_init(|| Smoother::new(&self.a, &self.block_start))
+    }
 }
 
 /// The coarsest level's dense LDLᵀ factor (rows below a tiny pivot are
@@ -232,7 +316,7 @@ impl Dense {
         for row in 0..n {
             let (cols, values) = a.row(row);
             for (c, v) in cols.iter().zip(values) {
-                l[row * n + c] = *v;
+                l[row * n + *c as usize] = *v;
             }
         }
         let largest = (0..n).map(|i| l[i * n + i].abs()).fold(0.0, f64::max);
@@ -301,13 +385,23 @@ pub struct Amg {
     levels: Vec<Level>,
     coarse: Rect,
     coarsest: Coarsest,
+    /// The coarsest level's blocks and, where it is swept on the CPU, its
+    /// smoother.
+    coarse_blocks: Vec<usize>,
+    coarse_smoother: OnceLock<Smoother>,
 }
 
 impl Amg {
-    /// Builds the hierarchy of `a` with its near-null space.
-    pub fn new(a: &CsrMatrix, near: &NearNullSpace, control: &Control) -> Result<Self, FeaError> {
+    /// Builds the hierarchy of `a` with its near-null space. It keeps `a`
+    /// as its finest level, which the solver then reads too.
+    pub fn new(a: CsrMatrix, near: &NearNullSpace, control: &Control) -> Result<Self, FeaError> {
         let mut levels = Vec::new();
-        let mut current = Rect::from_csr(a);
+        let mut current = Rect::from_csr(a).ok_or_else(|| {
+            FeaError::Setup(
+                "the model is too large for the iterative solver: it has too many unknowns"
+                    .to_string(),
+            )
+        })?;
         let mut near = near.clone();
         while current.rows > COARSE_SIZE && levels.len() < MAX_LEVELS {
             control.check()?;
@@ -330,6 +424,7 @@ impl Amg {
             let omega = if rho > 0.0 { 4.0 / (3.0 * rho) } else { 0.0 };
             let ap = current.matmul(&tentative, control)?;
             let p = smooth(&tentative, &ap, &inverse, omega);
+            drop((tentative, ap));
             let r = p.transpose();
             let coarse = r.matmul(&current.matmul(&p, control)?, control)?;
             levels.push(Level {
@@ -338,6 +433,8 @@ impl Amg {
                 p,
                 r,
                 rho,
+                block_start: near.block_start,
+                smoother: OnceLock::new(),
             });
             current = coarse;
             near = coarse_near;
@@ -357,28 +454,45 @@ impl Amg {
             levels,
             coarse: current,
             coarsest,
+            coarse_blocks: near.block_start,
+            coarse_smoother: OnceLock::new(),
         })
     }
 
-    /// The bytes the hierarchy holds (the coarse matrices, prolongators
-    /// and the dense factor).
+    /// The bytes the hierarchy holds (the system's matrix, the coarse ones,
+    /// the prolongators and the dense factor, and the CPU's smoothers once
+    /// it has swept).
     pub fn memory(&self) -> u64 {
-        let sparse: usize = self
+        let sparse = self
             .levels
             .iter()
-            .map(|level| level.a.nnz() + level.p.nnz() + level.r.nnz())
-            .sum::<usize>()
-            + self.coarse.nnz();
+            .flat_map(|level| [&level.a, &level.p, &level.r])
+            .chain([&self.coarse])
+            .map(Rect::memory)
+            .sum::<u64>();
         let dense = match &self.coarsest {
             Coarsest::Dense(dense) => (dense.n as u64).pow(2) * 8,
             Coarsest::Sweeps(diagonal, _) => diagonal.len() as u64 * 8,
         };
-        (sparse as u64) * 16 + dense
+        let smoothers: u64 = self
+            .levels
+            .iter()
+            .map(|level| &level.smoother)
+            .chain([&self.coarse_smoother])
+            .filter_map(OnceLock::get)
+            .map(Smoother::memory)
+            .sum();
+        sparse + dense + smoothers
     }
 
     /// The number of levels, the coarsest included.
     pub fn depth(&self) -> usize {
         self.levels.len() + 1
+    }
+
+    /// The system's matrix: the finest level's.
+    pub(crate) fn matrix(&self) -> &Rect {
+        self.levels.first().map_or(&self.coarse, |level| &level.a)
     }
 
     /// The levels above the coarsest, finest first (the GPU backend's
@@ -401,52 +515,28 @@ impl Amg {
         let Some(this) = self.levels.get(level) else {
             match &self.coarsest {
                 Coarsest::Dense(dense) => dense.solve(b, x),
-                Coarsest::Sweeps(diagonal, _) => {
+                Coarsest::Sweeps(..) => {
+                    let smoother = self
+                        .coarse_smoother
+                        .get_or_init(|| Smoother::new(&self.coarse, &self.coarse_blocks));
                     x.iter_mut().for_each(|v| *v = 0.0);
                     for _ in 0..COARSE_SWEEPS {
-                        gauss_seidel(&self.coarse, diagonal, b, x, false);
-                        gauss_seidel(&self.coarse, diagonal, b, x, true);
+                        smoother.sweep(b, x, false);
+                        smoother.sweep(b, x, true);
                     }
                 }
             }
             return;
         };
-        x.iter_mut().for_each(|v| *v = 0.0);
-        gauss_seidel(&this.a, &this.diagonal, b, x, false);
+        let smoother = this.smoother();
         let mut residual = vec![0.0; b.len()];
-        this.a.mul(x, &mut residual);
-        for (res, b) in residual.iter_mut().zip(b) {
-            *res = b - *res;
-        }
+        smoother.first_sweep(b, x, &mut residual);
         let mut coarse_b = vec![0.0; this.p.cols];
         this.r.mul(&residual, &mut coarse_b);
         let mut coarse_x = vec![0.0; this.p.cols];
         self.cycle(level + 1, &coarse_b, &mut coarse_x);
         this.p.mul_add(&coarse_x, x);
-        gauss_seidel(&this.a, &this.diagonal, b, x, true);
-    }
-}
-
-/// One Gauss–Seidel sweep, forward or backward.
-fn gauss_seidel(a: &Rect, diagonal: &[f64], b: &[f64], x: &mut [f64], backward: bool) {
-    let mut step = |row: usize| {
-        let d = diagonal[row];
-        if d <= 0.0 {
-            return;
-        }
-        let (cols, values) = a.row(row);
-        let mut sum = b[row];
-        for (c, v) in cols.iter().zip(values) {
-            if *c != row {
-                sum -= v * x[*c];
-            }
-        }
-        x[row] = sum / d;
-    };
-    if backward {
-        (0..a.rows).rev().for_each(&mut step);
-    } else {
-        (0..a.rows).for_each(&mut step);
+        smoother.sweep(b, x, true);
     }
 }
 
@@ -470,7 +560,7 @@ fn aggregate(a: &Rect, block_start: &[usize]) -> (Vec<usize>, usize) {
         for row in block_start[block]..block_start[block + 1] {
             let (cols, values) = a.row(row);
             for (c, v) in cols.iter().zip(values) {
-                let other = block_of[*c];
+                let other = block_of[*c as usize];
                 if seen[other] != block {
                     seen[other] = block;
                     sums[other] = 0.0;
@@ -616,7 +706,7 @@ fn tentative(aggregate: &[usize], count: usize, near: &NearNullSpace) -> (Rect, 
     for mut row in entries {
         row.sort_unstable_by_key(|(c, _)| *c);
         for (c, v) in row {
-            p.index.push(c);
+            p.index.push(c as u32);
             p.value.push(v);
         }
         p.start.push(p.index.len());

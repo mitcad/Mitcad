@@ -51,9 +51,12 @@
 #include "../src/face_select.hpp"
 #include "../src/history.hpp"
 #include "../src/util.hpp"
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/brep_import.hpp"
+#include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "check.hpp"
 
 namespace test {

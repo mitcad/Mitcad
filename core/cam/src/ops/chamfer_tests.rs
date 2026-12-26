@@ -95,29 +95,6 @@ fn a_45_degree_chamfer_rides_the_tip_offset_out_from_the_edge() {
 }
 
 #[test]
-fn inside_a_hole_and_with_a_60_degree_mill_and_a_flat_tip() {
-    let hole = Contour::circle([0.0, 0.0], 5.0);
-    // 60 degrees: the half angle 30, so 0.8 wide is 0.8 / tan 30 deep; the
-    // tip's radius 0.2 plus the offset's 0.3 tan 30 from the edge.
-    let tool = mill(60.0, 0.4, 10.0);
-    let p = chamfer(
-        &op(vec![edge(hole.clone(), -2.0, Side::Inside)], 0.8, 0.3),
-        &tool,
-        &[],
-    )
-    .unwrap();
-    let tan = 30f64.to_radians().tan();
-    let z = -2.0 - 0.8 / tan - 0.3;
-    let pts = at(&p, z);
-    assert!(!pts.is_empty(), "nothing at {z}");
-    let offset = 0.2 + 0.3 * tan;
-    for q in &pts {
-        let r = q[0].hypot(q[1]);
-        assert!((r - (5.0 - offset)).abs() < 1e-6, "{q:?} at radius {r}");
-    }
-}
-
-#[test]
 fn edges_at_two_heights_are_each_chamfered_at_their_own() {
     let tool = mill(90.0, 0.0, 12.0);
     let high = Contour::rectangle([0.0, 0.0], [10.0, 10.0]);
@@ -381,4 +358,27 @@ fn entry_positions_start_each_edge_loop_at_its_own_height() {
     let unused = unused_chamfer_entry_positions(&open);
     assert_eq!(unused.len(), 1);
     assert!(unused[0].1.contains("open edge"));
+}
+
+#[test]
+fn inside_a_hole_and_with_a_60_degree_mill_and_a_flat_tip() {
+    let hole = Contour::circle([0.0, 0.0], 5.0);
+    // 60 degrees: the half angle 30, so 0.8 wide is 0.8 / tan 30 deep; the
+    // tip's radius 0.2 plus the offset's 0.3 tan 30 from the edge.
+    let tool = mill(60.0, 0.4, 10.0);
+    let p = chamfer(
+        &op(vec![edge(hole.clone(), -2.0, Side::Inside)], 0.8, 0.3),
+        &tool,
+        &[],
+    )
+    .unwrap();
+    let tan = 30f64.to_radians().tan();
+    let z = -2.0 - 0.8 / tan - 0.3;
+    let pts = at(&p, z);
+    assert!(!pts.is_empty(), "nothing at {z}");
+    let offset = 0.2 + 0.3 * tan;
+    for q in &pts {
+        let r = q[0].hypot(q[1]);
+        assert!((r - (5.0 - offset)).abs() < 1e-6, "{q:?} at radius {r}");
+    }
 }

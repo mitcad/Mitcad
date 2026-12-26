@@ -10,7 +10,7 @@ and through every try the watchdog ran again. A large package's design
 replay. Now only the states the replay asks for first are converted while
 the file is read; the others when the replay asks for them, and the
 conversions of the states it has gone past are dropped with their built
-shapes (`StoredFile::release_converted`, core/ffi/src/f3d_import.rs).
+shapes (`StoredFile::release_converted`, core/ffi-imports/src/f3d_import.rs).
 
 The design is the reported one of MitCad Cloud report #1997 (a turned body
 with chamfered rims and brackets, 38 timeline items, 27 history states, two

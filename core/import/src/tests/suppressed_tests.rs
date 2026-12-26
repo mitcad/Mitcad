@@ -11,7 +11,7 @@ use mitcad_import_replay::internal::suppressed::{
 use mitcad_model_api::DocumentApi;
 
 /// The timeline query's entry of a feature.
-fn timeline_item(doc: &Document<TestKernel>, name: &str) -> Value {
+fn timeline_item(doc: &Document<MockKernel>, name: &str) -> Value {
     let timeline: Value =
         serde_json::from_str(&doc.query(r#"{"query": "timeline"}"#).unwrap()).unwrap();
     timeline["features"]
@@ -24,14 +24,14 @@ fn timeline_item(doc: &Document<TestKernel>, name: &str) -> Value {
 }
 
 /// The volume of the bodies at the marker.
-fn volume(doc: &Document<TestKernel>) -> f64 {
+fn volume(doc: &Document<MockKernel>) -> f64 {
     bodies_of(doc).iter().map(|(_, s)| s.volume).sum()
 }
 
 /// The volume (the mock kernel's measure) of the bodies `items` make,
 /// none of them suppressed.
 fn volume_of(items: Vec<Value>) -> f64 {
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     import_design(
         &mut doc,
         &timeline_dump(items),
@@ -69,7 +69,7 @@ fn a_suppressed_item_comes_in_as_a_suppressed_feature_that_builds_when_unsuppres
         fillet,
         extrude(4, 0, "JoinFeatureOperation", "d2"),
     ];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let dir = mitcad_model::testing::unique_temp_path("learn-suppressed");
     let options = Options {
         learn: Some(crate::learn::LearnOptions {
@@ -197,7 +197,7 @@ fn items_suppressed_in_a_row_are_built_on_each_other_and_suppressed_together() {
         suppressed_extrude(4, 0, "JoinFeatureOperation", 50.0, "010000"),
         extrude(5, 0, "JoinFeatureOperation", "d2"),
     ];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -264,25 +264,79 @@ fn items_suppressed_in_a_row_are_built_on_each_other_and_suppressed_together() {
 
 #[test]
 fn a_suppressed_item_takes_no_guess() {
-    // A fillet with only guessed edges stays a placeholder: nothing could
-    // check a guess.
-    let mut fillet = fillet_item(2);
-    fillet["isSuppressed"] = json!(true);
-    let items = vec![
+    // Two fillets whose edges are not decoded, the first suppressed in the
+    // file; the history's state after the second lost an edge of the block.
+    // The second takes that edge, a guess its state checks. The first, for
+    // which it is the same guess, stays a placeholder: nothing could check
+    // it there.
+    let kernel = || MockKernel {
+        edge_points: true,
+        edges_bound: true,
+        ..replay_kernel()
+    };
+    let block_items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
-        fillet,
     ];
-    let mut doc = Document::new(TestKernel::default());
+    // The file's states: the block, and the block with the edge rounded
+    // (the edge named by its middle and length, in cm).
+    let state = |items: Vec<Value>| {
+        let mut file = Document::new(kernel());
+        import_design(
+            &mut file,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        shapes(&file)
+    };
+    let block = state(block_items.clone());
+    let (a, b) = block[0].edges[0].clone();
+    let mut named = fillet_item(2);
+    named["detail"]["edgeSets"][0]["edges"] = json!([{"kind": "edge", "length": 0.1,
+        "mid_point": edge_point(&a, &b).map(|x| x / 10.0)}]);
+    let mut rounding = block_items.clone();
+    rounding.push(named);
+    let rounded = state(rounding);
+    assert_ne!(rounded, block, "the file's rounding was not made");
+
+    let mut suppressed = fillet_item(2);
+    suppressed["isSuppressed"] = json!(true);
+    let mut second = fillet_item(3);
+    second["name"] = json!("Fillet2");
+    let mut items = block_items;
+    items.extend([suppressed, second]);
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), block, rounded],
+        items: HashMap::from([(1, 1), (3, 2)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
-        &mut NoGeometry,
+        &mut geometry,
         &Options::default(),
     );
     let text = report.text();
+    // There is a guess: the second fillet's, checked.
+    assert_eq!(report.items[3].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(report.items[3].verified, Some(true), "{text}");
+    assert_eq!(
+        report.items[3].input_provenance,
+        Some(InputProvenance::Inferred),
+        "{text}"
+    );
+    // The suppressed one does not take it, nor work it out.
     assert_eq!(report.items[2].outcome, Outcome::Skipped, "{text}");
     assert!(report.items[2].features.is_empty(), "{text}");
+    assert!(
+        report.items[2]
+            .note
+            .as_deref()
+            .is_some_and(|n| n.contains("its edges were not decoded")),
+        "{text}"
+    );
     assert_eq!(report.suppressed.suppressed_as_placeholders, 1, "{text}");
     assert_eq!(timeline_item(&doc, "Fillet1")["status"], "suppressed");
 }
@@ -306,7 +360,7 @@ fn items_after_the_file_marker_come_in_as_features_after_the_marker() {
         rolled_back_extrude(2, 0, "JoinFeatureOperation", 30.0),
         fillet,
     ];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -384,7 +438,7 @@ fn a_rolled_back_fillet_without_history_finds_its_edge_by_its_stored_curve() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -412,9 +466,9 @@ fn a_rolled_back_fillet_without_history_finds_its_edge_by_its_stored_curve() {
             "detail": {"isRollingBallCorner": true, "edgeSets": [set]}});
         let mut items = block_items.clone();
         items.push(fillet);
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -499,9 +553,9 @@ fn a_rolled_back_fillet_without_history_finds_its_edge_by_its_side_faces() {
             "isRolledBack": true,
             "detail": {"isRollingBallCorner": true, "edgeSets": [set]}});
         let items = vec![rectangle_sketch(0), extrusion, fillet];
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -559,7 +613,7 @@ fn a_rolled_back_item_before_an_item_that_is_not_comes_in_as_before() {
         rolled_back_extrude(2, 0, "JoinFeatureOperation", 30.0),
         extrude(3, 0, "JoinFeatureOperation", "d2"),
     ];
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(
         &mut doc,
         &timeline_dump(items),
@@ -582,7 +636,7 @@ fn a_rolled_back_fillet_whose_stored_curve_is_stale_finds_its_edge_by_its_names(
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -637,9 +691,9 @@ fn a_rolled_back_fillet_whose_stored_curve_is_stale_finds_its_edge_by_its_names(
             items.push(fillet(5, 4, ["1", "3"], line(&start, &sides[0])));
             items.push(fillet(6, 5, ["2", "3"], line(&end, &sides[0])));
         }
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -717,9 +771,9 @@ fn a_suppressed_cut_into_a_suppressed_join_before_its_sketch_comes_in_with_it() 
         suppressed_extrude(5, 2, "CutFeatureOperation", 5.0, "000100"),
         extrude(6, 0, "JoinFeatureOperation", "d2"),
     ];
-    let kernel = TestKernel::default();
+    let kernel = replay_kernel();
     // (A cut whose tool's bounds miss a body's cuts into no body.)
-    kernel.mock.cuts_by_bounds.set(true);
+    kernel.cuts_by_bounds.set(true);
     let mut doc = Document::new(kernel);
     let report = import_design(
         &mut doc,
@@ -778,8 +832,8 @@ fn a_suppressed_cut_that_cuts_into_no_body_stays_a_placeholder() {
         suppressed_extrude(3, 2, "CutFeatureOperation", 5.0, "000100"),
         extrude(4, 0, "JoinFeatureOperation", "d2"),
     ];
-    let kernel = TestKernel::default();
-    kernel.mock.cuts_by_bounds.set(true);
+    let kernel = replay_kernel();
+    kernel.cuts_by_bounds.set(true);
     let mut doc = Document::new(kernel);
     let report = import_design(
         &mut doc,
@@ -866,7 +920,7 @@ fn a_suppressed_cut_finds_its_body_by_its_record_where_a_suppressed_join_built_o
     // have none). Stored bodies by their ids: the block #0, the far body
     // #2, the third body #5.
     let shapes_of = |items: Vec<Value>| {
-        let mut doc = Document::new(TestKernel::default());
+        let mut doc = Document::new(replay_kernel());
         import_design(
             &mut doc,
             &timeline_dump(items),
@@ -891,8 +945,8 @@ fn a_suppressed_cut_finds_its_body_by_its_record_where_a_suppressed_join_built_o
         {"entity": 301, "name": "Body2", "blob": "BREP.test.smbh", "record": 2},
         {"entity": 302, "name": "Body3", "blob": "BREP.test.smbh", "record": 5}
     ]}});
-    let kernel = TestKernel::default();
-    kernel.mock.cuts_by_bounds.set(true);
+    let kernel = replay_kernel();
+    kernel.cuts_by_bounds.set(true);
     let mut doc = Document::new(kernel);
     let report = import_design(
         &mut doc,
@@ -934,7 +988,7 @@ fn a_rolled_back_pattern_repeats_a_rolled_back_fillet_on_its_copies() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -992,9 +1046,9 @@ fn a_rolled_back_pattern_repeats_a_rolled_back_fillet_on_its_copies() {
                 .unwrap(),
             );
     }
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
     let text = report.text();
@@ -1096,9 +1150,9 @@ fn a_thread_suppressed_through_its_extrusion_finds_its_face_by_its_name() {
             rectangle_sketch(4),
             thread,
         ];
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             face_listing: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let report = import_design(
             &mut doc,
@@ -1184,11 +1238,10 @@ fn a_retry_with_the_closed_runs_built_again_gives_up_where_a_feature_fails() {
         ]
     };
     let import = |fail_targets: &[String]| {
-        let kernel = TestKernel::default();
+        let kernel = replay_kernel();
         // (A cut whose tool's bounds miss a body's cuts into no body.)
-        kernel.mock.cuts_by_bounds.set(true);
+        kernel.cuts_by_bounds.set(true);
         kernel
-            .mock
             .boolean_fail_targets
             .borrow_mut()
             .extend(fail_targets.iter().cloned());
@@ -1314,11 +1367,10 @@ fn a_retry_with_the_closed_runs_leaves_out_those_in_components_the_item_does_not
         Dump::from_json(&value.to_string()).unwrap()
     };
     let import = |fail_targets: &[String]| {
-        let kernel = TestKernel::default();
+        let kernel = replay_kernel();
         // (A cut whose tool's bounds miss a body's cuts into no body.)
-        kernel.mock.cuts_by_bounds.set(true);
+        kernel.cuts_by_bounds.set(true);
         kernel
-            .mock
             .boolean_fail_targets
             .borrow_mut()
             .extend(fail_targets.iter().cloned());
@@ -1452,12 +1504,11 @@ fn a_retry_of_an_item_whose_named_edges_are_missing_leaves_out_other_components(
         Dump::from_json(&value.to_string()).unwrap()
     };
     let import = |fail_targets: &[String]| {
-        let kernel = TestKernel {
+        let kernel = MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         };
         kernel
-            .mock
             .boolean_fail_targets
             .borrow_mut()
             .extend(fail_targets.iter().cloned());
@@ -1571,15 +1622,14 @@ fn a_retry_with_the_closed_runs_leaves_suppressed_a_feature_of_the_open_run_that
         // The cut beside the block, into the join's material only.
         suppressed_extrude(6, 2, "CutFeatureOperation", 5.0, "000100"),
     ];
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     // (A cut whose tool's bounds miss a body's cuts into no body.)
-    kernel.mock.cuts_by_bounds.set(true);
+    kernel.cuts_by_bounds.set(true);
     // The join takes away the face of c5 the fillet's edge is on.
     kernel
-        .mock
         .lose
         .borrow_mut()
         .push("F2:side(c5[c8,c6])".parse().unwrap());

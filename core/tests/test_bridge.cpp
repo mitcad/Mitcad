@@ -2876,6 +2876,34 @@ void test_join_apart_warns() {
     CHECK(near(body_volume(*document), 60.0 * 40.0 * 20.0 + 20.0 * 10.0 * 10.0));
     CHECK(contains(std::string(document->query(R"({"query": "timeline"})")), apart));
   }
+  // A pattern of a cylinder joined in line contact, on the first one's left
+  // (mitcad#6209: a bearing's balls touch their grooves along arcs, and the
+  // copies of the first were left out without a word): the copy on its right
+  // touches it too and is a body, said. The two copies 9 up from them only
+  // come near it and are left out, as they are one by one.
+  {
+    auto [document, previewed] = cylinders(-10);
+    CHECK(previewed);
+    const auto said = [&apart](const std::string& timeline) {
+      int count = 0;
+      for (std::size_t at = timeline.find(apart); at != std::string::npos; at = timeline.find(apart, at + 1)) {
+        ++count;
+      }
+      return count;
+    };
+    const int before = said(std::string(document->query(R"({"query": "timeline"})")));
+    run(*document, R"({"cmd": "add_feature", "def": {"type": "rectangular_pattern", )"
+                   R"("objects": {"type": "features", "features": ["F6"]}, )"
+                   R"("direction1": {"axis": {"type": "origin", "axis": "x"}, "quantity": 2, "distance": 20}, )"
+                   R"("direction2": {"axis": {"type": "origin", "axis": "y"}, "quantity": 2, "distance": 9}, )"
+                   R"("distance_type": "spacing"}})"); // F7
+    const std::string timeline(document->query(R"({"query": "timeline"})"));
+    CHECK(!contains(timeline, R"("status":"error")"));
+    CHECK(body_count(*document) == 4);
+    CHECK(near(body_volume(*document, "F4.b0"), cylinder));
+    CHECK(near(body_volume(*document, "F7.b0"), cylinder));
+    CHECK(said(timeline) > before);
+  }
 }
 
 // The names of the body's faces that hold one starting with `prefix`, on

@@ -91,10 +91,11 @@ It applies to sharp joins, inside. Where the normal turns along a smooth edge,
 where a neighbour's offset vanishes, or where the offset of another face
 crosses the removed one, the offset goes as before.
 
-Not built: a smooth edge that lies on the seam of the face beside it (a round
-split in two along its lowest line, one half removed). The strip then meets
-that face's offset along its seam and gets no section; the offset is not
-done, as before the patch (mitcad#6343).
+A smooth edge on the seam of the removed face's own surface (a groove cut with
+one cylinder, its round split in two along the lowest line, one half removed)
+was left out as the removed face's seam and got no strip, so the offset was
+not done. Patch [6343](opencascade-patch-tests.md#6343) takes for a removed
+face's seam only an edge the face holds twice.
 
 ## Reports and tests
 

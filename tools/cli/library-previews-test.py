@@ -111,13 +111,13 @@ def main():
         fail("the rendered preview carries no key of its studio")
     out = run([args.cli, "library", "check", library], "the fastener library's check")
     # The screw is threaded: a cosmetic ISO metric thread the threads query
-    # lists (the design's default size), and its preview shows the thread
+    # lists (its size the row's, mitcad#6716), and its preview shows the thread
     # modelled: it differs from a render of the plain shank.
     design = os.path.join(library, "screws", "iso4762.mitcad")
     check = os.path.join(work, "threads.json")
     with open(check, "w", encoding="utf-8") as f:
         f.write('[{"expect": {"query": {"query": "threads"}, '
-                '"result": [{"designation": "M5x0.8", "modeled": false}]}}]\n')
+                '"result": [{"standard": "custom", "major_diameter": 5, "pitch": 0.8, "modeled": false}]}}]\n')
     run([args.cli, "run", check, "--open", design], "the screw's threads")
     plain_scratch = os.path.join(work, "plain")
     os.makedirs(plain_scratch)

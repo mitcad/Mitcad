@@ -17,6 +17,9 @@
 //! lists both, and `/fake/library-votes` (`refuse`: `email_unverified` or
 //! `account_too_new`, "" none) refuses votes as the service does.
 //!
+//! The catalogue comes in pages (`limit`, at most 48, and `cursor`, the
+//! answer's `next_cursor`), at most 480 components deep, as the service's.
+//!
 //! What it simplifies: no curators' queue or group proposals' endpoints;
 //! the votes' score stays 0;
 //! the test script's control `/fake/library-review` is the curator: it
@@ -27,9 +30,19 @@
 //! every library's versions with their states, and the tree's paths.
 //! A preview's ETag is its picture's hash; `If-None-Match` with it gets
 //! 304, and `/fake/library-previews` renders a library's current pictures
-//! again without a new version, as the service may (mitcad#4684).
+//! again without a new version, as the service may (mitcad#4684), or has
+//! every picture refused (`refuse`). `/fake/library-newer` approves a newer
+//! version of a library with other pictures (mitcad#6793).
+//! `/fake/library-downloads` (`used_up`) has the daily download allowance
+//! of every account used up, or not: a version's blobs are then refused
+//! (429) in the service's words, its file list is not (mitcad#6917).
 //! `/fake/library-add` adds a library with a design the test made, approved
 //! at once (mitcad#6182).
+//! `/fake/library-group-move` moves a group of the tree with its subgroups
+//! (mitcad#6930, the service's mitcad-cloud#190): the placements follow, as
+//! they name groups by their ids; each group gives its earlier paths
+//! (`former_paths`), and an earlier path finds it unless another group has
+//! that path now.
 //!
 //! Subscriber libraries (mitcad#6093, the service's mitcad-cloud#172): with
 //! the subscriptions on, a version has an access level (`everyone`, `pro`,
@@ -58,6 +71,9 @@ use super::{World, now};
 use crate::fake::http::{Request, Response};
 use crate::types::Role;
 
+/// How deep the catalogue's pages go, as the service's listing depth.
+const PAGE_DEPTH: usize = 480;
+
 /// A group of the curated Community tree.
 pub struct GroupRow {
     pub id: String,
@@ -65,6 +81,8 @@ pub struct GroupRow {
     pub name: String,
     /// Other names (lower case) `q` finds it by.
     pub synonyms: Vec<String>,
+    /// The paths it had before it was moved.
+    pub former: Vec<String>,
 }
 
 /// A file of a library version: its path, content blob and the blobs it
@@ -120,6 +138,10 @@ pub struct LibraryWorld {
     pub libraries: Vec<LibraryRow>,
     /// How often `/fake/library-previews` rendered pictures again.
     pub renders: u32,
+    /// The pictures are refused now (503, mitcad#6793).
+    pub refuse_previews: bool,
+    /// The accounts' downloads of the day are used up (429, mitcad#6917).
+    pub downloads_used_up: bool,
     /// The votes, 1 or -1: by (library, component, account) (mitcad#1962).
     pub votes: BTreeMap<(String, String, String), i64>,
     /// The reports of components as they were sent, with their
@@ -131,6 +153,8 @@ pub struct LibraryWorld {
     pub subscriptions_on: bool,
     /// `subscriber_libraries_shown` of the groups' answer; None: left out.
     pub libraries_shown: Option<bool>,
+    /// The groups' answer leaves `former_paths` out, as an older service's.
+    pub former_paths_untold: bool,
     /// Each account's subscription: its level and whether it is in force.
     pub subscriptions: BTreeMap<String, (String, bool)>,
 }
@@ -182,6 +206,20 @@ fn not_found() -> Response {
         "not_found",
         "It does not exist, or you cannot see it.",
         None,
+    )
+}
+
+/// The refusal of a download once the account's allowance of the day is used
+/// up, as the service words it (mitcad#6917).
+fn downloads_used_up() -> Response {
+    Response::error(
+        429,
+        "too_many_requests",
+        "Your daily download allowance is used up. It starts again at midnight UTC.",
+        Some(
+            json!({"limit": "download.account", "limit_value": 1_000_000,
+                    "retry_after_seconds": 3600}),
+        ),
     )
 }
 
@@ -278,9 +316,26 @@ impl World {
         json!({"id": id, "name": name, "path": self.group_path(id)})
     }
 
-    /// The group whose path is `path` (any case), made level by level when
-    /// `make` and it is not there.
+    /// The group whose path is `path` (any case), else the one that had it.
+    fn group_at(&self, path: &str) -> Option<String> {
+        let groups = &self.libraries.groups;
+        groups
+            .iter()
+            .find(|g| same_place(&self.group_path(&g.id), path))
+            .or_else(|| {
+                groups
+                    .iter()
+                    .find(|g| g.former.iter().any(|former| same_place(former, path)))
+            })
+            .map(|g| g.id.clone())
+    }
+
+    /// The group whose path is `path` (any case, an earlier one too), made
+    /// level by level when `make` and it is not there.
     fn group_of_path(&mut self, path: &str, make: bool) -> Option<String> {
+        if let Some(id) = self.group_at(path) {
+            return Some(id);
+        }
         let names: Vec<String> = path
             .split('/')
             .map(str::trim)
@@ -304,6 +359,7 @@ impl World {
                         parent: parent.clone(),
                         name,
                         synonyms: Vec::new(),
+                        former: Vec::new(),
                     });
                     id
                 }
@@ -327,8 +383,87 @@ impl World {
             parent,
             name: name.to_owned(),
             synonyms: synonyms.iter().map(|s| s.to_lowercase()).collect(),
+            former: Vec::new(),
         });
         id
+    }
+
+    /// Moves the group at `from` with its subgroups to `to`, whose last name
+    /// it gets, the groups above it made when they are not there. A refusal's
+    /// code otherwise: no group there, another group has that path, or a
+    /// place under itself or without a name.
+    pub fn move_community_group(&mut self, from: &str, to: &str) -> Result<(), &'static str> {
+        let own = |world: &Self, path: &str| {
+            let groups = &world.libraries.groups;
+            groups
+                .iter()
+                .find(|g| same_place(&world.group_path(&g.id), path))
+                .map(|g| g.id.clone())
+        };
+        let Some(moved) = own(self, from) else {
+            return Err("not_found");
+        };
+        let names: Vec<&str> = to
+            .split('/')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .collect();
+        let Some((name, above)) = names.split_last() else {
+            return Err("bad_request");
+        };
+        if own(self, to).is_some() {
+            return Err("group_taken");
+        }
+        if (1..=above.len()).any(|depth| same_place(&above[..depth].join("/"), from)) {
+            return Err("bad_request");
+        }
+        let before: Vec<(String, String)> = self
+            .libraries
+            .groups
+            .iter()
+            .filter(|g| self.in_group(&g.id, &moved))
+            .map(|g| (g.id.clone(), self.group_path(&g.id)))
+            .collect();
+        let parent = self.group_of_path(&above.join("/"), true);
+        // An earlier path of its own leads back to it.
+        if before.iter().any(|(id, _)| parent.as_ref() == Some(id)) {
+            return Err("bad_request");
+        }
+        for group in &mut self.libraries.groups {
+            if group.id == moved {
+                group.parent.clone_from(&parent);
+                (*name).clone_into(&mut group.name);
+            }
+            if let Some((_, path)) = before.iter().find(|(id, _)| *id == group.id)
+                && !group.former.contains(path)
+            {
+                group.former.push(path.clone());
+            }
+        }
+        Ok(())
+    }
+
+    /// `/fake/library-group-move` (mitcad#6930): the curator moves the group
+    /// `from` with its subgroups to the path `to`. `former_paths` false: the
+    /// groups' answer leaves that field out from now on, as an older
+    /// service's; true: it gives it again.
+    pub(super) fn library_group_move_control(&mut self, body: &Value) -> Response {
+        if let Some(told) = body["former_paths"].as_bool() {
+            self.libraries.former_paths_untold = !told;
+        }
+        let from = body["from"].as_str().unwrap_or("");
+        let to = body["to"].as_str().unwrap_or("");
+        match self.move_community_group(from, to) {
+            Ok(()) => Response::json(200, &json!({"from": from, "to": to})),
+            Err(code) => {
+                let status = match code {
+                    "not_found" => 404,
+                    "group_taken" => 409,
+                    _ => 400,
+                };
+                Response::error(status, code, code, None)
+            }
+        }
     }
 
     /// Whether `group` is `ancestor` or below it.
@@ -470,14 +605,16 @@ impl World {
     }
 
     /// The listed components: each approved library's current version's
-    /// components with their home group (None until placed), their votes
-    /// as `me` sees them. A closed library's only when `subscriber` and the
-    /// subscriptions are on (mitcad#6093).
+    /// components, each card with its home group (null until placed) and its
+    /// votes as `me` sees them, and beside it the groups of all its
+    /// categories, which the tree counts it in and lists it under. A closed
+    /// library's only when `subscriber` and the subscriptions are on
+    /// (mitcad#6093).
     fn listed_components(
         &self,
         me: Option<&str>,
         subscriber: bool,
-    ) -> Vec<(usize, Value, Option<String>)> {
+    ) -> Vec<(usize, Value, Vec<String>)> {
         let mut out = Vec::new();
         for (index, library) in self.libraries.libraries.iter().enumerate() {
             let Some(current) = library.current() else {
@@ -488,14 +625,20 @@ impl World {
             }
             let manifest = manifest_of(current);
             for component in &manifest.components {
-                let home = component_paths(&manifest, &component.id).into_iter().next();
-                let group = home.as_ref().and_then(|(category, _)| {
+                let paths = component_paths(&manifest, &component.id);
+                let placed = |category: &str| {
                     library
                         .placement
                         .iter()
-                        .find(|p| &p.category == category)
+                        .find(|p| p.category == category)
                         .map(|p| p.group.clone())
-                });
+                };
+                let group = paths.first().and_then(|(category, _)| placed(category));
+                let groups: Vec<String> = paths
+                    .iter()
+                    .filter_map(|(category, _)| placed(category))
+                    .collect();
+                let home = paths.into_iter().next();
                 // A preview when the version has the component's picture.
                 let preview = file_blob(current, &component.preview)
                     .map(|_| preview_url(&library.key, &component.id));
@@ -518,7 +661,7 @@ impl World {
                     "preview_url": preview, "viewer_url": null,
                     "updated_at": utc_text(current.reviewed.unwrap_or(current.created)),
                 });
-                out.push((index, card, group));
+                out.push((index, card, groups));
             }
         }
         out
@@ -650,15 +793,17 @@ impl World {
                         let path = self.group_path(&g.id);
                         let count = listed
                             .iter()
-                            .filter(|(_, _, group)| {
-                                group
-                                    .as_deref()
-                                    .is_some_and(|group| self.in_group(group, &g.id))
+                            .filter(|(_, _, groups)| {
+                                groups.iter().any(|group| self.in_group(group, &g.id))
                             })
                             .count();
-                        json!({"id": g.id, "parent_id": g.parent, "name": g.name,
+                        let mut group = json!({"id": g.id, "parent_id": g.parent, "name": g.name,
                                "depth": path.matches('/').count(), "path": path,
-                               "synonyms": g.synonyms, "components": count})
+                               "synonyms": g.synonyms, "components": count});
+                        if !self.libraries.former_paths_untold {
+                            group["former_paths"] = json!(g.former);
+                        }
+                        group
                     })
                     .collect();
                 items.sort_by(|a, b| {
@@ -689,6 +834,12 @@ impl World {
                     .and_then(|l| l.parse::<usize>().ok())
                     .unwrap_or(24)
                     .clamp(1, 48);
+                let bad = |message: &str| Response::error(400, "bad_request", message, None);
+                let offset = match request.query.get("cursor").map(|c| c.parse::<usize>()) {
+                    None => 0,
+                    Some(Ok(offset)) if offset < PAGE_DEPTH => offset,
+                    Some(_) => return Some(bad("Not a cursor.")),
+                };
                 // A group by its id or its path (any case); one that names
                 // no group finds nothing.
                 let wanted = if category.is_empty() {
@@ -707,14 +858,12 @@ impl World {
                 let items: Vec<Value> = self
                     .listed_components(me, subscriber)
                     .into_iter()
-                    .filter(|(index, card, group)| {
+                    .filter(|(index, card, groups)| {
                         let library = &self.libraries.libraries[*index];
                         let in_wanted = match &wanted {
                             None => true,
                             Some(None) => false,
-                            Some(Some(wanted)) => {
-                                group.as_deref().is_some_and(|g| self.in_group(g, wanted))
-                            }
+                            Some(Some(wanted)) => groups.iter().any(|g| self.in_group(g, wanted)),
                         };
                         let words = q.is_empty()
                             || [&card["name"], &card["standard"]]
@@ -729,10 +878,15 @@ impl World {
                                 .any(|t| t.to_lowercase().contains(&q));
                         in_wanted && words && (only.is_empty() || library.key == only)
                     })
+                    .skip(offset)
                     .take(limit)
                     .map(|(_, card, _)| card)
                     .collect();
-                Response::json(200, &json!({"items": items, "next_cursor": null}))
+                // As the service: a full page has a next one, which may be
+                // empty, down to the listing's depth.
+                let end = offset + limit;
+                let next = (items.len() == limit && end < PAGE_DEPTH).then(|| end.to_string());
+                Response::json(200, &json!({"items": items, "next_cursor": next}))
             }
             ("GET", ["libraries", key]) => match self.library_index(key) {
                 Some(index) => match self.library_json(me, index) {
@@ -834,6 +988,11 @@ impl World {
             }
             // A report of a component (mitcad#1962): no account needed.
             ("POST", ["reports"]) => self.report_component(me, &request.json()),
+            ("GET", ["libraries", _, "components", _, "preview"])
+                if self.libraries.refuse_previews =>
+            {
+                Response::empty(503)
+            }
             ("GET", ["libraries", key, "components", component, "preview"]) => {
                 let Some(index) = self.library_index(key) else {
                     return Some(not_found());
@@ -889,6 +1048,9 @@ impl World {
                     } else {
                         not_found()
                     });
+                }
+                if self.libraries.downloads_used_up {
+                    return Some(downloads_used_up());
                 }
                 let named = library.versions[at]
                     .files
@@ -1200,8 +1362,13 @@ impl World {
     /// `/fake/library-previews` (mitcad#4684): the service renders the
     /// pictures of `library`'s current version again, without a new
     /// version: each component's preview a new picture (160 x 120, another
-    /// colour) at the same address, with a new ETag.
+    /// colour) at the same address, with a new ETag. With `refuse` it only
+    /// has every picture refused (true) or sent again (false).
     pub(super) fn library_previews_control(&mut self, body: &Value) -> Response {
+        if let Some(refuse) = body["refuse"].as_bool() {
+            self.libraries.refuse_previews = refuse;
+            return Response::json(200, &json!({"refuse": refuse}));
+        }
         // A library without an approved version is none of the catalogue's.
         let key = body["library"].as_str().unwrap_or("");
         let Some((index, at)) = self.library_index(key).and_then(|index| {
@@ -1213,6 +1380,23 @@ impl World {
         }) else {
             return Response::error(404, "not_found", "no such library", None);
         };
+        let rendered = self.render_previews(index, at, 160, 120);
+        let version = &self.libraries.libraries[index].versions[at].version;
+        Response::json(
+            200,
+            &json!({"library": key, "version": version, "previews": rendered}),
+        )
+    }
+
+    /// `/fake/library-downloads` (mitcad#6917): `used_up` true or false.
+    pub(super) fn library_downloads_control(&mut self, body: &Value) -> Response {
+        self.libraries.downloads_used_up = body["used_up"].as_bool() == Some(true);
+        Response::json(200, &json!({"used_up": self.libraries.downloads_used_up}))
+    }
+
+    /// New pictures of `width` x `height` for the components of the version
+    /// `at` of the library `index`; how many.
+    fn render_previews(&mut self, index: usize, at: usize, width: u32, height: u32) -> u32 {
         self.libraries.renders += 1;
         let renders = self.libraries.renders;
         let library = &mut self.libraries.libraries[index];
@@ -1226,15 +1410,53 @@ impl World {
             .collect();
         let mut rendered = 0u32;
         for file in row.files.iter_mut().filter(|f| previews.contains(&f.path)) {
-            let data = super::community::picture(160, 120, renders + rendered);
+            let data = super::community::picture(width, height, renders + rendered);
             let sha = crate::workcopy::sha256_hex(&data);
             file.content = (sha.clone(), data.len() as u64);
             self.blobs.insert((space.clone(), sha), data);
             rendered += 1;
         }
+        rendered
+    }
+
+    /// `/fake/library-newer` (mitcad#6793): `library`'s current version
+    /// approved again as the newer `version`, its designs the same and its
+    /// pictures others, `width` wide (3:4 high).
+    pub(super) fn library_newer_control(&mut self, body: &Value) -> Response {
+        let key = body["library"].as_str().unwrap_or("");
+        let version = body["version"].as_str().unwrap_or("");
+        let Some(index) = self.library_index(key) else {
+            return Response::error(404, "not_found", "no such library", None);
+        };
+        let library = &self.libraries.libraries[index];
+        let Some(current) = library.current().filter(|c| c.version != version) else {
+            return Response::error(409, "version_taken", "The name is taken.", None);
+        };
+        if !valid_library_version(version) {
+            return Response::error(400, "bad_request", "not a version", None);
+        }
+        let design = manifest_of(current)
+            .components
+            .first()
+            .and_then(|c| file_blob(current, &c.path))
+            .and_then(|sha| self.blobs.get(&(library.space.clone(), sha.to_owned())))
+            .map(|data| String::from_utf8_lossy(data).into_owned())
+            .unwrap_or_default();
+        let access = current.access.clone();
+        let mut manifest = current.manifest.clone();
+        manifest["library_version"] = json!(version);
+        self.add_approved_version(key, &manifest, &design);
+        self.set_library_access(key, version, &access);
+        let at = self.libraries.libraries[index].versions.len() - 1;
+        let width = body["width"]
+            .as_u64()
+            .and_then(|w| u32::try_from(w).ok())
+            .unwrap_or(200)
+            .clamp(16, 1024);
+        let rendered = self.render_previews(index, at, width, width * 3 / 4);
         Response::json(
             200,
-            &json!({"library": key, "version": row.version, "previews": rendered}),
+            &json!({"library": key, "version": version, "previews": rendered}),
         )
     }
 

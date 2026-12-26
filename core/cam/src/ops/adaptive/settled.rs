@@ -75,11 +75,14 @@ impl On {
     }
 }
 
-/// `work` for another thread, by the settings of this one.
+/// `work` for another thread, by the settings of this one, and stopped as
+/// this one is.
 pub(in crate::ops) fn carried<R>(work: impl FnOnce() -> R) -> impl FnOnce() -> R {
     let on = On::here();
+    let asking = crate::stop::asking();
     move || {
         let _settled = On::set(on);
+        let _stop = crate::stop::stop_when(asking);
         work()
     }
 }

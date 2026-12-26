@@ -150,6 +150,10 @@ public:
   virtual bool isOnOrientationCube(const QPointF& position) = 0;
   virtual bool cubeInteraction() const = 0;
   virtual void cancelPointerInteraction() = 0;
+  // Whether something else has the view's pointer and keys now, and the
+  // editor leaves it every event (mitcad#6816: a tool of the drawing's own
+  // on the sheet). Never in the 3D view.
+  virtual bool inputTaken() const { return false; }
   // A pick of the pick list, as a click on it would pick it.
   virtual void clickItem(const SelectionItem& item, const QPointF& position, Qt::KeyboardModifiers modifiers) = 0;
 
@@ -167,6 +171,24 @@ public:
   virtual bool sketchBadgesAtArrow() const = 0;
   virtual const QString& sketchToolIcon() const = 0;
   virtual bool sketchConstructionBadge() const = 0;
+
+  // --- What the view leaves out (mitcad#6318): the parts a drawing view's
+  // breaks take out of it. toWidgetF squeezes them into the gap left; the
+  // editor neither draws nor hits what lies there. The 3D view leaves
+  // nothing out.
+  virtual bool leavesPartsOut() const { return false; }
+  // Whether a point of the sketch's plane lies in such a part.
+  virtual bool leavesOut(const gp_Pnt& /*point*/) const { return false; }
+  // The parts of the straight piece between two points that are shown:
+  // where each starts and ends, 0 to 1 along it, in order.
+  virtual std::vector<std::pair<double, double>> shownParts(const gp_Pnt& /*from*/, const gp_Pnt& /*to*/) const {
+    return {{0.0, 1.0}};
+  }
+  // How far a step on the sketch's plane goes in the widget, wherever it is
+  // taken: on one side of what is left out.
+  virtual QPointF stepOnWidget(const gp_Vec& step) const {
+    return toWidgetF(gp_Pnt(0.0, 0.0, 0.0).Translated(step)) - toWidgetF(gp_Pnt(0.0, 0.0, 0.0));
+  }
 
   // Whether the view still is (mitcad#5845): the token expires as the
   // view's sketch view part is destroyed. OcctViewer's widget part outlives

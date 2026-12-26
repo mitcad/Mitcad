@@ -21,6 +21,7 @@
 #include <QtLogging>
 
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
@@ -29,6 +30,7 @@
 #include "../framework/UiSizes.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "CloudLinkData.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -143,7 +145,7 @@ CloudLinkPanel::CloudLinkPanel(QWidget* parent) : QWidget(parent) {
     m_open->setEnabled(item != nullptr);
     if (item != nullptr && !signalsBlocked()) {
       qInfo().noquote()
-          << QStringLiteral("Cloud link panel: selected %1").arg(item->data(0, kPathRole).toString());
+          << QStringLiteral("Cloud link panel: selected %1").arg(logname::file(item->data(0, kPathRole).toString()));
     }
   });
   // Where the buttons and the rows are, when anything moved them.
@@ -201,6 +203,9 @@ void CloudLinkPanel::fitList() {
 }
 
 void CloudLinkPanel::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/cancel.rs: the geometry's long operations
+// C++ half of core/ffi-kernel/src/kernel/cancel.rs: the geometry's long operations
 // stop when a recompute's monitor is cancelled (P7e).
 
 #include <memory>

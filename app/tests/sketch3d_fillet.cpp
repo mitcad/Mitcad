@@ -92,8 +92,6 @@ void cornerTests() {
   CHECK(!filletCornerOfLines(model, QStringLiteral("c3"), QStringLiteral("c7")));
   CHECK(!filletCornerOfLines(model, QStringLiteral("c7"), QStringLiteral("c9")));
   CHECK(!filletCornerOfLines(model, QStringLiteral("c3"), QStringLiteral("c3")));
-  CHECK(filletLinesProblem(model, QStringLiteral("c3"), QStringLiteral("c7")).contains(QStringLiteral("do not share")));
-  CHECK(filletLinesProblem(model, QStringLiteral("c7"), QStringLiteral("c9")).contains(QStringLiteral("in line")));
   CHECK(filletLinesProblem(model, QStringLiteral("c3"), QStringLiteral("c5")).isEmpty());
   // In words, as the palette names the lines (mitcad#1653).
   CHECK(filletLinesProblem(model, QStringLiteral("c3"), QStringLiteral("c7")) ==

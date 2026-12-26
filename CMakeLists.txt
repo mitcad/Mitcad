@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.96.0
+  VERSION 0.97.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -345,6 +345,21 @@ if(MITCAD_OCCT_RELEASE_IN_DEBUG AND NOT WIN32)
       set_target_properties(${occt_toolkit} PROPERTIES MAP_IMPORTED_CONFIG_DEBUG "Release")
     endif()
   endforeach()
+  # The loader has to find them too (mitcad#7017). vcpkg's debug OCCT has the
+  # same file names in debug/lib, where the debug variants of the other
+  # libraries are (zlib's), and a program that links one of those has both
+  # folders in its RUNPATH, in an order CMake takes from the order of its
+  # link: with debug/lib first it loads the debug OCCT, several times slower.
+  # OCCT's release folder is therefore written first, in every program and
+  # library built here (the ctest repo.occt_release_loaded).
+  if(CMAKE_BUILD_TYPE STREQUAL "Debug" AND TARGET TKernel)
+    get_target_property(mitcad_occt_type TKernel TYPE)
+    get_target_property(mitcad_occt_library TKernel IMPORTED_LOCATION_RELEASE)
+    if(mitcad_occt_type STREQUAL "SHARED_LIBRARY" AND mitcad_occt_library)
+      get_filename_component(MITCAD_OCCT_RELEASE_DIR "${mitcad_occt_library}" DIRECTORY)
+      list(PREPEND CMAKE_BUILD_RPATH "${MITCAD_OCCT_RELEASE_DIR}")
+    endif()
+  endif()
 endif()
 # The OCCT DLLs' build stamp, which mitcad and mitcad-cli check at start-up
 # for a mixed installation (mitcad#1454).
@@ -404,6 +419,16 @@ if(APPLE)
   # The static libraries of the bridge and the geometry depend on each other
   # and are listed more than once on purpose; Apple's linker warns about it.
   add_link_options(LINKER:-no_warn_duplicate_libraries)
+  # An Intel build asks the linker for the ad hoc signature an arm64 build
+  # gets by itself: codesign refuses to sign a bundle around unsigned
+  # helpers (mitcad#6949, cmake/MacLinkerSignature.cmake). Here, before the
+  # folders with the bundles and their helpers.
+  include(cmake/MacLinkerSignature.cmake)
+  mitcad_macos_signature_link_option("${CMAKE_OSX_ARCHITECTURES}" "${CMAKE_HOST_SYSTEM_PROCESSOR}"
+                                     mitcad_signature_option)
+  if(mitcad_signature_option)
+    add_link_options("${mitcad_signature_option}")
+  endif()
 endif()
 # The same floating-point arithmetic as on x86-64 (0.91.0 macOS gate): Clang
 # on macOS and GCC on arm64 fuse a * b + c into one multiply-add, rounded
@@ -601,12 +626,27 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/default-ui-tick.py"
         --self-test --check --root "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(repo.ui-default-tick PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+    # How the UI tests find a helper process of the web browser that ended on
+    # a signal (tools/ui_web_helpers.py, mitcad#6810): on recorded log lines
+    # and made-up core dumps.
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ui-web-helpers-self-test")
+    add_test(NAME repo.ui-web-helpers
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_web_helpers.py")
+    set_tests_properties(repo.ui-web-helpers PROPERTIES ENVIRONMENT
+      "PYTHONDONTWRITEBYTECODE=1;UI_WEB_HELPERS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-web-helpers-self-test")
   endif()
   # The shared core of the Linux debug builds (mitcad#2042,
   # cmake/SharedCore.cmake): which configures refuse it and how a program's
   # libraries are replaced, on made-up values.
   add_test(NAME repo.shared_core_rules
            COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/shared-core-rules-test.cmake")
+  # The linker's ad hoc signature on an Intel Mac (mitcad#6949,
+  # cmake/MacLinkerSignature.cmake): which macOS configures ask for it, on
+  # made-up values, and that the bundles' folders get it.
+  add_test(NAME repo.mac_linker_signature
+           COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/mac-linker-signature-test.cmake")
+  set_tests_properties(repo.mac_linker_signature PROPERTIES REQUIRED_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt;${CMAKE_CURRENT_SOURCE_DIR}/cmake/MacLinkerSignature.cmake")
   # What the build made of it: the programs without a copy of the core of
   # their own, the application without the library, only the core's names
   # exported.
@@ -614,6 +654,17 @@ if(BUILD_TESTING)
     add_test(NAME repo.shared_core
              COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/shared-core-test.sh"
                      "$<TARGET_FILE:mitcad_core>" "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>"
+                     "$<TARGET_FILE:test_core_bridge>" "$<TARGET_FILE:test_geometry_sheet>")
+  endif()
+  # A Debug build's programs load the release OCCT they link, not vcpkg's
+  # debug one of the same file names (mitcad#7017,
+  # MITCAD_OCCT_RELEASE_IN_DEBUG above): the application, mitcad-cli, the
+  # shared core and a bundle of each kind, by the order of their RUNPATHs.
+  if(MITCAD_OCCT_RELEASE_DIR AND MITCAD_SHARED_CORE AND BASH_EXECUTABLE)
+    add_test(NAME repo.occt_release_loaded
+             COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/occt-release-loaded-test.sh"
+                     "${MITCAD_OCCT_RELEASE_DIR}" "$<TARGET_FILE:mitcad>" "$<TARGET_FILE:mitcad-cli>"
+                     "$<TARGET_FILE:mitcad_core>" "$<TARGET_FILE:test_app_view>" "$<TARGET_FILE:test_app_services>"
                      "$<TARGET_FILE:test_core_bridge>" "$<TARGET_FILE:test_geometry_sheet>")
   endif()
   # What the Linux check script runs beside what (mitcad#2886): its
@@ -647,6 +698,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-palette-reveal
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-palette-reveal.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/ui-palette-reveal-self-test")
+    # The Linux UI test library wheels an input of a long command panel into
+    # the panel's view in few rounds before it clicks it (mitcad#6805).
+    add_test(NAME repo.ui-panel-reveal
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-panel-reveal.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/ui-panel-reveal-self-test")
     # The port prebuild (mitcad#4806): the configure it runs and what it
     # reports of OCCT's port, with a stand-in cmake.
     add_test(NAME repo.port-prebuild
@@ -689,6 +745,18 @@ if(BUILD_TESTING)
       # "No core dump in the build root").
       set_tests_properties(repo.crash-backtraces PROPERTIES TIMEOUT 600
         FIXTURES_SETUP crash_backtraces_here SKIP_RETURN_CODE 77)
+      # The same of a small program that loads the kernel's large shared
+      # library (mitcad#6809): gdb reads the library from a copy without
+      # debug information, and names the crash.
+      if(TARGET mitcad_core AND TARGET test_crash_in_library)
+        add_test(NAME repo.crash-backtraces-library
+          COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-crash-backtraces.sh"
+            --testrun "${CMAKE_BINARY_DIR}/core/mitcad-testrun" --ctest "${CMAKE_CTEST_COMMAND}"
+            --library-program "$<TARGET_FILE:test_crash_in_library>"
+            "${CMAKE_CURRENT_BINARY_DIR}/crash-backtraces-library-self-test")
+        set_tests_properties(repo.crash-backtraces-library PROPERTIES TIMEOUT 300
+          FIXTURES_SETUP crash_backtraces_library_here SKIP_RETURN_CODE 77)
+      endif()
     endif()
   endif()
 endif()

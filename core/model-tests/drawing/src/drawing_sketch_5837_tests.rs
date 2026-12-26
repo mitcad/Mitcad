@@ -20,6 +20,8 @@
 //!   `sketch` query answers a design sketch.
 //! - The steps of an open sketch merged and undone (Cancel Sketch) leave it
 //!   as it was saved.
+//!
+//! `drawing_sketch_6318_tests` builds on the same plate.
 
 use serde_json::{Value, json};
 
@@ -36,7 +38,7 @@ const THICK: f64 = 5.0;
 
 type P2 = [f64; 2];
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(super) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
@@ -50,12 +52,12 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&answer).unwrap()
 }
 
-fn point(value: &Value) -> P2 {
+pub(super) fn point(value: &Value) -> P2 {
     [value[0].as_f64().unwrap(), value[1].as_f64().unwrap()]
 }
 
 /// Within 0.000001 mm.
-fn at(p: P2, q: P2) -> bool {
+pub(super) fn at(p: P2, q: P2) -> bool {
     (p[0] - q[0]).hypot(p[1] - q[1]) < 1e-6
 }
 
@@ -63,12 +65,12 @@ fn distance(p: P2, q: P2) -> f64 {
     (p[0] - q[0]).hypot(p[1] - q[1])
 }
 
-fn origin(doc: &Document<MockKernel>) -> P2 {
+pub(super) fn origin(doc: &Document<MockKernel>) -> P2 {
     let sheet = query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0].clone();
     point(&sheet["views"][0]["place"])
 }
 
-fn on(origin: P2, scale: f64, p: P2) -> P2 {
+pub(super) fn on(origin: P2, scale: f64, p: P2) -> P2 {
     [origin[0] + scale * p[0], origin[1] + scale * p[1]]
 }
 
@@ -119,7 +121,7 @@ fn set_geometry(doc: &Document<MockKernel>, length: f64) {
 }
 
 /// The plate, the top view of Drawing1 at `scale`, and its empty Sketch1.
-fn plate(scale: &str) -> Document<MockKernel> {
+pub(super) fn plate(scale: &str) -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     doc.kernel().measures_selections.set(true);
     command(
@@ -158,11 +160,11 @@ fn on_sketch(mut command: Value) -> Value {
     command
 }
 
-fn sketch_command(doc: &mut Document<MockKernel>, c: Value) -> Value {
+pub(super) fn sketch_command(doc: &mut Document<MockKernel>, c: Value) -> Value {
     command(doc, on_sketch(c))
 }
 
-fn sketch_refused(doc: &mut Document<MockKernel>, c: Value) -> String {
+pub(super) fn sketch_refused(doc: &mut Document<MockKernel>, c: Value) -> String {
     let c = on_sketch(c);
     match doc.command(&c.to_string()) {
         Ok(answer) => panic!("{c} was taken: {answer}"),
@@ -170,7 +172,7 @@ fn sketch_refused(doc: &mut Document<MockKernel>, c: Value) -> String {
     }
 }
 
-fn sketch_query(doc: &Document<MockKernel>) -> Value {
+pub(super) fn sketch_query(doc: &Document<MockKernel>) -> Value {
     query(
         doc,
         json!({"query": "drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1}),
@@ -191,7 +193,7 @@ fn undo_label(doc: &Document<MockKernel>) -> String {
 }
 
 /// The first curve a command made.
-fn made(answer: &Value) -> String {
+pub(super) fn made(answer: &Value) -> String {
     answer["made"][0]
         .as_str()
         .unwrap_or_else(|| panic!("nothing made: {answer}"))
@@ -210,7 +212,7 @@ fn sheet_line(answer: &Value, id: &str) -> (P2, P2) {
 }
 
 /// The point at a sheet point.
-fn point_on_sheet(answer: &Value, p: P2) -> String {
+pub(super) fn point_on_sheet(answer: &Value, p: P2) -> String {
     answer["points"]
         .as_array()
         .unwrap()

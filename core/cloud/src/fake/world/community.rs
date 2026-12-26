@@ -51,8 +51,7 @@ pub struct PublicationRow {
     /// The 3D view (mitcad#2387): its blob's hash and size in the
     /// project's space, `ord` after the images.
     pub viewer: Option<(String, u64)>,
-    /// The parts of subscriber libraries it names as used, which keep their
-    /// own licence (mitcad#6093).
+    /// The parts of subscriber libraries it names as used (mitcad#6093).
     pub subscriber_parts: Vec<Value>,
 }
 

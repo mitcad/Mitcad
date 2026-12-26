@@ -96,6 +96,9 @@
   !insertmacro ${OPERATION} sldasm
   !insertmacro ${OPERATION} x_t
   !insertmacro ${OPERATION} x_b
+  !insertmacro ${OPERATION} par
+  !insertmacro ${OPERATION} psm
+  !insertmacro ${OPERATION} asm
 !macroend
 
 ; Explorer's thumbnails of designs (mitcad#1695): the thumbnail handler

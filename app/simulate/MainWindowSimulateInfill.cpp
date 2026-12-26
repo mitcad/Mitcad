@@ -16,6 +16,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "InfillResults.hpp"
+#include "SimulationUnits.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -107,7 +108,7 @@ CommandDef MainWindow::simulationInfillCommand() {
       valueInput(QStringLiteral("member_size"), tr("Smallest Member"), ValueKind::Length, QString())
           .withAutoFromModel([](const CommandState& state, const CommandContext&) {
             const QString text = shownNumber(2.0 * printValue(state, QStringLiteral("line_width")));
-            return text.isEmpty() ? text : text + QStringLiteral(" mm");
+            return text.isEmpty() ? text : simulate::withUnit(text, QStringLiteral("mm"));
           })
           .withVisible(on)
           .withTooltip(tr("Zones thinner than this are not made; empty: twice the line width")),
@@ -237,12 +238,16 @@ bool MainWindow::reportInfillSolve(const QString& study, const QJsonObject& resu
   qInfo().noquote() << simulate::infillLog(study, optimised);
   const double gain = 100.0 * optimised.value(QStringLiteral("stiffness_gain")).toDouble();
   const int loops = optimised.value(QStringLiteral("wall_loops")).toInt();
+  const QString percent = simulate::withUnit(QString::number(std::abs(gain), 'f', 1), QStringLiteral("%"));
   const QString found =
-      (gain >= 0.0 ? tr("%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.",
-                        nullptr, loops)
-                   : tr("%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.",
-                        nullptr, loops))
-          .arg(study, QString::number(std::abs(gain), 'f', 1));
+      (gain >= 0.0
+           //: %1 the study, %2 how much stiffer, with its percent sign ("18.0 %").
+           ? tr("%1: with %n wall loop(s) the infill zones are %2 stiffer than uniform infill of the same mass.",
+                nullptr, loops)
+           //: %1 the study, %2 how much less stiff, with its percent sign ("18.0 %").
+           : tr("%1: with %n wall loop(s) the infill zones are %2 less stiff than uniform infill of the same mass.",
+                nullptr, loops))
+          .arg(study, percent);
   if (optimised.value(QStringLiteral("stopped")).toBool()) {
     showStatus(found + QLatin1Char(' ') + tr("The search was stopped before its last wall loop count."),
                NoticeLevel::Information);

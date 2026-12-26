@@ -13,23 +13,51 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{DocState, Document, ModelError, invalid};
+use crate::assembly::Occurrence;
 use crate::datum::Vec3;
-use crate::explode::{DEFAULT_AUTO_FACTOR, ExplodeAxis, ExplodeStep, ExplodeView, value_text};
+use crate::explode::{
+    AXIS_ELSEWHERE, DEFAULT_AUTO_FACTOR, DIRECTION_ELSEWHERE, ExplodeAxis, ExplodeStep,
+    ExplodeView, ExplodedBody, value_text,
+};
 use crate::expr::{Dims, Expr, Unit};
 use crate::features::{JointOrigin, OccurrencePath, References};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::joints::{JointKind, SlideAxis, path_component, resolved_origin_frame};
 use crate::kernel::Kernel;
-use crate::parameters::unit_for;
+use crate::parameters::{ParamId, unit_for};
 use crate::transform::Transform;
 use mitcad_vec3::{add, dot, norm, scale, sub, unit};
 
 /// What a step moves: an occurrence (its path from the view's component,
-/// with all it places) or a body of the view's component itself.
+/// with all it places), a body of the view's component itself, or one body
+/// of a component placed below it, by the path that places it
+/// (mitcad#6653).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ExplodePart {
     Occurrence(Vec<OccurrenceUid>),
     Body(BodyUid),
+    PlacedBody(Vec<OccurrenceUid>, BodyUid),
+}
+
+impl ExplodePart {
+    /// Whether it moves the body `body` at `path`; without a body, the
+    /// occurrence at `path` as a whole.
+    pub fn moves(&self, path: &[OccurrenceUid], body: Option<BodyUid>) -> bool {
+        match self {
+            Self::Occurrence(o) => !o.is_empty() && path.starts_with(o),
+            Self::Body(b) => path.is_empty() && body == Some(*b),
+            Self::PlacedBody(at, b) => path == at.as_slice() && body == Some(*b),
+        }
+    }
+
+    /// The path it is at, and the body when it is one.
+    fn at(&self) -> (&[OccurrenceUid], Option<BodyUid>) {
+        match self {
+            Self::Occurrence(path) => (path.as_slice(), None),
+            Self::Body(body) => (&[], Some(*body)),
+            Self::PlacedBody(path, body) => (path.as_slice(), Some(*body)),
+        }
+    }
 }
 
 /// A step of an explode worked out.
@@ -57,13 +85,10 @@ pub struct ResolvedStep {
 }
 
 impl ResolvedStep {
-    /// Whether it moves what lies at `path` (a body of the view's
-    /// component itself when `path` is empty and `body` is given).
+    /// Whether it moves the body `body` at `path`; without a body, the
+    /// occurrence at `path` as a whole.
     fn moves(&self, path: &[OccurrenceUid], body: Option<BodyUid>) -> bool {
-        self.parts.iter().any(|part| match part {
-            ExplodePart::Occurrence(o) => !o.is_empty() && path.starts_with(o),
-            ExplodePart::Body(b) => path.is_empty() && body == Some(*b),
-        })
+        self.parts.iter().any(|part| part.moves(path, body))
     }
 }
 
@@ -96,10 +121,11 @@ pub struct ExplodeState {
 }
 
 impl ExplodeState {
-    /// Where the explode takes what lies at `path` below the view's
-    /// component (a body of the component itself: `path` empty and
-    /// `body`), in the component's coordinates: the motions of the steps
-    /// that move it or an occurrence it lies in, one after another.
+    /// Where the explode takes the body `body` at `path` below the view's
+    /// component (empty for one of the component itself), or without a body
+    /// the occurrence at `path` as a whole, in the component's coordinates:
+    /// the motions of the steps that move it or an occurrence it lies in,
+    /// one after another.
     pub fn offset(&self, path: &[OccurrenceUid], body: Option<BodyUid>) -> Transform {
         self.offset_through(self.steps.len(), path, body)
     }
@@ -123,11 +149,8 @@ impl ExplodeState {
                 if out.iter().any(|(p, _)| p == part) {
                     continue;
                 }
-                let offset = match part {
-                    ExplodePart::Occurrence(path) => self.offset(path, None),
-                    ExplodePart::Body(b) => self.offset(&[], Some(*b)),
-                };
-                out.push((part.clone(), offset));
+                let (path, body) = part.at();
+                out.push((part.clone(), self.offset(path, body)));
             }
         }
         out
@@ -148,9 +171,11 @@ pub struct ExplodePlacements {
     /// Occurrences that move (paths from the root, each with every
     /// occurrence below it that moves with it) and where they are.
     pub occurrences: Vec<(Vec<OccurrenceUid>, Transform)>,
-    /// Bodies of the view's component itself that move: the path that
-    /// places the component (empty for the root), the body and where it
-    /// is.
+    /// Bodies that move by themselves: those of the view's component, and
+    /// those a step moves without the rest of their occurrence
+    /// (mitcad#6653), also where the occurrence moves otherwise. The path
+    /// that places the body's component (empty for the root), the body and
+    /// where it is.
     pub bodies: Vec<(Vec<OccurrenceUid>, BodyUid, Transform)>,
     /// The trail lines (from, to) at each placement.
     pub trails: Vec<(Vec3, Vec3)>,
@@ -162,6 +187,14 @@ struct Below {
     path: Vec<OccurrenceUid>,
     body: BodyUid,
     transform: Transform,
+}
+
+/// What is below a component ([`Document::bodies_below`]).
+struct BodiesBelow {
+    /// The component's first placement in the design
+    /// ([`Document::first_placement`]).
+    above: Vec<OccurrenceUid>,
+    bodies: Vec<Below>,
 }
 
 /// The inverse of a rigid motion.
@@ -180,12 +213,11 @@ fn rigid_inverse(t: &Transform) -> Transform {
 
 /// Whether `step` moves every one of `bodies` lying at `path` below its
 /// view's component: with an occurrence the path leads through, or as
-/// bodies of the component itself when the path is empty.
+/// bodies of the component itself when the path is empty. Never without a
+/// body (mitcad#6668).
 fn moves_all(step: &ExplodeStep, path: &[OccurrenceUid], bodies: &[BodyUid]) -> bool {
-    step.occurrences
-        .iter()
-        .any(|o| !o.is_empty() && path.starts_with(&o.0))
-        || (path.is_empty() && !bodies.is_empty() && bodies.iter().all(|b| step.bodies.contains(b)))
+    !bodies.is_empty()
+        && (step.carries(path) || path.is_empty() && bodies.iter().all(|b| step.bodies.contains(b)))
 }
 
 /// A box's centre and its diagonal.
@@ -197,7 +229,9 @@ impl DocState {
     /// Drops what deleted occurrences and components leave behind: views
     /// of components that are gone, occurrences of steps that no longer
     /// exist where their paths say (`run_checked_action` of the api says
-    /// so in words, mitcad#2113).
+    /// so in words, mitcad#2113). A direction or an axis taken from such an
+    /// occurrence keeps its path: the step says that its geometry is gone,
+    /// also when the design is read again (mitcad#6658).
     pub(crate) fn prune_explode_views(&mut self) {
         if self.explode_views.is_empty() {
             return;
@@ -206,20 +240,65 @@ impl DocState {
         self.explode_views.retain(|v| assembly.exists(v.component));
         for view in &mut self.explode_views {
             for step in &mut view.steps {
-                step.occurrences
-                    .retain(|p| path_component(assembly, view.component, &p.0).is_ok());
+                let placed =
+                    |p: &OccurrencePath| path_component(assembly, view.component, &p.0).is_ok();
+                step.occurrences.retain(placed);
+                step.placed_bodies.retain(|b| placed(&b.occurrence));
             }
         }
     }
 
+    /// Rewrites the references of the steps' distances and angles to a
+    /// renamed parameter (mitcad#6678).
+    pub(crate) fn rename_in_explode_views(&mut self, old: &str, new: &str) {
+        for step in self.explode_views.iter_mut().flat_map(|v| &mut v.steps) {
+            for text in [&mut step.distance, &mut step.angle].into_iter().flatten() {
+                if let Ok(expr) = Expr::parse(text)
+                    && expr.references().contains(&old)
+                {
+                    *text = crate::expr::replace_references(text, &expr, old, new);
+                }
+            }
+        }
+    }
+
+    /// The parameters the steps' distances and angles use: a feature's own
+    /// that a step uses stays, as a user parameter, when the feature is
+    /// deleted (mitcad#6678).
+    pub(crate) fn explode_param_ids(&self) -> BTreeSet<ParamId> {
+        let steps = self.explode_views.iter().flat_map(|v| &v.steps);
+        Self::expression_parameters(steps.flat_map(ExplodeStep::values))
+            .iter()
+            .filter_map(|name| self.parameters.find(name))
+            .collect()
+    }
+
+    /// The explode views a step of which uses a parameter in its distance
+    /// or angle, for refusing its delete (mitcad#6678): `the explode view
+    /// Explode1`, each once.
+    #[doc(hidden)]
+    pub fn explode_users(&self, name: &str) -> Vec<String> {
+        let uses =
+            |text: &str| Expr::parse(text).is_ok_and(|expr| expr.references().contains(&name));
+        self.explode_views
+            .iter()
+            .filter(|view| view.steps.iter().flat_map(ExplodeStep::values).any(uses))
+            .map(|view| format!("the explode view {}", view.name))
+            .collect()
+    }
+
     /// The steps that move the body `old` move `new`, which took its place
     /// in its component (Convert to Features, mitcad#6325).
-    pub(super) fn replace_explode_body(&mut self, old: BodyUid, new: BodyUid) {
+    #[doc(hidden)]
+    pub fn replace_explode_body(&mut self, old: BodyUid, new: BodyUid) {
         for body in self
             .explode_views
             .iter_mut()
             .flat_map(|view| &mut view.steps)
-            .flat_map(|step| &mut step.bodies)
+            .flat_map(|step| {
+                let placed = step.placed_bodies.iter_mut().map(|b| &mut b.body);
+                step.bodies.iter_mut().chain(placed)
+            })
         {
             if *body == old {
                 *body = new;
@@ -272,6 +351,10 @@ impl DocState {
                 for path in &mut step.occurrences {
                     follow(path);
                 }
+                step.follow_placed_bodies(&mut |mut placed| {
+                    follow(&mut placed.occurrence);
+                    Some(placed)
+                });
                 for axis in [&mut step.direction, &mut step.axis].into_iter().flatten() {
                     follow(&mut axis.occurrence);
                 }
@@ -282,11 +365,10 @@ impl DocState {
     /// Explode views follow bodies moved into a new component placed in
     /// `source` by `occurrence` (Move Features into a Component, Move
     /// History into Component; mitcad#2328): a step of a view of `source`
-    /// that moved every one of those bodies moves the occurrence instead
-    /// (a step that moved only some of them reports the others gone, as it
-    /// cannot move part of an occurrence); a direction's or axis' geometry
-    /// of the moved features, read in `source`, is read through the
-    /// occurrence.
+    /// that moved every one of those bodies moves the occurrence instead,
+    /// and one that moved only some of them moves those in it
+    /// (mitcad#6660); a direction's or axis' geometry of the moved
+    /// features, read in `source`, is read through the occurrence.
     pub(crate) fn follow_explode_into(
         &mut self,
         source: ComponentUid,
@@ -298,16 +380,23 @@ impl DocState {
         for view in &mut self.explode_views {
             let component = view.component;
             for step in &mut view.steps {
-                if component == source
-                    && !bodies.is_empty()
-                    && bodies.iter().all(|b| step.bodies.contains(b))
-                {
+                if component == source && moves_all(step, &[], bodies) {
                     step.bodies.retain(|b| !bodies.contains(b));
                     let path = OccurrencePath(vec![occurrence]);
                     if !step.occurrences.contains(&path) {
                         step.occurrences.push(path);
                     }
+                } else if component == source {
+                    step.follow_bodies(bodies, &[occurrence]);
                 }
+                step.follow_placed_bodies(&mut |mut placed| {
+                    if bodies.contains(&placed.body)
+                        && path_component(assembly, component, &placed.occurrence.0) == Ok(source)
+                    {
+                        placed.occurrence.0.push(occurrence);
+                    }
+                    Some(placed)
+                });
                 for axis in [&mut step.direction, &mut step.axis].into_iter().flatten() {
                     let Some(geometry) = &axis.geometry else {
                         continue;
@@ -331,19 +420,25 @@ impl DocState {
     /// In a view whose component holds both, a step that moved every one
     /// of the bodies (as bodies of the view's component, or with an
     /// occurrence they lay in) moves them where they are now: as bodies of
-    /// the view's component when that is the destination, else with the
-    /// destination's occurrence, with all it places (a step cannot move
-    /// part of an occurrence). A step that moved only some of them, or a
-    /// view whose component does not hold the destination, keeps what it
+    /// the view's component when that is the destination, with the
+    /// destination's occurrence when that places nothing else
+    /// (`nothing_else`: a new component, or an empty one), else each by
+    /// itself, so that what the destination had stays where the view showed
+    /// it (mitcad#6668). A step that moved only some of them moves those at
+    /// the destination (mitcad#6660). Without `bodies` (a sketch or
+    /// construction geometry alone) the steps move what they moved. In a view
+    /// whose component does not hold the destination a step keeps what it
     /// had and reports the bodies it no longer finds. A direction's or
     /// axis' geometry of the moved features, read in the source, is read in
     /// the destination.
-    pub(crate) fn follow_explode_destination(
+    #[doc(hidden)]
+    pub fn follow_explode_destination(
         &mut self,
         features: &BTreeSet<FeatureUid>,
         bodies: &[BodyUid],
         from: &[OccurrenceUid],
         to: &[OccurrenceUid],
+        nothing_else: bool,
     ) {
         let assembly = &self.assembly;
         for view in &mut self.explode_views {
@@ -362,23 +457,29 @@ impl DocState {
             };
             let target = below(to);
             for step in &mut view.steps {
-                if let Some(target) = &target
-                    && moves_all(step, &source, bodies)
-                {
-                    if source.is_empty() {
-                        step.bodies.retain(|b| !bodies.contains(b));
-                    }
-                    if !moves_all(step, target, bodies) {
-                        if target.is_empty() {
-                            for body in bodies {
-                                if !step.bodies.contains(body) {
-                                    step.bodies.push(*body);
+                if let Some(target) = &target {
+                    if moves_all(step, &source, bodies) {
+                        if source.is_empty() {
+                            step.bodies.retain(|b| !bodies.contains(b));
+                        }
+                        if !step.carries(target) {
+                            if nothing_else && !target.is_empty() {
+                                step.occurrences.push(OccurrencePath(target.clone()));
+                            } else {
+                                for body in bodies {
+                                    step.add_body(*body, target);
                                 }
                             }
-                        } else {
-                            step.occurrences.push(OccurrencePath(target.clone()));
                         }
+                    } else if source.is_empty() {
+                        step.follow_bodies(bodies, target);
                     }
+                    step.follow_placed_bodies(&mut |mut placed| {
+                        if placed.occurrence.0 == source && bodies.contains(&placed.body) {
+                            placed.occurrence.0.clone_from(target);
+                        }
+                        Some(placed)
+                    });
                 }
                 for axis in [&mut step.direction, &mut step.axis].into_iter().flatten() {
                     let Some(geometry) = &axis.geometry else {
@@ -438,7 +539,14 @@ impl<K: Kernel> Document<K> {
     /// The placement of a path from `component` in its coordinates, as the
     /// recompute has it.
     fn placement_below(&self, component: ComponentUid, path: &[OccurrenceUid]) -> Transform {
-        let mut above = self.first_placement(component);
+        self.placement_from(&self.first_placement(component), path)
+    }
+
+    /// [`Document::placement_below`] of a component whose first placement
+    /// ([`Document::first_placement`], a search of the occurrences) is
+    /// `above`.
+    fn placement_from(&self, above: &[OccurrenceUid], path: &[OccurrenceUid]) -> Transform {
+        let mut above = above.to_vec();
         let mut t = Transform::IDENTITY;
         for o in path {
             t = t.after(&self.occurrence_step(&above, *o));
@@ -459,34 +567,35 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Every body below a component, as the recompute places them in its
-    /// coordinates.
-    fn bodies_below(&self, component: ComponentUid) -> Vec<Below> {
+    /// coordinates. The occurrences are listed by component once for the
+    /// whole walk (mitcad#6623: playing an explode asks for every frame,
+    /// and the walk went through every occurrence for each one placed).
+    fn bodies_below(&self, component: ComponentUid) -> BodiesBelow {
         let a = self.state.assembly.at_placements(&self.result.placements);
-        let above = self.first_placement(component);
-        let mut out = Vec::new();
-        let mut path = Vec::new();
+        let mut found = BodiesBelow {
+            above: self.first_placement(component),
+            bodies: Vec::new(),
+        };
         self.walk_below(
-            &a,
+            &a.children_by_parent(),
             component,
             Transform::IDENTITY,
-            &above,
-            &mut path,
-            &mut out,
+            &mut Vec::new(),
+            &mut found,
         );
-        out
+        found
     }
 
     fn walk_below(
         &self,
-        a: &crate::assembly::Assembly,
+        children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         component: ComponentUid,
         transform: Transform,
-        above: &[OccurrenceUid],
         path: &mut Vec<OccurrenceUid>,
-        out: &mut Vec<Below>,
+        out: &mut BodiesBelow,
     ) {
         for body in self.component_bodies(component) {
-            out.push(Below {
+            out.bodies.push(Below {
                 path: path.clone(),
                 body,
                 transform,
@@ -495,19 +604,15 @@ impl<K: Kernel> Document<K> {
         if path.len() >= 32 {
             return;
         }
-        let children: Vec<(OccurrenceUid, ComponentUid)> = a
-            .children(component)
-            .map(|o| (o.uid, o.component))
-            .collect();
-        for (o, child) in children {
-            if path.contains(&o) {
+        for o in children.get(&component).into_iter().flatten() {
+            if path.contains(&o.uid) {
                 continue;
             }
-            let mut prefix = above.to_vec();
+            let mut prefix = out.above.clone();
             prefix.extend_from_slice(path);
-            let placed = transform.after(&self.occurrence_step(&prefix, o));
-            path.push(o);
-            self.walk_below(a, child, placed, above, path, out);
+            let placed = transform.after(&self.occurrence_step(&prefix, o.uid));
+            path.push(o.uid);
+            self.walk_below(children, o.component, placed, path, out);
             path.pop();
         }
     }
@@ -520,14 +625,7 @@ impl<K: Kernel> Document<K> {
         part: &ExplodePart,
         boxes: &mut HashMap<BodyUid, Option<(Vec3, Vec3)>>,
     ) -> Option<(Vec3, Vec3)> {
-        self.box_of(
-            below,
-            |b| match part {
-                ExplodePart::Occurrence(p) => b.path.starts_with(p),
-                ExplodePart::Body(body) => b.path.is_empty() && b.body == *body,
-            },
-            boxes,
-        )
+        self.box_of(below, |b| part.moves(&b.path, Some(b.body)), boxes)
     }
 
     /// The box of the bodies `mine` takes, in the component's coordinates.
@@ -566,17 +664,13 @@ impl<K: Kernel> Document<K> {
     /// else where it is placed.
     fn part_centre(
         &self,
-        component: ComponentUid,
-        below: &[Below],
+        below: &BodiesBelow,
         part: &ExplodePart,
         boxes: &mut HashMap<BodyUid, Option<(Vec3, Vec3)>>,
     ) -> Vec3 {
-        match self.part_box(below, part, boxes) {
+        match self.part_box(&below.bodies, part, boxes) {
             Some((min, max)) => centre_and_size(min, max).0,
-            None => match part {
-                ExplodePart::Occurrence(p) => self.placement_below(component, p).translation,
-                ExplodePart::Body(_) => [0.0; 3],
-            },
+            None => self.placement_from(&below.above, part.at().0).translation,
         }
     }
 
@@ -588,13 +682,28 @@ impl<K: Kernel> Document<K> {
         component: ComponentUid,
         axis: &ExplodeAxis,
     ) -> Result<(Option<Vec3>, Vec3), String> {
+        self.explode_axis_from(component, None, axis)
+    }
+
+    /// [`Document::explode_axis`] with the component's first placement,
+    /// when the caller has it.
+    fn explode_axis_from(
+        &self,
+        component: ComponentUid,
+        above: Option<&[OccurrenceUid]>,
+        axis: &ExplodeAxis,
+    ) -> Result<(Option<Vec3>, Vec3), String> {
         let sign = if axis.flip { -1.0 } else { 1.0 };
         if let Some(v) = axis.vector {
             let u = unit(v).ok_or("the direction is zero")?;
             return Ok((None, scale(u, sign)));
         }
         let geometry = axis.geometry.clone().ok_or("no direction is given")?;
-        path_component(&self.state.assembly, component, &axis.occurrence.0)?;
+        path_component(&self.state.assembly, component, &axis.occurrence.0).map_err(|e| {
+            crate::notice::FeatureError::new("its geometry is gone or gives no direction")
+                .with_detail(e)
+                .text()
+        })?;
         let origin = JointOrigin {
             occurrence: axis.occurrence.clone(),
             geometry,
@@ -608,23 +717,36 @@ impl<K: Kernel> Document<K> {
                         .with_detail(e)
                         .text()
                 })?;
-        let frame = self
-            .placement_below(component, &axis.occurrence.0)
-            .after(&local);
+        let path = &axis.occurrence.0;
+        let frame = match above {
+            Some(above) => self.placement_from(above, path),
+            None => self.placement_below(component, path),
+        }
+        .after(&local);
         let u =
             unit(frame.apply_vector([0.0, 0.0, 1.0])).ok_or("the geometry gives no direction")?;
         Ok((Some(frame.translation), scale(u, sign)))
     }
 
     /// Why a view cannot be kept: its own checks, its component, and each
-    /// step's occurrences (paths from it), bodies and values.
-    fn check_explode_view(&self, view: &ExplodeView) -> Result<(), ModelError> {
+    /// step's occurrences (paths from it), bodies and values. An edit gives
+    /// the view as it was, `old`: the geometry and the bodies of its steps
+    /// that are gone already stay in them, each as many times as `old` had
+    /// it, and do not refuse the edit (mitcad#6667).
+    fn check_explode_view(
+        &self,
+        view: &ExplodeView,
+        old: Option<&ExplodeView>,
+    ) -> Result<(), ModelError> {
         view.check().map_err(invalid)?;
         let a = &self.state.assembly;
         if !a.exists(view.component) {
             return Err(invalid(format!("{}: its component is gone", view.name)));
         }
-        if !view.component.is_root() && a.children(view.component).next().is_none() {
+        // A view kept from before may have lost its last component: its
+        // steps then say what is gone.
+        if old.is_none() && !view.component.is_root() && a.children(view.component).next().is_none()
+        {
             return Err(invalid(format!(
                 "{}: {} places no components to explode",
                 view.name,
@@ -632,6 +754,19 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let bodies = self.component_bodies(view.component);
+        let gone =
+            |axis: &ExplodeAxis| path_component(a, view.component, &axis.occurrence.0).is_err();
+        let old_steps = old.map_or(&[][..], |v| v.steps.as_slice());
+        let mut gone_axes: Vec<&ExplodeAxis> = old_steps
+            .iter()
+            .flat_map(|s| [&s.direction, &s.axis].into_iter().flatten())
+            .filter(|axis| gone(axis))
+            .collect();
+        let mut gone_bodies: Vec<BodyUid> = old_steps
+            .iter()
+            .flat_map(|s| s.bodies.iter().copied())
+            .filter(|b| !bodies.contains(b))
+            .collect();
         for (i, step) in view.steps.iter().enumerate() {
             let at = |e: String| invalid(format!("{}, {}: {e}", view.name, step.shown_name(i)));
             for path in &step.occurrences {
@@ -639,10 +774,24 @@ impl<K: Kernel> Document<K> {
             }
             for body in &step.bodies {
                 if !bodies.contains(body) {
+                    if let Some(k) = gone_bodies.iter().position(|b| b == body) {
+                        gone_bodies.swap_remove(k);
+                        continue;
+                    }
                     return Err(at(format!(
                         "{} is not a body of {}",
                         self.body_name(*body),
                         a.name(view.component)
+                    )));
+                }
+            }
+            for ExplodedBody { body, occurrence } in &step.placed_bodies {
+                let placed = path_component(a, view.component, &occurrence.0).map_err(at)?;
+                if !self.component_bodies(placed).contains(body) {
+                    return Err(at(format!(
+                        "{} is not a body of {}",
+                        self.body_name(*body),
+                        a.name(placed)
                     )));
                 }
             }
@@ -654,11 +803,17 @@ impl<K: Kernel> Document<K> {
                 self.explode_value(text, Dims::ANGLE)
                     .map_err(|e| at(format!("angle: {e}")))?;
             }
-            for (what, axis) in [("direction", &step.direction), ("axis", &step.axis)] {
-                if let Some(axis) = axis {
-                    path_component(a, view.component, &axis.occurrence.0)
-                        .map_err(|e| at(format!("{what}: {e}")))?;
-                }
+            for (elsewhere, axis) in [
+                (DIRECTION_ELSEWHERE, &step.direction),
+                (AXIS_ELSEWHERE, &step.axis),
+            ] {
+                let Some(axis) = axis.as_ref().filter(|axis| gone(axis)) else {
+                    continue;
+                };
+                let Some(k) = gone_axes.iter().position(|g| *g == axis) else {
+                    return Err(at(elsewhere.to_owned()));
+                };
+                gone_axes.swap_remove(k);
             }
         }
         Ok(())
@@ -682,7 +837,7 @@ impl<K: Kernel> Document<K> {
         if self.explode_index(&view.name).is_ok() {
             return Err(invalid(format!("an explode view {} exists", view.name)));
         }
-        self.check_explode_view(&view)?;
+        self.check_explode_view(&view, None)?;
         let name = view.name.clone();
         let label = format!("Add {name}");
         self.apply_with(|state| {
@@ -693,7 +848,9 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Changes a view: its name and its steps (all of them), each when
-    /// given. A change that changes nothing is no undo step.
+    /// given. A change that changes nothing is no undo step. A step whose
+    /// geometry is gone stays as it was and does not stand in the way of
+    /// the edit (mitcad#6667).
     pub fn edit_explode_view(
         &mut self,
         name: &str,
@@ -718,7 +875,7 @@ impl<K: Kernel> Document<K> {
         if view == old {
             return Ok(());
         }
-        self.check_explode_view(&view)?;
+        self.check_explode_view(&view, Some(&old))?;
         let label = if view.name != old.name && view.steps == old.steps {
             format!("Rename {}", old.name)
         } else {
@@ -742,18 +899,49 @@ impl<K: Kernel> Document<K> {
     /// An explode view worked out at a time of its animation (seconds from
     /// the assembled design; None: every step done). Changes nothing.
     pub fn explode_state(&self, name: &str, time: Option<f64>) -> Result<ExplodeState, ModelError> {
+        let view = self.explode_view_at(name, time)?;
+        Ok(self.explode_worked_out(view, time))
+    }
+
+    /// The view by name, for a time that can be shown.
+    fn explode_view_at(&self, name: &str, time: Option<f64>) -> Result<&ExplodeView, ModelError> {
         if time.is_some_and(|t| !t.is_finite()) {
             return Err(invalid("the time must be finite"));
         }
-        let view = self.explode_view(name)?.clone();
-        Ok(self.explode_worked_out(&view, time))
+        self.explode_view(name)
     }
 
     /// [`Document::explode_state`] of a view not (yet) kept: Auto
     /// Explode's and the panel's previews.
     pub fn explode_worked_out(&self, view: &ExplodeView, time: Option<f64>) -> ExplodeState {
-        let a = &self.state.assembly;
+        self.explode_worked_out_on(&self.bodies_below(view.component), view, time)
+    }
+
+    /// An explode view at a time ([`Document::explode_state`]) and where it
+    /// shows the bodies in the design ([`Document::explode_placements`]):
+    /// a frame of its animation, from one walk of what is below the view's
+    /// component (mitcad#6623).
+    pub fn explode_frame(
+        &self,
+        name: &str,
+        time: Option<f64>,
+    ) -> Result<(ExplodeState, ExplodePlacements), ModelError> {
+        let view = self.explode_view_at(name, time)?;
         let below = self.bodies_below(view.component);
+        let explode = self.explode_worked_out_on(&below, view, time);
+        let placements = self.explode_placements_on(&below, &explode);
+        Ok((explode, placements))
+    }
+
+    /// [`Document::explode_worked_out`] on the bodies below the view's
+    /// component ([`Document::bodies_below`]).
+    fn explode_worked_out_on(
+        &self,
+        below: &BodiesBelow,
+        view: &ExplodeView,
+        time: Option<f64>,
+    ) -> ExplodeState {
+        let a = &self.state.assembly;
         let own_bodies = self.component_bodies(view.component);
         let mut boxes: HashMap<BodyUid, Option<(Vec3, Vec3)>> = HashMap::new();
         let fractions = view.fractions(time);
@@ -782,6 +970,14 @@ impl<K: Kernel> Document<K> {
                     warn(format!("{label}: a body it moved is gone"));
                 }
             }
+            for ExplodedBody { body, occurrence } in &step.placed_bodies {
+                let placed = path_component(a, view.component, &occurrence.0);
+                if placed.is_ok_and(|c| self.component_bodies(c).contains(body)) {
+                    parts.push(ExplodePart::PlacedBody(occurrence.0.clone(), *body));
+                } else {
+                    warn(format!("{label}: a body it moved is gone"));
+                }
+            }
             if parts.is_empty() {
                 warn(format!("{label}: it moves nothing"));
             }
@@ -792,12 +988,9 @@ impl<K: Kernel> Document<K> {
                 .map(|part| {
                     let base = match step.point {
                         Some(p) => p,
-                        None => self.part_centre(view.component, &below, part, &mut boxes),
+                        None => self.part_centre(below, part, &mut boxes),
                     };
-                    let (path, body) = match part {
-                        ExplodePart::Occurrence(p) => (p.as_slice(), None),
-                        ExplodePart::Body(b) => (&[][..], Some(*b)),
-                    };
+                    let (path, body) = part.at();
                     offset_in(&steps, path, body).apply_point(base)
                 })
                 .collect();
@@ -814,7 +1007,7 @@ impl<K: Kernel> Document<K> {
                 };
             let line = |axis: &Option<ExplodeAxis>, what: &str, warn: &mut dyn FnMut(String)| {
                 let axis = axis.as_ref()?;
-                match self.explode_axis(view.component, axis) {
+                match self.explode_axis_from(view.component, Some(below.above.as_slice()), axis) {
                     Ok(found) => Some(found),
                     Err(e) => {
                         warn(format!("{label}: its {what} cannot be found ({e})"));
@@ -894,8 +1087,17 @@ impl<K: Kernel> Document<K> {
     /// Where an explode shows the bodies in the design: the view's
     /// component at each of its placements (the root once).
     pub fn explode_placements(&self, explode: &ExplodeState) -> ExplodePlacements {
+        self.explode_placements_on(&self.bodies_below(explode.component), explode)
+    }
+
+    /// [`Document::explode_placements`] on the bodies below the view's
+    /// component ([`Document::bodies_below`]).
+    fn explode_placements_on(
+        &self,
+        below: &BodiesBelow,
+        explode: &ExplodeState,
+    ) -> ExplodePlacements {
         let mut out = ExplodePlacements::default();
-        let below = self.bodies_below(explode.component);
         let a = &self.state.assembly;
         let places: Vec<Vec<OccurrenceUid>> = a.paths_to(explode.component);
         for place in places {
@@ -905,25 +1107,25 @@ impl<K: Kernel> Document<K> {
                 &place,
             );
             let mut seen: BTreeMap<Vec<OccurrenceUid>, ()> = BTreeMap::new();
-            for b in &below {
-                let body = b.path.is_empty().then_some(b.body);
-                let offset = explode.offset(&b.path, body);
-                if offset.is_identity() {
-                    continue;
-                }
-                let placed = world.after(&offset).after(&b.transform);
+            for b in &below.bodies {
+                let whole = explode.offset(&b.path, None);
+                let own = explode.offset(&b.path, Some(b.body));
+                let shown = |offset: &Transform| world.after(offset).after(&b.transform);
                 let mut full = place.clone();
                 full.extend_from_slice(&b.path);
-                if b.path.is_empty() {
-                    out.bodies.push((full, b.body, placed));
-                } else if seen.insert(b.path.clone(), ()).is_none() {
-                    out.occurrences.push((full, placed));
+                // (Where the occurrence moves otherwise, also a body that
+                // ends where the design has it.)
+                if own != whole && !(own.is_identity() && whole.is_identity()) {
+                    out.bodies.push((full.clone(), b.body, shown(&own)));
+                }
+                if !whole.is_identity() && seen.insert(b.path.clone(), ()).is_none() {
+                    out.occurrences.push((full, shown(&whole)));
                 }
             }
             // Occurrences without bodies of their own that hold moved
             // ones: the paths above each moved body's.
             let mut above: Vec<(Vec<OccurrenceUid>, Transform)> = Vec::new();
-            for b in &below {
+            for b in &below.bodies {
                 for k in 1..b.path.len() {
                     let path = &b.path[..k];
                     if seen.contains_key(path) || above.iter().any(|(p, _)| p == path) {
@@ -935,7 +1137,7 @@ impl<K: Kernel> Document<K> {
                     }
                     let placed = world
                         .after(&offset)
-                        .after(&self.placement_below(explode.component, path));
+                        .after(&self.placement_from(&below.above, path));
                     above.push((path.to_vec(), placed));
                 }
             }
@@ -998,6 +1200,7 @@ impl<K: Kernel> Document<K> {
         let component = explode.component;
         let mut out = self.result.placements.clone();
         let a = self.state.assembly.at_placements(&self.result.placements);
+        let children = a.children_by_parent();
         // Each occurrence below the view's component once, through its
         // first path from the component.
         let mut stack: Vec<(Vec<OccurrenceUid>, ComponentUid)> = vec![(Vec::new(), component)];
@@ -1005,7 +1208,7 @@ impl<K: Kernel> Document<K> {
             if path.len() >= 32 {
                 continue;
             }
-            for o in a.children(component) {
+            for o in children.get(&component).into_iter().flatten() {
                 if path.contains(&o.uid) {
                     continue;
                 }
@@ -1030,19 +1233,40 @@ impl<K: Kernel> Document<K> {
         out
     }
 
-    /// The motions of the view component's own bodies an explode moves, in
-    /// the component's coordinates (mitcad#2328, the animated USDZ export:
-    /// a body's mesh moves in its component); those it does not move are
-    /// left out.
-    pub fn explode_body_motions(&self, explode: &ExplodeState) -> BTreeMap<BodyUid, Transform> {
-        explode
-            .part_offsets()
-            .into_iter()
-            .filter_map(|(part, offset)| match part {
-                ExplodePart::Body(body) if !offset.is_identity() => Some((body, offset)),
-                _ => None,
-            })
-            .collect()
+    /// The motions of the bodies an explode moves by themselves, each in
+    /// its component's coordinates where its occurrence is placed then
+    /// (mitcad#2328, the animated USDZ export: a body's mesh moves in its
+    /// component), by the path from the root that places the component and
+    /// the body: the view component's own at each of its placements, and
+    /// single bodies of components placed below it (mitcad#6653). Those
+    /// that do not move are left out.
+    pub fn explode_body_motions(
+        &self,
+        explode: &ExplodeState,
+    ) -> BTreeMap<(Vec<OccurrenceUid>, BodyUid), Transform> {
+        let places = self.state.assembly.paths_to(explode.component);
+        let mut out = BTreeMap::new();
+        for (part, offset) in explode.part_offsets() {
+            let (path, Some(body)) = part.at() else {
+                continue;
+            };
+            // placed' · motion = offset · placed, where the occurrence's own
+            // offset makes placed' of its placement.
+            let placed = self.placement_below(explode.component, path);
+            let moved = explode.offset(path, None).after(&placed);
+            let motion = if path.is_empty() {
+                offset
+            } else {
+                rigid_inverse(&moved).after(&offset).after(&placed)
+            };
+            if motion.is_identity() {
+                continue;
+            }
+            for place in &places {
+                out.insert(([place.as_slice(), path].concat(), body), motion);
+            }
+        }
+        out
     }
 
     /// Auto Explode's steps: the chosen occurrences (paths from the
@@ -1093,16 +1317,16 @@ impl<K: Kernel> Document<K> {
         }
         let below = self.bodies_below(component);
         let mut boxes = HashMap::new();
-        let whole = self.box_of(&below, |_| true, &mut boxes);
+        let whole = self.box_of(&below.bodies, |_| true, &mut boxes);
         let (centre, overall) =
             whole.map_or(([0.0; 3], 0.0), |(min, max)| centre_and_size(min, max));
         let tiny = 1e-6 * overall.max(1.0);
         let mut planned: Vec<(f64, usize, ExplodeStep)> = Vec::new();
         for (order, path) in chosen.iter().enumerate() {
             let part = ExplodePart::Occurrence(path.clone());
-            let (own_centre, size) = match self.part_box(&below, &part, &mut boxes) {
+            let (own_centre, size) = match self.part_box(&below.bodies, &part, &mut boxes) {
                 Some((min, max)) => centre_and_size(min, max),
-                None => (self.placement_below(component, path).translation, 0.0),
+                None => (self.placement_from(&below.above, path).translation, 0.0),
             };
             let out_from_centre = sub(own_centre, centre);
             let reach = norm(out_from_centre);
@@ -1217,7 +1441,7 @@ impl<K: Kernel> Document<K> {
         } else {
             view.steps = steps;
         }
-        self.check_explode_view(&view)?;
+        self.check_explode_view(&view, index.map(|i| &self.state.explode_views[i]))?;
         let name = view.name.clone();
         let label = format!("Auto Explode {name}");
         self.apply_with(|state| {

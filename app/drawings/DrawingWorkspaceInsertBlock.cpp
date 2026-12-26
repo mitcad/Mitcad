@@ -35,6 +35,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "DraftCommandLine.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::drawings {
 
@@ -76,6 +77,7 @@ void DrawingWorkspace::startInsertBlock() {
   if (!m_draftLine->runningCommand().isEmpty()) {
     m_draftLine->cancel();
   }
+  endSheetTool();
   // The drawing's blocks Insert offers: neither anonymous nor an external
   // reference's.
   QSet<QString> own;
@@ -265,7 +267,7 @@ void DrawingWorkspace::startInsertBlock() {
     filter->clear();
     applyFilter();
     qDebug().noquote() << QStringLiteral("Insert Block file listed: %1, %2 drawing(s) with blocks")
-                              .arg(QFileInfo(path).fileName())
+                              .arg(logname::file(QFileInfo(path).fileName()))
                               .arg(drawingsWithBlocks);
   });
   applyFilter();
@@ -280,7 +282,9 @@ void DrawingWorkspace::startInsertBlock() {
     return;
   }
   qDebug().noquote() << QStringLiteral("Insert Block chosen: %1 from %2")
-                            .arg(block, file.isEmpty() ? QStringLiteral("the drawing") : QFileInfo(file).fileName());
+                            .arg(block,
+                                 file.isEmpty() ? QStringLiteral("the drawing")
+                                     : logname::file(QFileInfo(file).fileName()));
   // Insert with the block given as typed; it asks the insertion point next.
   m_draftLine->giveText(QStringLiteral("insert"));
   if (file.isEmpty()) {

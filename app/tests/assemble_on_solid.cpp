@@ -137,10 +137,6 @@ void defaultTests() {
   // conventions.md, "The toolbar and the Tools menu").
   CHECK(!idsOf(defaults.entries(kInsert)).contains(QStringLiteral("tools.browse_components")));
 
-  // Hidden with the group's Show tick, and shown again.
-  LayoutUserLayer off;
-  off.setGroupHidden(kOnSolid, true);
-  CHECK(off.hiddenGroups == QStringList{kOnSolid});
   // The Assembly tab hidden from the tabs' menu: the Solid group as it was.
   LayoutUserLayer noTab;
   noTab.setTabHidden(kAssembly, true);

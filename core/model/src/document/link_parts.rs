@@ -1032,6 +1032,17 @@ impl<K: Kernel> Document<K> {
                 return self.whole_with_references(component, whole, mixed, &source, &text);
             }
         }
+        // The design policy of a file that changed (mitcad#6600), as the
+        // parts wanted now have it.
+        let policy = super::linked_policy::policy_to_take(
+            &source,
+            component,
+            &crate::assembly::ExternalLink {
+                parts: wanted.clone(),
+                ..link.clone()
+            },
+            digest(&text) != link.digest,
+        );
         if let Some(tree) = &link.tree {
             let origin = CopySource::Document(file.parent());
             // Standing for the design's one component while it keeps that
@@ -1102,6 +1113,7 @@ impl<K: Kernel> Document<K> {
                 |state| {
                     let mut messages = Vec::new();
                     state.update_link_tree(update, &mut messages)?;
+                    state.take_linked_policies(policy);
                     if let Some(link) = state
                         .assembly
                         .component_mut(component)
@@ -1264,6 +1276,7 @@ impl<K: Kernel> Document<K> {
                 // those of bodies that went are kept.
                 retain_unlinked_frames(l, &numbers, going);
             }
+            state.take_linked_policies(policy);
             Ok((label, ()))
         })?;
         Ok(LinkPartsSet {
@@ -1322,7 +1335,14 @@ impl<K: Kernel> Document<K> {
                 .collect();
         let digest = digest(text);
         let purchased = source.all_purchased_rows();
+        // The design policy of a file that changed (mitcad#6600).
+        let policy =
+            super::linked_policy::policy_to_take(source, component, &whole, digest != whole.digest);
         let path = whole.path.clone();
+        let given = vec![(
+            component,
+            super::linked_parameters::design_parameters(source, text),
+        )];
         let messages = self.apply(|state| {
             if let Some(c) = state.assembly.component_mut(component) {
                 c.purchased = purchased;
@@ -1333,8 +1353,9 @@ impl<K: Kernel> Document<K> {
             let none = crate::assembly::LinkReferences {
                 top: read.top,
                 items: Vec::new(),
+                parameters: false,
             };
-            let (update, messages) = state.plan_reference_update(component, &none, read, &path);
+            let (update, mut messages) = state.plan_reference_update(component, &none, read, &path);
             let position = state.require(feature)?;
             let mut entry = (*state.features[position]).clone();
             if let FeatureDef::Base(base) = &mut entry.def {
@@ -1366,7 +1387,10 @@ impl<K: Kernel> Document<K> {
                 l.tree = None;
                 retain_unlinked_frames(l, &numbers, going);
             }
+            state.take_linked_policies(policy);
             state.apply_reference_update(component, update)?;
+            // And its user parameters (mitcad#6566).
+            messages.extend(state.take_linked_parameters(given)?);
             Ok((format!("Choose Linked Parts of {name}"), messages))
         })?;
         Ok(LinkPartsSet {

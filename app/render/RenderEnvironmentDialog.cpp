@@ -13,6 +13,7 @@
 #include <QtLogging>
 
 #include "OcctViewer.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/Icons.hpp"
 #include "framework/TestSync.hpp"
 #include "render/RenderEnvironmentPanel.hpp"
@@ -86,6 +87,9 @@ void RenderEnvironmentDialog::showEvent(QShowEvent* event) {
 }
 
 void RenderEnvironmentDialog::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

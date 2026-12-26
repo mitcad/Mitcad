@@ -12,7 +12,10 @@ application's preference `cloud/service`).
 | `http` | The checked service address (`https`, or `http` to this computer only) and one call per endpoint the app uses; the service's errors read into classes with words |
 | `auth` | OAuth 2.0 authorization code with PKCE (S256) and a loopback redirect on 127.0.0.1; refresh and revocation |
 | `session` | The signed-in sessions of the process: the access token in memory, refreshed before it expires and once after a 401; refreshes serialized, rotated refresh tokens handed to the app with a generation |
-| `workcopy` | Working copies: the state file, fetching (B-rep blobs named by their decompressed data), the upload queue, uploads (missing blobs, then the version on its base; the project's picture `PREVIEW_FILE` first), the whole-file choices of a held upload, Move to MitCad Cloud (designs and the `.mitcad/` folder's own files only, `is_moved_path`, mitcad#2467), Publish Design to MitCad Cloud (one design's copy with its B-rep files, `read_design`, mitcad#2470) |
+| `workcopy` | Working copies: the state file, fetching (B-rep blobs named by their decompressed data), the upload queue, uploads (missing blobs, then the version on its base; the project's picture `PREVIEW_FILE` first), the whole-file choices of a held upload (a save made since the choice stays and waits, mitcad#6838; so does a design written but not queued yet when an update or a choice would replace it, mitcad#6889; one written just after goes on the version its window compared, `State::earlier`, mitcad#6895), Move to MitCad Cloud (designs, the project's marker and its picture only, `is_moved_path`, mitcad#2467), Publish Design to MitCad Cloud (one design's copy with its stored files, `read_design`, mitcad#2470) |
+| `project_files` | Which files go as files of a project (mitcad#6480): designs and MitCad's own few files, in a library's project also its pictures, JSON files and licence, as the service takes them; any other waits for no upload, and a queue an earlier MitCad stopped at one is mended when the working copy is read |
+| `stores` | The files of a project's stores a design names, one list for every upload (mitcad#6461): B-rep files as they are and the drawings' 2D drafting files as zlib data, blob references of the design's version, never files of the project; read, packed, unpacked at their places and copied |
+| `history` | The saved versions a move with all saved history still has to upload (mitcad#6491): noted in the working copy's state before the first one goes, sent before the waiting saves by the next upload, read again from the local project; a design whose versions cannot go any more is named and gets its newest version alone. `src/tests/history_6491.rs`: interrupted offline, by a full storage and by a cancel, a part's, with the local project gone, after someone else's save, with a design saved meanwhile |
 | `rights` | Who has access and why; grants |
 | `events` | The live events' WebSocket on a thread of its own (the HTTP upgrade here, tungstenite's frames over TCP or rustls), polled by the app |
 | `feedback` | Feedback and bug reports (mitcad#1961): the policy's preselection, per-part visibility, the outbox, resumable attachment uploads, submitting, the user's reports, similar issues and Me Too; the report kinds open to the caller, the question kind and the vote limits (mitcad#2725) |
@@ -52,7 +55,11 @@ events, rights, B-rep blobs, a file shared alone, new and moved projects,
 the UI scenario; `src/tests/feedback.rs`: the policy, a private design zip
 that never shows publicly, a broken chunk continued, an offline report
 that waits, the size limit, the duplicate key, an organisation's private
-report, similar issues and Me Too; `src/tests/feedback_limits.rs`
+report, similar issues and Me Too; `src/tests/drafting_6461.rs`: a design's 2D drafting from a save, a moved
+project, one part, the saved history and a published design, and back on
+another computer, in an older version's folder and in a publication opened,
+the stand-in refusing any other file in a project as the service does
+(`src/fake/world/project_files.rs`); `src/tests/feedback_limits.rs`
 (mitcad#2725): the report kinds with a closed one, its refusal in the
 service's words and never left waiting, a question answered, the votes a
 board row carries under the vote limits and the board's counts with
@@ -151,13 +158,21 @@ once. A component's preview carries its picture's hash as its `ETag` and
 answers `If-None-Match` with it by `304`, as the service does; the control
 `/fake/library-previews` (`library`) renders the current version's pictures
 again without a new version (160 x 120, a new `ETag`), for Update in Insert
-from Library fetching a changed picture (mitcad#4684). The web page's
+from Library fetching a changed picture (mitcad#4684). The control
+`/fake/library-downloads` (`used_up`) has the accounts' downloads of the day
+used up (mitcad#6917): a library's files are refused with `429` in the
+service's words, its page is not. The web page's
 insert links (`mitcad://library/insert`, mitcad#6182) are read by
 `src/link.rs` and looked up by `libraries::link_target`
 (`src/tests/libraries.rs`: a component at an older version without a
 sign-in or a file fetched, each missing thing by its code); the app's test
 is `tools/ui-library-link-test.sh`, whose library with a table of sizes the
-control `/fake/library-add` adds. The client follows the library endpoints of the
+control `/fake/library-add` adds. A library got stays in the curated groups
+(mitcad#6930, the service's mitcad-cloud#190):
+`src/tests/library_groups_6930.rs` (the groups before and after it is got,
+offline, moved again, with a category the placement lacks, without a
+placement and for the same library from a folder); the control
+`/fake/library-group-move` moves a group of the tree. The client follows the library endpoints of the
 service's mitcad-cloud#89 (the review states, `/community-groups`,
 `/libraries/{ref}/placement`), which `api/openapi.yaml` gets when it is
 next updated from the service. Votes and reports of
@@ -181,7 +196,9 @@ Enterprise opens both; a version got before inserted, resized and copied
 after the end, signed out and offline, with nothing asked of the service; a
 design opened without the library; a publication's `subscriber_parts`;
 `subscriber_libraries_shown` beside the groups, mitcad-cloud#177: shown,
-hidden, missing and changed while the application runs); the stand-in's
+hidden, missing and changed while the application runs; the catalogue read
+page by page to its end, mitcad#6700, each component once with and without
+these libraries, by group, words and library); the stand-in's
 scenario `subscriber-libraries` and its controls
 `/fake/library-subscription`, `/fake/library-shown`,
 `/fake/library-access` and `/fake/precision-pins`. `library_info` marks each version with `can_fetch`;
@@ -201,8 +218,9 @@ computers on one profile and a third apart, a lost race merged by key, an
 organization's locked setting, a switch on the web and back, library
 files, offline), `src/tests/settings_merge.rs` the merge and the values,
 `src/tests/settings_catalogue.rs` the catalogue against the application's
-sources, its names in `app/cloud/SettingNames.cpp` and its settings'
-controls in `app/cloud/SettingLocks.cpp`. `src/settings/defaults.tsv` holds
+sources, its names in `app/cloud/SettingNames.cpp`, its settings'
+controls in `app/cloud/SettingLocks.cpp` and their rows for Export Settings
+in `app/framework/SettingsTransfer.cpp`. `src/settings/defaults.tsv` holds
 what each synced setting is while none is stored (mitcad#6355): a setting
 stored at its default is no change (`settings/values.rs`, `Likeness`), and a
 new synced setting with a default of its own needs a row; a single one with

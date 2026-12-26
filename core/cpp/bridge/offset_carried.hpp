@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/offset_carried.rs (mitcad#4531): Offset
+// C++ half of core/ffi-kernel/src/kernel/offset_carried.rs (mitcad#4531): Offset
 // Face carrying its tangent chain.
 
 #include <memory>

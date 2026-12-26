@@ -168,6 +168,31 @@ impl BodyAttributes {
         *self == Self::default()
     }
 
+    /// Renames the faces in everything kept by a face's name: the faces'
+    /// appearances, the expressions they follow (mitcad#6473), their
+    /// filament materials, the print bed face and the faces of the print
+    /// appearance (mitcad#6169). `rename` gives a name's new text, None
+    /// where it stays.
+    #[doc(hidden)]
+    pub fn rename_faces(&mut self, rename: &dyn Fn(&str) -> Option<String>) {
+        for faces in [
+            &mut self.face_appearances,
+            &mut self.face_appearance_exprs,
+            &mut self.face_materials,
+        ] {
+            *faces = std::mem::take(faces)
+                .into_iter()
+                .map(|(face, value)| (rename(&face).unwrap_or(face), value))
+                .collect();
+        }
+        if let Some(face) = self.print_bed_face.as_deref().and_then(rename) {
+            self.print_bed_face = Some(face);
+        }
+        if let Some(print) = self.print_appearance.as_mut() {
+            *print = print.renamed(|face| Some(rename(face).unwrap_or_else(|| face.to_owned())));
+        }
+    }
+
     /// Drops the filament materials of faces that have no appearance of
     /// their own any more (mitcad#5758): a face's material goes with its
     /// appearance.

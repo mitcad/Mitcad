@@ -70,6 +70,7 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopoDS_AlertWithShape.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -89,6 +90,7 @@
 #include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
 
+#include "ball_contact.hpp"
 #include "canonical.hpp"
 #include "cut_away.hpp"
 #include "face_join.hpp"
@@ -1396,6 +1398,8 @@ std::optional<gp_Pnt> face_middle(const TopoDS_Face& face) {
 // nothing, rightly, and was refused as a loss of the body's faces. The
 // target may now hold more than the tool by a film of kCutAwayReach over
 // its surface, its vertices and face middles then within that of the tool.
+// (mitcad#6337) Its steps are traced and ask for the cancel between them and
+// before each point: the classifications ask nothing themselves.
 bool detail::lies_within(const Shape& target, const Shape& tool) {
   if (!has_solid(target)) {
     return true; // faces only: nothing to measure; OCCT's result stands
@@ -1403,8 +1407,10 @@ bool detail::lies_within(const Shape& target, const Shape& tool) {
   if (!has_solid(tool)) {
     return false;
   }
+  PhaseTrace trace("enclosed-in-tool");
   const double room = volume(tool);
   const MassProperties held = mass_properties(target);
+  trace.mark("volumes");
   const double noise = 1.0e-6 * std::max(1.0, std::abs(room));
   const double excess = held.volume - room;
   if (excess > noise + kCutAwayReach * held.area) {
@@ -1412,9 +1418,14 @@ bool detail::lies_within(const Shape& target, const Shape& tool) {
   }
   Inside inside_tool(tool.occt());
   for (TopExp_Explorer solid(target.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
-    if (inside_tool.state(detail::interior_point(solid.Current())) == TopAbs_OUT) {
+    throw_if_cancelled();
+    const gp_Pnt inner = detail::interior_point(solid.Current());
+    trace.mark("inner-point");
+    throw_if_cancelled();
+    if (inside_tool.state(inner) == TopAbs_OUT) {
       return false;
     }
+    trace.mark("classified");
   }
   if (excess <= noise) {
     return true;
@@ -1429,11 +1440,14 @@ bool detail::lies_within(const Shape& target, const Shape& tool) {
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
   TopExp::MapShapes(target.occt(), TopAbs_VERTEX, vertices);
   for (int i = 1; i <= vertices.Extent(); ++i) {
+    throw_if_cancelled();
     if (!within_reach(tool_solids, tool_faces, BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))), kCutAwayReach)) {
       return false;
     }
   }
+  trace.mark("vertices");
   for (TopExp_Explorer face(target.occt(), TopAbs_FACE); face.More(); face.Next()) {
+    throw_if_cancelled();
     const std::optional<gp_Pnt> middle = face_middle(TopoDS::Face(face.Current()));
     if (middle && !within_reach(tool_solids, tool_faces, *middle, kCutAwayReach)) {
       return false;
@@ -1741,11 +1755,27 @@ std::vector<gp_Pnt> tool_solid_points(const TopoDS_Shape& tool) {
   return points;
 }
 
-// Whether `point` lies in or on the solid `shape`.
-bool holds_point(const TopoDS_Shape& shape, const gp_Pnt& point) {
-  const BRepClass3d_SolidClassifier classifier(shape, point, Precision::Confusion());
-  return classifier.State() != TopAbs_OUT;
-}
+// Whether points lie in or on one solid. The classifier is made at the first
+// point and kept: making it goes through every face of the solid, which for
+// each of a pattern's 1071 tool solids against a body of 4 300 faces was most
+// of the join's time (mitcad#6282).
+class HeldPoints {
+public:
+  explicit HeldPoints(const TopoDS_Shape& shape) : m_shape(shape) {}
+
+  bool holds(const gp_Pnt& point) {
+    throw_if_cancelled();
+    if (!m_classifier) {
+      m_classifier = std::make_unique<BRepClass3d_SolidClassifier>(m_shape);
+    }
+    m_classifier->Perform(point, Precision::Confusion());
+    return m_classifier->State() != TopAbs_OUT;
+  }
+
+private:
+  TopoDS_Shape m_shape;
+  std::unique_ptr<BRepClass3d_SolidClassifier> m_classifier;
+};
 
 // (mitcad#4015) How far behind a face of a cut's result, against its
 // outward normal, the result's material is looked for (mm): far above the
@@ -2247,6 +2277,7 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     if (std::optional<detail::FaceNamer> away = with_seams_moved()) {
       return std::move(*away);
     }
+    detail::trace_failed_boolean(*operation);
     throw std::runtime_error("the boolean operation failed");
   }
   if (unused != nullptr) {
@@ -3946,6 +3977,15 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
     const auto pieces_of = [&](const detail::FaceNamer& namer) { return to_pieces(namer.pieces()); };
 
     if (op == BooleanOp::Join) {
+      // (mitcad#6209) Balls that only touch their targets: nothing to
+      // intersect, each body as it was (its faces no join merges).
+      if (std::optional<BooleanResult> touching = detail::balls_touching(targets, tool, kContact)) {
+        trace.note("balls touching=" + std::to_string(touching->pieces.size()));
+        for (const BooleanPiece& piece : touching->pieces) {
+          made_locally.push_back(piece.shape.get());
+        }
+        return std::move(*touching);
+      }
       // How far a tool that touches nothing reaches: kNearContact, or the
       // caller's tolerance (mitcad#298).
       const double reach = std::max(kNearContact, within);
@@ -4121,21 +4161,23 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       const std::vector<gp_Pnt> tool_points = within > 0.0 ? tool_solid_points(tool.occt()) : std::vector<gp_Pnt>{};
       const auto drops_tool = [&](const std::vector<detail::FaceNamer::Piece>& solids,
                                   const std::vector<std::pair<const Shape*, int>>& joined) {
-        for (const gp_Pnt& point : tool_points) {
-          const bool in_target = std::any_of(joined.begin(), joined.end(), [&](const auto& entry) {
-            return holds_point(entry.first->occt(), point);
-          });
-          if (in_target) {
-            continue;
-          }
-          const bool held = std::any_of(solids.begin(), solids.end(), [&](const detail::FaceNamer::Piece& piece) {
-            return holds_point(piece.shape->occt(), point);
-          });
-          if (!held) {
-            return true;
+        std::vector<HeldPoints> targets_hold;
+        targets_hold.reserve(joined.size());
+        for (const auto& entry : joined) {
+          targets_hold.emplace_back(entry.first->occt());
+        }
+        std::vector<HeldPoints> pieces_hold;
+        pieces_hold.reserve(solids.size());
+        for (const detail::FaceNamer::Piece& piece : solids) {
+          if (piece.shape) {
+            pieces_hold.emplace_back(piece.shape->occt());
           }
         }
-        return false;
+        return std::any_of(tool_points.begin(), tool_points.end(), [&](const gp_Pnt& point) {
+          const auto holds = [&](HeldPoints& solid) { return solid.holds(point); };
+          return std::none_of(targets_hold.begin(), targets_hold.end(), holds) &&
+                 std::none_of(pieces_hold.begin(), pieces_hold.end(), holds);
+        });
       };
       // (mitcad#5717) Whether a piece of an exact join holding the tool has
       // a vertex detail::stretched_vertex finds stretched, with boolean()'s
@@ -4471,22 +4513,26 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
               }
             }
           }
+          trace.mark("small-parts");
           // (mitcad#4392) A contact along a line within the tolerance.
           std::optional<std::vector<detail::FaceNamer::Piece>> along = along_tangent_line(near, solids);
           if (along && merges(*along)) {
             solids = std::move(*along);
           }
+          trace.mark("tangent");
           // (mitcad#5072) A slit along the tool within the tolerance.
           std::optional<std::vector<detail::FaceNamer::Piece>> closed = without_slit(near, solids);
           if (closed && merges(*closed)) {
             solids = std::move(*closed);
           }
+          trace.mark("slit");
           // (mitcad#5621) A solid of the tool left out.
           if (drops_tool(solids, near)) {
             if (std::optional<std::vector<detail::FaceNamer::Piece>> held = holding_tool(near)) {
               solids = std::move(*held);
             }
           }
+          trace.mark("tool-held");
         }
         // (mitcad#5717) An exact join with a corner boolean() refuses as
         // stretched (detail::stretched_vertex) where the tool only touches
@@ -5181,6 +5227,49 @@ BooleanResult boolean_from(BooleanOp op, const std::vector<const Shape*>& target
 }
 
 } // namespace
+
+namespace detail {
+
+void trace_failed_boolean(BRepAlgoAPI_BooleanOperation& operation) {
+  if (!timing_phases()) {
+    return;
+  }
+  const occ::handle<Message_Report>& report = operation.GetReport();
+  if (report.IsNull()) {
+    return;
+  }
+  for (const Message_Gravity gravity : {Message_Fail, Message_Warning}) {
+    for (const occ::handle<Message_Alert>& alert : report->GetAlerts(gravity)) {
+      std::string shapes;
+      const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
+      if (!with.IsNull() && !with->GetShape().IsNull()) {
+        int faces = 0;
+        for (TopExp_Explorer face(with->GetShape(), TopAbs_FACE); face.More(); face.Next()) {
+          ++faces;
+        }
+        int edges = 0;
+        for (TopExp_Explorer edge(with->GetShape(), TopAbs_EDGE); edge.More(); edge.Next()) {
+          ++edges;
+        }
+        shapes = ": " + std::to_string(faces) + " faces, " + std::to_string(edges) + " edges";
+        Bnd_Box box;
+        BRepBndLib::Add(with->GetShape(), box, false);
+        if (!box.IsVoid() && !box.IsOpen()) {
+          const gp_Pnt low = box.CornerMin();
+          const gp_Pnt high = box.CornerMax();
+          char text[200];
+          std::snprintf(text, sizeof text, " in (%.4f, %.4f, %.4f) to (%.4f, %.4f, %.4f)", low.X(), low.Y(), low.Z(),
+                        high.X(), high.Y(), high.Z());
+          shapes += text;
+        }
+      }
+      std::fprintf(stderr, "boolean-trace: the kernel's boolean failed: %s %s%s\n",
+                   gravity == Message_Fail ? "error" : "warning", alert->DynamicType()->Name(), shapes.c_str());
+    }
+  }
+}
+
+} // namespace detail
 
 BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
                       double within) {

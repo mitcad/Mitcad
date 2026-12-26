@@ -20,10 +20,10 @@
 #      toolbar takes no choice while not shared: its Circles shows 3-Point
 #      Circle only while it runs (mitcad#4711), Center Diameter Circle again
 #      after it.
-#   5. Share variants with toolbar, checked in Preferences > Sketch (its
-#      search, mitcad#5804): the toolbar's Lines split button shows
-#      Midpoint Line at once; a variant chosen from the toolbar's Arcs
-#      submenu becomes the palette's too.
+#   5. Share variants with toolbar, checked in Preferences > Sketch (opened
+#      by the palette's settings button; its search, mitcad#5804): the
+#      toolbar's Lines split button shows Midpoint Line at once; a variant
+#      chosen from the toolbar's Arcs submenu becomes the palette's too.
 #   6. Remember variants on (Preferences > Sketch), MitCad started again (a new design): the
 #      palette and the toolbar show the choices again. Both options off,
 #      started again: the layout's defaults.
@@ -43,20 +43,44 @@
 source "$(dirname "$0")/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 
-# no_new_line text description: no line logged since the mark has the text.
+# no_new_line text description [text description]…: no line logged since the
+# mark has the text, nor the next one's. Read after a ui_step, whose sync
+# has waited for what the step set going.
 no_new_line() {
-  ui_sync
-  if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF -- "$1"; then
-    ui_fail "$2: '$1' was logged"
-  fi
-  echo "ok   $2"
+  while [ $# -ge 2 ]; do
+    ui_expect_none "$1" "$2"
+    shift 2
+  done
 }
 
-# split_shown path: the variant the newest "Ribbon split <path> shows <id>"
-# line names, once the events are handled.
-split_shown() {
+# split_shows path id description: the newest "Ribbon split <path> shows <id>"
+# line names exactly that variant, waited for.
+split_shows() {
+  local i shown=""
+  for i in $(seq 1 40); do
+    shown=$(grep "^Ribbon split $1 shows " "$UI_LOG" | tail -1 | sed 's/.* shows //')
+    [ "$shown" = "$2" ] && { echo "ok   $3"; return; }
+    ui_poll_pause "$i"
+  done
+  ui_fail "$3: the toolbar's $1 shows '$shown', not $2"
+}
+
+# sketch_on_xy: Create Sketch by its shortcut (Alt+S), then a click on the
+# XY plane it asks for. The command search, which ui_create_sketch goes
+# through, types the name and syncs three times more (mitcad#6751: there are
+# six sketches here). The caller marks before.
+sketch_on_xy() {
+  local i before
+  before=$(grep -c "Sketch started on xy" "$UI_LOG")
+  ui_key alt+s
+  ui_expect_new "Create Sketch: select a plane" "Alt+S: Create Sketch asks for a plane"
   ui_sync
-  grep "^Ribbon split $1 shows " "$UI_LOG" | tail -1 | sed 's/.* shows //'
+  ui_click_logged "Datum xy"
+  for i in $(seq 1 40); do
+    [ "$(grep -c "Sketch started on xy" "$UI_LOG")" -gt "$before" ] && return 0
+    ui_poll_pause "$i"
+  done
+  ui_fail "no sketch started on xy"
 }
 
 # section_y line title: the top of a section in a "Palette section places:
@@ -65,67 +89,148 @@ section_y() {
   sed -n "s/.*[:,] $2 \([0-9]*\).*/\1/p" <<< "$1"
 }
 
-# variants_option "search words" object: one of the variants' options
+# type_and_return text: typed into the field that has the keyboard, then
+# Return, which the field handles after the letters.
+type_and_return() {
+  xdotool type --delay 10 -- "$1"
+  ui_key Return
+}
+
+# variants_option "search words" object [next]: one of the variants' options
 # toggled in Preferences > Sketch (mitcad#5804: the Sketch Palette's rows
-# below the groups before): the page's search finds it, Return gives it
-# the keyboard, Space toggles it, Enter is OK. The caller marks before.
+# below the groups before), which the palette's settings button opens: the
+# page's search finds it, Return gives it the keyboard, Space toggles it,
+# Enter is OK. With `next` the option under it is toggled in the same visit
+# (Tab, Space). The caller marks before.
 variants_option() {
-  ui_step "Preferences: Sketch (search)"    ui_command "Preferences: Sketch"
+  local keys=(space) what="toggle it (Space)"
+  if [ "${3:-}" = next ]; then
+    keys=(space Tab space)
+    what="toggle it and the option under it (Space, Tab, Space)"
+  fi
+  palette_top
+  ui_step "the palette's settings button"  ui_click_logged "Palette paletteSettingsButton"
+  ui_expect_new "Preference page sketch opened" "it opens Preferences on Sketch"
   ui_focus_dialog '^Preferences$'
-  ui_step "search: $1"                     xdotool type --delay 20 -- "$1"
-  ui_sync
-  ui_step "Return (to the option)"         ui_key Return
-  ui_expect_new "Preferences search: Return focuses $2 on" "the search gives the option the keyboard"
-  ui_step "toggle (Space)"                 ui_key space
-  ui_step "OK (Enter)"                     ui_key Return
+  ui_step "search: $1, Return (to the option)" type_and_return "$1"
+  ui_expect_new "Preferences search: Return focuses $2 on Sketch" "the search gives the option the keyboard"
+  ui_step "$what, OK (Enter)"              ui_key "${keys[@]}" Return
   ui_focus_main
+}
+
+# palette_view: VX, VY, VW and VH, the palette's view as logged last.
+palette_view() {
+  local view vxy vsize
+  view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
+  [ -n "$view" ] || ui_fail "no Palette view line in the log"
+  read -r _ _ _ vxy _ vsize <<< "$view"
+  VX=${vxy%,*}
+  VY=${vxy#*,}
+  VW=${vsize%x*}
+  VH=${vsize#*x}
+}
+
+# palette_wheel button notches: the wheel (button 5 down, 4 up) over the
+# palette's scroll bar, at the right of its view (over the view the wheel
+# could turn a drop-down); a notch scrolls 60 px. The sync waits for the
+# places a scroll logs: no pause after the wheel. After palette_view.
+palette_wheel() {
+  xdotool mousemove $((X + (VX + VW + 4) * UI_SCALE)) $((Y + (VY + VH / 2) * UI_SCALE)) \
+    click --repeat "$2" --delay 20 "$1"
   ui_sync
 }
 
-# reveal name button: the palette scrolled by the wheel (button 5 down, 4
-# up) over its scroll bar, at the right of its view (over the view the
-# wheel could turn a drop-down), until "<name> at x,y" is
-# the newest place logged for it and that point is inside the view. A family
-# button can be partly visible while its menu corner is below the view.
+# palette_scrolled: how far the palette is scrolled (px), 0 when it never was.
+palette_scrolled() {
+  local scrolled
+  scrolled=$(sed -n 's/^Palette scrolled to \([0-9]*\) of .*/\1/p' "$UI_LOG" | tail -1)
+  echo "${scrolled:-0}"
+}
+
+# palette_top: the palette scrolled back to its top, where its title row is
+# in sight. The card's top stays as the message band's hint goes, and so
+# does the title row there: no band_rested before a click on it.
+palette_top() {
+  local scrolled
+  scrolled=$(palette_scrolled)
+  [ "$scrolled" -gt 0 ] || return 0
+  palette_view
+  palette_wheel 4 $(((scrolled + 59) / 60))
+}
+
+# notches_to name: the notches down that bring the button's section to the
+# view's lower edge, which `reveal` sends at once (each notch with a sync of
+# its own took up to half a second, mitcad#6751); at least 1. Never more than
+# notch by notch: a "…" button is in its section's last row, less than 70 px
+# above the next section's top. From the sections' places in the palette, as
+# long as no tool ran, whose Auto constraint section scrolls the palette.
+# After palette_view.
+notches_to() {
+  local section=Create above=0 top count=1
+  case $1 in
+    *" paletteMore_Create") section=Modify above=70 ;;
+    *" paletteMore_Modify") section=Constraints above=70 ;;
+    *" paletteMore_Constraints") section=Constraints ;;
+  esac
+  top=$(section_y "$(grep '^Palette section places: ' "$UI_LOG" | tail -1)" "$section")
+  if [ -n "$top" ] && ! grep -q '^Sketch tool ' "$UI_LOG"; then
+    count=$(((top - above - $(palette_scrolled) - VH + 59) / 60))
+  fi
+  [ "$count" -ge 1 ] || count=1
+  echo "$count"
+}
+
+# reveal name: the palette scrolled down by the wheel until "<name> at x,y"
+# is the newest place logged for it and that point is inside the view. A
+# family button can be partly visible while its menu corner is below the
+# view. Called after a sync (a ui_step's, band_rested's).
 reveal() {
-  local last point px py view vxy vsize vx vy vw vh
+  local last point px py
   for _ in $(seq 1 30); do
-    ui_sync
     last=$(grep -F -e "$1 at " -e "$1 out of sight" "$UI_LOG" | tail -1)
-    view=$(grep -E '^Palette view at ' "$UI_LOG" | tail -1)
-    [ -n "$view" ] || ui_fail "no Palette view line in the log"
-    read -r _ _ _ vxy _ vsize <<< "$view"
-    vx=${vxy%,*}
-    vy=${vxy#*,}
-    vw=${vsize%x*}
-    vh=${vsize#*x}
+    palette_view
     if [[ $last == *" at "* ]]; then
       point=${last##* }
       px=${point%,*}
       py=${point#*,}
-      ((px >= vx && px < vx + vw && py >= vy && py < vy + vh)) && return 0
+      ((px >= VX && px < VX + VW && py >= VY && py < VY + VH)) && return 0
+      palette_wheel 5 1
+    else
+      palette_wheel 5 "$(notches_to "$1")"
     fi
-    xdotool mousemove $((X + (vx + vw + 4) * UI_SCALE)) $((Y + (vy + vh / 2) * UI_SCALE)) click "$2"
-    sleep 0.3
   done
   ui_fail "'$1' did not come into sight in the palette"
 }
 
-# band_rested: in the Floating layout, until the message band shows no hint
-# in full. A hint that fades frees the band's row, and the Sketch Palette
-# above it is laid out anew, its buttons about 26 px lower: when that came
-# between a place's reading and the click, the click on Create's "…" started
-# Slot, the button above it. The band logs each change; a hint under the
-# pointer stays, and moves nothing then.
+# band_hint: the message band shows a hint in full (it logs each change).
+band_hint() {
+  local last
+  last=$(grep -E '^Message band (full|stub|freed|cleared)' "$UI_LOG" | tail -1)
+  [[ $last == "Message band full: hint "* ]]
+}
+
+# band_rested: the events are handled and, in the Floating layout, the
+# message band shows no hint in full: one it shows is closed with its ×, as
+# waiting for it to fade took up to 6 s each time (mitcad#6751). A hint that
+# goes frees the band's row, and the Sketch Palette above it is laid out
+# anew, its buttons about 26 px lower: when that came between a place's
+# reading and the click, the click on Create's "…" started Slot, the button
+# above it. The pointer rests on the hint's text first, which keeps the hint
+# from fading just before the click on the ×.
 band_rested() {
-  local i last
-  [ "${layout:-}" = floating ] || return 0
   ui_sync
-  for i in $(seq 1 65); do
-    last=$(grep -E '^Message band (full|stub|freed|cleared)' "$UI_LOG" | tail -1)
-    [[ $last == "Message band full: hint "* ]] || break
-    ui_poll_pause "$i"
+  [ "${layout:-}" = floating ] || return 0
+  for _ in 1 2 3; do
+    band_hint || return 0
+    xdotool mousemove $(ui_logged_at "Message band text")
+    ui_sync
+    band_hint || return 0
+    ui_click_logged "Message band close"
+    ui_sync
   done
+  if band_hint; then
+    ui_fail "the message band's hint did not close on its × (3 clicks)"
+  fi
 }
 
 # menu_down entries entry: the Down presses that reach `entry` in a menu
@@ -145,34 +250,34 @@ menu_down() {
 # family_choose family entry: the family's menu opened by a click on its
 # button's corner, the entry chosen with the keys.
 family_choose() {
-  local before menu
+  local before menu i
   band_rested
-  reveal "Palette paletteFamily_$1 corner" 5
+  reveal "Palette paletteFamily_$1 corner"
   before=$(grep -c "^Palette family menu $1 (click): " "$UI_LOG")
   ui_click_logged "Palette paletteFamily_$1 corner"
-  for _ in $(seq 1 25); do
+  for i in $(seq 1 40); do
     [ "$(grep -c "^Palette family menu $1 (click): " "$UI_LOG")" -gt "$before" ] && break
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   menu=$(grep "^Palette family menu $1 (click): " "$UI_LOG" | tail -1)
   [ -n "$menu" ] || ui_fail "the $1 menu did not open on a click on its corner"
-  xdotool key --delay 80 --repeat "$(menu_down "${menu#*: }" "$2")" Down
+  ui_key --repeat "$(menu_down "${menu#*: }" "$2")" Down
   ui_key Return
 }
 
 # toolbar_choose path entry: the toolbar's split button's arrow clicked,
 # the entry of its submenu chosen with the keys.
 toolbar_choose() {
-  local before menu
+  local before menu i
   before=$(grep -c "^Ribbon menu $1: " "$UI_LOG")
   ui_click_logged "Ribbon split $1 arrow"
-  for _ in $(seq 1 25); do
+  for i in $(seq 1 40); do
     [ "$(grep -c "^Ribbon menu $1: " "$UI_LOG")" -gt "$before" ] && break
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   menu=$(grep "^Ribbon menu $1: " "$UI_LOG" | tail -1)
   [ -n "$menu" ] || ui_fail "the toolbar's $1 submenu did not open"
-  xdotool key --delay 80 --repeat "$(menu_down "${menu#*: }" "$2")" Down
+  ui_key --repeat "$(menu_down "${menu#*: }" "$2")" Down
   ui_key Return
 }
 
@@ -202,7 +307,7 @@ place_current() {
 more_choose() {
   local before
   band_rested
-  reveal "Palette paletteMore_$1" 5
+  reveal "Palette paletteMore_$1"
   before=$(grep -c "^Palette more $1: " "$UI_LOG")
   ui_click_logged "Palette paletteMore_$1"
   more_pick "$1" "$2" "$before" "on a click"
@@ -221,10 +326,10 @@ more_keys() {
 # (more "Palette more <section>: " lines than `before`), the command chosen
 # with Down over the enabled entries and Return.
 more_pick() {
-  local menu disabled index=0 item
-  for _ in $(seq 1 25); do
+  local menu disabled index=0 item i
+  for i in $(seq 1 40); do
     [ "$(grep -c "^Palette more $1: " "$UI_LOG")" -gt "$3" ] && break
-    sleep 0.2
+    ui_poll_pause "$i"
   done
   menu=$(grep "^Palette more $1: " "$UI_LOG" | tail -1)
   [ "$(grep -c "^Palette more $1: " "$UI_LOG")" -gt "$3" ] || ui_fail "the $1 section's … menu did not open $4"
@@ -235,7 +340,7 @@ more_pick() {
     [[ ", ${disabled#*: }," == *", $item,"* ]] && continue
     index=$((index + 1))
     if [ "$item" = "$2" ]; then
-      xdotool key --delay 80 --repeat "$index" Down
+      ui_key --repeat "$index" Down
       ui_key Return
       return 0
     fi
@@ -244,11 +349,10 @@ more_pick() {
 }
 
 # more_has section yes|no ids…: the section's newest "…" menu lists each id
-# (yes) or none of them (no).
+# (yes) or none of them (no). Called once the menu's line is in the log.
 more_has() {
   local menu section=$1 want=$2 id
   shift 2
-  ui_sync
   menu=$(grep "^Palette more $section: " "$UI_LOG" | tail -1)
   for id in "$@"; do
     if [[ ", ${menu#*: }," == *", $id,"* ]]; then
@@ -260,24 +364,32 @@ more_has() {
   echo "ok   the $section section's … menu: $want $*"
 }
 
-# tab_to name: Tab pressed, one press at a time, until the palette's
-# button `name` has the keyboard ("Palette <name> has the keyboard" logged
-# after the press; the button logs it as Tab brings the keyboard to it).
+# tab_to name: Tab pressed until the palette's button `name` has the
+# keyboard ("Palette <name> has the keyboard" logged after the press; the
+# button logs it as Tab brings the keyboard to it). Five presses at a time
+# through the window's other controls, until one of the palette's buttons
+# has logged it, then one press at a time: Create's four family buttons and
+# its "…" come before Modify's "…", so five presses do not pass it (if they
+# did, the single presses would come round to it).
 tab_to() {
-  local start
+  local start presses=5
   for _ in $(seq 1 300); do
     start=$(wc -l < "$UI_LOG")
-    ui_key Tab
+    ui_key --repeat "$presses" Tab
     ui_sync
-    grep -qxF -- "Palette $1 has the keyboard" < <(tail -n +$((start + 1)) "$UI_LOG") && return 0
+    if [ "$presses" = 1 ]; then
+      grep -qxF -- "Palette $1 has the keyboard" < <(tail -n +$((start + 1)) "$UI_LOG") && return 0
+    elif grep -q "^Palette palette.* has the keyboard" < <(tail -n +$((start + 1)) "$UI_LOG"); then
+      presses=1
+    fi
     ui_crashed && ui_fail "crashed while Tab went on to the $1 button"
   done
-  ui_fail "300 presses of Tab did not bring the keyboard to the $1 button"
+  ui_fail "300 rounds of Tab did not bring the keyboard to the $1 button"
 }
 
-# logged_x name: the x of the newest "<name> at x,y" line.
+# logged_x name: the x of the newest "<name> at x,y" line, read after a
+# ui_step (which ends with a sync).
 logged_x() {
-  ui_sync
   grep -F "$1 at " "$UI_LOG" | tail -1 | sed -n 's/.* at \([0-9]*\),[0-9]*$/\1/p'
 }
 
@@ -301,7 +413,7 @@ for layout in floating docked; do
 
   echo "--- 1. The groups as the toolbar's"
   ui_mark
-  ui_step "create sketch on XY"            ui_create_sketch xy
+  ui_step "create sketch on XY (Alt+S)"    sketch_on_xy
   ui_expect_new "Palette sections: Create: Lines, point, Rectangles, Circles, Arcs, polygon, slot, spline, mirror, dimension | Modify: fillet, trim, extend, offset" \
     "Create's families and Modify's Trim and Offset"
   ui_expect_new "Palette family Lines: line" "the Lines button shows Line, the layout's default"
@@ -322,11 +434,11 @@ for layout in floating docked; do
     ui_fail "not Create, Modify, then Constraints from the top: $places"
   echo "ok   Modify sits between Create and Constraints"
   # The variants' options are in Preferences > Sketch (mitcad#5804).
-  no_new_line "Palette paletteRememberVariants" "no Remember variants in the palette"
-  no_new_line "Palette paletteShareVariants" "no Share variants with toolbar in the palette"
+  no_new_line "Palette paletteRememberVariants" "no Remember variants in the palette" \
+    "Palette paletteShareVariants" "no Share variants with toolbar in the palette"
 
   echo "--- 2. The menu opens when the pointer rests on the corner"
-  reveal "Palette paletteFamily_Lines corner" 5
+  reveal "Palette paletteFamily_Lines corner"
   ui_mark
   ui_step "pointer on the Lines corner"    xdotool mousemove $(ui_logged_at "Palette paletteFamily_Lines corner")
   ui_expect_new "Palette family menu Lines (hover): Line | Midpoint Line" "the menu opened on the rest"
@@ -354,19 +466,16 @@ for layout in floating docked; do
   ui_mark
   ui_step "rectangle tool (R)"             ui_key r
   ui_expect_new "Sketch tool " "another tool started"
-  ui_step "end the tool (Esc)"             ui_key Escape
-  ui_step "select all (Ctrl+A)"            ui_key ctrl+a
+  ui_step "end the tool (Esc), select all (Ctrl+A)" ui_key Escape ctrl+a
   ui_step "3-Point Circle from the Circles menu" family_choose Circles "3-Point Circle"
   ui_expect_new "Palette family Circles: circle_3pt" "the Circles button shows 3-Point Circle"
   ui_step "end the tool (Esc)"             ui_key Escape
-  no_new_line "Palette family Lines: " "Lines keeps Midpoint Line"
-  no_new_line "Ribbon variant chosen " "the toolbar takes no choice while not shared"
+  no_new_line "Palette family Lines: " "Lines keeps Midpoint Line" \
+    "Ribbon variant chosen " "the toolbar takes no choice while not shared"
   # The toolbar's Circles showed 3-Point Circle only while it ran
   # (mitcad#4711), its configured default again once it ended.
   ui_expect_new "Ribbon split SKETCH/CREATE/Circles shows sketch.circle_3pt" "the toolbar's Circles showed the running tool"
-  [ "$(split_shown SKETCH/CREATE/Circles)" = sketch.circle ] ||
-    ui_fail "the toolbar's Circles shows $(split_shown SKETCH/CREATE/Circles), not its configured default, after the tool"
-  echo "ok   the toolbar's Circles shows its configured default again"
+  split_shows SKETCH/CREATE/Circles sketch.circle "the toolbar's Circles shows its configured default again"
   place_current Lines
   ui_mark
   ui_step "the Lines button"               ui_click_logged "Palette paletteFamily_Lines"
@@ -380,7 +489,6 @@ for layout in floating docked; do
   ui_expect_new "Tool variants shared with the toolbar: on" "shared"
   ui_expect_new "Ribbon split SKETCH/CREATE/Lines shows sketch.line_midpoint" "the toolbar's Lines shows Midpoint Line"
   ui_expect_new "Ribbon split SKETCH/CREATE/Circles shows sketch.circle_3pt" "the toolbar's Circles shows 3-Point Circle"
-  ui_sync
   ui_mark
   ui_step "Center Point Arc from the toolbar" toolbar_choose SKETCH/CREATE/Arcs "Center Point Arc"
   ui_expect_new "Ribbon variant chosen SKETCH/CREATE/Arcs: sketch.arc_center" "the toolbar's choice taken"
@@ -399,26 +507,27 @@ for layout in floating docked; do
   ui_step "a wide window"                  xdotool windowsize "$UI_WINDOW" 1600 960
   ui_sync
   ui_mark
-  ui_step "create sketch on XY"            ui_create_sketch xy
+  ui_step "create sketch on XY (Alt+S)"    sketch_on_xy
   ui_expect_new "Palette family Lines: line_midpoint" "Lines shows Midpoint Line after the restart"
   ui_expect_new "Palette family Circles: circle_3pt" "Circles shows 3-Point Circle after the restart"
   ui_expect_new "Palette family Arcs: arc_center" "Arcs shows Center Point Arc after the restart"
   # The toolbar is made as the app starts, before the mark.
   ui_expect_log "Ribbon split SKETCH/CREATE/Lines shows sketch.line_midpoint" "the toolbar shows them too (still shared)"
   ui_mark
-  variants_option "Remember variants" sketchRememberVariants
+  # Both off in one visit: Share variants with toolbar is the row under
+  # Remember variants.
+  variants_option "Remember variants" sketchRememberVariants next
   ui_expect_new "Tool variants remembered: off" "not remembered"
-  ui_mark
-  variants_option "Share variants with toolbar" sketchShareVariants
   ui_expect_new "Tool variants shared with the toolbar: off" "not shared"
-  ui_expect_new "Ribbon split SKETCH/CREATE/Lines shows sketch.line" "the toolbar's configured Line again"
+  ui_expect_new "Ribbon split SKETCH/CREATE/Lines shows sketch.line" "the toolbar's Lines changed"
+  split_shows SKETCH/CREATE/Lines sketch.line "the toolbar's configured Line again"
   ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
   ui_expect_new "Sketch finished" "the sketch finished"
   ui_stop_app
   ui_start_app --chrome="$layout"
   ui_sync
   ui_mark
-  ui_step "create sketch on XY"            ui_create_sketch xy
+  ui_step "create sketch on XY (Alt+S)"    sketch_on_xy
   ui_expect_new "Palette family Lines: line" "a fresh session starts from the layout's Line"
   no_new_line "Palette family Lines: line_midpoint" "Midpoint Line is not remembered"
 
@@ -431,12 +540,12 @@ for layout in floating docked; do
   ui_expect_new "Palette buttons clipped: none" "no button is clipped, the … buttons too"
   # The last column: under Create's seventh button (Slot by default), in
   # every section.
-  ui_step "Create's … button in sight"     reveal "Palette paletteMore_Create" 5
+  ui_step "Create's … button in sight"     reveal "Palette paletteMore_Create"
   create_x=$(logged_x "Palette paletteMore_Create")
   slot_x=$(logged_x "Palette paletteCreate_sketch.slot")
-  ui_step "Modify's … button in sight"     reveal "Palette paletteMore_Modify" 5
+  ui_step "Modify's … button in sight"     reveal "Palette paletteMore_Modify"
   modify_x=$(logged_x "Palette paletteMore_Modify")
-  ui_step "Constraints' … button in sight" reveal "Palette paletteMore_Constraints" 5
+  ui_step "Constraints' … button in sight" reveal "Palette paletteMore_Constraints"
   constraints_x=$(logged_x "Palette paletteMore_Constraints")
   [ -n "$create_x" ] && [ -n "$slot_x" ] && [ -n "$modify_x" ] && [ -n "$constraints_x" ] ||
     ui_fail "the … buttons' places are not all logged: $create_x $slot_x $modify_x $constraints_x"
@@ -456,7 +565,8 @@ for layout in floating docked; do
   ui_expect_new "Sketch tool Ellipse" "the Ellipse tool started"
   ui_step "end the tool (Esc)"             ui_key Escape
 
-  ui_step "Modify's … button in sight"     reveal "Palette paletteMore_Modify" 5
+  band_rested
+  ui_step "Modify's … button in sight"     reveal "Palette paletteMore_Modify"
   ui_mark
   ui_step "Modify's … menu"                ui_click_logged "Palette paletteMore_Modify"
   ui_expect_new "Palette more Modify: " "Modify's … menu opened"
@@ -477,7 +587,7 @@ for layout in floating docked; do
   more_has Constraints yes sketch.auto_constrain sketch.show_unconstrained_profile sketch.toggle_annotations
   more_has Constraints no sketch.constraint.coincident sketch.equal_spacing
   ui_expect_new "Palette more Constraints chosen: sketch.toggle_annotations" "Hide/Show chosen"
-  ui_expect_new "Sketch dimensions and constraints hidden" "the constraints and dimensions are hidden"
+  ui_expect_new "Sketch dimensions hidden, constraints hidden" "the constraints and dimensions are hidden"
 
   echo "--- 8. Modify's … menu from the keyboard"
   ui_mark
@@ -492,8 +602,7 @@ for layout in floating docked; do
     more_has Modify no sketch.fillet sketch.trim sketch.extend sketch.offset
     ui_step "Esc"                          ui_key Escape
     ui_expect_new "Palette more Modify closed" "Esc closed it"
-    no_new_line "Palette more Modify chosen: " "no entry chosen"
-    no_new_line "Sketch tool " "no tool started"
+    no_new_line "Palette more Modify chosen: " "no entry chosen" "Sketch tool " "no tool started"
   done
   ui_mark
   ui_step "Break from Modify's … menu with Down and Return" more_keys Modify sketch.break

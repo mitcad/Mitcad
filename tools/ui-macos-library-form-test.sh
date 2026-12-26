@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/library/ComponentForm.cpp app/library/EditOptionsPanel.cpp app/files/LibraryDialogs.cpp
+# check-all sources: app/library/PlacingOptions.cpp app/commands/MountCommands.cpp
 # check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: app/forms/ParameterForm.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/library-form.mitcad-ui tools/ui-scripts/library-form.json
 # check-all sources: tools/ui-scripts/library-form-cable-box.json
-# The form of a configurable library design in Insert from Library and Edit
-# Options (mitcad#2691) on macOS, through the test driver
+# The form of a configurable library design in Place Component, where Insert
+# from Library leads (mitcad#6923), and in Edit Options (mitcad#2691) on macOS, through the test driver
 # (tools/ui-scripts/library-form.mitcad-ui, the same script as the Linux
 # test's), with a library of one synthetic cable box made here and fetched
-# from a local git repository: the form in place of the size, Length typed
-# and inserted, the same values inserted again reusing the component, and
+# from a local git repository: the form on the card, Length typed
+# and placed, the same values inserted again reusing the component, and
 # Edit Options changing one occurrence only.
 # Usage: tools/ui-macos-library-form-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
@@ -43,7 +44,7 @@ setup "$1" "$2" > "$UI_OUT/setup.log" 2>&1 || {
 }
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/library-form.mitcad-ui \
   ui_run_app library-form --ui=qt --no-recovery --no-mcp --open "$files/library-form.mitcad"
-ui_expect_log '^Library form of test-forms/cable-box$' 'Insert from Library shows the form in place of the size'
+ui_expect_log '^Placing options form of test-forms/cable-box$' 'Place Component shows the form'
 ui_expect_log ': reused$' 'the same values again reuse the component'
 ui_expect_log 'TestDriver: done' 'the form inserted, reused and changed one occurrence in one undo step each'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'

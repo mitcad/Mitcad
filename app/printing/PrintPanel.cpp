@@ -21,6 +21,7 @@
 #include <QtLogging>
 
 #include "../platform/MacDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad::printing {
 namespace {
@@ -106,7 +107,7 @@ PrintPanel::PrintPanel(const QString& title, PictureFor pictureFor, bool sketchO
   }
   refresh(true);
   m_opened = true;
-  qInfo().noquote() << QStringLiteral("Print panel opened: %1, %2").arg(m_picture.name, summary());
+  qInfo().noquote() << QStringLiteral("Print panel opened: %1, %2").arg(logname::design(m_picture.name), summary());
   m_logged = summary();
   mac::styleDialog(this);
 }

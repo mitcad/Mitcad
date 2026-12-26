@@ -243,7 +243,14 @@ fn boring_starts_in_the_drilled_hole_and_never_past_its_bottom() {
     let e = from(&[hole(20.0, -25.0)]).unwrap_err();
     assert_eq!(
         e.message,
-        "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -25. Drill deeper, or stop the boring there."
+        "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -25 mm. Drill deeper, or stop the boring there."
+    );
+    // For agents and the log as before (mitcad#6648).
+    assert_eq!(
+        e.detail.as_deref(),
+        Some(
+            "The drilled hole is not deep enough for the boring bar: its full diameter ends at Z -25. Drill deeper, or stop the boring there."
+        )
     );
     // Wide but shallow over narrower and deep: from the deep one.
     let narrow = hole(16.0, -32.0);

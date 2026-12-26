@@ -542,17 +542,20 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
     double dx = 0, dy = 0;
     QRegularExpression re;
     if ((phase != QStringLiteral("press") && phase != QStringLiteral("move") && phase != QStringLiteral("release")) ||
-        (!none && a.at(2) != QStringLiteral("left") && a.at(2) != QStringLiteral("right")) ||
+        (!none && a.at(2) != QStringLiteral("left") && a.at(2) != QStringLiteral("right") &&
+         a.at(2) != QStringLiteral("middle")) ||
         (phase != QStringLiteral("move") && none) || a.size() == 4 ||
         (a.size() == 5 && (!toNumber(a.at(3), dx) || !toNumber(a.at(4), dy)))) {
-      fail(line, QStringLiteral("pointer-logged press|move|release <regex> none|left|right [dx dy]")); return;
+      fail(line, QStringLiteral("pointer-logged press|move|release <regex> none|left|right|middle [dx dy]")); return;
     }
     if (!regex(a.at(1), re)) return;
     // The right button for a context menu where it is logged (mitcad#2071:
-    // the orientation cube's).
-    const Qt::MouseButton button = none                               ? Qt::NoButton
-                                   : a.at(2) == QStringLiteral("right") ? Qt::RightButton
-                                                                        : Qt::LeftButton;
+    // the orientation cube's), the middle one for the view's own orbit
+    // from there (mitcad#6567).
+    const Qt::MouseButton button = none                                  ? Qt::NoButton
+                                   : a.at(2) == QStringLiteral("right")  ? Qt::RightButton
+                                   : a.at(2) == QStringLiteral("middle") ? Qt::MiddleButton
+                                                                         : Qt::LeftButton;
     const auto at = std::make_shared<QPoint>();
     whenReady(
         [this, re, at] {

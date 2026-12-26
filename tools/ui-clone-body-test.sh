@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MoveCommands.cpp app/commands/ModifyCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp app/resources/layout/default.json tools/cli
-# check-all sources: core/model/src/document/body_clone.rs core/model-api/src/body_clone.rs
+# check-all sources: core/model-commands/src/document/body_clone.rs core/model-api/src/body_clone.rs
 # Clone Body (mitcad#3834, GitHub mitcad/Mitcad#1330) through the real UI,
 # on a design that mitcad-cli makes: Part:1 (O1, C1) with its body Part
 # (F2.b0, named as its component, mitcad#5791); in the root Body1 (F4.b0)

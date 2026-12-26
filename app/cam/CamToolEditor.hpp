@@ -101,6 +101,10 @@ struct CamToolEditorOptions {
   // material it starts at (a setup's stock material; empty: the first).
   QList<std::pair<QString, QJsonObject>> machines;
   QString material;
+  // The design's length unit, which the model reads a bare number in: the
+  // sizes, the feeds and their labels are in it (mitcad#6456). The tool is
+  // kept in mm and mm/min.
+  QString lengthUnit = QStringLiteral("mm");
 };
 
 // `tool` as stored (empty: a new tool of the first kind) edited; the tool as

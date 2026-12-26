@@ -274,8 +274,10 @@ void usedSketchesTests() {
   CHECK(rows.contains(QStringLiteral("Root/Sketches/Sketch2")));
   CHECK(!rows.contains(QStringLiteral("Root/Sketches/Sketch1")));
   CHECK(!rows.contains(QStringLiteral("Root/Sketches/Sketch3")));
-  // No feature rows under the sketches while on.
-  CHECK(!rows.contains(QStringLiteral("Root/Sketches/Sketch2/Extrude1")));
+  // No feature rows under a used sketch while on.
+  for (auto it = rows.cbegin(); it != rows.cend(); ++it) {
+    CHECK(!it.key().startsWith(QStringLiteral("Root/Features/Extrude1/Sketch1/")));
+  }
 
   // Off again: as before.
   panel.setConsumeSketches(false);
@@ -750,11 +752,14 @@ void foldersTests() {
   {
     BrowserPanel panel;
     panel.rebuild(snapshot, false);
+    bool found = false;
     for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
       if (row.node.path == QStringLiteral("Root/Frame")) {
+        found = true;
         CHECK(row.eyeOn && row.tone.isEmpty());
       }
     }
+    CHECK(found);
   }
 }
 
@@ -775,6 +780,46 @@ void reorderedRowsTests() {
   CHECK(components == QStringList({QStringLiteral("Root"), QStringLiteral("Root/Frame"),
                                    QStringLiteral("Root/Frame/Panel:1"), QStringLiteral("Root/Frame/Rail:1"),
                                    QStringLiteral("Root/Post:1")}));
+}
+
+// The CNC rows' reasons (mitcad#6495): a failed operation's and a lathe
+// setup's lengths in the design's length unit, each joined to it with a
+// nonbreaking space (mitcad#6662), without the tail a refusal carries its
+// place in.
+void camReasonTests() {
+  DocumentSnapshot snapshot = design();
+  const QString refusal =
+      QStringLiteral("The helix into this area cannot be made: the Minimum Ramp Diameter is 12.7 mm, and at most "
+                     "6.35 mm fits here. Use a smaller tool or a smaller Minimum Ramp Diameter.\n"
+                     "[placed: {\"detail\":\"At work X 10.000\",\"places\":[{\"kind\":"
+                     "\"point\",\"at\":[10,0,0]}]}]");
+  const QJsonObject adaptive{{QStringLiteral("id"), 1},
+                             {QStringLiteral("name"), QStringLiteral("Adaptive 1")},
+                             {QStringLiteral("state"), QStringLiteral("failed")},
+                             {QStringLiteral("error"), refusal}};
+  snapshot.camSetups.append(QJsonObject{{QStringLiteral("id"), 1},
+                                        {QStringLiteral("name"), QStringLiteral("Mill")},
+                                        {QStringLiteral("operations"), QJsonArray{adaptive}}});
+  snapshot.camSetups.append(
+      QJsonObject{{QStringLiteral("id"), 2},
+                  {QStringLiteral("name"), QStringLiteral("Turn")},
+                  {QStringLiteral("error"), QStringLiteral("The bar (38.1 mm) is thinner than the part (40 mm).")},
+                  {QStringLiteral("operations"), QJsonArray()}});
+  const auto tip = [&snapshot](const char* unit, const char* row) {
+    snapshot.lengthUnit = QString::fromLatin1(unit);
+    BrowserPanel panel;
+    panel.rebuild(snapshot, false);
+    const auto* tree = panel.findChild<QTreeWidget*>();
+    return tree != nullptr ? rowNamed(tree, QString::fromLatin1(row)).data(Qt::ToolTipRole).toString() : QString();
+  };
+  CHECK(tip("in", "Adaptive 1")
+            .endsWith(QStringLiteral("the Minimum Ramp Diameter is 0.5\u00a0in, and at most 0.25\u00a0in fits here. "
+                                 "Use a smaller tool or a smaller Minimum Ramp Diameter.")));
+  CHECK(tip("mm", "Adaptive 1")
+            .endsWith(QStringLiteral("the Minimum Ramp Diameter is 12.7\u00a0mm, and at most 6.35\u00a0mm fits here. "
+                                 "Use a smaller tool or a smaller Minimum Ramp Diameter.")));
+  CHECK(tip("in", "Turn") == QStringLiteral("Turn: The bar (1.5\u00a0in) is thinner than the part (1.5748\u00a0in)."));
+  CHECK(tip("mm", "Turn") == QStringLiteral("Turn: The bar (38.1\u00a0mm) is thinner than the part (40\u00a0mm)."));
 }
 
 } // namespace
@@ -821,6 +866,7 @@ int browserRolesTests() {
   originsFolderEyeTests();
   foldersTests();
   reorderedRowsTests();
+  camReasonTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserRolesTests);

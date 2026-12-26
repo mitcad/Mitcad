@@ -7512,7 +7512,10 @@ fn board_hole_reads_as_a_hole() {
 /// profile names the outline sketch, whose feature no timeline item lists
 /// either. The item comes as that extrusion at its place, named by the
 /// extrusion's tail; the outline sketch comes as a sketch item of its own
-/// right before it, which the extrusion's profile names.
+/// right before it, which the extrusion's profile names. Unlike a loose
+/// sketch it has a sketch feature, whose plane input (here the XY origin
+/// plane) is the sketch's plane, so the import puts the sketch on that
+/// plane rather than on a fixed plane in its place (mitcad#3162).
 #[test]
 fn a_board_item_comes_as_its_boards_extrusion() {
     let make = |class: &str| {
@@ -7532,6 +7535,10 @@ fn a_board_item_comes_as_its_boards_extrusion() {
     assert_eq!(sketch["index"], 1);
     assert_eq!(sketch["_f3d"]["object_id"], 40);
     assert_eq!(sketch["_f3d"]["sketch_for"], 0);
+    let plane = &sketch["detail"]["referencePlane"];
+    assert_eq!(plane["kind"], "construction_plane", "{plane}");
+    assert_eq!(plane["origin"], "XY", "{plane}");
+    assert_eq!(plane["geometry"]["normal"], json!([0.0, 0.0, 1.0]));
     let board = &items[1];
     assert_eq!(board["objectType"], "ExtrudeFeature", "{board}");
     assert_eq!(board["index"], 0);
@@ -9084,8 +9091,11 @@ fn a_text_along_an_open_arc_says_which_way_its_characters_face() {
     assert_eq!(read(true, 0.378), (serde_json::json!(true), yes.clone()));
     // Hanging from the arc inside: below, its up away from the centre.
     assert_eq!(read(true, 0.078), (serde_json::json!(false), yes));
-    // Standing on the arc inside (mitcad#5404): above, no flag.
+    // Its up toward the centre (mitcad#5404), by the characters and not by
+    // the order they are stored in, no flag: standing on the arc inside
+    // above, hanging from it (the ascender less the height) below.
     assert_eq!(read(false, 0.378), (serde_json::json!(true), None));
+    assert_eq!(read(false, 0.078), (serde_json::json!(false), None));
     // The same record as a line: no arc, so no flag, and the side from the
     // order (the second character further along the first's baseline:
     // above), not from the distances an arc would give (below).

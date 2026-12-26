@@ -28,7 +28,8 @@ use super::mapping::map_params;
 use super::reference::FaceRef;
 use super::thread::{ThreadEnd, thread_part};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{Kernel, KnurlFace, KnurlSpec};
@@ -232,6 +233,14 @@ impl FeatureInfo for KnurlDef {
             ));
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.faces.iter().map(|face| face.body)).making_own_bodies()
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

@@ -127,7 +127,7 @@ fn the_panels_size_table_lists_the_fine_pitches_of_optics_after_the_coarse_ones(
     };
     assert_eq!(
         size("30")["designations"],
-        json!(["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1"])
+        json!(["M30x3.5", "M30x3", "M30x2", "M30x1.5", "M30x1", "M30x0.75"])
     );
     assert_eq!(
         size("42")["designations"],
@@ -137,7 +137,7 @@ fn the_panels_size_table_lists_the_fine_pitches_of_optics_after_the_coarse_ones(
     );
     assert_eq!(
         size("50")["designations"],
-        json!(["M50x3", "M50x2", "M50x1.5", "M50x0.75"])
+        json!(["M50x3", "M50x2", "M50x1.5", "M50x1", "M50x0.75"])
     );
     for (name, first, last) in [
         ("48", "M48x5", "M48x0.75"),

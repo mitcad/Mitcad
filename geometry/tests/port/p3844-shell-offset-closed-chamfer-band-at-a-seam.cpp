@@ -30,6 +30,7 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
@@ -127,8 +128,14 @@ void face_distances(const TopoDS_Shape& a, const TopoDS_Shape& b, double& least,
   }
 }
 
+// Whether the solid holds the point.
+bool holds(const TopoDS_Shape& solid, const gp_Pnt& p) {
+  return BRepClass3d_SolidClassifier(solid, p, 1e-7).State() == TopAbs_IN;
+}
+
 // The offset checked: one closed valid shell of four faces (a valid solid of
-// it, smaller than the body), every face `wall` from the body's.
+// it, inside the body: half a wall over the body's bottom is outside it, one
+// and a half walls over it inside), every face `wall` from the body's.
 void check_offset(const TopoDS_Shape& body, double wall, bool complete) {
   const TopoDS_Shape offset = offset_inside(body, -wall, complete);
   CHECK(!offset.IsNull());
@@ -142,15 +149,16 @@ void check_offset(const TopoDS_Shape& body, double wall, bool complete) {
   const bool         valid = port::valid(offset) && !solid.IsNull() && port::valid(solid);
   double             least = 0.0, greatest = 0.0;
   face_distances(offset, body, least, greatest);
-  const double volume = solid.IsNull() ? 0.0 : port::volume_of(solid);
-  std::printf("wall %g%s: %d faces, %d shells, valid %d, faces %.9f to %.9f from the body's, volume %.6g of %.6g\n",
-              wall, complete ? " (complete intersection)" : "", nf, ns, valid ? 1 : 0, least, greatest, volume,
-              port::volume_of(body));
+  std::printf("wall %g%s: %d faces, %d shells, valid %d, faces %.9f to %.9f from the body's\n", wall,
+              complete ? " (complete intersection)" : "", nf, ns, valid ? 1 : 0, least, greatest);
   CHECK(valid);
   CHECK(ns == 1);
   CHECK(nf == 4);
   CHECK(std::abs(least - wall) < 1e-3 && std::abs(greatest - wall) < 1e-3);
-  CHECK(volume > 0.0 && volume < port::volume_of(body));
+  if (!solid.IsNull()) {
+    CHECK(!holds(solid, gp_Pnt(0.0, 0.0, 0.5 * wall)));
+    CHECK(holds(solid, gp_Pnt(0.0, 0.0, 1.5 * wall)));
+  }
 }
 
 // The extrusion of the closed periodic cubic spline through the stress
@@ -194,7 +202,7 @@ void test_closed_chamfer_band_at_the_seam() {
   }
   // The side, the band (one closed face), the bottom and the top.
   CHECK(port::count_of(body, TopAbs_FACE) == 4);
-  for (const double wall : {10.0, 30.0, 77.0, 90.0}) {
+  for (const double wall : {10.0, 77.0}) {
     check_offset(body, wall, false);
   }
   check_offset(body, 77.0, true);

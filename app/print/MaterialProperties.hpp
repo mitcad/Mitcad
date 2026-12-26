@@ -25,6 +25,7 @@ class QTreeWidgetItem;
 namespace mitcad {
 
 class CommandContext;
+class RubberBox;
 
 // A unit of a material's values (mitcad#1213, the `material_units` query):
 // its symbol and how a value in the model's unit (g/cm³, MPa, °C,
@@ -93,7 +94,8 @@ QString materialCurveText(const QJsonArray& points, const MaterialUnit& unit);
 // S-N curve: Cycles and Stress amplitude), Thermal (maximum service temperature,
 // coefficient of thermal expansion) and, for an FDM plastic, Printing (the
 // print settings' extruder and bed temperatures: the same values as the
-// Filament tab's, no second set), each a field with its unit in the
+// Filament tab's, no second set), and Rubber (mitcad#6862: the law of a rubber
+// or a TPU, RubberProperties.hpp), each a field with its unit in the
 // design's units; a value not given is empty with the placeholder "Not
 // given", never 0. Then where the values came from (the reference) and
 // one line that they are typical, to be checked against the supplier's
@@ -111,6 +113,9 @@ public:
 
   // The units the fields show (a design's).
   void setUnits(const MaterialUnits& units);
+  // Asks the model a query, for what it makes of a rubber's values
+  // (mitcad#6862); throws what the model refuses.
+  void setQuery(std::function<QJsonObject(const QJsonObject&)> query);
   // Shows a material's values (its fields as the `materials` query or a
   // library item gives them); `printing` shows the Printing group.
   void setMaterial(const QJsonObject& fields, bool editable, bool printing);
@@ -126,12 +131,15 @@ public:
   // The fields' places, "<prefix> property <key> at x,y"; the curve's
   // table as a property, its buttons "<prefix> curve add at x,y" and
   // "<prefix> curve remove at x,y", the S-N curve's "<prefix> sn_curve add
-  // at x,y" and "<prefix> sn_curve remove at x,y".
+  // at x,y" and "<prefix> sn_curve remove at x,y"; the Rubber group's
+  // "<prefix> rubber <name> at x,y".
   QStringList places(const QString& prefix, const std::function<QString(QWidget*, const QPoint&)>& at) const;
 
 signals:
   // A value changed: `edit_material`'s fields, a description for the log.
   void changeRequested(const QJsonObject& change, const QString& what);
+  // The Rubber group's fields came or went: the places are others.
+  void fieldsChanged();
 
 private:
   struct Field {
@@ -186,6 +194,7 @@ private:
   QVector<std::pair<QLabel*, QVector<int>>> m_groups;
   QString m_search; // setSearch's
   QWidget* m_rows = nullptr;
+  RubberBox* m_rubber = nullptr;
   QLabel* m_reference = nullptr;
   QLabel* m_caution = nullptr;
   QLabel* m_error = nullptr;

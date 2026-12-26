@@ -19,6 +19,7 @@
 #include "../framework/Dialogs.hpp"
 #include "IamImport.hpp"
 #include "IamMissingFiles.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -43,9 +44,11 @@ void MainWindow::locateMissingFile(const QString& component) {
   // The saved path's file name, with either separator whatever the system.
   const QString name = saved.section(QRegularExpression(QStringLiteral("[\\\\/]")), -1);
   const bool assembly = name.endsWith(QStringLiteral(".iam"), Qt::CaseInsensitive) ||
-                        name.endsWith(QStringLiteral(".sldasm"), Qt::CaseInsensitive);
-  // Files of the missing one's own extension (.ipt and .iam, or .sldprt and
-  // .sldasm, mitcad#2929), in both spellings.
+                        name.endsWith(QStringLiteral(".sldasm"), Qt::CaseInsensitive) ||
+                        name.endsWith(QStringLiteral(".asm"), Qt::CaseInsensitive);
+  // Files of the missing one's own extension (.ipt and .iam, .sldprt and
+  // .sldasm, mitcad#2929, or .par, .psm and .asm, mitcad#6766), in both
+  // spellings.
   const QString suffix = QFileInfo(name).suffix().toLower();
   const QString patterns = suffix.isEmpty() ? QStringLiteral("*")
                                             : QStringLiteral("*.%1 *.%2").arg(suffix, suffix.toUpper());
@@ -54,7 +57,7 @@ void MainWindow::locateMissingFile(const QString& component) {
   if (const QStringList folders = iamSearchFolders(QSettings()); start.isEmpty() && !folders.isEmpty()) {
     start = folders.first();
   }
-  qInfo().noquote() << QStringLiteral("Locate Missing File of %1: %2").arg(componentName, name);
+  qInfo().noquote() << QStringLiteral("Locate Missing File of %1: %2").arg(componentName, logname::file(name));
   const QString file =
       dialogChooseFile(this, tr("Locate %1").arg(name), start,
                        assembly ? tr("Assemblies (%1)").arg(patterns) : tr("Parts (%1)").arg(patterns), tr("&Use"),
@@ -79,7 +82,7 @@ void MainWindow::locateMissingFile(const QString& component) {
   qInfo().noquote() << QStringLiteral("Locate Missing File of %1: %2 %3 imported, %4 bodies, %5 occurrences placed%6; "
                                       "%7 of its files missing")
                            .arg(componentName, assembly ? QStringLiteral("assembly") : QStringLiteral("part"),
-                                QFileInfo(file).fileName())
+                                logname::file(QFileInfo(file).fileName()))
                            .arg(bodies)
                            .arg(placed)
                            .arg(renamed ? QStringLiteral(", another name") : QString())

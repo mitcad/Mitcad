@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/print app/browser/BrowserMaterialMenu.cpp app/framework/TestDriver.cpp core/model/src/material.rs core/model/src/document/materials.rs app/browser/AppearanceDialog.cpp app/commands/MaterialCommands.cpp
+# check-all sources: app/print app/browser/BrowserMaterialMenu.cpp app/framework/TestDriver.cpp core/model-leaves/src/material.rs core/model/src/document/materials.rs app/browser/AppearanceDialog.cpp app/commands/MaterialCommands.cpp
 # check-all sources: core/model-base/src/material_class.rs core/model-base/src/appearance.rs
 # A filament's colour is its appearance (mitcad#1055), in the build VM: the
 # same driver script as the Linux and macOS tests

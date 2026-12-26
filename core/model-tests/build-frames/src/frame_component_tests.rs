@@ -260,6 +260,7 @@ fn an_edit_lays_the_frame_out_again_inside_its_component_through_any_member_or_i
     .unwrap();
     all_ok(&doc);
     assert_eq!(edited["count"], 8, "{edited}");
+    assert_eq!(edited["fasteners"], 12, "{edited}");
     assert_eq!(edited["frame_component"], made["frame_component"]);
     all_inside(&doc, &lead, frame);
     let (members, fasteners) = of_frame(&doc, &lead);
@@ -276,6 +277,11 @@ fn an_edit_lays_the_frame_out_again_inside_its_component_through_any_member_or_i
         .collect();
     assert_eq!(named, vec!["Wall 1"]);
     assert_eq!(doc.undo_label(), Some("Edit Wall 1"));
+    // One undo step.
+    doc.undo();
+    let (members, fasteners) = of_frame(&doc, &lead);
+    assert_eq!((members.len(), fasteners.len()), (6, 16));
+    doc.redo();
     // Through its component: the preview, an edit, the walls' joins.
     let preview = query(
         &doc,
@@ -299,6 +305,10 @@ fn an_edit_lays_the_frame_out_again_inside_its_component_through_any_member_or_i
     );
     all_ok(&doc);
     assert_eq!(w2["relaid"], json!([lead]), "{w2}");
+    // The corner gives it one more stud, with two screws at each plate.
+    member_by_key(&doc, &lead, "junction.Wall_2.0");
+    let joined = of_frame(&doc, &lead);
+    assert_eq!((joined.0.len(), joined.1.len()), (7, 20));
     // Removed as a set through its component: everything of it, the
     // component too; the other frame stays.
     command(
@@ -311,6 +321,20 @@ fn an_edit_lays_the_frame_out_again_inside_its_component_through_any_member_or_i
     let f2 = uid(&w2["frame_component"]);
     let in_host: Vec<ComponentUid> = doc.assembly().children(host).map(|o| o.component).collect();
     assert_eq!(in_host, vec![f2]);
+    // Removed by its lead: its fasteners go too (the other frame has none).
+    doc.undo();
+    assert_eq!(of_frame(&doc, &lead), joined);
+    command(
+        &mut doc,
+        json!({"cmd": "build_remove", "component": lead, "set": true}),
+    )
+    .unwrap();
+    assert!(of_frame(&doc, &lead).0.is_empty());
+    assert!(
+        parts_of(&doc).iter().all(|p| p["role"] != "fastener"),
+        "{:?}",
+        parts_of(&doc)
+    );
 }
 
 #[test]
@@ -443,8 +467,8 @@ fn a_flat_frame_saved_before_loads_and_edits_in_its_host() {
 #[test]
 fn the_cut_list_goes_by_frame() {
     let mut doc = design();
-    let w1 = wall(&mut doc, [0.0, 0.0, 0.0], [1800.0, 0.0, 0.0], json!({}));
-    let w2 = wall(
+    wall(&mut doc, [0.0, 0.0, 0.0], [1800.0, 0.0, 0.0], json!({}));
+    wall(
         &mut doc,
         [0.0, 3000.0, 0.0],
         [1800.0, 3000.0, 0.0],
@@ -474,5 +498,4 @@ fn the_cut_list_goes_by_frame() {
         frames[first_of_2..].iter().all(|f| *f == "Wall 2"),
         "{frames:?}"
     );
-    let _ = (w1, w2);
 }

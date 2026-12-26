@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCamTurning.cpp core/model/src/cam/threading.rs core/model/src/document/cam/turning.rs
-# check-all sources: core/model-api/src/cam.rs core/model-api/src/threads.rs core/cam/src/turning/ops.rs tools/cli
+# check-all sources: app/cam/MainWindowCamTurning.cpp core/model-cam/src/cam/threading.rs core/model-cam/src/document/cam/turning.rs
+# check-all sources: core/model/src/document/threads.rs core/model-api/src/cam.rs core/model-api/src/threads.rs core/cam/src/turning/ops.rs tools/cli
 # check-all sources: tools/ui-scripts/cam-threading-2782.mitcad-ui tools/ui-scripts/cam-threading-2782.json
 # Turn Threading from the thread table and the picked face (mitcad#2782,
 # GitHub mitcad/Mitcad#852, app/COMMANDS.md "Turn Threading from the thread

@@ -41,6 +41,17 @@ fn close(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * (1.0 + a.abs().max(b.abs()))
 }
 
+/// The points FreeCAD answers though the curve has none a constraint can
+/// name: the origin for the centre of a line or a spline, and a closed
+/// circle's or ellipse's point at angle 0 for its start and end.
+fn only_freecad_names(curve: &Curve, pos: PointPos) -> bool {
+    match curve {
+        Curve::Line { .. } | Curve::BSpline(_) | Curve::Bezier { .. } => pos == PointPos::Mid,
+        Curve::Circle { .. } | Curve::Ellipse { .. } => pos != PointPos::Mid,
+        _ => false,
+    }
+}
+
 /// The differences between one sketch and FreeCAD's dump of it.
 fn compare(name: &str, sketch: &Sketch, dump: &Value, out: &mut Vec<String>) {
     let mut differ = |what: String| out.push(format!("{name}: {what}"));
@@ -104,12 +115,21 @@ fn compare(name: &str, sketch: &Sketch, dump: &Value, out: &mut Vec<String>) {
             (PointPos::End, "end"),
             (PointPos::Mid, "mid"),
         ] {
-            let (Some(mine), Some(theirs)) = (g.curve.point(pos), d["points"][key].as_array())
-            else {
+            let Some(theirs) = d["points"][key].as_array() else {
                 continue;
             };
-            let far = (0..2).any(|k| (mine[k] - number(&theirs[k])).abs() > 1e-9);
-            if far {
+            let Some(mine) = g.curve.point(pos) else {
+                if !only_freecad_names(&g.curve, pos) {
+                    differ(format!(
+                        "geometry {i} ({}): no {key}, FreeCAD's is {theirs:?}",
+                        g.curve.type_name()
+                    ));
+                }
+                continue;
+            };
+            // (A coordinate that is no number is NaN, and not near.)
+            let near = (0..2).all(|k| (mine[k] - number(&theirs[k])).abs() <= 1e-6);
+            if !near {
                 differ(format!(
                     "geometry {i} ({}): {key} {mine:?} against FreeCAD's {theirs:?}",
                     g.curve.type_name()
@@ -182,5 +202,6 @@ fn sketches_read_as_freecad_reads_them() {
         }
     }
     eprintln!("{sketches} sketches compared");
+    assert!(sketches > 0, "no sketch with a dump to compare with");
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

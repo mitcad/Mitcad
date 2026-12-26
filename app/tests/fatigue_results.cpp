@@ -34,7 +34,8 @@ using namespace mitcad::simulate;
 
 bool nearly(double a, double b) { return std::abs(a - b) <= 1e-9 * std::max(1.0, std::abs(b)); }
 
-// Digit groups as the app writes them: a space here for the no-break space.
+// Digit groups and units as the app writes them: an underscore here for the
+// no-break space.
 QString grouped(const char* text) {
   return QString::fromUtf8(text).replace(QLatin1Char('_'), QChar(0x00A0));
 }
@@ -87,21 +88,22 @@ void wordTests() {
   CHECK(cyclesText(1e9) == grouped("1_000_000_000"));
   CHECK(cyclesText(12.0) == QStringLiteral("12"));
   CHECK(cyclesText(0.25) == QStringLiteral("0.25"));
-  CHECK(legendValue(83520.0, QStringLiteral("cycles")) == grouped("83_500 cycles"));
-  CHECK(lifeText(83520.0) == grouped("83_500 cycles"));
+  // The number and its word stay on one line (mitcad#6603).
+  CHECK(legendValue(83520.0, QStringLiteral("cycles")) == grouped("83_500_cycles"));
+  CHECK(lifeText(83520.0) == grouped("83_500_cycles"));
   CHECK(lifeText(QJsonValue()) == QStringLiteral("without end"));
   CHECK(lifeText(0.5) == QStringLiteral("under one cycle"));
-  CHECK(lifeText(3e9) == grouped("over 1_000_000_000 cycles"));
+  CHECK(lifeText(3e9) == grouped("over 1_000_000_000_cycles"));
 }
 
 void tableTests() {
   const Units metric = unitsFor(QStringLiteral("mm"));
   const NoteTable factors = factorTable(curve(), metric);
   CHECK(factors.lines.size() == 7 && factors.columns.isEmpty());
-  CHECK(factors.lines.front().cells == QStringList{QStringLiteral("200 MPa")});
+  CHECK(factors.lines.front().cells == QStringList{grouped("200_MPa")});
   CHECK(factors.lines.at(1).cells == QStringList{QString::fromUtf8("× 0.723")});
   CHECK(factors.lines.at(5).cells == QStringList{QString::fromUtf8("÷ 1.5")});
-  CHECK(factors.lines.back().cells == QStringList{QStringLiteral("100 MPa")});
+  CHECK(factors.lines.back().cells == QStringList{grouped("100_MPa")});
   CHECK(factorTable(QJsonObject(), metric).isEmpty());
 
   const NoteTable numbers = fatigueNumbers(body(), metric);
@@ -130,7 +132,7 @@ void tableTests() {
   CHECK(list.columns.size() == 5 && list.lines.size() == 2);
   CHECK(list.lines.front().name == QStringLiteral("Start"));
   CHECK(list.lines.front().cells.value(0) == grouped("100_000"));
-  CHECK(list.lines.front().cells.value(1).endsWith(QStringLiteral(" psi")));
+  CHECK(list.lines.front().cells.value(1).endsWith(grouped("_psi")));
   CHECK(list.lines.back().cells.value(3) == QStringLiteral("without end"));
 }
 
@@ -165,14 +167,16 @@ void legendTests() {
   // A life of a million lies half way from a thousand to a milliard.
   CHECK(nearly(mesh.colorAt(1e6), 0.5) && nearly(mesh.colorAt(1e3), 0.0) && nearly(mesh.colorAt(1e9), 1.0));
   const LegendText text = legendText(mesh);
-  CHECK(text.low == grouped("1_000 cycles"));
-  CHECK(text.high == grouped("1_000_000_000 cycles or more"));
+  CHECK(text.low == grouped("1_000_cycles"));
+  CHECK(text.high == grouped("1_000_000_000_cycles or more"));
+  // The log line has ordinary spaces.
+  CHECK(legendLog(text).contains(QStringLiteral(": 1 000 cycles to 1 000 000 000 cycles or more")));
   // The same values on a linear scale.
   field.insert(QStringLiteral("scale_type"), QStringLiteral("linear"));
   field.insert(QStringLiteral("or_more"), QJsonValue());
   const ResultsMesh linear = ResultsMesh::of(field);
   CHECK(linear.colorAt(1e6) < 0.01);
-  CHECK(legendText(linear).high == grouped("1_000_000_000 cycles"));
+  CHECK(legendText(linear).high == grouped("1_000_000_000_cycles"));
 }
 
 } // namespace

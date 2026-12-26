@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/browser/BrowserController.cpp app/MainWindow.cpp
-# check-all sources: core/model/src/print_library.rs core/model/src/document/library_items.rs tools/cli
+# check-all sources: core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs tools/cli
 # check-all sources: core/model-api/src/print_profiles.rs
 # Input-driven Windows UI test of My library without a design (mitcad#704,
 # mitcad#1135) in the build VM (tools/ui-windows-lib.ps1 says how the input

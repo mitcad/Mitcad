@@ -5,6 +5,7 @@
 //! toolpaths computed through the crate `mitcad-cam` and the G-code of a
 //! setup. See `reference/manufacturing.md`, "CAM: setups, operations and machines".
 
+use mitcad_model_cam::prelude::*;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -13,16 +14,17 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use mitcad_model::Document;
+use mitcad_model::cam::copied::{self, CopiedOperations, CopiedSetup};
 use mitcad_model::cam::engine::{self, Units};
 use mitcad_model::cam::library::{CamLibrary, EXAMPLES};
-use mitcad_model::cam::simulate::PostGate;
-use mitcad_model::cam::templates::{TemplateSource, TemplateToolAnswer};
-use mitcad_model::cam::tool_files::ToolRenumber;
 use mitcad_model::cam::tool_library::{CribToolRef, LibraryToolRef};
 use mitcad_model::cam::{
     CamInput, CamMachine, CamOperationInput, CamSetupInput, CamTool, CamToolInput, SetupRef,
 };
 use mitcad_model::kernel::Kernel;
+use mitcad_model_cam::cam::simulate::PostGate;
+use mitcad_model_cam::cam::templates::{TemplateSource, TemplateToolAnswer};
+use mitcad_model_cam::cam::tool_files::ToolRenumber;
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -55,6 +57,10 @@ named_enum! {
         },
         "cam_operation_edit" => OperationEdit {
             operation: u32,
+            /// Another setup to move it into with the changes, last there;
+            /// its own when left out.
+            #[serde(default)]
+            setup: Option<SetupRef>,
             changes: Box<CamOperationInput>,
         },
         "cam_operation_delete" => OperationDelete {
@@ -77,6 +83,39 @@ named_enum! {
             /// operation when left out.
             #[serde(default)]
             index: Option<usize>,
+        },
+        // Copy and Paste of operations and of a whole setup, in this
+        // design or from another one: `copied` is what the other design's
+        // `cam_operations` or `cam_setups` gives.
+        "cam_operations_paste" => OperationsPaste {
+            /// The setup the copies go into.
+            setup: SetupRef,
+            /// Operations of this design, by their ids.
+            #[serde(default)]
+            operations: Option<Vec<u32>>,
+            /// Operations of another design.
+            #[serde(default)]
+            copied: Option<Vec<Value>>,
+            /// The first one's place there; last when left out.
+            #[serde(default)]
+            index: Option<usize>,
+            /// Put into the design first, as `cam_machine_put` puts it.
+            #[serde(default)]
+            machine: Option<Box<CamMachine>>,
+        },
+        "cam_setup_paste" => SetupPaste {
+            /// A setup of this design.
+            #[serde(default)]
+            setup: Option<SetupRef>,
+            /// A setup of another design.
+            #[serde(default)]
+            copied: Option<Value>,
+            /// The copy's name; the next free one when left out.
+            #[serde(default)]
+            name: Option<String>,
+            /// Put into the design first, as `cam_machine_put` puts it.
+            #[serde(default)]
+            machine: Option<Box<CamMachine>>,
         },
         // A mill setup's operations sorted by tool (PT3).
         "cam_setup_sort_by_tool" => SetupSortByTool {
@@ -129,7 +168,7 @@ named_enum! {
             as_id: Option<String>,
         },
         // Posts of the user's own and the program last posted
-        // (mitcad#2838, `core/model/src/document/cam/my_post.rs`).
+        // (mitcad#2838, `core/model-cam/src/document/cam/my_post.rs`).
         "cam_my_post_put" => MyPostPut {
             /// The post's id in the design (`my:<id>` names it).
             id: String,
@@ -282,7 +321,7 @@ named_enum! {
         // file written, the design not changed; refused when another save
         // came in since `expected_version` was read.
         "cam_cutting_data_put" => CuttingDataPut {
-            data: Box<mitcad_model::cam::cutting_data_file::CuttingData>,
+            data: Box<mitcad_model_cam::cam::cutting_data_file::CuttingData>,
             #[serde(default)]
             expected_version: Option<u32>,
         },
@@ -481,6 +520,15 @@ pub(super) struct ToolpathsQuery {
     /// Only these operations (ids); all when left out.
     #[serde(default)]
     operations: Option<Vec<u32>>,
+    /// The moves and the machine check's findings; false: the number of
+    /// moves in place of the list, no findings (mitcad#6622).
+    #[serde(default = "with_moves")]
+    moves: bool,
+}
+
+/// `cam_toolpaths` gives the moves when `moves` is left out.
+fn with_moves() -> bool {
+    true
 }
 
 /// The `cam_holes` query (H1a).
@@ -496,7 +544,7 @@ pub(super) struct HolesQuery {
     changes: Option<Box<mitcad_model::cam::CamOperationInput>>,
     /// The drill for the holes (HR1): `tool` in the answer.
     #[serde(default)]
-    tool_search: Option<mitcad_model::cam::hole_tools::ToolSearch>,
+    tool_search: Option<mitcad_model_cam::cam::hole_tools::ToolSearch>,
 }
 
 /// The `cam_points_path` query.
@@ -550,7 +598,7 @@ pub(super) struct PostQuery {
 pub(super) struct HolePlanQuery {
     setup: SetupRef,
     #[serde(flatten)]
-    ask: mitcad_model::cam::hole_tools::HolePlanAsk,
+    ask: mitcad_model_cam::cam::hole_tools::HolePlanAsk,
 }
 
 /// The `cam_hole_plan` query.
@@ -692,8 +740,12 @@ pub(super) fn run_cam_command<K: Kernel>(
             operation,
             index,
         } => json!({"operation": doc.add_cam_operation(&setup, *operation, index)?}),
-        CamCommand::OperationEdit { operation, changes } => {
-            doc.edit_cam_operation(operation, *changes)?;
+        CamCommand::OperationEdit {
+            operation,
+            setup,
+            changes,
+        } => {
+            doc.edit_cam_operation(operation, setup.as_ref(), *changes)?;
             json!({})
         }
         CamCommand::OperationDelete { operation } => {
@@ -704,16 +756,52 @@ pub(super) fn run_cam_command<K: Kernel>(
             operation,
             setup,
             index,
-        } => {
-            doc.move_cam_operation(operation, setup.as_ref(), index)?;
-            json!({})
-        }
+        } => doc.move_cam_operation(operation, setup.as_ref(), index)?,
         CamCommand::OperationDuplicate {
             operation,
             setup,
             index,
         } => {
             json!({"operation": doc.duplicate_cam_operation_to(operation, setup.as_ref(), index)?})
+        }
+        CamCommand::OperationsPaste {
+            setup,
+            operations,
+            copied,
+            index,
+            machine,
+        } => {
+            let from = match (operations, copied) {
+                (Some(ids), None) => CopiedOperations::Here(ids),
+                (None, Some(copied)) => {
+                    CopiedOperations::Elsewhere(copied::read_operations(copied).map_err(ApiError)?)
+                }
+                _ => {
+                    return Err(ApiError(
+                        "give operations of this design, or copied ones of another".to_owned(),
+                    ));
+                }
+            };
+            doc.paste_cam_operations(from, &setup, index, machine.map(|m| *m))?
+        }
+        CamCommand::SetupPaste {
+            setup,
+            copied,
+            name,
+            machine,
+        } => {
+            let from = match (setup, copied) {
+                (Some(setup), None) => CopiedSetup::Here(setup),
+                (None, Some(copied)) => {
+                    CopiedSetup::Elsewhere(Box::new(copied::read_setup(copied).map_err(ApiError)?))
+                }
+                _ => {
+                    return Err(ApiError(
+                        "give a setup of this design, or a copied one of another".to_owned(),
+                    ));
+                }
+            };
+            doc.paste_cam_setup(from, name.as_deref(), machine.map(|m| *m))?
         }
         CamCommand::SetupSortByTool { setup } => doc.sort_cam_setup_by_tool(&setup)?,
         CamCommand::MachinePut { machine } => {
@@ -1161,7 +1249,7 @@ pub(super) fn crib_changes<K: Kernel>(
 /// `cutting_calc.rs`).
 pub(super) fn cutting_calculate<K: Kernel>(
     doc: &Document<K>,
-    query: &mitcad_model::cam::cutting_query::CuttingCalculate,
+    query: &mitcad_model_cam::cam::cutting_query::CuttingCalculate,
 ) -> Result<Value, ApiError> {
     Ok(doc.cam_cutting_calculate_json(query)?)
 }
@@ -1303,7 +1391,7 @@ pub(super) fn toolpaths<K: Kernel>(
     doc: &Document<K>,
     query: &ToolpathsQuery,
 ) -> Result<Value, ApiError> {
-    Ok(doc.cam_toolpaths_json(&query.setup, query.operations.as_deref())?)
+    Ok(doc.cam_toolpaths_json(&query.setup, query.operations.as_deref(), query.moves)?)
 }
 
 /// The `cam_holes` query (H1a): the holes and bosses of a mill setup's
@@ -1421,10 +1509,10 @@ pub(super) struct SimulateQuery {
     /// `{operation (id), move (index in its toolpath)}`; the end when left
     /// out.
     #[serde(default)]
-    until: Option<mitcad_model::cam::simulate::SimulatePlace>,
+    until: Option<mitcad_model_cam::cam::simulate::SimulatePlace>,
     /// Snapshots after these moves.
     #[serde(default)]
-    frames: Vec<mitcad_model::cam::simulate::SimulatePlace>,
+    frames: Vec<mitcad_model_cam::cam::simulate::SimulatePlace>,
     /// The grid's step (mm).
     #[serde(default)]
     resolution: Option<f64>,
@@ -1436,7 +1524,7 @@ pub(super) struct SimulateQuery {
     tolerance: Option<f64>,
     /// `heights` (the default) or `remaining`.
     #[serde(default)]
-    result: mitcad_model::cam::simulate::SimulateResult,
+    result: mitcad_model_cam::cam::simulate::SimulateResult,
     /// Also each operation run on its own from the uncut stock (LK0).
     #[serde(default)]
     alone: bool,
@@ -1447,7 +1535,7 @@ pub(super) fn simulate<K: Kernel>(
     doc: &Document<K>,
     query: SimulateQuery,
 ) -> Result<Value, ApiError> {
-    let options = mitcad_model::cam::simulate::SimulateOptions {
+    let options = mitcad_model_cam::cam::simulate::SimulateOptions {
         until: query.until,
         frames: query.frames,
         resolution: query.resolution,

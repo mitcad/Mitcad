@@ -3,7 +3,7 @@
 # check-all sources: app/commands/CurvatureComb.cpp app/commands/CurvatureComb.hpp
 # check-all sources: app/commands/CurvatureCombCommand.cpp app/commands/CurvatureCombCommand.hpp
 # check-all sources: app/sketch/SketchController.cpp app/sketch/SketchOverlay.cpp app/sketch/Sketch3dComb.cpp
-# check-all sources: core/model/src/curvature_comb.rs core/model-api/src/curvature_comb.rs
+# check-all sources: core/model-leaves/src/curvature_comb.rs core/model-api/src/curvature_comb.rs
 # check-all sources: tools/ui-scripts/curvature-comb.mitcad-ui tools/ui-scripts/curvature-comb.json tools/cli
 # check-all sources: app/commands/CurvatureCombAnalysis.cpp app/commands/CurvatureCombAnalysis.hpp
 # check-all sources: app/MainWindowPrintAnalysis.cpp

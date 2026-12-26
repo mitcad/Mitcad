@@ -54,7 +54,7 @@
 //! bodies record it themselves.
 //!
 //! The part's evaluation says which body of the source each of its bodies
-//! is (`Output::source_bodies`), and the link records it by the body's
+//! is (`Extras::source_bodies`), and the link records it by the body's
 //! number (`LinkLook::body`, mitcad#6301). A body keeps that number while
 //! the link lasts (`Assembly::part_numbers`, mitcad#6305), as the bodies of
 //! a design linked without options do (`linked_numbers.rs`): a value that
@@ -106,7 +106,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use super::copy::CopySource;
-use super::print_appearance::take_print_appearance;
+use super::print_appearance::{add_print_appearance, take_print_appearance};
 use super::{BodyAttributes, DocState, Document, ModelError, PrintAppearance, PrintDown};
 use crate::appearance::{self, Appearance, library_appearance};
 use crate::assembly::{Instance, LinkLook};
@@ -329,7 +329,7 @@ fn faces_of_part(part: FeatureUid, look: &LinkLook) -> BTreeMap<String, String> 
 
 /// The bodies of its source that each derived part's bodies are in
 /// `result`, by body number, empty for a number no body has (mitcad#6301,
-/// `Output::source_bodies`); none for a part that failed or was not
+/// `Extras::source_bodies`); none for a part that failed or was not
 /// evaluated.
 pub(super) fn part_sources<S>(result: &Recomputed<S>) -> PartSources {
     result
@@ -337,7 +337,7 @@ pub(super) fn part_sources<S>(result: &Recomputed<S>) -> PartSources {
         .iter()
         .filter(|r| r.status.is_ok())
         .filter_map(|r| {
-            let bodies = &r.output.as_ref()?.source_bodies;
+            let bodies = &r.output.as_ref()?.extras.source_bodies;
             (!bodies.is_empty()).then(|| (r.uid, bodies.clone()))
         })
         .collect()
@@ -377,7 +377,7 @@ fn linked_faces(feature: FeatureUid, looks: &BTreeMap<u32, String>) -> BTreeMap<
 /// as the source made it). A direction is what the linked body keeps, as
 /// its faces are named anew. None without one, or when the face is not
 /// found as a plane.
-pub(super) fn source_print_down<K: Kernel>(
+fn source_print_down<K: Kernel>(
     kernel: &K,
     source: &DocState,
     instance: &Instance,
@@ -467,9 +467,32 @@ pub(super) fn source_look(
         faces: 0,
         face_looks: BTreeMap::new(),
         named_looks: Vec::new(),
-        // Filled where the body's shape is known (`source_print_down`).
+        // Filled where the body's shape is known (`whole_look`).
         print_down: None,
     }
+}
+
+/// Everything `source` gives the body `instance` places, whose shape there
+/// is `shape`: its material and appearance ([`source_look`]), its painted
+/// faces in the order a move keeps (mitcad#2926, [`add_face_looks`]), its
+/// print orientation (mitcad#2910, [`source_print_down`]) and its print
+/// appearance (mitcad#6169, [`add_print_appearance`]). The one reading of
+/// both links, the plain one and the one with the design's components
+/// (mitcad#6473): what a link is to bring next goes here.
+pub(super) fn whole_look<K: Kernel>(
+    kernel: &K,
+    source: &DocState,
+    made: &BTreeMap<BodyUid, BodyUid>,
+    instance: &Instance,
+    shape: &K::Shape,
+    origin: &CopySource<'_>,
+) -> SourceLook {
+    let mut look = source_look(source, made, instance, origin);
+    add_face_looks(kernel, source, instance.body, shape, origin, &mut look);
+    look.print_down = source_print_down(kernel, source, instance, shape);
+    let chain = super::made_from::made_chain_in(made, instance.body);
+    add_print_appearance(kernel, source, &chain, shape, &mut look);
+    look
 }
 
 /// An appearance of the source design as a definition to bring along: a
@@ -1255,6 +1278,7 @@ mod tests {
         steel.id = "s355j2".to_owned();
         steel.name = "S355J2".to_owned();
         steel.properties.stress_strain_curve = vec![[0.002, 355.0], [0.05, 470.0]];
+        steel.properties.sn_curve = vec![[1e3, 420.0], [1e6, 235.0]];
         assert!(steel.reference.is_some());
         let mut others = Vec::new();
         for def in &material::PROPERTY_DEFS {
@@ -1273,6 +1297,17 @@ mod tests {
         let mut curve = steel.clone();
         curve.properties.stress_strain_curve[1][1] = 450.0;
         others.push(("stress_strain_curve", curve));
+        // mitcad#6646: the S-N curve counts as well: another stress, other
+        // cycles, or none.
+        for sn_curve in [
+            vec![[1e3, 420.0], [1e6, 190.0]],
+            vec![[1e3, 420.0], [2e6, 235.0]],
+            Vec::new(),
+        ] {
+            let mut other = steel.clone();
+            other.properties.sn_curve = sn_curve;
+            others.push(("sn_curve", other));
+        }
         for (key, other) in others {
             for (first, second) in [(&steel, &other), (&other, &steel)] {
                 let mut state = DocState::default();

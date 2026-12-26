@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::curve_loop::{self, ProfileCurves};
+use super::effects::names_participants;
 use super::extrude::ProfileRef;
 use super::extrude::{
     Operation, apply_operation, check_participants, participant_bodies, profile_regions,
@@ -27,8 +28,8 @@ use super::path::{CrossingUse, CurvePath, SketchCurves, refuse_crossing};
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::surface_sweeps;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    References, ToolUse, UNSUPPORTED, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
+    FeatureOutput, References, ToolUse, UNSUPPORTED, is_false,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -914,6 +915,24 @@ impl FeatureInfo for LoftDef {
 
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn names_its_bodies(&self) -> bool {
+        // (A section of a sketch's curves may search every body for the
+        // curved face the sketch lies on.)
+        names_participants(self.operation, &self.participants)
+            && self
+                .sections
+                .iter()
+                .all(|s| matches!(s, LoftSectionDef::Profile { .. }))
     }
 }
 
@@ -1823,6 +1842,9 @@ impl LoftDef {
             if let LoftSectionDef::FeatureCurve { feature } = section {
                 let pieces =
                     super::sheet_curves::feature_curve_pieces(ctx, *feature).map_err(at)?;
+                // In several runs apart it is not one section (mitcad#6788).
+                super::intersection_curve::check_continuous(&pieces, &ctx.feature_name(*feature))
+                    .map_err(at)?;
                 sections.push(super::path::chain(pieces).map_err(at)?);
                 normals.push(None);
                 continue;

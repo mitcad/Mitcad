@@ -1506,9 +1506,11 @@ fn tangent_frame(embedding: &SheetEmbedding, p: [f64; 2], thickness: f64) -> Opt
         SheetEmbedding::ObliqueCone(c) => c.tangent(p, thickness),
         // A Contour Roll's (mitcad#3126): along the roll and across it.
         SheetEmbedding::Rolled(r) => r.tangent(p),
+        // A sheet folded along a curved line (mitcad#6787).
+        SheetEmbedding::Creased(e) => e.tangent(p),
         // A Lofted Flange's chart is laid flat by its own module
-        // (mitcad#2512).
-        SheetEmbedding::Plane { .. } | SheetEmbedding::Lofted(_) => None,
+        // (mitcad#2512); so is a Swept Flange's (mitcad#6670).
+        SheetEmbedding::Plane { .. } | SheetEmbedding::Lofted(_) | SheetEmbedding::Swept(_) => None,
     }
 }
 
@@ -1529,7 +1531,7 @@ pub(crate) fn developed(
     let patch = state.charts.iter().find(|p| p.domain == domain)?;
     if matches!(
         patch.embedding,
-        SheetEmbedding::Plane { .. } | SheetEmbedding::Lofted(_)
+        SheetEmbedding::Plane { .. } | SheetEmbedding::Lofted(_) | SheetEmbedding::Swept(_)
     ) {
         return None;
     }
@@ -1551,6 +1553,21 @@ pub(crate) fn developed(
             && let Some((chart, _)) = r.coordinates(p)
         {
             at = chart;
+        }
+        // A sheet folded along a curved line (mitcad#6787): where the fold
+        // leaves the middle of the line, or touching the picked face.
+        if let SheetEmbedding::Creased(e) = &patch.embedding {
+            at = match picked.and_then(|p| e.coordinates(p)) {
+                Some((chart, _)) => chart,
+                None => {
+                    let mut out = state.clone();
+                    out.charts[0].embedding = SheetEmbedding::Plane {
+                        front_frame: e.front_frame,
+                        front_to_back_sign: e.front_to_back_sign,
+                    };
+                    return Ok(out);
+                }
+            };
         }
         let [origin, x, y, f] =
             tangent_frame(&patch.embedding, at, thickness).ok_or("the panel is flat")?;

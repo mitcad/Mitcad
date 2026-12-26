@@ -221,3 +221,72 @@ mod insert_row_articles_6298_tests;
 // The print appearance of inserted, linked and library components
 // (mitcad#6169).
 mod inserted_print_appearance_6169_tests;
+// A linked component follows its design's policy when the design is read
+// again (mitcad#6600).
+mod linked_policy_6600_tests;
+// Replace Component re-points the axes, path and plane a Circular Pattern,
+// a Pattern on Path and a Mirror of components have on the replaced
+// occurrence (mitcad#6580).
+mod replace_component_patterns_6580_tests;
+// Replace Component re-points the hole pattern a pattern of components
+// follows on the replaced occurrence, or marks it (mitcad#6583).
+mod replace_component_followed_6583_tests;
+// Paste New of a linked component keeps the purchased items of its design
+// (mitcad#6740).
+mod pasted_purchased_items_6740_tests;
+// Equation Curves and linked designs' options follow a renamed table, and a
+// table that only a formula beside the parameters reads is not deleted
+// (mitcad#6687).
+mod table_readers_6687_tests;
+// Equation Curves and linked designs' options that read a table themselves
+// follow a changed cell (mitcad#6696).
+mod table_edits_6696_tests;
+// What a component shows while it is placed and once it is placed: two
+// libraries that give one appearance id two colours (mitcad#6717).
+mod placed_looks_6717_tests;
+// A sketch airfoil linked after a parameter change without a sketch edit:
+// the curves as they are drawn now (mitcad#6184).
+mod airfoil_link_6184_tests;
+// The user parameters of a linked skeleton in the design that links it:
+// read only, followed, renamed, dropped, clashing and handed over
+// (mitcad#6566).
+mod skeleton_parameters_6566_tests;
+// Modeled Threads of a library component (mitcad#6716).
+mod library_threads_6716_tests;
+// A derived part's own mount frame in another component, moved by its link
+// (mitcad#6939).
+mod own_frame_links_6939_tests;
+// A parameter that only a name's formula, an Equation Curve or a linked
+// design's option uses is not deleted, and stays when its feature goes
+// (mitcad#6697).
+mod parameter_readers_6697_tests;
+// Its parameters renamed there while their old names are given to others:
+// followed by their numbers (mitcad#6874).
+mod skeleton_parameter_renames_6874_tests;
+// A parameter undone there after a save: its number is given to no other
+// (mitcad#6876).
+mod skeleton_parameter_undo_6876_tests;
+// An older version of it restored, or saved over it: the same
+// (mitcad#6878).
+mod skeleton_parameter_restore_6878_tests;
+// Replace Component pairs mount frames by their own names, whatever order
+// they were made in (mitcad#6931).
+mod replace_component_frames_6931_tests;
+// Replace Component finds a mount frame by its name in the whole of the
+// replacement, on itself and on the components in it (mitcad#6933).
+mod replace_component_frames_6933_tests;
+// Replace Component re-points a feature's pick of a derived part's own
+// mount frame as it does a joint's (mitcad#6937).
+mod replace_component_frames_6937_tests;
+// Convert to Features gives a part's link to the joint origins that stand for
+// its mount frames (mitcad#6940).
+mod convert_frame_links_6940_tests;
+// A sketch, or an occurrence with a construction plane, undone there after
+// a save: its number is given to no other (mitcad#6877).
+mod skeleton_feature_undo_6877_tests;
+// A component undone in a linked assembly after a save: its number is given
+// to no other (mitcad#6879).
+mod linked_component_undo_6879_tests;
+// An older version of a linked assembly or skeleton restored, or saved over
+// it: the same for its components, occurrences and sketches (mitcad#6880).
+mod linked_component_restore_6880_tests;

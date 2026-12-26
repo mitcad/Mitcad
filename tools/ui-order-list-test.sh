@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/build/OrderList.cpp app/build/OrderListDialog.cpp app/build/BuildLists.cpp
-# check-all sources: app/library/SupplierShops.cpp app/library/PartSuppliers.cpp core/model/src/order_list.rs
-# check-all sources: core/model/src/document/order_parts.rs core/model/src/supplier_shops.rs
+# check-all sources: app/library/SupplierShops.cpp app/library/PartSuppliers.cpp core/model-leaves/src/order_list.rs
+# check-all sources: core/model-commands/src/document/order_parts.rs core/model-leaves/src/supplier_shops.rs
 # check-all sources: core/model/src/part_numbers.rs core/vcs/src/library/numbers.rs
 # check-all sources: core/model-api/src/order_list.rs core/vcs/src/library/api.rs tools/cli
 # check-all sources: tools/ui-scripts/order-list.mitcad-ui tools/ui-scripts/order-list-library.json

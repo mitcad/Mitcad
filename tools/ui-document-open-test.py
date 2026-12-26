@@ -30,7 +30,14 @@ def scenario(work):
         "expect-document-window-active first", "expect-document-tab-selected first", "expect-document-windows 2", "wait-idle",
         "expect-model-bodies 1 6000", "focus-document-window second", "expect-model-bodies 1 120",
         "focus-document-window first", "expect-model-bodies 1 6000",
-        "screenshot " + path("reopened-first.png"), "expect-file " + path("process-verified") + " 90",
+        "screenshot " + path("reopened-first.png"), "expect-file " + path("pair-sent") + " 90",
+        # Two files sent back to back (mitcad#6763): the second waits for the
+        # first one's open; both open, in their order.
+        "wait-log '^Opened .*/third[.]mitcad$' 60", "wait-log '^Opened .*/fourth[.]mitcad$' 60",
+        "expect-document-windows 4", "wait-idle", "expect-model-bodies 1 105",
+        "focus-document-path " + path("third.mitcad"), "expect-model-bodies 1 504",
+        "expect-never '^Input dropped while the model computes'",
+        "screenshot " + path("pair-ready.png"), "expect-file " + path("process-verified") + " 90",
         "quit", ""])
 
 
@@ -86,6 +93,11 @@ def deliver(app, work, log):
         sole_process(pid)
         (work / sent).touch()
     wait_file("reopened-first.png")
+    # Back to back: nothing is waited for between the two.
+    for document in ("third.mitcad", "fourth.mitcad"):
+        subprocess.run(["/usr/bin/open", "-a", str(bundle), str(work / document)], check=True, timeout=20)
+    (work / "pair-sent").touch()
+    wait_file("pair-ready.png")
     sole_process(pid)
     (work / "system-open-processes.json").write_text(json.dumps(observations, indent=2) + "\n")
     (work / "process-verified").touch()

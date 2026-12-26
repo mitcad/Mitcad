@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: MIT
+# Placed components keep their appearances in the shaded view while the next
+# ones are placed on their mount frames (mitcad#6848), without another
+# command. The design placed-on-frames.json (eight pegs of one component,
+# drawn instanced) and two libraries' components of
+# placed-on-frames-block.json, each a post on a base plate, 30 mm high, with
+# a mount frame under it and one in the hole in its top: Post (post
+# finish_steel #cc3333) and Block of the second library, whose finish_steel
+# is #cccc33; the plates are base_steel #339933, their fronts mark_paint
+# #9933cc.
+#   1. Post dropped in at the origin.
+#   2. Block on the Post's mount frame.
+#   3. Post again, the same component, on the Block's mount frame.
+#   4. View > Component Colors on and off: nothing changes in the view.
+#   5. The Block hidden and shown again, its bodies set aside meanwhile
+#      (MITCAD_TEST_PARK_MIN_DRAW_MS=0: small ones are too). A placed
+#      component's plain body could be one of an instanced set's copies, so
+#      it is drawn anew when it comes back (OcctViewer::setBodies).
+#   6. The comparison itself: objects given another color are named, and
+#      the next change of the bodies draws them in their own.
+# At each step expect-drawn-looks compares the object that draws each body,
+# the instanced copies' too, with the look the body asks for, and the pixels
+# on the parts are compared with those colors.
+# Run by tools/ui-placed-on-frames-looks-test.sh (Linux) and
+# tools/ui-windows-placed-on-frames-looks-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.style.visible_edges
+wait-idle
+expect-ever '^View body objects: 1 for 8 bodies \(0 drawn alone, 8 copies in 1 instanced set\)$'
+expect-drawn-looks 8 8
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+mark
+wheel-view-point 0,0,20 -3
+wait-log '^View wheel zoom glided: [1-9][0-9]* wheel step' 30
+wait-idle
+
+# 1. Post at the origin, before OK and after it.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Post'
+wait-log '^Library browser selected test-stack/post: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-stack/post$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^View placing look: finish_steel #cc3333; base_steel #339933, 1 faces mark_paint #9933cc$' 30
+wait-idle
+expect-view-point-pixel 0,-20,17 nearer '#cc3333' PreviewAdd
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Inserted component .* from test-stack .*dropped in' 30
+wait-log '^View placing look: none$' 30
+wait-idle
+expect-drawn-looks 10 8
+expect-view-point-pixel 0,-20,17 nearer '#cc3333' '#cccc33'
+expect-view-point-pixel 0,-20,17 nearer '#cc3333' PreviewAdd
+expect-view-point-pixel 24,0,4 nearer '#339933' PreviewAdd
+expect-view-point-pixel 0,-24,4 nearer '#9933cc' '#339933'
+key Escape
+wait-idle
+expect-drawn-looks 10 8
+capture-view-point-pixel postFront 0,-20,17
+capture-view-point-pixel postSide 20,0,17
+capture-view-point-pixel plateSide 24,0,4
+capture-view-point-pixel plateFront 0,-24,4
+
+# 2. Block: while it is at the origin, in the Post's place, then on the
+# Post's mount frame, and after OK the Post is as it was.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type 'Block'
+wait-log '^Library browser selected test-other/block: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-other/block$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^View placing look: finish_steel #cccc33; base_steel #339933, 1 faces mark_paint #9933cc$' 30
+wait-log '^Pick places:'
+wait-idle
+expect-drawn-looks 10 8
+expect-view-point-pixel 0,-20,17 nearer '#cc3333' '#cccc33'
+mark
+# The hole's wall, on the side the view sees, 5 mm under its mouth.
+click-view-point -5.657,5.657,25
+wait-log '^Inspect Place Component: place part Block: frame foot [(]shaft[)], .*, hole mouth' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-drawn-looks 10 8
+expect-view-point-pixel 0,-20,47 nearer '#cccc33' '#cc3333'
+capture-view-point-pixel now 0,-20,17
+expect-colors-near '${now}' '${postFront}' 12
+capture-view-point-pixel now 20,0,17
+expect-colors-near '${now}' '${postSide}' 12
+capture-view-point-pixel now 24,0,4
+expect-colors-near '${now}' '${plateSide}' 12
+capture-view-point-pixel now 0,-24,4
+expect-colors-near '${now}' '${plateFront}' 12
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Block [(]linked[)] from test-other .* by its frame foot on .*, hole mouth: ' 30
+capture block '^Placed part Block [(]linked[)] from test-other .* [(](O[0-9]+)[)] by its frame foot '
+wait-log '^View placing look: none$' 30
+wait-idle
+expect-drawn-looks 12 8
+expect-view-point-pixel 0,-20,47 nearer '#cccc33' '#cc3333'
+expect-view-point-pixel 0,-20,47 nearer '#cccc33' PreviewAdd
+expect-view-point-pixel 24,0,34 nearer '#339933' PreviewAdd
+capture-view-point-pixel now 0,-20,17
+expect-colors-near '${now}' '${postFront}' 12
+capture-view-point-pixel now 20,0,17
+expect-colors-near '${now}' '${postSide}' 12
+capture-view-point-pixel now 24,0,4
+expect-colors-near '${now}' '${plateSide}' 12
+capture-view-point-pixel now 0,-24,4
+expect-colors-near '${now}' '${plateFront}' 12
+key Escape
+wait-idle
+expect-drawn-looks 12 8
+capture-view-point-pixel blockFront 0,-20,47
+capture-view-point-pixel blockPlate 24,0,34
+
+# 3. Post once more, on the Block's mount frame.
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+key Ctrl+A
+type 'Post'
+wait-log '^Library browser selected test-stack/post: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-stack/post$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^View placing look: finish_steel #cc3333; base_steel #339933, 1 faces mark_paint #9933cc$' 30
+wait-log '^Pick places:'
+wait-idle
+mark
+click-view-point -5.657,5.657,55
+wait-log '^Inspect Place Component: place part Post: frame foot [(]shaft[)], .*, hole mouth' 30
+wait-idle
+expect-no-log '^Inspect Place Component: failed'
+expect-drawn-looks 12 8
+expect-view-point-pixel 0,-20,77 nearer '#cc3333' '#cccc33'
+capture-view-point-pixel now 0,-20,17
+expect-colors-near '${now}' '${postFront}' 12
+capture-view-point-pixel now 0,-20,47
+expect-colors-near '${now}' '${blockFront}' 12
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Post [(]linked[)] from test-stack .* by its frame foot on .*, hole mouth: ' 30
+capture upper '^Placed part Post [(]linked[)] from test-stack .* [(](O[0-9]+)[)] by its frame foot '
+wait-log '^View placing look: none$' 30
+wait-idle
+expect-drawn-looks 14 8
+key Escape
+wait-idle
+expect-drawn-looks 14 8
+expect-view-point-pixel 0,-20,77 nearer '#cc3333' '#cccc33'
+expect-view-point-pixel 0,-20,77 nearer '#cc3333' PreviewAdd
+capture-view-point-pixel now 0,-20,17
+expect-colors-near '${now}' '${postFront}' 12
+capture-view-point-pixel now 20,0,17
+expect-colors-near '${now}' '${postSide}' 12
+capture-view-point-pixel now 24,0,4
+expect-colors-near '${now}' '${plateSide}' 12
+capture-view-point-pixel now 0,-24,4
+expect-colors-near '${now}' '${plateFront}' 12
+capture-view-point-pixel now 0,-20,47
+expect-colors-near '${now}' '${blockFront}' 12
+capture-view-point-pixel now 24,0,34
+expect-colors-near '${now}' '${blockPlate}' 12
+capture-view-point-pixel upperFront 0,-20,77
+
+# 4. Component Colors on and off: every body drawn anew, in what it had.
+mark
+command view.component_colors
+wait-log '^Component colors on '
+wait-idle
+expect-drawn-looks 14 8
+mark
+command view.component_colors
+wait-log '^Component colors off$'
+wait-idle
+expect-drawn-looks 14 8
+capture-view-point-pixel now 0,-20,17
+expect-colors-near '${now}' '${postFront}' 12
+capture-view-point-pixel now 20,0,17
+expect-colors-near '${now}' '${postSide}' 12
+capture-view-point-pixel now 24,0,4
+expect-colors-near '${now}' '${plateSide}' 12
+capture-view-point-pixel now 0,-24,4
+expect-colors-near '${now}' '${plateFront}' 12
+capture-view-point-pixel now 0,-20,47
+expect-colors-near '${now}' '${blockFront}' 12
+capture-view-point-pixel now 24,0,34
+expect-colors-near '${now}' '${blockPlate}' 12
+capture-view-point-pixel now 0,-20,77
+expect-colors-near '${now}' '${upperFront}' 12
+
+# 5. The Block hidden and shown again.
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"${block}","visible":false}'
+wait-log '^View bodies set aside: .*@${block}' 30
+wait-idle
+expect-drawn-looks 12 8
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"${block}","visible":true}'
+wait-log '^View body objects: 7 for 14 bodies \(6 drawn alone, 8 copies in 1 instanced set\)$' 30
+wait-idle
+expect-drawn-looks 14 8
+capture-view-point-pixel now 0,-20,47
+expect-colors-near '${now}' '${blockFront}' 12
+# None of it needed a body drawn in another look put right.
+expect-ever '^View bodies drawn: [1-9][0-9]* kept, '
+expect-never 'in another look than its own|^View drawn look differs: |Recompute failed|TestDriver: FAIL'
+
+# 6. The Block's two bodies and the pegs' set given another color: each is
+# named, and the next change of the bodies (the upper Post hidden) draws
+# them in their own.
+stain-drawn-looks '@${block}$' '#b0b0b0'
+expect-drawn-looks-differ 2 '@${block} drawn #b0b0b0, not #(cccc33|339933)$'
+stain-drawn-looks '^F1[.]b0@' '#b0b0b0'
+expect-drawn-looks-differ 10 ' drawn #b0b0b0, not #[0-9a-f]+$'
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"${upper}","visible":false}'
+wait-log '^View body .*@${block} in another look than its own, drawn anew: drawn #b0b0b0, not ' 30
+wait-idle
+expect-drawn-looks 12 8
+capture-view-point-pixel now 0,-20,47
+expect-colors-near '${now}' '${blockFront}' 12

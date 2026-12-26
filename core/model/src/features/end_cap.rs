@@ -49,7 +49,10 @@ use super::face_refs::kernel_error;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
-use super::{BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput};
+use super::{
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo,
+    FeatureOutput, RecomputeRole,
+};
 use super::{FeatureDef, References};
 use crate::datum::{CurveGeometry, SurfaceGeometry};
 use crate::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid};
@@ -239,6 +242,26 @@ impl FeatureInfo for EndCapDef {
 
     fn creates_bodies(&self) -> bool {
         true
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        match &self.face {
+            // An inward cap cuts the picked face's body back.
+            Some(GeomRef::Face { body, .. }) if self.direction == CapDirection::Inward => {
+                ChangedBodies::these([*body]).making_own_bodies()
+            }
+            Some(GeomRef::Face { body, .. }) => ChangedBodies::uses([*body]),
+            _ => ChangedBodies::none(),
+        }
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: made again with the member it closes.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Waits
     }
 }
 
@@ -927,7 +950,7 @@ impl<K: Kernel> Evaluate<K> for EndCapDef {
             mounts.insert(SEAT.to_owned(), seat_frame());
             return Ok(FeatureOutput {
                 changes: vec![BodyChange::Set(BodyUid::new(uid, 0), shape)],
-                mounts,
+                extras: Extras::of_mounts(mounts),
                 ..FeatureOutput::default()
             });
         }
@@ -1045,7 +1068,7 @@ impl<K: Kernel> crate::document::Document<K> {
             .result(member_part)
             .filter(|r| r.status.is_ok())
             .and_then(|r| r.output.as_ref())
-            .and_then(|o| o.mounts.as_ref())
+            .and_then(|o| o.extras.mounts.as_ref())
             .and_then(|m| m.get(end.frame()).copied())?;
         let body = self.body_shape(BodyUid::new(member_part, 0))?;
         let section =

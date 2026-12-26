@@ -32,7 +32,9 @@
 
 #include "agent/ChatController.hpp"
 #include "browser/BrowserController.hpp"
+#include "drawings/DrawingWorkspace.hpp"
 #include "files/LockController.hpp"
+#include "files/NewDesignMaterial.hpp"
 #include "files/Projects.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/Json.hpp"
@@ -43,6 +45,7 @@
 #include "mcp/LiveErrors.hpp"
 #include "mcp/ModalGuard.hpp"
 #include "sketch/Sketch3dController.hpp"
+#include "mcp/LogNames.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeDialogs.hpp"
 #include "platform/NativeMacWindow.hpp"
@@ -330,6 +333,9 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   const bool hints = arguments.value(QStringLiteral("hints")).toBool(true);
   const QString mode = arguments.value(QStringLiteral("timeline")).toString(QStringLiteral("changed"));
   const QScopedValueRollback<bool> active(m_mcpRequestActive, true);
+  // A drawing sketch the user has open: an edit that is not the sketch's
+  // finishes it first, before the agent's steps are counted (mitcad#6820).
+  finishSheetSketchFor(listed);
   // What the result compares (mitcad#689): the document before, when only
   // the changes are answered.
   const QByteArray before = mode == QStringLiteral("changed") ? compactJson(mcpSnapshot(false, {}))
@@ -486,6 +492,14 @@ bool MainWindow::mcpModelStep(const QJsonObject& request, QJsonObject* answer, Q
     reason = modelText(error);
     return false;
   }
+  // The user's changes of a title block being edited are not in the design
+  // yet: no agent takes their sheet away (mitcad#6420).
+  if (drawingOpen() && !m_drawingWorkspace->beforeAgentCommand(command)) {
+    reason = QStringLiteral("The user is editing a drawing's title block, and this command would take its sheet away with "
+                            "changes that are not in the drawing yet: ask the user to choose Done or Cancel in the title "
+                            "block editor first.");
+    return false;
+  }
   if (!runModelCommand(command, answer)) {
     reason = m_lastModelError.isEmpty() ? QStringLiteral("The model command was refused.") : m_lastModelError;
     return false;
@@ -522,13 +536,16 @@ bool MainWindow::mcpSketchStep(const QJsonObject& request, QJsonObject* answer, 
   // 3D Sketch box does: the 3D editor takes it.
   if (kind == QStringLiteral("sketch3d.convert") && request.value(QStringLiteral("sketch")).toString() == uid) {
     const int depth = undoDepth();
-    convertOpenSketchTo3d();
+    const QJsonArray lost = convertOpenSketchTo3d();
     if (undoDepth() == depth) {
       reason = lastError().isEmpty() ? QStringLiteral("The conversion was refused.") : lastError();
       return false;
     }
     m_mcpSketchEdited = true;
     *answer = queryObject({{QStringLiteral("query"), QStringLiteral("sketch3d")}, {QStringLiteral("uid"), uid}});
+    if (!lost.isEmpty()) {
+      answer->insert(QStringLiteral("not_kept"), lost); // beside the query's own warnings (mitcad#6467)
+    }
     return true;
   }
   const bool own =
@@ -553,10 +570,11 @@ bool MainWindow::mcpSketchStep(const QJsonObject& request, QJsonObject* answer, 
 
 int MainWindow::mcpUndoTo(int depth) {
   // An array's entries taken back after a later one was refused
-  // (mitcad#689), as Undo would, in a sketch too.
+  // (mitcad#689), as Undo would, in a sketch too, but kept for no Redo:
+  // nothing of the array stays (mitcad#6469).
   int undone = 0;
   for (int now = undoDepth(); now > depth; now = undoDepth()) {
-    undo();
+    undo(false);
     if (undoDepth() >= now) {
       break; // refused
     }
@@ -742,7 +760,7 @@ QJsonObject MainWindow::mcpImport(const QJsonObject& arguments) {
   }
   // Labelled (agent) in the undo text, as an agent's model commands.
   mcpLabelAgentChange(depth);
-  qInfo().noquote() << QStringLiteral("MCP: an agent imported %1").arg(shown);
+  qInfo().noquote() << QStringLiteral("MCP: an agent imported %1").arg(logname::file(shown));
   QJsonObject answer{{QStringLiteral("document"), m_mcpDocumentId}, {QStringLiteral("result"), result}};
   answer.insert(inlineFile.path.isEmpty() ? QStringLiteral("path") : QStringLiteral("filename"), shown);
   return answer;
@@ -1040,7 +1058,9 @@ QJsonObject MainWindow::mcpNew(const QJsonObject& arguments) {
                         // The preferences' sketch display (mitcad#3618).
                         {QStringLiteral("sketch_display"), newDesignSketchDisplay()},
                         // Ground first component (mitcad#6033).
-                        {QStringLiteral("ground_first"), GeneralSettings::load().groundFirstComponent}},
+                        {QStringLiteral("ground_first"), GeneralSettings::load().groundFirstComponent},
+                        // Default material (mitcad#6570).
+                        {QStringLiteral("material"), newDesignMaterialKey()}},
                        tr("New Design"), &refused);
       refreshProjectsPanel();
       if (!answer) {
@@ -1097,8 +1117,9 @@ QJsonObject MainWindow::mcpNew(const QJsonObject& arguments) {
     target->showHint(tr("%1 is a new design of %2: every save records a version.")
                          .arg(QFileInfo(file).fileName(), QFileInfo(root).fileName()));
   }
+  target->showNewDesignMaterialNotice(); // mitcad#6570
   qInfo().noquote() << QStringLiteral("MCP: an agent made a new design %1 in %2 (beside %3)")
-                           .arg(file.isEmpty() ? QStringLiteral("(untitled)") : file,
+                           .arg(file.isEmpty() ? QStringLiteral("(untitled)") : logname::file(file),
                                 m_windowManager->handle(target.data()), m_windowManager->handle(this));
   QJsonObject result = target->mcpDocumentInfo();
   result.insert(QStringLiteral("created"), true);
@@ -1143,6 +1164,10 @@ void MainWindow::setMcpAgents(const QList<mcp::ConnectedAgent>& agents,
     qInfo().noquote() << QStringLiteral("Agent disconnected");
     showHint(tr("The AI assistant disconnected."));
   }
+}
+
+void MainWindow::setMcpReleased(const QStringList& names) {
+  m_agentIndicator->setReleased(names);
 }
 
 void MainWindow::setMcpListener(const QString& instance, int port) {

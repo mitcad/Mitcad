@@ -69,7 +69,8 @@ fn the_other_pairs_are_listed_and_the_uncomputed_one_is_named() {
     assert_eq!(answer["bodies"], 3);
     assert_eq!(
         answer["pairs"],
-        json!([{"a": &a, "b": &b, "volume": 500.0, "names": [&names[0], &names[1]]}])
+        json!([{"a": &a, "b": &b, "volume": 500.0, "names": [&names[0], &names[1]],
+                "kind": "solid", "excused_volume": 0.0, "remaining_volume": 500.0}])
     );
     assert_eq!(
         answer["uncomputed"],

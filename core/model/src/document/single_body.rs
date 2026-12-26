@@ -241,7 +241,8 @@ impl<K: Kernel> Document<K> {
     /// A new design in this design's units whose root holds one base
     /// feature of `bodies`, each body named as it is here; `source` labels
     /// where they came from.
-    pub(super) fn design_of_bodies(
+    #[doc(hidden)]
+    pub fn design_of_bodies(
         &self,
         bodies: &[ImportBody<K::Shape>],
         source: &str,

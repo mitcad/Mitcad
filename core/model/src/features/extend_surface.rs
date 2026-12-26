@@ -22,7 +22,8 @@ use super::path::SketchCurves;
 use super::pattern::none;
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -123,6 +124,14 @@ impl FeatureInfo for ExtendSurfaceDef {
                  {distance}"
             ))
         }
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these([self.body])
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

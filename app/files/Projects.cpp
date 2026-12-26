@@ -9,6 +9,7 @@
 #include <QJsonObject>
 
 #include "../framework/Json.hpp"
+#include "../mcp/LogNames.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -20,22 +21,25 @@ QString ProjectState::name() const {
   return QFileInfo(root).fileName();
 }
 
+// For the log alone: the names are marked for a report (mcp/LogNames.hpp).
 QString ProjectState::describe() const {
   switch (kind) {
   case Kind::None:
     return QStringLiteral("none");
   case Kind::Local:
     return unfollowedRemotes.isEmpty()
-               ? QStringLiteral("local %1 at %2").arg(name(), root)
+               ? QStringLiteral("local %1 at %2").arg(logname::project(name()), root)
                : QStringLiteral("local %1 at %2 (remotes %3, none followed)")
-                     .arg(name(), root, unfollowedRemotes.join(QStringLiteral(", ")));
+                     .arg(logname::project(name()), root, unfollowedRemotes.join(QStringLiteral(", ")));
   case Kind::Cloud:
-    return QStringLiteral("cloud %1 at %2 (%3 %4)").arg(name(), root, remoteName, remoteUrl);
+    return QStringLiteral("cloud %1 at %2 (%3 %4)").arg(logname::project(name()), root, remoteName, remoteUrl);
   case Kind::MitCadCloud:
-    return QStringLiteral("MitCad Cloud %1 at %2 (%3 in %4)").arg(cloudProject, root, cloudService, cloudSpace);
+    return QStringLiteral("MitCad Cloud %1 at %2 (%3 in %4)")
+        .arg(logname::project(cloudProject), root, cloudService, logname::project(cloudSpace));
   case Kind::NoHistory:
-    return outer.isEmpty() ? QStringLiteral("no versions %1 at %2").arg(name(), root)
-                           : QStringLiteral("no versions %1 at %2 (inside %3)").arg(name(), root, outer);
+    return outer.isEmpty() ? QStringLiteral("no versions %1 at %2").arg(logname::project(name()), root)
+                           : QStringLiteral("no versions %1 at %2 (inside %3)")
+                               .arg(logname::project(name()), root, outer);
   }
   return {};
 }

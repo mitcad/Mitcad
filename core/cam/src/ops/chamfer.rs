@@ -337,9 +337,11 @@ pub fn chamfer(op: &ChamferOp, tool: &Tool, part: &[PartLevel]) -> Result<Toolpa
         length: tool.length,
         flutes: tool.flutes,
         cutting: tool.cutting,
+        shank: None,
     };
     let mut moves: Vec<Move> = Vec::new();
     for top in op.tops() {
+        crate::stop::check()?;
         let edges: Vec<&ChamferEdge> = op
             .edges
             .iter()

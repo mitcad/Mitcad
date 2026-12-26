@@ -17,8 +17,9 @@
 //! source is configured again and the tree updated as Update Link updates
 //! it, so that its uids stay (a flexible occurrence keeps its own values
 //! within the new limits, and a joint of the parent on one of its parts
-//! holds). A change of this design's parameters that changes a value does
-//! the same in its undo step ([`Document::follow_tree_options`]); the
+//! holds). A change of this design's parameters that changes a value, or
+//! of a table that a value looks up in itself (mitcad#6696), does the same
+//! in its undo step ([`Document::follow_tree_options`]); the
 //! lines reading it again writes (a placement's own value of a joint the
 //! new options leave out dropped) are the command's, as Update Link's are
 //! (mitcad#4253, [`Document::take_link_messages`]); a value
@@ -145,6 +146,26 @@ pub(super) fn option_text(design: &DocState, name: &str, input: &ValueInput) -> 
     }
 }
 
+/// Where the expression of a value as written starts: after the `=` of a
+/// named one (`Length = Drawer + 50 mm`), else at its start.
+fn expression_start(text: &str) -> usize {
+    split_named(text)
+        .and_then(|_| text.find('='))
+        .map_or(0, |i| i + 1)
+}
+
+/// Whether a value as written looks something up in one of `tables` itself
+/// (mitcad#6696); of a named one (`Length = INDEX(Sizes.Length; 1)`) the
+/// expression counts.
+fn reads_table(text: &str, tables: &BTreeSet<String>) -> bool {
+    let expression = split_named(text).map_or(text, |(_, rest)| rest).trim();
+    Expr::parse(expression).is_ok_and(|expr| {
+        expr.table_references()
+            .iter()
+            .any(|(table, _)| tables.contains(*table))
+    })
+}
+
 /// Whether a value as written is bound to this design's parameters: it is
 /// not a constant.
 pub(super) fn is_bound(text: &str) -> bool {
@@ -226,6 +247,19 @@ impl DocState {
     /// this design follow parameter renames. The source's option names and
     /// any named-expression prefix stay as written.
     pub(super) fn rename_in_tree_options(&mut self, old: &str, new: &str) {
+        self.edit_tree_option_expressions(|expression| {
+            if let Ok(expr) = Expr::parse(expression)
+                && expr.references().contains(&old)
+            {
+                *expression = replace_references(expression, &expr, old, new);
+            }
+        });
+    }
+
+    /// Runs `edit` on the expression of every value of a linked design's
+    /// options as written: without the name in front of a named one
+    /// (`Length = Drawer + 50 mm`), which stays.
+    pub(super) fn edit_tree_option_expressions(&mut self, mut edit: impl FnMut(&mut String)) {
         for options in self
             .assembly
             .components
@@ -233,20 +267,33 @@ impl DocState {
             .filter_map(|component| component.link.as_mut()?.tree.as_mut()?.options.as_mut())
         {
             for text in options.parameters.values_mut() {
-                let start = split_named(text)
-                    .and_then(|_| text.find('='))
-                    .map_or(0, |i| i + 1);
-                let (prefix, expression) = text.split_at(start);
-                if let Ok(expr) = Expr::parse(expression)
-                    && expr.references().contains(&old)
-                {
-                    *text = format!(
-                        "{prefix}{}",
-                        replace_references(expression, &expr, old, new)
-                    );
+                let start = expression_start(text);
+                let mut expression = text.split_off(start);
+                edit(&mut expression);
+                text.push_str(&expression);
+            }
+        }
+    }
+
+    /// The options of linked designs whose value's expression `uses` holds
+    /// for, in words: `the option Length of slide`.
+    pub(super) fn tree_option_users(&self, uses: &dyn Fn(&Expr) -> bool) -> Vec<String> {
+        let mut users = Vec::new();
+        for component in &self.assembly.components {
+            let Some(options) = component
+                .link
+                .as_ref()
+                .and_then(|link| link.tree.as_ref()?.options.as_ref())
+            else {
+                continue;
+            };
+            for (option, text) in &options.parameters {
+                if Expr::parse(&text[expression_start(text)..]).is_ok_and(|expr| uses(&expr)) {
+                    users.push(format!("the option {option} of {}", component.name));
                 }
             }
         }
+        users
     }
 
     /// The options of a design linked with its components and options as
@@ -521,6 +568,7 @@ impl<K: Kernel> Document<K> {
             parameters: made.parameters,
             values: made.values,
             error: broken.as_ref().map(|b| b.text.clone()),
+            modeled_threads: false,
         };
         let digest = design_digest(text);
         let file = file_label(path);
@@ -569,6 +617,7 @@ impl<K: Kernel> Document<K> {
                 tree: Some(tree),
                 board: None,
                 references: None,
+                policy: true,
             });
             // With a mechanism that can move in its row: Flexible
             // (mitcad#3608).
@@ -660,7 +709,18 @@ impl<K: Kernel> Document<K> {
             part_options::check_given(&label, &made.configured, &given, length.as_deref())
                 .map_err(invalid)?;
         }
-        let configured = &made.configured.state;
+        // Its threads modeled when asked (mitcad#6716).
+        if options.modeled_threads {
+            super::check_modeled_threads(&made.configured.state, &label)?;
+        }
+        let mut kept = Vec::new();
+        let modeled = self.with_modeled_threads(
+            &made.configured.state,
+            options.modeled_threads,
+            &label,
+            &mut kept,
+        )?;
+        let configured = modeled.as_ref().unwrap_or(&made.configured.state);
         let combination = part_options::combination(
             configured,
             config.as_deref(),
@@ -721,12 +781,13 @@ impl<K: Kernel> Document<K> {
             parameters: made.parameters,
             values: made.values,
             error: broken.as_ref().map(|b| b.text.clone()),
+            modeled_threads: options.modeled_threads,
         };
         let digest = design_digest(&read.text);
         let file = format!("{} {}", read.library, file_label(&read.path));
         let path = read.path.clone();
         let undo = format!("Insert {wanted}");
-        self.apply(|state| {
+        let inserted = self.apply(|state| {
             source.id = source_id(state, &source);
             state.library_sources.keep(&source);
             let name = match &options.name {
@@ -770,6 +831,7 @@ impl<K: Kernel> Document<K> {
                 tree: Some(tree),
                 board: None,
                 references: None,
+                policy: true,
             });
             component.library = Some(reference);
             let joint = match &plan {
@@ -790,7 +852,10 @@ impl<K: Kernel> Document<K> {
                 others: Vec::new(),
             };
             Ok((undo, inserted))
-        })
+        })?;
+        // Threads that stay cosmetic (mitcad#6716).
+        self.link_messages.extend(kept);
+        Ok(inserted)
     }
 
     /// Library parts linked with their components and options
@@ -881,7 +946,20 @@ impl<K: Kernel> Document<K> {
             if line.ends_with(':') {
                 line.push_str(" unchanged");
             }
-            let state = &made.configured.state;
+            // Its threads modeled at the version too (mitcad#6716).
+            let mut kept = Vec::new();
+            let modeled = self
+                .with_modeled_threads(
+                    &made.configured.state,
+                    options.modeled_threads,
+                    &label,
+                    &mut kept,
+                )
+                .map_err(|e| invalid(format!("{name}: {e}")))?;
+            for text in kept {
+                line.push_str(&format!(" ({text})"));
+            }
+            let state = modeled.as_ref().unwrap_or(&made.configured.state);
             let top = top_now(&tree, state);
             let origin = TreeOrigin::Library(
                 self.link_resolver(),
@@ -914,10 +992,18 @@ impl<K: Kernel> Document<K> {
                         parameters: made.parameters,
                         values: made.values,
                         error: None,
+                        modeled_threads: options.modeled_threads,
                     },
                 }),
             };
             let old_per = self.per_occurrence_texts_of(component);
+            // Its design policy at the version (mitcad#6600).
+            let policy = super::linked_policy::policy_to_take(
+                &made.configured.state,
+                component,
+                &link,
+                read.rev != old.rev,
+            );
             planned.push((
                 component,
                 update,
@@ -925,6 +1011,7 @@ impl<K: Kernel> Document<K> {
                 made.configured.state,
                 old_per,
                 line,
+                policy,
             ));
         }
         let label = match planned.as_slice() {
@@ -933,9 +1020,10 @@ impl<K: Kernel> Document<K> {
         };
         self.apply(|state| {
             let mut lines = Vec::with_capacity(planned.len());
-            for (component, update, config, configured, old_per, line) in planned {
+            for (component, update, config, configured, old_per, line, policy) in planned {
                 lines.push(line);
                 state.update_link_tree(update, &mut lines)?;
+                state.take_linked_policies(policy);
                 // The source kept now, and the record of the version and
                 // the row (its designation in them).
                 let kept = state
@@ -984,7 +1072,7 @@ impl<K: Kernel> Document<K> {
             .tree
             .clone()
             .ok_or_else(|| invalid(format!("{name} is not linked with its components")))?;
-        if change.parameters.is_empty() && change.config.is_none() {
+        if change.is_empty() {
             return Err(invalid("set_component_parameters: nothing to change"));
         }
         // Chosen parts (mitcad#3958) are read again in the new options,
@@ -1075,10 +1163,26 @@ impl<K: Kernel> Document<K> {
             parameters: made.parameters,
             values: made.values,
             error: broken.as_ref().map(|b| b.text.clone()),
+            modeled_threads: change
+                .modeled_threads
+                .unwrap_or_else(|| old.as_ref().is_some_and(|options| options.modeled_threads)),
         };
+        if change.modeled_threads == Some(true) {
+            super::check_modeled_threads(&made.configured.state, &label)?;
+        }
+        // The lines Update Link would give for the same change (a flexible
+        // placement's own value of a joint the options leave out dropped):
+        // the command's, once the step is taken (mitcad#4253).
+        let mut messages = Vec::new();
         // Read in the options, but for a value the rules do not allow.
         let (read, envelopes) = if broken.is_none() {
-            let state = &made.configured.state;
+            let modeled = self.with_modeled_threads(
+                &made.configured.state,
+                options.modeled_threads,
+                &label,
+                &mut messages,
+            )?;
+            let state = modeled.as_ref().unwrap_or(&made.configured.state);
             let top = top_now(&tree, state);
             let origin = self.tree_origin(&self.state, component);
             let read = self.design_tree(
@@ -1106,6 +1210,9 @@ impl<K: Kernel> Document<K> {
             .is_none()
             .then(|| (options.source, options.config.clone()));
         let configured = made.configured.state;
+        // The design policy of a file read now that changed (mitcad#6600).
+        let policy =
+            super::linked_policy::policy_to_take(&design, component, &link, digest != link.digest);
         let update = TreeUpdate {
             component,
             digest,
@@ -1118,12 +1225,9 @@ impl<K: Kernel> Document<K> {
             }),
         };
         let undo = format!("Change Options of {name}");
-        // The lines Update Link would give for the same change (a flexible
-        // placement's own value of a joint the options leave out dropped):
-        // the command's, once the step is taken (mitcad#4253).
-        let mut messages = Vec::new();
         let changed = self.apply(|state| {
             state.update_link_tree(update, &mut messages)?;
+            state.take_linked_policies(policy);
             if let Some(wanted) = &renamed {
                 let free = state.free_component_name(wanted);
                 if let Some(c) = state.assembly.component_mut(component) {
@@ -1188,6 +1292,7 @@ impl<K: Kernel> Document<K> {
                 parameters: made.parameters,
                 values: made.values,
                 error: error.clone(),
+                modeled_threads: options.modeled_threads,
             },
         };
         Ok(match error {
@@ -1223,9 +1328,11 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The designs linked with their components and options whose values
-    /// change in `next` (an edit of this design's parameters): each read
-    /// again in its options and updated in place, in the edit's undo step;
-    /// one whose values the source's rules do not allow, or that cannot be
+    /// change in `next` (an edit of this design's parameters, or of a table
+    /// that a value looks up in itself, mitcad#6696; after an edit of
+    /// tables alone, only those that read one of them are looked at): each
+    /// read again in its options and updated in place, in the edit's undo
+    /// step; one whose values the source's rules do not allow, or that cannot be
     /// read in them, keeps what it was with the options' `error`
     /// (decision 11: the change itself goes through). Whether anything
     /// changed; the lines reading them again wrote, as Update Link gives
@@ -1235,12 +1342,23 @@ impl<K: Kernel> Document<K> {
         next: &mut DocState,
         messages: &mut Vec<String>,
     ) -> Result<bool, ModelError> {
+        // None: the parameters changed, and any value may have.
+        let changed_tables = (next.parameters == self.state.parameters)
+            .then(|| next.tables.changed_since(&self.state.tables));
         let linked: Vec<ComponentUid> = next
             .assembly
             .components
             .iter()
-            .filter(|c| tree_options_of(next, c.uid).is_some())
-            .map(|c| c.uid)
+            .filter_map(|c| Some((c.uid, c.link.as_ref()?.tree.as_ref()?.options.as_ref()?)))
+            .filter(|(_, options)| {
+                changed_tables.as_ref().is_none_or(|tables| {
+                    options
+                        .parameters
+                        .values()
+                        .any(|text| reads_table(text, tables))
+                })
+            })
+            .map(|(uid, _)| uid)
             .collect();
         let mut changed = false;
         for component in linked {
@@ -1309,8 +1427,16 @@ impl<K: Kernel> Document<K> {
                 parameters: made.parameters.clone(),
                 values: made.values.clone(),
                 error: None,
+                modeled_threads: options.modeled_threads,
             };
-            let state = &made.configured.state;
+            let mut kept = Vec::new();
+            let modeled = self.with_modeled_threads(
+                &made.configured.state,
+                options.modeled_threads,
+                &label,
+                &mut kept,
+            )?;
+            let state = modeled.as_ref().unwrap_or(&made.configured.state);
             let top = top_now(&tree, state);
             let origin = self.tree_origin(next, component);
             let read = self
@@ -1369,6 +1495,7 @@ impl<K: Kernel> Document<K> {
                     changed = true;
                     // Only a refresh that was taken: one that failed
                     // keeps the tree as it was.
+                    messages.extend(kept);
                     messages.extend(lines);
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
@@ -1433,6 +1560,10 @@ impl DocState {
                 )
             })
             .unwrap_or_default();
+        let threads = configured
+            .as_ref()
+            .map(|c| self.component_threads(component, &c.state))
+            .unwrap_or_default();
         Some(ComponentOptions {
             component,
             part: link.feature,
@@ -1443,6 +1574,8 @@ impl DocState {
             configured,
             combination,
             error,
+            threads,
+            modeled_threads: options.modeled_threads,
         })
     }
 }
@@ -1460,7 +1593,11 @@ impl<K: Kernel> Document<K> {
     ) -> Option<Result<Value, ModelError>> {
         let (_, _, options) = tree_options_of(&self.state, component)?;
         let standard = recorded_standard(&self.state, component);
-        Some(self.tree_configure_answer(&options, overrides, config, standard))
+        let answer = self.tree_configure_answer(&options, overrides, config, standard);
+        Some(answer.map(|mut answer| {
+            self.show_modeled_threads(&mut answer, component, options.modeled_threads);
+            answer
+        }))
     }
 
     fn tree_configure_answer(

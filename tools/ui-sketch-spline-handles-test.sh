@@ -11,7 +11,10 @@
 # Dimension takes a handle's length and an inner handle's angle to the
 # line, Horizontal/Vertical one handle, Equal two handles; the sketch is
 # fully constrained without construction lines; Undo and Redo take the
-# last one back and bring it again. In the Docked and the Floating layout.
+# last one back and bring it again. And a handle with other geometry
+# (mitcad#6707): Coincident of its tip and a point, Equal with a line and the
+# tip's distance from a line by Sketch Dimension's right-click menu. In the
+# Docked and the Floating layout.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-spline-handles-test.sh
@@ -46,6 +49,9 @@ run_layout() {
   ui_expect_log ' on c4:p1:after' "$layout: Horizontal/Vertical takes one handle"
   ui_expect_log ' handle_angle d' "$layout: Sketch Dimension takes a handle's angle to a line"
   ui_expect_log ' on c4:p2:after, c4:p1:after' "$layout: Equal takes two handles"
+  ui_expect_log ' on c4:p3:before, p10$' "$layout: Coincident takes a handle's tip and a point"
+  ui_expect_log ' on c4:p3:before, c13$' "$layout: Equal takes a handle and a line"
+  ui_expect_log ' point_line_distance d' "$layout: Sketch Dimension takes a tip's distance from a line"
   ui_expect_log 'TestDriver: done' "$layout: the handle picks, the model checks and the undo ran"
 }
 

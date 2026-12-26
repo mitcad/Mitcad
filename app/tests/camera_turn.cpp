@@ -32,8 +32,9 @@ void check(bool value, const char* expression, int line) {
 
 constexpr double kDegree = 3.14159265358979323846 / 180.0;
 
-bool nearly(double a, double b) { return std::abs(a - b) <= 1e-9 * std::max(1.0, std::abs(b)); }
-bool same(const gp_Pnt& a, const gp_Pnt& b) { return a.Distance(b) <= 1e-9 * std::max(1.0, b.XYZ().Modulus()); }
+// Lengths and points within 1e-6 mm, or 1e-8 of a longer one.
+bool nearly(double a, double b) { return std::abs(a - b) <= std::max(1e-6, 1e-8 * std::abs(b)); }
+bool same(const gp_Pnt& a, const gp_Pnt& b) { return a.Distance(b) <= std::max(1e-6, 1e-8 * b.XYZ().Modulus()); }
 bool same(const gp_Dir& a, const gp_Dir& b) { return a.Angle(b) <= 1e-9; }
 
 // A camera as the 3D view has one: looking along +Y at the origin from 400

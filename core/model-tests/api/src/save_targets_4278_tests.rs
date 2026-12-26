@@ -259,6 +259,7 @@ fn read_only_c_refuses_its_save_in_place_and_on_its_own_and_keeps_the_edits() {
         serde_json::from_str(&finish_edit_in_place(&mut b, &mut c, &request.to_string()).unwrap())
             .unwrap();
     assert_eq!(answer["saved"], json!(false), "{answer}");
+    assert_eq!(answer["label"], Value::Null, "{answer}");
     assert!(c.in_place_mode().is_none());
     assert!(c.is_modified(), "the pending edits stay recoverable");
     assert_eq!(c.component_bodies(ComponentUid::ROOT).len(), 2);

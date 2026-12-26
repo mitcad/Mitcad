@@ -2,6 +2,8 @@
 // Split body and split face: pieces, their order and names.
 
 #include "check.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/split.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>

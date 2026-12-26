@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::parameter_forms::TriedForm;
 use super::{DocState, Document, ModelError, invalid};
 use crate::configurations::{
     ConfigurationMove, Configurations, ConfigureOutcome, ConfigureReport, OptionValue, RulesReport,
@@ -352,6 +353,56 @@ impl<K: Kernel> Document<K> {
             }
         }
         Ok(report)
+    }
+
+    /// The design's form with `values` and `resets` tried (mitcad#6708, the
+    /// `form` query's `values`): what [`Document::configure_with_resets`]
+    /// with the same ones would make of the parameters, on a copy: the
+    /// cascade's moves, a closed row's parameters and what follows them, so
+    /// that the form's conditions, allowed values, driven defaults and
+    /// warnings are those of the values. A rule that refuses them is
+    /// `refused`; the form then shows the values as they are given, without
+    /// moves. Nothing changes and no geometry is computed. An error as the
+    /// command's: a name that is not on the form, a value that is none.
+    pub fn form_trying(
+        &self,
+        values: &BTreeMap<String, OptionValue>,
+        resets: &BTreeSet<String>,
+    ) -> Result<TriedForm, ModelError> {
+        let expressions = self.option_expressions(values, resets)?;
+        let table = &self.state.configurations;
+        let before = broken_rules(table, &self.state.parameters)?;
+        let mut trial = self.state.parameters.clone();
+        let refused = try_values(&mut trial, table, &expressions)
+            .map_err(invalid)?
+            .violations
+            .into_iter()
+            .find(|v| !before.contains(&v.rule));
+        let mut next = self.state.clone();
+        let mut ids = Vec::with_capacity(expressions.len());
+        for (name, expression) in &expressions {
+            let id = next.parameters.find(name).expect("checked above");
+            ids.push((id, expression.as_str()));
+        }
+        next.parameters.set_expressions(&ids)?;
+        // As the command does it (`apply_inner`): nothing moves where the
+        // values are the design's own.
+        let moves = if refused.is_none() && next.parameters != self.state.parameters {
+            enforce(&self.state, &mut next)?
+        } else {
+            Vec::new()
+        };
+        let mut form = next.form();
+        // The refusal is told once, apart from the form's other problems.
+        if let Some(refused) = &refused {
+            let text = refused.text();
+            form.problems.retain(|problem| *problem != text);
+        }
+        Ok(TriedForm {
+            form,
+            moves,
+            refused,
+        })
     }
 
     /// Check Rules (the `check_rules` query) over the options' finite

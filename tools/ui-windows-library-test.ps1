@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/library tools/cli
+# check-all sources: app/commands/MountCommands.cpp app/MainWindowComponentOptions.cpp
 # Input-driven Windows UI test of the library browser's Update button
 # (mitcad#317) in the build VM (tools/ui-windows-lib.ps1 says how the input
 # is posted); the Linux test is tools/ui-library-test.sh (parts 2b and 6).
@@ -23,11 +24,12 @@
 #   6. The grid's Supplier filter on Acme (mitcad#1015): the groups'
 #      counts under it, the groups with none of its parts hidden, shown
 #      again with All suppliers.
-#      The Standard filter (mitcad#949): a socket head cap screw whose rows
+#      The Standard filter (mitcad#949), on Place Component's card, where
+#      Insert leads (mitcad#6923): a socket head cap screw whose rows
 #      name their standards; Standard = DIN 912 narrows the lengths of M6 to
 #      8 and 10, the row's two supplier articles in their table (Supplier
 #      Articles, mitcad#979), and the part inserted is named DIN 912 M6x8.
-#      The fields of Version, Standard, Supplier, Size and Length start at
+#      The fields of Standard, Supplier, Size and Length start at
 #      one x (one label column, mitcad#1007).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-library-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
@@ -130,10 +132,15 @@ Ui-ExpectNew "Library fetched: library Test blocks (test-blocks) from $library" 
 Ui-ExpectNew 'Library fetch of 1 source(s): 0 failed' 'no failures' 30
 Ui-ExpectNew "Library search '': 1 components" 'the search ran again'
 Ui-ExpectNew 'Library browser selected test-blocks/block: version ' 'the block listed and selected'
+Ui-ExpectNew 'Library browser update report: ' "Update's report" 30
+Ui-ExpectNew 'report: Updated: Test blocks ' 'the library got named'
+Ui-FocusDialog '^Update$'
+Ui-Step 'close the report (Return)'      { Ui-Key 'Return' }
+Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
 
-Write-Host '--- 3. A broken source: one warning, the selection kept'
+Write-Host '--- 3. A broken source: named in the report, the selection kept'
 Ui-Mark
 Ui-Step 'Library Sources (F8)'           { Ui-Key 'F8' }
 Ui-FocusDialog '^Library Sources$'
@@ -150,8 +157,10 @@ Ui-ExpectNew 'Library browser update: 2 enabled source(s)' 'Update fetches both 
 Ui-ExpectNew "Library fetch failed: ${broken}: " 'the broken one fails' 30
 Ui-ExpectNew 'Library fetch of 2 source(s): 1 failed' 'one failure' 30
 Ui-ExpectNew 'Library browser kept the selection component|' 'the search ran again, the block kept'
-Ui-FocusDialog '^Fetch Libraries$'
-Ui-Step 'close the warning (Return)'     { Ui-Key 'Return' }
+Ui-ExpectNew 'Library browser update report: ' "Update's report" 30
+Ui-ExpectNew "Not updated: ${broken}: " 'the report names the broken one'
+Ui-FocusDialog '^Update$'
+Ui-Step 'close the report (Return)'      { Ui-Key 'Return' }
 Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
 Ui-FocusMain
@@ -184,6 +193,8 @@ Ui-ExpectNew 'Part picker group Favorites: 1 parts, first test-blocks/block' 'Fa
 Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
 Ui-FocusMain
 Ui-ExpectNew 'Part picker chose test-blocks/block' 'chosen in the picker'
+Ui-ExpectNew 'Command Place Component started' 'Place Component opens (mitcad#6923)'
+Ui-Step 'place it at the origin (Enter)' { Ui-Key 'Return' }
 Ui-ExpectNew 'Inserted component Test block (linked) from test-blocks ' 'the block inserted'
 Ui-Mark
 Ui-Step 'Insert from Library (F12)'       { Ui-Key 'F12' }
@@ -244,8 +255,10 @@ Ui-Step 'Update (Alt+U)'                 { Ui-Key 'alt+u' }
 Ui-ExpectNew "Library fetched: library Test wood (test-wood) from $wood" 'the wood library fetched' 30
 Ui-ExpectNew "Library fetched: library Test sheets (test-sheets) from $sheets" 'the sheets fetched' 30
 Ui-ExpectNew 'Library fetch of 4 source(s): 1 failed' 'only the broken source fails' 30
-Ui-FocusDialog '^Fetch Libraries$'
-Ui-Step 'close the warning (Return)'     { Ui-Key 'Return' }
+Ui-ExpectNew 'Library browser update report: ' "Update's report" 30
+Ui-ExpectNew "Not updated: ${broken}: " 'the report names the broken one'
+Ui-FocusDialog '^Update$'
+Ui-Step 'close the report (Return)'      { Ui-Key 'Return' }
 Ui-FocusDialog '^Insert from Library$'
 Ui-ExpectNew ', Wood/Sheets' "the groups as a tree, the other library's Sheets in the same Wood"
 $groupsTree = Ui-LastMatch '^Part picker groups: (.*)$'
@@ -363,8 +376,10 @@ Ui-Mark
 Ui-Step 'Update (Alt+U)'                 { Ui-Key 'alt+u' }
 Ui-ExpectNew "Library fetched: library Test screws (test-screws) from $screws" 'the screws fetched' 30
 Ui-ExpectNew 'source(s): 1 failed' 'only the broken source fails' 30
-Ui-FocusDialog '^Fetch Libraries$'
-Ui-Step 'close the warning (Return)'     { Ui-Key 'Return' }
+Ui-ExpectNew 'Library browser update report: ' "Update's report" 30
+Ui-ExpectNew "Not updated: ${broken}: " 'the report names the broken one'
+Ui-FocusDialog '^Update$'
+Ui-Step 'close the report (Return)'      { Ui-Key 'Return' }
 Ui-FocusDialog '^Insert from Library$'
 Ui-Step 'All components (Alt+O, A)'           { Ui-Key 'alt+o'; Type-Ahead 'A' }
 # The Supplier filter (mitcad#1015): the groups' counts under it; the
@@ -390,15 +405,26 @@ Ui-Mark
 Ui-Step 'search the screw (Alt+S)'       { Ui-Key 'alt+s'; Ui-Type 'socket head' }
 Ui-ExpectNew 'Library browser selected test-screws/iso4762: version ' 'the socket head cap screw'
 Ui-Mark
-Ui-Step 'Standard DIN 912 (Alt+D)'       { Ui-Key 'alt+d'; Type-Ahead 'DIN' }
-Ui-ExpectNew 'Library filter: Standard DIN 912, Supplier All: 3 of 4 rows' 'the Standard filter narrows the rows'
-# One label column (mitcad#1007): the fields of Version, the filters and the
-# size start at one x ("Library fields at x: Version 96, Standard 96, ...").
-Ui-ExpectNew 'Library fields at x: Version ' 'the browser logs where its fields start'
+Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
+Ui-FocusMain
+Ui-ExpectNew 'Command Place Component started' 'Place Component with its sizes (mitcad#6923)'
+Ui-ExpectNew 'Placing options Standard at ' 'its Standard filter'
+Ui-Mark
+# The card's lists cannot open in session 0: wheel steps choose (All, ISO
+# 4762, DIN 912).
+Ui-Step 'Standard DIN 912 (the wheel, two steps)' {
+  Ui-WheelLogged 'Placing options Standard' -1
+  Ui-Sync
+  Ui-WheelLogged 'Placing options Standard' -1
+}
+Ui-ExpectNew 'Placing options filter: Standard DIN 912, Supplier All: 3 of 4 rows' 'the Standard filter narrows the rows'
+# One label column (mitcad#1007): the fields of the filters and the size
+# start at one x ("Placing options fields at x: Standard 96, ...").
+Ui-ExpectNew 'Placing options fields at x: Standard ' 'the card logs where its fields start'
 # The last line, waited for until it names the size's rows too.
 $clock = [Diagnostics.Stopwatch]::StartNew()
 do {
-  $edges = (Ui-LastLineWith 'Library fields at x: ' -Start).Substring('Library fields at x: '.Length)
+  $edges = (Ui-LastLineWith 'Placing options fields at x: ' -Start).Substring('Placing options fields at x: '.Length)
   $fieldNames = @()
   $fieldXs = @()
   foreach ($entry in $edges -split ', ') {
@@ -406,27 +432,26 @@ do {
     $fieldNames += $entry.Substring(0, $at)
     $fieldXs += $entry.Substring($at + 1)
   }
-  if (($fieldNames -join ', ') -eq 'Version, Standard, Supplier, Size, Length') { break }
+  if (($fieldNames -join ', ') -eq 'Standard, Supplier, Size, Length') { break }
   Start-Sleep -Milliseconds 200
 } while ($clock.ElapsedMilliseconds -lt 6000)
-if (($fieldNames -join ', ') -ne 'Version, Standard, Supplier, Size, Length') {
-  Ui-Fail "the fields are '$($fieldNames -join ', ')', not Version, Standard, Supplier, Size, Length: '$edges'"
+if (($fieldNames -join ', ') -ne 'Standard, Supplier, Size, Length') {
+  Ui-Fail "the fields are '$($fieldNames -join ', ')', not Standard, Supplier, Size, Length: '$edges'"
 }
 if (@($fieldXs | Select-Object -Unique).Count -ne 1) { Ui-Fail "the fields start at different x: '$edges'" }
-Write-Host "ok   Version, Standard, Supplier, Size and Length start at x $($fieldXs[0])"
+Write-Host "ok   Standard, Supplier, Size and Length start at x $($fieldXs[0])"
 Ui-Mark
-# Size M6: the field before Length, which is before Linked.
-Ui-Step 'size M6 (Alt+L, Shift+Tab twice)' { Ui-Key 'alt+l', 'shift+Tab', 'shift+Tab'; Ui-Type 'M6' }
-Ui-ExpectNew 'Library Length choices (Standard DIN 912, Supplier All): 8, 10' 'the lengths of M6 narrowed'
+Ui-Step 'size M6 (the wheel)'            { Ui-WheelLogged 'Placing options Size' -1 }
+Ui-ExpectNew 'Placing options Length choices (Standard DIN 912, Supplier All): 8, 10' 'the lengths of M6 narrowed'
 Ui-Mark
-# The first length (8): Home, as a typed 8 looks on from the current length.
-Ui-Step 'length 8 (Tab, Home)'           { Ui-Key 'Tab', 'Home' }
-Ui-ExpectNew 'Library size M6x8' 'M6x8 chosen'
-Ui-ExpectNew 'Library browser row M6x8: designation DIN 912 M6x8; supplier part numbers Acme A 6 8 (8.8 zinc-plated); Acme A 6 8 S (A2 plain)' `
+# The first length (8), above the 10 kept from M5x10.
+Ui-Step 'length 8 (the wheel)'           { Ui-WheelLogged 'Placing options Length' 1 }
+Ui-ExpectNew 'Placing options size M6x8' 'M6x8 chosen'
+Ui-ExpectNew 'Placing options row M6x8: designation DIN 912 M6x8; supplier part numbers Acme A 6 8 (8.8 zinc-plated); Acme A 6 8 S (A2 plain)' `
   'the designation follows the standard; the supplier part numbers'
 # The row's articles in their table, not as one line (mitcad#979).
 Ui-Mark
-Ui-Step 'Supplier Articles (Alt+A)'      { Ui-Key 'alt+a' }
+Ui-Step 'Supplier Articles (click)'      { Ui-ClickLogged 'Placing options articles' }
 Ui-FocusDialog '^Supplier Articles - DIN 912 M6x8$'
 Ui-ExpectNew 'Supplier parts of M6x8: 2 articles, columns Supplier, Supplier Part Number, Material, Finish, Checked' `
   'the table of the two articles and the columns they fill'
@@ -435,9 +460,8 @@ Ui-ExpectNew 'Supplier articles copied: 2 rows' 'both articles copied'
 Ui-Step 'Open Link (Alt+L)'              { Ui-Key 'alt+l' }
 Ui-ExpectNew 'Supplier link opened: https://acme.example.org' "the supplier's site"
 Ui-Step 'close (Escape)'                 { Ui-Key 'Escape' }
-Ui-FocusDialog '^Insert from Library$'
-Ui-Step 'Insert (Alt+I)'                 { Ui-Key 'alt+i' }
 Ui-FocusMain
+Ui-Step 'Place (click)'                  { Ui-ClickLogged 'Panel Place Component OK' }
 Ui-ExpectNew 'Inserted component DIN 912 M6x8 (linked) from test-screws' 'the part named by DIN 912'
 
 Ui-Finish 'UI Windows library test'

@@ -80,8 +80,8 @@ use super::pattern_steps::{
     map_param_steps,
 };
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureEntry, FeatureInfo,
-    FeatureOutput, Operation, References, ToolUse, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureEntry,
+    FeatureInfo, FeatureOutput, Operation, References, ToolUse, is_false,
 };
 use mitcad_vec3::{add, cross, dot, scale as scaled, sub};
 
@@ -284,8 +284,19 @@ pub struct PatternDirection<P = ParamId> {
     /// A pattern of components' axis picked on another occurrence
     /// (mitcad#3111): the absolute path of the occurrence whose component
     /// the axis is geometry of. Omitted: the pattern's own component.
+    /// (This path and the two below are boxed: a rectangular pattern has
+    /// three directions, and its size is every feature definition's.)
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
-    pub occurrence: Option<super::OccurrencePath>,
+    pub occurrence: Option<Box<super::OccurrencePath>>,
+    /// A pattern of components' `from` and `to` picked on an occurrence
+    /// (mitcad#6559), usually `from` on the occurrence the pattern repeats
+    /// and `to` anywhere in the assembly: the absolute path of the
+    /// occurrence whose component each is geometry of, as `occurrence` is
+    /// the axis'. Omitted: the pattern's own component.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub from_occurrence: Option<Box<super::OccurrencePath>>,
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub to_occurrence: Option<Box<super::OccurrencePath>>,
     /// Distance Step (mitcad#5440, [`super::pattern_steps`]): with
     /// [`SpacingType::Spacing`], the gap from copy k to copy k + 1 is the
     /// spacing plus k times this (either sign), so copy k lies at
@@ -525,6 +536,59 @@ pub struct CircularPatternDef<P = ParamId> {
     /// the axes and its own turn about its place.
     #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
     pub overrides: Vec<CopyOverride<P>>,
+    /// Edges of the patterned fillets and chamfers that single copies leave
+    /// as they are (mitcad#3375, the `.f3d` import's: a copy whose edge the
+    /// file kept). An edit that leaves the list out keeps it, an empty one
+    /// takes it away.
+    #[serde(default, skip_serializing_if = "none_unrounded")]
+    pub unrounded_edges: Option<Vec<UnroundedEdges>>,
+}
+
+/// The edges one copy of a pattern of features leaves as they are, though
+/// a fillet or chamfer among the features rounds their originals
+/// (mitcad#3375).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnroundedEdges {
+    /// The copy's element number (never 0, the original).
+    pub element: u32,
+    /// The edges as the fillet or chamfer names them, on the original.
+    pub edges: Vec<EdgeName>,
+}
+
+/// Whether a pattern rounds every copy whole (None, or the empty list of an
+/// edit that takes the edges away).
+fn none_unrounded(edges: &Option<Vec<UnroundedEdges>>) -> bool {
+    edges.as_ref().is_none_or(Vec::is_empty)
+}
+
+/// Checks a circular pattern's [`CircularPatternDef::unrounded_edges`].
+fn check_unrounded(
+    ctx: &CheckContext<'_>,
+    objects: &PatternObjects,
+    compute: ComputeOption,
+    unrounded: &[UnroundedEdges],
+) -> Result<(), String> {
+    if unrounded.is_empty() {
+        return Ok(());
+    }
+    if !matches!(objects, PatternObjects::Features { .. }) {
+        return Err("edges left unrounded apply to a pattern of features only".to_owned());
+    }
+    // (Optimized copies the original's faces, rounded as they are.)
+    if compute == ComputeOption::Optimized {
+        return Err("edges left unrounded need the Adjust or Identical compute option".to_owned());
+    }
+    for (i, copy) in unrounded.iter().enumerate() {
+        if copy.element == 0 {
+            return Err("element 0 is the original: its fillet names its edges".to_owned());
+        }
+        if unrounded[..i].iter().any(|c| c.element == copy.element) {
+            return Err(format!("element {} is listed more than once", copy.element));
+        }
+        ctx.edges(&copy.edges)?;
+    }
+    Ok(())
 }
 
 /// The second axis of a circular pattern (mitcad#1588): its own quantity,
@@ -815,6 +879,8 @@ impl<P> PatternDirection<P> {
                 .map(|p| f(&format!("{prefix}.offset"), p))
                 .transpose()?,
             occurrence: self.occurrence.clone(),
+            from_occurrence: self.from_occurrence.clone(),
+            to_occurrence: self.to_occurrence.clone(),
             distance_step: self
                 .distance_step
                 .as_ref()
@@ -860,7 +926,12 @@ impl<P> PatternDirection<P> {
         if self.distance.is_none() {
             return Err(format!("direction {number} has no distance"));
         }
-        if self.from.is_some() || self.to.is_some() || self.offset.is_some() {
+        if self.from.is_some()
+            || self.to.is_some()
+            || self.offset.is_some()
+            || self.from_occurrence.is_some()
+            || self.to_occurrence.is_some()
+        {
             return Err(format!(
                 "direction {number} has an object to measure from, to or an offset, \
                  which only a pattern to an object uses"
@@ -913,6 +984,41 @@ impl<P> RectangularPatternDef<P> {
             overrides: map_overrides(&self.overrides, f)?,
             size_step_mode: self.size_step_mode,
         })
+    }
+
+    /// Of a pattern of components, the references of its directions picked
+    /// on an occurrence (the axes, mitcad#3111, and the objects measured
+    /// from and patterned to, mitcad#6559), each with that occurrence's
+    /// path.
+    pub(crate) fn placed_references_mut(
+        &mut self,
+    ) -> Vec<(&mut GeomRef, &mut super::OccurrencePath)> {
+        let mut picks = Vec::new();
+        for direction in std::iter::once(&mut self.direction1)
+            .chain(self.direction2.iter_mut())
+            .chain(self.direction3.iter_mut())
+        {
+            let placed = [
+                (
+                    Some(&mut direction.axis),
+                    direction.occurrence.as_deref_mut(),
+                ),
+                (
+                    direction.from.as_mut(),
+                    direction.from_occurrence.as_deref_mut(),
+                ),
+                (
+                    direction.to.as_mut(),
+                    direction.to_occurrence.as_deref_mut(),
+                ),
+            ];
+            for (reference, path) in placed {
+                if let (Some(reference), Some(path)) = (reference, path) {
+                    picks.push((reference, path));
+                }
+            }
+        }
+        picks
     }
 
     /// Scaling across the pattern only (mitcad#5710) needs a second
@@ -993,6 +1099,24 @@ impl<P> CircularPatternDef<P> {
             size_step: option,
             param_steps: with(map_own_param_steps),
             overrides: with(map_overrides),
+            unrounded_edges: clone,
+        }
+    }
+
+    /// The edges its copies leave as they are (mitcad#3375).
+    pub fn unrounded(&self) -> &[UnroundedEdges] {
+        self.unrounded_edges.as_deref().unwrap_or_default()
+    }
+
+    /// Gives a pattern edited by a command without `unrounded_edges` those
+    /// of the pattern it replaces (`before`; mitcad#3375: the panel does
+    /// not show them); an empty list takes them away.
+    pub(crate) fn settle_unrounded_edges<Q>(&mut self, before: &CircularPatternDef<Q>) {
+        if self.unrounded_edges.is_none() {
+            self.unrounded_edges.clone_from(&before.unrounded_edges);
+        }
+        if self.unrounded().is_empty() {
+            self.unrounded_edges = None;
         }
     }
 }
@@ -1414,10 +1538,15 @@ fn to_object_step(
 
 /// Where `reference` lies along the unit direction `along` (mitcad#3316):
 /// a plane's or a planar face's distance from the origin along it (the
-/// plane at right angles to it), a point's projection on it.
+/// plane at right angles to it), a point's projection on it. One picked on
+/// an `occurrence` (a pattern of components, mitcad#6559) lies where that
+/// occurrence places it, seen from the pattern's component through
+/// `context`.
 fn position_along<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     reference: &GeomRef,
+    occurrence: Option<&super::OccurrencePath>,
+    context: Option<&super::OccurrencePath>,
     along: [f64; 3],
 ) -> Result<f64, String> {
     let plane = match reference {
@@ -1427,9 +1556,10 @@ fn position_along<K: Kernel>(
         _ => false,
     };
     if !plane {
-        return Ok(dot(ctx.point(reference)?, along));
+        let point = super::component_pattern::point_at(ctx, reference, occurrence, context)?;
+        return Ok(dot(point, along));
     }
-    let plane = ctx.plane(reference)?;
+    let plane = super::component_pattern::plane_at(ctx, reference, occurrence, context)?;
     if dot(plane.normal(), along).abs() < 1.0 - TO_OBJECT_ANGLE {
         return Err(reference.error(|what| {
             format!("{what} is not at right angles to the direction of the pattern")
@@ -1440,27 +1570,50 @@ fn position_along<K: Kernel>(
 
 /// [`position_along`] of a direction's object to measure from or to
 /// pattern to, a failure saying which (mitcad#3316), the object's place
-/// painted with the places the failure names.
+/// painted with the places the failure names. `occurrence` and `context`
+/// as [`position_along`] takes them.
 fn direction_position<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     reference: &GeomRef,
+    occurrence: Option<&super::OccurrencePath>,
+    context: Option<&super::OccurrencePath>,
     along: [f64; 3],
     what: &str,
 ) -> Result<f64, String> {
+    let gone = |e: String| {
+        crate::notice::FeatureError::new(format!("{what} is no longer in the design"))
+            .with_detail(format!("{what}: {e}"))
+            .with_places(reference.place())
+            .text()
+    };
+    // The occurrence it is picked on gone, or not placed at this point of
+    // the timeline (a copy of a pattern that failed or is suppressed).
+    let component = match occurrence {
+        Some(path) => {
+            super::point_pattern::placement(ctx, path).map_err(gone)?;
+            Some(
+                crate::joints::path_component(
+                    ctx.env.assembly,
+                    crate::ids::ComponentUid::ROOT,
+                    &path.0,
+                )
+                .map_err(gone)?,
+            )
+        }
+        None => None,
+    };
     // The body of a face, an edge or a vertex no longer there (its feature
     // deleted or suppressed): said in words, its place painted.
     if let GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } | GeomRef::Vertex { body, .. } =
         reference
-        && let Err(e) = super::geom_ref::Resolver::shape(&mut *ctx, *body)
     {
-        return Err(
-            crate::notice::FeatureError::new(format!("{what} is no longer in the design"))
-                .with_detail(format!("{what}: {e}"))
-                .with_places(reference.place())
-                .text(),
-        );
+        let found = match component {
+            Some(component) => ctx.body_in(component, *body),
+            None => super::geom_ref::Resolver::shape(&mut *ctx, *body),
+        };
+        found.map_err(gone)?;
     }
-    position_along(ctx, reference, along).map_err(|e| {
+    position_along(ctx, reference, occurrence, context, along).map_err(|e| {
         crate::notice::FeatureError::from_text(&e)
             .prefixed(&format!("{what}: "))
             .with_places(reference.place())
@@ -1825,19 +1978,19 @@ fn repeat_sheet_change<K: Kernel>(
 /// innermost first: each element's transform and the instance that names
 /// its copies.
 pub(super) struct Placed {
-    pub(super) feature: FeatureUid,
-    pub(super) steps: Vec<(Transform, Instance)>,
+    pub feature: FeatureUid,
+    pub steps: Vec<(Transform, Instance)>,
     /// The copy's number among the copies the patterns of patterns make of
     /// the original (the innermost pattern's element turning fastest, 0
     /// the original itself), and how many those are: a scaled pattern's
     /// runs count them ([`Scaling`]).
-    pub(super) index: u32,
-    pub(super) count: u32,
+    pub index: u32,
+    pub count: u32,
     /// The parameters the copies of the patterns that took it there step
     /// (mitcad#5454: a pattern of a pattern with parameter steps), each by
     /// the steps of those copies added; empty where none does. Its copies
     /// are built with them ([`adjust_copies_among`]).
-    pub(super) values: BTreeMap<ParamId, f64>,
+    pub values: BTreeMap<ParamId, f64>,
 }
 
 /// The same feature at the same place: its copy number does not count (a
@@ -3039,7 +3192,7 @@ impl RectangularPatternDef {
             let axis = super::component_pattern::axis_at(
                 ctx,
                 &direction.axis,
-                direction.occurrence.as_ref(),
+                direction.occurrence.as_deref(),
                 self.context.as_ref(),
             )
             .map_err(|e| format!("{name}: {e}"))?;
@@ -3067,15 +3220,22 @@ impl RectangularPatternDef {
                 // recompute, so the copies follow the objects.
                 (None, Some(from), Some(to)) => {
                     let number = number + 1;
+                    // Those of a pattern of components where the
+                    // occurrences they are picked on are (mitcad#6559).
+                    let context = self.context.as_ref();
                     let start = direction_position(
                         ctx,
                         from,
+                        direction.from_occurrence.as_deref(),
+                        context,
                         axis.direction,
                         &format!("direction {number}, the object to measure from"),
                     )?;
                     let end = direction_position(
                         ctx,
                         to,
+                        direction.to_occurrence.as_deref(),
+                        context,
                         axis.direction,
                         &format!("direction {number}, the object to pattern to"),
                     )?;
@@ -3643,8 +3803,15 @@ fn first_bend(
     None
 }
 
+/// The error of a path on a sketch a replaced component had and its
+/// replacement does not (`PathRef::is_replaced`, mitcad#6580), in words.
+const MISSING_PATH: &str = "its path is on a sketch of a replaced component that the replacement does not have; give it another path";
+
 impl PathPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
+        if self.path_occurrence.is_some() && self.path.is_replaced() {
+            return Err(MISSING_PATH.to_owned());
+        }
         let q = quantity(&ctx.param_name(self.quantity), ctx.param(self.quantity)?)?;
         let distance = ctx.param(self.distance)?;
         if !distance.is_finite() || (q > 1 && distance == 0.0) {
@@ -3704,7 +3871,12 @@ impl PathPatternDef {
             // Along an Intersection Curve (mitcad#1405), a 3D sketch's
             // curves (mitcad#1550) or a body's edges (mitcad#2105): moved
             // along it, and along the path turned as its tangent turns.
-            PathRef::FeatureCurve(feature) => Some(ctx.feature_curve(*feature)?),
+            // (In several runs apart it is no path, mitcad#6788.)
+            PathRef::FeatureCurve(feature) => {
+                let curve = ctx.feature_curve(*feature)?;
+                super::intersection_curve::check_continuous(&curve, &ctx.feature_name(*feature))?;
+                Some(curve)
+            }
             PathRef::Spatial(path) => Some(std::sync::Arc::new(path.resolve(ctx)?)),
             PathRef::Edges {
                 body,
@@ -4370,11 +4542,21 @@ fn repeat_inner_elements<K: Kernel>(
             // A pattern of identical copies of features with fillets or
             // chamfers among them: built once and combined with the body at
             // once where that gives the body the copies one by one give
-            // (mitcad#2694, `copy_once.rs`).
+            // (mitcad#2694, `copy_once.rs`). Copies with values of their own
+            // (stepped parameters, a table pattern's rows) are not identical,
+            // so they are built one by one (mitcad#6473): one whose tool
+            // cannot be built is left out as its warning says, and one of a
+            // feature that keeps its own sizes says that.
             if compute != ComputeOption::Optimized
+                && ctx.table_rows.is_none()
                 && !dressups.is_empty()
                 && scaling.is_none()
                 && per_place.is_none()
+                // (Copies that differ from the original, mitcad#3375.)
+                && !matches!(
+                    &ctx.feature_entry(ctx.uid)?.def,
+                    FeatureDef::CircularPattern(p) if !p.unrounded().is_empty()
+                )
                 && leaves_out_coincident(ctx)
                 && super::copy_once::copy_once(
                     ctx, &mut set, &places, elements, compute, &copied, &dressups,
@@ -5513,6 +5695,12 @@ impl Copying<'_> {
         }
         if self.compute == ComputeOption::Adjust {
             let mut copies = adjust_copies(ctx, set, &entry, place, stored.as_ref(), elements)?;
+            // Every copy left out with its own warning (mitcad#6473): the
+            // place leaves the bodies as they are; that no copy reached a
+            // body would be the wrong reason.
+            if copies.is_empty() {
+                return Ok(true);
+            }
             refuse_foreign_copies(ctx, *uid, &copies)?;
             let made = copies.len();
             if matches!(tool_use.operation, Operation::Cut | Operation::Join) {
@@ -6584,8 +6772,9 @@ fn any_output<K: Kernel>(
 /// (removing and adding are associative; copies of a join that touch no
 /// body are left out, as Adjust skips them) and much faster on large
 /// bodies with many copies. Only taken when it makes no new body (no body
-/// split apart), so the bodies keep the ids one copy after another gives
-/// them, and, for a cut, when no copy with free-form faces comes near a
+/// split apart, and no copy of a join that touches a body without merging
+/// with it, mitcad#6209), so the bodies keep the ids one copy after another
+/// gives them, and, for a cut, when no copy with free-form faces comes near a
 /// free-form face of the bodies or of another copy ([`crosses_free_form`],
 /// mitcad#2756, mitcad#2849). None when the copies are to be applied one
 /// by one (the bodies unchanged).
@@ -6604,12 +6793,15 @@ fn all_at_once<K: Kernel>(
     }
     let refs: Vec<&K::Shape> = copies.iter().collect();
     let tool = ctx.kernel.unite(&refs).ok()?;
-    let (saved, next_body) = (set.clone(), ctx.next_body);
+    let (saved, next_body, warnings) = (set.clone(), ctx.next_body, ctx.warnings.len());
     match apply_tool_strays(ctx, set, operation, participants, &tool, false) {
         Ok(reached) if ctx.next_body == next_body => Some(reached),
         _ => {
             *set = saved;
             ctx.next_body = next_body;
+            // (Those of the bodies it made; the copies one by one warn of
+            // theirs.)
+            ctx.warnings.truncate(warnings);
             None
         }
     }
@@ -6832,9 +7024,7 @@ fn adjust_copies_among<K: Kernel>(
         let factor = if rebuilds {
             None
         } else {
-            similarity_factor(&transform)
-                .or_else(|| in_plane_factor(&transform))
-                .filter(|_| scaled_at_contact(ctx, place, &element.transform))
+            rebuilt_factor(&transform).filter(|_| scaled_at_contact(ctx, place, &element.transform))
         };
         let row = rows.as_ref().and_then(|rows| rows.get(element.index));
         let own;
@@ -6980,7 +7170,7 @@ fn rebuilds_step<K: Kernel>(ctx: &EvalContext<'_, K>, step: &Transform, by: Feat
 /// pattern's `scale` keeps the centre of mass, as the Scaled
 /// transformation of the designs imported with it has it, unless its
 /// `scale_about` is contact (mitcad#5630).
-fn scales_at_contact(def: &FeatureDef) -> bool {
+pub(crate) fn scales_at_contact(def: &FeatureDef) -> bool {
     match scale_params(def) {
         Some(spec) => spec.about == ScaleAbout::Contact && spec.center.is_none(),
         None => super::pattern_steps::steps_sizes(def),
@@ -7007,6 +7197,15 @@ fn scaled_at_contact<K: Kernel>(
         .iter()
         .all(|(step, instance)| by(step, instance.feature))
         && by(element, ctx.uid)
+}
+
+/// The factor a hole's diameters take where its copy at `transform`, scaled
+/// about where the tool meets its face, is built again: a uniform scale's
+/// ([`similarity_factor`]) or that within a plane ([`in_plane_factor`]).
+/// (`document/copied_holes.rs` reads it back for a hole's callout,
+/// mitcad#6723.)
+pub(crate) fn rebuilt_factor(transform: &Transform) -> Option<f64> {
+    similarity_factor(transform).or_else(|| in_plane_factor(transform))
 }
 
 /// The uniform factor of a rigid motion with a uniform scale (a scaled
@@ -8179,16 +8378,17 @@ impl FeatureInfo for RectangularPatternDef {
                 self.combine || self.combine_any,
                 !self.skipped_copies.is_empty() || !self.inner_elements.is_empty(),
             )?;
-            if self.distance_type == SpacingType::ToObject {
-                return Err("a pattern of components is spaced by Spacing or Extent".to_owned());
-            }
         } else {
             self.objects.check(ctx)?;
             super::component_pattern::check_only_components(
                 &self.objects,
                 self.context.is_some()
                     || self.follow.is_some()
-                    || directions().any(|d| d.occurrence.is_some()),
+                    || directions().any(|d| {
+                        d.occurrence.is_some()
+                            || d.from_occurrence.is_some()
+                            || d.to_occurrence.is_some()
+                    }),
             )?;
         }
         self.direction1.axis.check(ctx, Want::Axis)?;
@@ -8267,6 +8467,15 @@ impl FeatureInfo for RectangularPatternDef {
     fn creates_bodies(&self) -> bool {
         self.objects.creates_bodies()
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::repeating(&self.objects, self.combine)
+    }
+
+    fn stored(&self) -> bool {
+        // Copies of components are placed again: they depend on the assembly.
+        self.objects.creates_bodies()
+    }
 }
 
 impl FeatureInfo for CircularPatternDef {
@@ -8278,6 +8487,9 @@ impl FeatureInfo for CircularPatternDef {
             second.axis.add_to(&mut references);
         }
         add_scale_references(&self.scale_spec(), &mut references);
+        for copy in self.unrounded() {
+            references.edges(&copy.edges);
+        }
         references
     }
 
@@ -8336,6 +8548,7 @@ impl FeatureInfo for CircularPatternDef {
             dimensions: 1 + usize::from(second.is_some()),
             turns: true,
         })?;
+        check_unrounded(ctx, &self.objects, self.compute, self.unrounded())?;
         check_suppressed(&self.suppressed_elements)
     }
 
@@ -8368,6 +8581,15 @@ impl FeatureInfo for CircularPatternDef {
     fn creates_bodies(&self) -> bool {
         self.objects.creates_bodies()
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::repeating(&self.objects, self.combine)
+    }
+
+    fn stored(&self) -> bool {
+        // Copies of components are placed again: they depend on the assembly.
+        self.objects.creates_bodies()
+    }
 }
 
 impl FeatureInfo for PathPatternDef {
@@ -8392,11 +8614,14 @@ impl FeatureInfo for PathPatternDef {
                 self.combine || self.combine_any,
                 !self.skipped_copies.is_empty() || !self.inner_elements.is_empty(),
             )?;
+            // (One Replace Component marked stays until it is picked again,
+            // mitcad#6580.)
             if self.path_occurrence.is_some()
                 && !matches!(
                     self.path,
                     PathRef::SketchCurve { .. } | PathRef::SketchCurves { .. }
                 )
+                && !self.path.is_replaced()
             {
                 return Err(
                     "a path on another component must be lines and arcs of a sketch".to_owned(),
@@ -8457,6 +8682,15 @@ impl FeatureInfo for PathPatternDef {
     }
 
     fn creates_bodies(&self) -> bool {
+        self.objects.creates_bodies()
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::repeating(&self.objects, self.combine)
+    }
+
+    fn stored(&self) -> bool {
+        // Copies of components are placed again: they depend on the assembly.
         self.objects.creates_bodies()
     }
 }

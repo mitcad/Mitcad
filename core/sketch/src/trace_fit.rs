@@ -1187,6 +1187,9 @@ fn relations(paths: &[FittedPath], tolerance: f64) -> Vec<Relation> {
 pub struct TraceInsert {
     /// The curves, path by path, piece by piece.
     pub curves: Vec<EntityUid>,
+    /// Path by path, the points an open path's first curve starts and its
+    /// last ends at (one point where they meet); None for a closed one.
+    pub ends: Vec<Option<(EntityUid, EntityUid)>>,
     pub points: usize,
     pub constraints: usize,
     /// The relations left out because the sketch did not solve with them.
@@ -1293,6 +1296,11 @@ pub fn insert(edit: &mut SketchEdit<'_>, plan: &TracePlan) -> Result<TraceInsert
         }
         made.curves.extend(ids.iter().copied());
         curve_ids.push(ids);
+        made.ends.push(if path.closed || closed_spline {
+            None
+        } else {
+            joins.first().copied().zip(joins.last().copied())
+        });
         start_ids.push(joins);
     }
     if plan.relations.is_empty() {

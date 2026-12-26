@@ -390,6 +390,16 @@ pub enum Drawn {
     /// length; gone with the thread, or where a face now ends the thread
     /// there (the view draws no line across its end).
     ThreadEnd { end: AxisEnd },
+    /// The circle or the arc `arc` drawn in the same view (mitcad#6705, a
+    /// Circle or an Arc of the Geometry group drawn in the view), seen end
+    /// on: what a radius, a diameter, a linear or an ordinate dimension
+    /// measures; with `point` `center` its centre, with `extreme` its near
+    /// or far tangent point, points a linear or an ordinate dimension
+    /// measures from. The pick (its body, its edge or face) is that of one
+    /// of its points' references to the model, as [`Drawn::ViewLine`]'s: one
+    /// none of whose points refers to the model is not picked. Found again
+    /// on every draw where its references take it, so it follows the model.
+    ViewArc { arc: u32 },
 }
 
 /// An end of an axis (mitcad#5472, [`Drawn::ThreadEnd`]): where it starts
@@ -406,7 +416,8 @@ impl Drawn {
     /// (mitcad#4289): a center mark's arm by its outer end (`end`), a
     /// centreline by either end (`start` or `end`); `None` for a line or a
     /// circle that is picked whole only. The automatic centreline of a
-    /// round face takes no pick without an end.
+    /// round face takes no pick without an end. A circle or an arc drawn in
+    /// the view has its centre (`center`, mitcad#6705), no end.
     pub fn takes_end(self, point: PickPoint) -> bool {
         match self {
             Self::CenterMark { .. } => point == PickPoint::End,
@@ -415,6 +426,8 @@ impl Drawn {
             }
             // A line drawn in the view by either end (mitcad#5003).
             Self::ViewLine { .. } => matches!(point, PickPoint::Start | PickPoint::End),
+            // A circle or an arc drawn in the view by its centre (mitcad#6705).
+            Self::ViewArc { .. } => point == PickPoint::Center,
             _ => false,
         }
     }
@@ -423,10 +436,13 @@ impl Drawn {
 /// Whether a pick is the outer end of a center mark's line or an end of a
 /// centreline the view draws (mitcad#4289, [`Drawn::takes_end`]): a point
 /// a linear or an ordinate dimension measures from. An end of a line drawn
-/// in the view is not (mitcad#5003, [`is_view_line_end`]).
+/// in the view is not (mitcad#5003, [`is_view_line_end`]), nor the centre
+/// of a circle or an arc drawn in it (mitcad#6705).
 pub fn is_center_end(pick: &ViewPick) -> bool {
-    !matches!(pick.drawn, Some(Drawn::ViewLine { .. }))
-        && matches!((pick.drawn, pick.point), (Some(drawn), Some(point)) if drawn.takes_end(point))
+    !matches!(
+        pick.drawn,
+        Some(Drawn::ViewLine { .. } | Drawn::ViewArc { .. })
+    ) && matches!((pick.drawn, pick.point), (Some(drawn), Some(point)) if drawn.takes_end(point))
 }
 
 /// Whether a pick is an end of a line drawn in its view (mitcad#5003,
@@ -440,6 +456,12 @@ pub fn is_view_line_end(pick: &ViewPick) -> bool {
             Some(PickPoint::Start | PickPoint::End)
         )
     )
+}
+
+/// Whether a pick is of a circle or an arc drawn in its view (mitcad#6705,
+/// [`Drawn::ViewArc`]): whole, its centre or a tangent point of it.
+pub fn is_view_arc(pick: &ViewPick) -> bool {
+    matches!(pick.drawn, Some(Drawn::ViewArc { .. }))
 }
 
 /// Which line of a centre mark, from the circle's centre: toward the
@@ -718,6 +740,9 @@ impl ViewPick {
             Drawn::ViewLine { .. } => {
                 "a line drawn in the view is picked whole or by its start or its end".to_owned()
             }
+            Drawn::ViewArc { .. } => {
+                "a circle or an arc drawn in the view is picked whole or by its center".to_owned()
+            }
             _ => "a center line or a center pattern's circle is picked whole: no point".to_owned(),
         })
     }
@@ -789,6 +814,38 @@ impl ViewPick {
                         .to_owned(),
                 );
             }
+        }
+        Ok(())
+    }
+
+    /// Whether a pick of a circle or an arc drawn in the view (mitcad#6705)
+    /// is one: whole, by its centre or by a tangent point (`extreme`), on
+    /// the one edge or face it is drawn from (Ok for any other pick).
+    fn check_view_arc(&self) -> Result<(), String> {
+        if !is_view_arc(self) {
+            return Ok(());
+        }
+        self.check_drawn_point()?;
+        if (self.point.is_some() && self.extreme.is_some())
+            || self.on_face.is_some()
+            || self.on_cut.is_some()
+            || self.side.is_some()
+            || self.outline.is_some()
+        {
+            return Err(
+                "a circle or an arc drawn in the view is picked whole, by its center or by a \
+                 tangent point"
+                    .to_owned(),
+            );
+        }
+        if self
+            .extreme
+            .is_some_and(|d| d.iter().any(|v| !v.is_finite()) || d.iter().all(|v| *v == 0.0))
+        {
+            return Err("the direction of an extreme point is three numbers".to_owned());
+        }
+        if self.edge.is_some() == self.face.is_some() {
+            return Err("a pick is a body's edge or face".to_owned());
         }
         Ok(())
     }
@@ -889,6 +946,10 @@ impl ViewPick {
             return Err(
                 "an edge extension's line or a line drawn in the view is picked whole".to_owned(),
             );
+        }
+        // A circle or an arc drawn in the view (mitcad#6705).
+        if is_view_arc(self) {
+            return self.check_view_arc();
         }
         // The end of a center mark's line or of a centreline (mitcad#4289):
         // the line's pick with its end, nothing more.
@@ -1291,6 +1352,10 @@ pub struct WeldSide {
     /// What a fillet's size measures; the throat when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measure: Option<FilletMeasure>,
+    /// A fillet's second leg where its two legs differ (mitcad#6571):
+    /// written after the first, `z6×4`. With a size that measures the leg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg2: Option<f64>,
     /// The depth of penetration (ISO's `s`; AWS's effective throat in
     /// parentheses).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1321,6 +1386,7 @@ impl WeldSide {
             symbol,
             size: None,
             measure: None,
+            leg2: None,
             penetration: None,
             count: None,
             length: None,
@@ -1339,11 +1405,21 @@ impl WeldSide {
             _ => Ok(()),
         };
         size(self.size, "size")?;
+        size(self.leg2, "second leg")?;
         size(self.penetration, "penetration")?;
         size(self.length, "length")?;
         size(self.pitch, "pitch")?;
         if self.measure.is_some() && self.symbol != WeldKind::Fillet {
             return Err("only a fillet weld's size measures its throat or its leg".to_owned());
+        }
+        if self.leg2.is_some()
+            && (self.symbol != WeldKind::Fillet
+                || self.measure != Some(FilletMeasure::Leg)
+                || self.size.is_none())
+        {
+            return Err(
+                "a second leg goes with a fillet weld's size that measures its leg".to_owned(),
+            );
         }
         if let Some(count) = self.count
             && !(1..=MAX_WELD_COUNT).contains(&count)
@@ -1451,7 +1527,11 @@ impl WeldSymbol {
                     (WeldKind::Fillet, FilletMeasure::Leg) => "z",
                     _ => "",
                 };
-                words.push(format!("{prefix}{}", number(size)));
+                let second = s
+                    .leg2
+                    .map(|leg| format!("×{}", number(leg)))
+                    .unwrap_or_default();
+                words.push(format!("{prefix}{}{second}", number(size)));
             }
             if let Some(p) = s.penetration {
                 words.push(format!("s{}", number(p)));
@@ -1668,6 +1748,17 @@ pub struct ViewAnnotation {
     /// view. None (older files, every other direction).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<ViewPick>,
+    /// Pitch Circle (mitcad#6706): a hole callout's line with the diameter
+    /// of the circle its holes lie on (`@ Ø190 PCD`, under ASME `Ø190
+    /// B.C.`), worked out on every draw; no line while they lie on none.
+    /// False (older files): no such line.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pitch_circle: bool,
+    /// Angular Spacing (mitcad#6706): how its holes are spaced on that
+    /// circle, on the same line (`EQSP` all the way round, `30°` between
+    /// neighbors on a part of it). False (older files): not written.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub angular_spacing: bool,
 }
 
 impl ViewAnnotation {
@@ -1790,6 +1881,10 @@ impl TextColor {
 /// radius of a circle seen end on, which has one end only.
 pub const HIDE_END_TAKEN: &str = "only a linear or a diameter dimension, or a radius seen from the \
                                   side, hides one of its ends";
+
+/// Why an annotation has no line of a pitch circle (mitcad#6706): its type.
+pub const HOLE_CIRCLE_TAKEN: &str =
+    "only a hole callout writes the pitch circle and the angular spacing of its holes";
 
 /// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
 /// extension lines or a circle's rim, pointing out, or outside them,
@@ -2137,6 +2232,8 @@ impl ViewAnnotation {
             other_half: false,
             style: TextStyle::NORMAL,
             reference: None,
+            pitch_circle: false,
+            angular_spacing: false,
         }
     }
 
@@ -2271,6 +2368,10 @@ impl ViewAnnotation {
                     .to_owned(),
             );
         }
+        // The line of the circle its holes lie on (mitcad#6706).
+        if (self.pitch_circle || self.angular_spacing) && kind != AnnotationType::HoleCallout {
+            return Err(HOLE_CIRCLE_TAKEN.to_owned());
+        }
         // An angle's sector (mitcad#4500).
         if (self.reverse_a || self.reverse_b) && kind != AnnotationType::Angle {
             return Err("only an angle dimension measures another corner of its lines".to_owned());
@@ -2279,8 +2380,17 @@ impl ViewAnnotation {
         // reference (mitcad#4500): what an angle measures from; a line
         // drawn in the view also what a linear dimension measures from or
         // to, and its ends points a linear or an ordinate dimension
-        // measures from (mitcad#5003).
+        // measures from (mitcad#5003). A circle or an arc drawn in the view
+        // is measured by a radius or a diameter, and from its centre, which
+        // it stands for whole, by a linear or an ordinate dimension
+        // (mitcad#6705).
         let sheet_line_taken = |p: &ViewPick| match p.drawn {
+            Some(Drawn::ViewArc { .. }) => {
+                matches!(kind, AnnotationType::Linear | AnnotationType::Ordinate)
+                    || (matches!(kind, AnnotationType::Radius | AnnotationType::Diameter)
+                        && p.point.is_none()
+                        && p.extreme.is_none())
+            }
             Some(Drawn::ViewLine { .. }) if is_view_line_end(p) => {
                 matches!(kind, AnnotationType::Linear | AnnotationType::Ordinate)
             }
@@ -2290,7 +2400,19 @@ impl ViewAnnotation {
             _ => kind == AnnotationType::Angle || !p.drawn_sheet_line(),
         };
         if let Some(p) = self.picks.iter().find(|p| !sheet_line_taken(p)) {
-            return Err(if is_view_line_end(p) {
+            return Err(if is_view_arc(p) && p.point.is_some() {
+                "the center of a circle or an arc drawn in the view is a point a linear or an \
+                 ordinate dimension measures from"
+                    .to_owned()
+            } else if is_view_arc(p) && p.extreme.is_some() {
+                "a tangent point of a circle or an arc drawn in the view is a point a linear or \
+                 an ordinate dimension measures from"
+                    .to_owned()
+            } else if is_view_arc(p) {
+                "a circle or an arc drawn in the view is a reference of a radius, a diameter, a \
+                 linear or an ordinate dimension only"
+                    .to_owned()
+            } else if is_view_line_end(p) {
                 "the end of a line drawn in the view is a point a linear or an ordinate \
                  dimension measures from"
                     .to_owned()
@@ -3228,6 +3350,16 @@ impl SketchItem {
         let why = why.or_else(|| {
             (!refs.is_empty() && refs.len() != self.points().len())
                 .then(|| "each of its points has one reference or none".to_owned())
+        });
+        // A circle or an arc drawn in the view follows the model by its own
+        // references (mitcad#6705): one that referred to another, or to
+        // itself, would have nothing to be found from.
+        let why = why.or_else(|| {
+            refs.iter().flatten().any(is_view_arc).then(|| {
+                "its points refer to points of the model, not of a circle or an arc drawn in \
+                 the view"
+                    .to_owned()
+            })
         });
         match why {
             Some(why) => Err(format!("{at}: {why}")),

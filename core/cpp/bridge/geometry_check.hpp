@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/geometry_check.rs (mitcad#3113): what is
+// C++ half of core/ffi-kernel/src/kernel/geometry_check.rs (mitcad#3113): what is
 // wrong with a body's B-rep for Check Geometry.
 
 #include "bridge/shape.hpp"

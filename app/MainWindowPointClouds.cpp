@@ -42,6 +42,7 @@
 #include "framework/Json.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "view/PointClouds.hpp"
+#include "mcp/LogNames.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -114,7 +115,8 @@ void MainWindow::registerPointCloudCommands() {
                 tr("Point clouds (*.ply *.xyz *.pts *.csv *.txt);;All files (*)"));
             if (!path.isEmpty()) {
               rememberDialogFolder(DialogGroup::Import, path);
-              qDebug().noquote() << QStringLiteral("Point Cloud file chosen: %1").arg(QFileInfo(path).fileName());
+              qDebug().noquote() << QStringLiteral("Point Cloud file chosen: %1")
+                                        .arg(logname::file(QFileInfo(path).fileName()));
               // Into File as if typed (mitcad#2474): the panel is evaluated
               // again at once, its message and OK follow the file.
               if (!chooseInCommand(kInsertCloudId, QStringLiteral("file"), QDir::toNativeSeparators(path))) {

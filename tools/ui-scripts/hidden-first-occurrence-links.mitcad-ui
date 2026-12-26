@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# New features of a component whose first copy is hidden (mitcad#6471), on
+# hidden-first-occurrence-links.json: Frame active, Frame:1 (O2) hidden
+# 100 mm above the root's origin, Frame:2 (O3) shown at (0, 60, 0); Motor:1
+# (O1) at the origin. Each pick is Motor's, so each feature is linked to
+# where Frame is seen:
+#   1. Offset Plane 10 mm above Motor's top (z = 10): drawn at z = 20 in the
+#      design, in the preview and when made, linked to O3 (before, to the
+#      hidden O2: the plane was drawn 100 mm lower, at z = -80).
+#   2. Pipe along Motor's sketch line: its path linked to O3.
+#   3. Extrude of Motor's circle: its profile linked to O3, and the scope a
+#      cut would take seen there.
+#   4. Frame:1 shown again and the pipe edited: its path's link keeps O3, so
+#      that the pipe stays where it is.
+# Run by tools/ui-hidden-first-occurrence-links-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Offset Plane on Motor's top face.
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Offset Plane Plane: 1 face'
+wait-log '^Preview Offset Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(][^)]*, 20[)], normal [(]0, 0, 1[)]$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added plane Plane1: origin [(][^)]*, 20[)], normal [(]0, 0, 1[)]; in the design: origin [(][^)]*, 20[)], normal [(]0, 0, 1[)]$' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F5"}' 'component' '^C2$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.links' '"source":"O1","target":"O3"'
+
+# 2. Pipe along Motor's line.
+mark
+command solid.pipe
+wait-log '^Command Pipe started' 30
+wait-log '^Sketch entity F2/c1 at ' 20
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Pipe Path: 1 sketch curve' 30
+wait-log '^Preview Pipe: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added pipe' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' 'component' '^C2$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.datum_links.F2.source' '^O1$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.datum_links.F2.target' '^O3$'
+
+# 3. Extrude of Motor's circle (what Extrude took by itself cleared first),
+#    10 mm typed: a new Extrude starts at 0 mm (mitcad#2481).
+mark
+command solid.extrude
+wait-log '^Command Extrude started' 30
+wait-idle
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick profile F3/' 20
+click-pick 'profile F3/'
+wait-log '^Extrude Profiles: 1 profile [[]profile .* of F3 in O1[]]'
+wait-idle
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added extrude' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F7"}' 'component' '^C2$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.profiles.0.link.source' '^O1$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.profiles.0.link.target' '^O3$'
+expect-model-text '{"query":"feature","uid":"F7"}' 'def.cut_scope.context.occurrence' '^O3$'
+
+# 4. Frame:1 shown again: an edit of the pipe keeps its link's target.
+mark
+model-command '{"cmd":"set_occurrence_visible","occurrence":"O2","visible":true}'
+wait-idle
+mark
+dblclick-logged '^Timeline Pipe1 at '
+wait-log '^Editing F6 with Pipe' 30
+wait-log '^Preview Pipe: ok' 30
+wait-idle
+mark
+type-in '^Panel Pipe input size at ' '6 mm'
+wait-log '^Preview Pipe: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.datum_links.F2.source' '^O1$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.datum_links.F2.target' '^O3$'
+expect-never 'Recompute failed|TestDriver: FAIL'

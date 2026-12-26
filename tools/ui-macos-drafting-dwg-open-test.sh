@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/drawings app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: core/dwg/src/to_dxf core/dwg/src/sample2d.rs core/drafting/src/dwg.rs core/drafting/src/proxy.rs
-# check-all sources: core/model-api/src/drafting_dwg.rs core/ffi/src/dwg_import.rs
+# check-all sources: core/model-api/src/drafting_dwg.rs core/ffi-imports/src/dwg_import.rs
 # check-all sources: tools/ui-scripts/drafting-dwg-open.mitcad-ui
 # File › Open of a .dwg with 2D content (mitcad#4752): the shared input
 # script tools/ui-scripts/drafting-dwg-open.mitcad-ui of

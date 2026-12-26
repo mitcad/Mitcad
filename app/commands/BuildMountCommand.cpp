@@ -54,6 +54,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
+#include "../library/PlacedLooks.hpp"
 #include "CommandSupport.hpp"
 
 namespace mitcad {
@@ -852,6 +853,13 @@ Selection slotRim(const SelectionItem& item, const CommandContext& model) {
   return out;
 }
 
+// What Mount Face asks for, in the panel, the message band and over the
+// view: the component's own face (mitcad#6698: "the flat face that lies on
+// the profile" read as a face of the profile, which the isolation hides).
+QString mountFacePrompt() {
+  return QObject::tr("Click the component's flat face that will lie on the profile, or a round face for a shaft");
+}
+
 // Whether the setup's picks are shown: a component picked that has no
 // mount setup (so that they take the next clicks once it is picked).
 bool picksSetup(const CommandState& state) {
@@ -1051,6 +1059,7 @@ void drawMoved(const QJsonObject& answer, const QString& component, bool copies,
     return;
   }
   result.shape = shape.Moved(TopLoc_Location(trsfOf(moved)));
+  std::vector<gp_Trsf> moves{trsfOf(moved)};
   // Count and Spacing (mitcad#4606): each copy drawn where it goes.
   const QJsonArray repeatCopies = answer.value(QStringLiteral("copies")).toArray();
   if (!repeatCopies.isEmpty()) {
@@ -1062,10 +1071,13 @@ void drawMoved(const QJsonObject& answer, const QString& component, bool copies,
       const QJsonArray copyMoved = copy.toObject().value(QStringLiteral("moved")).toArray();
       if (copyMoved.size() == 3) {
         builder.Add(all, shape.Moved(TopLoc_Location(trsfOf(copyMoved))));
+        moves.push_back(trsfOf(copyMoved));
       }
     }
     result.shape = all;
   }
+  // Its bodies in their own looks (mitcad#6717).
+  result.placed = placedBodiesOf(model, occurrence, moves);
   if (!copies) {
     result.hides = QStringList{occurrence};
   } else {
@@ -1518,7 +1530,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withTooltip(QObject::tr("Click the component to mount: a bracket, a motor, a plate")),
       selectionInput(kFace, QObject::tr("Mount Face"), SelectKind::Face, 1, 1)
           .withMissingText([](const CommandState&, const CommandContext&) {
-            return QObject::tr("Click the flat face that lies on the profile, or a round face for a shaft");
+            return mountFacePrompt();
           })
           .withVisible(picksSetup)
           .withOnPick([&host](const SelectionItem&, CommandState& state, const CommandContext& model) {
@@ -1815,7 +1827,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
     // A component without its setup: its face, then its holes (mitcad#4533).
     if (!state.checked(kHasSetup) && !mountedComponent(state, model).isEmpty()) {
       if (state.items(kFace).isEmpty()) {
-        result.viewHint = QObject::tr("Click the flat face of the component that lies on the profile");
+        result.viewHint = mountFacePrompt();
         result.error = QObject::tr("Pick the component's mount face.");
         result.asks = true;
         result.log = QStringLiteral("setup: waiting for the face");

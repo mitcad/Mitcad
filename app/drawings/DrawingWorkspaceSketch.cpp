@@ -5,7 +5,9 @@
 // Sketch, and its eye in the Drawings card. The model keeps and draws the
 // sketch (`edit_drawing_sketch`, core/model-api/src/drawing_sketches.rs);
 // the session here is which sketch the tools edit (DrawingTools.hpp,
-// SketchSession) and the undo depth it was opened at.
+// SketchSession) and the undo depth it was opened at. Each window has its
+// own, and an edit of the drawing that is not the sketch's finishes it
+// first (mitcad#6820, beforeCommands).
 //
 // The editing overlays of the open sketch (mitcad#5832, app/COMMANDS.md
 // "Drawing sketches: editing overlays on the sheet"): the sketch's
@@ -33,8 +35,10 @@
 #include <utility>
 
 #include "../browser/DocumentHost.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/InputTurn.hpp"
 #include "../framework/Theme.hpp"
+#include "../framework/UndoSteps.hpp"
 #include "../view/SelectionLook.hpp"
 #include "DraftingCanvas.hpp"
 #include "DrawingSheetView.hpp"
@@ -130,7 +134,7 @@ int sheetOfView(const QJsonObject& answer, int view) {
 }
 
 // The model's undo depth now, or -1 when it cannot be asked.
-int undoDepthOf(DocumentHost& host) {
+int undoDepthOf(const DocumentHost& host) {
   try {
     refuseWhileHeld(host);
     return host.model()
@@ -170,8 +174,13 @@ void DrawingWorkspace::editDrawingSketch(const QString& drawing, int sheet, int 
   if (activeSketch().view > 0) {
     finishDrawingSketch();
   }
-  if (sheet >= 0 && sheet != m_sheet && !chooseSheet(sheet)) {
+  if (sheet >= 0 && (sheet != m_sheet || m_modelShown) && !chooseSheet(sheet)) {
     return; // the title block edited there was refused (mitcad#6418)
+  }
+  // A tool of the drawing's still on ends: the sheet's clicks are the
+  // sketch's now (mitcad#6819).
+  if (m_tool != nullptr) {
+    setTool(nullptr);
   }
   SketchSession session;
   session.drawing = drawing;
@@ -181,7 +190,9 @@ void DrawingWorkspace::editDrawingSketch(const QString& drawing, int sheet, int 
   if (session.name.isEmpty()) {
     session.name = tr("Sketch%1").arg(sketch);
   }
+  session.drawingName = m_name;
   session.enterDepth = undoDepthOf(m_host);
+  session.topDepth = session.enterDepth;
   setActiveSketch(session);
   qDebug().noquote() << QStringLiteral("Drawing sketch opened: %1 in view %2").arg(session.name).arg(view);
   // Its editing overlays (mitcad#5832).
@@ -208,6 +219,12 @@ void DrawingWorkspace::setSketchEditor(bool open, std::function<void(QPainter&)>
   }
 }
 
+void DrawingWorkspace::endSketchTool() {
+  if (m_tool != nullptr && isSketchTool(m_tool->id)) {
+    setTool(nullptr);
+  }
+}
+
 int DrawingWorkspace::openSketchView() const { return activeSketch().view; }
 
 QString DrawingWorkspace::openSketchName() const { return activeSketch().name; }
@@ -221,9 +238,7 @@ void DrawingWorkspace::finishDrawingSketch() {
   // The Design sketch editor ends first (mitcad#5845): what its tool has
   // pending is not committed after the steps are merged.
   emit drawingSketchClosed();
-  if (m_tool != nullptr && isSketchTool(m_tool->id)) {
-    setTool(nullptr);
-  }
+  endSketchTool();
   const int depth = undoDepthOf(m_host);
   // What was made in it: one undo step under its name.
   if (session.enterDepth >= 0 && depth > session.enterDepth + 1) {
@@ -236,6 +251,66 @@ void DrawingWorkspace::finishDrawingSketch() {
   setStatus(tr("%1 finished.").arg(session.name), false);
 }
 
+void DrawingWorkspace::leaveOpenSketch(const QString& why) {
+  if (activeSketch().view <= 0) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Drawing sketch left for %1: %2").arg(why, activeSketch().name);
+  finishDrawingSketch();
+}
+
+void DrawingWorkspace::afterOpenSketch(const QString& tool, std::function<void()> start) {
+  if (!m_sketchEditorOpen) {
+    start();
+    return;
+  }
+  // Once the model is idle: the sketch's steps are counted from the undo
+  // depth.
+  onceReadable(m_host, this, [this, tool, start = std::move(start)] {
+    if (!isOpen()) {
+      return;
+    }
+    if (m_sketchEditorOpen) {
+      leaveOpenSketch(tool);
+    }
+    start();
+  })();
+}
+
+void DrawingWorkspace::beforeCommands(const QJsonArray& commands) {
+  for (const QJsonValue& value : commands) {
+    const QJsonObject command = value.toObject();
+    if (activeSketch().endedBy(command)) {
+      leaveOpenSketch(command.value(QStringLiteral("cmd")).toString());
+      return;
+    }
+  }
+}
+
+int DrawingWorkspace::sketchUndoDepth() const { return activeSketch().view > 0 ? undoDepthOf(m_host) : -1; }
+
+void DrawingWorkspace::sketchStepDone(const QString& cmd, int before) {
+  // Undo leaves the sketch's own steps where they are: Redo may bring them
+  // back.
+  if (before < 0 || activeSketch().view <= 0 || cmd == QStringLiteral("undo")) {
+    return;
+  }
+  const int after = undoDepthOf(m_host);
+  if (cmd == QStringLiteral("redo")) {
+    m_openSketch.stepRedone(before, after);
+  } else {
+    m_openSketch.stepMade(before, after);
+  }
+}
+
+QJsonObject DrawingWorkspace::toolCommand(const DrawingToolDef& tool, const ToolPicks& picks,
+                                          const QHash<QString, QString>& options) const {
+  // The tools' definitions are the program's; the open sketch they edit is
+  // this window's (mitcad#6820).
+  mitcad::drawings::setActiveSketch(m_openSketch);
+  return tool.command(m_drawing, m_sheet, picks, options);
+}
+
 void DrawingWorkspace::cancelDrawingSketch() {
   const SketchSession session = activeSketch();
   if (session.view <= 0) {
@@ -244,11 +319,10 @@ void DrawingWorkspace::cancelDrawingSketch() {
   setActiveSketch(SketchSession{});
   // The Design sketch editor ends first (mitcad#5845).
   emit drawingSketchClosed();
-  if (m_tool != nullptr && isSketchTool(m_tool->id)) {
-    setTool(nullptr);
-  }
+  endSketchTool();
   const int depth = undoDepthOf(m_host);
   // Its steps merged into one and taken back: the sketch as it was saved.
+  // Kept for Redo, as Cancel Sketch keeps the user's own work.
   if (session.enterDepth >= 0 && depth > session.enterDepth) {
     if (depth > session.enterDepth + 1) {
       run(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
@@ -396,6 +470,9 @@ void DrawingWorkspace::paintSketchOverlay(QPainter& painter,
     m_loggedSketchOverlay = overlayText;
     qDebug().noquote() << QStringLiteral("Drawing sketch overlay: %1").arg(overlayText);
   }
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const auto inWindow = [this](const QPointF& p) {
     const QPoint at = m_sheetView->mapTo(m_sheetView->window(), p.toPoint());
     return QStringLiteral("%1,%2").arg(at.x()).arg(at.y());
@@ -489,7 +566,7 @@ void DrawingWorkspace::endSketchDrag(bool keep) {
                       {QStringLiteral("label"), tr("Drag in %1").arg(activeSketch().name)}});
     }
     if (!keep) {
-      run(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("undo")}});
+      run(UndoSteps::dropCommand());
     }
   }
   refreshSketchOverlay();

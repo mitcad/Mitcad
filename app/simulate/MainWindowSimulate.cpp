@@ -28,12 +28,14 @@
 #include "GpuFaultLog.hpp"
 #include "LoadCases.hpp"
 #include "MeshNotes.hpp"
+#include "MeshingText.hpp"
 #include "ModeShapes.hpp"
 #include "NonlinearSteps.hpp"
 #include "SimulationConditions.hpp"
 #include "SimulationPreferences.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
+#include "SolvingText.hpp"
 #include "ThermalTimes.hpp"
 
 #include <algorithm>
@@ -48,6 +50,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QThread>
@@ -213,38 +216,6 @@ QJsonValue convergenceProbe(const QJsonObject& study) {
   return study.value(QStringLiteral("convergence")).toObject().value(QStringLiteral("probe"));
 }
 
-// The Results panel's note of a solve with mesh convergence (the
-// simulation_results query's `convergence`): each mesh's elements and the
-// watched value in the design's units, its change, and whether it settled.
-QString convergenceNote(const QJsonObject& history, const simulate::Units& units) {
-  const bool length = history.value(QStringLiteral("watch")).toString() == QStringLiteral("max_displacement");
-  const simulate::QuantityUnit& unit = length ? units.length : units.stress;
-  QStringList lines;
-  const QJsonArray steps = history.value(QStringLiteral("steps")).toArray();
-  for (const QJsonValue& value : steps) {
-    const QJsonObject step = value.toObject();
-    const QString shown = QString::number(simulate::toShown(step.value(QStringLiteral("value")).toDouble(), unit), 'g', 4);
-    const QJsonValue change = step.value(QStringLiteral("change"));
-    lines.append(change.isDouble()
-                     ? MainWindow::tr("%1 elements: %2 %3, changed %4 %")
-                           .arg(step.value(QStringLiteral("elements")).toInt())
-                           .arg(shown, unit.name, QString::number(100.0 * change.toDouble(), 'f', 1))
-                     : MainWindow::tr("%1 elements: %2 %3")
-                           .arg(step.value(QStringLiteral("elements")).toInt())
-                           .arg(shown, unit.name));
-  }
-  const QString tolerance = QString::number(100.0 * history.value(QStringLiteral("tolerance")).toDouble(), 'g', 3);
-  QString head = history.value(QStringLiteral("converged")).toBool()
-                     ? MainWindow::tr("Mesh convergence: settled within %1 % after %2 meshes").arg(tolerance).arg(steps.size())
-                     : MainWindow::tr("Mesh convergence: not settled within %1 % in %2 meshes").arg(tolerance).arg(steps.size());
-  if (history.value(QStringLiteral("rising")).toBool()) {
-    head += MainWindow::tr("; the peak keeps rising, as at a sharp corner or a point load: read the results away from it");
-  }
-  lines.prepend(head);
-  lines.append(simulate::convergenceDetails(history));
-  return lines.join(QLatin1Char('\n'));
-}
-
 // The Mesh Settings panel's convergence as the edit command takes it:
 // false when off, else its settings (a probe point the study has kept).
 QJsonValue convergenceOf(const CommandState& state, const QJsonObject& study) {
@@ -318,6 +289,17 @@ constexpr int kFirstSolidQuantity = 24;
 // simulate::kTimeToReach), offered after the others.
 const char* const kTimeToReachName = QT_TRANSLATE_NOOP("Choice", "Time to reach a temperature");
 
+// Results' Color Scale (mitcad#6728).
+constexpr std::pair<simulate::ColorScale, const char*> kColorScales[] = {
+    {simulate::ColorScale::BlueToViolet, QT_TRANSLATE_NOOP("Choice", "Blue to Violet")},
+    {simulate::ColorScale::GreenToRed, QT_TRANSLATE_NOOP("Choice", "Green to Red")},
+    {simulate::ColorScale::Thermal, QT_TRANSLATE_NOOP("Choice", "Thermal")}};
+
+// The label of a nonlinear study's stretch (mitcad#6862), offered when its
+// results have rubber.
+const char* const kStretch = "stretch";
+const char* const kStretchName = QT_TRANSLATE_NOOP("Choice", "Stretch");
+
 bool isThermalQuantity(const QString& id) {
   if (id == simulate::kTimeToReach) {
     return true;
@@ -373,7 +355,8 @@ const char* const kQuantityNames[] = {
                                   QT_TRANSLATE_NOOP("Choice", "Propeller"),
                                   QT_TRANSLATE_NOOP("Choice", "Pump"),
                                   QT_TRANSLATE_NOOP("Choice", "Airflow"),
-                                  QT_TRANSLATE_NOOP("Choice", "Fatigue")};
+                                  QT_TRANSLATE_NOOP("Choice", "Fatigue"),
+                                  QT_TRANSLATE_NOOP("Choice", "Vibration")};
 
 // Modal and buckling (mitcad#3276), thermal and thermal stress (mitcad#3277),
 // nonlinear (mitcad#3279), topology (mitcad#3281).
@@ -393,7 +376,10 @@ Choices simulationKinds() {
           {QStringLiteral("pump"), QStringLiteral("Pump")},
           {QStringLiteral("airflow"), QStringLiteral("Airflow")},
           // A static study's loads repeated (mitcad#6150).
-          {QStringLiteral("fatigue"), QStringLiteral("Fatigue")}};
+          {QStringLiteral("fatigue"), QStringLiteral("Fatigue")},
+          // Made by a script or an assistant so far (mitcad#6433): Edit
+          // Study keeps its type.
+          {QStringLiteral("vibration"), QStringLiteral("Vibration")}};
 }
 
 // The Results panel's quantities for results with load cases and with a
@@ -407,9 +393,10 @@ Choices simulationKinds() {
 // shapes and not of a printed part, whose infill is weaker than its solid
 // plastic. A printed part's three safety factors (mitcad#5986) first, of a
 // print strength study's results only, its infill by place (mitcad#6068)
-// after them when it changes by place (`zoned`).
+// after them when it changes by place (`zoned`). The stretch (mitcad#6862) of
+// a nonlinear study with rubber (`rubber`), before its contacts' results.
 Choices resultQuantities(bool cases, bool thermal, bool plastic, bool contacts, bool members, bool modes,
-                         bool printed, bool zoned) {
+                         bool printed, bool zoned, bool rubber) {
   Choices choices;
   if (printed) {
     const qsizetype end = zoned ? kQuantities.size() : kFirstInfillQuantity;
@@ -418,6 +405,9 @@ Choices resultQuantities(bool cases, bool thermal, bool plastic, bool contacts, 
     }
   }
   for (int i = 0; i < kFirstPrintedQuantity; ++i) {
+    if (i == kFirstContactQuantity && rubber) {
+      choices.append(qMakePair(QString::fromLatin1(kStretch), QString::fromLatin1(kStretchName)));
+    }
     const bool shown = kQuantities.at(i) == QStringLiteral("plastic_strain")
                            ? plastic
                        : kQuantities.at(i) == QStringLiteral("safety_factor")
@@ -443,37 +433,12 @@ Choices resultQuantities(bool cases, bool thermal, bool plastic, bool contacts, 
     QT_TRANSLATE_NOOP("Choice", "Exaggerated"), QT_TRANSLATE_NOOP("Choice", "Actual"),
     QT_TRANSLATE_NOOP("Choice", "Undeformed")};
 
-// A solve's stage in words, for the status line.
-QString simulationStageName(const QString& stage) {
-  if (stage == QStringLiteral("mesh")) {
-    return MainWindow::tr("meshing");
-  }
-  if (stage == QStringLiteral("check")) {
-    return MainWindow::tr("checking");
-  }
-  if (stage == QStringLiteral("assembly")) {
-    return MainWindow::tr("assembling");
-  }
-  if (stage == QStringLiteral("factorisation")) {
-    return MainWindow::tr("factorizing");
-  }
-  if (stage == QStringLiteral("solve")) {
-    return MainWindow::tr("solving");
-  }
-  // A topology study's design iterations (mitcad#3281).
-  if (stage == QStringLiteral("optimise")) {
-    return MainWindow::tr("optimizing");
-  }
-  // A fatigue study's own part, after its static study's (mitcad#6150).
-  if (stage == QStringLiteral("fatigue")) {
-    return MainWindow::tr("counting the damage");
-  }
-  return MainWindow::tr("computing the stresses");
-}
-
 QString simulationQuantityName(const QString& id) {
   if (id == simulate::kTimeToReach) {
     return QCoreApplication::translate("Choice", kTimeToReachName);
+  }
+  if (id == QLatin1String(kStretch)) {
+    return QCoreApplication::translate("Choice", kStretchName);
   }
   const qsizetype index = kQuantities.indexOf(id);
   return index < 0 ? id : QCoreApplication::translate("Choice", kQuantityNames[index]);
@@ -543,6 +508,27 @@ struct MainWindow::SimulationSolveRun {
   int topologyIteration = 0;
   // An infill optimization's last wall loop count logged (mitcad#6068).
   int infillLoops = -1;
+  // A nonlinear study's increments logged (mitcad#6789).
+  std::size_t increments = 0;
+  // Its kept load steps shown (mitcad#6969): whether the commands know that
+  // there are any, how many were shown last, when, and how long that took.
+  bool stepsTold = false;
+  int stepsShown = 0;
+  QElapsedTimer stepsLooked;
+  qint64 stepsCost = 0;
+
+  // One line in the session log per increment that has ended since the last
+  // call, so that a report shows how a solve went.
+  void logIncrements() {
+    if (!prepared) {
+      return;
+    }
+    const QJsonArray ended = parseJson((*prepared)->nonlinear_increments(increments)).array();
+    for (const QJsonValue& value : ended) {
+      ++increments;
+      qInfo().noquote() << simulate::incrementLog(study, static_cast<qsizetype>(increments), value.toObject());
+    }
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -864,6 +850,13 @@ QString MainWindow::simulationMissing(const std::vector<SimulationNeed>& needs) 
         return tr("solve the study first");
       }
       break;
+    case SimulationNeed::ToShow:
+      // The load steps kept so far of a study that is being solved
+      // (mitcad#6969).
+      if (simulationStepsKept(study) == 0 && !simulationTabStudySolved()) {
+        return tr("solve the study first");
+      }
+      break;
     case SimulationNeed::Thermal:
       // A thermal stress study takes its temperatures from a thermal study
       // and no conditions of its own (thermal::check_thermal_parts).
@@ -1044,7 +1037,7 @@ void MainWindow::applySimulationNeeds() {
       {"simulate.report", study},
       {"simulate.print_report", study},
       {"simulate.export_vtk", solved},
-      {"simulate.results", solved},
+      {"simulate.results", {Need::Study, Need::Meshed, Need::ToShow}},
       {"simulate.show_mesh", {Need::Study, Need::Meshed, Need::MeshMade}},
       {"simulate.generate_mesh", {Need::Study, Need::Meshed, Need::NotSolving}},
       {"simulate.load_cases", {Need::Study, Need::Mechanical, Need::Loads}},
@@ -1164,7 +1157,7 @@ CommandDef MainWindow::simulationStudyCommand() {
           .withTooltip(tr("Stresses, frequencies, buckling, heat, yielding and large motion, or the stiffest shape")),
       selectionInput(QStringLiteral("bodies"), tr("Bodies"), SelectKind::Body, 0, 0)
           .withVisible([fatigue](const CommandState& state) { return !fatigue(state); })
-          .withTooltip(tr("The bodies it analyzes; none: every body")),
+          .withTooltip(tr("The bodies it analyzes, at first those of the current study; none: every body")),
       choiceInput(QStringLiteral("static_study"), tr("Static Study"), {}, QString())
           .withChoices([staticStudies](const CommandState& state) {
             QStringList names = staticStudies();
@@ -1236,6 +1229,24 @@ CommandDef MainWindow::simulationStudyCommand() {
     }
     state.setText(QStringLiteral("name"), nextSimulationName(kind.isEmpty() ? QStringLiteral("static") : kind,
                                                              m_snapshot.simulationStudies));
+    // The bodies of the tab's current study (mitcad#6728), unless some were
+    // picked before the command; none without one.
+    if (state.items(QStringLiteral("bodies")).isEmpty()) {
+      Selection bodies;
+      for (const QJsonValue& value :
+           m_snapshot.simulationStudy(simulationStudy()).value(QStringLiteral("bodies")).toArray()) {
+        const QString uid = str(value.toObject(), "body");
+        const QString occurrence = str(value.toObject(), "occurrence");
+        const bool here = std::any_of(m_snapshot.bodies.cbegin(), m_snapshot.bodies.cend(),
+                                      [&uid](const auto& body) { return body.uid == uid; });
+        if (here && (occurrence.isEmpty() || m_placements.contains(occurrence))) {
+          bodies.append(SelectionItem{SelectKind::Body, uid, QString(), QString(), occurrence});
+        }
+      }
+      state.setItems(QStringLiteral("bodies"), bodies);
+    }
+    qInfo().noquote() << QStringLiteral("Simulation new study panel: %1 bodies")
+                             .arg(state.items(QStringLiteral("bodies")).size());
   };
   def.load = [this](const QJsonObject& study, CommandState& state, const CommandContext&) {
     const simulate::QuantityUnit temperature = simulate::unitsFor(lengthUnit()).temperature;
@@ -1790,7 +1801,7 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
       return tr("%1 (%2)").arg(text, (simulate::unitsFor(lengthUnit()).*quantity).name);
     };
   };
-  def.inputs.push_back(textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: its type and a number")));
+  def.inputs.push_back(simulationNameInput(stem));
   if (!gravity) {
     // With an area (mitcad#6151) the faces are those it lies on.
     const bool area = simulate::takesArea(type);
@@ -1802,7 +1813,9 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
     }
     def.inputs.push_back(where);
     if (area) {
-      def.inputs.push_back(simulate::areaInput());
+      for (const InputDef& input : simulate::areaInputs()) {
+        def.inputs.push_back(input);
+      }
     }
   }
   if (type == QStringLiteral("displacement")) {
@@ -1882,7 +1895,7 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
     def.inputs.push_back(valueInput(QStringLiteral("g"), tr("Acceleration (mm/s²)"), ValueKind::Unitless, QString())
                              .withLabel(unitLabel(tr("Acceleration"), &simulate::Units::acceleration))
                              .withAuto([](const CommandState&, const CommandContext&) { return tr("Standard gravity"); })
-                             .withTooltip(tr("Empty: the standard gravity, 9.80665 m/s²")));
+                             .withTooltip(tr("Empty: the standard gravity, 9.80665\u00a0m/s²")));
   }
   if (takesAxis(type)) {
     def.inputs.push_back(
@@ -1974,31 +1987,16 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
                                              : number(simulate::toShown(std::abs(size), units.acceleration)));
     }
   };
-  def.build = [type](const CommandState& state, const CommandContext&) -> Built {
-    if (type == QStringLiteral("displacement") && !state.checked(QStringLiteral("hold_x")) &&
-        !state.checked(QStringLiteral("hold_y")) && !state.checked(QStringLiteral("hold_z"))) {
-      return Built::failure(MainWindow::tr("Prescribe at least one of X, Y and Z."), QStringLiteral("hold_x"));
-    }
-    if (simulate::takesArea(type)) {
-      return simulate::areaBuilt(type, state);
-    }
-    return Built::of(QJsonObject());
-  };
-  def.accept = [this, type, support, stem](const CommandState& state, const CommandContext&) {
+  // The support or load of the panel's inputs, without its name; empty while
+  // it has no axis and needs one.
+  const auto itemOf = [this, type](const CommandState& state) {
     // The panel's values in the design's units, the model's in N, MPa, N·mm
     // and mm/s².
     const simulate::Units units = simulate::unitsFor(lengthUnit());
     const auto model = [&state](const QString& id, const simulate::QuantityUnit& unit) {
       return simulate::toModel(valueOr(state, id, 0.0), unit);
     };
-    const QJsonObject edited = state.object(QStringLiteral("edited"));
-    const QString study = edited.isEmpty() ? simulationStudy() : str(edited, "study");
-    QString name = state.text(QStringLiteral("name")).trimmed();
-    if (name.isEmpty()) {
-      name = edited.isEmpty() ? simulationItemName(study, stem) : str(edited, "name");
-    }
     QJsonObject item = entitiesOf(state.items(QStringLiteral("where")));
-    item.insert(QStringLiteral("name"), name);
     item.insert(QStringLiteral("type"), type);
     if (type == QStringLiteral("displacement")) {
       for (const char* axis : {"x", "y", "z"}) {
@@ -2049,9 +2047,7 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
     }
     if (takesAxis(type)) {
       if (!putSimulationAxis(state, item)) {
-        showHint(tr("Pick a cylindrical face, an axis or a circular edge for the axis."));
-        qInfo().noquote() << QStringLiteral("Simulation %1 refused: no axis").arg(type);
-        return false;
+        return QJsonObject();
       }
     }
     // Its coordinate system (mitcad#5178): none for the design's axes.
@@ -2060,20 +2056,32 @@ CommandDef MainWindow::simulationItemCommand(const QString& type) {
     }
     // Pointed by geometry instead of by X, Y and Z (mitcad#6149).
     putLoadDirection(state, type, item);
-    const QString list = support ? QStringLiteral("supports") : QStringLiteral("loads");
-    if (!putSimulationItem(study, list, edited.isEmpty() ? name : str(edited, "name"), item,
-                           support || !edited.isEmpty() ? QString() : state.choice(QStringLiteral("load_case")))) {
-      qInfo().noquote() << QStringLiteral("Simulation %1 refused: %2").arg(support ? QStringLiteral("support")
-                                                                                  : QStringLiteral("load"),
-                                                                          m_lastError);
+    return item;
+  };
+  def.build = [this, type, support, stem, itemOf](const CommandState& state, const CommandContext&) -> Built {
+    if (type == QStringLiteral("displacement") && !state.checked(QStringLiteral("hold_x")) &&
+        !state.checked(QStringLiteral("hold_y")) && !state.checked(QStringLiteral("hold_z"))) {
+      return Built::failure(MainWindow::tr("Prescribe at least one of X, Y and Z."), QStringLiteral("hold_x"));
+    }
+    if (simulate::takesArea(type)) {
+      const Built area = simulate::areaBuilt(type, state);
+      if (!area.error.isEmpty()) {
+        return area;
+      }
+    }
+    // Drawn before OK (mitcad#6728); without its axis nothing is.
+    const QJsonObject item = itemOf(state);
+    return Built::of(item.isEmpty() ? QJsonObject() : simulationItemDraft(state, support, stem, item));
+  };
+  def.acceptPreview = [this](const QJsonObject& draft) { return previewSimulationItem(draft); };
+  def.accept = [this, type, support, stem, itemOf](const CommandState& state, const CommandContext&) {
+    const QJsonObject item = itemOf(state);
+    if (item.isEmpty()) {
+      showHint(tr("Pick a cylindrical face, an axis or a circular edge for the axis."));
+      qInfo().noquote() << QStringLiteral("Simulation %1 refused: no axis").arg(type);
       return false;
     }
-    setSimulationStudy(study);
-    qInfo().noquote() << QStringLiteral("Simulation %1 %2 in %3: %4 %5")
-                             .arg(support ? QStringLiteral("support") : QStringLiteral("load"),
-                                  edited.isEmpty() ? QStringLiteral("added") : QStringLiteral("edited"), study, name,
-                                  type);
-    return true;
+    return acceptSimulationItem(state, simulationItemDraft(state, support, stem, item));
   };
   addLoadDirection(def, type);
   return def;
@@ -2355,6 +2363,16 @@ QString shownSimulationCase(const CommandState& state) {
   return nearest;
 }
 
+// The share of the full load the Load (%) slider reaches: all of it, or as
+// far as a study that is being solved has kept its steps (mitcad#6969).
+double loadToShow(const CommandState& state) {
+  return state.object(QStringLiteral("results"))
+      .value(QStringLiteral("so_far"))
+      .toObject()
+      .value(QStringLiteral("load"))
+      .toDouble(1.0);
+}
+
 // Results' probes (mitcad#3881): the study's kept ones (`kept`) unless
 // Clear Probes is on, then those picked in the panel (`picked`).
 QJsonArray shownProbes(const CommandState& state) {
@@ -2385,22 +2403,26 @@ QStringList printedResultsLines(const QJsonObject& printed, const QJsonObject& e
                .arg(lowest("min_material_safety"), lowest("min_layer_safety"));
   const QJsonValue mass = printed.value(QStringLiteral("mass"));
   if (mass.isDouble()) {
-    lines << MainWindow::tr("Mass as printed: %1 g").arg(QLocale().toString(mass.toDouble(), 'f', 1));
+    //: %1 the mass with its unit ("12.3 g").
+    lines << MainWindow::tr("Mass as printed: %1")
+                 .arg(simulate::withUnit(QLocale().toString(mass.toDouble(), 'f', 1), QStringLiteral("g")));
   }
   const QJsonValue length = estimate.value(QStringLiteral("filament_length"));
   const QJsonValue filamentMass = estimate.value(QStringLiteral("mass"));
   if (length.isDouble() && filamentMass.isDouble()) {
-    lines << MainWindow::tr("Filament: %1 m, %2 g (the print's estimate)")
-                 .arg(QLocale().toString(length.toDouble(), 'f', 2),
-                      QLocale().toString(filamentMass.toDouble(), 'f', 1));
+    //: %1 the filament's length with its unit ("4.12 m"), %2 its mass with its unit ("12.3 g").
+    lines << MainWindow::tr("Filament: %1, %2 (the print's estimate)")
+                 .arg(simulate::withUnit(QLocale().toString(length.toDouble(), 'f', 2), QStringLiteral("m")),
+                      simulate::withUnit(QLocale().toString(filamentMass.toDouble(), 'f', 1), QStringLiteral("g")));
     // The extrusion's time (s), whole minutes upward; null while the print
     // settings give no speed it needs.
     const QJsonValue time = estimate.value(QStringLiteral("print_time"));
     if (time.isDouble()) {
       const int minutes = static_cast<int>(std::ceil(time.toDouble() / 60.0));
       lines << MainWindow::tr("Print time: at least %1, the extrusion only")
-                   .arg(minutes < 60 ? MainWindow::tr("%1 min").arg(minutes)
-                                     : MainWindow::tr("%1 h %2 min").arg(minutes / 60).arg(minutes % 60));
+                   .arg(simulate::keptTogether(
+                       minutes < 60 ? MainWindow::tr("%1 min").arg(minutes)
+                                    : MainWindow::tr("%1 h %2 min").arg(minutes / 60).arg(minutes % 60)));
     } else {
       lines << MainWindow::tr("Print time: the print settings give no speeds");
     }
@@ -2525,10 +2547,24 @@ CommandDef MainWindow::simulationResultsCommand() {
           .withTooltip(tr("The load case, or the mode, whose results are shown")),
       // A nonlinear study's steps by a slider over the share of the load:
       // the kept step nearest it is shown (mitcad#3279).
+      // While the study is being solved it reaches the last step kept
+      // (mitcad#6969).
       valueInput(QStringLiteral("load"), tr("Load (%)"), ValueKind::Unitless, QStringLiteral("100"))
-          .withSlider(0.0, 100.0, 0)
+          .withSliderTo([](const CommandState& state) { return 100.0 * loadToShow(state); }, 100)
           .withVisible(hasSteps)
           .withTooltip(tr("The share of the full load: the load step nearest it is shown")),
+      noteInput(QStringLiteral("so_far"),
+                [](const CommandState& state) {
+                  InputNote note;
+                  //: %1 a share with its percent sign ("30 %").
+                  note.text = MainWindow::tr("Still solving: the load steps kept so far, up to %1 of the full load.")
+                                  .arg(simulate::percentText(loadToShow(state)));
+                  return note;
+                },
+                nullptr)
+          .withVisible([](const CommandState& state) {
+            return state.object(QStringLiteral("results")).value(QStringLiteral("so_far")).isObject();
+          }),
       // A time of a study over time by a slider up to the last one solved,
       // or typed (mitcad#6152).
       valueInput(QStringLiteral("time"), tr("Time (min)"), ValueKind::Unitless, QStringLiteral("0"))
@@ -2560,7 +2596,10 @@ CommandDef MainWindow::simulationResultsCommand() {
             // A printed part's safety factors (mitcad#5986).
             const bool printed = state.object(QStringLiteral("results")).value(QStringLiteral("printed")).isObject();
             Choices quantities = resultQuantities(hasCases(state) || !thermal, thermal, plastic, contacts, members,
-                                                  modes, printed, zonedInfill(state));
+                                                  modes, printed, zonedInfill(state),
+                                                  !simulate::firstRubberQuantity(
+                                                       state.object(QStringLiteral("results")))
+                                                       .isEmpty());
             if (!overTime(state).isEmpty()) {
               quantities.append(qMakePair(simulate::kTimeToReach, QString::fromLatin1(kTimeToReachName)));
             }
@@ -2607,14 +2646,15 @@ CommandDef MainWindow::simulationResultsCommand() {
           .withTooltip(tr("The values the colors span: the results' lowest to highest, or fixed"))
           .withVisible([](const CommandState& state) { return !isMemberQuantity(state.choice(QStringLiteral("quantity"))); }),
       valueInput(QStringLiteral("range_min"), tr("Lowest"), ValueKind::Unitless, QStringLiteral("0"))
-          .withTooltip(tr("The value shown blue, in the legend's unit"))
+          .withTooltip(tr("The value of the scale's first color, in the legend's unit"))
           .withVisible([](const CommandState& state) { return state.choice(QStringLiteral("range")) == QStringLiteral("fixed"); }),
       valueInput(QStringLiteral("range_max"), tr("Highest"), ValueKind::Unitless, QStringLiteral("100"))
-          .withTooltip(tr("The value shown violet, in the legend's unit"))
+          .withTooltip(tr("The value of the scale's last color, in the legend's unit"))
           .withVisible([](const CommandState& state) { return state.choice(QStringLiteral("range")) == QStringLiteral("fixed"); }),
       valueInput(QStringLiteral("bands"), tr("Bands"), ValueKind::Unitless, QStringLiteral("0"))
           .withTooltip(tr("Flat color bands; 0 for smooth colors"))
           .withVisible([](const CommandState& state) { return !isMemberQuantity(state.choice(QStringLiteral("quantity"))); }),
+      simulationColorScaleInput(),
       // Iso-surfaces of the shown quantity (mitcad#5178).
       textInput(QStringLiteral("iso"), tr("Iso-Surfaces"))
           .withTooltip(tr("Values, separated by semicolons, where surfaces inside the bodies are drawn"))
@@ -2660,6 +2700,34 @@ CommandDef MainWindow::simulationResultsCommand() {
       // The lowest and highest values marked in the view (mitcad#3352).
       checkInput(QStringLiteral("markers"), tr("Min and Max"), true)
           .withTooltip(tr("Marks the places of the lowest and highest values with their values")),
+      // What is drawn over the colors (mitcad#6728).
+      checkInput(QStringLiteral("glyphs"), tr("Supports and Loads"))
+          .withTooltip(tr("Draws the study's supports and loads over the results, on the deformed shape")),
+      checkInput(QStringLiteral("mesh_edges"), tr("Mesh Edges"))
+          .withTooltip(tr("Draws the edges of the mesh's elements over the results"))
+          .withVisible([](const CommandState& state) {
+            // A member's diagram has no solid elements.
+            return !isMemberQuantity(state.choice(QStringLiteral("quantity")));
+          }),
+      checkInput(QStringLiteral("grid"), tr("Grid"))
+          .withTooltip(tr("Draws evenly spaced lines on the bodies that deform with them"))
+          .withOnChange([this](CommandState& state, const CommandContext&) {
+            // A size that suits the bodies shown, once.
+            if (!state.checked(QStringLiteral("grid")) ||
+                !state.text(QStringLiteral("grid_size")).trimmed().isEmpty()) {
+              return;
+            }
+            const simulate::QuantityUnit unit = simulate::unitsFor(lengthUnit()).length;
+            const double size = simulate::gridSizeFor(m_simulationShown, unit.size);
+            if (size > 0.0) {
+              state.setText(QStringLiteral("grid_size"),
+                            QStringLiteral("%1 %2").arg(QString::number(size, 'g', 6), unit.name));
+              state.setValue(QStringLiteral("grid_size"), std::numeric_limits<double>::quiet_NaN());
+            }
+          }),
+      valueInput(QStringLiteral("grid_size"), tr("Grid Size"), ValueKind::Length, QString())
+          .withTooltip(tr("How far apart the grid's lines are on the undeformed bodies"))
+          .withVisible([](const CommandState& state) { return state.checked(QStringLiteral("grid")); }),
       // A nonlinear study's load steps one after another (mitcad#3279).
       checkInput(QStringLiteral("animate_steps"), tr("Animate Steps"))
           .withTooltip(tr("Shows the load steps one after another"))
@@ -2751,10 +2819,25 @@ CommandDef MainWindow::simulationResultsCommand() {
                   const QString outOfDate = m_simulationCurrent ? QString() : tr("; out of date: the design changed");
                   // Temperatures and heat fluxes are shown on the bodies
                   // as they are (mitcad#3277).
-                  note.text = m_simulationShown.scale > 0.0
-                                  ? tr("Lowest %1 (blue) to highest %2 (violet); deformation ×%3%4")
-                                        .arg(low, high, QString::number(m_simulationShown.scale, 'g', 3), outOfDate)
-                                  : tr("Lowest %1 (blue) to highest %2 (violet)%3").arg(low, high, outOfDate);
+                  const bool deformed = m_simulationShown.scale > 0.0;
+                  const QString times = QString::number(m_simulationShown.scale, 'g', 3);
+                  switch (m_simulationShown.colorScale) {
+                  case simulate::ColorScale::BlueToViolet:
+                    note.text = deformed ? tr("Lowest %1 (blue) to highest %2 (violet); deformation ×%3%4")
+                                               .arg(low, high, times, outOfDate)
+                                         : tr("Lowest %1 (blue) to highest %2 (violet)%3").arg(low, high, outOfDate);
+                    break;
+                  case simulate::ColorScale::GreenToRed:
+                    note.text = deformed ? tr("Lowest %1 (green) to highest %2 (red); deformation ×%3%4")
+                                               .arg(low, high, times, outOfDate)
+                                         : tr("Lowest %1 (green) to highest %2 (red)%3").arg(low, high, outOfDate);
+                    break;
+                  case simulate::ColorScale::Thermal:
+                    note.text = deformed ? tr("Lowest %1 (dark) to highest %2 (bright); deformation ×%3%4")
+                                               .arg(low, high, times, outOfDate)
+                                         : tr("Lowest %1 (dark) to highest %2 (bright)%3").arg(low, high, outOfDate);
+                    break;
+                  }
                   // What the colors do not reach: a value inside the bodies.
                   const QStringList hidden = m_simulationShown.hiddenTexts();
                   if (!hidden.isEmpty()) {
@@ -2787,6 +2870,42 @@ CommandDef MainWindow::simulationResultsCommand() {
                   return note;
                 },
                 nullptr),
+      // A nonlinear study's rubber: its largest stretch in the shown step
+      // (mitcad#6862); past its material's data the warnings below say so.
+      noteInput(QStringLiteral("stretch"),
+                [](const CommandState& state) {
+                  InputNote note;
+                  note.text = simulate::stretchLine(
+                      state.object(QStringLiteral("results")).value(QStringLiteral("nonlinear")).toObject(),
+                      shownSimulationCase(state));
+                  return note;
+                },
+                nullptr)
+          .withVisible([](const CommandState& state) {
+            return !simulate::firstRubberQuantity(state.object(QStringLiteral("results"))).isEmpty();
+          }),
+      // The force over the movement of the supports that move their faces,
+      // over every step, drawn under its values (mitcad#6862).
+      noteInput(QStringLiteral("squeeze"),
+                [this](const CommandState& state) {
+                  InputNote note;
+                  const QJsonObject nonlinear =
+                      state.object(QStringLiteral("results")).value(QStringLiteral("nonlinear")).toObject();
+                  const simulate::Units units = simulate::unitsFor(lengthUnit());
+                  note.text = tr("Force over the movement");
+                  if (const QString support = simulate::squeezeSupport(nonlinear); !support.isEmpty()) {
+                    note.text = QCoreApplication::translate("SimulationSteps", "%1: %2").arg(note.text, support);
+                  }
+                  note.table = simulate::squeezeTable(nonlinear, units.length, units.force);
+                  note.chart = simulate::squeezeChart(nonlinear, units.length, units.force);
+                  return note;
+                },
+                nullptr)
+          .withVisible([](const CommandState& state) {
+            return !simulate::squeezeChart(
+                        state.object(QStringLiteral("results")).value(QStringLiteral("nonlinear")).toObject(), {}, {})
+                        .isEmpty();
+          }),
       // What the numbers assume of the materials: wood as stiff across its
       // grain as along it.
       noteInput(QStringLiteral("material_notes"),
@@ -2849,7 +2968,7 @@ CommandDef MainWindow::simulationResultsCommand() {
                   InputNote note;
                   const QJsonObject history =
                       state.object(QStringLiteral("results")).value(QStringLiteral("convergence")).toObject();
-                  note.text = convergenceNote(history, simulate::unitsFor(lengthUnit()));
+                  note.text = simulate::convergenceNote(history, simulate::unitsFor(lengthUnit()));
                   note.notice = simulate::convergenceWarning(history);
                   note.noticeLevel = NoticeLevel::Warning;
                   return note;
@@ -2920,13 +3039,18 @@ CommandDef MainWindow::simulationResultsCommand() {
   def.init = [this](CommandState& state, const CommandContext&) {
     QJsonObject results;
     try {
-      results = query({{QStringLiteral("query"), QStringLiteral("simulation_results")},
-                       {QStringLiteral("study"), simulationStudy()}})
+      results = query(withStepsSoFar({{QStringLiteral("query"), QStringLiteral("simulation_results")},
+                                      {QStringLiteral("study"), simulationStudy()}}))
                     .toObject();
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Simulation results not read: %1").arg(QString::fromUtf8(e.what()));
     }
     state.setObject(QStringLiteral("results"), results);
+    // The last step kept so far (mitcad#6969).
+    const bool soFar = results.value(QStringLiteral("so_far")).isObject();
+    if (soFar) {
+      state.setText(QStringLiteral("load"), QString::number(100.0 * loadToShow(state), 'g', 6));
+    }
     readSimulationSupports(simulationStudy()); // mitcad#6149
     // The probes the study keeps (mitcad#3881).
     state.setObject(QStringLiteral("probes"),
@@ -2959,6 +3083,17 @@ CommandDef MainWindow::simulationResultsCommand() {
       }
       state.setText(QStringLiteral("bands"), QString::number(view.value(QStringLiteral("bands")).toInt()));
       state.setChecked(QStringLiteral("markers"), last.value(QStringLiteral("markers")).toBool(true));
+      // The colors and what is drawn over them (mitcad#6728).
+      state.setChoice(QStringLiteral("colors"), simulate::colorScaleKey(simulate::colorScaleOf(str(view, "colors"))));
+      state.setChecked(QStringLiteral("glyphs"), last.value(QStringLiteral("glyphs")).toBool());
+      state.setChecked(QStringLiteral("mesh_edges"), last.value(QStringLiteral("mesh_edges")).toBool());
+      const double grid = last.value(QStringLiteral("grid")).toDouble();
+      state.setChecked(QStringLiteral("grid"), grid > 0.0);
+      if (grid > 0.0) {
+        const simulate::QuantityUnit unit = simulate::unitsFor(lengthUnit()).length;
+        state.setText(QStringLiteral("grid_size"),
+                      QStringLiteral("%1 %2").arg(QString::number(simulate::toShown(grid, unit), 'g', 12), unit.name));
+      }
     }
     // A study over time (mitcad#6152): the time and the temperature to reach
     // it showed last, else the last time solved and the middle of its range.
@@ -2978,7 +3113,7 @@ CommandDef MainWindow::simulationResultsCommand() {
                     number(reach.isDouble() ? simulate::toShown(reach.toDouble(), temperature) : std::round(middle)));
       qInfo().noquote() << simulate::overTimeLog(simulationStudy(), over);
       for (const QString& line : simulate::overTimeLines(over, temperature)) {
-        qInfo().noquote() << QStringLiteral("Simulation whole time: %1").arg(line);
+        qInfo().noquote() << QStringLiteral("Simulation whole time: %1").arg(simulate::loggedText(line));
       }
     }
     const QJsonArray cases = results.value(QStringLiteral("cases")).toArray();
@@ -2997,6 +3132,12 @@ CommandDef MainWindow::simulationResultsCommand() {
     // showed another quantity last.
     if (results.value(QStringLiteral("printed")).isObject() && !last.contains(QStringLiteral("quantity"))) {
       state.setChoice(QStringLiteral("quantity"), QStringLiteral("print_safety"));
+    }
+    // Rubber's are its contact pressure, or without contacts its stretch
+    // (mitcad#6862).
+    const QString rubber = simulate::firstRubberQuantity(results);
+    if (!rubber.isEmpty() && !last.contains(QStringLiteral("quantity"))) {
+      state.setChoice(QStringLiteral("quantity"), rubber);
     }
     // The print's estimate of its filament and time (mitcad#5986), for the
     // printed part's note beside its lowest safety factors and mass as printed.
@@ -3030,7 +3171,8 @@ CommandDef MainWindow::simulationResultsCommand() {
                                         : QStringLiteral("none"));
     }
     qInfo().noquote() << QStringLiteral("Simulation results panel: %1, %2")
-                             .arg(simulationStudy(), results.value(QStringLiteral("solved")).toBool()
+                             .arg(simulationStudy(), soFar ? QStringLiteral("being solved")
+                                                     : results.value(QStringLiteral("solved")).toBool()
                                                          ? QStringLiteral("solved")
                                                          : QStringLiteral("not solved"));
   };
@@ -3052,7 +3194,14 @@ CommandDef MainWindow::simulationResultsCommand() {
                                  .value(QStringLiteral("steps"))
                                  .toArray();
     if (!steps.isEmpty()) {
-      field.insert(QStringLiteral("load_case"), shownSimulationCase(state));
+      const QString shown = shownSimulationCase(state);
+      field.insert(QStringLiteral("load_case"), shown);
+      // Of a study that is being solved (mitcad#6969): the last step kept,
+      // which gives way to the next one, or a step chosen before it.
+      if (state.object(QStringLiteral("results")).value(QStringLiteral("so_far")).isObject()) {
+        field.insert(simulate::kStepSoFar, shown == str(steps.last().toObject(), "name") ? simulate::kLastStep
+                                                                                         : simulate::kChosenStep);
+      }
     }
     // A study over time (mitcad#6152): the time shown, or the temperature to
     // reach. The last time as it is shown may lie a rounding past itself.
@@ -3097,7 +3246,8 @@ CommandDef MainWindow::simulationResultsCommand() {
                                            : quantity == simulate::kTimeToReach               ? &shownTime
                                            : quantity == QStringLiteral("temperature")       ? &units.temperature
                                            : quantity.startsWith(QStringLiteral("heat_flux")) ? &units.heatFlux
-                                           : quantity.contains(QStringLiteral("strain")) ||
+                                           : quantity == QLatin1String(kStretch) ||
+                                                   quantity.contains(QStringLiteral("strain")) ||
                                                    quantity == QStringLiteral("safety_factor") ||
                                                    quantity.endsWith(QStringLiteral("_safety")) ||
                                                    quantity.startsWith(QStringLiteral("infill_"))
@@ -3138,7 +3288,22 @@ CommandDef MainWindow::simulationResultsCommand() {
                              {QStringLiteral("min"), low},
                              {QStringLiteral("max"), high},
                              {QStringLiteral("bands"),
-                              std::clamp(static_cast<int>(std::lround(valueOr(state, QStringLiteral("bands"), 0.0))), 0, 64)}});
+                              std::clamp(static_cast<int>(std::lround(valueOr(state, QStringLiteral("bands"), 0.0))), 0, 64)},
+                             {QStringLiteral("colors"), state.choice(QStringLiteral("colors"))}});
+    // What is drawn over the results (mitcad#6728).
+    if (state.checked(QStringLiteral("glyphs"))) {
+      field.insert(QStringLiteral("glyphs"), true);
+    }
+    if (state.checked(QStringLiteral("mesh_edges")) && !isMemberQuantity(quantity)) {
+      field.insert(QStringLiteral("mesh_edges"), true);
+    }
+    if (state.checked(QStringLiteral("grid"))) {
+      const double size = valueOr(state, QStringLiteral("grid_size"), 0.0);
+      if (!(size > 0.0)) {
+        return Built::failure(tr("Give the grid's size, above 0."), QStringLiteral("grid_size"));
+      }
+      field.insert(QStringLiteral("grid"), size);
+    }
     // A mode shape swings; a static shape moves from rest and back
     // (mitcad#3352), not while it is shown undeformed.
     const bool modes = state.object(QStringLiteral("results")).contains(QStringLiteral("modes"));
@@ -3185,8 +3350,13 @@ CommandDef MainWindow::simulationResultsCommand() {
     display.remove(QStringLiteral("animate"));
     display.remove(QStringLiteral("animate_steps"));
     display.remove(QStringLiteral("animate_times"));
+    if (str(display, "step_so_far") == simulate::kLastStep) {
+      display.remove(simulate::kStepSoFar);
+      display.remove(QStringLiteral("load_case")); // whichever is the last
+    }
     m_simulationDisplays.insert(str(field, "study"), display);
     QJsonObject shown = field;
+    shown.remove(simulate::kStepSoFar);
     shown.remove(QStringLiteral("animate"));
     shown.remove(QStringLiteral("animate_steps"));
     shown.remove(QStringLiteral("animate_times"));
@@ -3196,12 +3366,16 @@ CommandDef MainWindow::simulationResultsCommand() {
     m_simulationMarkers = field.value(QStringLiteral("markers")).toBool(true);
     // The legend's range and bands (mitcad#5178).
     m_simulationView = field.value(QStringLiteral("view")).toObject();
-    const QString why = showSimulationField(shown);
     const QString animate = field.value(QStringLiteral("animate")).toString();
+    const bool steps = field.value(QStringLiteral("animate_steps")).toBool();
+    const QString why = showSimulationField(shown, !animate.isEmpty() || steps);
     animateSimulationMode(why.isEmpty() && !animate.isEmpty() ? shown : QJsonObject(),
                           animate != QStringLiteral("deform"));
-    animateSimulationSteps(why.isEmpty() && field.value(QStringLiteral("animate_steps")).toBool() ? shown
-                                                                                                    : QJsonObject());
+    animateSimulationSteps(why.isEmpty() && steps ? shown : QJsonObject());
+    if (why.isEmpty() && (!animate.isEmpty() || steps) && m_simulationAnimation.empty() && m_simulationSteps.empty()) {
+      // Neither had anything to move: the still picture with its marks.
+      m_viewer->setSimulationResults(m_simulationShown);
+    }
     // After it: it ends an animation over time (mitcad#6152).
     if (why.isEmpty() && field.value(QStringLiteral("animate_times")).toBool()) {
       animateSimulationTimes(shown);
@@ -3221,6 +3395,7 @@ CommandDef MainWindow::simulationResultsCommand() {
       const QString study = simulationStudy();
       const QJsonArray kept = shownProbes(state);
       const simulate::ResultsMesh shown = m_simulationShown;
+      const QJsonObject shownField = m_simulationShownField;
       if (!runModelCommand(
               cmdOf("edit_simulation_study", {{QStringLiteral("name"), study}, {QStringLiteral("probes"), kept}}))) {
         qInfo().noquote() << QStringLiteral("Simulation probes refused: %1").arg(m_lastError);
@@ -3236,6 +3411,7 @@ CommandDef MainWindow::simulationResultsCommand() {
       // again as they were.
       if (m_simulationShown.empty()) {
         setSimulationShown(shown);
+        m_simulationShownField = shownField;
       }
     }
     m_simulationKept = true;
@@ -3250,18 +3426,30 @@ CommandDef MainWindow::simulationResultsCommand() {
   return def;
 }
 
-QString MainWindow::showSimulationField(QJsonObject field) {
+InputDef MainWindow::simulationColorScaleInput() {
+  Choices scales;
+  for (const auto& [scale, name] : kColorScales) {
+    scales.append(qMakePair(simulate::colorScaleKey(scale), QString::fromLatin1(name)));
+  }
+  return choiceInput(QStringLiteral("colors"), tr("Color Scale"), scales,
+                     simulate::colorScaleKey(simulate::ColorScale::BlueToViolet))
+      .withTooltip(tr("The colors from the lowest value to the highest, in the view, its legend and the report"));
+}
+
+simulate::ResultsMesh MainWindow::simulationFieldMesh(QJsonObject field, QString& why, bool* current) {
   field.insert(QStringLiteral("query"), QStringLiteral("simulation_field"));
   QJsonObject answer;
   try {
-    answer = query(field).toObject();
+    answer = query(withStepsSoFar(field)).toObject();
   } catch (const std::exception& e) {
-    return errorText(e);
+    why = errorText(e);
+    return simulate::ResultsMesh();
   }
   simulate::ResultsMesh mesh = simulate::ResultsMesh::of(answer);
   simulate::showInUnits(mesh, simulate::unitsFor(lengthUnit()));
   if (mesh.empty()) {
-    return tr("%1 has no results yet: solve it first.").arg(str(field, "study"));
+    why = tr("%1 has no results yet: solve it first.").arg(str(field, "study"));
+    return mesh;
   }
   mesh.showMarkers = m_simulationMarkers;
   // The legend's range (in the shown unit) and bands (mitcad#5178).
@@ -3269,13 +3457,75 @@ QString MainWindow::showSimulationField(QJsonObject field) {
   mesh.rangeMin = m_simulationView.value(QStringLiteral("min")).toDouble();
   mesh.rangeMax = m_simulationView.value(QStringLiteral("max")).toDouble();
   mesh.bands = m_simulationView.value(QStringLiteral("bands")).toInt();
+  mesh.colorScale = simulate::colorScaleOf(str(m_simulationView, "colors"));
   mesh.title = mesh.loadCase.isEmpty() ? simulationQuantityName(mesh.quantity)
                                        : tr("%1, %2").arg(simulationQuantityName(mesh.quantity), mesh.loadCase);
   // The time shown, or the temperature to reach (mitcad#6152).
   nameSimulationTime(mesh, answer);
-  m_simulationCurrent = answer.value(QStringLiteral("current")).toBool();
-  setSimulationShown(mesh);
+  if (current != nullptr) {
+    *current = answer.value(QStringLiteral("current")).toBool();
+  }
+  return mesh;
+}
+
+QString MainWindow::showSimulationField(QJsonObject field, bool moving) {
+  QString why;
+  bool current = false;
+  const simulate::ResultsMesh mesh = simulationFieldMesh(field, why, &current);
+  if (mesh.empty()) {
+    return why;
+  }
+  m_simulationCurrent = current;
+  setSimulationShown(mesh, !moving);
+  m_simulationShownField = field;
   return QString();
+}
+
+bool MainWindow::simulationMeshEdgesOffered() const {
+  // A member's diagram has no solid elements.
+  return !m_simulationShown.empty() && !m_simulationShownField.isEmpty() &&
+         !isMemberQuantity(str(m_simulationShownField, "quantity"));
+}
+
+bool MainWindow::simulationMeshEdgesShown() const {
+  return m_simulationShownField.value(QStringLiteral("mesh_edges")).toBool();
+}
+
+void MainWindow::toggleSimulationMeshEdges() {
+  if (!simulationMeshEdgesOffered()) {
+    return;
+  }
+  const bool on = !simulationMeshEdgesShown();
+  const QString study = m_simulationShown.study;
+  QJsonObject field = m_simulationShownField;
+  if (on) {
+    field.insert(QStringLiteral("mesh_edges"), true);
+  } else {
+    field.remove(QStringLiteral("mesh_edges"));
+  }
+  // A shape in motion stays in it, with the lines or without them.
+  const bool mode = !m_simulationAnimation.empty();
+  const bool swings = m_simulationAnimation.swings();
+  const bool steps = !m_simulationSteps.empty();
+  const bool times = !m_simulationTimeField.isEmpty();
+  const QString why = showSimulationField(field, mode || steps);
+  if (!why.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Simulation mesh edges of %1 not changed: %2").arg(study, why);
+    showStatus(why, NoticeLevel::Error);
+    return;
+  }
+  animateSimulationMode(mode ? field : QJsonObject(), swings);
+  animateSimulationSteps(steps ? field : QJsonObject());
+  if (times) {
+    animateSimulationTimes(field);
+  }
+  // The Results panel and the study's eye show the same again.
+  QJsonObject display = field;
+  display.insert(QStringLiteral("markers"), m_simulationMarkers);
+  display.insert(QStringLiteral("view"), m_simulationView);
+  m_simulationDisplays.insert(study, display);
+  qInfo().noquote() << QStringLiteral("Simulation mesh edges of %1: %2")
+                           .arg(study, on ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
 void MainWindow::exportSimulationVtk(const QString& study) {
@@ -3609,8 +3859,10 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
   }
   m_simulationSolve = run;
   m_simulationSolveStudy = study;
+  forgetStepsSoFar(study); // an earlier solve's (mitcad#6969)
   updateActions(); // Solve disabled while the study is solved (mitcad#5947)
   qInfo().noquote() << QStringLiteral("Simulation solve %1 started").arg(study);
+  beginAirflowSolve(study); // its results' switch on (mitcad#6076)
   showStatus(tr("Solving %1…").arg(study), NoticeLevel::Progress);
   // The stage and its progress in the status line while it runs; the
   // modeling goes on meanwhile.
@@ -3647,7 +3899,7 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
       }
     }
     if (!topology.isEmpty()) {
-      showStatus(tr("Solving %1: %2").arg(run->study, topologyProgressText(topology)), NoticeLevel::Progress);
+      showStatus(topologyProgressText(run->study, topology), NoticeLevel::Progress);
       return;
     }
     // An infill optimization's wall loop count and iteration (mitcad#6068).
@@ -3658,18 +3910,33 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
         run->infillLoops = loops;
         qInfo().noquote() << QStringLiteral("Simulation infill %1 tries %2 wall loops").arg(run->study).arg(loops);
       }
-      showStatus(tr("Solving %1: %2").arg(run->study, simulate::infillProgressText(infill)), NoticeLevel::Progress);
+      showStatus(simulate::infillSolvingText(run->study, infill), NoticeLevel::Progress);
+      return;
+    }
+    // A nonlinear study's load step, a contact's or a radiation's iteration
+    // (mitcad#6789): the solver runs once in each, so its stages say nothing
+    // of how far the solve is.
+    run->logIncrements();
+    followSimulationSteps(*run, progress.value(QStringLiteral("nonlinear")).toObject()); // mitcad#6969
+    const QString loop = simulate::loopSolvingText(run->study, progress);
+    if (!loop.isEmpty()) {
+      showStatus(loop, NoticeLevel::Progress);
+      return;
+    }
+    // The body being meshed and what is done to it (mitcad#6747).
+    if (stage == QStringLiteral("mesh")) {
+      showStatus(simulate::solveMeshingText(run->study, progress.value(QStringLiteral("meshing")).toObject()),
+                 NoticeLevel::Progress);
       return;
     }
     // A study over time (mitcad#6152): the time reached.
     const QString reached =
         simulationTimeProgress(run->study, stage, progress.value(QStringLiteral("fraction")).toDouble());
     if (!reached.isEmpty()) {
-      showStatus(tr("Solving %1: %2").arg(run->study, reached), NoticeLevel::Progress);
+      showStatus(reached, NoticeLevel::Progress);
       return;
     }
-    showStatus(tr("Solving %1: %2 %3%").arg(run->study, simulationStageName(stage)).arg(percent),
-               NoticeLevel::Progress);
+    showStatus(simulate::stageSolvingText(run->study, stage, percent), NoticeLevel::Progress);
   });
   QThread* thread = QThread::create([run] {
     try {
@@ -3684,6 +3951,7 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
     timer->stop();
     timer->deleteLater();
     thread->deleteLater();
+    run->logIncrements(); // those since the timer's last look (mitcad#6789)
     m_simulationSolve.reset();
     m_simulationSolveStudy.clear();
     m_simulationSolvedKnown.clear(); // solved now, or no longer (mitcad#5947)
@@ -3704,6 +3972,7 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
       showStatus(cancelled ? tr("Solving %1 was canceled.").arg(study) : userText(run->error),
                  cancelled ? NoticeLevel::Information : NoticeLevel::Error);
       endAirflowSolve(study); // the flow so far goes (mitcad#6076)
+      endStepsSoFar(study);   // and the load steps so far (mitcad#6969)
       return;
     }
     const QJsonObject result = QJsonDocument::fromJson(run->answer).object();
@@ -3752,6 +4021,11 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
                                .arg(study, m_simulationShown.empty() ? QStringLiteral("none")
                                                                      : QStringLiteral("shown"));
     }
+    // An open Results panel of a nonlinear study: the whole load in place of
+    // the steps so far (mitcad#6969).
+    if (result.value(QStringLiteral("nonlinear")).isObject()) {
+      refreshStepsPanel(study);
+    }
     // A flow study's numbers and picture in the open panel (mitcad#6074).
     if (flowStudySolved(study, result)) {
       refreshFlowPanel();
@@ -3764,7 +4038,8 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
       for (const QJsonValue& mode : modes) {
         labels << simulate::modeLabel(mode.toObject());
       }
-      qInfo().noquote() << QStringLiteral("Simulation modes of %1: %2").arg(study, labels.join(QStringLiteral("; ")));
+      qInfo().noquote() << QStringLiteral("Simulation modes of %1: %2")
+                               .arg(study, simulate::loggedText(labels.join(QStringLiteral("; "))));
     }
     // A nonlinear study's steps (mitcad#3279): one that stopped short of
     // its full load says so instead.
@@ -3788,6 +4063,49 @@ void MainWindow::solveSimulationInBackground(const QString& study) {
   });
   timer->start();
   thread->start();
+}
+
+// ---------------------------------------------------------------------------
+// A nonlinear study's load steps while it is solved (mitcad#6969; what they
+// show is in MainWindowSimulateNonlinear.cpp)
+
+int MainWindow::simulationStepsKept(const QString& study) const {
+  if (study.isEmpty() || !m_simulationSolve || m_simulationSolve->study != study) {
+    return 0;
+  }
+  return parseObject((*m_simulationSolve->prepared)->progress())
+      .value(QStringLiteral("nonlinear"))
+      .toObject()
+      .value(QStringLiteral("kept"))
+      .toInt();
+}
+
+void MainWindow::followSimulationSteps(SimulationSolveRun& run, const QJsonObject& nonlinear) {
+  // Drawing the steps takes a small share of the time at most, however fast
+  // they come.
+  constexpr qint64 kDrawShare = 10;
+  const int kept = nonlinear.value(QStringLiteral("kept")).toInt();
+  if (kept <= run.stepsShown || modelBusy() ||
+      (run.stepsLooked.isValid() && run.stepsLooked.elapsed() < kDrawShare * run.stepsCost)) {
+    return;
+  }
+  if (!run.stepsTold) {
+    // There is something to look at: Results works from now on.
+    run.stepsTold = true;
+    updateActions();
+  }
+  QElapsedTimer drawing;
+  drawing.start();
+  if (!showStepsSoFar(run.study)) {
+    return; // looked at again when nothing is in its way
+  }
+  run.stepsShown = kept;
+  run.stepsCost = drawing.elapsed();
+  run.stepsLooked.restart();
+  qInfo().noquote() << QStringLiteral("Simulation load steps so far of %1: %2 kept to %3 %")
+                           .arg(run.study)
+                           .arg(kept)
+                           .arg(QString::number(nonlinear.value(QStringLiteral("kept_load")).toDouble() * 100.0, 'g', 6));
 }
 
 } // namespace mitcad

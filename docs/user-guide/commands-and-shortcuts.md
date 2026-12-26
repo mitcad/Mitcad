@@ -28,12 +28,13 @@ in sketches, for example, give Command Search F3 in its Sketch row and S
 to Fit Point Spline: S still opens the search in the 3D view. When two
 commands that work in the same context get the same key, OK says so ("S
 is used by both Command Search and Fit Point Spline in a sketch") and
-selects the row to change. A key that is the start of another key's
+selects the row to change. A single key that is the start of a three-key
 sequence clashes too, since it would always run first and the sequence
-never: E for Extrude and E, X for another command in the 3D view make OK
-say "E (Extrude) is the start of E, X (…) in the 3D view. Change one of
-them." Saved keys that clash this way are disabled until you change them,
-as other clashes are.
+never: E for Extrude and E, X, C for another command in the 3D view make
+OK say "E (Extrude) is the start of E, X, C (…) in the 3D view. Change one
+of them." Saved keys that clash this way are disabled until you change
+them, as other clashes are. A sequence just one key longer does not clash
+(see *Shortcuts that start alike* below).
 
 **Finding and fixing conflicting shortcuts.** When saved keys clash (a
 key you gave a command before a newer default took the same key, for
@@ -53,18 +54,21 @@ meet. Nothing is said while you type in a field, while the keys started
 so far are only the start of a disabled sequence, or when the key runs
 another command.
 
-**Two keys and three keys that start alike.** A two-key sequence may be
-the start of a three-key sequence of the same context: G, R for 2-Point
-Rectangle and G, R, R for 2-Point Rounded Rectangle in a sketch, for
-example. After G, R MitCad then waits a moment, about a second, the
-same pause that ends a recording. Press R again within it for 2-Point
-Rounded Rectangle; pause, and 2-Point Rectangle starts. Another key
-within the pause starts 2-Point Rectangle at once and then does what it
-does on its own; Esc starts neither. The pause applies only where the
-longer command can run now: when the three-key sequence belongs to a
-command of another context (G, R in the 3D view, G, R, R in a sketch),
-or no command has a three-key sequence that starts with G, R, then G, R
-runs at once. Every other key and sequence runs at once when you
+**Shortcuts that start alike.** A shortcut may be the start of one that is
+one key longer in the same context. In a sketch, for example, D for Sketch
+Dimension beside D, F for Sketch Fillet, or G, R for 2-Point Rectangle
+beside G, R, R for 2-Point Rounded Rectangle. After D MitCad then waits a
+moment, about a second, the same pause that ends a recording. Press F
+within it for Sketch Fillet; pause, and Sketch Dimension starts. Another
+key within the pause starts Sketch Dimension at once and then does what it
+does on its own; Esc starts neither. Holding D down starts Sketch
+Dimension once. G, R waits for the third key in the same way. The pause
+applies only where the longer command can run now: when the longer
+sequence belongs to a command of another context (G, R in the 3D view,
+G, R, R in a sketch), or no command has one, the shorter shortcut runs at
+once. Outside sketches D is the Dimension of drawings: you can give D, F
+to Fillet, D, C to Chamfer and D, S to Shell beside it, and D in an open
+drawing still starts Dimension at once. Every other key and sequence runs at once when you
 complete it, as before. Keys you have started are given up
 when you leave the sketch, open or close a command's panel, click into a
 text field, or go to another window or design.
@@ -89,15 +93,16 @@ Log Folder**) then has a line
 the English key MitCad took it for; include that line in your report.
 
 A single key that starts
-a longer sequence (E and E, X, or E, X, C) and the same keys twice still
+a three-key sequence (E and E, X, C) and the same keys twice still
 clash, as do keys that start with a reserved key. The keys that cannot be changed are listed
 in gray and marked (reserved): Ctrl+F under Search Timeline, and Enter
 for OK, Esc for Cancel and the others after the commands. A command
 cannot take them ("Ctrl+F is reserved for Search Timeline"). Ctrl+F, F2
 (Rename) and Delete work while the Browser or the timeline has the
 keyboard focus. Ctrl+C, Ctrl+X and Ctrl+V are reserved in the design and
-in command panels; in a sketch they are Copy, Cut and Paste of sketch
-geometry.
+in command panels. In the design Ctrl+C and Ctrl+V copy and paste the
+selected components and bodies; in a sketch the three are Copy, Cut and
+Paste of sketch geometry. In a text field they always work on its text.
 Help › Keyboard and Mouse Overview lists all
 shortcuts, your own keys and sequences included. Its **Save as PDF…**
 saves the rows shown (all of them, or those its search leaves) as a
@@ -311,6 +316,7 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Repeat | Enter | With no command running and outside sketches, start the last command again, as Repeat in the context menu does. Its panel starts with the settings of that command's last OK (the appearance, operation, distance and so on); only the selections are empty. Not while you type in a field, rename a row or work in a list: there Enter keeps its own meaning. Repeat also has a row of its own in Tools › Keyboard Shortcuts, with no key (search for "last command" to find it): give it another key there, Space for example, in the 3D View and Sketch contexts. That key repeats the last command of what you are working in: in the 3D view the last model command you started (Extrude, Create Sketch and so on; not view, file, selection commands, Undo or Redo); in a sketch the last sketch tool or sketch command with a panel, once its tool has ended; in an open drawing the last drawing tool you started, such as Dimension, never a model command, so the drawing stays open. A field, a list, a check box or a button with the focus still gets the key as before. Enter repeats only in the 3D view |
 | Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches and construction geometry, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Isolate, Unisolate | | Outside sketches: show only the selected bodies and components, or everything again. No key until you give them one in Tools › Keyboard Shortcuts ([Browser](browser-timeline-and-parameters.md#browser)) |
+| Open Linked Design | | Outside sketches: open the linked design of the selected component, or of a body of it, in a tab of its own. No key until you give it one in Tools › Keyboard Shortcuts ([Components and assemblies](components-and-assemblies.md#components-and-assemblies)) |
 | Invert Visibility | | Outside sketches: show the hidden bodies and components of the active component and hide the shown ones. Use it again to get back exactly what was shown before. No key until you give it one in Tools › Keyboard Shortcuts ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Unrestricted Selection, Select Only Bodies, Select Only Faces, … | | Outside sketches: let a click select every kind, or one kind only, as the Selection Filters menu's Unrestricted and Only rows do. No key until you give them one in Tools › Keyboard Shortcuts ([Selection](the-window.md#selection)) |
 | Cycle Bodies, End Cycle | N | In the 3D view, outside sketches: select the next body that the view shows, and show it in the Browser. After the last body, N ends the cycle. View › Body Cycle has End Cycle and the choice of what each step shows ([Browser](browser-timeline-and-parameters.md#browser)) |
@@ -329,10 +335,11 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Construction | X | Change the selected curves to construction geometry and back |
 | Search Symbols | Y | In a sketch: find a symbol of the Symbol Library at the pointer and place it. On the drafting command line it is `SY` ([Symbol Library](libraries.md#symbol-library)) |
 | Hide/Show Bodies | V | In a 2D sketch, also while a drawing tool runs or the panel of a sketch command is open: hide the bodies, whatever is selected; V again shows them as before. As the Sketch Palette's Hide Bodies ([Sketch mode](sketches.md#sketch-mode)) |
-| Hide/Show Constraints and Dimensions | A | In a sketch: show the constraint symbols and the dimensions when either is hidden, or hide both when both are shown, as the Sketch Palette's *Constraints* and *Dimensions* (in Show) do ([Sketch mode](sketches.md#sketch-mode)) |
+| Hide/Show Constraints and Dimensions | A | In a sketch: step through both hidden, only the dimensions, only the constraint symbols and both shown, then round again, as the Sketch Palette's *Constraints* and *Dimensions* (in Show) set them ([Sketch mode](sketches.md#sketch-mode)) |
 | Sketch constraints | Shift+V, Shift+C, Shift+T, Shift+E, Shift+P, Shift+R, Shift+F, Shift+M, Shift+O, Shift+L, Shift+S, Shift+G | In a sketch: Horizontal/Vertical, Coincident, Tangent, Equal, Parallel, Perpendicular, Fix/Unfix, Midpoint, Concentric, Collinear, Symmetry, Curvature ([Constraints](sketches.md#constraints)) |
 | Delete | Delete | Delete the selected sketch geometry, constraints and dimensions |
 | Copy, Cut, Paste | Ctrl+C, Ctrl+X, Ctrl+V | In a sketch: copy or cut the selected sketch geometry with its constraints and dimensions, and paste it into this or another sketch ([Copy, Cut and Paste](sketches.md#copy-cut-and-paste)) |
+| Copy, Paste | Ctrl+C, Ctrl+V (Cmd+C, Cmd+V) | Outside sketches: copy the selected components and bodies, and paste them into the active component of this or another open design. Move/Copy opens on the copy ([Components](components-and-assemblies.md#components)) |
 | Extrude | E | Extrude profiles, also directly from sketch mode, or one planar face of a body. Set the direction, the extent, the taper, a thin wall and the Operation ([Extrude](create-features.md#extrude), [Thin Extrude](create-features.md#thin-extrude)) |
 | Hole | H | Click a face for the hole positions. Types: simple, counterbore, countersink, counterdrill, taper, thread, clearance for a screw size ([Hole](create-features.md#hole)) |
 | Fillet | F | Round edges or faces, in several radius sets ([Fillet](modify-features.md#fillet)) |
@@ -387,6 +394,7 @@ submenus.
 - Primitives:
   - Box, Cylinder, Tube, Cone, Sphere, Torus, Coil ([Placing a feature](more-features.md#placing-a-feature))
   - Pipe
+  - Wing ([Wing](create-features.md#wing))
 - Patterns ([Patterns](create-features.md#patterns)):
   - Pattern › Rectangular Pattern, Circular Pattern, Pattern on Path,
     Pattern at Points
@@ -452,6 +460,9 @@ The other long menus have sections with lines between them too.
     engineering](more-features.md#mesh-tools-for-reverse-engineering))
 - Moving: Move/Copy, Clone Body ([Clone Body](modify-features.md#clone-body)), Align
 - Kerf Cuts ([Kerf Cuts](modify-features.md#kerf-cuts))
+- Bend Board ([Bend Board](modify-features.md#bend-board))
+- Flatten Board, Bend Again ([Flatten Board and Bend
+  Again](modify-features.md#flatten-board-and-bend-again))
 - Joinery ›
   - Dogbone ([Dogbone](modify-features.md#dogbone))
   - Mortise and Tenon ([Mortise and Tenon](more-features.md#mortise-and-tenon))
@@ -627,8 +638,10 @@ body where the line, carried on in its direction, goes through it. A
 line that ends inside the body is carried on through it to the other
 side. An arc goes on along its circle, and a spline goes on straight in
 the direction of its end. Lines that already cut across the body, from
-outside to outside, cut as you drew them. The orange surface shows the
-lines as the split carries them on. Turn the option off, and the lines
+outside to outside, cut as you drew them. In Split Body the same goes for a
+line that crosses a closed area of its sketch, such as a face's projected
+outline, when the part inside the area is too short to cut the body. The
+orange surface shows the lines as the split carries them on. Turn the option off, and the lines
 cut only as you drew them.
 
 Split Body's tool can be a face or a body of another component. Pick
@@ -868,8 +881,8 @@ Offset Plane's **Distance** is measured along the normal of the plane or
 face you pick and can be negative: type a negative distance, or drag the
 arrow back through the face, to put the plane on the other side.
 **Reverse Normal** on a construction plane turns its normal round and
-leaves the plane where it is; while the panel is open, a small arrow on
-the preview shows which way the normal points.
+leaves the plane where it is; while the panel is open, a small arrow
+from the plane's origin shows which way the normal points.
 
 **Plane Along Path** puts a plane across the **Path** at **Distance**, a
 fraction of the path's length from its start (0.5, halfway, at first),
@@ -890,9 +903,16 @@ along the plane's normal (**Reverse Normal** turns it round): drag it to
 slide the plane along the path; the **Distance** (or with Physical
 Distance the **Length**) follows in the panel, and the plane stays
 between the path's two ends. Where the path bends, the plane follows the
-bend as you drag on. The other construction planes show their normal as
-a small dark arrow captioned **Plane normal**; it only shows which way
-the normal points and takes no click.
+bend as you drag on.
+
+The other construction planes show their normal as a small arrow
+captioned **Plane normal** that starts at the plane's origin; it only
+shows which way the normal points and takes no click. Where the arrow you
+drag already points along the normal from there (the **Distance** of an
+Offset Plane, the **Offset** of a tangent plane), only that arrow shows.
+A finished construction plane shows its **Plane normal** too: select the
+plane, or point at it in the view or at its row in the Browser. The arrow
+is dark on a light view background and light on a dark one.
 
 **Point Along Path** puts a point on the **Path** at **Distance** (or
 with **Physical Distance** at a **Length**), the path picked as for Plane
@@ -1094,7 +1114,8 @@ its folds, joints and output. Earlier versions called this tab Sheet
 Metal; the commands keep their names.
 
 - **Create:** Create Sketch; Face, Flange, Contour Flange, Hem, Convert to
-  Sheet Metal, Lofted Flange, Contour Roll; Bend, Fold, Bump Bending.
+  Sheet Metal, Lofted Flange, Contour Roll, Swept Flange; Bend, Fold,
+  Bump Bending.
   Buttons: Create Sketch, Face, Flange and Bend.
 - **Modify:** Sheet Cut, Perforate, Bead, Extend, Punch; Corner Relief, Corner Round, Corner
   Chamfer, Corner Seam, Rip; Unfold, Refold, Flat Pattern, Show Flat Pattern, Bend Order;
@@ -1183,6 +1204,11 @@ origin or construction plane, or a sketch. It turns the view to look
 straight at what you right-clicked. This also works for a face of a
 component, of a linked design or of an imported model. A curved face and
 an edge have no Look At.
+
+A planar face and a plane come out upright, as for a new sketch on them:
+the design's Z axis points up, or the Y axis on a horizontal face or
+plane. It does not matter how you had turned the view before. A sketch
+shows as it does when you edit it.
 
 **Delete** removes a whole thing, in one undo step. The thing is one
 of these:

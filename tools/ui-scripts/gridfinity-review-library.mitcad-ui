@@ -5,10 +5,9 @@
 # window and the dialog are resized to REVIEW_MAIN_W x REVIEW_MAIN_H and
 # REVIEW_DIALOG_W x REVIEW_DIALOG_H; the pictures go to REVIEW_SHOTS, named
 # with REVIEW_VARIANT (<layout>-<width>-<theme>). ASCII only.
-#   1. Insert from Library on the Gridfinity Bin: its form in place of the
-#      size; then scrolled to the Walls heading (the Size and Base
-#      sections), then to the details' end (the form's last sections, the
-#      designation and the Linked or Copy choice).
+#   1. Insert from Library on the Gridfinity Bin, without its form
+#      (mitcad#6923); then scrolled to the details' end (the Linked or Copy
+#      choice).
 #   2. Insert: Place Component's card with the bin's options; then
 #      scrolled to the Base section's end, to the Walls section's end,
 #      then to the Interior section's.
@@ -29,7 +28,7 @@ wait-idle
 key F6
 wait-idle
 
-# 1. Insert from Library: the bin's form.
+# 1. Insert from Library on the bin.
 mark
 command insert.library_component
 # Titled as its command since mitcad#4070 (mitcad#5490).
@@ -37,7 +36,6 @@ focus-dialog '^Insert from Library$'
 focus-widget librarySearch
 type 'Gridfinity Bin'
 wait-log '^Library browser selected review-gridfinity/gridfinity-bin: version ' 60
-wait-log '^Library form of review-gridfinity/gridfinity-bin$' 60
 # The tiles' pictures read (the carry case has none): in the picture
 # with their thumbnails, not the loading squares.
 wait-log '^Part picker picture of review-gridfinity/gridfinity-bin.*: [0-9]+x[0-9]+$' 60
@@ -48,17 +46,8 @@ dialog-resize ${REVIEW_DIALOG_W} ${REVIEW_DIALOG_H}
 wait-idle
 sleep 300
 screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-${REVIEW_VARIANT}.png'
-# The form scrolled to the Walls heading: the Size and Base sections
-# between the top picture and the lower one (mitcad#5612: in the narrow
-# dialog the top ended at Width and the lower began at Stacking lip).
-dialog-reveal-widget parameterFormHeading_Gridfinity/Walls
-wait-idle
-sleep 300
-screenshot-dialog '${REVIEW_SHOTS}/insert-from-library-middle-${REVIEW_VARIANT}.png'
-# The details scrolled to their end, the Copy choice in sight: the Walls
-# and Interior sections (mitcad#5577), the designation and the Linked or
-# Copy choice (mitcad#5688: scrolled to the label shelf, Copy was in no
-# picture).
+# The details scrolled to their end, the Copy choice in sight (mitcad#5688:
+# in the narrow dialog it was in no picture).
 dialog-reveal-widget libraryCopy
 wait-idle
 sleep 300

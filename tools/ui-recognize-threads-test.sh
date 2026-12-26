@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/RecognizeThreads.cpp app/browser/RecognizedThreadText.cpp
-# check-all sources: app/browser/BrowserController.cpp core/model/src/thread_recognition.rs
-# check-all sources: core/model/src/document/thread_conversion.rs core/model/src/features/thread_conversion.rs
-# check-all sources: core/model-api/src/thread_recognition.rs tools/cli
+# check-all sources: app/browser/BrowserController.cpp core/model-leaves/src/thread_recognition.rs
+# check-all sources: core/model-commands/src/document/thread_conversion.rs core/model/src/features/thread_conversion.rs
+# check-all sources: core/model-api/src/thread_recognition.rs tools/cli app/MainWindowJobs.cpp
 # Recognize Threads… (mitcad#5978, follow-up of mitcad#5749) through the
 # real UI, in the Floating and the Docked layout, on a design mitcad-cli
 # makes: a hub with a radial hole tapped M6x1 (modelled), exported to STEP
@@ -16,9 +16,16 @@
 #     cosmetic M6x1 thread. Undo takes back "Convert Threads", and a second
 #     Undo finds no other step: the conversion was one step and Cancel left
 #     none.
-#   - The design in inches (Docked): the row's length is in inches, the
-#     designation still M6x1.
+#   - The design is in millimetres in Floating and in inches in Docked: the
+#     row's length is in the design's unit, the designation M6x1 in both.
 # A row's length has a no-break space before its unit (mitcad#6211).
+#
+# Replacing the grooves takes several seconds. The dialog's first opening
+# does it once; opened again, and at Convert, what that made is taken
+# (mitcad#6806; the model's test a_tried_conversion_is_kept_for_the_conversion
+# checks that it is), and mitcad-cli does it once more as it opens the saved
+# design. The waits for the dialog and for the conversion are slow steps of
+# their own in the check's list.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-recognize-threads-test.sh
@@ -98,23 +105,30 @@ check() {
   echo "ok   $description"
 }
 
-# open_dialog NAME: Recognize Threads… from Hub's row, the dialog focused.
+# open_dialog NAME: Recognize Threads… from Hub's row, the dialog focused
+# once the query, which tries the conversion (mitcad#6561), has answered:
+# a job, waited for however long it takes.
 open_dialog() {
+  local began
   ui_step "right-click Hub"                    ui_click_logged "Browser Root/Bodies/Hub" 3
+  ui_now_ms
+  began=$UI_NOW_MS
   ui_step "choose Recognize Threads..."        ui_menu_choose "Recognize Threads..."
-  ui_focus_dialog '^Recognize Threads$'
   ui_expect_new "Recognize Threads in F1.b0: 1 thread(s)" "$1: one thread found"
+  ui_slow_note "$began" "Recognize Threads... to its answer"
+  ui_focus_dialog '^Recognize Threads$'
 }
 
-# recognize NAME [app arguments]: the steps in one layout, on a new copy of
-# the design in a folder of its own.
+# recognize NAME IMPORT LENGTH [app arguments]: the steps in one layout, on
+# a new copy of the design the script IMPORT makes, in a folder of its own;
+# the row's length matches the extended regular expression LENGTH.
 recognize() {
-  local name=$1 file title
-  shift
+  local name=$1 import=$2 length=$3 file title began
+  shift 3
   echo "=== Recognize Threads, $name"
   mkdir -p "$WORK/$name"
   file=$WORK/$name/hub.mitcad
-  "$CLI" run "$WORK/import.json" --save "$file" > "$WORK/cli.log" 2>&1 ||
+  "$CLI" run "$WORK/$import" --save "$file" > "$WORK/cli.log" 2>&1 ||
     { cat "$WORK/cli.log"; ui_fail "mitcad-cli: the imported hub"; }
   ui_start_app "$@" --open "$file"
   ui_step "fit (F6)"                           ui_key F6
@@ -125,8 +139,8 @@ recognize() {
   echo "--- $name: Recognize Threads, cancelled"
   ui_mark
   open_dialog "$name"
-  expect_new_re "Recognize Threads row 1: M6x1 internal thread, [0-9.]+${NBSP}mm long \(checked\)" \
-    "$name: the row is M6x1, its length in mm, checked"
+  expect_new_re "Recognize Threads row 1: M6x1 internal thread, $length long \(checked\)" \
+    "$name: the row is M6x1, its length in the design's unit, checked"
   expect_new_re "Selected: [0-9]+ faces? \[face F1:" "$name: the row's faces selected as its preview"
   ui_step "cancel (Escape)"                    ui_key Escape
   ui_focus_main
@@ -139,9 +153,12 @@ recognize() {
   echo "--- $name: Recognize Threads, converted"
   ui_mark
   open_dialog "$name"
+  ui_now_ms
+  began=$UI_NOW_MS
   ui_step "convert (Alt+V)"                    ui_key alt+v
   ui_focus_main
   ui_expect_new "Converted 1 thread(s) of F1.b0: M6x1" "$name: the thread converted"
+  ui_slow_note "$began" "Convert to the thread converted"
   ui_mark
   ui_key ctrl+s
   ui_expect_new "Saved $file" "$name: saved"
@@ -161,30 +178,7 @@ recognize() {
   ui_stop_app
 }
 
-# inches: the design in inches, the row's length in inches.
-inches() {
-  local file
-  echo "=== Recognize Threads, inches"
-  mkdir -p "$WORK/inches"
-  file=$WORK/inches/hub.mitcad
-  "$CLI" run "$WORK/import-inches.json" --save "$file" > "$WORK/cli.log" 2>&1 ||
-    { cat "$WORK/cli.log"; ui_fail "mitcad-cli: the hub in inches"; }
-  ui_start_app --chrome=docked --open "$file"
-  ui_step "fit (F6)"                           ui_key F6
-  ui_expect_log "Bodies shown: F1.b0" "inches: the imported hub shown"
-  ui_focus_main
-  ui_mark
-  open_dialog "inches"
-  expect_new_re "Recognize Threads row 1: M6x1 internal thread, 0\.[0-9]+${NBSP}in long \(checked\)" \
-    "inches: the row's length in inches, the designation M6x1"
-  ui_step "cancel (Escape)"                    ui_key Escape
-  ui_focus_main
-  ui_expect_new "Recognize Threads in F1.b0 cancelled" "inches: cancelled"
-  ui_stop_app
-}
-
 ui_start_display
-recognize "Floating" --chrome=floating
-recognize "Docked" --chrome=docked
-inches
+recognize "Floating" import.json "[0-9.]+${NBSP}mm" --chrome=floating
+recognize "Docked" import-inches.json "0\.[0-9]+${NBSP}in" --chrome=docked
 ui_finish "UI Recognize Threads"

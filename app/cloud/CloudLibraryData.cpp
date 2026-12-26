@@ -65,7 +65,8 @@ QJsonObject groupsCommand(const QString& service, const QString& q) {
   return command;
 }
 
-QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category, bool subscriber) {
+QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category, bool subscriber,
+                              const QString& cursor) {
   QJsonObject command = withService("library_components", service);
   if (!q.trimmed().isEmpty()) {
     command.insert(QStringLiteral("q"), q.trimmed());
@@ -76,17 +77,26 @@ QJsonObject componentsCommand(const QString& service, const QString& q, const QS
   if (subscriber) {
     command.insert(QStringLiteral("subscriber"), true);
   }
-  command.insert(QStringLiteral("limit"), 48);
+  command.insert(QStringLiteral("limit"), kPageComponents);
+  if (!cursor.isEmpty()) {
+    command.insert(QStringLiteral("cursor"), cursor);
+  }
   return command;
 }
 
-QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber) {
+QString nextCursor(const QJsonObject& answer) { return str(answer, "next_cursor"); }
+
+QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber,
+                                     const QString& cursor) {
   QJsonObject command = withService("library_components", service);
   command.insert(QStringLiteral("library"), library);
   if (subscriber) {
     command.insert(QStringLiteral("subscriber"), true);
   }
-  command.insert(QStringLiteral("limit"), 48);
+  command.insert(QStringLiteral("limit"), kPageComponents);
+  if (!cursor.isEmpty()) {
+    command.insert(QStringLiteral("cursor"), cursor);
+  }
   return command;
 }
 
@@ -96,9 +106,12 @@ QJsonObject infoCommand(const QString& service, const QString& library) {
   return command;
 }
 
-QJsonObject placementCommand(const QString& service, const QString& library) {
+QJsonObject placementCommand(const QString& service, const QString& library, const QString& cache) {
   QJsonObject command = withService("library_placement", service);
   command.insert(QStringLiteral("library"), library);
+  if (!cache.isEmpty()) {
+    command.insert(QStringLiteral("cache"), cache);
+  }
   return command;
 }
 
@@ -140,6 +153,7 @@ QList<Group> readGroups(const QJsonObject& answer) {
     group.path = str(item, "path");
     group.synonyms = strings(item.value(QStringLiteral("synonyms")));
     group.components = item.value(QStringLiteral("components")).toInt();
+    group.formerPaths = strings(item.value(QStringLiteral("former_paths")));
     if (!group.path.isEmpty()) {
       groups << group;
     }
@@ -333,6 +347,38 @@ QStringList rejectedLines(const Review& review, const QList<QPair<QString, QStri
   return lines;
 }
 
+namespace {
+
+// The limit a refusal of the class too_many_requests names: "download.account",
+// "download.space", "calls.account", "calls.token"; "" for another one.
+QString refusedLimit(const QJsonObject& error) {
+  if (error.value(QStringLiteral("class")).toString() != QLatin1String("too_many_requests")) {
+    return {};
+  }
+  return error.value(QStringLiteral("detail"))
+      .toObject()
+      .value(QStringLiteral("details"))
+      .toObject()
+      .value(QStringLiteral("limit"))
+      .toString();
+}
+
+// The service's own sentence of a daily limit that is used up ("Your daily
+// download allowance is used up. It starts again at midnight UTC."), "" for
+// any other failure.
+QString dailyLimitWords(const QJsonObject& error) {
+  constexpr int kLongest = 300;
+  const QString limit = refusedLimit(error);
+  if (!limit.startsWith(QLatin1String("download.")) && !limit.startsWith(QLatin1String("calls."))) {
+    return {};
+  }
+  const QString said =
+      error.value(QStringLiteral("detail")).toObject().value(QStringLiteral("message")).toString().simplified();
+  return said.size() <= kLongest ? said : QString();
+}
+
+} // namespace
+
 QString errorText(const QJsonObject& answer) {
   const QJsonObject error = answer.value(QStringLiteral("error")).toObject();
   if (error.isEmpty()) {
@@ -347,7 +393,10 @@ QString errorText(const QJsonObject& answer) {
     return tr("MitCad Cloud is not reachable just now.");
   }
   if (cls == QLatin1String("too_many_requests")) {
-    return tr("MitCad Cloud has had many requests from this computer. Try again in a while.");
+    // A daily limit used up: the service says which one and when it starts
+    // again (mitcad#6917).
+    const QString limit = dailyLimitWords(error);
+    return limit.isEmpty() ? tr("MitCad Cloud has had many requests from this computer. Try again in a while.") : limit;
   }
   if (cls == QLatin1String("signed_out")) {
     return tr("Sending a library needs a MitCad Cloud account: sign in first.");
@@ -687,6 +736,9 @@ QString fetchErrorText(const QJsonObject& answer, bool shown) {
   if (!shown && needsSubscription(answer)) {
     return tr("MitCad Cloud does not offer this version now.");
   }
+  if (str(answer.value(QStringLiteral("error")).toObject(), "class") == QLatin1String("signed_out")) {
+    return tr("Downloading a library needs a MitCad Cloud account: sign in first.");
+  }
   return errorText(answer);
 }
 
@@ -857,6 +909,21 @@ int preferredVersion(const QList<OfferedVersion>& versions) {
   return versions.isEmpty() ? -1 : 0;
 }
 
+QString versionToGet(const QList<OfferedVersion>& versions, const QString& linked) {
+  if (!linked.isEmpty()) {
+    for (const OfferedVersion& version : versions) {
+      if (versionOfLabel(version.version) == versionOfLabel(linked)) {
+        return version.downloaded() ? QString() : version.version;
+      }
+    }
+  }
+  const int at = preferredVersion(versions);
+  if (at < 0 || versions[at].downloaded() || !versions[at].fetchable) {
+    return {};
+  }
+  return versions[at].version;
+}
+
 QString subscriptionText(const QString& access) {
   if (access == QLatin1String("enterprise")) {
     return tr("This library is for MitCad Enterprise subscribers: getting it needs an Enterprise subscription. "
@@ -872,6 +939,67 @@ QString subscriptionText(const QString& access) {
 
 bool needsSubscription(const QJsonObject& answer) {
   return str(answer.value(QStringLiteral("error")).toObject(), "class") == QLatin1String("subscription_required");
+}
+
+// --- Update in Insert from Library (mitcad#6917)
+
+NewerVersions newerVersions(const QJsonArray& kept, const QList<LibraryVersion>& cloud) {
+  QList<LibraryVersion> open;
+  for (const LibraryVersion& version : cloud) {
+    if (version.fetchable) {
+      open << version;
+    }
+  }
+  NewerVersions newer;
+  newer.get = newerVersion(kept, open);
+  const QString newest = newerVersion(kept, cloud);
+  if (newest != newer.get) {
+    newer.closed = versionNamed(cloud, newest);
+  }
+  return newer;
+}
+
+bool dailyDownloadsUsedUp(const QJsonObject& answer) {
+  return refusedLimit(answer.value(QStringLiteral("error")).toObject()) == QLatin1String("download.account");
+}
+
+QString updateReportText(const UpdateReport& report) {
+  const auto pairs = [](const QList<QPair<QString, QString>>& list, const QString& line) {
+    QStringList lines;
+    for (const auto& [name, what] : list) {
+      lines << line.arg(name, what);
+    }
+    return lines.join(QLatin1Char('\n'));
+  };
+  QStringList parts;
+  if (report.canceled) {
+    parts << (report.updated.isEmpty()
+                  ? tr("Update was canceled. No newer version was downloaded.")
+                  : tr("Update was canceled. The versions downloaded before that stay on this computer."));
+  }
+  if (!report.updated.isEmpty()) {
+    parts << tr("Updated:\n%1").arg(pairs(report.updated, QStringLiteral("%1 %2")));
+  }
+  if (!report.failed.isEmpty()) {
+    parts << tr("Not updated:\n%1").arg(pairs(report.failed, QStringLiteral("%1: %2")));
+  }
+  if (!report.left.isEmpty()) {
+    const QString names = report.left.join(QLatin1Char('\n'));
+    if (!report.limit.isEmpty()) {
+      parts << tr("Not downloaded:\n%1\n\n%2").arg(names, report.limit);
+    } else if (report.signedOut) {
+      parts << tr("Newer versions not downloaded, because that needs a MitCad Cloud account:\n%1").arg(names);
+    } else {
+      parts << tr("Not downloaded:\n%1").arg(names);
+    }
+  }
+  if (parts.isEmpty()) {
+    return tr("The libraries on this computer have no newer versions.");
+  }
+  if (!report.updated.isEmpty()) {
+    parts << tr("Components already in a design keep their versions.");
+  }
+  return parts.join(QStringLiteral("\n\n"));
 }
 
 } // namespace mitcad::cloudlibrary

@@ -21,6 +21,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -179,7 +180,8 @@ std::optional<bool> askRestoreVersion(QWidget* parent, const QString& file, cons
   box.setInformativeText(details);
   box.setDefaultButton(restore);
   qInfo().noquote() << QStringLiteral("Restore dialog: %1 of %2%3")
-                           .arg(version, file, modified ? QStringLiteral(" (unsaved changes)") : QString());
+                           .arg(version, logname::file(file),
+                                modified ? QStringLiteral(" (unsaved changes)") : QString());
   prepareModal(&box);
   execDialog(&box);
   if (box.clickedButton() == restore) {

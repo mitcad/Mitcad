@@ -396,10 +396,12 @@ void paletteTests() {
   for (const PaletteEntry& entry : paletteEntries()) {
     CHECK(!entry.tip.isEmpty() && entry.tip.contains(QStringLiteral(". Example: ")) && !tips.contains(entry.tip));
     tips << entry.tip;
-    if (entry.group == QStringLiteral("Actions") || entry.group == QStringLiteral("Rule")) {
+    // A warn is an action under a heading of its own (mitcad#2691).
+    const bool action = entry.group == QStringLiteral("Actions") || entry.group == QStringLiteral("Warnings");
+    if (action || entry.group == QStringLiteral("Rule")) {
       QString example = entry.tip.mid(entry.tip.indexOf(QStringLiteral("Example: ")) + 9);
       example.chop(1); // its full stop
-      const QString line = entry.group == QStringLiteral("Actions") ? QStringLiteral("then ") + example : example;
+      const QString line = action ? QStringLiteral("then ") + example : example;
       if (textOf(line).isEmpty()) {
         std::fprintf(stderr, "rule_blocks.cpp: the example of %s does not read\n", qPrintable(entry.id));
       }

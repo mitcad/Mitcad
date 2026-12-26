@@ -2,7 +2,7 @@
 // A custom table's panel and its edits on the sheet (mitcad#5430, GitHub
 // mitcad/Mitcad#1721; app/COMMANDS.md "Drawing: Bold, Italic, Underline and
 // Custom Table", docs/user-guide.md "Custom tables"). The table is the
-// model's sheet note with a `table` (core/model/src/drawing/custom_table_def.rs);
+// model's sheet note with a `table` (core/model-leaves/src/drawing/custom_table_def.rs);
 // every change here is one `edit_drawing_annotation` with its
 // `custom_table_edit`, so one undo step:
 //

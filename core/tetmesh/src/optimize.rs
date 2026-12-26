@@ -88,7 +88,7 @@
 //! them.
 
 use fieldcraft_mesh::quality::{Validity, element_validity};
-use fieldcraft_model::ElementKind;
+use fieldcraft_model::{ElementKind, progress};
 use mitcad_fea::mesh::{TET10_EDGES, TET10_FACES};
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -614,7 +614,7 @@ fn curve_freedom(
 const MIN_CURVE_SINE: f64 = 0.2;
 
 /// Whether an element has a mid node off its edge's middle.
-fn curved(mesh: &VolumeMesh, e: usize) -> bool {
+pub(crate) fn curved(mesh: &VolumeMesh, e: usize) -> bool {
     let element = &mesh.elements[e];
     TET10_EDGES.iter().enumerate().any(|(k, [i, j])| {
         let (pa, pb) = (mesh.nodes[element[*i]], mesh.nodes[element[*j]]);
@@ -901,8 +901,16 @@ pub fn improve(
     };
     let onto = Onto::new(surfaces, reference);
     let mut quiet = Quiet::default();
+    // The rounds from 1, for who watches the meshing (mitcad#6747).
+    let mut rounds = 0_u32;
+    let mut next = || {
+        rounds += 1;
+        progress::count(f64::from(rounds));
+    };
+    next();
     let (mut flips, mut moves) = kept_with_care(mesh, &run, &mut quiet, settling)?;
     for _ in 0..ROUNDS {
+        next();
         control.check()?;
         snap_again(mesh, &onto)?;
         let (flipped, moved) = kept_with_care(mesh, &run, &mut quiet, round)?;
@@ -914,6 +922,7 @@ pub fn improve(
     }
     snap_again(mesh, &onto)?;
     if measures(mesh).poor > 0 {
+        next();
         let trial = Run {
             care: Care::Worst,
             ..run
@@ -922,6 +931,7 @@ pub fn improve(
         flips += flipped;
         moves += moved;
     }
+    next();
     moves += kept_with_care(mesh, &run, &mut quiet, finish)?.1;
     // Also the nodes of what was taken out before
     // ([`crate::hollows::peel`]).

@@ -55,6 +55,7 @@ use std::f64::consts::PI;
 use serde::{Deserialize, Serialize};
 
 use crate::CamError;
+use crate::gcode::ToolWord;
 use crate::machine::{Machine, MacroChanger, RackSlot, ToolChanger};
 use crate::program::{Coolant, Program, SpindleDirection};
 use crate::tool::Tool;
@@ -273,7 +274,7 @@ pub trait PostProcessor {
     }
     /// Whether the controller has the boring cycles `G85` and `G89`
     /// (H2c); without, a reaming or boring is written as its moves. `G86`
-    /// is never written (user 2026-12-15).
+    /// is never written.
     fn boring_cycles(&self) -> bool {
         false
     }
@@ -399,8 +400,7 @@ pub trait PostProcessor {
     /// G0 Z`, to the machine's tool change Z) before every tool change and
     /// at the end: then after a change the tool moves across first, at
     /// that height, and only then down to the operation's clearance (the
-    /// usual order of the big CAM systems' posts, 2026-12-13). Otherwise
-    /// up to the safe height before a change and down to it after.
+    /// usual order). Otherwise up to the safe height before a change and down to it after.
     fn rises_in_machine_coordinates(&self) -> bool {
         false
     }
@@ -458,6 +458,13 @@ pub trait PostProcessor {
     /// for a controller without arcs.
     fn helical_arcs(&self) -> bool {
         true
+    }
+    // The program read back (mitcad#6883).
+    /// What T does on a line without M6 (a changer's own lines may have
+    /// one): whether it changes the tool, and so may move the machine, for
+    /// the checks that read the program back ([`Posted::tool_word`]).
+    fn tool_word(&self) -> ToolWord {
+        ToolWord::Names
     }
 }
 
@@ -612,10 +619,12 @@ pub struct Output {
     /// Lines that stand for the next moves (a canned cycle), one list per
     /// move, and where the tool is after them with the feed.
     replace: VecDeque<Vec<String>>,
-    after_replace: Option<(P3, f64)>,
+    after_replace: Option<(P3, Option<f64>)>,
     /// Per operation, the lines of the tool change before it
     /// ([`Posted::changes`]).
     changes: Vec<Option<ChangeLines>>,
+    /// The lines of the manual blocks ([`Posted::manual`]).
+    manual: Vec<MoveLines>,
     /// The feed of a move across in X and Y together, written as a G1
     /// ([`PostProcessor::straight_reposition_feed`]); `None`: as G0.
     reposition_feed: Option<f64>,
@@ -642,6 +651,7 @@ impl Output {
             replace: VecDeque::new(),
             after_replace: None,
             changes: Vec::new(),
+            manual: Vec::new(),
             reposition_feed: None,
         }
     }
@@ -771,6 +781,13 @@ impl Output {
             number(mm, self.format.length_mm)
         };
         self.pointed(s)
+    }
+
+    /// A thread's pitch (mm) in the program's units, finer than a length:
+    /// the error of its last digit adds up with every turn.
+    pub fn pitch(&self, mm: f64) -> String {
+        let v = if self.inches { mm / 25.4 } else { mm };
+        self.pointed(number(v, 6))
     }
 
     /// A feed (mm/min) in the program's units.
@@ -1022,19 +1039,20 @@ impl Output {
     /// The next moves are written as these lines instead, one list per
     /// move (each move still goes through [`Output::motion`], so that
     /// every move keeps its lines); after them the tool is at `end` with
-    /// the feed `feed` in force.
-    pub fn replace_next(&mut self, lines: Vec<Vec<String>>, end: P3, feed: f64) {
+    /// the feed `feed` in force (none: the lines gave none, the next feed
+    /// move writes its own).
+    pub fn replace_next(&mut self, lines: Vec<Vec<String>>, end: P3, feed: Option<f64>) {
         self.replace = lines.into();
         self.after_replace = Some((end, feed));
     }
 
     /// The tool is at `at` with `feed` in force, as if written here.
-    pub fn assume(&mut self, at: P3, feed: f64) {
+    pub fn assume(&mut self, at: P3, feed: Option<f64>) {
         for (k, v) in at.iter().enumerate() {
             self.words[k] = Some(self.len(*v));
             self.at[k] = Some(*v);
         }
-        self.feed = Some(self.feed(feed));
+        self.feed = feed.map(|f| self.feed(f));
     }
 
     /// Writes a move, arcs as lines when `arcs` is off, and remembers its
@@ -1204,7 +1222,7 @@ fn cycle_lines(
         // H2c: where the controller's boring cycles are known; else the
         // moves (the same motion).
         CycleKind::Ream => style == CycleStyle::Modal && dialect.boring_cycles(),
-        // Never G86 (user 2026-12-15: "just don't use g86"): Stop Boring
+        // Never G86: Stop Boring
         // is written as its moves, the spindle turning on.
         CycleKind::BoreStop => false,
         CycleKind::BoreDwell => {
@@ -1406,7 +1424,7 @@ fn synchronised_tap_lines(
                 lines.push(vec![format!(
                     "G33.1 Z{} K{}",
                     out.len(c.bottom),
-                    out.len(c.pitch)
+                    out.pitch(c.pitch)
                 )]);
                 down = true;
             }
@@ -1520,6 +1538,12 @@ pub struct Posted {
     /// Per operation, the tool change written before it, if any (for the
     /// check of the changer's moves, [`crate::collision::check_tool_changes`]).
     pub changes: Vec<Option<ChangeLines>>,
+    /// The lines of each manual block (PT4): the user's own, written as
+    /// they are, which no check reads.
+    pub manual: Vec<MoveLines>,
+    /// What a T word alone does on the program's controller
+    /// ([`PostProcessor::tool_word`]).
+    pub tool_word: ToolWord,
 }
 
 /// The program as the dialect's G-code, with the lines of its moves (for
@@ -1533,6 +1557,7 @@ pub fn post_with_lines(
     let mut out = write(program, dialect, settings, machine)?;
     let spans = std::mem::take(&mut out.spans);
     let changes = std::mem::take(&mut out.changes);
+    let manual = std::mem::take(&mut out.manual);
     let total: usize = program
         .operations
         .iter()
@@ -1558,6 +1583,8 @@ pub fn post_with_lines(
         text: out.finish(),
         moves,
         changes,
+        manual,
+        tool_word: dialect.tool_word(),
     })
 }
 
@@ -1609,9 +1636,14 @@ fn write_manual(
         crate::turning::MANUAL_BEGIN,
         block.name
     ));
+    let first = out.lines.len();
     for line in lines {
         out.line(line);
     }
+    out.manual.push(MoveLines {
+        first: first + 1,
+        count: out.lines.len() - first,
+    });
     out.notice(crate::turning::MANUAL_END);
     out.forget_position();
     dialect.modes(out, job)?;
@@ -1950,7 +1982,10 @@ fn write(
                 .iter()
                 .find(|c| c.first == i && c.kind.taps())
             {
-                let lines = match dialect.tapping(c.rigid) {
+                let how = dialect.tapping(c.rigid);
+                // G33.1 has no F of its own.
+                let feed = (how != Some(Tapping::Synchronised)).then_some(c.feed);
+                let lines = match how {
                     Some(Tapping::Canned) => {
                         cycle_lines(c, moves, CycleStyle::Modal, &out, dialect)
                     }
@@ -1965,13 +2000,13 @@ fn write(
                         dialect.label()
                     ))
                 })?;
-                out.replace_next(lines, end, c.feed);
+                out.replace_next(lines, end, feed);
                 in_cycle = c.first + c.count;
             } else if style != CycleStyle::None
                 && let Some(c) = toolpath.cycles.iter().find(|c| c.first == i)
                 && let Some((lines, end)) = cycle_lines(c, moves, style, &out, dialect)
             {
-                out.replace_next(lines, end, c.feed);
+                out.replace_next(lines, end, Some(c.feed));
                 in_cycle = c.first + c.count;
             }
             out.motion(m, arcs, settings.arc_tolerance)?;

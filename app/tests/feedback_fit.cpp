@@ -13,6 +13,10 @@
 // and a design: within the screen, Preview… and Send in sight without
 // resizing, Review Report's sections scrolling above them and its size as
 // before where the screen has room.
+//
+// Over a maximized window there (mitcad#6692): the form opens whole on the
+// screen, and one that hangs below the screen's available area, only its
+// title in sight, comes back whole when its rows or its route change.
 #include "UnitTests.hpp"
 #include "framework/FitToScreen.hpp"
 #include "report/ReportDialogs.hpp"
@@ -41,6 +45,7 @@
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 
 #include <cstdio>
@@ -60,15 +65,32 @@ void check(bool condition, const char* expression, int line) {
 
 namespace report = mitcad::report;
 
-// The events of a while: the layout requests, the form's refit after it
-// shows, the similar reports' timer.
-void settle(int milliseconds) {
-  QElapsedTimer timer;
-  timer.start();
-  while (timer.elapsed() < milliseconds) {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+// Runs what the form has set going: its single-shot timers (the refit after
+// it shows, the similar reports' question) at once, not after their time,
+// and a few passes of the events and layout requests they leave.
+void settle(const QWidget* form) {
+  QElapsedTimer clock;
+  clock.start();
+  for (;;) {
+    for (int pass = 0; pass < 5; ++pass) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents);
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    }
+    bool waiting = false;
+    for (QTimer* timer : form->findChildren<QTimer*>()) {
+      if (timer->isActive() && timer->isSingleShot()) {
+        waiting = true;
+        timer->setInterval(0);
+      }
+    }
+    if (!waiting) {
+      return;
+    }
+    if (clock.elapsed() > 5000) {
+      check(false, "the form's timers come to rest", __LINE__);
+      return;
+    }
   }
-  QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
 }
 
 QImage picture(int width, int height) {
@@ -166,7 +188,7 @@ void expectCroppable(QWidget* form, const QImage& whole, int line) {
   auto* scroll = form->findChild<QScrollArea*>(QStringLiteral("feedbackBody"));
   if (scroll != nullptr) {
     scroll->ensureWidgetVisible(view, 0, 0);
-    settle(50);
+    settle(form);
     check(!view->visibleRegion().isEmpty(), "the crop view scrolled into sight", line);
   }
   dragCrop(view);
@@ -197,7 +219,7 @@ void fromTheWindow() {
       },
       nullptr);
   form.show();
-  settle(200);
+  settle(&form);
   expectFits(&form, false, __LINE__);
   auto* screenshot = form.findChild<QAbstractButton*>(QStringLiteral("feedbackScreenshot"));
   CHECK(screenshot != nullptr);
@@ -205,7 +227,7 @@ void fromTheWindow() {
     return;
   }
   screenshot->click();
-  settle(200);
+  settle(&form);
   CHECK(screenshot->isChecked());
   expectFits(&form, true, __LINE__);
   expectCroppable(&form, shot, __LINE__);
@@ -220,7 +242,7 @@ void fromTheWindow() {
   CHECK(form.isVisible());
   // Off again: the form as tall as its contents, within the screen.
   screenshot->click();
-  settle(100);
+  settle(&form);
   CHECK(!screenshot->isChecked());
   expectFits(&form, false, __LINE__);
   CHECK(form.feedback().screenshot.isNull());
@@ -241,7 +263,7 @@ void fromARegion() {
       },
       nullptr, report::FeedbackCloud(), report::FeedbackStart::Region);
   form.show();
-  settle(200);
+  settle(&form);
   CHECK(form.feedback().screenshot.size() == shot.size());
   expectFits(&form, true, __LINE__);
   expectCroppable(&form, shot, __LINE__);
@@ -280,21 +302,15 @@ void withSimilarReports() {
   report::FeedbackDialog form(
       shot, false, [](const report::Feedback&) { return false; }, nullptr, cloud, report::FeedbackStart::Region);
   form.show();
-  settle(200);
+  settle(&form);
   auto* summary = form.findChild<QLineEdit*>(QStringLiteral("feedbackSummary"));
   CHECK(summary != nullptr);
   if (summary == nullptr) {
     return;
   }
   summary->setText(QStringLiteral("Fillet handles are too small"));
-  // Until the similar reports' timer has asked (at most 1.2 s), then the
-  // form's refit (mitcad#5182: not a fixed 1.2 s).
-  QElapsedTimer asking;
-  asking.start();
-  while (asked == 0 && asking.elapsed() < 1200) {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-  }
-  settle(200);
+  // The similar reports' question, then the form's refit.
+  settle(&form);
   CHECK(asked == 1);
   QWidget* similar = form.findChild<QWidget*>(QStringLiteral("feedbackSimilar"));
   CHECK(similar != nullptr && similar->isVisible());
@@ -310,9 +326,54 @@ void onTheReportersScreen() {
         picture(1920, 1027), true, [](const report::Feedback&) { return false; }, nullptr, report::FeedbackCloud(),
         start);
     form.show();
-    settle(120);
+    settle(&form);
     expectFits(&form, false, __LINE__);
   }
+}
+
+// Send Feedback over the maximized main window of the reporter's screen
+// (mitcad#6692), as the application opens it: whole on the screen when it
+// shows; and moved down until only the title's height is above the
+// taskbar, whole again after each change of its rows (the screenshot's
+// crop view on and off) and of its route (signed in, signed out).
+void overAMaximizedWindow() {
+  QWidget window;
+  window.setGeometry(room());
+  window.show();
+  settle(&window);
+  report::FeedbackDialog form(
+      picture(1920, 1027), true, [](const report::Feedback&) { return false; }, &window);
+  form.show();
+  settle(&form);
+  expectFits(&form, false, __LINE__);
+  // The step moves the form out first: a form that never left the screen
+  // would show nothing.
+  const auto hangs = [&form] {
+    form.move(form.x(), room().bottom() - 18);
+    settle(&form);
+    return !room().contains(form.frameGeometry());
+  };
+  auto* screenshot = form.findChild<QAbstractButton*>(QStringLiteral("feedbackScreenshot"));
+  CHECK(screenshot != nullptr);
+  if (screenshot != nullptr) {
+    for (int press = 0; press < 2; ++press) {
+      CHECK(hangs());
+      screenshot->click();
+      settle(&form);
+      expectFits(&form, false, __LINE__);
+    }
+  }
+  report::FeedbackCloud cloud;
+  cloud.account = QStringLiteral("Ada Example");
+  cloud.myReports = [] {};
+  CHECK(hangs());
+  form.setCloud(cloud);
+  settle(&form);
+  expectFits(&form, false, __LINE__);
+  CHECK(hangs());
+  form.setCloud(report::FeedbackCloud());
+  settle(&form);
+  expectFits(&form, false, __LINE__);
 }
 
 // Review Report within the screen, Send and Cancel whole below its
@@ -334,7 +395,7 @@ void reviewReport(bool attached) {
   report::ReportPreviewDialog review(written, attached ? picture(1920, 1027) : QImage(), QStringLiteral("cloud.test"),
                                      nullptr, QString(), design, QStringList(), cloud);
   review.show();
-  settle(120);
+  settle(&review);
   CHECK(room().adjusted(-1, -1, 1, 1).contains(review.frameGeometry()));
   if (roomSize == kReportersScreen) {
     CHECK(review.size() == QSize(760, 700));
@@ -375,6 +436,7 @@ int feedbackFitTests() {
   roomSize = kReportersScreen;
   mitcad::setScreenRoomForTests(room());
   onTheReportersScreen();
+  overAMaximizedWindow();
   reviewReport(false);
   reviewReport(true);
   mitcad::setScreenRoomForTests(QRect());

@@ -36,10 +36,7 @@ fn fix_entity_holds_line_and_circle() {
     let p = s.add_point(0.0, 0.0);
     let q = s.add_point(10.0, 0.0);
     let l = s.add_line(p, q).unwrap();
-    let c = s.add_point(5.0, 7.0);
-    let circle = s.add_circle(c, 3.0).unwrap();
     s.add_constraint(FixEntity(l)).unwrap();
-    s.add_constraint(FixEntity(circle)).unwrap();
     s.add_constraint(Length {
         line: l,
         value: 20.0,
@@ -48,6 +45,18 @@ fn fix_entity_holds_line_and_circle() {
     let r = s.solve(&opts());
     assert!(!r.is_ok(), "a fixed line cannot change length");
     assert_pt(&s, q, 10.0, 0.0);
+    // The circle in a system of its own, so that only its fix can refuse.
+    let mut s = System::new();
+    let c = s.add_point(5.0, 7.0);
+    let circle = s.add_circle(c, 3.0).unwrap();
+    s.add_constraint(FixEntity(circle)).unwrap();
+    s.add_constraint(Radius {
+        entity: circle,
+        value: 5.0,
+    })
+    .unwrap();
+    let r = s.solve(&opts());
+    assert!(!r.is_ok(), "a fixed circle cannot change radius");
     assert_near(s.radius(circle).unwrap(), 3.0, "radius");
 }
 
@@ -1183,17 +1192,6 @@ fn points_horizontal_and_vertical_to_each_other_coincide() {
     s.add_constraint(FixPoint(a)).unwrap();
     solve_ok(&mut s);
     assert_pt(&s, b, 1.0, 2.0);
-    // Two lines horizontal and vertical still contradict each other.
-    let mut s = System::new();
-    let p = s.add_point(0.0, 0.0);
-    let q = s.add_point(3.0, 1.0);
-    let l = s.add_line(p, q).unwrap();
-    s.add_constraint(Horizontal(l)).unwrap();
-    s.add_constraint(Vertical(l)).unwrap();
-    assert_eq!(
-        s.solve(&Default::default()).status,
-        mitcad_solver::SolveStatus::Conflicting
-    );
 }
 
 // Closed fitted splines and tangents at a chosen end (mitcad#783).

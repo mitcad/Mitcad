@@ -13,22 +13,26 @@ namespace {
 // with their hashes, as the job read them already.
 class WithProfiles final : public CommandContext {
 public:
-  WithProfiles(const CommandContext& model, const QJsonArray& profiles) : m_model(model), m_profiles(profiles) {}
+  WithProfiles(const CommandContext& model, const QueryAnswer& profiles) : m_model(model), m_profiles(profiles) {}
 
   QJsonValue query(const QJsonObject& request) const override {
-    if (request.size() == 2 && request.value(QStringLiteral("query")).toString() == QStringLiteral("profiles") &&
-        request.value(QStringLiteral("hashes")).toBool()) {
-      return m_profiles;
-    }
-    return m_model.query(request);
+    return isProfilesRead(request) ? m_profiles.value : m_model.query(request);
+  }
+  QueryAnswer queryAnswer(const QJsonObject& request) const override {
+    return isProfilesRead(request) ? m_profiles : m_model.queryAnswer(request);
   }
   std::shared_ptr<geometry::Shape> bodyShape(const QString& uid) const override { return m_model.bodyShape(uid); }
   TopoDS_Shape itemShape(const SelectionItem& item) const override { return m_model.itemShape(item); }
   TopoDS_Shape analysisShape(const QJsonObject& request) const override { return m_model.analysisShape(request); }
 
 private:
+  static bool isProfilesRead(const QJsonObject& request) {
+    return request.size() == 2 && request.value(QStringLiteral("query")).toString() == QStringLiteral("profiles") &&
+           request.value(QStringLiteral("hashes")).toBool();
+  }
+
   const CommandContext& m_model;
-  const QJsonArray& m_profiles;
+  const QueryAnswer& m_profiles;
 };
 
 } // namespace
@@ -61,7 +65,7 @@ QVector<RollReads::Region> RollReads::regionsToBuild(const QJsonArray& profiles)
   return regions;
 }
 
-void RollReads::read(const CommandContext& model, const QJsonArray& profiles, const SketchRead& sketchRead) {
+void RollReads::read(const CommandContext& model, const QueryAnswer& profiles, const SketchRead& sketchRead) {
   try {
     snapshot = DocumentSnapshot::read(WithProfiles(model, profiles));
   } catch (const std::exception&) {

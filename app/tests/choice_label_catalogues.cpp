@@ -120,9 +120,10 @@ int choiceLabelCatalogueTests() {
   for (const QString& code : codes) {
     const QString file = folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code));
     QTranslator catalogue;
-    if (!catalogue.load(file)) {
+    const bool loaded = catalogue.load(file);
+    CHECK(loaded);
+    if (!loaded) {
       std::fprintf(stderr, "choice_label_catalogues: no catalogue %s\n", file.toUtf8().constData());
-      ++failures;
       continue;
     }
     int missing = 0;
@@ -145,9 +146,7 @@ int choiceLabelCatalogueTests() {
       std::fprintf(stderr, "choice_label_catalogues: %s: %d of %d texts the panels look up in Choice untranslated%s\n",
                    code.toUtf8().constData(), missing, static_cast<int>(texts.size()),
                    allowed ? " (allowed on an integration line)" : "");
-      if (!allowed) {
-        ++failures;
-      }
+      CHECK(missing == 0 || allowed);
     }
   }
 

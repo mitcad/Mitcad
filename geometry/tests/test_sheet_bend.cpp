@@ -19,6 +19,8 @@
 
 #include "check.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/sheet.hpp"
 #include "mitcad/geometry/sheet_trim.hpp"
 #include "bundled_test.hpp"
 
@@ -293,8 +295,9 @@ void connected_material_collision() {
 // base (chart x 18 to 20 of its 30), and a window in the base around it
 // (chart x -27 to -21, y `window_from` to `window_from + window_height`),
 // with `holes` small holes elsewhere in the base (mitcad#2536: a folded
-// box's tabs through slots of its base). Only the base and the tab's panel
-// are not kept apart by planes; the collision check looks at their faces.
+// box's tabs through slots of its base). No plane keeps the whole base from
+// the whole tab; planes keep their convex pieces apart where the tab clears
+// the window (mitcad#6782).
 SheetChartShapeSpec tab_through_window(double window_from, double window_height, int holes) {
   auto spec = return_flange();
   const std::array<gp_Pnt2d, 8> outline{{{0, 0}, {16, 0}, {16, 6}, {30, 6}, {30, 14}, {16, 14}, {16, 20}, {0, 20}}};
@@ -318,13 +321,14 @@ SheetChartShapeSpec tab_through_window(double window_from, double window_height,
 
 void tab_through_window_checked() {
   // The tab clears the window by 2 mm all round: one solid, with a few
-  // holes (the sheet checked as it is) and with many (first with its holes
-  // filled, which the tab then meets, so checked as it is after all).
+  // holes and with many, and planes between the pieces show it: the
+  // self-interference check compares nothing (mitcad#6782).
   for (const int holes : {0, 16}) {
     const auto result = sheet_shape(tab_through_window(4, 12, holes));
     CHECK(result.solids.size() == 1);
     if (result.solids.size() != 1) continue;
     CHECK(result.solids[0].membership.size() == 7);
+    CHECK(result.regions_checked == 0);
     // The panels' areas (the base less its window and holes, the tab's
     // panel) and the bends' (three quarter-turns, radii 3 to 5, 20 wide).
     const double panels = (600 - 72 - holes) + 300 + 400 + (320 + 112);
@@ -336,6 +340,57 @@ void tab_through_window_checked() {
   for (const int holes : {0, 16}) {
     const auto spec = tab_through_window(9, 6, holes);
     CHECK(test::throws_with([&] { sheet_shape(spec); }, "sheet walls panel F3 slot 0 and panel F6 slot 0 pass through each other"));
+  }
+}
+
+// The tab through a round window of the base (centre chart (-24, 10)): its
+// curved side is held by its chords' pieces and its stretches (mitcad#6782).
+void tab_through_round_window() {
+  const auto through = [](double window_radius) {
+    auto spec = tab_through_window(4, 12, 0);
+    Segment s; s.kind = SegmentKind::Circle; s.center = {-24, 10}; s.radius = window_radius;
+    MaterialLoop loop;
+    loop.edges.push_back({{"F17:sheet_curve(0)", 0}, {s, {0, 2 * test::kPi}}});
+    spec.patches[0].regions.front().loops.back() = loop;
+    return spec;
+  };
+  // Radius 5.5: the tab's corners, 1 by 4 from the centre, 1.38 mm clear.
+  const auto result = sheet_shape(through(5.5));
+  CHECK(result.solids.size() == 1);
+  CHECK(result.regions_checked == 0);
+  if (result.solids.size() == 1) {
+    const double panels = (600 - 5.5 * 5.5 * test::kPi) + 300 + 400 + (320 + 112);
+    CHECK_NEAR_TOL(volume(*result.solids[0].shape), 2 * panels + 3 * 80 * test::kPi, 1e-5);
+  }
+  // Radius 3: the tab, 8 wide, runs into the base on both sides.
+  const auto across = through(3);
+  CHECK(test::throws_with([&] { sheet_shape(across); }, "sheet walls panel F3 slot 0 and panel F6 slot 0 pass through each other"));
+}
+
+// A flange beside a tongue of its base, as a box's flap folded beside the
+// next one still flat (mitcad#6782): the base runs on past the bend's line,
+// 4 mm beside the bend, so its hull holds the bend and only its pieces show
+// that the two meet at their port alone.
+void flap_beside_a_tongue() {
+  auto spec = uncut_l();
+  spec.patches[2].regions = {rectangle(0, 0, 15, 20, "F12")};
+  spec.patches[2].embedding = PlaneEmbedding{{{5, 20, 3}, {0, 0, 1}, {0, -1, 0}}, MaterialParity::Negative};
+  const std::array<gp_Pnt2d, 6> outline{{{-30, -10}, {10, -10}, {10, -4}, {0, -4}, {0, 20}, {-30, 20}}};
+  MaterialLoop loop;
+  for (std::size_t i = 0; i < outline.size(); ++i) {
+    Segment s; s.kind = SegmentKind::Line; s.start = outline[i]; s.end = outline[(i + 1) % outline.size()];
+    loop.edges.push_back({{"F10:sheet_curve(" + std::to_string(i) + ")", 0}, {s, {0, 1}}});
+  }
+  spec.patches[0].regions.front().loops = {loop};
+  // The bend takes y 0 to 20 of the outline's side from y -4 to 20.
+  spec.ports[0].first = {{spec.patches[0].domain, loop.edges[3].piece}, {4.0 / 24, 1}, {-4, 24}};
+  spec.ports[1].second = port_side(spec.patches[2], 3);
+  const auto result = sheet_shape(spec);
+  CHECK(result.solids.size() == 1);
+  CHECK(result.regions_checked == 0);
+  if (result.solids.size() == 1) {
+    CHECK(result.solids[0].membership.size() == 3);
+    CHECK_NEAR_TOL(volume(*result.solids[0].shape), 2 * (30 * 24 + 40 * 6 + 15 * 20) + 80 * test::kPi, 1e-6);
   }
 }
 
@@ -383,6 +438,8 @@ MITCAD_BUNDLED_TEST(sheet_bend) {
   test::guarded("sheet chart refusals", refusals_and_cancellation);
   test::guarded("sheet connected material collision", connected_material_collision);
   test::guarded("sheet tab through a window", tab_through_window_checked);
+  test::guarded("sheet tab through a round window", tab_through_round_window);
+  test::guarded("sheet flap beside a tongue", flap_beside_a_tongue);
   test::guarded("sheet concave corner union roundtrip", concave_corner_union_roundtrip);
   CHECK(input_changes().empty());
   if (test::failures == 0) std::puts("test_sheet_bend: all checks passed");

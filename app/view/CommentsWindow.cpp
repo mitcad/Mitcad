@@ -42,12 +42,14 @@
 #include <QtLogging>
 
 #include "../agent/AgentContent.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -648,6 +650,9 @@ void CommentsWindow::moveEvent(QMoveEvent* event) {
 }
 
 void CommentsWindow::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || parentWidget() == nullptr) {
     return;
   }
@@ -879,7 +884,8 @@ std::optional<QString> askCommentText(QWidget* parent, const QString& title, con
       }
       images->chosen.append(*image);
       qDebug().noquote()
-          << QStringLiteral("Comment dialog image: %1, %2 x %3").arg(image->name).arg(image->width).arg(image->height);
+          << QStringLiteral("Comment dialog image: %1, %2 x %3").arg(logname::file(image->name)).arg(image->width)
+                 .arg(image->height);
       show();
     };
     QObject::connect(attach, &QPushButton::clicked, &dialog, [images, take, &dialog] {

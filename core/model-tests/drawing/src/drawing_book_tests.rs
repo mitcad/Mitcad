@@ -266,6 +266,16 @@ fn the_sheets_follow_the_book_and_the_source_files_as_they_are_now() {
     assert_eq!(sheets["cover"], true);
     let first = std::fs::read_to_string(sheets["files"][0]["file"].as_str().unwrap()).unwrap();
     assert!(first.contains("<svg"), "{first}");
+    // The design's own sheet is the one `export_drawing` writes, though the
+    // query runs no command (mitcad#6633).
+    let own = std::fs::read_to_string(sheets["files"][3]["file"].as_str().unwrap()).unwrap();
+    let exported = dir.join("exported.svg");
+    command(
+        &mut main,
+        json!({"cmd": "export_drawing", "drawing": "D1", "path": base(&exported),
+               "title": "main"}),
+    );
+    assert_eq!(own, std::fs::read_to_string(&exported).unwrap());
     // Printing changes no source design.
     assert_eq!(
         std::fs::read_to_string(dir.join("a.mitcad")).unwrap(),

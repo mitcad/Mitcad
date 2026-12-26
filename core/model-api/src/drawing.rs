@@ -679,6 +679,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     sketches: Vec::new(),
                     hidden_marks: Vec::new(),
                     hidden_placements: Vec::new(),
+                    show_zone: false,
                     model_space_number: None,
                 };
                 sheet.views.push(view.clone());
@@ -935,6 +936,11 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     .and_then(Curve2::middle)
                     .map(|p| frame.point(p)),
                 mitcad_model::sketch::Ref::Curve(_) => None,
+                // A handle's tip (mitcad#6707).
+                mitcad_model::sketch::Ref::Tip(h) => {
+                    mitcad_model::sketch::spline_handles::handle_tip(&solved.fit_handles, *h)
+                        .map(|p| frame.point(p))
+                }
             };
             let text = |d: &mitcad_model::sketch::Dimension<_>| d.text.map(|t| frame.point(t));
             // Not the inactive ones (mitcad#721): they hold nothing.
@@ -1028,7 +1034,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
             if entry.suppressed || matches!(entry.def, FeatureDef::Sketch(_)) {
                 continue;
             }
-            let named = entry.def.references().features;
+            let named = entry.def.info().references().features;
             let shapes = makers.contains(&entry.uid)
                 || named.iter().any(|f| makers.contains(f))
                 || (!every_maker.contains(&entry.uid)

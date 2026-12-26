@@ -315,9 +315,11 @@ impl<K: ImportKernel> Importer<'_, K> {
     /// position at timeline index `index` (named `name`), placed where the
     /// replay is ([`Linker::place_at`], mitcad#4025).
     pub fn place_inside_at(&mut self, index: i64, name: Option<&str>) {
-        if let Some(linker) = self.linker.as_mut() {
-            linker.place_at(self.doc, index, name);
-        }
+        self.in_one_step(|importer| {
+            if let Some(linker) = importer.linker.as_mut() {
+                linker.place_at(importer.doc, index, name);
+            }
+        });
     }
 
     /// The captured positions inside the filled components come in as

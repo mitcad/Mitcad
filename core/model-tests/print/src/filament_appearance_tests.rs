@@ -691,3 +691,48 @@ fn an_unknown_component_appearance_is_dropped_with_a_warning() {
         json!([{"component": "C0", "material": "pla_basic"}])
     );
 }
+
+/// A colour with an alpha is another one than the same without it or with
+/// another (mitcad#6675): a material that offers the opaque one gets an
+/// appearance of its own for it, the same colour again none.
+#[test]
+fn a_colour_with_an_alpha_set_on_a_material_is_an_appearance_of_its_own() {
+    let (mut doc, first, _) = design();
+    let set = |doc: &mut Document<MockKernel>, colour: &str| {
+        command(
+            doc,
+            json!({"cmd": "edit_material", "id": "clear", "filament": {"filament_colour": colour}}),
+        );
+        material(doc, "clear")["appearance"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    command(
+        &mut doc,
+        json!({"cmd": "create_material", "id": "clear", "name": "Clear", "based_on": "pla",
+               "filament": {"filament_colour": "#F5DBAB"}}),
+    );
+    let opaque = material(&doc, "clear")["appearance"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let half = set(&mut doc, "#f5dbab80");
+    let quarter = set(&mut doc, "#F5DBAB40");
+    let explicit = set(&mut doc, "#F5DBABFF");
+    let looks = [&opaque, &half, &quarter, &explicit];
+    for (look, colour) in looks
+        .iter()
+        .zip(["#F5DBAB", "#F5DBAB80", "#F5DBAB40", "#F5DBABFF"])
+    {
+        assert_eq!(doc.appearance(look).unwrap().filament_colour(), colour);
+        assert_eq!(set(&mut doc, colour), **look, "{colour}: offered already");
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": first.to_string(), "material": "clear",
+               "appearance_id": half}),
+    );
+    let effective = doc.effective_print(&mitcad_model::PrintTarget::Body(first, None));
+    assert_eq!(effective.filament["filament_colour"].0, "#F5DBAB80");
+}

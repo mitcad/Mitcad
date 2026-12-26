@@ -51,5 +51,6 @@ ui_expect_log 'Parameter form sent: {"cmd":"configure","values":{"Width":3}}' 'W
 ui_expect_log 'Holes = off (checkbox), Hole_D = 5 mm (field, overridden, hidden)' 'Holes off hides Hole_D'
 ui_expect_log 'Parameter form sent: {"cmd":"configure","values":{"Hole_D":null}}' 'the reset button puts the formula back'
 ui_expect_log 'Parameter form sent: {"cmd":"configure","values":{"Finish":"Gloss"}}' 'Finish is chosen from its drop-down'
-ui_expect_log 'Form properties of Hole_D set' 'Form Properties gives Hole_D a label'ui_expect_log 'TestDriver: done' 'the form is shown, edited and its properties set'
+ui_expect_log 'Form properties of Hole_D set' 'Form Properties gives Hole_D a label'
+ui_expect_log 'TestDriver: done' 'the form is shown, edited and its properties set'
 ui_finish 'UI Edit Parameters form'

@@ -137,10 +137,12 @@ covers the view:
   and when they last changed. Click a card to open the design; it then
   shows under Recent too. In a project on this computer or in a Git
   repository, right-click a design's card for **Open**, **Pin**, **Show
-  in Folder**, **Rename…** and **Delete**. Rename… asks the new name; a name that
+  in Folder**, **Rename…**, **Move to Project…** and **Delete**. Rename… asks the new name; a name that
   cannot be used (it is taken, or holds a character a file name cannot
   have) is told in the same dialog, so you can type another. Delete asks
-  first. Both work as in the Projects panel: each change is a new version
+  first. Move to Project… moves the design to [another
+  project](files-and-projects.md#the-projects-panel) after a question.
+  They work as in the Projects panel: each change is a new version
   of the project, so its history keeps the old name or the deleted design,
   and a window with the design open follows the new name or closes. A
   pinned design keeps its pin when it is renamed. A design that has no preview on this computer
@@ -161,13 +163,22 @@ covers the view:
   a free name (New Folder, New Folder 2, …); a name that cannot be used is
   told in the same dialog, so you can type another. The folder is a new
   version of the project, as with the Projects panel's New Folder, and it
-  shows at once (selected, in Tree).
+  shows at once (selected, in Tree). A folder's menu also has **Rename…**
+  and **Delete**: Delete asks first and tells how many designs go. Each is
+  one new version of the project, as in the Projects panel.
+- Right-click a project on this computer or a Git project for **Rename…**,
+  which changes the name shown and leaves the folder's name as it is, and
+  **Remove from List**, which takes the project off this list; its folder
+  and designs stay on this computer.
 - Type in **Search designs, projects and folders** to find projects and
   MitCad Cloud folders by part of their name, and designs in every project
   and among the recent designs. Each design names its project and folder,
   so designs with the same name tell apart.
   Clear the field to go back to the row you chose. The two buttons beside
   the field show the designs as cards or as a compact list.
+- When there are more designs than fit, the list of designs scrolls on its
+  own, with the mouse wheel over it, its scroll bar or the keyboard; the
+  rest of the page stays where it is.
 - **Community** (only while MitCad Cloud is on, [MitCad Cloud
   projects](files-and-projects.md#mitcad-cloud-projects)) shows what people publish in the
   MitCad Cloud community: the categories as buttons at the top (click one
@@ -375,7 +386,10 @@ of Windows and Linux has the same title bar row and toolbar panel):
   The same entry or key shows it for good again; so does Search Timeline.
 - **The Timeline in its own window**, for example on a second display:
   **View › Panels › Timeline in Separate Window**, or drag the strip out
-  by its edge (in the Docked layout by its title strip at its left). The
+  by its edge (in the Docked layout by its title strip at its left). If
+  you drag the strip out by mistake, clear **Drag the Timeline out by its
+  edge** in Preferences › Browser and Timeline: in the Floating layout the
+  strip then stays at the bottom, and the menu entry still works. The
   system moves, resizes and tiles that window like any other. It stays
   shown until you hide it with View › Panels › Timeline or close it, and
   it comes back where you left it at the next start (on the design
@@ -680,6 +694,10 @@ Open, Save, Design Properties, Print, Undo and Redo. Print shows only
 while there is something to print, such as an open drawing. After them
 come the commands you add, in the order you added them.
 
+- To change the order, right-click a button and choose **Move Button
+  Left** or **Move Button Right**. The button moves one place. The first
+  button has no Move Button Left, and the last one in sight has no Move
+  Button Right. The ☰, Home and the ⋮ stay where they are.
 - To take a button out, right-click it and choose **Remove from Quick
   Access**. The ☰ and Home cannot be removed.
 - To add a command, right-click its toolbar button, or open the menu of
@@ -697,7 +715,7 @@ come the commands you add, in the order you added them.
   the row, and the ˅ after the tabs lists every design (see [Several
   designs at once](files-and-projects.md#several-designs-at-once)).
 
-MitCad keeps the group for the next start. If you chose commands for the
+MitCad keeps the group and its order for the next start. If you chose commands for the
 group in an earlier version, they come after the default buttons the
 first time you start this version. Preferences is not added there, as
 the bar has its own Preferences button.
@@ -705,12 +723,12 @@ the bar has its own Preferences button.
 **On a Mac** the group is right after the workspace tabs, and in the
 Docked layout at the right end of the toolbar's row of tabs, before the
 command search field, with Undo and Redo first in it. It has New Design…,
-Open…, Save, Print…, Design Properties… and Preferences… (MitCad ›
+Open…, Save, Design Properties…, Print… and Preferences… (MitCad ›
 Settings… on macOS) by default, when your version of MitCad has them. The
 ⋮ at its end, or a right-click on the group, lists the commands of the
 File, Edit, View and Tools menus and then the commands you added from the
-toolbar or the search; those of the menus show in the order of the
-menus. When the row has no room for the group and the whole name of the
+toolbar or the search. A command you add goes to the end of the group.
+When the row has no room for the group and the whole name of the
 design, the group shows only its ⋮, whose menu then lists the group's
 commands first.
 
@@ -1644,7 +1662,8 @@ The **navigation bar** at the bottom of the view holds the View menu's
 commands you use all the time:
 
 - **Look At** turns the view straight at the selected plane, planar
-  face or sketch. In a sketch it looks at the sketch plane. It is also in
+  face or sketch. A plane or a face comes out upright, as for a new sketch
+  on it. In a sketch it looks at the sketch plane. It is also in
   the context menu of a planar face, a plane and a sketch: refer to [The
   context menu](commands-and-shortcuts.md#the-context-menu).
 - **Fit** (F6) fits the design into the view.
@@ -1819,8 +1838,9 @@ the home view.
 
 While a drawing is open, the 3D mouse pans and zooms the drawing's sheet
 instead of the 3D view, which stays as it was. The sheet stays flat:
-tilting or twisting the cap does nothing. The speed, the axes, the
-reversed directions and the Navigation mode of the 3D Mouse tab apply:
+tilting or twisting the cap does nothing, unless you set that axis to pan
+or zoom. The speed, the axes and their actions, the reversed directions
+and the Navigation mode of the 3D Mouse tab apply:
 in Object mode the sheet follows the cap (pull the cap toward you to zoom
 in), in Camera and Fly mode it moves the other way. A button set to
 **Fit** fits the sheet; the buttons that turn the view (Home, the
@@ -1889,8 +1909,16 @@ settings:
 - **3D mouse speed** sets how fast the view moves.
 - **Navigation mode** is Object, Camera or Fly; **Orbit center** beside
   it is Model or Selection (Object mode only, above).
-- For each axis, **On** lets the axis move the view, and **Reverse**
-  turns its direction around from what the Navigation mode does.
+- For each axis of the cap, **Action** sets how it moves the view: Pan
+  left and right, Pan up and down, Zoom (pull and push), Tilt forward and
+  back, Spin or Roll sideways. At first each axis has the action it is
+  named after. For example, set the Action of **Spin** to Pan left and
+  right, and twisting the cap pans the view. Two axes with the same action
+  both move the view that way, and their amounts add; an action that no
+  axis has does not happen. **On** lets the axis move the view, and
+  **Reverse** turns its direction around from what the Navigation mode
+  does. The locks below act on the action: **Lock rotation** stops every
+  axis set to tilt, spin or roll, but not a twist of the cap set to pan.
 - **Lock rotation** and **Lock translation** stop all turning or all
   panning and zooming. **Lock rotation in sketches** (on by default)
   starts each 2D sketch with the rotation locked; off, a sketch starts as

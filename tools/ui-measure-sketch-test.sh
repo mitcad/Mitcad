@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/InspectCommands.cpp app/commands/MeasureHistory.cpp app/MainWindowMeasureHistory.cpp
 # check-all sources: app/framework/MeasureCurves.cpp app/framework/MeasureReadout.cpp app/framework/ResultRows.cpp
-# check-all sources: app/framework/CommandSession.cpp core/model-api/src/curvature_comb.rs core/model/src/curvature_comb.rs
+# check-all sources: app/framework/CommandSession.cpp core/model-api/src/curvature_comb.rs core/model-leaves/src/curvature_comb.rs
 # check-all sources: tools/ui-scripts/measure-sketch.mitcad-ui tools/ui-scripts/measure-sketch.json tools/cli
 # Measure's sketch curves, chains and coordinates (mitcad#3702, GitHub
 # mitcad/Mitcad#1227) through the real UI: the input script

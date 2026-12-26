@@ -198,4 +198,9 @@ if(BUILD_TESTING)
     COMMAND bash "${PROJECT_SOURCE_DIR}/tools/linux-packages-test.sh" --skip-stale --contents-only
             "${CMAKE_BINARY_DIR}/linux-packages" "$<TARGET_FILE:mitcad>")
   set_tests_properties(app.linux-packages PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # The steps a clean system's container runs, with stand-ins for the package
+  # manager and MitCad's programs (mitcad#7025): no package, no container.
+  add_test(NAME repo.linux-packages-clean-system
+    COMMAND bash "${PROJECT_SOURCE_DIR}/tools/check-linux-packages-clean-system.sh"
+            "${CMAKE_BINARY_DIR}/linux-packages-clean-system-self-test")
 endif()

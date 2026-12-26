@@ -40,6 +40,16 @@ QString groupLabel(const QString& name);
 // subgroups.
 bool inGroup(const QList<PartGroupPath>& groups, const QString& key);
 
+// Components of a group (its subgroups' too) that are known by their number
+// before they are listed (mitcad#6700).
+struct PartGroupMore {
+  PartGroupPath group;
+  int count = 0;
+  bool operator==(const PartGroupMore& other) const {
+    return count == other.count && group.names == other.group.names;
+  }
+};
+
 // The tree of the groups of a list of parts.
 class PartGroupTree {
 public:

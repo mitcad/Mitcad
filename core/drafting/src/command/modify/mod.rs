@@ -56,11 +56,16 @@ const GONE: &str = "The object is gone.";
 
 /// An entity's geometry as the modify commands work on it: one curve (a
 /// line, an arc, a circle, an ellipse or an elliptical arc, a spline), or
-/// a polyline's path with its constant width.
+/// a polyline's path with its constant width and whether its line type's
+/// pattern runs on over the vertices.
 #[derive(Clone, Debug)]
 pub(crate) enum Shape {
     Curve(Curve2),
-    Path { path: BulgePath, width: f64 },
+    Path {
+        path: BulgePath,
+        width: f64,
+        linetype_gen: bool,
+    },
 }
 
 impl Shape {
@@ -71,6 +76,7 @@ impl Shape {
             EntityKind::Polyline(p) if p.vertices.len() >= 2 => Some(Shape::Path {
                 path: path_of(p),
                 width: p.width,
+                linetype_gen: p.linetype_gen,
             }),
             EntityKind::Line(_)
             | EntityKind::Circle(_)
@@ -173,9 +179,13 @@ impl Shape {
         }
         match self {
             Shape::Curve(c) => curve_piece(c, u0, u1).map(|c| kind_of(&c)),
-            Shape::Path { path, width } => {
+            Shape::Path {
+                path,
+                width,
+                linetype_gen,
+            } => {
                 let piece = path.piece(u0, u1);
-                (piece.segments() > 0).then(|| polyline_of(&piece, *width))
+                (piece.segments() > 0).then(|| polyline_of(&piece, *width, *linetype_gen))
             }
         }
     }
@@ -328,8 +338,9 @@ pub(crate) fn path_of(p: &Polyline) -> BulgePath {
     )
 }
 
-/// The polyline of a path with a constant width.
-pub(crate) fn polyline_of(path: &BulgePath, width: f64) -> EntityKind {
+/// The polyline of a path with a constant width, its line type's pattern
+/// running on over the vertices or not.
+pub(crate) fn polyline_of(path: &BulgePath, width: f64, linetype_gen: bool) -> EntityKind {
     EntityKind::Polyline(Polyline {
         vertices: path
             .vertices
@@ -343,7 +354,7 @@ pub(crate) fn polyline_of(path: &BulgePath, width: f64) -> EntityKind {
             .collect(),
         closed: path.closed,
         width,
-        linetype_gen: false,
+        linetype_gen,
         curve: None,
     })
 }

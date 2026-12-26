@@ -13,7 +13,6 @@
 
 #include <QAbstractSlider>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QEventLoop>
 #include <QFrame>
@@ -25,27 +24,16 @@
 #include <QWidget>
 
 #include <cstdio>
-#include <functional>
 
 namespace {
 
-// Runs the event loop for `ms`, or until `done` holds; whether it held.
-bool runUntil(int ms, const std::function<bool()>& done) {
-  QElapsedTimer clock;
-  clock.start();
-  while (clock.elapsed() < ms) {
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    if (done && done()) {
-      return true;
-    }
-  }
-  return done ? done() : true;
-}
-
-// Lets the layouts run: the rows, then the scroll area's range.
+// Lets the layouts run: the rows, then the scroll area's range. They are
+// posted events; nothing here waits for a timer.
 void settle() {
-  runUntil(60, {});
+  for (int pass = 0; pass < 5; ++pass) {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+  }
 }
 
 QLabel* addRow(QVBoxLayout* column, const QString& text) {
@@ -130,9 +118,11 @@ int endFollowerTests() {
   const int held = bar->value();
   check(held < bar->maximum() && !follower->following(), "scrolling back stops following");
   for (int chunk = 0; chunk < 4; ++chunk) {
+    before = bar->maximum();
     text += QStringLiteral("\nMore of the reply while the reader is further up.");
     reply->setText(text);
     settle();
+    check(bar->maximum() > before, "the reply grows while the reader is further up");
     check(bar->value() == held, "the reader's place is held while the reply grows");
   }
   check(!follower->following(), "still not following");
@@ -149,9 +139,11 @@ int endFollowerTests() {
   bar->setValue(bar->maximum() - 3);
   const int nudged = bar->value();
   check(!follower->following(), "a small move back stops following");
+  before = bar->maximum();
   text += QStringLiteral("\nAnother line while the reader moved back a little.");
   reply->setText(text);
   settle();
+  check(bar->maximum() > before, "the reply grows after a small move back");
   check(bar->value() == nudged, "the place is held after a small move back");
 
   // Moving down to near the end follows again.

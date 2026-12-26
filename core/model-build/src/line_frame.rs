@@ -373,63 +373,44 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
         let members = self.lines_frame_members(lead);
         let label = format!("Edit {}", def.name);
         let depth = self.undo_depth();
-        // Back to before the command.
-        let back = |doc: &mut Document<K>| {
-            if doc.undo_depth() > depth {
-                doc.merge_undo(depth, &label);
-                let _ = doc.undo();
-            }
-        };
-        for member in members.iter().filter(|_| swap) {
-            let one = EditInput {
-                component: member.to_string(),
-                config: input.config.clone(),
-                part: input.part.clone(),
-                parameters: input.parameters.clone(),
-                ..EditInput::default()
-            };
-            match crate::edge::AlongEditCrateOps::edit_along(self, *member, &one) {
-                Ok(Some(_)) => {}
-                Ok(None) => {
-                    let name = self.assembly().name(*member);
-                    back(self);
+        // Back to before the command when a member or a joint of the frame
+        // fails (mitcad#6778).
+        let warnings = self.taken_back_if_failed(|doc| {
+            for member in members.iter().filter(|_| swap) {
+                let one = EditInput {
+                    component: member.to_string(),
+                    config: input.config.clone(),
+                    part: input.part.clone(),
+                    parameters: input.parameters.clone(),
+                    ..EditInput::default()
+                };
+                if crate::edge::AlongEditCrateOps::edit_along(doc, *member, &one)?.is_none() {
+                    let name = doc.assembly().name(*member);
                     return Err(refuse(format!(
                         "{name} is no longer along its sketch line: edit it on its own"
                     )));
                 }
-                Err(e) => {
-                    back(self);
-                    return Err(e);
-                }
             }
-        }
-        // The joints keep the members' sections anew (mitcad#2200,
-        // mitcad#2234), each member's once all of them changed.
-        for member in members.iter().filter(|_| swap) {
-            if let Err(e) =
-                crate::conditions::ConditionsCrateOps::refresh_joints(self, *member, false)
-            {
-                back(self);
-                return Err(e);
+            // The joints keep the members' sections anew (mitcad#2200,
+            // mitcad#2234), each member's once all of them changed.
+            for member in members.iter().filter(|_| swap) {
+                crate::conditions::ConditionsCrateOps::refresh_joints(doc, *member, false)?;
             }
-        }
-        // Every joint treated anew (mitcad#5893), in the same undo step,
-        // at the members' sizes after the swap: as the placing treats
-        // them, the joints kept now left square first; the treatment
-        // recorded with the frame. What it cannot make (a miter of members
-        // that do not meet in a corner, three ends whose stopping members
-        // would still overlap) said as the placing says it (mitcad#5983).
-        let mut warnings = Vec::new();
-        if let Some(corners) = input.corners {
-            let treated = crate::conditions::ConditionsCrateOps::set_line_corners(
-                self, &members, corners, &label,
-            )
-            .and_then(|said| {
-                warnings = said;
+            // Every joint treated anew (mitcad#5893), in the same undo step,
+            // at the members' sizes after the swap: as the placing treats
+            // them, the joints kept now left square first; the treatment
+            // recorded with the frame. What it cannot make (a miter of members
+            // that do not meet in a corner, three ends whose stopping members
+            // would still overlap) said as the placing says it (mitcad#5983).
+            let mut warnings = Vec::new();
+            if let Some(corners) = input.corners {
+                warnings = crate::conditions::ConditionsCrateOps::set_line_corners(
+                    doc, &members, corners, &label,
+                )?;
                 let mut kept = def.clone();
                 kept.lines.corners = Some(corners);
                 let value = serde_json::to_value(&kept).map_err(|e| refuse(e.to_string()))?;
-                self.apply(|state| {
+                doc.apply(|state| {
                     if let Some(record) = state
                         .assembly
                         .component_mut(lead)
@@ -438,16 +419,11 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
                         record.framing = Some(value);
                     }
                     Ok((label.clone(), ()))
-                })
-            });
-            if let Err(e) = treated {
-                back(self);
-                return Err(e);
+                })?;
             }
-        }
-        if self.undo_depth() > depth {
-            self.merge_undo(depth, &label);
-        }
+            doc.merge_undo(depth, &label);
+            Ok(warnings)
+        })?;
         let mut changed = vec!["frame".to_owned()];
         if input.part.is_some() {
             changed.push("part".to_owned());

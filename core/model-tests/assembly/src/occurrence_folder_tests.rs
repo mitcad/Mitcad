@@ -5,6 +5,7 @@
 //! occurrence leaving its folder, and that no folder command recomputes or
 //! changes the timeline or the bill of materials.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::Document;

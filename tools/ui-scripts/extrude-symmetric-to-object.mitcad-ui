@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Extrude with Direction Symmetric and Extent To Object (mitcad#6958, GitHub
+# mitcad/Mitcad#1984) on extrude-symmetric-to-object.json (frame:1's block,
+# its top 40 up in the design; crank:1, active, with a block 25 high and a
+# free 10 x 10 rectangle on the XY plane; 10500 mm3):
+#   1. The rectangle, Symmetric: To Next stays refused; To Object takes the
+#      top of frame's block, the face of another component, To Selected
+#      Face, and previews; OK adds 40 each way (8000 mm3), the face with its
+#      body's link.
+#   2. Extrude3 edited: Symmetric, To Object and the face are back; the top
+#      of crank's own block instead, 25 each way (5000 mm3), no link left.
+# Run by tools/ui-extrude-symmetric-to-object-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.top
+wait-idle
+command view.fit
+wait-idle
+expect-model-bodies 2 10500
+
+# 1. Up to the other component's face.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile [[]profile r[{]c1.* of F5'
+wait-idle
+qt-choice input_operation 'New Body'
+qt-choice input_direction 'Symmetric'
+wait-log '^Extrude: Direction = Symmetric'
+mark
+qt-choice input_extent 'To Next'
+wait-log '^Preview Extrude: not built: A symmetric extrusion goes a distance or through all[.]' 30
+mark
+qt-choice input_extent 'To Object'
+wait-log '^Extrude: Extent = To Object'
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Extrude Object: 1 face [[]face F2:end[(]r[{].* of F2[.]b0 in O1[]]'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-choice-text direction '^Symmetric$'
+expect-choice-text extent '^To Object$'
+expect-choice-text object_extend '^To Selected Face$'
+expect-no-log 'Preview Extrude: (failed|not built: A symmetric)'
+mark
+button '^OK$'
+wait-log '^Added extrude \(New Body\), distance to object' 30
+wait-idle
+expect-model-bodies 3 18500
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.extent.type' '^to_object$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.extent.both_sides' '^true$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.object_links' 'F2[.]b0'
+
+# 2. Edited: loaded back, then up to a face of its own component.
+mark
+dblclick-logged '^Timeline Extrude3 at '
+wait-log '^Editing F6 with Extrude'
+wait-log '^Extrude Object: 1 face [[]face F2:end[(]r[{].* of F2[.]b0 in O1[]]'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-choice-text direction '^Symmetric$'
+expect-choice-text extent '^To Object$'
+mark
+button '.*' clear_object
+wait-log '^Extrude Object: nothing$'
+wait-log '^Pick face F4[.]b0/F4:end[(]' 20
+click-pick 'face F4[.]b0/F4:end[(]'
+wait-log '^Extrude Object: 1 face [[]face F4:end[(]r[{]'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6' 30
+wait-idle
+expect-model-bodies 3 15500
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.extent.both_sides' '^true$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.object_links' '^null$'
+expect-never 'Preview Extrude: failed|Recompute failed|TestDriver: FAIL'

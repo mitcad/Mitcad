@@ -99,6 +99,9 @@ pub struct XtBody {
     /// it beside a later one's. The `.sldprt` feature history names faces
     /// by these ids (mitcad#2930).
     pub face_ids: Vec<Vec<Vec<i64>>>,
+    /// Each neutral face's FACE node (mitcad#6766): where a reader finds
+    /// the attributes its own format gives the faces ([`attributes`]).
+    pub face_nodes: Vec<u32>,
     /// What could not be read, one line each, in words.
     pub issues: Vec<String>,
     /// Faces on an unknown surface (left out by the builder).
@@ -241,6 +244,55 @@ pub fn int_attributes(n: NodeRef<'_>, name: &str) -> Vec<Vec<i64>> {
     out
 }
 
+/// One attribute of a node with its values (mitcad#6766): of each kind of
+/// value the first field's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Attribute {
+    /// The name of its definition.
+    pub name: String,
+    pub ints: Vec<i64>,
+    pub reals: Vec<f64>,
+    pub text: String,
+}
+
+/// The attributes of a node, in their order.
+pub fn attributes(n: NodeRef<'_>) -> Vec<Attribute> {
+    let file = n.file;
+    let mut out = Vec::new();
+    for i in chain(file, n.ptr("attributes_groups"), "next") {
+        let Some(a) = file.node(i).filter(|a| a.node_type() == node::ATTRIBUTE) else {
+            continue;
+        };
+        let Some(name) = a
+            .to("definition")
+            .and_then(|d| d.to("identifier"))
+            .and_then(|id| id.text("string"))
+        else {
+            continue;
+        };
+        let mut attribute = Attribute {
+            name: name.to_owned(),
+            ..Attribute::default()
+        };
+        for v in a.ptrs("fields").into_iter().filter_map(|p| file.node(p)) {
+            match v.node_type() {
+                node::INT_VALUES if attribute.ints.is_empty() => {
+                    attribute.ints = v.ints("values");
+                }
+                node::REAL_VALUES if attribute.reals.is_empty() => {
+                    attribute.reals = v.reals("values");
+                }
+                node::CHAR_VALUES if attribute.text.is_empty() => {
+                    attribute.text = v.text("values").unwrap_or_default().to_owned();
+                }
+                _ => {}
+            }
+        }
+        out.push(attribute);
+    }
+    out
+}
+
 /// Follows a chain of nodes by a pointer field (bounded, stopping at a
 /// repeat).
 fn chain(file: &XtFile, first: Option<u32>, next: &str) -> Vec<u32> {
@@ -348,6 +400,7 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
     let mut face_index: HashMap<u32, usize> = HashMap::new();
     let mut face_colours = Vec::new();
     let mut face_ids = Vec::new();
+    let mut face_nodes = Vec::new();
     let mut skipped_faces = 0;
     for r in chosen {
         let Some(region) = file.node(r) else { continue };
@@ -382,6 +435,7 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
                 c.body.faces.push(converted);
                 face_colours.push(colour_of(face));
                 face_ids.push(int_attributes(face, FACE_ID));
+                face_nodes.push(f);
                 face_index.insert(f, i);
                 out.faces.push(i);
             }
@@ -420,6 +474,7 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
         colour: colour_of(b),
         face_colours,
         face_ids,
+        face_nodes,
         issues: c.issues,
         skipped_faces,
         unknown_edges: c.unknown_edges,

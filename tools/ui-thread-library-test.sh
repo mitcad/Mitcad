@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/ThreadLibraryDialog.cpp app/files/ThreadLibraryDialog.hpp app/files/MainWindowLibraries.cpp
 # check-all sources: app/commands/HoleCommands.cpp app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/thread_library.rs core/model/src/document/thread_library.rs
-# check-all sources: core/model-api/src/thread_library.rs core/model/data/threads.json tools/cli
+# check-all sources: core/model-leaves/src/thread_library.rs core/model/src/document/thread_library.rs
+# check-all sources: core/model-api/src/thread_library.rs core/model-leaves/data/threads.json tools/cli
 # check-all sources: tools/ui-scripts/thread-library.json tools/ui-scripts/thread-library-window.mitcad-ui
 # check-all sources: tools/ui-scripts/thread-library-panels.mitcad-ui app/framework/TestDriver.cpp
 # Thread sizes of one's own (mitcad#4520) through the real UI (mitcad#4647),

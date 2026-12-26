@@ -22,6 +22,7 @@
 #include "../framework/ShutdownSteps.hpp"
 #include "RecoveryFiles.hpp"
 #include "platform/MacChrome.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -192,9 +193,9 @@ void AutosaveManager::tick() {
     const bool ok = files->publish(ticket, revision, name, data, about, error);
     if (ok) {
       qDebug().noquote() << QStringLiteral("Autosaved %1: %2 bytes to %3")
-                                .arg(name, QString::number(data.size()), directory);
+                                .arg(logname::design(name), QString::number(data.size()), directory);
     } else {
-      qWarning().noquote() << QStringLiteral("Autosave of %1 failed: %2").arg(name, error);
+      qWarning().noquote() << QStringLiteral("Autosave of %1 failed: %2").arg(logname::design(name), error);
     }
     // Then the results (the design first: it is what recovers the work).
     if (storeResults) {
@@ -265,7 +266,8 @@ bool AutosaveManager::writeNow(bool keep) {
     if (copy == RecoveryFiles::Copy::None) {
       qInfo().noquote() << QStringLiteral("Recovery copy not written now (%1): the last autosave stays").arg(reason);
     } else if (copy == RecoveryFiles::Copy::Stands) {
-      qInfo().noquote() << QStringLiteral("Recovery copy of %1 written already").arg(m_files->publishedName());
+      qInfo().noquote() << QStringLiteral("Recovery copy of %1 written already")
+                               .arg(logname::design(m_files->publishedName()));
     }
     return copy == RecoveryFiles::Copy::Stands || copy == RecoveryFiles::Copy::Written;
   }
@@ -279,7 +281,8 @@ bool AutosaveManager::writeNow(bool keep) {
       return true;
     }
     if (m_files->publishedRevision() == now.revision) {
-      qInfo().noquote() << QStringLiteral("Recovery copy of %1 written already").arg(m_files->publishedName());
+      qInfo().noquote() << QStringLiteral("Recovery copy of %1 written already")
+                               .arg(logname::design(m_files->publishedName()));
       return true;
     }
     if (!m_files->lock()) {
@@ -296,13 +299,13 @@ bool AutosaveManager::writeNow(bool keep) {
   QString error;
   if (!m_files->publish(m_files->ticket(), now.revision, taken.name, taken.design,
                         aboutOf(taken.name, taken.path, now.revision), error)) {
-    qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(taken.name, error);
+    qWarning().noquote() << QStringLiteral("Recovery copy of %1 failed: %2").arg(logname::design(taken.name), error);
     return false;
   }
   // This session keeps the recovered document now.
   releaseRecovered();
   qInfo().noquote() << QStringLiteral("Recovery copy of %1 written: %2 bytes to %3")
-                           .arg(taken.name, QString::number(taken.design.size()), m_directory);
+                           .arg(logname::design(taken.name), QString::number(taken.design.size()), m_directory);
   return true;
 }
 
@@ -335,7 +338,7 @@ void AutosaveManager::discard() {
   m_writing = false;
   releaseRecovered();
   if (const std::optional<QString> name = m_files->remove()) {
-    qDebug().noquote() << QStringLiteral("Autosave removed for %1").arg(*name);
+    qDebug().noquote() << QStringLiteral("Autosave removed for %1").arg(logname::design(*name));
   }
 }
 

@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: MIT
+# The drawing's own tools chosen while a drawing sketch is open in the
+# Design sketch editor (mitcad#6819): the sketch is finished first, the tool
+# gets the sheet's clicks, and what it makes is a step of its own. On
+# drawing-sketch-other-tools.json: Drawing1's top view at 2:1 of a plate
+# (110 to 190 by 120 to 180 on the sheet) with a hole of 20 mm radius on
+# the sheet around 150,150, and the view's empty Sketch1.
+# The Drawing tab is out of sight while the sketch is open (mitcad#6208), so
+# the tools are chosen where they still are (mitcad#6869): the command
+# search, a key and a view's right-click menu.
+#   1. Sketch1 opened from the Drawings card, two lines drawn, Line still on.
+#   2. Center Mark from the command search: Sketch1 finished as one undo
+#      step, the Drawing tab back, Center Mark on; a click on the hole's
+#      circle makes the center mark, one more step; Esc ends the tool.
+#   3. Sketch1 opened again and a line drawn; Text by its key (F7, set by
+#      the wrapper): finished again, the text placed where the sheet is
+#      clicked.
+#   4. Opened with Text still on: Text ends. Section View from the view's
+#      right-click menu finishes the sketch too, and is on.
+#   5. Opened again, a line drawn, Cancel Sketch: that line goes, the center
+#      mark, the text and the lines kept before stay.
+#   6. Opened again, Model Space View: finished, its command started.
+# Sheet points are in sheet millimetres (y up).
+# Run by tools/ui-drawing-sketch-other-tools-test.sh (Linux, hidden Xvfb).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Ribbon DRAWING/GEOMETRY at '
+wait-idle
+
+# 1. Sketch1 open, two lines drawn, Line still on.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 [(]view 1, scale 2, '
+wait-log '^Drawing sketch editor: Sketch tab and Sketch Palette shown for Sketch1$'
+wait-log '^Ribbon tab shown: SKETCH$'
+wait-log '^Ribbon tab DRAWING out of sight$'
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 110 200
+drawing-sheet-click 150 200
+wait-idle
+drawing-sheet-click 150 230
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^null$'
+
+# 2. Center Mark from the command search.
+command tools.search
+focus-widget commandSearchInput
+type 'Center Mark'
+expect-command-search 'Center Mark' drawing.center_mark
+mark
+key Return
+wait-log '^Command search chose drawing[.]center_mark$'
+focus-main
+wait-log '^Drawing sketch left for Center Mark: Sketch1$'
+wait-log '^Drawing sketch editor: closed$'
+wait-log '^Drawing command: (?=.*"cmd":"merge_undo")(?=.*"label":"Edit Sketch1")'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Drawing tool: Center Mark$'
+wait-log '^Ribbon tab shown: DRAWING$'
+wait-idle
+expect-command-checked drawing.center_mark true
+expect-command-enabled sketch.cancel false
+expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.1.id' '^c[0-9]+$'
+capture-undo-depth sketched
+mark
+drawing-sheet-click 164.1 164.1
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"center_mark")'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=center_mark.type '^center_mark$'
+expect-undo-depth ${sketched} 1
+focus-widget drawingSheet
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+screenshot-widget drawingSheet '${MITCAD_TEST_WORK}/other-tools-1.png'
+
+# 3. Text by its key after another line in the sketch.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 200
+drawing-sheet-click 260 200
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^c[0-9]+$'
+focus-widget drawingSheet
+mark
+key F7
+wait-log '^Drawing sketch left for Text: Sketch1$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Drawing tool: Text$'
+wait-idle
+capture-undo-depth texted
+focus-widget drawingOption_text
+key ctrl+a
+type 'KEPT'
+wait-log '^Drawing option text: KEPT$'
+wait-idle
+mark
+drawing-sheet-click 300 220
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"text":"KEPT")(?=.*"type":"text")'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=text.text '^KEPT$'
+expect-undo-depth ${texted} 1
+expect-command-checked drawing.text true
+
+# 4. The sketch opened with Text on, then a tool of the view's own menu.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-log '^Drawing tool: selection$'
+wait-idle
+expect-command-checked drawing.text false
+mark
+drawing-sheet-context-menu 120 130 'Section View'
+wait-log '^Drawing sketch left for Section View: Sketch1$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Drawing tool: Section View$'
+wait-idle
+expect-command-checked drawing.section_view true
+focus-widget drawingSheet
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+
+# 5. Cancel Sketch takes back the sketch's own line only.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+drawing-sheet-click 230 230
+drawing-sheet-click 260 230
+wait-idle
+focus-widget drawingSheet
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^c[0-9]+$'
+mark
+command sketch.cancel
+wait-log '^Drawing sketch cancelled: Sketch1$'
+wait-idle
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.3.id' '^null$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'curves.2.id' '^c[0-9]+$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=center_mark.type '^center_mark$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.annotations.type=text.text '^KEPT$'
+
+# 6. Model Space View, whose frame is clicked on the sheet.
+mark
+dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing sketch editor: opened Sketch1 '
+wait-idle
+mark
+command drawing.model_space_view
+wait-log '^Drawing sketch left for modelspaceview: Sketch1$'
+wait-log '^Drawing sketch finished: Sketch1$'
+wait-log '^Drafting command from the toolbar: modelspaceview$'
+wait-idle
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

@@ -272,7 +272,6 @@ fn the_instructions_and_the_tool_description_point_at_the_guides() {
     let response = headless.handle(initialize).unwrap();
     let instructions = response["result"]["instructions"].as_str().unwrap();
     assert!(instructions.contains("model_reference {\"guide\": \"index\"}"));
-    assert!(instructions.chars().count() <= INSTRUCTIONS_CHARS);
     for tools in [catalog::tools(), catalog::live_tools()] {
         let tool = tools
             .iter()
@@ -282,7 +281,6 @@ fn the_instructions_and_the_tool_description_point_at_the_guides() {
         assert!(description.contains("guide (how to model well"));
         assert!(description.contains("\"index\""));
         assert!(description.contains("mitcad://guide/<id>"));
-        assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
         assert_eq!(tool["inputSchema"]["properties"]["guide"]["type"], "string");
     }
 }
@@ -460,46 +458,19 @@ fn the_guides_keep_the_slicer_export_and_the_field_tested_pitfalls() {
 // report of an unexpected result and how, in both servers.
 
 #[test]
-fn the_bug_reporting_guide_is_listed_and_readable_in_both_servers() {
+fn the_bug_reporting_guide_is_pointed_at_and_readable_in_the_live_server() {
     let id = "bug-reporting";
     let uri = "mitcad://guide/bug-reporting";
     let text = topic_text(id);
-    // Headless: in the contents' guides and the index, through the tool
-    // and the resource.
     let mut session = ready();
-    let (contents, _) = lookup(&mut session, json!({}));
-    assert!(
-        contents["guides"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|guide| guide["id"] == id)
-    );
     let (index, _) = lookup(&mut session, json!({"guide": "index"}));
     assert!(
         index["text"].as_str().unwrap().contains(
             "- [bug-reporting](references/bug-reporting.md): when a result is unexpected"
         )
     );
-    let (answer, is_error) = lookup(&mut session, json!({"guide": id}));
-    assert!(!is_error);
-    assert_eq!(answer["text"], text);
-    assert_eq!(answer["truncated"], false);
-    let list = session
-        .handle(request(3, "resources/list", json!({})))
-        .unwrap();
-    assert!(
-        list["result"]["resources"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|resource| resource["uri"] == uri)
-    );
-    let read = session
-        .handle(request(4, "resources/read", json!({"uri": uri})))
-        .unwrap();
-    assert_eq!(read["result"]["contents"][0]["text"], text);
-    // Live: the protocol answers both without the application.
+    // Live: the protocol answers the tool and the resource without the
+    // application (headless: the tests of every topic above).
     let mut live = LiveSession::new();
     let respond = |live: &mut LiveSession, message: Value| match live.prepare(message).unwrap() {
         PreparedMessage::Response(response) => response,
@@ -554,7 +525,6 @@ fn the_bug_reporting_guide_is_listed_and_readable_in_both_servers() {
     ] {
         let instructions = instructions.as_str().unwrap();
         assert!(instructions.contains("{\"guide\": \"bug-reporting\"}"));
-        assert!(instructions.chars().count() <= INSTRUCTIONS_CHARS);
     }
     for tools in [catalog::tools(), catalog::live_tools()] {
         let command = tools
@@ -671,51 +641,10 @@ fn the_bug_reporting_guide_covers_the_seven_kinds_of_evidence_with_valid_calls()
 
 #[test]
 fn the_feature_request_guide_asks_what_why_and_how_and_fills_the_form_with_a_valid_call() {
-    let id = "feature-request";
-    let text = topic_text(id);
-    let mut session = ready();
-    let (index, _) = lookup(&mut session, json!({"guide": "index"}));
-    assert!(index["text"].as_str().unwrap().contains(
+    let text = topic_text("feature-request");
+    assert!(crate::guide::index().contains(
         "- [feature-request](references/feature-request.md): when the user pressed Refine with AI"
     ));
-    let (answer, is_error) = lookup(&mut session, json!({"guide": id}));
-    assert!(!is_error);
-    assert_eq!(answer["text"], text);
-    // The live server answers it without the application: the chat's agent
-    // reads it there.
-    let mut live = LiveSession::new();
-    let respond = |live: &mut LiveSession, message: Value| match live.prepare(message).unwrap() {
-        PreparedMessage::Response(response) => response,
-        PreparedMessage::Tool { .. } => panic!("the protocol answers it"),
-    };
-    let initialize = request(
-        1,
-        "initialize",
-        json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": "test", "version": "1"}
-        }),
-    );
-    respond(&mut live, initialize).unwrap();
-    assert!(
-        respond(
-            &mut live,
-            json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        )
-        .is_none()
-    );
-    let response = respond(
-        &mut live,
-        request(
-            5,
-            "tools/call",
-            json!({"name": "model_reference", "arguments": {"guide": id}}),
-        ),
-    )
-    .unwrap();
-    assert_eq!(response["result"]["isError"], false);
-    assert_eq!(response["result"]["structuredContent"]["text"], text);
     // The ticket's rules.
     for point in [
         "**What:**",

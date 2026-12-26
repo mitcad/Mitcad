@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# A made-up section for the airfoil file tests (mitcad#6186), in the Selig
+# layout: from the trailing edge over the upper surface and back.
+ROOT SECTION
+1.0000   0.0010
+0.7500   0.0540
+0.5000   0.0890
+0.2500   0.1000
+0.1000   0.0780
+0.0250   0.0410
+0.0000   0.0000
+0.0250  -0.0300
+0.1000  -0.0440
+0.2500  -0.0490
+0.5000  -0.0400
+0.7500  -0.0220
+1.0000  -0.0010
+END OF SECTION

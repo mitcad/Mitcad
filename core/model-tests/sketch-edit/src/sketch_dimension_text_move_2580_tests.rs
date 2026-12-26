@@ -320,10 +320,10 @@ fn a_move_the_constraints_block_leaves_the_values_in_place() {
         json!({"cmd": "sketch.set_fixed", "sketch": "F1", "entities": [corner]}),
     );
     let before = sketch(&case.d);
-    // Refused or held, nothing moves, the values neither.
-    let _ = case.d.command(
-        &json!({"cmd": "sketch.drag", "sketch": "F1", "entities": case.lines, "by": [0, 20]})
-            .to_string(),
+    // Held, nothing moves, the values neither.
+    command(
+        &mut case.d,
+        json!({"cmd": "sketch.drag", "sketch": "F1", "entities": case.lines, "by": [0, 20]}),
     );
     assert_moved(&case, &before, [0.0, 0.0]);
 }

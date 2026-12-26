@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/browser/BrowserController.cpp app/MainWindow.cpp app/files/MainWindowPrint.cpp
-# check-all sources: core/model/src/print_library.rs core/model/src/document/library_items.rs
+# check-all sources: core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs
 # check-all sources: core/model-api/src/print_profiles.rs tools/cli
 # The print managers (mitcad#1135) through the real UI, on a design of one
 # box in a project. My library is the test's own folder

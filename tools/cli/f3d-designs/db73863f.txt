@@ -39,11 +39,14 @@
 #   curves projections of the replay's edges).
 # - A rounding of radius 2 along the top edge of a fin 0.54 mm wide on the
 #   nut's rim (#137, port patch 3056) is parametric on the replay's body;
-#   its inputs count as inferred, as the file lost one of its four edge
-#   references, which is left out. The base feature after it brings the
-#   bodies to the file's state before the circular pattern #138, that
-#   item's start (its copies' rounding needs an edge the original lacks,
-#   mitcad#3375).
+#   its inputs count as inferred, as the original lacks one of the four
+#   edges the file names: the rounding names it, by its two faces, as one to
+#   round only where the body has it.
+# - The circular pattern of the fin and its rounding (#138) is built on the
+#   replay's body, with no base feature before it, since mitcad#3375: three
+#   of its four copies have that edge and round it, the concave edge first;
+#   the fourth, where the file's body still has the edge, leaves it as it is
+#   (inferred: read from the file's body after the pattern).
 # - The plug's cut through its 10 mm disk (#93), whose profile's one circle
 #   was deleted from its sketch after it was made, takes its profile from
 #   its result in the file's history, in the sketch's plane, inferred
@@ -55,16 +58,20 @@
 #   crossed by the rounding's contact past its end;
 #   core/import/docs/f3d-rounds-4.md).
 # `carried:` holds the checks of the former f3d.sweep_carried for #19, #93,
-# #137 and #143: each verified against the file's history, with no base
-# feature in its component before the next item's feature (mitcad#5252).
+# #137, #138 and #143: each verified against the file's history, with no
+# base feature in its component before the next item's feature
+# (mitcad#5252; #138 since mitcad#3375). A base feature before #138, only a
+# note of the carried check, fails the check script below.
 # The final bodies (core/import/docs/f3d-final-bodies.md, mitcad#5255).
 # While the design was in the lab queue they were 25 faces more than the
 # file's in all (the plug 48 against 35, the ring 10 against 9, the nut 445
 # against 434) and up to 0.49 mm off where measured. The bundle checks
 # measured them as follows (bundle-dev-991 and -1064 the faces, bundle-dev-1070
 # the nut's points, measured since mitcad#5240 because the row gives a
-# surface deviation): every body but the nut within 0.0074 mm of the stored
-# one, the nut 0.4212 mm off, and 17 faces more than the file's in all:
+# surface deviation; bundle-dev-1233 the nut again, built without a base
+# feature): every body but the nut within 0.0074 mm of the stored one, the
+# nut 0.0973 mm off, and the face counts 180 apart in all (176 before the
+# nut's copy below came in one face, bundle-dev-1245):
 # - the plug 41 against 35: the rounding #106 leaves a walked B-spline
 #   piece beside each of its two tori, which the conversion of walked faces
 #   puts on no surface within 0.01 mm, where the file has one torus each
@@ -76,15 +83,26 @@
 #   round the axis, which OCCT's merge left apart (10 against 9); the band
 #   join takes them now (bundle-dev-1064: a band of 2 faces on a torus of
 #   radii 21 and 0.5 joined into one face);
-# - the nut 445 against 434, 0.4212 mm off (its samples at the top rim; the
-#   file's 0.2689 mm from the replay's): the bodies before the circular
-#   pattern #138 are the file's state (a base feature, mitcad#3375), and
-#   nothing after #138 changes the nut, so both come from the pattern:
-#   neither of its definitions makes the file's copies of the rounding #137
-#   (2.4 % and 2.8 % off by the volume they change; the one kept has the
-#   body's volume within 5.2e-4): the copies' unrounded ends and ten
-#   cylinder slivers of less than 0.0005 mm2 against the file's rounding
-#   pieces (+11), their surfaces up to 0.42 mm off.
+# - the nut 122 against 434 (174 past the 138 the comparison counts as the
+#   file's splits and slivers), its samples 0.0973 mm off at one place on
+#   the thread near the top, the file's 0.0083 mm from the replay's. The
+#   place is the file's own (mitcad#6367): the crest of its sweep #9 is not
+#   round, but runs up to 8.2 um outside its own profile's radius
+#   (21.1247 mm, the replay's crest all along). The join #19 has a circle
+#   through a corner of that crest, 21.1330 mm; at the end of its wall
+#   along the thread's flank the file's crest is at 21.1268, so the wall,
+#   which nears the circle by 0.065 mm for each mm, crosses it 0.097 mm
+#   before its end. On the replay's round crest it ends where the flank
+#   does. The first item off there is #19, then no other to the end
+#   (core/import/docs/f3d-final-bodies.md). Until mitcad#3375 a base
+#   feature before the circular pattern #138 gave it the file's own faces
+#   (445 against 434, and 0.4212 mm off at the copies' unrounded tops). Now
+#   it is the replay's from its sweep #9 on: the file has up to eight or
+#   more pieces of the thread's surfaces where the replay has one face, and
+#   the comparison finds only some of them
+#   (core/import/docs/f3d-final-bodies.md). The copies' roundings have the
+#   file's areas (bundle-dev-1245; in bundle-dev-1233 the one at 162 degrees
+#   was in three faces, 124 in all and 176 apart).
 # The housing has the file's faces and 4.5e-4 of its volume more, from the
 # rounding #27 along the thread's crest: its new faces lie on the file's
 # within 0.01 mm, the difference an average of 1.4 um over them.
@@ -109,9 +127,9 @@
 # fin's rounding is evaluated within the item's time.
 parametric: #1,#2,#4,#5,#6,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45,#46,#47,#48,#49,#50,#51,#52,#53,#54,#55,#56,#57,#58,#59,#60,#61,#62,#63,#64,#65,#66,#67,#68,#69,#70,#71,#72,#73,#74,#75,#76,#77,#78,#79,#80,#81,#82,#83,#85,#86,#87,#88,#90,#91,#92,#93,#94,#95,#96,#97,#98,#99,#100,#101,#102,#103,#104,#105,#106,#107,#108,#109,#110,#111,#112,#113,#115,#116,#117,#118,#119,#120,#121,#122,#123,#124,#125,#126,#127,#128,#129,#131,#132,#133,#134,#135,#136,#137,#138,#139,#140,#141,#142,#143,#144
 inferred: #9,#15,#19,#22,#59,#60,#62,#76,#93,#96,#134,#137,#138
-carried: #19,#93,#137,#143
-face difference: 17
-surface deviation: 0.43
+carried: #19,#93,#137,#138,#143
+face difference: 180
+surface deviation: 0.098
 check time: 335
 check script: f3d-pattern-fin-rounding-test.cmake
 check traces: MITCAD_DRESSUP_TRIES=1 MITCAD_LOG_TIMING=1

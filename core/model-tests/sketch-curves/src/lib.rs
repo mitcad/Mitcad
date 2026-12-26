@@ -79,3 +79,27 @@ mod sketch_tangent_arc_joint_6010_tests;
 // Tangent arcs from partway along a line, an arc, a circle or an ellipse:
 // held on the curve and tangent there, the curve not split (mitcad#6025).
 mod sketch_tangent_arc_partway_6025_tests;
+// Airfoils of a sketch: drawn from their values, edited as one object,
+// their named values driving a dimension elsewhere (mitcad#6184).
+mod sketch_airfoil_6184_tests;
+// Airfoils of a sketch from a file's text: their values, the file replaced
+// and refused, the design without the file (mitcad#6186).
+mod sketch_airfoil_file_6186_tests;
+// Airfoils of a sketch of the five-digit, modified four-digit, 6-series and
+// 6A-series families, and a change from one to another (mitcad#6187).
+mod sketch_airfoil_family_6187_tests;
+// Edits that take a tangent handle of a Fit Point Spline away: Remove Point
+// at an end, Join Open Ends on its own two ends (mitcad#6586).
+mod sketch_spline_lost_handles_6586_tests;
+// An Equation Curve in a sketch block, by Create Block and by Finish Block:
+// a plain spline that a changed parameter leaves alone and that moves with
+// its instance (mitcad#6907).
+mod sketch_block_equation_6907_tests;
+// Cancel Block and airfoils: one of the sketch beside the block stays with
+// the values it has now, one drawn while the block was open goes
+// (mitcad#6910).
+mod sketch_block_cancel_airfoil_6910_tests;
+// An airfoil drawn in an open sketch block: Finish Block refuses it until it
+// is ordinary geometry; one of the sketch beside the block stays the
+// sketch's (mitcad#6909).
+mod sketch_block_airfoil_6909_tests;

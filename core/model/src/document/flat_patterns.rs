@@ -24,9 +24,25 @@ use crate::sheet::{BendId, EdgeChange, FeatureWords, PanelId, SheetDomainRef, Sh
 /// Each side the pattern is seen from has its own (the key's `bool`: seen
 /// from the back), so that a drawing's flipped Flat Pattern view
 /// (mitcad#4696) and the body's own side are both kept.
-pub(crate) type FlatCache<S> =
-    std::sync::Mutex<std::collections::BTreeMap<(BodyUid, bool), (u128, FlatOutcome<S>)>>;
-pub(crate) type FlatOutcome<S> = Arc<Result<FlatPattern<S>, FlatFailure>>;
+pub(crate) struct FlatCache<S> {
+    kept: std::sync::Mutex<KeptFlats<S>>,
+    /// The sheets unfolded so far ([`Document::flat_unfolds`]).
+    unfolds: std::sync::atomic::AtomicU64,
+}
+type KeptFlats<S> = std::collections::BTreeMap<FlatSlot, (u128, FlatOutcome<S>)>;
+type FlatSlot = (BodyUid, bool);
+
+impl<S> Default for FlatCache<S> {
+    fn default() -> Self {
+        Self {
+            kept: std::sync::Mutex::new(KeptFlats::new()),
+            unfolds: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+}
+
+#[doc(hidden)]
+pub type FlatOutcome<S> = Arc<Result<FlatPattern<S>, FlatFailure>>;
 
 /// A refusal a person reads as `shown`, in words, and agents read as
 /// `detail`, with the body's and the features' ids (mitcad#1639, the rule
@@ -194,28 +210,100 @@ impl<K: Kernel> Document<K> {
     /// compares the blank with the settings a change gives to the blank it
     /// shows (mitcad#4827, another fixed panel).
     pub fn flat_pattern_with(&self, body: BodyUid, def: &FlatPatternDef) -> FlatOutcome<K::Shape> {
+        let (slot, key) = self.flat_key(body, def);
+        if let Some(kept) = self.kept_flat(slot, key) {
+            return kept;
+        }
+        let outcome = Arc::new(self.unfold(body, def));
+        if let Ok(mut kept) = self.flat_cache.kept.lock() {
+            kept.insert(slot, (key, outcome.clone()));
+        }
+        outcome
+    }
+
+    /// Works out the Flat Pattern of every sheet at the marker that has one
+    /// and whose pattern is not kept, so that what reads them next
+    /// ([`Document::sheet_bodies_json`]) unfolds nothing (mitcad#6624): the
+    /// last part of a command's job, on the job's thread. Returns how many
+    /// it worked out. With a monitor the kernel's long operations stop on
+    /// its cancel ([`Kernel::interruptible`]); a cancelled job keeps none of
+    /// them, neither the one it stopped in nor those before it, and what
+    /// reads them next works them out.
+    pub fn keep_flat_patterns(&self) -> usize {
+        let monitor = self.monitor();
+        let cancelled = || monitor.is_some_and(|m| m.is_cancelled());
         let result = self.last_result();
+        let mut made = Vec::new();
+        for (body, def) in &self.state.flat_patterns {
+            if !result.sheets.contains_key(body) || !result.bodies.contains_key(body) {
+                continue; // not a sheet here: nobody asks for its pattern
+            }
+            let (slot, key) = self.flat_key(*body, def);
+            if self.kept_flat(slot, key).is_some() {
+                continue;
+            }
+            if cancelled() {
+                return 0;
+            }
+            let outcome = match monitor {
+                Some(m) => self.kernel.interruptible(m, || self.unfold(*body, def)),
+                None => self.unfold(*body, def),
+            };
+            // A stopped operation's failure is no reason of the sheet's.
+            if cancelled() {
+                return 0;
+            }
+            made.push((slot, (key, Arc::new(outcome))));
+        }
+        let count = made.len();
+        if let Ok(mut kept) = self.flat_cache.kept.lock() {
+            kept.extend(made);
+        }
+        count
+    }
+
+    /// How many times a sheet was unfolded for its Flat Pattern so far; a
+    /// kept pattern given again is not counted (mitcad#6624).
+    pub fn flat_unfolds(&self) -> u64 {
+        self.flat_cache
+            .unfolds
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Where a Flat Pattern with these settings is kept, and the
+    /// fingerprint of everything it is made of.
+    fn flat_key(&self, body: BodyUid, def: &FlatPatternDef) -> (FlatSlot, u128) {
         let name = |feature: FeatureUid| self.flat_feature_name(feature);
         let noted = |feature: FeatureUid| self.flat_feature_note(feature);
-        let key = flat::fingerprint(result, body, def, &name, &noted);
-        let slot = (body, def.reference_side == SheetReferenceSide::Back);
-        if let Ok(cache) = self.flat_cache.lock()
-            && let Some((cached, outcome)) = cache.get(&slot)
-            && *cached == key
-        {
-            return outcome.clone();
-        }
+        let key = flat::fingerprint(self.last_result(), body, def, &name, &noted);
+        ((body, def.reference_side == SheetReferenceSide::Back), key)
+    }
+
+    fn kept_flat(&self, slot: FlatSlot, key: u128) -> Option<FlatOutcome<K::Shape>> {
+        let kept = self.flat_cache.kept.lock().ok()?;
+        kept.get(&slot)
+            .filter(|(made_of, _)| *made_of == key)
+            .map(|(_, outcome)| outcome.clone())
+    }
+
+    /// Unfolds a sheet (counted), keeping nothing.
+    fn unfold(
+        &self,
+        body: BodyUid,
+        def: &FlatPatternDef,
+    ) -> Result<FlatPattern<K::Shape>, FlatFailure> {
+        self.flat_cache
+            .unfolds
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = |feature: FeatureUid| self.flat_feature_name(feature);
+        let noted = |feature: FeatureUid| self.flat_feature_note(feature);
         let edges = |feature: FeatureUid| self.flat_feature_edges(feature);
         let words = FeatureWords {
             name: &name,
             edges: &edges,
             noted: &noted,
         };
-        let outcome = Arc::new(flat::evaluate(&self.kernel, result, body, def, &words));
-        if let Ok(mut cache) = self.flat_cache.lock() {
-            cache.insert(slot, (key, outcome.clone()));
-        }
-        outcome
+        flat::evaluate(&self.kernel, self.last_result(), body, def, &words)
     }
 
     /// A feature's name as the timeline shows it, for the reason of a
@@ -1075,7 +1163,7 @@ impl<K: Kernel> Document<K> {
         face: &dyn Fn(FeatureUid) -> Result<FeatureDef<ValueInput>, ModelError>,
         name: Option<&str>,
     ) -> Result<PreviewReport, ModelError> {
-        let mut state = self.state.clone();
+        let mut state = self.state_to_edit();
         let made = state.add_feature(rules, None)?;
         let def = face(made.uid)?;
         self.check_profiles(&def)?;

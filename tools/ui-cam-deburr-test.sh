@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/cam/CamDeburrPanel.cpp app/cam/CamOperationSections.cpp
-# check-all sources: core/model/src/document/cam/deburr.rs core/cam/src/ops/deburr.rs
+# check-all sources: core/model-cam/src/document/cam/deburr.rs core/cam/src/ops/deburr.rs
 # check-all sources: tools/ui-scripts/cam-deburr.mitcad-ui tools/cli/tests/cam_deburr.json
 # Deburr's panel (app/COMMANDS.md "Deburr's panel"), the input script
 # tools/ui-scripts/cam-deburr.mitcad-ui on the design of

@@ -41,6 +41,7 @@
 #include "../drawings/DraftSelection.hpp"
 #include "../drawings/DraftBackground.hpp"
 #include "../files/Print3d.hpp"
+#include "../files/NewDesignMaterial.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/ChromeStyle.hpp"
@@ -189,6 +190,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     reset("newDesignPreset", general.newDesignPreset, defaults.newDesignPreset);
     // Ground first component (mitcad#6033), beside the preset (mitcad#6108).
     reset("groundFirstComponent", general.groundFirstComponent, defaults.groundFirstComponent);
+    // Default material (mitcad#6570): Steel.
+    reset("newDesignMaterial", general.newDesignMaterial, defaults.newDesignMaterial);
     reset("preferencesStartAction", general.startAction, defaults.startAction);
     // Warn after dragging a component (mitcad#6028), on Assembly's page.
     reset("warnAfterDrag", general.warnAfterDrag, defaults.warnAfterDrag);
@@ -207,6 +210,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
       }
       if (newDesignUnitsChanged && (general.newDesignUnits != before.newDesignUnits || groundFirstChanged)) {
         newDesignUnitsChanged();
+      }
+      if (general.newDesignMaterial != before.newDesignMaterial) {
+        emit NewDesignMaterialNotifier::instance().changed(); // mitcad#6570
       }
     }
   }
@@ -424,6 +430,10 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     // A sketch's work steps in the timeline's place (mitcad#5214).
     setSketchStepsPlace(SketchStepsPlace::InPlace);
   }
+  if (resetsRow("timelineDragOut")) {
+    // The Timeline strip dragged out by its edge again (mitcad#6989).
+    setTimelineDragOut(true);
+  }
   if (resetsRow("browserHighlightActive")) {
     // No highlight of the active component's row (mitcad#2618).
     setBrowserHighlightActive(false);
@@ -495,6 +505,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
   }
   if (resetsRow("simulationGpu")) {
     simulate::setGpuAllowed(true); // the next solve follows it (mitcad#3282)
+  }
+  if (resetsRow("simulationGlyphs")) {
+    simulate::setGlyphStyle(simulate::GlyphStyle::Lines); // in every window (mitcad#6728)
   }
   if (resetsRow("bodyEdgeColor", "preferencesBodyEdgeWidth", "preferencesBodyEdgeIgnoreAppearances")) {
     // The Edge role's colour and Thin for every window's bodies' edges

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 
 #include <QHash>
 #include <QJsonObject>
@@ -125,6 +126,16 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 // its control and gets its new value, so nothing flickers and the keyboard
 // stays where it is; a field being typed in keeps the text typed.
 //
+// Edits held (mitcad#6708; setHolding, Edit Parameters' Form tab with
+// Update at once off): an edit's command still goes to the sink, which
+// holds it instead of running it (forms/HeldEdits), and is logged as held.
+// The owner gives the form with the values tried and, by setApplied, the
+// design's own form: a field that shows another value than the design has
+// is marked as not applied, with a dot of the accent color at the end of
+// its label (on the warning's icon where a rule warns too) and *Not
+// applied: the design has …* first in the label's and the control's
+// tooltip. The label column does not change for it.
+//
 // The compact form (setCompact, the Published Parameters card): rows 4 px
 // apart and a label column of at most 120 px, for a narrow card; at 400 px
 // and wider (a wide Docked card) the full column's 220 px (mitcad#5869),
@@ -134,7 +145,8 @@ QToolButton* fxButton(QWidget* parent = nullptr);
 // Logged for UI tests (the "Parameter form" of each line is setLogName's
 // name): "Parameter form: <formLog>" when the form shown
 // changes, "Parameter form sent: <command>" for each command, "Parameter
-// form notice: <text>", "Parameter form warnings: <messages>" when the
+// form held: <name> = <expression>" for one held instead (setHolding),
+// "Parameter form notice: <text>", "Parameter form warnings: <messages>" when the
 // warnings shown change, "Parameter form rows: preset Preset|row Row|shown
 // <the row shown>|none" when the rows' way changes, "Parameter form section <group> expanded|collapsed"
 // and, from logPlaces, "Parameter form <name> at x,y" (a field's control),
@@ -177,6 +189,11 @@ public:
   // setForm.
   void setCompact(bool compact);
   bool compact() const { return m_compact; }
+  // On a tool card (Place Component, Edit Options; mitcad#6920) the row the
+  // options chose is shown by its designation alone, and only when no field
+  // shows that (forms::cardDesignation); never by its bare name. Before
+  // setForm.
+  void setDesignationOnly(bool on) { m_designationOnly = on; }
   // The name its log lines start with ("Parameter form" by default), so
   // that two forms in one window log apart.
   void setLogName(const QString& name);
@@ -210,6 +227,25 @@ public:
   void showResult(const QJsonObject& result);
   void showRefusal(const QString& refusal);
   void clearNotice();
+
+  // Edits held (above): whether the sink holds the edits' `configure`
+  // commands, for the log.
+  void setHolding(bool holding) { m_holding = holding; }
+  // The design's own `form` answer while the form given shows values it
+  // does not have yet, for their marks at the next setForm; empty when it
+  // shows the design's own.
+  void setApplied(const QJsonObject& design);
+  // Sends what is typed in a field and not sent yet, as Enter would; the
+  // sink gets it before this returns.
+  void commitTyped();
+  // Forgets it instead: the next setForm shows the form's value there.
+  void dropTyped();
+  // Whether there is any.
+  bool typing() const;
+  // A command the owner runs for the form itself (the held edits' one
+  // `configure`): logged as sent, the notice cleared, and what a refusal
+  // names (showResult).
+  void noteSent(const QJsonObject& command);
   QString noticeText() const;
   // The rules' warnings shown under the fields, a line per message; empty
   // for none.
@@ -292,6 +328,8 @@ signals:
   // controlsStart(), controlsEnd() or outerInLine() changed (mitcad#5567,
   // mitcad#5731).
   void columnsChanged();
+  // Something was typed in a field (typing(), mitcad#6708).
+  void typed();
 
 protected:
   // The layout (updateLabelColumn) at the form's width.
@@ -303,6 +341,7 @@ private:
   friend class forms::SectionBox;
 
   void send(const QJsonObject& command);
+  void nameSent(const QJsonObject& command);
   void showNotice(const QString& text, int level);
   // Builds the rows of `fields` and the boxes of `sections` into
   // `container`'s layout in order, keeping the rows and boxes in `oldRows`
@@ -344,6 +383,7 @@ private:
   QLabel* m_rowLabel = nullptr;
   QComboBox* m_rows = nullptr;
   QLabel* m_shownRow = nullptr; // forms::RowChoice::Shown's row
+  bool m_designationOnly = false; // setDesignationOnly
   QLabel* m_notice = nullptr;
   QLabel* m_problems = nullptr;
   QLabel* m_warnings = nullptr; // the rules' warnings, under the fields
@@ -364,7 +404,9 @@ private:
   QString m_loggedHandle;
   QString m_loggedLayout;
   bool m_layingOut = false; // updateLabelColumn running
-  QString m_sentWhat; // the last edit, as a refusal names it
+  QString m_sentWhat; // the last edit, as a refusal names it; empty for several at once
+  bool m_holding = false; // setHolding
+  std::optional<forms::Form> m_applied; // setApplied's, read
   // The fx affordance.
   Bindable m_bindable;
   QHash<QString, QString> m_bindings;

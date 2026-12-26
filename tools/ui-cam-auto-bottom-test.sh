@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
-# check-all sources: core/model/src/document/cam.rs core/model/src/document/cam core/model-api/src/cam.rs
+# check-all sources: core/model-cam/src/document/cam.rs core/model-cam/src/document/cam core/model-api/src/cam.rs
 # check-all sources: tools/ui-scripts/cam-auto-bottom.mitcad-ui tools/ui-scripts/cam-auto-bottom.json
 # check-all sources: tools/cli/tests/cam_auto_bottom.json
 # Auto Bottom in the milling Contour panel (mitcad#2792, follow-up of

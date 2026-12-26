@@ -42,9 +42,9 @@
 use std::sync::Arc;
 
 use crate::amg::Amg;
-use crate::control::Control;
+use crate::control::{CancelFlag, Control};
 use crate::error::{FeaError, GpuFailure};
-use crate::sparse::CsrMatrix;
+use crate::parallel;
 use crate::voxel::VoxelSystem;
 
 /// The smallest system the automatic choice solves on the GPU (proposed:
@@ -127,14 +127,9 @@ pub trait ComputeBackend: Send + Sync {
     /// The precision it computes in.
     fn precision(&self) -> Precision;
 
-    /// Prepares the inner solves of the sparse system `a` preconditioned
-    /// by its multigrid hierarchy `amg`.
-    fn sparse(
-        &self,
-        a: &Arc<CsrMatrix>,
-        amg: &Arc<Amg>,
-        control: &Control,
-    ) -> Result<Box<dyn InnerSolver>, FeaError>;
+    /// Prepares the inner solves of the sparse system whose multigrid
+    /// hierarchy is `amg`, preconditioned by it.
+    fn sparse(&self, amg: &Arc<Amg>, control: &Control) -> Result<Box<dyn InnerSolver>, FeaError>;
 
     /// Prepares the inner solves of a voxel system (topology
     /// optimisation's matrix-free solver), preconditioned by its diagonal.
@@ -157,14 +152,8 @@ impl ComputeBackend for CpuBackend {
         Precision::Double
     }
 
-    fn sparse(
-        &self,
-        a: &Arc<CsrMatrix>,
-        amg: &Arc<Amg>,
-        _control: &Control,
-    ) -> Result<Box<dyn InnerSolver>, FeaError> {
+    fn sparse(&self, amg: &Arc<Amg>, _control: &Control) -> Result<Box<dyn InnerSolver>, FeaError> {
         Ok(Box::new(CpuAmgPcg {
-            a: Arc::clone(a),
             amg: Arc::clone(amg),
         }))
     }
@@ -181,7 +170,6 @@ impl ComputeBackend for CpuBackend {
 /// Conjugate gradients preconditioned by one V-cycle of the multigrid
 /// hierarchy, in f64 on the CPU.
 struct CpuAmgPcg {
-    a: Arc<CsrMatrix>,
     amg: Arc<Amg>,
 }
 
@@ -193,15 +181,19 @@ impl InnerSolver for CpuAmgPcg {
         max_iterations: usize,
         control: &Control,
     ) -> Result<InnerSolve, FeaError> {
-        let a = &self.a;
-        pcg(
-            b,
-            tolerance,
-            max_iterations,
-            control,
-            |x, y| a.mul(x, y),
-            |r, z| self.amg.apply(r, z),
-        )
+        let a = self.amg.matrix();
+        let stop = control.cancel_flag();
+        // One pool for all the iterations (mitcad#7015).
+        parallel::in_pool(a.nnz(), || {
+            pcg(
+                b,
+                tolerance,
+                max_iterations,
+                stop,
+                |x, y| a.mul(x, y),
+                |r, z| self.amg.apply(r, z),
+            )
+        })
     }
 
     fn memory(&self) -> u64 {
@@ -210,12 +202,13 @@ impl InnerSolver for CpuAmgPcg {
 }
 
 /// Preconditioned conjugate gradients from zero in f64 (the CPU backend's
-/// inner solve): `apply` is `y = A x`, `precondition` `z = M⁻¹ r`.
+/// inner solve): `apply` is `y = A x`, `precondition` `z = M⁻¹ r`; every
+/// iteration checks `stop`.
 pub(crate) fn pcg(
     b: &[f64],
     tolerance: f64,
     max_iterations: usize,
-    control: &Control,
+    stop: CancelFlag<'_>,
     apply: impl Fn(&[f64], &mut [f64]),
     precondition: impl Fn(&[f64], &mut [f64]),
 ) -> Result<InnerSolve, FeaError> {
@@ -238,7 +231,7 @@ pub(crate) fn pcg(
     let mut residual = 1.0;
     let mut iterations = 0;
     for iteration in 1..=max_iterations {
-        control.check()?;
+        stop.check()?;
         apply(&p, &mut q);
         let pq = dot(&p, &q);
         // A non-positive curvature: the matrix is not positive definite.
@@ -457,33 +450,6 @@ pub(crate) fn solve(
         iterations: total,
         residual,
     })
-}
-
-/// `y = A x` on the machine's cores (the outer method's products of the
-/// mixed-precision solve): the rows in one slice per thread.
-pub(crate) fn mul_parallel(a: &CsrMatrix, x: &[f64], y: &mut [f64]) {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let chunk = a.n.div_ceil(threads).max(4096);
-    if a.n <= chunk {
-        a.mul(x, y);
-        return;
-    }
-    std::thread::scope(|scope| {
-        for (index, rows) in y.chunks_mut(chunk).enumerate() {
-            let first = index * chunk;
-            scope.spawn(move || {
-                for (offset, out) in rows.iter_mut().enumerate() {
-                    let row = first + offset;
-                    let range = a.row_start[row]..a.row_start[row + 1];
-                    *out = a.cols[range.clone()]
-                        .iter()
-                        .zip(&a.vals[range])
-                        .map(|(col, value)| value * x[*col])
-                        .sum();
-                }
-            });
-        }
-    });
 }
 
 pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {

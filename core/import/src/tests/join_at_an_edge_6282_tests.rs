@@ -8,7 +8,7 @@ use super::*;
 
 /// The large rectangle's block, and the small one's joined to it by an
 /// extrusion of 10 mm. The file's state after the join: the two in one body.
-fn run(adds: f64) -> (DesignReport, Document<TestKernel>) {
+fn run(adds: f64) -> (DesignReport, Document<MockKernel>) {
     let mut items = decoded_small_rectangle();
     let mut join = items.pop().unwrap();
     join["index"] = json!(2);
@@ -26,9 +26,9 @@ fn run(adds: f64) -> (DesignReport, Document<TestKernel>) {
         record("c0", 0), record("c1", 1), record("c2", 2), record("c3", 3)]}], "children": []}]);
     items.extend([block, join]);
 
-    let kernel = || TestKernel {
-        prisms: true,
-        ..TestKernel::default()
+    let kernel = || MockKernel {
+        prism_volumes: true,
+        ..replay_kernel()
     };
     let mut file = Document::new(kernel());
     import_design(
@@ -58,7 +58,7 @@ fn run(adds: f64) -> (DesignReport, Document<TestKernel>) {
     };
     let kernel = kernel();
     // The extrusion's own join reaches no body.
-    *kernel.mock.touch.borrow_mut() = Some(vec![false]);
+    *kernel.touch.borrow_mut() = Some(vec![false]);
     let mut doc = Document::new(kernel);
     let report = import_design(
         &mut doc,

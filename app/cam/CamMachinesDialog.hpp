@@ -74,12 +74,15 @@ public:
   // What the window works through: the model's queries (throwing when
   // refused), its commands (false when refused, `lastError` then says why
   // in words), the project's folder (empty outside a project) and lengths
-  // in the design's unit for the tool table.
+  // in the design's unit to read, for the tool table (lengthToRead).
   struct Host {
     std::function<QJsonValue(const QJsonObject& query)> query;
     std::function<bool(const QJsonObject& command, QJsonObject* result)> run;
     std::function<QString()> lastError;
     std::function<QString(double millimetres)> lengthText;
+    // The unit of lengthText and of a bare number typed into `query`'s
+    // expressions: feeds and labels are in it too (mitcad#6456).
+    QString lengthUnit = QStringLiteral("mm");
     QString projectFolder;
     // Empty: the design's machines. `user` or `project`: that machine
     // library, edited in place (`cam_library_put`, …; mitcad#2839).
@@ -254,6 +257,9 @@ private:
   // An expression of a length (or, with `angle`, an angle) in millimetres
   // (degrees), evaluated by the design; none when it is not one.
   bool evaluate(const QString& text, const QString& kind, double* value) const;
+  // A field's length in millimetres: the stored one when the field is left
+  // as showLength (CamMachinesShared.hpp) showed it, else as evaluated.
+  bool readLength(const QLineEdit* edit, double* value) const;
   // Shows a line under the table: what the last tool command did.
   void tell(const QString& said);
 

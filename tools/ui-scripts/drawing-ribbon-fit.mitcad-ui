@@ -2,8 +2,8 @@
 # The DRAWING tab's groups in a 1280 px wide window (mitcad#2066), run in the
 # layout the wrapper starts (Floating and Docked), on a box with one drawing
 # (drawing-ribbon-fit.json):
-#   1. The window 1280 x 800, the drawing opened from the browser: its tab
-#      alone, its groups fitted to the window.
+#   1. The window 1280 x 800, the drawing opened from the browser: its
+#      DRAWING tab shown, its groups fitted to the window.
 #   2. Preferences › Appearance › Toolbar labels: Icons only, then Labels under
 #      icons, then Icons only again. Each change logs the tab's collapsed
 #      groups ("Ribbon collapsed DRAWING: none", Ribbon::setButtonLabels),
@@ -26,7 +26,7 @@ wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
 wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
-wait-log '^Ribbon tabs: DRAWING [(]shown DRAWING[)]$'
+wait-log '^Ribbon tabs: DRAWING, DRAFTING [(]shown DRAWING[)]$'
 wait-idle
 wait-log '^Ribbon DRAWING/TABLES at '
 sleep 500

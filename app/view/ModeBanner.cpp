@@ -10,6 +10,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 
 namespace mitcad {
 namespace {
@@ -77,6 +78,9 @@ void ModeBanner::place() {
   const QRect rect = cardRect();
   if (rect != geometry()) {
     setGeometry(rect);
+  }
+  if (!uiPlacesLogged()) {
+    return;
   }
   // Where it is in the window, for UI tests (when it moved): below the
   // cards over the view's top.

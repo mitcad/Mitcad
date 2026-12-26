@@ -116,7 +116,7 @@ edit_cell() {
   ui_focus_dialog '^Parameters( |$)'
   ui_double_click_logged "Parameters $1"
   ui_sync
-  # The window's own title, "Parameters — <design>" (mitcad#5185).
+  # The window's own title is "Parameters" (mitcad#6769).
   ui_type_text "$2"
   ui_key Return
 }
@@ -173,7 +173,7 @@ none_before() {
 # or, for a job without one such as a preview, the cancel itself). Not
 # scaled for a slower host: the kernel calls whose OCCT algorithms do not
 # look at their progress range are given up within 10 ms of the cancel
-# (core/ffi/src/kernel/abandon.rs). The modelled thread's call (OCCT's pipe
+# (core/ffi-kernel/src/kernel/abandon.rs). The modelled thread's call (OCCT's pipe
 # shell) was not among them and held the cancel for the rest of the call
 # on the loaded cluster nodes (mitcad#2887).
 stopped_soon() {

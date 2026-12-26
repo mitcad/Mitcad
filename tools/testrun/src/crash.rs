@@ -555,7 +555,8 @@ fn write_backtrace(core: &Path, out: &Path, prefix: &Path, reader: &Reader) -> i
     )?;
     writeln!(file)?;
     file.flush()?;
-    backtrace::read(program.as_deref(), core, &mut file, prefix, reader)
+    let files = notes.map(|notes| notes.files).unwrap_or_default();
+    backtrace::read(program.as_deref(), &files, core, &mut file, prefix, reader)
 }
 
 /// The backtraces of the core dumps the test tagged `tag` left since

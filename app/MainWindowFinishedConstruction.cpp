@@ -39,6 +39,7 @@ void MainWindow::followConstructionPicks(SelectFilter filter) {
     return;
   }
   m_inputTakesSketchCurves = takes;
+  redrawBrowserSketchHover(); // a sketch's Browser row under the pointer (mitcad#6768)
   if (m_viewer != nullptr && sketch::hideFinishedConstruction()) {
     setShownSketchEntities(allShownSketchEntities());
   }

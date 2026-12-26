@@ -3,7 +3,7 @@
 // mitcad#535): a block's top out of it, into it, to two sides and from an
 // offset; an annular face with its hole; an oblique face along its own
 // normal; faces that are not planar or not there refused; sides up to a
-// target (mitcad#2033).
+// target (mitcad#2033), one behind the face too (mitcad#6987).
 
 #include <cmath>
 #include <initializer_list>
@@ -451,12 +451,118 @@ void test_lower_step_up_to_the_higher_top() {
   CHECK_NEAR(volume_of(*slab), 30.0 * 40.0 * 5.0);
   CHECK_NEAR_TOL(face_middle(*slab, end).Z(), 25.0, 1e-7);
 
-  // A target behind the face is refused.
+  // A target behind the face turns the extrusion round (mitcad#6987).
   Target below = plane;
   below.plane = gp_Pln(gp_Pnt(0.0, 0.0, 10.0), gp_Dir(0.0, 0.0, 1.0));
   FaceExtrudeSpec behind = spec_of(lower, 0.0);
   behind.target1 = below;
-  CHECK(throws_with([&] { extrude_face(*body, behind); }, "behind"));
+  const ShapePtr back = extrude_face(*body, behind);
+  CHECK(BRepCheck_Analyzer(back->occt()).IsValid());
+  CHECK_NEAR(volume_of(*back), 30.0 * 40.0 * 10.0);
+  CHECK_NEAR_TOL(face_middle(*back, start).Z(), 20.0, 1e-7);
+  CHECK_NEAR_TOL(face_middle(*back, end).Z(), 10.0, 1e-7);
+}
+
+// Up to an object behind the face (mitcad#6987): the lower top, at z = 20,
+// goes down to it whichever way it is set to go, and past it by the offset,
+// also one longer than the way to it, which sent it 5 in front of the face.
+void test_up_to_an_object_behind_the_face() {
+  const ShapePtr body = stepped_block();
+  const std::string lower = end_cap("F2", 1);
+  const std::string start = face_name("F3", "start", lower);
+  const std::string end = face_name("F3", "end", lower);
+  // Each 10 behind the face: a plane (its normal either way), the top of
+  // another block, continued past its edges or not, and that block.
+  const ShapePtr low = extrude("F8", {rectangle(9, -10, -10, 80, 60)}, 0, 10);
+  Target plane;
+  plane.kind = Target::Kind::Plane;
+  plane.plane = gp_Pln(gp_Pnt(0.0, 0.0, 10.0), gp_Dir(0.0, 0.0, 1.0));
+  Target turned_plane = plane;
+  turned_plane.plane = gp_Pln(gp_Pnt(0.0, 0.0, 10.0), gp_Dir(0.0, 0.0, -1.0));
+  Target top;
+  top.kind = Target::Kind::Face;
+  top.body = low;
+  top.face = end_cap("F8", 9);
+  Target top_only = top;
+  top_only.extend = false;
+  Target block;
+  block.kind = Target::Kind::Body;
+  block.body = low;
+  for (const Target& object : {plane, turned_plane, top, top_only, block}) {
+    for (const double offset : {0.0, 15.0, -4.0}) {
+      for (const bool reversed : {false, true}) {
+        FaceExtrudeSpec spec = spec_of(lower, 0.0);
+        spec.reversed = reversed;
+        spec.target1 = object;
+        spec.target1->offset = offset;
+        const ShapePtr solid = extrude_face(*body, spec);
+        CHECK(BRepCheck_Analyzer(solid->occt()).IsValid());
+        CHECK_NEAR(volume_of(*solid), 30.0 * 40.0 * (10.0 + offset));
+        CHECK_NEAR_TOL(face_middle(*solid, start).Z(), 20.0, 1e-7);
+        CHECK_NEAR_TOL(face_middle(*solid, end).Z(), 10.0 - offset, 1e-7);
+      }
+    }
+  }
+
+  // From 2 in front of the face, along a direction off its normal.
+  FaceExtrudeSpec leaning = spec_of(lower, 0.0);
+  leaning.start_offset = 2.0;
+  leaning.direction = gp_Dir(0.6, 0.0, 0.8);
+  leaning.target1 = plane;
+  leaning.target1->offset = 15.0;
+  const ShapePtr slanted = extrude_face(*body, leaning);
+  CHECK_NEAR(volume_of(*slanted), 30.0 * 40.0 * 27.0);
+  CHECK_NEAR_TOL(face_middle(*slanted, end).Z(), -5.0, 1e-7);
+
+  // Two sides keep their ways: side one up to the plane moved 15 its way, 5
+  // in front of the face, side two 3 into the block.
+  FaceExtrudeSpec two = spec_of(lower, 0.0);
+  two.target1 = plane;
+  two.target1->offset = 15.0;
+  two.distance2 = 3.0;
+  const ShapePtr both = extrude_face(*body, two);
+  CHECK_NEAR(volume_of(*both), 30.0 * 40.0 * 8.0);
+  CHECK_NEAR_TOL(face_middle(*both, start).Z(), 25.0, 1e-7);
+  CHECK_NEAR_TOL(face_middle(*both, end).Z(), 17.0, 1e-7);
+
+  // An object in the face's own plane lies neither way: without an offset
+  // it leaves no length, and an offset goes the way the extrusion is set.
+  FaceExtrudeSpec level = spec_of(lower, 0.0);
+  level.target1 = plane;
+  level.target1->plane = gp_Pln(gp_Pnt(0.0, 0.0, 20.0), gp_Dir(0.0, 0.0, 1.0));
+  CHECK(throws_with([&] { extrude_face(*body, level); }, "leaves it no length"));
+  level.target1->offset = 15.0;
+  CHECK_NEAR_TOL(face_middle(*extrude_face(*body, level), end).Z(), 35.0, 1e-7);
+}
+
+// A slanted face up to the plane 10 behind it (mitcad#6987): the corners of
+// the face's box lie further back than the plane, the face does not.
+void test_slanted_face_up_to_a_plane_behind_it() {
+  const double a = 45.0 * kPi / 180.0;
+  ExtrudeSpec plate;
+  plate.feature = "F2";
+  plate.frame.x_axis = gp_Dir(1.0, 0.0, 0.0);
+  plate.frame.y_axis = gp_Dir(0.0, std::cos(a), std::sin(a));
+  plate.regions = {rectangle(1, 0, 0, 40, 60)};
+  plate.direction = plate.frame.normal();
+  plate.start = 0.0;
+  plate.end = 30.0;
+  const ShapePtr body = mitcad::geometry::extrude(plate);
+  const gp_Dir normal = plate.frame.normal();
+  const std::string top = end_cap("F2", 1);
+  const gp_Pnt middle = face_middle(*body, top);
+  FaceExtrudeSpec spec = spec_of(top, 0.0);
+  Target plane;
+  plane.kind = Target::Kind::Plane;
+  plane.plane = gp_Pln(middle.Translated(gp_Vec(normal) * -10.0), normal);
+  spec.target1 = plane;
+  for (const double offset : {0.0, 15.0}) {
+    spec.target1->offset = offset;
+    const ShapePtr solid = extrude_face(*body, spec);
+    CHECK_NEAR_TOL(volume_of(*solid), 40.0 * 60.0 * (10.0 + offset), 1e-6);
+    CHECK(face_middle(*solid, face_name("F3", "end", top))
+              .Distance(middle.Translated(gp_Vec(normal) * -(10.0 + offset))) < 1e-7);
+  }
 }
 
 // Two sides with one up to the step's top: the other a distance of 5 down
@@ -570,6 +676,8 @@ void face_extrude_tests() {
   guarded("test_face_along_a_direction", test_face_along_a_direction);
   guarded("test_curved_face_along_a_direction", test_curved_face_along_a_direction);
   guarded("test_lower_step_up_to_the_higher_top", test_lower_step_up_to_the_higher_top);
+  guarded("test_up_to_an_object_behind_the_face", test_up_to_an_object_behind_the_face);
+  guarded("test_slanted_face_up_to_a_plane_behind_it", test_slanted_face_up_to_a_plane_behind_it);
   guarded("test_two_sides_and_a_taper_up_to_a_target", test_two_sides_and_a_taper_up_to_a_target);
   guarded("test_curved_face_up_to_a_plane", test_curved_face_up_to_a_plane);
 }

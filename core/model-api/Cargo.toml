@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 mitcad-model.workspace = true
+mitcad-model-commands = { path = "../model-commands" }
 # The BUILD tab's planning (mitcad#777).
 mitcad-model-build = { path = "../model-build" }
 # Vector helpers on [f64; 3].
@@ -38,6 +39,8 @@ mitcad-test-time = { path = "../test-time" }
 mitcad-zip = { path = "../zip" }
 serde.workspace = true
 serde_json.workspace = true
+# The CAM commands (mitcad#6409).
+mitcad-model-cam = { path = "../model-cam" }
 
 [dev-dependencies]
 # The mock kernel and the shared fixtures of the model's tests.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Commands and queries of joints (mitcad#55, see `reference/assemblies.md`, "Joints").
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -28,6 +29,7 @@ use mitcad_model::joints::{
     rigid_group_members,
 };
 use mitcad_model::kernel::Kernel;
+use mitcad_model::thread_seat::ThreadSeat;
 use mitcad_model::transform::Transform;
 
 /// A joint origin in a command: the occurrence by a path from the joint's
@@ -94,6 +96,10 @@ pub(crate) struct AddJoint {
     /// What the offsets are measured from (mitcad#5789).
     #[serde(default)]
     offset_from: OffsetFromInput,
+    /// How far the shoulder stays off the rim of two threaded ends
+    /// (mitcad#6756); their default without it.
+    #[serde(default)]
+    gap: Option<ValueInput>,
 }
 
 /// An offset's references in a command or query (mitcad#5789): one on
@@ -135,6 +141,26 @@ pub(crate) struct JointOffsetSnapsQuery {
     /// The offset's reference now, if it has one.
     #[serde(default)]
     from: Option<OffsetPairInput>,
+    /// The component the paths start in (the active one when left out).
+    #[serde(default)]
+    component: Option<String>,
+    /// The joint's Gap, mm, when it has its own (mitcad#6756).
+    #[serde(default)]
+    gap: Option<f64>,
+}
+
+/// The `joint_gap` query (mitcad#6756): whether a joint being made or
+/// edited is between two threaded ends, and where it then stands.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct JointGapQuery {
+    a: OriginInput,
+    b: OriginInput,
+    #[serde(default)]
+    flip: bool,
+    /// The joint's Gap, mm; the ends' default without.
+    #[serde(default)]
+    gap: Option<f64>,
     /// The component the paths start in (the active one when left out).
     #[serde(default)]
     component: Option<String>,
@@ -271,6 +297,11 @@ pub(crate) struct MotionLinkOffsetQuery {
     reverse: bool,
     #[serde(default)]
     component: Option<String>,
+}
+
+/// The `joints` query's `dof` when left out.
+pub(crate) fn with_dof() -> bool {
+    true
 }
 
 /// The `joint_dof` query.
@@ -439,8 +470,9 @@ pub(crate) trait JointsCrateOps<K: Kernel> {
 
     /// The `joints` query: every joint and as-built joint in timeline
     /// order, the rigid groups in effect, and the degrees of freedom of
-    /// each component with joints.
-    fn joints_json(&self) -> Value;
+    /// each component with joints; without `dof`, those left out
+    /// (mitcad#6427).
+    fn joints_json(&self, dof: bool) -> Value;
 
     /// The `joint_dof` query: an occurrence's free motions in its parent
     /// component.
@@ -456,6 +488,24 @@ pub(crate) trait JointsCrateOps<K: Kernel> {
     /// The `joint_offset_snaps` query (mitcad#5789): the values a drag of
     /// a joint's offset snaps to, each with the faces it puts flush.
     fn joint_offset_snaps_json(&self, query: JointOffsetSnapsQuery) -> Result<Value, ApiError>;
+
+    /// The `joint_gap` query (mitcad#6756): two origins as threaded ends.
+    fn joint_gap_json(&self, query: JointGapQuery) -> Result<Value, ApiError>;
+}
+
+/// Two threaded ends where a joint puts them (mitcad#6756): which side is
+/// the outside end, the gap and its default, how far the shoulder is from
+/// the rim, the length the threads share (mm) and what they are to each
+/// other, each note's name and words.
+pub(crate) fn seat_json(seat: &ThreadSeat) -> Value {
+    let notes: Vec<Value> = seat
+        .notes
+        .iter()
+        .map(|note| json!({"note": note.as_str(), "message": note.text()}))
+        .collect();
+    json!({"outside": if seat.outside_a { "a" } else { "b" }, "gap": seat.gap,
+           "default_gap": seat.default_gap, "open": seat.open,
+           "engagement": seat.engagement, "notes": notes})
 }
 
 impl<K: Kernel> JointsCrateOps<K> for Document<K> {
@@ -485,6 +535,7 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     component: c,
                     name_by_kind,
                     offset_from,
+                    gap,
                 } = *input;
                 let c = component(self, &c)?;
                 let offset_from = self.offset_from_input(c, offset_from)?;
@@ -506,6 +557,7 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                     position,
                     start,
                     offset_from,
+                    gap,
                 };
                 let def = FeatureDef::Joint(def);
                 // Named after its kind when asked (mitcad#5485).
@@ -841,6 +893,7 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                 query.flip,
                 axis,
                 from.as_ref(),
+                query.gap,
             )
             .map_err(ApiError)?;
         let side = |origin: &JointOrigin, geometry: &GeomRef| json!({"occurrence": origin.occurrence.to_string(), "geometry": geometry});
@@ -850,6 +903,21 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
             .map(|s| json!({"value": s.value, "a": side(&a, &s.a), "b": side(&b, &s.b)}))
             .collect();
         Ok(json!({"snaps": snaps, "shift": found.shift}))
+    }
+
+    fn joint_gap_json(&self, query: JointGapQuery) -> Result<Value, ApiError> {
+        let component = match &query.component {
+            Some(c) => self.component_ref(c)?,
+            None => self.active_component(),
+        };
+        let a = self
+            .origin_from(component, query.a)
+            .map_err(|e| ApiError(format!("a: {e}")))?;
+        let b = self
+            .origin_from(component, query.b)
+            .map_err(|e| ApiError(format!("b: {e}")))?;
+        let seat = self.thread_seat(&a, &b, query.flip, query.gap);
+        Ok(json!({"threads": seat.as_ref().map(seat_json)}))
     }
 
     fn joint_frame_json(&self, query: &JointFrameQuery) -> Result<Value, ApiError> {
@@ -916,7 +984,7 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
         Ok(value)
     }
 
-    fn joints_json(&self) -> Value {
+    fn joints_json(&self, dof: bool) -> Value {
         let a = self.assembly();
         let mut joints = Vec::new();
         let mut constraints = Vec::new();
@@ -979,20 +1047,6 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                 value
             })
             .collect();
-        let dof: Vec<Value> = components
-            .iter()
-            .map(|c| {
-                let report = self.joint_dof(*c);
-                json!({
-                    "component": c,
-                    "total": report.total,
-                    "overconstrained": report.overconstrained,
-                    "redundant": report.redundant,
-                    "conflicting": report.conflicting,
-                    "units": report.units.iter().map(|u| self.unit_json(u)).collect::<Vec<_>>(),
-                })
-            })
-            .collect();
         // Flexible occurrences (mitcad#1793): their own values of their
         // components' joints at the marker.
         let flexible: Vec<Value> = a
@@ -1009,8 +1063,27 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                        "component": o.component, "parent": o.parent, "values": values})
             })
             .collect();
-        json!({"joints": joints, "rigid_groups": groups, "constraints": constraints,
-               "links": links, "dof": dof, "flexible": flexible})
+        let mut value = json!({"joints": joints, "rigid_groups": groups,
+                               "constraints": constraints, "links": links,
+                               "flexible": flexible});
+        if dof {
+            let reports: Vec<Value> = components
+                .iter()
+                .map(|c| {
+                    let report = self.joint_dof(*c);
+                    json!({
+                        "component": c,
+                        "total": report.total,
+                        "overconstrained": report.overconstrained,
+                        "redundant": report.redundant,
+                        "conflicting": report.conflicting,
+                        "units": report.units.iter().map(|u| self.unit_json(u)).collect::<Vec<_>>(),
+                    })
+                })
+                .collect();
+            value["dof"] = json!(reports);
+        }
+        value
     }
 
     fn joint_dof_json(&self, query: &JointDofQuery) -> Result<Value, ApiError> {
@@ -1580,6 +1653,10 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
             }
             if let Some([x, y, z]) = result.and_then(|r| r.offsets) {
                 value["offsets"] = json!({"x_offset": x, "y_offset": y, "offset": z});
+            }
+            // Two threaded ends (mitcad#6756).
+            if let Some(seat) = result.and_then(|r| r.seat.as_ref()) {
+                value["threads"] = seat_json(seat);
             }
         }
         let mut limit_map = Map::new();

@@ -40,6 +40,14 @@
 //! measures, is what tells the pieces apart (in a reported design two
 //! mirrored plates of equal volume, the two halves of one cut, which later
 //! cuts named the other way round).
+//!
+//! The same holds for a body that a cut and paste at or after the item
+//! moves (mitcad#6282): its record is read where it names a piece of the
+//! split whose other piece the producer's index names, both still in one
+//! component. Elsewhere such a record is not looked for, as above (in a
+//! reported design a cut and paste named the third of a split's three
+//! pieces, which kept the split body's id in the replay but not in the
+//! file, and the index took another piece away).
 
 use mitcad_dump::Fingerprint;
 use std::collections::HashMap;
@@ -232,6 +240,20 @@ impl<K: Kernel> Importer<'_, K> {
         }
     }
 
+    /// The body a record names where the producer's index names the other
+    /// piece of the same split in the same component (mitcad#6282, see the
+    /// module's notes); `None` for every other body.
+    fn recorded_piece(&self, fp: &Fingerprint, source: &str) -> Option<BodyUid> {
+        let stored = self.oracle.built_state(self.oracle.cursor?)?;
+        let producer = fp.f3d.as_ref().and_then(|f| f.producer);
+        let (uid, _) = self.body_of_record(source, producer, stored).ok()?;
+        let other = self.produced_by_index(fp)?;
+        (other != uid
+            && self.split_siblings(uid, other)
+            && self.doc.body_component(uid) == self.doc.body_component(other))
+        .then_some(uid)
+    }
+
     /// A body input by its record in the state the replay stands for
     /// ([`Importer::body_of_record`]).
     pub(crate) fn recorded_body(&self, fp: &Fingerprint) -> Result<BodyUid, Unsettled> {
@@ -244,10 +266,19 @@ impl<K: Kernel> Importer<'_, K> {
             .get(&entity)
             .is_some_and(|&last| last >= now)
         {
+            let piece = self.recorded_piece(fp, &source);
             if crate::tracing() {
-                eprintln!("import: a body by its record {source}: a cut and paste moves it later");
+                match piece {
+                    Some(uid) => eprintln!(
+                        "import: a body by its record {source}: {uid}, the other piece of a split \
+                         than the item that made the body names; a cut and paste moves it later"
+                    ),
+                    None => eprintln!(
+                        "import: a body by its record {source}: a cut and paste moves it later"
+                    ),
+                }
             }
-            return Err(Unsettled::CutLater);
+            return piece.ok_or(Unsettled::CutLater);
         }
         let stored = self
             .oracle

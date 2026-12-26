@@ -268,3 +268,29 @@ fn picks_that_do_not_give_the_value_are_refused() {
         "{failed}"
     );
 }
+
+/// mitcad#6560 (GitHub mitcad/Mitcad#1916): the measured value named
+/// `Pattern Extent` is refused for its space, nothing is added;
+/// `PatternExtent` is taken.
+#[test]
+fn a_name_with_a_space_is_refused_for_the_space() {
+    let mut doc = block();
+    let named = |name: &str| {
+        json!({"cmd": "add_feature", "def": {"type": "measured_parameter",
+               "parameter": format!("{name} = 120 mm"), "value": "total_length",
+               "picks": three_edges()}})
+    };
+    let before = query(&doc, json!({"query": "parameters"}));
+    let error = refused(&mut doc, named("Pattern Extent"));
+    assert!(
+        error.contains(
+            "Pattern Extent is not a parameter name: a name has no spaces, \
+             use letters, digits and _"
+        ),
+        "{error}"
+    );
+    assert!(!error.contains("compare"), "{error}");
+    assert_eq!(query(&doc, json!({"query": "parameters"})), before);
+    command(&mut doc, named("PatternExtent"));
+    near(value_of(&doc, "PatternExtent"), 120.0);
+}

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/EnvelopeCommands.cpp app/commands/CreateCommands.cpp app/browser
-# check-all sources: core/model/src/document/envelope.rs core/model/src/features/envelope core/model/src/joints.rs
+# check-all sources: core/model/src/document/envelope.rs core/model/src/features/envelope core/model-leaves/src/features/envelope core/model/src/joints.rs
 # check-all sources: core/model/src/features/envelope.rs core/model-api/src/components.rs tools/cli
 # Input-driven Windows UI test of the Envelope command and of an occurrence
 # shown by its envelope on its own (mitcad#1276) in the build VM

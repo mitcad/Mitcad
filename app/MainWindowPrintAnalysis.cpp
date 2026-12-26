@@ -342,11 +342,10 @@ void MainWindow::showPrintOverlay(const QJsonObject& computed) {
   // categories with a legend, not warnings or errors: violet, magenta and
   // teal for the view's background,
   // not the widgets' palette (mitcad#1041); Draft Analysis' classes
-  // (mitcad#2166) in their own roles.
+  // (mitcad#2166) in their own roles, and Accessibility Analysis' in their
+  // places in theirs (mitcad#6673).
   const bool dark = m_viewer->backgroundDark();
-  const std::array<QColor, 3> draft = {viewColor(ColorRole::DraftPositive, dark),
-                                       viewColor(ColorRole::DraftUnder, dark),
-                                       viewColor(ColorRole::DraftNegative, dark)};
+  const std::array<QColor, 3> draft = OcctViewer::classColors(overlay.contains(QStringLiteral("accessibility")), dark);
   // Point Cloud Deviation's scale (mitcad#2240).
   const std::array<QColor, 3> deviation = {viewColor(ColorRole::DeviationInside, dark),
                                            viewColor(ColorRole::DeviationNeutral, dark),

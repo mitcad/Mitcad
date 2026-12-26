@@ -44,7 +44,8 @@ use super::geom_ref::{
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::datum::{CurveGeometry, Datum, DatumKind, DatumPlane, SurfaceGeometry, Vec3};
 use crate::kernel::Kernel;
@@ -210,6 +211,15 @@ impl FeatureInfo for CoordinateSystemDef {
             check_direction(ctx, y)?;
         }
         distinct(&self.axes().collect::<Vec<_>>())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: a datum, made again.
+        false
     }
 }
 

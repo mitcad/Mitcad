@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# A component without its mount setup brought in for Mount Component
+# (mitcad#6698), on build-mount-web.json with the test library the runner
+# makes: Upright standing 500 long at the origin, its x+ side at x = 10.
+# The download (MITCAD_TEST_WEB_FILE, which stands for the web browser) is
+# PL100_plate.step and the library part plain-plate the same plate
+# (build-mount-web-plate.json: 40 x 40 x 4, four 5.5 mm holes, facing +X).
+# Seen from the right (+X); a part comes in with its middle at the view's.
+#   1. Source From Web: the plate alone is shown, the panel asks for the
+#      component's own face and the message band says why the rest is
+#      hidden and until when. A click on the plate picks its face and its
+#      holes: the upright is shown again and Profile Side takes the next
+#      click, which previews the mount; Mount.
+#   2. The same download again: PL100_plate (2), with no error; the same
+#      hint, and Cancel shows the rest again.
+#   3. Source From Library: the same prompt and hint.
+# Run by tools/ui-build-mount-web-test.sh.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^F1[.]b0$'
+
+# 1. From Web.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component input source=web at '
+wait-log '^Component from Web: inserted PL100_plate[.]step as component PL100_plate [(]C[0-9]+, occurrence O[0-9]+, 1 body[(]ies[)][)], part number PL100$' 60
+wait-log '^Mount Component: C[0-9]+ placed at the view.s middle, isolated for its mount setup$' 30
+wait-log '^Command Mount Component started' 30
+wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band full: hint Only PL100_plate:1 is shown while you pick its mount face and holes[.] The rest of the design comes back after that[.]$' 30
+wait-log '^Panel Mount Component message: hint: Click the component.s flat face that will lie on the profile, or a round face for a shaft$' 30
+wait-idle
+expect-no-log '^Message band: error'
+expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^null$'
+# The hint stays: the panel does not put its prompt over it again.
+mark
+sleep 1000
+expect-no-log '^Message band: hint '
+# The plate's middle, between its holes.
+capture-view-target middle
+mark
+click-view-point ${middle}
+wait-log '^Mount Component: mount face picked, 4 hole[(]s[)] of its most common size' 30
+wait-log '^Mount Component: the isolation for the mount setup ended$' 30
+wait-log '^Message band full: hint Mount Component: Click a side of a profile to mount it on[.]' 30
+wait-idle
+expect-no-log '^Message band: hint Only '
+expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^F1[.]b0$'
+click-logged '^Panel Mount Component input hole=drill at '
+wait-idle
+mark
+click-view-point 10,1.5,150
+wait-log '^Inspect Mount Component: mount PL100_plate on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.name' '^PL100_plate$'
+
+# 2. The same file again: the next free name, no error.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component input source=web at '
+wait-log '^Component from Web: inserted PL100_plate[.]step as component PL100_plate [(]2[)] [(]C[0-9]+, occurrence O[0-9]+, 1 body[(]ies[)][)], part number PL100$' 60
+wait-log '^Message band full: hint Only PL100_plate [(]2[)]:1 is shown while you pick its mount face and holes[.] ' 30
+wait-idle
+expect-no-log '^Message band: error'
+expect-model-text '{"query": "components"}' 'components.name=PL100_plate (2).name' '^PL100_plate [(]2[)]$'
+mark
+focus-main
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-log '^Mount Component: the isolation for the mount setup ended$' 30
+wait-idle
+expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^F1[.]b0$'
+
+# 3. From Library.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-logged '^Panel Mount Component input source=library at '
+focus-dialog '^Insert from Library$' 30
+focus-widget librarySearch
+type 'Plain plate'
+wait-log '^Library browser selected test-profiles/plain-plate: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Mount Component: library part plain-plate inserted as ' 60
+focus-main
+wait-log '^Mount Component: C[0-9]+ placed at the view.s middle, isolated for its mount setup$' 30
+wait-log '^Message band: hint Mount Component: Click the component.s flat face that will lie on the profile, or a round face for a shaft' 30
+wait-log '^Message band full: hint Only .* is shown while you pick its mount face and holes[.] The rest of the design comes back after that[.]$' 30
+wait-log '^Panel Mount Component message: hint: Click the component.s flat face that will lie on the profile, or a round face for a shaft$' 30
+wait-idle
+expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^null$'
+mark
+key Escape
+wait-log '^Command Mount Component cancelled' 30
+wait-log '^Mount Component: the isolation for the mount setup ended$' 30
+wait-idle
+expect-model-text '{"query": "instances", "shown": true}' 'component_name=Upright.body' '^F1[.]b0$'
+expect-never 'TestDriver: FAIL'

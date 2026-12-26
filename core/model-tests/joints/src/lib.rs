@@ -175,6 +175,53 @@ mod held_sketch_placements_6125_tests;
 // Geometry of another component taken into such a sketch: on the edge as
 // shown, or refused in words (mitcad#6140).
 mod moved_projection_6140_tests;
+// Rings and keys placed on shaft grooves (mitcad#6397).
+mod mount_groove_tests;
 // A pin placed on another part's hole mount frame, and sized by the hole
 // (mitcad#6398).
 mod hole_frames_6398_tests;
+// The degrees of freedom worked out again only when something they depend on
+// changes, and the joints query without them (mitcad#6427).
+mod dof_kept_6427_tests;
+
+// Flexible occurrences made unique, and the studies and Positions that move
+// their joints (mitcad#6507).
+mod unique_flexible_6507_tests;
+
+// Joints of threaded ends: their depth, the Gap and what the threads are to
+// each other (mitcad#6756).
+mod threaded_ends_6756_tests;
+
+// Flatten of a sub-assembly placed twice with a flexible linked component in
+// it (mitcad#6654).
+mod flatten_flexible_6654_tests;
+
+// Designs saved with an explode step whose direction or axis is taken from
+// an occurrence that is gone (mitcad#6658).
+mod explode_gone_axis_6658_tests;
+
+// Explode views edited while a step's geometry is gone, and a direction
+// outside the view's component refused in words (mitcad#6667).
+mod explode_gone_edit_6667_tests;
+
+// Explode steps whose distance or angle uses a parameter: renamed with it,
+// and its delete refused (mitcad#6678).
+mod explode_parameters_6678_tests;
+
+// Explode views follow one of the bodies moved into a component, and go on
+// turning about the same line (mitcad#6660).
+mod explode_part_moved_6660_tests;
+
+// A joint drag's step and an explode's frame read each occurrence a few
+// times, not once for every other one (mitcad#6623).
+mod lookups_6623_tests;
+
+// Explode views leave what the destination of moved bodies had where it was,
+// and a sketch moved alone changes no step (mitcad#6668).
+mod explode_others_stay_6668_tests;
+
+// The size of a component by the hole it is placed in, and a threaded end in
+// an ordinary body (mitcad#6920).
+mod holes_6920;
+mod size_by_hole_6920_tests;
+mod threaded_end_in_hole_6920_tests;

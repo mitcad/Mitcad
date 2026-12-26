@@ -147,11 +147,29 @@ the profile away from the start: the outside grows and holes shrink;
   the object: an object that lies wholly behind the start along the
   direction (after `flip`), and ahead of it the other way, is reached the
   other way, as a cut sketched on a plate's face (its normal out of the
-  material) up to the plate's far face. An object reached neither way, in
-  the start's own plane, fails the feature (`the target lies where the
+  material) up to the plate's far face. Where the object lies itself
+  decides the way, whatever its offset: up to a plane 10 behind the start
+  with offset 15 the extrusion runs 25 back. An object reached neither
+  way, in the start's own plane, fails the feature (`the target lies where the
   sweep starts, which leaves it no length`); so does a target plane
   parallel to the direction (`the sweep runs parallel to the target
   plane`).
+  - With `"both_sides": true` (default false, left out when false;
+    the panel's Direction **Symmetric** with Extent **To
+    Object**) it goes as far on the other side of the start: every line of
+    the extrusion is as long behind the start as it is from the start (the
+    profile plane, an offset, or a start object's plane) to the object,
+    the offset added on both sides. The object may lie on either side of
+    the start, whatever `flip` says, and is any object one side takes, of
+    another component by its `object_links`; the extrusion follows it when
+    it moves. Up to a plane parallel to the start it is the solid of a
+    `symmetric` distance; up to a slanting plane, a curved face or a body
+    the far end is the mirror image, about the start along the extrusion's
+    direction, of the end at the object. `taper`, `taper_edges` and a thin
+    wall are the same both ways. The caps are named as two sides':
+    `start(<region>)` at the object, `end(<region>)` opposite. A curved
+    start face, and a curved face as the profile, are refused (`a
+    symmetric extrusion up to an object cannot start from a curved face`).
 - `{"type": "through_all", "both_sides": false}`: past every participant
   body (all bodies when there are none), one way or both.
 - `{"type": "to_next"}`: one side up to the first face of the bodies ahead
@@ -390,8 +408,8 @@ stays straight:
 }
 ```
 
-- `side1`: side one's sets; a `symmetric` extent, and `through_all` with
-  `both_sides`, lean side two's walls by the same sets (mirrored).
+- `side1`: side one's sets; a `symmetric` extent, and `through_all` or
+  `to_object` with `both_sides`, lean side two's walls by the same sets (mirrored).
   `side2`: side two's own sets, only with `two_sides`. A side without its
   key leans all its walls by its `taper`; no `taper_edges` leans every
   wall by the sides' tapers.
@@ -477,7 +495,7 @@ distance).
   read in the feature's component, and the feature depends on it and on
   the features the name refers to.
 - It takes every extent of profiles: `distance`, `symmetric`,
-  `to_object`, `through_all` (one way or `both_sides`), `to_next` and
+  `to_object`, `through_all` (each one way or `both_sides`), `to_next` and
   `two_sides` of any of their sides, each side with its `taper` as for
   profiles (the outside grows away from the face and its holes shrink
   with a positive taper; up to an object only along the face's normal).
@@ -486,7 +504,12 @@ distance).
   `through` it), a point or a line (the plane through it parallel to the
   face), of the face's own body or another one, moved by the side's
   `offset`; the face's prism past it, trimmed where it reaches it (the
-  caps there named as the side's far cap). A stepped block's lower top
+  caps there named as the side's far cap). A one-sided extrusion of a
+  planar face goes toward the object, as one of profiles does: up to an
+  object wholly behind the face it runs into the material whatever `flip`
+  says, 10 long up to a plane 10 behind the face and 25 long with offset
+  15, and the automatic operation is then `cut` (a curved face keeps its
+  direction). A stepped block's lower top
   extruded `to_object` the higher top's face with `join` fills the step:
   one level body. Through all: past every participant body (all bodies
   when none are listed) from the face, as for profiles (`there are no
@@ -1252,7 +1275,7 @@ shows it again when it is opened.
   (`signed_distance`, the revolve axis checks), `features/extrude_scope.rs`
   (`CutScope::apply`, `CutScope::machines`, `KEPT_WHOLE`,
   `KEPT_WHOLE_ONLY`, `KEPT_WHOLE_ROW`, `CutTargetRow::kept_whole`, the row
-  reasons), `core/model/src/document/auto_operation.rs`,
+  reasons), `core/model-commands/src/document/auto_operation.rs`,
   `features/join_elsewhere.rs`, `sheet/rederive.rs` and
   `sheet/rederive_bends.rs` (`SheetWalls`), the panel
   `app/commands/ExtrudeCommands.cpp` (`extrudeCommand`) and
@@ -1263,7 +1286,8 @@ shows it again when it is opened.
   one compound for To Next and up to a body, `outline_walls`,
   `not_across_error`, `runs_into`, `taper_closure`,
   `detail::offset_outlines`, `detail::offset_sweep_face`),
-  `geometry/src/face_extrude.cpp` (`Kernel::extrude_face`),
+  `geometry/src/face_extrude.cpp` (`Kernel::extrude_face`, with a
+  `turns_to_target` of its own),
   `geometry/src/wall_taper.cpp` (`ExtrudeSide::walls`,
   `FaceExtrudeSpec::walls1` and `walls2`, `KernelError::TAPER_EDGES_*`),
   `geometry/src/profile_offset.cpp` (`offset_regions`,
@@ -1420,8 +1444,10 @@ with bodies, or made a new body.
   axis for half a turn or more (`the face reaches 0.64 mm past the
   revolve axis; it can only turn less than half a turn`; up to an object:
   `…, and the turn up to the object is half a turn or more`) or has the
-  axis through it fails the feature, and so does an object the turn does not reach with
-  the whole face (`the target does not cut across the whole profile`); no
+  axis through it fails the feature, and so does an axis square to the face,
+  beside it or at its rim, about which it turns within its own plane and
+  sweeps no volume (`the revolve axis is square to the face`), and an object
+  the turn does not reach with the whole face (`the target does not cut across the whole profile`); no
   other profile is taken instead. Faces: `side(<edge>)` from each edge of
   the face off the axis (by the edge's name in the body, an edge without
   one by its index among the face's edges), `start(<face>)` and
@@ -1625,9 +1651,12 @@ others take those their subsections name):
     pattern has made them so far, the copies of the features before it
     included, so a hole through all of a flange the pattern copies goes
     through that copy of the flange, also where the bodies before the
-    pattern end short of it. Elements that reach no body are skipped. A
-    cut or join applies them in one boolean when that gives the same
-    bodies (nothing split apart).
+    pattern end short of it. Elements that reach no body are skipped; a
+    join's copy that touches a body without merging with it (along an edge,
+    or a bearing's ball in its groove) is a body of its own, with the
+    warning of [Extrude's operations](#extrudes-operations). A cut or join
+    applies them in one boolean when that gives the same bodies (nothing
+    split apart, no copy a body of its own).
   - `identical` and `optimized` move the feature's tool to every element
     and combine all at once. `optimized` with fillets or chamfers among
     the features copies the faces the features made instead
@@ -1786,6 +1815,8 @@ others take those their subsections name):
   pattern's copy left out at its own element and copied at the outer
   ones. Of bodies, the body of a skipped copy is not made and the others
   keep their ids.
+- `unrounded_edges` (circular patterns of features):
+  [Edges a circular pattern's copies leave as they are](#edges-a-circular-patterns-copies-leave-as-they-are).
 - `cell_names` (rectangular, circular and path patterns):
   [Copies of a grid named by their cells](#copies-of-a-grid-named-by-their-cells).
 - `context`, `follow`, `released` and the `…occurrence` fields: patterns of
@@ -1897,6 +1928,9 @@ the design changes:
   circular edge's centre, a sketch point, a construction or origin point,
   a fixed point). A plane stands at its distance along the direction, a
   point at its projection on it. Each direction has its own objects.
+  A pattern of components picks them on any occurrence with
+  `from_occurrence` and `to_occurrence` ([Patterns of
+  components](#patterns-of-components)).
 - The distance D runs along the direction's axis from `from` to `to`
   (negative: against it). The last copy's `from` lands `offset` before
   `to` (past it with a negative offset): the step is
@@ -1912,9 +1946,9 @@ the design changes:
   `from` (`direction 1 has no face, edge or point to measure from`),
   without `to` (`direction 1 has no object to pattern to`) or with a
   `distance` (`direction 1 patterns to an object and has no distance of
-  its own`); a spacing or extent whose direction has `from`, `to` or
-  `offset`; an object that is not a face, a plane, an edge or a point (an
-  axis, a body, sketch curves).
+  its own`); a spacing or extent whose direction has `from`, `to`,
+  `offset` or their occurrences; an object that is not a face, a plane,
+  an edge or a point (an axis, a body, sketch curves).
 - The pattern fails, its message in words and the object's place
   painted, when an object is no longer in the design (`direction 1, the
   object to pattern to is no longer in the design`: its body or feature
@@ -2088,6 +2122,9 @@ row's parameter values:
 - `variables`: columns to parameters, `{"W": "Pocket_W"}`, each under
   the slot `variables.<column>`.
 - `suppressed_elements`: rows left out, by their numbers (from 1).
+- A feature whose suppression condition holds with a row's values is left
+  out of that row's copy. The pattern is made again when a cell of a table
+  that such a condition reads changes, in the undo step of the table's edit.
 - `combine` and `combine_any` (bodies, and patterns of bodies among the
   features): as a rectangular pattern's
   ([Patterns](#patterns)): each row's copy that touches its original is
@@ -2096,10 +2133,18 @@ row's parameter values:
   (`combine applies to bodies and patterns of bodies only`);
   `combine_any` needs `combine`.
 
-Row k's copy is `inst<k>`, its mount frame `row<k>`. Fields, rows that
+Row k's copy is `inst<k>`, its mount frame `row<k>` (a joint origin on
+`{"mount": "F9:mount(row2)"}` follows row 2). Fields, rows that
 fail and limits: [docs/table-patterns.md](../../../../docs/table-patterns.md).
 Its preview lists `element_points` as the other patterns' do. A copy
 that lands on its original is kept.
+
+The pattern is made again when a cell changes in its table, or in another
+table that a parameter following the row's values looks its value up in
+(`Head = XLOOKUP(Size; Screws.Size; Screws.dk)` with a column that sets
+`Size`), in the undo step of the table's edit. So it is when the
+expression or the limits of a parameter that follows the row's values
+change, also where its value in the design stays.
 
 #### scale_pattern
 
@@ -2641,7 +2686,9 @@ them reads and saves as one made before.
   a hole whose size a thread, a press fit or a nut pocket sets, or with a
   `cut_scope`: a tapped hole's thread takes the size of its series (UNC
   stays UNC, a coarse metric pitch the coarse pitch, a fine one the
-  nearest fine pitch) at or below its major diameter times the factor,
+  nearest fine pitch, of [ISO 261's clause
+  5.4](holes-machine-elements.md#finer-iso-metric-pitches-of-iso-261-clause-54)
+  only for a thread of it) at or below its major diameter times the factor,
   its bore that size's minor diameter (a custom thread's major diameter
   times the factor at its pitch); a press fit keeps its `interference`
   at the scaled nominal diameter; a nut pocket's `across_flats` is
@@ -2651,8 +2698,10 @@ them reads and saves as one made before.
   its series that small) is left out with `copy <n> is left out: …`
   (`its thread has no standard size as small as the scaled copy in the
   same series`); the rest builds. The `threads` query lists a scaled
-  copy's cosmetic thread at the size it is built with, so a
-  drawing's hole callout of the copy names that size. Other features (an extrusion from an
+  copy's cosmetic thread at the size it is built with, and a
+  hole callout of a copy, a drawing's or the model's, writes the copy's
+  own sizes ([Hole callouts and the reference
+  look](drawing-annotations.md#hole-callouts-and-the-reference-look)). Other features (an extrusion from an
   object, a revolve, a sweep) scale about their centre of mass. A copy of
   a cut that lies wholly inside the body and opens none of its faces is
   left out, with the warning `a scaled copy of <feature> lies wholly
@@ -2701,7 +2750,10 @@ them reads and saves as one made before.
   be built again with stepped values: its copies keep its own sizes`. A
   copy whose stepped value reaches 0 or less (from a value above 0), or
   whose values build nothing, is left out with `copy <n> is left out: …`;
-  the rest builds. Features only (`only copies of features take parameter
+  the rest builds. The pattern is made again, in the edit's undo step,
+  when a table, an expression or a limit changes that the parameters
+  following a stepped one are worked out with, also where their values in
+  the design stay. Features only (`only copies of features take parameter
   steps: …`).
 - **`boundary`** (`rectangular_pattern`): `{"type": "face", "face":
   <planar face>}` or `{"type": "profile", "profile": {"sketch": …,
@@ -2784,6 +2836,11 @@ group (`test_scale_across_keeps_cylinders`) and with the real kernel
  "objects": {"type": "components", "occurrences": ["O3", "O4", "O5"]},
  "direction1": {"axis": "x", "quantity": 2, "distance": 20}, "distance_type": "spacing",
  "follow": {"feature": "F7", "occurrence": "O1"}}
+{"type": "rectangular_pattern", "objects": {"type": "components", "occurrences": ["O2"]},
+ "direction1": {"axis": "x", "quantity": 4,
+                "from": {"body": "F1.b0", "face": "F1:side1"}, "from_occurrence": "O2",
+                "to": "F6", "to_occurrence": "O9", "offset": 2},
+ "distance_type": "to_object"}
 ```
 
 `objects` of a Rectangular, Circular or Path Pattern or a Mirror may be
@@ -2798,14 +2855,34 @@ feature's component; omitted: its first placement).
 - References on other occurrences: `direction<n>.occurrence`,
   `axis_occurrence`, `axis2.occurrence`, `path_occurrence` and
   `plane_occurrence` name the absolute path of the occurrence whose
-  component the axis, path or plane is geometry of (omitted: the
-  feature's component). They are resolved there and carried through the
-  occurrences' placements at this point of the timeline, so the copies
-  follow when that occurrence moves or turns. A path on another
+  component the axis, path or plane is geometry of (`""`: the root;
+  omitted: the feature's component). They are resolved there and carried
+  through the occurrences' placements at this point of the timeline, so
+  the copies follow when that occurrence moves or turns. A path on another
   occurrence is lines and arcs of a sketch (`sketch_curve`, `curves`); its
   elements are worked out in the sketch's component and carried into the
   feature's. A reference whose sketch or construction feature is not in
-  the component its occurrence places is refused.
+  the component its occurrence places is refused. Replace Component
+  re-points the axes, path and plane of a Circular Pattern, a Pattern on
+  Path and a Mirror picked on the replaced occurrence, or marks them
+  ([Replace Component](linked-designs.md#replace-component)).
+- Distance Type `to_object` (Rectangular Pattern): `from` and `to` as for
+  the other objects (To an object under
+  [rectangular_pattern](#rectangular_pattern)), each with the absolute
+  path of the occurrence it is geometry of, `direction<n>.from_occurrence`
+  and `direction<n>.to_occurrence` (`""` the design's root; omitted: the
+  feature's component). `from` is usually a face of the occurrence the
+  pattern repeats, `to` a plane, point or face anywhere in the assembly.
+  Both are measured on every recompute where their occurrences stand at
+  this point of the timeline, so the copies are spaced again when the
+  object, either occurrence, the component's size or the quantity
+  changes; Replace Component and Make Unique carry them to the new
+  component. `symmetric` and the `two_sided` layout work as for bodies.
+  An object or an occurrence that is gone fails the feature (`direction 1,
+  the object to pattern to is no longer in the design`) without copies;
+  one whose feature is not in the component its occurrence places is
+  refused (`the object to measure from or to pattern to is not geometry of
+  the component it is picked on`).
 - Mirror: a copy is the same component, so its placement must stay
   rigid: the mirror image `R ∘ P` of the source's placement `P` is
   reflected again in one of the component's own planes through the
@@ -2834,8 +2911,8 @@ feature's component; omitted: its first placement).
   the least aligned axis (`c` the origin) until it is edited.
 - `follow` (the three patterns): the copies go to the instances of an
   earlier Rectangular, Circular or Path Pattern or Pattern at Points
-  (`feature`), in the component `occurrence` places (omitted: the
-  feature's own): at each active element `T` of it (suppressed elements
+  (`feature`), in the component `occurrence` places (`""`: the root;
+  omitted: the feature's own): at each active element `T` of it (suppressed elements
   left out, the feature's own `suppressed_elements` too, by the followed
   pattern's numbers) the copy is `W ∘ T ∘ W⁻¹ ∘ P`, `W` that
   occurrence's placement in the feature's component. A fastener set
@@ -2847,7 +2924,9 @@ feature's component; omitted: its first placement).
   its copies`). The followed pattern is not a reference: deleting it is
   allowed, and the feature then fails with `the pattern the components
   follow is no longer in the design` and keeps no copies; it must come
-  before the feature in the timeline.
+  before the feature in the timeline. Replace Component re-points it to
+  the replacement's pattern, or marks it
+  ([Replace Component](linked-designs.md#replace-component)).
 - Identity: the copies are definition-state occurrences owned by the
   feature, keyed by `pattern: {"feature", "source", "step": [i, j, k]}`
   in the design file (Pattern at Points' keep `target`): the copy's steps
@@ -2871,12 +2950,10 @@ feature's component; omitted: its first placement).
 - Refused: `scale`, `scales`, `scale_center` (`copies of components
   cannot be scaled`), `combine`, `combine_any` (`copies of components
   cannot be joined`), `skipped_copies` (`copies of components cannot be
-  skipped; suppress their instances`), `inner_elements`, and Distance
-  Type `to_object` (`a pattern of components is spaced by Spacing or
-  Extent`); `compute` and `cell_names` are ignored. The occurrence fields,
-  `context` and `follow` on bodies, features or faces: `references on
-  other components and followed patterns are for patterns of
-  components`.
+  skipped; suppress their instances`) and `inner_elements`; `compute`
+  and `cell_names` are ignored. The occurrence fields, `context` and
+  `follow` on bodies, features or faces: `references on other components
+  and followed patterns are for patterns of components`.
 - Their preview's `element_points` are `null`.
 
 ### Mirrors and patterns of sheet metal bodies
@@ -2983,7 +3060,9 @@ is a valid sheet metal body keeps the copies sheets
   circular and path patterns and what they share: `Copying::place`,
   `Scaling`, `RectangularLayout`, `RectangularPatternDef::elements`,
   `SpacingType::ToObject`, `PatternDirection::from`, `to_object_step`,
-  `position_along`, `PathRun`, `PathBend`, `path_run`, `first_bend`,
+  `position_along`, `RectangularPatternDef::placed_references_mut` (the
+  picks on occurrences, resolved by `component_pattern.rs`'s `axis_at`,
+  `plane_at` and `point_at`), `PathRun`, `PathBend`, `path_run`, `first_bend`,
   `path_turn`, `turn_axis` set in `PathPatternDef::elements`,
   `report_element_points`, `originals_box`, `own_faces_box`,
   `record_copy_box` from `adjust_copies_among`, `record_copies_source`
@@ -3086,7 +3165,8 @@ is a valid sheet metal body keeps the copies sheets
   `two_sided_pattern_3209_tests.rs`, `pattern_to_object_3316_tests.rs`,
   `surface_loft_pattern_4049_tests.rs`, `faces_on_themselves_4476_tests`,
   `path_pattern_inner_element_tests.rs`);
-  `core/model-tests/parts/src/component_pattern_3111_tests.rs`;
+  `core/model-tests/parts/src/component_pattern_3111_tests.rs` and
+  `component_to_object_6559_tests.rs`;
   `core.model.appearance` (`made_from_3158_tests.rs`); `app.unit`
   (`material_default_entry.cpp`); `core.import`
   (`a_path_pattern_of_a_pattern_copies_the_element_the_file_copies`,
@@ -3102,7 +3182,8 @@ is a valid sheet metal body keeps the copies sheets
   (`core/tests/test_surface_loft_pattern.cpp`, real kernel); the CLI
   tests `cli.f4_pattern_two_axes`, `cli.f4_pattern_lattice`,
   `cli.f4_pattern_edge_path`, `cli.f4_pattern_scaled`,
-  `cli.pattern_to_object_face`, `cli.pattern_rim_pieces`,
+  `cli.pattern_to_object_face`, `cli.pattern_components_to_object`,
+  `cli.pattern_rim_pieces`,
   `cli.pattern_rim_pieces_reported`, `cli.mirror_faces_reported`,
   `cli.rectangular_pattern_two_sides_reported`,
   `cli.pattern_on_path_run_reported`, `f3d.corpus_designs`' row `fc4f1709`,
@@ -3113,8 +3194,9 @@ is a valid sheet metal body keeps the copies sheets
   `sheet_mirror_body_join`, `sheet_mirror_reported` (with
   `core/model/src/sheet/body_copy.rs`'s unit tests and
   `core/model/src/sheet/pick_tests.rs`); the UI tests `pattern-to-object`
-  (`tools/ui-scripts/pattern-to-object.mitcad-ui`) and
-  `tools/ui-component-patterns-test.sh`. The reported-design tests are
+  (`tools/ui-scripts/pattern-to-object.mitcad-ui`),
+  `component-to-object` (`tools/ui-scripts/component-to-object.mitcad-ui`)
+  and `tools/ui-component-patterns-test.sh`. The reported-design tests are
   skipped without their designs under `MITCAD_MITCAD_REPORTED`.
 
 ### mirror
@@ -3425,6 +3507,17 @@ motion; it also moves the 3D curves of earlier features.
 - `curves`: uids of earlier features of its component that make a 3D
   curve, moved by the same transform ([Moved feature
   curves](#moved-feature-curves)).
+- `context` (optional): the absolute path of the occurrence of the
+  feature's component the move is seen at (`"O7"`). Points and axes picked
+  in other components are taken into the feature's component through it
+  when none of their paths passes through an occurrence of that component
+  ([Points and axes picked in other
+  components](#points-and-axes-picked-in-other-components)); numbers and
+  the component's own geometry do not depend on it. Omitted, or when the
+  path no longer ends in an occurrence of that component: its first
+  occurrence. Move/Copy and Move Face write it when the first body or face
+  was picked at another occurrence than the component's first. It does not
+  keep the occurrence from being deleted.
 
 A rotation and a translation (a `move`, an `align`) place the body as a
 location on its own shape: its faces keep their geometry and the display
@@ -3514,12 +3607,13 @@ occurrence's absolute path from the root (`"O1/O4"`; `""` the root), as
   (`from_occurrence`, `to_occurrence`, `point_occurrence`,
   `axis_occurrence`, in that order) passes through; else through the
   occurrence a `move_occurrence` records in `parent_occurrence`
-  ([move_occurrence](#move_occurrence)); else through its first
-  occurrence. A part moved in a parent component used twice, with its
-  point picked through the second occurrence of the parent
-  (`"from_occurrence": "O7/O3"`, O7 that occurrence), lands on the
-  picked target where that occurrence shows it; the parent's other
-  occurrences show the same new placement in the parent.
+  ([move_occurrence](#move_occurrence)), a `move` or a `move_face` in
+  `context`; else through its first occurrence. A part moved in a parent
+  component used twice, with its point picked through the second
+  occurrence of the parent (`"from_occurrence": "O7/O3"`, O7 that
+  occurrence), lands on the picked target where that occurrence shows it;
+  the parent's other occurrences show the same new placement in the
+  parent.
 - A root-level point or axis (`""`) of a move that works in a deeper
   component (a part picked inside a sub-assembly moves in its parent) is
   written with the root path, so that it is read in the design's
@@ -3741,7 +3835,7 @@ A `frame_to_frame` motion reports none.
   `direction_in` (`point_pattern.rs`); the frame of a point and axes
   shared with Coordinate System (`coordinate_system::frame_from`,
   `check_frame`, `frame_of`, `offset_and_turned`, `direction`);
-  `FeatureDef::makes_curve`, `FeatureOutput::curve`;
+  `FeatureDef::makes_curve`, `Extras::curve`;
   `Document::feature_curves` (`document/datums.rs`); `Document::frame_now`
   and the frozen pivot point (`document/save_component.rs`); the move's
   places in `document/replace_component/picks.rs`; `turn_move`
@@ -5232,10 +5326,13 @@ stake weld, its bead a solid body or cosmetic curves.
 
 ```json
 {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 5, "process": "135"}
+{"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 6, "leg2": 4, "penetration": 1}
 {"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 4,
  "edges": ["E{F2:side0|F2:side1}"], "side": "both", "length": 30, "pitch": 50}
 {"type": "weld", "kind": "groove", "body": "F2.b0", "other": "F1.b0", "size": 6,
  "edges": ["E{F2:side1|F2:top}"], "angle": "60 deg", "root_gap": 2}
+{"type": "weld", "kind": "groove", "body": "F2.b0", "other": "F1.b0", "size": 8,
+ "edges": ["E{F2:side1|F2:top}"], "bevel1": "30 deg", "bevel2": "15 deg", "root_gap1": 1, "root_gap2": 2}
 {"type": "weld", "kind": "spot", "body": "F2.b0", "other": "F1.b0", "size": 5, "pitch": 25}
 {"type": "weld", "kind": "stake", "body": "F2.b0", "other": "F1.b0", "size": 3, "bead": "cosmetic"}
 {"type": "weld", "kind": "fillet", "body": "F5.b0", "other": "F3.b0", "size": 4,
@@ -5243,13 +5340,24 @@ stake weld, its bead a solid body or cosmetic curves.
 ```
 
 - `kind`: `fillet`, `groove`, `spot` or `stake` (the table below).
-- `body`, `other`: the first part and the second; they must differ.
+- `body`, `other`: the first part and the second; they must differ, but for
+  a groove along a part's own seam ([Groove welds along a seam and across a
+  gap](#groove-welds-along-a-seam-and-across-a-gap)).
 - `edges`: the joint edges to weld, names on the first part; left out:
   found on the parts as they are at the weld's point of the timeline (per
   kind, below), so that the weld follows the parts when they change or
   move.
 - `size` (mm, more than 0, at most 1000): the leg, depth, nugget diameter
   or width, by kind.
+- `leg2` (mm, `fillet` only, more than 0, at most 1000): the leg along the
+  second part (z2); `size` is then the leg up the first part (z1). Left
+  out: as long as `size`.
+- `penetration` (mm, `fillet` only, 0 to 1000, default 0): how far the
+  bead reaches under the first part from the joint edge (s), along the
+  second part's face; its side goes straight from there to the end of the
+  leg up the first part. A solid bead takes what lies in the first part
+  out of it, so that part must then be one of the weld's own component; a
+  cosmetic bead changes no part.
 - `side`: `arrow` (default) welds the edges listed; `other` the joint
   edges across the first part from them (on the same contact face, running
   the same way, facing the other way: a tee's other side, a plate's far
@@ -5262,9 +5370,22 @@ stake weld, its bead a solid body or cosmetic curves.
   `length`), centred along each joint edge; a joint edge shorter than one
   weld is welded whole. A spot weld takes `pitch` only (default four
   diameters).
-- `angle` (radians, `"60 deg"`; groove only): the included angle, default
-  60°, 0 to 170°.
-- `root_gap` (mm, groove only, default 0).
+- `angle` (radians, `"60 deg"`; groove only): the included angle, half of
+  it in each part, default 60°, 0 to 170°.
+- `bevel1`, `bevel2` (radians, `"30 deg"`; groove only, both or neither,
+  not with `angle`): the bevel angles in the first and the second part,
+  each from square to the part's surface, 0 to 85°; 0 leaves that part's
+  side square.
+- `root_gap` (mm, groove only, default 0): how wide the groove's root is,
+  half of it on each side of the joint (the contact face); across a seam the
+  gap itself is the least.
+- `root_gap1`, `root_gap2` (mm, groove only, not with `root_gap`, default 0
+  each): the root gap on each side by itself, from the joint to the groove's
+  root in the first part (g1, on `bevel1`'s side) and in the second (g2). The
+  root is as wide as both, and the groove opens `root_gap1 + size ·
+  tan(bevel1)` into the first part at the surface, `root_gap2 + size ·
+  tan(bevel2)` into the second. A `root_gap` of 2 is the same groove as 1 and
+  1.
 - `bead`: `solid` (default) makes the bead a new body of the feature (the
   pieces of a weld united); `cosmetic` makes no body and changes no part:
   the weld's runs (a spot's circle) are the feature's curves, drawn in the
@@ -5291,8 +5412,8 @@ first part, and `d2` up the side face, away from the second part.
 
 | `kind` | `size` | What it makes |
 | --- | --- | --- |
-| `fillet` | the leg | a triangular bead in the corner between the parts, its legs `size` along `d1` and `d2`; without `edges`, every joint edge where a fillet fits (all round a profile's end; an edge facing into a hollow the part closes round, such as a tube's bore, is left out); a continuous fillet is wrapped round the joint's convex corners (its section revolved about the corner) |
-| `groove` | the depth | a butt joint's preparation: a V of the included `angle` (0 for a square groove, which then needs a `root_gap`) opened by `root_gap`, `size` deep from the side face's surface, centred on the contact face; a solid groove weld cuts the preparation out of both parts (both must then be parts of the weld's own component) and its bead fills it; without `edges`, along the joint's longest edge |
+| `fillet` | the leg | a triangular bead in the corner between the parts, its legs `size` along `d2` and `leg2` along `d1`, reaching `penetration` under the first part; without `edges`, every joint edge where a fillet fits (all round a profile's end; an edge facing into a hollow the part closes round, such as a tube's bore, is left out); a continuous fillet is wrapped round the joint's convex corners (its section revolved about the corner) |
+| `groove` | the depth | a butt joint's preparation: a V of the included `angle` or of the two bevel angles (all 0 for a square groove, which then needs a root gap) opened by `root_gap`, half on each side of the contact face, or by `root_gap1` and `root_gap2`, `size` deep from the side face's surface; a solid groove weld cuts the preparation out of both parts (both must then be parts of the weld's own component) and its bead fills it; without `edges`, along the joint's longest edge; parts that do not meet face to face are welded across the gap between them ([below](#groove-welds-along-a-seam-and-across-a-gap)) |
 | `spot` | the nugget's diameter | resistance spots on a lap joint, nuggets `size` across and half as high centred on the faying surface, one diameter in from the joint edge, `pitch` apart, centred along it and at least one diameter from its ends; without `edges`, along the joint's longest edge |
 | `stake` | the width | a weld through the second part into the first (a web welded through a flange from its far side): `size` wide, centred on the first part's thickness at the joint, through the second part and `size` into the first; without `edges`, along the joint's longest edge |
 
@@ -5300,20 +5421,34 @@ A straight weld is its section extruded along its joint edge, a round one
 (a round tube's end) the section revolved about the circle's axis, one
 along any other curve (a spline, an ellipse) the section swept along the
 edge. The parts keep their ids and are not modified, but by a solid groove
-weld's preparation. The weld's result keeps its joint edges, its welds
+weld's preparation and a solid fillet weld's `penetration`. A fillet wrapped
+round a corner of the joint is wrapped there with its part outside the first
+part. The weld's result keeps its joint edges, its welds
 along them and their totals in its inputs (`feature_inputs` lists the
 welds' runs as polylines in `edges`), which the [`welds`](#welds) query,
 the lists and drawings read; welds are not kept in the result store (their
 runs are made again on opening).
+
+**The bead's name:** the body of a solid bead is named `WeldBody<n>`, `n`
+the number a new body would get (`Body1`, `Body2`, `WeldBody3`, `Body4`); a
+renamed one keeps its name, and so do the beads of designs saved before
+(`Body<n>`).
+
+**Preview:** the preview's report of a fillet has `weld_corner`, the angle
+in degrees between the parts' faces the bead lies in, at the middle of its
+first joint edge.
 
 **Face names:** weld piece `k` (from 0) has the curves `10 k + 1` on
 (`side(c1)` …); a corner's wrap after the pieces likewise.
 
 **Refused, in words:** the same part twice ("the weld needs two different
 parts"), a field the kind does not use ("only a groove weld has an angle",
-"a spot weld has no length; its pitch spaces the spots"), `length` without
+"only a fillet weld has a second leg", "a spot weld has no length; its pitch
+spaces the spots"), one bevel angle without the other or beside `angle`,
+`root_gap` beside `root_gap1` or `root_gap2`, a root gap below 0 or above
+1000 mm in all, `length` without
 `pitch` or the other way round, a pitch not more than the length, a size
-not greater than zero or above 1000 mm, a groove angle above 170°, a square
+not greater than zero or above 1000 mm, a groove angle above 170°, a bevel angle above 85°, a square
 groove without a root gap, another side of a spot or stake weld, a process
 text that is empty or too long; at an edge listed: one whose curve the weld
 cannot follow ("the weld cannot follow the joint edge's curve"), one not on
@@ -5326,11 +5461,13 @@ faces](#fillet-welds-round-curved-faces)), faces lying nearly flat to each
 other ("the parts' faces at the edge lie nearly flat to each other; a fillet
 weld needs a corner between the parts"), a fillet section that cannot be
 laid in the corner, a side face shorter than
-the leg, a groove deeper than the parts ("the groove is deeper than the
-parts"), a spot off the parts' overlap, a joint without an edge on its
+the leg, a penetration that reaches out of the first part or over a hole
+in it ("the weld's penetration reaches out of the part"), a groove deeper
+than the parts ("the groove is deeper than the parts"), a spot off the parts' overlap, a joint without an edge on its
 other side; without edges, parts whose edges meet nowhere a weld fits ("no
 edge of the part lies on the other part where this weld fits"); a solid
-groove weld of a part of another component; more than 10 000 welds or
+groove weld of a part of another component, or a solid fillet weld with a
+penetration into one; more than 10 000 welds or
 spots.
 
 The application's command is Weld in the Build tab's Connect group
@@ -5359,8 +5496,9 @@ a corner's wrap, the fields per kind), `core/model-tests/parts`
 the mock kernel, the `welds` query and the lists, a cosmetic bead,
 refusals, an edit followed), `core/model-tests/drawing-views`
 (`model_weld_symbol_tests.rs`: a symbol from the model's weld), `cli.weld`
-(volumes with OCCT), the UI test `app.ui-weld` (and its Windows and macOS
-wrappers).
+(volumes with OCCT), the UI tests `app.ui-weld` and `app.ui-weld-figure`
+(the panel's figure, two legs, penetration and bevels, the beads' names; and
+their Windows and macOS wrappers).
 
 ## Commands
 
@@ -5543,7 +5681,7 @@ the copy, in one undo step.
 
 <!-- mcp: internal -->
 
-`core/model/src/document/body_clone.rs` (`Document::clone_body`,
+`core/model-commands/src/document/body_clone.rs` (`Document::clone_body`,
 `Document::body_timeline`), `core/model-api/src/body_clone.rs`. Tests:
 `core/model-tests/assembly/src/clone_body_3834_tests.rs`.
 
@@ -5665,7 +5803,7 @@ joints that place the body's component.
 
 <!-- mcp: internal -->
 
-`Document::body_timeline` in `core/model/src/document/body_clone.rs`; the
+`Document::body_timeline` in `core/model-commands/src/document/body_clone.rs`; the
 classification is `core/model/src/recompute/final_bodies.rs`'s. Tests:
 `core/model-tests/assembly/src/clone_body_3834_tests.rs`.
 
@@ -5681,7 +5819,8 @@ totals (the welds that are built).
 ```json
 {"count": 1, "length": 200.0, "volume": 2500.0, "mass": 0.019625,
  "welds": [{"uid": "F3", "name": "Weld1", "kind": "fillet", "side": "arrow", "bead": "solid",
-            "process": "135", "size": 5.0, "body": "F2.b0", "other": "F1.b0",
+            "process": "135", "size": 5.0, "leg2": 5.0, "penetration": 0.0, "corner": 90.0,
+            "body": "F2.b0", "other": "F1.b0",
             "parts": ["Body2", "Body1"], "status": "ok", "joints": 2,
             "edges": ["E{F2:side0|F2:side1}", "E{F2:side1|F2:side2}"], "welds": 2, "spots": 0,
             "all_around": false, "length": 200.0, "section": 12.5, "volume": 2500.0,
@@ -5696,8 +5835,13 @@ round section), `volume` the filler metal's (mm³: a solid bead's as the
 kernel measures it, a cosmetic one's its section along its length and round
 its corners; spot and stake welds lay none), `mass` the filler's (kg) of
 the density of the first part's material (steel when it has none),
-`all_around` whether the joint edges close a loop. A groove's row has its
-`angle` (degrees) and `root_gap`, an intermittent weld's its `weld_length`
+`all_around` whether the joint edges close a loop. A fillet's row has its
+second leg `leg2` and its `penetration` (also where the definition leaves
+them out) and, when built, the `corner` it lies in (degrees between the
+parts' faces); a groove's its bevel angles `bevel1` and `bevel2`, their sum
+`angle` (degrees), its root gaps `root_gap1` and `root_gap2` on the two
+sides of the joint and their sum `root_gap` (mm), an intermittent weld's
+its `weld_length`
 and `pitch`, a spot weld's its `pitch`.
 
 `parts_list` and `build_cut_list` take `"welds": true`: their answers then
@@ -5954,7 +6098,10 @@ one of them takes it as a skeleton:
   construction points or linked 3D sketch points (`{"datum": …}` or
   `{"sketch": …, "point": …}` with `link`), a Pipe or Sweep along that 3D
   sketch's curves, `sketch.project` of a linked curve with `occurrence`, and
-  a joint's origin on a linked point follow the skeleton. A Pipe, a Sweep
+  a joint's origin on a linked point follow the skeleton. Its user
+  parameters come too ([The user parameters of a linked
+  skeleton](linked-designs.md#the-user-parameters-of-a-linked-skeleton)).
+  A Pipe, a Sweep
   or a Loft also runs along a linked curve or 3D sketch itself through its
   `datum_links` ([Paths along curves of another
   component](linked-designs.md#paths-along-curves-of-another-component)).
@@ -6354,10 +6501,18 @@ where the line carried on would cut it:
 
 The lengthened curves keep their names: the cut faces are
 `<split>:split(<split>:side(<curve>))`, a spline's straight piece's `#k`
-beside its own. With `extend` false the curves cut as drawn; curves that
-bound regions, planes, faces and bodies are not lengthened. A line that,
-carried on, still passes beside the body fails the split (`the splitting
-tool does not divide the body`).
+beside its own. With `extend` false the curves cut as drawn; planes, faces
+and bodies are not lengthened. A line that, carried on, still passes beside
+the body fails the split (`the splitting tool does not divide the body`).
+
+Curves that bound regions cut as the regions' edges and are not lengthened,
+with one exception, in `split_body`: where such an edge ends inside a body
+(another curve crosses the chosen one there, for example the projected
+outline of a face a little smaller than the body), the chosen curve goes on
+past that end (drawn on, or lengthened with `extend`), and the edges leave
+one of the bodies whole, the chosen curves themselves are swept as open
+curves are, with the names of open curves' faces. A split the edges make
+stays as it is.
 
 ### Split for the print bed
 
@@ -6390,7 +6545,7 @@ same way. A body without one splits as it lies in the design (−Z down).
   `geometry::extended_tool`), made by `Evaluate::preview_tool` for the
   feature `Cache::preview` names while `Document::preview_state` computes,
   kept in `Recomputed::preview_tool`. Open curves: `extended_chains`
-  (`core/model/src/features/tool_curves.rs`, the geometry of the ends),
+  (`core/model-leaves/src/features/tool_curves.rs`, the geometry of the ends),
   `extended_open_chains` and `curves_sheet`
   (`core/model/src/features/face_refs.rs`), `TrimSurfaceDef::curve_chains`
   (`trim_surface.rs`); the bodies' box and distances are the kernel's
@@ -6403,7 +6558,9 @@ same way. A body without one splits as it lies in the design (−Z down).
   (`test_split.cpp`), `cli.split_extended_curves_reported` (a line beside a
   cylinder with Extend on and off, a line ending halfway into a plate, an
   arc beside a plate, Split Face by a line beside the face),
-  `cli.split_open_curves_reported`.
+  `cli.split_open_curves_reported`; a region's edge that ends inside the
+  body: `resolve_split_tool` (`face_refs.rs`), `edges_stop_inside`
+  (`tool_curves.rs`), `cli.split_curves_past_their_regions`.
 
 ### Mirrored components of asymmetric components
 
@@ -6508,7 +6665,7 @@ component mirrors and Build's mount mirrors do not use this rule.
 - `MirroredComponent`, `Unmirrored`, `mirrored_of`, `along_axis`,
   `reflection_axis` (which says whether the contents are symmetric),
   `place_copies` (`core/model/src/features/component_pattern.rs`); the
-  evaluation's `FeatureOutput::unmirrored`.
+  evaluation's `Extras::unmirrored`.
 - `DocState::take_mirrored_components` after the recompute in
   `Document::apply_inner` and `Document::preview_state`,
   `DocState::settle_mirrored_components` before it, the copies' component
@@ -6710,7 +6867,9 @@ pipe welded round its seam on a main pipe, follows the faces themselves:
   to the edge) stays within 0.0001 mm of the laid ones everywhere (an
   upright face on a flat plate), the weld is built as before; otherwise a
   solid bead is a smooth solid loft through the laid sections (each the
-  corner, the first leg's four points, the second leg's back), an
+  corner, the first leg's four points, the second leg's back; with a
+  `penetration` the end of the second leg, then the four points laid under
+  the first part along its contact face), an
   intermittent weld's pieces each lofted through sections laid along it.
   Two edges of one loop (a seam split in two) meet in the same section
   laid at their shared end, so the beads meet without a gap and are united
@@ -7050,3 +7209,264 @@ needs a yes or no per plane, not the class of every face that the
   `component_pattern_3111_tests.rs`
   (`the_symmetry_of_a_source_is_asked_once_for_the_preview_and_ok`,
   `a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so`).
+
+## Edges a circular pattern's copies leave as they are
+
+A `circular_pattern` of features may name, for single copies, edges the
+patterned fillets and chamfers do not round there (`unrounded_edges`).
+F4 is a fin, F5 its fillet; the first copy keeps one edge:
+
+```json
+{"type": "circular_pattern",
+ "objects": {"type": "features", "features": ["F4", "F5"]},
+ "axis": {"type": "origin", "axis": "z"},
+ "quantity": 5, "angle": 6.283185307179586,
+ "unrounded_edges": [
+   {"element": 1, "edges": ["E{F2:side(c7)|F4:start(r{c1})}"]}]}
+```
+
+- `element` is the copy's element number, `edges` the edges as the fillet
+  or chamfer names them, on the original. That copy rounds the fillet's
+  other edges; with none left it rounds nothing. Neither gives a warning.
+- An edge no patterned fillet or chamfer names changes nothing.
+- A pattern of the pattern leaves the edge at each copy of that element.
+- The copies are built one by one, never as one body copied.
+- An edit (`edit_feature`) that leaves the list out keeps it; the Circular
+  Pattern panel, which has no input for it, edits so. An empty list takes
+  it away.
+- Refused: `edges left unrounded apply to a pattern of features only`,
+  `edges left unrounded need the Adjust or Identical compute option` (the
+  `optimized` option copies the original's faces), `element 0 is the
+  original: its fillet names its edges`, `element <e> is listed more than
+  once`, and an empty `edges`.
+
+The `.f3d` import writes the list where the file kept an edge at a copy: a
+fillet's edge the original's body lacks
+([Edges a fillet rounds only where the body has them](dress-ups.md#edges-a-fillet-rounds-only-where-the-body-has-them))
+that the file's body after the pattern still has at the copy's place,
+where the edge's two faces meet. It is read from that body once; nothing
+is tried.
+
+Code: `CircularPatternDef::unrounded_edges`, `check_unrounded`
+(`core/model/src/features/pattern.rs`), `unrounded_at` and
+`without_edges` (`core/model/src/features/dressup_copies.rs`),
+`leave_kept_edges` (`core/import-replay/src/lost_edges.rs`). Tests:
+`optional_edges_3375_tests` (`core/model-tests/features-patterns`),
+`lost_edges::tests`.
+
+## Groove welds along a seam and across a gap
+
+A `groove` [weld](#weld) needs no contact: it also joins two
+faces that look at each other across a gap, the *lips* of a seam. They are
+of two parts set apart by their root gap, or of one part named as both
+`body` and `other`, such as a tube rolled of sheet:
+
+```json
+{"type": "weld", "kind": "groove", "body": "F1.b0", "other": "F1.b0", "size": 4}
+```
+
+- **The joint.** An edge of the first part between a lip and a side face. A
+  ray from just inside the lip, along its normal and 0.1 mm below the side
+  face (half the depth where that is less), must leave the lip and next
+  enter the other part (or the part itself) through a face that looks back
+  within 45 degrees; so at the edge's middle and at four more places along
+  it. Where the lips open outwards, as a rolled sheet's do, and that ray
+  passes over the other lip's edge, a ray deeper down finds the other lip and
+  the first then runs midway between the two lips' normals. `edges` names
+  such edges on either lip of one part, or on the first of two parts; the
+  same seam named on both its lips is one weld.
+- **Without `edges`** the weld runs along the longest seam there is. Of its
+  edges as long, on each side of each lip, it takes one whose side face has
+  nothing of the parts in front of it: a tube's outside, not its bore. Two
+  parts that meet face to face along any edge are welded there, as before; a
+  gap is looked for only where they do not.
+- **How wide.** A gap is a seam up to 10 mm, three times `size` or the root
+  gap (`root_gap`, or `root_gap1` and `root_gap2` together), whichever is
+  most. A wider one at a named edge is refused:
+  "the gap at the edge is too wide for this groove; to weld across it, make
+  the root gap as wide as the gap".
+- **The section** stands midway between the lips. Its root is as wide as the
+  lips are apart `size` below the side face (at most, along the seam), or as
+  the root gap where that is wider: half on each side, or with `root_gap1`
+  and `root_gap2` each from a joint that parts the lips' distance as the two
+  are to each other, so that a gap of 3 between plates is filled by 1 and 2
+  without cutting a square edge. Its mouth is on each side the root's part
+  there and what that side's bevel angle opens, at least the lips' distance
+  there. Lips that are not parallel, such as a
+  rolled sheet's that stand radially, are so filled all the way. Where the
+  side faces rise beside the seam (the bore, plates out of line) the mouth is
+  raised to where the flanks come out of them, so that no metal is left over
+  the bead. The bead is filled to `size` and no deeper: `size` the wall's
+  thickness fills the seam right through.
+- **The preparation** is cut out of both lips. A square groove (`angle` 0)
+  needs no root gap along an open seam of one part; as wide as the gap, it
+  fills it and cuts nothing.
+- **`side`** `other` or `both`: the seam's edge on the lip's other side face.
+  `length`, `pitch`, `process` and `bead` are as for any groove.
+- **Refused in words**: "no seam of the part fits this groove" (with why
+  the longest does not take it, such as "the groove is deeper than the
+  parts"), "no face of the part faces the edge across a seam". `fillet`,
+  `spot` and `stake` still need two different parts that meet.
+- The [`welds`](#welds) row of a part's own seam has the part once in
+  `parts`.
+
+Code: `core/model/src/features/weld/seam.rs`. Tests: `weld_tests.rs` (a
+rolled tube open and closed, picks, sides, root gap, refusals, plates apart),
+`cli.weld_seam` (the real kernel: parallel and radial lips, volumes,
+validity, the drawing symbol) and
+`cli.weld_seam_reported` (a reported tube with radial lips).
+
+## Wing: a solid panel from two airfoils
+
+A straight wing panel, solid, from a root and a tip airfoil: no sketch, no
+plane and no loft is made for it. The profiles are
+[the airfoils' own definition](sketch-geometry.md#an-airfoils-profile-values),
+each a generated one or [a file's](sketch-geometry.md#an-airfoil-from-a-file).
+
+```json
+{"type": "wing", "at": {"face": "xz", "flip": true}, "span": "Span = 800 mm",
+ "root_chord": "RootChord = 300 mm", "tip_chord": "RootChord * 0.6",
+ "sweep_angle": "12 deg", "dihedral_angle": "5 deg",
+ "incidence_angle": "2 deg", "twist_angle": "-3 deg", "twist_axis_ratio": "25 %",
+ "root_profile": {"type": "naca_four_digit", "camber_ratio": "2 %",
+                  "camber_position_ratio": "40 %", "thickness_ratio": "Thick = 12 %"},
+ "operation": "new_body"}
+{"type": "wing", "plane": "xy", "span": -400, "root_chord": 200, "tip_chord": 100,
+ "root_profile": {"type": "naca_four_digit", "camber_ratio": 0.02,
+                  "camber_position_ratio": 0.4, "thickness_ratio": 0.15},
+ "tip_profile": {"type": "naca_four_digit", "camber_ratio": 0,
+                 "camber_position_ratio": 0, "thickness_ratio": 0.09},
+ "trailing_edge": {"type": "custom", "thickness": 1}, "operation": "new_body"}
+```
+
+| Field | Unit | Meaning |
+|---|---|---|
+| `plane`, `center`, `at`, `links` | | where the **root's quarter chord** lies, as a [cylinder's](#box-cylinder-cone-sphere-torus) base center; `center` is `[0, 0]` when left out |
+| `span` | length | from the root to the tip along the plane's normal; negative: against it. Not zero |
+| `root_chord` | length | the root's chord, above 0 |
+| `tip_chord` | length | the tip's chord, above 0; left out: the root's |
+| `sweep_angle` | angle | of the quarter chord line; positive moves the tip towards the trailing edge. Less than 90° either way |
+| `dihedral_angle` | angle | of the quarter chord line; positive raises the tip. Less than 90° either way |
+| `incidence_angle` | angle | of the root's chord against the plane's x axis; positive raises the leading edge. Less than 90° either way |
+| `twist_angle` | angle | the tip's incidence less the root's; negative (the leading edge down) is washout. With the incidence less than 90° either way |
+| `twist_axis_ratio` | share of the chord | the point the incidence and the twist turn each chord about, 0 the leading edge, 1 the trailing edge; left out: 0.25, the quarter chord |
+| `root_profile` | | the root's airfoil |
+| `tip_profile` | | the tip's airfoil; left out: the root's, which it follows |
+| `trailing_edge` | | of the whole panel: `standard` (left out), `sharp`, or `custom` with `thickness`, the same along the span |
+| `operation`, `participants` | | as a cylinder's |
+
+A profile is any of [the families](sketch-geometry.md#an-airfoils-profile-values)
+(`naca_five_digit`, `naca_six_series` and so on), the root's and the tip's
+each its own: `airfoil_profile` turns a designation such as `63A210` into the
+inputs to send here, and changes the family of a stored profile.
+
+The angles left out are 0. Every number is a value (a number, an
+expression or a parameter) and becomes a dimension of the feature; slots
+are the fields' names, the profiles' `root_profile.thickness_ratio`,
+`tip_profile.camber_ratio` and so on, and `trailing_edge.thickness`. A
+`_ratio` also takes a [percentage](parameters.md#ratios-in-percent). The
+`feature` query gives the definition back with the parameters' names.
+
+### The wing's axes and signs
+
+Seen in the plane, along its normal (drawn in the user guide,
+[Wing](../../../../docs/user-guide/create-features.md#wing)):
+
+- **x** runs along the root's chord, from the leading to the trailing edge;
+- **y** is up, from the lower to the upper surface;
+- the **span** is along the normal. A negative span gives the other hand:
+  the same panel mirrored in the root's plane, with sweep, dihedral,
+  incidence and twist as before.
+
+The XZ plane's y axis is −Z and its normal +Y
+([References to geometry](core.md#references-to-geometry)), which puts the upper surface down. `"at":
+{"face": "xz", "flip": true}` turns it round: x aft, the upper surface
+towards +Z, a positive span towards −Y and a negative one towards +Y.
+
+At the share `s` of the span, 0 at the root and 1 at the tip, with `b` the
+span, `Λ` the sweep and `Γ` the dihedral:
+
+| Of the section | Value |
+|---|---|
+| its plane | parallel to the root's, `s · b` along the normal |
+| its quarter chord, before the incidence | `x = s · abs(b) · tan Λ`, `y = s · abs(b) · tan Γ` |
+| its chord | from the root's to the tip's, evenly |
+| its incidence | the root's + `s` · twist, about the twist axis |
+| its shape | between the root's and the tip's section, each at its own size |
+
+- **The span is the projected one**: it does not change with the sweep or
+  the dihedral, and the sections stay parallel to the root's plane, so two
+  panels meet at one root. The length along a panel's quarter chord is
+  `b · √(1 + tan² Λ + tan² Γ)`.
+- **Sweep is the quarter chord's**, not the leading edge's.
+- With another twist axis than the quarter chord the incidence moves the
+  quarter chord off its line: the line above is the chords' at incidence 0.
+
+The example's tip: chord 180 mm, quarter chord at x = 800 · tan 12° =
+170.05 mm and y = 800 · tan 5° = 69.99 mm, incidence 2° − 3° = −1°.
+
+### The wing's faces and accuracy
+
+- **Faces**: `<feature>:upper`, `lower`, `trailing_edge` (none when it is
+  sharp), `root` and `tip`, whatever the values are. What refers to them,
+  a plane on the tip or a hole through the upper surface, follows every
+  change of size, angle and profile. The leading edge is
+  `E{<feature>:lower|<feature>:upper}`.
+- **Accuracy**: the surfaces are within 0.000 002 of the longer chord
+  (0.0006 mm for 300 mm) of the profiles' fitted curves, which are within
+  0.000 002 of the chord of the exact airfoil. Without twist the
+  surfaces are ruled, straight along the span; with it as many sections are
+  made between the ends as that takes.
+- **Checked**: the solid has exactly those faces and the panel's volume,
+  or the feature fails.
+
+Refused in words, and a parameter changed into one of these fails the
+feature with the same words: a span of 0 or under 0.02 mm, a chord of 0 or
+less, an angle beyond its limit, a twist axis off the chord, a profile or a
+trailing edge outside its ranges, a trailing edge that is not sharp and
+thinner than 0.000 002 of the wing's size (the diagonal of its box: 0.0018 mm
+for the panel above) or than 0.0002 mm (of a standard edge that is a 6A-series
+profile's, 0.0042 of its thickness: 0.076 mm on a 180 mm chord of 10 %), a panel twisted too far for its span
+(more than 64 sections), profiles so different that the surfaces cross
+between them, and one end sharp while the other is not (choose `sharp` or
+`custom`; a 6-series profile ends in a point by its definition).
+
+### Implementation of the wing
+
+<!-- mcp: internal -->
+
+`core/model/src/features/wing.rs` (`WingDef`): placed and operated through
+the primitives' `Common` (`primitive.rs`), its tool the kernel's loft
+(`Kernel::loft`) through the panel's sections, matched at the leading edge
+and the trailing edge's corners, the faces renamed.
+`core/model/src/features/wing/panel.rs` (`Panel`): the checks, the sections
+and their number.
+
+**The number of sections** (`Panel::enough_shares`). Every section is on
+the same knots, so a loft's surface is known from the control points: along
+the span each follows the loft's piecewise cubic Hermite interpolation over
+the distances of the outlines' centroids. `Panel::deviation` computes that
+interpolation as the kernel does and compares it with the true section's
+control points at eight places in every span; as the curves' weights are
+positive and sum to 1, no point of the surface is farther off than the
+control points are. The loft starts with the two ends, then three
+sections, and while the greatest distance is over the tolerance the spans
+become `n · ∛(distance / tolerance)`: a little more than the fourth-order
+error needs, so one or two rounds are enough. The example takes 6 sections,
+a panel as long as its chord with 30° of twist 17.
+
+**The volume** is `abs(b) / 6 · (A(0) + 4 A(½) + A(1))` with `A` a
+section's area: once the rotation, which keeps an area, is taken out, the
+control points run evenly along the span, so the area is a quadratic of it
+and Simpson's rule is exact.
+
+Tests: `core.model` (`features::wing::panel`: points computed by
+`tools/wing-reference.py`, a program that shares no code with the
+evaluator; the number of sections, the refusals),
+`core.model.features-construction` (`wing_6185_tests`, the mock kernel:
+parameters, edits, undo, redo, save, preview, refusals, operations),
+`cli.wing` (OCCT: sections at the root, the middle and the tip, a hole in
+the tip and a plane on the root through changes), `cli.wing_operations`
+(the constant panel against an extrusion, negative span, join, cut,
+intersect), `cli.wing_reopened`, `cli.airfoil_families` (ends of different families),
+and the UI tests `wing` and `wing-docked`.

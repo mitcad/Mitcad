@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/browser app/MainWindow.cpp app/framework/TestDriver.cpp core/model core/model-api tools/cli
+# check-all sources: app/browser app/MainWindow.cpp app/framework/TestDriver.cpp core/model core/model-commands core/model-leaves core/model-cam core/model-api tools/cli
 # What is picked in the view marks its owners' rows in the browser and its
 # feature in the timeline, without selecting them (mitcad#1704), and the
 # folders on the way to them, also in a placed component (mitcad#1792): the shared

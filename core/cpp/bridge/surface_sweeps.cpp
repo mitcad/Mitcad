@@ -82,6 +82,32 @@ std::shared_ptr<geometry::Shape> extrude_sheet(rust::Str feature, rust::Slice<co
                                  one, two);
 }
 
+std::shared_ptr<geometry::Shape> extrude_leaning_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
+                                                       rust::Slice<const std::size_t> chains,
+                                                       rust::Slice<const double> shift,
+                                                       rust::Slice<const double> direction_,
+                                                       rust::Slice<const double> distances,
+                                                       rust::Slice<const double> tapers,
+                                                       rust::Slice<const double> view,
+                                                       rust::Slice<const bool> left) {
+  need(shift, 3, "the shift");
+  need(direction_, 3, "the direction");
+  need(distances, 2, "the distances");
+  need(tapers, 2, "the tapers");
+  need(view, 3, "the view");
+  geometry::SheetTaper taper;
+  taper.one = tapers[0];
+  taper.two = tapers[1];
+  taper.view = direction(view, 0, "the view");
+  for (const bool side : left) {
+    taper.left.push_back(side);
+  }
+  return geometry::extrude_leaning_sheet(std::string(feature), chains_of(curves, chains),
+                                         gp_Vec(shift[0], shift[1], shift[2]),
+                                         direction(direction_, 0, "the direction"), distances[0], distances[1],
+                                         taper);
+}
+
 std::shared_ptr<geometry::Shape> revolve_sheet(rust::Str feature, rust::Slice<const SweepCurve> curves,
                                                rust::Slice<const std::size_t> chains,
                                                rust::Slice<const double> origin,

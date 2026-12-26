@@ -6,6 +6,8 @@
 
 #include <QJsonValue>
 
+#include "CutContext.hpp"
+
 namespace mitcad::cmd {
 namespace {
 
@@ -15,27 +17,6 @@ QString uidOf(const QJsonObject& node) { return node.value(QStringLiteral("uid")
 
 QString joined(const QString& prefix, const QString& uid) {
   return prefix.isEmpty() ? uid : prefix + QLatin1Char('/') + uid;
-}
-
-// The first path (depth first, in the tree's order) of an occurrence of
-// the component; empty when there is none.
-QString firstOccurrenceOf(const QJsonArray& tree, const QString& component) {
-  std::function<QString(const QJsonArray&, const QString&)> find = [&](const QJsonArray& nodes,
-                                                                        const QString& prefix) {
-    for (const QJsonValue& value : nodes) {
-      const QJsonObject node = value.toObject();
-      const QString path = joined(prefix, uidOf(node));
-      if (node.value(QStringLiteral("component")).toString() == component) {
-        return path;
-      }
-      const QString inside = find(node.value(QStringLiteral("children")).toArray(), path);
-      if (!inside.isEmpty()) {
-        return inside;
-      }
-    }
-    return QString();
-  };
-  return find(tree, QString());
 }
 
 } // namespace
@@ -119,7 +100,8 @@ MoveTarget moveTargetOf(const QStringList& paths, const QString& home, const QJs
   return target;
 }
 
-QString frameOccurrenceOf(const QStringList& paths, const QString& component, const QJsonArray& tree) {
+QString frameOccurrenceOf(const QStringList& paths, const QString& component, const QJsonArray& tree,
+                          const QString& context) {
   if (component.isEmpty() || component == kRootComponent) {
     return QString();
   }
@@ -129,7 +111,25 @@ QString frameOccurrenceOf(const QStringList& paths, const QString& component, co
       return parentPath;
     }
   }
-  return firstOccurrenceOf(tree, component);
+  if (!context.isEmpty() && componentAtPath(tree, context) == component) {
+    return context;
+  }
+  // Shown or hidden: the model takes the points of a move that says no
+  // other through this one (mitcad#6471).
+  return firstOccurrencePath(QJsonObject{{QStringLiteral("occurrences"), tree}}, component);
+}
+
+QString pickedContextOf(const QStringList& paths, const QString& component, const QJsonArray& tree) {
+  if (component.isEmpty() || component == kRootComponent) {
+    return QString();
+  }
+  const QJsonObject components{{QStringLiteral("occurrences"), tree}};
+  for (const QString& path : paths) {
+    if (!path.isEmpty() && componentAtPath(tree, path) == component) {
+      return path == firstOccurrencePath(components, component) ? QString() : path;
+    }
+  }
+  return contextPathToWrite(components, component);
 }
 
 std::optional<QString> pickedOccurrenceToWrite(const QString& path, const QString& component, const QString& frame,

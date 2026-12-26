@@ -16,18 +16,26 @@
 //! not yet hold in place (the under-constrained ones).
 //!
 //! Everything is mapped through the view's map and the sketch's turn
-//! point by point, so the marks lie right at every view scale and turn.
+//! point by point, so the marks lie right at every view scale and turn,
+//! and beyond the view's breaks; what lies in a part a break leaves out has
+//! none (mitcad#6318).
 
 use std::collections::BTreeSet;
 use std::f64::consts::FRAC_PI_4;
 
 use serde_json::{Value, json};
 
+use super::drawing_sketch_breaks::{pieces, removed};
+use super::drawing_sketches::item_of;
+use mitcad_model::drawing::{ViewCurve, ViewSpline};
 use mitcad_model::ids::EntityUid;
 use mitcad_model::sketch::geometry::Curve2;
 use mitcad_model::sketch::solve::{Solved, SolverItem, measure_in};
+use mitcad_model::sketch::spline_handles::handle_tip;
 use mitcad_model::sketch::{ConstraintKind, DimensionKind, Ref};
 use mitcad_model_drawing::P2;
+use mitcad_model_drawing::annotate::SketchPen;
+use mitcad_model_drawing::clip::ViewMap;
 use mitcad_model_drawing::view_sketch_def::ViewSketch;
 
 /// The most pieces a fully constrained curve's outline is drawn in.
@@ -102,13 +110,45 @@ fn number(v: f64) -> String {
 /// The sketch's solved geometry seen on the sheet.
 struct OnSheet<'a> {
     solved: &'a Solved,
-    /// A point of the sketch on the sheet.
-    at: &'a dyn Fn(P2) -> P2,
+    sketch: &'a ViewSketch,
+    /// The view's map: its breaks closed.
+    map: &'a ViewMap,
     /// Sheet millimetres per sketch millimetre.
     scale: f64,
 }
 
 impl OnSheet<'_> {
+    /// A point of the sketch on the sheet.
+    fn at(&self, p: P2) -> P2 {
+        self.map.at(self.sketch.to_view(p))
+    }
+
+    /// Whether a point of the sketch lies in a part the view's breaks
+    /// leave out (mitcad#6318).
+    fn removed(&self, p: P2) -> bool {
+        removed(self.map, self.sketch.to_view(p))
+    }
+
+    /// Whether everything `refs` names lies in what the breaks leave out:
+    /// there is then nothing on the sheet to mark.
+    fn all_removed(&self, refs: &[Ref]) -> bool {
+        !self.map.breaks.is_empty()
+            && !refs.is_empty()
+            && refs.iter().all(|r| match r {
+                Ref::Curve(id) => self.pieces(*id).is_some_and(|p| p.is_empty()),
+                Ref::Point(_) | Ref::Mid(_) | Ref::Tip(_) => {
+                    self.anchor(*r).is_some_and(|p| self.removed(p))
+                }
+            })
+    }
+
+    /// What the view's breaks leave of a curve, in view coordinates; None
+    /// for a curve of another kind than a line, a circle and an arc.
+    fn pieces(&self, id: EntityUid) -> Option<Vec<ViewCurve>> {
+        let item = item_of(self.sketch, self.curve(id)?, SketchPen::default())?;
+        Some(pieces(&item, self.map))
+    }
+
     fn curve(&self, id: EntityUid) -> Option<&Curve2> {
         self.solved.curves.get(&id)
     }
@@ -136,6 +176,8 @@ impl OnSheet<'_> {
         match r {
             Ref::Point(id) => self.solved.points.get(&id).copied(),
             Ref::Mid(id) => self.curve(id)?.middle(),
+            // A handle's tip (mitcad#6707).
+            Ref::Tip(h) => handle_tip(&self.solved.fit_handles, h),
             Ref::Curve(id) => {
                 let curve = self.curve(id)?;
                 match curve {
@@ -152,19 +194,23 @@ impl OnSheet<'_> {
         }
     }
 
-    /// A direction of the sketch at `from` as an angle on the sheet.
-    fn angle(&self, from: P2, direction: P2) -> f64 {
+    /// A direction of the sketch as an angle on the sheet: turned with the
+    /// sketch, the same on every side of a break.
+    fn angle(&self, direction: P2) -> f64 {
         let along = unit(direction).unwrap_or([1.0, 0.0]);
-        angle_of(sub((self.at)(add(from, along)), (self.at)(from)))
+        angle_of(sub(
+            self.sketch.to_view(along),
+            self.sketch.to_view([0.0, 0.0]),
+        ))
     }
 
     fn point(&self, p: P2) -> Value {
-        json!((self.at)(p))
+        json!(self.at(p))
     }
 
     fn linear(&self, a: P2, b: P2, direction: P2) -> Value {
         json!({"type": "linear", "a": self.point(a), "b": self.point(b),
-               "angle": self.angle(a, direction)})
+               "angle": self.angle(direction)})
     }
 
     /// The angle about `center` from the direction `from` turning
@@ -173,7 +219,7 @@ impl OnSheet<'_> {
     fn angular(&self, center: P2, from: P2, sweep: f64, reach: f64) -> Value {
         // The view's map and the sketch's turn keep the sense of turning.
         json!({"type": "angular", "center": self.point(center),
-               "start": self.angle(center, from), "sweep": sweep,
+               "start": self.angle(from), "sweep": sweep,
                "reach": reach.max(1e-6) * self.scale})
     }
 
@@ -282,6 +328,28 @@ impl OnSheet<'_> {
         }
     }
 
+    /// A curve's outlines on the sheet as flat points: one, or one for
+    /// each piece the view's breaks leave of it.
+    fn outlines(&self, id: EntityUid) -> Vec<Vec<f64>> {
+        if self.map.breaks.is_empty() {
+            return self.outline(id).into_iter().collect();
+        }
+        let flat =
+            |points: &[P2]| -> Vec<f64> { points.iter().flat_map(|p| self.map.at(*p)).collect() };
+        self.pieces(id)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|piece| match piece {
+                ViewCurve::Line(a, b) => Some(flat(&[*a, *b])),
+                // Whole on one side of the breaks.
+                ViewCurve::Arc { .. } => self.outline(id),
+                ViewCurve::Polyline(points) | ViewCurve::Spline(ViewSpline { points, .. }) => {
+                    Some(flat(points))
+                }
+            })
+            .collect()
+    }
+
     /// A curve's outline on the sheet as flat points.
     fn outline(&self, id: EntityUid) -> Option<Vec<f64>> {
         let curve = self.curve(id)?;
@@ -298,7 +366,7 @@ impl OnSheet<'_> {
         if points.len() < 2 {
             return None;
         }
-        Some(points.iter().flat_map(|p| (self.at)(*p)).collect())
+        Some(points.iter().flat_map(|p| self.at(*p)).collect())
     }
 }
 
@@ -375,8 +443,7 @@ fn is_unit_only(text: &str) -> bool {
 pub(super) fn overlays(
     sketch: &ViewSketch,
     solved: Option<&Solved>,
-    at: &dyn Fn(P2) -> P2,
-    sheet_scale: f64,
+    map: &ViewMap,
 ) -> (Value, Value) {
     let Some(solved) = solved else {
         let marks = json!({"symbols_shown": true, "dynamic_shown": true, "symbols": [],
@@ -385,15 +452,17 @@ pub(super) fn overlays(
     };
     let on = OnSheet {
         solved,
-        at,
-        scale: sheet_scale,
+        sketch,
+        map,
+        scale: map.scale,
     };
     let mut symbols = Vec::new();
     for c in sketch.constraints.iter().filter(|c| c.active) {
         let kind = kind_name(&c.kind);
         let refs = match &c.kind {
             // A coincidence at its point.
-            ConstraintKind::Coincident { point, .. } => vec![*point],
+            ConstraintKind::Coincident { point, .. }
+            | ConstraintKind::SegmentCoincident { point, .. } => vec![*point],
             other => other.refs(),
         };
         let state = state_of(solved, c.id);
@@ -403,6 +472,10 @@ pub(super) fn overlays(
                 continue;
             }
             let Some(p) = on.anchor(r) else { continue };
+            // Not in a part the view leaves out (mitcad#6318).
+            if on.removed(p) {
+                continue;
+            }
             let mut symbol = json!({"constraint": c.id.to_string(), "kind": kind,
                                     "entity": r.to_string(), "at": on.point(p)});
             if let Some(state) = state {
@@ -413,6 +486,9 @@ pub(super) fn overlays(
     }
     let mut dynamic = Vec::new();
     for d in sketch.dimensions.iter().filter(|d| d.active) {
+        if on.all_removed(&d.kind.refs()) {
+            continue;
+        }
         let measured = measure_in(&d.kind, solved, &sketch.constraints);
         let Some(shape) = on.shape(&d.kind, measured) else {
             continue;
@@ -436,10 +512,14 @@ pub(super) fn overlays(
             .iter()
             .filter(|e| !e.is_point() && !e.reference)
     };
-    let fully_constrained: Vec<Vec<f64>> = own_curves()
+    // Each curve's outlines: more than one where a break cuts it.
+    let outlines: Vec<Vec<Vec<f64>>> = own_curves()
         .filter(|e| solved.status.fully_constrained.contains(&e.id))
-        .filter_map(|e| on.outline(e.id))
+        .map(|e| on.outlines(e.id))
+        .filter(|o| !o.is_empty())
         .collect();
+    let fully = outlines.len();
+    let fully_constrained: Vec<Vec<f64>> = outlines.into_iter().flatten().collect();
     let free: Vec<String> = own_curves()
         .filter(|e| !solved.status.fully_constrained.contains(&e.id))
         .map(|e| Ref::Curve(e.id).to_string())
@@ -450,7 +530,7 @@ pub(super) fn overlays(
         "dynamic_shown": true,
         "symbols": symbols,
         "dynamic": dynamic,
-        "fully": fully_constrained.len(),
+        "fully": fully,
         "fully_constrained": fully_constrained,
         "groups": usize::from(any),
         "unmet": 0,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/commands/SketchCommands.cpp app/framework/TestDriver.cpp
-# check-all sources: core/sketch core/model core/model-api/src/sketch.rs tools/cli
+# check-all sources: core/sketch core/model core/model-commands core/model-leaves core/model-cam core/model-api/src/sketch.rs tools/cli
 # Offset (mitcad#2717): either end of a linked line-and-arc chain selects
 # the whole chain. Explicit picks also work with Chain Selection off.
 set -uo pipefail

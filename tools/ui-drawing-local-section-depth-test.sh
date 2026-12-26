@@ -3,7 +3,7 @@
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: app/framework/TestDriverModel.cpp core/model-api/src/drawing_local_depth.rs
 # check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs
-# check-all sources: core/model/src/drawing core/model-drawing/src geometry/src/drawing.cpp
+# check-all sources: core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src geometry/src/drawing.cpp
 # check-all sources: tools/ui-scripts/drawing-local-section-depth.mitcad-ui
 # check-all sources: tools/ui-scripts/drawing-local-section-depth.json
 # A local section's depth picked on a view across it and its view panel's

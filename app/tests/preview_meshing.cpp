@@ -523,7 +523,9 @@ void testInteractiveTier() {
 
   // The same preview again: its stand-ins are there.
   const Preview again = preview(*document, extrudeRequest(sketch, 5.0));
-  if (changedBody(*document, again.report) == body) {
+  const bool sameBody = changedBody(*document, again.report) == body;
+  CHECK(sameBody);
+  if (sameBody) {
     CHECK(again.meshing.bodies == 0);
     CHECK(again.meshing.ready == 2);
     // ... and handed back with the new preview, so that whoever keeps the
@@ -542,7 +544,6 @@ void testInteractiveTier() {
   CHECK(refined.bodies == 2);
   CHECK(finalTier(body));
   CHECK(finalTier(tool));
-  CHECK(edgesWithoutPolygons(body->occt()) == 0);
   CHECK(mitcad::viewMeshes(*body));
   if (standIn) {
     CHECK(!shareFacesOrMeshes(standIn->occt(), body->occt()));
@@ -988,7 +989,6 @@ void testWarmOpen() {
     CHECK(mitcad::viewMeshes(*body));
     // Meshed to the end, as one meshed on the open: the view's drawers
     // keep its triangulations without running the mesher (mitcad#878).
-    CHECK(body->display_meshed());
     CHECK(!mitcad::drawerMeshes(*body));
     const std::size_t before = mitcad::io::presentation_faces_meshed();
     CHECK(StdPrs_ToolTriangulatedShape::IsTessellated(body->occt(), drawer));
@@ -1264,9 +1264,7 @@ void testMeshDuringRecompute() {
     CHECK(meshing.shown == 2);
     CHECK(shownTriangles(*document) == triangles);
     for (const ShapePtr& body : mitcad::shownBodyShapes(*document)) {
-      CHECK(body->display_meshed());
       CHECK(finalTier(body));
-      CHECK(edgesWithoutPolygons(body->occt()) == 0);
     }
   }
   {

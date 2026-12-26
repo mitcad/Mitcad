@@ -5,13 +5,15 @@
 //! itself: the application reads and writes the file. See `reference/parameters.md`,
 //! "Tables as CSV".
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, TableCsvImport};
+use mitcad_model_commands::TableCsvImport;
 
 named_enum! {
     #[derive(Debug, Deserialize)]

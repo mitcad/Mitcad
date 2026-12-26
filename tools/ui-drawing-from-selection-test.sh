@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/drawings app/files app/browser app/MainWindow.cpp core/model/src/drawing
+# check-all sources: app/drawings app/files app/browser app/MainWindow.cpp core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: core/model/src/document/drawings.rs core/model-api/src/drawings.rs tools/cli
 # Create Drawing from the selection (mitcad#2399, GitHub #621) through the
 # real UI, on a design that mitcad-cli makes: Body1 (F2.b0) and Body2

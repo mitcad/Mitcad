@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/HoleCommands.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/features/thread.rs core/model/data/threads.json tools/cli
+# check-all sources: core/model/src/features/thread.rs core/model-leaves/data/threads.json tools/cli
 # check-all sources: tools/ui-scripts/thread-size.mitcad-ui tools/ui-scripts/thread-size.json
 # The Thread panel's size from a picked face (mitcad#1781) through the
 # real UI, the shared input script tools/ui-scripts/thread-size.mitcad-ui

@@ -1481,11 +1481,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if keep.iter().any(|k| !k) {
             // The batch again without the elements that failed.
             let adding = Instant::now();
-            while self.document.undo_depth() > self.depth + 1 {
-                if self.document.undo().is_none() {
-                    break;
-                }
-            }
+            self.document.take_back_to(self.depth + 1);
             if keep.iter().any(|k| *k) {
                 let batch = self.add_batch(&items, Some(&keep));
                 self.took_evaluation();
@@ -3016,26 +3012,42 @@ mod tests {
             PropertyValue::Text("Basic Wall".into())
         );
         assert_eq!(value(wall, "Type"), PropertyValue::Text("Generic 8".into()));
-        assert!(matches!(value(wall, "Level"), PropertyValue::Text(_)));
+        assert_eq!(value(wall, "Level"), PropertyValue::Text("Ground".into()));
         let column = body(format!("Square Column:24 x 24:{}", testfile::COLUMN));
         assert_eq!(
             value(column, "ElementId"),
             PropertyValue::Integer(testfile::COLUMN)
         );
         assert_eq!(value(column, "Type"), PropertyValue::Text("24 x 24".into()));
-        // The wall's record's number parameters, as its instance's.
-        let element = model.element(testfile::WALL).unwrap();
-        let numbers = element
-            .params
+        // A wall of the building project, whose record keeps a parameter: its
+        // height, a length among its body's instance parameters.
+        use testfile::building as t;
+        let file = RvtFile::parse(t::project()).unwrap();
+        let schema = file.schema().unwrap();
+        let model = Model::read(&file, &schema).unwrap();
+        let mut document = Document::new(MockKernel::default());
+        import_rvt(
+            &mut document,
+            "building.rvt",
+            &model,
+            &RvtOptions::default(),
+        )
+        .unwrap();
+        let wall = document
+            .bodies()
             .iter()
-            .filter(|(_, v)| matches!(v, mitcad_rvt::elements::ParamValue::Number(_)))
-            .count();
-        let instance = store
-            .sets(wall)
-            .iter()
-            .find(|s| s.name == properties::INSTANCE_SET)
-            .map_or(0, |s| s.properties.len());
-        assert!(instance >= numbers.min(1), "{:?}", element.params);
+            .find(|b| b.name.starts_with("Basic Wall:Brick 6:30"))
+            .map(|b| PropertyOwner::Body(b.uid))
+            .expect("wall A's body");
+        let height = document
+            .property_store()
+            .get(wall, properties::INSTANCE_SET, "Height")
+            .expect("the wall's height");
+        assert_eq!(height.source, Source::Rvt);
+        let PropertyValue::Number(mm) = height.value else {
+            panic!("{height:?}");
+        };
+        assert!((mm - t::HEIGHT * FOOT_MM).abs() < 1e-6, "{height:?}");
     }
 
     #[test]

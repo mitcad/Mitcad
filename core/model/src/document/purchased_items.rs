@@ -23,8 +23,8 @@
 //!   number is in the design's length unit), more than 0; it is evaluated
 //!   only while the quantity is more than 0.
 //! - Their expressions are kept as bindings' are (`bindings.rs`): renames
-//!   of parameters and tables rewrite them, and a parameter they use cannot
-//!   be deleted.
+//!   of parameters and tables rewrite them, and a parameter or a table they
+//!   use cannot be deleted.
 //! - The commands `add_purchased_item`, `edit_purchased_item` and
 //!   `remove_purchased_item` are each one undo step that recomputes
 //!   nothing; a designation names one item of the design.
@@ -238,10 +238,10 @@ impl PurchasedItem {
         }
     }
 
-    /// Whether an expression of the item refers to the parameter `name`.
-    fn uses(&self, name: &str) -> bool {
+    /// Whether `uses` holds for an expression of the item.
+    fn any_expression(&self, uses: &dyn Fn(&Expr) -> bool) -> bool {
         self.texts()
-            .any(|text| Expr::parse(text).is_ok_and(|expr| expr.references().contains(&name)))
+            .any(|text| Expr::parse(text).is_ok_and(|expr| uses(&expr)))
     }
 
     /// The item as `parameters` give it, or why they give nothing. The
@@ -320,12 +320,13 @@ impl DocState {
         Ok(item)
     }
 
-    /// The purchased items that use a parameter, for refusing its delete:
-    /// `the purchased item Magnet`.
-    pub(crate) fn purchased_item_users(&self, name: &str) -> Vec<String> {
+    /// The purchased items with an expression for which `uses` holds (it
+    /// names a parameter, or looks a value up in a table), for refusing the
+    /// delete of what they use: `the purchased item Magnet`.
+    pub(crate) fn purchased_item_users(&self, uses: &dyn Fn(&Expr) -> bool) -> Vec<String> {
         self.purchased_items
             .iter()
-            .filter(|item| item.uses(name))
+            .filter(|item| item.any_expression(uses))
             .map(|item| format!("the purchased item {}", item.designation))
             .collect()
     }
@@ -453,7 +454,8 @@ impl DocState {
     /// component standing for `from` (mitcad#2941): the root's own items
     /// with the design's parameters, and those of `from` when the insert
     /// stands for the design's one component (mitcad#2429).
-    pub(crate) fn inserted_purchased_rows(&self, from: ComponentUid) -> Vec<PurchasedRow> {
+    #[doc(hidden)]
+    pub fn inserted_purchased_rows(&self, from: ComponentUid) -> Vec<PurchasedRow> {
         let mut rows = self.purchased_rows_of(ComponentUid::ROOT);
         if !from.is_root() {
             rows.extend(self.purchased_rows_of(from));

@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Extrude both ways up to an object (mitcad#6958, tools/ui-extrude-symmetric-to-object-test.sh). frame:1 (O1) 30 up: Extrude1 (F2, F2.b0), a 40 x 20 block 10 high, its top 40 up in the design (8000 mm3). crank:1 (O2) at the origin, active: Extrude2 (F4, F4.b0), 10 x 10 at x = 60, 25 high (2500 mm3), and Sketch3 (F5), a free 10 x 10 rectangle at x = 80."},
+  {"cmd": "create_component", "name": "frame", "transform": {"translation": [0, 0, 30]}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "crank"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [60, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 25}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [80, 0], "width": 10, "height": 10},
+  {"expect": {"bodies": 2}}
+]

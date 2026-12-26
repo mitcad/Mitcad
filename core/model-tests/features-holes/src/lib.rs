@@ -62,3 +62,10 @@ mod taper_thread_whole_copies_5554_tests;
 mod hole_start_object_6134_tests;
 // ISO 7-1's parallel internal pipe thread Rp (mitcad#6297).
 mod parallel_pipe_thread_6297_tests;
+// Thread Location on a straight thread, over the whole face and on part of
+// it (mitcad#6672).
+mod thread_location_6672_tests;
+// NPT's sizes 14 OD to 24 OD (mitcad#6754).
+mod npt_od_sizes_6754_tests;
+// The finer ISO metric pitches of ISO 261's clause 5.4 (mitcad#7006).
+mod clause_5_4_threads_7006_tests;

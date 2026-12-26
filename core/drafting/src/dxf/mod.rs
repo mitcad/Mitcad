@@ -57,7 +57,7 @@ mod write;
 pub(crate) use read::read_pairs;
 pub use read::{layout_object, layout_paper, read, read_file};
 pub use sample::sample_drawing;
-pub use viewports::{plain_viewport, viewport_ucs, viewport_window};
+pub use viewports::{plain_viewport, show_middle, viewport_middle, viewport_ucs, viewport_window};
 pub use write::{
     LayoutOut, NEW_VERSION, PaperOut, ViewportOut, WriteOptions, block_drawing, dimension_groups,
     dstyle_xdata, version, write, write_block, write_bytes, write_file,

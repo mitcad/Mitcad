@@ -40,20 +40,20 @@ fn fillet_on_stored_edges(
     approximate: bool,
     lists_new_faces: bool,
     options: &Options,
-) -> (DesignReport, Document<TestKernel>) {
+) -> (DesignReport, Document<MockKernel>) {
     let mut items = vec![
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let kernel = TestKernel {
+    let kernel = MockKernel {
         edge_points: true,
         skew_fillets: approximate,
         lists_new_faces,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
-    let exact = || TestKernel {
+    let exact = || MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let replayed = |items: &[Value]| {
         let mut reference = Document::new(exact());
@@ -377,7 +377,7 @@ fn after_an_approximate_extrusion(
     item: Option<Value>,
     after: Vec<MockShape>,
     unchanged: bool,
-) -> (DesignReport, Document<TestKernel>) {
+) -> (DesignReport, Document<MockKernel>) {
     let mut items = vec![
         two_rectangles(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
@@ -397,10 +397,10 @@ fn after_an_approximate_extrusion(
         unchanged: if unchanged { vec![2] } else { Vec::new() },
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         skew: true,
         lists_new_faces: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(
         &mut doc,
@@ -412,7 +412,7 @@ fn after_an_approximate_extrusion(
 }
 
 /// The bodies each base feature replaces.
-fn bases_replace(doc: &Document<TestKernel>) -> Vec<Vec<BodyUid>> {
+fn bases_replace(doc: &Document<MockKernel>) -> Vec<Vec<BodyUid>> {
     doc.features()
         .filter_map(|f| match &f.def {
             FeatureDef::Base(b) => Some(b.replaces.clone()),
@@ -489,10 +489,10 @@ fn noisy_rounding(noise: f64, slack: Option<f64>) -> DesignReport {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let exact = || TestKernel {
+    let exact = || MockKernel {
         edge_points: true,
         fillet_takes: Some(1.0),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let mut reference = Document::new(exact());
     import_design(
@@ -513,7 +513,7 @@ fn noisy_rounding(noise: f64, slack: Option<f64>) -> DesignReport {
         weight: 0.0,
         two_span: false,
     };
-    let stored = TestKernel {
+    let stored = MockKernel {
         noisy_fillets: true,
         ..exact()
     }
@@ -525,7 +525,7 @@ fn noisy_rounding(noise: f64, slack: Option<f64>) -> DesignReport {
         items: HashMap::from([(1, 1), (2, 2)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         lists_new_faces: true,
         fillet_noise: -noise,
         change_slack: slack,
@@ -580,7 +580,7 @@ fn exact_extrusion_against(second: bool) -> DesignReport {
         items: HashMap::from([(1, 1)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     import_design(
         &mut doc,
         &timeline_dump(items),
@@ -647,4 +647,37 @@ fn a_replay_whose_body_the_stored_one_replaces_is_not_reported_as_replayed() {
     assert_eq!(json["replay_result"], "replaced", "{text}");
     assert_eq!(json["bodies"][1]["stored"], true, "{text}");
     assert!(json["bodies"][0].get("stored").is_none(), "{text}");
+}
+
+/// The retry's definitions are evaluated beside its first one from the start
+/// (mitcad#6804: they all failed just before); the import stays the one of a
+/// single thread.
+#[test]
+fn a_retry_with_workers_gives_the_same_import() {
+    super::support::wall_clock();
+    for bodies in [RetryBodies::Keep, RetryBodies::Replace] {
+        for approximate in [false, true] {
+            let import = |threads: usize| {
+                let options = Options {
+                    threads,
+                    ..with_choice(RetryChoice::new(bodies))
+                };
+                let (report, doc) = fillet_on_stored_edges(approximate, false, &options);
+                (report, shapes(&doc))
+            };
+            let (one, one_shapes) = import(1);
+            let (eight, eight_shapes) = import(8);
+            assert!(
+                one.items.last().unwrap().exact_retry.is_some(),
+                "{}",
+                one.text()
+            );
+            assert_eq!(one.text(), eight.text());
+            assert_eq!(
+                super::support::unmeasured_report(&one),
+                super::support::unmeasured_report(&eight)
+            );
+            assert_eq!(one_shapes, eight_shapes);
+        }
+    }
 }

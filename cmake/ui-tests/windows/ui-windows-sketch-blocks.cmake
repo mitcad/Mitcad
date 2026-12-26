@@ -9,4 +9,6 @@ add_test(NAME app.ui-windows-sketch-blocks
           -App "$<TARGET_FILE:mitcad>" -Cli "$<TARGET_FILE:mitcad-cli>"
           -Out "${CMAKE_BINARY_DIR}/ui-windows-sketch-blocks"
           -QtBin "$<TARGET_FILE_DIR:Qt6::Core>")
-set_tests_properties(app.ui-windows-sketch-blocks PROPERTIES TIMEOUT 200)
+# It copies, then reads Paste in the context menu (mitcad#6569): alone with
+# the shared system clipboard (see app.ui-windows-sketch-clipboard).
+set_tests_properties(app.ui-windows-sketch-blocks PROPERTIES TIMEOUT 200 RESOURCE_LOCK system_clipboard)

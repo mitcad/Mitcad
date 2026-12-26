@@ -26,7 +26,13 @@
 //! - a cut: every listed region is emptied (fewer than half of its points
 //!   with material before it keep material in the stored bodies) or had no
 //!   material before it; no region it does not list is emptied, unless
-//!   something after it may have emptied it.
+//!   something after it may have emptied it. Where a region box the file
+//!   lists fits no region of the sketch, the list is known to be short of a
+//!   region, and nothing after the cut excuses one it does not list; nor
+//!   may one it does not list, without material at the tested points, hold
+//!   a wall of the cut's own on the stored bodies (corner pieces beside a
+//!   bore, all of them one region of the sketch with the open bore;
+//!   mitcad#6490).
 //!
 //! A later addition that takes regions of the same sketch as its file lists
 //! them (`_profile_listed`) accounts for the new material in those, where
@@ -214,9 +220,11 @@ fn shares_corner(
 
 /// One sampled region of the sketch in [`disagreement`]: its area (mm²),
 /// whether the file lists it, its side's material test ([`SideTest`]),
-/// whether a later item may have emptied it, and whether it is checked (a
+/// whether a later item may have emptied it, whether it is checked (a
 /// later use's region taken as it is, or a region it does not list where
-/// only its contours' regions are checked, is not; mitcad#5769).
+/// only its contours' regions are checked, is not; mitcad#5769), and
+/// whether the list is short of a region (a box it lists fits none,
+/// mitcad#6490).
 #[derive(Debug, Clone, Copy)]
 struct Seen {
     area: f64,
@@ -229,6 +237,9 @@ struct Seen {
     /// An addition: a later one takes the region by its file's list.
     filled_later: bool,
     checked: bool,
+    short_list: bool,
+    /// A cut: one of its own walls on the stored bodies lies in the region.
+    own_wall: bool,
 }
 
 impl Default for Seen {
@@ -243,6 +254,8 @@ impl Default for Seen {
             emptied_later: false,
             filled_later: false,
             checked: true,
+            short_list: false,
+            own_wall: false,
         }
     }
 }
@@ -258,6 +271,15 @@ fn disagreement(cut: bool, seen: &[Seen]) -> Option<String> {
             if r.listed && !r.changed && !r.vacant {
                 Some(format!(
                     "a region of {area:.1} mm2 it lists keeps its material in the stored bodies at {hits} of its {with} points with material before it"
+                ))
+            } else if !r.listed && r.changed && r.emptied_later && r.short_list {
+                Some(format!(
+                    "a region of {area:.1} mm2 it does not list is emptied in the stored bodies at {} of its {with} points with material before it, and a region it lists is not found in the sketch",
+                    with - hits
+                ))
+            } else if !r.listed && r.vacant && r.own_wall && r.short_list {
+                Some(format!(
+                    "a region of {area:.1} mm2 it does not list holds a wall of this cut in the stored bodies, and a region it lists is not found in the sketch"
                 ))
             } else if !r.listed && r.changed && !r.emptied_later {
                 Some(format!(
@@ -286,19 +308,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// (`listed`: the part reader's `_profile_listed_check`, its `kind` and
     /// `value`), as its first set where the stored bodies agree with them
     /// (see the module docs); else why not. `reach` is a cut's one-side
-    /// distance (mm), `later` what the items after it may change. `rest`:
+    /// distance (mm), `walls` points beside its own walls on the stored
+    /// bodies (mm), `later` what the items after it may change. `rest`:
     /// a later use's cut whose listed regions are taken as they are; where
     /// nothing after it empties or adds material, the regions the stored
     /// bodies show it emptied besides them are added (the set is then not
     /// exact). `listed["as_is"]`, where given, holds the loops of the
     /// regions a later use takes as they are, which `value` lists too: only
     /// the other regions it lists are checked (mitcad#5769).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn listed_set(
         &mut self,
         listed: &Value,
         sketch: i64,
         operation: &str,
         reach: Option<f64>,
+        walls: &[[f64; 3]],
         later: &LaterRemovals,
         rest: bool,
     ) -> Result<RegionSet, String> {
@@ -359,9 +384,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .filter(|s| s.exact)
             .flat_map(|s| s.keys)
             .collect();
-        // A later cut listing regions of another sketch: where it reached
-        // is not told here.
-        let elsewhere = later.listed.iter().any(|(s, _)| *s != sketch);
+        // A later cut listing regions of another sketch, its walls not read:
+        // where it reached is not told here.
+        let elsewhere = later.listed_unwalled.iter().any(|s| *s != sketch);
         let info = self
             .sketches
             .get(&sketch)
@@ -379,6 +404,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let holds = |i: usize, p: [f64; 2]| {
             in_polygon(&regions[i].outline, p) && !regions[i].holes.iter().any(|h| in_polygon(h, p))
         };
+        // Whether a box the file lists fits no region.
+        let mut short_list = false;
         let mut chosen: Vec<usize> = match (kind, &by_loops) {
             (_, Some(keys)) => (0..regions.len())
                 .filter(|&i| keys.contains(&key(i)))
@@ -440,6 +467,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     match fitting_box(&region_boxes, centre, diagonal, plane) {
                         Some(i) => fitting.push(i),
                         None => {
+                            short_list = true;
                             let miss = box_miss(&region_boxes, centre, diagonal, plane, &extents);
                             if crate::tracing() {
                                 eprintln!(
@@ -736,6 +764,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 emptied_later: emptied_later(i) || deeper[k],
                 filled_later: later_filled.contains(&key(i)),
                 checked: checked(i),
+                short_list,
+                own_wall: cut && walls_in(i, walls),
             })
             .collect();
         // A later use's cut taken as the file lists it (`rest`), after
@@ -1024,6 +1054,38 @@ mod tests {
             ..unlisted
         };
         assert_eq!(disagreement(true, &[emptied, reached]), None);
+        // Where a box the file lists fits no region, the unlisted region may
+        // be the one it stood for: a later cut does not excuse it.
+        let short = Seen {
+            short_list: true,
+            ..reached
+        };
+        let why = disagreement(true, &[emptied, short]).expect("it disagrees");
+        assert!(
+            why.contains("a region it lists is not found in the sketch"),
+            "{why}"
+        );
+        // Nor may the missing one be a region the samples show no material
+        // in, where a wall of this cut lies in it (corner pieces beside a
+        // bore, one region of the sketch with the open bore, mitcad#6490);
+        // without that wall, or where every box fits, the list stands.
+        let bore = Seen {
+            listed: false,
+            short_list: true,
+            own_wall: true,
+            ..vacant
+        };
+        let why = disagreement(true, &[emptied, bore]).expect("it disagrees");
+        assert!(why.contains("holds a wall of this cut"), "{why}");
+        let unwalled = Seen {
+            own_wall: false,
+            ..bore
+        };
+        let whole = Seen {
+            short_list: false,
+            ..bore
+        };
+        assert_eq!(disagreement(true, &[emptied, unwalled, whole]), None);
     }
 
     #[test]

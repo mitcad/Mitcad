@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam app/resources/layout/default.json
-# check-all sources: core/model/src/cam core/model/src/document/cam.rs core/model/src/document/cam/ core/cam/src/turning
+# check-all sources: core/model/src/cam core/model-cam/src/cam core/model-cam/src/document/cam.rs core/model-cam/src/document/cam/ core/cam/src/turning
 # check-all sources: tools/ui-scripts/cam-turn-drill.mitcad-ui tools/ui-scripts/cam-turn-drill.json
 # Turn Drill in the CNC group (app/COMMANDS-3.md, "Turning in the CNC
 # group"), the input script tools/ui-scripts/cam-turn-drill.mitcad-ui on a

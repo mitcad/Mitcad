@@ -62,4 +62,10 @@ bool MainWindow::insertSketchDimension(const QString& dimension, const QString& 
   return true;
 }
 
+void MainWindow::refusePreviewedDimension(const QString& dimension) {
+  if (m_session) {
+    m_session->refuseSketchPreviewItem({SelectKind::SketchDimension, editingSketchUid(), dimension, QString()});
+  }
+}
+
 } // namespace mitcad

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/DiscardHistory.cpp app/browser/BrowserController.cpp
-# check-all sources: core/model/src/document/discard_history.rs core/model-api/src/discard_history.rs
+# check-all sources: core/model-commands/src/document/discard_history.rs core/model-api/src/discard_history.rs
 # Discard History (mitcad#3720) through the real UI, on a design that
 # mitcad-cli makes: a box of the root, and Part:1 holding a construction
 # plane and a box of its own.

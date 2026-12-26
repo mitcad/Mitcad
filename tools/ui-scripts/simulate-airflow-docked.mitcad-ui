@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: MIT
+# Airflow studies in the Docked layout (mitcad#6076, mitcad#6867): what the
+# layout places, each once, on the design and with the wind of
+# simulate-airflow.mitcad-ui, which runs in the Floating layout and has the
+# whole scenario: the tab and its buttons, New Study from the Browser's body,
+# the Wind panel with its estimate, warning and a face picked beside it, Check
+# and Solve with the status line, the results with their labels, the Airflow
+# Results panel with its rows, a probe picked beside it, OK and Hide Results.
+# Not again here, as the layout has no hand in it: the wind set twice,
+# Strength's values and the vortices' surfaces, the moving dots, and the solve
+# on finer cells with the flow so far and Cancel Solve.
+expect-ever 'View area' 30
+window-resize 1560 900
+wait-idle
+set-setting simulate/gpu false
+command view.fit
+wait-idle
+
+# 1. The Airflow tab and New Study.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_AIRFLOW
+wait-log '^Ribbon tab shown: SIMULATE_AIRFLOW$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_AIRFLOW/STUDY buttons: simulate[.]new_study, simulate[.]wind, simulate[.]flow_parameters' 30
+expect-command-enabled simulate.wind false
+expect-command-tooltip simulate.wind ': make a study first with New Study$'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+wait-idle
+key Return
+wait-log '^Simulation study added: Airflow1$'
+wait-log '^Simulation study type of Airflow1: airflow$'
+wait-log '^Simulation glyphs: Airflow1 0 support[(]s[)], 1 load[(]s[)], 0 contact side[(]s[)]; 0 symbols, 1 arrows, 0 hatched face triangle[(]s[)]$'
+expect-command-enabled simulate.wind true
+expect-command-enabled simulate.airflow_results false
+expect-command-tooltip simulate.airflow_results ': solve the study first$'
+
+# 2. Wind: not checked at 10 m/s, onto a picked face, then the Floating
+# pass's checked wind, so that its results are found in the cache.
+model-command '{"cmd":"edit_simulation_study","name":"Airflow1","airflow":{"speed":10,"cell_size":2.4}}'
+wait-idle
+mark
+command simulate.wind
+wait-log '^Command Wind started'
+wait-log '^Simulation wind panel: Airflow1: .*"cell_size":2[.]4'
+wait-log '^Simulation wind estimate of Airflow1: [0-9]+ cells of 2[.]4 mm, Reynolds number [0-9.e+]+, not checked$'
+wait-log '^Preview Wind: warning: Not checked at this speed and size[.]'
+wait-log '^Panel Wind detail note: .+ cells of '
+qt-choice input_direction 'Face or axis'
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Simulation wind estimate of Airflow1: '
+mark
+qt-choice input_direction '+X'
+type-in '^Panel Wind input speed at ' '1'
+qt-choice input_fluid 'Custom'
+type-in '^Panel Wind input density at ' '1.2'
+type-in '^Panel Wind input viscosity at ' '0.0004'
+wait-log '^Simulation wind estimate of Airflow1: [0-9]+ cells of 2[.]4 mm, Reynolds number 60, checked$'
+wait-idle
+mark
+key Return
+wait-log '^Simulation wind of Airflow1: .*"cell_size":2[.]4,"direction":[[]1,0,0[]].*"speed":1[,}]'
+wait-idle
+
+# 3. Check and Solve: the pressure and the plain streamlines.
+mark
+command simulate.check
+wait-log '^Simulation check Airflow1: ready$'
+wait-log '^Simulation check notes Airflow1: The air has one density[.]'
+mark
+command simulate.solve
+wait-log '^Simulation solve Airflow1 started$' 60
+wait-log '^Simulation results switch: on by the airflow.s Solve$'
+wait-log '^Simulation solved Airflow1: 0 load case[(]s[)], (solved|from the cache)$' 600
+wait-log '^Simulation airflow of Airflow1: settled, drag 0[.]000[0-9]+ N, checked, [0-9]+ cells on CPU$'
+wait-log '^Status success: Airflow1: the drag is 0[.]000[0-9]+.N[.]$'
+wait-idle
+expect-ever '^Simulation results overlay: Airflow1 +pressure, [0-9]+ vertices, [0-9]+ triangles, -' 30
+expect-ever '^Simulation airflow picture: Airflow1 [1-9][0-9]* lines, 0 vortex triangles$' 30
+expect-ever '^Simulation labels: Min -[0-9.]+ Pa (right|left|above|below); Max [0-9.]+ Pa (right|left|above|below); ' 30
+expect-command-enabled simulate.airflow_results true
+
+# 4. Results: the panel's rows, a probe beside it, OK and Hide Results.
+mark
+command simulate.airflow_results
+wait-log '^Command Airflow Results started'
+wait-log '^Simulation results panel: Airflow1, solved$'
+wait-log '^Panel Airflow Results note numbers: The drag settled'
+mark
+qt-choice input_quantity 'Air speed'
+wait-log '^Simulation results overlay: Airflow1 +air_speed, [0-9]+ vertices, [0-9]+ triangles, '
+mark
+click-logged '^Panel Airflow Results input vortices at '
+wait-log '^Panel Airflow Results input strength at [0-9-]+,[0-9-]+$'
+wait-idle
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
+wait-log '^Simulation air probe picked: P1: [0-9.e-]+ m/s, [-0-9.e]+ Pa$'
+wait-log '^Simulation probes: Airflow1 P1 [0-9.e-]+ m/s$'
+mark
+click-logged '^Panel Airflow Results input section at '
+wait-log '^Simulation section: Airflow1 [1-9][0-9]* cut triangles$'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Simulation probes of Airflow1: 1 kept$'
+wait-log '^Simulation results kept in the view: Airflow1$'
+wait-idle
+mark
+command simulate.hide_results
+wait-log '^Simulation airflow picture: none$'
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation wind refused|Simulation wind estimate of Airflow1 refused|Simulation probes refused|Simulation airflow so far not read|Simulation probe [^ ]+ not read|Simulation solve [^ ]+ refused'

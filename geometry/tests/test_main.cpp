@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "check.hpp"
+#include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/import.hpp"
 
 namespace test {

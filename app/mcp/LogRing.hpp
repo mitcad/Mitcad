@@ -7,6 +7,8 @@
 #include <QString>
 #include <QtGlobal>
 
+#include "LogNames.hpp"
+
 namespace mitcad::mcp {
 
 // The application's latest log lines (mitcad#265, mitcad#269): its own
@@ -29,6 +31,8 @@ namespace mitcad::mcp {
 // The longest formatted line (formatLogLine) the ring keeps, in UTF-8
 // bytes, for a thread name of up to 400 characters.
 constexpr qsizetype kMaxLogLineBytes = 4096;
+// The ring's newest lines a problem report offers (mitcad#269).
+constexpr int kReportLogLines = 150;
 
 struct LogLine {
   quint64 sequence = 0;
@@ -39,6 +43,9 @@ struct LogLine {
   // From which character of `text` an agent does not get it (logWithheld,
   // mitcad#6274); -1: none of it was logged so.
   qsizetype withheldFrom = -1;
+  // Where the user's names are in `text` (mitcad#6885, mcp/LogNames.hpp):
+  // a report's log has <file>, <project> or <component> there.
+  std::vector<logname::Span> names;
 };
 
 // Installs the handler once; removeLogRing() puts the previous one back.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserPanel.cpp app/browser/BrowserPanel.hpp app/cam/MainWindowCam.cpp
-# check-all sources: core/model/src/document/cam.rs core/model/src/document/cam
+# check-all sources: core/model-cam/src/document/cam.rs core/model-cam/src/document/cam
 # check-all sources: tools/ui-scripts/cam-generate-failures-reported.mitcad-ui
 # Failed CAM operations in the Browser and the message band on the reported
 # design of GitHub mitcad/Mitcad#893 (mitcad#2891, after mitcad#2841;

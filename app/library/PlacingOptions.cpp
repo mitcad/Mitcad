@@ -4,14 +4,22 @@
 #include <utility>
 
 #include <QJsonArray>
+#include <QLabel>
+#include <QMoveEvent>
+#include <QPoint>
+#include <QPushButton>
+#include <QResizeEvent>
 #include <QShowEvent>
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QtLogging>
 
 #include "../forms/ParameterForm.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/TestSync.hpp"
 #include "OptionChooser.hpp"
+#include "RowDetails.hpp"
+#include "SupplierPartsDialog.hpp"
 #include "../framework/InputTurn.hpp"
 
 namespace mitcad {
@@ -30,87 +38,198 @@ bool offersChoice(const QJsonObject& table) {
 } // namespace
 
 PlacingOptions::PlacingOptions(JsonRunner formQuery, JsonRunner libraryRun, const Start& start, QWidget* parent)
-    : QWidget(parent), m_formQuery(std::move(formQuery)),
-      m_component(QStringLiteral("%1/%2").arg(text(start.library, "id"), text(start.library, "component"))) {
+    : QWidget(parent), m_formQuery(std::move(formQuery)), m_libraryRun(std::move(libraryRun)),
+      m_name(QStringLiteral("%1/%2").arg(text(start.library, "id"), text(start.library, "component"))),
+      m_library{{QStringLiteral("id"), text(start.library, "id")},
+                {QStringLiteral("url"), text(start.library, "url")},
+                {QStringLiteral("rev"), text(start.library, "rev")},
+                {QStringLiteral("component"), text(start.library, "component")}},
+      m_component(start.component), m_suppliers(start.suppliers), m_supplierFilter(start.supplierFilter) {
   setObjectName(QStringLiteral("placingOptions"));
-  auto* box = new QVBoxLayout(this);
-  box->setContentsMargins(0, 0, 0, 0);
+  m_box = new QVBoxLayout(this);
+  m_box->setContentsMargins(0, 0, 0, 0);
   m_placesTimer.setSingleShot(true);
   m_placesTimer.setInterval(100);
-  connect(&m_placesTimer, &QTimer::timeout, this, [this] {
-    if (m_form != nullptr && isVisible()) {
-      m_form->logPlaces(window());
-    }
-  });
+  connect(&m_placesTimer, &QTimer::timeout, this, [this] { logPlaces(); });
   TestSync::watch(&m_placesTimer);
+  if (!buildForm(start)) {
+    buildChooser(start);
+  }
+  // The size's designation (mitcad#949) and its suppliers' articles behind
+  // a button that opens their table (mitcad#979).
+  m_designation = new QLabel;
+  m_designation->setObjectName(QStringLiteral("placingDesignation"));
+  m_designation->setWordWrap(true);
+  m_designation->setTextFormat(Qt::RichText);
+  m_designation->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  m_designation->hide();
+  m_box->addWidget(m_designation);
+  m_supplierButton = makeSupplierPartsButton();
+  m_box->addWidget(m_supplierButton, 0, Qt::AlignLeft);
+  connect(m_supplierButton, &QPushButton::clicked, this, [this] {
+    m_supplierRequest.firstSupplier = m_chooser != nullptr ? m_chooser->rowFilter().supplier : m_supplierFilter;
+    showSupplierParts(this, m_supplierRequest);
+  });
+  m_shownFor = choice();
+  showDetails();
+  if (!hasContent()) {
+    qInfo().noquote() << QStringLiteral("Placing options of %1: none").arg(m_name);
+  }
+}
 
-  // A design with a form (mitcad#2691): where the picker left it.
-  m_edit.library = {{QStringLiteral("id"), text(start.library, "id")},
-                    {QStringLiteral("url"), text(start.library, "url")},
-                    {QStringLiteral("rev"), text(start.library, "rev")},
-                    {QStringLiteral("component"), text(start.library, "component")}};
-  m_edit.config = start.formConfig;
+bool PlacingOptions::buildForm(const Start& start) {
+  if (!m_formQuery) {
+    return false;
+  }
+  // Where it was left, else the size that came with the choice.
+  m_edit.library = m_library;
+  m_edit.config = start.formConfig.isEmpty() ? text(start.library, "config") : start.formConfig;
   m_edit.values = start.formValues;
-  QJsonObject answer;
-  if (m_formQuery) {
-    // The form first in its row, so that the picker's values go as the
-    // constants of its fields (a choice's text quoted).
-    componentform::LibraryEdit row = m_edit;
-    row.values = QJsonObject();
-    answer = m_formQuery(componentform::libraryFormQuery(row));
-    if (componentform::failed(answer)) {
-      qInfo().noquote() << QStringLiteral("Placing options form not read: %1").arg(componentform::failure(answer));
-    } else if (!m_edit.values.isEmpty()) {
-      const forms::Form shown = forms::readForm(answer);
-      const QJsonObject tried = m_formQuery(componentform::libraryFormQuery(m_edit, &shown));
-      if (componentform::failed(tried)) {
-        qInfo().noquote() << QStringLiteral("Placing options refused: %1").arg(componentform::failure(tried));
-        m_edit.values = QJsonObject();
-      } else {
-        answer = tried;
-        componentform::takeMoves(m_edit, tried);
-      }
+  // The form first in its row, so that the values go as the constants of
+  // its fields (a choice's text quoted).
+  componentform::LibraryEdit row = m_edit;
+  row.values = QJsonObject();
+  QJsonObject answer = m_formQuery(componentform::libraryFormQuery(row));
+  if (componentform::failed(answer)) {
+    qInfo().noquote() << QStringLiteral("Placing options form not read: %1").arg(componentform::failure(answer));
+    return false;
+  }
+  const forms::Form shown = forms::readForm(answer);
+  if (answer.isEmpty() || shown.isEmpty()) {
+    return false;
+  }
+  if (!m_edit.values.isEmpty()) {
+    const QJsonObject tried = m_formQuery(componentform::libraryFormQuery(m_edit, &shown));
+    if (componentform::failed(tried)) {
+      qInfo().noquote() << QStringLiteral("Placing options refused: %1").arg(componentform::failure(tried));
+      m_edit.values = QJsonObject();
+    } else {
+      answer = tried;
+      componentform::takeMoves(m_edit, tried);
     }
   }
-  if (!answer.isEmpty() && !componentform::failed(answer) && !forms::readForm(answer).isEmpty()) {
-    m_form = new ParameterForm([this](const QJsonObject& command) {
-      // Out of the control's own handling: the form is made again.
-      m_pending.append(command);
-      afterEventWhenReadable(this, [this] { takePending(); });
-    });
-    m_form->setObjectName(QStringLiteral("placingOptionsForm"));
-    // A tool card is narrow: the compact form (docs/ui-conventions.md, "A
-    // parameter form").
-    m_form->setCompact(true);
-    connect(m_form, &ParameterForm::layoutChanged, this, &PlacingOptions::placesLater);
-    box->addWidget(m_form);
-    m_formAnswer = answer;
-    m_form->setForm(answer);
-    qInfo().noquote() << QStringLiteral("Placing options form of %1").arg(m_component);
+  m_form = new ParameterForm([this](const QJsonObject& command) {
+    // Out of the control's own handling: the form is made again.
+    m_pending.append(command);
+    afterEventWhenReadable(this, [this] { takePending(); });
+  });
+  m_form->setObjectName(QStringLiteral("placingOptionsForm"));
+  // A tool card is narrow: the compact form (docs/ui-conventions.md, "A
+  // parameter form").
+  m_form->setCompact(true);
+  m_form->setDesignationOnly(true); // mitcad#6920
+  connect(m_form, &ParameterForm::layoutChanged, this, &PlacingOptions::placesLater);
+  m_box->addWidget(m_form);
+  m_formAnswer = answer;
+  m_form->setForm(answer);
+  qInfo().noquote() << QStringLiteral("Placing options form of %1").arg(m_name);
+  return true;
+}
+
+void PlacingOptions::buildChooser(const Start& start) {
+  QJsonObject table = m_component.value(QStringLiteral("configurations")).toObject();
+  if (!offersChoice(table)) {
     return;
   }
-  // Else a table's choosers (mitcad#810), from the picker's row and options.
-  if (!offersChoice(start.table)) {
-    return;
-  }
+  // Its standards in the component's order (mitcad#949).
+  table.insert(QStringLiteral("standards"), m_component.value(QStringLiteral("standards")));
   m_chooser = new OptionChooser;
   m_chooser->setObjectName(QStringLiteral("placingOptionsChooser"));
   m_chooser->setLogName(QStringLiteral("Placing options"));
-  m_chooser->setOptionsQuery(libraryOptionsQuery(libraryRun, text(start.library, "url"), text(start.library, "id"),
-                                                 text(start.library, "rev"), text(start.library, "component")));
-  m_chooser->setTable(start.table, text(start.library, "config"), start.parameters);
-  box->addWidget(m_chooser);
-  connect(m_chooser, &OptionChooser::rowChanged, this, &PlacingOptions::changed);
-  connect(m_chooser, &OptionChooser::optionsChanged, this, &PlacingOptions::changed);
-  qInfo().noquote() << QStringLiteral("Placing options of %1: %2").arg(m_component, m_chooser->summary());
+  m_chooser->setOptionsQuery(libraryOptionsQuery(m_libraryRun, text(m_library, "url"), text(m_library, "id"),
+                                                 text(m_library, "rev"), text(m_library, "component"),
+                                                 [this] { return m_chooser->standard(); }));
+  // A component cut to length (mitcad#1950): its length an option, its
+  // stock lengths offered above it.
+  const QJsonObject cutLength =
+      m_component.value(QStringLiteral("build")).toObject().value(QStringLiteral("length")).toObject();
+  QStringList stockLengths;
+  for (const QJsonValue& stock : cutLength.value(QStringLiteral("stock")).toArray()) {
+    stockLengths << (stock.isDouble() ? QString::number(stock.toDouble(), 'g', 12) : stock.toString());
+  }
+  m_chooser->setStockOption(text(cutLength, "parameter"), stockLengths);
+  m_chooser->setSupplierFilter(m_supplierFilter, false);
+  m_chooser->setTable(table, text(start.library, "config"), start.parameters);
+  m_box->addWidget(m_chooser);
+  // Before rowChanged and optionsChanged: what the user sets (mitcad#6920).
+  connect(m_chooser, &OptionChooser::optionSet, this,
+          [this](const QString& option) { emit optionSet(option, true); });
+  connect(m_chooser, &OptionChooser::rowChanged, this, &PlacingOptions::chosen);
+  connect(m_chooser, &OptionChooser::optionsChanged, this, &PlacingOptions::chosen);
+  connect(m_chooser, &OptionChooser::filterChanged, this, &PlacingOptions::chosen);
+  qInfo().noquote() << QStringLiteral("Placing options of %1: %2").arg(m_name, m_chooser->summary());
+}
+
+bool PlacingOptions::hasContent() const {
+  return m_form != nullptr || m_chooser != nullptr || !m_designation->isHidden() || !m_supplierButton->isHidden();
+}
+
+QJsonObject PlacingOptions::choice() const {
+  return {{QStringLiteral("config"), config()},
+          {QStringLiteral("standard"), standard()},
+          {QStringLiteral("parameters"), parameters()}};
+}
+
+void PlacingOptions::chosen() {
+  const QJsonObject now = choice();
+  if (now == m_shownFor) {
+    return;
+  }
+  m_shownFor = now;
+  showDetails();
+  placesLater();
+  emit changed();
+}
+
+void PlacingOptions::showDetails() {
+  RowDetailsRequest request;
+  request.library = m_library;
+  request.name = text(m_component, "name");
+  request.row = m_form != nullptr ? m_form->form().row : config();
+  request.standard = standard();
+  if (m_form != nullptr) {
+    request.values = m_edit.values;
+  } else if (m_chooser != nullptr && m_chooser->isOpen()) {
+    request.values = m_chooser->parameters();
+  }
+  request.component = m_component;
+  request.suppliers = m_suppliers;
+  const QJsonArray rows =
+      m_component.value(QStringLiteral("configurations")).toObject().value(QStringLiteral("rows")).toArray();
+  for (const QJsonValue& value : rows) {
+    if (!request.row.isEmpty() && text(value.toObject(), "name") == request.row) {
+      request.tableRow = value.toObject();
+    }
+  }
+  const RowDetails details = rowDetails(m_libraryRun, request);
+  if (details.configured.contains(QStringLiteral("modeled_threads"))) {
+    m_offersThreads = details.configured.value(QStringLiteral("modeled_threads")).isBool(); // the size's own
+  }
+  if (!details.designation.isEmpty()) {
+    m_designation->setText(tr("<b>Designation:</b> %1").arg(details.designation.toHtmlEscaped()));
+  }
+  m_designation->setVisible(!details.designation.isEmpty());
+  m_supplierRequest = details.supplier;
+  setSupplierPartsCount(m_supplierButton, details.supplier.parts.size());
+  if (!details.log.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Placing options %1").arg(details.log);
+  }
 }
 
 QString PlacingOptions::config() const {
   if (m_form != nullptr) {
     return componentform::insertConfig(m_edit, m_form->form());
   }
-  return m_chooser != nullptr ? m_chooser->row() : QString();
+  if (m_chooser != nullptr) {
+    return m_chooser->row();
+  }
+  // A table of one row: nothing to choose, the component is that size.
+  const QJsonArray rows =
+      m_component.value(QStringLiteral("configurations")).toObject().value(QStringLiteral("rows")).toArray();
+  return rows.size() == 1 ? text(rows.first().toObject(), "name") : QString();
 }
+
+QString PlacingOptions::standard() const { return m_chooser != nullptr ? m_chooser->standard() : QString(); }
 
 QJsonObject PlacingOptions::parameters() const {
   if (m_form != nullptr) {
@@ -153,14 +272,21 @@ void PlacingOptions::takePending() {
       continue;
     }
     componentform::takeMoves(m_edit, answer);
+    const componentform::ByHand set = componentform::byHand(command, m_form->form(), forms::readForm(answer));
     m_formAnswer = answer;
     m_form->setForm(answer);
     m_form->showResult(answer);
+    for (const QString& option : set.reset) {
+      emit optionSet(option, false);
+    }
+    for (const QString& option : set.set) {
+      emit optionSet(option, true);
+    }
     qInfo().noquote() << QStringLiteral("Placing options tried: %1").arg(summary());
     taken = true;
   }
   if (taken) {
-    emit changed();
+    chosen();
   }
 }
 
@@ -176,14 +302,72 @@ bool PlacingOptions::takeEdits() {
   return config() != row || parameters() != values;
 }
 
+bool PlacingOptions::showSize(const QJsonObject& size) {
+  if (m_chooser != nullptr) {
+    if (!m_chooser->showSize(size)) {
+      return false;
+    }
+  } else {
+    // An edit not taken yet comes first: the preview after it chooses again.
+    if (m_form == nullptr || !m_pending.isEmpty()) {
+      return false;
+    }
+    const componentform::LibraryEdit before = m_edit;
+    if (!componentform::takeSize(m_edit, m_form->form(), size)) {
+      return false;
+    }
+    const QJsonObject answer = m_formQuery(componentform::libraryFormQuery(m_edit, &m_form->form()));
+    if (componentform::failed(answer)) {
+      qInfo().noquote() << QStringLiteral("Placing options: the hole's size not shown: %1")
+                               .arg(componentform::failure(answer));
+      m_edit = before;
+      return false;
+    }
+    m_formAnswer = answer;
+    m_form->setForm(answer);
+  }
+  // Its designation and articles (mitcad#6923), with no changed(): the
+  // preview has the size already.
+  m_shownFor = choice();
+  showDetails();
+  placesLater();
+  return true;
+}
+
 void PlacingOptions::placesLater() {
   if (isVisible()) {
     m_placesTimer.start();
   }
 }
 
+void PlacingOptions::logPlaces() const {
+  if (!uiPlacesLogged() || !isVisible()) {
+    return;
+  }
+  if (m_form != nullptr) {
+    m_form->logPlaces(window());
+  }
+  if (m_chooser != nullptr) {
+    m_chooser->logPlaces();
+  }
+  if (m_supplierButton->isVisible()) {
+    const QPoint at = window()->mapFromGlobal(m_supplierButton->mapToGlobal(m_supplierButton->rect().center()));
+    qDebug().noquote() << QStringLiteral("Placing options articles at %1,%2").arg(at.x()).arg(at.y());
+  }
+}
+
 void PlacingOptions::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
+  placesLater();
+}
+
+void PlacingOptions::resizeEvent(QResizeEvent* event) {
+  QWidget::resizeEvent(event);
+  placesLater();
+}
+
+void PlacingOptions::moveEvent(QMoveEvent* event) {
+  QWidget::moveEvent(event);
   placesLater();
 }
 

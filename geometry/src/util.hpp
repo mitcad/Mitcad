@@ -539,6 +539,19 @@ using ExplainInvalid = std::function<InvalidCause(const CheckFinding&)>;
 // The first finding of OCCT's checker on `shape`; none where it finds the
 // shape valid (Cancelled and failed allocations as require_valid).
 std::optional<CheckFinding> check_finding(const TopoDS_Shape& shape);
+// (mitcad#6506) What OCCT's checker refuses in the faces of `result` not
+// among `kept`, all of it, for an operation that made several changes at
+// once and asks which of them a result that is not valid
+// (is_valid_where_changed) is to be blamed on: each such face with a
+// problem, and the wires, edges and vertices of it with one of their own or
+// in a shape that uses them (none where the problem is the face's alone).
+// Empty where the checker finds those faces valid: the problem then lies
+// elsewhere.
+struct RefusedFace {
+  TopoDS_Shape face;
+  std::vector<TopoDS_Shape> parts;
+};
+std::vector<RefusedFace> refused_where_changed(const TopoDS_Shape& result, const ShapeMap& kept);
 // The text require_valid throws for `finding`: "<operation> produced an
 // invalid shape", with ": " and `explain`'s words where it gives any, as
 // placed_error() gives it (the checker's finding and the cause's detail in

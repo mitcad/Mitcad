@@ -49,6 +49,10 @@ if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the project was not made' }
 $gitignore = Join-Path $lamp '.gitignore'
 if (-not (Test-Path $gitignore -PathType Leaf)) { Set-Content -Encoding ascii $gitignore "build/`n" }
+# A release marked in it (mitcad#6480): its file stays here.
+$releases = Join-Path $lamp '.mitcad\releases'
+New-Item -ItemType Directory -Force $releases | Out-Null
+Set-Content -Encoding ascii (Join-Path $releases '0123456789ab.json') '{}'
 Write-Host 'ok   the project is made'
 
 $addressFile = Join-Path $work 'address'
@@ -91,7 +95,7 @@ try {
   if (-not ($files | Where-Object { $_ -like '*/Lamp/parts/shade.mitcad' })) {
     Ui-Fail "the design did not reach the stand-in ($($files -join ', '))"
   }
-  if ($files | Where-Object { $_ -like '*/Lamp/.gitignore' -or $_ -like '*/Lamp/.gitattributes' }) {
+  if ($files | Where-Object { $_ -like '*/Lamp/.gitignore' -or $_ -like '*/Lamp/.gitattributes' -or $_ -like '*/Lamp/.mitcad/releases/*' }) {
     Ui-Fail "a file that is not a design was uploaded ($($files -join ', '))"
   }
   Write-Host 'ok   the stand-in received the design and none of the other files'

@@ -363,7 +363,7 @@ fn a_component_made_from_bodies_takes_them_into_the_placed_component() {
     // (placed by the occurrence tree); Base's history starts with it, while
     // the root's keeps it as it was. The item moves the replay's block into
     // Base, and the root's copy leaves the history from its state on.
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -397,7 +397,7 @@ fn a_component_made_from_bodies_takes_them_into_the_placed_component() {
         items: HashMap::from([(1, 1), (2, 2)]),
         components: HashMap::from([(1, vec![3]), (2, vec![10])]),
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(&mut doc, &dump, &mut geometry, &Options::default());
     let item = &report.items[2];
     assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
@@ -428,7 +428,7 @@ fn items_that_make_components_together_each_take_one() {
     // moves a body into each of them (one feature per component), the
     // second item takes the second component's feature, and the state is
     // matched once.
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(vec![
@@ -488,7 +488,7 @@ fn items_that_make_components_together_each_take_one() {
             (4, vec![10, 11]),
         ]),
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let report = import_design(&mut doc, &dump, &mut geometry, &Options::default());
     let one = &report.items[3];
     let two = &report.items[4];
@@ -565,9 +565,9 @@ fn a_cut_and_paste_moves_the_bodies_into_an_existing_component() {
     for item in &mut first {
         item["component"] = json!("Assembly");
     }
-    let mut reference = Document::new(TestKernel {
+    let mut reference = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     import_design(
         &mut reference,
@@ -608,9 +608,9 @@ fn a_cut_and_paste_moves_the_bodies_into_an_existing_component() {
         {"component": "Box", "transform": matrix(5.0), "_f3d": {"component_object": 10},
          "children": []}]);
     let dump = Dump::from_json(&value.to_string()).unwrap();
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
     assert_eq!(
@@ -649,11 +649,11 @@ fn a_cut_and_paste_moves_the_bodies_into_an_existing_component() {
 /// that made it stay.
 #[test]
 fn a_cut_and_paste_whose_features_cannot_go_transfers_the_body() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         edge_points: true,
         face_listing: true,
         rigid: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let mut first = vec![
         rectangle_sketch(0),
@@ -782,9 +782,9 @@ fn a_cut_and_paste_whose_features_cannot_go_transfers_the_body() {
 /// it was, nothing is moved or added.
 #[test]
 fn a_cut_pasted_into_its_own_component_is_the_copy_its_state_keeps() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         edge_points: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let first = vec![
         rectangle_sketch(0),
@@ -1007,7 +1007,7 @@ fn an_occurrence_below_a_component_placed_twice_keeps_its_place_in_its_parent() 
 /// put it where the other component is placed instead.
 #[test]
 fn a_linked_plane_goes_into_the_items_component() {
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let (a, _) = doc
         .create_component(
             Some("A"),

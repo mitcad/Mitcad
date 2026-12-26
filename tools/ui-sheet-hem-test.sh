@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/framework/CommandSession.cpp app/resources/layout/default.json
-# check-all sources: core/model/src/sheet core/model/src/sheet.rs core/model/src/features tools/cli
+# check-all sources: core/model/src/sheet core/model-leaves/src/sheet core/model/src/sheet.rs core/model/src/features core/model-leaves/src/features tools/cli
 # check-all sources: tools/ui-scripts/sheet-hem.mitcad-ui tools/ui-scripts/sheet-hem.json
 # The Hem command (mitcad#2112) through the real UI, the shared input
 # script tools/ui-scripts/sheet-hem.mitcad-ui (also run by

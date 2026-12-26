@@ -102,13 +102,19 @@ struct PlayerReadout {
   QString time;      // "1:05.3 / 12:40.0 + 3 tool changes"
   QString work;      // "X 12.000  Y -3.500  Z 2.000"; a lathe's "X 24.000 (Ø)  Z -3.000"
   QString machine;   // the same in machine coordinates; "—" not known
+  QString unit = QStringLiteral("mm"); // the length unit of work, machine and feed
   QString feed;      // "F 800 mm/min", "F 0.25 mm/rev (900 mm/min)", "Rapid 6,000 mm/min", "—"
   QString spindle;   // "S 9,000 rpm", "—"
   QString tool;      // "T3 6 mm end mill"
   QString operation; // "Pocket 1, move 12 of 40"
   QString action;    // "Feed", "Plunge", "Tool change (by hand)", "End"…
 };
-PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, const Point3& tip);
+// `unit`: the length unit the program is written in, by the setup's Program
+// Units ("mm" or "in", programLengthUnit of CamProgramUnits.hpp;
+// mitcad#6456). In inches the coordinates have four decimals, as the
+// program: "X 0.5906  Y 0.0000  Z -0.0787", "F 23.62 in/min".
+PlayerReadout readout(const PlayerTimeline& timeline, const PlayerPlace& place, const Point3& tip,
+                      const QString& unit = QStringLiteral("mm"));
 
 // Where the tool is at a place: `answered`, the model's (on a move and
 // before one), or between the operations where the moves and the post

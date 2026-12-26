@@ -85,7 +85,10 @@ fn the_flow_between_two_walls_is_even() {
         })
         .expect("a tank");
         let mut cpu = Cpu::new(&tank, 1);
-        run(&mut cpu, 6000);
+        // The slowest part of the start dies away as exp(-nu (pi / N)^2 t),
+        // with the outer cells' viscosity of 0.1 in both: to 1e-6 here, 500
+        // times under the narrower limit.
+        run(&mut cpu, 2000);
         for index in 0..tank.levels.len() {
             let level = &tank.levels[index];
             let grid = level.grid(tank.origin);
@@ -194,6 +197,41 @@ fn the_flow_does_not_depend_on_the_threads() {
         .collect();
     assert!(flows[0].0 == flows[1].0);
     assert_eq!(flows[0].1, flows[1].1);
+}
+
+/// The cells are stepped eight at a time, and a cell's flow is the same to
+/// the last bit wherever it lies among them: beside a wall, inside the body
+/// or at the end of a row that is no multiple of eight long.
+#[test]
+fn the_flow_does_not_depend_on_a_cells_place_in_its_row() {
+    const N: [usize; 3] = [21, 12, 10];
+    let flow = |along: usize| -> (Vec<Macro>, Vec<[f64; 3]>) {
+        let from = along as f64;
+        let body = block([3.25 + from, 3.25, 3.25], [8.75 + from, 7.75, 6.75]);
+        let bodies = |grid: &mitcad_voxel::VoxelGrid| cuts(grid, std::slice::from_ref(&body));
+        let start = Start::Uniform([0.05, 0.01, 0.0]);
+        let tank = Tank::new(&single(N, periodic(), 0.03, &bodies, start)).expect("a tank");
+        let mut cpu = Cpu::new(&tank, 1);
+        let samples = run(&mut cpu, 25);
+        (
+            cpu.now(0).expect("a flow"),
+            samples.iter().map(|s| s.force).collect(),
+        )
+    };
+    let (still, force) = flow(0);
+    assert!(force[24][0] > 0.0);
+    for along in [3, 7, 11] {
+        let (moved, moved_force) = flow(along);
+        assert_eq!(force, moved_force, "{along} cells on");
+        for (cell, m) in still.iter().enumerate() {
+            let (x, rest) = (cell % N[0], cell - cell % N[0]);
+            assert_eq!(
+                *m,
+                moved[rest + (x + along) % N[0]],
+                "cell {cell}, {along} cells on"
+            );
+        }
+    }
 }
 
 /// A plate thinner than a cell still stops the flow on both sides.

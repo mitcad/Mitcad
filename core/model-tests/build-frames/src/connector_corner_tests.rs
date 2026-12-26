@@ -530,9 +530,18 @@ fn a_design_placed_by_the_first_rule_opens_with_the_current_placement() {
             json!({"cmd": "build_connect", "junction": j.id, "part": part("angle30")}),
         )
         .unwrap();
-        connectors.push((component(&answer), j));
+        all_ok(&doc);
+        // Inside the opening without a warning, the nut in the slot; the
+        // angle's arm on the rung is a 4 mm plate: the screw's head 4 mm
+        // back from the rung's face, at every corner of the frame.
+        let c = component(&answer);
+        assert_eq!(answer["warnings"], json!([]), "{answer}");
+        let at = world_box(&doc, c);
+        assert!(within(&at, &opening), "{}: {at:?}", j.id);
+        check_nut(&doc, c, j.a.component, &j.id);
+        check_screw(&doc, c, 4.0, &j.id);
+        connectors.push((c, j));
     }
-    all_ok(&doc);
     // The current placement of each connector, its nut and its screw.
     let hardware =
         |doc: &Document<MockKernel>, c: ComponentUid| [c, nut_of(doc, c), screw_of(doc, c)];

@@ -320,7 +320,8 @@ impl<K: Kernel> Document<K> {
         });
 
         let depth = self.undo_depth();
-        let done = (|| {
+        // Nothing stays of the command when a step is refused or cancelled.
+        let (feature, replaced) = self.all_or_nothing(|doc| {
             // The study's own values, the wall loops the ones chosen.
             let print = &study.print;
             let mut values: Vec<(&str, Value)> = vec![(WALLS_KEY, json!(wall_loops))];
@@ -338,7 +339,7 @@ impl<K: Kernel> Document<K> {
                 values.extend(value.map(|v| (key, v)));
             }
             for (key, value) in &values {
-                self.set_property(
+                doc.set_property(
                     PropertyOwner::Body(body),
                     PROCESS_SET,
                     key,
@@ -351,25 +352,25 @@ impl<K: Kernel> Document<K> {
             }
             if let Some(build) = print.build_direction {
                 let down = back.apply_vector(build.map(|v| -v));
-                self.set_print_orientation(body, Some(PrintOrientation::Down(down)))?;
+                doc.set_print_orientation(body, Some(PrintOrientation::Down(down)))?;
             }
             // The study is of its own wall loops still: the budget and the
             // counts tried come from them.
             if study.print.wall_loops.is_none() {
                 let mut kept = study.clone();
                 kept.print.wall_loops = Some(own_loops);
-                self.edit_simulation_study(name, kept)?;
+                doc.edit_simulation_study(name, kept)?;
             }
-            let before = self.infill_zones_on(body).map(|(uid, _)| uid);
+            let before = doc.infill_zones_on(body).map(|(uid, _)| uid);
             let feature = match before {
                 Some(uid) => {
-                    self.edit_feature(uid, &def)?;
+                    doc.edit_feature(uid, &def)?;
                     uid
                 }
-                None => self.add_feature_to(&def, None, Some(component))?.uid,
+                None => doc.add_feature_to(&def, None, Some(component))?.uid,
             };
             // A feature that could not be built says why.
-            if let Some(Err(why)) = self
+            if let Some(Err(why)) = doc
                 .feature_result(feature)
                 .and_then(|r| r.output.as_deref())
                 .map(|o| o.result.as_ref())
@@ -377,15 +378,7 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid(format!("{name}: the zones: {why}")));
             }
             Ok((feature, before.is_some()))
-        })();
-        let (feature, replaced) = match done {
-            Ok(done) => done,
-            Err(e) => {
-                // Nothing stays of the command.
-                self.undo_back_to(depth);
-                return Err(e);
-            }
-        };
+        })?;
         self.merge_undo(depth, &format!("Use {name} in Print Settings"));
         Ok(UsedInfill {
             feature,

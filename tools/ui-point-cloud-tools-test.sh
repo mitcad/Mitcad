@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/PointCloudTools.cpp app/commands/PointCloudTools.hpp app/MainWindowPointClouds.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/DocumentHost.hpp
-# check-all sources: core/model/src/point_cloud_tools core/model/src/document/point_cloud_tools.rs
+# check-all sources: core/model-leaves/src/point_cloud_tools core/model-commands/src/document/point_cloud_tools.rs
 # check-all sources: core/model-api/src/point_clouds.rs
 # check-all sources: tools/ui-scripts/point-cloud-tools.mitcad-ui tools/ui-scripts/point-cloud-tools.json tools/cli
 # Point cloud tools (mitcad#2516) through the real UI, the shared input

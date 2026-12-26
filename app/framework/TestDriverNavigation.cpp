@@ -2982,7 +2982,9 @@ void TestDriver::testLeftRightNavigation() {
 // click, a release far from the control, a drag cut off by the view
 // (setNavigation cancels the view's input) and a release the control never
 // got leave no button held; the click and the moves after a cut-off leave
-// the camera. No drag picks, orbits or moves the cube's corner.
+// the camera. No drag picks, orbits or moves the cube's corner. The frames
+// are most of the step's time on a software renderer (mitcad#6550), so a
+// drag has two moves: the one that starts it and one that goes on.
 void TestDriver::testCubeNavigateControls() {
   auto* window = qobject_cast<MainWindow*>(m_main.data());
   if (!window || window->modelBusy()) {
@@ -3057,12 +3059,14 @@ void TestDriver::testCubeNavigateControls() {
                       QPointF(control->mapToGlobal(local.toPoint())), button, buttons, Qt::NoModifier);
     QCoreApplication::sendEvent(control, &event);
   };
-  // Pressed on the control, moved to `to` in five steps (a frame after
-  // each), and let go there with `release`.
+  // Pressed on the control, moved to `to` in two steps (a frame after
+  // each: the first begins the drag, the second goes on with it), and let
+  // go there with `release`.
   const auto drag = [send, frame](QWidget* control, QPointF to, bool release) {
+    constexpr int kMoves = 2;
     send(control, QEvent::MouseButtonPress, {}, Qt::LeftButton, Qt::LeftButton);
-    for (int step = 1; step <= 5; ++step) {
-      send(control, QEvent::MouseMove, to * (step / 5.0), Qt::NoButton, Qt::LeftButton);
+    for (int step = 1; step <= kMoves; ++step) {
+      send(control, QEvent::MouseMove, to * (step / static_cast<double>(kMoves)), Qt::NoButton, Qt::LeftButton);
       frame();
     }
     if (release) {

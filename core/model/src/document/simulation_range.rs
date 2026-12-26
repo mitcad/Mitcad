@@ -3,7 +3,9 @@
 //! the study's parameters from a first to a last value, each step's design
 //! made on a copy of the document ([`Document::fork`]) and solved there as
 //! `solve_simulation_study` solves it, one step at a time. The design, its
-//! undo history and the study's own results are left as they were.
+//! undo history and the study's own results are left as they were. A step
+//! whose design is the one an airflow is already solved for takes that
+//! result: an airflow takes minutes, and would come out the same.
 //!
 //! The job holds the copy, so it runs on any thread while the document is
 //! worked on. Each finished step is put into the session's range of the
@@ -17,8 +19,8 @@ use mitcad_flow::Ended;
 
 use super::simulation_kept::PresentResult;
 use super::{
-    Document, ModelError, PreparedAerodynamics, PreparedAirflow, PreparedPropeller, PreparedPump,
-    invalid,
+    AirflowResults, Document, ModelError, PreparedAerodynamics, PreparedAirflow, PreparedPropeller,
+    PreparedPump, invalid,
 };
 use crate::expr::{DEFAULT_DECIMALS, format_value};
 use crate::ids::FeatureUid;
@@ -264,6 +266,8 @@ pub struct SimulationRangeJob<K: Kernel> {
     /// The features that fail in the design as it is.
     failing: Vec<FeatureUid>,
     key: String,
+    /// The airflow results the study has in this session.
+    solved: Option<AirflowResults>,
     folder: Option<ResultsFolder>,
     gpu: bool,
     session: Arc<RangeSession>,
@@ -471,6 +475,7 @@ impl<K: Kernel> Document<K> {
             steps,
             base: Mutex::new(base),
             failing,
+            solved: self.airflow_results(study),
             folder,
             gpu,
             session: self.side_cache::<RangeSession>(),
@@ -614,6 +619,9 @@ impl<K: Kernel> SimulationRangeJob<K> {
             );
         };
         doc.set_monitor(Some(Arc::clone(&self.monitor)));
+        if let Some(solved) = &self.solved {
+            doc.take_airflow_results(study, solved.clone());
+        }
         let wanted: Vec<(String, f64)> = self
             .parameters
             .iter()

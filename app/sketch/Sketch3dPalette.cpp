@@ -36,6 +36,7 @@
 
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -710,6 +711,9 @@ void Sketch3dPalette::logToolLayout() {
   if (m_revealToolFields) {
     m_revealToolFields = false;
     revealToolFields();
+  }
+  if (!uiPlacesLogged()) {
+    return;
   }
   for (auto it = m_controls.cbegin(); it != m_controls.cend(); ++it) {
     if (it.value()->isVisible()) {
@@ -1754,6 +1758,10 @@ void Sketch3dPalette::logEditLayout() {
   if (scroll != nullptr) {
     scroll->horizontalScrollBar()->setValue(0); // the card never shows a sideways part
   }
+  // The card is scrolled for every user; the rest only makes the places.
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList lines;
   const auto place = [scroll](const QWidget* widget) {
     // Out of the card's sight a click would hit something else.
@@ -1845,6 +1853,9 @@ QJsonArray Sketch3dPalette::listState() const {
 }
 
 void Sketch3dPalette::logLayout() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_finish != nullptr && m_finish->isVisible()) {
     const QPoint center = GlassCard::mapToHost(m_finish, m_finish->rect().center());
     qDebug().noquote() << QStringLiteral("3D Sketch Palette Finish Sketch at %1,%2").arg(center.x()).arg(center.y());

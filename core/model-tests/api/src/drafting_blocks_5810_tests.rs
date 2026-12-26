@@ -7,7 +7,8 @@
 //! linked; a name the drawing has keeps the drawing's block and says so;
 //! save and reopen keep what was copied; the command line's Insert takes
 //! the same file at Block name; `drafting_blocks` marks the blocks Insert's
-//! chooser offers; a command reading a file is of the file IO class.
+//! chooser offers. (A command reading a file is of the file IO class: the
+//! tests of `core/model-api/src/classes.rs`.)
 
 use std::path::Path;
 
@@ -16,7 +17,6 @@ use serde_json::{Value, json};
 use mitcad_model::testing::{MockKernel, unique_temp_dir};
 use mitcad_model::{Document, FileFormat};
 use mitcad_model_api::DocumentApi;
-use mitcad_model_api::classes::{ApiClass, command_class_with};
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
@@ -353,18 +353,4 @@ fn the_command_lines_insert_takes_the_same_files_at_block_name() {
     // Undo takes back the reference and the copied block as one step.
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(blocks(&doc), ["B"]);
-}
-
-#[test]
-fn a_block_inserted_from_a_file_is_file_io() {
-    assert_eq!(
-        command_class_with(&json!({"cmd": "drafting_insert_block", "drawing": "D1",
-                                   "block": "B", "at": [0, 0], "file": "parts.dxf"})),
-        Some(ApiClass::FileIo)
-    );
-    assert_eq!(
-        command_class_with(&json!({"cmd": "drafting_insert_block", "drawing": "D1",
-                                   "block": "B", "at": [0, 0]})),
-        Some(ApiClass::Model)
-    );
 }

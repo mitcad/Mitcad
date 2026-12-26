@@ -74,7 +74,8 @@ type "${MITCAD_TEST_WORK}/exported.csv"
 key Return
 wait-log '^My Part Numbers exported: '
 
-# 4. The shop checked, then the filters of Insert from Library.
+# 4. The shop checked, then the filters of Insert from Library and of Place
+# Component's sizes (mitcad#6923).
 mark
 focus-dialog '^(Preferences|Settings)$'
 expect-mnemonics-unique
@@ -91,10 +92,14 @@ wait-log '^Part picker supplier to start: Screw Shop$'
 focus-widget librarySearch
 type '4762'
 wait-log '^Library browser selected mitcad-parts/iso4762: version '
-wait-log '^Library filters start: Standard All, Supplier Screw Shop: 2 of [0-9]+ rows$'
-wait-log '^Library browser row .*; supplier part numbers Screw Shop 0061 (5 16|6 20) \(my number\)'
-key Escape
+wait-idle
+button '^Insert$' libraryPrimary
 focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options filters start: Standard All, Supplier Screw Shop: 2 of [0-9]+ rows$'
+wait-log '^Placing options row .*; supplier part numbers Screw Shop 0061 (5 16|6 20) \(my number\)'
+wait-idle
+key Escape
 wait-idle
 
 # 5. The bill of materials.

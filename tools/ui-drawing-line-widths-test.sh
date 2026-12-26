@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverWidgets.cpp tools/cli
-# check-all sources: core/model-api/src/drawings.rs core/model/src/drawing core/model-drawing/src
+# check-all sources: core/model-api/src/drawings.rs core/model/src/drawing core/model-leaves/src/drawing core/model-drawing/src
 # check-all sources: tools/ui-scripts/drawing-line-widths.mitcad-ui tools/ui-scripts/drawing-line-widths.json
 # A drawing's Line Widths (mitcad#4683, mitcad#4870) through the real UI,
 # the input script tools/ui-scripts/drawing-line-widths.mitcad-ui on a

@@ -16,6 +16,15 @@
 //
 // Beside it a notch of the ribs' width in the side of the same plate without
 // ribs: the rounding is carried across it as before.
+//
+// The second patch of 6282 (6282-brepsweep-end-meridian-of-an-arc-that-
+// starts-on-the-axis): a disc of radius 19 revolved about a line that touches
+// it, its circle in two arcs from the touching point, the radius one rounding
+// step below the centre's distance from the line, so that the arcs' surface
+// is taken for a torus. The meridian at the revolution's end of the arc that
+// starts on the line lay on the start's, and the face's outline crossed
+// itself ("BRepCheck_SelfIntersectingWire"). With the patch the ring is valid
+// and its volume the disc's area times its centre's way.
 
 #include <cmath>
 #include <type_traits>
@@ -24,10 +33,16 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Dir.hxx>
 
 #include "port_test.hpp"
@@ -129,7 +144,49 @@ void test_rounding_still_carried_across_a_notch_as_wide() {
   CHECK(fillet.NbContours() == 2);
 }
 
+// The disc below the X axis, touching it at the origin; its circle runs from
+// there round to the right side, and from there back.
+TopoDS_Shape disc_touching_the_axis(double distance, double radius) {
+  const gp_Circ circle(gp_Ax2(gp_Pnt(0.0, -distance, 0.0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), radius);
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(circle, 0.5 * test::kPi, 2.0 * test::kPi).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(circle, 0.0, 0.5 * test::kPi).Edge());
+  if (!wire.IsDone()) {
+    return TopoDS_Shape();
+  }
+  BRepBuilderAPI_MakeFace face(wire.Wire());
+  return face.IsDone() ? TopoDS_Shape(face.Face()) : TopoDS_Shape();
+}
+
+void test_ring_whose_disc_touches_the_axis() {
+  const double distance = 19.0;
+  // The circle as wide as its distance (a surface of revolution), and one
+  // rounding step narrower (a torus).
+  for (const double radius : {distance, std::nextafter(distance, 0.0)}) {
+    const TopoDS_Shape disc = disc_touching_the_axis(distance, radius);
+    CHECK(!disc.IsNull());
+    if (disc.IsNull()) {
+      continue;
+    }
+    for (const double way : {1.0, -1.0}) {
+      for (const double degrees : {90.0, 200.0}) {
+        const double angle = degrees * test::kPi / 180.0;
+        const gp_Ax1 axis(gp_Pnt(0, 0, 0), gp_Dir(way, 0, 0));
+        BRepPrimAPI_MakeRevol revol(disc, axis, angle);
+        const TopoDS_Shape ring = port::built(revol, "ring");
+        const bool valid = port::valid(ring);
+        std::printf("ring %.17g, axis %+.0f, %.0f degrees: %s\n", radius, way, degrees, valid ? "valid" : "invalid");
+        CHECK(valid);
+        if (valid) {
+          CHECK_NEAR_TOL(std::abs(port::volume_of(ring)), test::kPi * radius * radius * distance * angle, 1e-6);
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("6282", test_rounding_ends_at_ribs_flush_with_the_sides);
 MITCAD_PORT_TEST("6282", test_rounding_still_carried_across_a_notch_as_wide);
+MITCAD_PORT_TEST("6282", test_ring_whose_disc_touches_the_axis);

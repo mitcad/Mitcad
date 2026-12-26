@@ -39,6 +39,7 @@
 #include <QWheelEvent>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/MenuBarReveal.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
@@ -775,6 +776,7 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
   int cutPaths = -1;
   bool frame = false;
   bool titleBlock = false;
+  bool zones = false;
   for (const QJsonValue& group : std::as_const(m_groups)) {
     const QJsonObject g = group.toObject();
     const QJsonArray groupItems = g.value(QStringLiteral("items")).toArray();
@@ -794,6 +796,7 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
     }
     frame = frame || kind == QStringLiteral("frame");
     titleBlock = titleBlock || kind == QStringLiteral("title-block");
+    zones = zones || kind == QStringLiteral("zones");
   }
   qDebug().noquote() << QStringLiteral("Drawing sheet drawn: %1 views, %2 items, %3 center marks")
                             .arg(m_views.size())
@@ -811,12 +814,21 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
     m_loggedBorder = border;
     qDebug().noquote() << border;
   }
+  // Whether its frame is marked with zones (mitcad#6959), when it changes.
+  if (zones != m_loggedZones) {
+    m_loggedZones = zones;
+    qDebug().noquote() << QStringLiteral("Drawing sheet zones: %1")
+                              .arg(zones ? QStringLiteral("yes") : QStringLiteral("no"));
+  }
   logAnnotations();
   logPlaces();
   logLabels();
 }
 
 void DrawingSheetView::logLabels() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList lines;
   for (const SheetView& v : std::as_const(m_views)) {
     if (v.labelBox.isEmpty()) {
@@ -828,6 +840,10 @@ void DrawingSheetView::logLabels() {
                                        .arg(offset.at(0).toDouble(), 0, 'f', 1)
                                        .arg(offset.at(1).toDouble(), 0, 'f', 1)
                                  : QStringLiteral("Drawing view %1 label offset none").arg(v.id));
+    // The zone its label names (mitcad#6959).
+    if (const QString zone = v.json.value(QStringLiteral("zone")).toString(); !zone.isEmpty()) {
+      lines << QStringLiteral("Drawing view %1 zone %2").arg(v.id).arg(zone);
+    }
   }
   const QString text = lines.join(QLatin1Char('\n'));
   if (text == m_loggedLabels) {
@@ -1032,6 +1048,9 @@ bool DrawingSheetView::followsPointer() const {
 }
 
 void DrawingSheetView::logAnnotations() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QStringList parts;
   // Where a hole callout's arrow points, sheet mm (mitcad#2212: on the
   // side of the hole its text is on).
@@ -1187,7 +1206,7 @@ void DrawingSheetView::logAnnotations() {
       const QJsonArray tableBox = a.json.value(QStringLiteral("table_box")).toArray();
       if (tableBox.size() == 2) {
         const QJsonArray low = tableBox.at(0).toArray();
-        const QJsonArray high = tableBox.at(1).toArray();
+        const QJsonArray highCorner = tableBox.at(1).toArray();
         const QJsonObject dock = own.value(QStringLiteral("dock")).toObject();
         const QString docked = dock.isEmpty() ? QStringLiteral("free")
                                               : QStringLiteral("docked to %1 %2")
@@ -1195,8 +1214,9 @@ void DrawingSheetView::logAnnotations() {
                                                          dock.value(QStringLiteral("at")).toString());
         arrows << QStringLiteral("Drawing table %1 box from %2,%3 to %4,%5 mm, %6")
                       .arg(QString::number(a.id), QString::number(low.at(0).toDouble(), 'f', 2),
-                           QString::number(low.at(1).toDouble(), 'f', 2), QString::number(high.at(0).toDouble(), 'f', 2),
-                           QString::number(high.at(1).toDouble(), 'f', 2), docked);
+                           QString::number(low.at(1).toDouble(), 'f', 2),
+                           QString::number(highCorner.at(0).toDouble(), 'f', 2),
+                           QString::number(highCorner.at(1).toDouble(), 'f', 2), docked);
       }
       // A split table's blocks side by side (mitcad#5522), the first
       // block's first: each block's left and right side and its bottom and
@@ -3193,7 +3213,10 @@ int DrawingSheetView::pickViewAt(const QPointF& sheet) const {
   int best = 0;
   double nearest = 0.0;
   for (const SheetAnnotation& a : m_annotations) {
-    if (a.view == 0 || (a.type != QStringLiteral("edge_extension") && a.type != QStringLiteral("line"))) {
+    // An arc or a circle drawn in the view too (mitcad#6705): a pitch
+    // circle may run round the part.
+    if (a.view == 0 || (a.type != QStringLiteral("edge_extension") && a.type != QStringLiteral("line") &&
+                        a.type != QStringLiteral("arc"))) {
       continue;
     }
     for (const QLineF& line : a.lines) {
@@ -3260,6 +3283,9 @@ QPointF DrawingSheetView::toWidget(const QPointF& sheet) const {
 }
 
 void DrawingSheetView::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }
@@ -4156,6 +4182,16 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
   for (qsizetype i = 0; i < marks.size(); ++i) {
     const bool picked = i >= hovered;
     const QJsonObject item = marks.at(i).toObject();
+    // The pick Re-attach asks for next (mitcad#6962): dashed, apart from
+    // the picks made.
+    const bool asked = picked && item.value(QStringLiteral("asked")).toBool();
+    if (asked) {
+      mark.setDashPattern({2.0, 1.0});
+      mark.setCapStyle(Qt::FlatCap);
+    } else {
+      mark.setStyle(Qt::SolidLine);
+      mark.setCapStyle(Qt::RoundCap);
+    }
     mark.setColor(picked ? pickMark : hoverMark);
     mark.setWidthF(markWidth(item, picked));
     painter.setPen(mark);
@@ -4207,12 +4243,12 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
       // it shows on the lines that end there (mitcad#1338: an unfilled
       // circle of 4 pixels went unnoticed on a high-DPI screen).
       painter.save();
-      QPen ring(Qt::white, 1.5);
-      ring.setCosmetic(true);
-      painter.setPen(ring);
       QColor fill = mark.color();
       fill.setAlpha(230);
-      painter.setBrush(fill);
+      QPen ring(asked ? fill : QColor(Qt::white), asked ? kPickMarkWidth : 1.5);
+      ring.setCosmetic(true);
+      painter.setPen(ring);
+      painter.setBrush(asked ? QColor(Qt::white) : fill);
       painter.drawEllipse(toWidget(pointOf(item.value(QStringLiteral("point")))), kCornerMarkerRadius,
                           kCornerMarkerRadius);
       painter.restore();

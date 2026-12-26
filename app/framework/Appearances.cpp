@@ -521,7 +521,7 @@ constexpr OwnMaterialName kBuiltInMaterials[] = {
 };
 
 // The built-in woods and panels after them (mitcad#1706,
-// core/model/src/material.rs, BUILT_IN_WOODS): not printed, so not among
+// core/model-leaves/src/material.rs, BUILT_IN_WOODS): not printed, so not among
 // the print analysis' materials.
 constexpr OwnMaterialName kBuiltInWoods[] = {
     {"wood_pine", QT_TRANSLATE_NOOP("MaterialName", "Wood - Pine")},

@@ -58,6 +58,8 @@ use crate::notice::NoticePlace;
 #[path = "lofted_geometry.rs"]
 mod geometry;
 use geometry::{Chain, RegionError, Strip, Unmatched, V3};
+// A Swept Flange's blank has such an outline too (mitcad#6670).
+pub(super) use geometry::chart_spline;
 
 // Holes and cuts in the sheet by ordinary features (mitcad#2560), notches
 // and Sheet Cut (mitcad#2575).

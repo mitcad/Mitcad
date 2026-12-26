@@ -60,6 +60,8 @@ for name in frame bar; do
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
   ui_expect_log "Insert Component row asked: $name.mitcad" "$name: the dialog asks only the preset"
+  ui_expect_log "Insert Component row text: The copy of $name.mitcad in the project is linked in one of its presets." \
+    "$name: its text names the project"
   ui_expect_log "Insert Component: copied $name.mitcad into the project as parts/$name.mitcad" \
     "$name: copied into the project's parts folder"
   ui_expect_log 'TestDriver: done' "$name: the copy linked in Long, Update Link from the copy"

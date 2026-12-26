@@ -214,6 +214,28 @@ pub fn resolve(common: &Common, tables: &Tables, block: Option<&Resolved>) -> Re
     }
 }
 
+/// The layer an entity draws on when it is drawn, by what [`resolve`] and
+/// [`Resolved::shown_in`] say, without its pen: None when it is invisible
+/// or its layer is off, frozen, or frozen in the viewport looked through
+/// (`frozen_in_viewport`). `reference` is the layer of the reference it is
+/// drawn through, itself drawn; None for an entity drawn alone.
+pub fn shown_layer(
+    common: &Common,
+    tables: &Tables,
+    reference: Option<Handle>,
+    frozen_in_viewport: &[Handle],
+) -> Option<Handle> {
+    let of = |h: Handle| tables.layers.get(h);
+    let layer = match reference {
+        Some(outer) if of(common.layer).is_some_and(|l| l.name == "0") => outer,
+        _ => common.layer,
+    };
+    let hidden = !common.visible
+        || of(layer).is_some_and(|l| l.off || l.frozen)
+        || frozen_in_viewport.contains(&layer);
+    (!hidden).then_some(layer)
+}
+
 // --- The layer table's edits -------------------------------------------------
 
 /// What an edit of a layer changes: the fields given.

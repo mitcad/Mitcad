@@ -325,8 +325,8 @@ void panelTests(ChromeStyle style, bool rows, const char* layout) {
     BrowserPanel panel;
     panel.resize(360, 720);
     panel.setRowsBackground(rows);
+    // Not shown: the folds need no layout and no painting.
     panel.rebuild(design(QStringLiteral("C1")), false);
-    panel.show();
     auto* tree = panel.findChild<QTreeWidget*>();
     CHECK(tree != nullptr);
     if (tree == nullptr) {

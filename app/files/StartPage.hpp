@@ -42,7 +42,10 @@
 // with Remove. The projects are read on a thread of their own as Open from
 // Project reads them (readProjects, `project_tree`): no network, nothing
 // downloaded. The row, the folder shown and the view are remembered for
-// the next start.
+// the next start. More designs than fit scroll in the browser's panel, in an
+// area of their own, and the rest of the page stays where it is
+// (mitcad#6967); the page itself scrolls only in a window lower than its
+// least height.
 // Then a drop area (a CAD file dropped anywhere on the page opens or is
 // imported); Resources: Component Libraries, User Guide, Tutorials,
 // Keyboard Shortcuts and Connect AI Assistant, each running the command
@@ -137,6 +140,7 @@
 // folder <folder>]").
 
 #include <functional>
+#include <optional>
 #include <utility>
 
 #include <QHash>
@@ -279,6 +283,10 @@ public:
     std::function<void(const QString& root)> moveToCloud;
     std::function<void(const QString& root)> removeFromList;
     std::function<void(const QString& root, const QString& name)> removeWorkingCopy;
+    // A local project's Rename… (mitcad#6695): its display name ("" the
+    // default), as Project Settings writes it; false with the refusal in
+    // words in `problem`.
+    std::function<bool(const QString& root, const QString& name, QString* problem)> renameProject;
     // A git project's Sync Now (its project opened first).
     std::function<void(const QString& root)> syncProject;
     // A working copy's Rights…; a page of MitCad Cloud's site opened signed
@@ -306,6 +314,17 @@ public:
     std::function<bool(const QString& root, const QString& from, const QString& to, QString* nameRefused)>
         renameDesign;
     std::function<bool(const QString& root, const QString& path)> deleteDesign;
+    // Its Move to Project… (mitcad#6695), as the Projects panel's: the
+    // window asks where and moves it; `moved` gets its new file (absolute)
+    // once it is only there.
+    std::function<void(const QString& root, const QString& path, std::function<void(const QString& file)> moved)>
+        moveDesign;
+    // A folder's Rename… and Delete (mitcad#6695), as renameDesign and
+    // deleteDesign; Delete's question counts the designs of `project`, as
+    // the page read it.
+    std::function<bool(const QString& root, const QString& from, const QString& to, QString* nameRefused)>
+        renameFolder;
+    std::function<bool(const ProjectRow& project, const QString& path)> deleteFolder;
     // The project view's New Folder… (mitcad#5961), as the Projects panel's
     // (`path` relative to the project at `root`): true when it was made. A
     // refusal of the name (there already, not a valid name) is put in
@@ -436,6 +455,8 @@ private:
   // follows it or goes, and the cards and projects are read again.
   void renameProjectDesign(const start::Card& card);
   void deleteProjectDesign(const start::Card& card);
+  // Move to Project… (mitcad#6695): its pin follows it.
+  void moveProjectDesign(const start::Card& card);
   // The project view's New Folder… (mitcad#5961): offered in a Local or git
   // project (start::foldersEditable) on a tree row, a folder button, the
   // empty place and the place row's button; the name asked (again with the
@@ -444,6 +465,26 @@ private:
   bool newFolderOffered(const QString& root) const;
   void showFolderMenu(const QString& root, const QString& folder, const QPoint& global);
   void newProjectFolder(const QString& root, const QString& parent);
+  // A folder's Rename… and Delete in the same menu (mitcad#6695): the
+  // pins of the designs in it follow it or go, and the page stays at the
+  // renamed folder, or goes to the one above a deleted one.
+  void renameProjectFolder(const QString& root, const QString& folder);
+  void deleteProjectFolder(const QString& root, const QString& folder);
+  void folderGone(const QString& root, const QString& folder, const QString& now, bool deleted);
+  // What a folder's name dialog is for: New Folder or Rename Folder.
+  struct FolderNaming {
+    QString object; // the dialog's object name
+    QString title;
+    QString what;   // in the logs: "new folder"
+    QString key;    // the place, for the logs
+    QString parent; // the folder it is in (relative)
+    QString name;   // proposed
+  };
+  // The name asked, again with the refusal while `take` refuses it: the
+  // path taken, "" when refused otherwise (told by the window), none when
+  // cancelled.
+  std::optional<QString> askFolderName(const FolderNaming& naming,
+                                       const std::function<bool(const QString& path, QString* refused)>& take);
   // A cloud working copy's designs' tags on their cards (mitcad#2387), as
   // the project card read them; Tags… of a design card edits them in place.
   void showDesignTags();
@@ -483,6 +524,12 @@ private:
   void downloadCopy(const QString& id);
   // The cards of `cards` in the grid (the empty text when there are none).
   void showCards(const QVector<start::Card>& cards);
+  // The list's scroll place through a rebuild of its cards (a pin, the
+  // projects read again): kept while the same row, folder, search and view
+  // show, else back at the top (mitcad#6967).
+  void keepListPlace();
+  // The list scrolled to `widget`, a card or a button in it with the keyboard.
+  void revealInList(QWidget* widget);
   // The breadcrumb and the folder buttons of a project's place (none
   // otherwise).
   void rebuildPlace(const ProjectRow* project, const QVector<BrowserEntry>& folders);
@@ -503,7 +550,8 @@ private:
   // card's rows left out first, then the Resources' lines.
   void fitSide();
   void fitSideSoon();
-  // "Start page vertical scroll: none" or "…: <n> px", as it changes.
+  // "Start page vertical scroll: none" or "…: <n> px", as it changes, and the
+  // designs' list's own "Start page list scroll: …".
   void logScroll();
   // The Community row and its view (mitcad#2335): built into the left
   // column (before Add project) and the right one; the row shown only
@@ -565,7 +613,8 @@ private:
   QToolButton* m_placeNewFolder = nullptr; // New Folder in the place row (mitcad#5961)
   QTreeWidget* m_tree = nullptr;     // a project's folders in Tree
   QWidget* m_listSide = nullptr;     // the folder buttons and the cards beside the tree
-  QWidget* m_placeSplit = nullptr;   // the tree and m_listSide; shown only while one of them is
+  QScrollArea* m_listScroll = nullptr; // m_listSide's own scroll area (mitcad#6967)
+  QWidget* m_placeSplit = nullptr;   // the tree and m_listScroll; shown only while one of them is
   QString m_treeShape;               // what the tree was built of (rebuildTree)
   bool m_treeBuilding = false;
   QWidget* m_folders = nullptr;
@@ -597,6 +646,10 @@ private:
   QString m_loggedCloud;
   bool m_sideFitQueued = false;
   QString m_loggedScroll;
+  QString m_loggedListScroll;
+  QString m_listPlace;            // what the list shows (keepListPlace)
+  int m_listKeep = 0;             // the scroll place it gets back once laid out
+  bool m_listKeepQueued = false;
   bool m_addRevealQueued = false; // revealAddCardSoon
   // The Community row and view (null: no cloud).
   QAbstractButton* m_communityRow = nullptr;

@@ -8,6 +8,7 @@
 //! hold the new items and the faces show the appearance, saved and opened
 //! too, and undo gives the part all of them back.
 
+use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};

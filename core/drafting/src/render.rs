@@ -30,20 +30,25 @@
 //!   (`$LTSCALE`, `$CELTSCALE` through the entity's own scale, `$PSLTSCALE`
 //!   in a model space viewport, `$MSLTSCALE` with the annotation scale in
 //!   the model space); a paper space's patterns in paper millimetres. A
-//!   pattern shorter than two pixels on the screen is drawn continuous.
+//!   pattern shorter than two pixels on the screen is drawn continuous. It
+//!   starts again at each vertex of a polyline, or runs on over them all
+//!   where the polyline says so ([`Polyline::linetype_gen`], mitcad#6468).
 //! - **Polylines with a width** (mitcad#6196) filled at it, in the
 //!   drawing's units: each segment from its start to its end width, the
 //!   corners between them joined, dashed by the line type along their
 //!   middle; one narrower than a pixel as its line.
+//! - **Curves** within half a pixel at every zoom: arcs, ellipses and
+//!   splines (mitcad#6468, `render/spline.rs`) alike.
 //! - **Points** by `$PDMODE` and [`Header::point_size`] (`$PDSIZE`).
 //! - **Block references** with their block's entities moved, scaled and
 //!   turned (a dimension's block too), by-block properties and layer 0
 //!   taken from the reference, nested up to [`MAX_DEPTH`] deep, their
 //!   attributes as texts.
 //! - **Hatches:** a solid fill, or the pattern's lines cut to the
-//!   boundary (even-odd); a pattern denser than the screen shows is
-//!   filled. A gradient (mitcad#4746) as its area, kind, direction and
-//!   colors ([`GradientFill`]), which the view paints.
+//!   boundary (even-odd) and to the window (mitcad#6468); a pattern denser
+//!   than the screen shows is filled. A gradient (mitcad#4746) as its
+//!   area, kind, direction and colors ([`GradientFill`]), which the view
+//!   paints.
 //! - **Texts** as runs (mitcad#4744): a baseline's start, height, turn,
 //!   width (as the text layout measures it, so that a view paints them as
 //!   wide as the pick boxes are), the letters, the style's font, slant
@@ -94,9 +99,16 @@ const MAX_PERIODS: f64 = 20_000.0;
 /// The most copies of a block an arrayed reference is drawn with.
 const MAX_INSTANCES: u32 = 10_000;
 
-/// The most lines a hatch's pattern line family is drawn with; a denser
-/// one is filled.
-const MAX_HATCH_LINES: f64 = 2_000.0;
+/// The most lines a hatch's pattern line family is drawn with in the
+/// window; more of them are filled (on a sheet a meter wide, lines a tenth
+/// of a millimeter apart: closer than the pens are thick).
+const MAX_HATCH_LINES: f64 = 10_000.0;
+
+/// How far past the window a hatch's lines and a spline's curve are drawn,
+/// in pixels: more than half the thickest pen, on a screen and on a plot
+/// (whose pixel is a hundredth of a millimeter), so that no line's end or
+/// edge is missing at the window's sides.
+const WINDOW_MARGIN: f64 = 128.0;
 
 /// A line weight's default (DXF `$LWDEFAULT`'s own), mm.
 const DEFAULT_WEIGHT: f64 = 0.25;
@@ -933,10 +945,16 @@ pub(crate) fn segments(radius: f64, sweep: f64, tolerance: f64) -> usize {
 
 /// A curve as a polyline within `tolerance`.
 fn tessellate(curve: &Curve2, tolerance: f64) -> Vec<P2> {
+    tessellate_in(curve, tolerance, None)
+}
+
+/// [`tessellate`], a spline's parts that do not reach `window` as chords
+/// outside it.
+fn tessellate_in(curve: &Curve2, tolerance: f64, window: Option<&Rect>) -> Vec<P2> {
     let (t0, t1) = curve.domain();
     let count = match curve {
         Curve2::Line { a, b } => return vec![*a, *b],
-        Curve2::Nurbs(_) => return curve.sample(t0, t1),
+        Curve2::Nurbs(n) => return spline::points(n, tolerance, window),
         Curve2::Circle { radius, .. } | Curve2::Arc { radius, .. } => {
             segments(*radius, t1 - t0, tolerance)
         }
@@ -1088,9 +1106,10 @@ fn dash_polyline(
 }
 
 /// Where a segment with a width is dashed (mitcad#6196): the fractions along
-/// it each dash runs between and those of its dots. `points` are its
-/// middle's, evenly spaced along the segment.
-fn dash_spans(points: &[P2], dashes: &Dashes) -> (Vec<(f64, f64)>, Vec<f64>) {
+/// it each dash runs between and those of its dots, the pattern `phase`
+/// into its period at the segment's start. `points` are its middle's, evenly
+/// spaced along the segment.
+fn dash_spans(points: &[P2], dashes: &Dashes, phase: f64) -> (Vec<(f64, f64)>, Vec<f64>) {
     let mut reached = Vec::with_capacity(points.len());
     let mut total = 0.0;
     reached.push(total);
@@ -1111,7 +1130,7 @@ fn dash_spans(points: &[P2], dashes: &Dashes) -> (Vec<(f64, f64)>, Vec<f64>) {
     dash_polyline(
         &[[0.0, 0.0], [total, 0.0]],
         &plain,
-        0.0,
+        phase,
         &mut lines,
         &mut dots,
     );
@@ -1535,7 +1554,7 @@ impl<'a> Renderer<'a> {
         let pixel = self.pixel;
         let group = self.group_of(&pen, out);
         let stroke = |points: Vec<P2>, group: &mut PenGroup| {
-            stroke_into(points, dashes.as_ref(), group);
+            stroke_into(points, dashes.as_ref(), 0.0, group);
         };
         match &entity.kind {
             EntityKind::Text(t) => {
@@ -1570,6 +1589,13 @@ impl<'a> Renderer<'a> {
             EntityKind::Polyline(p) if crate::wide::is_wide(p) => {
                 self.wide_polyline(p, map, tolerance, dashes.as_ref(), group);
             }
+            // Its line type's pattern runs on over the vertices as one
+            // (mitcad#6468).
+            EntityKind::Polyline(p)
+                if p.linetype_gen && p.vertices.len() > 1 && dashes.is_some() =>
+            {
+                dashed_through(p, map, tolerance, dashes.as_ref(), group);
+            }
             // Its boundary, or its whole frame while not clipped
             // (mitcad#5316).
             EntityKind::Wipeout(w) => {
@@ -1580,8 +1606,18 @@ impl<'a> Renderer<'a> {
             }
             kind => match kind.outline() {
                 Outline::Curves { curves, .. } => {
+                    // What the window shows, in the curves' coordinates, for
+                    // the splines; a dashed one is followed all along, so
+                    // that its dashes stay where they are as the view moves.
+                    let has_spline = curves.iter().any(|c| matches!(c, Curve2::Nurbs(_)));
+                    let local = (has_spline && dashes.is_none())
+                        .then(|| {
+                            let seen = window.inflate(WINDOW_MARGIN * pixel);
+                            map.inverse().and_then(|inv| inv.rect(&seen))
+                        })
+                        .flatten();
                     for c in &curves {
-                        let points: Vec<P2> = tessellate(c, tolerance)
+                        let points: Vec<P2> = tessellate_in(c, tolerance, local.as_ref())
                             .into_iter()
                             .map(|p| map.apply(p))
                             .collect();
@@ -1640,15 +1676,20 @@ impl<'a> Renderer<'a> {
         // Whether each segment is filled up to its start and its end, where
         // its corners join it to the next.
         let mut filled = vec![[false; 2]; segments.len()];
+        // How far the segments before this one reach: where its pattern goes
+        // on when it runs over the vertices (mitcad#6468).
+        let mut reached = 0.0;
         for (s, ends) in segments.iter().zip(&mut filled) {
             let middle: Vec<P2> = s
                 .middle(tolerance)
                 .into_iter()
                 .map(|q| map.apply(q))
                 .collect();
+            let phase = if p.linetype_gen { reached } else { 0.0 };
+            reached += length(&middle);
             let wide = s.widest() * map.stretch() >= self.pixel;
             if !wide || self.middle_lines {
-                stroke_into(middle.clone(), dashes, group);
+                stroke_into(middle.clone(), dashes, phase, group);
             }
             if !wide {
                 continue;
@@ -1658,7 +1699,7 @@ impl<'a> Renderer<'a> {
                 *ends = [true, true];
                 continue;
             };
-            let (spans, bars) = dash_spans(&middle, d);
+            let (spans, bars) = dash_spans(&middle, d, phase);
             for (from, to) in spans {
                 s.band(from, to, tolerance, &mut rings);
                 ends[0] |= from <= 1e-9;
@@ -1675,7 +1716,7 @@ impl<'a> Renderer<'a> {
                     period: d.period,
                     marks: d.marks.clone(),
                 };
-                dash_polyline(&middle, &marks, 0.0, &mut group.lines, &mut group.dots);
+                dash_polyline(&middle, &marks, phase, &mut group.lines, &mut group.dots);
             }
         }
         for (i, j, ring) in crate::wide::joints(&segments, p.closed) {
@@ -1858,6 +1899,10 @@ impl<'a> Renderer<'a> {
         let Some(bounds) = Rect::of_points(rings.iter().flatten().copied()) else {
             return;
         };
+        // The part of it the window shows: only its lines are made, so that
+        // a large hatch zoomed in has its few lines (mitcad#6468).
+        let window = self.spec.window.inflate(WINDOW_MARGIN * self.pixel);
+        let seen = bounds.intersection(&window);
         for family in &h.pattern_lines {
             let dir_local = [family.angle.cos(), family.angle.sin()];
             let dir = map.vector(dir_local);
@@ -1873,9 +1918,18 @@ impl<'a> Renderer<'a> {
             if spacing.abs() <= 0.0 || spacing.is_nan() {
                 continue;
             }
-            // The family's lines across the loops' bounds.
+            // Lines nearer than the screen shows are a fill, wherever the
+            // window lies.
+            if spacing.abs() < 1.5 * self.pixel {
+                fill(group);
+                return;
+            }
+            let Some(seen) = &seen else {
+                continue;
+            };
+            // The family's lines across what is seen of the loops' bounds.
             let along_normal = |p: P2| (p[0] - base[0]) * normal[0] + (p[1] - base[1]) * normal[1];
-            let corners = bounds.corners();
+            let corners = seen.corners();
             let lo = corners
                 .iter()
                 .map(|p| along_normal(*p))
@@ -1889,10 +1943,19 @@ impl<'a> Renderer<'a> {
                 let b = hi / spacing;
                 (a.min(b).ceil(), a.max(b).floor())
             };
-            if k1 - k0 > MAX_HATCH_LINES || spacing.abs() < 1.5 * self.pixel {
+            if k1 - k0 > MAX_HATCH_LINES {
                 fill(group);
                 return;
             }
+            // The edges that reach one of these lines.
+            let reach = spacing.abs();
+            let near: Vec<&(P2, P2)> = edges
+                .iter()
+                .filter(|(p, q)| {
+                    let (a, b) = (along_normal(*p), along_normal(*q));
+                    a.max(b) >= lo - reach && a.min(b) <= hi + reach
+                })
+                .collect();
             let dashes = {
                 // As long as the map makes lengths along these lines: in
                 // a reference of unequal scales each direction has its
@@ -1911,7 +1974,11 @@ impl<'a> Renderer<'a> {
             let mut k = k0;
             while k <= k1 {
                 let origin = [base[0] + offset[0] * k, base[1] + offset[1] * k];
-                let mut ts: Vec<f64> = edges
+                k += 1.0;
+                let Some((from, to)) = line_span(origin, dir, false, &window) else {
+                    continue;
+                };
+                let mut ts: Vec<f64> = near
                     .iter()
                     .filter_map(|(p, q)| {
                         let d = [q[0] - p[0], q[1] - p[1]];
@@ -1926,20 +1993,25 @@ impl<'a> Renderer<'a> {
                     .collect();
                 ts.sort_by(f64::total_cmp);
                 for pair in ts.as_chunks::<2>().0 {
-                    let a = [origin[0] + dir[0] * pair[0], origin[1] + dir[1] * pair[0]];
-                    let b = [origin[0] + dir[0] * pair[1], origin[1] + dir[1] * pair[1]];
+                    let (t0, t1) = (pair[0].max(from), pair[1].min(to));
+                    if t0 > t1 {
+                        continue;
+                    }
+                    let a = [origin[0] + dir[0] * t0, origin[1] + dir[1] * t0];
+                    let b = [origin[0] + dir[0] * t1, origin[1] + dir[1] * t1];
                     match &dashes {
                         Some(d) => {
                             // The dashes start at the line's own origin,
                             // which `offset` moved along the line already
-                            // (a staggered pattern, mitcad#6483).
-                            let phase = pair[0];
+                            // (a staggered pattern, mitcad#6483): a line cut
+                            // at the window goes on where the whole one
+                            // would be in its pattern.
+                            let phase = t0;
                             dash_polyline(&[a, b], d, phase, &mut group.lines, &mut group.dots);
                         }
                         None => group.lines.push(flat(&[a, b])),
                     }
                 }
-                k += 1.0;
             }
         }
     }
@@ -2012,14 +2084,51 @@ fn tinted(c: [u8; 3], tint: f64) -> [u8; 3] {
     })
 }
 
-/// A polyline into a group: dashed by its pattern, or whole.
-fn stroke_into(points: Vec<P2>, dashes: Option<&Dashes>, group: &mut PenGroup) {
+/// A polyline without a width into a group, its pattern running on over
+/// its vertices as one (mitcad#6468): a dash goes round a corner. One of
+/// more periods than a curve is dashed with goes segment by segment, each
+/// from where the one before it ended in the pattern.
+fn dashed_through(
+    p: &Polyline,
+    map: &Affine,
+    tolerance: f64,
+    dashes: Option<&Dashes>,
+    group: &mut PenGroup,
+) {
+    let runs: Vec<Vec<P2>> = crate::wide::segments(p)
+        .iter()
+        .map(|s| {
+            let middle = s.middle(tolerance);
+            middle.into_iter().map(|q| map.apply(q)).collect()
+        })
+        .collect();
+    let whole: f64 = runs.iter().map(|r| length(r)).sum();
+    if dashes.is_none_or(|d| whole / d.period <= MAX_PERIODS) {
+        let mut points: Vec<P2> = Vec::new();
+        for run in runs {
+            // Each segment starts where the one before it ended.
+            points.extend(run.into_iter().skip(usize::from(!points.is_empty())));
+        }
+        stroke_into(points, dashes, 0.0, group);
+        return;
+    }
+    let mut reached = 0.0;
+    for run in runs {
+        let next = reached + length(&run);
+        stroke_into(run, dashes, reached, group);
+        reached = next;
+    }
+}
+
+/// A polyline into a group: dashed by its pattern, `phase` into its period
+/// at the start, or whole.
+fn stroke_into(points: Vec<P2>, dashes: Option<&Dashes>, phase: f64, group: &mut PenGroup) {
     if points.len() < 2 {
         return;
     }
     match dashes {
         Some(d) if length(&points) / d.period <= MAX_PERIODS => {
-            dash_polyline(&points, d, 0.0, &mut group.lines, &mut group.dots);
+            dash_polyline(&points, d, phase, &mut group.lines, &mut group.dots);
         }
         _ => group.lines.push(flat(&points)),
     }
@@ -2083,6 +2192,14 @@ fn point_figure(at: P2, header: &Header, view_height: f64, pixel: f64, group: &m
 
 /// The part of a line without end (or a ray from `base`) in `window`.
 fn clip_line(base: P2, direction: P2, ray: bool, window: &Rect) -> Option<(P2, P2)> {
+    let (t0, t1) = line_span(base, direction, ray, window)?;
+    let at = |t: f64| [base[0] + direction[0] * t, base[1] + direction[1] * t];
+    Some((at(t0), at(t1)))
+}
+
+/// The parameters (in `direction`s from `base`) between which a line
+/// without end, or a ray, lies in `window`.
+fn line_span(base: P2, direction: P2, ray: bool, window: &Rect) -> Option<(f64, f64)> {
     let mut t0 = if ray { 0.0 } else { f64::NEG_INFINITY };
     let mut t1 = f64::INFINITY;
     let sides = [
@@ -2105,11 +2222,7 @@ fn clip_line(base: P2, direction: P2, ray: bool, window: &Rect) -> Option<(P2, P
             t1 = t1.min(t);
         }
     }
-    if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
-        return None;
-    }
-    let at = |t: f64| [base[0] + direction[0] * t, base[1] + direction[1] * t];
-    Some((at(t0), at(t1)))
+    (t0.is_finite() && t1.is_finite() && t0 <= t1).then_some((t0, t1))
 }
 
 /// Whether an attribute definition of a block shows in its references: a
@@ -2261,6 +2374,9 @@ pub use constraints::{CONSTRAINTS_TOKEN, constraints_token};
 mod underlay;
 pub use underlay::ImagePaint;
 pub(crate) use underlay::inside as inside_ring;
+
+// Splines divided by the view's tolerance (mitcad#6468).
+mod spline;
 
 // Dashed hatch patterns in references of unequal scales (mitcad#6492).
 #[cfg(test)]

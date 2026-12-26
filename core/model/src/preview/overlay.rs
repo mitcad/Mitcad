@@ -523,7 +523,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             if read.is_empty() {
-                let named = entry.def.references().features;
+                let named = entry.def.info().references().features;
                 read.extend(existing.iter().filter(|b| named.contains(&b.feature)));
             }
             read.extend(existing.iter().filter(|b| b.feature == entry.uid));

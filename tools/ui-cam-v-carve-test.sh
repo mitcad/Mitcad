@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/MainWindowCam.cpp core/model/src/document/cam/typed_text.rs
-# check-all sources: core/model/src/document/cam.rs core/model/src/cam core/cam/src/ops/vcarve.rs
+# check-all sources: app/cam/MainWindowCam.cpp core/model-cam/src/document/cam/typed_text.rs
+# check-all sources: core/model-cam/src/document/cam.rs core/model/src/cam core/model-cam/src/cam core/cam/src/ops/vcarve.rs
 # check-all sources: app/commands/FontInput.cpp app/sketch/FontFiles.cpp core/model/data/fonts
 # check-all sources: tools/ui-scripts/cam-v-carve.mitcad-ui tools/ui-scripts/cam-v-carve.json tools/cli
 # V-Carve's text and whole sketches (mitcad#5836; app/COMMANDS.md

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print/MaterialsDialog.cpp app/print/PrintLibrary.cpp app/commands/MaterialCommands.cpp
 # check-all sources: app/browser/BrowserController.cpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/material.rs core/model/src/document/materials.rs
+# check-all sources: core/model-leaves/src/material.rs core/model/src/document/materials.rs
 # The Materials window's classes fold and open by their arrows
 # (mitcad#3179, GitHub #938), on a private Xvfb display: the test driver's
 # script tools/ui-scripts/materials-class-fold.mitcad-ui (shared with the

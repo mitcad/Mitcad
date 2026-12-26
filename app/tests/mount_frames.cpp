@@ -29,6 +29,41 @@ using namespace mitcad;
 
 QJsonArray parse(const char* text) { return QJsonDocument::fromJson(QByteArray(text)).array(); }
 
+// A frame's name in words (mitcad#6920).
+void frameNamesInWords() {
+  CHECK(mountFrameWords(QStringLiteral("end_a")) == QStringLiteral("End A"));
+  CHECK(mountFrameWords(QStringLiteral("end_b")) == QStringLiteral("End B"));
+  CHECK(mountFrameWords(QStringLiteral("seat")) == QStringLiteral("Seat"));
+  CHECK(mountFrameWords(QStringLiteral("BottomEdge")) == QStringLiteral("BottomEdge"));
+  CHECK(mountFrameWords(QStringLiteral("upper-left_hole")) == QStringLiteral("Upper Left Hole"));
+  CHECK(mountFrameWords(QStringLiteral("_")) == QStringLiteral("_"));
+  CHECK(mountFrameWords(QString()).isEmpty());
+  // A joint origin named after its frame; any other name stays.
+  CHECK(mountOriginWords(QStringLiteral("mount:end_a")) == QStringLiteral("End A"));
+  CHECK(mountOriginWords(QStringLiteral("left_pivot")) == QStringLiteral("left_pivot"));
+  CHECK(mountOriginWords(QStringLiteral("mount:")) == QStringLiteral("mount:"));
+}
+
+// The size follows the hole until a person sets one of the options that set
+// it (mitcad#6920).
+void sizeFollowsTheHole() {
+  const QJsonObject sizes = QJsonDocument::fromJson(R"({
+      "seat": {"by": "thread", "options": ["Size"]},
+      "end_a": {"by": "thread", "options": []}})")
+                                .object();
+  const QString seat = QStringLiteral("seat");
+  const QString end = QStringLiteral("end_a");
+  CHECK(mountSizeFollows(sizes, seat, {}));
+  CHECK(mountSizeFollows(sizes, seat, {QStringLiteral("Length"), QString::fromLatin1(kRowByName)}));
+  CHECK(!mountSizeFollows(sizes, seat, {QStringLiteral("Length"), QStringLiteral("Size")}));
+  CHECK(mountSizeByHand(sizes, seat, {QStringLiteral("Size")}));
+  // Only its rows set the size: a row chosen by its name.
+  CHECK(mountSizeFollows(sizes, end, {QStringLiteral("Length")}));
+  CHECK(!mountSizeFollows(sizes, end, {QString::fromLatin1(kRowByName)}));
+  // A frame no hole gives a size.
+  CHECK(!mountSizeFollows(sizes, QStringLiteral("base"), {}));
+}
+
 } // namespace
 
 int mountFramesTests() {
@@ -45,8 +80,13 @@ int mountFramesTests() {
   // Defaults: a face frame, fixed.
   CHECK(frames.value(1).kind == QStringLiteral("face"));
   CHECK(frames.value(1).joint == QStringLiteral("rigid"));
-  CHECK(mountFrameLabel(frames.value(1)) == QStringLiteral("base (on a face, fixed)"));
-  CHECK(mountFrameLabel(frames.value(2)) == QStringLiteral("head (into a hole, turns and slides)"));
+  // In words for people, as it is for the log (mitcad#6920).
+  CHECK(mountFrameLabel(frames.value(1)) == QStringLiteral("Base (on a face, fixed)"));
+  CHECK(mountFrameLabel(frames.value(2)) == QStringLiteral("Head (into a hole, turns and slides)"));
+  CHECK(mountFrameLog(frames.value(1)) == QStringLiteral("base (on a face, fixed)"));
+  CHECK(mountFrameLog(frames.value(2)) == QStringLiteral("head (into a hole, turns and slides)"));
+  frameNamesInWords();
+  sizeFollowsTheHole();
   CHECK(mountTakesAxes(QStringLiteral("shaft")));
   CHECK(mountTakesAxes(QStringLiteral("hole")));
   CHECK(!mountTakesAxes(QStringLiteral("foot")));

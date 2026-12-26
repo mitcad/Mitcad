@@ -223,7 +223,7 @@ The sketch view draws inactive constraints and dimensions in pink, their
 frames and lines dashed; the tooltip says `Not applied: <reason>`. The
 context menu of selected inactive ones offers **Activate**, of active
 ones **Deactivate**; Delete removes them as any other
-(`app/COMMANDS.md`). The sketch view logs where each inactive
+(`app/COMMANDS.md`). For UI tests the sketch view logs where each inactive
 constraint's symbol is (`Constraint k1 glyph at x,y`) when the view or the
 sketch moves it.
 
@@ -498,8 +498,12 @@ adds no unknowns. A fit point spline, a conic and an equation curve have
 none.
 
 - 2D constraints: `segment_horizontal`, `segment_vertical` (`segment`),
-  `segment_parallel`, `segment_perpendicular`, `segment_equal`
-  (`segment`, `to`: a line of the sketch or another segment).
+  `segment_parallel`, `segment_perpendicular`, `segment_equal`,
+  `segment_collinear` (`segment`, `to`: a line of the sketch or another
+  segment), `segment_coincident` (`point`: a point or `<curve>:mid`,
+  `segment`: the point is on the segment's line, also past its ends, as
+  Coincident on a line) and `segment_midpoint` (`point`, `segment`: the
+  point is halfway between the two control points).
 - 2D dimensions: `segment_length` (`segment`, the distance between its
   two points, a length) and `segment_angle` (`segment`, `to` as above,
   `reverse`: the other direction of `to`, written only when true; 0 to
@@ -525,7 +529,12 @@ none.
   control points that are not next to each other ("p1 and p3 are not
   consecutive control points of c5"), a segment written against the
   control points' order ("write it c5:p2-p3"), a `to` that is no line,
-  a segment constrained to itself.
+  a segment constrained to itself, a point held on or at the middle of a
+  segment that ends at it.
+- Two segments of one spline may be held to each other, also two that
+  share a control point; a merge of two points keeps such a constraint
+  unless the two segments, or the held point and an end of its segment,
+  become one.
 - An edit that leaves a segment out of its spline (Insert Point between
   its two points, Remove Point of either, Break, a changed control list)
   drops the constraints and dimensions on it in the same edit, so in the
@@ -548,7 +557,12 @@ form, the checks and their words, the kinds' references),
 a driving length and angle that reshape a spline, Parallel to a line,
 Equal and a driven length; Insert Point and Remove Point dropping their
 dependents in one undo step; the refusals; a 3D sketch's Align X,
-length, Parallel and driven angle; saved and opened).
+length, Parallel and driven angle; saved and opened);
+`core/sketch/src/polygon_segments_6573_tests.rs` and
+`sketch_polygon_segments_6573_tests` (`core/model-tests/sketch-constraints`):
+Coincident, Midpoint and Collinear on segments, kept through a drag, undo,
+redo and reopening, dropped with their segment, kept by a merge, refused in
+words.
 
 ### Constraints and dimensions on Fit Point Spline handles
 
@@ -563,8 +577,23 @@ its end; an equation curve has none.
 
 - Constraints: `handle_horizontal`, `handle_vertical` (`handle`),
   `handle_parallel`, `handle_perpendicular` (`handle`, `to`: a line, a
-  sketch axis, or another handle), `handle_equal` (`a`, `b`: two handles,
-  their lengths equal).
+  sketch axis, or another handle), `handle_collinear` (`handle`, `to` as
+  they: on one line with it), `handle_equal` (`a`: a handle, `b`: a line,
+  whose length the handle's is, or another handle) and `handle_tangent`
+  (`handle`, `curve`: a circle or an arc its line touches).
+- The tip as a point: where a relation takes a line's or an arc's midpoint
+  (`"c4:mid"`) it takes a tip, written as its handle (`"c4:p3:after"`).
+  Constraints: `coincident` (`point` and `entity`: on a point, a midpoint,
+  another fit point's tip, or on a line, an axis, a circle, an arc or
+  another curve), `horizontal_points` and `vertical_points` (`a`, `b`),
+  `symmetric` (`a`, `b` as points, `axis` as a center) and
+  `segment_coincident` (`point`). Dimensions: `distance`,
+  `horizontal_distance`, `vertical_distance` (`a`, `b`) and
+  `point_line_distance` (`point`). Nothing else takes it, and no point is
+  made; the sketch query lists the relation with the id as written.
+- `sketch.add_constraint` of one of these with other geometry turns the
+  handle to the geometry, which stays where it is, when the handle can
+  meet it there; else the solve moves both as for any constraint.
 - Dimensions: `handle_length` (`handle`: fit point to tip, in sketch
   millimetres; slot `dimensions[k3].handle_length`, a length) and
   `handle_angle` (`handle`, `to` as above, `reverse`: the line's direction
@@ -577,7 +606,8 @@ its end; an equation curve has none.
   "value": 5`); the `dof`, `conflicts`, `set_dimension`, Undo and Redo work as
   for any other constraint or dimension.
 - In the solve a fit point a handle constraint or a driving handle
-  dimension names (active and not left out) has a free tangent: two
+  dimension names, or one that takes its tip (active and not left out),
+  has a free tangent: two
   degrees of freedom, started from its own tangent or the automatic one
   it had, which the handle relations take away. Without such a relation
   the tangent is no unknown of the solve; control point splines,
@@ -593,10 +623,30 @@ its end; an equation curve has none.
   the handle's length is free, so a handle direction there is redundant
   or in conflict; at an end a `smooth` constraint holds, the handle
   follows the join.
+- Handles of two fit points of one spline may be held to each other. A
+  merge of two points (a line's end made coincident with the spline's
+  end), Join Open Ends, Remove Duplicates and Clean Up keep such a
+  constraint or dimension, the handle at the point that stays. It goes
+  when both handles are then at one fit point, or when the spline no
+  longer has one of them: Join Open Ends made its own two ends one point
+  (it does not when an end has a tangent of its own, as one an active
+  handle constraint or a driving dimension holds has), or Remove Point
+  took an open spline's end, and the next fit point lost its outer
+  handle. What goes is listed in `removed`.
+- `sketch.trim` and `sketch.break` (Break and Split at Point) make a fit
+  point spline a spline by control points, which has no tangent handles:
+  every constraint and dimension that names a handle or a tip of it goes,
+  also at an end that stays, listed in `removed` and counted in `notes` in
+  words. The pieces keep the shape the spline had, and so does another
+  spline whose handle was held to one of its handles.
 - Refused, in words: a curve that is no fit point spline, a point that
   is no fit point of it, a side an open spline has not there, an
   equation curve ("an equation curve follows its formulas and has no
-  tangent handles"), a `to` that is neither a line nor a handle.
+  tangent handles"), a `to` that is neither a line nor a handle, a
+  `curve` that is no circle or arc, a tip coincident with its handle's own
+  fit point ("a handle's tip cannot be at the handle's own fit point") or
+  with its own spline ("a handle's tip cannot be held on its own spline").
+  A tip may be level or plumb with its own fit point and measured from it.
   Converting the sketch to a 3D sketch is refused while a constraint or
   dimension holds a handle ("delete it before the conversion"). The
   conflict texts name them "the ... on a spline handle", "between two
@@ -604,25 +654,38 @@ its end; an equation curve has none.
 - A copy, a pattern copy, a Move and a mirror carry them with the spline
   (a quarter turn swaps `handle_horizontal` and `handle_vertical`).
 - [Auto Constrain](#auto-constrain-of-a-sketch) dimensions the handles of
-  the tangents the solve has free.
+  the tangents the solve has free: a tangent its tip's relations hold
+  gets none.
 
 ```json
 {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "handle_horizontal", "handle": "c4:p1:after"}}
+{"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "coincident", "point": "c4:p2:after", "entity": "p9"}}
+{"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "handle_equal", "a": "c4:p3:before", "b": "c7"}}
 {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "handle_angle", "handle": "c4:p2:after", "to": "c4:p1:after"}, "value": "60 deg"}
 ```
 
 In the application the Dimension tool and the constraint tools
-(Horizontal, Vertical, Parallel, Perpendicular, Equal) show and pick the
-handles of every editable Fit Point Spline as they pick lines: one handle
-gives a length, a handle and a line or another handle an angle; the
-labels and glyphs sit on the handle.
+(Horizontal/Vertical, Parallel, Perpendicular, Equal, Collinear, Tangent,
+Coincident) show and pick the handles of every editable Fit Point Spline
+as they pick lines, or their tips as points: one handle gives a length, a
+handle and a line or another handle an angle or the tip's distance, a
+handle and a point the tip's distance; the labels and glyphs sit on the
+handle.
 
 Code: `core/sketch/src/spline_handles.rs`, `solve.rs`; the solver's
 `add_fitted_spline_with_handles` and `Constraint::Handle*`
 (`core/solver/src/spline.rs`). Tests:
 `core/solver/tests/planar/spline_handles_3619.rs`,
 `core/sketch/src/spline_handles_3619_tests.rs`,
-`core/model-tests/sketch-constraints/src/sketch_spline_handles_3619_tests.rs`.
+`core/model-tests/sketch-constraints/src/sketch_spline_handles_3619_tests.rs`;
+kept by a merge:
+`core/sketch/src/spline_handles_6584_tests.rs`,
+`core/model-tests/sketch-constraints/src/sketch_spline_handles_6584_tests.rs`;
+gone with a cut: `core/sketch/src/trim_spline_handles_6891_tests.rs`;
+tips, and handles with lines, circles and arcs:
+`core/solver/tests/planar/handle_tips_6707.rs`,
+`core/sketch/src/handle_tips_6707_tests.rs`,
+`core/model-tests/sketch-constraints/src/sketch_handle_tips_6707_tests.rs`.
 
 ## Kinds of sketch dimensions
 
@@ -879,8 +942,8 @@ The Sketch Dimension tool makes them from its right-click menu's
 Tests: `core/solver/tests/planar/constraints.rs`
 (`far_tangent_distances_measure_to_the_far_side`),
 `core/model-tests/sketch-constraints/src/sketch_tangent_far_2451_tests.rs` (an arc
-above a fixed line: a far dimension of 30 puts its top 30 from the line,
-the near one its centre 40; a driven far one measures; far and
+above a fixed line: a far dimension of 30 puts its top 30 from the line;
+`outside` is the default and not written; a driven far one measures; far and
 `near_far` between circles and to a point; the refused sides), and step
 5 of `tools/ui-scripts/sketch-tangent-dimension.mitcad-ui`.
 
@@ -1008,7 +1071,8 @@ dimension is not a radius or a diameter").
   Make Driven clears it.
 - What uses the dimension's parameter keeps the value it had, at its own
   scale. When anything else uses the parameter (another parameter's
-  expression, another dimension or feature, a binding, the form, CAM, the
+  expression, another dimension or feature, a binding, the form, CAM, a
+  drawing's sketch dimension or dimensional constraint, the
   configurations; `DocState::parameter_used_besides_slot`), the dimension
   takes a new parameter of its own with the new value (result
   `parameters`), and the old one becomes `0.5 * d2` (or `2 * d2`) of it, so

@@ -9,8 +9,8 @@
 // A post of radius 10 with a round pocket of radius 6.5 centred at
 // (0, 15), cut down to z = 6: the pocket's floor is a lens between its
 // wall and the post's rim, at most 1.5 wide, with tips where the wall
-// meets the post's side. The floor's edge at the wall rounded with 2.5 and
-// with 2: the ball touches the wall and rolls on the rim; near each tip its
+// meets the post's side. The floor's edge at the wall rounded with 2.5:
+// the ball touches the wall and rolls on the rim; near each tip its
 // contact on the wall leaves the wall across the vertical edge where wall
 // and post meet, and the blend is cut by the post's side. Built, valid, the
 // lens consumed, no vertex left at either tip (the post's side covers the
@@ -78,8 +78,8 @@ bool has_vertex_near(const TopoDS_Shape& shape, const gp_Pnt& p) {
   return false;
 }
 
-// The lens's floor rounded at the wall with 2.5 and 2: the ball rolls on
-// the rim and the blend is cut by the post's side at each tip.
+// The lens's floor rounded at the wall with 2.5: the ball rolls on the rim
+// and the blend is cut by the post's side at each tip.
 void test_blend_rolling_on_the_rim_is_cut_at_the_lens_tips() {
   const double       y    = 15.0;
   const TopoDS_Shape body = post_with_pocket(y);
@@ -92,20 +92,19 @@ void test_blend_rolling_on_the_rim_is_cut_at_the_lens_tips() {
   CHECK(has_vertex_near(body, gp_Pnt(-tipX, tipY, kFloor)));
   // The wall's arc between the tips.
   const double arc = 2.0 * kPocket * std::atan2(tipX, y - tipY);
-  for (const double r : {2.5, 2.0}) {
-    const TopoDS_Shape result = floor_edge_rounded(body, y, r);
-    CHECK(port::valid(result));
-    if (!port::valid(result)) {
-      std::fprintf(stderr, "radius %g\n", r);
-      continue;
-    }
-    CHECK(floor_faces_of(result) == 0);
-    CHECK(!has_vertex_near(result, gp_Pnt(tipX, tipY, kFloor)));
-    CHECK(!has_vertex_near(result, gp_Pnt(-tipX, tipY, kFloor)));
-    const double added = port::volume_of(result) - port::volume_of(body);
-    CHECK(added > 0.0);
-    CHECK(added < test::fillet_loss(r) * arc);
+  const double r = 2.5;
+  const TopoDS_Shape result = floor_edge_rounded(body, y, r);
+  CHECK(port::valid(result));
+  if (!port::valid(result)) {
+    std::fprintf(stderr, "radius %g\n", r);
+    return;
   }
+  CHECK(floor_faces_of(result) == 0);
+  CHECK(!has_vertex_near(result, gp_Pnt(tipX, tipY, kFloor)));
+  CHECK(!has_vertex_near(result, gp_Pnt(-tipX, tipY, kFloor)));
+  const double added = port::volume_of(result) - port::volume_of(body);
+  CHECK(added > 0.0);
+  CHECK(added < test::fillet_loss(r) * arc);
 }
 
 // The boundary: the pocket within the post, the floor's edge a closed

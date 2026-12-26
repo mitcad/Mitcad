@@ -23,6 +23,11 @@
 #   5. Check: ready; Solve; Results shows the print safety factor first,
 #      then the material's and the layer adhesion's; its note gives the
 #      lowest of each, the mass as printed, the print's filament and time.
+#
+# A panel's note is logged as shown, a number and its unit kept together with
+# a no-break space (mitcad#6612); the "Simulation ..." lines have ordinary ones.
+# The quoted character is a no-break space.
+set nbsp ' '
 expect-ever 'View area' 30
 window-resize 1024 768
 wait-idle
@@ -148,7 +153,7 @@ wait-log '^Simulation results panel: PrintStrength1, solved$'
 # The printed part's note: the lowest safety factors, the mass as printed
 # and the print's estimate of its filament and time.
 wait-log '^Simulation results printed: PrintStrength1: material [0-9]+[.][0-9]{2}, layer adhesion [0-9]+[.][0-9]{2}, mass [0-9]+[.][0-9] g, filament [0-9]+[.][0-9]{2} m, print time [1-9][0-9]* s$'
-wait-log '^Panel Results note printed: Lowest safety factors: material [0-9]+[.,][0-9]{2}, layer adhesion [0-9]+[.,][0-9]{2}'
+wait-log '^Panel Results note printed: Lowest safety factors: material [0-9]+[.,][0-9]{2}, layer adhesion [0-9]+[.,][0-9]{2}\s+Mass as printed: [0-9]+[.,][0-9]${nbsp}g\s+Filament: [0-9]+[.,][0-9]{2}${nbsp}m, [0-9]+[.,][0-9]${nbsp}g [(]the print.s estimate[)]\s+Print time: at least ([0-9]+${nbsp}h${nbsp})?[0-9]+${nbsp}min, the extrusion only'
 wait-log '^Simulation results overlay: PrintStrength1 .*print_safety, [0-9]+ vertices, [0-9]+ triangles, '
 mark
 qt-choice input_quantity 'Material safety factor'

@@ -6,6 +6,7 @@
 #include "framework/DesignTags.hpp"
 #include "framework/Theme.hpp"
 #include "framework/UiSizes.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <QApplication>
 #include <QCursor>
@@ -376,7 +377,7 @@ void OpenDesignsPopup::choose(QListWidgetItem* item) {
   m_done = true;
   qInfo().noquote() << QStringLiteral("%1 chose '%2'")
                            .arg(m_mode == Mode::List ? QStringLiteral("Open designs list") : QStringLiteral("Design switch list"),
-                                m_entries.at(entry).name);
+                                logname::design(m_entries.at(entry).name));
   // Closed first (deleted later): the choice may activate another window.
   close();
   if (design) emit chosen(design.data());

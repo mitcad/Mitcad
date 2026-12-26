@@ -9,7 +9,9 @@
 // and y axes (mitcad#948); onto the extensions of the lines the pointer
 // rested on and where they meet (mitcad#2035); to the centres of circular
 // body edges and onto where the sketch plane cuts the bodies (mitcad#2324);
-// level or plumb with the points the pointer rested on (mitcad#4282).
+// level or plumb with the points the pointer rested on (mitcad#4282);
+// onto the control polygon segments of Control Point Splines and to their
+// middles, as onto lines (mitcad#6573).
 // Tolerances are in screen
 // pixels, so snapping feels the same at any zoom.
 
@@ -67,6 +69,10 @@ struct Snap {
   QString point;  // Point, Center: the point (Origin: the origin's point, if any)
   QString curve;  // Center: its circle; Midpoint, Quadrant, OnCurve, Intersection: the curve
   QString curve2; // Intersection: the other curve
+  // Midpoint, OnCurve: `curve` is a control polygon segment of a Control
+  // Point Spline (`c7:p3-p4`, mitcad#6573), no curve of the sketch: a point
+  // placed there is held on the segment or at its middle (segmentHold).
+  bool segment = false;
   // OnCurve onto the sketch's x or y axis (mitcad#948): "x" or "y"; `curve`
   // is the line the model made for it, or its pick id (axisPick()) while
   // the sketch lacks it, which the action that places a point there makes
@@ -142,6 +148,9 @@ struct SnapSettings {
   std::function<QPointF(const V2&)> toScreen;
   bool grid = true;
   double gridStep = 1.0; // mm
+  // Points and curves left out, and with them the control polygon segments
+  // (mitcad#6573) of a spline or at a control point among them; a single
+  // segment by its id in `skipCurves`.
   QSet<QString> skipPoints;
   QSet<QString> skipCurves;
   // Body vertices, edge midpoints and edges to snap to (mitcad#258,
@@ -228,6 +237,12 @@ QStringList snapPlaces(const SketchModel& model, const Snap& snap);
 std::optional<QJsonObject> axisHold(const QString& point, const Snap& snap,
                                     const std::function<QString(const QString&)>& entity);
 
+// The constraint that holds `point` on the control polygon segment `snap`
+// went onto, or at its middle (mitcad#6573): `segment_coincident` or
+// `segment_midpoint`. None for any other snap, without a point, and for
+// one of the segment's own control points.
+std::optional<QJsonObject> segmentHold(const QString& point, const Snap& snap);
+
 // --- What a drawing tool adds automatically (mitcad#1024). The tools add
 // these through SketchOp::addAuto, which the model accepts only when the
 // geometry already satisfies them, the others do not imply them and the
@@ -277,7 +292,8 @@ QString autoConstraintReason(const QString& error);
 // it near the cursor) crosses the sketch line `snap` went onto: that snap
 // moved to the crossing, where the end is held on the line (Coincident)
 // and the direction is met exactly, so both automatic constraints apply.
-// None for any other snap (a point, the sketch axes, a line's extension, a
+// A control polygon segment (mitcad#6573) counts as a line. None for any
+// other snap (a point, the sketch axes, a line's extension, a
 // curve other than a line, a guide crossing one), when the two run parallel, when the crossing
 // lies off the segment, behind `from` or farther than `tolerance` mm from
 // the snapped position. The crossing lies exactly on the direction: for a

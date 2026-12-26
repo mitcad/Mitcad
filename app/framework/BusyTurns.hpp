@@ -23,7 +23,8 @@
 // as busy), the session's idle calls wait, the window's modelBusy() is
 // true, the scene is not refreshed again inside its own refresh, a body
 // list the view gets meanwhile is drawn once its current one is
-// (OcctViewer::setBodies), the in-process test driver takes no step. While
+// (OcctViewer::setBodies), the in-process test driver takes no step, a file
+// or a link from outside is not opened (DeliveryWait.hpp). While
 // a scope holds (active()), the 3D view draws no frame: its frames and its
 // first fit wait for the step's end (OcctViewer::requestFrame), so that no
 // half-drawn scene and no fit before the open's own view shows.

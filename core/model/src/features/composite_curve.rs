@@ -33,7 +33,7 @@
 //! curve feature its own first piece. `reversed` runs the chain the other
 //! way; a closed chain keeps its start.
 //!
-//! The curve is the feature's [`FeatureOutput::curve`], its pieces named
+//! The curve is the feature's [`Extras::curve`], its pieces named
 //! `F7:curve1`, `F7:curve2`, ... in order along it, with the 3D Equation
 //! Curve each piece comes from (`curve_equations`), so that a Sweep or a
 //! Loft along it checks those pieces as it checks the curve itself
@@ -50,8 +50,8 @@ use super::path::{
 };
 use super::sheet_edges::{FreeEdgePieces, OpeningEdgesRef, free_edge_pieces};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput, References,
-    is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureDef, FeatureInfo,
+    FeatureOutput, References, is_false,
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel};
@@ -284,6 +284,15 @@ impl FeatureInfo for CompositeCurveDef {
             }
         }
         Ok(())
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its curve is made again.
+        false
     }
 }
 
@@ -969,8 +978,10 @@ impl<K: Kernel> Evaluate<K> for CompositeCurveDef {
             })
             .collect();
         Ok(FeatureOutput {
-            curve: Some(curve),
-            curve_equations: equations.iter().any(Option::is_some).then_some(equations),
+            extras: Extras {
+                curve_equations: equations.iter().any(Option::is_some).then_some(equations),
+                ..Extras::of_curve(curve)
+            },
             ..FeatureOutput::default()
         })
     }

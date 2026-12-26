@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-model-leaves"
+description = "Tables, meshes and profiles below the MitCad model's core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The kernel's data (meshes, curves), appearances, parameters, properties.
+mitcad-model-base = { path = "../model-base" }
+# Plane curves (the curvature comb) and the fits' B-spline helpers.
+mitcad-geom2d = { path = "../geom2d" }
+# Vector helpers on [f64; 3] and [f64; 2].
+mitcad-vec3 = { path = "../vec3" }
+# Expressions and units in tables and parameter lists.
+mitcad-expr = { path = "../expr" }
+# The print settings' keys of materials and print profiles.
+mitcad-print-keys = { path = "../print-keys" }
+# The slicers' numbers of support marks.
+mitcad-3mf = { path = "../3mf" }
+# The check of a material's S-N curve.
+mitcad-fea = { path = "../fea" }
+# The program's name in STL files.
+mitcad-appinfo = { path = "../appinfo" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The tests' own temporary folders.
+mitcad-model-testkit = { path = "../model-testkit" }
+# The time scale of a slower machine (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }
+
+[features]
+# Test readers of these files, for other crates' tests; the model's `testing`
+# turns it on.
+testing = []

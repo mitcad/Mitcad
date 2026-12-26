@@ -27,7 +27,7 @@ cli=$2
 design_id=025aacdc
 design=""
 IFS=: read -r -a folders <<< "${MITCAD_DESIGN_CORPUS:-}"
-for folder in "${folders[@]}"; do
+for folder in ${folders[@]+"${folders[@]}"}; do
   [ -d "$folder" ] || continue
   while IFS= read -r -d '' candidate; do
     if [ "$(shasum -a 256 "$candidate" | cut -c1-8)" = "$design_id" ]; then
@@ -43,7 +43,10 @@ fi
 # shellcheck source=tools/ui-macos-lib.sh
 . "$here/ui-macos-lib.sh"
 ui_init "$1" "${3:-ui-macos-simulate-owner-design}"
-export MITCAD_TEST_WORK=$UI_OUT/files
+# A warm build may retain prior solver results. Start this test with a
+# fresh project so it exercises meshing and solving every time.
+MITCAD_TEST_WORK=$(mktemp -d "$UI_OUT/files.XXXXXX") || exit 2
+export MITCAD_TEST_WORK
 export MITCAD_NO_UPDATE_CHECK=1
 project=$MITCAD_TEST_WORK/project
 mkdir -p "$project"
@@ -60,7 +63,7 @@ cp "$design" "$project/design.mitcad"
 }
 UI_TIMEOUT=900
 MITCAD_TEST_INPUT=$here/ui-scripts/simulate-owner-design.mitcad-ui \
-  ui_run_app simulate-owner-design --ui=qt --no-recovery --no-mcp --open "$project/study.mitcad"
+  ui_run_app simulate-owner-design --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$project/study.mitcad"
 ui_expect_log 'TestDriver: done' "the owner's design checked, solved, its results, mesh and report shown"
 ui_expect_log '^Simulation solved Lid: 1 load case[(]s[)], solved$' "the owner's design meshed and solved"
 ui_expect_no_log 'TestDriver: FAIL' 'all assertions passed'

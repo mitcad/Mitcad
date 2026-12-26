@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/min_radius.rs (mitcad#2518): each face's
+// C++ half of core/ffi-kernel/src/kernel/min_radius.rs (mitcad#2518): each face's
 // largest principal curvature and where it is, for Minimum Radius.
 
 #include "bridge/shape.hpp"

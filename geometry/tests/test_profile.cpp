@@ -13,6 +13,8 @@
 #include <string>
 
 #include "check.hpp"
+#include "mitcad/geometry/extrude.hpp"
+#include "mitcad/geometry/query.hpp"
 
 namespace test {
 namespace {

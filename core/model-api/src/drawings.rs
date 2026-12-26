@@ -135,6 +135,10 @@ pub(super) struct AddDrawingCommand {
     /// template's when left out, else ISO.
     #[serde(default)]
     standard: Option<Standard>,
+    /// Its New Dimension Color (mitcad#6704): the template's when left out,
+    /// `null` none.
+    #[serde(default, deserialize_with = "present")]
+    dimension_color: Option<Option<AnnotationColor>>,
 }
 
 /// `edit_drawing`: its name, and the decimals and the letters' height of
@@ -210,6 +214,10 @@ pub(super) struct EditDrawingCommand {
     /// `null`: 64.
     #[serde(default, deserialize_with = "present")]
     fraction_precision: Option<Option<u8>>,
+    /// Its New Dimension Color (mitcad#6704): the color of dimensions added
+    /// without their own; `null`: none, new dimensions are Auto.
+    #[serde(default, deserialize_with = "present")]
+    dimension_color: Option<Option<AnnotationColor>>,
 }
 
 impl EditDrawingCommand {
@@ -236,6 +244,7 @@ impl EditDrawingCommand {
             || self.extra_thick_width.is_some()
             || self.length_display.is_some()
             || self.fraction_precision.is_some()
+            || self.dimension_color.is_some()
     }
 }
 
@@ -668,6 +677,10 @@ pub(super) struct EditViewCommand {
     /// (mitcad#4690: Thread Symbols); its own only.
     #[serde(default)]
     thread_symbols: Option<bool>,
+    /// Show Zone in Label (mitcad#6959), of a section or a detail view: its
+    /// label also names the sheet and the zone of its line or circle.
+    #[serde(default)]
+    show_zone: Option<bool>,
     /// The bodies and occurrences it alone hides, all of them (mitcad#6258;
     /// an empty list shows them all again).
     #[serde(default)]
@@ -1018,6 +1031,9 @@ pub(super) struct SheetDrawn {
     /// Each auxiliary view's viewing arrow on its parent (mitcad#5184):
     /// its tip, its way out along it and its letter's anchor on the sheet.
     pub(super) view_arrows: BTreeMap<u32, compose::ViewArrowPlace>,
+    /// The zone each section or detail view with Show Zone in Label names
+    /// (mitcad#6959), `A2`: its line's or its circle's.
+    pub(super) zones: BTreeMap<u32, String>,
     /// Each linked drawing view shown (mitcad#3661) drawn in its design,
     /// or why it cannot be.
     pub(super) linked: BTreeMap<u32, Result<Arc<LinkedDrawn>, String>>,
@@ -2122,12 +2138,11 @@ fn resolve_template(
 }
 
 /// The bodies a view shows at an explode's places (mitcad#2113): each
-/// moved by the offset of its path (a body of the drawing's component
-/// itself by its own), in the component's coordinates.
+/// moved by its own offset, which its occurrence's is part of, in the
+/// component's coordinates.
 fn exploded(explode: &mitcad_model::ExplodeState, shown: &mut [Shown]) {
     for s in shown {
-        let body = s.path.is_empty().then_some(s.body);
-        let offset = explode.offset(&s.path, body);
+        let offset = explode.offset(&s.path, Some(s.body));
         if !offset.is_identity() {
             s.transform = offset.after(&s.transform);
         }
@@ -2689,6 +2704,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if let Some(precision) = c.fraction_precision {
                     changed.defaults.fraction_precision = precision;
                 }
+                // Its New Dimension Color (mitcad#6704): for dimensions
+                // added from now on, those there keep theirs.
+                if let Some(color) = c.dimension_color {
+                    changed.defaults.dimension_color = color;
+                }
                 let label = if c.changes_defaults() {
                     format!("Edit {}", old.name)
                 } else {
@@ -2862,6 +2882,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         || c.frame.is_some()
                         || c.camera.is_some()
                         || c.thread_symbols.is_some()
+                        || c.show_zone.is_some()
                         || c.hidden_placements.is_some()
                         || c.hide_placements.is_some()
                         || c.show_placements.is_some()
@@ -2920,6 +2941,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.explode.is_some()
                     || c.hidden.is_some()
                     || c.thread_symbols.is_some()
+                    || c.show_zone.is_some()
                     || c.hidden_placements.is_some()
                     || c.hide_placements.is_some()
                     || c.show_placements.is_some()
@@ -4325,7 +4347,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             .filter(|(_, at)| at.is_some())
             .map(|(v, _)| v.clone())
             .collect();
-        let content = SheetContent {
+        let mut content = SheetContent {
             views: drawn_views,
             sections,
             details,
@@ -4334,6 +4356,48 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             sketch_dimensions,
             annotations: annotated.groups,
         };
+        // Show Zone in Label (mitcad#6959): where the detail's circle or
+        // the middle of the section's line is drawn on its parent now, by
+        // the zones of the sheet's frame; nothing without them, or while
+        // the parent is hidden.
+        let zones: BTreeMap<u32, String> = match sheet.zone_grid() {
+            Some(grid) => {
+                let circles = content
+                    .details
+                    .iter()
+                    .zip(&detail_views)
+                    .filter_map(|(mark, id)| {
+                        let on = content.views.get(mark.on)?;
+                        Some((*id, on.map.at(mark.center)))
+                    });
+                let lines = content
+                    .sections
+                    .iter()
+                    .zip(&section_views)
+                    .filter_map(|(mark, id)| {
+                        Some((*id, compose::section_middle(&content.views, mark)?))
+                    });
+                circles
+                    .chain(lines)
+                    .filter(|(id, _)| sheet.view(*id).is_some_and(|v| v.show_zone))
+                    .map(|(id, at)| (id, grid.zone(at)))
+                    .collect()
+            }
+            None => BTreeMap::new(),
+        };
+        for (id, zone) in &zones {
+            let Some(&i) = evaluated.index_of.get(id) else {
+                continue;
+            };
+            let named = format!(" (SHEET {} {zone})", si + 1);
+            // As drawn, and as the `drawing` query gives its label's box.
+            let drawn = drawn_at[i].and_then(|at| content.views.get_mut(at));
+            for view in evaluated.views.get_mut(i).into_iter().chain(drawn) {
+                if let Some(label) = view.label.as_mut() {
+                    label.push_str(&named);
+                }
+            }
+        }
         // Where each section's letters stand on the sheet (mitcad#3466: a
         // drag picks and moves one).
         let letters: BTreeMap<u32, [P2; 2]> = content
@@ -4434,6 +4498,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             detail_letters,
             handles,
             view_arrows,
+            zones,
             linked,
         })
     }
@@ -4595,6 +4660,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         // What it draws (mitcad#2325).
                         "show_frame": t.show_frame,
                         "show_title_block": t.show_title_block,
+                        // Its frame marked with zones (mitcad#6959).
+                        "zones": t.zones_shown(),
                         // Its own properties (mitcad#4505): Sheet… and
                         // the title block editor list them.
                         "properties": t.properties,
@@ -4692,6 +4759,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                     let b = mitcad_model_drawing::annotate::group_bounds(&label);
                                     view["label_box"] = json!([b.min, b.max]);
                                 }
+                                // The zone it names (mitcad#6959), null
+                                // when it names none.
+                                view["zone"] = json!(drawn.zones.get(&id));
                                 // And its anchor, which Snap to Grid puts
                                 // on the sheet's grid (mitcad#4635).
                                 if let Some(at) = evaluated.views[*i].label_at() {
@@ -4889,6 +4959,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "length_display": drawing.defaults.length_display.name(),
             "fraction_precision": drawing.defaults.fraction_precision(),
             "widths": drawing.defaults.line_widths(),
+            // Its New Dimension Color (mitcad#6704): null for none.
+            "dimension_color": drawing.defaults.dimension_color,
             // Its 2D drafting's unit and formats (mitcad#4900): the unit
             // the `drafting_*` commands and queries take and give lengths
             // of its model space in.
@@ -5204,6 +5276,13 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     .and_then(|t| t.as_ref().and_then(|t| t.standard))
             })
             .unwrap_or_default();
+        // The New Dimension Color given, else the template's (mitcad#6704),
+        // else none.
+        drawing.defaults.dimension_color = c.dimension_color.unwrap_or_else(|| {
+            template
+                .as_ref()
+                .and_then(|t| t.as_ref().and_then(|t| t.dimension_color))
+        });
         for sheet in &mut drawing.sheets {
             set_fields(
                 sheet,
@@ -5577,6 +5656,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             sketches: Vec::new(),
             hidden_marks: Vec::new(),
             hidden_placements: Vec::new(),
+            show_zone: false,
             // Given by the document (mitcad#6105).
             model_space_number: None,
         });
@@ -6142,6 +6222,21 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             if let Some(on) = c.thread_symbols {
                 view.thread_symbols = on;
             }
+            // Show Zone in Label (mitcad#6959): only a view with a line or a
+            // circle on its parent has a zone to name.
+            if let Some(on) = c.show_zone {
+                if on
+                    && !matches!(
+                        view.kind,
+                        ViewKind::Section { .. } | ViewKind::Detail { .. }
+                    )
+                {
+                    return Err(ApiError(
+                        "only a section or a detail view shows its zone in its label".to_owned(),
+                    ));
+                }
+                view.show_zone = on;
+            }
             // Hidden on the sheet, or shown again (mitcad#2620).
             if let Some(hidden) = c.hidden {
                 view.hidden = hidden;
@@ -6591,6 +6686,15 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 sheet.mark_isometric_hidden_lines(id);
             }
         }
+        // A model space view given another window: a drawing sketch that
+        // follows the drafting stays on it (mitcad#6831).
+        if let Some((window, ..)) = old.sheets[si]
+            .view(id)
+            .and_then(|v| v.subject.as_ref())
+            .and_then(Subject::model_space)
+        {
+            changed.keep_sketches_on_drafting(si, id, window);
+        }
         // A Flat Pattern view flipped (mitcad#4781): its details, breaks
         // and annotations follow the mirrored projection.
         if c.flipped.is_some() {
@@ -6879,6 +6983,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 a.arrow_offsets = b.arrow_offsets;
                 // Hidden or shown again: its projection is as it was.
                 a.hidden = b.hidden;
+                // Its label's zone (mitcad#6959): words only.
+                a.show_zone = b.show_zone;
                 a == *b
             });
         if !moved_only {
@@ -7229,6 +7335,9 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
             "shown": !s.off,
         })).collect::<Vec<_>>(),
     });
+    // Show Zone in Label (mitcad#6959), its own; the drawn sheet gives the
+    // `zone` named.
+    value["show_zone"] = json!(view.show_zone);
     match &view.kind {
         ViewKind::Base { direction } => {
             value["direction"] = serde_json::to_value(direction).unwrap_or(Value::Null);

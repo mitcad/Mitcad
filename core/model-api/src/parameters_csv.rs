@@ -6,14 +6,16 @@
 //! command. The CSV is the text itself: the application reads and writes
 //! the file. See `reference/parameters.md`, "Parameters as CSV".
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
+use mitcad_model::Document;
 use mitcad_model::expr::ParamKind;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{CsvImport, Document};
+use mitcad_model_commands::CsvImport;
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -34,6 +36,7 @@ enum Kind {
     User,
     Model,
     Reference,
+    Linked,
 }
 
 impl From<Kind> for ParamKind {
@@ -42,6 +45,7 @@ impl From<Kind> for ParamKind {
             Kind::User => Self::User,
             Kind::Model => Self::Model,
             Kind::Reference => Self::Reference,
+            Kind::Linked => Self::Linked,
         }
     }
 }
@@ -125,6 +129,7 @@ impl<K: Kernel> ParametersCsvOps<K> for Document<K> {
 
 #[cfg(test)]
 mod tests {
+    use mitcad_model_commands::prelude::*;
     use serde_json::{Value, json};
 
     use crate::DocumentApi;

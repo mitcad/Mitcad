@@ -5,7 +5,7 @@
 # check-all sources: tools/ui-scripts/feedback-imported-none.mitcad-ui tools/ui-scripts/feedback-imported-cloud.mitcad-ui
 # check-all sources: tools/ui-scripts/feedback-imported-limit.mitcad-ui
 # check-all sources: tools/ui-scripts/feedback-imported-noaccount.mitcad-ui
-# check-all sources: core/model/src/document/design_package.rs core/ipt core/tests
+# check-all sources: core/model-commands/src/document/design_package.rs core/ipt core/tests
 # Send Feedback with the file the open design was imported from
 # (mitcad#4670), through the real UI, on the in-tree test files
 # test_exchange writes (the shared input scripts are also run by

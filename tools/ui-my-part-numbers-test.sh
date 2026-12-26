@@ -57,7 +57,7 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the My Part Numbers driver fa
 ui_expect_log 'My Part Numbers imported: 2 new, 0 changed' 'two sizes of a supplier no library knows imported'
 ui_expect_log 'My Part Numbers import read: 0 new, 0 changed, 2 the same, 1 not matched' \
   'the same file again changes nothing'
-ui_expect_log 'Library filters start: Standard All, Supplier Screw Shop: 2 of ' 'the Supplier filter leaves its sizes'
+ui_expect_log 'Placing options filters start: Standard All, Supplier Screw Shop: 2 of ' 'the Supplier filter leaves its sizes'
 ui_expect_log 'Build BOM row: 1 x ISO 4762 M6x20' 'the bill of materials lists the screw'
 ui_expect_log 'My Part Numbers removed: Screw Shop, 2' 'the supplier removed after the question'
 ui_expect_log 'TestDriver: done' 'every step of My Part Numbers passed'

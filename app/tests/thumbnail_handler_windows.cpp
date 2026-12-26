@@ -240,6 +240,8 @@ void checkHandler(const Create& create, const std::filesystem::path& work) {
         check(init->Initialize(stream, STGM_READ) == HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED),
               "Initialize again is refused");
         stream->Release();
+      } else {
+        fail("cannot open the design again");
       }
       provider->Release();
     } else {

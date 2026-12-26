@@ -114,10 +114,7 @@ pub(super) fn hides_part(view: &DrawingView, part: &ExplodePart, shown: &[Shown]
     }
     let mut moved = shown
         .iter()
-        .filter(|s| match part {
-            ExplodePart::Occurrence(o) => !o.is_empty() && s.path.starts_with(o),
-            ExplodePart::Body(b) => s.path.is_empty() && s.body == *b,
-        })
+        .filter(|s| part.moves(&s.path, Some(s.body)))
         .peekable();
     moved.peek().is_some() && moved.all(|s| view.hides(s.body, &s.path))
 }

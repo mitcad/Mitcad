@@ -77,11 +77,9 @@ void check_axis(const std::vector<detail::SweepFace>& faces, const Frame& frame,
                                                "the revolve axis passes through profile " + face.regions.front()));
     }
   }
-  // Square to the sketch plane: every point turns within that plane, so the
-  // turn sweeps no volume. Its "solid" is flat (all its faces in one plane,
-  // the sides built from circles about the axis), and a boolean with it
-  // did not return (mitcad#5352: a replay's guessed origin axis).
-  if (std::abs(direction.Dot(normal)) > 1.0 - 1.0e-9) {
+  // Square to the sketch plane: nothing swept (mitcad#5352: a replay's
+  // guessed origin axis).
+  if (detail::square_to_plane(normal, axis)) {
     throw std::invalid_argument(placed_error("the revolve axis is square to the profile's plane",
                                              "the revolve axis is square to the plane of profile " +
                                                  faces.front().regions.front()));
@@ -157,6 +155,10 @@ AxisSides axis_sides(const TopoDS_Face& face, const gp_Pln& plane, const gp_Ax1&
     sides.high = 0.0;
   }
   return sides;
+}
+
+bool square_to_plane(const gp_Dir& normal, const gp_Ax1& axis) {
+  return std::abs(axis.Direction().Dot(normal)) > 1.0 - 1.0e-9;
 }
 
 std::string overhang_text(double millimetres) {

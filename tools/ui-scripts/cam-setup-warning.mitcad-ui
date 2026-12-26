@@ -34,8 +34,8 @@ wait-idle
 expect-no-log '^Preview New Setup: warning: '
 mark
 type-in '^Panel New Setup input stock_length at ' '3 mm'
-wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\) is shorter than the part and the stock in front of its face \(10 mm\)[.]$' 30
-expect-log '^Panel New Setup message box: warning: This setup cannot be machined yet: The bar \(3 mm\) is shorter than the part'
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3.mm\) is shorter than the part and the stock in front of its face \(10.mm\)[.]$' 30
+expect-log '^Panel New Setup message box: warning: This setup cannot be machined yet: The bar \(3.mm\) is shorter than the part'
 wait-idle
 expect-widget-property commandMessage noticeLevel warning
 expect-widget-property commandOk enabled true
@@ -49,13 +49,13 @@ expect-widget-property commandOk enabled true
 # 3 mm again, and OK keeps the setup.
 mark
 type-in '^Panel New Setup input stock_length at ' '3 mm'
-wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\)' 30
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3.mm\)' 30
 wait-idle
 mark
 key Return
 wait-log '^CAM setup added: Setup 1$'
 wait-log '^CAM setup problem: Setup 1: The bar \(3 mm\) is shorter than the part and the stock in front of its face \(10 mm\)[.]$'
-wait-log '^Message band: warning Setup 1 cannot be machined yet: The bar \(3 mm\) is shorter than the part and the stock in front of its face \(10 mm\)[.]$' 30
+wait-log '^Message band: warning Setup 1 cannot be machined yet: The bar \(3.mm\) is shorter than the part and the stock in front of its face \(10.mm\)[.]$' 30
 # The panel's "Done." came before it and nothing replaced it since.
 mark
 wait-idle
@@ -65,7 +65,7 @@ expect-no-log '^Message band: '
 mark
 dblclick-logged '^Browser Root/CAM/Setup 1 at '
 wait-log '^Editing CAM setup Setup 1 with New Setup'
-wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\)' 30
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3.mm\)' 30
 wait-idle
 expect-widget-property commandMessage noticeLevel warning
 expect-widget-property commandOk enabled true
@@ -84,7 +84,7 @@ expect-no-log '^CAM setup (edited|problem)|^Message band: warning '
 mark
 dblclick-logged '^Browser Root/CAM/Setup 1 at '
 wait-log '^Editing CAM setup Setup 1 with New Setup'
-wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\)' 30
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3.mm\)' 30
 mark
 type-in '^Panel New Setup input stock_length at ' '500 mm'
 wait-log '^CAM work zeros: Setup 1 \(lathe\) at \(20, 15, 10\)$' 30

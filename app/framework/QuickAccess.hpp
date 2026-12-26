@@ -15,15 +15,17 @@ namespace mitcad {
 // settings: "quickAccess/commands", the command ids joined by commas; an
 // empty value is none, no key the default set (defaults()); the top bar of
 // Windows and Linux keeps its left group's ordered list in a key of its own
-// (itemsKey, mitcad#2129). Ids of
+// (itemsKey, mitcad#2129). Either list is in the group's order, which the
+// user changes with an item's Move Button Left and Move Button Right (move,
+// mitcad#6694). Ids of
 // commands this build does not have are kept, so that a command a later
 // build adds shows as soon as it is there. Plain Qt Core and QKeySequence.
 struct QuickAccessSettings {
-  // The commands checked, in no particular order: the group shows them in
-  // the menus' order (quickAccessShown).
+  // The commands checked, in the order the group shows them
+  // (quickAccessItems).
   QStringList chosen;
 
-  // New, Open, Save, Print, Design Properties and Preferences; in the top
+  // New, Open, Save, Design Properties, Print and Preferences; in the top
   // bar of Windows and Linux, in either layout (setTopBarDefaults), the left
   // group's default items instead (topBarItems, mitcad#2129).
   static QStringList defaults();
@@ -55,8 +57,11 @@ struct QuickAccessSettings {
   // The list a migration makes: `defaults`, then the ids of `old` that are
   // not in it already, in their order.
   static QStringList migratedItems(const QStringList& defaults, const QStringList& old);
-  // `items` with a default item put back at its default place: before the
-  // first entry that is a later default item or an added command.
+  // `items` with a default item (defaults()) put back at its default place:
+  // before the first later default item, or before the first added command
+  // that has no earlier default item after it (one the user moved to the
+  // front, mitcad#6694, does not take the item there). Any other id goes to
+  // the end.
   static QStringList withDefaultItem(const QStringList& items, const QString& id);
 
   // The settings' choice, or the defaults when there is none. In the top
@@ -71,9 +76,9 @@ struct QuickAccessSettings {
   // later build applies.
   static void reset();
 
-  // Checks or unchecks a command; false when nothing changed. In the top
-  // bar an added item goes to the end, a default item back to its default
-  // place (withDefaultItem).
+  // Checks or unchecks a command; false when nothing changed. An added
+  // command goes to the end, a default item back to its default place
+  // (withDefaultItem).
   bool setChosen(const QString& id, bool on);
 
   // Whether the settings' choice has the command.
@@ -84,6 +89,14 @@ struct QuickAccessSettings {
   // group (QuickAccessNotifier::commandsChanged); false when nothing
   // changed.
   static bool choose(const QString& id, bool on);
+  // An item's Move Button Left (`step` -1) and Move Button Right (+1,
+  // mitcad#6694): the item taken past its neighbour among `inSight`, the
+  // items with a button in sight in order (LayoutUserLayer::movedButton, as
+  // the toolbar's; folded and hidden items are passed over). Saved at once,
+  // logged ("Quick access moved file.open: menu.file, file.open, ...") and
+  // told to every group (commandsChanged); false without a neighbour that
+  // way.
+  static bool move(const QString& id, const QStringList& inSight, int step);
 
   // Whether the group shows at all (mitcad#1189, Preferences › Display ›
   // Show quick-access toolbar, and the group's Hide Quick-Access Toolbar):
@@ -100,7 +113,7 @@ struct QuickAccessSettings {
 // Tells the group in either layout, the AppKit toolbar's group and an open
 // Settings window that the group was shown or hidden (saveVisible), from
 // Preferences or the group's own menu, and the groups that a command was
-// added or removed (choose). Plain Qt Core.
+// added or removed (choose) or the items reordered (move). Plain Qt Core.
 class QuickAccessNotifier : public QObject {
   Q_OBJECT
 
@@ -109,15 +122,12 @@ public:
 
 signals:
   void visibilityChanged(bool visible);
-  // The choice of commands changed (QuickAccessSettings::choose).
+  // The choice of commands or their order changed
+  // (QuickAccessSettings::choose and move).
   void commandsChanged();
 };
 
-// The commands the group shows: those of `chosen` that are in `available`
-// (the menus' commands this build has), in the order of `available`.
-QStringList quickAccessShown(const QStringList& chosen, const QStringList& available);
-
-// The top bar's left group's items (mitcad#2129): those of `items` that are
+// The items the group shows (mitcad#2129): those of `items` that are
 // in `available` (the commands this build has, and the File menu's id), in
 // the list's order, without `rowCommands` (what the bar shows itself, such
 // as Preferences: not there twice) and without repeats.

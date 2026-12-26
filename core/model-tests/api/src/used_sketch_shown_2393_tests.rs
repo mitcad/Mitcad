@@ -526,3 +526,20 @@ fn previews_failures_and_scrubbing_keep_the_light_bulb() {
     command(&mut doc, json!({"cmd": "set_marker", "position": 2}));
     assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
 }
+
+/// Non-construction features: a Composite Curve is a curve feature like a
+/// Helix Curve, so its sketch stays shown (mitcad#6473).
+#[test]
+fn a_composite_curve_keeps_its_sketch_shown() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_used_sketch_hiding(UsedSketchHiding::NonConstruction);
+    let (sketch, region, line) = sketch_with_rectangle_and_line(&mut doc, [0, 0]);
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "composite_curve",
+               "curves": [{"sketch": sketch, "curve": line}]}}),
+    );
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    extrude(&mut doc, &sketch, &region);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+}

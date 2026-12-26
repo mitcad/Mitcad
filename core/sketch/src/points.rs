@@ -9,11 +9,14 @@
 //! [`SketchEdit::merge_points`] moves everything that refers to one point
 //! (curve ends, constraints, dimensions, text frames) to the other, drops
 //! the constraints and dimensions that then say nothing, and removes the
-//! point. Points the model makes again or moves itself are never merged
-//! away: projected points (they follow their source), points a derived
-//! offset computes, the points of patterns (originals, copies and
-//! centres) and the points of sketch block instances. A joint is separated
-//! again by `separate.rs` (mitcad#5551).
+//! point. The repairs (`repair.rs`, `cleanup.rs`) make points one the same
+//! way ([`SketchEdit::unite_points`], mitcad#6467), where a pattern's
+//! centre may become the joined point. Points the model makes again or
+//! moves itself are never merged away by `merge_points`: projected points
+//! (they follow their source), points a derived offset computes, the points
+//! of patterns (originals, copies and centres) and the points of sketch
+//! block instances. A joint is separated again by `separate.rs`
+//! (mitcad#5551).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,9 +26,10 @@ use super::edit::SketchEdit;
 use super::geometry::{P2, dist};
 use super::modify::remap;
 use super::offset::derived_entities;
-use super::pattern::PatternKind;
+use super::pattern::{PatternKind, SketchPattern};
 use super::{ConstraintKind, ConstraintUid, EntityIndex, Ref};
 use crate::ids::EntityUid;
+use crate::spline_handles::HandleRef;
 
 impl SketchEdit<'_> {
     /// Merges the point `drop` into `keep`: curve ends, constraints,
@@ -49,9 +53,36 @@ impl SketchEdit<'_> {
                 drop.0
             ));
         }
-        let map = BTreeMap::from([(drop, keep)]);
+        self.merge_into(keep, drop);
+        Ok(())
+    }
+
+    /// The merge of [`SketchEdit::merge_points`] and of the repairs
+    /// (`repair.rs`, `cleanup.rs`), without its checks: what named `drop`
+    /// names `keep` ([`SketchEdit::rename_item`]), which is fixed when
+    /// either was; what then says nothing goes, and `drop` with it unless
+    /// something still names it.
+    pub(super) fn merge_into(&mut self, keep: EntityUid, drop: EntityUid) {
+        self.rename_item(drop, keep);
+        if self.def.entity(drop).is_some_and(|e| e.fixed)
+            && let Some(e) = self.def.entity_mut(keep)
+        {
+            e.fixed = true;
+        }
+        self.drop_idle_on(keep);
+        if self.def.entity(drop).is_some() && !self.referred_to(drop, drop) {
+            self.drop_entities(&BTreeSet::from([drop]));
+        }
+    }
+
+    /// The point or curve `from` becomes `to` wherever the sketch names it:
+    /// curves' points, constraints, dimensions, text frames, circular
+    /// patterns' centres and rectangular patterns' guides. A pattern that
+    /// has `to` among its originals or copies keeps its centre and guide.
+    pub(super) fn rename_item(&mut self, from: EntityUid, to: EntityUid) {
+        let map = BTreeMap::from([(from, to)]);
         for e in &mut self.def.entities {
-            e.kind.replace_point(drop, keep);
+            e.kind.replace_point(from, to);
         }
         for c in &mut self.def.constraints {
             remap(&mut c.kind, &map);
@@ -83,32 +114,101 @@ impl SketchEdit<'_> {
         }
         for t in &mut self.def.texts {
             for p in &mut t.frame {
-                if *p == drop {
-                    *p = keep;
+                if *p == from {
+                    *p = to;
                 }
             }
         }
-        if self.def.entity(drop).is_some_and(|e| e.fixed)
-            && let Some(e) = self.def.entity_mut(keep)
-        {
-            e.fixed = true;
+        let own: Vec<bool> = self
+            .def
+            .patterns
+            .iter()
+            .map(|pattern| pattern_lists(&self.def, pattern, to))
+            .collect();
+        for (pattern, own) in self.def.patterns.iter_mut().zip(own) {
+            if own {
+                continue;
+            }
+            match &mut pattern.kind {
+                PatternKind::Circular { center, .. } if *center == from => *center = to,
+                PatternKind::Rectangular {
+                    guide: Some(guide), ..
+                } if guide.curve == from => guide.curve = to,
+                _ => {}
+            }
         }
-        self.drop_idle_on(keep);
-        self.drop_entities(&BTreeSet::from([drop]));
-        Ok(())
+    }
+
+    /// Which of two points that a repair makes one stays, `first` where
+    /// both could go: (kept, gone). A point of a pattern's originals or
+    /// copies, of a block instance, of an airfoil or of a derived offset
+    /// never goes, nor a projected one for a point of the sketch's own; None
+    /// when neither can go.
+    pub(super) fn merge_order(
+        &self,
+        first: EntityUid,
+        other: EntityUid,
+    ) -> Option<(EntityUid, EntityUid)> {
+        let projected = |p: EntityUid| projected_point(&self.def, p);
+        let other_goes = self.can_go(other, first);
+        let first_goes = self.can_go(first, other) && (!projected(first) || projected(other));
+        if other_goes && !(first_goes && projected(other) && !projected(first)) {
+            Some((first, other))
+        } else if first_goes {
+            Some((other, first))
+        } else {
+            None
+        }
+    }
+
+    /// Whether the point `p` can become the point `into` without taking a
+    /// pattern, a block instance, an airfoil or a derived offset apart.
+    fn can_go(&self, p: EntityUid, into: EntityUid) -> bool {
+        let def = &self.def;
+        !block_point(def, p)
+            && !airfoil_point(def, p)
+            && !def.patterns.iter().any(|pattern| {
+                pattern_lists(def, pattern, p)
+                    || (pattern_centre(pattern) == Some(p) && pattern_lists(def, pattern, into))
+            })
+            && (def.offsets.is_empty()
+                || !derived_entities(&def.offsets, &EntityIndex::new(&def.entities)).contains(&p))
+    }
+
+    /// Makes two points one for a repair ([`SketchEdit::merge_order`]):
+    /// (kept, gone). Where neither can go a Coincident holds them together;
+    /// None when both are also fixed, which leaves them as they are.
+    pub(super) fn unite_points(
+        &mut self,
+        first: EntityUid,
+        other: EntityUid,
+    ) -> Option<(EntityUid, EntityUid)> {
+        if let Some((keep, gone)) = self.merge_order(first, other) {
+            self.merge_into(keep, gone);
+            return Some((keep, gone));
+        }
+        let fixed = |p: EntityUid| self.def.entity(p).is_some_and(|e| e.fixed);
+        if fixed(first) && fixed(other) {
+            return None;
+        }
+        self.add_constraint(ConstraintKind::coincident(first, Ref::Point(other)));
+        Some((first, other))
     }
 
     /// Removes the constraints and dimensions on `point` that say nothing
-    /// after a merge: one that names it twice, a point-on-curve on a curve
-    /// it is a point of, and a constraint the same as an earlier one. Of
-    /// the same constraint twice the active one stays (mitcad#723): an
-    /// inactive duplicate of an active one holds nothing.
+    /// after a merge: one that names it twice, one that names a tangent
+    /// handle there which its spline no longer has (mitcad#6584), a
+    /// point-on-curve on a curve it is a point of, and a constraint the same
+    /// as an earlier one. Of the same constraint twice the active one stays
+    /// (mitcad#723): an inactive duplicate of an active one holds nothing.
     pub(super) fn drop_idle_on(&mut self, point: EntityUid) {
         let index = EntityIndex::new(&self.def.entities);
         let on_point = |refs: &[Ref]| refs.contains(&Ref::Point(point));
-        let twice = |refs: &[Ref]| {
-            let ids: BTreeSet<EntityUid> = refs.iter().map(|r| r.uid()).collect();
-            ids.len() < refs.len()
+        // Only the handles at this point: a repair that merges several points
+        // one by one has handles elsewhere that are still to be moved.
+        let lost = |mut handles: Vec<HandleRef>| {
+            handles.retain(|h| h.point == point);
+            crate::spline_handles::any_lost(&index, &handles)
         };
         let mut gone: BTreeSet<ConstraintUid> = BTreeSet::new();
         // Two points coincident say the same either way round.
@@ -135,15 +235,14 @@ impl SketchEdit<'_> {
             let own = matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(p), entity: Ref::Curve(on) }
                 if index.get(on).is_some_and(|e| e.kind.points().contains(&p)));
             let kind = normal(&c.kind);
-            if twice(&refs) || own || seen.contains(&kind) {
+            if c.kind.names_twice() || lost(c.kind.handles()) || own || seen.contains(&kind) {
                 gone.insert(c.id);
             } else {
                 seen.push(kind);
             }
         }
         for d in &self.def.dimensions {
-            let refs = d.kind.refs();
-            if on_point(&refs) && twice(&refs) {
+            if on_point(&d.kind.refs()) && (d.kind.names_twice() || lost(d.kind.handles())) {
                 gone.insert(d.id);
             }
         }
@@ -305,15 +404,31 @@ impl SketchEdit<'_> {
 /// the sketch's own, which may be merged into another or separated again
 /// (mitcad#5551).
 pub(crate) fn own_point(def: &SketchDef, p: EntityUid, derived: &BTreeSet<EntityUid>) -> bool {
-    let Some(e) = def.entity(p) else {
-        return false;
-    };
-    let projected = e.reference
+    def.entity(p).is_some()
+        && !projected_point(def, p)
+        && !derived.contains(&p)
+        && !pattern_point(def, p)
+        && !block_point(def, p)
+        && !airfoil_point(def, p)
+}
+
+/// Whether an airfoil draws a point (mitcad#6184): merged away or separated,
+/// the airfoil would lose its shape; a Coincident on it stays a constraint.
+fn airfoil_point(def: &SketchDef, p: EntityUid) -> bool {
+    !def.airfoils.is_empty() && {
+        let index = EntityIndex::new(&def.entities);
+        def.airfoils.iter().any(|a| a.members(&index).contains(&p))
+    }
+}
+
+/// Whether a point is projected: a reference point, or one a linked
+/// projection lists.
+fn projected_point(def: &SketchDef, p: EntityUid) -> bool {
+    def.entity(p).is_some_and(|e| e.reference)
         || def
             .projections
             .iter()
-            .any(|pr| pr.entities.contains(&Ref::Point(p)));
-    !projected && !derived.contains(&p) && !pattern_point(def, p) && !block_point(def, p)
+            .any(|pr| pr.entities.contains(&Ref::Point(p)))
 }
 
 /// Whether a block instance owns a point (mitcad#2110): one of its
@@ -321,7 +436,7 @@ pub(crate) fn own_point(def: &SketchDef, p: EntityUid, derived: &BTreeSet<Entity
 /// would drop the instance (its base point gone) or leave its geometry
 /// naming a point it does not own; a Coincident on it stays a
 /// constraint.
-fn block_point(def: &SketchDef, p: EntityUid) -> bool {
+pub(super) fn block_point(def: &SketchDef, p: EntityUid) -> bool {
     def.blocks.iter().any(|b| {
         b.base == p
             || b.entities.values().any(|r| *r == Ref::Point(p))
@@ -334,17 +449,30 @@ fn block_point(def: &SketchDef, p: EntityUid) -> bool {
 /// Whether a pattern uses a point: its centre, an original or a point
 /// of an original curve, or a copy.
 fn pattern_point(def: &SketchDef, p: EntityUid) -> bool {
-    def.patterns.iter().any(|pattern| {
-        matches!(pattern.kind, PatternKind::Circular { center, .. } if center == p)
-            || pattern.entities.iter().any(|r| {
-                r.uid() == p
-                    || def
-                        .entity(r.uid())
-                        .is_some_and(|e| e.kind.points().contains(&p))
-            })
-            || pattern
-                .copies
-                .iter()
-                .any(|c| c.entities.iter().any(|(o, m)| o.uid() == p || m.uid() == p))
+    def.patterns
+        .iter()
+        .any(|pattern| pattern_centre(pattern) == Some(p) || pattern_lists(def, pattern, p))
+}
+
+/// The point a circular pattern turns about.
+pub(super) fn pattern_centre<P>(pattern: &SketchPattern<P>) -> Option<EntityUid> {
+    match pattern.kind {
+        PatternKind::Circular { center, .. } => Some(center),
+        PatternKind::Rectangular { .. } => None,
+    }
+}
+
+/// Whether `id` is one of a pattern's originals, a point of an original
+/// curve, or a copy.
+pub(super) fn pattern_lists<P>(def: &SketchDef, pattern: &SketchPattern<P>, id: EntityUid) -> bool {
+    pattern.entities.iter().any(|r| {
+        r.uid() == id
+            || def
+                .entity(r.uid())
+                .is_some_and(|e| e.kind.points().contains(&id))
+    }) || pattern.copies.iter().any(|c| {
+        c.entities
+            .iter()
+            .any(|(o, m)| o.uid() == id || m.uid() == id)
     })
 }

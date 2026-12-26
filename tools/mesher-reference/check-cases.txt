@@ -7,7 +7,9 @@
 # 26 s each. No body of the nist group was that fast. Compared by compare-all
 # only: dataset-8861e99f, over 110 s (mitcad#5962), and parts-d7b461b4, no
 # worse, but 84 s of its 90 s limit in a check on Linux. Those known to be
-# worse are in known-worse.txt.
+# worse are in known-worse.txt. In the bundle checks of 24.12.2026 the 12 took
+# 3 to 77 s each, 158 to 213 s in all; the ctest meshes four at a time since
+# (mitcad#6542).
 netgen-screw
 design-08b70d3a
 design-0757d788

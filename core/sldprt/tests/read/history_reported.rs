@@ -16,8 +16,8 @@
 //! depth linked to the sheet's thickness (no depth of its own), is
 //! translated with that depth (mitcad#5234). Skipped
 //! without the variable or the folder; a folder without the part fails.
-//! The import's replay of it: `cli.sldprt_history_reported`
-//! (`tools/cli/sldprt-history-reported-test.cmake`).
+//! The import's replay of it: `cli.sldprt_feature_dimension_reported`
+//! (`tools/cli/sldprt-feature-dimension-reported-test.py`).
 
 use std::path::{Path, PathBuf};
 

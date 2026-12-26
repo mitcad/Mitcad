@@ -34,6 +34,7 @@
 #include "ProjectDialogs.hpp"
 #include "RecentDesigns.hpp"
 #include "RemoteTask.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 
@@ -143,7 +144,7 @@ bool MainWindow::saveAsPlace() {
   // offered for it (mitcad#4278).
   if (m_inPlaceHolder) {
     qInfo().noquote() << QStringLiteral("Save As: refused during Edit in Place of %1")
-                             .arg(QFileInfo(m_inPlaceFile).fileName());
+                             .arg(logname::file(QFileInfo(m_inPlaceFile).fileName()));
     showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
     return false;
   }
@@ -203,7 +204,7 @@ bool MainWindow::saveAsToCloud() {
   // Not the linked source with the assembly around it (mitcad#4278).
   if (m_inPlaceHolder) {
     qInfo().noquote() << QStringLiteral("Save As: refused during Edit in Place of %1")
-                             .arg(QFileInfo(m_inPlaceFile).fileName());
+                             .arg(logname::file(QFileInfo(m_inPlaceFile).fileName()));
     showHint(tr("Finish Edit in Place first: Save writes %1.").arg(QFileInfo(m_inPlaceFile).fileName()));
     return false;
   }
@@ -230,7 +231,8 @@ bool MainWindow::saveAsToCloud() {
   }
   saveDesignPreview(staged, designPreviewImage());
   qInfo().noquote() << QStringLiteral("Save As: MitCad Cloud, %1 staged as %2")
-                           .arg(from.isEmpty() ? documentName() : from, QFileInfo(staged).fileName());
+                           .arg(from.isEmpty() ? logname::design(documentName()) : from,
+                                logname::file(QFileInfo(staged).fileName()));
   const StartRequest request =
       showStartPublishCard(QDir::cleanPath(QFileInfo(staged).absoluteFilePath()), true, from);
   if (request != StartRequest::Shown) {

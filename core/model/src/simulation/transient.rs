@@ -17,7 +17,7 @@ use mitcad_fea::{
     TransientSettings, solve_thermal, solve_transient,
 };
 
-use super::problem::JoinedMeshes;
+use super::problem::{JoinedMeshes, SizedBy, solve_error};
 use super::thermal::{ABSOLUTE_ZERO, StudyThermal, ThermalInputs, ThermalSpec, thermal_problem};
 use super::{SimulationStudy, StudyKind};
 use crate::fingerprint::Fingerprint;
@@ -195,7 +195,8 @@ pub fn solve_heat(
 ) -> Result<(ThermalSolution, ThermalProblem), String> {
     let thermal = thermal_problem(joined, inputs)?;
     let Some(over_time) = &inputs.transient else {
-        let solution = solve_thermal(&thermal, settings, control).map_err(|e| e.to_string())?;
+        let solution = solve_thermal(&thermal, settings, control)
+            .map_err(|e| solve_error(e, SizedBy::Elements))?;
         return Ok((solution, thermal));
     };
     let start = match &over_time.start {
@@ -203,7 +204,10 @@ pub fn solve_heat(
             let steady = thermal_problem(joined, source)
                 .map_err(|e| format!("the starting temperatures: {e}"))?;
             solve_thermal(&steady, settings, control)
-                .map_err(|e| format!("the starting temperatures: {e}"))?
+                .map_err(|e| {
+                    let why = solve_error(e, SizedBy::Elements);
+                    format!("the starting temperatures: {why}")
+                })?
                 .temperature
         }
         None => {
@@ -231,7 +235,8 @@ pub fn solve_heat(
             ..TransientSettings::default()
         },
     };
-    let solution = solve_transient(&problem, settings, control).map_err(|e| e.to_string())?;
+    let solution = solve_transient(&problem, settings, control)
+        .map_err(|e| solve_error(e, SizedBy::Elements))?;
     Ok((solution, problem.thermal))
 }
 

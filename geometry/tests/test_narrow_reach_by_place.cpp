@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -88,7 +89,10 @@ std::vector<gp_Pnt> point_places(const std::string& error) {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
-    if (std::sscanf(error.c_str() + at + key.size(), "%lf,%lf,%lf", &x, &y, &z) == 3) {
+    char first_comma = '\0';
+    char second_comma = '\0';
+    std::istringstream numbers(error.substr(at + key.size()));
+    if (numbers >> x >> first_comma >> y >> second_comma >> z && first_comma == ',' && second_comma == ',') {
       points.emplace_back(x, y, z);
     }
   }

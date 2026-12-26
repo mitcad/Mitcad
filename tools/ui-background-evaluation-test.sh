@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/DocumentSession.cpp app/framework/TestDriver.cpp app/browser core/ffi/src/background.rs
-# check-all sources: core/model/src/document/rolled_back.rs core/model/src/recompute.rs tools/cli tools/ui-scripts/background-evaluation.mitcad-ui
+# check-all sources: core/model-commands/src/document/rolled_back.rs core/model/src/recompute.rs tools/cli tools/ui-scripts/background-evaluation.mitcad-ui
 # The rolled-back features evaluated in the background (mitcad#1267)
 # through the real UI, the shared input script
 # tools/ui-scripts/background-evaluation.mitcad-ui (also run by

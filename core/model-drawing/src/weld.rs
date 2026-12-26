@@ -276,7 +276,11 @@ fn number(value: f64) -> String {
 
 /// What a side's weld writes left of its symbol: its size and penetration.
 pub fn size_text(side: &WeldSide, standard: Standard) -> String {
-    let size = side.size.map(number);
+    // A fillet of two different legs writes both, `6×4` (mitcad#6571).
+    let size = side.size.map(|size| match side.leg2 {
+        Some(second) => format!("{}×{}", number(size), number(second)),
+        None => number(size),
+    });
     let penetration = side.penetration.map(number);
     match standard {
         Standard::Iso => {

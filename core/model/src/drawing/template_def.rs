@@ -18,9 +18,12 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::annotate_def::{AnnotationType, PenPattern, PenWidth, SketchPen, check_height};
+use super::annotate_def::{
+    AnnotationColor, AnnotationType, PenPattern, PenWidth, SketchPen, check_height,
+};
 use super::tables_def::TableSettings;
 use super::text_style::TextStyle;
+use super::zones::ZONE_MARGIN;
 use super::{Orientation, P2, Projection, SheetSize, Standard};
 use crate::appearance::ImageData;
 
@@ -44,6 +47,10 @@ fn yes() -> bool {
 
 fn is_true(value: &bool) -> bool {
     *value
+}
+
+fn is_off(value: &bool) -> bool {
+    !*value
 }
 
 /// A sheet template: its frame, title block and revision table.
@@ -71,6 +78,12 @@ pub struct SheetTemplate {
     /// `iso`, ANSI: `asme`; mitcad#2047).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard: Option<Standard>,
+    /// The New Dimension Color a drawing made with it starts with
+    /// (mitcad#6704), as Save as Template… keeps it from the drawing. Left
+    /// out while there is none (the built-in and imported templates), so
+    /// that older templates read and write as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension_color: Option<AnnotationColor>,
     /// The frame's distances from the sheet's edges: left, bottom, right,
     /// top, mm (ISO 5457: 20 on the left for filing, 10 elsewhere).
     #[serde(default = "default_margins")]
@@ -91,6 +104,13 @@ pub struct SheetTemplate {
     /// margins still bounding the views' area.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub show_frame: bool,
+    /// Whether its frame is marked with zones (mitcad#6959): letters and
+    /// numbers along its edges that name the fields of the sheet
+    /// ([`super::zones::ZoneGrid`]). Off when left out, as in every
+    /// template before, and written only while it is on; it does nothing
+    /// without the frame ([`Self::zones_shown`]).
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub zones: bool,
     /// Whether it draws its title block (mitcad#2325; true when left out):
     /// false leaves out the block, its fields and the revision table, and
     /// the views' area reaches down to the frame's bottom. (The key
@@ -795,6 +815,14 @@ impl SheetTemplate {
         if !self.margins.iter().all(|m| m.is_finite() && *m >= 0.0) {
             return Err(format!("{at}: its margins are not negative"));
         }
+        // The zones' letters and numbers stand in the margins
+        // (mitcad#6959).
+        if self.zones_shown() && self.margins.iter().any(|m| *m < ZONE_MARGIN) {
+            return Err(format!(
+                "{at}: its zones need margins of at least {ZONE_MARGIN}\u{a0}mm for their \
+                 letters and numbers"
+            ));
+        }
         let block = &self.title_block;
         // A block it does not draw needs no size (mitcad#2325).
         if self.show_title_block
@@ -1095,6 +1123,12 @@ impl SheetTemplate {
     pub fn frame(&self, width: f64, height: f64) -> (P2, P2) {
         let [left, bottom, right, top] = self.margins;
         ([left, bottom], [width - right, height - top])
+    }
+
+    /// Whether it marks its frame with zones (mitcad#6959): the marks stand
+    /// along the frame, so a template without its frame has none.
+    pub fn zones_shown(&self) -> bool {
+        self.zones && self.show_frame
     }
 
     /// The title block's box on a sheet of this size: in the frame's lower

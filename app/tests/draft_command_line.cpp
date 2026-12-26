@@ -6,7 +6,9 @@
 // backend is a stand-in that records the inputs and answers as the core's
 // command line does (core/drafting/src/command, tested there). The command
 // history shown over the drawing area (mitcad#5239, DraftCommandHistory):
-// F2, its button, Esc, its text copied, characters typed in it.
+// F2, its button, Esc, its text copied, characters typed in it. Delete and
+// the Undo and Redo keys (mitcad#6791): the selection's and the window's
+// with nothing typed, the text's with text in the field.
 #include "UnitTests.hpp"
 #include "drawings/DraftCommandHistory.hpp"
 #include "drawings/DraftCommandLine.hpp"
@@ -188,6 +190,74 @@ int draftCommandLineTests() {
   const qsizetype idle = sent.size();
   press(line.field(), Qt::Key_Backspace);
   check(sent.size() == idle, "Backspace with no command sends nothing");
+
+  // Delete and Backspace in the empty field with no command running ask for
+  // the selection to be erased (mitcad#6791), the keypad's Delete too.
+  int erased = 0;
+  QObject::connect(&line, &DraftCommandLine::eraseAsked, &line, [&erased] { ++erased; });
+  press(line.field(), Qt::Key_Delete);
+  press(line.field(), Qt::Key_Delete, QString(), Qt::KeypadModifier);
+  press(line.field(), Qt::Key_Backspace, QStringLiteral("\b"));
+  check(erased == 3 && sent.size() == idle, "Delete and Backspace in the idle, empty field do not ask for Erase");
+  press(line.field(), Qt::Key_Delete, QString(), Qt::ShiftModifier);
+  check(erased == 3, "Shift+Delete asks for Erase");
+  // With text they edit it.
+  line.field()->setText(QStringLiteral("line"));
+  line.field()->setCursorPosition(0);
+  press(line.field(), Qt::Key_Delete);
+  check(line.field()->text() == QStringLiteral("ine"), "Delete does not edit the typed text");
+  line.field()->setCursorPosition(3);
+  press(line.field(), Qt::Key_Backspace, QStringLiteral("\b"));
+  check(line.field()->text() == QStringLiteral("in") && erased == 3 && !line.askErase(),
+        "Backspace does not edit the typed text, or Erase is asked for");
+  // While a command runs Delete does nothing and Backspace takes back.
+  line.field()->clear();
+  line.showResponse(probePrompt(QStringLiteral("First point"), QString(), false));
+  press(line.field(), Qt::Key_Delete);
+  check(erased == 3 && sent.size() == idle && !line.askErase(), "Delete does something while a command runs");
+  press(line.field(), Qt::Key_Backspace, QStringLiteral("\b"));
+  check(erased == 3 && sent.size() == idle + 1 &&
+            sent.last().value(QStringLiteral("input")).toString() == QStringLiteral("back"),
+        "Backspace while a command runs does not take back the last value");
+  line.showResponse(QJsonObject{{QStringLiteral("ended"), QStringLiteral("cancelled")}});
+  sent.removeLast();
+
+  // Undo and Redo by their keys (mitcad#6791): with nothing typed the field
+  // leaves their shortcut offer to the window's, and does not bring back a
+  // text it held; with text they edit it. The user's own keys too.
+  line.setHistoryKeys([](bool undo) {
+    return undo ? QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Z), QKeySequence(Qt::ALT | Qt::Key_F7)}
+                : QList<QKeySequence>{QKeySequence(Qt::CTRL | Qt::Key_Y), QKeySequence(Qt::Key_L)};
+  });
+  line.field()->clear();
+  line.field()->insert(QStringLiteral("circle"));
+  line.field()->clear(); // as a command sent empties it
+  check(!takesOffer(line.field(), Qt::Key_Z, QString(), Qt::ControlModifier) &&
+            !takesOffer(line.field(), Qt::Key_Y, QString(), Qt::ControlModifier) &&
+            !takesOffer(line.field(), Qt::Key_F7, QString(), Qt::AltModifier),
+        "the empty field takes Undo's or Redo's key from the window");
+  press(line.field(), Qt::Key_Z, QString(), Qt::ControlModifier);
+  check(line.field()->text().isEmpty(), "Ctrl+Z in the empty field brings back the text it held");
+  line.field()->insert(QStringLiteral("arc"));
+  check(takesOffer(line.field(), Qt::Key_Z, QString(), Qt::ControlModifier) &&
+            takesOffer(line.field(), Qt::Key_Y, QString(), Qt::ControlModifier) &&
+            takesOffer(line.field(), Qt::Key_F7, QString(), Qt::AltModifier),
+        "with text in the field Undo's or Redo's key is not the text's");
+  press(line.field(), Qt::Key_Backspace, QStringLiteral("\b"));
+  check(line.field()->text() == QStringLiteral("ar"), "Backspace does not edit the text before Ctrl+Z");
+  press(line.field(), Qt::Key_Z, QString(), Qt::ControlModifier);
+  check(line.field()->text() == QStringLiteral("arc"), "Ctrl+Z does not undo the text's edit");
+  press(line.field(), Qt::Key_Y, QString(), Qt::ControlModifier);
+  check(line.field()->text() == QStringLiteral("ar"), "Ctrl+Y does not redo the text's edit");
+  press(line.field(), Qt::Key_F7, QString(), Qt::AltModifier);
+  check(line.field()->text() == QStringLiteral("arc"), "the user's own Undo key does not undo the text's edit");
+  // A letter stays typed text, also one bound to Redo.
+  line.field()->clear();
+  check(takesOffer(line.field(), Qt::Key_L, QStringLiteral("l")), "a letter bound to Redo is not typed");
+  press(line.field(), Qt::Key_L, QStringLiteral("l"));
+  check(line.field()->text() == QStringLiteral("l"), "a letter bound to Redo does not reach the field");
+  line.field()->clear();
+
   // Space (or Enter) in the empty field with no command: an empty text,
   // which the core takes as the last command again.
   answer = probePrompt(QStringLiteral("First point"), QString(), false);
@@ -347,6 +417,8 @@ int draftCommandLineTests() {
   check(takesOffer(history.text(), Qt::Key_C, QString(), Qt::ControlModifier) &&
             takesOffer(history.text(), Qt::Key_E, QStringLiteral("e")),
         "Copy and typed letters run no shortcut of the window's");
+  check(!takesOffer(history.text(), Qt::Key_Z, QString(), Qt::ControlModifier),
+        "the history's text takes Undo's key from the window (mitcad#6791)");
   press(history.text(), Qt::Key_A, QString(), Qt::ControlModifier);
   press(history.text(), Qt::Key_C, QString(), Qt::ControlModifier);
   check(QGuiApplication::clipboard()->text() == own.historyLines().join(QLatin1Char('\n')),

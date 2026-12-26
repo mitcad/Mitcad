@@ -64,6 +64,9 @@ fn block() -> Document<MockKernel> {
                      "cutting": {"spindle_rpm": 9000, "feed": 900, "plunge_feed": 200}},
                     {"number": 3, "name": "ball", "shape": {"kind": "ball"}, "diameter": 6,
                      "flute_length": 12, "length": 40,
+                     "cutting": {"spindle_rpm": 9000, "feed": 900, "plunge_feed": 200}},
+                    {"number": 4, "name": "small ball", "shape": {"kind": "ball"}, "diameter": 2,
+                     "flute_length": 2, "length": 40, "shank_diameter": 6,
                      "cutting": {"spindle_rpm": 9000, "feed": 900, "plunge_feed": 200}}
                 ]}}},
             {"cmd": "cam_setup_add", "setup": {"bodies": ["F1.b0"],
@@ -294,6 +297,13 @@ fn falling(top: &[[f64; 2]]) -> TriangleMesh {
     mesh
 }
 
+/// The block's body with the triangles of `mesh`.
+fn give_mesh(doc: &Document<MockKernel>, mesh: TriangleMesh) {
+    let shape = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
+    let history = shape.history.clone();
+    doc.kernel().shape_meshes.borrow_mut().insert(history, mesh);
+}
+
 #[test]
 fn a_ramp_is_followed_down_and_an_edge_left_is_told() {
     let mut doc = block();
@@ -313,7 +323,13 @@ fn a_ramp_is_followed_down_and_an_edge_left_is_told() {
     let front: Vec<_> = cut.iter().filter(|p| near(p[1], -0.5)).collect();
     assert!(front.iter().any(|p| p[0] < 9.0 && near(p[2], -1.0)));
     assert!(front.iter().any(|p| p[0] > 26.0 && near(p[2], -7.0)));
-    assert!(notes(&mut doc).iter().all(|n| n.contains("upright")));
+    // (The box of stock over the ramp is told too: nothing cut it.)
+    let told = notes(&mut doc);
+    assert!(
+        told.iter()
+            .all(|n| n.contains("upright") || n.starts_with("Stock that")),
+        "{told:?}"
+    );
     // With the sharp bend at the ramp's top asked for too, which this
     // tool's side cannot lie on.
     add(&mut doc, deburr(json!({"min_angle": "15 deg"})));
@@ -321,6 +337,26 @@ fn a_ramp_is_followed_down_and_an_edge_left_is_told() {
     assert!(
         told.iter()
             .any(|n| n.contains("1 edge is left (30 mm)") && n.contains("90° tool")),
+        "{told:?}"
+    );
+}
+
+/// A ledge 2 mm wide before a wall: the 6 mm shank of a 2 mm ball does not
+/// go beside it, which is told.
+#[test]
+fn a_shank_wider_than_the_ball_is_kept_off_the_wall() {
+    let mut doc = block();
+    give_mesh(
+        &doc,
+        falling(&[[0.0, 10.0], [37.99, 10.0], [38.0, 2.0], [40.0, 2.0]]),
+    );
+    let mut op = deburr(json!({}));
+    op["tool"] = json!(4);
+    add(&mut doc, op);
+    let told = notes(&mut doc);
+    assert!(
+        told.iter()
+            .any(|n| n.contains("the tool's shank would touch the part")),
         "{told:?}"
     );
 }
@@ -454,4 +490,88 @@ fn what_it_refuses_in_words() {
         );
         assert!(e.contains(why), "{e}");
     }
+}
+
+/// Stock over the edges that no operation has cut is told; what one before
+/// it cuts is not, and a change of that one puts the Deburr out of date.
+#[test]
+fn stock_over_the_edges_is_told_until_it_is_cut() {
+    let mut doc = block();
+    let words = "Stock that no operation of this setup has cut before it";
+    let stock = json!({"stock": {"kind": "around_bodies", "top": 1}});
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": stock}),
+    );
+    let first = add(&mut doc, deburr(json!({})));
+    let told = notes(&mut doc);
+    assert!(told[0].starts_with(words), "{told:?}");
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_delete", "operation": first}),
+    );
+    let facing = add(&mut doc, json!({"kind": {"type": "facing"}, "tool": 1}));
+    add(&mut doc, deburr(json!({})));
+    let told = notes(&mut doc);
+    assert!(!told.iter().any(|n| n.starts_with(words)), "{told:?}");
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": facing,
+               "changes": {"suppressed": true}}),
+    );
+    let ops = query(&doc, json!({"query": "cam_operations", "setup": 1}));
+    assert_eq!(ops["operations"][1]["state"], json!("out_of_date"));
+    let told = notes(&mut doc);
+    assert!(told[0].starts_with(words), "{told:?}");
+}
+
+/// With a body picked the setup's others are in the way: the tool ran
+/// through the one that stands along the back.
+#[test]
+fn the_bodies_not_picked_are_kept_clear_of() {
+    let mut doc = block();
+    let bodies = json!({"bodies": ["F1.b0", "F2.b0"]});
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": bodies}),
+    );
+    let mut op = deburr(json!({}));
+    op["inputs"] = json!([{"kind": "body", "body": "F1.b0"}]);
+    add(&mut doc, op);
+    let cut = cuts(&doc).unwrap();
+    // The block's top is 5 mm under the other's: nothing up there is cut.
+    // The other stands out 5 mm to the left, where the setup's zero is.
+    let cut: Vec<_> = cut
+        .into_iter()
+        .filter(|p| p[2] < -5.5)
+        .map(|p| [p[0] - 5.0, p[1], p[2]])
+        .collect();
+    assert_eq!(sides(&cut), [true, false, true, true], "{cut:?}");
+    // The tool's 3 mm of radius off the other's front, at Y30.
+    assert!(cut.iter().all(|p| p[1] <= 27.0 + 1e-6), "{cut:?}");
+}
+
+/// A fixture beside the second copy of a pattern is in the way of all of
+/// them, as one toolpath cuts them.
+#[test]
+fn a_fixture_at_another_copy_is_kept_clear_of() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [95, 30],
+             "length": 50, "width": 20, "height": 15, "operation": "new_body"}},
+            {"cmd": "cam_setup_edit", "setup": 1, "changes": {"fixtures": ["F3.b0"]}},
+        ]),
+    );
+    let id = add(&mut doc, deburr(json!({})));
+    assert_eq!(sides(&below(&doc)), [true; 4]);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"patterns": [
+            {"name": "Plates", "operations": [id],
+             "kind": {"type": "linear", "count": 2, "spacing": 100}}]}}),
+    );
+    let cut = below(&doc);
+    assert_eq!(sides(&cut), [true, false, true, true], "{cut:?}");
 }

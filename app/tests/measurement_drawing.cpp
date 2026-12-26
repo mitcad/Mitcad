@@ -12,7 +12,9 @@
 // text between its floor and ceiling, arrowheads and centre marks in the
 // plane, extension lines from the measured point, frames two text heights
 // high, the bundled lettering, a picture's own background tone, hole
-// callouts and a frame under one.
+// callouts and a frame under one. A length's text dragged takes its line and
+// arrows across, the same during the drag as after it (mitcad#6677); so
+// does its line dragged to either side of two flat faces (mitcad#6683).
 #include "UnitTests.hpp"
 #include "view/MeasurementDrawing.hpp"
 
@@ -99,6 +101,81 @@ TextAxes textAxes(const mitcad::MeasurementShape& shape) {
   axes.down = shape.textTransform.map(QPointF(0.0, 1.0)) - at;
   axes.mirrored = axes.along.x() * axes.down.y() - axes.along.y() * axes.down.x() <= 0.0;
   return axes;
+}
+
+// A length of 40 along X in the plane square to Z as the model lays it out
+// (mitcad#6677): its ends `zero` along Y from the X axis, its line `offset`
+// off them, its text `text` from the line's middle, the line running on
+// under a text past an end. `reach`, between two planes: how far both faces
+// reach from the X axis against Y and along it (the ends lie at their edge
+// on the line's side); none between edges.
+QJsonObject lengthEntry(const char* kind, double zero, double offset, const std::array<double, 2>& text,
+                        const std::optional<std::array<double, 2>>& reach = std::nullopt) {
+  const double line = zero + offset;
+  QJsonArray lines = oneSegment(xyz(0, line, 0), xyz(40, line, 0));
+  if (std::abs(text[0]) > 20.0) {
+    lines.append(QJsonArray{xyz(text[0] > 0.0 ? 40 : 0, line, 0), xyz(20.0 + text[0], line, 0)});
+  }
+  QJsonObject drawing{
+      {QStringLiteral("plane"), QJsonObject{{QStringLiteral("origin"), xyz(0, zero, 0)},
+                                            {QStringLiteral("x"), xyz(1, 0, 0)},
+                                            {QStringLiteral("y"), xyz(0, 1, 0)},
+                                            {QStringLiteral("normal"), xyz(0, 0, 1)}}},
+      {QStringLiteral("line_offset"), offset},
+      {QStringLiteral("text_offset"), QJsonArray{text[0], text[1]}},
+      {QStringLiteral("extension_lines"),
+       QJsonArray{QJsonArray{xyz(0, zero, 0), xyz(0, line, 0)}, QJsonArray{xyz(40, zero, 0), xyz(40, line, 0)}}},
+      {QStringLiteral("dimension_lines"), lines},
+      {QStringLiteral("arcs"), QJsonArray{}},
+      {QStringLiteral("arrows"),
+       QJsonArray{QJsonObject{{QStringLiteral("tip"), xyz(0, line, 0)}, {QStringLiteral("direction"), xyz(-1, 0, 0)}},
+                  QJsonObject{{QStringLiteral("tip"), xyz(40, line, 0)}, {QStringLiteral("direction"), xyz(1, 0, 0)}}}},
+      {QStringLiteral("text"), QJsonObject{{QStringLiteral("at"), xyz(20.0 + text[0], line + text[1], 0)},
+                                           {QStringLiteral("direction"), xyz(1, 0, 0)},
+                                           {QStringLiteral("up"), xyz(0, 1, 0)}}},
+      {QStringLiteral("text_height"), 1.2}};
+  if (reach) {
+    const QJsonArray sides{(*reach)[0] - zero, (*reach)[1] - zero};
+    QJsonArray outlines;
+    outlines.append(sides);
+    outlines.append(sides);
+    drawing.insert(QStringLiteral("line_reach"),
+                   QJsonObject{{QStringLiteral("sides"), sides}, {QStringLiteral("outlines"), outlines}});
+  }
+  return QJsonObject{{QStringLiteral("name"), QStringLiteral("Length1")},
+                     {QStringLiteral("kind"), QString::fromLatin1(kind)},
+                     {QStringLiteral("color"), QStringLiteral("auto")},
+                     {QStringLiteral("value"), 40.0},
+                     {QStringLiteral("points"), QJsonArray{xyz(0, zero, 0), xyz(40, zero, 0)}},
+                     {QStringLiteral("label"), QJsonObject{{QStringLiteral("text"), QStringLiteral("40")},
+                                                           {QStringLiteral("main"), QStringLiteral("40")}}},
+                     {QStringLiteral("drawing"), drawing}};
+}
+
+mitcad::MeasurementDisplay displayOf(const QJsonObject& entry) {
+  const std::vector<mitcad::MeasurementDisplay> shown =
+      mitcad::measurementDisplays(QJsonArray{entry}, mitcad::MeasurementValueText());
+  CHECK(shown.size() == 1);
+  return shown.empty() ? mitcad::MeasurementDisplay() : shown.front();
+}
+
+// Whether two lengths are drawn alike in the design: their lines, arrows and
+// text.
+bool drawnAlike(const mitcad::MeasurementDisplay& a, const mitcad::MeasurementDisplay& b) {
+  const auto alike = [](const std::vector<mitcad::MeasurementDisplay::Segment>& p,
+                        const std::vector<mitcad::MeasurementDisplay::Segment>& q) {
+    bool same = p.size() == q.size();
+    for (std::size_t i = 0; same && i < p.size(); ++i) {
+      same = p[i].from.Distance(q[i].from) < 1e-9 && p[i].to.Distance(q[i].to) < 1e-9;
+    }
+    return same;
+  };
+  bool same = alike(a.dimensionLines, b.dimensionLines) && alike(a.extensionLines, b.extensionLines) &&
+              a.arrows.size() == b.arrows.size() && a.textAt.Distance(b.textAt) < 1e-9;
+  for (std::size_t i = 0; same && i < a.arrows.size(); ++i) {
+    same = a.arrows[i].tip.Distance(b.arrows[i].tip) < 1e-9 && a.arrows[i].direction.IsEqual(b.arrows[i].direction, 1e-9, 1e-9);
+  }
+  return same;
 }
 
 } // namespace
@@ -340,6 +417,7 @@ int measurementDrawingTests() {
   // A drag in pixels into millimetres along the plane's axes.
   const std::optional<std::array<double, 2>> dragged = measurementDragMillimetres(face, QPointF(30.0, -20.0));
   CHECK(dragged && near((*dragged)[0], 3.0, 1e-6) && near((*dragged)[1], 2.0, 1e-6));
+  // (Its text alone, as a text of another kind than a length's moves.)
   const MeasurementShape movedText = draggedMeasurement(face, false, QPointF(30.0, 0.0));
   CHECK(near(movedText.labelAt.x(), face.labelAt.x() + 30.0, 1e-6));
   const MeasurementShape movedLine = draggedMeasurement(face, true, QPointF(30.0, -20.0));
@@ -372,6 +450,134 @@ int measurementDrawingTests() {
     const MeasurementShape alongLine = draggedMeasurement(skewed, true, skewed.xPerMillimetre * 2.0);
     CHECK(near(alongLine.grips.front().first().x(), skewed.grips.front().first().x(), 1e-6) &&
           near(alongLine.grips.front().first().y(), skewed.grips.front().first().y(), 1e-6));
+  }
+
+  // A length's text dragged (mitcad#6677), seen face on and obliquely, for
+  // each kind of length: the line, its arrows and the extension lines' ends
+  // go across with it, it slides along the line, its own 2 mm off the line
+  // kept; the text stays under the pointer; and what the drag shows is what
+  // the model lays out from the edit.
+  for (const char* kind : {"distance", "offset", "axis_distance", "center_distance"}) {
+    for (const MeasurementProjection& seen : {MeasurementProjection(top), MeasurementProjection(oblique)}) {
+      const MeasurementDisplay start = displayOf(lengthEntry(kind, 0.0, 10.0, {3.0, 2.0}));
+      const MeasurementShape before = layoutMeasurement(start, seen);
+      // Along both; past the line's right end; to the other side, past its
+      // left end.
+      for (const QPointF& drag : {QPointF(40.0, -35.0), QPointF(260.0, 12.0), QPointF(-300.0, 130.0)}) {
+        const std::optional<std::array<double, 2>> millimetres = measurementDragMillimetres(before, drag);
+        CHECK(millimetres.has_value());
+        const std::optional<MovedLength> moved =
+            millimetres ? movedLength(start, (*millimetres)[0], (*millimetres)[1]) : std::optional<MovedLength>();
+        CHECK(moved.has_value());
+        if (!moved) {
+          continue;
+        }
+        CHECK(near(moved->lineOffset, 10.0 + (*millimetres)[1]));
+        CHECK(near(moved->textOffset[0], 3.0 + (*millimetres)[0]) && near(moved->textOffset[1], 2.0));
+        const std::vector<MeasurementDisplay> preview = withTextDragged({start}, start.name, seen, drag);
+        CHECK(preview.size() == 1);
+        const MeasurementDisplay edited = displayOf(lengthEntry(kind, 0.0, moved->lineOffset, moved->textOffset));
+        CHECK(!preview.empty() && drawnAlike(preview.front(), edited));
+        CHECK(near(edited.textAt.Y() - edited.arrows.front().tip.Y(), 2.0));
+        const MeasurementShape laid = layoutMeasurement(preview.front(), seen);
+        CHECK(near(laid.labelAt.x() - before.labelAt.x(), drag.x(), 1e-6) &&
+              near(laid.labelAt.y() - before.labelAt.y(), drag.y(), 1e-6));
+      }
+    }
+  }
+  // In numbers, face on (10 pixels a millimetre): 4 mm along and 3.5 mm off;
+  // the line running on to a text 8 mm past its end.
+  const MeasurementDisplay length40 = displayOf(lengthEntry("distance", 0.0, 10.0, {0.0, 0.0}));
+  const std::vector<MeasurementDisplay> slid = withTextDragged({length40}, length40.name, top, QPointF(40.0, -35.0));
+  CHECK(near(slid.front().arrows[0].tip.Y(), 13.5) && near(slid.front().arrows[1].tip.Y(), 13.5));
+  CHECK(near(slid.front().extensionLines[0].to.Y(), 13.5) && near(slid.front().extensionLines[0].from.Y(), 0.0));
+  CHECK(near(slid.front().textAt.X(), 24.0) && near(slid.front().textAt.Y(), 13.5));
+  CHECK(slid.front().dimensionLines.size() == 1);
+  const std::vector<MeasurementDisplay> past = withTextDragged({length40}, length40.name, top, QPointF(280.0, 0.0));
+  CHECK(past.front().dimensionLines.size() == 2);
+  if (past.front().dimensionLines.size() == 2) {
+    CHECK(near(past.front().dimensionLines[1].from.X(), 40.0) && near(past.front().dimensionLines[1].to.X(), 48.0));
+  }
+  // Between two planes that reach from -30 to 0: the line stands past their
+  // edge on its side, with its extension lines from there, and never lies
+  // between the edges: dragged in there it stays at the nearer one.
+  const std::array<double, 2> faces{-30.0, 0.0};
+  const MeasurementDisplay planes = displayOf(lengthEntry("offset", 0.0, 10.0, {0.0, 0.0}, faces));
+  const std::optional<MovedLength> crossed = movedLength(planes, 5.0, -50.0);
+  CHECK(crossed && near(crossed->lineOffset, -10.0));
+  CHECK(crossed && drawnAlike(crossed->display, displayOf(lengthEntry("offset", -30.0, -10.0, {5.0, 0.0}, faces))));
+  // Dragged on from there it comes back.
+  const std::optional<MovedLength> back = crossed ? movedLength(crossed->display, -5.0, 50.0) : std::nullopt;
+  CHECK(back && near(back->lineOffset, 10.0) && drawnAlike(back->display, planes));
+  const std::optional<MovedLength> nearSide = movedLength(planes, 0.0, -12.0);
+  CHECK(nearSide && near(nearSide->lineOffset, 0.0) && near(nearSide->display.textAt.Y(), 0.0));
+  const std::optional<MovedLength> farSide = movedLength(planes, 0.0, -35.0);
+  CHECK(farSide && farSide->lineOffset < 0.0 && near(farSide->display.textAt.Y(), -30.0, 0.01));
+  // The line itself dragged (mitcad#6683), 10 pixels a millimetre up the
+  // picture: farther out, to the other side, and in between nearer the one
+  // edge and nearer the other; from either side, seen face on and obliquely,
+  // by the overlay's own steps. It stays where it is released, or at the
+  // nearer edge: the preview, and what the model lays out from the offset
+  // sent alone (the text's own offset kept).
+  struct LineDrag {
+    double by;     // mm across the line
+    double zero;   // the edge the offset sent is measured from
+    double offset; // the offset sent
+  };
+  const double kAtFarEdge = -0.001; // 0 is the other edge's
+  const auto dragLine = [&](double zero, double offset, const std::vector<LineDrag>& drags) {
+    const MeasurementDisplay start = displayOf(lengthEntry("offset", zero, offset, {3.0, 2.0}, faces));
+    for (const MeasurementProjection& seen : {MeasurementProjection(top), MeasurementProjection(oblique)}) {
+      const MeasurementShape before = layoutMeasurement(start, seen);
+      for (const LineDrag& drag : drags) {
+        // Along the line too, which moves nothing.
+        const QPointF pixels = before.yPerMillimetre * drag.by + before.xPerMillimetre * 4.0;
+        const std::optional<std::array<double, 2>> along = measurementDragMillimetres(before, pixels);
+        CHECK(along && near((*along)[1], drag.by, 1e-6));
+        const std::optional<MovedLength> sent = along ? movedLengthLine(start, (*along)[1]) : std::nullopt;
+        CHECK(sent && near(sent->lineOffset, drag.offset, 1e-6));
+        CHECK(sent && near(sent->textOffset[0], 3.0) && near(sent->textOffset[1], 2.0));
+        if (!sent) {
+          continue;
+        }
+        const MeasurementDisplay edited = displayOf(lengthEntry("offset", drag.zero, sent->lineOffset, {3.0, 2.0}, faces));
+        const std::vector<MeasurementDisplay> preview = withLineDragged({start}, start.name, seen, pixels);
+        CHECK(preview.size() == 1 && drawnAlike(preview.front(), edited));
+        CHECK(near(edited.arrows.front().tip.Y(), drag.zero + drag.offset, 1e-6));
+      }
+    }
+  };
+  dragLine(0.0, 10.0, {{5.0, 0.0, 15.0}, {-4.0, 0.0, 6.0}, {-50.0, -30.0, -10.0}, {-12.0, 0.0, 0.0}, {-35.0, -30.0, kAtFarEdge}});
+  dragLine(-30.0, -10.0, {{-5.0, -30.0, -15.0}, {4.0, -30.0, -6.0}, {50.0, 0.0, 10.0}, {12.0, -30.0, kAtFarEdge}, {35.0, 0.0, 0.0}});
+  // Without a flat face, and an angle's arc: the drag alone, as before.
+  CHECK(!movedLengthLine(displayOf(lengthEntry("distance", 0.0, 10.0, {0.0, 0.0})), -50.0));
+  MeasurementDisplay arcDragged = planes;
+  arcDragged.kind = QStringLiteral("angle");
+  CHECK(!movedLengthLine(arcDragged, -50.0));
+  CHECK(drawnAlike(withLineDragged({length40}, length40.name, top, QPointF(0.0, 500.0)).front(), length40));
+
+  // A frame under the length goes with its text; another annotation stays.
+  MeasurementDisplay frameUnder = length40;
+  frameUnder.name = QStringLiteral("Frame1");
+  frameUnder.kind = QStringLiteral("frame");
+  frameUnder.attached = length40.name;
+  MeasurementDisplay second = length40;
+  second.name = QStringLiteral("Length2");
+  const std::vector<MeasurementDisplay> three =
+      withTextDragged({length40, frameUnder, second}, length40.name, top, QPointF(40.0, -35.0));
+  CHECK(three[1].textAt.Distance(three[0].textAt) < 1e-9 && drawnAlike(three[2], second));
+  MeasurementDisplay frameOfPlanes = frameUnder;
+  frameOfPlanes.textAt = planes.textAt;
+  const std::vector<MeasurementDisplay> draggedPlanes =
+      withLineDragged({planes, frameOfPlanes, second}, planes.name, top, QPointF(0.0, 500.0));
+  CHECK(near(draggedPlanes[0].textAt.Y(), -40.0) && draggedPlanes[1].textAt.Distance(draggedPlanes[0].textAt) < 1e-9 &&
+        drawnAlike(draggedPlanes[2], second));
+  // An angle's, a radius', a diameter's and a leader's text moves alone.
+  for (const char* kind : {"angle", "radius", "diameter", "note", "frame", "hole_callout"}) {
+    MeasurementDisplay alone = length40;
+    alone.kind = QString::fromLatin1(kind);
+    CHECK(!movedLength(alone, 1.0, 1.0));
+    CHECK(drawnAlike(withTextDragged({alone}, alone.name, top, QPointF(40.0, -35.0)).front(), alone));
   }
 
   // Seen from below (the picture mirrored) and from behind (right to
@@ -579,15 +785,9 @@ int measurementDrawingTests() {
     const double cosine = (one.x() * other.x() + one.y() * other.y()) / (lengthOf(one) * lengthOf(other));
     CHECK(near(std::acos(cosine) * 180.0 / std::acos(-1.0), 30.0, 1e-6));
     CHECK(near(lengthOf((head[1] + head[2]) / 2.0 - head[0]), 20.0, 1e-9));
-    CHECK(near(lengthOf((head[1] + head[2]) / 2.0 - head[0]) / 20.0, 1.0, 1e-9));
   }
   const QPolygonF least = measurementArrowHead(QPointF(0.0, 0.0), QPointF(0.0, 1.0), 2.0);
   CHECK(least.size() == 3 && near(lengthOf((least[1] + least[2]) / 2.0 - least[0]), 5.0, 1e-9));
-  // A laid out dimension's arrowheads: its text's height on the picture.
-  if (face.arrows.size() == 2) {
-    const QPolygonF drawnHead = measurementArrowHead(face.arrows[0].first, face.arrows[0].second, face.textPixels);
-    CHECK(near(lengthOf((drawnHead[1] + drawnHead[2]) / 2.0 - drawnHead[0]), 1.0 * 12.0, 1e-6));
-  }
 
   // Auto (mitcad#894): no colour of its own, drawn in the neutral colour of
   // the background tone: near-black on a light one, light grey on a dark
@@ -700,8 +900,6 @@ int measurementDrawingTests() {
   MeasurementDisplay taller = drawn[0];
   taller.textHeight = 10.0;
   CHECK(near(layoutMeasurement(taller, top).textPixels, 100.0, 1e-9));
-  CHECK(near(layoutMeasurement(tiny, top).textPixels, measurementTextFloor(), 1e-9));
-  CHECK(near(face.textPixels, 12.0, 1e-9)); // above the floor: the model's
 
   // Nearly equal projection scales must not lose their small difference
   // in the singular-value calculation (a face-on plane's repeated value).
@@ -942,12 +1140,12 @@ int measurementDrawingTests() {
     fixedNote.hovered = false;
     fixedNote.preview = false;
     fixedNote.opacity = 1.0;
-    QImage dark(420, 240, QImage::Format_ARGB32);
-    dark.fill(darkView);
-    const MeasurementBackdrop darkBackdrop{dark, 1.0};
-    QImage inView = dark;
-    QImage inPicture = dark;
-    QImage cameraMoved = dark;
+    QImage darkImage(420, 240, QImage::Format_ARGB32);
+    darkImage.fill(darkView);
+    const MeasurementBackdrop darkBackdrop{darkImage, 1.0};
+    QImage inView = darkImage;
+    QImage inPicture = darkImage;
+    QImage cameraMoved = darkImage;
     {
       QPainter painter(&inView);
       paintMeasurements(painter, {fixedNote}, darkView, measurementFont(QFont()), 1.0, &darkBackdrop, true);
@@ -977,11 +1175,11 @@ int measurementDrawingTests() {
     CHECK(!paintedIn(inPicture, measurementOutlineColor(), 40));
     CHECK(inPicture != inView);
     // Over a light background nothing changes.
-    QImage light(420, 240, QImage::Format_ARGB32);
-    light.fill(lightView);
-    const MeasurementBackdrop lightBackdrop{light, 1.0};
-    QImage lightInView = light;
-    QImage lightInPicture = light;
+    QImage lightImage(420, 240, QImage::Format_ARGB32);
+    lightImage.fill(lightView);
+    const MeasurementBackdrop lightBackdrop{lightImage, 1.0};
+    QImage lightInView = lightImage;
+    QImage lightInPicture = lightImage;
     {
       QPainter painter(&lightInView);
       paintMeasurements(painter, {fixedNote}, lightView, measurementFont(QFont()), 1.0, &lightBackdrop, true);
@@ -995,7 +1193,7 @@ int measurementDrawingTests() {
     // Highlighted: the selection's colour alone, no outline.
     MeasurementShape litNote = fixedNote;
     litNote.highlighted = true;
-    QImage lit = dark;
+    QImage lit = darkImage;
     {
       QPainter painter(&lit);
       paintMeasurements(painter, {litNote}, darkView, measurementFont(QFont()), 1.0, &darkBackdrop, true);

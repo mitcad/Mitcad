@@ -11,6 +11,8 @@ bool FlowScene::coloredLines() const {
   return std::any_of(lines.begin(), lines.end(), [](const FlowLine& line) { return !line.values.empty(); });
 }
 
+QString loggedText(QString text) { return text.replace(QChar(0x00A0), QLatin1Char(' ')); }
+
 QString FlowScene::log(const QString& study) const {
   if (empty()) {
     return QStringLiteral("Simulation scene: none");
@@ -31,13 +33,13 @@ QString FlowScene::log(const QString& study) const {
   const auto listed = [](const QStringList& names) {
     return names.isEmpty() ? QString() : QStringLiteral(" [%1]").arg(names.join(QStringLiteral("; ")));
   };
-  return QStringLiteral("Simulation scene: %1 %2 arrows%3, %4 lines, %5 marks%6")
-      .arg(study)
-      .arg(counted)
-      .arg(listed(captions))
-      .arg(static_cast<qulonglong>(lines.size()))
-      .arg(static_cast<qulonglong>(marks.size()))
-      .arg(listed(places));
+  return loggedText(QStringLiteral("Simulation scene: %1 %2 arrows%3, %4 lines, %5 marks%6")
+                        .arg(study)
+                        .arg(counted)
+                        .arg(listed(captions))
+                        .arg(static_cast<qulonglong>(lines.size()))
+                        .arg(static_cast<qulonglong>(marks.size()))
+                        .arg(listed(places)));
 }
 
 double arrowLength(double value, double most, double extent) {

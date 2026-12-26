@@ -86,7 +86,7 @@ pub struct InPlaceContext<S> {
     /// The holder's definition, its folder and the design's file as it
     /// links it: Link to Assembly refuses geometry made from the design
     /// through other designs (mitcad#3557).
-    pub(crate) holder: Option<Arc<HolderDesign>>,
+    pub holder: Option<Arc<HolderDesign>>,
     /// A component inside a design linked with its components edited in
     /// place (mitcad#3657): the design's own component it stands for,
     /// active while the design is edited. None: the design's root.
@@ -116,13 +116,14 @@ pub struct InPlaceSource<S> {
 
 /// The holder's side of a design edited in place, kept while the mode
 /// lasts for projections linked to the assembly (mitcad#3496).
-pub(crate) struct InPlaceLinks<S> {
-    pub(crate) component: ComponentUid,
-    pub(crate) edited: Vec<OccurrenceUid>,
-    pub(crate) edited_name: String,
-    pub(crate) file: Option<std::path::PathBuf>,
-    pub(crate) sources: Vec<InPlaceSource<S>>,
-    pub(crate) holder: Option<Arc<HolderDesign>>,
+#[doc(hidden)]
+pub struct InPlaceLinks<S> {
+    pub component: ComponentUid,
+    pub edited: Vec<OccurrenceUid>,
+    pub edited_name: String,
+    pub file: Option<std::path::PathBuf>,
+    pub sources: Vec<InPlaceSource<S>>,
+    pub holder: Option<Arc<HolderDesign>>,
 }
 
 /// A design edited in place (runtime only, never saved or undone).
@@ -360,7 +361,7 @@ impl<K: Kernel> Document<K> {
                 mode.holder
             )));
         }
-        let mut next = self.state.clone();
+        let mut next = self.state_to_edit();
         let name = next.free_component_name(&format!("{holder} (assembly)"));
         let made = next.assembly.create(Some(&name), None);
         if let Some(c) = next.assembly.component_mut(made) {
@@ -455,7 +456,10 @@ impl<K: Kernel> Document<K> {
     /// each command, the freezing is part of that command's undo step.
     /// Returns a line in words for each reference frozen (or left out);
     /// none outside the mode. A joint or a pattern of the assembly's
-    /// occurrence cannot be frozen: the command is undone and refused.
+    /// occurrence cannot be frozen: refused. The command's steps are the
+    /// caller's to take back then, as when a cancel stops the freezing: it
+    /// runs the command and this under [`Document::taken_back_if_failed`]
+    /// (mitcad#6784), as Redo is gone once the command made its first step.
     pub fn freeze_in_place_picks(&mut self) -> Result<Vec<String>, ModelError> {
         let Some(mode) = self.in_place.clone() else {
             return Ok(Vec::new());
@@ -482,7 +486,6 @@ impl<K: Kernel> Document<K> {
             })
             .map(|f| f.name.clone());
         if let Some(name) = joined {
-            self.undo();
             return Err(invalid(format!(
                 "{name} would join or place the assembly around the design, which it cannot \
                  while edited in place; make joints to the assembly in the assembly itself"
@@ -499,7 +502,7 @@ impl<K: Kernel> Document<K> {
             )
             .collect();
         let is_outside = |p: &[OccurrenceUid]| p.first() == Some(&around);
-        let mut next = self.state.clone();
+        let mut next = self.state_to_edit();
         let mut references = Vec::new();
         self.freeze_scoped(&mut next, None, &is_outside, &inside, &mut references)?;
         // What is noted is not all that changes: a cut scope loses its
@@ -544,6 +547,7 @@ impl<K: Kernel> Document<K> {
         self.saved_revision = checkpoint.saved_revision;
         self.undo = checkpoint.undo.clone();
         self.redo = checkpoint.redo.clone();
+        self.keep_saved_numbers();
         self.preview = None;
         self.set_result(result);
         Ok(())
@@ -636,11 +640,24 @@ impl<K: Kernel> Document<K> {
             }
             _ => Vec::new(),
         };
+        let digest = digest(&text);
+        // And its design policy (mitcad#6600).
+        let policy = source.as_ref().ok().and_then(|design| {
+            super::linked_policy::policy_to_take(design, component, &link, digest != link.digest)
+        });
+        // And its user parameters, linked as a skeleton (mitcad#6566).
+        let given = match &source {
+            Ok(design) => vec![(
+                component,
+                super::linked_parameters::design_parameters(design, &text),
+            )],
+            Err(_) => Vec::new(),
+        };
         let read = LinkRead {
             component,
             source,
             resolved: &resolved,
-            digest: digest(&text),
+            digest,
             once: false,
         };
         let mut messages = Vec::new();
@@ -662,10 +679,12 @@ impl<K: Kernel> Document<K> {
         }
         let label = format!("Edit in Place {name}");
         let before = self.state.clone();
-        let mut next = self.state.clone();
+        let mut next = self.state_to_edit();
         super::link_updates::apply_link_updates(&mut next, updates)?;
         let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
         next.take_linked_properties(linked);
+        next.take_linked_policies(policy);
+        next = next.with_linked_parameters(given, &mut more);
         next.prune_library_sources(&before);
         // The references to the linked bodies' faces stay on their faces
         // (mitcad#3087).
@@ -690,10 +709,14 @@ impl<K: Kernel> Document<K> {
         let result = self.compute(&state)?;
         let saved = self.saved_revision == Some(self.revision);
         self.state = state;
-        self.state_changed();
+        self.revision = self.new_revision();
+        self.preview = None;
         if saved {
             self.saved_revision = Some(self.revision);
         }
+        // A changed design's; one that matches its file stays as the file
+        // is (mitcad#6877).
+        self.keep_saved_numbers();
         self.set_result(result);
         Ok(())
     }
@@ -785,6 +808,7 @@ fn in_place_notice(reference: &CutReference) -> String {
         CutKind::Axis => "its axis on the assembly",
         CutKind::Profile => "its profiles of the assembly's sketch",
         CutKind::Path => "its path along the assembly's curve",
+        CutKind::Mate => "its mate in the assembly",
     };
     if reference.frozen {
         format!("{name}: {what} is fixed where it is now; it will not follow the assembly")

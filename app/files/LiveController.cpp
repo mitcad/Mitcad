@@ -29,6 +29,7 @@
 #include "LiveBrokers.hpp"
 #include "LiveDialogs.hpp"
 #include "RemoteTask.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -123,7 +124,8 @@ LiveController::LiveController(QMainWindow& window, Host host, QObject* parent)
     BrokerNotices::instance().setUser(key, QString());
     for (auto& [root, project] : m_projects) {
       if (project.broker == address) {
-        qInfo().noquote() << QStringLiteral("Live: %1 forgotten: %2 disconnected").arg(address, project.name);
+        qInfo().noquote() << QStringLiteral("Live: %1 forgotten: %2 disconnected")
+                                 .arg(address, logname::project(project.name));
         unsubscribe(project);
         setStep(project, Step::Declined);
       }
@@ -288,7 +290,7 @@ void LiveController::handleEvent(const QJsonObject& event) {
       const QJsonObject error = event.value(QStringLiteral("error")).toObject();
       if (error.isEmpty()) {
         project.subscribed = true;
-        qInfo().noquote() << QStringLiteral("Live: %1 subscribed").arg(project.name);
+        qInfo().noquote() << QStringLiteral("Live: %1 subscribed").arg(logname::project(project.name));
         // Messages may have been missed while it was not: the remote is
         // checked as when a version was announced.
         if (project.wasLive) {
@@ -300,7 +302,7 @@ void LiveController::handleEvent(const QJsonObject& event) {
         project.errorClass = error.value(QStringLiteral("class")).toString();
         project.error = mitcad::modelMessage(error.value(QStringLiteral("message")).toString());
         qInfo().noquote() << QStringLiteral("Live: %1 subscription refused (%2: %3)")
-                                 .arg(project.name, project.errorClass, project.error);
+                                 .arg(logname::project(project.name), project.errorClass, project.error);
       }
       publishState(project);
     } else if (!own) {
@@ -349,7 +351,8 @@ void LiveController::handleEvent(const QJsonObject& event) {
         line = type;
       }
       qInfo().noquote() << QStringLiteral("Live event: %1: %2%3")
-                               .arg(project.name, line, retained ? QStringLiteral(" (retained)") : QString());
+                               .arg(logname::project(project.name), line,
+                                    retained ? QStringLiteral(" (retained)") : QString());
       if (type == QLatin1String("version") && !retained) {
         announce(project, QStringLiteral("version %1").arg(event.value(QStringLiteral("commit")).toString().left(7)));
       }
@@ -361,7 +364,7 @@ void LiveController::handleEvent(const QJsonObject& event) {
 }
 
 void LiveController::announce(Project& project, const QString& why) {
-  qInfo().noquote() << QStringLiteral("Live: %1: the remote is checked (%2)").arg(project.name, why);
+  qInfo().noquote() << QStringLiteral("Live: %1: the remote is checked (%2)").arg(logname::project(project.name), why);
   emit versionAnnounced(project.root);
 }
 
@@ -439,7 +442,7 @@ void LiveController::advance(const QString& root) {
       unsubscribe(*project);
       setStep(*project, Step::Off);
     }
-    qInfo().noquote() << QStringLiteral("Live: %1: off (%2)").arg(project->name, why);
+    qInfo().noquote() << QStringLiteral("Live: %1: off (%2)").arg(logname::project(project->name), why);
     return;
   }
   const std::optional<bool> trusted = brokers::trust(project->broker);
@@ -454,7 +457,7 @@ void LiveController::advance(const QString& root) {
   if (!*trusted) {
     if (project->step != Step::Declined) {
       qInfo().noquote() << QStringLiteral("Live: %1: %2 not trusted (Not Now): not connected")
-                               .arg(project->name, project->broker);
+                               .arg(logname::project(project->name), project->broker);
       unsubscribe(*project);
       setStep(*project, Step::Declined);
     }
@@ -551,7 +554,7 @@ void LiveController::subscribeProject(Project& project) {
   if (answer.value(QStringLiteral("error")).isString()) {
     project.error = mitcad::modelMessage(answer.value(QStringLiteral("error")).toString());
     qWarning().noquote() << QStringLiteral("Live: %1: cannot connect to %2: %3")
-                                .arg(project.name, project.broker, project.error);
+                                .arg(logname::project(project.name), project.broker, project.error);
     setStep(project, Step::Failed);
     return;
   }
@@ -565,7 +568,7 @@ void LiveController::subscribeProject(Project& project) {
   project.state = answer.value(QStringLiteral("state")).toString();
   project.subscribed = false;
   qInfo().noquote() << QStringLiteral("Live: %1 subscribes through %2, prefix %3, as %4 (%5, %6)")
-                           .arg(project.name, project.broker, project.prefix,
+                           .arg(logname::project(project.name), project.broker, project.prefix,
                                 user.isEmpty() ? QStringLiteral("anonymous") : user, connection, project.state);
   startEvents();
   // What this session keeps published: its windows and lock summaries
@@ -593,7 +596,7 @@ void LiveController::unsubscribe(Project& project) {
                                       {QStringLiteral("connection"), project.connection},
                                       {QStringLiteral("project"), project.id}});
   qInfo().noquote() << QStringLiteral("Live: %1 unsubscribed from %2%3")
-                           .arg(project.name, project.connection,
+                           .arg(logname::project(project.name), project.connection,
                                 answer.value(QStringLiteral("closed")).toBool() ? QStringLiteral(", which closed")
                                                                                 : QString());
   project.connection.clear();
@@ -838,7 +841,7 @@ void LiveController::projectSettingsChanged(const QString& root) {
   readProject(*project);
   if (project->broker != broker || project->prefix != prefix || project->id != id) {
     qInfo().noquote() << QStringLiteral("Live: %1: live updates %2")
-                             .arg(project->name, project->broker.isEmpty()
+                             .arg(logname::project(project->name), project->broker.isEmpty()
                                                      ? QStringLiteral("none")
                                                      : QStringLiteral("through %1, prefix %2")
                                                            .arg(project->broker, project->prefix));
@@ -884,11 +887,12 @@ void LiveController::publish(Project& project, const QJsonObject& message) {
   const QString type = message.value(QStringLiteral("type")).toString();
   if (answer.value(QStringLiteral("error")).isString()) {
     qWarning().noquote() << QStringLiteral("Live: %1: publishing %2 failed: %3")
-                                .arg(project.name, type, mitcad::modelMessage(answer.value(QStringLiteral("error")).toString()));
+                                .arg(logname::project(project.name), type,
+                                     mitcad::modelMessage(answer.value(QStringLiteral("error")).toString()));
     return;
   }
   qInfo().noquote() << QStringLiteral("Live: %1 published %2 %3")
-                           .arg(project.name, type,
+                           .arg(logname::project(project.name), type,
                                 type == QLatin1String("version")
                                     ? message.value(QStringLiteral("commit")).toString().left(7)
                                     : message.value(QStringLiteral("path")).toString());

@@ -6,28 +6,42 @@
 
 #![cfg(feature = "gpu")]
 
+use std::sync::Arc;
+
+use mitcad_flow::backend::Heat;
 use mitcad_flow::cpu::Cpu;
-use mitcad_flow::gpu::{Gpu, any, hardware};
-use mitcad_flow::{Backend, Sample, Tunnel};
+use mitcad_flow::gpu::{Gpu, Opened, any, hardware, warm_any, warm_hardware};
+use mitcad_flow::heat::Push;
+use mitcad_flow::{Backend, BodyHeat, CoolingProblem, Opening, OpeningKind, Room, Sample, Tunnel};
 
-use crate::common::{off, sphere, wind};
+use crate::common::{block, off, sphere, wind};
+use crate::cooling::{body, problem};
 
-/// Both backends step the same tank: a sphere in four boxes over the
-/// ground, so every kind of step runs.
-#[test]
-fn the_gpu_steps_as_the_cpu_does() {
+type Opens = fn() -> Option<Arc<Opened>>;
+
+/// The device to test on; none: skipped.
+fn device(hardware: Opens, any: Opens) -> Option<Arc<Opened>> {
     let required = std::env::var("MITCAD_FEA_REQUIRE_GPU").unwrap_or_default();
     let device = match required.as_str() {
         "0" => None,
         "hardware" => hardware(),
         _ => any(),
     };
-    let Some(device) = device else {
+    if device.is_none() {
         assert!(
             matches!(required.as_str(), "" | "0"),
             "no GPU opened though one is required ({required})"
         );
         println!("skipped: no GPU on this machine");
+    }
+    device
+}
+
+/// Both backends step the same tank: a sphere in four boxes over the
+/// ground, so every kind of step runs.
+#[test]
+fn the_gpu_steps_as_the_cpu_does() {
+    let Some(device) = device(hardware, any) else {
         return;
     };
     let mut problem = wind(sphere(100.0, [0.0; 3]), 100.0, 300.0, 10.0);
@@ -82,5 +96,118 @@ fn the_gpu_steps_as_the_cpu_does() {
             println!("box {k}: the flow differs by at most {largest:.1e}");
             assert!(largest < 2e-4, "box {k}: {largest}");
         }
+    }
+}
+
+/// The heat too: a heated case with a vent and a fan, a warm block in it, in
+/// still air, so every kind of heat step runs.
+#[test]
+fn the_gpu_steps_the_heat_as_the_cpu_does() {
+    let Some(device) = device(warm_hardware, warm_any) else {
+        return;
+    };
+    let mut case = block([0.0; 3], [80.0, 40.0, 40.0]);
+    let faces = [case[8..10].to_vec(), case[10..12].to_vec()];
+    case.extend(
+        block([6.0; 3], [74.0, 34.0, 34.0])
+            .into_iter()
+            .map(|[a, b, c]| [a, c, b]),
+    );
+    let [near, far] = faces;
+    let asked = CoolingProblem {
+        openings: vec![
+            Opening {
+                face: far,
+                kind: OpeningKind::Fan {
+                    curve: vec![[0.0, 2.0], [0.001, 0.0]],
+                    inward: false,
+                },
+            },
+            Opening {
+                face: near,
+                kind: OpeningKind::Vent { open: 0.5 },
+            },
+        ],
+        ..problem(
+            vec![
+                body(case, 0.2, 0.9, BodyHeat::None),
+                body(
+                    block([30.0, 14.0, 6.0], [50.0, 26.0, 14.0]),
+                    200.0,
+                    0.5,
+                    BodyHeat::Power(2.0),
+                ),
+            ],
+            4.0,
+        )
+    };
+    let tank = Room::new(&asked, 1.0)
+        .expect("a room")
+        .warm_tank()
+        .expect("a tank");
+    let mut cpu = Cpu::warm(&tank, 0);
+    let mut gpu = Gpu::warm(device, &tank).expect("the tank on the GPU");
+    println!("on {}", gpu.device());
+    let pushes = [
+        Push {
+            along: [0.0, 0.0, 2e-4],
+            resistance: 0.0,
+        },
+        Push {
+            along: [0.0; 3],
+            resistance: 0.5,
+        },
+    ];
+    let backends: [&mut dyn Heat; 2] = [&mut cpu, &mut gpu];
+    let found = backends.map(|backend| {
+        // Odd numbers, so that both parities are moved and read back.
+        for steps in [5, 6, 5, 7] {
+            backend.run(steps, false, &mut Vec::new()).expect("steps");
+            let given = backend.exchanged().expect("the heat");
+            let shifts = tank.shifts(&tank.balances(&given));
+            backend.adjust(&shifts, &pushes).expect("a shift");
+        }
+        backend.restart_mean().expect("a new mean");
+        backend.run(21, true, &mut Vec::new()).expect("steps");
+        let balances = tank.balances(&backend.exchanged().expect("the heat"));
+        let air = backend.zone_air().expect("the air");
+        let read: Vec<_> = (0..tank.tank.levels.len())
+            .map(|k| {
+                (
+                    backend.warm_now(k).expect("temperatures"),
+                    backend.warm_mean(k).expect("their mean"),
+                    backend.now(k).expect("a flow"),
+                )
+            })
+            .collect();
+        (balances, air, read)
+    });
+    let [
+        (cpu_balances, cpu_air, cpu_read),
+        (gpu_balances, gpu_air, gpu_read),
+    ] = found;
+    let warmest = cpu_balances.iter().fold(0.0f64, |m, b| m.max(b.highest));
+    assert!(warmest > 1.0, "{warmest}");
+    for (a, b) in cpu_balances.iter().zip(&gpu_balances) {
+        assert!((a.mean - b.mean).abs() < 0.005 * warmest, "{a:?} {b:?}");
+        assert!(
+            (a.air - b.air).abs() < 0.01 * a.air.abs().max(1e-3),
+            "{a:?} {b:?}"
+        );
+    }
+    assert_eq!(cpu_air.len(), 2);
+    let differ = |a: &[f32], b: &[f32]| -> f32 {
+        assert_eq!(a.len(), b.len());
+        a.iter().zip(b).fold(0.0, |m, (a, b)| m.max((a - b).abs()))
+    };
+    for (a, b) in cpu_air.iter().zip(&gpu_air) {
+        assert!(differ(a.as_flattened(), b.as_flattened()) < 2e-4);
+    }
+    for (k, (a, b)) in cpu_read.iter().zip(&gpu_read).enumerate() {
+        let warm = differ(&a.0, &b.0).max(differ(&a.1, &b.1));
+        let flow = differ(a.2.as_flattened(), b.2.as_flattened());
+        println!("box {k}: {warm:.1e} K, the flow {flow:.1e}");
+        assert!(f64::from(warm) < 0.01 * warmest, "box {k}: {warm}");
+        assert!(flow < 2e-4, "box {k}: {flow}");
     }
 }

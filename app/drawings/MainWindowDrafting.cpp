@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// The Model tab's ribbon (mitcad#5348, app/COMMANDS.md "2D drafting: the
-// Model tab's ribbon"): the 2D drafting commands as commands of the window
-// (drafting.*), on the ribbon's DRAFTING tab, which takes the DRAWING tab's
-// place while the drawing's Model tab shows its model space; each starts
+// The DRAFTING tab (mitcad#5348, app/COMMANDS.md "2D drafting: the Model
+// tab's ribbon"): the 2D drafting commands as commands of the window
+// (drafting.*), on the ribbon's DRAFTING tab, alone while the drawing's
+// Model tab shows its model space and beside the DRAWING tab on a sheet
+// (mitcad#6208, "2D drafting: the Drafting tab on a sheet"); each starts
 // its drafting command on the command line as the command typed does. The
 // Layers group's Current Layer lists the drawing's layers and makes the one
 // chosen current.
@@ -42,15 +43,15 @@ struct DraftingCommand {
 const DraftingCommand kDraftingCommands[] = {
     // Draw.
     {"line", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Line"), "line",
-     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws straight segments from point to point (alias L)"), "l"},
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws segments from point to point; on a sheet, on its paper (alias L)"), "l"},
     {"polyline", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Polyline"), "polyline",
      QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws one entity of straight and arc segments (alias PL)"), "pl"},
     {"rectangle", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Rectangle"), "rectangle",
-     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws a rectangle by two corners (alias REC)"), "rec"},
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws a rectangle by two corners; on a sheet, on its paper (alias REC)"), "rec"},
     {"circle", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Circle"), "circle",
-     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws a circle by its center and radius, or by points (alias C)"), "c"},
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws a circle by its center or points; on a sheet, on its paper (alias C)"), "c"},
     {"arc", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Arc"), "arc-3pt",
-     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws an arc through three points, or from its center (alias A)"), "a"},
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws an arc by points or its center; on a sheet, on its paper (alias A)"), "a"},
     {"spline", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Spline"), "spline-fit",
      QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws a smooth curve through points (alias SPL)"), "spl"},
     {"hatch", QT_TRANSLATE_NOOP("mitcad::MainWindow", "Hatch"), "drawing-hatch",
@@ -553,8 +554,8 @@ void MainWindow::addDraftingRibbonExtras() {
 }
 
 void MainWindow::followDraftingSpace() {
-  // The DRAFTING tab while the Model tab is shown, the DRAWING tab on a
-  // sheet (mitcad#5348).
+  // The DRAFTING tab alone while the Model tab is shown (mitcad#5348), the
+  // DRAWING and DRAFTING tabs on a sheet (mitcad#6208).
   // Its Sketch Mode's tab in DRAFTING's place while on (mitcad#5926).
   if (m_ribbon != nullptr && drawingOpen()) {
     m_ribbon->setDrawingMode(true, m_drawingWorkspace->isCutSheet(), m_drawingWorkspace->modelSpaceShown(),

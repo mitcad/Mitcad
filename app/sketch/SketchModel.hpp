@@ -102,6 +102,18 @@ struct ConstraintData {
   // says why when something did ("not met in the imported file").
   bool active = true;
   QString inactiveReason;
+  // Whether a coincident holds the tip of a Fit Point Spline's tangent
+  // handle (`c4:p3:after`, mitcad#6707): `refs` then lists the handle's
+  // spline and fit point, which lie on nothing by it.
+  bool holdsTip() const {
+    for (const char* field : {"point", "entity"}) {
+      const QString held = json.value(QLatin1String(field)).toString();
+      if (held.endsWith(QStringLiteral(":after")) || held.endsWith(QStringLiteral(":before"))) {
+        return true;
+      }
+    }
+    return false;
+  }
 };
 
 // A point where the ends of two or more curves meet (the `sketch` query's
@@ -270,6 +282,7 @@ struct BlockInstanceData {
   bool open = false;    // its block is being edited here
   bool temporary = false; // in a sketch made for the edit, which goes with it
   int since = 0;          // open: the entities numbered from this on joined it
+  QStringList beside;     // open: but for these, which stay the sketch's (mitcad#6916)
   int lost = 0;         // constraints an edit of the block took the geometry of
 };
 
@@ -321,6 +334,15 @@ struct EquationData {
   double tolerance = 0.01; // mm
   int pointCount = 0;
   QString variableUnit = QStringLiteral("none"); // none, length or angle (mitcad#2264)
+};
+
+// An airfoil drawn from its values (the `sketch` query's `airfoils`,
+// mitcad#6184): one object of the sketch, which Edit Airfoil opens.
+struct AirfoilData {
+  QString id;          // k7
+  QString upper;       // its upper surface, which it always has
+  QStringList members; // its curves, all their points and its reference points
+  QJsonObject section; // the definition, each value its parameter's name
 };
 
 // An edge that could have taken the place of a lost projection's source
@@ -434,6 +456,8 @@ public:
   std::vector<CurveFitData> curveFits;
   // Equation curves' formulas (mitcad#2237).
   std::vector<EquationData> equations;
+  // Airfoils drawn from their values (mitcad#6184).
+  std::vector<AirfoilData> airfoils;
   // Instances of the design's sketch blocks (mitcad#2110).
   std::vector<BlockInstanceData> blocks;
   std::vector<ProjectionData> projections;
@@ -516,6 +540,9 @@ public:
   const OffsetData* otherSideOf(const OffsetData& offset) const;
   // The formulas of an equation curve (mitcad#2237); null for another.
   const EquationData* equationOf(const QString& curve) const;
+  // The airfoil a curve or a point belongs to (mitcad#6184); null for
+  // another.
+  const AirfoilData* airfoilOf(const QString& entity) const;
   // The linked Convert to Curve whose spline `curve` is (mitcad#4153); null
   // for another curve. The first one out of date, null when none is.
   const CurveFitData* curveFitOf(const QString& curve) const;
@@ -544,7 +571,8 @@ public:
   // tests take it.
   std::vector<bool> drawnDimensions(const std::vector<bool>& drawable) const;
   // Where point `id` is; also the midpoint of a line or an arc by its
-  // midpoint id (`c4:mid`, mitcad#3356).
+  // midpoint id (`c4:mid`, mitcad#3356), and the tip of a Fit Point
+  // Spline's tangent handle by the handle's (`c4:p3:after`, mitcad#6707).
   std::optional<V2> pointAt(const QString& id) const;
   // The midpoint of a line or an arc as a constraint's point (mitcad#3356):
   // `c4:mid` for curve `c4`, a position the curve gives and no entity of its
@@ -590,6 +618,10 @@ public:
   // control order also after Insert Point and its Undo (mitcad#4836,
   // tools/ui-sketch-polygon-segments-test.sh).
   std::vector<SegmentPick> segmentsOf(const CurveData& curve) const;
+  // Those a tool picks and a snap goes onto (mitcad#6573): none of a
+  // projected or reference spline, whose control points stay where the
+  // source has them, and none at a computed control point.
+  std::vector<SegmentPick> editableSegments(const CurveData& curve) const;
   // A fixed point at the sketch origin, which stands for the origin.
   QString originPoint() const;
   // The sketch's axes and origin as picks (mitcad#500). The line that

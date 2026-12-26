@@ -8,6 +8,8 @@
 
 #include "check.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/sheet.hpp"
 #include "bundled_test.hpp"
 
 namespace {

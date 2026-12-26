@@ -114,10 +114,13 @@ fn regions_design() -> Document<MockKernel> {
     doc
 }
 
-/// The areas of a file's regions, smallest first, each with its loops.
-fn region_areas(path: &PathBuf) -> Vec<f64> {
+/// The areas of a file's regions, smallest first, each with its loops and,
+/// where the file keeps its bodies in the data storage section
+/// (`storage`), its body from there; none is left unread.
+fn region_areas(path: &PathBuf, storage: bool) -> Vec<f64> {
     let read = read_file(path).unwrap();
     assert!(read.defects.is_empty(), "{:?}", read.defects);
+    assert!(read.unread_regions.is_empty(), "{}", path.display());
     let mut areas: Vec<f64> = read
         .drafting
         .model
@@ -127,6 +130,11 @@ fn region_areas(path: &PathBuf) -> Vec<f64> {
                 assert!(
                     !r.loops.is_empty(),
                     "{}: a region without loops",
+                    path.display()
+                );
+                assert!(
+                    !storage || !r.stored.is_empty(),
+                    "{}: a region without its body from the data storage",
                     path.display()
                 );
                 Some(r.area())
@@ -163,8 +171,15 @@ fn regions_are_written_in_every_version_and_read_back_for_the_probe() {
         // From R2013 on the bodies are in the data storage section.
         let storage = v.code() >= "AC1027";
         assert_eq!(text.contains("\nACDSDATA\n"), storage, "{}", v.name());
-        let areas = region_areas(&path);
+        let areas = region_areas(&path, storage);
         assert!(areas.len() >= 4, "{}: {areas:?}", v.name());
+        // The ring's area as drawn, not only the same in every version.
+        let ring = PI * (400.0 - 25.0);
+        assert!(
+            areas.iter().any(|a| (a - ring).abs() < 1e-6),
+            "{}: {areas:?}",
+            v.name()
+        );
         match &first {
             None => first = Some(areas),
             Some(want) => {

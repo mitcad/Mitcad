@@ -53,7 +53,10 @@ impl<K: Kernel> Document<K> {
     pub fn recovery_state(&self, marker: Option<usize>) -> RecoveryState {
         let mut state = self.saved_state().into_owned();
         if let Some(marker) = marker {
-            state.marker = marker.min(state.features.len());
+            let marker = marker.min(state.features.len());
+            if marker != state.marker {
+                state.put_marker(marker, None, self.marker_side.as_ref());
+            }
         }
         RecoveryState {
             looks_shown: self.looks_shown(&state),

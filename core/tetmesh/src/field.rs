@@ -25,6 +25,7 @@ use fieldcraft_mesh::tet::geometry::{AnalyticSurface, GradedSize, Tessellation, 
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::reference::closest_on_triangle;
+use crate::sizes::OWN_SMALLEST;
 
 /// Up to this share of the body's diagonal from a source (two steps of
 /// FieldCraft's grid) the size grows by the growth itself.
@@ -296,16 +297,118 @@ pub(crate) fn radii(boundary: &BoundarySurface, geometry: &Tessellation) -> Vec<
     radii
 }
 
+/// The settings a mesh's size field is made with.
+#[derive(Clone, Copy)]
+pub(crate) struct FieldSettings<'a> {
+    /// The largest size (mm).
+    pub global: f64,
+    pub options: &'a QualityOptions,
+    /// The largest angle the smallest element may make an element span on a
+    /// hollow curved face ([`crate::sizes::MeshSizes::hollow_arc`]).
+    pub hollow: Option<f64>,
+}
+
+/// Whether a face's exact surface is hollow at a triangle of it (its corners
+/// counterclockwise seen from outside the body): the body lies round the
+/// surface's axis or centre and not on it, as at a hole or an inside
+/// rounding. A torus by its tube.
+fn is_hollow(surface: &AnalyticSurface, [a, b, c]: &[Vec3; 3]) -> bool {
+    let middle = v3::scale(v3::add(v3::add(*a, *b), *c), 1.0 / 3.0);
+    // The point of the axis level with the triangle's middle.
+    let foot = |origin: Vec3, axis: Vec3| {
+        let axis = v3::unit(axis)?;
+        let along = v3::dot(v3::sub(middle, origin), axis);
+        Some(v3::add_scaled(origin, axis, along))
+    };
+    let center = match *surface {
+        AnalyticSurface::Plane { .. } => None,
+        AnalyticSurface::Cylinder { origin, axis, .. } => foot(origin, axis),
+        AnalyticSurface::Cone { apex, axis, .. } => foot(apex, axis),
+        AnalyticSurface::Sphere { center, .. } => Some(center),
+        AnalyticSurface::Torus {
+            center,
+            axis,
+            major,
+            ..
+        } => foot(center, axis)
+            .and_then(|foot| v3::unit(v3::sub(middle, foot)))
+            .map(|out| v3::add_scaled(center, out, major)),
+    };
+    let outward = v3::cross(v3::sub(*b, *a), v3::sub(*c, *a));
+    center.is_some_and(|center| v3::dot(outward, v3::sub(center, middle)) > 0.0)
+}
+
+/// What the hollow curved faces ask for below the study's smallest element.
+pub(crate) struct HollowSizes {
+    /// The size at each point of the boundary, infinite where none is asked.
+    pub points: Vec<f64>,
+    /// The triangles with theirs.
+    pub faces: Vec<([Vec3; 3], f64)>,
+}
+
+/// The sizes of the hollow curved faces a study's smallest element is too
+/// large for (mitcad#6764, [`crate::sizes::HOLLOW_LEAST`]): the study's arc,
+/// or the smallest element where that is larger, but no more than
+/// `settings.hollow` spans and no less than the mesher's own smallest
+/// element. None with that one as the smallest, which has no such setting to
+/// give way, and none on free-form faces.
+pub(crate) fn hollow_sizes(
+    boundary: &BoundarySurface,
+    geometry: &Tessellation,
+    settings: &FieldSettings<'_>,
+) -> HollowSizes {
+    let FieldSettings {
+        global,
+        options,
+        hollow,
+    } = *settings;
+    let points = boundary.points();
+    let mut out = HollowSizes {
+        points: vec![f64::INFINITY; points.len()],
+        faces: Vec::new(),
+    };
+    let Some(most) = hollow.filter(|_| options.min_size > OWN_SMALLEST) else {
+        return out;
+    };
+    let floor = options.min_size * global;
+    let size = |r: f64| {
+        let least = floor.min((most * r).max(OWN_SMALLEST * global));
+        (options.curvature_angle * r).max(least)
+    };
+    for (triangle, face) in boundary.triangles().iter().zip(boundary.tri_face()) {
+        let Some(surface) = geometry.analytic(*face) else {
+            continue;
+        };
+        let corners = triangle.map(|v| points.get(v as usize).copied().unwrap_or_default());
+        if !is_hollow(surface, &corners) {
+            continue;
+        }
+        let sizes = corners.map(|p| size(surface.radius_at(p)));
+        for (&v, h) in triangle.iter().zip(sizes) {
+            if let Some(least) = out.points.get_mut(v as usize) {
+                *least = least.min(h);
+            }
+        }
+        // The largest of its corners', as the curvature's own below.
+        out.faces
+            .push((corners, sizes.into_iter().fold(0.0, f64::max)));
+    }
+    out
+}
+
 /// The size field of a boundary with the mesh's settings, as FieldCraft's
 /// `size_field` makes it (edge seeds, which MitCad gives none, left out):
-/// `global` limited by the curvature and in thin walls, and by the local
-/// sizes.
+/// the largest size limited by the curvature and in thin walls, and by the
+/// local sizes, never below the smallest element but on hollow curved faces
+/// ([`hollow_sizes`]).
 pub(crate) fn size_field(
     boundary: &BoundarySurface,
     geometry: &Tessellation,
-    global: f64,
-    options: &QualityOptions,
+    settings: &FieldSettings<'_>,
 ) -> Field {
+    let FieldSettings {
+        global, options, ..
+    } = *settings;
     let points = boundary.points();
     let (lo, hi) = bounds(points);
     let floor = options.min_size * global;
@@ -342,6 +445,10 @@ pub(crate) fn size_field(
             }
         }
     }
+    let hollow = hollow_sizes(boundary, geometry, settings);
+    let asked = points.iter().copied().zip(hollow.points);
+    samples.extend(asked.filter(|(_, h)| *h < global));
+    faces.extend(hollow.faces.into_iter().filter(|(_, h)| *h < global));
     Field::new(
         global,
         &samples,
@@ -515,6 +622,52 @@ mod tests {
             assert!((field.least(p, 6.0) - every).abs() < 1e-12);
         }
         assert!(field.size([f64::NAN, 0.0, 0.0]) > 0.0);
+    }
+
+    /// A face is hollow where the body lies round its axis, centre or tube:
+    /// the same triangle turned over is the outside of a pin, a ball or a
+    /// ring.
+    #[test]
+    fn a_hollow_face_is_told_from_a_round_one() {
+        let (origin, axis) = ([0.0; 3], [0.0, 0.0, 1.0]);
+        let surfaces = [
+            AnalyticSurface::Cylinder {
+                origin: [0.0, 0.0, -7.0],
+                axis,
+                radius: 5.0,
+            },
+            AnalyticSurface::Cone {
+                apex: [0.0, 0.0, -5.0],
+                axis,
+                half_angle: std::f64::consts::FRAC_PI_4,
+            },
+            AnalyticSurface::Sphere {
+                center: origin,
+                radius: 5.0,
+            },
+            AnalyticSurface::Torus {
+                center: origin,
+                axis,
+                major: 4.0,
+                minor: 1.0,
+            },
+        ];
+        // Counterclockwise seen from the axis, by (5, 0, 0).
+        let inside = [[5.0, 0.1, 0.0], [5.0, -0.1, 0.0], [5.0, 0.0, 0.1]];
+        let outside = [inside[1], inside[0], inside[2]];
+        for surface in &surfaces {
+            assert!(is_hollow(surface, &inside), "{surface:?}");
+            assert!(!is_hollow(surface, &outside), "{surface:?}");
+        }
+        let plane = AnalyticSurface::Plane {
+            normal: [1.0, 0.0, 0.0],
+            point: [5.0, 0.0, 0.0],
+        };
+        assert!(!is_hollow(&plane, &inside) && !is_hollow(&plane, &outside));
+        // The side of a ring's tube next to the axis, seen from the axis, is
+        // the tube's outside.
+        let waist = inside.map(|p| [p[0] - 2.0, p[1], p[2]]);
+        assert!(!is_hollow(&surfaces[3], &waist));
     }
 
     /// The inner side of a ring of radii 5 and 4 mm bends round its axis by

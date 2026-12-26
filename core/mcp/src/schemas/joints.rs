@@ -137,9 +137,10 @@ fn line_origin(description: &str) -> Value {
         "properties": {
             "occurrence": {"type": "string", "default": "", "description": "The occurrence by a path from the joint's component, uids or names (\"O1/O4\", \"Arm:1\"); \"\" or left out: the component's own geometry"},
             "geometry": {"type": ["string", "object"], "description": "The geometry the frame is on: an origin plane, axis or point (\"xy\", \"z\", \"origin\"), a construction feature (\"F5\"), or an object naming a face, edge or vertex of a body ({\"body\", \"face\"}), a sketch's curve or point ({\"sketch\", \"curve\"}, {\"sketch\", \"point\"}); model_reference {\"section\": \"Joints\"}"},
-            "frame_override": {"type": "object", "description": "The frame moved or turned: origin, z_axis, x_axis, shift ([x, y, z] each, all optional); relative: {origin, z_axis, x_axis, nearest} in the resolved frame's own axes instead (BUILD's parts on a plane or a face)",
+            "frame_override": {"type": "object", "description": "The frame moved or turned: origin, z_axis, x_axis, shift ([x, y, z] each, all optional); relative: {origin, z_axis, x_axis, nearest} in the resolved frame's own axes instead (BUILD's parts on a plane or a face); thread_end: the threaded end of the other side stands in this hole or on this round end (its Gap)",
                 "properties": {"origin": {"type": "array"}, "z_axis": {"type": "array"}, "x_axis": {"type": "array"}, "shift": {"type": "array"},
-                    "relative": {"type": "object", "properties": {"origin": {"type": "array"}, "z_axis": {"type": "array"}, "x_axis": {"type": "array"}, "nearest": {"type": "boolean"}}, "additionalProperties": false}},
+                    "relative": {"type": "object", "properties": {"origin": {"type": "array"}, "z_axis": {"type": "array"}, "x_axis": {"type": "array"}, "nearest": {"type": "boolean"}}, "additionalProperties": false},
+                    "thread_end": {"type": "boolean"}},
                 "additionalProperties": false}
         },
         "required": ["geometry"],
@@ -240,7 +241,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "name": text("Its name; default the next Joint<n>"),
                 "component": component(),
                 "name_by_kind": flag(false, "Without a name: named after its kind (Revolute1) instead of Joint<n>"),
-                "offset_from": offset_from()
+                "offset_from": offset_from(),
+                "gap": value_input("Between two threaded ends (connection points with a thread): how far the outside thread's shoulder stays off the inside thread's rim, 0 or more; left out, the ends' default gap")
             },
             "required": ["kind", "a", "b"],
             "examples": [

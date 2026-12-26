@@ -31,7 +31,8 @@ use crate::transform::Transform;
 pub use mitcad_model_base::occurrence::OccurrenceLink;
 
 /// The link's components and transform, resolved in the assembly.
-pub(crate) trait OccurrenceLinkExt {
+#[doc(hidden)]
+pub trait OccurrenceLinkExt {
     /// The component the geometry is in.
     fn source_component(&self, assembly: &Assembly) -> Result<ComponentUid, String>;
 
@@ -89,6 +90,14 @@ impl OccurrenceLinkExt for OccurrenceLink {
         let source = along(&self.source.0, &mut *placement);
         Ok(inverse(&along(&target, &mut *placement)).after(&source))
     }
+}
+
+/// Whether how the ends of two paths from the root lie against each other
+/// depends on where the occurrence `uid` is placed (mitcad#6688): it is on
+/// one of them after the part both share, which cancels out.
+pub(crate) fn apart(a: &[OccurrenceUid], b: &[OccurrenceUid], uid: OccurrenceUid) -> bool {
+    let shared = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    a[shared..].contains(&uid) || b[shared..].contains(&uid)
 }
 
 /// A link's transform (as [`OccurrenceLinkExt::transform`] with the

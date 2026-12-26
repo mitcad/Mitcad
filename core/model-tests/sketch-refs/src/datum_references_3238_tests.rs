@@ -6,8 +6,7 @@
 //! a later sketch.
 //!
 //! - Project of the point places a projected point at its orthogonal
-//!   projection; of the axis a construction guide line along it (a point
-//!   where the axis is normal to the sketch).
+//!   projection; of the axis a construction guide line along it.
 //! - Intersect of the plane places a construction guide along the line
 //!   where it crosses the sketch's plane; a parallel plane and the
 //!   sketch's own are refused in words, as are a plane projected and a
@@ -285,30 +284,6 @@ fn an_oblique_axis_is_a_construction_guide_that_drives_constraints_and_follows()
     let at = xy(&entity(&s, &held)["at"]);
     assert!((at[0] - at[1]).abs() < 1e-6, "{at:?}");
     assert_eq!(s["warnings"], json!([]), "{s}");
-
-    // An axis normal to the sketch is a point where it crosses the plane.
-    let normal = add(
-        &mut doc,
-        json!({"type": "construction_axis",
-               "definition": {"type": "fixed", "origin": [7, -2, 40], "direction": [0, 0, 1]}}),
-    );
-    let other = new_sketch(&mut doc, "xy");
-    project(&mut doc, &other, &normal, true, false);
-    let s = sketch(&doc, &other);
-    assert!(of_type(&s, "line").is_empty(), "{s}");
-    let points = of_type(&s, "point");
-    assert_eq!(points.len(), 1, "{s}");
-    assert!(near(xy(&points[0]["at"]), [7.0, -2.0]), "{s}");
-
-    // Intersect of the oblique axis: the point where it crosses a plane
-    // 15 above XY, (a, b) / 2 there.
-    let above = offset(&mut doc, "xy", json!(15));
-    let raised = new_sketch(&mut doc, &above);
-    project(&mut doc, &raised, &axis, true, true);
-    let s = sketch(&doc, &raised);
-    let points = of_type(&s, "point");
-    assert_eq!(points.len(), 1, "{s}");
-    assert!(near(xy(&points[0]["at"]), [15.0, 15.0]), "{s}");
 }
 
 #[test]

@@ -52,13 +52,26 @@ void check(bool condition, const char* expression, int line, const QString& cont
 
 #define CHECK(expr) check((expr), #expr, __LINE__, context)
 
-// Lays out what changed.
-void settle() {
+// Lays out what changed: until the sizes in the window have stayed the same
+// for two passes of its posted layouts, at most a second.
+void settle(const QWidget& window) {
+  const auto sizes = [&window] {
+    QVector<QSize> now{window.size()};
+    for (const QWidget* child : window.findChildren<QWidget*>()) {
+      now.append(child->size());
+    }
+    return now;
+  };
   QElapsedTimer clock;
   clock.start();
-  while (clock.elapsed() < 100) {
+  QVector<QSize> before = sizes();
+  int still = 0;
+  while (still < 2 && clock.elapsed() < 1000) {
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    const QVector<QSize> now = sizes();
+    still = now == before ? still + 1 : 0;
+    before = now;
   }
 }
 
@@ -127,11 +140,11 @@ struct Panel {
   void layOut(int width) {
     window.show();
     for (int pass = 0; pass < 3; ++pass) {
-      settle();
+      settle(window);
       const int height = window.layout()->totalHeightForWidth(width);
       window.setFixedSize(width, std::max(height, window.layout()->totalMinimumSize().height()));
     }
-    settle();
+    settle(window);
   }
 };
 
@@ -273,7 +286,7 @@ int choiceTileButtonTests() {
     }
     panel.window.setFont(font);
     CHECK(panel.tile->setTile(swatch(24), c.title, c.detail));
-    settle();
+    settle(panel.window);
     // Never narrower than the row's least width (the tile's longest word
     // beside its swatch, the fx beside it): a narrow case is that width.
     const int narrowest = 16 + panel.tile->minimumSizeHint().width() + 4 + 30;

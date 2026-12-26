@@ -66,10 +66,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::construction::datum_kind;
-use super::sketch::{LinkedReferences, OwnRegions, SketchDef, SketchOutput, sketch_entity_curve};
+use super::sketch::{OwnRegions, SketchDef, SketchOutput, sketch_entity_curve};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureDef, FeatureEntry, FeatureInfo, FeatureOutput,
-    References,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureDef, FeatureEntry,
+    FeatureInfo, FeatureOutput, References,
 };
 use crate::datum::{DatumKind, SurfaceGeometry};
 use crate::features::SketchPlane;
@@ -106,7 +106,11 @@ impl FeatureInfo for SpatialSketchDef {
             }
             SketchPlane::Xy | SketchPlane::Xz | SketchPlane::Yz => {}
         }
-        for source in sources(self) {
+        // A kept origin on the support (mitcad#6467).
+        if let Some(origin) = &self.planar.origin {
+            super::sketch::origin_references(origin, &mut references);
+        }
+        for source in self.sources() {
             references.features.extend(source.features());
         }
         // The planes of Symmetric and On Plane relations (mitcad#1661).
@@ -188,6 +192,10 @@ impl FeatureInfo for SpatialSketchDef {
                 return Err("a 3D sketch's support is a plane or a planar face".to_owned());
             }
             SketchPlane::Xy | SketchPlane::Xz | SketchPlane::Yz => {}
+        }
+        // A kept origin on the support (mitcad#6467).
+        if let Some(origin) = &self.planar.origin {
+            super::sketch::check_origin(origin, ctx)?;
         }
         for (id, point, source) in self.attachments() {
             check_source(ctx, source).map_err(|e| {
@@ -330,6 +338,15 @@ impl FeatureInfo for SpatialSketchDef {
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         SpatialSketchDef::check_values(self, value)
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: solved again from its definition.
+        false
+    }
 }
 
 /// What a source's failure is about, in words (mitcad#1644): one whole
@@ -370,64 +387,6 @@ fn not_a_sketch(entry: &FeatureEntry) -> String {
         format!("{} is not a sketch", entry.name),
         format!("{} ({}) is not a sketch", entry.name, entry.uid),
     )
-}
-
-/// The sources of a sketch's linked reference records: its attachments',
-/// its reference curves' and its points' on faces (mitcad#1549).
-fn sources(def: &SpatialSketchDef) -> Vec<&SpatialSource> {
-    def.attachments()
-        .map(|(_, _, source)| source)
-        .chain(def.reference_curves().map(|(_, source)| source))
-        .chain(def.face_records().map(|(_, _, source)| source))
-        .collect()
-}
-
-/// The features its records name through links to other components
-/// (mitcad#1543, as a planar sketch's projections, mitcad#100): the
-/// document checks that they are in the component each link leads to.
-impl LinkedReferences for SpatialSketchDef {
-    fn linked_references(&self) -> Vec<(FeatureUid, &OccurrenceLink)> {
-        let mut out = Vec::new();
-        for source in sources(self) {
-            if let Some(link) = source.link() {
-                out.extend(source.features().into_iter().map(|uid| (uid, link)));
-            }
-        }
-        // A relation's plane on another component's face (mitcad#1661).
-        for (_, plane) in self.plane_records() {
-            if let SpatialPlaneRef::Face(source) = plane
-                && let Some(link) = source.link()
-            {
-                out.extend(source.features().into_iter().map(|uid| (uid, link)));
-            }
-        }
-        // A kept plane of another component and kept linked projections
-        // (mitcad#1550), as a planar sketch's.
-        if let Some(link) = &self.planar.plane_link {
-            match &self.support {
-                SketchPlane::Face { face, body, .. }
-                | SketchPlane::Developed { face, body, .. } => {
-                    out.extend(face.features().into_iter().map(|uid| (uid, link)));
-                    if let Some(body) = body {
-                        out.push((body.feature, link));
-                    }
-                }
-                SketchPlane::Construction(uid) => out.push((*uid, link)),
-                SketchPlane::Xy | SketchPlane::Xz | SketchPlane::Yz => {}
-            }
-        }
-        for projection in &self.planar.projections {
-            if let Some(link) = &projection.link {
-                let mut features = super::sketch::topo_features(&projection.source);
-                if let Some(body) = projection.body {
-                    features.insert(body.feature);
-                }
-                features.extend(projection.after);
-                out.extend(features.into_iter().map(|uid| (uid, link)));
-            }
-        }
-        out
-    }
 }
 
 /// Checks the plane of a Symmetric or On Plane relation against the
@@ -605,7 +564,7 @@ impl<K: Kernel> Evaluate<K> for SpatialSketchDef {
             Some(failure) => Err(failure.message.clone()),
             None => Ok(FeatureOutput {
                 sketch,
-                measured,
+                extras: Extras::of_measured(measured),
                 ..FeatureOutput::default()
             }),
         };
@@ -617,8 +576,8 @@ impl<K: Kernel> Evaluate<K> for SpatialSketchDef {
 }
 
 /// The frames of a 3D sketch in its component: the support's plane, the
-/// base (with the sketch's own frame) and the sketch's frame (with its
-/// placement on the plane), the last two orthonormal.
+/// base (with a kept origin and the sketch's own frame) and the sketch's
+/// frame (with its placement on the plane), the last two orthonormal.
 struct Frames {
     plane: SketchFrame,
     base: SketchFrame,
@@ -626,8 +585,9 @@ struct Frames {
 }
 
 /// The frame of the support in the sketch's component, orthonormal: found
-/// through a kept link when the plane is another component's, with the
-/// sketch's own frame and its kept placement (mitcad#1550).
+/// through a kept link when the plane is another component's, with its kept
+/// origin (mitcad#6467), the sketch's own frame and its kept placement
+/// (mitcad#1550).
 fn support_frame<K: Kernel>(
     def: &SpatialSketchDef,
     ctx: &mut EvalContext<'_, K>,
@@ -652,10 +612,15 @@ fn support_frame<K: Kernel>(
         }
         (None, support, None) => super::sketch::face_frame(support, ctx)?,
     };
-    // A converted planar sketch's own frame in its support (mitcad#1544).
-    let base = match &def.frame {
-        Some(own) => own.apply(&plane),
+    // A converted planar sketch's origin on its support (mitcad#6467), then
+    // its own frame there (mitcad#1544), as the planar sketch places them.
+    let moved = match &def.planar.origin {
+        Some(origin) => super::sketch::chosen_origin(&support_shell(def), origin, &plane, ctx)?,
         None => plane,
+    };
+    let base = match &def.frame {
+        Some(own) => own.apply(&moved),
+        None => moved,
     };
     let frame = match &def.planar.placement {
         Some(placement) => placement.resolve(&mut |id| ctx.param(id))?.apply(&base),
@@ -666,6 +631,16 @@ fn support_frame<K: Kernel>(
         base: orthonormal_frame(&base)?,
         frame: orthonormal_frame(&frame)?,
     })
+}
+
+/// The 3D sketch's support as an empty planar sketch's plane: what finds a
+/// face's centre and edges reads.
+fn support_shell(def: &SpatialSketchDef) -> SketchDef {
+    SketchDef {
+        plane: def.support.clone(),
+        plane_link: def.planar.plane_link.clone(),
+        ..SketchDef::default()
+    }
 }
 
 /// The shell of a planar sketch with the 3D sketch's support, plane link,
@@ -751,12 +726,14 @@ fn planar_output<K: Kernel>(
         )?;
     }
     let valued;
-    let planar = if flat.def.text_values.is_empty() {
+    let planar = if flat.def.text_values.is_empty() && flat.def.text_numbers.is_empty() {
         &flat.def
     } else {
-        valued = flat
+        let mut d = flat
             .def
             .with_parameter_texts(&mut |id| ctx.param_text(id))?;
+        d.apply_text_numbers(&mut |id| ctx.param(id))?;
+        valued = d;
         &valued
     };
     let texts = planar.text_outlines(&flat.solved, ctx.kernel)?;
@@ -780,11 +757,7 @@ fn planar_output<K: Kernel>(
             .iter()
             .map(|(id, curve)| RegionCurve::new(*id, curve.clone())),
     );
-    let shell = SketchDef {
-        plane: def.support.clone(),
-        plane_link: def.planar.plane_link.clone(),
-        ..SketchDef::default()
-    };
+    let shell = support_shell(def);
     let boundary = super::sketch::face_boundary(&shell, &frames.plane, &frames.frame, ctx)?;
     // The face's edges (and an automatic outline) do not split an area of
     // the user's curves, as in a planar sketch (mitcad#2197).
@@ -842,7 +815,7 @@ pub(crate) fn spatial_output<K: Kernel>(
     ctx.reads
         .push(Read::Output(uid, output.as_ref().map(|o| o.version)));
     let name = ctx.feature_name(uid);
-    match output.and_then(|o| o.spatial.clone()) {
+    match output.and_then(|o| o.extras.spatial.clone()) {
         Some(spatial) if spatial.is_solved() => Ok(spatial),
         Some(spatial) => Err(match &spatial.failure {
             Some(failure) => format!("{name} failed: {}", failure.message),

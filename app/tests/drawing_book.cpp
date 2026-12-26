@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // File › Drawing Book… (mitcad#2448) without the model: the dialog shows
-// the model's `drawing_book` answer grouped by design (this design first,
-// then each linked design once), the book's drawings checked in its order
+// the model's `drawing_book` answer grouped by design (the book's designs
+// in its order, then the others, this design first of them, each linked
+// design once), the book's drawings checked in its order
 // and the others after them; same-named drawings of two designs are
 // separate rows; Move Up and Move Down move a drawing within its design and
 // a design with its drawings; the command it gives keeps the order, the
@@ -96,8 +97,9 @@ void dialogShowsAndOrdersTheBook() {
   auto* print = dialog.findChild<QPushButton*>(QStringLiteral("drawingBookPrint"));
   auto* cover = dialog.findChild<QCheckBox*>(QStringLiteral("drawingBookCover"));
   auto* up = dialog.findChild<QPushButton*>(QStringLiteral("drawingBookUp"));
-  CHECK(tree != nullptr && print != nullptr && cover != nullptr && up != nullptr);
-  if (tree == nullptr || print == nullptr || cover == nullptr || up == nullptr) {
+  auto* down = dialog.findChild<QPushButton*>(QStringLiteral("drawingBookDown"));
+  CHECK(tree != nullptr && print != nullptr && cover != nullptr && up != nullptr && down != nullptr);
+  if (tree == nullptr || print == nullptr || cover == nullptr || up == nullptr || down == nullptr) {
     return;
   }
   // The book's designs first in its order, then this design; a once.
@@ -123,6 +125,16 @@ void dialogShowsAndOrdersTheBook() {
   extra->setCheckState(0, Qt::Checked);
   tree->setCurrentItem(extra);
   up->click();
+  const QStringList extraFirst{QStringLiteral("This design [+Assembly]"), QStringLiteral("b.mitcad [+Drawing1]"),
+                               QStringLiteral("a.mitcad [+Extra, +Drawing1]")};
+  CHECK(rows(tree) == extraFirst);
+  // Down again: the last of its design goes no further; up once more.
+  CHECK(down->isEnabled());
+  down->click();
+  CHECK(rows(tree).value(2) == QStringLiteral("a.mitcad [+Drawing1, +Extra]"));
+  CHECK(!down->isEnabled());
+  up->click();
+  CHECK(rows(tree) == extraFirst);
   cover->setChecked(false);
   const QJsonObject command = dialog.command();
   CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("set_drawing_book"));
@@ -132,6 +144,22 @@ void dialogShowsAndOrdersTheBook() {
   CHECK(commandDrawings(command) == QStringList({QStringLiteral("-/D1/Assembly"), QStringLiteral("b.mitcad/D1/Drawing1"),
                                                  QStringLiteral("a.mitcad/D2/Extra"),
                                                  QStringLiteral("a.mitcad/D1/Drawing1")}));
+}
+
+void withoutABookThisDesignIsFirst() {
+  QJsonObject book = json(kBook);
+  book.insert(QStringLiteral("drawings"), QJsonArray());
+  mitcad::drawings::DrawingBookDialog dialog(book, QStringLiteral("main"));
+  auto* tree = dialog.findChild<QTreeWidget*>(QStringLiteral("drawingBookTree"));
+  auto* print = dialog.findChild<QPushButton*>(QStringLiteral("drawingBookPrint"));
+  CHECK(tree != nullptr && print != nullptr);
+  if (tree == nullptr || print == nullptr) {
+    return;
+  }
+  CHECK(rows(tree) == QStringList({QStringLiteral("This design [Assembly]"),
+                                   QStringLiteral("a.mitcad [Drawing1, Extra]"),
+                                   QStringLiteral("b.mitcad [Drawing1]")}));
+  CHECK(!print->isEnabled());
 }
 
 void aDrawingGoneKeepsPrintDisabled() {
@@ -208,6 +236,7 @@ void theCoverPaintsItsTitle() {
 int drawingBookTests() {
   failures = 0;
   dialogShowsAndOrdersTheBook();
+  withoutABookThisDesignIsFirst();
   aDrawingGoneKeepsPrintDisabled();
   theCoverPaintsItsTitle();
   return failures;

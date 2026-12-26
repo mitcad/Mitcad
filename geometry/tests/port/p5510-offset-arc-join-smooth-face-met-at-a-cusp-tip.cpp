@@ -33,8 +33,8 @@
 // within 1e-3; the wall 2 thick at the kept ends, the open ends open; and
 // the same solid as the sharp join's (the edges between kept faces are
 // smooth or convex, and inside a convex edge the two joins are one). All
-// four ends open builds as before. Without the patch none of the cases with
-// an end kept is done.
+// four ends open, which built before too, is geometry.port.3599's. Without
+// the patch none of these cases is done.
 
 #include <cmath>
 #include <cstdio>
@@ -236,11 +236,13 @@ void test_full_round_plate_with_ends_kept_arc_join() {
       return;
     }
   }
-  // One end open, two beside each other, two opposite, three, all four (as
-  // before); the closed offset.
-  const std::vector<std::vector<bool>> cases = {{true, false, false, false}, {true, true, false, false},
-                                                {true, false, true, false},  {true, true, true, false},
-                                                {true, true, true, true},    {false, false, false, false}};
+  // One end open, two beside each other, two opposite, three; the closed
+  // offset.
+  const std::vector<std::vector<bool>> cases = {{true, false, false, false},
+                                                {true, true, false, false},
+                                                {true, false, true, false},
+                                                {true, true, true, false},
+                                                {false, false, false, false}};
   for (const std::vector<bool>& open : cases) {
     check_case(body, open);
   }

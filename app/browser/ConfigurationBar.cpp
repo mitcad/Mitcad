@@ -18,6 +18,7 @@
 
 #include "../forms/FormData.hpp"
 #include "../forms/ParameterForm.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
@@ -540,6 +541,9 @@ void ConfigurationBar::showNotice(const QString& text, bool error) {
 }
 
 void ConfigurationBar::logLayout() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible()) {
     return;
   }

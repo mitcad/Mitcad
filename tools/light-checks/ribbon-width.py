@@ -27,6 +27,7 @@ label of the given or of every catalogue. Without fontconfig and without
 --font it skips. Run with `python3 -I`.
 """
 
+import bisect
 import os
 import re
 import sys
@@ -65,15 +66,60 @@ class Message:
         return (self.context, self.source, self.comment)
 
 
-def messages(path):
-    """The messages of a Qt catalogue, with their lines."""
+NAME = re.compile(r"<context>\s*<name>(.*?)</name>", re.S)
+
+
+def changed_messages(path, lines):
+    """messages() of a catalogue, those with one of the lines only: the file
+    is read as XML once without a handler (a broken one is an error as in
+    messages()), and only these messages with their context are read whole."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    parser = xml.parsers.expat.ParserCreate()
+    try:
+        parser.Parse(data, True)
+    except xml.parsers.expat.ExpatError as error:
+        raise lclib.SetupError(f"{path}: {error}") from error
+    text = data.decode("utf-8")
+    if "<!--" in text or "<![CDATA[" in text or not re.match(r"<\?xml[^>]*encoding=\"utf-8\"", text, re.I):
+        return messages(path)           # not as lupdate writes it
+    ends = [match.start() for match in re.finditer("\n", text)] + [len(text)]
+    names = [(match.start(), match.group(1)) for match in NAME.finditer(text)]
+    out, done = [], 0
+    for number in sorted(lines):
+        if number > len(ends):
+            break
+        first, last = ends[number - 2] + 1 if number > 1 else 0, ends[number - 1]
+        # The messages with a part of this line, from its end back.
+        found, at = [], last
+        while at > done:
+            start = text.rfind("<message", done, at)
+            end = text.find("</message>", start) + len("</message>") if start >= 0 else 0
+            if end <= first:
+                break
+            if text[start + len("<message")] in " >\n":
+                found.append((start, end))
+            at = start
+        for start, end in reversed(found):
+            named = bisect.bisect(names, (start,)) - 1
+            name = names[named][1] if named >= 0 else ""
+            line = bisect.bisect_left(ends, start) + 1
+            out += messages(path, f"<TS><context><name>{name}</name>{text[start:end]}</context></TS>".encode(),
+                            line - 1 - name.count("\n"))
+            done = end
+    return out
+
+
+def messages(path, part=None, before=0):
+    """The messages of a Qt catalogue, with their lines; of `part`, a piece
+    of it that stands `before` lines further down, when given."""
     parser = xml.parsers.expat.ParserCreate()
     out = []
     state = {"context": "", "message": None, "text": None, "in": []}
 
     def start(tag, attributes):
         state["in"].append(tag)
-        line = parser.CurrentLineNumber
+        line = parser.CurrentLineNumber + before
         if tag == "message":
             state["message"] = Message(state["context"], line)
             state["message"].numerus = attributes.get("numerus") == "yes"
@@ -98,7 +144,7 @@ def messages(path):
         if tag in ("name", "source", "comment", "translation"):
             state["text"] = None
         if tag == "message" and message is not None:
-            message.last = parser.CurrentLineNumber
+            message.last = parser.CurrentLineNumber + before
             out.append(message)
             state["message"] = None
 
@@ -106,8 +152,11 @@ def messages(path):
     parser.CharacterDataHandler = data
     parser.EndElementHandler = end
     try:
-        with open(path, "rb") as handle:
-            parser.ParseFile(handle)
+        if part is not None:
+            parser.Parse(part, True)
+        else:
+            with open(path, "rb") as handle:
+                parser.ParseFile(handle)
     except xml.parsers.expat.ExpatError as error:
         raise lclib.SetupError(f"{path}: {error}") from error
     return out
@@ -135,7 +184,8 @@ def main():
     for name in names:
         code = catalogue(name)
         lines = selection.lines(name)
-        for message in messages(os.path.join(root, name)):
+        path = os.path.join(root, name)
+        for message in messages(path) if lines is None else changed_messages(path, lines):
             label = labels.get(message.key())
             if label is None or message.numerus or message.kind in ("vanished", "obsolete"):
                 continue

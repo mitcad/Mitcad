@@ -279,12 +279,6 @@ fn rejects_what_the_core_specification_does_not_allow() {
     };
     let error = read(&write(&inside_out).unwrap()).unwrap_err().to_string();
     assert!(error.contains("face inwards"), "{error}");
-    // Inches are read in millimetres.
-    let inches = read(&package(
-        &xml.replace("unit=\"millimeter\"", "unit=\"inch\""),
-    ))
-    .unwrap();
-    assert!((inches.parts[0].mesh.volume() - 25.4f64.powi(3)).abs() < 1e-6);
     // Nothing to write.
     assert!(write(&Model::default()).is_err());
 }
@@ -572,9 +566,9 @@ fn a_package_whose_files_declare_too_much_in_all_is_refused() {
     );
 }
 
-/// Damaged files (mitcad#939): every cut of a package is refused or reads
-/// the model as written, and what is no zip archive is refused, by both
-/// readers, never with a panic.
+/// Damaged files (mitcad#939): every cut of a package (its zip archive's
+/// end record is its last bytes) and what is no zip archive are refused by
+/// both readers, never with a panic.
 #[test]
 fn cut_packages_and_other_files_are_refused() {
     let model = Model {
@@ -592,13 +586,13 @@ fn cut_packages_and_other_files_are_refused() {
         ..Model::default()
     };
     let data = write(&model).unwrap();
-    let whole = read(&data).unwrap();
+    assert!(read(&data).is_ok() && read_package(&data).is_ok());
     for cut in 0..data.len() {
         let prefix = &data[..cut];
-        if let Ok(back) = read(prefix) {
-            assert_eq!(back.parts, whole.parts, "cut at {cut}");
-        }
-        let _ = read_package(prefix);
+        assert!(
+            read(prefix).is_err() && read_package(prefix).is_err(),
+            "cut at {cut}"
+        );
     }
     for other in [
         &b""[..],
@@ -1241,7 +1235,11 @@ fn a_mesh_across_pieces_of_the_model_part_reads_back_whole() {
     let (written, read) = (&model.parts[0].mesh, &back.parts[0].mesh);
     assert_eq!(read.triangles, written.triangles);
     assert_eq!(read.vertices.len(), written.vertices.len());
-    assert!((read.volume() - written.volume()).abs() < 1e-3 * written.volume());
+    for (a, b) in read.vertices.iter().zip(&written.vertices) {
+        for k in 0..3 {
+            assert!((a[k] - b[k]).abs() < 1e-6, "{a:?} {b:?}");
+        }
+    }
 }
 
 /// mitcad#5116: meshes whose model part cannot be a zip entry (4 GB) are

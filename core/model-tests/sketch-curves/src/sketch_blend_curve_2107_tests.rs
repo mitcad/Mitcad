@@ -120,11 +120,15 @@ fn a_tangent_blend_follows_a_drag_and_a_dimension() {
     assert_eq!(types, vec!["tangent", "tangent"], "{s}");
     check_joined(&s, &blend, &first, &second);
     // The first line dragged up: the blend follows, still tangent.
+    let (_, end) = ends(&s, &first);
     command(
         &mut d,
         json!({"cmd": "sketch.drag", "sketch": "F1", "entity": first, "by": [0, 3]}),
     );
     let s = sketch(&d);
+    let (_, dragged) = ends(&s, &first);
+    let by = sub(dragged, end);
+    assert!(by[0].hypot(by[1]) > 1.0, "the line moved by {by:?}: {s}");
     check_joined(&s, &blend, &first, &second);
     // The second line's length dimensioned again.
     let dim = command(

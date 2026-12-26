@@ -83,9 +83,10 @@ pub(super) struct AddLinkedViewCommand {
 
 /// The groups a linked view's own drawing draws that are not of the view:
 /// the sheet's frame, title block, revision table and hole table.
-const NOT_OF_THE_VIEW: [&str; 6] = [
+const NOT_OF_THE_VIEW: [&str; 7] = [
     "title-block",
     "frame",
+    "zones",
     "revision-table",
     "hole-table",
     "hole-row",

@@ -141,7 +141,10 @@ ui_expect_new "Timeline filter: Active Component (Cover): 1 of 3 features" "only
 ui_expect_log "Timeline Sketch2 at" "Sketch2 laid out"
 ui_mark
 ui_step "step back"                      ui_click_logged "Timeline button back"
-ui_expect_new "Marker at 2 of 3" "one step back: before Sketch2"
+ui_expect_new "Marker at 2 of 3, after 1 of 1 entries there" "one step back: before Sketch2"
+ui_mark
+ui_step "step back"                      ui_click_logged "Timeline button back"
+ui_expect_new "Marker at 2 of 3, after 0 of 1 entries there" "then before Cover was made (mitcad#6671)"
 ui_mark
 ui_step "step back"                      ui_click_logged "Timeline button back"
 ui_expect_new "Marker at 0 of 3" "the next step passes over Part's features"

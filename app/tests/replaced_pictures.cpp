@@ -49,40 +49,20 @@ private:
 
 // One frame as OcctViewer::handleViewRedraw draws it: the layer replaced its
 // picture before it (`replaced`), and the frame is a full one when the view
-// was invalidated otherwise (`invalidated`) or the layer asks for one
-// (`policy`).
-void frame(mitcad::ReplacedPictures& pictures, OcctTextures& occt, bool replaced, bool invalidated, bool policy) {
+// was invalidated otherwise (`invalidated`) or the layer asks for one.
+void frame(mitcad::ReplacedPictures& pictures, OcctTextures& occt, bool replaced, bool invalidated) {
   bool full = invalidated;
   if (replaced) {
     pictures.replaced();
     occt.queue();
   }
-  if (policy && !full && pictures.wantsFullFrame()) {
+  if (!full && pictures.wantsFullFrame()) {
     full = true;
   }
   if (full) {
     occt.fullFrame();
     pictures.fullFrameDrawn();
   }
-}
-
-// The reported case without the rule: only immediate frames, every texture
-// kept.
-void withoutFullFrames() {
-  mitcad::ReplacedPictures pictures;
-  OcctTextures occt;
-  for (int i = 0; i < 600; ++i) {
-    frame(pictures, occt, true, false, false);
-  }
-  CHECK(occt.held() == 600);
-  // A picture of 1440 x 838 points at pixel ratio 2, in bytes.
-  const double bytes = 2880.0 * 1676.0 * 4.0;
-  CHECK(occt.held() * bytes > 10.0 * 1024.0 * 1024.0 * 1024.0);
-  // The first full frames let them go: none at the first, all at the second.
-  occt.fullFrame();
-  CHECK(occt.held() == 600);
-  occt.fullFrame();
-  CHECK(occt.held() == 0);
 }
 
 // With the rule: at most 2 * kMostWaiting held, and the layer's count is
@@ -93,7 +73,7 @@ void withTheRule() {
   OcctTextures occt;
   int highest = 0;
   for (int i = 0; i < 600; ++i) {
-    frame(pictures, occt, true, false, true);
+    frame(pictures, occt, true, false);
     CHECK(pictures.held() == occt.held());
     highest = occt.held() > highest ? occt.held() : highest;
   }
@@ -105,7 +85,7 @@ void withTheRule() {
   OcctTextures mixedOcct;
   highest = 0;
   for (int i = 0; i < 600; ++i) {
-    frame(mixed, mixedOcct, i % 3 != 0, i % 7 == 0, true);
+    frame(mixed, mixedOcct, i % 3 != 0, i % 7 == 0);
     CHECK(mixed.held() == mixedOcct.held());
     highest = mixedOcct.held() > highest ? mixedOcct.held() : highest;
   }
@@ -126,7 +106,6 @@ void withTheRule() {
 } // namespace
 
 int replacedPicturesTests() {
-  withoutFullFrames();
   withTheRule();
   return failures;
 }

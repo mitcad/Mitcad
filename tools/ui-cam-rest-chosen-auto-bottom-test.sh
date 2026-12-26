@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/cam/MainWindowCam.cpp app/framework/CommandPanel.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/document/cam.rs core/model/src/document/cam core/model/src/cam
+# check-all sources: core/model-cam/src/document/cam.rs core/model-cam/src/document/cam core/model/src/cam core/model-cam/src/cam
 # check-all sources: tools/ui-scripts/cam-rest-chosen-auto-bottom.mitcad-ui
 # check-all sources: tools/ui-scripts/cam-rest-chosen-auto-bottom.json tools/cli/tests/cam_auto_bottom.json
 # A Chosen Operation rest without areas of its own (mitcad#2915, follow-up

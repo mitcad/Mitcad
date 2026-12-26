@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# Pictures of Place Component's card with the size by the hole (mitcad#6920),
+# on mount-size-by-hole-looks.json (a block with a hole tapped M8, a plain
+# one of 6.6 mm and one of 3 mm: F2, F3, F4) with the bolt of
+# mount-size-bolt.json (M6 and M8), in the scheme MITCAD_TEST_SCHEME:
+#   by-thread-<scheme>.png    the tapped hole: "Size by the hole's thread: M8"
+#   by-diameter-<scheme>.png  the plain hole: "Size by the hole's diameter: M6"
+#   none-<scheme>.png         the hole no size fits: why, in words
+# the panel alone, and window-<scheme>.png, the main window with the frame's
+# marker in the view. Each shows the frame as "End A", and the row by its
+# designation at the bottom of the options, never by its bare name. The
+# window is tall enough for the whole card, so that nothing of it is cut.
+# Run by tools/ui-mount-size-by-hole-looks-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1280 1200
+wait-idle
+key F6
+wait-idle
+mark
+command insert.library_component
+focus-dialog '^Insert from Library$'
+focus-widget librarySearch
+type 'Bolt'
+wait-log '^Library browser selected test-holes/bolt: ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-holes/bolt$'
+focus-main
+wait-log '^Placing options form of test-holes/bolt$'
+wait-log '^Place Component Bolt: sized by the hole: end_a [(]Size[)]$' 30
+wait-log '^Pick places:'
+wait-idle
+
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F2:hole0[.]wall|F2:hole0[.]wall[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Bolt: frame end_a [(]shaft[)], rigid joint, on .*, size M8 by thread ' 30
+wait-log '^Place Component size follows the hole: .*[(]row M8x20[)]$'
+wait-idle
+expect-widget-property parameterFormField_Size currentText M8
+expect-widget-property parameterFormShownRow text 'Bolt M8x20'
+expect-widget-whole commandResult
+expect-widget-whole parameterFormField_Size
+expect-widget-whole parameterFormShownRow
+screenshot '${MITCAD_TEST_WORK}/window-${MITCAD_TEST_SCHEME}.png'
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/by-thread-${MITCAD_TEST_SCHEME}.png'
+
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F3:side0|F3:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Bolt: frame end_a [(]shaft[)], rigid joint, on .*, size M6 by diameter$' 30
+wait-idle
+expect-widget-property parameterFormField_Size currentText M6
+expect-widget-whole commandResult
+expect-widget-whole parameterFormField_Size
+expect-widget-whole parameterFormShownRow
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/by-diameter-${MITCAD_TEST_SCHEME}.png'
+
+mark
+click-pick 'edge F1[.]b0/E[{](F1:top[|]F4:side0|F4:side0[|]F1:top)[}]'
+wait-log '^Inspect Place Component: place part Bolt: .*, no size: no size of Bolt fits the hole, which is 3 mm in diameter$' 30
+wait-idle
+expect-widget-property parameterFormField_Size currentText M6
+expect-widget-property commandOk enabled true
+expect-widget-whole commandResult
+expect-widget-whole parameterFormField_Size
+expect-widget-whole parameterFormShownRow
+screenshot-widget commandPanel '${MITCAD_TEST_WORK}/none-${MITCAD_TEST_SCHEME}.png'
+key Escape
+wait-idle

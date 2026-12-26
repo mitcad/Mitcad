@@ -267,8 +267,7 @@ void unmeasuredTests() {
 
 // In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the
 // statistics, the legend, the farthest points, the view's legend and
-// marker in inches; a mm design (its unit "mm" or none) as before, the log
-// always in mm.
+// marker in inches; a mm design (its unit "mm" or none) as before.
 void designUnitTests() {
   const QJsonObject def = mitcad::pointCloudDeviationDef(QStringLiteral("Scan"), QStringLiteral("F2.b0"), 0.1, 3,
                                                          true, 0.0);
@@ -294,8 +293,6 @@ void designUnitTests() {
     CHECK(millimetres.contains(QStringLiteral("Outside the material, to +0.500 mm")));
     CHECK(millimetres.contains(QStringLiteral("0.500 mm at (1000.00, 0.00, 10.00)")));
   }
-  CHECK(mitcad::pointCloudDeviationLog(deviationAnswer(), QStringLiteral("Body1"))
-            .contains(QStringLiteral("RMS 0.350 mm")));
 
   // The view's legend and marker: the window adds the design's unit
   // (withDesignUnit) to the overlay it shows.

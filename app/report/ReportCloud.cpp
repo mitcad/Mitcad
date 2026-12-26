@@ -8,6 +8,8 @@
 // Cloud: the app as an identity").
 #include "ReportCenter.hpp"
 
+#include <functional>
+#include <memory>
 #include <utility>
 
 #include <QApplication>
@@ -22,6 +24,7 @@
 #include <QPointer>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QtLogging>
@@ -46,6 +49,24 @@ constexpr int kKnownWaitMs = 4000;
 
 QString visibilityName(bool open) { return open ? QStringLiteral("public") : QStringLiteral("private"); }
 
+// An answer waited for in an event loop. The task has its share of it: it
+// may end after the wait was given up (too slow, the window closed).
+struct Awaited {
+  QJsonObject answer;
+  bool done = false;
+  QPointer<QEventLoop> loop;
+};
+
+std::function<void(const QJsonObject&)> takeInto(const std::shared_ptr<Awaited>& awaited) {
+  return [awaited](const QJsonObject& result) {
+    awaited->answer = result;
+    awaited->done = true;
+    if (!awaited->loop.isNull()) {
+      awaited->loop->quit();
+    }
+  };
+}
+
 // A failure that leaves the report waiting in the outbox.
 bool waits(const QString& cls) {
   return cls == QLatin1String("network") || cls == QLatin1String("too_many_requests") ||
@@ -56,6 +77,35 @@ bool waits(const QString& cls) {
 } // namespace
 
 void ReportCenter::setCloud(CloudHooks hooks) { m_cloud = std::move(hooks); }
+
+bool ReportCenter::leaveWaiting(std::function<void()> destroy) {
+  if (m_cloudWait == nullptr) {
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Cloud report: the window closed while it waited for MitCad Cloud");
+  m_windowClosed = true;
+  m_destroyWindow = std::move(destroy);
+  m_cloudWait->quit();
+  return true;
+}
+
+bool ReportCenter::waitForCloud(QEventLoop& loop) {
+  {
+    const QScopedValueRollback<QEventLoop*> waiting(m_cloudWait, &loop);
+    loop.exec();
+  }
+  if (!m_windowClosed) {
+    return true;
+  }
+  if (m_cloudWait != nullptr) {
+    // A wait around this one ends too, and destroys the window.
+    m_cloudWait->quit();
+  } else if (m_destroyWindow) {
+    // deleteLater, so after this function's callers have returned.
+    std::exchange(m_destroyWindow, nullptr)();
+  }
+  return false;
+}
 
 QString ReportCenter::cloudAccount() const { return m_cloud.account ? m_cloud.account() : QString(); }
 
@@ -143,7 +193,9 @@ QJsonObject ReportCenter::cloudPolicy(bool withoutAccount) {
     QEventLoop loop;
     QTimer::singleShot(kPolicyWaitMs, &loop, &QEventLoop::quit);
     connect(this, &ReportCenter::cloudPolicyReady, &loop, &QEventLoop::quit);
-    loop.exec();
+    if (!waitForCloud(loop)) {
+      return {};
+    }
   }
   return m_cloudPolicyWithoutAccount == withoutAccount ? m_cloudPolicy : QJsonObject();
 }
@@ -197,6 +249,9 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   } else if (m_cloudPolicyWithoutAccount) {
     // The account may have changed while the public preview was open.
     cloudPolicy();
+  }
+  if (m_windowClosed) {
+    return;
   }
   {
     const qint64 stated = m_cloudPolicy.value(QStringLiteral("max_report_bytes")).toInteger();
@@ -311,14 +366,10 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   progress.setAutoReset(false);
   progress.setValue(0);
   QEventLoop loop;
-  QJsonObject answer;
-  bool done = false;
+  const auto awaited = std::make_shared<Awaited>();
+  awaited->loop = &loop;
   QMetaObject::Connection cancelled;
-  QPointer<RemoteTask> task = m_cloud.run(command, [&answer, &done, &loop](const QJsonObject& result) {
-    answer = result;
-    done = true;
-    loop.quit();
-  });
+  QPointer<RemoteTask> task = m_cloud.run(command, takeInto(awaited));
   if (!task.isNull()) {
     connect(task, &RemoteTask::progressed, &progress, [&progress](const QString& text, int percent) {
       if (percent >= 0) {
@@ -340,13 +391,18 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
   }
   progress.show();
   qInfo().noquote() << QStringLiteral("Cloud report progress shown");
-  if (!done && !task.isNull()) {
-    loop.exec();
-  }
+  const bool open = awaited->done || task.isNull() || waitForCloud(loop);
   // Hidden, not closed: closing it would ask the finished task to cancel.
   disconnect(cancelled);
   progress.hide();
-  if (!done) {
+  if (!open || (!awaited->done && !task.isNull())) {
+    // The window closed, or MitCad ends: the report goes on without it, and
+    // what its answer says is told by the window left (mitcad#6498).
+    qInfo().noquote() << QStringLiteral("Cloud report: its sending goes on without the window");
+    return;
+  }
+  QJsonObject answer = awaited->answer;
+  if (!awaited->done) {
     answer = QJsonObject{{QStringLiteral("error"), QJsonObject{{QStringLiteral("class"), QStringLiteral("other")},
                                                                {QStringLiteral("message"), tr("the send did not start")}}}};
   }
@@ -499,13 +555,9 @@ bool ReportCenter::registerForReport(QWidget* parent) {
   progress.setAutoClose(false);
   progress.setAutoReset(false);
   QEventLoop loop;
-  QJsonObject answer;
-  bool done = false;
-  QPointer<RemoteTask> task = m_cloud.registerInstallation([&answer, &done, &loop](const QJsonObject& result) {
-    answer = result;
-    done = true;
-    loop.quit();
-  });
+  const auto awaited = std::make_shared<Awaited>();
+  awaited->loop = &loop;
+  QPointer<RemoteTask> task = m_cloud.registerInstallation(takeInto(awaited));
   QMetaObject::Connection cancelled;
   if (!task.isNull()) {
     cancelled = connect(&progress, &QProgressDialog::canceled, task, [task] {
@@ -516,11 +568,17 @@ bool ReportCenter::registerForReport(QWidget* parent) {
     });
   }
   progress.show();
-  if (!done && !task.isNull()) {
-    loop.exec();
-  }
+  const bool open = awaited->done || task.isNull() || waitForCloud(loop);
   disconnect(cancelled);
   progress.hide();
+  const bool done = awaited->done;
+  const QJsonObject answer = awaited->answer;
+  if (!open || (!done && !task.isNull())) {
+    // The window closed, or MitCad ends: the identity is registered without
+    // it (mitcad#6498); the report, not yet written here, is not sent.
+    qInfo().noquote() << QStringLiteral("Cloud identity: registered without the window, the report not sent");
+    return false;
+  }
   const QJsonObject error = answer.value(QStringLiteral("error")).toObject();
   if (done && error.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Cloud identity: registered, %1")
@@ -605,22 +663,20 @@ QJsonObject ReportCenter::knownIssue(const QString& key) {
     return {};
   }
   QEventLoop loop;
-  QJsonObject known;
-  bool done = false;
+  const auto awaited = std::make_shared<Awaited>();
+  awaited->loop = &loop;
   QPointer<RemoteTask> task = m_cloud.run(
       {{QStringLiteral("cmd"), QStringLiteral("feedback_known")},
        {QStringLiteral("service"), m_cloud.service()},
        {QStringLiteral("key"), QStringLiteral("mitcad-") + key}},
-      [&known, &done, &loop](const QJsonObject& answer) {
-        known = answer.value(QStringLiteral("known")).toObject();
-        done = true;
-        loop.quit();
-      });
-  if (!done && !task.isNull()) {
+      takeInto(awaited));
+  if (!awaited->done && !task.isNull()) {
     QTimer::singleShot(kKnownWaitMs, &loop, &QEventLoop::quit);
-    loop.exec();
+    if (!waitForCloud(loop)) {
+      return {};
+    }
   }
-  if (!done) {
+  if (!awaited->done) {
     // Too slow: the offer shows without it; the answer is dropped.
     if (!task.isNull()) {
       task->cancel();
@@ -628,6 +684,7 @@ QJsonObject ReportCenter::knownIssue(const QString& key) {
     qInfo().noquote() << QStringLiteral("Cloud known issue: no answer in time");
     return {};
   }
+  const QJsonObject known = awaited->answer.value(QStringLiteral("known")).toObject();
   qInfo().noquote() << (known.isEmpty() ? QStringLiteral("Cloud known issue: none for mitcad-%1").arg(key)
                                         : QStringLiteral("Cloud known issue: issue %1, %2, %3 reports")
                                               .arg(known.value(QStringLiteral("number")).toInteger())
@@ -676,10 +733,14 @@ void ReportCenter::sendWaiting(bool quiet) {
                 const int sent = static_cast<int>(answer.value(QStringLiteral("sent")).toArray().size());
                 const int waiting = answer.value(QStringLiteral("waiting")).toInt();
                 const int refused = static_cast<int>(answer.value(QStringLiteral("refused")).toArray().size());
-                qInfo().noquote() << QStringLiteral("Cloud reports that waited: %1 sent, %2 refused, %3 waiting%4")
+                // Those that another window sends now, a closed one's too
+                // (mitcad#6498).
+                const int sending = answer.value(QStringLiteral("sending")).toInt();
+                qInfo().noquote() << QStringLiteral("Cloud reports that waited: %1 sent, %2 refused, %3 waiting%4%5")
                                          .arg(sent)
                                          .arg(refused)
                                          .arg(waiting)
+                                         .arg(sending > 0 ? QStringLiteral(", %1 being sent").arg(sending) : QString())
                                          .arg(answer.value(QStringLiteral("error")).isObject()
                                                   ? QStringLiteral(" (%1)").arg(cloudErrorClass(answer))
                                                   : QString());
@@ -687,6 +748,8 @@ void ReportCenter::sendWaiting(bool quiet) {
                   self->m_host.showHint(tr("%n report(s) that waited sent to MitCad Cloud.", nullptr, sent));
                 } else if (refused > 0) {
                   self->m_host.showHint(tr("MitCad Cloud did not take %n report(s) that waited.", nullptr, refused));
+                } else if (!quiet && sending > 0) {
+                  self->m_host.showHint(tr("%n report(s) are being sent to MitCad Cloud already.", nullptr, sending));
                 } else if (!quiet) {
                   self->m_host.showHint(tr("MitCad Cloud is not reachable; the reports wait."));
                 }

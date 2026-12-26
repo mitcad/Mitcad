@@ -53,6 +53,7 @@ void DrawingWorkspace::placeSymbol(const QString& key) {
     if (!m_draftLine->runningCommand().isEmpty()) {
       m_draftLine->cancel();
     }
+    endSheetTool(); // it would take the symbol's clicks (mitcad#6208)
     m_symbolGiven = true; // the card's: no search opens
     m_draftLine->giveText(kSymbolCommand);
   }

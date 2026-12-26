@@ -10,6 +10,7 @@
 #include <functional>
 #include <optional>
 
+#include <QCryptographicHash>
 #include <QString>
 #include <QtGlobal>
 
@@ -29,8 +30,11 @@ enum class DiskState {
 struct DiskLook {
   DiskState state = DiskState::NotCompared;
   QString digest;
+  // The SHA-256 of the same bytes in hex digits, by which MitCad Cloud
+  // knows a version ("" when not asked for or not read).
+  QString sha256 = {};
 };
-DiskLook lookAtDisk(const QString& path, const QString& digest);
+DiskLook lookAtDisk(const QString& path, const QString& digest, bool withSha256 = false);
 inline DiskState diskStateOf(const QString& path, const QString& digest) { return lookAtDisk(path, digest).state; }
 
 // What the user agreed to write over while a save asks. The question is
@@ -43,15 +47,23 @@ public:
   // Overwrite was chosen for a file that looked like this.
   void give(const DiskLook& asked) { m_given = asked; }
 
+  // What the save goes over: the file as it was last looked at before the
+  // write, known or agreed to (mitcad#6895).
+  void goesOver(const DiskLook& look) { m_over = look; }
+  const DiskLook& over() const { return m_over; }
+
 private:
   std::optional<DiskLook> m_given;
+  DiskLook m_over;
 };
 
 // openToRead(file) is in OpenToRead.hpp (included above).
 
 // The file's digest, read piece by piece; none when it cannot be read or
-// `canceled` says to stop (asked between the pieces).
-std::optional<QString> digestOfFile(const QString& path, const std::function<bool()>& canceled = {});
+// `canceled` says to stop (asked between the pieces). `also` gets the same
+// bytes.
+std::optional<QString> digestOfFile(const QString& path, const std::function<bool()>& canceled = {},
+                                    QCryptographicHash* also = nullptr);
 
 // What tells a file that was not touched since from one that may have been,
 // without reading it: its size and time. Invalid: no such file.

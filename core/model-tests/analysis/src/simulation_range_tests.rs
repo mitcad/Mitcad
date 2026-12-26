@@ -148,10 +148,15 @@ fn a_range_is_solved_on_copies_of_the_design() {
     );
     assert_eq!(compared["present"], json!("current"));
 
-    // A step whose design fails is a row with why; the other is solved.
+    // A step whose design fails is a row with why. The other is the design as
+    // it is: without a results folder too it takes the result the study has in
+    // this session and is not solved again (mitcad#6541), unlike the 24 mm one
+    // above.
+    let took = |solved: &Value| number(&solved["rows"][1]["seconds"]);
+    let one_solve = took(&solved);
     command(
         &mut doc,
-        json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false, "cache": cache,
+        json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false,
                "parameters": range("0 mm", "20 mm", 2)}),
     );
     let solved = query(
@@ -159,6 +164,8 @@ fn a_range_is_solved_on_copies_of_the_design() {
         json!({"query": "simulation_range", "study": "Airflow1", "best_by": "drag"}),
     );
     assert_eq!(solved["ended"], json!("done"));
+    let again = took(&solved);
+    assert!(again < 0.5 * one_solve, "{again} s after {one_solve} s");
     let why = solved["rows"][0]["failure"].as_str().unwrap();
     assert!(why.starts_with("Box1 fails: "), "{why}");
     let drag = &row(&solved["numbers"], "drag")["values"];
@@ -170,6 +177,41 @@ fn a_range_is_solved_on_copies_of_the_design() {
         json!({"cmd": "use_simulation_values", "name": "Airflow1", "step": 1}),
     );
     assert!(said.contains("has no result: Box1 fails"), "{said}");
+
+    a_range_stopped_on_its_way_keeps_its_finished_steps(&cache, alone);
+}
+
+/// Stopped from another thread once a step is finished: the design as it is,
+/// whose result (its drag `alone`) is in the folder `cache`. An airflow is
+/// these tests' whole cost, so the finished step is not solved once more
+/// (mitcad#6558); the one stopped is a solve on its way.
+fn a_range_stopped_on_its_way_keeps_its_finished_steps(cache: &str, alone: f64) {
+    let doc = design();
+    let request = json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false,
+                         "cache": cache, "parameters": range("20 mm", "24 mm", 5)})
+    .to_string();
+    let job = prepare_simulation_range(&doc, &request).expect("a job");
+    let answer = std::thread::scope(|scope| {
+        let solving = scope.spawn(|| job.run());
+        while job.progress()["done"] == json!(0) && !solving.is_finished() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        job.cancel();
+        solving.join().unwrap()
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(answer["ended"], json!("cancelled"));
+    let rows = answer["rows"].as_array().unwrap().len();
+    assert!((1..5).contains(&rows), "{rows}");
+    assert_eq!(answer["steps"], json!(5));
+    let kept = query(
+        &doc,
+        json!({"query": "simulation_range", "study": "Airflow1"}),
+    );
+    assert_eq!(kept["rows"].as_array().unwrap().len(), rows);
+    let drag = number(&row(&kept["numbers"], "drag")["values"][0]);
+    assert!((drag - alone).abs() <= 1e-12 * alone, "{drag} for {alone}");
+    assert_eq!(length(&doc), 20.0);
 }
 
 #[test]
@@ -227,12 +269,11 @@ fn a_range_that_cannot_be_is_refused_in_words() {
 }
 
 #[test]
-fn a_stopped_range_keeps_its_finished_steps() {
+fn a_range_stopped_before_it_began_keeps_nothing() {
     let doc = design();
     let request = json!({"cmd": "solve_simulation_range", "name": "Airflow1", "gpu": false,
                          "parameters": range("20 mm", "24 mm", 5)})
     .to_string();
-    // Stopped before it began: nothing to keep.
     let job = prepare_simulation_range(&doc, &request).expect("a job");
     assert_eq!(job.progress()["steps"], json!(5));
     job.cancel();
@@ -241,29 +282,10 @@ fn a_stopped_range_keeps_its_finished_steps() {
         Err(e) => e.to_string(),
     };
     assert_eq!(said, "Airflow1: the analysis was cancelled");
-    let state = || {
-        query(
-            &doc,
-            json!({"query": "simulation_range", "study": "Airflow1"}),
-        )
-    };
-    assert_eq!(state()["solved"], json!(false));
-
-    // Stopped from another thread once a step is finished.
-    let job = prepare_simulation_range(&doc, &request).expect("a job");
-    let answer = std::thread::scope(|scope| {
-        let solving = scope.spawn(|| job.run());
-        while job.progress()["done"] == json!(0) && !solving.is_finished() {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        job.cancel();
-        solving.join().unwrap()
-    })
-    .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(answer["ended"], json!("cancelled"));
-    let rows = answer["rows"].as_array().unwrap().len();
-    assert!((1..5).contains(&rows), "{rows}");
-    assert_eq!(answer["steps"], json!(5));
-    assert_eq!(state()["rows"].as_array().unwrap().len(), rows);
+    let state = query(
+        &doc,
+        json!({"query": "simulation_range", "study": "Airflow1"}),
+    );
+    assert_eq!(state["solved"], json!(false));
     assert_eq!(length(&doc), 20.0);
 }

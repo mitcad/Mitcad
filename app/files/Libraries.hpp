@@ -117,8 +117,9 @@ QJsonObject libraryCommand(const QJsonObject& command);
 // Fetches the URLs one after another with a progress dialog (Cancel ends
 // git), modal to the window of `parent`; the answers in order (a failed one
 // has "error"). Logs each. A background fetch at start-up that is still
-// running is ended first.
-QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls);
+// running is ended first. `canceled` (when given) tells whether Cancel was
+// pressed.
+QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls, bool* canceled = nullptr);
 
 // Logs a fetch's answer: "Library fetched: ..." or "Library fetch failed:
 // ...".

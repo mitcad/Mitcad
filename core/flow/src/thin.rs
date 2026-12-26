@@ -43,9 +43,14 @@ pub(crate) fn middle(body: &[Triangle]) -> f64 {
 /// The share of a body's surface whose wall is thinner than `limit`: the way
 /// straight in from the surface to where it leaves the body. The surfaces of
 /// closed hollows do not count, as the air does not reach them.
-fn thin_share(body: &[Triangle], limit: f64) -> f64 {
-    let outside = without_hollows(body, 1e-5 * limit);
-    let bins = Bins::of(&outside, limit);
+pub(crate) fn thin_share(body: &[Triangle], limit: f64) -> f64 {
+    narrow_share(&without_hollows(body, 1e-5 * limit), limit)
+}
+
+/// The share of a surface from which the way straight in, against its
+/// triangles' normals, meets it again within `limit`.
+pub(crate) fn narrow_share(outside: &[Triangle], limit: f64) -> f64 {
+    let bins = Bins::of(outside, limit);
     let (mut thin, mut all) = (0.0, 0.0);
     for (own, [a, b, c]) in outside.iter().enumerate() {
         let (ab, ac) = (v3::sub(*b, *a), v3::sub(*c, *a));
@@ -65,7 +70,7 @@ fn thin_share(body: &[Triangle], limit: f64) -> f64 {
                 let v = ((j / 2) as f64 + third / 3.0) / points as f64;
                 let from = v3::add_scaled(v3::add_scaled(*a, ab, u), ac, v);
                 all += part;
-                if bins.leaves(&outside, own, from, inward) {
+                if bins.leaves(outside, own, from, inward) {
                     thin += part;
                 }
             }

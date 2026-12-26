@@ -34,6 +34,7 @@
 #include "ChromeStyle.hpp"
 #include "IconSizeStyle.hpp"
 #include "Ribbon.hpp"
+#include "TestDriverSupport.hpp"
 #include "TestSync.hpp"
 #include "TitleBar.hpp"
 #include "UiSizes.hpp"
@@ -773,6 +774,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // Windows: a UI Automation client (mitcad-uia-walk) reads the whole
     // window in one bulk read within the time (mitcad#2227).
     {"uia-walk", 1, 2, TestDriver::kIdle},
+    // The accessible name of a shown control in the window the steps go to
+    // (mitcad#6998).
+    {"expect-accessible-name", 2, 2, TestDriver::kIdle},
     // A tab of the shown workspace, in sight or folded (mitcad#6074).
     {"ribbon-tab", 1, 1, TestDriver::kInputOfMain},
 };
@@ -833,6 +837,22 @@ void TestDriver::runChromeStep(const QString& name, const QStringList& a, int li
       return;
     }
     testUiaWalk(line, a.at(0), maxMs);
+  } else if (name == QLatin1String("expect-accessible-name")) {
+    const QRegularExpression pattern(a.at(1));
+    if (!pattern.isValid()) {
+      fail(line, QStringLiteral("expect-accessible-name <objectName> <regex>"));
+      return;
+    }
+    const QWidget* control = testdriver::namedWidget(targetWindow(), a.at(0));
+    if (control == nullptr || !control->isVisible()) {
+      fail(line, QStringLiteral("expect-accessible-name: no shown control '%1'").arg(a.at(0)));
+      return;
+    }
+    if (!pattern.match(control->accessibleName()).hasMatch()) {
+      fail(line, QStringLiteral("expect-accessible-name: '%1' is named '%2'").arg(a.at(0), control->accessibleName()));
+      return;
+    }
+    qInfo().noquote() << QStringLiteral("Accessible name of %1: %2").arg(a.at(0), control->accessibleName());
   } else if (name == QLatin1String("ribbon-tab")) {
     // Clicked at its place; a tab folded into the » of a row too narrow for
     // every tab shown as its entry there shows it. The » itself is clicked

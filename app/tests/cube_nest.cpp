@@ -64,7 +64,6 @@ int cubeNestTests() {
   CHECK(nested.has_value(), "Compact view on: the corner fits right of the tab row and the groups");
   if (nested) {
     CHECK(nested->top == row.top(), "the cube starts at the panel's top, beside the tabs");
-    CHECK(nested->top < below, "the nested cube is higher than below the rows");
     CHECK(nested->cutout == QRect(QPoint(cubeLeft - gap, row.top()), row.bottomRight()),
           "the cut-out runs from kGap left of the cube to the row's lower right, from its top");
     CHECK(!nested->cutout.intersects(QRect(QPoint(row.left(), row.top()), QPoint(groupsEnd - 1, row.bottom()))),

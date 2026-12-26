@@ -19,6 +19,8 @@
 #include <QRect>
 #include <QSize>
 #include <QString>
+#include <QThread>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -37,9 +39,24 @@ bool runUntil(int ms, const std::function<bool()>& done) {
     if (done && done()) {
       return true;
     }
+    QThread::msleep(1);
   }
   return done ? done() : true;
 }
+
+// Lets the posted layouts run.
+void settle() {
+  for (int pass = 0; pass < 5; ++pass) {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+  }
+}
+
+// The mark's delay and grace here, shorter than the application's own, and
+// how long after them "nothing happens" is looked at.
+constexpr int kTestDelayMs = 60;
+constexpr int kTestGraceMs = 40;
+constexpr int kMarginMs = 60;
 
 } // namespace
 
@@ -63,6 +80,23 @@ int busyMarkTests() {
   auto* rowBox = new QHBoxLayout(row);
   rowBox->setContentsMargins(0, 0, 0, 0);
   auto* mark = new BusyMark(row);
+  // The application's own times are 300 ms before the mark shows and 150 ms
+  // before it hides; the test makes both timers' short.
+  QTimer* delay = nullptr;
+  QTimer* grace = nullptr;
+  for (QTimer* timer : mark->findChildren<QTimer*>()) {
+    if (timer->interval() == 300) {
+      delay = timer;
+    } else if (timer->interval() == 150) {
+      grace = timer;
+    }
+  }
+  check(delay != nullptr && grace != nullptr, "the mark's delay is 300 ms and its grace 150 ms");
+  if (delay == nullptr || grace == nullptr) {
+    return failures;
+  }
+  delay->setInterval(kTestDelayMs);
+  grace->setInterval(kTestGraceMs);
   auto* ok = new QPushButton(QStringLiteral("OK"));
   rowBox->addStretch(1);
   rowBox->addWidget(mark);
@@ -70,7 +104,7 @@ int busyMarkTests() {
   rowBox->addWidget(new QPushButton(QStringLiteral("Cancel")));
   column->addWidget(row);
   panel.show();
-  runUntil(50, {});
+  settle();
   const QSize hint = panel.sizeHint();
   const QSize size = panel.size();
   const QRect okAt = ok->geometry();
@@ -93,7 +127,7 @@ int busyMarkTests() {
   mark->setBusy(text);
   check(mark->busy() && mark->busyMs() >= 0 && !mark->isVisible(), "work just started: not shown yet");
   mark->setBusy(QString());
-  runUntil(BusyMark::kDelayMs + 150, {});
+  runUntil(kTestDelayMs + kMarginMs, {});
   check(shownCount == 0 && !mark->isVisible() && !mark->busy(), "quick work does not show the mark");
 
   // Slow work: shown after the delay, nothing moved.
@@ -102,10 +136,10 @@ int busyMarkTests() {
   check(runUntil(3000, [mark] { return mark->isVisible(); }), "slow work shows the mark");
   check(shownCount == 1 && mark->shown(), "shown once");
   // (A coarse timer may fire up to 5 % early.)
-  check(shownAfter >= BusyMark::kDelayMs * 9 / 10, "shown only after its delay");
+  check(shownAfter >= kTestDelayMs * 9 / 10, "shown only after its delay");
   check(mark->accessibleName() == text, "the work's text is its accessible name");
   check(mark->toolTip() == text, "and its tooltip");
-  runUntil(50, {});
+  settle();
   check(panel.sizeHint() == hint && panel.size() == size, "the shown mark changes no size");
   check(ok->geometry() == okAt, "nor OK's place");
 
@@ -114,7 +148,7 @@ int busyMarkTests() {
   mark->setBusy(QString());
   check(mark->isVisible(), "shown during its grace");
   mark->setBusy(text);
-  runUntil(BusyMark::kGraceMs + 150, {});
+  runUntil(kTestGraceMs + kMarginMs, {});
   check(mark->isVisible() && hiddenCount == 0 && shownCount == 1, "work that follows at once keeps it shown");
 
   // The end: hidden after its grace, nothing moved.
@@ -122,7 +156,7 @@ int busyMarkTests() {
   check(!mark->busy() && mark->busyMs() < 0, "no work once ended");
   check(runUntil(3000, [mark] { return !mark->isVisible(); }), "hidden once the work has ended");
   check(hiddenCount == 1 && !mark->shown(), "hidden once");
-  runUntil(50, {});
+  settle();
   check(panel.sizeHint() == hint && panel.size() == size && ok->geometry() == okAt,
         "the hidden mark leaves the size as it was");
   return failures;

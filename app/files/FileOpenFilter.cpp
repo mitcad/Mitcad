@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "files/FileOpenFilter.hpp"
 
-#include <QApplication>
+#include "framework/DeliveryWait.hpp"
+#include "framework/ModelBusyDrop.hpp"
+
 #include <QEvent>
 #include <QFileOpenEvent>
 #include <QTimer>
@@ -17,6 +19,10 @@ FileOpenFilter::FileOpenFilter(QObject* parent) : QObject(parent) {}
 void FileOpenFilter::setHandler(std::function<void(const QString&)> handler) {
   m_handler = std::move(handler);
   schedule();
+}
+
+void FileOpenFilter::setBusy(std::function<bool()> busy) {
+  m_busy = std::move(busy);
 }
 
 bool FileOpenFilter::eventFilter(QObject* watched, QEvent* event) {
@@ -62,17 +68,26 @@ void FileOpenFilter::deliverNext() {
   if (!m_handler || m_pending.isEmpty()) {
     return;
   }
-  if (QApplication::activeModalWidget() != nullptr) {
-    // A dialog waits for an answer: try again shortly.
+  if (deliveryWaits(this, m_busy, [this] { deliverNext(); })) {
+    // A dialog waits for an answer, or a design is opening (mitcad#6763:
+    // this timer also fires in the turns of the event loop that an open
+    // lets happen): asked again then, the files kept in their order.
     m_scheduled = true;
-    QTimer::singleShot(200, this, [this] { deliverNext(); });
+    if (!m_waiting) {
+      m_waiting = true;
+      qDebug().noquote() << QStringLiteral("File open event waits: %1 to open").arg(m_pending.size());
+    }
     return;
   }
+  m_waiting = false;
   const QString path = m_pending.takeFirst();
-  // The handler can run a dialog's event loop, in which more files arrive:
-  // the next round is scheduled before it starts.
+  // Caught here: on macOS an exception does not pass through Qt's frames
+  // to Application::notify (ModelBusyDrop.hpp).
+  dropWhenModelBusy(QStringLiteral("a file or link the system opens"), [&] { m_handler(path); });
+  // After the handler, so that what it queued for this file (an import's
+  // start) comes before the next one. A file that arrives while the handler
+  // runs a dialog's event loop schedules itself.
   schedule();
-  m_handler(path);
 }
 
 } // namespace mitcad

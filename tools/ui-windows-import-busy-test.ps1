@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/framework/InputTurn.hpp app/framework/DocumentSession.cpp app/MainWindow.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
-# check-all sources: core/dwg core/ffi/src/dwg_import.rs tools/cli tools/ui-scripts/import-busy.mitcad-ui
+# check-all sources: core/dwg core/ffi-imports/src/dwg_import.rs tools/cli tools/ui-scripts/import-busy.mitcad-ui
 # An import that finishes while a job holds the model (mitcad#6319) in the
 # build VM, as tools/ui-import-busy-test.sh on Linux: the shared steps
 # tools/ui-scripts/import-busy.mitcad-ui on the DWG reader's test drawing

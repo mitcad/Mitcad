@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: MIT
+# Delete and Ctrl+Z in the drawing's 2D drafting (mitcad#6791, cloud report
+# 2473) on drafting-sketch-mode.json: Drawing1 with one A3 sheet, its model
+# space empty.
+#   1. The Model tab: a line drawn, clicked and erased by Delete with the
+#      focus on the drawing area, one undo step; Ctrl+Z, its Ctrl pressed
+#      first as on a keyboard (which gives the command line the focus),
+#      brings it back; Ctrl+Y and Ctrl+Z again.
+#   2. The same after a command was typed, the focus in the command line's
+#      empty field: Delete and Ctrl+Z, then Backspace and Ctrl+Z.
+#   3. With text in the field and the line selected, Backspace, Ctrl+Z and
+#      Delete edit the text; nothing is erased or undone.
+#   4. While Line runs Delete does nothing and Backspace takes back the last
+#      point; Ctrl+Z ends Line and takes it back whole.
+#   5. Sketch Mode: Delete and Ctrl+Z on the drawing area.
+#   6. A sheet's paper space: what Select selected, Delete and Ctrl+Z in
+#      the field.
+# The driver's clicks leave the focus where it is, so it is given by name.
+# Windows' session 0 paints a widget only when it is grabbed: the drawing
+# area is painted by a screenshot before the first click on it.
+# Run by tools/ui-windows-drafting-keys-6791-test.ps1 (Windows),
+# tools/ui-drafting-keys-6791-test.sh (Linux, hidden Xvfb) and
+# tools/ui-macos-drafting-keys-6791-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing Model tab at '
+wait-log '^Drawing command line at '
+wait-idle
+
+mark
+click-logged '^Drawing Model tab at '
+wait-log '^Drawing model space shown: D1'
+wait-log '^Ribbon button drafting[.]sketch_mode at '
+wait-idle
+mark
+click-logged '^Drawing command line at '
+focus-widget draft_command_field
+key shift
+expect-focus-widget draft_command_field
+wait-log '^Drafting commands: '
+wait-idle
+
+# 1. The reported case: a line, clicked, Delete, Ctrl+Z.
+mark
+type line
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 10,10
+key Return
+wait-log '^Drafting command line: (?=.*"base":.10,10.)(?=.*"prompt":"Next point")'
+type 50,10
+key Return
+wait-log '^Drafting command line: (?=.*"base":.50,10.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+wait-idle
+screenshot-widget draftingCanvas '${MITCAD_TEST_WORK}/keys-line.png'
+wait-idle
+mark
+drafting-click 20 10
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+mark
+focus-widget draftingCanvas
+expect-focus-widget draftingCanvas
+key Delete
+wait-log '^Drafting Delete: 1 selected$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,10],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"document"}' 'undo' '^Erase in the model space of Drawing1$'
+expect-focus-widget draftingCanvas
+wait-idle
+mark
+key-chord ctrl z
+wait-log '^Undo: Erase in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,10],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"document"}' 'undo' '^Line in the model space of Drawing1$'
+wait-idle
+mark
+key ctrl+y
+wait-log '^Redo: Erase in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,10],"tolerance":0.5}' 'entity' '^null$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Erase in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,10],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+
+# 2. After a command was typed: the field has the focus.
+mark
+focus-widget draft_command_field
+type line
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 10,30
+key Return
+wait-log '^Drafting command line: (?=.*"base":.10,30.)(?=.*"prompt":"Next point")'
+type 50,30
+key Return
+wait-log '^Drafting command line: (?=.*"base":.50,30.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the model space of Drawing1")'
+wait-idle
+mark
+drafting-click 20 30
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+mark
+expect-focus-widget draft_command_field
+key Delete
+wait-log '^Drafting Delete: 1 selected$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the model space of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,30],"tolerance":0.5}' 'entity' '^null$'
+wait-idle
+mark
+expect-focus-widget draft_command_field
+key ctrl+z
+wait-log '^Undo: Erase in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,30],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+mark
+drafting-click 20 30
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+mark
+key Backspace
+wait-log '^Drafting Delete: 1 selected$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the model space of Drawing1")'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Erase in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,30],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+
+# 3. Text in the field (digits, which no command's name completes).
+mark
+drafting-click 20 30
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+mark
+type 778
+key Backspace
+expect-widget-property draft_command_field text 77
+key ctrl+z
+expect-widget-property draft_command_field text 778
+key Home
+key Delete
+expect-widget-property draft_command_field text 78
+expect-no-log '^Drafting Delete: '
+expect-no-log '^Undo: '
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,30],"tolerance":0.5}' 'entity.type' '^LINE$'
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^1$'
+key Escape
+wait-idle
+expect-model-text '{"query":"drafting_selection","drawing":"D1"}' 'count' '^0$'
+
+# 4. While a command runs.
+mark
+type line
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 10,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.10,50.)(?=.*"prompt":"Next point")'
+type 50,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.50,50.)(?=.*"prompt":"Next point")'
+wait-idle
+mark
+key Delete
+wait-idle
+expect-no-log '^Drafting Delete: '
+expect-no-log '^Drafting command line: '
+key Backspace
+wait-log '^Drafting command line: (?=.*"base":.10,50.)(?=.*"prompt":"Next point")'
+type 50,50
+key Return
+wait-log '^Drafting command line: (?=.*"base":.50,50.)(?=.*"prompt":"Next point")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,50],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drafting command ended by Undo or Redo: line$'
+wait-log '^Drafting command line: (?=.*"ended":"cancelled")'
+wait-log '^Undo: Line in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,50],"tolerance":0.5}' 'entity' '^null$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,30],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+
+# 5. Sketch Mode.
+mark
+click-logged '^Ribbon button drafting[.]sketch_mode at '
+wait-log '^Drafting Sketch Mode: on$'
+wait-idle
+mark
+drafting-click 20 10
+wait-log '^Drafting selection: 1 selected by click, picked '
+wait-idle
+mark
+focus-widget draftingCanvas
+key Delete
+wait-log '^Drafting Delete: 1 selected$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the model space of Drawing1")'
+wait-idle
+mark
+key-chord ctrl z
+wait-log '^Undo: Erase in the model space of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","at":[20,10],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+
+# 6. A sheet's paper space.
+mark
+click-logged '^Drawing Sheet tab 1 at '
+wait-log '^Drafting Sketch Mode: off$'
+wait-idle
+mark
+focus-widget draft_command_field
+type line
+key Return
+wait-log '^Drafting command line: (?=.*"command":"line")(?=.*"prompt":"First point")'
+type 100,150
+key Return
+wait-log '^Drafting command line: (?=.*"base":.100,150.)(?=.*"prompt":"Next point")'
+type 200,150
+key Return
+wait-log '^Drafting command line: (?=.*"base":.200,150.)(?=.*"prompt":"Next point")'
+key Return
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Line in the paper space of Sheet1 of Drawing1")'
+wait-idle
+mark
+type select
+key Return
+wait-log '^Drafting command line: (?=.*"command":"select")(?=.*"prompt":"Select entities")'
+type all
+key Return
+wait-log '^Drafting command line: (?=.*"prompt":"Select entities")(?=.*"selected":[1-9])'
+key Return
+wait-log '^Drafting command line: (?=.*"message":"[0-9]+ entit(y|ies) selected\.")(?=.*"ended":"finished")'
+wait-idle
+mark
+key Delete
+wait-log '^Drafting Delete: [1-9][0-9]* selected$'
+wait-log '^Drafting command line: (?=.*"ended":"finished")(?=.*"undo":"Erase in the paper space of Sheet1 of Drawing1")'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[150,150],"tolerance":0.5}' 'entity' '^null$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Erase in the paper space of Sheet1 of Drawing1$'
+expect-model-text '{"query":"drafting_pick","drawing":"D1","sheet":0,"at":[150,150],"tolerance":0.5}' 'entity.type' '^LINE$'
+wait-idle
+expect-never '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

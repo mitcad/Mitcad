@@ -216,8 +216,7 @@ impl<K: Kernel> Document<K> {
                 continue;
             }
             following.gone.borrow_mut().clear();
-            let Some(def) = edit_def(&entry.def, &mut |value| Ok(rename_value(value, &rename)))?
-            else {
+            let Some(def) = edit_def(&entry.def, &mut |value| rename_value(value, &rename))? else {
                 continue;
             };
             let gone = std::mem::take(&mut *following.gone.borrow_mut());
@@ -282,7 +281,9 @@ impl<K: Kernel> Document<K> {
     /// read of the unchanged file records them. A link shown by its
     /// envelope and a board's have none to record; nor has a design without
     /// bodies, while it has none (one linked with its sketches and
-    /// construction geometry records them since mitcad#3800).
+    /// construction geometry records them since mitcad#3800). Likewise
+    /// where they do not record their threads yet (mitcad#6575), or not
+    /// all that is read of them now (mitcad#6703).
     pub(super) fn link_lacks_face_names(&self, link: &ExternalLink) -> bool {
         if link.envelope.is_some() || link.board.is_some() {
             return false;
@@ -299,7 +300,14 @@ impl<K: Kernel> Document<K> {
                 Some(FeatureDef::Base(base)) => Some(base),
                 _ => None,
             })
-            .any(|base| base.bodies.iter().any(|b| !b.mesh && b.source.is_none()))
+            .any(|base| {
+                base.bodies.iter().any(|b| {
+                    !b.mesh
+                        && b.source.as_ref().is_none_or(|source| {
+                            source.threads.as_ref().is_none_or(|t| !t.is_current())
+                        })
+                })
+            })
     }
 
     /// The reference(s) in `pick` (any JSON form: a drawing's pick, a
@@ -326,8 +334,7 @@ impl<K: Kernel> Document<K> {
         let entry = Arc::clone(&self.state.features[position]);
         let state = &self.state;
         let propose = |text: &str| proposed_text(state, text);
-        let Some(def) = edit_def(&entry.def, &mut |value| Ok(rename_value(value, &propose)))?
-        else {
+        let Some(def) = edit_def(&entry.def, &mut |value| rename_value(value, &propose))? else {
             return Err(super::invalid(format!(
                 "{} uses no geometry of a linked design that another was proposed for; pick it \
                  again in its panel",
@@ -511,20 +518,28 @@ fn linked_faces<K: Kernel>(kernel: &K, feature: FeatureUid, shape: &K::Shape) ->
 /// What a linked body records of where it comes from (mitcad#3643): `body`
 /// in the source design and the names of the faces of `shape`, its shape
 /// there, in its face order (none where the kernel cannot list them: the
-/// record then names no face, and is not asked for again); None for a mesh
+/// record then names no face, and is not asked for again), with what it
+/// records of its threads (mitcad#6575) by those names; None for a mesh
 /// body.
 pub(super) fn linked_source<K: Kernel>(
     kernel: &K,
     body: String,
     shape: &K::Shape,
+    threads: &dyn Fn(&[Vec<String>]) -> super::LinkedThreads,
 ) -> Option<LinkedSource> {
     if kernel.body_kind(shape).ok() == Some(crate::exchange::BodyKind::Mesh) {
         return None;
     }
-    let faces = kernel.faces(shape).unwrap_or_default();
+    let faces: Vec<Vec<String>> = kernel
+        .faces(shape)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|face| face.names)
+        .collect();
     Some(LinkedSource {
         body,
-        faces: faces.into_iter().map(|face| face.names).collect(),
+        threads: Some(threads(&faces)),
+        faces,
         proposed: BTreeSet::new(),
     })
 }
@@ -1258,6 +1273,7 @@ mod tests {
                 edges: Vec::new(),
                 bounds: None,
                 parts: Vec::new(),
+                prisms: Vec::new(),
             },
             faces,
             first,

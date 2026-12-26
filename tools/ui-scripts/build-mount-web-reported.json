@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Run on the reported design of mitcad#6698 (tools/ui-build-mount-web-test.sh, a private test file): the download the report is about, its bodies (F37) written to @STEP@, which the test replaces, in their component's coordinates; then the design as it was before that download (its component, O18, deleted and nothing isolated). The earlier download (F35), whose component has the name, is after the timeline marker, as the reporter had it: it has no bodies to write there."},
+  {"cmd": "set_isolation", "items": []},
+  {"cmd": "export", "path": "@STEP@", "format": "step", "coordinates": "component",
+   "bodies": ["F37.b0", "F37.b1", "F37.b2", "F37.b3", "F37.b4", "F37.b5", "F37.b6"]},
+  {"cmd": "delete_occurrence", "occurrence": "O18"}
+]

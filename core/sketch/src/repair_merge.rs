@@ -15,9 +15,10 @@
 //!    group's union takes no counter in, which keeps the counters.
 //! 3. Each curve of a group is split where the others cross it, by the
 //!    sketch's own Split at Point (Break between the first two crossings
-//!    for a closed curve). A piece stays where the area the group covers
-//!    is on one of its sides and not on the other: pieces inside another
-//!    outline and pieces two outlines share back to back go.
+//!    for a closed curve, a spline whose own two ends meet among them,
+//!    mitcad#6888). A piece stays where the area the group covers is on
+//!    one of its sides and not on the other: pieces inside another outline
+//!    and pieces two outlines share back to back go.
 //! 4. The kept pieces' ends at a crossing are joined, and pieces two
 //!    outlines share the same way round are one again (Remove
 //!    Duplicates' exact round).
@@ -163,8 +164,7 @@ impl SketchEdit<'_> {
                         let Some(c) = solved.curves.get(&piece) else {
                             continue;
                         };
-                        let (lo, hi) = c.domain();
-                        let [m, d, _] = c.eval(0.5 * (lo + hi));
+                        let [m, d, _] = c.eval(smooth_middle(c));
                         let length = norm(d);
                         if length <= 0.0 {
                             continue;
@@ -232,8 +232,9 @@ impl SketchEdit<'_> {
             return Ok(vec![id]);
         };
         let mut pieces = vec![id];
-        let closed = self.def.entity(id).is_some_and(|e| e.kind.ends().is_none());
-        if closed {
+        // By its shape, as Break and Split at Point take it: a spline whose
+        // own two ends meet is closed too (mitcad#6888).
+        if curve.is_closed() {
             // A closed curve met once only touches the other outline.
             if places.len() < 2 {
                 return Ok(pieces);
@@ -295,6 +296,27 @@ fn root(group: &mut [usize], k: usize) -> usize {
         at = up;
     }
     r
+}
+
+/// A parameter inside a curve where it has no corner: the middle, of a
+/// spline the middle of its longest knot span. A piece that runs on through
+/// the place where a spline's own two ends met has a corner there, which may
+/// be its middle (mitcad#6888); beside the tip of a sharp one both sides are
+/// outside.
+fn smooth_middle(c: &Curve2) -> f64 {
+    let (lo, hi) = c.domain();
+    let (mut from, mut to) = (lo, hi);
+    if let Curve2::Nurbs(n) = c {
+        let (knots, _) = n.distinct_knots();
+        let longest = knots
+            .windows(2)
+            .filter(|w| w[0] >= lo && w[1] <= hi)
+            .max_by(|v, w| (v[1] - v[0]).total_cmp(&(w[1] - w[0])));
+        if let Some(w) = longest {
+            (from, to) = (w[0], w[1]);
+        }
+    }
+    0.5 * (from + to)
 }
 
 /// Whether the curve passes from one side of the outline `shape` to the

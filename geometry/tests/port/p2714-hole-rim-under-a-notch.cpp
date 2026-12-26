@@ -118,7 +118,7 @@ void check_exact(const char* what, const TopoDS_Shape& body, const TopoDS_Shape&
     return;
   }
   CHECK(port::valid(shape));
-  CHECK_NEAR_TOL(port::volume_of(shape), 3200.0 - 31.5 * kPi, 1e-9);
+  CHECK_NEAR(port::volume_of(shape), 3200.0 - 31.5 * kPi);
   CHECK(port::count_of(shape, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
   const TopoDS_Shape frustum =
       BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0, 0, -1.5), gp_Dir(0, 0, 1)), 1.5, 3.0, 1.5).Shape();
@@ -142,7 +142,7 @@ void check_exact(const char* what, const TopoDS_Shape& body, const TopoDS_Shape&
 void check_placing(const char* what, Block where) {
   const TopoDS_Shape body = notched_body(where);
   CHECK(port::valid(body));
-  CHECK_NEAR_TOL(port::volume_of(body), 3200.0 - 27.0 * kPi, 1e-9);
+  CHECK_NEAR(port::volume_of(body), 3200.0 - 27.0 * kPi);
   const std::vector<TopoDS_Edge> rim = rim_of(body);
   CHECK(rim.size() == 1);
   if (rim.size() != 1) {
@@ -174,7 +174,7 @@ void test_narrower_chamfer_unchanged() {
       // (A chamfer of distance d on a rim of radius 1.5 between a plane and
       // a cylinder at a right angle takes 2 pi (1.5 + d / 3) d^2 / 2.)
       const double taken = kPi * (1.5 + 1.49 / 3.0) * 1.49 * 1.49;
-      CHECK_NEAR_TOL(port::volume_of(shape), 3200.0 - 27.0 * kPi - taken, 1e-9);
+      CHECK_NEAR(port::volume_of(shape), 3200.0 - 27.0 * kPi - taken);
       CHECK(port::count_of(shape, TopAbs_FACE) == port::count_of(body, TopAbs_FACE) + 1);
     }
   }

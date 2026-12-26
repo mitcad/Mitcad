@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Weld along a seam (mitcad#6562) for tools/ui-scripts/weld-seam.mitcad-ui: a tube along z, 140 round outside and 132 inside, 100 long, open along its side towards -y by a slot 4 wide: one body, Body1 (F1.b0), 169302.409385 mm3."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 140, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 132, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "combine", "target": "F1.b0", "tools": ["F2.b0"], "operation": "cut"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-2, -80], "length": 4, "width": 20, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "combine", "target": "F1.b0", "tools": ["F4.b0"], "operation": "cut"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 169302.409385, "tolerance": 1e-6}}
+]

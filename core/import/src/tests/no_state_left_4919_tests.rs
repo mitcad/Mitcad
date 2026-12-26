@@ -19,7 +19,7 @@ fn run(states_may_end: bool) -> DesignReport {
         fillet_item(2),
         extrude(3, 0, "JoinFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(items[..2].to_vec()),
@@ -32,7 +32,7 @@ fn run(states_may_end: bool) -> DesignReport {
         items: HashMap::from([(1, 1)]),
         ..TestGeometry::default()
     };
-    let mut doc = Document::new(TestKernel::default());
+    let mut doc = Document::new(replay_kernel());
     let options = Options {
         states_may_end,
         ..Options::default()

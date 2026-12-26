@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files core/import core/import-replay core/ffi/src/f3d_import.rs core/ffi/src/f3d_references.rs
+# check-all sources: app/files core/import core/import-replay core/ffi-imports/src/f3d_import.rs core/ffi-imports/src/f3d_references.rs
 # check-all sources: core/ffi/src/jobs.rs core/model-base/src/monitor.rs core/tests/test_exchange.cpp
 # Input-driven Windows UI test of an .f3z package whose design places
 # components from other documents in the package (mitcad#2703), in the

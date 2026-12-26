@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/F3dImport.cpp app/files/MissingFilesDialog.cpp app/files/IamMissingFiles.cpp
-# check-all sources: app/files/MainWindowMissingFiles.cpp app/browser/BrowserController.cpp core/ffi/src/iam_import.rs
+# check-all sources: app/files/MainWindowMissingFiles.cpp app/browser/BrowserController.cpp core/ffi-imports/src/iam_import.rs
 # check-all sources: tools/ui-scripts/iam-missing-files-locate.mitcad-ui tools/ui-scripts/iam-missing-files-dialog.mitcad-ui
 # check-all sources: tools/ui-scripts/iam-missing-files-remembered.mitcad-ui
 # Missing files of an .iam import (mitcad#2658) on macOS in Qt, as

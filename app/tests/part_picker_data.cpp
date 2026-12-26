@@ -5,7 +5,8 @@
 // round trip through the settings (an INI file in a folder of the test's
 // own), the groups' tree of two libraries' parts (mitcad#527: shared
 // groups by name, a part in two groups listed once, a group's star over
-// its subtree) and the design's used library parts read from the model's
+// its subtree; the stars of groups that moved, mitcad#6930) and the
+// design's used library parts read from the model's
 // `library_usage` answer (core/model-tests/links/src/library_tests.rs and
 // build/source_tests.rs check the model's side), and the grid's Supplier
 // filter (mitcad#949).
@@ -465,6 +466,38 @@ void groupTreeTests() {
   CHECK(favourites.starredParts().isEmpty());
 }
 
+// The stars of groups that the curators moved (mitcad#6930): each goes to
+// its group's place now, once, in its order; a star of a group that is gone
+// stays stored; kept in the settings, one change.
+void movedGroupStarTests() {
+  PartFavourites& favourites = PartFavourites::instance();
+  CHECK(favourites.starredGroups().isEmpty());
+  const QString lite = QStringLiteral("workshop/opengrid/lite");
+  favourites.setGroupsStarred({QStringLiteral("opengrid lite"), QStringLiteral("gone"), lite,
+                               QStringLiteral("opengrid")},
+                              true);
+  int changes = 0;
+  const QMetaObject::Connection counting =
+      QObject::connect(&favourites, &PartFavourites::changed, [&changes] { ++changes; });
+  const QHash<QString, QString> moved{
+      {QStringLiteral("opengrid lite"), lite},
+      {QStringLiteral("opengrid"), QStringLiteral("workshop/opengrid/standard")},
+      {QStringLiteral("not starred"), QStringLiteral("elsewhere")}};
+  favourites.moveGroups(moved);
+  const QStringList now{lite, QStringLiteral("gone"), QStringLiteral("workshop/opengrid/standard")};
+  CHECK(favourites.starredGroups() == now);
+  CHECK(!favourites.groupStarred(QStringLiteral("opengrid")));
+  CHECK(PartFavourites().starredGroups() == now);
+  // Again, and without a word of where a group went: nothing changes.
+  favourites.moveGroups(moved);
+  favourites.moveGroups({});
+  CHECK(changes == 1);
+  CHECK(favourites.groupStarred(QStringLiteral("gone")));
+  QObject::disconnect(counting);
+  favourites.setGroupsStarred(now, false);
+  CHECK(favourites.starredGroups().isEmpty());
+}
+
 // The grid's Supplier filter (mitcad#949): a component's suppliers from
 // library_search (its rows' and its own), a tile of one row's, the filter's
 // choices, a component no row of which the supplier sells hidden, and the
@@ -704,6 +737,7 @@ int partPickerDataTests() {
   orderAndSettingsTests();
   rowTests();
   groupTreeTests();
+  movedGroupStarTests();
   supplierFilterTests();
   groupCountTests();
   QSettings::setDefaultFormat(format);

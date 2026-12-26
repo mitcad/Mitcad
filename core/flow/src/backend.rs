@@ -3,6 +3,7 @@
 //! (`crate::gpu`), the same steps on both.
 
 use crate::error::FlowError;
+use crate::heat::Push;
 use crate::lattice::Q;
 use crate::tank::{OPEN, WallCell};
 
@@ -40,6 +41,26 @@ pub trait Backend {
     /// The mean flow in a box's own cells; the flow now when nothing was
     /// added to it.
     fn mean(&mut self, level: usize) -> Result<Vec<Macro>, FlowError>;
+}
+
+/// Steps the heat of a tank beside its flow ([`crate::heat::WarmTank`]).
+pub trait Heat: Backend {
+    /// What each of the bodies' cells gave at the temperatures now, in the
+    /// order of their records: to the air, to the surroundings, to another
+    /// body; and its temperature.
+    fn exchanged(&mut self) -> Result<Vec<[f32; 4]>, FlowError>;
+
+    /// The air in each fan's and vent's cells: its velocity first.
+    fn zone_air(&mut self) -> Result<Vec<Vec<Macro>>, FlowError>;
+
+    /// Moves each body's temperature and sets what the fans and vents do.
+    fn adjust(&mut self, shifts: &[f32], pushes: &[Push]) -> Result<(), FlowError>;
+
+    /// The temperatures now in a box's own cells.
+    fn warm_now(&mut self, level: usize) -> Result<Vec<f32>, FlowError>;
+
+    /// Their mean, as [`Backend::mean`].
+    fn warm_mean(&mut self, level: usize) -> Result<Vec<f32>, FlowError>;
 }
 
 /// What the walls of a cell send back at the next step, by the direction in

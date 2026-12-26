@@ -39,7 +39,7 @@
 //!   joint holds at the stored placements; one that fails or would move a
 //!   component is taken back and listed.
 //!
-//! The bridges' `.sldasm` import (`core/ffi/src/sldprt_import.rs`) calls
+//! The bridges' `.sldasm` import (`core/ffi-imports/src/sldprt_import.rs`) calls
 //! [`joints`] with its document on OCCT; the module takes any kernel of
 //! the model, so that it lives here, below the bridges, where its tests
 //! run (mitcad#4444).

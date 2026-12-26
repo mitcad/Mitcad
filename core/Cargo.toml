@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "3"
-members = ["model", "ffi", "solver", "f3d", "dxf", "import", "vcs", "zip", "freecad", "3mf", "update", "ipt", "mcp", "usdz", "ifc", "cfb", "rvt", "solidcraft", "dwg", "vec3", "dump", "asm", "f3d-names", "f3d-file", "f3d-design", "expr", "print-keys", "import-base", "import-ifc", "import-rvt", "import-fcstd", "model-api", "model-tests/support", "model-tests/api", "model-tests/appearance", "model-tests/analysis", "model-tests/sketch", "model-tests/sketch-refs", "model-tests/features-profile", "model-tests/features-solid", "model-tests/parts", "model-tests/sheet", "model-tests/assembly", "model-tests/joints", "model-tests/links", "model-tests/drawing", "model-tests/drawing-views", "model-tests/print", "model-tests/files", "model-tests/build-frames", "model-tests/build-timber", "model-base", "model-testkit", "model-build", "model-diff", "model-drawing", "sketch", "f3d-decode", "import-solidcraft", "import-replay", "import-joints", "import-sheet", "import-primitives", "../tools/testrun", "import-appearances", "ffi-staticlib", "model-tests/imports", "preview", "thumbnailer", "thumbnailer-capi", "3dm", "cam", "model-tests/cam", "subdiv", "gltf", "serp", "test-time", "pcb", "image-trace", "model-tests/features-patterns", "model-tests/features-construction", "model-tests/features-flex", "model-tests/features-surface", "model-tests/features-extrude", "model-tests/features-sweep", "model-tests/features-curves", "model-tests/features-holes", "model-tests/files-exchange", "model-tests/files-formats", "model-tests/files-designs", "model-tests/sketch-offset", "model-tests/sketch-edit", "model-tests/sketch-constraints", "model-tests/sketch-curves", "model-tests/sketch-patterns", "model-tests/sketch-points", "model-tests/sketch-text", "cloud", "model-tests/support-queries", "model-tests/support-import", "xt", "sldprt", "import-sldprt", "fea", "tetmesh", "geom2d", "drafting", "gpu", "voxel", "flow", "airfoil", "propeller", "pump", "aero", "flight", "reading", "appinfo"]
+members = ["model", "ffi", "solver", "f3d", "dxf", "import", "vcs", "zip", "freecad", "3mf", "update", "ipt", "mcp", "usdz", "ifc", "cfb", "rvt", "solidcraft", "dwg", "vec3", "dump", "asm", "f3d-names", "f3d-file", "f3d-design", "expr", "print-keys", "import-base", "import-ifc", "import-rvt", "import-fcstd", "model-api", "model-tests/support", "model-tests/api", "model-tests/appearance", "model-tests/analysis", "model-tests/sketch", "model-tests/sketch-refs", "model-tests/features-profile", "model-tests/features-solid", "model-tests/parts", "model-tests/sheet", "model-tests/assembly", "model-tests/joints", "model-tests/links", "model-tests/drawing", "model-tests/drawing-views", "model-tests/print", "model-tests/files", "model-tests/build-frames", "model-tests/build-timber", "model-base", "model-testkit", "model-build", "model-diff", "model-drawing", "sketch", "f3d-decode", "import-solidcraft", "import-replay", "import-joints", "import-sheet", "import-primitives", "../tools/testrun", "import-appearances", "ffi-staticlib", "model-tests/imports", "preview", "thumbnailer", "thumbnailer-capi", "3dm", "cam", "model-tests/cam", "subdiv", "gltf", "serp", "test-time", "pcb", "image-trace", "model-tests/features-patterns", "model-tests/features-construction", "model-tests/features-flex", "model-tests/features-surface", "model-tests/features-extrude", "model-tests/features-sweep", "model-tests/features-curves", "model-tests/features-holes", "model-tests/files-exchange", "model-tests/files-formats", "model-tests/files-designs", "model-tests/sketch-offset", "model-tests/sketch-edit", "model-tests/sketch-constraints", "model-tests/sketch-curves", "model-tests/sketch-patterns", "model-tests/sketch-points", "model-tests/sketch-text", "cloud", "model-tests/support-queries", "model-tests/support-import", "xt", "sldprt", "import-sldprt", "fea", "tetmesh", "geom2d", "drafting", "gpu", "voxel", "flow", "airfoil", "propeller", "pump", "aero", "flight", "reading", "appinfo", "ffi-kernel", "ffi-queries", "ffi-commands", "ffi-imports", "par", "model-cam", "model-leaves", "model-commands"]
 
 [workspace.package]
-version = "0.96.0"
+version = "0.97.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.89"
@@ -48,10 +48,35 @@ debug-assertions = false
 [profile.dev.package.mitcad-flow]
 opt-level = 3
 
+# The finite element solver (mitcad#6549): products of small matrices with
+# vectors are what the studies and their tests spend their time on, and
+# opt-level 1 vectorises none of them. Overflow checks and debug assertions
+# stay.
+[profile.dev.package.mitcad-fea]
+opt-level = 3
+
 # The trained section model (mitcad#6077) is asked some 3,000 times for a
 # section's curves.
 [profile.dev.package.mitcad-airfoil]
 opt-level = 3
+
+# The analysis mesher (mitcad#6539): meshing a lid of 200 x 250 mm took two
+# minutes. Most of it is FieldCraft's mesher, a path dependency and so
+# compiled incrementally: in some 250 codegen units, with nothing inlined
+# from one into another (no LTO, see above), while its loops call the
+# vector, quality and topology functions of other modules for every
+# element. In one unit they are inlined. Its files are vendored, so they
+# rarely compile again. The results are the same: no fast-math, the same
+# overflow checks and debug assertions. Our own part of it (mitcad-tetmesh)
+# likewise: the sizing of a surface asks the size field, the hash of its
+# edges and the closest points of other modules millions of times.
+[profile.dev.package.fieldcraft-mesh]
+opt-level = 3
+codegen-units = 1
+
+[profile.dev.package.mitcad-tetmesh]
+opt-level = 3
+codegen-units = 1
 
 # cargo test (the crates' test builds, core.cargo_build) keeps line tables
 # only: panics and backtraces still name the files and lines, and each test

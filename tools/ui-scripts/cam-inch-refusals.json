@@ -1,0 +1,71 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Refusals with a length in them in an inch design (mitcad#6495), tools/ui-cam-inch-refusals-test.sh: an 80 x 60 x 10 plate (F1.b0) with a 40 x 40 pocket 4 deep (F2, its floor F2:bottom) and a 5.08 mm hole 6.35 deep at (12, 12) (F3), and a shaft 40 mm across and 60 long beside it (F4.b0). Setup 1: the plate on a router, its work zero at a machine position whose X has more digits than its text in inches; Pocket 1 with a 12.7 mm bull nose whose end is flat over 6.35 mm and a stepover of 10 mm, Drill 1, whose Bottom is deeper than the hole its Hole Selection finds, Adaptive 1 (mitcad#6644), which clears the pocket from a Predrill Position in its middle with a 6.35 mm end mill, its Clearance Height of 12.7 mm below the setup's Clamp Height of 25.4 mm (mitcad#6648), and V-Carve 1 (mitcad#6503), suppressed, of the pocket's floor with a 90-degree engraving cutter. Setup 2: the shaft on a lathe with a bar of 38.1 mm. Every length is stored in mm; the design's length unit is the inch."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 80, "width": 60, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 6], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [30, 10], "length": 40, "width": 40, "height": 5, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder",
+    "plane": {"type": "fixed", "origin": [0, 0, 3.65], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [12, 12], "diameter": 5.08, "height": 7, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [150, 25], "diameter": 40, "height": 60,
+    "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [900, 400, 0]},
+      "spindle": {"min_rpm": 1000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Half inch bull nose", "shape": {"kind": "bull", "corner_radius": 3.175}, "diameter": 12.7,
+       "flute_length": 30, "length": 50, "cutting": {"spindle_rpm": 12000, "feed": 1500, "plunge_feed": 300}},
+      {"number": 2, "name": "Drill", "shape": {"kind": "drill", "point_angle": 118}, "diameter": 5.08,
+       "flute_length": 30, "length": 50, "cutting": {"spindle_rpm": 2000, "feed": 300, "plunge_feed": 200}},
+      {"number": 3, "name": "Quarter inch end mill", "shape": {"kind": "flat"}, "diameter": 6.35,
+       "flute_length": 30, "length": 50, "cutting": {"spindle_rpm": 18000, "feed": 1500, "plunge_feed": 300}},
+      {"number": 4, "name": "90 degree engraver", "shape": {"kind": "engraver", "angle": 90, "tip_diameter": 0},
+       "diameter": 6.35, "flute_length": 6, "length": 25,
+       "cutting": {"spindle_rpm": 18000, "feed": 800, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {
+      "name": "Lathe",
+      "controller": "fanuc_turning",
+      "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+      "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+      "max_feed": 5000,
+      "rapid_feed": 20000,
+      "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
+       "diameter": 20, "flute_length": 3, "length": 30}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"bodies": ["F1.b0"], "machine": "router", "placement": [725.1256789, 40, -50.8],
+    "clamp_height": 25.4,
+    "stock": {"kind": "around_bodies", "side": 0, "top": 0, "bottom": 0}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Pocket 1", "kind": {"type": "pocket"}, "tool": 1,
+    "stepover": 10, "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}],
+    "depths": {"bottom": -4}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Drill 1", "tool": 2, "inputs": [],
+    "kind": {"type": "drill", "holes": {"mode": "diameter_range", "min": 4, "max": 6}},
+    "depths": {"bottom": -9}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "Adaptive 1", "kind": {"type": "adaptive"}, "tool": 3,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}], "depths": {"bottom": -4},
+    "heights": {"clearance": 12.7},
+    "predrill_positions": [{"kind": "point", "at": {"point": [50, 30, 10]}}]}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"name": "V-Carve 1", "kind": {"type": "v_carve"}, "tool": 4,
+    "suppressed": true, "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}]}},
+  {"cmd": "cam_setup_add", "setup": {"bodies": ["F4.b0"], "machine": "lathe", "lathe": {"stock_diameter": 38.1},
+    "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5}}},
+  {"cmd": "set_units", "length": "in"}
+]

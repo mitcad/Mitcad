@@ -236,6 +236,29 @@ private:
   int m_extraWidth = 0; // the buttons added by addButton
 };
 
+// The row under a window's title bar that says whose design the window is
+// (the Parameters window, mitcad#6769): the design's tag dot and name,
+// painted as a floated panel's title row paints them (PanelTitleBar), on
+// the row's palette. Hidden without a name. It carries its design as the
+// docks do, in the properties of framework/DesignTags.hpp.
+class DesignCueRow : public QWidget {
+  Q_OBJECT
+
+public:
+  explicit DesignCueRow(QWidget* parent = nullptr);
+
+  // The design's name, tag (-1 for none) and Tab Color override (invalid
+  // for none); false when the row shows them already.
+  bool setDesignCue(const QString& design, int tag, const QColor& override);
+
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override;
+
+protected:
+  void changeEvent(QEvent* event) override;
+  void paintEvent(QPaintEvent* event) override;
+};
+
 // Applies the look to a Docked main window and keeps it in step with the
 // theme. Call it once, when the window's menus, toolbar and docks exist
 // (MainWindow::createPanels); it is the window's child.

@@ -38,6 +38,7 @@
 #include "SaveAsMesh.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -355,7 +356,7 @@ void MainWindow::saveAsMesh(const Selection& items) {
       if (options->onBed) {
         // How the bodies lie on the print bed (mitcad#731).
         qInfo().noquote() << QStringLiteral("Save As Mesh bed %1: %2")
-                                 .arg(QFileInfo(paths[i]).fileName(),
+                                 .arg(logname::file(QFileInfo(paths[i]).fileName()),
                                       printBedLog(result.value(QStringLiteral("bed")).toObject()));
       }
       for (const QJsonValue& warning : result.value(QStringLiteral("warnings")).toArray()) {

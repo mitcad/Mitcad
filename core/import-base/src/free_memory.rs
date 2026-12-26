@@ -13,6 +13,9 @@
 //! the last time (or since the least it has been resident since), and
 //! whenever its memory is tight; at most once per [`RELEASE_INTERVAL`], as
 //! it takes the arenas' locks.
+//!
+//! The same decision for the memory a selection leaves behind
+//! ([`FreeMemoryRelease::with_step`], mitcad#6488), with a step of its own.
 
 use std::time::{Duration, Instant};
 
@@ -30,6 +33,9 @@ pub struct FreeMemoryRelease {
     after: u64,
     /// When it was last given back.
     at: Option<Instant>,
+    /// The growth after which it is given back, for a caller that asks
+    /// seldom ([`Self::with_step`]); none for an import's.
+    step: Option<u64>,
 }
 
 impl FreeMemoryRelease {
@@ -38,6 +44,20 @@ impl FreeMemoryRelease {
         Self {
             after: resident,
             at: None,
+            step: None,
+        }
+    }
+
+    /// Given back each time the process has grown by `step` bytes since
+    /// the last time (or since its least size since), however large it is
+    /// and however soon after the last: for a caller that asks at moments
+    /// of its own, after work that freed much. Due the first time it asks,
+    /// when the process is that large.
+    pub fn with_step(step: u64) -> Self {
+        Self {
+            after: 0,
+            at: None,
+            step: Some(step),
         }
     }
 
@@ -46,13 +66,16 @@ impl FreeMemoryRelease {
     pub fn due(&mut self, resident: u64, tight: bool, now: Instant) -> bool {
         // (Freed and given back by itself meanwhile: grown from there.)
         self.after = self.after.min(resident);
-        if self
-            .at
-            .is_some_and(|at| now.saturating_duration_since(at) < RELEASE_INTERVAL)
+        if self.step.is_none()
+            && self
+                .at
+                .is_some_and(|at| now.saturating_duration_since(at) < RELEASE_INTERVAL)
         {
             return false;
         }
-        let step = RELEASE_STEP.max(self.after / 8);
+        let step = self
+            .step
+            .unwrap_or_else(|| RELEASE_STEP.max(self.after / 8));
         tight || resident >= self.after.saturating_add(step)
     }
 
@@ -97,5 +120,25 @@ mod tests {
         release.done(1100 * MIB, at(8));
         assert!(!release.due(1100 * MIB, true, at(8)));
         assert!(release.due(1100 * MIB, true, at(9)));
+    }
+
+    /// With a step of its own (mitcad#6488): given back the first time it
+    /// is asked, then each time the process has grown by the step, also
+    /// over 2 GiB and within the second; not again for memory that is in
+    /// use and stayed.
+    #[test]
+    fn a_step_of_its_own_bounds_what_stays_after_each_ask() {
+        const MIB: u64 = 1 << 20;
+        let now = Instant::now();
+        let mut release = FreeMemoryRelease::with_step(64 * MIB);
+        assert!(release.due(2249 * MIB, false, now));
+        release.done(2100 * MIB, now);
+        assert!(!release.due(2163 * MIB, false, now));
+        assert!(release.due(2164 * MIB, false, now));
+        // Nothing of it was free: the next growth counts from there.
+        release.done(2164 * MIB, now);
+        assert!(!release.due(2164 * MIB, false, now));
+        assert!(!release.due(2227 * MIB, false, now));
+        assert!(release.due(2482 * MIB, false, now));
     }
 }

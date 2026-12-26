@@ -5,8 +5,10 @@
 //! one the index gives, it has a project, units and products, and every
 //! body item of every product (the items of the representation maps its
 //! mapped items use too) decodes; what does not is listed by type with the
-//! reason, and must be among the kinds this reader leaves to the import's
-//! report. Files are named by the first 8 hex digits of their SHA-256.
+//! reason and fails the test: the corpus' bodies use no kind of item this
+//! reader leaves to the import's report, and an item of a type's map lost
+//! that way fails no other test. Files are named by the first 8 hex digits
+//! of their SHA-256.
 //! Skipped without the corpus. Building the bodies is the import's corpus
 //! test (the ctest `ifc.corpus`).
 
@@ -134,9 +136,10 @@ fn corpus_files_decode() {
         totals.0, totals.1, totals.2
     );
     for (what, n) in &not_read {
-        eprintln!("not read {n:5}: {what}");
+        failures.push(format!("not read {n:5}: {what}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(totals.0 > 0, "no IFC file in the corpus' index");
 }
 
 /// The files whose property sets are read (mitcad#496): an IFC2X3 community

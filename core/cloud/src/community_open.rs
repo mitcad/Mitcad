@@ -9,8 +9,9 @@
 //! without a sign-in (without one a limited number a day), a short-lived
 //! address of its own whose zip is a MitCad project folder: the designs,
 //! the project's marker and preview, the B-rep store the designs refer to
-//! and `ATTRIBUTION.txt`. A publication hidden by moderation answers its
-//! author with the zip itself.
+//! (with their drawings' 2D drafting under B-rep names, put into the
+//! drafting store here, mitcad#6461) and `ATTRIBUTION.txt`. A publication
+//! hidden by moderation answers its author with the zip itself.
 //!
 //! The zip comes from the network: every entry's path is checked as the
 //! project downloads' are ([`crate::workcopy`]), links and other special
@@ -32,7 +33,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
-use mitcad_model::file::{BREP_DIR, PROJECT_MARKER, write_atomically};
+use mitcad_model::file::{PROJECT_MARKER, write_atomically};
 use mitcad_vcs::remote::Control;
 use mitcad_zip::Archive;
 use reqwest::Method;
@@ -44,10 +45,11 @@ use serde_json::{Value, json};
 use crate::community::{self, AttributionEntry};
 use crate::community_parts::{
     ATTRIBUTION_FILE, PartFork, PartRecord, PartSource, Place, Wanted, answer, designs_in,
-    keep_record, needed, new_record, place, wanted,
+    keep_record, needed, new_record, place, turn, wanted,
 };
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Service, client, failure, network, segment};
+use crate::stores::is_stored_path;
 use crate::workcopy::{MARKER_TEXT, inside, is_moved_path};
 
 /// The largest zip downloaded (it is held in memory).
@@ -186,13 +188,9 @@ fn download(service: &Service, id: &str, control: Option<&Control>) -> Result<Ve
 }
 
 /// Whether the zip's file `path` is one opening needs: a design, a file of
-/// the project's own `.mitcad/` folder, its B-rep store or the attribution.
+/// the project's own `.mitcad/` folder, its stores or the attribution.
 fn is_wanted(path: &str) -> bool {
-    path == ATTRIBUTION_FILE
-        || is_moved_path(path)
-        || path
-            .strip_prefix(BREP_DIR)
-            .is_some_and(|rest| rest.starts_with('/'))
+    path == ATTRIBUTION_FILE || is_moved_path(path) || is_stored_path(path)
 }
 
 /// Unpacks the zip `data` into the new or empty folder `dir`: everything is
@@ -246,6 +244,11 @@ pub fn unpack(data: Vec<u8>, dir: &Path, control: Option<&Control>) -> Result<()
 /// files.
 fn keep(service: &Service, wanted: Wanted, folder: &Path) -> Result<PartRecord> {
     let designs = designs_in(folder, wanted.designs)?;
+    for design in &designs {
+        let content = fs::read(inside(folder, &design.path)?)
+            .map_err(|e| CloudError::io("cannot read a design of the publication", &e))?;
+        crate::stores::place_drafting(folder, &content)?;
+    }
     // The B-rep store is found by the project's marker.
     let marker = folder.join(PROJECT_MARKER);
     if !marker.is_file() {
@@ -290,6 +293,7 @@ pub fn open(
                 .with_detail(json!({"code": "no_design"})),
         );
     }
+    let _turn = turn(service, dir, &wanted, control)?;
     let folder = match place(service, dir, &wanted, false)? {
         Place::Kept(folder, record) => return Ok(answer(&folder, &record, true)),
         Place::Free(folder) => folder,
@@ -330,6 +334,7 @@ mod tests {
             ".mitcad/project.json",
             ".mitcad/preview.png",
             ".mitcad/brep/ab/abcd.brep.zlib",
+            ".mitcad/drafting/ab/abcd.json",
             "ATTRIBUTION.txt",
         ] {
             assert!(is_wanted(path), "{path}");

@@ -441,6 +441,8 @@ fn a_printed_bar_in_tension_has_its_safety_factors_and_mass() {
         structural: None,
         topology: None,
         printed: Some(printed),
+        vibration: None,
+        impact: None,
     };
     let read = mitcad_fea::store::decode(&mitcad_fea::store::encode(&stored)).expect("read back");
     assert_eq!(read, stored);

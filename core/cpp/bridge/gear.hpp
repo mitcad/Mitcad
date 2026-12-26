@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/gear.rs (mitcad#472). The profile types
+// C++ half of core/ffi-kernel/src/kernel/gear.rs (mitcad#472). The profile types
 // are the ones the profile bridge generates.
 
 #include <memory>

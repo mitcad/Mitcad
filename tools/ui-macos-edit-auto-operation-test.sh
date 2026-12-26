@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CommandSessionAuto app/commands/ExtrudeCommands.cpp core/model/src/document/auto_operation.rs
+# check-all sources: app/framework/CommandSessionAuto app/commands/ExtrudeCommands.cpp core/model-commands/src/document/auto_operation.rs
 # check-all sources: app/platform/macos/NativeForms app/platform/macos/NativeMacWindow app/platform/macos/NativeTestInput
 # check-all sources: app/framework/ExtrudeStartPreference.cpp
 # Edits keep their stored operation (mitcad#868) through the chosen panel:

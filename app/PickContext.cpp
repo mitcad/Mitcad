@@ -207,6 +207,11 @@ class EdgeFirstSelector : public StdSelect_ViewerSelector3d {
   DEFINE_STANDARD_RTTI_INLINE(EdgeFirstSelector, StdSelect_ViewerSelector3d)
 
 public:
+  // Room for `more` objects to come (reserveDisplayed, mitcad#6489).
+  void reserveObjects(std::size_t more) {
+    myMapOfObjectSensitives.ReSize(static_cast<std::size_t>(myMapOfObjectSensitives.Extent()) + more);
+  }
+
   void SortResult() const override {
     StdSelect_ViewerSelector3d::SortResult();
     // The rules' own time (pickWork(), mitcad#5877), without the trees they
@@ -1634,6 +1639,11 @@ public:
     mgrSelector = new SelectMgr_SelectionManager(new EdgeFirstSelector());
     timeSearchTrees();
   }
+
+  // Room for `more` objects to come (reserveDisplayed, mitcad#6489).
+  void reserveObjects(std::size_t more) {
+    myObjects.ReSize(static_cast<std::size_t>(myObjects.Extent()) + more);
+  }
 };
 
 } // namespace
@@ -1655,6 +1665,15 @@ PickCost pickCost(const occ::handle<AIS_InteractiveContext>& context) {
 PickWork pickWork(const occ::handle<AIS_InteractiveContext>& context) {
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   return selector.IsNull() ? PickWork() : selector->work();
+}
+
+void reserveDisplayed(const occ::handle<AIS_InteractiveContext>& context, std::size_t more) {
+  if (const auto own = occ::handle<PickContext>::DownCast(context); !own.IsNull()) {
+    own->reserveObjects(more);
+  }
+  if (const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector()); !selector.IsNull()) {
+    selector->reserveObjects(more);
+  }
 }
 
 void queuePickTrees(const occ::handle<AIS_InteractiveContext>& context) {

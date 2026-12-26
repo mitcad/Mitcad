@@ -24,6 +24,7 @@
 #include "ChromeStyle.hpp"
 #include "ColumnShare.hpp"
 #include "CubeNest.hpp"
+#include "Diagnostics.hpp"
 #include "GlassCard.hpp"
 #include "MessageBand.hpp"
 #include "PaneMotion.hpp"
@@ -1266,6 +1267,9 @@ void FloatingLayout::layoutCards() {
 }
 
 void FloatingLayout::logCards() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   QWidget* host = window();
   if (host == nullptr || !host->isVisible()) {
     return;

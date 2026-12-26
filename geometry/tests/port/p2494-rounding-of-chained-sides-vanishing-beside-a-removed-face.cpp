@@ -42,6 +42,8 @@
 
 #include "port_test.hpp"
 
+using test::kPi;
+
 namespace {
 
 constexpr double kRadius = 2.0;
@@ -157,7 +159,6 @@ void test_box_rounding_of_five_edges() {
 void test_slot_walls_met_tangentially() {
   // the slot offset inside by w: a rectangle 50 x (20 - 2w) and a circle of
   // radius 10 - w, up to the top
-  const double kPi    = std::acos(-1.0);
   const double inner  = 10 - kWall;
   const double cavity = (50 * 2 * inner + kPi * inner * inner) * (15 - kWall);
   check_open_top(slot_with_rounded_top(), 15, cavity, "the slot");

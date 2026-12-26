@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings/DrawingSheetView.cpp app/drawings/DrawingWorkspace.cpp app/drawings/DrawingWorkspace.hpp
 # check-all sources: core/model-api/src/drawing_spacing.rs core/model-api/src/drawing_annotations.rs core/model-api/src/drawing_annotations/table_dock.rs core/model-api/src/drawing_tables.rs
-# check-all sources: core/model-drawing/src/table_dock.rs core/model-drawing/src/tables.rs core/model/src/drawing/tables_def.rs
+# check-all sources: core/model-drawing/src/table_dock.rs core/model-drawing/src/tables.rs core/model-leaves/src/drawing/tables_def.rs
 # check-all sources: tools/ui-scripts/drawing-table-dock.mitcad-ui tools/ui-scripts/drawing-table-dock.json
 # Drawing tables docked to the frame and the title block (mitcad#5473, cloud
 # report 2106) through the real UI, the input script

@@ -13,7 +13,9 @@
 
 #include <exception>
 #include <memory>
+#include <optional>
 
+#include <QJsonValue>
 #include <QTimer>
 #include <QtLogging>
 
@@ -27,13 +29,6 @@
 namespace mitcad {
 namespace {
 
-// From so many points and curves on the entry shows its progress without
-// waiting for the time a job waits for its own: the change of state and
-// the first frames of a sketch of 45 000 to 56 000 took one to three
-// seconds in the bundle checks, after a read of a quarter to a third of a
-// second. An ordinary sketch, and one of a few thousand, shows none.
-constexpr std::size_t kDenseSketchItems = 20000;
-
 // The dialog goes with sketch mode's first frame; without one (a window
 // that draws none) after this time.
 constexpr int kFirstFrameWithinMs = 1000;
@@ -42,31 +37,49 @@ constexpr int kFirstFrameWithinMs = 1000;
 
 QString MainWindow::sketchEntryJob() { return QStringLiteral("open sketch"); }
 
-bool MainWindow::prepareSketch(const QString& uid, sketch::PreparedSketch& prepared) {
+bool MainWindow::prepareSketch(const QString& uid, sketch::PreparedSketch& prepared, bool asItIs) {
   Q_ASSERT(!m_viewer->isPainting());
   ScopedTiming timing("sketch mode prepare");
   timing.setDetail(uid);
   Document& document = *m_document;
   const QByteArray request =
       compactJson(QJsonObject{{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), uid}});
+  // A dense sketch's answer as the last refresh read it (mitcad#6489): the
+  // model gave it and it was parsed then, and nothing may have changed the
+  // model since (keptRead). Not while a background evaluation runs: the job
+  // below may take its results into the model first.
+  std::optional<QueryAnswer> kept;
+  if (asItIs && !m_documentSession->backgroundEvaluationRunning()) {
+    kept = m_documentSession->keptRead(request);
+  }
+  if (kept) {
+    timing.setDetail(QStringLiteral("%1, as the last refresh read it").arg(uid));
+  }
   try {
     const bool done = m_documentSession->runReadJob(
         sketchEntryJob(), tr("Opening %1").arg(featureName(uid)),
-        [&document, &request, &prepared](ModelJob& job) {
+        [&document, &request, &prepared, &kept](ModelJob& job) {
           const auto stopIfCancelled = [&job] {
             if (job.control().is_cancelled()) {
               throw ComputationCancelled();
             }
           };
           const AttachedJob attached(document, job);
-          rust::String text = document.query(rustStr(request));
-          stopIfCancelled();
-          if (prepared.read && text == prepared.text) {
-            return; // as it was read before the timeline marker moved
+          if (kept) {
+            stopIfCancelled();
+            prepared.read = false;
+            prepared.answer = kept->value.toObject();
+            prepared.text = rust::String();
+          } else {
+            rust::String text = document.query(rustStr(request));
+            stopIfCancelled();
+            if (prepared.read && text == prepared.text) {
+              return; // as it was read before the timeline marker moved
+            }
+            prepared.read = false;
+            prepared.answer = parseObject(text);
+            prepared.text = std::move(text);
           }
-          prepared.read = false;
-          prepared.answer = parseObject(text);
-          prepared.text = std::move(text);
           stopIfCancelled();
           prepared.loaded = sketch::LoadedSketch();
           prepared.loaded.framed = prepared.loaded.model.load(prepared.answer);
@@ -84,7 +97,7 @@ bool MainWindow::prepareSketch(const QString& uid, sketch::PreparedSketch& prepa
 }
 
 void MainWindow::showSketchEntryProgress(const sketch::PreparedSketch& prepared) {
-  if (prepared.read && prepared.items() >= kDenseSketchItems) {
+  if (prepared.read && prepared.items() >= sketch::kDenseSketchItems) {
     showJobBatch(sketchEntryJob());
   }
 }

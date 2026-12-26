@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/browser/DocumentHost.hpp app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
-# check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs core/model-drawing/src core/model/src/drawing
+# check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_annotations.rs core/model-drawing/src core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-selection-rows.mitcad-ui tools/ui-scripts/drawing-selection-rows.json
 # The shared rows of several selected drawing items (mitcad#5471, GitHub
 # mitcad/Mitcad#1749) through the real UI, the input script

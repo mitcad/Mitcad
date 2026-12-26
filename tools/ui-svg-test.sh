@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files app/framework core/model core/sketch core/model-api/src/sketch.rs
+# check-all sources: app/files app/framework core/model core/model-leaves core/model-commands core/model-cam core/sketch core/model-api/src/sketch.rs
 # Insert SVG (mitcad#473) through the real UI: the test drawing of
 # core/model/data/svg (100 x 60 mm: a square ring and a disc with holes, a
 # stroked line, a text) into a new sketch, its stroke as a band; the filled
@@ -165,7 +165,9 @@ ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Insert SVG cancelled: logo.svg not inserted" "cancelled"
 ui_sync
 grep -qF "Inserted logo.svg into" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "inserted though cancelled"
-grep -q "Sketch2" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "a sketch was made though cancelled"
+# A panel may log the name it would give the new sketch: that makes none.
+grep -q "Sketch2" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -v "^Panel Insert SVG name: ") &&
+  ui_fail "a sketch was made though cancelled"
 echo "ok   nothing inserted, no sketch made"
 
 ui_finish "UI SVG test"

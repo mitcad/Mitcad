@@ -1,0 +1,94 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset with a removed face whose smooth edge lies on the seam of its own
+surface (mitcad#6343, after patch 6287).
+
+A groove cut with one cylinder has its half round bottom in two faces, split
+where the cylinder's seam runs along its lowest line. Both faces lie on the
+one surface, and the edge between them has the two curves of a seam on it.
+One half removed and the block shelled inside with sharp joins, the offset
+was not done: BRepOffset_MakeOffset's FindMixedCap (6287) left that edge out
+as the removed face's seam, which no wall ends at, and made no strip along
+it. The offset of the other half, on the same axis, met the removed face's
+surface nowhere and had no end there.
+
+BRep_Tool::IsClosed(edge, face) asks for the two curves on the face's
+surface alone. A face's seam is an edge the face holds twice, which
+BRepTools::IsReallyClosed asks for as well. The edges of a removed face are
+now asked so where its seam is left out: FindCapsMetTangentially,
+MakeCurvedCapStrips, FindMixedCap and the edges with strips in
+MakeOffsetShape, and BRepOffset_Tool::StepEdgesOnCap. For a face that holds
+its seam twice, and for an edge that is no seam, nothing changes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6343.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 90eedab2..c25470ca 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -462,7 +462,10 @@ static void FindCapsMetTangentially(
+     for (TopExp_Explorer aExp(aCap, TopAbs_EDGE); aExp.More() && bAll; aExp.Next())
+     {
+       const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
+-      if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, aCap))
++      // (mitcad#6343) Its seam is the edge it holds twice: BRep_Tool::IsClosed
++      // looks at the surface alone and is true too for an edge between two
++      // faces of one cylinder split along the cylinder's seam.
++      if (BRep_Tool::Degenerated(aE) || BRepTools::IsReallyClosed(aE, aCap))
+       {
+         // (or its seam, a cap closed on itself: a sphere cap or a cone
+         // rising to its apex, mitcad#4591)
+@@ -930,7 +933,7 @@ static bool MakeCurvedCapStrips(
+   for (TopExp_Explorer aExpE(theCap, TopAbs_EDGE); aExpE.More(); aExpE.Next())
+   {
+     const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
+-    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theCap) || theStripOf.IsBound(aE))
++    if (BRep_Tool::Degenerated(aE) || BRepTools::IsReallyClosed(aE, theCap) || theStripOf.IsBound(aE))
+     {
+       continue;
+     }
+@@ -1205,7 +1208,10 @@ static bool FindMixedCap(
+   for (TopExp_Explorer aExp(theCap, TopAbs_EDGE); aExp.More(); aExp.Next())
+   {
+     const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
+-    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theCap))
++    // (mitcad#6343: the cap's own seam alone; the edge along which a round
++    // on one cylinder is split at the cylinder's seam, one half the cap, is
++    // a smooth edge like another and needs its strip)
++    if (BRep_Tool::Degenerated(aE) || BRepTools::IsReallyClosed(aE, theCap))
+     {
+       continue;
+     }
+@@ -4608,7 +4614,7 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+       {
+         // (not its seam: inside the cap, no wall ends there, mitcad#4591)
+         const TopoDS_Edge& aEW = TopoDS::Edge(aExpE.Current());
+-        if (!BRep_Tool::Degenerated(aEW) && !BRep_Tool::IsClosed(aEW, TopoDS::Face(aIt.Value())))
++        if (!BRep_Tool::Degenerated(aEW) && !BRepTools::IsReallyClosed(aEW, TopoDS::Face(aIt.Value())))
+         {
+           aMEStrip.Add(aEW);
+         }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index a0b3affc..34b07835 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -8359,7 +8359,7 @@ void BRepOffset_Tool::StepEdgesOnCap(const TopoDS_Face&
+   for (TopExp_Explorer aExpE(theCap, TopAbs_EDGE); aExpE.More(); aExpE.Next())
+   {
+     const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
+-    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theCap) || !theAnalyse.HasAncestor(aE))
++    if (BRep_Tool::Degenerated(aE) || BRepTools::IsReallyClosed(aE, theCap) || !theAnalyse.HasAncestor(aE))
+     {
+       continue;
+     }
+@@ -8375,7 +8375,7 @@ void BRepOffset_Tool::StepEdgesOnCap(const TopoDS_Face&
+   for (TopExp_Explorer aExpE(theCap, TopAbs_EDGE); aExpE.More(); aExpE.Next())
+   {
+     const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
+-    if (BRep_Tool::Degenerated(aE) || BRep_Tool::IsClosed(aE, theCap) || !theAnalyse.HasAncestor(aE)
++    if (BRep_Tool::Degenerated(aE) || BRepTools::IsReallyClosed(aE, theCap) || !theAnalyse.HasAncestor(aE)
+         || theAnalyse.Ancestors(aE).IsEmpty())
+     {
+       continue;

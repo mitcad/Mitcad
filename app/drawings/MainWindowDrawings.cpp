@@ -45,6 +45,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/Ribbon.hpp"
+#include "DrawingSketchEditor.hpp"
 #include "DrawingTemplates.hpp"
 #include "DrawingTools.hpp"
 #include "DrawingWorkspace.hpp"
@@ -53,6 +54,7 @@
 #include "../view/VersionWatermark.hpp"
 #include "../view/SpaceMouseController.hpp"
 #include "../view/SpaceMouseSheet.hpp"
+#include "../mcp/LogNames.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "../platform/NativeMacWindow.hpp"
 #endif
@@ -237,6 +239,11 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           // A key of the sketches alone works in none of the drawing's
           // contexts: Sketch Dimension's D is the drawing's Dimension
           // there (mitcad#5674).
+          // While a drawing sketch is open on the sheet, the keys of the
+          // sketch commands it takes start them (mitcad#6318).
+          if (sheetSketchKey(key)) {
+            return false;
+          }
           return m_registry->commandWithShortcut(key, ModelShortcutContext,
                                                  [](const CommandDef& def) { return leavesDrawing(def); }) != nullptr;
         });
@@ -294,6 +301,11 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::toolChanged, this, [this](const QString& active) {
       // A tutorial's guide step hears of it too (mitcad#3253).
       noteGuideToolLater();
+      // The Design sketch editor on the sheet leaves the clicks to the
+      // drawing's own sketch tool while one is on (mitcad#6816).
+      if (m_sheetSketch != nullptr) {
+        m_sheetSketch->giveWay(drawings::isSketchTool(active));
+      }
       for (const drawings::DrawingToolDef& tool : drawings::drawingTools()) {
         if (QAction* action = m_registry->action(tool.id)) {
           action->setCheckable(true);
@@ -347,6 +359,10 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
 }
 
 bool MainWindow::isDrawingCommand(const CommandDef& def) {
+  // A drawing sketch's own tools are on the Sketch tab (mitcad#6869).
+  if (drawings::isSketchTool(def.id)) {
+    return true;
+  }
   // A command of a drawing's tabs in the default layout (mitcad#1951).
   const QString tab = defaultHome(def.id).tab;
   return tab == QStringLiteral("DRAWING") || tab == QStringLiteral("CUT SHEET") ||
@@ -598,6 +614,15 @@ void MainWindow::registerDrawingCommands() {
         return m_drawingWorkspace->component() == QStringLiteral("C0")
                    ? tr("the design has no sheet-metal body")
                    : tr("the drawing's component has no sheet-metal body of its own");
+      };
+    }
+    // Line Type, Hide, Hatch Fill, Delete Sketch Item, Finish Sketch and
+    // Cancel Sketch: only while a drawing sketch is open (mitcad#6816).
+    if (drawings::isSketchTool(id)) {
+      const std::function<bool()> open = def.enabled;
+      def.enabled = [this, open] { return open() && m_drawingWorkspace->openSketchView() > 0; };
+      def.disabledReason = [this] {
+        return drawingOpen() && !m_drawingWorkspace->isCutSheet() ? tr("open a drawing sketch first") : QString();
       };
     }
     // The Model tab (mitcad#5346): a tool that draws runs its drafting
@@ -1015,7 +1040,8 @@ void MainWindow::addDrawingsCard() {
   };
   hooks.editTitleBlock = [this](int sheet) {
     if (drawingOpen()) {
-      m_drawingWorkspace->editTitleBlock(sheet);
+      m_drawingWorkspace->afterOpenSketch(QStringLiteral("Edit Title Block"),
+                                          [this, sheet] { m_drawingWorkspace->editTitleBlock(sheet); });
     }
   };
   hooks.hide = [this](const QString& drawing, int view, int annotation, bool hidden) {
@@ -1100,6 +1126,26 @@ bool MainWindow::mayDropTitleBlock() {
 }
 
 bool MainWindow::titleBlockChanged() const { return drawingOpen() && m_drawingWorkspace->titleBlockChanged(); }
+
+bool MainWindow::keepBeforeDelete(const QJsonArray& commands) {
+  if (!drawingOpen() || !m_drawingWorkspace->editingTitleBlock()) {
+    return true;
+  }
+  // The drawing itself; a component's drawing goes with its component, and
+  // with one that holds it.
+  const bool componentDrawing = m_drawingWorkspace->component() != QStringLiteral("C0");
+  for (const QJsonValue& value : commands) {
+    const QJsonObject command = value.toObject();
+    const QString kind = command.value(QStringLiteral("cmd")).toString();
+    if ((kind == QStringLiteral("delete_drawing") &&
+         command.value(QStringLiteral("drawing")).toString() == m_drawingWorkspace->drawing()) ||
+        (componentDrawing &&
+         (kind == QStringLiteral("delete_occurrence") || kind == QStringLiteral("build_remove")))) {
+      return m_drawingWorkspace->keepTitleBlock();
+    }
+  }
+  return true;
+}
 
 void MainWindow::setRenderWorkspace(bool on) {
   if (m_ribbon == nullptr || m_ribbon->renderTabShown() == on) {
@@ -1346,7 +1392,7 @@ std::optional<QJsonObject> askLinkedView(QWidget* parent, const QJsonArray& sour
   }
   qDebug().noquote() << QStringLiteral("Insert Drawing View dialog chose: %1").arg(view->currentText());
   qDebug().noquote() << QStringLiteral("Insert Drawing View dialog: %1, %2, view %3, scale %4")
-                            .arg(design->currentText(), drawing->currentText())
+                            .arg(logname::design(design->currentText()), drawing->currentText())
                             .arg(view->currentData().toInt())
                             .arg(scale->currentData().toString());
   return out;
@@ -1386,7 +1432,10 @@ void MainWindow::insertDrawingView() {
   if (!base.isEmpty()) {
     choice.insert(QStringLiteral("base"), base);
   }
-  m_drawingWorkspace->placeLinkedView(choice);
+  // An open drawing sketch is finished first (mitcad#6819): the view is a
+  // step of its own, not one of the sketch's.
+  m_drawingWorkspace->afterOpenSketch(QStringLiteral("Insert Drawing View"),
+                                      [this, choice] { m_drawingWorkspace->placeLinkedView(choice); });
 }
 
 void MainWindow::openLinkedDrawingView(const QString& path, const QString& drawing, int sheet, int view) {
@@ -1431,33 +1480,27 @@ bool MainWindow::runEachModelCommand(const QJsonArray& commands, const QString& 
   if (m_documentSession->busy() && !m_documentSession->yieldBackgroundJob()) {
     return commands.isEmpty() || runCommand(commands.first().toObject()); // refused: the model is a job's
   }
-  const int depth = undoDepth();
+  finishSheetSketchFor(commands);
+  const UndoSteps steps = undoSteps();
   // The last refusal, as runCommand left it, kept over the merge.
   QString error;
   QString modelError;
   QString errorSubject;
   bool anyRefused = false;
   for (int i = 0; i < static_cast<int>(commands.size()); ++i) {
-    const int before = undoDepth();
+    const UndoSteps own = undoSteps();
     if (runCommand(commands.at(i).toObject())) {
       continue;
     }
     if (m_lastCancelled) {
       // A cancel takes back the whole step: the model is as it was.
-      const QString cancelError = m_lastError;
-      for (int guard = 0; guard < static_cast<int>(commands.size()) && undoDepth() > depth; ++guard) {
-        runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
-      }
-      m_lastError = cancelError;
-      m_lastCancelled = true;
+      takeBack(steps);
       refreshScene();
       showHint(tr("Computation canceled."));
       return false;
     }
     // Nothing of it kept, should a refusal have left a step.
-    for (int guard = 0; guard < 4 && undoDepth() > before; ++guard) {
-      runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}});
-    }
+    takeBack(own);
     error = m_lastError;
     modelError = m_lastModelError;
     errorSubject = m_lastErrorSubject;
@@ -1466,11 +1509,7 @@ bool MainWindow::runEachModelCommand(const QJsonArray& commands, const QString& 
       refused->append(i);
     }
   }
-  if (undoDepth() > depth + 1) {
-    runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
-                {QStringLiteral("depth"), depth},
-                {QStringLiteral("label"), label}});
-  }
+  steps.merge(label);
   if (anyRefused) {
     m_lastError = error;
     m_lastModelError = modelError;

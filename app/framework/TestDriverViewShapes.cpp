@@ -127,6 +127,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-shown-body", 3, 9, TestDriver::kIdle},
     {"capture-shown-body", 3, 3, TestDriver::kIdle},
     {"expect-shown-body-meshes", 3, 3, TestDriver::kIdle},
+    // Whether the body as the view shows it, an open command's preview
+    // included, has a face of a name (mitcad#6672).
+    {"expect-shown-face", 4, 4, TestDriver::kIdle},
     {"expect-body-edges-unmeshed", 1, 1, TestDriver::kIdle},
     {"expect-view-own-shapes", 0, 0, TestDriver::kIdle},
     {"expect-view-origin", 1, 1, TestDriver::kIdle},
@@ -255,6 +258,35 @@ void TestDriver::runViewShapeStep(const QString& name, const QStringList& a, int
       m_waitDetail = QStringLiteral("no displayed shape for %1").arg(where);
       return false;
     }, 6, QStringLiteral("display meshes differ for %1").arg(where));
+  } else if (name == QLatin1String("expect-shown-face")) {
+    const QRegularExpression re(a.at(2));
+    const bool wanted = a.at(3) == QLatin1String("yes");
+    if (!re.isValid() || (!wanted && a.at(3) != QLatin1String("no"))) {
+      fail(line, QStringLiteral("expect-shown-face <uid> <occurrence|-> <face name regex> yes|no"));
+      return;
+    }
+    const QString uid = a.at(0);
+    const QString occurrence = a.at(1) == QLatin1String("-") ? QString() : a.at(1);
+    whenReady([this, uid, occurrence, re, wanted] {
+      auto* window = qobject_cast<MainWindow*>(m_main.data());
+      if (!window || window->modelBusy()) return false;
+      for (const BodyDisplay& body : window->viewer().shownBodies()) {
+        if (QString::fromStdString(body.uid) != uid || QString::fromStdString(body.occurrence) != occurrence) continue;
+        if (!body.shape) break;
+        QStringList names;
+        for (int i = 0; i < body.shape->face_count(); ++i) {
+          for (const std::string& faceName : body.shape->face_names(i)) names << QString::fromStdString(faceName);
+        }
+        const bool found =
+            std::any_of(names.cbegin(), names.cend(), [&re](const QString& face) { return re.match(face).hasMatch(); });
+        m_waitDetail = QStringLiteral("shown %1 has the faces %2").arg(uid, names.mid(0, 12).join(QStringLiteral(", ")));
+        // (A shape without names would pass every "no".)
+        return !names.isEmpty() && found == wanted;
+      }
+      m_waitDetail = QStringLiteral("no displayed shape for %1 at %2").arg(uid, occurrence);
+      return false;
+    }, 6, wanted ? QStringLiteral("the shown %1 has no face like %2").arg(uid, a.at(2))
+                 : QStringLiteral("the shown %1 has a face like %2").arg(uid, a.at(2)));
   } else if (name == QLatin1String("expect-body-edges-unmeshed")) {
     // The body's own edges (not a stand-in's) without a 3D polygon: a job's
     // display meshing gives a solid's edges polygons on their faces' meshes

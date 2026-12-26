@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings core/model-api/src/drawing_annotations.rs
-# check-all sources: core/model-drawing/src/annotate.rs core/model/src/drawing tools/cli
+# check-all sources: core/model-drawing/src/annotate.rs core/model/src/drawing core/model-leaves/src/drawing tools/cli
 # A flange's bolt circle and the angle between its holes (mitcad#1693)
 # through the real UI, on a plate that mitcad-cli makes: 120 x 120 x 5 with
 # six holes of 10 through it on a circle of 60 about (60, 60), from 0

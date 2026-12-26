@@ -3,8 +3,8 @@
 
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    ProfileRef, References, SketchOutput,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
+    FeatureOutput, ProfileRef, References, SketchOutput,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -859,6 +859,15 @@ impl FeatureInfo for SheetRulesDef {
         self.map_params(&mut |_, id| Ok::<_, String>(value(*id)))?
             .validate()
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: its value has no stored form.
+        false
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for SheetRulesDef {
@@ -1151,6 +1160,14 @@ impl FeatureInfo for SheetFaceDef {
     }
     fn profiles(&self) -> &[ProfileRef] {
         &self.profiles
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.body)
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

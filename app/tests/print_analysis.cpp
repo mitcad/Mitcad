@@ -382,8 +382,7 @@ void gapTests() {
 
 // In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the result
 // area's overhang area, thinnest wall and narrow gaps, and the view's
-// markers and legend, in inches; a mm design (its unit "mm" or none) as
-// before, the log always in mm.
+// markers and legend, in inches; a mm design as before.
 void designUnitTests() {
   PrintAnswers answers;
   answers.overhangs = overhangAnswer();
@@ -395,14 +394,11 @@ void designUnitTests() {
   CHECK(text.contains(QStringLiteral("Narrow gaps</b> (under 0.0118 in)")));
   CHECK(text.contains(QStringLiteral("Body1 and Body2: <a href='point:20.1,10,10'>0.0079 in</a>")));
   CHECK(!text.contains(QStringLiteral("mm")));
-  for (const QString& unit : {QStringLiteral("mm"), QString()}) {
-    const QString millimetres = mitcad::printAnalysisText(answers, name, unit);
-    CHECK(millimetres.contains(QStringLiteral("Overhang: 412.5 mm² (6.2 %)")));
-    CHECK(millimetres.contains(QStringLiteral("0.50 mm</a>")));
-    CHECK(millimetres.contains(QStringLiteral("Narrow gaps</b> (under 0.3 mm)")));
-    CHECK(millimetres.contains(QStringLiteral("<a href='point:20.1,10,10'>0.20 mm</a>")));
-  }
-  CHECK(mitcad::printAnalysisLog(answers, name).startsWith(QStringLiteral("Body1 overhang 412.5 mm^2")));
+  const QString millimetres = mitcad::printAnalysisText(answers, name, QStringLiteral("mm"));
+  CHECK(millimetres.contains(QStringLiteral("Overhang: 412.5 mm² (6.2 %)")));
+  CHECK(millimetres.contains(QStringLiteral("0.50 mm</a>")));
+  CHECK(millimetres.contains(QStringLiteral("Narrow gaps</b> (under 0.3 mm)")));
+  CHECK(millimetres.contains(QStringLiteral("<a href='point:20.1,10,10'>0.20 mm</a>")));
 
   // The view: the window adds the design's unit to the overlay it shows
   // (withDesignUnit).
@@ -423,13 +419,13 @@ void designUnitTests() {
     CHECK(overlay.legend[1].second == QStringLiteral("Thin wall, under 0.0315 in"));
     CHECK(overlay.legend[2].second == QStringLiteral("Narrow gap, under 0.0118 in"));
   }
-  const mitcad::PrintOverlay millimetres =
+  const mitcad::PrintOverlay overlayMm =
       mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("mm")), overhang, thin, gap);
-  CHECK(millimetres.unit.isEmpty());
-  CHECK(millimetres.thinnestLabel == QStringLiteral("Thinnest 0.50 mm"));
-  CHECK(millimetres.narrowestLabel == QStringLiteral("Gap 0.20 mm"));
-  CHECK(millimetres.legend.size() == 3 && millimetres.legend[1].second == QStringLiteral("Thin wall, under 0.8 mm"));
-  CHECK(millimetres.legend.size() == 3 && millimetres.legend[2].second == QStringLiteral("Narrow gap, under 0.3 mm"));
+  CHECK(overlayMm.unit.isEmpty());
+  CHECK(overlayMm.thinnestLabel == QStringLiteral("Thinnest 0.50 mm"));
+  CHECK(overlayMm.narrowestLabel == QStringLiteral("Gap 0.20 mm"));
+  CHECK(overlayMm.legend.size() == 3 && overlayMm.legend[1].second == QStringLiteral("Thin wall, under 0.8 mm"));
+  CHECK(overlayMm.legend.size() == 3 && overlayMm.legend[2].second == QStringLiteral("Narrow gap, under 0.3 mm"));
   // An empty overlay stays empty.
   CHECK(mitcad::withDesignUnit(QJsonObject(), QStringLiteral("in")).isEmpty());
 }

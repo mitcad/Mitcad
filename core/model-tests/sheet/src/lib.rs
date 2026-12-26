@@ -60,3 +60,11 @@ mod sheet_punch_form_tests;
 mod sheet_thickness_4504_tests;
 // Sheet Cut projected along the sketch's normal (mitcad#6262).
 mod sheet_cut_projected_6262_tests;
+// Failed features of every type that changes a body block the sheets they
+// were to change (mitcad#6463).
+mod sheet_failed_change_6463_tests;
+// Fold along a curved line of a sheet of board (mitcad#6787).
+mod sheet_curved_fold_6787_tests;
+// The bodies a failed Thicken thickens and a failed Combine cuts with are not
+// blocked (mitcad#6843).
+mod sheet_failed_left_out_6843_tests;

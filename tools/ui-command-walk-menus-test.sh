@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverWalk.cpp
+# check-all sources: app/framework/CommandPanel.cpp app/framework/TestDriverWalk.cpp app/framework/WalkSettle.hpp
 # check-all sources: app/commands app/files/FileCommands.cpp tools/ui-scripts/command-walk.mitcad-ui
 # check-all sources: app/framework/Language.cpp tools/translations/check-lookups.py tools/ui-command-walk-lib.sh
 # check-all sources: app/icons

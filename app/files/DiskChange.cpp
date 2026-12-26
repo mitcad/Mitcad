@@ -21,7 +21,8 @@ constexpr qint64 kPiece = 1024 * 1024;
 // openToRead is in OpenToRead.cpp (mitcad#5703: mitcad-cli reads a
 // design's owner file with it too).
 
-std::optional<QString> digestOfFile(const QString& path, const std::function<bool()>& canceled) {
+std::optional<QString> digestOfFile(const QString& path, const std::function<bool()>& canceled,
+                                    QCryptographicHash* also) {
   QFile file(path);
   if (!openToRead(file)) {
     return std::nullopt;
@@ -34,6 +35,9 @@ std::optional<QString> digestOfFile(const QString& path, const std::function<boo
     }
     piece = file.read(kPiece);
     digester.add(piece);
+    if (also != nullptr) {
+      also->addData(piece);
+    }
   } while (!piece.isEmpty());
   if (file.error() != QFileDevice::NoError) {
     return std::nullopt;
@@ -41,12 +45,13 @@ std::optional<QString> digestOfFile(const QString& path, const std::function<boo
   return digester.digest();
 }
 
-DiskLook lookAtDisk(const QString& path, const QString& digest) {
-  if (const std::optional<QString> disk = digestOfFile(path)) {
+DiskLook lookAtDisk(const QString& path, const QString& digest, bool withSha256) {
+  QCryptographicHash sha256(QCryptographicHash::Sha256);
+  if (const std::optional<QString> disk = digestOfFile(path, {}, withSha256 ? &sha256 : nullptr)) {
     const DiskState state = digest.isEmpty() ? DiskState::NotCompared
                             : *disk == digest ? DiskState::AsKnown
                                               : DiskState::Changed;
-    return {state, *disk};
+    return {state, *disk, withSha256 ? QString::fromLatin1(sha256.result().toHex()) : QString()};
   }
   // A file that cannot be opened may be there all the same. Only a missing
   // directory entry can be saved without asking.

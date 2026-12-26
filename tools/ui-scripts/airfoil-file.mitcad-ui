@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: MIT
+# Airfoils from files (mitcad#6186; app/COMMANDS.md "Airfoil profile
+# rows"), in an empty design. The runner copies the made-up sections of
+# tools/ui-fixtures/airfoil-file into MITCAD_TEST_WORK.
+#   1. Sketch1's NACA 0012 of Chord = 300 mm, opened by a double-click:
+#      Profile Type Airfoil File asks for a file; root.dat is previewed and
+#      taken, the chord stays the parameter. Undo and Redo.
+#   2. Rib = Chord * 0.25 is 75 mm; a Chord of 400 mm makes it 100 mm and
+#      the section 16 283.8 mm2.
+#   3. Wing on XY: root.dat chosen with Choose File... at the root; the row
+#      below names the section, its points, its deviation in mm and the line
+#      skipped. Cancel leaves no body. Made again with a typed path, chord
+#      300 mm and a NACA 2412 of 40 mm at the tip: 693 011 mm3.
+#   4. Edited: the section is there without a file. A file whose surfaces
+#      cross and one that is not there are refused in words, and Cancel
+#      leaves the wing. second.dat in its place: 685 444 mm3; Undo.
+# The areas and volumes are those of tools/ui-fixtures/airfoil-file's
+# sections fitted by a program of its own, within 0.05 percent.
+# Run by tools/ui-airfoil-file-test.sh (Linux),
+# tools/ui-windows-airfoil-file-test.ps1 (Windows) and
+# tools/ui-macos-airfoil-file-test.sh (macOS), each in the Floating and the
+# Docked layout.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+model-command '{"cmd":"sketch.create","plane":"xy"}'
+model-command '{"cmd":"sketch.add_point","sketch":"F1","at":[-30,-100],"fixed":true}'
+model-command '{"cmd":"sketch.add_point","sketch":"F1","at":[380,100],"fixed":true}'
+model-command '{"cmd":"sketch.airfoil","sketch":"F1","designation":"0012","chord":"Chord = 300 mm"}'
+wait-idle
+
+# 1. The file in place of the values, by a double-click on the upper
+# surface at the middle of the chord.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+expect-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-undo-depth before
+mark
+sketch-dblclick 150 15.882
+wait-log '^Command Edit Airfoil started' 30
+wait-log '^Preview Edit Airfoil drawn: ' 30
+wait-idle
+expect-input-text designation '^NACA 0012$'
+mark
+qt-choice input_profile_type 'Airfoil File'
+wait-log '^Panel Edit Airfoil message: hint: Choose an airfoil file[.]$' 30
+wait-idle
+mark
+type-in '^Panel Edit Airfoil input file at ' '${MITCAD_TEST_WORK}/root.dat'
+wait-log '^Airfoil file read: ROOT SECTION, 13 points, deviation 0[.]0000' 30
+wait-log '^Preview Edit Airfoil drawn: .*, chord from \(0\.000, 0\.000\) to \(300\.000, 0\.000\), ' 30
+wait-idle
+expect-input-text chord '^300 mm$'
+mark
+button '^OK$'
+wait-log '^Edited airfoil k[0-9]+, file ROOT SECTION, trailing edge standard, chord 300 mm, ' 30
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.section.profile.name' '^ROOT SECTION$'
+mark
+command edit.undo
+wait-log '^Undo: Edit Airfoil in Sketch1$' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'airfoils.0.designation' '^NACA 0012$'
+command edit.redo
+wait-log '^Redo: Edit Airfoil in Sketch1$' 30
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-idle
+
+# 2. The chord is a parameter as before.
+model-command '{"cmd":"add_parameter","name":"Rib","unit":"mm","expression":"Chord * 0.25"}'
+wait-idle
+expect-model-parameter Rib 75
+model-command '{"cmd":"set_parameter","name":"Chord","expression":"400 mm"}'
+wait-idle
+expect-model-parameter Rib 100
+capture-model-number area '{"query":"profiles","sketch":"F1","point":[100,0],"measures":true}' 0.area
+expect-near ${area} 16283.8 0.0005
+
+# 3. At a wing's root, chosen in the file dialog, and canceled.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+mark
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Wing: .*plane xy' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+mark
+qt-choice input_root_profile_type 'Airfoil File'
+wait-log '^Panel Wing message: hint: Choose an airfoil file[.]$' 30
+wait-log '^Panel Wing action root_choose_file[.]0 at ' 10
+wait-idle
+mark
+click-logged '^Panel Wing action root_choose_file[.]0 at '
+focus-dialog '^Choose Airfoil File$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/root.dat"
+sleep 300
+key Return
+focus-main
+wait-log '^Wing file chosen: root[.]dat$' 20
+wait-log '^Panel Wing note root_file_section: ROOT SECTION: 13 point[(s)]+[.]' 10
+wait-log '^Preview Wing: ok' 30
+wait-idle
+expect-input-text root_file 'root[.]dat$'
+mark
+button '^Cancel$'
+wait-log '^Command Wing cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0' '^null$'
+
+# Made with the path typed and a tip of its own.
+mark
+command solid.wing
+expect-log '^Command Wing started' 30
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Wing: .*plane xy' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+type-in '^Panel Wing input root_chord at ' '300 mm'
+qt-choice input_tip_shape 'Own Profile'
+wait-idle
+mark
+qt-choice input_root_profile_type 'Airfoil File'
+wait-log '^Panel Wing input root_file at ' 10
+wait-idle
+mark
+type-in '^Panel Wing input root_file at ' '${MITCAD_TEST_WORK}/root.dat'
+wait-log '^Airfoil file read: ROOT SECTION, ' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added wing [(]New Body[)], span 200, root file ROOT SECTION, tip NACA 2412$' 60
+wait-idle
+capture-model-number volume '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${volume} 693011 0.0005 0
+
+# 4. Edited without its file; what is no section changes nothing.
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F2 with Wing$' 30
+wait-log '^Panel Wing note root_file_section: ROOT SECTION: 13 point[(s)]+[.]' 10
+wait-log '^Preview Wing: ok' 60
+wait-idle
+expect-choice-text root_profile_type '^Airfoil File$'
+expect-input-text root_file '^$'
+mark
+type-in '^Panel Wing input root_file at ' '${MITCAD_TEST_WORK}/crossing.dat'
+wait-log '^Panel Wing error: .*touches or crosses itself' 30
+wait-idle
+mark
+type-in '^Panel Wing input root_file at ' '${MITCAD_TEST_WORK}/absent.dat'
+wait-log '^Panel Wing error: There is no file .*absent[.]dat[.]$' 30
+wait-idle
+mark
+button '^Cancel$'
+wait-log '^Command Wing cancelled' 30
+wait-idle
+capture-model-number kept '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${kept} ${volume} 1e-9 0
+mark
+dblclick-logged '^Timeline Wing1 at '
+wait-log '^Editing F2 with Wing$' 30
+wait-log '^Preview Wing: ok' 60
+wait-idle
+mark
+type-in '^Panel Wing input root_file at ' '${MITCAD_TEST_WORK}/second.dat'
+wait-log '^Airfoil file read: SECOND SECTION, 13 points, ' 30
+wait-log '^Preview Wing: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F2' 60
+wait-idle
+capture-model-number second '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${second} 685444 0.0005 0
+command edit.undo
+wait-idle
+capture-model-number undone '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${undone} ${volume} 1e-9 0
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

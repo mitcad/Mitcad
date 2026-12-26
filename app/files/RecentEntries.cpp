@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "RecentEntries.hpp"
+#include "../mcp/LogNames.hpp"
 
 #include <algorithm>
 
@@ -108,7 +109,9 @@ QList<RecentEntry> entries(const QList<RecentEntry>& designs, const QList<Recent
 QString logLine(const QList<RecentEntry>& list) {
   QStringList parts;
   for (const RecentEntry& entry : list) {
-    parts << QStringLiteral("%1 %2").arg(kindKey(entry.kind), entry.label);
+    parts << QStringLiteral("%1 %2").arg(kindKey(entry.kind), entry.kind == RecentKind::Design
+                                                                        ? logname::design(entry.label)
+                                                                        : logname::project(entry.label));
   }
   return parts.join(QStringLiteral(" | "));
 }

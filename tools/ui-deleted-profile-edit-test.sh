@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model core/model-api tools/cli
+# check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model core/model-commands core/model-leaves core/model-cam core/model-api tools/cli
 # Editing an extrusion whose profile was deleted from its sketch: the
 # missing profile is left out and a new one picked (mitcad#1264).
 set -uo pipefail

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ConvertToFeatures.cpp app/browser/ConvertToFeatures.hpp app/browser/BrowserController.cpp
 # check-all sources: app/MainWindowContextMenu.cpp app/browser/TimelineWidget.cpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/document/convert_derived.rs core/model/src/document/copy.rs core/model-api/src/convert_derived.rs
+# check-all sources: core/model-commands/src/document/convert_derived.rs core/model/src/document/copy.rs core/model-api/src/convert_derived.rs
 # check-all sources: core/model/src/features/derived_part.rs core/model/src/features/bound_length.rs core/model/src/build core/model-build core/vcs/src/library
 # check-all sources: tools/ui-scripts/convert-features.mitcad-ui tools/ui-scripts/convert-features.json
 # check-all sources: tools/ui-scripts/convert-features-member.json tools/ui-scripts/convert-features-library.json

@@ -150,7 +150,7 @@ fn segments_between(t: &Triangulation, a: u32, b: u32) -> Vec<[Vec3; 2]> {
 }
 
 /// The faces (by index) a face name finds.
-fn face_indices(faces: &[Vec<FaceName>], name: &FaceName) -> Vec<u32> {
+pub(super) fn face_indices(faces: &[Vec<FaceName>], name: &FaceName) -> Vec<u32> {
     let text = name.to_string();
     (0..faces.len() as u32)
         .filter(|&i| faces[i as usize].iter().any(|f| f.to_string() == text))

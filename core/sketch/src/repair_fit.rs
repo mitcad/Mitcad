@@ -16,9 +16,13 @@
 //!   `trace_fit::plan` with the corner angle Max Angle; a closed stretch
 //!   that all lies within the tolerance of one circle becomes that circle.
 //! - **Joined as before:** the new curves of an open stretch end at its old
-//!   end points, so the stretch's neighbours stay joined to it.
+//!   end points, so the stretch's neighbours stay joined to it, also where
+//!   both ends are at one place, the corner of a loop (mitcad#6872). Two
+//!   end points a Coincident holds together there become one once the old
+//!   curves are gone.
 //! - **Keep Originals:** the curves fitted stay as construction geometry;
-//!   otherwise they go, with their points nothing else uses.
+//!   otherwise they go, with their points nothing else uses and a
+//!   Coincident that only held their ends together (mitcad#6870).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,8 +30,8 @@ use crate::edit::SketchEdit;
 use crate::geometry::{Curve2, P2, dist, dot, norm};
 use crate::ids::EntityUid;
 use crate::repair::{Network, network};
-use crate::trace_fit::{self, FitOptions};
-use crate::{EntityIndex, EntityKind};
+use crate::trace_fit::{self, FitOptions, TraceInsert};
+use crate::{ConstraintKind, EntityIndex, EntityKind, Ref};
 
 /// Fit to Lines and Arcs' default tolerance (mm).
 pub const FIT_TOLERANCE: f64 = 0.01;
@@ -124,6 +128,8 @@ impl SketchEdit<'_> {
         };
         let mut out = LinesAndArcs::default();
         let mut replaced: BTreeSet<EntityUid> = BTreeSet::new();
+        // The end points of the open stretches fitted that have two.
+        let mut two_ends: Vec<(EntityUid, EntityUid)> = Vec::new();
         for stretch in stretches {
             let kinds: Vec<EntityKind> = stretch
                 .curves
@@ -160,7 +166,10 @@ impl SketchEdit<'_> {
             let ends = (!stretch.closed).then(|| self.stretch_ends(&stretch));
             let made = trace_fit::insert(self, &plan)?;
             if let Some(Some((start, end))) = ends {
-                self.reconnect(&made.curves, start, end);
+                self.reconnect(&made, start, end);
+                if start != end {
+                    two_ends.push((start, end));
+                }
             }
             let [l, a, c, _] = plan.counts();
             out.lines += l;
@@ -179,6 +188,9 @@ impl SketchEdit<'_> {
             }
         } else {
             self.drop_curves(&replaced);
+            for (start, end) in two_ends {
+                self.unite_held_ends(start, end);
+            }
         }
         Ok(out)
     }
@@ -318,40 +330,51 @@ impl SketchEdit<'_> {
         Some((start, end))
     }
 
-    /// The new curves' loose ends joined into the old stretch's end points
-    /// `start` and `end`, the nearest to each.
-    fn reconnect(&mut self, made: &[EntityUid], start: EntityUid, end: EntityUid) {
-        let mut uses: BTreeMap<EntityUid, usize> = BTreeMap::new();
-        for id in made {
-            if let Some((s, t)) = self.def.entity(*id).and_then(|e| e.kind.ends()) {
-                *uses.entry(s).or_default() += 1;
-                *uses.entry(t).or_default() += 1;
-            }
-        }
-        let index = EntityIndex::new(&self.def.entities);
-        let mut loose: Vec<(EntityUid, P2)> = uses
-            .iter()
-            .filter(|(_, n)| **n == 1)
-            .filter_map(|(p, _)| Some((*p, index.point(*p)?)))
-            .collect();
-        let (Some(at_start), Some(at_end)) = (index.point(start), index.point(end)) else {
+    /// The new curves of an open stretch (`made`, one path) end at the old
+    /// stretch's end points: the first starts at `start`, the last ends at
+    /// `end`. Where the stretch starts and ends at one place the new curves
+    /// share a point of their own there (`trace_fit::insert`), which goes
+    /// as well (mitcad#6872).
+    fn reconnect(&mut self, made: &TraceInsert, start: EntityUid, end: EntityUid) {
+        let (Some(&first), Some(&last), Some(&Some((new_start, new_end)))) =
+            (made.curves.first(), made.curves.last(), made.ends.first())
+        else {
             return;
         };
-        let nearest = |loose: &[(EntityUid, P2)], to: P2| {
-            loose
-                .iter()
-                .enumerate()
-                .min_by(|a, b| dist(a.1.1, to).total_cmp(&dist(b.1.1, to)))
-                .map(|(i, _)| i)
-        };
-        let mut joins: Vec<(EntityUid, EntityUid)> = Vec::new();
-        for (old, at) in [(start, at_start), (end, at_end)] {
-            if let Some(i) = nearest(&loose, at) {
-                joins.push((loose.remove(i).0, old));
+        for (curve, new, old) in [(first, new_start, start), (last, new_end, end)] {
+            if let Some(e) = self.def.entity_mut(curve) {
+                e.kind.replace_point(new, old);
             }
         }
-        for (new, old) in joins {
-            self.merge_point(new, old);
+        let unused: BTreeSet<EntityUid> = [new_start, new_end]
+            .into_iter()
+            .filter(|p| !self.referred_to(*p, *p))
+            .collect();
+        self.drop_entities(&unused);
+    }
+
+    /// Makes the two points a stretch started and ended at one, when a
+    /// Coincident holds them together and the stretch's curves are gone: a
+    /// spline's two ends are two points for their own tangents
+    /// (`repair.rs`, mitcad#6586), which lines and arcs do not have. The
+    /// point that stays is the one the constraint's own merge keeps
+    /// ([`SketchEdit::coincident_merge`]: a fixed one, else the one more
+    /// constraints and dimensions name), and what named the other names it.
+    fn unite_held_ends(&mut self, start: EntityUid, end: EntityUid) {
+        let merge = self
+            .def
+            .constraints
+            .iter()
+            .filter(|c| c.active)
+            .find(|c| {
+                matches!(c.kind, ConstraintKind::Coincident {
+                    point: Ref::Point(p),
+                    entity: Ref::Point(q),
+                } if (p, q) == (start, end) || (p, q) == (end, start))
+            })
+            .and_then(|c| self.coincident_merge(&c.kind));
+        if let Some((keep, gone)) = merge {
+            self.merge_into(keep, gone);
         }
     }
 }

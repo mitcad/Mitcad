@@ -3,8 +3,8 @@
 # (mitcad#5673): one Local project, Shop, with plate and bracket at its top
 # and parts/gear (made by the test), and the Start page at launch.
 #   1. Shop's cards; plate pinned from its card's menu, which offers
-#      Open | Pin | Show in Folder | Rename… | Delete; its Show in Folder
-#      opens the folder that holds it (mitcad#5998).
+#      Open | Pin | Show in Folder | Rename… | Move to Project… | Delete; its
+#      Show in Folder opens the folder that holds it (mitcad#5998).
 #   2. Rename…: a name that cannot be a file's is refused and asked again,
 #      then bracket (there already) is refused by the project and asked
 #      again, then base-plate renames it as a new version; the card shows
@@ -29,7 +29,7 @@ wait-idle
 sleep 300
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Pin'
-wait-log '^Context menu: Open \| Pin \| Show in Folder \| Rename… \| Delete$' 10
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page pinned: Shop/plate\.mitcad$' 10
 wait-idle
 
@@ -38,7 +38,7 @@ wait-idle
 sleep 300
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Show in Folder'
-wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Delete$' 10
+wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page: show in folder Shop/plate\.mitcad$' 10
 wait-log '^Open URL \(test, not opened\): file:///.*/projects/Shop$' 10
 wait-idle
@@ -48,7 +48,7 @@ expect-no-qt-popup
 sleep 300
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Rename…'
-wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Delete$' 10
+wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page chosen: rename plate\.mitcad$' 10
 focus-dialog '^Rename Design$'
 wait-log '^Start page rename dialog: Shop/plate\.mitcad$' 10
@@ -80,7 +80,7 @@ wait-idle
 sleep 300
 mark
 context-menu-logged '^Start page card Shop/base-plate\.mitcad at ' 'Delete'
-wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Delete$' 10
+wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page chosen: delete base-plate\.mitcad$' 10
 focus-dialog '^Delete$'
 wait-log '^Delete dialog: base-plate\.mitcad \(' 10

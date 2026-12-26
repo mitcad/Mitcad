@@ -239,6 +239,7 @@ void applyTests() {
 
   // An installed family at 200 %: the application font's family and 20 pt.
   const QStringList families = QFontDatabase::families();
+  CHECK(!families.isEmpty());
   if (!families.isEmpty()) {
     const QString family = families.constFirst();
     QApplication::setFont(start);

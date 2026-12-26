@@ -4,13 +4,16 @@
 # tools/ui-windows-replace-component-test.ps1 (Windows) and
 # tools/ui-macos-replace-component-test.sh (macOS), on the holder
 # replace-component-holder.json: Bracket.mitcad (a 10 x 10 x 5 box, 500 mm3)
-# linked and placed twice, Joint1 on a face of Bracket:1; Bracket_v2.mitcad
-# (the box 8 mm high, 800 mm3) beside it. ASCII only: the Windows runner
+# linked and placed twice, Joint1 on a face of Bracket:1, Joint2 on the mount
+# frame end_b of Bracket:2; Bracket_v2.mitcad (the box 8 mm high, 800 mm3,
+# its mount frame named wall) beside it. ASCII only: the Windows runner
 # copies it as ASCII.
 #   1. Replace Component... from Bracket:1's browser row, Bracket_v2.mitcad
 #      typed: the replacement shows in all occurrences at once, Joint1 kept on
-#      its face; OK keeps it (the name Bracket kept), one undo step; Undo
-#      takes it back.
+#      its face, Joint2 on the frame wall, matched by order (mitcad#6931: the
+#      details say so in words, which the runners look for in the log of the
+#      captured text); OK keeps it (the name Bracket kept), one undo step;
+#      Undo takes it back.
 #   2. From Bracket:2's row, This one: Bracket_v2 shows there alone (two
 #      bodies); Cancel takes it back with the history.
 #   3. All occurrences again (mitcad#3130): the Name row shows Bracket kept
@@ -33,10 +36,12 @@ focus-dialog '^Replace Component$' 20
 type Bracket_v2.mitcad
 key tab
 wait-log '^Replace Component reference: Joint1 [(]a[)]: (name|geometry)$' 60
-wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 1, unmatched 0$' 60
+wait-log '^Replace Component reference: Joint2 [(]a[)]: order$' 60
+wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 2, unmatched 0$' 60
 wait-idle
 expect-model-bodies 1 800
 focus-dialog '^Replace Component$' 20
+capture-widget-property details replaceComponentDetails text
 button '^OK$'
 wait-log '^Replace Component: Bracket replaced by Bracket in 2 occurrences, 0 unmatched$' 30
 wait-idle
@@ -58,7 +63,7 @@ type Bracket_v2.mitcad
 key tab
 wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: ' 60
 button '^This one$'
-wait-log '^Replace Component preview: Bracket_v2[.]mitcad, this one: occurrences 1, references 0, unmatched 0$' 60
+wait-log '^Replace Component preview: Bracket_v2[.]mitcad, this one: occurrences 1, references 1, unmatched 0$' 60
 wait-idle
 expect-model-bodies 2 1300
 focus-dialog '^Replace Component$' 20
@@ -76,7 +81,7 @@ focus-dialog '^Replace Component$' 20
 type Bracket_v2.mitcad
 key tab
 wait-log '^Replace Component preview name: Bracket, own name Bracket_v2 offered$' 60
-wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 1, unmatched 0$' 60
+wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 2, unmatched 0$' 60
 wait-idle
 focus-dialog '^Replace Component$' 20
 expect-widget-property replaceComponentName text 'Bracket, kept from the replaced component'
@@ -84,7 +89,7 @@ mark
 focus-widget replaceComponentUseName
 key space
 wait-log '^Replace Component preview name: Bracket_v2, own name Bracket_v2 used$' 60
-wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 1, unmatched 0$' 60
+wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 2, unmatched 0$' 60
 wait-idle
 expect-model-bodies 1 800
 focus-dialog '^Replace Component$' 20

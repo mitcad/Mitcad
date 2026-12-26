@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser app/framework/MoveToComponentDialog.cpp app/framework/TestDriver.cpp
-# check-all sources: core/model/src/document/move_destination.rs core/model/src/document/move_features.rs
+# check-all sources: core/model-commands/src/document/move_destination.rs core/model/src/document/move_features.rs
 # check-all sources: core/model/src/features/construction/plane.rs core/model-api/src/move_features.rs tools/cli
 # check-all sources: tools/ui-scripts/browser-move-to-component.json
 # check-all sources: tools/ui-scripts/browser-move-to-component.mitcad-ui

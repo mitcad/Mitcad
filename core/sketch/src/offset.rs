@@ -992,6 +992,33 @@ pub fn seed(
 /// still move the geometry between them as one ([`carry_attached`]).
 const SAME_SHIFT: f64 = 1e-9;
 
+/// Whether [`seed`] leaves a solution (`entities`, as solved) where it is
+/// (mitcad#6627): the next solve then starts from the solution and stays
+/// there. Not where a free end lags behind its solved source: one that a
+/// curve of the user's joins, which [`place_free_ends`] leaves to the next
+/// solve, or one within [`LAGGING`].
+pub(crate) fn seeds_in_place(
+    offsets: &[SketchOffset<ParamId>],
+    entities: &[Entity],
+    held: &BTreeSet<EntityUid>,
+    value: &mut dyn FnMut(ParamId) -> Result<f64, String>,
+) -> bool {
+    let mut seeded = entities.to_vec();
+    seed(offsets, &mut seeded, held, value);
+    entities
+        .iter()
+        .zip(&seeded)
+        .all(|(a, b)| match (&a.kind, &b.kind) {
+            (EntityKind::Point { at: p }, EntityKind::Point { at: q }) => {
+                dist(*p, *q) <= SAME_SHIFT
+            }
+            (EntityKind::Circle { radius: r, .. }, EntityKind::Circle { radius: s, .. }) => {
+                (r - s).abs() <= SAME_SHIFT
+            }
+            _ => true,
+        })
+}
+
 /// The user's geometry that hangs on a point of an offset's results which
 /// [`seed`] moved, moved along by the same shift as the solve's start
 /// (mitcad#3554). The points reached from that point through the user's
@@ -3318,9 +3345,12 @@ impl SketchEdit<'_> {
         let touches = |refs: Vec<Ref>| refs.iter().any(|r| gone.contains(&r.uid()));
         def.constraints.retain(|c| !touches(c.kind.refs()));
         def.dimensions.retain(|d| !touches(d.kind.refs()));
-        // Solved as the edit's own definition is.
+        // Solved as the edit's own definition is, whose last solve stays
+        // the one kept (mitcad#6627).
         let edited = std::mem::replace(&mut self.def, def);
-        let solved = self.solved();
+        let solved = self
+            .solve_def(&self.def)
+            .map_err(|e| self.refusal(&e, false));
         self.def = edited;
         solved
     }
@@ -4163,6 +4193,8 @@ impl SketchEdit<'_> {
         self.editable(id)?;
         // A spline that follows its original pieces (mitcad#4153).
         self.fit_editable(id)?;
+        // An airfoil follows its values (mitcad#6184).
+        self.airfoil_editable(id)?;
         // A block instance keeps its block's shape (mitcad#2110).
         self.block_editable(id)?;
         let Some(e) = self.def.entity(id) else {

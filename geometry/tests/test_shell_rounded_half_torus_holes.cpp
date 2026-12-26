@@ -107,7 +107,6 @@ struct Item {
 };
 
 void check_item(const Item& item) {
-  const double kPi = std::acos(-1.0);
   const double e = item.ring + item.tube + 1.0;
   ShapePtr body = cut(made("F1", PrimitiveKind::Torus, gp_Pnt(0, 0, 0), item.ring, item.tube, 0),
                       made("F2", PrimitiveKind::Box, gp_Pnt(-e, -e, -item.tube - 1.0), 2.0 * e, 2.0 * e,

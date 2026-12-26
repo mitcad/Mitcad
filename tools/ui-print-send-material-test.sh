@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files app/browser app/framework/NoteRow.cpp app/framework/CommandPanel.cpp app/commands/MaterialCommands.cpp
-# check-all sources: core/model core/model-api core/3mf core/zip tools/cli
+# check-all sources: core/model core/model-commands core/model-leaves core/model-cam core/model-api core/3mf core/zip tools/cli
 # A component's material reaches the slicer (mitcad#1052) through the real
 # UI, on a design of two components, Lid and Box, a box each, and a PETG HF
 # material of the design with its own nozzle and bed temperatures:
@@ -14,6 +14,10 @@
 #      too: a print project cannot leave one body to the slicer, and the
 #      list shows what is sent; the line under it says the project is
 #      partly the slicer's defaults.
+#      Before a material is chosen (mitcad#6372) the line under the list says
+#      that Bambu Studio, and QIDI Studio chosen in Open in, will say that
+#      they load no settings, and that this is expected; not for OrcaSlicer,
+#      and no more once the material makes it a print project.
 #   3. Send to a (fake) Bambu Studio: the log names each part's material
 #      and own values; the 3MF's project settings (unzipped) give both
 #      parts PETG HF's filament with its temperatures; the warning says
@@ -78,10 +82,36 @@ mkdir -p "$XDG_CONFIG_HOME/Mitcad"
 printf '[print]\nslicerName=Bambu Studio (fake)\nslicerProgram=%s\nformat=3mf\n' "$WORK/fake-slicer.sh" \
   > "$XDG_CONFIG_HOME/Mitcad/Mitcad.conf"
 
+# OrcaSlicer and QIDI Studio found on PATH, for Open in; never started.
+mkdir -p "$WORK/bin"
+for program in orca-slicer qidi-studio; do
+  printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/$program"
+  chmod +x "$WORK/bin/$program"
+done
+export PATH="$WORK/bin:$PATH"
+
 ui_start_display
 ui_start_app --open "$FILE" --no-native-dialogs
 ui_step "fit (F6)"                         ui_key F6
 ui_expect_log "Body F2.b0 in O2 at" "the boxes are in the view"
+
+echo "--- 0. Geometry only: the slicer's own notice is announced (mitcad#6372)"
+NOTICE="will say that it loads no settings, only geometry; this is expected, and its own printer, process and filaments stay in use."
+ui_mark
+ui_command "Send to Slicer"
+ui_expect_new "Panel Send to Slicer note delivery: Geometry only: Bambu Studio $NOTICE" \
+  "Bambu Studio's notice is said to be expected"
+ui_mark
+ui_step "Open in: QIDI Studio"            ui_choose_text "Panel Send to Slicer input slicer" "QIDI"
+ui_expect_new "Panel Send to Slicer note delivery: Geometry only: QIDI Studio $NOTICE" "QIDI Studio's too"
+ui_mark
+ui_step "Open in: OrcaSlicer"             ui_choose_text "Panel Send to Slicer input slicer" "Orca"
+ui_expect_new "Panel Send to Slicer note delivery: Geometry only: the slicer keeps its own printer, process and filaments." \
+  "OrcaSlicer opens the file without a notice"
+ui_step "Open in: Bambu Studio"           ui_choose_text "Panel Send to Slicer input slicer" "Bambu"
+ui_expect_new "Panel Send to Slicer note delivery: Geometry only: Bambu Studio $NOTICE" "Bambu Studio again"
+ui_step "Cancel (Escape)"                 ui_key Escape
+ui_expect_new "Command Send to Slicer cancelled" "nothing sent"
 
 echo "--- 1. Material > Default Material... of the Lid: PETG HF given by the Material tool"
 ui_mark
@@ -108,6 +138,11 @@ ui_expect_new "3D Print materials: Lid: PETG HF | Box: PETG HF" \
 ui_expect_new "Panel Send to Slicer input material_1 shows: PETG HF" "the Lid's field"
 ui_expect_new "Panel Send to Slicer input material_2 shows: PETG HF" "the Box's field"
 ui_expect_new "3D Print delivery: project (partial)" "a print project, partly the slicer's defaults"
+ui_expect_new "Panel Send to Slicer note delivery: Print project: " "the line says what is sent"
+if grep -qF "$NOTICE" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG"); then
+  ui_fail "a print project is announced as a file without settings"
+fi
+echo "ok   no notice of missing settings for a print project"
 
 echo "--- 3. Send to Bambu Studio: the Lid's filament carries PETG HF's values"
 rm -f "$ARGS"

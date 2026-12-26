@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Browse Components (mitcad#1283, GitHub #136): Tools › Libraries lists
-# it once; Library Sources… from the browser; a component of a library
-# an index names shows Get Library, stays selected after the fetch and
-# is inserted; Installed, Community and Favorites; Insert from Library
+# it once; Library Sources… from the browser; Update's report closed, a
+# component selected and inserted; Installed, Community and Favorites; Insert from Library
 # and Community Library open the same window; the Floating layout. The
 # Linux test is tools/ui-browse-components-test.sh.
 add_test(NAME app.ui-windows-browse-components

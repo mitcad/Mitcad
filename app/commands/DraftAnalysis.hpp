@@ -10,6 +10,7 @@
 // share it.
 
 #include <array>
+#include <utility>
 
 #include <QColor>
 #include <QJsonArray>
@@ -24,11 +25,32 @@ namespace mitcad {
 // The least draft a face needs when none is given, degrees.
 constexpr double kDefaultDraftAngle = 1.0;
 
+// How finely the bodies are meshed for the classes (mitcad#6673): a preset
+// ("low", "medium", "high") or "custom" with the largest distance between
+// the triangles and the surface (mm) and the largest angle between
+// neighboring triangles (degrees), as Save As Mesh's (files/SaveAsMesh.hpp).
+// Medium is what every analysis had before it could be chosen.
+struct DraftRefinement {
+  QString choice = QStringLiteral("medium");
+  double surfaceDeviation = 0.03; // mm; Medium's to start a custom one from
+  double normalDeviation = 15.0;  // degrees
+
+  // What a definition and the query have as "refinement"; undefined for
+  // Medium, which neither writes.
+  QJsonValue json() const;
+  // A definition's; Medium when it has none, or one that cannot be read.
+  static DraftRefinement of(const QJsonObject& def);
+  // The input that is out of the range the model takes ("surface_deviation"
+  // or "normal_deviation"), with why in words; both empty when none is.
+  std::pair<QString, QString> problem() const;
+};
+
 // The definition (reference/construction-measure.md, "Analyses"): {"type": "draft", "bodies",
 // "pull" (a plane or line reference, or null for the design's +Z),
-// "occurrence" (the pull reference's, when not empty), "flip", "angle"}.
+// "occurrence" (the pull reference's, when not empty), "flip", "angle",
+// "refinement" (when not Medium)}.
 QJsonObject draftAnalysisDef(const QJsonArray& bodies, const QJsonValue& pull, const QString& occurrence,
-                             bool flip, double angle);
+                             bool flip, double angle, const DraftRefinement& refinement = DraftRefinement());
 // A definition's angle, the default when it has none in range.
 double draftAngleOf(const QJsonObject& def);
 
@@ -52,7 +74,8 @@ QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, cons
 // bodies separated by "; ", with several then "; total …".
 QString draftAnalysisLog(const QJsonObject& answer, const BodyNames& name);
 // What an inspection carries for the view (Inspection::printOverlay): the
-// three classes' triangles, the angle and the legend's title.
+// three classes' triangles with the faces they lie on, the bodies, the angle
+// and the legend's title.
 QJsonObject draftOverlayJson(const QJsonObject& def, const QJsonObject& answer, const QString& title);
 
 } // namespace mitcad

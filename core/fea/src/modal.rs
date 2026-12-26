@@ -62,6 +62,9 @@ use crate::solver::{Method, SolverChoice, SolverSettings, SparseLdlt, SymbolicLd
 use crate::sparse::CsrMatrix;
 use crate::tensor::SymTensor;
 
+// The vibration response by the modes (mitcad#6433).
+pub mod vibration;
+
 /// Eigenvalues of the pencil with their vectors (free components).
 type Pairs = Vec<(f64, Vec<f64>)>;
 
@@ -198,8 +201,88 @@ pub fn solve_modal(
     solver: &SolverSettings,
     control: &Control,
 ) -> Result<EigenSolution, FeaError> {
+    let Modes {
+        model,
+        system,
+        masses,
+        pairs,
+        case_name,
+        ..
+    } = modes_of(problem, settings, false, solver, control)?;
+    control.report(Stage::Recovery, 0.0);
+    let measure = Participation::of(problem, &model, &masses, control)?;
+    let mut modes = Vec::with_capacity(pairs.len());
+    let mut shapes = Vec::with_capacity(pairs.len());
+    for (lambda, vector) in pairs {
+        // Mass-normalised: vᵀ M v = 1 in the free components, the held ones
+        // zero.
+        let phi = system.global(&vector);
+        let (participation, rigid_fraction) = measure.of_mode(problem, &model, &phi);
+        let rigid = rigid_fraction > 1.0 - 1e-3;
+        modes.push(ModeInfo {
+            eigenvalue: if rigid { lambda.max(0.0) } else { lambda },
+            rigid,
+            participation,
+            effective_mass: participation.map(|g| g * g),
+        });
+        shapes.push(phi);
+    }
+    let shapes = shape_results(problem, &model, shapes, control)?;
+    control.report(Stage::Recovery, 1.0);
+    Ok(EigenSolution {
+        summary: EigenSummary {
+            kind: EigenKind::Modal,
+            modes,
+            total_mass: measure.total,
+            centre: measure.centre,
+            load_case: case_name,
+        },
+        shapes: StaticSolution {
+            cases: shapes,
+            method: Method::Direct,
+            dofs: system.count,
+            memory: system.memory.get(),
+            // The eigen solver factorises directly, on the CPU.
+            device: "CPU".to_owned(),
+        },
+    })
+}
+
+/// A modal analysis' modes on its equations, with what they were found in.
+struct Modes {
+    model: Model,
+    system: System,
+    /// The stiffness, with the prestress' part.
+    stiffness: CsrMatrix,
+    /// The mass without the point masses.
+    mass: CsrMatrix,
+    masses: PointMasses,
+    /// By ascending eigenvalue, each vector of a mass-norm of 1.
+    pairs: Pairs,
+    /// The prestress by name.
+    case_name: Option<String>,
+}
+
+/// The modes `settings` ask for; with `held` a body that can still move
+/// freely is refused by the motions it can make.
+fn modes_of(
+    problem: &StaticProblem,
+    settings: &ModalSettings,
+    held: bool,
+    solver: &SolverSettings,
+    control: &Control,
+) -> Result<Modes, FeaError> {
     control.report(Stage::Check, 0.0);
     let model = Model::check(problem, true, settings.prestress)?;
+    if held && !model.held {
+        let names: Vec<String> = problem.bodies.iter().map(|b| b.name.clone()).collect();
+        rigid::check_joined(
+            &problem.mesh,
+            &model.constraints,
+            &names,
+            &model.ties.joined,
+        )?;
+    }
     if let ModeRequest::Lowest(count) = settings.modes
         && !(1..=MAX_MODES).contains(&count)
     {
@@ -388,42 +471,14 @@ pub fn solve_modal(
         }
     };
     eigenpairs.sort_by(|a, b| a.0.total_cmp(&b.0));
-    control.report(Stage::Recovery, 0.0);
-    let measure = Participation::of(problem, &model, &masses, control)?;
-    let mut modes = Vec::with_capacity(eigenpairs.len());
-    let mut shapes = Vec::with_capacity(eigenpairs.len());
-    for (lambda, vector) in eigenpairs {
-        // Mass-normalised: vᵀ M v = 1 in the free components, the held ones
-        // zero.
-        let phi = system.global(&vector);
-        let (participation, rigid_fraction) = measure.of_mode(problem, &model, &phi);
-        let rigid = rigid_fraction > 1.0 - 1e-3;
-        modes.push(ModeInfo {
-            eigenvalue: if rigid { lambda.max(0.0) } else { lambda },
-            rigid,
-            participation,
-            effective_mass: participation.map(|g| g * g),
-        });
-        shapes.push(phi);
-    }
-    let shapes = shape_results(problem, &model, shapes, control)?;
-    control.report(Stage::Recovery, 1.0);
-    Ok(EigenSolution {
-        summary: EigenSummary {
-            kind: EigenKind::Modal,
-            modes,
-            total_mass: measure.total,
-            centre: measure.centre,
-            load_case: case_name,
-        },
-        shapes: StaticSolution {
-            cases: shapes,
-            method: Method::Direct,
-            dofs: n,
-            memory: system.memory.get(),
-            // The eigen solver factorises directly, on the CPU.
-            device: "CPU".to_owned(),
-        },
+    Ok(Modes {
+        model,
+        system,
+        stiffness,
+        mass,
+        masses,
+        pairs: eigenpairs,
+        case_name,
     })
 }
 
@@ -1412,15 +1467,9 @@ fn shape_results(
         for (element_index, tet) in mesh.elements.iter().enumerate() {
             let points = mesh.element_points(element_index);
             let u = tet.nodes.map(|node| shape[node]);
-            let mut element_strain = [SymTensor::default(); 10];
-            let mut element_stress = [SymTensor::default(); 10];
-            for (corner, xi) in element::NODE_NATURAL.iter().enumerate() {
-                let e = element::strain_at(&points, &u, *xi).ok_or_else(|| flat(element_index))?;
-                element_strain[corner] = SymTensor(e);
-                element_stress[corner] = SymTensor(element::stress_of(e, model.elastic[tet.body]));
-            }
-            strain.push(element_strain);
-            stress.push(element_stress);
+            let nodal = element::nodal_strain(&points, &u).ok_or_else(|| flat(element_index))?;
+            strain.push(nodal.map(SymTensor));
+            stress.push(nodal.map(|e| SymTensor(element::stress_of(e, model.elastic[tet.body]))));
         }
         results.push(StaticResult {
             load_case: mode_name(index),

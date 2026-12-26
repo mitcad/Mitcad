@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_templates.rs core/model-drawing/src core/model/src/drawing
+# check-all sources: core/model-api/src/drawings.rs core/model-api/src/drawing_templates.rs core/model-drawing/src core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drawing-blank-sheet.mitcad-ui tools/ui-scripts/drawing-blank-sheet.json
 # Blank chosen in Sheet... (mitcad#2325) in the build VM, as
 # tools/ui-drawing-blank-sheet-test.sh on Linux: the shared steps

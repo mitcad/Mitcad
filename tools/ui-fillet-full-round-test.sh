@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/FilletCommands.cpp app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
-# check-all sources: core/model/src/features/fillet.rs core/ffi/src/kernel/dressup.rs core/cpp/bridge/dressup.cpp
+# check-all sources: core/model/src/features/fillet.rs core/ffi-kernel/src/kernel/dressup.rs core/cpp/bridge/dressup.cpp
 # check-all sources: geometry/src/full_round.cpp geometry/src/dressup.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/fillet-full-round.mitcad-ui tools/ui-scripts/fillet-full-round.json tools/cli
 # Fillet's Full Round (mitcad#2279) through the real UI, in the Floating and

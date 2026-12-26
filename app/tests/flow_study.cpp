@@ -190,19 +190,20 @@ void rangeTests() {
         QStringLiteral("120 mm | 135 mm | 150 mm (best); Pitch: 120 mm | – | 150 mm; Thrust: 5.10 N | – | 6.70 N"));
 
   CHECK(durationText(0.4) == QStringLiteral("less than a second"));
-  CHECK(durationText(12.3) == QStringLiteral("12 s"));
-  CHECK(durationText(200.0) == QStringLiteral("3 min"));
-  CHECK(durationText(4800.0) == QStringLiteral("1 h 20 min"));
+  // A number and its unit stay on one line (mitcad#6612).
+  CHECK(durationText(12.3) == QStringLiteral("12\u00a0s"));
+  CHECK(durationText(200.0) == QStringLiteral("3\u00a0min"));
+  CHECK(durationText(4800.0) == QStringLiteral("1\u00a0h\u00a020\u00a0min"));
   // The answers outside the checks: a raw string in a macro's argument is
   // not read alike by every compiler.
   const QJsonObject timed = parsed(R"({"steps": 5, "seconds": 12})");
   const QJsonObject untimed = parsed(R"({"steps": 5, "seconds": null})");
-  CHECK(rangeEstimateText(timed).endsWith(QStringLiteral(", about 12 s")));
+  CHECK(rangeEstimateText(timed).endsWith(QStringLiteral(", about 12\u00a0s")));
   CHECK(!rangeEstimateText(untimed).isEmpty() && !rangeEstimateText(untimed).contains(QStringLiteral("about")));
   CHECK(rangeEstimateText(QJsonObject()).isEmpty());
   const QJsonObject second = parsed(R"({"steps": 5, "done": 1, "seconds_left": 12})");
   const QJsonObject ending = parsed(R"({"steps": 5, "done": 5})");
-  CHECK(rangeProgressText(second) == QStringLiteral("step 2 of 5, about 12 s left"));
+  CHECK(rangeProgressText(second) == QStringLiteral("step 2 of 5, about 12\u00a0s left"));
   // The last step stays the last one while it ends.
   CHECK(rangeProgressText(ending) == QStringLiteral("step 5 of 5"));
 }

@@ -379,12 +379,20 @@ fn terrain_volume_and_contours_inside_sketch_profiles() {
     assert_eq!(volume["empty_cells"], json!(0), "{volume}");
 
     // Extract Contours inside the ring: the mound's edge at 400 and 800
-    // mm, as sketches that recompute with the design.
-    let made = command(
-        &mut doc,
-        json!({"cmd": "extract_contours", "name": name, "interval": 400, "cell": 500,
-               "profiles": [ring]}),
-    );
+    // mm, as sketches that recompute with the design. First cancelled when
+    // the first of them is made: none stays (mitcad#6473).
+    let contours = json!({"cmd": "extract_contours", "name": name, "interval": 400, "cell": 500,
+                          "profiles": [ring]});
+    let before = (doc.to_json(), doc.undo_depth());
+    let monitor = Arc::new(RecomputeMonitor::new());
+    monitor.cancel_after(1);
+    doc.set_monitor(Some(monitor));
+    let error = refused(&mut doc, contours.clone());
+    doc.set_monitor(None);
+    assert!(error.to_lowercase().contains("cancel"), "{error}");
+    assert_eq!((doc.to_json(), doc.undo_depth()), before);
+    assert_eq!(doc.redo_label(), None);
+    let made = command(&mut doc, contours);
     let elevations: Vec<f64> = made["sketches"]
         .as_array()
         .unwrap()

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/framework/NoteRow.cpp app/framework/CommandPanel.cpp app/browser app/view app/files
-# check-all sources: app/OcctViewer.cpp app/MainWindowContextMenu.cpp core/model core/3mf core/vcs tools/cli
+# check-all sources: app/OcctViewer.cpp app/MainWindowContextMenu.cpp core/model core/model-commands core/model-leaves core/model-cam core/3mf core/vcs tools/cli
 # Print settings and materials (mitcad#640, mitcad#654, mitcad#655) through
 # the real UI, on a design of two boxes:
 #   1. 3D Print with 3MF: with no process chosen (Slicer default) Own

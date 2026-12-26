@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-par"
+description = "Reader for .par, .psm and .asm files: the document's kind and version, the stored XT bodies with their names and colours, an assembly's linked files and placements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_par"
+
+[dependencies]
+# The files are compound files.
+mitcad-cfb = { path = "../cfb" }
+# The bodies are XT data, read and converted to the neutral B-rep model.
+mitcad-xt = { path = "../xt" }
+# The style library is kept in zlib blocks (also written, for tests).
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }

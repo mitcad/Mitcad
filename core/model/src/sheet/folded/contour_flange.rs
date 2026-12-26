@@ -551,6 +551,7 @@ pub(crate) fn contour_flange<K: Kernel>(
         relieve_ends: false,
         angle_from: None,
         corner_shape: None,
+        keep_width: false,
     };
     if section.steps.len() == 1 {
         let built = super::bends::flange(&flange, ctx);

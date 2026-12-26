@@ -30,6 +30,7 @@
 #include "framework/AutoselectPanel.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/SelectionCreate.hpp"
@@ -95,6 +96,9 @@ void MainWindow::updateSelectionCreate() {
   // "Selection card create Extrude at x,y", "Selection card component
   // Copy at x,y".
   TestSync::singleShot(300, m_selectionCreate, [this] {
+    if (!uiPlacesLogged()) {
+      return;
+    }
     const std::pair<const char*, const SelectionCreatePanel*> rows[] = {{"create", m_selectionCreate},
                                                                         {"component", m_selectionComponent}};
     for (const auto& [row, panel] : rows) {
@@ -136,6 +140,9 @@ void MainWindow::updateSelectionCreate() {
 }
 
 void MainWindow::logSelectionCardSections() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (m_commandPages == nullptr || m_idlePage == nullptr || m_commandPages->currentWidget() != m_idlePage) {
     return;
   }

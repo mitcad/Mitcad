@@ -16,9 +16,9 @@
 #   f3d-mirror-features-order-test.cmake     cli.f3d_mirror_features_order
 #   f3d-relationship-sides-read-test.cmake   cli.f3d_relationship_sides_read
 #
-# A whole import takes four to five minutes, a third of it one rounding
-# (Fillet44, item 191) and another third the 75 items before the first one
-# the parts read. So the bundle checks import only what the parts read
+# A whole import takes three to five minutes, much of it the 75 items
+# before the first one the parts read. So the bundle checks import only what
+# the parts read
 # (`import-f3d --replay-items`, `replayed` below): each stretch of items
 # starts at the sketch its first item needs, on the file's bodies before
 # it, and the items between take the file's bodies. The documents the design

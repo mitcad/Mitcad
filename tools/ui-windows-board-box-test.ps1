@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetProcessCommands.cpp core/model-api/src/sheet_process.rs core/model-api/src/sheet_process core/model/src/sheet app/framework/TestDriver.cpp tools/cli tools/ui-scripts/board-box.mitcad-ui tools/ui-scripts/board-box.json
+# check-all sources: app/commands/SheetProcessCommands.cpp core/model-api/src/sheet_process.rs core/model-api/src/sheet_process core/model/src/sheet core/model-leaves/src/sheet app/framework/TestDriver.cpp tools/cli tools/ui-scripts/board-box.mitcad-ui tools/ui-scripts/board-box.json
 # Standard boxes of board (mitcad#1939) in the build VM, as tools/ui-board-box-test.sh on Linux: the
 # shared steps tools/ui-scripts/board-box.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/board-box.json). A FEFCO 0201 box of corrugated board made by Standard Box, folded with its glue flap touching the first panel, Finger Joint greyed for the board, the box taken back by one undo; then a FEFCO 0203 box and a FEFCO 0427 folder chosen from the Style list and built (mitcad#2226); then a FEFCO 0421 folder with its Tuck and Tabs set, kept in its rules, its tuck changed in Edit Standard Box (mitcad#2269), then its number of tabs, the blank made again and the box following, and another style refused by the model in words in the panel's own message area (mitcad#2285).

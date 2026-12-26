@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: MIT
+# The CNC dialogs in the design's length unit (mitcad#6456, GitHub
+# mitcad/Mitcad#1889; app/COMMANDS.md "CNC dialogs in the design's unit")
+# on tools/ui-scripts/cam-inch-units.json, an inch design:
+#   1. Edit Tool: the sizes and feeds in inches under Feed (in/min); a bare
+#      30 typed is 30 in/min (762 mm/min), what is left as shown keeps its
+#      millimetres exactly.
+#   2. Edit Tools on both: the shared stick-out in inches, ticked as shown
+#      still 25 mm; bare feeds in inches per minute.
+#   3. Add Tool starts with sizes in inches.
+#   4. Edit Machine: the travel, the feeds and a zone's bounds in inches; a
+#      bare 20 typed into Travel X is 20 in, the rest unchanged; Corner
+#      Tolerance's default and its refusal in inches (mitcad#6679).
+#   5. Simulate: the coordinates in the setup's Program Units, inches;
+#      Leftover Stock, Tolerance and the section's distance in the design's
+#      (mitcad#6621): 0.5 typed cuts at 12.7 mm; the unit changed to mm and
+#      back with the player open reaches the three boxes, the plane stays;
+#      the comparison and the problem beside them name the new unit only,
+#      at the same time and without a new simulation, and so does the
+#      material left at the end (mitcad#6636).
+#   6. Nest Parts: the sizes in inches, kept for the next nest in mm.
+#   7. The other CNC texts (mitcad#6458): Calculate… in Facing's panel, its
+#      note and the model's notes under it in inches and feet per minute;
+#      New Pattern's Spacing tooltip; the Libraries window's holder details,
+#      and its Cutting Data tab, which says that its table is metric.
+#   8. The same dialogs with the design in millimetres, as they were; the
+#      tool table's values the stored ones.
+# Run by tools/ui-cam-inch-units-test.sh.
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Edit Tool on T1.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 1 machine\(s\): router 2 tool\(s\)$'
+focus-widget camToolSearch
+type 'flat'
+wait-log "^CAM tool filter: 'flat' any: 1 of 2 shown$"
+focus-widget camToolTable
+key ctrl+a
+wait-log '^CAM tools selected: T1$'
+button '.*' camEditTool
+focus-dialog '^Edit Tool$'
+expect-widget-property camToolDiameter text '0.2362 in'
+expect-widget-property camToolFluteLength text '0.7087 in'
+expect-widget-property camToolStickOut text '0.9843 in'
+expect-widget-property camToolFeedLabel text 'Feed (in/min)'
+expect-widget-property camToolPlungeLabel text 'Plunge Feed (in/min)'
+expect-widget-property camToolFeed text '47.2441 in'
+expect-widget-property camToolFeed toolTip 'Cutting feed, in/min'
+expect-widget-property camToolPlunge text '11.811 in'
+expect-widget-property camToolPlunge toolTip 'Plunge feed, in/min'
+focus-widget camToolEditorTabs
+key Right
+key Right
+key Right
+focus-widget camToolFeed
+key ctrl+a
+type '30'
+mark
+button '^OK$'
+wait-log '^CAM tool set: router T1 6 mm flat end mill$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.cutting.feed' '^(762|761[.]9999)'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.cutting.plunge_feed' '^300$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.diameter' '^6$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.flute_length' '^18$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.length' '^25$'
+
+# 2. Edit Tools on T1 and T2.
+mark
+focus-dialog '^Machines and Tools$'
+focus-widget camToolSearch
+key ctrl+a
+key Backspace
+focus-widget camToolTable
+key ctrl+a
+wait-log '^CAM tools selected: T1 T2$'
+button '.*' camEditTool
+focus-dialog '^Edit 2 Tools$'
+expect-widget-property camToolsLength text '0.9843 in'
+expect-widget-property camToolsFluteLength text ''
+expect-widget-property camToolsFluteLength placeholderText '(differs)'
+# Ticked and left empty: refused in words, with a length as it is typed here;
+# a text to read keeps the number and its unit together (mitcad#6662,
+# mitcad#6774).
+set nbsp ' '
+focus-widget camToolsFluteLengthTick
+key space
+button '^OK$'
+expect-widget-property camEditToolsMessage text 'Flute Length needs a length, such as 1${nbsp}in.'
+focus-widget camToolsFluteLengthTick
+key space
+focus-widget camToolsLengthTick
+key space
+focus-widget camToolsCutting
+key ctrl+a
+type '12000'
+focus-widget camToolsCutting1
+key ctrl+a
+type '20'
+focus-widget camToolsCutting2
+key ctrl+a
+type '10'
+mark
+button '^OK$'
+wait-log '^CAM tools edited: router 2 tool\(s\): cutting length$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.cutting.feed' '^(508|507[.]9999)'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.1.cutting.feed' '^(508|507[.]9999)'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.1.cutting.plunge_feed' '^(254|253[.]9999)'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.0.length' '^25$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.1.length' '^25$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.tools.tools.1.flute_length' '^15$'
+
+# 3. A new tool's sizes.
+focus-dialog '^Machines and Tools$'
+button '.*' camAddTool
+focus-dialog '^Add Tool$'
+expect-widget-property camToolDiameter text '0.2362 in'
+expect-widget-property camToolStickOut placeholderText 'Empty: the flute length and 0.3937${nbsp}in'
+expect-widget-property camToolFeedLabel text 'Feed (in/min)'
+key Escape
+
+# 4. The machine: its travel, its feeds, a zone's bounds.
+focus-dialog '^Machines and Tools$'
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineTravelX text '23.622 in'
+expect-widget-property camMachineTravelY text '15.748 in'
+expect-widget-property camMachineMaxFeed text '196.8504 in'
+expect-widget-property camMachineRapid text '236.2205 in'
+# Corner Tolerance: empty, its default named in inches; a refused length too.
+expect-widget-property camMachineCornerTolerance text ''
+expect-widget-property camMachineCornerTolerance placeholderText '0.0004${nbsp}in'
+expect-widget-property camMachineCornerTolerance toolTip 'How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.0004${nbsp}in'
+focus-widget camMachineCornerTolerance
+key ctrl+a
+type '-1'
+button '^OK$'
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineMessage text 'The Corner Tolerance must be a length of zero or more (as 0.0004${nbsp}in), or empty.'
+focus-widget camMachineCornerTolerance
+key ctrl+a
+key Backspace
+expect-widget-property camMachineCornerTolerance text ''
+focus-widget camMachineTravelX
+key ctrl+a
+type '20'
+focus-widget camMachineTabs
+key Right
+button '.*' camMachineZoneEdit
+focus-dialog '^Edit Zone$'
+expect-widget-property camMachineZoneMinX text '19.685 in'
+expect-widget-property camMachineZoneMaxZ text '-3.1496 in'
+focus-widget camMachineZoneMinX
+key ctrl+a
+type '18'
+button '^OK$'
+focus-dialog '^Edit Machine$'
+mark
+button '^OK$'
+wait-log '^CAM machine set: router$'
+wait-log '^CAM machine zones: router: \[(?=.*"min":\[457[.](2|19999)[0-9]*,300,-100\])(?=.*"max":\[550,350,-80\]).*\]$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.travel.max.0' '^(508|507[.]9999)'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.travel.max.1' '^400$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.max_feed' '^5000$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.rapid_feed' '^6000$'
+focus-dialog '^Machines and Tools$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+focus-main
+wait-idle
+
+# 5. Simulate's player.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Facing 1 up_to_date$' 60
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM player: Setup 1, 1 operations, [1-9][0-9]* moves, [0-9.]+ s, 1 tool change\(s\)$' 60
+wait-log '^CAM player at 0.0 s of [0-9.]+: '
+focus-widget camPlayerSlider
+expect-widget-property camPlayerWork toolTip 'The tool tip in the work coordinates (in)'
+expect-widget-property camPlayerLeftover text '0 in'
+expect-widget-property camPlayerTolerance text '0.001969 in'
+button '.*' camPlayerSectionOn
+wait-log '^CAM section: Y = -?[0-9.]+, [1-9][0-9]* places, [0-9]+ cut into the part$'
+focus-widget camPlayerSectionAt
+key ctrl+a
+type '0.5'
+key Tab
+wait-log '^CAM section: Y = 12[.]7, [1-9][0-9]* places, [0-9]+ cut into the part$'
+expect-widget-property camPlayerSectionAt text '0.5 in'
+mark
+button '.*' camPlayerNextProblem
+wait-log '^CAM player at [0-9.]+ s of [0-9.]+: Facing 1, '
+capture-widget-property playerTime camPlayerTime text
+capture-widget-property inchWords camPlayerRemaining text
+capture-widget-property inchProblem camPlayerProblem text
+mark
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-log '^CAM player words in mm: Compared with the part, Leftover Stock 0 mm ± 0[.]05 mm: (?!.*[0-9] in\b).*Accuracy ±[0-9.]+ mm[.]'
+wait-log '^CAM player problem in mm: Facing 1: the tool cuts into the part, 1[.]50 mm deep'
+wait-idle
+# The words shown are the ones logged, each number joined to its unit:
+# compared by tools/ui-cam-inch-units-test.sh (mitcad#6774).
+capture-widget-property millimetreWords camPlayerRemaining text
+expect-widget-property camPlayerTime text '${playerTime}'
+expect-widget-property camPlayerSectionAt text '12.700 mm'
+expect-widget-property camPlayerLeftover text '0.000 mm'
+expect-widget-property camPlayerTolerance text '0.050 mm'
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-log '^CAM player words in in: Compared with the part, Leftover Stock 0 in ± 0[.]002 in: (?!.*[0-9] mm\b).*Accuracy ±[0-9.]+ in[.]'
+wait-log '^CAM player problem in in: Facing 1: the tool cuts into the part, 0[.]0591 in deep'
+wait-idle
+expect-widget-property camPlayerRemaining text '${inchWords}'
+expect-widget-property camPlayerProblem text '${inchProblem}'
+expect-widget-property camPlayerTime text '${playerTime}'
+expect-widget-property camPlayerSectionAt text '0.5 in'
+expect-widget-property camPlayerLeftover text '0 in'
+expect-widget-property camPlayerTolerance text '0.001969 in'
+expect-no-log '^CAM section: |^CAM player: |^CAM player at '
+# The material left at the end (Stock Color, Thickness).
+set-setting camPlayer/stockColour 1
+focus-widget camPlayerSlider
+mark
+key End
+wait-log '^CAM player at ([0-9.]+) s of \1: end$'
+mark
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-log '^CAM player words in mm: (?!.*[0-9] in\b).*The part is cut into by up to 1[.](5|49)[0-9]* mm[.]'
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-log '^CAM player words in in: (?!.*[0-9] mm\b).*The part is cut into by up to 0[.]059[0-9]* in[.]'
+wait-idle
+set-setting camPlayer/stockColour 0
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+wait-idle
+
+# 6. Nest Parts: the block on a 40 in wide sheet.
+mark
+command make.cam_nest_parts
+focus-dialog '^Nest Parts$'
+expect-widget-property nestPartsStockWidth1 text '96.063 in'
+expect-widget-property nestPartsStockHeight1 text '48.0315 in'
+expect-widget-property nestPartsSpacing text '0.2362 in'
+expect-widget-property nestPartsEdge text '0.3937 in'
+focus-widget nestPartsStockWidth1
+key ctrl+a
+type '40'
+key Tab
+expect-widget-property nestPartsStockWidth1 text '40 in'
+button '.*' nestPartsOk
+wait-log '^Nest Parts: 1 of 1 copies on 1 sheet\(s\), 0 issue\(s\)$' 60
+expect-dialog-gone '^Nest Parts$'
+focus-main
+wait-idle
+expect-setting cam/nestWidth 1016
+expect-setting cam/nestHeight 1220
+expect-setting cam/nestSpacing 6
+expect-setting cam/nestEdge 10
+# The nest's own setup out again: the next panels open on Setup 1.
+mark
+command edit.undo
+wait-log '^Undo: Nest Parts$'
+wait-idle
+
+# 7. Calculate… for steel: the 6 mm mill at the router's slowest speed. Its
+#    section starts folded. The note is one log message, its model notes on
+#    lines of their own in it.
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
+button '^Feeds and speeds$' headingButton_coolant
+wait-log '^Panel Facing section Feeds and speeds shown$' 10
+wait-idle
+qt-choice input_calc_material 'Mild steel 1040'
+button '^Calculate$' button_calc_material
+wait-log '^Panel Facing note calc_note: Worked out for Mild steel 1040: cutting speed 495.ft/min, chip load 0[.]00118.in, power [0-9.]+ kW[.]\n(?:.*\n)*8,000.rpm is the machine.s slowest speed: this 0[.]2362.in tool runs at 495.ft/min instead of 492, so it wears faster[.]' 30
+expect-input-text feed '^18[.]8[0-9]* in$'
+# The log keeps mm and mm/min.
+wait-log '^CAM operation calculator: facing steel_1040: 8000 rpm, (480|479) mm/min, '
+key Escape
+wait-log '^Command Facing cancelled'
+wait-idle
+
+# The pattern's spacing: the stock's size plus 10 mm when empty.
+mark
+command make.cam_pattern
+wait-log '^Command New Pattern started'
+wait-idle
+expect-widget-property input_spacing toolTip "From one copy to the next; empty: the stock's size along it plus 0.3937 in"
+key Escape
+wait-log '^Command New Pattern cancelled'
+wait-idle
+
+# A common holder (its name keeps the gauge length in mm), and the metric
+# table of the Cutting Data tab.
+mark
+command tools.cam_tool_library
+focus-dialog '^Libraries$'
+wait-log '^CAM libraries opened on tools$'
+focus-widget camLibrariesTabs
+key Right
+key Right
+focus-widget camHolderTree
+key Home
+key End
+key Right
+key Down
+wait-log '^CAM libraries holder shown: TTS-ER16-48$'
+expect-widget-property camHolderDetails text '<b>TTS-ER16-48</b><br>Taper TTS, ER16 (collet chuck).<br>Gauge length 1.8898 in; grips 0.0394 to 0.3937 in; nose 0.8661 in long.'
+expect-widget-property camCuttingDataHint text "Type your shop's numbers over MitCad's (gray). An empty cell uses MitCad's number. Shared by every machine; Calculate… uses them. This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters."
+key Escape
+wait-log '^CAM tool library closed$'
+focus-main
+wait-idle
+
+# 8. In millimetres, as before.
+mark
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-idle
+# Its section is open still, as the user left it.
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Setup 1, tool 1$'
+wait-idle
+qt-choice input_calc_material 'Mild steel 1040'
+button '^Calculate$' button_calc_material
+wait-log '^Panel Facing note calc_note: Worked out for Mild steel 1040: cutting speed 150[.]8.m/min, chip load 0[.]03.mm, power [0-9.]+ kW[.]\n(?:.*\n)*8,000.rpm is the machine.s slowest speed: this 6.mm tool runs at 151.m/min instead of 150, so it wears faster[.]' 30
+key Escape
+wait-log '^Command Facing cancelled'
+wait-idle
+mark
+command make.cam_nest_parts
+focus-dialog '^Nest Parts$'
+expect-widget-property nestPartsStockWidth1 text '1016.0 mm'
+expect-widget-property nestPartsStockHeight1 text '1220.0 mm'
+expect-widget-property nestPartsSpacing text '6.0 mm'
+key Escape
+expect-dialog-gone '^Nest Parts$'
+focus-main
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+focus-widget camToolSearch
+type 'flat'
+wait-log "^CAM tool filter: 'flat' any: 1 of 2 shown$"
+focus-widget camToolTable
+key ctrl+a
+wait-log '^CAM tools selected: T1$'
+button '.*' camEditTool
+focus-dialog '^Edit Tool$'
+expect-widget-property camToolDiameter text '6 mm'
+expect-widget-property camToolFeedLabel text 'Feed (mm/min)'
+expect-widget-property camToolPlungeLabel text 'Plunge Feed (mm/min)'
+expect-widget-property camToolFeed text '508 mm'
+expect-widget-property camToolFeed toolTip 'Cutting feed, mm/min'
+key Escape
+focus-dialog '^Machines and Tools$'
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineTravelX text '508 mm'
+expect-widget-property camMachineTravelY text '400 mm'
+expect-widget-property camMachineMaxFeed text '5000 mm'
+expect-widget-property camMachineCornerTolerance placeholderText '0.01${nbsp}mm'
+expect-widget-property camMachineCornerTolerance toolTip 'How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01${nbsp}mm'
+focus-widget camMachineCornerTolerance
+key ctrl+a
+type '-1'
+button '^OK$'
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineMessage text 'The Corner Tolerance must be a length of zero or more (as 0.01${nbsp}mm), or empty.'
+key Escape
+focus-dialog '^Machines and Tools$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL|CAM machines: .* refused|CAM tool editor refused|CAM generate .* failed'

@@ -188,6 +188,8 @@ fn a_template_drawing_is_imported_and_used_in_create_drawing_and_sheet() {
     assert_eq!(checked["template"]["name"], "Company A3");
     assert_eq!(checked["template"]["size"], "A3");
     assert_eq!(checked["template"]["revision_table"]["rows"], 3);
+    // No New Dimension Color of its own (mitcad#6704).
+    assert!(checked["template"].get("dimension_color").is_none());
     assert_eq!(checked["properties"], json!(["Checked By"]));
     let notes = checked["notes"].to_string();
     assert!(

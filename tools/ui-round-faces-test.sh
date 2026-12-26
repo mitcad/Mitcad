@@ -3,7 +3,7 @@
 # check-all sources: app/commands/ConstructCommands.cpp app/commands/CommandSupport.cpp app/OcctViewer.cpp
 # check-all sources: app/commands/InspectCommands.cpp core/cpp/bridge/analysis.cpp
 # check-all sources: app/commands/SurfaceTypeAnalysis.cpp geometry/src/surface_type.cpp
-# check-all sources: geometry/src/datum.cpp core/model/src/features/construction core/model/src/sheet tools/cli
+# check-all sources: geometry/src/datum.cpp core/model/src/features/construction core/model/src/sheet core/model-leaves/src/sheet tools/cli
 # check-all sources: app/MainWindowMcpUi.cpp core/model-api/src/face_lists.rs core/mcp core/ffi/src/mcp.rs
 # A hole cut from a sketch circle as a round face through the real UI
 # (mitcad#1855). Design (mitcad-cli): rules t = 2, r = 3, K = 0.3, the

@@ -20,6 +20,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Theme.hpp"
@@ -369,6 +370,9 @@ void ConfigurationBindingsPage::removeSelected() {
 }
 
 void ConfigurationBindingsPage::logPlaces() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   if (!isVisible() || window()->parentWidget() == nullptr) {
     return;
   }

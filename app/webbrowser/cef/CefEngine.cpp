@@ -837,7 +837,7 @@ constexpr int kBrowserCloseTimeoutMs = 5000;
 // browser's close has returned, never from within a call of that context
 // (TutorialConnectionsClosed). `why` for the log.
 void releaseTutorialContext(int browserId, const char* why) {
-  if (engine().closingTutorialContexts.remove(browserId) > 0) {
+  if (engine().closingTutorialContexts.remove(browserId)) {
     qInfo().noquote() << QStringLiteral("Component browser: a closed tutorial page's context released (%1)")
                              .arg(QLatin1String(why));
   }

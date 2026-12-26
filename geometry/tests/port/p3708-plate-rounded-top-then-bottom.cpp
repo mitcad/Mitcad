@@ -24,9 +24,10 @@
 // Each is one valid closed solid with no side face left (no face but the
 // two flat ones and the roundings), its volume the full round's: the core's
 // prism (the outline moved in by the radius) plus the half disc swept along
-// the core's outline (Pappus), within 1e-6 relative, the same as when both
-// outlines are rounded in one fillet (port patch 3578). Before the patch the
-// second rounding failed.
+// the core's outline (Pappus), within 1e-6 relative. (Both outlines rounded
+// in one fillet, port patch 3578's subject, are in
+// geometry.fillet_wedge_full_round, the wedge there too.) Before the patch
+// the second rounding failed.
 
 #include <cmath>
 #include <cstdio>
@@ -171,14 +172,6 @@ void check_top_then_bottom(const char* what, const TopoDS_Shape& body, double r,
   const std::vector<TopoDS_Edge> bottom = outline_at(body, 0.0);
   CHECK(static_cast<int>(top.size()) == (faces - 2) / 2);
   CHECK(bottom.size() == top.size());
-  // Both outlines in one fillet (3578): the reference.
-  std::vector<TopoDS_Edge> both = top;
-  both.insert(both.end(), bottom.begin(), bottom.end());
-  const TopoDS_Shape once = port::rounded(body, both, r);
-  CHECK(!once.IsNull() && port::valid(once));
-  if (!once.IsNull()) {
-    CHECK(test::near(port::volume_of(once), expected, 1e-6));
-  }
   // The top, then the bottom of that result.
   const TopoDS_Shape first = port::rounded(body, top, r);
   CHECK(!first.IsNull() && port::valid(first));

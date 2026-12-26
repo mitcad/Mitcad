@@ -31,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assembly::Assembly;
 use crate::datum::{Datum, OriginDatum, Vec3};
+use crate::def_json::{edit_def, from_json, marked, walk_references};
 use crate::document::AnalysisDef;
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
 use crate::features::geom_ref::{GeomRef, PathRef, to_turned_value};
@@ -373,9 +374,6 @@ impl Turned<'_> {
     }
 }
 
-/// Marks a parameter slot in the JSON form of a turned definition.
-const PARAM: char = '\u{1}';
-
 /// A definition of a feature of `component` (a turned one) as it is in
 /// the turned design, with the model parameters whose sign the turn
 /// changes (a Move's x, y or z that now runs along a negative axis).
@@ -391,22 +389,9 @@ pub(crate) fn turn_definition(
     }
     // Every reference and path, wherever it is, through its JSON form
     // (`geom_ref::to_turned_value`); parameters ride along as markers.
-    let mut slots = Vec::new();
-    let marked = def
-        .map_params(&mut |_, id: &ParamId| {
-            slots.push(*id);
-            Ok::<_, ()>(format!("{PARAM}{}", slots.len() - 1))
-        })
-        .expect("never fails");
+    let (marked, slots) = marked(def);
     let value = to_turned_value(&marked, ctx.turn).map_err(|e| e.to_string())?;
-    let turned: FeatureDef<String> = serde_json::from_value(value).map_err(|e| e.to_string())?;
-    let mut out = turned.map_params(&mut |slot, marker: &String| {
-        marker
-            .strip_prefix(PARAM)
-            .and_then(|i| i.parse::<usize>().ok())
-            .and_then(|i| slots.get(i).copied())
-            .ok_or_else(|| format!("{slot} lost its parameter"))
-    })?;
+    let mut out = from_json(value, &slots)?;
     let mut negated = Vec::new();
     turn_fields(&mut out, def, component, ctx, &mut negated)?;
     Ok((out, negated))
@@ -716,6 +701,9 @@ fn turn_fields(
                 *point = turn.vector(*point);
             }
         }
+        // The point that keeps one run of an Intersection or Projected Curve
+        // (mitcad#6788).
+        FeatureDef::IntersectionCurve(curve) => some(&mut curve.keep),
         // The points that pick a Blend Curve's free edge ends (mitcad#4096),
         // in the coordinates of the edge's body, as a Curve on Face's.
         FeatureDef::BlendCurve(blend) => {
@@ -1350,8 +1338,8 @@ impl PieceRenames {
     }
 }
 
-/// Every string of a definition's JSON form (parameters as markers), for
-/// `visit` to read or change; the definition back when it changed one.
+/// Every reference of a definition's JSON form, for `visit` to read or
+/// change; the definition back when it changed one.
 fn visit_strings(
     def: &FeatureDef,
     visit: &mut dyn FnMut(&mut String) -> bool,
@@ -1360,46 +1348,7 @@ fn visit_strings(
     if matches!(def, FeatureDef::Base(_)) {
         return Ok(None);
     }
-    let mut slots = Vec::new();
-    let marked = def
-        .map_params(&mut |_, id: &ParamId| {
-            slots.push(*id);
-            Ok::<_, ()>(format!("{PARAM}{}", slots.len() - 1))
-        })
-        .expect("never fails");
-    let mut value = serde_json::to_value(&marked).map_err(|e| e.to_string())?;
-    fn walk(value: &mut serde_json::Value, visit: &mut dyn FnMut(&mut String) -> bool) -> bool {
-        // Every string is visited, also after one that changed.
-        let mut changed = false;
-        match value {
-            serde_json::Value::String(text) => changed = visit(text),
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    changed |= walk(item, visit);
-                }
-            }
-            serde_json::Value::Object(map) => {
-                for item in map.values_mut() {
-                    changed |= walk(item, visit);
-                }
-            }
-            _ => {}
-        }
-        changed
-    }
-    if !walk(&mut value, visit) {
-        return Ok(None);
-    }
-    let changed: FeatureDef<String> = serde_json::from_value(value).map_err(|e| e.to_string())?;
-    changed
-        .map_params(&mut |slot, marker: &String| {
-            marker
-                .strip_prefix(PARAM)
-                .and_then(|i| i.parse::<usize>().ok())
-                .and_then(|i| slots.get(i).copied())
-                .ok_or_else(|| format!("{slot} lost its parameter"))
-        })
-        .map(Some)
+    edit_def(def, &mut |value| walk_references(value, visit))
 }
 
 /// The names a definition refers to that a geometric order numbers: faces

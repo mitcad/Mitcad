@@ -17,8 +17,8 @@ use super::geom_ref::AxisRef;
 use super::path::SketchCurves;
 use super::surface_sweeps;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    ToolUse, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References, ToolUse, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{Kernel, KernelError};
@@ -332,6 +332,14 @@ impl FeatureInfo for HelixDef {
 
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

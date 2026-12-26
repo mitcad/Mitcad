@@ -16,7 +16,7 @@
 //! gone stays at its last place (`at`) and warns too.
 //!
 //! What the evaluation found is kept with the result ([`FlexOutput`],
-//! `Output::flex`), also when the solid then failed: the nodes where they
+//! `Extras::flex`), also when the solid then failed: the nodes where they
 //! are, the route's curve and samples, its length, the faces it runs on
 //! and its problems. The `flex` query and the handles in the view read
 //! it. `reference/assemblies.md`, "Flex items", is the contract; the node edits of the
@@ -31,8 +31,8 @@ use super::extrude_scope::assembly_key;
 use super::geom_ref::{GeomRef, PathRef, Resolver, Want};
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo, FeatureOutput,
-    References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureDef,
+    FeatureInfo, FeatureOutput, RecomputeRole, References,
 };
 use crate::datum::{PathParameter, Vec3};
 use crate::expr::{ParamKind, Unit};
@@ -380,8 +380,9 @@ impl<P> FlexDef<P> {
 
     /// Records where the geometry of a node's reference is when it is of
     /// another component: `link` for the reference's body (`links`) or its
-    /// construction feature or sketch (`datum_links`). None (the item's
-    /// own component) takes a link of that geometry away.
+    /// construction feature, sketch or part with the mount frame
+    /// (`datum_links`). None (the item's own component) takes a link of
+    /// that geometry away.
     pub fn set_link(&mut self, reference: &GeomRef, link: Option<OccurrenceLink>) {
         match reference {
             GeomRef::Face { body, .. }
@@ -396,6 +397,7 @@ impl<P> FlexDef<P> {
                 }
             },
             GeomRef::Datum(feature)
+            | GeomRef::Mount { feature, .. }
             | GeomRef::SketchPoint {
                 sketch: feature, ..
             } => match link {
@@ -422,6 +424,7 @@ impl<P> FlexDef<P> {
                     | GeomRef::Vertex { body, .. }
                     | GeomRef::Body(body) => bodies.push(*body),
                     GeomRef::Datum(feature)
+                    | GeomRef::Mount { feature, .. }
                     | GeomRef::SketchPoint {
                         sketch: feature, ..
                     } => features.push(*feature),
@@ -1138,6 +1141,19 @@ impl FeatureInfo for FlexDef {
     fn creates_bodies(&self) -> bool {
         !self.route_only
     }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::none()
+    }
+
+    fn stored(&self) -> bool {
+        // Not stored: routed again, with its nodes and route.
+        false
+    }
+
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Barrier
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for FlexDef {
@@ -1401,7 +1417,7 @@ impl<K: Kernel> Evaluate<K> for FlexDef {
             changes: vec![BodyChange::Set(body, tool.clone())],
             tool: Some(tool),
             // The route's length into the item's reference parameter.
-            measured: self.length.map(|id| (id, length)).into_iter().collect(),
+            extras: Extras::of_measured(self.length.map(|id| (id, length)).into_iter().collect()),
             ..FeatureOutput::default()
         })
     }

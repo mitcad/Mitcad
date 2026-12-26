@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstring>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -38,7 +39,10 @@
 #include <Graphic3d_AspectFillArea3d.hxx>
 #include <Graphic3d_AspectLine3d.hxx>
 #include <Graphic3d_AspectMarker3d.hxx>
+#include <Graphic3d_DisplayPriority.hxx>
 #include <Graphic3d_Group.hxx>
+#include <Graphic3d_MaterialAspect.hxx>
+#include <Graphic3d_NameOfMaterial.hxx>
 #include <Graphic3d_Texture2D.hxx>
 #include <Graphic3d_TextureEnv.hxx>
 #include <Graphic3d_TextureParams.hxx>
@@ -59,6 +63,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "DepthWrite.hpp"
 #include "ViewCard.hpp"
 #include "../commands/PrintAnalysis.hpp"
 #include "../commands/SymmetryCheck.hpp"
@@ -167,6 +172,129 @@ private:
   std::array<QColor, 3> m_draftColors;
   std::array<std::vector<float>, 2> m_zebra;
   std::array<QColor, 2> m_zebraColors;
+};
+
+// The part of its color a Draft Analysis' class shows wherever the light
+// falls (mitcad#6673); the rest follows the view's directional lights. In
+// the deepest shade the classes are still apart in lightness (app.unit
+// color_roles).
+constexpr double kDraftUnshaded = 0.6;
+
+// A material's share of the light, 0 to 1, the same in every channel, as
+// OCCT takes it: it scales the class' color and has none of its own.
+Quantity_Color evenShare(double share) { return Quantity_Color(share, share, share, Quantity_TOC_RGB); }
+
+// A Draft Analysis' classes over the bodies (mitcad#6673): each class in its
+// color, shaded so that a curved face reads as one, with the bodies' own
+// edges drawn over it as the visual style draws them. The triangles are
+// drawn twice, each time shaded:
+//
+// 1. Just behind the faces they color, with their depth: where the body's
+//    own faces are not drawn (a hidden body), they hide each other, and the
+//    edges at the faces still lie in front of them.
+// 2. Just in front of the faces, over them, writing no depth: the edges,
+//    drawn later, meet the faces' depth as they do without the analysis
+//    (view/BodyStencil.hpp), so that none of them is left out where the
+//    fill lies over it and none behind a face shows.
+//
+// How far off the faces: kOverhangLift, and what a flat triangle of a round
+// face lies under it (PrintOverlay::draftLifts), which a coarse refinement
+// makes long. Each corner moves along its own normal, so the triangles of a
+// face stay joined and the body does not show between them. Not pickable.
+class DraftTriangles : public AIS_InteractiveObject {
+public:
+  // `reflectance`: how much of the directional lights the classes reflect,
+  // OcctViewer::m_draftReflectance.
+  DraftTriangles(const PrintOverlay& overlay, double reflectance)
+      : m_draft(overlay.draft), m_normals(overlay.draftNormals), m_lifts(overlay.draftLifts),
+        m_colors(overlay.draftColors), m_reflectance(reflectance), m_edgesOver(std::make_shared<bool>(true)) {}
+
+  bool AcceptDisplayMode(const int mode) const override { return mode == 0; }
+
+  // The classes' colors and reflectance; the caller has the presentation
+  // computed again.
+  void setLook(const std::array<QColor, 3>& colors, double reflectance) {
+    m_colors = colors;
+    m_reflectance = reflectance;
+  }
+  // Whether the second drawing writes no depth, from the next frame on:
+  // over a see-through body it does, as the body's faces, drawn later,
+  // would tint it.
+  void setEdgesOver(bool over) { *m_edgesOver = over; }
+
+protected:
+  void Compute(const occ::handle<PrsMgr_PresentationManager>&, const occ::handle<Prs3d_Presentation>& presentation,
+               const int mode) override {
+    if (mode != 0) {
+      return;
+    }
+    for (std::size_t c = 0; c < m_draft.size(); ++c) {
+      addClass(presentation, c, false);
+    }
+    for (std::size_t c = 0; c < m_draft.size(); ++c) {
+      addClass(presentation, c, true);
+    }
+  }
+  void ComputeSelection(const occ::handle<SelectMgr_Selection>&, const int) override {}
+
+private:
+  void addClass(const occ::handle<Prs3d_Presentation>& presentation, std::size_t c, bool front) const {
+    const std::vector<float>& xyz = m_draft[c];
+    const std::size_t count = xyz.size() / 9;
+    if (count == 0) {
+      return;
+    }
+    occ::handle<Graphic3d_ArrayOfTriangles> triangles =
+        new Graphic3d_ArrayOfTriangles(static_cast<int>(count * 3), 0, Graphic3d_ArrayFlags_VertexNormal);
+    for (std::size_t t = 0; t < count; ++t) {
+      const float* v = xyz.data() + t * 9;
+      const float* n = m_normals[c].data() + t * 9;
+      const gp_Pnt corners[3] = {gp_Pnt(v[0], v[1], v[2]), gp_Pnt(v[3], v[4], v[5]), gp_Pnt(v[6], v[7], v[8])};
+      gp_Vec facet = gp_Vec(corners[0], corners[1]).Crossed(gp_Vec(corners[0], corners[2]));
+      const double length = facet.Magnitude();
+      facet = length > 1e-12 ? facet / length : gp_Vec(0.0, 0.0, 0.0);
+      for (std::size_t k = 0; k < 3; ++k) {
+        const gp_Vec given(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]);
+        const gp_Dir normal = given.Magnitude() > 1e-6 ? gp_Dir(given)
+                              : length > 1e-12         ? gp_Dir(facet)
+                                                       : gp_Dir(0.0, 0.0, 1.0);
+        const double lift = kOverhangLift + static_cast<double>(m_lifts[c][t * 3 + k]);
+        triangles->AddVertex(corners[k].Translated(gp_Vec(normal) * (front ? lift : -lift)), normal);
+      }
+    }
+    // The class' color as it is where the lights are the brightest, no less
+    // than kDraftUnshaded of it anywhere: matte, and the ambient light, the
+    // same all round, left out, so that the shade shows the shape alone.
+    Graphic3d_MaterialAspect material(Graphic3d_NameOfMaterial_UserDefined);
+    material.SetMaterialType(Graphic3d_MATERIAL_ASPECT); // the color is the aspect's
+    material.SetAmbientColor(evenShare(0.0));
+    material.SetDiffuseColor(evenShare(m_reflectance));
+    material.SetSpecularColor(evenShare(0.0));
+    material.SetEmissiveColor(evenShare(kDraftUnshaded));
+    occ::handle<Graphic3d_AspectFillArea3d> aspect = new Graphic3d_AspectFillArea3d();
+    aspect->SetInteriorStyle(Aspect_IS_SOLID);
+    aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Phong);
+    aspect->SetFrontMaterial(material);
+    aspect->SetBackMaterial(material);
+    aspect->SetInteriorColor(occtColor(m_colors[c]));
+    aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
+    const float offset = front ? -1.0f : 1.0f;
+    aspect->SetPolygonOffsets(Aspect_POM_Fill, offset, offset);
+    const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
+    group->SetGroupPrimitivesAspect(aspect);
+    const bool stopped = front && stopDepthWrites(group, m_edgesOver);
+    group->AddPrimitiveArray(triangles);
+    if (stopped) {
+      restoreDepthWrites(group);
+    }
+  }
+
+  std::array<std::vector<float>, 3> m_draft;
+  std::array<std::vector<float>, 3> m_normals;
+  std::array<std::vector<float>, 3> m_lifts;
+  std::array<QColor, 3> m_colors;
+  double m_reflectance = 1.0;
+  std::shared_ptr<bool> m_edgesOver;
 };
 
 // How far a triangle is moved off the face it lies on along its normal:
@@ -493,7 +621,17 @@ void OcctViewer::setPrintOverlay(const PrintOverlay& overlay) {
   }
   const bool drafts = !overlay.draft[0].empty() || !overlay.draft[1].empty() || !overlay.draft[2].empty();
   const bool stripes = !overlay.zebra[0].empty() || !overlay.zebra[1].empty(); // mitcad#2517
-  if (!overlay.overhangs.empty() || !overlay.thin.empty() || drafts || stripes) {
+  // A Draft Analysis' classes, shaded with the edges over them (mitcad#6673).
+  const bool shadedDraft = std::any_of(overlay.draftNormals.cbegin(), overlay.draftNormals.cend(),
+                                       [](const std::vector<float>& normals) { return !normals.empty(); });
+  const QStringList draftBodies = shadedDraft ? overlay.draftBodies : QStringList();
+  const bool otherBodies = draftBodies != m_draftBodies;
+  m_draftBodies = draftBodies;
+  m_draftLook.clear();
+  if (shadedDraft) {
+    m_printTriangles = new DraftTriangles(overlay, m_draftReflectance);
+    m_context->Display(m_printTriangles, 0, -1, false);
+  } else if (!overlay.overhangs.empty() || !overlay.thin.empty() || drafts || stripes) {
     m_printTriangles = new PrintTriangles(overlay);
     m_context->Display(m_printTriangles, 0, -1, false);
   }
@@ -547,6 +685,7 @@ void OcctViewer::setPrintOverlay(const PrintOverlay& overlay) {
   // A Symmetry Check's classes (mitcad#3867), for the hover's words
   // (symmetryToolTip) and its colors on another background.
   m_printSymmetry = overlay.symmetry;
+  m_printAccessibility = overlay.accessibility; // mitcad#6673
   m_symmetryClasses = overlay.symmetry ? overlay.draft : std::array<std::vector<float>, 3>{};
   if (!overlay.cloudPoints.empty()) {
     m_deviationPoints = new DeviationPoints(overlay.cloudPoints, overlay.cloudColors);
@@ -567,6 +706,9 @@ void OcctViewer::setPrintOverlay(const PrintOverlay& overlay) {
   }
   if (m_navigationState.active()) {
     ++m_navigationPrintOverlays;
+  }
+  if (otherBodies && !m_shownHighlights.empty()) {
+    setHighlights(m_shownHighlights); // filled on those bodies or not (onDraftClasses)
   }
   sceneChanged();
 }
@@ -703,20 +845,82 @@ void PrintOverlayLabels::setColors(const QColor& overhang, const QColor& thin, c
   }
 }
 
+std::array<QColor, 3> OcctViewer::classColors(bool accessibility, bool dark) {
+  if (accessibility) {
+    return {viewColor(ColorRole::AccessReached, dark), viewColor(ColorRole::AccessUnreached, dark),
+            viewColor(ColorRole::AccessPartly, dark)};
+  }
+  return {viewColor(ColorRole::DraftPositive, dark), viewColor(ColorRole::DraftUnder, dark),
+          viewColor(ColorRole::DraftNegative, dark)};
+}
+
+double OcctViewer::draftReflectance(double brightest) {
+  return brightest > 0.0 ? std::min((1.0 - kDraftUnshaded) / brightest, 1.0) : 0.0;
+}
+
+bool OcctViewer::onDraftClasses(const HighlightDisplay& highlight) const {
+  if (m_draftBodies.isEmpty()) {
+    return false;
+  }
+  if (highlight.item.kind != SelectKind::Component) {
+    const auto body = m_bodies.find(highlightBody(highlight));
+    return body != m_bodies.end() && m_draftBodies.contains(QString::fromStdString(body->second.uid));
+  }
+  const std::string occurrence = highlight.item.occurrence.toStdString();
+  return std::any_of(m_bodies.begin(), m_bodies.end(), [this, &occurrence](const auto& body) {
+    const BodyEntry& entry = body.second;
+    return (occurrence.empty() || entry.occurrence == occurrence || entry.occurrence.rfind(occurrence + "/", 0) == 0) &&
+           m_draftBodies.contains(QString::fromStdString(entry.uid));
+  });
+}
+
+void OcctViewer::followDraftBodies() {
+  auto* const draft = dynamic_cast<DraftTriangles*>(m_printTriangles.get());
+  if (draft == nullptr) {
+    return;
+  }
+  // Drawn after the bodies' faces, over them; in Wireframe, which has none,
+  // before the bodies' edges, which their depth then hides behind it.
+  const bool wireframe = m_visualStyle == VisualStyle::Wireframe;
+  // Over a body drawn see-through (the Translucent style, a transparent or
+  // faded body, a ghost, one outside the active component) with its depth,
+  // as that body's faces come last.
+  bool seeThrough = false;
+  for (const auto& [key, entry] : m_bodies) {
+    const bool faint = entry.style == BodyDisplay::Style::Ghost ||
+                       (entry.style == BodyDisplay::Style::Normal &&
+                        (entry.inactive || (entry.fade > 0.0 && !wireframe) ||
+                         drawnSeeThrough(entry) || drawnTranslucent(entry)));
+    seeThrough = seeThrough || (faint && m_draftBodies.contains(QString::fromStdString(entry.uid)));
+  }
+  const QString look = seeThrough  ? QStringLiteral("over see-through bodies")
+                       : wireframe ? QStringLiteral("under the bodies' lines")
+                                   : QStringLiteral("shaded, the bodies' edges over them");
+  if (look == m_draftLook) {
+    return;
+  }
+  m_draftLook = look;
+  draft->setEdgesOver(!seeThrough);
+  m_context->SetDisplayPriority(m_printTriangles, wireframe ? Graphic3d_DisplayPriority_Below
+                                                            : Graphic3d_DisplayPriority_Above);
+  // For the UI tests (mitcad#6673).
+  qDebug().noquote() << QStringLiteral("Draft classes drawn: %1").arg(look);
+}
+
 void OcctViewer::recolorPrintOverlay() {
   const QColor overhang = viewColor(ColorRole::PrintOverhang, m_backgroundDark);
   const QColor thin = viewColor(ColorRole::PrintThin, m_backgroundDark);
   // A Minimum Distance's line in its own role (mitcad#2519).
   const QColor gap = viewColor(m_printGapRole, m_backgroundDark);
-  // The three classes are Draft Analysis' (and Accessibility Analysis'),
-  // or a Symmetry Check's in its own roles (mitcad#3867).
+  // The three classes are Draft Analysis', Accessibility Analysis'
+  // (mitcad#6673) or a Symmetry Check's (mitcad#3867), each in its own roles.
   const std::array<QColor, 3> draft =
-      m_printSymmetry ? symmetryColors(m_backgroundDark)
-                      : std::array<QColor, 3>{viewColor(ColorRole::DraftPositive, m_backgroundDark),
-                                              viewColor(ColorRole::DraftUnder, m_backgroundDark),
-                                              viewColor(ColorRole::DraftNegative, m_backgroundDark)};
+      m_printSymmetry ? symmetryColors(m_backgroundDark) : classColors(m_printAccessibility, m_backgroundDark);
   if (auto* triangles = dynamic_cast<PrintTriangles*>(m_printTriangles.get())) {
     triangles->setColors(overhang, thin, draft);
+    m_context->Redisplay(m_printTriangles, false);
+  } else if (auto* classes = dynamic_cast<DraftTriangles*>(m_printTriangles.get())) {
+    classes->setLook(draft, m_draftReflectance);
     m_context->Redisplay(m_printTriangles, false);
   }
   if (auto* gaps = dynamic_cast<PrintGaps*>(m_printGaps.get())) {

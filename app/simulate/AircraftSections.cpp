@@ -31,7 +31,18 @@ FlowPoint3 moved(const FlowPoint3& at, const FlowPoint3& way, double by) {
   return {at[0] + by * way[0], at[1] + by * way[1], at[2] + by * way[2]};
 }
 
+QString percentText(double share) { return localNumber(100.0 * share, 0); }
+
 } // namespace
+
+QString aircraftLength(double mm, int decimals, const Units& units) {
+  return withUnit(localNumber(toShown(mm, units.length), decimals), units.length.name);
+}
+
+QString sectionPlace(double at) {
+  // The percent sign stays in the text: some languages write it first.
+  return QCoreApplication::translate("SimulationAero", "%1\u00a0% of the way out").arg(percentText(at));
+}
 
 FlowScene sectionScene(const QJsonObject& read, const QString& surface, double at, const Units& units) {
   FlowScene scene;
@@ -101,14 +112,13 @@ FlowScene sectionScene(const QJsonObject& read, const QString& surface, double a
       if (i != chosen) {
         continue;
       }
-      const double shown = toShown(chord, units.length);
+      const QString place = percentText(station.value(QStringLiteral("at")).toDouble());
       FlowMark mark;
       mark.kind = FlowMark::Kind::Ball;
       mark.at = nose;
-      mark.caption = QCoreApplication::translate("SimulationAero", "%1, %2 %: chord %3 %4, twist %5°")
-                         .arg(name, localNumber(100.0 * station.value(QStringLiteral("at")).toDouble(), 0),
-                              localNumber(shown, units.imperial ? 2 : 1), units.length.name,
-                              localNumber(twist, 1));
+      mark.caption = QCoreApplication::translate("SimulationAero", "%1, %2: chord %3, twist %4°")
+                         .arg(name, withUnit(place, QStringLiteral("%")),
+                              aircraftLength(chord, units.imperial ? 2 : 1, units), localNumber(twist, 1));
       scene.marks.push_back(mark);
     }
   }

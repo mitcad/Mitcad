@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Mating cosmetic threads in the Interference panel (mitcad#6575), a shared
+# input script of tools/ui-interference-check-test.sh (Linux),
+# tools/ui-windows-interference-check-test.ps1 (Windows) and
+# tools/ui-macos-interference-check-test.sh (macOS), run Docked and Floating
+# on interference-threads.json: Body2's thread fits Body1's first hole,
+# Body3's differs from the second's in pitch, and Body4's fits a countersunk
+# hole whose thread is modelled (mitcad#6703). ASCII only: the Windows runner
+# copies it as ASCII.
+#   1. Inspect > Interference: Body3's row with the mismatch, the joints of
+#      Body2 and Body4 hidden and counted.
+#   2. Show Threaded Joints: each joint listed with both threads; a row
+#      chosen, its bodies selected; hidden again.
+#   3. Recognize Threads off: every pair as it always was, no groups, the
+#      other switch gone. OK keeps it as Interference1.
+#   4. A new check recognises the threads again; OK keeps Interference2.
+#      Interference1 opened from the browser runs without, Interference2
+#      with the recognition.
+#   5. Saved: the runner finds both checks in the file.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. The mismatch listed, the joints counted.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body3: 117[.]178 [(]thread mismatch M10x1 in M10x1[.]5: pitch[)]; threaded joints: 2 hidden$' 60
+wait-log '^Panel Interference result values: Body1 . Body3 = 117[.]178 mm.$' 10
+wait-log '^Panel Interference result Thread Mismatches: Body1 . Body3 = M10x1 in M10x1[.]5: pitch$' 10
+wait-log '^Panel Interference result Threaded Joints: Hidden = 2$' 10
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/interference-threads.png'
+
+# --- 2. The joints listed, one chosen, and hidden again.
+mark
+click-logged 'Panel Interference input joints at '
+wait-log '^Inspect Interference: Body1 x Body3: .*; threaded joint Body1 x Body2: M10x1[.]5 6H / M10x1[.]5 6g; threaded joint Body1 x Body4: M10x1[.]5 6H / M10x1[.]5 6g$' 60
+wait-log '^Panel Interference result Threaded Joints: Body1 . Body2 = M10x1[.]5 6H / M10x1[.]5 6g, Body1 . Body4 = M10x1[.]5 6H / M10x1[.]5 6g$' 10
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/interference-threads-shown.png'
+click-logged '^Panel Interference result 2 Body1 . Body2 at '
+wait-log '^Panel Interference result 2 Body1 . Body2 chosen: body F1[.]b0, body F3[.]b0$' 10
+wait-idle 60
+mark
+click-logged 'Panel Interference input joints at '
+wait-log '^Inspect Interference: Body1 x Body3: .*; threaded joints: 2 hidden$' 60
+wait-idle 60
+
+# --- 3. Without the recognition: the check as it always was, kept.
+mark
+click-logged 'Panel Interference input threads at '
+wait-log '^Inspect Interference: Body1 x Body2: 117[.]178; Body1 x Body3: 117[.]178; Body1 x Body4: 56[.]002$' 60
+wait-idle 60
+expect-no-log '^Panel Interference result Thread'
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Interference as Interference1' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+
+# --- 4. On again in a new check; each kept check as it was kept.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: Body1 x Body3: .*; threaded joints: 2 hidden$' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Kept Interference as Interference2' 30
+wait-idle 60
+mark
+command view.fit
+wait-idle
+expect-ever '^Browser Root/Analysis/Interference1 at ' 30
+mark
+dblclick-logged '^Browser Root/Analysis/Interference1 at '
+wait-log '^Editing analysis Interference1 with Interference' 20
+wait-log '^Inspect Interference: Body1 x Body2: 117[.]178; Body1 x Body3: 117[.]178; Body1 x Body4: 56[.]002$' 60
+wait-idle 60
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+mark
+dblclick-logged '^Browser Root/Analysis/Interference2 at '
+wait-log '^Editing analysis Interference2 with Interference' 20
+wait-log '^Inspect Interference: Body1 x Body3: .*; threaded joints: 2 hidden$' 60
+wait-idle 60
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+
+# --- 5. Saved: the runner finds both checks in the file.
+mark
+command file.save
+wait-log 'Saved .*interference-threads.*[.]mitcad' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

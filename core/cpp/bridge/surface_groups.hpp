@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/surface_groups.rs (mitcad#2148): each
+// C++ half of core/ffi-kernel/src/kernel/surface_groups.rs (mitcad#2148): each
 // face's surface number for model_render's edges.
 
 #include <cstdint>

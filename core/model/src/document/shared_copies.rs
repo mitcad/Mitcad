@@ -183,6 +183,7 @@ impl<K: Kernel> Document<K> {
                 CopySource::SameDocument,
                 &HashMap::new(),
                 &shared,
+                &[],
             )?;
             state.note_copied_within(&source_state, &source_path, into, &shared, &copy, maps);
             let label = format!("Copy into {}", state.assembly.name(into));
@@ -357,6 +358,7 @@ impl<K: Kernel> Document<K> {
                     | Read::PositionProblem(..)
                     | Read::CutScope(..) => reach.read_around(f.uid),
                     Read::Param(..)
+                    | Read::Formula(..)
                     | Read::JoinTolerance(_)
                     | Read::Source(..)
                     | Read::PrintLayer(_)

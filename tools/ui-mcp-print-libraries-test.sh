@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowMcp.cpp app/mcp app/view/ViewController.cpp app/framework/SettingsTransfer.cpp
 # check-all sources: core/mcp core/ffi/src/mcp.rs core/model-api/src/classes.rs tools/cli
-# check-all sources: core/model/src/print_library.rs core/model/src/document/library_items.rs
+# check-all sources: core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs
 # The print libraries for live MCP agents (mitcad#2224) through the live
 # bridge (mitcad-cli mcp --connect), with My library in the test's own
 # folder (MITCAD_PRINT_LIBRARY_DIR), which mitcad-cli gives a printer,

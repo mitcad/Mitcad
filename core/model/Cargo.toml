@@ -9,6 +9,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Tables, meshes and profiles below the core,
+# re-exported at their old paths (mitcad#6408).
+mitcad-model-leaves = { path = "../model-leaves" }
 mitcad-solver = { path = "../solver" }
 # Vector helpers on [f64; 3], shared with the solver and the readers.
 mitcad-vec3 = { path = "../vec3" }
@@ -83,6 +86,8 @@ mitcad-aero = { path = "../aero" }
 mitcad-flight = { path = "../flight" }
 
 [dev-dependencies]
+# Its test readers, for the model's own unit tests.
+mitcad-model-leaves = { path = "../model-leaves", features = ["testing"] }
 # The mock kernel of the model's own unit tests (mitcad#777).
 mitcad-model-testkit = { path = "../model-testkit" }
 # The time scale of a slower machine for the tests that check their own
@@ -95,4 +100,4 @@ mitcad-appinfo = { path = "../appinfo", features = ["testing"] }
 # The mock geometry kernel (`mitcad_model::testing`, the crate
 # mitcad-model-testkit) and the shared test fixtures
 # (`mitcad_model::test_support`) for other crates' tests.
-testing = ["dep:mitcad-model-testkit"]
+testing = ["dep:mitcad-model-testkit", "mitcad-model-leaves/testing"]

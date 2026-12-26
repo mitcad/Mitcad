@@ -1,0 +1,677 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a concave and a convex rounding on a curved face, both ending on one
+plane across it, and a later rounding of that plane's edges, which fades to a
+point between the two (mitcad#6450).
+
+The case: a revolved top FD crossed by a slanted floor, a plane Fe, between a
+pocket's wall above the floor and a boss's wall below it. The rims of the two
+walls with FD meet at the crossing V at an angle, the pocket's convex and the
+boss's concave; the floor's edges with the walls are the other two edges at
+V. Port patch 5873 ends a concave and a convex rounding on one plane where
+their edges lie on one line and the face they share is a plane too. Here the
+shared face is curved and the edges turn at V, so that the corner went to
+PerformMoreThreeCorner: a patch through both ends and along the floor's
+edges, off its borders by up to 0.79 mm, its angle to the floor turning
+through zero along the floor's own edge. No later rounding of that edge can
+be walked.
+
+1. PerformTwoEndsOnOnePlane takes a curved shared face too: the edges may
+   turn by less than a right angle at V, and FD meets the plane in a curve
+   instead of a line, from the farther contact through the nearer one to V.
+   The part of it between the two contacts becomes the edge between FD and
+   the plane. One flat only: two side by side meet in a line. Every condition
+   is tested before anything changes; where one fails the corner is made as
+   before. A blend's cut by the plane may end exactly at the end of the
+   intersection curve (ChFi3d_CutByPlaneAtEnd): the curve's own ends count,
+   where a projection finds no foot.
+2. ChFi3d_ExtentToOneFlat (ExtentAnalyse): at such a vertex of four sharp
+   edges the spines were not extended past V, as they are at one of three,
+   and the walk went on past V by a hundredth of the guide only; a contact on
+   FD could end short of the plane (0.004 mm on the reported part). Each spine
+   whose contact reaches the plane past V is extended by one and a half times
+   the way there and a tenth of the radius, the way worked out from the
+   radius and the angles at V.
+3. ComputeData: a walk that has come into the vertex where the rounding
+   vanishes (a tangency extremity), its section narrower than 5e-4 of the
+   radius there, has reached its end (ChFi3d_WalkedIntoVanishingEnd). Along
+   the valley between two roundings of the ball's own radius that cross, it
+   stops a few thousandths of a millimetre before the vertex, also when
+   walked again with shorter steps, and was refused as dragging. Asked only
+   there, where the build failed before: a walk whose second try comes
+   through is as it was.
+4. ChFi3d_KeepNearerPCurves: when the new faces' edges are given their same
+   parameters (BRepLib::SameParameter), an edge's curve on a face may be
+   made smooth anew and leave the face: the contact of item 3, its end moved
+   to the vertex, came back 0.67 mm off its face at an edge tolerance of
+   0.005, an invalid solid. Where the new curve lies farther off than the
+   tolerance and the one before it lies nearer, the one before is put back.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6450.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index efcfb7d5..f1223f86 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -66,6 +66,7 @@
+ #include <Message_ProgressScope.hxx>
+ #include <Message_ThreadUserBreak.hxx>
+ #include <BndLib.hxx>
++#include <BRep_CurveRepresentation.hxx>
+ #include <BRep_TEdge.hxx>
+ #include <BRep_TFace.hxx>
+ #include <BRep_TVertex.hxx>
+@@ -395,6 +396,308 @@ static void CompleteDS(TopOpeBRepDS_DataStructure& DStr, const TopoDS_Shape& S)
+ 
+ ChFi3d_Builder::~ChFi3d_Builder() = default;
+ 
++// An edge's curve on one of its faces' surfaces, as it was before the faces'
++// edges were given their same parameters (ChFi3d_KeepNearerPCurves).
++struct ChFi3d_PCurveBefore
++{
++  TopoDS_Edge               E;
++  occ::handle<Geom_Surface> S;
++  TopLoc_Location           L;
++  occ::handle<Geom2d_Curve> C;
++  double                    First = 0.;
++  double                    Last  = 0.;
++};
++
++//! The curves of F's edges on their surfaces, but those of seams.
++static void ChFi3d_NotePCurves(const TopoDS_Shape& F, NCollection_List<ChFi3d_PCurveBefore>& theNoted)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeen;
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (!aSeen.Add(E) || BRep_Tool::Degenerated(E))
++    {
++      continue;
++    }
++    const occ::handle<BRep_TEdge> aTE = occ::down_cast<BRep_TEdge>(E.TShape());
++    for (const occ::handle<BRep_CurveRepresentation>& aRep : aTE->Curves())
++    {
++      if (!aRep->IsCurveOnSurface() || aRep->IsCurveOnClosedSurface() || aRep->PCurve().IsNull())
++      {
++        continue;
++      }
++      ChFi3d_PCurveBefore aB;
++      aB.E = E;
++      aB.S = aRep->Surface();
++      aB.L = aRep->Location();
++      aB.C = aRep->PCurve();
++      BRep_Tool::Range(E, aB.First, aB.Last);
++      theNoted.Append(aB);
++    }
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_KeepNearerPCurves
++// purpose  : (mitcad#6450) Giving an edge its same parameters
++//            (BRepLib::SameParameter) may replace its curve on a face by
++//            one made smooth anew that leaves the face: a contact whose end
++//            was moved to the vertex where the rounding vanishes
++//            (ChFi3d_ShrinkVanishingEnd), kinked by its knots there and
++//            with a span of a hundredth of its neighbours', came back
++//            0.67 mm off its face at an edge tolerance of 0.005. Where the
++//            new curve lies farther off than the edge's tolerance and the
++//            one before lies nearer, the one before is put back, the
++//            edge's tolerance at least its distance.
++//=======================================================================
++
++static void ChFi3d_KeepNearerPCurves(const NCollection_List<ChFi3d_PCurveBefore>& theNoted)
++{
++  BRep_Builder aB;
++  for (const ChFi3d_PCurveBefore& aBefore : theNoted)
++  {
++    double                          f = 0., l = 0., f3 = 0., l3 = 0.;
++    const occ::handle<Geom2d_Curve> aNow = BRep_Tool::CurveOnSurface(aBefore.E, aBefore.S, aBefore.L, f, l);
++    const occ::handle<Geom_Curve>   C    = BRep_Tool::Curve(aBefore.E, f3, l3);
++    // (As it was, or another range: nothing to compare.)
++    if (aNow.IsNull() || C.IsNull() || aNow == aBefore.C || std::abs(f - aBefore.First) > Precision::PConfusion()
++        || std::abs(l - aBefore.Last) > Precision::PConfusion() || std::abs(f3 - f) > Precision::PConfusion()
++        || std::abs(l3 - l) > Precision::PConfusion())
++    {
++      continue;
++    }
++    const auto anOff = [&](const occ::handle<Geom2d_Curve>& thePC) {
++      double aD = 0.;
++      for (int i = 0; i <= 44; i++)
++      {
++        const double   t  = f + (l - f) * i / 44.;
++        const gp_Pnt2d uv = thePC->Value(t);
++        aD = std::max(aD, aBefore.S->Value(uv.X(), uv.Y()).Transformed(aBefore.L.Transformation()).Distance(C->Value(t)));
++      }
++      return aD;
++    };
++    const double aNew = anOff(aNow);
++    if (aNew <= 1.01 * BRep_Tool::Tolerance(aBefore.E) + Precision::Confusion())
++    {
++      continue;
++    }
++    const double anOld = anOff(aBefore.C);
++    if (anOld < aNew)
++    {
++      aB.UpdateEdge(aBefore.E, aBefore.C, aBefore.S, aBefore.L, std::max(BRep_Tool::Tolerance(aBefore.E), 1.01 * anOld));
++      aB.Range(aBefore.E, aBefore.S, aBefore.L, f, l);
++      for (TopExp_Explorer ex(aBefore.E, TopAbs_VERTEX); ex.More(); ex.Next())
++      {
++        aB.UpdateVertex(TopoDS::Vertex(ex.Current()), BRep_Tool::Tolerance(aBefore.E));
++      }
++    }
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_ExtentToOneFlat
++// purpose  : (mitcad#6450) Two roundings of constant radius that meet at V,
++//            a vertex of more than three sharp edges, as
++//            PerformTwoEndsOnOnePlane builds it on a common face that is no
++//            plane: their edges there, one convex, the other concave, go on
++//            from each other turned by less than a right angle and have one
++//            curved face in common, and their other faces each end at V on
++//            the same planar face (the flat). Both blends run up to the
++//            flat's plane; a contact on the common face that reaches it only
++//            past the spine's end was walked a hundredth of the guide past
++//            it, whatever its way to the plane. Such a spine is extended,
++//            straight on, by one and a half times that way and a tenth of
++//            the radius: the way taken in the section at V, the ball on the
++//            tangent planes of its two faces, R tan(a / 2) from V (a: the
++//            angle between their normals).
++//=======================================================================
++
++static void ChFi3d_ExtentToOneFlat(const TopoDS_Vertex&                                V,
++                                   const NCollection_List<occ::handle<ChFiDS_Stripe>>& theStripes,
++                                   const ChFiDS_Map&                                   EFMap)
++{
++  if (theStripes.Extent() != 2 || theStripes.First() == theStripes.Last())
++  {
++    return;
++  }
++  const occ::handle<ChFiDS_Stripe> aStr[2] = {theStripes.First(), theStripes.Last()};
++  TopoDS_Edge                      anEdge[2];
++  gp_Vec                           anAway[2];
++  TopoDS_Face                      aF[2][2];
++  bool                             isConvex[2] = {false, false};
++  bool                             atStart[2]  = {false, false};
++  for (int k = 0; k < 2; k++)
++  {
++    const occ::handle<ChFiDS_Spine>& aSp = aStr[k]->Spine();
++    const occ::handle<ChFiDS_FilSpine> aFil = occ::down_cast<ChFiDS_FilSpine>(aSp);
++    if (aFil.IsNull() || !aFil->IsConstant() || aSp->IsPeriodic() || aSp->NbEdges() < 1)
++    {
++      return;
++    }
++    atStart[k] = aSp->FirstVertex().IsSame(V);
++    if (atStart[k] == aSp->LastVertex().IsSame(V) || aSp->IsTangencyExtremity(atStart[k]))
++    {
++      return;
++    }
++    anEdge[k] = atStart[k] ? aSp->Edges(1) : aSp->Edges(aSp->NbEdges());
++    const bool atFirst = TopExp::FirstVertex(anEdge[k]).IsSame(V);
++    if ((!atFirst && !TopExp::LastVertex(anEdge[k]).IsSame(V)) || !EFMap.Contains(anEdge[k])
++        || EFMap(anEdge[k]).Extent() != 2)
++    {
++      return;
++    }
++    BRepAdaptor_Curve aC(anEdge[k]);
++    gp_Pnt            aP;
++    aC.D1(atFirst ? aC.FirstParameter() : aC.LastParameter(), aP, anAway[k]);
++    if (anAway[k].Magnitude() <= gp::Resolution())
++    {
++      return;
++    }
++    if (!atFirst)
++    {
++      anAway[k].Reverse();
++    }
++    aF[k][0] = TopoDS::Face(EFMap(anEdge[k]).First());
++    aF[k][1] = TopoDS::Face(EFMap(anEdge[k]).Last());
++    const ChFiDS_TypeOfConcavity aType =
++      ChFi3d::DefineConnectType(anEdge[k], aF[k][0], aF[k][1], 1.e-4, false);
++    if (aType != ChFiDS_Convex && aType != ChFiDS_Concave)
++    {
++      return;
++    }
++    isConvex[k] = aType == ChFiDS_Convex;
++  }
++  if (isConvex[0] == isConvex[1] || anAway[0].Dot(anAway[1]) >= 0.)
++  {
++    return;
++  }
++  // The common face, and each stripe's own.
++  int aCommon[2] = {-1, -1};
++  for (int i = 0; i < 2; i++)
++  {
++    for (int j = 0; j < 2; j++)
++    {
++      if (aF[0][i].IsSame(aF[1][j]))
++      {
++        if (aCommon[0] >= 0)
++        {
++          return;
++        }
++        aCommon[0] = i;
++        aCommon[1] = j;
++      }
++    }
++  }
++  if (aCommon[0] < 0 || BRepAdaptor_Surface(aF[0][aCommon[0]], false).GetType() == GeomAbs_Plane)
++  {
++    return;
++  }
++  // The planar faces each stripe's own face ends on at V: one in common.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aFlats;
++  TopoDS_Face                                            aFlat;
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Face& Fw = aF[k][1 - aCommon[k]];
++    for (TopExp_Explorer ex(Fw, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++      if (E.IsSame(anEdge[k]) || !EFMap.Contains(E)
++          || (!TopExp::FirstVertex(E).IsSame(V) && !TopExp::LastVertex(E).IsSame(V)))
++      {
++        continue;
++      }
++      for (const TopoDS_Shape& F : EFMap(E))
++      {
++        if (F.IsSame(Fw) || F.IsSame(aF[k][aCommon[k]])
++            || BRepAdaptor_Surface(TopoDS::Face(F), false).GetType() != GeomAbs_Plane)
++        {
++          continue;
++        }
++        if (k == 1 && aFlats.Contains(F))
++        {
++          aFlat = TopoDS::Face(F);
++        }
++        if (k == 0)
++        {
++          aFlats.Add(F);
++        }
++      }
++    }
++  }
++  if (aFlat.IsNull())
++  {
++    return;
++  }
++  const gp_Pnt PV = BRep_Tool::Pnt(V);
++  const gp_Vec nP(BRepAdaptor_Surface(aFlat, false).Plane().Axis().Direction());
++  // (The normal of a face out of the material at V.)
++  const auto aNormalAtV = [&PV](const TopoDS_Face& F, gp_Vec& theN) {
++    const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(F);
++    GeomAPI_ProjectPointOnSurf      aPr(PV, aS);
++    if (aPr.NbPoints() == 0)
++    {
++      return false;
++    }
++    double u = 0., v = 0.;
++    aPr.LowerDistanceParameters(u, v);
++    gp_Pnt P;
++    gp_Vec dU, dV;
++    aS->D1(u, v, P, dU, dV);
++    theN = dU.Crossed(dV);
++    if (theN.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    theN.Normalize();
++    if (F.Orientation() == TopAbs_REVERSED)
++    {
++      theN.Reverse();
++    }
++    return true;
++  };
++  for (int k = 0; k < 2; k++)
++  {
++    const occ::handle<ChFiDS_Spine>&   aSp  = aStr[k]->Spine();
++    const occ::handle<ChFiDS_FilSpine> aFil = occ::down_cast<ChFiDS_FilSpine>(aSp);
++    const double                       R    = aFil->Radius();
++    gp_Vec                             nD, nW;
++    if (!aNormalAtV(aF[k][aCommon[k]], nD) || !aNormalAtV(aF[k][1 - aCommon[k]], nW))
++    {
++      return;
++    }
++    const gp_Vec T = anAway[k].Normalized().Reversed();
++    // (On the common face away from the edge: behind the other face's plane
++    // at a convex edge, before it at a concave one.)
++    gp_Vec aM = nD.Crossed(T);
++    if (aM.Magnitude() <= gp::Resolution() || std::abs(T.Dot(nP)) <= Precision::Angular())
++    {
++      continue;
++    }
++    aM.Normalize();
++    if ((aM.Dot(nW) > 0.) == isConvex[k])
++    {
++      aM.Reverse();
++    }
++    const double aWay = -R * std::tan(0.5 * nD.Angle(nW)) * aM.Dot(nP) / T.Dot(nP);
++    if (aWay <= 0. || aWay > 1.5 * R)
++    {
++      continue; // (Before the spine's end, or farther than any corner is extended.)
++    }
++    const double anExt = 1.5 * aWay + 0.1 * R;
++    const double aL    = aSp->LastParameter(aSp->NbEdges());
++    if (atStart[k])
++    {
++      aSp->SetFirstParameter(-anExt);
++      aSp->SetFirstTgt(0.);
++    }
++    else
++    {
++      aSp->SetLastParameter(aL + anExt);
++      aSp->SetLastTgt(aL);
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::ExtentAnalyse()
+@@ -441,6 +744,10 @@ void ChFi3d_Builder::ExtentAnalyse()
+         {
+           ExtentTwoCorner(Vtx, myVDataMap.FindFromIndex(iv));
+         }
++        else
++        {
++          ChFi3d_ExtentToOneFlat(Vtx, myVDataMap.FindFromIndex(iv), myEFMap);
++        }
+         break;
+       case 3:
+         if (nbedges <= 3)
+@@ -15603,8 +15910,13 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+           return;
+         }
+         const TopoDS_Shape& aF = aIt.Value();
++        // (An edge's curve replaced by one farther off its face: put back,
++        // mitcad#6450.)
++        NCollection_List<ChFi3d_PCurveBefore> aNoted;
++        ChFi3d_NotePCurves(aF, aNoted);
+         BRepLib::SameParameter(aF, SameParTol, true);
+         ShapeFix::SameParameter(aF, false, SameParTol);
++        ChFi3d_KeepNearerPCurves(aNoted);
+       }
+     }
+     if (aStopped())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index b8918aca..f78ed501 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1648,8 +1648,11 @@ private:
+   //! flat cuts both blends and grows up to both cuts; where the contacts on
+   //! FD end at different distances from V, FD and the flat meet along the
+   //! line between the two ends, and two flats meet along it from V to the
+-  //! nearer end (mitcad#5873). Returns false, changing nothing, where the
+-  //! ends are not such.
++  //! nearer end (mitcad#5873). Where FD is no plane, the edges may turn at V
++  //! by less than a right angle and the flat is one face: FD and the flat
++  //! then meet between the two ends along their curve through V
++  //! (mitcad#6450). Returns false, changing nothing, where the ends are not
++  //! such.
+   Standard_EXPORT bool PerformTwoEndsOnOnePlane(const int Index);
+ 
+   //! Contours of constant radius R whose tangent chain runs round a wall's
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 46123444..b06667be 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -1175,6 +1175,36 @@ static bool ChFi3d_CutRunOnExtension(occ::handle<BRepBlend_Line>&       Lin,
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_WalkedIntoVanishingEnd
++// purpose  : Whether the line's first (isFirst) or last section lies in the
++//            end of its spine where a rounding of constant radius vanishes
++//            (a tangency extremity): both contacts within a hundredth of
++//            the radius of the vertex and nearer to each other than 5e-4 of
++//            it, where ChFi3d_EndBeforeVanishing ends the line. The faces
++//            come tangent there, and a walk may stop a few thousandths of a
++//            millimetre short of the vertex, its steps halved away: it has
++//            come to its end, and does not drag (mitcad#6450: along the
++//            valley of two roundings of the ball's radius that cross).
++//=======================================================================
++
++static bool ChFi3d_WalkedIntoVanishingEnd(const occ::handle<BRepBlend_Line>& Lin,
++                                          const occ::handle<ChFiDS_Spine>&   Spine,
++                                          const bool                         isFirst)
++{
++  const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (Lin.IsNull() || fsp.IsNull() || !fsp->IsConstant() || Spine->IsPeriodic() || Lin->NbPoints() < 4
++      || !Spine->IsTangencyExtremity(isFirst))
++  {
++    return false;
++  }
++  const gp_Pnt       PV = BRep_Tool::Pnt(isFirst ? Spine->FirstVertex() : Spine->LastVertex());
++  const Blend_Point& PE = Lin->Point(isFirst ? 1 : Lin->NbPoints());
++  const double       aReach = 0.01 * fsp->Radius();
++  return PE.PointOnS1().Distance(PV) <= aReach && PE.PointOnS2().Distance(PV) <= aReach
++         && PE.PointOnS1().Distance(PE.PointOnS2()) < 5.e-4 * fsp->Radius();
++}
++
+ //=======================================================================
+ // function : ChFi3d_EndBeforeVanishing
+ // purpose  : A rounding of constant radius vanishing at an end of its
+@@ -3386,6 +3416,14 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       // satisfactory maximum step. If it already done, quit.
+       if (tchernobyl)
+       {
++        // (With the shorter steps too it stops where the rounding vanishes:
++        // that is its end, mitcad#6450.)
++        if (Nbpnt >= nbptmin && (okdeb || ChFi3d_WalkedIntoVanishingEnd(Lin, Spine, true))
++            && (okfin || ChFi3d_WalkedIntoVanishingEnd(Lin, Spine, false)))
++        {
++          again = 3;
++          continue;
++        }
+ #ifdef OCCT_DEBUG
+         std::cout << "If it drags without control, quit." << std::endl;
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index e730ba2c..8e020bda 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -6391,16 +6391,35 @@ static occ::handle<Geom_Curve> ChFi3d_CutByPlaneAtEnd(const occ::handle<Geom_Sur
+   {
+     return nullptr;
+   }
++  // (The parameter of L nearest to P, L's own ends taken too: a point at an
++  // end of L, where the blend's side ends, may have no foot on it,
++  // mitcad#6450.)
++  const auto onLine = [Tol](const occ::handle<Geom_Curve>& L, const gp_Pnt& P, double& theU) {
++    GeomAPI_ProjectPointOnCurve aPr(P, L);
++    double                      aD = RealLast();
++    if (aPr.NbPoints() > 0)
++    {
++      aD   = aPr.LowerDistance();
++      theU = aPr.LowerDistanceParameter();
++    }
++    for (const double u : {L->FirstParameter(), L->LastParameter()})
++    {
++      if (!Precision::IsInfinite(u) && L->Value(u).Distance(P) < aD)
++      {
++        aD   = L->Value(u).Distance(P);
++        theU = u;
++      }
++    }
++    return aD <= Tol;
++  };
+   for (int i = 1; i <= anInter.NbLines(); i++)
+   {
+     const occ::handle<Geom_Curve> L = anInter.Line(i);
+-    GeomAPI_ProjectPointOnCurve   aPr1(P1, L), aPr2(P2, L);
+-    if (aPr1.NbPoints() == 0 || aPr2.NbPoints() == 0 || aPr1.LowerDistance() > Tol || aPr2.LowerDistance() > Tol)
++    double                        u1 = 0., u2 = 0.;
++    if (!onLine(L, P1, u1) || !onLine(L, P2, u2))
+     {
+       continue;
+     }
+-    const double u1 = aPr1.LowerDistanceParameter();
+-    double       u2 = aPr2.LowerDistanceParameter();
+     if (L->IsPeriodic())
+     {
+       u2 = ElCLib::InPeriod(u2, u1 - 0.5 * L->Period(), u1 + 0.5 * L->Period());
+@@ -6510,8 +6529,10 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+       anAway[k].Reverse();
+     }
+   }
+-  // (The one goes straight on where the other ends.)
+-  if (anAway[0].Angle(anAway[1].Reversed()) > angular)
++  // (The one goes on where the other ends: straight, or where the common face
++  // is no plane, turned by less than a right angle, mitcad#6450.)
++  const bool isStraightOn = anAway[0].Angle(anAway[1].Reversed()) <= angular;
++  if (!isStraightOn && anAway[0].Dot(anAway[1]) >= 0.)
+   {
+     return false;
+   }
+@@ -6543,6 +6564,10 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+     return false;
+   }
+   const TopoDS_Face FD = TopoDS::Face(DStr.Shape(IFD));
++  if (!isStraightOn && BRepAdaptor_Surface(FD, false).GetType() == GeomAbs_Plane)
++  {
++    return false;
++  }
+ 
+   // Each stripe's contact on its own face ends on that face's edge into the
+   // vertex with a plane, the flat; both flats lie on one plane. The contact
+@@ -6656,18 +6681,55 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+   const int  aNear    = 1 - aFar;
+   const bool aOnePnt  = Pd[0].Distance(Pd[1]) <= tolP;
+   const gp_Lin aLine(PV, gp_Dir(aTo[aFar]));
+-  if (aLine.Distance(Pd[aNear]) > tolP)
+-  {
+-    return false;
+-  }
+   const occ::handle<Geom_Surface> SD = BRep_Tool::Surface(FD);
+-  for (int q = 0; q <= 8; q++)
++  bool isLine = aLine.Distance(Pd[aNear]) <= tolP;
++  for (int q = 0; q <= 8 && isLine; q++)
+   {
+     GeomAPI_ProjectPointOnSurf aPr(PV.Translated(aTo[aFar] * (q / 8.)), SD);
++    isLine = aPr.NbPoints() > 0 && aPr.LowerDistance() <= tolP;
++  }
++  // A common face that is no plane meets the flat's plane in a curve
++  // (mitcad#6450): from the farther contact to the vertex, the nearer contact
++  // on it between them, with its p-curves on the common face (in the periods
++  // of the farther contact there) and on the farther stripe's flat. Two flats
++  // side by side meet in a line: the one flat only.
++  occ::handle<Geom_Curve>   aBowC;
++  occ::handle<Geom2d_Curve> aBowPc[2];
++  double                    aBowNear = 0., aBowDev = 0.;
++  if (!isLine)
++  {
++    if (!oneFlat)
++    {
++      return false;
++    }
++    const ChFiDS_FaceInterference& FIf = Fd[aFar]->Interference(sD[aFar]);
++    if (FIf.PCurveOnFace().IsNull())
++    {
++      return false;
++    }
++    aBowC = ChFi3d_CutByPlaneAtEnd(SD,
++                                   BRep_Tool::Surface(Fe[aFar]),
++                                   Pd[aFar],
++                                   PV,
++                                   FIf.PCurveOnFace()->Value(aTd[aFar]),
++                                   tolP,
++                                   aBowPc[0],
++                                   aBowPc[1],
++                                   aBowDev);
++    if (aBowC.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aPr(Pd[aNear], aBowC);
+     if (aPr.NbPoints() == 0 || aPr.LowerDistance() > tolP)
+     {
+       return false;
+     }
++    aBowNear = aPr.LowerDistanceParameter();
++  }
++  else if (!isStraightOn)
++  {
++    return false;
+   }
+ 
+   // The blends' cuts by the flat, from side 1's contact to side 2's; they
+@@ -6726,7 +6788,9 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+   // the flats two faces, from the vertex to the nearer contact between them.
+   struct Straight
+   {
+-    bool                      Made = false;
++    bool                      Made      = false;
++    bool                      isFromFar = false; // from the farther contact to the nearer
++    double                    Tol       = 0.;
+     occ::handle<Geom_Curve>   C;
+     TopoDS_Face               F[2];
+     occ::handle<Geom2d_Curve> Pc[2];
+@@ -6757,7 +6821,37 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+     return true;
+   };
+   Straight aBetweenContacts, aBetweenFlats;
+-  if (!aOnePnt
++  if (!aBowC.IsNull())
++  {
++    if (!aOnePnt)
++    {
++      // (Along the curve of the common face and the plane, from the farther
++      // contact to the nearer one.)
++      const double t0 = aBowC->FirstParameter();
++      if (aBowNear - t0 <= Precision::PConfusion())
++      {
++        return false;
++      }
++      Straight& aS = aBetweenContacts;
++      aS.C         = new Geom_TrimmedCurve(aBowC, t0, aBowNear);
++      aS.F[0]      = FD;
++      aS.F[1]      = Fe[aFar];
++      gp_Pnt M;
++      gp_Vec T;
++      aS.C->D1(0.5 * (t0 + aBowNear), M, T);
++      // (The flat lies on the side of the farther stripe's cut.)
++      const gp_Vec anIn[2] = {anAway[aNear], anAway[aFar]};
++      for (int f = 0; f < 2; f++)
++      {
++        aS.Pc[f] = new Geom2d_TrimmedCurve(aBowPc[f], t0, aBowNear);
++        aS.Or[f] = orientedOn(aS.F[f], M, T, anIn[f]);
++      }
++      aS.Tol       = std::max(tolP, 1.5 * aBowDev);
++      aS.isFromFar = true;
++      aS.Made      = true;
++    }
++  }
++  else if (!aOnePnt
+       && !straight(Pd[aNear], Pd[aFar], FD, anAway[aNear], Fe[aFar], acrossLine(aMid[aFar]), aBetweenContacts))
+   {
+     return false;
+@@ -6813,7 +6907,7 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+     {
+       return;
+     }
+-    const int ic = DStr.AddCurve(TopOpeBRepDS_Curve(S.C, tolP));
++    const int ic = DStr.AddCurve(TopOpeBRepDS_Curve(S.C, std::max(tolP, S.Tol)));
+     DStr.ChangeCurveInterferences(ic).Append(
+       ChFi3d_FilPointInDS(TopAbs_FORWARD, ic, I0, S.C->FirstParameter(), isV0));
+     DStr.ChangeCurveInterferences(ic).Append(
+@@ -6824,7 +6918,14 @@ bool ChFi3d_Builder::PerformTwoEndsOnOnePlane(const int Index)
+       DStr.ChangeShapeInterferences(IF).Append(ChFi3d_FilCurveInDS(ic, IF, S.Pc[f], S.Or[f]));
+     }
+   };
+-  addStraight(aBetweenContacts, aIPd[aNear], false, aIPd[aFar], false);
++  if (aBetweenContacts.isFromFar)
++  {
++    addStraight(aBetweenContacts, aIPd[aFar], false, aIPd[aNear], false);
++  }
++  else
++  {
++    addStraight(aBetweenContacts, aIPd[aNear], false, aIPd[aFar], false);
++  }
+   addStraight(aBetweenFlats, DStr.AddShape(Vtx), true, aIPd[aNear], aOnePnt);
+   // The spines' edges lie under the blends up to the vertex: cut there with
+   // no side kept.

@@ -103,8 +103,9 @@ OTHER_ITEMS = {
     120: "Extrude6",
     46: "Hole1",
 }
-# How far a final body's volume may be off the file's (mm³).
-VOLUME_TOLERANCE = 1e-3
+# How far a final body's volume may be off the file's, relative to it
+# (9.3e-6 at most in the checks of 23.12.2026).
+VOLUME_TOLERANCE = 2e-5
 # The flat patterns the file keeps beside the design, out of its bodies
 # (mitcad#4318).
 FLAT_PATTERNS = 4

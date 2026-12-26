@@ -22,11 +22,15 @@
 //! it follows where the linked component is placed.
 //!
 //! The link records which feature stands for which of the design's
-//! ([`LinkReferences`]). Reading the file again (on open, Update Link,
-//! Update All Links, the design edited in place) gives each of those
-//! features its new geometry and name in place, keeping its uid, so that
-//! the picks of it stay. A feature the design gained comes in after the
-//! others; one it lost goes, unless a feature of this design uses it: then
+//! ([`LinkReferences`]), by its number there and those of the occurrences
+//! it is in, which the design gives to no other once a file has had them,
+//! also after an undo (mitcad#6877, `parameter_numbers.rs`) or when an
+//! older version is restored (mitcad#6880). Reading the
+//! file again (on open, Update Link, Update All Links, the design edited in
+//! place) gives each of those features its new geometry and name in place,
+//! keeping its uid, so that the picks of it stay. A feature the design
+//! gained comes in after the others; one it lost goes, unless a feature of
+//! this design uses it: then
 //! it keeps its last geometry, marked `gone`, with a line saying what
 //! needs repair. A sketch that a feature of this design uses keeps the
 //! curves and points the design no longer has in the same way. A file that
@@ -78,6 +82,9 @@
 //! points, as before, so the linked lines and curves end on the linked
 //! points. A 3D sketch that a feature of this design uses keeps the points
 //! and curves the skeleton no longer has, as a sketch does.
+//!
+//! The skeleton's user parameters come with its geometry, read only here
+//! (mitcad#6566, `linked_parameters.rs`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -267,7 +274,9 @@ pub(crate) fn linked_sketch<P>(
     output: &SketchOutput,
     place: &Transform,
 ) -> SketchDef<P> {
-    // The definition as this evaluation made its offsets (mitcad#1234).
+    // The definition as this evaluation made its offsets (mitcad#1234) and
+    // drew its airfoils (mitcad#6184): `store` below moves points, never a
+    // spline's control list or knots.
     let from = output.retrimmed.as_ref().map_or(def, |r| &r.def);
     let mut entities = from.entities.clone();
     output.solved.store(&mut entities);
@@ -415,6 +424,7 @@ fn spatial_output<'a, S>(
     result_of(source, result, uid)?
         .output
         .as_deref()?
+        .extras
         .spatial
         .as_deref()
 }
@@ -477,7 +487,7 @@ impl<K: Kernel> Resolver for ReadResolver<'_, K> {
     ) -> Result<Arc<Vec<crate::sweeps::PathCurve>>, String> {
         result_of(self.source, self.result, feature)
             .filter(|r| r.status.is_ok())
-            .and_then(|r| r.output.as_ref()?.curve.clone())
+            .and_then(|r| r.output.as_ref()?.extras.curve.clone())
             .ok_or_else(|| format!("{} has no curve", self.name(feature)))
     }
 
@@ -506,7 +516,11 @@ fn curve_read<K: Kernel>(
     uid: FeatureUid,
 ) -> Option<CurveRead> {
     let made = result_of(r.source, r.result, uid).is_some_and(|result| {
-        result.status.is_ok() && result.output.as_ref().is_some_and(|o| o.curve.is_some())
+        result.status.is_ok()
+            && result
+                .output
+                .as_ref()
+                .is_some_and(|o| o.extras.curve.is_some())
     });
     if !made {
         return None;
@@ -890,6 +904,7 @@ impl DocState {
         Ok(LinkReferences {
             top: read.top,
             items,
+            parameters: false,
         })
     }
 
@@ -1083,9 +1098,11 @@ impl DocState {
             .component_mut(component)
             .and_then(|c| c.link.as_mut())
         {
+            let parameters = link.references.as_ref().is_some_and(|r| r.parameters);
             link.references = Some(LinkReferences {
                 top: update.top,
                 items,
+                parameters,
             });
         }
         Ok(())
@@ -1207,5 +1224,6 @@ pub(super) fn copied(
                 ..r.clone()
             })
             .collect(),
+        parameters: references.parameters,
     }
 }

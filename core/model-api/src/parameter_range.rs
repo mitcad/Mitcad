@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The `parameter_range` query (mitcad#1730): the design evaluated at
 //! values of one parameter (by default its min and its max) without
-//! changing the document. Each value is set with `set_parameter` on a fork
+//! changing the document. Each value is set as `set_parameter` sets it
+//! (`SetParameterOps::try_parameter_value`: a query runs no command) on a fork
 //! of the document ([`Document::fork`]: the same definition and cached
 //! results, a kernel of its own, no undo history), which recomputes from
 //! the document's cached results; the answer gives per value the bodies'
@@ -17,7 +18,8 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ApiError, DocumentApi};
+use super::ApiError;
+use super::set_parameter::SetParameterOps;
 use mitcad_model::Document;
 use mitcad_model::expr::{DEFAULT_DECIMALS, Limited, Parameter, format_value};
 use mitcad_model::ids::{BodyUid, FeatureUid};
@@ -230,8 +232,7 @@ fn at_value<K: Kernel>(
         .collect();
     let job = Arc::new(RecomputeMonitor::within(parents, Some(deadline)));
     fork.set_monitor(Some(Arc::clone(&job)));
-    let command = json!({"cmd": "set_parameter", "name": name, "value": value});
-    let result = fork.command(&command.to_string());
+    let result = fork.try_parameter_value(name, value);
     if job.past_deadline() {
         return Ok(Tried::TimedOut);
     }

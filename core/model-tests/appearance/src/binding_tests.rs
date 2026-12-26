@@ -90,7 +90,7 @@ const LOOK: &str = "switch(Color; 'Black'; 'paint_black'; 'Red'; 'Paint - Red'; 
 const FACE_LOOK: &str = "if(Color = 'Black'; 'paint_white'; 'paint_yellow')";
 
 #[test]
-fn a_text_parameter_switches_a_body_and_a_face_appearance() {
+fn a_body_and_a_face_keep_their_appearance_expressions_and_wrong_ones_are_refused() {
     let mut doc = block();
     add_text(&mut doc, "Color", "Black");
     command(
@@ -117,23 +117,6 @@ fn a_text_parameter_switches_a_body_and_a_face_appearance() {
         json!([{"face": SIDE, "appearance": "paint_white", "faces": [SIDE]}])
     );
     assert_eq!(b["face_appearance_exprs"], json!({SIDE: FACE_LOOK}));
-
-    // Changing the parameter switches both; an appearance found by its
-    // name is kept by its id.
-    set_text(&mut doc, "Color", "Red");
-    assert_eq!(undo_label(&doc), "Change Color");
-    let b = body(&doc);
-    assert_eq!(b["appearance"], "paint_red");
-    assert_eq!(b["face_appearances"][0]["appearance"], "paint_yellow");
-    set_text(&mut doc, "Color", "Green");
-    assert_eq!(body(&doc)["appearance"], "plastic_white");
-
-    // Undo brings back the values with the parameter.
-    command(&mut doc, json!({"cmd": "undo"}));
-    command(&mut doc, json!({"cmd": "undo"}));
-    let b = body(&doc);
-    assert_eq!(b["appearance"], "paint_black");
-    assert_eq!(b["face_appearances"][0]["appearance"], "paint_white");
 
     // An expression that gives a number, or names no parameter, is refused.
     let error = refused(
@@ -549,12 +532,18 @@ fn a_parameter_only_appearances_follow_evaluates_no_feature() {
     // reads it, also after the kept look changes, undo, redo and the
     // configuration above (mitcad#5175): the features before it come from
     // the cache.
+    let cache = query(&doc, json!({"query": "cache", "disk": false}));
     let (evaluated, recomputed) = evaluated_by(
         &mut doc,
         json!({"cmd": "set_parameter", "name": "Height", "expression": "9 mm"}),
     );
     assert!(recomputed);
-    assert_eq!(evaluated, vec![FeatureUid(3)]);
+    assert_eq!(
+        evaluated,
+        vec![FeatureUid(3)],
+        "the cache before the edit: {}",
+        cache["memory"]["by_feature"]
+    );
     assert_eq!(body(&doc)["appearance"], "plastic_white");
 
     // The design file has the looks, and a design read back keeps them

@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI (mitcad#6677) after its deletes were undone and Height's text dragged: every annotation and both bodies are there."},
+  {"expect": {"query": {"query": "bodies"}, "result": [{"uid": "F2.b0"}, {"uid": "F6.b0"}]}},
+  {"expect": {"query": {"query": "annotations"},
+    "result": [{"name": "Height", "kind": "offset", "visible": true}, {"name": "Rim", "visible": true},
+               {"name": "Bore", "visible": true}, {"name": "Pin", "visible": true}]}}
+]

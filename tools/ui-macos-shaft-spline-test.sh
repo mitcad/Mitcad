@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/commands/ShaftSplineCommands.cpp core/model/src/features/shaft_spline.rs core/model-leaves/src/features/shaft_spline app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/shaft-spline.mitcad-ui tools/ui-scripts/shaft-spline.json
 # Shaft Spline (mitcad#2646): the shared input script tools/ui-scripts/shaft-spline.mitcad-ui of
 # tools/ui-shaft-spline-test.sh in the Qt frontend. A shaft's side picked: Teeth filled from its diameter, a close fit, the spline added;

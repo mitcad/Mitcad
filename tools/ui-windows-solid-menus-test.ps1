@@ -68,7 +68,7 @@ $menus = [ordered]@{
     ' | Mesh > [Convert Mesh | Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
     ' | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]' +
     ' | - | Move/Copy | Clone Body | Align' +
-    ' | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]' +
+    ' | - | Kerf Cuts | Bend Board | Flatten Board | Bend Again | Joinery > [Dogbone | Mortise and Tenon]' +
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
@@ -86,7 +86,7 @@ $menus = [ordered]@{
   'MESH/MODIFY' = 'Combine Meshes | Offset Mesh | Align Mesh | Plane Cut | Segment Mesh'
   'MESH/CONVERT' = 'Convert Mesh | Fit Surface | Mesh Section'
   'MESH/CONSTRUCT' = $construct
-  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts... | Lofted Flange | Contour Roll | - | Bend | Fold | Bump Bending'.Replace('...', $e)
+  'SHEET PARTS/CREATE' = 'Create Sketch | - | Face | Flange | Contour Flange | Hem | Convert to Sheet Metal | Insert Sheet Parts... | Lofted Flange | Contour Roll | Swept Flange | - | Bend | Fold | Bump Bending'.Replace('...', $e)
   'SHEET PARTS/MODIFY' = ('Sheet Cut | Perforate | Bead | Extend | Punch' +
     ' | - | Corner Relief | Corner Round | Corner Chamfer | Corner Seam | Rip' +
     ' | - | Unfold | Refold | Flat Pattern | Show Flat Pattern | Bend Order' +

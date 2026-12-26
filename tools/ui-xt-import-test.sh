@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/F3dImport.cpp app/files/FileDialogs.cpp app/files/FileFormats.cpp
-# check-all sources: app/files/MainWindowFiles.cpp core/ffi/src/xt_import.rs core/ffi/src/sldprt_import.rs
+# check-all sources: app/files/MainWindowFiles.cpp core/ffi-imports/src/xt_import.rs core/ffi-imports/src/sldprt_import.rs
 # check-all sources: core/xt tools/cli tools/ui-scripts/xt-open-text.mitcad-ui
 # check-all sources: tools/ui-scripts/xt-import-assembly.mitcad-ui
 # The XT import through the real UI (mitcad#5979), on the import's test

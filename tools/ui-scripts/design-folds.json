@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Folds kept for a design's next opening (mitcad#6572), tools/ui-design-folds-test.sh: Base (F1), a 40 x 40 x 5 box; Post (F2) and Cap (F3), boxes in the timeline group Posts; the component Frame with the cylinder Pin (F4). The root active. All geometry is synthetic."},
+  {"cmd": "add_feature", "name": "Base", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 5, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "Post", "def": {"type": "box", "plane": "xy", "corner": [-30, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "Cap", "def": {"type": "box", "plane": "xy", "corner": [-30, 20],
+    "length": 10, "width": 10, "height": 4, "operation": "new_body"}},
+  {"cmd": "group_features", "features": ["F2", "F3"], "name": "Posts"},
+  {"cmd": "create_component", "name": "Frame"},
+  {"cmd": "add_feature", "name": "Pin", "def": {"type": "cylinder", "plane": "xy", "center": [80, 0],
+    "diameter": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"}
+]

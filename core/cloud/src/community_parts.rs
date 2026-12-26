@@ -23,9 +23,12 @@
 //! [`RECORD_FILE`] (where the part came from, its licence and attribution,
 //! the designs at their versions, so that a newer publication of the same
 //! project can be offered later) and [`ATTRIBUTION_FILE`] (the attribution
-//! text the service gives a fork, as its downloads carry it). A folder of
-//! an earlier fetch that did not finish, or of older versions, is left as
-//! it is and the next free name (`<name>-2`, …) is used.
+//! text the service gives a fork, as its downloads carry it). A fetch that
+//! fails or is cancelled removes what it wrote. A folder of a fetch that
+//! MitCad's end cut off, or of older versions, is left as it is and the
+//! next free name (`<name>-2`, …) is used. A part is fetched once at a
+//! time: a second window that asks for it meanwhile waits and takes what
+//! the first one kept (mitcad#6498).
 //!
 //! The JSON command (`core/model-api/src/reference/documents.md`, "MitCad Cloud: the
 //! community"): `publication_part`.
@@ -37,9 +40,10 @@ use mitcad_vcs::remote::Control;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::community::{self, AttributionEntry, ForkRequest, Maker};
+use crate::community::{self, AttributionEntry, Fork, ForkRequest, Maker};
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Service, segment};
+use crate::turns::{self, Turn};
 
 /// The record of a part, beside its files.
 pub const RECORD_FILE: &str = "community-part.json";
@@ -358,6 +362,18 @@ pub(crate) enum Place {
     Free(PathBuf),
 }
 
+/// The turn to fetch `wanted` into the cache under `dir` ([`crate::turns`]),
+/// held from before [`place`] until the part is kept.
+pub(crate) fn turn(
+    service: &Service,
+    dir: &Path,
+    wanted: &Wanted,
+    control: Option<&Control>,
+) -> Result<Turn> {
+    let folder = dir.join(service_key(service)).join(&wanted.folder);
+    turns::take(&format!("part {}", folder.display()), control)
+}
+
 /// The place of `wanted` in the cache under `dir`. With `needs_fork` only a
 /// part a fork brought counts as kept: Insert from Community is a fork, so
 /// one Open fetched without it (mitcad#2983) is not taken for it.
@@ -460,10 +476,12 @@ pub fn fetch(
             "the project has no MitCad design to insert",
         ));
     }
+    let _turn = turn(service, dir, &wanted, control)?;
     let folder = match place(service, dir, &wanted, true)? {
         Place::Kept(folder, record) => return Ok(answer(&folder, &record, true)),
         Place::Free(folder) => folder,
     };
+    turns::stop_when_cancelled(control)?;
     let request = ForkRequest {
         licence: licence.to_owned(),
         reuse: true,
@@ -473,10 +491,28 @@ pub fn fetch(
         PartSource::Publication(reference) => community::fork(service, reference, &request)?,
         PartSource::Draft(project) => community::fork_project(service, project, &request)?,
     };
+    download_part(service, fork, wanted, licence, &folder, control).inspect_err(|_| {
+        // The folder was new or empty: what there is of it is this fetch's
+        // own.
+        let _ = std::fs::remove_dir_all(&folder);
+    })
+}
+
+/// The files of `fork` downloaded into `folder` and its record kept beside
+/// them.
+fn download_part(
+    service: &Service,
+    fork: Fork,
+    wanted: Wanted,
+    licence: &str,
+    folder: &Path,
+    control: Option<&Control>,
+) -> Result<Value> {
+    turns::stop_when_cancelled(control)?;
     let download = json!({"service": service.address, "id": fork.project.id,
                           "dir": folder.to_string_lossy()});
     crate::api::download_copy(&download, control)?;
-    let designs = designs_in(&folder, wanted.designs)?;
+    let designs = designs_in(folder, wanted.designs)?;
     let record = PartRecord {
         fork: PartFork {
             project_id: fork.project.id.clone(),
@@ -491,8 +527,8 @@ pub fn fetch(
         attribution_text: fork.attribution_text,
         ..new_record(service, wanted.origin, designs)
     };
-    keep_record(&folder, &record)?;
-    Ok(answer(&folder, &record, false))
+    keep_record(folder, &record)?;
+    Ok(answer(folder, &record, false))
 }
 
 /// A command's text field, refused when it is missing or empty.

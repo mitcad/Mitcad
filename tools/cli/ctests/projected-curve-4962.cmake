@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Projected Curve with the real kernel (mitcad#4962, GitHub
 # mitcad/Mitcad#1669): a sketch circle projected onto a cylinder's side one
-# way, flipped, along a picked direction and refused both ways (two loops),
+# way, flipped, along a picked direction and both ways (two loops, one kept
+# by a keep point, mitcad#6788),
 # a pipe along it following the sketch and the face; a spline projected
 # onto a half cylinder both ways and one way, points along it where the
 # projection puts them, and its refusals in words

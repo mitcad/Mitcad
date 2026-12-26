@@ -20,11 +20,26 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::{Value, json};
 
 /// The extensions `import_file` reads (`core/model-api/src/reference/import-export.md`
-/// "Files"), compared without case. The imports with a history (.f3d,
-/// .ipt and the others) are not among them.
+/// "Files"), compared without case, then those of `import_par`
+/// ([`PAR_EXTENSIONS`]). The imports with a history (.f3d, .ipt and the
+/// others) are not among them.
 pub const IMPORT_EXTENSIONS: &[&str] = &[
-    "step", "stp", "iges", "igs", "brep", "brp", "stl", "obj", "glb", "gltf", "3mf", "serp",
+    "step", "stp", "iges", "igs", "brep", "brp", "stl", "obj", "glb", "gltf", "3mf", "serp", "par",
+    "psm", "asm",
 ];
+
+/// The files `import_par` reads (mitcad#6766): exact bodies and assembly
+/// structure, no history.
+const PAR_EXTENSIONS: [&str; 3] = ["par", "psm", "asm"];
+
+/// Whether a file of this name is read by `import_par`.
+fn is_par_file(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, extension)| {
+        PAR_EXTENSIONS
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}
 
 /// The most bytes of a file sent inline: about 5.6 MB in base64, so that
 /// the request stays within the transport's 8 MiB ([`crate::MAX_FRAME_BYTES`]).
@@ -62,6 +77,7 @@ pub fn import_source(arguments: &Value) -> Result<ImportSource, String> {
                 return Err("filename goes with data: a path names its file itself.".to_owned());
             }
             check_path(path)?;
+            check_fields(path, arguments)?;
             Ok(ImportSource::Path(path.to_owned()))
         }
         (None, Some(data)) => {
@@ -69,6 +85,7 @@ pub fn import_source(arguments: &Value) -> Result<ImportSource, String> {
                 "data needs filename: its extension says which format the bytes are.".to_owned()
             })?;
             check_filename(filename)?;
+            check_fields(filename, arguments)?;
             let bytes = decode(data)?;
             Ok(ImportSource::Data {
                 filename: filename.to_owned(),
@@ -78,9 +95,29 @@ pub fn import_source(arguments: &Value) -> Result<ImportSource, String> {
     }
 }
 
-/// The `import_file` command that reads the file at `path` (checked by
-/// the server), with `name`, `unit_mm` and `wrap` as the call gives them.
+/// `import_file`'s own fields refused with a file `import_par` reads,
+/// which has its names and its unit itself.
+fn check_fields(name: &str, arguments: &Value) -> Result<(), String> {
+    let given = PASSED
+        .iter()
+        .find(|field| arguments.get(**field).is_some_and(|v| !v.is_null()));
+    match given {
+        Some(field) if is_par_file(name) => Err(format!(
+            "{field} does not go with .par, .psm and .asm files: they come in with their own names and unit."
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The command that reads the file at `path` (checked by the server):
+/// `import_file` with `name`, `unit_mm` and `wrap` as the call gives them,
+/// or `import_par`, whose assembly takes its linked files only from its own
+/// folder and the folders in it: the server allowed that place, not the
+/// ones the assembly names.
 pub fn import_command(path: &str, arguments: &Value) -> Value {
+    if is_par_file(path) {
+        return json!({"cmd": "import_par", "path": path, "own_folder": true});
+    }
     let mut command = json!({"cmd": "import_file", "path": path});
     for field in PASSED {
         if let Some(value) = arguments.get(field).filter(|value| !value.is_null()) {
@@ -90,8 +127,8 @@ pub fn import_command(path: &str, arguments: &Value) -> Value {
     command
 }
 
-/// Whether `import_file` reads a file of this name, by its extension; in
-/// words which formats it reads when not.
+/// Whether `import_file` or `import_par` reads a file of this name, by its
+/// extension; in words which formats they read when not.
 pub fn check_extension(name: &str) -> Result<(), String> {
     let extension = name
         .rsplit_once('.')
@@ -106,7 +143,7 @@ pub fn check_extension(name: &str) -> Result<(), String> {
             Ok(())
         }
         _ => Err(format!(
-            "model_import reads STEP (.step, .stp), IGES (.iges, .igs), BRep (.brep, .brp), STL, OBJ, glTF (.glb, .gltf), 3MF and SERP files; {} is not one of them. Designs with their history are opened, not imported here.",
+            "model_import reads STEP (.step, .stp), IGES (.iges, .igs), BRep (.brep, .brp), STL, OBJ, glTF (.glb, .gltf), 3MF, SERP, .par, .psm and .asm files; {} is not one of them. Designs with their history are opened, not imported here.",
             match extension {
                 Some(extension) => format!("a .{} file", crate::echoed(extension)),
                 None => "a file without an extension".to_owned(),
@@ -348,13 +385,13 @@ pub fn remove_inline_file(file: &Path) {
 /// The live `model_import`'s plan (mitcad#4405): the call checked, and for
 /// a path `{"path", "extensions"}` (the given path, which the application
 /// checks against its folders for designs with these extensions, and the
-/// `import_file` command without its path in `command`), or for inline
+/// import's command without its path in `command`), or for inline
 /// bytes `{"temporary", "filename", "command"}`: the private file written,
 /// which [`remove_inline_file`] removes after the import.
 pub fn live_plan(arguments: &Value) -> Result<Value, String> {
     Ok(match import_source(arguments)? {
         ImportSource::Path(given) => {
-            let mut command = import_command("", arguments);
+            let mut command = import_command(&given, arguments);
             if let Some(command) = command.as_object_mut() {
                 command.remove("path");
             }

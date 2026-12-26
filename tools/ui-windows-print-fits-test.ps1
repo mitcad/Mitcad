@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model/src/print_fits.rs core/model/src/print_fits
+# check-all sources: app/commands app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model-leaves/src/print_fits.rs core/model-tests/print/src/print_fits_tests.rs
 # The same actual-control workflow as the Qt and AppKit Mac tests.
 param(
   [string]$App,

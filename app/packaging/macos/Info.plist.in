@@ -440,6 +440,23 @@
         <string>x_b</string>
       </array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>PAR and PSM Component</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>@MITCAD_BUNDLE_ID@.par</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>par</string>
+        <string>psm</string>
+      </array>
+    </dict>
   </array>
 
   <key>UTExportedTypeDeclarations</key>
@@ -808,6 +825,24 @@
         <array>
           <string>x_t</string>
           <string>x_b</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>@MITCAD_BUNDLE_ID@.par</string>
+      <key>UTTypeDescription</key>
+      <string>PAR and PSM Component</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>par</string>
+          <string>psm</string>
         </array>
       </dict>
     </dict>

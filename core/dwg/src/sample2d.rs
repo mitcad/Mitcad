@@ -20,7 +20,8 @@
 //!   text style set);
 //! - the layout `Layout1` (A4 across) with its paper's viewport, a
 //!   viewport onto model space (from above, or from a direction given:
-//!   [`drawing_viewed_from`]) and a line on the paper;
+//!   [`drawing_viewed_from`], or with a view target:
+//!   [`drawing_with_view_target`]) and a line on the paper;
 //! - the named objects: layouts, a group of the line and the circle, an
 //!   object of an unknown class, the multileader style `Notes` and the
 //!   table style `Parts list`;
@@ -1395,8 +1396,8 @@ fn bare(v: Version, code: u16, handle: u64, graphics: Option<Vec<u8>>) -> Vec<u8
 }
 
 /// A viewport: its center and size on the paper, the model's point it
-/// centers and the model's height it shows, the direction it looks from
-/// (toward the eye).
+/// centers (from its view target) and the model's height it shows, the
+/// direction it looks from (toward the eye) and its view target.
 fn viewport(
     v: Version,
     handle: u64,
@@ -1404,6 +1405,7 @@ fn viewport(
     size: [f64; 2],
     view: ([f64; 2], f64),
     direction: [f64; 3],
+    target: [f64; 3],
 ) -> Vec<u8> {
     let mut w = ObjectWriter::new(v, 0x22, handle, true);
     entity_common(&mut w, At::Paper, LAYER_0, 256);
@@ -1416,7 +1418,7 @@ fn viewport(
         return w.finish(false);
     }
     w.data
-        .bd3([0.0; 3])
+        .bd3(target)
         .bd3(direction)
         .bd(0.0)
         .bd(view.1)
@@ -1561,7 +1563,7 @@ pub fn drawing(v: Version) -> Vec<u8> {
 /// The drawing in the version `v`, its object of class 501 of the DXF
 /// name `data` ([`classes_with`]).
 pub fn drawing_with(v: Version, data: &str) -> Vec<u8> {
-    build(v, data, [0.0, 0.0, 1.0], false)
+    build(v, data, [0.0, 0.0, 1.0], [0.0; 3], false)
 }
 
 /// The drawing in the version `v` (R2000 on), its layout's viewport onto
@@ -1569,7 +1571,14 @@ pub fn drawing_with(v: Version, data: &str) -> Vec<u8> {
 /// mixed drawing of 3D and 2D content whose layout shows the model in 3D
 /// (mitcad#4752).
 pub fn drawing_viewed_from(v: Version, direction: [f64; 3]) -> Vec<u8> {
-    build(v, "MITCADDATA", direction, false)
+    build(v, "MITCADDATA", direction, [0.0; 3], false)
+}
+
+/// The drawing in the version `v` (R2000 on), its layout's viewport seen
+/// from above with the view target `target` (mitcad#6841): it shows the
+/// model 120 wide and 80 high about the point 40,20 from the target.
+pub fn drawing_with_view_target(v: Version, target: [f64; 3]) -> Vec<u8> {
+    build(v, "MITCADDATA", [0.0, 0.0, 1.0], target, false)
 }
 
 /// The drawing in the version `v` with a view table (mitcad#5226): the
@@ -1578,7 +1587,7 @@ pub fn drawing_viewed_from(v: Version, direction: [f64; 3]) -> Vec<u8> {
 /// with a UCS saved, its origin 5,5 and its x axis along 1,1) and the paper
 /// space's view `Title` (its middle 200,40, 50 high and 80 wide).
 pub fn drawing_with_views(v: Version) -> Vec<u8> {
-    build(v, "MITCADDATA", [0.0, 0.0, 1.0], true)
+    build(v, "MITCADDATA", [0.0, 0.0, 1.0], [0.0; 3], true)
 }
 
 /// A view record of the view table.
@@ -1642,7 +1651,7 @@ fn view_record(v: Version, handle: u64, name: &str, paper: bool) -> Vec<u8> {
     w.finish(false)
 }
 
-fn build(v: Version, data: &str, looking_from: [f64; 3], views: bool) -> Vec<u8> {
+fn build(v: Version, data: &str, looking_from: [f64; 3], target: [f64; 3], views: bool) -> Vec<u8> {
     let mut o: BTreeMap<u64, Vec<u8>> = BTreeMap::new();
     if views {
         o.insert(
@@ -1774,6 +1783,7 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], views: bool) -> Vec<u8>
             [297.0, 210.0],
             ([148.5, 105.0], 210.0),
             [0.0, 0.0, 1.0],
+            [0.0; 3],
         ),
     );
     o.insert(
@@ -1785,6 +1795,7 @@ fn build(v: Version, data: &str, looking_from: [f64; 3], views: bool) -> Vec<u8>
             [120.0, 80.0],
             ([40.0, 20.0], 80.0),
             looking_from,
+            target,
         ),
     );
     let w = line(

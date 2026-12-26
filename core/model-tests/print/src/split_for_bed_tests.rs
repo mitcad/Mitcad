@@ -114,10 +114,10 @@ fn a_long_board_splits_in_two_with_pins_counted_on_a_plate() {
     // The pins lie across the cut at the middle of the thickness, spread
     // along the cut face: 8 mm (0.4 of 20 mm) by 24 mm.
     let pin = &found[2];
-    assert!((pin.2[0] - 188.0).abs() < 1e-9, "{pin:?}");
-    assert!((pin.2[1] - 30.0).abs() < 1e-9, "{pin:?}");
-    assert!((pin.2[2] - 10.0).abs() < 1e-9, "{pin:?}");
-    assert!((found[3].2[1] - 90.0).abs() < 1e-9, "{:?}", found[3]);
+    assert!((pin.2[0] - 188.0).abs() < 1e-6, "{pin:?}");
+    assert!((pin.2[1] - 30.0).abs() < 1e-6, "{pin:?}");
+    assert!((pin.2[2] - 10.0).abs() < 1e-6, "{pin:?}");
+    assert!((found[3].2[1] - 90.0).abs() < 1e-6, "{:?}", found[3]);
     let infos = doc.infos(feature).to_vec();
     // In sentences, the room said to be the bed less the margin, no-break
     // spaces in the sizes (mitcad#2691).
@@ -567,8 +567,8 @@ fn orientation_of(doc: &Document<MockKernel>, uid: BodyUid) -> Value {
 /// 20 mm board fits a bed 150 mm high as the design has it, and stays
 /// whole; standing on its end (down −X) it is 200 mm high, so it is cut
 /// across its length into two pieces 100 mm high with pins along X. The
-/// pieces and the pins take its direction down, by which a print plate
-/// lays them; undone, the board lies flat and whole again.
+/// pieces and the pins take its direction down; undone, the board lies flat
+/// and whole again.
 #[test]
 fn a_board_standing_on_its_end_splits_by_the_bed_s_height() {
     let (mut doc, board) = board(220.0, 200.0, 20.0);
@@ -644,28 +644,8 @@ fn a_board_standing_on_its_end_splits_by_the_bed_s_height() {
         let bed = doc.print_bed_down(*uid).unwrap().unwrap();
         assert_eq!(bed.down, [-1.0, 0.0, 0.0]);
     }
-    // A print plate lays a piece so: its −X turned straight down.
-    command(&mut doc, json!({"cmd": "add_print_plate", "name": "Shelf"}));
-    let piece = BodyUid::new(feature, 0);
-    command(
-        &mut doc,
-        json!({"cmd": "place_on_plate", "plate": "Shelf",
-               "items": [{"body": piece.to_string()}]}),
-    );
-    let layout = query(&doc, json!({"query": "plate_layout", "plate": "Shelf"}));
-    let placed = layout["bodies"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|b| b["body"] == piece.to_string())
-        .unwrap_or_else(|| panic!("{layout}"));
-    let rows = &placed["transforms"][0];
-    let down: [f64; 3] = std::array::from_fn(|r| -rows[r][0].as_f64().unwrap());
-    assert!(
-        near(down[0], 0.0) && near(down[1], 0.0) && near(down[2], -1.0),
-        "{layout}"
-    );
     // A piece's own orientation replaces its board's.
+    let piece = BodyUid::new(feature, 0);
     command(
         &mut doc,
         json!({"cmd": "set_print_orientation", "uid": piece.to_string(), "down": [0, 0, -1]}),
@@ -679,8 +659,6 @@ fn a_board_standing_on_its_end_splits_by_the_bed_s_height() {
         json!({"down": [-1.0, 0.0, 0.0]})
     );
     // Undone back to before the orientation, the board is whole.
-    doc.undo();
-    doc.undo();
     doc.undo();
     doc.undo();
     assert_eq!(

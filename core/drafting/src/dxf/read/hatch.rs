@@ -390,11 +390,14 @@ fn edge(c: &mut Cursor<'_>) -> Result<HatchEdge, Skip> {
             }
             // Fit points and end tangents (97, 11, 12, 13), when the file
             // has them: the next 97 is the loop's source count unless fit
-            // points follow it (or another 97 does, for no fit points).
+            // points follow it or, for no fit points, what never follows
+            // the loop's: a tangent (12), another edge (72, mitcad#6546)
+            // or the loop's own 97.
             if c.peek() == Some(97) {
                 let n = c.pairs[c.at].int()?;
+                let next = c.peek_at(1);
                 let fit =
-                    (n > 0 && c.peek_at(1) == Some(11)) || (n == 0 && c.peek_at(1) == Some(97));
+                    (n > 0 && next == Some(11)) || (n == 0 && matches!(next, Some(12 | 72 | 97)));
                 if fit {
                     let n = c.count(97)?;
                     for _ in 0..n {

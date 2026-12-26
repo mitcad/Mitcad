@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_mtext.rs core/model-api/src/drafting_layers.rs core/drafting/src/text core/drafting/src/command
-# check-all sources: core/drafting/src/render core/drafting/src/properties.rs core/model/src/drawing
+# check-all sources: core/drafting/src/render core/drafting/src/properties.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-mtext-rich.mitcad-ui tools/ui-scripts/drafting-mtext-rich.json
 # Rich multiline texts of 2D drafting (mitcad#5222): the shared input script
 # tools/ui-scripts/drafting-mtext-rich.mitcad-ui of

@@ -21,6 +21,7 @@ use super::{Document, ModelError, PrintTarget, invalid};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::print_keys;
+use crate::print_nozzles::NozzleAssignment;
 use crate::print_plates::{
     MAX_COUNT, MAX_PLATES, PlateItem, PlateMove, PlateTarget, PrintPlate, new_plate, path_text,
 };
@@ -34,6 +35,10 @@ pub struct PlateChange {
     pub name: Option<String>,
     #[serde(default)]
     pub values: Option<BTreeMap<String, Value>>,
+    /// The plate's whole list of nozzle assignments (mitcad#6676); an empty
+    /// one takes them away.
+    #[serde(default)]
+    pub nozzles: Option<Vec<NozzleAssignment>>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -163,6 +168,13 @@ impl<K: Kernel> Document<K> {
         let label = format!("Add {name}");
         let out = (id, name);
         self.apply_with(move |state| {
+            // The first plate prints the build: its nozzle assignments are
+            // the plate's from now on (mitcad#6676).
+            if state.print_plates.is_empty() {
+                let own = state.nozzles_of(None).to_vec();
+                state.put_nozzles(None, Vec::new());
+                state.put_nozzles(Some(plate.id.clone()), own);
+            }
             state.print_plates.push(plate);
             Ok((label, (), false))
         })?;
@@ -178,8 +190,8 @@ impl<K: Kernel> Document<K> {
             .any(|(i, p)| Some(i) != own && p.name.trim().eq_ignore_ascii_case(name.trim()))
     }
 
-    /// Renames a plate and sets or takes away its values. One undo step,
-    /// unless nothing changes.
+    /// Renames a plate, sets or takes away its values and sets its nozzle
+    /// assignments (mitcad#6676). One undo step, unless nothing changes.
     pub fn edit_print_plate(
         &mut self,
         plate: &str,
@@ -207,12 +219,23 @@ impl<K: Kernel> Document<K> {
             }
         }
         edited.normalize();
-        if edited == self.state.print_plates[i] {
+        let nozzles = change
+            .nozzles
+            .as_deref()
+            .map(|given| self.given_nozzles(given))
+            .transpose()?
+            .filter(|next| next != self.state.nozzles_of(Some(&edited.id)));
+        if edited == self.state.print_plates[i] && nozzles.is_none() {
             return Ok(());
         }
         edited.check().map_err(invalid)?;
         let old = &self.state.print_plates[i].name;
         let label = match (&change.name, &change.values) {
+            (None, None) if nozzles.as_ref().is_some_and(Vec::is_empty) => {
+                format!("Clear Nozzle Assignments of {old}")
+            }
+            (None, None) if nozzles.is_some() => format!("Set Nozzle Assignments of {old}"),
+            _ if nozzles.is_some() => format!("Edit {old}"),
             (Some(_), None) => format!("Rename {old}"),
             (None, Some(values)) if values.len() == 1 => {
                 let (key, value) = values.iter().next().expect("one value");
@@ -226,6 +249,9 @@ impl<K: Kernel> Document<K> {
             _ => format!("Edit {old}"),
         };
         self.apply_with(move |state| {
+            if let Some(nozzles) = nozzles {
+                state.put_nozzles(Some(edited.id.clone()), nozzles);
+            }
             state.print_plates[i] = edited;
             Ok((label, (), false))
         })
@@ -242,6 +268,13 @@ impl<K: Kernel> Document<K> {
             state
                 .filament_changes
                 .retain(|s| s.plate.as_deref() != Some(gone.id.as_str()));
+            // Its nozzle assignments too; the last plate's are the build's
+            // again (mitcad#6676).
+            let own = state.nozzles_of(Some(&gone.id)).to_vec();
+            state.put_nozzles(Some(gone.id), Vec::new());
+            if state.print_plates.is_empty() {
+                state.put_nozzles(None, own);
+            }
             Ok((label, (), false))
         })
     }
@@ -516,8 +549,13 @@ impl<K: Kernel> Document<K> {
     /// counts and whether they are in the design now), its own values and
     /// the number of pieces it prints with each placement it prints
     /// (mitcad#1807); and the placements on no plate,
-    /// which print on the first.
-    pub fn print_plates_json(&self) -> Value {
+    /// which print on the first. A plate with nozzle assignments lists them
+    /// (`nozzles`, mitcad#6676), and the answer those of the build of a
+    /// design without plates; `printer_nozzles` is the printer's number of
+    /// nozzles when it has several. With `filaments` each plate, or the
+    /// answer of a design without plates, also lists the filaments it
+    /// prints with (`Document::nozzle_filaments_json`).
+    pub fn print_plates_json(&self, filaments: bool) -> Value {
         // The alike pieces of a Split for the print bed counted together
         // (mitcad#2691).
         let unplaced = self.unplaced_counted();
@@ -562,7 +600,7 @@ impl<K: Kernel> Document<K> {
                     .iter()
                     .map(|(uid, path)| self.placement_json(*uid, path.as_deref()))
                     .collect();
-                json!({
+                let mut out = json!({
                     "id": plate.id,
                     "name": plate.name,
                     "index": index,
@@ -570,9 +608,19 @@ impl<K: Kernel> Document<K> {
                     "values": values,
                     "pieces": pieces,
                     "bodies": bodies,
-                })
+                });
+                let nozzles = self.nozzle_assignments(Some(&plate.id));
+                if !nozzles.is_empty() {
+                    out["nozzles"] = self.nozzles_json(nozzles);
+                }
+                if filaments {
+                    out["filaments"] = self.nozzle_filaments_json(Some(plate), &placements);
+                }
+                out
             })
             .collect();
+        let build = (filaments && self.state.print_plates.is_empty())
+            .then(|| self.nozzle_filaments_json(None, &self.unplaced()));
         let unplaced: Vec<Value> = unplaced
             .iter()
             .map(|(uid, path, copies)| {
@@ -584,7 +632,19 @@ impl<K: Kernel> Document<K> {
                 out
             })
             .collect();
-        json!({"plates": plates, "unplaced": unplaced})
+        let mut out = json!({"plates": plates, "unplaced": unplaced});
+        let nozzles = self.nozzle_assignments(None);
+        if !nozzles.is_empty() {
+            out["nozzles"] = self.nozzles_json(nozzles);
+        }
+        if let Some(build) = build {
+            out["filaments"] = build;
+        }
+        let printer = self.printer_nozzles();
+        if printer > 1 {
+            out["printer_nozzles"] = json!(printer);
+        }
+        out
     }
 
     /// A body's placement in the `print_plates` query: the body, its

@@ -19,7 +19,7 @@ Entry points:
   (mitcad#5992);
 - the document command `{"cmd": "import_f3d", "path": …}` and
   `Document::import_f3d_timeline(path, json)`, implemented in
-  `core/ffi/src/f3d_import.rs`;
+  `core/ffi-imports/src/f3d_import.rs`;
 - Rust: `mitcad_import::import_design(&mut doc, &dump, &mut geometry,
   &options)`.
 

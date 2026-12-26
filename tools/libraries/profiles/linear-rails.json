@@ -3,33 +3,25 @@
     "id": "rail-ar-hr15",
     "name": "Linear guide rail AR/HR15-N",
     "category": "linear",
-    "source": "dynamic-m/Rail-AR-HR15-N-L-600mm/Motedis_AR-HR15-N-600-Rail.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":15,"height":15,"hole_diameter":4.5,"head_diameter":7.5,"head_depth":5.3,"length":600},
     "supplier": "Motedis",
     "part_number": "AR-HR15-N-600",
     "supplier_url": "https://www.motedis.com/en/Rail-AR-HR15-N-L-600mm",
+    "checked": "2026-11-16",
     "designation": "Rail AR/HR15-N L={L}",
+    "standard": "ISO 12090-1",
+    "data_source": "the rail's width of ISO 12090-1; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
     "rows": [
-      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"AR-HR15-N-600"},
-      {"name":"960","select":{"Stock":"960"},"values":{"L":"960 mm"},"part_number":"AR-HR15-N-960","source":"dynamic-m/Rail-AR-HR15-N-L-960mm/Motedis_AR-HR15-N-960-Rail.stp"},
-      {"name":"1320","select":{"Stock":"1320"},"values":{"L":"1320 mm"},"part_number":"AR-HR15-N-1320","source":"dynamic-m/Linear-guide-rail-AR-HR15-N-L-1320mm/Motedis_AR-HR15-N-1320-Rail.stp"},
-      {"name":"1980","select":{"Stock":"1980"},"values":{"L":"1980 mm"},"part_number":"AR-HR15-N-1980","source":"dynamic-m/Linear-guide-rail-AR-HR15-N-L-1980mm/Motedis_AR-HR15-N-1980-Rail.stp"}
+      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"AR-HR15-N-600","checked":"2026-10-16"},
+      {"name":"960","select":{"Stock":"960"},"values":{"L":"960 mm"},"part_number":"AR-HR15-N-960"},
+      {"name":"1320","select":{"Stock":"1320"},"values":{"L":"1320 mm"},"part_number":"AR-HR15-N-1320"},
+      {"name":"1980","select":{"Stock":"1980"},"values":{"L":"1980 mm"},"part_number":"AR-HR15-N-1980"}
     ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "1980 mm",
-        "stock": ["1980 mm","1320 mm","960 mm","600 mm"],
-        "pitch": {"distance":"60 mm","first":"30 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"1980 mm","stock":["1980 mm","1320 mm","960 mm","600 mm"],"pitch":{"distance":"60 mm","first":"30 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
     "frames": [
@@ -43,33 +35,25 @@
     "id": "rail-ar-hr20",
     "name": "Linear guide rail AR/HR20-N",
     "category": "linear",
-    "source": "dynamic-m/Linear-guide-rail-AR-HR20-N-L-600mm/Motedis-AR-HR20-N-600-Rail/Motedis_AR-HR20-N-600-Rail.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":20,"height":20,"hole_diameter":6,"head_diameter":9.5,"head_depth":8.5,"length":600},
     "supplier": "Motedis",
     "part_number": "AR-HR20-N-600",
     "supplier_url": "https://www.motedis.com/en/Linear-guide-rail-AR-HR20-N-L-600mm",
+    "checked": "2026-11-16",
     "designation": "Rail AR/HR20-N L={L}",
+    "standard": "ISO 12090-1",
+    "data_source": "the rail's width of ISO 12090-1; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
     "rows": [
-      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"AR-HR20-N-600"},
-      {"name":"960","select":{"Stock":"960"},"values":{"L":"960 mm"},"part_number":"AR-HR20-N-960","source":"dynamic-m/Linear-guide-rail-AR-HR20-N-L-960mm/Motedis_AR-HR20-N-960-Rail.stp"},
-      {"name":"1320","select":{"Stock":"1320"},"values":{"L":"1320 mm"},"part_number":"AR-HR20-N-1320","source":"dynamic-m/Linear-guide-rail-AR-HR20-N-L-1320mm/Motedis_AR-HR20-N-1320-Rail.stp"},
-      {"name":"1980","select":{"Stock":"1980"},"values":{"L":"1980 mm"},"part_number":"AR-HR20-N-1980","source":"dynamic-m/Linear-guide-rail-AR-HR20-N-L-1980mm/Motedis-AR-HR20-N-1980-Rail/Motedis_AR-HR20-N-1980-Rail.stp"}
+      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"AR-HR20-N-600","checked":"2026-10-16"},
+      {"name":"960","select":{"Stock":"960"},"values":{"L":"960 mm"},"part_number":"AR-HR20-N-960"},
+      {"name":"1320","select":{"Stock":"1320"},"values":{"L":"1320 mm"},"part_number":"AR-HR20-N-1320"},
+      {"name":"1980","select":{"Stock":"1980"},"values":{"L":"1980 mm"},"part_number":"AR-HR20-N-1980"}
     ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "1980 mm",
-        "stock": ["1980 mm","1320 mm","960 mm","600 mm"],
-        "pitch": {"distance":"60 mm","first":"30 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"1980 mm","stock":["1980 mm","1320 mm","960 mm","600 mm"],"pitch":{"distance":"60 mm","first":"30 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
     "frames": [
@@ -83,36 +67,27 @@
     "id": "rail-ar-hr25",
     "name": "Linear guide rail AR/HR25-N",
     "category": "linear",
-    "source": "dynamic-m/Linear-guide-rail-AR-HR25-N-L-600mm/AR-HR25-N,L=600mm.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":23,"height":23,"hole_diameter":7,"head_diameter":11,"head_depth":9,"length":600},
     "supplier": "Motedis",
     "part_number": "AR-HR25-N-600",
     "supplier_url": "https://www.motedis.com/en/Linear-guide-rail-AR-HR25-N-L-600mm",
+    "checked": "2026-11-16",
     "designation": "Rail AR/HR25-N L={L}",
+    "standard": "ISO 12090-1",
+    "data_source": "the rail's width of ISO 12090-1; its height, its screw holes and their pitch as the makers publish them (one dealer prints a height of 24 mm, the maker's catalog 23 mm); the shape of its sides is MitCad's own",
     "rows": [
-      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"AR-HR25-N-600"},
-      {"name":"960","select":{"Stock":"960"},"values":{"L":"960 mm"},"part_number":"AR-HR25-N-960","source":"dynamic-m/Rail-AR-HR25-N-L-960mm/AR-HR25-N,L=960mm.stp"},
-      {"name":"1320","select":{"Stock":"1320"},"values":{"L":"1320 mm"},"part_number":"AR-HR25-N-1320","source":"dynamic-m/Rail-AR-HR25-N-L-1320mm/AR-HR25-N,L=1320mm.stp"},
-      {"name":"1980","select":{"Stock":"1980"},"values":{"L":"1980 mm"},"part_number":"AR-HR25-N-1980","source":"dynamic-m/Linear-guide-rail-AR-HR25-N-L-1980mm/AR-HR25-N,L=1980mm.stp"}
+      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"AR-HR25-N-600","checked":"2026-10-16"},
+      {"name":"960","select":{"Stock":"960"},"values":{"L":"960 mm"},"part_number":"AR-HR25-N-960"},
+      {"name":"1320","select":{"Stock":"1320"},"values":{"L":"1320 mm"},"part_number":"AR-HR25-N-1320"},
+      {"name":"1980","select":{"Stock":"1980"},"values":{"L":"1980 mm"},"part_number":"AR-HR25-N-1980"}
     ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "1980 mm",
-        "stock": ["1980 mm","1320 mm","960 mm","600 mm"],
-        "pitch": {"distance":"60 mm","first":"30 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"1980 mm","stock":["1980 mm","1320 mm","960 mm","600 mm"],"pitch":{"distance":"60 mm","first":"30 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
-    "place": {"z":[0,1,0],"x":[-1,0,0]},
     "frames": [
       {"name":"end_a","origin":[0,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"end"},
       {"name":"end_b","origin":[0,0,"L"],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
@@ -124,28 +99,22 @@
     "id": "rail-hgw15",
     "name": "Linear guide rail HGW15",
     "category": "linear",
-    "source": "dynamic-m/Linear-Guide-Rail-HGW15CA-L999mm/HGW15CA L=999mm.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":15,"height":15,"hole_diameter":4.5,"head_diameter":7.5,"head_depth":5.3,"length":999},
     "supplier": "Motedis",
     "part_number": "HGW15CA-RAIL",
     "supplier_url": "https://www.motedis.com/en/Linear-Guide-Rail-HGW15CA-L999mm",
+    "checked": "2026-10-16",
     "designation": "Rail HGW15 L={L}",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the rail's width of ISO 12090-1; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
+    "rows": [
+      {"name":"999 mm","values":{"L":"999 mm"},"part_number":"HGW15CA-RAIL"}
+    ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "999 mm",
-        "stock": ["999 mm"],
-        "pitch": {"distance":"60 mm","first":"20 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"999 mm","stock":["999 mm"],"pitch":{"distance":"60 mm","first":"20 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
     "frames": [
@@ -159,31 +128,24 @@
     "id": "rail-hgw20",
     "name": "Linear guide rail HGW20",
     "category": "linear",
-    "source": "dynamic-m/Linear-Guide-Rail-HGW20CA-L999mm/HGW20CA-RAIL.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":20,"height":17.5,"hole_diameter":6,"head_diameter":9.5,"head_depth":8.5,"length":999},
     "supplier": "Motedis",
     "part_number": "HGW20CA-RAIL",
     "supplier_url": "https://www.motedis.com/en/Linear-Guide-Rail-HGW20CA-L999mm",
+    "checked": "2026-10-16",
     "designation": "Rail HGW20 L={L}",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the rail's width of ISO 12090-1; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
+    "rows": [
+      {"name":"999 mm","values":{"L":"999 mm"},"part_number":"HGW20CA-RAIL"}
+    ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "999 mm",
-        "stock": ["999 mm"],
-        "pitch": {"distance":"60 mm","first":"20 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"999 mm","stock":["999 mm"],"pitch":{"distance":"60 mm","first":"20 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
-    "place": {"z":[0,1,0],"x":[-1,0,0]},
     "frames": [
       {"name":"end_a","origin":[0,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"end"},
       {"name":"end_b","origin":[0,0,"L"],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
@@ -195,31 +157,24 @@
     "id": "rail-hgw25",
     "name": "Linear guide rail HGW25",
     "category": "linear",
-    "source": "dynamic-m/Linear-Guide-Rail-HGW25CA-L999mm/HGW25CA-RAIL.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":23,"height":22,"hole_diameter":7,"head_diameter":11,"head_depth":9,"length":999},
     "supplier": "Motedis",
     "part_number": "HGW25CA-RAIL",
     "supplier_url": "https://www.motedis.com/en/Linear-Guide-Rail-HGW25CA-L999mm",
+    "checked": "2026-10-16",
     "designation": "Rail HGW25 L={L}",
-    "rows": [],
+    "standard": "ISO 12090-1",
+    "data_source": "the rail's width of ISO 12090-1; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
+    "rows": [
+      {"name":"999 mm","values":{"L":"999 mm"},"part_number":"HGW25CA-RAIL"}
+    ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "999 mm",
-        "stock": ["999 mm"],
-        "pitch": {"distance":"60 mm","first":"20 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"999 mm","stock":["999 mm"],"pitch":{"distance":"60 mm","first":"20 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
-    "place": {"z":[0,1,0],"x":[-1,0,0]},
     "frames": [
       {"name":"end_a","origin":[0,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"end"},
       {"name":"end_b","origin":[0,0,"L"],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
@@ -231,31 +186,24 @@
     "id": "rail-mgn12",
     "name": "Linear guide rail miniature MGN12, chrome-plated steel",
     "category": "linear",
-    "source": "dynamic-m/Linear-Guide-Rail-Miniature-MGN-12HA-CA-CS-L999mm-chrome-plated-steel/MGN_12HA&CA_CS_L=999mm.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":12,"height":8,"hole_diameter":3.5,"head_diameter":6,"head_depth":4.5,"length":999},
     "supplier": "Motedis",
     "part_number": "MGN 12HA-CA CS",
     "supplier_url": "https://www.motedis.com/en/Linear-Guide-Rail-Miniature-MGN-12HA-CA-CS-L999mm-chrome-plated-steel",
+    "checked": "2026-10-16",
     "designation": "Rail miniature MGN12, chrome-plated steel L={L}",
-    "rows": [],
+    "standard": "ISO 12090-2",
+    "data_source": "the rail's width of ISO 12090-2; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
+    "rows": [
+      {"name":"999 mm","values":{"L":"999 mm"},"part_number":"MGN 12HA-CA CS"}
+    ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "999 mm",
-        "stock": ["999 mm"],
-        "pitch": {"distance":"25 mm","first":"12.5 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"999 mm","stock":["999 mm"],"pitch":{"distance":"25 mm","first":"12.5 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
-    "place": {"z":[0,1,0],"x":[-1,0,0]},
     "frames": [
       {"name":"end_a","origin":[0,0,0],"z":[0,0,-1],"x":[1,0,0],"kind":"end"},
       {"name":"end_b","origin":[0,0,"L"],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
@@ -267,33 +215,25 @@
     "id": "rail-mr12",
     "name": "Linear guide rail miniature MR12M-N, stainless steel",
     "category": "linear",
-    "source": "dynamic-m/Stainless-steel-linear-guide-rail-Miniature-MR12M-N-L-300mm/Motedis_MR12M-N-300-Rail.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"guide_rail","width":12,"height":7.5,"hole_diameter":3.5,"head_diameter":6,"head_depth":4.5,"length":300},
     "supplier": "Motedis",
     "part_number": "MR12M-N-300",
     "supplier_url": "https://www.motedis.com/en/Stainless-steel-linear-guide-rail-Miniature-MR12M-N-L-300mm",
+    "checked": "2026-11-16",
     "designation": "Rail miniature MR12M-N, stainless steel L={L}",
+    "standard": "ISO 12090-2",
+    "data_source": "the rail's width of ISO 12090-2; its height, its screw holes and their pitch as the makers publish them; the shape of its sides is MitCad's own",
     "rows": [
-      {"name":"300","select":{"Stock":"300"},"values":{"L":"300 mm"},"part_number":"MR12M-N-300"},
-      {"name":"400","select":{"Stock":"400"},"values":{"L":"400 mm"},"part_number":"MR12M-N-400","source":"dynamic-m/Stainless-steel-linear-guide-rail-Miniature-MR12M-N-L-400mm/Motedis_MR12M-N-400-Rail.stp"},
-      {"name":"500","select":{"Stock":"500"},"values":{"L":"500 mm"},"part_number":"MR12M-N-500","source":"dynamic-m/Stainless-steel-linear-guide-rail-Miniature-MR12M-N-L-500mm/Motedis_MR12M-N-500-Rail.stp"},
-      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"MR12M-N-600","source":"dynamic-m/Stainless-steel-linear-guide-rail-Miniature-MR12M-N-L-600mm/Motedis_MR12M-N-600-Rail.stp"}
+      {"name":"300","select":{"Stock":"300"},"values":{"L":"300 mm"},"part_number":"MR12M-N-300","checked":"2026-10-16"},
+      {"name":"400","select":{"Stock":"400"},"values":{"L":"400 mm"},"part_number":"MR12M-N-400"},
+      {"name":"500","select":{"Stock":"500"},"values":{"L":"500 mm"},"part_number":"MR12M-N-500"},
+      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"MR12M-N-600"}
     ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "600 mm",
-        "stock": ["600 mm","500 mm","400 mm","300 mm"],
-        "pitch": {"distance":"25 mm","first":"12.5 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"600 mm","stock":["600 mm","500 mm","400 mm","300 mm"],"pitch":{"distance":"25 mm","first":"12.5 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
     "frames": [
@@ -307,32 +247,24 @@
     "id": "rail-sbs20",
     "name": "Supported rail SBS20",
     "category": "linear",
-    "source": "dynamic-m/Supported-Rail-SBS20-600mm/Motedis-SBS20-600/Motedis_SBS20-600.stp",
-    "make": "section",
+    "make": "model",
+    "dimensions": {"shape":"supported_rail","shaft_diameter":20,"axis_height":27,"width":45,"foot_height":5,"web_foot":19,"web_top":8,"hole_spacing":30,"hole_diameter":5.5,"length":600,"place":{"origin":[0,8.5,0]}},
     "supplier": "Motedis",
     "part_number": "SBS20-600",
     "supplier_url": "https://www.motedis.com/en/Supported-Rail-SBS20-600mm",
+    "checked": "2026-11-16",
     "designation": "Supported rail SBS20 L={L}",
+    "no_standard": "the makers of this pattern agree on its sizes; whether a standard has them is not confirmed",
+    "data_source": "the makers' published dimensions (two sources agree)",
     "rows": [
-      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"SBS20-600"},
-      {"name":"800","select":{"Stock":"800"},"values":{"L":"800 mm"},"part_number":"SBS20-800","source":"dynamic-m/Supported-Rail-SBS20-800mm/Motedis-SBS20-800/Motedis_SBS20-800.stp"},
-      {"name":"1000","select":{"Stock":"1000"},"values":{"L":"1000 mm"},"part_number":"SBS20-1000","source":"dynamic-m/Supported-Rail-SBS20-1000mm/Motedis-SBS20-1000/Motedis_SBS20-1000.stp"}
+      {"name":"600","select":{"Stock":"600"},"values":{"L":"600 mm"},"part_number":"SBS20-600","checked":"2026-10-16"},
+      {"name":"800","select":{"Stock":"800"},"values":{"L":"800 mm"},"part_number":"SBS20-800"},
+      {"name":"1000","select":{"Stock":"1000"},"values":{"L":"1000 mm"},"part_number":"SBS20-1000"}
     ],
     "build": {
       "role": "linear",
-      "length": {
-        "parameter": "L",
-        "min": "40 mm",
-        "max": "1000 mm",
-        "stock": ["1000 mm","800 mm","600 mm"],
-        "pitch": {"distance":"150 mm","first":"75 mm"}
-      },
-      "frames": [
-        {"name":"end_a","kind":"end"},
-        {"name":"end_b","kind":"end"},
-        {"name":"rail","kind":"rail"},
-        {"name":"base","kind":"face"}
-      ],
+      "length": {"parameter":"L","min":"40 mm","max":"1000 mm","stock":["1000 mm","800 mm","600 mm"],"pitch":{"distance":"150 mm","first":"75 mm"}},
+      "frames": [{"name":"end_a","kind":"end"},{"name":"end_b","kind":"end"},{"name":"rail","kind":"rail"},{"name":"base","kind":"face"}],
       "linear": {"kind":"rail"}
     },
     "frames": [

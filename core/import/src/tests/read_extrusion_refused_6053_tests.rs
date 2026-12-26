@@ -37,9 +37,8 @@ fn run(read: bool, error: &str) -> (DesignReport, usize) {
         items: HashMap::from([(1, 1)]),
         ..TestGeometry::default()
     };
-    let kernel = TestKernel::default();
+    let kernel = replay_kernel();
     kernel
-        .mock
         .fail_text
         .borrow_mut()
         .insert("extrude", error.to_owned());

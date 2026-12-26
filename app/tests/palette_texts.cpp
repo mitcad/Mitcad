@@ -140,9 +140,7 @@ int paletteTextsTests() {
   language(catalogue, "mitcad_ja.qm", QStringLiteral("対称拘束は他の拘束と一部重複しますが、自由度を1減らします"),
            false);
   // The pseudo-language of a test build marks every text.
-  if (QFileInfo::exists(QDir(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR)).filePath(QStringLiteral("mitcad_xx.qm")))) {
-    language(catalogue, "mitcad_xx.qm", QString(), true);
-  }
+  language(catalogue, "mitcad_xx.qm", QString(), true);
 #endif
   return failures;
 }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "ClaudeCodeAgent.hpp"
 
-#include <cstddef>
-#include <string>
+#include <memory>
 #include <utility>
 
 #include <QDir>
@@ -13,7 +12,6 @@
 #include <QSaveFile>
 #include <QTimer>
 #include <QUuid>
-#include <utility>
 #include <QtLogging>
 
 #ifndef Q_OS_WIN
@@ -28,46 +26,17 @@
 namespace mitcad::agent {
 namespace {
 
-// The longest output line read: a tool result with a picture of the view
-// is a few megabytes.
-constexpr qsizetype kMaxLine = 32 * 1024 * 1024;
-// The end of the error output kept for the panel.
-constexpr qsizetype kErrorTail = 4096;
 constexpr int kProbeMs = 20000;
-constexpr int kStopMs = 5000;
-
-QString lastLines(const QByteArray& errors) {
-  QStringList lines = QString::fromUtf8(errors).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-  while (lines.size() > 3) {
-    lines.removeFirst();
-  }
-  return lines.join(QLatin1Char(' ')).simplified();
-}
 
 } // namespace
 
 ClaudeCodeAgent::ClaudeCodeAgent(QObject* parent) : ClaudeCodeAgent(QString(), QStringLiteral("claude"), QString(), parent) {}
 
 ClaudeCodeAgent::ClaudeCodeAgent(const QString& program, const QString& id, const QString& place, QObject* parent)
-    : ChatAgent(parent), m_id(id), m_fixed(program), m_place(place) {
-  m_stopTimer = new QTimer(this);
-  m_stopTimer->setSingleShot(true);
-  connect(m_stopTimer, &QTimer::timeout, this, [this] {
-    if (running()) {
-      qInfo().noquote() << QStringLiteral("Chat: Claude Code did not stop its turn in %1 ms; ending it").arg(kStopMs);
-      emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
-                       {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
-      m_process->kill();
-    }
-  });
-}
+    : ProgramAgent({QStringLiteral("Claude Code"), QStringLiteral("Claude Code"), QStringLiteral("turn")}, parent),
+      m_id(id), m_fixed(program), m_place(place) {}
 
 ClaudeCodeAgent::~ClaudeCodeAgent() {
-  if (m_process != nullptr) {
-    m_process->disconnect(this);
-    m_process->kill();
-    m_process->waitForFinished(1000);
-  }
   if (m_signIn != nullptr) {
     m_signIn->disconnect(this);
   }
@@ -287,10 +256,6 @@ void ClaudeCodeAgent::signIn() {
   m_signIn->start();
 }
 
-bool ClaudeCodeAgent::running() const {
-  return m_process != nullptr && m_process->state() != QProcess::NotRunning;
-}
-
 bool ClaudeCodeAgent::start(const Start& start, QString* error) {
   if (running()) {
     return true;
@@ -322,11 +287,8 @@ bool ClaudeCodeAgent::start(const Start& start, QString* error) {
   for (const QJsonValue& argument : answer.value(QStringLiteral("arguments")).toArray()) {
     arguments << argument.toString();
   }
-  const QString folder = agentWorkDirectory();
-  if (folder.isEmpty() || !QDir().mkpath(folder)) {
-    if (error != nullptr) {
-      *error = tr("The chat's working folder could not be made.");
-    }
+  const QString folder = workFolder(error);
+  if (folder.isEmpty()) {
     return false;
   }
   const QByteArray guidance = answer.value(QStringLiteral("guidance")).toString().toUtf8();
@@ -338,56 +300,15 @@ bool ClaudeCodeAgent::start(const Start& start, QString* error) {
     }
     return false;
   }
-  try {
-    m_stream.emplace(new_chat_stream("claude"));
-  } catch (const std::exception& failure) {
-    if (error != nullptr) {
-      *error = QString::fromUtf8(failure.what());
-    }
-    return false;
-  }
-  m_pending.clear();
-  m_errors.clear();
-  m_stopping = false;
   m_steeringSupported = false;
   m_interruptReceipts = false;
   m_pendingSteering.clear();
   m_interrupt.clear();
   m_stoppedTurn = {};
-  m_process = new QProcess(this);
-  m_process->setProgram(m_program);
-  m_process->setArguments(arguments);
-  m_process->setWorkingDirectory(folder);
-  m_process->setProcessChannelMode(QProcess::SeparateChannels);
-  QProcess* process = m_process;
-  connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
-    if (process == m_process) {
-      readOutput();
-    }
-  });
-  connect(process, &QProcess::readyReadStandardError, this, [this, process] {
-    if (process == m_process) {
-      m_errors += m_process->readAllStandardError();
-      if (m_errors.size() > kErrorTail) {
-        m_errors = m_errors.right(kErrorTail);
-      }
-    }
-  });
-  connect(process, &QProcess::finished, this, [this, process](int code, QProcess::ExitStatus status) {
-    if (process == m_process) {
-      processEnded(status == QProcess::NormalExit ? code : -1);
-    }
-  });
-  connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError failure) {
-    if (process == m_process && failure == QProcess::FailedToStart) {
-      m_errors = m_process->errorString().toUtf8();
-      processEnded(-1);
-    }
-  });
-  qInfo().noquote() << QStringLiteral("Chat: Claude Code started (%1 session %2)")
-                           .arg(start.resume ? QStringLiteral("resuming") : QStringLiteral("new"), start.session);
-  m_process->start();
-  return true;
+  return startProgram("claude", m_program, arguments, folder,
+                      QStringLiteral("Chat: Claude Code started (%1 session %2)")
+                          .arg(start.resume ? QStringLiteral("resuming") : QStringLiteral("new"), start.session),
+                      error);
 }
 
 bool ClaudeCodeAgent::send(const Message& message, QString* error) {
@@ -413,17 +334,12 @@ bool ClaudeCodeAgent::submit(const Message& message, const QString& id, QString*
     }
     return false;
   }
-  QJsonArray pictures;
-  for (const Picture& picture : message.pictures) {
-    pictures.append(QJsonObject{{QStringLiteral("media_type"), picture.mediaType},
-                                {QStringLiteral("data"), QString::fromLatin1(picture.base64)}});
-  }
   const QJsonObject answer = chatRequest({{QStringLiteral("op"), QStringLiteral("claude_message")},
                                          {QStringLiteral("text"), message.text},
                                          {QStringLiteral("steering_id"), id},
                                          {QStringLiteral("context"), message.context},
                                          {QStringLiteral("handoff"), message.handoff},
-                                         {QStringLiteral("images"), pictures}});
+                                         {QStringLiteral("images"), picturesOf(message)}});
   if (answer.contains(QStringLiteral("error"))) {
     if (error != nullptr) {
       *error = answer.value(QStringLiteral("error")).toString();
@@ -440,33 +356,13 @@ bool ClaudeCodeAgent::submit(const Message& message, const QString& id, QString*
   return true;
 }
 
-void ClaudeCodeAgent::readOutput() {
+void ClaudeCodeAgent::handle(const QJsonArray& events) {
   QProcess* const reading = m_process;
-  m_pending += reading->readAllStandardOutput();
-  qsizetype from = 0;
-  for (qsizetype newline = m_pending.indexOf('\n'); newline >= 0; newline = m_pending.indexOf('\n', from)) {
-    const qsizetype length = newline - from;
-    if (length <= kMaxLine) {
-      // Any bytes that are no UTF-8 replaced: the stream reads text.
-      const QByteArray line = QString::fromUtf8(m_pending.constData() + from, length).toUtf8();
-      const std::string events((*m_stream)->feed_line(rust::Str(line.constData(), static_cast<std::size_t>(line.size()))));
-      const QJsonArray panelEvents = QJsonDocument::fromJson(QByteArray::fromStdString(events)).array();
-      for (const QJsonValue& value : panelEvents) {
-        const QJsonObject item = value.toObject();
-        handleOutput(item);
-        if (m_process != reading) {
-          return; // the conversation was ended meanwhile
-        }
-      }
-    } else {
-      qWarning().noquote() << QStringLiteral("Chat: an output line of Claude Code of %1 bytes was skipped").arg(length);
+  for (const QJsonValue& value : events) {
+    handleOutput(value.toObject());
+    if (m_process != reading) {
+      return; // the conversation was ended meanwhile
     }
-    from = newline + 1;
-  }
-  m_pending.remove(0, from);
-  if (m_pending.size() > kMaxLine) {
-    qWarning().noquote() << QStringLiteral("Chat: an output line of Claude Code over %1 bytes was skipped").arg(kMaxLine);
-    m_pending.clear();
   }
 }
 
@@ -531,34 +427,12 @@ void ClaudeCodeAgent::handleOutput(const QJsonObject& item) {
   emit panelEvent(item);
 }
 
-void ClaudeCodeAgent::processEnded(int code) {
-  QProcess* process = m_process;
-  if (process == nullptr) {
-    return;
-  }
-  m_stopTimer->stop();
-  if (process->bytesAvailable() > 0) {
-    readOutput();
-    if (m_process != process) {
-      return; // the conversation was ended meanwhile
-    }
-  }
+void ClaudeCodeAgent::ending() {
   if (!m_interrupt.isEmpty()) {
     emit panelEvent({{QStringLiteral("kind"), QStringLiteral("status")},
                      {QStringLiteral("subtype"), QStringLiteral("interrupt_failed")}});
   }
   confirmSteering(QStringLiteral("uncertain"), tr("Claude Code ended before confirming the correction."));
-  const bool stopped = m_stopping;
-  const QString errors = lastLines(m_errors);
-  m_process = nullptr;
-  m_stream.reset();
-  m_stopping = false;
-  process->deleteLater();
-  qInfo().noquote() << QStringLiteral("Chat: Claude Code ended (exit %1%2)%3")
-                           .arg(code)
-                           .arg(stopped ? QStringLiteral(", stopped") : QString())
-                           .arg(errors.isEmpty() ? QString() : QStringLiteral(": ") + errors);
-  emit exited(code, errors, stopped);
 }
 
 void ClaudeCodeAgent::stop() {
@@ -592,30 +466,6 @@ void ClaudeCodeAgent::stop() {
   ::kill(static_cast<pid_t>(m_process->processId()), SIGINT);
   m_stopTimer->start(kStopMs);
 #endif
-}
-
-void ClaudeCodeAgent::shutdown() {
-  if (m_process == nullptr) {
-    return;
-  }
-  QProcess* process = m_process;
-  m_process = nullptr;
-  m_stream.reset();
-  m_stopTimer->stop();
-  process->disconnect(this);
-  if (process->state() == QProcess::NotRunning) {
-    process->deleteLater();
-    return;
-  }
-  // End of input ends Claude Code; one that does not end soon is ended.
-  process->closeWriteChannel();
-  connect(process, &QProcess::finished, process, &QObject::deleteLater);
-  QTimer::singleShot(3000, process, [process] {
-    if (process->state() != QProcess::NotRunning) {
-      process->kill();
-    }
-  });
-  qInfo().noquote() << QStringLiteral("Chat: Claude Code's conversation closed");
 }
 
 } // namespace mitcad::agent

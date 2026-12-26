@@ -228,7 +228,8 @@ impl DocState {
     /// path it gives. Move Features into a Component, Move History into
     /// Component and Move to Component call it; a member that
     /// becomes one the set has already goes.
-    pub(crate) fn follow_set_members(
+    #[doc(hidden)]
+    pub fn follow_set_members(
         &mut self,
         features: &BTreeSet<FeatureUid>,
         bodies: &[BodyUid],
@@ -351,7 +352,8 @@ impl DocState {
     /// The members that are the body `old` are `new`, which took its place
     /// in its component (Convert to Features, mitcad#6308): at the same
     /// placements and the same places in their sets.
-    pub(crate) fn replace_set_body(&mut self, old: BodyUid, new: BodyUid) {
+    #[doc(hidden)]
+    pub fn replace_set_body(&mut self, old: BodyUid, new: BodyUid) {
         for set in &mut self.selection_sets {
             for member in &mut set.members {
                 if let SetMember::Body { body, .. } = member
@@ -379,7 +381,8 @@ impl DocState {
     /// The members that are the feature `old` are `new`, which stands for it
     /// in its component (Convert to Features, mitcad#6311): at the same
     /// placements and the same places in their sets.
-    pub(crate) fn replace_set_feature(&mut self, old: FeatureUid, new: FeatureUid) {
+    #[doc(hidden)]
+    pub fn replace_set_feature(&mut self, old: FeatureUid, new: FeatureUid) {
         for member in self
             .selection_sets
             .iter_mut()

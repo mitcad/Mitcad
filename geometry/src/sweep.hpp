@@ -20,6 +20,7 @@
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -114,6 +115,13 @@ bool leans(double taper, const WallTapers* walls);
 ShapePtr distance_side(const SweepFace& face, double distance, double taper, const gp_Dir& along,
                        const NameList& near, const NameList& far, const WallTapers* walls = nullptr);
 
+// The upright shape, tapered along `normal` from the plane through `origin`,
+// sheared so that it runs along `along` (along . normal > 0; extrude.cpp,
+// mitcad#539): x -> x + ((x - origin) . normal) (along / c - normal), c the
+// cosine between the two. Its planes and cones are analytic again where
+// they stay such; the faces keep their names.
+ShapePtr sheared_along(const Shape& upright, const gp_Pnt& origin, const gp_Dir& normal, const gp_Dir& along);
+
 // One side of an extrusion up to its target (extrude.cpp): the face's prism
 // along `along` past the target, tapered by `taper` (a planar face along its
 // normal only; an untapered face may be curved, mitcad#2033), then trimmed
@@ -137,6 +145,9 @@ ShapePtr past_other_end(const Shape& solid, const gp_Pln& start, const gp_Dir& a
 // The plane of a plane target or of a planar face target, offset, with its
 // normal turned along `along`.
 gp_Pln target_plane(const Target& target, const gp_Dir& along);
+
+// Whether the target is a plane, or a planar face continued past its edges.
+bool is_planar_target(const Target& target);
 
 // The faces of a face target (all pieces); throws when there are none.
 std::vector<TopoDS_Face> target_faces(const Target& target);
@@ -313,6 +324,13 @@ struct AxisSides {
   std::string describe() const;
 };
 AxisSides axis_sides(const TopoDS_Face& face, const gp_Pln& plane, const gp_Ax1& axis);
+
+// Whether the axis is square to a plane with this normal (mitcad#5352,
+// mitcad#6472): every point of a face on the plane then turns within the
+// plane, so the turn sweeps no volume. Its "solid" is flat (all its faces
+// in one plane, the sides built from circles about the axis), and a boolean
+// with one did not return: both revolutions refuse such an axis.
+bool square_to_plane(const gp_Dir& normal, const gp_Ax1& axis);
 
 // A length for a message with its unit, a no-break space between them: two
 // decimals at most, trailing zeros dropped ("0.64 mm", "5 mm"); a length

@@ -3,6 +3,12 @@
 // the T0 models (rev_*).
 
 #include "check.hpp"
+#include "mitcad/geometry/boolean.hpp"
+#include "mitcad/geometry/datum.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/reference.hpp"
+#include "mitcad/geometry/revolve.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 #include <array>
 #include <cmath>

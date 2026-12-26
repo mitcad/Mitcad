@@ -7,36 +7,110 @@
 //!
 //! A component's drawings belong to it: a copy of the component (Paste
 //! New, Insert Component as a copy) brings copies of them, with their
-//! bodies and occurrences mapped, and deleting the component deletes them.
+//! bodies, occurrences and parameters mapped, and deleting the component deletes them.
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
+use super::components::{recorded_link_path, resolve_path};
+use super::copy::{CopiedParameters, CopySource};
 use super::{DocState, Document, ModelError, invalid};
-use crate::drawing::def::{Drawing, DrawingUid, Subject, SubjectBody};
+use crate::drawing::def::{Drawing, DrawingSheet, DrawingUid, LinkedView, Subject, SubjectBody};
+use crate::drawing::model_refs::{ModelRef, set};
 use crate::drawing::review_def::{self, Placed};
-use crate::drawing::shared::{SharedDrawing, same_drawings};
+use crate::drawing::shared::{SharedDrawing, SharedSheet, same_drawings};
+use crate::drawing::view_sketch_def::ViewSketch;
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
+use crate::tables::Tables;
 
 impl DocState {
     /// The drawings' dimensional constraints follow the design's
     /// parameters their expressions use (mitcad#4753): their values worked
     /// out again and their groups solved. Only drawings with constraints
-    /// are looked into; the others stay shared.
-    pub(crate) fn follow_drafting_parameters(&mut self) {
+    /// are looked into; the others stay shared. After an edit of tables
+    /// alone, `before` is the tables it changed: then only the drawings
+    /// with a constraint that looks a value up in a table that differs are
+    /// (mitcad#6715).
+    pub(crate) fn follow_drafting_parameters(&mut self, before: Option<&Tables>) {
         let table = self.parameters.table();
+        let tables = &self.tables;
+        let follows = |d: &mitcad_drafting::space::Drafting| {
+            before.is_none_or(|before| {
+                mitcad_drafting::constraint::reads_table(d, &|name| {
+                    before.get(name) != tables.get(name)
+                })
+            })
+        };
         for shared in &mut self.drawings {
             let Some(followed) = shared
                 .drafting
                 .get()
-                .filter(|d| !d.constraints.is_empty())
+                .filter(|d| !d.constraints.is_empty() && follows(d))
                 .and_then(|d| mitcad_drafting::constraint::follow_parameters(d, table))
             else {
                 continue;
             };
             if let Ok(drafting) = SharedDrawing::make_mut(shared).drafting_mut() {
                 *drafting = followed;
+            }
+        }
+    }
+
+    /// The drawings with a dimensional constraint that reads the table
+    /// `table`, or its column `column` when given, in words (mitcad#6720):
+    /// `a dimensional constraint of the drawing Drawing1`, with its
+    /// component when that is not the design's root (`… Drawing1 in
+    /// Bracket`: each component can have a Drawing1).
+    pub(super) fn drafting_table_users(&self, table: &str, column: Option<&str>) -> Vec<String> {
+        self.drafting_users(&|drawing| drawing.reads_table(table, column))
+    }
+
+    /// The drawings with a dimensional constraint that reads the parameter
+    /// `name`, in the same words (mitcad#6738).
+    #[doc(hidden)]
+    pub fn drafting_parameter_users(&self, name: &str) -> Vec<String> {
+        self.drafting_users(&|drawing| drawing.constraint_reads_parameter(name))
+    }
+
+    /// Whether a drawing reads the parameter `name`, in a drawing sketch's
+    /// driving dimension or a dimensional constraint (mitcad#6738).
+    pub(super) fn drawing_reads_parameter(&self, name: &str) -> bool {
+        !self.drawing_sketch_parameter_users(name).is_empty()
+            || !self.drafting_parameter_users(name).is_empty()
+    }
+
+    /// The drawings with a dimensional constraint for which `reads` holds,
+    /// in words.
+    fn drafting_users(&self, reads: &dyn Fn(&Drawing) -> bool) -> Vec<String> {
+        self.drawings
+            .iter()
+            .filter(|drawing| reads(drawing))
+            .map(|drawing| {
+                let name = &drawing.name;
+                match self.component_of_use(drawing.component) {
+                    Some(component) => {
+                        format!("a dimensional constraint of the drawing {name} in {component}")
+                    }
+                    None => format!("a dimensional constraint of the drawing {name}"),
+                }
+            })
+            .collect()
+    }
+
+    /// The table `table` (`column` None) or its column renamed `new` in the
+    /// drawings' dimensional constraints (mitcad#6720); a drawing that does
+    /// not read it stays shared.
+    pub(super) fn rename_table_in_drafting(
+        &mut self,
+        table: &str,
+        column: Option<&str>,
+        new: &str,
+    ) {
+        for drawing in &mut self.drawings {
+            if drawing.reads_table(table, column) {
+                SharedDrawing::make_mut(drawing).rename_table(table, column, new);
             }
         }
     }
@@ -63,6 +137,51 @@ impl DocState {
     pub(crate) fn drop_orphan_drawings(&mut self) {
         let assembly = &self.assembly;
         self.drawings.retain(|d| assembly.exists(d.component));
+    }
+
+    /// The drawings with a drawing sketch one of whose driving dimensions
+    /// reads the parameter `name`, in words (mitcad#6734).
+    #[doc(hidden)]
+    pub fn drawing_sketch_parameter_users(&self, name: &str) -> Vec<String> {
+        self.drawing_sketch_users(&|sketch| sketch.uses_parameter(name))
+    }
+
+    /// The drawings with a drawing sketch one of whose driving dimensions
+    /// reads the table `table`, or its column `column` when given, in words
+    /// (mitcad#6734).
+    pub(super) fn drawing_sketch_table_users(
+        &self,
+        table: &str,
+        column: Option<&str>,
+    ) -> Vec<String> {
+        self.drawing_sketch_users(&|sketch| sketch.uses_table(table, column))
+    }
+
+    /// The drawings with a drawing sketch that `uses` holds for, each once:
+    /// `a sketch dimension of the drawing Drawing1`, with its component
+    /// when that is not the design's root (`... Drawing1 in Bracket`: each
+    /// component can have a Drawing1).
+    fn drawing_sketch_users(&self, uses: &dyn Fn(&ViewSketch) -> bool) -> Vec<String> {
+        self.drawings
+            .iter()
+            .filter(|drawing| {
+                drawing
+                    .sheets
+                    .iter()
+                    .flat_map(|sheet| sheet.views.iter())
+                    .flat_map(|view| view.sketches.iter())
+                    .any(uses)
+            })
+            .map(|drawing| {
+                let name = &drawing.name;
+                match self.component_of_use(drawing.component) {
+                    Some(component) => {
+                        format!("a sketch dimension of the drawing {name} in {component}")
+                    }
+                    None => format!("a sketch dimension of the drawing {name}"),
+                }
+            })
+            .collect()
     }
 
     /// Moves the drawings of one component into another's Drawings folder
@@ -152,14 +271,34 @@ impl DocState {
 
     /// Copies the drawings of the copied components (`components`: each
     /// source component with its copy) into this state, their bodies'
-    /// features and occurrences mapped; names stay unique per folder.
-    pub(crate) fn copy_drawings(
+    /// features and occurrences mapped; names stay unique per folder. Their
+    /// dimensional constraints (mitcad#6726), texts and drawing sketches
+    /// (mitcad#6731) read the parameters and tables by the names
+    /// `parameters` gives them in the copy.
+    ///
+    /// A view of a linked design's drawing (mitcad#6487) copied within the
+    /// design stays with the linked component it names: the copies of
+    /// linked components are not linked. Copied from another design it
+    /// names none, as its id there is another component's here, and is
+    /// found by its file alone. Returned are those whose linked component
+    /// was copied too (the copied drawing, the view's id in it and the
+    /// component's copy), for a copy that keeps the links (Save Component
+    /// as Design).
+    pub(super) fn copy_drawings(
         &mut self,
         source: &DocState,
         components: &BTreeMap<ComponentUid, ComponentUid>,
         occurrences: &HashMap<OccurrenceUid, OccurrenceUid>,
         features: &HashMap<FeatureUid, FeatureUid>,
-    ) {
+        parameters: &CopiedParameters,
+        origin: &CopySource<'_>,
+    ) -> Vec<(DrawingUid, u32, ComponentUid)> {
+        let mut linked_views = Vec::new();
+        let same_document = matches!(origin, CopySource::SameDocument);
+        let folder = match origin {
+            CopySource::Document(folder) => *folder,
+            CopySource::SameDocument | CopySource::Library { .. } => None,
+        };
         let path = |p: &OccurrencePath| {
             OccurrencePath(
                 p.0.iter()
@@ -182,7 +321,8 @@ impl DocState {
                 continue;
             };
             let mut copy = drawing.clone();
-            copy.uid = self.next_drawing_uid();
+            let uid = self.next_drawing_uid();
+            copy.uid = uid;
             copy.component = component;
             if self
                 .drawings
@@ -191,148 +331,115 @@ impl DocState {
             {
                 copy.name = self.next_drawing_name(component);
             }
-            for view in copy.sheets.iter_mut().flat_map(|s| s.views.iter_mut()) {
-                match &mut view.subject {
-                    Some(Subject::Occurrence { occurrence }) => *occurrence = path(occurrence),
-                    Some(Subject::Bodies { bodies }) => {
-                        for b in bodies {
-                            b.body = body(b.body);
-                            if let Some(p) = &mut b.occurrence {
-                                *p = path(p);
-                            }
-                        }
-                    }
-                    // A Flat Pattern's body (mitcad#2280).
-                    Some(Subject::FlatPattern {
-                        body: shown,
-                        occurrence,
-                        ..
-                    }) => {
-                        *shown = body(*shown);
-                        if let Some(p) = occurrence {
-                            *p = path(p);
-                        }
-                    }
-                    Some(
-                        Subject::Design | Subject::ModelSpace { .. } | Subject::DisplayState { .. },
-                    )
-                    | None => {}
-                }
-                // What its recorded bodies stand for (mitcad#3649).
-                if let Some(scope) = &mut view.scope {
-                    for b in scope.bodies_mut() {
-                        b.body = body(b.body);
-                    }
-                    for p in scope.occurrence_paths_mut() {
-                        *p = path(p);
-                    }
-                }
-                // A drawn line's or arc's references too (mitcad#3323), and
-                // the reference edges (mitcad#5429).
-                let picks = view
-                    .annotations
-                    .iter_mut()
-                    .flat_map(|a| a.all_picks_mut())
-                    .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
-                for pick in picks {
-                    pick.body = body(pick.body);
-                    // A bend line's bend (mitcad#2280), of the copied
-                    // feature.
-                    if let Some(line) = &mut pick.bend
-                        && let Some(feature) = features.get(&line.bend.feature)
-                    {
-                        line.bend.feature = *feature;
-                    }
-                    if let Some(p) = &mut pick.occurrence {
-                        *p = path(p);
-                    }
-                    if let Some(edge) = &pick.edge
-                        && let Ok(mapped) = renamed(edge.to_string()).parse()
-                    {
-                        pick.edge = Some(mapped);
-                    }
-                    if let Some(face) = &pick.face
-                        && let Ok(mapped) = renamed(face.to_string()).parse()
-                    {
-                        pick.face = Some(mapped);
-                    }
-                    // The second edge of where two edges cross
-                    // (mitcad#4626).
-                    if let Some(crossing) = &mut pick.crossing {
-                        crossing.body = body(crossing.body);
-                        if let Some(p) = &mut crossing.occurrence {
-                            *p = path(p);
-                        }
-                        if let Ok(mapped) = renamed(crossing.edge.to_string()).parse() {
-                            crossing.edge = mapped;
-                        }
-                    }
-                }
-                // The lines' styles (mitcad#1546): their bodies, occurrences
-                // and edges.
-                for line in &mut view.lines {
-                    line.body = line.body.map(body);
-                    if let Some(p) = &mut line.occurrence {
-                        *p = path(p);
-                    }
-                    if let Some(edge) = &line.edge
-                        && let Ok(mapped) = renamed(edge.to_string()).parse()
-                    {
-                        line.edge = Some(mapped);
-                    }
-                }
-                // The bodies' hidden and tangent edges (mitcad#5158): their
-                // bodies and occurrences.
-                for choice in &mut view.body_edges {
-                    choice.body = choice.body.map(body);
-                    if let Some(p) = &mut choice.occurrence {
-                        *p = path(p);
-                    }
-                }
-                // What each view alone hides (mitcad#6258): the bodies and
-                // occurrences.
-                for hidden in &mut view.hidden_placements {
-                    hidden.body = hidden.body.map(body);
-                    if let Some(p) = &mut hidden.occurrence {
-                        *p = path(p);
-                    }
-                }
-                // The automatic centre marks hidden (mitcad#5933): their
-                // bodies, occurrences, edges and faces.
-                for mark in &mut view.hidden_marks {
-                    mark.body = body(mark.body);
-                    if let Some(p) = &mut mark.occurrence {
-                        *p = path(p);
-                    }
-                    if let Some(edge) = &mark.edge
-                        && let Ok(mapped) = renamed(edge.to_string()).parse()
-                    {
-                        mark.edge = Some(mapped);
-                    }
-                    if let Some(face) = &mark.face
-                        && let Ok(mapped) = renamed(face.to_string()).parse()
-                    {
-                        mark.face = Some(mapped);
+            // Every place where it names the model (mitcad#6460).
+            copy.change_model_refs(|reference| {
+                let ModelRef {
+                    path: at,
+                    body: on,
+                    edge,
+                    face,
+                    feature,
+                    hatch: _,
+                } = reference;
+                let place = at.get_mut();
+                let copied = place.as_deref().map(path);
+                let mut changed = set(place, copied);
+                let copied = on.as_deref().copied().map(body);
+                changed |= set(on.as_deref_mut(), copied);
+                // A bend line's bend, or the sketch of a mark on a cut
+                // sheet's part.
+                let copied = feature.as_deref().and_then(|f| features.get(f)).copied();
+                changed |= set(feature.as_deref_mut(), copied);
+                let copied = edge
+                    .as_deref()
+                    .and_then(|e| renamed(e.to_string()).parse().ok());
+                changed |= set(edge.as_deref_mut(), copied);
+                let copied = face
+                    .as_deref()
+                    .and_then(|f| renamed(f.to_string()).parse().ok());
+                changed |= set(face.as_deref_mut(), copied);
+                changed
+            });
+            // The views of linked designs' drawings (mitcad#6487).
+            if !same_document {
+                for linked in copy.sheets.iter_mut().flat_map(|s| s.linked.iter_mut()) {
+                    let named = linked.component;
+                    source.detach_linked_view(linked, folder);
+                    if let Some(made) = named.and_then(|c| components.get(&c)) {
+                        linked_views.push((uid, linked.id, *made));
                     }
                 }
             }
-            // A cut sheet's parts (mitcad#853): their bodies, occurrences
-            // and faces.
-            if let Some(cut) = &mut copy.cut_sheet {
-                for part in &mut cut.parts {
-                    part.body = body(part.body);
-                    if let Some(p) = &mut part.occurrence {
-                        *p = path(p);
-                    }
-                    if let Some(face) = &part.face
-                        && let Ok(mapped) = renamed(face.to_string()).parse()
-                    {
-                        part.face = Some(mapped);
-                    }
-                }
-            }
+            // Its dimensional constraints (mitcad#6726), its texts and its
+            // drawing sketches (mitcad#6731) read the copy's parameters and
+            // tables.
+            parameters.drawing(&mut copy);
             self.reletter_datums(&mut copy);
             self.drawings.push(copy);
+        }
+        linked_views
+    }
+
+    /// Makes a linked view of this design, copied into another one, name
+    /// its design by the file alone (mitcad#6487): the file its linked
+    /// component links now, by its full path when this design's `folder` is
+    /// known ([`DocState::record_linked_views`] then writes it as the other
+    /// design's links are).
+    fn detach_linked_view(&self, linked: &mut LinkedView, folder: Option<&Path>) {
+        let link = linked
+            .component
+            .take()
+            .and_then(|c| self.assembly.component(c))
+            .filter(|c| c.library.is_none())
+            .and_then(|c| c.link.as_ref());
+        if let Some(link) = link {
+            linked.source.clone_from(&link.path);
+        }
+        if folder.is_some() {
+            let file = resolve_path(&linked.source, folder);
+            linked.source = std::path::absolute(&file)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .into_owned();
+        }
+    }
+
+    /// The files of the linked views of the drawings from the `first` on,
+    /// copied from another design, relative to this design's folder `base`
+    /// as its links' are: a file outside its project keeps its full path.
+    pub(super) fn record_linked_views(&mut self, first: usize, base: Option<&Path>) {
+        self.change_linked_sources(first, |source| {
+            let file = Path::new(source);
+            file.is_absolute()
+                .then(|| recorded_link_path(source, file, base))
+        });
+    }
+
+    /// Changes the files of the linked views of the drawings from the
+    /// `first` on where `change` gives another; the sheets and drawings
+    /// without one stay shared.
+    pub(super) fn change_linked_sources(
+        &mut self,
+        first: usize,
+        change: impl Fn(&str) -> Option<String>,
+    ) {
+        let other = |source: &str| change(source).filter(|new| new != source);
+        let changes =
+            |sheet: &DrawingSheet| sheet.linked.iter().any(|l| other(&l.source).is_some());
+        for drawing in self.drawings.iter_mut().skip(first) {
+            if !drawing.sheets.iter().any(|s| changes(s)) {
+                continue;
+            }
+            for sheet in &mut SharedDrawing::make_mut(drawing).sheets {
+                if !changes(sheet) {
+                    continue;
+                }
+                for linked in &mut SharedSheet::make_mut(sheet).linked {
+                    if let Some(new) = other(&linked.source) {
+                        linked.source = new;
+                    }
+                }
+            }
         }
     }
 

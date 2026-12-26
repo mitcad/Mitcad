@@ -53,11 +53,19 @@ parts the earlier tickets named (`WATCHED`) are printed again at the end.
 The list is also written to `parts.txt` in the work folder; the import's
 own text report is `stdout.txt` and its trace `trace.log` there.
 
+A part the assembly refers to more than once is imported each time, so two
+numbers are printed: how many times a part failed, and how many distinct
+parts did, by content id (mitcad#6610). With `--earlier <parts.txt>`, the list an
+earlier run wrote (it may lie in the same work folder: it is read first), the
+distinct failing parts are compared with it: those that no longer fail,
+those that still do and those that are new.
+
 No timing is asserted; each part's seconds are printed.
 
 Skipped when the folder or the assembly is not there.
 
-  python3 iam-history-reported-test.py --cli <mitcad-cli> --work <folder>
+  python3 iam-history-reported-test.py --cli <mitcad-cli> --work <folder> \
+      [--earlier <parts.txt>]
 """
 
 import argparse
@@ -82,6 +90,8 @@ SKIP = "iam history reported: skipped"
 TIMEOUT = test_time_scale.limit(6900)
 TRACE_LINES = 60
 PART_LINE = re.compile(r"\] part (\d+) of (\d+): (.*?)(?:: (replayed|bodies) in [0-9.]+ s)?$")
+FAILING = "failing:"  # the heading of the failing parts in parts.txt
+LISTED_PART = re.compile(r"^ *\d+ ([0-9a-f]{8}): ")
 
 
 def fail(message):
@@ -258,14 +268,45 @@ def describe(cid, f, files):
     return f"{cid}: " + "; ".join(words), hangs, failing
 
 
+def listed_parts(lines):
+    """The distinct content ids of a list's part lines, in its order."""
+    return list(dict.fromkeys(m.group(1) for m in map(LISTED_PART.match, lines) if m))
+
+
+def earlier_failing(path):
+    """The distinct failing parts of an earlier run's `parts.txt`."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        fail(f"the earlier list was not read: {e}")
+    if FAILING not in lines:
+        fail(f"the earlier list has no line `{FAILING}`: it is not a parts.txt of this script")
+    return listed_parts(lines[lines.index(FAILING) + 1:])
+
+
+def compared(earlier, now):
+    """The lines that compare two lists of distinct failing parts."""
+    groups = (("no longer failing", [c for c in earlier if c not in now]),
+              ("still failing", [c for c in now if c in earlier]),
+              ("new", [c for c in now if c not in earlier]))
+    return [f"compared with the earlier list: {len(now)} distinct failing parts, "
+            f"{len(earlier)} before"] + [
+        f"  {what} ({len(ids)}): {' '.join(ids) or 'none'}" for what, ids in groups]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--earlier", help="the parts.txt of an earlier run to compare with")
     options = parser.parse_args()
     found = find_assembly()
     if found is None:
         return
+    # Read before the import: a wrong path fails at once, and the earlier
+    # list may be the one this run writes over.
+    earlier = earlier_failing(options.earlier) if options.earlier else None
     assembly, files = found
     os.makedirs(options.work, exist_ok=True)
     report = run_import(options.cli, assembly, options.work, files)
@@ -301,13 +342,17 @@ def main():
     print(f"each part ({len(parts)}), by content id:")
     print("\n".join(lines))
     failing_parts = sum(1 for line in failing if not line.startswith("      "))
-    print(f"the failing parts ({failing_parts}):")
+    distinct = listed_parts(failing)
+    print(f"the failing parts ({failing_parts}, {len(distinct)} distinct):")
     print("\n".join(failing) if failing else "  none")
+    comparison = compared(earlier, distinct) if earlier is not None else []
+    if comparison:
+        print("\n".join(comparison))
     for cid, why in WATCHED.items():
         print(f"watched {cid} ({why}):")
         print("\n".join(watched.get(cid, ["  not among the assembly's parts"])))
     with open(os.path.join(options.work, "parts.txt"), "w", encoding="utf-8") as f:
-        f.write("\n".join(lines + ["", "failing:"] + failing) + "\n")
+        f.write("\n".join(lines + ["", FAILING] + failing + comparison) + "\n")
 
     if not parts:
         fail("the report lists no part files")
@@ -315,7 +360,7 @@ def main():
         fail(f"{len(problems)} part(s) neither replayed nor came in as their stored bodies "
              f"with a reason:\n" + "\n".join(problems))
     print(f"ok: the assembly imported to the end with the design history; "
-          f"{len(parts)} parts, {failing_parts} failing")
+          f"{len(parts)} parts, {failing_parts} failing ({len(distinct)} distinct)")
 
 
 if __name__ == "__main__":

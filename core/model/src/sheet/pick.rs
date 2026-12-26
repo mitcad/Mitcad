@@ -22,11 +22,13 @@
 //! (mitcad#5722, [`rolled_arc`]). Where the section is arcs alone, every
 //! front and back face is an arc of the section, and the walls along the
 //! roll at the section's two ends stand for the arcs the roll runs along
-//! (mitcad#6290, [`rolled_wall`]).
+//! (mitcad#6290, [`rolled_wall`]). A Swept Flange's (mitcad#6670) are the
+//! sweep's, numbered as a roll's ([`swept_piece`]).
 
 use serde_json::{Value, json};
 
 use super::folded::develop::chart_coordinates;
+use super::folded::swept_map::SweptMap;
 use super::*;
 use crate::features::sheet_folded::SheetCorner;
 use crate::topo::SegmentKey;
@@ -136,7 +138,9 @@ pub fn parse_face(name: &str) -> Option<PickedFace> {
 /// those at the section's ends, of a section of arcs alone,
 /// [`rolled_wall`]).
 fn rolled_face(state: &SheetState, name: &str) -> Option<PickedFace> {
-    let (panel, _, _) = rolled_piece(state, name)?;
+    let panel = rolled_piece(state, name)
+        .map(|(panel, _, _)| panel)
+        .or_else(|| swept_piece(state, name).map(|(panel, _, _)| panel))?;
     Some(PickedFace::Surface(SheetDomainRef::Panel(panel)))
 }
 
@@ -153,6 +157,11 @@ fn rolled_curve<'a>(
     let SheetEmbedding::Rolled(rolled) = &patch.embedding else {
         return None;
     };
+    Some((panel, rolled, section_curve(panel, name)?))
+}
+
+/// The number `k` of a face `<F>:side(c<k>)` of the feature of `panel`.
+fn section_curve(panel: PanelId, name: &str) -> Option<usize> {
     // Without piece numbers and copies' wrappers, as `parse_face` reads.
     let pieceless = |name: &str| match name.rfind(')') {
         Some(close) => name[..=close].to_owned(),
@@ -164,12 +173,110 @@ fn rolled_curve<'a>(
     if feature.parse::<crate::ids::FeatureUid>().ok()? != panel.feature {
         return None;
     }
-    let k: usize = rest
-        .strip_prefix("side(c")?
-        .strip_suffix(')')?
-        .parse()
-        .ok()?;
-    Some((panel, rolled, k))
+    rest.strip_prefix("side(c")?.strip_suffix(')')?.parse().ok()
+}
+
+/// The piece of a section of `m` pieces whose front or back the `k`-th
+/// curve of the closed section is.
+fn section_piece(m: usize, k: usize) -> Option<usize> {
+    if (1..=m).contains(&k) {
+        return Some(k - 1);
+    }
+    // The back's pieces run backwards.
+    (m + 2..=2 * m + 1).contains(&k).then(|| 2 * m + 1 - k)
+}
+
+// A Swept Flange's faces (mitcad#6670).
+
+/// The swept flange's panel, its chart and the piece of its section whose
+/// front or back a face of a sheet's body is; None for any other face.
+fn swept_piece<'a>(
+    state: &'a SheetState,
+    name: &str,
+) -> Option<(PanelId, &'a SweptEmbedding, usize)> {
+    let (panel, swept) = super::folded::swept::swept_chart(state)?;
+    let piece = section_piece(swept.pieces.len(), section_curve(panel, name)?)?;
+    Some((panel, swept, piece))
+}
+
+/// The bends of a swept flange a pick on its front or back face `name` lies
+/// on: that of the section's arc the face is, and that of the path's turn
+/// the point `at` lies beside. Numbered as [`SweptEmbedding::arcs`].
+fn swept_bends(
+    state: &SheetState,
+    name: &str,
+    at: Option<[f64; 3]>,
+) -> Option<(Option<BendId>, Option<BendId>)> {
+    let (panel, swept, piece) = swept_piece(state, name)?;
+    let bend = |arc: SweptArc| {
+        let slot = swept.arcs().iter().position(|a| *a == arc)?;
+        Some(BendId {
+            feature: panel.feature,
+            slot: slot as u32,
+        })
+    };
+    let turn = at.and_then(|at| {
+        let map = SweptMap::new(swept).ok()?;
+        bend(SweptArc::Path(map.run_beside(at)?))
+    });
+    Some((bend(SweptArc::Section(piece)), turn))
+}
+
+/// Where the bend `bend` of a swept flange lies on the body, as an edit of
+/// an Unfold loads it: its panel, a front face and a point of it there,
+/// where the blank has material (the bend's middle first).
+fn swept_bend(state: &SheetState, bend: BendId) -> Option<(PanelId, String, [f64; 3])> {
+    let (panel, swept) = super::folded::swept::swept_chart(state)?;
+    if bend.feature != panel.feature {
+        return None;
+    }
+    let arc = *swept.arcs().get(bend.slot as usize)?;
+    let map = SweptMap::new(swept).ok()?;
+    let patch = chart(state, SheetDomainRef::Panel(panel)).ok()?;
+    let (pieces, runs): (Vec<usize>, Vec<usize>) = match arc {
+        // Beside a straight run first, where the face turns one way only.
+        SweptArc::Section(piece) => {
+            let mut runs: Vec<usize> = (0..swept.runs.len()).collect();
+            runs.sort_by_key(|r| swept.runs[*r].turn != 0.0);
+            (vec![piece], runs)
+        }
+        // On the line of the section that stands up most.
+        SweptArc::Path(run) => {
+            let mut pieces: Vec<usize> = (0..swept.pieces.len()).collect();
+            let rise = |k: usize| {
+                let p = &swept.pieces[k];
+                if p.centre.is_some() {
+                    -1.0
+                } else {
+                    (p.end[1] - p.start[1]).abs()
+                }
+            };
+            pieces.sort_by(|a, b| rise(*b).total_cmp(&rise(*a)));
+            (pieces, vec![run])
+        }
+    };
+    let mut first = None;
+    for &k in &pieces {
+        let piece = &swept.pieces[k];
+        for &run in &runs {
+            for u in SHARES {
+                for v in SHARES {
+                    let uv = map.blank_point(run, u, piece.from + v * (piece.to - piece.from));
+                    let on = patch.regions.iter().any(|r| super::flat::contains(r, uv));
+                    if on || first.is_none() {
+                        let place = map
+                            .point(uv, 0.0)
+                            .map(|p| (panel, format!("{}:side(c{})", panel.feature, k + 1), p));
+                        if on && place.is_some() {
+                            return place;
+                        }
+                        first = first.or(place);
+                    }
+                }
+            }
+        }
+    }
+    first
 }
 
 /// The roll's panel, its chart and the index of the piece of its profile
@@ -180,14 +287,7 @@ fn rolled_piece<'a>(
     name: &str,
 ) -> Option<(PanelId, &'a RolledEmbedding, usize)> {
     let (panel, rolled, k) = rolled_curve(state, name)?;
-    let m = rolled.pieces.len();
-    if (1..=m).contains(&k) {
-        return Some((panel, rolled, k - 1));
-    }
-    // The back's pieces run backwards.
-    (m + 2..=2 * m + 1)
-        .contains(&k)
-        .then(|| (panel, rolled, 2 * m + 1 - k))
+    Some((panel, rolled, section_piece(rolled.pieces.len(), k)?))
 }
 
 /// Whether the section of a roll has no straight part (as it was rolled,
@@ -530,8 +630,13 @@ fn wall_place(
 /// `at` picked on its front or back face `name` (mitcad#6200: an Unfold of
 /// the roll's arcs keeps it as `stationary_at`), to 1e-6 mm, so that the
 /// point an edit loads from it ([`blank_place`]) gives the same again. None
-/// for other faces and without a point.
+/// for other faces and without a point. The same of a Swept Flange's faces
+/// (mitcad#6670).
 fn blank_point(state: &SheetState, name: &str, at: Option<[f64; 3]>) -> Option<[f64; 2]> {
+    if let Some((_, swept, _)) = swept_piece(state, name) {
+        let (chart, _) = SweptMap::new(swept).ok()?.coordinates(at?)?;
+        return Some(chart.map(|v| (v * 1e6).round() / 1e6));
+    }
     let (_, rolled, piece) = rolled_piece(state, name)?;
     let (chart, _) = rolled.coordinates(at?)?;
     let piece = &rolled.pieces[piece];
@@ -546,8 +651,23 @@ fn blank_point(state: &SheetState, name: &str, at: Option<[f64; 3]>) -> Option<[
 /// blank (`blank_at`, chart coordinates; mitcad#6200: an edit of an Unfold
 /// loads its Fixed Face so): the roll's panel, the front face of the body
 /// it lies on and the point there. A point past the blank is taken at its
-/// edge.
+/// edge. The same of a Swept Flange's blank (mitcad#6670), a point past it
+/// refused.
 pub fn blank_place(state: &SheetState, at: [f64; 2]) -> Result<Value, String> {
+    if let Some((panel, swept)) = super::folded::swept::swept_chart(state) {
+        let map = SweptMap::new(swept)?;
+        let off = "the point is not on the swept flange laid flat";
+        let s = map.distance_at(at).ok_or(off)?;
+        let point = map.point(at, 0.0).ok_or(off)?;
+        let piece = swept.pieces.iter().position(|p| s <= p.to).ok_or(off)?;
+        return Ok(json!({
+            "body": state.body,
+            "domain": SheetDomainRef::Panel(panel),
+            "face": format!("{}:side(c{})", panel.feature, piece + 1),
+            "at": point,
+            "blank_at": at,
+        }));
+    }
     let not_roll = "the sheet is not a contour roll's";
     let panel = super::folded::roll::rolled_panel(state).ok_or(not_roll)?;
     let domain = SheetDomainRef::Panel(panel);
@@ -1130,6 +1250,14 @@ pub fn reference_kept(
             if let PickedFace::Surface(SheetDomainRef::Bend(bend)) = picked
                 && chart(state, picked.domain()).is_err()
             {
+                // A swept flange's bend (mitcad#6670).
+                if let Some((panel, on_face, on_point)) = swept_bend(state, bend) {
+                    answer["domain"] = json!(SheetDomainRef::Panel(panel));
+                    answer["bend"] = json!(bend);
+                    answer["face"] = json!(on_face);
+                    answer["at"] = json!(on_point);
+                    return Ok(answer);
+                }
                 let fold = developed_fold(state, bend);
                 let arc = rolled_bend(state, bend);
                 if let Some(panel) = fold.or(arc) {
@@ -1172,6 +1300,13 @@ pub fn reference_kept(
             // the one taken (mitcad#6290).
             if let Some(other) = other_arc(state, face, at) {
                 answer["other_bend"] = json!(other);
+            }
+            // On a swept flange's face the bend along it or, on a flat part,
+            // the one across it there (mitcad#6670).
+            if let Some((along, across)) = swept_bends(state, face, at)
+                && let Some(bend) = along.or(across)
+            {
+                answer["bend"] = json!(bend);
             }
             // And where on the roll's blank it was picked (mitcad#6200).
             if let Some(point) = blank_point(state, face, at) {

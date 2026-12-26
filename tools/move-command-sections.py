@@ -5,8 +5,10 @@
     python3 tools/move-command-sections.py [--leave BYTES] [repository]
 
 The commands' document is one text in three files, so that no file comes near
-the repository's 3 MB limit for one file (docs/development.md), and every new
-section goes at the end of COMMANDS.md (mitcad#3105, mitcad#4565, mitcad#6338).
+the repository's 3 MB limit for one file (mitcad#3105, mitcad#4565,
+mitcad#6338). A new section is a file of its own in app/command-notes since
+mitcad#6632, so the three files hardly grow and this is needed only if edits
+of COMMANDS.md's sections ever fill it.
 Whole sections ("## ...") move unchanged from its start, in their order, until
 COMMANDS.md has at most --leave bytes (default 2 700 000). The links follow:
 those inside the document and those from every other tracked text file. The

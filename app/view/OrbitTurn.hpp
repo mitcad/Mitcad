@@ -13,7 +13,7 @@
 // center; OcctViewer::styledOrbit turns the camera the other way. Pointer
 // positions are the view's pixels from its top left corner, y down. The
 // orbit speed multiplies each turn's angle. The unit tests are in
-// tests/NavigationTests.hpp.
+// tests/navigation_settings.cpp.
 
 #include <algorithm>
 #include <cmath>

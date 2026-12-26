@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings app/framework/ResultRows.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp tools/cli
-# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_clip.rs core/drafting/src/command core/drafting/src/clipboard.rs core/drafting/src/inquiry.rs core/model/src/drawing
+# check-all sources: core/model-api/src/drafting_line.rs core/model-api/src/drafting_clip.rs core/drafting/src/command core/drafting/src/clipboard.rs core/drafting/src/inquiry.rs core/model/src/drawing core/model-leaves/src/drawing
 # check-all sources: tools/ui-scripts/drafting-clipboard.mitcad-ui tools/ui-scripts/drafting-clipboard.json
 # Measure and the clipboard of 2D drafting (mitcad#4750) in the build VM:
 # the steps tools/ui-scripts/drafting-clipboard.mitcad-ui on the design that

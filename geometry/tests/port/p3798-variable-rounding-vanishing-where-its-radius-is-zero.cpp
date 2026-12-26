@@ -17,6 +17,7 @@
 //   cannot pass the point of zero radius: no result, as before.
 
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -111,6 +112,15 @@ TopoDS_Shape rounded(const TopoDS_Shape& body, const TopoDS_Edge& edge,
   return port::built(fillet, "fillet");
 }
 
+// What the rounding takes off the boss, within `most` of `expected` mm3 (of
+// the whole boss's 2785.4 the first test's rounding takes a two thousandth).
+void check_taken(const char* what, const TopoDS_Shape& body, const TopoDS_Shape& result, double expected,
+                 double most) {
+  const double taken = port::volume_of(body) - port::volume_of(result);
+  std::printf("%s: %.6f mm3 taken away, expected %.2f\n", what, taken, expected);
+  CHECK(std::abs(taken - expected) <= most);
+}
+
 void test_half_circle_alone_vanishes_at_its_ends() {
   const TopoDS_Shape body = oval_boss();
   const TopoDS_Edge  edge = half_circle(body);
@@ -130,7 +140,9 @@ void test_half_circle_alone_vanishes_at_its_ends() {
     return;
   }
   CHECK(port::count_of(result, TopAbs_FACE) == 7);
-  CHECK(port::volume_of(result) < port::volume_of(body) - 1e-3);
+  // (The integral of the sections along the half circle gives 1.22, the OCCT
+  // lab's rounding took 1.38: both lie inside, a radius a tenth off does not.)
+  check_taken("the half circle", body, result, 1.30, 0.12);
   CHECK(on(result, gp_Pnt(0, 5, 10)) && on(result, gp_Pnt(0, -5, 10)));
 }
 
@@ -153,7 +165,8 @@ void test_whole_rim_open_at_its_zero() {
     return;
   }
   CHECK(port::count_of(result, TopAbs_FACE) == 10);
-  CHECK(port::volume_of(result) < port::volume_of(body) - 1e-3);
+  // (The integral of the sections along the rim: 5.64; the OCCT lab's 5.61.)
+  check_taken("the whole rim", body, result, 5.64, 0.06);
   CHECK(on(result, gp_Pnt(0, 5, 10)));
 }
 

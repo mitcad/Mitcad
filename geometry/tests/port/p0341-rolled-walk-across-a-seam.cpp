@@ -80,9 +80,11 @@ double added_with_seam_at(double degrees) {
   return port::volume_of(BRepAlgoAPI_Cut(rounded, body).Shape());
 }
 
-// The seam underneath: never crossed (0340 alone).
+// The seam underneath: never crossed (0340 alone). The three tests'
+// reference, made once.
 double added_as_0340() {
-  return added_with_seam_at(180.0);
+  static const double added = added_with_seam_at(180.0);
+  return added;
 }
 
 // The seam at 45 degrees on the +y side, past one end of the spine.

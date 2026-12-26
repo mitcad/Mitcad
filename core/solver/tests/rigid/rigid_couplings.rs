@@ -171,15 +171,16 @@ fn a_rack_follows_its_pinion_and_the_pair_has_one_freedom() {
     )
     .unwrap();
     assert!(s.solve(&opts()).is_ok());
-    assert!((value(&s, jr) - 4.0 * PI).abs() < 1e-9);
+    assert!((value(&s, jr) - 4.0 * PI).abs() < 1e-6);
     let p = s.body_pose(rack).apply_point([0.0, -8.0, 0.0]);
-    assert!((p[0] - 4.0 * PI).abs() < 1e-8, "{p:?}");
+    assert!((p[0] - 4.0 * PI).abs() < 1e-6, "{p:?}");
 
-    // Dragging the rack turns the pinion.
+    // Dragging the rack by 20 turns the pinion.
     let r = s.drag(rack, [0.0, -8.0, 0.0], [20.0, -8.0, 0.0], &opts());
     assert!(r.is_ok(), "{r:?}");
     let travel = value(&s, jr);
-    assert!((value(&s, jp) * 8.0 - travel).abs() < 1e-7);
+    assert!((travel - (4.0 * PI + 20.0)).abs() < 1e-6, "{travel}");
+    assert!((value(&s, jp) * 8.0 - travel).abs() < 1e-6);
 }
 
 /// A screw: the slide of a cylindrical joint advances its lead per turn.

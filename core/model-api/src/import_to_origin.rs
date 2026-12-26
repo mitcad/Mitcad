@@ -197,6 +197,7 @@ pub(super) fn move_to_origin<K: Kernel>(
             transform: translation(),
             copy: false,
             curves: Vec::new(),
+            context: None,
         }));
     }
     if !here.occurrences.is_empty() {

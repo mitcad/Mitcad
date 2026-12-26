@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "Diagnostics.hpp"
 #include "GlassCard.hpp"
 #include "TestSync.hpp"
 #include "UiSizes.hpp"
@@ -166,7 +167,7 @@ void CommandDockWidth::logLayout() {
     }
   }
   const QString logged = lines.join(QLatin1Char('\n'));
-  if (logged != m_logged) {
+  if (uiPlacesLogged() && logged != m_logged) {
     m_logged = logged;
     for (const QString& line : std::as_const(lines)) {
       qDebug().noquote() << line;

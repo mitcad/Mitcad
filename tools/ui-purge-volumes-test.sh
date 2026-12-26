@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/files app/browser/BrowserController.cpp app/browser/LibraryPicker.cpp app/framework/NoteRow.cpp
-# check-all sources: app/framework/CommandPanel.cpp core/model core/3mf core/zip tools/cli
+# check-all sources: app/framework/CommandPanel.cpp core/model core/model-commands core/model-leaves core/model-cam core/3mf core/zip tools/cli
 # Purge volumes on filament changes (mitcad#705) through the real UI, on a
 # design of two boxes, one of a white filament and one of a black one:
 #   1. 3D Print with 3MF: the Purge volumes row says Computed; its pencil

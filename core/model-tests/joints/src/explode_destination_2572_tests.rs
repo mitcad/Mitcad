@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Exploded views follow bodies moved into an existing component (Move
 //! Features into a Component with an explicit destination, mitcad#2572)
-//! with the mock kernel: a step that moved the bodies moves them from
-//! their new path, a direction's geometry on them is read at the
-//! destination, a view of the destination takes them as its own bodies, a
-//! view whose component no longer holds them says they are gone, and Undo
-//! puts every path back.
+//! with the mock kernel: a step that moved the bodies moves them, and
+//! nothing else, from their new path (mitcad#6668), a direction's geometry
+//! on them is read at the destination, a view of the destination takes them
+//! as its own bodies, a view whose component no longer holds them says they
+//! are gone, and Undo puts every path back.
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin.
 
@@ -98,6 +98,24 @@ fn moved(doc: &Document<MockKernel>, view: &str, index: usize) -> (Vec<String>, 
     (names, bodies)
 }
 
+/// The single bodies a step moves in components below, each with its
+/// occurrence's name.
+fn placed(doc: &Document<MockKernel>, view: &str, index: usize) -> Vec<(String, Value)> {
+    let views = query(doc, json!({"query": "explode_views"}));
+    let Some(placed) = step(&views, view, index).get("placed_bodies") else {
+        return Vec::new();
+    };
+    placed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| {
+            let at = b["occurrence_name"].as_str().unwrap().to_owned();
+            (at, b["body"].clone())
+        })
+        .collect()
+}
+
 fn part<'a>(explode: &'a Value, key: &str, value: &Value) -> &'a Value {
     explode["parts"]
         .as_array()
@@ -118,9 +136,9 @@ fn warnings(explode: &Value) -> Vec<String> {
 
 /// The ticket's case: a block of the design itself, moved by a step of
 /// the design's view, goes into Bin (an existing component with a block of
-/// its own, 40 mm along x). The step moves Bin's occurrence instead, with
-/// what it places; a direction given by an edge of the moved block is read
-/// in Bin. Undo puts the body and the edge's path back.
+/// its own, 40 mm along x). The step moves the block there, and not Bin's
+/// own; a direction given by an edge of the moved block is read in Bin.
+/// Undo puts the body and the edge's path back.
 #[test]
 fn an_explode_step_follows_its_body_into_an_existing_component() {
     let mut doc = Document::new(MockKernel::default());
@@ -129,7 +147,7 @@ fn an_explode_step_follows_its_body_into_an_existing_component() {
     let (bin_component, bin) = doc
         .create_component(Some("Bin"), Transform::translation([40.0, 0.0, 0.0]), true)
         .unwrap();
-    block_in(&mut doc);
+    let (_, _, own) = block_in(&mut doc);
     doc.activate_component(ComponentUid::ROOT).unwrap();
     let edge = some_edge(&doc, body);
     doc.kernel().edge_curves.borrow_mut().insert(
@@ -159,12 +177,17 @@ fn an_explode_step_follows_its_body_into_an_existing_component() {
     assert_eq!(result["components"][0]["created"], false, "{result}");
     assert_eq!(doc.body_component(body), Some(bin_component));
 
-    // The step moves the body from its new path: Bin's occurrence.
-    assert_eq!(moved(&doc, "Apart", 0), (vec!["Bin:1".to_owned()], vec![]));
+    // The step moves the body from its new path, by itself.
+    assert_eq!(moved(&doc, "Apart", 0), (vec![], vec![]));
+    let in_bin = [("Bin:1".to_owned(), json!(body))];
+    assert_eq!(placed(&doc, "Apart", 0), in_bin);
     let apart = query(&doc, json!({"query": "explode_view", "name": "Apart"}));
     assert!(warnings(&apart).is_empty(), "{apart}");
-    let bin_part = part(&apart, "name", &json!("Bin:1"));
-    assert!(near(&bin_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
+    let body_part = part(&apart, "body", &json!(body));
+    assert!(near(&body_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
+    let parts = apart["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2, "{apart}");
+    assert!(parts.iter().all(|p| p["body"] != json!(own)), "{apart}");
     // The edge is read where the block is now.
     let views = query(&doc, json!({"query": "explode_views"}));
     let along = &step(&views, "Apart", 1)["direction"];
@@ -177,6 +200,7 @@ fn an_explode_step_follows_its_body_into_an_existing_component() {
     doc.undo();
     assert_eq!(doc.body_component(body), Some(ComponentUid::ROOT));
     assert_eq!(moved(&doc, "Apart", 0), (vec![], vec![json!(body)]));
+    assert!(placed(&doc, "Apart", 0).is_empty());
     let views = query(&doc, json!({"query": "explode_views"}));
     let along = &step(&views, "Apart", 1)["direction"];
     assert!(along.get("occurrence_name").is_none(), "{along}");
@@ -187,10 +211,10 @@ fn an_explode_step_follows_its_body_into_an_existing_component() {
 }
 
 /// Bin:1 holds Arm:1, which has a block of its own and holds Pin:1. Arm's
-/// block goes into Bin: the design's view, which moved Arm:1, moves Bin:1
-/// too; Bin's view, which moved Arm:1, moves the block as Bin's own body;
-/// Arm's view, which moved the block as its own body, no longer holds it
-/// and says so. Undo puts every step back.
+/// block goes into Bin: the design's view, which moved Arm:1, moves the
+/// block in Bin:1 too; Bin's view, which moved Arm:1, moves the block as
+/// Bin's own body; Arm's view, which moved the block as its own body, no
+/// longer holds it and says so. Undo puts every step back.
 #[test]
 fn views_of_the_source_and_the_destination_follow_the_moved_body() {
     let mut doc = Document::new(MockKernel::default());
@@ -231,15 +255,17 @@ fn views_of_the_source_and_the_destination_follow_the_moved_body() {
     );
     assert_eq!(doc.body_component(body), Some(bin_component));
 
-    // The design's view: Bin:1 moves with Arm:1, so the block does.
+    // The design's view: the block moves in Bin:1 as Arm:1 does.
     assert_eq!(
         moved(&doc, "Apart", 0),
-        (vec!["Bin:1/Arm:1".to_owned(), "Bin:1".to_owned()], vec![])
+        (vec!["Bin:1/Arm:1".to_owned()], vec![])
     );
+    let in_bin = [("Bin:1".to_owned(), json!(body))];
+    assert_eq!(placed(&doc, "Apart", 0), in_bin);
     let apart = query(&doc, json!({"query": "explode_view", "name": "Apart"}));
     assert!(warnings(&apart).is_empty(), "{apart}");
-    let bin_part = part(&apart, "name", &json!("Bin:1"));
-    assert!(near(&bin_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
+    let body_part = part(&apart, "body", &json!(body));
+    assert!(near(&body_part["translation"], [0.0, 0.0, 10.0]), "{apart}");
     // Bin's view: the block is Bin's own now.
     assert_eq!(
         moved(&doc, "InBin", 0),
@@ -265,6 +291,7 @@ fn views_of_the_source_and_the_destination_follow_the_moved_body() {
         moved(&doc, "Apart", 0),
         (vec!["Bin:1/Arm:1".to_owned()], vec![])
     );
+    assert!(placed(&doc, "Apart", 0).is_empty());
     assert_eq!(moved(&doc, "InBin", 0), (vec!["Arm:1".to_owned()], vec![]));
     assert_eq!(moved(&doc, "InArm", 0), (vec![], vec![json!(body)]));
     let in_arm = query(&doc, json!({"query": "explode_view", "name": "InArm"}));

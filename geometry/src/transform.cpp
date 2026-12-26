@@ -831,8 +831,12 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
         }
         result->set_open_edge_names(edges);
       }
+      result->share_measures(shape, gp_Trsf());
       return result;
     }
+    // The rigid motion the shape is moved by, when it is one: the result
+    // then has the shape's volume and area, and its centre moved.
+    std::optional<gp_Trsf> motion;
     std::unique_ptr<BRepBuilderAPI_ModifyShape> operation;
     // The copy GTransform runs on (gtransform_input), when it does.
     std::optional<detail::InputCopy> copy;
@@ -847,7 +851,10 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
       // so a face keeps its surface and the triangulation it has, and the
       // view draws the moved body from the meshes it has. Nothing of the
       // input is written. Otherwise a moved copy.
-      located = by_location && !mesh && is_rigid(map);
+      if (is_rigid(map)) {
+        motion = trsf;
+      }
+      located = by_location && !mesh && motion.has_value();
       operation = std::make_unique<BRepBuilderAPI_Transform>(shape.occt(), trsf, !located, mesh);
     } else if (const occ::handle<ExactImage> exact = new ExactImage(AffineImage(map));
                !mesh && exact->prepare(shape.occt())) {
@@ -897,10 +904,12 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
     // edges of a rod threaded over a metre (about 16 000 faces) once more
     // for a Move. A rotation can change that order, so its names are
     // worked out as before.
-    if (located && rename.empty() && is_translation(map) && namer.same_face_names(shape)) {
-      return namer.shape(shape.derived_names());
+    const bool same_names = located && rename.empty() && is_translation(map) && namer.same_face_names(shape);
+    const ShapePtr result = same_names ? namer.shape(shape.derived_names()) : namer.shape();
+    if (motion) {
+      result->share_measures(shape, *motion);
     }
-    return namer.shape();
+    return result;
   });
 }
 

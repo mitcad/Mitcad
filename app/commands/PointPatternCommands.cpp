@@ -33,30 +33,6 @@ auto sourceMode(const char* type) {
   };
 }
 
-// The same first placement the viewport uses for a component's sketches.
-QString displayedContext(const CommandContext& context, const QString& component) {
-  if (component == QStringLiteral("C0")) {
-    return QString();
-  }
-  const QJsonObject assembly = context.queryObject({{"query", "components"}});
-  std::function<QString(const QJsonArray&, const QString&)> find = [&](const QJsonArray& level, const QString& parent) {
-    for (const QJsonValue& value : level) {
-      const QJsonObject occurrence = value.toObject();
-      const QString uid = occurrence.value(QStringLiteral("uid")).toString();
-      const QString path = parent.isEmpty() ? uid : parent + QLatin1Char('/') + uid;
-      if (occurrence.value(QStringLiteral("component")).toString() == component) {
-        return path;
-      }
-      const QString child = find(occurrence.value(QStringLiteral("children")).toArray(), path);
-      if (!child.isEmpty()) {
-        return child;
-      }
-    }
-    return QString();
-  };
-  return find(assembly.value(QStringLiteral("occurrences")).toArray(), QString());
-}
-
 QJsonObject pointReference(const SelectionItem& item) {
   // Empty is an explicit root occurrence; omission would mean feature-local.
   return {{QStringLiteral("point"), item.reference()}, {QStringLiteral("occurrence"), item.occurrence}};
@@ -138,7 +114,8 @@ CommandDef pointPatternCommand(const CommandContext& context) {
       }
     }
     const QString component = model.queryObject({{"query", "components"}}).value(QStringLiteral("active")).toString(QStringLiteral("C0"));
-    state.setText(QStringLiteral("context"), displayedContext(model, component));
+    // Where the view shows the active component (mitcad#6481).
+    state.setText(QStringLiteral("context"), seenOccurrence(component, model));
   };
   def.build = [](const CommandState& state, const CommandContext&) {
     Built result;
@@ -189,7 +166,11 @@ CommandDef pointPatternCommand(const CommandContext& context) {
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
     const QString component = model.queryObject({{"query", "feature"}, {"uid", feature.value(QStringLiteral("uid"))}})
                                   .value(QStringLiteral("component")).toString(QStringLiteral("C0"));
-    const QString local = feature.value(QStringLiteral("context")).toString(displayedContext(model, component));
+    // One without a context is seen at the first occurrence, shown or
+    // hidden, as the model takes it.
+    const QJsonValue stored = feature.value(QStringLiteral("context"));
+    const QString local =
+        stored.isString() ? stored.toString() : firstOccurrencePath(componentsOf(model), component);
     state.setText(QStringLiteral("context"), local);
     const QJsonObject objects = feature.value(QStringLiteral("objects")).toObject();
     const QString mode = objects.value(QStringLiteral("type")).toString();

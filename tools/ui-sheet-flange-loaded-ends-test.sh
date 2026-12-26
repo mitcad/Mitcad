@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SheetCommands.cpp app/framework/CommandSession.cpp
-# check-all sources: core/model/src/sheet core/model/src/features tools/cli
+# check-all sources: core/model/src/sheet core/model-leaves/src/sheet core/model/src/features core/model-leaves/src/features tools/cli
 # check-all sources: tools/ui-scripts/sheet-flange-loaded-ends.mitcad-ui tools/ui-scripts/sheet-flange-loaded-ends.json
 # An edit in the Flange or Hem panel keeps a flange's run and relieve_ends,
 # which the .f3d import sets and the panels do not show (mitcad#6442),

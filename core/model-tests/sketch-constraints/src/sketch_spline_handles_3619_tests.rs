@@ -231,7 +231,7 @@ fn handles_a_spline_does_not_have_are_refused_in_words() {
                "dimension": {"type": "handle_length", "handle": format!("{c}:{}:after", p[1])},
                "value": -5}),
     );
-    assert!(!e.is_empty());
+    assert!(e.contains("must be greater than zero"), "{e}");
     // Nothing was added.
     let s = sketch(&d);
     let none = |v: &Value| v.as_array().is_none_or(|a| a.is_empty());

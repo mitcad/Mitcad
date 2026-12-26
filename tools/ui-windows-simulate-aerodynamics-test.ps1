@@ -20,6 +20,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 $env:MITCAD_TEST_WORK = $work
+Set-Content -Path (Join-Path $work 'height.txt') -Value '30 m' -NoNewline -Encoding ascii
 $env:MITCAD_TEST_STEP_MS = '60'
 $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/simulate-aerodynamics.mitcad-ui'
 $design = Join-Path $work 'simulate-aerodynamics.mitcad'

@@ -4,6 +4,7 @@
 //! commands `release_pattern_copy`, run by `Document::release_pattern_copy`,
 //! and `freeze_datum`, run by `Document::freeze_datum`.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

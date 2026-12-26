@@ -88,7 +88,7 @@ void logLibraryFetch(const QString& url, const QJsonObject& answer) {
   }
 }
 
-QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls) {
+QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls, bool* canceled) {
   // A fetch the user asks for takes over from the one at start-up: two
   // fetches into one cache at once are not wanted.
   LibraryAutoUpdate::instance().cancel();
@@ -129,6 +129,9 @@ QList<QJsonObject> fetchLibraries(QWidget* parent, const QStringList& urls) {
     answers.append(answer);
   }
   progress.setValue(int(urls.size()));
+  if (canceled != nullptr) {
+    *canceled = cancelled;
+  }
   return answers;
 }
 

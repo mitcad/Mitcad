@@ -79,6 +79,10 @@ pub(crate) struct PrintAppearanceQuery {
     /// triangles; none when 0 or left out.
     #[serde(default)]
     mesh: usize,
+    /// The relief made as a print export makes it, and refused as there
+    /// when it cannot be printed.
+    #[serde(default)]
+    check: bool,
     /// The design file's folder, which relative image paths are relative
     /// to.
     #[serde(default)]
@@ -100,6 +104,7 @@ pub(crate) fn query_json<K: Kernel>(
         query.appearance.as_deref(),
         folder,
         query.mesh,
+        query.check,
     )?;
     let count = |why: NoRelief| report.faces.iter().filter(|f| **f == Some(why)).count();
     let not_picked = count(NoRelief::NotPicked);

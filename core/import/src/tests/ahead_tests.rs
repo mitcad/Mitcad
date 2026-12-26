@@ -15,7 +15,7 @@ fn ahead_import(
     threads: usize,
     known: bool,
     right: (&str, f64, bool),
-    kernel: impl Fn() -> TestKernel,
+    kernel: impl Fn() -> MockKernel,
     item_seconds: f64,
 ) -> (
     DesignReport,
@@ -27,7 +27,7 @@ fn ahead_import(
         two_rectangles(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel {
+    let mut reference = Document::new(MockKernel {
         slow: None,
         ..kernel()
     });
@@ -95,9 +95,9 @@ fn definitions_evaluated_ahead_give_the_same_import() {
     // definitions after the one evaluated are evaluated ahead, and the one
     // taken (here a worker's, as it is not ranked first) comes in with the
     // same features, names and report as without them.
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         directed: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     for known in [true, false] {
         for right in [(LARGE, 10.0, false), (LARGE, 10.0, true)] {
@@ -122,7 +122,7 @@ fn the_first_definition_that_gives_the_state_is_taken() {
     // Every extrusion measures the same here, so each definition gives the
     // state. The first one ranked takes a while; the workers have the
     // others done before it, but it is the one taken, as without workers.
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         alike: true,
         directed: true,
         slow: Some(SlowExtrusions {
@@ -132,7 +132,7 @@ fn the_first_definition_that_gives_the_state_is_taken() {
             seconds: 0.5,
             deaf: false,
         }),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     for known in [true, false] {
         let (one, one_features, _, _) = ahead_import(1, known, (SMALL, 10.0, false), kernel, 60.0);
@@ -156,7 +156,7 @@ fn definitions_after_the_one_taken_are_cut_short() {
     // as the third is taken, and the import does not wait for it.
     let began = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let stopped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         directed: true,
         slow: Some(SlowExtrusions {
             regions: &[LARGE],
@@ -167,7 +167,7 @@ fn definitions_after_the_one_taken_are_cut_short() {
         }),
         began: Arc::clone(&began),
         stopped: Arc::clone(&stopped),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let (report, features, elapsed, _) = ahead_import(8, false, (LARGE, 10.0, false), kernel, 60.0);
     assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
@@ -198,7 +198,7 @@ fn a_definition_evaluated_ahead_that_does_not_stop_is_given_up() {
     // (2 s) has passed and takes it as given way there (it goes on on its
     // worker, mitcad#874), and the fourth comes in. Before mitcad#434, the
     // import waited the 15 s (or for ever).
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         directed: true,
         slow: Some(SlowExtrusions {
             regions: &[LARGE],
@@ -207,7 +207,7 @@ fn a_definition_evaluated_ahead_that_does_not_stop_is_given_up() {
             seconds: 15.0,
             deaf: true,
         }),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let (report, features, elapsed, _) = ahead_import(8, false, (LARGE, 10.0, true), kernel, 6.0);
     assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
@@ -229,7 +229,7 @@ fn a_definition_that_gave_way_goes_on_on_its_worker() {
     // With workers it went to a worker of its own, went on there past its
     // share, and the second round takes its result at about 5 s
     // (mitcad#874): the time it ran is not spent twice.
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         directed: true,
         slow: Some(SlowExtrusions {
             regions: &[SMALL],
@@ -238,13 +238,14 @@ fn a_definition_that_gave_way_goes_on_on_its_worker() {
             seconds: 5.0,
             deaf: false,
         }),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let (report, features, elapsed, _) = ahead_import(8, false, (SMALL, 10.0, false), kernel, 6.0);
     assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
     let def = &features.last().unwrap()["def"];
     assert_eq!(def["profiles"][0]["region"], SMALL, "{}", report.text());
     assert_ne!(def["flip"], true, "{}", report.text());
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): the item's 6 s.
     assert!(elapsed < 10.0, "{elapsed} s");
 }
 
@@ -257,7 +258,7 @@ fn a_definition_that_gave_way_is_taken_once_it_ends() {
     // mitcad#6081 the import waited for the second one's share to end
     // first, at 6 s (a rounding that ended 39.6 s after it began was taken
     // at 46.6 s).
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         directed: true,
         slow: Some(SlowExtrusions {
             regions: &[SMALL, LARGE],
@@ -266,7 +267,7 @@ fn a_definition_that_gave_way_is_taken_once_it_ends() {
             seconds: 3.6,
             deaf: false,
         }),
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let (report, features, elapsed, _) = ahead_import(8, false, (SMALL, 10.0, false), kernel, 9.0);
     assert_eq!(report.items[1].verified, Some(true), "{}", report.text());
@@ -400,11 +401,11 @@ fn read_slow_import(
     items[1]["_f3d"]["extrude"] = json!({"operation_code": 4, "extent_a": 1, "extent_b": 2,
         "direction": 1.0, "direction_vector": [0.0, 0.0, -1.0], "flag": 0, "solid": true,
         "start": 0, "sides": [1, 0], "thin": false, "thin_location": 0});
-    let kernel = |slow: Option<SlowExtrusions>| TestKernel {
+    let kernel = |slow: Option<SlowExtrusions>| MockKernel {
         alike: true,
         directed: true,
         slow,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let mut reference = Document::new(kernel(None));
     import_design(

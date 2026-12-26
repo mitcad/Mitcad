@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use mitcad_fea::store::StoredResults;
 use mitcad_fea::topology::infill::InfillProgress;
-use mitcad_fea::{Control, Stage};
-use mitcad_tetmesh::{MeshControl, MeshError, MeshInfo};
+use mitcad_fea::{Control, IncrementEnd, LoopProgress, Stage};
+use mitcad_tetmesh::{MeshError, MeshInfo};
 
 use super::{Document, ModelError, invalid};
 use crate::ids::ComponentUid;
@@ -28,7 +28,9 @@ use crate::simulation::cache::{KeyBody, ResultsFolder, placements_key, results_k
 use crate::simulation::contacts::ContactType;
 use crate::simulation::convergence::{ConvergingBody, solve_converging};
 use crate::simulation::infill::infill_stopped;
+use crate::simulation::live_steps::LiveSteps;
 use crate::simulation::mesher::{AnalysisBody, mesh_analysis_body};
+use crate::simulation::meshing::{Meshing, MeshingProgress};
 use crate::simulation::printed::{PrintedInputs, solve_printed};
 use crate::simulation::problem::{BodyInput, BodyMesh, solver_material};
 use crate::simulation::structural::{self, IdealisedBody};
@@ -45,6 +47,9 @@ use crate::simulation::{
 };
 // Nonlinear studies (mitcad#3279).
 use crate::simulation::nonlinear;
+// Rubber in them (mitcad#6434).
+use crate::material_rubber::ResolvedRubber;
+use crate::simulation::rubber::{self as study_rubber, SoftBody};
 // Thermal studies over time (mitcad#6152).
 use crate::simulation::transient::{
     TransientInputs, heat_capacity, over_time, over_time_key, over_time_stopped,
@@ -54,6 +59,9 @@ use crate::simulation::kept;
 // Propeller studies and their loads (mitcad#6074).
 use super::simulation_propeller::PropellerLoadSource;
 use crate::simulation::propeller::propeller_loads_key;
+use crate::simulation::stage_times::StageTimes;
+// Drop studies (mitcad#6432).
+use crate::simulation::drop as drop_study;
 // Topology studies (mitcad#3281).
 use crate::simulation::topology::{
     self as topology_study, TopologyInputs, TopologyLive, solve_topology, topology_key,
@@ -64,6 +72,9 @@ use crate::simulation::topology::{
 #[derive(Default)]
 pub struct SimulationResults {
     by_study: Mutex<HashMap<String, Arc<StoredResults>>>,
+    /// The kept load steps of the nonlinear studies being solved
+    /// (mitcad#6969).
+    live: Mutex<HashMap<String, Arc<LiveSteps>>>,
 }
 
 impl SimulationResults {
@@ -83,6 +94,45 @@ impl SimulationResults {
             Err(poisoned) => poisoned.into_inner(),
         };
         map.insert(study.to_owned(), results);
+    }
+
+    /// The load steps kept so far of a study being solved as results that
+    /// reach only so far (mitcad#6969); none before the first one and once
+    /// the solve is done.
+    pub fn live(&self, study: &str) -> Option<Arc<StoredResults>> {
+        let steps = lock(&self.live).get(study).cloned();
+        steps.and_then(|steps| steps.results())
+    }
+
+    /// Shows `steps` as the study's while they are solved, until the answer
+    /// is dropped.
+    fn show_live<'a>(&'a self, study: &'a str, steps: &Arc<LiveSteps>) -> ShownLive<'a> {
+        lock(&self.live).insert(study.to_owned(), Arc::clone(steps));
+        ShownLive {
+            results: self,
+            study,
+            steps: Arc::clone(steps),
+        }
+    }
+}
+
+/// The steps [`SimulationResults::show_live`] shows, however the solve ends.
+struct ShownLive<'a> {
+    results: &'a SimulationResults,
+    study: &'a str,
+    steps: Arc<LiveSteps>,
+}
+
+impl Drop for ShownLive<'_> {
+    fn drop(&mut self) {
+        let mut live = lock(&self.results.live);
+        // Not those of a later solve of the study.
+        if live
+            .get(self.study)
+            .is_some_and(|steps| Arc::ptr_eq(steps, &self.steps))
+        {
+            live.remove(self.study);
+        }
     }
 }
 
@@ -130,6 +180,9 @@ impl<K: Kernel> Document<K> {
             StudyKind::Pump => "Pump",
             StudyKind::Aerodynamics => "Aerodynamics",
             StudyKind::Fatigue => "Fatigue",
+            StudyKind::Vibration => "Vibration",
+            StudyKind::Drop => "Drop",
+            StudyKind::Cooling => "Cooling",
         };
         (1..)
             .map(|n| format!("{stem}{n}"))
@@ -394,9 +447,10 @@ impl<K: Kernel> Document<K> {
 
     /// A study as its key and its solve read it (mitcad#3354): each plastic
     /// body of a nonlinear study that gives no law of its own with its
-    /// material's stress–strain curve, so that a change of the curve makes
-    /// the results out of date. The study itself when none takes its
-    /// material's law.
+    /// material's stress–strain curve, and each body of rubber with its
+    /// material's law (mitcad#6434), so that a change of them makes the
+    /// results out of date. The study itself when none takes its material's
+    /// law.
     ///
     /// Supports and loads given in a coordinate system are turned into the
     /// design's axes first (mitcad#5178), so a moved coordinate system
@@ -414,8 +468,25 @@ impl<K: Kernel> Document<K> {
     /// [`Document::simulation_study_with_laws`] without the coordinate
     /// systems.
     fn study_with_material_laws<'a>(&self, study: &'a SimulationStudy) -> Cow<'a, SimulationStudy> {
-        if study.kind != StudyKind::Nonlinear
-            || !study
+        // A drop study's bodies yield and break as their materials say
+        // (mitcad#6432).
+        if study.kind == StudyKind::Drop {
+            return Cow::Owned(drop_study::with_laws(study, |body| {
+                &self.simulation_material(study, body).properties
+            }));
+        }
+        if study.kind != StudyKind::Nonlinear {
+            return Cow::Borrowed(study);
+        }
+        // A law that cannot be used is the check's to say.
+        let rubber: Vec<Option<mitcad_fea::Rubber>> = study
+            .bodies
+            .iter()
+            .map(|body| Some(self.simulation_rubber(study, body)?.ok()?.rubber))
+            .collect();
+        let any_rubber = rubber.iter().any(Option::is_some);
+        if !any_rubber
+            && !study
                 .nonlinear
                 .plastic
                 .iter()
@@ -424,6 +495,9 @@ impl<K: Kernel> Document<K> {
             return Cow::Borrowed(study);
         }
         let mut resolved = study.clone();
+        if any_rubber {
+            resolved.nonlinear.rubber = rubber;
+        }
         for plastic in &mut resolved.nonlinear.plastic {
             if let Some(body) = study.bodies.iter().find(|b| b.body == plastic.body) {
                 let curve = &self
@@ -434,6 +508,19 @@ impl<K: Kernel> Document<K> {
             }
         }
         Cow::Owned(resolved)
+    }
+
+    /// The rubber a study's body is made of (mitcad#6434): its material's
+    /// law with its constants, or why they cannot be used; none when the
+    /// material is no rubber.
+    pub fn simulation_rubber(
+        &self,
+        study: &SimulationStudy,
+        body: &StudyBody,
+    ) -> Option<Result<ResolvedRubber, String>> {
+        let properties = &self.simulation_material(study, body).properties;
+        let rubber = properties.rubber.as_ref()?;
+        Some(rubber.resolved(properties.poissons_ratio))
     }
 
     /// Each plastic body of a study with its law (mitcad#3354): bilinear,
@@ -449,6 +536,19 @@ impl<K: Kernel> Document<K> {
                 let body = study.bodies.iter().find(|b| b.body == plastic.body)?;
                 let material = self.simulation_material(study, body);
                 Some(nonlinear::law_of(plastic, &material.properties))
+            })
+            .collect()
+    }
+
+    /// Each of a drop study's bodies' laws with its material's values, in
+    /// the study's order of bodies (mitcad#6432).
+    pub fn simulation_drop_laws(&self, study: &SimulationStudy) -> Vec<drop_study::DropLaw> {
+        study
+            .bodies
+            .iter()
+            .map(|body| {
+                let material = self.simulation_material(study, body);
+                drop_study::law_of(&study.drop, body.body, &material.properties)
             })
             .collect()
     }
@@ -481,7 +581,13 @@ impl<K: Kernel> Document<K> {
         if study.kind == StudyKind::Fatigue {
             return Ok(self.fatigue_problems(study));
         }
+        // A cooling study asks what its bodies conduct (mitcad#6431).
+        if study.kind == StudyKind::Cooling {
+            return Ok(self.cooling_check(study));
+        }
         let mut problems = Vec::new();
+        // The bodies of rubber and whether each is plastic (mitcad#6434).
+        let mut of_rubber: Vec<(String, bool)> = Vec::new();
         let mut faces = BTreeSet::new();
         let mut edges = BTreeSet::new();
         for body in &study.bodies {
@@ -500,6 +606,15 @@ impl<K: Kernel> Document<K> {
             }
             for e in self.thermal_material_problems(study, body) {
                 problems.push(format!("body {body_name}: {e}"));
+            }
+            // A rubber's law, which a nonlinear study calculates by
+            // (mitcad#6434).
+            if let Some(rubber) = self.simulation_rubber(study, body) {
+                if let Err(e) = rubber {
+                    problems.push(format!("body {body_name}: {e}"));
+                }
+                let plastic = study.nonlinear.plastic_of(body.body).is_some();
+                of_rubber.push((body_name.clone(), plastic));
             }
             // A plastic body's hardening (mitcad#3279), its material's
             // stress–strain curve when the study gives no law of its own
@@ -521,7 +636,19 @@ impl<K: Kernel> Document<K> {
                     problems.push(format!("body {body_name}: {e}"));
                 }
             }
-            if (study.loads_the_mass() || study.kind == StudyKind::Modal)
+            // How a drop study's body yields and breaks (mitcad#6432).
+            if study.kind == StudyKind::Drop {
+                let properties = &self.simulation_material(study, body).properties;
+                let law = drop_study::law_of(&study.drop, body.body, properties);
+                if let Some(why) = law.problem {
+                    problems.push(format!("body {body_name}: {why}"));
+                }
+            }
+            let moves = matches!(
+                study.kind,
+                StudyKind::Modal | StudyKind::Vibration | StudyKind::Drop
+            );
+            if (study.loads_the_mass() || moves)
                 && let Err(e) = material.required_density()
             {
                 problems.push(format!("body {body_name}: {e}"));
@@ -581,6 +708,13 @@ impl<K: Kernel> Document<K> {
         for bolt in study.bolts.iter().filter(|b| !b.suppressed) {
             missing(&format!("bolt {}", bolt.name), &bolt.entities());
         }
+        // What hits the floor first and where the ball hits (mitcad#6432).
+        if study.kind == StudyKind::Drop {
+            missing("what hits the floor first", &study.drop.first);
+            if let Some(ball) = &study.drop.ball {
+                missing("the ball", &ball.at);
+            }
+        }
         // A topology study's kept faces (mitcad#3281).
         missing("the kept faces", &study.topology.kept_entities());
         // Thermal conditions (mitcad#3277): the study's own, or those of
@@ -627,17 +761,20 @@ impl<K: Kernel> Document<K> {
         problems.extend(foreign);
         // Contacts that open and slide and bolts (mitcad#3278) belong to a
         // static or thermal stress study; their bolts resolved on the
-        // design.
+        // design. The contacts belong to a nonlinear one too (mitcad#6434).
         if matches!(study.kind, StudyKind::Static | StudyKind::ThermalStress) {
             problems.extend(self.resolve_simulation_bolts(study).1);
         } else {
+            // The bodies of a nonlinear study (mitcad#6434) and of a drop
+            // study (mitcad#6432) open and slide too.
+            let opens = matches!(study.kind, StudyKind::Nonlinear | StudyKind::Drop);
             for contact in study
                 .contacts
                 .iter()
-                .filter(|c| !c.suppressed && c.kind != ContactType::Bonded)
+                .filter(|c| !c.suppressed && c.kind != ContactType::Bonded && !opens)
             {
                 problems.push(format!(
-                    "contact {}: a contact that opens and slides belongs to a static or thermal stress study; make it bonded or suppress it",
+                    "contact {}: a contact that opens and slides belongs to a static, thermal stress, nonlinear or drop study; make it bonded or suppress it",
                     contact.name
                 ));
             }
@@ -686,9 +823,20 @@ impl<K: Kernel> Document<K> {
             StudyKind::Modal | StudyKind::Buckling => {
                 problems.extend(eigen::problems(study));
             }
+            // Vibration studies (mitcad#6433): supports, and loads that
+            // swing unless the supports shake.
+            StudyKind::Vibration => {
+                problems.extend(crate::simulation::vibration::problems(study));
+            }
             // Nonlinear studies (mitcad#3279): supports, and a load or a
             // prescribed displacement.
-            StudyKind::Nonlinear => problems.extend(nonlinear::problems(study)),
+            StudyKind::Nonlinear => {
+                problems.extend(nonlinear::problems(study));
+                problems.extend(study_rubber::problems(study, &of_rubber));
+            }
+            // Drop studies (mitcad#6432): a height or a speed, nothing that
+            // holds what falls, a place for the ball.
+            StudyKind::Drop => problems.extend(drop_study::problems(study)),
             // Print strength studies (mitcad#5986): supports and loads,
             // every print value, and the material values of a printed part.
             StudyKind::PrintStrength => {
@@ -759,11 +907,13 @@ impl<K: Kernel> Document<K> {
                     problems.push(why.strip_prefix(&own).unwrap_or(&why).to_owned());
                 }
             }
-            // Told above (mitcad#6074, mitcad#6075, mitcad#6073, mitcad#6150).
+            // Told above (mitcad#6074, mitcad#6075, mitcad#6073, mitcad#6150,
+            // mitcad#6431).
             StudyKind::Propeller
             | StudyKind::Pump
             | StudyKind::Aerodynamics
-            | StudyKind::Fatigue => {}
+            | StudyKind::Fatigue
+            | StudyKind::Cooling => {}
         }
         // Loads of propeller studies (mitcad#6074).
         problems.extend(self.propeller_load_problems(study));
@@ -785,18 +935,38 @@ impl<K: Kernel> Document<K> {
     /// more than one placement (mitcad#3896), a load that is in no load case
     /// (mitcad#6149), what it assumes of its materials
     /// ([`Self::simulation_material_notes`]), the bodies its safety factor
-    /// will not cover, a bolt connector on a face larger than its head,
+    /// will not cover, a stress–strain curve whose strains look like percent
+    /// (mitcad#6794), a bolt connector on a face larger than its head,
     /// modes a support hides and axes that stay where they were typed.
     /// These do not keep it from being solved.
     pub fn simulation_notes(&self, name: &str) -> Result<Vec<String>, ModelError> {
         let study = self.simulation_study(name)?;
         let mut notes = self.simulation_placement_notes(study);
-        if study.kind.is_meshed() && study.kind != StudyKind::Thermal {
+        // A drop study uses no loads (mitcad#6432).
+        if study.kind == StudyKind::Drop {
+            let names: Vec<String> = study
+                .bodies
+                .iter()
+                .map(|body| self.simulation_body_label(study, body))
+                .collect();
+            notes.extend(drop_study::notes(
+                study,
+                &names,
+                &self.simulation_drop_laws(study),
+            ));
+            notes.extend(self.simulation_material_notes(study));
+            return Ok(notes);
+        }
+        if study.kind.is_meshed()
+            && !matches!(study.kind, StudyKind::Thermal | StudyKind::Vibration)
+        {
             notes.extend(crate::simulation::load_cases::notes(study));
         }
+        notes.extend(crate::simulation::vibration::notes(study));
         notes.extend(crate::simulation::conditions::notes(study));
         notes.extend(self.simulation_material_notes(study));
         notes.extend(self.simulation_strength_note(study));
+        notes.extend(self.simulation_curve_notes(study));
         notes.extend(self.simulation_bolt_notes(study));
         notes.extend(crate::simulation::eigen::notes(study));
         if study.kind.is_meshed() && study.kind != StudyKind::Thermal {
@@ -807,7 +977,8 @@ impl<K: Kernel> Document<K> {
 
     /// What a study's numbers assume of its bodies' materials, in words:
     /// wood calculated as equally stiff in every direction
-    /// ([`crate::simulation::wood`]). A fatigue study's are its static
+    /// ([`crate::simulation::wood`]), rubber by its law or by its stiffness
+    /// at a small stretch ([`study_rubber`]). A fatigue study's are its static
     /// study's; a study that reads no stiffness has none, and neither has a
     /// body calculated as a beam, which bends along its grain.
     pub fn simulation_material_notes(&self, study: &SimulationStudy) -> Vec<String> {
@@ -823,8 +994,19 @@ impl<K: Kernel> Document<K> {
             return Vec::new();
         }
         let mut wood: Vec<String> = Vec::new();
+        let mut soft: Vec<SoftBody> = Vec::new();
         for body in &study.bodies {
-            let class = crate::material::material_class(self.simulation_material(study, body));
+            let material = self.simulation_material(study, body);
+            let class = crate::material::material_class(material);
+            soft.push(SoftBody {
+                name: self.body_name(body.body),
+                rubber: self
+                    .simulation_rubber(study, body)
+                    .and_then(Result::ok)
+                    .map(|found| (found.source, found.holds_to.is_some())),
+                youngs_modulus: material.properties.youngs_modulus,
+                printed: class == crate::material::MaterialClass::FdmPlastic,
+            });
             let beam = matches!(
                 structural::idealisation_of(study, body.body),
                 Some(structural::Idealisation::Beam { .. })
@@ -837,7 +1019,34 @@ impl<K: Kernel> Document<K> {
                 wood.push(name);
             }
         }
-        crate::simulation::wood::notes(study.kind, &wood)
+        let mut notes = crate::simulation::wood::notes(study.kind, &wood);
+        notes.extend(study_rubber::notes(study.kind, &soft));
+        notes
+    }
+
+    /// The plastic bodies of a nonlinear study whose stress–strain curve,
+    /// the study's or the material's, looks like one in percent
+    /// ([`nonlinear::curve_looks_like_percent`], mitcad#6794), in words.
+    fn simulation_curve_notes(&self, study: &SimulationStudy) -> Vec<String> {
+        if study.kind != StudyKind::Nonlinear {
+            return Vec::new();
+        }
+        study
+            .nonlinear
+            .plastic
+            .iter()
+            .filter_map(|plastic| {
+                let body = study.bodies.iter().find(|b| b.body == plastic.body)?;
+                let properties = &self.simulation_material(study, body).properties;
+                let plastic = plastic.with_material_curve(&properties.stress_strain_curve);
+                nonlinear::curve_looks_like_percent(&plastic, properties.youngs_modulus).then(|| {
+                    format!(
+                        "body {}: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)",
+                        self.body_name(body.body)
+                    )
+                })
+            })
+            .collect()
     }
 
     /// The bodies the study's safety factor will not cover, their materials
@@ -989,6 +1198,11 @@ impl<K: Kernel> Document<K> {
         if study.kind == StudyKind::Fatigue {
             return self.fatigue_study_key(study);
         }
+        // A cooling study's follow its bodies' conductivities too
+        // (mitcad#6431).
+        if study.kind == StudyKind::Cooling {
+            return Ok(self.cooling_results_key(study));
+        }
         let bodies: Vec<KeyBody> = study
             .bodies
             .iter()
@@ -1003,6 +1217,8 @@ impl<K: Kernel> Document<K> {
         let solved = study.solved_part();
         let with_laws = self.simulation_study_with_laws(&solved);
         let base = results_key(&with_laws, &bodies);
+        // Its bodies' rubber laws (mitcad#6434).
+        let base = study_rubber::rubber_key(&base, &with_laws.nonlinear.rubber);
         // Where its loads' areas and liquids are in the design
         // (mitcad#6151).
         let base = crate::simulation::conditions::conditions_key(&base, &with_laws);
@@ -1062,6 +1278,13 @@ impl<K: Kernel> Document<K> {
     /// The last results of a study in this session, current or not.
     pub fn simulation_results(&self, name: &str) -> Option<Arc<StoredResults>> {
         self.side_cache::<SimulationResults>().get(name)
+    }
+
+    /// The load steps kept so far of a nonlinear study that is being solved
+    /// (mitcad#6969): results that reach only so far. None before the first
+    /// step and once the solve is done.
+    pub fn live_simulation_results(&self, name: &str) -> Option<Arc<StoredResults>> {
+        self.side_cache::<SimulationResults>().live(name)
     }
 
     /// A study's current results: from this session, else from `folder`
@@ -1125,6 +1348,12 @@ impl<K: Kernel> Document<K> {
         if self.simulation_study(name)?.kind == StudyKind::Airflow {
             return Err(invalid(format!(
                 "{name} is an airflow study, which has no finite element results"
+            )));
+        }
+        // mitcad#6431: `prepare_cooling_solve` prepares one.
+        if self.simulation_study(name)?.kind == StudyKind::Cooling {
+            return Err(invalid(format!(
+                "{name} is a cooling study, which has no finite element results"
             )));
         }
         // mitcad#6075: `prepare_pump_solve` prepares one.
@@ -1289,7 +1518,7 @@ pub struct SimulationSolveJob {
     folder: Option<ResultsFolder>,
     results: Arc<SimulationResults>,
     cancel: AtomicBool,
-    meshing: MeshControl,
+    meshing: Meshing,
     progress: Mutex<(Option<Stage>, f64)>,
     /// A thermal or thermal stress study's thermal inputs (mitcad#3277).
     thermal: Option<ThermalInputs>,
@@ -1310,6 +1539,12 @@ pub struct SimulationSolveJob {
     infill_live: Mutex<Option<InfillProgress>>,
     /// The propeller studies its loads name (mitcad#6074).
     propellers: Vec<PropellerLoadSource>,
+    /// Where the analysis' own loop is, and a nonlinear one's increments
+    /// that have ended (mitcad#6789).
+    loop_live: Mutex<Option<LoopProgress>>,
+    increments: Mutex<Vec<IncrementEnd>>,
+    /// A nonlinear one's kept load steps while it runs (mitcad#6969).
+    live_steps: Mutex<Option<Arc<LiveSteps>>>,
 }
 
 impl SimulationSolveJob {
@@ -1343,7 +1578,7 @@ impl SimulationSolveJob {
             folder,
             results,
             cancel: AtomicBool::new(false),
-            meshing: MeshControl::new(),
+            meshing: Meshing::new(),
             progress: Mutex::new((None, 0.0)),
             thermal: None,
             topology: None,
@@ -1354,7 +1589,38 @@ impl SimulationSolveJob {
             printed: None,
             infill_live: Mutex::new(None),
             propellers: Vec::new(),
+            loop_live: Mutex::new(None),
+            increments: Mutex::new(Vec::new()),
+            live_steps: Mutex::new(None),
         }
+    }
+
+    /// Where a nonlinear, contact or radiation solve is in its own loop:
+    /// the step and the iteration (mitcad#6789). None before the loop,
+    /// after a contact or radiation one, and for another solve.
+    pub fn loop_progress(&self) -> Option<LoopProgress> {
+        lock(&self.loop_live).clone()
+    }
+
+    /// How many load steps a nonlinear solve that runs has kept, and the
+    /// load factor of the last one (mitcad#6969): what
+    /// [`SimulationResults::live`] shows.
+    pub fn steps_kept(&self) -> Option<(usize, f64)> {
+        lock(&self.live_steps).as_ref()?.reached()
+    }
+
+    /// How many increments of a nonlinear solve have ended.
+    pub fn increment_count(&self) -> usize {
+        lock(&self.increments).len()
+    }
+
+    /// A nonlinear solve's increments that have ended, in order, without
+    /// the first `from` (mitcad#6789).
+    pub fn increments(&self, from: usize) -> Vec<IncrementEnd> {
+        lock(&self.increments)
+            .get(from..)
+            .unwrap_or_default()
+            .to_vec()
     }
 
     /// The job of a study whose loads name propeller studies: those not
@@ -1434,6 +1700,12 @@ impl SimulationSolveJob {
         *lock(&self.progress)
     }
 
+    /// In the stage [`Stage::Mesh`]: the bodies done, and what the mesher is
+    /// doing to the one under way (mitcad#6747).
+    pub fn meshing(&self) -> MeshingProgress {
+        self.meshing.progress()
+    }
+
     /// Solves; once (a second run is refused).
     pub fn run(&self) -> Result<SolveReport, String> {
         self.run_with(&Control::none())
@@ -1444,7 +1716,9 @@ impl SimulationSolveJob {
         let bodies = lock(&self.bodies)
             .take()
             .ok_or_else(|| format!("{name}: this solve has run already"))?;
+        let times = StageTimes::from_environment();
         let report = |stage: Stage, fraction: f64| {
+            times.reached(stage, fraction);
             *lock(&self.progress) = (Some(stage), fraction);
             outer.report(stage, fraction);
         };
@@ -1452,6 +1726,26 @@ impl SimulationSolveJob {
             .with_cancel(&self.cancel)
             .with_progress(&report)
             .with_gpu(self.gpu && outer.gpu_allowed());
+        // The step and iteration of a solve with a loop of its own
+        // (mitcad#6789); a topology or an infill study tells its own.
+        let told = |progress: LoopProgress| {
+            outer.report_loop(progress.clone());
+            match progress {
+                LoopProgress::Increment(ended) => {
+                    times.increment(&ended);
+                    lock(&self.increments).push(ended);
+                }
+                LoopProgress::Done => *lock(&self.loop_live) = None,
+                live => *lock(&self.loop_live) = Some(live),
+            }
+        };
+        let control = match self.study.kind {
+            StudyKind::Nonlinear
+            | StudyKind::Static
+            | StudyKind::Thermal
+            | StudyKind::ThermalStress => control.with_loops(&told),
+            _ => control,
+        };
         // The caller's own cancel flag too.
         outer.check().map_err(|e| format!("{name}: {e}"))?;
         // Beams and shells (mitcad#3280): their bodies read from their
@@ -1536,7 +1830,7 @@ impl SimulationSolveJob {
                 mesh_info,
                 &obstacles,
                 &control,
-                &self.meshing,
+                self.meshing.control(),
                 &self.topology_live,
             )
             .map_err(|e| format!("{name}: {e}"))?;
@@ -1569,10 +1863,43 @@ impl SimulationSolveJob {
                 thermal,
                 &control,
             ),
+            // Its kept steps shown while it runs (mitcad#6969).
+            None if study.kind == StudyKind::Nonlinear => {
+                self.solve_steps(study, inputs, mesh_info, &control)
+            }
             None => solve_meshed(study, self.key.clone(), inputs, mesh_info, &control),
         }
         .map_err(|e| format!("{name}: {e}"))?;
         self.keep(results)
+    }
+
+    /// [`solve_meshed`] of a nonlinear study, its load steps to be seen as
+    /// they are kept (mitcad#6969).
+    fn solve_steps(
+        &self,
+        study: &SimulationStudy,
+        inputs: Vec<BodyInput>,
+        mesh_info: String,
+        control: &Control,
+    ) -> Result<StoredResults, String> {
+        let steps = Arc::new(LiveSteps::new(
+            self.key.clone(),
+            inputs.iter().map(|body| body.name.clone()).collect(),
+            StudyBodies {
+                solids: self.study.bodies.clone(),
+                ..StudyBodies::default()
+            },
+            mesh_info.clone(),
+        ));
+        let _shown = self.results.show_live(&self.study.name, &steps);
+        *lock(&self.live_steps) = Some(Arc::clone(&steps));
+        solve_meshed(
+            study,
+            self.key.clone(),
+            inputs,
+            mesh_info,
+            &control.with_steps(&*steps),
+        )
     }
 
     /// Keeps solved results: in the results folder, if any, and in the
@@ -1768,6 +2095,7 @@ impl SimulationSolveJob {
             .iter()
             .filter(|b| matches!(b, JobBody::ToMesh { kept: None, .. }))
             .count();
+        self.meshing.begin(total);
         if total > 0 {
             report(Stage::Mesh, 0.0);
         }
@@ -1775,13 +2103,16 @@ impl SimulationSolveJob {
         let mut outcomes: Vec<Option<Result<(BodyMesh, MeshInfo), MeshError>>> =
             Vec::with_capacity(bodies.len());
         outcomes.resize_with(bodies.len(), || None);
-        let to_mesh: Vec<(usize, &AnalysisBody)> = bodies
+        let to_mesh: Vec<(usize, &str, &AnalysisBody)> = bodies
             .iter()
             .enumerate()
             .filter_map(|(i, b)| match b {
                 JobBody::ToMesh {
-                    body, kept: None, ..
-                } => Some((i, body.as_ref())),
+                    name,
+                    body,
+                    kept: None,
+                    ..
+                } => Some((i, name.as_str(), body.as_ref())),
                 _ => None,
             })
             .collect();
@@ -1790,14 +2121,17 @@ impl SimulationSolveJob {
             std::thread::scope(|scope| {
                 let handles: Vec<_> = batch
                     .iter()
-                    .map(|&(i, body)| {
-                        let control = &self.meshing;
+                    .map(|&(i, name, body)| {
+                        let meshing = &self.meshing;
+                        let control = meshing.start(i, name);
                         // Each body's meshing time in its info (mitcad#5178).
                         (
                             i,
                             scope.spawn(move || {
                                 let start = std::time::Instant::now();
-                                mesh_analysis_body(body, control).map(|(mesh, mut info)| {
+                                let meshed = mesh_analysis_body(body, &control);
+                                meshing.finish(i);
+                                meshed.map(|(mesh, mut info)| {
                                     info.seconds = start.elapsed().as_secs_f64();
                                     (mesh, info)
                                 })
@@ -1811,6 +2145,8 @@ impl SimulationSolveJob {
                             "the mesher stopped unexpectedly".to_owned(),
                         ))
                     });
+                    // One that stopped unexpectedly too.
+                    self.meshing.finish(i);
                     outcomes[i] = Some(outcome);
                     done += 1;
                     report(Stage::Mesh, done as f64 / total as f64);

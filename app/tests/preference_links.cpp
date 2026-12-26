@@ -175,6 +175,25 @@ void inputTests() {
   CommandDef project;
   project.inputs = {angle, face};
   CHECK(settingsLinkOf(project) == QLatin1String(kProjectSettingsLink));
+  // While the card does not show the box's row (Project on a drawing
+  // sketch, mitcad#6815): no settings.
+  const CommandState opened;
+  bool boxShown = false;
+  InputDef faceInDesign = face;
+  faceInDesign.visible = [&boxShown](const CommandState&) { return boxShown; };
+  CommandDef projectOnSheet;
+  projectOnSheet.inputs = {angle, faceInDesign};
+  CHECK(settingsLinkOf(project, &opened) == QLatin1String(kProjectSettingsLink));
+  CHECK(settingsLinkOf(projectOnSheet, &opened).isEmpty());
+  boxShown = true;
+  CHECK(settingsLinkOf(projectOnSheet, &opened) == QLatin1String(kProjectSettingsLink));
+  // A Default distance keeps its button while its row is not shown: another
+  // choice in the card shows it.
+  InputDef laterDistance = distance;
+  laterDistance.visible = [](const CommandState&) { return false; };
+  CommandDef later;
+  later.inputs = {laterDistance};
+  CHECK(settingsLinkOf(later, &opened) == QLatin1String(kDistanceSettingsLink));
   // A link with no card-level row of its own: itself.
   CommandDef other;
   other.inputs = {own};
@@ -206,15 +225,9 @@ void inputTests() {
     CHECK(!PreferenceLinks::tooltip(*link).contains(QStringLiteral("an edit keeps")));
     CHECK(!PreferenceLinks::tooltip(*link).contains(QLatin1Char('&')));
   }
-  const PreferenceLink* extrudeCard = PreferenceLinks::find(QLatin1String(kExtrudeSettingsLink));
-  const PreferenceLink* distanceCard = PreferenceLinks::find(QLatin1String(kDistanceSettingsLink));
-  const PreferenceLink* projectCard = PreferenceLinks::find(QLatin1String(kProjectSettingsLink));
-  CHECK(extrudeCard != nullptr && QLatin1String(extrudeCard->control) == QLatin1String("preferencesExtrudeStart"));
-  CHECK(distanceCard != nullptr &&
-        QLatin1String(distanceCard->control) == QLatin1String("preferencesDefaultDistance"));
-  CHECK(projectCard != nullptr && QLatin1String(projectCard->control) == QLatin1String("projectFaceOnCreate"));
   // Each card row is on its field row's page, at its control, with its
-  // label: it follows the field row wherever Preferences holds the setting.
+  // label: it follows the field row wherever Preferences holds the setting
+  // (mitcad#5812's pages, mitcad#6009).
   for (const auto& [field, card] : {std::make_pair(kExtrudeStartLink, kExtrudeSettingsLink),
                                     std::make_pair(kDefaultDistanceLink, kDistanceSettingsLink),
                                     std::make_pair(kProjectFaceLink, kProjectSettingsLink)}) {
@@ -224,18 +237,12 @@ void inputTests() {
     if (fieldRow == nullptr || cardRow == nullptr) {
       continue;
     }
-    CHECK(cardLinkOf(QLatin1String(field)) == QLatin1String(card));
     CHECK(QLatin1String(cardRow->page) == QLatin1String(fieldRow->page));
     CHECK(QLatin1String(cardRow->pageName) == QLatin1String(fieldRow->pageName));
     CHECK(QLatin1String(cardRow->control) == QLatin1String(fieldRow->control));
     CHECK(QLatin1String(cardRow->label) == QLatin1String(fieldRow->label));
     CHECK(QLatin1String(cardRow->when) != QLatin1String(fieldRow->when));
   }
-  // mitcad#5812's pages (mitcad#6009): Extrude's card its own page,
-  // Chamfer and the other Default distance cards Design.
-  CHECK(extrudeCard != nullptr && QLatin1String(extrudeCard->page) == QLatin1String("extrude"));
-  CHECK(distanceCard != nullptr && QLatin1String(distanceCard->page) == QLatin1String("design"));
-  CHECK(projectCard != nullptr && QLatin1String(projectCard->page) == QLatin1String("sketch"));
 
   // The Selection card's (mitcad#6009): no command's inputs name it; its
   // own page under Work, at the button whose menu checks the lines, named

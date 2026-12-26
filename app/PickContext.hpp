@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <string>
 
@@ -83,6 +84,12 @@ PickWork pickWork(const occ::handle<AIS_InteractiveContext>& context);
 // more than 20 000 triangles or segments, which would hold up the window.
 void queuePickTrees(const occ::handle<AIS_InteractiveContext>& context);
 bool buildPickTrees(const occ::handle<AIS_InteractiveContext>& context, int milliseconds);
+
+// Room in the context's and its selector's maps for `more` objects about to
+// be displayed (mitcad#6489): the 50 192 entities of a dense drawing,
+// displayed one by one, had them grow step by step, each step placing every
+// object again. What is displayed and picked is the same without it.
+void reserveDisplayed(const occ::handle<AIS_InteractiveContext>& context, std::size_t more);
 
 // The body object a selection overlay covers while a command's preview
 // shows that body changed (the same body and occurrence, another shape),

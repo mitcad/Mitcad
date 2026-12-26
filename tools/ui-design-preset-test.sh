@@ -3,7 +3,7 @@
 # check-all sources: app/files/NewDesignPreset.cpp app/files/DesignPresetIcons.hpp app/browser/BrowserPanel.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/PolicyDialog.cpp app/projects app/icons
 # check-all sources: app/framework/AppSettings.cpp core/model/src/policy.rs core/model/src/document/policy.rs
-# check-all sources: core/model/src/file core/model-api/src/policy.rs core/model-api/src/components.rs
+# check-all sources: core/model/src/file core/model-leaves/src/file core/model-api/src/policy.rs core/model-api/src/components.rs
 # check-all sources: core/ffi/src/projects.rs tools/cli
 # Design presets through the real UI (mitcad#3547, its UI test mitcad#3621):
 # the question when a design is made, the presets in the design lists, the

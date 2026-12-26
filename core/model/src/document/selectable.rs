@@ -19,16 +19,23 @@
 //! every entry inside it, a body's or a sketch's in it and those of the
 //! occurrences inside it, in the same undo step, so that the view picks all
 //! it places again; turning it off adds its entry alone.
+//!
+//! The commands that move or copy bodies, sketches and occurrences take the
+//! entries along (mitcad#6520, [`DocState::follow_unselectable`]): what the
+//! view did not pick, it does not pick after them either. An item that
+//! leaves an unselectable occurrence gets an entry of its own
+//! ([`DocState::keep_unselectable`]).
 
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use super::display::path_uids;
-use super::{Document, ModelError, invalid};
-use crate::features::FeatureDef;
+use super::{DocState, Document, ModelError, invalid};
+use crate::features::{FeatureDef, OccurrencePath};
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
+use crate::placed_references::About;
 
 /// A body or a sketch the view does not pick, in the occurrence that
 /// places it (empty for the root's), as the Browser names its row: exactly
@@ -81,6 +88,83 @@ impl Unselectable {
         !path.is_empty()
             && !self.occurrence.is_empty()
             && path_uids(&self.occurrence).is_ok_and(|uids| uids.starts_with(path))
+    }
+
+    /// Its occurrence as a path from the root; an empty one for an item of
+    /// the root. None when it cannot be read.
+    pub(super) fn path(&self) -> Option<OccurrencePath> {
+        if self.occurrence.is_empty() {
+            return Some(OccurrencePath::default());
+        }
+        path_uids(&self.occurrence).ok().map(OccurrencePath)
+    }
+
+    /// The body or the sketch it is about; None for a whole occurrence.
+    pub(super) fn about(&self) -> Option<About> {
+        self.body
+            .map(About::Body)
+            .or_else(|| self.sketch.map(About::Feature))
+    }
+}
+
+impl DocState {
+    /// The entries as `change` changes them (mitcad#6520). One that names
+    /// nothing any more goes.
+    pub(super) fn follow_unselectable(&mut self, change: &dyn Fn(&mut Unselectable)) {
+        let entries = &mut self.display.unselectable;
+        if entries.is_empty() {
+            return;
+        }
+        *entries = std::mem::take(entries)
+            .into_iter()
+            .map(|mut entry| {
+                change(&mut entry);
+                entry
+            })
+            .filter(|entry| entry.about().is_some() || entry.is_occurrence())
+            .collect();
+    }
+
+    /// Whether an occurrence on `path` is unselectable whole.
+    pub(super) fn in_unselectable(&self, path: &[OccurrenceUid]) -> bool {
+        self.display.unselectable.iter().any(|entry| {
+            entry.is_occurrence() && entry.path().is_some_and(|at| path.starts_with(&at.0))
+        })
+    }
+
+    /// Features and bodies that went from the occurrence `from` to `to`:
+    /// those the view did not pick because an occurrence on `from` is
+    /// unselectable have entries of their own at `to`.
+    #[doc(hidden)]
+    pub fn keep_unselectable(
+        &mut self,
+        features: &BTreeSet<FeatureUid>,
+        bodies: &[BodyUid],
+        from: &[OccurrenceUid],
+        to: &[OccurrenceUid],
+    ) {
+        if !self.in_unselectable(from) || self.in_unselectable(to) {
+            return;
+        }
+        let occurrence = OccurrencePath(to.to_vec()).to_string();
+        let entry = |body, sketch| Unselectable {
+            body,
+            sketch,
+            occurrence: occurrence.clone(),
+        };
+        let sketches = self
+            .features
+            .iter()
+            .filter(|feature| {
+                features.contains(&feature.uid)
+                    && matches!(
+                        feature.def,
+                        FeatureDef::Sketch(_) | FeatureDef::SpatialSketch(_)
+                    )
+            })
+            .map(|sketch| entry(None, Some(sketch.uid)));
+        let bodies = bodies.iter().map(|body| entry(Some(*body), None));
+        self.display.unselectable.extend(sketches.chain(bodies));
     }
 }
 

@@ -900,6 +900,7 @@ fn left_in(
     let Some(a) = &pocket.0.adaptive else {
         return Err(CamError::new("The fine stepdown needs Adaptive Clearing."));
     };
+    crate::stop::check()?;
     let (feed, over) = (
         op.cutting.feed,
         a.no_engagement_feed.unwrap_or(op.cutting.feed),
@@ -1248,9 +1249,10 @@ fn up(path: &mut Toolpath, z: f64) {
 }
 
 /// The ways straight down of `path` that end or begin above floor the path
-/// itself has cut before (its height map as it goes), or beside the stock's
-/// box, at the feed `fast` to a quarter millimetre above it (a millimetre
-/// where something stands), the rest as they were.
+/// itself has cut before (its height map as it goes), at the feed `fast` to
+/// a quarter millimetre above it (a millimetre where something stands), the
+/// rest as they were: beside the stock's box too, where a jaw may stand, but
+/// for where the tool has cut before.
 fn quick_down(
     path: &mut Toolpath,
     before: &[EarlierCut],
@@ -1260,7 +1262,8 @@ fn quick_down(
     fast: f64,
     cutting: f64,
 ) {
-    let [lo, hi] = stock;
+    // The box with a little round it, for where the tool comes in from.
+    let [lo, hi] = [stock[0].map(|v| v - 4.0 * r), stock[1].map(|v| v + 4.0 * r)];
     let g = (r / 20.0).max(((hi[0] - lo[0]) * (hi[1] - lo[1]) / 4e6).sqrt());
     let nx = ((hi[0] - lo[0]) / g).ceil() as usize + 1;
     let ny = ((hi[1] - lo[1]) / g).ceil() as usize + 1;
@@ -1341,9 +1344,21 @@ fn quick_down(
             && to[2] < from[2] - 0.5
         {
             let mut stands = f32::NEG_INFINITY;
+            // Out over the box, where nothing was cut.
+            let mut aside = (0..2).any(|k| to[k] - r < lo[k] || to[k] + r > hi[k]);
             under([to[0], to[1]], r, &mut |cells, _| {
-                stands = heights[cells].iter().fold(stands, |a, &b| a.max(b));
+                for n in cells {
+                    stands = stands.max(heights[n]);
+                    let c = [lo[0] + (n % nx) as f64 * g, lo[1] + (n / nx) as f64 * g];
+                    let off = (0..2).any(|k| c[k] < stock[0][k] - g || c[k] > stock[1][k] + g);
+                    aside |= off && heights[n] >= top as f32;
+                }
             });
+            if aside {
+                out.push(m);
+                carve(&mut heights, from, &m, r, None);
+                continue;
+            }
             let stands = f64::from(stands);
             let clear = stands <= to[2] + 1e-4;
             let stop = if clear { to[2] + 0.25 } else { stands + 1.0 };
@@ -1378,12 +1393,20 @@ pub fn roughing(op: &Roughing3dOp, surface: &Surface, tool: &Tool) -> Result<Too
 pub struct Told {
     /// The places of the areas left uncut, too narrow for the tool.
     pub left: Vec<[f64; 3]>,
+    /// The places too tight for a cut within the load (a slot little wider
+    /// than the tool), left uncut.
+    pub tight: Vec<[f64; 3]>,
     /// The most a cut goes over the load, a share of it: 0 where all keep
     /// to it, as nearly always.
     pub over: f64,
     /// The smallest cutting radius taken where the Minimum Cutting Radius
     /// left the tool no way to keep its load; none where it is kept to.
     pub radius: Option<f64>,
+    /// Without a fine stepdown: the floors too small for a level of their
+    /// own (a tenth of the tool's area), with how much metal the levels
+    /// leave on each (mm), where it is more than a quarter of the step
+    /// down, the default fine stepdown.
+    pub floors: Vec<([f64; 3], f64)>,
 }
 
 /// [`roughing`], with what there is to tell of it: with a fine stepdown an
@@ -1403,6 +1426,53 @@ pub fn roughing_told(
 /// floor is cut already or beside the stock, else by its entry. No moves
 /// where nothing is left that the tool can take.
 pub fn roughing_after(
+    op: &Roughing3dOp,
+    surface: &Surface,
+    tool: &Tool,
+    before: &[EarlierCut],
+) -> Result<(Toolpath, Told), CamError> {
+    let radius = op.adaptive.map_or(0.0, |a| a.min_cutting_radius);
+    with_one_radius(radius, |radius| {
+        let mut op = op.clone();
+        if let Some(a) = &mut op.adaptive {
+            a.min_cutting_radius = radius;
+        }
+        roughing_once(&op, surface, tool, before)
+    })
+}
+
+/// What `make` gives with the Minimum Cutting Radius `radius`; where a level
+/// needs a smaller one, all of them again with that. A level cut with it
+/// goes farther into the corners than those over it, and the tool's side
+/// would run into what they left there.
+fn with_one_radius<T>(
+    mut radius: f64,
+    make: impl Fn(f64) -> Result<(T, Told), CamError>,
+) -> Result<(T, Told), CamError> {
+    let mut taken = None;
+    loop {
+        let (made, told) = make(radius)?;
+        match told.radius {
+            Some(smaller) if smaller < radius - 1e-9 => {
+                radius = smaller;
+                taken = Some(smaller);
+            }
+            _ => {
+                return Ok((
+                    made,
+                    Told {
+                        radius: taken,
+                        ..told
+                    },
+                ));
+            }
+        }
+    }
+}
+
+/// [`roughing_after`] with the Minimum Cutting Radius given on every level
+/// that keeps its load with it.
+fn roughing_once(
     op: &Roughing3dOp,
     surface: &Surface,
     tool: &Tool,
@@ -1457,9 +1527,13 @@ pub fn roughing_after(
     // a stock of the floors' own, what the cylinder leaves to the side and
     // below, more on a slope.
     let envelope = if op.fine_step_down.is_some() && op.adaptive.is_some() && lift == side {
-        SurfaceCutter::flat(tool.radius()).grown(lift)
+        SurfaceCutter::flat(tool.radius())
+            .under_shank_of(tool)
+            .grown(lift)
     } else {
-        SurfaceCutter::flat(tool.radius() + side)
+        SurfaceCutter::flat(tool.radius())
+            .under_shank_of(tool)
+            .wider(side)
     };
     let (smin, smax) = surface.bounds();
     let offset = op.stock_offset.unwrap_or(0.0);
@@ -1526,6 +1600,9 @@ pub fn roughing_after(
     // boundary).
     let rows: Vec<usize> = (0..grid.ny).collect();
     let rests: Vec<f64> = side_by_side_of(&rows, 1, |&j| {
+        if crate::stop::asked() {
+            return vec![f64::INFINITY; grid.nx];
+        }
         (0..grid.nx)
             .map(|i| {
                 let p = grid.node(i, j);
@@ -1540,10 +1617,13 @@ pub fn roughing_after(
             .collect::<Vec<f64>>()
     })
     .concat();
+    crate::stop::check()?;
     // (Deepest first: not for floors smaller than a tenth of the tool, which
     // the fine steps leave less than one of on.)
+    let small = 0.1 * std::f64::consts::PI * tool.radius().powi(2);
+    let mut under_metal = Vec::new();
     let floors = if op.fine_step_down.is_some() && op.adaptive.is_some() {
-        surface.wide_flats(0.1 * std::f64::consts::PI * tool.radius().powi(2))
+        surface.wide_flats(small)
     } else {
         surface.flats()
     };
@@ -1557,6 +1637,9 @@ pub fn roughing_after(
     // where the tool's center may go. None where it may go nowhere: deeper
     // levels have less room still.
     let pockets_at = |above: f64, z: f64| -> Option<Vec<(PocketOp, Region)>> {
+        if crate::stop::asked() {
+            return None;
+        }
         let blocked: Vec<bool> = rests.iter().map(|&rest| rest > z + 1e-9).collect();
         if blocked.iter().all(|&b| b) {
             return None;
@@ -1725,6 +1808,29 @@ pub fn roughing_after(
         if asked("MITCAD_ADAPTIVE_TIMES") {
             eprintln!("deep steps: {steps:.2?}");
         }
+        // No fine steps: the metal on the floors too small for a level.
+        if fine >= op.depths.step_down - 1e-9 {
+            let most = op.depths.step_down / 4.0;
+            for [x, y, flat] in surface.small_flats(small) {
+                let (at, z) = ([x, y], flat + lift);
+                let inside = z < op.depths.top - 1e-6 && z > op.depths.bottom + 1e-6;
+                if !inside
+                    || !area.contains(at)
+                    || surface.rests_above(&envelope, at, z + 1e-9 - lift)
+                {
+                    continue;
+                }
+                let above = steps
+                    .iter()
+                    .flat_map(|s| s.levels.iter().copied())
+                    .filter(|l| *l >= z - 1e-6)
+                    .fold(op.depths.top, f64::min);
+                let cut = resting && Rest::at(before, z + most, 0.0).cut_over(at);
+                if above - z > most && !cut {
+                    under_metal.push(([x, y, z], above - z));
+                }
+            }
+        }
         // Where the tool may go at each level, none needing another's.
         let heights: Vec<(f64, f64)> = steps
             .iter()
@@ -1770,6 +1876,7 @@ pub fn roughing_after(
             }
         }
     }
+    crate::stop::check()?;
     if path.moves.is_empty() && !resting {
         return Err(CamError::new(
             "The 3D roughing has nothing to clear between its top and bottom.",
@@ -1777,8 +1884,10 @@ pub fn roughing_after(
     }
     let told = Told {
         left: left.areas(tool.diameter),
+        tight: left.tight_areas(tool.diameter),
         over: left.over(),
         radius: left.radius(),
+        floors: under_metal,
     };
     Ok((path, told))
 }
@@ -2017,7 +2126,8 @@ mod tests {
         let e = roughing(&op, &surface, &tool).unwrap_err();
         assert!(e.message.contains("nothing to clear"), "{e}");
         tool.shape = crate::tool::ToolShape::BallEndMill;
-        assert!(roughing(&op, &surface, &tool).is_err());
+        let e = roughing(&op, &surface, &tool).unwrap_err();
+        assert!(e.message.contains("this tool's end is not flat"), "{e}");
     }
 
     /// A roughing inside `boundary` from 0 down to `bottom` in
@@ -2687,6 +2797,30 @@ mod tests {
         assert_eq!(path, roughing(&op, &surface, &tool).unwrap());
     }
 
+    /// Without a fine stepdown a floor smaller than a tenth of the tool gets
+    /// no level of its own, and the metal that stays on it is told; not on
+    /// one that gets its level, nor with fine steps.
+    #[test]
+    fn metal_left_on_a_floor_too_small_for_a_level_is_told() {
+        let tool = Tool::flat_end_mill(1, 10.0);
+        let mut op = rough_sloped(None);
+        op.deep_first = true;
+        for (side, fine, told) in [(1.5, None, 1), (3.0, None, 0), (1.5, Some(2.5), 0)] {
+            let mut mesh = TriMesh::default();
+            cuboid(&mut mesh, [0.0, 0.0, -21.0], [40.0, 30.0, -10.0]);
+            let (lo, hi) = ([20.0, 15.0, -10.0], [20.0 + side, 15.0 + side, -4.0]);
+            cuboid(&mut mesh, lo, hi);
+            let surface = Surface::new(&mesh).unwrap();
+            op.fine_step_down = fine;
+            let (_, what) = roughing_told(&op, &surface, &tool).unwrap();
+            assert_eq!(what.floors.len(), told, "{side}, {fine:?}: {what:?}");
+            for ([x, y, z], metal) in what.floors {
+                assert!((20.0..21.5).contains(&x) && (15.0..16.5).contains(&y));
+                assert!((z + 3.5).abs() < 1e-9 && (metal - 3.5).abs() < 1e-9);
+            }
+        }
+    }
+
     /// Wide where shallow: the skin over the part, half a millimetre deep, is
     /// taken with half the tool's width, the deeper levels with their load.
     #[test]
@@ -3069,6 +3203,36 @@ mod tests {
         }
     }
 
+    /// Where one level keeps its load only with a smaller cutting radius, all
+    /// of them are cut with that one, and it is told.
+    #[test]
+    fn a_smaller_cutting_radius_is_taken_on_every_level() {
+        // The levels' largest radii that keep the load: what each is cut
+        // with, halved until it does.
+        let cut = |most: [f64; 3]| {
+            with_one_radius(3.0, |radius| {
+                let taken = most.map(|m| {
+                    let mut r = radius;
+                    while r > m {
+                        r *= 0.5;
+                    }
+                    r
+                });
+                let least = taken.iter().copied().fold(radius, f64::min);
+                let told = Told {
+                    radius: (least < radius).then_some(least),
+                    ..Told::default()
+                };
+                Ok((taken, told))
+            })
+            .map(|(taken, told)| (taken, told.radius))
+            .unwrap()
+        };
+        assert_eq!(cut([9.0; 3]), ([3.0; 3], None));
+        assert_eq!(cut([9.0, 1.6, 9.0]), ([1.5; 3], Some(1.5)));
+        assert_eq!(cut([0.8, 1.6, 9.0]), ([0.75; 3], Some(0.75)));
+    }
+
     /// An area with no room for the helix down (or for the Minimum Cutting
     /// Radius) is left for a smaller tool and told, the rest of the part
     /// cut; never gone down into straight.
@@ -3125,6 +3289,46 @@ mod tests {
             assert!((middle + 7.5).abs() < 1e-6, "{middle} left");
             assert_eq!(told, Told::default());
         }
+    }
+
+    /// A slot through the part little wider than the tool would be cut at the
+    /// tool's full width: it is left, and told with its place. With the stock
+    /// to leave the tool has 0.16 mm to spare in it, more than the 0.15 mm
+    /// between the places looked at for this tolerance, and less than the
+    /// 0.2 mm the fronts keep off its two walls in a plan's first try.
+    #[test]
+    fn a_slot_too_tight_for_the_load_is_left_and_told() {
+        let mut mesh = TriMesh::default();
+        for (lo, hi) in [
+            ([0.0, 0.0, -8.0], [40.0, 14.42, -1.0]),
+            ([0.0, 25.58, -8.0], [40.0, 40.0, -1.0]),
+            ([0.0, 0.0, -10.0], [40.0, 40.0, -8.0]),
+        ] {
+            cuboid(&mut mesh, lo, hi);
+        }
+        let surface = Surface::new(&mesh).unwrap();
+        let mut op = rough_sloped(Some(3.0));
+        op.boundary = Some(Region::new(
+            Contour::rectangle([-14.0, -14.0], [54.0, 54.0]),
+            Vec::new(),
+        ));
+        op.stock_contours = Some([[-1.0, -1.0], [41.0, 41.0]]);
+        op.depths.bottom = -7.5;
+        op.tolerance = Some(0.001);
+        let (path, told) = roughing_told(&op, &surface, &Tool::flat_end_mill(1, 10.0)).unwrap();
+        let block = run_on(&op, &path, 5.0, op.depths.step_down);
+        let standing = (0..block.z.len())
+            .filter(|&n| dist2(block.at(n), [20.0, 20.0]) < 2.0)
+            .all(|n| block.z[n] > -0.6);
+        let into: Vec<P3> = (path.moves.iter().map(Move::to))
+            .filter(|p| p[2] < -0.6 && (p[0] - 20.0).abs() < 15.0 && (p[1] - 20.0).abs() < 1.0)
+            .take(12)
+            .collect();
+        assert!(standing, "cut at the tool's full width: {into:?}, {told:?}");
+        assert!(
+            told.tight.iter().any(|p| (p[1] - 20.0).abs() < 1.0),
+            "{told:?}"
+        );
     }
 
     #[test]
@@ -3214,6 +3418,47 @@ mod tests {
                 (-8.0, cut),
                 (1.0, fast),
                 (-8.0, 300.0),
+            ]
+        );
+    }
+
+    /// Beside the stock a jaw may stand: down at the plunge feed, but for
+    /// where the tool has been.
+    #[test]
+    fn the_way_down_beside_the_stock_is_slow_until_the_tool_was_there() {
+        let line = |to: P3, feed: f64| Move::Line { to, feed };
+        let rapid = |to: P3| Move::Rapid { to };
+        let mut path = Toolpath {
+            moves: vec![
+                rapid([-40.0, 0.0, 5.0]),
+                line([-40.0, 0.0, -8.0], 300.0),
+                line([20.0, 0.0, -8.0], 1000.0),
+                rapid([20.0, 0.0, 5.0]),
+                rapid([-37.5, 0.0, 5.0]),
+                line([-37.5, 0.0, -8.0], 300.0),
+                rapid([-37.5, 0.0, 5.0]),
+                rapid([-200.0, 0.0, 5.0]),
+                line([-200.0, 0.0, -8.0], 300.0),
+            ],
+            ..Toolpath::default()
+        };
+        let stock = [[-30.0, -30.0], [30.0, 30.0]];
+        quick_down(&mut path, &[], 5.0, 0.0, stock, 5000.0, 1000.0);
+        let downs: Vec<(f64, f64)> = path
+            .moves
+            .iter()
+            .filter_map(|m| match m {
+                Move::Line { to, feed } if to[0] < 19.0 => Some((to[2], *feed)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            downs,
+            [
+                (-8.0, 300.0),
+                (-7.75, 5000.0),
+                (-8.0, 1000.0),
+                (-8.0, 300.0)
             ]
         );
     }

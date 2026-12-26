@@ -40,6 +40,7 @@
 #include "commands/CommandSupport.hpp"
 #include "framework/JointHighlight.hpp"
 #include "framework/Theme.hpp"
+#include "library/MountFrames.hpp"
 
 namespace mitcad {
 
@@ -249,14 +250,18 @@ QString MainWindow::jointCardBlock(const SelectionItem& item) const {
   if (entry.isEmpty()) {
     return QString();
   }
-  return jointCardText(jointHighlightOf(entry, item.occurrence), [this](const QString& uid) {
+  // Two threaded ends: how far the joint is left open (mitcad#6756).
+  const QJsonValue gap = entry.value(QStringLiteral("threads")).toObject().value(QStringLiteral("gap"));
+  const QString gapText = gap.isDouble() ? cmd::lengthText(gap.toDouble(), *this) : QString();
+  const auto name = [this](const QString& uid) {
     const auto found = m_snapshot.bodies.constFind(uid);
     if (found != m_snapshot.bodies.cend()) {
       return found->name;
     }
     const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
-    return feature == nullptr ? QString() : feature->name;
-  });
+    return feature == nullptr ? QString() : mountOriginWords(feature->name); // mitcad#6920
+  };
+  return jointCardText(jointHighlightOf(entry, item.occurrence), name, gapText);
 }
 
 void MainWindow::previewJoint(const QString& uid, const QString& occurrence) {

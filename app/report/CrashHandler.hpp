@@ -25,6 +25,12 @@
 // it with report::parseCrashReport (ReportText.hpp) and offers it on its
 // next start, or at once for a worker of its own (ReportCenter).
 //
+// On Linux and macOS a signal another process sent (a hang ended with
+// SIGABRT from outside) leaves the line `sent-by: another process`, so that
+// it is not read as MitCad's own abort (mitcad#6836); its address is 0x0.
+// On macOS only a sent SIGABRT is told apart: the other signals come there
+// as a fault does.
+//
 // The process still crashes as it would have: the handler writes the
 // report, puts the default action back and raises the signal again.
 //

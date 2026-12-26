@@ -3,7 +3,7 @@
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/ParametersDialog.hpp app/browser/ParameterLocations.cpp
 # check-all sources: app/browser/ParameterLocations.hpp app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp
 # check-all sources: app/browser/TimelineWidget.cpp app/framework/TestDriver.cpp tools/cli
-# check-all sources: core/model/src/document/parameter_locations.rs core/model-api/src/parameter_locations.rs
+# check-all sources: core/model-commands/src/document/parameter_locations.rs core/model-api/src/parameter_locations.rs
 # check-all sources: tools/ui-scripts/parameter-grouping.json tools/ui-scripts/parameter-grouping.mitcad-ui
 # check-all sources: tools/ui-scripts/parameter-grouping-second.mitcad-ui tools/ui-scripts/parameter-grouping-reopen.mitcad-ui
 # Edit Parameters grouped by model location or by parameter name

@@ -92,6 +92,7 @@ pub(super) fn vbit(angle: f64, tip_diameter: f64, diameter: f64) -> Tool {
         length: 30.0,
         flutes: 2,
         cutting: None,
+        shank: None,
     }
 }
 
@@ -529,6 +530,80 @@ fn an_end_mill_is_refused() {
     let tool = Tool::flat_end_mill(1, 6.0);
     let e = vcarve(&op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]), &tool).unwrap_err();
     assert_eq!(e.message, NOT_A_V_BIT);
+}
+
+/// The two refusals with a limit in them read the same with the limit a
+/// value of the sentence (mitcad#6503).
+#[test]
+fn a_tolerance_out_of_range_and_an_area_too_large_are_refused_with_their_limits() {
+    let tool = vbit(90.0, 0.0, 6.0);
+    for tolerance in [0.0, 0.000_099, 1.001, f64::NAN, f64::INFINITY] {
+        let mut op = op_of(vec![rect(0.0, 0.0, 20.0, 2.0)]);
+        op.tolerance = tolerance;
+        let e = vcarve(&op, &tool).unwrap_err();
+        assert_eq!(
+            e.message, "The V-Carve's tolerance must be from 0.0001 to 1 mm.",
+            "{tolerance}"
+        );
+    }
+    assert_eq!(tolerance_refusal(MIN_TOLERANCE), None);
+    assert_eq!(tolerance_refusal(MAX_TOLERANCE), None);
+    let large = 3.0 * GRID_LIMIT / SCALE;
+    let e = vcarve(&op_of(vec![rect(0.0, 0.0, large, 2.0)]), &tool).unwrap_err();
+    assert_eq!(
+        e.message,
+        "An area of the V-Carve is too large to carve: at most 2000000 mm across."
+    );
+}
+
+/// The length the refusal of a large area names is the limit applied
+/// (mitcad#6504): a stroke just under it is carved from end to end, one
+/// just over it is refused with that length, along X and along Y.
+#[test]
+fn an_area_is_carved_up_to_the_length_its_refusal_names() {
+    let tool = vbit(90.0, 0.0, 6.0);
+    let stroke = |axis: usize, length: f64| {
+        let far = if axis == 0 {
+            [length, 2.0]
+        } else {
+            [2.0, length]
+        };
+        op_of(vec![rect(0.0, 0.0, far[0], far[1])])
+    };
+    let refusal = vcarve(&stroke(0, 1e8), &tool).unwrap_err().message;
+    let named: f64 = refusal
+        .strip_prefix("An area of the V-Carve is too large to carve: at most ")
+        .and_then(|rest| rest.strip_suffix(" mm across."))
+        .and_then(|length| length.parse().ok())
+        .unwrap_or_else(|| panic!("no length in: {refusal}"));
+    for axis in [0, 1] {
+        // 3000 mm is the ticket's own area, over the 2000 mm once named.
+        for length in [3000.0, named - 1.0] {
+            let carved = vcarve(&stroke(axis, length), &tool)
+                .unwrap_or_else(|e| panic!("{length} mm along {axis}: {}", e.message));
+            let (mut from, mut to, mut deepest) = (f64::INFINITY, f64::NEG_INFINITY, 0.0_f64);
+            for m in &carved.toolpath.moves {
+                if matches!(m, Move::Rapid { .. }) {
+                    continue;
+                }
+                let p = m.to();
+                from = from.min(p[axis]);
+                to = to.max(p[axis]);
+                deepest = deepest.min(p[2]);
+            }
+            assert!(
+                from < 1.1 && to > length - 1.1,
+                "{length} mm along {axis}: cut from {from} to {to}"
+            );
+            assert!(
+                (deepest + 1.0).abs() < 1e-3,
+                "{length} mm along {axis}: {deepest}"
+            );
+            assert!(carved.notes.is_empty(), "{:?}", carved.notes);
+        }
+        let e = vcarve(&stroke(axis, named + 1.0), &tool).unwrap_err();
+        assert_eq!(e.message, refusal, "along {axis}");
+    }
 }
 
 #[test]

@@ -66,19 +66,21 @@ std::optional<TitleBlockEditor> TitleBlockEditor::fromSheet(const QJsonObject& s
   const QJsonObject own = sheet.value(QStringLiteral("template")).toObject();
   editor.m_showFrame = own.value(QStringLiteral("show_frame")).toBool(true);
   editor.m_showTitleBlock = own.value(QStringLiteral("show_title_block")).toBool(true);
+  // Its frame marked with zones (mitcad#6959).
+  editor.m_zones = own.value(QStringLiteral("zones")).toBool(false);
   // Its revision table (mitcad#5159): the template's, the ISO copy's for
   // the simple block; its columns MitCad's while it gives none, a width
   // it leaves out MitCad's (the description's the rest).
   const QJsonValue table = sheet.value(QStringLiteral("revision_table_layout"));
   editor.m_revisionColumns = defaultRevisionColumns();
   if (table.isObject()) {
-    const QJsonObject layout = table.toObject();
+    const QJsonObject tableLayout = table.toObject();
     editor.m_revisionTable = true;
-    editor.m_revisionLayout = layout;
-    editor.m_revisionRows = std::clamp(layout.value(QStringLiteral("rows")).toInt(4), 1, 50);
+    editor.m_revisionLayout = tableLayout;
+    editor.m_revisionRows = std::clamp(tableLayout.value(QStringLiteral("rows")).toInt(4), 1, 50);
     // Where it is drawn (mitcad#6259), left out above the title block.
-    editor.m_revisionPlace = layout.value(QStringLiteral("place")).toString(editor.m_revisionPlace);
-    const QJsonArray columns = layout.value(QStringLiteral("columns")).toArray();
+    editor.m_revisionPlace = tableLayout.value(QStringLiteral("place")).toString(editor.m_revisionPlace);
+    const QJsonArray columns = tableLayout.value(QStringLiteral("columns")).toArray();
     if (columns.size() == editor.m_revisionColumns.size()) {
       editor.m_revisionColumnsOwn = true;
       for (int i = 0; i < static_cast<int>(columns.size()); ++i) {
@@ -1123,6 +1125,15 @@ bool TitleBlockEditor::setShowTitleBlock(bool shown) {
     return false;
   }
   m_showTitleBlock = shown;
+  m_changed = true;
+  return true;
+}
+
+bool TitleBlockEditor::setZones(bool shown) {
+  if (!m_showFrame || shown == m_zones) {
+    return false;
+  }
+  m_zones = shown;
   m_changed = true;
   return true;
 }

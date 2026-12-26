@@ -33,6 +33,10 @@ pub mod bulge;
 // Polygons cut into triangles, in the plane and in space (mitcad#6466).
 pub mod triangulate;
 
+// The cubic B-spline helpers of the least-squares fits, from the sketch
+// (mitcad#2232, mitcad#6408).
+pub mod bspline;
+
 /// A refusal in words, with the detail for agents and the log (the
 /// model's feature error text, as the sketch's refusals are).
 #[doc(hidden)]

@@ -343,47 +343,19 @@ fn the_drawing_sketch_form_is_in_the_schemas_of_the_commands_that_take_it() {
     assert!(taken.contains("sketch.add_line") && others.contains("sketch.spline"));
 }
 
-/// The permitted commands without a JSON Schema, each with the reason a
-/// schema cannot describe it. Every permitted command has one now
-/// (mitcad#1912 the sketch commands, mitcad#1918 the others); a new
-/// permitted command needs a schema in its family's module of
-/// `core/mcp/src/schemas/`, or a place here with its reason.
-const WITHOUT_SCHEMA: &[(&str, &str)] = &[];
-
-/// Every command MCP permits has a schema or is listed above, never both,
-/// and the list names only permitted commands.
+/// Every command MCP permits has a schema (mitcad#1912 the sketch
+/// commands, mitcad#1918 the others): a new one needs its own in its
+/// family's module of `core/mcp/src/schemas/`.
 #[test]
-fn every_permitted_command_has_a_schema_or_a_listed_reason() {
+fn every_permitted_command_has_a_schema() {
     let with_schema: BTreeSet<&str> = schema_commands(&Vocabulary::default())
         .into_iter()
         .collect();
-    let listed: BTreeSet<&str> = WITHOUT_SCHEMA.iter().map(|(name, _)| *name).collect();
-    assert_eq!(listed.len(), WITHOUT_SCHEMA.len(), "a command listed twice");
-    let permitted = classes::external_commands();
-    let mut problems = Vec::new();
-    for (name, reason) in WITHOUT_SCHEMA {
-        if reason.is_empty() {
-            problems.push(format!("{name} is listed without its reason"));
-        }
-    }
-    for name in &permitted {
-        match (with_schema.contains(name), listed.contains(name)) {
-            (true, true) => problems.push(format!("{name} has a schema and is listed")),
-            (false, false) => problems.push(format!("{name} has neither a schema nor a reason")),
-            _ => {}
-        }
-    }
-    for name in &listed {
-        if !permitted.contains(name) {
-            problems.push(format!("{name} is listed but not a command MCP permits"));
-        }
-    }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-    // The sketch commands have theirs (mitcad#1912), and every other
-    // family's command too (mitcad#1918).
-    for name in &permitted {
-        assert!(with_schema.contains(name), "{name} has no schema");
-    }
+    let missing: Vec<&str> = classes::external_commands()
+        .into_iter()
+        .filter(|name| !with_schema.contains(name))
+        .collect();
+    assert!(missing.is_empty(), "without a schema: {missing:?}");
 }
 
 /// A placement's rotation angle is a number in radians or a text with an

@@ -29,20 +29,29 @@ pub enum Compute {
 
 /// The fewest cells worth copying to the GPU.
 #[cfg(feature = "gpu")]
-const GPU_CELLS: usize = 200_000;
+pub(crate) const GPU_CELLS: usize = 200_000;
 /// The travel before which a cancelled solve has nothing worth keeping: the
 /// air has not yet passed the bodies' wake.
 pub const KEPT: f64 = 5.0;
 /// The time a batch of steps aims at: the cancel flag is read after each.
-const AIM: Duration = Duration::from_millis(250);
+pub(crate) const AIM: Duration = Duration::from_millis(250);
 /// The most readings of the force kept in the results.
 const READINGS: usize = 4000;
-/// The time between two looks at the flow while it develops.
+/// The time to the first look at the flow while it develops: soon, so that
+/// whoever solves sees that and how the air moves.
+const FIRST_LIVE: Duration = Duration::from_secs(1);
+/// The least time between two later looks.
 const LIVE: Duration = Duration::from_secs(5);
 /// A coefficient beyond this is a flow growing without bound.
 const RUNAWAY: f64 = 1e4;
 /// The memory taken when the computer does not say how much it has free.
 pub const MEMORY: u64 = 8 << 30;
+
+/// The time to the next look at the flow after one that took `cost`: at most
+/// a tenth of the time goes to looking.
+fn next_look(cost: Duration) -> Duration {
+    LIVE.max(10 * cost)
+}
 
 /// What a solve will take, before it runs.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,7 +73,7 @@ pub fn estimate(tunnel: &Tunnel, gpu_allowed: bool) -> Estimate {
     Estimate {
         cells: tunnel.cells(),
         memory: tunnel.memory(),
-        seconds: speed(gpu.is_some()).map(|speed| updates / speed),
+        seconds: speed(gpu.is_some(), false).map(|speed| updates / speed),
         device: gpu.unwrap_or_else(|| "CPU".to_owned()),
     }
 }
@@ -105,6 +114,7 @@ pub fn solve_with(
         travel: 0.0,
         seconds_left: None,
         drag: None,
+        hottest: None,
     });
     let limit = control.memory().or_else(free_memory).unwrap_or(MEMORY);
     if tunnel.memory() > limit {
@@ -168,13 +178,10 @@ fn backend_of<'t>(
     Ok((Box::new(Cpu::new(tank, control.threads())), false))
 }
 
-/// The memory the computer has free, where it can be asked without a
-/// library.
+/// The memory the computer has free ([`crate::memory`]); none where the
+/// system does not say.
 pub fn free_memory() -> Option<u64> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kib * 1024)
+    crate::memory::read().map(|memory| memory.available)
 }
 
 /// A solve under way.
@@ -211,7 +218,7 @@ impl Run<'_> {
         let mut batch = 1usize;
         let stepping = Instant::now();
         let mut looked = Instant::now();
-        let mut look_after = LIVE;
+        let mut look_after = FIRST_LIVE;
         let surface = Surface::of(&self.tunnel.bodies, numbers.cell_size);
         let ended = loop {
             // A batch ends where the mean begins, at a window's end and at
@@ -253,6 +260,7 @@ impl Run<'_> {
                 travel: done as f64 * per_step,
                 seconds_left: (stepped > 1.0).then(|| stepped * (slow - done) as f64 / done as f64),
                 drag: Some(self.drag(&track)),
+                hottest: None,
             });
             if control.cancelled() {
                 if done < reaching(KEPT) {
@@ -275,13 +283,16 @@ impl Run<'_> {
             {
                 let began = Instant::now();
                 live(self.results(backend, &track, &surface, Ended::Running)?);
-                // At most a tenth of the time goes to looking.
-                look_after = LIVE.max(10 * began.elapsed());
+                look_after = next_look(began.elapsed());
                 looked = Instant::now();
             }
         };
         let stepped = stepping.elapsed().as_secs_f64();
-        measured(gpu, self.tank.updates() * done as f64 / stepped.max(1e-3));
+        measured(
+            gpu,
+            false,
+            self.tank.updates() * done as f64 / stepped.max(1e-3),
+        );
         self.results(backend, &track, &surface, ended)
     }
 
@@ -357,5 +368,18 @@ impl Run<'_> {
             field,
             surface: surface.clone(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_look_comes_soon_and_the_later_ones_take_a_tenth_of_the_time() {
+        const { assert!(FIRST_LIVE.as_millis() < LIVE.as_millis()) };
+        assert_eq!(next_look(Duration::ZERO), LIVE);
+        assert_eq!(next_look(Duration::from_millis(500)), LIVE);
+        assert_eq!(next_look(Duration::from_secs(2)), Duration::from_secs(20));
     }
 }

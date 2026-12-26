@@ -145,8 +145,9 @@ void check_taken(const char* what, double before, const TopoDS_Shape& result, do
   CHECK(std::abs(taken - expected) < 2e-3);
 }
 
-// The outer rim's two edges, and either one alone (the other is in its
-// chain through the seam): the rounding runs round the rim over the notch.
+// The outer rim's two edges, and the second alone (the first is in its chain
+// through the seam; the contour of both begins at the first): the rounding
+// runs round the rim over the notch.
 void test_outer_rim_rounded_over_the_notch() {
   const TopoDS_Shape             b   = body();
   const std::vector<TopoDS_Edge> rim = flat_edges_at(b, kMajor + kMinor);
@@ -157,8 +158,6 @@ void test_outer_rim_rounded_over_the_notch() {
   const double before   = port::volume_of(b);
   const double expected = ring_taken(true) - notch_overlap();
   check_taken("outer rim", before, checked(port::rounded(b, rim, kRadius), "outer rim"), expected);
-  check_taken("outer rim, first edge", before, checked(port::rounded(b, {rim[0]}, kRadius), "first edge"),
-              expected);
   check_taken("outer rim, second edge", before, checked(port::rounded(b, {rim[1]}, kRadius), "second edge"),
               expected);
 }

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <deque>
 #include <mutex>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -49,7 +50,7 @@ Ring& ring() {
 // What a line takes in the ring, about: its strings' characters and the
 // line itself.
 std::size_t lineBytes(const LogLine& line) {
-  return sizeof(LogLine) +
+  return sizeof(LogLine) + line.names.size() * sizeof(logname::Span) +
          static_cast<std::size_t>(line.text.size() + line.level.size() + line.thread.size()) * sizeof(QChar);
 }
 
@@ -145,8 +146,12 @@ QString threadName() {
              : name;
 }
 
-void handle(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+void handle(QtMsgType type, const QMessageLogContext& context, const QString& logged) {
   Ring& r = ring();
+  // The marks round the user's names (mitcad#6885) go no further than here.
+  qsizetype withheldFrom = t_withheldFrom;
+  logname::Unmarked read = logname::unmarked(logged, &withheldFrom);
+  const QString& message = read.text;
   if (t_handling) {
     QtMessageHandler previous = nullptr;
     bool quiet = false;
@@ -166,7 +171,8 @@ void handle(QtMsgType type, const QMessageLogContext& context, const QString& me
   line.text = keptText(message);
   line.time = QDateTime::currentMSecsSinceEpoch();
   line.thread = threadName();
-  line.withheldFrom = t_withheldFrom;
+  line.withheldFrom = withheldFrom;
+  line.names = std::move(read.names);
   QtMessageHandler previous = nullptr;
   bool quiet = false;
   {
@@ -208,6 +214,7 @@ void installLogRing() {
   r.quietTerminal = stderrQuiet();
   r.previous = qInstallMessageHandler(handle);
   r.installed = true;
+  logname::detail::g_marking = true;
 }
 
 void removeLogRing() {
@@ -221,6 +228,7 @@ void removeLogRing() {
     previous = r.previous;
     r.installed = false;
   }
+  logname::detail::g_marking = false;
   qInstallMessageHandler(previous);
 }
 

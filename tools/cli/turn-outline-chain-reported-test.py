@@ -27,7 +27,7 @@ Z along the spindle axis):
   to 1 mm off the base, without a gap.
 
 With the old first-match rule of `take_from()`
-(`core/model/src/cam/outline.rs`) the section fell apart at the spline into
+(`core/model-cam/src/cam/outline.rs`) the section fell apart at the spline into
 several chains and the widest one, the base, was kept: the profile ran only
 from Z -212.8 to -255 and the roughing cut only there. Skipped when the
 folder or the archive is not there.

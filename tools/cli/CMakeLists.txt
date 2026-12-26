@@ -799,7 +799,7 @@ if(BUILD_TESTING)
   add_test(NAME cli.import_iam_history_parts COMMAND mitcad-cli import-iam "${exchange}/iam/top.iam" --history)
   set_tests_properties(cli.import_iam_history_parts PROPERTIES FIXTURES_REQUIRED cli_iam
     ENVIRONMENT "MITCAD_IMPORT_TRACE=1" PASS_REGULAR_EXPRESSION
-    "part [123] of 3: cube\\.ipt: replayed in [0-9.]+ s.*parts with their design history: 1 replayed, 2 as their stored bodies.*visibility: 1 hidden by the file, 0 hidden by default.*cube\\.ipt [^\n]*features 2 parametric. replayed: 2 items, [0-9]+ verified")
+    "part [123] of 3: cube\\.ipt: replayed in [0-9.]+ s.*parts with their design history: 1 replayed, 2 as their stored bodies.*visibility: 1 hidden by the file, 0 hidden by default.*cube\\.ipt [^\n]*imported: 1 bodies \\(1 valid, 0 not built\\). features 2 parametric. replayed: 2 items, [0-9]+ verified")
   add_test(NAME cli.import_iam_history_fallback COMMAND mitcad-cli import-iam "${exchange}/iam/top.iam" --history)
   set_tests_properties(cli.import_iam_history_fallback PROPERTIES FIXTURES_REQUIRED cli_iam
     FAIL_REGULAR_EXPRESSION "light bulbs:;visibility:"
@@ -958,7 +958,7 @@ if(BUILD_TESTING)
   add_test(NAME cli.rfa_file COMMAND test_exchange --write-rfa "${exchange}/family.rfa")
   set_tests_properties(cli.rvt_files cli.rfa_file PROPERTIES FIXTURES_SETUP cli_rvt)
   add_test(NAME cli.import_rvt
-    COMMAND mitcad-cli import-rvt "${exchange}/project.rvt" --save "${exchange}/project.mitcad")
+    COMMAND mitcad-cli import-rvt "${exchange}/project.rvt")
   set_tests_properties(cli.import_rvt PROPERTIES FIXTURES_REQUIRED cli_rvt PASS_REGULAR_EXPRESSION
     "project\\.rvt \\(rvt\\), saved by release 2024.*Imported 3 bodies: 1 saved meshes, 1 boxes at a family type's transform, 1 boxes.*Ground: 2 bodies.*Upper: 1 bodies")
   add_test(NAME cli.import_rfa COMMAND mitcad-cli import-rvt "${exchange}/family.rfa")
@@ -967,13 +967,18 @@ if(BUILD_TESTING)
   # The building test project (mitcad#275): its walls and floor rebuilt as
   # features checked against the geometry the file keeps of them (else
   # their stored boxes), its levels' planes, its grid's axis, its
-  # material's appearance and its link found next to it.
+  # material's appearance and its link found next to it; saved and opened,
+  # with the link's elements in their place.
   add_test(NAME cli.rvt_building_files COMMAND test_exchange --write-rvt-building "${exchange}/rvt-building")
   set_tests_properties(cli.rvt_building_files PROPERTIES FIXTURES_SETUP cli_rvt_building)
   add_test(NAME cli.import_rvt_building
     COMMAND mitcad-cli import-rvt "${exchange}/rvt-building/building.rvt" --save "${exchange}/rvt-building/building.mitcad")
-  set_tests_properties(cli.import_rvt_building PROPERTIES FIXTURES_REQUIRED cli_rvt_building PASS_REGULAR_EXPRESSION
+  set_tests_properties(cli.import_rvt_building PROPERTIES FIXTURES_REQUIRED cli_rvt_building
+    FIXTURES_SETUP cli_rvt_building_saved PASS_REGULAR_EXPRESSION
     "Built 6 elements as features \\(2 floor, 4 wall\\), checked against the geometry the file keeps of them \\(else their stored boxes\\). of those kinds none came in as meshes or boxes.*4 level planes, 2 grid axes, 0 grid arcs, 2 appearances.*link linked\\.rvt: linked\\.rvt, 4 elements")
+  add_test(NAME cli.info_rvt_building COMMAND mitcad-cli info "${exchange}/rvt-building/building.mitcad")
+  set_tests_properties(cli.info_rvt_building PROPERTIES FIXTURES_REQUIRED cli_rvt_building_saved PASS_REGULAR_EXPRESSION
+    "F5 Basic Wall:Brick 6:30 \\(extrude\\): ok.*F19 Floor:Slab 6:32 \\(2\\) \\(extrude\\): ok.*Bodies: 8.*Components: 6 .*linked\\.rvt : 1:1/Ground \\(1\\):1/Basic Wall:Brick 6:30 \\(2\\) \\(F15\\.b0\\): volume 2867080717\\.[0-9]+ mm3, center of mass \\[33489\\.900, ")
   # The corpus's project and its link check run in child processes at once
   # (mitcad_run_parallel, mitcad#875), as do the .dwg corpus's drawings.
   add_test(NAME rvt.corpus
@@ -1149,8 +1154,9 @@ if(BUILD_TESTING)
   set_tests_properties(freecad.corpus PROPERTIES SKIP_REGULAR_EXPRESSION "FreeCAD corpus: skipped")
   # Single FreeCAD documents, found by their content ids under the folders
   # of MITCAD_FCSTD_CORPUS and the folders beside them (reported ones):
-  # no fallback and the Body's volume as FreeCAD's within 1e-6 relative
-  # (mitcad#997); skipped without them.
+  # no fallback, the Body's volume as FreeCAD's within 1e-6 relative
+  # (mitcad#997) and the outcomes of the objects a fault was reported on
+  # (mitcad#1195); skipped without them.
   add_test(NAME freecad.corpus_designs
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/fcstd-designs" -P "${CMAKE_CURRENT_SOURCE_DIR}/fcstd-designs.cmake")
@@ -1541,7 +1547,8 @@ if(BUILD_TESTING)
 
   # Component libraries (mitcad#64, mitcad#63): a small fastener library
   # made by the generator, fetched, its parts inserted, compared and
-  # updated; needs git and Python.
+  # updated; needs git and Python. The generator makes three parts at the
+  # same time (mitcad#7010; PROCESSORS books their cores).
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(GIT_FOUND AND Python3_Interpreter_FOUND)
     add_test(NAME cli.library
@@ -1549,6 +1556,7 @@ if(BUILD_TESTING)
               "-DPYTHON=${Python3_EXECUTABLE}"
               "-DGENERATOR=${PROJECT_SOURCE_DIR}/tools/libraries/make-fastener-library.py"
               "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/library" -P "${CMAKE_CURRENT_SOURCE_DIR}/library-test.cmake")
+    set_tests_properties(cli.library PROPERTIES PROCESSORS 3)
     # Mitcad's profile library (mitcad#375): the generator on synthetic
     # sections, a bracket and a panel made in the test; the library checked,
     # fetched, searched and its connectors fitted to junctions.
@@ -2960,7 +2968,10 @@ endif()
 # with the radius 13 mm smaller every feature rebuilds and the body stays
 # within its pads (mitcad#2009, OCCT port patch 1800); so too at 30, 25, 24
 # and 20 mm, the volume on the line through 32 and 45 mm (mitcad#2018,
-# OCCT port patches 1801 and 1802).
+# OCCT port patches 1801 and 1802), and at 16.8 mm, near its smallest
+# radius; at 15 mm the Fillet is refused in words (mitcad#2038, GitHub
+# #456). Three imports; the other radii and the STL exports in one opening
+# of the saved design.
 if(BUILD_TESTING)
   add_test(NAME cli.fcstd_bend_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -3028,6 +3039,14 @@ if(BUILD_TESTING)
                  sheet_board_0203 sheet_board_0206 sheet_board_0421 sheet_board_0426 sheet_board_0427
                  sheet_board_0470 sheet_board_0471 sheet_fold_beside_port sheet_board_0427_polypropylene)
     add_test(NAME cli.${script} COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.json")
+  endforeach()
+  # A work cap (mitcad#6782): planes keep the walls of these boxes apart at
+  # every Fold, so OCCT's self-interference check, most of a box's time where
+  # it runs, runs at none. The line that fails says which walls were not
+  # shown apart.
+  foreach(script sheet_board_box sheet_board_0203 sheet_board_0421 sheet_board_0427 sheet_board_0427_polypropylene)
+    set_tests_properties(cli.${script} PROPERTIES ENVIRONMENT "MITCAD_LOG_TIMING=1"
+      FAIL_REGULAR_EXPRESSION "checked for collisions [1-9]")
   endforeach()
 endif()
 
@@ -3466,8 +3485,9 @@ endif()
 # mitcad-cli simulate --report on the saved cantilever of
 # cli.simulation_study, its HTML page read; an owner's design of the private
 # test files (MITCAD_DESIGN_CORPUS, found by its content id and copied into
-# the test's folder) set up, meshed, solved, its results and report read
-# (skipped without the design).
+# the test's folder) set up, meshed, solved, its results and report read,
+# then taken from the results folder by mitcad-cli simulate for the saved
+# study (skipped without the design).
 if(BUILD_TESTING)
   add_test(NAME cli.simulation_views
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_views.json")
@@ -4211,7 +4231,8 @@ endif()
 # and a square tube's ends welded all round to two posts, with analytic
 # volumes and the welds query; a refusal in words; a fillet along a spline
 # edge, its length within 0.001 mm, solid, cosmetic and intermittent
-# (mitcad#2745).
+# (mitcad#2745); a fillet by its two legs and penetration, a groove by its two
+# bevel angles, and the beads' names (mitcad#6571).
 if(BUILD_TESTING)
   add_test(NAME cli.weld COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/weld.json")
 endif()
@@ -4584,29 +4605,30 @@ endif()
 # assembly of them: four part files, three imported and one missing, a
 # sub-assembly, five occurrences placed (the suppressed one left out), each
 # part within the box the assembly stores for it; --list-files names the
-# missing file without importing.
+# missing file without importing. The assembly with mates is saved and
+# opened: its joints and its placed bodies.
 if(BUILD_TESTING)
   set(dir_sldprt "${CMAKE_CURRENT_BINARY_DIR}/sldprt")
   add_test(NAME cli.sldprt_files COMMAND mitcad-cli import-sldprt --write-test "${dir_sldprt}")
   set_tests_properties(cli.sldprt_files PROPERTIES FIXTURES_SETUP cli_sldprt)
   add_test(NAME cli.import_sldprt_part
-    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Block.SLDPRT" --save "${dir_sldprt}/Block.mitcad" --check)
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Block.SLDPRT" --check)
   set_tests_properties(cli.import_sldprt_part PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
     "Imported Block\\.SLDPRT \\(record container, configuration Default, from its partition\\): 1 bodies.*Block: valid solid, 6 faces, volume 1000\\.000.*holds its own geometry: pass.*pass")
   add_test(NAME cli.import_sldprt_configurations
     COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Pin.sldprt" --check)
   set_tests_properties(cli.import_sldprt_configurations PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
-    "Imported Pin\\.sldprt \\(compound file, configuration Long, from its partition\\): 1 bodies.*Pin: valid solid, 3 faces, volume 3141\\.59")
+    "Imported Pin\\.sldprt \\(compound file, configuration Long, from its partition\\): 1 bodies.*Pin: valid solid, 3 faces, volume 3141\\.59.*holds its own geometry: pass.*pass")
   add_test(NAME cli.import_sldprt_configuration_named
     COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Pin.sldprt" --configuration Short --check)
   set_tests_properties(cli.import_sldprt_configuration_named PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
-    "configuration Short, from its partition.*volume 785\\.39")
+    "configuration Short, from its partition.*volume 785\\.39.*holds its own geometry: pass.*pass")
   add_test(NAME cli.import_sldprt_imported_feature
     COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Imported.sldprt" --check)
   set_tests_properties(cli.import_sldprt_imported_feature PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
-    "from its imported features\\): 1 bodies.*volume 8000\\.000")
+    "from its imported features\\): 1 bodies.*volume 8000\\.000.*holds its own geometry: pass.*pass")
   add_test(NAME cli.import_sldprt_assembly
-    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Top.SLDASM" --save "${dir_sldprt}/Top.mitcad")
+    COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Top.SLDASM")
   set_tests_properties(cli.import_sldprt_assembly PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
     "Imported Top\\.SLDASM \\(record container\\): 4 part files \\(3 imported, 1 missing, 0 failed\\), 1 sub-assemblies, 5 occurrences placed.*Gone\\.sldprt: missing \\(not found\\).*boxes: 3 of 3 parts within their stored boxes")
   add_test(NAME cli.import_sldprt_list_files
@@ -4621,8 +4643,12 @@ if(BUILD_TESTING)
   # parts; a mate that does not hold there and a tangent mate are listed.
   add_test(NAME cli.import_sldprt_mates
     COMMAND mitcad-cli import-sldprt "${dir_sldprt}/Mated.SLDASM" --save "${dir_sldprt}/Mated.mitcad")
-  set_tests_properties(cli.import_sldprt_mates PROPERTIES FIXTURES_REQUIRED cli_sldprt PASS_REGULAR_EXPRESSION
-    "Imported Mated\\.SLDASM \\(compound file\\): 2 part files \\(2 imported, 0 missing, 0 failed\\), 0 sub-assemblies, 4 occurrences placed.*mates: 6 read, 4 in 3 joints \\(planar, revolute, planar\\), 2 not mapped; frames on faces: 3 of 6 sides.*Coincident3 \\(coincident\\): the mate does not hold where the file places its components.*Tangent1 \\(tangent\\): a tangent mate has no joint counterpart yet.*pass")
+  set_tests_properties(cli.import_sldprt_mates PROPERTIES FIXTURES_REQUIRED cli_sldprt
+    FIXTURES_SETUP cli_sldprt_saved PASS_REGULAR_EXPRESSION
+    "Imported Mated\\.SLDASM \\(compound file\\): 2 part files \\(2 imported, 0 missing, 0 failed\\), 0 sub-assemblies, 4 occurrences placed.*mates: 6 read, 4 in 3 joints \\(planar, revolute, planar\\), 2 not mapped. frames on faces: 3 of 6 sides.*Coincident3 \\(coincident\\): the mate does not hold where the file places its components.*Tangent1 \\(tangent\\): a tangent mate has no joint counterpart yet.*pass")
+  add_test(NAME cli.info_sldprt_mates COMMAND mitcad-cli info "${dir_sldprt}/Mated.mitcad")
+  set_tests_properties(cli.info_sldprt_mates PROPERTIES FIXTURES_REQUIRED cli_sldprt_saved PASS_REGULAR_EXPRESSION
+    "F4 Coincident1 \\(joint\\): ok.*F5 Concentric1 \\+ Coincident2 \\(joint\\): ok.*F6 Distance1 \\(joint\\): ok.*Bodies: 3.*C1 Block: 1 features, 2 occurrences.*Block:2/Block \\(F1\\.b0\\): volume 1000\\.000 mm3, center of mass \\[25\\.000, 5\\.000, 10\\.000\\]")
   # The parts under MITCAD_SLDPRT_CORPUS (sldprt-corpus.cmake), counted by
   # outcome: skipped without it. In tests that run beside each other, each
   # part's file under its own time limit (about 1600 parts, 1350 contents).
@@ -4636,6 +4662,9 @@ if(BUILD_TESTING)
   include("${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus-deal.cmake")
   set(sldprt_times "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus-times.txt")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sldprt_times}")
+  # Single parts of the corpus with their expected outcomes, by content id
+  # (sldprt-corpus-expected.txt): checked by the test that imports the part.
+  set(sldprt_expected "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus-expected.txt")
   set(sldprt_shards ${SLDPRT_CORPUS_TESTS})
   # (The least number of files each imports, for the test runner: it then
   # plans the test by its newest run, not by every file an earlier deal
@@ -4644,7 +4673,7 @@ if(BUILD_TESTING)
     add_test(NAME sldprt.corpus.${sldprt_test}
       COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
               "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus" "-DSHARD=${sldprt_test}" "-DSHARDS=${sldprt_shards}"
-              "-DTIMES=${sldprt_times}"
+              "-DTIMES=${sldprt_times}" "-DEXPECTED=${sldprt_expected}"
               -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus.cmake")
     set_tests_properties(sldprt.corpus.${sldprt_test} PROPERTIES SKIP_REGULAR_EXPRESSION "sldprt corpus: skipped"
       ENVIRONMENT "MITCAD_CORPUS_COUNT=25")
@@ -4660,7 +4689,7 @@ if(BUILD_TESTING)
       add_test(NAME sldprt.corpus_slow.${sldprt_test}
         COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-corpus" "-DSHARD=${sldprt_test}" "-DSHARDS=${sldprt_slow_shards}"
-                "-DTIMES=${sldprt_times}" -DSLOW=ON
+                "-DTIMES=${sldprt_times}" "-DEXPECTED=${sldprt_expected}" -DSLOW=ON
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-corpus.cmake")
       set_tests_properties(sldprt.corpus_slow.${sldprt_test} PROPERTIES SKIP_REGULAR_EXPRESSION "sldprt corpus: skipped"
         ENVIRONMENT "MITCAD_CORPUS_COUNT=${sldprt_count};MITCAD_CORPUS_KEYS=${sldprt_keys}")
@@ -4964,6 +4993,51 @@ endif()
 # refused.
 if(BUILD_TESTING)
   add_test(NAME cli.kerf_cuts COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/kerf_cuts.json")
+endif()
+
+# Bend Board: boards cut by Kerf Cuts bent around their kerfs, with analytic
+# volumes and boxes (a V-fold at 100, 50 and 0 %, blocklayer's pivot on the
+# outside face, a U in one and in two Bend Boards, a Z, a bounded split of a
+# bent board, a hole made flat, a helix, a curled board's lip); a board cut
+# apart under the kerfs and a Kerf Cuts bent twice refused; the design saved
+# and opened again.
+if(BUILD_TESTING)
+  set(bend_board "${CMAKE_CURRENT_BINARY_DIR}/bend-board.mitcad")
+  add_test(NAME cli.bend_board COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/bend_board.json"
+           --save "${bend_board}")
+  set_tests_properties(cli.bend_board PROPERTIES FIXTURES_SETUP cli_bend_board)
+  add_test(NAME cli.bend_board_reopened
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/bend_board_reopened.json" --open "${bend_board}")
+  set_tests_properties(cli.bend_board_reopened PROPERTIES FIXTURES_REQUIRED cli_bend_board)
+endif()
+
+# Flatten Board: bent boards laid flat with what changed while they were
+# bent, with volumes and boxes derived by hand (a V-fold, holes through a leg
+# and along the bend's bisector, two chained Bend Boards, a turned copy of a
+# curled board, blocks joined to one leg, islands that only a plate holds, a
+# block flush with the board's side: no name on two faces); a board cut
+# through under its kerf, also with wood joined to it, a block across the
+# bend and one cut off the board refused, a cut in the stretched wood and
+# wood that overlaps once flat told. Bend Again: boards bent back with what
+# changed while they were flat (nothing, holes and grooves through one and two
+# hinges, a cleat over the fold, new kerfs, changes on both sides, a board
+# moved between, blocklayer's pivot, wood that overlaps once bent), a bridge
+# over two bends refused. Then whole boards there and back: a Z, half a
+# fold, a helix of 54 kerfs with its end cut off, trimmed legs, notches and
+# holes made behind the timeline marker, moved boards, copies of copies, a
+# mirrored board, a batten over several kerfs, the switch command, and a
+# toolpath that is up to date again on the flat board; folds of 45°, 60°,
+# 120° in two kerfs, 30° up and 60° down, and a slanted one, with holes made
+# in both shapes; a switch that a feature behind the marker uses. The design
+# saved and opened again.
+if(BUILD_TESTING)
+  set(flatten_board "${CMAKE_CURRENT_BINARY_DIR}/flatten-board.mitcad")
+  add_test(NAME cli.flatten_board
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/flatten_board.json" --save "${flatten_board}")
+  set_tests_properties(cli.flatten_board PROPERTIES FIXTURES_SETUP cli_flatten_board)
+  add_test(NAME cli.flatten_board_reopened
+           COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/flatten_board_reopened.json" --open "${flatten_board}")
+  set_tests_properties(cli.flatten_board_reopened PROPERTIES FIXTURES_REQUIRED cli_flatten_board)
 endif()
 
 # Chamfers across the tangent edge between a rounding and its face on the
@@ -5755,8 +5829,8 @@ endif()
 # and each t's end face, in report #1324's each t's, rounded with 0.25 one by
 # one in one opening of the design (mitcad#6052), previewed and committed,
 # each result one valid closed body with the saved fillets of the other
-# letters intact, then all of them together and saved, and every feature
-# recomputed when the saved design is opened again (each design read from
+# letters intact, then all of them together and saved, and the new Fillets
+# evaluated when the saved design is opened again (each design read from
 # its report's archive in `github-995/` or `cloud-1324/` under
 # MITCAD_MITCAD_REPORTED, left out without it, skipped without both). Port
 # patch 3680 rounds the t's and port patch 3749 the w at 0.25; port patch
@@ -5766,7 +5840,10 @@ endif()
 # that fails writes the body it started from into the test's folder, and
 # MITCAD_FILLET_WRAPPED_BODIES (a folder) has each design's body written
 # there first, for the OCCT lab (mitcad#3885). The reopened designs are
-# recomputed once, by their open (mitcad#4854).
+# recomputed once, by their open (mitcad#4854), which takes the saved
+# letters' results from the first opening's store; the two reports' designs
+# run side by side, two processes of a core and a half each (PROCESSORS;
+# mitcad#6576).
 if(BUILD_TESTING)
   add_test(NAME cli.fillet_wrapped_text_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -5774,7 +5851,7 @@ if(BUILD_TESTING)
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/fillet-wrapped-text-reported"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/fillet-wrapped-text-reported-test.cmake")
   set_tests_properties(cli.fillet_wrapped_text_reported PROPERTIES
-    SKIP_REGULAR_EXPRESSION "fillet wrapped text reported: skipped" TIMEOUT 900)
+    SKIP_REGULAR_EXPRESSION "fillet wrapped text reported: skipped" TIMEOUT 900 PROCESSORS 3)
 endif()
 
 # A cut whose profiles the file takes from two sketches, in a reported design
@@ -5943,9 +6020,11 @@ if(BUILD_TESTING)
   set_tests_properties(cli.sldprt_history_older_reported PROPERTIES
     SKIP_REGULAR_EXPRESSION "sldprt history older reported: skipped" TIMEOUT 900
     ENVIRONMENT "MITCAD_IMPORT_TRACE=1;MITCAD_IMPORT_TRACE_LACK=1")
-  # The same part's square made wider by its imported dimension
-  # (sldprt-older-reported-dimension-test.py): the sketch solves and the
-  # block rebuilds with its hole.
+  # The same part's "feature history:" line (every feature translated, the
+  # history replayed to the stored body; the import's traces, standard error,
+  # printed on a failure), and its square made wider by its imported
+  # dimension (sldprt-older-reported-dimension-test.py): the sketch solves
+  # and the block rebuilds with its hole.
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
     add_test(NAME cli.sldprt_older_reported_dimension
@@ -5953,7 +6032,7 @@ if(BUILD_TESTING)
               --cli "$<TARGET_FILE:mitcad-cli>"
               --work "${CMAKE_CURRENT_BINARY_DIR}/sldprt-older-reported-dimension")
     set_tests_properties(cli.sldprt_older_reported_dimension PROPERTIES TIMEOUT 900
-      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;MITCAD_IMPORT_TRACE=1;MITCAD_IMPORT_TRACE_LACK=1"
       SKIP_REGULAR_EXPRESSION "sldprt older reported dimension: skipped")
   endif()
 endif()
@@ -6011,6 +6090,12 @@ endif()
 # What AI assistants may read of a design, reviewed at a terminal
 # (mitcad#6100); its test in ctests/ai-content-6100.cmake.
 target_sources(mitcad-cli PRIVATE ai-content.cpp ai-content.hpp)
+
+# A hung MitCad's dump written from outside it (mitcad#6553, Windows).
+target_sources(mitcad-cli PRIVATE hang-dump.cpp hang-dump.hpp "${app}/framework/HangDumpHelper.hpp")
+if(WIN32)
+  target_link_libraries(mitcad-cli PRIVATE dbghelp)
+endif()
 
 # A study's load cases with factors, a force into a face that a parameter
 # slants, a rotation, the mesh made and shown before the solve, and each

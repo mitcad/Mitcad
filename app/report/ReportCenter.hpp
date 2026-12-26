@@ -100,6 +100,7 @@
 #include "report/ReportDialogs.hpp"
 #include "report/ReportText.hpp"
 
+class QEventLoop;
 class QFileSystemWatcher;
 class QMainWindow;
 class QTimer;
@@ -267,6 +268,14 @@ public:
   void sendWaiting(bool quiet);
   // The reports waiting in the outbox.
   int waitingReports() const;
+  // The window has closed and is about to be destroyed (mitcad#6498). While
+  // this waits for MitCad Cloud in an event loop of its own (a report being
+  // sent, the identity registered, the policy or a known issue read), the
+  // wait ends now and `destroy` is called once it has returned: the dialogs
+  // on its stack are the window's children. The report goes on without the
+  // window (CloudController's destructor). False when nothing waits:
+  // `destroy` is not called.
+  bool leaveWaiting(std::function<void()> destroy);
 
   // Where crash reports go: MITCAD_CRASH_DIR, else "crashes" in the
   // user's local application data.
@@ -376,6 +385,9 @@ private:
   // service did not answer (Community's preselection then).
   QJsonObject cloudPolicy(bool withoutAccount = false);
   report::CloudPreview cloudPreview(const QStringList& files);
+  // Runs `loop` until it quits; false when the window closed meanwhile,
+  // after which nothing more is shown or asked.
+  bool waitForCloud(QEventLoop& loop);
   // `importedFile` (mitcad#4670): an attachment of the design's part,
   // private always, sent as it is.
   void deliverToCloud(const report::Report& report, const QImage& screenshot, QWidget* parent, const QString& logFile,
@@ -415,6 +427,11 @@ private:
   quint64 m_cloudPolicyRequest = 0;
   QTimer* m_waitingTimer = nullptr;
   bool m_sendingWaiting = false;
+  // The loop waitForCloud runs now, what destroys the window after it, and
+  // whether the window has closed (leaveWaiting).
+  QEventLoop* m_cloudWait = nullptr;
+  std::function<void()> m_destroyWindow;
+  bool m_windowClosed = false;
   // Send Without an Account chosen in the open form (mitcad-cloud#36).
   bool m_withoutAccount = false;
   bool m_checkingNotices = false;

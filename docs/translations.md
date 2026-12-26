@@ -83,7 +83,7 @@ Users choose the language in Preferences › General › Language ([user guide](
   more took the names' terms). It is no other command's caption on the
   Drawing tab, whose sketch tools have the drawing's own tools' icons
   (mitcad#6451; `ribbon_label_fit` compares them in every language): not
-  "Circle" for Sketch Circle. The unit test `translation_short_labels`
+  "Hatch" for Hatch Fill. The unit test `translation_short_labels`
   checks some of them against their names' terms and the old senses'
   words.
 - **Catalogues.** Each language has a Qt Linguist file
@@ -294,7 +294,8 @@ Users choose the language in Preferences › General › Language ([user guide](
   (`tools/translations-update.cmake`: `lupdate` over `app/` without its
   tests and the paused AppKit frontend, its Objective-C++ files of the
   shared UI included (the macOS render client), `-no-obsolete`, no source
-  locations, then the new counts written into `languages.txt`). New texts
+  locations, one run for all the languages, as it reads the sources once a
+  run, then the new counts written into `languages.txt`). New texts
   come in unfinished and show in English until translated. How a new text
   is checked: `repo.translations` counts it unfinished in every language
   until it is translated ([the check](#the-check)); once the command walk
@@ -312,7 +313,12 @@ Users choose the language in Preferences › General › Language ([user guide](
   (one `&` before a letter when the source has one; `&&` is a literal
   ampersand), plural forms (a message with `%n` has the language's forms,
   `<numerusform>`; a form may say the number in words), units and their
-  symbols (`mm`, `°`, `m³`), key names and shortcuts (`Ctrl+S`, `Esc`,
+  symbols (`mm`, `°`, `m³`), an example to type as it is typed (`40 in` is
+  never the preposition nor the language's word for inch, `90 deg` never its
+  word for degree, `0.00` never `0. 00`; `name = value` has the language's
+  words for a name and a value, not for "value renames"; the unit test
+  `translation_typed_units`, mitcad#6781, mitcad#6783, mitcad#6835), key names
+  and shortcuts (`Ctrl+S`, `Esc`,
   `Tab`, `Enter`), product and format names (MitCad, STEP, DXF, 3MF), rich
   text tags (`<b>`, `<br>`) and file filters' patterns (`(*.stl *.obj)`).
 - **Not translated:** log lines (`qDebug`, `qInfo`, the texts tests read),
@@ -667,7 +673,10 @@ translates what it shows the user, as it shows it (mitcad#1284).
 The ctest `repo.translations` (`tools/translations`, `check`) reads every
 language of `languages.txt`: its `.ts` file is there and every
 `mitcad_*.ts` is listed; no obsolete or vanished entries; each finished
-translation keeps its source's placeholders and accelerator; and its count
+translation keeps its source's placeholders and accelerator, splits no number
+of the source with a space (`0. 01` for `0.01`) and has no ordinary space
+between a quotation mark and a placeholder (`“ %1 ”`; French writes no-break
+spaces inside its quotes, `«&#xa0;%1&#xa0;»`; mitcad#6785); and its count
 of unfinished entries is its baseline. A count above the baseline fails
 (new texts came in without the refresh writing the count); a count below
 it fails too and names the lower baseline to write: the baseline only goes
@@ -836,7 +845,9 @@ A test build (`BUILD_TESTING`) also makes `mitcad_xx.qm` from the first
 language's file (`tools/translations`, `pseudo`): every text as its source
 with accented letters, a third longer and in brackets
 (`Extrude` → `[Éxtrúdé ··]`), placeholders, accelerators, markup and a
-trailing ellipsis or colon kept. It is never installed. Start MitCad with
+trailing ellipsis or colon kept. A size written in a text keeps its unit
+(`25 mm`, `1 in`), as it does in every language: it is what the user types
+(mitcad#6811). It is never installed. Start MitCad with
 `--language xx`: a text without brackets did not go through a catalogue (a
 text without `tr()`, or one built from pieces), a cut label or a fixed
 width shows where a longer language would not fit. `MITCAD_LOG_UNTRANSLATED=1`
@@ -966,7 +977,12 @@ do not. On Windows it is `app.ui-windows-command-walk`, on macOS
 visible lists (`walk-context-menus`), every command opened as its button
 would and closed again, its dialogs and windows closed and its panel
 cancelled (`walk-commands`), then the sketch's commands in a sketch and a
-drawing's in a drawing. It fails on a command that crashes MitCad, leaves
+drawing's in a drawing. What a command shows is closed 60 ms after it
+opened, once the model does not compute; a command that has only logged a
+line has until the log is quiet, and one that does nothing 400 ms
+(`app/framework/WalkSettle.hpp`, mitcad#7042); a last look after the walk
+closes what came later. A slow walk step's line names the commands that took
+the longest. It fails on a command that crashes MitCad, leaves
 something open or cannot be closed, and when the steps do not reach their
 end. A command that leaves the sketch (Finish Sketch, Cancel Sketch) is
 left out of the sketch's walk: once the sketch is gone, every later

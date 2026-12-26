@@ -40,6 +40,8 @@
 #include "check.hpp"
 #include "bundled_test.hpp"
 #include "mitcad/geometry/persist.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/thread.hpp"
 
 namespace test {
 namespace {

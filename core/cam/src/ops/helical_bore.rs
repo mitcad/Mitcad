@@ -302,6 +302,7 @@ pub fn helical_bore(op: &HelicalBoreOp, tool: &Tool) -> Result<Toolpath, CamErro
     op.validate(tool)?;
     let mut b = PathBuilder::new();
     for hole in op.nearest_first() {
+        crate::stop::check()?;
         let placed = |e: CamError| e.placed_at([hole.center[0], hole.center[1], op.top]);
         let rings = op.rings(tool, hole.diameter).map_err(placed)?;
         let finish_feed = op.finish.and_then(|f| f.feed).unwrap_or(op.cutting.feed);

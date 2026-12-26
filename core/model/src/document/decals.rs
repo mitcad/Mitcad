@@ -934,7 +934,8 @@ impl<K: Kernel> Document<K> {
     /// face seen from another component's coordinates has its coordinates
     /// shifted and turned. Decals whose coordinates stay and decals whose
     /// face is not there at the marker are not listed.
-    pub(crate) fn decals_rebased(
+    #[doc(hidden)]
+    pub fn decals_rebased(
         &self,
         bodies: &[BodyUid],
         from: &[OccurrenceUid],

@@ -23,6 +23,9 @@ struct Group {
   QString path; // "Fasteners/Screws"
   QStringList synonyms;
   int components = 0;
+  // The paths it had before the curators moved it (mitcad#6930); empty when
+  // the service does not say.
+  QStringList formerPaths;
 };
 
 // A component's votes and open reports (mitcad#1962).
@@ -43,6 +46,9 @@ struct Component {
   QString standard;
   QString category;  // its home in the manifest ("Fasteners/Screws")
   QString groupPath; // its home in the curated tree, "" until placed
+  // The groups of its other categories: all of them of one on this computer;
+  // of another those whose catalogue has been read (their keys).
+  QStringList otherGroupPaths;
   QString licence;
   QStringList tags;
   bool verified = false;
@@ -103,15 +109,25 @@ struct Placed {
 
 QJsonObject groupsCommand(const QString& service, const QString& q);
 // `subscriber`: MitCad's libraries for Pro and Enterprise subscribers too
-// (mitcad#6093); without it the open ones only.
+// (mitcad#6093); without it the open ones only. `cursor`: the page to read
+// (the answer before's nextCursor), "" the first one (mitcad#6700).
 QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category,
-                              bool subscriber = false);
+                              bool subscriber = false, const QString& cursor = QString());
+// The components of a page, the service's most.
+inline constexpr int kPageComponents = 48;
+// Where a page's answer goes on; "" on the last one.
+QString nextCursor(const QJsonObject& answer);
 // The catalogue's components of one library (mitcad#4192: the details and
 // pictures of a version of a library got once that is not downloaded yet),
 // also of a library for subscribers with `subscriber` (mitcad#6093).
-QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber);
+// `cursor`: the page after the one whose nextCursor it is, "" the first.
+QJsonObject libraryComponentsCommand(const QString& service, const QString& library, bool subscriber,
+                                     const QString& cursor = QString());
 QJsonObject infoCommand(const QString& service, const QString& library);
-QJsonObject placementCommand(const QString& service, const QString& library);
+// `cache` (the library cache's folder): the placement is kept beside the
+// library's clone there (mitcad#6930), and the answer's `changed` says
+// whether the groups of its components changed.
+QJsonObject placementCommand(const QString& service, const QString& library, const QString& cache = QString());
 QJsonObject changesCommand(const QString& service, const QString& dir);
 QJsonObject submitCommand(const QString& service, const QString& dir, const QString& stage, const QString& notes);
 QJsonObject fetchCommand(const QString& service, const QString& library, const QString& version,
@@ -290,6 +306,11 @@ QString versionLabel(const LibraryVersion& version);
 // The version chosen for a new insert: the newest that is on this computer
 // or can be downloaded, else the first; -1 for none.
 int preferredVersion(const QList<OfferedVersion>& versions);
+// The version not on this computer that the Version field chooses by itself
+// (mitcad#6793), whose picture its component's tile shows: the one a link
+// asks for (`linked`, "" none) when it is offered, else the preferred one;
+// "" when that one is on this computer or cannot be downloaded.
+QString versionToGet(const QList<OfferedVersion>& versions, const QString& linked = QString());
 // Why a version for `access` ("pro", "enterprise") is not downloaded, and
 // that the versions on this computer keep working.
 QString subscriptionText(const QString& access);
@@ -313,5 +334,37 @@ QList<LibraryVersion> shownVersions(const QList<LibraryVersion>& versions, bool 
 // Why a version was not got: errorText, without a word of subscriptions
 // while the libraries are not `shown`.
 QString fetchErrorText(const QJsonObject& answer, bool shown);
+
+// --- Update in Insert from Library (mitcad#6917)
+
+// What a library on this computer has newer in MitCad Cloud.
+struct NewerVersions {
+  // The newest one that can be downloaded now, "" none.
+  QString get;
+  // One newer still that needs a subscription the account does not have;
+  // its `version` "" for none.
+  LibraryVersion closed;
+};
+NewerVersions newerVersions(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
+// Whether a failed download is the service's refusal because the account's
+// downloads of the day are used up: every further one would be refused too.
+bool dailyDownloadsUsedUp(const QJsonObject& answer);
+
+// What Update did, for its one report at the end.
+struct UpdateReport {
+  QList<QPair<QString, QString>> updated; // a library's name, the version got
+  QList<QPair<QString, QString>> failed;  // a library (with the version, once known), why in words
+  // The newer versions ("Example bolts 1.1.0") not downloaded because Update
+  // stopped before them: `limit` has the service's words of the daily limit
+  // used up, `signedOut` that there is no account, `canceled` Cancel.
+  QStringList left;
+  QString limit;
+  bool signedOut = false;
+  bool canceled = false;
+  // Nothing went wrong: an information, else a warning.
+  bool fine() const { return failed.isEmpty() && limit.isEmpty(); }
+};
+// The report in words; that there was nothing newer when it is empty.
+QString updateReportText(const UpdateReport& report);
 
 } // namespace mitcad::cloudlibrary

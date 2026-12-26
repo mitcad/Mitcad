@@ -6,6 +6,7 @@
 //! before or by the kernel. The geometry is `geometry.flatten`'s
 //! (`geometry/tests/test_flatten.cpp`) and `cli.flatten_net`'s.
 
+use mitcad_model_commands::prelude::*;
 use serde_json::{Value, json};
 
 use mitcad_model::datum::CurveGeometry;

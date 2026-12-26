@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// C++ half of core/ffi/src/kernel/face_rulings.rs (mitcad#4290): sketches on
+// C++ half of core/ffi-kernel/src/kernel/face_rulings.rs (mitcad#4290): sketches on
 // general cones and cylinders.
 
 #include <cstdint>

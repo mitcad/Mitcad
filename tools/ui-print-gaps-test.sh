@@ -3,8 +3,8 @@
 # check-all sources: app/commands/InspectCommands.cpp app/commands/PrintAnalysis.cpp app/commands/PrintAnalysis.hpp
 # check-all sources: app/MainWindowPrintAnalysis.cpp app/view/PrintOverlay.cpp app/view/PrintOverlay.hpp
 # check-all sources: app/OcctViewer.hpp app/framework/Theme.cpp app/framework/Theme.hpp
-# check-all sources: core/model/src/document/analyses.rs core/model-api/src core/model/src/print_analysis.rs
-# check-all sources: core/model/src/print_fits.rs tools/cli
+# check-all sources: core/model/src/document/analyses.rs core/model-api/src core/model-leaves/src/print_analysis.rs
+# check-all sources: core/model-leaves/src/print_fits.rs tools/cli
 # Print Analysis' narrow gaps through the real UI (mitcad#1519), on two
 # blocks of 20 mm printed in place 0.2 mm apart along X (Body1 at the
 # origin, Body2 from x = 20.2), with the design's printed fit parameter

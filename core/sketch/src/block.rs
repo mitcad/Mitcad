@@ -26,6 +26,13 @@
 //!   [`SketchEdit::sync_block`] remakes the instances of an edited block
 //!   where each is, and keeps what a constraint on removed geometry lost
 //!   ([`BlockInstance::lost`]).
+//! - An equation curve that goes into a block is the block's plain spline,
+//!   in the sketch too: its formulas go and its points are free once the
+//!   instance is closed (`crate::equation::follow_formulas`, mitcad#6907).
+//! - A curve drawn in an open block from a point that the sketch has
+//!   outside it goes into the block with a point of its own at that place
+//!   (mitcad#6912); the sketch's point stays with the sketch's geometry on
+//!   it, and a Coincident holds the instance's point to it.
 //! - A block of a turned instance opened or exploded has the block's
 //!   horizontal and vertical lines parallel and perpendicular to the
 //!   instance's base direction; its horizontal and vertical point
@@ -42,6 +49,8 @@ use super::edit::SketchEdit;
 use super::geometry::{P2, add, norm, sub};
 use super::modify::{Item, remap};
 use super::pattern::{Binding, BindingKind, kept_ends};
+use super::polygon_segments::{SegmentRef, SegmentTo};
+use super::spline_handles::{HandleRef, HandleTo};
 use super::{
     Constraint, ConstraintKind, ConstraintUid, Dimension, DimensionKind, Entity, EntityIndex,
     EntityKind, Ref, axes, point_serde,
@@ -145,8 +154,23 @@ pub fn check_blocks(blocks: &[SketchBlock]) -> Result<(), String> {
 #[serde(deny_unknown_fields)]
 pub struct OpenEdit {
     /// The entities numbered from this on were made during the edit: they
-    /// go into the block when it closes.
+    /// go into the block when it closes, but for those of the sketch beside
+    /// it ([`SketchDef::left_beside_block`]).
     pub since: u32,
+    /// The constraints, dimensions and patterns numbered from this on were
+    /// made during the edit (mitcad#6916). None in a design saved with a
+    /// block open before the number was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constraints_since: Option<u32>,
+    /// The curves numbered from `since` on that are pieces of a curve of
+    /// the sketch beside the block (a trim in its middle, a break): the
+    /// sketch's, as that curve is (mitcad#6916).
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        with = "super::curves_serde"
+    )]
+    pub beside: Vec<EntityUid>,
     /// The sketch was made for the edit (Edit Block from the Browser): the
     /// model removes it when the edit ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -537,6 +561,131 @@ pub struct ClosedBlock {
     pub temporary: bool,
 }
 
+/// The points of their own that the curves of a block got in place of the
+/// sketch's ([`SketchEdit::own_points_of`]). A tangent handle and a control
+/// polygon segment name a point of their spline, so in a constraint or
+/// dimension that stays in the sketch those of the block's curves are
+/// renamed; the other points it names stay the sketch's.
+struct OwnPoints {
+    /// The block's curves.
+    curves: BTreeSet<EntityUid>,
+    /// The sketch's points to the block's.
+    points: BTreeMap<EntityUid, EntityUid>,
+}
+
+impl OwnPoints {
+    fn point(&self, curve: EntityUid, point: &mut EntityUid) {
+        if self.curves.contains(&curve)
+            && let Some(own) = self.points.get(point)
+        {
+            *point = *own;
+        }
+    }
+
+    fn handle(&self, h: &mut HandleRef) {
+        self.point(h.curve, &mut h.point);
+    }
+
+    fn handle_to(&self, to: &mut HandleTo) {
+        if let HandleTo::Handle(h) = to {
+            self.handle(h);
+        }
+    }
+
+    fn segment(&self, s: &mut SegmentRef) {
+        self.point(s.curve, &mut s.a);
+        self.point(s.curve, &mut s.b);
+    }
+
+    fn segment_to(&self, to: &mut SegmentTo) {
+        if let SegmentTo::Segment(s) = to {
+            self.segment(s);
+        }
+    }
+
+    fn tip(&self, r: &mut Ref) {
+        if let Ref::Tip(h) = r {
+            self.handle(h);
+        }
+    }
+
+    fn constraint(&self, kind: &mut ConstraintKind) {
+        use ConstraintKind as K;
+        match kind {
+            K::Coincident { point, entity } => {
+                self.tip(point);
+                self.tip(entity);
+            }
+            K::HorizontalPoints { a, b } | K::VerticalPoints { a, b } => {
+                self.tip(a);
+                self.tip(b);
+            }
+            K::Symmetric { a, b, axis, .. } => {
+                self.tip(a);
+                self.tip(b);
+                self.tip(axis);
+            }
+            K::EqualSpacing { anchors, .. } => anchors.iter_mut().for_each(|r| self.tip(r)),
+            K::HandleHorizontal { handle }
+            | K::HandleVertical { handle }
+            | K::HandleTangent { handle, .. } => self.handle(handle),
+            K::HandleParallel { handle, to }
+            | K::HandlePerpendicular { handle, to }
+            | K::HandleCollinear { handle, to }
+            | K::HandleEqual { a: handle, b: to } => {
+                self.handle(handle);
+                self.handle_to(to);
+            }
+            K::SegmentHorizontal { segment }
+            | K::SegmentVertical { segment }
+            | K::SegmentMidpoint { segment, .. } => self.segment(segment),
+            K::SegmentCoincident { point, segment } => {
+                self.tip(point);
+                self.segment(segment);
+            }
+            K::SegmentParallel { segment, to }
+            | K::SegmentPerpendicular { segment, to }
+            | K::SegmentEqual { segment, to }
+            | K::SegmentCollinear { segment, to } => {
+                self.segment(segment);
+                self.segment_to(to);
+            }
+            K::Horizontal { .. }
+            | K::Vertical { .. }
+            | K::Parallel { .. }
+            | K::Perpendicular { .. }
+            | K::Collinear { .. }
+            | K::Tangent { .. }
+            | K::Smooth { .. }
+            | K::Equal { .. }
+            | K::Concentric { .. }
+            | K::Midpoint { .. } => {}
+        }
+    }
+
+    fn dimension(&self, kind: &mut DimensionKind) {
+        use DimensionKind as D;
+        match kind {
+            D::HandleLength { handle } => self.handle(handle),
+            D::HandleAngle { handle, to, .. } => {
+                self.handle(handle);
+                self.handle_to(to);
+            }
+            D::SegmentLength { segment } => self.segment(segment),
+            D::SegmentAngle { segment, to, .. } => {
+                self.segment(segment);
+                self.segment_to(to);
+            }
+            D::LinearDiameter { entity, .. } => self.tip(entity),
+            kind => {
+                for r in kind.positions_mut() {
+                    self.tip(r);
+                }
+            }
+        }
+    }
+}
+
 /// Why a selection or an edit cannot go into a block, in words.
 fn projected_refusal() -> String {
     "projected or intersected geometry cannot go into a block: use Convert to Unlinked Sketch \
@@ -576,6 +725,72 @@ impl SketchDef {
 }
 
 impl<P> SketchDef<P> {
+    /// The instance opened for an edit in place.
+    fn open_instance(&self) -> Option<(&BlockInstance, &OpenEdit)> {
+        self.blocks.iter().find_map(|b| Some((b, b.open.as_ref()?)))
+    }
+
+    /// What edits of the sketch beside the open block made while it is open
+    /// (mitcad#6914, mitcad#6916): the pieces split off its curves
+    /// ([`OpenEdit::beside`]), the copies a pattern older than the opening
+    /// got, and the new points of its curves (a trim's new end), also those
+    /// that the block's geometry shares.
+    pub(crate) fn made_beside_block(&self) -> BTreeSet<EntityUid> {
+        let Some((instance, open)) = self.open_instance() else {
+            return BTreeSet::new();
+        };
+        let content: BTreeSet<EntityUid> = instance.entities.values().map(|r| r.uid()).collect();
+        let new = |id: EntityUid| id.0 >= open.since && !content.contains(&id);
+        let mut made: BTreeSet<EntityUid> = open.beside.iter().copied().collect();
+        if let Some(since) = open.constraints_since {
+            for pattern in self.patterns.iter().filter(|p| p.id.0 < since) {
+                made.extend(pattern.copy_ids());
+            }
+        }
+        made.retain(|id| new(*id));
+        let mut points = BTreeSet::new();
+        for e in &self.entities {
+            let beside = made.contains(&e.id) || (e.id.0 < open.since && !content.contains(&e.id));
+            if beside {
+                points.extend(e.kind.points().into_iter().filter(|p| new(*p)));
+            }
+        }
+        made.extend(points);
+        made
+    }
+
+    /// What was made while a block is open in place and stays the sketch's
+    /// when the block is finished (mitcad#6916): what edits of the sketch
+    /// beside the block made, but for the points that a curve or an instance
+    /// of the block uses too, which go into the block with it.
+    pub fn left_beside_block(&self) -> BTreeSet<EntityUid> {
+        let mut left = self.made_beside_block();
+        let Some((instance, open)) = self.open_instance() else {
+            return left;
+        };
+        if left.is_empty() {
+            return left;
+        }
+        let content: BTreeSet<EntityUid> = instance.entities.values().map(|r| r.uid()).collect();
+        let mut shared = BTreeSet::new();
+        for e in &self.entities {
+            let in_block =
+                content.contains(&e.id) || (e.id.0 >= open.since && !left.contains(&e.id));
+            if in_block {
+                shared.extend(e.kind.points());
+            }
+        }
+        // An instance of another block inserted meanwhile goes in whole.
+        let index = EntityIndex::new(&self.entities);
+        for b in &self.blocks {
+            if b.open.is_none() && b.base.0 >= open.since {
+                shared.extend(b.members(&index));
+            }
+        }
+        left.retain(|id| !shared.contains(id));
+        left
+    }
+
     /// The consistency of the instances: their base points, directions and
     /// entities exist, each entity in one instance.
     pub(crate) fn check_instances(&self) -> Result<(), String> {
@@ -621,6 +836,71 @@ impl<P> SketchDef<P> {
             }
         }
         Ok(())
+    }
+}
+
+/// A constraint or dimension between a point of the sketch beside the open
+/// block and the block's geometry ([`SketchEdit::cancel_block`]).
+struct Tie {
+    id: ConstraintUid,
+    /// The point beside the block.
+    point: EntityUid,
+    /// The block's entities it names, as they were when it was read.
+    on: Vec<(EntityUid, Shape)>,
+}
+
+/// An entity and where its points are.
+struct Shape {
+    kind: EntityKind,
+    points: Vec<P2>,
+}
+
+impl Shape {
+    fn of(id: EntityUid, index: &EntityIndex<'_>) -> Option<Self> {
+        let kind = index.get(id)?.kind.clone();
+        let points: Vec<P2> = match &kind {
+            EntityKind::Point { at } => vec![*at],
+            kind => kind
+                .points()
+                .into_iter()
+                .map(|p| index.point(p))
+                .collect::<Option<Vec<P2>>>()?,
+        };
+        Some(Self { kind, points })
+    }
+
+    /// Whether both are one shape at one place, to a solve's accuracy.
+    fn same(&self, other: &Self) -> bool {
+        const NEAR: f64 = 1e-6;
+        let sizes = match (&self.kind, &other.kind) {
+            (EntityKind::Point { .. }, EntityKind::Point { .. }) => true,
+            (EntityKind::Circle { radius: a, .. }, EntityKind::Circle { radius: b, .. })
+            | (
+                EntityKind::Ellipse {
+                    minor_radius: a, ..
+                },
+                EntityKind::Ellipse {
+                    minor_radius: b, ..
+                },
+            )
+            | (
+                EntityKind::EllipticalArc {
+                    minor_radius: a, ..
+                },
+                EntityKind::EllipticalArc {
+                    minor_radius: b, ..
+                },
+            ) => (a - b).abs() <= NEAR,
+            // Its points place it; the rest of it no solve changes.
+            (a, b) => a == b,
+        };
+        sizes
+            && self.points.len() == other.points.len()
+            && self
+                .points
+                .iter()
+                .zip(&other.points)
+                .all(|(a, b)| norm(sub(*a, *b)) <= NEAR)
     }
 }
 
@@ -726,6 +1006,9 @@ impl SketchEdit<'_> {
         }
         for b in &mut self.def.blocks {
             b.entities.retain(|_, s| !entities.contains(&s.uid()));
+            if let Some(open) = &mut b.open {
+                open.beside.retain(|c| !entities.contains(c));
+            }
         }
         let gone: Vec<ConstraintUid> = self
             .def
@@ -738,6 +1021,23 @@ impl SketchEdit<'_> {
             self.report.removed.push(id.to_string());
         }
         self.def.blocks.retain(|b| !gone.contains(&b.id));
+    }
+
+    /// Notes that an edit split `piece` off the curve `of`, or made it to
+    /// hold what `of` held: while a block is open in place, the piece of a
+    /// curve of the sketch beside the block is the sketch's too, not drawn
+    /// in the block (mitcad#6916).
+    pub(crate) fn note_piece(&mut self, of: EntityUid, piece: EntityUid) {
+        let Some(b) = self.def.blocks.iter_mut().find(|b| b.open.is_some()) else {
+            return;
+        };
+        let in_block = b.entities.values().any(|r| r.uid() == of);
+        if let Some(open) = &mut b.open
+            && !in_block
+            && (of.0 < open.since || open.beside.contains(&of))
+        {
+            open.beside.push(piece);
+        }
     }
 
     /// Adds an instance of `block` with its base point at `at`, turned by
@@ -982,16 +1282,138 @@ impl SketchEdit<'_> {
         let index = self.instance_index(id)?;
         let left_out = self.unfold(index, block)?;
         let since = self.next_entity_number();
-        self.def.blocks[index].open = Some(OpenEdit { since, temporary });
+        let constraints_since = Some(self.next_constraint_number());
+        self.def.blocks[index].open = Some(OpenEdit {
+            since,
+            constraints_since,
+            beside: Vec::new(),
+            temporary,
+        });
         Ok(left_out)
+    }
+
+    /// Gives the curves among `members`, what goes into the block of the
+    /// open `instance`, points of their own where they use points that the
+    /// sketch has outside it (mitcad#6912): a new point at the same place in
+    /// place of each. The sketch's point keeps the sketch's own geometry and
+    /// what the sketch holds it with; the constraints and dimensions between
+    /// it and the block's geometry go to the new one, as Create Block takes
+    /// those of its curves' points. The instance's base point goes into the
+    /// block itself. The new points join `members`. Returns each outside
+    /// point with the new one that is to be held to it.
+    fn own_points_of(
+        &mut self,
+        instance: &BlockInstance,
+        members: &mut BTreeSet<EntityUid>,
+    ) -> Result<Vec<(EntityUid, EntityUid)>, String> {
+        let tip = instance.tip(&EntityIndex::new(&self.def.entities));
+        let mut curves = BTreeSet::new();
+        let mut outside = BTreeSet::new();
+        for e in &self.def.entities {
+            if members.contains(&e.id) && !e.is_point() {
+                curves.insert(e.id);
+                outside.extend(e.kind.points());
+            }
+        }
+        outside.retain(|p| !members.contains(p));
+        if outside.remove(&instance.base) {
+            members.insert(instance.base);
+        }
+        if outside.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut points = BTreeMap::new();
+        for p in outside {
+            let at = self.at(p)?;
+            points.insert(p, self.add_point(at));
+        }
+        let renamed = |r: Ref| r.remapped(|u| points.get(&u).copied().unwrap_or(u));
+        for e in &mut self.def.entities {
+            if curves.contains(&e.id) {
+                for (p, own) in &points {
+                    e.kind.replace_point(*p, *own);
+                }
+            }
+        }
+        let own = OwnPoints {
+            curves,
+            points: points.clone(),
+        };
+        let goes = |refs: &[Ref]| {
+            refs.iter().any(|r| members.contains(&r.uid()))
+                && refs.iter().all(|r| {
+                    let id = r.uid();
+                    members.contains(&id) || points.contains_key(&id) || id == instance.base
+                })
+        };
+        for c in &mut self.def.constraints {
+            if goes(&c.kind.refs()) {
+                remap(&mut c.kind, &points);
+            } else {
+                own.constraint(&mut c.kind);
+            }
+        }
+        for d in &mut self.def.dimensions {
+            if goes(&d.kind.refs()) {
+                remap_dimension(&mut d.kind, &points);
+            } else {
+                own.dimension(&mut d.kind);
+            }
+        }
+        // A pattern of the block's curves keeps the copies of their points
+        // under the new ones, so that it does not make the copies again.
+        for pattern in &mut self.def.patterns {
+            if !goes(&pattern.entities) {
+                continue;
+            }
+            for r in &mut pattern.entities {
+                *r = renamed(*r);
+            }
+            for copy in &mut pattern.copies {
+                copy.entities = std::mem::take(&mut copy.entities)
+                    .into_iter()
+                    .map(|(original, made)| (renamed(original), made))
+                    .collect();
+            }
+        }
+        members.extend(points.values().copied());
+        // The tip is a point of the instance, which keeps the new one there.
+        Ok(points
+            .into_iter()
+            .filter(|(p, _)| Some(*p) != tip)
+            .collect())
+    }
+
+    /// Holds each point that a block's curve got to the sketch's point it
+    /// was drawn on by a Coincident, so that the closed instance stays
+    /// joined to the sketch there (mitcad#6912); not where the sketch's
+    /// other constraints hold the two together already.
+    fn hold_own_points(&mut self, points: &[(EntityUid, EntityUid)]) {
+        if points.is_empty() {
+            return;
+        }
+        let mut before = self.redundancy().ok();
+        for (point, own) in points {
+            let id = self.add_constraint(ConstraintKind::coincident(*own, Ref::Point(*point)));
+            let after = self.redundancy().ok();
+            if matches!((before, after), (Some(b), Some(a)) if a.implied_in_full(b)) {
+                self.def.constraints.retain(|c| c.id != id);
+                self.report.constraints.retain(|k| *k != id);
+            } else {
+                before = after;
+            }
+        }
     }
 
     /// The geometry of the open instance `id` as its block's new content:
     /// the block's points and curves it still has and every one made since
-    /// it opened, with the constraints and dimensions between them, in the
-    /// block's frame. They leave the sketch; the instance closes, keeping
-    /// its geometry, and the instances of other blocks among it become the
-    /// block's.
+    /// it opened, but those an edit of the sketch beside the block made
+    /// ([`SketchDef::left_beside_block`]), with the constraints and
+    /// dimensions between them, in the block's frame. They leave the sketch;
+    /// the instance closes, keeping its geometry, and the instances of other
+    /// blocks among it become the block's. Refused while an airfoil or a
+    /// text is among it. A curve on a point of the sketch outside the block
+    /// gets a point of its own there, held to the sketch's.
     pub fn close_block(&mut self, id: ConstraintUid) -> Result<ClosedBlock, String> {
         let index = self.instance_index(id)?;
         let instance = self.def.blocks[index].clone();
@@ -1022,6 +1444,10 @@ impl SketchEdit<'_> {
                 members.insert(e.id);
             }
         }
+        // A trim's new end or second piece beside the block is the sketch's.
+        for left in self.def.left_beside_block() {
+            members.remove(&left);
+        }
         members.remove(&instance.direction);
         if let Some(tip) = tip {
             members.remove(&tip);
@@ -1032,9 +1458,29 @@ impl SketchEdit<'_> {
                 "a text was made while the block was open",
             ));
         }
+        for airfoil in &self.def.airfoils {
+            // A block keeps no values of an airfoil (mitcad#6184), whose
+            // record would go on placing the instance's points (mitcad#6909).
+            if members.contains(&airfoil.upper) {
+                return Err(super::said(
+                    "an airfoil cannot go into a block: delete it, or make it ordinary geometry \
+                     first (Convert to Unlinked Sketch Geometry)",
+                    format!("airfoil {} was made while the block was open", airfoil.id),
+                ));
+            }
+            // One of the sketch beside the block: the control points and the
+            // trailing edge that a change of its values made since are its own.
+            for m in airfoil.members(&at_index) {
+                if m.0 >= open.since {
+                    members.remove(&m);
+                }
+            }
+        }
         if members.iter().any(|m| self.def.is_projected(*m)) {
             return Err(projected_refusal());
         }
+        let own_points = self.own_points_of(&instance, &mut members)?;
+        let at_index = EntityIndex::new(&self.def.entities);
         // The base point goes into the block when the block's own
         // constraints hold its geometry to it.
         let base_used = self.def.constraints.iter().any(|c| {
@@ -1254,6 +1700,7 @@ impl SketchEdit<'_> {
                 format!("block instance {id} has no geometry left"),
             ));
         }
+        self.hold_own_points(&own_points);
         Ok(ClosedBlock {
             content,
             instances: nested,
@@ -1262,7 +1709,8 @@ impl SketchEdit<'_> {
     }
 
     /// Ends the edit in place of instance `id` without changing its block:
-    /// what it made goes, and the instance is made again from `block`.
+    /// what it made goes, and the instance is made again from `block`. An
+    /// airfoil of the sketch beside the block stays as it is now.
     pub fn cancel_block(&mut self, id: ConstraintUid, block: &SketchBlock) -> Result<(), String> {
         let index = self.instance_index(id)?;
         let Some(open) = self.def.blocks[index].open.clone() else {
@@ -1271,13 +1719,40 @@ impl SketchEdit<'_> {
         let at_index = EntityIndex::new(&self.def.entities);
         let members = self.def.blocks[index].members(&at_index);
         let origin = axes::origin_point(&self.def);
+        // The control points and the trailing edge that an older airfoil
+        // got from a change of its values meanwhile are its own: without one
+        // of them it would go whole (mitcad#6910).
+        let beside: BTreeSet<EntityUid> = self
+            .def
+            .airfoils
+            .iter()
+            .filter(|a| a.upper.0 < open.since)
+            .flat_map(|a| a.members(&at_index))
+            .collect();
         let made: BTreeSet<EntityUid> = self
             .def
             .entities
             .iter()
             .filter(|e| e.id.0 >= open.since && e.axis.is_none() && Some(e.id) != origin)
+            .filter(|e| !beside.contains(&e.id))
             .map(|e| e.id)
             .collect();
+        // A curve of the sketch beside the block that an edit gave new
+        // points meanwhile (a trim's new end) keeps them: without one of
+        // them it would go too (mitcad#6914). The second piece of one
+        // trimmed in its middle stays as well (mitcad#6916).
+        let kept: BTreeSet<EntityUid> = self
+            .def
+            .made_beside_block()
+            .into_iter()
+            .filter(|e| made.contains(e))
+            .collect();
+        let content: BTreeSet<EntityUid> = self.def.blocks[index]
+            .entities
+            .values()
+            .map(|r| r.uid())
+            .collect();
+        let made: BTreeSet<EntityUid> = made.difference(&kept).copied().collect();
         let own: BTreeSet<ConstraintUid> = self
             .def
             .constraints
@@ -1301,12 +1776,100 @@ impl SketchEdit<'_> {
             .map(|b| b.id)
             .collect();
         self.drop_constraints(&own);
+        // The patterns made meanwhile: a record left would make its copies
+        // again (mitcad#6916).
+        let patterns: BTreeSet<ConstraintUid> = self
+            .def
+            .patterns
+            .iter()
+            .map(|p| p.id)
+            .filter(|p| open.constraints_since.is_some_and(|since| p.0 >= since))
+            .collect();
+        self.drop_constraints(&patterns);
         self.def.blocks.retain(|b| !nested.contains(&b.id));
-        self.drop_entities(&made);
+        // The texts made meanwhile: they share the entities' numbers.
+        let texts: BTreeSet<EntityUid> = self
+            .def
+            .texts
+            .iter()
+            .map(|t| t.id)
+            .filter(|t| t.0 >= open.since)
+            .collect();
+        self.drop_texts(&texts);
+        // The block's geometry is put back first, so that its curves are on
+        // their own points again when those the edit made go: what the
+        // sketch holds on such a curve stays.
+        let points: BTreeSet<EntityUid> = kept
+            .iter()
+            .copied()
+            .filter(|p| self.def.entity(*p).is_some_and(|e| e.is_point()))
+            .collect();
+        let ties = self.block_ties(&points, &content);
         let index = self.instance_index(id)?;
         self.def.blocks[index].open = None;
         self.remake_instance(index, block)?;
+        self.drop_loose_ties(&ties);
+        self.drop_entities(&made);
         Ok(())
+    }
+
+    /// The constraints and dimensions between the points `kept` and the
+    /// open block's geometry `content`, each with the block's entities it
+    /// names as they are now.
+    fn block_ties(&self, kept: &BTreeSet<EntityUid>, content: &BTreeSet<EntityUid>) -> Vec<Tie> {
+        let index = EntityIndex::new(&self.def.entities);
+        self.def
+            .constraints
+            .iter()
+            .map(|c| (c.id, c.kind.refs()))
+            .chain(self.def.dimensions.iter().map(|d| (d.id, d.kind.refs())))
+            .filter_map(|(id, refs)| {
+                let point = refs.iter().map(|r| r.uid()).find(|p| kept.contains(p))?;
+                let on: Vec<(EntityUid, Shape)> = refs
+                    .iter()
+                    .map(|r| r.uid())
+                    .filter(|e| content.contains(e))
+                    .filter_map(|e| Some((e, Shape::of(e, &index)?)))
+                    .collect();
+                (!on.is_empty()).then_some(Tie { id, point, on })
+            })
+            .collect()
+    }
+
+    /// Drops the `ties` to geometry that is not where it was when they were
+    /// read: the curve beside the block stays as it is, not pulled after
+    /// the block that was put back. A tangent that a trim added where the
+    /// curve met the block goes with the tie that held its end there.
+    fn drop_loose_ties(&mut self, ties: &[Tie]) {
+        let index = EntityIndex::new(&self.def.entities);
+        let mut loose = BTreeSet::new();
+        for tie in ties {
+            for (on, was) in &tie.on {
+                if Shape::of(*on, &index).is_some_and(|now| now.same(was)) {
+                    continue;
+                }
+                loose.insert(tie.id);
+                let ends_there = |c: EntityUid| {
+                    index
+                        .get(c)
+                        .is_some_and(|e| e.kind.points().contains(&tie.point))
+                };
+                loose.extend(
+                    self.def
+                        .constraints
+                        .iter()
+                        .filter(|c| c.id > tie.id)
+                        .filter(|c| match c.kind {
+                            ConstraintKind::Tangent { a, b, .. } => {
+                                (a == *on && ends_there(b)) || (b == *on && ends_there(a))
+                            }
+                            _ => false,
+                        })
+                        .map(|c| c.id),
+                );
+            }
+        }
+        self.drop_constraints(&loose);
     }
 
     /// Makes every closed instance of `block` again from it, where each is
@@ -1413,6 +1976,8 @@ impl SketchEdit<'_> {
                         .def
                         .entity(r.uid())
                         .ok_or_else(|| format!("{r} does not exist"))?;
+                    // A block keeps no values of an airfoil (mitcad#6184).
+                    self.airfoil_editable(r.uid())?;
                     if e.axis.is_some() || Some(e.id) == origin {
                         continue;
                     }

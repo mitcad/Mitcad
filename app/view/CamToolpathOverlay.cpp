@@ -5,8 +5,8 @@
 // own colour, the current operation thicker in the selection's colour, an
 // operation out of date dotted and muted), and Simulate's tool as a
 // cylinder of lines, a lathe's sub-spindle as lines in the edges' color
-// (mitcad#2405), its zones and its turret too (mitcad#2412). Nothing of it
-// is picked.
+// (mitcad#2405), its zones and its turret too (mitcad#2412), and the cross
+// on a place Simulate points at (mitcad#6619). Nothing of it is picked.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -242,10 +242,7 @@ void OcctViewer::setCamToolpaths(const cam::ToolpathScene& scene) {
     lines.groups = scene.groups;
     show(m_camToolpaths, std::move(lines));
   }
-  cam::ToolpathScene moving;
-  moving.tool = scene.tool;
-  moving.machine = scene.machine;
-  show(m_camToolpathTool, std::move(moving));
+  show(m_camToolpathTool, scene.moving());
   const QString logged = scene.log();
   if (logged != m_loggedCamToolpaths) {
     m_loggedCamToolpaths = logged;

@@ -18,8 +18,6 @@
 //!   side.
 //! - Offset with Corners: Round makes the arcs itself, fully defined, and
 //!   they follow Edit Offset's distance.
-//! - The reporter's design (`MITCAD_MITCAD_REPORTED`/`github-324`, when it
-//!   is there) after the reporter's steps.
 //! - Round corners where a line meets an arc or two arcs meet at an angle
 //!   (mitcad#1786): a D of a line and an arc, a closed outline with a
 //!   tangent join (kept, no arc there), a lens of two arcs; each fully
@@ -279,11 +277,6 @@ fn a_centre_made_coincident_with_its_corner_is_kept_and_fixes_the_radius() {
     let s = sketch(&d, "F1");
     assert_eq!(s["dof"], 0, "fully defined: {s}");
     assert_eq!(s["conflicts"], json!([]), "{s}");
-    // The redundant part of each coincidence is said in words, without
-    // ids.
-    for message in strings(&s["warning_messages"]) {
-        assert!(!message.contains("k3"), "{message}");
-    }
 
     // An Equal of two of the arcs takes no freedom away: refused, and the
     // refusal says so.
@@ -594,129 +587,6 @@ fn a_round_offset_inward_keeps_its_corners_trimmed() {
     assert!(s["error"].is_null(), "{s}");
     assert!(s["offsets"][0]["corners"].is_null(), "{s}");
     assert_eq!(s["dof"], 0, "{s}");
-}
-
-/// The reporter's design of GitHub mitcad/Mitcad#324 at `version` (a
-/// folder under `github-324`, or the folder itself for ""), loaded with the
-/// mock kernel; None, and a note, when the private test files are not here.
-fn reported(version: &str) -> Option<Document<MockKernel>> {
-    let root = std::env::var("MITCAD_MITCAD_REPORTED").ok()?;
-    let path = std::path::Path::new(&root)
-        .join("github-324")
-        .join(version)
-        .join("StrandbeestAttempt3.mitcad");
-    if !path.is_file() {
-        eprintln!("skipped: {} is not here", path.display());
-        return None;
-    }
-    let mut d = Document::load_design(&path, MockKernel::default())
-        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    d.recompute();
-    Some(d)
-}
-
-#[test]
-fn the_reported_design_solves_after_the_reporters_steps() {
-    let Some(mut d) = reported("") else {
-        return;
-    };
-    // GoodRoundedOffset: fully defined as it was.
-    let s = sketch(&d, "F31");
-    assert!(s["error"].is_null(), "{s}");
-    assert_eq!(s["dof"], 0, "{s}");
-    // BadRoundedOffest1: the radii are free, nothing redundant.
-    let s = sketch(&d, "F30");
-    assert!(s["error"].is_null(), "{s}");
-    assert_eq!(s["dof"], 3, "{s}");
-    assert_eq!(s["redundant"], json!([]), "{s}");
-    // Its arc about p3 dragged outward along its middle: the radius grows,
-    // and stays when the sketch is solved again.
-    let g = &entity(&s, "c13")["geometry"];
-    let (start, end) = (
-        g["start_angle"].as_f64().unwrap(),
-        g["end_angle"].as_f64().unwrap(),
-    );
-    let middle = (start + end) / 2.0;
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F30", "entity": "c13",
-               "by": [3.0 * middle.cos(), 3.0 * middle.sin()]}),
-    );
-    d.recompute();
-    let s = sketch(&d, "F30");
-    assert!(s["error"].is_null(), "{s}");
-    // Its ends lie on lines 15.95 from its centre, so its radius is
-    // sqrt(15.95^2 + t^2) for the slide t of each end along its line; the
-    // pull along the corner's middle slides each by its share along the
-    // line, 3 mm times the sine of half the arc's sweep (the line and the
-    // corner's middle meet at a right angle less half the sweep). The radius
-    // grows only with the square of the slide: 3 mm make it 16.19, not 19.
-    let slide = (radius(&s, "c13").powi(2) - 15.95f64.powi(2)).sqrt();
-    let share = 3.0 * ((end - start) / 2.0).sin();
-    assert!(slide > 1.0, "{slide}: {s}");
-    assert!((slide - share).abs() < 0.05, "{slide} / {share}: {s}");
-    assert_eq!(s["dof"], 3, "{s}");
-    // BadRoundedOffset2: each centre made coincident with its corner.
-    for (centre, corner) in [("p16", "p3"), ("p20", "p5"), ("p24", "p2")] {
-        command(
-            &mut d,
-            json!({"cmd": "sketch.add_constraint", "sketch": "F32",
-                   "constraint": {"type": "coincident", "point": centre, "entity": corner}}),
-        );
-    }
-    let s = sketch(&d, "F32");
-    assert!(s["error"].is_null(), "{s}");
-    assert_eq!(s["dof"], 0, "{s}");
-    for arc in ["c13", "c17", "c21"] {
-        assert!((radius(&s, arc) - 15.95).abs() < 1e-6, "{arc}: {s}");
-    }
-}
-
-#[test]
-fn the_reported_line_distances_between_turned_lines_are_flagged() {
-    let Some(d) = reported("16dd280") else {
-        return;
-    };
-    // Sketch3: two distances to lines whose parallels were deleted.
-    let s = sketch(&d, "F34");
-    assert!(s["error"].is_null(), "{s}");
-    let flagged = strings(&s["not_parallel"]);
-    assert!(!flagged.is_empty(), "{s}");
-    assert!(
-        flagged.iter().all(|k| k == "k5" || k == "k7"),
-        "{flagged:?}: {s}"
-    );
-    assert!(
-        strings(&s["warning_messages"])
-            .iter()
-            .any(|w| w.contains("not parallel")),
-        "{s}"
-    );
-}
-
-#[test]
-fn the_reported_corner_arc_keeps_its_side_from_scale_4_to_6_and_back() {
-    let Some(mut d) = reported("55fefb5") else {
-        return;
-    };
-    // Sketch3's lower corner arc (c21), at the configuration's Scale 4.
-    let s = sketch(&d, "F34");
-    assert!(s["error"].is_null(), "{s}");
-    let before = side(&s, "c21");
-    assert!(before.abs() > 0.1, "{s}");
-    for scale in ["6", "4"] {
-        command(
-            &mut d,
-            json!({"cmd": "set_parameter", "name": "Scale", "expression": scale}),
-        );
-        let s = sketch(&d, "F34");
-        assert!(s["error"].is_null(), "Scale {scale}: {s}");
-        assert_eq!(
-            side(&s, "c21").signum(),
-            before.signum(),
-            "Scale {scale}: the corner arc flipped: {s}"
-        );
-    }
 }
 
 // Corners: Round at arcs (mitcad#1786): where a line meets an arc or two

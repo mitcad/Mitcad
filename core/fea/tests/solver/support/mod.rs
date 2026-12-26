@@ -26,6 +26,19 @@ pub enum MidNodes {
 
 /// A mapped structured mesh of one body.
 pub fn mapped(n: [usize; 3], mid: MidNodes, map: impl Fn([f64; 3]) -> [f64; 3]) -> Mesh {
+    mapped_from([0; 3], n, mid, map)
+}
+
+/// [`mapped`] with the cells cut outwards from the grid plane `from` of each
+/// axis: from the middle, every cell at a corner of the box is cut through that
+/// corner. A map that rounds the corners off (a square to a disc) needs it: an
+/// element with both rims of a corner would be folded flat there.
+pub fn mapped_from(
+    from: [usize; 3],
+    n: [usize; 3],
+    mid: MidNodes,
+    map: impl Fn([f64; 3]) -> [f64; 3],
+) -> Mesh {
     let size = [2 * n[0] + 1, 2 * n[1] + 1, 2 * n[2] + 1];
     let index = |p: [usize; 3]| p[0] + size[0] * (p[1] + size[1] * p[2]);
     let parameter = |p: [usize; 3]| {
@@ -74,11 +87,17 @@ pub fn mapped(n: [usize; 3], mid: MidNodes, map: impl Fn([f64; 3]) -> [f64; 3]) 
     for c in 0..n[2] {
         for b in 0..n[1] {
             for a in 0..n[0] {
+                let cell = [a, b, c];
+                // The cell's corner nearest `from`, and the one across it.
+                let near: [usize; 3] =
+                    std::array::from_fn(|k| 2 * (cell[k] + usize::from(cell[k] < from[k])));
+                let far: [usize; 3] =
+                    std::array::from_fn(|k| 2 * (cell[k] + usize::from(cell[k] >= from[k])));
                 for order in permutations {
-                    let mut corners = [[2 * a, 2 * b, 2 * c]; 4];
+                    let mut corners = [near; 4];
                     for step in 0..3 {
                         corners[step + 1] = corners[step];
-                        corners[step + 1][order[step]] += 2;
+                        corners[step + 1][order[step]] = far[order[step]];
                     }
                     let x = corners.map(|p| nodes[index(p)]);
                     if signed_volume(x) < 0.0 {

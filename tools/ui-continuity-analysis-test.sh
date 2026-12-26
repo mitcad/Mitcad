@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ContinuityAnalysis.cpp app/commands/ContinuityAnalysis.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/OcctViewer.cpp app/framework/CommandSession.cpp app/framework/Theme.cpp
-# check-all sources: core/model-api/src/continuity.rs core/ffi/src/kernel/edge_continuity.rs core/cpp/bridge/edge_continuity.cpp
+# check-all sources: core/model-api/src/continuity.rs core/ffi-kernel/src/kernel/edge_continuity.rs core/cpp/bridge/edge_continuity.cpp
 # check-all sources: geometry/src/edge_continuity.cpp geometry/include/mitcad/geometry/edge_continuity.hpp
 # check-all sources: tools/ui-scripts/continuity-analysis.mitcad-ui tools/ui-scripts/continuity-analysis.json tools/cli
 # Continuity Analysis (mitcad#2521) through the real UI, the shared input

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// What Machines and Tools…' two sources share (CamMachinesDialog.cpp, the
-// window and its machines; CamToolTable.cpp, its tool table, mitcad#2839):
-// reading the model's JSON, the tools' shapes in words, and the host of a
-// window on a machine library.
+// What Machines and Tools…' sources share (CamMachinesDialog.cpp, the
+// window and its machines; CamToolTable.cpp, its tool table, mitcad#2839;
+// CamMachinesShared.cpp, the fields that keep the length they show and the
+// refusal of one without a length): reading the model's JSON, the tools'
+// shapes in words, and the host of a window on a machine library.
 
 #include <functional>
 #include <optional>
@@ -16,6 +17,8 @@
 #include <QStringList>
 
 #include "CamMachinesDialog.hpp"
+
+class QLineEdit;
 
 namespace mitcad::cammachines {
 
@@ -29,6 +32,17 @@ QString text(const QJsonObject& object, const char* key);
 double numberOf(const QJsonObject& object, const char* key, double fallback = 0.0);
 // A number without trailing zeros, as typed back into a field.
 QString plain(double value);
+// A stored length (or a feed, a length per minute) shown in a field as
+// `shown`, its text in the design's unit; shownLength gives it back exactly
+// while the field still has that text (mitcad#6456: 600 mm shown as 23.622
+// in stays 600 mm), none once it was edited.
+void showLength(QLineEdit* edit, const QString& shown, double millimetres);
+std::optional<double> shownLength(const QLineEdit* edit);
+// The refusal of a field, `what`, that has no length in it, with a length as
+// it could be typed in the design's `unit`: "Stick-Out needs a length, such
+// as 25 mm or 1 in.", in an inch design "… such as 1 in."; each number
+// joined to its unit in every language (mitcad#6774).
+QString lengthRefusal(const QString& what, const QString& unit);
 // The tool shapes by the model's kinds, and a lathe's tool kinds.
 const QStringList& shapeKinds();
 const QStringList& latheKinds();

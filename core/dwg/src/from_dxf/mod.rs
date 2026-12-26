@@ -50,6 +50,20 @@
 //!   strings and handles as they were ([`proxy`]);
 //! - each object's extended data, reactors and extension dictionary.
 //!
+//! What only a left-out entity or object owned (its extension dictionary
+//! with all under it, a table's fields) is left out with it and counted,
+//! and dictionaries, groups, field lists, reactors and extension
+//! dictionaries name only objects the file has ([`belongings`],
+//! mitcad#6524), and so do hatches, leaders, viewports, images and fields
+//! in their own data (mitcad#6533), tables, multileaders and their styles,
+//! context data and multilines, and layers' and entities' materials and
+//! plot styles (mitcad#6535), dimension styles, coordinate systems, block
+//! records, line types, views, viewport table entries, layouts and the
+//! header (mitcad#6548), page setups, extended records and every object's
+//! extended data (mitcad#6551). Whether an entity is written is known
+//! before anything is ([`entities`]), so its block's list, its layout's
+//! viewports and the links beside it name only those written.
+//!
 //! What is left out and counted in [`Written::left_out`], each with the
 //! reason: what the version has no place for (tables, table styles, fields
 //! and the field list in R2000; multileaders, their styles and context
@@ -75,6 +89,7 @@
 //! R2010's but the data storage, with its Reed-Solomon codes, its pages'
 //! checksums and the CRCs of its pages, its maps and its file header).
 
+mod belongings;
 mod common;
 mod context;
 mod entities;
@@ -104,6 +119,12 @@ mod view_tests;
 // Saved layer states through a `.dwg` (mitcad#5323).
 #[cfg(test)]
 mod layer_state_tests;
+// A hatch's spline edges and boundary objects (mitcad#6536).
+#[cfg(test)]
+mod hatch_tests;
+// What a left-out entity owned and what names it (mitcad#6524).
+#[cfg(test)]
+mod belongings_tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -176,10 +197,13 @@ pub struct Written {
 /// (mitcad#6406): a text cell of R2004 lacked its field's handle, and the
 /// class records of tables and multileaders their flags, version, object
 /// count and application. Whether that was all, a strict reader's opening
-/// of the `layout-*` probe files tells. A table is checked in R2007 only
-/// (none read is of R2004 or of R2010 or later), a multileader and its
-/// context data likewise. Their layouts stay, for their tests
-/// ([`write_refused_too`]) and the work on them. Kept as stored, in the
+/// of the `layout-*` probe files tells, each of which has one unchecked
+/// kind only ([`Beyond`], mitcad#6522). A table is checked in R2007 only
+/// (none read is of R2004 or of R2010 or later, nor is any table content
+/// kept beside one of R2007), a multileader likewise (its data of its own
+/// scale has neither the scale's handle nor the flags the specification
+/// gives it: `core/dwg/README.md`). Their layouts stay, for their tests
+/// ([`write_beyond`]) and the work on them. Kept as stored, in the
 /// version they came in, they go back as they were. A version that has
 /// no such kind at all is not this list's
 /// ([`mleader::needs_r2007`], [`table::needs_r2004`]).
@@ -197,17 +221,44 @@ pub const REFUSED: &str =
 
 /// Writes a drawing's DXF groups as a `.dwg` file.
 pub fn write(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
-    write_with(pairs, options, false)
+    write_with(pairs, options, Beyond::default())
 }
 
-/// [`write`] with the kinds [`refused`] written too: for their layouts'
-/// tests.
+/// What a layout's test writes beyond a drawing's file, nothing by default
+/// (mitcad#6522). Each unchecked layout is turned on by itself: a strict
+/// reader's refusal of a file kept for it is then about that layout, not
+/// about another one beside it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Beyond {
+    /// Tables in the versions [`refused`] leaves them out of.
+    pub tables: bool,
+    /// Multileaders and their context data in the versions [`refused`]
+    /// leaves them out of.
+    pub multileaders: bool,
+    /// Objects kept as stored as proxies in every pair of versions
+    /// ([`proxy`]).
+    pub kept_objects: bool,
+    /// Entities kept as stored likewise.
+    pub kept_entities: bool,
+    /// A table cell's override of its alignment as the specification has
+    /// it (a raw short), not as R2007's drawings do (a bit short).
+    pub raw_alignment: bool,
+    /// From R2010 on a table without its block reference's part, which the
+    /// specification does not list there (up to R2007 it does).
+    pub no_reference: bool,
+}
+
+/// [`write`] with what `beyond` turns on: for the layouts' tests.
 #[cfg(test)]
-pub(crate) fn write_refused_too(pairs: &[Pair], options: &Options) -> Result<Written, DwgError> {
-    write_with(pairs, options, true)
+pub(crate) fn write_beyond(
+    pairs: &[Pair],
+    options: &Options,
+    beyond: Beyond,
+) -> Result<Written, DwgError> {
+    write_with(pairs, options, beyond)
 }
 
-fn write_with(pairs: &[Pair], options: &Options, refused_too: bool) -> Result<Written, DwgError> {
+fn write_with(pairs: &[Pair], options: &Options, beyond: Beyond) -> Result<Written, DwgError> {
     let v = options.version;
     if !VERSIONS.contains(&v) {
         return Err(DwgError::Unsupported(format!(
@@ -217,10 +268,11 @@ fn write_with(pairs: &[Pair], options: &Options, refused_too: bool) -> Result<Wr
     }
     let mut doc = Doc::parse(pairs)?;
     let mut cx = Cx::new(v, options.kept_version.unwrap_or(v), &doc);
-    cx.refused_too = refused_too;
+    cx.beyond = beyond;
     cx.bodies = std::mem::take(&mut doc.bodies);
     cx.plan(&doc);
     cx.write_all(&doc);
+    belongings::settle(&mut cx, &doc);
     let time = options.time.unwrap_or_else(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -892,6 +944,9 @@ fn fixed_code(kind: &str) -> Option<u16> {
     })
 }
 
+/// Records of the `OBJECTS` section with their places in it.
+type Numbered<'a> = Vec<(usize, &'a Rec)>;
+
 /// Where an entity is: its space or owner, and the entities before and
 /// after it (R2000's links).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -908,8 +963,8 @@ pub(crate) struct Cx {
     pub v: Version,
     /// The version of the objects kept as stored.
     pub kept_version: Version,
-    /// The kinds [`refused`] written too (their layouts' tests).
-    pub refused_too: bool,
+    /// What is written beyond a drawing's file (the layouts' tests).
+    pub beyond: Beyond,
     pub classes: Vec<Class>,
     /// Names of table entries by table, upper case, to their handles.
     pub names: HashMap<&'static str, HashMap<String, u64>>,
@@ -929,6 +984,10 @@ pub(crate) struct Cx {
     /// Block records' entities in order, by record (the spaces' from the
     /// `ENTITIES` section).
     pub owned: HashMap<u64, Vec<u64>>,
+    /// Where the entities written are that name other objects in their own
+    /// data, by handle: [`belongings`] writes one again when the file does
+    /// not have what it names.
+    pub places: HashMap<u64, Place>,
     /// Handles given to records without one, by (section, index).
     pub given: HashMap<(u8, usize, usize), u64>,
     /// The standard line types (ByLayer, ByBlock, Continuous) made when the
@@ -1031,7 +1090,7 @@ impl Cx {
         Cx {
             v,
             kept_version,
-            refused_too: false,
+            beyond: Beyond::default(),
             classes,
             names: HashMap::new(),
             out: BTreeMap::new(),
@@ -1043,6 +1102,7 @@ impl Cx {
             paper: 0,
             block_of: HashMap::new(),
             owned: HashMap::new(),
+            places: HashMap::new(),
             given: HashMap::new(),
             made_linetypes: Vec::new(),
             made_appids: Vec::new(),
@@ -1079,6 +1139,15 @@ impl Cx {
         if !why.is_empty() && !self.warnings.iter().any(|w| w.starts_with(&first)) {
             self.warnings.push(format!("{first}{why}"));
         }
+    }
+
+    /// Whether a kind is left out of the file as [`refused`].
+    pub fn refuses(&self, kind: &str) -> bool {
+        let written = match kind {
+            "ACAD_TABLE" => self.beyond.tables,
+            _ => self.beyond.multileaders,
+        };
+        refused(kind, self.v) && !written
     }
 
     /// An object's type: its fixed one, else its class's number.
@@ -1118,6 +1187,11 @@ impl Cx {
         let h = self.handle();
         self.given.insert(key, h);
         h
+    }
+
+    /// The handle of the `OBJECTS` section's record at `k`.
+    pub fn object_handle(&mut self, rec: &Rec, k: usize) -> u64 {
+        self.handle_of(rec, (6, k, 0))
     }
 
     /// Plans the handles, names and ownership before anything is written.
@@ -1203,7 +1277,7 @@ impl Cx {
             let mut list = Vec::new();
             for (j, e) in b.entities.iter().enumerate() {
                 let h = self.handle_of(&e.rec, (1, k, j));
-                if entities::supported(self, &e.rec) {
+                if entities::supported(self, &e.rec, h) {
                     list.push(h);
                     if e.rec.kind == "VIEWPORT" {
                         self.viewports.entry(record).or_default().push(h);
@@ -1214,7 +1288,7 @@ impl Cx {
         }
         for (j, e) in doc.entities.iter().enumerate() {
             let h = self.handle_of(&e.rec, (2, 0, j));
-            if entities::supported(self, &e.rec) {
+            if entities::supported(self, &e.rec, h) {
                 let space = self.space_of(&e.rec);
                 self.owned.entry(space).or_default().push(h);
                 if e.rec.kind == "VIEWPORT" {
@@ -1269,8 +1343,17 @@ impl Cx {
             let list: Vec<(usize, &Ent)> = b.entities.iter().enumerate().collect();
             self.write_list(&list, &handles, mode, record, |j| (1, k, j));
         }
-        // The model space and the active paper space.
-        for space in [self.model, self.paper] {
+        // The model space and the active paper space, and any other block
+        // an entity beside theirs names as its owner: its record lists the
+        // entity (mitcad#6551).
+        let mut spaces = vec![self.model, self.paper];
+        for e in &doc.entities {
+            let space = self.space_of(&e.rec);
+            if !spaces.contains(&space) {
+                spaces.push(space);
+            }
+        }
+        for space in spaces {
             if space == 0 {
                 continue;
             }
@@ -1284,21 +1367,30 @@ impl Cx {
                 continue;
             }
             let handles = self.owned.get(&space).cloned().unwrap_or_default();
-            let mode = if space == self.model { 2 } else { 1 };
+            let mode = if space == self.model {
+                2
+            } else if space == self.paper {
+                1
+            } else {
+                0
+            };
             self.write_list(&list, &handles, mode, space, |j| (2, 0, j));
         }
         // Those that name others only where the file has them come last
         // (mitcad#6406).
-        let (last, first): (Vec<&Rec>, Vec<&Rec>) = doc
+        let (last, first): (Numbered, Numbered) = doc
             .objects
             .iter()
-            .partition(|o| matches!(o.kind.as_str(), "SORTENTSTABLE" | "PLOTSETTINGS"));
-        for o in first.into_iter().chain(last) {
-            objects::write(self, o);
+            .enumerate()
+            .partition(|(_, o)| matches!(o.kind.as_str(), "SORTENTSTABLE" | "PLOTSETTINGS"));
+        for (k, o) in first.into_iter().chain(last) {
+            let handle = self.object_handle(o, k);
+            objects::write(self, o, handle);
         }
     }
 
-    /// Writes a list of entities of one owner, linked in order (R2000).
+    /// Writes a list of entities of one owner, linked in the order of the
+    /// owner's `handles` (R2000), which has only entities that are written.
     fn write_list(
         &mut self,
         list: &[(usize, &Ent)],
@@ -1311,32 +1403,34 @@ impl Cx {
         // as entities of a block do: a strict reader takes a space's
         // entities without it as of the wrong type.
         let mode = if self.v >= Version::R2004 { 0 } else { mode };
-        let order: Vec<u64> = list
-            .iter()
-            .map(|(j, e)| self.handle_of(&e.rec, key(*j)))
-            .filter(|h| handles.contains(h))
-            .collect();
+        let mut order: HashMap<u64, usize> = HashMap::with_capacity(handles.len());
+        for (at, h) in handles.iter().enumerate() {
+            order.entry(*h).or_insert(at);
+        }
         for (j, e) in list {
             let h = self.handle_of(&e.rec, key(*j));
             // An entity left out (not in the owner's list) links to
             // nothing: it is not written.
-            let at = order.iter().position(|x| *x == h);
+            let at = order.get(&h).copied();
             let place = Place {
                 mode,
                 owner,
-                prev: at.and_then(|a| a.checked_sub(1)).map_or(0, |a| order[a]),
-                next: at.and_then(|a| order.get(a + 1)).copied().unwrap_or(0),
+                prev: at.and_then(|a| a.checked_sub(1)).map_or(0, |a| handles[a]),
+                next: at.and_then(|a| handles.get(a + 1)).copied().unwrap_or(0),
             };
             entities::write(self, e, h, place);
         }
     }
 
-    /// The values of the R2000 header.
+    /// The values of the header, naming only objects of `objects`, those
+    /// the file has (mitcad#6548).
     fn header_r2000(&self, doc: &Doc, time: f64, objects: &BTreeMap<u64, Vec<u8>>) -> HeaderR2000 {
         let named = doc
             .objects
             .iter()
             .find(|o| o.kind == "DICTIONARY" && o.owner == 0);
+        let there = |h: u64| objects.contains_key(&h);
+        let there_or_none = |h: u64| if there(h) { h } else { 0 };
         let entry = |name: &str| -> u64 {
             let Some(root) = named else {
                 return 0;
@@ -1353,7 +1447,7 @@ impl Cx {
                     break;
                 }
             }
-            found
+            there_or_none(found)
         };
         let var_name = |name: &str, code: i32, table: &str, default: &str| -> u64 {
             let n = doc.var(name).text(code);
@@ -1367,7 +1461,7 @@ impl Cx {
                 h => h,
             }
         };
-        let mline_style = objects_named(doc, "MLINESTYLE", "Standard");
+        let mline_style = objects_named(doc, "MLINESTYLE", "Standard", there);
         let (day, ms) = julian(time);
         let mut hash = Fnv::default();
         hash.add(&time.to_le_bytes());
@@ -1398,7 +1492,7 @@ impl Cx {
                 controls: TABLES.map(|t| self.controls.get(t.0).copied().unwrap_or(0)),
                 groups: entry("ACAD_GROUP"),
                 mline_styles: entry("ACAD_MLINESTYLE"),
-                named_objects: named.map_or(0, |n| n.handle),
+                named_objects: named.map_or(0, |n| there_or_none(n.handle)),
                 layouts: entry("ACAD_LAYOUT"),
                 plot_settings: entry("ACAD_PLOTSETTINGS"),
                 plot_styles: entry("ACAD_PLOTSTYLENAME"),
@@ -1444,9 +1538,13 @@ impl Cx {
 }
 
 /// The handle of an object of a kind by its name (2), else the first of
-/// the kind.
-fn objects_named(doc: &Doc, kind: &str, name: &str) -> u64 {
-    let of_kind = || doc.objects.iter().filter(|o| o.kind == kind);
+/// the kind, of those that are `there`; 0 for none.
+fn objects_named(doc: &Doc, kind: &str, name: &str, there: impl Fn(u64) -> bool) -> u64 {
+    let of_kind = || {
+        doc.objects
+            .iter()
+            .filter(|o| o.kind == kind && there(o.handle))
+    };
     of_kind()
         .find(|o| o.g().text(2).trim().eq_ignore_ascii_case(name))
         .or_else(|| of_kind().next())
@@ -1603,6 +1701,35 @@ impl Cx {
         st.version.unwrap_or(self.kept_version)
     }
 
+    /// The bytes of a record kept as stored in the file's version, for the
+    /// file: an entity at `place` linked to those around it. An error when
+    /// its bytes do not read, which no place changes.
+    fn stored_bytes(
+        &self,
+        rec: &Rec,
+        st: &Stored,
+        handle: u64,
+        place: Option<Place>,
+    ) -> Result<Vec<u8>, DwgError> {
+        // Its class's number now, by its type's name (a proxy keeps its
+        // class's as it was).
+        let code = if rec.kind.starts_with("ACAD_PROXY_") {
+            None
+        } else {
+            self.type_code(&rec.kind).filter(|c| *c >= 500)
+        };
+        let linked = match place.filter(|_| self.v <= Version::R2000) {
+            Some(place) => Some(Stored {
+                version: st.version,
+                type_code: st.type_code,
+                handle_bits: st.handle_bits,
+                bytes: relinked(&st.bytes, self.v, place)?,
+            }),
+            None => None,
+        };
+        stored_object(linked.as_ref().unwrap_or(st), self.v, handle, code)
+    }
+
     /// Writes a record kept as stored: in the file's version as it was,
     /// of another as a proxy ([`proxy`]) or left out, counted. True when
     /// the record was one kept as stored.
@@ -1627,30 +1754,7 @@ impl Cx {
             }
             return true;
         }
-        // Its class's number now, by its type's name (a proxy keeps its
-        // class's as it was).
-        let code = if rec.kind.starts_with("ACAD_PROXY_") {
-            None
-        } else {
-            self.type_code(&rec.kind).filter(|c| *c >= 500)
-        };
-        let linked = match place.filter(|_| self.v <= Version::R2000) {
-            Some(place) => match relinked(&st.bytes, self.v, place) {
-                Ok(bytes) => Some(Stored {
-                    version: st.version,
-                    type_code: st.type_code,
-                    handle_bits: st.handle_bits,
-                    bytes,
-                }),
-                Err(e) => {
-                    let why = format!("its stored bytes do not read ({e})");
-                    self.leave(&rec.kind, &why);
-                    return true;
-                }
-            },
-            None => None,
-        };
-        match stored_object(linked.as_ref().unwrap_or(st), self.v, handle, code) {
+        match self.stored_bytes(rec, st, handle, place) {
             Ok(bytes) => {
                 self.out.insert(handle, bytes);
             }

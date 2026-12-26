@@ -14,6 +14,7 @@
 //!   profile's layers (cut and crease for board) or PDF with cuts solid,
 //!   creases dashed and reverse creases chain-dotted.
 
+use mitcad_model_commands::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

@@ -34,6 +34,8 @@ use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::material::{DEFAULT_MATERIAL, Material, VariantMatch};
 use crate::print_analysis::DEFAULT_MATERIAL as PRINT_DEFAULT_MATERIAL;
+use crate::print_files::profile_id_key;
+use crate::print_files::user_preset::{self, ChosenPresets, UserPreset};
 use crate::print_keys::{self, Dialect, KeyDef, PrintSet};
 use crate::print_library::{BasedOn, ItemData, ItemKind};
 use crate::print_profile::{
@@ -110,6 +112,9 @@ pub struct EffectivePrint {
     pub slicer: BTreeMap<String, BTreeMap<String, (String, PrintFrom)>>,
     /// The printer profile's raw blocks by slicer id.
     pub raw: BTreeMap<String, BTreeMap<String, Value>>,
+    /// The slicers' user presets the settings name, as they were imported
+    /// (mitcad#6767).
+    pub user_presets: ChosenPresets,
     /// The body's Infill Zones (mitcad#6068): over the infill density where
     /// they are.
     pub infill_zones: Option<super::EffectiveZones>,
@@ -134,6 +139,15 @@ impl EffectivePrint {
             .and_then(Value::as_str)
             .map(str::to_owned)
     }
+}
+
+/// The user presets a material's filament values name (mitcad#6767).
+pub(crate) fn filament_presets(
+    material: &Material,
+    filament: &BTreeMap<String, (Value, PrintFrom)>,
+) -> BTreeMap<String, UserPreset> {
+    let names = filament.get("filament_settings_id").map(|(names, _)| names);
+    user_preset::named(&material.user_presets, names)
 }
 
 /// The own type of a kind's profile choice: the design's profiles of the
@@ -249,7 +263,8 @@ fn inside_outline(point: [f64; 2], outline: &[[f64; 2]], tolerance: f64) -> bool
 
 impl DocState {
     /// A profile of the design by id.
-    pub(crate) fn print_profile(&self, id: &str) -> Option<&PrintProfile> {
+    #[doc(hidden)]
+    pub fn print_profile(&self, id: &str) -> Option<&PrintProfile> {
         self.print_profiles.iter().find(|p| p.id == id)
     }
 
@@ -330,7 +345,8 @@ impl DocState {
     /// import): one the design has as it is stays; one whose id is taken
     /// by another gets a free id, one whose name is taken another name.
     /// The id it has here.
-    pub(crate) fn add_print_profile(&mut self, profile: PrintProfile) -> String {
+    #[doc(hidden)]
+    pub fn add_print_profile(&mut self, profile: PrintProfile) -> String {
         if let Some(mine) = self.print_profile(&profile.id)
             && *mine == profile
         {
@@ -904,7 +920,8 @@ impl<K: Kernel> Document<K> {
     /// (`variant`, an index of its variants, mitcad#1054) over them, its
     /// density as `filament_density` and the colour of the appearance it
     /// prints with (`look`, mitcad#1055) as `filament_colour`: always that
-    /// appearance's, never a colour of the material's own.
+    /// appearance's, never a colour of the material's own; with its alpha
+    /// when it is kept with one (mitcad#6675).
     pub(crate) fn filament_values(
         &self,
         material: &Material,
@@ -920,13 +937,10 @@ impl<K: Kernel> Document<K> {
             (json!(material.density), from()),
         );
         out.remove("filament_colour");
-        if let Some(color) = look
-            .and_then(|a| self.appearance(a))
-            .map(|a| a.display_color())
-        {
+        if let Some(look) = look.and_then(|a| self.appearance(a)) {
             out.insert(
                 "filament_colour".to_owned(),
-                (json!(hex_color(color)), from()),
+                (json!(look.filament_colour()), from()),
             );
         }
         out
@@ -1010,8 +1024,17 @@ impl<K: Kernel> Document<K> {
                     if chosen.is_none() {
                         *chosen = Some((profile.id.clone(), *owner));
                     }
+                    let id_key = profile_id_key(kind);
                     for (key, value) in &profile.values {
                         if !out.values.contains_key(key) {
+                            if key == id_key {
+                                let presets =
+                                    user_preset::named(&profile.user_presets, Some(value));
+                                match kind {
+                                    ProfileKind::Printer => out.user_presets.printer = presets,
+                                    ProfileKind::Process => out.user_presets.process = presets,
+                                }
+                            }
                             out.values.insert(
                                 key.clone(),
                                 (
@@ -1112,6 +1135,7 @@ impl<K: Kernel> Document<K> {
         out.variant = material.variant_for(&printer);
         let variant = out.variant.map(|(i, _)| i);
         out.filament = self.filament_values(material, variant, look);
+        out.user_presets.filament = filament_presets(material, &out.filament);
         let (_, material_slicer) = material.values_with(variant);
         for (dialect, keys) in &material_slicer {
             let mine = out.slicer.entry(dialect.clone()).or_default();
@@ -1447,6 +1471,7 @@ impl<K: Kernel> Document<K> {
                     let mut value = serde_json::to_value(p).expect("profiles serialize");
                     if let Value::Object(fields) = &mut value {
                         fields.remove("raw");
+                        fields.remove("user_presets");
                     }
                     value["raw_slicers"] = json!(p.raw.keys().collect::<Vec<_>>());
                     let chosen = PropertyValue::Text(p.id.clone());

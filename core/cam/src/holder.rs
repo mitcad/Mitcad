@@ -139,7 +139,7 @@ pub const SYSTEMS: [NoseSystem; 10] = [
     collet("ER32", 50.0, 30.0, 2.0, 20.0),
     collet("ER40", 63.0, 34.0, 3.0, 26.0),
     collet("ER50", 78.0, 42.0, 6.0, 34.0),
-    // The shop's DC16 slim chucks on BT40 (user, 2026-12-08): Ø32 and 55
+    // The shop's DC16 slim chucks on BT40: Ø32 and 55
     // mm long under the flange.
     slim("DC16", 32.0, 55.0, 3.0, 16.0),
     chuck("APU13", 54.0, 60.0, 1.0, 13.0),

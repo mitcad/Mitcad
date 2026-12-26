@@ -126,12 +126,9 @@ void labelTests() {
   // The drawing view sketch's Finish Sketch keeps its name in English; a
   // language shortens it where the name is too wide (mitcad#5882).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_finish")) == QStringLiteral("Finish Sketch"));
-  // Plot Style Tables… and Sketch Rectangle are too wide in English too in
-  // Linux's interface font; the sketch's Rectangle and Dimension stay apart
-  // from the drawing's own (mitcad#6414).
+  // Plot Style Tables… is too wide in English too in Linux's interface font
+  // (mitcad#6414).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.plot_style_tables")) == QStringLiteral("Plot Styles"));
-  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_rectangle")) == QStringLiteral("Sketch Rect."));
-  CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_dimension")) == QStringLiteral("Sketch Dim."));
   // Thermal Settings and Heat Generation are too wide in English too in
   // Linux's interface font; Copy Study keeps its name.
   CHECK(mitcad::defaultShortLabel(QStringLiteral("simulate.thermal_settings")) == QStringLiteral("Thermal Set."));

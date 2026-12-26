@@ -23,10 +23,11 @@ use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use super::effects::names_participants;
 use super::mapping::map_params;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, Operation,
-    References, is_false,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    Operation, References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, BooleanPiece, Kernel};
@@ -155,6 +156,12 @@ pub struct LinkedSource {
     /// person confirms (Re-attach): the reference stays broken until then.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub proposed: std::collections::BTreeSet<u32>,
+    /// The threads its source design gives it (mitcad#6575, mitcad#6703,
+    /// `document/cosmetic_threads.rs`), in this body's coordinates: the
+    /// `interference` query recognises mating threads by them. None: a link
+    /// saved before them (recorded when its unchanged file is next read).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<crate::document::LinkedThreads>,
 }
 
 /// A map by face number as a JSON object (mitcad#2926): its keys are the
@@ -254,7 +261,8 @@ impl<P> BaseDef<P> {
 
     /// The id of new body `i`: the body it replaces, else
     /// `<feature>.b<number>` (its number, else `i`).
-    pub(crate) fn body_uid(&self, feature: crate::ids::FeatureUid, i: u32) -> BodyUid {
+    #[doc(hidden)]
+    pub fn body_uid(&self, feature: crate::ids::FeatureUid, i: u32) -> BodyUid {
         self.replaces.get(i as usize).copied().unwrap_or_else(|| {
             let number = self.bodies.get(i as usize).and_then(|b| b.number);
             BodyUid::new(feature, number.unwrap_or(i))
@@ -355,6 +363,23 @@ impl FeatureInfo for BaseDef {
 
     fn new_component(&self) -> bool {
         self.operation == Operation::NewComponent
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        let joined = ChangedBodies::by_operation(self.operation, &self.participants);
+        if self.replaces.is_empty() {
+            joined.making_own_bodies()
+        } else {
+            joined.with(self.replaces.iter().copied())
+        }
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn names_its_bodies(&self) -> bool {
+        names_participants(self.operation, &self.participants)
     }
 }
 
@@ -820,7 +845,8 @@ pub(crate) fn lump_needles<K: Kernel>(kernel: &K, mut own: Vec<K::Shape>) -> Vec
 #[derive(Clone)]
 pub struct Brep(Arc<BrepData>);
 
-struct BrepData {
+#[doc(hidden)]
+pub struct BrepData {
     /// None for a reference.
     bytes: Option<Vec<u8>>,
     size: u64,
@@ -1527,6 +1553,7 @@ mod needle_tests {
                 max: size,
             }),
             parts: Vec::new(),
+            prisms: Vec::new(),
         }
     }
 

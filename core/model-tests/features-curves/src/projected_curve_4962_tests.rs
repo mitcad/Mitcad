@@ -325,7 +325,7 @@ fn a_spline_projected_along_a_picked_direction() {
 }
 
 #[test]
-fn a_projection_that_misses_or_falls_apart_is_refused_in_words() {
+fn a_projection_that_misses_is_refused_in_words_and_one_on_both_sides_kept() {
     // Nothing where the projection meets the faces.
     let mut doc = design(kernel_giving(Vec::new()), "xy");
     let curve = add(&mut doc, projected(json!({"both_sides": false})));
@@ -335,7 +335,8 @@ fn a_projection_that_misses_or_falls_apart_is_refused_in_words() {
             && message.contains("project the other way, or both ways"),
         "{message}"
     );
-    // Two loops apart (both sides of a cylinder): one curve is wanted.
+    // Two loops apart (both sides of a cylinder): both kept (mitcad#6788),
+    // as far from where the circle starts, at (35, 20, 0), as each other.
     let far = Curve3::Conic {
         center: [30.0, 20.0, -20.0],
         normal: [0.0, 0.0, 1.0],
@@ -347,18 +348,46 @@ fn a_projection_that_misses_or_falls_apart_is_refused_in_words() {
         closed: true,
     };
     doc.clear_memory_cache();
-    *doc.kernel().crossing.borrow_mut() = Some(vec![loop_on_face(), far]);
+    *doc.kernel().crossing.borrow_mut() = Some(vec![far.clone(), loop_on_face()]);
     command(
         &mut doc,
         json!({"cmd": "edit_feature", "uid": curve, "def": projected(json!({}))}),
     );
-    let message = error(&doc, &curve);
-    assert!(
-        message.contains("fall in 2 separate pieces") && message.contains("one way only"),
-        "{message}"
+    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
+    let made = |doc: &Document<MockKernel>| -> Vec<(String, Curve3)> {
+        doc.feature_curve(uid(&curve))
+            .expect("a curve")
+            .iter()
+            .map(|p| (p.name.clone(), p.curve.clone()))
+            .collect()
+    };
+    assert_eq!(
+        made(&doc),
+        [
+            (format!("{curve}:curve1"), loop_on_face()),
+            (format!("{curve}:curve2"), far.clone())
+        ]
     );
-    // No coordinates or names in the words.
-    assert!(!message.contains('('), "{message}");
+    // A Pipe along both is refused in words, without coordinates or names.
+    let pipe = add(
+        &mut doc,
+        json!({"type": "pipe", "path": {"feature": curve}, "size": 2, "operation": "new_body"}),
+    );
+    let FeatureStatus::Failed(refused) = status(&doc, &pipe) else {
+        panic!("the pipe did not fail");
+    };
+    assert!(
+        refused.message.contains("in 2 separate runs") && !refused.message.contains('('),
+        "{refused:?}"
+    );
+    // A keep point under the block keeps the loop there, and the pipe runs
+    // round it.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": curve, "def": projected(json!({"keep": [30, 26, -19]}))}),
+    );
+    assert_eq!(made(&doc), [(format!("{curve}:curve1"), far)]);
+    assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
 }
 
 #[test]

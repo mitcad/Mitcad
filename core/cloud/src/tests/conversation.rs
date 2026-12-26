@@ -5,7 +5,9 @@
 //! version uploaded. Before the folder's file is written without it, the
 //! conversation is kept in a single-file copy outside the project
 //! (mitcad#3620): on a save, an upload and a folder made a project; files
-//! copied from a local project that keeps its own are not copied again.
+//! copied from a local project that keeps its own are not copied again. A
+//! part of a local project whose saved history cannot go is refused before a
+//! project is made for it (mitcad#6461).
 
 use serde_json::{Value, json};
 
@@ -53,7 +55,7 @@ fn a_design_with_a_saved_conversation_is_uploaded_without_it() {
 fn a_saved_history_that_holds_a_conversation_is_not_moved() {
     let saved = |text: &str| crate::workcopy::Saved {
         content: text.as_bytes().to_vec(),
-        breps: Vec::new(),
+        stored: Vec::new(),
         message: String::new(),
     };
     let clean = "{\"format\": \"mitcad\", \"version\": 2}";
@@ -251,4 +253,101 @@ fn a_folder_made_a_cloud_project_keeps_a_conversation_outside_it() {
     assert_eq!(std::fs::read(&original).expect("design"), before);
     let copied = std::fs::read_to_string(target.join("shelf.mitcad")).expect("copy");
     assert!(!conversation::has_conversation(&copied));
+}
+
+/// Runs git in `root`; false when git is not installed.
+fn git(root: &std::path::Path, args: &[&str]) -> bool {
+    let Ok(output) = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["-c", "user.name=Ada Example"])
+        .args(["-c", "user.email=ada@example.invalid"])
+        .args(args)
+        .output()
+    else {
+        return false;
+    };
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
+/// mitcad#6461: one part of a local project moved with all its saved
+/// history. A saved version that holds a conversation (committed by another
+/// program; MitCad records none), or whose B-rep data is missing from the
+/// history, is refused before anything is made: no project in MitCad Cloud,
+/// nothing in the new folder, so a second try into it works. Another part
+/// of the same project, whose own files' history is fine, moves.
+#[test]
+fn a_part_whose_history_cannot_go_is_refused_before_a_project_is_made() {
+    let fake = FakeService::start(seeded());
+    sign_in(&fake);
+    let browse = super::ok(json!({"cmd": "browse", "service": fake.address}));
+    let personal = browse["spaces"][0]["root_id"].clone();
+    let base = super::scratch("conversation-part");
+    let source = base.join("Workbench");
+    let author = mitcad_vcs::Identity::new("Ada Example", "ada@example.invalid").expect("author");
+    let (repo, _) = mitcad_vcs::ProjectRepo::init(&source, Some(&author)).expect("project");
+    let empty = mitcad_model::file::empty_design();
+    let mut bodiless: Value = serde_json::from_str(&empty).expect("design");
+    bodiless["features"] = json!([{"type": "base", "bodies": [{"brep": {
+        "sha256": mitcad_model::Sha256::of(b"a body that is nowhere").to_string()}}]}]);
+    let designs = [
+        ("legs/leg.mitcad", empty.clone()),
+        ("top/board.mitcad", empty.clone()),
+        ("vise/jaw.mitcad", bodiless.to_string()),
+    ];
+    for (path, text) in &designs {
+        let full = source.join(path);
+        std::fs::create_dir_all(full.parent().expect("folder")).expect("folder");
+        std::fs::write(full, text).expect("design");
+    }
+    let saved: Vec<std::path::PathBuf> =
+        designs.iter().map(|(path, _)| source.join(path)).collect();
+    repo.commit(&saved, "Workbench", &author).expect("commit");
+    // The leg's second version holds a conversation, its file now does not.
+    put_conversation(&source.join("legs/leg.mitcad"));
+    let recorded = git(&source, &["add", "legs/leg.mitcad"])
+        && git(&source, &["commit", "-q", "-m", "With a chat"]);
+    std::fs::write(source.join("legs/leg.mitcad"), &empty).expect("design");
+    if !recorded {
+        eprintln!("git is not installed: the version with a conversation is skipped");
+    }
+
+    let copies = base.join("copies");
+    let move_part = |part: &str| {
+        super::cmd(
+            json!({"cmd": "create_project", "service": fake.address, "parent_id": personal,
+                   "name": part, "source": source.to_string_lossy(), "part": part,
+                   "history": "all", "dir": copies.join(part).to_string_lossy()}),
+        )
+    };
+    let mut refusals = vec![("vise", "B-rep data")];
+    if recorded {
+        refusals.push(("legs", "chat conversation"));
+    }
+    for (part, why) in refusals {
+        let refused = move_part(part);
+        assert_eq!(refused["error"]["class"], "invalid", "{refused}");
+        assert!(
+            refused["error"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains(why)),
+            "{refused}"
+        );
+        assert!(
+            !fake.world().state_has_project(part),
+            "a project was made for {part}"
+        );
+        assert!(!copies.join(part).exists(), "a folder was made for {part}");
+    }
+
+    let moved = move_part("top");
+    assert!(moved["error"].is_null(), "{moved}");
+    assert_eq!(moved["history_versions"], 1, "{moved}");
+    assert!(copies.join("top/board.mitcad").is_file());
+    assert_eq!(super::versions_of(&fake, "board.mitcad"), 1);
 }

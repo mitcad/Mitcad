@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/print app/browser/BrowserController.cpp app/MainWindow.cpp app/files/MainWindowPrint.cpp
-# check-all sources: core/model/src/print_library.rs core/model/src/document/library_items.rs
+# check-all sources: core/model-leaves/src/print_library.rs core/model/src/document/library_items.rs
 # check-all sources: core/model-api/src/print_profiles.rs tools/cli
 # Input-driven Windows UI test of the print managers (mitcad#1135) in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted), as

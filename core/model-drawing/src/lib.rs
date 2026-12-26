@@ -158,6 +158,9 @@ pub mod table_dock;
 pub mod seen_ellipse;
 #[cfg(test)]
 mod seen_ellipse_6148_tests;
+// A hole callout's pitch circle and the placeholders of its Replace Value
+// (mitcad#6706).
+pub mod hole_words;
 
 use std::sync::Arc;
 

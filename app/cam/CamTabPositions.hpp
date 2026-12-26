@@ -11,6 +11,8 @@
 #include <functional>
 
 #include <QJsonArray>
+#include <QJsonValue>
+#include <QString>
 
 namespace mitcad::cam {
 
@@ -23,6 +25,13 @@ SelectionItem tabPosition(const SelectionItem& clicked, const Selection& held, d
 // How near a held tab's middle a click is on it (mm): half the Tab Width,
 // `width` in mm (not a number: not known yet).
 double tabReach(double width);
+
+// The pick of a reference that is a place itself, `{"point": [x, y, z]}` in
+// the coordinates of `occurrence`: a tab's, and any point of a setup or an
+// operation whose sketch or construction point went when its part became
+// the bodies of the component above (mitcad#6681). An invalid item for
+// another reference.
+SelectionItem placeItem(const QJsonValue& at, const QString& occurrence);
 
 // The picks of an operation's `tabs.positions`, to edit it; `itemsOf`
 // gives those that are references to the design.

@@ -6,6 +6,7 @@
 //! studies".
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -13,9 +14,9 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::dispatch::named_enum;
 use super::simulation_experimental::marked;
-use mitcad_fea::Stage;
 use mitcad_fea::probe::{locate, node_value_at, values_at};
 use mitcad_fea::store::StoredResults;
+use mitcad_fea::{IncrementEnd, LoopProgress, Stage};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
@@ -52,6 +53,9 @@ use mitcad_model::simulation::propeller::StudyPropeller;
 // Airflow studies (mitcad#6076).
 use super::simulation_airflow::{self, FlowMoment, PreparedFlow};
 use mitcad_model::simulation::airflow::StudyAirflow;
+// Cooling studies (mitcad#6431).
+use super::simulation_cooling::{self, CoolingSolve, is_cooling};
+use mitcad_model::simulation::cooling::StudyCooling;
 // Pump studies (mitcad#6075).
 use super::simulation_pump::{self as pump_study, PumpSolve};
 use mitcad_model::simulation::pump::StudyPump;
@@ -62,14 +66,23 @@ use mitcad_model::simulation::aerodynamics::StudyAerodynamics;
 // (mitcad#6149).
 use super::{simulation_mesh, simulation_reactions};
 // What the stresses are measured against.
+use super::simulation_rubber;
 use super::simulation_safety::{self, Placed, Strengths, largest_on_idealised, lowest_factor};
 // Thermal studies over time (mitcad#6152).
 use super::simulation_transient::{self as transient, TIME_TO_REACH};
 use super::simulation_warnings;
+// What is drawn over the results (mitcad#6728).
+use super::simulation_overlays as overlays;
 use mitcad_model::simulation::transient::StudyOverTime;
 // Fatigue studies (mitcad#6150).
 use super::simulation_fatigue::{self as fatigue_study, FatigueSolve};
 use mitcad_model::simulation::fatigue::StudyFatigue;
+// Vibration studies (mitcad#6433).
+use super::simulation_vibration as vibration_study;
+use mitcad_model::simulation::vibration::StudyVibration;
+// Drop studies (mitcad#6432).
+use super::simulation_drop as drop_study;
+use mitcad_model::simulation::drop::StudyDrop;
 
 /// A material override in a command: the body by uid or name.
 #[derive(Debug, Deserialize)]
@@ -130,6 +143,9 @@ struct StudyParts {
     flight: Option<StudyFlight>,
     fatigue: Option<StudyFatigue>,
     over_time: Option<OverTimeInput>,
+    vibration: Option<StudyVibration>,
+    drop: Option<StudyDrop>,
+    cooling: Option<Value>,
 }
 
 /// A thermal study's settings over time in a command (mitcad#6152): in
@@ -261,6 +277,17 @@ named_enum! {
             /// (mitcad#6150), in their file form.
             #[serde(default)]
             fatigue: Option<StudyFatigue>,
+            /// What shakes a vibration study's bodies, its frequencies and
+            /// damping (mitcad#6433), in their file form.
+            #[serde(default)]
+            vibration: Option<StudyVibration>,
+            /// A drop study's fall or knock (mitcad#6432), in its file form.
+            #[serde(default)]
+            drop: Option<StudyDrop>,
+            /// A cooling study's heat, air, fans and vents (mitcad#6431), in
+            /// their file form, bodies also by name.
+            #[serde(default)]
+            cooling: Option<Value>,
         },
         "edit_simulation_study" => EditSimulationStudy {
             name: String,
@@ -368,6 +395,19 @@ named_enum! {
             /// the study's.
             #[serde(default)]
             fatigue: Option<StudyFatigue>,
+            /// What shakes a vibration study's bodies, its frequencies and
+            /// damping (mitcad#6433), in their file form; the whole object
+            /// replaces the study's.
+            #[serde(default)]
+            vibration: Option<StudyVibration>,
+            /// A drop study's fall or knock (mitcad#6432), in its file form.
+            #[serde(default)]
+            drop: Option<StudyDrop>,
+            /// A cooling study's heat, air, fans and vents (mitcad#6431), in
+            /// their file form, bodies also by name; the whole object replaces
+            /// the study's.
+            #[serde(default)]
+            cooling: Option<Value>,
         },
         "delete_simulation_study" => DeleteSimulationStudy {
             name: String,
@@ -432,6 +472,18 @@ named_enum! {
         "use_simulation_infill" => UseSimulationInfill {
             name: String,
         },
+        // A cooling study's heat transfer coefficients as a thermal study's
+        // convections (mitcad#6431).
+        "use_simulation_cooling" => UseSimulationCooling {
+            /// The cooling study.
+            name: String,
+            /// The thermal study that takes them.
+            thermal: String,
+            /// Whether what the faces radiate is counted in; true when left
+            /// out.
+            #[serde(default)]
+            radiation: Option<bool>,
+        },
     }
 }
 
@@ -476,6 +528,11 @@ pub(super) struct ResultsQuery {
     /// out.
     #[serde(default)]
     time: Option<f64>,
+    /// Whether a nonlinear study that is being solved answers with the load
+    /// steps kept so far (mitcad#6969); its last results before the first
+    /// one.
+    #[serde(default)]
+    so_far: bool,
 }
 
 impl ResultsQuery {
@@ -488,6 +545,7 @@ impl ResultsQuery {
             at,
             cache: None,
             time: None,
+            so_far: false,
         }
     }
 
@@ -608,9 +666,28 @@ pub(super) fn extremes(points: &[[f64; 3]], values: &[f64]) -> (Value, Value) {
 fn telling_extremes(quantity: &str) -> [bool; 2] {
     match quantity {
         "safety_factor" | "print_safety" | "material_safety" | "layer_safety" => [true, false],
-        "von_mises" | "tresca" | "equivalent_strain" | "plastic_strain" | "displacement"
+        "von_mises"
+        | "tresca"
+        | "equivalent_strain"
+        | "stretch"
+        | "plastic_strain"
+        | "displacement"
+        | drop_study::PERMANENT
         | "heat_flux" => [false, true],
         "infill_density" | "infill_zones" | transient::TIME_TO_REACH => [false, false],
+        // A vibration's sizes (mitcad#6433).
+        "largest_stress"
+        | "stress"
+        | "largest_displacement"
+        | "largest_acceleration"
+        | "acceleration"
+        | "rms_stress"
+        | "three_sigma_stress"
+        | "rms_displacement"
+        | "three_sigma_displacement"
+        | "rms_acceleration"
+        | "three_sigma_acceleration" => [false, true],
+        "stress_frequency" => [false, false],
         _ => [true, true],
     }
 }
@@ -621,7 +698,7 @@ fn telling_extremes(quantity: &str) -> [bool; 2] {
 /// lowest and highest, by more than a hundredth of all the values (of the
 /// lowest shown for a factor, whose values run up to a cap); null where the
 /// field shows it.
-fn hidden_extremes(
+pub(super) fn hidden_extremes(
     mesh: &mitcad_fea::Mesh,
     bodies: &[String],
     quantity: &str,
@@ -696,13 +773,24 @@ fn joined_hidden(first: &Value, second: &Value, dx: f64, range: [f64; 2]) -> Val
 #[serde(deny_unknown_fields)]
 pub(super) struct GlyphsQuery {
     study: String,
+    /// A support in its file form, drawn as if the study had it
+    /// (mitcad#6728: a panel's before its OK).
+    #[serde(default)]
+    support: Option<StudySupport>,
+    /// A load likewise.
+    #[serde(default)]
+    load: Option<StudyLoad>,
+    /// The support or load it stands in for; beside the study's own when
+    /// left out.
+    #[serde(default)]
+    replaces: Option<String>,
 }
 
 fn flat3<const N: usize>(items: &[[[f64; 3]; N]]) -> Vec<f64> {
     items.iter().flatten().flatten().copied().collect()
 }
 
-fn glyph_json(glyph: &Glyph) -> Value {
+pub(super) fn glyph_json(glyph: &Glyph) -> Value {
     let mut out = json!({
         "kind": glyph.kind.name(),
         "name": glyph.name,
@@ -728,6 +816,70 @@ fn glyph_json(glyph: &Glyph) -> Value {
     out
 }
 
+/// `item` put in `items` in place of the one named `replaces`, else after
+/// them; whether there was one to replace.
+fn put_item<T>(
+    items: &mut Vec<T>,
+    item: T,
+    name: impl Fn(&T) -> &str,
+    replaces: Option<&str>,
+) -> bool {
+    let Some(replaced) = replaces else {
+        items.push(item);
+        return true;
+    };
+    match items.iter_mut().find(|i| name(i) == replaced) {
+        Some(place) => {
+            *place = item;
+            true
+        }
+        None => false,
+    }
+}
+
+/// The glyphs a `simulation_glyphs` query asks for.
+fn study_glyphs<K: Kernel>(doc: &Document<K>, query: &GlyphsQuery) -> Result<Vec<Glyph>, ApiError> {
+    if query.support.is_none() && query.load.is_none() {
+        return Ok(doc.simulation_glyphs(&query.study)?);
+    }
+    let mut study = doc.simulation_study(&query.study)?.clone();
+    let replaces = query.replaces.as_deref();
+    let (what, found) = match (&query.support, &query.load) {
+        (Some(_), Some(_)) => {
+            return Err(ApiError(
+                "the glyphs are drawn with either a support or a load, not both".to_owned(),
+            ));
+        }
+        (Some(support), None) => (
+            "support",
+            put_item(
+                &mut study.supports,
+                support.clone(),
+                |s| s.name.as_str(),
+                replaces,
+            ),
+        ),
+        (None, Some(load)) => (
+            "load",
+            put_item(
+                &mut study.loads,
+                load.clone(),
+                |l| l.name.as_str(),
+                replaces,
+            ),
+        ),
+        (None, None) => ("", true),
+    };
+    if !found {
+        return Err(ApiError(format!(
+            "{} has no {what} {}",
+            query.study,
+            replaces.unwrap_or_default()
+        )));
+    }
+    Ok(doc.simulation_glyphs_of(&study))
+}
+
 /// The `simulation_glyphs` query: `study` and `glyphs`, the supports, then
 /// the loads, then each contact's two sides (a suppressed contact none),
 /// each with `kind` (`support`, `load`, `contact`), `name`, `type` (as the
@@ -738,12 +890,13 @@ fn glyph_json(glyph: &Glyph) -> Value {
 /// `length` in mm, scaled to the load's value among the study's loads of
 /// its kind; `double` for a moment), `hatched` when the view hatches its
 /// triangles (a pressure's faces, a load's area), all in the design's
-/// coordinates.
+/// coordinates. With a `support` or a `load` (mitcad#6728) the study's as
+/// if it had that one, in place of the one it `replaces`; nothing changes.
 pub(super) fn glyphs_json<K: Kernel>(
     doc: &Document<K>,
     query: &GlyphsQuery,
 ) -> Result<Value, ApiError> {
-    let glyphs = doc.simulation_glyphs(&query.study)?;
+    let glyphs = study_glyphs(doc, query)?;
     Ok(json!({
         "study": query.study,
         "glyphs": glyphs.iter().map(glyph_json).collect::<Vec<_>>(),
@@ -807,8 +960,8 @@ pub(super) struct DiagnoseQuery {
 /// mitcad#5949), `poor_elements` (those with a radius ratio under 0.3 by the
 /// places they lie at) and `quality` with `min_dihedral`, `max_dihedral`,
 /// `min_radius_ratio`, `mean_radius_ratio`, `min_scaled_jacobian`,
-/// `slivers` and `radius_ratios`), the body in its own coordinates; with a
-/// `reference`, also `reference`: its `tool` and
+/// `min_jacobian_ratio` (mitcad#6764), `slivers` and `radius_ratios`), the
+/// body in its own coordinates; with a `reference`, also `reference`: its `tool` and
 /// `failures`, each place this mesh is worse in words (none: no worse,
 /// `mitcad_model::simulation::reference`); with a `reference_mesh` (a
 /// file), also `reference_results`: the agreed study solved on it; with
@@ -1036,6 +1189,15 @@ fn apply_parts<K: Kernel>(
     if let Some(fatigue) = parts.fatigue {
         study.fatigue = fatigue;
     }
+    if let Some(vibration) = parts.vibration {
+        study.vibration = vibration;
+    }
+    if let Some(drop) = parts.drop {
+        study.drop = drop;
+    }
+    if let Some(cooling) = parts.cooling {
+        study.cooling = simulation_cooling::parsed(doc, cooling)?;
+    }
     Ok(())
 }
 
@@ -1075,6 +1237,9 @@ pub(super) fn run_simulation_command<K: Kernel>(
             flight,
             over_time,
             fatigue,
+            vibration,
+            drop,
+            cooling,
         } => {
             let parts = StudyParts {
                 bodies,
@@ -1105,6 +1270,9 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 flight,
                 over_time,
                 fatigue,
+                vibration,
+                drop,
+                cooling,
             };
             let mut study = SimulationStudy::new(name.unwrap_or_default(), Vec::new());
             study.kind = kind.unwrap_or_default();
@@ -1143,6 +1311,9 @@ pub(super) fn run_simulation_command<K: Kernel>(
             flight,
             over_time,
             fatigue,
+            vibration,
+            drop,
+            cooling,
         } => {
             let parts = StudyParts {
                 bodies,
@@ -1173,6 +1344,9 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 flight,
                 over_time,
                 fatigue,
+                vibration,
+                drop,
+                cooling,
             };
             let mut study = doc.simulation_study(&name)?.clone();
             if let Some(new_name) = new_name {
@@ -1223,6 +1397,18 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 // The load cycles to a fatigue study (mitcad#6150).
                 if kind != StudyKind::Fatigue {
                     study.fatigue = StudyFatigue::default();
+                }
+                // The shaking to a vibration study (mitcad#6433).
+                if kind != StudyKind::Vibration {
+                    study.vibration = StudyVibration::default();
+                }
+                // The fall to a drop study (mitcad#6432).
+                if kind != StudyKind::Drop {
+                    study.drop = StudyDrop::default();
+                }
+                // The heat in moving air to a cooling study (mitcad#6431).
+                if kind != StudyKind::Cooling {
+                    study.cooling = StudyCooling::default();
                 }
             }
             apply_parts(doc, &mut study, parts)?;
@@ -1283,6 +1469,12 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 "dropped": made.dropped,
             })
         }
+        // mitcad#6431.
+        SimulationCommand::UseSimulationCooling {
+            name,
+            thermal,
+            radiation,
+        } => simulation_cooling::use_json(doc, &name, &thermal, radiation.unwrap_or(true))?,
         // A study's optimised infill used in the design (mitcad#6068).
         SimulationCommand::UseSimulationInfill { name } => {
             let used = doc.use_simulation_infill(&name)?;
@@ -1436,6 +1628,14 @@ pub(super) fn studies_json<K: Kernel>(doc: &Document<K>) -> Value {
                         value["airflow_results"] = simulation_airflow::browser_json(&found, &key);
                     }
                 }
+                // A cooling study's values with their defaults, and its
+                // highest temperature in this session (mitcad#6431).
+                if study.kind == StudyKind::Cooling {
+                    value["cooling"] = json!(study.cooling);
+                    if let Some(row) = simulation_cooling::studies_row(doc, &study.name) {
+                        value["cooling_results"] = row;
+                    }
+                }
                 // A solved aerodynamics study's stall speed, glide and
                 // stability (mitcad#6073).
                 if study.kind == StudyKind::Aerodynamics
@@ -1451,6 +1651,22 @@ pub(super) fn studies_json<K: Kernel>(doc: &Document<K>) -> Value {
                         value["fatigue_results"] = row;
                     }
                 }
+                // A vibration study's values with their defaults, and its
+                // verdict in this session (mitcad#6433).
+                if study.kind == StudyKind::Vibration {
+                    value["vibration"] = json!(study.vibration);
+                    if let Some(found) = doc.simulation_results(&study.name)
+                        && let Ok(key) = doc.simulation_key(&study.name)
+                        && let Ok(strengths) = Strengths::of(doc, &study.name)
+                        && let Some(row) = vibration_study::studies_row(
+                            &found,
+                            &strengths.placed(&found),
+                            found.key == key,
+                        )
+                    {
+                        value["vibration_results"] = row;
+                    }
+                }
                 // A nonlinear study's plastic bodies with their laws
                 // (mitcad#3354): the Browser's rows under the study.
                 if !study.nonlinear.plastic.is_empty() {
@@ -1464,6 +1680,12 @@ pub(super) fn studies_json<K: Kernel>(doc: &Document<K>) -> Value {
                         })
                         .collect();
                     value["plastic_bodies"] = json!(laws);
+                }
+                // A drop study's settings with their defaults, and how each
+                // body yields and breaks (mitcad#6432).
+                if study.kind == StudyKind::Drop {
+                    value["drop"] = json!(study.drop);
+                    value["drop_bodies"] = drop_study::laws_json(doc, study);
                 }
                 value
             })
@@ -1505,6 +1727,9 @@ pub(super) fn results_json<K: Kernel>(
     if is_airflow(doc, &query.study) {
         return simulation_airflow::results_json(doc, query);
     }
+    if is_cooling(doc, &query.study) {
+        return simulation_cooling::results_json(doc, query);
+    }
     if pump_study::is_pump(doc, &query.study)? {
         return pump_study::results_json(
             doc,
@@ -1532,7 +1757,14 @@ pub(super) fn results_json<K: Kernel>(
     if let Some(cache) = &query.cache {
         doc.current_simulation_results(&query.study, Some(&ResultsFolder::new(cache)))?;
     }
-    let Some(results) = doc.simulation_results(&query.study) else {
+    if query.load_case.is_some() && vibration_study::is_vibration(doc, &query.study) {
+        return Err(ApiError(format!(
+            "{} has no load cases: its results are over its frequencies",
+            query.study
+        )));
+    }
+    let (results, so_far) = shown_results(doc, &query.study, query.so_far);
+    let Some(results) = results else {
         return Ok(json!({"study": query.study, "solved": false}));
     };
     let mut answer = summary(
@@ -1540,8 +1772,11 @@ pub(super) fn results_json<K: Kernel>(
         query.load_case.as_deref(),
         &Strengths::of(doc, &query.study)?,
     )?;
-    // A chosen time of a study over time (mitcad#6152).
-    if query.time.is_some() {
+    // A chosen moment of a drop study (mitcad#6432).
+    if let (Some(_), Some(time)) = (&results.impact, query.time) {
+        answer["drop"]["moment"] = drop_study::moment_json(&results, &query.study, time)?;
+    } else if query.time.is_some() {
+        // A chosen time of a study over time (mitcad#6152).
         let (shown, time) = transient::heat_at(&results, &query.study, query.time, true)?;
         let over_time = answer["thermal"]["over_time"].take();
         answer["thermal"] = thermal_summary(&results.mesh, &shown);
@@ -1551,6 +1786,11 @@ pub(super) fn results_json<K: Kernel>(
     answer["study"] = json!(query.study);
     answer["solved"] = json!(true);
     answer["current"] = json!(results.key == key);
+    // A solve that runs has not carried its load yet (mitcad#6969).
+    if so_far.is_object() {
+        answer["nonlinear"]["completed"] = json!(false);
+        answer["so_far"] = so_far;
+    }
     // An optimised infill's mass and filament from the print's estimate,
     // beside the uniform infill's (mitcad#6068).
     if answer["printed"]["optimised"].is_object() {
@@ -1588,6 +1828,16 @@ pub(super) fn results_json<K: Kernel>(
             if let Some(times) = transient::times_of(&results) {
                 answer["probe"]["over_time"] = transient::curve_json(&results, times, location);
             }
+        }
+        // A vibration study's curve there over the frequencies
+        // (mitcad#6433).
+        if let (Some(vibration), Some(location)) = (&results.vibration, location) {
+            answer["probe"]["vibration"] =
+                vibration_study::probe_json(&results, vibration, location);
+        }
+        // What a drop does to the place over time (mitcad#6432).
+        if let (Some(impact), Some(location)) = (&results.impact, location) {
+            answer["probe"]["over_time"] = drop_study::curve_json(&results, impact, location);
         }
         // A nonlinear study's load–displacement curve there: every step's
         // load factor, displacement and equivalent plastic strain
@@ -1665,17 +1915,29 @@ fn selected_cases<'a>(
 
 /// The mesh in brief: its nodes and elements, and per body the checks
 /// after meshing when the mesher made it (mitcad#2630), with what they mean
-/// for the results in words (`warnings`).
-fn mesh_summary(results: &StoredResults) -> Value {
+/// for the results in words (`warnings`) and the places of nearly flat
+/// elements at the largest stress (`flat_at_peak`, mitcad#6764; left out
+/// when there are none).
+pub(super) fn mesh_summary(results: &StoredResults) -> Value {
     let mut out = json!({
         "nodes": results.mesh.nodes.len(),
         "elements": results.mesh.elements.len(),
     });
-    if let Ok(info) = serde_json::from_str::<Value>(&results.mesh_info) {
-        if let Some(bodies) = info.get("bodies") {
-            out["bodies"] = bodies.clone();
-        }
-        out["warnings"] = json!(simulation_warnings::mesh_warnings(&info));
+    let info = serde_json::from_str::<Value>(&results.mesh_info).ok();
+    if let Some(bodies) = info.as_ref().and_then(|info| info.get("bodies")) {
+        out["bodies"] = bodies.clone();
+    }
+    let mut warnings = info
+        .as_ref()
+        .map(simulation_warnings::mesh_warnings)
+        .unwrap_or_default();
+    let flat = simulation_warnings::flat_at_peaks(results, info.as_ref());
+    warnings.extend(simulation_warnings::flat_warnings(&flat));
+    if info.is_some() || !flat.is_empty() {
+        out["warnings"] = json!(warnings);
+    }
+    if !flat.is_empty() {
+        out["flat_at_peak"] = json!(flat);
     }
     out
 }
@@ -1712,6 +1974,12 @@ fn summary(
     // Each body's strengths, found by the body and not by its number: the
     // mesh does not number a study's beams and shells.
     let placed = strengths.placed(results);
+    // The rubber's largest stretches step by step (mitcad#6434).
+    let stretches = simulation_rubber::stretches(results, &placed);
+    let mut warnings = simulation_safety::warnings(results, &placed);
+    warnings.extend(simulation_rubber::past_the_data(
+        results, &placed, &stretches,
+    ));
     let cases: Vec<Value> = selected_cases(results, load_case)?
         .map(|case| {
             let (moved, displacement) = case.max_displacement();
@@ -1797,7 +2065,7 @@ fn summary(
         "cases": cases,
         "thermal": results.thermal.as_ref().map(|thermal| thermal_summary(mesh, thermal)),
         "material_notes": strengths.material_notes,
-        "warnings": simulation_safety::warnings(results, &placed),
+        "warnings": warnings,
     });
     // A thermal study over time (mitcad#6152): the summary above is of the
     // last time solved.
@@ -1839,6 +2107,12 @@ fn summary(
             Some(nonlinear) => {
                 answer["analysis"] = json!("nonlinear");
                 answer["nonlinear"] = nonlinear_json(results, nonlinear);
+                simulation_rubber::add_to_steps(
+                    &mut answer["nonlinear"],
+                    results,
+                    &stretches,
+                    strengths.motions_of(results),
+                );
             }
             None => answer["analysis"] = json!("static"),
         },
@@ -1854,6 +2128,21 @@ fn summary(
     if let Some(printed) = &results.printed {
         answer["analysis"] = json!("print_strength");
         answer["printed"] = super::simulation_printed::printed_summary(results, printed);
+    }
+    // How strongly the bodies shake (mitcad#6433).
+    if let Some(vibration) = &results.vibration {
+        let (summary, warnings) = vibration_study::summary_json(results, vibration, &placed);
+        answer["analysis"] = json!("vibration");
+        answer["vibration"] = summary;
+        answer["units"]["frequency"] = json!("Hz");
+        answer["units"]["acceleration"] = json!("g");
+        if let Some(all) = answer["warnings"].as_array_mut() {
+            all.extend(warnings.into_iter().map(Value::String));
+        }
+    }
+    // A fall or a knock over time (mitcad#6432).
+    if let Some(impact) = &results.impact {
+        drop_study::add_summary(&mut answer, results, impact, &placed);
     }
     Ok(answer)
 }
@@ -2233,7 +2522,8 @@ pub(super) struct FieldQuery {
     pub(super) load_case: Option<String>,
     /// `displacement` (default), `displacement_x` (`_y`, `_z`),
     /// `von_mises`, `max_principal`, `min_principal`, `tresca`,
-    /// `plastic_strain` (a nonlinear study's); with contacts that open and
+    /// `plastic_strain` (a nonlinear study's), `stretch` (one with large
+    /// displacements, mitcad#6434); with contacts that open and
     /// slide or bolts (mitcad#3278) `contact_pressure`, `contact_gap`,
     /// `contact_sliding`, `contact_status` (0 open, 1 sticking, 2 sliding).
     #[serde(default)]
@@ -2242,7 +2532,7 @@ pub(super) struct FieldQuery {
     /// none: the automatic scale, the largest displacement a twentieth of
     /// the mesh's size).
     #[serde(default)]
-    scale: Option<f64>,
+    pub(super) scale: Option<f64>,
     /// A section through the results (mitcad#3881): the side its normal
     /// points to taken away, the cut face valued.
     #[serde(default)]
@@ -2277,6 +2567,64 @@ pub(super) struct FieldQuery {
     /// (mitcad#6152).
     #[serde(default)]
     reach: Option<f64>,
+    /// The frequency (Hz) a vibration study is shown at (mitcad#6433); that
+    /// of its largest stress when left out.
+    #[serde(default)]
+    pub(super) frequency: Option<f64>,
+    /// The phase (degrees) of the period its shape is shown at; that of the
+    /// largest movement when left out.
+    #[serde(default)]
+    pub(super) phase: Option<f64>,
+    /// Whether both parts of its swinging shape are given, to be played.
+    #[serde(default)]
+    pub(super) motion: bool,
+    /// Whether the elements' edges are drawn over the results
+    /// (mitcad#6728).
+    #[serde(default)]
+    mesh_edges: bool,
+    /// The size (mm) of a grid of lines drawn over the results
+    /// (mitcad#6728); none without it.
+    #[serde(default)]
+    grid: Option<f64>,
+    /// Whether the study's supports and loads are given where the shape
+    /// drawn has them (mitcad#6728).
+    #[serde(default)]
+    glyphs: bool,
+    /// Whether a nonlinear study that is being solved shows the load steps
+    /// kept so far (mitcad#6969), as `simulation_results`' `so_far`.
+    #[serde(default)]
+    so_far: bool,
+}
+
+impl FieldQuery {
+    /// What is drawn over the results.
+    pub(super) fn overlays(&self) -> overlays::Wanted<'_> {
+        overlays::Wanted {
+            study: &self.study,
+            mesh_edges: self.mesh_edges,
+            grid: self.grid,
+            glyphs: self.glyphs,
+        }
+    }
+}
+
+/// A study's results to answer with: the load steps kept so far of a
+/// nonlinear study that is being solved, when asked for (`so_far`) and there
+/// are any, else its last results; and `so_far`'s answer, null for the
+/// latter (mitcad#6969).
+fn shown_results<K: Kernel>(
+    doc: &Document<K>,
+    study: &str,
+    so_far: bool,
+) -> (Option<Arc<StoredResults>>, Value) {
+    if so_far && let Some(live) = doc.live_simulation_results(study) {
+        let factors = live.nonlinear.as_ref().map_or(&[] as &[f64], |nonlinear| {
+            nonlinear.summary.factors.as_slice()
+        });
+        let reached = json!({"steps": factors.len(), "load": factors.last()});
+        return (Some(live), reached);
+    }
+    (doc.simulation_results(study), Value::Null)
 }
 
 /// The most iso-surfaces one `simulation_field` draws.
@@ -2310,17 +2658,24 @@ pub(super) struct SectionInput {
     pub(super) share: Option<f64>,
 }
 
+/// A field, its answer's `section` and the plane it is cut by, if any.
+type Sectioned = (
+    mitcad_fea::surface::SurfaceField,
+    Value,
+    Option<mitcad_fea::cut::CutPlane>,
+);
+
 /// `field` cut by the section `input` asks for (mitcad#3881), with
 /// `places` (each mesh node as drawn) and `nodal` (each node's value):
-/// the field and the answer's `section` (`origin`, unit `normal`,
-/// `cut_triangles`).
-fn section_of(
+/// the field, the answer's `section` (`origin`, unit `normal`,
+/// `cut_triangles`) and the plane.
+pub(super) fn section_of(
     field: &mitcad_fea::surface::SurfaceField,
     mesh: &mitcad_fea::Mesh,
     places: &[[f64; 3]],
     nodal: &[f64],
     input: &SectionInput,
-) -> Result<(mitcad_fea::surface::SurfaceField, Value), ApiError> {
+) -> Result<Sectioned, ApiError> {
     use mitcad_fea::cut::{CutPlane, section_field};
     let length = input.normal.iter().map(|v| v * v).sum::<f64>().sqrt();
     if !(length.is_finite() && length > 1e-12) {
@@ -2370,6 +2725,7 @@ fn section_of(
             "normal": plane.normal(),
             "cut_triangles": section.cut_triangles,
         }),
+        Some(plane),
     ))
 }
 
@@ -2377,7 +2733,7 @@ fn section_of(
 /// `at`, the `body` it lies in, its `value` of the shown quantity (null
 /// outside the bodies or for a quantity with no value inside them) and
 /// `drawn`, where the view shows it (moved by `drawn`'s displacement).
-fn probe_labels(
+pub(super) fn probe_labels(
     results: &StoredResults,
     probes: &[StudyProbe],
     value: impl Fn(mitcad_fea::probe::Location) -> Option<f64>,
@@ -2437,6 +2793,11 @@ pub(super) fn field_json<K: Kernel>(
             "a section is not shown with results beside".to_owned(),
         ));
     }
+    if query.motion {
+        return Err(ApiError(
+            "the motion is not given with results beside: ask for the phases one by one".to_owned(),
+        ));
+    }
     let mut first = field_one(doc, query)?;
     if first["solved"] != json!(true) {
         return Ok(first);
@@ -2449,6 +2810,11 @@ pub(super) fn field_json<K: Kernel>(
         // A study without times is shown as it is (mitcad#6152).
         if transient::check_time(doc, study, Some(0.0)).is_err() {
             other.time = None;
+        }
+        // Nor one that does not vibrate at a frequency (mitcad#6433).
+        if !vibration_study::is_vibration(doc, study) {
+            other.frequency = None;
+            other.phase = None;
         }
     }
     other.load_case = beside.load_case.clone();
@@ -2530,6 +2896,7 @@ pub(super) fn field_json<K: Kernel>(
     }
     let mut outline = floats(&first["outline"]);
     outline.extend(shifted(floats(&second["outline"])));
+    overlays::join(&mut first, &second, vertices, dx);
     first["points"] = json!(points);
     first["values"] = json!(values);
     first["triangles"] = json!(triangles);
@@ -2575,6 +2942,9 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
     if is_airflow(doc, &query.study) {
         return simulation_airflow::field_json(doc, query);
     }
+    if is_cooling(doc, &query.study) {
+        return simulation_cooling::field_json(doc, query);
+    }
     if pump_study::is_pump(doc, &query.study)? {
         return Err(pump_study::no_field(&query.study));
     }
@@ -2602,8 +2972,23 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
     if fatigue_study::is_fatigue(doc, &query.study)? {
         return fatigue_study::field_json(doc, query);
     }
+    // A vibration study's amplitudes on its swinging shape (mitcad#6433).
+    if vibration_study::is_vibration(doc, &query.study) {
+        if query.time.is_some() {
+            return Err(ApiError(
+                "a vibration study has a frequency and a phase to show, not a time".to_owned(),
+            ));
+        }
+        return vibration_study::field_json(doc, query);
+    }
+    if query.frequency.is_some() || query.phase.is_some() || query.motion {
+        return Err(ApiError(
+            "only a vibration study has a frequency, a phase or a motion to show".to_owned(),
+        ));
+    }
     let key = doc.simulation_key(&query.study)?;
-    let Some(results) = doc.simulation_results(&query.study) else {
+    let (results, so_far) = shown_results(doc, &query.study, query.so_far);
+    let Some(results) = results else {
         return Ok(json!({"study": query.study, "solved": false}));
     };
     // A thermal study shows its temperatures unless asked for another
@@ -2616,10 +3001,19 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
     });
     let probes = field_probes(doc, query);
     if name == TIME_TO_REACH {
-        return thermal_field_json(&results, query, name, None, results.key == key, &probes);
+        return thermal_field_json(
+            doc,
+            &results,
+            query,
+            name,
+            None,
+            results.key == key,
+            &probes,
+        );
     }
     if let Some(quantity) = mitcad_fea::thermal::ThermalQuantity::named(name) {
         return thermal_field_json(
+            doc,
             &results,
             query,
             name,
@@ -2628,16 +3022,18 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
             &probes,
         );
     }
-    // Only temperatures and heat fluxes go over time (mitcad#6152).
-    if query.time.is_some() {
+    // Only temperatures and heat fluxes go over time (mitcad#6152), and a
+    // drop study (mitcad#6432).
+    if query.time.is_some() && results.impact.is_none() {
         return Err(ApiError(
-            "only a thermal study's temperatures and heat flux have times to show".to_owned(),
+            "only a drop study and a thermal study's temperatures and heat flux have times to show"
+                .to_owned(),
         ));
     }
     // A member's internal force along it (mitcad#4809): the members' bodies
     // and their diagrams.
     if let Some(quantity) = mitcad_fea::MemberQuantity::named(name) {
-        return member_field_json(&results, query, name, quantity, results.key == key);
+        return member_field_json(doc, &results, query, name, quantity, results.key == key);
     }
     // A nonlinear study's equivalent plastic strain (mitcad#3279).
     let plastic = name == "plastic_strain";
@@ -2678,13 +3074,29 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
         Some(Quantity::Displacement)
     } else if safety || printed_safety.is_some() || infill.is_some() {
         Some(Quantity::VonMises)
+    } else if name == drop_study::PERMANENT {
+        // The shape a drop leaves the bodies with (mitcad#6432).
+        Some(Quantity::Displacement)
     } else {
         Some(Quantity::named(name).ok_or_else(|| {
             ApiError(format!(
-                "unknown quantity “{name}” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)"
+                "unknown quantity “{name}” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 or bending_moment_2)"
             ))
         })?)
     };
+    // The stretch is read from the strain of large displacements
+    // (mitcad#6434).
+    if quantity == Some(Quantity::Stretch)
+        && !results
+            .nonlinear
+            .as_ref()
+            .is_some_and(|n| n.summary.large_displacements)
+    {
+        return Err(ApiError(format!(
+            "{} has no stretch: only a nonlinear study with large displacements has one",
+            query.study
+        )));
+    }
     // A mode shape's stresses are relative: no safety factor (as the
     // results' summary has none).
     if safety && results.eigen.is_some() {
@@ -2736,6 +3148,18 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
         cases.next()
     }
     .ok_or_else(|| ApiError(format!("{} has no results", query.study)))?;
+    // A drop study at a moment, or as it is left (mitcad#6432).
+    let (moment, time) = if name == drop_study::PERMANENT {
+        (
+            Some(drop_study::permanent_case(&results, &query.study)?),
+            None,
+        )
+    } else if let Some(time) = query.time {
+        drop_study::moment(&results, &query.study, time)?.unzip()
+    } else {
+        (None, None)
+    };
+    let case = moment.as_ref().unwrap_or(case);
     let mesh = &results.mesh;
     let (_, mut largest) = case.max_displacement();
     // Beams and shells (mitcad#3280): their bodies' surfaces beside the
@@ -2751,14 +3175,15 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
         largest = largest.max(moved);
     }
     let structural_points: &[[f64; 3]] = structural.map_or(&[], |s| s.points.as_slice());
-    let large = results
-        .nonlinear
-        .as_ref()
-        .is_some_and(|n| n.summary.large_displacements);
+    let large = results.impact.is_some()
+        || results
+            .nonlinear
+            .as_ref()
+            .is_some_and(|n| n.summary.large_displacements);
     let scale = match query.scale {
         Some(scale) if scale.is_finite() && scale >= 0.0 => scale,
         Some(_) => return Err(ApiError("the scale must not be negative".to_owned())),
-        // Large displacements are shown as they are.
+        // Large displacements are shown as they are, and so is a fall.
         None if large => 1.0,
         None => {
             let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -2866,26 +3291,54 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
         (None, None) => {
             let not_plastic = || {
                 ApiError(format!(
-                    "{} has no plastic strain: it is not a nonlinear study with a plastic body",
+                    "{} has no plastic strain: it is not a nonlinear or drop study with a plastic body",
                     query.study
                 ))
             };
-            let nonlinear = results.nonlinear.as_ref().ok_or_else(not_plastic)?;
-            let step = results
-                .solution
-                .cases
-                .iter()
-                .position(|c| c.load_case == case.load_case)
-                .unwrap_or(0);
-            let values = nonlinear
-                .nodal_plastic_strain(mesh, step)
-                .ok_or_else(not_plastic)?;
+            let values = if let Some(impact) = &results.impact {
+                impact.plastic_at(time).ok_or_else(not_plastic)?
+            } else {
+                let nonlinear = results.nonlinear.as_ref().ok_or_else(not_plastic)?;
+                let step = results
+                    .solution
+                    .cases
+                    .iter()
+                    .position(|c| c.load_case == case.load_case)
+                    .unwrap_or(0);
+                nonlinear
+                    .nodal_plastic_strain(mesh, step)
+                    .ok_or_else(not_plastic)?
+            };
             (
                 mitcad_fea::surface::node_field(mesh, &values, Some(&case.displacement), scale),
                 "",
                 Some(values),
             )
         }
+    };
+    // Without what broke by then (mitcad#6432), and the same surface at rest,
+    // valued with its nodes, for what is drawn over it (mitcad#6728).
+    let mut left_at_rest = None;
+    let field = match (&results.impact, nodal.as_deref()) {
+        (Some(impact), Some(nodal)) if !impact.broken.is_empty() => {
+            let highest = case.load_case == mitcad_fea::impact::results::HIGHEST;
+            let by = time.unwrap_or(if highest {
+                impact.highest.time
+            } else {
+                impact.end
+            });
+            if query.overlays().any() {
+                let numbers: Vec<f64> = (0..mesh.nodes.len()).map(|n| n as f64).collect();
+                left_at_rest = impact
+                    .broken_surface(mesh, &numbers, &[], 0.0, by)
+                    .map_err(|e| ApiError(e.to_string()))?;
+            }
+            impact
+                .broken_surface(mesh, nodal, &case.displacement, scale, by)
+                .map_err(|e| ApiError(e.to_string()))?
+                .unwrap_or(field)
+        }
+        _ => field,
     };
     // Iso-surfaces of the shown quantity inside the bodies, as drawn, and
     // the undeformed outline (mitcad#5178).
@@ -2902,9 +3355,11 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
     } else {
         Value::Null
     };
+    // The whole surface, for what is drawn over it (mitcad#6728).
+    let whole = query.overlays().any().then(|| field.clone());
     // A section (mitcad#3881) of the shape as drawn.
-    let (field, section) = match &query.section {
-        None => (field, Value::Null),
+    let (mut field, section, plane) = match &query.section {
+        None => (field, Value::Null, None),
         Some(input) => {
             let nodal = nodal.as_deref().ok_or_else(|| {
                 ApiError(
@@ -2937,6 +3392,10 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
                 return node_value_at(mesh, nodal.as_deref()?, location);
             }
             let Some(quantity) = quantity else {
+                // A drop study's is the nodes' own (mitcad#6432).
+                if results.impact.is_some() {
+                    return node_value_at(mesh, nodal.as_deref()?, location);
+                }
                 return results
                     .nonlinear
                     .as_ref()
@@ -2956,9 +3415,40 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
             [0, 1, 2].map(|k| at[k] + scale * u[k])
         },
     );
+    let (min_at, max_at) = extremes(&field.points, &field.values);
+    // What is drawn over the results (mitcad#6728), after the extremes: its
+    // vertices lie between the others.
+    let over = match &whole {
+        None => overlays::Overlays::default(),
+        Some(drawn) => {
+            let edges = left_at_rest
+                .as_ref()
+                .map(|left| mitcad_fea::surface_lines::element_edges_left(left, mesh));
+            let mut rest = left_at_rest.unwrap_or_else(|| {
+                let zero = vec![0.0; mesh.nodes.len()];
+                mitcad_fea::surface::node_field(mesh, &zero, None, 0.0)
+            });
+            let solid_triangles = rest.triangles.len();
+            // As the field above joins them.
+            if let (Some(structural), None, Some(_)) = (structural, contact_quantity, quantity) {
+                mitcad_fea::structural_results::join_fields(
+                    &mut rest,
+                    structural.field(case_index, Quantity::Displacement, 0.0),
+                );
+            }
+            let surface = overlays::Surface {
+                rest: &rest,
+                drawn,
+                solid_triangles,
+                edges: edges.as_deref(),
+                plane,
+                load_case: Some(&case.load_case),
+            };
+            overlays::put(doc, query.overlays(), surface, &mut field)?
+        }
+    };
     let points: Vec<f64> = field.points.iter().flatten().copied().collect();
     let triangles: Vec<u32> = field.triangles.iter().flatten().copied().collect();
-    let (min_at, max_at) = extremes(&field.points, &field.values);
     // The zones of an infill's quantity, for the legend (mitcad#6068).
     let zones = infill.map_or(Value::Null, |_| {
         super::simulation_printed::field_zones(
@@ -2968,11 +3458,13 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
             results.key == key,
         )
     });
-    Ok(json!({
+    let mut answer = json!({
         "study": query.study,
         "solved": true,
         "current": results.key == key,
         "load_case": case.load_case,
+        "time": time,
+        "end": results.impact.as_ref().map(|impact| impact.end),
         "quantity": name,
         "unit": unit,
         "scale": scale,
@@ -2989,7 +3481,20 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
         "iso": iso,
         "outline": outline,
         "zones": zones,
-    }))
+    });
+    // The share of the load the step shown carries, beside how far the solve
+    // is (mitcad#6969).
+    if so_far.is_object() {
+        answer["so_far"] = so_far;
+        answer["so_far"]["shown"] = json!(
+            results
+                .nonlinear
+                .as_ref()
+                .and_then(|nonlinear| nonlinear.summary.factors.get(case_index))
+        );
+    }
+    over.write(&mut answer);
+    Ok(answer)
 }
 
 /// The iso-surfaces `query` asks for (mitcad#5178) of `nodal` (one value
@@ -2997,7 +3502,7 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
 /// points flat x, y, z, three a triangle. An empty list when none is
 /// asked for; refused for more than [`MAX_ISO`] values, a value that is not
 /// a number, and results with no values inside the bodies (contacts).
-fn iso_surfaces_json(
+pub(super) fn iso_surfaces_json(
     query: &FieldQuery,
     mesh: &mitcad_fea::Mesh,
     nodal: Option<&[f64]>,
@@ -3052,7 +3557,8 @@ pub(super) fn outline_json(field: &mitcad_fea::surface::SurfaceField) -> Value {
 /// outline's points `outline`, flat x, y, z, and the stations' `values`),
 /// in N or N·mm. `size` is how far the largest value stands off its
 /// member (mm; a tenth of the members' box when left out). No section.
-fn member_field_json(
+fn member_field_json<K: Kernel>(
+    doc: &Document<K>,
     results: &StoredResults,
     query: &FieldQuery,
     name: &str,
@@ -3084,7 +3590,26 @@ fn member_field_json(
         .iter()
         .position(|c| c.load_case == case.load_case)
         .unwrap_or(0);
-    let (field, diagrams) = structural.member_field(case_index, quantity, query.size);
+    let (mut field, diagrams) = structural.member_field(case_index, quantity, query.size);
+    let (min_at, max_at) = extremes(&field.points, &field.values);
+    // What is drawn over the results (mitcad#6728) lies on the members'
+    // bodies, not on the diagrams, whose bands are the last triangles.
+    let over = if query.overlays().any() {
+        let mut bodies = field.clone();
+        let bands: usize = diagrams.iter().map(|d| 2 * (d.values.len() - 1)).sum();
+        bodies.triangles.truncate(bodies.triangles.len() - bands);
+        let surface = overlays::Surface {
+            rest: &bodies,
+            drawn: &bodies,
+            solid_triangles: 0,
+            edges: None,
+            plane: None,
+            load_case: Some(&case.load_case),
+        };
+        overlays::put(doc, query.overlays(), surface, &mut field)?
+    } else {
+        overlays::Overlays::default()
+    };
     let flat = |points: &[[f64; 3]]| -> Vec<f64> { points.iter().flatten().copied().collect() };
     let diagrams: Vec<Value> = diagrams
         .iter()
@@ -3099,8 +3624,7 @@ fn member_field_json(
         .collect();
     let points: Vec<f64> = flat(&field.points);
     let triangles: Vec<u32> = field.triangles.iter().flatten().copied().collect();
-    let (min_at, max_at) = extremes(&field.points, &field.values);
-    Ok(json!({
+    let mut answer = json!({
         "study": query.study,
         "solved": true,
         "current": current,
@@ -3118,7 +3642,9 @@ fn member_field_json(
         "section": Value::Null,
         "probes": [],
         "diagrams": diagrams,
-    }))
+    });
+    over.write(&mut answer);
+    Ok(answer)
 }
 
 /// `simulation_field` of a temperature or heat flux (mitcad#3277): the
@@ -3126,7 +3652,8 @@ fn member_field_json(
 /// query's `time`, or without a `quantity` the time (s) each place first
 /// passes the query's temperature (mitcad#6152: `reach`, and `not_reached`,
 /// how many nodes never do, valued with the last time solved).
-fn thermal_field_json(
+fn thermal_field_json<K: Kernel>(
+    doc: &Document<K>,
     results: &StoredResults,
     query: &FieldQuery,
     name: &str,
@@ -3160,9 +3687,10 @@ fn thermal_field_json(
     } else {
         Value::Null
     };
+    let whole = query.overlays().any().then(|| field.clone());
     // A section (mitcad#3881) of the bodies as they are.
-    let (field, section) = match &query.section {
-        None => (field, Value::Null),
+    let (mut field, section, plane) = match &query.section {
+        None => (field, Value::Null, None),
         Some(input) => section_of(&field, &results.mesh, &results.mesh.nodes, &nodal, input)?,
     };
     // The heat made inside a body that conducts badly is hottest inside.
@@ -3188,10 +3716,25 @@ fn thermal_field_json(
         },
         |at, _| at,
     );
+    let (min_at, max_at) = extremes(&field.points, &field.values);
+    // What is drawn over the results (mitcad#6728).
+    let over = match &whole {
+        None => overlays::Overlays::default(),
+        Some(drawn) => {
+            let surface = overlays::Surface {
+                rest: drawn,
+                drawn,
+                solid_triangles: drawn.triangles.len(),
+                edges: None,
+                plane,
+                load_case: None,
+            };
+            overlays::put(doc, query.overlays(), surface, &mut field)?
+        }
+    };
     let points: Vec<f64> = field.points.iter().flatten().copied().collect();
     let triangles: Vec<u32> = field.triangles.iter().flatten().copied().collect();
-    let (min_at, max_at) = extremes(&field.points, &field.values);
-    Ok(json!({
+    let mut answer = json!({
         "study": query.study,
         "solved": true,
         "current": current,
@@ -3219,7 +3762,9 @@ fn thermal_field_json(
         "probes": probes,
         "iso": iso,
         "outline": outline,
-    }))
+    });
+    over.write(&mut answer);
+    Ok(answer)
 }
 
 /// `solve_simulation_study` prepared on the document's thread (mitcad#1335:
@@ -3248,6 +3793,8 @@ pub struct PreparedSolve {
     pump: Option<PumpSolve>,
     /// A fatigue study's, with its static study's solve (mitcad#6150).
     fatigue: Option<FatigueSolve>,
+    /// A cooling study's (mitcad#6431).
+    cooling: Option<CoolingSolve>,
     /// Where the solve's time is noted for a range's estimate
     /// (mitcad#6123).
     times: std::sync::Arc<mitcad_model::SolveTimes>,
@@ -3330,6 +3877,7 @@ fn prepare_solve<K: Kernel>(
             airflow: None,
             pump: None,
             fatigue: None,
+            cooling: None,
             times: doc.solve_times(),
             time: None,
         });
@@ -3351,6 +3899,7 @@ fn prepare_solve<K: Kernel>(
             airflow: None,
             pump: None,
             fatigue: None,
+            cooling: None,
             times: doc.solve_times(),
             time: None,
         });
@@ -3377,6 +3926,35 @@ fn prepare_solve<K: Kernel>(
             airflow: Some(airflow),
             pump: None,
             fatigue: None,
+            cooling: None,
+            times: doc.solve_times(),
+            time: None,
+        });
+    }
+    // A cooling study has its own solver too (mitcad#6431).
+    if is_cooling(doc, &name) {
+        let cooling = CoolingSolve::of(
+            doc,
+            &name,
+            folder.as_ref(),
+            load_case.as_deref(),
+            gpu.unwrap_or(true),
+        )?;
+        return Ok(PreparedSolve {
+            name,
+            job: None,
+            current: None,
+            propeller: None,
+            aerodynamics: None,
+            strengths,
+            vtk,
+            load_case,
+            shape,
+            report,
+            airflow: None,
+            pump: None,
+            fatigue: None,
+            cooling: Some(cooling),
             times: doc.solve_times(),
             time: None,
         });
@@ -3398,6 +3976,7 @@ fn prepare_solve<K: Kernel>(
             airflow: None,
             pump: Some(pump),
             fatigue: None,
+            cooling: None,
             times: doc.solve_times(),
             time: None,
         });
@@ -3420,9 +3999,16 @@ fn prepare_solve<K: Kernel>(
             airflow: None,
             pump: None,
             fatigue: Some(fatigue),
+            cooling: None,
             times: doc.solve_times(),
             time: None,
         });
+    }
+    // A vibration study's response is of every frequency (mitcad#6433).
+    if vtk.is_some() && vibration_study::is_vibration(doc, &name) {
+        return Err(ApiError(format!(
+            "{name} writes no VTK file: its results are over its frequencies"
+        )));
     }
     let (job, current) = match doc.prepare_simulation_solve(&name, folder.as_ref())? {
         PreparedSimulation::Current(report) => (None, Some(report)),
@@ -3446,6 +4032,7 @@ fn prepare_solve<K: Kernel>(
         airflow: None,
         pump: None,
         fatigue: None,
+        cooling: None,
         times: doc.solve_times(),
         time: None,
     })
@@ -3463,6 +4050,83 @@ pub(super) fn stage_name(stage: Stage) -> &'static str {
         // A topology optimisation's iterations (mitcad#3281).
         Stage::Optimise => "optimise",
     }
+}
+
+/// Where a solve's own loop is, as a part of its progress (mitcad#6789):
+/// the part's name and what it says. `increments` have ended and `kept` load
+/// steps can be seen, the last one at that load (mitcad#6969).
+fn loop_value(
+    progress: &LoopProgress,
+    increments: usize,
+    kept: Option<(usize, f64)>,
+) -> Option<(&'static str, Value)> {
+    match progress {
+        LoopProgress::Load(at) => Some((
+            "nonlinear",
+            json!({
+                "step": at.step,
+                "steps": at.steps,
+                "reached": at.reached,
+                "from": at.from,
+                "to": at.to,
+                "iteration": at.iteration,
+                "max_iterations": at.max_iterations,
+                "halvings": at.halvings,
+                "max_halvings": at.max_halvings,
+                "increments": increments,
+                "kept": kept.map_or(0, |(steps, _)| steps),
+                "kept_load": kept.map(|(_, load)| load),
+            }),
+        )),
+        LoopProgress::Contact(at) => Some((
+            "contact",
+            json!({
+                "load_case": at.load_case,
+                "step": at.step,
+                "steps": at.steps,
+                "iteration": at.iteration,
+            }),
+        )),
+        LoopProgress::Radiation {
+            iteration,
+            max_iterations,
+        } => Some((
+            "radiation",
+            json!({"iteration": iteration, "max_iterations": max_iterations}),
+        )),
+        LoopProgress::Increment(_) | LoopProgress::Done => None,
+    }
+}
+
+/// An ended increment of a nonlinear solve (mitcad#6789).
+fn increment_value(ended: &IncrementEnd) -> Value {
+    json!({
+        "step": ended.step,
+        "from": ended.from,
+        "to": ended.to,
+        "iterations": ended.iterations,
+        "converged": ended.failed.is_none(),
+        "reason": ended.failed,
+        "halved": ended.halved,
+    })
+}
+
+/// The progress of a study's own solve (without a topology's or an
+/// infill's part).
+fn job_progress(job: &SimulationSolveJob) -> Value {
+    let (stage, fraction) = job.progress();
+    let mut answer = json!({"stage": stage.map(stage_name), "fraction": fraction});
+    // The body being meshed and what is done to it (mitcad#6747).
+    if let Some(Stage::Mesh) = stage {
+        answer["meshing"] = simulation_mesh::meshing_json(&job.meshing());
+    }
+    if let Some((part, value)) = job
+        .loop_progress()
+        .and_then(|progress| loop_value(&progress, job.increment_count(), job.steps_kept()))
+    {
+        answer[part] = value;
+    }
+    answer
 }
 
 impl PreparedSolve {
@@ -3499,6 +4163,12 @@ impl PreparedSolve {
         }
         if let Some(airflow) = &self.airflow {
             let mut answer = airflow.run(self.vtk.as_deref())?;
+            answer["study"] = json!(name);
+            self.write_report(&mut answer)?;
+            return Ok(answer);
+        }
+        if let Some(cooling) = &self.cooling {
+            let mut answer = cooling.run(self.vtk.as_deref())?;
             answer["study"] = json!(name);
             self.write_report(&mut answer)?;
             return Ok(answer);
@@ -3556,7 +4226,16 @@ impl PreparedSolve {
             answer["vtk"] = json!(path);
         } else if let Some(path) = &self.vtk {
             let results = &report.results;
+            // A drop study's moment (mitcad#6432).
+            let moment = match self.time {
+                Some(time) => drop_study::moment(results, name, time)?,
+                None => None,
+            };
             let case = match &self.load_case {
+                _ if moment.is_some() => moment
+                    .as_ref()
+                    .map(|(case, _)| case)
+                    .ok_or_else(|| ApiError(format!("{name} has no results")))?,
                 Some(wanted) => results
                     .solution
                     .cases
@@ -3604,6 +4283,9 @@ impl PreparedSolve {
         if let Some(airflow) = &self.airflow {
             airflow.cancel();
         }
+        if let Some(cooling) = &self.cooling {
+            cooling.cancel();
+        }
         if let Some(pump) = &self.pump {
             pump.cancel();
         }
@@ -3619,18 +4301,30 @@ impl PreparedSolve {
     /// `assembly`, `factorisation`, `solve`, `recovery`; null before the
     /// solve starts or with the current results) and its fraction done.
     ///
+    /// In the stage `mesh` it has `meshing` too: the bodies done and what the
+    /// mesher is doing to the one under way (`meshing_json`, mitcad#6747).
+    ///
     /// A fatigue study's has its static study's stages when that is solved
     /// first, then `fatigue` (mitcad#6150).
     ///
     /// An airflow study's has only `solve`, with `airflow`: the lengths of
     /// the bodies the wind has travelled, the seconds left at most and the
-    /// drag so far (mitcad#6076).
+    /// drag so far (mitcad#6076). A cooling study's too, with `cooling`: the
+    /// lengths, the seconds and the highest temperature so far (mitcad#6431).
+    ///
+    /// A nonlinear study's has `nonlinear`, one whose contacts are solved in
+    /// steps `contact`, a thermal one with radiation `radiation`: the step
+    /// and the iteration (mitcad#6789, the API reference's "The progress of
+    /// a nonlinear solve").
     pub fn progress(&self) -> Value {
         if let Some(propeller) = &self.propeller {
             return propeller.progress();
         }
         if let Some(airflow) = &self.airflow {
             return airflow.progress();
+        }
+        if let Some(cooling) = &self.cooling {
+            return cooling.progress();
         }
         if let Some(pump) = &self.pump {
             return pump.progress();
@@ -3641,9 +4335,10 @@ impl PreparedSolve {
         if let Some(fatigue) = &self.fatigue {
             return fatigue.progress();
         }
-        let (stage, fraction) = self.job.as_ref().map_or((None, 1.0), |job| job.progress());
-        let stage = stage.map(stage_name);
-        let mut answer = json!({"stage": stage, "fraction": fraction});
+        let mut answer = match &self.job {
+            Some(job) => job_progress(job),
+            None => json!({"stage": null, "fraction": 1.0}),
+        };
         // A topology optimisation's iterations so far (mitcad#3281).
         if let Some(live) = self.job.as_ref().and_then(|job| job.topology_live()) {
             let compliance: Vec<f64> = live.history.iter().map(|h| h.compliance).collect();
@@ -3668,6 +4363,14 @@ impl PreparedSolve {
             });
         }
         answer
+    }
+
+    /// A nonlinear solve's increments that have ended, without the first
+    /// `from`: `[{"step", "from", "to", "iterations", "converged",
+    /// "reason", "halved"}]`; none for another kind of study (mitcad#6789).
+    pub fn nonlinear_increments(&self, from: usize) -> Value {
+        let ended = self.job.as_ref().map(|job| job.increments(from));
+        ended.iter().flatten().map(increment_value).collect()
     }
 
     /// A running topology optimisation's design so far as its shape (the
@@ -3702,6 +4405,95 @@ mod tests {
         assert_eq!(low, json!([0.0, 0.0, 0.0]));
         assert_eq!(high, json!([0.0, 0.0, 0.0]));
         assert_eq!(extremes(&[], &[]), (Value::Null, Value::Null));
+    }
+
+    /// A tetrahedron held on one face and pushed on another by more than two
+    /// iterations can follow (mitcad#6789): its first load step is halved
+    /// as often as it may be, and the progress says where that is.
+    #[test]
+    fn a_halved_load_step_shows_in_the_progress() {
+        use mitcad_fea::{BoundaryFace, Material, Mesh, Tet10};
+        use mitcad_model::simulation::problem::{BodyInput, BodyMesh};
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [0.0, 0.0, 10.0],
+        ];
+        let mut nodes = corners.to_vec();
+        for [a, b] in mitcad_fea::mesh::TET10_EDGES {
+            nodes.push([0, 1, 2].map(|k| 0.5 * (corners[a][k] + corners[b][k])));
+        }
+        let mesh = Mesh {
+            nodes,
+            elements: vec![Tet10 {
+                nodes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+                body: 0,
+            }],
+            faces: (0u32..4)
+                .zip(0..)
+                .map(|(face, local)| BoundaryFace {
+                    element: 0,
+                    local,
+                    face,
+                })
+                .collect(),
+            ..Mesh::default()
+        };
+        let body = BodyInput {
+            name: "Tip".to_owned(),
+            material: Material {
+                name: "Steel".to_owned(),
+                youngs_modulus: Some(210_000.0),
+                poisson_ratio: Some(0.3),
+                density: Some(7.85e-9),
+                yield_strength: Some(250.0),
+            },
+            mesh: BodyMesh {
+                mesh,
+                // Opposite each corner.
+                faces: ["top", "left", "front", "bottom"]
+                    .map(|side| format!("F1:{side}").parse().expect("a face name"))
+                    .to_vec(),
+                face_aliases: Vec::new(),
+                edges: Vec::new(),
+                vertices: Vec::new(),
+            },
+        };
+        let study = serde_json::from_value(json!({
+            "name": "Push", "kind": "nonlinear", "bodies": [{"body": "F1.b0"}],
+            "supports": [{"name": "Base", "faces": ["F1:bottom"], "type": "fixed"}],
+            "loads": [{"name": "Side", "type": "force", "faces": ["F1:top"],
+                       "force": [200_000.0, 0.0, 0.0]}],
+            "nonlinear": {"steps": 2, "max_iterations": 2, "max_bisections": 3,
+                          "tolerance": 1e-12}
+        }))
+        .expect("a study");
+        let job = SimulationSolveJob::new(study, "k".to_owned(), vec![body], None, Arc::default());
+        assert!(job_progress(&job).get("nonlinear").is_none());
+        let why = job.run().expect_err("no step converges in two iterations");
+        assert!(why.contains("only to 0 % of its full value"), "{why}");
+        // The last try: an eighth of the first of two steps.
+        let progress = job_progress(&job);
+        assert_eq!(progress["stage"], json!("solve"));
+        assert_eq!(progress["fraction"], json!(0.0));
+        assert_eq!(
+            progress["nonlinear"],
+            json!({"step": 1, "steps": 2, "reached": 0.0, "from": 0.0, "to": 0.0625,
+                   "iteration": 2, "max_iterations": 2, "halvings": 3, "max_halvings": 3,
+                   "increments": 4, "kept": 0, "kept_load": null})
+        );
+        let ended: Vec<Value> = job.increments(0).iter().map(increment_value).collect();
+        let to: Vec<&Value> = ended.iter().map(|e| &e["to"]).collect();
+        assert_eq!(json!(to), json!([0.5, 0.25, 0.125, 0.0625]));
+        assert!(ended.iter().all(|e| e["converged"] == json!(false)));
+        assert!(ended.iter().all(|e| e["reason"].is_string()));
+        let halved: Vec<&Value> = ended.iter().map(|e| &e["halved"]).collect();
+        assert_eq!(json!(halved), json!([true, true, true, false]));
+        assert_eq!(ended[3]["iterations"], json!(2));
+        // Only the new ones.
+        assert_eq!(job.increments(3).len(), 1);
+        assert!(job.increments(9).is_empty());
     }
 
     /// A round spot of 100 MPa on a thick block: 70 MPa 6 mm inside, 46.5 at

@@ -1239,6 +1239,8 @@ void registerGearCommands(CommandRegistry& registry, const CommandContext& conte
   registry.add(cmd::gearPairCommand(context, host));
   // Shaft Spline (mitcad#2646, ShaftSplineCommands.cpp) after them.
   registry.add(cmd::shaftSplineCommand(context));
+  // Shaft Groove (mitcad#6397, ShaftGrooveCommands.cpp).
+  registry.add(cmd::shaftGrooveCommand(context));
 }
 
 } // namespace mitcad

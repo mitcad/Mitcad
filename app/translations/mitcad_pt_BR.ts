@@ -4,12 +4,12 @@
 <context>
     <name>AirflowStudy</name>
     <message>
-        <source>%1 GB</source>
-        <translation>%1 GB</translation>
+        <source>GB</source>
+        <translation>GB</translation>
     </message>
     <message>
-        <source>%1 MB</source>
-        <translation>%1 MB</translation>
+        <source>MB</source>
+        <translation>MB</translation>
     </message>
     <message>
         <source>%1 million cells</source>
@@ -32,18 +32,6 @@
         <translation>Resolvido em %1; o tempo será conhecido após a primeira solução</translation>
     </message>
     <message>
-        <source>the wind has traveled %1 body lengths</source>
-        <translation>o vento percorreu %1 comprimentos do corpo</translation>
-    </message>
-    <message>
-        <source>, drag %1</source>
-        <translation>, arrasto %1</translation>
-    </message>
-    <message>
-        <source>, at most %1 left</source>
-        <translation>, no máximo %1 restantes</translation>
-    </message>
-    <message>
         <source>The flow so far: the study is still being solved.</source>
         <translation>O escoamento até agora: o estudo ainda está sendo resolvido.</translation>
     </message>
@@ -56,16 +44,64 @@
         <translation>O arrasto se estabilizou.</translation>
     </message>
     <message>
-        <source>The drag settled: its last averages differ by %1 %.</source>
-        <translation>O arrasto se estabilizou: suas últimas médias diferem em %1 %.</translation>
+        <source>The drag settled: its last averages differ by %1.</source>
+        <translation>O arrasto se estabilizou: suas últimas médias diferem em %1.</translation>
+    </message>
+    <message>
+        <source>The drag had not settled when the solve ended: its last averages differ by %1.</source>
+        <translation>O arrasto não tinha se estabilizado quando a solução terminou: suas últimas médias diferem em %1.</translation>
     </message>
     <message>
         <source>The drag had not settled when the solve ended.</source>
         <translation>O arrasto não tinha se estabilizado quando a solução terminou.</translation>
     </message>
-    <message>
-        <source>The drag had not settled when the solve ended: its last averages differ by %1 %.</source>
-        <translation>O arrasto não tinha se estabilizado quando a solução terminou: suas últimas médias diferem em %1 %.</translation>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimento do corpo, resta menos de um segundo</numerusform>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimentos do corpo, resta menos de um segundo</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s)</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone.</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimento do corpo</numerusform>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimentos do corpo</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), at most %2 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimento do corpo, no máximo %2 restantes</numerusform>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimentos do corpo, no máximo %2 restantes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, less than a second left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimento do corpo, arrasto %2, resta menos de um segundo</numerusform>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimentos do corpo, arrasto %2, resta menos de um segundo</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;).</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimento do corpo, arrasto %2</numerusform>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimentos do corpo, arrasto %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: the wind has traveled %Ln body length(s), drag %2, at most %3 left</source>
+        <extracomment>%1 the study, %Ln how many times the body&apos;s own length the wind has gone, %2 the drag with its unit (&quot;0.42 N&quot;), %3 a time with its unit (&quot;3 min&quot;).</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimento do corpo, arrasto %2, no máximo %3 restantes</numerusform>
+            <numerusform>Resolvendo %1: o vento percorreu %Ln comprimentos do corpo, arrasto %2, no máximo %3 restantes</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1: in a body or outside the air solved</source>
@@ -311,6 +347,25 @@
     <message>
         <source>no %1 “%2”</source>
         <translation>%1 “%2” ausente</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserBoard</name>
+    <message>
+        <source>Flat</source>
+        <translation>Plana</translation>
+    </message>
+    <message>
+        <source>Bent</source>
+        <translation>Curvada</translation>
+    </message>
+    <message>
+        <source>Flat. Click to bend the board again</source>
+        <translation>Plana. Clique para curvar a tábua de novo</translation>
+    </message>
+    <message>
+        <source>Bent. Click to flatten the board</source>
+        <translation>Curvada. Clique para planificar a tábua</translation>
     </message>
 </context>
 <context>
@@ -602,10 +657,6 @@ m/min</translation>
 </context>
 <context>
     <name>CamHoleTool</name>
-    <message>
-        <source>This drill is %1 mm over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
-        <translation>Esta broca é %1 mm maior que os furos Ø%2. Serve para furos com folga? Marque Aceitar sobremedida.</translation>
-    </message>
     <message>
         <source>Make Hole Operations…</source>
         <translation>Criar operações de furação…</translation>
@@ -1132,6 +1183,54 @@ m/min</translation>
     <message>
         <source>Transform</source>
         <translation>Transformação</translation>
+    </message>
+    <message>
+        <source>DIN 471</source>
+        <translation>DIN 471</translation>
+    </message>
+    <message>
+        <source>DIN 6799</source>
+        <translation>DIN 6799</translation>
+    </message>
+    <message>
+        <source>DIN 6885-1</source>
+        <translation>DIN 6885-1</translation>
+    </message>
+    <message>
+        <source>ASME B17.1</source>
+        <translation>ASME B17.1</translation>
+    </message>
+    <message>
+        <source>Retaining Ring</source>
+        <translation>Anel de retenção</translation>
+    </message>
+    <message>
+        <source>Keyway</source>
+        <translation>Rasgo de chaveta</translation>
+    </message>
+    <message>
+        <source>Custom Ring Groove</source>
+        <translation>Ranhura de anel personalizada</translation>
+    </message>
+    <message>
+        <source>Near Side</source>
+        <translation>Lado próximo</translation>
+    </message>
+    <message>
+        <source>Far Side</source>
+        <translation>Lado distante</translation>
+    </message>
+    <message>
+        <source>Normal (N9 / JS9)</source>
+        <translation>Normal (N9 / JS9)</translation>
+    </message>
+    <message>
+        <source>Tight (P9)</source>
+        <translation>Justo (P9)</translation>
+    </message>
+    <message>
+        <source>Free (H9 / D10)</source>
+        <translation>Livre (H9 / D10)</translation>
     </message>
     <message>
         <source>Off (Center)</source>
@@ -2062,8 +2161,24 @@ m/min</translation>
         <translation>Arredondado</translation>
     </message>
     <message>
+        <source>NACA 4-Digit</source>
+        <translation>NACA de 4 dígitos</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Padrão</translation>
+    </message>
+    <message>
         <source>Sharp</source>
         <translation>Vivo</translation>
+    </message>
+    <message>
+        <source>Custom Thickness</source>
+        <translation>Espessura personalizada</translation>
+    </message>
+    <message>
+        <source>Airfoil File</source>
+        <translation>Arquivo de perfil aerodinâmico</translation>
     </message>
     <message>
         <source>Bevel</source>
@@ -4518,6 +4633,18 @@ m/min</translation>
         <translation>Altura</translation>
     </message>
     <message>
+        <source>Helix: Radius + Rise</source>
+        <translation>Hélice: raio + subida</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Gap</source>
+        <translation>Hélice: raio + folga</translation>
+    </message>
+    <message>
+        <source>Helix: Radius + Height</source>
+        <translation>Hélice: raio + altura</translation>
+    </message>
+    <message>
         <source>Saw / Straight Bit</source>
         <translation>Serra / fresa reta</translation>
     </message>
@@ -4794,6 +4921,14 @@ m/min</translation>
         <translation>Tempo até atingir uma temperatura</translation>
     </message>
     <message>
+        <source>Blue to Violet</source>
+        <translation>Azul a violeta</translation>
+    </message>
+    <message>
+        <source>Green to Red</source>
+        <translation>Verde a vermelho</translation>
+    </message>
+    <message>
         <source>Von Mises stress</source>
         <translation>Tensão de von Mises</translation>
     </message>
@@ -5024,6 +5159,10 @@ m/min</translation>
     <message>
         <source>Fatigue</source>
         <translation>Fadiga</translation>
+    </message>
+    <message>
+        <source>Vibration</source>
+        <translation>Vibração</translation>
     </message>
     <message>
         <source>Down Z</source>
@@ -5323,28 +5462,28 @@ m/min</translation>
         <translation>Torção</translation>
     </message>
     <message>
-        <source>50 %</source>
-        <translation>50 %</translation>
+        <source>50&#xa0;%</source>
+        <translation>50&#xa0;%</translation>
     </message>
     <message>
-        <source>90 %</source>
-        <translation>90 %</translation>
+        <source>90&#xa0;%</source>
+        <translation>90&#xa0;%</translation>
     </message>
     <message>
-        <source>95 %</source>
-        <translation>95 %</translation>
+        <source>95&#xa0;%</source>
+        <translation>95&#xa0;%</translation>
     </message>
     <message>
-        <source>99 %</source>
-        <translation>99 %</translation>
+        <source>99&#xa0;%</source>
+        <translation>99&#xa0;%</translation>
     </message>
     <message>
-        <source>99.9 %</source>
-        <translation>99.9 %</translation>
+        <source>99.9&#xa0;%</source>
+        <translation>99.9&#xa0;%</translation>
     </message>
     <message>
-        <source>99.99 %</source>
-        <translation>99.99 %</translation>
+        <source>99.99&#xa0;%</source>
+        <translation>99.99&#xa0;%</translation>
     </message>
     <message>
         <source>Life</source>
@@ -5502,6 +5641,74 @@ m/min</translation>
         <source>Diameter and Pitch</source>
         <translation>Diâmetro e passo</translation>
     </message>
+    <message>
+        <source>NACA 5-Digit</source>
+        <translation>NACA de 5 dígitos</translation>
+    </message>
+    <message>
+        <source>NACA Modified 4-Digit</source>
+        <translation>NACA de 4 dígitos modificado</translation>
+    </message>
+    <message>
+        <source>NACA 6-Series</source>
+        <translation>NACA série 6</translation>
+    </message>
+    <message>
+        <source>NACA 6A-Series</source>
+        <translation>NACA série 6A</translation>
+    </message>
+    <message>
+        <source>Same as Root</source>
+        <translation>Igual à raiz</translation>
+    </message>
+    <message>
+        <source>Own Profile</source>
+        <translation>Perfil próprio</translation>
+    </message>
+    <message>
+        <source>By Diameter</source>
+        <translation>Pelo diâmetro</translation>
+    </message>
+    <message>
+        <source>By Diameter (%1)</source>
+        <translation>Pelo diâmetro (%1)</translation>
+    </message>
+    <message>
+        <source>Whole Face</source>
+        <translation>Face inteira</translation>
+    </message>
+    <message>
+        <source>Rest of the Face</source>
+        <translation>Restante da face</translation>
+    </message>
+    <message>
+        <source>Longest Key That Fits (%1)</source>
+        <translation>Chaveta mais longa que cabe (%1)</translation>
+    </message>
+    <message>
+        <source>Lower Left</source>
+        <translation>Inferior esquerdo</translation>
+    </message>
+    <message>
+        <source>Lower Right</source>
+        <translation>Inferior direito</translation>
+    </message>
+    <message>
+        <source>Upper Left</source>
+        <translation>Superior esquerdo</translation>
+    </message>
+    <message>
+        <source>Upper Right</source>
+        <translation>Superior direito</translation>
+    </message>
+    <message>
+        <source>From End</source>
+        <translation>A partir da ponta</translation>
+    </message>
+    <message>
+        <source>Other End</source>
+        <translation>A outra ponta</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -5594,6 +5801,18 @@ m/min</translation>
     <message>
         <source>The chat conversation saved in %1 is kept in a copy of the design outside the project, %2; MitCad Cloud gets the design without it.</source>
         <translation>A conversa salva em %1 é mantida em uma cópia do modelo fora do projeto, %2; o MitCad Cloud recebe o modelo sem ela.</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Seu relatório está no MitCad Cloud como o relato %1.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when MitCad Cloud is reachable and you are signed in.</source>
+        <translation>Seu relatório aguarda neste computador e será enviado quando o MitCad Cloud estiver acessível e você estiver conectado.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Não foi possível enviar o relatório: %1</translation>
     </message>
     <message>
         <source>MitCad Cloud notice</source>
@@ -5837,6 +6056,10 @@ m/min</translation>
     <message>
         <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
         <translation>Foi excluído, ou seu acesso a ele foi removido. Sua cópia não está salva lá.</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access to save it in MitCad Cloud.</source>
+        <translation>Seu salvamento fica neste computador. Peça acesso de edição para salvá-lo no MitCad Cloud.</translation>
     </message>
     <message>
         <source>Keep mine on this computer only</source>
@@ -6864,6 +7087,10 @@ m/min</translation>
         <translation>Perna (z)</translation>
     </message>
     <message>
+        <source>Second Leg</source>
+        <translation>Segunda perna</translation>
+    </message>
+    <message>
         <source>Penetration</source>
         <translation>Penetração</translation>
     </message>
@@ -7272,10 +7499,6 @@ m/min</translation>
         <translation>Linha</translation>
     </message>
     <message>
-        <source>Draws a line on the sheet or in a view, outside the design</source>
-        <translation>Desenha uma linha na folha ou em uma vista, fora do modelo</translation>
-    </message>
-    <message>
         <source>Click the line&apos;s two ends</source>
         <translation>Clique nas duas pontas da linha</translation>
     </message>
@@ -7292,10 +7515,6 @@ m/min</translation>
         <translation>Arco</translation>
     </message>
     <message>
-        <source>Draws an arc on the sheet or in a view, outside the design</source>
-        <translation>Desenha um arco na folha ou em uma vista, fora do modelo</translation>
-    </message>
-    <message>
         <source>Click the arc&apos;s center, its start, then its end (counter-clockwise)</source>
         <translation>Clique no centro do arco, no início e depois no fim (sentido anti-horário)</translation>
     </message>
@@ -7304,20 +7523,12 @@ m/min</translation>
         <translation>Círculo</translation>
     </message>
     <message>
-        <source>Draws a circle on the sheet or in a view, outside the design</source>
-        <translation>Desenha um círculo na folha ou em uma vista, fora do modelo</translation>
-    </message>
-    <message>
         <source>Click the circle&apos;s center, then a point on it</source>
         <translation>Clique no centro do círculo e depois em um ponto sobre ele</translation>
     </message>
     <message>
         <source>Rectangle</source>
         <translation>Retângulo</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
-        <translation>Desenha um retângulo na folha ou em uma vista, fora do modelo</translation>
     </message>
     <message>
         <source>Click two opposite corners of the rectangle</source>
@@ -7518,106 +7729,6 @@ m/min</translation>
     <message>
         <source>Click the view to sketch in</source>
         <translation>Clique na vista em que deseja esboçar</translation>
-    </message>
-    <message>
-        <source>Sketch Line</source>
-        <translation>Linha de esboço</translation>
-    </message>
-    <message>
-        <source>Draws a line in the open drawing sketch</source>
-        <translation>Desenha uma linha no esboço de desenho aberto</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Círculo de esboço</translation>
-    </message>
-    <message>
-        <source>Draws a circle in the open drawing sketch</source>
-        <translation>Desenha um círculo no esboço de desenho aberto</translation>
-    </message>
-    <message>
-        <source>Click the center, then a point on the circle</source>
-        <translation>Clique no centro e depois em um ponto do círculo</translation>
-    </message>
-    <message>
-        <source>Sketch Rectangle</source>
-        <translation>Retângulo de esboço</translation>
-    </message>
-    <message>
-        <source>Draws a rectangle in the open drawing sketch</source>
-        <translation>Desenha um retângulo no esboço de desenho aberto</translation>
-    </message>
-    <message>
-        <source>Click two opposite corners</source>
-        <translation>Clique em dois cantos opostos</translation>
-    </message>
-    <message>
-        <source>Project</source>
-        <translation>Projetar</translation>
-    </message>
-    <message>
-        <source>Brings an edge of the view into the open sketch, linked to it</source>
-        <translation>Traz uma aresta da vista para o esboço aberto, vinculada a ela</translation>
-    </message>
-    <message>
-        <source>Click an edge of the view</source>
-        <translation>Clique em uma aresta da vista</translation>
-    </message>
-    <message>
-        <source>Sketch Constraint</source>
-        <translation>Restrição de esboço</translation>
-    </message>
-    <message>
-        <source>Holds items of the open sketch to one another</source>
-        <translation>Prende itens do esboço aberto uns aos outros</translation>
-    </message>
-    <message>
-        <source>Click the first item, then the second (Horizontal and Vertical: the line, then anywhere)</source>
-        <translation>Clique no primeiro item e depois no segundo (Horizontal e Vertical: na linha e depois em qualquer lugar)</translation>
-    </message>
-    <message>
-        <source>Coincident</source>
-        <translation>Coincidente</translation>
-    </message>
-    <message>
-        <source>Parallel</source>
-        <translation>Paralelo</translation>
-    </message>
-    <message>
-        <source>Perpendicular</source>
-        <translation>Perpendicular</translation>
-    </message>
-    <message>
-        <source>Collinear</source>
-        <translation>Colinear</translation>
-    </message>
-    <message>
-        <source>Tangent</source>
-        <translation>Tangente</translation>
-    </message>
-    <message>
-        <source>Equal</source>
-        <translation>Igual</translation>
-    </message>
-    <message>
-        <source>Concentric</source>
-        <translation>Concêntrico</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension</source>
-        <translation>Cota de esboço</translation>
-    </message>
-    <message>
-        <source>Drives the open sketch&apos;s sizes at true size</source>
-        <translation>Controla os tamanhos do esboço aberto em tamanho real</translation>
-    </message>
-    <message>
-        <source>Click an item twice for its size, or two items for the distance or angle between them</source>
-        <translation>Clique duas vezes em um item para o tamanho dele, ou em dois itens para a distância ou o ângulo entre eles</translation>
-    </message>
-    <message>
-        <source>Value</source>
-        <translation>Valor</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -7930,6 +8041,22 @@ m/min</translation>
     <message>
         <source>Click two circles, or two parallel edges (edge-on circles count as edges)</source>
         <translation>Clique em dois círculos ou em duas arestas paralelas (círculos vistos de perfil contam como arestas)</translation>
+    </message>
+    <message>
+        <source>Draws a line on the sheet, or in a view that it then follows</source>
+        <translation>Desenha uma linha na folha, ou em uma vista que ela passa a seguir</translation>
+    </message>
+    <message>
+        <source>Draws an arc on the sheet, or in a view that it then follows</source>
+        <translation>Desenha um arco na folha, ou em uma vista que ele passa a seguir</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet, or in a view that it then follows</source>
+        <translation>Desenha um círculo na folha, ou em uma vista que ele passa a seguir</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet, or in a view that it then follows</source>
+        <translation>Desenha um retângulo na folha, ou em uma vista que ele passa a seguir</translation>
     </message>
     <message>
         <source>Puts a surface finish symbol on a face or on the sheet</source>
@@ -8274,6 +8401,10 @@ m/min</translation>
     <message>
         <source>Only a shaded view can leave out its edges</source>
         <translation>Somente uma vista sombreada pode omitir suas arestas</translation>
+    </message>
+    <message>
+        <source>Adds the sheet and zone of the circle or section line, on a sheet with zones</source>
+        <translation>Adiciona a folha e a zona do círculo ou da linha de corte, em uma folha com zonas</translation>
     </message>
     <message>
         <source>Start</source>
@@ -9787,6 +9918,26 @@ m/min</translation>
         <translation>Ferramenta %1 adicionada como T%2.</translation>
     </message>
     <message>
+        <source>Choose the Bigger Tool in: %1.</source>
+        <translation>Escolha a Ferramenta maior em: %1.</translation>
+    </message>
+    <message>
+        <source>Left out, as they cut a Router Edge of the other design: %1.</source>
+        <translation>Omitidas, pois cortam uma Fresagem de borda do outro modelo: %1.</translation>
+    </message>
+    <message>
+        <source>Choose the operation to follow in: %1.</source>
+        <translation>Escolha a operação a seguir em: %1.</translation>
+    </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Selecione a geometria de: %1.</translation>
+    </message>
+    <message>
+        <source>Place the holding tabs again in: %1.</source>
+        <translation>Posicione novamente as abas de fixação em: %1.</translation>
+    </message>
+    <message>
         <source>Not shown to AI assistants</source>
         <translation>Não mostrado aos assistentes de IA</translation>
     </message>
@@ -10388,6 +10539,13 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>NewDesignMaterial</name>
+    <message>
+        <source>The default material for new designs was not found: new designs start with Steel. Choose another one in Preferences › Design.</source>
+        <translation>O material padrão para novos modelos não foi encontrado: os novos modelos começam com Aço. Escolha outro em Preferências › Modelo.</translation>
+    </message>
+</context>
+<context>
     <name>PanelLayouts</name>
     <message>
         <source>Panel layout</source>
@@ -10490,6 +10648,21 @@ m/min</translation>
     </message>
 </context>
 <context>
+    <name>ParameterNameDialog</name>
+    <message>
+        <source>The parameter&apos;s name: letters, digits and _, starting with a letter or _</source>
+        <translation>O nome do parâmetro: letras, dígitos e _, começando com uma letra ou _</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nome</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Digite um nome para o parâmetro.</translation>
+    </message>
+</context>
+<context>
     <name>ParameterSuggest</name>
     <message>
         <source>An angle</source>
@@ -10524,6 +10697,42 @@ m/min</translation>
         <translation>comprimento</translation>
     </message>
     <message>
+        <source>a parameter needs a name</source>
+        <translation>um parâmetro precisa de um nome</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name starts with a letter or _</source>
+        <translation>%1 não é nome de parâmetro: um nome começa com uma letra ou _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no “%2”, use letters, digits and _</source>
+        <translation>%1 não é nome de parâmetro: um nome não tem “%2”, use letras, dígitos e _</translation>
+    </message>
+    <message>
+        <source>%1 is not a parameter name: a name has no spaces, use letters, digits and _</source>
+        <translation>%1 não é nome de parâmetro: um nome não tem espaços, use letras, dígitos e _</translation>
+    </message>
+    <message>
+        <source>%1 is a constant, not a parameter name</source>
+        <translation>%1 é uma constante, não um nome de parâmetro</translation>
+    </message>
+    <message>
+        <source>%1 is a unit, not a parameter name</source>
+        <translation>%1 é uma unidade, não um nome de parâmetro</translation>
+    </message>
+    <message>
+        <source>%1 is a reserved word, not a parameter name</source>
+        <translation>%1 é uma palavra reservada, não um nome de parâmetro</translation>
+    </message>
+    <message>
+        <source>%1 is a function, not a parameter name</source>
+        <translation>%1 é uma função, não um nome de parâmetro</translation>
+    </message>
+    <message>
+        <source>%1 is taken: give another name</source>
+        <translation>%1 já está em uso: dê outro nome</translation>
+    </message>
+    <message>
         <source>%1: this field takes a %2</source>
         <translation>%1: este campo aceita um valor do tipo %2</translation>
     </message>
@@ -10544,16 +10753,12 @@ m/min</translation>
         <translation>%1 já existe (%2): use-o ou dê outro nome.</translation>
     </message>
     <message>
-        <source>%1 is a unit, a function or a constant of expressions: give another name.</source>
-        <translation>%1 é uma unidade, uma função ou uma constante de expressões: dê outro nome.</translation>
-    </message>
-    <message>
-        <source>%1 is not a valid name: use letters, digits and _, starting with a letter.</source>
-        <translation>%1 não é um nome válido: use letras, dígitos e _, começando com uma letra.</translation>
-    </message>
-    <message>
         <source>from %1</source>
         <translation>de %1</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>%1 segue %2 do componente vinculado %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of a linked component</source>
@@ -14417,8 +14622,80 @@ m/min</translation>
         <translation>Uma face do perfil de uma estrutura, interna ou externa, ou a face de uma peça estrutural de madeira</translation>
     </message>
     <message>
+        <source>Camber</source>
+        <translation>Arqueamento</translation>
+    </message>
+    <message>
+        <source>The greatest height of the mean line, in percent of the chord; 0&#xa0;% is symmetric</source>
+        <translation>A maior altura da linha média, em porcentagem da corda; 0&#xa0;% é simétrico</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Posição do arqueamento</translation>
+    </message>
+    <message>
+        <source>Where the greatest camber is, in percent of the chord from the leading edge</source>
+        <translation>Onde fica o arqueamento máximo, em porcentagem da corda a partir do bordo de ataque</translation>
+    </message>
+    <message>
         <source>Thickness</source>
         <translation>Espessura</translation>
+    </message>
+    <message>
+        <source>The greatest thickness in percent of the chord; 0.12 without the sign is 12&#xa0;%</source>
+        <translation>A espessura máxima em porcentagem da corda; 0.12 sem o sinal é 12&#xa0;%</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Coeficiente de sustentação de projeto</translation>
+    </message>
+    <message>
+        <source>The lift coefficient the mean line is designed for; 0 is symmetric</source>
+        <translation>O coeficiente de sustentação para o qual a linha média é projetada; 0 é simétrico</translation>
+    </message>
+    <message>
+        <source>Series</source>
+        <translation>Série</translation>
+    </message>
+    <message>
+        <source>The second digit is where the pressure is least, in tenths of the chord</source>
+        <translation>O segundo dígito indica onde a pressão é mínima, em décimos da corda</translation>
+    </message>
+    <message>
+        <source>Reflexed</source>
+        <translation>Reflexo</translation>
+    </message>
+    <message>
+        <source>Turns the mean line up at the rear, for little pitching moment</source>
+        <translation>Curva a linha média para cima na parte traseira, para um momento de arfagem pequeno</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Índice do bordo de ataque</translation>
+    </message>
+    <message>
+        <source>How round the leading edge is: 6 as the four-digit profile&apos;s, less is sharper</source>
+        <translation>Quão arredondado é o bordo de ataque: 6 é o do perfil de quatro dígitos, um valor menor é mais afilado</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Posição da espessura</translation>
+    </message>
+    <message>
+        <source>Where the profile is thickest, in percent of the chord</source>
+        <translation>Onde o perfil é mais espesso, em porcentagem da corda</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Carga uniforme</translation>
+    </message>
+    <message>
+        <source>How far back the mean line&apos;s load is even (a), in percent of the chord</source>
+        <translation>Até onde, para trás, a carga da linha média é uniforme (a), em porcentagem da corda</translation>
+    </message>
+    <message>
+        <source>%1 does not use %2: its formula %3 is left out.</source>
+        <translation>%1 não usa %2: a fórmula %3 fica de fora.</translation>
     </message>
     <message>
         <source>The sheet&apos;s thickness, for a sheet whose source leaves it open</source>
@@ -19394,6 +19671,10 @@ m/min</translation>
         <translation>Clique em um lado de um perfil para montá-lo nele.</translation>
     </message>
     <message>
+        <source>Click the component&apos;s flat face that will lie on the profile, or a round face for a shaft</source>
+        <translation>Clique na face plana do componente que ficará sobre o perfil, ou em uma face redonda no caso de um eixo</translation>
+    </message>
+    <message>
         <source>drilled Ø%1 mm</source>
         <translation>furado Ø%1 mm</translation>
     </message>
@@ -19450,10 +19731,6 @@ m/min</translation>
         <translation>Lado do perfil</translation>
     </message>
     <message>
-        <source>Click the flat face of the component that lies on the profile</source>
-        <translation>Clique na face plana do componente que fica sobre o perfil</translation>
-    </message>
-    <message>
         <source>Click its mount holes</source>
         <translation>Clique nos seus furos de montagem</translation>
     </message>
@@ -19496,10 +19773,6 @@ m/min</translation>
     <message>
         <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
         <translation>Coloca um componente em um perfil, cortando os furos dele, ou um eixo em um furo</translation>
-    </message>
-    <message>
-        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
-        <translation>Clique na face plana que fica sobre o perfil ou em uma face redonda para um eixo</translation>
     </message>
     <message>
         <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
@@ -20026,6 +20299,14 @@ m/min</translation>
         <translation>O início está em %1: os furos começam em uma face ou plano do próprio componente.</translation>
     </message>
     <message>
+        <source>A tapered thread starts at a free end, else at this one; the cylinder axis points to High End</source>
+        <translation>Uma rosca cônica começa em uma ponta livre, senão nesta; o eixo do cilindro aponta para Extremidade superior</translation>
+    </message>
+    <message>
+        <source>The end the thread is measured from; the cylinder axis points to High End, Low End is opposite</source>
+        <translation>A ponta a partir da qual a rosca é medida; o eixo do cilindro aponta para Extremidade superior, Extremidade inferior é a oposta</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Roscas em faces cilíndricas: cosméticas ou modeladas na geometria</translation>
     </message>
@@ -20056,10 +20337,6 @@ m/min</translation>
     <message>
         <source>Thread Location</source>
         <translation>Posição da rosca</translation>
-    </message>
-    <message>
-        <source>The end the thread is measured from; a tapered thread starts at a free end, else at this one</source>
-        <translation>A ponta a partir da qual a rosca é medida; uma rosca cônica começa em uma ponta livre, senão nesta</translation>
     </message>
     <message>
         <source>Typed: does not follow the size</source>
@@ -21146,6 +21423,14 @@ m/min</translation>
         <translation>Inclinação de %1° ou mais contra o sentido de extração</translation>
     </message>
     <message>
+        <source>Surface Deviation: from 0.0001 mm to 100 mm.</source>
+        <translation>Desvio da superfície: de 0.0001 mm a 100 mm.</translation>
+    </message>
+    <message>
+        <source>Normal Deviation: from 0.5° to 90°.</source>
+        <translation>Desvio da normal: de 0.5° a 90°.</translation>
+    </message>
+    <message>
         <source>Pulled along %1; a face needs %2° of draft or more.</source>
         <translation>Extração ao longo de %1; uma face precisa de %2° de inclinação ou mais.</translation>
     </message>
@@ -21430,6 +21715,48 @@ m/min</translation>
         <translation>Não foi possível calcular as sobreposições destes pares: %1. Eles podem se sobrepor: verifique-os com Análise de corte.</translation>
     </message>
     <message>
+        <source>profile</source>
+        <comment>a thread&apos;s</comment>
+        <translation>perfil</translation>
+    </message>
+    <message>
+        <source>diameter</source>
+        <comment>a thread&apos;s</comment>
+        <translation>diâmetro</translation>
+    </message>
+    <message>
+        <source>pitch</source>
+        <comment>a thread&apos;s</comment>
+        <translation>passo</translation>
+    </message>
+    <message>
+        <source>starts</source>
+        <comment>a thread&apos;s</comment>
+        <translation>entradas</translation>
+    </message>
+    <message>
+        <source>hand</source>
+        <comment>a thread&apos;s</comment>
+        <translation>sentido</translation>
+    </message>
+    <message>
+        <source>%1 in %2: %3</source>
+        <comment>a thread in another and what differs</comment>
+        <translation>%1 em %2: %3</translation>
+    </message>
+    <message>
+        <source>Thread Mismatches</source>
+        <translation>Roscas incompatíveis</translation>
+    </message>
+    <message>
+        <source>Threaded Joints</source>
+        <translation>Junções roscadas</translation>
+    </message>
+    <message>
+        <source>The threads %1 share %2 more by design</source>
+        <translation>As roscas %1 compartilham mais %2 por projeto</translation>
+    </message>
+    <message>
         <source>Pair</source>
         <translation>Par</translation>
     </message>
@@ -21444,6 +21771,18 @@ m/min</translation>
     <message>
         <source>The other pairs of the %1 bodies do not overlap.</source>
         <translation>Os outros pares dos %1 corpos não se sobrepõem.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n threaded joint(s) hidden.</source>
+        <translation>
+            <numerusform>%n junção roscada oculta.</numerusform>
+            <numerusform>%n junções roscadas ocultas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <comment>threaded joints not listed</comment>
+        <translation>Ocultas</translation>
     </message>
     <message>
         <source>Flat Pattern outer %1</source>
@@ -21510,6 +21849,22 @@ m/min</translation>
         <translation>Planificação, interno %1</translation>
     </message>
     <message>
+        <source>Recognize Threads</source>
+        <translation>Reconhecer roscas</translation>
+    </message>
+    <message>
+        <source>Leaves out the overlap of threads that fit each other and tells which do not</source>
+        <translation>Deixa de fora a sobreposição das roscas que se encaixam e informa quais não se encaixam</translation>
+    </message>
+    <message>
+        <source>Show Threaded Joints</source>
+        <translation>Mostrar junções roscadas</translation>
+    </message>
+    <message>
+        <source>Lists the pairs that only overlap where their threads fit each other</source>
+        <translation>Lista os pares que só se sobrepõem onde suas roscas se encaixam</translation>
+    </message>
+    <message>
         <source>How far the cut plane lies from the plane picked, along its normal</source>
         <translation>A que distância o plano de corte fica do plano selecionado, ao longo de sua normal</translation>
     </message>
@@ -21544,6 +21899,30 @@ m/min</translation>
     <message>
         <source>The filament&apos;s diameter, which turns the volume printed into a length</source>
         <translation>O diâmetro do filamento, que converte o volume impresso em comprimento</translation>
+    </message>
+    <message>
+        <source>Refinement</source>
+        <translation>Refinamento</translation>
+    </message>
+    <message>
+        <source>How finely curved faces are divided for the colors and areas; finer takes longer</source>
+        <translation>Com que finura as faces curvas são divididas para as cores e as áreas; mais fino demora mais</translation>
+    </message>
+    <message>
+        <source>Surface Deviation</source>
+        <translation>Desvio da superfície</translation>
+    </message>
+    <message>
+        <source>The largest distance between the triangles and the face</source>
+        <translation>A maior distância entre os triângulos e a face</translation>
+    </message>
+    <message>
+        <source>Normal Deviation</source>
+        <translation>Desvio da normal</translation>
+    </message>
+    <message>
+        <source>The largest angle between neighboring triangles of a face</source>
+        <translation>O maior ângulo entre triângulos vizinhos de uma face</translation>
     </message>
     <message>
         <source>Select two parallel planar faces.</source>
@@ -22134,8 +22513,87 @@ m/min</translation>
         <translation>Os componentes não estão posicionados.</translation>
     </message>
     <message>
+        <source>bent %1 of %2 turns</source>
+        <translation>%1 de %2 voltas curvadas</translation>
+    </message>
+    <message>
+        <source>bent %1 turns</source>
+        <translation>%1 voltas curvadas</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2° the other way</source>
+        <translation>curvada %1° de %2° no sentido oposto</translation>
+    </message>
+    <message>
+        <source>bent %1° of %2°</source>
+        <translation>curvada %1° de %2°</translation>
+    </message>
+    <message>
+        <source>bent %1° the other way</source>
+        <translation>curvada %1° no sentido oposto</translation>
+    </message>
+    <message>
+        <source>bent %1°</source>
+        <translation>curvada %1°</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hinge(s) at %1°</source>
+        <translation>
+            <numerusform>%n articulação a %1°</numerusform>
+            <numerusform>%n articulações a %1°</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>kerfs %1 open</source>
+        <translation>cortes abertos %1</translation>
+    </message>
+    <message>
+        <source>kerfs closed</source>
+        <translation>cortes fechados</translation>
+    </message>
+    <message>
+        <source>radius %1</source>
+        <translation>raio %1</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Curvar tábua</translation>
+    </message>
+    <message>
+        <source>Bends a board cut by Kerf Cuts around each kerf</source>
+        <translation>Curva uma tábua cortada com Cortes de curvatura em torno de cada corte</translation>
+    </message>
+    <message>
+        <source>The board the Kerf Cuts cut, to bend</source>
+        <translation>A tábua cortada com Cortes de curvatura que será curvada</translation>
+    </message>
+    <message>
+        <source>Whether this Bend Board bends this Kerf Cuts</source>
+        <translation>Se este Curvar tábua curva estes Cortes de curvatura</translation>
+    </message>
+    <message>
+        <source>How far this Kerf Cuts&apos; bend is made, in per cent: 0 is flat, 100 the Kerf Cuts&apos; angle</source>
+        <translation>Até onde a curva destes Cortes de curvatura é feita, em porcentagem: 0 é plana, 100 é o ângulo dos Cortes de curvatura</translation>
+    </message>
+    <message>
+        <source>Bend %1</source>
+        <translation>Curva %1</translation>
+    </message>
+    <message>
         <source>Fixed</source>
         <translation>Fixo</translation>
+    </message>
+    <message>
+        <source>Which end of the row of hinges stays where it is</source>
+        <translation>Qual ponta da fileira de articulações fica no lugar</translation>
+    </message>
+    <message>
+        <source>This board has no Kerf Cuts left to bend.</source>
+        <translation>Esta tábua não tem mais Cortes de curvatura para curvar.</translation>
+    </message>
+    <message>
+        <source>Check at least one Kerf Cuts to bend.</source>
+        <translation>Marque pelo menos um recurso Cortes de curvatura para curvar.</translation>
     </message>
     <message>
         <source>A mount frame&apos;s name is letters, digits, _ - + and . (1 to 64).</source>
@@ -22524,6 +22982,10 @@ m/min</translation>
     <message>
         <source>Z Offset</source>
         <translation>Deslocamento Z</translation>
+    </message>
+    <message>
+        <source>From the shoulder of one thread to the rim of the other; empty: the parts&apos; default</source>
+        <translation>Do ombro de uma rosca à borda da outra; vazio: o padrão das peças</translation>
     </message>
     <message>
         <source>Pick the rim of a hole or an axis for the target.</source>
@@ -23734,10 +24196,6 @@ m/min</translation>
         <translation>%1 não está em %2, onde o componente entra.</translation>
     </message>
     <message>
-        <source>Choose a component with mount frames in Insert from Library first.</source>
-        <translation>Escolha primeiro um componente com referenciais de montagem em Inserir da biblioteca.</translation>
-    </message>
-    <message>
         <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
         <translation>Clique onde %1 é montado: uma face, um plano, um furo ou uma grade de placa base; Enter o insere na origem</translation>
     </message>
@@ -23754,6 +24212,18 @@ m/min</translation>
         <translation>%1, pelo diâmetro</translation>
     </message>
     <message>
+        <source>Size %1, length %2, from %3</source>
+        <translation>Tamanho %1, comprimento %2, de %3</translation>
+    </message>
+    <message>
+        <source>Size %1, from %2</source>
+        <translation>Tamanho %1, de %2</translation>
+    </message>
+    <message>
+        <source>Choose a component in Insert from Library first.</source>
+        <translation>Escolha primeiro um componente em Inserir da biblioteca.</translation>
+    </message>
+    <message>
         <source>The chosen cells %1 overlap each other: click one of them to take it out.</source>
         <translation>As células escolhidas %1 se sobrepõem: clique em uma delas para tirá-la.</translation>
     </message>
@@ -23768,6 +24238,10 @@ m/min</translation>
     <message>
         <source>No cells chosen: click free cells of the grid, drag over a block of them or press Fill Free Cells.</source>
         <translation>Nenhuma célula escolhida: clique em células livres da grade, arraste sobre um bloco delas ou pressione Preencher células livres.</translation>
+    </message>
+    <message>
+        <source>Size by the hole&apos;s thread: %1</source>
+        <translation>Tamanho pela rosca do furo: %1</translation>
     </message>
     <message>
         <source>The component cannot be placed on these cells.</source>
@@ -23804,6 +24278,10 @@ m/min</translation>
         <translation>Clique em uma célula livre para adicioná-la, em uma escolhida para tirá-la; Colocar coloca todas em um só passo</translation>
     </message>
     <message>
+        <source>Place or Enter inserts %1 at the origin</source>
+        <translation>Posicionar ou Enter insere %1 na origem</translation>
+    </message>
+    <message>
         <source>In its hole %1</source>
         <translation>No seu furo %1</translation>
     </message>
@@ -23836,6 +24314,14 @@ m/min</translation>
         <translation>%1 foi posicionado em %2.</translation>
     </message>
     <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>Outra ocorrência de %1, que já tem estas opções, foi inserida na origem; una-a com Junta.</translation>
+    </message>
+    <message>
+        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
+        <translation>Componente %1 inserido na origem: sem referencial de montagem; una-o com Junta.</translation>
+    </message>
+    <message>
         <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
         <translation>Outra ocorrência de %1, que já tem estas opções, foi inserida; una-a com Junta, seus referenciais de montagem são origens de junta.</translation>
     </message>
@@ -23857,10 +24343,6 @@ m/min</translation>
     <message>
         <source>Place Component</source>
         <translation>Posicionar componente</translation>
-    </message>
-    <message>
-        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
-        <translation>Posiciona um componente de biblioteca em uma face, um plano, um furo ou uma grade de placa base</translation>
     </message>
     <message>
         <source>Click a hole or a shaft for Place On, or press Enter to drop it in at the origin.</source>
@@ -23887,16 +24369,28 @@ m/min</translation>
         <translation>Preencher células livres escolhe cada célula livre em que o componente cabe; Limpar células limpa a escolha</translation>
     </message>
     <message>
-        <source>The component&apos;s frame that goes on the pick; Automatic: its first, or the edge frame facing a grid</source>
-        <translation>O referencial do componente que vai na seleção; Automático: o primeiro ou o referencial de aresta voltado para uma grade</translation>
-    </message>
-    <message>
         <source>Shows the component&apos;s origin and mount frames; hidden, they still work for placing and joints</source>
         <translation>Mostra a origem e os referenciais de montagem do componente; ocultos, continuam valendo para posicionar e para juntas</translation>
     </message>
     <message>
+        <source>Modeled Threads</source>
+        <translation>Roscas modeladas</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Corta os sulcos das roscas no corpo; desativado, a rosca é mostrada como anéis</translation>
+    </message>
+    <message>
         <source>Show Origins</source>
         <translation>Mostrar origens</translation>
+    </message>
+    <message>
+        <source>Places a library component on a face, plane, hole or grid, or at the origin</source>
+        <translation>Posiciona um componente da biblioteca em uma face, plano, furo ou grade, ou na origem</translation>
+    </message>
+    <message>
+        <source>The component&apos;s frame on the pick; By Diameter: its size by the hole&apos;s thread, else its diameter</source>
+        <translation>O sistema de coordenadas do componente na seleção; Pelo diâmetro: seu tamanho pela rosca do furo ou, sem ela, pelo diâmetro</translation>
     </message>
     <message>
         <source>About the frame&apos;s Z; on a grid in quarter turns</source>
@@ -26865,6 +27359,14 @@ m/min</translation>
         <translation>Estende a face mais curta quando as duas arestas têm comprimentos diferentes</translation>
     </message>
     <message>
+        <source>A sketch line on the face; on board also a smooth chain of lines and arcs</source>
+        <translation>Uma linha de esboço na face; em papelão, também uma cadeia suave de linhas e arcos</translation>
+    </message>
+    <message>
+        <source>A bend line is made of straight lines and arcs, open at both ends.</source>
+        <translation>Uma linha de dobra é feita de linhas retas e arcos, aberta nas duas pontas.</translation>
+    </message>
+    <message>
         <source>The side of the line, seen along its direction, that stays; the other side folds</source>
         <translation>O lado da linha, visto ao longo de sua direção, que permanece; o outro lado dobra</translation>
     </message>
@@ -26891,6 +27393,14 @@ m/min</translation>
     <message>
         <source>The curved face takes the arc of the roll&apos;s section. For the arc the roll runs along, pick the narrow side of the sheet there.</source>
         <translation>A face curva recebe o arco da seção da calandragem. Para o arco ao longo do qual a calandragem avança, selecione ali o lado estreito da chapa.</translation>
+    </message>
+    <message>
+        <source>The flat face that stays, or a curved face or formed flange to lay flat</source>
+        <translation>A face plana que permanece, ou uma face curva ou um flange conformado a planificar</translation>
+    </message>
+    <message>
+        <source>The swept flange is straight here: pick one of its bends, or leave Bends empty to lay the whole flange flat.</source>
+        <translation>O flange de varredura é reto aqui: selecione uma de suas dobras ou deixe Dobras vazio para planificar o flange inteiro.</translation>
     </message>
     <message>
         <source>Folds back the bends or curved face an Unfold opened, with the changes since</source>
@@ -27365,6 +27875,102 @@ m/min</translation>
         <translation>Selecione uma dobra de uma chapa, ou as linhas e curvas de uma seção.</translation>
     </message>
     <message>
+        <source>Swept Flange</source>
+        <translation>Flange de varredura</translation>
+    </message>
+    <message>
+        <source>A flange of a sketched profile along a sheet&apos;s curved or stepped edges</source>
+        <translation>Um flange de um perfil esboçado ao longo de arestas curvas ou em degraus de uma chapa</translation>
+    </message>
+    <message>
+        <source>Flange Profile</source>
+        <translation>Perfil do flange</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of one sketch, square to the path, from the edge at one end of it</source>
+        <translation>Linhas e arcos de um esboço, perpendicular ao caminho, a partir da aresta em uma de suas pontas</translation>
+    </message>
+    <message>
+        <source>Edge Path</source>
+        <translation>Caminho de arestas</translation>
+    </message>
+    <message>
+        <source>Connected free edges, or their side faces, of one flat face of the sheet</source>
+        <translation>Arestas livres conectadas, ou suas faces laterais, de uma face plana da chapa</translation>
+    </message>
+    <message>
+        <source>The path goes on along the edges that run on tangent from those picked</source>
+        <translation>O caminho continua pelas arestas que seguem tangentes às selecionadas</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal Radius</source>
+        <translation>Raio longitudinal próprio</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange have the rules&apos; bend radius</source>
+        <translation>Desligado: as dobras ao longo do flange têm o raio de dobra das regras</translation>
+    </message>
+    <message>
+        <source>Longitudinal Radius</source>
+        <translation>Raio longitudinal</translation>
+    </message>
+    <message>
+        <source>The inside radius of the bends along the flange, at the profile&apos;s corners</source>
+        <translation>O raio interno das dobras ao longo do flange, nos cantos do perfil</translation>
+    </message>
+    <message>
+        <source>Own Longitudinal K-Factor</source>
+        <translation>Fator K longitudinal próprio</translation>
+    </message>
+    <message>
+        <source>Off: the bends along the flange are laid flat with the rules&apos; K-factor</source>
+        <translation>Desligado: as dobras ao longo do flange são planificadas com o fator K das regras</translation>
+    </message>
+    <message>
+        <source>Longitudinal K-Factor</source>
+        <translation>Fator K longitudinal</translation>
+    </message>
+    <message>
+        <source>Where the neutral line of the bends along the flange lies, from the inside (0 to 1)</source>
+        <translation>Onde fica a linha neutra das dobras ao longo do flange, a partir do lado interno (0 a 1)</translation>
+    </message>
+    <message>
+        <source>Own Transverse Radius</source>
+        <translation>Raio transversal próprio</translation>
+    </message>
+    <message>
+        <source>Off: sharp corners of the path are rounded to the rules&apos; bend radius</source>
+        <translation>Desligado: as quinas vivas do caminho são arredondadas com o raio de dobra das regras</translation>
+    </message>
+    <message>
+        <source>Transverse Radius</source>
+        <translation>Raio transversal</translation>
+    </message>
+    <message>
+        <source>The flange&apos;s least radius where a sharp corner of the path is rounded</source>
+        <translation>O menor raio do flange onde uma quina viva do caminho é arredondada</translation>
+    </message>
+    <message>
+        <source>Own Transverse K-Factor</source>
+        <translation>Fator K transversal próprio</translation>
+    </message>
+    <message>
+        <source>Off: the turns of the path are laid flat with the rules&apos; K-factor</source>
+        <translation>Desligado: as curvas do caminho são planificadas com o fator K das regras</translation>
+    </message>
+    <message>
+        <source>Transverse K-Factor</source>
+        <translation>Fator K transversal</translation>
+    </message>
+    <message>
+        <source>Where the neutral line lies where the path turns, from the inside (0 to 1)</source>
+        <translation>Onde fica a linha neutra onde o caminho muda de direção, a partir do lado interno (0 a 1)</translation>
+    </message>
+    <message>
+        <source>Select edges of one sheet for one swept flange.</source>
+        <translation>Selecione arestas de uma só chapa para um flange de varredura.</translation>
+    </message>
+    <message>
         <source>Slot</source>
         <translation>Rasgo</translation>
     </message>
@@ -27721,12 +28327,104 @@ m/min</translation>
         <translation>Dentes de estriado evolventes ou de flancos retos em um eixo ou em um furo do eixo</translation>
     </message>
     <message>
+        <source>Shaft Groove</source>
+        <translation>Ranhura do eixo</translation>
+    </message>
+    <message>
+        <source>A retaining ring&apos;s groove or a keyway, sized for the shaft or bore</source>
+        <translation>Uma ranhura de anel de retenção ou um rasgo de chaveta, dimensionado para o eixo ou o furo</translation>
+    </message>
+    <message>
         <source>A shaft&apos;s cylindrical side or a bore&apos;s wall</source>
         <translation>O lado cilíndrico de um eixo ou a parede de um furo do eixo</translation>
     </message>
     <message>
+        <source>The groove of a retaining ring, the keyway of a parallel key, or a ring groove of typed sizes</source>
+        <translation>A ranhura de um anel de retenção, o rasgo de uma chaveta paralela ou uma ranhura de anel com medidas digitadas</translation>
+    </message>
+    <message>
+        <source>The standard the groove&apos;s sizes come from; those for the picked face are offered</source>
+        <translation>A norma de onde vêm as medidas da ranhura; são oferecidas as que servem à face selecionada</translation>
+    </message>
+    <message>
+        <source>By Diameter follows the shaft or the bore; a size chosen here stays</source>
+        <translation>Pelo diâmetro acompanha o eixo ou o furo; um tamanho escolhido aqui permanece</translation>
+    </message>
+    <message>
         <source>Mate With</source>
         <translation>Acoplar com</translation>
+    </message>
+    <message>
+        <source>A face of a shaft&apos;s keyway, in this component or another; none: Standard, Size and Angle below</source>
+        <translation>Uma face do rasgo de chaveta de um eixo, neste componente ou em outro; nenhuma: Norma, Tamanho e Ângulo abaixo</translation>
+    </message>
+    <message>
+        <source>From the end of the face nearer the pick; empty: the standard&apos;s smallest margin</source>
+        <translation>Da extremidade da face mais próxima do ponto selecionado; vazio: a menor margem da norma</translation>
+    </message>
+    <message>
+        <source>Offset To</source>
+        <translation>Deslocar até</translation>
+    </message>
+    <message>
+        <source>Far Side is the wall the ring bears on: a bearing&apos;s width and the ring&apos;s thickness</source>
+        <translation>Lado distante é a parede em que o anel se apoia: a largura de um rolamento e a espessura do anel</translation>
+    </message>
+    <message>
+        <source>Measure from the face&apos;s other end</source>
+        <translation>Medir a partir da outra extremidade da face</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length: a standard key&apos;s or a custom one</source>
+        <translation>O comprimento do rasgo de chaveta: o de uma chaveta padronizada ou um personalizado</translation>
+    </message>
+    <message>
+        <source>Custom Length</source>
+        <translation>Comprimento personalizado</translation>
+    </message>
+    <message>
+        <source>The keyway&apos;s length along the face, round ends included</source>
+        <translation>O comprimento do rasgo de chaveta ao longo da face, incluindo as extremidades arredondadas</translation>
+    </message>
+    <message>
+        <source>Round for a key of form A, square for form B</source>
+        <translation>Arredondadas para chaveta de forma A, retas para forma B</translation>
+    </message>
+    <message>
+        <source>Turns the keyway about the axis</source>
+        <translation>Gira o rasgo de chaveta em torno do eixo</translation>
+    </message>
+    <message>
+        <source>The width&apos;s tolerance class on the drawing; the model stays nominal</source>
+        <translation>A classe de tolerância da largura no desenho; o modelo permanece nominal</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width; empty: the table&apos;s</source>
+        <translation>A largura da ranhura; vazio: a da tabela</translation>
+    </message>
+    <message>
+        <source>Bottom Diameter</source>
+        <translation>Diâmetro do fundo</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; empty: the table&apos;s</source>
+        <translation>O diâmetro no fundo da ranhura; vazio: o da tabela</translation>
+    </message>
+    <message>
+        <source>From the round surface&apos;s highest point to the keyway&apos;s bottom; empty: the table&apos;s</source>
+        <translation>Do ponto mais alto da superfície cilíndrica ao fundo do rasgo de chaveta; vazio: o da tabela</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s width along the axis</source>
+        <translation>A largura da ranhura ao longo do eixo</translation>
+    </message>
+    <message>
+        <source>The diameter at the groove&apos;s bottom; picking the face fills it in</source>
+        <translation>O diâmetro no fundo da ranhura; selecionar a face o preenche</translation>
+    </message>
+    <message>
+        <source>Pick a face of a shaft&apos;s keyway.</source>
+        <translation>Selecione uma face do rasgo de chaveta de um eixo.</translation>
     </message>
     <message>
         <source>A face of a shaft&apos;s spline, in this component or another, whose sizes the bore&apos;s spline takes</source>
@@ -28055,10 +28753,6 @@ m/min</translation>
     <message>
         <source>Cuts a relief where two bends that leave one flat face meet</source>
         <translation>Corta um alívio onde duas dobras que saem de uma face plana se encontram</translation>
-    </message>
-    <message>
-        <source>The flat face that stays, or a curved face or contour roll to lay flat</source>
-        <translation>A face plana que fica fixa, ou uma face curva ou calandragem de contorno a planificar</translation>
     </message>
     <message>
         <source>Faces of the bends or roll arcs to open; none to lay a curved face flat</source>
@@ -29109,8 +29803,8 @@ m/min</translation>
         <translation>Ocultar/mostrar restrições e cotas</translation>
     </message>
     <message>
-        <source>Shows the constraints and dimensions when either is hidden, else hides both</source>
-        <translation>Mostra as restrições e as cotas quando umas ou outras estão ocultas; senão, oculta ambas</translation>
+        <source>Steps through: both hidden, dimensions only, constraints only, both shown</source>
+        <translation>Alterna em sequência: ambas ocultas, somente cotas, somente restrições, ambas visíveis</translation>
     </message>
     <message>
         <source>Pattern</source>
@@ -29205,12 +29899,56 @@ m/min</translation>
         <translation>Canto Y</translation>
     </message>
     <message>
+        <source>Chord Length</source>
+        <translation>Comprimento da corda</translation>
+    </message>
+    <message>
+        <source>From the leading edge to the trailing edge</source>
+        <translation>Do bordo de ataque ao bordo de fuga</translation>
+    </message>
+    <message>
+        <source>Incidence Angle</source>
+        <translation>Ângulo de incidência</translation>
+    </message>
+    <message>
+        <source>Turns the section about its pivot; a positive angle raises the leading edge</source>
+        <translation>Gira a seção em torno do pivô; um ângulo positivo levanta o bordo de ataque</translation>
+    </message>
+    <message>
+        <source>The point of the chord that the position gives and the incidence turns about; 0&#xa0;%: leading edge</source>
+        <translation>O ponto da corda que a posição indica e em torno do qual a incidência gira; 0&#xa0;%: bordo de ataque</translation>
+    </message>
+    <message>
         <source>Position X</source>
         <translation>Posição X</translation>
     </message>
     <message>
+        <source>Where the pivot is in the sketch</source>
+        <translation>Onde o pivô fica no esboço</translation>
+    </message>
+    <message>
         <source>Position Y</source>
         <translation>Posição Y</translation>
+    </message>
+    <message>
+        <source>An airfoil section, standard or from a file, that follows its values</source>
+        <translation>Uma seção de perfil aerodinâmico, padrão ou de um arquivo, que segue seus valores</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Editar perfil aerodinâmico</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s profile, trailing edge, chord length, incidence and position</source>
+        <translation>O perfil, o bordo de fuga, o comprimento da corda, a incidência e a posição de um perfil aerodinâmico</translation>
+    </message>
+    <message>
+        <source>The airfoil to change, by any of its curves</source>
+        <translation>O perfil aerodinâmico a alterar, por qualquer uma de suas curvas</translation>
+    </message>
+    <message>
+        <source>Pick an airfoil of the sketch.</source>
+        <translation>Selecione um perfil aerodinâmico do esboço.</translation>
     </message>
     <message>
         <source>How the lines line up at the anchor or in the frame; on a path, placed from the curve&apos;s start</source>
@@ -31185,6 +31923,10 @@ m/min</translation>
         <translation>Perfis contém perfis ou curvas de esboço às quais as arestas do corpo não se unem: limpe Perfis primeiro.</translation>
     </message>
     <message>
+        <source>Positive: widens profiles, leans open curves&apos; walls to their left as drawn. Negative: the other way</source>
+        <translation>Positivo: alarga os perfis e inclina as paredes das curvas abertas para a esquerda delas, conforme desenhadas. Negativo: no sentido oposto</translation>
+    </message>
+    <message>
         <source>One Side, Two Sides with a distance each, or Symmetric: Distance each way</source>
         <translation>Um lado, Dois lados com uma distância cada, ou Simétrico: Distância para cada lado</translation>
     </message>
@@ -31859,6 +32601,22 @@ m/min</translation>
     <message>
         <source>Select the faces or bodies to project onto.</source>
         <translation>Selecione as faces ou os corpos sobre os quais projetar.</translation>
+    </message>
+    <message>
+        <source>Keep Point</source>
+        <translation>Ponto a manter</translation>
+    </message>
+    <message>
+        <source>For a curve in several separate runs: click near a run to keep only that one</source>
+        <translation>Para uma curva em vários trechos separados: clique perto de um trecho para manter só ele</translation>
+    </message>
+    <message>
+        <source>Every run</source>
+        <translation>Todos os trechos</translation>
+    </message>
+    <message>
+        <source>Click in the view near the run to keep.</source>
+        <translation>Clique na vista perto do trecho a manter.</translation>
     </message>
     <message>
         <source>A sketch curve, a model edge or a curve feature, picked near the end to join</source>
@@ -33835,6 +34593,26 @@ m/min</translation>
         <translation>As cópias no projeto são vinculadas e acompanhadas quando o modelo abre</translation>
     </message>
     <message>
+        <source>The copy of %1 in the parts folder is linked in one of its presets. Changes to the copy come in with Update Link.</source>
+        <translation>A cópia de %1 na pasta de peças está vinculada em uma de suas predefinições. As alterações na cópia entram com Atualizar vínculo.</translation>
+    </message>
+    <message>
+        <source>The copy of %1 in the parts folder is linked in one of its configuration rows. Changes to the copy come in with Update Link.</source>
+        <translation>A cópia de %1 na pasta de peças está vinculada em uma de suas linhas de configuração. As alterações na cópia entram com Atualizar vínculo.</translation>
+    </message>
+    <message>
+        <source>Copy into the Parts Folder and &amp;Link</source>
+        <translation>Copiar para a pasta de peças e &amp;vincular</translation>
+    </message>
+    <message>
+        <source>The copy in the parts folder is linked and followed when the design opens</source>
+        <translation>A cópia na pasta de peças é vinculada e acompanhada quando o modelo é aberto</translation>
+    </message>
+    <message>
+        <source>The copies in the parts folder are linked and followed when the design opens</source>
+        <translation>As cópias na pasta de peças são vinculadas e acompanhadas quando o modelo é aberto</translation>
+    </message>
+    <message>
         <source>Insert as &amp;Copies</source>
         <translation>Inserir como &amp;cópias</translation>
     </message>
@@ -33914,6 +34692,10 @@ m/min</translation>
         <translation>Um componente do componente ativo, com o histórico e o material do arquivo</translation>
     </message>
     <message>
+        <source>A component of the active component, with the file&apos;s bodies or components</source>
+        <translation>Um componente do componente ativo, com os corpos ou componentes do arquivo</translation>
+    </message>
+    <message>
         <source>A &amp;New Design</source>
         <translation>Um &amp;novo modelo</translation>
     </message>
@@ -33960,6 +34742,10 @@ m/min</translation>
     <message>
         <source>neutral binary</source>
         <translation>binário neutro</translation>
+    </message>
+    <message>
+        <source>%1 component files: %2 imported, %3 missing, %4 failed</source>
+        <translation>%1 arquivos de componente: %2 importados, %3 ausentes, %4 com falha</translation>
     </message>
     <message>
         <source>%1 part files: %2 imported, %3 missing, %4 failed</source>
@@ -34228,6 +35014,14 @@ m/min</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (XT file, %2)&lt;br&gt;%3 bodies stored in the file, one base feature: %4.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (arquivo XT, %2)&lt;br&gt;%3 corpos armazenados no arquivo, um recurso base: %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (assembly)&lt;br&gt;%2; %3 sub-assemblies, %4 occurrences placed, %5 suppressed ones left out.&lt;br&gt;Checked against the file: %6 of %7 components&apos; bodies lie within the boxes it stores for them.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (montagem)&lt;br&gt;%2; %3 submontagens, %4 ocorrências posicionadas, %5 suprimidas omitidas.&lt;br&gt;Verificado com o arquivo: os corpos de %6 de %7 componentes ficam dentro das caixas que ele armazena para eles.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (component)&lt;br&gt;%2 bodies stored in the file, one base feature: %3.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (componente)&lt;br&gt;%2 corpos armazenados no arquivo, um recurso base: %3.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
@@ -34647,8 +35441,16 @@ Entrar agora?</translation>
         <translation>Salvar no projeto e &amp;vincular</translation>
     </message>
     <message>
+        <source>Save into the Parts Folder and &amp;Link</source>
+        <translation>Salvar na pasta de peças e &amp;vincular</translation>
+    </message>
+    <message>
         <source>The file in the project is linked and followed when the design opens</source>
         <translation>O arquivo no projeto é vinculado e seguido quando o modelo é aberto</translation>
+    </message>
+    <message>
+        <source>The file in the parts folder is linked and followed when the design opens</source>
+        <translation>O arquivo na pasta de peças é vinculado e acompanhado quando o modelo é aberto</translation>
     </message>
     <message>
         <source>Save &amp;There and Link</source>
@@ -34783,8 +35585,110 @@ Entrar agora?</translation>
         <translation>Salvo automaticamente</translation>
     </message>
     <message>
+        <source>%1 keeps its formula %2, not the %3 of %4.</source>
+        <translation>%1 mantém a fórmula %2, não o valor %3 de %4.</translation>
+    </message>
+    <message>
+        <source>%1 keeps its formula %2: %3, not the %4 of %5.</source>
+        <translation>%1 mantém a fórmula %2: %3, não o valor %4 de %5.</translation>
+    </message>
+    <message>
+        <source>Replace Formulas</source>
+        <translation>Substituir fórmulas</translation>
+    </message>
+    <message>
+        <source>There is no file %1.</source>
+        <translation>O arquivo %1 não existe.</translation>
+    </message>
+    <message>
+        <source>The file is too large to be an airfoil file.</source>
+        <translation>O arquivo é grande demais para ser um arquivo de perfil aerodinâmico.</translation>
+    </message>
+    <message>
+        <source>The file could not be opened: %1</source>
+        <translation>Não foi possível abrir o arquivo: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n point(s).</source>
+        <translation>
+            <numerusform>%n ponto.</numerusform>
+            <numerusform>%n pontos.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: %n point(s).</source>
+        <translation>
+            <numerusform>%1: %n ponto.</numerusform>
+            <numerusform>%1: %n pontos.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1, %2 of the chord.</source>
+        <translation>As curvas os seguem com desvio de até %1, %2 da corda.</translation>
+    </message>
+    <message>
+        <source>The curves follow them within %1 of the chord.</source>
+        <translation>As curvas os seguem com desvio de até %1 da corda.</translation>
+    </message>
+    <message>
         <source>File</source>
         <translation>Arquivo</translation>
+    </message>
+    <message>
+        <source>An airfoil&apos;s coordinates, Selig or Lednicer; the design keeps the section, not the file</source>
+        <translation>As coordenadas de um perfil aerodinâmico, Selig ou Lednicer; o modelo guarda a seção, não o arquivo</translation>
+    </message>
+    <message>
+        <source>Choose File…</source>
+        <translation>Escolher arquivo…</translation>
+    </message>
+    <message>
+        <source>Choose Airfoil File</source>
+        <translation>Escolher arquivo de perfil aerodinâmico</translation>
+    </message>
+    <message>
+        <source>Airfoil files (*.dat *.txt *.csv);;All files (*)</source>
+        <translation>Arquivos de perfil aerodinâmico (*.dat *.txt *.csv);;Todos os arquivos (*)</translation>
+    </message>
+    <message>
+        <source>Profile Type</source>
+        <translation>Tipo de perfil</translation>
+    </message>
+    <message>
+        <source>The family of profiles the values below belong to, or an airfoil file</source>
+        <translation>A família de perfis à qual pertencem os valores abaixo, ou um arquivo de perfil aerodinâmico</translation>
+    </message>
+    <message>
+        <source>Such as NACA 2412, 23012, 0012-64 or 63A210: sets the values below, not their formulas</source>
+        <translation>Como NACA 2412, 23012, 0012-64 ou 63A210: define os valores abaixo, não as fórmulas deles</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Bordo de fuga</translation>
+    </message>
+    <message>
+        <source>Standard: as the profile has it; Sharp: a point; Custom Thickness: the same at any chord</source>
+        <translation>Padrão: como o perfil o define; Vivo: uma ponta; Espessura personalizada: a mesma com qualquer corda</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Espessura do bordo</translation>
+    </message>
+    <message>
+        <source>The thickness of the trailing edge</source>
+        <translation>A espessura do bordo de fuga</translation>
+    </message>
+    <message>
+        <source>Choose an airfoil file.</source>
+        <translation>Escolha um arquivo de perfil aerodinâmico.</translation>
+    </message>
+    <message>
+        <source>Give the value of %1.</source>
+        <translation>Informe o valor de %1.</translation>
+    </message>
+    <message>
+        <source>Give the thickness of the trailing edge.</source>
+        <translation>Informe a espessura do bordo de fuga.</translation>
     </message>
     <message>
         <source>Restore opens each selected design in its own document window, with these changes, not saved yet and without undo history. Unselected designs stay until you restore or discard them (File › Recover Designs).</source>
@@ -35437,14 +36341,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Recortar texto</translation>
     </message>
     <message>
-        <source>Copy Text</source>
-        <translation>Copiar texto</translation>
-    </message>
-    <message>
-        <source>Paste Text</source>
-        <translation>Colar texto</translation>
-    </message>
-    <message>
         <source>Select All</source>
         <translation>Selecionar tudo</translation>
     </message>
@@ -35815,6 +36711,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Materiais</translation>
     </message>
     <message>
+        <source>The filaments&apos; nozzle assignments</source>
+        <translation>As atribuições de bicos dos filamentos</translation>
+    </message>
+    <message>
         <source>Left out</source>
         <translation>Deixado de fora</translation>
     </message>
@@ -36099,6 +36999,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>%1, hidden: not offered in the pickers</source>
         <translation>%1, oculto: não é oferecido nos seletores</translation>
+    </message>
+    <message>
+        <source>Used for new designs</source>
+        <translation>Usado para novos modelos</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Usar para novos modelos</translation>
     </message>
     <message>
         <source>Any printer</source>
@@ -36649,16 +37557,20 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>as duas alças de um ponto de ajuste compartilham uma tangente: selecione a alça de outro ponto de ajuste</translation>
     </message>
     <message>
-        <source>pick a second spline handle</source>
-        <translation>selecione uma segunda alça de spline</translation>
-    </message>
-    <message>
         <source>pick a line or a spline handle</source>
         <translation>selecione uma linha ou uma alça de spline</translation>
     </message>
     <message>
         <source>it does not take a control polygon segment</source>
         <translation>ele não aceita um segmento do polígono de controle</translation>
+    </message>
+    <message>
+        <source>pick a point to go with the control polygon segment</source>
+        <translation>selecione um ponto para acompanhar o segmento do polígono de controle</translation>
+    </message>
+    <message>
+        <source>the point is an end of that segment: pick another point</source>
+        <translation>o ponto é uma extremidade desse segmento: selecione outro ponto</translation>
     </message>
     <message>
         <source>pick a line or a control polygon segment</source>
@@ -36717,12 +37629,40 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>a linha de espelhamento é selecionada por último: primeiro selecione os dois pontos ou curvas a espelhar</translation>
     </message>
     <message>
+        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent; or a spline handle and a circle or arc</source>
+        <translation>duas curvas, ou o ponto final de uma curva e uma curva; escolha cada uma perto da ponta onde deve ser tangente; ou uma alça de spline e um círculo ou arco</translation>
+    </message>
+    <message>
+        <source>two lines, a line and a straight body edge, or a spline handle and a line or another handle</source>
+        <translation>duas linhas, uma linha e uma aresta reta de um corpo, ou uma alça de spline e uma linha ou outra alça</translation>
+    </message>
+    <message>
         <source>it does not take the sketch&apos;s axes</source>
         <translation>não aceita os eixos do esboço</translation>
     </message>
     <message>
         <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
         <translation>Cota de esboço: selecione uma linha, círculo, arco ou ponto, do esboço ou uma aresta ou vértice de corpo (projetado no plano do esboço), um eixo do esboço ou a origem, a alça de uma Spline por pontos de ajuste ou um segmento do polígono de controle; depois, clique com o botão direito para Conduzida.</translation>
+    </message>
+    <message>
+        <source>Sketch Dimension: click where the value goes. Right-click: Angle, Distance of the handle&apos;s tip or Driven.</source>
+        <translation>Cota de esboço: clique onde o valor deve ficar. Botão direito: Ângulo, Distância da ponta da alça ou Conduzida.</translation>
+    </message>
+    <message>
+        <source>a handle&apos;s tip cannot be at the handle&apos;s own fit point: pick another point</source>
+        <translation>a ponta de uma alça não pode estar no próprio ponto de ajuste da alça: selecione outro ponto</translation>
+    </message>
+    <message>
+        <source>a handle&apos;s tip cannot be held on its own spline: pick another curve</source>
+        <translation>a ponta de uma alça não pode ser mantida na própria spline: selecione outra curva</translation>
+    </message>
+    <message>
+        <source>pick a circle or an arc to go with the spline handle</source>
+        <translation>selecione um círculo ou um arco para acompanhar a alça de spline</translation>
+    </message>
+    <message>
+        <source>pick a line or a second spline handle</source>
+        <translation>selecione uma linha ou uma segunda alça de spline</translation>
     </message>
     <message>
         <source>pick a point or curve of the sketch too: body edges and vertices stay where the body has them</source>
@@ -36777,10 +37717,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>%1 adicionado.</translation>
     </message>
     <message>
-        <source>two lines, two circles or arcs, or two spline handles</source>
-        <translation>duas linhas, dois círculos ou arcos, ou duas alças de spline</translation>
-    </message>
-    <message>
         <source>two lines, or a spline handle and a line or another handle</source>
         <translation>duas linhas, ou uma alça de spline e uma linha ou outra alça</translation>
     </message>
@@ -36811,10 +37747,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>%1 added; the selection is kept for the next command.</source>
         <translation>Adicionado: %1; a seleção é mantida para o próximo comando.</translation>
-    </message>
-    <message>
-        <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
-        <translation>um ponto ou ponto médio e um ponto, ponto médio ou curva; duas pontas de curva se tornam um ponto</translation>
     </message>
     <message>
         <source>a line to mirror about or a point as the center</source>
@@ -36933,6 +37865,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>%1 não aceita a seleção: %2</translation>
     </message>
     <message>
+        <source>a point, midpoint or spline handle&apos;s tip and another of these or a curve; two curve ends become one point</source>
+        <translation>um ponto, ponto médio ou ponta de uma alça de spline e outro deles ou uma curva; duas pontas de curva se tornam um ponto</translation>
+    </message>
+    <message>
+        <source>a second point or midpoint, or a spline handle&apos;s tip</source>
+        <translation>um segundo ponto ou ponto médio, ou a ponta de uma alça de spline</translation>
+    </message>
+    <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>uma linha ou uma alça de spline, ou dois pontos ou pontos médios</translation>
     </message>
@@ -36949,6 +37889,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>uma entidade</translation>
     </message>
     <message>
+        <source>two lines, two circles or arcs, or a spline handle and a line or another handle</source>
+        <translation>duas linhas, dois círculos ou arcos, ou uma alça de spline e uma linha ou outra alça</translation>
+    </message>
+    <message>
         <source>two circles or arcs</source>
         <translation>dois círculos ou arcos</translation>
     </message>
@@ -36957,16 +37901,8 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>duas linhas, uma linha e um círculo, arco ou spline, dois círculos ou arcos, ou uma alça de spline e uma linha ou outra alça</translation>
     </message>
     <message>
-        <source>two curves, or a curve&apos;s end point and a curve; pick each near the end where it should be tangent</source>
-        <translation>duas curvas, ou o ponto final de uma curva e uma curva; escolha cada uma perto da ponta onde deve ser tangente</translation>
-    </message>
-    <message>
         <source>two curves; pick each near the end where it should be tangent</source>
         <translation>duas curvas; selecione cada uma perto da ponta onde deve ficar tangente</translation>
-    </message>
-    <message>
-        <source>two lines, or a line and a straight body edge</source>
-        <translation>duas linhas, ou uma linha e uma aresta reta de um corpo</translation>
     </message>
     <message>
         <source>two lines</source>
@@ -40167,10 +41103,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Uma junta de marcenaria entre duas peças, ambas cortadas para encaixar</translation>
     </message>
     <message>
-        <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
-        <translation>Uma solda de filete, em chanfro, por pontos ou por transparência entre duas peças, com seu cordão no modelo</translation>
-    </message>
-    <message>
         <source>Part</source>
         <translation>Peça</translation>
     </message>
@@ -40187,40 +41119,136 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Outra peça</translation>
     </message>
     <message>
-        <source>The part it is welded to</source>
-        <translation>A peça à qual ela é soldada</translation>
-    </message>
-    <message>
         <source>Joint Edges</source>
         <translation>Arestas da junta</translation>
     </message>
     <message>
-        <source>The part&apos;s edges on the other part; none: every edge of the joint</source>
-        <translation>As arestas da peça sobre a outra peça; nenhuma: todas as arestas da junta</translation>
+        <source>Section of a fillet weld with its sizes</source>
+        <translation>Seção de uma solda de filete com suas dimensões</translation>
     </message>
     <message>
-        <source>Leg</source>
-        <translation>Perna</translation>
-    </message>
-    <message>
-        <source>A fillet&apos;s leg, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
-        <translation>A perna de um filete, a profundidade de um chanfro, o diâmetro de um ponto ou a largura de uma solda por transparência</translation>
+        <source>Section of a groove weld with its sizes</source>
+        <translation>Seção de uma solda em chanfro com suas dimensões</translation>
     </message>
     <message>
         <source>Groove Angle</source>
         <translation>Ângulo do chanfro</translation>
     </message>
     <message>
-        <source>The preparation&apos;s included angle; 0 for a square groove</source>
-        <translation>O ângulo total da preparação; 0 para um chanfro reto</translation>
+        <source>Section of spot welds with their sizes</source>
+        <translation>Seção de soldas por pontos com suas dimensões</translation>
     </message>
     <message>
-        <source>Root Gap</source>
-        <translation>Abertura da raiz</translation>
+        <source>Section of a stake weld with its sizes</source>
+        <translation>Seção de uma solda por transparência com suas dimensões</translation>
     </message>
     <message>
-        <source>How far apart the parts are at the groove&apos;s root</source>
-        <translation>A distância entre as peças na raiz do chanfro</translation>
+        <source>Alpha</source>
+        <translation>Alfa</translation>
+    </message>
+    <message>
+        <source>The angle between the other part&apos;s face and the bead&apos;s surface; follows from the legs</source>
+        <translation>O ângulo entre a face da outra peça e a superfície do cordão; decorre das pernas</translation>
+    </message>
+    <message>
+        <source>Beta</source>
+        <translation>Beta</translation>
+    </message>
+    <message>
+        <source>The angle of the bead&apos;s side in the part; follows from z1 and s</source>
+        <translation>O ângulo do lado do cordão na peça; decorre de z1 e s</translation>
+    </message>
+    <message>
+        <source>Throat a</source>
+        <translation>Garganta a</translation>
+    </message>
+    <message>
+        <source>From the joint edge to the bead&apos;s surface; follows from the legs</source>
+        <translation>Da aresta da junta à superfície do cordão; decorre das pernas</translation>
+    </message>
+    <message>
+        <source>The angle between the groove&apos;s sides: Beta1 and Beta2 together</source>
+        <translation>O ângulo entre os lados do chanfro: Beta1 e Beta2 juntos</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the part at the surface: g1 and what Beta1 opens</source>
+        <translation>Quanto o chanfro se abre na peça na superfície: g1 e o que Beta1 abre</translation>
+    </message>
+    <message>
+        <source>How far the groove opens into the other part at the surface: g2 and what Beta2 opens</source>
+        <translation>Quanto o chanfro se abre na outra peça na superfície: g2 e o que Beta2 abre</translation>
+    </message>
+    <message>
+        <source>A fillet, groove, spot or stake weld between two parts or along one&apos;s own seam</source>
+        <translation>Uma solda em ângulo, em chanfro, por pontos ou por transparência entre duas peças ou ao longo da emenda da própria peça</translation>
+    </message>
+    <message>
+        <source>The part it is welded to. Groove: pick the same part to weld its own seam</source>
+        <translation>A peça à qual se solda. Chanfro: selecione a mesma peça para soldar sua própria emenda</translation>
+    </message>
+    <message>
+        <source>The part&apos;s edges on the other part or along the seam; none: the joint&apos;s own</source>
+        <translation>As arestas da peça sobre a outra peça ou ao longo da emenda; nenhuma: as da própria junta</translation>
+    </message>
+    <message>
+        <source>Depth s</source>
+        <translation>Profundidade s</translation>
+    </message>
+    <message>
+        <source>Leg z1</source>
+        <translation>Perna z1</translation>
+    </message>
+    <message>
+        <source>A fillet&apos;s leg up the part, a groove&apos;s depth, a spot&apos;s diameter or a stake weld&apos;s width</source>
+        <translation>A perna de uma solda de filete sobre a peça, a profundidade de um chanfro, o diâmetro de um ponto ou a largura de uma solda por transparência</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>Perna z2</translation>
+    </message>
+    <message>
+        <source>The fillet&apos;s leg along the other part</source>
+        <translation>A perna da solda de filete ao longo da outra peça</translation>
+    </message>
+    <message>
+        <source>Penetration s</source>
+        <translation>Penetração s</translation>
+    </message>
+    <message>
+        <source>How far the bead reaches under the part from the joint edge; a solid bead takes that out of the part</source>
+        <translation>Até onde o cordão entra sob a peça a partir da aresta da junta; um cordão sólido retira isso da peça</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Ângulo de bisel Beta1</translation>
+    </message>
+    <message>
+        <source>The part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>O lado do chanfro na peça, a partir da perpendicular à superfície dela; 0 para sem bisel</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Ângulo de bisel Beta2</translation>
+    </message>
+    <message>
+        <source>The other part&apos;s side of the groove, from square to its surface; 0 for no bevel</source>
+        <translation>O lado do chanfro na outra peça, a partir da perpendicular à superfície dela; 0 para sem bisel</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Abertura da raiz g1</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the part; a wider gap is filled too</source>
+        <translation>Da junta até a raiz do chanfro na peça; uma folga mais larga também é preenchida</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Abertura da raiz g2</translation>
+    </message>
+    <message>
+        <source>From the joint to the groove&apos;s root in the other part; a wider gap is filled too</source>
+        <translation>Da junta até a raiz do chanfro na outra peça; uma folga mais larga também é preenchida</translation>
     </message>
     <message>
         <source>Intermittent</source>
@@ -40804,6 +41832,13 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>1 corte de %1, fechado a %2°</translation>
     </message>
     <message numerus="yes">
+        <source>%n cut(s) of %1 · %2 apart square to the kerfs (%3 on the center line) · %4 wood between · kerfs %5 open at %6°</source>
+        <translation>
+            <numerusform>%n corte de %1 · distância de %2 na perpendicular aos cortes (%3 na linha de centro) · %4 de madeira entre eles · cortes abertos %5 a %6°</numerusform>
+            <numerusform>%n cortes de %1 · distância de %2 na perpendicular aos cortes (%3 na linha de centro) · %4 de madeira entre eles · cortes abertos %5 a %6°</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
         <translation>
             <numerusform>%n corte de %1 com passo %2 · %3 de madeira entre eles · cortes abertos %4 a %5°</numerusform>
@@ -40817,6 +41852,18 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Bit %1° included (%2° per side)</source>
         <translation>Fresa com ponta de %1° (%2° por lado)</translation>
+    </message>
+    <message>
+        <source>Helix: kerfs at %1° · rises %2 a turn · %3 between turns · %4 turns · %5 high · uses %6 of board</source>
+        <translation>Hélice: cortes a %1° · sobe %2 por volta · %3 entre voltas · %4 voltas · %5 de altura · usa %6 de tábua</translation>
+    </message>
+    <message>
+        <source>Kerfs at %1° from square, %2 hand</source>
+        <translation>Cortes a %1° da perpendicular, sentido: %2</translation>
+    </message>
+    <message>
+        <source>Centers on the center line, from the end (%1): %2 · ± %3 at the edges</source>
+        <translation>Centros na linha de centro, a partir da ponta (%1): %2 · ± %3 nas bordas</translation>
     </message>
     <message>
         <source>Centers from the end (%1): %2</source>
@@ -40877,6 +41924,54 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>How high the bend rises over its span</source>
         <translation>Quanto a curva se eleva sobre o seu vão</translation>
+    </message>
+    <message>
+        <source>Kerf Angle</source>
+        <translation>Ângulo dos cortes</translation>
+    </message>
+    <message>
+        <source>How far the kerfs lean from square to the board&apos;s edges; 0 for a ring, more for a helix</source>
+        <translation>Quanto os cortes se inclinam em relação à perpendicular às bordas da tábua; 0 para um anel, mais para uma hélice</translation>
+    </message>
+    <message>
+        <source>Rise per Turn</source>
+        <translation>Subida por volta</translation>
+    </message>
+    <message>
+        <source>How far the helix climbs along its axis in one turn</source>
+        <translation>Quanto a hélice sobe ao longo de seu eixo em uma volta</translation>
+    </message>
+    <message>
+        <source>Gap Between Turns</source>
+        <translation>Folga entre voltas</translation>
+    </message>
+    <message>
+        <source>The space between one turn of the board and the next</source>
+        <translation>O espaço entre uma volta da tábua e a próxima</translation>
+    </message>
+    <message>
+        <source>Helix Height</source>
+        <translation>Altura da hélice</translation>
+    </message>
+    <message>
+        <source>The height of the whole helix, the board&apos;s width included</source>
+        <translation>A altura de toda a hélice, incluindo a largura da tábua</translation>
+    </message>
+    <message>
+        <source>Turns</source>
+        <translation>Voltas</translation>
+    </message>
+    <message>
+        <source>How many turns the helix makes in the board</source>
+        <translation>Quantas voltas a hélice dá na tábua</translation>
+    </message>
+    <message>
+        <source>Hand</source>
+        <translation>Sentido</translation>
+    </message>
+    <message>
+        <source>Which way the helix winds, Right or Left</source>
+        <translation>Em que sentido a hélice se enrola, Direita ou Esquerda</translation>
     </message>
     <message>
         <source>Measured On</source>
@@ -41893,10 +42988,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Criar parâmetro</translation>
     </message>
     <message>
-        <source>Type a name for the parameter.</source>
-        <translation>Digite um nome para o parâmetro.</translation>
-    </message>
-    <message>
         <source>Make Parameter…</source>
         <translation>Criar parâmetro…</translation>
     </message>
@@ -42300,8 +43391,9 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Preenchimento da zona %1 (%)</translation>
     </message>
     <message>
-        <source>%1 % of the infill</source>
-        <translation>%1 % do preenchimento</translation>
+        <source>%1 of the infill</source>
+        <extracomment>%1 a zone&apos;s share of the infill&apos;s volume with its percent sign (&quot;52 %&quot;).</extracomment>
+        <translation>%1 do preenchimento</translation>
     </message>
     <message>
         <source>The infill density this zone is printed with, 0 to 100</source>
@@ -42323,8 +43415,145 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Usar nas configurações de impressão, de um estudo de resistência da impressão, cria as zonas.</translation>
     </message>
     <message>
-        <source>An infill density is from 0 to 100 %.</source>
-        <translation>Uma densidade de preenchimento vai de 0 a 100 %.</translation>
+        <source>An infill density is from 0 to %1.</source>
+        <extracomment>%1 the highest density with its percent sign (&quot;100 %&quot;).</extracomment>
+        <translation>Uma densidade de preenchimento vai de 0 a %1.</translation>
+    </message>
+    <message>
+        <source>Wing</source>
+        <translation>Asa</translation>
+    </message>
+    <message>
+        <source>A solid wing panel from a root and a tip airfoil</source>
+        <translation>Um painel de asa sólido a partir de um perfil aerodinâmico na raiz e outro na ponta</translation>
+    </message>
+    <message>
+        <source>Span</source>
+        <translation>Envergadura</translation>
+    </message>
+    <message>
+        <source>From the root to the tip, square to the root; negative: the other way</source>
+        <translation>Da raiz à ponta, perpendicular à raiz; negativa: para o outro lado</translation>
+    </message>
+    <message>
+        <source>Root Chord</source>
+        <translation>Corda da raiz</translation>
+    </message>
+    <message>
+        <source>The root&apos;s length; its quarter chord lies where the wing is placed</source>
+        <translation>O comprimento da raiz; seu quarto de corda fica onde a asa é posicionada</translation>
+    </message>
+    <message>
+        <source>Tip Chord</source>
+        <translation>Corda da ponta</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s length from the leading to the trailing edge; a formula of the root chord keeps the taper</source>
+        <translation>O comprimento da ponta, do bordo de ataque ao de fuga; uma fórmula da corda da raiz mantém o afilamento</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Ângulo de enflechamento</translation>
+    </message>
+    <message>
+        <source>Angles</source>
+        <translation>Ângulos</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive moves the tip towards the trailing edge</source>
+        <translation>Da linha que passa pelos quartos de corda; positivo desloca a ponta em direção ao bordo de fuga</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>Ângulo de diedro</translation>
+    </message>
+    <message>
+        <source>Of the line through the quarter chords; positive raises the tip</source>
+        <translation>Da linha que passa pelos quartos de corda; positivo levanta a ponta</translation>
+    </message>
+    <message>
+        <source>The root&apos;s; positive raises the leading edge</source>
+        <translation>O da raiz; positivo levanta o bordo de ataque</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s incidence less the root&apos;s; negative, the leading edge down, is washout</source>
+        <translation>A incidência da ponta menos a da raiz; negativa, com o bordo de ataque para baixo, é washout</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Eixo de torção</translation>
+    </message>
+    <message>
+        <source>The point of each chord it turns about: 0&#xa0;% the leading edge, 100&#xa0;% the trailing edge</source>
+        <translation>O ponto de cada corda em torno do qual ela gira: 0&#xa0;% no bordo de ataque, 100&#xa0;% no bordo de fuga</translation>
+    </message>
+    <message>
+        <source>Root profile</source>
+        <translation>Perfil da raiz</translation>
+    </message>
+    <message>
+        <source>Tip profile</source>
+        <translation>Perfil da ponta</translation>
+    </message>
+    <message>
+        <source>Same as Root: the tip follows the root&apos;s profile; Own Profile: values of its own</source>
+        <translation>Igual à raiz: a ponta segue o perfil da raiz; Perfil próprio: valores próprios</translation>
+    </message>
+    <message>
+        <source>nozzle %1</source>
+        <translation>bico %1</translation>
+    </message>
+    <message>
+        <source>nozzles %1</source>
+        <translation>bicos %1</translation>
+    </message>
+    <message>
+        <source>Default Material</source>
+        <translation>Material padrão</translation>
+    </message>
+    <message>
+        <source>Reading materials…</source>
+        <translation>Lendo materiais…</translation>
+    </message>
+    <message>
+        <source>Select a board that Bend Board bent</source>
+        <translation>Selecione uma tábua curvada com Curvar tábua</translation>
+    </message>
+    <message>
+        <source>The board is already flat</source>
+        <translation>A tábua já está plana</translation>
+    </message>
+    <message>
+        <source>The board is already bent</source>
+        <translation>A tábua já está curvada</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Planificar tábua</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Curvar de novo</translation>
+    </message>
+    <message>
+        <source>Select only one board</source>
+        <translation>Selecione apenas uma tábua</translation>
+    </message>
+    <message>
+        <source>Flatten Board on %1: %2</source>
+        <translation>Planificar tábua em %1: %2</translation>
+    </message>
+    <message>
+        <source>Bend Again on %1: %2</source>
+        <translation>Curvar de novo em %1: %2</translation>
+    </message>
+    <message>
+        <source>Lays the board that Bend Board bent flat again, to cut it or for CAM</source>
+        <translation>Deixa plana de novo a tábua curvada com Curvar tábua, para cortá-la ou para CAM</translation>
+    </message>
+    <message>
+        <source>Bends the flattened board back to the shape Bend Board gave it</source>
+        <translation>Curva a tábua planificada de volta à forma que Curvar tábua lhe deu</translation>
     </message>
 </context>
 <context>
@@ -42430,6 +43659,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>%1 (cannot be converted: %2)</source>
         <translation>%1 (não pode ser convertida: %2)</translation>
+    </message>
+    <message>
+        <source>Recognizing threads</source>
+        <translation>Reconhecendo roscas</translation>
     </message>
     <message>
         <source>Could not recognize threads in %1: %2</source>
@@ -44145,10 +45378,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Zebra</translation>
     </message>
     <message>
-        <source>Relief</source>
-        <translation>Relevo</translation>
-    </message>
-    <message>
         <source>JLCCNC</source>
         <translation>JLCCNC</translation>
     </message>
@@ -44237,8 +45466,28 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Gravação em V</translation>
     </message>
     <message>
+        <source>Swept Flange</source>
+        <translation>Flange varr.</translation>
+    </message>
+    <message>
         <source>Sheet Parts</source>
         <translation>Peças chapa</translation>
+    </message>
+    <message>
+        <source>Bend Again</source>
+        <translation>Curvar de novo</translation>
+    </message>
+    <message>
+        <source>Bend Board</source>
+        <translation>Curvar tábua</translation>
+    </message>
+    <message>
+        <source>Flatten Board</source>
+        <translation>Planificar tábua</translation>
+    </message>
+    <message>
+        <source>Shaft Groove</source>
+        <translation>Ranhura eixo</translation>
     </message>
     <message>
         <source>Flatten</source>
@@ -44305,14 +45554,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Anot.</translation>
     </message>
     <message>
-        <source>Sketch Line</source>
-        <translation>Linha esboço</translation>
-    </message>
-    <message>
-        <source>Sketch Circle</source>
-        <translation>Círc. esboço</translation>
-    </message>
-    <message>
         <source>Hatch Fill</source>
         <translation>Hachurar</translation>
     </message>
@@ -44327,18 +45568,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Plot Styles</source>
         <translation>Estilos plot.</translation>
-    </message>
-    <message>
-        <source>Sketch Rect.</source>
-        <translation>Ret. esboço</translation>
-    </message>
-    <message>
-        <source>Constraint</source>
-        <translation>Restrição</translation>
-    </message>
-    <message>
-        <source>Sketch Dim.</source>
-        <translation>Cota esboço</translation>
     </message>
     <message>
         <source>Line Type</source>
@@ -44431,6 +45660,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Symbol Library</source>
         <translation>Biblioteca</translation>
+    </message>
+    <message>
+        <source>Open Linked</source>
+        <translation>Abrir vínculo</translation>
     </message>
     <message>
         <source>Capture Position</source>
@@ -44623,6 +45856,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Radiation</source>
         <translation>Radiação</translation>
+    </message>
+    <message>
+        <source>Airfoil</source>
+        <translation>Aerofólio</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Editar aerof.</translation>
     </message>
     <message>
         <source>Plane Along Path</source>
@@ -45078,6 +46319,72 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Toolpath</source>
         <translation>Percurso</translation>
+    </message>
+</context>
+<context>
+    <name>RubberLaw</name>
+    <message>
+        <source>Neo-Hookean</source>
+        <translation>Neo-Hookeana</translation>
+    </message>
+    <message>
+        <source>Type the Shore A hardness.</source>
+        <translation>Digite a dureza Shore A.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add the points of a tensile test: this law needs at least %n besides the undeformed one.</source>
+        <translation>
+            <numerusform>Adicione os pontos de um ensaio de tração: esta lei precisa de pelo menos %n ponto além do ponto não deformado.</numerusform>
+            <numerusform>Adicione os pontos de um ensaio de tração: esta lei precisa de pelo menos %n pontos além do ponto não deformado.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Type the constants this law takes: %1.</source>
+        <extracomment>%1 the constants still missing: &quot;C10, C01&quot;.</extracomment>
+        <translation>Digite as constantes que esta lei usa: %1.</translation>
+    </message>
+    <message>
+        <source>At most %1 from the measured points</source>
+        <translation>No máximo a %1 dos pontos medidos</translation>
+    </message>
+    <message>
+        <source>%1 not usable</source>
+        <extracomment>%1 a law that cannot follow the measured points.</extracomment>
+        <translation>%1 não utilizável</translation>
+    </message>
+    <message>
+        <source>Each law&apos;s distance: %1</source>
+        <extracomment>%1 the laws with their deviations: &quot;Neo-Hookean 12 %, Yeoh 0.4 %&quot;.</extracomment>
+        <translation>Desvio de cada lei: %1</translation>
+    </message>
+    <message>
+        <source>Holds to a stretch of %1</source>
+        <translation>Válida até um estiramento de %1</translation>
+    </message>
+    <message>
+        <source>Not known to which stretch it holds: a study cannot warn past it</source>
+        <translation>Não se sabe até que estiramento ela é válida: um estudo não pode avisar quando ele é ultrapassado</translation>
+    </message>
+    <message>
+        <source>Young&apos;s modulus at a small stretch: %1</source>
+        <translation>Módulo de elasticidade em um estiramento pequeno: %1</translation>
+    </message>
+    <message>
+        <source>A rough estimate from the hardness (%1). Give measured values for results to rely on.</source>
+        <extracomment>%1 the publication the relation is from.</extracomment>
+        <translation>Uma estimativa aproximada a partir da dureza (%1). Informe valores medidos para ter resultados confiáveis.</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Estiramento</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Tensão nominal (%1)</translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation>Medidos</translation>
     </message>
 </context>
 <context>
@@ -46072,6 +47379,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Etapas do esboço</translation>
     </message>
     <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Arrastar a linha do tempo para fora pela borda</translation>
+    </message>
+    <message>
         <source>Subcomponents in the timeline</source>
         <translation>Subcomponentes na linha do tempo</translation>
     </message>
@@ -46186,6 +47497,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Ground first component</source>
         <translation>Fixar o primeiro componente</translation>
+    </message>
+    <message>
+        <source>Default material for new designs</source>
+        <translation>Material padrão para novos modelos</translation>
     </message>
     <message>
         <source>At start</source>
@@ -46616,6 +47931,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Cartão de configuração recolhido</translation>
     </message>
     <message>
+        <source>Browser card folded</source>
+        <translation>Cartão do Navegador recolhido</translation>
+    </message>
+    <message>
+        <source>Timeline card folded</source>
+        <translation>Cartão da Linha do tempo recolhido</translation>
+    </message>
+    <message>
         <source>Timeline hidden</source>
         <translation>Linha do tempo oculta</translation>
     </message>
@@ -46749,14 +48072,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>O equilíbrio não é conhecido: dê materiais aos corpos ou digite uma massa.</translation>
     </message>
     <message>
-        <source>Stable: the center of gravity is %1 in front of the neutral point, %2 % of the mean chord.</source>
-        <translation>Estável: o centro de gravidade está %1 à frente do ponto neutro, %2 % da corda média.</translation>
-    </message>
-    <message>
-        <source>Not stable: the center of gravity is %1 behind the neutral point, %2 % of the mean chord.</source>
-        <translation>Instável: o centro de gravidade está %1 atrás do ponto neutro, %2 % da corda média.</translation>
-    </message>
-    <message>
         <source>Lift %1, drag %2, lift-to-drag ratio %3</source>
         <translation>Sustentação %1, arrasto %2, razão sustentação/arrasto %3</translation>
     </message>
@@ -46765,8 +48080,16 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>A sustentação é %1 vezes o peso</translation>
     </message>
     <message>
-        <source>%1 %2 %3</source>
-        <translation>%1 %2 %3</translation>
+        <source>Stable: the center of gravity is %1 in front of the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Estável: o centro de gravidade está %1 à frente do ponto neutro, %2&#xa0;% da corda média.</translation>
+    </message>
+    <message>
+        <source>Not stable: the center of gravity is %1 behind the neutral point, %2&#xa0;% of the mean chord.</source>
+        <translation>Instável: o centro de gravidade está %1 atrás do ponto neutro, %2&#xa0;% da corda média.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
     </message>
     <message>
         <source>nose up</source>
@@ -46805,8 +48128,12 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Uma parte da aeronave passou do seu estol</translation>
     </message>
     <message>
-        <source>The part nearest to its stall has %1 % of its lift left</source>
-        <translation>A parte mais próxima do seu estol tem %1 % da sua sustentação restante</translation>
+        <source>The part nearest to its stall has %1&#xa0;% of its lift left</source>
+        <translation>A parte mais próxima do seu estol tem %1&#xa0;% da sua sustentação restante</translation>
+    </message>
+    <message>
+        <source>%1, angle of attack %2°</source>
+        <translation>%1, ângulo de ataque %2°</translation>
     </message>
     <message>
         <source>Neutral point</source>
@@ -46821,12 +48148,12 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Centro de gravidade desejado</translation>
     </message>
     <message>
-        <source>%1 %2, angle of attack %3°</source>
-        <translation>%1 %2, ângulo de ataque %3°</translation>
+        <source>%1&#xa0;% of the way out</source>
+        <translation>a %1&#xa0;% da raiz à ponta</translation>
     </message>
     <message>
-        <source>%1, %2 %: chord %3 %4, twist %5°</source>
-        <translation>%1, %2 %: corda %3 %4, torção %5°</translation>
+        <source>%1, %2: chord %3, twist %4°</source>
+        <translation>%1, %2: corda %3, torção %4°</translation>
     </message>
 </context>
 <context>
@@ -46943,6 +48270,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Mostrado %1 vezes mais lento do que o real.</translation>
     </message>
     <message>
+        <source>Throttle %1&#xa0;%</source>
+        <translation>Acelerador %1&#xa0;%</translation>
+    </message>
+    <message>
         <source>Stalled</source>
         <translation>Em estol</translation>
     </message>
@@ -46951,8 +48282,8 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>O voo terminou: seu movimento ficou rápido demais para calcular.</translation>
     </message>
     <message>
-        <source>The aircraft hit the ground at %1 %2.</source>
-        <translation>A aeronave atingiu o solo a %1 %2.</translation>
+        <source>The aircraft hit the ground at %1.</source>
+        <translation>A aeronave atingiu o solo a %1.</translation>
     </message>
 </context>
 <context>
@@ -46969,11 +48300,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>nenhum</translation>
     </message>
     <message>
-        <source>%1 %: %2 % of the infill</source>
-        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume.</extracomment>
-        <translation>%1 %: %2 % do preenchimento</translation>
-    </message>
-    <message>
         <source>%1: no interior left</source>
         <translation>%1: não resta interior</translation>
     </message>
@@ -46986,18 +48312,24 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>%1 (escolhido)</translation>
     </message>
     <message>
-        <source>%1: infill %2 %, stiffness %3, safety %4 material, %5 layers</source>
-        <extracomment>%1 the wall loops, %2 the mean infill density, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
-        <translation>%1: preenchimento %2 %, rigidez %3, segurança %4 no material, %5 nas camadas</translation>
+        <source>%1: %2 of the infill</source>
+        <extracomment>%1 a zone&apos;s infill density, %2 its share of the infill&apos;s volume, both with their percent sign (&quot;15 %&quot;).</extracomment>
+        <translation>%1: %2 do preenchimento</translation>
     </message>
     <message>
-        <source>%1 % stiffer than uniform %2 % infill of the same mass</source>
-        <extracomment>%1 percent, %2 the uniform infill&apos;s density.</extracomment>
-        <translation>%1 % mais rígido que um preenchimento uniforme de %2 % da mesma massa</translation>
+        <source>%1: infill %2, stiffness %3, safety %4 material, %5 layers</source>
+        <extracomment>%1 the wall loops, %2 the mean infill density with its percent sign, %3 the stiffness beside the uniform infill&apos;s (1), %4 and %5 the lowest safety factors.</extracomment>
+        <translation>%1: preenchimento %2, rigidez %3, segurança %4 no material, %5 nas camadas</translation>
     </message>
     <message>
-        <source>%1 % less stiff than uniform %2 % infill of the same mass</source>
-        <translation>%1 % menos rígido que um preenchimento uniforme de %2 % da mesma massa</translation>
+        <source>%1 stiffer than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much stiffer, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>%1 mais rígido que um preenchimento uniforme de %2 da mesma massa</translation>
+    </message>
+    <message>
+        <source>%1 less stiff than uniform %2 infill of the same mass</source>
+        <extracomment>%1 how much less stiff, %2 the uniform infill&apos;s density, both with their percent sign (&quot;18 %&quot;).</extracomment>
+        <translation>%1 menos rígido que um preenchimento uniforme de %2 da mesma massa</translation>
     </message>
     <message>
         <source>Material safety factor %1, lower than the uniform infill&apos;s %2</source>
@@ -47016,9 +48348,9 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Fator de segurança da adesão entre camadas %1, preenchimento uniforme %2</translation>
     </message>
     <message>
-        <source>Estimated mass %1 g, filament %2 m</source>
-        <extracomment>%1 grams, %2 meters of filament.</extracomment>
-        <translation>Massa estimada %1 g, filamento %2 m</translation>
+        <source>Estimated mass %1, filament %2</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;), %2 the filament&apos;s length with its unit (&quot;4.1 m&quot;).</extracomment>
+        <translation>Massa estimada %1, filamento %2</translation>
     </message>
     <message>
         <source>Optimized infill: %1</source>
@@ -47032,10 +48364,13 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <source>Stopped before the last count: Solve tries them all</source>
         <translation>Interrompido antes da última quantidade: Resolver testa todas</translation>
     </message>
-    <message>
-        <source>infill with %1 (%2 of %3), iteration %4</source>
-        <extracomment>%1 the wall loops tried now, %2 its number among the %3 counts, %4 the design iteration.</extracomment>
-        <translation>preenchimento com %1 (%2 de %3), iteração %4</translation>
+    <message numerus="yes">
+        <source>Solving %1: infill with %n wall loop(s) (%2 of %3), iteration %4</source>
+        <extracomment>%1 the study, %n the wall loops tried now, %2 the number of this try among the %3 counts, %4 the design iteration.</extracomment>
+        <translation>
+            <numerusform>Resolvendo %1: preenchimento com %n contorno de parede (%2 de %3), iteração %4</numerusform>
+            <numerusform>Resolvendo %1: preenchimento com %n contornos de parede (%2 de %3), iteração %4</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47109,6 +48444,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Desatualizado: o modelo mudou</translation>
     </message>
     <message>
+        <source>Colors: %1</source>
+        <translation>Cores: %1</translation>
+    </message>
+    <message>
         <source>Deformation ×%1</source>
         <translation>Deformação ×%1</translation>
     </message>
@@ -47125,8 +48464,17 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>; %1 faixas</translation>
     </message>
     <message>
+        <source>; colors: %1</source>
+        <translation>; cores: %1</translation>
+    </message>
+    <message>
         <source>; gray: not known</source>
         <translation>; cinza: não conhecido</translation>
+    </message>
+    <message>
+        <source>; load %1 of the full load, still solving</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>; carga a %1 da carga total, ainda resolvendo</translation>
     </message>
     <message>
         <source>; out of date: the design changed</source>
@@ -47147,9 +48495,46 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <source>Every load case watched; %1 changed the most</source>
         <translation>Todos os casos de carga acompanhados; %1 foi o que mais mudou</translation>
     </message>
+    <message numerus="yes">
+        <source>%n element(s): %1, changed %2</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;), %2 its change with its percent sign (&quot;1.2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>%n elemento: %1, variação de %2</numerusform>
+            <numerusform>%n elementos: %1, variação de %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n element(s): %1</source>
+        <extracomment>%1 the watched value with its unit (&quot;61.8 MPa&quot;).</extracomment>
+        <translation>
+            <numerusform>%n elemento: %1</numerusform>
+            <numerusform>%n elementos: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: settled within %1 after %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Convergência da malha: estabilizada dentro de %1 após %n malha</numerusform>
+            <numerusform>Convergência da malha: estabilizada dentro de %1 após %n malhas</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Mesh convergence: not settled within %1 in %n mesh(es)</source>
+        <extracomment>%1 the tolerance with its percent sign (&quot;2 %&quot;).</extracomment>
+        <translation>
+            <numerusform>Convergência da malha: não estabilizada dentro de %1 com %n malha</numerusform>
+            <numerusform>Convergência da malha: não estabilizada dentro de %1 com %n malhas</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Still finer meshes would change it by about %1 %</source>
-        <translation>Malhas ainda mais finas o mudariam em cerca de %1 %</translation>
+        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
+        <translation>; o pico continua subindo, como em um canto vivo ou uma carga pontual: leia os resultados longe dele</translation>
+    </message>
+    <message>
+        <source>Still finer meshes would change it by about %1</source>
+        <extracomment>%1 the change with its percent sign (&quot;0.96 %&quot;).</extracomment>
+        <translation>Malhas ainda mais finas mudariam o valor em cerca de %1</translation>
     </message>
     <message>
         <source>A finer mesh could not be solved. The results are of the last one that was: %1</source>
@@ -47158,6 +48543,692 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>The mesh did not become finer where the result is read. Give the faces there a local size in Mesh Settings.</source>
         <translation>A malha não ficou mais fina onde o resultado é lido. Dê às faces desse local um tamanho local em Configurações da malha.</translation>
+    </message>
+    <message>
+        <source>Meshing %1…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Gerando a malha de %1…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, lendo a superfície…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, lendo a superfície…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, dividindo a superfície…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, dividindo a superfície…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, preenchendo o volume…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, preenchendo o volume…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, dimensionando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, dimensionando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, refinando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Gerando a malha de %1: %2, refinando os elementos, rodada %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, refinando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, refinando os elementos, rodada %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, melhorando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Gerando a malha de %1: %2, melhorando os elementos, rodada %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, melhorando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, melhorando os elementos, rodada %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, ajustando os elementos à superfície…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, ajustando os elementos à superfície…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2, suavizando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Gerando a malha de %1: %2, suavizando os elementos, rodada %3…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, suavizando os elementos…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3, suavizando os elementos, rodada %4…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2…</translation>
+    </message>
+    <message>
+        <source>Meshing %1: %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Gerando a malha de %1: %2%, %3…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, lendo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, lendo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, lendo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, lendo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, dividindo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, dividindo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, dividindo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, dividindo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, preenchendo o volume…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, preenchendo o volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, preenchendo o volume…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, preenchendo o volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, dimensionando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, dimensionando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, dimensionando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, dimensionando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, refinando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, refinando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, refinando os elementos, rodada %3…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, refinando os elementos, rodada %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, refinando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, refinando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, refinando os elementos, rodada %4…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, refinando os elementos, rodada %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, melhorando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, melhorando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, melhorando os elementos, rodada %3…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, melhorando os elementos, rodada %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, melhorando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, melhorando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, melhorando os elementos, rodada %4…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, melhorando os elementos, rodada %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, ajustando os elementos à superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, ajustando os elementos à superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, ajustando os elementos à superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, ajustando os elementos à superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, suavizando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, suavizando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2, suavizando os elementos, rodada %3…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2, suavizando os elementos, rodada %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, suavizando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, suavizando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3, suavizando os elementos, rodada %4…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3, suavizando os elementos, rodada %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, more than %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, mais de %Ln elemento: %2%, %3…</numerusform>
+            <numerusform>Gerando a malha de %1, mais de %Ln elementos: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s)…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, lendo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, lendo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, lendo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, lendo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, dividindo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, dividindo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, dividindo a superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, dividindo a superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, preenchendo o volume…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, preenchendo o volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, preenchendo o volume…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, preenchendo o volume…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, dimensionando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, dimensionando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, dimensionando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, dimensionando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, refinando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, refinando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, refinando os elementos, rodada %3…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, refinando os elementos, rodada %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, refinando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, refinando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, refinando os elementos, rodada %4…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, refinando os elementos, rodada %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, melhorando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, melhorando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, melhorando os elementos, rodada %3…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, melhorando os elementos, rodada %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, melhorando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, melhorando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, melhorando os elementos, rodada %4…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, melhorando os elementos, rodada %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, ajustando os elementos à superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, ajustando os elementos à superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, ajustando os elementos à superfície…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, ajustando os elementos à superfície…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, suavizando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, suavizando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2, suavizando os elementos, rodada %3…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2, suavizando os elementos, rodada %3…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, suavizando os elementos…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, suavizando os elementos…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3, suavizando os elementos, rodada %4…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3, suavizando os elementos, rodada %4…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Meshing %1, about %Ln element(s): %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elemento: %2%, %3…</numerusform>
+            <numerusform>Gerando a malha de %1, cerca de %Ln elementos: %2%, %3…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, reading the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, lendo a superfície…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, reading the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, lendo a superfície…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, dividindo a superfície…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, dividing the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, dividindo a superfície…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, filling the volume…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, preenchendo o volume…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, filling the volume…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, preenchendo o volume…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, dimensionando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, sizing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, dimensionando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, refinando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, refining the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, refinando os elementos, rodada %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, refinando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, refining the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, refinando os elementos, rodada %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, melhorando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, improving the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, melhorando os elementos, rodada %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, melhorando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, improving the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, melhorando os elementos, rodada %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, ajustando os elementos à superfície…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, fitting the elements to the surface…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, ajustando os elementos à superfície…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, suavizando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2, smoothing the elements, round %3…</source>
+        <extracomment>%1 the study, %2 the body being meshed, %3 the round of the step.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2, suavizando os elementos, rodada %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, suavizando os elementos…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3, smoothing the elements, round %4…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed, %4 the round.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3, suavizando os elementos, rodada %4…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2…</source>
+        <extracomment>%1 the study, %2 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha de %2…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing %2%, %3…</source>
+        <extracomment>%1 the study, %2 the percent of the bodies meshed, %3 the body being meshed.</extracomment>
+        <translation>Resolvendo %1: gerando a malha, %2%, %3…</translation>
+    </message>
+    <message>
+        <source>Solving %1: meshing…</source>
+        <extracomment>%1 the study.</extracomment>
+        <translation>Resolvendo %1: gerando a malha…</translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Mais de %Ln elemento na primeira malha</numerusform>
+            <numerusform>Mais de %Ln elementos na primeira malha</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %Ln element(s)</source>
+        <translation>
+            <numerusform>Mais de %Ln elemento</numerusform>
+            <numerusform>Mais de %Ln elementos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s) in the first mesh</source>
+        <translation>
+            <numerusform>Cerca de %Ln elemento na primeira malha</numerusform>
+            <numerusform>Cerca de %Ln elementos na primeira malha</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %Ln element(s)</source>
+        <translation>
+            <numerusform>Cerca de %Ln elemento</numerusform>
+            <numerusform>Cerca de %Ln elementos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 is meshed: %Ln element(s). Solve uses this mesh.</source>
+        <extracomment>%1 the study, %Ln the elements of its mesh.</extracomment>
+        <translation>
+            <numerusform>A malha de %1 foi gerada: %Ln elemento. Resolver usa esta malha.</numerusform>
+            <numerusform>A malha de %1 foi gerada: %Ln elementos. Resolver usa esta malha.</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -47171,12 +49242,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>%1: ×%2</translation>
     </message>
     <message>
-        <source>%1: %2 Hz, rigid</source>
-        <translation>%1: %2 Hz, rígido</translation>
+        <source>%1: %2, rigid</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;0 Hz&quot;).</extracomment>
+        <translation>%1: %2, rígido</translation>
     </message>
     <message>
-        <source>%1: %2 Hz</source>
-        <translation>%1: %2 Hz</translation>
+        <source>%1: %2</source>
+        <extracomment>%1 the mode, %2 its frequency with its unit (&quot;52.2 Hz&quot;).</extracomment>
+        <translation>%1: %2</translation>
     </message>
     <message>
         <source>No buckling in the direction of the loads up to ×%1.</source>
@@ -47203,11 +49276,98 @@ Mantidos juntos, os componentes recebem: %2</translation>
     </message>
 </context>
 <context>
-    <name>SimulationSteps</name>
+    <name>SimulationReport</name>
     <message>
-        <source>%1 %</source>
-        <translation>%1 %</translation>
+        <source>the file cannot be written</source>
+        <translation>o arquivo não pode ser gravado</translation>
     </message>
+    <message>
+        <source>Lowest</source>
+        <translation>Mínimo</translation>
+    </message>
+    <message>
+        <source>Highest</source>
+        <translation>Máximo</translation>
+    </message>
+    <message>
+        <source>Lowest not shown</source>
+        <translation>Mínimo, não mostrado</translation>
+    </message>
+    <message>
+        <source>Lowest inside</source>
+        <translation>Mínimo, no interior</translation>
+    </message>
+    <message>
+        <source>Highest not shown</source>
+        <translation>Máximo, não mostrado</translation>
+    </message>
+    <message>
+        <source>Highest inside</source>
+        <translation>Máximo, no interior</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>não atingido</translation>
+    </message>
+    <message>
+        <source>no value</source>
+        <translation>sem valor</translation>
+    </message>
+    <message>
+        <source>outside the bodies</source>
+        <translation>fora dos corpos</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSolve</name>
+    <message>
+        <source>Solving %1: checking %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: verificando %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: assembling %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: montando %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: factorizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: fatorando %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: solving %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: resolvendo %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: optimizing %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: otimizando %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: counting the damage %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: calculando o dano %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: computing the stresses %2%</source>
+        <extracomment>%1 the study, %2 the percent of this stage done.</extracomment>
+        <translation>Resolvendo %1: calculando as tensões %2%</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2, compliance %3, volume %4</source>
+        <extracomment>%1 the study, %3 the compliance with its unit (&quot;1230 N·mm&quot;), %4 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>Resolvendo %1: iteração %2, flexibilidade %3, volume %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2 of %3</source>
+        <extracomment>%1 the study, %2 the time reached and %3 the study&apos;s end, both with their unit (&quot;12.5 min&quot;).</extracomment>
+        <translation>Resolvendo %1: %2 de %3</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationSteps</name>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
@@ -47224,8 +49384,49 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>%1 a %2: não convergiu, resíduos %3</translation>
     </message>
     <message>
-        <source>%1: %2 %3</source>
-        <translation>%1: %2 %3</translation>
+        <source>Largest stretch %1 in %2 (1 is the undeformed length)</source>
+        <extracomment>%1 how many times its length the rubber is stretched, %2 the body.</extracomment>
+        <translation>Maior estiramento %1 em %2 (1 é o comprimento não deformado)</translation>
+    </message>
+    <message>
+        <source>Movement (%1)</source>
+        <translation>Movimento (%1)</translation>
+    </message>
+    <message>
+        <source>Force (%1)</source>
+        <translation>Força (%1)</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress %1: %2 of the tensile strength there (%3)</source>
+        <extracomment>%1 the stress and %3 the strength with their unit (&quot;264.7 MPa&quot;), %2 their ratio with its percent sign (&quot;66.2 %&quot;).</extracomment>
+        <translation>Maior tensão de von Mises %1: %2 da resistência à tração no local (%3)</translation>
+    </message>
+    <message>
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6</source>
+        <extracomment>%1 the study, %2 of %3 the load steps, %4 the share of the load carried, %5 of %6 the iterations within the step.</extracomment>
+        <translation>Resolvendo %1: passo %2 de %3, %4% da carga, iteração %5 de %6</translation>
+    </message>
+    <message numerus="yes">
+        <source>Solving %1: step %2 of %3, %4% of the load, iteration %5 of %6, halved %n time(s)</source>
+        <translation>
+            <numerusform>Resolvendo %1: passo %2 de %3, %4% da carga, iteração %5 de %6, dividido ao meio %n vez</numerusform>
+            <numerusform>Resolvendo %1: passo %2 de %3, %4% da carga, iteração %5 de %6, dividido ao meio %n vezes</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solving %1: Bolt preload, step %2 of %3, iteration %4</source>
+        <extracomment>%1 the study, %2 of %3 the steps in which the bolts are tightened.</extracomment>
+        <translation>Resolvendo %1: Pré-carga do parafuso, passo %2 de %3, iteração %4</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2, step %3 of %4, iteration %5</source>
+        <extracomment>%1 the study, %2 the load case, %3 of %4 its steps.</extracomment>
+        <translation>Resolvendo %1: %2, passo %3 de %4, iteração %5</translation>
+    </message>
+    <message>
+        <source>Solving %1: iteration %2 of %3</source>
+        <extracomment>%1 the study, %2 of %3 the iterations.</extracomment>
+        <translation>Resolvendo %1: iteração %2 de %3</translation>
     </message>
     <message>
         <source>Displacement (%1)</source>
@@ -47234,10 +49435,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Load (%)</source>
         <translation>Carga (%)</translation>
-    </message>
-    <message>
-        <source>Largest von Mises stress %1 %2: %3 % of the tensile strength there (%4 %2)</source>
-        <translation>Maior tensão de von Mises %1 %2: %3 % da resistência à tração ali (%4 %2)</translation>
     </message>
     <message>
         <source>Lowest tensile strength over the stress: %1</source>
@@ -48720,6 +50917,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>O arquivo não tem linhas com um tempo e um fator.</translation>
     </message>
     <message>
+        <source>Could not import %1. %2 The file needs a column of times (%3) and one of factors.</source>
+        <translation>Não foi possível importar %1. %2 O arquivo precisa de uma coluna de tempos (%3) e uma de fatores.</translation>
+    </message>
+    <message>
         <source>Highest of the whole time: %1 at %2</source>
         <translation>Máxima de todo o período: %1 em %2</translation>
     </message>
@@ -50108,6 +52309,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Raio de dobra de cutelo</translation>
     </message>
     <message>
+        <source>Bevel Angle Beta1</source>
+        <translation>Ângulo de bisel Beta1</translation>
+    </message>
+    <message>
+        <source>Bevel Angle Beta2</source>
+        <translation>Ângulo de bisel Beta2</translation>
+    </message>
+    <message>
         <source>Body Depth</source>
         <translation>Profundidade do corpo</translation>
     </message>
@@ -50178,6 +52387,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Diameter</source>
         <translation>Diâmetro</translation>
+    </message>
+    <message>
+        <source>Dihedral Angle</source>
+        <translation>Ângulo de diedro</translation>
     </message>
     <message>
         <source>Distance</source>
@@ -50308,6 +52521,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Ângulo de inclinação do furo</translation>
     </message>
     <message>
+        <source>Incidence Angle</source>
+        <translation>Ângulo de incidência</translation>
+    </message>
+    <message>
         <source>Included Angle</source>
         <translation>Ângulo da ponta</translation>
     </message>
@@ -50346,6 +52563,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Knife Edge</source>
         <translation>Gume</translation>
+    </message>
+    <message>
+        <source>Leg z2</source>
+        <translation>Perna z2</translation>
     </message>
     <message>
         <source>Length</source>
@@ -50460,6 +52681,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Passadas</translation>
     </message>
     <message>
+        <source>Penetration s</source>
+        <translation>Penetração s</translation>
+    </message>
+    <message>
         <source>Pilot Diameter</source>
         <translation>Diâmetro do piloto</translation>
     </message>
@@ -50552,8 +52777,20 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Fundo</translation>
     </message>
     <message>
+        <source>Root Chord</source>
+        <translation>Corda da raiz</translation>
+    </message>
+    <message>
         <source>Root Gap</source>
         <translation>Abertura da raiz</translation>
+    </message>
+    <message>
+        <source>Root Gap g1</source>
+        <translation>Abertura da raiz g1</translation>
+    </message>
+    <message>
+        <source>Root Gap g2</source>
+        <translation>Abertura da raiz g2</translation>
     </message>
     <message>
         <source>Rotation Angle</source>
@@ -50632,6 +52869,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Comprimento do rasgo</translation>
     </message>
     <message>
+        <source>Span</source>
+        <translation>Envergadura</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Início</translation>
     </message>
@@ -50650,6 +52891,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Starts</source>
         <translation>Entradas</translation>
+    </message>
+    <message>
+        <source>Sweep Angle</source>
+        <translation>Ângulo de enflechamento</translation>
     </message>
     <message>
         <source>Tab Width</source>
@@ -50692,6 +52937,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Ângulo da ponta</translation>
     </message>
     <message>
+        <source>Tip Chord</source>
+        <translation>Corda da ponta</translation>
+    </message>
+    <message>
         <source>Tolerance</source>
         <translation>Tolerância</translation>
     </message>
@@ -50714,6 +52963,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Twist Angle</source>
         <translation>Ângulo de torção</translation>
+    </message>
+    <message>
+        <source>Twist Axis</source>
+        <translation>Eixo de torção</translation>
     </message>
     <message>
         <source>Value</source>
@@ -50782,6 +53035,102 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Text</source>
         <translation>Texto</translation>
+    </message>
+    <message>
+        <source>Root Camber</source>
+        <translation>Arqueamento da raiz</translation>
+    </message>
+    <message>
+        <source>Root Camber Position</source>
+        <translation>Posição do arqueamento da raiz</translation>
+    </message>
+    <message>
+        <source>Root Thickness</source>
+        <translation>Espessura da raiz</translation>
+    </message>
+    <message>
+        <source>Tip Camber</source>
+        <translation>Arqueamento da ponta</translation>
+    </message>
+    <message>
+        <source>Tip Camber Position</source>
+        <translation>Posição do arqueamento da ponta</translation>
+    </message>
+    <message>
+        <source>Tip Thickness</source>
+        <translation>Espessura da ponta</translation>
+    </message>
+    <message>
+        <source>Edge Thickness</source>
+        <translation>Espessura do bordo</translation>
+    </message>
+    <message>
+        <source>Pivot</source>
+        <translation>Pivô</translation>
+    </message>
+    <message>
+        <source>Position X</source>
+        <translation>Posição X</translation>
+    </message>
+    <message>
+        <source>Position Y</source>
+        <translation>Posição Y</translation>
+    </message>
+    <message>
+        <source>Camber Position</source>
+        <translation>Posição do arqueamento</translation>
+    </message>
+    <message>
+        <source>Camber</source>
+        <translation>Arqueamento</translation>
+    </message>
+    <message>
+        <source>Root Design Lift Coefficient</source>
+        <translation>Coeficiente de sustentação de projeto da raiz</translation>
+    </message>
+    <message>
+        <source>Root Leading Edge Index</source>
+        <translation>Índice do bordo de ataque da raiz</translation>
+    </message>
+    <message>
+        <source>Root Thickness Position</source>
+        <translation>Posição da espessura da raiz</translation>
+    </message>
+    <message>
+        <source>Root Uniform Load</source>
+        <translation>Carga uniforme da raiz</translation>
+    </message>
+    <message>
+        <source>Tip Design Lift Coefficient</source>
+        <translation>Coeficiente de sustentação de projeto da ponta</translation>
+    </message>
+    <message>
+        <source>Tip Leading Edge Index</source>
+        <translation>Índice do bordo de ataque da ponta</translation>
+    </message>
+    <message>
+        <source>Tip Thickness Position</source>
+        <translation>Posição da espessura da ponta</translation>
+    </message>
+    <message>
+        <source>Tip Uniform Load</source>
+        <translation>Carga uniforme da ponta</translation>
+    </message>
+    <message>
+        <source>Design Lift Coefficient</source>
+        <translation>Coeficiente de sustentação de projeto</translation>
+    </message>
+    <message>
+        <source>Leading Edge Index</source>
+        <translation>Índice do bordo de ataque</translation>
+    </message>
+    <message>
+        <source>Thickness Position</source>
+        <translation>Posição da espessura</translation>
+    </message>
+    <message>
+        <source>Uniform Load</source>
+        <translation>Carga uniforme</translation>
     </message>
     <message>
         <source>Z Offset</source>
@@ -51082,8 +53431,44 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Meus porta-ferramentas</translation>
     </message>
     <message>
-        <source>%1 (gauge length %2 mm, Ø%3 mm)</source>
-        <translation>%1 (comprimento de referência %2 mm, Ø%3 mm)</translation>
+        <source>%1 (gauge length %2, Ø%3)</source>
+        <translation>%1 (comprimento de referência %2, Ø%3)</translation>
+    </message>
+    <message>
+        <source>%1 (grips %2 to %3)</source>
+        <translation>%1 (fixa %2 a %3)</translation>
+    </message>
+    <message>
+        <source>Cutting feed, %1</source>
+        <translation>Avanço de corte, %1</translation>
+    </message>
+    <message>
+        <source>Plunge feed, %1</source>
+        <translation>Avanço de mergulho, %1</translation>
+    </message>
+    <message>
+        <source>Feed (%1)</source>
+        <translation>Avanço (%1)</translation>
+    </message>
+    <message>
+        <source>Plunge Feed (%1)</source>
+        <translation>Avanço de mergulho (%1)</translation>
+    </message>
+    <message>
+        <source>Empty: %1, grooving %2, parting %3</source>
+        <translation>Vazio: %1, canal %2, sangramento %3</translation>
+    </message>
+    <message>
+        <source>Empty: the depth of cut and %1</source>
+        <translation>Vazio: a profundidade de corte e %1</translation>
+    </message>
+    <message>
+        <source>Empty: the flute length and %1</source>
+        <translation>Vazio: o comprimento de corte e %1</translation>
+    </message>
+    <message>
+        <source>%1 from the insert code</source>
+        <translation>%1 do código do inserto</translation>
     </message>
     <message>
         <source>None yet: right-click a holder body and choose Save as Holder…</source>
@@ -51092,10 +53477,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Open Holders Folder</source>
         <translation>Abrir pasta de porta-ferramentas</translation>
-    </message>
-    <message>
-        <source>%1 (grips %2 to %3 mm)</source>
-        <translation>%1 (fixa %2 a %3 mm)</translation>
     </message>
     <message>
         <source>Stick-Out</source>
@@ -51110,24 +53491,8 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Rotação do eixo-árvore, em rotações por minuto</translation>
     </message>
     <message>
-        <source>Cutting feed, mm/min</source>
-        <translation>Avanço de corte, mm/min</translation>
-    </message>
-    <message>
-        <source>Plunge feed, mm/min</source>
-        <translation>Avanço de mergulho, mm/min</translation>
-    </message>
-    <message>
         <source>Spindle Speed (rpm)</source>
         <translation>Rotação do eixo-árvore (rpm)</translation>
-    </message>
-    <message>
-        <source>Feed (mm/min)</source>
-        <translation>Avanço (mm/min)</translation>
-    </message>
-    <message>
-        <source>Plunge Feed (mm/min)</source>
-        <translation>Avanço de mergulho (mm/min)</translation>
     </message>
     <message>
         <source>All three or none: the speeds of a setup without a Stock Material, or of one this tool has no row for.</source>
@@ -51218,20 +53583,12 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Profundidade de corte</translation>
     </message>
     <message>
-        <source>Empty: 4 mm, grooving 5 mm, parting 25 mm</source>
-        <translation>Vazio: 4 mm, canal 5 mm, tronçamento 25 mm</translation>
-    </message>
-    <message>
         <source>The deepest cut in one pass</source>
         <translation>O corte mais profundo em uma só passada</translation>
     </message>
     <message>
         <source>Overhang</source>
         <translation>Balanço</translation>
-    </message>
-    <message>
-        <source>Empty: the depth of cut and 5 mm</source>
-        <translation>Vazio: a profundidade de corte e 5 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of the turret</source>
@@ -51252,10 +53609,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Empty: 3 × the diameter</source>
         <translation>Vazio: 3 × o diâmetro</translation>
-    </message>
-    <message>
-        <source>Empty: the flute length and 10 mm</source>
-        <translation>Vazio: o comprimento de corte e 10 mm</translation>
     </message>
     <message>
         <source>How far the tool reaches out of its holder</source>
@@ -51288,10 +53641,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Give each stock material&apos;s spindle speed, feed and plunge feed as numbers.</source>
         <translation>Informe como números a rotação do eixo-árvore, o avanço e o avanço de mergulho de cada material do bruto.</translation>
-    </message>
-    <message>
-        <source>%1 mm from the insert code</source>
-        <translation>%1 mm do código do inserto</translation>
     </message>
     <message>
         <source>%1°</source>
@@ -52527,10 +54876,6 @@ Mantidos juntos, os componentes recebem: %2</translation>
         </translation>
     </message>
     <message>
-        <source>Ungroup %1</source>
-        <translation>Desagrupar %1</translation>
-    </message>
-    <message>
         <source>Select bodies, components, sketches or features to put in %1.</source>
         <translation>Selecione corpos, componentes, esboços ou recursos para colocar em %1.</translation>
     </message>
@@ -53272,6 +55617,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <source>pattern %1 (its operations stay)</source>
         <translation>padrão de caminho da ferramenta %1 (suas operações são mantidas)</translation>
     </message>
+    <message>
+        <source>Pick the geometry of: %1.</source>
+        <translation>Selecione a geometria de: %1.</translation>
+    </message>
+    <message>
+        <source>Dissolve Folder %1</source>
+        <translation>Dissolver pasta %1</translation>
+    </message>
     <message numerus="yes">
         <source>Paste New %n Component(s)</source>
         <translation>
@@ -53742,6 +56095,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Simular a partir do bruto</translation>
     </message>
     <message>
+        <source>Removes the folder only; everything in it stays in the design</source>
+        <translation>Remove só a pasta; tudo o que está nela permanece no modelo</translation>
+    </message>
+    <message>
+        <source>Dissolve Folder</source>
+        <translation>Dissolver pasta</translation>
+    </message>
+    <message>
         <source>Edit Pattern…</source>
         <translation>Editar padrão de caminho da ferramenta…</translation>
     </message>
@@ -53834,6 +56195,14 @@ Mantidos juntos, os componentes recebem: %2</translation>
         <translation>Ativar</translation>
     </message>
     <message>
+        <source>Removes the set only; everything in it stays in the design</source>
+        <translation>Remove só o conjunto; tudo o que está nele permanece no modelo</translation>
+    </message>
+    <message>
+        <source>Dissolve Construction Set</source>
+        <translation>Dissolver conjunto de construção</translation>
+    </message>
+    <message>
         <source>Collapse</source>
         <translation>Recolher</translation>
     </message>
@@ -53860,6 +56229,10 @@ Mantidos juntos, os componentes recebem: %2</translation>
     <message>
         <source>Freeze in Place</source>
         <translation>Congelar no local</translation>
+    </message>
+    <message>
+        <source>Keep as Placement</source>
+        <translation>Manter como posicionamento</translation>
     </message>
     <message>
         <source>Expand Group</source>
@@ -54756,8 +57129,16 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Centro de massa</translation>
     </message>
     <message>
+        <source>Board: %1</source>
+        <translation>Tábua: %1</translation>
+    </message>
+    <message>
         <source>%1: zones of %2 printed with infill of %3</source>
         <translation>%1: zonas de %2 impressas com preenchimento de %3</translation>
+    </message>
+    <message>
+        <source>Flat Pattern of %1: %2 mm2, an estimate where the swept flange turns: its edge stretched by up to %3 % and shrunk by up to %4 %; the light bulb shows it flat</source>
+        <translation>Planificação de %1: %2 mm2, uma estimativa onde o flange de varredura muda de direção: sua borda é esticada em até %3 % e encolhida em até %4 %; a lâmpada a mostra planificada</translation>
     </message>
     <message>
         <source>Occurrence %1 of %2</source>
@@ -55012,6 +57393,20 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>%1: fatigue under the loads of %2</source>
         <translation>%1: fadiga sob as cargas de %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: vibration of %n body(s)</source>
+        <translation>
+            <numerusform>%1: vibração de %n corpo</numerusform>
+            <numerusform>%1: vibração de %n corpos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fall or knock of %n body(s)</source>
+        <translation>
+            <numerusform>%1: queda ou batida de %n corpo</numerusform>
+            <numerusform>%1: queda ou batida de %n corpos</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1: static analysis of %n body(s)</source>
@@ -55697,8 +58092,8 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Auto (menor broca)</translation>
     </message>
     <message>
-        <source>How wide the spot is at the top (mm); empty: the smallest drill&apos;s diameter</source>
-        <translation>Largura da centragem no topo (mm); vazio: o diâmetro da menor broca</translation>
+        <source>How wide the spot is at the top; empty: the smallest drill&apos;s diameter</source>
+        <translation>Largura da centragem no topo; vazio: o diâmetro da menor broca</translation>
     </message>
     <message>
         <source>Spot Tool</source>
@@ -55727,6 +58122,10 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>Make Operations</source>
         <translation>Criar operações</translation>
+    </message>
+    <message>
+        <source>The Spot Diameter is not a length above zero. Type one, or leave it empty for the smallest drill&apos;s diameter.</source>
+        <translation>O Diâmetro da centragem não é um comprimento maior que zero. Digite um ou deixe vazio para usar o diâmetro da menor broca.</translation>
     </message>
     <message>
         <source>%1 (tap drill Ø%2)</source>
@@ -55856,20 +58255,12 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Escolha um porta-ferramenta para ver seus tamanhos.</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3 mm, diameter %4 mm.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Seu próprio porta-ferramenta (%2), salvo a partir de um corpo.&lt;br&gt;Comprimento de referência %3 mm, diâmetro %4 mm.</translation>
-    </message>
-    <message>
         <source>in this design</source>
         <translation>neste modelo</translation>
     </message>
     <message>
         <source>in your library</source>
         <translation>na sua biblioteca</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5 mm; grips %6 to %7 mm; nose %8 mm long.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Cone %2, %3 (%4).&lt;br&gt;Comprimento de referência %5 mm; fixa %6 a %7 mm; nariz com %8 mm de comprimento.</translation>
     </message>
     <message>
         <source>drill chuck</source>
@@ -56114,8 +58505,8 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Nenhum arquivo escolhido</translation>
     </message>
     <message>
-        <source>%1: top %2 × %3 mm, %4 mm thick</source>
-        <translation>%1: topo de %2 × %3 mm, %4 mm de espessura</translation>
+        <source>%1: top %2 × %3 %5, %4 %5 thick</source>
+        <translation>%1: topo de %2 × %3 %5, %4 %5 de espessura</translation>
     </message>
     <message>
         <source>%1: a length.</source>
@@ -56207,6 +58598,22 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>Probe</source>
         <translation>Apalpador</translation>
+    </message>
+    <message>
+        <source>%1 rpm, %2, plunge %3</source>
+        <translation>%1 rpm, %2, mergulho %3</translation>
+    </message>
+    <message>
+        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: %1</source>
+        <translation>Quanto um canto pode ser arredondado para manter a velocidade (G64 P), para o tempo de máquina; vazio: %1</translation>
+    </message>
+    <message>
+        <source>The Tool Change Height must be a machine Z at or under zero (as %1), or empty.</source>
+        <translation>A Altura de troca de ferramenta deve ser um Z da máquina igual ou abaixo de zero (como %1), ou ficar vazia.</translation>
+    </message>
+    <message>
+        <source>The Corner Tolerance must be a length of zero or more (as %1), or empty.</source>
+        <translation>A Tolerância de canto deve ser um comprimento igual a zero ou mais (como %1) ou ficar vazia.</translation>
     </message>
     <message>
         <source>Add Tool</source>
@@ -56409,20 +58816,20 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Rotação do eixo-árvore: %1 rpm</translation>
     </message>
     <message>
-        <source>Feed: %1 mm/min</source>
-        <translation>Avanço: %1 mm/min</translation>
+        <source>Feed: %1</source>
+        <translation>Avanço: %1</translation>
     </message>
     <message>
-        <source>Plunge Feed: %1 mm/min</source>
-        <translation>Avanço de mergulho: %1 mm/min</translation>
+        <source>Plunge Feed: %1</source>
+        <translation>Avanço de mergulho: %1</translation>
     </message>
     <message>
-        <source>Cutting speed %1 m/min, chip load %2 mm</source>
-        <translation>Velocidade de corte %1 m/min, avanço por dente %2 mm</translation>
+        <source>Cutting speed %1, chip load %2 %3</source>
+        <translation>Velocidade de corte %1, avanço por dente %2 %3</translation>
     </message>
     <message>
-        <source>, power %1 kW in a full-width cut %2 mm deep</source>
-        <translation>, potência %1 kW em um corte de largura total com %2 mm de profundidade</translation>
+        <source>, power %1 kW in a full-width cut %2 %3 deep</source>
+        <translation>, potência %1 kW em um corte de largura total com %2 %3 de profundidade</translation>
     </message>
     <message>
         <source>, power %1 kW</source>
@@ -56732,10 +59139,6 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>%1, em um furo</translation>
     </message>
     <message>
-        <source>%1 rpm, %2/min, plunge %3/min</source>
-        <translation>%1 rpm, %2/min, mergulho %3/min</translation>
-    </message>
-    <message>
         <source>All kinds</source>
         <translation>Todos os tipos</translation>
     </message>
@@ -56946,14 +59349,6 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>600</source>
         <translation>600</translation>
-    </message>
-    <message>
-        <source>How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01 mm</source>
-        <translation>Quanto um canto pode ser arredondado para manter a velocidade (G64 P), para o tempo de máquina; vazio: 0.01 mm</translation>
-    </message>
-    <message>
-        <source>0.01 mm</source>
-        <translation>0.01 mm</translation>
     </message>
     <message>
         <source>Acceleration (mm/s²)</source>
@@ -57440,16 +59835,8 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>A Potência do eixo-árvore deve ser um número de kW maior que zero, ou vazio.</translation>
     </message>
     <message>
-        <source>The Tool Change Height must be a machine Z at or under zero (as -2 mm), or empty.</source>
-        <translation>A altura de troca de ferramenta deve ser um Z da máquina igual ou abaixo de zero (como -2 mm), ou ficar vazia.</translation>
-    </message>
-    <message>
         <source>The Acceleration must be a number of mm/s² above zero, or empty.</source>
         <translation>A Aceleração deve ser um número de mm/s² maior que zero, ou vazio.</translation>
-    </message>
-    <message>
-        <source>The Corner Tolerance must be a length of zero or more (as 0.01 mm), or empty.</source>
-        <translation>A Tolerância de canto deve ser um comprimento de zero ou mais (como 0.01 mm), ou vazio.</translation>
     </message>
     <message>
         <source>Could not change the machine</source>
@@ -57885,6 +60272,10 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>%1 precisa de um comprimento, como 25 mm ou 1 in.</translation>
     </message>
     <message>
+        <source>%1 needs a length, such as %2.</source>
+        <translation>%1 precisa de um comprimento, como %2.</translation>
+    </message>
+    <message>
         <source>Flutes needs a whole number from 1 to 16.</source>
         <translation>Arestas de corte precisa de um número inteiro de 1 a 16.</translation>
     </message>
@@ -57990,6 +60381,13 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>
             <numerusform>Adicionar %n ferramenta de fresamento da biblioteca de ferramentas a %1?</numerusform>
             <numerusform>Adicionar %n ferramentas de fresamento da biblioteca de ferramentas a %1?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>A verificar (%n):</numerusform>
+            <numerusform>A verificar (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -58222,16 +60620,8 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Normal</translation>
     </message>
     <message>
-        <source>Down to 0.05 mm apart, at most a million points</source>
-        <translation>Até 0,05 mm de distância, no máximo um milhão de pontos</translation>
-    </message>
-    <message>
         <source>Fine</source>
         <translation>Fino</translation>
-    </message>
-    <message>
-        <source>Down to 0.02 mm apart, at most four million points: needs more memory</source>
-        <translation>Até 0,02 mm de distância, no máximo quatro milhões de pontos: precisa de mais memória</translation>
     </message>
     <message>
         <source>Stock Color</source>
@@ -58262,14 +60652,6 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Mostrar a peça em branco em uma cor</translation>
     </message>
     <message>
-        <source>The tool tip in the work coordinates (mm)</source>
-        <translation>A ponta da ferramenta nas coordenadas de trabalho (mm)</translation>
-    </message>
-    <message>
-        <source>The tool tip in the machine&apos;s coordinates (mm)</source>
-        <translation>A ponta da ferramenta nas coordenadas da máquina (mm)</translation>
-    </message>
-    <message>
         <source>The feed of the move</source>
         <translation>O avanço do movimento</translation>
     </message>
@@ -58298,12 +60680,16 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Máquina:</translation>
     </message>
     <message>
-        <source> mm</source>
-        <translation> mm</translation>
-    </message>
-    <message>
         <source>The stock you expect to be left on the part, e.g. a roughing operation&apos;s Stock to Leave</source>
         <translation>A espessura esperada do material restante na peça, por exemplo, a tolerância especificada para desbaste</translation>
+    </message>
+    <message>
+        <source>The tool tip in the work coordinates (%1)</source>
+        <translation>A ponta da ferramenta nas coordenadas de trabalho (%1)</translation>
+    </message>
+    <message>
+        <source>The tool tip in the machine&apos;s coordinates (%1)</source>
+        <translation>A ponta da ferramenta nas coordenadas da máquina (%1)</translation>
     </message>
     <message>
         <source>How far from the leftover stock still counts as within it</source>
@@ -58424,6 +60810,14 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>cut into the part</source>
         <translation>cortou a peça</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most a million points</source>
+        <translation>Até %1 de distância, no máximo um milhão de pontos</translation>
+    </message>
+    <message>
+        <source>Down to %1 apart, at most four million points: needs more memory</source>
+        <translation>Até %1 de distância, no máximo quatro milhões de pontos: precisa de mais memória</translation>
     </message>
     <message>
         <source>(the operations&apos; Stock to Leave)</source>
@@ -58608,6 +61002,10 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Geometria</translation>
     </message>
     <message>
+        <source>G-code this template brings, written into the program as it is. Read it before you insert.</source>
+        <translation>G-code que este template traz e que é gravado no programa como está. Leia-o antes de inserir.</translation>
+    </message>
+    <message>
         <source>Insert</source>
         <translation>Inserir</translation>
     </message>
@@ -58663,6 +61061,10 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <source>Pick its geometry after the insert</source>
         <translation>Selecione a geometria depois da inserção</translation>
     </message>
+    <message>
+        <source>Choose the operation it follows after the insert</source>
+        <translation>Escolha depois da inserção a operação que ele segue</translation>
+    </message>
     <message numerus="yes">
         <source>Its Hole Selection, from %n hole(s) found like the template&apos;s</source>
         <translation>
@@ -58682,12 +61084,32 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <source>Nothing to pick</source>
         <translation>Nada a selecionar</translation>
     </message>
+    <message>
+        <source>Already Drilled is ticked: its holes are not checked</source>
+        <translation>Já furados está marcado: seus furos não são verificados</translation>
+    </message>
     <message numerus="yes">
         <source>%n operation(s) need their geometry picked after the insert: Generate says which.</source>
         <translation>
             <numerusform>%n operação precisa que sua geometria seja selecionada depois da inserção: Gerar indica qual.</numerusform>
             <numerusform>%n operações precisam que sua geometria seja selecionada depois da inserção: Gerar indica quais.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>%1, at the start</source>
+        <translation>%1, no início</translation>
+    </message>
+    <message>
+        <source>%1, after %2</source>
+        <translation>%1, depois de %2</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, putting a tool away</source>
+        <translation>A troca de ferramenta da máquina, ao guardar uma ferramenta</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s tool change, taking a tool</source>
+        <translation>A troca de ferramenta da máquina, ao pegar uma ferramenta</translation>
     </message>
     <message>
         <source>Delete Template</source>
@@ -59004,10 +61426,6 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>Ø %1 × %2</source>
         <translation>Ø %1 × %2</translation>
-    </message>
-    <message>
-        <source>%1 rpm, feed %2 mm/min, plunge %3 mm/min</source>
-        <translation>%1 rpm, avanço %2 mm/min, mergulho %3 mm/min</translation>
     </message>
     <message>
         <source>tip %1°, approach %2°</source>
@@ -59385,6 +61803,10 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>A mesma ferramenta em várias máquinas vira uma só ferramenta de biblioteca. A ferramenta de cada máquina mantém seus valores: onde ela difere da ferramenta da biblioteca (balanço, porta-ferramenta, velocidades…), o valor continua próprio. Nada corta nem é pós-processado de forma diferente.</translation>
     </message>
     <message>
+        <source>%1 rpm, feed %2, plunge %3</source>
+        <translation>%1 rpm, avanço %2, mergulho %3</translation>
+    </message>
+    <message>
         <source>Library Tool</source>
         <translation>Ferramenta da biblioteca</translation>
     </message>
@@ -59459,6 +61881,13 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>
             <numerusform>Não lida (%n):</numerusform>
             <numerusform>Não lidas (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To check (%n):</source>
+        <translation>
+            <numerusform>A verificar (%n):</numerusform>
+            <numerusform>A verificar (%n):</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -59610,8 +62039,16 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>O MitCad Cloud está desativado: os salvamentos deste projeto ficam neste computador até você ativá-lo.</translation>
     </message>
     <message>
+        <source>%1 has a newer version from MitCad Cloud on this computer now. Your open design has changes that are not in it: Save As keeps them.</source>
+        <translation>Este computador agora tem uma versão mais recente de %1 do MitCad Cloud. Seu modelo aberto tem alterações que não estão nela: Salvar como as mantém.</translation>
+    </message>
+    <message>
         <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
         <translation>Salvo neste computador; o MitCad Cloud não pode aceitá-lo: %1</translation>
+    </message>
+    <message>
+        <source>The save of %1 needs your choice: open its MitCad Cloud project and use Retry Uploads Now.</source>
+        <translation>O salvamento de %1 precisa da sua escolha: abra o projeto do MitCad Cloud dele e use Tentar envios agora.</translation>
     </message>
     <message>
         <source>Saved to MitCad Cloud.</source>
@@ -59737,6 +62174,14 @@ Desfazer desfaz a edição e a separação juntas.</translation>
         <translation>Agora não</translation>
     </message>
     <message>
+        <source>%1 asked to edit %2, which you are editing in place. They can edit it when you finish.</source>
+        <translation>%1 pediu para editar %2, que você está editando no local. Essa pessoa poderá editá-lo quando você terminar.</translation>
+    </message>
+    <message>
+        <source>Finish Edit in Place</source>
+        <translation>Concluir edição no local</translation>
+    </message>
+    <message>
         <source>Who Has Access</source>
         <translation>Quem tem acesso</translation>
     </message>
@@ -59779,6 +62224,58 @@ Desfazer desfaz a edição e a separação juntas.</translation>
     <message>
         <source>You can edit %1 now.</source>
         <translation>Agora você pode editar %1.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Edit Lock</source>
+        <translation>Bloqueio de edição</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it: it cannot be edited in place.</source>
+        <translation>Você pode ler %1, mas não alterá-lo: não pode ser editado no local.</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it.</source>
+        <translation>Você pode ler %1, mas não alterá-lo.</translation>
+    </message>
+    <message>
+        <source>Taking the edit lock of %1…</source>
+        <translation>Obtendo o bloqueio de edição de %1…</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1: it cannot be edited in place.</source>
+        <translation>Outra pessoa está editando %1: não pode ser editado no local.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing %1.</source>
+        <translation>Outra pessoa está editando %1.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2: it cannot be edited in place. To ask for it, open the linked design and choose Ask to Edit.</source>
+        <translation>%1 está sendo editado por %2: não pode ser editado no local. Para pedi-lo, abra o modelo vinculado e escolha Pedir para editar.</translation>
+    </message>
+    <message>
+        <source>%1 is being edited by %2.</source>
+        <translation>%1 está sendo editado por %2.</translation>
+    </message>
+    <message>
+        <source>The edit lock of %1 changed while it was taken: try again.</source>
+        <translation>O bloqueio de edição de %1 mudou enquanto era obtido: tente novamente.</translation>
+    </message>
+    <message>
+        <source>%1 is editing %2 now: what you save to it in place stays on this computer until they finish.</source>
+        <translation>%1 está editando %2 agora: o que você salvar nele no local fica neste computador até a edição terminar.</translation>
+    </message>
+    <message>
+        <source>Looking for who edits the project&apos;s designs…</source>
+        <translation>Procurando quem edita os modelos do projeto…</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design: its rows can be set when they finish.</source>
+        <translation>%1 está editando este modelo: as linhas dele poderão ser definidas quando a edição terminar.</translation>
     </message>
 </context>
 <context>
@@ -60580,6 +63077,10 @@ Clique: %2</translation>
     <message>
         <source>%1 is computing: change the visibility when it is done.</source>
         <translation>%1 está calculando: altere a visibilidade quando terminar.</translation>
+    </message>
+    <message>
+        <source>%1: this %2 is part of the preview. It can be picked once OK has made it.</source>
+        <translation>%1: este elemento (%2) faz parte da pré-visualização. Ele poderá ser selecionado depois que OK o criar.</translation>
     </message>
     <message>
         <source>%1: this %2 is part of the preview, made by the %1 itself. Hold %3 to hide the preview and pick the part&apos;s own %4.</source>
@@ -62596,6 +65097,37 @@ Entrar agora?</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::DocumentSnapshot</name>
+    <message>
+        <source>New Component %1</source>
+        <translation>Novo componente %1</translation>
+    </message>
+    <message>
+        <source>Paste %1</source>
+        <translation>Colar %1</translation>
+    </message>
+    <message>
+        <source>Paste New %1</source>
+        <translation>Colar novo: %1</translation>
+    </message>
+    <message>
+        <source>Move Features into %1</source>
+        <translation>Mover recursos para %1</translation>
+    </message>
+    <message>
+        <source>Move to Component %1</source>
+        <translation>Mover para o componente %1</translation>
+    </message>
+    <message>
+        <source>Insert from Library %1</source>
+        <translation>Inserir da biblioteca: %1</translation>
+    </message>
+    <message>
+        <source>Insert Component %1</source>
+        <translation>Inserir componente %1</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::DomainDialog</name>
     <message>
         <source>Possible Values</source>
@@ -63218,12 +65750,24 @@ Entrar agora?</translation>
         <translation>&lt;b&gt;Expressões&lt;/b&gt;</translation>
     </message>
     <message>
+        <source>%1 has no sizes or options; the choice of its threads is shared by all of its occurrences.</source>
+        <translation>%1 não tem tamanhos nem opções; a escolha das roscas é compartilhada por todas as ocorrências.</translation>
+    </message>
+    <message>
         <source>it has no options</source>
         <translation>não tem opções</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
         <translation>%1 não pode ser configurado aqui: %2.</translation>
+    </message>
+    <message>
+        <source>Modeled threads</source>
+        <translation>Roscas modeladas</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Corta os sulcos das roscas no corpo; desativado, a rosca é mostrada como anéis</translation>
     </message>
     <message>
         <source>Option %1</source>
@@ -63790,8 +66334,8 @@ Entrar agora?</translation>
         <translation>Vento</translation>
     </message>
     <message>
-        <source>The wind 2 m over the ground; it grows with the height</source>
-        <translation>O vento a 2 m do solo; ele aumenta com a altura</translation>
+        <source>The wind 2&#xa0;m over the ground; it grows with the height</source>
+        <translation>O vento a 2&#xa0;m do solo; ele aumenta com a altura</translation>
     </message>
     <message>
         <source>Height</source>
@@ -63932,10 +66476,6 @@ Entrar agora?</translation>
     <message>
         <source>Angle of attack %1</source>
         <translation>Ângulo de ataque %1</translation>
-    </message>
-    <message>
-        <source>Throttle %1 %</source>
-        <translation>Acelerador %1 %</translation>
     </message>
     <message>
         <source>Up arrow: nose up</source>
@@ -64807,6 +67347,14 @@ Entrar agora?</translation>
         <translation>Editável, com seu histórico</translation>
     </message>
     <message>
+        <source>&amp;Modeled threads</source>
+        <translation>Roscas &amp;modeladas</translation>
+    </message>
+    <message>
+        <source>Cuts the grooves of the threads into the body; off, a thread is shown as rings</source>
+        <translation>Corta os sulcos das roscas no corpo; desativado, a rosca é mostrada como anéis</translation>
+    </message>
+    <message>
         <source>Li&amp;brary Sources…</source>
         <translation>Fontes de &amp;bibliotecas…</translation>
     </message>
@@ -64815,8 +67363,36 @@ Entrar agora?</translation>
         <translation>&amp;Atualizar</translation>
     </message>
     <message>
-        <source>Fetch newer versions of all enabled libraries</source>
-        <translation>Buscar versões mais novas de todas as bibliotecas ativadas</translation>
+        <source>Download Library</source>
+        <translation>Baixar biblioteca</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Downloading %2 from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Baixando %2 do MitCad Cloud…&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Could not download %1: %2</source>
+        <translation>Não foi possível baixar %1: %2</translation>
+    </message>
+    <message>
+        <source>Looking for newer versions of the Community libraries…</source>
+        <translation>Procurando versões mais recentes das bibliotecas da Comunidade…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud (%3 of %4)…</source>
+        <translation>Baixando %1 %2 do MitCad Cloud (%3 de %4)…</translation>
+    </message>
+    <message>
+        <source>Downloading %1 %2 from MitCad Cloud…</source>
+        <translation>Baixando %1 %2 do MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Update Libraries</source>
+        <translation>Atualizar bibliotecas</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
@@ -64827,12 +67403,36 @@ Entrar agora?</translation>
         <translation>Fechar</translation>
     </message>
     <message>
+        <source>Open Place Component to choose its size and options and place it</source>
+        <translation>Abre Posicionar componente para escolher seu tamanho e suas opções e posicioná-lo</translation>
+    </message>
+    <message>
         <source>Place the component in the design</source>
         <translation>Posicionar o componente no modelo</translation>
     </message>
     <message>
+        <source>&amp;Download</source>
+        <translation>&amp;Baixar</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 (%3) from MitCad Cloud</source>
+        <translation>Baixa a biblioteca %1 %2 (%3) do MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Download the library %1 %2 from MitCad Cloud</source>
+        <translation>Baixa a biblioteca %1 %2 do MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Community · Verified</source>
         <translation>Comunidade · Verificado</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Reading the components from MitCad Cloud…&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Lendo os componentes do MitCad Cloud…&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;The components could not be read from MitCad Cloud. Press &lt;b&gt;Update&lt;/b&gt; to try again.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Não foi possível ler os componentes do MitCad Cloud. Pressione &lt;b&gt;Atualizar&lt;/b&gt; para tentar novamente.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -64850,6 +67450,13 @@ Entrar agora?</translation>
         <source>Verified</source>
         <translation>Verificado</translation>
     </message>
+    <message numerus="yes">
+        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s), chosen in Place Component&lt;/p&gt;</source>
+        <translation>
+            <numerusform>&lt;p&gt;&lt;b&gt;Tamanhos:&lt;/b&gt; %n linha, escolhida em Posicionar componente&lt;/p&gt;</numerusform>
+            <numerusform>&lt;p&gt;&lt;b&gt;Tamanhos:&lt;/b&gt; %n linhas, escolhidas em Posicionar componente&lt;/p&gt;</numerusform>
+        </translation>
+    </message>
     <message>
         <source>the library&apos;s</source>
         <translation>a da biblioteca</translation>
@@ -64859,32 +67466,20 @@ Entrar agora?</translation>
         <translation>&lt;p&gt;&lt;b&gt;Tamanho do link:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud (%1); &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Baixar&lt;/b&gt; obtém a biblioteca do MitCad Cloud (%1); &lt;b&gt;Inserir&lt;/b&gt; abre então &lt;b&gt;Posicionar componente&lt;/b&gt;, onde você escolhe o tamanho e as opções.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Download&lt;/b&gt; gets the library from MitCad Cloud; &lt;b&gt;Insert&lt;/b&gt; then opens &lt;b&gt;Place Component&lt;/b&gt;, where you choose its size and options.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Baixar&lt;/b&gt; obtém a biblioteca do MitCad Cloud; &lt;b&gt;Inserir&lt;/b&gt; abre então &lt;b&gt;Posicionar componente&lt;/b&gt;, onde você escolhe o tamanho e as opções.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size in Place Component.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;O tamanho do link não existe nesta versão do componente.&lt;/b&gt; Escolha um tamanho em Posicionar componente.&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;&lt;b&gt;The link&apos;s size is not in this version of the component.&lt;/b&gt; Choose a size before you insert it.&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;O tamanho do link não está nesta versão do componente.&lt;/b&gt; Escolha um tamanho antes de inseri-lo.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>%1: %2</source>
-        <translation>%1: %2</translation>
-    </message>
-    <message>
-        <source>Newer versions in the Community library:
-%1
-
-Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
-        <translation>Versões mais recentes na Biblioteca da Comunidade:
-%1
-
-Escolha uma em Versão; Inserir a obtém. Os componentes que já estão em um modelo mantêm suas versões.</translation>
-    </message>
-    <message>
-        <source>The Community libraries on this computer have no newer versions.</source>
-        <translation>As bibliotecas da Comunidade neste computador não têm versões mais recentes.</translation>
-    </message>
-    <message>
-        <source>Could not check:
-%1</source>
-        <translation>Não foi possível verificar:
-%1</translation>
     </message>
     <message>
         <source>none</source>
@@ -64923,6 +67518,14 @@ Escolha uma em Versão; Inserir a obtém. Os componentes que já estão em um mo
         <translation>As bibliotecas de componentes a usar; busque-as</translation>
     </message>
     <message>
+        <source>Download newer versions of the enabled library sources and of your Community libraries</source>
+        <translation>Baixa versões mais recentes das origens de biblioteca ativadas e das suas bibliotecas da Comunidade</translation>
+    </message>
+    <message>
+        <source>Download the newer versions of the enabled library sources</source>
+        <translation>Baixa as versões mais recentes das origens de biblioteca ativadas</translation>
+    </message>
+    <message>
         <source>&lt;p&gt;No favorites here. Star a component (the star on its tile, or Ctrl+D) to list it in &lt;b&gt;Favorites&lt;/b&gt;.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Nenhum favorito aqui. Marque um componente com estrela (a estrela no bloco dele, ou Ctrl+D) para listá-lo em &lt;b&gt;Favoritos&lt;/b&gt;.&lt;/p&gt;</translation>
     </message>
@@ -64930,24 +67533,9 @@ Escolha uma em Versão; Inserir a obtém. Os componentes que já estão em um mo
         <source>&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %1, version %2 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Biblioteca:&lt;/b&gt; %1, versão %2 na biblioteca da Comunidade do MitCad Cloud&lt;br&gt;&lt;b&gt;Grupo:&lt;/b&gt; %3&lt;/p&gt;</translation>
     </message>
-    <message numerus="yes">
-        <source>&lt;p&gt;&lt;b&gt;Sizes:&lt;/b&gt; %n row(s) to choose from&lt;/p&gt;</source>
-        <translation>
-            <numerusform>&lt;p&gt;&lt;b&gt;Tamanhos:&lt;/b&gt; %n linha para escolher&lt;/p&gt;</numerusform>
-            <numerusform>&lt;p&gt;&lt;b&gt;Tamanhos:&lt;/b&gt; %n linhas para escolher&lt;/p&gt;</numerusform>
-        </translation>
-    </message>
     <message>
         <source>&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %2 %3&lt;/p&gt;</source>
         <translation>&lt;p&gt;&lt;b&gt;Norma:&lt;/b&gt; %1&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licença:&lt;/b&gt; %2 %3&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud (%1); then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Inserir&lt;/b&gt; obtém a biblioteca do MitCad Cloud (%1); depois escolha o tamanho e as opções, e &lt;b&gt;Inserir&lt;/b&gt; o posiciona.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library from MitCad Cloud; then choose its size and options, and &lt;b&gt;Insert&lt;/b&gt; places it.&lt;/p&gt;</source>
-        <translation>&lt;p&gt;&lt;b&gt;Inserir&lt;/b&gt; obtém a biblioteca do MitCad Cloud; depois escolha o tamanho e as opções, e &lt;b&gt;Inserir&lt;/b&gt; o posiciona.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1&lt;/p&gt;</source>
@@ -64978,6 +67566,18 @@ Escolha uma em Versão; Inserir a obtém. Os componentes que já estão em um mo
         <translation>&lt;p&gt;&lt;b&gt;Atribuição:&lt;/b&gt; %1&lt;/p&gt;</translation>
     </message>
     <message>
+        <source>&lt;p&gt;&lt;b&gt;Size:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Tamanho:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size from the search:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Tamanho da pesquisa:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Size with a star:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Tamanho com estrela:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
         <translation>&lt;b&gt;Designação:&lt;/b&gt; %1</translation>
     </message>
@@ -64994,32 +67594,12 @@ Escolha uma em Versão; Inserir a obtém. Os componentes que já estão em um mo
         <translation>Uma cópia leva o modelo inteiro; escolha Vinculado para inserir uma só peça</translation>
     </message>
     <message>
-        <source>Get Library</source>
-        <translation>Obter biblioteca</translation>
-    </message>
-    <message>
         <source>%1 %2 (%3)</source>
         <translation>%1 %2 (%3)</translation>
     </message>
     <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
-    </message>
-    <message>
-        <source>Get the library %1 from the MitCad Cloud Community library?
-
-Then choose the component&apos;s size and options; Insert places it.</source>
-        <translation>Obter a biblioteca %1 da biblioteca da Comunidade do MitCad Cloud?
-
-Depois escolha o tamanho e as opções do componente; Inserir o posiciona.</translation>
-    </message>
-    <message>
-        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Getting %2 from MitCad Cloud…&lt;/p&gt;</source>
-        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;Obtendo %2 do MitCad Cloud…&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <source>Could not get %1: %2</source>
-        <translation>Não foi possível obter %1: %2</translation>
     </message>
     <message>
         <source>Update</source>
@@ -66468,6 +69048,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <translation>o componente do desenho não tem um corpo de chapa metálica próprio</translation>
     </message>
     <message>
+        <source>open a drawing sketch first</source>
+        <translation>abra um esboço de desenho primeiro</translation>
+    </message>
+    <message>
         <source>PDF…</source>
         <translation>PDF…</translation>
     </message>
@@ -67067,6 +69651,17 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
 %2</source>
         <translation>Não foi possível importar %1:
 %2</translation>
+    </message>
+    <message>
+        <source>%1 is copied into the parts folder and linked; changes to the copy come in with Update Link.</source>
+        <translation>%1 é copiado para a pasta de peças e vinculado; as alterações na cópia entram com Atualizar vínculo.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs are copied into the parts folder and linked; changes to the copies come in with Update Link.</source>
+        <translation>
+            <numerusform>%n modelo é copiado para a pasta de peças e vinculado; as alterações na cópia entram com Atualizar vínculo.</numerusform>
+            <numerusform>%n modelos são copiados para a pasta de peças e vinculados; as alterações nas cópias entram com Atualizar vínculo.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Insert Points</source>
@@ -67680,14 +70275,6 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <source>Library &amp;Sources…</source>
         <translation>&amp;Fontes de biblioteca…</translation>
     </message>
-    <message>
-        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
-        <translation>Outra ocorrência de %1, que já tem estas opções, foi inserida na origem; una-a com Junta.</translation>
-    </message>
-    <message>
-        <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
-        <translation>Inserido %1 na origem: sem referencial de montagem; una-o com Junta.</translation>
-    </message>
     <message numerus="yes">
         <source>Updated %n library component(s).</source>
         <translation>
@@ -67984,6 +70571,14 @@ Escolher o arquivo dela para reparar as projeções?</translation>
         <translation>%1 faz parte de %2, que é vinculado de %3</translation>
     </message>
     <message>
+        <source>Opens the selected component&apos;s linked design in its own tab</source>
+        <translation>Abre o modelo vinculado do componente selecionado em sua própria aba</translation>
+    </message>
+    <message>
+        <source>Select a linked component or a body of it to open its linked design.</source>
+        <translation>Selecione um componente vinculado ou um corpo dele para abrir seu modelo vinculado.</translation>
+    </message>
+    <message>
         <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
         <translation>Editando a origem compartilhada %1. Salvá-la afeta outras montagens que a vinculam.</translation>
     </message>
@@ -68158,6 +70753,10 @@ Insere o modelo salvo.</translation>
         <translation>Salvar %1 antes de inseri-lo?</translation>
     </message>
     <message>
+        <source>Nozzle assignments: %1</source>
+        <translation>Atribuições de bicos: %1</translation>
+    </message>
+    <message>
         <source>Plates…</source>
         <translation>Placas…</translation>
     </message>
@@ -68232,6 +70831,10 @@ Insere o modelo salvo.</translation>
     <message>
         <source>Plate Settings…</source>
         <translation>Configurações da placa…</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>A impressão deste modelo</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -68411,6 +71014,10 @@ Insere o modelo salvo.</translation>
     <message>
         <source>Cura uses the printer and materials chosen in Cura: MitCad sends the bodies, each body&apos;s extruder number and its process settings.</source>
         <translation>O Cura usa a impressora e os materiais escolhidos no Cura: o MitCad envia os corpos, o número da extrusora de cada corpo e as configurações de processo dele.</translation>
+    </message>
+    <message>
+        <source>Geometry only: %1 will say that it loads no settings, only geometry; this is expected, and its own printer, process and filaments stay in use.</source>
+        <translation>Somente geometria: %1 dirá que não carrega configurações, só geometria; isso é esperado, e sua própria impressora, processo e filamentos continuam em uso.</translation>
     </message>
     <message>
         <source>Geometry only: the slicer keeps its own printer, process and filaments.</source>
@@ -69289,16 +71896,20 @@ Insere o modelo salvo.</translation>
         <translation>Escolha primeiro a ferramenta da operação.</translation>
     </message>
     <message>
-        <source>Worked out for %1: cutting speed %2 m/min, chip load %3 mm</source>
-        <translation>Calculado para %1: velocidade de corte %2 m/min, avanço por dente %3 mm</translation>
-    </message>
-    <message>
         <source>, power %1 kW</source>
         <translation>, potência %1 kW</translation>
     </message>
     <message>
         <source> (shop numbers)</source>
         <translation> (números da oficina)</translation>
+    </message>
+    <message>
+        <source>Surface Speed (ft/min)</source>
+        <translation>Velocidade de corte (ft/min)</translation>
+    </message>
+    <message>
+        <source>Feet per minute at the drill&apos;s diameter</source>
+        <translation>Pés por minuto no diâmetro da broca</translation>
     </message>
     <message>
         <source>%1 Z%2</source>
@@ -69335,14 +71946,6 @@ Insere o modelo salvo.</translation>
     <message>
         <source>Use Feed Height %1</source>
         <translation>Usar altura de avanço %1</translation>
-    </message>
-    <message>
-        <source>The chamfer must be wider than the tool&apos;s tip (%1 mm).</source>
-        <translation>O chanfro deve ser mais largo que a ponta da ferramenta (%1 mm).</translation>
-    </message>
-    <message>
-        <source>The chamfer is wider than the tool&apos;s cone (%1 mm): pick a bigger tool.</source>
-        <translation>O chanfro é mais largo que o cone da ferramenta (%1 mm): escolha uma ferramenta maior.</translation>
     </message>
     <message>
         <source>%1 to %2 by hole</source>
@@ -69989,14 +72592,6 @@ Insere o modelo salvo.</translation>
         <translation>Salvar como porta-ferramenta</translation>
     </message>
     <message>
-        <source>Gauge length %1 mm, largest diameter %2 mm; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
-
-Name:</source>
-        <translation>Comprimento de referência %1 mm, maior diâmetro %2 mm; sua imagem é o corpo (%3 triângulos). Salvo na sua biblioteca CAM: uma ferramenta cujo porta-ferramenta tem este nome o usa.
-
-Nome:</translation>
-    </message>
-    <message>
         <source>Your library has a holder named %1. Replace it?</source>
         <translation>Sua biblioteca tem um porta-ferramenta chamado %1. Substituí-lo?</translation>
     </message>
@@ -70503,6 +73098,10 @@ Nome:</translation>
         <translation>Adicionar operação CAM</translation>
     </message>
     <message>
+        <source>There is a setup sheet named %1 already. Replace it?</source>
+        <translation>Já existe uma folha de setup chamada %1. Substituí-la?</translation>
+    </message>
+    <message>
         <source>Wrote the setup sheet to %1 without the setup&apos;s pictures: %2</source>
         <translation>Folha de setup gravada em %1 sem as imagens do setup: %2</translation>
     </message>
@@ -70535,6 +73134,10 @@ Nome:</translation>
         <translation>A folha de setup do trabalho inteiro ao lado do programa, com o mesmo nome dele, para o operador</translation>
     </message>
     <message>
+        <source>Wrote the program. The setup sheet %1 is the earlier one.</source>
+        <translation>O programa foi gravado. A folha de setup %1 é a anterior.</translation>
+    </message>
+    <message>
         <source>Wrote the program, but no setup sheet: %1</source>
         <translation>O programa foi gravado, mas a folha de setup não: %1</translation>
     </message>
@@ -70547,16 +73150,12 @@ Nome:</translation>
         <translation>O programa e a folha de setup foram gravados, a folha sem imagens: %1</translation>
     </message>
     <message>
-        <source>Paste CAM Operations</source>
-        <translation>Colar operações de CAM</translation>
+        <source>Choose its bodies and work zero.</source>
+        <translation>Escolha seus corpos e o zero-peça.</translation>
     </message>
     <message>
         <source>Paste: give the setup a machine first; the operations&apos; tools go into it.</source>
         <translation>Colar: dê primeiro uma máquina ao setup; as ferramentas das operações vão para ela.</translation>
-    </message>
-    <message>
-        <source>Pick the geometry of the pasted operations.</source>
-        <translation>Selecione a geometria das operações coladas.</translation>
     </message>
     <message numerus="yes">
         <source>Pasted %n operation(s) from another design. </source>
@@ -70574,24 +73173,12 @@ Nome:</translation>
         <translation>%1 (cópia %2)</translation>
     </message>
     <message>
-        <source>Its patterns and manual code are not copied.</source>
-        <translation>Seus padrões e o código manual não são copiados.</translation>
-    </message>
-    <message>
         <source>Machine %1 added with its tools.</source>
         <translation>Máquina %1 adicionada com suas ferramentas.</translation>
     </message>
     <message>
-        <source>Paste CAM Setup</source>
-        <translation>Colar setup de CAM</translation>
-    </message>
-    <message>
         <source>Pasted setup %1. </source>
         <translation>Setup %1 colado. </translation>
-    </message>
-    <message>
-        <source>Choose its bodies and work zero, then pick the operations&apos; geometry.</source>
-        <translation>Escolha seus corpos e o zero da peça, depois selecione a geometria das operações.</translation>
     </message>
     <message>
         <source>Pasted setup %1 from another design. </source>
@@ -70671,14 +73258,6 @@ Nome:</translation>
     <message>
         <source>Added the crib&apos;s %1 as T%2.</source>
         <translation>Ferramenta %1 do magazine adicionada como T%2.</translation>
-    </message>
-    <message>
-        <source>%1 mm drill</source>
-        <translation>Broca de %1 mm</translation>
-    </message>
-    <message>
-        <source>Made T%1, a %2 mm drill with %3 mm of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
-        <translation>T%1 criada, uma broca de %2 mm com %3 mm de canal e ponta de 118°: verifique seus comprimentos e porta-ferramenta na janela Bibliotecas.</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -70855,10 +73434,6 @@ Nome:</translation>
     <message>
         <source>Which holes: the picks, or like a picked hole by diameter, a diameter range or thread</source>
         <translation>Quais furos: os selecionados, ou como um furo selecionado por diâmetro, faixa de diâmetros ou rosca</translation>
-    </message>
-    <message>
-        <source>Use Bottom %1 mm</source>
-        <translation>Usar fundo %1 mm</translation>
     </message>
     <message>
         <source>Suggest Tool from Holes</source>
@@ -71629,10 +74204,6 @@ Nome:</translation>
     <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>Um vértice, um ponto ou o centro de uma aresta circular; em um torno também uma face plana transversal ao eixo</translation>
-    </message>
-    <message>
-        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it</source>
-        <translation>O Z do local do zero-peça: 0 o torna Z 0; -50 põe Z 0 50 mm à frente dele</translation>
     </message>
     <message>
         <source>Orientation</source>
@@ -73108,18 +75679,6 @@ Nome:</translation>
         <translation>Copie-os para a pasta de peças ao lado da cópia e vincule-os ali, ou mantenha apenas os corpos salvos neste modelo.</translation>
     </message>
     <message>
-        <source>Copy into the Project and &amp;Link</source>
-        <translation>Copiar para o projeto e &amp;vincular</translation>
-    </message>
-    <message>
-        <source>The copy in the project is linked and followed when the design opens</source>
-        <translation>A cópia no projeto é vinculada e seguida quando o modelo é aberto</translation>
-    </message>
-    <message>
-        <source>The copies in the project are linked and followed when the design opens</source>
-        <translation>As cópias no projeto são vinculadas e seguidas quando o modelo é aberto</translation>
-    </message>
-    <message>
         <source>Keep &amp;Saved Bodies</source>
         <translation>Manter os corpos &amp;salvos</translation>
     </message>
@@ -74117,6 +76676,14 @@ Nome:</translation>
     <message>
         <source>Finish the sketch first: %1</source>
         <translation>Conclua o esboço primeiro: %1</translation>
+    </message>
+    <message>
+        <source>This feature has no edit panel yet.</source>
+        <translation>Este recurso ainda não tem painel de edição.</translation>
+    </message>
+    <message>
+        <source>Its panel cannot edit this feature: %1</source>
+        <translation>O painel deste recurso não pode editá-lo: %1</translation>
     </message>
     <message>
         <source>%1: finish what is open first.</source>
@@ -75930,10 +78497,6 @@ Nome:</translation>
         <translation>Linha</translation>
     </message>
     <message>
-        <source>Draws straight segments from point to point (alias L)</source>
-        <translation>Desenha segmentos retos de ponto a ponto (alias L)</translation>
-    </message>
-    <message>
         <source>Polyline</source>
         <translation>Polilinha</translation>
     </message>
@@ -75946,24 +78509,28 @@ Nome:</translation>
         <translation>Retângulo</translation>
     </message>
     <message>
-        <source>Draws a rectangle by two corners (alias REC)</source>
-        <translation>Desenha um retângulo por dois cantos (alias REC)</translation>
-    </message>
-    <message>
         <source>Circle</source>
         <translation>Círculo</translation>
-    </message>
-    <message>
-        <source>Draws a circle by its center and radius, or by points (alias C)</source>
-        <translation>Desenha um círculo por centro e raio, ou por pontos (alias C)</translation>
     </message>
     <message>
         <source>Arc</source>
         <translation>Arco</translation>
     </message>
     <message>
-        <source>Draws an arc through three points, or from its center (alias A)</source>
-        <translation>Desenha um arco por três pontos, ou a partir do centro (alias A)</translation>
+        <source>Draws segments from point to point; on a sheet, on its paper (alias L)</source>
+        <translation>Desenha segmentos de ponto a ponto; em uma folha, sobre o papel dela (alias L)</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle by two corners; on a sheet, on its paper (alias REC)</source>
+        <translation>Desenha um retângulo por dois cantos; em uma folha, sobre o papel dela (alias REC)</translation>
+    </message>
+    <message>
+        <source>Draws a circle by its center or points; on a sheet, on its paper (alias C)</source>
+        <translation>Desenha um círculo pelo centro ou por pontos; em uma folha, sobre o papel dela (alias C)</translation>
+    </message>
+    <message>
+        <source>Draws an arc by points or its center; on a sheet, on its paper (alias A)</source>
+        <translation>Desenha um arco por pontos ou pelo centro; em uma folha, sobre o papel dela (alias A)</translation>
     </message>
     <message>
         <source>Spline</source>
@@ -76525,12 +79092,63 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>%1 é o próprio modelo: escolha outro nome ou outra pasta para a cópia.</translation>
     </message>
     <message>
+        <source>Move to Project</source>
+        <translation>Mover para projeto</translation>
+    </message>
+    <message>
         <source>Duplicated %1 as %2.</source>
         <translation>%1 foi duplicado como %2.</translation>
     </message>
     <message>
+        <source>Add %1: moved from another project</source>
+        <translation>Adicionar %1: movido de outro projeto</translation>
+    </message>
+    <message>
         <source>Add %1: a copy of %2</source>
         <translation>Adicionar %1: uma cópia de %2</translation>
+    </message>
+    <message>
+        <source>The project and the folder that %1 moves to, and its name there:</source>
+        <translation>O projeto e a pasta para onde %1 vai, e o nome lá:</translation>
+    </message>
+    <message>
+        <source>&amp;Move</source>
+        <translation>&amp;Mover</translation>
+    </message>
+    <message>
+        <source>%1 is already in that folder. Rename one of the two designs, then move it.</source>
+        <translation>%1 já está nessa pasta. Renomeie um dos dois modelos e depois mova-o.</translation>
+    </message>
+    <message>
+        <source>Move %1 to the project %2?</source>
+        <translation>Mover %1 para o projeto %2?</translation>
+    </message>
+    <message>
+        <source>Move %1 to the folder %2 of the project %3?</source>
+        <translation>Mover %1 para a pasta %2 do projeto %3?</translation>
+    </message>
+    <message>
+        <source>It leaves %1 as a new version; that project&apos;s history keeps it. In %2 it starts a version history of its own.</source>
+        <translation>Ele sai de %1 como uma nova versão; o histórico desse projeto o mantém. Em %2, começa um histórico de versões próprio.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n design(s) in %1 use it: %2. They no longer follow it after the move: their components keep the bodies saved with them and do not update.</source>
+        <translation>
+            <numerusform>%n modelo em %1 o usa: %2. Ele deixa de segui-lo após a mudança: seus componentes mantêm os corpos salvos com eles e não são atualizados.</numerusform>
+            <numerusform>%n modelos em %1 o usam: %2. Eles deixam de segui-lo após a mudança: seus componentes mantêm os corpos salvos com eles e não são atualizados.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 is copied, and it stays in %2 too: %3</source>
+        <translation>%1 foi copiado e também permanece em %2: %3</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted.</source>
+        <translation>%1 foi copiado, mas não foi possível excluir o original.</translation>
+    </message>
+    <message>
+        <source>%1 is copied, but the original could not be deleted: %2</source>
+        <translation>%1 foi copiado, mas não foi possível excluir o original: %2</translation>
     </message>
     <message>
         <source>%1 could not be opened: the system has no app for files of this type, or the app did not start.</source>
@@ -76790,6 +79408,10 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>Converter em esboço 3D: conclua a ferramenta ativa ou saia dela com Esc primeiro</translation>
     </message>
     <message>
+        <source>%1 is a 3D sketch now, but not all of it was kept: %2.</source>
+        <translation>%1 agora é um esboço 3D, mas nem tudo foi mantido: %2.</translation>
+    </message>
+    <message>
         <source>Convert to 2D Sketch: finish what is open first</source>
         <translation>Converter em esboço 2D: conclua primeiro o que está aberto</translation>
     </message>
@@ -76840,6 +79462,10 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
     <message>
         <source>This build of MitCad has no release key to verify a download with.</source>
         <translation>Esta compilação do MitCad não tem chave de lançamento para verificar um download.</translation>
+    </message>
+    <message>
+        <source>Only %1 is shown while you pick its mount face and holes. The rest of the design comes back after that.</source>
+        <translation>Somente %1 é mostrado enquanto você seleciona sua face de montagem e seus furos. O restante do modelo volta depois disso.</translation>
     </message>
     <message>
         <source>Tutorials</source>
@@ -77076,22 +79702,6 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>Não cortam nada da peça.</translation>
     </message>
     <message>
-        <source>The live tools on the sub-spindle: at most %1 mm left over the part&apos;s back. %2</source>
-        <translation>As ferramentas acionadas no eixo-árvore secundário: no máximo %1 mm de sobra sobre a traseira da peça. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the face: at most %1 mm left over the part. %2</source>
-        <translation>As ferramentas acionadas na face: no máximo %1 mm de sobra sobre a peça. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on a plane: at most %1 mm left over the part. %2</source>
-        <translation>As ferramentas acionadas em um plano: no máximo %1 mm de sobra sobre a peça. %2</translation>
-    </message>
-    <message>
-        <source>The live tools on the diameter: at most %1 mm left over the part. %2</source>
-        <translation>As ferramentas acionadas no diâmetro: no máximo %1 mm de sobra sobre a peça. %2</translation>
-    </message>
-    <message>
         <source>Simulating %1</source>
         <translation>Simulando %1</translation>
     </message>
@@ -77137,8 +79747,12 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>A peça torneada: sem material restante sobre ela. %1</translation>
     </message>
     <message>
-        <source>The turned part: at most %1 mm of material left over it. %2</source>
-        <translation>A peça torneada: no máximo %1 mm de material de sobra sobre ela. %2</translation>
+        <source>The turned part: at most %1 of material left over it. %2</source>
+        <translation>A peça torneada: no máximo %1 de material de sobra sobre ela. %2</translation>
+    </message>
+    <message>
+        <source>The tool changer&apos;s moves are clear.</source>
+        <translation>Os movimentos do trocador de ferramentas estão livres de colisões.</translation>
     </message>
     <message numerus="yes">
         <source>The simulation found %n problem(s), marked red on Simulate&apos;s time slider. The first: %1</source>
@@ -77220,8 +79834,8 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>Algumas áreas têm menos material do que a tolerância de usinagem: tão pouco quanto %1.</translation>
     </message>
     <message>
-        <source>%1 mm² under overhangs not judged.</source>
-        <translation>%1 mm² sob balanços não foram avaliados.</translation>
+        <source>%1 under overhangs not judged.</source>
+        <translation>%1 sob balanços não foram avaliados.</translation>
     </message>
     <message>
         <source>Accuracy ±%1.</source>
@@ -77280,10 +79894,6 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
             <numerusform>%n movimento leva a torre contra a placa ou uma zona fixa.</numerusform>
             <numerusform>%n movimentos levam a torre contra a placa ou uma zona fixa.</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>In 3D: %1 mm³ left over the part, %2 mm³ of it cut away.</source>
-        <translation>Em 3D: %1 mm³ de sobra sobre a peça e %2 mm³ removidos da peça.</translation>
     </message>
     <message>
         <source>The simulation found a problem. %1</source>
@@ -77868,6 +80478,10 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
     <message>
         <source>Meters per minute at the drill&apos;s diameter</source>
         <translation>Metros por minuto no diâmetro da broca</translation>
+    </message>
+    <message>
+        <source>Feet per minute at the cut, kept constant as the diameter changes</source>
+        <translation>Pés por minuto no corte, mantidos constantes conforme o diâmetro muda</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -79109,10 +81723,6 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>%1: dá um número inteiro de cópias, 1 ou mais.</translation>
     </message>
     <message>
-        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus 10 mm.</source>
-        <translation>%1: insira uma distância positiva ou deixe em branco para usar a dimensão em branco mais 10 mm.</translation>
-    </message>
-    <message>
         <source>Quantity</source>
         <translation>Quantidade</translation>
     </message>
@@ -79157,10 +81767,6 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
         <translation>Número de cópias ao longo desta direção. As operações de usinagem originais contam como a primeira cópia</translation>
     </message>
     <message>
-        <source>From one copy to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>Deixe em branco para usar a dimensão do espaço em branco ao longo deste eixo mais 10 mm</translation>
-    </message>
-    <message>
         <source>Second Direction</source>
         <translation>Second DirectionTradução</translation>
     </message>
@@ -79179,10 +81785,6 @@ Excluir mesmo assim? Essas alterações serão perdidas.</translation>
     <message>
         <source>How many rows along the second direction, the first row counted</source>
         <translation>Quantas linhas ao longo da segunda direção, contando a primeira</translation>
-    </message>
-    <message>
-        <source>From one row to the next; empty: the stock&apos;s size along it plus 10 mm</source>
-        <translation>De uma linha à seguinte; vazio: o tamanho do bruto ao longo dela mais 10 mm</translation>
     </message>
     <message>
         <source>The copies are closer than the stock is wide: their stock overlaps.</source>
@@ -80270,58 +82872,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Tamanhos locais: %1</translation>
     </message>
     <message>
-        <source>%1 elements: %2 %3, changed %4 %</source>
-        <translation>%1 elementos: %2 %3, variação de %4 %</translation>
-    </message>
-    <message>
-        <source>%1 elements: %2 %3</source>
-        <translation>%1 elementos: %2 %3</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: settled within %1 % after %2 meshes</source>
-        <translation>Convergência da malha: estabilizada dentro de %1 % após %2 malhas</translation>
-    </message>
-    <message>
-        <source>Mesh convergence: not settled within %1 % in %2 meshes</source>
-        <translation>Convergência da malha: não estabilizada dentro de %1 % em %2 malhas</translation>
-    </message>
-    <message>
-        <source>; the peak keeps rising, as at a sharp corner or a point load: read the results away from it</source>
-        <translation>; o pico continua subindo, como em um canto vivo ou uma carga pontual: leia os resultados longe dele</translation>
-    </message>
-    <message>
-        <source>meshing</source>
-        <translation>gerando a malha</translation>
-    </message>
-    <message>
-        <source>checking</source>
-        <translation>verificando</translation>
-    </message>
-    <message>
-        <source>assembling</source>
-        <translation>montando</translation>
-    </message>
-    <message>
-        <source>factorizing</source>
-        <translation>fatorando</translation>
-    </message>
-    <message>
-        <source>solving</source>
-        <translation>resolvendo</translation>
-    </message>
-    <message>
-        <source>optimizing</source>
-        <translation>otimizando</translation>
-    </message>
-    <message>
-        <source>counting the damage</source>
-        <translation>calculando o dano</translation>
-    </message>
-    <message>
-        <source>computing the stresses</source>
-        <translation>calculando as tensões</translation>
-    </message>
-    <message>
         <source>Add a study first: New Study in the Simulate workspace.</source>
         <translation>Adicione um estudo primeiro: Novo estudo no espaço de trabalho Simular.</translation>
     </message>
@@ -80526,8 +83076,12 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Tensões, frequências, flambagem, calor, escoamento do material e grandes movimentos, ou a forma mais rígida</translation>
     </message>
     <message>
-        <source>The bodies it analyzes; none: every body</source>
-        <translation>Os corpos que ele analisa; nenhum: todos os corpos</translation>
+        <source>The value of the scale&apos;s first color, in the legend&apos;s unit</source>
+        <translation>O valor da primeira cor da escala, na unidade da legenda</translation>
+    </message>
+    <message>
+        <source>The value of the scale&apos;s last color, in the legend&apos;s unit</source>
+        <translation>O valor da última cor da escala, na unidade da legenda</translation>
     </message>
     <message>
         <source>Static Study</source>
@@ -80846,12 +83400,22 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Gravidade padrão</translation>
     </message>
     <message>
-        <source>Empty: the standard gravity, 9.80665 m/s²</source>
-        <translation>Vazio: a gravidade padrão, 9.80665 m/s²</translation>
+        <source>Mass as printed: %1</source>
+        <extracomment>%1 the mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Massa como impressa: %1</translation>
+    </message>
+    <message>
+        <source>Filament: %1, %2 (the print&apos;s estimate)</source>
+        <extracomment>%1 the filament&apos;s length with its unit (&quot;4.12 m&quot;), %2 its mass with its unit (&quot;12.3 g&quot;).</extracomment>
+        <translation>Filamento: %1, %2 (estimativa da impressão)</translation>
     </message>
     <message>
         <source>Lets faces slide but not lift off or sink in: symmetry planes</source>
         <translation>Permite que as faces deslizem, mas não que se separem nem afundem: planos de simetria</translation>
+    </message>
+    <message>
+        <source>The bodies it analyzes, at first those of the current study; none: every body</source>
+        <translation>Os corpos que ele analisa, a princípio os do estudo atual; nenhum: todos os corpos</translation>
     </message>
     <message>
         <source>Holds a whole hole or shaft about its axis: it pulls as well as it pushes</source>
@@ -80860,6 +83424,10 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Keeps the faces from moving toward or away from the axis, all around: the pin also pulls</source>
         <translation>Impede que as faces se aproximem ou se afastem do eixo, em toda a volta: o pino também puxa</translation>
+    </message>
+    <message>
+        <source>Empty: the standard gravity, 9.80665&#xa0;m/s²</source>
+        <translation>Vazio: a gravidade padrão, 9,80665&#xa0;m/s²</translation>
     </message>
     <message>
         <source>A cylindrical face, an axis or a circular edge, which it then follows; none: the first face&apos;s axis</source>
@@ -80990,14 +83558,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Menores fatores de segurança: material %1, adesão entre camadas %2</translation>
     </message>
     <message>
-        <source>Mass as printed: %1 g</source>
-        <translation>Massa como impressa: %1 g</translation>
-    </message>
-    <message>
-        <source>Filament: %1 m, %2 g (the print&apos;s estimate)</source>
-        <translation>Filamento: %1 m, %2 g (a estimativa da impressão)</translation>
-    </message>
-    <message>
         <source>Print time: at least %1, the extrusion only</source>
         <translation>Tempo de impressão: pelo menos %1, somente a extrusão</translation>
     </message>
@@ -81036,6 +83596,11 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>The share of the full load: the load step nearest it is shown</source>
         <translation>A parcela da carga total: o passo de carga mais próximo dela é mostrado</translation>
+    </message>
+    <message>
+        <source>Still solving: the load steps kept so far, up to %1 of the full load.</source>
+        <extracomment>%1 a share with its percent sign (&quot;30 %&quot;).</extracomment>
+        <translation>Ainda resolvendo: os passos de carga mantidos até agora, até %1 da carga total.</translation>
     </message>
     <message>
         <source>Time (min)</source>
@@ -81154,6 +83719,38 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Marca os locais do menor e do maior valor com seus valores</translation>
     </message>
     <message>
+        <source>Supports and Loads</source>
+        <translation>Apoios e cargas</translation>
+    </message>
+    <message>
+        <source>Draws the study&apos;s supports and loads over the results, on the deformed shape</source>
+        <translation>Desenha os apoios e as cargas do estudo sobre os resultados, na forma deformada</translation>
+    </message>
+    <message>
+        <source>Mesh Edges</source>
+        <translation>Arestas da malha</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the results</source>
+        <translation>Desenha as arestas dos elementos da malha sobre os resultados</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Grade</translation>
+    </message>
+    <message>
+        <source>Draws evenly spaced lines on the bodies that deform with them</source>
+        <translation>Desenha nos corpos linhas igualmente espaçadas que se deformam com eles</translation>
+    </message>
+    <message>
+        <source>Grid Size</source>
+        <translation>Tamanho da grade</translation>
+    </message>
+    <message>
+        <source>How far apart the grid&apos;s lines are on the undeformed bodies</source>
+        <translation>A distância entre as linhas da grade nos corpos não deformados</translation>
+    </message>
+    <message>
         <source>Animate Steps</source>
         <translation>Animar passos</translation>
     </message>
@@ -81241,12 +83838,32 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Do mínimo %1 (azul) ao máximo %2 (violeta)%3</translation>
     </message>
     <message>
+        <source>Lowest %1 (green) to highest %2 (red); deformation ×%3%4</source>
+        <translation>Do mínimo %1 (verde) ao máximo %2 (vermelho); deformação ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (green) to highest %2 (red)%3</source>
+        <translation>Do mínimo %1 (verde) ao máximo %2 (vermelho)%3</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright); deformation ×%3%4</source>
+        <translation>Do mínimo %1 (escuro) ao máximo %2 (claro); deformação ×%3%4</translation>
+    </message>
+    <message>
+        <source>Lowest %1 (dark) to highest %2 (bright)%3</source>
+        <translation>Do mínimo %1 (escuro) ao máximo %2 (claro)%3</translation>
+    </message>
+    <message>
         <source>The section does not show every value: %1. Move it to see them.</source>
         <translation>O corte não mostra todos os valores: %1. Mova-o para vê-los.</translation>
     </message>
     <message>
         <source>The surface does not show every value: %1. Turn on Section to see them.</source>
         <translation>A superfície não mostra todos os valores: %1. Ative Corte para vê-los.</translation>
+    </message>
+    <message>
+        <source>Force over the movement</source>
+        <translation>Força em função do movimento</translation>
     </message>
     <message>
         <source>Type the temperature to reach.</source>
@@ -81267,6 +83884,18 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>The highest value must be above the lowest.</source>
         <translation>O maior valor deve ser maior que o menor.</translation>
+    </message>
+    <message>
+        <source>Give the grid&apos;s size, above 0.</source>
+        <translation>Informe o tamanho da grade, maior que 0.</translation>
+    </message>
+    <message>
+        <source>Color Scale</source>
+        <translation>Escala de cores</translation>
+    </message>
+    <message>
+        <source>The colors from the lowest value to the highest, in the view, its legend and the report</source>
+        <translation>As cores do menor ao maior valor, na vista, em sua legenda e no relatório</translation>
     </message>
     <message>
         <source>%1 was canceled before its end: solve it to export it.</source>
@@ -81329,14 +83958,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>iteration %1</source>
         <translation>iteração %1</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2</source>
-        <translation>Resolvendo %1: %2</translation>
-    </message>
-    <message>
-        <source>Solving %1: %2 %3%</source>
-        <translation>Resolvendo %1: %2 %3%</translation>
     </message>
     <message>
         <source>Solving %1 was canceled.</source>
@@ -81431,16 +84052,12 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>A superfície cujas seções são mostradas e corrigidas</translation>
     </message>
     <message>
-        <source>%1 % of the way out</source>
-        <translation>a %1 % da raiz à ponta</translation>
-    </message>
-    <message>
         <source>%1 (the study&apos;s own)</source>
         <translation>%1 (próprio do estudo)</translation>
     </message>
     <message>
-        <source>From the root, 0 %, to the tip; the view shows it on the surface</source>
-        <translation>Da raiz, 0 %, até a ponta; a vista a mostra na superfície</translation>
+        <source>From the root, 0&#xa0;%, to the tip; the view shows it on the surface</source>
+        <translation>Da raiz, 0&#xa0;%, até a ponta; a vista a mostra na superfície</translation>
     </message>
     <message>
         <source>The study&apos;s own value</source>
@@ -82035,8 +84652,8 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Imprime as imagens de alturas das aparências como relevo nos corpos</translation>
     </message>
     <message>
-        <source>The faces that get relief. Double-click a face for all faces of its body.</source>
-        <translation>As faces que recebem relevo. Clique duas vezes em uma face para todas as faces do corpo dela.</translation>
+        <source>The faces that get relief</source>
+        <translation>As faces que recebem relevo</translation>
     </message>
     <message>
         <source>Select bodies or faces that show an appearance.</source>
@@ -82067,8 +84684,8 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Profundidade</translation>
     </message>
     <message>
-        <source>How high the relief stands on the faces. 0 takes the relief away.</source>
-        <translation>Quanto o relevo se eleva das faces. 0 remove o relevo.</translation>
+        <source>How high the relief stands on the faces</source>
+        <translation>A altura do relevo sobre as faces</translation>
     </message>
     <message>
         <source>Detail</source>
@@ -82249,6 +84866,18 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Profiles of a sketch on the face: the load acts inside them only; none: on the whole faces</source>
         <translation>Perfis de um esboço na face: a carga atua somente dentro deles; nenhum: nas faces inteiras</translation>
+    </message>
+    <message>
+        <source>The load acts inside the outline of a sketch that is no longer in the design. Pick profiles to replace it.</source>
+        <translation>A carga atua dentro do contorno de um esboço que não está mais no modelo. Selecione perfis para substituí-lo.</translation>
+    </message>
+    <message>
+        <source>Clear Area</source>
+        <translation>Remover área</translation>
+    </message>
+    <message>
+        <source>Takes the outline off the load: it acts on the whole faces</source>
+        <translation>Retira o contorno da carga: ela atua nas faces inteiras</translation>
     </message>
     <message>
         <source>Distribution</source>
@@ -82579,6 +85208,10 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>A parede do furo na porca, ou uma face não maior que a porca</translation>
     </message>
     <message>
+        <source>What the bolt is made of, whatever the parts are; bolt steel: 210&#xa0;000&#xa0;MPa</source>
+        <translation>De que é feito o parafuso, sejam quais forem as peças; aço de parafuso: 210&#xa0;000&#xa0;MPa</translation>
+    </message>
+    <message>
         <source>Nut Faces</source>
         <translation>Faces da porca</translation>
     </message>
@@ -82589,10 +85222,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>The bolt&apos;s stressed diameter</source>
         <translation>O diâmetro resistente do parafuso</translation>
-    </message>
-    <message>
-        <source>What the bolt is made of, whatever the parts are; bolt steel: 210 000 MPa</source>
-        <translation>De que é feito o parafuso, sejam quais forem as peças; aço de parafuso: 210 000 MPa</translation>
     </message>
     <message>
         <source>Preload</source>
@@ -83050,17 +85679,19 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Uma quantidade é um número inteiro.</translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % stiffer than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 stiffer than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much stiffer, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: com %n contorno de parede, as zonas de preenchimento são %2 % mais rígidas que um preenchimento uniforme da mesma massa.</numerusform>
-            <numerusform>%1: com %n contornos de parede, as zonas de preenchimento são %2 % mais rígidas que um preenchimento uniforme da mesma massa.</numerusform>
+            <numerusform>%1: com %n contorno de parede, as zonas de preenchimento são %2 mais rígidas que um preenchimento uniforme da mesma massa.</numerusform>
+            <numerusform>%1: com %n contornos de parede, as zonas de preenchimento são %2 mais rígidas que um preenchimento uniforme da mesma massa.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1: with %n wall loop(s) the infill zones are %2 % less stiff than uniform infill of the same mass.</source>
+        <source>%1: with %n wall loop(s) the infill zones are %2 less stiff than uniform infill of the same mass.</source>
+        <extracomment>%1 the study, %2 how much less stiff, with its percent sign (&quot;18.0 %&quot;).</extracomment>
         <translation>
-            <numerusform>%1: com %n contorno de parede, as zonas de preenchimento são %2 % menos rígidas que um preenchimento uniforme da mesma massa.</numerusform>
-            <numerusform>%1: com %n contornos de parede, as zonas de preenchimento são %2 % menos rígidas que um preenchimento uniforme da mesma massa.</numerusform>
+            <numerusform>%1: com %n contorno de parede, as zonas de preenchimento são %2 menos rígidas que um preenchimento uniforme da mesma massa.</numerusform>
+            <numerusform>%1: com %n contornos de parede, as zonas de preenchimento são %2 menos rígidas que um preenchimento uniforme da mesma massa.</numerusform>
         </translation>
     </message>
     <message>
@@ -83139,8 +85770,8 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Fator</translation>
     </message>
     <message>
-        <source>Multiplies the load&apos;s force; for 20 % more speed of a rotation, type 1.44</source>
-        <translation>Multiplica a força da carga; para 20 % mais velocidade de uma rotação, digite 1.44</translation>
+        <source>Multiplies the load&apos;s force; for 20&#xa0;% more speed of a rotation, type 1.44</source>
+        <translation>Multiplica a força da carga; para 20&#xa0;% a mais de velocidade em uma rotação, digite 1.44</translation>
     </message>
     <message>
         <source>The study&apos;s loads: on in the load case with a factor, or left out</source>
@@ -83159,6 +85790,10 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Dê a cada carga de um caso de carga seu fator.</translation>
     </message>
     <message>
+        <source>%1 GB</source>
+        <translation>%1 GB</translation>
+    </message>
+    <message>
         <source>Generate Mesh</source>
         <translation>Gerar malha</translation>
     </message>
@@ -83167,20 +85802,8 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Gera a malha dos corpos do estudo atual sem resolver, e mostra a malha</translation>
     </message>
     <message>
-        <source>Meshing %1…</source>
-        <translation>Gerando a malha de %1…</translation>
-    </message>
-    <message>
-        <source>Meshing %1: %2%</source>
-        <translation>Gerando a malha de %1: %2%</translation>
-    </message>
-    <message>
         <source>Meshing %1 was canceled.</source>
         <translation>A geração da malha de %1 foi cancelada.</translation>
-    </message>
-    <message>
-        <source>%1 is meshed: %2 elements. Solve uses this mesh.</source>
-        <translation>A malha de %1 foi gerada: %2 elementos. Resolver usa esta malha.</translation>
     </message>
     <message>
         <source>Estimating the number of elements…</source>
@@ -83191,28 +85814,13 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>O número de elementos não pôde ser estimado: %1</translation>
     </message>
     <message>
-        <source>More than %1 elements in the first mesh</source>
-        <translation>Mais de %1 elementos na primeira malha</translation>
-    </message>
-    <message>
-        <source>About %1 elements in the first mesh</source>
-        <translation>Cerca de %1 elementos na primeira malha</translation>
-    </message>
-    <message>
-        <source>More than %1 elements</source>
-        <translation>Mais de %1 elementos</translation>
-    </message>
-    <message>
-        <source>About %1 elements</source>
-        <translation>Cerca de %1 elementos</translation>
-    </message>
-    <message>
         <source>%1 could not be estimated: %2</source>
         <translation>%1 não pôde ser estimado: %2</translation>
     </message>
     <message>
-        <source>Solving it needs about %1 GB of memory, more than the %2 GB the solver may use. A larger element size needs less.</source>
-        <translation>Resolvê-lo requer cerca de %1 GB de memória, mais que os %2 GB que o solucionador pode usar. Um tamanho de elemento maior requer menos.</translation>
+        <source>Solving it needs about %1 of memory, more than the %2 the solver may use. A larger element size needs less.</source>
+        <extracomment>%1 and %2 amounts of memory with their unit (&quot;2.7 GB&quot;).</extracomment>
+        <translation>A solução precisa de cerca de %1 de memória, mais que os %2 que o solucionador pode usar. Um tamanho de elemento maior precisa de menos.</translation>
     </message>
     <message>
         <source>How many elements these sizes give, estimated before any mesh is made</source>
@@ -83836,8 +86444,12 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Viscosidade (mm²/s)</translation>
     </message>
     <message>
-        <source>The liquid&apos;s kinematic viscosity, at most 255 mm²/s</source>
-        <translation>A viscosidade cinemática do líquido, no máximo 255 mm²/s</translation>
+        <source>The liquid&apos;s kinematic viscosity, at most 255&#xa0;mm²/s</source>
+        <translation>A viscosidade cinemática do líquido, no máximo 255&#xa0;mm²/s</translation>
+    </message>
+    <message>
+        <source>The walls&apos; equivalent sand roughness: smooth 0.05&#xa0;mm, painted casting 0.1&#xa0;mm, raw cast iron 0.25&#xa0;mm</source>
+        <translation>A rugosidade equivalente de areia das paredes: lisa 0.05&#xa0;mm, fundido pintado 0.1&#xa0;mm, ferro fundido bruto 0.25&#xa0;mm</translation>
     </message>
     <message>
         <source>Ring Gap</source>
@@ -83854,10 +86466,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Roughness</source>
         <translation>Rugosidade</translation>
-    </message>
-    <message>
-        <source>The walls&apos; equivalent sand roughness: smooth 0.05 mm, painted casting 0.1 mm, raw cast iron 0.25 mm</source>
-        <translation>A rugosidade equivalente de areia das paredes: lisa 0.05 mm, fundido pintado 0.1 mm, ferro fundido bruto 0.25 mm</translation>
     </message>
     <message>
         <source>Throat Area (mm²)</source>
@@ -83943,12 +86551,14 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>%1: %2 elementos; ângulos diedros de %3° a %4°; razão de raios a partir de %5 (média %6)</translation>
     </message>
     <message>
-        <source>; volume %1 % from the body&apos;s</source>
-        <translation>; volume a %1 % do volume do corpo</translation>
+        <source>; volume %1 from the body&apos;s</source>
+        <extracomment>%1 the difference with its percent sign (&quot;0.12 %&quot;).</extracomment>
+        <translation>; volume com diferença de %1 em relação ao corpo</translation>
     </message>
     <message>
-        <source>; meshed in %1 s</source>
-        <translation>; malha gerada em %1 s</translation>
+        <source>; meshed in %1</source>
+        <extracomment>%1 the time with its unit (&quot;0.42 s&quot;).</extracomment>
+        <translation>; malha gerada em %1</translation>
     </message>
     <message numerus="yes">
         <source>; %n face(s) left out</source>
@@ -83986,10 +86596,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Adicionar vista ao relatório</translation>
     </message>
     <message>
-        <source>Adds the view as it is to the current study&apos;s report</source>
-        <translation>Adiciona a vista como está ao relatório do estudo atual</translation>
-    </message>
-    <message>
         <source>Clear Report Views</source>
         <translation>Limpar vistas do relatório</translation>
     </message>
@@ -84004,6 +86610,54 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>The report of %1 shows the current view again.</source>
         <translation>O relatório de %1 mostra a vista atual novamente.</translation>
+    </message>
+    <message>
+        <source>Adds a picture of the view to the current study&apos;s report</source>
+        <translation>Adiciona uma imagem da vista ao relatório do estudo atual</translation>
+    </message>
+    <message>
+        <source>Include</source>
+        <translation>Incluir</translation>
+    </message>
+    <message>
+        <source>Draws the edges of the mesh&apos;s elements over the shaded shape</source>
+        <translation>Desenha as arestas dos elementos da malha sobre a forma sombreada</translation>
+    </message>
+    <message>
+        <source>Color Bar</source>
+        <translation>Barra de cores</translation>
+    </message>
+    <message>
+        <source>Draws the color bar with values between its ends into the picture</source>
+        <translation>Desenha na imagem a barra de cores com valores entre suas pontas</translation>
+    </message>
+    <message>
+        <source>The corner of the picture the color bar is drawn in</source>
+        <translation>O canto da imagem em que a barra de cores é desenhada</translation>
+    </message>
+    <message>
+        <source>Size (%)</source>
+        <translation>Tamanho (%)</translation>
+    </message>
+    <message>
+        <source>The color bar&apos;s size in the picture, 100 as in the view</source>
+        <translation>O tamanho da barra de cores na imagem, 100 como na vista</translation>
+    </message>
+    <message>
+        <source>Marks the places of the lowest and highest values, or Show Mesh&apos;s worst elements</source>
+        <translation>Marca os locais do menor e do maior valor, ou os piores elementos de Mostrar malha</translation>
+    </message>
+    <message>
+        <source>Value Table</source>
+        <translation>Tabela de valores</translation>
+    </message>
+    <message>
+        <source>Lists the lowest and highest values and the probes&apos; under the picture in the report</source>
+        <translation>Lista o menor e o maior valor e os das sondas sob a imagem no relatório</translation>
+    </message>
+    <message>
+        <source>Type a size from %1 to %2 percent.</source>
+        <translation>Digite um tamanho de %1 a %2 por cento.</translation>
     </message>
     <message>
         <source>Show the study&apos;s results first: Results in the Simulate workspace.</source>
@@ -84042,6 +86696,10 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Quantos dos piores elementos são marcados na vista e listados</translation>
     </message>
     <message>
+        <source>OK keeps it in the view; Hide Results takes it off.</source>
+        <translation>OK a mantém na vista; Ocultar resultados a retira.</translation>
+    </message>
+    <message>
         <source>%1 has no mesh yet: generate it or solve the study first.</source>
         <translation>%1 ainda não tem malha: gere-a ou resolva o estudo primeiro.</translation>
     </message>
@@ -84052,6 +86710,14 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Could not make the report of %1: %2</source>
         <translation>Não foi possível criar o relatório de %1: %2</translation>
+    </message>
+    <message>
+        <source>Web page, and each view as PDF and SVG (*.html)</source>
+        <translation>Página web, e cada vista como PDF e SVG (*.html)</translation>
+    </message>
+    <message>
+        <source>PDF document, and each view as PDF and SVG (*.pdf)</source>
+        <translation>Documento PDF, e cada vista como PDF e SVG (*.pdf)</translation>
     </message>
     <message>
         <source>Save Report</source>
@@ -84068,6 +86734,21 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Saved the report of %1 as %2.</source>
         <translation>Relatório de %1 salvo como %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) of the views are in the folder already. Replace them?</source>
+        <translation>
+            <numerusform>Já existe na pasta %n arquivo das vistas. Substituí-lo?</numerusform>
+            <numerusform>Já existem na pasta %n arquivos das vistas. Substituí-los?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved the report as %1. The views&apos; own files were kept.</source>
+        <translation>O relatório foi salvo como %1. Os arquivos próprios das vistas foram mantidos.</translation>
+    </message>
+    <message>
+        <source>Could not save the view as %1: %2</source>
+        <translation>Não foi possível salvar a vista como %1: %2</translation>
     </message>
     <message>
         <source>Printed the report of %1.</source>
@@ -84223,14 +86904,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         </translation>
     </message>
     <message>
-        <source>%1: compliance %2 N·mm, volume %3 %</source>
-        <translation>%1: flexibilidade %2 N·mm, volume %3 %</translation>
-    </message>
-    <message>
-        <source>, stress %1 %3 of %2 %3</source>
-        <translation>, tensão %1 %3 de %2 %3</translation>
-    </message>
-    <message>
         <source>The shape was not checked</source>
         <translation>A forma não foi verificada</translation>
     </message>
@@ -84239,16 +86912,27 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>A forma não pôde ser verificada: %1</translation>
     </message>
     <message>
-        <source>Checked as a body: compliance %1 N·mm, %2 % from the voxels&apos;</source>
-        <translation>Verificada como corpo: flexibilidade %1 N·mm, %2 % em relação à dos voxels</translation>
+        <source>%1: compliance %2, volume %3</source>
+        <extracomment>%1 the iteration&apos;s number, %2 the compliance with its unit (&quot;1230 N·mm&quot;), %3 the volume with its percent sign (&quot;35.2 %&quot;).</extracomment>
+        <translation>%1: flexibilidade %2, volume %3</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
-        <translation>Os voxels contêm %1 % a mais que os corpos, então a forma resulta rígida demais. Escolha um Tamanho do voxel que divida exatamente o lado mais fino.</translation>
+        <source>, stress %1 of %2</source>
+        <extracomment>%1 the largest stress and %2 its limit, both with their unit (&quot;118 MPa&quot;).</extracomment>
+        <translation>, tensão %1 de %2</translation>
     </message>
     <message>
-        <source>The voxels hold %1 % less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
-        <translation>Os voxels contêm %1 % a menos que os corpos, então a forma resulta fraca demais. Escolha um Tamanho do voxel que divida exatamente o lado mais fino, ou uma malha mais fina.</translation>
+        <source>Checked as a body: compliance %1, %2 from the voxels&apos;</source>
+        <extracomment>%1 the compliance with its unit (&quot;1310 N·mm&quot;), %2 how far it is from the voxels&apos;, with its percent sign (&quot;6.2 %&quot;).</extracomment>
+        <translation>Verificado como corpo: flexibilidade %1, diferença de %2 em relação aos voxels</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 more than the bodies, so the shape comes out too stiff. Choose a Voxel Size that divides the thinnest side evenly.</source>
+        <translation>Os voxels contêm %1 a mais que os corpos, então a forma sai rígida demais. Escolha um Tamanho do voxel que divida o lado mais fino em partes exatas.</translation>
+    </message>
+    <message>
+        <source>The voxels hold %1 less than the bodies, so the shape comes out too weak. Choose a Voxel Size that divides the thinnest side evenly, or a finer mesh.</source>
+        <translation>Os voxels contêm %1 a menos que os corpos, então a forma sai fraca demais. Escolha um Tamanho do voxel que divida o lado mais fino em partes exatas, ou uma malha mais fina.</translation>
     </message>
     <message>
         <source>Show Shape</source>
@@ -84511,9 +87195,10 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Lista a flexibilidade e o volume de cada iteração de projeto</translation>
     </message>
     <message>
-        <source>The optimization %1; volume %2 % of the design space.
+        <source>The optimization %1; volume %2 of the design space.
 %3</source>
-        <translation>A otimização %1; volume %2 % do espaço de projeto.
+        <extracomment>%1 how it ended, %2 the volume with its percent sign (&quot;35.2 %&quot;), %3 the check of the shape.</extracomment>
+        <translation>A otimização %1; volume de %2 do espaço de projeto.
 %3</translation>
     </message>
     <message>
@@ -84531,10 +87216,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Optimized shape, %1</source>
         <translation>Forma otimizada, %1</translation>
-    </message>
-    <message>
-        <source>iteration %1, compliance %2 N·mm, volume %3 %</source>
-        <translation>iteração %1, flexibilidade %2 N·mm, volume %3 %</translation>
     </message>
     <message>
         <source>%1: the optimization %2. %3. Make Body turns the shape into a body.</source>
@@ -84679,10 +87360,6 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>Import Times and Factors</source>
         <translation>Importar tempos e fatores</translation>
-    </message>
-    <message>
-        <source>%1 was not imported. %2 It needs a column of times (%3) and one of factors.</source>
-        <translation>%1 não foi importado. %2 Ele precisa de uma coluna de tempos (%3) e uma de fatores.</translation>
     </message>
     <message>
         <source>Type the time it starts: 0 or more.</source>
@@ -85307,6 +87984,18 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
         <translation>Curva tensão–deformação</translation>
     </message>
     <message>
+        <source>★ Used for new designs</source>
+        <translation>★ Usado para novos modelos</translation>
+    </message>
+    <message>
+        <source>Use for New Designs</source>
+        <translation>Usar para novos modelos</translation>
+    </message>
+    <message>
+        <source>New designs start with this material as their default material</source>
+        <translation>Os novos modelos começam com este material como material padrão</translation>
+    </message>
+    <message>
         <source>Endurance limit</source>
         <translation>Limite de fadiga</translation>
     </message>
@@ -85377,6 +88066,10 @@ Recuperar lê o que for possível do arquivo em um novo modelo e corrige os defe
     <message>
         <source>%1, used in this design</source>
         <translation>%1, usado neste modelo</translation>
+    </message>
+    <message>
+        <source>New designs start with this material.</source>
+        <translation>Os novos modelos começam com este material.</translation>
     </message>
     <message>
         <source>A material with print settings is an FDM plastic</source>
@@ -86536,6 +89229,14 @@ Clique para ver as mensagens desta sessão.</translation>
         <translation>Rolar para os lados</translation>
     </message>
     <message>
+        <source>%1 action</source>
+        <translation>Ação: %1</translation>
+    </message>
+    <message>
+        <source>How the view moves when you move the cap along this axis</source>
+        <translation>Como a vista se move quando você move a tampa ao longo deste eixo</translation>
+    </message>
+    <message>
         <source>%1 on</source>
         <translation>%1: ativado</translation>
     </message>
@@ -86673,6 +89374,128 @@ Clique para ver as mensagens desta sessão.</translation>
     <message>
         <source>The server redirected to an address that is not HTTPS (%1).</source>
         <translation>O servidor redirecionou para um endereço que não é HTTPS (%1).</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzleAssignments</name>
+    <message>
+        <source>Nozzle assignments</source>
+        <translation>Atribuições de bicos</translation>
+    </message>
+    <message>
+        <source>The nozzle each filament of the plate prints with</source>
+        <translation>O bico com que cada filamento da placa é impresso</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Limpar</translation>
+    </message>
+    <message>
+        <source>Clear nozzle assignments</source>
+        <translation>Limpar atribuições de bicos</translation>
+    </message>
+    <message>
+        <source>Lets the slicer choose the nozzles again</source>
+        <translation>Deixa o fatiador escolher os bicos novamente</translation>
+    </message>
+    <message>
+        <source>%1 (not printed)</source>
+        <translation>%1 (não impresso)</translation>
+    </message>
+    <message>
+        <source>Nozzle of %1</source>
+        <translation>Bico de %1</translation>
+    </message>
+    <message>
+        <source>The nozzle this filament prints with</source>
+        <translation>O bico com que este filamento é impresso</translation>
+    </message>
+    <message>
+        <source>Not assigned</source>
+        <translation>Não atribuído</translation>
+    </message>
+    <message>
+        <source>Nozzle %1</source>
+        <translation>Bico %1</translation>
+    </message>
+    <message>
+        <source>Nozzle flow of %1</source>
+        <translation>Vazão do bico de %1</translation>
+    </message>
+    <message>
+        <source>The flow of the nozzle fitted there</source>
+        <translation>A vazão do bico instalado ali</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Padrão</translation>
+    </message>
+    <message>
+        <source>High flow</source>
+        <translation>Alta vazão</translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation>Híbrido</translation>
+    </message>
+    <message>
+        <source>TPU high flow</source>
+        <translation>TPU de alta vazão</translation>
+    </message>
+    <message>
+        <source>As imported</source>
+        <translation>Como importado</translation>
+    </message>
+    <message>
+        <source>Nothing is printed here yet. Give the bodies materials to assign their nozzles.</source>
+        <translation>Nada é impresso aqui ainda. Dê materiais aos corpos para atribuir seus bicos.</translation>
+    </message>
+    <message>
+        <source>The slicer chooses the nozzles.</source>
+        <translation>O fatiador escolhe os bicos.</translation>
+    </message>
+    <message>
+        <source>Filaments without a nozzle are sent to nozzle 1.</source>
+        <translation>Filamentos sem bico são enviados para o bico 1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NozzlePlatesDialog</name>
+    <message>
+        <source>Nozzle Assignments</source>
+        <translation>Atribuições de bicos</translation>
+    </message>
+    <message>
+        <source>The imported project assigns its filaments to nozzles. Choose where each plate&apos;s assignments go in this design.</source>
+        <translation>O projeto importado atribui seus filamentos a bicos. Escolha para onde vão as atribuições de cada placa neste modelo.</translation>
+    </message>
+    <message>
+        <source>Plate %1</source>
+        <translation>Placa %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Where the nozzles of %1 go</source>
+        <translation>Para onde vão os bicos de %1</translation>
+    </message>
+    <message>
+        <source>The plate that takes these nozzle assignments</source>
+        <translation>A placa que recebe estas atribuições de bicos</translation>
+    </message>
+    <message>
+        <source>Do not use</source>
+        <translation>Não usar</translation>
+    </message>
+    <message>
+        <source>This design&apos;s print</source>
+        <translation>A impressão deste modelo</translation>
+    </message>
+    <message>
+        <source>Set Nozzle Assignments</source>
+        <translation>Definir atribuições de bicos</translation>
     </message>
 </context>
 <context>
@@ -87413,6 +90236,10 @@ Clique para ver as mensagens desta sessão.</translation>
         <translation>Voltar à fórmula: %1</translation>
     </message>
     <message>
+        <source>Not applied: the design has %1</source>
+        <translation>Não aplicado: o modelo tem %1</translation>
+    </message>
+    <message>
         <source>Bound to a formula</source>
         <translation>Vinculado a uma fórmula</translation>
     </message>
@@ -87443,6 +90270,10 @@ Clique para ver as mensagens desta sessão.</translation>
     <message>
         <source>off</source>
         <translation>desativado</translation>
+    </message>
+    <message>
+        <source>The changes are refused: %1</source>
+        <translation>As alterações foram recusadas: %1</translation>
     </message>
     <message>
         <source>%1 is refused: %2</source>
@@ -87718,8 +90549,32 @@ Clique para ver as mensagens desta sessão.</translation>
         <translation>&amp;Editar fórmula…</translation>
     </message>
     <message>
+        <source>Update at &amp;once</source>
+        <translation>Atualizar na &amp;hora</translation>
+    </message>
+    <message>
+        <source>Compute the design after each change; off, change several and apply them together</source>
+        <translation>Calcula o modelo após cada alteração; desligado, altere várias coisas e aplique-as juntas</translation>
+    </message>
+    <message>
+        <source>&amp;Revert Changes</source>
+        <translation>&amp;Reverter alterações</translation>
+    </message>
+    <message>
+        <source>&amp;Apply Changes</source>
+        <translation>&amp;Aplicar alterações</translation>
+    </message>
+    <message>
         <source>from %1</source>
         <translation>de %1</translation>
+    </message>
+    <message>
+        <source>The design of the linked component %1 no longer has %2: %3 keeps its last value</source>
+        <translation>O projeto do componente vinculado %1 não tem mais %2: %3 mantém seu último valor</translation>
+    </message>
+    <message>
+        <source>%1 follows %2 of the linked component %3</source>
+        <translation>%1 segue %2 do componente vinculado %3</translation>
     </message>
     <message>
         <source>%1 measures %2 of the linked component %3</source>
@@ -87788,6 +90643,10 @@ Clique para ver as mensagens desta sessão.</translation>
     <message>
         <source>Model Parameters</source>
         <translation>Parâmetros do modelo</translation>
+    </message>
+    <message>
+        <source>Parameters of the linked component %1, read-only: change them in its design, then update the link</source>
+        <translation>Parâmetros do componente vinculado %1, somente leitura: altere-os no projeto dele e depois atualize o vínculo</translation>
     </message>
     <message>
         <source>%1: the change was canceled.</source>
@@ -87944,6 +90803,45 @@ Clique para ver as mensagens desta sessão.</translation>
             <numerusform>Mover %n parâmetro para Parâmetros do usuário</numerusform>
             <numerusform>Mover %n parâmetros para Parâmetros do usuário</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Not applied: %1</source>
+        <translation>Não aplicado: %1</translation>
+    </message>
+    <message>
+        <source>No changes to apply</source>
+        <translation>Nenhuma alteração a aplicar</translation>
+    </message>
+    <message>
+        <source>Apply all the changes and compute the design once, as one undo step</source>
+        <translation>Aplica todas as alterações e calcula o modelo uma vez, como uma única etapa de desfazer</translation>
+    </message>
+    <message>
+        <source>Drop the changes: the form shows the design&apos;s values again</source>
+        <translation>Abandona as alterações: o formulário volta a mostrar os valores do modelo</translation>
+    </message>
+    <message>
+        <source>Apply Changes</source>
+        <translation>Aplicar alterações</translation>
+    </message>
+    <message numerus="yes">
+        <source>Apply the changes to %n parameter(s)?</source>
+        <translation>
+            <numerusform>Aplicar as alterações a %n parâmetro?</numerusform>
+            <numerusform>Aplicar as alterações a %n parâmetros?</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Discard drops the changes and keeps the design as it is.</source>
+        <translation>Descartar abandona as alterações e mantém o modelo como está.</translation>
+    </message>
+    <message>
+        <source>&amp;Apply</source>
+        <translation>&amp;Aplicar</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Descartar</translation>
     </message>
     <message>
         <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
@@ -88201,6 +91099,13 @@ Clique para ver as mensagens desta sessão.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Seletor de componentes - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PlacingOptions</name>
+    <message>
+        <source>&lt;b&gt;Designation:&lt;/b&gt; %1</source>
+        <translation>&lt;b&gt;Designação:&lt;/b&gt; %1</translation>
     </message>
 </context>
 <context>
@@ -89160,6 +92065,33 @@ Clique para ver as mensagens desta sessão.</translation>
         <translation>A pasta não existe mais</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Mover para projeto…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Move o modelo para outro projeto; o histórico deste projeto o mantém</translation>
+    </message>
+    <message>
+        <source>Files and folders move only within their project.</source>
+        <translation>Arquivos e pastas só se movem dentro do seu projeto.</translation>
+    </message>
+    <message>
+        <source>A design of a MitCad Cloud project moves only within its project.</source>
+        <translation>Um modelo de um projeto do MitCad Cloud só se move dentro do seu projeto.</translation>
+    </message>
+    <message>
+        <source>A design moves only to a project that keeps versions.</source>
+        <translation>Um modelo só se move para um projeto que guarda versões.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Drop to insert %n design(s)</source>
+        <translation>
+            <numerusform>Solte para inserir %n modelo</numerusform>
+            <numerusform>Solte para inserir %n modelos</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Add Existing Project Folder…</source>
         <translation>Adicionar pasta de projeto existente…</translation>
     </message>
@@ -89178,10 +92110,6 @@ Clique para ver as mensagens desta sessão.</translation>
     <message>
         <source>Delete from MitCad Cloud…</source>
         <translation>Excluir do MitCad Cloud…</translation>
-    </message>
-    <message>
-        <source>Designs, files and folders move only within their project.</source>
-        <translation>Modelos, arquivos e pastas só se movem dentro do seu projeto.</translation>
     </message>
     <message>
         <source>Show in Folder</source>
@@ -90235,6 +93163,14 @@ Clique para ver as mensagens desta sessão.</translation>
     <message>
         <source>Hide Quick-Access Toolbar</source>
         <translation>Ocultar barra de ferramentas de acesso rápido</translation>
+    </message>
+    <message>
+        <source>Move Button Left</source>
+        <translation>Mover botão para a esquerda</translation>
+    </message>
+    <message>
+        <source>Move Button Right</source>
+        <translation>Mover botão para a direita</translation>
     </message>
     <message>
         <source>Remove from Quick Access</source>
@@ -92759,6 +95695,13 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
             <numerusform>O MitCad Cloud não aceitou %n relatórios que aguardavam.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n report(s) are being sent to MitCad Cloud already.</source>
+        <translation>
+            <numerusform>%n relatório já está sendo enviado ao MitCad Cloud.</numerusform>
+            <numerusform>%n relatórios já estão sendo enviados ao MitCad Cloud.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>MitCad Cloud is not reachable; the reports wait.</source>
         <translation>O MitCad Cloud não está acessível; os relatórios aguardam.</translation>
@@ -93082,6 +96025,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <translation>Desenho: as ferramentas do desenho aberto</translation>
     </message>
     <message>
+        <source>Drafting: the 2D drafting commands on the sheet&apos;s paper</source>
+        <translation>Desenho 2D: os comandos de desenho 2D no papel da folha</translation>
+    </message>
+    <message>
         <source>Render: appearances, the environment and rendered images</source>
         <translation>Renderização: aparências, o ambiente e imagens renderizadas</translation>
     </message>
@@ -93179,6 +96126,125 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
     <message>
         <source>The rows are already as the file has them</source>
         <translation>As linhas já estão como no arquivo</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::RubberBox</name>
+    <message>
+        <source>Rubber</source>
+        <translation>Borracha</translation>
+    </message>
+    <message>
+        <source>Not a rubber</source>
+        <translation>Não é borracha</translation>
+    </message>
+    <message>
+        <source>Law</source>
+        <translation>Lei</translation>
+    </message>
+    <message>
+        <source>Rubber law</source>
+        <translation>Lei de borracha</translation>
+    </message>
+    <message>
+        <source>Constants</source>
+        <translation>Constantes</translation>
+    </message>
+    <message>
+        <source>Tensile test curve</source>
+        <translation>Curva do ensaio de tração</translation>
+    </message>
+    <message>
+        <source>Shore A hardness</source>
+        <translation>Dureza Shore A</translation>
+    </message>
+    <message>
+        <source>Where the law&apos;s constants come from</source>
+        <translation>De onde vêm as constantes da lei</translation>
+    </message>
+    <message>
+        <source>Given by</source>
+        <translation>Definida por</translation>
+    </message>
+    <message>
+        <source>Not given</source>
+        <translation>Não informado</translation>
+    </message>
+    <message>
+        <source>A constant of the law, from the supplier or a test</source>
+        <translation>Uma constante da lei, do fornecedor ou de um ensaio</translation>
+    </message>
+    <message>
+        <source>The hardness on the Shore A scale, from 20 to 95</source>
+        <translation>A dureza na escala Shore A, de 20 a 95</translation>
+    </message>
+    <message>
+        <source>The length over the undeformed length, and the force over the undeformed section</source>
+        <translation>O comprimento dividido pelo comprimento não deformado e a força dividida pela seção não deformada</translation>
+    </message>
+    <message>
+        <source>Add Point</source>
+        <translation>Adicionar ponto</translation>
+    </message>
+    <message>
+        <source>Add a point after the current one</source>
+        <translation>Adicionar um ponto depois do atual</translation>
+    </message>
+    <message>
+        <source>Remove Point</source>
+        <translation>Remover ponto</translation>
+    </message>
+    <message>
+        <source>Remove the current point</source>
+        <translation>Remover o ponto atual</translation>
+    </message>
+    <message>
+        <source>Measured points</source>
+        <translation>Pontos medidos</translation>
+    </message>
+    <message>
+        <source>Largest stretch</source>
+        <translation>Maior estiramento</translation>
+    </message>
+    <message>
+        <source>How far the constants hold, as the length over the undeformed length; a study warns past it</source>
+        <translation>Até onde as constantes são válidas, como o comprimento dividido pelo comprimento não deformado; um estudo avisa quando isso é ultrapassado</translation>
+    </message>
+    <message>
+        <source>Bulk modulus</source>
+        <translation>Módulo volumétrico</translation>
+    </message>
+    <message>
+        <source>How hard it is to press the volume smaller; when empty it follows from Poisson&apos;s ratio</source>
+        <translation>O quanto é difícil comprimir o volume; quando vazio, vem do coeficiente de Poisson</translation>
+    </message>
+    <message>
+        <source>A Shore A hardness gives one constant, so the law is Neo-Hookean</source>
+        <translation>Uma dureza Shore A fornece uma única constante, por isso a lei é neo-Hookeana</translation>
+    </message>
+    <message>
+        <source>How the material resists being stretched; nonlinear studies follow it</source>
+        <translation>Como o material resiste ao ser esticado; os estudos não lineares seguem essa lei</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Estiramento</translation>
+    </message>
+    <message>
+        <source>Nominal stress (%1)</source>
+        <translation>Tensão nominal (%1)</translation>
+    </message>
+    <message>
+        <source>%1: use a number, or leave it empty when it is not given.</source>
+        <translation>%1: use um número, ou deixe vazio quando não for informado.</translation>
+    </message>
+    <message>
+        <source>Measured points: use a number for both values of point %1.</source>
+        <translation>Pontos medidos: use um número para os dois valores do ponto %1.</translation>
+    </message>
+    <message>
+        <source>The material keeps its earlier values until then.</source>
+        <translation>O material mantém seus valores anteriores até lá.</translation>
     </message>
 </context>
 <context>
@@ -94173,6 +97239,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <translation>Novo nome</translation>
     </message>
     <message>
+        <source>The name shown on this computer; empty, the default name comes back</source>
+        <translation>O nome mostrado neste computador; vazio, o nome padrão volta</translation>
+    </message>
+    <message>
         <source>Tags, separated by commas</source>
         <translation>Identificadores, separados por vírgulas</translation>
     </message>
@@ -94265,8 +97335,20 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <translation>Abrir</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project is renamed in its group under MitCad Cloud; sign in with its account first</source>
+        <translation>Um projeto do MitCad Cloud é renomeado no grupo dele, em MitCad Cloud; entre primeiro com a conta dele</translation>
+    </message>
+    <message>
+        <source>Changes the name shown on this computer; the project&apos;s folder keeps its name</source>
+        <translation>Altera o nome mostrado neste computador; a pasta do projeto mantém seu nome</translation>
+    </message>
+    <message>
         <source>Move Project to MitCad Cloud…</source>
         <translation>Mover projeto para o MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The project is in MitCad Cloud already</source>
+        <translation>O projeto já está no MitCad Cloud</translation>
     </message>
     <message>
         <source>Turn on MitCad Cloud and sign in with an account first</source>
@@ -94287,6 +97369,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
     <message>
         <source>Rename…</source>
         <translation>Renomear…</translation>
+    </message>
+    <message>
+        <source>Takes the project off this list; its folder and designs stay on this computer</source>
+        <translation>Tira o projeto desta lista; sua pasta e seus modelos permanecem neste computador</translation>
     </message>
     <message>
         <source>Move to Folder…</source>
@@ -94524,6 +97610,14 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <translation>Renomear…</translation>
     </message>
     <message>
+        <source>Move to Project…</source>
+        <translation>Mover para projeto…</translation>
+    </message>
+    <message>
+        <source>Moves the design into another project; this project&apos;s history keeps it</source>
+        <translation>Move o modelo para outro projeto; o histórico deste projeto o mantém</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <translation>Excluir</translation>
     </message>
@@ -94546,6 +97640,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
     <message>
         <source>New Folder…</source>
         <translation>Nova pasta…</translation>
+    </message>
+    <message>
+        <source>Rename Folder</source>
+        <translation>Renomear pasta</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -96317,6 +99415,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <source>Features of components the timeline&apos;s filter does not show</source>
         <translation>Recursos de componentes que o filtro da linha do tempo não mostra</translation>
     </message>
+    <message>
+        <source>Hidden by the filter</source>
+        <translation>Oculto pelo filtro</translation>
+    </message>
     <message numerus="yes">
         <source>%n feature(s) hidden by the filter</source>
         <translation>
@@ -96381,8 +99483,20 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         </translation>
     </message>
     <message>
+        <source>&lt;br&gt;Placed in %1</source>
+        <translation>&lt;br&gt;Posicionado em %1</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;After the timeline marker; the component stays in the design</source>
+        <translation>&lt;br&gt;Depois do marcador da linha do tempo; o componente permanece no modelo</translation>
+    </message>
+    <message>
         <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
         <translation>A célula de uma montagem não se move: Montar componente mantém seus recursos onde estão.</translation>
+    </message>
+    <message>
+        <source>It stays where the component was made or copied.</source>
+        <translation>Ele permanece onde o componente foi criado ou copiado.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -97582,6 +100696,10 @@ O que não for enviado em %n segundos será enviado na próxima vez que o projet
         <translation>Até que distância a geometria reproduzida de um modelo importado pode ficar da geometria do arquivo</translation>
     </message>
     <message>
+        <source>The design&apos;s bodies could not be read, so the orientation cube stays as it is. Try again.</source>
+        <translation>Não foi possível ler os corpos do modelo, então o cubo de orientação permanece como está. Tente novamente.</translation>
+    </message>
+    <message>
         <source>Import tolerance:</source>
         <translation>Tolerância de importação:</translation>
     </message>
@@ -98470,6 +101588,22 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>O modelo ainda está sendo calculado. Escolha o corpo para o cubo de orientação quando terminar.</translation>
     </message>
     <message>
+        <source>The chosen body is no longer in the design, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>O corpo escolhido não está mais no modelo, então o cubo de orientação permanece como está. Escolha outro corpo.</translation>
+    </message>
+    <message>
+        <source>The chosen body has no faces to draw, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>O corpo escolhido não tem faces para desenhar, então o cubo de orientação permanece como está. Escolha outro corpo.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be drawn, so the orientation cube stays as it is. Choose another body.</source>
+        <translation>Não foi possível desenhar o corpo escolhido, então o cubo de orientação permanece como está. Escolha outro corpo.</translation>
+    </message>
+    <message>
+        <source>The chosen body could not be read, so the orientation cube stays as it is. Try again, or choose another body.</source>
+        <translation>Não foi possível ler o corpo escolhido, então o cubo de orientação permanece como está. Tente novamente ou escolha outro corpo.</translation>
+    </message>
+    <message>
         <source>The design has no bodies to use as the orientation cube.</source>
         <translation>O modelo não tem corpos para usar como cubo de orientação.</translation>
     </message>
@@ -98534,6 +101668,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Fixar o primeiro componente</translation>
     </message>
     <message>
+        <source>The material bodies of new designs are made of until you give them another</source>
+        <translation>O material de que são feitos os corpos dos novos modelos até você lhes dar outro</translation>
+    </message>
+    <message>
+        <source>Default material:</source>
+        <translation>Material padrão:</translation>
+    </message>
+    <message>
         <source>What MitCad does when it starts without a file; the Start page when that fails</source>
         <translation>O que o MitCad faz ao iniciar sem um arquivo; a página Início se isso falhar</translation>
     </message>
@@ -98584,6 +101726,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Simulate solves large models on the GPU when this computer has one</source>
         <translation>Simular resolve modelos grandes na GPU quando este computador tem uma</translation>
+    </message>
+    <message>
+        <source>Shaded</source>
+        <translation>Sombreado</translation>
+    </message>
+    <message>
+        <source>Draws a study&apos;s supports and loads as lines or as shaded cones and arrows</source>
+        <translation>Desenha os apoios e as cargas de um estudo como linhas ou como cones e setas sombreados</translation>
+    </message>
+    <message>
+        <source>Simulation Glyphs:</source>
+        <translation>Glifos de simulação:</translation>
     </message>
     <message>
         <source>Show sketch b&amp;uttons on feature rows</source>
@@ -99147,12 +102301,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Desligado: a faixa do layout Flutuante omite as dicas; Exibir › Histórico de mensagens as lista</translation>
     </message>
     <message>
-        <source>6 s (warnings 10 s)</source>
-        <translation>6 s (avisos 10 s)</translation>
+        <source>6&#xa0;s (warnings 10&#xa0;s)</source>
+        <translation>6&#xa0;s (avisos 10&#xa0;s)</translation>
     </message>
     <message>
-        <source>15 s (warnings 25 s)</source>
-        <translation>15 s (avisos 25 s)</translation>
+        <source>15&#xa0;s (warnings 25&#xa0;s)</source>
+        <translation>15&#xa0;s (avisos 25&#xa0;s)</translation>
     </message>
     <message>
         <source>Until closed</source>
@@ -99181,6 +102335,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Sketch steps:</source>
         <translation>Etapas do esboço:</translation>
+    </message>
+    <message>
+        <source>Drag the Timeline out by its edge</source>
+        <translation>Arrastar a linha do tempo para fora pela borda</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s strip stays at the bottom when its edge is dragged</source>
+        <translation>Desligado: a faixa do layout Flutuante fica embaixo quando sua borda é arrastada</translation>
     </message>
     <message>
         <source>Restore Default Layout</source>
@@ -99389,10 +102551,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The body stands for the orientation cube in every design until you choose Restore Orientation Cube. Its edits show in the corner while its design is open; the design itself does not change.</source>
         <translation>O corpo substitui o cubo de orientação em todos os modelos até você escolher Restaurar cubo de orientação. Suas edições aparecem no canto enquanto o modelo dele está aberto; o modelo em si não muda.</translation>
-    </message>
-    <message>
-        <source>The chosen body has no faces to draw, so the orientation cube stays as it is.</source>
-        <translation>O corpo escolhido não tem faces para desenhar, então o cubo de orientação permanece como está.</translation>
     </message>
     <message>
         <source>Large</source>
@@ -99988,6 +103146,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Teclas</translation>
     </message>
     <message>
+        <source>Copy and paste the selected components and bodies</source>
+        <translation>Copiar e colar os componentes e corpos selecionados</translation>
+    </message>
+    <message>
         <source>Shift + the click that adds a constraint</source>
         <translation>Shift + o clique que adiciona uma restrição</translation>
     </message>
@@ -100419,6 +103581,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Parâmetro do usuário %1 = %2</translation>
     </message>
     <message>
+        <source>Linked parameter %1 = %2</source>
+        <translation>Parâmetro vinculado %1 = %2</translation>
+    </message>
+    <message>
         <source>Measured value %1 of a driven dimension</source>
         <translation>Valor medido %1 de uma cota conduzida</translation>
     </message>
@@ -100530,10 +103696,6 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The custom command is not running.</source>
         <translation>O comando personalizado não está em execução.</translation>
-    </message>
-    <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Não foi possível criar a pasta de trabalho da conversa.</translation>
     </message>
     <message>
         <source>Custom command</source>
@@ -100890,9 +104052,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>The account check failed: %1</source>
         <translation>A verificação da conta falhou: %1</translation>
     </message>
-    <message>
-        <source>MitCad&apos;s tools did not start in %1: MitCad has too many assistants connected. Close some of them, or disconnect them in the assistant indicator&apos;s menu, then start a new conversation.</source>
-        <translation>As ferramentas do MitCad não iniciaram em %1: há assistentes demais conectados ao MitCad. Feche alguns deles ou desconecte-os no menu do indicador de assistentes e inicie uma nova conversa.</translation>
+    <message numerus="yes">
+        <source>MitCad&apos;s tools did not start in %1: %n assistant(s) are working in MitCad, the most it takes at once. Start a new conversation when one of them has finished.</source>
+        <translation>
+            <numerusform>As ferramentas do MitCad não iniciaram em %1: %n assistente está trabalhando no MitCad, o máximo aceito ao mesmo tempo. Inicie uma nova conversa quando ele tiver terminado.</numerusform>
+            <numerusform>As ferramentas do MitCad não iniciaram em %1: %n assistentes estão trabalhando no MitCad, o máximo aceito ao mesmo tempo. Inicie uma nova conversa quando um deles tiver terminado.</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 also started MCP servers of your own configuration: %2. Their tools are not MitCad&apos;s, and the chat&apos;s Approvals do not apply to them.</source>
@@ -102076,10 +105241,6 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>O Claude Code %1 é mais antigo que %2, que a conversa exige.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Não foi possível criar a pasta de trabalho da conversa.</translation>
-    </message>
-    <message>
         <source>Claude Code is not running.</source>
         <translation>O Claude Code não está em execução.</translation>
     </message>
@@ -102174,10 +105335,6 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>O Codex não está em execução.</translation>
     </message>
     <message>
-        <source>The chat&apos;s working folder could not be made.</source>
-        <translation>Não foi possível criar a pasta de trabalho da conversa.</translation>
-    </message>
-    <message>
         <source>Codex</source>
         <translation>Codex</translation>
     </message>
@@ -102211,6 +105368,13 @@ Sair também desconecta os outros programas Codex deste computador que usam este
     <message>
         <source>Clear</source>
         <translation>Limpar</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent::ProgramAgent</name>
+    <message>
+        <source>The chat&apos;s working folder could not be made.</source>
+        <translation>Não foi possível criar a pasta de trabalho da conversa.</translation>
     </message>
 </context>
 <context>
@@ -103087,20 +106251,20 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>S %1 rpm</translation>
     </message>
     <message>
-        <source>Rapid %1 mm/min</source>
-        <translation>Avanço rápido %1 mm/min</translation>
-    </message>
-    <message>
         <source>Rapid</source>
         <translation>Avanço rápido</translation>
     </message>
     <message>
-        <source>F %1 mm/rev (%2 mm/min)</source>
-        <translation>F %1 mm/rot (%2 mm/min)</translation>
+        <source>Rapid %1</source>
+        <translation>Avanço rápido %1</translation>
     </message>
     <message>
-        <source>F %1 mm/min</source>
-        <translation>F %1 mm/min</translation>
+        <source>F %1 (%2)</source>
+        <translation>F %1 (%2)</translation>
+    </message>
+    <message>
+        <source>F %1</source>
+        <translation>F %1</translation>
     </message>
     <message>
         <source>Plunge</source>
@@ -103650,6 +106814,90 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <source>Repeat Passes is a number from 0 to 20.</source>
         <translation>Repetir passadas é um número de 0 a 20.</translation>
     </message>
+    <message>
+        <source>Worked out for %1: cutting speed %2, chip load %3</source>
+        <translation>Calculado para %1: velocidade de corte %2, avanço por dente %3</translation>
+    </message>
+    <message>
+        <source>The chamfer must be wider than the tool&apos;s tip (%1).</source>
+        <translation>O chanfro deve ser mais largo que a ponta da ferramenta (%1).</translation>
+    </message>
+    <message>
+        <source>The chamfer is wider than the tool&apos;s cone (%1): pick a bigger tool.</source>
+        <translation>O chanfro é mais largo que o cone da ferramenta (%1): escolha uma ferramenta maior.</translation>
+    </message>
+    <message>
+        <source>Use Bottom %1</source>
+        <translation>Usar fundo %1</translation>
+    </message>
+    <message>
+        <source>%1 drill</source>
+        <translation>Broca de %1</translation>
+    </message>
+    <message>
+        <source>Made T%1, a %2 drill with %3 of flute and a 118° point: check its lengths and holder in the Libraries window.</source>
+        <translation>T%1 criada, uma broca de %2 com %3 de canal e ponta de 118°: verifique seus comprimentos e porta-ferramenta na janela Bibliotecas.</translation>
+    </message>
+    <message>
+        <source>Gauge length %1, largest diameter %2; its picture is the body (%3 triangles). Saved in your CAM library: a tool whose holder has this name uses it.
+
+Name:</source>
+        <translation>Comprimento de referência %1, maior diâmetro %2; sua imagem é o corpo (%3 triângulos). Salvo na sua biblioteca CAM: uma ferramenta cujo porta-ferramenta tem este nome o usa.
+
+Nome:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Your own holder (%2), saved from a body.&lt;br&gt;Gauge length %3, diameter %4.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Seu próprio porta-ferramenta (%2), salvo a partir de um corpo.&lt;br&gt;Comprimento de referência %3, diâmetro %4.</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Taper %2, %3 (%4).&lt;br&gt;Gauge length %5; grips %6 to %7; nose %8 long.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Cone %2, %3 (%4).&lt;br&gt;Comprimento de referência %5; fixa %6 a %7; nariz com %8 de comprimento.</translation>
+    </message>
+    <message>
+        <source>From one copy to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>De uma cópia à seguinte; vazio: o tamanho do bruto ao longo dela mais %1</translation>
+    </message>
+    <message>
+        <source>From one row to the next; empty: the stock&apos;s size along it plus %1</source>
+        <translation>De uma linha à seguinte; vazio: o tamanho do bruto ao longo dela mais %1</translation>
+    </message>
+    <message>
+        <source>%1: give a distance more than zero, or leave it empty for the stock&apos;s size plus %2.</source>
+        <translation>%1: informe uma distância maior que zero ou deixe vazio para usar o tamanho do bruto mais %2.</translation>
+    </message>
+    <message>
+        <source>The live tools on the sub-spindle: at most %1 left over the part&apos;s back. %2</source>
+        <translation>As ferramentas acionadas no eixo-árvore secundário: no máximo %1 de sobra sobre a traseira da peça. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the face: at most %1 left over the part. %2</source>
+        <translation>As ferramentas acionadas na face: no máximo %1 de sobra sobre a peça. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on a plane: at most %1 left over the part. %2</source>
+        <translation>As ferramentas acionadas em um plano: no máximo %1 de sobra sobre a peça. %2</translation>
+    </message>
+    <message>
+        <source>The live tools on the diameter: at most %1 left over the part. %2</source>
+        <translation>As ferramentas acionadas no diâmetro: no máximo %1 de sobra sobre a peça. %2</translation>
+    </message>
+    <message>
+        <source>In 3D: %1 left over the part, %2 of it cut away.</source>
+        <translation>Em 3D: %1 de sobra sobre a peça e %2 removidos da peça.</translation>
+    </message>
+    <message>
+        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -%1 puts Z 0 %2 in front of it</source>
+        <translation>O Z do local do zero-peça: 0 o torna Z 0; -%1 põe Z 0 %2 à frente dele</translation>
+    </message>
+    <message>
+        <source>This drill is %1 over the Ø%2 holes. OK for clearance holes? Tick Accept Oversize.</source>
+        <translation>Esta broca é %1 maior que os furos Ø%2. Serve para furos com folga? Marque Aceitar sobremedida.</translation>
+    </message>
+    <message>
+        <source>This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters.</source>
+        <translation>Esta tabela é métrica em todos os modelos: velocidades em m/min, avanços por dente e avanços em milímetros.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -103754,6 +107002,10 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>O MitCad Cloud não oferece esta versão agora.</translation>
     </message>
     <message>
+        <source>Downloading a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>Baixar uma biblioteca requer uma conta do MitCad Cloud: entre primeiro.</translation>
+    </message>
+    <message>
         <source>You cannot vote on a component of your own library.</source>
         <translation>Você não pode votar em um componente da sua própria biblioteca.</translation>
     </message>
@@ -103852,6 +107104,56 @@ Sair também desconecta os outros programas Codex deste computador que usam este
     <message>
         <source>This library is for MitCad&apos;s subscribers: getting it needs a subscription. Versions on this computer keep working without one.</source>
         <translation>Esta biblioteca é para os assinantes do MitCad: obtê-la requer uma assinatura. As versões neste computador continuam funcionando sem ela.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. No newer version was downloaded.</source>
+        <translation>A atualização foi cancelada. Nenhuma versão mais recente foi baixada.</translation>
+    </message>
+    <message>
+        <source>Update was canceled. The versions downloaded before that stay on this computer.</source>
+        <translation>A atualização foi cancelada. As versões baixadas antes disso permanecem neste computador.</translation>
+    </message>
+    <message>
+        <source>Updated:
+%1</source>
+        <translation>Atualizado:
+%1</translation>
+    </message>
+    <message>
+        <source>Not updated:
+%1</source>
+        <translation>Não atualizado:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1
+
+%2</source>
+        <translation>Não baixado:
+%1
+
+%2</translation>
+    </message>
+    <message>
+        <source>Newer versions not downloaded, because that needs a MitCad Cloud account:
+%1</source>
+        <translation>Versões mais recentes não baixadas, pois isso requer uma conta do MitCad Cloud:
+%1</translation>
+    </message>
+    <message>
+        <source>Not downloaded:
+%1</source>
+        <translation>Não baixado:
+%1</translation>
+    </message>
+    <message>
+        <source>The libraries on this computer have no newer versions.</source>
+        <translation>As bibliotecas neste computador não têm versões mais recentes.</translation>
+    </message>
+    <message>
+        <source>Components already in a design keep their versions.</source>
+        <translation>Os componentes que já estão em um modelo mantêm suas versões.</translation>
     </message>
 </context>
 <context>
@@ -105559,6 +108861,46 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>Herdar quebra</translation>
     </message>
     <message>
+        <source>Circle in View</source>
+        <translation>Círculo na vista</translation>
+    </message>
+    <message>
+        <source>Arc in View</source>
+        <translation>Arco na vista</translation>
+    </message>
+    <message>
+        <source>Center of Circle in View</source>
+        <translation>Centro do círculo na vista</translation>
+    </message>
+    <message>
+        <source>Center of Arc in View</source>
+        <translation>Centro do arco na vista</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Circle in View</source>
+        <translation>Ponto tangente próximo do círculo na vista</translation>
+    </message>
+    <message>
+        <source>Tangent near point of Arc in View</source>
+        <translation>Ponto tangente próximo do arco na vista</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Circle in View</source>
+        <translation>Ponto tangente distante do círculo na vista</translation>
+    </message>
+    <message>
+        <source>Tangent far point of Arc in View</source>
+        <translation>Ponto tangente distante do arco na vista</translation>
+    </message>
+    <message>
+        <source>Tangent point of Circle in View</source>
+        <translation>Ponto tangente do círculo na vista</translation>
+    </message>
+    <message>
+        <source>Tangent point of Arc in View</source>
+        <translation>Ponto tangente do arco na vista</translation>
+    </message>
+    <message>
         <source>DXF with Model and Layouts…</source>
         <translation>DXF com modelo e layouts…</translation>
     </message>
@@ -105575,12 +108917,12 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>Grava um bloco, objetos selecionados ou o espaço do modelo como um arquivo de desenho próprio</translation>
     </message>
     <message>
-        <source>%1 works on a sheet: choose a sheet&apos;s tab first.</source>
-        <translation>%1 funciona em uma folha: escolha primeiro a aba de uma folha.</translation>
+        <source>The sheet whose title block you were editing is gone, and the changes with it.</source>
+        <translation>A folha cuja legenda você estava editando não existe mais, nem as alterações.</translation>
     </message>
     <message>
-        <source>%1 is edited with the Sketch tab&apos;s tools and the Sketch Palette while it is open.</source>
-        <translation>%1 é editado com as ferramentas da aba Esboço e a Paleta de esboço enquanto está aberto.</translation>
+        <source>%1 works on a sheet: choose a sheet&apos;s tab first.</source>
+        <translation>%1 funciona em uma folha: escolha primeiro a aba de uma folha.</translation>
     </message>
     <message>
         <source>%1: open a sketch first with Drawing Sketch, or double-click one in the Drawings card.</source>
@@ -105589,6 +108931,18 @@ Sair também desconecta os outros programas Codex deste computador que usam este
     <message>
         <source>Model</source>
         <translation>Modelo</translation>
+    </message>
+    <message>
+        <source>The color new dimensions start with; those already placed keep theirs</source>
+        <translation>A cor com que as novas cotas começam; as já colocadas mantêm a sua</translation>
+    </message>
+    <message>
+        <source>New Dimension Color</source>
+        <translation>Cor das novas cotas</translation>
+    </message>
+    <message>
+        <source>Show Zone in Label</source>
+        <translation>Mostrar zona no rótulo</translation>
     </message>
     <message>
         <source>Show All Lines (%1)</source>
@@ -105728,6 +109082,14 @@ Sair também desconecta os outros programas Codex deste computador que usam este
     <message>
         <source>Draw the boundary again on the view whose local section it is.</source>
         <translation>Desenha novamente o contorno na vista a que o corte parcial pertence.</translation>
+    </message>
+    <message>
+        <source>Choose a Width or a Pattern for the line first.</source>
+        <translation>Escolha primeiro uma Largura ou um Padrão para a linha.</translation>
+    </message>
+    <message>
+        <source>The hatch&apos;s Spacing is a number of millimeters greater than zero.</source>
+        <translation>O Espaçamento da hachura deve ser um número de milímetros maior que zero.</translation>
     </message>
     <message>
         <source>Both sides of the band are at the same place: click the other side elsewhere.</source>
@@ -107021,8 +110383,60 @@ Sair também desconecta os outros programas Codex deste computador que usam este
         <translation>Continuar as descarta, e Desfazer não as traz de volta. Para mantê-las, escolha Continuar editando e depois Concluído.</translation>
     </message>
     <message>
+        <source>Pitch Circle</source>
+        <translation>Círculo primitivo</translation>
+    </message>
+    <message>
+        <source>Adds a line with the diameter of the circle the holes are on</source>
+        <translation>Adiciona uma linha com o diâmetro do círculo em que os furos estão</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes on one circle</source>
+        <translation>Precisa de três ou mais furos em um círculo</translation>
+    </message>
+    <message>
+        <source>Angular Spacing</source>
+        <translation>Espaçamento angular</translation>
+    </message>
+    <message>
+        <source>Adds EQSP for holes evenly spaced all the way round, else the angle between them</source>
+        <translation>Adiciona EQSP para furos distribuídos por igual em toda a volta, senão o ângulo entre eles</translation>
+    </message>
+    <message>
+        <source>Needs three or more holes evenly spaced on one circle</source>
+        <translation>Precisa de três ou mais furos distribuídos por igual em um círculo</translation>
+    </message>
+    <message>
+        <source>Your own lines; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; and &lt;angle&gt; are filled from the holes</source>
+        <translation>Suas próprias linhas; &lt;quantity&gt;, &lt;hole_specification&gt;, &lt;pcd&gt; e &lt;angle&gt; são preenchidos a partir dos furos</translation>
+    </message>
+    <message>
+        <source>Not a placeholder MitCad knows: %1</source>
+        <translation>Não é um marcador de posição que o MitCad conheça: %1</translation>
+    </message>
+    <message>
+        <source>These holes have no value for %1</source>
+        <translation>Estes furos não têm valor para %1</translation>
+    </message>
+    <message>
         <source>Leaving the drawing discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
         <translation>Sair do desenho as descarta, e Desfazer não as traz de volta. Para mantê-las, escolha Continuar editando e depois Concluído.</translation>
+    </message>
+    <message>
+        <source>Undo takes the sheet away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Desfazer remove a folha e descarta as alterações, e Refazer não as traz de volta. Para mantê-las, escolha Continuar editando e depois Concluído.</translation>
+    </message>
+    <message>
+        <source>Undo takes the drawing away and discards them, and Redo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Desfazer remove o desenho e descarta as alterações, e Refazer não as traz de volta. Para mantê-las, escolha Continuar editando e depois Concluído.</translation>
+    </message>
+    <message>
+        <source>Redo takes the sheet away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Refazer remove a folha e descarta as alterações, e Desfazer não as traz de volta. Para mantê-las, escolha Continuar editando e depois Concluído.</translation>
+    </message>
+    <message>
+        <source>Redo takes the drawing away and discards them, and Undo does not bring them back. To keep them, choose Keep Editing, then Done.</source>
+        <translation>Refazer remove o desenho e descarta as alterações, e Desfazer não as traz de volta. Para mantê-las, escolha Continuar editando e depois Concluído.</translation>
     </message>
     <message>
         <source>&amp;Discard Changes</source>
@@ -107087,6 +110501,18 @@ Sair também desconecta os outros programas Codex deste computador que usam este
     <message>
         <source>Draws the frame inside the sheet&apos;s margins</source>
         <translation>Desenha a moldura dentro das margens da folha</translation>
+    </message>
+    <message>
+        <source>Zones</source>
+        <translation>Zonas</translation>
+    </message>
+    <message>
+        <source>Marks the frame with letters and numbers that name each field of the sheet</source>
+        <translation>Marca a moldura com letras e números que identificam cada campo da folha</translation>
+    </message>
+    <message>
+        <source>Zones are marked along the frame: turn on Frame first</source>
+        <translation>As zonas são marcadas ao longo da moldura: ative primeiro Moldura</translation>
     </message>
     <message>
         <source>Title block</source>
@@ -108738,6 +112164,10 @@ Esc cancela.</translation>
         <source>Export as Symbol: click the point the symbol is placed by, then OK in the card.</source>
         <translation>Exportar como símbolo: clique no ponto pelo qual o símbolo é posicionado e depois em OK no cartão.</translation>
     </message>
+    <message>
+        <source>This line comes from the 3D model: the drafting commands change only what is drawn on the paper.</source>
+        <translation>Esta linha vem do modelo 3D: os comandos de desenho 2D só alteram o que é desenhado no papel.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -109767,6 +113197,10 @@ Esc cancela.</translation>
         <translation>conectado desde %1</translation>
     </message>
     <message>
+        <source>idle, connects again by itself</source>
+        <translation>inativo, reconecta-se sozinho</translation>
+    </message>
+    <message>
         <source>not connected</source>
         <translation>não conectado</translation>
     </message>
@@ -110001,6 +113435,10 @@ Esc cancela.</translation>
         <translation>✓ Conectado: %1</translation>
     </message>
     <message>
+        <source>%1 is idle and connects again by itself when it uses MitCad</source>
+        <translation>%1 está inativo e se reconecta sozinho quando usa o MitCad</translation>
+    </message>
+    <message>
         <source>Copied. Paste it into your assistant&apos;s settings</source>
         <translation>Copiado. Cole nas configurações do seu assistente</translation>
     </message>
@@ -110169,21 +113607,19 @@ Esc cancela.</translation>
 </context>
 <context>
     <name>mitcad::moving</name>
-    <message>
-        <source>1 design</source>
-        <translation>1 modelo</translation>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n modelo</numerusform>
+            <numerusform>%n modelos</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 designs</source>
-        <translation>%1 modelos</translation>
-    </message>
-    <message>
-        <source>1 folder</source>
-        <translation>1 pasta</translation>
-    </message>
-    <message>
-        <source>%1 folders</source>
-        <translation>%1 pastas</translation>
+    <message numerus="yes">
+        <source>%n folders</source>
+        <translation>
+            <numerusform>%n pasta</numerusform>
+            <numerusform>%n pastas</numerusform>
+        </translation>
     </message>
     <message>
         <source>Move the project “%1” to MitCad Cloud</source>
@@ -110197,13 +113633,19 @@ Esc cancela.</translation>
         <source>%1 — in %2</source>
         <translation>%1 — em %2</translation>
     </message>
-    <message>
-        <source>1 other file stays on this computer: only designs are uploaded.</source>
-        <translation>1 outro arquivo permanece neste computador: somente modelos são enviados.</translation>
+    <message numerus="yes">
+        <source>%n other files stay on this computer: only designs are uploaded.</source>
+        <translation>
+            <numerusform>%n outro arquivo permanece neste computador: somente modelos são enviados.</numerusform>
+            <numerusform>%n outros arquivos permanecem neste computador: somente modelos são enviados.</numerusform>
+        </translation>
     </message>
-    <message>
-        <source>%1 other files stay on this computer: only designs are uploaded.</source>
-        <translation>%1 outros arquivos permanecem neste computador: somente modelos são enviados.</translation>
+    <message numerus="yes">
+        <source>%n releases stay marked only in the local project: MitCad Cloud keeps no releases.</source>
+        <translation>
+            <numerusform>%n lançamento continua marcado somente no projeto local: o MitCad Cloud não guarda lançamentos.</numerusform>
+            <numerusform>%n lançamentos continuam marcados somente no projeto local: o MitCad Cloud não guarda lançamentos.</numerusform>
+        </translation>
     </message>
     <message>
         <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
@@ -110240,6 +113682,14 @@ Esc cancela.</translation>
     <message>
         <source>“%1” moved to MitCad Cloud.</source>
         <translation>“%1” movido para o MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The saved versions of %1 are not all in MitCad Cloud yet. The project&apos;s next upload goes on with them.</source>
+        <translation>Nem todas as versões salvas de %1 estão no MitCad Cloud ainda. O próximo envio do projeto continua com elas.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud gets only the newest version of %1: the earlier saved versions could not all be uploaded.</source>
+        <translation>O MitCad Cloud recebe somente a versão mais recente de %1: não foi possível enviar todas as versões salvas anteriores.</translation>
     </message>
     <message>
         <source>The newest version of each design</source>
@@ -110310,14 +113760,6 @@ Esc cancela.</translation>
             <numerusform>%1 e mais %n</numerusform>
             <numerusform>%1 e mais %n</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>This part keeps its own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover it.</source>
-        <translation>Esta peça mantém sua própria licença, a MitCad Part Library Licence: %1. A licença do projeto não a abrange.</translation>
-    </message>
-    <message>
-        <source>These parts keep their own license, the MitCad Part Library Licence: %1. The project&apos;s license does not cover them.</source>
-        <translation>Estas peças mantêm sua própria licença, a MitCad Part Library Licence: %1. A licença do projeto não as abrange.</translation>
     </message>
     <message>
         <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
@@ -111276,25 +114718,6 @@ Esc cancela.</translation>
     <message>
         <source>Drag over the part of the screenshot to keep</source>
         <translation>Arraste sobre a parte da captura de tela a manter</translation>
-    </message>
-</context>
-<context>
-    <name>mitcad::sketch::CurvatureCombFields</name>
-    <message>
-        <source>Density</source>
-        <translation>Densidade</translation>
-    </message>
-    <message>
-        <source>Teeth along each curve, 2 to 1000</source>
-        <translation>Dentes ao longo de cada curva, de 2 a 1000</translation>
-    </message>
-    <message>
-        <source>Scale</source>
-        <translation>Escala</translation>
-    </message>
-    <message>
-        <source>The longest tooth&apos;s length: 1 is a quarter of the curves&apos; size</source>
-        <translation>O comprimento do dente mais longo: 1 é um quarto do tamanho das curvas</translation>
     </message>
 </context>
 <context>
@@ -113092,6 +116515,14 @@ Aceitar mantém a geometria (%1) sem elas; Cancelar a desfaz.</translation>
         <translation>Limpar</translation>
     </message>
     <message>
+        <source>Airfoil</source>
+        <translation>Perfil aerodinâmico</translation>
+    </message>
+    <message>
+        <source>Edit Airfoil</source>
+        <translation>Editar perfil aerodinâmico</translation>
+    </message>
+    <message>
         <source>Sketch Step</source>
         <translation>Etapa do esboço</translation>
     </message>
@@ -113293,6 +116724,10 @@ Aceitar mantém a geometria (%1) sem elas; Cancelar a desfaz.</translation>
         <translation>Arestas que uma captura, cota ou restrição projeta de um corpo tornam-se construção e não delimitam nenhum perfil</translation>
     </message>
     <message>
+        <source>Flip Sketch</source>
+        <translation>Inverter esboço</translation>
+    </message>
+    <message>
         <source>Show</source>
         <translation>Mostrar</translation>
     </message>
@@ -113359,6 +116794,10 @@ Aceitar mantém a geometria (%1) sem elas; Cancelar a desfaz.</translation>
     <message>
         <source>Snap to point alignment</source>
         <translation>Ajustar ao alinhamento horizontal ou vertical com um ponto</translation>
+    </message>
+    <message>
+        <source>A sketch on a curved face cannot be turned over: the face gives its side</source>
+        <translation>Um esboço em uma face curva não pode ser invertido: a face define seu lado</translation>
     </message>
     <message>
         <source>Show axes</source>

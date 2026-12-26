@@ -86,6 +86,8 @@ fn developed(direction: &'static str) -> (Vec<MaterialRegion>, Vec<FlatBend>) {
             end: [ba / 2.0, 0.0],
         }],
         slits: Vec::new(),
+        crease: Vec::new(),
+        curved: false,
         tangents: vec![
             FlatLine {
                 start: [0.0, 20.0],

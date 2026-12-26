@@ -247,6 +247,39 @@ fn the_corners_of_a_flange_on_several_edges_are_found() {
     assert_eq!(none["corners"], json!([]), "{none}");
 }
 
+/// A flange whose wall keeps the edge's width (mitcad#6439): `keep_width`
+/// is kept and reopened, and left out of a flange without it.
+#[test]
+fn a_flange_that_keeps_the_edges_width_is_kept() {
+    let (mut doc, body, sketch) = sheet();
+    let plain = json!({"type":"sheet_flange","body":body,
+        "boundary":edge(body, sketch, "c1[c4,c2]"),
+        "angle":std::f64::consts::FRAC_PI_6,"length":{"mode":"outer","value":5},
+        "position":"inside"});
+    let mut kept = plain.clone();
+    kept["keep_width"] = json!(true);
+    for (flange, expected) in [(plain, false), (kept, true)] {
+        let uid = doc.add_feature(&def(flange), None).unwrap().uid;
+        let saved = doc.to_json();
+        let reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+        for document in [&doc, &reopened] {
+            let FeatureDef::SheetFlange(d) = &document.feature(uid).unwrap().def else {
+                panic!("flange definition");
+            };
+            assert_eq!(d.keep_width, expected);
+        }
+        let file: Value = serde_json::from_str(&saved).unwrap();
+        let written = file["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["type"] == "sheet_flange")
+            .unwrap();
+        assert_eq!(written.get("keep_width").is_some(), expected, "{written}");
+        doc.undo();
+    }
+}
+
 /// A flange along the straight run of its boundary (mitcad#2117): `run`
 /// is kept and reopened; with several edges, a profile or at position
 /// `edge` it is refused in words before any geometry.

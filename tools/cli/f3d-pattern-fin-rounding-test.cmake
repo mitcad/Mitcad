@@ -22,7 +22,8 @@ cmake_minimum_required(VERSION 3.24)
 # surface through it had weights below zero. Port patch 5289 stops that walk
 # short of the lens's ends; with it every group builds at its exact size.
 #
-# The test checks that C-Pattern1 is parametric and verified, and that the
+# The test checks that C-Pattern1 is parametric and verified, with no base
+# feature before it (mitcad#3375), and that the
 # pattern's rounding builds every group at its exact size: no rounding try of
 # the pattern's feature that the kernel fails, other than the passes inside a
 # group's rounding (its foot corners), and no try 0.1 % smaller ("scaled");
@@ -69,6 +70,17 @@ string(STRIP "${row}" row)
 if(NOT row MATCHES "C-Pattern1" OR NOT row MATCHES " parametric +-> F[0-9]+ in [^\n]*\\(verified\\)")
   string(SUBSTRING "${row}" 0 400 shown)
   string(APPEND failed "\n  C-Pattern1: ${shown}")
+endif()
+
+# The item is built on the replay's own bodies (mitcad#3375): no base
+# feature brings them to the file's state before it. (The row's `carried:`
+# notes such a base feature at the item before it and fails no design for
+# it. The other component's C-Pattern1 has none either.)
+string(REGEX MATCH "[^\n]*brings the bodies to the file's state before C-Pattern1[^\n]*" based "${out}")
+if(NOT based STREQUAL "")
+  string(STRIP "${based}" based)
+  string(SUBSTRING "${based}" 0 200 based)
+  string(APPEND failed "\n  C-Pattern1 is not built on the replay's bodies: ${based}")
 endif()
 
 # The item's part of the trace: from its "item <n>: C-Pattern1" line to the
@@ -153,12 +165,9 @@ endif()
 # compared with the file's state (mitcad#5289, second round): in
 # bundle-dev-1010's run it was cut short by the item's time after 24.3 s,
 # its rounding still in the foot corners' passes (four builds of 10 edges
-# the kernel failed, 3.3 to 4.0 s a copy). Whether that result matches the
-# file's state is not checked here: from the replay's state before the item
-# the copies' end faces of the fin lie 0.36 mm off the file's, with the fin
-# alone too (the definition without the rounding), so neither definition
-# matches there, and the item is matched from the file's later state (the
-# base feature before it, as the row shows).
+# the kernel failed, 3.3 to 4.0 s a copy). That the result matches the
+# file's state is the row's to check: its `carried:` names the item
+# (mitcad#3375), and the base feature before it is looked for below.
 set(rounding_definition "C-Pattern1: [^\n]*\"features\":\\[\"F[0-9]+\",\"F[0-9]+\"\\][^\n]*")
 if(NOT section MATCHES "${rounding_definition} -> its state [0-9]+[ :]")
   set(shown "")

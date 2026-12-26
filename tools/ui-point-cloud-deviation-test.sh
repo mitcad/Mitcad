@@ -3,7 +3,7 @@
 # check-all sources: app/commands/PointCloudDeviation.cpp app/commands/PointCloudDeviation.hpp app/commands/InspectCommands.cpp
 # check-all sources: app/commands/PrintAnalysis.cpp app/MainWindowPrintAnalysis.cpp app/MainWindowPointClouds.cpp
 # check-all sources: app/view/PointClouds.cpp app/view/PointCloudView.cpp app/view/PrintOverlay.cpp app/browser
-# check-all sources: core/model/src/document/point_clouds.rs core/model/src/point_cloud_files.rs core/model-api/src/point_clouds.rs
+# check-all sources: core/model/src/document/point_clouds.rs core/model-leaves/src/point_cloud_files.rs core/model-api/src/point_clouds.rs
 # check-all sources: tools/ui-scripts/point-cloud-deviation.mitcad-ui tools/ui-scripts/point-cloud-deviation.json tools/cli
 # check-all sources: app/framework/TestDriverOrbitCenter.cpp
 # Point clouds and Point Cloud Deviation (mitcad#2240) through the real UI,

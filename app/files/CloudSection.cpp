@@ -37,6 +37,7 @@
 
 #include "../platform/MacChrome.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -248,7 +249,8 @@ void CloudSection::build() {
     // The fields as they stand, for the owner's log.
     qInfo().noquote() << QStringLiteral("Cloud section: details %1 (service %2, server %3, owner %4, repository %5)")
                              .arg(open ? QStringLiteral("shown") : QStringLiteral("hidden"), m_service->currentText(),
-                                  m_server->text(), m_owner->text(), m_repository->text());
+                                  m_server->text(), logname::project(m_owner->text()),
+                                  logname::project(m_repository->text()));
     // The window as tall as its contents now need, within the screen
     // (adjustSize would stop at two thirds of the screen).
     fitWindowToContents(window());
@@ -512,7 +514,7 @@ void CloudSection::startCheck() {
     qInfo().noquote() << QStringLiteral("Cloud address: service %1, server %2, owner %3, repository %4, %5")
                              .arg(cloudServiceName(m_address.service),
                                   m_address.service == CloudService::Forgejo ? m_address.server : QStringLiteral("-"),
-                                  m_address.owner, m_address.repository,
+                                  logname::project(m_address.owner), logname::project(m_address.repository),
                                   m_address.connect == CloudConnect::Ssh ? QStringLiteral("SSH") : QStringLiteral("HTTPS"));
   } else {
     qInfo().noquote() << QStringLiteral("Cloud address: service %1").arg(cloudServiceName(m_address.service));

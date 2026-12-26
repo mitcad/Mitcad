@@ -528,3 +528,48 @@ fn a_nest_setup_pockets_every_copy_where_it_lies_on_its_sheet() {
     let template = query(&doc, json!({"query": "cam_operations", "setup": 1}));
     assert_eq!(template["operations"].as_array().unwrap().len(), 1);
 }
+
+/// A sheet's copy of the template's operations is named by the sheet's
+/// manual G-code (mitcad#6618).
+#[test]
+fn a_nest_setup_keeps_the_template_s_manual_code_after_its_own_operation() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    let block = board(&mut doc, 0.0, 40.0, 30.0, 10.0);
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "cam_machine_put", "machine": router()},
+            {"cmd": "cam_setup_add", "setup": {"name": "Template"}},
+        ]),
+    );
+    let facing = command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation":
+               {"kind": {"type": "facing"}, "tool": 1}}),
+    )["operation"]
+        .clone();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes":
+               {"manual_code": [{"name": "Hold", "after": facing, "text": "M0"}]}}),
+    );
+    let nested = command(
+        &mut doc,
+        json!({"cmd": "nest_parts", "parts": [{"body": block, "count": 1}],
+               "stocks": [{"kind": "rectangle", "width": 300, "height": 200}],
+               "template": 1}),
+    );
+    let setups = query(&doc, json!({"query": "cam_setups"}))["setups"].clone();
+    let sheet = setups
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == nested["setups"][0])
+        .unwrap();
+    assert_ne!(sheet["operations"][0]["id"], facing, "{sheet}");
+    assert_eq!(
+        sheet["manual_code"][0]["after"], sheet["operations"][0]["id"],
+        "{sheet}"
+    );
+}

@@ -15,7 +15,7 @@
 # (ended by the pause, kept by Enter, the old key kept by Esc) and saved; G
 # alone starts nothing in the 3D view, G then L starts the command; the
 # overview's Save as PDF… writes the file it offers and Print… prints the
-# same pages to MITCAD_TEST_PRINT_PDF's file; E, X for another command
+# same pages to MITCAD_TEST_PRINT_PDF's file; E, X, C for another command
 # makes OK say that E (Extrude) is its start, with its row selected.
 # mitcad#2096: the Command column's room at the default and the smallest
 # size, the overview's and the cheat sheet's captions as the toolbar shows
@@ -25,7 +25,8 @@
 # and 2-Point Rounded Rectangle; after a restart, in a sketch, the pause
 # after G, R starts only the first, the third R only the second, and a text
 # field, another window or leaving the sketch gives started keys up
-# (tools/ui-scripts/shortcut-sequences-wait.mitcad-ui). mitcad#5001: with a
+# (tools/ui-scripts/shortcut-sequences-wait.mitcad-ui); D (Sketch Dimension)
+# and D, F (Sketch Fillet) the same way (mitcad#6711). mitcad#5001: with a
 # Russian keyboard layout (key-russian: the Cyrillic letters with the
 # native codes of the Latin places) the same keys at their places, L (Line)
 # at its place, and a text field types the layout's letter; then the same
@@ -64,7 +65,7 @@ printf '%s\n' "$columns" | awk '{ gsub(/[(),]/, " "); if ($5 + 0 < $7 + 0) bad =
 echo "ok   the Command column has the room its names need"
 ui_expect_log 'Keyboard Shortcuts recording ended by Enter' 'Enter ends a recording and keeps G, L'
 ui_expect_log 'Keyboard Shortcuts saved' 'G, L saved for Keyboard and Mouse Overview'
-ui_expect_log 'is the start of E, X (Keyboard and Mouse Overview)' 'OK names the prefix clash in words'
+ui_expect_log 'is the start of E, X, C (Keyboard and Mouse Overview)' 'OK names the prefix clash in words'
 pdf="$work/MitCad keyboard shortcuts.pdf"
 ui_expect_log "Shortcut overview PDF written: $pdf (" 'Save as PDF… wrote the file it offered'
 [ "$(head -c 5 "$pdf")" = "%PDF-" ] || ui_fail "$pdf is no PDF"
@@ -114,8 +115,9 @@ ui_expect_log 'TestDriver: key sequence dropped: G (typed text)' 'a type step dr
 ui_expect_log 'TestDriver: key sequence dropped: G (another window)' 'a key in another window drops it'
 ui_expect_log 'TestDriver: done' 'every step of the driver sequences passed'
 
-# A two-key shortcut that starts a three-key one (mitcad#2900), after a
-# restart with G, R and G, R, R saved by the first run.
+# A two-key shortcut that starts a three-key one (mitcad#2900) and a one-key
+# one that starts a two-key one (mitcad#6711), after a restart with G, R,
+# G, R, R and D, F saved by the first run.
 export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui
 ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
 for _ in $(seq 1 900); do
@@ -127,6 +129,8 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Shortcut sequence after the pause: G, R' 'G, R and a pause start 2-Point Rectangle'
 ui_expect_log 'Shortcut sequence: G, R, R' 'G, R, R starts 2-Point Rounded Rectangle'
 ui_expect_log "Shortcut by the key's position: L" "a Russian layout's key at L's place starts Line"
+ui_expect_log 'Shortcut sequence after the pause: D' 'D and a pause start Sketch Dimension'
+ui_expect_log 'Shortcut sequence: D, F' 'D, F starts Sketch Fillet'
 ui_expect_log 'TestDriver: done' 'every step of the waiting sequences passed'
 
 # mitcad#5001 with the system's own layout data (key-layout,

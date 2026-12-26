@@ -35,6 +35,7 @@
 #include "framework/SettingsTransfer.hpp"
 #include "framework/Theme.hpp"
 #include "view/BodyEdgeLook.hpp"
+#include "view/SelectionLook.hpp"
 
 namespace {
 
@@ -107,7 +108,7 @@ int bodyEdgeLookTests() {
     CHECK(bodyEdgeDevicePixels(BodyEdgeWidth::Thin, ratio) == 1.0);
     CHECK(bodyEdgeDevicePixels(BodyEdgeWidth::Medium, ratio) == 1.5 * ratio);
     CHECK(bodyEdgeDevicePixels(BodyEdgeWidth::Thick, ratio) == 2.0 * ratio);
-    CHECK(bodyEdgeDevicePixels(BodyEdgeWidth::Thick, ratio) < 3.0 * ratio);
+    CHECK(bodyEdgeDevicePixels(BodyEdgeWidth::Thick, ratio) < selectedEdgeWidth(SelectedLineWidth::Thin) * ratio);
   }
   CHECK(bodyEdgeDevicePixels(BodyEdgeWidth::Medium, 0.0) == 1.5); // no ratio known yet
 

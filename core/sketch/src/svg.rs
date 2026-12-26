@@ -27,11 +27,14 @@
 //!   at an open path's ends; the band is filled.
 //! - XML: a DOCTYPE is read (mitcad#1721), with no external DTD or entity
 //!   fetched and the internal subset's entities bounded (`parse_xml`).
+//! - `use`: one of an element that holds the use itself is left out with a
+//!   warning, and what all uses repeat is bounded ([`USE_LIMIT`],
+//!   mitcad#6472).
 
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
-use roxmltree::{Document, Node};
+use roxmltree::{Document, Node, NodeId};
 
 use super::dxf::{LOOSE_ENDS, SharedPoints};
 use super::edit::SketchEdit;
@@ -221,6 +224,13 @@ struct Reader<'a> {
     per_mm: f64,
     drawing: SvgDrawing,
     depth: usize,
+    /// The elements being read, the root first: those around the current
+    /// one, through the uses that led to it (mitcad#6472).
+    open: Vec<NodeId>,
+    /// How many of `open` are uses.
+    in_use: usize,
+    /// What the uses have repeated so far (see [`USE_LIMIT`]).
+    repeated: usize,
 }
 
 /// A length attribute in user units (None when missing or a percentage).
@@ -314,9 +324,23 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// An element and what it holds.
+    /// Counts `n` more repeated by a use, when in one (mitcad#6472).
+    fn count(&mut self, n: usize) {
+        if self.in_use > 0 {
+            self.repeated = self.repeated.saturating_add(n);
+        }
+    }
+
+    /// An element and what it holds; nothing once the uses have repeated
+    /// more than [`USE_LIMIT`], for which `read` refuses the drawing.
     fn element(&mut self, node: Node<'a, 'a>, matrix: &Matrix, parent: &Style) {
-        if !node.is_element() || self.depth > 64 {
+        // (Comments and white space too: walking them takes time as well,
+        // as reading long attributes does.)
+        if self.in_use > 0 {
+            let attributes: usize = node.attributes().map(|a| a.value().len()).sum();
+            self.count(1 + attributes / 64);
+        }
+        if !node.is_element() || self.depth > 64 || self.repeated > USE_LIMIT {
             return;
         }
         if property(&node, "display") == Some("none")
@@ -340,9 +364,11 @@ impl<'a> Reader<'a> {
         let paths: Option<Vec<SubPath>> = match name {
             "svg" | "g" | "a" | "switch" => {
                 self.depth += 1;
+                self.open.push(node.id());
                 for child in node.children() {
                     self.element(child, &matrix, &style);
                 }
+                self.open.pop();
                 self.depth -= 1;
                 None
             }
@@ -353,7 +379,14 @@ impl<'a> Reader<'a> {
                 let target = href
                     .and_then(|h| h.strip_prefix('#'))
                     .and_then(|id| self.ids.get(id).copied());
-                if let Some(target) = target {
+                if let Some(target) = target
+                    && (target == node || self.open.contains(&target.id()))
+                {
+                    // It would repeat itself without end (mitcad#6472).
+                    self.warn(
+                        "a use of an element that holds the use itself is left out".to_owned(),
+                    );
+                } else if let Some(target) = target {
                     let shift = [
                         1.0,
                         0.0,
@@ -364,13 +397,19 @@ impl<'a> Reader<'a> {
                     ];
                     let moved = compose(&matrix, &shift);
                     self.depth += 1;
+                    self.in_use += 1;
+                    self.open.push(node.id());
                     if target.tag_name().name() == "symbol" {
+                        self.open.push(target.id());
                         for child in target.children() {
                             self.element(child, &moved, &style);
                         }
+                        self.open.pop();
                     } else {
                         self.element(target, &moved, &style);
                     }
+                    self.open.pop();
+                    self.in_use -= 1;
                     self.depth -= 1;
                 } else {
                     self.warn("a use of an element that is not in the drawing".to_owned());
@@ -464,6 +503,7 @@ impl<'a> Reader<'a> {
         if paths.is_empty() {
             return;
         }
+        self.count(paths.iter().map(|p| p.segments.len()).sum());
         // A line has no inside.
         let fill = (style.fill && name != "line").then_some(if style.even_odd {
             FillRule::EvenOdd
@@ -492,6 +532,7 @@ impl<'a> Reader<'a> {
             .filter_map(|n| n.text())
             .collect::<Vec<_>>()
             .join(" ");
+        self.count(content.len());
         let content = content.split_whitespace().collect::<Vec<_>>().join(" ");
         if content.is_empty() {
             return;
@@ -805,6 +846,14 @@ fn path_data(d: &str, matrix: &Matrix) -> Vec<SubPath> {
     paths
 }
 
+/// The most a drawing's `use` elements may repeat, all of them together
+/// (mitcad#6472): the elements (and comments and white space) read through
+/// a use, each 64 bytes of their attributes, the pieces of their paths and
+/// the bytes of their texts. Far above what a drawing program writes, far below what uses of uses ask
+/// for that multiply at every level. What stands in the drawing itself is
+/// not counted.
+pub const USE_LIMIT: usize = 1_000_000;
+
 /// The most text the entities a drawing declares in its DOCTYPE may
 /// expand to, all their uses together (mitcad#1721): 16 MiB, far above
 /// what a drawing program writes (a few namespace names), far below what
@@ -1020,6 +1069,9 @@ pub fn read(text: &str, options: &SvgOptions) -> Result<SvgDrawing, String> {
         per_mm,
         drawing: SvgDrawing::default(),
         depth: 0,
+        open: vec![root.id()],
+        in_use: 0,
+        repeated: 0,
     };
     // The root's own presentation attributes reach its children.
     let style = reader.style(&root, &Style::default());
@@ -1027,6 +1079,9 @@ pub fn read(text: &str, options: &SvgOptions) -> Result<SvgDrawing, String> {
     let to_flipped = compose(&flip, &viewport);
     for child in root.children() {
         reader.element(child, &to_flipped, &style);
+    }
+    if reader.repeated > USE_LIMIT {
+        return Err("the SVG drawing's use elements repeat too much to be read".to_owned());
     }
     let mut drawing = reader.drawing;
     // Lower left corner: the viewport's bottom (y = -height after the

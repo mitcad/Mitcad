@@ -26,11 +26,13 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <utility>
 #include <vector>
 
+#include <QByteArray>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -45,7 +47,9 @@
 #include <QHBoxLayout>
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -78,6 +82,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <TopoDS_Shape.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
@@ -3605,6 +3610,32 @@ QJsonObject interferenceQuery(const CommandContext& context, const QJsonObject& 
 // deleted since the check was kept).
 const QString kInterferenceBodies = QStringLiteral("bodies");
 
+// Its switches for mating cosmetic threads (mitcad#6575): recognised, kept
+// with the check; and the threaded joints found listed, which only the panel
+// knows.
+const QString kInterferenceThreads = QStringLiteral("threads");
+const QString kInterferenceJoints = QStringLiteral("joints");
+
+// The panel's last answer: Show Threaded Joints lists it again without
+// another check, which takes minutes over many bodies. For one opening of
+// the panel, one request and one revision of the design. (Locked: an
+// inspection of the native window runs on the model's worker.)
+struct InterferenceAnswer {
+  std::mutex mutex;
+  bool known = false;
+  QJsonObject request;
+  QJsonValue revision;
+  QJsonObject answer;
+  std::map<QByteArray, TopoDS_Shape> overlaps; // by their requests
+
+  void forget() {
+    const std::lock_guard<std::mutex> lock(mutex);
+    known = false;
+    answer = QJsonObject();
+    overlaps.clear();
+  }
+};
+
 // The design's body placements, "F2.b0@O1/O4" each (mitcad#2685): the
 // `instances` query's, hidden ones too.
 QStringList placedBodies(const CommandContext& context) {
@@ -3712,6 +3743,10 @@ Built interferenceDefinition(const CommandState& state, const CommandContext& co
   if (!bodies.isEmpty()) {
     definition.insert(QStringLiteral("bodies"), bodies);
   }
+  // Left out while on, as checks kept before it was there (mitcad#6575).
+  if (!state.checked(kInterferenceThreads)) {
+    definition.insert(QStringLiteral("threads"), false);
+  }
   return Built::of(definition);
 }
 
@@ -3734,7 +3769,14 @@ CommandDef interferenceCommand(const CommandContext& context) {
           .withOnChange([](CommandState& state, const CommandContext& context) {
             state.setMissingItems(kInterferenceBodies, goneBodies(state.items(kInterferenceBodies), context));
           }),
+      checkInput(kInterferenceThreads, QObject::tr("Recognize Threads"), true)
+          .withTooltip(QObject::tr("Leaves out the overlap of threads that fit each other and tells which do not")),
+      checkInput(kInterferenceJoints, QObject::tr("Show Threaded Joints"), false)
+          .withVisible([](const CommandState& state) { return state.checked(kInterferenceThreads); })
+          .withTooltip(QObject::tr("Lists the pairs that only overlap where their threads fit each other")),
   };
+  const auto last = std::make_shared<InterferenceAnswer>();
+  def.init = [last](CommandState&, const CommandContext&) { last->forget(); };
   // Two bodies, or one body placed twice (mitcad#2685: its placements can
   // overlap each other).
   def.enabled = [&context] {
@@ -3746,7 +3788,9 @@ CommandDef interferenceCommand(const CommandContext& context) {
   };
   // A kept check opened from the Analysis folder: its bodies, those gone
   // since marked (CommandState::missingItems), or none for every body.
-  def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
+  def.load = [last](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
+    last->forget();
+    state.setChecked(kInterferenceThreads, analysis.value(QStringLiteral("threads")).toBool(true));
     const Selection items = interferenceItems(analysis.value(QStringLiteral("bodies")).toArray());
     state.setItems(kInterferenceBodies, items);
     const QList<int> gone = goneBodies(items, context);
@@ -3755,9 +3799,12 @@ CommandDef interferenceCommand(const CommandContext& context) {
       qDebug().noquote() << QStringLiteral("Interference Bodies: %1 of %2 pick(s) gone").arg(gone.size()).arg(items.size());
     }
   };
-  def.inspect = [](const CommandState& state, const CommandContext& model) {
+  def.inspect = [last](const CommandState& state, const CommandContext& model) {
     Inspection result;
     QJsonObject request{{QStringLiteral("query"), QStringLiteral("interference")}};
+    if (!state.checked(kInterferenceThreads)) {
+      request.insert(QStringLiteral("threads"), false);
+    }
     const Selection& bodies = state.items(kInterferenceBodies);
     // A kept check's body that is gone (mitcad#2664): said, not checked.
     if (const QList<int> gone = goneBodies(bodies, model); !gone.isEmpty()) {
@@ -3767,10 +3814,41 @@ CommandDef interferenceCommand(const CommandContext& context) {
     if (!bodies.isEmpty()) {
       request.insert(QStringLiteral("bodies"), interferenceBodies(bodies));
     }
-    // The pairs as rows, and those whose overlap could not be computed as a
-    // warning (mitcad#6392).
-    return interferenceInspection(interferenceQuery(model, request), model.lengthUnit(),
-                                  [&model](const QJsonObject& shape) { return model.analysisShape(shape); });
+    const QJsonValue revision = model.queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                                    .value(QStringLiteral("revision"));
+    QJsonObject answer;
+    bool known = false;
+    {
+      const std::lock_guard<std::mutex> lock(last->mutex);
+      known = last->known && last->request == request && last->revision == revision;
+      answer = last->answer;
+    }
+    if (!known) {
+      answer = interferenceQuery(model, request);
+      const std::lock_guard<std::mutex> lock(last->mutex);
+      last->known = true;
+      last->request = request;
+      last->revision = revision;
+      last->answer = answer;
+      last->overlaps.clear();
+    }
+    const auto overlapOf = [&model, &last](const QJsonObject& shape) {
+      const QByteArray key = QJsonDocument(shape).toJson(QJsonDocument::Compact);
+      {
+        const std::lock_guard<std::mutex> lock(last->mutex);
+        if (const auto kept = last->overlaps.find(key); kept != last->overlaps.end()) {
+          return kept->second;
+        }
+      }
+      const TopoDS_Shape overlap = model.analysisShape(shape);
+      const std::lock_guard<std::mutex> lock(last->mutex);
+      last->overlaps[key] = overlap;
+      return overlap;
+    };
+    // The pairs as rows, those whose overlap could not be computed as a
+    // warning (mitcad#6392), and the threads' joints and mismatches
+    // (mitcad#6575).
+    return interferenceInspection(answer, model.lengthUnit(), overlapOf, state.checked(kInterferenceJoints));
   };
   return def;
 }
@@ -4514,6 +4592,11 @@ CommandDef printAnalysisCommand(const CommandContext& model) {
 // an axis, a straight edge or a sketch line (its direction).
 bool givesPull(const SelectionItem& item) { return isPlanar(item) || isStraightLine(item); }
 
+// How finely the bodies are meshed (mitcad#6673, DraftRefinement).
+const QString kDraftRefinement = QStringLiteral("refinement");
+const QString kDraftSurfaceDeviation = QStringLiteral("surface_deviation");
+const QString kDraftNormalDeviation = QStringLiteral("normal_deviation");
+
 // The panel's values as an analysis' definition, or what is wrong.
 Built draftDefinition(const CommandState& state) {
   QJsonArray bodies;
@@ -4529,10 +4612,19 @@ Built draftDefinition(const CommandState& state) {
   if (!(angle >= 0.0 && angle < 90.0)) {
     return Built::failure(QObject::tr("Angle: from 0° to less than 90°."), QStringLiteral("angle"));
   }
+  DraftRefinement refinement;
+  refinement.choice = state.choice(kDraftRefinement);
+  if (refinement.choice == QStringLiteral("custom")) {
+    refinement.surfaceDeviation = state.value(kDraftSurfaceDeviation);
+    refinement.normalDeviation = qRadiansToDegrees(state.value(kDraftNormalDeviation));
+  }
+  if (const auto [input, why] = refinement.problem(); !input.isEmpty()) {
+    return Built::failure(why, input);
+  }
   const Selection& pull = state.items(QStringLiteral("pull"));
   return Built::of(draftAnalysisDef(bodies, pull.isEmpty() ? QJsonValue() : refsOf(pull).first(),
                                     pull.isEmpty() ? QString() : pull.first().occurrence,
-                                    state.checked(QStringLiteral("flip")), angle));
+                                    state.checked(QStringLiteral("flip")), angle, refinement));
 }
 
 CommandDef draftAnalysisCommand(const CommandContext& model) {
@@ -4545,6 +4637,9 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
                   QStringLiteral("pull direction"), QStringLiteral("taper"), QStringLiteral("casting")};
   // OK keeps it in the document as an analysis, shown (mitcad#41).
   def.keepsSection = true;
+  const auto custom = [](const CommandState& state) {
+    return state.choice(kDraftRefinement) == QStringLiteral("custom");
+  };
   def.inputs = {
       selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 1, 0)
           .withAccepts([&model](const SelectionItem& item) { return printable(model.bodyShape(item.owner)); })
@@ -4556,6 +4651,22 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withTooltip(QObject::tr("Pull the other way")),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("1 deg"))
           .withTooltip(QObject::tr("The least draft a face needs to release from the mold")),
+      choiceInput(kDraftRefinement, QObject::tr("Refinement"),
+                  {{QStringLiteral("low"), QStringLiteral("Low")},
+                   {QStringLiteral("medium"), QStringLiteral("Medium")},
+                   {QStringLiteral("high"), QStringLiteral("High")},
+                   {QStringLiteral("custom"), QStringLiteral("Custom")}},
+                  QStringLiteral("medium"))
+          .withTooltip(QObject::tr("How finely curved faces are divided for the colors and areas; finer takes longer")),
+      valueInput(kDraftSurfaceDeviation, QObject::tr("Surface Deviation"), ValueKind::Length,
+                 QStringLiteral("0.03 mm"))
+          .withStepMinimum(0.0, true)
+          .withExactDefault()
+          .withVisible(custom)
+          .withTooltip(QObject::tr("The largest distance between the triangles and the face")),
+      valueInput(kDraftNormalDeviation, QObject::tr("Normal Deviation"), ValueKind::Angle, QStringLiteral("15 deg"))
+          .withVisible(custom)
+          .withTooltip(QObject::tr("The largest angle between neighboring triangles of a face")),
   };
   // The bodies the selection stands for, else every shown body (with
   // Isolate on, those it leaves shown: mitcad#2490), as Print Analysis
@@ -4590,8 +4701,8 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
       return result;
     }
     const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
-    // The legend's swatches in the panel's colors; the view draws the
-    // classes in the view's (CommandHost::showPrintAnalysis).
+    // The swatches in the view's colors: these roles are the same on every
+    // background (mitcad#6673).
     const std::array<QColor, 3> colors = {themeColor(ColorRole::DraftPositive), themeColor(ColorRole::DraftUnder),
                                           themeColor(ColorRole::DraftNegative)};
     result.text = draftAnalysisText(answer, name, colors, context.lengthUnit()); // mitcad#3449
@@ -4611,6 +4722,13 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
     }
     state.setChecked(QStringLiteral("flip"), analysis.value(QStringLiteral("flip")).toBool());
     state.setText(QStringLiteral("angle"), QStringLiteral("%1 deg").arg(n(draftAngleOf(analysis))));
+    const DraftRefinement refinement = DraftRefinement::of(analysis);
+    state.setChoice(kDraftRefinement, refinement.choice);
+    if (refinement.choice == QStringLiteral("custom")) {
+      // In mm whatever the design's unit: a few thousandths would round.
+      state.setText(kDraftSurfaceDeviation, QStringLiteral("%1 mm").arg(n(refinement.surfaceDeviation, 6)));
+      state.setText(kDraftNormalDeviation, QStringLiteral("%1 deg").arg(n(refinement.normalDeviation, 6)));
+    }
   };
   return def;
 }
@@ -6934,10 +7052,9 @@ CommandDef accessibilityAnalysisCommand(const CommandContext& model) {
     }
     const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
     // The swatches in the panel's colors; the view draws the classes in the
-    // view's (CommandHost::showPrintAnalysis): accessible in Draft
-    // Analysis' blue, partly in its violet, not in its raspberry.
-    const AccessColors colors = {themeColor(ColorRole::DraftPositive), themeColor(ColorRole::DraftNegative),
-                                 themeColor(ColorRole::DraftUnder)};
+    // view's (CommandHost::showPrintAnalysis).
+    const AccessColors colors = {themeColor(ColorRole::AccessReached), themeColor(ColorRole::AccessPartly),
+                                 themeColor(ColorRole::AccessUnreached)};
     const QString unit = context.lengthUnit(); // mitcad#3449
     result.text = accessibilityAnalysisText(answer, name, colors, unit);
     accessibilityRows(answer, name, colors, result, unit);

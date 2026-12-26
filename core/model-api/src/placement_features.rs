@@ -25,8 +25,9 @@
 //! several times applies to each of its occurrences, while a feature of
 //! the root names one placement by its full path (also through repeated
 //! nested subassemblies). A placement without a Timeline feature of its
-//! own (placed, copied or inserted as a copy) has no insertion to match;
-//! its other features still do.
+//! own (made empty, copied or inserted as a copy) has no insertion among
+//! the features; the Timeline entry of the operation that placed it
+//! (mitcad#6671) is listed apart, that of the picked occurrence alone.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -55,8 +56,9 @@ struct Pick {
     body: Option<BodyUid>,
 }
 
-/// `{"features": [uid, …]}`: every feature that matches one of the picks,
-/// each once, in Timeline order.
+/// `{"features": [uid, …], "entries": [occurrence, …]}`: every feature that
+/// matches one of the picks and every Timeline entry of a picked
+/// occurrence, each once, in Timeline order.
 pub(crate) fn placement_features_json<K: Kernel>(
     doc: &Document<K>,
     query: &PlacementFeaturesQuery,
@@ -67,7 +69,19 @@ pub(crate) fn placement_features_json<K: Kernel>(
         .filter(|entry| query.picks.iter().any(|pick| matches(a, entry, pick)))
         .map(|entry| entry.uid)
         .collect();
-    json!({ "features": features })
+    // An entry is of one occurrence: a sibling's Paste stays out.
+    let entries: Vec<OccurrenceUid> = doc
+        .timeline_entries()
+        .iter()
+        .map(|e| e.occurrence)
+        .filter(|uid| {
+            query
+                .picks
+                .iter()
+                .any(|pick| pick.occurrence.0.last() == Some(uid))
+        })
+        .collect();
+    json!({ "features": features, "entries": entries })
 }
 
 fn matches(a: &Assembly, entry: &FeatureEntry, pick: &Pick) -> bool {

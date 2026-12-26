@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# How a kept Draft Analysis looks (mitcad#6673, GitHub mitcad/Mitcad#1798):
+# the steps of tools/ui-draft-analysis-look-test.sh, its Windows and macOS
+# twins, after draft-analysis-refine.mitcad-ui in the first window (Docked)
+# and alone in the second (Floating), which opens the design the first one
+# saved. On the dark background, then the light one:
+#   1. Each class of the round part (the rim, the slot's floor, the ring's
+#      and the lower wall) is in the color of its legend, and the round wall
+#      is darker where it turns from the light.
+#   2. Shaded with Visible Edges Only: the block's edges in sight are whole
+#      lines over the fill, close and far and after a turn, and its rear edge
+#      does not show on its top face. Close by, the lower wall's coarse
+#      triangles are joined: the body does not show between them. Shaded
+#      draws no edges. Shaded with Hidden Edges draws the edges in sight
+#      whole and the ones behind faces in the hidden edges' color alone.
+#   3. In Wireframe and Translucent the classes keep their colors.
+# ASCII only: the Windows runner copies it as ASCII.
+expect-ever '^Draft analysis Draft1: pull [(]0, 0, 1[)], angle 1: Body1 along ' 600
+expect-ever '; legend Draft1: #5fc0f5 Draft 1' 60
+wait-idle 600
+mark
+command view.orthographic
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# --- The dark background.
+command view.style.visible_edges
+command view.environment.dark
+wait-idle 60
+expect-ever '^Draft classes drawn: shaded, the bodies. edges over them$' 20
+expect-view-point-pixel 24,-24,30 nearer DraftPositive DraftUnder
+expect-view-point-pixel 0,-37.5,5 nearer DraftPositive DraftUnder
+expect-view-point-pixel 28.28,-28.28,27 nearer DraftUnder DraftPositive
+expect-view-point-pixel 19.8,-19.8,-20 nearer DraftNegative DraftPositive
+expect-view-point-pixel 110,10,20 nearer DraftPositive DraftNegative
+capture-view-point-pixel rimDark 24,-24,30
+expect-colors-near ${rimDark} '#5fc0f5' 45
+# The ring's wall turned to the light (at -115 degrees round Z) and away
+# from it (at -25 degrees): 0.06 and 0.14 of the way to black.
+expect-view-point-pixel -16.9,-36.25,27 share DraftUnder '#000000' 0.0 0.1
+expect-view-point-pixel 36.25,-16.9,27 share DraftUnder '#000000' 0.105 0.25
+screenshot-view '${MITCAD_TEST_WORK}/draft-look-dark.png'
+
+# Between blue and orange, the other color is a light gray that both fills
+# are nearer than the edge's, so that a stretch without its line fails.
+expect-view-line-solid 100,0,20 120,0,20 Edge '#c0d0d0'
+expect-view-line-solid 120,0,0 120,0,20 Edge DraftUnder
+expect-view-line-solid 120,0,20 120,20,20 Edge '#c0d0d0'
+expect-view-color-absent Edge 104,3,20 117,3,20 117,16,20 104,16,20
+view-scale 0.05 120,0,10
+wait-idle
+expect-view-line-solid 120,0,3 120,0,17 Edge DraftUnder
+view-scale 0.5 120,0,10
+wait-idle
+expect-view-line-solid 120,0,0 120,0,20 Edge DraftUnder
+expect-view-color-absent Edge 104,3,20 117,3,20 117,16,20 104,16,20
+command view.turn_left
+wait-idle
+expect-view-line-solid 120,0,0 120,0,20 Edge DraftUnder
+expect-view-point-pixel 110,10,20 nearer DraftPositive DraftNegative
+command view.iso
+wait-idle
+# Across the lower wall's triangles: the violet as shaded there all along,
+# never the body's gray, which showed in gaps between them when each was
+# moved off the wall along its own normal.
+view-scale 0.1 19.4,-19.4,-25
+wait-idle
+expect-view-line-solid 7.12,-26.56,-25 26.56,-7.12,-25 '#9778cd' '#9fa4a8'
+command view.fit
+wait-idle
+
+mark
+command view.style.shaded
+wait-log '^Visual style Shaded$' 10
+wait-idle
+expect-view-color-absent Edge 113,0,5 120,7,5 120,7,15 113,0,15
+expect-view-point-pixel 28.28,-28.28,27 nearer DraftUnder DraftPositive
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-idle
+# The front edge whole over its own dashes, and the rear edge's dashes on the
+# top face in the hidden edges' color, none of them in the color in sight.
+expect-view-line-solid 120,0,0 120,0,20 Edge DraftUnder
+expect-view-color-absent Edge 104,3,20 117,3,20 117,16,20 104,16,20
+mark
+command view.style.wireframe
+wait-log '^Draft classes drawn: under the bodies. lines$' 10
+wait-idle
+expect-view-point-pixel 107,4,20 nearer DraftPositive DraftNegative
+mark
+command view.style.translucent
+wait-log '^Draft classes drawn: over see-through bodies$' 10
+wait-idle
+expect-view-point-pixel 107,4,20 nearer DraftPositive DraftNegative
+mark
+command view.style.visible_edges
+wait-log '^Draft classes drawn: shaded, the bodies. edges over them$' 10
+wait-idle
+
+# --- The light background: the same colors, edges and shade.
+command view.environment.light
+wait-idle 60
+capture-view-point-pixel rimLight 24,-24,30
+expect-colors-near ${rimLight} ${rimDark} 6
+expect-view-point-pixel 0,-37.5,5 nearer DraftPositive DraftUnder
+expect-view-point-pixel 19.8,-19.8,-20 nearer DraftNegative DraftPositive
+expect-view-point-pixel -16.9,-36.25,27 share DraftUnder '#000000' 0.0 0.1
+expect-view-point-pixel 36.25,-16.9,27 share DraftUnder '#000000' 0.105 0.25
+expect-view-line-solid 100,0,20 120,0,20 Edge '#c0d0d0'
+expect-view-line-solid 120,0,0 120,0,20 Edge DraftUnder
+expect-view-color-absent Edge 104,3,20 117,3,20 117,16,20 104,16,20
+screenshot-view '${MITCAD_TEST_WORK}/draft-look-light.png'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

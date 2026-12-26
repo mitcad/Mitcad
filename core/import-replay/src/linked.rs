@@ -4148,9 +4148,9 @@ mod tests {
     /// A linked line of a sketch on a vertical plane that lies where a line
     /// of an earlier sketch on the ground plane projects (mitcad#3765: a
     /// revolution's profile linked to the radius line of the wings' sketch)
-    /// becomes a linked projection of that line, following it by geometry;
-    /// drawn the other way round, its ends are swapped. Where two earlier
-    /// lines project there it stays fixed.
+    /// becomes a linked projection of that line, following it by geometry.
+    /// (Drawn the other way round, on the lines of two sketches and on
+    /// none: `sketch_curve_tests`.)
     #[test]
     fn a_linked_line_on_an_earlier_sketch_s_line_becomes_its_projection() {
         let frame = SketchFrame {
@@ -4158,59 +4158,31 @@ mod tests {
             x_axis: [1.0, 0.0, 0.0],
             y_axis: [0.0, 0.0, 1.0],
         };
-        let sketch_parts = |start: &str, end: &str| {
-            let mut p = parts(vec![
-                json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
-                json!({"id": "p2", "type": "point", "at": [-19.887, 0.0], "reference": true}),
-                json!({"id": "c3", "type": "line", "start": start, "end": end, "reference": true}),
-                json!({"id": "c4", "type": "line", "start": "p1", "end": "p2"}),
-            ]);
-            p.linked = 1;
-            p
-        };
-        let line = |sketch: u64, curve: u32, start: [f64; 3], end: [f64; 3]| {
+        let mut p = parts(vec![
+            json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
+            json!({"id": "p2", "type": "point", "at": [-19.887, 0.0], "reference": true}),
+            json!({"id": "c3", "type": "line", "start": "p1", "end": "p2", "reference": true}),
+            json!({"id": "c4", "type": "line", "start": "p1", "end": "p2"}),
+        ]);
+        p.linked = 1;
+        let line = |curve: u32, start: [f64; 3], end: [f64; 3]| {
             SketchCurve::new(
-                mitcad_model::FeatureUid(sketch),
+                mitcad_model::FeatureUid(1),
                 EntityUid(curve),
                 true,
                 Curve3::Line { start, end },
                 &frame,
             )
         };
-        let radius = line(1, 7, [0.0, 0.0, 0.0], [-19.887, 0.0, 0.0]);
-        let elsewhere = line(1, 8, [0.0, 5.0, 0.0], [10.0, 5.0, 0.0]);
-        let sources = vec![elsewhere.clone(), radius.clone()];
+        let radius = line(7, [0.0, 0.0, 0.0], [-19.887, 0.0, 0.0]);
+        let elsewhere = line(8, [0.0, 5.0, 0.0], [10.0, 5.0, 0.0]);
+        let sources = vec![elsewhere, radius];
         let expected = json!({"source": {"sketch": "F1", "curve": "c7"},
                               "entities": ["p1", "p2", "c3"], "by_geometry": true});
 
-        let mut p = sketch_parts("p1", "p2");
-        let mut r = Resolved::default();
-        assert_eq!(resolve_sketch_curves(&mut p, &frame, &sources, &mut r), 1);
-        assert_eq!(r.projections, vec![expected.clone()]);
-
-        let mut p = sketch_parts("p2", "p1");
         let mut r = Resolved::default();
         assert_eq!(resolve_sketch_curves(&mut p, &frame, &sources, &mut r), 1);
         assert_eq!(r.projections, vec![expected]);
-        assert_eq!(
-            (&p.entities[2]["start"], &p.entities[2]["end"]),
-            (&json!("p1"), &json!("p2"))
-        );
-
-        // The same line in a later sketch too: which one the file follows
-        // is not known.
-        let twice = vec![radius, line(2, 3, [0.0, 0.0, 0.0], [-19.887, 0.0, 0.0])];
-        let mut p = sketch_parts("p1", "p2");
-        let mut r = Resolved::default();
-        assert_eq!(resolve_sketch_curves(&mut p, &frame, &twice, &mut r), 0);
-        assert!(r.projections.is_empty());
-        // Nor a line that no earlier line lies on.
-        let mut p = sketch_parts("p1", "p2");
-        let mut r = Resolved::default();
-        assert_eq!(
-            resolve_sketch_curves(&mut p, &frame, &[elsewhere], &mut r),
-            0
-        );
     }
 
     /// Lone points of a sketch on a vertical plane through the axis where

@@ -17,14 +17,20 @@
 //   Browser hover highlight: none (0 bodies), 0.05 ms, 0 faces meshed
 //
 // A sketch's row (mitcad#4947), in the Sketches folder, under a feature
-// using it or in an occurrence, draws every curve and point of that sketch,
+// using it or in an occurrence, draws the curves and points of that sketch,
 // 2D or 3D, shown or hidden, in the hover colour and seen through the
 // bodies, where the row's occurrence places it (else where the view shows
 // the sketch), with the places its notices name (mitcad#1327): the notice
 // hover's source "browser" with a place of kind "sketch". No profile is
-// filled. A failed sketch, one rolled back past the marker and the one
-// sketch mode edits are not drawn. Each sketch's shape is read once per
-// document state; while a job computes the model the hover waits for it.
+// filled. Its construction curves are left out (mitcad#6768): solid in the
+// hover colour they would read as its profile. That holds whatever "Hide
+// construction geometry of finished sketches" says, but not while a
+// command's input takes sketch curves, as one of them may be the one to
+// pick. Points, texts, centre lines and projected curves stay
+// (sketch::isLeftOutConstruction). A failed sketch, one rolled back past
+// the marker and the one sketch mode edits are not drawn. Each sketch is
+// read once per document state, for both looks; while a job computes the
+// model the hover waits for it. The curves logged are the ones drawn.
 // Logged for the UI tests, with whether the sketch was read from the model
 // or the cache:
 //   Browser hover sketch: Root/Sketches/Sketch3 (14 curves, 6 points, read, 0.42 ms)
@@ -46,7 +52,9 @@
 #include <QtLogging>
 
 #include "framework/ModelShapes.hpp"
+#include "framework/TestSync.hpp"
 #include "mitcad/io/mesh.hpp"
+#include "sketch/FinishedConstruction.hpp"
 
 namespace mitcad {
 
@@ -71,6 +79,7 @@ void MainWindow::previewBodies(const QString& row, const QString& body, const QS
 void MainWindow::previewDatum(const BrowserNode& node) {
   m_browserHoveredDatum = node;
   refreshBrowserDatumHover();
+  updatePlaneNormals(); // a construction plane's normal (mitcad#6564)
 }
 
 void MainWindow::refreshBrowserDatumHover() {
@@ -184,33 +193,54 @@ const MainWindow::BrowserSketchShape* MainWindow::browserSketchShape(const QStri
       return nullptr; // the document is the worker's now
     }
     // Every entity as the view draws it (either kind, mitcad#1524), read
-    // from the model, so a hidden sketch has its shape too.
-    BrowserSketchShape made;
-    TopoDS_Compound compound;
+    // from the model, so a hidden sketch has its shape too. One read makes
+    // both looks, so that an input that starts or stops taking sketch
+    // curves changes the look without asking the model (mitcad#6768).
+    BrowserSketchShapes made;
+    TopoDS_Compound ordinary;
+    TopoDS_Compound all;
     BRep_Builder builder;
-    builder.MakeCompound(compound);
+    builder.MakeCompound(ordinary);
+    builder.MakeCompound(all);
     try {
       for (const SketchEntityDisplay& entity : sketchDisplay(uid)) {
         if (entity.shape.IsNull()) {
           continue;
         }
-        builder.Add(compound, entity.shape);
-        if (entity.geometry == QStringLiteral("point")) {
-          ++made.points;
-        } else {
-          ++made.curves;
+        const bool point = entity.geometry == QStringLiteral("point");
+        builder.Add(all, entity.shape);
+        ++(point ? made.all.points : made.all.curves);
+        if (!sketch::isLeftOutConstruction(entity.construction, entity.geometry, entity.centerline,
+                                           entity.reference)) {
+          builder.Add(ordinary, entity.shape);
+          ++(point ? made.ordinary.points : made.ordinary.curves);
         }
       }
     } catch (const std::exception&) {
       // A sketch the model could not answer for: drawn as far as read.
     }
-    made.shape = compound;
+    made.ordinary.shape = ordinary;
+    made.all.shape = all;
     known = m_browserSketchShapes.insert(uid, made);
     if (read != nullptr) {
       *read = true;
     }
   }
-  return &known.value();
+  return m_inputTakesSketchCurves ? &known.value().all : &known.value().ordinary;
+}
+
+void MainWindow::redrawBrowserSketchHover() {
+  if (m_browserSketchHover.uid.isEmpty()) {
+    return;
+  }
+  // Once the command has set its input up; the pointer may have left the
+  // row, or another notice's hover replaced it, by then.
+  TestSync::singleShot(0, this, [this] {
+    if (!m_browserSketchHover.uid.isEmpty() && m_noticeHoverSource == QStringLiteral("browser")) {
+      const BrowserNode row = m_browserSketchHover;
+      previewBrowserSketch(row);
+    }
+  });
 }
 
 TopoDS_Shape MainWindow::browserSketchPlaced(const QString& uid, const QString& occurrence) const {

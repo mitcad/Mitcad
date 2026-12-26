@@ -40,6 +40,8 @@ mod speed_tests;
 // Phase 5: nonlinear studies, large displacements and plasticity
 // (mitcad#3279).
 pub mod nonlinear;
+// Its kept load steps while it is solved (mitcad#6969).
+pub mod live_steps;
 #[cfg(test)]
 mod nonlinear_tests;
 // Phase 4: contacts that open and slide, bolt preload (mitcad#3278).
@@ -58,6 +60,8 @@ pub mod bolt_finder;
 // Phase 1, the rest (3): the supports', loads' and contacts' glyphs in the
 // view (mitcad#3881).
 pub mod glyphs;
+// Where on their faces they stand (mitcad#6728).
+mod glyph_places;
 // The analysis mesher against the stored reference meshes (mitcad#3881).
 pub mod reference;
 // Phase 7: topology optimisation (mitcad#3281).
@@ -80,6 +84,10 @@ mod propeller_tests;
 pub mod airflow;
 #[cfg(test)]
 mod airflow_tests;
+// Cooling studies: temperatures in still or moving air (mitcad#6431).
+pub mod cooling;
+#[cfg(test)]
+mod cooling_tests;
 // Pump studies (mitcad#6075).
 pub mod pump;
 #[cfg(test)]
@@ -118,6 +126,23 @@ pub mod wood;
 pub mod study_bodies;
 // Axes that follow the face, axis or edge they were picked by.
 pub mod axis_reference;
+// How far a job is with meshing its bodies (mitcad#6747).
+pub mod meshing;
+// Vibration studies: how strongly the bodies shake (mitcad#6433).
+pub mod vibration;
+#[cfg(test)]
+mod vibration_tests;
+// Rubber and TPU bodies (mitcad#6434).
+pub mod rubber;
+#[cfg(test)]
+mod rubber_tests;
+// How long each stage of a solve took (mitcad#6544).
+pub(crate) mod stage_times;
+
+// Drop studies: a fall on a floor, a ball's knock (mitcad#6432).
+pub mod drop;
+#[cfg(test)]
+mod drop_tests;
 
 /// Solves a study whose bodies are meshed: the results under `key`.
 pub fn solve_meshed(
@@ -127,6 +152,10 @@ pub fn solve_meshed(
     mesh_info: String,
     control: &mitcad_fea::Control,
 ) -> Result<mitcad_fea::store::StoredResults, String> {
+    // A drop study solves in time, its loads unused (mitcad#6432).
+    if study.kind == StudyKind::Drop {
+        return drop::solve_drop(study, key, bodies, mesh_info, control);
+    }
     let names = bodies.iter().map(|body| body.name.clone()).collect();
     if study.kind == StudyKind::Static && bolts::needs_contact_analysis(study) {
         // Contacts that open and slide, bolts (mitcad#3278).
@@ -140,7 +169,7 @@ pub fn solve_meshed(
             &problem::solver_settings(study),
             control,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| problem::solve_error(e, problem::SizedBy::Elements))?;
         return Ok(mitcad_fea::store::StoredResults {
             key,
             mesh: solved.mesh,
@@ -154,13 +183,18 @@ pub fn solve_meshed(
             structural: None,
             topology: None,
             printed: None,
+            vibration: None,
+            impact: None,
         });
     }
     let problem = problem::build_problem(study, bodies)?;
     let settings = problem::solver_settings(study);
+    // A nonlinear study's contacts that open and slide (mitcad#6434).
+    let mut contact = None;
     let (solution, eigen, nonlinear) = match study.kind {
         StudyKind::Static => (
-            mitcad_fea::solve_static(&problem, &settings, control).map_err(|e| e.to_string())?,
+            mitcad_fea::solve_static(&problem, &settings, control)
+                .map_err(|e| problem::solve_error(e, problem::SizedBy::Elements))?,
             None,
             None,
         ),
@@ -183,6 +217,7 @@ pub fn solve_meshed(
                 summary: solved.summary,
                 plastic_strain: solved.plastic_strain,
             };
+            contact = solved.contact;
             (solved.steps, None, Some(kept))
         }
         // A topology study solves in its job with its obstacles and its
@@ -205,6 +240,11 @@ pub fn solve_meshed(
         StudyKind::Airflow => {
             return Err("an airflow study solves without a mesh".to_owned());
         }
+        // Nor has a cooling study (mitcad#6431,
+        // `document/simulation_cooling.rs`).
+        StudyKind::Cooling => {
+            return Err("a cooling study solves without a mesh".to_owned());
+        }
         // Nor has a pump study (mitcad#6075, `pump::solve_pump`).
         StudyKind::Pump => {
             return Err("a pump study is calculated without a mesh".to_owned());
@@ -219,6 +259,31 @@ pub fn solve_meshed(
         StudyKind::Fatigue => {
             return Err("a fatigue study is calculated from its static study's results".to_owned());
         }
+        // Solved above.
+        StudyKind::Drop => {
+            return Err("a drop study solves in time".to_owned());
+        }
+        // A vibration study's response is beside its solution, which has no
+        // cases (mitcad#6433).
+        StudyKind::Vibration => {
+            let solved = vibration::solve(study, &problem, &settings, control)?;
+            return Ok(mitcad_fea::store::StoredResults {
+                key,
+                mesh: problem.mesh,
+                bodies: names,
+                mesh_info,
+                solution: solved.solution,
+                eigen: None,
+                thermal: None,
+                nonlinear: None,
+                contact: None,
+                structural: None,
+                topology: None,
+                printed: None,
+                vibration: Some(solved.results),
+                impact: None,
+            });
+        }
     };
     Ok(mitcad_fea::store::StoredResults {
         key,
@@ -229,10 +294,12 @@ pub fn solve_meshed(
         eigen,
         thermal: None,
         nonlinear,
-        contact: None,
+        contact,
         structural: None,
         topology: None,
         printed: None,
+        vibration: None,
+        impact: None,
     })
 }
 
@@ -266,6 +333,8 @@ pub fn mesh_info_json(bodies: &[(String, mitcad_tetmesh::MeshInfo)]) -> serde_js
                     "min_radius_ratio": q.min_radius_ratio,
                     "mean_radius_ratio": q.mean_radius_ratio,
                     "min_scaled_jacobian": q.min_scaled_jacobian,
+                    // The curved elements' (mitcad#6764).
+                    "min_jacobian_ratio": q.min_jacobian_ratio,
                     "slivers": q.slivers,
                     "radius_ratios": q.radius_ratios,
                 },
@@ -317,7 +386,8 @@ impl SimulationState {
 /// The analysis a study runs: linear static, modal, linear buckling,
 /// thermal, thermal stress, nonlinear, topology optimisation, print
 /// strength, a propeller's performance, the airflow around the bodies, a pump
-/// impeller's performance, an aircraft's aerodynamics and fatigue.
+/// impeller's performance, an aircraft's aerodynamics, fatigue, vibration and a
+/// drop.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StudyKind {
@@ -358,6 +428,15 @@ pub enum StudyKind {
     /// How many times a static study's loads may repeat before its bodies
     /// crack (mitcad#6150, [`fatigue`]).
     Fatigue,
+    /// How strongly the bodies shake over a range of frequencies, or at
+    /// random, and how large their stress gets (mitcad#6433, [`vibration`]).
+    Vibration,
+    /// The bodies fall on a hard floor or are struck by a hard ball, solved
+    /// in time (mitcad#6432, [`drop`]).
+    Drop,
+    /// The temperatures of bodies that give their heat to still or moving air
+    /// (mitcad#6431, [`cooling`]).
+    Cooling,
 }
 
 /// A simulation study.
@@ -476,6 +555,16 @@ pub struct SimulationStudy {
     /// A fatigue study's static study, load cycles and part (mitcad#6150).
     #[serde(default, skip_serializing_if = "fatigue::StudyFatigue::is_default")]
     pub fatigue: fatigue::StudyFatigue,
+    /// What shakes a vibration study's bodies, its frequencies and its
+    /// damping (mitcad#6433).
+    #[serde(default, skip_serializing_if = "vibration::StudyVibration::is_default")]
+    pub vibration: vibration::StudyVibration,
+    /// A drop study's fall or knock (mitcad#6432).
+    #[serde(default, skip_serializing_if = "drop::StudyDrop::is_default")]
+    pub drop: drop::StudyDrop,
+    /// A cooling study's heat, air, fans and vents (mitcad#6431).
+    #[serde(default, skip_serializing_if = "cooling::StudyCooling::is_default")]
+    pub cooling: cooling::StudyCooling,
 }
 
 /// A probe of a study (mitcad#3881): a point in the design's coordinates
@@ -1029,6 +1118,9 @@ impl SimulationStudy {
             kept_results: Vec::new(),
             over_time: None,
             fatigue: fatigue::StudyFatigue::default(),
+            vibration: vibration::StudyVibration::default(),
+            drop: drop::StudyDrop::default(),
+            cooling: cooling::StudyCooling::default(),
         }
     }
 
@@ -1337,12 +1429,15 @@ impl SimulationStudy {
         }
         self.propeller.check(self)?;
         self.airflow.check(self)?;
+        self.cooling.check(self)?;
         self.pump.check(self)?;
         self.aerodynamics.check(self)?;
         self.flight.check(self)?;
         self.fatigue.check(self)?;
+        self.vibration.check(self)?;
         self.check_kept()?;
         transient::check(self)?;
+        self.drop.check(self)?;
         Ok(())
     }
 
@@ -1459,12 +1554,17 @@ impl SimulationStudy {
 
 impl StudyKind {
     /// Whether the analysis meshes its bodies: a propeller's, a pump's, an
-    /// aircraft's, the wind's and the fatigue's calculation do not, and need
-    /// no support, load or contact.
+    /// aircraft's, the wind's, the cooling's and the fatigue's calculation do
+    /// not, and need no support, load or contact.
     pub fn is_meshed(self) -> bool {
         !matches!(
             self,
-            Self::Propeller | Self::Airflow | Self::Pump | Self::Aerodynamics | Self::Fatigue
+            Self::Propeller
+                | Self::Airflow
+                | Self::Pump
+                | Self::Aerodynamics
+                | Self::Fatigue
+                | Self::Cooling
         )
     }
 }

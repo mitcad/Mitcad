@@ -28,14 +28,17 @@ it costs in the release, and what is still open.
   openSUSE Leap 16.0 and Tumbleweed have them. Debian 12 (glibc 2.36)
   and openSUSE Leap 15.6 (glibc 2.38) do not. Their package managers refuse
   the packages, naming the glibc dependency, instead of installing a
-  MitCad that cannot start. These are the expected results; the
-  clean-system run ([Results](#results)) has not confirmed them yet.
+  MitCad that cannot start. The first clean-system run
+  ([Results](#results)) confirmed this for the `.deb`'s systems, up to the
+  upgrade step. The `.rpm`'s systems have not been run yet.
 - **Architectures:** x86-64 (`amd64`, `x86_64`) from the x86-64 release
   build, and ARM64 (`arm64`, `aarch64`) from the aarch64 AppImage build,
   by the same script on that machine.
 - **Recommendation:** proceed, as release assets beside the AppImages,
   once the clean-system run ([Results](#results)) passes on the systems
-  above. The packages manage installation, upgrade and removal. They do
+  above. It has not yet: the `.deb` installs and starts on all three of its
+  systems, but no run has reached its removal, and no `.rpm` has been made.
+  The packages manage installation, upgrade and removal. They do
   not yet give automatic system updates: that needs a package repository
   with a signing key ([Open points](#open-points)).
 
@@ -176,6 +179,13 @@ AppImage until the user removes the entry. MitCad does not remove it.
    packaging/linux/make-linux-packages.sh --version 0.91.0 --release 2 build/linux-release/appimage/AppDir build/linux-release/linux-packages
    tools/linux-packages-test.sh build/linux-release/linux-packages
    ```
+3. **The clean-system script's own steps** (the ctest
+   `repo.linux-packages-clean-system`,
+   [tools/check-linux-packages-clean-system.sh](../tools/check-linux-packages-clean-system.sh)),
+   without a package or a container: stand-ins for the package manager and
+   MitCad's programs, in a folder that stands for the system's `/`. A whole
+   run passes, a wrong version after the upgrade fails the upgrade step, and
+   a file left behind fails the removal.
 
 ## Release time
 
@@ -190,17 +200,26 @@ took these times:
 | `package-test` (`appimage-test.sh`) | 6–11 min |
 | check-all `--full` | 22–57 min |
 
-**The packages' cost.** The packaging works on the AppImage's payload,
-which is about 0.3–0.5 GB unpacked. The snapshot of hard links takes
-seconds. The scan runs `readelf` on a few hundred files. The `.deb` and
-the `.rpm` each compress the payload once with zstd at level 3,
-multi-threaded. That is far less work than the AppImage's own
-`linuxdeploy` and squashfs step (73 s–3 min). The cap of five minutes
-should hold. Whether the total stays under three minutes is not measured
-yet. The first release run that makes them records it in
-`linux-packages-timings.tsv`, and the check of
-[In the release](#in-the-release) puts it beside the AppImage step's
-time in its record.
+**The packages' cost.** Measured in the 0.96.0 release's Linux build
+(x86-64, 24 December 2026), which made the `.deb` only:
+
+| Step | Seconds |
+|---|---|
+| snapshot | 0.2 |
+| scan | 14.8 |
+| `.deb` | 69.3 |
+| `.rpm` | not made |
+| **total** | **84.3** |
+| the AppImage step (`appimage` target), for comparison | 191 |
+
+That is 44 % of the AppImage step's time, within the cap of five minutes
+and under three minutes. The payload is about 870 MB unpacked, and the
+`.deb` is 564 MB (the AppImage 539 MB). The `.rpm` packs the same payload
+once more. Its time follows with the next release's run.
+
+The handoff worked as planned: the packages were made in the background,
+the AppImage was ready 85 s before them, and the release waited 0 s in
+`--wait`. The clean-system run took 494 s beside the release's other work.
 
 **AppImage first.** The packaging is built so that the AppImage never
 waits for it:
@@ -238,7 +257,10 @@ makes the AppImage and from it the packages, so there is no build of
 the packages' own. The release machine has the tools the run needs:
 podman, run rootless by the release's own user; `rpm`, which brings
 `rpmbuild`; and `dpkg-dev`. It also needs network access to the
-distributions' registries.
+distributions' registries. Where the release builds in a root file system
+of its own (Ubuntu 24.04, the build base), `rpm` and `dpkg-dev` must be
+installed in that one, because the packages are made there. An `rpmbuild`
+on the machine around it does not count.
 [tools/linux-packages-release-check.sh](../tools/linux-packages-release-check.sh)
 takes the release's packages as arguments and does the following:
 
@@ -314,12 +336,32 @@ check passed.
 
 ## Results
 
-The clean-system run of the tests above has not been made yet
-(mitcad#5282, mitcad#5340). It rides on the next release's Linux build
-([In the release](#in-the-release)). Until then, the packages and their
-timing record are unmeasured, and the recommendation above stays
-conditional. The release's `linux-packages-record.md` fills the table
-below and the times in [Release time](#release-time).
+The clean-system run was made for the first time in the 0.96.0 release's
+Linux build (24 December 2026, x86-64, podman 5.7.0, rootless), with the
+`.deb` only ([In the release](#in-the-release)):
+
+- **The `.deb` installs, finds its libraries and starts** on Debian 13,
+  Ubuntu 24.04 and Ubuntu 26.04. `mitcad-cli`, the desktop file, the MIME
+  type and the demo block's screenshot passed on all three. Debian 12
+  refused the package for its glibc (`libc6 (>= 2.39)`), as it should.
+- **The upgrade step failed on all three, by the check's own fault**
+  (mitcad#7025). The package manager had installed the newer package, and
+  `mitcad-cli` ran and printed the right version. The check compared that
+  with the wrong text: the system's `/etc/os-release` had replaced the
+  package's version, and the program's second output line (`trial
+  identity: off`) was compared too. Both are mended, and the ctest
+  `repo.linux-packages-clean-system` covers them.
+- **Removal was not reached**, because a run ends at its first failed step.
+- **No `.rpm` was made**, so Fedora and openSUSE were not run. The release
+  builds in an Ubuntu 24.04 root file system of its own, and the package
+  `rpm` was not installed there, only on the machine around it. Without
+  `rpmbuild` the release makes the `.deb` alone. `rpm` was installed there
+  on 25 December 2026, after that build.
+
+The next release's Linux build runs the mended check with both formats. Its
+`linux-packages-record.md` fills the rest of the table below and the
+`.rpm`'s time in [Release time](#release-time), and the recommendation
+follows from it.
 
 A run by hand, from a build of current `dev`, as the user who runs
 podman:
@@ -333,21 +375,22 @@ tools/linux-packages-release-check.sh --appdir build/linux-release/appimage/AppD
   build/linux-release/linux-packages/mitcad-0.91.0-1.x86_64.rpm
 ```
 
-The glibc column below holds the expected versions, from each release's
-own announcements. The run's record holds each system's own version,
-from its `RESULT system` line.
+The glibc versions of the Debian and Ubuntu systems are the run's own. Those
+of Fedora and openSUSE, which have not been run, are the expected ones from
+each release's own announcements. "Install" includes the libraries,
+`mitcad-cli` and the desktop integration.
 
 | System | glibc | Expected | Install | Launch | Upgrade | Remove |
 |---|---|---|---|---|---|---|
-| Ubuntu 24.04 | 2.39 | installs | – | – | – | – |
-| Ubuntu 26.04 | 2.43 | installs | – | – | – | – |
-| Debian 13 | 2.41 | installs | – | – | – | – |
-| Debian 12 | 2.36 | refused (glibc) | – | – | – | – |
-| Fedora 43 | 2.42 | installs | – | – | – | – |
-| Fedora 44 | 2.43 | installs | – | – | – | – |
-| openSUSE Leap 16.0 | 2.40 | installs | – | – | – | – |
-| openSUSE Tumbleweed | rolling | installs | – | – | – | – |
-| openSUSE Leap 15.6 | 2.38 | refused (glibc) | – | – | – | – |
+| Ubuntu 24.04 | 2.39 | installs | ok | ok | failed (the check's fault) | not reached |
+| Ubuntu 26.04 | 2.43 | installs | ok | ok | failed (the check's fault) | not reached |
+| Debian 13 | 2.41 | installs | ok | ok | failed (the check's fault) | not reached |
+| Debian 12 | 2.36 | refused (glibc) | refused (glibc) | – | – | – |
+| Fedora 43 | 2.42 (expected) | installs | not run | – | – | – |
+| Fedora 44 | 2.43 (expected) | installs | not run | – | – | – |
+| openSUSE Leap 16.0 | 2.40 (expected) | installs | not run | – | – | – |
+| openSUSE Tumbleweed | rolling | installs | not run | – | – | – |
+| openSUSE Leap 15.6 | 2.38 (expected) | refused (glibc) | not run | – | – | – |
 
 Ubuntu 25.10 and Fedora 42, which the prototype listed, are past their end
 of life. Their repositories are gone from the usual mirrors, so a clean

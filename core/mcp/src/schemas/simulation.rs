@@ -24,6 +24,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "find_simulation_bolts",
     "make_simulation_topology_body",
     "use_simulation_infill",
+    "use_simulation_cooling",
 ];
 
 fn point(description: &str) -> Value {
@@ -90,13 +91,24 @@ fn liquid() -> Value {
 fn area() -> Value {
     json!({
         "type": "object",
-        "description": "force, pressure: the part of the faces the load acts on: profiles of a sketch that lies on them. faces may then be left out: they are those the profiles lie on. A total force is spread over the area; the mesh is finer there unless the study gives the faces a size",
+        "description": "force, pressure: the part of the faces the load acts on: profiles of a sketch that lies on them. faces may then be left out: they are those the profiles lie on. A total force is spread over the area; the mesh is finer there unless the study gives the faces a size. In place of sketch and regions an outline: what a load keeps when its sketch went with its component's features",
         "properties": {
             "sketch": text("The sketch's uid (F3)"),
             "regions": ids("The profiles' region keys, as the sketch's regions list them"),
+            "outline": {
+                "type": "object",
+                "description": "In place of a sketch: closed curves on a plane, in the coordinates of the component occurrence places (the design's without one)",
+                "properties": {
+                    "origin": point("The plane's origin (mm)"),
+                    "x_axis": point("The curves' x axis"),
+                    "y_axis": point("The curves' y axis"),
+                    "loops": {"type": "array", "minItems": 1, "description": "The closed boundaries, holes among them, each its curves in order as a sketch profile's segments: line (start, end), arc (center, radius, start_angle, end_angle), circle (center, radius), ellipse, ellipse_arc, b_spline; angles in radians", "items": {"type": "array", "minItems": 1, "items": {"type": "object"}}}
+                },
+                "required": ["origin", "x_axis", "y_axis", "loops"], "additionalProperties": false
+            },
             "occurrence": text("The occurrence path of the sketch; needed when its component is placed more than once")
         },
-        "required": ["sketch", "regions"], "additionalProperties": false
+        "additionalProperties": false
     })
 }
 
@@ -367,7 +379,7 @@ fn parts() -> Map<String, Value> {
     // Nonlinear studies: large displacements and plasticity (mitcad#3279).
     parts.insert(
         "nonlinear".to_owned(),
-        json!({"type": "object", "description": "A nonlinear study's load steps, displacements and plastic bodies; the whole object replaces the study's", "properties": {
+        json!({"type": "object", "description": "A nonlinear study's load steps, displacements and plastic bodies; the whole object replaces the study's. A body whose material has a rubber law (properties.rubber) follows it, and contacts that open and slide are paired anew as the bodies move; both need large displacements", "properties": {
             "large_displacements": {"type": "boolean", "default": true, "description": "Large displacements and rotations (pressures follow the deformed faces); false: small ones"},
             "steps": {"type": "integer", "minimum": 1, "maximum": 100, "default": 10, "description": "Equal load steps from nothing to the full load"},
             "max_iterations": {"type": "integer", "minimum": 1, "maximum": 200, "default": 25, "description": "Newton iterations a step may take before it is halved"},
@@ -542,6 +554,8 @@ fn parts() -> Map<String, Value> {
             "cell_size": number("The cells' size at the bodies (mm) in place of the detail's")
         }, "additionalProperties": false}),
     );
+    // A cooling study's heat, air, fans and vents (mitcad#6431).
+    parts.insert("cooling".to_owned(), cooling());
     // A pump study's operating point (mitcad#6075).
     parts.insert(
         "pump".to_owned(),
@@ -586,13 +600,94 @@ fn parts() -> Map<String, Value> {
         ]}),
     );
     parts.insert("fatigue".to_owned(), fatigue());
+    parts.insert("vibration".to_owned(), vibration());
+    parts.insert("drop".to_owned(), drop_part());
     parts
+}
+
+/// What shakes a vibration study's bodies, its frequencies and its damping
+/// (mitcad#6433).
+fn vibration() -> Value {
+    let direction = json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "The direction the supports move in"});
+    json!({"type": "object", "description": "A vibration study's shaking, frequencies and damping; the whole object replaces the study's, each value left out takes its default. The bodies, materials, supports, bonded contacts, point masses and mesh are the study's own", "properties": {
+        "shaking": {"description": "What shakes the bodies (default: the loads)", "anyOf": [
+            {"type": "object", "description": "The study's forces, pressures and moments, all at the same frequency, each between its size and its opposite", "properties": {
+                "type": {"type": "string", "enum": ["loads"]},
+                "phases": {"type": "array", "description": "The loads that are ahead of the others", "items": {"type": "object", "properties": {
+                    "load": text("The load's name"),
+                    "phase": number("How far it is ahead (degrees)")
+                }, "required": ["load", "phase"], "additionalProperties": false}}
+            }, "required": ["type"], "additionalProperties": false},
+            {"type": "object", "description": "The supports, all together, with the same amplitude at every frequency", "properties": {
+                "type": {"type": "string", "enum": ["supports"]},
+                "direction": direction.clone(),
+                "motion": {"type": "string", "enum": ["acceleration", "displacement", "speed"], "default": "acceleration", "description": "What size is: acceleration in g, displacement in mm, speed in mm/s"},
+                "size": {"type": "number", "exclusiveMinimum": 0, "description": "The amplitude: from the middle to the end of the swing"}
+            }, "required": ["type", "direction", "size"], "additionalProperties": false},
+            {"type": "object", "description": "The supports at random, by the power spectral density of their acceleration", "properties": {
+                "type": {"type": "string", "enum": ["random"]},
+                "direction": direction,
+                "spectrum": {"type": "array", "minItems": 2, "maxItems": 200, "description": "[frequency (Hz), density (g²/Hz)] with rising frequencies, straight lines between them on logarithmic scales; its ends are the study's range", "items": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2}}
+            }, "required": ["type", "direction", "spectrum"], "additionalProperties": false}
+        ]},
+        "from": {"type": "number", "exclusiveMinimum": 0, "default": 10, "description": "The lowest frequency (Hz)"},
+        "to": {"type": "number", "exclusiveMinimum": 0, "default": 1000, "description": "The highest frequency (Hz)"},
+        "damping": {"type": "number", "minimum": 0.0001, "maximum": 0.5, "default": 0.02, "description": "The share of critical damping of every mode; at a natural frequency half of it doubles the result. Usual: one piece of metal 0.002 to 0.01, bolted or riveted metal 0.02 to 0.05, printed or molded plastic 0.01 to 0.04"},
+        "mode_damping": {"type": "array", "description": "Modes with a damping of their own", "items": {"type": "object", "properties": {
+            "mode": {"type": "integer", "minimum": 1, "description": "1 is the lowest"},
+            "damping": {"type": "number", "minimum": 0.0001, "maximum": 0.5, "description": "Its share of critical damping"}
+        }, "required": ["mode", "damping"], "additionalProperties": false}}
+    }, "additionalProperties": false})
+}
+
+/// A drop study's fall or knock (mitcad#6432).
+fn drop_part() -> Value {
+    let above = |description: &str| json!({"type": "number", "exclusiveMinimum": 0, "description": description});
+    let direction = |description: &str| json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": description});
+    let place = |description: &str| {
+        json!({"type": "object", "description": description, "properties": {
+            "faces": {"type": "array", "items": {"type": "string"}, "maxItems": 1},
+            "edges": {"type": "array", "items": {"type": "string"}, "maxItems": 1},
+            "vertices": {"type": "array", "items": {"type": "string"}, "maxItems": 1}
+        }, "additionalProperties": false})
+    };
+    json!({"type": "object", "description": "A drop study's fall on a hard floor or a hard ball's knock, solved in time; the whole object replaces the study's. It needs a height or a speed, and each body's material its density. A falling study takes no supports, and no drop study uses its loads", "properties": {
+        "height": above("The height the bodies, or the ball, fall from (mm)"),
+        "speed": above("The speed at the impact (m/s, at most 1000), instead of a height"),
+        "direction": direction("The way down to the floor; left out: -Z, or as first tells"),
+        "first": place("The one face, edge or corner that hits the floor first, instead of a direction: square onto a face, the center of mass above an edge or a corner. With a ball: what lies on the floor (without it and a direction there is no floor)"),
+        "friction": {"type": "number", "minimum": 0, "default": 0.3, "description": "The coefficient of friction on the floor and between bodies without a contact of their own"},
+        "ball": {"type": "object", "description": "A hard ball that strikes the bodies, which rest; left out: the bodies fall", "properties": {
+            "mass": above("kg"),
+            "diameter": above("mm; left out: a steel ball's of that mass"),
+            "at": place("The one face, edge or corner it hits, in its middle"),
+            "point": direction("The point (mm) it flies towards; with a face the face's nearest point to it"),
+            "direction": direction("The way it flies; left out: square into the surface")
+        }, "required": ["mass"], "additionalProperties": false},
+        "time": above("The time solved (s); left out: found from the size, the speed and the materials, and ended when the impact is over"),
+        "mass_scaling": above("Elements that need a shorter time step than this (s) are made heavier, which solves faster and less exactly; left out: no mass is added"),
+        "frames": {"type": "integer", "minimum": 1, "maximum": 400, "default": 40, "description": "The moments kept"},
+        "bodies": {"type": "array", "description": "What bodies do past their elastic limit where it is not their material's own: by default a body yields along its material's stress-strain curve and breaks at its elongation at break, and one without a curve stays elastic", "items": {"type": "object", "properties": {
+            "body": text("The body's uid"),
+            "elastic": {"type": "boolean", "default": false, "description": "It stays elastic"},
+            "yield_strength": above("MPa, with a tangent modulus; left out: the material's"),
+            "tangent_modulus": {"type": "number", "minimum": 0, "description": "The slope past yield (MPa; 0: perfectly plastic)"},
+            "curve": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "Its own stress-strain curve: [strain, stress in MPa] from the yield point on"},
+            "breaking_strain": above("The plastic strain it breaks at"),
+            "never_breaks": {"type": "boolean", "default": false, "description": "It does not break, whatever its material gives"},
+            "rate": {"type": "object", "description": "How fast straining strengthens it (Johnson and Cook); left out: not at all", "properties": {
+                "coefficient": {"type": "number", "minimum": 0, "description": "The share the yield stress grows by for each e-fold of the strain rate"},
+                "reference": {"type": "number", "exclusiveMinimum": 0, "default": 0.001, "description": "The strain rate its curve was measured at (1/s)"}
+            }, "required": ["coefficient"], "additionalProperties": false}
+        }, "required": ["body"], "additionalProperties": false}}
+    }, "additionalProperties": false})
 }
 
 /// A fatigue study's static study, load cycles and part (mitcad#6150).
 fn fatigue() -> Value {
     json!({"type": "object", "description": "A fatigue study's static study, how its loads repeat and what makes the part weaker than the material's smooth specimen; the whole object replaces the study's, each value left out takes its default. A fatigue study has no bodies, supports, loads or mesh of its own", "properties": {
-        "study": text("The static study whose stresses repeat; it is solved first when its results are not current"),
+        "study": text("The static study whose stresses repeat, or the vibration study whose stress swings (its load cycles are reversed); it is solved first when its results are not current"),
+        "frequency": {"type": "number", "exclusiveMinimum": 0, "description": "Of a vibration study: the frequency its stress is taken at (Hz); left out: that of its largest stress"},
         "events": {"type": "array", "maxItems": 50, "description": "The load cycles; the damage of all of them adds up, counted as if they took turns. At least one is needed to solve", "items": {"type": "object", "properties": {
             "name": text("What happens: a start, a braking"),
             "cycles": {"type": "number", "exclusiveMinimum": 0, "description": "How many times: cycles, or passes of a history"},
@@ -670,11 +765,52 @@ fn aerodynamics() -> Value {
     }, "additionalProperties": false})
 }
 
+/// A cooling study's values (mitcad#6431).
+fn cooling() -> Value {
+    let place = |what: &str| {
+        json!({
+            "name": text("Its name, no other fan's or vent's of the study"),
+            "face": text(what),
+            "occurrence": text("The placement of the face's body when the study has it in several (O1/O4); left out: the first")
+        })
+    };
+    let mut fan =
+        place("The flat face it blows through, by name; what lies behind it in its body is opened");
+    fan["curve"] = json!({"type": "array", "minItems": 2, "items": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}, "description": "Its curve: rows of a flow (m³/h) and the pressure there (Pa), the flow rising, the pressure not"});
+    fan["inward"] = json!({"type": "boolean", "default": false, "description": "It blows into the face, not out of it"});
+    let mut vent =
+        place("The flat face with the holes, by name; what lies behind it in its body is opened");
+    vent["open"] = json!({"type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "The open share of the face"});
+    json!({"type": "object", "description": "A cooling study's heat, air, fans and vents; the whole object replaces the study's, each value left out takes its default. The bodies conduct by their materials", "properties": {
+        "ambient": {"type": "number", "default": 20, "description": "The temperature of the surrounding air and of the walls and things around (°C)"},
+        "height": {"type": "number", "default": 0, "description": "The height above the sea (m), which thins the air"},
+        "wind": {"type": "object", "description": "A steady wind; left out: still air, which rises by its own warmth", "properties": {
+            "direction": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "Where it blows to, in the design's coordinates; its length does not matter"},
+            "speed": {"type": "number", "exclusiveMinimum": 0, "description": "m/s"}
+        }, "required": ["direction", "speed"], "additionalProperties": false},
+        "down": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "default": [0, 0, -1], "description": "Where things fall to, in the design's coordinates; warm air rises the other way"},
+        "heat": {"type": "array", "description": "The bodies that are heated or held at a temperature; at least one is needed to solve", "items": {"type": "object", "properties": {
+            "body": text("The body, by uid or name"),
+            "occurrence": text("Its placement when the study has it in several (O1/O4); left out: each of them"),
+            "power": number("The heat made evenly in it (W)"),
+            "temperature": number("Held at this temperature (°C) in place of a heat")
+        }, "required": ["body"], "additionalProperties": false}},
+        "emissivities": {"type": "array", "description": "The share of a black surface's heat bodies radiate; a body left out has 0.2 when its material is a metal, else 0.9", "items": {"type": "object", "properties": {
+            "body": text("The body, by uid or name"),
+            "emissivity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Bare metal 0.05 to 0.3, anodized or painted 0.8 to 0.95"}
+        }, "required": ["body", "emissivity"], "additionalProperties": false}},
+        "fans": {"type": "array", "items": {"type": "object", "properties": fan, "required": ["name", "face", "curve"], "additionalProperties": false}},
+        "vents": {"type": "array", "items": {"type": "object", "properties": vent, "required": ["name", "face", "open"], "additionalProperties": false}},
+        "detail": {"type": "string", "enum": ["quick", "normal", "fine"], "default": "normal", "description": "The cells across the bodies' middle dimension: 40, 64 or 100"},
+        "cell_size": number("The cells' size at the bodies (mm) in place of the detail's; a gap between fins needs four")
+    }, "additionalProperties": false})
+}
+
 /// A study's kinds (mitcad#3276, mitcad#3277, mitcad#3279, mitcad#3281,
 /// mitcad#5986, mitcad#6074, mitcad#6076, mitcad#6075, mitcad#6073,
-/// mitcad#6150).
+/// mitcad#6150, mitcad#6433, mitcad#6432).
 fn kind(description: &str) -> Value {
-    json!({"type": "string", "enum": ["static", "modal", "buckling", "thermal", "thermal_stress", "nonlinear", "topology", "print_strength", "propeller", "airflow", "pump", "aerodynamics", "fatigue"], "description": description})
+    json!({"type": "string", "enum": ["static", "modal", "buckling", "thermal", "thermal_stress", "nonlinear", "topology", "print_strength", "propeller", "airflow", "pump", "aerodynamics", "fatigue", "vibration", "drop", "cooling"], "description": description})
 }
 
 fn example_parts() -> Value {
@@ -704,7 +840,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             );
             properties.insert(
                 "kind".to_owned(),
-                kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology, print strength, a propeller's performance, the airflow around the bodies, a pump impeller's performance, an aircraft's aerodynamics, or the fatigue of a static study's bodies under repeated loads"),
+                kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology, print strength, a propeller's performance, the airflow around the bodies, a pump impeller's performance, an aircraft's aerodynamics, the fatigue of a static study's bodies under repeated loads, the vibration of the bodies over a range of frequencies, a drop: the bodies fall on a floor or are struck by a ball, or the temperatures of bodies cooled by still or moving air"),
             );
             json!({
                 "description": "Adds a simulation study of bodies of the design: their supports, loads, load cases, material overrides and mesh and solver settings, kept with the design. One undo step that recomputes nothing. Result: name.",
@@ -744,13 +880,13 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "copy_simulation_study", "name": "Bracket", "new_name": "Bracket thicker"}]
         }),
         "solve_simulation_study" => json!({
-            "description": "Solves a simulation study once its check finds nothing (simulation_check): each body meshed by the analysis mesher (quadratic tetrahedra; a body that cannot be meshed is named with the reason), then solved by MitCad's solver for every load case. Result: study, from_cache, file, vtk, report, and the results in brief as simulation_results gives them (the mesh with each body's checks, the solver, per load case the largest displacement and von Mises stress, the lowest safety factor and the reactions). An airflow study is not meshed: the air around its bodies is solved in cells until the drag settles, minutes on a GPU, and its result has the airflow part.",
+            "description": "Solves a simulation study once its check finds nothing (simulation_check): each body meshed by the analysis mesher (quadratic tetrahedra; a body that cannot be meshed is named with the reason), then solved by MitCad's solver for every load case. Result: study, from_cache, file, vtk, report, and the results in brief as simulation_results gives them (the mesh with each body's checks, the solver, per load case the largest displacement and von Mises stress, the lowest safety factor and the reactions). An airflow study is not meshed: the air around its bodies is solved in cells until the drag settles, minutes on a GPU, and its result has the airflow part. Nor is a cooling study: its air is solved in cells until the temperatures settle, minutes to hours, and its result has the cooling part.",
             "properties": {
                 "name": text("The study"),
                 "cache": text("A results folder: current results are taken from it and new ones written to it (writes files)"),
-                "vtk": text("A .vtu file to write a load case's results to (writes a file); an airflow study's .vtm file, its boxes of cells and its surface beside it"),
+                "vtk": text("A .vtu file to write a load case's results to (writes a file); an airflow or cooling study's .vtm file, its boxes of cells and its surface beside it"),
                 "load_case": text("The VTK file's load case; the first when left out"),
-                "time": number("The VTK file's time (s) in a thermal study over time; the last one solved when left out"),
+                "time": number("The VTK file's time (s) in a thermal study over time (the last one solved when left out) or in a drop study (the highest stress of the whole time when left out)"),
                 "report": text("An HTML file to write the study's report to: its set-up, mesh and results in millimeters, newtons and megapascals (writes a file)"),
                 "gpu": json!({"type": "boolean", "default": true, "description": "Whether the solver may run on the GPU (a large model or an airflow, a GPU that computes); false: the CPU only"})
             },
@@ -786,6 +922,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"name": text("The print strength study")},
             "required": ["name"],
             "examples": [{"cmd": "use_simulation_infill", "name": "PrintStrength1"}]
+        }),
+        "use_simulation_cooling" => json!({
+            "description": "Gives a thermal study the heat transfer coefficients a solved cooling study found: one convection for each face that gives heat to the air, on the bodies both studies have. What an earlier use of the same cooling study put in is replaced. One undo step. Result: study, conditions (the convections put in), replaced, faces, left_out (faces without one).",
+            "properties": {
+                "name": text("The cooling study; its results must be current"),
+                "thermal": text("The thermal study that takes the convections"),
+                "radiation": {"type": "boolean", "default": true, "description": "Whether what the faces radiate is counted in their coefficients; false: the air's part only, for a thermal study with radiation of its own"}
+            },
+            "required": ["name", "thermal"],
+            "examples": [{"cmd": "use_simulation_cooling", "name": "Cooling1", "thermal": "Thermal1"}]
         }),
         _ => return None,
     };

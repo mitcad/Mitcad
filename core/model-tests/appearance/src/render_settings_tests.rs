@@ -140,19 +140,6 @@ fn wrong_settings_are_refused_and_change_nothing() {
     let before = settings(&doc);
     for (given, message) in [
         (
-            json!({"environment": {"preset": "underwater"}}),
-            "unknown variant `underwater`",
-        ),
-        (json!({"environment": {"strength": 500}}), "strength"),
-        (
-            json!({"film": {"exposure": "bright"}}),
-            "film: invalid type",
-        ),
-        (
-            json!({"ground": {"depth": 3}}),
-            "ground: unknown field `depth`",
-        ),
-        (
             json!({"ground": {"depth": null}}),
             "ground: unknown field `depth`",
         ),

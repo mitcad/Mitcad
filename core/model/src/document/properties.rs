@@ -56,7 +56,8 @@ pub(crate) const IDENTITY_SET: &str = "Identity";
 pub(crate) const STANDING_KEYS: [&str; 2] = ["Part number", "Description"];
 
 /// The key of a part's number (mitcad#2138, mitcad#3538).
-pub(crate) const PART_NUMBER_KEY: &str = "Part number";
+#[doc(hidden)]
+pub const PART_NUMBER_KEY: &str = "Part number";
 
 /// The standing row a body listed on its own in the bill of materials has
 /// (mitcad#3538): the Part number its row and a drawing's parts list read.
@@ -105,8 +106,9 @@ impl DocState {
     /// Copies the properties of copied components, occurrences and the
     /// bodies of copied features from `source` (a component's copy, a
     /// design inserted as a component), with the own types they use that
-    /// this design does not define.
-    pub(crate) fn copy_properties(
+    /// this design does not define. The parameters their values refer to are
+    /// named as in the copy, which `params` knows (mitcad#6735).
+    pub(super) fn copy_properties(
         &mut self,
         source: &DocState,
         components: &std::collections::BTreeMap<ComponentUid, ComponentUid>,
@@ -115,6 +117,7 @@ impl DocState {
             crate::ids::OccurrenceUid,
         >,
         features: &std::collections::HashMap<crate::ids::FeatureUid, crate::ids::FeatureUid>,
+        params: &super::copy::CopiedParameters,
     ) {
         for (owner, sets) in &source.properties.owners {
             let target = match owner {
@@ -150,11 +153,26 @@ impl DocState {
                     {
                         property.value = PropertyValue::Text(mine);
                     }
+                    if let PropertyValue::Text(text) = &property.value
+                        && let Some(renamed) = params.property_text(text)
+                    {
+                        property.value = PropertyValue::Text(renamed);
+                    }
                     self.properties.put(target, &group.name, property);
                 }
             }
         }
         self.sync_profile_types();
+    }
+
+    /// Gives `copy` the stored properties of `owner`, both of this design
+    /// (Paste New of a component copied as its bodies, mitcad#6739): the
+    /// own types, the print profiles and the parameters they name are the
+    /// design's, so they stay as they are.
+    pub(super) fn repeat_properties(&mut self, owner: PropertyOwner, copy: PropertyOwner) {
+        if let Some(sets) = self.properties.owners.get(&owner).cloned() {
+            self.properties.owners.insert(copy, sets);
+        }
     }
 
     /// Whether a property owner is part of the definition: a component or
@@ -1831,7 +1849,8 @@ impl<K: Kernel> Document<K> {
     /// (designation, supplier, part number, material, grade), its section
     /// and its length, so that the parts list keeps it as it was listed
     /// when it no longer follows its library.
-    pub(crate) fn library_snapshot(&self, component: ComponentUid) -> Vec<Property> {
+    #[doc(hidden)]
+    pub fn library_snapshot(&self, component: ComponentUid) -> Vec<Property> {
         let mut out: Vec<Property> = self
             .derived_properties(PropertyOwner::Component(component), false, None)
             .into_iter()

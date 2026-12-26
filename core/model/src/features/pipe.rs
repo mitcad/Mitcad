@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::effects::names_participants;
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::geom_ref::PathRef;
 use super::mapping::map_params;
@@ -13,7 +14,8 @@ use super::path::{self, CurvePath, SketchCurves};
 use super::spatial_path::SpatialPath;
 use super::sweep::{PathExtent, ProfileAt, SweepPlace};
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    ToolUse, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Curve3, Kernel};
@@ -834,6 +836,18 @@ impl FeatureInfo for PipeDef {
 
     fn keeps_merged_appearances(&self) -> bool {
         self.keep_appearances && self.operation == Operation::Join
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::by_operation(self.operation, &self.participants)
+    }
+
+    fn stored(&self) -> bool {
+        true
+    }
+
+    fn names_its_bodies(&self) -> bool {
+        names_participants(self.operation, &self.participants)
     }
 }
 

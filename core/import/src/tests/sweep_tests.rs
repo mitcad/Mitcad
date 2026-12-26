@@ -159,9 +159,9 @@ fn sweeps_pipes_and_lofts_of_the_stream_decoder() {
 /// replayed.
 #[test]
 fn sweeps_along_guide_surfaces_take_the_faces_found() {
-    let kernel = || TestKernel {
+    let kernel = || MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     };
     let base = vec![
         rectangle_sketch(0),
@@ -262,9 +262,9 @@ fn a_decoded_face_is_resolved_uniquely_only_with_its_names_and_side() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut doc = Document::new(TestKernel {
+    let mut doc = Document::new(MockKernel {
         face_listing: true,
-        ..TestKernel::default()
+        ..replay_kernel()
     });
     import_design(
         &mut doc,
@@ -467,7 +467,7 @@ fn a_loft_section_of_edges_is_the_face_they_go_round() {
         rectangle_sketch(0),
         extrude(1, 0, "NewBodyFeatureOperation", "d2"),
     ];
-    let mut reference = Document::new(TestKernel::default());
+    let mut reference = Document::new(replay_kernel());
     import_design(
         &mut reference,
         &timeline_dump(block_items.clone()),
@@ -504,9 +504,9 @@ fn a_loft_section_of_edges_is_the_face_they_go_round() {
             "isClosed": false, "isSolid": true, "operation": "NewBodyFeatureOperation"}})
     };
     let replay = |entity: Value| {
-        let mut doc = Document::new(TestKernel {
+        let mut doc = Document::new(MockKernel {
             edge_points: true,
-            ..TestKernel::default()
+            ..replay_kernel()
         });
         let mut items = block_items.clone();
         items.push(loft(entity));

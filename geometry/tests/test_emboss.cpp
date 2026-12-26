@@ -47,6 +47,7 @@
 #include "../src/emboss_projection.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/emboss.hpp"
+#include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/tool.hpp"
 #include "mitcad/geometry/text.hpp"

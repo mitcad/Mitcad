@@ -822,6 +822,16 @@ mod tests {
         );
         assert_eq!(&source[span.start..span.end], "width / pitch");
         assert_eq!(value.unwrap().value, 8.0);
+        // The quotient has no unit, a binding alone has its own.
+        let start = source.rfind("width").unwrap();
+        let (span, value) = inspect(
+            &expr,
+            Span::new(start, start + "width".len()),
+            &(),
+            &EvalContext::default(),
+        );
+        assert_eq!(&source[span.start..span.end], "width");
+        assert_eq!(value, Ok(Quantity::length(40.0)));
     }
     #[test]
     fn every_supported_function_has_help() {

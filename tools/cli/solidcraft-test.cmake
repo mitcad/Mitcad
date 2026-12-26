@@ -6,7 +6,8 @@
 # parameters, sketches); box-fillet-hole is also imported with a parameter
 # changed (--set width=60 mm) and checked against the values worked out for
 # that change; the imported design is saved and opened again, and the
-# container form (a zip of document.json) imports as the JSON does.
+# container form (a zip of document.json) imports as the JSON does, its
+# report written with the design's format.
 #
 # cmake -DCLI=<mitcad-cli> -DDESIGNS=<folder> -DWORK=<folder> -P solidcraft-test.cmake
 
@@ -39,7 +40,7 @@ foreach(design IN LISTS designs)
   if(NOT EXISTS "${expected}")
     continue()
   endif()
-  run("${stem}" import-solidcraft "${design}" --expected "${expected}" --report "${WORK}/${stem}.json"
+  run("${stem}" import-solidcraft "${design}" --expected "${expected}"
       --save "${WORK}/${stem}.mitcad")
   if(NOT output MATCHES "check: passed")
     message(FATAL_ERROR "${stem}: the check did not pass\n${output}")
@@ -87,10 +88,20 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${WORK}/box-fillet-hole.so
 if(NOT result EQUAL 0)
   message(FATAL_ERROR "could not pack the container")
 endif()
+set(report "${WORK}/container-report.json")
+file(REMOVE "${report}")
 run("container" import-solidcraft "${WORK}/box-fillet-hole.solidcraft"
-    --expected "${DESIGNS}/box-fillet-hole.expected.json")
+    --expected "${DESIGNS}/box-fillet-hole.expected.json" --report "${report}")
 if(NOT output MATCHES "check: passed")
   message(FATAL_ERROR "the container: the check did not pass\n${output}")
+endif()
+if(NOT EXISTS "${report}")
+  message(FATAL_ERROR "the container: the import wrote no report\n${output}")
+endif()
+file(READ "${report}" json)
+string(JSON format ERROR_VARIABLE json_error GET "${json}" format)
+if(NOT format STREQUAL "27")
+  message(FATAL_ERROR "the container: the report's format is ${format}, not 27\n${json}")
 endif()
 
 # A file that is no design is refused with a reason.

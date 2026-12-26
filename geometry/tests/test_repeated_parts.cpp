@@ -20,7 +20,6 @@
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
-#include "mitcad/geometry/geometry.hpp"
 #include "mitcad/geometry/repeated_parts.hpp"
 #include "bundled_test.hpp"
 

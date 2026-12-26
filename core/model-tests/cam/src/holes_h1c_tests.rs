@@ -5,6 +5,7 @@
 //! names its feature and thread, and the tapped holes group apart.
 
 use super::*;
+use mitcad_model::notice::FeatureError;
 
 fn tapped_plate() -> Document<MockKernel> {
     let mut doc = plate_with(false);
@@ -283,7 +284,7 @@ fn an_oversize_drill_is_a_post_warning_until_accepted() {
 }
 /// A drilling drills at its plunge feed and its panel hides the feed: a
 /// Spot with a spindle speed and a plunge feed, its tool without speeds,
-/// posts (user's bug 2026-12-14: "Set the operation's feed").
+/// posts.
 #[test]
 fn a_drilling_needs_no_feed_only_its_plunge_feed() {
     let mut doc = tapped_plate();
@@ -534,8 +535,8 @@ fn the_spot_tool_is_a_spot_drill_at_hand_first() {
     assert_eq!(plan["spot"]["depth"], json!(2.25), "{plan:#}");
 }
 
-/// Make Hole Operations taps the tapped groups after their drills (H7a,
-/// 2026-12-15): a Tap of the same holes (Same Thread) to the thread's
+/// Make Hole Operations taps the tapped groups after their drills (H7a): a Tap
+/// of the same holes (Same Thread) to the thread's
 /// depth, with a cutting tap of the thread at hand, else one made to it
 /// (its tap drill the plan's drill, named to be checked); off with
 /// `tap: false`. Added and generated, the drilled-first check passes and
@@ -695,7 +696,7 @@ fn make_hole_operations_taps_the_tapped_holes() {
 }
 
 /// A drilling with Auto Top starts where the earlier operations cut the
-/// stock down about its holes (user 2026-12-15, answer 6b): after a
+/// stock down about its holes: after a
 /// Facing to Z-2 at Z-2, with its Retract 2 above; without the Facing
 /// (suppressed), at the stock's top; with a Top of its own, there.
 #[test]
@@ -745,8 +746,12 @@ fn a_drilling_starts_where_the_stock_is_cut_down() {
     assert!(!drills.is_empty(), "{generated:#}");
     for d in &drills {
         assert_eq!(d["state"], json!("up_to_date"), "{generated:#}");
+        // The height with its unit for the person, for agents and the log
+        // as before (mitcad#6648).
         assert!(
-            d["notes"].to_string().contains("Starts at Z-2,"),
+            notes_of(d).iter().any(|n| n.message
+                == "Starts at Z-2 mm, where the earlier operations cut the stock down to (Auto Top)."
+                && n.agent_text().starts_with("Starts at Z-2, where")),
             "{generated:#}"
         );
     }
@@ -775,7 +780,9 @@ fn a_drilling_starts_where_the_stock_is_cut_down() {
         .unwrap();
     assert_eq!(spot["state"], json!("up_to_date"), "{generated:#}");
     assert!(
-        spot["notes"].to_string().contains("only drills air"),
+        notes_of(spot).iter().any(|n| n.message
+            == "The earlier operations already cut the stock down to Z-2 mm here, below this drilling's Bottom: it only drills air."
+            && n.agent_text().contains(" down to Z-2 here,")),
         "{generated:#}"
     );
     command(
@@ -804,6 +811,16 @@ fn a_drilling_starts_where_the_stock_is_cut_down() {
         .unwrap()
         .to_owned();
     assert!(!text.contains("G0 Z0\n"), "{text}");
+}
+
+/// A generated operation's notes, read back.
+fn notes_of(operation: &Value) -> Vec<FeatureError> {
+    operation["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| FeatureError::from_text(n.as_str().unwrap()))
+        .collect()
 }
 
 /// The tool of a plan's first operation.

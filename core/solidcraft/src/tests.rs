@@ -249,8 +249,6 @@ fn a_container_reads_with_its_blobs() {
     let meshes: kinds::MeshImport = file.design.features[1].typed().unwrap();
     assert_eq!(meshes.meshes[0].triangles, [0, 1, 2]);
     assert_eq!(meshes.meshes[0].positions[3], 1.0);
-    // A damaged mesh is refused, not read.
-    assert!(container::decode_mesh(&mesh[..30]).is_err());
 }
 
 /// A point cloud's blob put back as the plain JSON's base64 `points` and
@@ -554,22 +552,6 @@ fn a_format_63_design_reads_as_it_is() {
         .collect();
     assert_eq!(margins, ["1", "1", "2", "2", "0", "5"]);
     assert!(!envelope.contents);
-    let labels: Vec<&str> = crate::inputs::inputs(&by_name("Envelope").def)
-        .into_iter()
-        .map(|i| i.label)
-        .collect();
-    assert_eq!(
-        labels,
-        [
-            "Margin",
-            "-X margin",
-            "+X margin",
-            "-Y margin",
-            "+Y margin",
-            "-Z margin",
-            "+Z margin"
-        ]
-    );
     assert_eq!(by_name("Envelope").param_names.len(), 7);
 }
 

@@ -22,6 +22,8 @@
 // under it (or clears the selection), the pointer hovers them, Esc ends
 // the tool or clears the selection, Delete deletes what is selected, Enter
 // confirms; the middle button and the wheel pan and zoom the sheet.
+// While a command's panel runs over the sketch (mitcad#6318) the clicks are
+// the panel's picks, Enter its OK and Esc its Cancel.
 //
 // Logs "Drawing sketch editor: opened Sketch1 (view 1, scale 2, turn 30)",
 // "Drawing sketch editor: closed", "Drawing sketch editor picked c3" (or
@@ -32,13 +34,16 @@
 #include <memory>
 #include <vector>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QPointF>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <gp_Ax3.hxx>
 
+#include "../framework/Selection.hpp"
 #include "../sketch/SketchView.hpp"
 #include "../view/ConstrainedCurveLook.hpp"
 #include "SketchSheetMap.hpp"
@@ -141,6 +146,17 @@ public:
   bool sketchBadgesAtArrow() const override { return m_input; }
   const QString& sketchToolIcon() const override { return m_toolIcon; }
   bool sketchConstructionBadge() const override { return m_input && m_construction; }
+  // The view's breaks (mitcad#6318).
+  bool leavesPartsOut() const override { return !m_map.breaks.empty(); }
+  bool leavesOut(const gp_Pnt& point) const override { return m_map.leavesOut(inPlane(point)); }
+  std::vector<std::pair<double, double>> shownParts(const gp_Pnt& from, const gp_Pnt& to) const override {
+    return m_map.shownParts(inPlane(from), inPlane(to));
+  }
+  QPointF stepOnWidget(const gp_Vec& step) const override;
+  // One of the drawing's own sketch tools has the sheet (mitcad#6816,
+  // DrawingSketchEditor::giveWay).
+  bool inputTaken() const override { return m_inputTaken; }
+  void setInputTaken(bool taken) { m_inputTaken = taken; }
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -167,11 +183,29 @@ private:
   quint64 m_cameraChanges = 0;
   QString m_toolIcon;
   bool m_input = false;
+  bool m_inputTaken = false;
   bool m_construction = false;
   bool m_pointsHidden = false;
   bool m_centresShown = true;
   ProjectedLineWidth m_projectedWidth = ProjectedLineWidth::Normal;
   ConstrainedCurveLook m_constrainedLook;
+};
+
+// What the window's running command panel answers about the sheet's clicks
+// and keys (mitcad#6318: Offset, Mirror, Project, … over the open drawing
+// sketch).
+struct SheetCommandCalls {
+  // Whether the input that takes the picks now takes this item, and this
+  // kind of item at all.
+  std::function<bool(const SelectionItem&)> takes;
+  std::function<bool(SelectKind)> takesKind;
+  // The sketch's points and curves the panel's inputs hold.
+  std::function<Selection()> picks;
+  // OK (Enter) and Cancel (Esc).
+  std::function<void()> ok;
+  std::function<void()> cancel;
+  // The index of the sheet shown, for the view's edges.
+  std::function<int()> sheet;
 };
 
 class DrawingSketchEditor : public QObject {
@@ -192,6 +226,29 @@ public:
   bool isActive() const;
   sketch::SketchController& controller() { return *m_controller; }
   SheetSketchView& view() { return *m_view; }
+  // What is selected on the sheet.
+  Selection selection() const;
+  // A command's panel over the sketch (mitcad#6318): the tool and the
+  // selection go, and until endCommand() a click picks for the panel: the
+  // point or curve its input takes, or, for an input that takes edges
+  // (Project), the edge of the view there, on a model space view the drafted
+  // line, arc or circle (mitcad#6831). Logs "Drawing sketch editor command
+  // pick: c3" (an edge: "an edge of the view", a drafted one: "a drafted
+  // line", "a drafted arc" or "a drafted circle", nothing: "nothing").
+  void setCommandCalls(SheetCommandCalls calls) { m_calls = std::move(calls); }
+  void beginCommand();
+  void endCommand();
+  // One of the drawing's own sketch tools (mitcad#6816: Line Type, Hide,
+  // Hatch Fill, Delete Sketch Item) is on, or none any more: the editor's
+  // tool ends and its selection clears, and until giveWay(false) the
+  // sheet's pointer and keys are that tool's. The overlay stays drawn. Logs
+  // "Drawing sketch editor: a tool of the drawing's has the sheet" and
+  // "Drawing sketch editor: has the sheet again".
+  void giveWay(bool toTool);
+  // Marks a panel's places on the sheet: points in the sketch's
+  // coordinates (`{"kind": "point", "at": [x, y, 0]}`), those in a part the
+  // view leaves out not; none: the marks go.
+  void markPlaces(const QJsonArray& places);
   // The model changed: the view's map and the sketch read again.
   void reload();
   // Paints the editor's overlay over the sheet (the sheet's paint).
@@ -205,6 +262,19 @@ private:
   void hoverAt(const QPointF& position);
   void clickAt(const QPointF& position, Qt::KeyboardModifiers modifiers);
   void readMap();
+  // While a command's panel runs (beginCommand): the point or curve at
+  // `position` its input takes, the `drawing_pick` answer for the view's
+  // edge there, on a model space view the `drafting_viewport_curve` one for
+  // its drafted curve (empty: none, or the input takes no edges), and its
+  // click.
+  bool commandRuns() const;
+  SelectionItem commandItemAt(const QPointF& position) const;
+  QJsonObject commandEdgeAt(const QPointF& position) const;
+  void commandClickAt(const QPointF& position, Qt::KeyboardModifiers modifiers);
+  // The edge under the pointer, marked once the pointer rests a moment.
+  void markCommandEdge();
+  // The hover's marks go, as with the pointer off the sheet.
+  void hoverNothing();
 
   DrawingSheetView& m_sheet;
   SketchHost& m_window;
@@ -212,10 +282,15 @@ private:
   std::unique_ptr<SheetSketchHost> m_host;
   sketch::SketchController* m_controller = nullptr;
   QJsonObject m_address;
+  // The view shows the 2D drafting (a model space view, mitcad#6831).
+  bool m_modelSpace = false;
   QString m_hovered;
   bool m_pressed = false;
   bool m_pressMoved = false;
   QPointF m_pressAt;
+  SheetCommandCalls m_calls;
+  QTimer m_edgeTimer;
+  QPointF m_edgeAt;
 };
 
 } // namespace mitcad::drawings

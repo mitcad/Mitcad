@@ -17,6 +17,11 @@ struct is not found.
 
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import kept  # noqa: E402
 
 
 TOKEN = re.compile(r"""
@@ -252,109 +257,127 @@ class Source:
         if self._structs is not None:
             return self._structs
         self._structs = {}
+        texts = kept.Kept("rust-structs", [os.path.abspath(__file__)])
         for rel, text in self.files.items():
             if "struct" not in text:
                 continue
-            toks = self.tokens(rel)
-            for i, token in enumerate(toks):
-                if token != ("id", "struct") or i + 2 >= len(toks) or toks[i + 1][0] != "id":
-                    continue
-                name = toks[i + 1][1]
-                k = i + 2
-                if toks[k] == ("p", "<"):
-                    depth = 0
-                    while k < len(toks):
-                        if toks[k] == ("p", "<"):
-                            depth += 1
-                        elif toks[k] == ("p", ">"):
-                            depth -= 1
-                            if depth == 0:
-                                k += 1
-                                break
-                        k += 1
-                while k < len(toks) and toks[k] not in (("p", "{"), ("p", ";"), ("p", "(")):
-                    k += 1
-                if k >= len(toks) or toks[k] != ("p", "{"):
-                    continue
-                attributes = attributes_before(toks, i)
-                options = serde_options(attributes)
-                rule = (options.get("rename_all") or [None])[0]
-                keys, flattened = struct_fields(toks, k + 1, matching(toks, k), rule)
-                strict = "deny_unknown_fields" in options
-                self._structs.setdefault(name, []).append((rel, keys, flattened or not strict))
+            for name, keys, open_ in texts.of(kept.key(text), lambda: file_structs(self.tokens(rel))):
+                self._structs.setdefault(name, []).append((rel, set(keys), open_))
+        texts.save()
         return self._structs
 
     def enums(self, tag="cmd"):
         """Every variant of every enum tagged with `tag`."""
         variants = []
         marker = f'tag = "{tag}"'
+        texts = kept.Kept("rust-enums", [os.path.abspath(__file__)])
         for rel, text in self.files.items():
             if marker.replace(" ", "") not in text.replace(" ", ""):
                 continue
-            toks = self.tokens(rel)
-            for i, token in enumerate(toks):
-                if token != ("id", "enum") or i + 1 >= len(toks) or toks[i + 1][0] != "id":
-                    continue
-                attributes = attributes_before(toks, i)
-                options = serde_options(attributes)
-                if options.get("tag") != [tag]:
-                    continue
-                k = i + 2
-                while k < len(toks) and toks[k] != ("p", "{"):
-                    k += 1
-                variants += self._variants(rel, toks, toks[i + 1][1], k, options)
+            for enum, names, keys, open_, struct, held, line in texts.of(
+                    kept.key(tag + "\0" + text), lambda: file_variants(text, self.tokens(rel), tag)):
+                keys = set(keys)
+                if held:                # a newtype variant: its struct's fields
+                    found = self.structs().get(struct, []) if struct else []
+                    if len(found) == 1:
+                        _, keys, open_ = found[0]
+                        keys = set(keys)
+                    else:
+                        open_ = True
+                variants += [Variant(enum, name, keys, open_, struct, rel, line) for name in names]
+        texts.save()
         return variants
 
-    def _variants(self, rel, toks, enum, start, options):
+
+def file_structs(toks):
+    """[(name, keys, open)] of a file's structs with named fields."""
+    out = []
+    for i, token in enumerate(toks):
+        if token != ("id", "struct") or i + 2 >= len(toks) or toks[i + 1][0] != "id":
+            continue
+        name = toks[i + 1][1]
+        k = i + 2
+        if toks[k] == ("p", "<"):
+            depth = 0
+            while k < len(toks):
+                if toks[k] == ("p", "<"):
+                    depth += 1
+                elif toks[k] == ("p", ">"):
+                    depth -= 1
+                    if depth == 0:
+                        k += 1
+                        break
+                k += 1
+        while k < len(toks) and toks[k] not in (("p", "{"), ("p", ";"), ("p", "(")):
+            k += 1
+        if k >= len(toks) or toks[k] != ("p", "{"):
+            continue
+        attributes = attributes_before(toks, i)
+        options = serde_options(attributes)
         rule = (options.get("rename_all") or [None])[0]
-        strict = "deny_unknown_fields" in options
-        end = matching(toks, start)
-        text = self.files[rel]
-        out = []
-        i = start + 1
-        while i < end:
-            attributes, i = read_attributes(toks, i)
-            if i >= end:
-                break
-            wire = None
-            if toks[i][0] == "str" and i + 1 < end and toks[i + 1] == ("p", "=>"):
-                wire = toks[i][1]
-                i += 2
-            if toks[i][0] != "id":
-                i += 1
-                continue
-            ident = toks[i][1]
+        keys, flattened = struct_fields(toks, k + 1, matching(toks, k), rule)
+        out.append((name, sorted(keys), flattened or "deny_unknown_fields" not in options))
+    return out
+
+
+def file_variants(text, toks, tag):
+    """[(enum, names, keys, open, struct, whether its fields are the
+    struct's, line)] of a file's enums tagged with `tag`."""
+    out = []
+    for i, token in enumerate(toks):
+        if token != ("id", "enum") or i + 1 >= len(toks) or toks[i + 1][0] != "id":
+            continue
+        options = serde_options(attributes_before(toks, i))
+        if options.get("tag") != [tag]:
+            continue
+        k = i + 2
+        while k < len(toks) and toks[k] != ("p", "{"):
+            k += 1
+        out += enum_variants(text, toks, toks[i + 1][1], k, options)
+    return out
+
+
+def enum_variants(text, toks, enum, start, options):
+    rule = (options.get("rename_all") or [None])[0]
+    strict = "deny_unknown_fields" in options
+    end = matching(toks, start)
+    out = []
+    i = start + 1
+    while i < end:
+        attributes, i = read_attributes(toks, i)
+        if i >= end:
+            break
+        wire = None
+        if toks[i][0] == "str" and i + 1 < end and toks[i + 1] == ("p", "=>"):
+            wire = toks[i][1]
+            i += 2
+        if toks[i][0] != "id":
             i += 1
-            own = serde_options(attributes)
-            if wire is None:
-                wire = (own.get("rename") or [None])[0] or renamed(ident, rule)
-            names = [wire] + [a for a in own.get("alias", []) if a is not True]
-            keys, open_, struct = set(), not strict, None
-            if i < end and toks[i] == ("p", "{"):
-                close = matching(toks, i)
-                field_rule = (own.get("rename_all") or [None])[0]
-                keys, flattened = struct_fields(toks, i + 1, close, field_rule)
-                open_ = open_ or flattened
-                i = close + 1
-            elif i < end and toks[i] == ("p", "("):
-                close = matching(toks, i)
-                inner = [value for kind, value in toks[i + 1:close] if kind == "id"]
-                inner = [name for name in inner if name not in ("Box", "Option")]
-                struct = inner[-1] if inner else None
-                found = self.structs().get(struct, []) if struct else []
-                if len(found) == 1:
-                    _, keys, open_ = found[0]
-                    keys = set(keys)
-                else:
-                    open_ = True
-                i = close + 1
-            line = line_of(text, ident)
-            for name in names:
-                out.append(Variant(enum, name, keys, open_, struct, rel, line))
-            while i < end and toks[i] != ("p", ","):
-                i += 1
+            continue
+        ident = toks[i][1]
+        i += 1
+        own = serde_options(attributes)
+        if wire is None:
+            wire = (own.get("rename") or [None])[0] or renamed(ident, rule)
+        names = [wire] + [a for a in own.get("alias", []) if a is not True]
+        keys, open_, struct, held = set(), not strict, None, False
+        if i < end and toks[i] == ("p", "{"):
+            close = matching(toks, i)
+            field_rule = (own.get("rename_all") or [None])[0]
+            keys, flattened = struct_fields(toks, i + 1, close, field_rule)
+            open_ = open_ or flattened
+            i = close + 1
+        elif i < end and toks[i] == ("p", "("):
+            close = matching(toks, i)
+            inner = [value for kind, value in toks[i + 1:close] if kind == "id"]
+            inner = [name for name in inner if name not in ("Box", "Option")]
+            struct, held = inner[-1] if inner else None, True
+            i = close + 1
+        out.append((enum, names, sorted(keys), open_, struct, held, line_of(text, ident)))
+        while i < end and toks[i] != ("p", ","):
             i += 1
-        return out
+        i += 1
+    return out
 
 
 def attributes_before(toks, i):
@@ -390,7 +413,7 @@ def line_of(text, ident):
 
 
 # The folders the command enums and their structs are read from.
-FOLDERS = ("core/model-api/src", "core/model/src", "core/model-base/src")
+FOLDERS = ("core/model-api/src", "core/model/src", "core/model-commands/src", "core/model-base/src", "core/model-leaves/src", "core/model-cam/src")
 
 
 def commands(root):

@@ -12,8 +12,11 @@
 // (DocumentSession::queriesAsync), so that a pick, a value typed and the
 // view never wait for it; a read that gave way is asked again. The view
 // draws the answer over the bodies (PrintAppearanceView.hpp) and keeps the
-// last one meanwhile. A library appearance whose set the design has without
-// its height image gets it from its source (LibraryTextures).
+// last one meanwhile. A second read then makes the relief as the print gets
+// it and says why when it cannot be printed; OK is off until both are there
+// for what the card asks now (mitcad#6519). A library appearance whose set
+// the design has without its height image gets it from its source
+// (LibraryTextures).
 #include "MainWindow.hpp"
 
 #include <algorithm>
@@ -95,8 +98,9 @@ struct PrintAppearanceCard {
   QByteArray offeredFor;            // the picks and appearance it was offered for
   int changes = 0;                  // of the design beside the card
   QSet<QString> triedSets;          // looks whose height image was asked for by itself
-  // The relief: what is asked for now, what the running read asks and what
-  // the last answer was for (compact JSON, empty for none).
+  // The relief: what is asked for now, what the running read asks, what
+  // the last answer was for and what was then tried as the print gets it
+  // (compact JSON, empty for none).
   QTimer ask;
   QByteArray wanted;
   QVector<QJsonObject> wantedQueries;
@@ -104,13 +108,19 @@ struct PrintAppearanceCard {
   Selection wantedPicks;
   QByteArray asking;
   QByteArray answered;
-  QString error;
+  QByteArray checked;
+  QString error; // of `answered`: the relief or its check refused
   PrintAppearanceReport report;
   int reportOf = 0; // `changes` when it was read
   QJsonObject overlay;
   Selection drawn; // the picks the view's relief is of
 
-  bool answersShown() const { return !wanted.isEmpty() && wanted == answered && wantedOffer.isEmpty(); }
+  // The answer is of what is asked for now.
+  bool current() const { return !wanted.isEmpty() && wanted == answered && wantedOffer.isEmpty(); }
+  // That relief cannot be made; `error` says why.
+  bool refused() const { return current() && !error.isEmpty(); }
+  // Nothing more to wait for: it is there and can be printed, or refused.
+  bool ready() const { return refused() || (current() && wanted == checked); }
 };
 
 bool MainWindow::printAppearanceOpen() const {
@@ -214,6 +224,8 @@ CommandDef MainWindow::printAppearanceCommand() {
     }
     if (picks.isEmpty()) {
       now.wanted.clear();
+      now.answered.clear(); // the same picks again get their relief again
+      now.checked.clear();
       now.overlay = QJsonObject();
       now.drawn.clear();
     }
@@ -222,7 +234,7 @@ CommandDef MainWindow::printAppearanceCommand() {
   def.inputs = {
       selectionInput(kFaces, tr("Faces"), SelectKind::Face | SelectKind::Body, 1, 0)
           .withoutMeshes()
-          .withTooltip(tr("The faces that get relief. Double-click a face for all faces of its body."))
+          .withTooltip(tr("The faces that get relief"))
           .withMissingText([](const CommandState&, const CommandContext&) {
             return tr("Select bodies or faces that show an appearance.");
           })
@@ -320,7 +332,7 @@ CommandDef MainWindow::printAppearanceCommand() {
       valueInput(kDepth, tr("Depth"), ValueKind::Length, QStringLiteral("0.3 mm"))
           .withExactDefault()
           .withStepMinimum(0.0)
-          .withTooltip(tr("How high the relief stands on the faces. 0 takes the relief away."))
+          .withTooltip(tr("How high the relief stands on the faces"))
           .withOnChange([card](CommandState& state, const CommandContext&) {
             if (*card && state.text(kDepth) != (*card)->offeredDepth) {
               (*card)->valuesTouched = true;
@@ -335,11 +347,12 @@ CommandDef MainWindow::printAppearanceCommand() {
           QStringLiteral("triangles"),
           [card](const CommandState&) {
             InputNote note;
-            if (!*card || (*card)->wanted.isEmpty() || !(*card)->error.isEmpty()) {
+            if (!*card || (*card)->wanted.isEmpty() || (*card)->refused()) {
               return note;
             }
-            note.text = (*card)->answersShown() ? printTrianglesText((*card)->report) : tr("Making the relief…");
-            if ((*card)->answersShown()) {
+            const bool ready = (*card)->ready();
+            note.text = ready ? printTrianglesText((*card)->report) : tr("Making the relief…");
+            if (ready) {
               note.notice = printTrianglesWarning((*card)->report);
               note.noticeLevel = NoticeLevel::Warning;
             }
@@ -409,6 +422,7 @@ CommandDef MainWindow::printAppearanceCommand() {
       }
     });
   };
+  def.okWaitsForInspection = true;
   def.inspect = [this, card](const CommandState& state, const CommandContext&) {
     Inspection result;
     if (!*card) {
@@ -446,12 +460,14 @@ CommandDef MainWindow::printAppearanceCommand() {
     const bool asked = wanted != now.wanted;
     now.wanted = wanted;
     result.printOverlay = now.overlay;
-    if (now.wanted == now.answered) {
+    if (now.ready()) {
       result.error = now.error;
-      result.log = printAppearanceLog(now.report);
+      result.log =
+          QStringLiteral("%1; depth %2 mm").arg(printAppearanceLog(now.report)).arg(values.depth, 0, 'f', 2);
     } else {
       // Not from inside the preview, whose highlights read the model next.
       now.ask.start(kSettle);
+      result.waits = tr("Making the relief…");
       result.log = QStringLiteral("making the relief");
     }
     if (asked) {
@@ -550,8 +566,13 @@ LibraryTextureSet MainWindow::heightImageToFetch(const PrintAppearanceCard& card
 
 void MainWindow::askPrintAppearance() {
   const std::shared_ptr<PrintAppearanceCard> card = m_printAppearance;
-  if (!card || !printAppearanceOpen() || card->wanted.isEmpty() || card->wanted == card->answered) {
+  if (!card || !printAppearanceOpen() || card->wanted.isEmpty()) {
     return;
+  }
+  // The relief for the view first, then the same as the print gets it.
+  const bool check = card->wanted == card->answered;
+  if (check && (card->ready() || !card->current())) {
+    return; // there, or the preview asks for the relief of the depth offered
   }
   if (!card->asking.isEmpty()) {
     if (card->asking != card->wanted) {
@@ -560,19 +581,20 @@ void MainWindow::askPrintAppearance() {
     return;
   }
   const QByteArray key = card->wanted;
-  const auto answers = std::make_shared<QVector<QJsonObject>>(card->wantedQueries.size());
+  const QVector<QJsonObject> queries = check ? printAppearanceChecks(card->wantedQueries) : card->wantedQueries;
+  const auto answers = std::make_shared<QVector<QJsonObject>>(queries.size());
   const auto refused = std::make_shared<QString>();
   const bool started =
       !m_documentSession->busy() &&
       m_documentSession->queriesAsync(
-          QStringLiteral("print appearance"), card->wantedQueries,
+          QStringLiteral("print appearance"), queries,
           [answers, refused](int index, const QJsonValue& answer, const QString& error) {
             (*answers)[index] = answer.toObject();
             if (refused->isEmpty()) {
               *refused = error;
             }
           },
-          this, [this, card, key, answers, refused](const DocumentSession::AsyncResult& result) {
+          this, [this, card, key, check, answers, refused](const DocumentSession::AsyncResult& result) {
             card->asking.clear();
             if (card != m_printAppearance || !printAppearanceOpen()) {
               return;
@@ -581,7 +603,17 @@ void MainWindow::askPrintAppearance() {
               card->ask.start(result.cancelled ? kAskAgain : kSettle);
               return;
             }
-            printAppearanceAnswered(key, *answers, refused->isEmpty() ? result.error : *refused);
+            const QString error = refused->isEmpty() ? result.error : *refused;
+            if (!check) {
+              printAppearanceAnswered(key, *answers, error);
+            } else if (key == card->answered) {
+              card->checked = key;
+              card->error = error;
+              m_session->showInputsAgain();
+              m_session->previewAgain();
+            } else {
+              card->ask.start(kSettle); // the picks went and came again meanwhile
+            }
           });
   if (started) {
     card->asking = key;
@@ -594,6 +626,7 @@ void MainWindow::printAppearanceAnswered(const QByteArray& key, const QVector<QJ
                                          const QString& error) {
   PrintAppearanceCard& card = *m_printAppearance;
   card.answered = key;
+  card.checked.clear();
   card.error = error;
   if (error.isEmpty()) {
     card.report = printAppearanceReport(answers);

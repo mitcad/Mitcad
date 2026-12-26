@@ -107,7 +107,9 @@ ParameterSortKey parameterSortKey(const QJsonObject& parameter, ParameterColumn 
   const QString unit = parameter.value(QStringLiteral("unit")).toString();
   const ParameterKind kind = kindOfUnit(unit);
   const bool text = kind == ParameterKind::Text;
-  const bool reference = parameter.value(QStringLiteral("kind")).toString() == QStringLiteral("reference");
+  // Measured, or a linked skeleton's (mitcad#6566): neither has limits here.
+  const QString of = parameter.value(QStringLiteral("kind")).toString();
+  const bool reference = of == QStringLiteral("reference") || of == QStringLiteral("linked");
   const QJsonObject limits = parameter.value(QStringLiteral("limits")).toObject();
   switch (column) {
   case ParameterColumn::Name:

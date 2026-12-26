@@ -5,6 +5,7 @@
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp app/framework/TestDriverOrbitCenter.cpp
 # check-all sources: core/model/src/build core/model/src/document/mount_setup.rs core/model/src/features/joint.rs
 # check-all sources: core/model-build core/model-api/src/build.rs core/vcs/src/library tools/cli
+# check-all sources: app/library/PlacedLooks.cpp
 # check-all sources: tools/ui-scripts/build-mount.mitcad-ui tools/ui-scripts/build-mount.json
 # check-all sources: tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
 # Mount Component (mitcad#4345) through the real UI, the input script

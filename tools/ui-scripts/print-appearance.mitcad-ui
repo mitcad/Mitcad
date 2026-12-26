@@ -8,11 +8,17 @@
 #      while the hole and the face on the print bed stay smooth.
 #   2. A click on the top takes it out of them.
 #   3. Exclude: Holes off, and the hole gets relief too.
-#   4. Depth 0.8 mm, OK: the setting is on the body in one undo step, no
+#   4. OK (mitcad#6519) is off without a pick and, from a change of the
+#      depth, until the relief for it is ready (its read is held by the
+#      driver); the read gives way to another one of the design, is asked
+#      again, and OK is on. The relief of 6 mm runs into itself in the hole:
+#      the card says so and OK stays off.
+#   5. Depth 0.8 mm, OK: the setting is on the body in one undo step, no
 #      step of the timeline.
-#   5. The body's Make card says so and opens the card again: the values,
+#   6. The body's Make card says so and opens the card again: the values,
 #      the picks and the boxes are the ones given; Cancel changes nothing.
-#   6. Undo takes the setting away.
+#   7. Undo takes the setting away.
+#   8. Enter pressed while the relief is being made is OK once it is ready.
 # MITCAD_TEST_PICTURE names the pictures of the card and the relief.
 # Run by tools/ui-print-appearance-test.sh (Linux, Floating and Docked) and
 # tools/ui-windows-print-appearance-test.ps1.
@@ -34,11 +40,12 @@ command make.print_appearance
 wait-log '^Command Print Appearance started' 30
 wait-log '^Panel Print Appearance message: hint: Select bodies or faces that show an appearance[.]$' 30
 wait-idle 30
+expect-widget-property commandOk enabled false
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
 wait-log '^Print Appearance Faces: 1 body ' 30
 wait-log '^Print Appearance: depth 0[.]50* mm from the appearance$' 60
-wait-log '^Inspect Print Appearance: relief on 5 of 7 faces, 2 left out, 0 curved, 0 without an image, 0 flat; [1-9][0-9]* triangles; kinds holes 1, print_bed_face 1$' 60
+wait-log '^Inspect Print Appearance: relief on 5 of 7 faces, 2 left out, 0 curved, 0 without an image, 0 flat; [1-9][0-9]* triangles; kinds holes 1, print_bed_face 1; depth 0[.]50 mm$' 60
 wait-log '^Print overlay: .*, relief [1-9][0-9]* triangle[(]s[)]' 60
 wait-idle 60
 expect-input-text depth '^0[.]50* mm$'
@@ -65,12 +72,40 @@ wait-log '^Print overlay: .*, relief [1-9][0-9]* triangle[(]s[)]' 60
 wait-idle 60
 screenshot '${MITCAD_TEST_PICTURE}-exclude.png'
 
-# 4. Depth and OK.
+# 4. OK while the relief is being made. From here on the steps go on beside
+# its read, as the user does.
+background-job 'print appearance'
+expect-widget-property commandOk enabled true
+mark
+hold-model-query true
+type-in '^Panel Print Appearance input depth at ' '0.7 mm'
+wait-log '^Print Appearance Depth: 0[.]7 mm = ' 20
+wait-log '^Inspect Print Appearance: OK off while it waits: Making the relief…$' 20
+wait-log '^Panel Print Appearance busy: Making the relief…, ' 20
+wait-log '^Computing print appearance started$' 20
+expect-widget-property commandOk enabled false
+# Another read of the design: the relief's gives way and is asked again.
+capture-undo-depth meanwhile
+wait-log '^Computing print appearance: gives way after [0-9]+ ms$' 20
+expect-widget-property commandOk enabled false
+hold-model-query false
+wait-log '^Computing print appearance cancelled after ' 20
+wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, .*; depth 0[.]70 mm$' 60
+expect-widget-property commandOk enabled true
+
+# A relief that cannot be made.
+mark
+type-in '^Panel Print Appearance input depth at ' '6 mm'
+wait-log '^Panel Print Appearance error: .*relief of Body1 would run into itself: choose a smaller Depth' 60
+expect-widget-property commandOk enabled false
+
+# 5. Depth and OK.
 mark
 type-in '^Panel Print Appearance input depth at ' '0.8 mm'
 wait-log '^Print Appearance Depth: 0[.]8 mm = ' 20
-wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, ' 60
+wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, .*; depth 0[.]80 mm$' 60
 wait-idle 60
+expect-widget-property commandOk enabled true
 capture-undo-depth set
 mark
 click-logged '^Panel Print Appearance OK at '
@@ -84,7 +119,7 @@ expect-model-text '{"query":"bodies"}' 0.print_appearance.faces.0 '^F1:top$'
 expect-model-text '{"query":"bodies"}' 0.print_appearance.faces.1 '^null$'
 expect-model-text '{"query":"timeline"}' features.2.name '^null$'
 
-# 5. Opened again from the body's Make card.
+# 6. Opened again from the body's Make card.
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
 wait-log '^Make card: Body1: .*; print appearance: 0[.]80* mm' 30
@@ -97,7 +132,7 @@ reveal-widget makeCardPrintAppearance
 button '^0[.]80* mm deep$' makeCardPrintAppearance
 wait-log '^Make card print appearance: Body1$' 30
 wait-log '^Command Print Appearance started' 30
-wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, ' 60
+wait-log '^Inspect Print Appearance: relief on 5 of 6 faces, 1 left out, .*; depth 0[.]80 mm$' 60
 wait-idle 60
 expect-input-text depth '^0[.]80* mm$'
 expect-input-text detail '^0[.]40* mm$'
@@ -108,10 +143,34 @@ wait-log '^Print overlay: none' 30
 wait-idle 30
 expect-undo-depth ${set} 1
 
-# 6. Undo.
+# 7. Undo.
 mark
 command edit.undo
 wait-log '^Undo: ' 20
 wait-idle 30
 expect-model-text '{"query":"bodies"}' 0.print_appearance '^null$'
+
+# 8. Enter while the relief is being made; nothing is selected before, as
+# in step 1.
+key Escape
+wait-idle 30
+mark
+command make.print_appearance
+wait-log '^Command Print Appearance started' 30
+wait-idle 30
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Inspect Print Appearance: relief on [1-9] of 7 faces, ' 60
+wait-idle 30
+mark
+hold-model-query true
+type-in '^Panel Print Appearance input depth at ' '0.4 mm'
+wait-log '^Computing print appearance started$' 20
+key Return
+hold-model-query false
+wait-log '^Print Appearance: OK waits: Making the relief…$' 20
+wait-log '^Print appearance: depth 0[.]4 mm, .*F1[.]b0 all but 0 face[(]s[)], ' 60
+wait-log '^Done Print Appearance$' 60
+wait-idle 60
+expect-model-text '{"query":"bodies"}' 0.print_appearance.depth '^(0[.]4|0[.]40{6,}[0-9]*)$'
 expect-never 'Recompute failed|The document was read while a job computes it|TestDriver: FAIL'

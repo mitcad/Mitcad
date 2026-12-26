@@ -9,11 +9,12 @@
 // (329, -65.7), closing at (500, 0), where the prism's side has its seam: a
 // closed B-spline that is not periodic. A notch (a cylinder of 0.24, from
 // z = 0.5 to 1) centred on the outline beside the closing point, its near
-// side 2e-5 or 1e-4 from it (the stress corpus' places). The top's outer loop
-// is then the outline from the notch's far side round to the closing point,
-// a sliver from there to the notch, and the notch's edge.
+// side 2e-5 from it (one of the stress corpus' two places; port patch 4066's
+// test dresses the plate with the notch at the other, 1e-4 from it). The
+// top's outer loop is then the outline from the notch's far side round to the
+// closing point, a sliver from there to the notch, and the notch's edge.
 //
-// The rim's walk ended on the side's seam a sliver (4e-5 or 2e-4 along the
+// The rim's walk ended on the side's seam a sliver (4e-5 along the
 // spine) short of the notch's wall, and the piece from the seam to the wall,
 // shorter than any step, dragged: the fillet and the chamfer failed. The
 // seam and the wall's edge lie within the tolerance there: now they are one
@@ -27,7 +28,7 @@
 // Each result is one valid solid. Near the notch it is the plate's dressup
 // less the notch: the volumes in boxes about the notch above its floor agree
 // within 1e-5 with the plate's dressup less the notch at the 1e-4 place (8e-5
-// from the other, a difference of some 1e-6 mm3). Booleans of these bodies
+// from this one, a difference of some 1e-6 mm3). Booleans of these bodies
 // are not reliable where the notch's floor meets the seam (the notched body
 // itself has a vertex there 1e-4 from the seam, its tolerance 0.0019): the
 // boxes start above the floor, and where a box's common comes out empty that
@@ -174,30 +175,23 @@ double volume_in_box(const TopoDS_Shape& shape, double x, double y, double d) {
   return port::count_of(part, TopAbs_SOLID) == 0 ? -1.0 : port::volume_of(part);
 }
 
-// The result at each place against the plate's dressup less the notch at
-// the 1e-4 place (at the 2e-5 place that cut is itself one of the booleans
-// that fail: the chamfer's came out 0.0127 mm3 large in the 6 mm box).
-void check_as_the_plate_less_the_notch(const char*         what,
-                                       const TopoDS_Shape  results[2],
-                                       const TopoDS_Shape& plain) {
-  const double x = kPlaces[1][0], y = kPlaces[1][1];
-  int          compared = 0;
-  for (int place = 0; place < 2; ++place) {
-    for (const double d : {6.0, 2.0, 1.0}) {
-      const double v = volume_in_box(results[place], x, y, d);
-      for (const int ref : {1}) {
-        const double vr = volume_in_box(BRepAlgoAPI_Cut(plain, notch(ref)).Shape(), x, y, d);
-        if (v < 0.0 || vr < 0.0) {
-          std::printf("%s, the notch at place %d, box %g: no common (%g, %g against place %d)\n", what, place, d,
-                      v, vr, ref);
-          continue;
-        }
-        std::printf("%s, the notch at place %d, box %g: %.9f, the plate's less the notch at place %d %.9f\n",
-                    what, place, d, v, ref, vr);
-        CHECK(std::abs(v - vr) < 1e-5);
-        ++compared;
-      }
+// The result against the plate's dressup less the notch at the 1e-4 place
+// (at the 2e-5 place that cut is itself one of the booleans that fail: the
+// chamfer's came out 0.0127 mm3 large in the 6 mm box).
+void check_as_the_plate_less_the_notch(const char* what, const TopoDS_Shape& result, const TopoDS_Shape& plain) {
+  const double       x = kPlaces[1][0], y = kPlaces[1][1];
+  const TopoDS_Shape reference = BRepAlgoAPI_Cut(plain, notch(1)).Shape();
+  int                compared  = 0;
+  for (const double d : {6.0, 2.0, 1.0}) {
+    const double v  = volume_in_box(result, x, y, d);
+    const double vr = volume_in_box(reference, x, y, d);
+    if (v < 0.0 || vr < 0.0) {
+      std::printf("%s, box %g: no common (%g, %g)\n", what, d, v, vr);
+      continue;
     }
+    std::printf("%s, box %g: %.9f, the plate's less the notch %.9f\n", what, d, v, vr);
+    CHECK(std::abs(v - vr) < 1e-5);
+    ++compared;
   }
   CHECK(compared > 0);
 }
@@ -208,18 +202,15 @@ void test_top_loop_rounded_with_the_notch_at_the_closing_point() {
   if (!one_valid_solid("the plate rounded", plain)) {
     return;
   }
-  TopoDS_Shape results[2];
-  for (int place = 0; place < 2; ++place) {
-    const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch(place)).Shape();
-    const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
-    std::printf("the notch at place %d: the top loop of %d edges\n", place, static_cast<int>(loop.size()));
-    CHECK(loop.size() == 3);
-    results[place] = rounded(notched, loop, 0.28);
-    if (!one_valid_solid("  rounded 0.28", results[place])) {
-      return;
-    }
+  const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch(0)).Shape();
+  const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
+  std::printf("the top loop of %d edges\n", static_cast<int>(loop.size()));
+  CHECK(loop.size() == 3);
+  const TopoDS_Shape result = rounded(notched, loop, 0.28);
+  if (!one_valid_solid("rounded 0.28", result)) {
+    return;
   }
-  check_as_the_plate_less_the_notch("rounded", results, plain);
+  check_as_the_plate_less_the_notch("rounded", result, plain);
 }
 
 void test_top_loop_chamfered_with_the_notch_at_the_closing_point() {
@@ -233,21 +224,18 @@ void test_top_loop_chamfered_with_the_notch_at_the_closing_point() {
   if (!one_valid_solid("the plate chamfered", plain)) {
     return;
   }
-  TopoDS_Shape results[2];
-  for (int place = 0; place < 2; ++place) {
-    const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch(place)).Shape();
-    const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
-    const TopoDS_Face              top     = face_at(notched, 1.0);
-    CHECK(loop.size() == 3 && !top.IsNull());
-    if (loop.size() != 3 || top.IsNull()) {
-      return;
-    }
-    results[place] = chamfered(notched, loop, top, 0.4, 0.2);
-    if (!one_valid_solid("  chamfered 0.4 across, 0.2 down", results[place])) {
-      return;
-    }
+  const TopoDS_Shape             notched = BRepAlgoAPI_Cut(flat, notch(0)).Shape();
+  const std::vector<TopoDS_Edge> loop    = edges_at(notched, 1.0);
+  const TopoDS_Face              top     = face_at(notched, 1.0);
+  CHECK(loop.size() == 3 && !top.IsNull());
+  if (loop.size() != 3 || top.IsNull()) {
+    return;
   }
-  check_as_the_plate_less_the_notch("chamfered", results, plain);
+  const TopoDS_Shape result = chamfered(notched, loop, top, 0.4, 0.2);
+  if (!one_valid_solid("chamfered 0.4 across, 0.2 down", result)) {
+    return;
+  }
+  check_as_the_plate_less_the_notch("chamfered", result, plain);
 }
 
 } // namespace

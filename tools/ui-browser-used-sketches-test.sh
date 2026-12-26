@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/BrowserPanel.cpp app/browser/BrowserPanel.hpp app/browser/BrowserController.cpp
 # check-all sources: app/browser/BrowserPreferences.cpp app/browser/BrowserPreferences.hpp app/view/ViewController.cpp
-# check-all sources: app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/framework/TestDriver.cpp tools/cli app/MainWindowBrowserHover.cpp
 # check-all sources: tools/ui-scripts/browser-used-sketches.mitcad-ui tools/ui-scripts/browser-used-sketches.json
 # Show used sketches under their features (mitcad#1699) through the real
 # UI, the shared input script tools/ui-scripts/browser-used-sketches.mitcad-ui

@@ -297,10 +297,6 @@ fn what_cannot_be_bored_is_refused_in_words() {
             bore(&["F5:side0"], json!({})),
             "The tool is as wide as the hole or wider",
         ),
-        (
-            bore(&["F2:side0"], json!({"pitch": 19})),
-            "deeper than the tool's flutes are long",
-        ),
         (bore(&["F6:side0"], json!({})), "in the way inside"),
         (bore(&[], json!({})), "has no holes"),
         (

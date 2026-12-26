@@ -25,3 +25,5 @@ serde_json.workspace = true
 # model already). Tests through the api: core/model-tests/imports
 # (mitcad#831).
 mitcad-model = { workspace = true, features = ["testing"] }
+# The time scale of a slower machine for the tests' own speed checks.
+mitcad-test-time = { path = "../test-time" }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp app/framework/TestDriverModel.cpp
 # check-all sources: app/commands/CommandSupport.cpp app/commands/CommandSupport.hpp app/commands/ExtrudeCommands.cpp
-# check-all sources: core/model core/model-api tools/cli
+# check-all sources: core/model core/model-commands core/model-leaves core/model-cam core/model-api tools/cli
 # The extent of an Extrude of the active component whose profiles are
 # regions of another component's sketch (mitcad#3585): a construction plane
 # of the active component is taken, and a face picked where the profiles

@@ -73,6 +73,9 @@ use mitcad_model_drawing::annotate::{EdgeBreak, EdgeDeviation};
 use mitcad_model_drawing::annotate::ArrowSide;
 // One end of a dimension hidden (mitcad#5481).
 use mitcad_model_drawing::annotate::{DimensionEnd, HIDE_END_TAKEN};
+// A hole callout's pitch circle and placeholders (mitcad#6706).
+use mitcad_model_drawing::annotate::HOLE_CIRCLE_TAKEN;
+use mitcad_model_drawing::hole_words::HoleWords;
 // Colors of texts, symbols and tables, texts apart from lines (mitcad#5680).
 use mitcad_model_drawing::annotate::{COLOR_TAKEN, TextColor};
 // A circle seen tilted, the ellipse the view draws (mitcad#6148).
@@ -83,6 +86,8 @@ use mitcad_model_drawing::annotate::FinishSide;
 // reference/drawing-annotations.md, "Picks of drawn lines").
 use mitcad_model_drawing::annotate::is_center_end;
 use mitcad_model_drawing::annotate::is_view_line_end;
+// Circles and arcs drawn in a view as a dimension's picks (mitcad#6705).
+use mitcad_model_drawing::annotate::is_view_arc;
 use mitcad_model_drawing::clip::ViewMap;
 // Bold, Italic and Underline, and custom tables of the sheet (mitcad#5430).
 use mitcad_model_drawing::compose::{
@@ -148,6 +153,13 @@ pub(crate) use auxiliary_edge::auxiliary_edge;
 // Edges that are no lines and no circles seen as the circle they lie on
 // (mitcad#5409: a bend's edge where a cut wrapped over the bend meets it).
 mod curved_edges;
+// The straight lines drawn in a view, each found once per draw of the view
+// whatever refers to it (mitcad#6724).
+mod drawn_lines;
+pub use drawn_lines::drawn_lines_found;
+// Which of them lead back to themselves, found in one pass (mitcad#6825).
+mod line_loops;
+pub use line_loops::drawn_lines_looked_at;
 // A table docked to the sheet's frame or title block: where the sheet
 // draws it, and its drag's snap onto them (mitcad#5473).
 mod table_dock;
@@ -159,6 +171,8 @@ mod sheet_drawn;
 pub(crate) use sheet_drawn::{adds_on_sheet, snap_new_drawn};
 // A drag of one snaps as a view's (mitcad#5682).
 pub(crate) use sheet_drawn::snap_moved_drawn;
+// Circles and arcs drawn in a view as a dimension's picks (mitcad#6705).
+mod view_arcs;
 
 /// A pick as a command gives it: model topology, or a point on the sheet
 /// (mm) where the nearest pick of the view is found; or a line, an arc or
@@ -408,9 +422,31 @@ pub(super) struct AddAnnotationCommand {
     /// shown.
     #[serde(default)]
     hide_end: Option<DimensionEnd>,
+    /// A hole callout's line of the circle its holes lie on (mitcad#6706):
+    /// its diameter, and how the holes are spaced on it.
+    #[serde(default)]
+    pitch_circle: bool,
+    #[serde(default)]
+    angular_spacing: bool,
+    /// Its own color (mitcad#6704), as its edit sets it; `null`: Auto, the
+    /// sheet's ink. Left out: a dimension takes the drawing's New Dimension
+    /// Color, anything else is Auto.
+    #[serde(default, deserialize_with = "present")]
+    color: Option<Option<AnnotationColor>>,
 }
 
 impl AddAnnotationCommand {
+    /// The color a new annotation of this kind gets (mitcad#6704): the one
+    /// given, else what the drawing's settings give its kind.
+    fn color_of(
+        &self,
+        kind: AnnotationType,
+        defaults: &DrawingDefaults,
+    ) -> Option<AnnotationColor> {
+        self.color
+            .unwrap_or_else(|| defaults.new_annotation_color(kind))
+    }
+
     /// Whether a line's or an arc's pen is given: `pen`, `width` or
     /// `pattern`.
     fn has_pen(&self) -> bool {
@@ -570,6 +606,12 @@ pub(super) struct EditAnnotationCommand {
     /// radius's first or second end; `null`: both shown again.
     #[serde(default, deserialize_with = "present")]
     hide_end: Option<Option<DimensionEnd>>,
+    /// A hole callout's line of the circle its holes lie on (mitcad#6706):
+    /// its diameter, and how the holes are spaced on it.
+    #[serde(default)]
+    pitch_circle: Option<bool>,
+    #[serde(default)]
+    angular_spacing: Option<bool>,
     /// The undo step's name when another command edits through this one
     /// (mitcad#5676: Apply Template Format); never read from a command.
     #[serde(skip)]
@@ -734,6 +776,12 @@ impl EditAnnotationCommand {
         self.refs.is_some() || self.angle.is_some() || self.spacing.is_some()
     }
 
+    /// Whether it sets a hole callout's line of the circle its holes lie
+    /// on (mitcad#6706).
+    fn sets_hole_circle(&self) -> bool {
+        self.pitch_circle.is_some() || self.angular_spacing.is_some()
+    }
+
     /// Whether it sets the annotation's color (mitcad#3188) or its texts'
     /// (mitcad#5680).
     fn sets_color(&self) -> bool {
@@ -772,6 +820,7 @@ impl EditAnnotationCommand {
             && !self.sets_sector()
             && self.rectangle.is_none()
             && self.hide_end.is_none()
+            && !self.sets_hole_circle()
             && self.style.is_none()
             && self.custom_table_edit.is_none()
     }
@@ -809,6 +858,7 @@ impl EditAnnotationCommand {
             && !self.sets_sector()
             && self.rectangle.is_none()
             && self.hide_end.is_none()
+            && !self.sets_hole_circle()
             && self.style.is_none()
             && self.custom_table_edit.is_none()
     }
@@ -1091,6 +1141,13 @@ fn view_line_pick(item: &SketchItem) -> Option<ViewPick> {
     let SketchItem::Line { id, refs, .. } = item else {
         return None;
     };
+    ref_pick(refs, Drawn::ViewLine { line: *id })
+}
+
+/// The pick of an item drawn in a view by what it is (`drawn`), on the body
+/// and the edge or face of the first of its points' references `refs`; None
+/// when none refers to an edge or a face.
+fn ref_pick(refs: &[Option<ViewPick>], drawn: Drawn) -> Option<ViewPick> {
     refs.iter()
         .flatten()
         .find(|r| r.edge.is_some() != r.face.is_some())
@@ -1102,7 +1159,7 @@ fn view_line_pick(item: &SketchItem) -> Option<ViewPick> {
             point: None,
             on_face: None,
             on_cut: None,
-            drawn: Some(Drawn::ViewLine { line: *id }),
+            drawn: Some(drawn),
             side: None,
             outline: None,
             extreme: None,
@@ -1412,6 +1469,9 @@ pub(super) struct ViewAt<'a> {
     /// The straight lines drawn in it (mitcad#4500): what an angle's pick
     /// of one ([`Drawn::ViewLine`]) is found again by.
     view_lines: Vec<SketchItem>,
+    /// The circles and arcs drawn in it (mitcad#6705): what a dimension's
+    /// pick of one ([`Drawn::ViewArc`]) is found again by.
+    view_arcs: Vec<SketchItem>,
     /// Whether a click offers where its edge extensions' lines cross as
     /// points (mitcad#4117): for a dimension's picks (a linear, an
     /// ordinate, a baseline or a chain dimension, the Dimension tool's
@@ -1448,6 +1508,9 @@ pub(super) struct ViewAt<'a> {
     /// [`pick_cache::lines_near`]), by their indices among those it shows,
     /// made when first asked for them; None when it cannot be made.
     near_lines: std::cell::RefCell<Vec<pick_cache::NearLines>>,
+    /// What the straight lines drawn in it are found as, each worked out
+    /// once (mitcad#6724), and which lead back to themselves (mitcad#6825).
+    lines_found: drawn_lines::LinesFound,
 }
 
 impl ViewAt<'_> {
@@ -4148,22 +4211,21 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             .filter(|a| a.kind == AnnotationType::CenterMark)
             .flat_map(|a| a.picks.iter().map(|p| (p.clone(), a.reach)))
             .collect();
-        // Its straight lines drawn in it (mitcad#4500).
-        let view_lines: Vec<SketchItem> = def
-            .map(|v| {
-                v.sketch
-                    .iter()
-                    .filter(|i| matches!(i, SketchItem::Line { .. }))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default();
+        // Its straight lines drawn in it (mitcad#4500), its circles and
+        // arcs (mitcad#6705).
+        let drawn_in_it = |keep: fn(&SketchItem) -> bool| -> Vec<SketchItem> {
+            def.map(|v| v.sketch.iter().filter(|i| keep(i)).cloned().collect())
+                .unwrap_or_default()
+        };
+        let view_lines = drawn_in_it(|i| matches!(i, SketchItem::Line { .. }));
+        let view_arcs = drawn_in_it(|i| matches!(i, SketchItem::Arc { .. }));
         Ok(ViewAt {
             center_marks: def.is_some_and(|v| v.center_marks),
             hidden_marks: def.map(|v| v.hidden_marks.clone()).unwrap_or_default(),
             marked,
             drawn_by,
             view_lines,
+            view_arcs,
             crossings: false,
             from_edge: None,
             quadrants: false,
@@ -4187,6 +4249,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             separator: drawing.defaults.decimal_separator,
             extension_gap: drawing.defaults.extension_gap(),
             mark_tips: std::cell::OnceCell::new(),
+            lines_found: drawn_lines::LinesFound::default(),
         })
     }
 
@@ -4343,6 +4406,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         // Measured on these picks below, not through `measured`
         // (mitcad#3178).
         angle_on_straight_edges(self, &view, kind, &picks).map_err(ApiError)?;
+        view_arcs::sized(&view, kind, &picks).map_err(ApiError)?;
         let frame = view.frame();
         let mut template = ViewAnnotation::new(first, kind, Vec::new());
         template.height = c.height;
@@ -4359,6 +4423,12 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         // One end hidden (mitcad#5481); its check refuses it where its kind
         // takes none.
         template.hide_end = c.hide_end;
+        // The line of the circle its holes lie on (mitcad#6706); its check
+        // refuses one on another type.
+        template.pitch_circle = c.pitch_circle;
+        template.angular_spacing = c.angular_spacing;
+        // Its color, or the drawing's New Dimension Color (mitcad#6704).
+        template.color = c.color_of(kind, &old.defaults);
         // A new hole callout keeps its text from its hole's centre
         // (mitcad#2212).
         template.text_from_center = kind == AnnotationType::HoleCallout;
@@ -4625,7 +4695,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             // pick gives no hole or circle.
             if kind == AnnotationType::HoleCallout {
                 let units = sheet_units(self, &old, si).map_err(ApiError)?;
-                hole_callout_lines_of(self, &annotation.picks[0], units).map_err(ApiError)?;
+                hole_words_of(self, &annotation.picks[0], units).map_err(ApiError)?;
             }
             // Drawn from its picks alone: refused when they cannot draw it
             // (mitcad#729: parallel edges meet nowhere).
@@ -4735,6 +4805,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             if c.hide_end.is_some() {
                 return Err(ApiError(HIDE_END_TAKEN.to_owned()));
             }
+            if c.sets_hole_circle() {
+                return Err(ApiError(HOLE_CIRCLE_TAKEN.to_owned()));
+            }
             if c.sets_sector() {
                 return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
             }
@@ -4842,6 +4915,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.edge_break.is_none()
             && c.arrows.is_none()
             && c.hide_end.is_none()
+            && !c.sets_hole_circle()
             && !c.sets_sector()
             && c.style.is_none()
             && c.custom_table_edit.is_none();
@@ -4905,6 +4979,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 || c.edge_break.is_some()
                 || c.arrows.is_some()
                 || c.hide_end.is_some()
+                || c.sets_hole_circle()
                 || c.sets_sector()
             {
                 return Err(ApiError(if note.finish.is_some() {
@@ -5292,6 +5367,14 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         // where its pick is seen.
         if let Some(hide_end) = c.hide_end {
             annotation.hide_end = hide_end;
+        }
+        // A hole callout's line of the circle its holes lie on
+        // (mitcad#6706); its check refuses one on another type.
+        if let Some(on) = c.pitch_circle {
+            annotation.pitch_circle = on;
+        }
+        if let Some(on) = c.angular_spacing {
+            annotation.angular_spacing = on;
         }
         // An angle's sector (mitcad#4500): its rays' ways as given, or Flip
         // to Supplementary Angle (with its picks as seen, below).
@@ -5908,7 +5991,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             if let Some(side) = tangents::tangent_of(self, &view, &found.pick, from_view) {
                 answer["tangent"] = json!(side.key());
             }
-            if let Some(feature) = self.round_feature(&view, &found.pick) {
+            // Not of a circle or an arc drawn in the view (mitcad#6705): the
+            // edge its pick is on is only what it refers to.
+            if !is_view_arc(&found.pick)
+                && let Some(feature) = self.round_feature(&view, &found.pick)
+            {
                 answer["feature"] = json!(feature);
             }
             // For a dimension whose picks choose its type (no type or want
@@ -5978,10 +6065,16 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 Some(Drawn::ExtensionLine { .. }) => Some("edge_extension"),
                 Some(Drawn::ViewLine { .. }) if is_view_line_end(&found.pick) => Some("line_end"),
                 Some(Drawn::ViewLine { .. }) => Some("line"),
-                _ => None,
+                // A circle or an arc drawn in the view (mitcad#6705), its
+                // centre or its tangent point.
+                _ => view_arcs::word(&view, &found.pick),
             };
             if let Some(kind) = sheet_line {
                 answer["drawn_line"] = json!(kind);
+            }
+            // Marked along itself, thin, as a line drawn in the view.
+            if is_view_arc(&found.pick) && whole(&found.pick) {
+                answer["items"][0]["pen"] = json!(Pen::Thin.name());
             }
             if let Some([a, b]) = found.line {
                 if sheet_line.is_none() {
@@ -6438,25 +6531,26 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                         }
                         // The hole's lines in the entry, what Replace Value
                         // takes the place of (mitcad#2054).
-                        AnnotationType::HoleCallout => {
-                            hole_callout_lines_of(self, &annotation.picks[0], words_units).and_then(
-                                |lines| {
-                                    let text =
-                                        annotate::hole_callout_text(&lines, &annotation.format)
-                                            .join("\n");
-                                    entry["measured"] = json!(lines.join("\n"));
-                                    entry["lines"] = json!(lines);
-                                    self.lay_out_annotation(
-                                        annotation,
-                                        v,
-                                        words_units,
-                                        &datums,
-                                        Some(text.as_str()),
-                                        defaults,
-                                    )
-                                },
+                        AnnotationType::HoleCallout => hole_words_of(
+                            self,
+                            &annotation.picks[0],
+                            words_units,
+                        )
+                        .and_then(|words| {
+                            let written = WrittenCallout::of(annotation, &words, words_units);
+                            written.add_to(&mut entry, &words);
+                            self.lay_out_annotation(
+                                annotation,
+                                v,
+                                words_units,
+                                &datums,
+                                Some(written.text.as_str()),
+                                defaults,
                             )
-                        }
+                            .map(|(laid, value, text, warning)| {
+                                (laid, value, text, warning.or(written.warning))
+                            })
+                        }),
                         _ => self.lay_out_annotation(
                             annotation,
                             v,
@@ -6542,10 +6636,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     match &drawn {
                         // On a body the view alone hides (mitcad#6258):
                         // where it was placed when it is not found there.
-                        Ok(v) if item.refs().iter().flatten().any(|p| v.hides(p)) => Ok(self
-                            .drawn_followed(v, item)
-                            .unwrap_or_else(|_| item.clone())),
-                        Ok(v) => self.drawn_followed(v, item),
+                        Ok(v) if item.refs().iter().flatten().any(|p| v.hides(p)) => {
+                            Ok(drawn_item(self, v, item))
+                        }
+                        Ok(v) => drawn_lines::followed(self, v, item),
                         Err(_) => Err(VIEW_NOT_DRAWN.to_owned()),
                     }
                 })
@@ -6558,7 +6652,13 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 .collect();
             // Its parametric sketches solved (mitcad#5811): their curves,
             // hidden ones too, bound its hatches and theirs.
-            let sketches = super::drawing_sketches::drawn_sketches(self, view, drawn.as_ref().ok());
+            let on = super::drawing_sketches::SketchOn {
+                drawing,
+                si,
+                view: view.id,
+            };
+            let sketches =
+                super::drawing_sketches::drawn_sketches(self, on, view, drawn.as_ref().ok());
             let drawn_items: Vec<SketchItem> = if sketches.is_empty() {
                 drawn_items
             } else {
@@ -6869,6 +6969,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         }
         // One end hidden as given (mitcad#5481), where its kind takes one.
         annotation.hide_end = c.hide_end.filter(|_| kind.takes_hide_end());
+        // A hole callout's line of its holes' circle (mitcad#6706).
+        let callout = kind == AnnotationType::HoleCallout;
+        annotation.pitch_circle = c.pitch_circle && callout;
+        annotation.angular_spacing = c.angular_spacing && callout;
         Ok((annotation, seen))
     }
 
@@ -6923,6 +7027,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         annotation: &ViewAnnotation,
     ) -> Result<Vec<Seen>, String> {
         angle_on_straight_edges(self, view, annotation.kind, &annotation.picks)?;
+        view_arcs::sized(view, annotation.kind, &annotation.picks)?;
         let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
         let seen = annotation
             .picks
@@ -7075,12 +7180,15 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             annotation.id = next;
             annotation.kept_from = Some(name.clone());
+            // A dimension of the drawing's own from now on: a new one, in
+            // the drawing's New Dimension Color (mitcad#6704).
+            annotation.color = old.defaults.new_annotation_color(annotation.kind);
             annotation.check().map_err(refused)?;
             // Drawn from its own picks from now on: they must draw it.
             let seen = self.annotation_seen(&view, &annotation).map_err(refused)?;
             annotate::measure(&annotation, &seen).map_err(refused)?;
             if annotation.kind == AnnotationType::HoleCallout {
-                hole_callout_lines_of(self, &annotation.picks[0], words).map_err(refused)?;
+                hole_words_of(self, &annotation.picks[0], words).map_err(refused)?;
             }
             annotate::keep_tip_along(&mut annotation, &seen);
             kept.push(annotation);
@@ -7154,15 +7262,104 @@ fn sheet_units<K: Kernel>(
     Ok(WordUnits::new(units.symbol, units.mm))
 }
 
-/// A drawing's hole callout's lines (mitcad#2054): the model's hole
-/// callout's of the hole or circle its pick names, worked out now, so that
-/// they follow the hole's size, depth and thread. Why there are none, in
-/// words, when the pick gives no hole or circle.
-fn hole_callout_lines_of<K: Kernel>(
+/// A drawing's hole callout as its sheet writes it.
+struct WrittenCallout {
+    /// The hole's lines, with the line of the circle its holes lie on
+    /// while the callout asks for it: what Replace Value takes the place of.
+    lines: Vec<String>,
+    /// All it writes, its lines split at line breaks.
+    text: String,
+    /// The placeholders of its Replace Value that MitCad does not know, and
+    /// those the holes have no value for, as typed (mitcad#6706).
+    unknown: Vec<String>,
+    missing: Vec<String>,
+    warning: Option<String>,
+}
+
+impl WrittenCallout {
+    fn of(annotation: &ViewAnnotation, words: &HoleWords, units: WordUnits) -> Self {
+        let units = units.drawing();
+        let mut lines = words.lines.clone();
+        let (diameter, spacing) = (annotation.pitch_circle, annotation.angular_spacing);
+        lines.extend(
+            words
+                .circle
+                .and_then(|circle| circle.line(diameter, spacing, units)),
+        );
+        // Its Replace Value filled from the hole as it is now.
+        let mut format = annotation.format.clone();
+        let filled = match &format.replace {
+            Some(replace) => words.fill(replace, units),
+            None => Default::default(),
+        };
+        let replaced = format
+            .replace
+            .as_ref()
+            .is_some_and(|text| !text.trim().is_empty());
+        if replaced {
+            format.replace = Some(filled.text);
+        }
+        let warning = if !filled.missing.is_empty() {
+            Some(
+                "Replace Value has a placeholder these holes have no value for: a pitch circle \
+                 needs three or more holes on one circle, an angle even spacing on it"
+                    .to_owned(),
+            )
+        } else if diameter && !replaced && words.circle.is_none() {
+            Some(
+                "the holes are on no one circle, so the callout has no pitch circle line"
+                    .to_owned(),
+            )
+        } else if spacing && !replaced && words.circle.is_none_or(|c| c.spacing.is_none()) {
+            Some(
+                "the holes are not evenly spaced on one circle, so the callout has no angular \
+                 spacing"
+                    .to_owned(),
+            )
+        } else {
+            None
+        };
+        Self {
+            text: annotate::hole_callout_text(&lines, &format).join("\n"),
+            lines,
+            unknown: filled.unknown,
+            missing: filled.missing,
+            warning,
+        }
+    }
+
+    /// Its entry in the `drawing` query: the hole's lines, the circle its
+    /// holes lie on (`null`: none) and the placeholders left as typed.
+    fn add_to(&self, entry: &mut Value, words: &HoleWords) {
+        entry["measured"] = json!(self.lines.join("\n"));
+        entry["lines"] = json!(self.lines);
+        entry["quantity"] = json!(words.count);
+        entry["hole_circle"] = json!(words.circle.map(|circle| {
+            json!({
+                "diameter": circle.diameter,
+                "angle": circle.spacing.map(|even| even.angle.to_degrees()),
+                "full": circle.spacing.is_some_and(|even| even.full),
+            })
+        }));
+        if !self.unknown.is_empty() {
+            entry["unknown_placeholders"] = json!(self.unknown);
+        }
+        if !self.missing.is_empty() {
+            entry["missing_placeholders"] = json!(self.missing);
+        }
+    }
+}
+
+/// What a drawing's hole callout writes of its hole (mitcad#2054): the
+/// model's hole callout's lines of the hole or circle its pick names,
+/// worked out now, so that they follow the hole's size, depth, thread,
+/// copies and circle. Why there are none, in words, when the pick gives no
+/// hole or circle.
+fn hole_words_of<K: Kernel>(
     doc: &Document<K>,
     pick: &ViewPick,
     units: WordUnits,
-) -> Result<Vec<String>, String> {
+) -> Result<HoleWords, String> {
     if pick.edge.is_none() && pick.face.is_none() {
         return Err("a hole callout points at a hole: a circle or a round face".to_owned());
     }
@@ -7184,7 +7381,7 @@ fn hole_callout_lines_of<K: Kernel>(
             })?
         }
     };
-    doc.hole_callout_lines(&measured, &picks, units.drawing())
+    doc.hole_callout_words(&measured, &picks, units.drawing())
 }
 
 /// The picks of the drawing's own annotation a model annotation is kept as
@@ -7406,6 +7603,7 @@ fn retyped<K: Kernel>(
         Asked::Type(kind) => (kind, picks, found, None),
     };
     angle_on_straight_edges(doc, view, kind, &picks).map_err(ApiError)?;
+    view_arcs::sized(view, kind, &picks).map_err(ApiError)?;
     let old = annotation.kind;
     if kind == old {
         // A linear one's direction where it measures nothing between the
@@ -7728,7 +7926,8 @@ trait DrawingAnnotationsLocal<K: Kernel> {
 
     /// A line or an arc drawn in a view as the view draws it now
     /// (mitcad#3323): through what its references find, or why it is
-    /// drawn where it was placed.
+    /// drawn where it was placed (a reference that leads back to the item
+    /// itself too, mitcad#6719).
     fn drawn_followed(&self, view: &ViewAt<'_>, item: &SketchItem) -> Result<SketchItem, String>;
 
     /// The references given for a new line's or arc's points, checked on
@@ -7844,7 +8043,16 @@ trait DrawingAnnotationsLocal<K: Kernel> {
     /// pattern's centre out past the pick's circle, a centre mark's line
     /// from the circle's centre out past its rim, a centreline as drawn,
     /// as lines. Why not, when the annotation drawing it or a pick is gone.
+    /// A line drawn in the view is worked out once (mitcad#6724).
     fn resolve_drawn(
+        &self,
+        view: &ViewAt<'_>,
+        pick: &ViewPick,
+        drawn: Drawn,
+    ) -> Result<Found, String>;
+
+    /// [`Self::resolve_drawn`] worked out now, whatever is kept.
+    fn work_out_drawn(
         &self,
         view: &ViewAt<'_>,
         pick: &ViewPick,
@@ -7854,7 +8062,8 @@ trait DrawingAnnotationsLocal<K: Kernel> {
     /// The centre lines a view draws as picks of their own (mitcad#1693):
     /// its centre marks' lines, its centre patterns' radial lines and its
     /// centrelines, each with its drawn line (view mm); with `circles`, its
-    /// centre patterns' circles instead.
+    /// centre patterns' circles instead, and for a dimension the circles and
+    /// arcs drawn in it (mitcad#6705).
     fn drawn_candidates(
         &self,
         view: &ViewAt<'_>,
@@ -8500,6 +8709,10 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 .collect()
         };
         let drawn_ms = started.elapsed().as_secs_f64() * 1e3 - pickable_ms;
+        // The centres and tangent points of the circles and arcs drawn in
+        // the view (mitcad#6705), for a dimension's clicks.
+        let from_view = from.map(|f| map.view_point(f));
+        let candidates = view_arcs::with_points(self, view, candidates, want, from_view, false);
         // Within reach first, so that a costlier test (a free-form edge's,
         // mitcad#3178) runs on the few within reach.
         let nearest = |keep: &dyn Fn(&Candidate) -> bool, within: f64| {
@@ -8737,6 +8950,9 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0))
         };
+        // A circle or an arc drawn in the view that refers to the model
+        // (mitcad#6705), for a dimension's clicks only.
+        let view_arc_nearest = || view_arcs::nearest(self, view, q, reach);
         // The nearer of the model's pick and the one drawn, the model's
         // when they are as near.
         let either =
@@ -8784,6 +9000,9 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                         nearest(&|c: &Candidate| whole(&c.pick), reach).map(own_edge),
                         view_line_nearest(),
                     );
+                    // A circle or an arc drawn there (mitcad#6705): a linear
+                    // dimension measures from its centre.
+                    let model = either(model, view_arc_nearest());
                     // The line across a thread's end (mitcad#5472) when
                     // nearer, for a dimension's clicks: a straight line a
                     // linear dimension measures from.
@@ -8828,16 +9047,16 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             Want::Straight => either(nearest(&is_straight, reach), drawn_nearest(false)),
             Want::Point => nearest(&is_point, point_reach.max(reach))
                 .or_else(|| {
-                    // A circle's rim or a round face: its centre.
-                    nearest(&is_round, reach).map(|mut c| {
-                        c.pick.point = Some(PickPoint::Center);
-                        c.found.seen = Seen::Point(c.found.seen.point());
-                        c
-                    })
+                    // A circle's rim or a round face: its centre; of a
+                    // circle or an arc drawn in the view too (mitcad#6705).
+                    either(nearest(&is_round, reach), view_arc_nearest()).map(view_arcs::centre_of)
                 })
                 .or_else(center_line),
             Want::Line => nearest(&is_line, reach),
-            Want::Circle => nearest(&is_round, reach),
+            // The right-click menu's round (mitcad#4285), one drawn in the
+            // view too (mitcad#6705); a center mark's click, no dimension's,
+            // takes none drawn.
+            Want::Circle => either(nearest(&is_round, reach), view_arc_nearest()),
             Want::Snap => nearest(&is_point, point_reach.max(reach)).or_else(on_centre_line),
             // A datum label (mitcad#1296): as Any, else a planar face seen
             // face on under the click.
@@ -8950,6 +9169,10 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         let eye = view.placed.spec.toward_eye;
         // Every one, those a plain click does not take too (mitcad#3175).
         let candidates = self.pickable(view, want, from, true);
+        // The points of the circles and arcs drawn in the view
+        // (mitcad#6705).
+        let from_view = from.map(|f| map.view_point(f));
+        let candidates = view_arcs::with_points(self, view, candidates, want, from_view, true);
         let is_line = |c: &Candidate| whole(&c.pick) && matches!(c.found.seen, Seen::Line(..));
         let is_round = |c: &Candidate| whole(&c.pick) && c.found.seen.is_round();
         // How far from the press a pick of what is wanted is taken, as a
@@ -9053,6 +9276,20 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 if distance <= reach {
                     take(c, distance, foot);
                 }
+            }
+        }
+        // The circles and arcs drawn in the view (mitcad#6705), for a linear
+        // dimension and the right-click menu; for a point's click by their
+        // centres. The Auto's, a radius's and a diameter's are above.
+        if matches!(want, Want::Any | Want::Circle | Want::Point) {
+            for (distance, c) in view_arcs::within(self, view, q, reach) {
+                let foot = c.found.seen.nearest(q);
+                let c = if want == Want::Point {
+                    view_arcs::centre_of(c)
+                } else {
+                    c
+                };
+                take(c, distance, foot);
             }
         }
         // A thread's line the view draws (mitcad#4573), for the Dimension
@@ -9796,7 +10033,17 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                     );
                 }
                 None => Found {
-                    seen: Seen::Line(a, b),
+                    seen: match line.seen_arc(|p| spec.project(p)) {
+                        // An arc of a curved fold's crease (mitcad#6787).
+                        Some((center, radius, [start, end])) => Seen::Circle {
+                            center,
+                            radius,
+                            end_on: true,
+                            across: [1.0, 0.0],
+                            arc: Some((start, end)),
+                        },
+                        None => Seen::Line(a, b),
+                    },
                     at: middle,
                 },
             });
@@ -10071,8 +10318,11 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         if let Some(chosen) = thread_picks::end_alone(self, view, &picks) {
             return chosen;
         }
-        self.chosen_as_picked(view, picks, found, at)
-            .map(|chosen| thread_picks::threaded(self, view, chosen))
+        let chosen = self
+            .chosen_as_picked(view, picks, found, at)
+            .map(|chosen| thread_picks::threaded(self, view, chosen))?;
+        view_arcs::sized(view, chosen.kind, &chosen.picks)?;
+        Ok(chosen)
     }
 
     fn chosen_as_picked(
@@ -10460,8 +10710,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             // a table.
             style: c.style.unwrap_or_default(),
             table: table.then(|| c.custom_table.clone().unwrap_or_default()),
-            // Auto, set by its edit (mitcad#5680).
-            color: None,
+            // Auto unless given (mitcad#5680, mitcad#6704).
+            color: c.color.flatten(),
             text_color: None,
         };
         note.check().map_err(ApiError)?;
@@ -10477,6 +10727,10 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         c: AddAnnotationCommand,
         id: u32,
     ) -> Result<Value, ApiError> {
+        // It keeps the sheet's ink, as its edit says (mitcad#5680).
+        if c.color.is_some() {
+            return Err(ApiError(COLOR_TAKEN.to_owned()));
+        }
         if !c.picks.is_empty()
             || c.along.is_some()
             || c.reference.is_some()
@@ -10581,8 +10835,9 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                     "`refs` gives one reference, or null, for each of its points".to_owned(),
                 ));
             }
-            self.checked_refs(&old, si, view, &item, &c.refs)?;
             item.set_refs(c.refs.clone());
+            check_ref_loops(&old, si, view, std::slice::from_ref(&item))?;
+            self.checked_refs(&old, si, view, &item, &c.refs)?;
         }
         let mut changed = old.clone();
         let id = match c.view {
@@ -10676,8 +10931,11 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 vec![None, first],
             ];
             for (line, refs) in lines.iter_mut().zip(sides) {
-                self.checked_refs(&old, si, view, line, &refs)?;
                 line.set_refs(refs);
+            }
+            check_ref_loops(&old, si, view, &lines)?;
+            for line in &lines {
+                self.checked_refs(&old, si, view, line, line.refs())?;
             }
         }
         let mut changed = old.clone();
@@ -10834,6 +11092,7 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             edited.set_refs(refs);
             if let (Some(v), Some(given)) = (view, &c.refs) {
                 edited.check().map_err(ApiError)?;
+                check_ref_loops(&old, si, v, std::slice::from_ref(&edited))?;
                 self.checked_refs(&old, si, v, &edited, given)?;
             }
             item = edited;
@@ -11060,6 +11319,9 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             }
             edited.push(line);
         }
+        if let (Some(v), Some(_)) = (view, &c.refs) {
+            check_ref_loops(&old, si, v, &edited)?;
+        }
         let ids: Vec<u32> = edited.iter().map(SketchItem::id).collect();
         let mut changed = old.clone();
         match view {
@@ -11094,6 +11356,9 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         view: &ViewAt<'_>,
         item: &SketchItem,
     ) -> Result<Vec<Option<P2>>, usize> {
+        if matches!(item, SketchItem::Line { .. }) {
+            drawn_lines::note_found();
+        }
         item.refs()
             .iter()
             .enumerate()
@@ -11109,6 +11374,11 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
     }
 
     fn drawn_followed(&self, view: &ViewAt<'_>, item: &SketchItem) -> Result<SketchItem, String> {
+        // A file's line that refers back to itself (mitcad#6719) is found
+        // from nothing: asked before its references are followed.
+        if let Some(i) = drawn_lines::leads_back(view, item) {
+            return Err(view_sketch::loop_message(item, i));
+        }
         let found = self
             .drawn_points_found(view, item)
             .map_err(|i| view_sketch::lost_message(item, i))?;
@@ -11280,8 +11550,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         let own: String;
         let number = match (annotation.kind, number) {
             (AnnotationType::HoleCallout, None) => {
-                let lines = hole_callout_lines_of(self, &annotation.picks[0], units)?;
-                own = annotate::hole_callout_text(&lines, &annotation.format).join("\n");
+                let words = hole_words_of(self, &annotation.picks[0], units)?;
+                own = WrittenCallout::of(annotation, &words, units).text;
                 Some(own.as_str())
             }
             (_, number) => number,
@@ -11687,6 +11957,20 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         pick: &ViewPick,
         drawn: Drawn,
     ) -> Result<Found, String> {
+        match drawn {
+            Drawn::ViewLine { line } if pick.point.is_none() => {
+                drawn_lines::found(self, view, pick, line)
+            }
+            _ => self.work_out_drawn(view, pick, drawn),
+        }
+    }
+
+    fn work_out_drawn(
+        &self,
+        view: &ViewAt<'_>,
+        pick: &ViewPick,
+        drawn: Drawn,
+    ) -> Result<Found, String> {
         let map = &view.placed.map;
         let beyond = annotate::CENTER_BEYOND / map.scale;
         let drawn_by = |id: u32, kind: AnnotationType| {
@@ -11711,7 +11995,11 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         {
             pick.check_drawn_point()?;
         }
-        if let Some(point) = pick.point.filter(|p| drawn.takes_end(*p)) {
+        // A circle's or an arc's centre is no end (mitcad#6705, below).
+        if let Some(point) = pick
+            .point
+            .filter(|p| *p != PickPoint::Center && drawn.takes_end(*p))
+        {
             let line = match drawn {
                 Drawn::AxisCenterline { mark } => self.axis_centerline(view, pick, mark)?,
                 _ => {
@@ -11733,6 +12021,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             Drawn::Thread => thread_picks::resolve(self, view, pick),
             // The line across a thread's end (mitcad#5472).
             Drawn::ThreadEnd { end } => thread_picks::resolve_end(self, view, pick, end),
+            // A circle or an arc drawn in the view (mitcad#6705).
+            Drawn::ViewArc { arc } => view_arcs::resolve(self, view, pick, arc),
             Drawn::PatternCircle { pattern } => {
                 let seen =
                     self.pattern_seen(view, drawn_by(pattern, AnnotationType::CenterPattern)?)?;
@@ -11858,23 +12148,20 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             // references take it now, else where it was placed, as the
             // sheet draws it.
             Drawn::ViewLine { line } => {
-                let item = view
-                    .view_lines
-                    .iter()
-                    .find(|i| i.id() == line)
+                let item = drawn_lines::line(view, line)
                     .ok_or_else(|| "the line drawn in the view is gone".to_owned())?;
-                let drawn = self
-                    .drawn_followed(view, item)
-                    .unwrap_or_else(|_| item.clone());
+                let drawn = drawn_item(self, view, item);
                 let SketchItem::Line { from, to, .. } = drawn else {
                     return Err("the line drawn in the view is gone".to_owned());
                 };
                 // In the model: at the first point of it that refers to one
-                // the view sees.
+                // the view sees. A reference that leads back to the line
+                // (mitcad#6719) is of no point of the model.
                 let at = item
                     .refs()
                     .iter()
                     .flatten()
+                    .filter(|r| !drawn_lines::leads_to(view, item, r))
                     .find_map(|r| self.resolve_found(view, r).ok())
                     .map(|f| f.at)
                     .ok_or_else(|| {
@@ -12226,6 +12513,10 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                     },
                 );
                 out.extend(found(pick, None));
+            }
+            // The circles and arcs drawn in the view (mitcad#6705).
+            if view.crossings {
+                out.extend(view_arcs::candidates(self, view));
             }
             return out;
         }
@@ -12903,6 +13194,7 @@ fn measured<K: Kernel>(
         .map(|p| doc.resolve_found(view, p))
         .collect::<Result<_, _>>()?;
     angle_on_straight_edges(doc, view, annotation.kind, &annotation.picks)?;
+    view_arcs::sized(view, annotation.kind, &annotation.picks)?;
     let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
     let seen: Vec<Seen> = found.iter().map(|f| shown_seen(points, f)).collect();
     // Its reference edge after its picks (mitcad#5429).
@@ -13181,6 +13473,32 @@ fn retrieved_key(i: usize, dim: &SketchDimension) -> (usize, [i64; 3]) {
     (i, p.map(|v| (v * 1e6).round() as i64))
 }
 
+/// Refuses references of `items`, drawn or edited on a view, that lead back
+/// to their own item, directly or through other lines drawn there
+/// (mitcad#6719): `items` in the place of the view's own with their ids.
+fn check_ref_loops(
+    drawing: &Drawing,
+    si: usize,
+    view: u32,
+    items: &[SketchItem],
+) -> Result<(), ApiError> {
+    let all: Vec<SketchItem> = drawing.sheets[si]
+        .view(view)
+        .into_iter()
+        .flat_map(|v| v.sketch.iter())
+        .filter(|k| items.iter().all(|i| i.id() != k.id()))
+        .chain(items)
+        .cloned()
+        .collect();
+    let loops = line_loops::LineLoops::of(&all);
+    for item in items {
+        if let Some(i) = loops.leads_back(&all, item) {
+            return Err(ApiError(view_sketch::loop_refused(item, i)));
+        }
+    }
+    Ok(())
+}
+
 /// How a view sees a pick now (mitcad#5811: the edge a drawing sketch's
 /// projected curve follows), or why it does not.
 pub(super) fn seen_pick<K: Kernel>(
@@ -13193,14 +13511,14 @@ pub(super) fn seen_pick<K: Kernel>(
 
 /// A line or an arc drawn in a view where the view draws it now
 /// (mitcad#6157: what bounds a drawing sketch's hatches): through what its
-/// references find, else where it was placed.
+/// references find, else where it was placed. One of the view's lines is
+/// worked out once (mitcad#6724).
 pub(super) fn drawn_item<K: Kernel>(
     doc: &Document<K>,
     view: &ViewAt<'_>,
     item: &SketchItem,
 ) -> SketchItem {
-    doc.drawn_followed(view, item)
-        .unwrap_or_else(|_| item.clone())
+    drawn_lines::followed(doc, view, item).unwrap_or_else(|_| item.clone())
 }
 
 #[cfg(test)]
@@ -13394,24 +13712,22 @@ mod near_lines_tests {
             ),
             true,
         ));
-        for lines in [NearLines::new(&edges), NearLines::every(&edges)] {
-            assert!(!lines.cells.is_empty(), "a grid");
-            assert!(
-                lines.always.is_empty(),
-                "no line is measured for every point: {:?}",
-                lines.always
-            );
-            for i in 0..2500 {
-                let p = [
-                    f64::from(i % 50) * 2.47 - 4.0,
-                    f64::from(i / 50) * 2.53 - 4.0,
-                ];
+        let grids = [NearLines::new(&edges), NearLines::every(&edges)];
+        for i in 0..2500 {
+            let p = [
+                f64::from(i % 50) * 2.47 - 4.0,
+                f64::from(i / 50) * 2.53 - 4.0,
+            ];
+            // Every line measured once per point, for both grids and each
+            // distance.
+            let distances: Vec<f64> = edges.iter().map(|e| curve_distance(&e.curve, p)).collect();
+            for lines in &grids {
                 for near in [0.0, 0.05, 0.6, 2.5] {
                     let mut every: Vec<usize> = lines
                         .visible
                         .iter()
                         .copied()
-                        .filter(|k| curve_distance(&edges[*k].curve, p) <= near)
+                        .filter(|k| distances[*k] <= near)
                         .collect();
                     every.sort_unstable();
                     assert_eq!(
@@ -13422,6 +13738,14 @@ mod near_lines_tests {
                     assert_eq!(lines.any_within(&edges, p, near), !every.is_empty());
                 }
             }
+        }
+        for lines in &grids {
+            assert!(!lines.cells.is_empty(), "a grid");
+            assert!(
+                lines.always.is_empty(),
+                "no line is measured for every point: {:?}",
+                lines.always
+            );
             // On a thread's points and the turns' points: found.
             for &t in threads.iter().chain([&turns]) {
                 if let ViewCurve::Polyline(points) = &edges[t].curve {

@@ -55,8 +55,10 @@ pub mod on_faces;
 
 #[cfg(test)]
 mod dressup_tests;
-#[cfg(test)]
-pub(crate) mod testdata;
+// (Not only for this crate's tests: `write::layout_part` makes a file of it
+// for the import's, mitcad#6674.)
+#[doc(hidden)]
+pub mod testdata;
 #[cfg(test)]
 mod tests;
 

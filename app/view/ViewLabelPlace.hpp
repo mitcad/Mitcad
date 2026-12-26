@@ -21,6 +21,9 @@
 #include <QSizeF>
 #include <QString>
 
+class QPainter;
+class QPalette;
+
 namespace mitcad {
 
 // FarAbove and FarBelow: past the labels beside the same point.
@@ -38,6 +41,14 @@ enum class ViewMark { None, Dot, Ring };
 // from a surface of the same color; the point in the middle of the square image,
 // cleared elsewhere. `radius` is the mark's without its edge, in logical pixels.
 QImage viewMarkImage(ViewMark mark, const QColor& color, const QColor& edge, qreal radius, qreal ratio);
+// The same drawn with the painter, its middle at `middle` (a report's picture,
+// mitcad#6974).
+void drawViewMark(QPainter& painter, const QPointF& middle, ViewMark mark, const QColor& color, const QColor& edge,
+                  qreal radius);
+
+// A card over the view, as the view's banner draws one: the window's
+// colour a little see-through, a rounded border.
+void drawViewCard(QPainter& painter, const QRectF& rect, const QPalette& palette);
 
 // A label to place.
 struct LabelSpot {

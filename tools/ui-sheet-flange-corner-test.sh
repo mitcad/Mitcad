@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model/src/features/sheet_folded.rs tools/cli
+# check-all sources: app/commands/SheetCommands.cpp core/model/src/sheet core/model-leaves/src/sheet core/model/src/features/sheet_folded.rs tools/cli
 # The Flange panel's Corner (mitcad#1410): a 1 mm sheet, a 100 x 10 base
 # with Outside flanges of Inner Length 10 on both long edges and a third
 # closing the 10 x 10 section with an open corner (mitcad-cli, as

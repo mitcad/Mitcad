@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Copy and Paste of CAM operations that follow each other (mitcad#6618,
+# app/COMMANDS.md "Copies of CAM operations follow each other"), the input
+# script of tools/ui-cam-paste-test.sh. The app opens job.mitcad
+# (cam-paste-job.json: the setup Job with Rough, Rest after it, Clear before
+# Carve, a pattern and manual G-code); the script opens frame.mitcad
+# (cam-paste-frame.json: the setup Frame, whose Skim has Rough's number) in
+# a window of its own. The runner sets MITCAD_TEST_WORK to their folder.
+#
+#   1. Job copied and pasted in its design: the copies follow the copies,
+#      the pattern and the manual G-code come along with the new numbers,
+#      one undo step, and every copy generates;
+#   2. Rest alone copied and pasted into Frame: it follows none, not Skim,
+#      and the message names it;
+#   3. Job copied and pasted into the other design: the copies follow the
+#      copies there, the pattern and the manual G-code come along; the
+#      setup's panel opens.
+expect-ever 'View area'
+wait-idle
+capture-document-window job
+# A design's rows open folded where they do not fit in the Browser, and
+# expanded where they do. So the same rows on every screen: Collapse All,
+# then the folders the steps use; the same in the other design (step 2).
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser row expanded: Root/CAM$' 10
+wait-idle
+
+# 1. Paste Setup in the same design.
+capture-undo-depth jobStart
+mark
+context-menu-logged '^Browser Root/CAM/Job at ' 'Copy'
+wait-log '^CAM setup copied: 1$'
+mark
+context-menu-logged '^Browser Root/CAM/Job at ' 'Paste Setup'
+wait-log '^CAM setup pasted: Job [(]copy[)] with 4 operation[(]s[)]; *$'
+wait-log '^CAM pasted operation Rest [(]2[)] follows Rough [(]2[)]$'
+wait-log '^CAM pasted operation Clear [(]2[)] follows Carve [(]2[)]$'
+wait-idle
+expect-undo-depth ${jobStart} 1
+expect-model-text '{"query":"document"}' 'undo' '^Paste CAM Setup$'
+capture-model-number copyRough '{"query":"cam_operations","setup":"Job (copy)"}' 'operations.0.id'
+capture-model-number copyCarve '{"query":"cam_operations","setup":"Job (copy)"}' 'operations.3.id'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.patterns.0.operations.0' '^${copyRough}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.manual_code.0.name' '^Hold$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.manual_code.1.after' '^${copyCarve}$'
+model-command '{"cmd":"cam_generate","setup":"Job (copy)"}'
+wait-idle 60
+expect-model-text '{"query":"cam_operations","setup":"Job (copy)"}' 'operations.0.state' '^up_to_date$'
+expect-model-text '{"query":"cam_operations","setup":"Job (copy)"}' 'operations.1.state' '^up_to_date$'
+expect-model-text '{"query":"cam_operations","setup":"Job (copy)"}' 'operations.2.state' '^up_to_date$'
+expect-model-text '{"query":"cam_operations","setup":"Job (copy)"}' 'operations.3.state' '^up_to_date$'
+
+# 2. Rest alone into the other design. Its row is under its pattern's.
+mark
+click-logged '^Browser arrow Root/CAM/Job at '
+wait-log '^Browser row expanded: Root/CAM/Job$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM/Job/Two parts at '
+wait-log '^Browser row expanded: Root/CAM/Job/Two parts$' 10
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Job/Two parts/Rest at ' 'Copy'
+wait-log '^CAM operations copied: 1$'
+mark
+open-file '${MITCAD_TEST_WORK}/frame.mitcad'
+wait-log '^Open frame[.]mitcad: [0-9]+ ms' 60
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser row expanded: Root/CAM$' 10
+wait-idle
+capture-document-window frame
+expect-document-windows 2
+capture-undo-depth frameStart
+mark
+context-menu-logged '^Browser Root/CAM/Frame at ' 'Paste Operations'
+wait-log '^CAM operations pasted from another design: 1 into setup 1; Choose the operation to follow in: Rest[.] Pick the geometry of: Rest[.]$'
+wait-log '^CAM pasted operation Rest follows none$'
+wait-log '^Status warning: Pasted 1 operation.* from another design[.] Choose the operation to follow in: Rest[.] Pick the geometry of: Rest[.]$'
+wait-idle
+expect-undo-depth ${frameStart} 1
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.0.id' '^2$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.1.name' '^Rest$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.1.kind.source.kind' '^operation$'
+expect-model-text '{"query":"cam_operations","setup":"Frame"}' 'operations.1.kind.source.operation' '^null$'
+
+# 3. The whole setup into the other design.
+focus-document-window job
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Job at ' 'Copy'
+wait-log '^CAM setup copied: 1$'
+focus-document-window frame
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Frame at ' 'Paste Setup'
+wait-log '^CAM setup pasted: Job with 4 operation[(]s[)] from another design; Pick the geometry of: Rough, Rest [(]2[)], Carve[.]$'
+wait-log '^CAM pasted operation Rest [(]2[)] follows Rough$'
+wait-log '^CAM pasted operation Clear follows Carve$'
+wait-log '^Editing CAM setup '
+wait-idle
+key Escape
+wait-idle
+expect-undo-depth ${frameStart} 2
+capture-model-number newRough '{"query":"cam_operations","setup":"Job"}' 'operations.0.id'
+capture-model-number newCarve '{"query":"cam_operations","setup":"Job"}' 'operations.3.id'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.patterns.0.operations.0' '^${newRough}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.manual_code.1.after' '^${newCarve}$'
+expect-never 'TestDriver: FAIL'
+quit

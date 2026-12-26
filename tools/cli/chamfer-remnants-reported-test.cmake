@@ -13,6 +13,14 @@ cmake_minimum_required(VERSION 3.24)
 # corner, Chamfer8 is ok without a warning and leaves no piece of the end
 # face. Skipped when the design is not there.
 #
+# Only what the expectations read is evaluated (mitcad#6440): they look at
+# features of the design's components C1 and C8, and C8 takes geometry from
+# C5. Four others (two more nuts, a plug and a tool: C3, C4, C6 and C7)
+# took 28 of the recompute's 81 s and are checked by nothing here; their
+# features are suppressed in the copy. cli.chamfer_end_wall_reported and
+# cli.dressup_blend_remnants_reported open earlier states of the same
+# design whole, those four components with them.
+#
 # The run has the timing traces of slow-steps.cmake (mitcad#4855): its
 # standard error in <WORK>/steps.log, and the features and fillet and
 # chamfer tries of 1 s or more printed.
@@ -66,6 +74,28 @@ file(RELATIVE_PATH inside "${root}" "${design}")
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/project")
 file(COPY "${root}/" DESTINATION "${WORK}/project")
+
+# The features of the components no expectation reads, suppressed in the
+# copy (mitcad#6440): every one of them, and none of the others refers to
+# one. The design's text is changed in place, one line for each feature
+# (the one that is suppressed as saved has its line already), so that its
+# numbers stay as they are written.
+set(left_out 83)
+set(line "      \"suppressed\": true,\n")
+file(READ "${WORK}/project/${inside}" text)
+string(LENGTH "${text}" length_before)
+string(REGEX REPLACE
+       "(\"uid\": \"F[0-9]+\",\n      \"name\": \"[^\"\n]*\",\n      \"component\": \"C[3467]\",\n)"
+       "\\1${line}" text "${text}")
+string(LENGTH "${text}" length_after)
+string(LENGTH "${line}" length_line)
+math(EXPR suppressed "(${length_after} - ${length_before}) / ${length_line}")
+if(NOT suppressed EQUAL left_out)
+  message(FATAL_ERROR "chamfer remnants reported: ${suppressed} features suppressed in the copy, not ${left_out}: "
+                      "the design is written in another way than this script reads")
+endif()
+file(WRITE "${WORK}/project/${inside}" "${text}")
+message(STATUS "chamfer remnants reported: ${suppressed} features of components no expectation reads left out")
 
 # (Each feature's and dressup try's time in steps.log, the slow ones
 # printed: slow-steps.cmake, mitcad#4855.)

@@ -5,7 +5,16 @@
 #      Look At.
 #   2. The block's top, a planar face of the component's occurrence: its
 #      menu has Look At before Measure, which looks down the face's
-#      normal (the camera logged looking along -Z).
+#      normal (the camera logged looking along -Z) with the design's +Y up.
+#   3. The navigation bar's Look At shows each face upright, whatever the
+#      view was before (mitcad#6565, GitHub mitcad/Mitcad#1912): the
+#      block's front, top and right faces from orbited views and the top
+#      from the isometric view, with +Z up (+Y on the top face).
+#   4. A second occurrence of the block turned 60 degrees about Y: its
+#      slanted top has the design's +Z up, not the component's.
+#   5. A construction plane 30 degrees about Y from XY: +Z up. The origin
+#      planes as a new sketch on them opens: XY from TOP, XZ from FRONT, YZ
+#      from RIGHT.
 # Run by tools/ui-context-look-at-test.sh (Linux) and
 # tools/ui-windows-context-look-at-test.ps1 (Windows).
 wait-idle
@@ -35,5 +44,123 @@ wait-log '^Context menu: '
 expect-log '^Context menu: .*[|] Look At [|] Measure'
 popup 'Look At'
 wait-log '^Look at .*F2:end'
-wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-log '^Camera direction -?0 -?0 -1 up -?0 1 -?0 ' 30
+wait-idle
+
+# 3. The block's faces from orbited views, through the navigation bar.
+view-navigation middle-pan
+mark
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+capture-view-orientation iso
+drag-view-point 0,0,20 40 15 middle shift
+wait-idle
+expect-view-orientation ${iso} changed
+mark
+click-view-point 0,-20,10
+wait-log '^Selected: 1 face .*F2:side.* in O1' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at face F2:side.* in O1$' 20
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+drag-view-point 0,0,20 -40 15 middle shift
+wait-idle
+expect-view-orientation ${iso} changed
+mark
+click-view-point 0,0,20
+wait-log '^Selected: 1 face .*F2:end.* in O1' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at face F2:end.* in O1$' 20
+wait-log '^Camera direction -?0 -?0 -1 up -?0 1 -?0 ' 30
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+drag-view-point 0,0,20 -30 -15 middle shift
+wait-idle
+expect-view-orientation ${iso} changed
+mark
+click-view-point 30,0,10
+wait-log '^Selected: 1 face .*F2:side.* in O1' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at face F2:side.* in O1$' 20
+wait-log '^Camera direction -1 -?0 -?0 up -?0 -?0 1 ' 30
+wait-idle
+# The top again, from the isometric view.
+mark
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+mark
+click-view-point 0,0,20
+wait-log '^Selected: 1 face .*F2:end.* in O1' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Camera direction -?0 -?0 -1 up -?0 1 -?0 ' 30
+wait-idle
+
+# 4. The block placed again, turned (added here, so that it is not in the
+# way of the clicks above).
+model-command '{"cmd":"copy_occurrence","occurrence":"O1","transform":{"translation":[-100,0,30],"rotation":{"axis":[0,1,0],"angle":1.0471975511965976}}}'
+wait-idle
+mark
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+# Nothing selected: Fit shows the whole design then, not the face above.
+key Escape
+wait-log '^Selected: nothing$' 10
+command view.fit
+wait-log '^Fit: everything shown$' 10
+wait-idle
+mark
+click-view-point -82.68,0,40
+wait-log '^Selected: 1 face .*F2:end.* in O2' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at face F2:end.* in O2$' 20
+wait-log '^Camera direction -0[.]866 -?0 -0[.]5 up -0[.]5 -?0 0[.]866 ' 30
+wait-idle
+
+# 5. An angled construction plane and the origin planes, chosen in the
+# Browser.
+mark
+model-command '{"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"angle","line":"y","angle":"30 deg","plane":"xy"}}}'
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Selected: .*\[plane F5\]' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at plane F5$' 20
+wait-log '^Camera direction -0[.]5 -?0 -0[.]866 up -0[.]866 -?0 0[.]5 ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/YZ at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Selected: .*\[plane xy\]' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at plane xy$' 20
+wait-log '^Camera direction -?0 -?0 -1 up -?0 1 -?0 ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Selected: .*\[plane xz\]' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at plane xz$' 20
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Selected: .*\[plane yz\]' 20
+click-logged '^Navigation bar Look At at '
+wait-log '^Look at plane yz$' 20
+wait-log '^Camera direction -1 -?0 -?0 up -?0 -?0 1 ' 30
 expect-never 'TestDriver: FAIL'

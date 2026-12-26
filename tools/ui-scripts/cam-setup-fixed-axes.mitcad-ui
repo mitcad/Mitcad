@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# A CAM setup's work axes kept as a fixed plane or a fixed axis stay when the
+# setup is edited in its panel (mitcad#6685), the input script of
+# tools/ui-cam-setup-fixed-axes-test.sh, on
+# tools/ui-scripts/cam-setup-fixed-axes.json (a component placed turned, and
+# two setups with such axes in its occurrence):
+#
+#   1. Setup 1 (Z a fixed plane, X a fixed axis): both shown as picked; Top
+#      Margin changed and OK: its work coordinates are the same;
+#   2. Setup 2 (Z and Y fixed axes): likewise;
+#   3. Setup 1's Z picked on a face instead, behind the fixed plane's square,
+#      which lies over every face in sight and lets the click through: that
+#      face is its Z, and X is still the fixed axis.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A fixed plane and a fixed axis.
+expect-model-text '{"query":"cam_setups"}' 'setups.0.wcs' '^\{"origin":\{"corner":"top_front_left","kind":"stock"\},"x":\{"direction":\[0,0,1\],"origin":\[5[.]25,0,0\]\},"x_occurrence":"O1","z":\{"normal":\[0,-1,0\],"origin":\[0,0,0\],"x_axis":\[1,0,0\]\},"z_occurrence":"O1"\}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.work.z.0' '^1$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^New Setup Z Axis: 1 plane \[plane fixed in O1\]$'
+wait-log '^New Setup X Axis: 1 axis \[axis fixed in O1\]$'
+wait-idle
+expect-widget-property select_z text '1 selected'
+expect-widget-property select_x text '1 selected'
+mark
+type-in '^Panel New Setup input top at ' '3 mm'
+wait-idle
+key Return
+wait-log '^CAM setup edited: Setup 1$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock.top' '^3( mm)?$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.wcs' '^\{"origin":\{"corner":"top_front_left","kind":"stock"\},"x":\{"direction":\[0,0,1\],"origin":\[5[.]25,0,0\]\},"x_occurrence":"O1","z":\{"normal":\[0,-1,0\],"origin":\[0,0,0\],"x_axis":\[1,0,0\]\},"z_occurrence":"O1"\}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.work.z.0' '^1$'
+
+# 2. Two fixed axes.
+expect-model-text '{"query":"cam_setups"}' 'setups.1.wcs' '^\{"orientation":"z_and_y","origin":\{"corner":"top_front_left","kind":"stock"\},"y":\{"direction":\[0,0,1\],"origin":\[5[.]25,0,0\]\},"y_occurrence":"O1","z":\{"direction":\[1,0,0\],"origin":\[0,0,0\]\},"z_occurrence":"O1"\}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.work.z.1' '^1$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^Editing CAM setup Setup 2 with New Setup'
+wait-log '^New Setup Z Axis: 1 axis \[axis fixed in O1\]$'
+wait-log '^New Setup Y Axis: 1 axis \[axis fixed in O1\]$'
+wait-idle
+expect-widget-property select_z text '1 selected'
+expect-widget-property select_y text '1 selected'
+mark
+type-in '^Panel New Setup input top at ' '3 mm'
+wait-idle
+key Return
+wait-log '^CAM setup edited: Setup 2$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.1.stock.top' '^3( mm)?$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.wcs' '^\{"orientation":"z_and_y","origin":\{"corner":"top_front_left","kind":"stock"\},"y":\{"direction":\[0,0,1\],"origin":\[5[.]25,0,0\]\},"y_occurrence":"O1","z":\{"direction":\[1,0,0\],"origin":\[0,0,0\]\},"z_occurrence":"O1"\}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.work.z.1' '^1$'
+
+# 3. Another pick takes the fixed plane's place.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-idle
+button '.*' select_z
+wait-idle
+mark
+click-pick 'occurrence face F1[.]b0/F1:side[0-9] in O1 at '
+wait-log '^New Setup Z Axis: 1 face \[face F1:side[0-9] of F1[.]b0 in O1\]$' 20
+wait-idle
+key Return
+wait-log '^CAM setup edited: Setup 1$'
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.wcs.z.face' '^F1:side[0-9]$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.wcs.z_occurrence' '^O1$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.wcs.x' '^\{"direction":\[0,0,1\],"origin":\[5[.]25,0,0\]\}$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.wcs.x_occurrence' '^O1$'
+expect-never 'TestDriver: FAIL|CAM setup refused'

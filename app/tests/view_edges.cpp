@@ -479,7 +479,8 @@ void manySeamsAndTheirSteps() {
   CHECK(edges->seamCount() == kCylinders);
   CHECK(edges->drawnCount() == 2 * kCylinders);
   const mitcad::ViewEdges::Steps& steps = edges->steps();
-  CHECK(steps.seams >= 0.0 && steps.walk >= 0.0 && steps.made >= 0.0 && steps.drawn >= 0.0);
+  // The times kept for the log: 0 each until they are measured.
+  CHECK(steps.seams + steps.walk + steps.made + steps.drawn > 0.0);
 }
 } // namespace
 

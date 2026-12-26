@@ -1072,9 +1072,10 @@ mod tests {
                 })
                 .min()
                 .unwrap_or_default();
-            assert!(
-                fastest < std::time::Duration::from_millis(10),
-                "{kind}: {fastest:?}"
+            mitcad_test_time::assert_within(
+                &format!("the walk of a {kind} that comes back"),
+                fastest,
+                std::time::Duration::from_millis(10),
             );
             let file = AsmFile::parse(&asm).expect("parsed");
             assert_eq!(wire_edges(&file, 1), None, "{kind}");

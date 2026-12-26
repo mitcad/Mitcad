@@ -3,7 +3,7 @@
 # check-all sources: app/build/BuildLists.cpp app/build/ProjectBom.cpp app/files/MainWindowProjectBom.cpp
 # check-all sources: app/files/ProjectSettings.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/model/src/document/bom.rs core/model/src/document/properties.rs
-# check-all sources: core/model/src/document/library_parts.rs core/model/src/file/part_numbering.rs
+# check-all sources: core/model/src/document/library_parts.rs core/model-leaves/src/file/part_numbering.rs
 # check-all sources: core/model-api/src/libraries.rs core/model-api/src/drawing_tables.rs
 # check-all sources: core/vcs/src/projects/part_numbers.rs core/vcs/src/projects/settings.rs
 # check-all sources: tools/ui-scripts/bom-edit.mitcad-ui tools/ui-scripts/bom-edit-assembly.json

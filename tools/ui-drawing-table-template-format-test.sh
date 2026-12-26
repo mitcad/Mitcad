@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/drawings/DrawingWorkspace.cpp app/drawings/DrawingWorkspace.hpp app/drawings/DrawingTools.cpp
 # check-all sources: core/model-api/src/drawing_table_formats.rs core/model-api/src/drawing_annotations.rs core/model-api/src/drawing_tables.rs
-# check-all sources: core/model/src/drawing/template_def.rs core/model/src/drawing/tables_def.rs
+# check-all sources: core/model/src/drawing/template_def.rs core/model-leaves/src/drawing/tables_def.rs
 # check-all sources: tools/ui-scripts/drawing-table-template-format.mitcad-ui tools/ui-scripts/drawing-table-template-format.json
 # A table's format kept in the sheet template (mitcad#5676, GitHub
 # mitcad/Mitcad#1780) through the real UI, the input script

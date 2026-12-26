@@ -49,6 +49,12 @@ QString movedNames(const QJsonObject& step) {
   for (const QJsonValue& value : step.value(QStringLiteral("bodies")).toArray()) {
     names << value.toObject().value(QStringLiteral("name")).toString();
   }
+  // Single bodies of a component's (mitcad#6653), with where it is placed.
+  for (const QJsonValue& value : step.value(QStringLiteral("placed_bodies")).toArray()) {
+    const QJsonObject body = value.toObject();
+    names << QStringLiteral("%1 (%2)").arg(body.value(QStringLiteral("name")).toString(),
+                                           body.value(QStringLiteral("occurrence_name")).toString());
+  }
   return names.join(QStringLiteral(", "));
 }
 

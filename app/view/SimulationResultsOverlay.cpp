@@ -3,7 +3,9 @@
 // Simulate workspace"): the outside of a study's results mesh, deformed by the
 // chosen scale, a surface coloured by the shown quantity from the
 // lowest value (SimulationLow, blue) through SimulationMid (teal) to the
-// highest (SimulationHigh, violet), and its legend: a card in the view's
+// highest (SimulationHigh, violet), or in another of Results' color scales
+// (mitcad#6728, scaleStops below), the elements' edges and a grid over them
+// when asked for, and its legend: a card in the view's
 // lower left corner (view/ViewCard.hpp, as Print Analysis' legend) with
 // the title, the colour bar between the lowest and the highest value, and
 // the deformation's scale. The colours are the legend's own, not darkened by
@@ -15,19 +17,17 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <utility>
 #include <vector>
 
-#include <QFont>
-#include <QFontMetrics>
 #include <QImage>
-#include <QLinearGradient>
 #include <QMargins>
 #include <QObject>
 #include <QPainter>
 #include <QPalette>
-#include <QPen>
 #include <QPoint>
+#include <QPointF>
 #include <QRect>
 #include <QRectF>
 #include <QSize>
@@ -47,6 +47,7 @@
 #include <Graphic3d_ArrayOfTriangles.hxx>
 #include <Graphic3d_AspectFillArea3d.hxx>
 #include <Graphic3d_AspectLine3d.hxx>
+#include <Graphic3d_Camera.hxx>
 #include <Graphic3d_Group.hxx>
 #include <Graphic3d_MaterialAspect.hxx>
 #include <Graphic3d_ZLayerId.hxx>
@@ -56,9 +57,11 @@
 #include <SelectMgr_Selection.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_XYZ.hxx>
 
 #include "../OcctViewer.hpp"
 #include "../framework/Theme.hpp"
+#include "../simulate/ReportPicture.hpp"
 #include "../simulate/SimulationResults.hpp"
 #include "ViewCard.hpp"
 #include "ViewLabelPlace.hpp"
@@ -69,6 +72,25 @@ namespace {
 
 Quantity_Color resultsColor(const QColor& color) {
   return Quantity_Color(color.redF(), color.greenF(), color.blueF(), Quantity_TOC_sRGB);
+}
+
+// The colors of a scale from the lowest value to the highest, evenly spaced
+// (mitcad#6728).
+std::vector<QColor> scaleStops(simulate::ColorScale scale, bool dark) {
+  std::vector<ColorRole> roles = {ColorRole::SimulationLow, ColorRole::SimulationMid, ColorRole::SimulationHigh};
+  if (scale == simulate::ColorScale::GreenToRed) {
+    roles = {ColorRole::SimulationGreen, ColorRole::SimulationYellow, ColorRole::SimulationOrange,
+             ColorRole::SimulationRed};
+  } else if (scale == simulate::ColorScale::Thermal) {
+    roles = {ColorRole::SimulationThermal0, ColorRole::SimulationThermal1, ColorRole::SimulationThermal2,
+             ColorRole::SimulationThermal3, ColorRole::SimulationThermal4};
+  }
+  std::vector<QColor> stops;
+  stops.reserve(roles.size());
+  for (const ColorRole role : roles) {
+    stops.push_back(viewColor(role, dark));
+  }
+  return stops;
 }
 
 class SimulationResultsObject : public AIS_InteractiveObject {
@@ -83,15 +105,14 @@ protected:
     if (mode != 0 || m_mesh.triangles.empty()) {
       return; // a flow study's arrows alone are FlowSceneOverlay.cpp's
     }
-    const QColor low = viewColor(ColorRole::SimulationLow, m_dark);
-    const QColor mid = viewColor(ColorRole::SimulationMid, m_dark);
-    const QColor high = viewColor(ColorRole::SimulationHigh, m_dark);
+    const std::vector<QColor> stops = scaleStops(m_mesh.colorScale, m_dark);
     // What has no color of the scale is lit as a body: an airflow's bodies
     // while the lines have the colors (mitcad#6076), a topology study's shape.
     const int vertices = m_mesh.vertices();
     const int plain = m_mesh.oneColor ? vertices : std::min(m_mesh.plainVertices, vertices);
-    addPlain(presentation, plain, m_mesh.oneColor ? mid : viewColor(ColorRole::Body, m_dark));
-    addColored(presentation, plain, low, mid, high);
+    addPlain(presentation, plain, m_mesh.oneColor ? viewColor(ColorRole::SimulationMid, m_dark)
+                                           : viewColor(ColorRole::Body, m_dark));
+    addColored(presentation, plain, stops);
     // Show Mesh's element edges, in the bodies' edge color (mitcad#3352).
     const QColor edgeColor = viewColor(ColorRole::Edge, m_dark);
     // Iso-surfaces inside the bodies, each flat in its value's color, and
@@ -107,7 +128,7 @@ protected:
         surface->AddVertex(gp_Pnt(iso.points[at], iso.points[at + 1], iso.points[at + 2]));
       }
       const occ::handle<Graphic3d_AspectFillArea3d> isoFill =
-          flatFill(resultsColor(simulate::scaleColor(m_mesh.colorAt(iso.value), low, mid, high)));
+          flatFill(resultsColor(simulate::scaleColor(m_mesh.colorAt(iso.value), stops)));
       const occ::handle<Graphic3d_Group> isoGroup = presentation->NewGroup();
       isoGroup->SetGroupPrimitivesAspect(isoFill);
       isoGroup->AddPrimitiveArray(surface);
@@ -126,18 +147,10 @@ protected:
     }
     // Without them the surface's sharp edges: its colors alone do not show
     // where one face ends and the next begins.
-    const std::vector<int>& edges = m_mesh.edges.empty() ? m_mesh.creases : m_mesh.edges;
-    if (edges.size() >= 2) {
-      occ::handle<Graphic3d_ArrayOfSegments> segments =
-          new Graphic3d_ArrayOfSegments(static_cast<int>(edges.size()));
-      for (const int vertex : edges) {
-        const std::size_t k = static_cast<std::size_t>(vertex) * 3;
-        segments->AddVertex(gp_Pnt(m_mesh.points[k], m_mesh.points[k + 1], m_mesh.points[k + 2]));
-      }
-      const occ::handle<Graphic3d_Group> lines = presentation->NewGroup();
-      lines->SetGroupPrimitivesAspect(new Graphic3d_AspectLine3d(resultsColor(edgeColor), Aspect_TOL_SOLID, 1.0));
-      lines->AddPrimitiveArray(segments);
-    }
+    addLines(presentation, m_mesh.edges.empty() ? m_mesh.creases : m_mesh.edges, edgeColor);
+    // The elements' edges and the grid over the colors (mitcad#6728).
+    addLines(presentation, m_mesh.elementEdges, edgeColor);
+    addLines(presentation, m_mesh.grid, edgeColor);
     // The markers and the probes are resultsLabels'.
   }
   void ComputeSelection(const occ::handle<SelectMgr_Selection>&, const int) override {}
@@ -157,6 +170,21 @@ private:
   gp_Pnt pointAt(int vertex) const {
     const std::size_t k = static_cast<std::size_t>(vertex) * 3;
     return gp_Pnt(m_mesh.points[k], m_mesh.points[k + 1], m_mesh.points[k + 2]);
+  }
+
+  // Lines between the mesh's vertices, two each.
+  void addLines(const occ::handle<Prs3d_Presentation>& presentation, const std::vector<int>& edges,
+                const QColor& color) const {
+    if (edges.size() < 2) {
+      return;
+    }
+    occ::handle<Graphic3d_ArrayOfSegments> segments = new Graphic3d_ArrayOfSegments(static_cast<int>(edges.size()));
+    for (const int vertex : edges) {
+      segments->AddVertex(pointAt(vertex));
+    }
+    const occ::handle<Graphic3d_Group> lines = presentation->NewGroup();
+    lines->SetGroupPrimitivesAspect(new Graphic3d_AspectLine3d(resultsColor(color), Aspect_TOL_SOLID, 1.0));
+    lines->AddPrimitiveArray(segments);
   }
 
   // The triangles whose vertices are `first` up to `end`, as the array counts
@@ -208,8 +236,8 @@ private:
   // The surface of the vertices from `first` on, each in its value's color on
   // the legend's range, banded when it has bands (mitcad#5178). Unlit: a lit
   // surface shows a color of the legend only where it faces a light.
-  void addColored(const occ::handle<Prs3d_Presentation>& presentation, int first, const QColor& low, const QColor& mid,
-                  const QColor& high) const {
+  void addColored(const occ::handle<Prs3d_Presentation>& presentation, int first,
+                  const std::vector<QColor>& stops) const {
     const int vertices = m_mesh.vertices();
     const std::vector<int> corners = trianglesOf(first, vertices);
     if (corners.empty()) {
@@ -222,13 +250,13 @@ private:
       const double value = static_cast<double>(m_mesh.values[static_cast<std::size_t>(v)]);
       triangles->AddVertex(pointAt(v), resultsColor(std::isnan(value)
                                                         ? unknown
-                                                        : simulate::scaleColor(m_mesh.colorAt(value), low, mid, high)));
+                                                        : simulate::scaleColor(m_mesh.colorAt(value), stops)));
     }
     for (std::size_t t = 0; t < corners.size(); t += 3) {
       triangles->AddEdges(corners[t], corners[t + 1], corners[t + 2]);
     }
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-    group->SetGroupPrimitivesAspect(flatFill(resultsColor(mid)));
+    group->SetGroupPrimitivesAspect(flatFill(resultsColor(stops.front())));
     group->AddPrimitiveArray(triangles);
   }
 
@@ -245,32 +273,46 @@ std::vector<ViewLabel> resultsLabels(const simulate::ResultsMesh& mesh, bool dar
   if (mesh.triangles.empty()) {
     return labels;
   }
-  const auto add = [&labels, dark](const QString& text, float x, float y, float z, ViewMark mark, ColorRole role) {
+  const auto add = [&labels](const QString& text, float x, float y, float z, ViewMark mark, const QColor& color) {
     ViewLabel label;
     label.text = text;
     label.at = gp_Pnt(x, y, z);
     label.mark = mark;
-    label.markColor = viewColor(role, dark);
+    label.markColor = color;
     labels.push_back(label);
   };
   if (mesh.showMarkers) {
+    const std::vector<QColor> stops = scaleStops(mesh.colorScale, dark);
     for (const simulate::ResultsMarker& marker : mesh.markers) {
       const bool lowest = marker.kind == simulate::ResultsMarker::Kind::Lowest ||
                           marker.kind == simulate::ResultsMarker::Kind::HiddenLowest;
       add(mesh.markerLabel(marker), marker.x, marker.y, marker.z, ViewMark::Dot,
-          lowest ? ColorRole::SimulationLow : ColorRole::SimulationHigh);
+          lowest ? stops.front() : stops.back());
     }
   }
   for (const simulate::ResultsProbe& probe : mesh.probes) {
-    add(mesh.probeLabel(probe), probe.x, probe.y, probe.z, ViewMark::Ring, ColorRole::Edge);
+    add(mesh.probeLabel(probe), probe.x, probe.y, probe.z, ViewMark::Ring, viewColor(ColorRole::Edge, dark));
   }
   return labels;
 }
 
-constexpr int kLegendMargin = 11;     // from the view's edges and the cards over it, with its border's pixel
-constexpr qreal kLegendPadding = 8.0; // inside the card
-constexpr qreal kBarWidth = 160.0;    // the colour bar
-constexpr qreal kBarHeight = 12.0;
+constexpr int kLegendMargin = 11; // from the view's edges and the cards over it, with its border's pixel
+
+// The legend of `mesh` as the view draws it (simulate/ReportPicture.hpp).
+simulate::LegendLook legendLook(const simulate::ResultsMesh& mesh, bool dark, const OcctViewer& viewer) {
+  simulate::LegendLook look;
+  look.text = simulate::legendText(mesh);
+  look.hasScale = mesh.hasScale();
+  look.bands = mesh.bands;
+  look.stops = scaleStops(mesh.colorScale, dark);
+  for (const simulate::InfillZone& zone : mesh.zones) {
+    look.zoneColors.push_back(simulate::scaleColor(mesh.colorAt(zone.density), look.stops));
+  }
+  look.palette = viewer.palette();
+  look.quiet = themeColor(quietTextRole(), look.palette);
+  look.font = viewer.font();
+  return look;
+}
 
 // The legend card: painted again when the results, the screen's pixel
 // ratio, the theme or the view's background change, and kept clear of
@@ -291,12 +333,42 @@ public:
   }
 
   void setMesh(const simulate::ResultsMesh& mesh, bool dark) {
+    // A shape in motion comes many times a second with the same legend: the
+    // card is painted and shown again only when what it says changes
+    // (mitcad#6728).
+    const bool same = !m_mesh.empty() && !mesh.empty() && dark == m_dark && saysTheSame(mesh);
     m_mesh = mesh;
     m_dark = dark;
-    paint();
+    if (!same) {
+      paint();
+    }
   }
 
+  // What the view shows (a moving shape's picture among it).
+  const simulate::ResultsMesh& mesh() const { return m_mesh; }
+
+  // The card out of the view while a report's picture is rendered, and back.
+  void takeOut() { showViewCard(m_context, m_card, false, Graphic3d_ZLayerId_TopOSD); }
+  void putBack() { showViewCard(m_context, m_card, !m_mesh.empty(), Graphic3d_ZLayerId_TopOSD); }
+
 private:
+  // Whether the legend of `mesh` is the one painted.
+  bool saysTheSame(const simulate::ResultsMesh& mesh) const {
+    const simulate::LegendText was = simulate::legendText(m_mesh);
+    const simulate::LegendText now = simulate::legendText(mesh);
+    const auto densities = [](const simulate::ResultsMesh& of) {
+      std::vector<double> places;
+      for (const simulate::InfillZone& zone : of.zones) {
+        places.push_back(of.colorAt(zone.density));
+      }
+      return places;
+    };
+    return was.title == now.title && was.low == now.low && was.high == now.high && was.footer == now.footer &&
+           was.zones == now.zones && was.scene == now.scene && was.notice == now.notice &&
+           m_mesh.bands == mesh.bands && m_mesh.colorScale == mesh.colorScale &&
+           m_mesh.hasScale() == mesh.hasScale() && densities(m_mesh) == densities(mesh);
+  }
+
   void follow() {
     if (m_mesh.empty()) {
       return;
@@ -314,113 +386,17 @@ private:
     m_paletteKey = m_viewer->palette().cacheKey();
     const bool shown = !m_mesh.empty();
     if (shown) {
-      const simulate::LegendText text = simulate::legendText(m_mesh);
-      const QPalette palette = m_viewer->palette();
-      const QFont font = m_viewer->font();
-      QFont bold = font;
-      bold.setBold(true);
-      const QFontMetrics metrics(font);
-      const QFontMetrics boldMetrics(bold);
-      const qreal line = metrics.height();
-      // An infill's zones (mitcad#6068): a line each, its color before it.
-      const qreal swatch = metrics.ascent();
-      qreal zonesWidth = 0.0;
-      for (const QString& zone : text.zones) {
-        zonesWidth = std::max(zonesWidth, swatch + 6.0 + static_cast<qreal>(metrics.horizontalAdvance(zone)));
-      }
-      // A flow study's lines (mitcad#6074), and no scale where nothing is
-      // colored.
-      for (const QString& said : text.scene) {
-        zonesWidth = std::max(zonesWidth, static_cast<qreal>(metrics.horizontalAdvance(said)));
-      }
-      const bool scale = m_mesh.hasScale();
-      const bool footer = !text.footer.isEmpty();
-      const bool notice = !text.notice.isEmpty();
-      const qreal width = std::max({zonesWidth, kBarWidth, static_cast<qreal>(boldMetrics.horizontalAdvance(text.title)),
-                                    static_cast<qreal>(metrics.horizontalAdvance(text.footer)),
-                                    static_cast<qreal>(metrics.horizontalAdvance(text.notice)),
-                                    static_cast<qreal>(metrics.horizontalAdvance(text.low) +
-                                                       metrics.horizontalAdvance(text.high)) + 12.0});
-      const qreal height =
-          (1.0 + (scale ? 1.0 : 0.0) + (footer ? 1.0 : 0.0) + (notice ? 1.0 : 0.0) +
-           static_cast<qreal>(text.zones.size() + text.scene.size())) *
-              line +
-          (scale ? kBarHeight + 6.0 : 3.0) + 2.0 * kLegendPadding;
-      // A pixel around the card for its border.
-      const QRectF card(1.0, 1.0, width + 2.0 * kLegendPadding, height);
-      QImage image = viewCardImage(QSizeF(card.width() + 2.0, card.height() + 2.0), m_ratio);
+      const simulate::LegendLook look = legendLook(m_mesh, m_dark, *m_viewer);
+      const simulate::LegendText& text = look.text;
+      const QSizeF size = simulate::legendSize(look);
+      QImage image = viewCardImage(size, m_ratio);
       QPainter painter(&image);
       painter.setRenderHint(QPainter::Antialiasing);
-      drawViewCard(painter, card, palette);
-      const qreal left = card.left() + kLegendPadding;
-      qreal row = card.top() + kLegendPadding;
-      painter.setFont(bold);
-      painter.setPen(palette.color(QPalette::WindowText));
-      painter.drawText(QRectF(left, row, width, line), Qt::AlignLeft | Qt::AlignVCenter, text.title);
-      row += line + 3.0;
-      // The scale from the lowest value to the highest, as the surface has it.
-      const QRectF bar(left, row, width, scale ? kBarHeight : 0.0);
-      const QColor barLow = viewColor(ColorRole::SimulationLow, m_dark);
-      const QColor barMid = viewColor(ColorRole::SimulationMid, m_dark);
-      const QColor barHigh = viewColor(ColorRole::SimulationHigh, m_dark);
-      painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
-      if (m_mesh.bands >= 2) {
-        // Banded colors (mitcad#5178): a flat block per band.
-        const qreal step = bar.width() / m_mesh.bands;
-        painter.setPen(Qt::NoPen);
-        for (int band = 0; band < m_mesh.bands; ++band) {
-          const double t = (band + 0.5) / m_mesh.bands;
-          painter.setBrush(simulate::scaleColor(t, barLow, barMid, barHigh));
-          painter.drawRect(QRectF(bar.left() + band * step, bar.top(), step, bar.height()));
-        }
-        painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
-        painter.setBrush(Qt::NoBrush);
-      } else {
-        QLinearGradient gradient(bar.topLeft(), bar.topRight());
-        gradient.setColorAt(0.0, barLow);
-        gradient.setColorAt(0.5, barMid);
-        gradient.setColorAt(1.0, barHigh);
-        painter.setBrush(gradient);
-      }
-      painter.setFont(font);
-      // The line written last; the zones' and the scene's go under it.
-      row -= line;
-      if (scale) {
-        painter.drawRect(bar);
-        row += line + kBarHeight + 3.0;
-        painter.setPen(palette.color(QPalette::WindowText));
-        painter.drawText(QRectF(left, row, width, line), Qt::AlignLeft | Qt::AlignVCenter, text.low);
-        painter.drawText(QRectF(left, row, width, line), Qt::AlignRight | Qt::AlignVCenter, text.high);
-      }
-      painter.setPen(palette.color(QPalette::WindowText));
-      if (footer) {
-        row += line;
-        painter.drawText(QRectF(left, row, width, line), Qt::AlignLeft | Qt::AlignVCenter, text.footer);
-      }
-      for (const QString& said : text.scene) {
-        row += line;
-        painter.drawText(QRectF(left, row, width, line), Qt::AlignLeft | Qt::AlignVCenter, said);
-      }
-      for (qsizetype i = 0; i < text.zones.size(); ++i) {
-        row += line;
-        const double at = m_mesh.colorAt(m_mesh.zones.at(static_cast<std::size_t>(i)).density);
-        painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
-        painter.setBrush(simulate::scaleColor(at, barLow, barMid, barHigh));
-        painter.drawRect(QRectF(left, row + (line - swatch) / 2.0, swatch, swatch));
-        painter.setPen(palette.color(QPalette::WindowText));
-        painter.drawText(QRectF(left + swatch + 6.0, row, width - swatch - 6.0, line),
-                         Qt::AlignLeft | Qt::AlignVCenter, text.zones.at(i));
-      }
-      // That simulation is experimental: last, in the quiet texts' color.
-      if (notice) {
-        row += line;
-        painter.setPen(themeColor(quietTextRole(), palette));
-        painter.drawText(QRectF(left, row, width, line), Qt::AlignLeft | Qt::AlignVCenter, text.notice);
-      }
+      simulate::drawLegend(painter, QPointF(0.0, 0.0), look);
       painter.end();
       // The origin at the image's lower left corner.
       static_cast<ViewCard*>(m_card.get())->setImage(image, QPoint(0, image.height()));
-      m_size = QSizeF(card.width() + 2.0, card.height() + 2.0).toSize();
+      m_size = size.toSize();
       m_at = QRect();
       place();
       const QString logged = simulate::legendLog(text);
@@ -545,18 +521,149 @@ void OcctViewer::setSimulationResults(const simulate::ResultsMesh& mesh) {
   }
   // The study's glyphs stand where the undeformed bodies are: hidden
   // while results are shown, back when they go (mitcad#3881), and so are
-  // their labels.
+  // their labels. The results' own (mitcad#6728) come with them.
+  m_simulationResultGlyphSet = mesh.glyphs;
   simulationLabels().setShown(ViewLabels::Group::Glyphs, mesh.empty());
-  if (!m_simulationGlyphs.IsNull()) {
-    const bool shown = m_context->IsDisplayed(m_simulationGlyphs);
-    if (mesh.empty() && !shown) {
-      m_context->Display(m_simulationGlyphs, 0, -1, false);
-      m_context->SetZLayer(m_simulationGlyphs, Graphic3d_ZLayerId_Topmost);
-    } else if (!mesh.empty() && shown) {
-      m_context->Erase(m_simulationGlyphs, false);
-    }
-  }
+  showSimulationGlyphs(mesh.empty());
+  drawSimulationResultGlyphs();
   sceneChanged();
+}
+
+const simulate::ResultsMesh& OcctViewer::simulationResults() const {
+  static const simulate::ResultsMesh none;
+  return m_simulationLegend != nullptr ? static_cast<const SimulationLegend*>(m_simulationLegend)->mesh() : none;
+}
+
+simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::ResultsMesh& mesh,
+                                                            const simulate::ReportInclude& include,
+                                                            const QSize& size) {
+  simulate::ReportPicture picture;
+  if (m_view.IsNull() || mesh.empty() || size.isEmpty()) {
+    return picture;
+  }
+  // The camera as snapshot() has it for a picture of that shape.
+  const occ::handle<Graphic3d_Camera> camera = new Graphic3d_Camera(m_view->Camera());
+  camera->SetAspect(static_cast<double>(size.width()) / size.height());
+  const auto placeOf = [&camera, &size](const gp_Pnt& at) {
+    const gp_Pnt ndc = camera->Project(at);
+    return QPointF((ndc.X() + 1.0) * 0.5 * size.width(), (1.0 - ndc.Y()) * 0.5 * size.height());
+  };
+
+  // The labels and the legend are drawn over the picture, sharp at any size,
+  // and are out of the view while it is rendered.
+  std::vector<ViewLabel> labels = resultsLabels(mesh, m_backgroundDark);
+  for (const ViewLabel& label : simulationLabels().shownBesideResults()) {
+    labels.push_back(label);
+  }
+  simulationLabels().takeOut();
+  auto* legend = static_cast<SimulationLegend*>(m_simulationLegend);
+  if (legend != nullptr) {
+    legend->takeOut();
+  }
+  const bool shown = !m_simulationResults.IsNull() && m_context->IsDisplayed(m_simulationResults);
+  if (shown) {
+    m_context->Erase(m_simulationResults, false);
+  }
+  const auto rendered = [this, &size](const simulate::ResultsMesh& drawn) {
+    if (drawn.triangles.empty()) {
+      return snapshot(size, false, false); // a flow study's arrows alone
+    }
+    const occ::handle<AIS_InteractiveObject> object = new SimulationResultsObject(drawn, m_backgroundDark);
+    m_context->Display(object, 0, -1, false);
+    m_context->SetZLayer(object, Graphic3d_ZLayerId_Topmost);
+    const QImage image = snapshot(size, false, false);
+    m_context->Remove(object, false);
+    return image;
+  };
+  picture.image = rendered(mesh);
+  // Once more without its lines, which a page has as drawings.
+  std::vector<int> lines = mesh.edges.empty() ? mesh.creases : mesh.edges;
+  lines.insert(lines.end(), mesh.elementEdges.begin(), mesh.elementEdges.end());
+  lines.insert(lines.end(), mesh.grid.begin(), mesh.grid.end());
+  if (lines.empty() || picture.image.isNull()) {
+    picture.surface = picture.image;
+  } else {
+    simulate::ResultsMesh bare = mesh;
+    bare.edges.clear();
+    bare.creases.clear();
+    bare.elementEdges.clear();
+    bare.grid.clear();
+    picture.surface = rendered(bare);
+  }
+  if (shown) {
+    m_context->Display(m_simulationResults, 0, -1, false);
+    m_context->SetZLayer(m_simulationResults, Graphic3d_ZLayerId_Topmost);
+  }
+  if (legend != nullptr) {
+    legend->putBack();
+  }
+  simulationLabels().putBack();
+  sceneChanged();
+  if (picture.image.isNull() || picture.surface.isNull()) {
+    return simulate::ReportPicture();
+  }
+
+  if (!lines.empty()) {
+    // Each vertex' place in the picture and its depth, which is linear over
+    // the picture: the distance along the view, or in a perspective the
+    // negative of one over it.
+    const bool flat = camera->IsOrthographic();
+    const gp_XYZ eye = camera->Eye().XYZ();
+    const gp_XYZ way = camera->Direction().XYZ();
+    std::vector<double> places;
+    places.reserve(mesh.points.size());
+    double depths = 0.0;
+    int counted = 0;
+    for (int v = 0; v < mesh.vertices(); ++v) {
+      const std::size_t k = static_cast<std::size_t>(v) * 3;
+      const gp_Pnt at(mesh.points[k], mesh.points[k + 1], mesh.points[k + 2]);
+      const double distance = (at.XYZ() - eye).Dot(way);
+      if (!flat && !(distance > 0.0)) {
+        const double none = std::numeric_limits<double>::quiet_NaN();
+        places.insert(places.end(), {none, none, none}); // behind the eye
+        continue;
+      }
+      const QPointF place = placeOf(at);
+      places.insert(places.end(), {place.x(), place.y(), flat ? distance : -1.0 / distance});
+      depths += distance;
+      ++counted;
+    }
+    // Three pixels of depth are on the surface: it curves away at its rim.
+    const double middle = counted > 0 ? depths / counted : 1.0;
+    const double height = camera->ViewDimensions(flat ? camera->Distance() : middle).Y();
+    const double slack = 3.0 * height / size.height();
+    picture.lines = simulate::visibleLines(places, mesh.triangles, lines, size,
+                                           flat ? slack : slack / (middle * middle));
+    picture.lineColor = viewColor(ColorRole::Edge, m_backgroundDark);
+  }
+  for (const ViewLabel& label : labels) {
+    if (label.text.isEmpty()) {
+      continue;
+    }
+    if (!camera->IsOrthographic() &&
+        !((label.at.XYZ() - camera->Eye().XYZ()).Dot(camera->Direction().XYZ()) > 0.0)) {
+      continue; // behind the eye
+    }
+    simulate::PictureLabel made;
+    made.text = label.text;
+    made.at = placeOf(label.at);
+    made.along = label.arrow ? made.at - placeOf(label.from) : QPointF();
+    made.mark = label.mark;
+    made.markColor = label.markColor;
+    picture.labels.push_back(made);
+  }
+  picture.ratio = devicePixelRatioF();
+  picture.font = simulate::pictureFont(font());
+  picture.palette = palette();
+  picture.corner = include.corner;
+  picture.barScale = include.barSize / 100.0;
+  if (include.colorBar) {
+    simulate::LegendLook look = legendLook(mesh, m_backgroundDark, *this);
+    look.font = picture.font;
+    look.ticks = simulate::scaleTicks(mesh);
+    picture.legend = look;
+  }
+  return picture;
 }
 
 } // namespace mitcad

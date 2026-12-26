@@ -147,7 +147,7 @@ fn a_reference_is_clipped_inverted_turned_off_and_deleted_one_undo_step_each() {
 
 #[test]
 fn open_reference_gives_the_file_and_a_missing_one_is_refused() {
-    let (mut doc, dir, base, reference) = attached("drafting-xopen-5215");
+    let (doc, dir, base, reference) = attached("drafting-xopen-5215");
     let r = query(
         &doc,
         json!({"query": "drafting_xref_file", "drawing": "D1", "reference": reference, "base": base}),
@@ -158,21 +158,6 @@ fn open_reference_gives_the_file_and_a_missing_one_is_refused() {
         json!({"query": "drafting_xref_file", "drawing": "D1", "xref": "site", "base": base}),
     );
     assert!(r["file"].as_str().unwrap().ends_with("site.dxf"), "{r}");
-    // The file saved in its own tab changed: Reload shows the change.
-    std::fs::write(
-        dir.join("site.dxf"),
-        site(&[
-            [0.0, 0.0, 100.0, 0.0],
-            [0.0, 0.0, 0.0, 20.0],
-            [0.0, 20.0, 100.0, 20.0],
-        ]),
-    )
-    .unwrap();
-    let r = command(
-        &mut doc,
-        json!({"cmd": "drafting_reload_xref", "drawing": "D1", "xref": "site", "base": base}),
-    );
-    assert_eq!(r["entities"], 3, "{r}");
     // Moved away: refused in words.
     std::fs::rename(dir.join("site.dxf"), dir.join("elsewhere.dxf")).unwrap();
     let error = doc

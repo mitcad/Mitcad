@@ -1969,11 +1969,11 @@ ShapePtr wall_past_the_edge(const std::string& feature, const Shape& body, const
       if (length <= piece_tolerance) {
         continue;
       }
-      double reach = 0.0;
+      double farthest = 0.0;
       for (const gp_Pnt& point : {start, end}) {
-        reach = std::max({reach, std::abs(point.X()), std::abs(point.Y()), std::abs(point.Z())});
+        farthest = std::max({farthest, std::abs(point.X()), std::abs(point.Y()), std::abs(point.Z())});
       }
-      piece_angle = std::max(piece_angle, 16.0 * std::numeric_limits<double>::epsilon() * reach / length);
+      piece_angle = std::max(piece_angle, 16.0 * std::numeric_limits<double>::epsilon() * farthest / length);
     }
     ShapeUpgrade_UnifySameDomain whole_edges(unify.Shape(), true, false, false);
     whole_edges.SetLinearTolerance(piece_tolerance);
@@ -3009,53 +3009,9 @@ ShapePtr coplanar_faces_merged(const Shape& body, std::set<int>& removed) {
   return merged;
 }
 
-// With MITCAD_SHELL_TRACE (mitcad#3628): the time a step of the shell took,
-// "shell trace: step <what>: <seconds> s" (also when it fails: "failed
-// after"), so that a shell over a body of thousands of faces (a modelled
-// thread's) shows which step takes its time. (mitcad#5467) Also a line as
-// the step begins, "shell trace: step <what>: begins", so that a shell
-// that never ends shows the step it runs in (the steps begun and not ended).
-class TracedStep {
-public:
-  explicit TracedStep(std::string what) : m_what(std::move(what)), m_start(std::chrono::steady_clock::now()) {
-    try {
-      detail::shell_trace("step " + m_what + ": begins");
-    } catch (...) {
-      // A trace line never ends the shell.
-    }
-  }
-  TracedStep(const TracedStep&) = delete;
-  TracedStep& operator=(const TracedStep&) = delete;
-  void done() { m_done = true; }
-  ~TracedStep() {
-    try {
-      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - m_start;
-      char seconds[32];
-      std::snprintf(seconds, sizeof seconds, "%.3f s", took.count());
-      detail::shell_trace("step " + m_what + (m_done ? ": " : ": failed after ") + seconds);
-    } catch (...) {
-      // A trace line never ends the shell.
-    }
-  }
-
-private:
-  std::string m_what;
-  std::chrono::steady_clock::time_point m_start;
-  bool m_done = false;
-};
-
-// Runs `step` (which returns a value), timed as `what` when the shell is
-// traced.
-template <class Step>
-auto traced(const std::string& what, Step&& step) {
-  if (!detail::shell_tracing()) {
-    return step();
-  }
-  TracedStep timer(what);
-  auto result = step();
-  timer.done();
-  return result;
-}
+// The shell's steps timed with MITCAD_SHELL_TRACE (shell_cavity.hpp).
+using detail::traced;
+using detail::TracedStep;
 
 // (mitcad#5367) The kernel's wall of the body with its parts narrower than
 // the wall beside a concave edge left solid (detail::without_narrow_parts:
@@ -3068,13 +3024,15 @@ auto traced(const std::string& what, Step&& step) {
 // wall is the kernel's, and the part, solid, is joined to it and kept within
 // the body, as the user guide says of parts no thicker than the wall. Null
 // where there is no such part, or the kernel's wall of the rest fails too.
+// (mitcad#6070) That the body without the parts is the body less the parts
+// alone is measured once the wall stands: a wall that fails needs no measure.
 ShapePtr wall_with_narrow_parts_solid(const std::string& feature, const Shape& body, const std::set<int>& removed,
                                       double inside, GeomAbs_JoinType join) {
   if (removed.empty() || !(inside > 0.0)) {
     return nullptr;
   }
   const detail::NarrowParts narrow = traced("the parts narrower than the wall taken away at once", [&] {
-    return detail::without_narrow_parts(body, removed, inside);
+    return detail::without_narrow_parts(body, removed, inside, false);
   });
   if (!narrow.shape) {
     return nullptr;
@@ -3113,6 +3071,10 @@ ShapePtr wall_with_narrow_parts_solid(const std::string& feature, const Shape& b
     const ShapePtr parts = part_names.shape();
     const ShapePtr result = joined_within_body(body, removed, {wall, parts}, -inside, kWallsApart);
     check_result(result, "the shell");
+    if (!traced("whether those parts alone were taken away",
+                [&] { return detail::narrow_parts_gone(body, narrow); })) {
+      return nullptr;
+    }
     detail::shell_trace("the kernel's wall with those parts left solid built");
     return result;
   } catch (const Cancelled&) {
@@ -3130,7 +3092,8 @@ ShapePtr wall_with_narrow_parts_solid(const std::string& feature, const Shape& b
 // The body a cavity works on (cavity_shell): a copy of the shell's `input`
 // with its surfaces' end slivers cut and its faces split at their creases,
 // and the same with its faces on one plane made one (null: none are), made
-// where the cavity comes to it.
+// where the cavity comes to it. `untouched` is the copy made again for the
+// cavity's last way (wall_with_narrow_parts_solid), which no offset ran on.
 struct CavityBody {
   const Shape* input = nullptr;
   std::set<int> input_removed;
@@ -3139,7 +3102,19 @@ struct CavityBody {
   bool merge_tried = false;
   ShapePtr merged;
   std::set<int> merged_removed;
+  ShapePtr untouched;
+  std::set<int> untouched_removed;
 };
+
+// The copy of the shell's `input` a cavity works on (CavityBody); `removed`
+// becomes the removed faces' numbers in it.
+ShapePtr cavity_copy(const Shape& input, std::set<int>& removed) {
+  // OCCT's offset widens the tolerances of its input's sub-shapes.
+  const ShapePtr copy = detail::working_copy(input);
+  cut_end_slivers(copy->occt());
+  const ShapePtr split = split_at_creases(*copy, removed);
+  return split ? split : copy;
+}
 
 // A face's surface moved along its normals, as moved_corner uses it.
 struct MovedSurface {
@@ -3225,14 +3200,10 @@ ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std:
     on = std::move(*memory->cavity_body);
     detail::shell_trace("cavity: on the body of this shell's cavity before");
   } else {
-    // OCCT's offset widens the tolerances of its input's sub-shapes.
-    const ShapePtr copy = detail::working_copy(input);
-    cut_end_slivers(copy->occt());
     on.input = &input;
     on.input_removed = removed_faces;
     on.removed = removed_faces;
-    const ShapePtr split = split_at_creases(*copy, on.removed);
-    on.body = split ? split : copy;
+    on.body = cavity_copy(input, on.removed);
   }
   if (memory != nullptr) {
     memory->cavity_body.reset();
@@ -3266,7 +3237,25 @@ ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std:
   if (!result && !rebuilt_only && outer == nullptr) {
     // (mitcad#5367) Last, after every way of the cavity, so that a body any
     // of them builds keeps its walls as they were.
-    result = wall_with_narrow_parts_solid(feature, body, removed, inside, join);
+    // (mitcad#6070) From the body as it came to the cavity: the cavity's own
+    // offsets have widened the tolerances of theirs, and what is asked for
+    // here is the kernel's wall of the body as it is. Kept with the cavity's
+    // body for the question whether Rounded builds the wall, whose cavity
+    // takes the same parts away from it (CavityMemory).
+    if (!on.untouched) {
+      on.untouched_removed = removed_faces;
+      on.untouched = cavity_copy(input, on.untouched_removed);
+    }
+    if (detail::shell_tracing()) {
+      char line[200];
+      std::snprintf(line, sizeof line,
+                    "cavity: the largest tolerance of its body is %.3g mm after its offsets, %.3g mm as it came; "
+                    "the last way starts from the body as it came",
+                    BRep_Tool::MaxTolerance(body.occt(), TopAbs_VERTEX),
+                    BRep_Tool::MaxTolerance(on.untouched->occt(), TopAbs_VERTEX));
+      detail::shell_trace(line);
+    }
+    result = wall_with_narrow_parts_solid(feature, *on.untouched, on.untouched_removed, inside, join);
   }
   if (result) {
     // (A cavity that builds was not stopped, whatever its earlier steps
@@ -5871,7 +5860,9 @@ ShapePtr drafted_as_asked(const std::string& feature, const Shape& body, const D
             tilted.push_back(face.face);
           }
           result = detail::parting_draft_by_surfaces(feature, body, group, along, by, result);
+          TracedStep step("parting: the draft's check");
           check_draft(result, body, [&] { return tilted; });
+          step.done();
         }
       }
       return result;

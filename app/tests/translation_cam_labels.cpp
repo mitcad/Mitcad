@@ -5,27 +5,17 @@
 // messages and the Setup Sheet; in Lithuanian the feminine Stock to Leave; in
 // Danish one word for a CAM setup; in Vietnamese the gears, the grain and the
 // setup (mitcad#5655).
+#include "TranslationCatalogues.hpp"
 #include "UnitTests.hpp"
 
-#include <cstdio>
 #include <iterator>
 
-#include <QDir>
 #include <QString>
 #include <QTranslator>
 
 namespace {
 
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-
-int failures = 0;
-
-void check(bool condition, const QString& what) {
-  if (!condition) {
-    std::fprintf(stderr, "translation_cam_labels.cpp: %s\n", what.toUtf8().constData());
-    ++failures;
-  }
-}
+mitcad::tests::CatalogueChecks checks("translation_cam_labels.cpp");
 
 // A label and the translation it reads as, word for word.
 struct Label {
@@ -179,17 +169,14 @@ const Language kLanguages[] = {
 
 void languageTests(const Language& language) {
   const QString code = QString::fromLatin1(language.code);
-  const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
-  QTranslator catalogue;
-  const bool loaded = catalogue.load(folder.filePath(QStringLiteral("mitcad_%1.qm").arg(code)));
-  check(loaded, QStringLiteral("%1: the catalogue loads").arg(code));
-  if (!loaded) {
+  const QTranslator* catalogue = CATALOGUE(code);
+  if (catalogue == nullptr) {
     return;
   }
   for (int i = 0; i < language.labelCount; ++i) {
     const Label& label = language.labels[i];
-    const QString translation = catalogue.translate(label.context, label.source);
-    check(translation == QString::fromUtf8(label.translation),
+    const QString translation = catalogue->translate(label.context, label.source);
+    CHECK(translation == QString::fromUtf8(label.translation),
           QStringLiteral("%1: the label \"%2\" (%3) reads \"%4\", not \"%5\"")
               .arg(code, QString::fromUtf8(label.source), QString::fromLatin1(label.context),
                    QString::fromUtf8(label.translation), translation));
@@ -197,35 +184,28 @@ void languageTests(const Language& language) {
   for (int i = 0; i < language.quoteCount; ++i) {
     const Quote& quote = language.quotes[i];
     const QString source = QString::fromUtf8(quote.source);
-    const QString translation = catalogue.translate(quote.context, quote.source);
-    check(!translation.isEmpty() && translation != source,
+    const QString translation = catalogue->translate(quote.context, quote.source);
+    CHECK(!translation.isEmpty() && translation != source,
           QStringLiteral("%1: \"%2\" is translated").arg(code, source));
     const QString lower = translation.toLower();
-    check(lower.contains(QString::fromUtf8(quote.label)),
+    CHECK(lower.contains(QString::fromUtf8(quote.label)),
           QStringLiteral("%1: \"%2\" quotes the label as \"%3\" (\"%4\")")
               .arg(code, source, QString::fromUtf8(quote.label), translation));
     for (const char* const* old = quote.old; *old != nullptr; ++old) {
-      check(!lower.contains(QString::fromUtf8(*old)),
+      CHECK(!lower.contains(QString::fromUtf8(*old)),
             QStringLiteral("%1: \"%2\" has no \"%3\" left (\"%4\")").arg(code, source, QString::fromUtf8(*old), translation));
     }
   }
 }
 
-#endif
-
 } // namespace
 
 int translationCamLabelsTests() {
-#ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  failures = 0;
-  for (const Language& language : kLanguages) {
-    languageTests(language);
-  }
-  return failures;
-#else
-  std::fprintf(stderr, "translation_cam_labels.cpp: note: the build has no catalogues; nothing to check\n");
-  return 0;
-#endif
+  return checks.run([] {
+    for (const Language& language : kLanguages) {
+      languageTests(language);
+    }
+  });
 }
 
 MITCAD_UNIT_TEST(translationCamLabelsTests);

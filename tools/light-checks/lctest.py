@@ -16,6 +16,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The tests read no index that other runs keep, and keep none.
+os.environ["MITCAD_LIGHT_CACHE"] = "none"
 REPO = os.path.dirname(os.path.dirname(HERE))
 
 

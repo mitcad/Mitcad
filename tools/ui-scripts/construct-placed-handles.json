@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Offset arrow and the Angle ring of construction planes in a placed component (mitcad#6579), tools/ui-construct-placed-handles-test.sh: Bracket:1 (O1) turned 90 degrees about Z and moved by (100, 50, 20), so that (x, y, z) of Bracket is (100 - y, 50 + x, 20 + z) in the design. In Bracket a cylinder of diameter 20 and height 30 on XY about its origin (F1, its side F1:side0), Sketch1 (F2) on XZ with one point at (20, 0, 10), in the design (100, 70, 30), and Plane1 (F3) tangent to the cylinder on its +X side, 5 mm off it. Bracket stays the active component. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Bracket", "transform": [[0, -1, 0, 100], [1, 0, 0, 50], [0, 0, 1, 20]]},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 20,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [20, -10]},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "tangent", "face": {"body": "F1.b0", "face": "F1:side0"}, "angle": 0, "plane": "yz",
+      "offset": 5}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"query": {"query": "datum", "uid": "F3"}, "result": {"origin": [15, 0, 0], "normal": [1, 0, 0]}}},
+  {"expect": {"bodies": 1}}
+]

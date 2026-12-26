@@ -265,46 +265,50 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
             designation: shown,
         };
         let depth = self.undo_depth();
-        let out = self.apply(|state| {
-            let id = source_id(state, &source);
-            for swap in &swaps {
-                edit_part(state, swap.part, |def| {
-                    def.source = id;
-                    def.config = swap.config.clone();
-                    def.parameters.clear();
-                })?;
-                inherit_appearance(state, swap.part, &source.def);
-                hold_by(
-                    state,
-                    swap.joint,
-                    swap.part,
-                    swap.own.as_deref(),
-                    swap.own_override,
-                )?;
-                if let Some(c) = state.assembly.component_mut(swap.component)
-                    && let Some(record) = c.build.as_mut()
-                {
-                    record.source = Some(id);
-                }
-                if state.assembly.name(swap.component) != swap.name {
-                    let name = state.free_component_name(&swap.name);
-                    if let Some(c) = state.assembly.component_mut(swap.component) {
-                        c.name = name;
-                        // An automatic name from now on (mitcad#2030).
-                        if let Some(record) = c.build.as_mut() {
-                            record.named_after = Some(swap.name.clone());
+        // Nothing of the swap stays when the fasteners cannot be moved clear
+        // of each other (mitcad#6784).
+        self.taken_back_if_failed(|doc| {
+            let out = doc.apply(|state| {
+                let id = source_id(state, &source);
+                for swap in &swaps {
+                    edit_part(state, swap.part, |def| {
+                        def.source = id;
+                        def.config = swap.config.clone();
+                        def.parameters.clear();
+                    })?;
+                    inherit_appearance(state, swap.part, &source.def);
+                    hold_by(
+                        state,
+                        swap.joint,
+                        swap.part,
+                        swap.own.as_deref(),
+                        swap.own_override,
+                    )?;
+                    if let Some(c) = state.assembly.component_mut(swap.component)
+                        && let Some(record) = c.build.as_mut()
+                    {
+                        record.source = Some(id);
+                    }
+                    if state.assembly.name(swap.component) != swap.name {
+                        let name = state.free_component_name(&swap.name);
+                        if let Some(c) = state.assembly.component_mut(swap.component) {
+                            c.name = name;
+                            // An automatic name from now on (mitcad#2030).
+                            if let Some(record) = c.build.as_mut() {
+                                record.named_after = Some(swap.name.clone());
+                            }
                         }
                     }
                 }
+                Ok((undo, out))
+            })?;
+            // A connector's fasteners keep clear of each other in their new
+            // size (mitcad#6316), in the same undo step.
+            if !wood {
+                crate::clearance::clear_placed(doc, &out.components, depth)?;
             }
-            Ok((undo, out))
-        })?;
-        // A connector's fasteners keep clear of each other in their new
-        // size (mitcad#6316), in the same undo step.
-        if !wood {
-            crate::clearance::clear_placed(self, &out.components, depth)?;
-        }
-        Ok(out)
+            Ok(out)
+        })
     }
 
     fn entry_point(&self, joint: FeatureUid) -> Option<crate::geometry::V3> {

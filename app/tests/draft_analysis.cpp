@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MIT
 // Draft Analysis (mitcad#2166): the analysis' definition and its default
 // angle, the query it asks, the answer in the log's line and the result
-// area's words with the legend's swatches, and the three classes the view
-// draws with their legend.
+// area's words with the legend's swatches, the three classes the view
+// draws with their legend, the refinement (mitcad#6673) and the classes'
+// shading.
 #include "UnitTests.hpp"
 #include "commands/DraftAnalysis.hpp"
 #include "commands/PrintAnalysis.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <vector>
 
 #include <QColor>
 #include <QJsonArray>
@@ -207,6 +211,198 @@ void overlayTests() {
                        "#7b5cc4 Draft 1° or more against the pull"));
   // A Print Analysis' overlay has no draft classes.
   CHECK(mitcad::printOverlayOf(QJsonObject(), overhang, thin, gap, colors).isEmpty());
+  // An answer without the triangles' faces: drawn flat.
+  CHECK(overlay.draftNormals[0].empty() && overlay.draftLifts[0].empty());
+  CHECK(overlay.draftBodies == QStringList{QStringLiteral("F2.b0")});
+
+  // The refinement of a design (mitcad#6673): the areas in the panel and
+  // the triangles in the view are one answer's, so another answer changes
+  // both.
+  QJsonObject finer = cubeAnswer();
+  QJsonObject body = finer.value(QStringLiteral("bodies")).toArray().at(0).toObject();
+  body.insert(QStringLiteral("under_area"), 1590.0);
+  QJsonObject more = body.value(QStringLiteral("triangles")).toObject();
+  more.insert(QStringLiteral("under"), triangles(4, 5.0));
+  body.insert(QStringLiteral("triangles"), more);
+  body.insert(QStringLiteral("triangle_faces"),
+              QJsonObject{{QStringLiteral("positive"), QJsonArray{0, 0}},
+                          {QStringLiteral("under"), QJsonArray{1, 1, 1, 1}},
+                          {QStringLiteral("negative"), QJsonArray{2, 2, 2}}});
+  QJsonArray bodies;
+  bodies.append(body);
+  finer.insert(QStringLiteral("bodies"), bodies);
+  const mitcad::PrintOverlay shaded = mitcad::printOverlayOf(
+      mitcad::draftOverlayJson(def, finer, QStringLiteral("Draft1")), overhang, thin, gap, colors);
+  CHECK(shaded.draft[1].size() == 36);
+  CHECK(mitcad::printOverlayLog(shaded).contains(QStringLiteral(", 4 under #c2185b")));
+  CHECK(mitcad::draftAnalysisLog(finer, name).contains(QStringLiteral("under 1590.0 mm^2")));
+  // Flat faces: every corner along its face's normal, no lift.
+  for (std::size_t c = 0; c < 3; ++c) {
+    CHECK(shaded.draftNormals[c].size() == shaded.draft[c].size());
+    CHECK(shaded.draftLifts[c].size() == shaded.draft[c].size() / 3);
+    CHECK(std::all_of(shaded.draftLifts[c].cbegin(), shaded.draftLifts[c].cend(), [](float lift) { return lift == 0.0f; }));
+    for (std::size_t i = 0; i < shaded.draftNormals[c].size(); i += 3) {
+      CHECK(same(shaded.draftNormals[c][i + 2], 1.0));
+    }
+  }
+}
+
+// A quarter of a cylinder's wall round Z (radius 10, height 10) in `steps`
+// flat strips of two triangles, `first` on in class 1 and the rest in
+// class 0, as triangles and their faces.
+void addWall(mitcad::PrintOverlay& overlay, std::array<std::vector<mitcad::DraftFace>, 3>& faces, int steps,
+             int first, bool mesh) {
+  const auto at = [steps](int i, double z) {
+    const double angle = std::acos(-1.0) / 2.0 * i / steps;
+    return std::array<double, 3>{10.0 * std::cos(angle), 10.0 * std::sin(angle), z};
+  };
+  for (int i = 0; i < steps; ++i) {
+    const std::size_t c = i < first ? 0 : 1;
+    const std::array<std::array<double, 3>, 6> corners = {at(i, 0.0),     at(i + 1, 0.0),  at(i + 1, 10.0),
+                                                          at(i, 0.0),     at(i + 1, 10.0), at(i, 10.0)};
+    for (const std::array<double, 3>& corner : corners) {
+      for (const double value : corner) {
+        overlay.draft[c].push_back(static_cast<float>(value));
+      }
+    }
+    faces[c].push_back({0, 0, mesh});
+    faces[c].push_back({0, 0, mesh});
+  }
+}
+
+// The shading of the classes (mitcad#6673).
+void shadingTests() {
+  // A round wall in two classes: at the border between them, as anywhere
+  // inside the face, each corner has the surface's own normal, so no strip
+  // and no class' border shows as an edge in the light.
+  mitcad::PrintOverlay overlay;
+  std::array<std::vector<mitcad::DraftFace>, 3> faces;
+  addWall(overlay, faces, 6, 3, false);
+  mitcad::shadeDraft(overlay, faces);
+  for (std::size_t c = 0; c < 2; ++c) {
+    CHECK(overlay.draftNormals[c].size() == overlay.draft[c].size());
+    CHECK(overlay.draftLifts[c].size() == 18);
+    for (std::size_t i = 0; i < overlay.draft[c].size(); i += 3) {
+      const double x = overlay.draft[c][i];
+      const double y = overlay.draft[c][i + 1];
+      if (x < 0.01 || y < 0.01) {
+        continue; // the face's border: one side's strips only
+      }
+      CHECK(std::abs(overlay.draftNormals[c][i] - x / 10.0) < 1e-4);
+      CHECK(std::abs(overlay.draftNormals[c][i + 1] - y / 10.0) < 1e-4);
+      CHECK(std::abs(overlay.draftNormals[c][i + 2]) < 1e-6);
+    }
+    // Each strip's corners lifted over the wall it lies under.
+    const double under = 10.0 * (1.0 - std::cos(std::acos(-1.0) / 24.0));
+    CHECK(std::all_of(overlay.draftLifts[c].cbegin(), overlay.draftLifts[c].cend(),
+                      [under](float lift) { return lift >= under && lift < 4.0 * under; }));
+  }
+  // The strips stay joined where they meet, also at the border between the
+  // classes: a corner moves one way and one length for all its triangles.
+  int met = 0;
+  for (std::size_t c = 0; c < 2; ++c) {
+    for (std::size_t i = 0; i < overlay.draftLifts[c].size(); ++i) {
+      for (std::size_t d = 0; d < 2; ++d) {
+        for (std::size_t j = 0; j < overlay.draftLifts[d].size(); ++j) {
+          const auto alike = [&](const std::array<std::vector<float>, 3>& numbers) {
+            return numbers[c][i * 3] == numbers[d][j * 3] && numbers[c][i * 3 + 1] == numbers[d][j * 3 + 1] &&
+                   numbers[c][i * 3 + 2] == numbers[d][j * 3 + 2];
+          };
+          if (c != d && alike(overlay.draft)) {
+            ++met;
+          }
+          if (alike(overlay.draft)) {
+            CHECK(alike(overlay.draftNormals));
+            CHECK(overlay.draftLifts[c][i] == overlay.draftLifts[d][j]);
+          }
+        }
+      }
+    }
+  }
+  CHECK(met > 0);
+  // Two faces that meet keep their own normals along the edge.
+  mitcad::PrintOverlay corner;
+  corner.draft[0] = {0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 10.0f, 0.0f};
+  corner.draft[1] = {0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, -10.0f};
+  std::array<std::vector<mitcad::DraftFace>, 3> two;
+  two[0].push_back({0, 0, false});
+  two[1].push_back({0, 1, false});
+  mitcad::shadeDraft(corner, two);
+  CHECK(same(corner.draftNormals[0][2], 1.0) && same(corner.draftNormals[0][1], 0.0));
+  CHECK(same(corner.draftNormals[1][1], 1.0) && same(corner.draftNormals[1][2], 0.0));
+  // A mesh body's one face: its sharp edge stays sharp, its fine steps are
+  // smooth, and its triangles are not lifted, being its faces.
+  two[0].front() = mitcad::DraftFace{0, 0, true};
+  two[1].front() = mitcad::DraftFace{0, 0, true};
+  mitcad::shadeDraft(corner, two);
+  CHECK(same(corner.draftNormals[0][2], 1.0) && same(corner.draftNormals[1][1], 1.0));
+  mitcad::PrintOverlay mesh;
+  std::array<std::vector<mitcad::DraftFace>, 3> meshFaces;
+  addWall(mesh, meshFaces, 6, 6, true);
+  mitcad::shadeDraft(mesh, meshFaces);
+  CHECK(std::abs(mesh.draftNormals[0][3] - mesh.draft[0][3] / 10.0f) < 1e-4f);
+  CHECK(std::all_of(mesh.draftLifts[0].cbegin(), mesh.draftLifts[0].cend(), [](float lift) { return lift == 0.0f; }));
+  // Without every triangle's face: flat.
+  faces[1].pop_back();
+  mitcad::shadeDraft(overlay, faces);
+  CHECK(overlay.draftNormals[0].empty() && overlay.draftNormals[1].empty());
+}
+
+// The refinement (mitcad#6673): in the definition and in the query alike.
+void refinementTests() {
+  const QJsonArray bodies{QStringLiteral("F2.b0")};
+  const QString key = QStringLiteral("refinement");
+  const auto defOf = [&bodies](const mitcad::DraftRefinement& refinement) {
+    return mitcad::draftAnalysisDef(bodies, QJsonValue(), QString(), false, 1.0, refinement);
+  };
+  // Medium, and a definition of an older design, ask as before.
+  const mitcad::DraftRefinement medium;
+  CHECK(medium.choice == QStringLiteral("medium"));
+  CHECK(!defOf(medium).contains(key));
+  CHECK(!mitcad::draftAnalysisQuery(defOf(medium)).contains(key));
+  CHECK(mitcad::DraftRefinement::of(defOf(medium)).choice == QStringLiteral("medium"));
+  for (const QString& choice : {QStringLiteral("low"), QStringLiteral("high")}) {
+    mitcad::DraftRefinement preset;
+    preset.choice = choice;
+    CHECK(defOf(preset).value(key).toString() == choice);
+    CHECK(mitcad::draftAnalysisQuery(defOf(preset)).value(key).toString() == choice);
+    CHECK(mitcad::DraftRefinement::of(defOf(preset)).choice == choice);
+    CHECK(preset.problem().first.isEmpty());
+  }
+  // Custom: mm and radians in the file, degrees in the panel.
+  mitcad::DraftRefinement custom;
+  custom.choice = QStringLiteral("custom");
+  custom.surfaceDeviation = 0.5;
+  custom.normalDeviation = 40.0;
+  const QJsonObject own = defOf(custom).value(key).toObject();
+  CHECK(same(own.value(QStringLiteral("deviation")).toDouble(), 0.5));
+  CHECK(same(own.value(QStringLiteral("angle")).toDouble(), 40.0 * std::acos(-1.0) / 180.0));
+  CHECK(mitcad::draftAnalysisQuery(defOf(custom)).value(key).toObject() == own);
+  const mitcad::DraftRefinement read = mitcad::DraftRefinement::of(defOf(custom));
+  CHECK(read.choice == QStringLiteral("custom") && same(read.surfaceDeviation, 0.5) && same(read.normalDeviation, 40.0));
+  // One tolerance alone: Medium's other one.
+  const mitcad::DraftRefinement one = mitcad::DraftRefinement::of(
+      QJsonObject{{key, QJsonObject{{QStringLiteral("deviation"), 2.0}}}});
+  CHECK(same(one.surfaceDeviation, 2.0) && same(one.normalDeviation, 15.0));
+  // Out of range: which input, and the range in words. A preset's own
+  // numbers are not looked at.
+  CHECK(custom.problem().first.isEmpty());
+  for (const double deviation : {0.0, -1.0, 0.00005, 100.5, std::nan("")}) {
+    mitcad::DraftRefinement bad = custom;
+    bad.surfaceDeviation = deviation;
+    CHECK(bad.problem().first == QStringLiteral("surface_deviation"));
+    CHECK(bad.problem().second.contains(QStringLiteral("0.0001 mm")));
+    bad.choice = QStringLiteral("high");
+    CHECK(bad.problem().first.isEmpty());
+  }
+  for (const double degrees : {0.0, 0.4, 90.5, std::nan("")}) {
+    mitcad::DraftRefinement bad = custom;
+    bad.normalDeviation = degrees;
+    CHECK(bad.problem().first == QStringLiteral("normal_deviation"));
+  }
+  custom.surfaceDeviation = 0.0001;
+  custom.normalDeviation = 90.0;
+  CHECK(custom.problem().first.isEmpty());
 }
 
 // In an inch design (mitcad#3449): the classes' areas in square inches; a
@@ -228,6 +424,8 @@ int draftAnalysisTests() {
   definitionTests();
   answerTests();
   overlayTests();
+  shadingTests();
+  refinementTests();
   designUnitTests();
   return failures;
 }

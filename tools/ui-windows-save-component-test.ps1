@@ -20,9 +20,10 @@
 #      written and Box:1 linked to it; its row then has no Save Component
 #      as Design... (a linked component).
 #   5. A:1 with Replace with a link, the file given outside the design's
-#      folder: the dialog says the link would not be followed; Save into
-#      the Project and Link (Enter) writes parts\A.mitcad beside the
-#      design and links it, nothing outside (mitcad#1739).
+#      folder: a question says the link would not be followed; Save into
+#      the Parts Folder and Link (Enter; the design is in no project,
+#      mitcad#6513) writes parts\A.mitcad beside the design and links it,
+#      nothing outside (mitcad#1739).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-save-component-test.ps1 [-App build\dev\mitcad.exe] [-Cli build\dev\tools\cli\mitcad-cli.exe] [-Out dir] [-QtBin dir]
 param(
@@ -271,9 +272,9 @@ Ui-Step 'a file outside the design''s folder' {
   Start-Sleep -Milliseconds 300
   Ui-Key 'Return'
 }
-Ui-ExpectNew 'Save Component as Design outside the project: A.mitcad (folder); choices Save into the Project and Link | Save There and Link | Cancel' 'the dialog offers the parts folder, the file as asked and Cancel' 20
+Ui-ExpectNew 'Save Component as Design outside the project: A.mitcad (folder); choices Save into the Parts Folder and Link | Save There and Link | Cancel; icon question' 'a question that offers the parts folder, the file as asked and Cancel' 20
 Ui-ExpectNew "Save Component as Design outside the project text: A.mitcad is outside this design's folder, so a link to it is not followed: changes to the file will not come in. Save it into the parts folder beside this design and link that file, or save it where you chose and link it as it is." 'the dialog says in words why and what to do'
-Ui-Step 'Save into the Project and Link (Enter)' {
+Ui-Step 'Save into the Parts Folder and Link (Enter)' {
   Ui-FocusDialog '^Save Component as Design$'
   Ui-Key 'Return'
   Ui-FocusMain

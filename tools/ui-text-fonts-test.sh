@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch app/commands app/view core/model tools/cli
+# check-all sources: app/sketch app/commands app/view core/model core/model-commands core/model-leaves core/model-cam tools/cli
 # Sketch text in a font file (mitcad#473) through the real UI:
 #   - Preferences, Fonts: a folder of fonts added; the settings keep it.
 #   - Edit Text: the folder's font in the font chooser, with previews;

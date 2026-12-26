@@ -37,8 +37,9 @@ QSet<QString> relatedAnnotations(const SketchModel& model, const QString& entity
 QStringList relatedConstraintIds(const SketchModel& model, const QString& entity, const QSet<QString>& related);
 QStringList relatedDimensionIds(const SketchModel& model, const QSet<QString>& related);
 
-// Show dimensions and Show constraints as the shortcut leaves them: both
-// on when either is off, both off when both are on.
+// Show dimensions and Show constraints as the shortcut leaves them, one
+// step on from `now` (mitcad#6970, GitHub mitcad/Mitcad#1978): both off,
+// dimensions only, constraints only, both on, and both off again.
 struct AnnotationDisplay {
   bool dimensions = true;
   bool constraints = true;

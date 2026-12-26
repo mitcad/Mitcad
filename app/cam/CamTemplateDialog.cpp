@@ -3,15 +3,20 @@
 #include "CamTemplateDialog.hpp"
 
 #include "../framework/Theme.hpp"
+#include "../framework/UserText.hpp"
+#include "CamMessages.hpp"
 
 #include <exception>
 
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QTableWidget>
@@ -26,6 +31,10 @@ QString str(const QJsonObject& o, const char* key) { return o.value(QLatin1Strin
 
 enum ToolColumn { TemplateTool, Here, Notes, ToolColumns };
 enum OpColumn { Operation, Tool, Picks, OpColumns };
+
+// A choice's text for the log, with the tool in mm as the model writes it,
+// where the text shown has it in the design's unit (mitcad#6648).
+constexpr int kLoggedRole = Qt::UserRole + 1;
 
 // The last template inserted, offered first next time.
 const char* const kLastKey = "cam/lastTemplate";
@@ -61,6 +70,20 @@ CamTemplateDialog::CamTemplateDialog(Host host, int setup, QWidget* parent)
   m_tools->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_tools->setWordWrap(true);
   m_tools->horizontalHeader()->setSectionResizeMode(Notes, QHeaderView::Stretch);
+  // The rows are as high as their wrapped notes at every width of the column,
+  // as the operations' below (mitcad#6655). A long note in a narrow column can
+  // be higher than the table: scrolled by the pixel, so all of it is reached.
+  m_tools->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+  // The two tools' columns are fitted again at every width of the table, until
+  // one of them is dragged (mitcad#6657).
+  m_tools->viewport()->installEventFilter(this);
+  connect(m_tools->horizontalHeader(), &QHeaderView::sectionResized, this, [this](int column, int, int) {
+    if (column != Notes && !m_fittingToolColumns) {
+      m_toolColumnsByHand = true;
+    }
+  });
+  connect(m_tools->horizontalHeader(), &QHeaderView::sectionResized, m_tools, &QTableWidget::resizeRowsToContents,
+          Qt::QueuedConnection);
   layout->addWidget(m_tools, 1);
 
   layout->addWidget(new QLabel(tr("Operations"), this));
@@ -70,8 +93,27 @@ CamTemplateDialog::CamTemplateDialog(Host host, int setup, QWidget* parent)
   m_operations->verticalHeader()->hide();
   m_operations->setSelectionMode(QAbstractItemView::NoSelection);
   m_operations->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  m_operations->setWordWrap(true);
   m_operations->horizontalHeader()->setSectionResizeMode(Picks, QHeaderView::Stretch);
+  // Why a Hole Selection cannot be used is a long sentence: the rows are as
+  // high as their wrapped text at every width of the column (mitcad#6652).
+  // Queued: a stretched column tells its new width before it has it.
+  connect(m_operations->horizontalHeader(), &QHeaderView::sectionResized, m_operations,
+          &QTableWidget::resizeRowsToContents, Qt::QueuedConnection);
   layout->addWidget(m_operations, 1);
+
+  m_codeLabel = new QLabel(tr("G-code this template brings, written into the program as it is. Read it before you insert."), this);
+  m_codeLabel->setWordWrap(true);
+  layout->addWidget(m_codeLabel);
+  m_code = new QPlainTextEdit(this);
+  m_code->setObjectName(QStringLiteral("camTemplateCode"));
+  m_code->setReadOnly(true);
+  m_code->setLineWrapMode(QPlainTextEdit::NoWrap);
+  m_codeLabel->setBuddy(m_code);
+  m_code->setAccessibleName(m_codeLabel->text());
+  layout->addWidget(m_code, 1);
+  m_codeLabel->hide();
+  m_code->hide();
 
   m_summary = new QLabel(this);
   m_summary->setObjectName(QStringLiteral("camTemplateSummary"));
@@ -149,6 +191,8 @@ void CamTemplateDialog::list() {
                                       "Save Setup as Template… to make one."));
     m_tools->setRowCount(0);
     m_operations->setRowCount(0);
+    m_plan = QJsonObject();
+    fillCode();
     m_insert->setEnabled(false);
     return;
   }
@@ -176,6 +220,7 @@ void CamTemplateDialog::plan() {
     m_plan = m_host.query(ask);
   } catch (const std::exception& e) {
     addSummary(QString::fromUtf8(e.what()));
+    fillCode();
     m_tools->setRowCount(0);
     m_operations->setRowCount(0);
     m_insert->setEnabled(false);
@@ -184,6 +229,7 @@ void CamTemplateDialog::plan() {
   m_insert->setEnabled(true);
   fillTools();
   fillOperations();
+  fillCode();
   if (m_plan.value(QStringLiteral("machine_added")).toBool()) {
     addSummary(tr("This design has not got the template's machine: it is added with its tools."));
   }
@@ -198,11 +244,40 @@ void CamTemplateDialog::plan() {
   }
   QStringList operations;
   for (const QJsonValue& value : m_plan.value(QStringLiteral("operations")).toArray()) {
-    operations << QStringLiteral("%1 (%2)").arg(str(value.toObject(), "name"), str(value.toObject(), "picks"));
+    const QJsonObject row = value.toObject();
+    QString picks = str(row, "picks");
+    if (row.contains(QStringLiteral("holes_error"))) {
+      picks += QStringLiteral(": ") + agentText(str(row, "holes_error"));
+    }
+    operations << QStringLiteral("%1 (%2)").arg(str(row, "name"), picks);
   }
   qInfo().noquote() << QStringLiteral("CAM Insert Template plan: %1; tools: %2; operations: %3")
                            .arg(templateName(), tools.join(QStringLiteral(", ")),
                                 operations.join(QStringLiteral(", ")));
+}
+
+bool CamTemplateDialog::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::Resize && watched == m_tools->viewport() && !m_toolColumnsByHand) {
+    fitToolColumns();
+  }
+  return QDialog::eventFilter(watched, event);
+}
+
+void CamTemplateDialog::fitToolColumns() {
+  const QAbstractItemView* view = m_tools; // its sizeHintForColumn is public, the table's is not
+  const QHeaderView* header = m_tools->horizontalHeader();
+  const auto content = [view, header](int column) {
+    return qMax(view->sizeHintForColumn(column), header->sectionSizeHint(column));
+  };
+  // At least two fifths of the table are the notes'. The template's tool
+  // wraps, the choice does not: of what is left the choice gets the more.
+  const int left = m_tools->viewport()->width() * 3 / 5;
+  const int here = content(Here);
+  const int templates = qMin(content(TemplateTool), qMax(left * 2 / 5, left - here));
+  m_fittingToolColumns = true;
+  m_tools->setColumnWidth(TemplateTool, templates);
+  m_tools->setColumnWidth(Here, qMin(here, left - templates));
+  m_fittingToolColumns = false;
 }
 
 void CamTemplateDialog::fillTools() {
@@ -210,8 +285,9 @@ void CamTemplateDialog::fillTools() {
   m_tools->setRowCount(static_cast<int>(rows.size()));
   for (int r = 0; r < rows.size(); ++r) {
     const QJsonObject row = rows.at(r).toObject();
-    auto* item = new QTableWidgetItem(str(row, "words"));
+    auto* item = new QTableWidgetItem(cam::camMessage(str(row, "words"), m_host.lengthUnit));
     item->setData(Qt::UserRole, row.value(QStringLiteral("tool")).toInt());
+    item->setToolTip(item->text());
     m_tools->setItem(r, TemplateTool, item);
     if (row.contains(QStringLiteral("same"))) {
       m_tools->setCellWidget(r, Here, nullptr);
@@ -226,27 +302,36 @@ void CamTemplateDialog::fillTools() {
     const QJsonArray closest = row.value(QStringLiteral("closest")).toArray();
     for (const QJsonValue& c : closest) {
       const QJsonObject tool = c.toObject();
-      choice->addItem(tr("Use %1").arg(str(tool, "words")), tool.value(QStringLiteral("number")).toInt());
+      choice->addItem(tr("Use %1").arg(cam::camMessage(str(tool, "words"), m_host.lengthUnit)),
+                      tool.value(QStringLiteral("number")).toInt());
+      choice->setItemData(choice->count() - 1, tr("Use %1").arg(str(tool, "words")), kLoggedRole);
     }
     choice->addItem(tr("Leave its operations out"), QStringLiteral("leave"));
+    // The column can be narrower than a tool's words (mitcad#6657): the list
+    // opens as wide as they are, and each has them as its tooltip.
+    for (int i = 0; i < choice->count(); ++i) {
+      choice->setItemData(i, choice->itemText(i), Qt::ToolTipRole);
+    }
+    choice->view()->setMinimumWidth(choice->sizeHint().width());
     m_tools->setCellWidget(r, Here, choice);
     const auto notes = [this, r, closest, choice] {
-      const QVariant data = choice->currentData();
+      const QVariant chosen = choice->currentData();
+      choice->setToolTip(choice->currentText());
       QString text;
       bool warn = false;
-      if (data.toString() == QStringLiteral("make")) {
+      if (chosen.toString() == QStringLiteral("make")) {
         text = tr("Added to the machine with the template's holder, stick-out and flutes' length.");
-      } else if (data.toString() == QStringLiteral("leave")) {
+      } else if (chosen.toString() == QStringLiteral("leave")) {
         text = tr("The operations that cut with it, or rest after it, are not inserted.");
       } else {
         for (const QJsonValue& c : closest) {
           const QJsonObject tool = c.toObject();
-          if (tool.value(QStringLiteral("number")).toInt() != data.toInt()) {
+          if (tool.value(QStringLiteral("number")).toInt() != chosen.toInt()) {
             continue;
           }
           QStringList warnings;
           for (const QJsonValue& w : tool.value(QStringLiteral("warnings")).toArray()) {
-            warnings << w.toString();
+            warnings << cam::camMessage(w.toString(), m_host.lengthUnit);
           }
           if (warnings.isEmpty()) {
             text = tr("Only its name or speeds differ.");
@@ -266,12 +351,17 @@ void CamTemplateDialog::fillTools() {
     };
     connect(choice, &QComboBox::currentIndexChanged, this, [notes, choice, r] {
       notes();
-      qInfo().noquote() << QStringLiteral("CAM Insert Template tool row %1: %2").arg(r).arg(choice->currentText());
+      const QString logged = choice->currentData(kLoggedRole).toString();
+      qInfo().noquote() << QStringLiteral("CAM Insert Template tool row %1: %2")
+                               .arg(r)
+                               .arg(logged.isEmpty() ? choice->currentText() : logged);
     });
     notes();
   }
-  m_tools->resizeColumnToContents(TemplateTool);
-  m_tools->resizeColumnToContents(Here);
+  m_toolColumnsByHand = false;
+  fitToolColumns();
+  // Also when no column's width changed, as for another template.
+  m_tools->resizeRowsToContents();
 }
 
 void CamTemplateDialog::fillOperations() {
@@ -285,10 +375,14 @@ void CamTemplateDialog::fillOperations() {
     const QString picks = str(row, "picks");
     QString text;
     if (row.contains(QStringLiteral("holes_error"))) {
-      text = str(row, "holes_error");
+      // Without the place it carries for agents, its depth in the design's
+      // unit (mitcad#6650); the plan's log line has the agents' text.
+      text = cam::camMessage(userText(str(row, "holes_error")), m_host.lengthUnit);
     } else if (picks == QStringLiteral("needs_picks")) {
       text = tr("Pick its geometry after the insert");
       ++needs;
+    } else if (picks == QStringLiteral("needs_operation")) {
+      text = tr("Choose the operation it follows after the insert");
     } else if (picks == QStringLiteral("holes")) {
       text = row.contains(QStringLiteral("holes_found"))
                  ? tr("Its Hole Selection, from %n hole(s) found like the template's", nullptr,
@@ -299,12 +393,49 @@ void CamTemplateDialog::fillOperations() {
     } else {
       text = tr("Nothing to pick");
     }
-    m_operations->setItem(r, Picks, new QTableWidgetItem(text));
+    if (row.value(QStringLiteral("already_drilled")).toBool()) {
+      text += QLatin1Char('\n') + tr("Already Drilled is ticked: its holes are not checked");
+    }
+    auto* geometry = new QTableWidgetItem(text);
+    geometry->setToolTip(text);
+    m_operations->setItem(r, Picks, geometry);
   }
   m_operations->resizeColumnToContents(Operation);
+  // Also when no column's width changed, as for another template.
+  m_operations->resizeRowsToContents();
   if (needs > 0) {
     addSummary(tr("%n operation(s) need their geometry picked after the insert: Generate says which.",
                           nullptr, needs));
+  }
+}
+
+void CamTemplateDialog::fillCode() {
+  QStringList blocks;
+  const auto add = [&blocks](const QString& title, const QJsonValue& lines) {
+    QStringList text{title};
+    for (const QJsonValue& line : lines.toArray()) {
+      text << QStringLiteral("  ") + line.toString();
+    }
+    if (text.size() > 1) {
+      blocks << text.join(QLatin1Char('\n'));
+    }
+  };
+  for (const QJsonValue& value : m_plan.value(QStringLiteral("manual_code")).toArray()) {
+    const QJsonObject block = value.toObject();
+    const QString name = str(block, "name");
+    const QString after = str(block, "after");
+    add(after.isEmpty() ? tr("%1, at the start").arg(name) : tr("%1, after %2").arg(name, after),
+        block.value(QStringLiteral("lines")));
+  }
+  const QJsonObject change = m_plan.value(QStringLiteral("tool_change")).toObject();
+  add(tr("The machine's tool change, putting a tool away"), change.value(QStringLiteral("unload")));
+  add(tr("The machine's tool change, taking a tool"), change.value(QStringLiteral("load")));
+  m_code->setPlainText(blocks.join(QStringLiteral("\n\n")));
+  m_codeLabel->setVisible(!blocks.isEmpty());
+  m_code->setVisible(!blocks.isEmpty());
+  if (!blocks.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("CAM Insert Template G-code: %1")
+                             .arg(m_code->toPlainText().replace(QLatin1Char('\n'), QLatin1String(" | ")));
   }
 }
 
@@ -316,12 +447,12 @@ QJsonArray CamTemplateDialog::answers() const {
       continue;
     }
     const int tool = m_tools->item(r, TemplateTool)->data(Qt::UserRole).toInt();
-    const QVariant data = choice->currentData();
+    const QVariant chosen = choice->currentData();
     QJsonValue answer;
-    if (data.typeId() == QMetaType::QString) {
-      answer = data.toString();
+    if (chosen.typeId() == QMetaType::QString) {
+      answer = chosen.toString();
     } else {
-      answer = QJsonObject{{QStringLiteral("use"), data.toInt()}};
+      answer = QJsonObject{{QStringLiteral("use"), chosen.toInt()}};
     }
     out.append(QJsonObject{{QStringLiteral("tool"), tool}, {QStringLiteral("choice"), answer}});
   }

@@ -23,7 +23,6 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::print_settings::hex_color;
 use super::{DocState, Document, ModelError, invalid};
 use crate::appearance::{Appearance, library_appearance};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -31,6 +30,16 @@ use crate::kernel::Kernel;
 use crate::material::{self, DEFAULT_MATERIAL, Material, MaterialChange};
 use crate::print_library::{BasedOn, ItemData, ItemKind};
 use crate::print_profile::{copy_name, new_item_name};
+
+/// A material's fields as the queries give them: not the slicers' user
+/// presets it was made of (mitcad#6767), which are the export's.
+pub(super) fn material_fields(material: &Material) -> Value {
+    let mut value = serde_json::to_value(material).expect("materials serialize");
+    if let Value::Object(fields) = &mut value {
+        fields.remove("user_presets");
+    }
+    value
+}
 
 /// The material an entry of the bundled material dataset gives a new one
 /// (mitcad#1213): refused with `based_on`, or for an entry it has not.
@@ -95,7 +104,8 @@ pub struct DeletedMaterial {
 impl DocState {
     /// A material of the document or the built-in one by id; the
     /// document's takes the place of a built-in of the same id.
-    pub(crate) fn material(&self, id: &str) -> Option<&Material> {
+    #[doc(hidden)]
+    pub fn material(&self, id: &str) -> Option<&Material> {
         self.materials
             .iter()
             .find(|m| m.id == id)
@@ -120,26 +130,25 @@ impl DocState {
     /// appearance: the colour is what the user wants printed) or when the
     /// material has none; else it joins the list, so that a file from
     /// before keeps the look it showed. The key goes: the colour is the
-    /// appearance's.
+    /// appearance's. A colour with an alpha (`#RRGGBBAA`, mitcad#6675) is
+    /// another one than the same without it or with another.
     pub(crate) fn adopt_filament_colour(&mut self, material: &mut Material, make_default: bool) {
         let Some(value) = material.filament.remove("filament_colour") else {
             return;
         };
-        let Some(color) = value.as_str().and_then(crate::print_files::hex_rgb) else {
+        let Some(look) = value.as_str().and_then(|hex| {
+            crate::print_files::filament_appearance(&material.id, &material.name, hex)
+        }) else {
             return;
         };
-        let hex = hex_color(color);
-        let found = material.appearance_list().into_iter().find(|id| {
-            self.look(id)
-                .is_some_and(|a| hex_color(a.display_color()) == hex)
-        });
+        let colour = look.filament_colour();
+        let found = material
+            .appearance_list()
+            .into_iter()
+            .find(|id| self.look(id).is_some_and(|a| a.filament_colour() == colour));
         let id = match found {
             Some(id) => id,
-            None => {
-                let look =
-                    crate::print_files::plastic_appearance(&material.id, &material.name, color);
-                self.add_item_appearance(&look)
-            }
+            None => self.add_item_appearance(&look),
         };
         material.add_appearance(&id);
         if make_default {
@@ -408,6 +417,34 @@ impl<K: Kernel> Document<K> {
             return Some(look.as_str());
         }
         material.appearance.as_deref()
+    }
+
+    /// The appearance a body without one of its own shows from the
+    /// component whose default material it is made of (mitcad#6570): the
+    /// one chosen for that component ([`Self::component_appearance`]),
+    /// where the body's component is first placed. None when it has one of
+    /// its own (or its source's), a material of its own, or when its
+    /// component's default material came without a choice.
+    pub fn component_look(&self, uid: BodyUid) -> Option<&str> {
+        if self.state.component_appearances.is_empty() || self.body_appearance(uid).is_some() {
+            return None;
+        }
+        let path = self
+            .body_component(uid)
+            .filter(|c| !c.is_root())
+            .and_then(|c| crate::links::first_path(&self.state.assembly, c, None).ok());
+        match self.body_material(uid, path.as_deref()).1 {
+            MaterialSource::Component(c) => self.component_appearance(c),
+            _ => None,
+        }
+    }
+
+    /// The appearance a body shows in the view, the pictures, the shaded
+    /// drawing views and the files that keep looks: its own (or its
+    /// source's), else its component's ([`Self::component_look`]).
+    pub fn shown_appearance(&self, uid: BodyUid) -> Option<&str> {
+        self.body_appearance(uid)
+            .or_else(|| self.component_look(uid))
     }
 
     /// A component's default appearance (C0: the root's, mitcad#1055): the
@@ -689,7 +726,7 @@ impl<K: Kernel> Document<K> {
             built_in
                 .chain(own)
                 .map(|(m, built_in)| {
-                    let mut value = serde_json::to_value(m).expect("materials serialize");
+                    let mut value = material_fields(m);
                     value["built_in"] = json!(built_in);
                     value["class"] = json!(material::material_class(m).id());
                     // Print settings make it an FDM plastic (mitcad#1102).
@@ -732,7 +769,7 @@ impl<K: Kernel> Document<K> {
     /// occurrence `path` when given), its fields and where it comes from.
     pub fn body_material_json(&self, uid: BodyUid, path: Option<&[OccurrenceUid]>) -> Value {
         let (m, source) = self.body_material(uid, path);
-        let mut value = serde_json::to_value(m).expect("materials serialize");
+        let mut value = material_fields(m);
         match source {
             MaterialSource::Body => {
                 value["source"] = json!("body");
@@ -897,6 +934,7 @@ impl<K: Kernel> Document<K> {
                 filament: BTreeMap::new(),
                 slicer: BTreeMap::new(),
                 variants: Vec::new(),
+                user_presets: Default::default(),
                 appearances: Vec::new(),
                 based_on: None,
                 class: None,
@@ -1015,6 +1053,8 @@ impl<K: Kernel> Document<K> {
                 state.component_materials.retain(|_, m| m != id);
                 // Its purge volumes set by hand (mitcad#758).
                 state.drop_purge_overrides_of(id);
+                // And its nozzles (mitcad#6676).
+                state.drop_nozzles_of_material(id);
             }
             Ok((label, (), false))
         })?;
@@ -1033,11 +1073,8 @@ impl<K: Kernel> Document<K> {
         Ok(())
     }
 
-    pub(super) fn check_material(
-        &self,
-        m: &Material,
-        own: Option<usize>,
-    ) -> Result<(), ModelError> {
+    #[doc(hidden)]
+    pub fn check_material(&self, m: &Material, own: Option<usize>) -> Result<(), ModelError> {
         m.check().map_err(invalid)?;
         if let Some(a) = &m.appearance
             && self.appearance(a).is_none()
@@ -1057,7 +1094,8 @@ impl<K: Kernel> Document<K> {
         Ok(())
     }
 
-    pub(super) fn custom_material_index(&self, id: &str) -> Result<usize, ModelError> {
+    #[doc(hidden)]
+    pub fn custom_material_index(&self, id: &str) -> Result<usize, ModelError> {
         self.state
             .materials
             .iter()

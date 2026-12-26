@@ -3,7 +3,7 @@
 Reader for `.3dm` models, the archive format of versions 5 to 8 (archive
 versions 50 to 80), for the import of their bodies and blocks
 (mitcad#1715). No geometry: the bodies are built by the import
-(`core/ffi/src/import_3dm.rs`, the `import_3dm` command, `mitcad-cli
+(`core/ffi-imports/src/import_3dm.rs`, the `import_3dm` command, `mitcad-cli
 import-3dm`) with the B-rep builder of the other imports.
 
 ## Provenance
@@ -71,7 +71,7 @@ recurse without end or allocate far more than the file holds:
 - Layer parents and nested blocks are followed 32 deep at most (a file's
   parents may form a loop); layers are looked up by index and id, not by
   walking the table for every object.
-- The import (`core/ffi/src/import_3dm.rs`) leaves out an instance of a
+- The import (`core/ffi-imports/src/import_3dm.rs`) leaves out an instance of a
   block inside that block (directly or through others), stops copies of
   blocks at 10,000 instances and 100,000 bodies, and takes a panic in the
   reader or in an object's conversion as that file or object not read.
@@ -236,7 +236,7 @@ sharpness a crease of that sharpness (the mean of its ends' where they
 differ, said in a note), corner vertices corners, vertices on no face left
 out (a note); the vertices and faces keep the file's ids where they are
 all above 0 and distinct. The notes and the errors are words, without ids
-or points. The import (`core/ffi/src/import_3dm.rs`) makes each cage an
+or points. The import (`core/ffi-imports/src/import_3dm.rs`) makes each cage an
 editable Form feature; what is not carried (the symmetry, the subdivided
 levels, per-face texture, material and colour, the format's own sector
 rules) is listed in `core/model-api/src/reference/import-export.md`, *.3dm import*.

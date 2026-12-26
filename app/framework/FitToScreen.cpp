@@ -151,6 +151,13 @@ void fitWindowToSize(QWidget* window, const QSize& wanted) {
   moveInside(window, available);
 }
 
+QRect screenRoomOf(const QWidget* window) {
+  const QScreen* screen = window != nullptr ? screenOf(window->window()) : QGuiApplication::primaryScreen();
+  return screen != nullptr ? availableOf(screen) : QRect();
+}
+
+QSize typicalWindowFrame() { return QSize(kFrameWidth, kFrameHeight); }
+
 void capWindowToScreen(QWidget* window) {
   if (window == nullptr || !window->isVisible()) {
     return;

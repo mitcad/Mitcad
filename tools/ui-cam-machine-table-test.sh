@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/cam/CamMachineTable.cpp app/cam/CamTable.cpp app/view/CamTableOverlay.cpp core/cam/src/table.rs core/model/src/document/cam/table.rs
+# check-all sources: app/cam/CamMachineTable.cpp app/cam/CamTable.cpp app/view/CamTableOverlay.cpp core/cam/src/table.rs core/model-cam/src/document/cam/table.rs
 # check-all sources: tools/ui-scripts/cam-machine-table.mitcad-ui tools/ui-scripts/cam.json
 # The machine's table (FX1, docs/cam.md "The machine's table"): a grid
 # plate given in Edit Machine, the toolpath still up to date, drawn under

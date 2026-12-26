@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use super::mapping::map_params;
 use super::moves::check_bodies;
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
+    References,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -56,6 +57,14 @@ impl FeatureInfo for RemoveBodyDef {
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         check_bodies(ctx, &self.bodies)
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

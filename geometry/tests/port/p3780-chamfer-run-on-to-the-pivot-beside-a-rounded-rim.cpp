@@ -168,7 +168,12 @@ void test_whole_loop() {
     return;
   }
   CHECK(top_edges(b.top, kArc | kSide | kBackEdge).size() == 5);
-  for (const double d1 : {2.0, 12.0}) {
+  // What each takes: the OCCT lab's (case 3780-rounded-cylinder-notch-
+  // chamfered-to-the-edges-ends), as the bundle checks' logs.
+  const struct {
+    double d1, taken;
+  } cases[] = {{2.0, 66.3486}, {12.0, 8142.0633}};
+  for (const auto& [d1, expected] : cases) {
     const TopoDS_Shape result = bevelled(b.shape, b.top, top_edges(b.top, kArc | kSide | kBackEdge), d1, 0.5 * d1);
     CHECK(!result.IsNull() && port::valid(result));
     if (result.IsNull()) {
@@ -176,7 +181,9 @@ void test_whole_loop() {
       continue;
     }
     CHECK(port::count_of(result, TopAbs_SOLID) == 1);
-    std::fprintf(stderr, "whole loop %g: taken %.6f\n", d1, port::volume_of(b.shape) - port::volume_of(result));
+    const double taken = port::volume_of(b.shape) - port::volume_of(result);
+    std::fprintf(stderr, "whole loop %g: taken %.6f\n", d1, taken);
+    CHECK_NEAR_TOL(taken, expected, 1e-4);
   }
 }
 

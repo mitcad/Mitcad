@@ -8,7 +8,7 @@ family and type, transform, bounding box, saved meshes, levels,
 materials), the building elements' parameters (mitcad#275) and the
 geometry the file keeps of its elements (B-reps, mitcad#333). It builds no
 bodies: the `.rvt` import (mitcad#274, mitcad#275, mitcad#333,
-`mitcad_import_rvt` in `core/import-rvt`, `core/ffi/src/rvt_import.rs`, the `import_rvt`
+`mitcad_import_rvt` in `core/import-rvt`, `core/ffi-imports/src/rvt_import.rs`, the `import_rvt`
 command in [reference/import-export.md](../model-api/src/reference/import-export.md#rvt-import),
 `mitcad-cli import-rvt`, File › Open) builds the bodies through the
 model's geometry kernel.
@@ -1069,7 +1069,8 @@ the runs of treads and risers against the volume and box of their stored
 runs, the sloped elliptical rail pieces' joints against their stored
 edges),
 `core.exchange`,
-`cli.import_rvt`, `cli.import_rfa`,
+`cli.import_rvt`, `cli.import_rfa`, `cli.import_rvt_building` and
+`cli.info_rvt_building` (its design saved and opened),
 `rvt.corpus` (its project and its link check in child processes at
 once, mitcad#875), `tools/ui-rvt-import-test.sh` (the test projects) and
 `tools/ui-rvt-import-corpus-test.sh` (the MIT project, a test of its own

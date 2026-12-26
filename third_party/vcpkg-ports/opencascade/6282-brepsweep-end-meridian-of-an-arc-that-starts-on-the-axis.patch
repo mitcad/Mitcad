@@ -1,0 +1,44 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Revolution: the end meridian of an arc that starts on the axis, on a torus
+whose tube touches the axis (mitcad#6282).
+
+BRepSweep_Rotation::SetGeneratingPCurve gives a meridian of a revolved face
+its line on the surface. On a torus U comes from the arc's first point, but
+where that point is the torus's centre (the tube touches the axis there) U is
+not defined, and the line got U = 0, for the meridian at the start of the
+revolution and for the one at its end alike. The face's outline then ran back
+along the start's meridian and crossed itself: "BRepCheck_SelfIntersectingWire"
+for every revolution by less than a full turn. The branch for a sphere beside
+it takes the angle for the end's meridian.
+
+An arc touching the axis comes here only where rounding puts its centre a
+little farther from the axis than its radius: GeomAdaptor_SurfaceOfRevolution
+takes the surface for a torus for any distance above the radius, else for a
+surface of revolution, whose meridians have their own angles. A ring of radius
+19 revolved by a quarter turn about a line that touches it, its circle in two
+arcs from the touching point, was valid or not by 7e-15 mm.
+
+U is the angle of the meridian: 0 for the start's, the revolution's for the
+end's.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 6282.
+
+diff --git a/src/ModelingAlgorithms/TKPrim/BRepSweep/BRepSweep_Rotation.cxx b/src/ModelingAlgorithms/TKPrim/BRepSweep/BRepSweep_Rotation.cxx
+index 91c1d4f9..fc479c4d 100644
+--- a/src/ModelingAlgorithms/TKPrim/BRepSweep/BRepSweep_Rotation.cxx
++++ b/src/ModelingAlgorithms/TKPrim/BRepSweep/BRepSweep_Rotation.cxx
+@@ -458,7 +458,10 @@
+     {
+       v = M_PI;
+       //  modified by NIZHNY-EAP Wed Mar  1 17:49:29 2000 ___BEGIN___
+-      u = 0.;
++      // On the axis U is not defined: it is the meridian's own, the start's or
++      // the end's, as on a sphere below (mitcad#6282: with 0 for the end too,
++      // both meridians of an arc starting on the axis lay on the start's).
++      u = aDirV.Index() == 2 ? myAng : 0.;
+     }
+     else
+     {

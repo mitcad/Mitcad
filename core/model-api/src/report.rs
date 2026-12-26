@@ -62,8 +62,8 @@ impl<K: Kernel> ReportApi<K> for Document<K> {
             let error =
                 |e: mitcad_model::kernel::KernelError| ApiError(format!("{}: {e}", body.name));
             let mass = kernel.mass_properties(body.shape).map_err(error)?;
-            let faces = kernel.faces(body.shape).map_err(error)?.len();
-            let edges = kernel.edges(body.shape).map_err(error)?.len();
+            let faces = kernel.face_count(body.shape).map_err(error)?;
+            let edges = kernel.edge_count(body.shape).map_err(error)?;
             let _ = writeln!(
                 text,
                 "  {} ({}): volume {:.3} mm3, area {:.3} mm2, {faces} faces, {edges} edges",

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The design placed-appearance.mitcad-ui saved, opened again (mitcad#6717):
+# the Slab green (finish_brass), the Tile of the second library yellow (its
+# finish_steel, finish_steel_2 in this design) and the Brick green, each
+# with its painted front, in the view's log and on its pixels.
+# Run by tools/ui-placed-appearance-test.sh (Linux) and
+# tools/ui-windows-placed-appearance-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^View body looks: (?=.* finish_steel_2 #cccc33, 1 faces mark_paint #9933cc)(?=.* finish_brass #339933, 1 faces mark_paint #9933cc.* finish_brass #339933, 1 faces mark_paint #9933cc)(?!.* finish_steel #)'
+expect-view-point-pixel 0,-20,10 nearer '#339933' '#cc3333'
+expect-view-point-pixel 0,-20,10 nearer '#339933' PreviewAdd
+expect-view-point-pixel 0,-30,5 nearer '#9933cc' '#339933'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' '#339933'
+expect-view-point-pixel -18,18,20 nearer '#cccc33' PreviewAdd
+expect-view-point-pixel 18,18,20 nearer '#339933' '#cc3333'
+expect-view-point-pixel 18,8,15 nearer '#9933cc' '#339933'
+expect-never 'Recompute failed|TestDriver: FAIL'

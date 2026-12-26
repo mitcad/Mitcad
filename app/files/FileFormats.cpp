@@ -67,6 +67,11 @@ const Suffix kSuffixes[] = {
     // an assembly's parts as components.
     {"x_t", FileKind::Xt},
     {"x_b", FileKind::Xt},
+    // Components, sheet metal and assemblies of these formats (mitcad#6766):
+    // exact bodies and components, without history.
+    {"par", FileKind::Par},
+    {"psm", FileKind::Par},
+    {"asm", FileKind::Par},
 };
 
 } // namespace
@@ -94,7 +99,7 @@ QStringList fileKindSuffixes() {
 bool meshFileHasUnit(const QString& path) { return QFileInfo(path).suffix().toLower() == QStringLiteral("3mf"); }
 
 bool importsAsComponent(FileKind kind) {
-  return kind == FileKind::F3d || kind == FileKind::FreeCad || kind == FileKind::Ipt;
+  return kind == FileKind::F3d || kind == FileKind::FreeCad || kind == FileKind::Ipt || kind == FileKind::Par;
 }
 
 namespace {
@@ -109,12 +114,14 @@ namespace {
 // SolidCraft designs (.sc, .solidcraft, .solvecraft), drawings' 3D content
 // (.dwg), NURBS models (.3dm), .serp files (mitcad#1870), then STEP, IGES
 // and BRep, circuit boards (.kicad_pcb, mitcad#2648), .sldprt parts and
-// .sldasm assemblies (mitcad#2929), and XT files (.x_t, .x_b, mitcad#5979).
+// .sldasm assemblies (mitcad#2929), XT files (.x_t, .x_b, mitcad#5979), and
+// .par, .psm and .asm files (mitcad#6766).
 const char* const kCad = "*.FCStd *.fcstd *.FCSTD *.f3d *.F3D *.f3z *.F3Z *.ipt *.IPT *.iam *.IAM *.ifc *.IFC "
                          "*.ifczip *.IFCZIP *.rvt *.RVT *.rfa *.RFA *.rte *.RTE *.rft *.RFT *.sc *.SC *.solidcraft "
                          "*.SOLIDCRAFT *.solvecraft *.SOLVECRAFT *.dwg *.DWG *.3dm *.3DM *.serp *.SERP *.step *.STEP "
                          "*.stp *.STP *.iges *.IGES *.igs *.IGS *.brep *.BREP *.brp *.BRP *.kicad_pcb *.KICAD_PCB "
-                         "*.sldprt *.SLDPRT *.sldasm *.SLDASM *.x_t *.X_T *.x_b *.X_B";
+                         "*.sldprt *.SLDPRT *.sldasm *.SLDASM *.x_t *.X_T *.x_b *.X_B "
+                         "*.par *.PAR *.psm *.PSM *.asm *.ASM";
 // STL and OBJ, glTF files (mitcad#1826) and 3MF files (mitcad#2156).
 const char* const kMesh = "*.stl *.STL *.obj *.OBJ *.glb *.GLB *.gltf *.GLTF *.3mf *.3MF";
 const char* const kDrawing = "*.dxf *.DXF *.svg *.SVG";

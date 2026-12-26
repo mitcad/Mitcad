@@ -352,8 +352,9 @@ EOF
   # The payload is the AppImage's, stripped and finished: none of rpmbuild's
   # post-install steps (strip, debug information, build-id links,
   # byte-compiling) runs on it.
+  # The build machine's name stays out of the package.
   rpmbuild -bb --nodeps --target "$rpm_arch" \
-    --define "_topdir $top" --define "_rpmdir $top/out" \
+    --define "_buildhost mitcad.org" --define "_topdir $top" --define "_rpmdir $top/out" \
     --define "_build_id_links none" --define "debug_package %{nil}" \
     --define "__os_install_post %{nil}" --define "_binary_payload w3T0.zstdio" \
     "$spec" > "$WORK/rpmbuild.log" 2>&1 ||

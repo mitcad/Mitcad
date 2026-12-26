@@ -13,7 +13,9 @@
 //!   `map_params!` (`mapping.rs`) writes it from the list of fields when
 //!   every value maps under its field's name;
 //! - [`FeatureInfo`]: static references, validation against the features
-//!   before it, and value checks for new features;
+//!   before it, value checks for new features, and what the feature does to
+//!   the design around it: the bodies it changes and whether the result
+//!   store takes its results, which every type has to answer (`effects.rs`);
 //! - [`Evaluate`]: evaluation against the body state left by the previous
 //!   features, through an [`EvalContext`] that records what it reads for the
 //!   recompute cache.
@@ -33,7 +35,7 @@ pub mod hole;
 pub mod reference;
 pub mod revolve;
 pub mod thread;
-pub mod thread_table;
+pub use mitcad_model_leaves::features::thread_table;
 // Transforms, patterns, mirrors, combine and primitives (F4).
 pub mod align;
 pub mod bodies;
@@ -129,7 +131,7 @@ pub use {
     moves::{MoveDef, MoveSpec},
     pattern::{
         CircularAxis, CircularPatternDef, ComputeOption, PathPatternDef, PatternDirection,
-        PatternObjects, RectangularLayout, RectangularPatternDef, SpacingType,
+        PatternObjects, RectangularLayout, RectangularPatternDef, SpacingType, UnroundedEdges,
     },
     primitive::{BoxDef, CylinderDef, SphereDef, TorusDef, TorusPosition},
     scale::{ScaleDef, ScaleSpec},
@@ -256,8 +258,8 @@ pub mod body_transfer;
 pub use body_transfer::BodyTransferDef;
 // Gears: spur, helical, herringbone, ring, rack and bevel (mitcad#472).
 pub mod gear;
-pub mod gear_profile;
 pub use gear::{GearDef, GearKind};
+pub use mitcad_model_leaves::features::gear_profile;
 // Faces moved by a rigid motion (mitcad#343).
 pub mod move_face;
 pub use move_face::MoveFaceDef;
@@ -266,10 +268,10 @@ pub mod scale_pattern;
 pub use scale_pattern::ScalePatternDef;
 // Timing belt pulleys and idlers (mitcad#562).
 pub mod pulley;
-pub mod pulley_profile;
+pub use mitcad_model_leaves::features::pulley_profile;
 pub use pulley::{PulleyDef, PulleyKind};
 // Printable bearings: print-in-place and airsoft-ball bearings (mitcad#577).
-pub mod bearing_sizes;
+pub use mitcad_model_leaves::features::bearing_sizes;
 pub mod printable_bearing;
 pub use printable_bearing::{Element, PrintableBearingDef};
 // Seats on shafts and in holes: pulleys and gears placed by a shaft (mitcad#578).
@@ -279,11 +281,11 @@ pub use seat::{Seat, SeatFrame};
 // (mitcad#586).
 mod mapping;
 // Placement by picked geometry; Gear Pair and Belt Drive (mitcad#656).
-pub mod drives;
+pub use mitcad_model_leaves::features::drives;
 pub mod place_at;
 pub use place_at::{PlaceAt, Placed};
 // Clearance holes and head recesses by screw size (mitcad#903).
-pub mod hole_sizes;
+pub use mitcad_model_leaves::features::hole_sizes;
 // Feature inputs drawn where they were: a Fillet's or Chamfer's picked
 // edges kept with its result (mitcad#957).
 pub mod inputs;
@@ -498,7 +500,7 @@ pub use curve_through_points::{
 };
 // Open sketch curves of a split's or a trim's tool lengthened by Extend
 // Splitting Tool (mitcad#4509).
-pub(crate) mod tool_curves;
+pub(crate) use mitcad_model_leaves::features::tool_curves;
 // Measured Parameter: a value Measure measures kept in a read-only
 // parameter at its place in the timeline (mitcad#4708).
 pub mod measured_parameter;
@@ -551,10 +553,45 @@ pub use thread_conversion::ThreadConversionDef;
 // (mitcad#5823).
 pub mod sheet_bump;
 pub use sheet_bump::SheetBumpBendDef;
+// What single feature types give besides bodies, carried whole to their
+// results (mitcad#6462).
+pub mod extras;
+pub use extras::Extras;
+// What a feature does to the design around it, by its definition
+// (mitcad#6462).
+pub mod effects;
+pub use effects::{ChangedBodies, Reach, RecomputeRole};
+// Shaft Groove: retaining ring grooves and keyways cut to the size of the
+// shaft or the bore (mitcad#6397).
+pub mod shaft_groove;
+pub use shaft_groove::{GrooveKind, GrooveStandard, KeyFit, KeywayEnds, OffsetTo, ShaftGrooveDef};
 // Infill Zones: closed meshes of a body printed with their own infill
 // densities (mitcad#6068).
 pub mod infill_zones;
 pub use infill_zones::{InfillZone, InfillZonesDef};
+// Swept Flange: a profile carried along edges of a sheet's flat face
+// (mitcad#6670).
+pub mod sheet_swept_flange;
+pub use sheet_swept_flange::SheetSweptFlangeDef;
+// Every link of a feature to geometry of other components (mitcad#6459).
+pub(crate) mod feature_links;
+// A wing panel from a root and a tip airfoil (mitcad#6185).
+pub mod wing;
+pub use wing::WingDef;
+// A connection point's threaded end (mitcad#6756).
+pub mod mount_thread;
+pub use mount_thread::{MountThread, MountThreadSide, NominalThread};
+// Bend Board: bends a board cut by Kerf Cuts around its kerfs.
+pub mod bend_board;
+pub use bend_board::{BendBoardDef, BendBoardOutput};
+// Flatten Board: lays a board that Bend Boards bent flat again.
+pub mod flatten_board;
+pub use flatten_board::FlattenBoardDef;
+// Whether a board is bent or flat, and its frames, through the timeline.
+pub mod board_state;
+// Bend Again: bends a board that a Flatten Board laid flat back.
+pub mod bend_again;
+pub use bend_again::BendAgainDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -824,10 +861,22 @@ feature_types! {
     ThreadConversion(ThreadConversionDef),
     // Bump Bending (mitcad#5823).
     SheetBumpBend(SheetBumpBendDef),
+    // Shaft Groove (mitcad#6397).
+    ShaftGroove(ShaftGrooveDef),
     // Flatten (mitcad#6260).
     Flatten(FlattenDef),
     // Infill Zones (mitcad#6068).
     InfillZones(InfillZonesDef),
+    // Swept Flange (mitcad#6670).
+    SheetSweptFlange(SheetSweptFlangeDef),
+    // A wing panel from its airfoils (mitcad#6185).
+    Wing(WingDef),
+    // Bend Board: a board cut by Kerf Cuts bent around its kerfs.
+    BendBoard(BendBoardDef),
+    // Flatten Board: a bent board laid flat with the changes made to it since.
+    FlattenBoard(FlattenBoardDef),
+    // Bend Again: a flattened board bent back with the changes made to it since.
+    BendAgain(BendAgainDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -883,16 +932,37 @@ impl<P> FeatureDef<P> {
 }
 
 impl FeatureDef {
+    /// Gives `f` each value field's slot and parameter, in the order of
+    /// [`FeatureDef::map_params`] (mitcad#6623). A sketch, which may hold
+    /// tens of thousands of entities, is read where it is; the other
+    /// definitions are small and go through `map_params`, which makes a new
+    /// definition. A type given a visitor of its own here gets one that
+    /// `visit_params_tests.rs` compares with its `map_params`.
+    pub fn visit_params(&self, f: &mut dyn FnMut(&str, &ParamId)) {
+        match self {
+            FeatureDef::Sketch(def) => def.visit_params(f),
+            FeatureDef::SpatialSketch(def) => def.visit_params(f),
+            _ => {
+                #[cfg(test)]
+                DEFINITIONS_COPIED.with(|n| n.set(n.get() + 1));
+                let _ = self.map_params(&mut |slot, id: &ParamId| {
+                    f(slot, id);
+                    Ok::<_, ()>(*id)
+                });
+            }
+        }
+    }
+
     /// The parameters the definition uses, in slot order.
     pub fn params(&self) -> Vec<ParamId> {
         let mut params = Vec::new();
-        let _ = self.map_params(&mut |_, id: &ParamId| {
-            params.push(*id);
-            Ok::<_, ()>(*id)
-        });
+        self.visit_params(&mut |_, id| params.push(*id));
         params
     }
 
+    /// The features and the parameters it refers to. A caller that needs
+    /// only the features asks `info().references()`, which reads no
+    /// parameters.
     pub fn references(&self) -> References {
         let mut references = self.info().references();
         references.params = self.params();
@@ -962,7 +1032,30 @@ impl FeatureDef {
         }
     }
 
-    /// Whether the feature makes a 3D curve ([`FeatureOutput::curve`]) that
+    /// The occurrence of its component a Move, a Move Face (`context`,
+    /// mitcad#6481) or a Move of occurrences (`parent_occurrence`,
+    /// mitcad#2307) takes its points through when their own paths pass
+    /// through none.
+    pub(crate) fn move_context(&self) -> Option<&OccurrencePath> {
+        match self {
+            FeatureDef::Move(m) => m.context.as_ref(),
+            FeatureDef::MoveOccurrence(m) => m.parent_occurrence.as_ref(),
+            FeatureDef::MoveFace(m) => m.context.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// [`FeatureDef::move_context`], to change.
+    pub(crate) fn move_context_mut(&mut self) -> Option<&mut OccurrencePath> {
+        match self {
+            FeatureDef::Move(m) => m.context.as_mut(),
+            FeatureDef::MoveOccurrence(m) => m.parent_occurrence.as_mut(),
+            FeatureDef::MoveFace(m) => m.context.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// Whether the feature makes a 3D curve ([`Extras::curve`]) that
     /// later features take as a path, project or grow from: an Intersection
     /// Curve (mitcad#1405), a Helix Curve (mitcad#1777), an Isoparametric
     /// Curve (mitcad#2522), a Blend Curve (mitcad#3116), a Reference Edges
@@ -1004,6 +1097,18 @@ impl FeatureDef {
         Self::CURVE_FEATURE_TYPES.contains(&self.type_name())
     }
 
+    /// Whether it is construction geometry as the Browser files it in its
+    /// Construction folder (`isConstruction` of the application's document
+    /// snapshot): construction planes, axes and points, coordinate systems
+    /// and every curve feature ([`FeatureDef::curve_feature`]). What
+    /// keeps a sketch shown and what a construction set holds go by it
+    /// (mitcad#6473), so a new curve feature needs no list of its own.
+    pub fn construction_feature(&self) -> bool {
+        self.type_name().starts_with("construction_")
+            || matches!(self, FeatureDef::CoordinateSystem(_))
+            || self.curve_feature()
+    }
+
     /// Whether it is a weld whose bead is cosmetic: its runs drawn as
     /// curves (mitcad#2644).
     pub fn cosmetic_weld(&self) -> bool {
@@ -1032,6 +1137,10 @@ pub struct References {
     /// Sketches, the creators of referenced bodies and the features named
     /// in topological names.
     pub features: BTreeSet<FeatureUid>,
+    /// Those of `features` whose mount frames are named (`F7:mount(end_b)`):
+    /// a frame is in its part's component's coordinates, a body's name says
+    /// nothing of the kind (mitcad#6939).
+    pub frames: BTreeSet<FeatureUid>,
 }
 
 impl References {
@@ -1100,6 +1209,32 @@ pub trait FeatureInfo {
     /// (`kept_faces::kept_merged`), as an extrusion's join does
     /// (mitcad#5763). False: the joined body shows its own look alone.
     fn keeps_merged_appearances(&self) -> bool {
+        false
+    }
+
+    // What it does to the design around it (`effects.rs`, mitcad#6462). The
+    // first two have no default: a new type answers them itself.
+
+    /// Which bodies before it it changes.
+    fn changed_bodies(&self) -> ChangedBodies;
+
+    /// Whether the result store takes its results (`store.rs`): false for
+    /// one whose value has no stored form or depends on the assembly. A
+    /// result with a value the store does not hold is passed by in any case
+    /// ([`Extras::is_stored`]).
+    fn stored(&self) -> bool;
+
+    /// How it takes part in a recompute with workers, by its definition;
+    /// what its links and last result tell comes on top.
+    fn role(&self) -> RecomputeRole {
+        RecomputeRole::Ahead
+    }
+
+    /// Whether every body it reads or changes is one its definition names
+    /// ([`Self::references`]): the features an import builds its elements
+    /// of. Any other feature is taken as reading every body of its
+    /// component.
+    fn names_its_bodies(&self) -> bool {
         false
     }
 }
@@ -1206,21 +1341,6 @@ pub struct FeatureOutput<S> {
     pub datum: Option<Datum>,
     /// Occurrences it moves (F6).
     pub placements: Vec<PlacementChange>,
-    /// A Pocket Insert's seating frames, prepared before its cut is applied.
-    pub pocket_joint: Option<pocket_insert::PocketJointFrames>,
-    /// A derived part's mount frames by name, in its component's
-    /// coordinates (mitcad#375).
-    pub mounts: BTreeMap<String, Transform>,
-    /// The bodies of its source's design that a derived part's bodies are,
-    /// by body number (`Instance::source_key`, mitcad#6301), empty for a
-    /// number no body has now: a component linked with options records
-    /// them, so that each body keeps its number (mitcad#6305).
-    pub source_bodies: Vec<String>,
-    /// A derived part's evaluated cut directions, end A then end B.
-    pub end_tilts: [Option<derived_part::Tilt>; 2],
-    /// The values of reference parameters the feature measured (a bound
-    /// length, mitcad#375): the features after it use them.
-    pub measured: Vec<(ParamId, f64)>,
     /// A tapped hole's walls whose modelled thread has its crest off them
     /// (leaving no piece of them, or only pieces outside the thread's
     /// part), or with a thread undercut's recess (mitcad#3137), as they were
@@ -1233,14 +1353,6 @@ pub struct FeatureOutput<S> {
     /// What the feature picked, drawn where it was (a Fillet's or a
     /// Chamfer's edges, mitcad#957); None when the kernel gave nothing.
     pub inputs: Option<FeatureInputs>,
-    /// The 3D curve of an Intersection Curve (mitcad#1405) or a Helix Curve
-    /// (mitcad#1777), in its component's coordinates: its pieces in order,
-    /// each running along it.
-    pub curve: Option<Vec<crate::sweeps::PathCurve>>,
-    /// Where a construction plane or axis is drawn when its resize handles
-    /// set no size (mitcad#1827): at the size and shape of what it is made
-    /// from; None when nothing measures.
-    pub drawn: Option<construction::DrawnExtent>,
     /// The occurrences an assembly cut machined (mitcad#2131): the pieces
     /// it set (in `changes`, owned by `assembly_cut::MACHINED_HOLDER`) and
     /// the definition bodies they stand for there.
@@ -1251,32 +1363,16 @@ pub struct FeatureOutput<S> {
     /// material or appearance of its own shows and weighs as that body
     /// does (`Document::made_from`).
     pub made_from: BTreeMap<BodyUid, BodyUid>,
-    /// What the Router Edge milling operation runs of a Router Edge
-    /// (mitcad#2604, step 7): its bit and centre lines.
-    pub router: Option<router_edge::RouterRun>,
-    /// Where Plane Along Path's path begins and ends as the plane reaches
-    /// them (mitcad#3529): its preview's markers at Distance 0 and 1.
-    pub path_limits: Option<construction::PathLimits>,
-    /// The 3D Equation Curve each piece of `curve` is made from, in the
-    /// order of its pieces, where any is (a Composite Curve's,
-    /// mitcad#3866): what a path along the curve checks those pieces with
-    /// (`path::equation_sources`). None: no piece is.
-    pub(crate) curve_equations: Option<Vec<Option<path::EquationSource>>>,
-    /// The sources of a Mirror of components whose copies came out turned,
-    /// not mirrored (mitcad#5521): the document gives each a mirrored
-    /// component of its own.
-    pub(crate) unmirrored: Vec<component_pattern::Unmirrored>,
+    /// The rigid motion the feature moved its bodies by, or placed their
+    /// copies with (Move/Copy, Align): a later feature can follow it back.
+    /// None when it moved nothing rigidly (a scale).
+    pub moved: Option<Transform>,
     /// The faces of its result bodies that keep the appearance of the
     /// bodies they came from, by result body (Combine's Keep Appearances,
     /// mitcad#5759; `kept_faces`).
     pub kept_faces: BTreeMap<BodyUid, Vec<KeptFace>>,
-    /// The names a derived part's bodies have in its source's design, by
-    /// body number (mitcad#6286): a component linked with options gives
-    /// them to its bodies.
-    pub source_names: Vec<String>,
-    /// The folds between the faces of a Flatten's flat body (mitcad#6260):
-    /// Export Face as DXF writes them as bend lines.
-    pub folds: Vec<crate::kernel::FlattenFold>,
+    /// What only its type gives: a new value of a single type goes there.
+    pub extras: Extras,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1290,25 +1386,14 @@ impl<S> Default for FeatureOutput<S> {
             tool: None,
             datum: None,
             placements: Vec::new(),
-            pocket_joint: None,
-            mounts: BTreeMap::new(),
-            source_bodies: Vec::new(),
-            end_tilts: [None; 2],
-            measured: Vec::new(),
             threaded_walls: Vec::new(),
             thread_fits: Vec::new(),
             inputs: None,
-            curve: None,
-            drawn: None,
             machined: Vec::new(),
             made_from: BTreeMap::new(),
-            router: None,
-            path_limits: None,
-            curve_equations: None,
-            unmirrored: Vec::new(),
+            moved: None,
             kept_faces: BTreeMap::new(),
-            source_names: Vec::new(),
-            folds: Vec::new(),
+            extras: Extras::default(),
         }
     }
 }
@@ -1332,11 +1417,11 @@ pub enum PlacementChange {
 
 /// The timeline seen from a feature being checked.
 pub struct CheckContext<'a> {
-    pub(crate) uid: FeatureUid,
-    pub(crate) earlier: &'a [Arc<FeatureEntry>],
-    pub(crate) all: &'a [Arc<FeatureEntry>],
+    pub uid: FeatureUid,
+    pub earlier: &'a [Arc<FeatureEntry>],
+    pub all: &'a [Arc<FeatureEntry>],
     /// Where the features of `all` are (mitcad#841).
-    pub(crate) index: &'a crate::feature_index::FeatureIndex,
+    pub index: &'a crate::feature_index::FeatureIndex,
 }
 
 impl CheckContext<'_> {
@@ -1441,7 +1526,8 @@ impl CheckContext<'_> {
 const MISSING_BODY: &str = "it uses a body of a replaced component that the replacement does not have; give it another body";
 
 /// What evaluation reads besides the kernel.
-pub(crate) struct Env<'a, S> {
+#[doc(hidden)]
+pub struct Env<'a, S> {
     pub sheets: &'a crate::sheet::SheetStates,
     pub sheet_rules: &'a crate::sheet::SheetRules,
     pub params: &'a Parameters,
@@ -1543,6 +1629,18 @@ pub(crate) struct Env<'a, S> {
     /// contents before (`recompute::Cache::symmetry`, mitcad#6117). Not a
     /// read: an answer is kept by all it depends on.
     pub symmetry: &'a component_pattern::SymmetryAnswers,
+    /// The thread conversions Recognize Threads tried
+    /// (`recompute::Cache::tried_conversions`, mitcad#6806). Not a read: a
+    /// conversion is kept by all it depends on.
+    pub tried_conversions: &'a thread_conversion::TriedConversions<S>,
+    /// The library sources this recompute has evaluated for derived parts
+    /// (mitcad#6088). Not a read: an evaluation is kept by all it depends
+    /// on, which the parts read themselves.
+    pub source_evaluations: &'a derived_part::SourceEvaluations<S>,
+    /// The solve the sketch edit being applied finished with, and the
+    /// sketch it is of (`recompute::Cache::edit_solve`, mitcad#6627). Not a
+    /// read: it is taken only where it is what the evaluation would solve.
+    pub edit_solve: Option<&'a (FeatureUid, crate::sketch::known_solve::KnownSolve)>,
     /// The open command previews this feature (mitcad#4588): a saved
     /// explicit cut scope then finds every component its cut reaches, for
     /// the Affected components list, where a recompute reads only what the
@@ -1590,10 +1688,10 @@ pub struct EvalContext<'a, K: Kernel> {
     pub kernel: &'a K,
     /// The feature being evaluated.
     pub uid: FeatureUid,
-    pub(crate) env: Env<'a, K::Shape>,
-    pub(crate) reads: Vec<Read>,
+    pub env: Env<'a, K::Shape>,
+    pub reads: Vec<Read>,
     /// What the feature built with caveats (P9: yellow in the timeline).
-    pub(crate) warnings: Vec<String>,
+    pub warnings: Vec<String>,
     /// What is worth knowing of how it was built, needing no action
     /// (mitcad#1106: information in the feature's details).
     pub(crate) infos: Vec<String>,
@@ -1634,7 +1732,8 @@ pub struct EvalContext<'a, K: Kernel> {
     pub(crate) geom_links: std::collections::BTreeMap<BodyUid, crate::links::OccurrenceLink>,
     /// The construction features and sketches of other components that the
     /// feature's references name, by their links (a construction feature's
-    /// `datum_links`, mitcad#1035, mitcad#1039): their datums and sketch
+    /// `datum_links`, mitcad#1035, mitcad#1039), and the parts whose mount
+    /// frames they name (mitcad#6939): their datums, sketch frames and mount
     /// frames are moved into the feature's coordinates.
     pub(crate) datum_links: std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>,
     /// The origin datums of other components that the feature's references
@@ -1644,10 +1743,15 @@ pub struct EvalContext<'a, K: Kernel> {
         std::collections::BTreeMap<crate::datum::OriginDatum, crate::links::OccurrenceLink>,
     next_body: u32,
     /// The pieces of bodies it splits (mitcad#408).
-    pub(crate) pieces: pieces::PieceState,
+    pub pieces: pieces::PieceState,
     /// How long unpacking the restored shapes it read took (mitcad#886):
     /// not part of the evaluation's time.
     pub(crate) unpack_time: std::time::Duration,
+    /// How long making the shapes it took as they were made before it took
+    /// (mitcad#6806: a thread conversion tried beforehand): part of the
+    /// evaluation's time, which tells the result store what evaluating the
+    /// feature again would cost.
+    pub(crate) kept_time: std::time::Duration,
     /// The pieces a Split Body made before it kept some (mitcad#2504), for
     /// its panel's dots: kept with its result also when it failed (no
     /// piece left to keep).
@@ -1661,7 +1765,7 @@ pub struct EvalContext<'a, K: Kernel> {
     pub(crate) rebuild_tools: bool,
     /// A Midsurface's patches with their walls' thicknesses (mitcad#2643):
     /// the `midsurface_patches` query.
-    pub(crate) midsurface: Vec<crate::kernel::MidsurfacePatch>,
+    pub midsurface: Vec<crate::kernel::MidsurfacePatch>,
     /// A pattern's copies Adjust made (mitcad#3050): the box around each
     /// element's copies, by element number, as built there (a tool rebuilt
     /// at the copy's place), for [`Self::element_points`].
@@ -1681,7 +1785,7 @@ pub struct EvalContext<'a, K: Kernel> {
     pub(crate) flange_sizes: Option<crate::features::sheet_folded::FlangeSizes>,
     /// What a Kerf Cuts feature's evaluation found (mitcad/Mitcad#964): kept with
     /// its result also when the cut failed (the layout and the board).
-    pub(crate) kerf_cuts: Option<kerf_cuts::KerfCutsOutput>,
+    pub kerf_cuts: Option<kerf_cuts::KerfCutsOutput>,
     /// The edges of bodies it found by their names, as the definition
     /// names them (mitcad#3673, [`EvalContext::edge_on`]): the cache keeps
     /// them for a later recompute's refusal of one that is gone.
@@ -1704,6 +1808,17 @@ pub struct EvalContext<'a, K: Kernel> {
     /// (mitcad#5454): kept with its result, for the patterns and mirrors
     /// of it and its panel's dots.
     pub(crate) copy_steps: Option<pattern_steps::CopySteps>,
+    /// The parameters a pattern's copies set to values of their own (a
+    /// table pattern's rows, parameter steps), and those whose formulas are
+    /// read for them (mitcad#6729, `table_pattern::read_copy_inputs`).
+    pub(crate) copy_params: BTreeSet<ParamId>,
+    pub(crate) copy_formulas: BTreeSet<ParamId>,
+    /// What a Bend Board's evaluation found: its hinges, segment
+    /// transforms and reports.
+    pub(crate) bend_board: Option<bend_board::BendBoardOutput>,
+    /// The board on both sides of each bend in effect after a Bend Board, a
+    /// Flatten Board or a Bend Again.
+    pub(crate) board_pairs: Option<bend_board::pairs::BoardPairs<K::Shape>>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1744,6 +1859,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             origin_links: std::collections::BTreeMap::new(),
             next_body: 0,
             unpack_time: std::time::Duration::ZERO,
+            kept_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),
             table_rows: None,
             rebuild_tools: false,
@@ -1760,6 +1876,10 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             setback_corners: None,
             edge_places: Vec::new(),
             copy_steps: None,
+            copy_params: BTreeSet::new(),
+            copy_formulas: BTreeSet::new(),
+            bend_board: None,
+            board_pairs: None,
         }
     }
 
@@ -2699,6 +2819,23 @@ pub fn slot_label(slot: &str) -> &str {
 }
 
 #[cfg(test)]
+thread_local! {
+    static DEFINITIONS_COPIED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many definitions were copied on this thread to read their
+/// parameters so far ([`FeatureDef::visit_params`]; tests only,
+/// mitcad#6623).
+#[cfg(test)]
+pub(crate) fn definitions_copied_on_this_thread() -> u64 {
+    DEFINITIONS_COPIED.with(std::cell::Cell::get)
+}
+
+// Reading a definition's parameters without copying it (mitcad#6623).
+#[cfg(test)]
+mod visit_params_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2772,6 +2909,51 @@ mod tests {
             let error = serde_json::from_str::<FeatureDef<String>>(json).unwrap_err();
             assert!(error.to_string().contains(expected), "{error}");
         }
+    }
+
+    /// Every curve feature is construction geometry (mitcad#6473: a
+    /// Composite Curve and a Curve Through Points hid their sketch as an
+    /// Extrude does, and most of them were refused by a construction set).
+    #[test]
+    fn every_curve_feature_is_construction_geometry() {
+        let line = r#"{"sketch": "F1", "curve": "c3"}"#;
+        let face = r#"{"body": "F2.b0", "face": "F2:top"}"#;
+        let side = r#"{"sketch": "F1", "curves": ["c3"]}"#;
+        let fields = |name: &str| match name {
+            "intersection_curve" => format!(r#""first": {side}, "second": {side}"#),
+            "helix_curve" => {
+                format!(r#""axis": {line}, "radius": "d1", "pitch": "d2", "revolutions": "d3""#)
+            }
+            "isoparametric_curve" => format!(r#""face": {face}, "position": "d1""#),
+            "blend_curve" => {
+                format!(r#""first": {{"curve": {line}}}, "second": {{"curve": {line}}}"#)
+            }
+            "reference_edges" => {
+                r#""sources": [{"body": "F2.b0", "edges": ["E{F2:side0|F2:top}"]}]"#.to_owned()
+            }
+            "equation_curve" => {
+                r#""x": "t", "y": "t", "z": "0", "start": "0", "end": "1""#.to_owned()
+            }
+            "curve_on_face" => format!(r#""face": {face}, "points": [[0, 0, 10], [5, 5, 10]]"#),
+            "offset_curve" => {
+                format!(r#""source": {{"feature": "F3"}}, "face": {face}, "distance": "d1""#)
+            }
+            "composite_curve" => format!(r#""curves": [{line}]"#),
+            "curve_through_points" => r#""points": [{"at": "F3"}, {"at": "F4"}]"#.to_owned(),
+            other => panic!("{other}: a new curve feature needs its fields here"),
+        };
+        let constructs = |json: &str| {
+            let def: FeatureDef<String> =
+                serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+            def.map_params(&mut |_, _| Ok::<_, ()>(ParamId::from_raw(1)))
+                .unwrap()
+                .construction_feature()
+        };
+        for name in FeatureDef::CURVE_FEATURE_TYPES {
+            let json = format!(r#"{{"type": "{name}", {}}}"#, fields(name));
+            assert!(constructs(&json), "{json}");
+        }
+        assert!(!constructs(r#"{"type": "sketch", "shapes": []}"#));
     }
 
     /// The application's curve features follow the model's (mitcad#5358,

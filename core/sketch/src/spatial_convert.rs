@@ -48,7 +48,8 @@
 //! plane; the curves of derived offsets computed there), the placement on
 //! the plane, a plane of another component, texts bound to text
 //! parameters, inactive constraints and dimensions (kept, holding
-//! nothing), and every linked projection a reference record cannot stand
+//! nothing), the origin chosen on the plane, numbers of texts bound to
+//! parameters, and every linked projection a reference record cannot stand
 //! for (a face's edges, section curves, a chain of edges, a source as an
 //! earlier feature left it, several curves of one source, a projected
 //! curve other than a line whose centre or other points the sketch uses or
@@ -57,6 +58,12 @@
 //! flags (reference, centre line, the sketch's axes, where the dimensions'
 //! values are shown) are kept too, so that the sketch converts back to the
 //! same planar sketch ([`crate::spatial_planar::planar_from_spatial`]).
+//!
+//! What a 3D sketch cannot follow stays as plain geometry in its shape now
+//! and is told ([`Converted::not_kept`], mitcad#6467): block instances, a
+//! conic's Rho parameter, an equation curve's formulas, a linked Convert to
+//! Curve, a projection's source remembered with Projection Link off and a
+//! link to the assembly.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,6 +108,9 @@ pub struct Converted {
     /// What the 3D sketch keeps in its planar records (mitcad#1550), named:
     /// `k7 (circular pattern)`, `the placement on the plane`, ...
     pub kept: Vec<String>,
+    /// What the 3D sketch does not keep (mitcad#6467), one message for each
+    /// kind: in words for a person, with the ids for agents.
+    pub not_kept: Vec<String>,
     /// The points made at the midpoints of lines and arcs that dimensions
     /// measure from (mitcad#4724): the point, its curve and the Midpoint
     /// relation that holds it there.
@@ -123,6 +133,16 @@ enum SourceKind {
 
 fn curve_name(id: EntityUid) -> String {
     format!("c{}", id.0)
+}
+
+/// Curves listed for agents: `c4, c7`.
+fn curve_names(ids: impl Iterator<Item = EntityUid>) -> String {
+    ids.map(curve_name).collect::<Vec<_>>().join(", ")
+}
+
+/// Points and curves listed for agents: `p1, c4`.
+fn entity_names<'a>(refs: impl Iterator<Item = &'a Ref>) -> String {
+    refs.map(Ref::to_string).collect::<Vec<_>>().join(", ")
 }
 
 /// The source of a linked projection as a 3D sketch's source; an error
@@ -589,6 +609,7 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         ends: Vec::new(),
         dropped,
         kept: Vec::new(),
+        not_kept: Vec::new(),
         midpoints: Vec::new(),
     };
     // Points whose elevation something other than the plane holds.
@@ -1053,30 +1074,134 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         .chain(out.curves.iter().map(|c| c.id))
         .chain(derived.iter().copied())
         .collect();
+    // Every field by its name, without `..`: a field added later has to be
+    // taken here or named as not kept (mitcad#6467).
+    let SketchDef {
+        // Taken above.
+        plane: _,
+        frame: _,
+        entities: _,
+        constraints: _,
+        dimensions: _,
+        projections: _,
+        texts: _,
+        // Sketch mode's list of the planar tools' uses, no geometry: 3D
+        // sketches have none.
+        steps: _,
+        // A mirrored conic's Rho from its original: both become splines, which
+        // have no Rho.
+        conic_links: _,
+        plane_link,
+        origin,
+        placement,
+        patterns,
+        offsets,
+        text_values,
+        text_numbers,
+        blocks,
+        conic_rhos,
+        equations,
+        curve_fits,
+        airfoils,
+        unlinked_projections,
+        assembly_projections,
+    } = def;
     let records = &mut out.planar;
-    records.plane_link = def.plane_link.clone();
-    if def.plane_link.is_some() {
+    records.plane_link = plane_link.clone();
+    if plane_link.is_some() {
         converted
             .kept
             .push("its plane, another component's".to_owned());
     }
-    records.placement = def.placement.clone();
-    if def.placement.is_some() {
+    records.origin = origin.clone();
+    if origin.is_some() {
+        converted.kept.push("its origin on the plane".to_owned());
+    }
+    records.placement = placement.clone();
+    if placement.is_some() {
         converted.kept.push("its placement on the plane".to_owned());
     }
-    records.patterns = def.patterns.clone();
-    for p in &def.patterns {
+    records.patterns = patterns.clone();
+    for p in patterns {
         converted.kept.push(format!("{} (pattern)", p.id));
     }
-    records.offsets = def.offsets.clone();
-    for o in &def.offsets {
+    records.offsets = offsets.clone();
+    for o in offsets {
         converted.kept.push(format!("{} (offset)", o.id));
     }
-    records.text_values = def.text_values.clone();
-    for t in &def.text_values {
+    records.text_values = text_values.clone();
+    for t in text_values {
         converted
             .kept
             .push(format!("t{} (text parameter)", t.text.0));
+    }
+    records.text_numbers = text_numbers.clone();
+    for n in text_numbers {
+        converted
+            .kept
+            .push(format!("t{} ({} parameter)", n.text.0, n.of.field()));
+    }
+    let not_kept = &mut converted.not_kept;
+    if !blocks.is_empty() {
+        let ids: Vec<String> = blocks.iter().map(|b| b.id.to_string()).collect();
+        not_kept.push(crate::said(
+            "block instances became plain geometry: a 3D sketch does not hold a block together",
+            format!("not kept as block instances: {}", ids.join(", ")),
+        ));
+    }
+    if !conic_rhos.is_empty() {
+        not_kept.push(crate::said(
+            "conics whose Rho followed a parameter became splines of the shape they have now",
+            format!(
+                "no longer following their Rho parameters: {}",
+                curve_names(conic_rhos.iter().map(|r| r.curve))
+            ),
+        ));
+    }
+    if !equations.is_empty() {
+        not_kept.push(crate::said(
+            "equation curves became splines of the shape they have now, without their formulas",
+            format!(
+                "no longer following their formulas: {}",
+                curve_names(equations.iter().map(|q| q.curve))
+            ),
+        ));
+    }
+    if !curve_fits.is_empty() {
+        not_kept.push(crate::said(
+            "splines made by Convert to Curve no longer follow their original curves",
+            format!(
+                "no longer following their original pieces: {}",
+                curve_names(curve_fits.iter().flat_map(|f| f.splines()))
+            ),
+        ));
+    }
+    if !airfoils.is_empty() {
+        not_kept.push(crate::said(
+            "airfoils became ordinary curves of the shape they have now, without their values",
+            format!(
+                "no longer following their values: {}",
+                curve_names(airfoils.iter().flat_map(|a| a.curves()))
+            ),
+        ));
+    }
+    if !unlinked_projections.is_empty() {
+        not_kept.push(crate::said(
+            "projections with Projection Link off no longer remember their sources",
+            format!(
+                "projected with the link off, their sources not kept: {}",
+                entity_names(unlinked_projections.iter().flat_map(|p| &p.entities))
+            ),
+        ));
+    }
+    if !assembly_projections.is_empty() {
+        not_kept.push(crate::said(
+            "projections linked to the assembly stay where they are and no longer update from it",
+            format!(
+                "no longer linked to the assembly: {}",
+                entity_names(assembly_projections.iter().flat_map(|p| &p.entities))
+            ),
+        ));
     }
     for p in &kept_projections {
         converted

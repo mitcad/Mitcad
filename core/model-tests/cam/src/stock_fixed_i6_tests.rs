@@ -65,6 +65,13 @@ fn a_fixed_box_holds_the_bodies_centred_with_their_top_under_its_top() {
         "{w}"
     );
     assert!((size(2) - 12.0).abs() < 1e-6, "{w}");
+    let near = |v: &Value, x: f64| (v.as_f64().unwrap() - x).abs() < 1e-6;
+    assert!(
+        near(&w["model_min"][0], 5.0) && near(&w["model_min"][1], 5.0),
+        "{w}"
+    );
+    let top = w["stock_max"][2].as_f64().unwrap();
+    assert!(near(&w["bodies_top"], top - 1.0), "{w}");
 }
 
 #[test]

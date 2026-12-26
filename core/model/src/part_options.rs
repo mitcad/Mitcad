@@ -618,9 +618,10 @@ pub fn warnings_json(state: &DocState) -> Value {
 /// `warnings`, mitcad#2691, as the design's own `configure` gives them) for a source's
 /// design in the row `config` with `values` tried as [`configure_state`]
 /// sets them (the `pinned` ones are not moved; one that breaks a rule is
-/// `refused`). `parameters` are a component's expressions by option (its
-/// bound ones are shown driven, [`options_json`]); with `naming` the
-/// answer also has the combination's `designation`. Nothing is changed.
+/// `refused`), `threads` and `modeled_threads` (mitcad#6716). `parameters`
+/// are a component's expressions by option (its bound ones are shown driven,
+/// [`options_json`]); with `naming` the answer also has the combination's
+/// `designation`. Nothing is changed.
 pub fn configure_json(
     design: &DocState,
     label: &str,
@@ -652,6 +653,11 @@ pub fn configure_json(
         "problems": problems,
         "warnings": warnings_json(state),
     });
+    // Whether it has threads, and the choice Modeled Threads, off (null
+    // where there is nothing to choose, mitcad#6716).
+    let threads = crate::modeled_threads::DesignThreads::of(state);
+    answer["threads"] = json!(threads.any);
+    answer["modeled_threads"] = threads.choice_json(false);
     if let Some(naming) = naming {
         answer["designation"] =
             json!(combination(state, config, naming, &BTreeMap::new()).designation);

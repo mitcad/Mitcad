@@ -2212,8 +2212,9 @@ void twoDesignTests() {
 // axes at Off, a motion along several axes moves the view along each of
 // them, a weak one beside a strong one too, frame after frame through the
 // controller and its memory, and the camera turns about the blended axis;
-// the default's 50 % and Dominant axis only still keep one; the driver
-// clients ask the vendor's driver for every axis and no dominant one.
+// the driver clients ask the vendor's driver for every axis and no dominant
+// one. What the default's 50 % and Dominant axis only keep is
+// oneAxisDriverTests' and blendedCurveTests'.
 void blendedMotionTests() {
   using namespace mitcad;
   SpaceMouseSettings settings;
@@ -2231,14 +2232,6 @@ void blendedMotionTests() {
   CHECK(nearly(rates.yaw, spinPast * turnGain * kSpaceMouseTurnRate) && rates.yaw > 0.0);
   CHECK(nearly(rates.yaw / rates.pitch, spinPast / tiltPast));
   CHECK(rates.roll == 0.0 && rates.panX == 0.0 && rates.panY == 0.0 && rates.zoom == 0.0);
-  // Unchanged: the default's 50 % drops the weak spin, and Dominant axis
-  // only keeps the tilt alone at any share.
-  rates = spaceMouseRates(SpaceMouseSettings(), tiltAndSpin, false);
-  CHECK(rates.pitch > 0.0 && rates.yaw == 0.0);
-  SpaceMouseSettings dominantOnly = settings;
-  dominantOnly.dominantAxis = true;
-  rates = spaceMouseRates(dominantOnly, tiltAndSpin, false);
-  CHECK(rates.pitch > 0.0 && rates.yaw == 0.0 && rates.roll == 0.0);
   // Tilt, spin and roll together, and a translation with a rotation.
   const SpaceMouseAxes threeTurns{0.0, 0.0, 0.0, -0.6, 0.35, 0.15};
   rates = spaceMouseRates(settings, threeTurns, false);

@@ -25,6 +25,7 @@
 
 #include "../browser/FeatureStatus.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
@@ -244,6 +245,9 @@ void PaletteWarnings::showMenu(const QPoint& global) {
 }
 
 void PaletteWarnings::logLayout() const {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   for (std::size_t i = 0; i < m_labels.size(); ++i) {
     const QLabel* label = m_labels[i];
     if (!label->isVisible()) {

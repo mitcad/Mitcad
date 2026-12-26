@@ -5,9 +5,10 @@
 //! issues to a neutral B-rep that passes its checks; every segment's
 //! records split; every parameter record reads, every expression of the
 //! part's parameters translates and evaluates to its stored value, and
-//! every feature names its state in the ASM history the B-rep record
-//! carries. Skipped without the corpus. Building the bodies with OCCT and comparing them with STEP
-//! references is the ctest `ipt.corpus` (tools/cli/ipt-corpus.cmake).
+//! every feature but the few of [`UNKNOWN_STATES`] names its state in the
+//! ASM history the B-rep record carries. Skipped without the corpus.
+//! Building the bodies with OCCT and comparing them with STEP references is
+//! the ctest `ipt.corpus` (tools/cli/ipt-corpus.cmake).
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +32,10 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The features of the corpus that name a state its history does not have:
+/// 11 of 355 (`README.md`, *The timeline and the history states*).
+const UNKNOWN_STATES: usize = 11;
+
 #[test]
 fn corpus_bodies_convert() {
     let Some(corpus) = std::env::var_os("MITCAD_IPT_CORPUS") else {
@@ -42,6 +47,10 @@ fn corpus_bodies_convert() {
         files(&dir, &mut all);
     }
     all.sort();
+    if all.is_empty() {
+        eprintln!("ipt corpus: skipped (no part under MITCAD_IPT_CORPUS)");
+        return;
+    }
     let mut failures = Vec::new();
     let mut bodies = 0;
     for (i, path) in all.iter().enumerate() {
@@ -159,6 +168,12 @@ fn corpus_bodies_convert() {
                 None => {}
             }
         }
+    }
+    if unknown_states > UNKNOWN_STATES {
+        failures.push(format!(
+            "{unknown_states} features name a state the history does not have, \
+             {UNKNOWN_STATES} are known ({features} name one it has)"
+        ));
     }
     eprintln!(
         "ipt corpus: {} files, {bodies} bodies, {parameters} parameters, {sketches} sketches, \

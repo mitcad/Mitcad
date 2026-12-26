@@ -443,21 +443,22 @@ void SpaceMouseController::apply() {
   // axis until the cap comes to rest (mitcad#1720).
   // Another program's axes are on the full scale: the device's learned
   // reach stays its own (mitcad#3226).
+  int movingAxes = 0;
   const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, planar || sketchLocked,
-                                                m_navigated ? &m_navigateMemory : &m_memory);
+                                                m_navigated ? &m_navigateMemory : &m_memory, &movingAxes);
   m_moving = rates.moving();
   // The motion's axes in the debug log (mitcad#1720), written as the cap
   // comes to rest, before the view's own line of the motion.
   // With it how many axes came at once (mitcad#5095), and whether the
   // device's driver seems to keep only the axis moved most.
   if (rates.moving()) {
-    m_axesLog.add(m_axes, spaceMouseMovingAxes(rates));
+    m_axesLog.add(m_axes, movingAxes);
     m_motionFromDevice = m_motionFromDevice && m_fromDevice && !m_navigated;
   } else {
     const QString together = m_axesLog.together();
     const int sent = m_axesLog.sentTogether();
     const int strong = m_axesLog.strongAxes();
-    const QString line = m_axesLog.take();
+    const QString line = m_axesLog.take(settings.actions);
     if (!line.isEmpty()) {
       qDebug().noquote() << line;
       if (!together.isEmpty()) {

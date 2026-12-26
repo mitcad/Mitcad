@@ -134,6 +134,11 @@ fn an_x_limit_keeps_roughing_finishing_and_facing_off_it() {
     // radius 21 and over, still a G71, the finish at 20.5, running along it.
     let rough = feeds(&doc, 0);
     assert!(rough.iter().all(|p| p[0] >= 21.0 - 1e-6), "{rough:?}");
+    // Down to it but for its stock to leave (0.2 where none is given).
+    assert!(
+        rough.iter().any(|p| (p[0] - 21.2).abs() < 1e-6),
+        "{rough:?}"
+    );
     assert!(!path(&doc, 0)["cycle"].is_null(), "{}", path(&doc, 0));
     let finish = feeds(&doc, 1);
     assert!(finish.iter().all(|p| p[0] >= 20.5 - 1e-6), "{finish:?}");

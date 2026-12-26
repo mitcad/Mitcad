@@ -11,8 +11,10 @@
      image/vnd.dxf, image/vnd.dwg, image/svg+xml) are not declared again.
      A registered name where there is one (model/step), else an x- name;
      globs match either case. .sc is not claimed: it is Scala source's
-     (text/x-scala). app.unit desktop_entry_types checks this file against
-     the desktop entry and the extensions MitCad opens. -->
+     (text/x-scala); nor .asm (mitcad#6766): it is assembler source's too,
+     and a glob would call every such text a model. app.unit
+     desktop_entry_types checks this file against the desktop entry and
+     the extensions MitCad opens. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-mitcad">
     <comment>MitCad design</comment>
@@ -83,5 +85,10 @@
     <comment>XT model, text or binary</comment>
     <glob pattern="*.x_t"/>
     <glob pattern="*.x_b"/>
+  </mime-type>
+  <mime-type type="model/x-par">
+    <comment>PAR or PSM component</comment>
+    <glob pattern="*.par"/>
+    <glob pattern="*.psm"/>
   </mime-type>
 </mime-info>

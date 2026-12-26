@@ -12,7 +12,7 @@
 //! The layout follows the board program's own drawing, measured with it
 //! (mitcad#3141; see the crate's README, "Texts").
 
-use crate::geom::{Affine, Area, Loop, P2, Seg, chain, dist, nest};
+use crate::geom::{Affine, Area, Loop, P2, STROKE_TOLERANCE, Seg, chain, dist, nest};
 use crate::sexpr::Node;
 
 /// From one baseline to the next of a text of several lines in a font the
@@ -134,6 +134,10 @@ pub struct GlyphOutline {
 pub struct TextGlyphs {
     pub cap_height: f64,
     pub glyphs: Vec<GlyphOutline>,
+    /// A single-line font's: the contours are the pen's way, a stroke drawn
+    /// out and back, and enclose nothing. Drawn as wide as the text's
+    /// `thickness`.
+    pub strokes: bool,
 }
 
 /// What a text item of the file is.
@@ -496,10 +500,13 @@ fn glyph_scale(text: &BoardText, font: &TextGlyphs) -> Option<GlyphScale> {
     })
 }
 
+/// A letter as laid out: the pieces of each of its contours.
+type Contours = Vec<Vec<Seg>>;
+
 /// A text's letters in its own frame (its anchor at the origin, its line
-/// along x, not mirrored or turned yet): each glyph's contours joined into
-/// loops, and the map from that frame to the board.
-fn laid_out(text: &BoardText, font: &TextGlyphs) -> Option<(Vec<Vec<Loop>>, Affine)> {
+/// along x, not mirrored or turned yet): the pieces of each glyph's
+/// contours, and the map from that frame to the board.
+fn laid_out(text: &BoardText, font: &TextGlyphs) -> Option<(Vec<Contours>, Affine)> {
     let scale = glyph_scale(text, font)?;
     let (sx, sy) = (scale.sx, scale.sy);
     // The characters of each line with their glyphs.
@@ -553,21 +560,51 @@ fn laid_out(text: &BoardText, font: &TextGlyphs) -> Option<(Vec<Vec<Loop>>, Affi
                 linear: [[sx, 0.0], [0.0, sy]],
                 offset: [pen, baseline],
             };
-            // Each contour joined alone into its loop (one whose pieces do
-            // not join bounds nothing).
-            let loops: Vec<Loop> = g
-                .contours
-                .iter()
-                .filter_map(|contour| {
-                    let (mut loops, open) = chain(&contour_segs(contour, &map));
-                    (loops.len() == 1 && open == 0).then(|| loops.remove(0))
-                })
-                .collect();
-            glyphs.push(loops);
+            glyphs.push(g.contours.iter().map(|c| contour_segs(c, &map)).collect());
             pen += g.advance * sx;
         }
     }
     Some((glyphs, turn.after(&mirror)))
+}
+
+/// The areas of a letter laid out, in the text's frame.
+fn letter_areas(contours: &Contours, text: &BoardText, font: &TextGlyphs) -> Vec<Area> {
+    if font.strokes {
+        if text.thickness <= 0.0 {
+            return Vec::new();
+        }
+        return contours
+            .iter()
+            .flat_map(|c| once(c))
+            .flat_map(|seg| Area::stroke(seg, text.thickness))
+            .collect();
+    }
+    // Each contour joined alone into its loop (one whose pieces do not join
+    // bounds nothing). A letter's counters are the loops inside its outline.
+    let loops = contours.iter().filter_map(|c| {
+        let (mut loops, open) = chain(c);
+        (loops.len() == 1 && open == 0).then(|| loops.remove(0))
+    });
+    nest(loops.collect())
+}
+
+/// The pieces of a stroke drawn out and back along itself, on its way out;
+/// all of a ring's.
+fn once(contour: &[Seg]) -> &[Seg] {
+    let n = contour.len();
+    let points = |seg: &Seg| seg.flatten(STROKE_TOLERANCE);
+    let back = |a: &Seg, b: &Seg| {
+        let (a, b) = (points(a), points(b));
+        a.len() == b.len()
+            && a.iter()
+                .zip(b.iter().rev())
+                .all(|(p, q)| dist(*p, *q) < 1e-6)
+    };
+    if n.is_multiple_of(2) && (0..n / 2).all(|i| back(&contour[i], &contour[n - 1 - i])) {
+        &contour[..n / 2]
+    } else {
+        contour
+    }
 }
 
 /// A text's letters as areas on the board (a letter with its counters as
@@ -579,15 +616,15 @@ fn laid_out(text: &BoardText, font: &TextGlyphs) -> Option<(Vec<Vec<Loop>>, Affi
 /// [`LINE_PITCH`]) heights times the text's line spacing apart; the block
 /// ([`FIRST_LINE_HEIGHT`]) placed by its justification about its anchor,
 /// mirrored along its line when it is, turned by its angle and moved to
-/// its anchor.
+/// its anchor. A single-line font's strokes are as wide as the text's pen.
 pub fn text_areas(text: &BoardText, font: &TextGlyphs) -> Vec<Area> {
     let Some((glyphs, place)) = laid_out(text, font) else {
         return Vec::new();
     };
-    // A letter's counters are the loops inside its outline.
     glyphs
-        .into_iter()
-        .flat_map(|loops| nest(loops.iter().map(|l| l.map(&place)).collect()))
+        .iter()
+        .flat_map(|g| letter_areas(g, text, font))
+        .map(|a| a.map(&place))
         .collect()
 }
 
@@ -602,8 +639,12 @@ pub fn knockout(text: &BoardText, font: &TextGlyphs) -> Option<Knockout> {
     let (glyphs, place) = laid_out(text, font)?;
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
-    for l in glyphs.iter().flatten() {
-        let [a, b] = l.bounds();
+    let letters: Vec<Area> = glyphs
+        .iter()
+        .flat_map(|g| letter_areas(g, text, font))
+        .collect();
+    for l in &letters {
+        let [a, b] = l.outer.bounds();
         for k in 0..2 {
             lo[k] = lo[k].min(a[k]);
             hi[k] = hi[k].max(b[k]);
@@ -620,13 +661,9 @@ pub fn knockout(text: &BoardText, font: &TextGlyphs) -> Option<Knockout> {
         hi[1] + margin,
     );
     let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(|p| place.apply(p));
-    let letters = glyphs
-        .into_iter()
-        .flat_map(|loops| nest(loops.iter().map(|l| l.map(&place)).collect()))
-        .collect();
     Some(Knockout {
         area: Area::new(Loop::polygon(&corners)),
-        letters,
+        letters: letters.iter().map(|a| a.map(&place)).collect(),
     })
 }
 

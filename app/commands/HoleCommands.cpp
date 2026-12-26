@@ -3529,7 +3529,7 @@ CommandDef holeCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("flip"), true);
     }
     // Across components (mitcad#2160): the scope in the hole's component,
-    // seen where the placement is (the first place it is seen otherwise);
+    // seen where the placement is (where the view shows it otherwise);
     // else the bodies picked, or every body of its own component.
     const Selection& objects = state.items(QStringLiteral("objects"));
     if (holeScoped(state)) {
@@ -3539,7 +3539,7 @@ CommandDef holeCommand(const CommandContext& context) {
         const QString own = holeComponent(state);
         QString path = component == own ? seen : QString();
         if (path.isEmpty() && own != QStringLiteral("C0")) {
-          path = firstOccurrencePath(
+          path = seenOccurrencePath(
               model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}), own);
         }
         scope.insert(QStringLiteral("context"),
@@ -3911,6 +3911,19 @@ CommandDef holeCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Thread
 
+namespace {
+
+// Thread Location's tooltip: which end is which, and a tapered thread's own
+// rule (mitcad#733, mitcad#6672).
+QString locationTooltip(bool tapered) {
+  return tapered ? QObject::tr("A tapered thread starts at a free end, else at this one; the cylinder axis points to "
+                               "High End")
+                 : QObject::tr("The end the thread is measured from; the cylinder axis points to High End, Low End is "
+                               "opposite");
+}
+
+} // namespace
+
 CommandDef threadCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("solid.thread");
@@ -4015,15 +4028,16 @@ CommandDef threadCommand(const CommandContext& context) {
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm")).withStepMinimum(0.0)
           .withTooltip(QObject::tr("How far from the end Thread Location names the thread starts"))
           .withVisible(partial),
-      // A tapered thread over the whole face starts at the end it names
-      // where both ends or neither is free (mitcad#733).
+      // Always there (mitcad#6672): over the whole face, too, it is the end
+      // that Start names in the end treatments below. A tapered thread over
+      // the whole face starts at it where both ends or neither is free
+      // (mitcad#733).
       choiceInput(QStringLiteral("location"), QObject::tr("Thread Location"),
                   {{QStringLiteral("high_end"), QStringLiteral("High End")},
                    {QStringLiteral("low_end"), QStringLiteral("Low End")}},
                   QStringLiteral("high_end"))
-          .withTooltip(QObject::tr("The end the thread is measured from; a tapered thread starts at a free end, "
-                                   "else at this one"))
-          .withVisible([partial](const CommandState& s) { return partial(s) || tapers(s); }),
+          .withTooltip(locationTooltip(false))
+          .withTooltipFor([](const CommandState& s) { return locationTooltip(tapers(s)); }),
   };
   def.inputs += chamferInputs(context);
   // A modelled thread's fade past ends of its part (mitcad#3136).
@@ -4104,7 +4118,9 @@ CommandDef threadCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("length"), state.expression(QStringLiteral("length")));
       result.def.insert(QStringLiteral("offset"), state.expression(QStringLiteral("offset")));
       result.def.insert(QStringLiteral("location"), state.choice(QStringLiteral("location")));
-    } else if (tapers(state) && state.choice(QStringLiteral("location")) != QStringLiteral("high_end")) {
+    } else if (state.choice(QStringLiteral("location")) != QStringLiteral("high_end")) {
+      // Over the whole face the location still says which end is the start
+      // of the end treatments, a straight thread's too (mitcad#6672).
       result.def.insert(QStringLiteral("location"), state.choice(QStringLiteral("location")));
     }
     // A tapered taper pipe thread (mitcad#733).

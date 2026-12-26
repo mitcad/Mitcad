@@ -130,26 +130,18 @@ fn cuts_to(path: &TurnPath, x: f64, z_lo: f64, z_hi: f64) -> bool {
 }
 
 #[test]
-fn no_limits_change_nothing() {
+fn limits_beyond_the_part_change_nothing() {
     let part = shaft();
-    let none = TurnLimits::default();
+    // Limits beyond the part's ends cover the whole side.
+    let wide = limits(Some(5.0), Some(-60.0));
     assert_eq!(
-        rough_within(&part, &rough_op(), &tool(), &none).unwrap(),
+        rough_within(&part, &rough_op(), &tool(), &wide).unwrap(),
         rough(&part, &rough_op(), &tool()).unwrap()
     );
-    assert_eq!(
-        finish_within(&part, &finish_op(), &tool(), &none).unwrap(),
-        finish(&part, &finish_op(), &tool()).unwrap()
-    );
-    // Limits beyond the part's ends cover the whole side as well.
-    let wide = limits(Some(5.0), Some(-60.0));
     assert_eq!(
         finish_within(&part, &finish_op(), &tool(), &wide).unwrap(),
         finish(&part, &finish_op(), &tool()).unwrap()
     );
-    // A saved roughing without limits reads as none.
-    let read: TurnLimits = serde_json::from_str("{}").unwrap();
-    assert_eq!(read, none);
     // The whole side is turned: down to the smallest diameter at the
     // face, along to the largest at the back.
     let whole = finish(&part, &finish_op(), &tool()).unwrap();

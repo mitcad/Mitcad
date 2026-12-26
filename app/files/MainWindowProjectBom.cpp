@@ -27,6 +27,7 @@
 #include <QtLogging>
 
 #include "../build/ProjectBom.hpp"
+#include "../cloud/CloudController.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/SavedState.hpp"
 #include "../framework/ModelMessages.hpp"
@@ -53,6 +54,8 @@ QJsonObject projectAnswer(const QString& root, const QJsonObject& command) {
 struct ReadDesigns {
   std::map<QString, rust::Box<Document>> documents;
   QSet<QString> lockedElsewhere;
+  // MitCad Cloud: why a design cannot be set, by its file (mitcad#6900).
+  QHash<QString, QString> cloudReadOnly;
   bool locksRead = false;
 };
 
@@ -136,11 +139,23 @@ std::shared_ptr<build::ProjectBomHost> MainWindow::projectBom() {
           }
         }
       }
+      // A MitCad Cloud project's, and the user's right to change each one.
+      QStringList files;
+      for (const QJsonValue& value : inspectFolder(root).value(QStringLiteral("designs")).toArray()) {
+        const QString listed =
+            QDir::cleanPath(QDir(root).filePath(value.toObject().value(QStringLiteral("path")).toString()));
+        if (self->windowOfDesign(listed) == nullptr) {
+          files << listed;
+        }
+      }
+      read->cloudReadOnly = self->m_cloud->readOnlyDesigns(root, files);
     }
     if (read->lockedElsewhere.contains(path)) {
       design.readOnly = QObject::tr("Someone else is editing this design: its rows can be set when they finish.");
     } else if (!QFileInfo(file).isWritable()) {
       design.readOnly = QObject::tr("The design's file is read-only.");
+    } else {
+      design.readOnly = read->cloudReadOnly.value(file);
     }
     try {
       std::optional<rust::Box<Document>> made;
@@ -221,7 +236,19 @@ std::shared_ptr<build::ProjectBomHost> MainWindow::projectBom() {
       if (self && self->m_locks != nullptr) {
         self->m_locks->releaseHeld(file);
       }
+      if (self) {
+        self->m_cloud->releaseHeld(file, CloudController::LockUse::BillOfMaterials);
+      }
     };
+    // In a MitCad Cloud project the service's edit lock, held until the
+    // change is saved (mitcad#6900).
+    const CloudController::WriteLock lock =
+        self->m_cloud->holdLock(file, CloudController::LockUse::BillOfMaterials);
+    if (!lock.allowed) {
+      release();
+      error = lock.refusal.isEmpty() ? QObject::tr("%1 was not changed.").arg(name) : lock.refusal;
+      return false;
+    }
     const std::optional<SourceSaveBase> base = self->sourceSaveBase(file);
     if (!base) {
       release();

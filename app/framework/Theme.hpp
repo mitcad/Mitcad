@@ -184,7 +184,8 @@ enum class ColorRole {
   CamStockBrass,
   CamStockCopper,
   // Draft Analysis' classes (mitcad#2166): draft towards the pull, too
-  // little draft either way, draft against the pull; with the legend.
+  // little draft either way, draft against the pull; with the legend. The
+  // same on either background, apart in lightness too (mitcad#6673).
   DraftPositive,
   DraftUnder,
   DraftNegative,
@@ -356,6 +357,34 @@ enum class ColorRole {
   SurfaceTypeToroidal,
   SurfaceTypeSpline,
   SurfaceTypeOther,
+  // The strokes of a marker drawn straight on the 3D view (mitcad#6564,
+  // GitHub mitcad/Mitcad#1910: a construction plane's normal, a path's
+  // Direction; framework/PointingMarker.hpp): ViewInk's dark ink on a light
+  // view background, a light ink on a dark one, at least 3:1 on every view
+  // background preset. Its halo is the other tone's value, see-through.
+  ViewMarker,
+  // Simulation results' other color scales (mitcad#6728, Results' Color
+  // Scale), each with its bar in the legend: Green to Red from the lowest
+  // value green through yellow and orange to the highest red, and Thermal
+  // from dark indigo through magenta and orange to a pale yellow, as a
+  // thermal camera shows heat. Chosen by the user as a scale of values; the
+  // one use of the status hues that says no status (a recorded exception).
+  SimulationGreen,
+  SimulationYellow,
+  SimulationOrange,
+  SimulationRed,
+  SimulationThermal0,
+  SimulationThermal1,
+  SimulationThermal2,
+  SimulationThermal3,
+  SimulationThermal4,
+  // Accessibility Analysis' classes (mitcad#2638): a face the tool reaches
+  // (blue), reaches in part (violet), does not reach (raspberry); with the
+  // legend, lighter on a dark view background. Draft Analysis' roles until
+  // its colors changed (mitcad#6673).
+  AccessReached,
+  AccessPartly,
+  AccessUnreached,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.

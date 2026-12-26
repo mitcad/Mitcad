@@ -777,3 +777,63 @@ fn face_filament_materials_are_set_listed_cleared_and_undone() {
     };
     assert!(error.to_string().contains("face_materials"), "{error}");
 }
+
+#[test]
+fn faces_of_one_colour_in_different_alphas_are_different_filaments() {
+    // The main body in Translucent yellow kept with an alpha of 80
+    // (mitcad#6675), faces in the same colour with 40, without one and with
+    // the body's own.
+    let mut doc = presets_design();
+    let yellow = preset("translucent").4;
+    let color = yellow.map(|c| f64::from(c) / 255.0);
+    for (look, opacity, rgba) in [
+        ("half", 128, true),
+        ("quarter", 64, true),
+        ("solid", 255, false),
+    ] {
+        command(
+            &mut doc,
+            json!({"cmd": "create_appearance", "id": look, "name": look, "base_color": color,
+                   "opacity": f64::from(opacity) / 255.0, "filament_rgba": rgba}),
+        );
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "half"}),
+    );
+    paint_face(&mut doc, 1, "quarter", None);
+    paint_face(&mut doc, 2, "solid", None);
+    paint_face(&mut doc, 3, "half", None);
+    paint_face(&mut doc, 4, "matte_look", None);
+    let (result, data, settings) = export_presets(&mut doc, "alphas.3mf", &["F1.b0"]);
+    assert_eq!(result["filaments"], json!([1, 2, 3, 4]), "{result}");
+    assert_eq!(
+        slot_texts(&settings, "filament_colour"),
+        ["#F5DBAB80", "#F5DBAB40", "#F5DBAB", "#C8102E"]
+    );
+    let states: Vec<Option<usize>> = triangle_attribute(&model_xml(&data), "paint_color")
+        .iter()
+        .map(|code| {
+            code.as_deref()
+                .map(|c| usize::from(mitcad_3mf::paint::whole_triangle_state(c).unwrap()))
+        })
+        .collect();
+    let faces = [None, Some(2), Some(3), None, Some(4), None];
+    let expected: Vec<Option<usize>> = faces.iter().flat_map(|s| [*s, *s]).collect();
+    assert_eq!(states, expected);
+    // The triangles' core colours stay RGB.
+    let model = mitcad_3mf::read(&data).unwrap();
+    let core = part_colours(&model, 0);
+    assert_eq!(core[2], Some(hex_bytes(yellow)));
+    assert_eq!(core[4], Some(hex_bytes(yellow)));
+    assert_eq!(core[6], None, "the body's own colour and alpha");
+
+    // PrusaSlicer's colours have no alpha: only the red face is painted.
+    let dir = mitcad_model::testing::unique_temp_dir("painted-alphas");
+    let path = dir.join("prusa.3mf").to_str().unwrap().to_owned();
+    let result = command(
+        &mut doc,
+        json!({"cmd": "export", "path": path, "bodies": ["F1.b0"], "dialect": "prusaslicer"}),
+    );
+    assert_eq!(result["filaments"], json!([1, 2]), "{result}");
+}

@@ -28,8 +28,10 @@
 //!   outer loop, the holes inside it as the face's further loops, each
 //!   edge with its own vertex, point and curve (`straight-curve`,
 //!   `ellipse-curve`, `intcurve-curve` of an exact B-spline whose data ends
-//!   as a version-400 intcurve's does: the safe interval and the three
-//!   discontinuity counts after the parameter curves). A spline's record
+//!   as a version-400 exact curve's does: the safe interval and the three
+//!   discontinuity counts after the parameter curves, then an empty
+//!   interval, `F 1 F 0`, without which a strict reader restores no body
+//!   with a spline; mitcad#6446). A spline's record
 //!   goes over many short lines as strict writers have it (mitcad#6387):
 //!   five knots a line, a control point a line, then a line per closing
 //!   field. No line is longer than a group value, so none is cut into
@@ -50,10 +52,10 @@
 //! - **Kept:** a region read from a newer file keeps the binary form it
 //!   had ([`Region::stored`], mitcad#5251) and is written back with it into
 //!   R2013 and later; one read from an older file keeps its text for R2000
-//!   to R2010, unless MitCad wrote that text with a line cut into groups 3
-//!   (`cut_by_mitcad`, mitcad#6387): that body is written anew from its
-//!   loops. Its body in the other form is written from its loops; a
-//!   region with neither a body of the version's form nor loops (one MitCad
+//!   to R2010, unless MitCad wrote that text with a spline that lacks its
+//!   last interval (`faulty_by_mitcad`, mitcad#6446): that body is written
+//!   anew from its loops. Its body in the other form is written from its
+//!   loops; a region with neither a body of the version's form nor loops (one MitCad
 //!   could not read, or one without a shape, [`Unwritten`]) is left out and
 //!   counted in the export's notes ([`crate::dxf::LeftOut`], mitcad#6171).
 
@@ -85,7 +87,9 @@ const KNOTS_A_LINE: usize = 5;
 /// The lines an exact spline curve's record ends with: its fit
 /// tolerance, no surfaces and no parameter curves, the curve's safe
 /// interval (unbounded) and its discontinuities (none of each of the three
-/// orders), the subtype's end and the curve's unbounded interval.
+/// orders), then the exact curve's own interval, empty (from 1 to 0, as the
+/// binary form has it, mitcad#6446), the subtype's end and the curve's
+/// unbounded interval.
 const SPLINE_END: [&str; 10] = [
     "0",
     "null_surface",
@@ -96,7 +100,7 @@ const SPLINE_END: [&str; 10] = [
     "0",
     "0",
     "0",
-    "} I I #",
+    "F 1 F 0 } I I #",
 ];
 
 /// The words of the body's placement record: the identity (its rotation
@@ -617,15 +621,25 @@ pub fn body_groups(loops: &[RegionLoop]) -> Vec<RawGroup> {
     out
 }
 
-/// Whether an entity's text is a body MitCad wrote with a line cut into
-/// groups 3, as it did with a long spline until mitcad#6387: a strict
-/// reader does not take it, so a save writes the body anew. Another
-/// writer's text stays as it is.
-fn cut_by_mitcad(body: &[RawGroup]) -> bool {
+/// Whether an entity's text is a body MitCad wrote with a spline that
+/// lacks the interval its data ends with, as every spline did until
+/// mitcad#6446 (a long one's line was cut inside a number too, until
+/// mitcad#6387): a strict reader does not take it, so a save writes the
+/// body anew. Another writer's text stays as it is.
+fn faulty_by_mitcad(body: &[RawGroup]) -> bool {
     let ours = format!("{} {PRODUCT} ", PRODUCT.len());
-    body.iter().any(|g| g.0 == 3)
-        && body_text(body)
-            .is_some_and(|text| text.lines().nth(1).is_some_and(|l| l.starts_with(&ours)))
+    let Some(text) = body_text(body) else {
+        return false;
+    };
+    if !text.lines().nth(1).is_some_and(|l| l.starts_with(&ours)) {
+        return false;
+    }
+    // The only subtype data (`{ ... }`) in MitCad's text is a spline's.
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words
+        .iter()
+        .enumerate()
+        .any(|(i, w)| *w == "}" && !words[..i].ends_with(&["F", "1", "F", "0"]))
 }
 
 /// Whether a version (an `$ACADVER`) keeps bodies in its data storage
@@ -646,7 +660,7 @@ pub struct Written {
 /// A region in a file of a version (an `$ACADVER`, mitcad#5251,
 /// mitcad#5369):
 /// - up to R2010 the body in the entity: the text the file had (but one
-///   MitCad cut, `cut_by_mitcad`), else one written from its loops;
+///   MitCad wrote wrong, `faulty_by_mitcad`), else one written from its loops;
 /// - from R2013 on the body in the data storage section: the binary form
 ///   the file had ([`Region::stored`], with the entity's groups as read
 ///   when they say that it has a body there, [`says_stored`]), else one
@@ -667,7 +681,7 @@ pub fn written(r: &Region, handle: Handle, version: &str) -> Option<Written> {
     };
     if !keeps_bodies_apart(version) {
         let writes = sat_text(&r.loops).is_some();
-        if has_text && !(writes && cut_by_mitcad(&r.body)) {
+        if has_text && !(writes && faulty_by_mitcad(&r.body)) {
             return Some(kept(None));
         }
         if writes {

@@ -16,6 +16,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 class QLockFile;
 class QUrl;
@@ -50,6 +51,10 @@ constexpr qsizetype kWebFileHeadSize = 4096;
 // The new component's name: the file's name without its extension
 // ("6494K13_NO THREADS_Bearing.step" → "6494K13_NO THREADS_Bearing").
 QString webComponentName(const QString& fileName);
+// The name a component gets when `taken` holds the design's component names
+// (mitcad#6698): `name` while it is free, else `name (2)`, `name (3)`, ...,
+// numbered as the bodies of a repeated import are; an empty one stays empty.
+QString webFreeComponentName(const QString& name, const QStringList& taken);
 // Its part number: the name's first part, up to the first underscore or
 // space, when that looks like a part number (letters and digits, at least
 // one digit: "6494K13"); empty otherwise.

@@ -18,6 +18,7 @@
 #include "framework/Theme.hpp"
 #include "framework/TitleBar.hpp"
 #include "framework/UiSizes.hpp"
+#include "mcp/LogNames.hpp"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -452,7 +453,7 @@ protected:
     if (shown == m_loggedNames) return;
     m_loggedNames = shown;
     QString line = QStringLiteral("Document tabs shown:");
-    for (const QString& name : shown) line += QStringLiteral(" '%1'").arg(name);
+    for (const QString& name : shown) line += QStringLiteral(" '%1'").arg(logname::design(name));
     qDebug().noquote() << line;
   }
   // A tab's name as it is drawn: in the row elided in the middle to the
@@ -580,7 +581,7 @@ public:
       const bool elided =
           QFontMetrics(nameFont(i == currentIndex())).horizontalAdvance(tabText(i)) > nameRect(i).width();
       tabs << QStringLiteral("%1 %2 of %3 elided %4")
-                  .arg(tabText(i))
+                  .arg(logname::design(tabText(i)))
                   .arg(tabRect(i).width())
                   .arg(tabSizeHint(i).width())
                   .arg(elided ? QStringLiteral("yes") : QStringLiteral("no"));
@@ -764,7 +765,7 @@ DocumentFrame::DocumentFrame(WindowManager& manager)
   // Start page or by quitting, as Preferences › General says (mitcad#2142).
   connect(m_tabs.data(), &QTabBar::tabCloseRequested, this, [this](int index) {
     if (auto* document = qobject_cast<MainWindow*>(m_stack->widget(index)); document && m_manager) {
-      qInfo().noquote() << QStringLiteral("Document tab closed: %1").arg(m_tabs->tabText(index));
+      qInfo().noquote() << QStringLiteral("Document tab closed: %1").arg(logname::design(m_tabs->tabText(index)));
       m_manager->closeDesign(document);
     }
   });
@@ -877,7 +878,9 @@ int DocumentFrame::keptCount() {
 
 void DocumentFrame::retire() {
   if (!keptDocumentWindows()) {
-    deleteLater();
+    // The closed design, still its child, may wait for its menu
+    // (mitcad#6568): the frame with it.
+    deleteAfterMenus(this);
     return;
   }
   // Native Wayland with NVIDIA's EGL (mitcad#4344): destroying the frame's
@@ -1074,7 +1077,14 @@ void DocumentFrame::followDocumentTitle(MainWindow* document) {
 }
 void DocumentFrame::updateActiveDocument() {
   MainWindow* document = activeDocument();
-  for (MainWindow* page : documents()) page->setDocumentVisible(page == document);
+  // The hidden ones first: a window that keeps one place for every design
+  // (Parameters, mitcad#6043) comes where the hidden design's was
+  // (mitcad#6691).
+  const QList<MainWindow*> pages = documents();
+  for (MainWindow* page : pages) {
+    if (page != document) page->setDocumentVisible(false);
+  }
+  if (document != nullptr) document->setDocumentVisible(true);
   m_active = document;
   // The recently used order (mitcad#4515): the design shown first, by its
   // tab, the Window menu, the list, a switch, an open or a move here.
@@ -1091,6 +1101,9 @@ void DocumentFrame::updateActiveDocument() {
   if (m_manager) m_manager->setActiveWindow(document);
 }
 void DocumentFrame::logShownTab() {
+  if (!uiPlacesLogged()) {
+    return;
+  }
   const int index = m_tabs->currentIndex();
   if (index < 0 || !m_tabs->isVisible()) {
     return;
@@ -1162,7 +1175,8 @@ void DocumentFrame::logTabColors() {
   const auto pages = documents();
   for (int index = 0; index < pages.size(); ++index) {
     if (pages[index] == nullptr) continue;
-    tabs << QStringLiteral("'%1' %2").arg(pages[index]->designCueName(), pages[index]->designDotDescription());
+    tabs << QStringLiteral("'%1' %2")
+                .arg(logname::design(pages[index]->designCueName()), pages[index]->designDotDescription());
   }
   const QString line = QStringLiteral("Document tab colors: %1").arg(tabs.join(QStringLiteral(" | ")));
   if (line != m_loggedTabColors) {
@@ -1437,7 +1451,7 @@ Qt::KeyboardModifier modifierOfKey(int key) {
 QString designNames(const QList<QPointer<MainWindow>>& designs) {
   QStringList names;
   for (const QPointer<MainWindow>& design : designs) {
-    if (design) names << QStringLiteral("'%1'").arg(tabTitleOf(design));
+    if (design) names << QStringLiteral("'%1'").arg(logname::design(tabTitleOf(design)));
   }
   return names.join(QLatin1Char(' '));
 }
@@ -1577,7 +1591,7 @@ void DocumentFrame::stepTabs(int direction) {
   const int index = wrappedIndex(m_tabs->currentIndex(), direction, m_tabs->count());
   m_tabs->setCurrentIndex(index);
   if (const MainWindow* shown = activeDocument()) {
-    qInfo().noquote() << QStringLiteral("Document tab stepped to '%1'").arg(tabTitleOf(shown));
+    qInfo().noquote() << QStringLiteral("Document tab stepped to '%1'").arg(logname::design(tabTitleOf(shown)));
   }
 }
 
@@ -1614,7 +1628,7 @@ void DocumentFrame::startSwitch(int direction, Qt::Key hold) {
   if (selected < 0) return; // one design: nothing to switch to
   if (hold == Qt::Key_unknown) {
     MainWindow* target = order.at(selected);
-    qInfo().noquote() << QStringLiteral("Design switch at once: '%1'").arg(tabTitleOf(target));
+    qInfo().noquote() << QStringLiteral("Design switch at once: '%1'").arg(logname::design(tabTitleOf(target)));
     showAsTabClick(target);
     return;
   }
@@ -1625,7 +1639,7 @@ void DocumentFrame::startSwitch(int direction, Qt::Key hold) {
   m_switchHold = hold;
   m_switchFocus = QApplication::focusWidget();
   qInfo().noquote() << QStringLiteral("Design switch started: %1; selected '%2'")
-                           .arg(designNames(m_switchOrder), tabTitleOf(order.at(selected)));
+                           .arg(designNames(m_switchOrder), logname::design(tabTitleOf(order.at(selected))));
   m_switchListTimer->start(switchListDelay());
 }
 
@@ -1633,7 +1647,8 @@ void DocumentFrame::moveSwitch(int step) {
   if (!m_switching || m_switchOrder.isEmpty()) return;
   m_switchSelected = wrappedIndex(m_switchSelected, step, int(m_switchOrder.size()));
   const QPointer<MainWindow> selected = m_switchOrder.value(m_switchSelected);
-  qInfo().noquote() << QStringLiteral("Design switch selected: '%1'").arg(selected ? tabTitleOf(selected) : QString());
+  qInfo().noquote() << QStringLiteral("Design switch selected: '%1'")
+                           .arg(selected ? logname::design(tabTitleOf(selected)) : QString());
   if (m_switchList) m_switchList->selectEntry(m_switchSelected);
 }
 
@@ -1653,7 +1668,7 @@ void DocumentFrame::endSwitch(bool commit) {
     list->close();
   }
   if (commit && target && m_stack->indexOf(target) >= 0) {
-    qInfo().noquote() << QStringLiteral("Design switch committed: '%1'").arg(tabTitleOf(target));
+    qInfo().noquote() << QStringLiteral("Design switch committed: '%1'").arg(logname::design(tabTitleOf(target)));
     showAsTabClick(target);
     return;
   }

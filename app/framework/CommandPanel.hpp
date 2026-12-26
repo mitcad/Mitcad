@@ -128,6 +128,8 @@ public:
   // As focusValue, marked as given (mitcad#4142): its first key that types
   // goes to givenValueTyped, as the first value field's does.
   bool focusValueGiven(const QString& key) override;
+  // The field's kAutoFocused property (mitcad#6689).
+  bool keyboardGiven(const QString& key) const override;
   // The fields of stepFocus, hidden and disabled ones marked (mitcad#5623);
   // not the title row's settings button.
   std::vector<TabStop> tabStops() const override;
@@ -316,6 +318,10 @@ private:
     // mitcad#4784): the labels of the buttons shown, as last logged.
     QStringList choiceShown;
     QAbstractButton* check = nullptr;
+    // A check box that shows its label's text beside it, the label hidden,
+    // while the panel's rows are under their labels (applyInputColumns,
+    // mitcad#6893).
+    bool labelBeside = false;
     CutTargetsPanel* targets = nullptr;
     // A list: its rows' frames and the button that adds one.
     QVBoxLayout* rowsLayout = nullptr;
@@ -380,6 +386,8 @@ private:
   // A value field too narrow for its text (an expression's long name) has
   // the whole text in its tooltip, before what the field is (mitcad#2691).
   void updateCutTip(Row& row);
+  // Gives a row's text field `tip` as its own tooltip; false when it has it.
+  bool setFieldTip(Row& row, const QString& tip);
   // The field's text ends in "…" (mitcad#2691): the panel draws the
   // field while so (paintElidedField, from the field's Paint in
   // eventFilter), its frame as the style draws it and its text elided

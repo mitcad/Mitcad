@@ -26,6 +26,7 @@
 #include <string>
 #include <vector>
 
+#include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <Bnd_Box.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
@@ -217,5 +218,12 @@ using SideBySide = std::function<void(std::size_t count, const std::function<voi
 std::optional<PlacedResult> local_boolean_placed(const Shape& body, const NamedTool& tool, const Bnd_Box& reach,
                                                  const std::vector<PlacedCopy>& copies, LocalOperation operation,
                                                  const SideBySide& side_by_side);
+
+// Writes why the kernel's boolean failed (the errors and warnings of its
+// report, with the box of the shapes they name) to standard error, where the
+// import's or the booleans' trace is on (MITCAD_IMPORT_TRACE,
+// MITCAD_BOOLEAN_TRACE; mitcad#6282: a cut's own message is only that it
+// failed). Defined in boolean.cpp.
+void trace_failed_boolean(BRepAlgoAPI_BooleanOperation& operation);
 
 } // namespace mitcad::geometry::detail

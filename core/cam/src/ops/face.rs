@@ -85,6 +85,7 @@ pub fn face(op: &FaceOp, tool: &Tool) -> Result<Toolpath, CamError> {
     let (left, right) = (x0 - r - 1.0, x1 + r + 1.0);
     let mut b = PathBuilder::new();
     for (k, &z) in levels.iter().enumerate() {
+        crate::stop::check()?;
         // Each level starts where the last ended, so that the rows are
         // walked back the other way.
         let rows_here: Vec<f64> = if k % 2 == 0 {
@@ -249,13 +250,8 @@ mod tests {
             if let (_, Move::Rapid { to, .. }) = (&w[0], &w[1])
                 && to[0] == -6.0
             {
-                assert!(to[2] >= 0.0, "{to:?}");
+                assert!(to[2] >= 3.0, "{to:?}");
             }
         }
-        assert!(
-            p.moves
-                .iter()
-                .any(|m| matches!(m, Move::Rapid { to, .. } if to[2] == 3.0))
-        );
     }
 }

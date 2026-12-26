@@ -315,7 +315,9 @@ buttons; the degrees of freedom show on the badge in the corner of the
 view. The options are in three sections:
 
 - **Settings**: Construction (X) and Keep Selection, Project Body
-  References as Construction, 3D Sketch and Look At.
+  References as Construction, 3D Sketch, Flip Sketch and Look At. *Flip
+  Sketch* turns the sketch over, so that you look at its plane from the
+  other side (refer to [Redefine Sketch Plane](#redefine-sketch-plane)).
 - **Show**: what the view draws while you edit the sketch. Each box is
   checked while what it names is shown: *Dimensions*, *Axes*,
   *Constraints* (with its filter), *Points*, *Profiles*, *Open Ends*,
@@ -581,11 +583,12 @@ either curve removes only that pair. A printed sketch with its
 constraints shows the same symbols.
 
 Press **A** in a sketch (**Hide/Show Constraints and Dimensions**, also
-in the Constraints menu) to turn *Dimensions* and
-*Constraints* on together when either is off, or off together when both
-are on; the check boxes follow. While you type in a value field, A is a
-letter of the value. You can give
-the command another key in Tools › Keyboard Shortcuts (Sketch).
+in the Constraints menu) to step through what is shown: neither
+constraints nor dimensions, only the dimensions, only the constraints,
+then both, and round again. From both shown, the first press hides both.
+The *Dimensions* and *Constraints* check boxes follow, and when you
+change them yourself, A goes on from there. While you type in a value
+field, A is a letter of the value. You can give the command another key in Tools › Keyboard Shortcuts (Sketch).
 
 MitCad remembers *Dimensions* and *Constraints* for the next
 start, however you change them: with the check boxes, with A, or when a
@@ -995,8 +998,12 @@ selected, so that you can see that the keys still go to the view.
 While the selection takes more items, for example Fillet's edges or the
 profiles, the next click in the view adds the next item. In that case,
 the labels of dimensions and values show only after you type in the
-field. Also, the view does not move when the preview shows a design's
-first body.
+field or click it. Also, the view does not move when the preview shows a
+design's first body.
+
+In a sketch command's panel, for example Offset, a pick never shows the
+labels, whatever the selection takes. They show after you type in the
+field or click it.
 
 Sketch mode has these limits:
 
@@ -1008,6 +1015,13 @@ Sketch mode has these limits:
   source or the offset's distance. You cannot add other constraints or
   dimensions to these curves. Also, you cannot put a point at a corner
   where two curves of the offset are cut where they cross.
+  Constraints and Sketch Dimension do take the end of a line or another
+  curve that is held at an end of the offset: when you click there, or
+  select the point first, they use the line's end, not the offset's. For
+  example, Symmetry on both ends of a line from the offset to a circle
+  keeps a point halfway between the two. Where the offset's end has no
+  such point, MitCad says why it cannot add the constraint: draw a line
+  from there, or put a point there with Coincident, and use that.
 
 #### Printing a template at 1:1
 
@@ -1050,7 +1064,7 @@ The Create menu of the Sketch tab groups the sketch curve tools:
 | Rectangles | 2-Point, 3-Point and Center Rectangle, 2-Point and Center Rounded Rectangle |
 | Circles | Center Diameter, 2-Point, 3-Point, 2-Tangent and 3-Tangent Circle, Printable Circle |
 | Arcs | 3-Point, Center Point and Tangent Arc |
-| Other Geometry | Ellipse, Conic Curve, the polygons, the slots and the splines |
+| Other Geometry | Ellipse, Conic Curve, the polygons, the slots, the splines, Equation Curve and Airfoil |
 | Text | Text, QR Code |
 | Patterns | Rectangular Pattern, Circular Pattern and Mirror |
 | Project / Intersect | Project, Project with Options…, Intersect, Intersect with Options…, Clean Up Projections, Clean Up Stale Projections, Project Again and Project Sketch Again (references from the bodies and earlier sketches), Trace Image (curves from an image) |
@@ -1285,9 +1299,10 @@ drag. A longer drag makes the curve follow that direction for longer.
 - Handles take dimensions and constraints too, so a spline can be fully
   constrained without construction lines. With Sketch Dimension, click
   a handle for its length, or a handle and a line, an axis or another
-  handle for the angle between them. Horizontal and Vertical take one
-  handle; Parallel and Perpendicular a handle and a line or another
-  handle; Equal two handles (their lengths). While these tools run,
+  handle for the angle between them. Horizontal/Vertical takes one
+  handle; Parallel, Perpendicular and Collinear a handle and a line or
+  another handle; Equal a handle and a line or another handle (their
+  lengths); Tangent a handle and a circle or an arc. While these tools run,
   every Fit Point Spline shows its handles. A point's tangent then
   follows its dimensions: change a value and the curve updates, still
   through all its fit points, and a handle's length holds when a
@@ -1295,15 +1310,31 @@ drag. A longer drag makes the curve follow that direction for longer.
   so they cannot be constrained to each other. Where a Tangent
   constraint holds an end, its direction is already set, and only the
   length takes a dimension.
+- The round tip of a handle also works as a point. Coincident puts it on
+  a point, a midpoint, a line, a circle or another curve; click the tip
+  and the other in either order. With Horizontal/Vertical, click a point
+  first and then the tip to align the two (a handle that you click first
+  becomes horizontal or vertical itself). With Sketch Dimension, click
+  the tip and a point, a circle or an arc for the distance from it (from
+  the center of a circle or an arc). For the distance of the tip from a
+  line, click both, then right-click and choose **Distance** instead of
+  **Angle**. The handle moves to the other geometry when it can, not the
+  other geometry to the handle. Where a point lies on a tip, the first
+  click of Coincident takes the point and the next one the tip. Where a
+  tip lies on or beside its curve, click the round tip itself for the
+  handle, and the curve beside it for the curve.
 - A drag of a tip keeps to the handle's dimensions, as a drag of a
   point keeps to the point's. When a handle length holds the handle, the
   drag only turns it; when a handle angle (or Horizontal, Vertical,
-  Parallel or Perpendicular to a line) holds it, the drag only changes
-  its length. When both its length and its direction are held, for
-  example after Auto Constrain, the handle does not move, and the status
-  line says why.
+  Parallel, Perpendicular or Collinear to a line, or Tangent) holds it,
+  the drag only changes its length. When both its length and its
+  direction are held, for example after Auto Constrain, or its tip is
+  held on a point, the handle does not move, and the status line says
+  why.
 - An Equation Curve has no tangent handles: its formulas shape it, and a
   double-click on it opens Edit Equation Curve.
+- An Airfoil has no tangent handles either: its values shape it, and a
+  double-click on it opens Edit Airfoil.
 - Converting the sketch to a 3D sketch keeps the tangents of the end
   points; 3D sketch splines have no tangents at their inner points, so
   those become automatic there.
@@ -1329,8 +1360,11 @@ it.
 - Each straight segment of the control polygon, from one control point to
   the next, can be dimensioned and constrained like a line: Sketch
   Dimension gives its length or its angle to a line or another segment
-  (driving or driven), and Horizontal/Vertical, Parallel, Perpendicular
-  and Equal take it with a line or another segment. A driving value
+  (driving or driven), and Horizontal/Vertical, Parallel, Perpendicular,
+  Equal and Collinear take it with a line or another segment. Coincident
+  holds a point on it, and Midpoint holds a point at its middle. The
+  drawing tools snap onto a segment and to its middle, as on a line, and
+  what you draw there is held there. A driving value
   moves the two control points, so the curve changes shape. While a tool
   that takes segments is active, the segment under the pointer and the
   ones you picked are drawn solid. Where a segment lies on the curve (a
@@ -1369,7 +1403,10 @@ then follows the parameter.
   dimension it, and the curve follows. A tangent constraint at an end
   keeps the line to the shoulder in that direction.
 - To change Rho later, right-click the conic and choose **Edit Rho**,
-  or double-click the conic. The same panel opens with its Rho.
+  or double-click the conic. The same panel opens with its Rho. The copies
+  a sketch pattern makes of a conic, and its mirror image, have the same
+  Rho: change it on any of them and they all follow. To give a mirror
+  image a Rho of its own, delete its Symmetry constraints first.
 - Trim, Break, Split at Point and Extend keep a conic: the piece left is
   a conic on the same curve, with a shoulder and a Rho of its own (a
   number, no longer a parameter). Extend continues along the curve
@@ -1453,7 +1490,8 @@ profile. When a parameter changes, the curve moves to its new shape and
 the joined lines follow. To change the formulas, the range or the
 tolerance, double-click the curve, or right-click it and choose **Edit
 Equation Curve**. Its ends keep their joins. If you trim or break the
-curve, it becomes an ordinary spline without formulas.
+curve, it becomes an ordinary spline without formulas. It also becomes one
+when it goes into a [sketch block](#sketch-blocks).
 
 MitCad refuses a formula that it cannot read, a parameter name that the
 design does not have, a formula without a finite value somewhere in the
@@ -1471,6 +1509,80 @@ set Start to 0 and End to 1.2. The curve starts on the base circle at
 Equation Curve choose Polar, type `a + b*t` for r(t), and set Start to
 0° and End to 720°. The curve is a spiral of two turns that starts
 2 mm from the origin and moves 2π mm outward on each turn.
+
+**Airfoil** (Create, after Equation Curve) draws an airfoil section and
+keeps it as one object: it follows its values, and you can open it again
+and change them. The section is a standard one, or it comes from a file of
+coordinates.
+
+**Profile**
+
+- **Designation** takes a NACA code, `NACA 2412` or only `2412`, and
+  also those of [the other NACA families](#naca-airfoil-families), such as
+  `23012` and `63-212`. It fills in the values below it. When you change one of
+  them, the designation shows the code of the new values, or *Custom*.
+- **Camber**, **Camber Position** and **Thickness** are in percent of the
+  chord: type `12 %` or `0.12`. A value without the percent sign is the
+  fraction, so 12 would be 1200 %. With a camber of 0 % the section is
+  symmetric. The values can have decimals, such as `12.5 %`.
+- A designation leaves the formulas that you typed in these fields. When
+  one gives another value than the code, a line says so, and **Replace
+  Formulas** puts the numbers of the code in their place.
+- **Trailing Edge** is **Standard** (the thin blunt edge that the code
+  defines, closed by a line), **Sharp** (the surfaces meet in a point) or
+  **Custom Thickness**, whose **Edge Thickness** is a length.
+
+**Position**
+
+- **Chord Length** is the length from the leading to the trailing edge.
+- **Incidence Angle** turns the section, and a positive angle raises the
+  leading edge. **Pivot** is the point of the chord that stays in its place: 0 %
+  the leading edge, 25 % the quarter chord, 100 % the trailing edge.
+  **Position X** and **Position Y** are where that point is in the sketch.
+
+The preview shows the section while the panel is open. OK makes it, and
+Cancel leaves neither curves nor parameters. The upper surface, the lower
+surface and the line of the trailing edge close one profile, ready for
+Extrude, Loft and the other features. The chord is a construction line,
+with points at the pivot and at the quarter chord. You can constrain and
+dimension other geometry to the section's curves, to their ends and to
+these points.
+
+Every value is a parameter, also when you type a number. It takes a
+formula, the name of another parameter, or `name = value` to give it a
+name that you can use elsewhere.
+
+To change the airfoil, double-click any of its curves, or right-click one
+and choose **Edit Airfoil**. The curves stay the same curves, so the
+features, the constraints and the dimensions made on them follow. The
+values hold the airfoil: you cannot drag, move, scale, trim or fillet it,
+and it cannot be in a pattern, a mirror or a block. A copy of it is
+ordinary curves, and **Convert to Unlinked Sketch Geometry** makes the
+airfoil itself ordinary curves. When you delete one of its curves, the
+whole airfoil goes.
+
+MitCad refuses values that give no section, such as a chord of 0, a
+thickness of 0 %, or a camber and a thickness so large that the section
+folds over itself, and says what is wrong. The airfoil that you had stays. When a formula or a parameter leads to such a value later, the
+sketch shows the reason and keeps the airfoil's values, so you can correct
+the parameter.
+
+To take the section from a file of coordinates, set **Profile Type** to
+**Airfoil File** ([An airfoil from a file](#an-airfoil-from-a-file)).
+
+*Example: a wing section with named values.* In Airfoil type `Chord = 300
+mm` for the chord length and `Thickness = 12 %` for the thickness, and click
+OK. Extrude the profile. In another sketch give a dimension the value
+`Chord * Thickness`: it is 36 mm, the greatest thickness of the section.
+Change `Chord` to 400 mm in Edit Parameters. The section and the extrusion
+follow, and the dimension is 48 mm.
+
+*Example: a loft between two sections.* Make a construction plane 500 mm
+from the plane of the first sketch and a new sketch on it. There start
+Airfoil, type `0012` for the designation and `Chord / 2` for the chord
+length, and click OK. Then select the two profiles in Loft: the body runs
+from the first section to the symmetric one of half its chord, and both
+follow `Chord`.
 
 **Trim** (Modify) removes the piece of a curve that you click, up to
 the curves that cross it and the sketch points that lie on it: a lone
@@ -1826,7 +1938,7 @@ was; OK makes the change as one step you can undo.
   every point is kept, or no point can go within the tolerance), the
   panel says why and OK changes nothing.
 - MitCad refuses, and changes nothing, for a projected spline, an
-  offset's spline, an equation curve, a fixed spline and a tolerance of 0
+  offset's spline, an equation curve, an airfoil, a fixed spline and a tolerance of 0
   or less, and when the sketch, solved again, would hold the spline
   further from its original than the tolerance. A spline of a sketch
   pattern becomes plain sketch geometry, as with Remove Point.
@@ -2097,9 +2209,11 @@ highlighted and its tooltip shows its name, so dimensions with equal
 values can be told apart. This works in the value fields of every sketch
 command with a panel (Circular Pattern, Offset, Move/Copy, Scale, Edit
 Pattern and the others). The click does not select the dimension. A
-driven dimension without a parameter puts nothing into the field. While
-Size Dimension is the active input, a click on a dimension picks it for
-Size Dimension instead.
+driven dimension without a parameter puts nothing into the field. Nor
+does a dimension of the command's own preview, such as the distance
+Offset shows before OK: it is not in the sketch yet, and the status line
+says so. While Size Dimension is the active input, a click on a dimension
+picks it for Size Dimension instead.
 
 A sketch Rectangular Pattern can follow a curve. Pick a line, circle or
 arc as **Guide Curve** and the point of the objects that should lie on
@@ -2291,10 +2405,99 @@ If you select a copy that Offset made, all the copies of that offset
 become ordinary sketch geometry and no longer follow their source. One
 undo brings the link back.
 
+#### NACA airfoil families
+
+**Profile Type** in [Airfoil](#sketch-curve-tools) and in
+[Wing](create-features.md#wing) chooses the family of the section, and with it
+the values that shape it. You can also type a code of any family in
+**Designation**: it sets the Profile Type and the values.
+
+| Profile Type | Codes | Values |
+| --- | --- | --- |
+| **NACA 4-Digit** | `2412`, `0012` | Camber, Camber Position, Thickness |
+| **NACA 5-Digit** | `23012`; `23112` is reflexed | Design Lift Coefficient, Camber Position, Reflexed, Thickness |
+| **NACA Modified 4-Digit** | `0012-64`, `2409-34` | those of the 4-digit, Leading Edge Index, Thickness Position |
+| **NACA 6-Series** | `63-212`, `65-415 a=0.5` | Series, Design Lift Coefficient, Uniform Load, Thickness |
+| **NACA 6A-Series** | `63A210` | Series, Design Lift Coefficient, Thickness |
+
+Type a code with its leading zeros, its hyphen and its letter. *NACA*, spaces
+and capitals make no difference. MitCad says why it does not take a code that
+does not name one shape, or whose family it does not have, such as `23012-64`,
+`0012-93`, `65,3-218` or a 7-series code.
+
+- **Design Lift Coefficient** is a plain number from 0 to 2, not a percentage.
+  With 0 the section is symmetric. The first digit of a 5-digit code stands for
+  0.15 each (2 is 0.3), and the digit after the hyphen or the A of a 6-series
+  or 6A-series code for a tenth (`63-212` has 0.2).
+- **Camber Position** is 5 % to 25 % in a 5-digit section, 10 % to 25 % when it
+  is reflexed. **Reflexed** turns the rear of the mean line up, which takes
+  away most of the pitching moment.
+- **Leading Edge Index**, 0.1 to 10, is how round the leading edge is: 6 is the
+  4-digit section's, 3 has a quarter of its radius. **Thickness Position**, 20 %
+  to 60 %, is where the section is thickest.
+- **Series** is where the pressure is least at zero lift: 64 has it at 40 % of
+  the chord. **Uniform Load** is the *a* of the code: how far back the load of
+  the mean line is even, 0 % to 99 %, or 100 %, which a code without *a* means.
+- **Thickness** is 1 % to 30 % in a 6-series and a 6A-series section.
+
+**A change of family keeps what it can.** A value that both families have keeps
+its number or its formula. A number outside the new family's range becomes a
+usual one. A formula of a value that the new family does not have is left out,
+and a line in the panel names it before you click OK, for example *NACA 5-Digit
+does not use Camber: its formula Bend / 2 is left out.* Choose the first family
+again while the panel is open, and the formula is back. The curves stay the same
+curves, so the extrusions, the constraints and the dimensions made on them
+follow.
+
+**The trailing edges differ.** With **Trailing Edge** set to **Standard** a
+6-series section ends in a point. A 6A-series section ends in an edge that is
+0.42 % of its thickness: 0.13 mm for a 10 % section on a 300 mm chord. The edges
+of the others are about five times as thick. To print or mill such a section,
+choose **Custom Thickness**.
+
+*Example.* In Airfoil type `NACA 63A210` for the designation, `Lift = 0.2` for
+the design lift coefficient and `Chord = 300 mm` for the chord length, and click
+OK. `Lift` and `Chord` are now parameters. Change `Lift` to 0.4 in Edit
+Parameters: the section is a 63A410, and all that is made from it follows.
+
+#### An airfoil from a file
+
+In [Airfoil](#sketch-curve-tools) set **Profile Type** to **Airfoil File** and
+type the path of the file in **File**, or click **Choose File…**. The file
+is a text file of coordinates in the Selig or the Lednicer layout, `.dat`,
+`.txt` or `.csv`, with x from 0 to 1. The same rows are in
+[Wing](create-features.md#wing), for its root and its tip.
+
+- The line below the button gives the section's name, the number of points,
+  and how far the curves are from the points at the present chord length:
+  in the design's unit and in percent of the chord. A warning names the
+  lines that were skipped.
+- The file has no values for the shape. When the airfoil has formulas for
+  them, a line in the panel names each one that is left out, before you click
+  OK. The chord length, the incidence angle, the pivot, the position and a
+  custom trailing edge are parameters, as for a standard section. MitCad
+  reads no NACA designation from the file's name.
+- With **Trailing Edge** set to **Standard** the section ends as in the
+  file: in a point, or in a line where the file's ends are apart.
+- The design keeps the section, not the file. You can move or delete the
+  file, and send the design without it.
+- To use another file, open the airfoil and choose it. The preview shows the
+  new section, and Cancel leaves the old one. OK is one undo step. The
+  parameters, their names and the curves stay, so everything that uses them
+  follows. Another Profile Type replaces the file with a standard section.
+- MitCad refuses a file that gives no section and says why: points that are
+  not in the order of an airfoil, too few points or decimals, surfaces that
+  cross, a sharp leading edge, or a coordinate that no smooth curve follows.
+  The airfoil that you had stays.
+
+[Insert Points](import-and-export.md#insert-points) draws a file once
+instead, as a spline that follows no values.
+
 ### Snaps and auto constraints
 
 The cursor snaps to points, centers, the midpoints of lines and arcs,
-quadrants, intersections, curves and the origin. With the snap to grid
+quadrants, intersections, curves and the origin, and to the segments of a
+Control Point Spline's control polygon and their middles. With the snap to grid
 option, it also snaps to the grid. A snap adds a constraint: wherever
 the snap marker shows, the point you place there is held there, also
 when you drag a point, paste, use Move/Copy, drag a text's frame, or
@@ -3931,6 +4134,13 @@ select a whole body. Other sketches' curves and points are a cross, as
 for Project. Its *Planes, axes and points* row takes construction planes
 and axes.
 
+**While a command shows its preview** (Offset, Mirror, the patterns and
+others), the curves, points and dimensions it is about to make are drawn
+in the blue of the drawing tools' previews, construction curves in the
+construction color. You cannot pick them yet: a click on one leaves the
+command's selection as it is, and the status line says why. After OK they
+have their usual colors and you can pick them as any others.
+
 ### Copy, Cut and Paste
 
 You can copy sketch geometry from one sketch to another sketch, or to
@@ -3988,7 +4198,11 @@ Block1, Block2, …), and click the base point or type its X and Y and
 press Enter. The base point is the point that you place the block by.
 The selection becomes an instance of the new block at the same place;
 its own constraints and dimensions go into the block. Projected
-geometry and texts cannot go into a block.
+geometry, texts and airfoils cannot go into a block. An Equation Curve
+becomes an ordinary spline without its formulas, in the block and in the
+sketch: it keeps the shape it has, and a changed parameter no longer changes
+it. The same goes for one that you draw while a block is open, when you
+choose **Finish Block**.
 
 **Insert Block** (Sketch › Create › Blocks): when the design has more
 than one block, a list shows them, each with a small picture; choose
@@ -4008,20 +4222,47 @@ Delete deletes the whole instance. Its curves make profiles as any
 curves do.
 
 **Edit Block** changes the block. From an instance (select it, then
-Sketch › Modify › Edit Block, or its context menu) the block opens in
+Sketch › Modify › Blocks › Edit Block, or its context menu) the block opens in
 place: its geometry is free, with the block's constraints and
 dimensions, and what you draw now becomes part of the block. The rest of
-the sketch is drawn faint while the block is open. From the
-Browser's **Sketch Blocks** folder (right-click a block, Edit Block, or
-double-click it) the block opens in a sketch of its own, with its base
-point at the origin. **Finish Block** keeps the change and every
-instance follows; **Cancel Block** leaves the block as it was. A
-constraint of a sketch on a point or curve that the change removed goes,
-and the sketch warns about it and shows where it was.
+the sketch is drawn faint while the block is open, and a line at the top
+of the view, *Editing block* with the block's name, stays until you
+finish or cancel. From the Browser's **Sketch Blocks** folder
+(right-click a block, Edit Block, or double-click it) the block opens in a
+sketch of its own, with its base point at the origin. Finish Block or
+Finish Sketch there ends the edit. When something in the sketch cannot go
+into the block, such as a text, MitCad says so and the sketch stays open:
+delete it, and choose Finish Block again.
 
-**Explode Block** (context menu of an instance, or Sketch › Modify)
-makes an instance plain sketch geometry with its block's constraints and
-dimensions. It no longer follows the block.
+**Finish Block** keeps the change and every instance follows; **Cancel
+Block** leaves the block as it was and removes what you drew while it was
+open. An [Airfoil](#sketch-curve-tools) that the sketch had before stays,
+with the values that it has now. Both are in Sketch › Modify › Blocks.
+While a block is open in place, they are also buttons on the toolbar
+beside Finish Sketch and Cancel Sketch, and in the context menu of the
+sketch. A constraint of a sketch on a point or curve that the change
+removed goes, and the sketch warns about it and shows where it was.
+If you drew an [Airfoil](#sketch-curve-tools) while the block was open,
+Finish Block refuses it and the block stays open: delete the airfoil, or
+make it ordinary curves with **Convert to Unlinked Sketch Geometry**, and
+choose Finish Block again.
+
+You can start or end a curve of the open block on a point of the sketch
+that is not in the block. Finish Block then gives the block a point of
+its own at that place. Your other geometry keeps its point, and a
+Coincident constraint holds the instance to it. Delete that constraint
+if you want to move the instance away.
+
+You can also change the rest of the sketch while a block is open in place.
+**Finish Block** and **Cancel Block** both keep such a change to a curve
+that the sketch had before: a line that you trimmed stays trimmed, and both
+pieces of a line that you trimmed in its middle stay in the sketch and do
+not go into the block. **Cancel Block** removes the curves, patterns and
+texts that you added while the block was open.
+
+**Explode Block** (context menu of an instance, or Sketch › Modify ›
+Blocks) makes an instance plain sketch geometry with its block's
+constraints and dimensions. It no longer follows the block.
 
 The Browser's **Sketch Blocks** folder lists the design's blocks; point
 at one to see how many instances it has. Right-click a block to edit,
@@ -4101,6 +4342,18 @@ revolves, holes and other features on the sketch follow it. Linked
 projections and intersections are made again from the new plane. When
 they cannot follow, the sketch palette says so. OK makes one undo step.
 While you edit a sketch, the change is undone with the sketch edit.
+
+To turn over the sketch that you edit, click **Flip Sketch** in the
+Sketch Palette, beside *Look At*. It does the same as **Flip** in this
+panel, and the view turns to the sketch from its new side. This is useful
+when a new sketch looks away from the body, for example on a plane at the
+end of a bar: after the click you see the end of the bar behind the
+sketch. The sketch stays on its plane, with its offset, move and angle.
+Curves that you drew keep their sketch coordinates. Thus they are
+mirrored in the design, and the features built on the sketch follow
+them. A second click turns the sketch back. Each click is one undo step.
+A sketch on a cylindrical or conical face cannot be turned over: the
+button is dimmed.
 
 On a new plane, the sketch opens upright, as a new sketch does. The
 plane must be made before the sketch in the Timeline. If you select a
@@ -4658,6 +4911,10 @@ tool has input pending.
   axes, and every point, curve, text, constraint and dimension with its
   value or expression. Its points stay in the sketch plane, so a fully
   constrained sketch stays fully constrained.
+- Block instances, conics and equation curves that follow parameters or
+  formulas, and splines that Convert to Curve keeps linked become plain
+  curves in the shape they have now. A message tells you when the sketch
+  had any; Undo brings them back.
 - Its constraints and dimensions keep their 2D meaning: they work on the
   sketch seen along its normal, and the view marks each shape that has
   them with one **In plane** badge beside it.

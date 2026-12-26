@@ -22,6 +22,7 @@
 
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../sketch/OffsetPoints.hpp"
 #include "../sketch/SketchController.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
@@ -69,13 +70,15 @@ bool isAnchor(const SketchModel& model, const QString& id) {
 }
 
 std::function<bool(const SelectionItem&)> anchorsOf(SketchController& c) {
-  return [&c](const SelectionItem& item) { return item.owner == c.uid() && isAnchor(c.model(), item.name); };
+  return [&c](const SelectionItem& item) {
+    return item.owner == c.commandTarget().uid() && isAnchor(c.commandTarget().model(), item.name);
+  };
 }
 
 std::function<bool(const SelectionItem&)> directionLines(SketchController& c) {
   return [&c](const SelectionItem& item) {
-    const sketch::CurveData* curve = c.model().curve(item.name);
-    return item.owner == c.uid() && curve != nullptr && curve->isLine();
+    const sketch::CurveData* curve = c.commandTarget().model().curve(item.name);
+    return item.owner == c.commandTarget().uid() && curve != nullptr && curve->isLine();
   };
 }
 
@@ -102,6 +105,13 @@ std::optional<V2> directionOf(const SketchModel& model, const QString& mode, con
     }
   }
   return std::nullopt;
+}
+
+// The objects as the model takes them: a point an offset computes as the
+// sketch's own one held there (mitcad#6424).
+QStringList anchorNames(SketchController& c, const CommandState& s) {
+  const SketchController& edited = c.commandTarget();
+  return namesOf(sketch::withOwnPoints(edited.model(), edited.uid(), s.items(QStringLiteral("members"))));
 }
 
 // The mean interval of the objects as the mode measures it (sorted along a
@@ -146,7 +156,7 @@ void suggestSpacing(SketchController& c, CommandState& s, const CommandContext& 
   if (s.object(QStringLiteral("suggested")).value(QStringLiteral("kept")).toBool()) {
     return; // an existing dimension's value
   }
-  const double mean = meanInterval(c.model(), namesOf(s.items(QStringLiteral("members"))),
+  const double mean = meanInterval(c.commandTarget().model(), namesOf(s.items(QStringLiteral("members"))),
                                    s.choice(QStringLiteral("mode")), s.items(QStringLiteral("direction")));
   if (!(mean > 0.0)) {
     return;
@@ -238,14 +248,15 @@ QVector<InputDef> spacingInputs(SketchController& c, int minimum, bool dimension
 
 // The checks and fields of the objects, mode and direction both panels
 // give the model; a failure when they are incomplete.
-std::optional<Built> spacingFields(const CommandState& s, QJsonObject& cmd) {
+std::optional<Built> spacingFields(SketchController& c, const CommandState& s, QJsonObject& cmd) {
   const QStringList members = namesOf(s.items(QStringLiteral("members")));
-  if (members.size() < 3) {
+  const QStringList anchors = anchorNames(c, s);
+  if (anchors.size() < 3) {
     return Built::failure(QObject::tr("Pick at least three points, circles, arcs or lines."),
                           QStringLiteral("members"));
   }
   const QString mode = s.choice(QStringLiteral("mode"));
-  cmd.insert(QStringLiteral("anchors"), QJsonArray::fromStringList(members));
+  cmd.insert(QStringLiteral("anchors"), QJsonArray::fromStringList(anchors));
   cmd.insert(QStringLiteral("mode"), mode);
   if (mode == kAlong) {
     const Selection& line = s.items(QStringLiteral("direction"));
@@ -270,7 +281,9 @@ std::optional<Built> spacingFields(const CommandState& s, QJsonObject& cmd) {
 }
 
 QJsonObject sketchCommand(SketchController& c, const char* name) {
-  return {{QStringLiteral("cmd"), QString::fromLatin1(name)}, {QStringLiteral("sketch"), c.uid()}};
+  // The sketch open in the 3D view or, on the sheet, the drawing sketch
+  // (mitcad#6318).
+  return c.commandTarget().sketchCommand(name);
 }
 
 QString describeSpacing(const CommandState& s, const QString& what) {
@@ -292,14 +305,14 @@ void addEqualSpacing(CommandRegistry& registry, SketchController& c, bool dimens
   def.init = [&c](CommandState& s, const CommandContext& context) {
     const QStringList members = namesOf(s.items(QStringLiteral("members")));
     if (!members.isEmpty()) {
-      s.setChoice(QStringLiteral("mode"), suggestedMode(c.model(), members));
+      s.setChoice(QStringLiteral("mode"), suggestedMode(c.commandTarget().model(), members));
     }
     suggestSpacing(c, s, context);
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
-    c.setSpacingPreview(namesOf(s.items(QStringLiteral("members"))));
+    c.commandTarget().setSpacingPreview(anchorNames(c, s));
     QJsonObject cmd = sketchCommand(c, "sketch.add_equal_spacing");
-    if (const auto failed = spacingFields(s, cmd)) {
+    if (const auto failed = spacingFields(c, s, cmd)) {
       return *failed;
     }
     if (s.checked(QStringLiteral("dimension"))) {
@@ -325,16 +338,16 @@ const sketch::ConstraintData* spacingOf(const SketchModel& model, const QString&
 // Fills the edit panel from the equal spacing as it is; what it had is kept
 // for the build (a preview changes the model under the panel).
 void loadSpacing(SketchController& c, CommandState& s, const QString& picked, const CommandContext& context) {
-  const sketch::ConstraintData* k = spacingOf(c.model(), picked);
+  const sketch::ConstraintData* k = spacingOf(c.commandTarget().model(), picked);
   if (k == nullptr) {
     return;
   }
   Selection members;
   for (const QString& id : k->refs) {
-    const sketch::CurveData* curve = c.model().curve(id);
+    const sketch::CurveData* curve = c.commandTarget().model().curve(id);
     SelectionItem item;
     item.kind = curve != nullptr ? SelectKind::SketchCurve : SelectKind::SketchPoint;
-    item.owner = c.uid();
+    item.owner = c.commandTarget().uid();
     item.name = id;
     item.geometry = curve != nullptr ? curve->type : QString();
     members.append(item);
@@ -346,7 +359,7 @@ void loadSpacing(SketchController& c, CommandState& s, const QString& picked, co
   if (!direction.isEmpty()) {
     SelectionItem item;
     item.kind = SelectKind::SketchCurve;
-    item.owner = c.uid();
+    item.owner = c.commandTarget().uid();
     item.name = direction;
     item.geometry = QStringLiteral("line");
     line.append(item);
@@ -355,7 +368,7 @@ void loadSpacing(SketchController& c, CommandState& s, const QString& picked, co
   // The order kept is the stored one, until the user lets it be sorted.
   s.setChecked(QStringLiteral("keep_order"), true);
   s.setChecked(QStringLiteral("order_confirmed"), true);
-  const sketch::DimensionData* d = c.model().spacingDimension(k->id);
+  const sketch::DimensionData* d = c.commandTarget().model().spacingDimension(k->id);
   s.setChecked(QStringLiteral("dimension"), d != nullptr);
   if (d != nullptr) {
     const QString text = d->expression.isEmpty() ? QStringLiteral("%1 mm").arg(d->measured, 0, 'g', 10)
@@ -380,7 +393,7 @@ void addEditEqualSpacing(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("constraint"), QObject::tr("Equal Spacing"),
                      SelectKind::SketchConstraint | SelectKind::SketchCurve | SelectKind::SketchPoint, 1, 1)
           .withAccepts([&c](const SelectionItem& item) {
-            return item.owner == c.uid() && spacingOf(c.model(), item.name) != nullptr;
+            return item.owner == c.commandTarget().uid() && spacingOf(c.commandTarget().model(), item.name) != nullptr;
           })
           .withOnPick([&c](const SelectionItem& item, CommandState& s, const CommandContext& context) {
             loadSpacing(c, s, item.name, context);
@@ -397,14 +410,14 @@ void addEditEqualSpacing(CommandRegistry& registry, SketchController& c) {
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     const QJsonObject original = s.object(QStringLiteral("original"));
     const QString id = original.value(QStringLiteral("constraint")).toString();
-    c.setSpacingPreview(namesOf(s.items(QStringLiteral("members"))));
+    c.commandTarget().setSpacingPreview(anchorNames(c, s));
     if (id.isEmpty()) {
       return Built::failure(QObject::tr("Pick an equal spacing's symbol or one of its objects."),
                             QStringLiteral("constraint"));
     }
     QJsonObject edit = sketchCommand(c, "sketch.edit_equal_spacing");
     edit.insert(QStringLiteral("constraint"), id);
-    if (const auto failed = spacingFields(s, edit)) {
+    if (const auto failed = spacingFields(c, s, edit)) {
       return *failed;
     }
     QJsonArray commands{edit};
@@ -448,7 +461,11 @@ void registerEqualSpacingCommands(CommandRegistry& registry, sketch::SketchContr
 
 bool dimensionEqualSpacing(sketch::SketchController& controller) {
   int anchors = 0;
-  for (const SelectionItem& item : controller.host().selection()) {
+  // A point an offset computes and the sketch's own one held there are one
+  // object (mitcad#6424).
+  const Selection selection =
+      sketch::withOwnPoints(controller.model(), controller.uid(), controller.host().selection());
+  for (const SelectionItem& item : selection) {
     if (item.owner != controller.uid() ||
         (item.kind != SelectKind::SketchCurve && item.kind != SelectKind::SketchPoint)) {
       continue;

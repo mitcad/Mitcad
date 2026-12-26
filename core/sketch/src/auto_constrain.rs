@@ -1657,6 +1657,7 @@ impl SketchEdit<'_> {
                         .def
                         .entity(c)
                         .and_then(|e| e.kind.points().first().copied()),
+                    Ref::Tip(h) => Some(h.point),
                 })
                 .collect();
             for pair in points.windows(2) {

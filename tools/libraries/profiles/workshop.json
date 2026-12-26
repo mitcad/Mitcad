@@ -37,6 +37,7 @@
       "category": "workshop",
       "source": "workshop-supplies-consumables/Parallel-Style-air-gripper-D32-double-acting-gripping-range-26-48mm/Motedis-D32PARAIRGRI/Motedis_D32PARAIRGRI.stp",
       "make": "solid",
+      "threads": [{"designation": "M5"}],
       "supplier": "Motedis",
       "part_number": "D32PARAIRGRI",
       "supplier_url": "https://www.motedis.com/en/Parallel-Style-air-gripper-D32-double-acting-gripping-range-26-48mm",

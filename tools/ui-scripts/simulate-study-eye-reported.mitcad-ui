@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# The eye of an unsolved study on the reported design (mitcad#6969), the
+# input script of tools/ui-simulate-study-eye-reported-test.sh: a mesh made,
+# its eye off and on; the same while the study is solved, during its first
+# load step; Cancel Solve, and the mesh is still there. The load steps that
+# follow are simulate-steps-so-far.mitcad-ui's: this design takes minutes to
+# its first one.
+expect-ever 'View area' 60
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$' 10
+wait-log '^Browser eye Root/Simulation Studies/Nonlinear1 at ' 30
+wait-idle
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-idle
+
+# The mesh, its eye off and on.
+mark
+command simulate.generate_mesh
+wait-log '^Simulation mesh of Nonlinear1: [1-9][0-9]* elements, meshed$' 60
+wait-log '^Simulation results shown: Nonlinear1 element_quality$'
+key Return
+wait-log '^Simulation mesh kept: Simulation results overlay: Nonlinear1 +element_quality, '
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Nonlinear1 at '
+wait-log '^Simulation study eye Nonlinear1: off; results switch off$'
+wait-log '^Simulation results shown: none$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Simulation Studies/Nonlinear1 at '
+wait-log '^Simulation study eye Nonlinear1: on; results switch on$'
+wait-log '^Simulation results shown: Nonlinear1 element_quality$'
+wait-log '^Browser study eyes: Nonlinear1 on$'
+wait-idle
+
+# The same while it is solved.
+mark
+command simulate.solve
+wait-log '^Simulation solve Nonlinear1 started$' 60
+wait-log '^Message band: progress Solving Nonlinear1: step 1 of 100, 0% of the load, iteration ' 60
+mark
+click-logged '^Browser eye Root/Simulation Studies/Nonlinear1 at '
+wait-log '^Simulation study eye Nonlinear1: off; results switch off$'
+wait-log '^Simulation results shown: none$'
+mark
+click-logged '^Browser eye Root/Simulation Studies/Nonlinear1 at '
+wait-log '^Simulation study eye Nonlinear1: on; results switch on$'
+wait-log '^Simulation results shown: Nonlinear1 element_quality$'
+wait-log '^Browser study eyes: Nonlinear1 on$'
+mark
+command simulate.cancel
+wait-log '^Simulation solve Nonlinear1 stopped: .*the analysis was cancelled$' 60
+wait-idle
+expect-no-log '^Simulation results shown: '
+expect-never 'TestDriver: FAIL|Simulation (solve|mesh of) [^ ]+ refused|Simulation study eye Nonlinear1: no results'

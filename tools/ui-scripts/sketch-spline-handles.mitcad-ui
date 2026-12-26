@@ -4,7 +4,7 @@
 # sketch-spline-handles.json's Sketch1: the spline c4 through the fixed
 # points p1 (-30, 0), p2 (0, 0), p3 (30, 0), p1's and p2's own tangents
 # [0.8, 0.6] (p1's after tip at (-22, 6), p2's at (8, 6), each handle
-# 10 mm), the fixed level line c7 at y = -20.
+# 10 mm) and p3's [0.8, -0.6], the fixed level line c7 at y = -20.
 #   1. Sketch Dimension: a click on p1's after tip picks the handle, the
 #      next click places its length, 10.00 offered; 12 typed adds the
 #      handle_length. One free direction is left (dof 1).
@@ -19,6 +19,16 @@
 #      lengths equal, the sketch fully constrained without construction
 #      lines (dof 0).
 #   5. Undo takes the Equal back (dof 1), Redo brings it again (dof 0).
+# And p3's handle with other geometry (mitcad#6707, GitHub
+# mitcad/Mitcad#1931), its before tip at (22, 6):
+#   6. Coincident: the tip, then p3 itself, refused in words, then the
+#      point p10 (24, 12): the tip is on it, the sketch fully constrained;
+#      Undo and Redo.
+#   7. That taken back, Equal: the tip (22, 6) and the 5 mm line c13: the
+#      handle 5 mm long, its tip at (26, 3), its direction free (dof 1).
+#   8. Sketch Dimension: that tip and the line c7, then Distance in the
+#      right-click menu: 23.00 from the line, not the angle; the sketch
+#      fully constrained; Undo and Redo.
 # Run by tools/ui-sketch-spline-handles-test.sh (Linux),
 # app.ui-windows-sketch-spline-handles and app.ui-macos-sketch-spline-handles.
 expect-ever 'View area'
@@ -104,5 +114,78 @@ expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
 command edit.redo
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=handle_equal.b '^c4:p1:after$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+
+# 6. The tip on a point.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 22 6
+sketch-click 30 0
+wait-log "^Coincident pick p3 refused: a handle's tip cannot be at the handle's own fit point" 10
+sketch-click 24 12
+wait-log '^Added constraint coincident k[0-9]+ on c4:p3:before, p10$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=coincident.entity '^c4:p3:before$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c4.handles.point=p3.before.0 '^(23[.]99999[0-9]*|24([.]0000[0-9]*)?)$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c4.handles.point=p3.before.1 '^(11[.]99999[0-9]*|12([.]0000[0-9]*)?)$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-handle-tip.png'
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=coincident.entity '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=coincident.entity '^c4:p3:before$'
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=coincident.entity '^null$'
+
+# 7. The handle as long as a line.
+mark
+command sketch.constraint.equal
+wait-log '^Sketch tool Equal$' 10
+sketch-click 22 6
+sketch-click 12 -7.5
+wait-log '^Added constraint handle_equal k[0-9]+ on c4:p3:before, c13$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.b=c13.a '^c4:p3:before$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c4.handles.point=p3.before.0 '^(25[.]99999[0-9]*|26([.]0000[0-9]*)?)$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+key Escape
+wait-log '^Sketch tool ended: Equal$' 10
+
+# 8. The tip's distance from a line.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click 26 3
+sketch-click 10 -20
+wait-log "^Sketch Dimension prompt: click where the value goes[.] Right-click: Angle, Distance of the handle's tip or Driven[.]$" 10
+sketch-click 18 -10 right
+wait-log '^Context menu: Angle \(current\) [|] Distance [|] Driving \(current\) [|] Driven [|] Cancel$' 10
+popup 'Distance'
+wait-log '^Sketch Dimension: handle tip distance$' 10
+wait-log '^Sketch Dimension preview: point_line_distance 23[.]00$' 10
+sketch-click 18 -10
+wait-log '^Sketch value editor at .* with (d[0-9]+ = )?23[.]00' 10
+key ctrl+a
+type 23
+key Return
+wait-log '^Added dimension k[0-9]+ point_line_distance d[0-9]+ = 23 mm$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=point_line_distance.point '^c4:p3:before$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-spline-handle-line.png'
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=point_line_distance.point '^c4:p3:before$'
 expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
 expect-never 'TestDriver: FAIL'

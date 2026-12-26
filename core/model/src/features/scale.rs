@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use super::geom_ref::{GeomRef, Want};
 use super::moves::{check_bodies, place_bodies};
-use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use super::{
+    ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -95,6 +97,14 @@ impl FeatureInfo for ScaleDef {
             .params()
             .into_iter()
             .try_for_each(|id| check_factor(value(id)))
+    }
+
+    fn changed_bodies(&self) -> ChangedBodies {
+        ChangedBodies::these(self.bodies.iter().copied())
+    }
+
+    fn stored(&self) -> bool {
+        true
     }
 }
 

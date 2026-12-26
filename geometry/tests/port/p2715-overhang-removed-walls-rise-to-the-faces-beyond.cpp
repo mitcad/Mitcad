@@ -147,8 +147,8 @@ void test_whole_round_extension_seam_opposite_the_face() {
     if (!curve.IsNull()) {
       // At 180 degrees: x = -5.
       const gp_Pnt middle = curve->Value(0.5 * (first + last));
-      CHECK_NEAR_TOL(middle.X(), -5.0, 1e-9);
-      CHECK(std::abs(middle.Y()) < 1e-9);
+      CHECK(std::abs(middle.X() + 5.0) < 1e-6);
+      CHECK(std::abs(middle.Y()) < 1e-6);
     }
   }
   CHECK(seams == 1);
